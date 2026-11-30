@@ -8,7 +8,6 @@ import {
   parseDatevStammdaten,
   type ColumnMapping,
   mappingProblem,
-  planCounts,
   type PlannedRow,
   readCsvTable,
   suggestMapping,
@@ -21,9 +20,11 @@ import { UserError } from "../../errors.ts";
 import { assetImportStichtagProblem, insertImportedAssets, planAssetImport } from "../buchhaltung/index.ts";
 import {
   applyDatevContactImport,
+  applyArticleUpdateImport,
   insertImportedArticles,
   insertImportedContacts,
   planArticleImport,
+  planArticleUpdateImport,
   planContactImport,
   planDatevContactImport,
 } from "../stammdaten/index.ts";
@@ -51,6 +52,8 @@ export const csvImportOptionsSchema = z.object({
   confirm: z.array(z.int().min(1)).max(5000).default([]),
   /** DATEV-Stammdaten: erste Zeile je Vorschlag über den Namen, der statt zugeordnet als neuer Kontakt angelegt wird */
   createNew: z.array(z.int().min(1)).max(5000).default([]),
+  /** Nur Artikel: vorhandene Nummern wie bisher überspringen oder ihre Importfelder aktualisieren */
+  existingArticles: z.enum(["ueberspringen", "aktualisieren"]).default("ueberspringen"),
 });
 
 export type CsvImportOptions = z.output<typeof csvImportOptionsSchema>;
@@ -73,13 +76,19 @@ function mappingFor(table: CsvTable, options: CsvImportOptions): ColumnMapping {
 /** Was neu angelegt wird */
 const fresh = <T>(rows: readonly PlannedRow<T>[]): T[] => rows.flatMap((r) => (r.status === "neu" ? [r.value] : []));
 
-type PreviewStatus = "neu" | "zuordnen" | "dublette" | "fehler";
-const counted = (rows: readonly { status: PreviewStatus }[]) => ({
+type PreviewStatus = "neu" | "geaendert" | "unveraendert" | "zuordnen" | "dublette" | "fehler";
+type PreviewCounts = { neu: number; dublette: number; fehler: number; zuordnen?: number; geaendert?: number; unveraendert?: number };
+const importCounts = (rows: readonly { status: PreviewStatus }[]) => ({
   neu: rows.filter((r) => r.status === "neu").length,
-  zuordnen: rows.filter((r) => r.status === "zuordnen").length,
   dublette: rows.filter((r) => r.status === "dublette").length,
   fehler: rows.filter((r) => r.status === "fehler").length,
 });
+const articleCounts = (rows: readonly { status: PreviewStatus }[]) => ({
+  ...importCounts(rows),
+  geaendert: rows.filter((r) => r.status === "geaendert").length,
+  unveraendert: rows.filter((r) => r.status === "unveraendert").length,
+});
+const counted = (rows: readonly { status: PreviewStatus }[]) => ({ ...importCounts(rows), zuordnen: rows.filter((r) => r.status === "zuordnen").length });
 
 /** DATEV-Stammdaten lesen; nur Kontakte haben Debitoren und Kreditoren */
 function readDatev(bytes: Uint8Array, options: CsvImportOptions) {
@@ -98,18 +107,30 @@ async function plan(
   table: CsvTable,
   mapping: ColumnMapping,
   options: CsvImportOptions,
-): Promise<{ rows: PlannedRow<unknown>[]; problem: string | null; insert: (tx: Tx) => Promise<number> }> {
+): Promise<{
+  rows: readonly { status: PreviewStatus; line: number; title: string; message: string | null }[];
+  problem: string | null;
+  apply: (tx: Tx) => Promise<{ created: number; updated?: number }>;
+}> {
   if (options.kind === "kontakte") {
     const rows = await planContactImport(q, table, mapping);
-    return { rows, problem: null, insert: (tx) => insertImportedContacts(tx, fresh(rows)) };
+    return { rows, problem: null, apply: async (tx) => ({ created: await insertImportedContacts(tx, fresh(rows)) }) };
   }
   if (options.kind === "artikel") {
+    if (options.existingArticles === "aktualisieren") {
+      const rows = await planArticleUpdateImport(q, table, mapping);
+      return { rows, problem: null, apply: (tx) => applyArticleUpdateImport(tx, rows) };
+    }
     const rows = await planArticleImport(q, table, mapping);
-    return { rows, problem: null, insert: (tx) => insertImportedArticles(tx, fresh(rows)) };
+    return { rows, problem: null, apply: async (tx) => ({ created: await insertImportedArticles(tx, fresh(rows)) }) };
   }
   if (!options.stichtag) throw new CsvImportError("Für Anlagen fehlt der Übernahmestichtag.");
   const rows = await planAssetImport(q, table, mapping, options.stichtag);
-  return { rows, problem: await assetImportStichtagProblem(q, options.stichtag), insert: (tx) => insertImportedAssets(tx, fresh(rows)) };
+  return {
+    rows,
+    problem: await assetImportStichtagProblem(q, options.stichtag),
+    apply: async (tx) => ({ created: await insertImportedAssets(tx, fresh(rows)) }),
+  };
 }
 
 export async function previewCsvImport(bytes: Uint8Array, options: CsvImportOptions) {
@@ -125,7 +146,7 @@ export async function previewCsvImport(bytes: Uint8Array, options: CsvImportOpti
       fields: [] as { key: string; label: string; hint: string | null }[],
       mapping: {} as ColumnMapping,
       problem: null as string | null,
-      counts: counted(rows) as ReturnType<typeof planCounts> & { zuordnen?: number },
+      counts: counted(rows) as PreviewCounts,
       rows: rows.map((r) => ({
         line: r.line,
         lines: r.lines,
@@ -148,7 +169,7 @@ export async function previewCsvImport(bytes: Uint8Array, options: CsvImportOpti
     fields: CSV_IMPORT_FIELDS[options.kind].map(({ key, label, hint }) => ({ key, label, hint: hint ?? null })),
     mapping,
     problem,
-    counts: planCounts(rows) as ReturnType<typeof planCounts> & { zuordnen?: number },
+    counts: (options.kind === "artikel" && options.existingArticles === "aktualisieren" ? articleCounts(rows) : importCounts(rows)) as PreviewCounts,
     rows: rows.map(({ line, title, status, message }) => ({ line, lines: [line], title, status: status as PreviewStatus, message, canCreate: false })),
   };
 }
@@ -157,6 +178,7 @@ export type CsvImportPreview = Awaited<ReturnType<typeof previewCsvImport>>;
 
 export interface CsvImportResult {
   created: number;
+  updated?: number;
   duplicates: number;
   failed: number;
   /** Nur DATEV-Stammdaten: bestätigte und nicht bestätigte Vorschläge an vorhandene Kontakte */
@@ -172,12 +194,12 @@ export async function runCsvImport(actor: string, bytes: Uint8Array, options: Cs
   const mapping = mappingFor(table, options);
   return withActor(actor, async (tx) => {
     await lock(tx);
-    const { rows, problem, insert } = await plan(tx, table, mapping, options);
+    const { rows, problem, apply } = await plan(tx, table, mapping, options);
     if (problem) throw new CsvImportError(problem);
-    const counts = planCounts(rows);
-    if (counts.neu === 0) throw new CsvImportError(NOTHING);
-    const created = await insert(tx);
-    return { created, duplicates: counts.dublette, failed: counts.fehler };
+    const counts = articleCounts(rows);
+    if (counts.neu + counts.geaendert === 0) throw new CsvImportError(NOTHING);
+    const result = await apply(tx);
+    return { ...result, duplicates: counts.dublette, failed: counts.fehler };
   });
 }
 

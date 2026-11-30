@@ -74,15 +74,17 @@ export async function insertArticle(tx: Tx, input: ArticleInput): Promise<Articl
 }
 
 async function writeArticle(actor: string, id: string, values: z.output<typeof articlePatchSchema>): Promise<Article | null> {
-  return withActor(actor, async (tx) => {
-    if (values.unit !== undefined) await assertKnownUnit(values.unit, tx);
-    const [row] = await tx
-      .update(schema.articles)
-      .set({ ...values, updatedAt: new Date() })
-      .where(eq(schema.articles.id, id))
-      .returning();
-    return row ?? null;
-  });
+  return withActor(actor, (tx) => writeArticleInTransaction(tx, id, values));
+}
+
+async function writeArticleInTransaction(tx: Tx, id: string, values: z.output<typeof articlePatchSchema>): Promise<Article | null> {
+  if (values.unit !== undefined) await assertKnownUnit(values.unit, tx);
+  const [row] = await tx
+    .update(schema.articles)
+    .set({ ...values, updatedAt: new Date() })
+    .where(eq(schema.articles.id, id))
+    .returning();
+  return row ?? null;
 }
 
 export async function updateArticle(actor: string, id: string, input: ArticleInput): Promise<Article> {
@@ -94,6 +96,14 @@ export async function updateArticle(actor: string, id: string, input: ArticleInp
 export async function patchArticle(actor: string, id: string, input: z.input<typeof articlePatchSchema>): Promise<Article | null> {
   const values = articlePatchSchema.parse(input);
   return Object.keys(values).length ? writeArticle(actor, id, values) : getArticle(id);
+}
+
+/** Aktualisiert nur die Felder, die der CSV-Artikelimport kennt, in dessen laufender Transaktion. */
+export async function updateImportedArticle(tx: Tx, id: string, input: z.input<typeof articlePatchSchema>): Promise<Article> {
+  const { arbeitskosten: _arbeitskosten, ...values } = articlePatchSchema.parse(input);
+  const row = await writeArticleInTransaction(tx, id, values);
+  if (!row) throw new ArticleError("Artikel nicht gefunden.");
+  return row;
 }
 
 /** Archivieren statt löschen: alte Rechnungen behalten ihre Texte ohnehin, der Katalog bleibt nachvollziehbar */

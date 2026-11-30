@@ -147,6 +147,106 @@ describe.skipIf(!testDatabaseUrl)("CSV-Import (Postgres)", () => {
     ]);
   });
 
+  it("Artikel: aktualisiert nur eindeutige Artikelnummern und erhält nicht importierte Werte", async () => {
+    await sql`insert into articles (number, description, detail, unit, unit_price, tax_rate, note, arbeitskosten, archived_at)
+      values ('A-1', 'Beratung', 'Alt', 'Std.', 100, 1900, 'Alt', true, now()), ('BEHALTEN', 'Bleibt', '', 'Stk.', 300, 1900, '', false, null)`;
+    const file = bytes(
+      [
+        "Artikelnummer;Bezeichnung;Beschreibung;Einheit;Nettopreis;Steuersatz;Notiz",
+        "A-1;Beratung neu;Neu;Stunde;95,00;19;Importiert",
+        "A-2;Neu;Text;Stück;12,00;7;",
+      ].join("\n"),
+    );
+    const update = options("artikel", { existingArticles: "aktualisieren" });
+
+    const preview = await csv.previewCsvImport(file, update);
+    expect(preview).toMatchObject({ counts: { neu: 1, geaendert: 1, unveraendert: 0, fehler: 0 } });
+    expect(preview.rows.map((row) => [row.status, row.message])).toEqual([
+      ["geaendert", "Ändert: Bezeichnung, Beschreibung, Preis, Notiz"],
+      ["neu", null],
+    ]);
+    expect(await csv.runCsvImport(actor, file, update)).toEqual({ created: 1, updated: 1, duplicates: 0, failed: 0 });
+    const rows =
+      await sql`select number, description, detail, unit, unit_price, tax_rate, note, arbeitskosten, archived_at is not null as archived from articles order by number`;
+    expect(rows.map((row) => ({ ...row }))).toEqual([
+      {
+        number: "A-1",
+        description: "Beratung neu",
+        detail: "Neu",
+        unit: "Std.",
+        unit_price: 9500,
+        tax_rate: 1900,
+        note: "Importiert",
+        arbeitskosten: true,
+        archived: true,
+      },
+      { number: "A-2", description: "Neu", detail: "Text", unit: "Stk.", unit_price: 1200, tax_rate: 700, note: "", arbeitskosten: false, archived: false },
+      { number: "BEHALTEN", description: "Bleibt", detail: "", unit: "Stk.", unit_price: 300, tax_rate: 1900, note: "", arbeitskosten: false, archived: false },
+    ]);
+    expect(await sql`select actor from audit_log where table_name = 'articles' and action = 'UPDATE'`).toEqual([{ actor }]);
+
+    expect((await csv.previewCsvImport(file, update)).counts).toMatchObject({ neu: 0, geaendert: 0, unveraendert: 2 });
+    await expect(csv.runCsvImport(actor, file, update)).rejects.toThrow("Alle Zeilen sind Dubletten oder fehlerhaft");
+  });
+
+  it("Artikel: ohne Nummer bleiben Dubletten, doppelte Nummern und fehlerhafte Zeilen unverändert", async () => {
+    await sql`insert into articles (number, description, unit, unit_price, tax_rate) values ('A-1', 'Beratung', 'Std.', 100, 1900)`;
+    const update = options("artikel", { existingArticles: "aktualisieren" });
+    const withoutNumber = bytes("Artikelnummer;Bezeichnung;Nettopreis;Steuersatz\n;Beratung;95,00;19\n");
+    expect((await csv.previewCsvImport(withoutNumber, update)).rows[0]).toMatchObject({ status: "dublette" });
+    const conflicting = bytes(
+      ["Artikelnummer;Bezeichnung;Nettopreis;Steuersatz", "A-2;Erster;10,00;19", "a-2;Zweiter;11,00;19", "A-3;Fehler;kaputt;19"].join("\n"),
+    );
+    const preview = await csv.previewCsvImport(conflicting, update);
+    expect(preview.rows.map((row) => row.status)).toEqual(["fehler", "fehler", "fehler"]);
+    expect(await sql`select number, unit_price from articles order by number`).toEqual([{ number: "A-1", unit_price: 100 }]);
+    await expect(csv.runCsvImport(actor, conflicting, update)).rejects.toThrow("Nichts zu übernehmen");
+  });
+
+  it("Artikel: eine fehlerhafte doppelte Artikelnummer verhindert auch das andere Update", async () => {
+    await sql`insert into articles (number, description, unit, unit_price, tax_rate) values ('A-1', 'Alt', 'Std.', 100, 1900)`;
+    const update = options("artikel", { existingArticles: "aktualisieren" });
+    const file = bytes(["Artikelnummer;Bezeichnung;Nettopreis;Steuersatz", "A-1;Neu;95,00;19", "a-1;Defekt;kein Preis;19"].join("\n"));
+
+    expect((await csv.previewCsvImport(file, update)).rows.map((row) => row.status)).toEqual(["fehler", "fehler"]);
+    await expect(csv.runCsvImport(actor, file, update)).rejects.toThrow("Nichts zu übernehmen");
+    expect(await sql`select description, unit_price from articles where number = 'A-1'`).toEqual([{ description: "Alt", unit_price: 100 }]);
+  });
+
+  it("Artikel: nicht zugeordnete optionale Spalten bleiben beim Aktualisieren erhalten", async () => {
+    await sql`insert into articles (number, description, detail, unit, unit_price, tax_rate, note, arbeitskosten)
+      values ('A-1', 'Beratung', 'Bleibt', 'Std.', 100, 1900, 'Intern', true)`;
+    const file = bytes("Artikelnummer;Bezeichnung;Nettopreis;Steuersatz\nA-1;Beratung;95,00;19\n");
+    const update = options("artikel", { existingArticles: "aktualisieren" });
+    expect(await csv.runCsvImport(actor, file, update)).toEqual({ created: 0, updated: 1, duplicates: 0, failed: 0 });
+    expect(await sql`select detail, unit, note, arbeitskosten, unit_price from articles where number = 'A-1'`).toEqual([
+      { detail: "Bleibt", unit: "Std.", note: "Intern", arbeitskosten: true, unit_price: 9500 },
+    ]);
+  });
+
+  it("Artikel: lehnt mehrdeutige Artikelnummer im Bestand ab und erkennt Wechsel der Preisart", async () => {
+    await sql`insert into articles (number, description, unit, unit_price, tax_rate, price_includes_tax) values
+      ('DOPPELT', 'Erster', 'Std.', 1000, 1900, false),
+      ('doppelt', 'Zweiter', 'Std.', 2000, 1900, false),
+      ('BRUTTO-1', 'Endpreis', 'Stk.', 11900, 1900, false)`;
+    const update = options("artikel", { existingArticles: "aktualisieren" });
+    const file = bytes(
+      ["Artikelnummer;Bezeichnung;Einheit;Bruttopreis;Steuersatz", "DOPPELT;Geändert;Stunde;50,00;19", "BRUTTO-1;Endpreis;Stück;119,00;19"].join("\n"),
+    );
+
+    const preview = await csv.previewCsvImport(file, update);
+    expect(preview.rows.map((row) => [row.status, row.message])).toEqual([
+      ["fehler", "Artikelnummer DOPPELT ist nicht eindeutig"],
+      ["geaendert", "Ändert: Preisart"],
+    ]);
+    expect(await csv.runCsvImport(actor, file, update)).toEqual({ created: 0, updated: 1, duplicates: 0, failed: 1 });
+    expect(await sql`select number, unit_price, price_includes_tax from articles order by unit_price`).toEqual([
+      { number: "DOPPELT", unit_price: 1000, price_includes_tax: false },
+      { number: "doppelt", unit_price: 2000, price_includes_tax: false },
+      { number: "BRUTTO-1", unit_price: 11900, price_includes_tax: true },
+    ]);
+  });
+
   const ANLAGEN = [
     "Bezeichnung;Art;Anschaffungsdatum;Anschaffungskosten;Nutzungsdauer;Restbuchwert",
     "Pkw;Fahrzeug;15.03.2024;36.000,00;6;25.000,00",

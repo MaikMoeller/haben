@@ -6,7 +6,14 @@
  * Öffentliche Schnittstelle des Moduls: Andere Module, Server Functions und Routen importieren nur von hier
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
  */
-export { insertImportedArticles, insertImportedContacts, planArticleImport, planContactImport } from "./csv-import.ts";
+export {
+  applyArticleUpdateImport,
+  insertImportedArticles,
+  insertImportedContacts,
+  planArticleImport,
+  planArticleUpdateImport,
+  planContactImport,
+} from "./csv-import.ts";
 export { applyDatevContactImport, planDatevContactImport, type DatevContactImportPlan } from "./datev-kontakte-import.ts";
 export { assertKnownUnit, createUnit, listUnits, loadUnitCodes, setUnitArchived, UnitError, type Unit } from "./units.ts";
 export {
@@ -18,6 +25,7 @@ export {
   listArticles,
   patchArticle,
   setArticleArchived,
+  updateImportedArticle,
   updateArticle,
   type Article,
 } from "./articles.ts";
