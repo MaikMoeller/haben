@@ -97,6 +97,8 @@ Der Beleg speichert die Lieferanschrift als Kopie und zeigt sie im PDF und in de
 
 Der Zeilenbetrag ist Menge mal Einzelpreis, kaufmännisch auf Cent gerundet. Die Umsatzsteuer rechnet Haben nach EN 16931 je Steuersatz auf die Summe der Zeilen, nicht je Zeile.
 
+Im Rechnungs- oder Angebotsentwurf und in der Vorlage einer wiederkehrenden Rechnung kopierst du eine Position über **⋯ → Duplizieren**. Die Kopie lässt sich einzeln bearbeiten und bleibt in derselben Gruppe. Im Angebot behält sie ihre Art und eine Alternative bleibt bei ihrer Hauptposition.
+
 Die Reihenfolge änderst du am Griff vorn an der Position: ziehen oder anklicken und **Nach oben** bzw. **Nach unten** wählen.
 
 ### Überschriften, Zwischensummen und Paketpreise

@@ -585,6 +585,109 @@ test("Positionen verschieben: Menü am Griff und Ziehen, Alternative wandert mit
   await expect(speichern).toBeEnabled();
 });
 
+const positionsMenue = (nummer: string) => page.getByRole("button", { name: `Mehr zu Position ${nummer}`, exact: true });
+
+async function positionDuplizieren(nummer: string) {
+  await positionsMenue(nummer).click();
+  await page.getByRole("menuitem", { name: "Duplizieren", exact: true }).click();
+}
+
+test("Angebot: Hauptposition, Alternative und optionale Position duplizieren (#2548)", async () => {
+  await go("/angebote/neu");
+  await kundeWaehlen(page);
+  await bezeichnungFeld(page, "1").fill("Standard");
+  await page.getByLabel(/Einzelpreis(?: netto| brutto)? Position 1 in Euro/).fill("100,00");
+  await page.getByRole("button", { name: "Alternative hinzufügen zu Position 1" }).click();
+  await bezeichnungFeld(page, "1a").fill("Variante");
+  await page.getByLabel(/Einzelpreis(?: netto| brutto)? Position 1a in Euro/).fill("150,00");
+  await page.getByRole("button", { name: "Weitere Arten von Positionen" }).click();
+  await page.getByRole("menuitem", { name: "Optionale Position hinzufügen" }).click();
+  await bezeichnungFeld(page, "2").fill("Bericht");
+  await page.getByLabel(/Einzelpreis(?: netto| brutto)? Position 2 in Euro/).fill("25,00");
+
+  await positionDuplizieren("1");
+  await positionDuplizieren("1a");
+  await positionDuplizieren("3");
+  await expect(bezeichnungFeld(page, "1b")).toHaveValue("Variante");
+  await expect(bezeichnungFeld(page, "2")).toHaveValue("Standard");
+  await expect(bezeichnungFeld(page, "4")).toHaveValue("Bericht");
+  await expect(positionen().getByText("Alternative zu Pos. 1", { exact: true })).toHaveCount(2);
+  await expect(positionen().getByText("Optional", { exact: true })).toHaveCount(2);
+  await expect(page.getByLabel("Vorschau des Angebots")).toContainText("238,00");
+});
+
+test("Rechnung: Einzelposition per Tastatur duplizieren und zum Entwurf speichern (#2548)", async () => {
+  await go("/rechnungen/neu");
+  await kundeWaehlen(page);
+  await bezeichnungFeld(page, "1").fill("Beratung");
+  await page.getByRole("button", { name: "Beschreibung ergänzen zu Position 1", exact: true }).click();
+  await page.getByLabel("Beschreibung zu Position 1 (optional)").fill("Vor Ort");
+  await page.getByLabel("Menge Position 1", { exact: true }).fill("2");
+  await page.getByLabel("Einheit Position 1", { exact: true }).selectOption("Tag");
+  await page.getByLabel(/Einzelpreis(?: netto| brutto)? Position 1 in Euro/).fill("100,00");
+  await page.getByRole("button", { name: "Rabatt hinzufügen zu Position 1", exact: true }).click();
+  await page.getByLabel(/Rabatt Position 1,/).fill("10 %");
+  await page.getByLabel("Steuersatz Position 1", { exact: true }).selectOption("700");
+  await positionsMenue("1").click();
+  await page.getByRole("menuitem", { name: "Zwischensumme danach" }).click();
+  const speichern = page.getByRole("button", { name: "Entwurf speichern", exact: true });
+  await speichern.click();
+  await page.waitForURL(/\/rechnungen\/[0-9a-f-]{36}$/);
+  await expect(speichern).toBeDisabled();
+
+  await positionsMenue("1").press("Enter");
+  const duplizieren = page.getByRole("menuitem", { name: "Duplizieren", exact: true });
+  await expect(duplizieren).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(positionsMenue("1")).toBeFocused();
+  await expect(speichern).toBeEnabled();
+  await expect(bezeichnungFeld(page, "2")).toHaveValue("Beratung");
+  await expect(page.getByLabel("Beschreibung zu Position 2 (optional)")).toHaveValue("Vor Ort");
+  await expect(page.getByLabel("Menge Position 2", { exact: true })).toHaveValue("2");
+  await expect(page.getByLabel("Einheit Position 2", { exact: true })).toHaveValue("Tag");
+  await expect(page.getByLabel(/Einzelpreis(?: netto| brutto)? Position 2 in Euro/)).toHaveValue("100,00");
+  await expect(page.getByLabel(/Rabatt Position 2,/)).toHaveValue("10 %");
+  await expect(page.getByLabel("Steuersatz Position 2", { exact: true })).toHaveValue("700");
+  const zwischensumme = positionen().locator(".line-subtotal");
+  await expect(zwischensumme).toHaveCount(1);
+  await expect(zwischensumme).toContainText("360,00");
+  await bezeichnungFeld(page, "2").fill("Konzept");
+  await expect(bezeichnungFeld(page, "1")).toHaveValue("Beratung");
+  await speichern.click();
+  await expect(speichern).toBeDisabled();
+  await page.reload();
+  await expect(bezeichnungFeld(page, "2")).toHaveValue("Konzept");
+  await page.getByRole("button", { name: "Position 1 entfernen", exact: true }).click();
+  await expect(bezeichnungFeld(page, "1")).toHaveValue("Konzept");
+  await page.getByRole("button", { name: "Festschreiben", exact: true }).click();
+  await bestaetigen(page, "Festschreiben");
+  await expect(page.getByText(/Festgeschrieben/).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Entwurf löschen", exact: true })).toHaveCount(0);
+  await expect(positionsMenue("1")).toHaveCount(0);
+});
+
+test("Wiederkehrende Rechnung: Position am Handy duplizieren und Vorlage erneut laden (#2548)", async () => {
+  await go("/rechnungen/wiederkehrend/neu");
+  await page.getByLabel("Bezeichnung", { exact: true }).fill("Wartung mit Kopie");
+  await kundeWaehlen(page);
+  await bezeichnungFeld(page, "1").fill("Wartung");
+  await page.getByLabel(/Einzelpreis(?: netto| brutto)? Position 1 in Euro/).fill("125,00");
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 375, height: 812 });
+  try {
+    await positionDuplizieren("1");
+    await expect(bezeichnungFeld(page, "2")).toHaveValue("Wartung");
+    await expect(page.getByLabel(/Einzelpreis(?: netto| brutto)? Position 2 in Euro/)).toHaveValue("125,00");
+  } finally {
+    await page.setViewportSize(desktop);
+  }
+  await page.getByRole("button", { name: "Vorlage anlegen" }).click();
+  await page.waitForURL(/\/rechnungen\/wiederkehrend\/[0-9a-f-]{36}$/);
+  await page.reload();
+  await expect(bezeichnungFeld(page, "1")).toHaveValue("Wartung");
+  await expect(bezeichnungFeld(page, "2")).toHaveValue("Wartung");
+});
+
 test("Positionen verschieben in der Rechnung und der wiederkehrenden Rechnung (#358)", async () => {
   for (const pfad of ["/rechnungen/neu", "/rechnungen/wiederkehrend/neu"]) {
     await go(pfad);

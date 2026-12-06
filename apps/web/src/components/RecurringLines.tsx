@@ -11,14 +11,23 @@ import {
 } from "@haben/core";
 import { type ReactNode, useState } from "react";
 import { nullPosition, positionsSchluessel, preisEingabe } from "../lib/editor-lines.ts";
+import { positionDuplizieren } from "../lib/positionszeilen.ts";
 import { unitOptions } from "../lib/units.ts";
 import { ArbeitskostenField, LineArbeitskosten, useArbeitskostenSchalter } from "./ArbeitskostenField.tsx";
 import { Icon } from "./Icon.tsx";
 import { BeschreibungErgaenzen, LineBeschreibung } from "./LineBeschreibung.tsx";
 import { LineAmount, LineCell } from "./LineCell.tsx";
-import { aloneInBundle, GroupedNumberingField, LineHiddenPrice, lineLayoutActions, type LineLayoutState } from "./LineLayout.tsx";
+import {
+  aloneInBundle,
+  duplizierenAktion,
+  DuplizierenGrenze,
+  GroupedNumberingField,
+  LineHiddenPrice,
+  lineLayoutActions,
+  type LineLayoutState,
+} from "./LineLayout.tsx";
 import { PositionsNummer } from "./AngebotsPositionen.tsx";
-import { MoreActionsMenu } from "./MoreActionsMenu.tsx";
+import { type ActionMenuItem, MoreActionsMenu } from "./MoreActionsMenu.tsx";
 import { NullHinweis, nullHinweisId, type PositionsMeldung, PositionsMeldungen, zellenAttribute } from "./PositionsFehler.tsx";
 import { PositionsZeilen } from "./PositionsZeilen.tsx";
 
@@ -58,6 +67,11 @@ export interface LineState extends LineLayoutState {
 }
 
 let nextKey = 1;
+
+function recurringPositionDuplizieren(key: number): (lines: LineState[]) => LineState[] {
+  const neuerKey = nextKey++;
+  return (lines) => positionDuplizieren(lines, key, neuerKey);
+}
 
 export const lineState = (line: RecurringLine): LineState => ({
   key: nextKey++,
@@ -142,6 +156,7 @@ type RowProps = {
   alone?: boolean;
   update: (patch: Partial<LineState>) => void;
   remove: () => void;
+  duplicate?: ActionMenuItem;
 };
 
 function LineTitle({
@@ -238,7 +253,9 @@ function LineNumbers({
 }
 
 export function RecurringLineRow(props: RowProps) {
-  const { line, parsed: p, nummer, amountLabel, meldung, removable, alone, update, remove } = props;
+  const { line, parsed: p, nummer, amountLabel, meldung, removable, alone, update, remove, duplicate } = props;
+  const items = lineLayoutActions(line, update);
+  if (duplicate) items.unshift(duplicate);
   // Wie im Rechnungseditor (#2642): einmal gezeigt, bleibt das Feld, auch wieder geleert
   const [offen, setOffen] = useState(false);
   return (
@@ -267,7 +284,7 @@ export function RecurringLineRow(props: RowProps) {
             <Icon name="close" size={16} />
           </button>
         )}
-        <MoreActionsMenu label={`Mehr zu Position ${nummer}`} items={lineLayoutActions(line, update)} ghost />
+        <MoreActionsMenu label={`Mehr zu Position ${nummer}`} items={items} ghost />
       </div>
       {line.hidePrice && <LineHiddenPrice quote={false} alone={alone ?? false} />}
       {nullPosition(p) && <NullHinweis lineKey={line.key} />}
@@ -304,6 +321,7 @@ export function RecurringPositions(props: {
     <section className="card" aria-labelledby="recurring-lines">
       <h2 id="recurring-lines">Positionen</h2>
       {props.kopf}
+      <DuplizierenGrenze anzahl={lines.length} />
       <div className="line-row head" aria-hidden="true">
         <div className="num">Menge</div>
         <div>Einheit</div>
@@ -336,6 +354,7 @@ export function RecurringPositions(props: {
             alone={alone.has(index)}
             update={(patch) => updateLine(line.key, patch)}
             remove={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
+            duplicate={duplizierenAktion(lines.length, () => setLines(recurringPositionDuplizieren(line.key)))}
           />
         )}
       />

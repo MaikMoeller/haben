@@ -13,6 +13,7 @@ import {
   type TaxTreatment,
 } from "@haben/core";
 import { z } from "zod";
+import { MAX_AUSGANGSPOSITIONEN } from "../../../lib/invoice.ts";
 import { today } from "../../today.ts";
 import { invoiceDraftLineSchema } from "./draft-line.ts";
 import { referenceFieldsSchema } from "./order-references.ts";
@@ -76,7 +77,7 @@ export const draftSchema = z
         return rate;
       }),
     exchangeRateDate: isoDate.nullable().default(null),
-    lines: z.array(invoiceDraftLineSchema).max(200),
+    lines: z.array(invoiceDraftLineSchema).max(MAX_AUSGANGSPOSITIONEN),
     /** Gesamtrabatt in Prozent oder als fester Betrag im Preismodus; null = keiner */
     discount: z.nullable(discountSchema).default(null),
     paymentMethod: z.enum(INVOICE_PAYMENT_METHODS).default("ueberweisung"),

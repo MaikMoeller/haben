@@ -10,7 +10,7 @@ import {
   withoutQuoteLine,
   withQuoteLineKind,
 } from "@haben/core";
-import { emptyLine, type LineState } from "../lib/editor-lines.ts";
+import { editorPositionDuplizieren, emptyLine, type LineState } from "../lib/editor-lines.ts";
 import { Icon } from "./Icon.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "./MoreActionsMenu.tsx";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
@@ -43,6 +43,12 @@ export function removeLine(editor: Editor, key: number) {
     return editor.quote ? withKinds(rest, withoutQuoteLine(kindsOf(prev), index)) : rest;
   });
   editor.setDirty(true);
+}
+
+export function duplizierePosition(editor: Editor, key: number) {
+  editor.setLines(editorPositionDuplizieren(key));
+  editor.setDirty(true);
+  fokusAufMenue(key);
 }
 
 /** Nummer der Hauptposition einer Alternative: „1“ aus „1a“ */

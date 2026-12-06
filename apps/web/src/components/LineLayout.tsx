@@ -1,5 +1,6 @@
 import { formatEuro, keepLayout, LINE_DESCRIPTION_MAX, priceBundles } from "@haben/core";
 import { useId } from "react";
+import { MAX_AUSGANGSPOSITIONEN } from "../lib/invoice.ts";
 import type { ActionMenuItem } from "./MoreActionsMenu.tsx";
 
 // Gliederung einer Position (#2084): Überschrift davor, Zwischensumme danach, Preis ausgeblendet. Beträge und Steuer
@@ -11,6 +12,28 @@ export interface LineLayoutState {
   heading: string | null;
   subtotalAfter: boolean;
   hidePrice: boolean;
+}
+
+const DUPLIZIEREN_GRENZE_ID = "duplizieren-positionsgrenze";
+
+export function DuplizierenGrenze({ anzahl }: { anzahl: number }) {
+  if (anzahl < MAX_AUSGANGSPOSITIONEN) return null;
+  return (
+    <p id={DUPLIZIEREN_GRENZE_ID} className="small muted">
+      Höchstens {MAX_AUSGANGSPOSITIONEN} Positionen.
+    </p>
+  );
+}
+
+export function duplizierenAktion(anzahl: number, onSelect: () => void): ActionMenuItem {
+  const disabled = anzahl >= MAX_AUSGANGSPOSITIONEN;
+  return {
+    key: "duplizieren",
+    label: "Duplizieren",
+    disabled,
+    beschreibung: disabled ? DUPLIZIEREN_GRENZE_ID : undefined,
+    onSelect,
+  };
 }
 
 /** Punkte im Menü `⋯` der Position; jeder schaltet um und nennt, was er tut */

@@ -10,6 +10,9 @@ export const FORMAT_LABEL: Record<InvoiceFormat, string> = {
 };
 export const FORMATS = Object.keys(FORMAT_LABEL) as InvoiceFormat[];
 
+/** Höchstzahl der Positionen im Rechnungs-, Angebots- und Vorlagenentwurf. */
+export const MAX_AUSGANGSPOSITIONEN = 200;
+
 export const KIND_TITLE = { rechnung: "Rechnung", storno: "Stornorechnung", korrektur: "Rechnungskorrektur", angebot: "Angebot" } as const;
 export const VARIANT_TITLE = { abschlag: "Abschlagsrechnung", schluss: "Schlussrechnung" } as const;
 

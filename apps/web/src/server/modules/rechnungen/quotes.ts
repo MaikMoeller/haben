@@ -1,3 +1,4 @@
+import { MAX_AUSGANGSPOSITIONEN } from "../../../lib/invoice.ts";
 import { UserError } from "../../errors.ts";
 import {
   addDays,
@@ -103,7 +104,7 @@ export const quoteDraftSchema = z
     ...deliveryAddressField,
     /** Sprache des PDFs für den Kunden */
     language: z.enum(["de", "en"]).default("de"),
-    lines: z.array(quoteDraftLineSchema).max(200),
+    lines: z.array(quoteDraftLineSchema).max(MAX_AUSGANGSPOSITIONEN),
     /** Gesamtrabatt auf die Positionen, die zählen; null = keiner */
     discount: z.nullable(discountSchema).default(null),
     /** Zahlungsplan: Prozent, fester Betrag im Preismodus oder Rest je Zeile; leer = keiner */

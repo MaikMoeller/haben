@@ -2,13 +2,13 @@ import { discountedLineAmount, formatEuro, ITEM_NUMBER_MAX } from "@haben/core";
 import { type ReactNode, useState } from "react";
 import { articleTexts, type LineState, nullPosition, type PositionsFeld, positionsFehler, positionsSchluessel, sameText } from "../lib/editor-lines.ts";
 import { unitOptions } from "../lib/units.ts";
-import { canRemoveLine, KindTag, kindActions, mainNumberOf, PositionsNummer, positionNumbers, removeLine } from "./AngebotsPositionen.tsx";
+import { canRemoveLine, duplizierePosition, KindTag, kindActions, mainNumberOf, PositionsNummer, positionNumbers, removeLine } from "./AngebotsPositionen.tsx";
 import { LineArbeitskosten } from "./ArbeitskostenField.tsx";
 import { ArticleCombobox } from "./ArticleCombobox.tsx";
 import { Icon } from "./Icon.tsx";
 import { BeschreibungErgaenzen, LineBeschreibung } from "./LineBeschreibung.tsx";
 import { LineAmount, LineCell } from "./LineCell.tsx";
-import { LineHiddenPrice, lineLayoutActions } from "./LineLayout.tsx";
+import { duplizierenAktion, LineHiddenPrice, lineLayoutActions } from "./LineLayout.tsx";
 import { MoreActionsMenu } from "./MoreActionsMenu.tsx";
 import { NullHinweis, nullHinweisId, PositionsMeldungen, zellenAttribute } from "./PositionsFehler.tsx";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
@@ -238,7 +238,7 @@ function LineTitle({
  */
 function LineActions(props: { editor: InvoiceEditorModel; line: LineState; index: number; nummer: string; p: InvoiceEditorModel["parsed"][number] }) {
   const { editor, line, index, nummer, p } = props;
-  const { articles, busy, grossPrices, language, lines, pruefePosition, quote, storeAsArticle, updateLine } = editor;
+  const { articles, busy, editable, grossPrices, language, lines, pruefePosition, quote, storeAsArticle, updateLine } = editor;
   // Verglichen mit den Texten, die der Artikel in der Sprache des Belegs einfügt (#2150)
   const inCatalog = articles.some(
     (a) =>
@@ -278,6 +278,7 @@ function LineActions(props: { editor: InvoiceEditorModel; line: LineState; index
       <MoreActionsMenu
         label={`Mehr zu Position ${nummer}`}
         items={[
+          ...(editable ? [duplizierenAktion(lines.length, () => duplizierePosition(editor, line.key))] : []),
           ...lineLayoutActions(line, (patch) => updateLine(line.key, patch)),
           ...(quote ? kindActions(editor, index, positionNumbers(lines, quote, editor.groupedNumbering)) : []),
         ]}

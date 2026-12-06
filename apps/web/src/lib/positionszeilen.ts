@@ -1,4 +1,5 @@
-import { type ListBlock, moveBlock } from "@haben/core";
+import { alternativeInsertIndex, type ListBlock, moveBlock, type QuoteLineKind } from "@haben/core";
+import { MAX_AUSGANGSPOSITIONEN } from "./invoice.ts";
 
 /*
  * Zeilen des Positionseditors (#2259). Gespeichert hängt die Überschrift an der ersten Position ihrer Gruppe und die
@@ -21,6 +22,30 @@ export interface Zeile {
   line: number;
   /** Überschrift ohne Text oder an einer Alternative: Feld offen, aber keine Gruppe, wie auf dem Blatt */
   leer?: boolean;
+}
+
+type DuplizierbarePosition = GliederungsStand & { key: number; kind?: QuoteLineKind | null };
+
+export function positionDuplizieren<L extends DuplizierbarePosition>(lines: L[], key: number, neuerKey: number): L[] {
+  if (lines.length >= MAX_AUSGANGSPOSITIONEN) return lines;
+  const index = lines.findIndex((line) => line.key === key);
+  const original = lines[index];
+  if (!original) return lines;
+  const ende =
+    original.kind === null
+      ? alternativeInsertIndex(
+          lines.map((line) => line.kind ?? null),
+          index,
+        )
+      : index + 1;
+  const kopie = { ...original, key: neuerKey, heading: null, subtotalAfter: false };
+  // Liegt die Zwischensumme mitten im Alternativblock, bleibt die Kopie davor und der originale Block zusammen.
+  if (lines.slice(index, ende - 1).some((line) => line.subtotalAfter)) {
+    return [...lines.slice(0, index), { ...kopie, heading: original.heading }, { ...original, heading: null }, ...lines.slice(index + 1)];
+  }
+  const letzte = lines[ende - 1]!;
+  if (!letzte.subtotalAfter) return [...lines.slice(0, ende), kopie, ...lines.slice(ende)];
+  return [...lines.slice(0, ende - 1), { ...letzte, subtotalAfter: false }, { ...kopie, subtotalAfter: true }, ...lines.slice(ende)];
 }
 
 export function zeilenAus(lines: readonly GliederungsStand[]): Zeile[] {

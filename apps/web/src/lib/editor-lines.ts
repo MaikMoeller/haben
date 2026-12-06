@@ -18,6 +18,7 @@ import {
   type QuoteLineKind,
 } from "@haben/core";
 import type { DraftInput } from "../server/modules/rechnungen/index.ts";
+import { positionDuplizieren } from "./positionszeilen.ts";
 
 export interface LineState {
   key: number;
@@ -133,6 +134,11 @@ export const emptyLine = (unit: string, taxRate: 1900 | 700 | 0): LineState => (
   subtotalAfter: false,
   hidePrice: false,
 });
+
+export function editorPositionDuplizieren(key: number): (lines: LineState[]) => LineState[] {
+  const neuerKey = nextKey++;
+  return (lines) => positionDuplizieren(lines, key, neuerKey);
+}
 
 export type ParsedLine = InvoiceLineInput & {
   detail: string;

@@ -6,7 +6,7 @@ import { ArbeitskostenField } from "./ArbeitskostenField.tsx";
 import { AlternativeHinzufuegen, Angebotssumme, PositionHinzufuegen, positionNumbers } from "./AngebotsPositionen.tsx";
 import { Field } from "./Field.tsx";
 import { EditorLineRow, einzelpreisKopf } from "./InvoiceEditorLineRow.tsx";
-import { aloneInBundle, GroupedNumberingField } from "./LineLayout.tsx";
+import { aloneInBundle, DuplizierenGrenze, GroupedNumberingField } from "./LineLayout.tsx";
 import { PositionsZeilen } from "./PositionsZeilen.tsx";
 import { PropertyRetentionField } from "./PropertyRetentionField.tsx";
 import { TextBlockField } from "./TextBlockField.tsx";
@@ -172,25 +172,28 @@ function SortierbarePositionen({ editor }: { editor: InvoiceEditorModel }) {
   const alone = aloneInBundle(parsed);
   const nummern = positionNumbers(lines, quote, groupedNumbering);
   return (
-    <PositionsZeilen
-      lines={lines}
-      setLines={(update) => {
-        setLines(update);
-        setDirty(true);
-      }}
-      nummern={nummern}
-      grouped={groupedNumbering}
-      subtotals={subtotals}
-      continuesLine={quote ? angebotsBlock : undefined}
-      updateHeading={(key, heading) => updateLine(key, { heading })}
-      renderLine={(line, index, griff) => (
-        <EditorLineRow key={line.key} editor={editor} line={line} index={index} nummer={nummern[index]!} alone={alone.has(index)} griff={griff} />
-      )}
-      // Unter der letzten Alternative einer normalen Position (#358)
-      unterBlock={(index) =>
-        quote && lines[index]!.kind === null && <AlternativeHinzufuegen key="alternative" editor={editor} index={index} nummer={nummern[index]!} />
-      }
-    />
+    <>
+      {editor.editable && <DuplizierenGrenze anzahl={lines.length} />}
+      <PositionsZeilen
+        lines={lines}
+        setLines={(update) => {
+          setLines(update);
+          setDirty(true);
+        }}
+        nummern={nummern}
+        grouped={groupedNumbering}
+        subtotals={subtotals}
+        continuesLine={quote ? angebotsBlock : undefined}
+        updateHeading={(key, heading) => updateLine(key, { heading })}
+        renderLine={(line, index, griff) => (
+          <EditorLineRow key={line.key} editor={editor} line={line} index={index} nummer={nummern[index]!} alone={alone.has(index)} griff={griff} />
+        )}
+        // Unter der letzten Alternative einer normalen Position (#358)
+        unterBlock={(index) =>
+          quote && lines[index]!.kind === null && <AlternativeHinzufuegen key="alternative" editor={editor} index={index} nummer={nummern[index]!} />
+        }
+      />
+    </>
   );
 }
 
