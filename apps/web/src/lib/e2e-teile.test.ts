@@ -140,6 +140,7 @@ describe("TEILE", () => {
       "rechnungen-kasse",
       "rechnungen-angebote",
       "rechnungen-verlassen",
+      "rechnungen-positionen",
     ]);
     expect(projekteFuerTeil("handy-webkit")).toEqual(["ablauf", "abzug", "handy-webkit"]);
     expect(projekteFuerTeil("barrierefreiheit-voll")).toEqual(["ablauf", "abzug", "mit-daten"]);

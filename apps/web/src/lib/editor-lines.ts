@@ -115,6 +115,8 @@ export type EditorLine = DraftInput["lines"][number] & { kind?: QuoteLineKind | 
 
 let nextKey = 1;
 
+export const nextLineKey = () => nextKey++;
+
 /** Bezeichnungen vergleichen, ohne dass Zeilenumbrüche und doppelte Leerzeichen zählen */
 export const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -165,7 +167,7 @@ export const nullPosition = (line: { valid: boolean; quantity: number; unitPrice
 
 export function toLineState(line: EditorLine): LineState {
   return {
-    key: nextKey++,
+    key: nextLineKey(),
     description: line.description,
     detail: line.detail ?? "",
     itemNumber: line.itemNumber ?? "",
@@ -185,7 +187,7 @@ export function toLineState(line: EditorLine): LineState {
 
 /** Leere Zeile mit Einheit und Satz der letzten */
 export const emptyLine = (unit: string, taxRate: 1900 | 700 | 0): LineState => ({
-  key: nextKey++,
+  key: nextLineKey(),
   description: "",
   detail: "",
   itemNumber: "",

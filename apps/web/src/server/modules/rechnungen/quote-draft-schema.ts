@@ -1,3 +1,4 @@
+import { BELEG_POSITIONEN_MAX } from "../../../lib/belegpositionsgrenze.ts";
 import {
   computeInvoice,
   countsInTotal,
@@ -56,7 +57,7 @@ export const quoteDraftSchema = z
     language: z.enum(["de", "en"]).default("de"),
     /** Währung des Angebots (#2063): Beträge und Zahlungsplan in dieser Währung, ohne Kurs; die Rechnung daraus bekommt ihn */
     currency: currencyFieldSchema,
-    lines: z.array(quoteDraftLineSchema).max(200),
+    lines: z.array(quoteDraftLineSchema).max(BELEG_POSITIONEN_MAX),
     /** Gesamtrabatt auf die Positionen, die zählen; null = keiner */
     discount: z.nullable(discountSchema).default(null),
     /** Zahlungsplan: Prozent, fester Betrag im Preismodus oder Rest je Zeile; leer = keiner */

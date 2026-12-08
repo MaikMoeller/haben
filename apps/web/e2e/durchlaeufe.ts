@@ -99,6 +99,7 @@ export const DURCHLAEUFE = {
   gewinnermittlung: 71,
   // Konto eines verbundenen App Stores oder von Google Play (#2900): Status, Hinweis und Knopf zur Store-Verbindung
   "bank-store": 72,
+  "rechnungen-positionen": 73,
 } as const;
 export type Durchlauf = keyof typeof DURCHLAEUFE;
 
@@ -119,6 +120,7 @@ export const ABZUG_AUS: Partial<Record<Durchlauf, Durchlauf>> = {
   "rechnungen-kasse": "rechnungen",
   "rechnungen-angebote": "rechnungen",
   "rechnungen-verlassen": "rechnungen",
+  "rechnungen-positionen": "rechnungen",
 };
 
 /** Projekte in playwright.config.ts, die den Hauptserver auf PORT nutzen; „mit-daten“ in drei Gruppen (MIT_DATEN) */
@@ -171,7 +173,15 @@ export const TEILE = {
     "belege-steuern-steuersatz",
     "belege-steuern-handy",
   ],
-  rechnungen: ["rechnungen", "rechnungen-kontakte", "rechnungen-artikel", "rechnungen-kasse", "rechnungen-angebote", "rechnungen-verlassen"],
+  rechnungen: [
+    "rechnungen",
+    "rechnungen-kontakte",
+    "rechnungen-artikel",
+    "rechnungen-kasse",
+    "rechnungen-angebote",
+    "rechnungen-verlassen",
+    "rechnungen-positionen",
+  ],
   gmbh: [
     "gmbh",
     "rueckfragen",

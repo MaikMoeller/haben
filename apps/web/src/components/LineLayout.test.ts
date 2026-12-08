@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineLayoutActions } from "./LineLayout.tsx";
+import { duplizierenAktionen, lineLayoutActions } from "./LineLayout.tsx";
 
 describe("lineLayoutActions", () => {
   const ohne = { key: 1, heading: null, subtotalAfter: false, hidePrice: false };
@@ -10,4 +10,10 @@ describe("lineLayoutActions", () => {
   it("bietet über einer Alternative keine an: Die Überschrift trennte sie beim Sortieren von ihrer Hauptposition (#355)", () => {
     expect(lineLayoutActions(ohne, () => {}, undefined, { ueberschrift: false }).map((a) => a.key)).not.toContain("ueberschrift");
   });
+});
+
+it("bietet Duplizieren im Menü nur unter der Positionsgrenze an", () => {
+  const dupliziere = () => {};
+  expect(duplizierenAktionen(199, dupliziere)).toEqual([{ key: "duplizieren", label: "Duplizieren", onSelect: dupliziere }]);
+  expect(duplizierenAktionen(200, dupliziere)).toEqual([]);
 });

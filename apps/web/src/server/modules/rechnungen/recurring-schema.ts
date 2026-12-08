@@ -1,3 +1,4 @@
+import { BELEG_POSITIONEN_MAX } from "../../../lib/belegpositionsgrenze.ts";
 import { INVOICE_RECURRENCE_PATTERN, isRecurringCalendarDate, PAYMENT_METHODS, PRICE_MODES, SERVICE_PERIOD_KEYS, TAX_TREATMENT_KEYS } from "@haben/core";
 import { z } from "zod";
 import { draftLineSchema } from "./draft-line.ts";
@@ -27,7 +28,7 @@ export const recurringInputSchema = z.object({
   taxDetails: outgoingTaxDetailsSchema,
   /** Einzelpreise netto oder brutto inkl. USt */
   priceMode: z.enum(PRICE_MODES).default("netto"),
-  lines: z.array(draftLineSchema).min(1, "Mindestens eine Position").max(200),
+  lines: z.array(draftLineSchema).min(1, "Mindestens eine Position").max(BELEG_POSITIONEN_MAX),
   /** Abstand als Dauer nach ISO 8601, etwa P1W oder P3M (#1691) */
   recurrence: recurringIntervalSchema,
   nextDate: isoDate,

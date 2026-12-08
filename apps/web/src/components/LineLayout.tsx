@@ -1,3 +1,4 @@
+import { BELEG_POSITIONEN_MAX } from "../lib/belegpositionsgrenze.ts";
 import { formatEuro, LINE_DESCRIPTION_MAX } from "@haben/core";
 import { useId } from "react";
 import type { ActionMenuItem } from "./MoreActionsMenu.tsx";
@@ -105,4 +106,12 @@ export function GroupedNumberingField({ lines, checked, onChange }: { lines: rea
       </span>
     </div>
   );
+}
+
+export function duplizierenAktionen(anzahl: number, onSelect: () => void): ActionMenuItem[] {
+  return anzahl < BELEG_POSITIONEN_MAX ? [{ key: "duplizieren", label: "Duplizieren", onSelect }] : [];
+}
+
+export function Belegpositionsgrenze({ anzahl }: { anzahl: number }) {
+  return anzahl >= BELEG_POSITIONEN_MAX ? <p className="small muted">Höchstens {BELEG_POSITIONEN_MAX} Positionen je Beleg.</p> : null;
 }

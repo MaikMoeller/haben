@@ -1,7 +1,8 @@
-import { listBlocks } from "@haben/core";
+import { groupedQuoteLineNumbers, listBlocks } from "@haben/core";
 import { describe, expect, it } from "vitest";
 import {
   alternativenImBlock,
+  duplizierePosition,
   einheitenAus,
   gruppenLagen,
   linesAusZeilen,
@@ -51,7 +52,7 @@ describe("Zeilen des Editors (#2259)", () => {
 
   it("eine Überschrift an einer Alternative beginnt keine Gruppe, wie bei den Nummern (2.1a)", () => {
     // Website: Konzept, Design (Alternative mit eigener Überschrift) + Zwischensumme | Reisekosten
-    const lines = [pos("Konzept", "Website"), { ...pos("Design", "Premium", true), kind: "alternative" }, pos("Reisekosten")];
+    const lines = [pos("Konzept", "Website"), { ...pos("Design", "Premium", true), kind: "alternative" as const }, pos("Reisekosten")];
     const zeilen = zeilenAus(lines);
     const { einheiten } = einheitenAus(
       zeilen,
@@ -181,5 +182,90 @@ describe("Alternativen im Block (#355)", () => {
   it("tauscht nur die genannten Positionen, an ihren Stellen; alle anderen bleiben", () => {
     const lines = [{ key: 1 }, { key: 2 }, { key: 3 }, { key: 4 }];
     expect(tauscheUntereinander(lines, new Set([2, 3]), (keys) => [...keys].reverse()).map((l) => l.key)).toEqual([1, 3, 2, 4]);
+  });
+});
+
+describe("Position duplizieren", () => {
+  it("kopiert alle Angaben einer einzelnen Position mit einem neuen Schlüssel", () => {
+    const original = {
+      key: 1,
+      description: "Wartung",
+      detail: "Fernwartung\nund Bericht",
+      itemNumber: "W-42",
+      quantity: "2,5",
+      unit: "Std.",
+      unitPrice: "120,00",
+      taxRate: 700,
+      discount: "10 %",
+      kind: "optional" as const,
+      arbeitskosten: true,
+      heading: null,
+      subtotalAfter: false,
+      hidePrice: true,
+    };
+    const einmal = duplizierePosition([original], 1, 2);
+    const zweimal = duplizierePosition(einmal, 1, 3);
+    expect(zweimal).toEqual([original, { ...original, key: 3 }, { ...original, key: 2 }]);
+    expect(zweimal[1]).not.toBe(original);
+    expect(zweimal[1]).not.toBe(zweimal[2]);
+  });
+
+  it("löst die Kopie von der Auftragsposition und hält die Zuordnung des Originals", () => {
+    const original = { ...pos("Wartung"), key: 1, confirmationPosition: 3 };
+    expect(duplizierePosition([original], 1, 2)).toEqual([original, { ...original, key: 2, confirmationPosition: null }]);
+  });
+
+  it("erlaubt die 200. Position und hält danach die bestehende Grenze ein", () => {
+    const lines = Array.from({ length: 199 }, (_, i) => ({ ...pos("Wartung"), key: i }));
+    const voll = duplizierePosition(lines, 0, 199);
+    expect(voll).toHaveLength(200);
+    expect(duplizierePosition(voll, 0, 200)).toBe(voll);
+  });
+
+  it("lässt Überschrift und Zwischensumme am Original und wahrt die nächste Gruppengrenze", () => {
+    const lines = [
+      { ...pos("Design", "Website", true), key: 1 },
+      { ...pos("Server", "Hosting", true), key: 2 },
+    ];
+    expect(duplizierePosition(lines, 1, 3)).toEqual([
+      { ...pos("Design", "Website", true), key: 1 },
+      { ...pos("Design"), key: 3 },
+      { ...pos("Server", "Hosting", true), key: 2 },
+    ]);
+    expect(lines[0]?.subtotalAfter).toBe(true);
+    expect(duplizierePosition(lines, 9, 3)).toBe(lines);
+  });
+
+  it("fügt die Kopie in eine offene Gruppe ein und nummeriert die folgenden Positionen neu", () => {
+    const lines = [
+      { ...pos("Design", "Website"), key: 1 },
+      { ...pos("Abnahme", null, true), key: 2 },
+      { ...pos("Hosting"), key: 3 },
+    ];
+    const result = duplizierePosition(lines, 1, 4);
+    expect(result.map((line) => line.key)).toEqual([1, 4, 2, 3]);
+    expect(groupedQuoteLineNumbers(result, true)).toEqual(["1.1", "1.2", "1.3", "2"]);
+  });
+
+  it("lässt Alternativen beim Original und kopiert eine Alternative zur selben Hauptposition", () => {
+    const lines = [
+      { ...pos("Wartung", "Paket"), key: 1, kind: null },
+      { ...pos("Wartung vor Ort", null, true), key: 2, kind: "alternative" as const },
+      { ...pos("Einweisung"), key: 3, kind: "optional" as const },
+    ];
+    const hauptkopie = duplizierePosition(lines, 1, 4);
+    expect(hauptkopie.map((line) => [line.key, line.kind, line.heading, line.subtotalAfter])).toEqual([
+      [1, null, "Paket", false],
+      [2, "alternative", null, true],
+      [4, null, null, false],
+      [3, "optional", null, false],
+    ]);
+    const alternativkopie = duplizierePosition(lines, 2, 5);
+    expect(alternativkopie.map((line) => [line.key, line.kind, line.subtotalAfter])).toEqual([
+      [1, null, false],
+      [2, "alternative", true],
+      [5, "alternative", false],
+      [3, "optional", false],
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import { discountedLineAmount, formatCurrency, ITEM_NUMBER_MAX } from "@haben/core";
 import { type ReactNode, useState } from "react";
-import { articleTexts, type LineState, nullPosition, type PositionsFeld, positionsSchluessel, sameText } from "../lib/editor-lines.ts";
+import { articleTexts, type LineState, nextLineKey, nullPosition, type PositionsFeld, positionsSchluessel, sameText } from "../lib/editor-lines.ts";
+import { duplizierePosition } from "../lib/positionszeilen.ts";
 import { unitOptions } from "../lib/units.ts";
 import { canRemoveLine, KindTag, kindActions, mainNumberOf, positionNumbers, removeLine } from "./QuoteLines.tsx";
 import { LineArbeitskosten } from "./ArbeitskostenField.tsx";
@@ -9,7 +10,7 @@ import { AddDescription, LineDescription } from "./LineDescription.tsx";
 import { ComboField } from "./ComboField.tsx";
 import { Field } from "./Field.tsx";
 import { LineAmount } from "./LineCell.tsx";
-import { lineLayoutActions, PREIS_AUSBLENDEN_HINWEIS } from "./LineLayout.tsx";
+import { duplizierenAktionen, lineLayoutActions, PREIS_AUSBLENDEN_HINWEIS } from "./LineLayout.tsx";
 import { LineActions, LineHeader } from "./LineHeader.tsx";
 import { ZeroHint, zeroHintId } from "./LineErrors.tsx";
 import { Select } from "./Select.tsx";
@@ -285,7 +286,7 @@ function LineTitle({
  */
 function InvoiceLineActions(props: { editor: InvoiceEditorModel; line: LineState; index: number; nummer: string; p: InvoiceEditorModel["parsed"][number] }) {
   const { editor, line, index, nummer, p } = props;
-  const { articles, busy, grossPrices, language, lines, pruefePosition, quote, storeAsArticle, updateLine } = editor;
+  const { articles, busy, grossPrices, language, lines, pruefePosition, quote, setDirty, setLines, storeAsArticle, updateLine } = editor;
   // Verglichen mit den Texten, die der Artikel in der Sprache des Belegs einfügt (#2150)
   const inCatalog = articles.some(
     (a) =>
@@ -302,6 +303,11 @@ function InvoiceLineActions(props: { editor: InvoiceEditorModel; line: LineState
       nummer={nummer}
       // Einfügen, dann wie die Position auf dem Blatt steht, zuletzt was außerhalb des Belegs wirkt (Katalog), #355
       menue={[
+        ...duplizierenAktionen(lines.length, () => {
+          const key = nextLineKey();
+          setLines((prev) => duplizierePosition(prev, line.key, key));
+          setDirty(true);
+        }),
         ...lineLayoutActions(line, (patch) => updateLine(line.key, patch), quote || line.hidePrice ? undefined : PREIS_AUSBLENDEN_HINWEIS, {
           ueberschrift: line.kind !== "alternative",
         }),

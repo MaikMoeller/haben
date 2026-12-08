@@ -1,3 +1,4 @@
+import { BELEG_POSITIONEN_MAX } from "../../../lib/belegpositionsgrenze.ts";
 import {
   CURRENCY_CODE,
   discountSchema,
@@ -86,7 +87,7 @@ export const draftSchema = z
           confirmationPosition: z.int().min(1).max(10_000).nullable().default(null),
         }),
       )
-      .max(200),
+      .max(BELEG_POSITIONEN_MAX),
     /** Gesamtrabatt in Prozent oder als fester Betrag im Preismodus; null = keiner */
     discount: z.nullable(discountSchema).default(null),
     paymentMethod: z.enum(INVOICE_PAYMENT_METHODS).default("ueberweisung"),

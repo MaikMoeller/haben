@@ -1,0 +1,1 @@
+export const BELEG_POSITIONEN_MAX = 200;

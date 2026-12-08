@@ -9,6 +9,7 @@ import { AddDescription, LineDescription } from "./LineDescription.tsx";
 import { ZeroHint } from "./LineErrors.tsx";
 import { LineActions, LineHeader } from "./LineHeader.tsx";
 import { lineLayoutActions } from "./LineLayout.tsx";
+import type { ActionMenuItem } from "./MoreActionsMenu.tsx";
 import { KindTag } from "./QuoteLines.tsx";
 
 export type { LineState } from "../lib/editor-lines.ts";
@@ -91,6 +92,7 @@ type RowProps = {
   preisHinweis?: string;
   update: (patch: Partial<LineState>) => void;
   remove: () => void;
+  duplicateActions?: ActionMenuItem[];
 };
 
 /**
@@ -114,7 +116,7 @@ export function RecurringLineRow(props: RowProps) {
           <LineActions
             art="Position"
             nummer={nummer}
-            menue={lineLayoutActions(line, update, line.hidePrice ? undefined : props.preisHinweis)}
+            menue={[...(props.duplicateActions ?? []), ...lineLayoutActions(line, update, line.hidePrice ? undefined : props.preisHinweis)]}
             entfernen={removable ? remove : null}
           />
         }

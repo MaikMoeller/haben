@@ -1,13 +1,14 @@
 import { computeInvoiceTotals, formatEuro, groupedQuoteLineNumbers, discountedLineAmount, lineSubtotals, type PriceMode } from "@haben/core";
 import { useState } from "react";
 import type { PlaceholderGroup } from "../lib/placeholders.ts";
-import { insertCatalogLine, lineWithArticle, positionsSchluessel, updateEditorLine } from "../lib/editor-lines.ts";
+import { insertCatalogLine, lineWithArticle, nextLineKey, positionsSchluessel, updateEditorLine } from "../lib/editor-lines.ts";
 import { type ArticleOption, CatalogCombobox } from "./ArticleCombobox.tsx";
+import { duplizierePosition } from "../lib/positionszeilen.ts";
 import { AddButton } from "./AddButton.tsx";
 import { BelegText } from "./BelegText.tsx";
 import { Icon } from "./Icon.tsx";
 import { EINZEILIG_AB, EINZEILIG_AB_MIT_ARBEITSKOSTEN, PREISE, Summen, usePositionenBreite } from "./InvoiceEditorLines.tsx";
-import { GroupedNumberingField } from "./LineLayout.tsx";
+import { Belegpositionsgrenze, duplizierenAktionen, GroupedNumberingField } from "./LineLayout.tsx";
 import { LineRows } from "./LineRows.tsx";
 import { type LineState, newLine, type ParsedLine, RecurringLineRow } from "./RecurringLines.tsx";
 import { Segmented } from "./Segmented.tsx";
@@ -53,6 +54,7 @@ type LinesCardProps = {
   arbeitskosten: boolean;
   /** Unter „Preis ausblenden“, wo eine Rechnung entsteht */
   preisHinweis?: string;
+  duplizieren?: boolean;
   /** Name der letzten Summe, etwa „Gesamtbetrag“ */
   summe: string;
 };
@@ -144,10 +146,19 @@ export function LinesCard(props: LinesCardProps) {
               arbeitskosten={props.arbeitskosten}
               preisHinweis={props.preisHinweis}
               update={(patch) => updateLine(line.key, patch)}
+              duplicateActions={
+                props.duplizieren
+                  ? duplizierenAktionen(lines.length, () => {
+                      const key = nextLineKey();
+                      setLines((prev) => duplizierePosition(prev, line.key, key));
+                    })
+                  : []
+              }
               remove={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
             />
           )}
         />
+        {props.duplizieren && <Belegpositionsgrenze anzahl={lines.length} />}
         <Aktionen lines={lines} setLines={setLines} updateLine={updateLine} catalog={catalogSelection(props)} />
         {props.gegliedert && <GroupedNumberingField lines={lines} checked={grouped} onChange={props.gegliedert.setAn} />}
         <Summen
