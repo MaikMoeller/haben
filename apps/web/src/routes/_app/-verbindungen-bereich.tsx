@@ -249,6 +249,7 @@ function StoresUndMarktplaetze({
   onCloseMeldungen: () => void;
 }) {
   const store = (art: "googleplay" | "appstore") => stores.connections.find((c) => c.store === art);
+  const navigate = useNavigate();
   const storeFehler = stores.connections.some((c) => c.lastError);
   const [offen, setOffen] = useState({ stores: storeFehler, etsy: Boolean(etsy.lastError), amazon: false });
   // Die Rückleitung von Etsy und Links mit Anker (`#etsy`, `#stores`, `#amazon`) klappen ihren Abschnitt auf; erst im Browser, der Server kennt den Anker nicht
@@ -269,7 +270,12 @@ function StoresUndMarktplaetze({
           titel="Google Play und App Store"
           kurz={storesKurz}
           offen={offen.stores}
-          onOffen={(neu) => setOffen((o) => ({ ...o, stores: neu }))}
+          onOffen={(neu) => {
+            setOffen((o) => ({ ...o, stores: neu }));
+            // Beim nächsten Klick muss sich der Anker wieder ändern. Ohne Verbindung hält er die Ersteinrichtung samt Eingaben sichtbar.
+            if (!neu && anker === "stores" && stores.connections.length > 0)
+              void navigate({ to: ".", search: true, hash: "", replace: true, resetScroll: false });
+          }}
         >
           <StoreReportsCard connections={stores.connections} contacts={stores.contacts} />
         </EinklappAbschnitt>
