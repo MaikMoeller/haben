@@ -15,15 +15,15 @@ Die Zuordnung beginnt mit dem passenden Rechnungsvorschlag, sonst mit der Auswah
 
 ## Konten und Verbindungen
 
-Oben stehen alle Konten als Karten mit Name, Saldo, offenen Umsätzen und woher der letzte Stand kommt („FinTS · heute 06:00“). Ein Zahlungsdienstleister ohne [Anfangsbestand](bank-zahlungsdienstleister.md) zeigt „Summe seit …“, ein Bankkonto ohne Salden im Auszug erst mit [Anfangsbestand](bank-von-hand.md#anfangsbestand) einen Saldo. Stimmt etwas nicht, steht auf der Karte ein Status und über der Liste ein Hinweis mit dem Knopf, der ihn löst:
+Oben stehen alle Konten als Karten mit Name, Saldo, offenen Umsätzen und woher der letzte Stand kommt („FinTS · heute 06:00“). Ein Zahlungsdienstleister ohne [Anfangsbestand](bank-zahlungsdienstleister.md) zeigt „Summe seit …“, ein Bankkonto ohne Salden im Auszug erst mit [Anfangsbestand](bank-von-hand.md#anfangsbestand) einen Saldo. Stimmt etwas nicht, steht auf der Karte ein Status und über der Liste ein Hinweis mit dem Knopf, der ihn löst (bei Google Play und dem App Store **Zur Store-Verbindung**):
 
 | Status | Wann |
 | --- | --- |
-| Fehlgeschlagen | Der letzte Abruf über FinTS, Enable Banking, Stripe oder PayPal ist fehlgeschlagen. |
+| Fehlgeschlagen | Der letzte Abruf über FinTS, Enable Banking, Stripe, PayPal, Google Play oder den App Store ist fehlgeschlagen. |
 | Abgelaufen, Läuft ab | Die Zustimmung bei der Bank ist abgelaufen oder läuft in den nächsten 14 Tagen ab, ab 7 Tagen vorher hervorgehoben. |
 | Freigabe nötig | Die Bank wartet bei FinTS auf eine TAN oder Freigabe in der App. |
 | Konflikt | Der Abruf hat [Konflikte](#konflikt-klären), die auf deine Entscheidung warten. |
-| Veraltet | Der letzte Import oder Abruf ist älter als sieben Tage. |
+| Veraltet | Der letzte Import oder Abruf ist älter als sieben Tage. Bei Google Play und dem App Store zählt der letzte [Abruf ohne Fehler](bank-zahlungsdienstleister.md#google-play-und-app-store). |
 
 ### Verbindungen
 

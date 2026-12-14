@@ -9,6 +9,7 @@ import { type ActionMenuItem, MoreActionsMenu } from "../../components/MoreActio
 import { Status } from "../../components/Status.tsx";
 import { RHYTHMUS_LABELS } from "../../components/ZahlungsdienstleisterFormular.tsx";
 import type { KartenStatus, Kontokarte } from "../../lib/kontenkarten.ts";
+import { abrufZugang } from "../../lib/kontenkarten-store.ts";
 import { ibanKurz, nachDringlichkeit, statusOhneKonto, WAHL_OFFEN } from "../../lib/verbindungen.ts";
 import { type KontoAbruf, LoesungKnopf, type Zugang } from "./-bank-abruf.tsx";
 import type { Data } from "./-bank-daten.ts";
@@ -65,6 +66,8 @@ function weg(data: Seite, karte: Kontokarte, iban: string | null, provider: stri
   if (eb) return { kennung: kennungAus(eb.aspspName, "Abruf", kurz), abruf: `${karte.quelle}${stichtagText(data.sync.stichtage, karte.id)}` };
   if (fints) return { kennung: kennungAus(fints.bankName, "FinTS", kurz), abruf: karte.quelle };
   const anbieter = provider ? (PAYMENT_PROVIDERS[provider as keyof typeof PAYMENT_PROVIDERS]?.label ?? provider) : null;
+  // App Store und Google Play holen ihre Berichte selbst; die Verbindung steht unter „Stores und Marktplätze“ (#2900)
+  if (z?.art === "store") return { kennung: kennungAus(anbieter, "Abruf"), abruf: karte.quelle };
   // Amazon ruft seit #1947 über die SP-API ab; die Dateien bleiben für Zeiträume davor
   if (provider === "amazon" && data.amazon.configured) return { kennung: kennungAus(anbieter, "API", kurz), abruf: karte.quelle };
   return { kennung: kennungAus(anbieter, "Datei", kurz), abruf: karte.quelle };
@@ -168,14 +171,15 @@ export function zeilenMenue(
   if (id) items.push({ key: "name", label: "Name und Zweck …", onSelect: () => nameUndZweck(id) });
   if (z?.art === "enablebanking" && abruf.finde(z).eb?.kontenwahl)
     items.push({ key: "waehlen", label: "Konten wählen …", disabled: abruf.eb.gesperrt, onSelect: () => abruf.kontenWaehlen(z) });
-  if (z) {
+  // Zugang und Trennen eines Stores liegen in seinem Abschnitt, nicht an der Zeile des Kontos (#2900)
+  if (z && z.art !== "store") {
     const label = z.art === "psp" ? "Bearbeiten …" : z.art === "fints" ? "Zugang ändern" : "Neu anmelden";
     const gesperrt = f ? abruf.fints.gesperrt || abruf.fints.verbinden : false;
     items.push({ key: "zugang", label, disabled: gesperrt, beschreibung: grund(false), onSelect: () => abruf.zugangAendern(z) });
   }
   if (id && kannQuelle) items.push({ key: "quelle", label: "Externe Quelle hinzufügen …", onSelect: () => quelleFreigeben(id) });
   if (id && istBank) items.push({ key: "ausschliessen", label: "Gehört nicht zu dieser Firma …", onSelect: () => ausschliessen(id) });
-  if (z) {
+  if (z && z.art !== "store") {
     const trennt = (f && abruf.fints.laeuft(f) === "trennen") || false;
     const label = z.art === "psp" ? "Verbindung entfernen" : trennt ? "Trenne …" : "Trennen";
     const gesperrt = f ? abruf.fints.gesperrt : z.art === "enablebanking" ? abruf.eb.gesperrt : false;
@@ -205,7 +209,9 @@ function VerbindungsZeile({
   onName: () => void;
 }) {
   const z = zeile.zugang;
-  const geht = z ? abruf.abrufbar(z) : null;
+  // Einen Abruf am Konto gibt es nicht für die Stores (#2900): „Jetzt abrufen“ fehlt, der Status verweist auf den Store
+  const abrufbar = abrufZugang(z);
+  const geht = abrufbar ? abruf.abrufbar(abrufbar) : null;
   const f = z?.art === "fints" ? abruf.finde(z).fints : undefined;
   // Der Grund nennt auch „Trennen“, wenn es gesperrt ist; ihn liest jeder gesperrte Knopf der Zeile
   const grund = f ? (abruf.fints.grund(f, true) ?? abruf.fints.grund(f)) : null;
@@ -272,15 +278,15 @@ function VerbindungsZeile({
           )}
           {/* Abruf und `⋯` zusammen: am Handy rechts neben dem Namen, der Knopf zum Status unten (bank.css) */}
           <span className="verbindung-symbole">
-            {z && (
+            {abrufbar && (
               <button
                 type="button"
                 className="btn btn-ghost btn-icon"
                 aria-label={`${zeile.name} jetzt abrufen`}
-                title={abruf.laeuft(z) ? "Rufe ab …" : undefined}
+                title={abruf.laeuft(abrufbar) ? "Rufe ab …" : undefined}
                 aria-describedby={geht?.grund ? beschreibung : undefined}
-                disabled={!geht?.geht || abruf.laeuft(z)}
-                onClick={() => void abruf.abrufen(z)}
+                disabled={!geht?.geht || abruf.laeuft(abrufbar)}
+                onClick={() => void abruf.abrufen(abrufbar)}
               >
                 <Icon name="refresh" size={16} />
               </button>

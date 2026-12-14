@@ -23,7 +23,7 @@ import { getEtsySettings } from "../../server/functions/etsy.ts";
 import { getStoreConnections } from "../../server/functions/stores.ts";
 import { getVividSettings } from "../../server/functions/vivid.ts";
 import bankStyles from "../../styles/bank.css?url";
-import { useKontoAbruf } from "./-bank-abruf.tsx";
+import { STORE_VERBINDUNG, useKontoAbruf } from "./-bank-abruf.tsx";
 import { KontoVerbindenKopf, NameUndZweckDialog, useDateiImport } from "./-bank-konto.tsx";
 import type { VerbindenDialog } from "./-bank-verbinden.tsx";
 import { VerbindungsGruppe, type Zeile, zeilenDerGruppe, zeilenMenue } from "./-verbindungen-zeilen.tsx";
@@ -97,9 +97,11 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
       istBank: data.accounts.some((a) => a.id === zeile.kontoId && a.purpose !== "zahlungsdienstleister"),
       amazon: data.amazon.configured && amazonKonten.size > 0 ? { konten: amazonKonten, starten: amazonAbruf.start, laeuft: amazonAbruf.laeuft } : null,
     });
-  // Der Name öffnet, was die Verbindung einrichtet: Zugang und Zeitraum, ohne Verbindung Name und Zweck
+  // Der Name öffnet, was die Verbindung einrichtet: Zugang und Zeitraum, bei einem Store (#2900) dessen Abschnitt weiter unten,
+  // ohne Verbindung Name und Zweck
   const onName = (zeile: Zeile) => {
-    if (zeile.zugang && zeile.zugang.art !== "enablebanking") abruf.zugangAendern(zeile.zugang);
+    if (zeile.zugang?.art === "store") void navigate(STORE_VERBINDUNG);
+    else if (zeile.zugang && zeile.zugang.art !== "enablebanking") abruf.zugangAendern(zeile.zugang);
     else if (zeile.kontoId) setDialog({ art: "name", id: zeile.kontoId });
   };
   const gruppe = { data, abruf, menue, onName };

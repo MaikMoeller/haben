@@ -97,6 +97,8 @@ export const DURCHLAEUFE = {
   ueberzahlung: 70,
   // Geprüfter Bilanzbeginn für Einzelunternehmen (#418), ohne Daten der übrigen Durchläufe.
   gewinnermittlung: 71,
+  // Konto eines verbundenen App Stores oder von Google Play (#2900): Status, Hinweis und Knopf zur Store-Verbindung
+  "bank-store": 72,
 } as const;
 export type Durchlauf = keyof typeof DURCHLAEUFE;
 
@@ -155,6 +157,7 @@ export const TEILE = {
     "elster-hintergrund",
     "kleinunternehmer-wechsel",
     "ueberzahlung",
+    "bank-store",
   ],
   "mit-daten": ["abzug", "mit-daten"],
   "mit-daten-2": ["abzug", "mit-daten-2"],
