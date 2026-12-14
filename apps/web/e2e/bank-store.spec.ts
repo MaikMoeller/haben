@@ -77,6 +77,18 @@ async function kontenAnlegen(): Promise<{ appstore: string; googleplay: string; 
 
 test("Store-Konto: kein „Veraltet“ nach gelungenem Abruf, bei Fehlschlag der Weg zur Store-Verbindung", async ({ page }) => {
   await einrichten(page);
+  const details = page.getByRole("region", { name: "Google Play und App Store" }).locator("details");
+  await test.step("Bei der ersten Einrichtung bleiben die Eingaben beim Zuklappen erhalten", async () => {
+    await gehe(page, "/einstellungen?bereich=bank#stores");
+    await aufgeklappt(details);
+    await details.getByLabel("Cloud-Storage-URI").fill("gs://beispiel");
+    await details.locator("summary").click();
+    await expect(details).toHaveJSProperty("open", false);
+    await details.locator("summary").click();
+    await aufgeklappt(details);
+    await expect(details.getByLabel("Cloud-Storage-URI")).toHaveValue("gs://beispiel");
+  });
+
   const konten = await kontenAnlegen();
   const hinweis = page.locator(".konto-hinweis");
 
@@ -103,9 +115,8 @@ test("Store-Konto: kein „Veraltet“ nach gelungenem Abruf, bei Fehlschlag der
     await expect(hinweis.getByRole("button", { name: "Datei importieren" })).toHaveCount(0);
     await hinweis.getByRole("button", { name: "Zur Store-Verbindung" }).click();
     await expect(page).toHaveURL(/bereich=bank.*#stores$/);
-    const abschnitt = page.getByRole("region", { name: "Google Play und App Store" });
-    await aufgeklappt(abschnitt.locator("details"));
-    await expect(abschnitt.getByText(FEHLER)).toBeVisible();
+    await aufgeklappt(details);
+    await expect(details.getByText(FEHLER)).toBeVisible();
   });
 
   await test.step("SumUp ohne Verbindung: „Veraltet“ mit Datei wie bisher", async () => {
@@ -115,14 +126,24 @@ test("Store-Konto: kein „Veraltet“ nach gelungenem Abruf, bei Fehlschlag der
     await expect(hinweis.getByRole("button", { name: "Datei importieren" })).toBeVisible();
   });
 
+  const zeile = (name: string) => page.locator(".verbindungen-gruppe tr").filter({ hasText: name });
   await test.step("Verbindungen: Store-Konten ohne Abruf am Konto, Google Play mit dem Knopf zur Store-Verbindung", async () => {
     await gehe(page, "/einstellungen?bereich=bank");
-    const zeile = (name: string) => page.locator(".verbindungen-gruppe tr").filter({ hasText: name });
     await expect(zeile("Google Play")).toContainText("Fehlgeschlagen");
     await expect(zeile("Google Play").getByRole("button", { name: "Zur Store-Verbindung" })).toBeVisible();
     await expect(zeile("App Store")).toContainText("Aktiv");
     await expect(zeile("App Store")).not.toContainText("Veraltet");
     for (const store of ["App Store", "Google Play"]) await expect(page.getByRole("button", { name: `${store} jetzt abrufen` })).toHaveCount(0);
     await expect(zeile("SumUp")).toContainText("Veraltet");
+  });
+
+  await test.step("Auch nach dem Zuklappen öffnet die Schaltfläche die Store-Verbindung wieder", async () => {
+    await zeile("App Store").getByRole("button", { name: "App Store", exact: true }).click();
+    await expect(page).toHaveURL(/bereich=bank.*#stores$/);
+    await aufgeklappt(details);
+    await details.locator("summary").click();
+    await expect(details).toHaveJSProperty("open", false);
+    await zeile("Google Play").getByRole("button", { name: "Zur Store-Verbindung" }).click();
+    await aufgeklappt(details);
   });
 });
