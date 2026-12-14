@@ -1,3 +1,4 @@
+import { DIRECT_BOOKINGS } from "./direktbuchung.ts";
 import type { Cents } from "./money.ts";
 import { ACCOUNTS, side, type Kontenrahmen, type PostingLine } from "./posting.ts";
 import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
@@ -307,7 +308,7 @@ export function steuerKontierung(
   const vorjahr = jahr < zahlungsjahr;
   if (art === "ust" && !vorjahr) {
     return fehler(
-      "Umsatzsteuer des laufenden Jahres: Ordne die Voranmeldung zu oder buche „Umsatzsteuer an das Finanzamt“. Hier geht es um Umsatzsteuer früherer Jahre.",
+      `Umsatzsteuer des laufenden Jahres: Ordne die Voranmeldung zu oder buche „${DIRECT_BOOKINGS.ustVorauszahlung}“. Hier geht es um Umsatzsteuer früherer Jahre.`,
     );
   }
   const konto = steuerKonto(art, vorjahr, erstattung, jahr, zahlungsjahr, kontenrahmen);

@@ -114,7 +114,7 @@ Beim Festschreiben bucht Haben den Aufwand des Monats an die Verbindlichkeiten g
 **Bezahlen** ordnest du im [Bankabgleich](bank.md#direkt-buchen) mit **Direkt buchen** zu:
 
 - „Lohn/Gehalt an Mitarbeiter“,
-- „Lohnsteuer an das Finanzamt“,
+- „Lohnsteuer-Anmeldung (Zahlung oder Erstattung)“,
 - „SV-Beiträge an Krankenkasse oder Minijob-Zentrale“.
 
 Die Zuordnung bucht die Verbindlichkeit an Bank. Das geht erst, wenn es eine festgeschriebene Abrechnung gibt, und höchstens über den Betrag, der auf dem Konto noch offen ist. Was offen ist und an den nächsten Zahltagen kommt, zeigt die [Liquiditätsvorschau](liquiditaet.md#liquiditätsvorschau).
@@ -198,7 +198,7 @@ Haben erfährt davon nichts; die Frist bleibt offen (siehe [Abgabe an ELSTER](el
 
 ### Zahlen
 
-Die Lohnsteuer zahlst du mit Soli und Kirchensteuer in einer Summe, den Gesamtbetrag Kz 83. Im [Bankabgleich](bank.md#direkt-buchen) ordnest du die Zahlung als „Lohnsteuer an das Finanzamt“ zu; eine Lastschrift des Finanzamts über genau den Gesamtbetrag einer übermittelten Anmeldung schlägt Haben so vor.
+Die Lohnsteuer zahlst du mit Soli und Kirchensteuer in einer Summe, den Gesamtbetrag Kz 83. Im [Bankabgleich](bank.md#direkt-buchen) ordnest du die Zahlung als „Lohnsteuer-Anmeldung (Zahlung oder Erstattung)“ zu, auch eine Erstattung; eine Lastschrift des Finanzamts über genau den Gesamtbetrag einer übermittelten Anmeldung schlägt Haben so vor.
 
 ## Entgeltabrechnung
 

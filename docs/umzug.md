@@ -100,7 +100,7 @@ Rechnungen, die deine Kunden noch nicht bezahlt haben, und Eingangsrechnungen, d
 
 - Eine offene **Ausgangsrechnung** wird eine festgeschriebene Rechnung in Haben, mit dem Original-PDF und der Nummer aus dem alten Programm; ohne Nummer bekommt sie `LX-` (Lexoffice), `SD-` (sevDesk) oder `FB-` (FastBill) plus die Kennung von dort. Je Steuersatz entsteht eine Position. Fehlt der Kunde, legt Haben ihn aus der Rechnungsadresse an.
 - Ein offener **Ausgabebeleg** wird ein gebuchter Beleg mit Zahlung „Bank“, mit Datei, Lieferant, Nummer, Datum, Fälligkeit und Beträgen je Steuersatz. Die Kategorie leitet Haben aus dem alten Programm ab; sie zählt nur für die Aufteilung in der EÜR.
-- Die offene **Zahllast einer Voranmeldung** wird kein Beleg, denn sie ist keine Betriebsausgabe. Ihre Lastschrift ordnest du im Bankabgleich als **Umsatzsteuer an das Finanzamt** zu (SKR03 1780, SKR04 3820); in der EÜR steht sie in der Zeile „An das Finanzamt gezahlte Umsatzsteuer“.
+- Die offene **Zahllast einer Voranmeldung** wird kein Beleg, denn sie ist keine Betriebsausgabe. Ihre Lastschrift ordnest du im Bankabgleich als **Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)** zu (SKR03 1780, SKR04 3820); in der EÜR steht sie in der Zeile „An das Finanzamt gezahlte Umsatzsteuer“.
 
 > [!CAUTION]
 > **Übernehmen** lässt sich nicht rückgängig machen: Die Rechnung ist danach festgeschrieben, der Beleg gebucht, und der [Stichtag](#stichtag) steht für alle weiteren Posten fest. Eine übernommene Rechnung korrigierst du nur noch mit einer [Stornorechnung](rechnungen-korrigieren.md#storno-und-rechnungskorrektur); einen übernommenen Beleg kannst du gar nicht stornieren, weil seine Vorsteuer im alten Programm angemeldet ist ([Stornieren](belege.md#stornieren-und-neu-erfassen)). Prüfe vorher Stichtag, Kontakt und Beträge.
@@ -146,7 +146,7 @@ Statt des Knopfs steht der Grund da. Eine Gutschrift an einen Kunden wird Korrek
 | bis zum Stichtag teilweise bezahlt | Den Rest im alten Programm ausgleichen oder die Zahlung in Haben direkt buchen |
 | Stand am Stichtag unklar | Im alten Programm prüfen, wann und was gezahlt wurde, und von Hand erfassen |
 | Fremdwährung, Steuersatz außer 19, 7 und 0 %, Betrag nicht positiv | Von Hand in Haben erfassen |
-| Umsatzsteuer an das Finanzamt | Die Zahlung im Bankabgleich als „Umsatzsteuer an das Finanzamt“ zuordnen, eine Sondervorauszahlung als „Sondervorauszahlung (Dauerfristverlängerung)“ |
+| Umsatzsteuer an das Finanzamt | Die Zahlung im Bankabgleich als „Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“ zuordnen, eine Sondervorauszahlung als „Sondervorauszahlung bei Dauerfristverlängerung (Zahlung oder Erstattung)“ |
 | Gutschrift zu Rechnung …, die noch offen ist | Erst die Rechnung übernehmen; **Alle … übernehmen** macht das in dieser Reihenfolge |
 | Einnahmebeleg | Keine Rechnung: den Zahlungseingang direkt buchen. Ist die Umsatzsteuer schon angemeldet (Soll-Versteuerung), darf sie in Haben nicht noch einmal anfallen |
 | Privatentnahme bzw. -einlage, Stammkapital oder Darlehen, Gesellschafter, Steuern vom Einkommen, Geldtransit | Weder Einnahme noch Ausgabe: die Zahlung im Bankabgleich der genannten Art zuordnen, Stammkapital direkt buchen |
@@ -320,7 +320,7 @@ Hat sich seit dem Anzeigen etwas geändert, lehnt Haben ab; lade die Seite neu. 
 | --- | --- |
 | Offene Posten | Schon übernommene Posten rechnet der Vorschlag heraus. Ein später übernommener Posten mit Datum davor bekommt Rechnung bzw. Beleg für den Bankabgleich, aber keine zweite Buchung gegen 9000 |
 | Anlagen | Ebenso; die Anlage verweist dann auf die Eröffnung |
-| Umsatzsteuer | Die Steuerkonten werden mit ihrem Saldo vorgetragen und zählen nicht in der Voranmeldung, denn sie gehören zu Zeiträumen des Vorjahres ([§ 18 Abs. 1](https://www.gesetze-im-internet.de/ustg_1980/__18.html), [§ 16 Abs. 1 Satz 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__16.html)). Die Zahllast für Dezember ordnest du im Bankabgleich als **Umsatzsteuer an das Finanzamt** zu (SKR03 1780, SKR04 3820) |
+| Umsatzsteuer | Die Steuerkonten werden mit ihrem Saldo vorgetragen und zählen nicht in der Voranmeldung, denn sie gehören zu Zeiträumen des Vorjahres ([§ 18 Abs. 1](https://www.gesetze-im-internet.de/ustg_1980/__18.html), [§ 16 Abs. 1 Satz 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__16.html)). Die Zahllast für Dezember ordnest du im Bankabgleich als **Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)** zu (SKR03 1780, SKR04 3820) |
 | Kasse | Der Kassenbestand wird Anfangsbestand im [Kassenbuch](kasse.md), ohne eigene Zeile |
 
 Stornieren lässt sich die Eröffnung wie jede manuelle Buchung, solange nichts ohne eigene Buchung auf ihr aufbaut (später übernommene Posten, Anlagen, ein Kassenbuch, das sonst negativ würde); sonst korrigierst du mit einer Umbuchung.

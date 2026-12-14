@@ -1,5 +1,6 @@
 import {
   BESCHAEFTIGUNGSARTEN,
+  DIRECT_BOOKINGS,
   formatEuro,
   LSTA_TURNUS_LABEL,
   lstaKey,
@@ -109,7 +110,7 @@ function LstaPage() {
               <p style={{ margin: 0 }}>Keine Kennzahlen; siehe die Hinweise oben.</p>
             )}
             <p className="small muted" style={{ margin: 0 }}>
-              Bezahlen: im <Link to="/bank">Bankabgleich</Link> mit „Lohnsteuer an das Finanzamt“; Haben schlägt das vor, wenn eine Lastschrift des Finanzamts
+              Bezahlen: im <Link to="/bank">Bankabgleich</Link> mit „{DIRECT_BOOKINGS.lohnsteuer}“; Haben schlägt das vor, wenn eine Lastschrift des Finanzamts
               genau den Gesamtbetrag (Kz 83) einer übermittelten Anmeldung hat.
             </p>
           </section>

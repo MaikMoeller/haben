@@ -111,7 +111,7 @@ Die Verlängerung kann verschieben, in welches EÜR-Jahr die Vorauszahlung für 
 
 ### Buchen
 
-Die Zahlung der Sondervorauszahlung ordnest du im [Bankabgleich](bank.md) als **Sondervorauszahlung (Dauerfristverlängerung)** zu. Haben bucht sie auf das Konto „Umsatzsteuer-Vorauszahlungen 1/11“:
+Die Zahlung der Sondervorauszahlung ordnest du im [Bankabgleich](bank.md) als **Sondervorauszahlung bei Dauerfristverlängerung (Zahlung oder Erstattung)** zu. Haben bucht sie auf das Konto „Umsatzsteuer-Vorauszahlungen 1/11“:
 
 | Kontenrahmen | Buchung |
 | --- | --- |
@@ -429,7 +429,7 @@ Bei einer Lastschrift oder Erstattung des Finanzamts schlägt der Bankabgleich d
 - **Teilzahlung:** Der Rest bleibt offen, bis die nächste Zahlung kommt.
 - **Säumniszuschlag:** Zieht das Finanzamt nach der Fälligkeit mehr ein, schlägt Haben nur die Zahllast vor. Der Zuschlag (§ 240 AO, 1 % je angefangenem Monat, nicht bei Zahlung in der Schonfrist von drei Tagen) ist keine Umsatzsteuer, sondern Betriebsausgabe; den Rest ordnest du als [Steuerzahlung](bank-steuern-darlehen.md#steuerzahlungen) zu.
 - **Berichtigung nach unten:** Ist die erste Zahllast noch nicht bezahlt, verrechnet Haben die Minderung damit; war sie schon bezahlt, ist die Minderung eine Erstattung.
-- **Zahlung ohne Bezug** („Umsatzsteuer an das Finanzamt“ ohne Voranmeldung) gleicht einen Posten nur aus, wenn sie ihn genau trifft; sonst Zuordnung aufheben und der Voranmeldung zuordnen.
+- **Zahlung ohne Bezug** („Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“ ohne Voranmeldung) gleicht einen Posten nur aus, wenn sie ihn genau trifft; sonst Zuordnung aufheben und der Voranmeldung zuordnen.
 - **Aufheben** einer Zuordnung öffnet den Posten wieder.
 
 ## Berichtigte Anmeldung

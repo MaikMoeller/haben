@@ -764,8 +764,12 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten aus Lexoffice (Postgres)", () =
             category: "Sonstige Ausgaben",
           });
           const [item] = await legacy.openLegacyItems();
-          expect(item).toMatchObject({ number: `UStVA-${alt}-12`, open: 775_494, blocker: expect.stringMatching(/Umsatzsteuer an das Finanzamt/) });
-          await expect(legacy.takeOverLegacyItem(actor, id)).rejects.toThrow(/Umsatzsteuer an das Finanzamt/);
+          expect(item).toMatchObject({
+            number: `UStVA-${alt}-12`,
+            open: 775_494,
+            blocker: expect.stringMatching(/Umsatzsteuer-Voranmeldung \(Zahlung oder Erstattung\)/),
+          });
+          await expect(legacy.takeOverLegacyItem(actor, id)).rejects.toThrow(/Umsatzsteuer-Voranmeldung \(Zahlung oder Erstattung\)/);
           expect(await legacy.takeOverAll(actor)).toEqual([]);
           expect(await sql`select id from documents`).toHaveLength(0);
 

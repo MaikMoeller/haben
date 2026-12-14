@@ -164,7 +164,7 @@ export function suggestDirectBooking(tx: MatchTransaction, account: OwnAccount, 
   if (account.purpose === "steuer" && TAX_OFFICE.test(tx.counterpartyName) && VAT_PURPOSE.test(tx.purpose) && !OTHER_TAX_PURPOSE.test(tx.purpose)) {
     // Die Sondervorauszahlung gehört auf ihr eigenes Konto (SKR03 1781, SKR04 3830), nicht auf die laufende Vorauszahlung
     if (SVZ_PURPOSE.test(tx.purpose)) {
-      return { kind: "sondervorauszahlung", reasons: ["Sondervorauszahlung (Dauerfristverlängerung) an das Finanzamt"] };
+      return { kind: "sondervorauszahlung", reasons: ["Sondervorauszahlung (Dauerfristverlängerung) im Verwendungszweck"] };
     }
     return {
       kind: "ustVorauszahlung",

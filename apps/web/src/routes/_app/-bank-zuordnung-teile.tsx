@@ -1,4 +1,4 @@
-import { formatEuro } from "@haben/core";
+import { DIRECT_BOOKINGS, formatEuro } from "@haben/core";
 import { getRouteApi } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { vorschlagTitel } from "../../components/DirektVorschlag.ts";
@@ -169,7 +169,7 @@ export function BesterTreffer({ best }: { best: Detail["suggestions"][number] })
         {best.item.type === "invoice"
           ? "Deckt die Zahlung den offenen Betrag, gilt die Rechnung als bezahlt (Bank an Forderungen). Bei Ist-Versteuerung wird die Umsatzsteuer anteilig mit der Zahlung fällig."
           : best.item.type === "ustva"
-            ? "Bucht wie „Umsatzsteuer an das Finanzamt“ (Umsatzsteuer-Vorauszahlungen), mit Bezug auf die Voranmeldung."
+            ? `Bucht wie „${DIRECT_BOOKINGS.ustVorauszahlung}“ auf die Umsatzsteuer-Vorauszahlungen, mit Bezug auf die Voranmeldung.`
             : "Bucht Verbindlichkeiten an Bank."}
       </p>
     </div>

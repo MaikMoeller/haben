@@ -1,4 +1,4 @@
-import { isLegacyVatPayment, type LegacyAccountKind } from "@haben/core";
+import { DIRECT_BOOKINGS, isLegacyVatPayment, type LegacyAccountKind } from "@haben/core";
 import type { schema } from "../../db/index.ts";
 import { loadSevdeskAccountKinds, sevdeskAccountKinds, sevdeskPositionAccountsOf } from "./sevdesk-kategorie.ts";
 
@@ -7,7 +7,7 @@ type AccountKinds = (LegacyAccountKind | null)[] | null;
 
 /**
  * Zahllast an das Finanzamt (#269): als Beleg zählte die Zahlung in der EÜR als Ausgabe ihrer Kategorie. Im Bankabgleich
- * als „Umsatzsteuer an das Finanzamt“ zugeordnet, bucht sie auf die Vorauszahlungen (SKR03 1780, SKR04 3820) und steht in
+ * als „Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“ zugeordnet, bucht sie auf die Vorauszahlungen (SKR03 1780, SKR04 3820) und steht in
  * der EÜR unter der gezahlten Umsatzsteuer, wie die Zahllast für Dezember nach dem Jahreswechsel. Aus sevDesk erkannt am
  * Buchungskonto je Position; die Sondervorauszahlung bucht der Bankabgleich auf ihr eigenes Konto (SKR03 1781, SKR04 3830).
  */
@@ -15,8 +15,8 @@ export function vatPaymentBlocker(voucher: LegacyVoucher, accountKinds: AccountK
   if (!isLegacyVatPayment({ ...voucher, categories: voucher.categories.map((c) => c.name), accountKinds })) return null;
   const zweck =
     accountKinds && accountKinds.length > 0 && accountKinds.every((k) => k === "sondervorauszahlung")
-      ? "Sondervorauszahlung (Dauerfristverlängerung)"
-      : "Umsatzsteuer an das Finanzamt";
+      ? DIRECT_BOOKINGS.sondervorauszahlung
+      : DIRECT_BOOKINGS.ustVorauszahlung;
   return `Umsatzsteuer an das Finanzamt – kein Beleg in Haben; die Zahlung im Bankabgleich als „${zweck}“ zuordnen`;
 }
 
