@@ -164,7 +164,7 @@ html { scroll-padding-top: calc(var(--below-head) + 16px); scroll-padding-bottom
   --ausgelesen-soft: #2a2614;
   --ausgelesen-line: #9c8a45;
   --info-ink: #a3c4ee; --info-soft: #1a2536; --info-line: #34507a;
-  --danger-ink: #f2a8a8; --danger-soft: #371d1e;
+  --danger-ink: #5a3030; --danger-soft: #371d1e;
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
   --rand-schatten: rgb(0 0 0 / 0.55);
 }
