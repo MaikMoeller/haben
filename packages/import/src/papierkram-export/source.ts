@@ -159,8 +159,9 @@ function appendPreviewWarnings(
   }
   const failedTimes = times.filter((t) => !t.ok).length;
   if (failedTimes > 0) warnings.push(`${failedTimes} Zeiteintrag/Zeiteinträge nicht übernehmbar (Dauer oder Datum).`);
-  const failedArticles = articles.filter((a) => !a.ok).length;
-  if (failedArticles > 0) warnings.push(`${failedArticles} Artikel nicht übernehmbar.`);
+  for (const article of articles) {
+    if (!article.ok) warnings.push(`Artikel „${article.label}“ nicht übernehmbar: ${article.reason}`);
+  }
   return { withFile, withoutFile };
 }
 

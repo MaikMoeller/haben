@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { dunningAmountOf, mapAngebot, mapLieferschein, mapMahnung } from "./auftraege.ts";
-import { mapPapierkramArticles } from "./artikel.ts";
+import { mapPapierkramArticle, mapPapierkramArticles } from "./artikel.ts";
 import { mapPapierkramBankTransactions } from "./bank.ts";
 import {
   readAngeboteCsv,
@@ -22,6 +22,7 @@ import {
 import { PapierkramExportError } from "./errors.ts";
 import { matchDeliveryNotePdf, matchDunningPdf, matchExpensePdf, matchInvoicePdf, matchOfferPdf } from "./pdfs.ts";
 import { mergePapierkramContacts } from "./kontakte.ts";
+import type { WarenCsvRow } from "./csv-extra.ts";
 import { papierkramExportSummary, readPapierkramExport } from "./source.ts";
 import { mapPapierkramTimes, minutesOfHhMm } from "./zeiten.ts";
 
@@ -58,6 +59,8 @@ function sampleZip(extra: Record<string, Uint8Array> = {}): Uint8Array {
     ...extra,
   });
 }
+
+const WARE: WarenCsvRow = { name: "Beratung", number: "AN-1", detail: "", unit: "Stunde", net: "95,00", taxRate: "19", raw: {} };
 
 describe("Papierkram-Export CSV", () => {
   it("liest Kontakte mit Land und Nummer", () => {
@@ -162,6 +165,37 @@ describe("Papierkram-Export CSV", () => {
       ok: true,
       article: { number: "AN-00002", unit: "Stk.", unitPrice: 22_000, taxRate: 0 },
     });
+  });
+
+  it.each([
+    ["0.19", 1900],
+    ["0,19", 1900],
+    ["0.07", 700],
+    ["0.0", 0],
+    ["0", 0],
+    ["19", 1900],
+    ["19.0", 1900],
+  ])("liest USt.-Satz „%s“ als %i Basispunkte (Papierkram exportiert teils den Anteil, #3025)", (taxRate, expected) => {
+    const result = mapPapierkramArticle({ ...WARE, taxRate });
+    expect(result).toMatchObject({ ok: true, article: { taxRate: expected } });
+  });
+
+  it("lehnt einen Anteil ohne Satz 0/7/19 mit Grund ab", () => {
+    const result = mapPapierkramArticle({ ...WARE, taxRate: "0.16" });
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.reason).toContain("0.16");
+    expect(!result.ok && result.reason).toMatch(/19 %, 7 % und 0 %/);
+  });
+
+  it("nennt abgelehnte Artikel mit Bezeichnung und Grund in den Warnungen", () => {
+    const csv =
+      "Name;Artikelnummer;Beschreibung;Typ;Netto-Preis;Brutto-Preis;Einheitbezeichnung Einzel;Einheitbezeichnung Mehrfach;USt.-Satz\n" +
+      "Beratung;AN-1;;Dienstleistung;95,00;;Stunde;Stunden;0.19\n" +
+      "Sonderfall;AN-2;;Ware;10,00;;1;Stück;0.16\n";
+    const preview = readPapierkramExport(sampleZip({ "CSVs/Waren_oder_Dienstleistungen.csv": strToU8(csv) }));
+    expect(preview.articles.map((a) => a.ok)).toEqual([true, false]);
+    expect(preview.warnings).toContain("Artikel „AN-2 · Sonderfall“ nicht übernehmbar: Steuersatz: „0.16“; möglich sind 19 %, 7 % und 0 %");
+    expect(preview.warnings.some((w) => w.includes("AN-1"))).toBe(false);
   });
 
   it("liest Angebote, Lieferscheine und Mahnungen inkl. Punkt-Betrag und gemischter Daten", () => {
