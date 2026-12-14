@@ -396,7 +396,27 @@ test("Beleg prüfen: Die Wahl der Kategorie schlägt die Privatanteil-Vorgabe vo
             violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
             `Privatanteil-Zeile, ${modus}, ${width} px`,
           ).toEqual([]);
-          if (handy) await blattFertig(page);
+          // Dieselbe Zeile mit der Meldung am Prozentfeld: Ihre Farbe (`--danger-ink`) muss in beiden Modi und Breiten genug Kontrast haben
+          const bereich = handy ? positionBlatt(page) : karte;
+          const feld = bereich.getByLabel("Prozent privat Position 1", { exact: true });
+          await feld.fill("81,6339");
+          await feld.press("Tab");
+          await expect(feld).toHaveAttribute("aria-invalid", "true");
+          await expect(bereich.getByRole("alert")).toHaveText("Höchstens zwei Nachkommastellen. Betrieblich 18,37 %, privat 81,63 %.");
+          const mitMeldungAxe = await new AxeBuilder({ page })
+            .include(handy ? ".position-blatt" : ".positionen-karte")
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
+            .analyze();
+          expect(
+            mitMeldungAxe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
+            `Privatanteil-Zeile mit Meldung am Prozentfeld, ${modus}, ${width} px`,
+          ).toEqual([]);
+          // Die ungespeicherte Eingabe verwirft das Neuladen (auch das Blatt geht damit zu): Der nächste Durchlauf startet vom
+          // gespeicherten Stand, 15,00 € und 42,87 %
+          await page.reload();
+          await warteAufHydrierung(page);
+          // Am Handy liegt das Feld im Blatt; die Karte zeigt es erst wieder nach dem Öffnen im nächsten Durchlauf
+          if (!handy) await expect(privat).toHaveValue("42,87");
         }
       }
     } finally {
