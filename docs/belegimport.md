@@ -69,6 +69,8 @@ Das verbindliche Schema steht in `apps/web/src/server/modules/datenimport/extern
 }
 ```
 
+Ausgangsrechnungen mit `"contactId": null` erhalten ihren Kunden beim [Übernehmen der offenen Posten](umzug.md#schritt-3-offene-posten-übernehmen).
+
 Für eine Rechnung mit Zahlungseingang enthält `payment` den offenen Rest `openAmount`, ein nur bei vollständig belegtem Ausgleich gesetztes `paidDate` und `items` aus `date`, `amount`, `evidence` und optional `account`. Ein Bezahlt-Status ohne Nachweis ist `status: "paid"` mit `openAmount: 0`, `paidDate: null` und leeren `items`.
 
 Weitere Arten sind `kind: "quote"` für Angebote, Auftragsbestätigungen und Lieferscheine und `kind: "journal"` für Buchungen mit Zeilen aus Konto, Soll, Haben und gegebenenfalls Steuerschlüssel. Die Steuerart `taxType` einer Rechnung bestimmt Erlöskonto, Voranmeldung und spätere Zahlungen:

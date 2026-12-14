@@ -1,6 +1,6 @@
-import { legacyTakeoverCutoff, TakeoverError } from "../auswertungen/index.ts";
+import { effectiveAmount, effectiveContactName, effectiveTaxes, legacyTakeoverCutoff, TakeoverError } from "../auswertungen/index.ts";
 import { addDays, openingDocumentPosting, openingInvoicePosting, saetzeOhneVorsteuerabzug, type TakeoverCutoff, type TaxTreatment } from "@haben/core";
-import { and, eq, getTableColumns, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { loadSevdeskAccountCategories, sevdeskExpenseCategory, sevdeskPositionAccountsOf } from "./sevdesk-kategorie.ts";
 import { openBooks, post, stapelOpeningCovering } from "../buchhaltung/index.ts";
@@ -9,7 +9,6 @@ import { createTakenOverInvoice, invoicePostingMode, rebuildInvoiceLines } from 
 import { loadFile } from "../../storage.ts";
 import { schreibePositionenAusBeleg } from "../belege/index.ts";
 import { importedTaxTreatment } from "./legacy-import-tax.ts";
-import { effectiveAmount, effectiveContactName, effectiveTaxes } from "../auswertungen/index.ts";
 import { referencedInvoice } from "./legacy-gutschrift-bezug.ts";
 import { sourceLabel } from "./legacy-open-gruende.ts";
 import { categoryFor } from "./legacy-kategorie.ts";
@@ -84,22 +83,61 @@ function assertIstMeldung(taxTreatment: TaxTreatment, versteuerung: string): voi
     );
 }
 
-/** Kontakt des Belegs; ohne verknüpften Kontakt einer aus der Anschrift im Original */
+function addressDiffers(original: string, existing: string): boolean {
+  const links = original.trim();
+  const rechts = existing.trim();
+  return links !== "" && rechts !== "" && links !== rechts;
+}
+
+// PostgreSQL entfernt mit btrim ohne Zeichenliste nur das einfache Leerzeichen. Hier gilt dieselbe Menge wie in String.trim().
+const nameWhitespace = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+
+/** Kontakt des Belegs mit den Käuferangaben für die festgeschriebene Rechnung. */
 async function contactFor(tx: Tx, voucher: LegacyVoucher) {
-  const [linked] = voucher.contactId ? await tx.select().from(schema.contacts).where(eq(schema.contacts.id, voucher.contactId)) : [];
-  if (linked) return linked;
+  const { contacts } = schema;
+  const [linked] = voucher.contactId ? await tx.select().from(contacts).where(eq(contacts.id, voucher.contactId)) : [];
+  if (linked) return { contact: linked, name: linked.name };
+
   const raw = voucher.raw as { address?: { name?: string; street?: string; zip?: string; city?: string; countryCode?: string } };
-  const [created] = await tx
-    .insert(schema.contacts)
-    .values({
-      name: raw.address?.name || voucher.contactName || "Unbekannt",
-      strasse: raw.address?.street ?? "",
-      plz: raw.address?.zip ?? "",
-      ort: raw.address?.city ?? "",
-      land: raw.address?.countryCode ?? "DE",
-    })
-    .returning();
-  return created!;
+  const name = raw.address?.name || voucher.contactName;
+  const address = {
+    name: name || "Unbekannt",
+    strasse: raw.address?.street ?? "",
+    plz: raw.address?.zip ?? "",
+    ort: raw.address?.city ?? "",
+    land: raw.address?.countryCode ?? "DE",
+  };
+  const searchName = name.trim();
+  const matches = searchName
+    ? await tx
+        .select()
+        .from(contacts)
+        .where(and(isNull(contacts.archivedAt), sql`lower(btrim(${contacts.name}, ${nameWhitespace})) = lower(${searchName})`))
+        .limit(2)
+    : [];
+  // Unter mehreren Namenstreffern entscheidet die Anschrift nicht (#3068).
+  const [match] = matches.length === 1 ? matches : [];
+  if (!match || addressDiffers(address.plz, match.plz) || addressDiffers(address.ort.toLowerCase(), match.ort.toLowerCase())) {
+    const [created] = await tx.insert(contacts).values(address).returning();
+    return { contact: created!, name: created!.name };
+  }
+
+  const [customer] = match.isCustomer ? [match] : await tx.update(contacts).set({ isCustomer: true }).where(eq(contacts.id, match.id)).returning();
+  // Für die Rechnung gelten dieselben Käuferangaben wie bei einem aus dem Original neu angelegten Kontakt.
+  return {
+    contact: {
+      ...customer!,
+      ...address,
+      adresszusatz: "",
+      email: "",
+      kommunikation: [],
+      ustId: "",
+      leitwegId: "",
+      kundennummer: null,
+      unsereLieferantennummer: "",
+    },
+    name: match.name,
+  };
 }
 
 async function takeOverInvoice(
@@ -137,7 +175,7 @@ async function takeOverInvoice(
   return withActor(actor, async (tx) => {
     const covering = await lockedCovering(tx, voucher, cutoff);
     const company = await openBooks(tx);
-    const contact = await contactFor(tx, voucher);
+    const { contact, name } = await contactFor(tx, voucher);
     const dueDate = voucher.dueDate ?? (gutschrift ? voucher.date : addDays(voucher.date, 14));
     const bezug = gutschrift ? await referencedInvoice(tx, voucher) : null;
     const term = Math.max(0, Math.min(365, Math.round((Date.parse(dueDate) - Date.parse(voucher.date)) / 86_400_000)));
@@ -181,7 +219,7 @@ async function takeOverInvoice(
     if (!covering)
       await post(tx, company, {
         date: cutoff.bookingDate,
-        description: `Offene ${art} ${voucher.number} aus ${sourceLabel(voucher.source)} · ${contact.name}`,
+        description: `Offene ${art} ${voucher.number} aus ${sourceLabel(voucher.source)} · ${name}`,
         sourceType: "invoice",
         sourceId: id,
         lines: openingInvoicePosting(totals, company.kontenrahmen, versteuerung),
