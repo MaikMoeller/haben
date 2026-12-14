@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { einrichten } from "./einrichtung.ts";
-import { aufgeklappt, gehe } from "./warten.ts";
+import { aufgeklappt, gehe, warteAufSeite } from "./warten.ts";
 
 /**
  * Konto eines verbundenen App Stores oder von Google Play (#2900): Zwischen zwei Monatsberichten steht es nicht auf „Veraltet“,
@@ -145,5 +145,18 @@ test("Store-Konto: kein „Veraltet“ nach gelungenem Abruf, bei Fehlschlag der
     await expect(details).toHaveJSProperty("open", false);
     await zeile("Google Play").getByRole("button", { name: "Zur Store-Verbindung" }).click();
     await aufgeklappt(details);
+  });
+
+  await test.step("Beim Zuklappen der Stores bleiben die Eingaben zur Etsy-Einrichtung erhalten", async () => {
+    await gehe(page, "/einstellungen?bereich=bank#etsy");
+    const etsy = page.getByRole("region", { name: "Etsy Payments" }).locator("details");
+    await aufgeklappt(etsy);
+    await aufgeklappt(details);
+    const schluessel = etsy.getByLabel("App-Schlüssel (keystring)");
+    await schluessel.fill("e2eschluessel");
+    await details.locator("summary").click();
+    await expect(details).toHaveJSProperty("open", false);
+    await warteAufSeite(page);
+    await expect(schluessel).toHaveValue("e2eschluessel");
   });
 });
