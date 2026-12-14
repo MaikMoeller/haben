@@ -456,7 +456,7 @@ Für Umsätze ohne Rechnung oder Beleg klickst du **Direkt buchen**, wählst unt
 - **Privat (Entnahme oder Einlage)**, in der GbR mit Auswahl des Gesellschafters; in GmbH und UG stattdessen **Gesellschafter (Verrechnungskonto)**.
 - **Spende (privat, Sonderausgabe)**, nur im Einzelunternehmen, siehe unten.
 - **Geldtransit (eigenes Konto)**.
-- **Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)** und **Sondervorauszahlung bei Dauerfristverlängerung (Zahlung oder Erstattung)** ([Umsatzsteuer](umsatzsteuer.md#buchen)): gelten für Zahlung und Erstattung, aber ohne Bezug auf eine Voranmeldung; besser ordnest du die [Voranmeldung](#voranmeldung-zahllast-und-erstattung) als offenen Posten zu. Umsatzsteuer aus einer Jahreserklärung oder einem Bescheid, auch eine Erstattung, buchst du als **Steuerzahlung oder Erstattung**.
+- **Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)** und **Sondervorauszahlung bei Dauerfristverlängerung (Zahlung oder Erstattung)** ([Umsatzsteuer](umsatzsteuer.md#buchen)): buchen ohne Bezug auf eine Voranmeldung; besser ordnest du die [Voranmeldung](#voranmeldung-zahllast-und-erstattung) als offenen Posten zu.
 - **Kontoführung und Bankgebühren**.
 - **Mahngebühren und Verzugszinsen (vom Kunden)** aus deinen [Mahnungen](rechnungen-zahlung.md#mahnwesen).
 - **Mahngebühren an Lieferanten (gezahlt)** und **Verzugszinsen an Lieferanten (gezahlt)**, siehe unten.

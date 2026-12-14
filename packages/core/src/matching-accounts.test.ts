@@ -52,7 +52,7 @@ describe("suggestDirectBooking", () => {
   it("Sondervorauszahlung: der Grund nennt keine Richtung, denn auch eine Erstattung ist möglich (#3029)", () => {
     for (const amount of [-400_000, 400_000]) {
       expect(suggestDirectBooking(tx({ amount, counterpartyName: "Finanzamt Regensburg", purpose: "USt-SVZ 2026" }), tax, all)?.reasons).toEqual([
-        "Sondervorauszahlung (Dauerfristverlängerung) im Verwendungszweck",
+        "Der Verwendungszweck nennt die Sondervorauszahlung",
       ]);
     }
   });
