@@ -52,7 +52,7 @@ Trennzeichen `;`, Beträge deutsch (`1.234,56`), UTF-8.
 | `Zahlungseingänge.csv` | `JJJJ-MM-TT` | Vorzeichen aus Papierkram (Ausgaben negativ) | — |
 | `Kontoumsätze.csv` | Buchungsdatum / Valuta: `TT.MM.JJJJ` | `Zahlungswert` deutsch mit Vorzeichen | `imported` / `discarded` (beides archiviert) |
 | `Zeiteinträge.csv` | `TT.MM.JJJJ` | Dauer `hh:mm` (nicht die Spalte `Betrag`) | `Nicht-Abrechenbar` ja/nein; kein Feld „abgerechnet“ |
-| `Waren_oder_Dienstleistungen.csv` | — | `Netto-Preis`; `USt.-Satz` 0/7/19, auch als Anteil (`0.19`) | — |
+| `Waren_oder_Dienstleistungen.csv` | — | `Netto-Preis`; `USt.-Satz` 0/7/19 | — |
 | `Angebote.csv` | `TT.MM.JJJJ` | Netto/USt./Brutto deutsch | Status-Text (`Angenommen`, `Abgelehnt`, …) |
 | `Lieferscheine.csv` | Datum deutsch; Sendungsdatum oft ISO mit Uhrzeit | keine Beträge | — |
 | `Mahnungen.csv` | Mahnung deutsch; Rechnungs-/Frist-Daten oft ISO; Sendungsdatum mit Offset | `Rechnungsbetrag` oft Punkt-Dezimal (`258.4`) | `Level` als Stufe |
