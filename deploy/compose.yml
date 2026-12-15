@@ -89,6 +89,8 @@ services:
       OIDC_GROUP_STEUERBERATUNG: ${OIDC_GROUP_STEUERBERATUNG:-}
       # Nur mit SSO und mehreren Firmen: Adresse des Firmenportals für „Zum Firmenportal“ (statt HABEN_FIRMEN)
       HABEN_FIRMENPORTAL_URL: ${HABEN_FIRMENPORTAL_URL:-}
+      # Fester Einrichtungscode; leer: Haben erzeugt bei jedem Start einen neuen und schreibt ihn ins Log
+      HABEN_SETUP_CODE: ${HABEN_SETUP_CODE:-}
       BETTER_AUTH_URL: https://${DOMAIN:?DOMAIN fehlt in .env}
       # Leer, wenn sie aus Dateien kommen (compose.override.example.yml, „Secrets als Dateien“); fehlt beides, startet die App
       # nicht und nennt die Variable

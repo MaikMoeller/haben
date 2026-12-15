@@ -31,6 +31,26 @@ describe.skipIf(!testDatabaseUrl)("Einrichtungscode (Postgres)", () => {
   });
 });
 
+describe("Einrichtungscode aus leerem HABEN_SETUP_CODE", () => {
+  // Compose reicht die Variable als leeren Wert durch, wenn die .env sie nicht setzt (#3207)
+  it("erzeugt einen Code wie ohne Variable", async () => {
+    process.env.DATABASE_URL ??= "postgres://localhost/haben";
+    process.env.BETTER_AUTH_SECRET ??= "x".repeat(32);
+    process.env.BETTER_AUTH_URL ??= "https://haben.example.de";
+    process.env.HABEN_ENCRYPTION_KEY ??= Buffer.alloc(32).toString("base64");
+    const configured = process.env.HABEN_SETUP_CODE;
+    process.env.HABEN_SETUP_CODE = "";
+    try {
+      vi.resetModules();
+      const { setupCode } = await import("./setup-code.ts");
+      expect(setupCode().length).toBeGreaterThanOrEqual(8);
+    } finally {
+      if (configured === undefined) delete process.env.HABEN_SETUP_CODE;
+      else process.env.HABEN_SETUP_CODE = configured;
+    }
+  });
+});
+
 describe("Einrichtungscode in getrennten Bundles", () => {
   // Im Build lädt das Nitro-Plugin (index.mjs) setup-code.ts getrennt vom SSR-Bundle mit auth.ts:
   // der Code im Log muss trotzdem der sein, den die Anmeldung prüft

@@ -182,15 +182,7 @@ Starten, aktualisieren und sichern machst du im Verzeichnis der jeweiligen Insta
 ## Weitere Punkte
 
 - **ERiC** lädt jede Instanz einzeln (entpackt rund 1,3 GB). Um Platz zu sparen, entpackst du es einmal nach `/opt/eric` und bindest es überall mit `ERIC_HOME` ein ([ERiC einbinden](installation-anbindungen.md#eric-einbinden)), mit dem Werkzeug über `--eric-home /opt/eric`. Ob ein gemeinsames ERiC als Weitergabe gilt, wenn du Instanzen [für andere betreibst](#für-andere-betreiben), ist nicht geklärt.
-- **Einrichtungscode:** Ohne [`HABEN_SETUP_CODE`](installation-konfiguration.md#umgebungsvariablen) erzeugt eine Instanz bei jedem Start einen neuen. Wer noch nicht eingerichtet hat, braucht dann nach jedem Update oder Neustart des Servers einen neuen Code. Mit `HABEN_SETUP_CODE=…` in der `.env` der Instanz bleibt der Code fest, bis das erste Konto angelegt ist. `deploy/compose.yml` reicht ihn noch nicht an die App weiter, deshalb gehört er zusätzlich in die `compose.override.yml`, unter den Dienst `app`, der dort schon steht:
-
-  ```yaml
-      environment:
-        HABEN_SETUP_CODE: ${HABEN_SETUP_CODE:-}
-  ```
-
-  Danach `docker compose up -d`. Hat der Kunde schon einen Code aus dem Log, trag genau diesen ein. Sonst geht jeder mit mindestens 8 Zeichen.
-
+- **Einrichtungscode:** Haben erzeugt bei jedem Start einen neuen und schreibt ihn ins Log. Soll er einen Neustart überstehen, etwa weil ihn der Kunde schon kennt, trägst du `HABEN_SETUP_CODE=…` (mindestens 8 Zeichen) in die `.env` der Instanz ein und startest mit `docker compose up -d` neu. Er gilt, bis das erste Konto angelegt ist.
 - **Hersteller-ID:** Für deine eigenen Instanzen nimmst du dieselbe ID. Für andere kommen Pflichten dazu, siehe [Für andere betreiben](#für-andere-betreiben).
 
 ## Firma wechseln
