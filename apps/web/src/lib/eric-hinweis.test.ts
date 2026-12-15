@@ -7,7 +7,11 @@ const keine = { name: null, supportUrl: null, impressumUrl: null, datenschutzUrl
 describe("ericHinweis", () => {
   it("nennt mit ERIC_HOME und Betreiber-Namen den Betreiber, mit Support-Link", () => {
     const hinweis = ericHinweis("env", { ...keine, name: "Muster Hosting", supportUrl: "https://muster-hosting.example/support" });
-    expect(hinweis).toEqual({ art: "betreiber", text: "ERiC stellt Muster Hosting bereit und hält es aktuell.", supportUrl: "https://muster-hosting.example/support" });
+    expect(hinweis).toEqual({
+      art: "betreiber",
+      text: "ERiC stellt Muster Hosting bereit und hält es aktuell.",
+      supportUrl: "https://muster-hosting.example/support",
+    });
   });
 
   it("nennt den Betreiber ohne Link, wenn keine Support-Adresse gesetzt ist", () => {
