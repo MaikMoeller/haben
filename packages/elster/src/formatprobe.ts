@@ -53,10 +53,15 @@ export interface FormatProbeResult {
   meldungen: string[];
 }
 
-/** Validiert alle Proben nacheinander; jede in einem eigenen ERiC-Prozess */
-export async function checkFormats(client: ElsterClient, input: FormatProbeInput): Promise<FormatProbeResult[]> {
+/** Validiert alle Proben der Nachrichten des Postfachs */
+export function checkFormats(client: ElsterClient, input: FormatProbeInput): Promise<FormatProbeResult[]> {
+  return validiereProben(client, formatProben(input));
+}
+
+/** Validiert die Proben nacheinander, ohne zu senden; mit EricProcessClient jede in einem eigenen ERiC-Prozess */
+export async function validiereProben(client: ElsterClient, proben: readonly FormatProbe[]): Promise<FormatProbeResult[]> {
   const results: FormatProbeResult[] = [];
-  for (const probe of formatProben(input)) {
+  for (const probe of proben) {
     const result = await client.validate(probe.xml);
     results.push({
       name: probe.name,

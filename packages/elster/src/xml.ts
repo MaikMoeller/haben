@@ -10,6 +10,8 @@ export const TEST_HERSTELLER_ID = "74931";
 /** Testmerker für Testfälle, die der Server annimmt, aber nicht weiterleitet. */
 export const TESTMERKER = "700000004";
 export const PRODUKT_NAME = "Haben";
+/** Version, mit der sich Haben bei ELSTER meldet */
+export const PRODUKT_VERSION = "0.1.0";
 
 export interface Datenlieferant {
   name: string;
