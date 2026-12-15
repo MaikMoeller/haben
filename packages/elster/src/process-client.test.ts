@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { compileMockEric } from "../test-fixtures/mock-eric.ts";
 import { buildNachrichtXml } from "./nachricht.ts";
 import { buildPostfachAnfrageXml, buildPostfachBestaetigungXml } from "./postfach.ts";
 import { EricProcessClient, workerEnvironment } from "./process-client.ts";
@@ -218,23 +219,7 @@ describe("EricProcessClient mit Stub-Worker", () => {
 
 const bestaetigung = () => buildPostfachBestaetigungXml(["b-1"], { datenlieferant: "Test", herstellerId: "74931", produktVersion: "0.1.0", test: true });
 
-/** Der echte Worker gegen eine nachgebaute libericapi.so der Hauptversion major (nur mit C-Compiler). */
-function compileMockEric(major: number): string | undefined {
-  const home = mkdtempSync(join(tmpdir(), "haben-mock-eric-"));
-  mkdirSync(join(home, "lib"));
-  try {
-    execFileSync("cc", ["-shared", "-fPIC", `-DERIC_MAJOR=${major}`, "-o", join(home, "lib/libericapi.so"), join(fixtures, "mock-eric.c")], {
-      stdio: "ignore",
-    });
-    execFileSync("cc", ["-shared", "-fPIC", "-o", join(home, "lib/libotto.so"), join(fixtures, "mock-otto.c")], {
-      stdio: "ignore",
-    });
-    return home;
-  } catch {
-    rmSync(home, { recursive: true, force: true });
-    return undefined;
-  }
-}
+// Der echte Worker gegen eine nachgebaute libericapi.so (nur mit C-Compiler)
 
 const mockHome = compileMockEric(45);
 const mockHome43 = compileMockEric(43);

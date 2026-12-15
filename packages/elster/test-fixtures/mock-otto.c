@@ -1,5 +1,6 @@
 /* Nachbildung von libotto.so für Tests der koffi-Anbindung. Kein echtes Otto. */
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 typedef struct { int dummy; } Instanz;
