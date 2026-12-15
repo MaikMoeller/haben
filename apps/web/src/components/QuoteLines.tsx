@@ -11,6 +11,7 @@ import {
 } from "@haben/core";
 import { emptyLine, type LineState } from "../lib/editor-lines.ts";
 import { Icon } from "./Icon.tsx";
+import { AddLineButton } from "./LineFields.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "./MoreActionsMenu.tsx";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
 
@@ -142,18 +143,13 @@ export function AddAlternative({ editor, index, nummer }: { editor: Editor; inde
 }
 
 /** Unter der Liste: „Position hinzufügen“, im Angebot mit Pfeil für „Optionale Position“ (ohne „hinzufügen“, das steht auf
- * dem Knopf; sonst wäre das Menü breiter als er). Ein normaler Knopf, nicht
- * gestrichelt: Neben den leisen Knöpfen für Überschrift und Zwischensumme wirkte die gestrichelte Kante gesperrt (DESIGN.md, Beleg-Editoren) */
+ * dem Knopf; sonst wäre das Menü breiter als er) */
 export function AddLine({ editor }: { editor: Editor }) {
   const anhaengen = (kind: QuoteLineKind | null) => {
     editor.setLines((prev) => [...prev, newLine(editor, kind, prev.at(-1))]);
     editor.setDirty(true);
   };
-  const knopf = (
-    <button type="button" className="btn" onClick={() => anhaengen(null)}>
-      <Icon name="plus" size={16} /> Position hinzufügen
-    </button>
-  );
+  const knopf = <AddLineButton onClick={() => anhaengen(null)} />;
   if (!editor.quote) return knopf;
   return (
     <div className="split-btn">

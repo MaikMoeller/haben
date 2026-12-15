@@ -84,18 +84,19 @@ describe.skipIf(!testDatabaseUrl)("Belegzeilen werden Positionen (Postgres, #197
 
     const zeilen = (await positionen.positionenJeBeleg([id])).get(id) ?? [];
     const entnahmen = zeilen.filter((z) => z.category === "privatentnahme");
-    // Die Steuer 2.280 verteilt nach Netto: 950, 760, 570. Je Zeile 25 % vom Brutto, die Steuer 25 % von ihrer Steuer,
-    // das Netto der Rest: 5.000 + 950 = 5.950 → 1.488 privat, Steuer 237,50 → 238, Netto 1.250;
-    // 4.000 + 760 = 4.760 → 1.190, Steuer 190, Netto 1.000; 3.000 + 570 = 3.570 → 893, Steuer 142,50 → 143, Netto 750.
+    // Die Steuer 2.280 verteilt nach Netto: 950, 760, 570. Der Privatanteil wird je Steuersatz einmal aus der Summe
+    // gerundet (#3035): 25 % von 14.280 Brutto sind 3.570 → nach größtem Rest 1.488 / 1.190 / 892 (Gleichstand bei zwei
+    // halben Cent entscheidet der größere Betrag), 25 % von 2.280 Steuer sind 570 → 238 / 190 / 142, das Netto der Rest:
+    // 1.250, 1.000 und 750. Je Zeile gerundet trüge die dritte Zeile 143 Steuer, zusammen 571 statt der 570 des Satzes.
     expect(entnahmen.map((e) => [e.net, e.tax])).toEqual([
       [1_250, 238],
       [1_000, 190],
-      [750, 143],
+      [750, 142],
     ]);
-    // Der Betrieb trägt den Rest der Steuer: 712 + 570 + 427 = 1.709, zusammen mit den 571 der Entnahmen die 2.280 des Satzes
+    // Der Betrieb trägt den Rest der Steuer: 712 + 570 + 428 = 1.710, zusammen mit den 570 der Entnahmen die 2.280 des Satzes
     const betrieblich = zeilen.filter((z) => z.category !== "privatentnahme");
     expect(betrieblich).toHaveLength(3);
-    expect(betrieblich.map((z) => z.tax)).toEqual([712, 570, 427]);
+    expect(betrieblich.map((z) => z.tax)).toEqual([712, 570, 428]);
     expect(zeilen.reduce((summe, z) => summe + z.net, 0)).toBe(12_000);
     expect(zeilen.reduce((summe, z) => summe + z.tax, 0)).toBe(2_280);
   });

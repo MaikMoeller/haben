@@ -21,6 +21,7 @@ import { z } from "zod";
 import { mahnwesenEingabe } from "../../db/jsonb.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { UserError } from "../../errors.ts";
 import { joinWithAnd, COMPANY_FIELD_LABEL, type CompanyField } from "../../../lib/company-fields.ts";
 
 /**
@@ -316,6 +317,18 @@ export async function setMindestbestand(actor: string, mindestbestand: Cents | n
 export async function setTageskurs(actor: string, tageskurs: boolean): Promise<void> {
   await loadCompany();
   await withActor(actor, (tx) => tx.update(schema.company).set({ tageskurs, updatedAt: new Date() }).where(eq(schema.company.id, 1)));
+}
+
+/**
+ * Sphären einer steuerbegünstigten Körperschaft an KOST1 erfassen (#497), vorerst nur in GmbH und UG. Ausschalten blendet
+ * sie nur aus: Die Sphären der Kostenstellen bleiben fest, damit gebuchte Zeilen in ihrer Sphäre bleiben.
+ */
+export async function setSphaeren(actor: string, sphaeren: boolean): Promise<void> {
+  await withActor(actor, async (tx) => {
+    const company = await loadCompany(tx);
+    if (sphaeren && !isKapitalgesellschaft(company.rechtsform)) throw new UserError("Sphären gibt es vorerst nur für eine GmbH oder UG.");
+    await tx.update(schema.company).set({ sphaeren, updatedAt: new Date() }).where(eq(schema.company.id, 1));
+  });
 }
 
 /** Lohn in der Liquiditätsvorschau (#1381): null = automatisch, true bzw. false ausdrücklich */

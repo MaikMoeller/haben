@@ -31,12 +31,17 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege in Wochen (Postgres, #1691)", () 
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', 'ist', 'SKR03')`;
   });
 
-  const reinigung = (overrides: Partial<import("./dauerbelege.ts").DauerbelegInput> = {}) => ({
+  type Zeile = import("./dauerbelege.ts").DauerbelegInput["amounts"][number];
+  /** Wie die Eingabe, die Kategorie gilt für jede Position ohne eigene (seit #355 steht sie nur noch an der Position) */
+  type Vorlage = Partial<Omit<import("./dauerbelege.ts").DauerbelegInput, "amounts">> & {
+    category?: Zeile["category"];
+    amounts?: (Omit<Zeile, "category"> & { category?: Zeile["category"] })[];
+  };
+  const reinigung = ({ category = "sonstiges", amounts = [{ taxRate: 1900, net: 12_000, tax: 2_280 }], ...overrides }: Vorlage = {}) => ({
     name: "Büroreinigung",
     supplierName: "Blitzblank Reinigung GmbH",
-    category: "sonstiges" as const,
     payment: "bank" as const,
-    amounts: [{ taxRate: 1900 as const, net: 12_000, tax: 2_280 }],
+    amounts: amounts.map((a) => ({ category, ...a })),
     taxShown: true,
     recurrence: "P1W" as const,
     nextDate: "2026-12-21",

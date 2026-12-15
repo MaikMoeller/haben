@@ -1,5 +1,5 @@
-import type { InvoiceCalculation, PriceMode, TaxBreakdown } from "./invoice.ts";
-import { taxIncluded, taxOf, type BasisPoints } from "./money.ts";
+import { totalsFromTaxes, type InvoiceCalculation, type InvoiceTotals, type PriceMode, type TaxBreakdown } from "./invoice.ts";
+import { formatCurrency, taxIncluded, taxOf, type BasisPoints } from "./money.ts";
 
 /**
  * Steuer je Satz einer Rechnungskorrektur aus der Differenz der Gesamtstände (#2079): Steuer(Stand nach der Korrektur)
@@ -48,4 +48,17 @@ export function correctionCalculation(
   const net = taxes.reduce((sum, t) => sum + t.base, 0);
   const tax = taxes.reduce((sum, t) => sum + t.tax, 0);
   return { ...calculation, totals: { net, tax, gross: net + tax, taxes }, lineNets };
+}
+
+/**
+ * Rest in Belegwährung für Editor und Festschreiben (#3222). Je nach Steuersatz der geminderten Leistung kann
+ * die Korrektur nur netto oder nur brutto zu hoch sein. Bei einer Schlussrechnung sind die Abschläge schon in
+ * `sealed` abgezogen, Zahlungen ändern den Rechnungsbetrag nicht.
+ */
+export function correctionBalance(sealed: TaxBreakdown[], correction: Pick<InvoiceTotals, "net" | "gross">, currency: string) {
+  const before = totalsFromTaxes(sealed);
+  const net = before.net + correction.net;
+  const gross = before.gross + correction.gross;
+  const excess = gross < 0 ? `${formatCurrency(-gross, currency)} brutto` : net < 0 ? `${formatCurrency(-net, currency)} netto` : null;
+  return { previousGross: before.gross, net, gross, problem: excess ? `Die Korrektur überschreitet den Rechnungsrest um ${excess}` : null };
 }

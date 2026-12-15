@@ -1,3 +1,4 @@
+import { LINE_DESCRIPTION_MAX, LINE_QUANTITY_MAX } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -98,14 +99,10 @@ describe.skipIf(!testDatabaseUrl)("Freier Lieferschein (Postgres)", () => {
     expect(deliveryNotes?.hits).toEqual([expect.objectContaining({ number: "LS-2026-001", customer: "Messebau Nord GmbH", confirmationNumber: null })]);
   });
 
-  it("mit Kontakt: Kunde und Kundennummer aus dem Kontakt, Positionen ohne Menge fallen weg", async () => {
+  it("mit Kontakt: Kunde und Kundennummer aus dem Kontakt", async () => {
     const contactId = await kontakt("Nordwerk Software GmbH");
     const { id } = await notes.createFreeDeliveryNoteDraft(actor, "2026-10-05");
-    await notes.updateFreeDeliveryNoteDraft(
-      actor,
-      id,
-      angaben({ contactId, recipient: null, lines: [leihgeraet, { ...leihgeraet, description: "Netzteil", quantity: 0 }] }),
-    );
+    await notes.updateFreeDeliveryNoteDraft(actor, id, angaben({ contactId, recipient: null }));
     expect(await notes.getDeliveryNote(id)).toMatchObject({ customer: "Nordwerk Software GmbH", contactId });
     await notes.finalizeDeliveryNote(actor, id);
     const [row] = await sql`select contact_id, document from delivery_notes where id = ${id}`;
@@ -211,6 +208,14 @@ describe.skipIf(!testDatabaseUrl)("Freier Lieferschein (Postgres)", () => {
     ).rejects.toThrow(/gehört zu einer Auftragsbestätigung/);
     const [row] = await sql`select lines from delivery_note_drafts where id = ${id}`;
     expect(row!.lines).toEqual([{ position: 1, quantity: 10_000 }]);
+    // Die Datenbank lehnt schon einen der beiden ab, nicht erst beide zugleich (Review #3100)
+    const setzen = (spalten: { contact_id?: string; recipient?: string }) =>
+      sql.begin(async (tx) => {
+        await tx`select set_config('haben.actor', 'test:pruefung', true)`;
+        await tx`update delivery_note_drafts set ${tx(spalten)} where id = ${id}`;
+      });
+    await expect(setzen({ contact_id: contactId })).rejects.toThrow(/delivery_note_drafts_free_recipient/);
+    await expect(setzen({ recipient: JSON.stringify(messe) })).rejects.toThrow(/delivery_note_drafts_free_recipient/);
   });
 
   it("Korrektur eines Lieferscheins an einen eingetippten Empfänger behält den Adresszusatz", async () => {
@@ -220,6 +225,42 @@ describe.skipIf(!testDatabaseUrl)("Freier Lieferschein (Postgres)", () => {
     await notes.finalizeDeliveryNote(actor, id);
     const korrektur = await changes.correctDeliveryNote(actor, id, "2026-10-08");
     expect((await notes.getDeliveryNote(korrektur.id))!.recipient).toEqual(empfaenger);
+  });
+
+  it("speichert keine Menge 0; einen älteren Entwurf mit Menge 0 schreibt es nicht fest und nennt die Position", async () => {
+    const { id } = await notes.createFreeDeliveryNoteDraft(actor, "2026-10-05");
+    const netzteil = { ...leihgeraet, description: "Netzteil", quantity: 0 };
+    await expect(notes.updateFreeDeliveryNoteDraft(actor, id, angaben({ lines: [leihgeraet, netzteil] }))).rejects.toThrow();
+    // Gespeichert vor dieser Prüfung oder aus einem veralteten Tab: Die Position fiele sonst still weg
+    await notes.updateFreeDeliveryNoteDraft(actor, id, angaben());
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'test', true)`;
+      const lines = [
+        { position: 1, description: leihgeraet.description, quantity: 1_000, unit: "Stk." },
+        { position: 2, description: "Netzteil", quantity: 0, unit: "Stk." },
+      ];
+      await tx`update delivery_note_drafts set lines = ${JSON.stringify(lines)}::jsonb where id = ${id}`;
+    });
+    await expect(notes.finalizeDeliveryNote(actor, id)).rejects.toThrow(/Position 2/);
+    // Auch wenn keine Position eine Menge hat, nennt die Meldung die erste statt nur „Mindestens eine Position …“
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'test', true)`;
+      const lines = [{ position: 1, description: leihgeraet.description, quantity: 0, unit: "Stk." }];
+      await tx`update delivery_note_drafts set lines = ${JSON.stringify(lines)}::jsonb where id = ${id}`;
+    });
+    await expect(notes.finalizeDeliveryNote(actor, id)).rejects.toThrow(/Position 1/);
+    expect(await sql`select id from delivery_notes where id = ${id}`).toHaveLength(0);
+  });
+
+  it("prüft Bezeichnung, Einheit und Obergrenze der Menge wie die Rechnungsposition", async () => {
+    const { id } = await notes.createFreeDeliveryNoteDraft(actor, "2026-10-05");
+    const mit = (line: Record<string, unknown>) => notes.updateFreeDeliveryNoteDraft(actor, id, angaben({ lines: [{ ...leihgeraet, ...line }] }));
+    await expect(mit({ description: "   " })).rejects.toThrow(/Bezeichnung fehlt/);
+    await expect(mit({ description: "x".repeat(LINE_DESCRIPTION_MAX + 1) })).rejects.toThrow();
+    await expect(mit({ quantity: LINE_QUANTITY_MAX + 1 })).rejects.toThrow();
+    await expect(mit({ unit: "Stückchen11" })).rejects.toThrow(/Einheit höchstens 10 Zeichen/);
+    await mit({ description: "  Messgerät  ", quantity: LINE_QUANTITY_MAX });
+    expect((await notes.getDeliveryNote(id))!.lines).toMatchObject([{ description: "Messgerät", quantity: LINE_QUANTITY_MAX }]);
   });
 
   it("mit {KUNDENNR} im Nummernformat lässt sich ein eingetippter Empfänger nicht festschreiben", async () => {

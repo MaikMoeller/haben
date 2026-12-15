@@ -13,7 +13,7 @@ import {
 } from "@haben/core";
 import { bruttoZerlegen } from "../../../lib/betragszeile.ts";
 import { flaecheAlsAllocation, type FlaecheText } from "./-beleg-flaeche.ts";
-import { anteilVon, entnahme, festAusBetrag, nettoSteuer } from "./-beleg-privatanteil.ts";
+import { anteilVon, entnahmenVon, festAusBetrag, nettoSteuer } from "./-beleg-privatanteil.ts";
 
 /*
  * Positionen des Belegformulars (#1975, docs/adr/belege-positionen.md): je Zeile Kategorie, Beschreibung, Betrag und
@@ -325,9 +325,12 @@ export function gesamtLautBeleg(text: string): Cents | null | undefined {
  * -beleg-privatanteil.ts); in Fremdwährung verteilt der Server die Steuer mit dem Kurs.
  */
 export function positionenFuerSpeichern(positionen: readonly PositionState[], basis: Basis) {
+  // Die Entnahmen je Steuersatz als Gruppe (#3035), gefiltert auf die Positionen, die in den Beleg gehen
+  const zaehlen = new Set(gefuellt(positionen).map((p) => p.key));
+  const entnahmen = entnahmenVon(positionen, basis, (p) => zaehlen.has(p.key));
   const zeilen = gefuellt(positionen).flatMap((p) => {
     const anteil = anteilVon(positionen, p.key);
-    const privat = anteil ? entnahme(p, anteil, basis) : null;
+    const privat = anteil ? (entnahmen.get(anteil.key) ?? null) : null;
     const gesamt = basis === "brutto" ? nettoSteuer(p, basis) : null;
     const rundungscent = gesamt ? gesamt.tax - taxOf(gesamt.net, p.taxRate) : undefined;
     const position = {

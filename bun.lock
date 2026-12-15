@@ -54,7 +54,7 @@
         "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
         "@speicherstadt/auth-baseline": "https://github.com/Speicherstadt/bausteine/releases/download/auth-baseline-v0.2.12/auth-baseline.tgz",
         "@speicherstadt/auth-security": "https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz",
-        "@speicherstadt/gobd-kern": "https://github.com/Speicherstadt/bausteine/releases/download/gobd-kern-v0.4.22/gobd-kern.tgz",
+        "@speicherstadt/gobd-kern": "https://github.com/Speicherstadt/bausteine/releases/download/gobd-kern-v0.5.32/gobd-kern.tgz",
         "@speicherstadt/mail": "https://github.com/Speicherstadt/bausteine/releases/download/mail-v0.2.13/mail.tgz",
         "@speicherstadt/mcp": "https://github.com/Speicherstadt/bausteine/releases/download/mcp-v0.1.30/mcp.tgz",
         "@speicherstadt/pdf": "https://github.com/Speicherstadt/bausteine/releases/download/pdf-v0.1.31/pdf.tgz",
@@ -111,7 +111,7 @@
       },
       "devDependencies": {
         "@types/node": "^26.0.0",
-        "fast-xml-parser": "^5.11.2",
+        "fast-xml-parser": "^5.12.1",
         "jsqr": "1.4.0",
       },
     },
@@ -120,7 +120,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@haben/core": "workspace:*",
-        "fast-xml-parser": "^5.11.2",
+        "fast-xml-parser": "^5.12.1",
         "koffi": "^3.3.2",
       },
       "devDependencies": {
@@ -133,9 +133,9 @@
       "version": "0.1.0",
       "dependencies": {
         "@haben/core": "workspace:*",
-        "fast-xml-parser": "^5.11.2",
+        "fast-xml-parser": "^5.12.1",
         "fflate": "^0.8.3",
-        "lib-fints": "1.6.0",
+        "lib-fints": "1.7.0",
         "zod": "^4.6.5",
       },
       "devDependencies": {
@@ -550,7 +550,7 @@
 
     "@speicherstadt/einvoice": ["@speicherstadt/einvoice@https://github.com/Speicherstadt/bausteine/releases/download/einvoice-v0.3.19/einvoice.tgz", { "dependencies": { "fast-xml-parser": "^5.11.2", "pdf-lib": "^1.17.1" } }, "sha512-vHDsFh6TOGuNXm6waoGVUeNOl28lOVsI+xmS7seEG582dM6QsP4AA8wBhYPdjXPnptt/7PYMekumzN8BIYoNXA=="],
 
-    "@speicherstadt/gobd-kern": ["@speicherstadt/gobd-kern@https://github.com/Speicherstadt/bausteine/releases/download/gobd-kern-v0.4.22/gobd-kern.tgz", { "dependencies": { "zod": "^4.6.5" } }, "sha512-M59uFHp0+I3zfVAILp9alKDjrpYG2/L1CTZesEwENM7te2W9gILJGo54IDvtrBthHjJILH3EsY8eQI/LZjQivA=="],
+    "@speicherstadt/gobd-kern": ["@speicherstadt/gobd-kern@https://github.com/Speicherstadt/bausteine/releases/download/gobd-kern-v0.5.32/gobd-kern.tgz", { "dependencies": { "zod": "^4.6.5" } }, "sha512-3mIuFpJkxgLRqGdPcPChXDyszGfIJXPy8/VcinCxpLt7Xt03487QSM1PXdt12bKZJAO8QkVe/RitLGBa84cesg=="],
 
     "@speicherstadt/mail": ["@speicherstadt/mail@https://github.com/Speicherstadt/bausteine/releases/download/mail-v0.2.13/mail.tgz", {}, "sha512-YSK34l9iJqvjO+z8bg3YcyDxQPcE6W1M7NbeW0x01CUrvsUDoCHTwFPf+wPAqwyn9hffsm3peTcfT6Q4WKt9hg=="],
 
@@ -826,9 +826,9 @@
 
     "fast-uri": ["fast-uri@3.1.9", "", {}, "sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ=="],
 
-    "fast-xml-builder": ["fast-xml-builder@1.3.1", "", { "dependencies": { "path-expression-matcher": "^1.6.2", "xml-naming": "^0.3.0" } }, "sha512-pIM/1n3ntFXKYrUZwW7QCK0gAW7XY+wzj1YMIV3tLDvPj/V+zTGJK5e3/4WJfwj0qWw2ElNXiTixda/R+3YSug=="],
+    "fast-xml-builder": ["fast-xml-builder@1.3.2", "", { "dependencies": { "path-expression-matcher": "^1.6.2", "xml-naming": "^0.3.0" } }, "sha512-OX91VSlShLPDgRZV7tk/YQ4l8tT75QziF5Ixg8g4PFbCVPjuTWwN+yQfAxLJ0dufJpprdOd6HlM74Jhd39TcBQ=="],
 
-    "fast-xml-parser": ["fast-xml-parser@5.12.0", "", { "dependencies": { "@nodable/entities": "^3.1.0", "fast-xml-builder": "^1.3.1", "is-unsafe": "^2.0.3", "path-expression-matcher": "^1.6.2", "strnum": "^2.5.1", "xml-naming": "^0.3.0" }, "bin": { "fxparser": "src/cli/cli.js" } }, "sha512-/pXxRBtwxY9w8z7YbgsvIPPcPvFDsTbIkWwTQJhzNJPokj+TbN6ftmcv4j/pEQDvOCNnKGDzuk5Bo2oogIOiFg=="],
+    "fast-xml-parser": ["fast-xml-parser@5.12.1", "", { "dependencies": { "@nodable/entities": "^3.1.0", "fast-xml-builder": "^1.3.2", "is-unsafe": "^2.0.3", "path-expression-matcher": "^1.6.2", "strnum": "^2.5.1", "xml-naming": "^0.3.0" }, "bin": { "fxparser": "src/cli/cli.js" } }, "sha512-wR8dO/fx+z8C5exuem1e7BKOWvjsuzvjS/tvA/Xu3Z1zQqJGcXrPzXbcAiaMgp2KjreEROcTkmnnisrcmJ2hYQ=="],
 
     "fdir": ["fdir@6.5.0", "", { "peerDependencies": { "picomatch": "^3 || ^4" }, "optionalPeers": ["picomatch"] }, "sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg=="],
 
@@ -932,7 +932,7 @@
 
     "leac": ["leac@0.7.0", "", {}, "sha512-qMrZeyEekgdRQ9o6a4NAB2EQZrv827GJdn1vnapwSJ90hWRB4TzUSunvacPkxQ2TnNqHNI1/zSt0hlo0crG8Jw=="],
 
-    "lib-fints": ["lib-fints@1.6.0", "", { "dependencies": { "fast-xml-parser": "^5.8.0" } }, "sha512-tFk7ygvAxT33uzLVQnGzbQ/LeMzr77iUWAUVXGljqmhgvQjiZQGR0aq47EL8NZPWAcs5G2PJPU1J1m2PsjsNEA=="],
+    "lib-fints": ["lib-fints@1.7.0", "", { "dependencies": { "fast-xml-parser": "^5.12.1" } }, "sha512-gJXA/4Zwfl97WSv0XuWoMoswJSUoWmqrrs4xhIS7kY/XpHgIfJo7EtlIXM97ISZ4+oz9qmQfJ2irKHluq/jgZA=="],
 
     "libbase64": ["libbase64@1.4.1", "", {}, "sha512-Nyh3H90B3gRtrcxIe56Ayy7635J0jmh6AbxbQgQae8wrSPQMH5wFqJChiMTB13yKG512L3YspbA5DzumhFTITA=="],
 

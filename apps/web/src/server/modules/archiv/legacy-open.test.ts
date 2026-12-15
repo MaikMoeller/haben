@@ -95,8 +95,10 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten aus Lexoffice (Postgres)", () =
   }
 
   beforeEach(async () => {
+    // Mit dem Audit-Log: Die Übernahme liest den Kleinunternehmer-Verlauf daraus (#3124), sonst zählten Firmen früherer Tests
     await leeren(sql)`truncate allocations, bank_transactions, bank_imports, bank_accounts, journal_lines, journal_entries, document_amounts, documents,
-      invoice_lines, invoices, lexoffice_voucher_files, lexoffice_vouchers, lexoffice_imports, contact_versions, contacts, company cascade`;
+      invoice_lines, invoices, lexoffice_voucher_files, lexoffice_vouchers, lexoffice_imports, contact_versions, contacts, company, seals, audit_log,
+      audit_chain cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, telefon, steuernummer, ust_id, bundesland, iban, versteuerung, kontenrahmen)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '+49 941 1', '198/113/10010',
               'DE123456789', 'BY', 'DE89370400440532013000', 'ist', 'SKR03')`;
@@ -804,8 +806,12 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten aus Lexoffice (Postgres)", () =
             category: "Sonstige Ausgaben",
           });
           const [item] = await legacy.openLegacyItems();
-          expect(item).toMatchObject({ number: `UStVA-${alt}-12`, open: 775_494, blocker: expect.stringMatching(/Umsatzsteuer an das Finanzamt/) });
-          await expect(legacy.takeOverLegacyItem(actor, id)).rejects.toThrow(/Umsatzsteuer an das Finanzamt/);
+          expect(item).toMatchObject({
+            number: `UStVA-${alt}-12`,
+            open: 775_494,
+            blocker: expect.stringMatching(/Umsatzsteuer-Voranmeldung \(Zahlung oder Erstattung\)/),
+          });
+          await expect(legacy.takeOverLegacyItem(actor, id)).rejects.toThrow(/Umsatzsteuer-Voranmeldung \(Zahlung oder Erstattung\)/);
           expect(await legacy.takeOverAll(actor)).toEqual([]);
           expect(await sql`select id from documents`).toHaveLength(0);
 

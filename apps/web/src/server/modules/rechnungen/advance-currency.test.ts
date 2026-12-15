@@ -314,6 +314,14 @@ describe.skipIf(!testDatabaseUrl)("Abschlagsrechnungen in Fremdwährung (Postgre
     return invoices.finalizeInvoice(actor, schluss.id, kleinunternehmerStand);
   }
 
+  it("liefert dem Korrekturentwurf den Rest der Schlussrechnung in CHF (#3222)", async () => {
+    const schluss = await steuerfreieKette("SKR03", "soll", "ausfuhr", 31_915);
+    // 950 CHF abzüglich 300 CHF Anzahlung. In der Buchhaltung stehen bei einem Kurs von 0,90 dagegen 722,22 €.
+    expect(schluss.gross).toBe(72_222);
+    const entwurf = await invoices.createCorrection(actor, schluss.id, "2026-12-03");
+    expect((await invoices.getInvoice(entwurf.id))?.corrects?.finalInvoiceGross).toBe(65_000);
+  });
+
   // Anzahlung und Rest stehen im Monat der Leistung mit ihrem Euro-Betrag in Kz 43 bzw. 48: 319,15 € + 722,22 € =
   // 1.041,37 €, wie die Erlöse im Journal, nicht 300,00 € für die Anzahlung in Belegwährung.
   it.each([

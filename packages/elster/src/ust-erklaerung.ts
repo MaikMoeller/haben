@@ -1,5 +1,6 @@
-import type { Cents } from "@haben/core";
+import { berichtigung15aSummen, type Berichtigung15a, type Cents } from "@haben/core";
 import { checkEnvelope, envelope, render, vorsatz, type Envelope, type XmlNode } from "./erklaerung.ts";
+import { ust2aBerichtigung15a } from "./ust-erklaerung-15a.ts";
 import { ust2aStfrei } from "./ust-erklaerung-stfrei.ts";
 import { elsterDecimal, ElsterEingabeError, wholeEuros } from "./xml.ts";
 
@@ -76,6 +77,8 @@ export interface UstErklaerungFigures {
   kz62?: Cents;
   /** Vorsteuer aus §-13b-Leistungen (Kz 67, E3006502) */
   kz67?: Cents;
+  /** Berichtigung des Vorsteuerabzugs nach § 15a UStG, von Hand eingetragen (Ber_VoSt_15a, #3144) */
+  ber15a?: Berichtigung15a;
 }
 
 export interface UstErklaerungResult {
@@ -86,8 +89,17 @@ export interface UstErklaerungResult {
 }
 
 export function ustErklaerungResult(f: UstErklaerungFigures): UstErklaerungResult {
+  const ber15a = berichtigung15aSummen(f.ber15a);
   const steuer =
-    f.tax19 + f.tax7 + (f.tax89 ?? 0) + (f.tax93 ?? 0) + (f.kz47 ?? 0) + (f.kz85 ?? 0) - (f.vorsteuer + (f.kz61 ?? 0) + (f.kz62 ?? 0) + (f.kz67 ?? 0));
+    f.tax19 +
+    f.tax7 +
+    (f.tax89 ?? 0) +
+    (f.tax93 ?? 0) +
+    (f.kz47 ?? 0) +
+    (f.kz85 ?? 0) -
+    (f.vorsteuer + (f.kz61 ?? 0) + (f.kz62 ?? 0) + (f.kz67 ?? 0)) -
+    ber15a.abziehbar +
+    ber15a.zurueck;
   return { steuer, abschluss: steuer - f.vorauszahlungen };
 }
 
@@ -119,6 +131,8 @@ export function ustErklaerungLeer(f: UstErklaerungFigures): boolean {
     f.kz61,
     f.kz62,
     f.kz67,
+    berichtigung15aSummen(f.ber15a).abziehbar,
+    berichtigung15aSummen(f.ber15a).zurueck,
   ];
   return betraege.every((betrag) => (betrag ?? 0) === 0);
 }
@@ -250,11 +264,14 @@ function ust2aBerechnung(
   teile: { umsatzsteuer: Cents; igErwerbSteuer: Cents; s13bSteuer: Cents; vorsteuer: Cents; steuer: Cents; abschluss: Cents },
 ): XmlNode {
   const ustGesamt = teile.umsatzsteuer + teile.igErwerbSteuer + teile.s13bSteuer;
+  const ber15a = berichtigung15aSummen(f.ber15a);
   // Je Summe der Erklärung ihr Übertrag, auch mit 0,00 (ERiC-Regeln USt_30142 Umsätze, USt_30180 Erwerbe, USt_30146 § 13b,
-  // USt_30150 Vorsteuer); die Zwischensumme, sobald einer der Umsatzsteuer dasteht (USt_30912), und das Ergebnis, sobald
-  // Zwischensumme oder Vorsteuer dastehen (USt_30907, USt_30909, USt_30914)
+  // USt_30150 Vorsteuer); die Summen nach § 15a nur mit Betrag (USt_30160/30170). Die Zwischensumme, sobald einer der
+  // Umsatzsteuer dasteht (USt_30912); der verbleibende Betrag, sobald Zwischensumme, Vorsteuer oder § 15a abziehbar dastehen
+  // (USt_30907, USt_30913, USt_30632), das Ergebnis mit ihm oder § 15a zurückzuzahlen (USt_30909, USt_30914, USt_30634)
   const zwischensumme = hatUmsatzZeilen(f) || hatIgErwerbZeilen(f) || hat13bZeilen(f);
-  const ergebnis = zwischensumme || hatVorsteuerZeilen(f);
+  const verbleibend = zwischensumme || hatVorsteuerZeilen(f) || ber15a.abziehbar !== 0;
+  const ergebnis = verbleibend || ber15a.zurueck !== 0;
   return [
     "Berech_USt",
     [
@@ -266,8 +283,10 @@ function ust2aBerechnung(
           hat13bZeilen(f) && ["E3009502", elsterDecimal(teile.s13bSteuer)],
           zwischensumme && ["E3009801", elsterDecimal(ustGesamt)],
           hatVorsteuerZeilen(f) && ["E3009901", elsterDecimal(teile.vorsteuer)],
-          ergebnis && ["E3010201", elsterDecimal(teile.steuer)],
-          // Umsatzsteuer bzw. Überschuss (mit Minus), genau dann, wenn E3010201 dasteht
+          ber15a.abziehbar !== 0 && ["E3010001", elsterDecimal(ber15a.abziehbar)],
+          verbleibend && ["E3010201", elsterDecimal(ustGesamt - teile.vorsteuer - ber15a.abziehbar)],
+          ber15a.zurueck !== 0 && ["E3009701", elsterDecimal(ber15a.zurueck)],
+          // Umsatzsteuer bzw. Überschuss (mit Minus): verbleibender Betrag und § 15a zurückzuzahlen
           ergebnis && ["E3010601", elsterDecimal(teile.steuer)],
           [
             "Verbl_USt",
@@ -350,6 +369,7 @@ export function buildUstErklaerungXml(input: UstErklaerungXmlInput): string {
       ust2a13b(f, s13bSteuer),
       ust2aErgAng(f),
       ust2aVorsteuer(f, vorsteuer),
+      ust2aBerichtigung15a(f.ber15a, input.year),
       ust2aBerechnung(f, { umsatzsteuer, igErwerbSteuer, s13bSteuer, vorsteuer, steuer, abschluss }),
     ],
   ];

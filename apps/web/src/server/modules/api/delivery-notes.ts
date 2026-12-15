@@ -46,7 +46,7 @@ const draftFields = {
     "Lieferdatum; fehlt beim Anlegen = Ende des Leistungszeitraums der Bestätigung, sonst heute",
   ),
   issueDate: deliveryNoteDraftSchema.shape.issueDate.describe("Datum des Lieferscheins; fehlt beim Anlegen = heute"),
-  note: deliveryNoteDraftSchema.shape.note.describe("Hinweis auf dem Lieferschein; fehlt beim Anlegen = der Standard-Textbaustein"),
+  note: deliveryNoteDraftSchema.shape.note.describe("Fußtext des Lieferscheins; fehlt beim Anlegen = der Standard-Textbaustein"),
 };
 
 const createSchema = z

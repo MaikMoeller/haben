@@ -11,6 +11,9 @@ export async function buchungsstand(q: Db | Tx): Promise<string> {
     "bank_accounts",
     "assets",
     "asset_depreciations",
+    // Privatnutzung gemieteter und geleaster Fahrzeuge zählt wie die von Anlagen (#3085)
+    "leased_vehicles",
+    "leased_vehicle_years",
     "company",
     "cash_entries",
     "invoices",

@@ -82,8 +82,8 @@ Die App prüft ihre Variablen; ein Fehler steht im Log von `haben-app`.
 | `HABEN_EVATR` | nein | `off` schaltet die [Bestätigung ausländischer USt-IdNrn. beim BZSt](kontakte.md#ust-idnr-beim-bzst-bestätigen) ab, etwa für Instanzen ohne Internet. Sonst fragt der Server `api.evatr.vies.bzst.de` nur zu ausländischen USt-IdNrn. | `off` |
 | `HABEN_FIRMEN` | nein | Instanzen der eigenen Firmen für die Zeile „Firma wechseln“ in der Navigation: Name und Adresse je Firma, Format unter [Firma wechseln](installation-instanzen.md#firma-wechseln) | siehe dort |
 | `HABEN_FIRMENPORTAL_URL` | nein | Nur mit SSO: Adresse des Firmenportals, in das die Zeile „Zum Firmenportal“ führt, statt „Firma wechseln“ mit der Liste aus `HABEN_FIRMEN` (nicht beides), siehe [Firmenportal](installation-instanzen.md#firmenportal) | – |
-| `HABEN_BETREIBER_NAME` | nein | Nur für Instanzen, die du für andere betreibst: Name des Betreibers, höchstens 80 Zeichen. Haben zeigt unten in der Navigation und auf der Anmeldeseite „Betrieben von …“, siehe [Für andere betreiben](installation-instanzen.md#für-andere-betreiben). Ohne die Variable steht die Zeile nicht da | `Muster Hosting` |
-| `HABEN_BETREIBER_SUPPORT_URL`, `HABEN_BETREIBER_IMPRESSUM_URL`, `HABEN_BETREIBER_DATENSCHUTZ_URL` | nein | Links des Betreibers zu Support, Impressum und Datenschutzerklärung, neben dem Namen in Navigation und Anmeldeseite. Jede Adresse wirkt für sich und öffnet in einem neuen Tab. Nur `https://`-Adressen ohne Zugangsdaten; andere lassen Haben nicht starten. „Quellcode (AGPL)“ bleibt immer sichtbar. Die Vorlagen für Synology, TrueNAS und Unraid reichen sie nicht durch | `https://muster-hosting.example/impressum` |
+| `HABEN_BETREIBER_NAME` | nein | Nur für Instanzen, die du für andere betreibst: Name des Betreibers, höchstens 80 Zeichen. Haben zeigt unten in der Navigation und auf der Anmeldeseite „Betrieben von …“, siehe [Für andere betreiben](installation-instanzen.md#für-andere-betreiben). Ohne die Variable steht die Zeile nicht da. Mit ERiC über `ERIC_HOME` nennt auch der Hinweis unter Einstellungen › ELSTER den Betreiber | `Muster Hosting` |
+| `HABEN_BETREIBER_SUPPORT_URL`, `HABEN_BETREIBER_IMPRESSUM_URL`, `HABEN_BETREIBER_DATENSCHUTZ_URL` | nein | Links des Betreibers zu Support, Impressum und Datenschutzerklärung, neben dem Namen in Navigation und Anmeldeseite. Jede Adresse wirkt für sich und öffnet in einem neuen Tab; mit `ERIC_HOME` und Namen steht die Support-Adresse auch im ERiC-Hinweis unter Einstellungen › ELSTER. Nur `https://`-Adressen ohne Zugangsdaten; andere lassen Haben nicht starten. „Quellcode (AGPL)“ bleibt immer sichtbar. Die Vorlagen für Synology, TrueNAS und Unraid reichen sie nicht durch | `https://muster-hosting.example/impressum` |
 | `ENABLE_BANKING_APP_ID` | nein | Application ID der Enable-Banking-Anwendung. Schaltet zusammen mit dem Schlüssel den automatischen Kontoabruf ein. Einfacher: unter Einstellungen › Bank hochladen; das geht dann vor | `0b7c3f1e-…` |
 | `ENABLE_BANKING_KEY_FILE` | nein | Pfad zum privaten Schlüssel (PEM) der Anwendung. Bei Compose und Quadlets fest `/run/secrets/enablebanking.pem` | `/run/secrets/enablebanking.pem` |
 | `ENABLE_BANKING_KEY` | nein | Alternativ der Schlüssel selbst; Zeilenumbrüche als `\n` erlaubt | `-----BEGIN PRIVATE KEY-----\n…` |
@@ -100,6 +100,17 @@ Die App prüft ihre Variablen; ein Fehler steht im Log von `haben-app`.
 Bei Compose setzt `compose.yml` diese Variablen aus `.env` (`DATABASE_URL` und `MIGRATION_DATABASE_URL` wie eingetragen, ohne `DATABASE_URL` den bisherigen Zugang aus `DB_PASSWORD`; `BETTER_AUTH_URL` aus `DOMAIN`, `BETTER_AUTH_SECRET` aus `AUTH_SECRET`, `HABEN_ENCRYPTION_KEY` aus `ENCRYPTION_KEY`). Bei den Quadlets kommen die geheimen Werte aus Podman Secrets, der Rest aus `haben.env`; für den Datenbank-Container setzt das Quadlet `POSTGRES_USER=haben` und `POSTGRES_DB=haben`, das Passwort kommt aus dem Secret `haben-db-password`.
 
 In den App-Container reicht `compose.yml` nur die Variablen durch, die dort unter `app` › `environment` stehen. Alle anderen, etwa `HABEN_TRUSTED_PROXIES` oder `HABEN_LOG_FORMAT`, wirken in `.env` allein nicht; trag sie in der `compose.override.yml` beim Dienst `app` unter `environment` ein. Bei den Quadlets gelten alle Zeilen aus `haben.env`.
+
+### Secrets als Dateien
+
+Statt des Werts darf bei diesen Variablen der Pfad zu einer Datei stehen, mit `_FILE` am Namen, etwa `BETTER_AUTH_SECRET_FILE=/run/secrets/auth-secret` für ein Docker- oder Kubernetes-Secret: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `HABEN_ENCRYPTION_KEY`, `HABEN_SETUP_CODE`, `HABEN_METRICS_TOKEN`, `OIDC_CLIENT_SECRET`, `ANTHROPIC_API_KEY`, `EXTRACTION_API_KEY` und `EBAY_DELETION_TOKEN`.
+
+- Ein Zeilenumbruch am Ende der Datei zählt nicht mit.
+- Je Variable nur eine Quelle: Stehen Variable und Datei mit verschiedenen Werten da, ist die Datei leer oder nicht lesbar, startet Haben nicht und nennt die Variable, bei der Datei auch den Pfad.
+- `MIGRATION_DATABASE_URL` bleibt eine Variable: Eine Datei bliebe im Container für den Server lesbar und höbe die [getrennten Datenbankrollen](#getrennte-datenbankrollen) auf. Damit bleibt auch `DB_PASSWORD` in `.env`.
+- Das Backup liest sein Passwort aus `RESTIC_PASSWORD_FILE` ([restic](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html)).
+
+Für Compose steht ein vollständiges Beispiel in `compose.override.example.yml`, Abschnitt „Secrets als Dateien“.
 
 ## Datenablage
 

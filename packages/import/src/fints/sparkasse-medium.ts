@@ -1,13 +1,14 @@
 import { type ClientResponse, FinTSClient, FinTSConfig } from "lib-fints";
+import { ohneAbgelehntenMedienabruf } from "./medienabruf.ts";
 
 /**
  * Sparkassen, pushTAN 2.0 (923): Zuerst bei der Sparkasse KölnBonn (#1583), dann bei einer bayerischen
  * Sparkasse (#1587) lehnte die Bank die Anmeldung ohne Medium mit
  * 9955 / MBV07390100255 ab und akzeptierte „Alle Geräte“. Das ist eine beobachtete Bankbesonderheit,
  * keine allgemeine Bedeutung von 9955 (DK: Ein-Schritt-TAN-Verfahren nicht zugelassen).
- * lib-fints (bis 1.6.0) setzt sonst „default“ und übernimmt BPD aus abgelehnten Antworten nicht:
- * https://github.com/robocode13/lib-fints/blob/v1.6.0/src/dialog.ts (getTanMediaName)
- * https://github.com/robocode13/lib-fints/blob/v1.6.0/src/interactions/customerInteraction.ts (handleClientResponse)
+ * lib-fints (bis 1.7.0) setzt sonst „default“ und übernimmt BPD aus abgelehnten Antworten nicht:
+ * https://github.com/robocode13/lib-fints/blob/v1.7.0/src/dialog.ts (getTanMediaName)
+ * https://github.com/robocode13/lib-fints/blob/v1.7.0/src/interactions/customerInteraction.ts (handleClientResponse)
  */
 const PUSH = 923;
 const MEDIUM = "Alle Geräte";
@@ -61,7 +62,8 @@ export async function synchronisierenMitSparkassenMedium(client: FinTSClient): P
   const config = client.config;
   // Das Sondermedium gehört nur zu 923; nach Wahl eines anderen Verfahrens nicht mitsenden oder speichern.
   if (config.tanMediaName === MEDIUM && config.tanMethodId !== PUSH && bekannteBank(config)) config.tanMediaName = undefined;
-  const response = await client.synchronize();
+  const synchronisieren = async () => ohneAbgelehntenMedienabruf(client, await client.synchronize());
+  const response = await synchronisieren();
   if (!unbekanntesMedium(client, response)) return response;
   await bankparameterErgaenzen(client, response);
   const method = client.config.availableTanMethods.find((m) => m.id === PUSH);
@@ -69,7 +71,7 @@ export async function synchronisierenMitSparkassenMedium(client: FinTSClient): P
   client.selectTanMethod(PUSH);
   // selectTanMedia verlangt bereits abgerufene Medien. Gerade deren Abruf scheitert hier beim Dialogaufbau.
   client.config.tanMediaName = MEDIUM;
-  return client.synchronize();
+  return synchronisieren();
 }
 
 /** Neue BPD ersetzen die Medienliste; das bei erfolgreicher Einrichtung gespeicherte Medium bleibt gültig. */

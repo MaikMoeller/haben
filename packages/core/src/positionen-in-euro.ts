@@ -1,4 +1,4 @@
-import { bruttoAnteile, bruttoAnteileNachBetrag, type NettoSteuer } from "./beleg-anteile.ts";
+import { bruttoAnteileGruppe, type NettoSteuer, type Privatanteil } from "./beleg-anteile.ts";
 import { allocateSplitTax } from "./document-split.ts";
 import { PRIVATENTNAHME, type ExpenseCategory } from "./kontenplan.ts";
 import type { BasisPoints, Cents } from "./money.ts";
@@ -45,13 +45,20 @@ export function mitSatzsteuer<P extends Position>(positionen: readonly P[], saet
   return positionen.map((p, i) => ({ ...p, tax: verteilt[i]!.tax }));
 }
 
-function privatanteilInEuro(position: Position, original: NettoSteuer, privateSteuer: Cents, euro: NettoSteuer): NettoSteuer {
+/** Wie sich der private Anteil einer verknüpften Entnahme bestimmt; null, wenn sie die ganze Position ist oder nichts */
+function anteilDerEntnahme(position: Position, original: NettoSteuer, privateSteuer: Cents): Privatanteil | null {
   const net = position.originalNet ?? position.net;
-  if (position.allocation) return bruttoAnteile(euro, flaechenSatz(position.allocation).privat).private;
-  if (!original.net || net === original.net) return net === 0 ? { net: 0, tax: 0 } : euro;
+  if (position.allocation) return { prozent: flaechenSatz(position.allocation).privat };
+  if (!original.net || net === original.net) return null;
   const prozent = privatanteilInProzent(original, { net, tax: privateSteuer }, true);
-  if (prozent !== null) return bruttoAnteile(euro, prozent).private;
-  return bruttoAnteileNachBetrag(euro, bruttoDerEntnahme(original, net), original.net + original.tax).private;
+  return prozent !== null ? { prozent } : { teil: bruttoDerEntnahme(original, net), gesamt: original.net + original.tax };
+}
+
+/** Die ganze Position als Entnahme, sofern sie es ist: bei Netto 0 nichts, sonst ihr ganzer Eurobetrag */
+function ganzeEntnahme(position: Position, original: NettoSteuer, euro: NettoSteuer): NettoSteuer | null {
+  const net = position.originalNet ?? position.net;
+  if (!original.net || net === original.net) return net === 0 ? { net: 0, tax: 0 } : euro;
+  return null;
 }
 
 /**
@@ -81,15 +88,26 @@ export function positionenInEuro<P extends Position>(positionen: readonly P[], s
       indices.map((i) => ({ net: lautBeleg(i), platz: i + 1, parentId: positionen[i]!.parentId })),
     );
     const steuerDerZeile = new Map(indices.map((i, k) => [i, belegsteuer?.[k] ?? 0]));
-    for (const [k, i] of gruppen.entries()) {
+    const verbunden = gruppen.flatMap((i, k) => {
       ergebnis[i]!.net = netto[k]!;
       const kind = kinder.get(i);
-      if (kind === undefined) continue;
+      if (kind === undefined) return [];
       const privateSteuer = steuerDerZeile.get(kind)!;
       const original = { net: gewichte[k]!, tax: steuerDerZeile.get(i)! + privateSteuer };
-      const privat = privatanteilInEuro(positionen[kind]!, original, privateSteuer, { net: netto[k]!, tax: steuer[k]! });
-      ergebnis[i]!.net -= privat.net;
-      Object.assign(ergebnis[kind]!, privat);
+      return [{ eltern: i, kind, original, privateSteuer, euro: { net: netto[k]!, tax: steuer[k]! } }];
+    });
+    // Die verknüpften Entnahmen dieses Satzes runden je privatem Anteil gemeinsam (#3035): einmal aus der Summe des
+    // Anteils, nicht je Position; ein anderer Anteil rundet für sich
+    const gruppe = verbunden.flatMap((z) => {
+      const anteil = anteilDerEntnahme(positionen[z.kind]!, z.original, z.privateSteuer);
+      return anteil === null ? [] : [{ ...z, anteil }];
+    });
+    const geteilt = bruttoAnteileGruppe(gruppe.map((z) => ({ betrag: z.euro, anteil: z.anteil })));
+    const privat = new Map(gruppe.map((z, k) => [z.kind, geteilt[k]!.private]));
+    for (const z of verbunden) {
+      const teil = privat.get(z.kind) ?? ganzeEntnahme(positionen[z.kind]!, z.original, z.euro) ?? { net: 0, tax: 0 };
+      ergebnis[z.eltern]!.net -= teil.net;
+      Object.assign(ergebnis[z.kind]!, teil);
     }
   }
   return mitSatzsteuer(ergebnis, saetze);

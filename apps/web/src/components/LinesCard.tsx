@@ -1,16 +1,16 @@
 import { computeInvoiceTotals, formatEuro, groupedQuoteLineNumbers, discountedLineAmount, lineSubtotals, type PriceMode } from "@haben/core";
 import { useState } from "react";
 import type { PlaceholderGroup } from "../lib/placeholders.ts";
-import { insertCatalogLine, lineWithArticle, nextLineKey, positionsSchluessel, updateEditorLine } from "../lib/editor-lines.ts";
+import { insertCatalogLine, lineWithArticle, newLineKey, positionsSchluessel, updateEditorLine } from "../lib/editor-lines.ts";
 import { type ArticleOption, CatalogCombobox } from "./ArticleCombobox.tsx";
 import { duplizierePosition } from "../lib/positionszeilen.ts";
 import { AddButton } from "./AddButton.tsx";
 import { BelegText } from "./BelegText.tsx";
-import { Icon } from "./Icon.tsx";
 import { EINZEILIG_AB, EINZEILIG_AB_MIT_ARBEITSKOSTEN, PREISE, Summen, usePositionenBreite } from "./InvoiceEditorLines.tsx";
 import { Belegpositionsgrenze, duplizierenAktionen, GroupedNumberingField } from "./LineLayout.tsx";
 import { LineRows } from "./LineRows.tsx";
 import { type LineState, newLine, type ParsedLine, RecurringLineRow } from "./RecurringLines.tsx";
+import { AddLineButton } from "./LineFields.tsx";
 import { Segmented } from "./Segmented.tsx";
 import type { TextBlockOption } from "./TextBlockField.tsx";
 
@@ -149,7 +149,7 @@ export function LinesCard(props: LinesCardProps) {
               duplicateActions={
                 props.duplizieren
                   ? duplizierenAktionen(lines.length, () => {
-                      const key = nextLineKey();
+                      const key = newLineKey();
                       setLines((prev) => duplizierePosition(prev, line.key, key));
                     })
                   : []
@@ -192,11 +192,7 @@ function Aktionen(props: {
   return (
     // Linie darüber schließt die letzte Position ab: Die Knöpfe gehören zur Liste, nicht zu ihr (#355)
     <div className="actions positionen-aktionen">
-      {!voll && (
-        <button type="button" className="btn" onClick={() => anhaengen()}>
-          <Icon name="plus" size={16} /> Position hinzufügen
-        </button>
-      )}
+      {!voll && <AddLineButton onClick={() => anhaengen()} />}
       {!voll && !!props.catalog?.articles.length && <CatalogCombobox {...props.catalog} />}
       {!voll && (
         <AddButton

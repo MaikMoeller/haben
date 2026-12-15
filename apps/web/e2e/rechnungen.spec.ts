@@ -1,7 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
 import { CUSTOMERS, durchlaufSeite, einrichten, INVOICES, kontaktAnlegen, kundeWaehlen, rechnungFestschreiben } from "./einrichtung.ts";
 
+import { TAX_TREATMENTS } from "@haben/core";
 import { abzugSichern } from "./abzug.ts";
+import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
+import { hinweisErscheint, hinweisPlatz, leerOhneAbstand } from "./hinweis-ansage.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { optionList, pickOption } from "./pick-option.ts";
 import { gehe, warteAufHydrierung } from "./warten.ts";
@@ -223,5 +226,53 @@ test("Solange die Vorlage speichert, lässt sie sich nicht löschen", async () =
   freigeben();
   await expect(page.getByText("Gespeichert.", { exact: true })).toBeVisible();
   await page.unroute(/\/_serverFn\//);
+  expect(pageErrors).toEqual([]);
+});
+
+test("Hinweis nach einer Auswahl steht in einer Live-Region, die leer und ohne Abstand schon da war (#3156)", async () => {
+  // Rechnung: „Regulär“ hat keinen Hinweis, Reverse Charge nennt die Bedingungen
+  await _go("/rechnungen/neu");
+  await kundeWaehlen(page);
+  await editorAbschnittOeffnen(page, "Steuer und Währung");
+  const steuer = page.getByLabel("Umsatzsteuer", { exact: true });
+  await leerOhneAbstand(hinweisPlatz(steuer));
+  await hinweisErscheint(hinweisPlatz(steuer), () => pickOption(steuer, TAX_TREATMENTS.reverse_charge.label), /^Nur für Dienstleistungen und Nutzungsrechte/, [
+    steuer,
+  ]);
+  // Der Hinweis zur Lastschrift steht im Rechnungseditor unter Zahlungsart und Mandat, als eigener Absatz außerhalb von Field
+  await editorAbschnittOeffnen(page, "Zahlung");
+  const zahlungsartRechnung = page.getByLabel("Zahlungsart", { exact: true });
+  const lastschrift = page.locator("#invoice-payment-hint");
+  await leerOhneAbstand(lastschrift);
+  await hinweisErscheint(
+    lastschrift,
+    () => pickOption(zahlungsartRechnung, "SEPA-Lastschrift"),
+    /Für diesen Kunden gibt es kein gültiges Mandat|Die Rechnung kündigt den Einzug am Fälligkeitstag an/,
+    [zahlungsartRechnung],
+  );
+
+  // Vorlage: Mit der SEPA-Lastschrift erscheint an der Zahlungsart, was ohne gültiges Mandat geschieht
+  await _go("/rechnungen/wiederkehrend/neu");
+  await editorAbschnittOeffnen(page, "Zahlung");
+  const zahlungsart = page.getByLabel("Zahlungsart", { exact: true });
+  await leerOhneAbstand(hinweisPlatz(zahlungsart));
+  await hinweisErscheint(hinweisPlatz(zahlungsart), () => pickOption(zahlungsart, "SEPA-Lastschrift"), /^Jede Rechnung nimmt das jüngste Mandat/, [
+    zahlungsart,
+  ]);
+  // „Festschreiben und per E-Mail senden“ nennt, woher die E-Mail kommt
+  await editorAbschnittOeffnen(page, "Am Termin");
+  const neueRechnung = page.getByLabel("Neue Rechnung", { exact: true });
+  await leerOhneAbstand(hinweisPlatz(neueRechnung));
+  await hinweisErscheint(hinweisPlatz(neueRechnung), () => pickOption(neueRechnung, "Festschreiben und per E-Mail senden"), /^Die E-Mail nimmt die Vorlage/, [
+    neueRechnung,
+  ]);
+
+  // Firmendaten: Mit Buchungen bleibt nur der Wechsel zum e.K.; was dann gilt, steht unter der Zeile, außerhalb von Field
+  await _go("/einstellungen");
+  const rechtsform = page.getByRole("form", { name: "Firmendaten" }).getByLabel("Rechtsform");
+  await expect(rechtsform).toHaveValue("einzelunternehmen");
+  const ek = page.locator("#rechtsform-ek-hint");
+  await leerOhneAbstand(ek);
+  await hinweisErscheint(ek, () => rechtsform.selectOption("ek").then(() => undefined), /^Privatkonten bleiben auch bei Bilanzierung erhalten/, [rechtsform]);
   expect(pageErrors).toEqual([]);
 });

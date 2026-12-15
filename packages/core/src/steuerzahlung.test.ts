@@ -56,6 +56,11 @@ describe("steuerKontierung: Umsatzsteuer früherer Jahre", () => {
     expect(k).toMatchObject({ ok: false, fehler: expect.stringMatching(/Voranmeldung/) });
   });
 
+  it("nennt die Umsatzsteuer-Option mit ihrem Namen aus „Buchen als“ (#3029)", () => {
+    const k = steuerKontierung({ art: "ust", jahr: 2026, posten: "steuer" }, -100_00, "2026-10-15", "SKR03", "einzelunternehmen");
+    expect(k).toMatchObject({ ok: false, fehler: expect.stringContaining("„Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“") });
+  });
+
   it("Bezugsjahr nach der Zahlung oder vor 2000 abgelehnt", () => {
     expect(steuerKontierung({ art: "gewst", jahr: 2027, posten: "steuer" }, -1, "2026-10-15", "SKR03", "einzelunternehmen").ok).toBe(false);
     expect(steuerKontierung({ art: "gewst", jahr: 1999, posten: "steuer" }, -1, "2026-10-15", "SKR03", "einzelunternehmen").ok).toBe(false);

@@ -19,9 +19,10 @@ export interface WarumPosten {
   betrag: Cents;
   /**
    * Der Name zeigt die Gruppe; weitere Namen (etwa am Beleg neben dem des Kontakts) und USt-IdNr. verbinden nur. Mit
-   * `anlageId` ist es eine Anlage: Ihre Beträge bilden eine eigene Gruppe mit ihrem Namen
+   * `anlageId` ist es eine Anlage, mit `fahrzeugId` ein gemietetes oder geleastes Fahrzeug (#3085): Ihre Beträge bilden eine
+   * eigene Gruppe mit ihrem Namen
    */
-  kontakt: { id: string | null; name: string; namen?: readonly string[]; ustIds?: readonly string[]; anlageId?: string };
+  kontakt: { id: string | null; name: string; namen?: readonly string[]; ustIds?: readonly string[]; anlageId?: string; fahrzeugId?: string };
 }
 
 export type WarumArt = "neu" | "gestiegen" | "gesunken" | "weggefallen";
@@ -32,6 +33,8 @@ export interface WarumTeil {
   kontaktId: string | null;
   /** Die Anlage, wenn der Teil aus dem Anlagenverzeichnis kommt */
   anlageId: string | null;
+  /** Das gemietete oder geleaste Fahrzeug, wenn der Teil seine Privatnutzung ist (#3085) */
+  fahrzeugId: string | null;
   name: string;
   art: WarumArt;
   betrag: Cents;
@@ -54,7 +57,7 @@ export interface Warum {
   unveraendert: number;
   /** Was über `hoechstens` hinausgeht, zusammengefasst; null, wenn alles in `teile` steht */
   uebrige: { anzahlKontakte: number; differenz: Cents } | null;
-  /** Unter den Gruppen ist eine Anlage (#1635): Die Seite nennt dann Kontakte oder Anlagen */
+  /** Unter den Gruppen ist eine Anlage (#1635) oder ein gemietetes oder geleastes Fahrzeug (#3085): Die Seite nennt dann Kontakte oder Anlagen */
   mitAnlagen: boolean;
 }
 
@@ -78,11 +81,13 @@ export function zerlegeAbweichung(posten: readonly WarumPosten[], zeitraum: Zeit
   const je = new Map<string, Omit<WarumTeil, "art" | "differenz" | "jeVorgang" | "jeVorgangVergleich"> & { datum: string }>();
   zaehlen.forEach((p, i) => {
     const anlageId = p.kontakt.anlageId ?? null;
-    const key = anlageId ? `anlage:${anlageId}` : (gruppen[i] ?? "ohne");
+    const fahrzeugId = p.kontakt.fahrzeugId ?? null;
+    const key = anlageId ? `anlage:${anlageId}` : fahrzeugId ? `fahrzeug:${fahrzeugId}` : (gruppen[i] ?? "ohne");
     const k = je.get(key) ?? {
       schluessel: key,
       kontaktId: null,
       anlageId,
+      fahrzeugId,
       name: OHNE_KONTAKT,
       datum: "",
       betrag: 0,
@@ -126,6 +131,6 @@ export function zerlegeAbweichung(posten: readonly WarumPosten[], zeitraum: Zeit
     teile: geaendert.slice(0, hoechstens),
     unveraendert: alle.length - geaendert.length,
     uebrige: rest.length === 0 ? null : { anzahlKontakte: rest.length, differenz: rest.reduce((s, t) => s + t.differenz, 0) },
-    mitAnlagen: alle.some((t) => t.anlageId !== null),
+    mitAnlagen: alle.some((t) => t.anlageId !== null || t.fahrzeugId !== null),
   };
 }

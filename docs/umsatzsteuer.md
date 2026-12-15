@@ -111,7 +111,7 @@ Die Verlängerung kann verschieben, in welches EÜR-Jahr die Vorauszahlung für 
 
 ### Buchen
 
-Die Zahlung der Sondervorauszahlung ordnest du im [Bankabgleich](bank.md) als **Sondervorauszahlung (Dauerfristverlängerung)** zu. Haben bucht sie auf das Konto „Umsatzsteuer-Vorauszahlungen 1/11“:
+Die Zahlung der Sondervorauszahlung ordnest du im [Bankabgleich](bank.md) als **Sondervorauszahlung bei Dauerfristverlängerung (Zahlung oder Erstattung)** zu, eine Erstattung nur, wenn das Finanzamt die Sondervorauszahlung selbst erstattet, etwa nach einer berichtigten Anmeldung. Einen Überschuss aus der Anrechnung in Kz 39 ordnest du der letzten Voranmeldung des Jahres als [offenen Posten](bank.md#voranmeldung-zahllast-und-erstattung) zu. Die Sondervorauszahlung bucht Haben auf das Konto „Umsatzsteuer-Vorauszahlungen 1/11“:
 
 | Kontenrahmen | Buchung |
 | --- | --- |
@@ -197,7 +197,7 @@ Kz 81 ist die Bemessungsgrundlage zu 19 %, Kz 86 die zu 7 %. Dazu zählen:
 - regulär besteuerte Rechnungen,
 - Bankumsätze, die [direkt auf eine Einnahmekategorie](bank.md#auf-eine-kategorie-buchen) gebucht sind, bei Ist und Soll am Buchungstag; eine nicht steuerbare Einnahme zählt nicht,
 - Bareinnahmen ohne Rechnung im [Kassenbuch](kasse.md) und [freie Buchungen mit Steuerschlüssel](buchhaltung.md#manuelle-und-freie-buchungen) einschließlich der Sachentnahme,
-- in Kz 81 die private Nutzung von Firmenwagen im Monat der Nutzung ([Anlagen](anlagen.md#private-nutzung-von-firmenwagen)) und die Entnahme einer Anlage mit Vorsteuerabzug im Monat der Entnahme ([Entnahme](anlagen.md#entnahme)), beide auch bei Ist.
+- in Kz 81 die private Nutzung von [Firmenwagen](anlagen.md#private-nutzung-von-firmenwagen), auch [gemieteter und geleaster](anlagen.md#gemietete-und-geleaste-fahrzeuge), und von [Fahrrädern](anlagen.md#private-nutzung-von-fahrrädern-und-e-bikes) im Monat der Nutzung und die Entnahme einer Anlage mit Vorsteuerabzug im Monat der Entnahme ([Entnahme](anlagen.md#entnahme)), beide auch bei Ist.
 
 Regulär besteuerte Umsätze zu 0 % meldet Haben nicht; die Vorprüfung weist darauf hin.
 
@@ -226,7 +226,7 @@ Kz 41 und 43 sind steuerfreie Umsätze **mit** Vorsteuerabzug: Die Vorsteuer aus
 
 Für Kz 43 und 48 gilt laut [Anleitung zur UStVA 2026](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026#kz43): Anzahlungen nicht eintragen, den Gesamtbetrag im Zeitraum der Leistung, auch bei Ist. Das gilt auch für Umsätze als Kleinunternehmer ([§ 19 Abs. 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html), [Kz 48](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026#kz48)). Diese meldet Haben erst ab 2025, seit sie steuerfrei sind; Storno, Korrektur und Ausbuchung einer Leistung vor 2025 zählen deshalb auch später nicht. Nach dem [Wechsel zur Regelbesteuerung](einrichtung.md#wechsel-zur-regelbesteuerung) zählen sie bei einer Rechnung nach § 19 ([Abschn. 19.7 Abs. 3 UStAE](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/2025-03-18-sonderregelung-kleinunternehmer.pdf?__blob=publicationFile&v=3)) ebenso nicht, wenn der Voranmeldungszeitraum ihrer Leistung ganz in deiner Zeit als Kleinunternehmer lag: Für ihn gab es keine Voranmeldung ([§ 19 Abs. 1 Satz 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html), § 18 Abs. 1 bis 4 gilt nicht). Lag die Leistung im Monat oder Quartal des Wechsels, mindern sie Kz 48 wie sonst.
 
-Die Entnahme einer Anlage, für die du vor dem Wechsel zu § 19 Vorsteuer gezogen hast, steht als Kleinunternehmer in Kz 48 ([§ 3 Abs. 1b Satz 2 und Abs. 9a Nr. 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__3.html), [Entnahme](anlagen.md#entnahme)), die private Nutzung eines solchen Firmenwagens nicht.
+Die Entnahme einer Anlage, für die du vor dem Wechsel zu § 19 Vorsteuer gezogen hast, steht als Kleinunternehmer in Kz 48 ([§ 3 Abs. 1b Satz 2 und Abs. 9a Nr. 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__3.html), [Entnahme](anlagen.md#entnahme)), die private Nutzung eines solchen Firmenwagens oder Fahrrads nicht.
 
 **Storno und Korrektur einer Schlussrechnung (Kz 43 und 48):** Die bezahlte Anzahlung, die die Schlussrechnung abzieht, zählt zum schon bezahlten Entgelt, bis sie zurückgezahlt ist oder eine neue Schlussrechnung sie wieder abzieht. Beim [Ersatz einer Schlussrechnung von GmbH und UG](rechnungen.md#abschlags--und-schlussrechnung) als Kleinunternehmer mindert das Papierstorno Kz 48 an seinem Datum um die ganze Leistung, der Ersatz zählt sie wieder im Leistungsmonat.
 
@@ -340,8 +340,9 @@ ELSTER erwartet die Bemessungsgrundlagen in vollen Euro. Haben schneidet die Cen
 | 46, 84 | Leistungen nach § 13b | volle Euro, Cent abgeschnitten; nur zusammen mit der Steuer in Kz 47 bzw. 85 gemeldet, das leere Feld als 0 |
 | 47, 85, 67 | Steuer und Vorsteuer nach § 13b | centgenau |
 | 61, 62 | Vorsteuer aus innergemeinschaftlichem Erwerb, Einfuhrumsatzsteuer | centgenau |
+| 64 | Berichtigung des Vorsteuerabzugs nach § 15a UStG, nur [von Hand](#berichtigung-nach--15a-kz-64) | centgenau; zurückzuzahlen mit Minus |
 | 39 | Abzug der Sondervorauszahlung (nur letzte Voranmeldung des Jahres, siehe [Dauerfristverlängerung](#dauerfristverlängerung)) | centgenau |
-| 83 | Verbleibende Umsatzsteuer-Vorauszahlung | Steuer 81 + Steuer 86 + Steuer 89 + Steuer 93 + Kz 47 + Kz 85 − Kz 66 − Kz 67 − Kz 61 − Kz 62 − Kz 39 |
+| 83 | Verbleibende Umsatzsteuer-Vorauszahlung | Steuer 81 + Steuer 86 + Steuer 89 + Steuer 93 + Kz 47 + Kz 85 − Kz 66 − Kz 67 − Kz 61 − Kz 62 − Kz 64 − Kz 39 |
 
 Ist Kz 83 negativ, heißt die Zeile „Verbleibender Überschuss (Erstattung)“.
 
@@ -356,6 +357,18 @@ Unter jeder Kennzahl steht, wie viele Zahlungseingänge, Rechnungen oder Belege 
 Unter der Tabelle steht der Link **Werte von Hand ändern (nur in Ausnahmen)**. Damit gibst du die Kennzahlen selbst ein; dann ist eine **Begründung der Abweichung** Pflicht (mindestens 10 Zeichen). Darunter stehen die berechneten Werte zum Vergleich. Gespeichert werden die eingegebenen Werte, die Begründung und die berechneten Werte zum Zeitpunkt des Speicherns. Nach dem Senden zeigt die Seite „Manuell überschrieben: …“ mit der Begründung.
 
 Manuelle Werte außer Kz 50 dürfen negativ sein, etwa wenn im Monat Gutschriften überwiegen. **Zurück zu den berechneten Werten** verwirft die Eingabe.
+
+### Berichtigung nach § 15a (Kz 64)
+
+Die Berichtigung des Vorsteuerabzugs nach [§ 15a UStG](https://www.gesetze-im-internet.de/ustg_1980/__15a.html) rechnet Haben nicht. Hat die Steuerberatung sie gerechnet, trägst du sie unter **Werte von Hand ändern** in Kz 64 ein: nachträglich abziehbare Vorsteuer ohne Vorzeichen, zurückzuzahlende mit Minus ([Anleitung zur Umsatzsteuer-Voranmeldung 2026, Zeile 44](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7#page=14)). Damit gilt die ganze Anmeldung als von Hand geändert ([Veralteter Entwurf](#veralteter-entwurf)); trag Kz 64 erst ein, wenn der Zeitraum gebucht ist. Mit Wert steht Kz 64 auch nach dem Senden in der Tabelle, und eine [berichtigte Anmeldung](#berichtigte-anmeldung) übernimmt sie.
+
+In welche Meldung die Berichtigung gehört ([§ 44 Abs. 3 UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__44.html), UStAE 15a.11 Abs. 4 und 6):
+
+- **Mehr als 6.000 €** für ein Wirtschaftsgut im Jahr: in die Voranmeldung des Zeitraums, in dem sich die Verhältnisse geändert haben.
+- **Verkauf oder Lieferung nach § 3 Abs. 1b UStG** (Entnahme, unentgeltliche Zuwendung): für dieses und die restlichen Jahre in die Voranmeldung des Zeitraums der Lieferung, auch unter 6.000 €.
+- **Sonst** nur in die Umsatzsteuererklärung.
+
+In der Umsatzsteuererklärung trägst du alle Berichtigungen des Jahres ein, auch die schon in Kz 64 gemeldeten ([Berichtigung nach § 15a](jahreserklaerung.md#berichtigung-nach--15a)).
 
 ## Veralteter Entwurf
 
@@ -429,7 +442,7 @@ Bei einer Lastschrift oder Erstattung des Finanzamts schlägt der Bankabgleich d
 - **Teilzahlung:** Der Rest bleibt offen, bis die nächste Zahlung kommt.
 - **Säumniszuschlag:** Zieht das Finanzamt nach der Fälligkeit mehr ein, schlägt Haben nur die Zahllast vor. Der Zuschlag (§ 240 AO, 1 % je angefangenem Monat, nicht bei Zahlung in der Schonfrist von drei Tagen) ist keine Umsatzsteuer, sondern Betriebsausgabe; den Rest ordnest du als [Steuerzahlung](bank-steuern-darlehen.md#steuerzahlungen) zu.
 - **Berichtigung nach unten:** Ist die erste Zahllast noch nicht bezahlt, verrechnet Haben die Minderung damit; war sie schon bezahlt, ist die Minderung eine Erstattung.
-- **Zahlung ohne Bezug** („Umsatzsteuer an das Finanzamt“ ohne Voranmeldung) gleicht einen Posten nur aus, wenn sie ihn genau trifft; sonst Zuordnung aufheben und der Voranmeldung zuordnen.
+- **Zahlung ohne Bezug** („Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“ ohne Voranmeldung) gleicht einen Posten nur aus, wenn sie ihn genau trifft; sonst Zuordnung aufheben und der Voranmeldung zuordnen.
 - **Aufheben** einer Zuordnung öffnet den Posten wieder.
 
 ## Berichtigte Anmeldung
@@ -446,5 +459,5 @@ Belege und Rechnungen in Fremdwährung zählen mit ihren Euro-Beträgen, umgerec
 
 ## Grenzen
 
-- Nur die Kennzahlen 81, 86, 21, 39, 41, 43, 45, 46, 47, 48, 50, 60, 61, 62, 66, 67, 83, 84, 85, 89, 93 und 10. Nicht unterstützt: innergemeinschaftliche Lieferungen an Abnehmer ohne USt-IdNr. und neue Fahrzeuge (Kz 44, 49), steuerfreie Erwerbe (Kz 91), Erwerbe zu anderen Sätzen (Kz 95/98), Dreiecksgeschäfte (Kz 42, § 25b UStG) und die Berichtigung des Vorsteuerabzugs nach § 15a UStG (Kz 64). Die Einfuhrumsatzsteuer (Kz 62) kommt aus Belegen der Kategorie „Einfuhrumsatzsteuer“ ([Belege](belege-ausland.md#einfuhrumsatzsteuer)).
+- Nur die Kennzahlen 81, 86, 21, 39, 41, 43, 45, 46, 47, 48, 50, 60, 61, 62, 64 (nur von Hand), 66, 67, 83, 84, 85, 89, 93 und 10. Nicht unterstützt: innergemeinschaftliche Lieferungen an Abnehmer ohne USt-IdNr. und neue Fahrzeuge (Kz 44, 49), steuerfreie Erwerbe (Kz 91), Erwerbe zu anderen Sätzen (Kz 95/98) und Dreiecksgeschäfte (Kz 42, § 25b UStG). Die Einfuhrumsatzsteuer (Kz 62) kommt aus Belegen der Kategorie „Einfuhrumsatzsteuer“ ([Belege](belege-ausland.md#einfuhrumsatzsteuer)).
 - Wann Haben die Umsatzsteuer-Jahreserklärung nicht übermittelt, steht unter [Jahreserklärungen › Umsatzsteuererklärung](jahreserklaerung.md#umsatzsteuererklärung).

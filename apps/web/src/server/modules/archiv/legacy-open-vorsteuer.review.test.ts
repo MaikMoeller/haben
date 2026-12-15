@@ -42,10 +42,12 @@ describe.skipIf(!testDatabaseUrl)("Review #3122: Vorsteuer übernommener Belege 
   });
 
   beforeEach(async () => {
+    // Mit dem Audit-Log: Die Übernahme liest den Kleinunternehmer-Verlauf daraus (#3124), sonst zählten Firmen früherer Tests
     await leeren(
       sql,
     )`truncate write_offs, allocations, bank_transactions, bank_imports, bank_accounts, journal_lines, journal_entries, document_amounts, documents,
-      invoice_lines, invoices, lexoffice_voucher_files, lexoffice_vouchers, lexoffice_imports, contact_versions, contacts, company cascade`;
+      invoice_lines, invoices, lexoffice_voucher_files, lexoffice_vouchers, lexoffice_imports, contact_versions, contacts, company, seals, audit_log,
+      audit_chain cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, telefon, steuernummer, ust_id, bundesland, iban, versteuerung, kontenrahmen)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '+49 941 1', '198/113/10010',
               'DE123456789', 'BY', 'DE89370400440532013000', 'ist', 'SKR03')`;

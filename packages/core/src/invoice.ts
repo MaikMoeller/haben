@@ -44,6 +44,8 @@ export type InvoiceLineInput = z.infer<typeof invoiceLineInputSchema>;
  * wiederkehrende Rechnung und Artikel gleich, damit der Text auf jedem Weg zwischen ihnen hindurchpasst
  */
 export const LINE_DETAIL_MAX = 2000;
+/** Höchstlänge des Fußtexts eines Lieferscheins (deliveryNoteDraftSchema, freeDeliveryNoteDraftSchema, Formular) */
+export const DELIVERY_NOTE_FOOTER_MAX = 5000;
 
 /**
  * Höchstlänge der Artikelnummer (BT-155) in Position und Artikelkatalog gleich, damit die Nummer auf beiden Wegen
@@ -189,6 +191,11 @@ const quantityFormat = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 3
 
 export function formatQuantity(quantity: Millis): string {
   return quantityFormat.format(quantity / 1000);
+}
+
+/** Menge mit Einheit für die Oberfläche, etwa „1,5 Std.“; das feste Leerzeichen hält beides in einer Zeile */
+export function formatQuantityWithUnit(quantity: Millis, unit: string): string {
+  return `${formatQuantity(quantity)}\u00a0${unit}`;
 }
 
 export function formatRate(rate: BasisPoints): string {

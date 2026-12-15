@@ -60,10 +60,46 @@ export function flaecheAlsAllocation(f: FlaecheText): Allocation | null {
   return gelesen ? { kind: "area", ...gelesen } : null;
 }
 
-/** Die Entnahme aus der Fläche, aus dem ganzen Betrag der Position (flaechenTeile, B2); null, solange etwas fehlt */
-export function entnahmeAusFlaeche(netto: { net: number; tax: number } | undefined, f: FlaecheText): { net: number; tax: number } | null {
-  const allocation = flaecheAlsAllocation(f);
-  return allocation && netto ? (flaechenTeile(netto, allocation)?.private ?? null) : null;
+/**
+ * Die Zeilen einer Vorlage, wie `entnahmenAusFlaeche` sie braucht: der ganze Betrag der Ausgangsposition und ihr Satz.
+ * Eine Unterzeile ohne Ausgangsposition bleibt ohne Betrag.
+ */
+export function flaechenzeilenDerVorlage(
+  zeilen: readonly { parentKey?: string | null | undefined; zeilenKey?: string | undefined; taxRate: number; flaeche?: FlaecheText }[],
+  betraege: readonly { net: number; tax: number }[],
+): { betrag: { net: number; tax: number } | undefined; flaeche: FlaecheText; taxRate: number }[] {
+  return zeilen.map((zeile) => {
+    const ausgang = zeile.parentKey ? zeilen.findIndex((z) => z.zeilenKey === zeile.parentKey) : -1;
+    return {
+      betrag: ausgang < 0 ? undefined : betraege[ausgang],
+      flaeche: zeile.flaeche ?? LEERE_FLAECHE,
+      taxRate: ausgang < 0 ? zeile.taxRate : zeilen[ausgang]!.taxRate,
+    };
+  });
+}
+
+/**
+ * Die Entnahme je Zeile einer Vorlage (#2812, #3035): Die Zeilen eines Steuersatzes mit gleichem Flächensatz sind
+ * eine Rundungsgruppe, ihre Entnahmen teilen die Rundung also untereinander; eine andere Fläche rundet für sich.
+ * `betrag` ist der ganze Betrag der Ausgangsposition, `null`, solange eine Fläche oder ein Betrag fehlt.
+ */
+export function entnahmenAusFlaeche(
+  zeilen: readonly { betrag: { net: number; tax: number } | undefined; flaeche: FlaecheText; taxRate: number }[],
+): ({ net: number; tax: number } | null)[] {
+  const ergebnis = zeilen.map((): { net: number; tax: number } | null => null);
+  const gruppen = new Map<number, number[]>();
+  zeilen.forEach((zeile, i) => {
+    const allocation = flaecheAlsAllocation(zeile.flaeche);
+    if (!allocation || !zeile.betrag) return;
+    gruppen.set(zeile.taxRate, [...(gruppen.get(zeile.taxRate) ?? []), i]);
+  });
+  for (const gruppe of gruppen.values()) {
+    const teile = flaechenTeile(gruppe.map((i) => ({ betrag: zeilen[i]!.betrag!, allocation: flaecheAlsAllocation(zeilen[i]!.flaeche)! })));
+    gruppe.forEach((i, k) => {
+      ergebnis[i] = teile[k]!.private;
+    });
+  }
+  return ergebnis;
 }
 
 /** Aus der gespeicherten Angabe; null bei einer anderen Art */

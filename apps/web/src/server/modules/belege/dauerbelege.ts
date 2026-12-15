@@ -52,11 +52,10 @@ export const dauerbelegInputSchema = z.object({
   supplierUstId: z.string().trim().max(20).default(""),
   supplierContactId: z.uuid().nullable().default(null),
   reference: z.string().trim().max(100).default(""),
-  category: z.enum(kategorienMit("dauerbeleg") as [ExpenseCategory, ...ExpenseCategory[]]),
   payment: z.enum(["bank", "privat", "kasse"]),
   /**
-   * Positionen der Vorlage (#1975): je Zeile Satz, Netto und Steuer, dazu Kategorie und Beschreibung. Ohne Kategorie
-   * gilt die Kategorie der Vorlage. Den Privatanteil trägt eine Zeile mit der Kategorie `privatentnahme`.
+   * Positionen der Vorlage (#1975): je Zeile Satz, Netto, Steuer und Kategorie, dazu die Beschreibung. Den Privatanteil
+   * trägt eine Zeile mit der Kategorie `privatentnahme`.
    */
   amounts: z
     .array(
@@ -64,7 +63,7 @@ export const dauerbelegInputSchema = z.object({
         taxRate: inBasisPoints(z.union([z.literal(1900), z.literal(700), z.literal(0)])),
         net: cents,
         tax: cents,
-        category: z.enum(POSITION_KATEGORIEN).nullable().optional(),
+        category: z.enum(POSITION_KATEGORIEN, "Jede Position braucht eine Kategorie."),
         description: z.string().trim().max(200).default(""),
         /** Stabiler Schlüssel der Zeile; fehlt er (neue Zeile), vergibt ihn das Speichern */
         key: z.uuid().optional(),
@@ -240,7 +239,7 @@ export type DauerbelegAktion = (typeof DAUERBELEG_AKTIONEN)[number];
 
 /**
  * Pausieren hält die Vorlage an, Fortsetzen macht beim ersten Termin ab heute weiter: Termine, die in die Pause fielen,
- * legt Haben nicht an (etwa mietfreie Monate). Beenden ist endgültig; angelegte Belege bleiben.
+ * legt Haben nicht an (etwa mietfreie Monate). Beenden ist endgültig (#308); angelegte Belege bleiben.
  */
 export async function setDauerbelegStatus(actor: string, id: string, aktion: DauerbelegAktion, heute: string): Promise<Dauerbeleg> {
   return withActor(actor, async (tx) => {
@@ -268,7 +267,10 @@ function nextStatus(vorlage: Dauerbeleg, aktion: DauerbelegAktion, heute: string
   const problems = dauerbelegProbleme({ ...vorlage, endDate: null });
   if (problems.length > 0) throw new DauerbelegError(problems.join(" "));
   const nextDate = terminAbStichtag(vorlage, heute);
-  return { status: vorlage.endDate !== null && nextDate > vorlage.endDate ? "beendet" : "aktiv", nextDate };
+  // Fortsetzen hinter dem Ende beendete still, und Beenden ist endgültig: Das Ende ließe sich nicht mehr verschieben (#355)
+  if (vorlage.endDate !== null && nextDate > vorlage.endDate)
+    throw new DauerbelegError("Der nächste Termin liegt nach „Endet nach dem“. Verschiebe zuerst das Ende und speichere, oder beende den Dauerbeleg.");
+  return { status: "aktiv", nextDate };
 }
 
 /** Löschen nur, solange kein Beleg daraus entstanden ist; sonst beenden */
@@ -320,13 +322,13 @@ export async function importSevdeskDauerbeleg(
           .where(and(eq(schema.contacts.sevdeskId, vorlage.supplierSevdeskId), eq(schema.contacts.isSupplier, true)))
       : [];
     const stored = contract ? await storeContract(tx, contract) : {};
-    const { supplierSevdeskId: _supplier, documentId: _document, amounts, ...felder } = vorlage;
+    const { supplierSevdeskId: _supplier, documentId: _document, amounts, category, ...felder } = vorlage;
     const [created] = await tx
       .insert(schema.recurringDocuments)
       .values({
         ...felder,
-        // Jede Zeile eine Position mit der Kategorie der Vorlage, wie das Formular sie speichert (#1975)
-        amounts: amounts.map((a) => ({ ...a, category: felder.category, description: "", key: randomUUID() })),
+        // Jede Zeile eine Position mit der Kategorie aus sevDesk, wie das Formular sie speichert (#1975, #355)
+        amounts: amounts.map((a) => ({ ...a, category, description: "", key: randomUUID() })),
         supplierContactId: contact?.id ?? null,
         ...stored,
         sevdeskRaw: raw,

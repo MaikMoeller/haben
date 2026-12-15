@@ -75,3 +75,25 @@ describe("DeliveryAddressFields: Fokus bei einem Fehler vom Server (#2457)", () 
     expect(html.match(/name="deliveryAddress"/g)).toHaveLength(1);
   });
 });
+
+describe("Hinweis zur Lieferung in ein anderes Land (#3156)", () => {
+  const render = (value: ReturnType<typeof deliveryValues>) =>
+    renderToStaticMarkup(createElement(DeliveryAddressFields, { value, onChange: () => {}, customerLand: "DE", saved: [], error: () => undefined }));
+  /** Der Platz des Hinweises: `<div … aria-live="polite" …>Text</div>`, id und Text (ohne die Trenner `<!-- -->` von React) */
+  const platz = (html: string) => {
+    const treffer = /<div id="([^"]*)" class="field-hint" aria-live="polite"[^>]*>(.*?)<\/div>/.exec(html);
+    return treffer && [treffer[0], treffer[1], treffer[2]!.replaceAll("<!-- -->", "")];
+  };
+
+  it("steht leer bereit, solange die Lieferung ins Land des Kunden geht, und kein Feld verweist darauf", () => {
+    const html = render(deliveryValues(null, []));
+    expect(platz(html)?.[2]).toBe("");
+    expect(html).not.toContain(`aria-describedby="${platz(html)?.[1]}"`);
+  });
+
+  it("füllt denselben Platz, sobald das Land abweicht, und das Feld „Land“ verweist darauf", () => {
+    const html = render(deliveryValues({ ...LAGER, land: "AT" }));
+    expect(platz(html)?.[2]).toMatch(/^Die Lieferung geht nach Österreich, der Kunde sitzt in Deutschland\./);
+    expect(html).toContain(`aria-describedby="${platz(html)?.[1]}"`);
+  });
+});

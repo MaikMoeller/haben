@@ -3396,6 +3396,90 @@
       "when": 1797239564974,
       "tag": "0484_lieferschein_aus_rechnung",
       "breakpoints": true
+    },
+    {
+      "idx": 485,
+      "version": "7",
+      "when": 1797257735827,
+      "tag": "0485_lieferschein_check_namen",
+      "breakpoints": true
+    },
+    {
+      "idx": 486,
+      "version": "7",
+      "when": 1797261889703,
+      "tag": "0486_dauerbelege_ohne_kopfkategorie",
+      "breakpoints": true
+    },
+    {
+      "idx": 487,
+      "version": "7",
+      "when": 1797268428660,
+      "tag": "0487_geleaste_fahrzeuge",
+      "breakpoints": true
+    },
+    {
+      "idx": 488,
+      "version": "7",
+      "when": 1797268432327,
+      "tag": "0488_geleaste_fahrzeuge_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 489,
+      "version": "7",
+      "when": 1797274181042,
+      "tag": "0489_privatnutzung_fahrrad",
+      "breakpoints": true
+    },
+    {
+      "idx": 490,
+      "version": "7",
+      "when": 1797321190986,
+      "tag": "0490_wirtschaftsjahr_beginn",
+      "breakpoints": true
+    },
+    {
+      "idx": 491,
+      "version": "7",
+      "when": 1797321217369,
+      "tag": "0491_wirtschaftsjahr_funktionen",
+      "breakpoints": true
+    },
+    {
+      "idx": 492,
+      "version": "7",
+      "when": 1797325879011,
+      "tag": "0492_von_hand_dienstleister",
+      "breakpoints": true
+    },
+    {
+      "idx": 493,
+      "version": "7",
+      "when": 1797349212619,
+      "tag": "0493_sphaeren",
+      "breakpoints": true
+    },
+    {
+      "idx": 494,
+      "version": "7",
+      "when": 1797349219147,
+      "tag": "0494_sphaeren_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 495,
+      "version": "7",
+      "when": 1797369404341,
+      "tag": "0495_berichtigung_15a",
+      "breakpoints": true
+    },
+    {
+      "idx": 496,
+      "version": "7",
+      "when": 1797369407539,
+      "tag": "0496_berichtigung_15a_trigger",
+      "breakpoints": true
     }
   ]
 }

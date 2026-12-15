@@ -1,11 +1,9 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { Link } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 import { Icon } from "../../../components/Icon.tsx";
 import { InvoiceCopyButton } from "../../../components/InvoiceCopyButton.tsx";
 import { InvoiceReplacementNotice } from "../../../components/InvoiceReplacementNotice.tsx";
 import { InvoiceStatus } from "../../../components/InvoiceStatus.tsx";
-import { newInvoiceDeliveryNote } from "../../../server/functions/delivery-notes.ts";
 import { type Detail, titleOf } from "./-rechnung-daten.ts";
 
 /** Kopf einer festgeschriebenen Rechnung: Titel mit Status, Downloads, Kopieren und die Hinweise zu Storno und Leistungsmonat */
@@ -45,7 +43,6 @@ export function RechnungKopf({
               XML herunterladen
             </a>
           )}
-          {inhaber && invoice.kind === "rechnung" && <LieferscheinKnopf invoiceId={invoice.id} action={action} />}
           {inhaber && <InvoiceCopyButton invoice={invoice} action={action} />}
         </div>
       </div>
@@ -76,21 +73,5 @@ export function RechnungKopf({
         </div>
       )}
     </>
-  );
-}
-
-/** Legt einen Lieferschein-Entwurf mit den Positionen der Rechnung an und öffnet ihn (#390); mehrere je Rechnung sind erlaubt */
-function LieferscheinKnopf({ invoiceId, action }: { invoiceId: string; action: ComponentProps<typeof InvoiceCopyButton>["action"] }) {
-  const neu = useServerFn(newInvoiceDeliveryNote);
-  const navigate = useNavigate();
-  const onClick = () =>
-    action.run(async () => {
-      const draft = await neu({ data: invoiceId });
-      await navigate({ to: "/lieferscheine/$id", params: { id: draft.id } });
-    });
-  return (
-    <button type="button" className="btn" onClick={() => void onClick()} disabled={action.busy}>
-      Lieferschein anlegen
-    </button>
   );
 }

@@ -98,7 +98,7 @@ export function deliveryErrors(value: DeliveryValues) {
     ...(value.art === "abweichend" ? felder : keine),
     deliveryGespeichert:
       value.art === "gespeichert" && unvollstaendig
-        ? "Die gespeicherte Lieferanschrift ist unvollständig. Ergänze sie am Kontakt oder wähle „Nur für diesen Beleg“."
+        ? "Die gespeicherte Lieferanschrift ist unvollständig. Ergänze sie am Kontakt oder wähle „Abweichende Lieferanschrift“."
         : null,
   };
 }
@@ -185,11 +185,11 @@ export function DeliveryAddressFields({
   const arten: { value: DeliveryArt; label: string }[] = [
     { value: "kunde", label: "Wie Rechnungsanschrift" },
     ...(saved.length > 0 || value.art === "gespeichert" ? [{ value: "gespeichert" as const, label: "Gespeicherte Anschrift" }] : []),
-    { value: "abweichend", label: "Nur für diesen Beleg" },
+    { value: "abweichend", label: "Abweichende Lieferanschrift" },
   ];
 
   function waehleArt(art: DeliveryArt) {
-    // Eine gespeicherte übernimmt die Vorgabe, sonst die erste; „Nur für diesen Beleg“ behält, was dasteht, zum Ändern
+    // Eine gespeicherte übernimmt die Vorgabe, sonst die erste; „Abweichende Lieferanschrift“ behält, was dasteht, zum Ändern
     if (art === "gespeichert" && gewaehlt < 0 && saved.length > 0) onChange({ art, ...anschriftWerte(saved.find((s) => s.vorgabe) ?? saved[0]) });
     else set({ art });
   }
@@ -225,12 +225,15 @@ export function DeliveryAddressFields({
         </Field>
       )}
       {value.art === "abweichend" && <AnschriftFelder value={value} onChange={set} error={error} landDescribedBy={anderesLand ? hintId : undefined} />}
-      {anderesLand && (
-        <p id={hintId} className="field-hint" style={{ gridColumn: "1 / -1", margin: 0 }}>
-          Die Lieferung geht nach {landName(value.land)}, der Kunde sitzt in {landName(customerLand)}. Die Umsatzsteuer richtet sich weiter nach dem Kunden;
-          prüfe, ob die gewählte Umsatzsteuer passt.
-        </p>
-      )}
+      {/* Steht leer bereit, damit der Screenreader den Hinweis ansagt, sobald das Land abweicht (#3156) */}
+      <div id={hintId} className="field-hint" aria-live="polite" style={{ gridColumn: "1 / -1" }}>
+        {anderesLand && (
+          <>
+            Die Lieferung geht nach {landName(value.land)}, der Kunde sitzt in {landName(customerLand)}. Die Umsatzsteuer richtet sich weiter nach dem Kunden;
+            prüfe, ob die gewählte Umsatzsteuer passt.
+          </>
+        )}
+      </div>
     </fieldset>
   );
 }

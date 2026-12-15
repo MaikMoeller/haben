@@ -127,6 +127,8 @@ export function Steuern({
                 ? "Anlage EÜR und Umsatzsteuer für die GbR. Die Gewinnanteile stehen unter Jahreserklärung › Feststellung."
                 : "Mit Privatkonten, Anlage EÜR und Einkommensteuer.")
           }
+          announceHint
+          describedBy={rechtsform === "ek" ? "rechtsform-ek-hint" : undefined}
         >
           {(control) => (
             <select
@@ -144,24 +146,43 @@ export function Steuern({
           )}
         </Field>
       </div>
-      {rechtsform === "ek" && (
-        <p className="field-hint">
-          Privatkonten bleiben auch bei Bilanzierung erhalten. Den Bilanzbeginn bereitest du unter „Gewinnermittlung“ in den Firmendaten vor.
-        </p>
-      )}
+      <GewinnUndEinkunftsart company={company} rechtsform={rechtsform} leer={elsterLeer("einkunftsart")} />
+      <Versteuerung company={company} locks={locks} />
+      <Umsatzsteuer company={company} locks={locks} regel={regel} error={error} />
+    </section>
+  );
+}
+
+/** Die Vorgabe für den e.K. steht in der Live-Region der Rechtsform. Die Auswahl der Einkunftsart wird beim Wechsel neu aufgebaut. */
+function GewinnUndEinkunftsart({ company, rechtsform, leer }: { company: Firma; rechtsform: Rechtsform; leer: boolean }) {
+  const eingetragen = rechtsform === "ek";
+  return (
+    <>
+      <div id="rechtsform-ek-hint" className="field-hint" aria-live="polite">
+        {eingetragen && (
+          <>
+            Privatkonten bleiben auch bei Bilanzierung erhalten. Den Bilanzbeginn bereitest du unter „Gewinnermittlung“ in den Firmendaten vor.{" "}
+            <span id="einkunftsart-ek-hint">Für eingetragene Kaufleute ist als Einkunftsart „Gewerbebetrieb“ vorausgewählt.</span>
+          </>
+        )}
+      </div>
       <GewinnermittlungWahl company={company} />
       {!bilanziert(rechtsform) && (
         <div className="form-row cols-2">
-          <Field label="Einkunftsart" hint={elsterHinweis(elsterLeer("einkunftsart"), "Für die Einkommensteuer und gegebenenfalls die Anlage EÜR")}>
+          <Field
+            label="Einkunftsart"
+            describedBy={eingetragen ? "einkunftsart-ek-hint" : undefined}
+            hint={elsterHinweis(leer, "Für die Einkommensteuer und gegebenenfalls die Anlage EÜR")}
+          >
             {(control) => (
               <select
-                key={rechtsform === "ek" ? "ek" : "normal"}
+                key={eingetragen ? "ek" : "normal"}
                 {...control}
                 name="einkunftsart"
-                defaultValue={rechtsform === "ek" ? "gewerbe" : (company.einkunftsart ?? "")}
+                defaultValue={eingetragen ? "gewerbe" : (company.einkunftsart ?? "")}
               >
                 <option value="">Bitte wählen</option>
-                <option value="selbstaendig" disabled={rechtsform === "ek"}>
+                <option value="selbstaendig" disabled={eingetragen}>
                   Selbständige Arbeit (freier Beruf, z. B. Entwickler, Berater)
                 </option>
                 <option value="gewerbe">Gewerbebetrieb</option>
@@ -170,9 +191,7 @@ export function Steuern({
           </Field>
         </div>
       )}
-      <Versteuerung company={company} locks={locks} />
-      <Umsatzsteuer company={company} locks={locks} regel={regel} error={error} />
-    </section>
+    </>
   );
 }
 

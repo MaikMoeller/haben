@@ -21,12 +21,18 @@ const KENNZAHLEN = [
   "kz61",
   "kz62",
   "kz67",
+  "kz64",
   "kz39",
   "kz83",
-];
+] as const;
 
 /** Gespeicherte Anmeldung oder berechnete Kennzahlen; was keine Zahl ist, zählt als 0 */
 type Werte = object;
+
+function wert(werte: Werte, kz: (typeof KENNZAHLEN)[number]): number {
+  const v = (werte as Record<string, unknown>)[kz];
+  return typeof v === "number" ? v : 0;
+}
 
 type Anmeldung = { id: string; status: string; berichtigt: boolean; correctsId: string | null };
 
@@ -52,10 +58,6 @@ export function JournalVergleich({ year, uebernommen, current, returns, journal 
   // Nur für einen Entwurf, der eine gesendete Anmeldung berichtigt, in einem übernommenen Jahr
   const gesendet = uebernommen && current?.status === "draft" && current.berichtigt ? returns.find((r) => r.id === current.correctsId) : undefined;
   if (!gesendet) return null;
-  const wert = (werte: Werte, kz: string) => {
-    const v = (werte as Record<string, unknown>)[kz];
-    return typeof v === "number" ? v : 0;
-  };
   const zeilen = KENNZAHLEN.filter((kz) => kz === "kz81" || kz === "kz83" || wert(gesendet, kz) !== 0 || wert(journal, kz) !== 0);
   return (
     <div className="banner banner-info journal-vergleich" role="note">

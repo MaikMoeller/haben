@@ -1,16 +1,19 @@
 import {
   type AssetMethod,
-  type CarPrivateUse,
+  type PrivateUse,
   ELEKTRO_NUR_EINZELUNTERNEHMEN,
   elektroAvailable,
   maxDegressiveRate,
+  PRIVATE_USE_RATE_LABELS,
   type Rechtsform,
+  suggestedPrivateUseRate,
   usesUsefulLife,
 } from "@haben/core";
+import type { Asset } from "./assets.ts";
 
 /*
- * Regeln je Abschreibungsmethode beim Anlegen und Ändern einer Anlage (docs/anlagen.md): degressive AfA nach § 7 Abs. 2
- * und 3 EStG, Elektrofahrzeuge nach § 7 Abs. 2a EStG. Die Rechnung selbst steht in @haben/core (afa.ts).
+ * Regeln für Abschreibung und Privatnutzung beim Anlegen und Ändern einer Anlage (docs/anlagen.md).
+ * Die Rechnung selbst steht in @haben/core (afa.ts, private-use.ts).
  */
 
 /**
@@ -54,8 +57,31 @@ export function switchToLinearProblem(
  * § 7 Abs. 2a EStG gilt nur für Elektrofahrzeuge; ist der Antrieb bei der Privatnutzung erfasst, muss er passen. In GmbH
  * und UG bietet Haben die Staffel nicht an (elektroAvailable in @haben/core).
  */
-export function elektroIssues(asset: { method: AssetMethod; privateUse: CarPrivateUse | null }, rechtsform: Rechtsform): string[] {
+export function elektroIssues(asset: { method: AssetMethod; privateUse: PrivateUse | null }, rechtsform: Rechtsform): string[] {
   if (asset.method !== "elektro") return [];
   if (!elektroAvailable(rechtsform)) return [ELEKTRO_NUR_EINZELUNTERNEHMEN];
-  return asset.privateUse && asset.privateUse.drive !== "elektro" ? ["AfA nach § 7 Abs. 2a EStG nur für reine Elektrofahrzeuge"] : [];
+  return asset.privateUse && asset.privateUse.vehicle !== "fahrrad" && asset.privateUse.drive !== "elektro"
+    ? ["AfA nach § 7 Abs. 2a EStG nur für reine Elektrofahrzeuge"]
+    : [];
+}
+
+/**
+ * Nur beim reinen Elektroauto bestimmen Anschaffung und Listenpreis den Satz. Bei Plug-in-Hybriden fehlen CO₂-Ausstoß
+ * und Reichweite (§ 6 Abs. 1 Nr. 4 Satz 2 Nr. 1 bis 5 EStG, Preisgrenzen nach § 52 Abs. 12 Satz 4 bis 6 EStG).
+ */
+export function privateUseRateIssues(
+  asset: Pick<Asset, "privateUse" | "acquisitionDate" | "openingDate" | "disposalDate">,
+  acquisitionDate = asset.acquisitionDate,
+): string[] {
+  const { privateUse, openingDate, disposalDate } = asset;
+  if (!privateUse || privateUse.vehicle === "fahrrad" || privateUse.drive !== "elektro" || acquisitionDate >= "2031-01-01") return [];
+  const suggestion = suggestedPrivateUseRate(privateUse.drive, privateUse.listPrice, acquisitionDate);
+  // Das Viertel gilt erst ab 2020 (§ 52 Abs. 12 Satz 4 EStG, BMF vom 05.11.2021, Rdnr. 12, Beispiel 5).
+  // Umfasst die Anlage beide Zeiträume, ist nur 1 % eindeutig falsch.
+  const includes2019 = suggestion === 25 && acquisitionDate < "2020-01-01" && (openingDate ?? asset.acquisitionDate) < "2020-01-01";
+  if (includes2019 && (!disposalDate || disposalDate >= "2020-01-01")) {
+    return privateUse.rate === 100 ? ["Für dieses Elektroauto gelten 2019 monatlich 0,5 % und ab 2020 monatlich 0,25 %"] : [];
+  }
+  const rate = includes2019 ? 50 : suggestion;
+  return privateUse.rate === rate ? [] : [`Für dieses Elektroauto gilt ein Satz von ${PRIVATE_USE_RATE_LABELS[rate]} je Monat`];
 }

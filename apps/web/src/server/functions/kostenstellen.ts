@@ -1,3 +1,4 @@
+import { SPHAEREN_AUSWAHL } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware, readMiddleware } from "../middleware.ts";
@@ -9,7 +10,9 @@ export const getCostCenters = createServerFn({ method: "GET" })
 
 export const createCostCenterFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ dimension: z.enum(COST_CENTER_DIMENSIONS), code: z.string(), name: z.string() }))
+  .validator(
+    z.object({ dimension: z.enum(COST_CENTER_DIMENSIONS), code: z.string(), name: z.string(), sphaere: z.enum(SPHAEREN_AUSWAHL).nullable().default(null) }),
+  )
   .handler(async ({ data, context }) => ({ id: await createCostCenter(context.user.id, data) }));
 
 export const renameCostCenterFn = createServerFn({ method: "POST" })

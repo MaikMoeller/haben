@@ -138,7 +138,7 @@ function AntragForm({
               </select>
             )}
           </Field>
-          <Field label="Jahr" hint={jahr !== zahlenJahr ? `Die Zahlen in der Begründung sind die von ${zahlenJahr}; passe sie an.` : undefined}>
+          <Field label="Jahr" hint={jahr !== zahlenJahr ? `Die Zahlen in der Begründung sind die von ${zahlenJahr}; passe sie an.` : undefined} announceHint>
             {(control) => (
               <select {...control} value={jahr} onChange={(e) => zeitraum.setJahr(Number(e.target.value))}>
                 {jahre.map((j) => (

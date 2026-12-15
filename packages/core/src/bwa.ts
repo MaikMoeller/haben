@@ -207,10 +207,11 @@ export interface BwaQuelle {
    */
   buchungsdatum: string;
   /**
-   * Die Anlage, wenn der Betrag aus dem Anlagenverzeichnis kommt (#1635); `ausPlan`, wenn ihn die BWA verteilt bzw. aus dem
-   * Plan nimmt und es keine Buchung dazu gibt (bwa-afa.ts); `verteilung` bei der regelmäßigen AfA
+   * Die Anlage, wenn der Betrag aus dem Anlagenverzeichnis kommt (#1635), mit `fahrzeug` ein gemietetes oder geleastes
+   * Fahrzeug (#3085); `ausPlan`, wenn ihn die BWA verteilt bzw. aus dem Plan nimmt und es keine Buchung dazu gibt
+   * (bwa-afa.ts); `verteilung` bei der regelmäßigen AfA
    */
-  anlage?: { id: string; name: string; ausPlan: boolean; verteilung?: AfaVerteilung };
+  anlage?: { id: string; name: string; ausPlan: boolean; verteilung?: AfaVerteilung; fahrzeug?: true };
 }
 
 /**

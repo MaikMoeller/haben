@@ -5,12 +5,14 @@ import { today } from "../../today.ts";
 
 describe.skipIf(!testDatabaseUrl)("TDD: Kfz-Privatnutzung bei Ausstieg aus § 19 im laufenden Jahr (Postgres)", () => {
   let assets: typeof import("./assets.ts");
+  let auswertung: typeof import("./assets-auswertung.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
 
   beforeAll(async () => {
     sql = await setupTestDb();
     assets = await import("./assets.ts");
+    auswertung = await import("./assets-auswertung.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -43,7 +45,7 @@ describe.skipIf(!testDatabaseUrl)("TDD: Kfz-Privatnutzung bei Ausstieg aus § 19
     });
 
     let monthly = 0;
-    for (let m = 1; m <= 12; m++) monthly += (await assets.privateUseForMonth(year, m)).reduce((s, r) => s + r.tax, 0);
-    expect((await assets.withdrawalsForEuer(year)).ustEntnahmen).toBe(monthly);
+    for (let m = 1; m <= 12; m++) monthly += (await auswertung.privateUseForMonth(year, m)).reduce((s, r) => s + r.tax, 0);
+    expect((await auswertung.withdrawalsForEuer(year)).ustEntnahmen).toBe(monthly);
   }, 60_000);
 });

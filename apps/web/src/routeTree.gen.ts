@@ -123,6 +123,8 @@ import { Route as ApiUstidBestaetigungIdRouteImport } from './routes/api/ustid-b
 import { Route as ApiUstvaIdRouteImport } from './routes/api/ustva/$id'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiZahlungsdienstleisterCallbackRouteImport } from './routes/api/zahlungsdienstleister/callback'
+import { Route as AppAnlagenFahrzeugeIdRouteImport } from './routes/_app/anlagen/fahrzeuge/$id'
+import { Route as AppAnlagenFahrzeugeNeuRouteImport } from './routes/_app/anlagen/fahrzeuge/neu'
 import { Route as AppArchivAuftragIdRouteImport } from './routes/_app/archiv/auftrag.$id'
 import { Route as AppArchivBelegIdRouteImport } from './routes/_app/archiv/beleg.$id'
 import { Route as AppBankVerbindenAnbieterRouteImport } from './routes/_app/bank_.verbinden.$anbieter'
@@ -736,6 +738,16 @@ const ApiZahlungsdienstleisterCallbackRoute =
     path: '/api/zahlungsdienstleister/callback',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AppAnlagenFahrzeugeIdRoute = AppAnlagenFahrzeugeIdRouteImport.update({
+  id: '/anlagen/fahrzeuge/$id',
+  path: '/anlagen/fahrzeuge/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAnlagenFahrzeugeNeuRoute = AppAnlagenFahrzeugeNeuRouteImport.update({
+  id: '/anlagen/fahrzeuge/neu',
+  path: '/anlagen/fahrzeuge/neu',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppArchivAuftragIdRoute = AppArchivAuftragIdRouteImport.update({
   id: '/archiv/auftrag/$id',
   path: '/archiv/auftrag/$id',
@@ -1013,6 +1025,8 @@ export interface FileRoutesByFullPath {
   '/rechnungen/': typeof AppRechnungenIndexRoute
   '/textbausteine/': typeof AppTextbausteineIndexRoute
   '/umsatzsteuer/': typeof AppUmsatzsteuerIndexRoute
+  '/anlagen/fahrzeuge/$id': typeof AppAnlagenFahrzeugeIdRoute
+  '/anlagen/fahrzeuge/neu': typeof AppAnlagenFahrzeugeNeuRoute
   '/archiv/auftrag/$id': typeof AppArchivAuftragIdRoute
   '/archiv/beleg/$id': typeof AppArchivBelegIdRoute
   '/bank/verbinden/$anbieter': typeof AppBankVerbindenAnbieterRoute
@@ -1157,6 +1171,8 @@ export interface FileRoutesByTo {
   '/rechnungen': typeof AppRechnungenIndexRoute
   '/textbausteine': typeof AppTextbausteineIndexRoute
   '/umsatzsteuer': typeof AppUmsatzsteuerIndexRoute
+  '/anlagen/fahrzeuge/$id': typeof AppAnlagenFahrzeugeIdRoute
+  '/anlagen/fahrzeuge/neu': typeof AppAnlagenFahrzeugeNeuRoute
   '/archiv/auftrag/$id': typeof AppArchivAuftragIdRoute
   '/archiv/beleg/$id': typeof AppArchivBelegIdRoute
   '/bank/verbinden/$anbieter': typeof AppBankVerbindenAnbieterRoute
@@ -1303,6 +1319,8 @@ export interface FileRoutesById {
   '/_app/rechnungen/': typeof AppRechnungenIndexRoute
   '/_app/textbausteine/': typeof AppTextbausteineIndexRoute
   '/_app/umsatzsteuer/': typeof AppUmsatzsteuerIndexRoute
+  '/_app/anlagen/fahrzeuge/$id': typeof AppAnlagenFahrzeugeIdRoute
+  '/_app/anlagen/fahrzeuge/neu': typeof AppAnlagenFahrzeugeNeuRoute
   '/_app/archiv/auftrag/$id': typeof AppArchivAuftragIdRoute
   '/_app/archiv/beleg/$id': typeof AppArchivBelegIdRoute
   '/_app/bank_/verbinden/$anbieter': typeof AppBankVerbindenAnbieterRoute
@@ -1449,6 +1467,8 @@ export interface FileRouteTypes {
     | '/rechnungen/'
     | '/textbausteine/'
     | '/umsatzsteuer/'
+    | '/anlagen/fahrzeuge/$id'
+    | '/anlagen/fahrzeuge/neu'
     | '/archiv/auftrag/$id'
     | '/archiv/beleg/$id'
     | '/bank/verbinden/$anbieter'
@@ -1593,6 +1613,8 @@ export interface FileRouteTypes {
     | '/rechnungen'
     | '/textbausteine'
     | '/umsatzsteuer'
+    | '/anlagen/fahrzeuge/$id'
+    | '/anlagen/fahrzeuge/neu'
     | '/archiv/auftrag/$id'
     | '/archiv/beleg/$id'
     | '/bank/verbinden/$anbieter'
@@ -1738,6 +1760,8 @@ export interface FileRouteTypes {
     | '/_app/rechnungen/'
     | '/_app/textbausteine/'
     | '/_app/umsatzsteuer/'
+    | '/_app/anlagen/fahrzeuge/$id'
+    | '/_app/anlagen/fahrzeuge/neu'
     | '/_app/archiv/auftrag/$id'
     | '/_app/archiv/beleg/$id'
     | '/_app/bank_/verbinden/$anbieter'
@@ -2640,6 +2664,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiZahlungsdienstleisterCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/anlagen/fahrzeuge/$id': {
+      id: '/_app/anlagen/fahrzeuge/$id'
+      path: '/anlagen/fahrzeuge/$id'
+      fullPath: '/anlagen/fahrzeuge/$id'
+      preLoaderRoute: typeof AppAnlagenFahrzeugeIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/anlagen/fahrzeuge/neu': {
+      id: '/_app/anlagen/fahrzeuge/neu'
+      path: '/anlagen/fahrzeuge/neu'
+      fullPath: '/anlagen/fahrzeuge/neu'
+      preLoaderRoute: typeof AppAnlagenFahrzeugeNeuRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/archiv/auftrag/$id': {
       id: '/_app/archiv/auftrag/$id'
       path: '/archiv/auftrag/$id'
@@ -2907,6 +2945,8 @@ interface AppRouteChildren {
   AppRechnungenIndexRoute: typeof AppRechnungenIndexRoute
   AppTextbausteineIndexRoute: typeof AppTextbausteineIndexRoute
   AppUmsatzsteuerIndexRoute: typeof AppUmsatzsteuerIndexRoute
+  AppAnlagenFahrzeugeIdRoute: typeof AppAnlagenFahrzeugeIdRoute
+  AppAnlagenFahrzeugeNeuRoute: typeof AppAnlagenFahrzeugeNeuRoute
   AppArchivAuftragIdRoute: typeof AppArchivAuftragIdRoute
   AppArchivBelegIdRoute: typeof AppArchivBelegIdRoute
   AppBankVerbindenAnbieterRoute: typeof AppBankVerbindenAnbieterRoute
@@ -2985,6 +3025,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppRechnungenIndexRoute: AppRechnungenIndexRoute,
   AppTextbausteineIndexRoute: AppTextbausteineIndexRoute,
   AppUmsatzsteuerIndexRoute: AppUmsatzsteuerIndexRoute,
+  AppAnlagenFahrzeugeIdRoute: AppAnlagenFahrzeugeIdRoute,
+  AppAnlagenFahrzeugeNeuRoute: AppAnlagenFahrzeugeNeuRoute,
   AppArchivAuftragIdRoute: AppArchivAuftragIdRoute,
   AppArchivBelegIdRoute: AppArchivBelegIdRoute,
   AppBankVerbindenAnbieterRoute: AppBankVerbindenAnbieterRoute,

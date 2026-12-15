@@ -13,6 +13,7 @@ import { amHandy, perTastaturBisSpalte } from "./handy-tabelle.ts";
 import { aufNetto, nettoEintragen, nettoFeld } from "./beleg-positionen.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { gehe, mitServerAufrufen, warteAufSeite } from "./warten.ts";
+import { optionList, pickOption } from "./pick-option.ts";
 
 /**
  * Eine GmbH in eigener, leerer Datenbank (Projekt „gmbh“ in playwright.config.ts, eigener Server): einrichten mit
@@ -116,6 +117,48 @@ test("Einrichtung als GmbH mit SKR04", async () => {
   await expect(page.getByRole("heading", { name: /^Umsatzsteuererklärung/ }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: /Anlage EÜR/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /Einkommensteuererklärung/ })).toHaveCount(0);
+});
+
+test("Sphären an KOST1 erfassen, auswerten und wieder ausschalten (#497)", async () => {
+  await go("/einstellungen?bereich=konten");
+  const karte = page.getByRole("region", { name: "Kostenstellen", exact: true });
+  const schalter = karte.getByRole("checkbox", { name: /Sphären erfassen/ });
+  const neu = karte.getByRole("form", { name: "Neue Kostenstelle" });
+  const auswahl = neu.getByRole("combobox", { name: "Sphäre" });
+  await expect(auswahl).toHaveCount(0);
+  await schalter.check();
+  await expect(karte.getByText("Sphären eingeschaltet.")).toBeVisible();
+  const feld = neu.getByRole("combobox", { name: "DATEV-Feld" });
+  await pickOption(feld, "KOST2");
+  await expect(auswahl).toHaveCount(0);
+  await pickOption(feld, "KOST1");
+  await pickOption(auswahl, "Ideeller Bereich");
+  await neu.getByLabel("Kennung").fill("KULTUR");
+  await neu.getByLabel("Name", { exact: true }).fill("Kulturverein");
+  await neu.getByRole("button", { name: "Kostenstelle anlegen" }).click();
+  await expect(karte.getByText("KOST1 · KULTUR")).toBeVisible();
+
+  await pickOption(auswahl, "Sammelposten");
+  await neu.getByLabel("Kennung").fill("9");
+  await neu.getByLabel("Name", { exact: true }).fill("Gemeinsame Kosten");
+  await neu.getByRole("button", { name: "Kostenstelle anlegen" }).click();
+  await expect(karte.getByText("KOST1 · 9")).toBeVisible();
+
+  await go("/auswertungen");
+  await page.getByRole("link", { name: "Sphären", exact: true }).click();
+  await page.getByRole("link", { name: "Ideeller Bereich", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Buchungen · Ideeller Bereich" })).toBeVisible();
+  const adresse = page.url();
+
+  await go("/einstellungen?bereich=konten");
+  await karte.getByRole("button", { name: "Kostenstelle KOST1 KULTUR archivieren" }).click();
+  await expect(karte.getByRole("button", { name: "Kostenstelle KOST1 KULTUR wieder aktivieren" })).toBeVisible();
+  await schalter.uncheck();
+  await expect(karte.getByText("Sphären ausgeschaltet.")).toBeVisible();
+  await expect(karte.getByText("Ideeller Bereich", { exact: true })).toHaveCount(0);
+  await go(adresse);
+  await expect(page.getByRole("heading", { name: /^Auswertungen / })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sphären", exact: true })).toHaveCount(0);
 });
 
 test("Manuelle Buchung: Konten nach Namen suchen, auswählen und leeren", async () => {
@@ -320,7 +363,9 @@ test("Jahresabschluss: Bilanz und GuV der Kleinst-GmbH, Vorjahr abschließen", a
   await vortragKst.fill("zehntausend");
   await steuern.getByRole("button", { name: "Angaben speichern" }).click();
   await expect(hebesatz).toBeFocused();
-  await expect(hebesatz).toHaveAccessibleDescription(/In ganzen Prozent, \d{4} mindestens \d+ %\..*Trag den Hebesatz der Gemeinde in ganzen Prozent ein/);
+  await expect(hebesatz).toHaveAccessibleDescription(
+    /^Trag den Hebesatz der Gemeinde in ganzen Prozent ein, etwa 400\. In ganzen Prozent, \d{4} mindestens \d+ %\.$/,
+  );
   await expect(vortragKst).toHaveAccessibleDescription("Trag den Betrag ein, etwa 10.000,00, oder lass das Feld leer.");
   await expect(page.getByText("Angaben gespeichert.")).toHaveCount(0);
   await hebesatz.fill("400");
@@ -447,7 +492,7 @@ test("Jahreserklärung der GmbH: Körperschaft- und Gewerbesteuer, Anteilseigner
   await anteil.fill("33,333");
   await form.getByRole("button", { name: "Angaben speichern" }).click();
   await expect(anteil).toHaveAccessibleDescription(
-    /^Über 0 bis 100 %, höchstens zwei Nachkommastellen\s+Trag den Anteil in Prozent ein, etwa 50 oder 33,33\.$/,
+    /^Trag den Anteil in Prozent ein, etwa 50 oder 33,33\.\s+Über 0 bis 100 %, höchstens zwei Nachkommastellen$/,
   );
   await expect(anteil).toBeFocused();
   await expect(page.getByText("Angaben gespeichert.")).toHaveCount(0);
@@ -1335,13 +1380,17 @@ test("Fahrzeug der GmbH übernehmen: keine Staffel nach § 7 Abs. 2a EStG, linea
   await go("/anlagen/neu");
   const form = page.getByRole("region", { name: "Angaben" });
   await form.getByLabel("Bezeichnung").fill("E-Transporter");
-  await form.getByRole("combobox", { name: "Art", exact: true }).selectOption({ label: "Fahrzeug" });
+  await pickOption(form.getByRole("combobox", { name: "Art", exact: true }), "Fahrzeug");
   await form.getByLabel("Anschaffungsdatum").fill("2025-08-01");
   await form.getByLabel("Anschaffungskosten netto (€)").fill("40.000,00");
   // Rein steuerliche Staffel; ohne Überleitung stünde sie auch in der Handelsbilanz (§ 253 Abs. 3 HGB, docs/anlagen.md)
   const methode = form.getByRole("combobox", { name: "Abschreibung", exact: true });
-  await expect(methode.locator('option[value="elektro"]')).toHaveCount(0);
-  await expect(methode.locator('option[value="degressiv"]')).toHaveCount(1);
+  await methode.click();
+  const methoden = await optionList(methode);
+  await expect(methoden.getByRole("option", { name: /^Elektrofahrzeug/ })).toHaveCount(0);
+  await expect(methoden.getByRole("option", { name: /^Degressiv/ })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(methode).toHaveAttribute("aria-expanded", "false");
   await form.getByLabel("Nutzungsdauer in Jahren").fill("6");
   await form.getByLabel("Erinnerungswert 1 € bis zum Abgang stehen lassen").check();
   await form.getByLabel("Erster Tag in Haben").fill("2026-01-01");
@@ -1405,7 +1454,8 @@ test("Anzeige nach Rechtsform: nichts, was es nur im Einzelunternehmen gibt", as
   expect(ziel).toMatch(/^#(ust|kst|gewst)$/);
   await naechster.click();
   await expect(page.locator(ziel!)).toBeInViewport();
-  await expect(page.getByText(/private Kfz-Nutzung/)).toHaveCount(0);
+  // Hinweis unter der Umsatzsteuer (UstTabelle), nur im Einzelunternehmen
+  await expect(page.getByText(/Privatnutzung von Firmenwagen und Fahrrädern/)).toHaveCount(0);
   // Anlage EÜR und Einkommensteuer gibt es für eine Kapitalgesellschaft nicht, auch nicht im Stand der Erklärungen
   await expect(page.getByRole("link", { name: "Anlage EÜR", exact: true })).toHaveCount(0);
 
@@ -1425,17 +1475,20 @@ test("Anzeige nach Rechtsform: nichts, was es nur im Einzelunternehmen gibt", as
 
   // Aus eigenem Geld bezahlt: bei der GmbH das Verrechnungskonto, keine Privateinlage
   await go("/dauerbelege/neu");
-  const bezahlung = page.getByLabel("Bezahlung");
-  await expect(bezahlung.getByRole("option", { name: "Vom Gesellschafter ausgelegt (Verrechnungskonto)" })).toHaveCount(1);
-  await expect(bezahlung.getByRole("option", { name: /Privat/ })).toHaveCount(0);
+  const bezahlung = page.getByRole("combobox", { name: "Bezahlung", exact: true });
+  await bezahlung.click();
+  const bezahlungen = await optionList(bezahlung);
+  await expect(bezahlungen.getByRole("option", { name: "Vom Gesellschafter ausgelegt (Verrechnungskonto)" })).toHaveCount(1);
+  await expect(bezahlungen.getByRole("option", { name: /Privat/ })).toHaveCount(0);
+  await bezahlung.press("Escape");
 
   await go("/kasse");
   await expect(page.getByText(/Einlagen,\s+Entnahmen/)).toHaveCount(0);
 
-  // Anlage aus dem Test davor: die AfA steht vor dem Buchen in keiner EÜR, private Kfz-Nutzung gibt es nicht
+  // Anlage aus dem Test davor: die AfA steht vor dem Buchen in keiner EÜR, Privatnutzung gibt es nicht
   await go(`/anlagen?jahr=${jahr}`);
   await expect(page.getByText(/In der EÜR/)).toHaveCount(0);
-  await expect(page.getByText(/private Kfz-Nutzung/)).toHaveCount(0);
+  await expect(page.getByText(/und die Privatnutzung/)).toHaveCount(0);
 
   // Persönliche Angaben braucht ELSTER für Nachrichten und Postfach; die Vorauszahlungen zur Einkommensteuer nicht
   await go("/einstellungen?bereich=persoenlich");

@@ -4,25 +4,31 @@ import { nativeTurnoverItems } from "./gesamtumsatz-zahlungen.ts";
 import type { GesamtumsatzItem, GesamtumsatzResult } from "./gesamtumsatz-quellen.ts";
 import { legacyTurnoverItems } from "./gesamtumsatz-altbestand.ts";
 import { journalTurnoverItems } from "./gesamtumsatz-journal.ts";
-import { privateUseForMonth } from "../buchhaltung/index.ts";
+import { privateUseForMonth, vehiclePrivateUseForMonth } from "../buchhaltung/index.ts";
 
 export type { GesamtumsatzItem, GesamtumsatzResult } from "./gesamtumsatz-quellen.ts";
 
+/** Privatnutzung als Umsatz je Monat: Fahrzeuge im Anlagenverzeichnis und gemietete oder geleaste (#3085) */
 async function privateUseItems(year: number, q: Db | Tx): Promise<GesamtumsatzItem[]> {
-  const months = await Promise.all(Array.from({ length: 12 }, (_, month) => privateUseForMonth(year, month + 1, q)));
-  return months.flatMap((assets, month) =>
-    assets.map((asset) => ({
-      source: "privateUse" as const,
-      sourceId: `${asset.assetId}:${month + 1}`,
-      assetId: asset.assetId,
-      label: asset.name,
-      occurredOn: new Date(Date.UTC(year, month + 1, 0)).toISOString().slice(0, 10),
-      gross: null,
-      net: asset.base,
-      basisSource: "derived" as const,
-      classification: { kind: "domestic" as const },
-    })),
-  );
+  const monate = Array.from({ length: 12 }, (_, i) => i + 1);
+  const [assets, vehicles] = await Promise.all([
+    Promise.all(monate.map((month) => privateUseForMonth(year, month, q))),
+    Promise.all(monate.map((month) => vehiclePrivateUseForMonth(year, month, q))),
+  ]);
+  const item = (month: number, sourceId: string, label: string, net: number): GesamtumsatzItem => ({
+    source: "privateUse",
+    sourceId,
+    label,
+    occurredOn: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10),
+    gross: null,
+    net,
+    basisSource: "derived",
+    classification: { kind: "domestic" },
+  });
+  return [
+    ...assets.flatMap((rows, i) => rows.map((a) => ({ ...item(i + 1, `${a.assetId}:${i + 1}`, a.name, a.base), assetId: a.assetId }))),
+    ...vehicles.flatMap((rows, i) => rows.map((v) => item(i + 1, `fahrzeug:${v.vehicleId}:${i + 1}`, v.name, v.base))),
+  ];
 }
 
 export async function gesamtumsatzForYear(year: number, q: Db | Tx = db, throughDate?: string): Promise<GesamtumsatzResult> {

@@ -1,4 +1,5 @@
 import { vorschauBilderMerken, vorschauSvg } from "./vorschau-svg.ts";
+import { betragFeld, kopfAktion, nachweisWaehlen, summen } from "./dauerbeleg.ts";
 import { waehleKategorie } from "./kategorie.ts";
 import { pruefsumme, type Sollbestand } from "@speicherstadt/gobd-kern/sperren";
 import AxeBuilder from "@axe-core/playwright";
@@ -1243,29 +1244,54 @@ test("Dauerbeleg: Miete mit Vertrag anlegen, Beleg zu prüfen, im Bankabgleich b
   await warteAufSeite(page);
   await page.getByLabel("Bezeichnung").fill("Büromiete Hafenstraße");
   await page.getByLabel("Lieferant", { exact: true }).fill("Hafen Immobilien GmbH");
-  await page.getByLabel("Vertrags- oder Kundennummer (optional)", { exact: true }).fill("MV-2026-17");
+  // Kategorie vor der Vertragsnummer: Die Liste der Lieferanten schließt mit dem nächsten Feld
   // Eigene Kategorie für Miete (#312): DATEV 4210 bzw. 6310
-  await waehleKategorie(page.getByLabel("Kategorie", { exact: true }), "miete");
+  await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 1" }), "miete");
   await page.getByLabel("Erster Beleg am").fill(termin);
   await page.getByLabel("Fällig Tage nach dem Termin").fill("3");
+  // Die Seitenspalte nennt die folgenden Termine; ein vertipptes Ende lässt sie weg, statt nach dem vorigen Ende zu rechnen
+  const danach = page.getByText(/^Danach am /);
+  await expect(danach).toBeVisible();
+  const ende = page.getByLabel("Endet nach dem (optional)");
+  await ende.fill("31.02.2099");
+  await ende.blur();
+  await expect(danach).toBeHidden();
+  await ende.fill("");
+  await ende.blur();
+  await expect(danach).toBeVisible();
   await page
     .locator("input[type=file]")
     .setInputFiles([{ name: "mietvertrag.pdf", mimeType: "application/pdf", buffer: Buffer.from(textPdf(["Mietvertrag Hafenstrasse 5"])) }]);
   // Ohne Steuerausweis gibt es keine Vorsteuer; der Vertrag weist sie hier aus (Option nach § 9 UStG)
-  await expect(page.getByText(/Vorsteuer nur mit einem Dokument/)).toBeVisible();
-  await page.getByLabel("Steuersatz 1").selectOption("1900");
-  await page.getByLabel(/^Weist die Umsatzsteuer gesondert aus/).check();
-  await page.getByLabel("Netto 1").fill("500,00");
-  await expect(page.getByLabel("Umsatzsteuer 1")).toHaveValue("95,00");
-  await expect(page.getByText("Je Termin: 500,00 € netto + 95,00 € Umsatzsteuer = 595,00 €")).toBeVisible();
+  await expect(page.getByText(/Ohne Steuerausweis ziehst du keine Vorsteuer ab/)).toBeVisible();
+  // Der Steuerausweis setzt den Satz auf 19 %; ohne ihn steht er fest auf 0 %
+  await nachweisWaehlen(page, "Gesondert ausgewiesen");
+  await expect(page.getByRole("combobox", { name: "Steuersatz Position 1", exact: true })).toHaveText("19 %");
+  await betragFeld(page, "Netto", 1).fill("500,00");
+  await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveValue("95,00");
+  await expect(summen(page)).toContainText(/Gesamt je Beleg\s*595,00\s€/);
+  // Die Vertragsnummer steht offen in den Vorlagedaten, sie ist bei der Miete der Normalfall (#355)
+  await page.getByLabel("Vertrags- oder Kundennummer (optional)", { exact: true }).fill("MV-2026-17");
   await page.getByRole("button", { name: "Dauerbeleg anlegen" }).click();
   await page.waitForURL(/\/dauerbelege\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "Büromiete Hafenstraße" })).toBeVisible();
   await expect(page.getByRole("link", { name: "mietvertrag.pdf" })).toBeVisible();
 
-  // Der Termin liegt zurück: der Lauf legt den Beleg „Zu prüfen“ an, gebucht wird nichts
+  // Der Termin liegt zurück: der Knopf öffnet die Rückfrage (#3094), Abbrechen legt nichts an, erst die Aktion startet den Lauf
   await go("/dauerbelege");
-  await page.getByRole("button", { name: "1 fällige jetzt anlegen" }).click();
+  await page.getByRole("button", { name: "1 fälligen Beleg jetzt anlegen" }).click();
+  const rueckfrage = page.getByRole("dialog", { name: "1 fälligen Beleg jetzt anlegen?" });
+  await expect(rueckfrage).toBeVisible();
+  await expect(rueckfrage).toContainText("Betroffene Vorlagen");
+  await expect(rueckfrage).toContainText("Erster Termin");
+  await expect(rueckfrage).toContainText("Letzter Termin");
+  await expect(rueckfrage).toContainText("„Abbrechen“ legt nichts an.");
+  await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(rueckfrage).toBeHidden();
+  await expect(page.getByText("1 Beleg zum Prüfen angelegt.")).toBeHidden();
+  await expect(page.getByRole("link", { name: /Büromiete Hafenstraße/ })).toContainText("0 Belege");
+  await page.getByRole("button", { name: "1 fälligen Beleg jetzt anlegen" }).click();
+  await page.getByRole("dialog", { name: "1 fälligen Beleg jetzt anlegen?" }).getByRole("button", { name: "Beleg anlegen" }).click();
   await expect(page.getByText("1 Beleg zum Prüfen angelegt.")).toBeVisible();
   await expect(page.getByRole("link", { name: /Büromiete Hafenstraße/ })).toContainText("1 zu prüfen");
   await expect(page.getByRole("link", { name: /Büromiete Hafenstraße/ })).toContainText("Miete für Geschäftsräume");
@@ -1322,9 +1348,9 @@ test("Dauerbeleg: Miete mit Vertrag anlegen, Beleg zu prüfen, im Bankabgleich b
   await page.getByRole("link", { name: "Büromiete Hafenstraße" }).click();
   await page.waitForURL(/\/dauerbelege\/[0-9a-f-]{36}$/);
   await warteAufSeite(page);
-  await page.getByRole("button", { name: "Pausieren" }).click();
+  await kopfAktion(page, "Pausieren");
   await expect(page.getByText(/Pausiert: Bis zum Fortsetzen/)).toBeVisible();
-  await page.getByRole("button", { name: "Fortsetzen" }).click();
+  await kopfAktion(page, "Fortsetzen");
   await expect(page.getByText(/Aktiv: Haben legt zu jedem Termin/)).toBeVisible();
 });
 

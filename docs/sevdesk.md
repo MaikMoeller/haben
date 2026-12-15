@@ -201,7 +201,7 @@ sevDesk schreibt linear ab oder, bei Nutzungsdauer 0, sofort als GWG ([sevDesk: 
 | In sevDesk | Vorschlag in Haben |
 | --- | --- |
 | Nutzungsdauer über 0, Restbuchwert über 0 | Übernehmen, linear über die restliche Nutzungsdauer |
-| GWG, voll abgeschrieben oder vor dem 1. Januar verkauft | Nicht nötig |
+| GWG, voll abgeschrieben oder vor dem 1. Januar verkauft | Nicht nötig, außer ein Firmenwagen oder Fahrrad, das du weiter privat nutzt: dann mit **Anlage übernehmen** und Restbuchwert 0 € ([Übernahme](anlagen.md#übernahme-aus-einer-anderen-buchhaltung)) |
 | Im Wechseljahr bis zum [Stichtag der offenen Posten](umzug.md#stichtag) angeschafft | Übernehmen zum Anschaffungstag ohne Beleg (Vorsteuer steht schon in sevDesk), AfA ab dem Anschaffungsmonat ([§ 7 Abs. 1 Satz 4 EStG](https://www.gesetze-im-internet.de/estg/__7.html)), GWG ganz im Anschaffungsjahr ([§ 6 Abs. 2 EStG](https://www.gesetze-im-internet.de/estg/__6.html)) |
 | Am Tag nach dem Stichtag der offenen Posten oder danach angeschafft | Von Hand: als Beleg mit der Kategorie Anlagegut |
 | Gebäude, unbekannter Status, GWG über 800 €, Kaufpreis und gebuchter Betrag verschieden | Von Hand mit **Anlage übernehmen** |

@@ -26,4 +26,13 @@ describe("JournalVergleich", () => {
     expect(html).not.toContain("seit der Anmeldung");
     expect(html).toContain("§ 153 AO");
   });
+
+  it("zeigt die Berichtigung nach § 15a (Kz 64) der gesendeten Anmeldung neben dem Journal (#3144)", () => {
+    const mitKz64 = { ...gesendet, kz64: -22_250_00, kz83: 19_000 + 22_250_00 };
+    const journal = { kz81: 100_000, kz83: 19_000 };
+    const html = renderToStaticMarkup(
+      createElement(JournalVergleich, { year: 2026, uebernommen: true, current: entwurf, returns: [entwurf, mitKz64], journal }),
+    );
+    expect(html).toMatch(/<th scope="row" class="kz-num">64<\/th><td class="num">-22\.250,00/);
+  });
 });

@@ -353,7 +353,7 @@ test.describe("mit 20 anderen Firmen", () => {
   test.beforeAll(async () => {
     // exec: kill() trifft den Server selbst, nicht nur die Shell
     server = spawn("sh", ["-c", `exec ${command}`], {
-      stdio: "ignore",
+      stdio: ["ignore", "pipe", "pipe"],
       env: serverEnvironment({
         ...process.env,
         DATABASE_URL: appDatabaseUrlFuer("firmen", "firmen-viele"),
@@ -366,12 +366,23 @@ test.describe("mit 20 anderen Firmen", () => {
         HABEN_FIRMEN: habenFirmen(adresse, viele),
       }),
     });
-    const erreichbar = () =>
-      fetch(`${adresse}/login`).then(
-        (antwort) => antwort.status < 500,
-        () => false,
-      );
-    await expect.poll(erreichbar, { timeout: 30_000 }).toBe(true);
+    // In der CI ist der Server nach wenigen Sekunden da, gelegentlich aber nicht nach 30 (Ursache offen): mehr Zeit,
+    // und die Ausgabe des Servers steht in der Fehlermeldung, falls er trotzdem nicht hochkommt
+    let ausgabe = "";
+    const mitschreiben = (teil: Buffer) => (ausgabe = (ausgabe + teil.toString()).slice(-4_000));
+    server.stdout?.on("data", mitschreiben);
+    server.stderr?.on("data", mitschreiben);
+    const ende = Date.now() + 60_000;
+    while (Date.now() < ende) {
+      if (server.exitCode !== null || server.signalCode !== null) {
+        throw new Error(`Server beendet (${server.exitCode ?? server.signalCode}):\n${ausgabe}`);
+      }
+      // Mit Zeitgrenze: Eine hängende Anfrage verbrauchte sonst die ganze Wartezeit
+      const antwort = await fetch(`${adresse}/login`, { signal: AbortSignal.timeout(5_000) }).catch(() => undefined);
+      if (antwort && antwort.status < 500) return;
+      await new Promise((weiter) => setTimeout(weiter, 250));
+    }
+    throw new Error(`Server unter ${adresse} nach 60 s nicht erreichbar:\n${ausgabe}`);
   });
 
   test.afterAll(() => {

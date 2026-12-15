@@ -41,7 +41,7 @@ import {
 } from "@haben/core";
 import { inArray, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
-import { anlagenFuerBwa } from "../buchhaltung/index.ts";
+import { anlagenFuerBwa, fahrzeugeFuerBwa } from "../buchhaltung/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { kontoAbdeckung, offeneVorgaenge } from "../vollstaendigkeit/index.ts";
 import { today } from "../../today.ts";
@@ -134,7 +134,7 @@ const jahreAus = (zeitraeume: readonly (Zeitraum | null)[]) => [...new Set(zeitr
 async function anteile(zeitraeume: readonly (Zeitraum | null)[], q: Db | Tx, anlagen?: BwaAnlagenJahr[]): Promise<Form43Anteil[]> {
   const jahre = jahreAus(zeitraeume);
   const { kontenrahmen } = await loadCompany(q);
-  const posten = mitAnlagenverzeichnis(await euerPosten(jahre, q), anlagen ?? (await anlagenFuerBwa(jahre, q)), kontenrahmen);
+  const posten = mitAnlagenverzeichnis(await euerPosten(jahre, q), anlagen ?? (await anlagenFuerBwa(jahre, q)), kontenrahmen, await fahrzeugeFuerBwa(jahre, q));
   return posten.flatMap(form43Anteile);
 }
 
@@ -225,7 +225,7 @@ export interface BwaVorgang {
   /** Rechnungsnummer und Kunde bzw. Lieferant und Belegnummer, bei einer Anlage ihr Name; sonst leer */
   text: string;
   /** Aus dem Anlagenverzeichnis (#1635); `ausPlan` ohne eigene Buchung, etwa ein Monatsanteil der AfA */
-  anlage: { id: string; name: string; ausPlan: boolean; verteilung?: AfaVerteilung } | null;
+  anlage: { id: string; name: string; ausPlan: boolean; verteilung?: AfaVerteilung; fahrzeug?: true } | null;
   /** Mehrere Monatsanteile einer Anlage in einer Zeile (bwa-afa-vorgaenge.ts): vom Ersten des ersten Monats bis zum letzten Anteil */
   monate?: Zeitraum;
 }
@@ -375,7 +375,9 @@ export async function bwaWarum(zeitraum: Zeitraum, vergleich: Vergleich, zeile: 
     // Ein Monatsanteil der AfA hat keine Buchung: Er zählt je Anlage und Tag (#1635)
     const { buchungId, rechnungId, belegId, sourceId, anlage } = a.quelle;
     const schluessel = `${buchungId}|${rechnungId}|${belegId}|${sourceId}|${a.datum}`;
-    const kontakt = anlage ? { id: null, name: anlage.name, anlageId: anlage.id } : (angabeZu(angaben, a.quelle)?.kontakt ?? { id: null, name: "" });
+    const kontakt = anlage
+      ? { id: null, name: anlage.name, ...(anlage.fahrzeug ? { fahrzeugId: anlage.id } : { anlageId: anlage.id }) }
+      : (angabeZu(angaben, a.quelle)?.kontakt ?? { id: null, name: "" });
     const p = jeBuchung.get(schluessel) ?? { datum: a.datum, betrag: 0, kontakt };
     p.betrag += a.betrag;
     jeBuchung.set(schluessel, p);

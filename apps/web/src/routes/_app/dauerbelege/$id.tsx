@@ -1,16 +1,16 @@
 import { formatEuro } from "@haben/core";
-import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { DauerbelegForm, type DauerbelegValues } from "../../../components/DauerbelegForm.tsx";
+import { NewTabLink } from "../../../components/NewTabLink.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { dauerbelegFormData } from "../../../lib/dauerbeleg.ts";
 import { formatDate, formatDateTime, formatSize } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
-import { changeDauerbelegStatus, getDauerbelegDetail, removeDauerbeleg, saveDauerbeleg } from "../../../server/functions/dauerbelege.ts";
-import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
+import { getDauerbelegDetail, saveDauerbeleg } from "../../../server/functions/dauerbelege.ts";
+import { useDauerbelegKopf } from "./-dauerbeleg-kopf.tsx";
 import { HistorieAngaben } from "./-historie.tsx";
-import { NewTabLink } from "../../../components/NewTabLink.tsx";
 
 export const Route = createFileRoute("/_app/dauerbelege/$id")({
   loader: ({ params }) => getDauerbelegDetail({ data: params.id }),
@@ -24,15 +24,14 @@ const STATUS_TEXT = {
   beendet: "Beendet: Es entstehen keine Belege mehr. Die angelegten bleiben, wie sie sind.",
 } as const;
 
-type Vorlage = Awaited<ReturnType<typeof getDauerbelegDetail>>["vorlage"];
-
 function DauerbelegDetailPage() {
-  const { vorlage, belege, termine, sevdesk, suppliers, categories, kleinunternehmer } = Route.useLoaderData();
+  const { vorlage, belege, sevdesk, suppliers, categories, kleinunternehmer } = Route.useLoaderData();
   const { rechtsform } = Route.useRouteContext();
   const router = useRouter();
   const save = useServerFn(saveDauerbeleg);
   const { busy, notice, run } = useAction();
-  // Das Formular meldet ungespeicherte Änderungen; Pausieren, Fortsetzen und Beenden fragen dann erst nach (#1805)
+  // Das Formular meldet ungespeicherte Änderungen; Pausieren und Fortsetzen fragen dann erst nach (#1805). Eine beendete
+  // Vorlage steht nur zum Lesen da: Beenden ist endgültig (#308)
   const [dirty, setDirty] = useState(false);
 
   const initial: DauerbelegValues = {
@@ -41,7 +40,6 @@ function DauerbelegDetailPage() {
     supplierUstId: vorlage.supplierUstId,
     supplierContactId: vorlage.supplierContactId,
     reference: vorlage.reference,
-    category: vorlage.category,
     payment: vorlage.payment,
     amounts: vorlage.amounts.map((a) => ({ ...a, taxRate: a.taxRate as 1900 | 700 | 0 })),
     taxShown: vorlage.taxShown,
@@ -53,9 +51,57 @@ function DauerbelegDetailPage() {
     dueDays: vorlage.dueDays,
   };
 
+  const vertrag =
+    vorlage.sha256 && vorlage.filename && vorlage.size !== null
+      ? { href: `/api/dauerbeleg/${vorlage.id}`, name: vorlage.filename, groesse: formatSize(vorlage.size) }
+      : null;
+  const { kopf, leiste } = useDauerbelegKopf({ vorlage, ohneBelege: belege.length === 0, dirty, busy, run });
+
+  const seite = (
+    <>
+      {sevdesk && (
+        <section className="card stack" aria-labelledby="sevdesk-heading">
+          <h2 id="sevdesk-heading">Aus sevDesk übernommen</h2>
+          <p className="small muted" style={{ margin: 0 }}>
+            Vorlage {sevdesk.id}.{vorlage.status === "beendet" ? "" : " Prüfe die Angaben, bevor du fortsetzt."} Ein neuer Abruf ändert diesen Dauerbeleg nicht.
+          </p>
+          {sevdesk.hinweise.length > 0 && (
+            <ul className="small" style={{ margin: 0 }}>
+              {sevdesk.hinweise.map((h) => (
+                <li key={h}>{h}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      <section className="card stack" aria-labelledby="belege-heading">
+        <h2 id="belege-heading">Angelegte Belege</h2>
+        {vorlage.lastRunAt && (
+          <p className="small muted" style={{ margin: 0 }}>
+            Zuletzt geprüft {formatDateTime(vorlage.lastRunAt)}
+          </p>
+        )}
+        {belege.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Noch keine. {vorlage.status === "aktiv" ? `Der erste entsteht am ${formatDate(vorlage.nextDate)}.` : ""}
+          </p>
+        ) : (
+          <div className="table">
+            {belege.map((beleg) => (
+              <Link key={beleg.id} to="/belege/$id" params={{ id: beleg.id }} className="table-row recurring-history-cols">
+                <div className="small">{beleg.documentDate ? formatDate(beleg.documentDate) : "–"}</div>
+                <HistorieAngaben {...beleg} />
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+    </>
+  );
+
   return (
     <>
-      <DauerbelegKopf vorlage={vorlage} ohneBelege={belege.length === 0} dirty={dirty} busy={busy} run={run} />
+      {kopf}
       {vorlage.lastError && (
         <div className="banner" role="alert">
           {vorlage.lastError}
@@ -64,209 +110,47 @@ function DauerbelegDetailPage() {
       <NoticeBanner notice={notice} />
       <p className="small" style={{ margin: 0 }}>
         {STATUS_TEXT[vorlage.status]}
-        {termine.length > 0 && ` Nächste Termine: ${termine.map((t) => formatDate(t)).join(", ")}.`}
       </p>
-      <div className="editor-grid">
-        {vorlage.status === "beendet" ? (
+      {vorlage.status === "beendet" ? (
+        <div className="editor-grid serie-grid">
           <section className="card stack" aria-label="Dauerbeleg">
             <p style={{ margin: 0 }}>
-              {vorlage.supplierName} · {formatEuro(vorlage.amounts.reduce((s, a) => s + a.net + a.tax, 0))} je Termin
+              {vorlage.supplierName} · {formatEuro(vorlage.amounts.reduce((s, a) => s + a.net + a.tax, 0))} je Beleg
             </p>
-          </section>
-        ) : (
-          <DauerbelegForm
-            // Mit Millisekunden: String(Date) endet bei der Sekunde, zwei Aktionen in derselben Sekunde ließen das Formular stehen
-            key={vorlage.updatedAt.toISOString()}
-            initial={initial}
-            suppliers={suppliers}
-            categories={categories}
-            kleinunternehmer={kleinunternehmer}
-            rechtsform={rechtsform}
-            isNew={false}
-            withoutFile={!vorlage.sha256}
-            busy={busy}
-            onDirtyChange={setDirty}
-            submitLabel="Speichern"
-            onSubmit={(values, file) =>
-              run(async () => {
-                await save({ data: dauerbelegFormData(vorlage.id, values, file) });
-                await router.invalidate({ sync: true });
-              }, "Gespeichert. Die Änderung gilt für künftige Belege.")
-            }
-          />
-        )}
-        <div className="stack">
-          {sevdesk && (
-            <section className="card stack" aria-labelledby="sevdesk-heading">
-              <h2 id="sevdesk-heading">Aus sevDesk übernommen</h2>
+            {vertrag && (
               <p className="small muted" style={{ margin: 0 }}>
-                Vorlage {sevdesk.id}. Prüfe die Angaben, bevor du fortsetzt; ein neuer Abruf ändert diesen Dauerbeleg nicht.
+                Vertrag: <NewTabLink href={vertrag.href}>{vertrag.name}</NewTabLink> ({vertrag.groesse})
               </p>
-              {sevdesk.hinweise.length > 0 && (
-                <ul className="small" style={{ margin: 0 }}>
-                  {sevdesk.hinweise.map((h) => (
-                    <li key={h}>{h}</li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
-          <section className="card stack" aria-labelledby="vertrag-heading">
-            <h2 id="vertrag-heading">Vertrag</h2>
-            {vorlage.sha256 && vorlage.size !== null ? (
-              <>
-                <p style={{ margin: 0 }}>
-                  <NewTabLink href={`/api/dauerbeleg/${vorlage.id}`}>{vorlage.filename}</NewTabLink>{" "}
-                  <span className="small muted">
-                    {formatSize(vorlage.size)} · SHA-256 {vorlage.sha256.slice(0, 12)}…
-                  </span>
-                </p>
-                <p className="small muted" style={{ margin: 0 }}>
-                  Jeder Beleg nutzt die Datei, die bei seinem Anlegen hinterlegt war.
-                </p>
-              </>
-            ) : (
-              <p style={{ margin: 0 }}>Noch keine Datei. Lade den Vertrag oder die Dauerrechnung im Formular hoch, bevor du fortsetzt.</p>
             )}
           </section>
-          <section className="card stack" aria-labelledby="belege-heading">
-            <h2 id="belege-heading">Angelegte Belege</h2>
-            {vorlage.lastRunAt && (
-              <p className="small muted" style={{ margin: 0 }}>
-                Zuletzt geprüft {formatDateTime(vorlage.lastRunAt)}
-              </p>
-            )}
-            {belege.length === 0 ? (
-              <p className="muted" style={{ margin: 0 }}>
-                Noch keine. {vorlage.status === "aktiv" ? `Der erste entsteht am ${formatDate(vorlage.nextDate)}.` : ""}
-              </p>
-            ) : (
-              <div className="table">
-                {belege.map((beleg) => (
-                  <Link key={beleg.id} to="/belege/$id" params={{ id: beleg.id }} className="table-row recurring-history-cols">
-                    <div className="small">{beleg.documentDate ? formatDate(beleg.documentDate) : "–"}</div>
-                    <HistorieAngaben {...beleg} />
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
+          <div className="stack">{seite}</div>
         </div>
-      </div>
-    </>
-  );
-}
-
-type StatusAktion = "pausieren" | "fortsetzen" | "beenden";
-
-const STATUS_AKTION = {
-  pausieren: { done: "Pausiert.", verlust: "Beim Pausieren" },
-  fortsetzen: { done: "Fortgesetzt.", verlust: "Beim Fortsetzen" },
-  beenden: { done: "Beendet.", verlust: "Beim Beenden" },
-} as const;
-
-const verlust = (aktion: StatusAktion) => `Das Formular hat ungespeicherte Änderungen. ${STATUS_AKTION[aktion].verlust} gehen sie verloren.`;
-
-/**
- * Kopf der Seite: Pausieren, Fortsetzen, Beenden und Löschen. Beenden und Löschen fragen immer nach, Pausieren und
- * Fortsetzen nur bei ungespeicherten Änderungen, die der Neuaufbau des Formulars verwirft (#1805). Löschen nennt sie
- * nicht: Mit der Vorlage ist auch das Formular weg.
- */
-function DauerbelegKopf({
-  vorlage,
-  ohneBelege,
-  dirty,
-  busy,
-  run,
-}: {
-  vorlage: Vorlage;
-  ohneBelege: boolean;
-  dirty: boolean;
-  busy: boolean;
-  run: ReturnType<typeof useAction>["run"];
-}) {
-  const router = useRouter();
-  const navigate = useNavigate();
-  const changeStatus = useServerFn(changeDauerbelegStatus);
-  const remove = useServerFn(removeDauerbeleg);
-  const [confirming, setConfirming] = useState<StatusAktion | "loeschen" | null>(null);
-  const wechsel = confirming === "pausieren" || confirming === "fortsetzen" ? confirming : null;
-
-  const status = (aktion: StatusAktion) =>
-    run(async () => {
-      await changeStatus({ data: { id: vorlage.id, aktion } });
-      await router.invalidate({ sync: true });
-    }, STATUS_AKTION[aktion].done);
-  const pausierenOderFortsetzen = (aktion: "pausieren" | "fortsetzen") => (dirty ? setConfirming(aktion) : status(aktion));
-
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <div className="eyebrow">
-            <Link to="/dauerbelege">Dauerbelege</Link> › Vorlage
-          </div>
-          <h1>{vorlage.name}</h1>
-        </div>
-        <div className="actions">
-          {vorlage.status === "aktiv" && (
-            <button type="button" className="btn" disabled={busy} onClick={() => pausierenOderFortsetzen("pausieren")}>
-              Pausieren
-            </button>
-          )}
-          {vorlage.status === "pausiert" && (
-            <button type="button" className="btn" disabled={busy} onClick={() => pausierenOderFortsetzen("fortsetzen")}>
-              Fortsetzen
-            </button>
-          )}
-          {vorlage.status !== "beendet" && (
-            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setConfirming("beenden")}>
-              Beenden
-            </button>
-          )}
-          {ohneBelege && (
-            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setConfirming("loeschen")}>
-              Löschen
-            </button>
-          )}
-        </div>
-      </div>
-      <ConfirmDialog
-        open={wechsel !== null}
-        title={`${vorlage.name} ${wechsel}?`}
-        confirmLabel={`Trotzdem ${wechsel}`}
-        danger
-        onConfirm={() => wechsel && status(wechsel)}
-        onClose={() => setConfirming(null)}
-      >
-        <p>{wechsel && verlust(wechsel)}</p>
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={confirming === "beenden"}
-        title={`${vorlage.name} beenden?`}
-        confirmLabel="Beenden"
-        danger
-        onConfirm={() => status("beenden")}
-        onClose={() => setConfirming(null)}
-      >
-        <p>Beenden ist endgültig: Es entstehen keine Belege mehr, auch nicht nach einer Änderung. Vorübergehend anhalten geht mit Pausieren.</p>
-        {dirty && <p>{verlust("beenden")}</p>}
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={confirming === "loeschen"}
-        title={`${vorlage.name} löschen?`}
-        confirmLabel="Vorlage löschen"
-        danger
-        onConfirm={() =>
-          run(async () => {
-            await remove({ data: vorlage.id });
-            await navigate({ to: "/dauerbelege" });
-          })
-        }
-        onClose={() => setConfirming(null)}
-      >
-        <p>Die Vorlage wird endgültig entfernt. Das lässt sich nicht rückgängig machen.</p>
-      </ConfirmDialog>
+      ) : (
+        <DauerbelegForm
+          // Mit Millisekunden: String(Date) endet bei der Sekunde, zwei Aktionen in derselben Sekunde ließen das Formular stehen
+          key={vorlage.updatedAt.toISOString()}
+          initial={initial}
+          suppliers={suppliers}
+          categories={categories}
+          kleinunternehmer={kleinunternehmer}
+          rechtsform={rechtsform}
+          isNew={false}
+          withoutFile={!vorlage.sha256}
+          vertrag={vertrag}
+          laeuft={vorlage.status === "aktiv"}
+          anchorDay={vorlage.anchorDay}
+          busy={busy}
+          run={run}
+          erfolg="Gespeichert. Die Änderung gilt für künftige Belege."
+          seite={seite}
+          onDirtyChange={setDirty}
+          onSubmit={async (values, file) => {
+            await save({ data: dauerbelegFormData(vorlage.id, values, file) });
+            await router.invalidate({ sync: true });
+          }}
+        />
+      )}
+      {leiste}
     </>
   );
 }

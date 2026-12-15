@@ -1,3 +1,4 @@
+import { betragFeld, kopfAktion, nachweisWaehlen, satzFeld as dauerSatz, satzFest, satzWaehlen, summen } from "./dauerbeleg.ts";
 import { kategorieName, waehleEigenesKonto, waehleKategorie } from "./kategorie.ts";
 import AxeBuilder from "@axe-core/playwright";
 import { type Browser, chromium, expect, type Locator, type Page, type Route, test } from "@playwright/test";
@@ -396,7 +397,27 @@ test("Beleg prüfen: Die Wahl der Kategorie schlägt die Privatanteil-Vorgabe vo
             violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
             `Privatanteil-Zeile, ${modus}, ${width} px`,
           ).toEqual([]);
-          if (handy) await blattFertig(page);
+          // Dieselbe Zeile mit der Meldung am Prozentfeld: Ihre Farbe (`--danger-ink`) muss in beiden Modi und Breiten genug Kontrast haben
+          const bereich = handy ? positionBlatt(page) : karte;
+          const feld = bereich.getByLabel("Prozent privat Position 1", { exact: true });
+          await feld.fill("81,6339");
+          await feld.press("Tab");
+          await expect(feld).toHaveAttribute("aria-invalid", "true");
+          await expect(bereich.getByRole("alert")).toHaveText("Höchstens zwei Nachkommastellen. Betrieblich 18,37 %, privat 81,63 %.");
+          const mitMeldungAxe = await new AxeBuilder({ page })
+            .include(handy ? ".position-blatt" : ".positionen-karte")
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
+            .analyze();
+          expect(
+            mitMeldungAxe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
+            `Privatanteil-Zeile mit Meldung am Prozentfeld, ${modus}, ${width} px`,
+          ).toEqual([]);
+          // Die ungespeicherte Eingabe verwirft das Neuladen (auch das Blatt geht damit zu): Der nächste Durchlauf startet vom
+          // gespeicherten Stand, 15,00 € und 42,87 %
+          await page.reload();
+          await warteAufHydrierung(page);
+          // Am Handy liegt das Feld im Blatt; die Karte zeigt es erst wieder nach dem Öffnen im nächsten Durchlauf
+          if (!handy) await expect(privat).toHaveValue("42,87");
         }
       }
     } finally {
@@ -568,28 +589,113 @@ test("Beleg prüfen: Nach dem Leeren mit den Pfeilen dieselbe Kategorie markiert
   await page.waitForURL(/\/belege$/);
 });
 
-test("Dauerbeleg: Nach dem Kategoriewechsel fügt der Knopf den ersten freien Steuersatz hinzu (#2952)", async () => {
+test("Dauerbeleg: Position hinzufügen übernimmt die Kategorie der letzten und ihren ersten freien Steuersatz (#2952, #355)", async () => {
   await go("/dauerbelege/neu");
   await page.getByLabel("Bezeichnung").fill("Mietvertrag Steuersätze");
   await page.getByLabel("Lieferant", { exact: true }).fill("Hafen Immobilien GmbH");
-  const kategorie = page.getByLabel("Kategorie", { exact: true });
+  const kategorie = page.getByRole("combobox", { name: "Kategorie Position 1" });
   await waehleKategorie(kategorie, "miete");
-  await page.getByLabel(/^Weist die Umsatzsteuer gesondert aus/).check();
-  await page.getByLabel("Netto 1").fill("100,00");
+  await nachweisWaehlen(page, "Gesondert ausgewiesen");
+  await betragFeld(page, "Netto", 1).fill("100,00");
   await page.locator("input[type=file]").setInputFiles({ name: "miete.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") });
   await page.getByRole("button", { name: "Dauerbeleg anlegen" }).click();
   await page.waitForURL(/\/dauerbelege\/[0-9a-f-]{36}$/);
 
-  await waehleKategorie(kategorie, "telefon");
-  await page.getByRole("button", { name: "Steuersatz hinzufügen" }).click();
-  const zweiterSatz = page.getByLabel("Steuersatz 2", { exact: true });
-  await expect(zweiterSatz).toHaveValue("700");
-  await expect(zweiterSatz.locator('option[value="1900"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
+  // Der Fokus geht in die neue Position (WCAG 2.4.3), sie trägt die Kategorie der letzten
+  await expect(page.getByRole("combobox", { name: "Kategorie Position 2" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Kategorie Position 2" })).toHaveValue(/^Miete/);
+  // Miete trägt 19 % schon an Position 1: Die neue bekommt den ersten freien Satz und bietet 19 % nicht an
+  const zweiterSatz = dauerSatz(page, 2);
+  await expect(zweiterSatz).toHaveText("7 %");
+  await zweiterSatz.click();
+  await expect((await optionList(zweiterSatz)).getByRole("option", { name: "19 %", exact: true })).toHaveCount(0);
+  await zweiterSatz.press("Escape");
   await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 2" }), "internet");
-  await expect(zweiterSatz.locator('option[value="1900"]')).toHaveCount(1);
+  await satzWaehlen(page, 2, "19 %");
+  // Entfernen gibt den Fokus an den nächsten Knopf davor (DESIGN.md, Positionen): aus der Mitte an den Mülleimer davor,
+  // an der letzten übrigen an ihr ⋯, das jede Position hat (#355)
+  await page.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Kategorie Position 3" })).toBeFocused();
+  await page.getByRole("button", { name: "Position 2 entfernen", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Position 1 entfernen", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Position 2 entfernen", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Mehr zu Position 1", exact: true })).toBeFocused();
+  // Nach dem × der Fläche steht der Fokus wieder auf ⋯ der Position, dort kommt sie wieder hinzu
+  await page.getByRole("button", { name: "Mehr zu Position 1", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Privatanteil nach Fläche/ }).click();
+  await page.getByRole("button", { name: "Privatanteil nach Fläche Position 1 entfernen", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Mehr zu Position 1", exact: true })).toBeFocused();
 });
 
-test("Dauerbeleg: Ein geleertes Kategoriefeld verlangt beim Anlegen per Enter wieder eine Kategorie", async () => {
+test("Dauerbeleg: Miete und Arbeitszimmer je mit Privatanteil nach Fläche ohne Steuerausweis zu 0 % (#355)", async () => {
+  await go("/dauerbelege/neu");
+  await page.getByLabel("Bezeichnung").fill("Wohnung mit Büro");
+  await page.getByLabel("Lieferant", { exact: true }).fill("Hafen Immobilien GmbH");
+  await page.getByLabel("Erster Beleg am").fill(day(30));
+  await page
+    .locator("input[type=file]")
+    .setInputFiles([{ name: "mietvertrag-wohnung.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% Wohnung\n%%EOF\n") }]);
+  // Ohne Steuerausweis stehen beide Positionen und ihre Entnahmen zu 0 %; je Position eine Entnahme ist kein doppelter Satz
+  await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 1" }), "miete");
+  await betragFeld(page, "Betrag", 1).fill("1.000,00");
+  await page.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
+  await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 2" }), "arbeitszimmer");
+  await betragFeld(page, "Betrag", 2).fill("200,00");
+  for (const nummer of [1, 2]) {
+    await page.getByRole("button", { name: `Mehr zu Position ${nummer}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: /^Privatanteil nach Fläche/ }).click();
+    await page.getByLabel(`Betriebliche Fläche Position ${nummer} in Quadratmetern`, { exact: true }).fill("14,77");
+    await page.getByLabel(`Ganze Fläche Position ${nummer} in Quadratmetern`, { exact: true }).fill("80,42");
+  }
+  await page.getByRole("button", { name: "Dauerbeleg anlegen" }).click();
+  await page.waitForURL(/\/dauerbelege\/[0-9a-f-]{36}$/);
+  // Wieder geöffnet: beide Flächen da, die Entnahme je Position aus der Fläche
+  await expect(page.getByLabel("Ganze Fläche Position 2 in Quadratmetern", { exact: true })).toHaveValue("80,42");
+  await expect(page.getByLabel("Privat Position 1 in Euro", { exact: true })).toHaveValue("816,30");
+  await expect(page.getByLabel("Privat Position 2 in Euro", { exact: true })).toHaveValue("163,26");
+  await kopfAktion(page, "Vorlage löschen");
+  await bestaetigen(page, "Vorlage löschen");
+  await page.waitForURL(/\/dauerbelege$/);
+});
+
+test("Dauerbeleg: Fläche unter „Nicht ausgewiesen“ bleibt nach dem Wechsel zurück zum Steuerausweis an der Miete (#355)", async () => {
+  await go("/dauerbelege/neu");
+  await page.getByLabel("Bezeichnung").fill("Wohnung Wechsel Ausweis");
+  await page.getByLabel("Lieferant", { exact: true }).fill("Hafen Immobilien GmbH");
+  await page.getByLabel("Erster Beleg am").fill(day(30));
+  await page
+    .locator("input[type=file]")
+    .setInputFiles([{ name: "mietvertrag-wechsel.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% Wechsel\n%%EOF\n") }]);
+  // Steuerfreie Miete zu 0 % und Internet zu 19 %, wie im Review (Thomas)
+  await nachweisWaehlen(page, "Gesondert ausgewiesen");
+  await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 1" }), "miete");
+  await satzWaehlen(page, 1, "0 %");
+  await betragFeld(page, "Netto", 1).fill("1.000,00");
+  await page.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
+  await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 2" }), "internet");
+  await satzWaehlen(page, 2, "19 %");
+  await betragFeld(page, "Netto", 2).fill("100,00");
+  // Unter „Nicht ausgewiesen“ die Fläche an der Miete, dann zurück: Die Entnahme folgt dem Satz der Miete
+  await nachweisWaehlen(page, "Nicht ausgewiesen");
+  await page.getByRole("button", { name: "Mehr zu Position 1", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Privatanteil nach Fläche/ }).click();
+  await page.getByLabel("Betriebliche Fläche Position 1 in Quadratmetern", { exact: true }).fill("40");
+  await page.getByLabel("Ganze Fläche Position 1 in Quadratmetern", { exact: true }).fill("80");
+  await nachweisWaehlen(page, "Gesondert ausgewiesen");
+  await expect(dauerSatz(page, 1)).toHaveText("0 %");
+  await page.getByRole("button", { name: "Dauerbeleg anlegen" }).click();
+  await page.waitForURL(/\/dauerbelege\/[0-9a-f-]{36}$/);
+  // Wieder geöffnet: Fläche und Entnahme stehen noch an der Miete
+  await expect(page.getByLabel("Ganze Fläche Position 1 in Quadratmetern", { exact: true })).toHaveValue("80");
+  await expect(page.getByLabel("Privat netto Position 1 in Euro", { exact: true })).toHaveValue("500,00");
+  await expect(dauerSatz(page, 1)).toHaveText("0 %");
+  await kopfAktion(page, "Vorlage löschen");
+  await bestaetigen(page, "Vorlage löschen");
+  await page.waitForURL(/\/dauerbelege$/);
+});
+
+test("Dauerbeleg: Ein geleertes Kategoriefeld der Position verlangt beim Anlegen per Enter wieder eine Kategorie", async () => {
   await go("/dauerbelege/neu");
   // Alles andere ist ausgefüllt: Nur die Kategorie hält das Anlegen auf
   await page.getByLabel("Bezeichnung").fill("Lagerraum Kategorie leer");
@@ -598,8 +704,8 @@ test("Dauerbeleg: Ein geleertes Kategoriefeld verlangt beim Anlegen per Enter wi
   await page
     .locator("input[type=file]")
     .setInputFiles([{ name: "lagervertrag.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% Lagervertrag\n%%EOF\n") }]);
-  await page.getByLabel("Netto 1").fill("80,00");
-  const vorlageKategorie = page.getByLabel("Kategorie", { exact: true });
+  await betragFeld(page, "Betrag", 1).fill("80,00");
+  const vorlageKategorie = page.getByRole("combobox", { name: "Kategorie Position 1" });
   await waehleKategorie(vorlageKategorie, "miete");
   await vorlageKategorie.fill("");
   await vorlageKategorie.press("Enter");
@@ -613,12 +719,12 @@ test("Dauerbeleg: Eingaben direkt nach dem Speichern und nach Pausieren bleiben 
   const bezeichnung = page.getByLabel("Bezeichnung");
   await bezeichnung.fill("Lagerraum Sperre");
   await page.getByLabel("Lieferant", { exact: true }).fill("Hafen Immobilien GmbH");
-  await waehleKategorie(page.getByLabel("Kategorie", { exact: true }), "miete");
+  await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 1" }), "miete");
   await page.getByLabel("Erster Beleg am").fill(day(30));
   await page
     .locator("input[type=file]")
     .setInputFiles([{ name: "lagervertrag.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% Lagervertrag\n%%EOF\n") }]);
-  await page.getByLabel("Netto 1").fill("80,00");
+  await betragFeld(page, "Betrag", 1).fill("80,00");
   await page.getByRole("button", { name: "Dauerbeleg anlegen" }).click();
   await page.waitForURL(/\/dauerbelege\/[0-9a-f-]{36}$/);
   // Das Formular der neuen Seite, nicht mehr das von „neu“
@@ -632,7 +738,7 @@ test("Dauerbeleg: Eingaben direkt nach dem Speichern und nach Pausieren bleiben 
     neuGeladen: page.getByRole("heading", { name: "Lagerraum gespeichert", level: 1 }),
   });
   // Pausieren baut das Formular ebenso neu auf. Die Eingabe davor ist ungespeichert, deshalb erst die Rückfrage (#1805)
-  await page.getByRole("button", { name: "Pausieren", exact: true }).click();
+  await kopfAktion(page, "Pausieren");
   await eingabeNachAktion(page, {
     aktion: page.getByRole("dialog").getByRole("button", { name: "Trotzdem pausieren", exact: true }),
     feld: bezeichnung,
@@ -654,48 +760,53 @@ test("Dauerbeleg: Speichern schlägt fehl, der Fokus steht danach wieder im Feld
   // Der Dauerbeleg aus den Tests davor
   await fokusNachFehlschlag(page, page.getByLabel("Bezeichnung"));
   // Der Dauerbeleg gehört nur diesen drei Tests
-  await page.getByRole("button", { name: "Löschen", exact: true }).click();
+  await kopfAktion(page, "Vorlage löschen");
   await bestaetigen(page, "Vorlage löschen");
   await expect(page).toHaveURL(/\/dauerbelege(?:\?.*)?$/);
 });
 
-test("Dauerbeleg: Pausieren, Fortsetzen und Beenden fragen bei ungespeicherten Änderungen nach (#1805)", async () => {
+test("Dauerbeleg: Pausieren und Fortsetzen fragen bei ungespeicherten Änderungen nach, Beenden immer (#1805, #355)", async () => {
   await go("/dauerbelege/neu");
   const bezeichnung = page.getByLabel("Bezeichnung");
   await bezeichnung.fill("Lagerraum Rückfrage");
   await page.getByLabel("Lieferant", { exact: true }).fill("Hafen Immobilien GmbH");
-  await waehleKategorie(page.getByLabel("Kategorie", { exact: true }), "miete");
+  await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 1" }), "miete");
   await page.getByLabel("Erster Beleg am").fill(day(30));
   await page
     .locator("input[type=file]")
     .setInputFiles([{ name: "lagervertrag.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% Lagervertrag Rückfrage\n%%EOF\n") }]);
-  await page.getByLabel(/^Weist die Umsatzsteuer gesondert aus/).check();
-  await page.getByLabel("Netto 1").fill("80,00");
+  await nachweisWaehlen(page, "Gesondert ausgewiesen");
+  await betragFeld(page, "Netto", 1).fill("80,00");
   await page.getByRole("button", { name: "Dauerbeleg anlegen" }).click();
   await page.waitForURL(/\/dauerbelege\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "Lagerraum Rückfrage", level: 1 })).toBeVisible();
   const dialog = page.getByRole("dialog");
   const aktiv = page.getByText(/^Aktiv: Haben legt/);
   const pausiert = page.getByText(/^Pausiert: Bis zum Fortsetzen/);
-  const brutto = page.getByLabel("Brutto 1", { exact: true });
-  const steuer = page.getByLabel("Umsatzsteuer 1", { exact: true });
+  const brutto = betragFeld(page, "Brutto", 1);
+  const steuer = betragFeld(page, "Umsatzsteuer", 1);
+  // Nur eine aktive Vorlage nennt den nächsten Beleg: Pausiert oder beendet entsteht an dem Tag keiner
+  const naechster = page.getByRole("heading", { name: "Nächster Beleg" });
+  await expect(naechster).toBeVisible();
 
   // Ohne Änderungen wie bisher: kein Dialog, auch nicht nach Zurücktippen. Danach gilt das Brutto als zuletzt eingegeben
   // und die Steuer als von Hand geändert; gespeichert würde trotzdem dasselbe
   await brutto.fill("95,21");
   await brutto.fill("95,20");
-  await page.getByRole("button", { name: "Pausieren", exact: true }).click();
+  await kopfAktion(page, "Pausieren");
   await expect(pausiert).toBeVisible();
   await expect(dialog).toHaveCount(0);
+  await expect(naechster).toHaveCount(0);
   await steuer.fill("15,21");
   await steuer.fill("15,20");
-  await page.getByRole("button", { name: "Fortsetzen", exact: true }).click();
+  await kopfAktion(page, "Fortsetzen");
   await expect(aktiv).toBeVisible();
   await expect(dialog).toHaveCount(0);
+  await expect(naechster).toBeVisible();
 
   // Mit Änderung: Abbrechen lässt Status und Eingabe stehen
   await bezeichnung.fill("Lagerraum ungespeichert");
-  await page.getByRole("button", { name: "Pausieren", exact: true }).click();
+  await kopfAktion(page, "Pausieren");
   await expect(page.getByRole("dialog", { name: "Lagerraum Rückfrage pausieren?" })).toContainText(
     "Das Formular hat ungespeicherte Änderungen. Beim Pausieren gehen sie verloren.",
   );
@@ -704,34 +815,41 @@ test("Dauerbeleg: Pausieren, Fortsetzen und Beenden fragen bei ungespeicherten �
   await expect(bezeichnung).toHaveValue("Lagerraum ungespeichert");
   await expect(aktiv).toBeVisible();
   // Bestätigt: pausiert, die Änderung ist verworfen
-  await page.getByRole("button", { name: "Pausieren", exact: true }).click();
+  await kopfAktion(page, "Pausieren");
   await bestaetigen(page, "Trotzdem pausieren");
   await expect(pausiert).toBeVisible();
   await expect(bezeichnung).toHaveValue("Lagerraum Rückfrage");
 
   // Fortsetzen ebenso
   await bezeichnung.fill("Lagerraum ungespeichert");
-  await page.getByRole("button", { name: "Fortsetzen", exact: true }).click();
+  await kopfAktion(page, "Fortsetzen");
   await expect(page.getByRole("dialog", { name: "Lagerraum Rückfrage fortsetzen?" })).toContainText("Beim Fortsetzen gehen sie verloren.");
   await bestaetigen(page, "Trotzdem fortsetzen");
   await expect(aktiv).toBeVisible();
   await expect(bezeichnung).toHaveValue("Lagerraum Rückfrage");
 
-  // Beenden fragt ohnehin nach; mit Änderung nennt dieselbe Rückfrage den Verlust
-  const beenden = page.getByRole("dialog", { name: "Lagerraum Rückfrage beenden?" });
-  await page.getByRole("button", { name: "Beenden", exact: true }).click();
-  await expect(beenden).toContainText("Beenden ist endgültig");
-  await expect(beenden).not.toContainText("ungespeicherte Änderungen");
-  await beenden.getByRole("button", { name: "Abbrechen" }).click();
+  // Beenden ist endgültig (#308) und fragt immer nach, neutral wie Pausieren (#355); mit Änderung nennt dieselbe Rückfrage
+  // den Verlust
+  const beendenFrage = page.getByRole("dialog", { name: "Lagerraum Rückfrage beenden?" });
+  await kopfAktion(page, "Beenden");
+  await expect(beendenFrage).toContainText("Beenden ist endgültig");
+  await expect(beendenFrage).not.toContainText("ungespeicherte Änderungen");
+  await expect(beendenFrage.getByRole("button", { name: "Beenden", exact: true })).not.toHaveClass(/btn-destructive/);
+  await beendenFrage.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(aktiv).toBeVisible();
   await bezeichnung.fill("Lagerraum ungespeichert");
-  await page.getByRole("button", { name: "Beenden", exact: true }).click();
-  await expect(beenden).toContainText("Das Formular hat ungespeicherte Änderungen. Beim Beenden gehen sie verloren.");
-  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await kopfAktion(page, "Beenden");
+  await expect(beendenFrage).toContainText("Das Formular hat ungespeicherte Änderungen. Beim Beenden gehen sie verloren.");
   await bestaetigen(page, "Beenden");
   await expect(page.getByText(/^Beendet: Es entstehen keine Belege mehr/)).toBeVisible();
+  await expect(page.locator(".page-head").getByText("Beendet", { exact: true })).toBeVisible();
+  // Beendet: kein Formular, kein Fortsetzen, kein nächster Beleg
+  await expect(bezeichnung).toHaveCount(0);
+  await expect(naechster).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Speichern" })).toHaveCount(0);
 
   // Löschen fragt ohne Formular wie bisher; der Dauerbeleg gehört nur diesem Test
-  await page.getByRole("button", { name: "Löschen", exact: true }).click();
+  await kopfAktion(page, "Vorlage löschen");
   await bestaetigen(page, "Vorlage löschen");
   await expect(page).toHaveURL(/\/dauerbelege(?:\?.*)?$/);
 });
@@ -739,7 +857,7 @@ test("Dauerbeleg: Pausieren, Fortsetzen und Beenden fragen bei ungespeicherten �
 test("Dauerbeleg: Wechsel ohne Neuladen zu einem mit gleichem Zeitstempel zeigt dessen Angaben, die Meldung des vorigen geht (#1839)", async () => {
   const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
   const termin = day(30);
-  const betrag = (net: number) => JSON.stringify([{ taxRate: 1900, net, tax: Math.round(net * 0.19) }]);
+  const betrag = (net: number) => JSON.stringify([{ taxRate: 1900, net, tax: Math.round(net * 0.19), category: "miete" }]);
   const bezeichnung = page.getByLabel("Bezeichnung");
   const lieferant = page.getByLabel("Lieferant", { exact: true });
   const gespeichert = page.getByRole("status").filter({ hasText: "Gespeichert." });
@@ -747,9 +865,9 @@ test("Dauerbeleg: Wechsel ohne Neuladen zu einem mit gleichem Zeitstempel zeigt 
     // Zwei pausierte Vorlagen ohne Datei in einer Anweisung, also mit demselben updated_at
     await sql.begin(async (tx) => {
       await tx`select set_config('haben.actor', 'e2e', true)`;
-      await tx`insert into recurring_documents (name, status, supplier_name, category, amounts, recurrence, anchor_day, start_date, next_date)
-        values ('Stellplatz Wechsel Nord', 'pausiert', 'Parkhaus Nord GmbH', 'miete', ${betrag(5000)}::jsonb, 'P1M', ${Number(termin.slice(8))}, ${termin}, ${termin}),
-          ('Stellplatz Wechsel Süd', 'pausiert', 'Parkhaus Süd GmbH', 'miete', ${betrag(7000)}::jsonb, 'P1M', ${Number(termin.slice(8))}, ${termin}, ${termin})`;
+      await tx`insert into recurring_documents (name, status, supplier_name, amounts, recurrence, anchor_day, start_date, next_date)
+        values ('Stellplatz Wechsel Nord', 'pausiert', 'Parkhaus Nord GmbH', ${betrag(5000)}::jsonb, 'P1M', ${Number(termin.slice(8))}, ${termin}, ${termin}),
+          ('Stellplatz Wechsel Süd', 'pausiert', 'Parkhaus Süd GmbH', ${betrag(7000)}::jsonb, 'P1M', ${Number(termin.slice(8))}, ${termin}, ${termin})`;
     });
     await go("/dauerbelege");
     await ueberSchnellsuche(page, "Stellplatz Wechsel Nord", /Stellplatz Wechsel Nord/);
@@ -759,7 +877,8 @@ test("Dauerbeleg: Wechsel ohne Neuladen zu einem mit gleichem Zeitstempel zeigt 
     await expect(page.getByRole("heading", { level: 1, name: "Stellplatz Wechsel Süd" })).toBeVisible();
     await expect(bezeichnung).toHaveValue("Stellplatz Wechsel Süd");
     await expect(lieferant).toHaveValue("Parkhaus Süd GmbH");
-    await expect(page.getByLabel("Netto 1")).toHaveValue("70,00");
+    // Ohne Steuerausweis (tax_shown ab Werk aus) heißt das Feld „Betrag“
+    await expect(betragFeld(page, "Betrag", 1)).toHaveValue("70,00");
 
     // Gespeichert, dann zurück: Die Meldung gehört zur anderen Vorlage
     await page.getByRole("button", { name: "Speichern", exact: true }).click();
@@ -1125,7 +1244,7 @@ async function mitScrollleiste(baseURL: string | undefined, viewport: { width: n
   };
 }
 
-test("Klassische Scrollleiste: Dauerbeleg steht ab 1201 px neben dem Vertrag, eingeklappt ab 1033 px, auch wenn die Seite scrollt (#1152)", async ({
+test("Klassische Scrollleiste: Dauerbeleg hat ab 1600 px die Seitenspalte, eingeklappt ab 1440 px, auch wenn die Seite scrollt (#1152, #355)", async ({
   baseURL,
 }) => {
   await go("/dauerbelege/neu");
@@ -1135,30 +1254,33 @@ test("Klassische Scrollleiste: Dauerbeleg steht ab 1201 px neben dem Vertrag, ei
   await page
     .locator("input[type=file]")
     .setInputFiles([{ name: "lagervertrag.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% Lagervertrag\n%%EOF\n") }]);
-  await page.getByLabel("Netto 1").fill("80,00");
-  await waehleKategorie(page.getByLabel("Kategorie", { exact: true }), "miete");
+  await betragFeld(page, "Betrag", 1).fill("80,00");
+  await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 1" }), "miete");
   await page.getByRole("button", { name: "Dauerbeleg anlegen" }).click();
   await page.waitForURL(/\/dauerbelege\/[0-9a-f-]{36}$/);
 
   const { seite, breite, spalten, scrollleiste, einklappen, schliessen } = await mitScrollleiste(baseURL, { width: 1200, height: 800 });
   await gehe(seite, new URL(page.url()).pathname);
-  // Die Seite scrollt in beiden Anordnungen; die Scrollleiste nimmt ihr Platz weg, die Grenze bleibt dieselbe wie ohne sie
+  // Die Seite scrollt in beiden Anordnungen; die Scrollleiste nimmt ihr Platz weg, die Grenze bleibt dieselbe wie ohne sie.
+  // Wie bei der Serie (serie-grid) erst ab 1600 px, damit die Positionen daneben in einer Reihe bleiben (DESIGN.md)
   expect(await spalten()).toBe(1);
   expect(await scrollleiste()).toBeGreaterThan(0);
-  await breite(1201);
+  await breite(1599);
+  await expect.poll(spalten).toBe(1);
+  await breite(1600);
   await expect.poll(spalten).toBe(2);
   expect(await scrollleiste()).toBeGreaterThan(0);
   await einklappen("einklappen");
-  await breite(1032);
+  await breite(1439);
   await expect.poll(spalten).toBe(1);
-  await breite(1033);
+  await breite(1440);
   await expect.poll(spalten).toBe(2);
   expect(await scrollleiste()).toBeGreaterThan(0);
   await einklappen("ausklappen");
   await expect.poll(spalten).toBe(1);
   await schliessen();
 
-  await page.getByRole("button", { name: "Löschen", exact: true }).click();
+  await kopfAktion(page, "Vorlage löschen");
   await bestaetigen(page, "Vorlage löschen");
   await page.waitForURL(/\/dauerbelege$/);
 });
@@ -1222,81 +1344,90 @@ test("Klassische Scrollleiste: Beleg prüfen heftet den Beleg an, sobald Formula
   await schliessen();
 });
 
-test("Dauerbeleg mit Bruttobetrag: Netto und Umsatzsteuer vorgerechnet, ohne ausgewiesene Steuer kein Brutto (#1059, #1100)", async () => {
+test("Dauerbeleg mit Bruttobetrag: Netto und Umsatzsteuer vorgerechnet, ohne ausgewiesene Steuer kein Brutto (#1059, #1100, #355)", async () => {
   await go("/dauerbelege/neu");
-  // Ohne ausgewiesene Steuer ist der Betrag zugleich das Brutto; ein eigenes Feld gibt es dann nicht
-  await expect(page.getByLabel("Brutto 1", { exact: true })).toHaveCount(0);
-  // Ein neuer Dauerbeleg beginnt mit 0 %; der Haken setzt den Satz auf 19 % (#1100)
-  await expect(page.getByLabel("Steuersatz 1", { exact: true })).toHaveValue("0");
-  await page.getByLabel(/^Weist die Umsatzsteuer gesondert aus/).check();
-  await expect(page.getByLabel("Steuersatz 1", { exact: true })).toHaveValue("1900");
-  await page.getByLabel("Brutto 1", { exact: true }).fill("119,00");
-  await expect(page.getByLabel("Netto 1", { exact: true })).toHaveValue("100,00");
-  await expect(page.getByLabel("Umsatzsteuer 1", { exact: true })).toHaveValue("19,00");
-  await expect(page.locator(".dauerbeleg-summe")).toContainText(/= 119,00\s€/);
+  // Ohne ausgewiesene Steuer ist der Betrag zugleich das Brutto; ein eigenes Feld gibt es dann nicht, der Satz steht fest auf 0 %
+  await expect(betragFeld(page, "Brutto", 1)).toHaveCount(0);
+  await expect(satzFest(page, 1)).toHaveValue("0 %");
+  await expect(dauerSatz(page, 1)).toHaveCount(0);
+  // Der Steuerausweis setzt den Satz auf 19 % (#1100)
+  await nachweisWaehlen(page, "Gesondert ausgewiesen");
+  await expect(dauerSatz(page, 1)).toHaveText("19 %");
+  await betragFeld(page, "Brutto", 1).fill("119,00");
+  await expect(betragFeld(page, "Netto", 1)).toHaveValue("100,00");
+  await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveValue("19,00");
+  await expect(summen(page)).toContainText(/Gesamt je Beleg\s*119,00\s€/);
   // Anderer Satz: das Brutto bleibt, Netto und Steuer ändern sich
-  await page.getByLabel("Steuersatz 1", { exact: true }).selectOption("700");
-  await expect(page.getByLabel("Netto 1", { exact: true })).toHaveValue("111,21");
-  await expect(page.getByLabel("Umsatzsteuer 1", { exact: true })).toHaveValue("7,79");
-  await expect(page.getByLabel("Brutto 1", { exact: true })).toHaveValue("119,00");
+  await satzWaehlen(page, 1, "7 %");
+  await expect(betragFeld(page, "Netto", 1)).toHaveValue("111,21");
+  await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveValue("7,79");
+  await expect(betragFeld(page, "Brutto", 1)).toHaveValue("119,00");
   // Steuer laut Vertrag von Hand: das Brutto folgt
-  await page.getByLabel("Umsatzsteuer 1", { exact: true }).fill("7,78");
-  await expect(page.getByLabel("Brutto 1", { exact: true })).toHaveValue("118,99");
+  await betragFeld(page, "Umsatzsteuer", 1).fill("7,78");
+  await expect(betragFeld(page, "Brutto", 1)).toHaveValue("118,99");
   // Ein vertipptes Brutto sperrt das Anlegen wie ein vertipptes Netto
-  await page.getByLabel("Brutto 1", { exact: true }).fill("119,005");
+  await betragFeld(page, "Brutto", 1).fill("119,005");
   await page.getByRole("button", { name: "Dauerbeleg anlegen" }).click();
-  await expect(page.getByLabel("Brutto 1", { exact: true })).toHaveAccessibleDescription("Trag den Betrag ein, etwa 850,00.");
+  await expect(betragFeld(page, "Brutto", 1)).toHaveAccessibleDescription("Trag den Betrag ein, etwa 850,00.");
   await expect(page).toHaveURL(/\/dauerbelege\/neu$/);
-  // Haken aus nach einem Brutto: Grundlage ist wieder das Netto; ein anderer Satz rechnet es nicht aus dem verborgenen Brutto neu
-  await page.getByLabel("Brutto 1", { exact: true }).fill("119,00");
-  await page.getByLabel("Weist keine Umsatzsteuer aus").check();
-  await page.getByLabel("Steuersatz 1", { exact: true }).selectOption("1900");
-  await expect(page.getByLabel("Netto 1", { exact: true })).toHaveValue("111,21");
-  // Haken wieder an: die nicht von Hand geänderte Steuer folgt dem Netto
-  await page.getByLabel(/^Weist die Umsatzsteuer gesondert aus/).check();
-  await expect(page.getByLabel("Umsatzsteuer 1", { exact: true })).toHaveValue("21,13");
-  // Haken aus und wieder an ändert ein eingegebenes Brutto nicht: 45,00 € zu 19 % sind 37,82 € + 7,18 € (aus dem Netto wären es 7,19 €)
-  await page.getByLabel("Brutto 1", { exact: true }).fill("45,00");
-  await expect(page.getByLabel("Umsatzsteuer 1", { exact: true })).toHaveValue("7,18");
-  await page.getByLabel("Weist keine Umsatzsteuer aus").check();
-  await page.getByLabel(/^Weist die Umsatzsteuer gesondert aus/).check();
-  await expect(page.getByLabel("Umsatzsteuer 1", { exact: true })).toHaveValue("7,18");
-  await expect(page.getByLabel("Brutto 1", { exact: true })).toHaveValue("45,00");
-  // Ohne Haken 100,00 € zu 0 %, dann Haken: 19 % und die Steuer aus dem Netto (#1100)
-  await page.getByLabel("Weist keine Umsatzsteuer aus").check();
-  await page.getByLabel("Steuersatz 1", { exact: true }).selectOption("0");
-  await page.getByLabel("Netto 1", { exact: true }).fill("100,00");
-  await page.getByLabel(/^Weist die Umsatzsteuer gesondert aus/).check();
-  await expect(page.getByLabel("Steuersatz 1", { exact: true })).toHaveValue("1900");
-  await expect(page.getByLabel("Umsatzsteuer 1", { exact: true })).toHaveValue("19,00");
-  await expect(page.getByLabel("Brutto 1", { exact: true })).toHaveValue("119,00");
-  // 0 % bleibt mit Haken wählbar; Haken aus ändert den Satz nicht
-  await page.getByLabel("Steuersatz 1", { exact: true }).selectOption("0");
-  await expect(page.getByLabel("Umsatzsteuer 1", { exact: true })).toHaveValue("0,00");
-  await page.getByLabel("Weist keine Umsatzsteuer aus").check();
-  await expect(page.getByLabel("Steuersatz 1", { exact: true })).toHaveValue("0");
+  // Ohne Ausweis nach einem Brutto: Grundlage ist wieder das Netto, es bleibt als Betrag stehen; der Satz geht auf 0 %
+  await betragFeld(page, "Brutto", 1).fill("119,00");
+  await nachweisWaehlen(page, "Nicht ausgewiesen");
+  await expect(betragFeld(page, "Betrag", 1)).toHaveValue("111,21");
+  await expect(satzFest(page, 1)).toHaveValue("0 %");
+  // Ausweis weg und wieder an ändert nichts, was man nicht angefasst hat: 7 % und das eingegebene Brutto bleiben (#1100)
+  await nachweisWaehlen(page, "Gesondert ausgewiesen");
+  await expect(dauerSatz(page, 1)).toHaveText("7 %");
+  await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveValue("7,79");
+  await expect(betragFeld(page, "Brutto", 1)).toHaveValue("119,00");
+  // 45,00 € zu 19 % sind 37,82 € + 7,18 € (aus dem Netto wären es 7,19 €)
+  await satzWaehlen(page, 1, "19 %");
+  await betragFeld(page, "Brutto", 1).fill("45,00");
+  await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveValue("7,18");
+  await nachweisWaehlen(page, "Nicht ausgewiesen");
+  await nachweisWaehlen(page, "Gesondert ausgewiesen");
+  await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveValue("7,18");
+  await expect(betragFeld(page, "Brutto", 1)).toHaveValue("45,00");
+  // Ohne Ausweis einen neuen Betrag eingetragen: Wieder mit Ausweis 19 % und die Steuer aus dem Netto (#1100)
+  await nachweisWaehlen(page, "Nicht ausgewiesen");
+  await betragFeld(page, "Betrag", 1).fill("111,21");
+  await nachweisWaehlen(page, "Gesondert ausgewiesen");
+  await expect(dauerSatz(page, 1)).toHaveText("19 %");
+  await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveValue("21,13");
+  await expect(betragFeld(page, "Brutto", 1)).toHaveValue("132,34");
+  // 0 % bleibt mit Ausweis wählbar
+  await satzWaehlen(page, 1, "0 %");
+  await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveValue("0,00");
+  await nachweisWaehlen(page, "Nicht ausgewiesen");
+  await expect(satzFest(page, 1)).toHaveValue("0 %");
 });
 
 test("Dauerbeleg als Kleinbetragsrechnung: nur Endbetrag je Satz, höchstens 250 € je Termin, ein anderer Satz behält ihn (#1101)", async () => {
   await go("/dauerbelege/neu");
   await page.getByLabel("Bezeichnung").fill("Fachzeitschrift Abo");
   await page.getByLabel("Lieferant", { exact: true }).fill("Fachverlag GmbH");
-  await waehleKategorie(page.getByLabel("Kategorie", { exact: true }), "software");
+  await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 1" }), "software");
   await page.getByLabel("Erster Beleg am").fill(day(30));
   await page
     .locator("input[type=file]")
     .setInputFiles([{ name: "abo.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% Fachzeitschrift Abo\n%%EOF\n") }]);
   // Ohne Steuer eingetippt: Beim Wechsel bleibt der Betrag der Endbetrag; wie beim Steuerausweis springt 0 % auf 19 %
-  await page.getByLabel("Netto 1", { exact: true }).fill("11,90");
-  await page.getByLabel(/^Nennt nur Endbetrag und Steuersatz/).check();
-  const brutto = page.getByLabel("Brutto 1", { exact: true });
-  const summe = page.locator(".dauerbeleg-summe");
-  await expect(page.getByLabel("Steuersatz 1", { exact: true })).toHaveValue("1900");
-  await expect(page.getByLabel("Netto 1", { exact: true })).toHaveCount(0);
-  await expect(page.getByLabel("Umsatzsteuer 1", { exact: true })).toHaveCount(0);
+  await betragFeld(page, "Betrag", 1).fill("11,90");
+  await nachweisWaehlen(page, "Kleinbetragsrechnung");
+  const brutto = betragFeld(page, "Brutto", 1);
+  const summe = summen(page);
+  await expect(dauerSatz(page, 1)).toHaveText("19 %");
+  await expect(betragFeld(page, "Netto", 1)).toHaveCount(0);
+  await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveCount(0);
   await expect(brutto).toHaveValue("11,90");
   // Netto und Steuer rechnet Haben aus dem Endbetrag (§ 35 Abs. 1 UStDV)
-  await expect(summe).toContainText(/10,00\s€ netto \+ 1,90\s€ Umsatzsteuer = 11,90\s€/);
+  await expect(summe).toContainText(/Netto\s*10,00\s€\s*Umsatzsteuer\s*1,90\s€\s*Gesamt je Beleg\s*11,90\s€/);
+  // Auch auf dem Rückweg ist ein unter „Nicht ausgewiesen“ geänderter Betrag der Endbetrag (#355, Review Thomas)
+  await nachweisWaehlen(page, "Nicht ausgewiesen");
+  await betragFeld(page, "Betrag", 1).fill("59,50");
+  await nachweisWaehlen(page, "Kleinbetragsrechnung");
+  await expect(brutto).toHaveValue("59,50");
+  await expect(summe).toContainText(/Netto\s*50,00\s€\s*Umsatzsteuer\s*9,50\s€\s*Gesamt je Beleg\s*59,50\s€/);
   // Über 250 € je Termin keine Kleinbetragsrechnung (§ 33 UStDV): die Meldung steht am Endbetrag
   await brutto.fill("250,01");
   await page.getByRole("button", { name: "Dauerbeleg anlegen" }).click();
@@ -1307,10 +1438,10 @@ test("Dauerbeleg als Kleinbetragsrechnung: nur Endbetrag je Satz, höchstens 250
   await page.waitForURL(/\/dauerbelege\/[0-9a-f-]{36}$/);
   // Gespeichert sind 10,00 € + 1,90 €, das folgt auch aus dem Netto; ein anderer Satz teilt trotzdem den Endbetrag neu auf
   await expect(brutto).toHaveValue("11,90");
-  await page.getByLabel("Steuersatz 1", { exact: true }).selectOption("700");
+  await satzWaehlen(page, 1, "7 %");
   await expect(brutto).toHaveValue("11,90");
-  await expect(summe).toContainText(/11,12\s€ netto \+ 0,78\s€ Umsatzsteuer = 11,90\s€/);
-  await page.getByRole("button", { name: "Löschen", exact: true }).click();
+  await expect(summe).toContainText(/Netto\s*11,12\s€\s*Umsatzsteuer\s*0,78\s€\s*Gesamt je Beleg\s*11,90\s€/);
+  await kopfAktion(page, "Vorlage löschen");
   await bestaetigen(page, "Vorlage löschen");
   await expect(page).toHaveURL(/\/dauerbelege(?:\?.*)?$/);
 });
@@ -1890,7 +2021,8 @@ test("Dauerbeleg: Lieferanten suchen und direkt anlegen, ohne die Eingaben zu ve
 
   await go("/dauerbelege/neu");
   await page.getByLabel("Bezeichnung").fill("Wartung Server");
-  const kontakte = page.getByRole("combobox", { name: "Aus den Kontakten" });
+  // Ein Feld für Name und Kontakt wie am Beleg (#1253, #355)
+  const kontakte = page.getByRole("combobox", { name: "Lieferant", exact: true });
   // Gesucht wird auch nach der Lieferantennummer; die Zeile zeigt Nummer und Ort
   await kontakte.fill("L-4711");
   // Ein Treffer; das Anlegen steht in der Fußzeile, nicht unter den Optionen
@@ -1899,8 +2031,8 @@ test("Dauerbeleg: Lieferanten suchen und direkt anlegen, ohne die Eingaben zu ve
   await expect(trefferliste(page).getByRole("option").first()).toContainText("Suchfirma Nord GmbH");
   await expect(trefferliste(page).getByRole("option").first()).toContainText("L-4711 · Kiel");
   await trefferliste(page).getByRole("option").first().click();
-  await expect(kontakte).toHaveValue("Suchfirma Nord GmbH · Kiel");
-  await expect(page.getByLabel("Lieferant", { exact: true })).toHaveValue("Suchfirma Nord GmbH");
+  await expect(kontakte).toHaveValue("Suchfirma Nord GmbH");
+  await expect(kontakte).toHaveAccessibleDescription("Aus den Kontakten gewählt.");
 
   // Der getippte Name geht in den Dialog; nach dem Speichern ist der neue Lieferant gewählt
   await neuenLieferantenOeffnen(page, "Neufirma Süd");
@@ -1919,8 +2051,8 @@ test("Dauerbeleg: Lieferanten suchen und direkt anlegen, ohne die Eingaben zu ve
   await dialog.getByLabel("Ort").fill("Köln");
   await dialog.getByRole("button", { name: "Lieferanten anlegen" }).click();
   await expect(dialog).toBeHidden();
-  await expect(kontakte).toHaveValue("Neufirma Süd · Köln");
-  await expect(page.getByLabel("Lieferant", { exact: true })).toHaveValue("Neufirma Süd");
+  await expect(kontakte).toHaveValue("Neufirma Süd");
+  await expect(kontakte).toHaveAccessibleDescription("Aus den Kontakten gewählt.");
   await expect(page.getByLabel("Bezeichnung")).toHaveValue("Wartung Server");
   // Der Dialog schickt das Formular nicht ab: Es steht noch auf der Seite „Neuer Dauerbeleg“
   await expect(page).toHaveURL(/\/dauerbelege\/neu$/);
@@ -2810,6 +2942,20 @@ test("Teilleistungen je Monat: Häkchen nur bei § 13b mit EU-Leistung über meh
   await page.getByLabel("Leistung von").fill(day(-80));
   await haekchen.check();
   await expect(page.locator("details:has(> summary > #steuer-und-waehrung) > summary")).toContainText("je Monat");
+
+  // Ein Tag zu früh: Der Fehler steht unter der Beschriftung über dem Hinweis und wird zuerst vorgelesen, sobald der Fokus auf dem Kästchen liegt (#3158)
+  const ende = zweiMonateAb(day(-80));
+  await page.getByLabel("Leistung bis").fill(new Date(Date.parse(ende) - 86_400_000).toISOString().slice(0, 10));
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(haekchen).toBeFocused();
+  await expect(haekchen).toHaveAccessibleDescription(
+    /^Teilleistungen je Monat brauchen ganze Monate ab „Leistung von“: „Leistung bis“ am .+\. Für eine Leistung mit einem Preis je Monat/,
+  );
+  const zeile = page.locator(".checkbox-hinted", { has: haekchen });
+  expect((await zeile.locator(".field-error").boundingBox())!.y).toBeLessThan((await zeile.locator(".field-hint").boundingBox())!.y);
+  // Stimmt der Zeitraum wieder, nennt die Beschreibung nur den Hinweis
+  await page.getByLabel("Leistung bis").fill(ende);
+  await expect(haekchen).toHaveAccessibleDescription(/^Für eine Leistung mit einem Preis je Monat.+in dem die Leistung endet\.$/);
 
   const speichern = serverAufrufe(page);
   await page.getByRole("button", { name: "Speichern" }).click();

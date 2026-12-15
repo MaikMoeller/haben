@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { currentDay, currentYear } from "./daten.ts";
-import { axeVerstoesse, bestaetigen, faktenZeigen, kontaktAnlegen, kundeWaehlen } from "./einrichtung.ts";
+import { axeVerstoesse, bestaetigen, editorMenue, faktenZeigen, kontaktAnlegen, kundeWaehlen } from "./einrichtung.ts";
 import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { gehe, warteAufSeite } from "./warten.ts";
@@ -66,6 +66,34 @@ async function finalInvoice(page: Page, advance: Invoice): Promise<Invoice> {
   return finalize(page, "Schlussrechnung");
 }
 
+/** #3222: Der Abschlag steht nur im Rest der Schlussrechnung. Der Entwurf bleibt bis zum Speichern bearbeitbar. */
+async function korrekturPruefen(page: Page, schluss: Invoice) {
+  const anlegen = page.getByRole("button", { name: "Rechnungskorrektur anlegen" });
+  await expect(anlegen).toHaveAccessibleDescription(/Die Abschläge bleiben abgezogen/);
+  await anlegen.click();
+  await page.waitForURL((url) => url.pathname !== schluss.path && /\/rechnungen\/[0-9a-f-]{36}$/.test(url.pathname));
+  await warteAufSeite(page);
+  const rest = page.getByRole("table", { name: "Stand der Schlussrechnung in Bruttobeträgen" });
+  const zeile = (name: string) => rest.getByRole("row").filter({ hasText: name }).getByRole("cell");
+  const zuViel = page.getByText(/Die Korrektur überschreitet den Rechnungsrest um/);
+  await expect(zeile("Schlussrechnung nach Abschlägen")).toHaveText("833,00 €");
+  await expect(zuViel).toContainText("357,00 € brutto");
+  const preis = page.getByLabel("Einzelpreis netto Position 1");
+  await preis.fill("-701,00");
+  await expect(zuViel).toContainText("1,19 € brutto");
+  await preis.fill("-200,00");
+  await expect(zuViel).toHaveCount(0);
+  await expect(zeile("Diese Korrektur")).toHaveText("-238,00 €");
+  await expect(zeile("Verbleibender Rechnungsbetrag")).toHaveText("595,00 €");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page.getByText("Entwurf gespeichert.", { exact: true })).toBeVisible();
+  await expect(zeile("Verbleibender Rechnungsbetrag")).toHaveText("595,00 €");
+  await expect(page.getByLabel("Vorschau der Rechnung")).not.toContainText("Abzüglich Abschlagsrechnung");
+  await editorMenue(page, "Entwurf löschen");
+  await bestaetigen(page, "Entwurf löschen");
+  await page.waitForURL(/\/rechnungen$/);
+}
+
 async function cancelFinalInvoice(page: Page, invoice: Invoice): Promise<void> {
   await gehe(page, invoice.path);
   await page.getByRole("button", { name: "Stornieren", exact: true }).click();
@@ -121,6 +149,7 @@ export async function anzahlungsbilanzPruefen(page: Page): Promise<void> {
   await expect(page.getByRole("region", { name: "Offene Forderungen", exact: true }).getByRole("link", { name: advance.number, exact: true })).toHaveCount(0);
   await expect(receivablesKpi(page)).toHaveText(before);
   const final = await finalInvoice(page, advance);
+  await korrekturPruefen(page, final);
   await cancelFinalInvoice(page, final);
   const newRequest = await request(page, "50,00", "Anzahlung weiteres Klintwerk-Projekt vor Leistung");
   await checkReports(page, advance, final, newRequest);

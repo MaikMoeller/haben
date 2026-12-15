@@ -28,8 +28,8 @@ async function finalOriginal(id: string, q: Db | Tx = db) {
 }
 
 /**
- * Positionen mit umgekehrtem Vorzeichen; ein fester Positionsrabatt wechselt es mit. Abzüge einer Schlussrechnung bleiben
- * als solche markiert, damit sie wie dort nicht zur Grundlage des Gesamtrabatts zählen (Storno hebt so auf den Cent auf).
+ * Positionen mit umgekehrtem Vorzeichen; ein fester Positionsrabatt wechselt es mit. Beim Storno bleiben Abzüge markiert,
+ * damit sie wie in der Schlussrechnung nicht zur Grundlage des Gesamtrabatts zählen.
  */
 function negatedLines(lines: InvoiceLine[]): LineInput[] {
   return lines.map((line) => ({
@@ -92,7 +92,7 @@ export async function assertNichtAusgebucht(tx: Tx, ids: string[]): Promise<void
 }
 
 /**
- * Stornorechnung mit allen Positionen negativ, sofort festgeschrieben; festgeschriebene Korrekturen der Rechnung
+ * Stornorechnung mit umgekehrten Vorzeichen, sofort festgeschrieben. Festgeschriebene Korrekturen der Rechnung
  * bekommen je ein eigenes Storno. Entwurf und Festschreiben in einer Transaktion:
  * Schlägt das Festschreiben fehl oder bricht der Server ab, bleibt kein Storno-Entwurf zurück.
  */
@@ -166,7 +166,7 @@ export async function cancelInvoice(actor: string, id: string, today: string): P
   });
 }
 
-/** Rechnungskorrektur als Entwurf: Positionen negativ übernommen, zum Anpassen; die Anhänge der Rechnung kommen mit (#2166). */
+/** Entwurf mit umgekehrten Vorzeichen der Leistungen. Die Anhänge der Rechnung kommen mit (#2166). */
 export async function createCorrection(actor: string, id: string, today: string): Promise<Invoice> {
   const { invoice, lines } = await finalOriginal(id);
   return withActor(actor, async (tx) => {
@@ -191,7 +191,8 @@ export async function createCorrection(actor: string, id: string, today: string)
         taxDetails: invoice.taxDetails,
         priceMode: invoice.priceMode,
         language: invoice.language,
-        lines: negatedLines(lines),
+        // Eine Korrektur mindert nur Leistungen. Die Abschläge sind im Stand der Schlussrechnung schon abgezogen.
+        lines: negatedLines(lines.filter((line) => !line.deductionOf)),
         discount: negatedDiscount(invoice),
       },
       { kind: "korrektur", correctsId: invoice.id },

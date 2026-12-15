@@ -1,6 +1,7 @@
 import { invoiceListStatus, invoiceOpen, legacyReferencedInvoiceId, type InvoiceListStatus } from "@haben/core";
 import { and, asc, desc, eq, lte, sql, type SQL } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { invoiceDocumentTotals } from "./invoice-taxes.ts";
 import { paperCancellationIds } from "./advance-payment-group.ts";
 import { cancelledIds, cancelledIdsUpTo } from "./cancelled-invoices.ts";
 import { invoiceLastSettledOn, invoiceLosses, invoicePayments } from "./zahlungsstand.ts";
@@ -35,6 +36,7 @@ export async function getInvoice(id: string, q: Db | Tx = db) {
           number: schema.invoices.number,
           issueDate: schema.invoices.issueDate,
           buyer: schema.invoices.buyer,
+          variant: schema.invoices.variant,
         })
         .from(schema.invoices)
         .where(eq(schema.invoices.id, invoice.correctsId))
@@ -45,7 +47,18 @@ export async function getInvoice(id: string, q: Db | Tx = db) {
     .from(schema.invoices)
     .where(eq(schema.invoices.correctsId, id))
     .orderBy(asc(schema.invoices.createdAt));
-  return { invoice, lines, contact: contact ?? null, importSource: importSource ?? null, corrects: corrects ?? null, correctedBy, archivedReference };
+  // Der Editor vergleicht den Rest mit dem ursprünglichen Brutto in Belegwährung, unabhängig von Zahlungen.
+  const finalInvoiceGross =
+    invoice.status === "draft" && invoice.kind === "korrektur" && corrects?.variant === "schluss" ? (await invoiceDocumentTotals(corrects.id, q)).gross : null;
+  return {
+    invoice,
+    lines,
+    contact: contact ?? null,
+    importSource: importSource ?? null,
+    corrects: corrects ? { ...corrects, finalInvoiceGross } : null,
+    correctedBy,
+    archivedReference,
+  };
 }
 
 /**

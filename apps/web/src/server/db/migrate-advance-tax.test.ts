@@ -7,6 +7,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../test-db.ts";
+import { siegelFormate } from "./test-siegel-formate.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 
@@ -77,10 +78,7 @@ describe.skipIf(!testDatabaseUrl)("Migration der Anzahlungsart: vorhandene Absch
       // und der Stichtag der Hashes von PDF und XML (Migration 0356, #2038); dann die Formate der Siegel und der Hinweis
       // auf die Umstellung der vorhandenen Siegel (Migration 0480, #2780)
       const audit = await sql`select * from audit_log order by seq`;
-      const [{ formate, spaeter }] =
-        (await sql`select count(*) filter (where format <= 1)::int as formate, count(*) filter (where format > 1)::int as spaeter from seal_formats`) as unknown as [
-          { formate: number; spaeter: number },
-        ];
+      const { formate, spaeter } = await siegelFormate(sql);
       expect(audit.slice(0, oldAudit.length)).toEqual(oldAudit);
       expect(audit.slice(oldAudit.length).map((a) => [a.table_name, a.action])).toEqual([
         ["journal_umstellung", "INSERT"],
@@ -90,7 +88,7 @@ describe.skipIf(!testDatabaseUrl)("Migration der Anzahlungsart: vorhandene Absch
         ["audit_hash_since", "INSERT"],
         ...Array.from({ length: formate }, () => ["seal_formats", "INSERT"]),
         ["seal_documents", "INSERT"],
-        // Spätere Formate legt je eine eigene Migration an (0483: invoices Format 2, #2828)
+        // Spätere Formate und Arten legt je eine eigene Migration an (siegelFormate)
         ...Array.from({ length: spaeter }, () => ["seal_formats", "INSERT"]),
       ]);
       expect(await sql`select * from haben_integrity_problems(100)`).toEqual([]);

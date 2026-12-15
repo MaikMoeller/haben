@@ -66,7 +66,7 @@ function lineRows(invoiceId: string, lines: LineInput[], lineNets: number[], wit
 }
 
 /**
- * Abzüge, die eine Korrektur aus der Schlussrechnung übernommen hat: Der Editor zeigt sie nur an, Haben behält sie beim
+ * Abzüge aus älteren Korrekturentwürfen einer Schlussrechnung: Der Editor zeigt sie nur an, Haben behält sie beim
  * Speichern. So bleiben sie wie in der Schlussrechnung außerhalb der Grundlage des Gesamtrabatts (discountBasis).
  */
 async function keptDeductions(tx: Tx, invoiceId: string): Promise<LineInput[]> {

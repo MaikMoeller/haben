@@ -1,16 +1,24 @@
-import { formatQuantity, LINE_DETAIL_MAX, overDeliveries } from "@haben/core";
-import { Fragment, useState } from "react";
+import { formatQuantity, formatQuantityWithUnit, LINE_DETAIL_MAX, overDeliveries } from "@haben/core";
+import { useState } from "react";
 import { Field } from "../../../components/Field.tsx";
+import { FormattedText } from "../../../components/FormattedText.tsx";
 import { FormattedTextarea } from "../../../components/FormattedTextarea.tsx";
 import { Icon } from "../../../components/Icon.tsx";
+import { EINZEILIG_AB, usePositionenBreite } from "../../../components/InvoiceEditorLines.tsx";
+import { AddDescription } from "../../../components/LineDescription.tsx";
+import { LineHeader } from "../../../components/LineHeader.tsx";
 import type { getDeliveryNoteDetail } from "../../../server/functions/delivery-notes.ts";
 
-/* Mengen je Position des Lieferscheinentwurfs (#2479) mit Zusatztext (#2433) und dem Hinweis bei Übermenge */
+/* Mengen je Position des Lieferscheinentwurfs (#2479) mit „Beschreibung ergänzen“ (#2433) und dem Hinweis bei Übermenge */
 
 export type Line = Awaited<ReturnType<typeof getDeliveryNoteDetail>>["lines"][number];
 
-/** Mengen je Position der Auftragsbestätigung: bestellt, schon festgeschrieben geliefert und diese Lieferung */
-export function MengenTabelle({
+/**
+ * Positionen der Auftragsbestätigung als Zeilen wie im Editor (DESIGN.md › Beleg-Editoren), aber fest: Bezeichnung, Einheit und
+ * Reihenfolge kommen aus der Bestätigung, damit „geliefert“ je Position aufgeht. Zu ändern sind nur die Menge dieser Lieferung
+ * und die Ergänzung der Beschreibung; deshalb ohne Griff und Menü.
+ */
+export function ConfirmedLines({
   lines,
   mengen,
   setMengen,
@@ -22,102 +30,103 @@ export function MengenTabelle({
   lines: Line[];
   mengen: string[];
   setMengen: (mengen: string[]) => void;
-  /** Text, der an den Positionstext angehängt wird, etwa Seriennummern */
+  /** Ergänzung der Beschreibung je Position, etwa Seriennummern */
   zusatz: string[];
   setZusatz: (zusatz: string[]) => void;
   error: (index: number) => string | undefined;
   zusatzError: (index: number) => string | undefined;
 }) {
+  const frame = usePositionenBreite(EINZEILIG_AB);
   return (
-    <table className="report-table stack-table delivery-lines" aria-label="Mengen je Position">
-      <thead>
-        <tr>
-          <th scope="col" style={{ textAlign: "left" }}>
-            Position
-          </th>
-          <th scope="col" className="num">
-            Bestellt
-          </th>
-          <th scope="col" className="num">
-            Geliefert
-          </th>
-          <th scope="col" className="num">
-            Diese Lieferung
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {lines.map((line, i) => {
-          const error = fehlerAn(i);
-          return (
-            <Fragment key={line.position}>
-              <tr>
-                <th scope="row" style={{ textAlign: "left" }}>
-                  {line.position}. {line.description}
-                </th>
-                <td className="num" data-label="Bestellt">
-                  {mengeMitEinheit(line.ordered!, line.unit)}
-                </td>
-                <td className="num" data-label="Geliefert">
-                  {mengeMitEinheit(line.delivered!, line.unit)}
-                </td>
-                <td className="num" data-label="Diese Lieferung">
+    <div className="positionen-beleg-rahmen positionen-bestaetigt" ref={frame.ref} data-breite={frame.step} role="list" aria-label="Mengen je Position">
+      {lines.map((line, i) => (
+        <div key={line.position} className="line-row" role="listitem">
+          <LineHeader griff={null} nummer={String(line.position)} pos />
+          <div className="line-main line-cell">
+            <span className="line-cell-label">Bezeichnung</span>
+            <span className="line-fest-name">{line.description}</span>
+            {line.baseDetail && (
+              // Formatiert wie im Beleg (rechnungen-texte.md, Formatierung)
+              <div className="line-fest-detail">
+                <FormattedText text={line.baseDetail} />
+              </div>
+            )}
+          </div>
+          <div className="line-zahlen-lieferung">
+            <FixedValue label="Bestellt" quantity={line.ordered!} unit={line.unit} />
+            <FixedValue label="Geliefert" quantity={line.delivered!} unit={line.unit} />
+            <Field className="line-cell" label="Diese Lieferung" error={fehlerAn(i)}>
+              {(control) => (
+                // Einheit fest aus der Bestätigung, als Text neben dem Feld; der zugängliche Name nennt sie
+                <span className="feld-mit-einheit">
                   <input
+                    {...control}
+                    className="num"
                     inputMode="decimal"
-                    size={8}
-                    aria-label={`Diese Lieferung Position ${line.position}`}
-                    aria-invalid={error ? true : undefined}
-                    aria-describedby={error ? `menge-${i}-fehler` : undefined}
+                    aria-label={`Diese Lieferung Position ${line.position} in ${line.unit}`}
                     value={mengen[i]}
                     onChange={(e) => setMengen(mengen.map((m, j) => (j === i ? e.target.value : m)))}
                   />
-                  {error && (
-                    <span id={`menge-${i}-fehler`} className="field-error">
-                      {error}
-                    </span>
-                  )}
-                </td>
-              </tr>
-              <tr className="zeilen-meldungen">
-                <td colSpan={4}>
-                  <Zusatztext
-                    line={line}
-                    value={zusatz[i] ?? ""}
-                    onChange={(value) => setZusatz(zusatz.map((z, j) => (j === i ? value : z)))}
-                    error={zusatzError(i)}
-                  />
-                </td>
-              </tr>
-            </Fragment>
-          );
-        })}
-      </tbody>
-    </table>
+                  <span aria-hidden="true">{line.unit}</span>
+                </span>
+              )}
+            </Field>
+          </div>
+          <div className="line-unter-name">
+            <AddedDetail
+              line={line}
+              value={zusatz[i] ?? ""}
+              onChange={(value) => setZusatz(zusatz.map((z, j) => (j === i ? value : z)))}
+              error={zusatzError(i)}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
-/** Höchstlänge des Zusatztexts: Positionstext, Zeilenumbruch und Zusatz zusammen höchstens LINE_DETAIL_MAX (#2433) */
+/**
+ * Eine Menge aus der Bestätigung oder den festgeschriebenen Lieferscheinen, mit Namen wie die Felder daneben. Zahl und
+ * Einheit getrennt, damit eine lange Einheit („Kilogramm“) in der schmalen Spalte unter die Zahl bricht, statt in die
+ * Spalte daneben zu laufen
+ */
+function FixedValue({ label, quantity, unit }: { label: string; quantity: number; unit: string }) {
+  return (
+    <div className="line-cell line-fest-wert">
+      <span className="line-cell-label">{label}</span>
+      <span className="line-fest-zahl">
+        <span>{formatQuantity(quantity)}</span> <span>{unit}</span>
+      </span>
+    </div>
+  );
+}
+
+/** Höchstlänge der Ergänzung: Beschreibung der Position, Zeilenumbruch und Ergänzung zusammen höchstens LINE_DETAIL_MAX (#2433) */
 const zusatzMax = (line: Line) => LINE_DETAIL_MAX - (line.baseDetail ? line.baseDetail.length + 1 : 0);
 
 export function zusatzFehler(line: Line, value: string): string | null {
-  return value.trim().length > zusatzMax(line) ? `Mit dem Text der Position höchstens ${zusatzMax(line)} Zeichen.` : null;
+  return value.trim().length > zusatzMax(line) ? `Mit der Beschreibung aus der Auftragsbestätigung höchstens ${zusatzMax(line)} Zeichen.` : null;
 }
 
 /**
- * Zusatztext einer Position, etwa Seriennummern (#2433): mehrzeilig wie der Text zur Position im Rechnungseditor, die
- * Zeilen bleiben erhalten. Leer erst auf Klick, damit acht Positionen nicht acht leere Felder bedeuten.
+ * Beschreibung ergänzen wie im Rechnungseditor (#2433, `LineDescription`): etwa Seriennummern, in einer neuen Zeile unter der
+ * Beschreibung aus der Bestätigung, die fest bleibt. Leer erst auf Klick, damit acht Positionen nicht acht leere Felder bedeuten.
  */
-function Zusatztext({ line, value, onChange, error }: { line: Line; value: string; onChange: (value: string) => void; error: string | undefined }) {
-  const [offen, setOffen] = useState(value !== "");
-  if (!offen && !error) {
+function AddedDetail({ line, value, onChange, error }: { line: Line; value: string; onChange: (value: string) => void; error: string | undefined }) {
+  const [open, setOpen] = useState(value !== "");
+  if (!open && !error)
     return (
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOffen(true)} aria-label={`Zusatztext zu Position ${line.position}`}>
-        + Zusatztext
-      </button>
+      <div className="line-add">
+        <AddDescription nummer={String(line.position)} onClick={() => setOpen(true)} />
+      </div>
     );
-  }
   return (
-    <Field label={`Zusatztext zu Position ${line.position} (optional)`} hint="Steht in einer neuen Zeile unter dem Text der Position" error={error}>
+    <Field
+      label={`Beschreibung zu Position ${line.position} (optional)`}
+      hint={line.baseDetail ? "Steht in einer neuen Zeile unter der Beschreibung aus der Auftragsbestätigung." : undefined}
+      error={error}
+    >
       {(control) => (
         <FormattedTextarea
           {...control}
@@ -133,9 +142,6 @@ function Zusatztext({ line, value, onChange, error }: { line: Line; value: strin
     </Field>
   );
 }
-
-/** Menge mit Einheit, durch ein geschütztes Leerzeichen zusammengehalten */
-export const mengeMitEinheit = (menge: number, einheit: string) => `${formatQuantity(menge)}\u00a0${einheit}`;
 
 /** Positionen, die mehr liefern als offen ist, mit ihrer Restmenge */
 export function mehrAlsOffen(lines: Line[], mengen: (number | null)[]) {
@@ -161,7 +167,7 @@ export function MehrAlsOffen({ lines, mengen }: { lines: Line[]; mengen: (number
             <ul className="banner-list">
               {mehr.map((m) => (
                 <li key={m.position}>
-                  Position {m.position} liefert {mengeMitEinheit(m.quantity, m.unit)}, offen sind {mengeMitEinheit(m.remainder, m.unit)}
+                  Position {m.position} liefert {formatQuantityWithUnit(m.quantity, m.unit)}, offen sind {formatQuantityWithUnit(m.remainder, m.unit)}
                 </li>
               ))}
             </ul>

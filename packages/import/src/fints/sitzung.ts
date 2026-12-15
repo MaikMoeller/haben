@@ -1,5 +1,6 @@
 import { type BankAccount, type BankAnswer, type BankingInformation, type ClientResponse, FinTSClient, FinTSConfig, type Statement } from "lib-fints";
 import { formatMerken, lesefehlerFormat, type UmsatzFormat, umsatzFormat } from "./lesefehler.ts";
+import { ohneAbgelehntenMedienabruf } from "./medienabruf.ts";
 import { gespeichertesSparkassenMediumErgaenzen, synchronisierenMitSparkassenMedium } from "./sparkasse-medium.ts";
 import { mitEingetippterTan } from "./tan-eintippen.ts";
 import { umsatzabrufMitTanSchritt } from "./tan-schritt.ts";
@@ -174,7 +175,7 @@ function antwort<T>(client: FinTSClient, response: ClientResponse, wert: () => T
  */
 export async function fintsSynchronisieren(client: FinTSClient, weiter?: FintsWeiter): Promise<FintsAntwort<BankingInformation>> {
   const response = weiter
-    ? await mitEingetippterTan(client, weiter.tan, () => client.synchronizeWithTan(weiter.referenz, weiter.tan))
+    ? ohneAbgelehntenMedienabruf(client, await mitEingetippterTan(client, weiter.tan, () => client.synchronizeWithTan(weiter.referenz, weiter.tan)))
     : await synchronisierenMitSparkassenMedium(client);
   return antwort(client, response, () => client.config.bankingInformation);
 }

@@ -49,6 +49,7 @@ async function routes(page: Page): Promise<[string, string | null][]> {
     ["bank-verbindungen-weiterleitung", "/bank/verbindungen"],
     ["anlagen", "/anlagen"],
     ["anlage-neu", "/anlagen/neu"],
+    ["fahrzeug-neu", "/anlagen/fahrzeuge/neu"],
     ["csv-import", "/csv-import?art=kontakte"],
     ["buchungen", `/buchungen?jahr=${YEAR}&monat=${month}`],
     ["buchung-erfassen", "/buchungen/neu"],

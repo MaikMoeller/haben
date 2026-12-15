@@ -1,7 +1,9 @@
+import { sphaerenAktiv, sphaerenKennungProblem, type SphaerenZuordnung } from "@haben/core";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
+import { loadCompany } from "../stammdaten/index.ts";
 
 export const COST_CENTER_DIMENSIONS = ["kost1", "kost2"] as const;
 export type CostCenterDimension = (typeof COST_CENTER_DIMENSIONS)[number];
@@ -12,6 +14,8 @@ export interface CostCenter {
   dimension: CostCenterDimension;
   code: string;
   name: string;
+  /** Sphäre einer steuerbegünstigten Körperschaft (#497), nur an KOST1; fest ab dem Anlegen */
+  sphaere: SphaerenZuordnung | null;
   archivedAt: Date | null;
 }
 
@@ -26,7 +30,7 @@ export interface CostCenterCodes {
 }
 
 const t = schema.costCenters;
-const columns = { id: t.id, dimension: t.dimension, code: t.code, name: t.name, archivedAt: t.archivedAt };
+const columns = { id: t.id, dimension: t.dimension, code: t.code, name: t.name, sphaere: t.sphaere, archivedAt: t.archivedAt };
 
 export function listCostCenters(q: Db | Tx = db): Promise<CostCenter[]> {
   return q.select(columns).from(t).orderBy(sql`${t.archivedAt} is not null`, asc(t.dimension), asc(t.code));
@@ -38,9 +42,23 @@ function costCenterName(value: string): string {
   return name;
 }
 
+/** Eine Sphäre nur an KOST1, mit der Kennung der Sphäre und wenn die Firma Sphären erfasst (#497) */
+async function checkSphaere(tx: Tx, dimension: CostCenterDimension, code: string, sphaere: SphaerenZuordnung | null): Promise<void> {
+  if (sphaere === null) return;
+  if (dimension !== "kost1") throw new CostCenterError("Eine Sphäre gibt es nur an KOST1.", { felder: ["sphaere"] });
+  const problem = sphaerenKennungProblem(code, sphaere);
+  if (problem) throw new CostCenterError(problem, { felder: ["code"] });
+  if (!sphaerenAktiv(await loadCompany(tx))) throw new CostCenterError("Sphären sind für diese Firma nicht eingeschaltet.", { felder: ["sphaere"] });
+}
+
 export async function createCostCenter(
   actor: string,
-  { dimension, code: requestedCode, name: requestedName }: { dimension: CostCenterDimension; code: string; name: string },
+  {
+    dimension,
+    code: requestedCode,
+    name: requestedName,
+    sphaere = null,
+  }: { dimension: CostCenterDimension; code: string; name: string; sphaere?: SphaerenZuordnung | null },
 ): Promise<string> {
   const code = requestedCode.trim();
   // DATEV-Buchungsstapel: KOST1/KOST2, bis zu 36 Zeichen (Buchstaben, Ziffern, Unterstriche und Leerzeichen).
@@ -48,9 +66,10 @@ export async function createCostCenter(
     throw new CostCenterError("Die Kennung braucht 1 bis 36 Zeichen aus A–Z, 0–9, Unterstrichen oder Leerzeichen.", { felder: ["code"] });
   const name = costCenterName(requestedName);
   return withActor(actor, async (tx) => {
+    await checkSphaere(tx, dimension, code, sphaere);
     const [created] = await tx
       .insert(t)
-      .values({ dimension, code, name, createdBy: actor })
+      .values({ dimension, code, name, sphaere, createdBy: actor })
       .onConflictDoNothing({ target: [t.dimension, t.code] })
       .returning({ id: t.id });
     if (!created) throw new CostCenterError(`Die Kennung „${code}“ gibt es in ${dimension.toUpperCase()} schon.`, { felder: ["code"] });

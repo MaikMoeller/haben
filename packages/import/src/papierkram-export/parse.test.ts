@@ -412,4 +412,56 @@ describe("Papierkram-Export ZIP", () => {
     expect(beleg401.taxes).toEqual([{ rate: 1900, net: 588, tax: 112 }]);
     expect(beleg401.categories).toEqual([{ categoryId: "Software/EDV", net: 588, tax: 112, rate: 1900 }]);
   });
+
+  it("setzt stornierte und gelöschte Dokumente auf cancelled und behält ihre Zahlungszeilen (#3020)", () => {
+    const beleg = (nummer: string, status: string) =>
+      `${nummer};Einkauf;Elektromarkt;10.12.2025;24.12.2025;;${status};-84,03;-15,97;-100,00;0;domestic;Software/EDV;;;;;`;
+    const belege = strToU8([BELEG_KOPF, beleg("B-0001", "canceled"), beleg("B-0002", "deleted"), beleg("B-0003", "deleted")].join("\n"));
+    const rechnungen = strToU8(
+      [
+        "Rechnungsnr.;Betreff;Kunde;Land;Projekt;Kundennummer;Datum;Fälligkeitsdatum;Status;Typ;Netto;USt.;Brutto;Skonto;Bezahlt;letztes Bezahldatum;Notiz;Mahnungsdatum;Waren & Dienstleistungen",
+        "2201;;Muster Consulting;Deutschland;;10001;10.12.2025;24.12.2025;Storniert;Rechnung;100,00;19,00;119,00;0,00;0,00;;;;",
+        // Nur was der Belegstatus als storniert kennt, wird cancelled: Rechnungen tragen im Export deutsche Status
+        "2202;;Muster Consulting;Deutschland;;10001;10.12.2025;24.12.2025;deleted;Rechnung;100,00;19,00;119,00;0,00;0,00;;;;",
+      ].join("\n"),
+    );
+    const zahlungen = strToU8(
+      [
+        "Buchung;Kundennummer;Rechnungsnummer;Belegnummer;Datum;Betrag",
+        "Zahlung zu B-0001;;;B-0001;2025-12-12;-100,00",
+        "Zahlung zu B-0001 (storniert);;;B-0001;2026-01-13;100,00",
+        "Zahlung zu B-0002;;;B-0002;2025-12-12;-100,00",
+        "Zahlung zu 2201;10001;2201;;2026-01-12;119,00",
+        "Zahlung zu 2201 (storniert);10001;2201;;2026-01-13;-119,00",
+        "Zahlung zu 2202;10001;2202;;2025-12-12;119,00",
+        "Zahlung zu 2202 (storniert);10001;2202;;2026-01-13;-119,00",
+      ].join("\n"),
+    );
+    const preview = readPapierkramExport(
+      zipSync({
+        "CSVs/Kontakte.csv": fixture("Kontakte.csv"),
+        "CSVs/Rechnungen.csv": rechnungen,
+        "CSVs/Belege.csv": belege,
+        "CSVs/Zahlungseingaenge.csv": zahlungen,
+      }),
+    );
+    const dokument = (nummer: string) => preview.vouchers.find((v) => v.voucher.number === nummer)!;
+    const zeilen = (nummer: string) => dokument(nummer).payment.items.map((i) => [i.date, i.amount]);
+    for (const nummer of ["B-0001", "B-0002", "B-0003", "2201"]) {
+      expect(dokument(nummer).voucher.status).toBe("voided");
+      expect(dokument(nummer).payment).toMatchObject({ status: "cancelled", openAmount: 0, paidDate: null });
+    }
+    expect(dokument("2202").voucher.status).toBe("unknown");
+    expect(dokument("2202").payment).toMatchObject({ status: "open", openAmount: 11_900 });
+    expect(zeilen("B-0001")).toEqual([
+      ["2025-12-12", -10_000],
+      ["2026-01-13", 10_000],
+    ]);
+    expect(zeilen("B-0002")).toEqual([["2025-12-12", -10_000]]);
+    expect(zeilen("B-0003")).toEqual([]);
+    expect(zeilen("2201")).toEqual([
+      ["2026-01-12", 11_900],
+      ["2026-01-13", -11_900],
+    ]);
+  });
 });

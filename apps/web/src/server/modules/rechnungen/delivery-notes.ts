@@ -1,4 +1,4 @@
-import { deliveryRemainder, inMillis, LINE_DETAIL_MAX } from "@haben/core";
+import { DELIVERY_NOTE_FOOTER_MAX, deliveryRemainder, inMillis, LINE_DETAIL_MAX, LINE_QUANTITY_MAX } from "@haben/core";
 import { buildDeliveryNotePdf } from "@haben/dokumente";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -8,7 +8,7 @@ import { deliveryAddressSchema, loadLetterhead, standardTexte, withCustomLayout 
 import { activeDeliveryNote, changeableNote } from "./delivery-note-changes.ts";
 import { DeliveryNoteError, DeliveryNoteLockedError } from "./delivery-note-error.ts";
 import { deliveryNoteNumber } from "./delivery-note-number.ts";
-import { date, type FreeDeliveryNoteDraftInput, freeDeliveryNoteDraftSchema, freeDraftContent, freeLines } from "./delivery-notes-frei.ts";
+import { date, type FreeDeliveryNoteDraftInput, freeDeliveryNoteDraftSchema, freeDraftContent, freeLines } from "./delivery-notes-free.ts";
 import type { ExternalReference } from "./external-reference.ts";
 import { deliveryNoteContent } from "./order-documents.ts";
 import { storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
@@ -27,14 +27,14 @@ import { storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 
 const lineSchema = z.strictObject({
   position: z.int().min(1).max(10_000).describe("Nummer der Position in der Auftragsbestätigung"),
-  quantity: inMillis(z.number().int().min(0).max(1_000_000_000)).describe("Menge dieser Lieferung in Tausendsteln: 1 Stück = 1000"),
+  quantity: inMillis(z.number().int().min(0).max(LINE_QUANTITY_MAX)).describe("Menge dieser Lieferung in Tausendsteln: 1 Stück = 1000"),
   detail: z.string().trim().max(LINE_DETAIL_MAX).optional().describe("Text, der an den Positionstext der Bestätigung angehängt wird, etwa Seriennummern"),
 });
 
 export const deliveryNoteDraftSchema = z.strictObject({
   issueDate: date,
   deliveryDate: date,
-  note: z.string().max(5000),
+  note: z.string().max(DELIVERY_NOTE_FOOTER_MAX),
   /** fehlt = bleibt, null = die des Kunden */
   deliveryAddress: deliveryAddressSchema.nullable().optional(),
   lines: z.array(lineSchema).max(500),
@@ -52,7 +52,7 @@ const confirmations = schema.orderConfirmations;
  */
 export async function deliveredByConfirmation(q: Db | Tx, confirmationIds: string[], excludeId?: string): Promise<Map<string, number>> {
   if (confirmationIds.length === 0) return new Map();
-  const ohne = excludeId ? sql`and n.id <> ${excludeId}` : sql``;
+  const excluding = excludeId ? sql`and n.id <> ${excludeId}` : sql``;
   const rows = await q.execute<{ confirmation: string; position: number; delivered: string }>(sql`
     select n.order_confirmation_id as confirmation, (l ->> 'position')::int as position, sum((l ->> 'quantity')::bigint) as delivered
       from ${finals} n, jsonb_array_elements(n.document -> 'lines') l
@@ -60,7 +60,7 @@ export async function deliveredByConfirmation(q: Db | Tx, confirmationIds: strin
        confirmationIds.map((id) => sql`${id}`),
        sql`, `,
      )})
-       ${ohne}
+       ${excluding}
        and ${activeDeliveryNote("n")}
      group by 1, 2`);
   return new Map(rows.map((r) => [`${r.confirmation}:${r.position}`, Number(r.delivered)]));
@@ -228,11 +228,11 @@ type Draft = typeof drafts.$inferSelect;
 /** Inhalt des Lieferscheins aus dem Entwurf: Positionen der Bestätigung mit ihrer Nummer bzw. die eigenen (#390), ohne die ohne Menge */
 export async function draftContent(q: Db | Tx, draft: Draft) {
   const replaces = await noteReference(q, draft.replacesId);
-  const ersetzt = replaces ? { replaces: { number: replaces.number, date: replaces.issueDate } } : {};
+  const replacesInfo = replaces ? { replaces: { number: replaces.number, date: replaces.issueDate } } : {};
   if (!draft.orderConfirmationId) {
     const content = await freeDraftContent(q, draft);
     if (!content) throw new DeliveryNoteError("Wähle einen Kontakt oder trage den Empfänger ein.");
-    return { confirmation: null, content: { ...content, ...ersetzt } };
+    return { confirmation: null, content: { ...content, ...replacesInfo } };
   }
   // Die offenen Mengen eines Korrekturentwurfs zeigt erst das Lesen (delivery-notes-read.ts); der Inhalt hier braucht sie nicht
   const { confirmation, order } = await orderState(q, draft.orderConfirmationId);
@@ -277,7 +277,7 @@ export async function draftContent(q: Db | Tx, draft: Draft) {
     confirmation,
     content: {
       ...content,
-      ...ersetzt,
+      ...replacesInfo,
       lines: content.lines.map((line, i) => ({ ...line, ...lineOf(i) })),
     },
   };
@@ -301,6 +301,9 @@ export async function finalizeDeliveryNote(actor: string, id: string): Promise<{
       const [quote] = await tx.select({ decision: schema.quotes.decision }).from(schema.quotes).where(eq(schema.quotes.id, confirmation.quoteId)).for("share");
       if (quote?.decision !== "angenommen") throw new DeliveryNoteError("Das Angebot zur Auftragsbestätigung ist nicht mehr angenommen.");
     }
+    // Ein freier Entwurf von vor der Prüfung beim Speichern oder aus einem veralteten Tab: lieber nennen als still weglassen
+    const withoutQuantity = draft.orderConfirmationId ? undefined : draft.lines.find((line) => line.quantity <= 0);
+    if (withoutQuantity) throw new DeliveryNoteError(`Position ${withoutQuantity.position} hat keine Menge. Trag eine Menge über 0 ein oder entferne sie.`);
     if (content.lines.length === 0) throw new DeliveryNoteError("Mindestens eine Position mit Menge eintragen.");
     const { number, numberYear, numberCounter } = await deliveryNoteNumber(tx, draft.issueDate, content.buyer.kundennummer);
     const document = { ...content, number };

@@ -245,4 +245,20 @@ describe("Abweichung einer BWA-Zeile nach Kontakt", () => {
     ]);
     expect(w.mitAnlagen).toBe(true);
   });
+
+  it("ein gemietetes oder geleastes Fahrzeug bildet eine eigene Gruppe und zählt wie eine Anlage (#3085)", () => {
+    const w = zerlegeAbweichung(
+      [
+        { datum: "2026-07-31", betrag: 20_000, kontakt: { id: null, name: "Leasing E-Auto", fahrzeugId: "f1" } },
+        { datum: "2026-07-12", betrag: 700, kontakt: { id: "k1", name: "Leasing E-Auto" } },
+      ],
+      bwaZeitraum("monat", 2026, 7),
+      bwaZeitraum("monat", 2025, 7),
+    );
+    expect(w.teile.map((t) => [t.fahrzeugId, t.kontaktId, t.differenz])).toEqual([
+      ["f1", null, 20_000],
+      [null, "k1", 700],
+    ]);
+    expect(w.mitAnlagen).toBe(true);
+  });
 });

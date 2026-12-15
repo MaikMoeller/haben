@@ -289,9 +289,9 @@ async function belegeAnlegen(actor: string, heute: string, lieferanten: { funkne
       supplierName: "Hafen Immobilien GmbH",
       supplierContactId: lieferanten.hafen,
       reference: "MV-2026-17",
-      category: "miete",
       payment: "bank",
-      amounts: [{ taxRate: 1900, net: 100_000, tax: 19_000 }],
+      // Die Kategorie steht nur an der Position (#355)
+      amounts: [{ taxRate: 1900, net: 100_000, tax: 19_000, category: "miete" }],
       taxShown: true,
       note: "",
       recurrence: "P1M",

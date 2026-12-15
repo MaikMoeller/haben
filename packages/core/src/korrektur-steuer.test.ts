@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeInvoice, type TaxBreakdown } from "./invoice.ts";
-import { correctionCalculation } from "./korrektur-steuer.ts";
+import { correctionBalance, correctionCalculation } from "./korrektur-steuer.ts";
 
 type Line = { quantity: number; unitPrice: number; taxRate: 1900 | 700 | 0 };
 const line = (unitPrice: number, taxRate: Line["taxRate"] = 1900, quantity = 1000): Line => ({ quantity, unitPrice, taxRate });
@@ -106,5 +106,26 @@ describe("Steuer einer Rechnungskorrektur aus der Differenz der Gesamtstände (#
     // Stand 0,51 € → 0,10 € (0,0969), also −0,09 €
     expect(c.totals).toMatchObject({ net: -50, tax: -9, gross: -59 });
     expect(c.allowances).toEqual(own.allowances);
+  });
+});
+
+describe("Rest einer Schlussrechnung nach Korrektur (#3222)", () => {
+  it.each([
+    [700, 1900, -9_500, 500, -605, "6,05\u00a0CHF brutto"],
+    [1900, 700, -10_500, -500, 665, "5,00\u00a0CHF netto"],
+  ] as const)("Sätze in Basispunkten (%i, %i): die überschrittene Grenze zählt", (satz, mindert, betrag, net, gross, zuViel) => {
+    const stand = computeInvoice([line(10_000, satz)]).totals.taxes;
+    const k = correction([line(betrag, mindert)], stand);
+    const rest = correctionBalance(stand, k.totals, "CHF");
+    expect(rest).toMatchObject({ net, gross });
+    expect(rest.problem).toContain(zuViel);
+  });
+
+  it("nimmt im Bruttopreismodus nur den nach der ersten Korrektur verbliebenen Rest zurück", () => {
+    const stand = computeInvoice([line(101)], "brutto").totals.taxes;
+    const erste = correction([line(-10)], stand, "brutto");
+    const vorher = plus(stand, erste.totals.taxes);
+    const zweite = correction([line(-91)], vorher, "brutto");
+    expect(correctionBalance(vorher, zweite.totals, "EUR")).toEqual({ previousGross: 91, net: 0, gross: 0, problem: null });
   });
 });

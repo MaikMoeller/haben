@@ -4,12 +4,12 @@ import {
   type AssetKind,
   type AssetMethod,
   type CarDrive,
-  type CarPrivateUse,
   formatDecimal,
   formatDegressiveRate,
   maxDegressiveRate,
   openingDateIssue,
   parseEuro,
+  type PrivateUse,
   type PrivateUseRate,
   privateUseMonth,
   suggestedPrivateUseRate,
@@ -51,10 +51,13 @@ export type AssetState = {
   /** Satz von Hand gewählt; sonst folgt er dem Vorschlag */
   rateTouched: boolean;
   vat: boolean;
+  /** Nur Fahrrad (#530): 20 % Abschlag für Kosten ohne Vorsteuer */
+  withCostDeduction: boolean;
 };
 
 /** `inputVatDefault`: Vorbelegung „Beim Kauf Vorsteuer gezogen“ für eine neue Entnahme, aus dem Anschaffungsbeleg */
 export function assetState(initial: AssetFormValues, inputVatDefault = false): AssetState {
+  const car = initial.privateUse && initial.privateUse.vehicle !== "fahrrad" ? initial.privateUse : null;
   return {
     name: initial.name,
     kind: initial.kind,
@@ -75,23 +78,31 @@ export function assetState(initial: AssetFormValues, inputVatDefault = false): A
     note: initial.note,
     privateUsed: initial.privateUse !== null,
     listPrice: initial.privateUse ? formatDecimal(initial.privateUse.listPrice) : "",
-    drive: initial.privateUse?.drive ?? "elektro",
-    rate: initial.privateUse?.rate ?? 25,
-    rateTouched: initial.privateUse !== null,
+    drive: car?.drive ?? "elektro",
+    rate: car?.rate ?? 25,
+    rateTouched: car !== null,
     vat: initial.privateUse?.vat ?? true,
+    withCostDeduction: initial.privateUse?.vehicle === "fahrrad" ? initial.privateUse.withCostDeduction : true,
   };
 }
 
 export type AssetErrorKey = "name" | "acquisitionDate" | "cost" | "years" | "rate" | "linearFrom" | "openingDate" | "opening" | "listPrice" | "withdrawalValue";
 
+/** Privatnutzung gibt es bei Fahrzeugen und bei Fahrrädern unter „Sonstige Transportmittel“ (#530) */
 function privateUseOf(v: AssetState) {
   const parsedListPrice = parseEuro(v.listPrice);
   // Satz folgt Antrieb, Listenpreis und Anschaffungsdatum, bis er von Hand gewählt wurde (ohne Datum: 1 %)
   const suggestion = suggestedPrivateUseRate(v.drive, parsedListPrice ?? 0, v.acquisitionDate);
   const effectiveRate = v.rateTouched ? v.rate : suggestion;
-  const privateUse: CarPrivateUse | null =
-    v.kind === "kfz" && v.privateUsed && parsedListPrice ? { listPrice: parsedListPrice, drive: v.drive, rate: effectiveRate, vat: v.vat } : null;
-  const privateUseValid = v.kind !== "kfz" || !v.privateUsed || (parsedListPrice !== null && parsedListPrice > 0);
+  const used = (v.kind === "kfz" || v.kind === "transport") && v.privateUsed;
+  const price = used && parsedListPrice ? parsedListPrice : null;
+  const privateUse: PrivateUse | null =
+    price === null
+      ? null
+      : v.kind === "transport"
+        ? { vehicle: "fahrrad", listPrice: price, vat: v.vat, withCostDeduction: v.withCostDeduction }
+        : { listPrice: price, drive: v.drive, rate: effectiveRate, vat: v.vat };
+  const privateUseValid = !used || (parsedListPrice !== null && parsedListPrice > 0);
   return { suggestion, effectiveRate, privateUse, privateUseValid, monthly: privateUse ? privateUseMonth(privateUse) : null };
 }
 
@@ -134,7 +145,11 @@ export function readAsset(v: AssetState, showOpening: boolean, openingLocked = f
     linearFrom: v.method === "degressiv" && Number.isNaN(parsedLinearFrom) ? "Trag das Jahr vierstellig ein, etwa 2027." : null,
     openingDate: !showOpening || openingLocked ? null : !v.openingDate ? "Wähle den ersten Tag in Haben." : openingDateIssue(v.openingDate, v.acquisitionDate),
     opening: showOpening && (parsedOpening === null || parsedOpening < 0) ? amountError("den Restbuchwert", 85_000) : null,
-    listPrice: privat.privateUseValid ? null : amountError("den Bruttolistenpreis", 4_500_000),
+    listPrice: privat.privateUseValid
+      ? null
+      : v.kind === "transport"
+        ? amountError("die Preisempfehlung", 408_000)
+        : amountError("den Bruttolistenpreis", 4_500_000),
     withdrawalValue: entnahme.valid ? null : amountError("den Entnahmewert netto", 80_000),
   };
   const degressiveValid = v.method !== "degressiv" || (!Number.isNaN(parsedRate) && !Number.isNaN(parsedLinearFrom));

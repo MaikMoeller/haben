@@ -115,7 +115,8 @@ export type EditorLine = DraftInput["lines"][number] & { kind?: QuoteLineKind | 
 
 let nextKey = 1;
 
-export const nextLineKey = () => nextKey++;
+/** Neuer Schlüssel einer Position im Editor (LineRows), auch für Positionen ohne EditorLine wie im freien Lieferschein */
+export const newLineKey = () => nextKey++;
 
 /** Bezeichnungen vergleichen, ohne dass Zeilenumbrüche und doppelte Leerzeichen zählen */
 export const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
@@ -167,7 +168,7 @@ export const nullPosition = (line: { valid: boolean; quantity: number; unitPrice
 
 export function toLineState(line: EditorLine): LineState {
   return {
-    key: nextLineKey(),
+    key: newLineKey(),
     description: line.description,
     detail: line.detail ?? "",
     itemNumber: line.itemNumber ?? "",
@@ -187,7 +188,7 @@ export function toLineState(line: EditorLine): LineState {
 
 /** Leere Zeile mit Einheit und Satz der letzten */
 export const emptyLine = (unit: string, taxRate: 1900 | 700 | 0): LineState => ({
-  key: nextLineKey(),
+  key: newLineKey(),
   description: "",
   detail: "",
   itemNumber: "",
@@ -259,13 +260,13 @@ type PositionsEingabe = Pick<LineState, "description" | "quantity" | "unitPrice"
 // Beispiel, die Felder zeigen die Form schon (#355)
 const RABATT_UNLESBAR = "Rabatt muss ein Prozentsatz bis 100 % oder ein Betrag sein.";
 
-function bezeichnungFehler(text: string): string | null {
+export function bezeichnungFehler(text: string): string | null {
   const bezeichnung = text.trim();
   if (bezeichnung === "") return "Bezeichnung fehlt.";
   return bezeichnung.length > LINE_DESCRIPTION_MAX ? `Bezeichnung darf höchstens ${LINE_DESCRIPTION_MAX} Zeichen lang sein.` : null;
 }
 
-function mengeFehler(text: string): string | null {
+export function mengeFehler(text: string): string | null {
   if (text.trim() === "") return "Menge fehlt.";
   const menge = parseQuantity(text);
   if (menge === null || menge <= 0) return "Menge muss eine Zahl über 0 sein.";

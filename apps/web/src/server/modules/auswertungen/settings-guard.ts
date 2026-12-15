@@ -1,6 +1,6 @@
 import { compactIban, ibanProblem, gewinnermittlungImJahr, rechtsformBuchungsgleich, regelbesteuerungAbNach } from "@haben/core";
 import { and, count, eq, gte, lt, ne, sql } from "drizzle-orm";
-import { listAssets } from "../buchhaltung/index.ts";
+import { offeneAfa } from "../buchhaltung/index.ts";
 import { listInvoices } from "../rechnungen/index.ts";
 import { bankverbindungNachIban, loadBankverbindung, loadCompany, offeneFragenErledigt, type Company, type CompanyInput } from "../stammdaten/index.ts";
 import { wartendeVorsteuer } from "../umsatzsteuer/index.ts";
@@ -24,9 +24,9 @@ async function openInvoiceCount(today: string, q: Db | Tx): Promise<number> {
   return (await listInvoices(today, undefined, q)).filter((i) => i.status === "final" && i.open !== 0).length;
 }
 
-/** Was im Vorjahr noch zu buchen ist: AfA bzw. Privatnutzung der Anlagen und Belege mit Datum im Vorjahr */
+/** Was im Vorjahr noch zu buchen ist: AfA bzw. Privatnutzung der Anlagen und Fahrzeuge und Belege mit Datum im Vorjahr */
 async function previousYearOpen(year: number, q: Db | Tx): Promise<string[]> {
-  const pendingAssets = (await listAssets(year - 1, q)).filter((a) => a.pending).length;
+  const { anlagen: pendingAssets, fahrzeuge } = await offeneAfa(year - 1, q);
   const [documents] = await q
     .select({ n: count() })
     .from(schema.documents)
@@ -36,6 +36,7 @@ async function previousYearOpen(year: number, q: Db | Tx): Promise<string[]> {
   const unbooked = documents?.n ?? 0;
   return [
     pendingAssets > 0 && `AfA für ${pendingAssets === 1 ? "eine Anlage" : `${pendingAssets} Anlagen`}`,
+    fahrzeuge > 0 && `Privatnutzung für ${fahrzeuge === 1 ? "ein Fahrzeug" : `${fahrzeuge} Fahrzeuge`}`,
     unbooked > 0 && `${unbooked === 1 ? "ein Beleg" : `${unbooked} Belege`}`,
   ].filter((text): text is string => Boolean(text));
 }

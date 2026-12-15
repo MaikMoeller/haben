@@ -10,6 +10,7 @@ import {
   deleteAsset,
   getAsset,
   listAssets,
+  listLeasedVehicles,
   iabBestand,
   iabErfassen,
   iabErfassungSchema,
@@ -28,9 +29,11 @@ export const getAssets = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator(yearSchema)
   .handler(async ({ data: year }) => {
-    const assets = await listAssets(year);
+    const [assets, vehicles] = await Promise.all([listAssets(year), listLeasedVehicles(year)]);
     const pending = assets.filter((a) => a.pending).length;
-    return { year, assets, pending, canBook: canBookYear(year, today()) };
+    // Gemietete und geleaste Fahrzeuge (#3085), gebucht im selben Lauf
+    const pendingVehicles = vehicles.filter((v) => v.pending).length;
+    return { year, assets, pending, vehicles, pendingVehicles, canBook: canBookYear(year, today()) };
   });
 
 export const getAssetDetail = createServerFn({ method: "GET" })

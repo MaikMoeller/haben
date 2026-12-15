@@ -3,8 +3,8 @@ import { ButtonTip } from "./ButtonTip.tsx";
 import { Icon } from "./Icon.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "./MoreActionsMenu.tsx";
 
-// Bausteine der Linie über einer Position (#355): Griff, Nummer, Zusatz und am Ende Menü und Mülleimer. Rechnung und
-// Angebot und der Eingangsbeleg nutzen sie, der Dauerbeleg soll folgen; das Aussehen steht in DESIGN.md unter „Positionen“
+// Bausteine der Linie über einer Position (#355): Griff, Nummer, Zusatz und am Ende Menü und Mülleimer. Rechnung, Angebot,
+// Eingangsbeleg, Dauerbeleg und freier Lieferschein nutzen sie; das Aussehen steht in DESIGN.md unter „Positionen“
 
 /**
  * Nummer der Position wie die Spalte „Pos.“ auf dem Blatt (3, im Angebot 1a, gegliedert 2.1); vorgelesen nennt sie der Griff.
@@ -79,13 +79,21 @@ export function RemoveButton(props: { name: string; tip?: string; onClick: () =>
  * ⋯ ans Ende, und die Linie reicht bis dorthin. Das Menü schwebt fest über der Seite und rückt am Fensterrand ein: Am Handy
  * wäre es sonst breiter als der Platz links von ⋯
  */
-export function LineActions(props: { art: string; nummer: string; menue: ActionMenuItem[]; entfernen: (() => void) | null; platzHalten?: boolean }) {
-  const { art, nummer, menue, entfernen, platzHalten = false } = props;
+export function LineActions(props: {
+  art: string;
+  nummer: string;
+  menue: ActionMenuItem[];
+  entfernen: (() => void) | null;
+  platzHalten?: boolean;
+  /** Wer nach dem Entfernen den Fokus nimmt, vor den Knöpfen der übrigen Linien, etwa „Gesamtrabatt hinzufügen“ (`RemoveButton`) */
+  danach?: () => HTMLElement | null | undefined;
+}) {
+  const { art, nummer, menue, entfernen, platzHalten = false, danach } = props;
   return (
     <div className="line-actions">
       {menue.length > 0 && <MoreActionsMenu label={`Mehr zu ${art} ${nummer}`} items={menue} ghost schwebend />}
       {entfernen ? (
-        <RemoveButton name={`${art} ${nummer} entfernen`} tip={`${art} entfernen`} onClick={entfernen} />
+        <RemoveButton name={`${art} ${nummer} entfernen`} tip={`${art} entfernen`} onClick={entfernen} danach={danach} />
       ) : (
         platzHalten && <span className="btn-icon" aria-hidden="true" />
       )}

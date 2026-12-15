@@ -1,11 +1,11 @@
 import { monthsOfPeriod, type VatPeriod } from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
-import { assetWithdrawalsForMonth, privateUseForMonth } from "../buchhaltung/index.ts";
+import { assetWithdrawalsForMonth, privateUseForMonth, vehiclePrivateUseForMonth } from "../buchhaltung/index.ts";
 import type { RevenueSource } from "./vat-figures.ts";
 
 /**
  * Unentgeltliche Wertabgaben aus dem Anlagenverzeichnis, je im Monat der Leistung, auch bei Ist-Versteuerung (§ 13 Abs. 1
- * Nr. 2 UStG): die private Kfz-Nutzung (Kz 81) und entnommene Anlagen (#1970), regelbesteuert in Kz 81, als
+ * Nr. 2 UStG): die private Kfz-Nutzung (Kz 81), auch gemieteter und geleaster Fahrzeuge (#3085), und entnommene Anlagen (#1970), regelbesteuert in Kz 81, als
  * Kleinunternehmer steuerfrei in Kz 48 (umsaetze-nach-leistung.ts). Das Journal bucht beides erst mit der AfA des Jahres.
  */
 export async function entnahmeQuellen(period: VatPeriod, q: Db | Tx): Promise<RevenueSource[]> {
@@ -18,6 +18,20 @@ export async function entnahmeQuellen(period: VatPeriod, q: Db | Tx): Promise<Re
         date: lastDay,
         invoiceId: "",
         assetId: use.assetId,
+        number: "Privatnutzung",
+        customer: use.name,
+        treatment: "regulaer",
+        rate: 1900,
+        base: use.base,
+        tax: use.tax,
+      });
+    }
+    for (const use of await vehiclePrivateUseForMonth(year, month, q)) {
+      revenue.push({
+        type: "entnahme",
+        date: lastDay,
+        invoiceId: "",
+        vehicleId: use.vehicleId,
         number: "Privatnutzung",
         customer: use.name,
         treatment: "regulaer",

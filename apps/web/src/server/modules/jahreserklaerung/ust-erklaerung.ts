@@ -1,4 +1,5 @@
 import {
+  kz64InWorten,
   taxOf,
   toWholeEuros,
   type Cents,
@@ -11,11 +12,12 @@ import {
 } from "@haben/core";
 import { ustErklaerungLeer, ustErklaerungResult, type UstErklaerungFigures } from "@haben/elster";
 import { computeVatFigures, loadFrequencies, type VatFigures } from "../umsatzsteuer/index.ts";
+import { fuerElster, ladeBerichtigung15a, type Berichtigung15aEintrag } from "./berichtigung-15a.ts";
 import { fehlendeMonate } from "./fehlende-voranmeldungen.ts";
 import { kz43Nr2bis7 } from "./kz43.ts";
 import { kz48Einordnen, type Kz48Gesperrt } from "./kz48.ts";
 import type { Issue, IssueOptions } from "./typen.ts";
-import { vorauszahlungssoll, zuletztGesendet } from "./vorauszahlungen.ts";
+import { kz64DerVoranmeldungen, vorauszahlungssoll, zuletztGesendet } from "./vorauszahlungen.ts";
 
 export interface UstYear {
   figures: UstErklaerungFigures;
@@ -31,6 +33,10 @@ export interface UstYear {
   missingMonths: number[];
   /** Letzter Voranmeldungszeitraum des Jahres nach der Einstellung: „2025-Q4“ bzw. „2025-12“, null ohne Voranmeldung */
   lastFilingPeriod: string | null;
+  /** Von Hand eingetragene Berichtigung nach § 15a (#3144); ihre Beträge und Gründe stehen auch in `figures.ber15a` */
+  berichtigung15a: Berichtigung15aEintrag | null;
+  /** Summe der Kz 64 (§ 15a) der gesendeten Voranmeldungen des Jahres */
+  kz64Voranmeldungen: Cents;
 }
 
 /**
@@ -74,7 +80,8 @@ export async function ustYear(year: number): Promise<UstYear> {
   const latest = await zuletztGesendet(year);
   // Ein gesendetes Quartal deckt seine drei Monate; befreite Monate fehlen nicht
   const covered = new Set([...latest.keys()].flatMap((month) => monthsOfPeriod({ year, month }).map((m) => m.month)));
-  const frequencies = await loadFrequencies();
+  const [frequencies, berichtigung15a] = await Promise.all([loadFrequencies(), ladeBerichtigung15a(year)]);
+  const kz64Voranmeldungen = kz64DerVoranmeldungen(latest);
 
   const figures: UstErklaerungFigures = {
     base19,
@@ -109,6 +116,7 @@ export async function ustYear(year: number): Promise<UstYear> {
     kz48Zeile46: toWholeEuros(kz48.zeile46),
     kz48Zeile47: toWholeEuros(kz48.zeile47),
     kz48Zeile47Nummern: kz48.nummern,
+    ...(berichtigung15a ? { ber15a: fuerElster(berichtigung15a) } : {}),
   };
   return {
     figures,
@@ -116,6 +124,8 @@ export async function ustYear(year: number): Promise<UstYear> {
     kz48Gesperrt: kz48.gesperrt,
     missingMonths: fehlendeMonate(frequencies, year, covered),
     lastFilingPeriod: lastFilingPeriodKey(frequencies, year),
+    berichtigung15a,
+    kz64Voranmeldungen,
   };
 }
 
@@ -150,6 +160,13 @@ export function ustIssues(kleinunternehmer: boolean, data: UstYear, year: number
   // Mit Vermerk hat das Finanzamt die Erklärung längst; Habens leere Daten sagen dazu nichts mehr
   if (!vermerkt && ustErklaerungLeer(data.figures) && data.kz48Gesperrt.length === 0) {
     issues.push({ tone: "fehler", text: "Keine Umsätze und keine Vorsteuer: eine Nullerklärung geht über das ELSTER-Portal." });
+  }
+  // Die Erklärung enthält alle Berichtigungen nach § 15a des Jahres, auch die schon in den Voranmeldungen (§ 18 Abs. 3 UStG)
+  if (data.kz64Voranmeldungen !== 0 && !data.berichtigung15a && !vermerkt) {
+    issues.push({
+      tone: "hinweis",
+      text: `In den Voranmeldungen ${year} steht eine Berichtigung nach § 15a UStG (Kz 64, zusammen ${kz64InWorten(data.kz64Voranmeldungen)}). In die Umsatzsteuererklärung gehören alle Berichtigungen des Jahres: Trag sie unter „Berichtigung nach § 15a“ ein.`,
+    });
   }
   if (data.missingMonths.length > 0 && !kleinunternehmer && !vermerkt) {
     issues.push({

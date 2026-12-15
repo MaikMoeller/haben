@@ -1,11 +1,11 @@
-import { VORSTEUER_HINWEIS } from "@haben/core";
 import type { RefObject } from "react";
 import type { Fehler } from "./DauerbelegTeile.tsx";
 import { Field } from "./Field.tsx";
 import { FilePicker } from "./FilePicker.tsx";
-import { FieldGroup } from "./FieldGroup.tsx";
+import { Select } from "./Select.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
-/* Abschnitt „Dokument“ des Formulars für einen Dauerbeleg (DauerbelegForm.tsx): Vertrag und was er zur Umsatzsteuer sagt */
+/* Das Dokument des Dauerbelegs in der Karte „Vorlagedaten“ (DauerbelegTeile.tsx): was es zur Umsatzsteuer sagt und die Datei */
 
 /**
  * Was das Dokument zur Umsatzsteuer sagt: Steuer gesondert ausgewiesen (§ 14 Abs. 4 Nr. 8 UStG), nur Endbetrag und Steuersatz
@@ -13,61 +13,87 @@ import { FieldGroup } from "./FieldGroup.tsx";
  */
 export type SteuerNachweis = "ausweis" | "kleinbetrag" | "keine";
 
-const NACHWEIS_LABEL: Record<SteuerNachweis, string> = {
-  ausweis: "Weist die Umsatzsteuer gesondert aus (Dauerrechnung oder Vertrag mit Steuerbetrag)",
-  kleinbetrag: "Nennt nur Endbetrag und Steuersatz, höchstens 250 € je Termin (Kleinbetragsrechnung)",
-  keine: "Weist keine Umsatzsteuer aus",
-};
+/** Die Wahl kurz, was sie heißt als zweite Zeile darunter (Select, `description`) */
+const NACHWEISE: { value: SteuerNachweis; label: string; description: string }[] = [
+  { value: "ausweis", label: "Gesondert ausgewiesen", description: "Dauerrechnung oder Vertrag mit Steuerbetrag" },
+  { value: "kleinbetrag", label: "Kleinbetragsrechnung", description: "Nur Endbetrag und Steuersatz, höchstens 250 € je Termin" },
+  { value: "keine", label: "Nicht ausgewiesen", description: "Etwa Wohnraum- und viele Gewerbemieten (§ 4 Nr. 12 UStG) oder Versicherungen" },
+];
 
-export function DauerbelegDokument(props: {
-  error: Fehler;
-  isNew: boolean;
-  withoutFile: boolean;
-  fileRef: RefObject<HTMLInputElement | null>;
-  setHasFile: (has: boolean) => void;
+const VORSTEUER_DOCS = "https://haben.app/belege.html#vorsteuer-nur-mit-steuerausweis-oder-als-kleinbetragsrechnung";
+/** Folge zuerst, die Regel dahinter in der Doku (DESIGN.md, Beleg-Editoren: ein Hinweis ist eine Zeile) */
+const KEINE_VORSTEUER = (
+  <>
+    Ohne Steuerausweis ziehst du keine Vorsteuer ab, die Beträge stehen mit 0 %. <NewTabLink href={VORSTEUER_DOCS}>Wann Vorsteuer geht</NewTabLink>
+  </>
+);
+
+export function SteuerNachweisFeld({
+  nachweis,
+  chooseNachweis,
+  kleinunternehmer,
+}: {
   nachweis: SteuerNachweis;
   chooseNachweis: (nachweis: SteuerNachweis) => void;
   kleinunternehmer: boolean;
 }) {
-  const { error, isNew, withoutFile, fileRef, setHasFile, nachweis, chooseNachweis, kleinunternehmer } = props;
+  const hinweis = kleinunternehmer
+    ? "Als Kleinunternehmer ziehst du keine Vorsteuer ab; Haben bucht den Bruttobetrag als Aufwand."
+    : nachweis === "keine"
+      ? KEINE_VORSTEUER
+      : undefined;
   return (
-    <section className="form-section" aria-labelledby="dauerbeleg-dokument">
-      <h2 id="dauerbeleg-dokument">Dokument</h2>
-      <Field
-        label={
-          isNew
-            ? "Vertrag oder Dauerrechnung"
-            : withoutFile
-              ? "Vertrag oder Dauerrechnung (vor dem Fortsetzen nötig)"
-              : "Neuer Vertrag oder Nachtrag (optional, gilt für künftige Belege)"
-        }
-        hint="Der Vertrag ersetzt bei der Miete die monatliche Rechnung (GoBD: keine Buchung ohne Beleg). Jeder Beleg verweist auf diese Datei."
-        error={error("file")}
-      >
-        {(control) => (
-          <FilePicker
-            {...control}
-            inputRef={fileRef}
-            accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,.xml"
-            required={isNew}
-            onChange={(e) => setHasFile((e.target.files?.length ?? 0) > 0)}
-          />
-        )}
-      </Field>
-      <FieldGroup label="Umsatzsteuer im Dokument">
-        {(Object.keys(NACHWEIS_LABEL) as SteuerNachweis[]).map((n) => (
-          <label key={n} className="checkbox">
-            <input type="radio" name="steuer-nachweis" checked={nachweis === n} onChange={() => chooseNachweis(n)} />
-            {NACHWEIS_LABEL[n]}
-          </label>
-        ))}
-      </FieldGroup>
-      {nachweis === "keine" && (
-        <p className="small banner banner-info" style={{ margin: 0 }}>
-          {VORSTEUER_HINWEIS} Wohnraum- und viele Gewerbemieten sind steuerfrei (§ 4 Nr. 12 UStG), Versicherungen ebenso.
-        </p>
+    <Field label="Umsatzsteuer im Dokument" className="ek-halb" hint={hinweis}>
+      {(control) => (
+        <Select {...control} name="steuerNachweis" value={nachweis} options={NACHWEISE} onChange={(wahl) => chooseNachweis(wahl as SteuerNachweis)} />
       )}
-      {kleinunternehmer && <p className="field-hint">Als Kleinunternehmer ziehst du keine Vorsteuer ab; Haben bucht den Bruttobetrag als Aufwand.</p>}
-    </section>
+    </Field>
+  );
+}
+
+/**
+ * Die Datei der Vorlage. Ist schon eine hinterlegt, nennt das Feld sie mit Link (#355): Sonst läse sich „Keine Datei
+ * gewählt“ wie ein fehlender Vertrag, und man ersetzte ihn, ohne den alten zu sehen. Eine eigene Karte daneben braucht
+ * es dafür nicht mehr
+ */
+export function VertragFeld(props: {
+  error: Fehler;
+  isNew: boolean;
+  withoutFile: boolean;
+  aktuell: { href: string; name: string; groesse: string } | null;
+  fileRef: RefObject<HTMLInputElement | null>;
+  setHasFile: (has: boolean) => void;
+}) {
+  const { error, isNew, withoutFile, aktuell, fileRef, setHasFile } = props;
+  return (
+    <Field
+      label={
+        isNew ? "Vertrag oder Dauerrechnung" : withoutFile ? "Vertrag oder Dauerrechnung (vor dem Fortsetzen nötig)" : "Neuer Vertrag oder Nachtrag (optional)"
+      }
+      className="ek-halb"
+      hint={
+        aktuell && !isNew ? (
+          <>
+            Hinterlegt: <NewTabLink href={aktuell.href}>{aktuell.name}</NewTabLink> ({aktuell.groesse}). Ein neuer gilt für künftige Belege, die angelegten
+            behalten ihre Datei.
+          </>
+        ) : withoutFile ? (
+          "Noch keine Datei: Lade den Vertrag oder die Dauerrechnung hoch, bevor du fortsetzt."
+        ) : (
+          "Ersetzt bei der Miete die monatliche Rechnung (GoBD: keine Buchung ohne Beleg)."
+        )
+      }
+      error={error("file")}
+    >
+      {(control) => (
+        <FilePicker
+          {...control}
+          inputRef={fileRef}
+          accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,.xml"
+          required={isNew}
+          onChange={(e) => setHasFile((e.target.files?.length ?? 0) > 0)}
+        />
+      )}
+    </Field>
   );
 }

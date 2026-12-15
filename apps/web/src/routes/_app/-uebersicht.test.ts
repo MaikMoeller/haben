@@ -215,11 +215,21 @@ describe("Übersicht: Hinweise in Klartext", () => {
   });
 
   it("AfA: Abschreibung ausgeschrieben, AfA in Klammern, Ziel bleibt das Anlagenverzeichnis", () => {
-    state.data.afaPending = [{ year: 2025, count: 2 }];
-    const html = render();
+    state.data.afaPending = [{ year: 2025, count: 2, vehicles: 0 }];
+    let html = render();
     expect(html).toContain("Abschreibung (AfA) 2025 buchen");
-    expect(html).toContain("Für 2 Anlagen im Anlagenverzeichnis ist sie noch nicht gebucht");
+    expect(html).toContain("Noch nicht gebucht für 2 Anlagen");
     expect(html).toContain('href="/anlagen"');
+    // Nur ein gemietetes oder geleastes Fahrzeug (#3085): Privatnutzung statt AfA
+    state.data.afaPending = [{ year: 2025, count: 0, vehicles: 1 }];
+    html = render();
+    expect(html).toContain("Privatnutzung 2025 buchen");
+    expect(html).toContain("Noch nicht gebucht für ein Fahrzeug");
+    // Beides offen: der Titel nennt beides, wie der Knopf im Anlagenverzeichnis (Review #3143)
+    state.data.afaPending = [{ year: 2025, count: 1, vehicles: 1 }];
+    html = render();
+    expect(html).toContain("AfA und Privatnutzung 2025 buchen");
+    expect(html).toContain("Noch nicht gebucht für eine Anlage und ein Fahrzeug");
   });
 });
 

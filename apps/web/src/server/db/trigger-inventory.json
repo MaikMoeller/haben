@@ -869,6 +869,13 @@
       "function": "public.haben_check_transition_company()"
     },
     {
+      "table": "public.company",
+      "name": "company_wirtschaftsjahr_lock",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER company_wirtschaftsjahr_lock BEFORE INSERT OR UPDATE ON public.company FOR EACH ROW EXECUTE FUNCTION public.haben_check_company_wirtschaftsjahr()",
+      "function": "public.haben_check_company_wirtschaftsjahr()"
+    },
+    {
       "table": "public.company_logo",
       "name": "company_logo_audit",
       "enabled": "O",
@@ -1856,6 +1863,20 @@
       "function": "public.haben_reject_truncate()"
     },
     {
+      "table": "public.input_tax_adjustments",
+      "name": "input_tax_adjustments_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER input_tax_adjustments_audit AFTER INSERT OR DELETE OR UPDATE ON public.input_tax_adjustments FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.input_tax_adjustments",
+      "name": "input_tax_adjustments_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER input_tax_adjustments_no_truncate BEFORE TRUNCATE ON public.input_tax_adjustments FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.invitations",
       "name": "invitations_audit",
       "enabled": "O",
@@ -2182,6 +2203,55 @@
       "name": "kapest_submissions_no_truncate",
       "enabled": "O",
       "definition": "CREATE TRIGGER kapest_submissions_no_truncate BEFORE TRUNCATE ON public.kapest_submissions FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
+      "table": "public.leased_vehicle_years",
+      "name": "leased_vehicle_years_append_only",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER leased_vehicle_years_append_only BEFORE DELETE OR UPDATE ON public.leased_vehicle_years FOR EACH ROW EXECUTE FUNCTION public.haben_append_only()",
+      "function": "public.haben_append_only()"
+    },
+    {
+      "table": "public.leased_vehicle_years",
+      "name": "leased_vehicle_years_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER leased_vehicle_years_audit AFTER INSERT ON public.leased_vehicle_years FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.leased_vehicle_years",
+      "name": "leased_vehicle_years_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER leased_vehicle_years_no_truncate BEFORE TRUNCATE ON public.leased_vehicle_years FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
+      "table": "public.leased_vehicle_years",
+      "name": "leased_vehicle_years_seal",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER leased_vehicle_years_seal AFTER INSERT ON public.leased_vehicle_years FOR EACH ROW EXECUTE FUNCTION public.haben_seal('leased_vehicle_years')",
+      "function": "public.haben_seal()"
+    },
+    {
+      "table": "public.leased_vehicles",
+      "name": "leased_vehicles_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER leased_vehicles_audit AFTER INSERT OR DELETE OR UPDATE ON public.leased_vehicles FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.leased_vehicles",
+      "name": "leased_vehicles_booked",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER leased_vehicles_booked BEFORE DELETE OR UPDATE ON public.leased_vehicles FOR EACH ROW EXECUTE FUNCTION public.haben_reject_booked_vehicle()",
+      "function": "public.haben_reject_booked_vehicle()"
+    },
+    {
+      "table": "public.leased_vehicles",
+      "name": "leased_vehicles_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER leased_vehicles_no_truncate BEFORE TRUNCATE ON public.leased_vehicles FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
       "function": "public.haben_reject_truncate()"
     },
     {
@@ -4435,6 +4505,14 @@
       "definitionHash": "69ca6b8acda4ff79e99e2f9268e95d9b2e238cb59a26a4381bd68ecdf8d4d7e8"
     },
     {
+      "name": "public.haben_check_company_wirtschaftsjahr()",
+      "config": ["search_path=public, pg_temp"],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "b7c4bcf54986afd81263c483b1c1839cc5f9b1a5d4290f627ec32ba640f6c679",
+      "definitionHash": "28c88e830ee821651e055a1da4077e68aaede24274f37332403373623edf0a39"
+    },
+    {
       "name": "public.haben_check_document_cancellation()",
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
@@ -4487,8 +4565,8 @@
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
       "securityDefiner": false,
-      "sourceHash": "0ab908262ab3135038aca9e4b23d7e6eb9d45ed373835771f9acf6c2f70f6d22",
-      "definitionHash": "1257cee0c75e6adc1d618e8838ce01787e24754bde6cf09dbd32ae22a7644c65"
+      "sourceHash": "b5d6bb5b2f7768e4d7dffb3c32c755863f8be7439a851ea79a4dff032e1ef000",
+      "definitionHash": "754df0f0b96f3bf7003ac96e4876747ef921d02353a7ef9e5c4979bdd6a4f15d"
     },
     {
       "name": "public.haben_check_new_zm_filing()",
@@ -4567,8 +4645,8 @@
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
       "securityDefiner": false,
-      "sourceHash": "164f9d1c221bdd779b1a89dbd2ee69f0d3a6a788264fb2ff0aab212ec8071bb6",
-      "definitionHash": "7b7e231253359a45273ec22970c05b227c236a95d39c265b27d25ec4d95bd7cb"
+      "sourceHash": "3ec0274c103583bde641fba0167a19e07c1c26b554c70fb458e7bcdef3ee486a",
+      "definitionHash": "806f4fa769a1c78ee89309c081000371f7d97d88fd0b91b1ffa678fb1b7b7cc3"
     },
     {
       "name": "public.haben_close_year()",
@@ -4615,8 +4693,8 @@
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
       "securityDefiner": false,
-      "sourceHash": "cbf76fe7b4bbd70c28f79a9cfa756a301f98fd3e789eb70ddb9bc8323f97b53f",
-      "definitionHash": "6bf286f5889f80637847dd78e0b0a6881bfe45c3f59a40a6b14a7c25cbca39b7"
+      "sourceHash": "3f25f7744feb76425a3ff7ac46b389e6529435d7b497bd4bab4791b7fe3e43ca",
+      "definitionHash": "c35fb8600342990cda05f73870215ecf127cfa54d68dbab145737c90df956d48"
     },
     {
       "name": "public.haben_counter_monotonic()",
@@ -4665,6 +4743,14 @@
       "securityDefiner": false,
       "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "definitionHash": "11658ee20ac57d102c6458e42e655c97811721b4d14740c300edbc38335779cb"
+    },
+    {
+      "name": "public.haben_doc_asset_depreciations_2(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "d8214365d1d1ced451078c1842ada343ee90692bd24d752f07fcea3a64eeb735"
     },
     {
       "name": "public.haben_doc_assets_0(rid uuid)",
@@ -4771,6 +4857,22 @@
       "definitionHash": "5cee24f31e71be23ea6fdbf2ec1bc0af5cb486703a4ee9b02b37435670a25cc5"
     },
     {
+      "name": "public.haben_doc_leased_vehicle_years_1(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "5106ad1239f61da637fd11a818ae3873226212145162728cb88a9e9e904a201f"
+    },
+    {
+      "name": "public.haben_doc_leased_vehicle_years_2(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "3184adff6df78a0e2fef746e704632a7b56f6a69d8f7cd028871f6cefe4e487e"
+    },
+    {
       "name": "public.haben_doc_pauschalen_0(rid uuid)",
       "config": [],
       "language": "sql",
@@ -4849,6 +4951,14 @@
       "securityDefiner": false,
       "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "definitionHash": "1ffbdf48f71f4ff65946d685d33e384b857ef81d4b6e3a34514ec9b446f9dc7d"
+    },
+    {
+      "name": "public.haben_doc_vat_returns_2(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "3d2ee12eef8a63e87ec15f63709f0d885fdc491a521f7862090b802a268eef8f"
     },
     {
       "name": "public.haben_external_imports_no_truncate()",
@@ -4967,8 +5077,16 @@
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
       "securityDefiner": false,
-      "sourceHash": "69af4aa011e9ab579a62cb8583ec592305a42d0e2bf4498c9ccdd27cf2d47065",
-      "definitionHash": "c97543f44403752f398955f30e3ea4256bf01a8fa93e69a182932032453d7374"
+      "sourceHash": "0a6216e33f5e67eae0f190031887fcab96cf0f023121b951cdd0fb804d5e397d",
+      "definitionHash": "8acf5c7c4b8903c004257280dd4d73c35fddfc7fc866fddd8ad5aad5acb48074"
+    },
+    {
+      "name": "public.haben_reject_booked_vehicle()",
+      "config": ["search_path=public, pg_temp"],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "2d57b88f5826c9db5e0dd126c4cdf3a176d2e96000f3feb5dd04cd0242920915",
+      "definitionHash": "414cee44623349bd844b63604a77734ac160208b7ef6b756538c42929683aef5"
     },
     {
       "name": "public.haben_reject_locked()",
@@ -5127,8 +5245,8 @@
       "config": ["IntervalStyle=postgres", "TimeZone=UTC", "bytea_output=hex", "extra_float_digits=1"],
       "language": "plpgsql",
       "securityDefiner": false,
-      "sourceHash": "9cd69120386f974595865709b07afd3594f557ecd67bba93c56b494af9894788",
-      "definitionHash": "4f83259609e8539125bb1b7f51d8a1b92e70017a764e59ed2cab4cf8a6fee3dc"
+      "sourceHash": "64ca58987127c4faba817f845fe67dac2dc4e547ad109466e931576c52c4b9df",
+      "definitionHash": "19e93f860b9193e15d288da27c063d0cc9861bed70dd21e5ccda40dfdb337055"
     },
     {
       "name": "public.haben_seal_fields(rel regclass, alias text, spec jsonb)",
@@ -5248,7 +5366,7 @@
       "language": "sql",
       "securityDefiner": false,
       "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "definitionHash": "9eafaa721e88892d1764635bc75f3c489cf5c407590b570fef0173c613dab321"
+      "definitionHash": "6fcf98c36d51902480bc0a0955bab53756f5c730fb468c6e4b8273336f0807d6"
     },
     {
       "name": "public.haben_seal_uncovered(doc jsonb, cols jsonb, teile jsonb, standard jsonb, unauswertbar text[])",
@@ -5291,12 +5409,36 @@
       "definitionHash": "595c50b7004e722932f5145ffba2a906e0c6a5260fa50dffd8d923230c892c1a"
     },
     {
+      "name": "public.haben_wirtschaftsjahr(d date)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "b3e19358f302e4407fdfc7f3fc8350b91a65dc685ca561caa71798590c5985ca",
+      "definitionHash": "fe9b0317053bed457d5b6d7fff9442c72db1b4d33a2da180272f76a428631798"
+    },
+    {
+      "name": "public.haben_wirtschaftsjahr_beginn()",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "9c58f5226358dcc17adacebb20a0112dea93f4af0eb0169b12e0c6463efe6738",
+      "definitionHash": "5012fb95f5edda84cce6800877ef46f292f16ba0cdf0919314af6dc5206581c3"
+    },
+    {
+      "name": "public.haben_wirtschaftsjahr_von(y integer)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "936ed79deef7d15d3568f9b77fa416fdd2305d8ecf4c2b7d1caf16596018e687",
+      "definitionHash": "77dccb14e799a8a6610394760266da5d0ec11d2a0aea2c95f422f2c60c92bf86"
+    },
+    {
       "name": "public.haben_year_digest(y integer, OUT entries integer, OUT digest text)",
       "config": [],
       "language": "sql",
       "securityDefiner": false,
-      "sourceHash": "88314bfb98aa3943e6a52f822077e51a080b353c9f1569a25b43ce16fd538ec5",
-      "definitionHash": "ff547426053244fabee4f51bfb81c8557295ee7d0e886176db96c613efa197c3"
+      "sourceHash": "dd7652d77650fca7b976da5364f49d362b2e9d24fb82796766c22732e32772f4",
+      "definitionHash": "c28920fe9896615024cd1be9170ccc97ba2835e474c86b64507f7d124ea3e659"
     }
   ],
   "sealedTables": [
@@ -5316,6 +5458,8 @@
     "public.invoices",
     "public.journal_entries",
     "public.journal_lines",
+    "public.leased_vehicle_years",
+    "public.leased_vehicles",
     "public.pauschalen",
     "public.payslip_cancellations",
     "public.payslips",
@@ -5415,6 +5559,12 @@
     { "table": "public.journal_lines", "column": "credit", "expression": "0" },
     { "table": "public.journal_lines", "column": "debit", "expression": "0" },
     { "table": "public.journal_lines", "column": "id", "expression": "gen_random_uuid()" },
+    { "table": "public.leased_vehicle_years", "column": "created_at", "expression": "now()" },
+    { "table": "public.leased_vehicle_years", "column": "id", "expression": "gen_random_uuid()" },
+    { "table": "public.leased_vehicles", "column": "created_at", "expression": "now()" },
+    { "table": "public.leased_vehicles", "column": "id", "expression": "gen_random_uuid()" },
+    { "table": "public.leased_vehicles", "column": "note", "expression": "''::text" },
+    { "table": "public.leased_vehicles", "column": "updated_at", "expression": "now()" },
     { "table": "public.pauschalen", "column": "created_at", "expression": "now()" },
     { "table": "public.pauschalen", "column": "id", "expression": "gen_random_uuid()" },
     { "table": "public.payslip_cancellations", "column": "created_at", "expression": "now()" },

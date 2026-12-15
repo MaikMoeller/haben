@@ -33,6 +33,8 @@ const ANSWER: Extraction = {
   istGutschrift: false,
   betraege: [{ steuersatz: "19", netto: "32.40", steuer: "6.16", vorzeichen: null }],
   brutto: "38.56",
+  // Eine Rechnung ohne Vorauszahlungen; das Schema setzt das Feld seit #3005 auf null
+  abrechnung: null,
   kategorie: "edv",
   // Der Beleg nennt keinen Reverse-Charge-Hinweis
   reverseCharge: null,
@@ -41,6 +43,11 @@ const ANSWER: Extraction = {
   hinweis: null,
   // Eine Rechnung, keine Beilage (#2353); das Schema setzt das Feld ohne Angabe auf false
   keinBeleg: false,
+  // Die Rechnung kündigt keine Zahlung an und nennt keine Vertragsnummer; so setzt das Schema beide Felder (#3007)
+  kuenftigeForderung: false,
+  // Kein Abschlag, sondern eine abgerechnete Leistung; das Schema setzt das Feld ohne Angabe auf false (#3011)
+  abschlagszahlung: false,
+  vertragsnummer: [],
 };
 
 type OpenAiConfig = Extract<ExtractionConfig, { provider: "openai-compatible" }>;
@@ -421,6 +428,17 @@ describe("Antwort ohne strukturierte Ausgabe lesen", () => {
 
   it("lehnt einen unbekannten Steuersatz ab", () => {
     expect(() => parseExtraction(JSON.stringify({ ...ANSWER, betraege: [{ steuersatz: 16, netto: "1", steuer: "0.16" }] }))).toThrow(/Belegschema/);
+  });
+
+  // #3007: Eine Antwort, die vor der Beleg-Einordnung gültig war, bleibt gültig und gilt als Beleg
+  it("nimmt eine Antwort ohne die Felder zum Belegcharakter an", () => {
+    const { keinBeleg: _keinBeleg, kuenftigeForderung: _kuenftig, abschlagszahlung: _abschlag, vertragsnummer: _vertrag, ...withoutEinordnung } = ANSWER;
+    const parsed = parseExtraction(JSON.stringify(withoutEinordnung));
+    expect(parsed.keinBeleg).toBe(false);
+    expect(parsed.kuenftigeForderung).toBe(false);
+    expect(parsed.abschlagszahlung).toBe(false);
+    expect(parsed.vertragsnummer).toEqual([]);
+    expect(parsed).toEqual(ANSWER);
   });
 
   // Zweites TDD-Review PR #363: Eine Antwort, die vor der Erkennung eigener Rechnungen gültig war, bleibt gültig

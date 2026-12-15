@@ -121,7 +121,7 @@ Unter **Einstellungen › Bereiche** öffnet „Fragen erneut durchgehen“ die 
 
 Unter **Einstellungen › Bereiche** stehen die Menüpunkte in denselben Gruppen wie in der Navigation, darunter die Funktionen ohne Menüpunkt. Mit einem Haken blendest du jeden einzeln ein oder aus, mit dem Haken der Gruppe alle auf einmal; ist nur ein Teil ausgeblendet, steht er halb. Im Einrichtungsassistenten blendet „Nein“ die Menüpunkte der Frage aus, „Ja“ zeigt sie, „Weiß ich noch nicht“ lässt sie, wie sie sind.
 
-- **Menüpunkte:** Haben nimmt sie aus Navigation und [Schnellsuche](suche.md). Mit den Auftragsbestätigungen fallen auch die Knöpfe zur Auftragsbestätigung am Angebot weg, mit den Lieferscheinen der Knopf „Lieferschein anlegen“ an der Auftragsbestätigung und, solange es noch keinen Lieferschein gibt, die Karte „Lieferscheine“ an Auftragsbestätigung und Angebot, mit den Zeiteinträgen der Knopf „Zeiteinträge“ am Kontakt, mit den Textbausteinen der Link in den Firmendaten.
+- **Menüpunkte:** Haben nimmt sie aus Navigation und [Schnellsuche](suche.md). Mit den Auftragsbestätigungen fallen auch die Knöpfe zur Auftragsbestätigung am Angebot weg, mit den Lieferscheinen der Knopf „Lieferschein anlegen“ an Auftragsbestätigung und Rechnung und, solange es noch keinen Lieferschein gibt, die Karte „Lieferscheine“ an Auftragsbestätigung, Rechnung und Angebot, mit den Zeiteinträgen der Knopf „Zeiteinträge“ am Kontakt, mit den Textbausteinen der Link in den Firmendaten.
 - **Rechnungen schreiben:** Die Knöpfe zum Schreiben, Abrechnen und Kopieren entfallen. Wiederkehrende Rechnungen, Storno, Korrektur, Ersatzrechnung und das Hochladen von Ausgangsrechnungen bleiben verfügbar.
 - **Mahnwesen:** Haben blendet den Reiter und die Einstiege zum Mahnen aus. Überfällige Rechnungen führen von der Übersicht zur Rechnungsliste.
 
@@ -247,7 +247,7 @@ Die Rechtsform bestimmt, wohin Geld zwischen dem Unternehmen und dir gebucht wir
 | Beleg aus eigenem Geld bezahlt | „Privat bezahlt (Privateinlage)“ | „Privat bezahlt (Privateinlage)“, mit Gesellschafter | „Vom Gesellschafter ausgelegt (Verrechnungskonto)“ |
 | Bank ohne Rechnung oder Beleg | „Privat (Entnahme oder Einlage)“ | „Privat (Entnahme oder Einlage)“ mit Gesellschafter | „Gesellschafter (Verrechnungskonto)“ |
 | Kasse | „Einlage“ und „Entnahme“ | „Einlage“ und „Entnahme“ mit Gesellschafter | „Vom Gesellschafter“ und „An den Gesellschafter“ |
-| Privatanteile, Kfz-Privatnutzung | ja | ja | nein |
+| Privatanteile, Privatnutzung von Firmenwagen und Fahrrädern | ja | ja | nein |
 | [Pauschalen](pauschalen.md), Spende | ja | nein | nein |
 | Anlage EÜR | bis zum Bilanzbeginn | ja, Abgabe in Mein ELSTER | nein |
 | [Feststellung](jahreserklaerung.md#feststellung-für-die-gbr): Gewinnanteile je Gesellschafter | nein | ja | nein |
@@ -364,14 +364,14 @@ Was zum Gesamtumsatz zählt ([§ 19 Abs. 2 UStG](https://www.gesetze-im-internet
 
 Nimmst du in den Firmendaten den Haken heraus, fragt Haben nach **Regelbesteuerung ab**; vorgeschlagen ist der 1. Januar des laufenden Jahres. Bis zum Vortag bleibt es beim Kleinunternehmer; leer gilt die Regelbesteuerung ab dem Tag des Speicherns. Die EÜR nimmt den Stand am Ende jedes Monats, Voranmeldung und Fristen den am Ende ihres Zeitraums: Mit einem Tag mitten darin gilt dort schon der ganze Monat oder das ganze Quartal als Regelbesteuerung. Eine Leistung aus einem Jahr vor dem Wechsel rechnest du auch danach nach § 19 UStG ohne Umsatzsteuer ab, ohne Rückfrage zur Umsatzgrenze ([Umsatzsteuer der Rechnung](rechnungen-umsatzsteuer.md#sonderfälle-was-du-prüfst-und-wo-es-gemeldet-wird)).
 
-Belege, die vorher ohne Vorsteuerabzug gebucht wurden, bleiben so. Belege aus der Zeit davor, die du erst danach buchst, bucht Haben mit Vorsteuer; setze dort **Abziehbare Vorsteuer in %** auf 0 ([Anteiliger Vorsteuerabzug](belege.md#anteiliger-vorsteuerabzug)).
+Belege, die vorher ohne Vorsteuerabzug gebucht wurden, bleiben so. Belege aus der Zeit davor, die du erst danach buchst, bucht Haben mit Vorsteuer; setze dort **Abziehbare Vorsteuer in %** auf 0 ([Anteiliger Vorsteuerabzug](belege.md#anteiliger-vorsteuerabzug)). Bei offenen Belegen, die du beim Umzug übernimmst, setzt Haben den Anteil selbst nach dem Stand am Tag der Leistung ([Wie gebucht wird](umzug.md#wie-gebucht-wird)).
 
 Hast du ein Wirtschaftsgut vor dem Wechsel bekommen oder bezahlt und nutzt es danach, etwa einen Firmenwagen, kann dir ab dem Wechsel ein Teil der Vorsteuer darauf zustehen ([§ 15a Abs. 1 und 5 UStG](https://www.gesetze-im-internet.de/ustg_1980/__15a.html), UStAE 15.1 Abs. 5 Satz 4 und 15.3 Abs. 2 Satz 2):
 
 - nur, wenn sie 1.000 € übersteigt ([§ 44 Abs. 1 UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__44.html)),
 - für den Rest von fünf Jahren ab der ersten Nutzung, bei Grundstücken und Gebäuden zehn, bei kürzerer Nutzungsdauer entsprechend weniger.
 
-Haben rechnet und meldet das nicht, weder in der Umsatzsteuererklärung noch in der Voranmeldung (Kz 64, [§ 44 Abs. 3 UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__44.html)); trage es auch nicht als **Abziehbare Vorsteuer in %** am Beleg ein, sondern kläre es mit der Steuerberatung.
+Haben rechnet das nicht. Lass es von der Steuerberatung rechnen und trag die Beträge in der [Umsatzsteuererklärung](jahreserklaerung.md#berichtigung-nach--15a) ein, bei größeren Beträgen auch in der [Voranmeldung](umsatzsteuer.md#berichtigung-nach--15a-kz-64) (Kz 64); nicht als **Abziehbare Vorsteuer in %** am Beleg.
 
 Den Tag bei **Regelbesteuerung ab** kannst du später nachtragen oder berichtigen, auch ohne erneuten Wechsel, aber nicht mehr entfernen. Haben lehnt ihn ab, wenn
 
@@ -445,7 +445,7 @@ Umstellen kannst du also nur zum Jahreswechsel, bevor im neuen Jahr die erste Bu
 
 - **Umbuchungen in ein späteres Jahr** (Vorsteuer und § 13b einer Leistung im neuen Jahr, [Vorsteuer (Kz 66)](umsatzsteuer.md#vorsteuer-kz-66)) bucht Haben erst an ihrem Tag. Wer im Dezember die Rechnung einer Jahreslizenz für das Folgejahr bucht, kann im Januar Kontenrahmen und Versteuerung noch umstellen.
 - **Kleinunternehmer einschalten** geht erst für ein Jahr, in das keine Vorsteuer mehr wartet, denn als Kleinunternehmer entfiele ihr Abzug ([§ 15 Abs. 2 Satz 1 Nr. 1](https://www.gesetze-im-internet.de/ustg_1980/__15.html) mit [§ 19 Abs. 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html), UStAE 15.1 Abs. 6); die Meldung nennt die Belege. Storniere sie und erfasse sie neu mit **Abziehbare Vorsteuer in %** 0 ([Anteiliger Vorsteuerabzug](belege.md#anteiliger-vorsteuerabzug)), solange der Zeitraum ihrer Buchung nicht gemeldet ist.
-- **Schon abgezogene Vorsteuer** ist beim Übergang zum Kleinunternehmer nach § 15a UStG zu berichtigen, soweit die Bagatellgrenzen des § 44 UStDV überschritten sind (UStAE 15.1 Abs. 6 Satz 2). Das rechnet Haben nicht; kläre es mit der Steuerberatung.
+- **Schon abgezogene Vorsteuer** ist beim Übergang zum Kleinunternehmer nach § 15a UStG zu berichtigen, soweit die Bagatellgrenzen des § 44 UStDV überschritten sind (UStAE 15.1 Abs. 6 Satz 2). Das rechnet Haben nicht, und für ein Jahr als Kleinunternehmer übermittelt Haben keine Umsatzsteuererklärung ([Umsatzsteuererklärung](jahreserklaerung.md#umsatzsteuererklärung)); kläre mit der Steuerberatung, wie die Berichtigung zum Finanzamt kommt.
 
 Ins Vorjahr buchen geht nach einem Wechsel nur noch, wo es nicht von der Einstellung abhängt:
 

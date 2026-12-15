@@ -1,4 +1,5 @@
 import { EUER_IAB_KORREKTUREN, euerVorzeichenMeldungen } from "@haben/elster";
+import { offeneAfaText } from "../../../lib/offene-afa.ts";
 import { arbeitszimmerIssues } from "./arbeitszimmer-hinweise.ts";
 import type { EuerYear, Issue, IssueOptions } from "./typen.ts";
 
@@ -8,10 +9,10 @@ export function euerIssues(data: EuerYear, { vermerkt = false }: IssueOptions = 
   for (const text of data.ustUmgliederung) issues.push({ tone: "hinweis", text, link: "/bank" });
   // Rückfall: bliebe danach ein negativer Betrag übrig, lehnt ERiC beim Senden ab (#708)
   for (const text of euerVorzeichenMeldungen(data.figures, data.year)) issues.push({ tone: "fehler", text, link: "/bank" });
-  if (data.pendingAssets > 0) {
+  if (data.pendingAssets + data.pendingVehicles > 0) {
     issues.push({
       tone: "fehler",
-      text: `Für ${data.pendingAssets === 1 ? "eine Anlage" : `${data.pendingAssets} Anlagen`} ist die AfA bzw. Privatnutzung des Jahres noch nicht gebucht; Entnahmen und Anlagenverzeichnis wären unvollständig.`,
+      text: `Für ${offeneAfaText({ anlagen: data.pendingAssets, fahrzeuge: data.pendingVehicles })} ist die AfA bzw. Privatnutzung des Jahres noch nicht gebucht; Entnahmen und Anlagenverzeichnis wären unvollständig.`,
       link: "/anlagen",
     });
   }

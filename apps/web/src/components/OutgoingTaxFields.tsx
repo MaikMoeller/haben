@@ -116,24 +116,19 @@ export function OutgoingTaxFields(props: TaxFieldsProps) {
     kleinunternehmerAmLeistungstag,
     disabled = false,
     error,
-    reasonError,
     describedBy,
     onTreatmentChange,
     onDetailsChange,
     onReasonChange,
   } = props;
   const values = details ?? EMPTY_DETAILS;
-  const canonicalNote =
-    treatment === "steuerfrei"
-      ? section4Note(values.exemption)
-      : treatment === "steuerfrei_vorsteuer"
-        ? (VORSTEUER_BEFREIUNGEN.find((b) => b.note === exemptionReason)?.note ?? null)
-        : null;
-  const exempt = treatment === "steuerfrei" || treatment === "steuerfrei_vorsteuer";
   const foreign = treatment === "reverse_charge" || treatment === "drittland" || treatment === "eu_sonstige";
-  const problems = disabled ? [] : outgoingTaxIssues(treatment, details, kleinunternehmer, kleinunternehmerAmLeistungstag);
   // Passt die Behandlung nicht zur Firma (alter Entwurf), zeigt das schon das geschlossene Feld: als Fehler direkt darunter
   const fieldError = error ?? (disabled ? undefined : exclusionReason(treatment, kleinunternehmer, kleinunternehmerAmLeistungstag));
+  const problemsId = useId();
+  const problems = disabled
+    ? []
+    : outgoingTaxIssues(treatment, details, kleinunternehmer, kleinunternehmerAmLeistungstag).filter((problem) => problem !== fieldError);
   const update = (patch: Partial<OutgoingTaxDetails>) => onDetailsChange({ ...values, ...patch });
   const detailsProps = { values, disabled, update };
 
@@ -149,8 +144,10 @@ export function OutgoingTaxFields(props: TaxFieldsProps) {
       <Field
         label="Umsatzsteuer"
         hint={treatmentHint(treatment, kleinunternehmer, kleinunternehmerAmLeistungstag)}
+        announceHint
+        announceError="polite"
         error={fieldError}
-        describedBy={describedBy}
+        describedBy={problems.length ? [problemsId, describedBy].filter(Boolean).join(" ") : describedBy}
       >
         {(control) => (
           <Select
@@ -166,35 +163,50 @@ export function OutgoingTaxFields(props: TaxFieldsProps) {
       {treatment === "steuerfrei" && <ExemptionFields {...detailsProps} kleinunternehmer={kleinunternehmer} onReasonChange={onReasonChange} />}
       {treatment === "steuerfrei_vorsteuer" && <VorsteuerBefreiungField {...detailsProps} exemptionReason={exemptionReason} onReasonChange={onReasonChange} />}
       {foreign && <ForeignTaxFields {...detailsProps} treatment={treatment} kleinunternehmer={kleinunternehmer} />}
-      {TAX_TREATMENTS[treatment].note !== null && (
-        <Field
-          label={exempt ? "Hinweis zur Steuerbefreiung" : "Hinweis zur Umsatzsteuer (optional)"}
-          hint={canonicalNote ? "Aus der zugeordneten Vorschrift; steht auf dem Beleg." : undefined}
-          error={reasonError}
-        >
-          {(control) => (
-            <input
-              {...control}
-              value={canonicalNote ?? exemptionReason}
-              onChange={(event) => onReasonChange(event.target.value)}
-              maxLength={300}
-              placeholder={TAX_TREATMENTS[treatment].note ?? ""}
-              readOnly={disabled || Boolean(canonicalNote)}
-              required={exempt}
-            />
-          )}
-        </Field>
-      )}
+      <TaxNoteField {...props} />
       <AssetDisposalField {...detailsProps} />
       {treatment === "steuerfrei" && <TurnoverFields {...detailsProps} />}
-      {problems
-        .filter((problem) => problem !== fieldError)
-        .map((problem) => (
+      {/* Auch der Leistungsort kann die Meldungen beim Tippen ändern. Wie beim Hinweis die laufende Ansage nicht unterbrechen. */}
+      <div id={problemsId} className="stack field-errors" aria-live="polite">
+        {problems.map((problem) => (
           <p key={problem} className="field-error" style={{ margin: 0 }}>
             {problem}
           </p>
         ))}
+      </div>
     </div>
+  );
+}
+
+/** Bei einer zugeordneten Vorschrift steht der vorgegebene Hinweis auf dem Beleg. */
+function TaxNoteField({ treatment, details, exemptionReason, disabled, reasonError, onReasonChange }: TaxFieldsProps) {
+  const note = TAX_TREATMENTS[treatment].note;
+  if (note === null) return null;
+  const canonicalNote =
+    treatment === "steuerfrei"
+      ? section4Note(details?.exemption ?? null)
+      : treatment === "steuerfrei_vorsteuer"
+        ? (VORSTEUER_BEFREIUNGEN.find((b) => b.note === exemptionReason)?.note ?? null)
+        : null;
+  const exempt = treatment === "steuerfrei" || treatment === "steuerfrei_vorsteuer";
+  return (
+    <Field
+      label={exempt ? "Hinweis zur Steuerbefreiung" : "Hinweis zur Umsatzsteuer (optional)"}
+      hint={canonicalNote ? "Aus der zugeordneten Vorschrift; steht auf dem Beleg." : undefined}
+      error={reasonError}
+    >
+      {(control) => (
+        <input
+          {...control}
+          value={canonicalNote ?? exemptionReason}
+          onChange={(event) => onReasonChange(event.target.value)}
+          maxLength={300}
+          placeholder={note}
+          readOnly={disabled || Boolean(canonicalNote)}
+          required={exempt}
+        />
+      )}
+    </Field>
   );
 }
 
@@ -289,9 +301,10 @@ export function ForeignTaxFields({
 
 /**
  * Verkauf einer Anlage (#2022): bucht auf die Verkaufskonten, zählt in der EÜR in Zeile 19 und im Gesamtumsatz nicht
- * (§ 19 Abs. 2 Satz 2 UStG). Sichtbar bei den Steuerangaben, weil es Buchung und EÜR jeder Rechnung betrifft.
+ * (§ 19 Abs. 2 Satz 2 UStG). Sichtbar bei den Steuerangaben, weil es Buchung und EÜR jeder Rechnung betrifft; auch beim
+ * Übernehmen einer Fremdrechnung (#2873).
  */
-function AssetDisposalField({ values, disabled, update }: DetailsProps) {
+export function AssetDisposalField({ values, disabled, update }: DetailsProps) {
   return (
     <Field
       label="Verkauf aus dem Anlagevermögen"

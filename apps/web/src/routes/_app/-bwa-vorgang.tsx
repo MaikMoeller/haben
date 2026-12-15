@@ -5,10 +5,20 @@ import type { BwaVorgang } from "../../server/modules/auswertungen/index.ts";
 
 /**
  * Wohin ein Vorgang der BWA führt: zur Rechnung oder zum Beleg (vorgangZumBeleg, wie Journal und Bankabgleich, #2270), ein
- * Anteil aus dem Anlagenverzeichnis ohne eigene Buchung zur Anlage, sonst (Lohn- und Umsatzsteuerzahlungen, gebuchte AfA)
- * zur Buchung im Kontenblatt, an ihrem Tag und dort markiert (#1635). Ohne Konto oder ohne Recht auf die Seite nur die Herkunft.
+ * Anteil aus dem Anlagenverzeichnis ohne eigene Buchung zur Anlage bzw. zum gemieteten oder geleasten Fahrzeug (#3085),
+ * sonst (Lohn- und Umsatzsteuerzahlungen, gebuchte AfA und Privatnutzung) zur Buchung im Kontenblatt, an ihrem Tag und dort
+ * markiert (#1635). Ohne Konto oder ohne Recht auf die Seite nur die Herkunft.
  */
 export function BwaVorgangLink({ v, rolle }: { v: BwaVorgang; rolle: string }) {
+  if (v.anlage?.ausPlan && v.anlage.fahrzeug) {
+    const text = `Fahrzeug ${v.text}`;
+    if (!siehtSeite(rolle, `/anlagen/fahrzeuge/${v.anlage.id}`)) return <>{text}</>;
+    return (
+      <Link to="/anlagen/fahrzeuge/$id" params={{ id: v.anlage.id }}>
+        {text}
+      </Link>
+    );
+  }
   if (v.anlage?.ausPlan) {
     const text = `Anlage ${v.text}`;
     if (!siehtSeite(rolle, `/anlagen/${v.anlage.id}`)) return <>{text}</>;

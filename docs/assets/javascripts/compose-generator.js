@@ -181,6 +181,7 @@ export const envBlocks = (cfg) => [
     ],
   },
   { titel: "Single Sign-on", variablen: oidcVariables(cfg) },
+  { titel: "Einrichtungscode (leer heißt: Haben erzeugt bei jedem Start einen neuen)", variablen: [["HABEN_SETUP_CODE", ""]] },
 ];
 
 /** @param {Config} cfg */

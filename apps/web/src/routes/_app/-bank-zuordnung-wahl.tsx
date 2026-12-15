@@ -3,7 +3,17 @@ import { Link } from "@tanstack/react-router";
 import { Field } from "../../components/Field.tsx";
 import { AUFLADUNG_OPTION } from "../../components/KategorieFelder.tsx";
 import { ueberzahlungOption } from "../../components/UeberzahlungFelder.tsx";
-import { DARLEHEN_OPTION, DIRECT_HINT, type Data, type Detail, type DirectChoice, KATEGORIE_OPTION, STEUER_OPTION, itemLabel } from "./-bank-daten.ts";
+import {
+  DARLEHEN_OPTION,
+  DIRECT_HINT,
+  type Data,
+  type Detail,
+  type DirectChoice,
+  KATEGORIE_OPTION,
+  STEUER_OPTION,
+  UST_VORANMELDUNG_HINT,
+  itemLabel,
+} from "./-bank-daten.ts";
 
 type Candidate = Detail["candidates"][number];
 
@@ -71,6 +81,12 @@ export function BuchungsartWahl({
       hint={
         <>
           {DIRECT_HINT}
+          {value === "ustVorauszahlung" && (
+            <>
+              <br />
+              {UST_VORANMELDUNG_HINT}
+            </>
+          )}
           {ausgabe && value !== "kategorie" && value !== "aufladung" && value !== "ueberzahlung" && (
             <>
               <br />
@@ -79,6 +95,7 @@ export function BuchungsartWahl({
           )}
         </>
       }
+      announceHint
     >
       {(control) => (
         <select {...control} value={value} onChange={(e) => onChange(e.target.value as DirectChoice)}>

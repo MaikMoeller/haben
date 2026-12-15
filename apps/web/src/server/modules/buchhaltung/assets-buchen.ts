@@ -13,25 +13,31 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { loadCostCenterCodes, type CostCenterCodes } from "../kostenstellen/index.ts";
-import { type Asset, AssetUserError, canBookYear, kleinunternehmerInYear, yearPlan } from "./assets.ts";
+import { kleinunternehmerByYear, kleinunternehmerInYear } from "./asset-kleinunternehmer.ts";
+import { type Asset, AssetUserError, canBookYear, yearPlan } from "./assets.ts";
 import { stapelOpeningCovering } from "./eroeffnung.ts";
 import { iabHerabsetzungen } from "./iab.ts";
+import { bookVehicleYear, vehiclesTodo } from "./leased-vehicles-buchen.ts";
 import { openBooks, post } from "./ledger.ts";
 
 /*
  * Buchen der Abschreibungen eines Jahres (assets.ts hält Anlagen und Plan): AfA, Abgang, Eröffnung übernommener
- * Anlagen, Privatnutzung und Entnahme, festgeschrieben.
+ * Anlagen, Privatnutzung und Entnahme, festgeschrieben; im selben Lauf die Privatnutzung gemieteter und geleaster
+ * Fahrzeuge (leased-vehicles-buchen.ts).
  */
 
 type Books = Awaited<ReturnType<typeof openBooks>>;
 type YearPlan = ReturnType<typeof yearPlan>;
 
-/** Was im Jahr zu buchen ist; fehlen frühere Jahre, bricht es mit ihrer Liste ab */
+/**
+ * Was im Jahr zu buchen ist, und Anlagen mit ungebuchten früheren Jahren (für die Meldung). Auch frühere Jahre mit ihrem
+ * Kleinunternehmer-Status: Beim Fahrrad hängt allein an der Umsatzsteuer, ob dort etwas zu buchen war (#530).
+ */
 function todoOfYear(
   assets: Asset[],
   done: Set<string>,
   year: number,
-  kleinunternehmer: Awaited<ReturnType<typeof kleinunternehmerInYear>>,
+  kleinunternehmer: Awaited<ReturnType<typeof kleinunternehmerByYear>>,
   tax: boolean,
   minderungen: Map<string, number>,
 ) {
@@ -41,19 +47,21 @@ function todoOfYear(
     const minderung = minderungen.get(asset.id) ?? 0;
     const start = Number((asset.openingDate ?? asset.acquisitionDate).slice(0, 4));
     const earlier: number[] = [];
-    for (let y = start; y < year; y++) if (yearPlan(asset, y, undefined, tax, minderung).hasWork && !done.has(`${asset.id}|${y}`)) earlier.push(y);
+    for (let y = start; y < year; y++) if (yearPlan(asset, y, kleinunternehmer(y), tax, minderung).hasWork && !done.has(`${asset.id}|${y}`)) earlier.push(y);
     if (earlier.length > 0) missing.push(`${asset.name} (${earlier.join(", ")})`);
-    const plan = yearPlan(asset, year, kleinunternehmer, tax, minderung);
+    const plan = yearPlan(asset, year, kleinunternehmer(year), tax, minderung);
     if (plan.hasWork && !done.has(`${asset.id}|${year}`)) todo.push({ asset, plan });
   }
-  if (missing.length > 0) throw new AssetUserError(`Zuerst die AfA früherer Jahre buchen: ${missing.join("; ")}.`);
-  if (todo.length === 0) throw new AssetUserError(`Für ${year} ist keine AfA (mehr) zu buchen.`);
-  return todo;
+  return { missing, todo };
 }
 
-/** Eröffnungsbuchung einer übernommenen Anlage bei ihrer ersten AfA (Anlagekonto an Saldenvortrag) */
+/**
+ * Eröffnungsbuchung einer übernommenen Anlage bei ihrer ersten AfA (Anlagekonto an Saldenvortrag). Mit Restbuchwert 0 €
+ * (voll abgeschrieben, weiter privat genutzt) gibt es nichts zu eröffnen: Eine Buchung ohne Zeilen lehnt die
+ * Festschreibung ab. Als gebucht gilt die Anlage dann über ihre erste AfA-Zeile.
+ */
 async function bookOpening(tx: Tx, books: Books, asset: Asset): Promise<void> {
-  if (!asset.openingDate || asset.openingEntryId) return;
+  if (!asset.openingDate || asset.openingEntryId || !asset.openingBookValue) return;
   const kr = books.kontenrahmen;
   // Steht die Anlage schon in der Eröffnung aus dem DATEV-Stapel, verweist sie darauf statt noch einmal zu buchen
   const covering = await stapelOpeningCovering(tx, asset.acquisitionDate);
@@ -117,17 +125,22 @@ async function bookDepreciationRow(tx: Tx, books: Books, asset: Asset, row: Sche
   });
 }
 
-/** Privatnutzung: je Monat eine Entnahme zum Monatsende; die Id der ersten Buchung oder null */
+/**
+ * Privatnutzung: je Monat eine Entnahme zum Monatsende; die Id der ersten Buchung oder null. Ein Fahrrad hat als
+ * Kleinunternehmer weder Entnahme noch Umsatzsteuer, dann gibt es im Monat nichts zu buchen (#530).
+ */
 async function bookPrivateUse(tx: Tx, books: Books, asset: Asset, privateUse: NonNullable<YearPlan["privateUse"]>, year: number) {
   let first: string | null = null;
   for (const [index, month] of privateUse.months.entries()) {
+    const lines = privateUsePosting(privateUse.byMonth[index]!, books.kontenrahmen);
+    if (lines.length === 0) continue;
     const end = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
     const useId = await post(tx, books, {
       date: end,
       description: `Privatnutzung ${String(month).padStart(2, "0")}/${year} · ${asset.name}`,
       sourceType: "asset",
       sourceId: asset.id,
-      lines: privateUsePosting(privateUse.byMonth[index]!, books.kontenrahmen),
+      lines,
     });
     first ??= useId;
   }
@@ -168,10 +181,10 @@ async function bookAssetYear(tx: Tx, books: Books, asset: Asset, plan: YearPlan,
 /**
  * Bucht die Abschreibungen eines Jahres für alle Anlagen, festgeschrieben: AfA an Anlagekonto,
  * beim Abgang zusätzlich Restbuchwert an Anlagekonto. Übernommene Anlagen bekommen bei der
- * ersten Buchung ihre Eröffnungsbuchung (Anlagekonto an Saldenvortrag). Frühere Jahre müssen
- * zuerst gebucht sein.
+ * ersten Buchung ihre Eröffnungsbuchung (Anlagekonto an Saldenvortrag). Dazu die Privatnutzung
+ * gemieteter und geleaster Fahrzeuge. Frühere Jahre müssen zuerst gebucht sein.
  */
-export async function bookDepreciation(actor: string, year: number, today: string): Promise<{ booked: number }> {
+export async function bookDepreciation(actor: string, year: number, today: string): Promise<{ booked: number; vehicles: number }> {
   if (!canBookYear(year, today)) throw new AssetUserError(`Die AfA für ${year} lässt sich ab dem 1. Dezember ${year} buchen.`);
   return withActor(actor, async (tx) => {
     const assets = await tx.select().from(schema.assets).orderBy(asc(schema.assets.acquisitionDate)).for("update");
@@ -188,7 +201,7 @@ export async function bookDepreciation(actor: string, year: number, today: strin
           )
       : [];
     const done = new Set(rows.map((r) => `${r.assetId}|${r.year}`));
-    const kleinunternehmer = await kleinunternehmerInYear(year);
+    const kleinunternehmer = await kleinunternehmerByYear(tx);
     const tax = !nutztHandelsplan(books.rechtsform);
     const minderungen = tax
       ? await iabHerabsetzungen(
@@ -196,7 +209,18 @@ export async function bookDepreciation(actor: string, year: number, today: strin
           tx,
         )
       : new Map<string, number>();
-    const todo = todoOfYear(assets, done, year, kleinunternehmer, tax, minderungen);
+    const { missing, todo } = todoOfYear(assets, done, year, kleinunternehmer, tax, minderungen);
+    const vehicles = await vehiclesTodo(tx, year, kleinunternehmer(year));
+    missing.push(...vehicles.missing);
+    // Ein Fahrzeug aus der Zeit vor Haben braucht „In Haben ab“ statt früherer Jahre (#3085)
+    const vorHaben =
+      vehicles.missing.length > 0
+        ? " Lief ein Leasing schon vor deinem ersten Jahr in Haben oder hast du seine Privatnutzung bisher von Hand gebucht, trag beim Fahrzeug „In Haben ab“ ein."
+        : "";
+    // Benannt wie der Knopf: ein gemietetes oder geleastes Fahrzeug hat keine AfA
+    const was = vehicles.missing.length === 0 ? "die AfA" : vehicles.missing.length === missing.length ? "die Privatnutzung" : "AfA und Privatnutzung";
+    if (missing.length > 0) throw new AssetUserError(`Zuerst ${was} früherer Jahre buchen: ${missing.join("; ")}.${vorHaben}`);
+    if (todo.length === 0 && vehicles.todo.length === 0) throw new AssetUserError(`Für ${year} ist keine AfA (mehr) zu buchen.`);
     // Ab der ersten Buchung sperrt diese Transaktion die Audit-Kette. Stammdatenänderungen nehmen zuerst die Kostenstelle.
     const ids = [...new Set(todo.flatMap(({ asset }) => [asset.kost1Id, asset.kost2Id].filter((id) => id !== null)))];
     if (ids.length > 0) {
@@ -204,7 +228,8 @@ export async function bookDepreciation(actor: string, year: number, today: strin
       await tx.select({ id: k.id }).from(k).where(inArray(k.id, ids)).orderBy(asc(k.id)).for("share");
     }
     for (const { asset, plan } of todo) await bookAssetYear(tx, books, asset, plan, year);
-    return { booked: todo.length };
+    for (const { vehicle, use } of vehicles.todo) await bookVehicleYear(tx, books, vehicle, use, year);
+    return { booked: todo.length, vehicles: vehicles.todo.length };
   });
 }
 

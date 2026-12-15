@@ -142,8 +142,6 @@ function FontUpload() {
   const [license, setLicense] = useState(false);
   // Neuer key leert die Dateiauswahl samt Anzeige nach dem Speichern
   const [saved, setSaved] = useState(0);
-  const licenseHint = useId();
-  const licenseError = useId();
   const { form, error, check } = useSubmitCheck({
     file: files.length > 0 ? null : "Wähle mindestens eine Schriftdatei.",
     license: license ? null : "Bestätige die Lizenz, sonst lädt Haben die Schriften nicht hoch.",
@@ -169,7 +167,6 @@ function FontUpload() {
     setNotice(uploadNotice(fonts, failed));
   };
 
-  const licenseMessage = error("license");
   return (
     <form
       ref={form}
@@ -202,26 +199,7 @@ function FontUpload() {
           )}
         </Field>
       </div>
-      <div className="checkbox-hinted">
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={license}
-            onChange={(event) => setLicense(event.target.checked)}
-            aria-describedby={licenseMessage ? `${licenseHint} ${licenseError}` : licenseHint}
-            aria-invalid={licenseMessage ? true : undefined}
-          />
-          Die Lizenz der Schriften erlaubt das Einbetten in PDF-Dokumente
-        </label>
-        <span id={licenseHint} className="field-hint">
-          Dafür bist du verantwortlich. Freie Schriften (SIL Open Font License) erlauben es; gekaufte brauchen oft eine eigene Lizenz für Server oder Dokumente.
-        </span>
-        {licenseMessage && (
-          <span id={licenseError} className="field-error">
-            {licenseMessage}
-          </span>
-        )}
-      </div>
+      <LicenseCheckbox checked={license} onChange={setLicense} message={error("license")} />
       <div className="actions">
         <button type="submit" className="btn" disabled={busy}>
           Schriften hochladen
@@ -229,5 +207,35 @@ function FontUpload() {
       </div>
       <NoticeBanner notice={notice} />
     </form>
+  );
+}
+
+/** Bestätigung der Lizenz: Ein Fehler steht über dem Hinweis, und `aria-describedby` nennt ihn zuerst (DESIGN.md › Felder) */
+function LicenseCheckbox({ checked, onChange, message }: { checked: boolean; onChange: (checked: boolean) => void; message: string | undefined }) {
+  const licenseHint = useId();
+  const licenseError = useId();
+  return (
+    <div className="checkbox-hinted">
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+          required
+          aria-describedby={message ? `${licenseError} ${licenseHint}` : licenseHint}
+          aria-invalid={message ? true : undefined}
+        />
+        Die Lizenz der Schriften erlaubt das Einbetten in PDF-Dokumente
+      </label>
+      {message && (
+        <span id={licenseError} className="field-error">
+          {message}
+        </span>
+      )}
+      <span id={licenseHint} className="field-hint">
+        Ob die Lizenz das Einbetten erlaubt, prüfst du selbst. Freie Schriften (SIL Open Font License) erlauben es; gekaufte brauchen oft eine eigene Lizenz für
+        Server oder Dokumente.
+      </span>
+    </div>
   );
 }

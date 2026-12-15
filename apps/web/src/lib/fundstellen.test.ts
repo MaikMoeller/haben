@@ -302,3 +302,85 @@ describe("nrLagen", () => {
     }
   });
 });
+/*
+ * #3056: „so nicht im Beleg gefunden“ stand an einem Wert, der im Beleg steht.
+ *
+ * Eine Abrechnung über einen Zeitraum druckt die Kosten einmal („Ihr Anteil für den Abrechnungszeitraum: 1.900,00“).
+ * Position und Gesamt laut Beleg meinen dieselbe Zahl, beide stammen aus dem Dokument. Gesucht wird in der Reihenfolge
+ * des Formulars, und ein Wort gehörte nur einem Wert: Die Position belegte die Wörter, das Gesamt fand danach keins
+ * mehr und galt als nicht gefunden, obwohl die gedruckte Zahl übereinstimmt. Alle Daten sind erfunden.
+ */
+describe("Ein Wert auf schon belegten Wörtern (#3056)", () => {
+  // Die Kosten stehen einmal im Dokument, das Guthaben in der Zeile darunter
+  const abrechnung = seite([
+    { y: 100, text: "Ihr Anteil für den Abrechnungszeitraum 1.900,00" },
+    { y: 200, text: "Ihr Guthaben 200,00" },
+  ]);
+
+  /** Position und Gesamt laut Beleg tragen dieselbe Zahl; `gelesen` ist, was die Auslesung als Gesamt gelesen hat */
+  const suchen = (betrag: number, gelesen: number | null) =>
+    fundstellenSuchen(
+      gesuchteWerte(
+        beleg({
+          positionen: [{ description: "", betrag }],
+          gesamt: betrag,
+          gelesen: gelesen === null ? null : { gesamt: gelesen, steuer: {} },
+        }),
+      ),
+      [abrechnung],
+    );
+
+  it("setzt keinen Hinweis, wenn Position und Gesamt dieselbe gedruckte Zahl tragen", () => {
+    // Rot auf main: Das Gesamt fand nach der Position keine freien Wörter mehr und stand als Hinweis am Feld,
+    // während die Gegenprobe daneben „Stimmt mit dem Beleg“ meldete.
+    const ergebnis = suchen(190_000, 190_000);
+    expect(ergebnis.nichtGefunden).toEqual([]);
+    expect(ergebnis.gefunden.map((f) => f.feld)).toEqual(["position-1", "gesamt"]);
+    // Dieselbe Stelle im Beleg, zwei Nummern: Die Zahl steht dort einmal
+    expect(ergebnis.gefunden[1]?.box).toEqual(ergebnis.gefunden[0]?.box);
+  });
+
+  it("lässt den Hinweis stehen, wenn die Summe 21,35 € über dem gedruckten Betrag liegt", () => {
+    // Gegenprobe: 21,35 € zu viel auf die Positionen verteilt, das Gesamt folgt der Summe. Dann passt keine Zahl
+    // zur gedruckten 1.900,00, und der Hinweis am Gesamt muss bleiben — sonst wäre die Prüfung mit dem Fix abgeschaltet.
+    const ergebnis = fundstellenSuchen(
+      gesuchteWerte(
+        beleg({
+          positionen: [
+            { description: "", betrag: 100_000 },
+            { description: "", betrag: 92_135 },
+          ],
+          gesamt: 192_135,
+          gelesen: { gesamt: 192_135, steuer: {} },
+        }),
+      ),
+      [abrechnung],
+    );
+    expect(ergebnis.nichtGefunden.map((f) => f.feld)).toEqual(["gesamt"]);
+    expect(ergebnis.gefunden).toEqual([]);
+  });
+
+  it("meldet einen Wert weiter als fehlend, der wirklich nicht im Text steht", () => {
+    // Gegenprobe ohne Belegstelle: Ohne die Zahl bleibt der Hinweis an Position und Gesamt-Eintrag unberührt.
+    const ergebnis = suchen(99_900, 99_900);
+    expect(ergebnis.nichtGefunden.map((f) => f.feld)).toEqual(["gesamt"]);
+    expect(ergebnis.gefunden).toEqual([]);
+  });
+
+  it("unterdrückt den Hinweis am Gesamt nicht, weil die Position ihre Zahl gefunden hat", () => {
+    // Mischfall: 1.900,00 steht gedruckt im Text, das Gesamt von 1.921,35 nirgends. Der Hinweis am Gesamt muss
+    // bleiben, auch wenn die Position schon Wörter belegt hat (#3056).
+    const ergebnis = fundstellenSuchen(
+      gesuchteWerte(
+        beleg({
+          positionen: [{ description: "", betrag: 190_000 }],
+          gesamt: 192_135,
+          gelesen: { gesamt: 192_135, steuer: {} },
+        }),
+      ),
+      [abrechnung],
+    );
+    expect(ergebnis.nichtGefunden.map((f) => f.feld)).toEqual(["gesamt"]);
+    expect(ergebnis.gefunden.map((f) => f.feld)).toEqual(["position-1"]);
+  });
+});

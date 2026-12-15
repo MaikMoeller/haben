@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { currentYear, SESSION, YEAR } from "./daten.ts";
 import { gehe } from "./warten.ts";
+import { optionList } from "./pick-option.ts";
 
 /*
  * Anzeige nach Rechtsform im Einzelunternehmen aus app.spec.ts: nichts, was es nur in GmbH und UG gibt (docs/einrichtung.md,
@@ -41,7 +42,10 @@ test("Einzelunternehmen: was nur ein Einzelunternehmen hat, bleibt sichtbar", as
   await expect(page.getByText(/Brutto: .+ Einnahmen minus .+ Ausgaben \(EÜR\)/)).toBeVisible();
 
   await gehe(page, "/dauerbelege/neu");
-  await expect(page.getByLabel("Bezahlung").getByRole("option", { name: "Privat bezahlt (Privateinlage)" })).toHaveCount(1);
+  const bezahlung = page.getByRole("combobox", { name: "Bezahlung", exact: true });
+  await bezahlung.click();
+  await expect((await optionList(bezahlung)).getByRole("option", { name: "Privat bezahlt (Privateinlage)" })).toHaveCount(1);
+  await bezahlung.press("Escape");
 
   await gehe(page, "/einstellungen?bereich=persoenlich");
   await expect(page.getByRole("heading", { name: "Steuerpflichtige Person" })).toBeVisible();

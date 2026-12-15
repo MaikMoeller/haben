@@ -3,10 +3,11 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, assert, beforeAll, describe, expect, it, vi } from "vitest";
 import type { LeseAnfrage } from "../../lese-route.ts";
+import type { ArchivSeitenquelle } from "../../../lib/belegseiten.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { scanPdf, textPdf } from "./test-text-pdf.ts";
 
-vi.mock("../../rollen.ts", () => ({ pruefeZugriff: async () => ({ id: "inhaber", role: "inhaber" }) }));
+vi.mock("../../rollen.ts", () => ({ pruefeZugriff: vi.fn(async () => ({ id: "inhaber", role: "inhaber" })) }));
 
 /* Seiten eines Belegs aus der Ablage für die Vorschau (#2155). Alle Daten sind erfunden. */
 
@@ -83,6 +84,73 @@ describe.skipIf(!testDatabaseUrl)("Seiten eines Belegs aus der Ablage (Postgres,
       expect(await belege.belegSeitenbild(actor, id, 1, 600)).toBeNull();
       expect(await belege.belegSeitentext(actor, id, 1)).toBeNull();
     }
+  }, 30_000);
+
+  it("liefert Archivseiten, ihren Text und die Suche nur dem Inhaber und trennt ihre Datei-IDs von der Ablage (#2597)", async () => {
+    const { storeFile } = await import("../../storage.ts");
+    const { Route } = await import("../../../routes/api/belegseite/$id.$nr.ts");
+    const { pruefeZugriff } = await import("../../rollen.ts");
+    const { handlers } = Route.options.server as { handlers: { GET: (args: LeseAnfrage<"id" | "nr">) => Promise<Response> } };
+    const archivPdf = textPdf(["Archivdatei 2597"]);
+    const sha = await storeFile(archivPdf);
+    const ablage = await documents.uploadDocument(actor, { bytes: archivPdf, filename: "ablage-2597.pdf" });
+    const [lauf] = await sql`insert into lexoffice_imports (status, progress) values ('fertig', '{}') returning id`;
+    assert(lauf);
+    const [beleg] = await sql`insert into lexoffice_vouchers
+      (lexoffice_id, import_id, type, direction, date, status, net, tax, gross, taxes, categories, raw)
+      values ('test-2597', ${lauf.id}, 'voucher', 'ausgabe', '2026-01-08', 'übernommen', 300, 0, 300, '[]', '[]', '{}') returning id`;
+    const [auftrag] = await sql`insert into legacy_order_documents
+      (external_id, import_id, kind, number, date, status, contact_name, currency, raw)
+      values ('test-2597', ${lauf.id}, 'AN', 'AN-2597', '2026-01-08', 'angenommen', 'Muster', 'EUR', '{}') returning id`;
+    assert(beleg && auftrag);
+    const [belegdatei] = await sql`insert into lexoffice_voucher_files (voucher_id, role, filename, mime_type, sha256, size)
+      values (${beleg.id}, 'pdf', 'beleg.pdf', 'application/pdf', ${sha}, ${archivPdf.byteLength}) returning id`;
+    const [auftragsdatei] = await sql`insert into legacy_order_files (order_id, filename, mime_type, sha256, size, origin)
+      values (${auftrag.id}, 'auftrag.pdf', 'application/pdf', ${sha}, ${archivPdf.byteLength}, 'import') returning id`;
+    assert(belegdatei && auftragsdatei);
+    const abruf = (id: string, archiv?: string) =>
+      handlers.GET({
+        request: new Request(`http://localhost/api/belegseite/${id}/1${archiv === undefined ? "" : `?archiv=${archiv}`}`),
+        params: { id, nr: "1" },
+      });
+
+    const dateien = [
+      ["altbeleg", belegdatei.id],
+      ["auftrag", auftragsdatei.id],
+    ] as const satisfies readonly [ArchivSeitenquelle, string][];
+    for (const [quelle, id] of dateien) {
+      const alsInhaber = { quelle, rolle: "inhaber" } as const;
+      const alsBeratung = { quelle, rolle: "steuerberatung" } as const;
+      await expect(belege.belegSeitenAngaben(actor, id, alsInhaber)).resolves.toMatchObject({ ok: true, seiten: 1 });
+      const antwort = await abruf(id, quelle);
+      expect(antwort.status).toBe(200);
+      expect(antwort.headers.get("content-type")).toBe("image/png");
+      expect([...new Uint8Array(await antwort.arrayBuffer()).slice(0, 4)]).toEqual(PNG);
+      const text = await belege.belegSeitentext(actor, id, 1, alsInhaber);
+      assert(text && text !== "ausgelastet");
+      expect(text.lines[0]?.words.map((wort) => wort.text)).toEqual(["Archivdatei", "2597"]);
+      const treffer = await belege.belegSuche(actor, id, "Archivdatei", alsInhaber);
+      assert(treffer && treffer !== "ausgelastet");
+      expect(treffer.hits.map((hit) => hit.page)).toEqual([1]);
+
+      // Auch bei warmer Vorschau entscheidet die Rolle vor dem Zugriff auf die Prüfsumme.
+      await expect(belege.belegSeitenAngaben(actor, id, alsBeratung)).resolves.toBeNull();
+      await expect(belege.belegSeitentext(actor, id, 1, alsBeratung)).resolves.toBeNull();
+      await expect(belege.belegSuche(actor, id, "Archivdatei", alsBeratung)).resolves.toBeNull();
+      vi.mocked(pruefeZugriff).mockResolvedValueOnce({ id: "beratung", role: "steuerberatung" } as Awaited<ReturnType<typeof pruefeZugriff>>);
+      expect((await abruf(id, quelle)).status).toBe(404);
+      vi.mocked(pruefeZugriff).mockResolvedValueOnce(new Response(null, { status: 401 }));
+      expect((await abruf(id, quelle)).status).toBe(401);
+
+      expect((await abruf(ablage.id, quelle)).status).toBe(404);
+      expect((await abruf(id)).status).toBe(404);
+      await expect(belege.belegSeitentext(actor, ablage.id, 1, alsInhaber)).resolves.toBeNull();
+      await expect(belege.belegSeitentext(actor, id, 1)).resolves.toBeNull();
+      await expect(belege.belegSuche(actor, ablage.id, "Archivdatei", alsInhaber)).resolves.toBeNull();
+      await expect(belege.belegSuche(actor, id, "Archivdatei")).resolves.toBeNull();
+    }
+    expect((await abruf(ablage.id, "unbekannt")).status).toBe(404);
+    expect((await abruf(ablage.id)).status).toBe(200);
   }, 30_000);
 
   it("findet die Werte des Belegs in seinem PDF und meldet einen ausgelesenen, der dort nicht steht (#2028)", async () => {
@@ -178,7 +246,7 @@ describe.skipIf(!testDatabaseUrl)("Seiten eines Belegs aus der Ablage (Postgres,
     const voll = await abruf("1", "600");
     expect(voll.status).toBe(429);
     expect(voll.headers.get("Cache-Control")).toContain("no-store");
-    expect(bild).toHaveBeenCalledWith("inhaber", pdf.id, 1, 600);
+    expect(bild).toHaveBeenCalledWith("inhaber", pdf.id, 1, 600, undefined);
     const gibtEsNicht = [
       ["3", "600"],
       ["0", "600"],
@@ -189,6 +257,32 @@ describe.skipIf(!testDatabaseUrl)("Seiten eines Belegs aus der Ablage (Postgres,
     ] as const;
     for (const [nr, breite] of gibtEsNicht) expect((await abruf(nr, breite)).status, `Seite ${nr}, Breite ${breite}`).toBe(404);
     expect((await abruf("1", "600", "keine-uuid")).status).toBe(404);
+  }, 30_000);
+
+  it("sucht im ganzen PDF eines Belegs, die Lagen in Punkt (sucheImBeleg)", async () => {
+    const pdf = await documents.uploadDocument(actor, { bytes: textPdf(["Rechnung 4711\nSumme 119,00 EUR", "Summe Seite zwei"]), filename: "suche.pdf" });
+    const treffer = await belege.belegSuche(actor, pdf.id, "summe");
+    assert(treffer && treffer !== "ausgelastet");
+    expect(treffer.hits.map((hit) => hit.page)).toEqual([1, 2]);
+    expect(treffer.hits[0]?.boxes[0]?.x).toBeCloseTo(50, 0);
+    expect(treffer.truncated).toBe(false);
+  }, 30_000);
+
+  it("Angriff: Die Suche gibt für ein Bild oder einen unbekannten Beleg nichts heraus und nimmt weder überlangen Text noch einen Pfad", async () => {
+    const pdf = await documents.uploadDocument(actor, { bytes: textPdf(["Geheimer Vermerk 0815"]), filename: "geheim.pdf" });
+    const bild = await documents.uploadDocument(actor, {
+      bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 7, 7, 96]),
+      filename: "foto.jpg",
+    });
+    // Haben trennt Belege nicht nach Nutzern: Ein fremder Beleg ist einer, den es hier nicht gibt. Die Rechte prüft
+    // readMiddleware vor dem Aufruf (rollen.test.ts, STEUERBERATUNG_LIEST)
+    for (const id of ["00000000-0000-4000-8000-000000000000", bild.id]) expect(await belege.belegSuche(actor, id, "Vermerk"), id).toBeNull();
+    // Mehr als 256 Zeichen nimmt der Leser nicht; ohne Text gibt es nichts zu suchen, ohne UUID keinen Beleg
+    const { sucheImBelegSchema } = await import("../../functions/belegseiten.ts");
+    expect(sucheImBelegSchema.safeParse({ id: pdf.id, text: "a".repeat(256) }).success).toBe(true);
+    for (const eingabe of [{ id: pdf.id, text: "a".repeat(257) }, { id: pdf.id, text: "" }, { id: pdf.id }, { id: "../beleg/x", text: "Vermerk" }]) {
+      expect(sucheImBelegSchema.safeParse(eingabe).success, JSON.stringify(eingabe).slice(0, 60)).toBe(false);
+    }
   }, 30_000);
 
   it("beendet beim Herunterfahren den Prozess, der PDFs liest: Laufende und wartende Seiten hielten den Server sonst am Leben", async () => {

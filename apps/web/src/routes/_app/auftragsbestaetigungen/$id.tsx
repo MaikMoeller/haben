@@ -56,7 +56,7 @@ function OrderConfirmationPage() {
           </dl>
         </section>
         {(lieferscheine || deliveryNotes.length > 0) && (
-          <DeliveryNotesCard notes={deliveryNotes} confirmationId={confirmation.id} canCreate={schreiben && lieferscheine} />
+          <DeliveryNotesCard notes={deliveryNotes} quelle={{ confirmationId: confirmation.id }} canCreate={schreiben && lieferscheine} />
         )}
         <ConfirmationInvoicesCard confirmationId={confirmation.id} lines={lines} invoices={invoices} canCreate={schreiben} blocked={blocked} />
       </div>

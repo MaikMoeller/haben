@@ -204,7 +204,7 @@ test("das Zeichen ist fest quadratisch, am Desktop 40 und am Handy 36 Pixel, auc
   let symbolLinks = 0;
   for (const breite of [1280, 375, 320]) {
     await page.setViewportSize({ width: breite, height: 812 });
-    await page.goto("/");
+    await gehe(page, "/");
     await expect(nav(page).getByText(FIRMA)).toBeVisible();
     const h = await zeichenGemessen(page);
     if (breite === 1280) {

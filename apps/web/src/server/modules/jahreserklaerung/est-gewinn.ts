@@ -21,7 +21,7 @@ export interface EstGewinn {
 /** Was fehlt, damit der Gewinn stimmt und Haben weiß, in welche Anlage er gehört */
 export function estGewinnIssues(
   company: Company,
-  euer: Pick<EuerYear, "offeneIabReste" | "offeneIabPruefungen" | "pendingAssets">,
+  euer: Pick<EuerYear, "offeneIabReste" | "offeneIabPruefungen" | "pendingAssets" | "pendingVehicles">,
   year: number,
   today: string,
 ): Issue[] {
@@ -48,7 +48,7 @@ export function estGewinnIssues(
   if (euer.offeneIabReste > 0)
     issues.push({ tone: "fehler", text: "Offene Investitionsabzugsbeträge mit abgelaufener Frist sind im Abzugsjahr zu korrigieren.", link: "/anlagen" });
   if (euer.offeneIabPruefungen > 0) issues.push({ tone: "fehler", text: "Beim Investitionsabzugsbetrag fehlen Angaben zur Prüfung.", link: "/anlagen" });
-  if (euer.pendingAssets > 0) {
+  if (euer.pendingAssets + euer.pendingVehicles > 0) {
     issues.push({ tone: "fehler", text: "AfA bzw. Privatnutzung des Jahres ist noch nicht gebucht; der Gewinn wäre falsch.", link: "/anlagen" });
   }
   return issues;

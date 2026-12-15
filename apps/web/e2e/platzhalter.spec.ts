@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { SESSION } from "./daten.ts";
-import { belegTextFeld } from "./editor-abschnitte.ts";
+import { belegTextFeld, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { HANDY } from "./kopfzeile.ts";
 import { gehe } from "./warten.ts";
 
@@ -212,6 +212,8 @@ test("Handy: Das Menü wechselt die Ebene, mit „Zurück“ als erstem Punkt, u
 test("Dauerbeleg: Vertragsnummer und Notiz mit Knopf und Liste nach „{“, Werte zum ersten Termin, Hinweis auf Unbekanntes", async ({ page }) => {
   await gehe(page, "/dauerbelege/neu");
   await page.getByLabel("Erster Beleg am").fill("15.01.2027");
+  // Die Vertragsnummer steht in den Vorlagedaten, die Notiz eingeklappt unter den Positionen (#355)
+  await editorAbschnittOeffnen(page, "Notiz");
   const nummer = page.getByRole("combobox", { name: "Vertrags- oder Kundennummer (optional)" });
   await nummer.fill("M-4711 ");
 

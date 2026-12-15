@@ -1,0 +1,2 @@
+ALTER TABLE "company" ADD COLUMN "wirtschaftsjahr_beginn" smallint DEFAULT 1 NOT NULL;--> statement-breakpoint
+ALTER TABLE "company" ADD CONSTRAINT "company_wirtschaftsjahr_beginn" CHECK ("company"."wirtschaftsjahr_beginn" between 1 and 12);

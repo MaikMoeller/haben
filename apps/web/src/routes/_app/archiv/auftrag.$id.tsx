@@ -1,5 +1,6 @@
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
+import { ArchivDateivorschau } from "../../../components/archiv/ArchivDateivorschau.tsx";
 import { ORDER_KINDS, ORDER_STATUSES } from "../../../components/archiv/OrderDocuments.tsx";
 import { FilePicker } from "../../../components/FilePicker.tsx";
 import { orderSourceName } from "../../../lib/auftraege.ts";
@@ -22,6 +23,8 @@ export const Route = createFileRoute("/_app/archiv/auftrag/$id")({
 
 function OrderDocumentPage() {
   const { document, files, attempts } = Route.useLoaderData();
+  const [selected, setSelected] = useState<string | null>(null);
+  const file = files.find((f) => f.id === selected) ?? files[0];
   return (
     <>
       <div className="page-head">
@@ -34,10 +37,17 @@ function OrderDocumentPage() {
           </div>
           <h1>{document.number || "Auftragsdokument"}</h1>
         </div>
+        {file && (
+          <div className="actions">
+            <a className="btn" href={`/api/archiv/auftragsdatei/${file.id}?download`}>
+              PDF herunterladen
+            </a>
+          </div>
+        )}
       </div>
       <p className="banner banner-info">Unveränderliche Archivkopie ohne Buchungswirkung. Kein bearbeitbarer Haben-Entwurf.</p>
       <div className="grid-main">
-        <OrderFiles files={files} id={document.id} />
+        <OrderFiles files={files} file={file} onSelect={setSelected} id={document.id} />
         <OrderFacts document={document} />
       </div>
       {attempts.length > 0 && (
@@ -95,15 +105,23 @@ function OrderPdfUpload({ id }: { id: string }) {
 
 type OrderDetail = Awaited<ReturnType<typeof getOrderDocument>>;
 
-function OrderFiles({ files, id }: { files: OrderDetail["files"]; id: string }) {
-  const [selected, setSelected] = useState<string | null>(null);
-  const file = files.find((f) => f.id === selected) ?? files[0];
+function OrderFiles({
+  files,
+  file,
+  onSelect,
+  id,
+}: {
+  files: OrderDetail["files"];
+  file: OrderDetail["files"][number] | undefined;
+  onSelect: (id: string) => void;
+  id: string;
+}) {
   return (
     <section className="card stack" aria-label="Dateien">
       {files.length > 1 && (
         <Field label="Datei auswählen">
           {(control) => (
-            <select {...control} value={file?.id} onChange={(event) => setSelected(event.target.value)}>
+            <select {...control} value={file?.id} onChange={(event) => onSelect(event.target.value)}>
               {files.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.filename}
@@ -115,10 +133,7 @@ function OrderFiles({ files, id }: { files: OrderDetail["files"]; id: string }) 
       )}
       {file ? (
         <>
-          <iframe className="doc-preview" src={`/api/archiv/auftragsdatei/${file.id}#view=Fit`} title={file.filename} />
-          <a className="btn btn-secondary" href={`/api/archiv/auftragsdatei/${file.id}?download`}>
-            PDF herunterladen
-          </a>
+          <ArchivDateivorschau datei={file} src={`/api/archiv/auftragsdatei/${file.id}`} archiv="auftrag" />
           <p className="small muted archive-fingerprint">
             {file.origin === "manuell"
               ? "Manuell nachgereicht"

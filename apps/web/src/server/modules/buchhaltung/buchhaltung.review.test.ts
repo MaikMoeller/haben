@@ -4,12 +4,14 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 describe.skipIf(!testDatabaseUrl)("Review: Anlagen und Kleinunternehmer (Postgres)", () => {
   let assets: typeof import("./assets.ts");
+  let auswertung: typeof import("./assets-auswertung.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
 
   beforeAll(async () => {
     sql = await setupTestDb();
     assets = await import("./assets.ts");
+    auswertung = await import("./assets-auswertung.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -42,8 +44,8 @@ describe.skipIf(!testDatabaseUrl)("Review: Anlagen und Kleinunternehmer (Postgre
     await assets.bookDepreciation(actor, 2025, "2025-12-05");
 
     // Als Kleinunternehmer schuldet man keine Umsatzsteuer auf die unentgeltliche Wertabgabe
-    expect.soft((await assets.withdrawalsForEuer(2026)).ustEntnahmen).toBe(0);
-    expect.soft(await assets.privateUseForMonth(2026, 10)).toEqual([]);
+    expect.soft((await auswertung.withdrawalsForEuer(2026)).ustEntnahmen).toBe(0);
+    expect.soft(await auswertung.privateUseForMonth(2026, 10)).toEqual([]);
     await assets.bookDepreciation(actor, 2026, "2026-12-05");
     const [booked] = await sql`select coalesce(sum(l.credit) filter (where l.account = '1776'), 0)::int as vat
       from journal_entries e join journal_lines l on l.entry_id = e.id where e.source_id = ${car.id} and e.date >= '2026-01-01'`;

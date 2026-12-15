@@ -10,16 +10,16 @@ import { db, schema } from "../../db/index.ts";
 const drafts = schema.deliveryNoteDrafts;
 const finals = schema.deliveryNotes;
 const confirmations = schema.orderConfirmations;
-const rechnungen = schema.invoices;
+const invoices = schema.invoices;
 /** Der Lieferschein, den ein Korrekturentwurf ersetzt */
-const vorgaenger = alias(finals, "vorgaenger");
+const predecessors = alias(finals, "predecessor");
 
 /**
  * Storno und Ersatz dieser festgeschriebenen Lieferscheine: Datum des Stornos, Nummer des Lieferscheins, der sie ersetzt.
  * In eigenen Abfragen, weil Drizzle in einer Unterabfrage die äußere id nicht qualifiziert.
  */
-export async function stornoUndErsatz(ids: string[]) {
-  const [stornos, ersatz] = await Promise.all([
+export async function cancellationsAndReplacements(ids: string[]) {
+  const [cancellationRows, replacementRows] = await Promise.all([
     ids.length
       ? db
           .select({ deliveryNoteId: schema.deliveryNoteCancellations.deliveryNoteId, date: schema.deliveryNoteCancellations.date })
@@ -28,13 +28,13 @@ export async function stornoUndErsatz(ids: string[]) {
       : [],
     ids.length ? db.select({ id: finals.id, replacesId: finals.replacesId, number: finals.number }).from(finals).where(inArray(finals.replacesId, ids)) : [],
   ]);
-  const stornoAm = new Map(stornos.map((row) => [row.deliveryNoteId, row.date]));
-  const ersatzOf = new Map(ersatz.map((row) => [row.replacesId!, { id: row.id, number: row.number }]));
-  return { cancelled: (id: string) => stornoAm.get(id) ?? null, replacedBy: (id: string) => ersatzOf.get(id) ?? null };
+  const cancelledOn = new Map(cancellationRows.map((row) => [row.deliveryNoteId, row.date]));
+  const replacementOf = new Map(replacementRows.map((row) => [row.replacesId!, { id: row.id, number: row.number }]));
+  return { cancelled: (id: string) => cancelledOn.get(id) ?? null, replacedBy: (id: string) => replacementOf.get(id) ?? null };
 }
 
 /** Ein Teil von einem der Felder, ohne Platzhalter wie bei LIKE */
-export const enthaelt = (fields: SQL[], term: string) => or(...fields.map((field) => sql`strpos(lower(${field}), lower(${term})) > 0`));
+export const containsAny = (fields: SQL[], term: string) => or(...fields.map((field) => sql`strpos(lower(${field}), lower(${term})) > 0`));
 
 /**
  * Seite aller Lieferscheine (#2927): Entwürfe zuerst, neueste vorn, dann die festgeschriebenen absteigend nach Nummer, wie
@@ -51,16 +51,16 @@ export async function listAllDeliveryNotes(query: { search?: string; limit: numb
   // Der Bezug im Dokument ist die Bestätigung oder, beim Lieferschein aus der Rechnung, die Rechnung
   const finalConfirmation = sql<string | null>`case when ${finals.orderConfirmationId} is not null then ${finalReference} end`;
   const finalInvoice = sql<string | null>`case when ${finals.invoiceId} is not null then ${finalReference} end`;
-  const draftWhere = term ? enthaelt([draftCustomer, sql`${confirmations.number}`, sql`${rechnungen.number}`, sql`${vorgaenger.number}`], term) : undefined;
-  const finalWhere = term ? enthaelt([sql`${finals.number}`, finalCustomer, finalReference], term) : undefined;
+  const draftWhere = term ? containsAny([draftCustomer, sql`${confirmations.number}`, sql`${invoices.number}`, sql`${predecessors.number}`], term) : undefined;
+  const finalWhere = term ? containsAny([sql`${finals.number}`, finalCustomer, finalReference], term) : undefined;
   const [[draftCount], [finalCount]] = await Promise.all([
     db
       .select({ n: count() })
       .from(drafts)
       .leftJoin(confirmations, eq(confirmations.id, drafts.orderConfirmationId))
       .leftJoin(schema.contacts, eq(schema.contacts.id, drafts.contactId))
-      .leftJoin(rechnungen, eq(rechnungen.id, drafts.invoiceId))
-      .leftJoin(vorgaenger, eq(vorgaenger.id, drafts.replacesId))
+      .leftJoin(invoices, eq(invoices.id, drafts.invoiceId))
+      .leftJoin(predecessors, eq(predecessors.id, drafts.replacesId))
       .where(draftWhere),
     db.select({ n: count() }).from(finals).where(finalWhere),
   ]);
@@ -75,15 +75,15 @@ export async function listAllDeliveryNotes(query: { search?: string; limit: numb
       confirmationId: drafts.orderConfirmationId,
       confirmationNumber: confirmations.number,
       invoiceId: drafts.invoiceId,
-      invoiceNumber: rechnungen.number,
+      invoiceNumber: invoices.number,
       /** Nur beim Korrekturentwurf: der Lieferschein, den er beim Festschreiben ersetzt */
-      replacesNumber: vorgaenger.number,
+      replacesNumber: predecessors.number,
     })
     .from(drafts)
     .leftJoin(confirmations, eq(confirmations.id, drafts.orderConfirmationId))
     .leftJoin(schema.contacts, eq(schema.contacts.id, drafts.contactId))
-    .leftJoin(rechnungen, eq(rechnungen.id, drafts.invoiceId))
-    .leftJoin(vorgaenger, eq(vorgaenger.id, drafts.replacesId))
+    .leftJoin(invoices, eq(invoices.id, drafts.invoiceId))
+    .leftJoin(predecessors, eq(predecessors.id, drafts.replacesId))
     .where(draftWhere)
     .orderBy(desc(drafts.createdAt), desc(drafts.id))
     .limit(query.limit)
@@ -110,7 +110,7 @@ export async function listAllDeliveryNotes(query: { search?: string; limit: numb
           .limit(rest)
           .offset(Math.max(0, query.offset - draftTotal))
       : [];
-  const { cancelled, replacedBy } = await stornoUndErsatz(done.map((n) => n.id));
+  const { cancelled, replacedBy } = await cancellationsAndReplacements(done.map((n) => n.id));
   const data = [
     ...open.map((d) => ({ ...d, number: null, status: "draft" as const, cancelled: null, replacedBy: null })),
     ...done.map(({ replacesId: _, ...n }) => ({
@@ -146,8 +146,10 @@ export async function listFinalDeliveryNotes(filter: { year?: number; search?: s
       invoiceNumber: sql<string | null>`case when ${finals.invoiceId} is not null then ${reference} end`,
     })
     .from(finals)
-    .where(and(filter.year ? eq(finals.numberYear, filter.year) : undefined, term ? enthaelt([sql`${finals.number}`, customer, reference], term) : undefined))
+    .where(
+      and(filter.year ? eq(finals.numberYear, filter.year) : undefined, term ? containsAny([sql`${finals.number}`, customer, reference], term) : undefined),
+    )
     .orderBy(desc(finals.numberYear), desc(finals.numberCounter));
-  const { cancelled, replacedBy } = await stornoUndErsatz(rows.map((row) => row.id));
+  const { cancelled, replacedBy } = await cancellationsAndReplacements(rows.map((row) => row.id));
   return rows.map((row) => ({ ...row, cancelled: cancelled(row.id), replacedBy: replacedBy(row.id)?.number ?? null }));
 }

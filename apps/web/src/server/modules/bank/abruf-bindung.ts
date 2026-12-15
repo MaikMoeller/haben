@@ -56,6 +56,19 @@ export async function gebundeneKonten(tx: Tx | Db, { fuerDatei = false }: { fuer
   return rows.map((r) => r.id);
 }
 
+/**
+ * Konten, in die ein Store seine Berichte schreibt (#2900): je eingerichteter Store-Verbindung das älteste Konto des Stores
+ * (providerAccount in stores/). Sie bleiben neben dem Abruf für Dateien offen und stehen deshalb nicht in `gebundeneKonten`;
+ * Umsätze von Hand bekommen sie nicht (#2914), sonst stünde der Monat aus dem Bericht ein zweites Mal da.
+ */
+export async function storeKonten(tx: Tx | Db): Promise<{ id: string; provider: string }[]> {
+  const rows = await tx.execute<{ id: string; provider: string }>(sql`select distinct on (b.provider) b.id, b.provider from ${schema.bankAccounts} b
+    join ${schema.storeConnections} s on s.store = b.provider
+    where b.purpose = 'zahlungsdienstleister'
+    order by b.provider, b.created_at`);
+  return rows.map((r) => ({ id: r.id, provider: r.provider }));
+}
+
 /** Je Konto mit externer Quelle der Satz, warum es keinen Abruf in Haben bekommt */
 export async function externeQuellen(tx: Tx | Db, accountIds: string[]): Promise<Map<string, string>> {
   if (accountIds.length === 0) return new Map();

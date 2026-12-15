@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { textPdf } from "../src/server/modules/belege/test-text-pdf.ts";
 import { SESSION } from "./daten.ts";
 import { belegLoeschen } from "./einrichtung.ts";
@@ -38,6 +38,16 @@ test("Wort aus der Vorschau in den Lieferanten übernehmen; gebuchte Belege habe
   await gehe(page, adresse);
   const wahl = page.getByLabel("Wort übernehmen in");
   await expect(wahl).toBeVisible();
+  // Wie auf der alten Seitenansicht: oben die Leiste, darunter die Wahl, dann die Seiten (Habens Leiste über `createToolbar`)
+  const lage = async (l: Locator) => (await l.boundingBox())!;
+  const [leiste, zeile, seiten] = await Promise.all([
+    lage(page.getByRole("group", { name: "Ansicht", exact: true })),
+    lage(page.locator(".beleg-ansicht-wahl")),
+    lage(page.getByRole("region", { name: "Seitenansicht" })),
+  ]);
+  expect(zeile.y).toBeGreaterThanOrEqual(leiste.y + leiste.height - 1);
+  expect(seiten.y).toBeGreaterThanOrEqual(zeile.y + zeile.height - 1);
+  await expect(page.locator(".beleg-ansicht-wahl")).toContainText("Wort übernehmen in");
   await wahl.click();
   await page.getByRole("option", { name: "Rechnungssteller", exact: true }).click();
   await page

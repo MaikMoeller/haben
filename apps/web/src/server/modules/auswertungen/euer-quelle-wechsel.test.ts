@@ -270,7 +270,7 @@ describe.skipIf(!testDatabaseUrl)("EÜR aus dem Journal bei Wechseln zum Jahresw
           openingBookValue: 1_200_003,
           disposalDate: "2026-06-30",
         } as never);
-        await assets.createAsset(actor, {
+        const car = await assets.createAsset(actor, {
           ...base,
           name: "E-Auto",
           kind: "kfz",
@@ -280,8 +280,10 @@ describe.skipIf(!testDatabaseUrl)("EÜR aus dem Journal bei Wechseln zum Jahresw
           usefulLifeMonths: 72,
           openingDate: "2026-01-01",
           openingBookValue: 4_000_001,
-          privateUse: { listPrice: 5_123_400, drive: "elektro", rate: 100, vat: !ku },
-        } as never);
+        });
+        // Der Altbestand der Gegenprobe (#1116) hat noch 1 % gespeichert. Seine Beträge bleiben erhalten (#3183).
+        const privateUse = { listPrice: 5_123_400, drive: "elektro", rate: 100, vat: !ku };
+        await sql`update assets set private_use = ${JSON.stringify(privateUse)}::jsonb where id = ${car.id}`;
         await assets.createAsset(actor, {
           ...base,
           name: "Regal",

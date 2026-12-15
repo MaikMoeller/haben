@@ -17,8 +17,10 @@ import { Status } from "../../components/Status.tsx";
 import { useElsterAuftrag } from "../../lib/use-elster-auftrag.ts";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
 import { NewTabLink } from "../../components/NewTabLink.tsx";
+import { ericHinweis } from "../../lib/eric-hinweis.ts";
 
 const route = getRouteApi("/_app/einstellungen");
+const appRoute = getRouteApi("/_app");
 
 export function CertificateForm() {
   const { certificate, mode } = route.useLoaderData();
@@ -107,6 +109,8 @@ export function EricCard() {
   // Stand während des Downloads; danach gilt wieder der Loader
   const [polled, setPolled] = useState<typeof loaded | null>(null);
   const eric = polled ?? loaded;
+  const { betreiber } = appRoute.useRouteContext();
+  const hinweis = ericHinweis(eric.source, betreiber);
   const [version, setVersion] = useState(eric.vorschlag);
   const [accepted, setAccepted] = useState(false);
   const { form, error, check } = useSubmitCheck({
@@ -158,7 +162,7 @@ export function EricCard() {
           <span style={{ fontWeight: 500 }}>
             {eric.mode === "eric" ? `Eingerichtet${eric.version ? `: Version ${eric.version}` : ""}` : "Nicht eingerichtet, Senden wird simuliert"}
           </span>
-          {eric.home && (
+          {eric.home && hinweis?.art !== "betreiber" && (
             <span className="small muted mono">
               {eric.home}
               {eric.source === "env" ? " (ERIC_HOME)" : ""}
@@ -175,9 +179,15 @@ export function EricCard() {
           </Status>
         )}
       </div>
-      {eric.source === "env" ? (
+      {hinweis ? (
         <p className="small muted" style={{ margin: 0 }}>
-          ERiC ist über ERIC_HOME eingebunden. Zum Aktualisieren das Paket dort austauschen oder ERIC_HOME entfernen und hier herunterladen.
+          {hinweis.text}
+          {hinweis.art === "betreiber" && hinweis.supportUrl && (
+            <>
+              {" "}
+              <NewTabLink href={hinweis.supportUrl}>Support</NewTabLink>
+            </>
+          )}
         </p>
       ) : !eric.platformSupported ? (
         <p className="small muted" style={{ margin: 0 }}>

@@ -72,11 +72,19 @@ function expenseDocumentStatus(status: string): string {
   }
 }
 
+/**
+ * Ein storniertes oder gelöschtes Dokument (Belegstatus `voided`) ist nicht offen, auch mit Zahlungszeilen (#3020):
+ * Papierkram führt zur Zahlung eine Stornozeile mit umgekehrtem Vorzeichen (Muster aus einem echten Export, keine
+ * Formatbeschreibung nennt es), die Summe 0 hieße sonst „nichts bezahlt“. Die Zeilen bleiben am Beleg; die Übernahme
+ * sperrt paymentHistoryIssue in apps/web über den Belegstatus.
+ */
 function paymentsFromRows(
   rows: PapierkramExportPaymentRow[],
   gross: Cents,
-  fallback: { status: string; paid: Cents; paidDate: string | null },
+  fallback: { status: string; voided: boolean; paid: Cents; paidDate: string | null },
 ): ImportedPayments {
+  const items = rows.map((row) => ({ type: "payment", date: row.date, amount: row.amount, account: null }));
+  if (fallback.voided) return { status: "cancelled", openAmount: ZERO, paidDate: null, items };
   if (rows.length > 0) {
     const paidSigned = rows.reduce((sum, row) => sum + row.amount, 0);
     const paid = Math.abs(paidSigned);
@@ -86,7 +94,7 @@ function paymentsFromRows(
       status: open === 0 ? "balanced" : paid > 0 ? "partlyPaid" : "open",
       openAmount: open,
       paidDate: open === 0 ? last.date : null,
-      items: rows.map((row) => ({ type: "payment", date: row.date, amount: row.amount, account: null })),
+      items,
     };
   }
   const statusKey = fallback.status.toLowerCase();
@@ -140,7 +148,7 @@ export function mapInvoice(row: InvoiceCsvRow, paymentRows: PapierkramExportPaym
   return {
     kind: "invoice",
     voucher,
-    payment: paymentsFromRows(paymentRows, gross, { status: row.status, paid: row.paid, paidDate: row.paidDate }),
+    payment: paymentsFromRows(paymentRows, gross, { status: row.status, voided: voucher.status === "voided", paid: row.paid, paidDate: row.paidDate }),
     files,
     raw: { ...row.raw, source: "papierkram-export", kind: "invoice" },
   };
@@ -185,6 +193,7 @@ export function mapExpense(row: ExpenseCsvRow, paymentRows: PapierkramExportPaym
   // Zahlungseingänge zu Belegen sind selten; sonst Fallback aus Status + Zahlung am (ohne erfundene Einzelzahlung)
   const payment = paymentsFromRows(paymentRows, gross, {
     status: row.status,
+    voided: voucher.status === "voided",
     paid: row.status.toLowerCase() === "paid" ? gross : ZERO,
     paidDate: row.paidDate,
   });

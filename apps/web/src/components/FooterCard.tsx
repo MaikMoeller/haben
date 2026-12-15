@@ -202,12 +202,10 @@ function OwnFooterToggle({ hidden, own, onChange, withLegal }: { hidden: boolean
           <input type="checkbox" checked={own} onChange={(event) => onChange(event.target.checked)} aria-describedby={own ? undefined : "footer-own-hint"} />
           Eigene Fußzeile
         </label>
-        {!own && (
-          <span id="footer-own-hint" className="field-hint">
-            Haben setzt die Fußzeile aus den Firmendaten zusammen: Kontakt, Bank, Steuernummern
-            {withLegal && " und die Registerangaben der Gesellschaft"}.
-          </span>
-        )}
+        <div id="footer-own-hint" className="field-hint" aria-live="polite">
+          {!own &&
+            `Haben setzt die Fußzeile aus den Firmendaten zusammen: Kontakt, Bank, Steuernummern${withLegal ? " und die Registerangaben der Gesellschaft" : ""}.`}
+        </div>
       </div>
     </>
   );

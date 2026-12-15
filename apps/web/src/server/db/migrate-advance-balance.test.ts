@@ -8,6 +8,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../test-db.ts";
+import { siegelFormate } from "./test-siegel-formate.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 
@@ -68,7 +69,7 @@ describe.skipIf(!testDatabaseUrl)("Migration des Anzahlungs-Bilanzverfahrens: Al
       // PostgreSQL-Text umfasst auch Zeitstempel, Binärdaten, Hash-Kette und die gespeicherten Siegelspalten.
       const snapshot = async () => ({
         company:
-          await sql`select (to_jsonb(c)-'ohne_vorsteuerabzug'-'archive_search'-'founded_on'-'invoice_counter_per_customer'-'quote_counter_per_customer'-'invoice_intro'-'quote_intro'-'extraction_paused'-'extraction_max_tokens_per_request'-'extraction_requests_per_minute'-'extraction_tokens_per_minute'-'extraction_max_parallel'-'mindestbestand'-'postanschrift_adresszusatz'-'postanschrift_strasse'-'postanschrift_plz'-'postanschrift_ort'-'zahlungssatz'-'schlusssatz_angebot'-'liquiditaet_lohn'-'weee_nummer'-'delivery_note_number_format'-'regelbesteuerung_ab'-'bilanz_ab_jahr'-'bilanz_einstieg')::text as bytes from company c order by id`,
+          await sql`select (to_jsonb(c)-'ohne_vorsteuerabzug'-'archive_search'-'founded_on'-'invoice_counter_per_customer'-'quote_counter_per_customer'-'invoice_intro'-'quote_intro'-'extraction_paused'-'extraction_max_tokens_per_request'-'extraction_requests_per_minute'-'extraction_tokens_per_minute'-'extraction_max_parallel'-'mindestbestand'-'postanschrift_adresszusatz'-'postanschrift_strasse'-'postanschrift_plz'-'postanschrift_ort'-'zahlungssatz'-'schlusssatz_angebot'-'liquiditaet_lohn'-'weee_nummer'-'delivery_note_number_format'-'regelbesteuerung_ab'-'bilanz_ab_jahr'-'bilanz_einstieg'-'wirtschaftsjahr_beginn'-'sphaeren')::text as bytes from company c order by id`,
         invoice:
           await sql`select (to_jsonb(i)-'advance_accounting'-'replaces_invoice_id'-'service_date'-'ig_delivery_report_date'-'tax_details'-'paid_via'-'paid_on'-'reduction_rule'-'exempt_rule'-'number_contact_id'-'intro_vorlage'-'note_vorlage'-'bankverbindung_id'-'grouped_numbering'-'delivery_address'-'payment_reference'-'attachments_in_einvoice'-'order_confirmation_id')::text as bytes from invoices i order by id`,
         invoiceLines:
@@ -103,6 +104,7 @@ describe.skipIf(!testDatabaseUrl)("Migration des Anzahlungs-Bilanzverfahrens: Al
       expect(await sql`select zahlungssatz, schlusssatz_angebot from company where id=1`).toEqual([{ zahlungssatz: "", schlusssatz_angebot: "" }]);
       // Altbestand ohne Tag des Wechsels zur Regelbesteuerung (Migration 0456, #2772)
       expect(await sql`select regelbesteuerung_ab from company where id=1`).toEqual([{ regelbesteuerung_ab: null }]);
+      expect(await sql`select wirtschaftsjahr_beginn, sphaeren from company where id=1`).toEqual([{ wirtschaftsjahr_beginn: 1, sphaeren: false }]);
       expect(await sql`select tax_details from invoices where id=${invoiceId}`).toEqual([{ tax_details: null }]);
       expect(await sql`select paid_via, paid_on from invoices where id=${invoiceId}`).toEqual([{ paid_via: null, paid_on: null }]);
       expect(await sql`select reduction_rule from invoices where id=${invoiceId}`).toEqual([{ reduction_rule: null }]);
@@ -113,10 +115,7 @@ describe.skipIf(!testDatabaseUrl)("Migration des Anzahlungs-Bilanzverfahrens: Al
       // vor seinem Audit-Trigger anlegt, mit Hinweis (Migration 0339, #861), dazu der Stichtag der Hashes von PDF und XML
       // (Migration 0356, #2038), dann die Formate der Siegel und der Hinweis auf die Umstellung der vorhandenen Siegel
       // (Migration 0480, #2780)
-      const [{ formate, spaeter }] =
-        (await sql`select count(*) filter (where format <= 1)::int as formate, count(*) filter (where format > 1)::int as spaeter from seal_formats`) as unknown as [
-          { formate: number; spaeter: number },
-        ];
+      const { formate, spaeter } = await siegelFormate(sql);
       expect(await sql`select table_name, action from audit_log where seq > ${auditHead!.seq} order by seq`).toEqual([
         { table_name: "journal_umstellung", action: "INSERT" },
         { table_name: "letterhead_profiles", action: "INSERT" },
@@ -125,7 +124,7 @@ describe.skipIf(!testDatabaseUrl)("Migration des Anzahlungs-Bilanzverfahrens: Al
         { table_name: "audit_hash_since", action: "INSERT" },
         ...Array.from({ length: formate }, () => ({ table_name: "seal_formats", action: "INSERT" })),
         { table_name: "seal_documents", action: "INSERT" },
-        // Spätere Formate legt je eine eigene Migration an (0483: invoices Format 2, #2828)
+        // Spätere Formate und Arten legt je eine eigene Migration an (siegelFormate)
         ...Array.from({ length: spaeter }, () => ({ table_name: "seal_formats", action: "INSERT" })),
       ]);
       expect(await sql`select status,advance_type,advance_accounting,replaces_invoice_id from invoices where id=${invoiceId}`).toEqual([

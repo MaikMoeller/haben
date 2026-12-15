@@ -214,6 +214,20 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
     expect(html).toContain("alter Freitext bleibt ungeklärt");
   });
 
+  it("verknüpft die Probleme vor dem Sondergebiet und dem Behandlungshinweis, ohne den Feldfehler zu wiederholen", () => {
+    const ort = { country: "DE", noForeignVat: false };
+    const werte = { ...details, foreignPlace: ort };
+    const [fehler, problem] = outgoingTaxIssues("reverse_charge", werte, true);
+    expect(problem).toBeTruthy();
+    const html = render({ treatment: "reverse_charge", details: werte, error: fehler!, describedBy: "gebiet" });
+    const meldung = /<div id="([^"]+)" class="stack field-errors" aria-live="polite">(.*?)<\/div>/.exec(html);
+    expect(meldung?.[2]).toContain(problem!);
+    expect(meldung?.[2]).not.toContain(fehler!);
+    const feld = /<button[^>]*name="taxTreatment"[^>]*>/.exec(html)?.[0];
+    const id = / id="([^"]+)"/.exec(feld!)?.[1];
+    expect(feld).toContain(`aria-describedby="${id}-error ${meldung?.[1]} gebiet ${id}-hint"`);
+  });
+
   it("zeigt EU-Privatleistungen getrennt von Reverse Charge und verlangt eine ausdrückliche Bestätigung", () => {
     const html = render({ treatment: "eu_sonstige" });
     expect(html).toContain("auch an Privatkunden");
@@ -311,5 +325,35 @@ describe("§ 19 nach dem Wechsel zur Regelbesteuerung (#2014)", () => {
     const werte = (amLeistungstag?: boolean) => treatmentGroups(false, amLeistungstag).map((g) => g.options.map((o) => o.value));
     expect(werte(true)[0]![0]).toBe("regulaer");
     expect(werte(true).flat().sort()).toEqual(werte().flat().sort());
+  });
+});
+
+describe("Sondergebiet-Hinweis am tatsächlichen Leistungsort als Live-Region (#3156)", () => {
+  /** Der Platz des Hinweises, `<div … aria-live="polite" …>Text</div>`: id und Text */
+  const platz = (html: string) => /<div id="([^"]*)" class="field-hint" aria-live="polite"[^>]*>(.*?)<\/div>/.exec(html);
+  /** aria-describedby des Eingabefelds „Land des tatsächlichen Leistungsorts“ */
+  const landBeschrieben = (html: string) => {
+    const id = /<label id="[^"]*" class="field-label" for="([^"]*)">Land des tatsächlichen Leistungsorts<\/label>/.exec(html)?.[1];
+    const input = new RegExp(`<input[^>]*id="${id}"[^>]*>`).exec(html)?.[0] ?? "";
+    return /aria-describedby="([^"]*)"/.exec(input)?.[1]?.split(" ") ?? [];
+  };
+  const drittland = (foreignPlace: OutgoingTaxDetails["foreignPlace"]) =>
+    render({ treatment: "drittland", kleinunternehmer: false, details: { ...details, foreignPlace } });
+
+  it("steht mit dem PLZ-Feld leer bereit, solange die PLZ kein Sondergebiet ergibt, und kein Feld verweist darauf (ES 28001)", () => {
+    const html = drittland({ country: "ES", postalCode: "28001", noForeignVat: false });
+    expect(platz(html)?.[2]).toBe("");
+    expect(html).not.toContain(`aria-describedby="${platz(html)?.[1]}"`);
+    expect(landBeschrieben(html)).not.toContain(platz(html)?.[1]);
+  });
+
+  it("nennt ein Sondergebiet nur mit PLZ-Feld, sonst stünde der Hinweis ohne Verweis da (gespeichert CH 8238, Büsingen)", () => {
+    expect(drittland({ country: "CH", postalCode: "8238", noForeignVat: false })).not.toContain("Büsingen");
+  });
+
+  it("verweist mit PLZ-Feld und Sondergebiet auf den Hinweis (ES 38001)", () => {
+    const html = drittland({ country: "ES", postalCode: "38001", noForeignVat: false });
+    expect(platz(html)?.[2]).toMatch(/^Kanarische Inseln: umsatzsteuerlich Drittland/);
+    expect(landBeschrieben(html)).toContain(platz(html)?.[1]);
   });
 });

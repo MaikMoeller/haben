@@ -34,6 +34,8 @@ Hast du Tarif XL, nimm die Public API. Sonst ist die Sicherung aus der Web-Oberf
 
 Bei jedem Weg gilt: Anlagen trägst du mit dem Restbuchwert ein, einzeln oder als CSV-Liste ([Anlagen](anlagen.md#übernahme-aus-lexoffice), [CSV-Import](csv-import.md#anlagen)), Artikel kommen per [CSV-Import](csv-import.md#artikel). Angebote, Aufträge, Lieferscheine und Mahnungen übernimmt Haben nicht.
 
+Unter **Archiv › Belege** öffnest du die PDFs und Bilder übernommener Belege in der [Seitenansicht](belege.md#seitenansicht-im-archiv).
+
 ## Voraussetzungen
 
 - Für die Public API brauchst du den **Tarif XL**. Den API-Schlüssel erzeugst du in Lexware Office unter **Erweiterungen › Public API** (`app.lexware.de/addons/public-api`).

@@ -5,6 +5,7 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 describe.skipIf(!testDatabaseUrl)("Pauschalen (Postgres)", () => {
   let pauschalen: typeof import("./pauschalen.ts");
   let annual: typeof import("../jahreserklaerung/annual.ts");
+  let zeilenliste: typeof import("../jahreserklaerung/euer-zeilen.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
   type Zeile = Parameters<typeof pauschalen.tagespauschaleAusschlussAus>[0][number];
@@ -16,6 +17,7 @@ describe.skipIf(!testDatabaseUrl)("Pauschalen (Postgres)", () => {
     sql = await setupTestDb();
     pauschalen = await import("./pauschalen.ts");
     annual = await import("../jahreserklaerung/annual.ts");
+    zeilenliste = await import("../jahreserklaerung/euer-zeilen.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -483,5 +485,43 @@ describe.skipIf(!testDatabaseUrl)("Pauschalen (Postgres)", () => {
     expect(euer.figures).toMatchObject({ entfernungspauschale: 6840, fahrtNutzungseinlage: 3000, einlagen: 9840 });
     expect(euer.ausgaben).toBe(9840);
     expect(euer.gewinn).toBe(-9840);
+  });
+
+  /**
+   * Der Befund aus dem Abnahmelauf vom 14.12. (#3151): Die Seite schrieb „Zusammen 2025 1.278,00 €“, die Anlage EÜR
+   * wies für denselben Bestand 1.260,00 € aus. Beides war je für sich richtig — die 18,00 € Tagespauschale aus dem
+   * Dezember fallen mit dem Arbeitszimmer zusammen und gehen nicht in die Erklärung (§ 4 Abs. 5 Satz 1 Nr. 6c Satz 3
+   * EStG). Zwei Zahlen für dieselbe Größe auf zwei Bildschirmen lesen sich aber wie ein Rechenfehler.
+   */
+  it("nennt als Summe denselben Betrag wie die Anlage EÜR und stellt den ausgeschlossenen Anteil daneben (#3151)", async () => {
+    await pauschalen.createPauschale(actor, { art: "arbeitszimmer", jahr: 2025, monate: alleMonate }, today);
+    await pauschalen.createPauschale(actor, { art: "homeoffice", month: "2025-12", tage: 3 }, today);
+
+    const liste = await pauschalen.listPauschalen(2025);
+    const euer = await annual.euerYear(2025);
+
+    // Gebucht sind 1.260,00 € Arbeitszimmer und 18,00 € Tagespauschale
+    expect(liste.summe.gezahlt).toBe(127_800);
+    expect(liste.ausschluss).toEqual({ betrag: 1_800, monate: [12] });
+    // Die Summe der Seite ist die Zahl der Anlage EÜR, nicht die gebuchte Pauschale
+    expect(liste.summe.einkommenswirksam).toBe(126_000);
+    expect(liste.summe.einkommenswirksam).toBe(euer.ausgaben);
+    expect(euer.gewinn).toBe(-126_000);
+    // Die Figuren bleiben roh: Der Hinweis auf der Seite der Anlage EÜR nennt beide Beträge
+    expect(euer.figures).toMatchObject({ arbeitszimmer: 126_000, tagespauschale: 1_800 });
+
+    // Und die Feldkennungs-Liste derselben Anlage führt die Tagespauschale nicht: Die Übermittlung lässt sie weg
+    const zeilen = zeilenliste.euerZeilenFuerListe(euer);
+    expect(zeilen.ausgaben.map((z) => z.kz)).toContain("E6003101");
+    expect(zeilen.ausgaben.map((z) => z.kz)).not.toContain("E6006405");
+    expect(zeilen.ausgaben.find((z) => z.kz === "E6003101")?.amount).toBe(126_000);
+
+    // Ein storniertes Arbeitszimmer hebt den Ausschluss wieder auf: Dann steht die Tagespauschale in der EÜR
+    const arbeitszimmer = liste.entries.find((e) => e.art === "arbeitszimmer");
+    await pauschalen.reversePauschale(actor, arbeitszimmer!.id);
+    const ohne = await pauschalen.listPauschalen(2025);
+    expect(ohne.ausschluss.betrag).toBe(0);
+    expect(ohne.summe).toEqual({ gezahlt: 1_800, einkommenswirksam: 1_800 });
+    expect((await annual.euerYear(2025)).ausgaben).toBe(1_800);
   });
 });

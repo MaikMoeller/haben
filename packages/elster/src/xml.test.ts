@@ -155,6 +155,16 @@ describe("buildUstvaXml", () => {
     expect(order).toEqual([9, 61, 62, 66, 83]);
   });
 
+  it("schreibt die Berichtigung nach § 15a (64 in Cent, zurückzuzahlen mit Minus) nach Kz 62 und vor Kz 66 (#3144)", () => {
+    const xml = buildUstvaXml({ ...base, figures: { kz81: 100_000, kz86: 0, kz66: 1_900, kz62: 500, kz64: -2_225_000, kz83: 2_241_600 } });
+    expect(tag(xml, "Kz64")).toBe("-22250.00");
+    expect(xml.indexOf("<Kz62>")).toBeLessThan(xml.indexOf("<Kz64>"));
+    expect(xml.indexOf("<Kz64>")).toBeLessThan(xml.indexOf("<Kz66>"));
+    expect(tag(buildUstvaXml({ ...base, figures: { kz81: 0, kz86: 0, kz66: 0, kz64: 30_000, kz83: -30_000 } }), "Kz64")).toBe("300.00");
+    // Kz 64 = 0 ohne Kz 10 gäbe einen Hinweis (UStVA_Kz64_Nullwertangabe_Hinweis): wie jede leere Kennzahl weggelassen
+    expect(buildUstvaXml({ ...base, figures: { kz81: 0, kz86: 0, kz66: 100, kz64: 0, kz83: -100 } })).not.toContain("Kz64");
+  });
+
   it("schreibt die Minderung bei Uneinbringlichkeit (50 in Euro) nach Kz 48 und vor Kz 61 (#1267)", () => {
     const xml = buildUstvaXml({ ...base, figures: { kz81: -100_000, kz86: 0, kz66: 0, kz48: 20_000, kz50: 100_000, kz61: 500, kz83: -19_500 } });
     expect(tag(xml, "Kz50")).toBe("1000");

@@ -1690,7 +1690,7 @@ test("Lieferanschriften am Kontakt: anlegen mit Vorgabe, im Entwurf wählen, als
   await editorAbschnittOeffnen(page, "Bestellung und Lieferung");
   await expect(auswahl).toHaveText(/Baustelle Rheinauhafen/);
 
-  // Am Handy: die gespeicherte am Kontakt ändern; der Entwurf behält seine Kopie, jetzt als „Nur für diesen Beleg“
+  // Am Handy: die gespeicherte am Kontakt ändern; der Entwurf behält seine Kopie, jetzt als „Abweichende Lieferanschrift“
   const desktop = page.viewportSize()!;
   await page.setViewportSize({ width: 375, height: 812 });
   // Am Handy ohne axe-Verstöße, dunkel; neu geladen wie kontrasteInThemes, ohne Übergang der Farben
@@ -1710,7 +1710,7 @@ test("Lieferanschriften am Kontakt: anlegen mit Vorgabe, im Entwurf wählen, als
   await expect(aendern).toBeFocused();
   await go(entwurf);
   await editorAbschnittOeffnen(page, "Bestellung und Lieferung");
-  await expect(page.getByLabel("Nur für diesen Beleg", { exact: true })).toBeChecked();
+  await expect(page.getByLabel("Abweichende Lieferanschrift", { exact: true })).toBeChecked();
   await expect(page.getByLabel("Straße und Hausnummer")).toHaveValue("Harry-Blum-Platz 2");
   await editorMenue(page, "Entwurf löschen");
   await bestaetigen(page, "Entwurf löschen");

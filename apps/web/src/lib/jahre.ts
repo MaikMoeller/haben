@@ -1,8 +1,19 @@
 import { currentYear, LSTA_KALENDERJAHR, periodLabel } from "@haben/core";
+import { z } from "zod";
 
 /** Haben rechnet mit diesen Jahren; Adressen und Server Functions nehmen keine anderen an */
 export const ERSTES_JAHR = 2000;
 export const LETZTES_JAHR = 2100;
+/** Erster und letzter Tag dieser Jahre, für `min` und `max` der Datumsfelder */
+export const ERSTES_DATUM = `${ERSTES_JAHR}-01-01`;
+export const LETZTES_DATUM = `${LETZTES_JAHR}-12-31`;
+
+/** Datum als JJJJ-MM-TT in diesen Jahren; `feld` beginnt die Meldung, etwa „Das Belegdatum“ */
+export const datumImBereich = (feld = "Das Datum") =>
+  z.iso.date().refine((datum) => {
+    const jahr = Number(datum.slice(0, 4));
+    return jahr >= ERSTES_JAHR && jahr <= LETZTES_JAHR;
+  }, `${feld} muss zwischen ${ERSTES_JAHR} und ${LETZTES_JAHR} liegen.`);
 
 /**
  * Jahre der Auswahl im Seitenkopf, wo die Seite keine Jahre mit Daten kennt: das laufende, die zwei davor und das

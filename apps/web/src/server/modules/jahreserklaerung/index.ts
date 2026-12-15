@@ -7,6 +7,8 @@
  */
 export { abschlussVermerkSchema, nimmAbschlussVermerkZurueck, vermerkeAbschluss } from "./abschluss-vermerke.ts";
 export { AnnualError, annualOverview, checkAnnual, euerYear, loadAnnualProtocol, submitAnnual } from "./annual.ts";
+export { berichtigung15aSchema, loescheBerichtigung15a, speichereBerichtigung15a } from "./berichtigung-15a.ts";
+export { euerZeilen, euerZeilenFuerListe, type EuerZeile, type EuerZeilenListe } from "./euer-zeilen.ts";
 export { erklaerteAbweichungen, erklaerteAbweichungsZeilen, erklaertZeile, type ErklaertAbweichung } from "./erklaert-pruefen.ts";
 export { ebilanzOverview, submitEbilanz } from "./ebilanz.ts";
 export { kapgErklaerungen, submitKapg, type KapgForm } from "./kapg-erklaerung.ts";

@@ -1,7 +1,7 @@
 import {
   allocateSplitTax,
   belegAnteile,
-  bruttoAnteile,
+  bruttoAnteileGruppe,
   belegPrivat,
   distribute,
   einzigeKontierung,
@@ -274,12 +274,34 @@ function euroNetto(zeilen: readonly { taxRate: BasisPoints; net: Cents }[], amou
 }
 
 /**
+ * Der private Anteil je Zeile (#3035): Die Zeilen eines Steuersatzes tragen hier denselben privaten Anteil (den des Belegs)
+ * und sind damit eine Rundungsgruppe, der Anteil wird einmal aus ihrer Summe gerundet und nach dem größten Rest verteilt
+ * (bruttoAnteileGruppe). Je Zeile gerundet hinge die Summe der Entnahmen davon ab, in wie viele Zeilen der Beleg geschnitten
+ * ist: 13 Zeilen à 77,00 € zu 81,25 % ergeben zusammen 813,31 € statt 813,28 € aus 13 einzeln gerundeten Entnahmen.
+ */
+function anteileJeZeile(
+  zeilen: readonly { taxRate: BasisPoints }[],
+  netto: readonly Cents[],
+  steuer: readonly Cents[],
+  privateShare: Prozent,
+): { net: Cents; tax: Cents }[] {
+  const anteile = zeilen.map((): { net: Cents; tax: Cents } => ({ net: 0, tax: 0 }));
+  for (const [, indizes] of indizesJeSatz(zeilen)) {
+    const geteilt = bruttoAnteileGruppe(indizes.map((i) => ({ betrag: { net: netto[i]!, tax: steuer[i]! }, anteil: { prozent: privateShare } })));
+    indizes.forEach((i, k) => {
+      anteile[i] = geteilt[k]!.private;
+    });
+  }
+  return anteile;
+}
+
+/**
  * Positionen aus erkannten Belegzeilen (#1975): Jede Zeile wird eine betriebliche Position mit ihrer Beschreibung. Die
  * Steuer des Satzes verteilt allocateSplitTax nach Netto auf die Zeilen, damit sie zusammen genau die Steuer des Belegs
  * ergibt. Bei Fremdwährung tragen die Zeilen das Netto laut Beleg (originalNet), das Euro-Netto des Satzes wird danach
- * verteilt. Ein Privatanteil aus den Firmendaten wird je Zeile vom Brutto gerechnet (bruttoAnteile, #2303): privat der
- * kaufmännisch gerundete Anteil am Brutto der Zeile, seine Steuer der gerundete Anteil an ihrer Steuer, betrieblich der
- * Rest; bei Fremdwährung auch das Netto laut Beleg. Jede Zeile bekommt ihre eigene Entnahmezeile mit Verweis (`parentId`),
+ * verteilt. Ein Privatanteil aus den Firmendaten wird je Steuersatz vom Brutto gerechnet (bruttoAnteileGruppe, #2303,
+ * #3035): privat der kaufmännisch gerundete Anteil am Brutto der Gruppe, seine Steuer der gerundete Anteil an ihrer Steuer,
+ * nach dem größten Rest auf die Zeilen verteilt, betrieblich der Rest; bei Fremdwährung auch das Netto laut Beleg. Jede Zeile bekommt ihre eigene Entnahmezeile mit Verweis (`parentId`),
  * damit „je Zeile sichtbar und änderbar“ auch für den Auslesepfad gilt: Beim Öffnen rechnet das Formular den Prozentsatz
  * je Position über `privatanteilInProzent` zurück; eine Entnahme ohne Verweis bleibt eine eigenständige Position
  * Privatentnahme. Die Summe bleibt die des Belegs.
@@ -298,10 +320,11 @@ export function positionenAusZeilen(
     [...amounts],
   ).map((line) => line.tax);
   const original = zeilen.map((zeile) => zeile.net);
+  const anteile = anteileJeZeile(zeilen, netto, steuer, beleg.privateShare);
   const entnahmen: NeuePosition[] = [];
   zeilen.forEach((zeile, i) => {
     const privat = {
-      ...bruttoAnteile({ net: netto[i]!, tax: steuer[i]! }, beleg.privateShare).private,
+      ...anteile[i]!,
       originalNet: beleg.fremd ? belegAnteile(original[i]!, beleg.privateShare).private : null,
     };
     if (privat.net === 0 && privat.tax === 0 && (privat.originalNet ?? 0) === 0) return;

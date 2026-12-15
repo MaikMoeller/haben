@@ -14,6 +14,12 @@ vi.mock("./extraction.ts", async (importOriginal) => {
 
 const JPEG = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46];
 
+/*
+ * Erfundenes Paar in der gemessenen Form aus der Abnahme (#3007, #3011): neunstellige Vertragsnummer, die gedruckte
+ * Nummer ist zwanzigstellig und beginnt mit ihr. Die echten Nummern gehören nicht in ein öffentliches Repo.
+ */
+const GEMESSEN = { rechnungsnummer: "042 771 088 660 417 280 55", vertragsnummer: "042 771 088" } as const;
+
 describe.skipIf(!testDatabaseUrl)("Laut KI kein Beleg (Postgres, #2353)", () => {
   let documents: typeof import("./documents.ts");
   let positionen: typeof import("./positionen.ts");
@@ -73,13 +79,22 @@ describe.skipIf(!testDatabaseUrl)("Laut KI kein Beleg (Postgres, #2353)", () => 
 
   /** Liste, Schnellsuche und Detailseite lesen dieselbe Regel; weichen sie ab, ist keinBeleg undefined */
   async function stand(id: string) {
-    const [doc] = await sql<{ extraction_error: string | null; gross: number }[]>`select extraction_error, gross from documents where id = ${id}`;
+    const [doc] = await sql<
+      { extraction_error: string | null; gross: number; invoice_number: string | null; document_date: string | null }[]
+    >`select extraction_error, gross, invoice_number, document_date::text from documents where id = ${id}`;
     const kategorien = ((await positionen.positionenJeBeleg([id])).get(id) ?? []).map((p) => p.category);
     const inListe = (await liste.listDocuments()).find((d) => d.id === id)?.keinBeleg;
     const inSuche = (await suche.searchDocuments({ id })).hits[0]?.keinBeleg;
     const amBeleg = await keinBeleg.keinBelegLautKi(id);
     const einig = inListe === inSuche && inSuche === amBeleg;
-    return { hinweis: doc?.extraction_error ?? null, brutto: doc?.gross, kategorien, keinBeleg: einig ? inListe : undefined };
+    return {
+      hinweis: doc?.extraction_error ?? null,
+      brutto: doc?.gross,
+      rechnungsnummer: doc?.invoice_number ?? null,
+      datum: doc?.document_date ?? null,
+      kategorien,
+      keinBeleg: einig ? inListe : undefined,
+    };
   }
 
   it("eine Beilage bekommt weder Beträge noch Kategorie, den Grund im Hinweis und steht unter „Kein Beleg“", async () => {
@@ -95,6 +110,134 @@ describe.skipIf(!testDatabaseUrl)("Laut KI kein Beleg (Postgres, #2353)", () => 
     expect(gefiltert.map((d) => d.id)).toEqual([agb.id]);
     // Er bleibt ungebucht und zählt weiter zu „zu prüfen“
     expect(anzahl).toMatchObject({ offen: 1, keinBeleg: 1 });
+  });
+
+  it("eine Vertragsbestätigung mit Abschlag ist kein Beleg: kein Betrag, kein Datum, keine Rechnungsnummer (#3007)", async () => {
+    await firma();
+    // Der Versorger bestätigt den Vertrag und kündigt den ersten Abschlag an; eine Rechnung ist das nicht
+    const bestaetigung = await hochladen(
+      {
+        ...antwort(false, "Vertragsbestätigung mit Abschlagsinformation, keine Rechnung."),
+        kuenftigeForderung: true,
+        belegdatum: "2026-01-15",
+        brutto: "59.50",
+        betraege: [{ steuersatz: "19" as const, netto: "50.00", steuer: "9.50" }],
+        rechnungsnummer: "042 771 088",
+        vertragsnummer: ["042771088"],
+      },
+      "vertragsbestaetigung.jpg",
+    );
+
+    expect(bestaetigung.hinweis).toBe("Laut KI kein Beleg: Vertragsbestätigung mit Abschlagsinformation, keine Rechnung.");
+    // Der Abschlag ist eine künftige Forderung: weder Ausgabe noch Rechnungsnummer, das Datum des Anschreibens fällt weg
+    expect(bestaetigung.brutto).toBe(0);
+    expect(bestaetigung.kategorien).toEqual([]);
+    expect(bestaetigung.rechnungsnummer).toBe("");
+    expect(bestaetigung.datum).toBeNull();
+    expect(bestaetigung.keinBeleg).toBe(true);
+    const { documents: gefiltert } = await liste.belegliste({ status: "kein-beleg" }, "SKR03");
+    expect(gefiltert.map((d) => d.id)).toEqual([bestaetigung.id]);
+  });
+
+  it("eine Abschlagsrechnung mit eigener Rechnungsnummer bleibt ein Beleg (#3007)", async () => {
+    await firma();
+    // Derselbe angekündigte Betrag, aber als Rechnung mit Nummer, Datum und Leistung: die wird gebucht
+    const abschlag = await hochladen(
+      { ...antwort(false), kuenftigeForderung: true, rechnungsnummer: "2026-0815", vertragsnummer: [GEMESSEN.vertragsnummer] },
+      "abschlagsrechnung.jpg",
+    );
+
+    expect(abschlag.keinBeleg).toBe(false);
+    expect(abschlag.rechnungsnummer).toBe("2026-0815");
+    expect(abschlag.brutto).toBe(11_900);
+    expect(abschlag.kategorien).toEqual(["edv"]);
+  });
+
+  it("ein Listentreffer lässt die Nummer stehen, wenn keine künftige Forderung gemeldet ist (#3011)", async () => {
+    await firma();
+    // Dieselbe Nummer wie in der Liste, ohne Trennzeichen gelesen, aber ohne künftige Forderung: der Vergleich gilt nur bei true
+    const rechnung = await hochladen(
+      {
+        ...antwort(false),
+        kuenftigeForderung: false,
+        rechnungsnummer: "042771088",
+        vertragsnummer: ["9 876 543", GEMESSEN.vertragsnummer],
+      },
+      "rechnung-mit-listennummer.jpg",
+    );
+
+    expect(rechnung.keinBeleg).toBe(false);
+    expect(rechnung.rechnungsnummer).toBe("042771088");
+    expect(rechnung.brutto).toBe(11_900);
+    expect(rechnung.hinweis).toBeNull();
+  });
+
+  it("eine als Rechnungsnummer beschriftete Nummer mit dem gemessenen Paar bleibt ein Beleg mit Hinweis (#3011)", async () => {
+    await firma();
+    // Das gemessene Paar aus der Abnahme: die gedruckte Nummer beginnt mit der Vertragsnummer und ist länger. Steht sie
+    // auf dem Schreiben als Rechnungsnummer, entscheidet die Beschriftung: es bleibt ein Beleg, der Hinweis sagt, dass
+    // das Schreiben nichts abrechnet.
+    const fremd = await hochladen(
+      { ...antwort(false), kuenftigeForderung: true, rechnungsnummer: GEMESSEN.rechnungsnummer, vertragsnummer: [GEMESSEN.vertragsnummer] },
+      "rechnungsnummer-gemessen.jpg",
+    );
+
+    expect(fremd.hinweis).toBe("Angekündigter Abschlag, keine abgerechnete Leistung.");
+    expect(fremd.keinBeleg).toBe(false);
+    expect(fremd.rechnungsnummer).toBe(GEMESSEN.rechnungsnummer);
+    expect(fremd.brutto).toBe(11_900);
+  });
+
+  it("ein Anschreiben mit eigener Rechnungsnummer bleibt ein Beleg, der Hinweis nennt den angekündigten Abschlag (#3011)", async () => {
+    await firma();
+    // Die Nummer steht als Rechnungsnummer auf dem Schreiben, nicht als Kunden- oder Zählernummer: also ein Beleg; der
+    // Hinweis sagt, dass das Schreiben nichts abrechnet, der Nutzer entscheidet über den Betrag
+    const ankuendigung = await hochladen(
+      { ...antwort(false), kuenftigeForderung: true, rechnungsnummer: "2026-0815", vertragsnummer: ["042 771 088"] },
+      "ankuendigung.jpg",
+    );
+
+    expect(ankuendigung.hinweis).toBe("Angekündigter Abschlag, keine abgerechnete Leistung.");
+    expect(ankuendigung.keinBeleg).toBe(false);
+    expect(ankuendigung.rechnungsnummer).toBe("2026-0815");
+    expect(ankuendigung.brutto).toBe(11_900);
+    expect(ankuendigung.kategorien).toEqual(["edv"]);
+  });
+
+  it("ein Abschlagsplan mit ausgewiesener Steuer bleibt Beleg und trägt den Hinweis zusätzlich (B3 zu #3011)", async () => {
+    await firma();
+    // Der reale Fall: Das Willkommensschreiben beziffert den ersten Abschlag mit Entgelt und 19 % USt. und druckt die
+    // Nummer mit dem gemessenen Paar (länger als die Vertragsnummer, die Vertragsnummer ist ihr Anfang). Die Auslesung
+    // meldet deshalb keine künftige Forderung und erfasst das Schreiben als Beleg. Der Hinweis sagt zusätzlich, dass
+    // darin keine Leistung abgerechnet ist; der Satz der KI bleibt daneben stehen, er erklärt die Einordnung.
+    const plan = await hochladen(
+      {
+        ...antwort(false, "Willkommensschreiben mit Abschlagsplan; der Abschlag ist als Entgelt mit 19 % USt. ausgewiesen, daher als Beleg erfasst."),
+        kuenftigeForderung: false,
+        abschlagszahlung: true,
+        rechnungsnummer: GEMESSEN.rechnungsnummer,
+        vertragsnummer: [GEMESSEN.vertragsnummer],
+      },
+      "abschlagsplan.jpg",
+    );
+
+    expect(plan.keinBeleg).toBe(false);
+    expect(plan.rechnungsnummer).toBe(GEMESSEN.rechnungsnummer);
+    expect(plan.brutto).toBe(11_900);
+    expect(plan.hinweis).toBe(
+      "Angekündigter Abschlag, keine abgerechnete Leistung. · Willkommensschreiben mit Abschlagsplan; der Abschlag ist als Entgelt mit 19 % USt. ausgewiesen, daher als Beleg erfasst.",
+    );
+  });
+
+  it("der Mietvertrag ohne jeden Betrag bleibt kein Beleg (#3007, Gegenprobe)", async () => {
+    await firma();
+    const mietvertrag = await hochladen({ ...antwort(true, "Mietvertrag ohne Beträge."), betraege: [], brutto: null }, "mietvertrag.jpg");
+
+    expect(mietvertrag.hinweis).toBe("Laut KI kein Beleg: Mietvertrag ohne Beträge.");
+    expect(mietvertrag.brutto).toBe(0);
+    expect(mietvertrag.kategorien).toEqual([]);
+    expect(mietvertrag.rechnungsnummer).toBe("");
+    expect(mietvertrag.keinBeleg).toBe(true);
   });
 
   it("Hinweise zu den verworfenen Beträgen und zur Währung fallen weg, nur der Grund bleibt", async () => {

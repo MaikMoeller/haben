@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import postgres from "postgres";
 import { APP_RUNNING_LOCK } from "./app-lock.ts";
+import { secretsAusDateien } from "../secret-dateien.ts";
 
 /*
  * Betreiberfunktion für den SSO-Modus: ordnet einem bestehenden Haben-Konto ausdrücklich eine Identität
@@ -89,6 +90,7 @@ async function main() {
       ersetzen: { type: "boolean", default: false },
     },
   });
+  secretsAusDateien({ namen: ["DATABASE_URL"] });
   const url = process.env.DATABASE_URL;
   const configured = process.env.OIDC_ISSUER || undefined;
   if (!url || !values.konto || !values.subject) {

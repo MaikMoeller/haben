@@ -15,6 +15,7 @@ import { useAction } from "../../../lib/use-action.ts";
 import { useFokusNachSperre } from "../../../lib/use-fokus-nach-sperre.ts";
 import { datumFehler, useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { finalizeOrderConfirmation, getNewOrderConfirmation } from "../../../server/functions/order-confirmations.ts";
+import { ERSTES_DATUM, LETZTES_DATUM } from "../../../lib/jahre.ts";
 import {
   CONFIRMATION_ABSCHNITT_ID,
   CONFIRMATION_FELDER,
@@ -22,8 +23,6 @@ import {
   ConfirmationAbschnitte,
   ConfirmationDetails,
   ConfirmationLines,
-  MAX_ISSUE_DATE,
-  MIN_ISSUE_DATE,
   QuotePositions,
 } from "./-bestaetigung-karten.tsx";
 
@@ -122,11 +121,11 @@ function useConfirmation(data: NewConfirmation) {
   const [issueDate, setIssueDate] = useState(data.issueDate);
   const [confirming, setConfirming] = useState(false);
   // Aus dem Angebot frühestens am Tag der Annahme, wie der Server prüft
-  const minDate = quote?.decidedOn ?? MIN_ISSUE_DATE;
+  const minDate = quote?.decidedOn ?? ERSTES_DATUM;
   const { contactId, serviceFrom, serviceTo, lines } = fields;
   const fehler: Record<string, string | null> = {
     contact: direct && !contactId ? "Kunde fehlt." : null,
-    date: datumFehler(issueDate, minDate, MAX_ISSUE_DATE),
+    date: datumFehler(issueDate, minDate, LETZTES_DATUM),
     serviceTo: serviceFrom && serviceTo && serviceFrom > serviceTo ? "Leistung bis darf nicht vor Leistung von liegen." : null,
     ...(direct ? positionenFehler(lines) : {}),
   };

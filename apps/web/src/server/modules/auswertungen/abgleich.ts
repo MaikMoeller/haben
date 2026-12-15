@@ -1,6 +1,7 @@
 import { ASSET_ACCOUNTS, type Cents, type Kontenrahmen, formatEuro, gewinnermittlungImJahr, periodKey, type VatPeriod } from "@haben/core";
 import { and, desc, gte, lt, ne, sql } from "drizzle-orm";
-import { depreciationForEuer, listAssets } from "../buchhaltung/index.ts";
+import { offeneAfaText } from "../../../lib/offene-afa.ts";
+import { depreciationForEuer, offeneAfa } from "../buchhaltung/index.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { versteuerungForYear } from "../stammdaten/index.ts";
 import { anlagenZeilen } from "./abgleich-anlagen.ts";
@@ -243,13 +244,12 @@ export async function euerAbgleich(year: number, q: Db | Tx = db): Promise<Abgle
     );
 
   // AfA und Privatnutzung stehen erst im Journal, wenn das Jahr gebucht ist
-  const pending = (await listAssets(year, q)).filter((a) => a.pending).length;
-  if (pending > 0) {
-    hinweise.push(
-      `AfA ${year} ist für ${pending === 1 ? "eine Anlage" : `${pending} Anlagen`} noch nicht gebucht; AfA und Privatnutzung werden danach abgeglichen.`,
-    );
+  const offen = await offeneAfa(year, q);
+  if (offen.anlagen + offen.fahrzeuge > 0) {
+    const was = offen.anlagen > 0 ? `AfA ${year} ist` : `Die Privatnutzung ${year} ist`;
+    hinweise.push(`${was} für ${offeneAfaText(offen)} noch nicht gebucht; AfA und Privatnutzung werden danach abgeglichen.`);
   } else {
-    const anlage = (s: Summe) => s.sourceType === "asset";
+    const anlage = (s: Summe) => s.sourceType === "asset" || s.sourceType === "fahrzeug";
     for (const z of await anlagenZeilen(year, (accounts) => saldo(sums, accounts, anlage), q)) zeilen.push(row(z.posten, z.journal, z.quelle));
     // Gegenprobe (#542): der Gewinn nach der DATEV-Formel aus Erfolgs- und Steuerkonten, Forderungen und Verbindlichkeiten;
     // erst, wenn AfA und Privatnutzung gebucht sind, denn die EÜR rechnet sie aus dem Anlagenverzeichnis

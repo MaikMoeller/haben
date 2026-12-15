@@ -34,7 +34,7 @@ describe("Vorgaben für den Privatanteil (#1221)", () => {
 describe("Hinweis unter den Vorgaben (#1261)", () => {
   const hinweis = (abzug: boolean) =>
     renderToStaticMarkup(
-      createElement(PrivatanteilVorgaben, { texte: { telefon: "", internet: "" }, abzug, onChange() {}, error: () => undefined, offen: true, onOffen() {} }),
+      createElement(PrivatanteilVorgaben, { texte: privatanteilTexte({}), abzug, onChange() {}, error: () => undefined, offen: true, onOffen() {} }),
     );
 
   it("nennt die Vorsteuer nur mit Vorsteuerabzug", () => {
@@ -49,7 +49,7 @@ describe("Hinweis unter den Vorgaben (#1261)", () => {
   });
 
   it("schaltet die Autovervollständigung an den Prozentfeldern ab (#2623)", () => {
-    const markierung = hinweis(true);
-    expect(markierung.match(/autocomplete="off"/g)).toHaveLength(2);
+    const kategorien = Object.keys(privatanteilTexte({})).length;
+    expect(hinweis(true).match(/autocomplete="off"/g)).toHaveLength(kategorien);
   });
 });

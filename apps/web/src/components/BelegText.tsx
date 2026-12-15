@@ -5,7 +5,7 @@ import { TextBlockField, type TextBlockOption } from "./TextBlockField.tsx";
 /**
  * Kopftext über den Positionen oder Fußtext unter den Summen (DESIGN.md, Beleg-Editoren). Ohne Text ein leiser Knopf, bis er
  * gebraucht wird; was einen Wert hat oder einmal geöffnet wurde, bleibt als Feld stehen. Für Rechnung, Angebot,
- * Auftragsbestätigung und Serie gleich.
+ * Auftragsbestätigung, Serie und (nur Fußtext) Lieferschein gleich.
  */
 export function BelegText(props: {
   art: "kopf" | "fuss";
@@ -21,6 +21,10 @@ export function BelegText(props: {
   placeholders?: readonly PlaceholderGroup[];
   /** Namen, die die Ersetzung kennt; fehlt es, gelten die angebotenen, und das Feld meldet jeden anderen als unbekannt */
   known?: readonly string[];
+  /** Name des Felds, wo er vom üblichen abweicht: Der Lieferschein hat keine Summen, sein Fußtext steht unter den Positionen */
+  label?: string;
+  /** Höchstlänge wie im Schema des Belegs (TextBlockField) */
+  maxLength?: number;
 }) {
   const { art, offen, onOeffnen, value, onChange, blocks, contactId, hint, placeholders, known } = props;
   const name = art === "kopf" ? "Kopftext" : "Fußtext";
@@ -33,7 +37,7 @@ export function BelegText(props: {
   }
   return (
     <TextBlockField
-      label={art === "kopf" ? "Kopftext über den Positionen" : "Fußtext unter den Summen"}
+      label={props.label ?? (art === "kopf" ? "Kopftext über den Positionen" : "Fußtext unter den Summen")}
       kind={art}
       hint={hint}
       value={value}
@@ -42,6 +46,7 @@ export function BelegText(props: {
       contactId={contactId}
       placeholders={placeholders}
       known={known}
+      maxLength={props.maxLength}
     />
   );
 }

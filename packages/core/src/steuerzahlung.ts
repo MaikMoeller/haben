@@ -1,3 +1,4 @@
+import { DIRECT_BOOKINGS } from "./direktbuchung.ts";
 import type { Cents } from "./money.ts";
 import { ACCOUNTS, side, type Kontenrahmen, type PostingLine } from "./posting.ts";
 import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
@@ -10,7 +11,7 @@ import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
  * KStG). Reine Steuerzahlungen erzeugen weder Umsatz noch Vorsteuer: Keine Zeile trägt einen Steuerschlüssel.
  *
  * Konten aus dem DATEV-Kontenrahmen 2026 (SKR03 Art.-Nr. 11174, SKR04 Art.-Nr. 11175). Die Umsatzsteuer des laufenden
- * Jahres läuft weiter über die Voranmeldung als offenen Posten bzw. „Umsatzsteuer an das Finanzamt“ (1780 bzw. 3820);
+ * Jahres läuft weiter über die Voranmeldung als offenen Posten bzw. „Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“ (1780 bzw. 3820);
  * hier geht es um die Umsatzsteuer früherer Jahre aus Jahreserklärung und Bescheid.
  */
 
@@ -307,7 +308,7 @@ export function steuerKontierung(
   const vorjahr = jahr < zahlungsjahr;
   if (art === "ust" && !vorjahr) {
     return fehler(
-      "Umsatzsteuer des laufenden Jahres: Ordne die Voranmeldung zu oder buche „Umsatzsteuer an das Finanzamt“. Hier geht es um Umsatzsteuer früherer Jahre.",
+      `Umsatzsteuer des laufenden Jahres: Ordne die Voranmeldung zu oder buche „${DIRECT_BOOKINGS.ustVorauszahlung}“. Hier geht es um Umsatzsteuer früherer Jahre.`,
     );
   }
   const konto = steuerKonto(art, vorjahr, erstattung, jahr, zahlungsjahr, kontenrahmen);

@@ -16,7 +16,7 @@ export async function lieferscheinZumAngebot(quoteId: string) {
 
 /** PDF eines festgeschriebenen Lieferscheins aus der Rechnung (#390), datiert auf ihr Rechnungsdatum */
 export async function lieferscheinZurRechnung(invoiceId: string) {
-  const { createInvoiceDeliveryNoteDraft } = await import("./delivery-notes-frei.ts");
+  const { createInvoiceDeliveryNoteDraft } = await import("./delivery-notes-free.ts");
   const { finalizeDeliveryNote } = await import("./delivery-notes.ts");
   const { deliveryNoteFile } = await import("./delivery-notes-read.ts");
   const { db, schema } = await import("../../db/index.ts");

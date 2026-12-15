@@ -20,33 +20,19 @@ export function parseRatePercent(text: string): number | null {
 
 export const ratePercentText = (rate: number | null) => (rate === null ? "" : formatDegressiveRate(rate).replace(" %", ""));
 
-/** Wie die Auswahl: „800 €“ statt „800,00 €“ */
-const euro = (cents: number) => formatEuro(cents).replace(",00", "");
+/** Volle Euro wie in der Auswahl: „800 €“ statt „800,00 €“, mit geschütztem Leerzeichen */
+export const euro = (cents: number) => formatEuro(cents).replace(",00", "");
 
-/** Methoden mit einem Hinweis `#method-hint` unter der Auswahl; nur dann darf `aria-describedby` darauf zeigen */
-export const hasMethodHint = (method: AssetMethod) => method === "gwg" || method === "sammelposten" || method === "elektro";
+/** Die Grenzen für GWG und Sammelposten kommen aus derselben Prüfung wie beim Speichern. */
+const METHOD_HINTS: Partial<Record<AssetMethod, string>> = {
+  gwg: `Eine Anschaffung bis ${euro(GWG_LIMIT)} netto, die man allein nutzen kann (geringwertiges Wirtschaftsgut, GWG), darfst du im Jahr des Kaufs ganz absetzen.`,
+  sammelposten: `Eine Anschaffung von ${euro(SAMMELPOSTEN_MIN)} bis ${euro(SAMMELPOSTEN_MAX)} netto, die man allein nutzen kann, darfst du über fünf Jahre gleichmäßig verteilen (Sammelposten).`,
+  elektro:
+    "Nur für reine Elektrofahrzeuge, angeschafft vom 01.07.2025 bis 31.12.2027: 75 % im Anschaffungsjahr unabhängig vom Monat, danach 10, 5, 5, 3 und 2 %.",
+};
 
-/**
- * Erklärung in Alltagssprache zu den Methoden GWG und Sammelposten: erst was es ist, dann das Fachwort. Die Grenzen
- * kommen aus den Konstanten der Prüfung in `@haben/core`.
- */
-function MethodExplanation({ method }: { method: AssetMethod }) {
-  if (method === "gwg")
-    return (
-      <p id="method-hint" className="field-hint">
-        Eine Anschaffung bis {euro(GWG_LIMIT)} netto, die man allein nutzen kann (geringwertiges Wirtschaftsgut, GWG), darfst du im Jahr des Kaufs ganz
-        absetzen.
-      </p>
-    );
-  if (method === "sammelposten")
-    return (
-      <p id="method-hint" className="field-hint">
-        Eine Anschaffung von {euro(SAMMELPOSTEN_MIN)} bis {euro(SAMMELPOSTEN_MAX)} netto, die man allein nutzen kann, darfst du über fünf Jahre gleichmäßig
-        verteilen (Sammelposten).
-      </p>
-    );
-  return null;
-}
+/** Nur mit Text darf die Auswahl auf den Platz für den Hinweis verweisen. */
+export const hasMethodHint = (method: AssetMethod) => Boolean(METHOD_HINTS[method]);
 
 /**
  * Angaben zur degressiven AfA (§ 7 Abs. 2 und 3 EStG) und zum Erinnerungswert. Der Wechsel zur linearen AfA bleibt
@@ -116,12 +102,9 @@ export function AssetMethodOptions({
           </p>
         </>
       )}
-      <MethodExplanation method={method} />
-      {method === "elektro" && (
-        <p id="method-hint" className="field-hint">
-          Nur für reine Elektrofahrzeuge, angeschafft vom 01.07.2025 bis 31.12.2027: 75 % im Anschaffungsjahr unabhängig vom Monat, danach 10, 5, 5, 3 und 2 %.
-        </p>
-      )}
+      <div id="method-hint" className="field-hint" aria-live="polite">
+        {METHOD_HINTS[method]}
+      </div>
       {allowsMemoValue(method) && (
         <label className="checkbox">
           <input type="checkbox" checked={memo} onChange={(e) => onMemo(e.target.checked)} disabled={locked} />

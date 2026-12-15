@@ -61,3 +61,31 @@ networks:
 #   restore:
 #     volumes:
 #       - ~/.ssh:/root/.ssh:ro
+
+# Secrets als Dateien statt in .env (Docker-Secrets, ein Secret-Store auf dem Host): Die Werte stehen dann weder in .env
+# noch in `docker inspect`. In .env bleiben AUTH_SECRET, ENCRYPTION_KEY und RESTIC_PASSWORD leer; DB_PASSWORD und
+# MIGRATION_DATABASE_URL bleiben (docs/installation-konfiguration.md, „Secrets als Dateien“). DATABASE_URL: "" unten
+# ersetzt den Wert aus .env.
+# database-url enthält den App-Zugang (postgres://haben_app:<Passwort>@db:5432/haben). Die App läuft als UID 1000 und
+# muss ihre Dateien lesen können. Mit eigenem Proxy oder den Blöcken oben gehören die Dienste unter das vorhandene
+# services:, nicht in ein zweites.
+#
+# secrets:
+#   database-url: { file: ./secrets/database-url }
+#   auth-secret: { file: ./secrets/auth-secret }
+#   encryption-key: { file: ./secrets/encryption-key }
+#   restic-password: { file: ./secrets/restic-password }
+#
+# services:
+#   app:
+#     secrets: [database-url, auth-secret, encryption-key]
+#     environment:
+#       DATABASE_URL: ""
+#       DATABASE_URL_FILE: /run/secrets/database-url
+#       BETTER_AUTH_SECRET_FILE: /run/secrets/auth-secret
+#       HABEN_ENCRYPTION_KEY_FILE: /run/secrets/encryption-key
+#   backup: &backup-secrets
+#     secrets: [restic-password]
+#     environment:
+#       RESTIC_PASSWORD_FILE: /run/secrets/restic-password
+#   restore: *backup-secrets

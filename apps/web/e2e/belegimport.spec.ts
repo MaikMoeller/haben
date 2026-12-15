@@ -28,6 +28,12 @@ const modusSetzen = (modus: string | null) =>
     document.documentElement.dataset.mode = value === "dunkel" ? "dark" : "light";
   }, modus);
 
+/** Ein neuer Farbwechsel bricht den vorigen ab. Erst ohne laufende Übergänge misst axe den endgültigen Kontrast. */
+async function pruefeNachModuswechsel() {
+  await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+  expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
+}
+
 test.beforeAll(async ({ browser }) => {
   page = await (await browser.newContext()).newPage();
   await einrichten(page, true);
@@ -338,12 +344,14 @@ test("Übernommene Buchung führt in Journal und Kontenblatt zu ihrem Beleg im A
   }
   const angaben = page.getByRole("region", { name: "Angaben" });
   await expect(angaben.locator("dt").filter({ hasText: /^Im Journal$/ })).toBeVisible();
+  // Auch die Meldung der Belegansicht zum unlesbaren Test-PDF gehört zur Kontrastprüfung.
+  await expect(page.getByRole("region", { name: "Datei", exact: true }).getByRole("alert").getByRole("link", { name: "Datei herunterladen" })).toBeVisible();
   // Lesbar in beiden Modi wie an Rechnung und Beleg (DESIGN.md)
   const originalMode = await page.evaluate(() => localStorage.getItem("haben-modus"));
   try {
     for (const modus of ["hell", "dunkel"]) {
       await modusSetzen(modus);
-      expect((await new AxeBuilder({ page }).include("main").exclude(".doc-preview").analyze()).violations).toEqual([]);
+      await pruefeNachModuswechsel();
     }
   } finally {
     await modusSetzen(originalMode);
@@ -377,10 +385,7 @@ test("Gemeinsame Ansichten sind auf Desktop und Handy in beiden Themes bedienbar
           await page.screenshot({ path: `${dir}/${name}-${theme}-${device}-${process.env.IMPORT_SCREENSHOTS}.png`, animations: "disabled", caret: "hide" });
         }
       }
-    // Erst prüfen, wenn die Übergänge der Farben (.btn: transition var(--fade)) nach dem Wechsel des Modus fertig
-    // sind; sonst misst axe den Knopf zwischen hell und dunkel
-    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
-    expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
+    await pruefeNachModuswechsel();
   }
 });
 
@@ -623,10 +628,9 @@ test("Beleg aus sevDesk: später hochgeladene Datei zeigt die Belegansicht als n
   const datei = page.getByRole("region", { name: "Datei", exact: true });
   await expect(datei).toContainText("Nachgeladen am");
   await expect(datei).toContainText("Die übrigen Angaben stammen aus dem ersten Import.");
-  await expect(datei.getByRole("link", { name: "rechnung-januar.pdf herunterladen" })).toBeVisible();
+  await expect(page.locator(".page-head").getByRole("link", { name: "rechnung-januar.pdf herunterladen" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Dateistand" })).toContainText("sevDesk nennt die Datei erst nach dem ersten Abruf");
-  // Die PDF-Vorschau ist ein eigenes Dokument ohne Landmarke
-  expect((await new AxeBuilder({ page }).include("main").exclude(".doc-preview").analyze()).violations).toEqual([]);
+  expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
 });
 
 test("Kleinunternehmer: Gründungsdatum speichern und bei 25.000 Euro warnen", async () => {

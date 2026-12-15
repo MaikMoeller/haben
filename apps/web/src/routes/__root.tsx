@@ -2,6 +2,7 @@ import { HeadContent, Outlet, Scripts, createRootRoute, useRouter } from "@tanst
 import { useEffect, type ReactNode } from "react";
 import { syncThemeColor, THEME_SCRIPT } from "../lib/theme.ts";
 import { NAV_SCRIPT } from "../lib/nav-rail.ts";
+import pdfViewerStyles from "@speicherstadt/pdf/viewer.css?url";
 import styles from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -19,6 +20,8 @@ export const Route = createRootRoute({
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      // Der Viewer der Belegansicht (#2155) vor den eigenen Regeln: styles.css färbt ihn ein
+      { rel: "stylesheet", href: pdfViewerStyles },
       { rel: "stylesheet", href: styles },
     ],
   }),

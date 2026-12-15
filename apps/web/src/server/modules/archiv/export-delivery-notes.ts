@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
-import { stornoUndErsatz } from "../rechnungen/index.ts";
+import { cancellationsAndReplacements } from "../rechnungen/index.ts";
 import { csv, type CsvValue } from "./csv.ts";
 import { safeName, uniquePath } from "./export-paths.ts";
 import type { ArchiveFile } from "./export-zip.ts";
@@ -20,7 +20,7 @@ export async function* deliveryNoteFiles(year: number, problems: string[]): Asyn
     .orderBy(asc(table.issueDate), asc(table.numberCounter));
   if (!notes.length) return;
 
-  const { cancelled, replacedBy } = await stornoUndErsatz(notes.map((note) => note.id));
+  const { cancelled, replacedBy } = await cancellationsAndReplacements(notes.map((note) => note.id));
 
   const paths = new Set<string>();
   const rows: CsvValue[][] = [];

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { bruttoAnteile, type NettoSteuer } from "./beleg-anteile.ts";
+import { bruttoAnteileGruppe, type NettoSteuer } from "./beleg-anteile.ts";
 import { inMillis } from "./einheit-schema.ts";
 import { EXPENSE_CATEGORIES, PRIVATENTNAHME } from "./kontenplan.ts";
 import { prozentText, taxOf, type BasisPoints, type Cents, type Prozent } from "./money.ts";
@@ -59,13 +59,15 @@ export function flaechenSatz(f: { business: number; total: number }): { betriebl
 }
 
 /**
- * Eine Zeile an ihrer Fläche aufgeteilt (#2812): die Entnahme aus dem Satz der Fläche (B2, wie jede Unterzeile am Beleg)
- * und der betriebliche Rest. Der Dauerbeleg speichert beide Hälften als eigene Position, damit der erzeugte Beleg sie
- * ohne Nachrechnen trägt; zusammen ergeben sie centgenau die eingegebene Zeile.
+ * Zeilen an ihrer Fläche aufgeteilt (#2812): die Entnahme aus dem Satz der Fläche (B2, wie jede Unterzeile am Beleg) und
+ * der betriebliche Rest. Übergeben werden die Positionen **eines Steuersatzes**: Sie runden je privatem Anteil gemeinsam,
+ * der Anteil wird einmal aus ihrer Summe gerundet und nach dem größten Rest verteilt (#3035, bruttoAnteileGruppe) —
+ * sonst hinge die EÜR-Zeile davon ab, in wie viele Zeilen der Beleg geschnitten ist, und ein anderer Anteil verschöbe den
+ * Cent auf ein anderes Aufwandskonto. Der Dauerbeleg speichert beide Hälften als eigene
+ * Position, damit der erzeugte Beleg sie ohne Nachrechnen trägt; zusammen ergeben sie centgenau die eingegebene Zeile.
  */
-export function flaechenTeile(gesamt: NettoSteuer, allocation: Allocation): { business: NettoSteuer; private: NettoSteuer } | null {
-  if (allocation.kind !== "area") return null;
-  return bruttoAnteile(gesamt, flaechenSatz(allocation).privat);
+export function flaechenTeile(zeilen: readonly { betrag: NettoSteuer; allocation: Allocation }[]): { business: NettoSteuer; private: NettoSteuer }[] {
+  return bruttoAnteileGruppe(zeilen.map((z) => ({ betrag: z.betrag, anteil: { prozent: flaechenSatz(z.allocation).privat } })));
 }
 
 /**
@@ -95,8 +97,10 @@ type Zeile = {
 
 /**
  * Was gegen die Flächen der Positionen spricht: eine Fläche nur an einer Entnahme mit Verweis unter einer Kategorie für
- * Räume, und Netto und Steuer müssen zum Satz passen. B2 rundet Brutto und Steuer getrennt, beide weichen deshalb um
- * höchstens einen Cent vom genauen Anteil ab. Die Steuer der Entnahme steht gegen die aus dem Netto gerechnete Steuer der
+ * Räume, und Netto und Steuer müssen zum Satz passen. B2 rundet Brutto und Steuer getrennt; in einer Gruppe verteilt der
+ * größte Rest beide je für sich, sodass jede Position in jedem der beiden um weniger als einen Cent vom genauen Anteil
+ * abweicht. Das Netto der Entnahme, Brutto minus Steuer, kann deshalb bis zu zwei Cent neben dem genauen
+ * Zeilen-Nettoanteil liegen (#3046). Die Steuer der Entnahme steht gegen die aus dem Netto gerechnete Steuer der
  * Position, nicht gegen die verteilte: Eine Steuer laut Rechnung, die davon abweicht, trägt der Betrieb. In Fremdwährung
  * zählt das Netto laut Beleg (`originalNet`); ihre Steuer steht erst mit dem Kurs fest und verteilt der Server.
  * `parentId` ist der Platz (ab 1) der Ausgangsposition.
@@ -121,7 +125,7 @@ export function flaecheIssues(positionen: readonly Zeile[]): string[] {
     // Brutto eingegeben ist die Steuer der Position Brutto minus Netto, bis zu einem Cent neben der aus dem Netto: ein Cent mehr Spiel
     const steuer = p.originalNet == null && p.tax != null ? p.tax : null;
     const ganz = netto(ausgang) + netto(p);
-    if (daneben(netto(p), ganz, 1) || (steuer !== null && daneben(steuer, taxOf(ganz, p.taxRate), 2)))
+    if (daneben(netto(p), ganz, 2) || (steuer !== null && daneben(steuer, taxOf(ganz, p.taxRate), 2)))
       issues.push(`${name}: Der Privatanteil passt nicht zur Fläche, laut Fläche sind ${prozentText(privat)} % privat`);
   });
   return issues;

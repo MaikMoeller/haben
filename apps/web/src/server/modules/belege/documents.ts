@@ -163,6 +163,8 @@ async function applyFields(
         // Wann ausgelesen wurde, zeigt die Belegansicht neben den Belegdaten; updatedAt ändert sich mit jedem Speichern
         extraction: {
           ...raw,
+          // Die getroffene Entscheidung steht gespeichert, Liste, Suche und Detailseite lesen sie (#2353, #3007)
+          keinBeleg,
           ...(hint ? { eigeneRechnung: ownInvoiceRecord(ownInvoice) } : {}),
           // Werte „laut Beleg“ für die Markierung im Formular, nicht bei einer Beilage ohne Belegdaten
           ...(keinBeleg ? {} : { [LAUT_BELEG]: lautBelegAus(fields) }),

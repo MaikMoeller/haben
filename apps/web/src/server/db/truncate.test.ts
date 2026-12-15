@@ -17,6 +17,7 @@ const versiegelt = [
   "allocations",
   "pauschalen",
   "asset_depreciations",
+  "leased_vehicle_years",
   "document_cancellations",
   "invoice_attachments",
   "vat_return_filings",

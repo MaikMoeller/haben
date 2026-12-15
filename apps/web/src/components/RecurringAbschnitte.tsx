@@ -89,6 +89,7 @@ export function RecurringAbschnitte(
             value={v.paymentMethod}
             methods={ZAHLUNGSARTEN}
             style={{ gridColumn: "1 / -1" }}
+            announceHint
             hint={
               v.paymentMethod === "lastschrift"
                 ? "Jede Rechnung nimmt das jüngste Mandat des Kunden, das am Fälligkeitstag gilt, und kündigt den Einzug an diesem Tag an. Ohne gültiges Mandat entsteht keine Rechnung, der Hinweis steht dann an der Vorlage."
@@ -134,6 +135,7 @@ export function RecurringAbschnitte(
           <Field
             label="Neue Rechnung"
             hint={v.mode === "festschreiben" && v.sendByMail ? "Die E-Mail nimmt die Vorlage aus Einstellungen › E-Mail-Versand." : undefined}
+            announceHint
             style={{ gridColumn: "1 / -1" }}
           >
             {(control) => (

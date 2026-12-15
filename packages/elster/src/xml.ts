@@ -26,7 +26,24 @@ export interface UstvaXmlInput {
     Partial<
       Pick<
         UstvaFigures,
-        "kz21" | "kz60" | "kz45" | "kz48" | "kz46" | "kz47" | "kz84" | "kz85" | "kz67" | "kz39" | "kz41" | "kz43" | "kz89" | "kz93" | "kz61" | "kz62" | "kz50"
+        | "kz21"
+        | "kz60"
+        | "kz45"
+        | "kz48"
+        | "kz46"
+        | "kz47"
+        | "kz84"
+        | "kz85"
+        | "kz67"
+        | "kz39"
+        | "kz41"
+        | "kz43"
+        | "kz89"
+        | "kz93"
+        | "kz61"
+        | "kz62"
+        | "kz64"
+        | "kz50"
       >
     >;
   datenlieferant: Datenlieferant;
@@ -260,6 +277,8 @@ export function ustvaKennzahlen(figures: UstvaXmlInput["figures"]): UstvaKennzah
   base(60, figures.kz60);
   tax(61, figures.kz61);
   tax(62, figures.kz62);
+  // Berichtigung nach § 15a UStG mit Vorzeichen, zurückzuzahlen negativ (UStVA-2026.xsd erlaubt das Minus, #3144)
+  tax(64, figures.kz64);
   tax(66, figures.kz66);
   tax(67, figures.kz67);
   base(81, figures.kz81);

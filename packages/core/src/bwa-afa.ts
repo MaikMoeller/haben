@@ -23,7 +23,8 @@ import type { Zeitraum } from "./bwa-zeitraum.ts";
  * - Sonder-AfA nach § 7g Abs. 5 EStG nicht verteilt, sondern im Monat der Buchung. Mit IAB-Herabsetzung (§ 7g Abs. 2)
  *   verteilt die BWA den Plan ohne Herabsetzung; die Abweichung zur gebuchten bzw. steuerlichen AfA steht im Monat der Buchung.
  * - Vor dem Buchen kommen auch Restbuchwert und Entnahme (am Abgangstag) und die Privatnutzung von Fahrzeugen (je Monat
- *   wie Kz 81) aus dem Anlagenverzeichnis; nach dem Buchen stehen sie mit ihrem Datum im Journal.
+ *   wie Kz 81) aus dem Anlagenverzeichnis, bei gemieteten und geleasten Fahrzeugen aus deren Angaben (#3085); nach dem
+ *   Buchen stehen sie mit ihrem Datum im Journal.
  *
  * Von Hand gebuchte AfA ohne Anlage bleibt am Tag ihrer Buchung.
  */
@@ -53,6 +54,18 @@ export interface BwaAnlagenJahr {
   privatnutzung: readonly { monat: number; entnahme: Cents; ust: Cents }[];
   /** Entnahme der Anlage am Abgangstag */
   entnahme: { wert: Cents; ust: Cents } | null;
+}
+
+/**
+ * Privatnutzung eines gemieteten oder geleasten Fahrzeugs (#3085) in einem Jahr: je Monat wie Kz 81, gebucht mit der AfA
+ * zum Jahresende (leased-vehicles-buchen.ts). Vor dem Buchen kommt sie aus den Angaben zum Fahrzeug, danach aus dem Journal.
+ */
+export interface BwaFahrzeugJahr {
+  id: string;
+  name: string;
+  jahr: number;
+  gebucht: boolean;
+  privatnutzung: BwaAnlagenJahr["privatnutzung"];
 }
 
 /** Zeilen der EÜR, die das Anlagenverzeichnis bucht (euer-quelle.ts) */
@@ -152,24 +165,64 @@ export function anlagenPosten(a: BwaAnlagenJahr, gebuchteAfa: Cents = 0): BwaAnl
     add(a.disposalDate, "anlagenabgang", a.entnahme?.wert ?? 0);
     add(a.disposalDate, "ustEntnahmen", a.entnahme?.ust ?? 0);
   }
-  for (const p of a.privatnutzung) {
-    const datum = monatsDatum(a.jahr * 12 + p.monat - 1, null);
-    add(datum, "privateKfz", p.entnahme);
-    add(datum, "ustEntnahmen", p.ust);
-  }
+  posten.push(...privatnutzungPosten(a));
   return posten;
+}
+
+/** Privatnutzung je Monat am Monatsende, Entnahme und Umsatzsteuer je ein Posten wie im Journal */
+function privatnutzungPosten({ jahr, privatnutzung }: Pick<BwaAnlagenJahr, "jahr" | "privatnutzung">): BwaAnlagenPosten[] {
+  return privatnutzung.flatMap((p) => {
+    const datum = monatsDatum(jahr * 12 + p.monat - 1, null);
+    const je: [BwaAnlagenZeile, Cents][] = [
+      ["privateKfz", p.entnahme],
+      ["ustEntnahmen", p.ust],
+    ];
+    return je.filter(([, betrag]) => betrag !== 0).map(([zeile, betrag]) => ({ datum, zeilen: { [zeile]: betrag } }));
+  });
+}
+
+/** Ein Posten der BWA aus dem Anlagenverzeichnis bzw. den Fahrzeugen, ohne Buchung */
+function ausPlan(
+  datum: string,
+  zeilen: BwaAnlagenPosten["zeilen"],
+  kontenrahmen: Kontenrahmen,
+  sourceType: "asset" | "fahrzeug",
+  anlage: NonNullable<BwaEuerPosten["quelle"]["anlage"]>,
+): BwaEuerPosten {
+  return {
+    datum,
+    kontenrahmen,
+    zeilen: zeilen as Partial<Record<EuerLineKey, Cents>>,
+    bewirtungNichtAbziehbar: 0,
+    geschenkeNichtAbziehbar: 0,
+    gewerbesteuerNichtAbziehbar: 0,
+    quelle: { buchungId: "", sourceType, sourceId: anlage.id, rechnungId: null, belegId: null, konto: null, buchungsdatum: datum, anlage },
+  };
 }
 
 /**
  * Die Posten der BWA mit der AfA aus dem Anlagenverzeichnis: Die regelmäßige AfA einer gebuchten Anlage verlässt den
  * Buchungstag und steht anteilig in den Monaten; was das Anlagenverzeichnis sonst bucht, bleibt mit seinem Datum. Nicht
- * gebuchte Jahre kommen ganz aus dem Plan. Jeder Posten einer Anlage trägt sie in `quelle.anlage`.
+ * gebuchte Jahre kommen ganz aus dem Plan, bei gemieteten und geleasten Fahrzeugen die Privatnutzung (#3085). Jeder Posten
+ * einer Anlage bzw. eines Fahrzeugs trägt sie in `quelle.anlage`.
  */
-export function mitAnlagenverzeichnis(posten: readonly BwaEuerPosten[], anlagen: readonly BwaAnlagenJahr[], kontenrahmen: Kontenrahmen): BwaEuerPosten[] {
+export function mitAnlagenverzeichnis(
+  posten: readonly BwaEuerPosten[],
+  anlagen: readonly BwaAnlagenJahr[],
+  kontenrahmen: Kontenrahmen,
+  fahrzeuge: readonly BwaFahrzeugJahr[] = [],
+): BwaEuerPosten[] {
   const gebucht = new Map(anlagen.filter((a) => a.gebucht).map((a) => [`${a.id}|${a.jahr}`, 0]));
-  const namen = new Map(anlagen.map((a) => [a.id, a.name]));
+  const namen = new Map([...anlagen, ...fahrzeuge].map((a) => [a.id, a.name]));
   const ergebnis: BwaEuerPosten[] = [];
   for (const p of posten) {
+    if (p.quelle.sourceType === "fahrzeug") {
+      ergebnis.push({
+        ...p,
+        quelle: { ...p.quelle, anlage: { id: p.quelle.sourceId, name: namen.get(p.quelle.sourceId) ?? "", ausPlan: false, fahrzeug: true } },
+      });
+      continue;
+    }
     if (p.quelle.sourceType !== "asset") {
       ergebnis.push(p);
       continue;
@@ -186,24 +239,10 @@ export function mitAnlagenverzeichnis(posten: readonly BwaEuerPosten[], anlagen:
   }
   for (const a of anlagen)
     for (const { datum, zeilen, verteilung } of anlagenPosten(a, gebucht.get(`${a.id}|${a.jahr}`)))
-      ergebnis.push({
-        datum,
-        kontenrahmen,
-        zeilen: zeilen as Partial<Record<EuerLineKey, Cents>>,
-        bewirtungNichtAbziehbar: 0,
-        geschenkeNichtAbziehbar: 0,
-        gewerbesteuerNichtAbziehbar: 0,
-        quelle: {
-          buchungId: "",
-          sourceType: "asset",
-          sourceId: a.id,
-          rechnungId: null,
-          belegId: null,
-          konto: null,
-          buchungsdatum: datum,
-          anlage: { id: a.id, name: a.name, ausPlan: true, ...(verteilung ? { verteilung } : {}) },
-        },
-      });
+      ergebnis.push(ausPlan(datum, zeilen, kontenrahmen, "asset", { id: a.id, name: a.name, ausPlan: true, ...(verteilung ? { verteilung } : {}) }));
+  for (const f of fahrzeuge.filter((f) => !f.gebucht))
+    for (const { datum, zeilen } of privatnutzungPosten(f))
+      ergebnis.push(ausPlan(datum, zeilen, kontenrahmen, "fahrzeug", { id: f.id, name: f.name, ausPlan: true, fahrzeug: true }));
   return ergebnis;
 }
 

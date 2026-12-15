@@ -11,9 +11,10 @@ import {
 } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
+import { useFokusNachSperre } from "../../../lib/use-fokus-nach-sperre.ts";
 import { Field } from "../../../components/Field.tsx";
-import { AssetForm } from "../../../components/AssetForm.tsx";
+import { AssetForm, type AssetFormValues } from "../../../components/AssetForm.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
@@ -34,11 +35,16 @@ export const Route = createFileRoute("/_app/anlagen/$id")({
 });
 
 function AssetPage() {
-  const { asset, schedule, bookedYears, documentInputVat, costCenters } = Route.useLoaderData();
+  const { asset, bookedYears, documentInputVat, kleinunternehmer, costCenters } = Route.useLoaderData();
   const { rechtsform } = Route.useRouteContext();
   const router = useRouter();
   const update = useServerFn(updateAssetFn);
   const { busy, notice, run } = useAction();
+  const initial = assetValues(asset);
+  const firstYear = Number(asset.acquisitionDate.slice(0, 4));
+  // Neue Angaben, auch aus einem anderen Tab, stehen in initial. Nach dem eigenen Speichern
+  // setzt der Zähler das Formular auch dann zurück, wenn etwa nur Leerzeichen wegfallen.
+  const [formVersion, setFormVersion] = useState(0);
 
   const booked = bookedYears.length > 0 || asset.openingEntryId !== null;
   const fromDocument = asset.documentId !== null;
@@ -62,51 +68,7 @@ function AssetPage() {
       <NoticeBanner notice={notice} />
 
       <div className="grid-main">
-        <section className="card stack" aria-labelledby="plan-heading">
-          <h2 id="plan-heading">Abschreibungsplan</h2>
-          <p className="small muted" style={{ margin: 0 }}>
-            {ASSET_METHODS[asset.method]}
-            {asset.usefulLifeMonths ? `, ${asset.usefulLifeMonths / 12} Jahre` : ""}
-            {asset.degressiveRate ? `, ${formatDegressiveRate(asset.degressiveRate)}` : ""}
-            {asset.linearFromYear ? `, linear ab ${asset.linearFromYear}` : ""}
-            {asset.memoValue ? ", Erinnerungswert 1 €" : ""} · Konto {asset.account} ·{" "}
-            {fromDocument ? (
-              <Link to="/belege/$id" params={{ id: asset.documentId! }}>
-                Anschaffungsbeleg
-              </Link>
-            ) : (
-              `in Haben seit dem ${formatDate(asset.openingDate!)}`
-            )}
-          </p>
-          <ScrollBox label="Jahresbeträge der Anlage">
-            <div className="table">
-              <div className="table-row head plan-cols">
-                <div>Jahr (€)</div>
-                <div className="num">Buchwert Anfang</div>
-                <div className="num">Zugang</div>
-                <div className="num">AfA</div>
-                <div className="num">Abgang</div>
-                <div className="num">Buchwert Ende</div>
-                <div />
-              </div>
-              {schedule.map((row) => (
-                <div key={row.year} className="table-row plan-cols">
-                  <div className="mono">{row.year}</div>
-                  <div className="num">{formatDecimal(row.opening)}</div>
-                  <div className="num">{formatDecimal(row.addition)}</div>
-                  <div className="num">
-                    {formatDecimal(row.depreciation)}
-                    {row.specialDepreciation ? <div className="small">+ {formatDecimal(row.specialDepreciation)} Sonder-AfA</div> : null}
-                  </div>
-                  <div className="num">{formatDecimal(row.disposal)}</div>
-                  <div className="num">{formatDecimal(row.closing)}</div>
-                  <div>{bookedYears.includes(row.year) ? <Status tone="ok">Gebucht</Status> : null}</div>
-                </div>
-              ))}
-            </div>
-          </ScrollBox>
-        </section>
-
+        <DepreciationPlan />
         <section className="card stack" aria-labelledby="edit-heading">
           <h2 id="edit-heading">Angaben</h2>
           {(booked || fromDocument) && (
@@ -118,8 +80,9 @@ function AssetPage() {
           )}
           {(asset.method === "linear" || asset.method === "degressiv") && (
             <SpecialDepreciationForm
-              key={`sonder-afa-${asset.updatedAt.toISOString()}`}
-              asset={asset}
+              key={`${asset.id}-${firstYear}-${lastBooked}`}
+              firstYear={firstYear}
+              specialDepreciation={asset.specialDepreciation}
               lastBooked={lastBooked}
               nurSteuerlich={nutztHandelsplan(rechtsform)}
               busy={busy}
@@ -132,29 +95,13 @@ function AssetPage() {
             />
           )}
           <AssetForm
-            key={`angaben-${asset.updatedAt.toISOString()}`}
-            initial={{
-              name: asset.name,
-              kind: asset.kind,
-              method: asset.method,
-              acquisitionDate: asset.acquisitionDate,
-              cost: asset.cost,
-              usefulLifeMonths: asset.usefulLifeMonths,
-              degressiveRate: asset.degressiveRate,
-              linearFromYear: asset.linearFromYear,
-              memoValue: asset.memoValue,
-              openingDate: asset.openingDate ?? "",
-              openingBookValue: asset.openingBookValue ?? 0,
-              kost1Id: asset.kost1Id,
-              disposalDate: asset.disposalDate,
-              disposalWithdrawal: asset.disposalWithdrawal,
-              privateUse: asset.privateUse,
-              note: asset.note,
-            }}
+            key={JSON.stringify([asset.id, initial, formVersion])}
+            initial={initial}
             locked={booked || fromDocument}
             privateUseAvailable={!isKapitalgesellschaft(rechtsform)}
             elektroOffered={elektroAvailable(rechtsform)}
             privateUseLocked={booked}
+            kleinunternehmer={kleinunternehmer}
             disposalLocked={disposalLocked}
             inputVatDefault={documentInputVat ?? false}
             lifeEditable={!booked}
@@ -171,12 +118,84 @@ function AssetPage() {
                   data: { id: asset.id, asset: fromDocument ? rest : { ...rest, openingDate, openingBookValue } },
                 });
                 await router.invalidate({ sync: true });
+                setFormVersion((version) => version + 1);
               }, "Gespeichert.")
             }
           />
         </section>
       </div>
     </>
+  );
+}
+
+function assetValues(asset: Awaited<ReturnType<typeof getAssetDetail>>["asset"]): AssetFormValues {
+  return {
+    name: asset.name,
+    kind: asset.kind,
+    method: asset.method,
+    acquisitionDate: asset.acquisitionDate,
+    cost: asset.cost,
+    usefulLifeMonths: asset.usefulLifeMonths,
+    degressiveRate: asset.degressiveRate,
+    linearFromYear: asset.linearFromYear,
+    memoValue: asset.memoValue,
+    openingDate: asset.openingDate ?? "",
+    openingBookValue: asset.openingBookValue ?? 0,
+    kost1Id: asset.kost1Id,
+    disposalDate: asset.disposalDate,
+    disposalWithdrawal: asset.disposalWithdrawal,
+    privateUse: asset.privateUse,
+    note: asset.note,
+  };
+}
+
+function DepreciationPlan() {
+  const { asset, schedule, bookedYears } = Route.useLoaderData();
+  return (
+    <section className="card stack" aria-labelledby="plan-heading">
+      <h2 id="plan-heading">Abschreibungsplan</h2>
+      <p className="small muted" style={{ margin: 0 }}>
+        {ASSET_METHODS[asset.method]}
+        {asset.usefulLifeMonths ? `, ${asset.usefulLifeMonths / 12} Jahre` : ""}
+        {asset.degressiveRate ? `, ${formatDegressiveRate(asset.degressiveRate)}` : ""}
+        {asset.linearFromYear ? `, linear ab ${asset.linearFromYear}` : ""}
+        {asset.memoValue ? ", Erinnerungswert 1 €" : ""} · Konto {asset.account} ·{" "}
+        {asset.documentId ? (
+          <Link to="/belege/$id" params={{ id: asset.documentId }}>
+            Anschaffungsbeleg
+          </Link>
+        ) : (
+          `in Haben seit dem ${formatDate(asset.openingDate!)}`
+        )}
+      </p>
+      <ScrollBox label="Jahresbeträge der Anlage">
+        <div className="table">
+          <div className="table-row head plan-cols">
+            <div>Jahr (€)</div>
+            <div className="num">Buchwert Anfang</div>
+            <div className="num">Zugang</div>
+            <div className="num">AfA</div>
+            <div className="num">Abgang</div>
+            <div className="num">Buchwert Ende</div>
+            <div />
+          </div>
+          {schedule.map((row) => (
+            <div key={row.year} className="table-row plan-cols">
+              <div className="mono">{row.year}</div>
+              <div className="num">{formatDecimal(row.opening)}</div>
+              <div className="num">{formatDecimal(row.addition)}</div>
+              <div className="num">
+                {formatDecimal(row.depreciation)}
+                {row.specialDepreciation ? <div className="small">+ {formatDecimal(row.specialDepreciation)} Sonder-AfA</div> : null}
+              </div>
+              <div className="num">{formatDecimal(row.disposal)}</div>
+              <div className="num">{formatDecimal(row.closing)}</div>
+              <div>{bookedYears.includes(row.year) ? <Status tone="ok">Gebucht</Status> : null}</div>
+            </div>
+          ))}
+        </div>
+      </ScrollBox>
+    </section>
   );
 }
 
@@ -209,30 +228,38 @@ function DeleteAsset({ asset, busy, run }: { asset: { id: string; name: string }
   );
 }
 
+/**
+ * Sonder-AfA nach § 7g EStG für das Anschaffungsjahr und die vier Folgejahre, gebuchte Jahre gesperrt. Ein eigenes
+ * Formular mit eigenem Knopf, weil es auch neben einem gesperrten Anlagenformular speichert; auf der Seite aber der
+ * erste Abschnitt der Karte „Angaben“, bündig mit denen des Anlagenformulars darunter. Die Linie zu „Anlage“ zieht
+ * styles.css (`.plain-sections + form`).
+ */
 function SpecialDepreciationForm({
-  asset,
+  firstYear,
+  specialDepreciation,
   lastBooked,
   nurSteuerlich,
   busy,
   onSave,
 }: {
-  asset: { acquisitionDate: string; specialDepreciation: SpecialDepreciationAmount[] };
+  firstYear: number;
+  specialDepreciation: SpecialDepreciationAmount[];
   lastBooked: number | null;
   nurSteuerlich: boolean;
   busy: boolean;
   onSave: (entries: SpecialDepreciationAmount[]) => Promise<boolean>;
 }) {
-  const years = Array.from({ length: 5 }, (_, index) => {
-    const year = Number(asset.acquisitionDate.slice(0, 4)) + index;
-    return { year, amount: asset.specialDepreciation.find((entry) => entry.year === year)?.amount ?? 0, locked: year <= (lastBooked ?? 0) };
-  });
-  const [values, setValues] = useState(() => Object.fromEntries(years.map(({ year, amount }) => [year, formatDecimal(amount)])));
+  // Nur Eingaben überlagern die gespeicherten Beträge. Die Felder bleiben für die Fokusrückgabe bestehen.
+  const [edits, setEdits] = useState<Record<number, string>>({});
   const [confirmed, setConfirmed] = useState(false);
-  const amounts = years.map(({ year, amount, locked }) => ({
-    year,
-    amount: locked ? amount : parseEuro(values[year] || "0"),
-    locked,
-  }));
+  useFokusNachSperre(busy);
+  const amounts = Array.from({ length: 5 }, (_, index) => {
+    const year = firstYear + index;
+    const saved = specialDepreciation.find((entry) => entry.year === year)?.amount ?? 0;
+    const locked = year <= (lastBooked ?? 0);
+    const value = edits[year] ?? formatDecimal(saved);
+    return { year, value, locked, amount: locked ? saved : parseEuro(value || "0") };
+  });
   const needsConfirmation = amounts.some(({ locked, amount }) => !locked && (amount ?? 0) > 0);
   const errors = Object.fromEntries(
     amounts.map(({ year, amount }) => [String(year), amount === null || amount < 0 ? "Trag einen Betrag ab 0 € in vollen Cent ein." : null]),
@@ -241,54 +268,60 @@ function SpecialDepreciationForm({
     ...errors,
     confirmed: needsConfirmation && !confirmed ? "Bestätige die Voraussetzungen für die Sonder-AfA." : null,
   });
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!check()) return;
+    const entries = amounts.flatMap(({ year, amount }) => (amount && amount > 0 ? [{ year, amount }] : []));
+    if (await onSave(entries)) {
+      setEdits({});
+      setConfirmed(false);
+    }
+  }
+
   return (
-    <form
-      ref={form}
-      noValidate
-      className="form-section"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!check()) return;
-        void onSave(amounts.flatMap(({ year, amount }) => (amount && amount > 0 ? [{ year, amount }] : [])));
-      }}
-    >
-      <h3>Sonder-AfA nach § 7g EStG</h3>
-      {nurSteuerlich && <p>Die Sonder-AfA wirkt sich nur steuerlich aus. Der Abschreibungsplan oben zeigt die handelsrechtlichen Werte.</p>}
-      {years.map(({ year, locked }) => (
-        <Field key={year} label={`${year} (€)`} error={error(String(year))}>
-          {(control) => (
+    <form ref={form} noValidate className="plain-sections" onSubmit={submit}>
+      <section className="form-section" aria-labelledby="asset-special-depreciation">
+        <h3 id="asset-special-depreciation">Sonder-AfA nach § 7g EStG</h3>
+        {nurSteuerlich && <p>Die Sonder-AfA wirkt sich nur steuerlich aus. Der Abschreibungsplan oben zeigt die handelsrechtlichen Werte.</p>}
+        <fieldset className="stack fieldset-plain" disabled={busy}>
+          {amounts.map(({ year, locked, value }) => (
+            <Field key={year} label={`${year} (€)`} error={error(String(year))}>
+              {(control) => (
+                <input
+                  {...control}
+                  inputMode="decimal"
+                  value={value}
+                  disabled={locked}
+                  onChange={(event) => setEdits({ ...edits, [year]: event.target.value })}
+                />
+              )}
+            </Field>
+          ))}
+          <label className="checkbox">
             <input
-              {...control}
-              inputMode="decimal"
-              value={values[year]}
-              disabled={locked}
-              onChange={(event) => setValues({ ...values, [year]: event.target.value })}
-            />
+              type="checkbox"
+              checked={confirmed}
+              onChange={(event) => setConfirmed(event.target.checked)}
+              aria-required={needsConfirmation}
+              aria-invalid={Boolean(error("confirmed"))}
+              aria-describedby={error("confirmed") ? "sonder-afa-bestaetigung-fehler" : undefined}
+            />{" "}
+            Der maßgebliche Vorjahresgewinn beträgt höchstens 200.000 €. Die Anlage wird im Anschaffungsjahr und im Folgejahr vermietet oder zu mindestens 90 %
+            in einer inländischen Betriebsstätte betrieblich genutzt.
+          </label>
+          {error("confirmed") && (
+            <p id="sonder-afa-bestaetigung-fehler" className="field-error">
+              {error("confirmed")}
+            </p>
           )}
-        </Field>
-      ))}
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          checked={confirmed}
-          onChange={(event) => setConfirmed(event.target.checked)}
-          aria-required={needsConfirmation}
-          aria-invalid={Boolean(error("confirmed"))}
-          aria-describedby={error("confirmed") ? "sonder-afa-bestaetigung-fehler" : undefined}
-        />{" "}
-        Der maßgebliche Vorjahresgewinn beträgt höchstens 200.000 €. Die Anlage wird im Anschaffungsjahr und im Folgejahr vermietet oder zu mindestens 90 % in
-        einer inländischen Betriebsstätte betrieblich genutzt.
-      </label>
-      {error("confirmed") && (
-        <p id="sonder-afa-bestaetigung-fehler" className="field-error">
-          {error("confirmed")}
-        </p>
-      )}
-      <div className="actions">
-        <button type="submit" className="btn" disabled={busy}>
-          Sonder-AfA speichern
-        </button>
-      </div>
+          <div className="actions">
+            <button type="submit" className="btn">
+              Sonder-AfA speichern
+            </button>
+          </div>
+        </fieldset>
+      </section>
     </form>
   );
 }

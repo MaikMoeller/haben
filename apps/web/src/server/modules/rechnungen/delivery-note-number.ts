@@ -1,7 +1,13 @@
 import { customerNumberProblem, DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT, formatDocumentNumber, usesCustomerNumber } from "@haben/core";
 import { desc, eq } from "drizzle-orm";
-import { schema, type Tx } from "../../db/index.ts";
+import { db, schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
+
+/** Ob das Nummernformat der Lieferscheine {KUNDENNR} enthält: Dann braucht jeder einen Kunden aus den Kontakten (#390) */
+export async function deliveryNoteNumberNeedsCustomer(): Promise<boolean> {
+  const [company] = await db.select({ format: schema.company.deliveryNoteNumberFormat }).from(schema.company).where(eq(schema.company.id, 1));
+  return usesCustomerNumber(company?.format ?? DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT);
+}
 
 /**
  * Nummer des Lieferscheins (#2479) im Format aus den Einstellungen (`company.delivery_note_number_format`), Zähler je Jahr

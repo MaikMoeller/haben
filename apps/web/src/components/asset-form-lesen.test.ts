@@ -53,9 +53,9 @@ describe("readAsset", () => {
     const privat = { ...assetState(pkw), privateUsed: true, listPrice: "40.000,00", drive: "verbrenner" as const };
     const vorschlag = readAsset(privat, false);
     expect(vorschlag.effectiveRate).toBe(vorschlag.suggestion);
-    expect(vorschlag.values?.privateUse?.rate).toBe(vorschlag.suggestion);
+    expect(vorschlag.values?.privateUse).toMatchObject({ rate: vorschlag.suggestion });
     const vonHand = readAsset({ ...privat, rate: 50, rateTouched: true }, false);
-    expect(vonHand.values?.privateUse?.rate).toBe(50);
+    expect(vonHand.values?.privateUse).toMatchObject({ rate: 50 });
     expect(vonHand.monthly).not.toBeNull();
   });
 
@@ -63,6 +63,25 @@ describe("readAsset", () => {
     const { values, errors } = readAsset({ ...assetState(pkw), privateUsed: true, listPrice: "" }, false);
     expect(values).toBeNull();
     expect(errors.listPrice).not.toBeNull();
+  });
+
+  it("Fahrrad unter „Sonstige Transportmittel“ (#530): Preisempfehlung, Umsatzsteuer und Abschlag, keine Entnahme", () => {
+    const rad: AssetFormValues = {
+      ...pkw,
+      name: "E-Bike",
+      kind: "transport",
+      usefulLifeMonths: 84,
+      privateUse: { vehicle: "fahrrad", listPrice: 408_000, vat: true, withCostDeduction: false },
+    };
+    const gespeichert = readAsset(assetState(rad), false);
+    expect(gespeichert.values).toEqual(rad);
+    expect(gespeichert.monthly).toEqual({ withdrawal: 0, vatBase: 4_000, vat: 760 });
+    // Neu angehakt: mit Abschlag, wie die Vereinfachung es vorsieht
+    const neu = readAsset({ ...assetState({ ...rad, privateUse: null }), privateUsed: true, listPrice: "4.080,00" }, false);
+    expect(neu.values?.privateUse).toEqual({ vehicle: "fahrrad", listPrice: 408_000, vat: true, withCostDeduction: true });
+    expect(readAsset({ ...assetState(rad), listPrice: "" }, false).errors.listPrice).toContain("Preisempfehlung");
+    // Andere Arten haben keine Privatnutzung; ein Häkchen aus einer vorigen Wahl geht nicht mit
+    expect(readAsset({ ...assetState(rad), kind: "sonstiges" }, false).values?.privateUse).toBeNull();
   });
 
   it("Entnahme (#1970): Entnahmewert und Vorsteuer beim Kauf gehen nur mit Abgangsdatum mit", () => {

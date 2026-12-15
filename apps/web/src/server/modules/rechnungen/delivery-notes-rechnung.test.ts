@@ -6,7 +6,7 @@ import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 /** Lieferschein aus der festgeschriebenen Rechnung als eigener Beleg mit Nummer (#390) */
 describe.skipIf(!testDatabaseUrl)("Lieferschein aus der Rechnung (Postgres)", () => {
   let invoices: typeof import("./index.ts");
-  let notes: typeof import("./delivery-notes.ts") & typeof import("./delivery-notes-read.ts") & typeof import("./delivery-notes-frei.ts");
+  let notes: typeof import("./delivery-notes.ts") & typeof import("./delivery-notes-read.ts") & typeof import("./delivery-notes-free.ts");
   let list: typeof import("./delivery-notes-list.ts");
   let changes: typeof import("./delivery-note-changes.ts");
   let contacts: typeof import("../stammdaten/contacts.ts");
@@ -47,7 +47,7 @@ describe.skipIf(!testDatabaseUrl)("Lieferschein aus der Rechnung (Postgres)", ()
   beforeAll(async () => {
     sql = await setupTestDb();
     invoices = await import("./index.ts");
-    notes = { ...(await import("./delivery-notes.ts")), ...(await import("./delivery-notes-read.ts")), ...(await import("./delivery-notes-frei.ts")) };
+    notes = { ...(await import("./delivery-notes.ts")), ...(await import("./delivery-notes-read.ts")), ...(await import("./delivery-notes-free.ts")) };
     list = await import("./delivery-notes-list.ts");
     changes = await import("./delivery-note-changes.ts");
     contacts = await import("../stammdaten/contacts.ts");
@@ -143,6 +143,27 @@ describe.skipIf(!testDatabaseUrl)("Lieferschein aus der Rechnung (Postgres)", ()
     expect(row).toMatchObject({ invoice_id: invoice.id, bezug: invoice.number });
   });
 
+  it("die Rechnung listet ihre Lieferscheine: Entwurf, festgeschrieben, ersetzt und storniert, nicht die einer anderen (#2995)", async () => {
+    const invoice = await rechnung();
+    const andere = await rechnung();
+    const ersetzt = await notes.createInvoiceDeliveryNoteDraft(actor, invoice.id, "2026-10-05");
+    const storniert = await notes.createInvoiceDeliveryNoteDraft(actor, invoice.id, "2026-10-05");
+    await notes.finalizeDeliveryNote(actor, ersetzt.id);
+    await notes.finalizeDeliveryNote(actor, storniert.id);
+    await changes.cancelDeliveryNote(actor, storniert.id, "2026-10-06");
+    const korrektur = await changes.correctDeliveryNote(actor, ersetzt.id, "2026-10-07");
+    await notes.finalizeDeliveryNote(actor, korrektur.id);
+    const offen = await notes.createInvoiceDeliveryNoteDraft(actor, invoice.id, "2026-10-08");
+    await notes.createInvoiceDeliveryNoteDraft(actor, andere.id, "2026-10-08");
+    const liste = await notes.listDeliveryNotes({ invoiceId: invoice.id });
+    expect(liste.map((n) => [n.id, n.status, n.number, n.cancelled, n.replacedBy])).toEqual([
+      [offen.id, "draft", null, null, null],
+      [korrektur.id, "final", "LS-2026-003", null, null],
+      [storniert.id, "final", "LS-2026-002", "2026-10-06", null],
+      [ersetzt.id, "final", "LS-2026-001", null, "LS-2026-003"],
+    ]);
+  });
+
   it("Rechnung ohne Kontakt: der Käufer wird eingetippter Empfänger; Storno liefert keinen Lieferschein", async () => {
     const invoice = await rechnung();
     const storno = await invoices.cancelInvoice(actor, invoice.id, "2026-10-03");
@@ -192,6 +213,6 @@ describe.skipIf(!testDatabaseUrl)("Lieferschein aus der Rechnung (Postgres)", ()
     await expect(
       sql`insert into delivery_note_drafts (order_confirmation_id, invoice_id, issue_date, delivery_date, lines)
           values (gen_random_uuid(), ${invoice.id}, '2026-10-05', '2026-10-05', '[]')`,
-    ).rejects.toThrow(/delivery_note_drafts_ein_bezug/);
+    ).rejects.toThrow(/delivery_note_drafts_one_reference/);
   });
 });

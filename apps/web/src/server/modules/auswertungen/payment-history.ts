@@ -92,18 +92,23 @@ function historyIssue(gross: number, payment: LegacyPayment): string | null {
     : `sevDesk-Zahlungshistorie unvollständig: Belegte Einzelzahlungen ergeben ${formatEuro(sum)} von ${formatEuro(paid)} Zahlungsstand; Monatswerte und Stand am Stichtag müssen geklärt werden`;
 }
 
+/** Ein storniertes Original ist weder offen noch bezahlt; es bleibt im Archiv, wird aber kein offener Posten. */
+const VOIDED_ISSUE = "Original storniert; keine offene Forderung oder Verbindlichkeit, nicht als offener Posten übernehmen.";
+
 /** Ohne belegte Einzelzahlungen enthalten auch Altimporte nur den Gesamtbetrag am letzten Zahldatum. */
 export function paymentHistoryIssue(voucher: PaymentSource): string | null {
   if (voucher.source === "import") {
     const payment = voucher.payment;
-    // Ein storniertes Original ist weder offen noch bezahlt; es bleibt im Archiv, wird aber kein offener Posten.
-    if (voucher.status === "voided") return "Original storniert; keine offene Forderung oder Verbindlichkeit, nicht als offener Posten übernehmen.";
+    if (voucher.status === "voided") return VOIDED_ISSUE;
     if (voucher.status === "unknown") return "Übernommener Zahlungsstand ungeklärt; Stand am Stichtag und Zahlungszeitpunkte müssen geprüft werden.";
     if (payment?.history === "import") return historyIssue(voucher.gross, payment)?.replaceAll("sevDesk", "Import") ?? null;
     return (payment && Math.abs(payment.openAmount) !== Math.abs(voucher.gross)) || voucher.status === "paid" || voucher.status === "partlyPaid"
       ? "Übernommene Zahlungsdaten ungeklärt: Der Bezahlt-Status ist kein Nachweis von Betrag und Zahlungszeitpunkt."
       : null;
   }
+  // Papierkram nennt zum stornierten oder gelöschten Beleg Zahlung und Stornozeile; ihre Lage zum Stichtag sagt nichts über
+  // einen offenen Betrag (#3020). Der gespeicherte Status entscheidet, auch für Belege, die 0.18.0 als offen importiert hat.
+  if (voucher.source === "papierkram-export") return voucher.status === "voided" ? VOIDED_ISSUE : null;
   if (voucher.source !== "sevdesk") return null;
   const payment = voucher.payment;
   if (payment?.history === "storno") return null;
@@ -141,7 +146,12 @@ export function unclearFrom(voucher: PaymentSource, from: string): boolean {
   return settled === null || settled.slice(0, from.length) >= from;
 }
 
-/** Keine Verdichtung aus einem Altimport als echte Zahlung ausgeben; gespeicherte Originaldaten bleiben unberührt. */
+/**
+ * Keine Verdichtung aus einem Altimport als echte Zahlung ausgeben; gespeicherte Originaldaten bleiben unberührt.
+ * Die Zeilen eines stornierten Papierkram-Belegs sind keine Verdichtung, sondern Zahlung und Stornozeile des Exports: Sie
+ * bleiben sichtbar (#3020).
+ */
 export function visiblePayment(voucher: PaymentSource): LegacyPayment | null {
+  if (voucher.source === "papierkram-export") return voucher.payment;
   return voucher.payment && paymentHistoryIssue(voucher) ? { ...voucher.payment, paidDate: settledOn(voucher), items: [] } : voucher.payment;
 }

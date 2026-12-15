@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_app/lieferscheine/")({
 
 /** Alle Lieferscheine (#2927); „Neuer Lieferschein“ legt einen freien Entwurf ohne Auftragsbestätigung an (#390) */
 function DeliveryNotesPage() {
-  const { data, total, alle, limit, offset } = Route.useLoaderData();
+  const { data, total, unfilteredTotal: alle, limit, offset } = Route.useLoaderData();
   const { suche, seite = 1 } = Route.useSearch();
   const navigate = Route.useNavigate();
   // Gesucht wird mit dem gekürzten Text, nicht mit dem rohen aus der Adresse
