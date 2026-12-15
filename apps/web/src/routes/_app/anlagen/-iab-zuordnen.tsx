@@ -98,6 +98,7 @@ export function IabZuordnungsformular({
               ? `Keine Anlage passt: Sie muss ${position.jahr + 1} bis ${position.jahr + 3} angeschafft sein${kapitalgesellschaft ? "" : " und darf noch keine gebuchte AfA haben"}.`
               : undefined
           }
+          announceHint
         >
           {(control) => (
             <Select

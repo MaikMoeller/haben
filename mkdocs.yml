@@ -130,6 +130,7 @@ nav:
       - Lohn und Gehalt: lohn.md
       - Plan und offene Punkte: lohn-plan.md
   - Rechtsformen:
+      - Bilanzierung im Einzelunternehmen: einzelunternehmen-bilanz.md
       - "GbR: Feststellung und Kapitalkonten": gbr-kapitalkonten.md
       - GmbH und UG:
           - Ablauf eines Jahres: gmbh.md

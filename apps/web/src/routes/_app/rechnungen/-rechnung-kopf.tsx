@@ -43,11 +43,6 @@ export function RechnungKopf({
               XML herunterladen
             </a>
           )}
-          {inhaber && invoice.kind === "rechnung" && (
-            <a className="btn" href={`/api/dokument/lieferschein-rechnung/${invoice.id}`} target="_blank" rel="noreferrer">
-              Lieferschein
-            </a>
-          )}
           {inhaber && <InvoiceCopyButton invoice={invoice} action={action} />}
         </div>
       </div>

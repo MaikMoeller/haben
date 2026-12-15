@@ -175,7 +175,10 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung aus dem Journal (Postgres)", () 
 
     it(`Privatnutzung eines Fahrzeugs aus dem Anlagenverzeichnis, vor und nach dem Buchen der AfA (${kontenrahmen})`, async () => {
       await reset("soll", kontenrahmen);
-      for (const drive of ["verbrenner", "elektro"] as const) {
+      for (const [drive, rate] of [
+        ["verbrenner", 100],
+        ["elektro", 25],
+      ] as const) {
         await assets.createAsset(actor, {
           name: `Firmenwagen ${drive}`,
           kind: "kfz",
@@ -186,13 +189,13 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung aus dem Journal (Postgres)", () 
           openingDate: "2025-01-01",
           openingBookValue: 2_400_000,
           disposalDate: null,
-          privateUse: { listPrice: 5_000_000, drive, rate: 100, vat: true },
+          privateUse: { listPrice: 5_000_000, drive, rate, vat: true },
           note: "",
         });
       }
       await invoice("2025-06-01", [{ unitPrice: 10_000, taxRate: 1900 }]);
       const vorher = await figures.computeVatFigures({ year: 2025, month: 6 });
-      // 100 € Rechnung, dazu die Privatnutzung beider Fahrzeuge aus dem Anlagenverzeichnis (zusammen 800 €)
+      // Trotz unterschiedlicher Entnahmesätze je 400 € USt-Bemessungsgrundlage, dazu 100 € aus der Rechnung
       expect(kennzahlen(vorher)).toEqual({ kz81: 90_000, tax81: 17_100 });
       expect(vorher.kz81).toBeGreaterThan(10_000);
       await assets.bookDepreciation(actor, 2025, "2025-12-15");

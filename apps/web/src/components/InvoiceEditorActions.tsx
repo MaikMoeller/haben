@@ -1,6 +1,5 @@
-import { useRef } from "react";
 import { ActionBar } from "./ActionBar.tsx";
-import { PreviewButton, type DocumentPreview } from "./DocumentPreview.tsx";
+import { ActionBarPreviewButton, type DocumentPreview } from "./DocumentPreview.tsx";
 import { FINALIZE_HINT, FINALIZE_HINT_ID } from "./InvoiceEditorHinweise.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "./MoreActionsMenu.tsx";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
@@ -41,23 +40,10 @@ export function entwurfMenue(editor: InvoiceEditorModel, onCopy: (() => void) | 
 
 export function InvoiceEditorActions({ editor, preview, onCopy }: { editor: InvoiceEditorModel; preview: DocumentPreview; onCopy: (() => void) | null }) {
   const { busy, dirty, onFinalize } = editor;
-  const barPreviewBtn = useRef<HTMLButtonElement>(null);
   return (
     <ActionBar>
       <MoreActionsMenu items={entwurfMenue(editor, onCopy)} />
-      {/* triggerRef bleibt der Knopf im Kopf: Anheften, Ausblenden und Schließen geben den Fokus dorthin zurück, und
-          anheften lässt sich nur am Laptop. Die Überblendung am Handy merkt sich den Knopf in der Leiste als Auslöser;
-          Safari fokussiert Knöpfe beim Tippen nicht, deshalb hier ausdrücklich */}
-      <PreviewButton
-        preview={{
-          ...preview,
-          triggerRef: barPreviewBtn,
-          openOverlay: () => {
-            barPreviewBtn.current?.focus({ preventScroll: true });
-            preview.openOverlay();
-          },
-        }}
-      />
+      <ActionBarPreviewButton preview={preview} />
       <button type="submit" form="invoice-form" className="btn" disabled={busy || !dirty}>
         Speichern
       </button>

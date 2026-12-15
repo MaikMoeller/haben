@@ -26,6 +26,7 @@ import { withActor } from "../../db/actor.ts";
 import { land } from "../../../lib/land.ts";
 import { reverseLinesIn } from "./gegenbuchung.ts";
 import { openBooks, post } from "./ledger.ts";
+import { tagespauschaleAusschlussAus } from "./pauschalen-ausschluss.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 
 /**
@@ -354,14 +355,21 @@ export async function listPauschalen(year: number) {
   const active = rows.filter((r) => !r.reversesId && !reversed.has(r.id));
   const sum = (art: PauschaleArt) => active.filter((r) => r.art === art).reduce((s, r) => s + r.amount, 0);
   const satz = homeofficeSatz(year);
+  // Record statt vier fester Schlüssel: Eine neue Art fällt sonst still aus Summe und Kacheln, ohne Typfehler
+  const totals = Object.fromEntries(Object.keys(PAUSCHALE_KONTEN).map((art) => [art, sum(art as PauschaleArt)])) as Record<PauschaleArt, Cents>;
+  const gezahlt = Object.values(totals).reduce((s, betrag) => s + betrag, 0);
+  // Der Ausschluss mindert die Anlage EÜR, nicht die gebuchte Pauschale. Damit die Seite nicht zwei Zahlen für dieselbe
+  // Größe nennt wie die EÜR, steht hier beides getrennt: die einkommenswirksame Summe und der Anteil daneben (#3151).
+  const ausschluss = tagespauschaleAusschlussAus(rows);
   return {
     year,
     entries: rows
       .filter((r) => !r.reversesId)
       .map((r) => ({ ...r, storniert: reversed.has(r.id) }))
       .reverse(),
-    // Record statt vier fester Schlüssel: Eine neue Art fällt sonst still aus Summe und Kacheln, ohne Typfehler
-    totals: Object.fromEntries(Object.keys(PAUSCHALE_KONTEN).map((art) => [art, sum(art as PauschaleArt)])) as Record<PauschaleArt, Cents>,
+    totals,
+    ausschluss,
+    summe: { gezahlt, einkommenswirksam: gezahlt - ausschluss.betrag },
     homeoffice: {
       tage: active.filter((r) => r.art === "homeoffice").reduce((s, r) => s + Number(r.details.tage ?? 0), 0),
       maxTage: satz?.maxTage ?? 0,

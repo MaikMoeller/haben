@@ -235,7 +235,7 @@ test("Bankabgleich: gegenläufige Umsätze verrechnen ohne Buchung, Aufheben fra
   // Ohne Notiz verrechnet der Knopf nicht, sondern sagt am Feld, was fehlt (DESIGN.md, Gesperrte Knöpfe)
   await form.getByRole("button", { name: "Verrechnen" }).click();
   await expect(form.getByLabel("Notiz")).toBeFocused();
-  await expect(form.getByLabel("Notiz")).toHaveAccessibleDescription(/^Steht mit der Verrechnung im Änderungsprotokoll\. Trag eine Notiz ein/);
+  await expect(form.getByLabel("Notiz")).toHaveAccessibleDescription(/^Trag eine Notiz ein, .* Steht mit der Verrechnung im Änderungsprotokoll\.$/);
   await form.getByLabel("Notiz").fill("PayPal-Autorisierung mit automatischer Rückbuchung");
   await form.getByRole("button", { name: "Verrechnen" }).click();
   await expect(panel.getByText("ohne Buchung · PayPal-Autorisierung mit automatischer Rückbuchung")).toBeVisible();

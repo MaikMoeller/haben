@@ -1,3 +1,4 @@
+import { formatDate } from "../lib/format.ts";
 import { Status, Tag } from "./Status.tsx";
 
 const FEHLER = (
@@ -24,6 +25,25 @@ export function RecurringDocumentStatus({ status, lastError }: { status: keyof t
   return (
     <span className="status-gruppe">
       {merkmal && <Tag>{merkmal}</Tag>}
+      {lastError && FEHLER}
+    </span>
+  );
+}
+
+/**
+ * Zustand eines Dauerbelegs im Seitenkopf neben dem Titel (DESIGN.md, Seitenkopf): Aktiv mit dem nächsten Termin, Pausiert
+ * und Beendet ruhig. Die Liste zeigt dagegen nur Abweichungen als Merkmal (RecurringDocumentStatus)
+ */
+export function DauerbelegStatus({ status, nextDate, lastError }: { status: keyof typeof DAUERBELEG_MERKMAL; nextDate: string; lastError: string | null }) {
+  return (
+    <span className="status-gruppe">
+      {status === "aktiv" ? (
+        <Status tone="ok" detail={`nächster ${formatDate(nextDate)}`}>
+          Aktiv
+        </Status>
+      ) : (
+        <Status>{status === "pausiert" ? "Pausiert" : "Beendet"}</Status>
+      )}
       {lastError && FEHLER}
     </span>
   );

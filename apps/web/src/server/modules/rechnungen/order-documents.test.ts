@@ -1,5 +1,5 @@
 import type postgres from "postgres";
-import { lieferscheinZumAngebot } from "./test-lieferschein.ts";
+import { lieferscheinZumAngebot, lieferscheinZurRechnung } from "./test-lieferschein.ts";
 import type { DeliveryNoteDocument, QuoteDocument } from "@haben/dokumente";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -108,10 +108,10 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung und Lieferschein (Postgr
       ).id,
       kleinunternehmerStand,
     );
-    const note = await docs.deliveryNotePdf(invoice.id);
-    expect(note.filename).toBe("Lieferschein-2026-001.pdf");
+    const note = await lieferscheinZurRechnung(invoice.id);
+    expect(note.filename).toBe("Lieferschein-LS-2026-001.pdf");
     const storno = await invoices.cancelInvoice(actor, invoice.id, "2026-10-03");
-    await expect(docs.deliveryNotePdf(storno.id)).rejects.toThrow(/nur zu festgeschriebenen Rechnungen/);
+    await expect(lieferscheinZurRechnung(storno.id)).rejects.toThrow(/nur zu festgeschriebenen Rechnungen/);
   });
 
   it("Lieferschein nennt den Beginn des Leistungszeitraums, bei Angebot und Rechnung (#1865)", async () => {
@@ -148,7 +148,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung und Lieferschein (Postgr
     );
     seen.deliveryNotes.length = 0;
     await lieferscheinZumAngebot(quote.id);
-    await docs.deliveryNotePdf(invoice.id);
+    await lieferscheinZurRechnung(invoice.id);
     expect(seen.deliveryNotes).toMatchObject([
       { deliveryDate: "2026-11-13", serviceFrom: "2026-11-12" },
       { deliveryDate: "2026-09-30", serviceFrom: "2026-09-01" },
@@ -205,7 +205,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung und Lieferschein (Postgr
     const before = [seen.confirmations.length, seen.deliveryNotes.length] as const;
     await docs.confirmationPdf(quote.id);
     await lieferscheinZumAngebot(quote.id);
-    await docs.deliveryNotePdf(invoice.id);
+    await lieferscheinZurRechnung(invoice.id);
 
     const shown = [...seen.confirmations.slice(before[0]), ...seen.deliveryNotes.slice(before[1])] as (QuoteDocument | DeliveryNoteDocument)[];
     expect(shown).toHaveLength(3);

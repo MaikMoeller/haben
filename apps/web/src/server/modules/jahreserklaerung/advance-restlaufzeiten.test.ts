@@ -33,7 +33,9 @@ describe.skipIf(!testDatabaseUrl)("Restlaufzeiten neuer Anzahlungs- und Schlussk
   beforeEach(async () => {
     seq = 0;
     frame = "SKR03";
-    await leeren(sql)`truncate seals, audit_log, company, invoices, invoice_number_counters, contacts, journal_entries, bank_accounts,
+    await leeren(
+      sql,
+    )`truncate accounting_transitions, year_closings, seals, audit_log, company, invoices, invoice_number_counters, contacts, journal_entries, bank_accounts,
       cash_entries, residual_terms cascade`;
     await sql`insert into company (id,name,strasse,plz,ort,email,steuernummer,bundesland,iban,kontenrahmen,versteuerung,rechtsform)
       values (1,'Muster GmbH','Musterstraße 1','93047','Regensburg','rechnung@example.com','198/113/10010','BY',
@@ -124,6 +126,21 @@ describe.skipIf(!testDatabaseUrl)("Restlaufzeiten neuer Anzahlungs- und Schlussk
     const view = await jahreserklaerung.restlaufzeitenAnsicht(year);
     return view!.jahr.zeilen.find((row) => row.account === ACCOUNTS[frame].forderungen);
   }
+
+  it("behält eine vor dem Bilanzbeginn markierte EÜR-Rechnung in der normalen langen Forderung", async () => {
+    await sql`update company set rechtsform='einzelunternehmen'`;
+    await invoice({ date: "2026-12-01", dueDate: "2030-06-30", gross: 50_000, marker: "deferred", performance: "2027-01-02" });
+    const a = ACCOUNTS[frame];
+    await sql`insert into year_closings(year) values(2026)`;
+    const { bilanzEntwurf, bilanzFestschreiben } = await import("../gewinnermittlung/index.ts");
+    const entwurf = await bilanzEntwurf({ year: 2027, kind: "wechsel" }, "2028-03-01");
+    await bilanzFestschreiben(
+      "test",
+      { year: 2027, kind: "wechsel", stand: entwurf.stand, balances: [{ account: a.forderungen, saldo: 50_000 }], corrections: [], bestaetigt: true },
+      "2028-03-01",
+    );
+    expect(await receivables(2027)).toMatchObject({ betrag: 50_000, vorschlag: 50_000, eingabe: true });
+  });
 
   it("eine lange unbezahlte oder teilbezahlte Anforderung macht einen anderen kurzen Forderungssaldo nicht langfristig", async () => {
     const a = ACCOUNTS[frame];

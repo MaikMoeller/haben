@@ -7,6 +7,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../test-db.ts";
+import { siegelFormate } from "./test-siegel-formate.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 
@@ -52,7 +53,7 @@ describe.skipIf(!testDatabaseUrl)("Migration der Anzahlungsart: vorhandene Absch
       await migrate(drizzle(sql), { migrationsFolder: MIGRATIONS });
       expect(await sql`select ig_delivery_report_date from invoices where id=${id}`).toEqual([{ ig_delivery_report_date: null }]);
       expect(
-        await sql`select to_jsonb(i)-'advance_type'-'property_retention'-'advance_accounting'-'replaces_invoice_id'-'service_date'-'ig_delivery_report_date'-'tax_details'-'paid_via'-'paid_on'-'reduction_rule'-'exempt_rule'-'number_contact_id'-'intro_vorlage'-'note_vorlage'-'bankverbindung_id'-'grouped_numbering'-'delivery_address'-'payment_reference'-'attachments_in_einvoice'
+        await sql`select to_jsonb(i)-'advance_type'-'property_retention'-'advance_accounting'-'replaces_invoice_id'-'service_date'-'ig_delivery_report_date'-'tax_details'-'paid_via'-'paid_on'-'reduction_rule'-'exempt_rule'-'number_contact_id'-'intro_vorlage'-'note_vorlage'-'bankverbindung_id'-'grouped_numbering'-'delivery_address'-'payment_reference'-'attachments_in_einvoice'-'order_confirmation_id'
           as value from invoices i where id=${id}`,
       ).toEqual(oldInvoice);
       expect(await sql`select tax_details from invoices where id=${id}`).toEqual([{ tax_details: null }]);
@@ -77,7 +78,7 @@ describe.skipIf(!testDatabaseUrl)("Migration der Anzahlungsart: vorhandene Absch
       // und der Stichtag der Hashes von PDF und XML (Migration 0356, #2038); dann die Formate der Siegel und der Hinweis
       // auf die Umstellung der vorhandenen Siegel (Migration 0480, #2780)
       const audit = await sql`select * from audit_log order by seq`;
-      const [{ formate }] = (await sql`select count(*)::int as formate from seal_formats`) as unknown as [{ formate: number }];
+      const { formate, spaeter } = await siegelFormate(sql);
       expect(audit.slice(0, oldAudit.length)).toEqual(oldAudit);
       expect(audit.slice(oldAudit.length).map((a) => [a.table_name, a.action])).toEqual([
         ["journal_umstellung", "INSERT"],
@@ -87,6 +88,8 @@ describe.skipIf(!testDatabaseUrl)("Migration der Anzahlungsart: vorhandene Absch
         ["audit_hash_since", "INSERT"],
         ...Array.from({ length: formate }, () => ["seal_formats", "INSERT"]),
         ["seal_documents", "INSERT"],
+        // Spätere Formate und Arten legt je eine eigene Migration an (siegelFormate)
+        ...Array.from({ length: spaeter }, () => ["seal_formats", "INSERT"]),
       ]);
       expect(await sql`select * from haben_integrity_problems(100)`).toEqual([]);
     } finally {

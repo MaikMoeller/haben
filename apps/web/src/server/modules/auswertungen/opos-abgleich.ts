@@ -11,7 +11,7 @@ import type { Abgleich, AbgleichZeile } from "./abgleich.ts";
  * https://github.com/Speicherstadt/haben/issues/750#issuecomment-6837873675
  */
 export async function oposAbgleich(cutoff: string, q: Db | Tx = db): Promise<Abgleich> {
-  const stand = await advanceReceivablesAt(cutoff, q);
+  const stand = await advanceReceivablesAt(cutoff, q, false);
   if (!stand.invoiceIds.length) return { zeilen: [], hinweise: [] };
   const rows = await q.execute<{ kontenrahmen: Kontenrahmen; account: string; saldo: string }>(sql`
     with sources(kind,id) as (

@@ -30,6 +30,7 @@ function AnnualPage() {
   const vor = jahrSchritt(data.year, 1);
   // GmbH und UG: Körperschaftsteuer statt Einkommensteuer, Bilanz statt EÜR; hier bleibt die Umsatzsteuer
   const gesellschaft = isKapitalgesellschaft(data.rechtsform);
+  const bilanz = data.gewinnermittlung === "bilanz";
 
   return (
     <>
@@ -77,7 +78,7 @@ function AnnualPage() {
           />
         )}
         <UstSection data={data} />
-        {!gesellschaft && <EuerSection data={data} />}
+        {!bilanz && <EuerSection data={data} />}
         {data.est && <EstSection year={data.year} est={data.est} />}
         {data.kapg && <KapgGemeinsameHinweise data={data} />}
         {data.kapg && <KstSection data={data} />}

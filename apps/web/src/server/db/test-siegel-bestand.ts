@@ -10,7 +10,8 @@ const KONTEN = {
 
 /**
  * Je versiegelter Art ein festgeschriebener Datensatz über die Trigger, mit Kindzeilen und PDF, wo die Art sie hat (für
- * siegel-dokumente.test.ts). Liefert die ID je Art.
+ * siegel-dokumente.test.ts). Liefert die ID je Art; Arten, deren Tabelle es auf dem Stand der Migrationen noch nicht gibt
+ * (migrate-siegel-dokumente.test.ts legt den Bestand vor 0480 an), fehlen.
  */
 export async function bestandJeArt(sql: postgres.Sql, kontenrahmen: Kontenrahmen): Promise<Record<string, string>> {
   const k = KONTEN[kontenrahmen];
@@ -70,6 +71,8 @@ export async function bestandJeArt(sql: postgres.Sql, kontenrahmen: Kontenrahmen
   const [afa] = await sql`insert into asset_depreciations (asset_id, year, depreciation, entry_id)
     values (${anlage!.id}, 2026, 40000, ${buchung}) returning id`;
 
+  const fahrzeugJahr = await gebuchtesFahrzeug(sql, buchung);
+
   const [storno] = await sql`insert into document_cancellations (document_id, date, journal_entry_id)
     values (${beleg!.id}, '2026-03-20', ${buchung}) returning id`;
 
@@ -102,9 +105,21 @@ export async function bestandJeArt(sql: postgres.Sql, kontenrahmen: Kontenrahmen
     pauschalen: pauschale!.id,
     asset_depreciations: afa!.id,
     assets: anlage!.id,
+    ...(fahrzeugJahr ? { leased_vehicle_years: fahrzeugJahr } : {}),
     document_cancellations: storno!.id,
     payslips: lohn!.id,
     payslip_cancellations: lohnstorno!.id,
     quotes: angebot!.id,
   };
+}
+
+/** Gebuchte Privatnutzung eines geleasten Fahrzeugs (#3085, ab der Migration geleaste_fahrzeuge_trigger); das Ende liegt im Jahr und steht deshalb im Dokument */
+async function gebuchtesFahrzeug(sql: postgres.Sql, buchung: string): Promise<string | null> {
+  const [tabelle] = await sql<{ da: boolean }[]>`select to_regclass('leased_vehicle_years') is not null as da`;
+  if (!tabelle!.da) return null;
+  const [fahrzeug] = await sql`insert into leased_vehicles (name, list_price, drive, rate, vat, lease_start, lease_end)
+    values ('Leasingwagen', 8000000, 'elektro', 25, true, '2026-02-01', '2026-11-30') returning id`;
+  const [jahr] = await sql`insert into leased_vehicle_years (vehicle_id, year, private_use, private_use_vat, entry_id)
+    values (${fahrzeug!.id}, 2026, 200000, 121600, ${buchung}) returning id`;
+  return jahr!.id as string;
 }

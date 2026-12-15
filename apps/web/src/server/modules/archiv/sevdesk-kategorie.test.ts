@@ -234,14 +234,18 @@ describe.skipIf(!testDatabaseUrl)("Kategorien aus dem Buchungskonto von sevDesk 
       await setup("einzelunternehmen", "SKR03", "ist");
       await voucher({ number: "B-14", accounts: ["ust"], net: 25_000, date: "2025-12-10", open: true, file: true, contactName: "Finanzamt Bremen-Mitte" });
       const items = await legacy.openLegacyItems("2025-12-31");
-      expect(items.find((i) => i.number === "B-14")?.blocker).toMatch(/^Umsatzsteuer an das Finanzamt.*als „Umsatzsteuer an das Finanzamt“ zuordnen$/);
+      expect(items.find((i) => i.number === "B-14")?.blocker).toMatch(
+        /^Umsatzsteuer an das Finanzamt.*als „Umsatzsteuer-Voranmeldung \(Zahlung oder Erstattung\)“ zuordnen$/,
+      );
     });
 
     it("Einzelunternehmen: eine offene Sondervorauszahlung verweist auf ihren eigenen Zweck im Bankabgleich", async () => {
       await setup("einzelunternehmen", "SKR04", "soll");
       await voucher({ number: "B-15", accounts: ["svz"], net: 40_000, date: "2025-12-10", open: true, file: true, contactName: "Finanzamt Bremen-Mitte" });
       const items = await legacy.openLegacyItems("2025-12-31");
-      expect(items.find((i) => i.number === "B-15")?.blocker).toMatch(/als „Sondervorauszahlung \(Dauerfristverlängerung\)“ zuordnen$/);
+      expect(items.find((i) => i.number === "B-15")?.blocker).toMatch(
+        /als „Sondervorauszahlung bei Dauerfristverlängerung \(Zahlung oder Erstattung\)“ zuordnen$/,
+      );
     });
 
     it("Ist: eine im Folgejahr gezahlte Erstattung zählt neutral nur im Jahr ihres Belegs, wie im Abgleich", async () => {

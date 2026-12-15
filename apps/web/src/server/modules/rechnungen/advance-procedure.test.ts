@@ -106,6 +106,17 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
     }),
   );
 
+  it.each(["einzelunternehmen", "ek"] as const)("%s: neue Anzahlungen folgen dem Rechnungsjahr, Altbelege behalten ihr Verfahren", (rechtsform) =>
+    withActor(actor, async (tx) => {
+      const company = { rechtsform, bilanzAbJahr: 2027 };
+      const alt = await invoice(tx, { issueDate: "2026-12-01", variant: "abschlag", advanceType: "anzahlung", advanceAccounting: null }, [], rest, false);
+      expect(await procedure(alt, [], company, tx)).toEqual({ advanceAccounting: null, replacesInvoiceId: null });
+      const neu = await invoice(tx, { issueDate: "2027-01-01", variant: "abschlag", advanceType: "anzahlung", advanceAccounting: null }, [], rest, false);
+      expect(await procedure(neu, [], company, tx)).toEqual({ advanceAccounting: "deferred", replacesInvoiceId: null });
+      expect(await procedure({ ...alt, status: "final" }, [], company, tx)).toEqual({ advanceAccounting: null, replacesInvoiceId: null });
+    }),
+  );
+
   it("Einzelunternehmen und erbrachte Teilleistung erhalten keine Anzahlungsabgrenzung", () =>
     withActor(actor, async (tx) => {
       const draft = await invoice(tx, { variant: "abschlag", advanceType: "anzahlung", advanceAccounting: null }, [], rest, false);

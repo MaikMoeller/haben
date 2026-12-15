@@ -8,7 +8,7 @@ export function ergebnisSatz(a: {
   gewinn: number;
   totalEinnahmen: number;
   totalAusgaben: number;
-  gesellschaft: boolean;
+  bilanz: boolean;
 }): string {
   const laufend = a.jahr >= a.aktuellesJahr;
   if (a.totalEinnahmen === 0 && a.totalAusgaben === 0) {
@@ -16,7 +16,7 @@ export function ergebnisSatz(a: {
   }
   const betrag = formatEuro(Math.abs(a.gewinn));
   const bisher = laufend ? "bisher " : "";
-  if (a.gesellschaft) {
+  if (a.bilanz) {
     const vorn = "In dieser Auswertung (inkl. Abschreibungen)";
     const hinten = "; den Gewinn zeigt der Jahresabschluss.";
     if (a.gewinn === 0) return `${vorn} gleichen sich Einnahmen und Ausgaben für ${a.jahr} ${bisher}aus${hinten}`;

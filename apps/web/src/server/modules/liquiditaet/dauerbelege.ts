@@ -30,11 +30,14 @@ import type { Kontext } from "./kontext.ts";
  * - Sonst nur mit ausgewiesener Steuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG) oder aus einer Kleinbetragsrechnung: die Steuer
  *   der betrieblichen Positionen (ohne Entnahmen), davon der abziehbare Anteil.
  */
-function erwarteteVorsteuer(vorlage: { category: string; amounts: DauerbelegBetrag[]; taxShown: boolean; kleinbetrag: boolean }, anteil: BasisPoints): Cents {
+function erwarteteVorsteuer(vorlage: { amounts: DauerbelegBetrag[]; taxShown: boolean; kleinbetrag: boolean }, anteil: BasisPoints): Cents {
   // Die betriebliche Steuer steht in den Positionen der Vorlage, der Privatanteil als Entnahme daneben (#1975)
   const positionen = dauerbelegPositionen(vorlage);
   const entnahme = positionen.some((p) => p.category === PRIVATENTNAHME);
-  if (vorlage.category === "einfuhrumsatzsteuer") {
+  // Nur ein reiner Bescheid: Gemischt mit anderen Kategorien lässt sich der Beleg nicht buchen (buchungsreife), und die
+  // Miete daneben wäre keine Vorsteuer
+  const betrieblich = positionen.filter((p) => p.category !== PRIVATENTNAHME);
+  if (betrieblich.length > 0 && betrieblich.every((p) => p.category === "einfuhrumsatzsteuer")) {
     return anteil === VOLLER_ABZUG && !entnahme ? dauerbelegSummen(vorlage.amounts).gross : 0;
   }
   // Eine Kleinbetragsrechnung gibt die Vorsteuer aus der Aufteilung des Endbetrags (§ 35 Abs. 1 UStDV, #1101)

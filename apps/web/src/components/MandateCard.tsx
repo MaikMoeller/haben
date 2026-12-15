@@ -14,6 +14,7 @@ import { IbanInput } from "./IbanInput.tsx";
 import { UploadButton } from "./UploadButton.tsx";
 import { Status } from "./Status.tsx";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 /** Mandate eines Kunden für SEPA-Lastschriften (#445): anlegen, PDF hinterlegen, widerrufen; nichts wird überschrieben */
 
@@ -229,9 +230,9 @@ function MandateRow({ mandate: m, busy, onFile, onRevoke }: RowProps) {
       <span className="small muted mono">{m.debtorIban}</span>
       <div className="actions" style={{ alignItems: "center", marginTop: 4 }}>
         {m.file ? (
-          <a className="small" href={`/api/mandat/${m.id}`} target="_blank" rel="noreferrer">
+          <NewTabLink className="small" href={`/api/mandat/${m.id}`}>
             Mandat als PDF
-          </a>
+          </NewTabLink>
         ) : (
           <span className="small muted">Noch kein PDF</span>
         )}

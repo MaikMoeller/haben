@@ -36,7 +36,7 @@ describe("FieldGroup", () => {
 
   it("setzt aria-describedby und aria-invalid am fieldset, an keiner Eingabe", () => {
     const { html, describedBy, invalid, hintId, errorId } = render({ describedBy: "gemeinsam", hint: "Wie bei der Bank", error: "Kontoart fehlt." });
-    expect(describedBy).toBe(`gemeinsam ${hintId} ${errorId}`);
+    expect(describedBy).toBe(`${errorId} gemeinsam ${hintId}`);
     expect(invalid).toBe("true");
     expect(html).not.toMatch(/<input[^>]*aria-(describedby|invalid)/);
   });
@@ -57,6 +57,16 @@ describe("FieldGroup", () => {
   it("meldet einen Fehler nur auf Wunsch als Alert", () => {
     expect(render({ error: "Fehlt" }).html).not.toContain('role="alert"');
     expect(render({ error: "Fehlt", announceError: true }).html).toContain('class="field-error" role="alert"');
+  });
+
+  it("hält mit announceHint den Platz für den Hinweis bereit und nennt ihn am fieldset erst mit Text (#3156)", () => {
+    const leer = render({ id: "art", announceHint: true });
+    expect(leer.html).toMatch(/Privatkonto<\/label><span id="art-hint" class="field-hint" aria-live="polite"><\/span><\/fieldset>$/);
+    expect(leer.describedBy).toBeUndefined();
+    const mitHinweis = render({ id: "art", hint: "Privat nur für Entnahmen.", announceHint: true });
+    expect(mitHinweis.html).toContain('<span id="art-hint" class="field-hint" aria-live="polite">Privat nur für Entnahmen.</span>');
+    expect(mitHinweis.describedBy).toBe("art-hint");
+    expect(render({ hint: "Wie bei der Bank" }).html).not.toContain("aria-live");
   });
 
   it("nimmt mit id feste ids, auf die eine Eingabe darin zeigen kann", () => {

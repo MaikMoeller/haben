@@ -199,7 +199,8 @@ export function wirksameVorsteuer<A extends Amount>(
     ...a,
     vorsteuerAnteil: ohneAbzug.has(a.taxRate) ? 0 : abziehbarerAnteil(firma, a.vorsteuerAnteil ?? vorsteuerAnteil),
   }));
-  return { vorsteuerAnteil, wirksameBetraege };
+  // Schalter am Beleg: ob irgendein Satz etwas abzieht
+  return { vorsteuerAnteil, wirksameBetraege, vorsteuerAbzug: wirksameBetraege.some((a) => a.vorsteuerAnteil > 0) };
 }
 
 /**

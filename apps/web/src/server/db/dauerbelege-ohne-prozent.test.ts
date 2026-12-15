@@ -56,6 +56,8 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege: Update nach der Umstellung auf P
 describe.skipIf(!testDatabaseUrl)("Migration 0458 auf einem Bestand mit Dauerbelegen (#2311, Postgres)", () => {
   let sql: postgres.Sql;
   let vorher: string;
+  /** Bis einschließlich 0458: Spätere Migrationen (etwa 0486, Kategorie in die Positionen) schreiben eigene Audit-Einträge */
+  let bis: string;
 
   beforeAll(async () => {
     const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
@@ -69,6 +71,9 @@ describe.skipIf(!testDatabaseUrl)("Migration 0458 auf einem Bestand mit Dauerbel
     const idx = journal.entries.findIndex((e: { tag: string }) => e.tag === TAG);
     expect(idx).toBeGreaterThan(0);
     writeFileSync(join(vorher, "meta", "_journal.json"), JSON.stringify({ ...journal, entries: journal.entries.slice(0, idx) }));
+    bis = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
+    cpSync(MIGRATIONS, bis, { recursive: true });
+    writeFileSync(join(bis, "meta", "_journal.json"), JSON.stringify({ ...journal, entries: journal.entries.slice(0, idx + 1) }));
     sql = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
     await migrate(drizzle(sql), { migrationsFolder: vorher });
   }, 180_000);
@@ -97,7 +102,7 @@ describe.skipIf(!testDatabaseUrl)("Migration 0458 auf einem Bestand mit Dauerbel
     const angewendet = await sql`select hash from drizzle.__drizzle_migrations order by id`;
     const audit = await sql`select count(*)::int as n from audit_log where table_name = 'recurring_documents'`;
 
-    await expect(migrate(drizzle(sql), { migrationsFolder: MIGRATIONS })).rejects.toThrow(/0\.17\.0 oder 0\.18\.0/);
+    await expect(migrate(drizzle(sql), { migrationsFolder: bis })).rejects.toThrow(/0\.17\.0 oder 0\.18\.0/);
     expect(await sql`select hash from drizzle.__drizzle_migrations order by id`).toEqual(angewendet);
     expect(await spalte()).toEqual([{ column_name: "private_share" }]);
     expect(await sql`select id, private_share, amounts from recurring_documents order by private_share`).toEqual([
@@ -111,7 +116,7 @@ describe.skipIf(!testDatabaseUrl)("Migration 0458 auf einem Bestand mit Dauerbel
       { key: "k2", parentKey: "k1", category: "privatentnahme", taxRate: 1900, net: 1_000, tax: 190, description: "" },
     ];
     await sql`update recurring_documents set private_share = 0, amounts = ${JSON.stringify(zeilen)}::jsonb where id = ${alt}`;
-    await migrate(drizzle(sql), { migrationsFolder: MIGRATIONS });
+    await migrate(drizzle(sql), { migrationsFolder: bis });
     expect(await spalte()).toEqual([]);
     expect(await sql`select conname from pg_constraint where conname = 'recurring_documents_private_share'`).toEqual([]);
     expect(await sql`select amounts from recurring_documents where id = ${alt}`).toEqual([{ amounts: zeilen }]);

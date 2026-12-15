@@ -65,9 +65,11 @@ describe("HistoryList", () => {
 
   it("stellt das Protokoll ans Ende der Angaben und zeigt bei Erfolg keine Fehlerzeile", () => {
     const html = liste([erfolg]);
-    expect(html).toMatch(/Kz 83 474,75 €, Ticket lx90 <a href="\/api\/protokoll\/b" target="_blank" rel="noreferrer">Protokoll<\/a><\/span>/);
+    expect(html).toMatch(
+      /Kz 83 474,75 €, Ticket lx90 <a href="\/api\/protokoll\/b" target="_blank" rel="noopener noreferrer">Protokoll<span class="visually-hidden"> \(öffnet in neuem Tab\)<\/span><\/a><\/span>/,
+    );
     expect(html).not.toContain("verlauf-fehler");
-    expect(text(html)).toBe("Übermittlung Kz 83 474,75 €, Ticket lx90 Protokoll OK 09.12.2026, 08:40");
+    expect(text(html)).toBe("Übermittlung Kz 83 474,75 €, Ticket lx90 Protokoll (öffnet in neuem Tab) OK 09.12.2026, 08:40");
   });
 
   it("zeigt einen Fehler ohne Code nur mit der Meldung (PDF-Abruf)", () => {

@@ -45,7 +45,7 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten aus Lexoffice (Postgres)", () =
   });
 
   async function legacyVoucher(values: {
-    source?: "lexoffice" | "sevdesk" | "buchhaltungsbutler" | "accountable" | "wiso" | "import";
+    source?: "lexoffice" | "sevdesk" | "fastbill" | "buchhaltungsbutler" | "accountable" | "wiso" | "import";
     type: string;
     direction: "einnahme" | "ausgabe";
     number: string;
@@ -95,8 +95,10 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten aus Lexoffice (Postgres)", () =
   }
 
   beforeEach(async () => {
+    // Mit dem Audit-Log: Die Übernahme liest den Kleinunternehmer-Verlauf daraus (#3124), sonst zählten Firmen früherer Tests
     await leeren(sql)`truncate allocations, bank_transactions, bank_imports, bank_accounts, journal_lines, journal_entries, document_amounts, documents,
-      invoice_lines, invoices, lexoffice_voucher_files, lexoffice_vouchers, lexoffice_imports, contact_versions, contacts, company cascade`;
+      invoice_lines, invoices, lexoffice_voucher_files, lexoffice_vouchers, lexoffice_imports, contact_versions, contacts, company, seals, audit_log,
+      audit_chain cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, telefon, steuernummer, ust_id, bundesland, iban, versteuerung, kontenrahmen)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '+49 941 1', '198/113/10010',
               'DE123456789', 'BY', 'DE89370400440532013000', 'ist', 'SKR03')`;
@@ -139,6 +141,7 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten aus Lexoffice (Postgres)", () =
 
   it.each([
     ["sevdesk", "abc/77", "def/77", "SD-77"],
+    ["fastbill", "x/9", "y/9", "FB-9"],
     ["lexoffice", "a1b2c3d4-0001", "a1b2c3d4-0002", "LX-a1b2c3d4"],
   ] as const)("meldet bei %s ohne Nummer eine schon vergebene Ersatznummer klar", async (source, a, b, number) => {
     const first = await legacyVoucher({
@@ -543,43 +546,82 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten aus Lexoffice (Postgres)", () =
     expect(Number(balance!.saldo)).toBe(0);
   });
 
-  it.each([
+  // Wie beim Buchen (wirksameVorsteuer): Kleinunternehmer (§ 19 Abs. 1 Satz 1 mit § 15 Abs. 2 Satz 1 Nr. 1 UStG) und „ohne
+  // Vorsteuerabzug“ ziehen nichts ab (#3113),
+  // nicht abziehbare Geschenke nie (§ 15 Abs. 1a UStG, #2474). Ohne Abzug zählt die Zahlung brutto in der Kategorie bzw. nur
+  // nachrichtlich bei den Geschenken
+  describe.each([
     ["SKR03", "ist"],
     ["SKR04", "soll"],
-  ] as const)("übernimmt ein nicht abziehbares Geschenk brutto ohne Vorsteuer in die EÜR (#2474, %s, %s)", async (kontenrahmen, versteuerung) => {
-    await sql`update company set kontenrahmen = ${kontenrahmen}, versteuerung = ${versteuerung}`;
-    const id = await legacyVoucher({
-      type: "purchaseinvoice",
-      direction: "ausgabe",
-      number: "G-50",
-      date: "2026-09-25",
-      net: 10_000,
-      tax: 1_900,
-      file: JPEG,
-      mime: "image/jpeg",
-      category: "Geschenke über 50 €",
-    });
-    expect(await legacy.takeOverAll(actor)).toEqual([{ number: "G-50" }]);
-    const [doc] = await sql`select id from documents where lexoffice_voucher_id = ${id}`;
-    await bank.importStatement(
-      actor,
+  ] as const)("Vorsteuer übernommener Belege in der EÜR (%s, %s)", (kontenrahmen, versteuerung) => {
+    it.each([
+      { fall: "voller Abzug", firma: {}, category: "Bürobedarf", anteil: 10_000, vorsteuer: 1_900, buero: 10_000, geschenke: 0, gewinn: -11_900 },
       {
-        bytes: dkbCsv([
-          ["30.09.26", "30.09.26", "Gebucht", "Testfirma", "Bürobedarf Schmidt KG", "G-50", "Ausgang", "DE02100100100006820101", "-119,00", "", "", ""],
-        ]),
-        filename: "g.csv",
+        fall: "Kleinunternehmer",
+        firma: { kleinunternehmer: true },
+        category: "Bürobedarf",
+        anteil: 0,
+        vorsteuer: 0,
+        buero: 11_900,
+        geschenke: 0,
+        gewinn: -11_900,
       },
-      null,
-    );
-    const [tx] = await sql`select id from bank_transactions`;
-    await bank.allocate(actor, { kind: "document", transactionId: tx!.id, documentId: doc!.id, amount: -11_900 });
-    // Ohne Vorsteuerabzug (§ 15 Abs. 1a UStG) brutto, nur nachrichtlich: Der Gewinn bleibt, keine gezahlte Vorsteuer
-    const zeilen = await reports.euerForYear(2026);
-    const zeile = (key: string) => [...zeilen.einnahmen, ...zeilen.ausgaben].find((l) => l.key === key)?.amount ?? 0;
-    expect([zeile("vorsteuer"), zeilen.geschenkeNichtAbziehbar, zeilen.gewinn]).toEqual([0, 11_900, 0]);
-    const euer = await abgleich.euerAbgleich(2026);
-    expect(euer.hinweise).toEqual([]);
-    expect(abgleich.abweichungen(euer.zeilen)).toEqual([]);
+      {
+        fall: "ohne Vorsteuerabzug",
+        firma: { ohne_vorsteuerabzug: true },
+        category: "Bürobedarf",
+        anteil: 0,
+        vorsteuer: 0,
+        buero: 11_900,
+        geschenke: 0,
+        gewinn: -11_900,
+      },
+      { fall: "nicht abziehbares Geschenk", firma: {}, category: "Geschenke über 50 €", anteil: 0, vorsteuer: 0, buero: 0, geschenke: 11_900, gewinn: 0 },
+    ])("$fall", async ({ firma, category, anteil, vorsteuer, buero, geschenke, gewinn }) => {
+      await sql`update company set kontenrahmen = ${kontenrahmen}, versteuerung = ${versteuerung}`;
+      if (Object.keys(firma).length) await sql`update company set ${sql(firma)}`;
+      const id = await legacyVoucher({
+        type: "purchaseinvoice",
+        direction: "ausgabe",
+        number: "B-50",
+        date: "2026-09-25",
+        net: 10_000,
+        tax: 1_900,
+        file: JPEG,
+        mime: "image/jpeg",
+        category,
+      });
+      expect(await legacy.takeOverAll(actor)).toEqual([{ number: "B-50" }]);
+      const [doc] = await sql`select id from documents where lexoffice_voucher_id = ${id}`;
+      await bank.importStatement(
+        actor,
+        {
+          bytes: dkbCsv([
+            ["30.09.26", "30.09.26", "Gebucht", "Testfirma", "Bürobedarf Schmidt KG", "B-50", "Ausgang", "DE02100100100006820101", "-119,00", "", "", ""],
+          ]),
+          filename: "b.csv",
+        },
+        null,
+      );
+      const [tx] = await sql`select id from bank_transactions`;
+      await bank.allocate(actor, { kind: "document", transactionId: tx!.id, documentId: doc!.id, amount: -11_900 });
+      const zeilen = await reports.euerForYear(2026);
+      const zeile = (key: string) => [...zeilen.einnahmen, ...zeilen.ausgaben].find((l) => l.key === key)?.amount ?? 0;
+      expect([zeile("vorsteuer"), zeile("ausgabe:buero"), zeilen.geschenkeNichtAbziehbar, zeilen.gewinn]).toEqual([vorsteuer, buero, geschenke, gewinn]);
+      const euer = await abgleich.euerAbgleich(2026);
+      expect(euer.hinweise).toEqual([]);
+      expect(abgleich.abweichungen(euer.zeilen)).toEqual([]);
+      // Am Beleg wie nach dem Buchen: Anteil, den die Auswertungen lesen (gespeicherterAnteil), und der Schalter der Belegseite.
+      // Die Notiz verweist nur auf angemeldete Vorsteuer, wo es sie gibt
+      const [gespeichert] = await sql`select d.vorsteuer_abzug as abzug, d.note,
+          coalesce(a.vorsteuer_anteil, d.vorsteuer_anteil, case when d.vorsteuer_abzug then 10000 else 0 end) as anteil
+        from documents d join document_amounts a on a.document_id = d.id where d.id = ${doc!.id}`;
+      expect(gespeichert).toEqual({
+        abzug: anteil > 0,
+        anteil,
+        note: anteil > 0 ? "Aus Lexoffice übernommen; die Vorsteuer ist dort schon angemeldet." : "Aus Lexoffice übernommen.",
+      });
+    });
   });
 
   describe("zum Stichtag: offen am Ende der alten Buchhaltung, gebucht am ersten Tag in Haben", () => {
@@ -764,8 +806,12 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten aus Lexoffice (Postgres)", () =
             category: "Sonstige Ausgaben",
           });
           const [item] = await legacy.openLegacyItems();
-          expect(item).toMatchObject({ number: `UStVA-${alt}-12`, open: 775_494, blocker: expect.stringMatching(/Umsatzsteuer an das Finanzamt/) });
-          await expect(legacy.takeOverLegacyItem(actor, id)).rejects.toThrow(/Umsatzsteuer an das Finanzamt/);
+          expect(item).toMatchObject({
+            number: `UStVA-${alt}-12`,
+            open: 775_494,
+            blocker: expect.stringMatching(/Umsatzsteuer-Voranmeldung \(Zahlung oder Erstattung\)/),
+          });
+          await expect(legacy.takeOverLegacyItem(actor, id)).rejects.toThrow(/Umsatzsteuer-Voranmeldung \(Zahlung oder Erstattung\)/);
           expect(await legacy.takeOverAll(actor)).toEqual([]);
           expect(await sql`select id from documents`).toHaveLength(0);
 

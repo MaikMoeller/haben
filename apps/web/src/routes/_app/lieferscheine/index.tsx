@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_app/lieferscheine/")({
 
 /** Alle Lieferscheine (#2927); „Neuer Lieferschein“ legt einen freien Entwurf ohne Auftragsbestätigung an (#390) */
 function DeliveryNotesPage() {
-  const { data, total, alle, limit, offset } = Route.useLoaderData();
+  const { data, total, unfilteredTotal: alle, limit, offset } = Route.useLoaderData();
   const { suche, seite = 1 } = Route.useSearch();
   const navigate = Route.useNavigate();
   // Gesucht wird mit dem gekürzten Text, nicht mit dem rohen aus der Adresse
@@ -53,20 +53,14 @@ function DeliveryNotesPage() {
       <NoticeBanner notice={notice} />
       {alle > 0 && (
         <FilterLeiste label="Lieferscheine filtern" zaehler={zaehlerText(total, alle, ["Lieferschein", "Lieferscheine", "Lieferscheinen"])}>
-          <FilterSuche
-            label="Lieferscheine durchsuchen"
-            placeholder="Suchen: Nummer, Kunde oder Auftragsbestätigung"
-            value={query}
-            maxLength={100}
-            onChange={setQuery}
-          />
+          <FilterSuche label="Lieferscheine durchsuchen" placeholder="Suchen: Nummer, Kunde oder Bezug" value={query} maxLength={100} onChange={setQuery} />
         </FilterLeiste>
       )}
       <section className="card" aria-label="Liste der Lieferscheine">
         {alle === 0 ? (
           <>
             <p className="muted" style={{ margin: 0 }}>
-              Hier stehen deine Lieferscheine. Einen Lieferschein zu einer Auftragsbestätigung legst du bei der Bestätigung an, einen ohne sie hier, etwa für
+              Hier stehen deine Lieferscheine. Einen Lieferschein zu einer Auftragsbestätigung oder Rechnung legst du dort an, einen ohne Bezug hier, etwa für
               ein Leihgerät.
             </p>
             <div style={{ alignSelf: "flex-start" }}>{neuKnopf}</div>
@@ -89,7 +83,7 @@ function DeliveryNotesPage() {
               <div>Nummer</div>
               <div>Kunde</div>
               <div>Lieferdatum</div>
-              <div>Auftrags&shy;bestätigung</div>
+              <div>Bezug</div>
               <div>Status</div>
             </div>
             {data.map((row) => (
@@ -104,7 +98,7 @@ function DeliveryNotesPage() {
                   )}
                 </div>
                 <div className="muted small">{formatDate(row.deliveryDate)}</div>
-                <div className="mono small muted">{row.confirmationNumber ?? "–"}</div>
+                <div className="mono small muted">{row.confirmationNumber ?? row.invoiceNumber ?? "–"}</div>
                 <div>
                   <BillingStatus cancelled={row.cancelled !== null} replaced={row.replacedBy !== null} final={row.status === "final"} />
                 </div>

@@ -17,9 +17,9 @@
   },
   "dependencies": {
     "@haben/core": "workspace:*",
-    "fast-xml-parser": "^5.11.2",
+    "fast-xml-parser": "^5.12.1",
     "fflate": "^0.8.3",
-    "lib-fints": "1.6.0",
+    "lib-fints": "1.7.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {

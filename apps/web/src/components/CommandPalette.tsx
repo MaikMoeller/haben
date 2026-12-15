@@ -23,6 +23,7 @@ export interface CommandPaletteProps {
   onNavigate?: () => void;
   inhaber: boolean;
   gesellschaft: boolean;
+  bilanz: boolean;
   gbr?: boolean;
   hatMitarbeiter: boolean;
   /** Ausgeblendete Bereiche (#266): ihre Menüpunkte fehlen hier wie in der Navigation */
@@ -220,22 +221,23 @@ function usePaletteSections(
   {
     inhaber,
     gesellschaft,
+    bilanz,
     gbr,
     hatMitarbeiter,
     ausgeblendet,
     eigeneSeiten,
     oidcOnly,
-  }: Pick<CommandPaletteProps, "inhaber" | "gesellschaft" | "gbr" | "hatMitarbeiter" | "ausgeblendet" | "eigeneSeiten" | "oidcOnly">,
+  }: Pick<CommandPaletteProps, "inhaber" | "gesellschaft" | "bilanz" | "gbr" | "hatMitarbeiter" | "ausgeblendet" | "eigeneSeiten" | "oidcOnly">,
 ) {
   const { remote, loading, resetRemote } = useRemotePaletteSearch(open, trimmed);
   const recent = useRecentPalette(open && trimmed === "", inhaber);
   const pages = useMemo(
-    () => sichtbareNavSeiten({ inhaber, gesellschaft, gbr, hatMitarbeiter, ausgeblendet, eigeneSeiten, oidcOnly }),
-    [inhaber, gesellschaft, gbr, hatMitarbeiter, ausgeblendet, eigeneSeiten, oidcOnly],
+    () => sichtbareNavSeiten({ inhaber, gesellschaft, bilanz, gbr, hatMitarbeiter, ausgeblendet, eigeneSeiten, oidcOnly }),
+    [inhaber, gesellschaft, bilanz, gbr, hatMitarbeiter, ausgeblendet, eigeneSeiten, oidcOnly],
   );
   const aktionen = useMemo(
-    () => sichtbareAktionen({ inhaber, gesellschaft, hatMitarbeiter, ausgeblendet }),
-    [inhaber, gesellschaft, hatMitarbeiter, ausgeblendet],
+    () => sichtbareAktionen({ inhaber, gesellschaft, bilanz, hatMitarbeiter, ausgeblendet }),
+    [inhaber, gesellschaft, bilanz, hatMitarbeiter, ausgeblendet],
   );
   const sections = useMemo(() => {
     const pageSection = buildPageSection(pages, trimmed);

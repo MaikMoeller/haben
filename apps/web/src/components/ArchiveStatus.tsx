@@ -1,6 +1,7 @@
 import type { DeliveryStatus } from "../server/modules/ablage/index.ts";
 import { formatDateTime } from "../lib/format.ts";
 import { Status } from "./Status.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 /** Zeilen „Festgeschrieben“ und, wenn die Rechnung ins Dokumentenarchiv geht, „Archiv“ in den Eckdaten der Rechnung */
 export function LockedAndArchived({ lockedAt, ablage }: { lockedAt: Date | null; ablage: DeliveryStatus | null }) {
@@ -46,11 +47,7 @@ function ArchiveStatus({ ablage }: { ablage: DeliveryStatus }) {
       <Status tone="ok" inline detail={`am ${formatDateTime(ablage.deliveredAt)}${ablage.httpStatus ? ` · HTTP ${ablage.httpStatus}` : ""}`}>
         Übertragen
       </Status>
-      {ablage.link && (
-        <a href={ablage.link} target="_blank" rel="noreferrer">
-          Im Archiv öffnen
-        </a>
-      )}
+      {ablage.link && <NewTabLink href={ablage.link}>Im Archiv öffnen</NewTabLink>}
     </span>
   );
 }

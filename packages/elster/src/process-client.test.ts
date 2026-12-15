@@ -56,6 +56,11 @@ describe("workerEnvironment", () => {
       ENABLE_BANKING_KEY: "g",
       ENABLE_BANKING_KEY_FILE: "/run/secrets/enablebanking.pem",
       RESTIC_PASSWORD: "h",
+      // Pfade der Secrets als Dateien (<NAME>_FILE)
+      DATABASE_URL_FILE: "/run/secrets/database-url",
+      BETTER_AUTH_SECRET_FILE: "/run/secrets/auth-secret",
+      HABEN_ENCRYPTION_KEY_FILE: "/run/secrets/encryption-key",
+      HABEN_SETUP_CODE_FILE: "/run/secrets/setup-code",
     });
     expect(env).toEqual({ PATH: "/usr/bin", LANG: "de_DE.UTF-8", ERIC_HOME: "/opt/eric", ERIC_WORKER_COMMAND: "qemu-x86_64" });
   });

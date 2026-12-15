@@ -2,6 +2,7 @@ import type { getEnableBankingSettings } from "../server/functions/bank.ts";
 import { EinklappKarte } from "./EinklappKarte.tsx";
 import { EnableBankingCard } from "./EnableBankingCard.tsx";
 import { FINTS_ANLEITUNG } from "./FintsAbruf.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 /**
  * Einstellungen › Bank: ob der Abruf über FinTS (#654) eingerichtet ist. Die Registrierungsnummer bringt das
@@ -21,10 +22,7 @@ export function FintsCard({ configured }: { configured: boolean }) {
           <>
             Über FinTS (früher HBCI) holt Haben die Umsätze direkt bei deiner Bank, ohne Enable Banking. Die Registrierungsnummer der Deutschen Kreditwirtschaft
             dafür bringt das offizielle Image mit. Nur wer Haben selbst baut oder ändert, registriert sich selbst und trägt die Nummer als{" "}
-            <code>FINTS_PRODUKT_ID</code> ein.{" "}
-            <a href={FINTS_ANLEITUNG} target="_blank" rel="noreferrer">
-              Anleitung
-            </a>
+            <code>FINTS_PRODUKT_ID</code> ein. <NewTabLink href={FINTS_ANLEITUNG}>Anleitung</NewTabLink>
           </>
         }
       >

@@ -9,6 +9,7 @@ import { ConfirmDialog, type ConfirmFact } from "./ConfirmDialog.tsx";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { Field } from "./Field.tsx";
 import { EinklappAbschnitt, type Aufklappen } from "./firma/EinklappAbschnitt.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 /** Was eine Seite über ERiC und das Zertifikat aus dem Loader mitbringt */
 export interface ElsterSetup {
@@ -164,10 +165,7 @@ function OhneEric(props: ElsterSubmitProps) {
 export function HerstellerIdFehlt({ zum }: { zum: "Senden" | "Abrufen" }) {
   return (
     <p className="small elster-zu-satz">
-      Zum {zum} fehlt die eigene Hersteller-ID (ELSTER_HERSTELLER_ID).{" "}
-      <a href={HERSTELLER_ID_DOCS} target="_blank" rel="noreferrer">
-        Hersteller-ID beantragen
-      </a>
+      Zum {zum} fehlt die eigene Hersteller-ID (ELSTER_HERSTELLER_ID). <NewTabLink href={HERSTELLER_ID_DOCS}>Hersteller-ID beantragen</NewTabLink>
     </p>
   );
 }

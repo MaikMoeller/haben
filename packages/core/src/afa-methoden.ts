@@ -1,5 +1,6 @@
 import type { BasisPoints, Cents } from "./money.ts";
-import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
+import type { Rechtsform } from "./rechtsform.ts";
+import { nutztHandelsplan } from "./gewinnermittlung.ts";
 
 /**
  * Regeln der degressiven AfA (§ 7 Abs. 2 EStG) und der AfA für Elektrofahrzeuge (§ 7 Abs. 2a EStG). Den Plan je Jahr
@@ -66,7 +67,7 @@ export const isElektroDate = (acquisitionDate: string) => acquisitionDate >= ELE
  * dem BilMoG übernimmt die Handelsbilanz steuerliche Wahlrechte nicht mehr (§ 5 Abs. 1 Satz 1 Halbsatz 2 EStG). Die
  * degressive AfA bleibt: Sie ist auch nach HGB eine planmäßige Methode.
  */
-export const elektroAvailable = (rechtsform: Rechtsform) => !isKapitalgesellschaft(rechtsform);
+export const elektroAvailable = (rechtsform: Rechtsform) => !nutztHandelsplan(rechtsform);
 
 export const ELEKTRO_NUR_EINZELUNTERNEHMEN =
   "AfA nach § 7 Abs. 2a EStG nur im Einzelunternehmen; in GmbH und UG ginge sie ohne Überleitung zur Steuerbilanz in die Handelsbilanz";

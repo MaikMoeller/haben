@@ -24,7 +24,8 @@ x-backup: &backup
     PGPASSWORD: ${DB_PASSWORD}
     # Standard: Volume backups auf diesem Host. Besser ein zweites System: sftp:…, s3:…, rest:…
     RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-/backups}
-    RESTIC_PASSWORD: ${RESTIC_PASSWORD:?RESTIC_PASSWORD fehlt in .env}
+    # Leer, wenn RESTIC_PASSWORD_FILE es aus einer Datei liest (compose.override.example.yml, „Secrets als Dateien“)
+    RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
     # Eigener Name je Instanz, wenn mehrere ein Repository teilen
     BACKUP_HOST: ${BACKUP_HOST:-haben}
     BACKUP_TIME: ${BACKUP_TIME:-03:15}
@@ -88,9 +89,13 @@ services:
       OIDC_GROUP_STEUERBERATUNG: ${OIDC_GROUP_STEUERBERATUNG:-}
       # Nur mit SSO und mehreren Firmen: Adresse des Firmenportals für „Zum Firmenportal“ (statt HABEN_FIRMEN)
       HABEN_FIRMENPORTAL_URL: ${HABEN_FIRMENPORTAL_URL:-}
+      # Fester Einrichtungscode; leer: Haben erzeugt bei jedem Start einen neuen und schreibt ihn ins Log
+      HABEN_SETUP_CODE: ${HABEN_SETUP_CODE:-}
       BETTER_AUTH_URL: https://${DOMAIN:?DOMAIN fehlt in .env}
-      BETTER_AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET fehlt in .env}
-      HABEN_ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY fehlt in .env}
+      # Leer, wenn sie aus Dateien kommen (compose.override.example.yml, „Secrets als Dateien“); fehlt beides, startet die App
+      # nicht und nennt die Variable
+      BETTER_AUTH_SECRET: ${AUTH_SECRET:-}
+      HABEN_ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       ERIC_HOME: ${ERIC_HOME:-}
       ERIC_AUTO_INSTALL: ${ERIC_AUTO_INSTALL:-}
       ERIC_SHA256: ${ERIC_SHA256:-}

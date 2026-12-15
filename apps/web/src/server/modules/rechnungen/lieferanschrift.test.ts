@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { lieferscheinZumAngebot } from "./test-lieferschein.ts";
+import { lieferscheinZumAngebot, lieferscheinZurRechnung } from "./test-lieferschein.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -181,7 +181,7 @@ describe.skipIf(!testDatabaseUrl)("Lieferanschrift an Rechnung und Angebot (Post
       (await invoices.createDraft(actor, invoiceDraft({ deliveryAddress: LAGER }))).id,
       kleinunternehmerStand,
     );
-    const invoiceNote = pdfText((await orderDocuments.deliveryNotePdf(final.id)).pdf);
+    const invoiceNote = pdfText((await lieferscheinZurRechnung(final.id)).pdf);
     if (confirmation === null || note === null || invoiceNote === null) return;
     for (const text of [confirmation, note, invoiceNote]) expect(text).toContain("Lagerweg 7, 80331 München");
   });

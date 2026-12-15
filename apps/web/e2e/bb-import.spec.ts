@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { zipSync } from "fflate";
 import { TEIL_GROESSE } from "../src/lib/teil-upload-transfer.ts";
+import { textPdf } from "../src/server/modules/belege/test-text-pdf.ts";
 import { testClient } from "../src/server/test-db-client.ts";
 import { USER } from "./daten.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
@@ -113,7 +114,7 @@ function exportFiles() {
     {
       name: "Belege.zip",
       mimeType: "application/zip",
-      buffer: Buffer.from(zipSync({ "Belege/127.pdf": Buffer.from("%PDF-1.4\n%%EOF") })),
+      buffer: Buffer.from(zipSync({ "Belege/127.pdf": textPdf(["BuchhaltungsButler Testbeleg"]) })),
     },
   ];
 }
@@ -145,7 +146,10 @@ test("BuchhaltungsButler: Testlauf, Import und PDF im Archiv", async ({ browser 
   await page.getByRole("navigation", { name: "Bereich wählen" }).getByRole("link", { name: "Belege", exact: true }).click();
   await page.getByRole("link", { name: /202300327/ }).click();
   await expect(page.getByRole("heading", { name: "202300327" })).toBeVisible();
-  await expect(page.getByTitle("Datei 127.pdf")).toBeVisible();
+  const seitenansicht = page.getByRole("region", { name: "Seitenansicht" });
+  const seitenbild = seitenansicht.getByRole("img", { name: "Seite 1" });
+  await expect.poll(() => seitenbild.evaluate((bild: HTMLImageElement) => bild.naturalWidth)).toBeGreaterThan(0);
+  await expect(seitenansicht.getByText("Testbeleg", { exact: true })).toBeVisible();
 
   // Eine zweite Datei am selben Beleg: Die angezeigte wählt man mit Optionsfeldern, nicht mit Chips (#2112). Die XML liegt
   // nicht im Speicher, es geht nur um die Wahl
@@ -165,7 +169,7 @@ test("BuchhaltungsButler: Testlauf, Import und PDF im Archiv", async ({ browser 
   await expect(datei.getByRole("radio", { name: "127.pdf", exact: true })).toBeChecked();
   await datei.getByRole("radio", { name: "E-Rechnung (XML)", exact: true }).check();
   await expect(page.getByTitle("Datei 127.xml")).toBeVisible();
-  await expect(page.getByTitle("Datei 127.pdf")).toHaveCount(0);
+  await expect(seitenansicht).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 });
 

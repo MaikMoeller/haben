@@ -1,5 +1,6 @@
 import type { getDatabaseAccessInfo } from "../server/functions/integrity.ts";
 import { Icon } from "./Icon.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 type Access = Awaited<ReturnType<typeof getDatabaseAccessInfo>>;
 
@@ -17,9 +18,9 @@ export function DatabaseAccessCard({ access }: { access: Access }) {
         <div className="banner banner-aktion" role="status">
           <Icon name="alert" />
           <span>Verbindung mit weitergehenden Rechten: Appbetrieb und Migrationen sind nicht getrennt.</span>
-          <a className="btn btn-sm" href={DOCS} target="_blank" rel="noreferrer">
+          <NewTabLink className="btn btn-sm" href={DOCS}>
             Anleitung
-          </a>
+          </NewTabLink>
         </div>
       )}
       <dl className="small" style={{ margin: 0, display: "grid", gridTemplateColumns: "max-content minmax(0, 1fr)", gap: "4px 16px" }}>

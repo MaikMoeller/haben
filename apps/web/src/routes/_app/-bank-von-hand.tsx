@@ -14,11 +14,12 @@ import type { Data, Detail } from "./-bank-daten.ts";
 import type { VonHandAktion } from "./-bank-kartenleiste.tsx";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
+import { type VonHandTexte, vonHandTexte, vorgewaehltesKonto } from "../../lib/von-hand.ts";
 
 /*
- * Umsätze von Hand (#1867): der Dialog „Umsatz eintragen“ für ein Bankkonto ohne Abruf und ohne externe Quelle, auch als
- * „Zahlung von Hand eintragen“ von Rechnung oder Beleg aus, und am gewählten Umsatz die Herkunft, die Fundstelle auf dem
- * Kontoauszug und das Storno.
+ * Umsätze von Hand (#1867): der Dialog „Umsatz eintragen“ für ein Konto ohne Abruf und ohne externe Quelle, beim Bankkonto
+ * wie beim Zahlungsdienstleister (#2914), auch als „Zahlung von Hand eintragen“ von Rechnung oder Beleg aus, und am
+ * gewählten Umsatz die Herkunft, die Fundstelle (Kontoauszug oder Kontoübersicht des Anbieters) und das Storno.
  */
 
 /**
@@ -38,7 +39,7 @@ export function useVonHand(data: Pick<Data, "accounts" | "gbrPartners" | "vonHan
       <UmsatzEintragenDialog
         partners={data.gbrPartners}
         konten={zahlungKonten}
-        kontoId={zahlungKonten.some((a) => a.id === data.accountId) ? data.accountId! : zahlungKonten[0]!.id}
+        kontoId={vorgewaehltesKonto(zahlungKonten, data.accountId)!}
         vorlage={vorlage}
         onClose={() => void navigate({ search: (prev) => ({ ...prev, rechnung: undefined, beleg: undefined }), replace: true })}
       />
@@ -76,6 +77,7 @@ function UmsatzEintragenDialog({
   const [kontoWahl, setKontoWahl] = useState(kontoId);
   const konto = konten.find((a) => a.id === kontoWahl) ?? konten[0]!;
   const partner = useGbrPartnerFeld(vorlage && konto.purpose === "privat" ? partners : null, { feldregeln: true });
+  const texte = vonHandTexte(konto.purpose);
   const [richtung, setRichtung] = useState<Richtung>(vorlage && vorlage.amount > 0 ? "eingang" : "ausgang");
   const [fehler, setFehler] = useState<{ betrag?: string; server?: string }>({});
   const [busy, setBusy] = useState(false);
@@ -122,12 +124,11 @@ function UmsatzEintragenDialog({
         <p className="small muted" style={{ margin: 0 }}>
           {vorlage &&
             `Haben trägt die Zahlung als Umsatz auf dem Konto ein und ordnet sie ${vorlage.ziel.kind === "invoice" ? "der Rechnung" : "dem Beleg"} zu. `}
-          Der Kontoauszug bleibt der Beleg: Bewahre ihn auf, einen elektronischen im Format, in dem die Bank ihn geschickt hat. Einen eingetragenen Umsatz
-          änderst du nicht; einen Fehler hebst du mit Stornieren auf.
+          {texte.beleg} Einen eingetragenen Umsatz änderst du nicht; einen Fehler hebst du mit Stornieren auf.
         </p>
         <KontoUndRichtung vorlage={vorlage} konten={konten} konto={konto} setKonto={setKontoWahl} richtung={richtung} setRichtung={setRichtung} />
         {partner.feld}
-        <UmsatzFelder vorlage={vorlage} betragFehler={fehler.betrag} />
+        <UmsatzFelder vorlage={vorlage} betragFehler={fehler.betrag} texte={texte} />
         {fehler.server && (
           <p className="error" role="alert" style={{ margin: 0 }}>
             {fehler.server}
@@ -194,7 +195,7 @@ function KontoUndRichtung({
 }
 
 /** Buchungstag, Betrag, Gegenpartei, Verwendungszweck, IBAN und Fundstelle; mit Vorlage aus dem offenen Posten vorbelegt */
-function UmsatzFelder({ vorlage, betragFehler }: { vorlage: Vorlage | null; betragFehler: string | undefined }) {
+function UmsatzFelder({ vorlage, betragFehler, texte }: { vorlage: Vorlage | null; betragFehler: string | undefined; texte: VonHandTexte }) {
   return (
     <>
       <Field label="Buchungstag">
@@ -224,7 +225,7 @@ function UmsatzFelder({ vorlage, betragFehler }: { vorlage: Vorlage | null; betr
       <Field label="IBAN der Gegenpartei" hint="Optional">
         {(control) => <input {...control} name="iban" className="mono" spellCheck={false} autoCapitalize="off" defaultValue={vorlage?.counterpartyIban} />}
       </Field>
-      <Field label="Fundstelle auf dem Kontoauszug" hint="Optional, etwa „Auszug 3/2027, Blatt 2, Position 5“; lässt sich nachtragen.">
+      <Field label={texte.fundstelle} hint={texte.fundstelleHinweis}>
         {(control) => <input {...control} name="fundstelle" maxLength={200} />}
       </Field>
     </>
@@ -239,11 +240,13 @@ const betragText = (cents: number) => `${cents < 0 ? "−" : "+"}${formatEuro(Ma
 /** Neue Fundstelle; Speichern hängt eine Zeile an, die frühere bleibt im Verlauf */
 function FundstelleFormular({
   fundstelle,
+  label,
   busy,
   onSave,
   onCancel,
 }: {
   fundstelle: string;
+  label: string;
   busy: boolean;
   onSave: (reference: string) => void;
   onCancel: () => void;
@@ -257,9 +260,7 @@ function FundstelleFormular({
         onSave(String(new FormData(e.currentTarget).get("fundstelle")));
       })}
     >
-      <Field label="Fundstelle auf dem Kontoauszug">
-        {(control) => <input {...control} name="fundstelle" defaultValue={fundstelle} maxLength={200} autoFocus />}
-      </Field>
+      <Field label={label}>{(control) => <input {...control} name="fundstelle" defaultValue={fundstelle} maxLength={200} autoFocus />}</Field>
       <div className="actions">
         <button type="button" className="btn" onClick={onCancel} disabled={busy}>
           Abbrechen
@@ -331,6 +332,7 @@ export function VonHandAngaben({ detail }: { detail: Detail }) {
       {aendern && (
         <FundstelleFormular
           fundstelle={angaben.reference}
+          label={vonHandTexte(angaben.kontoZweck).fundstelle}
           busy={busy}
           onSave={(reference) => void ausfuehren(() => fundstelleSetzen({ data: { transactionId: tx.id, reference } }))}
           onCancel={() => setAendern(false)}

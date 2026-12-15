@@ -91,7 +91,9 @@ export async function withAdvanceVatChange<T>(tx: Tx, invoiceId: string | null, 
   for (const [i, original] of originals.entries()) {
     const after = await loadAdvanceVatPlan(original, tx);
     const changes = advanceVatDifference(before[i]!.postingChanges, after.postingChanges);
-    const balanceChanges = advanceBalanceDifference(before[i]!.balanceChanges, after.balanceChanges);
+    const balanceChanges = advanceBalanceDifference(before[i]!.balanceChanges, after.balanceChanges).filter(
+      (change) => !after.transitionYear || change.date >= `${after.transitionYear}-01-01`,
+    );
     if (!changes.length && !balanceChanges.length) continue;
     const books = await openBooks(tx);
     for (const { date, shares } of changes) {

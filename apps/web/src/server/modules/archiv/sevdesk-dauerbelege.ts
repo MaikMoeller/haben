@@ -6,7 +6,7 @@ import { progressMessage } from "./umzug-gemeinsam.ts";
 
 /*
  * Vorlagen wiederkehrender Belege aus sevDesk (GET /Voucher?voucherType=RV) als Dauerbelege (#472). Jede kommt angehalten an,
- * eine mit abgelaufenem Ende beendet; der Nutzer prüft sie und setzt fort. Eine schon übernommene Vorlage fragt der Abruf
+ * eine mit abgelaufenem Ende beendet (endgültig, #308); der Nutzer prüft die angehaltenen und setzt sie fort. Eine schon übernommene Vorlage fragt der Abruf
  * nicht erneut an, so bleiben Änderungen des Nutzers. Was sich nicht abbilden lässt (Einnahme, Intervall, Steuersatz),
  * nennt der Fortschritt mit Grund; diese Vorlagen legt der Nutzer bei Bedarf selbst an.
  */

@@ -41,6 +41,7 @@ export const JOURNAL_SOURCE = {
   document: "Beleg",
   allocation: "Bank",
   asset: "Anlage",
+  fahrzeug: "Fahrzeug",
   pauschale: "Pauschale",
   pauschaleArbeitszimmer: "Arbeitszimmer",
   kasse: "Kasse",
@@ -58,7 +59,9 @@ export type JournalSource = keyof typeof JOURNAL_SOURCE;
  * Detailseite des Vorgangs hinter einer Buchung; bei einer Bankzuordnung ihr Umsatz im Bankabgleich (#1855), bei einer
  * übernommenen Buchung mit Verweis ihr Beleg im Archiv (#2651)
  */
-export type Vorgang = { to: "/rechnungen/$id" | "/belege/$id" | "/anlagen/$id" | "/archiv/beleg/$id"; id: string } | { to: "/bank"; umsatz: string };
+export type Vorgang =
+  | { to: "/rechnungen/$id" | "/belege/$id" | "/anlagen/$id" | "/anlagen/fahrzeuge/$id" | "/archiv/beleg/$id"; id: string }
+  | { to: "/bank"; umsatz: string };
 
 /** Herkunft einer Pauschale; die Jahrespauschale Arbeitszimmer hat eine eigene (#2391), steht aber auf derselben Seite */
 export const istPauschale = (sourceType: string): boolean => sourceType === "pauschale" || sourceType === "pauschaleArbeitszimmer";
@@ -81,6 +84,7 @@ export function vorgangZurHerkunft(e: {
   // Verrechnung mit einer Kundenkorrektur (#877) bzw. zweier Belege (#786): auf den Vorgang, nicht auf die Bank
   if (e.sourceType === "verrechnung") return vorgangZumBeleg(e);
   if (e.sourceType === "asset") return { to: "/anlagen/$id", id: e.sourceId };
+  if (e.sourceType === "fahrzeug") return { to: "/anlagen/fahrzeuge/$id", id: e.sourceId };
   // Zahlung über die Bank (#1855): Quelle ist die Zuordnung, und die hängt an ihrem Umsatz
   if (e.sourceType === "allocation" && e.transactionId) return { to: "/bank", umsatz: e.transactionId };
   // Übernommene Buchung mit Verweis auf ihren Beleg (#2651): das Original im Archiv

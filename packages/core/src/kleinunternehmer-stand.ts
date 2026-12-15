@@ -88,6 +88,17 @@ export function kleinunternehmerBeiLeistung(stand: KleinunternehmerStand, leistu
 }
 
 /**
+ * Kleinunternehmer beim Bezug einer Eingangsleistung (#3124): Den Vorsteuerabzug entscheidet der Stand an dem Tag, an dem die
+ * Leistung ausgeführt wurde, nicht der Eingang der Rechnung (Abschn. 15.1 Abs. 5 Satz 2 und 6, Abs. 6 Satz 1 UStAE), also
+ * `leistungsdatum`, ohne Angabe das Belegdatum. Eine Leistung über einen Zeitraum ist mit seinem Ende ausgeführt, auch wenn er
+ * über einen Wechsel reicht (Abschn. 13.1 Abs. 3 Satz 2 UStAE), wie bei Rechnungen (#2014); vereinbarte Teilleistungen
+ * (Abschn. 15.2 Abs. 2 Satz 11 UStAE) kennt Haben nicht.
+ */
+export function kleinunternehmerBeimBezug(stand: KleinunternehmerStand, leistung: Leistungsangabe): boolean {
+  return kleinunternehmerAm(stand, leistungsdatum(leistung));
+}
+
+/**
  * Für die Formulare: Ist die Firma heute regelbesteuert, ob die Leistung noch unter § 19 fällt; ist sie es heute
  * noch oder fehlt jedes Datum, undefined. Das Ergebnis geht als `kleinunternehmerAmLeistungstag` an outgoingTaxIssues (#2014).
  */

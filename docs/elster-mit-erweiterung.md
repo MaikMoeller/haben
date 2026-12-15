@@ -58,7 +58,7 @@ Die Werte enthalten Monat und Kennzahlen. Auf der Startseite des Formulars wähl
 
 ### Einkommensteuer
 
-Für die Einkommensteuer liefert Haben nur den Gewinn aus der Anlage EÜR mit Einkunftsart und Tätigkeit, für Anlage S oder G ([Für die Einkommensteuer](jahreserklaerung.md#für-die-einkommensteuer)). Mein ELSTER füllt die Erklärung aus der Vorjahresabgabe vor; die Erweiterung zeigt einen solchen Wert als **abweichend**, wenn Haben etwas anderes hat, und überschreibt ihn nur auf deinen Klick.
+Für die Einkommensteuer liefert Haben den Gewinn aus der Anlage EÜR oder den steuerlichen Bilanzgewinn des Jahres mit Einkunftsart und Tätigkeit, für Anlage S oder G ([Für die Einkommensteuer](jahreserklaerung.md#für-die-einkommensteuer)). Mein ELSTER füllt die Erklärung aus der Vorjahresabgabe vor; die Erweiterung zeigt einen solchen Wert als **abweichend**, wenn Haben etwas anderes hat, und überschreibt ihn nur auf deinen Klick.
 
 Die Anlagen **S** und **G** führt Mein ELSTER je Person, mit dem Namen in der Überschrift: „Anlage S (Erika Muster)“. Haben gibt deinen Namen aus den [persönlichen Angaben](einrichtung.md#persönliche-angaben) mit; die Erweiterung trägt den Gewinn nur auf deine Anlage ein, bei Zusammenveranlagung nicht auf die des Ehegatten. Stimmen die Namen in Haben und Mein ELSTER nicht überein, erkennt sie die Person nicht und listet die Werte unter „gehört zur Anlage einer anderen Person“.
 

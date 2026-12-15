@@ -72,7 +72,7 @@ test("Beschlussvorlage, unterschriebenes PDF und frühere Fassungen bleiben beim
   const hinterlegung = await page.request.get("/api/hinterlegung/2025");
   expect(hinterlegung.status()).toBe(200);
   expect((await hinterlegung.body()).subarray(0, 5).toString()).toBe("%PDF-");
-  await expect(bereich.getByRole("link", { name: dateiname, exact: true })).toBeVisible();
+  await expect(bereich.getByRole("link", { name: `${dateiname} (öffnet in neuem Tab)`, exact: true })).toBeVisible();
   await bereich.getByRole("button", { name: "Weitere Fassung ablegen" }).click();
   await scanSeite.setContent("<p>Lesbareres unterschriebenes Testexemplar – Nordlicht GmbH 2025</p>");
   await upload
@@ -87,7 +87,7 @@ test("Beschlussvorlage, unterschriebenes PDF und frühere Fassungen bleiben beim
   await scanSeite.close();
   await page.reload();
   await expect(feststellung).toHaveValue(beschlussDatum);
-  await expect(bereich.getByRole("link", { name: /\.pdf$/ })).toHaveCount(2);
+  await expect(bereich.getByRole("link", { name: /\.pdf \(öffnet in neuem Tab\)$/ })).toHaveCount(2);
   expect(await (await page.request.get(url!)).body()).toEqual(original);
   for (const width of [375, 320]) {
     await page.setViewportSize({ width, height: 812 });

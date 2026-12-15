@@ -1,3 +1,4 @@
+import { ERTRAGSTEUER_KONTEN as KONTEN, BEWIRTUNG_NICHT_ABZIEHBAR } from "./ertragsteuer-konten.ts";
 import { iabGewinnkorrektur, type IabGewinnbetraege } from "./iab.ts";
 import type { BasisPoints, Cents, Prozent } from "./money.ts";
 import { EXPENSE_CATEGORIES, type Kontenrahmen } from "./posting.ts";
@@ -37,35 +38,6 @@ export const HOECHSTER_HEBESATZ: Prozent = 1500;
 /** Über dem Sockel abziehbarer Anteil in Basispunkten: KSt 70 % für 2024 bis 2027 (Wachstumschancengesetz), sonst 60 % */
 const verlustQuoteKst = (year: number): BasisPoints => (year >= 2024 && year <= 2027 ? 7000 : 6000);
 const VERLUST_QUOTE_GEWST: BasisPoints = 6000;
-
-const KONTEN = {
-  SKR03: {
-    kst: ["2200"],
-    soli: ["2208"],
-    gewst: ["4320"],
-    /** Für Vorjahre und Erstattungen; Soli auch auf Kapitalertragsteuer; Gewerbesteuer nach § 4 Abs. 5b EStG */
-    kstVorjahre: ["2203", "2204"],
-    soliWeitere: ["2209", "2210", "2216"],
-    kapest: ["2213"],
-    gewstVorjahre: ["2281", "2283"],
-    /** Nicht abziehbare Geschenke, Bewirtung und eingeschränkt abziehbare Betriebsausgaben */
-    nichtAbziehbar: ["4635", "4636", "4637", "4652", "4654", "4655"],
-    rueckstellungKst: "0963",
-    rueckstellungGewst: "0956",
-  },
-  SKR04: {
-    kst: ["7600"],
-    soli: ["7608"],
-    gewst: ["7610"],
-    kstVorjahre: ["7603", "7604"],
-    soliWeitere: ["7607", "7609", "7633"],
-    kapest: ["7630"],
-    gewstVorjahre: ["7641", "7643"],
-    nichtAbziehbar: ["6620", "6621", "6622", "6642", "6644", "6645"],
-    rueckstellungKst: "3040",
-    rueckstellungGewst: "3035",
-  },
-} as const;
 
 /** Konten für die Rückstellung und den Aufwand der Steuern */
 export function steuerKonten(kontenrahmen: Kontenrahmen) {
@@ -216,9 +188,6 @@ export const GEWST_HINZURECHNUNG_STANDARDKONTEN: Record<Kontenrahmen, Record<str
   SKR03: Object.fromEntries(HINZURECHNUNG.SKR03.map(([art, bereiche]) => [art, bereiche.map((b) => b.slice(0, 4))])),
   SKR04: Object.fromEntries(HINZURECHNUNG.SKR04.map(([art, bereiche]) => [art, bereiche.map((b) => b.slice(0, 4))])),
 };
-
-/** Nicht abziehbarer Teil der Bewirtung (§ 4 Abs. 5 Nr. 2 EStG); Haben bucht sie voll auf das Bewirtungskonto */
-const BEWIRTUNG_NICHT_ABZIEHBAR: BasisPoints = 3000;
 
 export interface KapgSteuerAngaben {
   /** Hebesatz der Gemeinde in Prozent, z. B. 400 */

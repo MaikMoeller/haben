@@ -83,7 +83,7 @@ describe.each(["SKR03", "SKR04"] as const)("Eröffnung aus dem DATEV-Stapel, %s"
     );
     expect(datevOpeningIssues([line(a.bank, 100, 0), line(k.kapital, 0, 90)], kr, "gmbh")).toContain("Soll und Haben sind nicht gleich");
     expect(datevOpeningIssues([line(a.bank, 100, 0), line(k.kapital, 0, 100)], kr, "einzelunternehmen")).toEqual([
-      "Die Eröffnung aus dem DATEV-Stapel gibt es nur für GmbH und UG",
+      "Die Eröffnung aus dem DATEV-Stapel setzt Bilanzierung voraus",
     ]);
     expect(datevOpeningIssues([], kr, "gmbh")).toContain("Die Schlussbilanz hat keine Bestände, die zu eröffnen wären");
   });
@@ -110,4 +110,28 @@ describe.each(["SKR03", "SKR04"] as const)("Eröffnung aus dem DATEV-Stapel, %s"
   });
 
   const abschlussIssuesFor = (salden: { account: string; saldo: number }[]) => schlussbilanzIssues(abschluss(kr, salden));
+});
+
+describe.each(["SKR03", "SKR04"] as const)("DATEV-Eröffnung für bilanzierendes Einzelunternehmen (%s)", (kr) => {
+  it("führt Ergebnis und Privatbewegungen im Inhaberkapital zusammen", () => {
+    const kapital = kr === "SKR03" ? "0881" : "2011";
+    const lines = datevOpeningLines(
+      kr,
+      [
+        { account: ACCOUNTS[kr].bank, saldo: 100_000 },
+        { account: K[kr].erloes, saldo: -120_000 },
+        { account: K[kr].privat, saldo: 20_000 },
+      ],
+      [],
+      "einzelunternehmen",
+    );
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        { account: ACCOUNTS[kr].bank, debit: 100_000, credit: 0 },
+        { account: kapital, debit: 0, credit: 100_000 },
+      ]),
+    );
+    expect(lines).toHaveLength(2);
+    expect(datevOpeningIssues(lines, kr, "einzelunternehmen", "bilanz")).toEqual([]);
+  });
 });

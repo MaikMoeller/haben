@@ -11,6 +11,7 @@ import { Field } from "../../components/Field.tsx";
 import { useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { DATENART_LABEL, type Data } from "./-finanzamt-daten.ts";
 import { useElsterAuftrag } from "../../lib/use-elster-auftrag.ts";
+import { NewTabLink } from "../../components/NewTabLink.tsx";
 
 /** Bescheide und Mitteilungen aus dem ELSTER-Postfach */
 export function Postfach({ data }: { data: Data }) {
@@ -137,9 +138,7 @@ function Bescheide({ data, abrufbar }: { data: Data; abrufbar: boolean }) {
             {data.documents.map((d) => (
               <tr key={d.id}>
                 <td>
-                  <a href={`/api/postfach/${d.id}`} target="_blank" rel="noreferrer">
-                    {d.dateibezeichnung || d.filename}
-                  </a>
+                  <NewTabLink href={`/api/postfach/${d.id}`}>{d.dateibezeichnung || d.filename}</NewTabLink>
                   <div className="small muted">
                     {DATENART_LABEL[d.datenart] ?? d.datenart}
                     {d.bescheiddatum ? ` vom ${d.bescheiddatumIso ? formatDate(d.bescheiddatumIso) : d.bescheiddatum}` : ""}

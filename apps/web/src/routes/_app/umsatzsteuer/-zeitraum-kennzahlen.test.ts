@@ -26,6 +26,7 @@ const FELDER: FieldKey[] = [
   "kz93",
   "kz61",
   "kz62",
+  "kz64",
 ];
 const leer = computeUstva({ kz81: 0, kz86: 0, kz66: 0 });
 const data = { figures: { revenue: [], kleinunternehmerUmsaetze: [], inputTax: [], reverseCharge: [], igErwerb: [] } } as unknown as PageData;
@@ -48,5 +49,32 @@ describe("Kennzahlen von Hand mit ungültigem Betrag", () => {
     const html = tabelle(feld, "");
     expect(html).toContain(`id="${id}"`);
     expect(html).toContain(`id="${id}-fehler"`);
+  });
+});
+
+// #3144: Kz 64 rechnet Haben nicht; von Hand muss sie immer eintragbar sein, berechnet steht sie nur mit Wert da
+describe("Berichtigung nach § 15a (Kz 64)", () => {
+  const ohneFehler = () => undefined;
+  const values = Object.fromEntries(FELDER.map((f) => [f, "0,00"])) as Record<FieldKey, string>;
+  const html = (editable: boolean, shown = leer) =>
+    renderToStaticMarkup(
+      createElement(KennzahlenTabelle, {
+        data,
+        shown,
+        computed: leer,
+        eingabe: { locked: !editable, editable, values, fehler: ohneFehler, update: () => {}, openSources: null, toggleSources: () => {} },
+      }),
+    );
+
+  it("steht von Hand mit Hinweis zum Vorzeichen da, auch bei 0", () => {
+    expect(html(true)).toContain('id="kz-64"');
+    expect(html(true)).toContain('aria-describedby="kz-64-hinweis"');
+    expect(html(true)).toContain("zurückzuzahlen mit Minus");
+  });
+
+  it("fehlt ohne Wert in der berechneten oder gesendeten Anmeldung und steht mit Wert da", () => {
+    expect(html(false)).not.toContain('id="kz-64"');
+    const gesendet = computeUstva({ kz81: 0, kz86: 0, kz66: 0, kz64: -50_000 });
+    expect(html(false, gesendet)).toContain('<output id="kz-64" class="kz-amount">-500,00');
   });
 });

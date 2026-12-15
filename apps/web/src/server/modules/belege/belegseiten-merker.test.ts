@@ -38,6 +38,11 @@ function zaehlend(scheitern: Record<string, string | undefined> = {}) {
       if (scheitern[key]) return pdfFehler(scheitern[key]);
       return { width: 595, height: 842, truncated: false, lines: [{ rotation: 0, words: [{ text: `Seite${page}`, x: 50, y: 50, width: 40, height: 11 }] }] };
     },
+    async search({ key }, query) {
+      aufrufe.push(`suche:${key}:${query}`);
+      if (scheitern[key]) return pdfFehler(scheitern[key]);
+      return { hits: [{ page: 1, boxes: [{ x: 50, y: 50, width: 40, height: 11 }] }], truncated: false };
+    },
   };
   return { aufrufe, seiten: belegseiten(leser)("test"), scheitern };
 }
@@ -70,6 +75,26 @@ describe("Seiten eines PDF-Belegs: was der Leser schon gelesen hat, bleibt (#215
     expect(aufrufe).toEqual(["text:a:1"]);
   });
 
+  it("sucht jedes Mal neu und teilt nur eine Suche, die gerade läuft", async () => {
+    const { aufrufe, seiten } = zaehlend();
+    const [eins, zwei] = await Promise.all([seiten.suche("a", laden, "Summe"), seiten.suche("a", laden, "Summe")]);
+    expect(eins).toEqual({ hits: [{ page: 1, boxes: [{ x: 50, y: 50, width: 40, height: 11 }] }], truncated: false });
+    expect(zwei).toBe(eins);
+    await seiten.suche("a", laden, "Summe");
+    expect(aufrufe).toEqual(["suche:a:Summe", "suche:a:Summe"]);
+  });
+
+  it("meldet eine Suche bei vollem Leser als ausgelastet, in einem unlesbaren PDF als null, und schreibt den Suchtext nicht ins Log", async () => {
+    const { seiten } = zaehlend({ voll: "busy", kaputt: "unreadable", weg: "crashed" });
+    const zeilen = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await seiten.suche("voll", laden, "geheim")).toBe("ausgelastet");
+    expect(await seiten.suche("kaputt", laden, "geheim")).toBeNull();
+    expect(await seiten.suche("weg", laden, "geheim")).toBeNull();
+    expect(JSON.stringify(zeilen.mock.calls)).not.toContain("geheim");
+    expect(zeilen).toHaveBeenCalledWith("Belegvorschau: PDF nicht gelesen", expect.objectContaining({ seite: "suche:weg", code: "crashed" }));
+    zeilen.mockRestore();
+  });
+
   it("lässt zwei Anfragen nach demselben zugleich auf eine Arbeit warten", async () => {
     const { aufrufe, seiten } = zaehlend();
     await Promise.all([seiten.angaben("a", laden), seiten.angaben("a", laden), seiten.bild("a", laden, 1, 600), seiten.bild("a", laden, 1, 600)]);
@@ -88,6 +113,7 @@ describe("Seiten eines PDF-Belegs: was der Leser schon gelesen hat, bleibt (#215
         return { bytes: new Uint8Array(PNG), type: "image/png" as const, width: 10, height: 10 };
       }),
       pageText: vi.fn(async () => ({ width: 10, height: 10, truncated: false, lines: [] })),
+      search: vi.fn(async () => ({ hits: [], truncated: false })),
     };
     const fuerNutzer = belegseiten(leser);
     const anna = fuerNutzer("anna");
@@ -112,6 +138,7 @@ describe("Seiten eines PDF-Belegs: was der Leser schon gelesen hat, bleibt (#215
     const seiten = belegseiten({
       info: () => Promise.reject(new Error("unbenutzt")),
       pageText: () => Promise.reject(new Error("unbenutzt")),
+      search: () => Promise.reject(new Error("unbenutzt")),
       async pageImage(_quelle, page, width) {
         gerechnet.push(page);
         return { bytes: new Uint8Array(24 * 1024 * 1024), type: "image/png", width, height: width };
@@ -272,6 +299,7 @@ describe("Seiten eines PDF-Belegs: was sich nicht zeigen lässt (#2155)", () => 
       },
       pageImage: () => Promise.reject(new Error("unbenutzt")),
       pageText: () => Promise.reject(new Error("unbenutzt")),
+      search: () => Promise.reject(new Error("unbenutzt")),
     })("test");
     const zeilen = vi.spyOn(console, "warn").mockImplementation(() => {});
     const fehlt = () => Promise.reject(new Error("ENOENT: /var/lib/haben/belege/ab/cd"));
@@ -304,6 +332,20 @@ describe("Seiten eines PDF-Belegs mit dem Prozess des Bausteins (#2155)", () => 
     expect(text.lines.map((zeile) => zeile.words.map((wort) => wort.text).join(" "))).toEqual(["Rechnung 4711", "Summe 119,00 EUR"]);
     // Die Seite, die es nicht gibt, lässt sich nicht darstellen
     expect(await seiten.bild("echt", pdf, 3, 600)).toBeNull();
+  }, 30_000);
+
+  it("findet einen Text im ganzen PDF, ohne Rücksicht auf Groß- und Kleinschreibung, mit seiner Lage in Punkt", async () => {
+    const seiten = belegseiten(leser)("test");
+    const pdf = async () => textPdf(["Rechnung 4711\nSumme 119,00 EUR", "Seite zwei mit summe"]);
+    const fund = await seiten.suche("echt-suche", pdf, "SUMME");
+    assert(fund && fund !== "ausgelastet");
+    expect(fund.hits.map((treffer) => treffer.page)).toEqual([1, 2]);
+    const [box] = fund.hits[0]?.boxes ?? [];
+    // textPdf setzt den Text 50 Punkt vom linken Rand, die zweite Zeile mit der Grundlinie 766 Punkt über dem Fuß einer 842 Punkt hohen Seite
+    expect(box?.x).toBeCloseTo(50, 0);
+    expect(box?.y).toBeGreaterThan(842 - 780);
+    expect(box?.y).toBeLessThan(842 - 752);
+    expect(fund.truncated).toBe(false);
   }, 30_000);
 
   it("gibt einen Scan in Farbe als JPEG weiter: Als PNG wäre er ein Mehrfaches so groß", async () => {

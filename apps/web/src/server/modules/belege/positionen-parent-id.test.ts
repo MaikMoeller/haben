@@ -266,9 +266,9 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil mit Verweis auf seine Position (
   it("Dauerbeleg mit Privatanteil: der Lauf legt den Anteil mit Verweis auf seine Position an", async () => {
     await reset("SKR04");
     const [vorlage] = await sql<{ id: string }[]>`insert into recurring_documents
-        (name, supplier_name, reference, category, payment, amounts, tax_shown, kleinbetrag, recurrence, anchor_day,
+        (name, supplier_name, reference, payment, amounts, tax_shown, kleinbetrag, recurrence, anchor_day,
          start_date, next_date, end_date, due_days, sha256, filename, mime_type, size)
-      values ('Mobilfunk', 'Telekom Deutschland GmbH', 'MF-1', 'telefon', 'bank',
+      values ('Mobilfunk', 'Telekom Deutschland GmbH', 'MF-1', 'bank',
               ${JSON.stringify([
                 { key: "a", category: "telefon", taxRate: 1900, net: 3000, tax: 570 },
                 { parentKey: "a", category: "privatentnahme", taxRate: 1900, net: 1000, tax: 190 },

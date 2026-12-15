@@ -1,4 +1,4 @@
-import { AssetError, currentYear, depreciationSchedule, iabAbgangZuFrueh, iabAbzug, iabAnlagenbasis, isKapitalgesellschaft } from "@haben/core";
+import { AssetError, currentYear, depreciationSchedule, iabAbgangZuFrueh, iabAbzug, iabAnlagenbasis, nutztHandelsplan } from "@haben/core";
 import { and, asc, eq, getTableColumns, gte, inArray, lt, sql, sum } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
@@ -114,7 +114,7 @@ export async function iabZuordnen(actor: string, assetId: string, input: z.input
   const data = iabZuordnungSchema.parse(input);
   return withActor(actor, async (tx) => {
     await tx.execute(iabSperre);
-    const kapitalgesellschaft = isKapitalgesellschaft((await loadCompany(tx)).rechtsform);
+    const kapitalgesellschaft = nutztHandelsplan((await loadCompany(tx)).rechtsform);
     const asset = await iabAnlage(tx, assetId, kapitalgesellschaft);
     await iabOffenesJahr(tx, Number(asset.acquisitionDate.slice(0, 4)));
     if (iabAbgangZuFrueh(asset.acquisitionDate, asset.disposalDate)) {
@@ -171,7 +171,7 @@ export async function iabZuordnungZuruecknehmen(actor: string, assetId: string, 
       .where(and(eq(zuordnung.assetId, assetId), eq(zuordnung.iabId, iabId)))
       .returning({ herabsetzung: zuordnung.herabsetzung });
     if (!row) throw new IabError("Die IAB-Zuordnung wurde nicht gefunden.");
-    if (row.herabsetzung && !isKapitalgesellschaft((await loadCompany(tx)).rechtsform)) {
+    if (row.herabsetzung && !nutztHandelsplan((await loadCompany(tx)).rechtsform)) {
       const { bookIabKorrektur } = await import("./assets-buchen.ts");
       await bookIabKorrektur(tx, asset, vorher, vorher - row.herabsetzung, kostenstellen);
     }

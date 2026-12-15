@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { PlaceholderGroup } from "../lib/placeholders.ts";
 import { FormattedTextarea } from "./FormattedTextarea.tsx";
 import { Field } from "./Field.tsx";
@@ -29,6 +30,12 @@ export function insertBlock(current: string, text: string): string {
   return current.trim() === "" ? text : `${current.replace(/\s+$/, "")}\n\n${text}`;
 }
 
+/** Wie insertBlock, aber nur, wenn der ganze Text danach noch ins Feld passt; sonst der Grund für das Feld */
+export function insertBlockWithin(current: string, text: string, maxLength: number): { text: string } | { refused: string } {
+  const next = insertBlock(current, text);
+  return next.length <= maxLength ? { text: next } : { refused: `Der Baustein passt nicht mehr, das Feld hat höchstens ${maxLength} Zeichen.` };
+}
+
 /**
  * Textfeld mit Auswahl „Textbaustein einfügen“. Eingefügt wird eine Kopie des Textes; sie bleibt frei
  * änderbar, und spätere Änderungen am Baustein wirken nicht auf den Beleg.
@@ -44,6 +51,7 @@ export function TextBlockField({
   hint,
   placeholders = [],
   known,
+  maxLength = 2000,
 }: {
   label: string;
   kind: TextBlockOption["kind"];
@@ -58,7 +66,11 @@ export function TextBlockField({
   placeholders?: readonly PlaceholderGroup[];
   /** Was die Ersetzung darüber hinaus kennt (PlaceholderField) */
   known?: readonly string[];
+  /** Höchstlänge wie im Schema des Belegs; ohne Angabe 2000 wie bei Rechnung und Angebot */
+  maxLength?: number;
 }) {
+  // Ein Baustein, der nicht mehr passte: Der Grund gilt dem Text, bei dem er kam; ändert er sich, ist er fort
+  const [refused, setRefused] = useState<{ message: string; text: string } | null>(null);
   const { customer, general, other } = blocksFor(blocks, kind, contactId);
   const any = customer.length + general.length + other.length > 0;
   const gruppen = [
@@ -70,8 +82,17 @@ export function TextBlockField({
     .map((gruppe) => ({ ...gruppe, options: gruppe.options.map((b) => ({ value: b.id, label: b.name })) }));
   return (
     <div className="field-group">
-      <PlaceholderField label={label} hint={hint} value={value} placeholders={placeholders} known={known}>
-        {(control) => <FormattedTextarea {...control} value={value} onChange={(e) => onChange(e.target.value)} maxLength={2000} placeholder={placeholder} />}
+      <PlaceholderField
+        label={label}
+        hint={hint}
+        value={value}
+        placeholders={placeholders}
+        known={known}
+        error={refused?.text === value ? refused.message : undefined}
+      >
+        {(control) => (
+          <FormattedTextarea {...control} value={value} onChange={(e) => onChange(e.target.value)} maxLength={maxLength} placeholder={placeholder} />
+        )}
       </PlaceholderField>
       {any && (
         <Field
@@ -88,7 +109,12 @@ export function TextBlockField({
               groups={gruppen}
               onChange={(id) => {
                 const block = blocks.find((b) => b.id === id);
-                if (block) onChange(insertBlock(value, block.text));
+                if (!block) return;
+                const result = insertBlockWithin(value, block.text, maxLength);
+                if ("text" in result) {
+                  setRefused(null);
+                  onChange(result.text);
+                } else setRefused({ message: result.refused, text: value });
               }}
             />
           )}

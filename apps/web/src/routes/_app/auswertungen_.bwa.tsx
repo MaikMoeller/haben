@@ -4,7 +4,6 @@ import {
   FORM43_ZEILEN,
   bwaZeitraumText,
   formatEuro,
-  isKapitalgesellschaft,
   type Form01Zeile,
   type Form43Zeile,
   type Vergleich,
@@ -45,16 +44,16 @@ export const Route = createFileRoute("/_app/auswertungen_/bwa")({
   validateSearch: bwaSuche,
   // „leer“ filtert nur die Anzeige: kein neuer Aufruf beim Umschalten
   loaderDeps: ({ search: { leer: _leer, ...deps } }) => deps,
-  loader: async ({ deps, context }) => {
+  loader: async ({ deps }) => {
     const { zeitraum, vergleich } = auswahl(deps);
     // GmbH und UG: Form 01, eine Zeile öffnet ihre Konten; sonst Form 43 mit Vorgängen und „Warum?“
-    const form01 = isKapitalgesellschaft(context.rechtsform);
+    const bericht = await getBwa({ data: { zeitraum, vergleich } });
+    const form01 = bericht.kapitalgesellschaft;
     const zeile43 = !form01 && (FORM43_ZEILEN as readonly string[]).includes(deps.zeile ?? "") ? (deps.zeile as Form43Zeile) : undefined;
     const zeile01 = form01 && (FORM01_ZEILEN as readonly string[]).includes(deps.zeile ?? "") ? (deps.zeile as Form01Zeile) : undefined;
-    const [bericht, details, warum, konten] = await Promise.all([
-      getBwa({ data: { zeitraum, vergleich } }),
+    const [details, warum, konten] = await Promise.all([
       zeile43 ? getBwaZeile({ data: { zeitraum, zeile: zeile43 } }) : null,
-      zeile43 && vergleich !== "keiner" ? getBwaWarum({ data: { zeitraum, vergleich, zeile: zeile43 } }) : null,
+      zeile43 && vergleich !== "keiner" && bericht.vergleich ? getBwaWarum({ data: { zeitraum, vergleich, zeile: zeile43 } }) : null,
       zeile01 ? getBwaKonten({ data: { zeitraum, zeile: zeile01 } }) : null,
     ]);
     return { bericht, details, warum, konten };
@@ -91,7 +90,15 @@ function BwaPage() {
           </div>
           <h1>BWA {bwaZeitraumText(zeitraum)}</h1>
         </div>
-        <ZeitraumImKopf jahr={jahr} art={art} zeitraum={zeitraum} vergleich={vergleich} neu={neu} leer={suche.leer}>
+        <ZeitraumImKopf
+          jahr={jahr}
+          art={art}
+          zeitraum={zeitraum}
+          vergleich={vergleich}
+          vergleichEntfaellt={Boolean(bericht.vergleichHinweis)}
+          neu={neu}
+          leer={suche.leer}
+        >
           <Export wahl={{ jahr, art, zeitraum, vergleich }} leer={suche.leer === 1} />
         </ZeitraumImKopf>
       </div>
@@ -100,6 +107,11 @@ function BwaPage() {
         <FreierZeitraum zeitraum={zeitraum} onChange={(z) => neu({ von: z.von, bis: z.bis, jahr: Number(z.bis.slice(0, 4)), zeile: undefined })} />
       )}
 
+      {bericht.vergleichHinweis && (
+        <div className="banner banner-info" role="note">
+          {bericht.vergleichHinweis}
+        </div>
+      )}
       <BwaUnvollstaendig hinweise={bericht.unvollstaendig.hinweise} zeitraum={bericht.zeitraum} rolle={user.role} />
       {bericht.afaAnteilig && <AfaHinweis rolle={user.role} />}
       <BwaKennzahlen bericht={bericht} />
@@ -180,6 +192,7 @@ function ZeitraumImKopf({
   art,
   zeitraum,
   vergleich,
+  vergleichEntfaellt,
   neu,
   leer,
   children,
@@ -188,6 +201,7 @@ function ZeitraumImKopf({
   art: string;
   zeitraum: Zeitraum;
   vergleich: Vergleich;
+  vergleichEntfaellt: boolean;
   neu: (s: Partial<Suche>) => void;
   leer: Suche["leer"];
   /** Knöpfe nach der Auswahl */
@@ -225,7 +239,7 @@ function ZeitraumImKopf({
           <select {...control} value={vergleich} onChange={(e) => neu({ vergleich: e.target.value as Vergleich })}>
             {VERGLEICHE.map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {vergleichEntfaellt && value === vergleich ? `${label} entfällt` : label}
               </option>
             ))}
           </select>

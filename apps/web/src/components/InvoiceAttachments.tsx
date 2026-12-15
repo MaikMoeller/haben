@@ -7,6 +7,7 @@ import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { type Aufklappen, EinklappAbschnitt } from "./firma/EinklappAbschnitt.tsx";
 import { anhaengeKurz } from "./invoice-editor-abschnitte.ts";
 import { UploadButton } from "./UploadButton.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 export interface AttachmentRow {
   id: string;
@@ -142,9 +143,9 @@ export function InvoiceAttachments({
         <ul className="stack" style={{ gap: 8, listStyle: "none", margin: 0, padding: 0 }} aria-label="Zusätzliche Anhänge">
           {attachments.map((row) => (
             <li key={row.id} className="history-row">
-              <a href={`${text.href}/${row.id}`} target="_blank" rel="noreferrer" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+              <NewTabLink href={`${text.href}/${row.id}`} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
                 {row.filename}
-              </a>
+              </NewTabLink>
               <span className="small muted">
                 {formatSize(row.size)}{" "}
                 <a className="link-button" href={`${text.href}/${row.id}?download`} aria-label={`${row.filename} herunterladen`}>

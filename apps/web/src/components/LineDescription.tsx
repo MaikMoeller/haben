@@ -1,4 +1,5 @@
 import { LINE_DETAIL_MAX } from "@haben/core";
+import { useState } from "react";
 import { FormattedTextarea } from "./FormattedTextarea.tsx";
 import { Icon } from "./Icon.tsx";
 
@@ -18,6 +19,34 @@ export function LineDescription({ nummer, value, fokus, onChange }: { nummer: st
       autoFocus={fokus}
       onChange={(e) => onChange(e.target.value)}
     />
+  );
+}
+
+/**
+ * Beschreibung samt Knopf, wie in allen Editoren (#358): Leer steht „Beschreibung ergänzen“ da. Einmal gezeigt, bleibt das
+ * Feld, auch wieder geleert: Jede Eingabe hält es offen, sonst verschwände ein vorbelegtes Feld (Artikel, gespeicherter
+ * Entwurf) unter dem Fokus. `editable` false (festgeschrieben): kein Knopf, eine vorhandene Beschreibung bleibt sichtbar
+ */
+export function LineDetailField(props: { lineNumber: string; value: string; editable?: boolean; onChange: (value: string) => void }) {
+  const { lineNumber, value, editable = true } = props;
+  const [open, setOpen] = useState(false);
+  if (value !== "" || open)
+    return (
+      <LineDescription
+        nummer={lineNumber}
+        value={value}
+        fokus={open && value === ""}
+        onChange={(detail) => {
+          setOpen(true);
+          props.onChange(detail);
+        }}
+      />
+    );
+  if (!editable) return null;
+  return (
+    <div className="line-add">
+      <AddDescription nummer={lineNumber} onClick={() => setOpen(true)} />
+    </div>
   );
 }
 

@@ -3,6 +3,7 @@ import type { Kontenrahmen } from "./kontenplan.ts";
 
 export const ACCOUNT_NAMES: Record<Kontenrahmen, Record<string, string>> = {
   SKR03: {
+    "0881": "Kapital (variabler Anteil, nur Einzelunternehmen)",
     // Frühere Konten mit ihrem letzten Namen (kontenaenderungen.ts)
     ...fruehereKontoNamen("SKR03"),
     // Kapitalgesellschaft: Gesellschafter und Eigenkapital (DATEV-Kontenrahmen SKR03 2026, Art.-Nr. 11174)
@@ -63,6 +64,7 @@ export const ACCOUNT_NAMES: Record<Kontenrahmen, Record<string, string>> = {
     "9000": "Saldenvorträge Sachkonten",
   },
   SKR04: {
+    "2011": "Kapital (variabler Anteil, nur Einzelunternehmen)",
     // Frühere Konten mit ihrem letzten Namen (kontenaenderungen.ts)
     ...fruehereKontoNamen("SKR04"),
     // Kosten der Warenabgabe (#2918)

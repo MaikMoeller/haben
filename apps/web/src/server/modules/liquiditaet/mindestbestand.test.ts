@@ -31,9 +31,9 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Mindestbestand (Postgre
       values ('Giro', 'geschaeft', 'DE02100100100006820101') returning id`;
     await sql`insert into bank_imports (bank_account_id, filename, sha256, format, period_from, period_to, closing_balance, added, skipped)
       values (${konto!.id}, 'a.csv', ${"a".repeat(64)}, 'camt', '2026-11-01', '2026-11-19', 1000000, 1, 0)`;
-    await sql`insert into recurring_documents (name, status, supplier_name, category, payment, amounts, tax_shown, kleinbetrag,
+    await sql`insert into recurring_documents (name, status, supplier_name, payment, amounts, tax_shown, kleinbetrag,
         recurrence, anchor_day, start_date, next_date, due_days, sha256, filename, mime_type, size)
-      values ('Miete', 'aktiv', 'Vermieter', 'miete', 'bank', ${JSON.stringify([{ taxRate: 0, net: 500_000, tax: 0 }])}::jsonb, false, false,
+      values ('Miete', 'aktiv', 'Vermieter', 'bank', ${JSON.stringify([{ taxRate: 0, net: 500_000, tax: 0, category: "miete" }])}::jsonb, false, false,
               'P1M', 1, '2026-01-01', '2026-12-01', 0, ${"b".repeat(64)}, 'vertrag.pdf', 'application/pdf', 1)`;
   }
 

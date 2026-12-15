@@ -230,7 +230,7 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen: Abgabe vermerken (Postgre
       // Kapitalgesellschaften bilanzieren (§ 6, § 238 HGB); die EÜR nach § 4 Abs. 3 EStG gibt es für sie nicht
       await sql`update company set rechtsform = ${rechtsform} where id = 1`;
       await expect(jahresvermerk.vermerkeJahresabgabe(actor, "euer", 2025, eingabe("ABC123456789", { abweichungBestaetigt: true }), TODAY)).rejects.toThrow(
-        /Kapitalgesellschaft/,
+        "Im Bilanzjahr gibt es keine Anlage EÜR.",
       );
       expect(await jahresvermerk.jahresvermerke(2025)).toHaveLength(0);
       await jahresvermerk.vermerkeJahresabgabe(actor, "ust", 2025, eingabe("DEF123456789", { abweichungBestaetigt: true }), TODAY);

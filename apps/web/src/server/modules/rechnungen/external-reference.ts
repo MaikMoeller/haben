@@ -1,12 +1,11 @@
-import { discountFromColumns, formatExchangeRate, istTabellenkurs, type UnitLabel } from "@haben/core";
+import { discountFromColumns, formatExchangeRate, istTabellenkurs } from "@haben/core";
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
-import { lineLayout } from "./draft-line.ts";
 import type { DraftInput } from "./draft-schema.ts";
-import { assertCustomer, insertDraft } from "./invoice-drafts.ts";
+import { assertCustomer, insertDraft, lineInputOf } from "./invoice-drafts.ts";
 import type { Invoice, InvoiceLine } from "./invoices.ts";
 
 /*
@@ -124,19 +123,6 @@ export function draftInputOf(invoice: Invoice, lines: InvoiceLine[]): DraftInput
     exchangeRateDate: istTabellenkurs(invoice.exchangeRateSource) ? null : invoice.exchangeRateDate,
     // Rabatte bleiben, wenn die API nur andere Felder ändert; die API selbst setzt keine
     discount: discountFromColumns(invoice.discountPercent, invoice.discountAmount),
-    lines: lines
-      .filter((line) => !line.deductionOf)
-      .map((line) => ({
-        description: line.description,
-        detail: line.detail,
-        itemNumber: line.itemNumber,
-        quantity: line.quantity,
-        unit: line.unit as UnitLabel,
-        unitPrice: line.unitPrice,
-        taxRate: line.taxRate as 1900 | 700 | 0,
-        discount: discountFromColumns(line.discountPercent, line.discountAmount),
-        arbeitskosten: line.arbeitskosten,
-        ...lineLayout(line),
-      })),
+    lines: lines.filter((line) => !line.deductionOf).map(lineInputOf),
   };
 }

@@ -13,6 +13,7 @@ import { Icon } from "./Icon.tsx";
 import { Kuerzel } from "./Kuerzel.tsx";
 import { type FlyoutWeg, NavFlyout, weiter } from "./NavFlyout.tsx";
 import { ThemePicker } from "./ThemePicker.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 /** Name eines Symbols der eingeklappten Leiste, beim Überfahren und mit Fokus (styles.css, .nav-tip); der Name für
  * Hilfstechnik steht im aria-label des Elements */
@@ -106,11 +107,10 @@ function EigeneSeitenLinks({ seiten }: { seiten: readonly EigeneSeite[] }) {
   return seiten.map((seite) =>
     // Seiten, die das Einbetten verbieten, öffnen in einem neuen Tab (#636); noreferrer wie der Rahmen
     seite.openInNewTab ? (
-      <a key={seite.id} href={seite.url} target="_blank" rel="noreferrer" className="nav-link">
+      <NewTabLink key={seite.id} href={seite.url} className="nav-link">
         <Icon name="external" />
         {seite.name}
-        <span className="visually-hidden"> (öffnet in neuem Tab)</span>
-      </a>
+      </NewTabLink>
     ) : (
       <Link key={seite.id} to="/seiten/$id" params={{ id: seite.id }} className="nav-link">
         <Icon name="embed" />
@@ -123,10 +123,10 @@ function EigeneSeitenLinks({ seiten }: { seiten: readonly EigeneSeite[] }) {
 function NavAccountActions({ onSignOut, betreiber }: { onSignOut: () => void; betreiber: Betreiber | null }) {
   return (
     <>
-      <a href="https://haben.app/" target="_blank" rel="noreferrer" className="nav-link nav-foot-link">
+      <NewTabLink href="https://haben.app/" className="nav-link nav-foot-link">
         <Icon name="docs" />
         Dokumentation
-      </a>
+      </NewTabLink>
       {/* AGPL § 13: Nutzer im Netz bekommen den Quellcode */}
       <a href="https://github.com/Speicherstadt/haben" className="nav-link nav-foot-link">
         <Icon name="code" />

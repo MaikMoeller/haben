@@ -50,7 +50,7 @@ const herkunftVon = (b: Buchung, ziel: Ziel | undefined, anlageDarlehen: Readonl
     ? "pauschaleArbeitszimmer"
     : b.sourceType === "pauschale"
       ? "pauschale"
-      : b.sourceType === "asset"
+      : b.sourceType === "asset" || b.sourceType === "fahrzeug"
         ? "asset"
         : b.sourceType === "document" && anlagen.has(b.sourceId)
           ? "anlage"

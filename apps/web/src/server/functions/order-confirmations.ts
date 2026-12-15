@@ -3,7 +3,10 @@ import { z } from "zod";
 import { authMiddleware } from "../middleware.ts";
 import { notFound } from "@tanstack/react-router";
 import {
+  confirmationDeliveryState,
   confirmationQuotePreview,
+  confirmationToInvoice,
+  quoteBilledProblem,
   createOrderConfirmation,
   getOrderConfirmation,
   listDeliveryNotes,
@@ -57,12 +60,27 @@ export const finalizeOrderConfirmation = createServerFn({ method: "POST" })
     return { id: confirmation.id, number: confirmation.number };
   });
 
-/** Eine Bestätigung mit ihren Lieferscheinen (#2479) */
+/** Eine Bestätigung mit ihren Lieferscheinen (#2479) und Rechnungen (#2828) */
 export const getOrderConfirmationDetail = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator(detailId)
   .handler(async ({ data }) => {
-    const confirmation = await getOrderConfirmation(data);
-    if (!confirmation) throw notFound();
-    return { confirmation, deliveryNotes: await listDeliveryNotes({ confirmationId: data }) };
+    const [confirmation, deliveryNotes, state] = await Promise.all([
+      getOrderConfirmation(data),
+      listDeliveryNotes({ confirmationId: data }),
+      confirmationDeliveryState(data),
+    ]);
+    if (!confirmation || !state) throw notFound();
+    // Wird das Angebot schon am Angebot oder über eine andere Bestätigung abgerechnet, steht der Grund statt des Knopfs (#2828)
+    const blocked = await quoteBilledProblem(confirmation.quoteId, undefined, confirmation.id);
+    return { confirmation, deliveryNotes, lines: state.lines, invoices: state.invoices, blocked };
+  });
+
+/** Rechnungsentwurf zur Bestätigung (#2828): alles noch nicht Berechnete oder nur das Gelieferte */
+export const invoiceFromConfirmation = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ id: z.uuid(), scope: z.enum(["offen", "geliefert"]) }))
+  .handler(async ({ data, context }) => {
+    const invoice = await confirmationToInvoice(context.user.id, data.id, today(), { scope: data.scope });
+    return { id: invoice.id };
   });

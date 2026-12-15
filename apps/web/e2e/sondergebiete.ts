@@ -3,12 +3,29 @@ import { kundeWaehlen, landWaehlen } from "./einrichtung.ts";
 import { pickOption } from "./pick-option.ts";
 import { TAX_TREATMENTS } from "@haben/core";
 import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
+import { hinweisErscheint, leerOhneAbstand } from "./hinweis-ansage.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { gehe, warteAufHydrierung } from "./warten.ts";
 
 /** Die Umsatzsteuer steht im eingeklappten Abschnitt (#355): „Steuer und Währung“, in der Serie „Steuer“ */
 async function steuerOeffnen(page: Page, route: string) {
   await editorAbschnittOeffnen(page, route.startsWith("/rechnungen/wiederkehrend") ? "Steuer" : "Steuer und Währung");
+}
+
+/** Im schmalen Raster steht das Sondergebiet vor dem ersten Datum (#3173). */
+async function hinweisUnterKunde(page: Page) {
+  const vorher = page.viewportSize()!;
+  await page.setViewportSize({ width: 375, height: 812 });
+  const raster = page.locator(".editor-kopf-grid");
+  await expect(raster).toHaveAttribute("data-breite", "schmal");
+  const kunde = raster.locator(".ek-kunde");
+  await expect(kunde.getByRole("combobox", { name: "Kunde", exact: true })).toHaveAccessibleDescription(/Kanarische Inseln/);
+  const oben = (await kunde.boundingBox())!;
+  const hinweis = (await raster.locator("#invoice-territory-hint").boundingBox())!;
+  const datum = (await raster.locator(".ek-datum").first().boundingBox())!;
+  expect(hinweis.y).toBeGreaterThanOrEqual(oben.y + oben.height);
+  expect(hinweis.y + hinweis.height).toBeLessThanOrEqual(datum.y);
+  await page.setViewportSize(vorher);
 }
 
 /** Die PLZ erklärt das Sondergebiet; die ausdrücklich gewählte Behandlung bleibt in beiden Editoren erhalten. */
@@ -20,10 +37,14 @@ export async function sondergebietePruefen(page: Page) {
   await page.getByLabel("Straße und Hausnummer").fill("Beispielweg 7");
   await page.getByLabel("PLZ", { exact: true }).fill("38001");
   await page.getByLabel("Ort", { exact: true }).fill("Santa Cruz de Tenerife");
-  await landWaehlen(page, "ES");
+  // Der Hinweis erscheint in einer Live-Region, die leer schon dastand, damit der Screenreader ihn ansagt (#3156)
+  const platz = page.getByRole("region", { name: "Anschrift", exact: true }).locator(":scope > .field-hint[aria-live]");
+  await leerOhneAbstand(platz);
+  await hinweisErscheint(platz, () => landWaehlen(page, "ES"), /Kanarische Inseln: umsatzsteuerlich Drittland/, [
+    page.getByLabel("PLZ", { exact: true }),
+    page.getByRole("combobox", { name: "Land", exact: true }),
+  ]);
   await expect(hint).toBeVisible();
-  await expect(page.getByLabel("PLZ", { exact: true })).toHaveAccessibleDescription(/Kanarische Inseln: umsatzsteuerlich Drittland/);
-  await expect(page.getByRole("combobox", { name: "Land", exact: true })).toHaveAccessibleDescription(/Kanarische Inseln: umsatzsteuerlich Drittland/);
   await page.getByRole("button", { name: "Kontakt anlegen", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Versionen" })).toBeVisible();
   const contactUrl = new URL(page.url()).pathname;
@@ -34,7 +55,11 @@ export async function sondergebietePruefen(page: Page) {
     await steuerOeffnen(page, route);
     const treatment = page.getByLabel("Umsatzsteuer", { exact: true });
     await pickOption(treatment, TAX_TREATMENTS.ig_lieferung.label);
-    await kundeWaehlen(page, `${name} · Santa Cruz de Tenerife`);
+    // Steht leer unter Kunde und Datum, bevor der Kunde im Sondergebiet gewählt ist (#3156)
+    const platz = page.locator("#invoice-territory-hint");
+    await leerOhneAbstand(platz);
+    await hinweisErscheint(platz, () => kundeWaehlen(page, `${name} · Santa Cruz de Tenerife`), /Kanarische Inseln: umsatzsteuerlich Drittland/, [treatment]);
+    await hinweisUnterKunde(page);
     // Der Hinweis betrifft die Anschrift: Er steht oben unter dem Kunden, nicht nur im aufgeklappten Abschnitt „Steuer“
     await expect(
       page.getByRole("region", { name: /^(Rechnungsdaten|Angebotsdaten)$/ }).getByText(/^Kanarische Inseln: umsatzsteuerlich Drittland/),

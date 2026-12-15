@@ -35,7 +35,8 @@ const EUER_SUMMEN = {
   gewinn: { field: "gewinn", text: "Steuerpflichtiger Gewinn / Verlust" },
 } as const satisfies Record<string, ErklaerteZeile>;
 
-type UstBetrag = Exclude<keyof UstErklaerungFigures, "kz48Zeile47Nummern" | "kz43Nr2bis7Vorschrift">;
+/** Beträge der Erklärung; Texte und die Berichtigung nach § 15a (eigener Block, #3144) haben hier keine Zeile */
+type UstBetrag = Exclude<keyof UstErklaerungFigures, "kz48Zeile47Nummern" | "kz43Nr2bis7Vorschrift" | "ber15a">;
 
 /**
  * Zeilentexte der Umsatzsteuererklärung. Der Typ bindet die Liste an `UstErklaerungFigures`: eine fehlende oder

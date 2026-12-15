@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 const nieAendern = () => () => {};
 
@@ -32,9 +33,9 @@ export function PdfVorschau({ src, title }: { src: string; title: string }) {
           Dein Browser zeigt das PDF hier nicht an.
         </p>
         <div className="actions">
-          <a className="btn" href={src} target="_blank" rel="noreferrer">
+          <NewTabLink className="btn" href={src}>
             PDF öffnen
-          </a>
+          </NewTabLink>
         </div>
       </section>
     );
@@ -42,9 +43,9 @@ export function PdfVorschau({ src, title }: { src: string; title: string }) {
   return (
     <section className="pdf-vorschau" aria-label="PDF">
       {anzeige === null ? <div className="pdf-frame" /> : <iframe className="pdf-frame" src={`${src}#view=Fit`} title={title} />}
-      <a className="btn pdf-open" href={src} target="_blank" rel="noreferrer">
+      <NewTabLink className="btn pdf-open" href={src}>
         PDF öffnen
-      </a>
+      </NewTabLink>
     </section>
   );
 }

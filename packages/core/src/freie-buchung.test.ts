@@ -19,6 +19,18 @@ const kontext = (kontenrahmen: "SKR03" | "SKR04", rechtsform: "einzelunternehmen
   kleinunternehmer: false,
 });
 
+it.each([
+  ["SKR03", "0881", "4900"],
+  ["SKR04", "2011", "6300"],
+] as const)("%s: Eine Umbuchung im Bilanzjahr wird nicht nach EÜR-Gegenkonten eingeschränkt", (kr, kapital, aufwand) => {
+  const lines = [
+    { account: kapital, debit: 10_000, credit: 0 },
+    { account: aufwand, debit: 0, credit: 10_000 },
+  ];
+  expect(freieBuchungIssues(lines, { ...kontext(kr), gewinnermittlung: "euer" })).not.toEqual([]);
+  expect(freieBuchungIssues(lines, { ...kontext(kr), gewinnermittlung: "bilanz" })).toEqual([]);
+});
+
 for (const kr of ["SKR03", "SKR04"] as const) {
   const k = K[kr];
   const entnahme: ManualLine[] = [

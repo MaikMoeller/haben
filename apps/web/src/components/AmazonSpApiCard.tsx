@@ -11,6 +11,7 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Select } from "./Select.tsx";
 import { type getAmazonSpSettings, removeAmazonSpConnectionFn, saveAmazonSpConnectionFn, saveAmazonZeitplanFn } from "../server/functions/amazon.ts";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 type Data = Awaited<ReturnType<typeof getAmazonSpSettings>>;
 
@@ -110,11 +111,9 @@ export function AmazonSpApiCard({
       <p className="small muted" style={{ margin: 0 }}>
         Haben holt die Abrechnungen (Settlement Reports) aller Marktplätze über die Selling Partner API und legt jede im Amazon-Konto ihres Marktplatzes ab;{" "}
         <strong>Amazon Datenabruf</strong> startet den Abruf hier im Abschnitt. Dafür braucht es im{" "}
-        <a href="https://solutionproviderportal.amazon.com" target="_blank" rel="noreferrer">
-          Solution Provider Portal
-        </a>{" "}
-        eine selbst autorisierte private App mit der Rolle „Finance and Accounting“. Amazon erzeugt die Reports selbst; Haben sieht nach Zeitplan nach, ob
-        fertige Reports bereitliegen. Amazon hält sie 90 Tage ab Erzeugung bereit; ältere importierst du als Datei.
+        <NewTabLink href="https://solutionproviderportal.amazon.com">Solution Provider Portal</NewTabLink> eine selbst autorisierte private App mit der Rolle
+        „Finance and Accounting“. Amazon erzeugt die Reports selbst; Haben sieht nach Zeitplan nach, ob fertige Reports bereitliegen. Amazon hält sie 90 Tage ab
+        Erzeugung bereit; ältere importierst du als Datei.
       </p>
       {data.zeitplanUpdatedAt && (
         <p className="small muted" style={{ margin: 0 }}>

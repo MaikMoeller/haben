@@ -126,6 +126,7 @@ export function ContactCombobox({
   freitext,
   icons = [],
   onContactSaved,
+  storedName,
   ...control
 }: FieldControlProps & {
   contacts: ContactChoice[];
@@ -143,6 +144,11 @@ export function ContactCombobox({
   icons?: ReactNode[];
   /** Ein Kontakt wurde über den Stift geändert; für Formulare, die ihre Kontakte selbst halten (`replaceContactChoice`) */
   onContactSaved?: (saved: SavedContact) => void;
+  /**
+   * Name des gewählten Kontakts, wie ihn der Beleg gespeichert hat: steht im Feld, wenn der Kontakt nicht (mehr) in der
+   * Auswahl ist, etwa archiviert; ohne Stift und ohne ihn erneut anzubieten
+   */
+  storedName?: string;
 }) {
   const text = ROLE_TEXT[rolle];
   /** Was gerade getippt ist; null = es steht der gewählte Kontakt im Feld */
@@ -206,7 +212,7 @@ export function ContactCombobox({
         {...control}
         commitOnTab
         freeText={Boolean(freitext)}
-        value={freitext ? freitext.value : (query ?? (chosen ? contactText(chosen) : ""))}
+        value={freitext ? freitext.value : (query ?? (chosen ? contactText(chosen) : contactId ? (storedName ?? "") : ""))}
         onInput={(input) => {
           // Wer tippt, will den Kontakt nicht mehr bearbeiten: ein noch ladender Dialog öffnet nicht mehr
           setEditing(null);

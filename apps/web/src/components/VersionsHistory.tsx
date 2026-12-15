@@ -1,6 +1,7 @@
 import { formatDateTime } from "../lib/format.ts";
 import { releaseNotesUrl } from "../lib/release-notes.ts";
 import type { AppVersionEntry } from "../server/modules/betrieb/index.ts";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 /**
  * Protokollierter Verlauf der eingesetzten Haben- und PostgreSQL-Versionen mit Startzeitpunkt und Link zu den
@@ -51,9 +52,7 @@ export function VersionsHistory({ versions }: { versions: AppVersionEntry[] }) {
                   {entry.postgresVersion}
                 </td>
                 <td data-label="Versionshinweise">
-                  <a href={releaseNotesUrl(entry.version)} target="_blank" rel="noreferrer">
-                    Versionshinweise (v{entry.version})
-                  </a>
+                  <NewTabLink href={releaseNotesUrl(entry.version)}>Versionshinweise (v{entry.version})</NewTabLink>
                 </td>
               </tr>
             ))}

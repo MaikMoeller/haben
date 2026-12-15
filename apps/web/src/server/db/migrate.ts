@@ -5,12 +5,14 @@ import { fileURLToPath } from "node:url";
 import { recordAppVersion } from "./app-version.ts";
 import { checkApplicationConnection, grantApplicationAccess } from "./roles.ts";
 import { routeConsoleThroughLogger } from "../log.ts";
+import { secretsAusDateien } from "../secret-dateien.ts";
 
 // Läuft im Container vor dem Server (deploy/entrypoint.sh): Stufe, Format und Filter wie im Server
 routeConsoleThroughLogger({ component: "migration" });
 
+secretsAusDateien({ namen: ["DATABASE_URL"] });
 const applicationUrl = process.env.DATABASE_URL;
-if (!applicationUrl) throw new Error("DATABASE_URL fehlt");
+if (!applicationUrl) throw new Error("DATABASE_URL fehlt (oder DATABASE_URL_FILE)");
 const migrationUrl = process.env.MIGRATION_DATABASE_URL || applicationUrl;
 
 // Hinweise von PostgreSQL als Meldung mit Feldern; postgres.js schriebe sonst das ganze Objekt samt Quelldatei des Servers

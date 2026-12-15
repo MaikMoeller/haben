@@ -69,5 +69,6 @@ describe.skipIf(!testDatabaseUrl)("Migration 0450: Kontaktwege aus Adressen und 
     expect(gamma!.version).toBe(1);
     const versionen = await sql`select contact_id, version from contact_versions where contact_id in (${ids.alpha}, ${ids.beta}, ${ids.gamma})`;
     expect(versionen.filter((v) => v.contact_id === ids.gamma)).toHaveLength(1);
-  });
+    // Wendet alle Migrationen ab 0450 an; das dauert mit jeder neuen länger als die 5 s ohne Angabe (wie migrate-0339)
+  }, 120_000);
 });

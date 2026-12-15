@@ -190,22 +190,30 @@ export function fundstellenSuchen(gesucht: readonly Gesucht[], seiten: readonly 
   };
   // Jede Zeile einmal: Je Wert und Schreibweise neu aufbereitet, hielte ein langer Beleg den Server Sekunden auf
   const zeilen = seiten.map((seite) => seite?.lines.map((zeile) => zeileAus(zeile.words)) ?? []);
-  /** Freie Treffer in Lesereihenfolge (Seite, Zeile, Stelle in der Zeile), auf Wunsch nur in einer Seite */
-  const finden = (suchen: string[], nurSeite?: number): Treffer[] =>
-    seiten.flatMap((seite, s) =>
-      !seite || (nurSeite !== undefined && s !== nurSeite)
-        ? []
-        : seite.lines.flatMap((_, z) => {
-            const inDieser = suchen.flatMap((suche) => inZeile(zeilen[s]![z]!, suche)).sort((a, b) => a.von - b.von);
-            return inDieser.map((t) => ({ seite: s, zeile: z, ...t })).filter(frei);
-          }),
-    );
+  /**
+   * Treffer in Lesereihenfolge (Seite, Zeile, Stelle in der Zeile), auf Wunsch nur in einer Seite; ohne `auchBelegt`
+   * nur auf freien Wörtern
+   */
+  const finden = (suchen: string[], nurSeite?: number, auchBelegt = false): Treffer[] =>
+    seiten
+      .flatMap((seite, s) =>
+        !seite || (nurSeite !== undefined && s !== nurSeite)
+          ? []
+          : seite.lines.flatMap((_, z) => {
+              const inDieser = suchen.flatMap((suche) => inZeile(zeilen[s]![z]!, suche)).sort((a, b) => a.von - b.von);
+              return inDieser.map((t) => ({ seite: s, zeile: z, ...t }));
+            }),
+      )
+      .filter(auchBelegt ? () => true : frei);
   const ergebnis: Fundstellen = { gefunden: [], nichtGefunden: [] };
   for (const wert of gesucht) {
     const suchen = suchtexte(wert.schreibweisen);
     if (suchen.length === 0) continue;
-    const alle = finden(suchen);
-    const treffer = wert.letzter ? alle.at(-1) : alle[0];
+    // Steht der Wert auf Wörtern, die ein anderer Wert schon belegt hat (dieselbe Zahl als Position und als Gesamt,
+    // #3056), ist er nicht „so nicht im Beleg gefunden“: Er zeigt auf dieselbe Stelle, ohne sie erneut zu belegen.
+    const alle = finden(suchen, undefined, true);
+    const offen = alle.filter(frei);
+    const treffer = (wert.letzter ? offen.at(-1) : offen[0]) ?? (wert.letzter ? alle.at(-1) : alle[0]);
     if (!treffer) {
       if (wert.hinweisOhne) ergebnis.nichtGefunden.push({ feld: wert.feld, name: wert.name, wert: wert.wert });
       continue;

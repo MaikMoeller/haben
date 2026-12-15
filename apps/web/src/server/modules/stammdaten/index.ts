@@ -54,6 +54,7 @@ export {
   setArchiveSearch,
   setLiquiditaetLohn,
   setMindestbestand,
+  setSphaeren,
   setTageskurs,
   versteuerungForYear,
   type Company,
@@ -99,7 +100,7 @@ export {
   type ContactRole,
   type UstIdMatch,
 } from "./contacts.ts";
-export { contactsLastUsed, listContactChoices, type ContactChoice } from "./contact-choices.ts";
+export { contactsLastUsed, listContactChoices, listCustomerChoicesWithDelivery, type ContactChoice } from "./contact-choices.ts";
 export { searchContacts, type ContactHit } from "./contact-search.ts";
 export {
   deleteExchangeRate,

@@ -1,7 +1,7 @@
 import type { Cents } from "./money.ts";
 import type { Kontenrahmen } from "./posting.ts";
 import { carriesForward } from "./vortrag.ts";
-import { isBilanz, postenForSaldo, type BilanzPosten, type GuvPosten, type Posten } from "./hgb.ts";
+import { isBilanz, postenForSaldo, postenOf, type BilanzPosten, type GuvPosten, type Posten } from "./hgb.ts";
 
 /* Bilanz und GuV einer Kleinstkapitalgesellschaft aus den Salden der Konten (hgb.ts ordnet die Konten den Posten zu) */
 
@@ -57,6 +57,16 @@ const emptyGuv = (): Record<GuvPosten, Cents> => ({
 });
 
 const ERTRAG: readonly GuvPosten[] = ["umsatzerloese", "sonstigeErtraege"];
+
+/**
+ * Ertrag oder Aufwand der GuV nach dem gewöhnlichen Posten des Kontos; null = Bestandskonto oder ohne Posten. Dieselben
+ * Konten wie in der GuV von abschluss, das ein Konto mit umgekehrtem Saldo nur innerhalb der GuV umgliedert.
+ */
+export function guvArt(kontenrahmen: Kontenrahmen, account: string): "ertrag" | "aufwand" | null {
+  const posten = postenOf(kontenrahmen, account);
+  if (posten === null || isBilanz(posten) || carriesForward(kontenrahmen, account)) return null;
+  return ERTRAG.includes(posten) ? "ertrag" : "aufwand";
+}
 
 /**
  * Bilanz und GuV aus den Salden zum Stichtag, je Konto mit dem Posten für seinen Saldo (postenForSaldo). Das

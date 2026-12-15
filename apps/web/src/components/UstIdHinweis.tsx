@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { NewTabLink } from "./NewTabLink.tsx";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { findContactsByUstIdFn } from "../server/functions/contacts.ts";
@@ -74,9 +74,9 @@ export function UstIdHinweis({
           „{match.name}“ wählen
         </button>
       ) : (
-        <Link to="/kontakte/$id" params={{ id: match.id }} target="_blank" rel="noopener" className="btn">
+        <NewTabLink href={`/kontakte/${match.id}`} className="btn">
           „{match.name}“ öffnen
-        </Link>
+        </NewTabLink>
       )}
     </div>
   );

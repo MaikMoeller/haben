@@ -10,6 +10,7 @@ import { Field } from "./Field.tsx";
 import { Status, type StatusLook } from "./Status.tsx";
 import { type Aktion, ZugangZeile } from "./ZugangZeile.tsx";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 type Data = Extract<Awaited<ReturnType<typeof getZugaenge>>, { mode: "lokal" }>;
 
@@ -43,10 +44,7 @@ export function ZugaengeCard({ data }: { data: Data }) {
       <p className="small muted" style={{ margin: 0, maxWidth: 760 }}>
         Deine Steuerberatung bekommt einen eigenen Zugang, der nur lesen kann: Auswertungen, Journal, Kontenblätter, Belege und Rechnungen ansehen, Dateien,
         DATEV-Export und Jahresarchiv herunterladen. Buchen, Festschreiben, Ändern, Senden an ELSTER, Einstellungen, Zertifikat, Bankzugang und API-Tokens
-        bleiben bei dir. Jede Anmeldung steht im Änderungsprotokoll.{" "}
-        <a href={STEUERBERATUNG_DOCS} target="_blank" rel="noreferrer">
-          Mehr dazu
-        </a>
+        bleiben bei dir. Jede Anmeldung steht im Änderungsprotokoll. <NewTabLink href={STEUERBERATUNG_DOCS}>Mehr dazu</NewTabLink>
       </p>
 
       {data.accounts.map((account) => (

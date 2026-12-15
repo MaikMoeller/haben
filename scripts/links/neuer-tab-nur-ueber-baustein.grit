@@ -1,0 +1,9 @@
+language js(typescript, jsx);
+
+// Ein Link in einen neuen Tab geht über `NewTabLink` (apps/web/src/components/NewTabLink.tsx): Nur der setzt für den
+// Screenreader „(öffnet in neuem Tab)“ in den Namen und `rel="noopener noreferrer"` (DESIGN.md, Barrierefreiheit). Das Muster
+// meldet jedes Element mit `target="_blank"`, als Text oder Ausdruck. $props sind alle Attribute des Elements als Text.
+or { `<$tag $props>$children</$tag>`, `<$tag $props />` } as $link where {
+    $props <: r"(?s)(?:.*\s)?target=\{?\s*[\"'`]_blank[\"'`].*",
+    register_diagnostic(span=$link, message="Für Links mit target='_blank' den Baustein NewTabLink verwenden. Er kündigt den neuen Tab für Screenreader an (DESIGN.md, Barrierefreiheit).", severity="error")
+}

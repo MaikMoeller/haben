@@ -46,7 +46,7 @@ const draftFields = {
     "Lieferdatum; fehlt beim Anlegen = Ende des Leistungszeitraums der Bestätigung, sonst heute",
   ),
   issueDate: deliveryNoteDraftSchema.shape.issueDate.describe("Datum des Lieferscheins; fehlt beim Anlegen = heute"),
-  note: deliveryNoteDraftSchema.shape.note.describe("Hinweis auf dem Lieferschein; fehlt beim Anlegen = der Standard-Textbaustein"),
+  note: deliveryNoteDraftSchema.shape.note.describe("Fußtext des Lieferscheins; fehlt beim Anlegen = der Standard-Textbaustein"),
 };
 
 const createSchema = z
@@ -94,6 +94,8 @@ const deliveryNoteSchema = z
     number: z.string().nullable().describe("Lieferscheinnummer, erst ab dem Festschreiben"),
     orderConfirmationId: z.uuid().nullable().describe("null beim freien Lieferschein ohne Auftragsbestätigung"),
     orderConfirmationNumber: z.string().nullable(),
+    invoiceId: z.uuid().nullable().describe("Rechnung, aus der der Lieferschein entstand; sonst null"),
+    invoiceNumber: z.string().nullable(),
     customer: z.string(),
     issueDate: isoDate,
     deliveryDate: isoDate,
@@ -142,6 +144,8 @@ function body(note: Note, baseUrl: string): z.output<typeof deliveryNoteSchema> 
     number: note.number,
     orderConfirmationId: note.confirmation?.id ?? null,
     orderConfirmationNumber: note.confirmation?.number ?? null,
+    invoiceId: note.invoice?.id ?? null,
+    invoiceNumber: note.invoice?.number ?? null,
     customer: note.customer,
     issueDate: note.issueDate,
     deliveryDate: note.deliveryDate,

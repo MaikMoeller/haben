@@ -76,7 +76,7 @@ describe("Folgemeldungen eines Kontos (Review #1950)", () => {
   const betrag = (text: string) => (text.trim() === "" ? 0 : (parseEuro(text) ?? Number.NaN));
   const buchungBei = (rows: Row[], data: Pick<Data, "kontenrahmen" | "rechtsform" | "kleinunternehmer">) => {
     const lines: ManualLine[] = rows.map((r) => ({ account: r.account, debit: betrag(r.debit), credit: betrag(r.credit), taxCode: null }));
-    return buchungsFehler(rows, buchungsMeldungen(rows, lines, data as Data, "umbuchung")).buchung;
+    return buchungsFehler(rows, buchungsMeldungen(rows, lines, data as Data, "umbuchung", "2026-01-01")).buchung;
   };
 
   it("GmbH: „Buchen“ auf das leere Formular meldet nichts unter der Tabelle, die Fehler stehen an den Feldern", () => {

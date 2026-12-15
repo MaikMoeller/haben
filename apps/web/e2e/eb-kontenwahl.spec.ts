@@ -207,6 +207,8 @@ test("Eine offene Wahl bleibt nach „Abbrechen“ an der Verbindung; neu verbun
   await expect(offen).toContainText("Wahl offen");
   await offen.getByRole("button", { name: "Konten wählen" }).click();
   await expect(wahl()).toBeVisible();
+  await expect(konto("Girokonto …9890")).toBeChecked();
+  await expect(konto("Tagesgeld …2051")).toBeChecked();
   await wahl().getByRole("button", { name: "Übernehmen" }).click();
   await expect(meldung()).toContainText("Testbank verbunden");
   // Die bisherige Zustimmung hat keine Konten mehr: Haben beendet sie auch bei Enable Banking

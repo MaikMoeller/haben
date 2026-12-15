@@ -1,4 +1,4 @@
-import { type ImageType, type PageText, PdfError, type PdfReader } from "@speicherstadt/pdf";
+import { type ImageType, type PageText, PdfError, type PdfReader, type SearchResult } from "@speicherstadt/pdf";
 import { bildbreite, type SeitenAngaben, type SeitenGrund } from "../../../lib/belegseiten.ts";
 
 /*
@@ -28,7 +28,7 @@ export interface Seitenbild {
   typ: ImageType;
 }
 
-type Leser = Pick<PdfReader, "info" | "pageImage" | "pageText">;
+type Leser = Pick<PdfReader, "info" | "pageImage" | "pageText" | "search">;
 type Laden = () => Promise<Uint8Array>;
 
 const GRUENDE: Partial<Record<PdfError["code"], SeitenGrund>> = {
@@ -108,6 +108,8 @@ export interface Belegseiten {
   bild: (sha256: string, laden: Laden, seite: number, breite: number) => Promise<Seitenergebnis<Seitenbild>>;
   /** Null, wenn sich die Seite nicht lesen lässt; eine Seite ohne Text (Scan) hat keine Zeilen */
   text: (sha256: string, laden: Laden, seite: number) => Promise<Seitenergebnis<Seitentext>>;
+  /** Fundstellen eines Textes im ganzen PDF; null, wenn es sich nicht lesen lässt. Höchstens 256 Zeichen, sonst RangeError */
+  suche: (sha256: string, laden: Laden, text: string) => Promise<Seitenergebnis<SearchResult>>;
 }
 
 export function belegseiten(leser: Leser): (nutzer: string) => Belegseiten {
@@ -182,5 +184,16 @@ export function belegseiten(leser: Leser): (nutzer: string) => Belegseiten {
         return { bytes, typ: type };
       }),
     text: (sha256, laden, nr) => seite(nutzer, texte, `text:${sha256}:${nr}`, () => leser.pageText({ key: sha256, load: laden }, nr)),
+    // Nicht gemerkt: Jede Eingabe in das Suchfeld ist ein neuer Text, und einen Fehlschlag am PDF merken schon die Angaben
+    suche: (sha256, laden, text) =>
+      einmal<Seitenergebnis<SearchResult>>(nutzer, `suche:${sha256}:${text}`, "ausgelastet", async () => {
+        try {
+          return await leser.search({ key: sha256, load: laden }, text);
+        } catch (fehler) {
+          if (fehler instanceof RangeError) throw fehler;
+          meldeStoerung(fehler, { seite: `suche:${sha256}` });
+          return fehler instanceof PdfError && fehler.code === "busy" ? "ausgelastet" : null;
+        }
+      }),
   });
 }

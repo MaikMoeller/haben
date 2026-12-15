@@ -136,7 +136,7 @@ function buchungszeilenImZeitraum(q: Db | Tx, start: string, end: string) {
       .leftJoin(schema.cashEntries, and(eq(e.sourceType, "kasse"), eq(e.sourceId, schema.cashEntries.id)))
       .leftJoin(schema.invoices, or(eq(schema.invoices.id, schema.writeOffs.invoiceId), and(eq(e.sourceType, "invoice"), eq(e.sourceId, schema.invoices.id))));
   const journal = zeilen().where(
-    and(gte(e.date, start), lt(e.date, end), notInArray(e.sourceType, ["eroeffnung", "asset"]), or(isNull(a.serviceDate), isNotNull(a.reversesId))),
+    and(gte(e.date, start), lt(e.date, end), notInArray(e.sourceType, ["eroeffnung", "asset", "fahrzeug"]), or(isNull(a.serviceDate), isNotNull(a.reversesId))),
   );
   // Direkte §-4-Erlöse zählen am Leistungstag. Gegenbuchungen bleiben an ihrem Journal-Datum (#782).
   const direkt = zeilen().where(and(eq(e.sourceType, "allocation"), isNull(a.reversesId), gte(a.serviceDate, start), lt(a.serviceDate, end)));

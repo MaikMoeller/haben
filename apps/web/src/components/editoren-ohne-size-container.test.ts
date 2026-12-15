@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const SRC = resolve(import.meta.dirname, "..");
@@ -29,7 +30,7 @@ const AUSNAHMEN = new Map([
   ["delivery-address", "Lieferanschrift, in DESIGN.md unter „Bekannte Abweichungen“"],
   [
     "preview-dialog-body",
-    "Size-Container nur mit .dokument-fenster darin (Fenster der Beleg- und Rechnungsliste, #2253); im Dialog „Vergrößern“ des Editors steht die Seitenansicht direkt darin",
+    "Size-Container nur mit .dokument-fenster darin (Fenster der Beleg- und Rechnungsliste, #2253); im Dialog „Vergrößern“ des Editors steht die Belegansicht direkt darin",
   ],
 ]);
 
@@ -37,9 +38,15 @@ describe("Editoren statt CSS-Size-Container (#2611, #2991, #3008)", () => {
   it("nutzen keinen Size-Container, auch nicht in den Bauteilen, die sie einbinden: Chromium 159 ließ Felder darin weg", () => {
     const klassen = klassenInEditoren();
     // Der Test findet die Karten wirklich, auch Klassen, die erst ein Ausdruck zusammensetzt
-    for (const klasse of ["editor-kopf-grid", "positionen-beleg-rahmen", "belegdaten-grid", "positionen", "seitenansicht"]) expect(klassen).toContain(klasse);
+    for (const klasse of ["editor-kopf-grid", "positionen-beleg-rahmen", "belegdaten-grid", "positionen", "beleg-ansicht"]) expect(klassen).toContain(klasse);
     const verboten = [...klassenMitSizeContainer()].filter((klasse) => klassen.has(klasse) && !AUSNAHMEN.has(klasse));
     expect(verboten).toEqual([]);
+  });
+
+  it("bekommen vom Viewer aus @speicherstadt/pdf in der Belegansicht keinen Size-Container", () => {
+    // viewer.css misst die Leiste selbst (`data-narrow`); setzt sie wieder einen, braucht die Belegansicht eine Ausnahme
+    const viewer = klassenMitSizeContainer([fileURLToPath(import.meta.resolve("@speicherstadt/pdf/viewer.css"))]);
+    expect(viewer).toEqual(new Set());
   });
 });
 
@@ -64,11 +71,12 @@ function klassenInEditoren(): Set<string> {
 }
 
 /**
- * Klassen im Selektor jeder Regel einer CSS-Datei der App, die einen Size-Container setzt (`container-type`, `container: … / …`),
+ * Klassen im Selektor jeder Regel einer CSS-Datei (ohne Angabe: der App), die einen Size-Container setzt (`container-type`, `container: … / …`),
  * außer in `:has(…)`
  */
-function klassenMitSizeContainer(): Set<string> {
-  const dateien = readdirSync(SRC, { recursive: true, encoding: "utf8" }).flatMap((name) => (name.endsWith(".css") ? [resolve(SRC, name)] : []));
+function klassenMitSizeContainer(
+  dateien = readdirSync(SRC, { recursive: true, encoding: "utf8" }).flatMap((name) => (name.endsWith(".css") ? [resolve(SRC, name)] : [])),
+): Set<string> {
   const klassen = new Set<string>();
   for (const datei of dateien) {
     const css = readFileSync(datei, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");

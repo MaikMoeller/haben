@@ -79,7 +79,14 @@ export const draftSchema = z
         return rate;
       }),
     exchangeRateDate: isoDate.nullable().default(null),
-    lines: z.array(invoiceDraftLineSchema).max(200),
+    lines: z
+      .array(
+        invoiceDraftLineSchema.extend({
+          /** Position der Auftragsbestätigung, die diese Zeile berechnet (#2828); nur an einer Rechnung zur Bestätigung, der Editor führt sie mit */
+          confirmationPosition: z.int().min(1).max(10_000).nullable().default(null),
+        }),
+      )
+      .max(200),
     /** Gesamtrabatt in Prozent oder als fester Betrag im Preismodus; null = keiner */
     discount: z.nullable(discountSchema).default(null),
     paymentMethod: z.enum(INVOICE_PAYMENT_METHODS).default("ueberweisung"),

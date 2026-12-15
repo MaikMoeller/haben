@@ -8,6 +8,7 @@ import { errorMessage } from "../lib/format.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { getAuthState } from "../server/functions/setup.ts";
 import { Field } from "../components/Field.tsx";
+import { NewTabLink } from "../components/NewTabLink.tsx";
 
 // Die Anleitung nennt, wo der Einrichtungscode steht (Log des Servers)
 const CODE_DOCS = "https://haben.app/einrichtung.html#konto-anlegen";
@@ -112,11 +113,7 @@ function SetupPage() {
           error={fieldError("setupCode")}
           hint={
             <>
-              Den Code hat, wer Haben installiert hat. Er steht beim Start im Log des Servers.{" "}
-              <a href={CODE_DOCS} target="_blank" rel="noreferrer">
-                So findest du ihn
-              </a>
-              .
+              Den Code hat, wer Haben installiert hat. Er steht beim Start im Log des Servers. <NewTabLink href={CODE_DOCS}>So findest du ihn</NewTabLink>.
             </>
           }
         >

@@ -7,6 +7,7 @@ apps/web/e2e/seiten.spec.ts /lohn/anmeldung leitet auf /lohn/anmeldung/$zeitraum
 apps/web/e2e/seiten.spec.ts /angebote/$id open
 apps/web/e2e/seiten.spec.ts /angebote/neu open
 apps/web/e2e/seiten.spec.ts /anlagen/$id open
+apps/web/e2e/seiten.spec.ts /anlagen/fahrzeuge/$id Laden, Handybreite und axe prüft belege-steuern-bank.spec.ts am erfassten Fahrzeug
 apps/web/e2e/seiten.spec.ts /kontakte/neu open
 apps/web/e2e/seiten.spec.ts /umsatzsteuer/$zeitraum open
 apps/web/e2e/seiten.spec.ts /archiv/beleg/$id open
@@ -21,6 +22,7 @@ apps/web/e2e/barrierefreiheit.spec.ts /belege/$id axe prüft gmbh.spec.ts am sto
 apps/web/e2e/barrierefreiheit.spec.ts /oauth/autorisieren nur mit eingeschaltetem Zugang; Laden, axe und 404 prüft rechnungen.spec.ts im Test „Connector per OAuth“
 apps/web/e2e/barrierefreiheit.spec.ts /angebote/$id open
 apps/web/e2e/barrierefreiheit.spec.ts /anlagen/$id open
+apps/web/e2e/barrierefreiheit.spec.ts /anlagen/fahrzeuge/$id Laden, Handybreite und axe prüft belege-steuern-bank.spec.ts am erfassten Fahrzeug
 apps/web/e2e/barrierefreiheit.spec.ts /archiv/beleg/$id open
 apps/web/e2e/barrierefreiheit.spec.ts /kontakte/$id open
 apps/web/e2e/barrierefreiheit.spec.ts /rechnungen/$id open

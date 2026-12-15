@@ -1,6 +1,7 @@
 import { type ReactNode, useId, useState } from "react";
 import { useAction } from "../lib/use-action.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 const DOCS = "https://haben.app/elster-mit-erweiterung.html";
 
@@ -26,10 +27,7 @@ export function MeinElsterWerte({ load, label, sperrgrund }: { load: () => Promi
       <h3 style={{ margin: 0 }}>In Mein ELSTER eintragen</h3>
       <p className="small muted" style={{ margin: 0 }}>
         Ohne eigene Hersteller-ID: Werte kopieren und in der Erweiterung „Haben für Mein ELSTER“ einfügen. Sie trägt jede Seite des Formulars {label} aus,
-        prüfen und absenden machst du in Mein ELSTER.{" "}
-        <a href={DOCS} target="_blank" rel="noreferrer">
-          Anleitung
-        </a>
+        prüfen und absenden machst du in Mein ELSTER. <NewTabLink href={DOCS}>Anleitung</NewTabLink>
       </p>
       {sperrgrund && (
         <p id={grundId} className="small" style={{ margin: 0 }}>

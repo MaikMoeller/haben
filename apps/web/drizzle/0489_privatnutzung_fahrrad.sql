@@ -1,0 +1,2 @@
+ALTER TABLE "assets" DROP CONSTRAINT "assets_private_use_car";--> statement-breakpoint
+ALTER TABLE "assets" ADD CONSTRAINT "assets_private_use_vehicle" CHECK ("assets"."private_use" is null or ("assets"."kind" = 'kfz' and "assets"."private_use"->>'vehicle' is null) or ("assets"."kind" = 'transport' and "assets"."private_use"->>'vehicle' is not distinct from 'fahrrad'));

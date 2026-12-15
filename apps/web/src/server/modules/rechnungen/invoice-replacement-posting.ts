@@ -1,18 +1,9 @@
-import {
-  invoicePosting,
-  istAnlagenabgangKonto,
-  istRechnungsErloesKonto,
-  legacyCorrectionPosting,
-  type InvoiceTotals,
-  type Kontenrahmen,
-  type PostingLine,
-} from "@haben/core";
+import { istAnlagenabgangKonto, istRechnungsErloesKonto, type InvoiceTotals, type Kontenrahmen, type PostingLine } from "@haben/core";
 import { and, eq } from "drizzle-orm";
-import { schema, type Db, type Tx } from "../../db/index.ts";
+import { schema, type Tx } from "../../db/index.ts";
 import { type openBooks, post, reverseLinesIn } from "../buchhaltung/index.ts";
-import { advanceInvoicePosting } from "./advance-invoice.ts";
+import { invoiceBookings } from "./invoice-booking-plan.ts";
 import { normalReplacementId } from "./invoice-replacement.ts";
-import { invoicePostingMode, invoiceVatDate } from "./invoice-tax.ts";
 import type { Invoice } from "./invoices.ts";
 
 /** Die Rechnung dokumentiert dieselbe Leistung. Nur die bereits gebuchten Zeilen ihres Papierstornos ausgleichen. */
@@ -57,20 +48,8 @@ export async function postInvoice(
 ): Promise<void> {
   const replacedId = normalReplacementId(invoice);
   if (replacedId) return restorePaperCancellation(tx, company, invoice.id, replacedId, description);
-  const versteuerung = await invoicePostingMode(invoice, tx);
   const assetDisposal = await alsAnlagenverkauf(tx, invoice, corrects);
-  const bookings =
-    invoice.advanceAccounting === "deferred"
-      ? await advanceInvoicePosting(invoice, totals, company.kontenrahmen, tx, assetDisposal)
-      : [
-          {
-            date: await invoiceVatDate(invoice, tx),
-            // Übernommene Erlöse stehen in den alten Büchern; auch spätere Korrektur-Stornos folgen deren Ursprung.
-            lines: (await correctsLegacyInvoice(tx, corrects))
-              ? legacyCorrectionPosting(totals, company.kontenrahmen, versteuerung)
-              : invoicePosting(totals, company.kontenrahmen, versteuerung, invoice.taxTreatment, assetDisposal),
-          },
-        ];
+  const bookings = await invoiceBookings(tx, invoice, totals, company.kontenrahmen, assetDisposal, corrects);
   for (const booking of bookings)
     if (booking.lines.length)
       await post(tx, company, {
@@ -100,15 +79,4 @@ async function alsAnlagenverkauf(tx: Tx, invoice: Invoice, corrects: Invoice | u
   if (lines.some((l) => istAnlagenabgangKonto(l.kontenrahmen as Kontenrahmen, l.account))) return true;
   if (lines.some((l) => istRechnungsErloesKonto(l.kontenrahmen as Kontenrahmen, l.account))) return false;
   return kennzeichen;
-}
-
-/** Korrigiert die Rechnung (über Korrekturen hinweg) eine aus Lexoffice übernommene? Dann gehören ihre Erlöse zu den alten Büchern */
-async function correctsLegacyInvoice(q: Db | Tx, corrects: Invoice | undefined): Promise<boolean> {
-  let current = corrects;
-  for (let depth = 0; current && depth < 20; depth++) {
-    if (current.lexofficeVoucherId) return true;
-    if (!current.correctsId) return false;
-    [current] = await q.select().from(schema.invoices).where(eq(schema.invoices.id, current.correctsId));
-  }
-  return false;
 }

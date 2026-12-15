@@ -2,7 +2,7 @@ import {
   amountError,
   formatDecimal,
   freieBuchungFindings,
-  isKapitalgesellschaft,
+  gewinnermittlungImJahr,
   type ManualField,
   type ManualFinding,
   type ManualKind,
@@ -43,12 +43,15 @@ export function kontoSuchfehler(rows: readonly Row[]): ManualFinding[] {
  * und UG nur mit Steuerschlüssel. Die Kontosuche zuerst: Ihr Hinweis passt zu einer Namenseingabe ohne Auswahl besser als
  * „Konto hat vier Ziffern“.
  */
-export function buchungsMeldungen(rows: readonly Row[], lines: readonly ManualLine[], data: Data, kind: ManualKind): ManualFinding[] {
-  const frei = kind === "umbuchung" && (!isKapitalgesellschaft(data.rechtsform) || lines.some((l) => l.taxCode));
+export function buchungsMeldungen(rows: readonly Row[], lines: readonly ManualLine[], data: Data, kind: ManualKind, date: string): ManualFinding[] {
+  const gewinnermittlung = gewinnermittlungImJahr(data, Number(date.slice(0, 4)));
+  const frei = kind === "umbuchung" && (gewinnermittlung === "euer" || lines.some((l) => l.taxCode));
   return [
     ...kontoSuchfehler(rows),
-    ...manualPostingFindings(lines, data.kontenrahmen, data.rechtsform, kind),
-    ...(frei ? freieBuchungFindings(lines, { kontenrahmen: data.kontenrahmen, rechtsform: data.rechtsform, kleinunternehmer: data.kleinunternehmer }) : []),
+    ...manualPostingFindings(lines, data.kontenrahmen, data.rechtsform, kind, gewinnermittlung),
+    ...(frei
+      ? freieBuchungFindings(lines, { kontenrahmen: data.kontenrahmen, rechtsform: data.rechtsform, gewinnermittlung, kleinunternehmer: data.kleinunternehmer })
+      : []),
   ];
 }
 

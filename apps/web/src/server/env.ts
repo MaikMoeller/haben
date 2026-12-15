@@ -4,6 +4,7 @@ import { parseNetwork } from "@speicherstadt/auth-security/ip";
 import type { Betreiber } from "../lib/betreiber.ts";
 import { parseFirmen } from "../lib/firmen.ts";
 import { LOG_FORMATS, LOG_LEVELS } from "../lib/log-werte.ts";
+import { SECRET_DATEI_VARIABLEN, secretsAusDateien } from "./secret-dateien.ts";
 
 function gueltigesNetz(netz: string): boolean {
   try {
@@ -29,9 +30,15 @@ const httpsAdresse = z
 /** Form der FinTS-Registrierungsnummer (HKVVB Produktbezeichnung, an..25), auch für die Nummer aus dem Image */
 export const FINTS_PRODUKT_FORM = /^[0-9A-Za-z]{1,25}$/;
 
+/** Meldung für eine fehlende Pflichtvariable; bei Compose kam sie früher schon aus `${VAR:?…}` in compose.yml */
+const pflicht = (name: string, compose?: string) => ({
+  error: (issue: { input: unknown }) =>
+    issue.input === undefined ? `fehlt: ${compose ? `${compose} in .env` : name} oder ${name}_FILE (docs/installation-konfiguration.md)` : undefined,
+});
+
 const envSchema = z
   .object({
-    DATABASE_URL: z.string().url(),
+    DATABASE_URL: z.string(pflicht("DATABASE_URL")).url(),
     OIDC_ONLY: z
       .enum(["true", "false"])
       .default("false")
@@ -49,7 +56,7 @@ const envSchema = z
       .default("groups"),
     OIDC_GROUP_INHABER: z.string().optional(),
     OIDC_GROUP_STEUERBERATUNG: z.string().optional(),
-    BETTER_AUTH_SECRET: z.string().min(32),
+    BETTER_AUTH_SECRET: z.string(pflicht("BETTER_AUTH_SECRET", "AUTH_SECRET")).min(32),
     /** Öffentliche Adresse, z. B. https://haben.example.de */
     BETTER_AUTH_URL: z.string().url(),
     /** Code für die Ersteinrichtung unter /setup; ohne ihn erzeugt Haben beim Start einen und schreibt ihn ins Log */
@@ -64,7 +71,9 @@ const envSchema = z
       .transform((wert) => (wert?.trim() ? wert.split(",").map((netz) => netz.trim()) : undefined))
       .refine((netze) => !netze || netze.every(gueltigesNetz), "Adressen oder Netze wie 10.0.0.0/8, mit Komma getrennt"),
     /** 32 Byte, base64 – verschlüsselt die ELSTER-Zertifikatsdatei und die API-Schlüssel für Lexoffice und sevDesk */
-    HABEN_ENCRYPTION_KEY: z.string().refine((value) => Buffer.from(value, "base64").length === 32, "muss 32 Byte (base64) sein"),
+    HABEN_ENCRYPTION_KEY: z
+      .string(pflicht("HABEN_ENCRYPTION_KEY", "ENCRYPTION_KEY"))
+      .refine((value) => Buffer.from(value, "base64").length === 32, "muss 32 Byte (base64) sein"),
     /** Verzeichnis des entpackten ERiC-Pakets; fehlt es, sendet Haben nur simuliert */
     ERIC_HOME: z.string().optional(),
     /** Commit, aus dem das Image gebaut ist; setzt das Containerfile aus dem gleichnamigen Build-Argument */
@@ -301,6 +310,8 @@ export type Env = z.infer<typeof envSchema>;
 let cached: Env | undefined;
 
 export function env(): Env {
+  // Wie unten: Anbieterwerte von OIDC gelten nur mit OIDC_ONLY=true, auch ihre Dateien
+  if (!cached) secretsAusDateien({ namen: SECRET_DATEI_VARIABLEN.filter((name) => process.env.OIDC_ONLY === "true" || !name.startsWith("OIDC_")) });
   // Leere Zeilen aus haben.env (z. B. „ELSTER_HERSTELLER_ID=“) gelten als nicht gesetzt
   cached ??= envSchema.parse(
     Object.fromEntries(

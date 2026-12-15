@@ -11,6 +11,7 @@ import { kontenText, verbundenText, zugangArt } from "../../lib/psp-einrichtung.
 import { wegText, wegeVon } from "../../lib/psp-wege.ts";
 import type { Data } from "./-bank-daten.ts";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
+import { NewTabLink } from "../../components/NewTabLink.tsx";
 
 /*
  * „Konto verbinden ▾“ im Kopf der Bankseite (#1951): ein Menü für Bank, Zahlungsdienstleister und ein Konto ohne Abruf.
@@ -48,11 +49,7 @@ export function bankWege(data: Pick<Data, "sync" | "fints">, fintsZustand: Pick<
       hint: "Vor allem für Sparkassen, Volks- und Raiffeisenbanken: Haben meldet sich mit Anmeldename und PIN an.",
       gesperrt: !data.fints.configured ? (
         <>
-          Braucht das offizielle Image oder eine eigene Registrierungsnummer (FINTS_PRODUKT_ID);{" "}
-          <a href={FINTS_ANLEITUNG} target="_blank" rel="noreferrer">
-            Anleitung
-          </a>
-          .
+          Braucht das offizielle Image oder eine eigene Registrierungsnummer (FINTS_PRODUKT_ID); <NewTabLink href={FINTS_ANLEITUNG}>Anleitung</NewTabLink>.
         </>
       ) : sobald ? (
         `„Über FinTS verbinden“ geht wieder, sobald ${sobald}.`

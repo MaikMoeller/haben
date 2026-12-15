@@ -1,6 +1,7 @@
 import type { getMailSettings } from "../server/functions/mail.ts";
 import { Field } from "./Field.tsx";
 import { FilePicker } from "./FilePicker.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 type Settings = Awaited<ReturnType<typeof getMailSettings>>["settings"];
 
@@ -26,10 +27,7 @@ export function MailGraphFields({
       <p className="small muted" style={{ margin: 0 }}>
         Haben meldet sich als App bei Microsoft Entra ID an und sendet über Microsoft Graph, auch aus einer Shared Mailbox. Die App braucht die Berechtigung
         Mail.Send (Application); beschränke sie auf die Postfächer, aus denen Haben senden soll.{" "}
-        <a href={GRAPH_DOCS} target="_blank" rel="noreferrer">
-          Einrichtung Schritt für Schritt
-        </a>
-        . Das Geheimnis liegt verschlüsselt in der Datenbank.
+        <NewTabLink href={GRAPH_DOCS}>Einrichtung Schritt für Schritt</NewTabLink>. Das Geheimnis liegt verschlüsselt in der Datenbank.
       </p>
       <div className="form-row cols-2">
         <Field label="Verzeichnis-ID (Tenant)" hint="GUID oder Domäne, z. B. firma.onmicrosoft.com">

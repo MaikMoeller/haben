@@ -58,6 +58,7 @@ const FIELDS: FieldKey[] = [
   "kz60",
   "kz61",
   "kz62",
+  "kz64",
   "kz66",
   "kz67",
   "kz84",
@@ -66,7 +67,7 @@ const FIELDS: FieldKey[] = [
   "kz93",
 ];
 
-type Figures = Pick<Record<FieldKey, number>, "kz81" | "kz86" | "kz66"> & Partial<Record<FieldKey, number>>;
+type Figures = Pick<Record<FieldKey, number>, "kz81" | "kz86" | "kz66"> & Partial<Record<FieldKey, number | null>>;
 
 /**
  * Kennzahlen für den Vergleich mit einer gesendeten Anmeldung: ohne Kz 50 wie der Abgleich in gesendet-pruefen.ts (#1267).
@@ -74,7 +75,7 @@ type Figures = Pick<Record<FieldKey, number>, "kz81" | "kz86" | "kz66"> & Partia
  */
 const GESENDET_VERGLEICHEN = FIELDS.filter((field) => field !== "kz50");
 
-/** Gleiche Kennzahlen? Fehlende Kz 21/45/48 (ältere Anmeldungen) zählen als 0 */
+/** Gleiche Kennzahlen? Fehlende Kz 21/45/48 und leere Kz 64 (ältere Anmeldungen) zählen als 0 */
 function sameFigures(a: Figures, b: Figures, fields: readonly FieldKey[] = FIELDS): boolean {
   return fields.every((field) => (a[field] ?? 0) === (b[field] ?? 0));
 }
@@ -215,7 +216,9 @@ function VatReturnEditor({
   const computed = computeUstva({ ...data.figures, kz39: data.kz39 });
   const [mode, setMode] = useState<"berechnet" | "manuell">(current?.source === "manuell" ? "manuell" : "berechnet");
   const [values, setValues] = useState<Record<FieldKey, string>>(
-    () => Object.fromEntries(FIELDS.map((f) => [f, formatDecimal(current?.source === "manuell" ? current[f] : computed[f])])) as Record<FieldKey, string>,
+    // Kz 64 ist an Anmeldungen von vor #3144 leer
+    () =>
+      Object.fromEntries(FIELDS.map((f) => [f, formatDecimal(current?.source === "manuell" ? (current[f] ?? 0) : computed[f])])) as Record<FieldKey, string>,
   );
   const [reason, setReason] = useState(current?.overrideReason ?? "");
   const [openSources, setOpenSources] = useState<string | null>(null);

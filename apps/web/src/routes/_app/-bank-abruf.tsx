@@ -1,9 +1,11 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useFintsAbruf, type FintsZustand } from "../../components/FintsAbruf.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { KonfliktKlaeren } from "../../components/ImportKonflikt.tsx";
 import { usePspAbruf } from "../../components/ZahlungsdienstleisterAbruf.tsx";
 import { quelleZuAnbieter } from "../../lib/import-quelle.ts";
 import type { Kontokarte } from "../../lib/kontenkarten.ts";
+import { abrufZugang } from "../../lib/kontenkarten-store.ts";
 import { hinweisText, type Loesung, loesungFuer, sammelHinweis } from "../../lib/verbindungen.ts";
 import type { Data } from "./-bank-daten.ts";
 import type { VonHandAktion } from "./-bank-kartenleiste.tsx";
@@ -35,7 +37,8 @@ export function AbrufStand({
       </div>
     ) : null;
   if (!karte) return null;
-  const z = karte.zugang;
+  // Ein Store ruft seine Berichte selbst ab (#2900): am Konto bleibt der Dateiimport, die Verbindung steht in den Einstellungen
+  const z = abrufZugang(karte.zugang);
   const geht = z ? abruf.abrufbar(z) : null;
   return (
     <div className="tx-stand">
@@ -75,6 +78,10 @@ export function AbrufStand({
  */
 
 export type Zugang = NonNullable<Kontokarte["zugang"]>;
+
+/** Wohin der Knopf bei einem Store führt (#2900): die eingeklappte Verbindung von App Store und Google Play unter Einstellungen › Bank */
+export const STORE_VERBINDUNG = { to: "/einstellungen", search: { bereich: "bank" }, hash: "stores" } as const;
+
 type AbrufDaten = Pick<Data, "sync" | "fints" | "zahlungsdienstleister">;
 
 export function useKontoAbruf(
@@ -195,7 +202,7 @@ export function konflikteVon(data: Pick<Data, "sync">, kontoId: string) {
 
 /**
  * Knopf, der den Status eines Kontos löst; null ohne Status. „Klären“ öffnet den Dialog des Konflikts, „Datei importieren“
- * die Dateiauswahl für dieses Konto
+ * die Dateiauswahl für dieses Konto, „Zur Store-Verbindung“ die Verbindung von App Store oder Google Play (#2900)
  */
 export function LoesungKnopf({
   karte,
@@ -213,6 +220,7 @@ export function LoesungKnopf({
   /** ID des Grundes, wenn der Knopf gesperrt ist und die Seite den Grund zeigt */
   beschreibung?: string;
 }) {
+  const navigate = useNavigate();
   const loesung: Loesung | null = loesungFuer(karte);
   if (!loesung || (loesung.art === "datei" && !dateiFuer)) return null;
   // Neutral, auch bei einem Fehlschlag: Die Dringlichkeit zeigt der Status bzw. die Fläche des Hinweises, und die
@@ -224,7 +232,8 @@ export function LoesungKnopf({
   }
   const z = karte.zugang;
   const onClick = () => {
-    if (loesung.art === "datei" || !z) dateiFuer?.(karte.id);
+    if (loesung.art === "store") void navigate(STORE_VERBINDUNG);
+    else if (loesung.art === "datei" || !z) dateiFuer?.(karte.id);
     else if (loesung.art === "abrufen") void abruf.abrufen(z);
     else if (loesung.art === "waehlen") abruf.kontenWaehlen(z);
     else abruf.zugangAendern(z);

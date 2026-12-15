@@ -10,6 +10,7 @@ import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { EinklappAbschnitt } from "./firma/EinklappAbschnitt.tsx";
 import { type Ergebnis, type Meldung, MeldungsListe, meldungenAus, VividZeilen } from "./VividAbruf.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 const VIVID_ANLEITUNG = "https://github.com/Speicherstadt/haben/blob/main/docs/installation-anbindungen.md#kontoabruf-über-vivid";
 
@@ -52,9 +53,7 @@ function VerbindenForm({ onErgebnis }: { onErgebnis: (e: Ergebnis) => Promise<vo
         hint={
           <>
             In Vivid Business unter API › Add API token, mit den Rechten accounts:read und transactions:read. Haben speichert ihn verschlüsselt.{" "}
-            <a href={VIVID_ANLEITUNG} target="_blank" rel="noreferrer">
-              Anleitung
-            </a>
+            <NewTabLink href={VIVID_ANLEITUNG}>Anleitung</NewTabLink>
           </>
         }
       >

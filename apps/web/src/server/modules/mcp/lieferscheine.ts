@@ -14,7 +14,7 @@ type Link = (path: string) => string;
 
 export const lieferscheineInput = {
   jahr: z.number().int().min(2000).max(2100).optional().describe("Jahr des Lieferscheins"),
-  suche: z.string().max(100).optional().describe("Teil der Lieferscheinnummer, des Kunden oder der Nummer der Auftragsbestätigung"),
+  suche: z.string().max(100).optional().describe("Teil der Lieferscheinnummer, des Kunden oder der Nummer der Auftragsbestätigung oder Rechnung"),
   limit: limitSchema,
   offset: offsetSchema,
 };
@@ -30,6 +30,7 @@ export async function lieferscheine({ jahr, suche, limit, offset }: { jahr?: num
       lieferdatum: n.deliveryDate,
       kunde: n.customer,
       auftragsbestaetigung: n.confirmationNumber,
+      rechnung: n.invoiceNumber,
       // Storno oder Korrektur (#2711): stornierte und ersetzte zählen nicht mehr als geliefert
       storniert: n.cancelled,
       ersetztDurch: n.replacedBy,
@@ -51,6 +52,7 @@ export async function lieferschein({ id }: { id: string }, link: Link) {
     kunde: note.customer,
     // null beim freien Lieferschein ohne Bestätigung (#390)
     auftragsbestaetigung: note.confirmation?.number ?? null,
+    rechnung: note.invoice?.number ?? null,
     // Storno und Korrektur (#2711): ersetzt nennt den Vorgänger, ersetztDurch den neueren Lieferschein
     storniert: note.status === "final" ? note.cancelled : null,
     ersetztDurch: note.status === "final" ? (note.replacedBy?.number ?? null) : null,

@@ -8,7 +8,7 @@ const render = (value: SelfAssessedTax | null, looksLikeReverseCharge = false) =
   renderToStaticMarkup(createElement(BelegUmsatzsteuer, { value, onChange: () => {}, looksLikeReverseCharge }));
 
 /** Der Text im Hinweis am Feld, ohne die eingeklappten Details */
-const hinweis = (html: string) => /class="field-hint">(.*?)<\/span>/.exec(html)?.[1] ?? "";
+const hinweis = (html: string) => /class="field-hint"[^>]*>(.*?)<\/span>/.exec(html)?.[1] ?? "";
 const details = (html: string) => /<details>(.*?)<\/details>/.exec(html)?.[1] ?? "";
 
 describe("Umsatzsteuer am Beleg als Auswahl (#1975)", () => {

@@ -110,6 +110,13 @@ const FELDER: { kz: Feld; abschnitt: string; bezeichnung: string; volleEuro: boo
     volleEuro: false,
   },
   {
+    kz: "kz64",
+    abschnitt: "Abziehbare Vorsteuerbeträge",
+    // Wortlaut wie in UStVA-2026.xsd; zurückzuzahlen mit Minuszeichen (Anleitung zur Umsatzsteuer-Voranmeldung 2026, Zeile 44)
+    bezeichnung: "Berichtigung des Vorsteuerabzugs (§ 15a UStG)",
+    volleEuro: false,
+  },
+  {
     kz: "kz39",
     abschnitt: "Steuerberechnung",
     // Wortlaut wie im ERiC-Plugin checkUStVA_2026

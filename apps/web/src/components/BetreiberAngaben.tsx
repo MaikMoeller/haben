@@ -1,5 +1,6 @@
 import { type Betreiber, betreiberLinks } from "../lib/betreiber.ts";
 import { Icon } from "./Icon.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 /**
  * „Betrieben von <Name>“ und die Links des Betreibers einer gehosteten Instanz (#949), unten in der Navigation und auf der
@@ -10,18 +11,16 @@ export function BetreiberAngaben({ betreiber, ort }: { betreiber: Betreiber | nu
   if (!betreiber) return null;
   const links = betreiberLinks(betreiber);
   if (!betreiber.name && links.length === 0) return null;
-  const hinweis = <span className="visually-hidden"> (öffnet in neuem Tab)</span>;
   if (ort === "navigation") {
     // Im Fuß der Navigation: Zeile in der Schrift der Version, darunter die Links wie „Dokumentation“
     return (
       <>
         {betreiber.name && <p className="nav-version">Betrieben von {betreiber.name}</p>}
         {links.map((link) => (
-          <a key={link.text} href={link.url} target="_blank" rel="noreferrer" className="nav-link nav-foot-link">
+          <NewTabLink key={link.text} href={link.url} className="nav-link nav-foot-link">
             <Icon name="external" />
             {link.text}
-            {hinweis}
-          </a>
+          </NewTabLink>
         ))}
       </>
     );
@@ -30,10 +29,9 @@ export function BetreiberAngaben({ betreiber, ort }: { betreiber: Betreiber | nu
     <div className="betreiber-anmeldung">
       {betreiber.name && <p className="muted">Betrieben von {betreiber.name}</p>}
       {links.map((link) => (
-        <a key={link.text} href={link.url} target="_blank" rel="noreferrer">
+        <NewTabLink key={link.text} href={link.url}>
           {link.text}
-          {hinweis}
-        </a>
+        </NewTabLink>
       ))}
     </div>
   );

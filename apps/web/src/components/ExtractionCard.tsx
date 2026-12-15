@@ -1,5 +1,6 @@
 import type { getExtractionSettings } from "../server/functions/documents.ts";
 import type { ReactNode } from "react";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 type Settings = Awaited<ReturnType<typeof getExtractionSettings>>;
 
@@ -30,11 +31,7 @@ export function pdfEingabe(input: NonNullable<Settings["input"]>, maxPages: numb
  * Karte ohne Serverfunktionen ladbar bleibt (ExtractionCard.test.ts).
  */
 export function ExtractionCard({ settings, children }: { settings: Settings; children?: ReactNode }) {
-  const docs = (
-    <a href={EXTRACTION_DOCS} target="_blank" rel="noreferrer">
-      Belegauslesung einrichten
-    </a>
-  );
+  const docs = <NewTabLink href={EXTRACTION_DOCS}>Belegauslesung einrichten</NewTabLink>;
   return (
     <section className="card" aria-labelledby="extraction-heading">
       <h2 id="extraction-heading">Belegauslesung</h2>

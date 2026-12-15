@@ -1,4 +1,5 @@
 import {
+  DIRECT_BOOKINGS,
   isKapitalgesellschaft,
   legacyAccountNeutralKind,
   legacyNeutralKind,
@@ -41,7 +42,7 @@ const NEUTRAL_REASONS: Record<LegacyNeutralKind, (direction: LegacyVoucher["dire
   // Lexoffice kennt nur den Namen der Kategorie; „Darlehen“ und „Stammkapital“ ergeben dort dieselbe Art (legacy-einordnung.ts)
   kapital: () => "Stammkapital oder Darlehen – kein offener Posten; ein Darlehen im Bankabgleich als „Darlehen“ zuordnen, Stammkapital in Haben direkt buchen",
   ertragsteuern: () => "Steuern vom Einkommen – kein offener Posten; die Zahlung im Bankabgleich als „Steuerzahlung“ zuordnen",
-  umsatzsteuer: () => "Umsatzsteuer an das Finanzamt – kein Beleg in Haben; die Zahlung im Bankabgleich als „Umsatzsteuer an das Finanzamt“ zuordnen",
+  umsatzsteuer: () => `Umsatzsteuer an das Finanzamt – kein Beleg in Haben; die Zahlung im Bankabgleich als „${DIRECT_BOOKINGS.ustVorauszahlung}“ zuordnen`,
   geldtransit: () => "Geldtransit – kein offener Posten; die Zahlung im Bankabgleich als „Geldtransit“ zuordnen",
 };
 const LOAN_REASON = "Darlehen – kein offener Posten; die Zahlung im Bankabgleich als „Darlehen“ zuordnen";

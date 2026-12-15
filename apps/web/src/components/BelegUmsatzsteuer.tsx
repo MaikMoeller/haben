@@ -70,6 +70,7 @@ export function BelegUmsatzsteuer({
             ? "Lieferant aus dem EU-Ausland ohne Umsatzsteuer auf der Rechnung? Bei einer Dienstleistung, etwa von Google, Microsoft oder AWS, ist es meist Reverse Charge (§ 13b), bei Ware ein innergemeinschaftlicher Erwerb (§ 1a)."
             : undefined
         }
+        announceHint
       >
         {(control) => (
           <Select {...control} value={value ?? ""} options={UMSATZSTEUER_OPTIONEN} onChange={(next) => onChange((next || null) as SelfAssessedTax | null)} />

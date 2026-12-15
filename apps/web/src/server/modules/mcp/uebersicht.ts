@@ -73,7 +73,7 @@ export const UEBERSICHT_TOOLS: McpTool[] = [
         },
         belegeZuPruefen,
         bankumsaetzeOhneZuordnung: accounts.map((a) => ({ konto: a.name, anzahl: a.openCount })),
-        afaNochNichtGebucht: afa.map((a) => ({ jahr: a.year, anlagen: a.count })),
+        afaNochNichtGebucht: afa.map((a) => ({ jahr: a.year, anlagen: a.count, fahrzeuge: a.vehicles })),
         einspruchsfristen: appeals.map((a) => ({
           bescheid: a.dateibezeichnung || a.datenart,
           zeitraum: a.veranlagungszeitraum,

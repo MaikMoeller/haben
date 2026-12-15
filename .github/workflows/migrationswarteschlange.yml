@@ -1,0 +1,36 @@
+name: Migrationswarteschlange
+
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+    inputs:
+      folge:
+        description: "PR-Nummern in der gewünschten Reihenfolge, durch Kommas getrennt"
+        type: string
+      pause:
+        description: "Pausierte PR-Nummern, durch Kommas getrennt"
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  beobachten:
+    if: github.repository == 'Speicherstadt/haben' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Reihenfolge und Konflikte anzeigen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MIGRATIONSFOLGE: ${{ inputs.folge || vars.MIGRATIONSFOLGE }}
+          MIGRATIONSPAUSE: ${{ inputs.pause || vars.MIGRATIONSPAUSE }}
+        run: bun scripts/prs/migrationen.ts >> "$GITHUB_STEP_SUMMARY"

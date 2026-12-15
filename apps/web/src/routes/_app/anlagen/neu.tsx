@@ -81,7 +81,7 @@ function NewAssetPage() {
           </p>
           <p className="small muted" style={{ margin: 0 }}>
             Neue Anschaffungen legst du nicht hier an: Buche den Beleg mit der Kategorie „Anlagegut“, dann entsteht die Anlage mit dem Beleg. Geringwertige
-            Wirtschaftsgüter aus Vorjahren sind schon voll abgeschrieben und müssen nicht übernommen werden.
+            Wirtschaftsgüter aus Vorjahren sind schon voll abgeschrieben und müssen nicht übernommen werden, außer einem Fahrrad, das du weiter privat nutzt.
           </p>
         </aside>
       </div>

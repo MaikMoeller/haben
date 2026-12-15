@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ASSET_ACCOUNTS } from "./afa.ts";
-import { abschluss, type Posten, postenForSaldo, postenOf } from "./hgb.ts";
+import { abschluss, guvArt, type Posten, postenForSaldo, postenOf } from "./hgb.ts";
 import { LOHN_KONTEN } from "./lohn-buchung.ts";
 import { fruehereKonten } from "./kontenaenderungen.ts";
 import { isSachentnahmeKonto, SACHENTNAHME_KONTEN } from "./manual.ts";
@@ -279,5 +279,37 @@ describe("Posten aus dem DATEV-Kontenrahmen 2026", () => {
   ] as [Kontenrahmen, string, Posten | null, Posten | null, string][])("%s %s: Soll → %s, Haben → %s (%s)", (kr, account, soll, haben) => {
     expect(postenForSaldo(kr, account, 100)).toBe(soll);
     expect(postenForSaldo(kr, account, -100)).toBe(haben);
+  });
+});
+
+describe("Ertrag oder Aufwand der GuV (Sphärenbericht, #497)", () => {
+  it.each([
+    ["SKR03", "8400", "ertrag"],
+    ["SKR03", "2650", "ertrag"],
+    ["SKR03", "4530", "aufwand"],
+    ["SKR03", "1200", null],
+    ["SKR03", "1600", null],
+    ["SKR03", "9000", null],
+    ["SKR04", "4400", "ertrag"],
+    ["SKR04", "6530", "aufwand"],
+    ["SKR04", "1800", null],
+    ["SKR04", "3300", null],
+  ] as [Kontenrahmen, string, "ertrag" | "aufwand" | null][])("%s %s: %s", (kr, account, art) => {
+    expect(guvArt(kr, account)).toBe(art);
+  });
+
+  it("ergibt mit Ertrag − Aufwand das Jahresergebnis von abschluss, auch bei umgekehrtem Saldo", () => {
+    const salden = [
+      { account: "8400", saldo: -50_000 },
+      { account: "2650", saldo: 1_000 },
+      { account: "4530", saldo: 12_000 },
+      { account: "4900", saldo: -300 },
+      { account: "1200", saldo: 37_300 },
+    ];
+    const ergebnis = salden.reduce((s, { account, saldo }) => {
+      const art = guvArt("SKR03", account);
+      return art === null ? s : s - saldo;
+    }, 0);
+    expect(ergebnis).toBe(abschluss("SKR03", salden).jahresergebnis);
   });
 });

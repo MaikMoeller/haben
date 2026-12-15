@@ -2,6 +2,7 @@ import { formatEuro } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { AccountingTypeDecision } from "../../../components/archiv/AccountingTypeDecision.tsx";
+import { ArchivDateivorschau } from "../../../components/archiv/ArchivDateivorschau.tsx";
 import { FileStateCard, MissingFileBanner } from "../../../components/archiv/Dateistand.tsx";
 import { LEGACY_TYPES } from "../../../components/archiv/LegacyVouchers.tsx";
 import { BuchungLinks } from "../../../components/Ledger.tsx";
@@ -10,6 +11,7 @@ import { legacySource } from "../../../lib/altbestand.ts";
 import { formatDate, formatDateTime } from "../../../lib/format.ts";
 import { getLegacyVoucher } from "../../../server/functions/archiv-beleg.ts";
 import styles from "../../../styles/archiv.css?url";
+import { NewTabLink } from "../../../components/NewTabLink.tsx";
 
 export const Route = createFileRoute("/_app/archiv/beleg/$id")({
   loader: ({ params }) => getLegacyVoucher({ data: { id: params.id } }),
@@ -50,6 +52,13 @@ function LegacyVoucherPage() {
           </div>
           <h1>{voucher.number || voucher.contactName || "Beleg"}</h1>
         </div>
+        {file && src && (
+          <div className="actions">
+            <a className="btn archive-download" href={`${src}?download`} download>
+              {file.filename} herunterladen
+            </a>
+          </div>
+        )}
       </div>
       <div className="grid-main">
         <section className="card stack" aria-label="Datei">
@@ -89,17 +98,8 @@ function LegacyVoucherPage() {
                 bestaetigbar={fileState.canConfirmWithoutFile}
               />
             )
-          ) : file.mimeType === "application/pdf" ? (
-            <iframe className="doc-preview" src={`${src}#view=Fit`} title={`Datei ${file.filename}`} />
-          ) : file.mimeType.startsWith("image/") ? (
-            <img className="doc-image" src={src} alt={`Beleg ${file.filename}`} />
           ) : (
-            <iframe className="doc-preview" src={src} title={`Datei ${file.filename}`} sandbox="" />
-          )}
-          {file && src && (
-            <a className="btn" href={`${src}?download`} download>
-              {file.filename} herunterladen
-            </a>
+            <ArchivDateivorschau datei={file} src={src} archiv="altbeleg" />
           )}
         </section>
         <div className="stack">
@@ -216,9 +216,7 @@ function LegacyVoucherPage() {
                     {d.files[0] && (
                       <>
                         {" · "}
-                        <a href={`/api/archiv/mahnungsdatei/${d.files[0].id}`} target="_blank" rel="noreferrer">
-                          PDF
-                        </a>
+                        <NewTabLink href={`/api/archiv/mahnungsdatei/${d.files[0].id}`}>PDF</NewTabLink>
                       </>
                     )}
                   </span>

@@ -5,6 +5,18 @@ const line = (account: string, debit: number, credit: number) => ({ account, deb
 
 describe("manuelle Buchung", () => {
   it.each([
+    ["SKR03", "1200", "1800"],
+    ["SKR04", "1800", "2100"],
+  ] as const)("%s: EÜR-Hinweis folgt dem Buchungsjahr, Privatkonten bleiben erlaubt", (kr, bank, privat) => {
+    const lines = [line(bank, 10_000, 0), line(privat, 0, 10_000)];
+    const euer = manualPostingIssues(lines, kr, "einzelunternehmen", "umbuchung", "euer");
+    const bilanz = manualPostingIssues(lines, kr, "einzelunternehmen", "umbuchung", "bilanz");
+    expect(euer.some((s) => s.startsWith("Mit EÜR"))).toBe(true);
+    expect(bilanz.some((s) => s.startsWith("Mit EÜR"))).toBe(false);
+    expect(bilanz.some((s) => s.includes("Privatkonto"))).toBe(false);
+    expect(manualPostingIssues(lines, kr, "gmbh", "umbuchung", "bilanz").some((s) => s.includes("Privatkonto"))).toBe(true);
+  });
+  it.each([
     ["SKR03", "0730", "0800"],
     ["SKR04", "3510", "2900"],
   ] as const)("%s: Gesellschafter an Gezeichnetes Kapital ist buchbar", (kr, gesellschafter, kapital) => {

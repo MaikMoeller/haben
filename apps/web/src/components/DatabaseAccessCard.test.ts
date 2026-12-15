@@ -23,7 +23,7 @@ describe("DatabaseAccessCard: Warnhinweis nur bei weitergehenden Rechten (#2116)
     });
     expect(html).toMatch(/<div class="banner banner-aktion" role="status"><svg data-icon="alert"[^>]*>.*?<\/svg><span>Verbindung mit weitergehenden Rechten/);
     expect(html).toContain(
-      '<a class="btn btn-sm" href="https://haben.app/installation-konfiguration.html#getrennte-datenbankrollen" target="_blank" rel="noreferrer">Anleitung</a>',
+      '<a class="btn btn-sm" href="https://haben.app/installation-konfiguration.html#getrennte-datenbankrollen" target="_blank" rel="noopener noreferrer">Anleitung<span class="visually-hidden"> (öffnet in neuem Tab)</span></a>',
     );
     expect(html).toContain("<li>Die Anmeldung oder eine erreichbare Rolle hat administrative Datenbankrechte.</li>");
     expect(html).not.toContain("eingeschränkten Rechten");

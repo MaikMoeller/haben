@@ -30,6 +30,32 @@ describe("Privatanteil nach Fläche im Formular (#2721)", () => {
     ]);
   });
 
+  it("rundet zwei Positionen desselben Satzes einmal aus der Summe (#3035)", () => {
+    // Zwei Mieten à 12,08 € brutto zu 19 %, jede mit 15 von 80 qm betrieblich (81,25 % privat): je Position 9,82 €
+    // Entnahme, über die Summe 9,81 €
+    const achtel = { business: "15", total: "80" };
+    const [erste, zweite] = positionenAusDetail(
+      [
+        { ...miete, description: "Miete Januar", taxRate: 1900, net: 1_015, tax: 193 },
+        { ...miete, description: "Miete Februar", taxRate: 1900, net: 1_015, tax: 193 },
+      ],
+      [],
+      false,
+      "brutto",
+    );
+    const positionen = [
+      erste!,
+      { ...neuerAnteil(erste!.key, 98, "", 1900), ...flaecheAendern(achtel) },
+      zweite!,
+      { ...neuerAnteil(zweite!.key, 99, "", 1900), ...flaecheAendern(achtel) },
+    ];
+    const entnahmen = positionenFuerSpeichern(positionen, "brutto").filter((p) => p.category === "privatentnahme");
+    expect(entnahmen.map((p) => [p.net, p.tax])).toEqual([
+      [825, 157],
+      [824, 157],
+    ]);
+  });
+
   it("speichert ein gewöhnliches „davon privat“ ohne Fläche", () => {
     const [position] = positionenAusDetail([miete], [], false, "brutto");
     const zeilen = positionenFuerSpeichern([position!, neuerAnteil(position!.key, 99, "80", 0)], "brutto");

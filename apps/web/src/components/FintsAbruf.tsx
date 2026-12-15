@@ -11,6 +11,7 @@ import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { type Offen, type Schritt, SchrittForm, useAntwort } from "./FintsSchritt.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 /*
  * Kontoabruf über FinTS (#654) auf der Bankseite: Verbinden mit Bankleitzahl, FinTS-Adresse, Anmeldename und PIN,
@@ -171,10 +172,7 @@ function VerbindenForm({ vorlage, onSchritt, onAbbrechen }: { vorlage: Verbindun
         error={fehler("url")}
         hint={
           <>
-            Steht bei deiner Bank unter HBCI oder FinTS, etwa für Banking-Programme.{" "}
-            <a href={FINTS_ANLEITUNG} target="_blank" rel="noreferrer">
-              Anleitung
-            </a>
+            Steht bei deiner Bank unter HBCI oder FinTS, etwa für Banking-Programme. <NewTabLink href={FINTS_ANLEITUNG}>Anleitung</NewTabLink>
           </>
         }
       >

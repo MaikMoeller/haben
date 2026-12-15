@@ -161,7 +161,7 @@ describe.skipIf(!testDatabaseUrl)("Manuelle Buchungen (Postgres)", () => {
     // Gesellschafter-Verrechnungskonto
     await setup("einzelunternehmen", "SKR03");
     await expect(manual.createManualEntry(actor, input("2026-10-01"), today)).rejects.toThrow("neben einem Erfolgskonto nur ein Privatkonto");
-    await expect(manual.createManualEntry(actor, { ...input("2026-01-01"), kind: "eroeffnung" }, today)).rejects.toThrow("nur für GmbH und UG");
+    await expect(manual.createManualEntry(actor, { ...input("2026-01-01"), kind: "eroeffnung" }, today)).rejects.toThrow("Bilanzierung im Buchungsjahr");
     await setup("gmbh", "SKR03");
     await expect(manual.createManualEntry(actor, input("2026-10-05"), today)).rejects.toThrow("Zukunft");
     await expect(manual.createManualEntry(actor, input("2026-10-01", 90), today)).rejects.toThrow("Soll und Haben sind nicht gleich");

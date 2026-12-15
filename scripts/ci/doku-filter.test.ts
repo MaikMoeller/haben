@@ -104,6 +104,11 @@ describe("Filter des Jobs changes in ci.yml", () => {
     expect(filterFuer({ verschieben: [["src/a.ts", "docs/a.md"]] }).code).toBe("true");
   });
 
+  it("prüft auch nicht zugeordnetes Markdown im Migrationsverzeichnis", () => {
+    const ausgabe = filterFuer({ schreiben: { "apps/web/drizzle/alt.md": "Rest" } });
+    expect(ausgabe).toMatchObject({ code: "true", migrationen: "true" });
+  });
+
   // kosit und zugferd prüfen nur, was packages/dokumente mit @speicherstadt/einvoice erzeugt (neue Version: bun.lock); backup und db-upgrade nur Images und Migrationen
   it.each([
     ["Code in apps/web", { schreiben: { "src/a.ts": "neu\n" } }, "false", "false"],
@@ -123,6 +128,21 @@ describe("Filter des Jobs changes in ci.yml", () => {
     const ausgabe = filterFuer(aenderung);
     expect(ausgabe.erechnung).toBe(erechnung);
     expect(ausgabe.deploy).toBe(deploy);
+  });
+
+  it.each([
+    ["apps/web/drizzle/meta/_journal.json", "true"],
+    ['apps/web/drizzle/0002_"rest".sql', "true"],
+    ["packages/core/src/zahlungsplan.ts", "true"],
+    ["apps/web/src/server/db/schema.ts", "true"],
+    ["apps/web/src/server/db/auth-schema.ts", "true"],
+    ["apps/web/src/server/db/trigger-inventory.json", "true"],
+    ["scripts/migrationen/kette.ts", "true"],
+    [".github/workflows/ci.yml", "true"],
+    ["src/a.ts", "false"],
+    ["docs/seite.md", "false"],
+  ])("wählt die Migrationsprüfung für %s", (pfad, erwartet) => {
+    expect(filterFuer({ schreiben: { [pfad]: "neu" } }).migrationen).toBe(erwartet);
   });
 
   // container und dev-compose im Pull Request nur bei Image, Compose-Datei oder Abhängigkeiten

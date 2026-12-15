@@ -45,6 +45,7 @@ const PAGES = [
   "/pauschalen",
   "/anlagen",
   "/anlagen/neu",
+  "/anlagen/fahrzeuge/neu",
   "/csv-import?art=anlagen",
   "/bank",
   // Geführte Einrichtung eines Zahlungsdienstleisters (#1951), Schritt 1
@@ -85,6 +86,7 @@ const PAGES = [
   "/archiv?ansicht=belege&richtung=ausgabe&ohneDatei=true",
   "/textbausteine",
   "/einstellungen",
+  "/einstellungen/gewinnermittlung",
   "/einstellungen?bereich=bereiche",
   "/einrichtung",
   "/einstellungen?bereich=rechnungen",
@@ -368,6 +370,35 @@ test("Dauerbeleg ohne axe-Verstöße", async ({ page }) => {
   expect(await axe(page), path!).toEqual([]);
 });
 
+// Privatnutzung eines Fahrzeugs außerhalb von GmbH und UG als eigener Abschnitt (#3146); angehakt, gespeichert wird nicht
+test("Anlagenformular: Privatnutzung mit Überschrift, Umsatzsteuerhinweis und Monatsvorschau ohne axe-Verstöße (#3192)", async ({ page }) => {
+  await withTheme(page, "wald");
+  await open(page, "/anlagen/neu");
+  const angaben = page.getByRole("region", { name: "Angaben" });
+  const art = angaben.getByRole("combobox", { name: "Art", exact: true });
+  await expect(art).toHaveText("Fahrzeug");
+  await expect(angaben.getByRole("heading", { level: 3 })).toHaveText(["Anlage", "Abschreibung", "Abgang", "Privatnutzung", "Notiz"]);
+  const privat = angaben.getByRole("region", { name: "Privatnutzung" });
+  await privat.getByRole("checkbox", { name: "Auch privat genutzt", exact: true }).check();
+  await expect(privat.getByLabel("Bruttolistenpreis (€)")).toBeVisible();
+  expect(await axe(page), "/anlagen/neu mit Privatnutzung").toEqual([]);
+  const ust = privat.getByRole("checkbox", { name: "Umsatzsteuer auf die Privatnutzung", exact: true });
+  const hinweis = "Ohne Vorsteuerabzug beim Kauf oder als Kleinunternehmer fällt keine Umsatzsteuer an.";
+  await expect.soft(ust).toHaveAccessibleDescription(hinweis);
+  await angaben.getByLabel("Anschaffungsdatum").fill("2025-01-01");
+  await privat.getByLabel("Bruttolistenpreis (€)").fill("40000");
+  await ust.focus();
+  expect.soft(await checkboxHintProblems(page), "Privatnutzung mit Listenpreis").toEqual([]);
+  await expect(ust).toHaveAccessibleDescription(hinweis);
+  await expect(privat).toContainText("Je Monat 100,00 € Entnahme, Umsatzsteuer 60,80 € auf 320,00 €");
+  expect(await axe(page), "/anlagen/neu mit Privatnutzung und Listenpreis").toEqual([]);
+  await ust.uncheck();
+  await expect(privat).toContainText("Je Monat 100,00 € Entnahme. Gebucht wird mit der AfA zum Jahresende.");
+  // Nur bei Fahrzeugen und Sonstigen Transportmitteln (Fahrrad, #530), nicht bei Büroausstattung
+  await pickOption(art, "Büromöbel und Büroeinrichtung");
+  await expect(angaben.getByRole("heading", { level: 3 })).toHaveText(["Anlage", "Abschreibung", "Abgang", "Notiz"]);
+});
+
 test.describe("Handy", () => {
   test.use({ viewport: { width: 320, height: 720 } });
 
@@ -500,6 +531,39 @@ test.describe("Handy", () => {
         };
       });
       expect(platz, `${jahr}: ${breite} px Text`).toBeGreaterThanOrEqual(breite);
+    });
+
+    // Der Hinweis stand in Klammern im Label, zählte zum Namen und brach den Text um, das Kästchen stand mittig daneben (#3162)
+    test("Anlagenformular bei 320 px: „Auch privat genutzt“ mit dem Hinweis zur Listenpreismethode darunter, das Kästchen bündig mit dem Text", async ({
+      page,
+    }) => {
+      await withTheme(page, "wald");
+      await open(page, "/anlagen/neu");
+      const angaben = page.getByRole("region", { name: "Angaben" });
+      const kasten = page.getByRole("checkbox", { name: "Auch privat genutzt", exact: true });
+      await expect(kasten).toHaveAccessibleDescription(
+        "Jeden Monat zählt ein Teil des Bruttolistenpreises als Entnahme (Listenpreismethode, ohne Fahrtenbuch).",
+      );
+      await kasten.check();
+      await expect(angaben.getByLabel("Bruttolistenpreis (€)")).toBeVisible();
+      // Erste Zeile des Texts im Label; der Hinweis rückt auf ihre linke Kante ein (.checkbox-hinted)
+      const lage = await angaben.locator(".checkbox-hinted", { has: kasten }).evaluate((block) => {
+        const label = block.querySelector("label.checkbox")!;
+        const text = [...label.childNodes].find((knoten) => knoten.nodeType === Node.TEXT_NODE && knoten.textContent?.trim())!;
+        const bereich = document.createRange();
+        bereich.selectNodeContents(text);
+        const zeile = bereich.getClientRects()[0]!;
+        const box = label.querySelector("input")!.getBoundingClientRect();
+        const hinweis = block.querySelector<HTMLElement>(".field-hint")!;
+        return {
+          versatz: box.top - zeile.top,
+          einzug: hinweis.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(hinweis).paddingLeft) - zeile.left,
+        };
+      });
+      // Oberkante des Kästchens auf der Höhe der ersten Textzeile; mittig neben zwei Zeilen läge es rund 9px tiefer
+      expect(Math.abs(lage.versatz), "Kästchen oben bündig mit dem Text").toBeLessThanOrEqual(4);
+      expect(Math.abs(lage.einzug), "Hinweis fluchtet mit dem Text").toBeLessThanOrEqual(1);
+      expect(await axe(page), "/anlagen/neu, Privatnutzung angehakt").toEqual([]);
     });
   });
 });
@@ -678,8 +742,8 @@ test("Felder mit zustandsabhängigem Hinweis verweisen auf vorhandene Ziele: Zah
 
 /**
  * Kontrollkästchen und Optionsfelder mit Hinweis: Er steht nie im umschließenden `<label>` (sonst zählt er zum Namen) und
- * folgt dem Label als `.field-hint`, auf den die Eingabe per `aria-describedby` zeigt (DESIGN.md, Felder). Ein Absatz oder
- * `span` gleich hinter dem Label ohne diese Verknüpfung gilt als Hinweis, der es nicht ist.
+ * folgt dem Label als `.field-hint` (bei einem Fehler nach der `.field-error`), auf den die Eingabe per `aria-describedby`
+ * zeigt (DESIGN.md, Felder). Ein Absatz oder `span` an dieser Stelle ohne diese Verknüpfung gilt als Hinweis, der es nicht ist.
  */
 function checkboxHintProblems(p: Page) {
   return p.evaluate(() => {
@@ -692,7 +756,8 @@ function checkboxHintProblems(p: Page) {
       const hint = labels.some((label) => label.querySelector(".field-hint"));
       if (inLabel.length || hint) return [`${where(input)} trägt den Hinweis im Label (${inLabel.join(", ") || ".field-hint"})`];
       return labels.flatMap((label) => {
-        const next = label.nextElementSibling;
+        const first = label.nextElementSibling;
+        const next = first?.classList.contains("field-error") ? first.nextElementSibling : first;
         if (!next || !["P", "SPAN"].includes(next.tagName) || next.classList.contains("banner") || !(next.textContent ?? "").trim()) return [];
         const linked = next.id !== "" && ids.includes(next.id);
         const text = (next.textContent ?? "").trim().slice(0, 40);
@@ -857,8 +922,13 @@ test("Rechnungsart: Der Hinweis erscheint nur bei Abschlags- und Schlussrechnung
   await expect(teilleistung).toHaveAccessibleDescription(
     "Umsatzsteuer entsteht bei Zahlungseingang; bei Soll-Versteuerung spätestens mit der Schlussleistung.",
   );
+  // Der Hinweis wechselt mit dem Kästchen im selben Knoten, einer Live-Region (#3156)
+  const folge = page.locator("#invoice-advance-hint");
+  await expect(folge).toHaveAttribute("aria-live", "polite");
+  await folge.evaluate((el) => el.setAttribute("data-e2e-vorher", ""));
   await teilleistung.check();
   await expect(teilleistung).toHaveAccessibleDescription("Bei Soll-Versteuerung entsteht die Umsatzsteuer mit der Teilleistung.");
+  await expect(folge).toHaveAttribute("data-e2e-vorher", "");
   await pickOption(art, "Schlussrechnung");
   await expect(teilleistung).toBeHidden();
   await expect(art).toHaveAccessibleDescription(/^Über die gesamte Leistung/);

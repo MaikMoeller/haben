@@ -259,7 +259,7 @@ describe.skipIf(!testDatabaseUrl)("EÜR aus dem Journal (Postgres)", () => {
         openingDate: "2025-01-01",
         openingBookValue: 2_400_000,
         disposalDate: null,
-        privateUse: { listPrice: 4_000_000, drive: "elektro", rate: 100, vat: true },
+        privateUse: { listPrice: 4_000_000, drive: "verbrenner", rate: 100, vat: true },
         note: "",
       });
       await invoice("2025-06-01", [{ net: 10_000, rate: 1900 }]);

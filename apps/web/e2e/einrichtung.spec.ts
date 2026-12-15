@@ -35,11 +35,12 @@ test("Ersteinrichtung leer abgeschickt: Fehler an jedem Feld statt der Blase des
   await expect(page.getByLabel("Passwort", { exact: true })).toHaveAccessibleDescription("Mindestens 12 Zeichen");
   await page.getByRole("button", { name: "Konto anlegen" }).click();
   await expect(page.getByLabel("Einrichtungscode")).toBeFocused();
+  // Vorgelesen wird der Fehler vor dem Hinweis, wie er zu sehen ist (#3147)
   for (const [feld, fehler] of [
-    ["Einrichtungscode", /Gib den Einrichtungscode ein\.$/],
+    ["Einrichtungscode", /^Gib den Einrichtungscode ein\. Den Code hat, wer Haben installiert hat\./],
     ["Name", /^Gib deinen Namen ein\.$/],
     ["E-Mail", /^Gib deine E-Mail-Adresse ein\.$/],
-    ["Passwort", /^Mindestens 12 Zeichen Gib ein Passwort ein\.$/],
+    ["Passwort", /^Gib ein Passwort ein\. Mindestens 12 Zeichen$/],
   ] as const) {
     await expect(page.getByLabel(feld, { exact: true }), feld).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByLabel(feld, { exact: true }), feld).toHaveAccessibleDescription(fehler);
@@ -53,7 +54,7 @@ test("Ersteinrichtung leer abgeschickt: Fehler an jedem Feld statt der Blase des
   await page.getByRole("button", { name: "Konto anlegen" }).click();
   await expect(page.getByLabel("E-Mail")).toBeFocused();
   await expect(page.getByLabel("E-Mail")).toHaveAccessibleDescription(/gültige E-Mail-Adresse/);
-  await expect(page.getByLabel("Passwort")).toHaveAccessibleDescription(/Das Passwort braucht mindestens 12 Zeichen\.$/);
+  await expect(page.getByLabel("Passwort")).toHaveAccessibleDescription(/^Das Passwort braucht mindestens 12 Zeichen\. Mindestens 12 Zeichen$/);
   await expect(page).toHaveURL(/\/setup$/);
 });
 

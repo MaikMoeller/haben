@@ -11,6 +11,7 @@ import { FormDialog } from "../FormDialog.tsx";
 import { Status } from "../Status.tsx";
 import { DatumFeld } from "../DatumFeld.tsx";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
+import { NewTabLink } from "../NewTabLink.tsx";
 
 export interface VermerkStandDaten {
   vermerke: { id: string; datum: string; notiz: string; protokollDateiname: string | null; protokollGroesse: number | null; geaendert: boolean }[];
@@ -114,9 +115,7 @@ function VermerkZeile({ v, titel }: { v: VermerkStandDaten["vermerke"][number]; 
         {v.protokollDateiname && (
           <>
             {" · "}
-            <a href={`/api/sv-protokoll/${v.id}`} target="_blank" rel="noreferrer">
-              Protokoll {v.protokollDateiname}
-            </a>
+            <NewTabLink href={`/api/sv-protokoll/${v.id}`}>Protokoll {v.protokollDateiname}</NewTabLink>
             {v.protokollGroesse !== null && <span className="small muted"> ({formatSize(v.protokollGroesse)})</span>}
           </>
         )}

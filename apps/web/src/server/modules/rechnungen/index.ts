@@ -115,7 +115,7 @@ export { finalizeInvoice, finalizeIssues } from "./invoice-finalize.ts";
 export { finalizeExternalDraft, type ExternalFinalizeResult, type Versand } from "./external-finalize.ts";
 export { contactNumbering, numbering, setNextNumber } from "./invoice-numbering.ts";
 export { getInvoice, invoiceSummary, listInvoices, type Invoice, type InvoiceLine, type InvoiceListStatus } from "./invoices.ts";
-export { confirmationPdf, deliveryNotePdf, OrderDocumentError } from "./order-documents.ts";
+export { confirmationPdf, OrderDocumentError } from "./order-documents.ts";
 export { DeliveryNoteError, DeliveryNoteLockedError } from "./delivery-note-error.ts";
 export { cancelDeliveryNote, correctDeliveryNote } from "./delivery-note-changes.ts";
 export {
@@ -136,10 +136,11 @@ export {
   getDeliveryNotes,
   listDeliveryNoteIds,
   listDeliveryNotes,
-  listFinalDeliveryNotes,
 } from "./delivery-notes-read.ts";
-export { deliveryNoteCount, listAllDeliveryNotes, stornoUndErsatz } from "./delivery-notes-list.ts";
-export { freeDeliveryNoteDraftSchema, type FreeDeliveryNoteDraftInput } from "./delivery-notes-frei.ts";
+export { deliveryNoteCount, listAllDeliveryNotes, listFinalDeliveryNotes, cancellationsAndReplacements } from "./delivery-notes-list.ts";
+export { deliveryNoteNumberNeedsCustomer } from "./delivery-note-number.ts";
+export { createInvoiceDeliveryNoteDraft, freeDeliveryNoteDraftSchema, type FreeDeliveryNoteDraftInput } from "./delivery-notes-free.ts";
+export { deliveryNotePreview, deliveryNotePreviewSchema } from "./delivery-note-preview.ts";
 export { DocumentPreviewError, documentPreview, documentPreviewSchema, type DocumentPreview, type DocumentPreviewInput } from "./document-preview.ts";
 export { DraftPdfError, invoiceDraftPdf, quoteDraftPdf, timesheetDraftPdf } from "./draft-pdf.ts";
 export { QuoteChoiceError } from "./quote-choices.ts";
@@ -152,6 +153,8 @@ export { QuoteError } from "./quote-error.ts";
 export { findQuoteIdByReference, getQuote, listQuotes, quoteStatus, type QuoteListStatus } from "./quotes-read.ts";
 export { copyQuote, finalizeQuote, loadQuotePdf, quoteIssues, quoteToInvoice } from "./quotes.ts";
 export { LineDetailError } from "./quote-line-details.ts";
+export { ConfirmationInvoiceError, confirmationToInvoice, invoicedByPosition, quoteBilledProblem } from "./confirmation-invoice.ts";
+export { confirmationInvoiceOfQuote } from "./quote-billing.ts";
 export { searchInvoices, searchQuotes, searchRechnungen, type DeliveryNoteHit, type InvoiceHit, type QuoteHit, type RecurringInvoiceHit } from "./search.ts";
 export { invoiceIdsByText, quoteIdsByText } from "./search-volltext.ts";
 export {
@@ -199,3 +202,5 @@ export { eindeutigeFremdrechnung } from "./fremdrechnung-eindeutig-datei.ts";
 export { layoutMuster, type LayoutMuster } from "./layout-muster.ts";
 export { foreignDeliveryCheck, type ForeignDeliveryKind } from "./fremdrechnung-einlieferung.ts";
 export { nummernformateUebernehmen, standardanhaengeUebernehmen } from "./uebernahme.ts";
+
+export { legacyAdvanceOpening } from "./advance-transition-opening.ts";

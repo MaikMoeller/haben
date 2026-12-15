@@ -1,5 +1,14 @@
 import { effectiveAmount, effectiveContactName, effectiveTaxes, legacyTakeoverCutoff, TakeoverError } from "../auswertungen/index.ts";
-import { addDays, openingDocumentPosting, openingInvoicePosting, saetzeOhneVorsteuerabzug, type TakeoverCutoff, type TaxTreatment } from "@haben/core";
+import {
+  addDays,
+  type ExpenseCategory,
+  kleinunternehmerAm,
+  kleinunternehmerBeimBezug,
+  openingDocumentPosting,
+  openingInvoicePosting,
+  type TakeoverCutoff,
+  type TaxTreatment,
+} from "@haben/core";
 import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { loadSevdeskAccountCategories, sevdeskExpenseCategory, sevdeskPositionAccountsOf } from "./sevdesk-kategorie.ts";
@@ -7,9 +16,11 @@ import { openBooks, post, stapelOpeningCovering } from "../buchhaltung/index.ts"
 import { db, schema, type Tx } from "../../db/index.ts";
 import { createTakenOverInvoice, invoicePostingMode, rebuildInvoiceLines } from "../rechnungen/index.ts";
 import { loadFile } from "../../storage.ts";
-import { schreibePositionenAusBeleg } from "../belege/index.ts";
+import { schreibePositionenAusBeleg, wirksameVorsteuer } from "../belege/index.ts";
+import { kleinunternehmerStand } from "../stammdaten/index.ts";
 import { importedTaxTreatment } from "./legacy-import-tax.ts";
 import { referencedInvoice } from "./legacy-gutschrift-bezug.ts";
+import { belegterLeistungszeitraum } from "./legacy-leistung.ts";
 import { sourceLabel } from "./legacy-open-gruende.ts";
 import { categoryFor } from "./legacy-kategorie.ts";
 import type { OpenLegacyItem } from "./legacy-open.ts";
@@ -140,6 +151,13 @@ async function contactFor(tx: Tx, voucher: LegacyVoucher) {
   };
 }
 
+/** Nummer einer Rechnung ohne Nummer im Original, aus der Kennung im Quellprogramm */
+function fallbackNumber(voucher: LegacyVoucher): string {
+  if (voucher.source === "sevdesk") return `SD-${voucher.lexofficeId.split("/").pop()}`;
+  if (voucher.source === "fastbill") return `FB-${voucher.lexofficeId.split("/").pop()}`;
+  return `LX-${voucher.lexofficeId.slice(0, 8)}`;
+}
+
 async function takeOverInvoice(
   actor: string,
   voucher: LegacyVoucher,
@@ -179,13 +197,7 @@ async function takeOverInvoice(
     const dueDate = voucher.dueDate ?? (gutschrift ? voucher.date : addDays(voucher.date, 14));
     const bezug = gutschrift ? await referencedInvoice(tx, voucher) : null;
     const term = Math.max(0, Math.min(365, Math.round((Date.parse(dueDate) - Date.parse(voucher.date)) / 86_400_000)));
-    const number =
-      voucher.number ||
-      (voucher.source === "sevdesk"
-        ? `SD-${voucher.lexofficeId.split("/").pop()}`
-        : voucher.source === "fastbill"
-          ? `FB-${voucher.lexofficeId.split("/").pop()}`
-          : `LX-${voucher.lexofficeId.slice(0, 8)}`);
+    const number = voucher.number || fallbackNumber(voucher);
     const invoice = await createTakenOverInvoice(
       tx,
       {
@@ -228,6 +240,83 @@ async function takeOverInvoice(
   });
 }
 
+/**
+ * Notiz am übernommenen Beleg. Annahme wie im Abgleich mit dem Altprogramm (legacyVatByMonth): Es meldet die Vorsteuer und
+ * ihre Minderung durch eine Gutschrift mit dem Belegdatum, auch wenn sie nach § 17 Abs. 1 Satz 8 UStG bei schon Bezahltem erst
+ * mit der Rückzahlung fällig wäre. Ohne „erstattet bereits Bezahltes“ verschiebt die Erstattung in Haben deshalb nichts. Ohne
+ * Vorsteuerabzug gibt es keine angemeldete Vorsteuer, auf die die Notiz verweisen könnte (`vorsteuerMeldung`).
+ */
+function documentNote(voucher: LegacyVoucher, meldung: VorsteuerMeldung): string {
+  const herkunft = sourceLabel(voucher.source);
+  const gutschrift = voucher.gross < 0;
+  const uebernommen = gutschrift ? `Gutschrift aus ${herkunft} übernommen` : `Aus ${herkunft} übernommen`;
+  const steuer = gutschrift ? "die Minderung der Vorsteuer" : "die Vorsteuer";
+  if (meldung === "angemeldet") return `${uebernommen}; ${steuer} ist dort schon angemeldet.`;
+  if (meldung === "keine") return `${uebernommen}.`;
+  if (meldung === "berichtigen") {
+    return `${uebernommen}; ${steuer} ist dort angemeldet (Regelbesteuerung am Belegdatum), am Tag der Leistung warst du aber Kleinunternehmer: nimm sie mit einer berichtigten Voranmeldung zurück.`;
+  }
+  // Abziehbar, sobald Leistung und Rechnung vorliegen (Abschn. 15.2 Abs. 2 Satz 6 UStAE). Die Minderung gehört in den Zeitraum der
+  // Gutschrift (§ 17 Abs. 1 Satz 7 UStG), aber nicht vor den Abzug, den sie mindert: Bei einer Leistung nach der Gutschrift, also
+  // nach dem Wechsel zur Regelbesteuerung, gab es im Zeitraum der Gutschrift noch keine Vorsteuer (§ 17 Abs. 1 Satz 2 UStG).
+  // „Zeit“ statt „Monat“: Wer vierteljährlich anmeldet, trägt für das Quartal nach (Abschn. 15.3 Abs. 1 Satz 2 UStAE).
+  const nachtragen = gutschrift
+    ? "trage sie für die Zeit der Gutschrift nach, bei einer Leistung danach für die Zeit der Leistung"
+    : "trage sie für die Zeit nach, in der du Leistung und Rechnung beide hattest, bei Zahlung nach dem Wechsel, aber vor der Leistung, für die Zeit der Zahlung";
+  return `${uebernommen}; ${steuer} ist dort nicht angemeldet (Kleinunternehmer am Belegdatum), ${nachtragen}.`;
+}
+
+type VorsteuerMeldung = "angemeldet" | "nachtragen" | "berichtigen" | "keine";
+
+type Vorsteuer = ReturnType<typeof wirksameVorsteuer>;
+
+/** Ein abziehbarer Satz mit ausgewiesener Steuer; bei 0 % gibt es nichts nachzutragen oder zu berichtigen */
+const ausgewiesen = (vorsteuer: Vorsteuer) => vorsteuer.wirksameBetraege.some((a) => a.vorsteuerAnteil > 0 && a.tax !== 0);
+
+/**
+ * Was das Altprogramm von der Vorsteuer gemeldet hat, verglichen mit dem, was Haben abzieht: Das Altprogramm nahm den
+ * Kleinunternehmer-Stand am Belegdatum, Haben den am Tag der Leistung (#3124). Liegt dazwischen der Wechsel zur
+ * Regelbesteuerung, fehlt die Vorsteuer dort; abziehbar ist sie, sobald Leistung und Rechnung vorliegen, bei Zahlung nach dem
+ * Wechsel, aber vor der Leistung, im Monat der Zahlung (Abschn. 15.1 Abs. 5 Satz 1 Nr. 1, 15.2 Abs. 2 Satz 6, 15.3 Abs. 1 Satz 2
+ * UStAE); für eine Zahlung vor dem Wechsel gilt nur § 15a UStG (Abschn. 15.3 Abs. 2 UStAE). Ebenso beim Wechsel zum
+ * Kleinunternehmer mit der Leistung davor und der Rechnung danach. War die Firma am Belegdatum regelbesteuert und am Tag der
+ * Leistung Kleinunternehmer, in welcher Richtung auch immer, ist sie dort angemeldet, aber nicht abziehbar (`vorsteuerDerUebernahme`).
+ */
+function vorsteuerMeldung(amBelegdatum: Vorsteuer, amLeistungstag: Vorsteuer): VorsteuerMeldung {
+  if (amLeistungstag.vorsteuerAbzug) {
+    if (amBelegdatum.vorsteuerAbzug) return "angemeldet";
+    return ausgewiesen(amLeistungstag) ? "nachtragen" : "keine";
+  }
+  return ausgewiesen(amBelegdatum) ? "berichtigen" : "keine";
+}
+
+/**
+ * Abziehbarer Anteil wie beim Buchen (wirksameVorsteuer): Kleinunternehmer (§ 19 Abs. 1 Satz 1 mit § 15 Abs. 2 Satz 1 Nr. 1
+ * UStG) und „ohne Vorsteuerabzug“ ziehen nichts ab (#3113), nicht abziehbare Geschenke nie (§ 15 Abs. 1a UStG, #2474). Sonst
+ * zählte die Zahlung die Steuer als gezahlte Vorsteuer statt brutto in der Kategorie bzw. in der Spalte „nicht abziehbar“.
+ * Kleinunternehmer nach dem Stand am Tag der Leistung, nicht beim Übernehmen (kleinunternehmerBeimBezug, #3124); „ohne
+ * Vorsteuerabzug“ hat keinen Verlauf und gilt wie heute.
+ */
+async function vorsteuerDerUebernahme(
+  tx: Tx,
+  company: Awaited<ReturnType<typeof openBooks>>,
+  voucher: LegacyVoucher,
+  amounts: { taxRate: number; net: number; tax: number }[],
+  category: ExpenseCategory,
+) {
+  const { serviceFrom, serviceTo } = belegterLeistungszeitraum(voucher);
+  const stand = await kleinunternehmerStand(tx);
+  const vorsteuerBei = (kleinunternehmer: boolean) =>
+    wirksameVorsteuer(
+      { ...company, kleinunternehmer },
+      { vorsteuerAnteil: null },
+      amounts,
+      amounts.map((a) => ({ category, taxRate: a.taxRate })),
+    );
+  const vorsteuer = vorsteuerBei(kleinunternehmerBeimBezug(stand, { belegdatum: voucher.date, leistungVon: serviceFrom, leistungBis: serviceTo }));
+  return { ...vorsteuer, meldung: vorsteuerMeldung(vorsteuerBei(kleinunternehmerAm(stand, voucher.date)), vorsteuer) };
+}
+
 async function takeOverDocument(
   actor: string,
   voucher: LegacyVoucher,
@@ -247,6 +336,8 @@ async function takeOverDocument(
     const company = await openBooks(tx);
     const [existing] = await tx.select({ id: schema.documents.id }).from(schema.documents).where(eq(schema.documents.sha256, file.sha256));
     if (existing) throw new TakeoverError("Die Datei liegt in Haben schon als Beleg; bitte dort bezahlen.");
+    const amounts = voucher.taxes.map((t) => ({ taxRate: t.rate, net: t.net, tax: t.tax }));
+    const { vorsteuerAbzug, vorsteuerAnteil, wirksameBetraege, meldung } = await vorsteuerDerUebernahme(tx, company, voucher, amounts, category);
     const now = new Date();
     const [doc] = await tx
       .insert(schema.documents)
@@ -261,25 +352,17 @@ async function takeOverDocument(
         documentDate: voucher.date,
         dueDate: voucher.dueDate,
         payment: "bank",
-        // Annahme wie im Abgleich mit dem Altprogramm (legacyVatByMonth): Es meldet die Vorsteuer und ihre Minderung durch eine
-        // Gutschrift mit dem Belegdatum, auch wenn sie nach § 17 Abs. 1 Satz 8 UStG bei schon Bezahltem erst mit der Rückzahlung
-        // fällig wäre. Ohne „erstattet bereits Bezahltes“ verschiebt die Erstattung in Haben deshalb nichts
-        note:
-          voucher.gross < 0
-            ? `Gutschrift aus ${sourceLabel(voucher.source)} übernommen; die Minderung der Vorsteuer ist dort schon angemeldet.`
-            : `Aus ${sourceLabel(voucher.source)} übernommen; die Vorsteuer ist dort schon angemeldet.`,
+        note: documentNote(voucher, meldung),
         net: voucher.net,
         tax: voucher.tax,
         gross: voucher.gross,
+        vorsteuerAbzug,
+        vorsteuerAnteil,
         lexofficeVoucherId: voucher.id,
       })
       .returning({ id: schema.documents.id });
     const id = doc!.id;
-    const amounts = voucher.taxes.map((t) => ({ taxRate: t.rate, net: t.net, tax: t.tax }));
-    // Nicht abziehbare Geschenke ohne Vorsteuer (§ 15 Abs. 1a UStG, #2474), wie beim Buchen (wirksameVorsteuer): Sonst zählte
-    // die Zahlung die Steuer als gezahlte Vorsteuer statt brutto in die Spalte „nicht abziehbar“
-    const ohneAbzug = saetzeOhneVorsteuerabzug(amounts.map((a) => ({ category, taxRate: a.taxRate })));
-    await tx.insert(schema.documentAmounts).values(amounts.map((a) => ({ documentId: id, ...a, ...(ohneAbzug.has(a.taxRate) ? { vorsteuerAnteil: 0 } : {}) })));
+    await tx.insert(schema.documentAmounts).values(wirksameBetraege.map((a) => ({ documentId: id, ...a })));
     // Die Kategorie als Position je Satz (#1975); gesperrt wird erst unten, mit der Buchung
     await schreibePositionenAusBeleg(tx, id, { category, ownAccountId: null, privateShare: 0, fremd: false }, amounts);
     if (!covering)

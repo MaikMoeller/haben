@@ -1,5 +1,6 @@
 import { leistungsdatum, TAX_TREATMENTS, type TaxTreatment } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 /** Hinweise im Rechnungseditor (#1253): Klartext zuerst, Paragraf daneben; nur Anzeige, sie ändern nichts an Buchung oder Steuer */
 
@@ -117,9 +118,7 @@ function MitVorauszahlungLink({ text }: { text: string }) {
   return (
     <>
       {vor}
-      <a href={ADVANCE_DOCS} target="_blank" rel="noreferrer">
-        Vorauszahlung
-      </a>
+      <NewTabLink href={ADVANCE_DOCS}>Vorauszahlung</NewTabLink>
       {nach}
     </>
   );
@@ -134,10 +133,7 @@ export function ForeignCurrencyHint({ currencyCode, rateInfo, quote = false }: {
     return (
       <span id="invoice-currency-hint" className="small" style={{ gridColumn: "1 / -1" }}>
         Beträge in {currencyCode || "der Fremdwährung"}. Ein Angebot trägt keinen Kurs: Den Kurs bekommt die Rechnung daraus nach dem Monat der Leistung. Ein
-        Zahlungsplan mit Abschlägen geht nur ohne deutsche Umsatzsteuer.{" "}
-        <a href={QUOTE_CURRENCY_DOCS} target="_blank" rel="noreferrer">
-          Angebote in Fremdwährung
-        </a>
+        Zahlungsplan mit Abschlägen geht nur ohne deutsche Umsatzsteuer. <NewTabLink href={QUOTE_CURRENCY_DOCS}>Angebote in Fremdwährung</NewTabLink>
       </span>
     );
   }
@@ -146,9 +142,7 @@ export function ForeignCurrencyHint({ currencyCode, rateInfo, quote = false }: {
       {rateInfo && <strong>{rateInfo}. </strong>}
       Beträge in {currencyCode || "der Fremdwährung"}, die Umsatzsteuer zusätzlich in Euro. Gebucht wird in Euro; leerer Kurs = Umsatzsteuer-Umrechnungskurs des
       Leistungsmonats, sobald veröffentlicht. Kein GiroCode, keine Mahnung; Abschläge nur ohne deutsche Steuer oder als Teilleistung.{" "}
-      <a href={FOREIGN_CURRENCY_DOCS} target="_blank" rel="noreferrer">
-        Rechnungen in Fremdwährung
-      </a>
+      <NewTabLink href={FOREIGN_CURRENCY_DOCS}>Rechnungen in Fremdwährung</NewTabLink>
     </span>
   );
 }

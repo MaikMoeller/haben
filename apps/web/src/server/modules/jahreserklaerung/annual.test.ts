@@ -355,6 +355,8 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
       kz48Gesperrt: [] as { quelle: string; text: string; betrag: number; grund: "nummer" | "hilfsumsatz" }[],
       missingMonths: [] as number[],
       lastFilingPeriod: null,
+      berichtigung15a: null as Awaited<ReturnType<typeof ustErklaerung.ustYear>>["berichtigung15a"],
+      kz64Voranmeldungen: 0,
     };
     expect(
       ustErklaerung
@@ -398,6 +400,28 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
     expect(ustErklaerung.ustIssues(false, basis, 2025).some((i) => /Nullerklärung/.test(i.text))).toBe(true);
     // Der Vermerk „außerhalb abgegeben“ unterdrückt die Nullerklärungs-Meldung auch mit unserer Prüfung
     expect(ustErklaerung.ustIssues(false, basis, 2025, { vermerkt: true }).some((i) => /Nullerklärung/.test(i.text))).toBe(false);
+
+    // In die Erklärung gehören alle Berichtigungen nach § 15a des Jahres, auch die aus den Voranmeldungen (§ 18 Abs. 3 UStG, #3144)
+    const hinweis15a = (data: Partial<typeof basis>, vermerkt = false) =>
+      ustErklaerung.ustIssues(false, { ...basis, ...data }, 2025, { vermerkt }).find((i) => /§ 15a/.test(i.text));
+    expect(hinweis15a({ kz64Voranmeldungen: -22_250_00 })?.tone).toBe("hinweis");
+    // In Worten statt mit Vorzeichen: Die Erklärung kennt kein Minus für zurückzuzahlende Vorsteuer (design-pruefen)
+    expect(hinweis15a({ kz64Voranmeldungen: -22_250_00 })?.text.replace(/\s/g, " ")).toContain("zusammen 22.250,00 € zurückzuzahlen");
+    expect(hinweis15a({})).toBeUndefined();
+    expect(hinweis15a({ kz64Voranmeldungen: -22_250_00 }, true)).toBeUndefined();
+    const eingetragen = {
+      grundstueckeAbziehbar: 0,
+      grundstueckeZurueck: 22_250_00,
+      andereAbziehbar: 0,
+      andereZurueck: 0,
+      einmaligAbziehbar: 0,
+      einmaligZurueck: 0,
+      gruende: ["vermietung" as const],
+      begruendung: null,
+      notiz: "Berechnung der Steuerberatung",
+      geaendertAm: new Date(),
+    };
+    expect(hinweis15a({ kz64Voranmeldungen: -22_250_00, berichtigung15a: eingetragen })).toBeUndefined();
   });
 
   it.each([
@@ -565,7 +589,7 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
     expect(euer.figures).toMatchObject({
       steuerpflichtig: 400_000,
       vereinnahmteUst: 76_000 + 12 * 8_953,
-      privateKfz: 12 * 14_725,
+      privateKfz: 12 * 14_700,
       telekommunikation: 3857,
       arbeitsmittel: 1000,
       uebrige: 990,
@@ -573,7 +597,7 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
       vorsteuer: 923,
       gezahlteUst: 50_000,
       // Privatüberweisung, Privatnutzung mit Umsatzsteuer; Einlage: privat bezahlter Beleg
-      entnahmen: 300_000 + 12 * (14_725 + 8_953),
+      entnahmen: 300_000 + 12 * (14_700 + 8_953),
       einlagen: 1_190,
     });
     expect(euer.anlagen).toEqual([
@@ -594,7 +618,7 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
 
     // Wechsel auf SKR04 zum neuen Jahr: Entnahmen und Einlagen des Vorjahres zählen in dessen Kontenrahmen weiter
     await sql`update company set kontenrahmen = 'SKR04'`;
-    expect((await annual.euerYear(2025)).figures).toMatchObject({ entnahmen: 300_000 + 12 * (14_725 + 8_953), einlagen: 1_190 });
+    expect((await annual.euerYear(2025)).figures).toMatchObject({ entnahmen: 300_000 + 12 * (14_700 + 8_953), einlagen: 1_190 });
     await sql`update company set kontenrahmen = 'SKR03'`;
 
     await sql`update company set einkunftsart = null`;

@@ -1,6 +1,6 @@
 import type { Cents } from "@haben/core";
 import { escapeXml } from "../xml.ts";
-import { type EbilanzTaxonomie, ebilanzPositionen, istRechnerischVerknuepft } from "./taxonomie.ts";
+import { type EbilanzTaxonomie, ebilanzAllePositionen, istRechnerischVerknuepft } from "./taxonomie.ts";
 
 /*
  * Kontennachweis zu Bilanz und GuV (§ 5b Abs. 1 EStG i. d. F. des JStG 2024, für Wirtschaftsjahre ab 2025): je Position
@@ -41,7 +41,7 @@ const istBilanzOderGuV = (position: string) => position.startsWith("bs.") || pos
 
 /** Positionen von Bilanz und GuV, die nach Tz. B.12.1 einen Kontennachweis brauchen */
 export function nachweisPositionen(summen: ReadonlyMap<string, Cents>, version: EbilanzTaxonomie): string[] {
-  const positionen = ebilanzPositionen(version);
+  const positionen = ebilanzAllePositionen(version);
   const mitUnterposition = new Set<string>();
   for (const name of summen.keys()) {
     const parent = positionen[name]?.[1];

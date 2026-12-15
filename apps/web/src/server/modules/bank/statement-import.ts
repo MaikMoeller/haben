@@ -80,12 +80,14 @@ export async function storeStatement(
   const stichtag = stichtagModus === "ueberspringen" ? await stichtagAmKonto(tx, account.id) : null;
   const teil = stichtag ? dateiVorAbruf(original, stichtag) : null;
   const vorAbruf = teil?.statement ?? original;
-  // Nur Dateien: Ein Abruf beginnt ohnehin nach dem letzten Umsatz des Kontos (syncStart)
-  const letzterEintrag = stichtagModus ? await letzterEintragVonHand(tx, account.id) : null;
+  // Jede Quelle (Datei, Abruf, Amazon, Store-Bericht) beginnt nach dem letzten Umsatz von Hand (#2914). Die Auszahlung eines
+  // Stores ist keine Quelle: Haben legt sie selbst zu einem Bankeingang an, auch wenn danach schon von Hand eingetragen ist.
+  const letzterEintrag = eingang.format === "store-payout" ? null : await letzterEintragVonHand(tx, account.id);
   const handTeil = letzterEintrag ? dateiNachVonHand(vorAbruf, letzterEintrag) : null;
   const statement = handTeil?.statement ?? vorAbruf;
   const ausgelassen = { abrufAusgelassen: teil?.abrufAusgelassen, vonHandAusgelassen: handTeil?.vonHandAusgelassen };
-  if ((teil || handTeil) && !statement.transactions.length) {
+  // Eine Amazon-Abrechnung ohne neue Zeilen bekommt trotzdem ihren Import und ihr Protokoll, sonst lädt der Abruf sie immer wieder
+  if ((teil || handTeil) && !statement.transactions.length && statement.format !== "amazon-settlement") {
     return { accountId: account.id, accountName: account.name, added: 0, skipped: 0, warnings: statement.warnings, gap: null, quelle: null, ...ausgelassen };
   }
   const continuity = await statementContinuity(tx, account.id, statement);

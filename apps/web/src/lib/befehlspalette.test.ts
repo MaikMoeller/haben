@@ -7,6 +7,7 @@ describe("Befehlspalette-Ergebnisse (#617)", () => {
   const seiten = sichtbareNavSeiten({
     inhaber: true,
     gesellschaft: false,
+    bilanz: false,
     hatMitarbeiter: true,
     eigeneSeiten: [],
   });

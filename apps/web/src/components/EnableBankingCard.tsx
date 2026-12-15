@@ -10,6 +10,7 @@ import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { EinklappKarte } from "./EinklappKarte.tsx";
 import { Field } from "./Field.tsx";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 type Data = Awaited<ReturnType<typeof getEnableBankingSettings>>;
 
@@ -60,20 +61,12 @@ export function EnableBankingCard({ data }: { data: Data }) {
         hilfeName="Was ist der automatische Kontoabruf?"
         hilfe={
           <>
-            Mit einer Anwendung bei{" "}
-            <a href="https://enablebanking.com" target="_blank" rel="noreferrer">
-              Enable Banking
-            </a>{" "}
-            holt Haben die Umsätze täglich selbst. Lege dort im Kontrollzentrum unter „API applications“ eine Anwendung an, trage als Redirect URL{" "}
-            <code>{data.callbackUrl}</code> ein und lass den Schlüssel im Browser erzeugen. Die heruntergeladene .pem-Datei lädst du hier hoch; sie liegt
-            verschlüsselt in der Datenbank.{" "}
-            <a
-              href="https://github.com/Speicherstadt/haben/blob/main/docs/installation-anbindungen.md#kontoabruf-enable-banking"
-              target="_blank"
-              rel="noreferrer"
-            >
+            Mit einer Anwendung bei <NewTabLink href="https://enablebanking.com">Enable Banking</NewTabLink> holt Haben die Umsätze täglich selbst. Lege dort im
+            Kontrollzentrum unter „API applications“ eine Anwendung an, trage als Redirect URL <code>{data.callbackUrl}</code> ein und lass den Schlüssel im
+            Browser erzeugen. Die heruntergeladene .pem-Datei lädst du hier hoch; sie liegt verschlüsselt in der Datenbank.{" "}
+            <NewTabLink href="https://github.com/Speicherstadt/haben/blob/main/docs/installation-anbindungen.md#kontoabruf-enable-banking">
               Anleitung
-            </a>
+            </NewTabLink>
           </>
         }
       >

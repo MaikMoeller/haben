@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { firstLink, SESSION, YEAR } from "./daten.ts";
+import { kopfAktion } from "./dauerbeleg.ts";
 import { enterFreeText, kundeWaehlen, neuenKontaktOeffnen } from "./einrichtung.ts";
 import { HANDY, kopfUnterkante, LAPTOP, leisteOberkante, sichtbar, statusBleibtSichtbar, zumEnde } from "./kopfzeile.ts";
 import { bezeichnungFeld } from "./positionen.ts";
@@ -391,9 +392,9 @@ for (const [geraet, viewport] of [
     await page.setViewportSize(viewport);
     await gehe(page, pfad as string);
     await zumEnde(page);
-    // Der Klick fragt nur nach, geschrieben wird nichts
-    await page.locator(".main > .page-head").getByRole("button", { name: "Beenden" }).click();
-    await expect(page.getByRole("dialog").getByRole("button", { name: "Beenden" })).toBeVisible();
+    // „Beenden“ steht im ⋯ (im Kopf, am Handy in der Leiste unten); der Klick fragt nur nach, geschrieben wird nichts
+    await kopfAktion(page, "Beenden");
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Beenden", exact: true })).toBeVisible();
     await sichtbar(page.getByRole("dialog").getByText("Beenden ist endgültig"));
   });
 }

@@ -15,6 +15,7 @@ import { Field } from "./Field.tsx";
 import { FilePicker } from "./FilePicker.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 export interface LayoutRow {
   id: string;
@@ -97,9 +98,9 @@ export function LayoutsCard({
         </p>
         <div className="actions" style={{ flexWrap: "wrap" }}>
           <EingebauteLayouts design={design} />
-          <a className="btn btn-sm" href={LAYOUTS_DOCS} target="_blank" rel="noreferrer">
+          <NewTabLink className="btn btn-sm" href={LAYOUTS_DOCS}>
             Dokumentation
-          </a>
+          </NewTabLink>
           <a className="btn btn-sm" href={`${DOWNLOAD}?datei=anleitung`} download>
             Anleitung für KI-Agenten
           </a>

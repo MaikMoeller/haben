@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAction } from "../../lib/use-action.ts";
 import { Field } from "../Field.tsx";
 import { NoticeBanner } from "../NoticeBanner.tsx";
+import { NewTabLink } from "../NewTabLink.tsx";
 
 /**
  * „Skript kopieren“ für ein Browser-Skript aus public/: lädt das Skript, setzt an der Marke die Daten von Haben ein (`data`,
@@ -32,9 +33,9 @@ export function ScriptCopy({ url, marker, data, manualLabel }: { url: string; ma
         <button type="button" className="btn" onClick={() => void copyScript()} disabled={action.busy}>
           {copied ? "Kopiert" : "Skript kopieren"}
         </button>
-        <a className="btn" href={url} target="_blank" rel="noreferrer">
+        <NewTabLink className="btn" href={url}>
           Skript ansehen
-        </a>
+        </NewTabLink>
       </div>
       {manual && (
         <Field label={manualLabel}>

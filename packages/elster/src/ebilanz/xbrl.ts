@@ -1,6 +1,7 @@
+import { gcdFacts } from "./gcd.ts";
 import type { AnlagenspiegelZeile, Cents, EbilanzZuordnung } from "@haben/core";
 import { splitStrasse } from "../nachricht.ts";
-import { elsterXml, escapeXml } from "../xml.ts";
+import { elsterXml } from "../xml.ts";
 import { type EbilanzKontensaldo, kontennachweis, kontennachweisXml } from "./kontennachweis.ts";
 import { EbilanzError, type EbilanzTaxonomie, ebilanzPositionen, ebilanzSaldoSeite, ebilanzSummen, ebilanzTaxonomieDatum } from "./taxonomie.ts";
 
@@ -16,6 +17,8 @@ import { EbilanzError, type EbilanzTaxonomie, ebilanzPositionen, ebilanzSaldoSei
  */
 
 export interface EbilanzInput {
+  rechtsform?: "gmbh" | "ug" | "einzelunternehmen" | "ek";
+  einkunftsart?: "gewerbe" | "selbstaendig";
   /** Wirtschaftsjahr = Kalenderjahr */
   year: number;
   /** Taxonomie nach dem Wirtschaftsjahr, ebilanzTaxonomie() */
@@ -43,12 +46,21 @@ export interface EbilanzInput {
  * seinem Gegenwert. Das Jahresergebnis der GuV steht als Jahresüberschuss/-fehlbetrag im Eigenkapital, weil Haben es
  * nicht auf ein Konto abschließt.
  */
-export function ebilanzWerte(zuordnung: readonly EbilanzZuordnung[], version: EbilanzTaxonomie): Record<string, Cents> {
+export function ebilanzWerte(zuordnung: readonly EbilanzZuordnung[], version: EbilanzTaxonomie, einzelunternehmen = false): Record<string, Cents> {
   const werte: Record<string, Cents> = {};
   for (const { position, betrag } of ebilanzKontensalden(zuordnung, () => "", version)) werte[position] = (werte[position] ?? 0) + betrag;
   const guv = Object.fromEntries(Object.entries(werte).filter(([name]) => name.startsWith("is.")));
   const ergebnis = ebilanzSummen(guv, version).get("is.netIncome") ?? 0;
-  if (ergebnis !== 0) werte["bs.eqLiab.equity.netIncome"] = (werte["bs.eqLiab.equity.netIncome"] ?? 0) + ergebnis;
+  const ergebnisPosition = einzelunternehmen ? "bs.eqLiab.equity.subscribed.privateAccountSP.netIncome" : "bs.eqLiab.equity.netIncome";
+  if (ergebnis !== 0) werte[ergebnisPosition] = (werte[ergebnisPosition] ?? 0) + ergebnis;
+  if (einzelunternehmen && (ebilanzSummen(werte, version).get("bs.eqLiab.equity.subscribed.privateAccountSP") ?? 0) < 0) {
+    // Taxonomie 6.9/6.10: nicht durch Vermögenseinlagen gedeckter Verlustanteil des Einzelunternehmers auf der Aktivseite.
+    for (const [position, betrag] of Object.entries(werte)) {
+      if (!position.startsWith("bs.eqLiab.equity.subscribed.privateAccountSP.")) continue;
+      werte[position.replace("bs.eqLiab.equity.subscribed.privateAccountSP", "bs.ass.deficitNotCoveredByCapital.privateAccountSP")] = -betrag;
+      delete werte[position];
+    }
+  }
   return werte;
 }
 
@@ -69,8 +81,8 @@ export function ebilanzKontensalden(
 const decimal = (cents: Cents) => `${cents < 0 ? "-" : ""}${Math.trunc(Math.abs(cents) / 100)}.${String(Math.abs(cents) % 100).padStart(2, "0")}`;
 
 /** Fakten von Bilanz und GuV: alle Positionen mit Wert, dazu Muss- und Summenmussfelder leer */
-function gaapFacts(summen: Map<string, Cents>, version: EbilanzTaxonomie): string[] {
-  return Object.entries(ebilanzPositionen(version))
+function gaapFacts(summen: Map<string, Cents>, version: EbilanzTaxonomie, einzelunternehmen = false): string[] {
+  return Object.entries(ebilanzPositionen(version, einzelunternehmen))
     .filter(([name, [req]]) => summen.has(name) || req === "M" || req === "S")
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, [, , , , period]]) => {
@@ -83,104 +95,16 @@ function gaapFacts(summen: Map<string, Cents>, version: EbilanzTaxonomie): strin
 }
 
 /**
- * Stammdaten (GCD-Modul): Bericht, Zeitraum, Unternehmen; Aufbau wie in den Beispielen der ERiC-Dokumentation.
- * mitKontensalden: der Berichtsteil Kontensalden (KS) ist angekündigt und belegt.
- */
-function gcdFacts(input: EbilanzInput, mitKontensalden: boolean, mitAnlagenspiegel: boolean): string[] {
-  const d = 'contextRef="D-AKTJAHR"';
-  const fact = (name: string, value?: string | null) =>
-    value === undefined
-      ? `<de-gcd:genInfo.${name} ${d}/>`
-      : value === null
-        ? `<de-gcd:genInfo.${name} ${d} xsi:nil="true"/>`
-        : `<de-gcd:genInfo.${name} ${d}>${escapeXml(value)}</de-gcd:genInfo.${name}>`;
-  const group = (name: string, inner: string[]) => [`<de-gcd:genInfo.${name}>`, ...inner, `</de-gcd:genInfo.${name}>`];
-  const y = input.year;
-  // Straße und Hausnummer getrennt, wie die Stammdaten sie verlangen; ohne Hausnummer bleibt die Angabe weg
-  const anschrift = splitStrasse(input.firma.strasse);
-  const street = anschrift?.strasse ?? input.firma.strasse.trim();
-  const houseNo = anschrift ? `${anschrift.hausnummer}${anschrift.zusatz ?? ""}` : "";
-  // Ohne KKE, SGE und SGEP: für Kapitalgesellschaften rechtsformfremd; Taxonomie 6.9 verbietet sie auch leer, ERiC prüft
-  // das ab 43.5 (Fehler 170185126, ERiC-Releasenotes 45.1, Kap. 7.1.16.1)
-  const elements = ["B", "BAL", "BVV", "EB", "EV", "GuV", "KS", "STU"] as const;
-  // Bilanz, Anlagenspiegel, GuV mit Betriebsvermögensvergleich, Kontennachweis
-  const BERICHTSTEILE = new Set<string>(["B", "BVV", "GuV", ...(mitAnlagenspiegel ? ["BAL"] : []), ...(mitKontensalden ? ["KS"] : [])]);
-  return [
-    fact("doc.id.generationDate", input.erstellt),
-    ...group("report.id.reportStatus", [fact("report.id.reportStatus.reportStatus.E")]),
-    ...group("report.id.revisionStatus", [fact(`report.id.revisionStatus.revisionStatus.${input.berichtigt ? "B" : "E"}`)]),
-    ...group(
-      "report.id.reportElement",
-      elements.map((e) => fact(`report.id.reportElement.reportElements.${e}`, BERICHTSTEILE.has(e) ? undefined : null)),
-    ),
-    // Nur 6.9 kennt die Begründung, warum der Kontennachweis fehlt (Technischer Leitfaden 6.9, Tz. B.12), als Mussfeld,
-    // mit Kontennachweis leer; 6.10 hat sie gestrichen (Änderungsnachweis zur Taxonomie 6.10, Nr. 2)
-    ...(input.taxonomie === "6.9" ? [fact("report.id.reportElement.reportElements.transmissionNotYetPossible", mitKontensalden ? null : "NoKS")] : []),
-    ...group("report.id.statementType", [fact("report.id.statementType.statementType.E")]),
-    fact("report.id.incomeStatementendswithBalProfit", "false"),
-    ...group("report.id.accountingStandard", [fact("report.id.accountingStandard.accountingStandard.AO")]),
-    // K: keine Sonderrechnungslegung (Kreditinstitute, Versicherungen, Krankenhäuser …)
-    ...group("report.id.specialAccountingStandard", [fact("report.id.specialAccountingStandard.K")]),
-    ...group("report.id.incomeStatementFormat", [fact("report.id.incomeStatementFormat.incomeStatementFormat.GKV")]),
-    ...group("report.id.consolidationRange", [fact("report.id.consolidationRange.consolidationRange.EA")]),
-    fact("report.period.fiscalYearBegin", `${y}-01-01`),
-    fact("report.period.fiscalYearEnd", `${y}-12-31`),
-    fact("report.period.balSheetClosingDate", `${y}-12-31`),
-    fact("report.period.fiscalPreviousYearBegin", `${y - 1}-01-01`),
-    fact("report.period.fiscalPreviousYearEnd", `${y - 1}-12-31`),
-    fact("report.period.balSheetClosingDatePreviousYear", `${y - 1}-12-31`),
-    fact("company.id.business", null),
-    ...group("company.id.domesticBranchOfForeignCompany", [fact("company.id.domesticBranchOfForeignCompany.other", null)]),
-    ...group("company.id.entityWithTaxablePurposeBusiness", [fact("company.id.entityWithTaxablePurposeBusiness.normal", null)]),
-    ...group("company.id.incomeClassification", [fact("company.id.incomeClassification.trade")]),
-    // Die UG (haftungsbeschränkt) ist eine GmbH (§ 5a GmbHG); die Taxonomie kennt keinen eigenen Schlüssel
-    ...group("company.id.legalStatus", [fact("company.id.legalStatus.legalStatus.GMBH")]),
-    fact("company.id.name", input.firma.name),
-    fact("company.id.location", "Firmensitz"),
-    fact("company.id.location.street", street),
-    ...(houseNo ? [fact("company.id.location.houseNo", houseNo)] : []),
-    fact("company.id.location.zipCode", input.firma.plz),
-    fact("company.id.location.city", input.firma.ort),
-    fact("company.id.location.country", "Deutschland"),
-    ...group("company.id.idNo", [
-      fact("company.id.idNo.type.companyId.ST13", input.steuernummer13),
-      fact("company.id.idNo.type.companyId.STID", null),
-      fact("company.id.idNo.type.companyId.STWID", null),
-      fact("company.id.idNo.type.companyId.BF4", input.steuernummer13.slice(0, 4)),
-    ]),
-    // Gesellschafter: Mussfeld der Stammdaten, bei Kapitalgesellschaften ohne Angaben (sie gelten Personengesellschaften).
-    // Die neuen Prüfregeln der Taxonomie 6.10 zu Steuernummer, IdNr. und W-IdNr. der Gesellschafter und zu „noch nicht
-    // vergeben“ [idNotAssigned] gelten nur für Personengesellschaften (Technischer Leitfaden 6.10, Tz. B.14.3.1.19 und
-    // B.14.3.1.20; ERiC-Releasenotes 45.1, Kap. 3.1.8.1); idNotAssigned ist kein Mussfeld und bleibt weg.
-    // Option nach § 1a KStG, Gesellschaftergruppe, laufende Nummer, Sonder- und Ergänzungsbilanz sowie die steuerliche
-    // Bilanzart fehlen: rechtsformfremd für Kapitalgesellschaften, ab ERiC 43.5 auch leer abgelehnt (siehe oben)
-    ...group("company.id.shareholder", [
-      fact("company.id.shareholder.name", null),
-      fact("company.id.shareholder.id", null),
-      fact("company.id.shareholder.taxnumber", null),
-      fact("company.id.shareholder.taxid", null),
-      fact("company.id.shareholder.WID", null),
-      ...group("company.id.shareholder.legalStatus", [fact("company.id.shareholder.legalStatus.legalStatus.NPP", null)]),
-      ...group("company.id.shareholder.ShareDivideKey", [
-        fact("company.id.shareholder.ShareDivideKey.numerator", null),
-        fact("company.id.shareholder.ShareDivideKey.denominator", null),
-      ]),
-    ]),
-    ...group("report.id.accordingTo", [
-      fact("report.id.accordingTo.name", null),
-      ...group("report.id.accordingTo.idNo", [fact("company.id.idNo.type.companyId.ST13", null), fact("company.id.idNo.type.companyId.BF4", null)]),
-      fact("report.id.accordingTo.yearEnd", null),
-    ]),
-  ];
-}
-
-/**
  * Anlagenspiegel (brutto) je Position des Anlagevermögens mit Wert, als Dimension dim_changes.nt.ass.gross der Taxonomie
  * (Rechenregel notesTableStmOfChgInFAssGross: Buchwert = Bruttowert − kumulierte AfA). Die Zeilen werden zu allen
  * übergeordneten Positionen bis bs.ass.fixAss summiert; der Buchwert je Position muss dem Bilanzwert gleichen.
  */
-function anlagenspiegel(input: Pick<EbilanzInput, "year" | "anlagen" | "taxonomie">, summen: Map<string, Cents>, entity: string): string[] {
-  const positionen = ebilanzPositionen(input.taxonomie);
+function anlagenspiegel(
+  input: Pick<EbilanzInput, "year" | "anlagen" | "taxonomie"> & Partial<Pick<EbilanzInput, "rechtsform">>,
+  summen: Map<string, Cents>,
+  entity: string,
+): string[] {
+  const positionen = ebilanzPositionen(input.taxonomie, input.rechtsform === "einzelunternehmen" || input.rechtsform === "ek");
   const groups = new Map<string, AnlagenspiegelZeile>();
   const add = (position: string, z: AnlagenspiegelZeile) => {
     const g: AnlagenspiegelZeile = groups.get(position) ?? { position, akAnfang: 0, zugaenge: 0, abgaenge: 0, afaAnfang: 0, afaJahr: 0, afaAbgaenge: 0 };
@@ -267,8 +191,14 @@ export function datenlieferant(firma: EbilanzInput["firma"]): string {
  * Prüft, was ERiC sonst erst beim Senden fände, ohne XML zu bauen: Betriebsvermögensvergleich gegen GuV, Aktiva gegen
  * Passiva, Anlagenspiegel gegen Bilanz. Gibt die Summen samt Betriebsvermögensvergleich zurück.
  */
-export function ebilanzPruefen(input: Pick<EbilanzInput, "year" | "taxonomie" | "werte" | "bvv" | "anlagen">): Map<string, Cents> {
+export function ebilanzPruefen(
+  input: Pick<EbilanzInput, "year" | "taxonomie" | "werte" | "bvv" | "anlagen"> & Partial<Pick<EbilanzInput, "rechtsform">>,
+): Map<string, Cents> {
   const bilanz = ebilanzSummen(input.werte, input.taxonomie);
+  const positionen = ebilanzPositionen(input.taxonomie, input.rechtsform === "einzelunternehmen" || input.rechtsform === "ek");
+  for (const [name, wert] of Object.entries(input.werte)) {
+    if (wert !== 0 && !positionen[name]) throw new EbilanzError(`Position ${name} ist für diese Rechtsform nicht zulässig`);
+  }
   // Betriebsvermögensvergleich: Eigenkapital zu Beginn und Ende, Ausschüttungen, Einlagen; er muss das Jahresergebnis ergeben
   const summen = ebilanzSummen(
     {
@@ -282,6 +212,9 @@ export function ebilanzPruefen(input: Pick<EbilanzInput, "year" | "taxonomie" | 
   );
   const bvv = summen.get("BVV.profitLoss") ?? 0;
   const ergebnis = summen.get("is.netIncome") ?? 0;
+  if (input.werte["fpl.netIncome"] !== undefined && input.werte["fpl.netIncome"] !== ergebnis) {
+    throw new EbilanzError("Der Ausgangsgewinn der steuerlichen Gewinnermittlung stimmt nicht mit der GuV überein");
+  }
   if (bvv !== ergebnis) {
     throw new EbilanzError(
       `Der Betriebsvermögensvergleich ergibt ${decimal(bvv)}, die GuV ${decimal(ergebnis)}; Eigenkapital, Ausschüttungen und Einlagen prüfen`,
@@ -301,10 +234,13 @@ export function ebilanzPruefen(input: Pick<EbilanzInput, "year" | "taxonomie" | 
  * sind alle Anlagen abgeschrieben oder abgegangen, stehen ihre Positionen in der Bilanz mit 0, belegt im Kontennachweis
  * mit dem Eintrag ohne Konto, weil kein Konto einen Saldo hat.
  */
-function anlagenOhneBuchwert(input: Pick<EbilanzInput, "taxonomie" | "anlagen">, summen: Map<string, Cents>): Map<string, Cents> {
+function anlagenOhneBuchwert(
+  input: Pick<EbilanzInput, "taxonomie" | "anlagen"> & Partial<Pick<EbilanzInput, "rechtsform">>,
+  summen: Map<string, Cents>,
+): Map<string, Cents> {
   if (input.taxonomie === "6.9" || summen.has("bs.ass.fixAss")) return summen;
   const result = new Map(summen);
-  const positionen = ebilanzPositionen(input.taxonomie);
+  const positionen = ebilanzPositionen(input.taxonomie, input.rechtsform === "einzelunternehmen" || input.rechtsform === "ek");
   for (const { position } of input.anlagen) {
     for (let p: string | null = position; p && !result.has(p); p = positionen[p]?.[1] ?? null) result.set(p, 0);
   }
@@ -320,12 +256,29 @@ function guvOhneBuchung(summen: Map<string, Cents>): Map<string, Cents> {
   return summen.has("is.netIncome") ? summen : new Map(summen).set("is.netIncome", 0);
 }
 
+/** Kontennachweis folgt demselben aktivischen Verlustausweis wie die Werte; vorhandene Konten bleiben nachgewiesen. */
+function kapitalKontennachweise(input: EbilanzInput, summen: ReadonlyMap<string, Cents>): readonly EbilanzKontensaldo[] {
+  const passiv = "bs.eqLiab.equity.subscribed.privateAccountSP";
+  const aktiv = "bs.ass.deficitNotCoveredByCapital.privateAccountSP";
+  if ((input.rechtsform !== "einzelunternehmen" && input.rechtsform !== "ek") || (summen.get(aktiv) ?? 0) <= 0) return input.konten;
+  return input.konten.map((k) => (k.position.startsWith(`${passiv}.`) ? { ...k, position: k.position.replace(passiv, aktiv), betrag: -k.betrag } : k));
+}
+
 /** E-Bilanz im ELSTER-Umschlag, Datenart Bilanz; Empfänger ist das Finanzamt nach der Bundesfinanzamtsnummer */
 export function buildEbilanzXml(input: EbilanzInput): string {
   if (!/^\d{13}$/.test(input.steuernummer13)) throw new EbilanzError("Steuernummer im ELSTER-Format (13 Ziffern) fehlt");
   const mitAnlagenspiegel = input.taxonomie === "6.9" || input.anlagen.length > 0;
   const summen = guvOhneBuchung(anlagenOhneBuchwert(input, ebilanzPruefen(input)));
-  const nachweis = kontennachweis(summen, input.konten, input.taxonomie);
+  if (input.rechtsform === "einzelunternehmen" || input.rechtsform === "ek") {
+    // Ein angekündigter SGE-Berichtsteil braucht auch im Jahr ohne Gewinn einen Wert.
+    if (!summen.has("fpl.netIncome")) {
+      const ergebnis = summen.get("is.netIncome") ?? 0;
+      summen.set("fpl.netIncome", ergebnis);
+      summen.set("fpl", (summen.get("fpl") ?? 0) + ergebnis);
+    }
+    if (!summen.has("fpl")) summen.set("fpl", 0);
+  }
+  const nachweis = kontennachweis(summen, kapitalKontennachweise(input, summen), input.taxonomie);
   // 6.9 verlangt, wenn KS angekündigt ist, zu Bilanz und GuV je mindestens einen Kontensaldo (Technischer Leitfaden 6.9,
   // Tz. B.12); fehlt einer, bleibt es dort bei der Begründung. 6.10 verlangt den Nachweis je Position (kontennachweis.ts).
   const mitKontensalden = input.taxonomie === "6.9" ? ["bs.", "is."].every((teil) => nachweis.some((e) => e.position.startsWith(teil))) : nachweis.length > 0;
@@ -346,7 +299,7 @@ export function buildEbilanzXml(input: EbilanzInput): string {
     `<xbrli:unit id="PURE"><xbrli:measure>xbrli:pure</xbrli:measure></xbrli:unit>`,
     ...(mitAnlagenspiegel ? anlagenspiegel(input, summen, entity) : []),
     ...gcdFacts(input, mitKontensalden, mitAnlagenspiegel),
-    ...gaapFacts(summen, input.taxonomie),
+    ...gaapFacts(summen, input.taxonomie, input.rechtsform === "einzelunternehmen" || input.rechtsform === "ek"),
     ...(mitKontensalden ? kontennachweisXml(nachweis, input.taxonomie) : []),
     `</xbrli:xbrl>`,
     `</ebilanz:EBilanz>`,

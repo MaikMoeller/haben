@@ -1,6 +1,7 @@
 import { RCLONE_CONFIG, zielHerkunft } from "../lib/backup-ziel.ts";
 import { formatDateTime, formatSize } from "../lib/format.ts";
 import type { getBackupStatus } from "../server/functions/backup.ts";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 type Status = Awaited<ReturnType<typeof getBackupStatus>>;
 
@@ -50,9 +51,7 @@ export function BackupCard({ status }: { status: Status }) {
       {state === "keins" && (
         <div className="banner banner-info">
           Noch kein Backup eingetragen. Ohne Backup-Container (oder mit einem anderen Backup) bleibt das so.{" "}
-          <a href={BACKUP_DOCS} target="_blank" rel="noreferrer">
-            Backup einrichten
-          </a>
+          <NewTabLink href={BACKUP_DOCS}>Backup einrichten</NewTabLink>
         </div>
       )}
       {overdue && (
@@ -77,9 +76,7 @@ export function BackupCard({ status }: { status: Status }) {
                 {target.local && (
                   <div className="muted">
                     Liegt das Verzeichnis auf demselben Server, schützt das Backup nicht vor dessen Ausfall.{" "}
-                    <a href={ZWEITES_SYSTEM_DOCS} target="_blank" rel="noreferrer">
-                      Zweites System einrichten
-                    </a>
+                    <NewTabLink href={ZWEITES_SYSTEM_DOCS}>Zweites System einrichten</NewTabLink>
                   </div>
                 )}
               </>

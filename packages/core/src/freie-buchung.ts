@@ -4,6 +4,7 @@ import { FREIE_STEUERSCHLUESSEL, isPrivateAccount, type ManualFinding, manualFin
 import { roundHalfAwayFromZero, type Cents } from "./money.ts";
 import { ACCOUNTS, type ExpenseCategory, type Kontenrahmen, type PostingLine } from "./posting.ts";
 import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
+import { bilanziert, type Gewinnermittlungsart } from "./gewinnermittlung.ts";
 
 /*
  * Freie Buchungen mit Steuerschlüssel (#502; docs/adr/journal-als-quelle.md, Entscheidung 4): eine manuelle Buchung, deren
@@ -16,6 +17,8 @@ import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
 export interface FreieBuchungKontext {
   kontenrahmen: Kontenrahmen;
   rechtsform: Rechtsform;
+  /** Bereits am Buchungstag aufgelöst; ohne Angabe gilt das bisherige Verfahren der Rechtsform. */
+  gewinnermittlung?: Gewinnermittlungsart;
   /** Kleinunternehmer am Buchungstag: dann keine Umsatzsteuer (§ 19 Abs. 1 UStG) */
   kleinunternehmer: boolean;
   /** Eigene Sachkonten (#270) des Kontenrahmens: Nummer → Elternkategorie; sie haben die Zeile der EÜR ihrer Elternkategorie */
@@ -31,12 +34,13 @@ export function freieBuchungFindings(lines: readonly ManualLine[], k: FreieBuchu
   const findings: ManualFinding[] = [];
   const mitSchluessel = lines.some((l) => l.taxCode);
   const gmbh = isKapitalgesellschaft(k.rechtsform);
+  const bilanz = (k.gewinnermittlung ?? (bilanziert(k.rechtsform) ? "bilanz" : "euer")) === "bilanz";
   if (mitSchluessel && k.kleinunternehmer) findings.push({ text: "Als Kleinunternehmer bucht Haben keine Umsatzsteuer (§ 19 Abs. 1 UStG)" });
   const erfolg = (account: string) => kontoart(k.kontenrahmen, account) !== "bestand";
   for (const [row, line] of lines.entries()) {
     if (line.taxCode && !(line.taxCode in FREIE_STEUERSCHLUESSEL))
       findings.push({ text: `Steuerschlüssel ${line.taxCode} ist hier nicht erlaubt`, row, field: "taxCode" });
-    if (!gmbh && ohneEuerZeile(k.kontenrahmen, line.account, k.eigene)) {
+    if (!bilanz && ohneEuerZeile(k.kontenrahmen, line.account, k.eigene)) {
       findings.push({ text: `Konto ${line.account} hat keine Zeile in der EÜR`, row, field: "account" });
     }
     if (mitSchluessel && !line.taxCode) {
@@ -53,7 +57,7 @@ export function freieBuchungFindings(lines: readonly ManualLine[], k: FreieBuchu
   }
   // Im Einzelunternehmen wirkt in der EÜR nur, was Erfolgskonten und Privat berühren; eine Buchung zwischen anderen
   // Bestandskonten neben einem Erfolgskonto wäre eine Einnahme oder Ausgabe ohne Zahlung
-  if (!gmbh && lines.some((l) => erfolg(l.account)) && lines.some((l) => !erfolg(l.account) && !isPrivateAccount(k.kontenrahmen, l.account))) {
+  if (!bilanz && lines.some((l) => erfolg(l.account)) && lines.some((l) => !erfolg(l.account) && !isPrivateAccount(k.kontenrahmen, l.account))) {
     // Ein leeres oder falsches Konto zählt hier als Bestandskonto; die Meldung kann also eine Folge des Fehlers am Konto sein
     findings.push({ text: "Im Einzelunternehmen steht neben einem Erfolgskonto nur ein Privatkonto; Zahlungen gehen über Bank oder Kasse", folge: true });
   }

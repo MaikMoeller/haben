@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Millis } from "./invoice.ts";
-import { allocationSchema, flaecheIssues, flaecheMoeglich, flaechenRechnung, flaechenSatz, flaecheZeileText } from "./privatanteil-flaeche.ts";
+import { roundHalfAwayFromZero } from "./money.ts";
+import { allocationSchema, flaecheIssues, flaecheMoeglich, flaechenRechnung, flaechenSatz, flaechenTeile, flaecheZeileText } from "./privatanteil-flaeche.ts";
 
 const qm = (n: number): Millis => Math.round(n * 1000);
 const flaeche = (business: number, total: number) => ({ kind: "area" as const, business: qm(business), total: qm(total) });
@@ -21,6 +22,62 @@ describe("flaechenSatz (#2721)", () => {
   it("rundet auch knapp über einem Hundertstel auf", () => {
     // 1 von 99,999 qm = 1,00001 %
     expect(flaechenSatz(flaeche(1, 99.999))).toEqual({ betrieblich: 101, privat: 98.99 });
+  });
+});
+
+describe("flaechenTeile (#2812, #3035)", () => {
+  it("teilt eine Position an ihrer Fläche und lässt den betrieblichen Rest", () => {
+    const [teile] = flaechenTeile([{ betrag: { net: 100_000, tax: 19_000 }, allocation: flaeche(14.77, 80.42) }]);
+    // 81,63 % von 1.190,00 € brutto sind 971,40 € privat, davon 155,10 € Steuer
+    expect(teile).toEqual({ business: { net: 18_370, tax: 3_490 }, private: { net: 81_630, tax: 15_510 } });
+  });
+
+  it("rundet mehrere Positionen desselben Satzes einmal aus der Summe", () => {
+    // 13 Mieten à 77,00 € brutto zu 19 %, 15 von 80 qm betrieblich (81,25 % privat): je Position gerundet
+    // 813,28 €, über die Summe 813,31 €
+    const zeilen = Array.from({ length: 13 }, () => 7_700).map((brutto) => {
+      const net = roundHalfAwayFromZero((brutto * 10_000) / 11_900);
+      return { betrag: { net, tax: brutto - net }, allocation: flaeche(15, 80) };
+    });
+    const teile = flaechenTeile(zeilen);
+    expect(teile.reduce((s, t) => s + t.private.net + t.private.tax, 0)).toBe(81_331);
+    // Keine Position mehr als einen Cent daneben, und je Position ergibt betrieblich + privat die eingegebene Zeile
+    zeilen.forEach((zeile, i) => {
+      const brutto = zeile.betrag.net + zeile.betrag.tax;
+      expect(Math.abs(teile[i]!.private.net + teile[i]!.private.tax - (brutto * 8_125) / 10_000)).toBeLessThanOrEqual(1);
+      expect(teile[i]!.business.net + teile[i]!.private.net).toBe(zeile.betrag.net);
+      expect(teile[i]!.business.tax + teile[i]!.private.tax).toBe(zeile.betrag.tax);
+    });
+  });
+
+  it("ergibt eine Gruppe, die flaecheIssues annimmt (#3046)", () => {
+    // Zwei Mietpositionen zu 19 % mit 10,01 € und 10,22 € brutto, 15 von 80 qm betrieblich (81,25 % privat). Brutto und
+    // Steuer verteilt die Gruppe getrennt nach größtem Rest: Position 2 bekommt 8,31 € Brutto und 1,32 € Steuer, also
+    // 6,99 € privat netto. Genau wären es 8,59 € × 81,25 % = 6,979375 €, 1,0625 Cent daneben.
+    const zu19 = (brutto: number) => {
+      const net = roundHalfAwayFromZero((brutto * 10_000) / 11_900);
+      return { net, tax: brutto - net };
+    };
+    const zeilen = [zu19(1_001), zu19(1_022)].map((betrag) => ({ betrag, allocation: flaeche(15, 80) }));
+    const teile = flaechenTeile(zeilen);
+    expect(teile.map((t) => t.private)).toEqual([
+      { net: 683, tax: 130 },
+      { net: 699, tax: 132 },
+    ]);
+    // Wie der Dauerbeleg sie speichert: betriebliche Position und die Entnahme darunter
+    const positionen = zeilen.flatMap((zeile, i) => [
+      { category: "miete", taxRate: 1900, net: teile[i]!.business.net, tax: teile[i]!.business.tax, originalNet: null, parentId: null, allocation: null },
+      {
+        category: "privatentnahme",
+        taxRate: 1900,
+        net: teile[i]!.private.net,
+        tax: teile[i]!.private.tax,
+        originalNet: null,
+        parentId: 2 * i + 1,
+        allocation: zeile.allocation,
+      },
+    ]);
+    expect(flaecheIssues(positionen)).toEqual([]);
   });
 });
 
@@ -74,7 +131,7 @@ describe("flaecheIssues (#2721)", () => {
     expect(flaecheIssues([miete, entnahme])).toEqual([]);
   });
 
-  it("toleriert den Cent, den die Rundung von Brutto und Steuer verschieben kann", () => {
+  it("toleriert die zwei Cent, die die getrennte Rundung von Brutto und Steuer verschieben kann", () => {
     // 81,63 % von 1.150,00 € netto sind 938,745 €
     expect(
       flaecheIssues([

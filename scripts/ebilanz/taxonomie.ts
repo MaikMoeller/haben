@@ -1,5 +1,5 @@
 /**
- * Auszug aus der HGB-Taxonomie (de-gaap-ci) für die E-Bilanz einer Kapitalgesellschaft: je Position von Bilanz, GuV
+ * Auszug aus der HGB-Taxonomie (de-gaap-ci) für die E-Bilanz einer Kapitalgesellschaft oder eines Einzelunternehmens: je Position von Bilanz, GuV
  * (Gesamtkostenverfahren) und steuerlichem Betriebsvermögensvergleich (BVV) der steuerliche Pflichtgrad, die Summenbeziehung, Soll/Haben und der Periodentyp. Bezeichnungen
  * übernimmt der Auszug nicht; er enthält nur, was die Übermittlung braucht.
  *
@@ -7,11 +7,13 @@
  * Aufruf mit dem entpackten Ordner:
  *   bun scripts/ebilanz/taxonomie.ts <Ordner>/de-gaap-ci-2025-04-01 packages/elster/src/ebilanz/taxonomie-6-9.json
  *   bun scripts/ebilanz/taxonomie.ts <Ordner>/de-gaap-ci-2026-04-01 packages/elster/src/ebilanz/taxonomie-6-10.json
+ * Für Einzelunternehmen: anderer Ausgabepfad taxonomie-eu-… und drittes Argument eu (legalFormEU einschließlich SGE).
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const [dir, out] = process.argv.slice(2);
+const [dir, out, rechtsform = "kapg"] = process.argv.slice(2);
+if (rechtsform !== "kapg" && rechtsform !== "eu") throw new Error("Rechtsform muss kapg oder eu sein");
 if (!dir || !out) throw new Error("Aufruf: bun scripts/ebilanz/taxonomie.ts <de-gaap-ci-Ordner> <Ausgabe.json>");
 const base = dir.replace(/\/+$/, "").split("/").at(-1)!;
 const read = (suffix: string) => readFileSync(join(dir, `${base}${suffix}`), "utf8");
@@ -21,13 +23,13 @@ const PREFIX = "de-gaap-ci_";
 const REQ: Record<string, string> = { Mussfeld: "M", Summenmussfeld: "S", "Rechnerisch notwendig, soweit vorhanden": "R" };
 
 const reference = read("-reference-fiscal.xml");
-const fiscal = new Map<string, { req: string; kst: boolean; forbidden: boolean; ukv: boolean }>();
+const fiscal = new Map<string, { req: string; zulaessig: boolean; forbidden: boolean; ukv: boolean }>();
 for (const m of reference.matchAll(/<reference [^>]*id="reference_(de-gaap-ci_[^"]+)">([\s\S]*?)<\/reference>/g)) {
   const body = m[2]!;
   const field = (name: string) => new RegExp(`<hgbref:${name}>([^<]*)</hgbref:${name}>`).exec(body)?.[1] ?? "";
   fiscal.set(m[1]!.slice(PREFIX.length), {
     req: REQ[field("fiscalRequirement")] ?? "",
-    kst: field("legalFormKSt") === "true",
+    zulaessig: field(rechtsform === "eu" ? "legalFormEU" : "legalFormKSt") === "true",
     forbidden: /steuerlich/.test(field("notPermittedFor")),
     ukv: field("typeOperatingResult") === "UKV",
   });
@@ -48,7 +50,12 @@ for (const m of schema.matchAll(/<xs:element\b([^>]*)>/g)) {
 
 /** Summenbeziehungen (summation-item) aus der Rechenlogik von Bilanz und GuV */
 const parent = new Map<string, { parent: string; weight: number; order: number }>();
-for (const file of ["-calculation-balanceSheet.xml", "-calculation-incomeStatement.xml", "-calculation-transfersTaxAssets.xml"]) {
+for (const file of [
+  "-calculation-balanceSheet.xml",
+  "-calculation-incomeStatement.xml",
+  "-calculation-transfersTaxAssets.xml",
+  ...(rechtsform === "eu" ? ["-calculation-determinationOfTaxableIncome.xml"] : []),
+]) {
   for (const m of read(file).matchAll(/<calculationArc\b([^>]*)\/?>/g)) {
     const a = m[1]!;
     const from = /xlink:from="de-gaap-ci_([^"]+)"/.exec(a)?.[1];
@@ -60,7 +67,18 @@ for (const file of ["-calculation-balanceSheet.xml", "-calculation-incomeStateme
 
 const positions: Record<string, [req: string, parent: string | null, weight: number, balance: string, period: string]> = {};
 for (const [name, f] of fiscal) {
-  if (!(name.startsWith("bs.") || name.startsWith("is.netIncome") || name.startsWith("BVV.")) || !f.kst || f.forbidden || f.ukv) continue;
+  if (
+    !(
+      name.startsWith("bs.") ||
+      name.startsWith("is.netIncome") ||
+      name.startsWith("BVV.") ||
+      (rechtsform === "eu" && (name === "fpl" || name.startsWith("fpl.")))
+    ) ||
+    !f.zulaessig ||
+    f.forbidden ||
+    f.ukv
+  )
+    continue;
   const e = elements.get(name);
   if (!e?.monetary) continue;
   const p = parent.get(name);

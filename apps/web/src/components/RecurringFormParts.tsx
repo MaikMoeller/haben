@@ -117,6 +117,7 @@ export function RecurringSchedule({ v, set, error, intervalProblem }: TeilProps 
           className="ek-datum"
           error={error("nextDate")}
           hint={weeks === null ? "Weitere Termine am selben Tag, in kürzeren Monaten am Monatsende." : "Weitere Termine am selben Wochentag."}
+          announceHint
         >
           {(control) => (
             <DatumFeld

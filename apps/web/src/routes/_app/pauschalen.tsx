@@ -11,6 +11,7 @@ import { getPauschalen } from "../../server/functions/pauschalen.ts";
 import styles from "../../styles/auswertungen.css?url";
 import { ArbeitszimmerForm, EntfernungTab, FahrtForm, HomeofficeForm, VerpflegungForm } from "./-pauschalen-formulare.tsx";
 import { Liste, OnlyEinzelunternehmen } from "./-pauschalen-liste.tsx";
+import { SummenKarte } from "./-pauschalen-summe.tsx";
 import { JahrAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
 import { ERSTES_JAHR, LETZTES_JAHR, naheJahre } from "../../lib/jahre.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
@@ -38,12 +39,10 @@ function PauschalenPage() {
 
 function PauschalenList() {
   const data = Route.useLoaderData();
-  const { year, totals, homeoffice } = data;
+  const { year, totals, homeoffice, summe, ausschluss } = data;
   const [art, setArt] = useState<PauschaleArt>("homeoffice");
   const [notice, setNotice] = useState<Notice>(null);
   const navigate = useNavigate();
-  // Über alle Arten, nicht über vier Summanden: Eine neue Art fiele sonst still aus der Summe (#2391)
-  const summe = Object.values(totals).reduce((s, betrag) => s + betrag, 0);
 
   return (
     <>
@@ -93,11 +92,7 @@ function PauschalenList() {
           <div className="kpi-value">{formatEuro(totals.arbeitszimmer)}</div>
           <div className="small muted">1.260 € im Jahr, je Monat 105 € weniger</div>
         </div>
-        <div className="card">
-          <div className="kpi-label">Zusammen {year}</div>
-          <div className="kpi-value">{formatEuro(summe)}</div>
-          <div className="small muted">weniger Gewinn laut EÜR</div>
-        </div>
+        <SummenKarte year={year} summe={summe} ausschluss={ausschluss.betrag} />
       </div>
 
       <div className="stack" style={{ gap: 16 }}>

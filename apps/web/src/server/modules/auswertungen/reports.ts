@@ -1,4 +1,4 @@
-import { isKapitalgesellschaft, type Cents, type EuerResult, LOHN_ZAHLUNGEN, documentOpen, periodKey, postenOf, vatPostenLabel } from "@haben/core";
+import { gewinnermittlungImJahr, type Cents, type EuerResult, LOHN_ZAHLUNGEN, documentOpen, periodKey, postenOf, vatPostenLabel } from "@haben/core";
 import { and, eq, gte, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { loadCompany } from "../stammdaten/index.ts";
 import { euerAusDemJournal } from "./euer-quelle.ts";
@@ -58,7 +58,7 @@ export async function umsatzsteuerVorjahreUmJahreswechsel(year: number, q: Db | 
  * Zahlung.
  */
 export async function euerForYear(year: number, q: Db | Tx = db): Promise<EuerResult> {
-  return euerAusDemJournal(year, q, { ohneManuelle: isKapitalgesellschaft((await loadCompany(q)).rechtsform) });
+  return euerAusDemJournal(year, q, { ohneManuelle: gewinnermittlungImJahr(await loadCompany(q), year) === "bilanz" });
 }
 
 /**

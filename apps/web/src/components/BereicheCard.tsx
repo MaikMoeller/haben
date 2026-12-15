@@ -1,9 +1,9 @@
-import { isKapitalgesellschaft } from "@haben/core";
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { FUNKTIONEN, MENUEPUNKT_WIRKUNG } from "../lib/bereiche.ts";
-import { NAV_GROUPS, type NavGroup, navLinkSichtbar } from "../lib/navigation.ts";
+import { NAV_GROUPS, type NavGroup, navLinkSichtbar, navRechtsform } from "../lib/navigation.ts";
+import { currentYear } from "@haben/core";
 import { useAction } from "../lib/use-action.ts";
 import { saveBereicheSetting } from "../server/functions/einrichtung.ts";
 import { Icon } from "./Icon.tsx";
@@ -17,7 +17,7 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
  */
 export function BereicheCard({ ausgeblendet }: { ausgeblendet: readonly string[] }) {
   const router = useRouter();
-  const { rechtsform, hatMitarbeiter } = useRouteContext({ from: "/_app" });
+  const { rechtsform, bilanzAbJahr, bilanzEinstieg, hatMitarbeiter } = useRouteContext({ from: "/_app" });
   const save = useServerFn(saveBereicheSetting);
   const { notice, run } = useAction();
   // Der Haken folgt dem Klick sofort; schlägt das Speichern fehl, gilt wieder der gespeicherte Stand
@@ -36,7 +36,7 @@ export function BereicheCard({ ausgeblendet }: { ausgeblendet: readonly string[]
   // (ein gesperrtes Feld verlöre ihn), und ein späterer Klick überholt keinen früheren
   const kette = useRef<Promise<unknown>>(Promise.resolve());
 
-  const kontext = { gesellschaft: isKapitalgesellschaft(rechtsform), gbr: rechtsform === "gbr", hatMitarbeiter };
+  const kontext = { ...navRechtsform({ rechtsform, bilanzAbJahr, bilanzEinstieg }, currentYear()), hatMitarbeiter };
   // Der Schalter einer Gruppe nimmt auch Menüpunkte mit, die gerade fehlen: ohne Mitarbeiter etwa das SV-Meldeportal
   const gruppen = NAV_GROUPS.map((group) => ({
     ...group,

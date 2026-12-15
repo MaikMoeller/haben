@@ -116,7 +116,7 @@ Aufgaben stehen im [Project „Roadmap Haben“](https://github.com/orgs/Speiche
 - **Entwurf:** Ein Pull Request bleibt Entwurf, solange noch an ihm gearbeitet wird; die CI startet erst mit „Ready for review“.
     - Danach belegt jeder Push alle Jobs neu, und die Runner teilt sich die ganze Organisation: Commits sammeln und gemeinsam pushen, auch im Review (die Fixes einer Runde mit einem Push).
     - Für größere Nacharbeit setzt der Autor zurück auf Entwurf (`gh pr ready --undo`).
-    - Die CI lässt Jobs aus, die die Änderung nicht berührt, bei reinem Markdown alles außer dem Doku-Build (Job `changes` in `ci.yml`); `container`, `dev-compose`, `e2e-sso` und `e2e-webkit` laufen im Pull Request nur bei passenden Änderungen.
+    - Bei reinen Markdown-Änderungen genügt der Doku-Build. Ausgenommen sind gelöschte oder verschobene Dateien und alle Dateien unter `apps/web/drizzle/`. Der Job `changes` in `ci.yml` wählt für jeden Pull Request die passenden Prüfungen aus, darunter `container`, `dev-compose`, `e2e-sso` und `e2e-webkit`.
     - Auf `main` laufen die Prüfungen der E-Rechnung und der Images für Nutzer ebenso nur bei passenden Änderungen, ein neuer Merge bricht den Lauf des vorigen ab; nachts und vor jedem Release läuft die Vollprüfung (`ci-voll.yml`).
 - **Titel:** `Bereich: was sich ändert (#Issue)`, etwa „Belege: eigene Ausgangsrechnung beim Upload erkennen (#104)“.
     - Die Nummer nur, falls es ein Issue gibt. Jede Nummer aus `Umgesetzt #…` gehört hinein; bei `Refs #…` nur, wenn es ein Issue ist und kein anderer Pull Request.
@@ -209,12 +209,14 @@ Was sich sicher entscheiden lässt, prüft ein Skript; was nicht, erscheint als 
     | Höchstens 400 Zeilen je Datei, außer den alten in `.checks/large-files.txt`: TypeScript unter `src/` und `scripts/` ohne Tests, CSS unter `apps/*/src/`, die Typst-Vorlagen ohne die eingefrorenen in `kompatibel/` | `checks file-size` in `bun run lint` | Fehler |
     | `padding*`, `margin*`, `gap`, `row-gap` und `column-gap` in `apps/web/src/**/*.css` und in `style={…}` der TSX-Dateien auf dem 4px-Raster ([DESIGN.md](https://github.com/Speicherstadt/haben/blob/main/DESIGN.md#schrift-und-abstände)), außer den alten Stellen in `scripts/raster/altstellen.json` | `scripts/raster/` in `bun run lint` | Fehler |
     | Kein `let` in `.ts`, `.tsx`, `.js` und `.mjs` ohne Tests ([Konventionen](entwicklung.md#konventionen), „Funktional statt objektorientiert“), außer den alten Stellen in `.checks/let.txt` und denen mit `// let: <Grund>` direkt darüber | `checks let` in `bun run lint` | Fehler |
+    | Außerhalb von `packages/core` rechnet niemand ein Jahr aus einem Datum oder seine Grenzen selbst, sondern ruft die Funktionen in `packages/core/src/wirtschaftsjahr.ts` auf ([#701](https://github.com/Speicherstadt/haben/issues/701)): in den TS- und TSX-Dateien unter `apps/` und `packages/` außer `packages/core` und Tests kein `${jahr}-01-01` oder `${jahr}-12-31`, kein `.slice(0, 4)` (auf jedem Wert, nicht nur auf Datumsfeldern), kein `getFullYear()` oder `getUTCFullYear()` und kein SQL mit `extract(year …)` oder `date_part('year', …)`, außer den alten Stellen in `scripts/jahresbezug/altstellen.json` | `scripts/jahresbezug/` in `bun run lint` | Fehler |
     | Höchstens 80 Zeilen je Funktion ohne Leerzeilen, außer in Tests | Biome-Regel `noExcessiveLinesPerFunction` im Editor und in `bun run lint` | Hinweis |
     | Formularfelder über `Field`, mehrere Eingaben unter einem Namen über `FieldGroup`, kein eigenes Element mit der Klasse `field` | `scripts/felder/` (Biome-Regel) in `bun run lint`; dazu die Prüfung `fieldsOffComponent` im Test „Ohne axe-Verstöße (WCAG 2.2 AA), Felder und Kontrollkästchen“ in `e2e/barrierefreiheit.spec.ts` | Fehler |
     | Auswahllisten über `Field`, kein `<select>` außerhalb | `scripts/felder/keine-nackte-auswahl.grit` (Biome-Regel) in `bun run lint`; Ausnahmen mit `// biome-ignore lint/plugin: Grund` | Fehler |
     | Jedes `<form>` mit `noValidate`, damit der Browser keine eigene Prüfblase zeigt ([DESIGN.md](https://github.com/Speicherstadt/haben/blob/main/DESIGN.md#gesperrte-knöpfe)) | `scripts/felder/kein-form-ohne-novalidate.grit` (Biome-Regel) in `bun run lint` | Fehler |
     | Breite Tabellen (`.report-table` ohne `stack-table`) über `ScrollTable` oder in einer `ScrollBox`, `.data-table` nur in einer `ScrollBox`, kein eigenes `.table-scroll` ([DESIGN.md](https://github.com/Speicherstadt/haben/blob/main/DESIGN.md#barrierefreiheit)) | `scripts/tabellen/keine-nackte-tabelle.grit` (Biome-Regel) in `bun run lint`; Ausnahmen mit `// biome-ignore lint/plugin: Grund` | Fehler |
     | Karten (`card`) ohne eigene Breite im `style` ([DESIGN.md](https://github.com/Speicherstadt/haben/blob/main/DESIGN.md#seitenbreite)) | `scripts/karten/keine-eigene-breite.grit` (Biome-Regel) in `bun run lint`; Ausnahmen mit `// biome-ignore lint/plugin: Grund` | Fehler |
+    | Links in einen neuen Tab nur über `NewTabLink`, kein eigenes `target="_blank"` ([DESIGN.md](https://github.com/Speicherstadt/haben/blob/main/DESIGN.md#barrierefreiheit)) | `scripts/links/neuer-tab-nur-ueber-baustein.grit` (Biome-Regel) in `bun run lint` | Fehler |
     | Kein `as Cents`, `as BasisPoints`, `as Millis` oder `as Prozent` ([Einheit im Typ](entwicklung.md#konventionen)) | `scripts/einheiten/kein-as-einheit.grit` (Biome-Regel) in `bun run lint` | Fehler |
     | Jede Spalte vom Typ `Cents` ist `bigint` mit `mode: "number"` ([Einheit im Typ](entwicklung.md#konventionen)) | `scripts/einheiten/pruefen.ts` in `bun run lint` | Fehler |
     | Kein natives Aufklappen: `<details>` nur in `EinklappAbschnitt`, kein Dreieck (`▶`, `▸`, `▾` …) in TSX-Dateien ([DESIGN.md](https://github.com/Speicherstadt/haben/blob/main/DESIGN.md#aufklappen)), außer den alten Stellen in `scripts/aufklappen/altstellen.json` | `scripts/aufklappen/` in `bun run lint` | Fehler |
@@ -247,7 +249,7 @@ Was sich sicher entscheiden lässt, prüft ein Skript; was nicht, erscheint als 
 
 ### Wenn eine Prüfung anschlägt
 
-Titel, Issue-Verweise, Dateigröße, 4px-Raster und Selbstprüfung sagen in der Meldung selbst, was zu tun ist. Sonst:
+Titel, Issue-Verweise, Dateigröße, 4px-Raster, Jahresbezug und Selbstprüfung sagen in der Meldung selbst, was zu tun ist. Sonst:
 
 | Meldung | Was tun |
 | --- | --- |

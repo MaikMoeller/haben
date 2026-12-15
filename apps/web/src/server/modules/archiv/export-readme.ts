@@ -43,7 +43,8 @@ auftragsbestaetigungen/  Nur wenn vorhanden: festgeschriebene Auftragsbestätigu
                          der Angebotsnummer, sofern vorhanden, und SHA-256.
 lieferscheine/           Nur wenn vorhanden: festgeschriebene Lieferscheine als
                          gespeichertes PDF; lieferscheine.csv mit Datum, Lieferdatum,
-                         Kunde, Auftragsbestätigung, Storno, Ersatz und SHA-256.
+                         Kunde, Auftragsbestätigung, Rechnung, Storno, Ersatz und
+                         SHA-256.
 belege/                  Eingangsrechnungen und Quittungen als Originaldatei,
                          Name: Datum_Lieferant_Kurz-ID; belege.csv mit Beträgen je
                          Steuersatz, Status, Storno (Datum und Grund), SHA-256 und
@@ -58,6 +59,9 @@ buchungen/journal.csv    Journal, eine Zeile je Buchungszeile (Konto, Soll, Habe
 anlagen/anlagenverzeichnis.csv
                          Anlagenverzeichnis des Jahres: Anschaffung, Buchwert am
                          Jahresanfang, Zugang, AfA, Abgang und Buchwert am Jahresende.
+anlagen/fahrzeuge.csv    Nur wenn vorhanden: gemietete und geleaste Fahrzeuge mit
+                         Privatnutzung nach der 1-%-Regel, je Fahrzeug Listenpreis,
+                         Satz, Zeitraum, Monate, Entnahme und Umsatzsteuer im Jahr.
 pauschalen/pauschalen.csv
                          Nur wenn vorhanden: Pauschalen ohne Beleg (Homeoffice-Tage,
                          Fahrten, Verpflegungsmehraufwand, Wege zur Betriebsstätte) mit
@@ -91,9 +95,10 @@ bank/klaerungen.csv      Nur wenn vorhanden: geklärte Konflikte im Abruf: bishe
                          gelieferter Umsatz, die Entscheidung und ein neu angelegter
                          Umsatz; der abgelehnte Abruf steht in bank/importe.csv.
 bank/von-hand.csv        Nur wenn vorhanden: von Hand eingetragene Umsätze mit der
-                         letzten Fundstelle auf dem Kontoauszug, wer sie wann
-                         eingetragen hat und welchen Umsatz ein Storno aufhebt; jeder
-                         hat in bank/importe.csv einen Import im Format „hand“.
+                         letzten Fundstelle auf dem Kontoauszug oder in der
+                         Kontoübersicht des Anbieters, wer sie wann eingetragen hat
+                         und welchen Umsatz ein Storno aufhebt; jeder hat in
+                         bank/importe.csv einen Import im Format „hand“.
 umsatzsteuer/<JJJJ-MM>/  Voranmeldung mit den gespeicherten Kennzahlen (anmeldung.json),
                          jede Prüfung und Übermittlung (übermittlungen.csv) mit
                          ERiC-Protokoll (PDF) und gesendetem bzw. empfangenem XML;

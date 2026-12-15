@@ -37,14 +37,15 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Dauerbelege und wiederk
       payment?: string;
       taxShown?: boolean;
       kleinbetrag?: boolean;
+      /** Kategorie jeder Position ohne eigene (#355: steht nur noch an der Position) */
       category?: string;
       amounts: object[];
     } & Record<string, unknown>,
   ) {
-    const [row] = await sql<{ id: string }[]>`insert into recurring_documents (name, status, supplier_name, category, payment,
+    const [row] = await sql<{ id: string }[]>`insert into recurring_documents (name, status, supplier_name, payment,
         amounts, tax_shown, kleinbetrag, recurrence, anchor_day, start_date, next_date, end_date, due_days, sha256, filename, mime_type, size)
-      values (${name}, ${felder.status ?? "aktiv"}, 'Vermieter', ${felder.category ?? "miete"}, ${felder.payment ?? "bank"},
-              ${JSON.stringify(felder.amounts)}::jsonb, ${felder.taxShown ?? false}, ${felder.kleinbetrag ?? false}, ${String(felder.recurrence ?? "P1M")}, ${Number(felder.anchor ?? 1)},
+      values (${name}, ${felder.status ?? "aktiv"}, 'Vermieter', ${felder.payment ?? "bank"},
+              ${JSON.stringify(felder.amounts.map((a) => ({ category: felder.category ?? "miete", ...a })))}::jsonb, ${felder.taxShown ?? false}, ${felder.kleinbetrag ?? false}, ${String(felder.recurrence ?? "P1M")}, ${Number(felder.anchor ?? 1)},
               '2026-01-01', ${String(felder.next ?? "2026-12-01")}, ${(felder.end as string | undefined) ?? null}, ${Number(felder.dueDays ?? 0)},
               ${"b".repeat(64)}, 'vertrag.pdf', 'application/pdf', 1)
       returning id`;
@@ -134,6 +135,16 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Dauerbelege und wiederk
       category: "einfuhrumsatzsteuer",
       amounts: [{ taxRate: 0, net: 38_000, tax: 0 }],
     });
+    // Ein Bescheid zusammen mit einer Miete (aus der Zeit der Kopfkategorie, #355): keine Zollgutschrift über das ganze
+    // Brutto, ohne Steuerausweis auch sonst keine Vorsteuer
+    const gemischt = await dauerbeleg("Zoll und Miete", {
+      next: "2026-12-01",
+      end: "2026-12-31",
+      amounts: [
+        { taxRate: 0, net: 1_000, tax: 0, category: "einfuhrumsatzsteuer" },
+        { taxRate: 0, net: 10_000, tax: 0, category: "miete" },
+      ],
+    });
     const vorsteuer = async () =>
       new Map((await dauerbelege.dauerbelegPosten(await kontext.ladeKontext("2026-11-20", "13w"))).map((p) => [p.quelle.id, p.steuer?.betrag ?? 0]));
     expect(await vorsteuer()).toEqual(
@@ -141,6 +152,7 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Dauerbelege und wiederk
         [halb, -7],
         [zwei, -14],
         [zoll, -38_000],
+        [gemischt, 0],
       ]),
     );
 
@@ -151,6 +163,7 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Dauerbelege und wiederk
         [halb, 0],
         [zwei, 0],
         [zoll, 0],
+        [gemischt, 0],
       ]),
     );
   });

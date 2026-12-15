@@ -5,11 +5,11 @@ import { insertCatalogLine, lineWithArticle, positionsSchluessel, updateEditorLi
 import { type ArticleOption, CatalogCombobox } from "./ArticleCombobox.tsx";
 import { AddButton } from "./AddButton.tsx";
 import { BelegText } from "./BelegText.tsx";
-import { Icon } from "./Icon.tsx";
 import { EINZEILIG_AB, EINZEILIG_AB_MIT_ARBEITSKOSTEN, PREISE, Summen, usePositionenBreite } from "./InvoiceEditorLines.tsx";
 import { GroupedNumberingField } from "./LineLayout.tsx";
 import { LineRows } from "./LineRows.tsx";
 import { type LineState, newLine, type ParsedLine, RecurringLineRow } from "./RecurringLines.tsx";
+import { AddLineButton } from "./LineFields.tsx";
 import { Segmented } from "./Segmented.tsx";
 import type { TextBlockOption } from "./TextBlockField.tsx";
 
@@ -181,11 +181,7 @@ function Aktionen(props: {
   return (
     // Linie darüber schließt die letzte Position ab: Die Knöpfe gehören zur Liste, nicht zu ihr (#355)
     <div className="actions positionen-aktionen">
-      {!voll && (
-        <button type="button" className="btn" onClick={() => anhaengen()}>
-          <Icon name="plus" size={16} /> Position hinzufügen
-        </button>
-      )}
+      {!voll && <AddLineButton onClick={() => anhaengen()} />}
       {!voll && !!props.catalog?.articles.length && <CatalogCombobox {...props.catalog} />}
       {!voll && (
         <AddButton

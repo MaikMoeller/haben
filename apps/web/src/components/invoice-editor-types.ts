@@ -110,7 +110,7 @@ export type InvoiceEditorProps = {
   numberPerCustomer?: boolean;
   /** Zuletzt festgeschriebene Rechnung je Kreis (#713), Schlüssel wie bei numberCounters */
   lastFinalized?: Record<string, FinalizedCircleRef>;
-  corrects: { number: string | null; issueDate: string; buyer?: { kundennummer?: string } | null } | null;
+  corrects: { number: string | null; issueDate: string; finalInvoiceGross?: number | null; buyer?: { kundennummer?: string } | null } | null;
   /** Die frühere Rechnung, deren Leistung dieser Ersatz mit demselben Bezug abrechnet. */
   replaces?: { id: string; number: string | null; leistungstag?: string } | null;
   /** Für die Fälligkeit: Feiertage im Bundesland */
@@ -146,7 +146,7 @@ export type InvoiceEditorProps = {
   bankverbindungen?: BankverbindungOption[];
   /** IBAN der Standard-Bankverbindung aus den Firmendaten, für die Auswahl */
   standardIban?: string;
-  /** Korrektur einer Schlussrechnung: die übernommenen Abzüge, fest; Haben behält sie beim Speichern */
+  /** Nur ältere Korrekturentwürfe einer Schlussrechnung behalten ihre übernommenen Abzüge */
   keptDeductions?: { description: string; quantity: number; unit: string; unitPrice: number; taxRate: 1900 | 700 | 0; deductionOf: string }[];
   /** Entwurf einer Korrektur: Gesamtstand je Satz von Rechnung und festgeschriebenen Korrekturen (#2079) */
   correctionBasis?: TaxBreakdown[] | null;

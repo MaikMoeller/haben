@@ -9,6 +9,7 @@ import { KonfliktKlaeren } from "./ImportKonflikt.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { connectEtsyFn, disconnectEtsyFn, type getEtsySettings, removeEtsyConnectionFn, saveEtsyConnectionFn, syncEtsyNow } from "../server/functions/etsy.ts";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 type Data = Awaited<ReturnType<typeof getEtsySettings>>;
 
@@ -58,10 +59,8 @@ export function EtsyPaymentsCard({ data }: { data: Data }) {
       <p className="small muted" style={{ margin: 0 }}>
         Haben holt den Zahlungsverlauf des Shops über die Etsy-API (Verkäufe, Erstattungen, Gebühren, Werbung, Steuer und Auszahlungen) und legt ihn im Konto
         des Zahlungsdienstleisters an. Dafür braucht es eine eigene App im{" "}
-        <a href="https://www.etsy.com/developers/your-apps" target="_blank" rel="noreferrer">
-          Etsy-Entwicklerbereich
-        </a>
-        ; als Redirect-URI gehört <code>{data.callbackUrl}</code> hinein. Die monatliche CSV von Hand entfällt damit.
+        <NewTabLink href="https://www.etsy.com/developers/your-apps">Etsy-Entwicklerbereich</NewTabLink>; als Redirect-URI gehört{" "}
+        <code>{data.callbackUrl}</code> hinein. Die monatliche CSV von Hand entfällt damit.
       </p>
 
       <EtsyStatus data={data} />

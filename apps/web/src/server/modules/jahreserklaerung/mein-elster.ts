@@ -1,5 +1,6 @@
+import { einzelBilanzgewinn } from "./bilanzgewinn.ts";
 import { estGewinnNutzdaten, meinElsterWerte as werte, NUR_AUSLESEN, type MeinElsterWerte } from "@haben/elster";
-import { isEinzelunternehmen } from "@haben/core";
+import { gewinnermittlungImJahr, isEinzelunternehmen } from "@haben/core";
 import { loadCompany } from "../stammdaten/index.ts";
 import { annualXml, checkAnnual, estGewinnIssues, euerYear, type AnnualForm } from "./annual.ts";
 import { AnnualError } from "./fehler.ts";
@@ -25,7 +26,7 @@ async function estWerte(year: number, today: string, now: Date): Promise<MeinEls
       "Den Gewinn für Anlage S bzw. G gibt es nur im Einzelunternehmen; in einer GbR steht er in der Feststellung, eine Kapitalgesellschaft erklärt Körperschaftsteuer.",
     );
   }
-  const euer = await euerYear(year);
+  const euer = gewinnermittlungImJahr(company, year) === "bilanz" ? await einzelBilanzgewinn(year) : await euerYear(year);
   const fehler = estGewinnIssues(company, euer, year, today).filter((i) => i.tone === "fehler");
   if (fehler.length > 0 || !company.einkunftsart) throw new AnnualError(fehler.map((i) => i.text).join(" "));
   const xml = estGewinnNutzdaten(year, { einkunftsart: company.einkunftsart, taetigkeit: company.taetigkeit, betrag: euer.gewinn });

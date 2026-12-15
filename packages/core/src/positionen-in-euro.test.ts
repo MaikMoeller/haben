@@ -50,6 +50,25 @@ describe("Eurobeträge der Entnahme bei einem späteren Kurs", () => {
     ]);
   });
 
+  it("rundet zwei verknüpfte Entnahmen desselben Satzes einmal aus der Summe (#3035)", () => {
+    const achtel = { kind: "area", business: 12_000, total: 64_000 } as const;
+    const neu = positionenInEuro(
+      [
+        zeile(1, "miete", 1_015),
+        { ...zeile(2, "privatentnahme", 981, 1), allocation: achtel },
+        zeile(3, "miete", 1_015),
+        { ...zeile(4, "privatentnahme", 981, 3), allocation: achtel },
+      ],
+      [satz(2_030, 386, 2_416, 459)],
+    );
+    // Beide Mieten zusammen 2.416 Cent brutto, davon 81,25 % privat: 1.963 Cent, je 981,5. Über die Summe trägt die erste
+    // Entnahme den halben Cent (982), die zweite 981; je Position geteilt hätten beide 982.
+    const entnahmen = neu.filter((p) => p.category === "privatentnahme");
+    expect(entnahmen.map((p) => p.net + p.tax)).toEqual([982, 981]);
+    // Das Netto der Ausgangspositionen folgt der Entnahme: 1.015 − 825 und 1.015 − 824
+    expect(neu.filter((p) => p.category === "miete").map((p) => p.net)).toEqual([190, 191]);
+  });
+
   it("bezieht einen Privatanteil nur auf seine Ausgangsposition desselben Satzes", () => {
     const neu = positionenInEuro([zeile(1, "telefon", 301), zeile(2, "internet", 502), zeile(3, "privatentnahme", 201, 1)], [satz(912, 172, 1004, 190)]);
     expect(neu.map(({ net, tax }) => [net, tax])).toEqual([

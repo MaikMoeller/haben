@@ -1,5 +1,6 @@
 import { billableMinutes, formatDuration } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 export interface ProofEntry {
   id: string;
@@ -45,9 +46,9 @@ export function InvoiceServiceEntries({ entries, timesheetHref }: { entries: Pro
       </div>
       {timesheetHref && (
         <div className="actions">
-          <a className="btn" href={timesheetHref} target="_blank" rel="noreferrer">
+          <NewTabLink className="btn" href={timesheetHref}>
             Stundennachweis ansehen
-          </a>
+          </NewTabLink>
         </div>
       )}
     </section>

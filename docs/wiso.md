@@ -84,7 +84,7 @@ Wähle für die gesamte Datei als **Ersten Tag in Haben** den 01.01. des ersten 
 
 **Zugänge und Teilabgänge:** Übernimm die Spalte „Zugänge/Teilabgänge“ nicht pauschal als Zuschlag zu den Anschaffungskosten. Prüfe je Anlage Art und Zeitpunkt der Veränderung, die fortgeführten Kosten und den Buchwert anhand der Details. Unklare Fälle klärst du mit der Steuerberatung, statt den Plan passend zu rechnen.
 
-**GWG und vollständig abgeschriebene Anlagen:** Wähle die Methode nach dem tatsächlichen Abschreibungsplan, nicht allein nach dem WISO-Konto. Vollständig abgeschriebene Anlagen musst du nicht übernehmen; die alten Nachweise bleiben in der Sicherung. Ein GWG aus dem Vorjahr mit positivem Restbuchwert wird vom CSV-Import abgelehnt. Prüfe zuerst, ob die letzte WISO-AfA wirklich gebucht und die Liste danach neu ausgegeben wurde.
+**GWG und vollständig abgeschriebene Anlagen:** Wähle die Methode nach dem tatsächlichen Abschreibungsplan, nicht allein nach dem WISO-Konto. Vollständig abgeschriebene Anlagen musst du nicht übernehmen, außer einem Firmenwagen oder Fahrrad, das du weiter privat nutzt ([Übernahme](anlagen.md#übernahme-aus-einer-anderen-buchhaltung)); die alten Nachweise bleiben in der Sicherung. Ein GWG aus dem Vorjahr mit positivem Restbuchwert wird vom CSV-Import abgelehnt. Prüfe zuerst, ob die letzte WISO-AfA wirklich gebucht und die Liste danach neu ausgegeben wurde.
 
 **Erinnerungswert 1 €:** Der CSV-Import hat dafür keine Spalte und lehnt bei abgelaufener linearer Nutzungsdauer einen positiven Restbuchwert ab. Setze den Wert nicht künstlich auf 0, sondern übernimm die Anlage [von Hand mit Erinnerungswert](anlagen.md#erinnerungswert); passt der bisherige Plan dazu nicht eindeutig, kläre das mit der Steuerberatung.
 

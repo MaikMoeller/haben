@@ -6,6 +6,7 @@ import { Icon } from "../../components/Icon.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "../../components/MoreActionsMenu.tsx";
 import { Status } from "../../components/Status.tsx";
 import { type Kontokarte, saldoSeitText } from "../../lib/kontenkarten.ts";
+import { abrufZugang } from "../../lib/kontenkarten-store.ts";
 import type { KontoAbruf } from "./-bank-abruf.tsx";
 import type { Data } from "./-bank-daten.ts";
 
@@ -264,6 +265,7 @@ export function kartenAktionen(
     nameUndZweck,
     vonHand,
     zuVerbindungen,
+    zuStore,
     hatVerbindungen,
     amazon,
   }: {
@@ -272,6 +274,8 @@ export function kartenAktionen(
     nameUndZweck: (id: string) => void;
     vonHand: VonHandAktion;
     zuVerbindungen: () => void;
+    /** Zur Verbindung von App Store oder Google Play (#2900) */
+    zuStore: () => void;
     hatVerbindungen: boolean;
     /** „Amazon Datenabruf“ an den Amazon-Karten, sobald der Zugang eingerichtet ist (#1947) */
     amazon: { konten: Set<string>; starten: (wo: "abschnitt" | "seite") => void; laeuft: boolean } | null;
@@ -283,7 +287,9 @@ export function kartenAktionen(
       ...(hatVerbindungen ? [{ key: "abrufen", label: "Alle abrufen", disabled: abruf.beschaeftigt, onSelect: () => void abruf.alleAbrufen() }] : []),
       { ...alle, trenner: hatVerbindungen },
     ];
-  const z = karte.zugang;
+  // Ein Store ruft seine Berichte selbst ab: am Konto nur Dateien, die Verbindung steht in den Einstellungen
+  const z = abrufZugang(karte.zugang);
+  const store = karte.zugang?.art === "store";
   const amazonKarte = amazon?.konten.has(karte.id) ?? false;
   return [
     ...(amazonKarte && amazon ? [amazonMenuePunkt(amazon)] : []),
@@ -293,6 +299,7 @@ export function kartenAktionen(
     ...(vonHand.konten.has(karte.id) ? [{ key: "von-hand", label: "Umsatz eintragen …", onSelect: () => vonHand.eintragen(karte.id) }] : []),
     { key: "name", label: "Name und Zweck …", onSelect: () => nameUndZweck(karte.id) },
     ...(z ? [{ key: "zugang", label: "Verbindung bearbeiten", onSelect: () => (z.art === "enablebanking" ? zuVerbindungen() : abruf.zugangAendern(z)) }] : []),
+    ...(store ? [{ key: "zugang", label: "Verbindung bearbeiten", onSelect: zuStore }] : []),
     alle,
   ];
 }

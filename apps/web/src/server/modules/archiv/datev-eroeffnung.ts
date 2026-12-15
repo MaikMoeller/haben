@@ -2,7 +2,7 @@ import { lastStapelYear } from "../auswertungen/index.ts";
 import {
   datevOpeningIssues,
   datevOpeningLines,
-  isKapitalgesellschaft,
+  gewinnermittlungImJahr,
   manualPosting,
   schlussbilanzIssues,
   type Cents,
@@ -91,9 +91,8 @@ async function journalIssues(q: Db | Tx, year: number, spaeter: string | null): 
 async function proposal(q: Db | Tx, today: string): Promise<DatevEroeffnung | null> {
   await refreshOwnAccountNames(q);
   const company = await loadCompany(q);
-  if (!isKapitalgesellschaft(company.rechtsform)) return null;
   const schlussjahr = await lastStapelYear(q);
-  if (schlussjahr === null) return null;
+  if (schlussjahr === null || gewinnermittlungImJahr(company, schlussjahr + 1) !== "bilanz") return null;
   const abschluss = await datevAbschluss(schlussjahr);
   if (!abschluss) return null;
   const kontenrahmen = company.kontenrahmen;
@@ -103,14 +102,14 @@ async function proposal(q: Db | Tx, today: string): Promise<DatevEroeffnung | nu
   const gebucht = (await activeOpenings(q)).find((o) => o.ausStapel) ?? null;
   const takeovers = await takeoverBalances(q, date, `${year + 1}-01-01`);
   // Ist sie gebucht, rechnet die Übernahme nichts mehr heraus; der Vorschlag zeigt dann nur noch den Stand
-  const lines = datevOpeningLines(kontenrahmen, abschluss.salden, gebucht ? [] : takeovers.salden);
+  const lines = datevOpeningLines(kontenrahmen, abschluss.salden, gebucht ? [] : takeovers.salden, company.rechtsform);
   const issues = [
     ...(gebucht ? [`Die Eröffnung aus dem DATEV-Stapel ist gebucht (${formatDate(gebucht.date)})`] : []),
     ...(date > today ? [`Das Jahr ${year} hat noch nicht begonnen`] : []),
     ...abschluss.issues.filter((i) => i.tone === "fehler").map((i) => i.text.replace(/\.$/, "")),
     ...schlussbilanzIssues(abschluss.report, name),
     ...(gebucht ? [] : await journalIssues(q, year, takeovers.spaeter)),
-    ...datevOpeningIssues(lines, kontenrahmen, company.rechtsform),
+    ...datevOpeningIssues(lines, kontenrahmen, company.rechtsform, gewinnermittlungImJahr(company, year)),
   ];
   const hinweise = [
     ...(abschluss.vortrag === "keiner"
@@ -161,7 +160,7 @@ export async function bookDatevEroeffnung(actor: string, input: z.input<typeof d
     await lockOpenings(tx);
     const vorschlag = await proposal(tx, today);
     if (!vorschlag)
-      throw new DatevEroeffnungError("Für eine Eröffnung aus dem DATEV-Stapel fehlt ein archivierter Stapel, oder die Rechtsform ist keine GmbH oder UG.");
+      throw new DatevEroeffnungError("Für eine Eröffnung aus dem DATEV-Stapel fehlt ein archivierter Stapel, oder im Eröffnungsjahr wird nicht bilanziert.");
     if (vorschlag.year !== parsed.year || vorschlag.fingerprint !== parsed.fingerprint) {
       throw new DatevEroeffnungError("Der Vorschlag hat sich inzwischen geändert. Bitte die Seite neu laden und die Zeilen noch einmal prüfen.");
     }

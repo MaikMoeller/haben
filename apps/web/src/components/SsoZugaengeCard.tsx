@@ -2,6 +2,7 @@ import { formatDateTime } from "../lib/format.ts";
 import { ROLLEN_LABEL, type Rolle } from "../lib/rollen.ts";
 import { STEUERBERATUNG_DOCS } from "./ZugaengeCard.tsx";
 import { Status, Tag } from "./Status.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 interface SsoAccount {
   id: string;
@@ -23,10 +24,7 @@ export function SsoZugaengeCard({ accounts, providerName }: { accounts: SsoAccou
       <p className="small muted" style={{ margin: 0, maxWidth: 760 }}>
         Wer Haben nutzen darf und mit welcher Rolle, legst du in {providerName} über die Gruppen fest. Hier stehen nur die Konten, die sich schon bei Haben
         angemeldet haben, mit der Rolle aus ihrer letzten Anmeldung. Neue Mitglieder erscheinen nach ihrer ersten Anmeldung; eine Änderung der Gruppen wirkt
-        spätestens 15 Minuten später.{" "}
-        <a href={STEUERBERATUNG_DOCS} target="_blank" rel="noreferrer">
-          Mehr dazu
-        </a>
+        spätestens 15 Minuten später. <NewTabLink href={STEUERBERATUNG_DOCS}>Mehr dazu</NewTabLink>
       </p>
       {accounts.length === 0 && <p className="small muted">Noch keine Anmeldung über SSO.</p>}
       {accounts.map((account) => (

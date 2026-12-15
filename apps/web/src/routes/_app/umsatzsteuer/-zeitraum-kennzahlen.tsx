@@ -23,7 +23,8 @@ export type FieldKey =
   | "kz89"
   | "kz93"
   | "kz61"
-  | "kz62";
+  | "kz62"
+  | "kz64";
 
 /** Was jede Zeile der Tabelle zum Eintragen und zum Aufklappen der Buchungen braucht */
 type KzEingabe = {
@@ -299,6 +300,37 @@ function WeitereZeilen({ zeilen, shown, computed, eingabe }: TeilProps) {
             </output>
           )}
           <KzFehler eingabe={eingabe} field="kz62" id="kz-62" />
+        </div>
+      )}
+      {/* § 15a rechnet Haben nicht (#1810): von Hand immer eintragbar, sonst nur mit Wert (#3144) */}
+      {(editable || shown.kz64 !== 0) && (
+        <div className="kz-row">
+          <div className="kz-num">64</div>
+          <div className="kz-label">
+            <label htmlFor="kz-64">Berichtigung des Vorsteuerabzugs (§ 15a UStG)</label>
+            {editable && (
+              // Kurz: Am Handy darf die Zeile höchstens dreimal so hoch sein wie am Desktop (barrierefreiheit.spec.ts)
+              <span id="kz-64-hinweis" className="small muted">
+                zurückzuzahlen mit Minus; erst nach dem Buchen eintragen: von Hand rechnet Haben die übrigen Kennzahlen nicht mit
+              </span>
+            )}
+          </div>
+          <div />
+          {editable ? (
+            // Kein inputMode="decimal": Dessen Tastatur hat auf dem iPhone kein Minus, und zurückzuzahlen steht mit Minus
+            <input
+              id="kz-64"
+              inputMode="text"
+              value={values.kz64}
+              onChange={(event) => update("kz64", event.target.value)}
+              {...kzFeld(eingabe, "kz64", "kz-64", "kz-64-hinweis")}
+            />
+          ) : (
+            <output id="kz-64" className="kz-amount">
+              {formatEuro(shown.kz64)}
+            </output>
+          )}
+          <KzFehler eingabe={eingabe} field="kz64" id="kz-64" />
         </div>
       )}
       {(shown.kz39 !== 0 || computed.kz39 !== 0 || kzOffen(eingabe, "kz39")) && (

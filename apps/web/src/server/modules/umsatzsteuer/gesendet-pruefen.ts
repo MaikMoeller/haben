@@ -12,7 +12,8 @@ import { berechnet } from "./vat.ts";
  * gerechnet ist (vor #1811, ob mit oder ohne sie, ist unbekannt): So hat Haben sie vor #1268 gemeldet. Bei später
  * gerechneten fällt jede Änderung auf.
  * Kz 50 (#1267) fehlt im Vergleich: Sie wiederholt nur, was Kz 81/86 schon mindern, ändert keine Steuer, und vor
- * #1267 gesendete Anmeldungen haben sie nicht. Die beim Vermerk angenommene Rundung der Bemessungsgrundlagen (#2646) zählt
+ * #1267 gesendete Anmeldungen haben sie nicht. Kz 64 (§ 15a, #3144) rechnet Haben nicht: berechnet ist sie immer 0, eine leere
+ * Kz 64 an Anmeldungen von vorher zählt wie 0. Die beim Vermerk angenommene Rundung der Bemessungsgrundlagen (#2646) zählt
  * nicht: Kz 83 einer vermerkten Anmeldung wird ohne sie verglichen und mit ihr gemeldet. Über ERiC gesendete haben keine;
  * weicht dort Kz 83 von den Kennzahlen ab, hat sich die Rechnung geändert, und das soll auffallen.
  */
@@ -38,6 +39,7 @@ const FELDER = [
   "kz61",
   "kz62",
   "kz39",
+  "kz64",
   "kz83",
 ] as const;
 
@@ -65,7 +67,7 @@ export async function gesendeteAbweichungen(years: readonly number[], q: Db | Tx
   for (const row of latest.values()) {
     const period = { year: row.year, month: row.month };
     const { werte: heute, kz48OhneKleinunternehmer } = await berechnet(period, q);
-    const gespeichert: Partial<Record<(typeof FELDER)[number], number>> = row.source === "manuell" ? (row.computed ?? {}) : row;
+    const gespeichert: Partial<Record<(typeof FELDER)[number], number | null>> = row.source === "manuell" ? (row.computed ?? {}) : row;
     const rundung = vermerkt.has(row.id) && row.source === "berechnet" ? kz83Rundung(row) : 0;
     for (const feld of FELDER) {
       const gesendet = gespeichert[feld] ?? 0;

@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { KorrekturAktionen } from "./KorrekturAktionen.tsx";
 
-const render = (busy = false) => renderToStaticMarkup(createElement(KorrekturAktionen, { busy, onCancel: () => {}, onCorrect: () => {} }));
+const render = ({ busy = false, schlussrechnung = false } = {}) =>
+  renderToStaticMarkup(createElement(KorrekturAktionen, { busy, schlussrechnung, onCancel: () => {}, onCorrect: () => {} }));
 
 /** Knopf mit Namen und der Text, auf den sein aria-describedby zeigt */
 function knopf(html: string, name: string) {
@@ -28,8 +29,15 @@ describe("Korrigieren einer festgeschriebenen Rechnung", () => {
     expect(knopf(html, "Rechnungskorrektur anlegen").text).toMatch(/^Mindert den Betrag: ein Entwurf mit allen Positionen negativ/);
   });
 
+  it("erklärt vor einer Korrektur der Schlussrechnung den Rest und die Abschläge", () => {
+    const { text } = knopf(render({ schlussrechnung: true }), "Rechnungskorrektur anlegen");
+    expect(text).toContain("Die Abschläge bleiben abgezogen");
+    expect(text).toContain("gesamten Restbetrag");
+    expect(text).not.toContain("Storno");
+  });
+
   it("sperrt beide Knöpfe, solange etwas läuft, und lässt die Erklärung stehen", () => {
-    const html = render(true);
+    const html = render({ busy: true });
     expect(html.match(/disabled=""/g)).toHaveLength(2);
     expect(knopf(html, "Stornieren").text).toBeDefined();
   });

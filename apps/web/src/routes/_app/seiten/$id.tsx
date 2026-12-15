@@ -1,5 +1,6 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { getCustomPageFn } from "../../../server/functions/eigene-seiten.ts";
+import { NewTabLink } from "../../../components/NewTabLink.tsx";
 
 /**
  * Eigene Seite (#199): zeigt eine Seite außerhalb von Haben im Rahmen, etwa eine Bestellübersicht aus n8n.
@@ -35,9 +36,9 @@ function CustomPage() {
           <h1>{page.name}</h1>
         </div>
         <div className="actions">
-          <a href={page.url} className="btn" target="_blank" rel="noreferrer">
+          <NewTabLink href={page.url} className="btn">
             In neuem Tab öffnen
-          </a>
+          </NewTabLink>
         </div>
       </div>
       {/* key: beim Wechsel zwischen zwei eigenen Seiten einen neuen Rahmen, sonst bliebe der Verlauf der alten Seite darin */}

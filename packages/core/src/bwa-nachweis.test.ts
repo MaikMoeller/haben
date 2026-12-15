@@ -180,4 +180,12 @@ describe("Vermerk einer Anlage", () => {
     expect(anlagenVermerk(new Set(), true)).toBe("laut Anlagenverzeichnis");
     expect(anlagenVermerk(new Set(), false)).toBe("gebucht");
   });
+
+  it("gemietetes oder geleastes Fahrzeug (#3085): noch nicht gebucht bzw. gebucht", () => {
+    expect(anlagenVermerk(new Set(), true, true)).toBe("noch nicht gebucht");
+    expect(anlagenVermerk(new Set(), false, true)).toBe("gebucht");
+    const leasingwagen = { id: "f1", name: "Leasingwagen", ausPlan: true, fahrzeug: true } as const;
+    const [zeile] = form43Nachweis(form43Anteile(posten("2026-03-31", { privateKfz: 20_000 }, quelle("f1", leasingwagen))), maerz, kontoName);
+    expect(zeile?.posten).toEqual([{ konto: null, bezeichnung: "Leasingwagen", betrag: 20_000, vermerk: "noch nicht gebucht" }]);
+  });
 });

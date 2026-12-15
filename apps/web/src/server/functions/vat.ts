@@ -244,6 +244,8 @@ export const saveVatDraft = createServerFn({ method: "POST" })
         // Im ERiC-Schema nie negativ (GanzzahlNichtNeg)
         kz50: inCents(z.number().int().min(0, "Kz 50 ist nie negativ.").max(KENNZAHL_GRENZE)).default(0),
         kz39: centsSchema.default(0),
+        // § 15a mit Vorzeichen: zurückzuzahlen negativ (Anleitung zur Umsatzsteuer-Voranmeldung 2026, Zeile 44)
+        kz64: centsSchema.default(0),
         reason: z.string().trim().min(10, "Bitte begründen, warum von den berechneten Werten abgewichen wird (mindestens 10 Zeichen).").max(1000),
       }),
     ]),

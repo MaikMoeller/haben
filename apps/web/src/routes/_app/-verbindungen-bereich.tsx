@@ -23,7 +23,7 @@ import { getEtsySettings } from "../../server/functions/etsy.ts";
 import { getStoreConnections } from "../../server/functions/stores.ts";
 import { getVividSettings } from "../../server/functions/vivid.ts";
 import bankStyles from "../../styles/bank.css?url";
-import { useKontoAbruf } from "./-bank-abruf.tsx";
+import { STORE_VERBINDUNG, useKontoAbruf } from "./-bank-abruf.tsx";
 import { KontoVerbindenKopf, NameUndZweckDialog, useDateiImport } from "./-bank-konto.tsx";
 import type { VerbindenDialog } from "./-bank-verbinden.tsx";
 import { VerbindungsGruppe, type Zeile, zeilenDerGruppe, zeilenMenue } from "./-verbindungen-zeilen.tsx";
@@ -97,9 +97,11 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
       istBank: data.accounts.some((a) => a.id === zeile.kontoId && a.purpose !== "zahlungsdienstleister"),
       amazon: data.amazon.configured && amazonKonten.size > 0 ? { konten: amazonKonten, starten: amazonAbruf.start, laeuft: amazonAbruf.laeuft } : null,
     });
-  // Der Name öffnet, was die Verbindung einrichtet: Zugang und Zeitraum, ohne Verbindung Name und Zweck
+  // Der Name öffnet, was die Verbindung einrichtet: Zugang und Zeitraum, bei einem Store (#2900) dessen Abschnitt weiter unten,
+  // ohne Verbindung Name und Zweck
   const onName = (zeile: Zeile) => {
-    if (zeile.zugang && zeile.zugang.art !== "enablebanking") abruf.zugangAendern(zeile.zugang);
+    if (zeile.zugang?.art === "store") void navigate(STORE_VERBINDUNG);
+    else if (zeile.zugang && zeile.zugang.art !== "enablebanking") abruf.zugangAendern(zeile.zugang);
     else if (zeile.kontoId) setDialog({ art: "name", id: zeile.kontoId });
   };
   const gruppe = { data, abruf, menue, onName };
@@ -247,6 +249,7 @@ function StoresUndMarktplaetze({
   onCloseMeldungen: () => void;
 }) {
   const store = (art: "googleplay" | "appstore") => stores.connections.find((c) => c.store === art);
+  const navigate = useNavigate();
   const storeFehler = stores.connections.some((c) => c.lastError);
   const [offen, setOffen] = useState({ stores: storeFehler, etsy: Boolean(etsy.lastError), amazon: false });
   // Die Rückleitung von Etsy und Links mit Anker (`#etsy`, `#stores`, `#amazon`) klappen ihren Abschnitt auf; erst im Browser, der Server kennt den Anker nicht
@@ -267,7 +270,12 @@ function StoresUndMarktplaetze({
           titel="Google Play und App Store"
           kurz={storesKurz}
           offen={offen.stores}
-          onOffen={(neu) => setOffen((o) => ({ ...o, stores: neu }))}
+          onOffen={(neu) => {
+            setOffen((o) => ({ ...o, stores: neu }));
+            // Beim nächsten Klick muss sich der Anker wieder ändern. Ohne Verbindung hält er die Ersteinrichtung samt Eingaben sichtbar.
+            if (!neu && anker === "stores" && stores.connections.length > 0)
+              void navigate({ to: ".", search: true, hash: "", replace: true, resetScroll: false });
+          }}
         >
           <StoreReportsCard connections={stores.connections} contacts={stores.contacts} />
         </EinklappAbschnitt>

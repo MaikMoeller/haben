@@ -37,16 +37,26 @@ describe("Erklärung der Methoden in Alltagssprache", () => {
 
   it("degressiv: Erklärung vor dem Höchstsatz; linear braucht keine", () => {
     expect(render("degressiv")).toMatch(/festen Prozentsatz vom Restwert[\s\S]*Höchstens/);
-    expect(render("linear")).not.toContain("field-hint");
+    expect(render("linear")).toContain('id="method-hint" class="field-hint" aria-live="polite"></div>');
   });
 });
 
 describe("Hinweis unter der Auswahl der Abschreibung", () => {
-  it("hasMethodHint stimmt mit dem überein, was gezeigt wird: nur dann gibt es id=method-hint, auf den aria-describedby zeigen darf", () => {
-    for (const method of ASSET_METHOD_KEYS) expect(render(method).includes('id="method-hint"'), method).toBe(hasMethodHint(method));
+  it.each(ASSET_METHOD_KEYS)("%s hält genau einen Platz bereit und verweist nur mit Text darauf", (method) => {
+    const html = render(method);
+    expect(html.match(/id="method-hint"/g)).toHaveLength(1);
+    const text = /<div id="method-hint" class="field-hint" aria-live="polite">(.*?)<\/div>/.exec(html)?.[1];
+    expect(text).toBeDefined();
+    expect(Boolean(text)).toBe(hasMethodHint(method));
+  });
+
+  it("erklärt GWG, Sammelposten und Elektro unter der Auswahl", () => {
     expect(hasMethodHint("linear")).toBe(false);
     expect(hasMethodHint("degressiv")).toBe(false);
     expect(hasMethodHint("gwg")).toBe(true);
+    expect(hasMethodHint("sammelposten")).toBe(true);
+    expect(hasMethodHint("elektro")).toBe(true);
+    expect(render("elektro")).toContain("Nur für reine Elektrofahrzeuge");
   });
 });
 

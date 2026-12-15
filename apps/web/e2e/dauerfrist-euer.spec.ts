@@ -244,7 +244,7 @@ test("Verlauf der Voranmeldung: Art links, kurzes Statuswort mit Zeitpunkt recht
   const gesendet = zeilen.filter({ hasText: "et4f8a2b19c7d04e5f6a7b8c9d0e" });
   await expect(gesendet.locator(".status-text")).toHaveText("OK");
   // Das Protokoll steht immer am Ende der Angaben
-  await expect(gesendet.locator(".verlauf-angaben > :last-child")).toHaveText("Protokoll");
+  await expect(gesendet.locator(".verlauf-angaben > :last-child")).toHaveText("Protokoll (öffnet in neuem Tab)");
   expect(await verlauf.textContent()).not.toContain("·");
 
   // Desktop: der Status rechts an der Kante, das Wort auf der Grundlinie der Art, auch wenn die Meldung umbricht

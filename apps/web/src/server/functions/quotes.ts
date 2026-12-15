@@ -11,6 +11,7 @@ import {
   quoteIdsByText,
   quotePlanOverview,
   quotesSentByMail,
+  confirmationInvoiceOfQuote,
 } from "../modules/rechnungen/index.ts";
 import { authMiddleware } from "../middleware.ts";
 import {
@@ -65,6 +66,8 @@ export const getQuoteDetail = createServerFn({ method: "GET" })
       plan: draft ? null : await quotePlanOverview(data, today()),
       orderConfirmations: draft ? [] : await orderConfirmationsForQuote(data),
       deliveryNotes: draft ? [] : await listDeliveryNotes({ quoteId: data }),
+      // Rechnungen zu einer Auftragsbestätigung des Angebots: dann rechnet das Angebot nicht mehr selbst ab (#2828)
+      confirmationInvoice: draft ? null : await confirmationInvoiceOfQuote(data),
       attachments: (await listQuoteAttachments(data)).map(({ id, filename, size }) => ({ id, filename, size })),
       ...(await editorContext("angebot", quote.status)),
     };

@@ -13,6 +13,7 @@ import { NoticeBanner } from "../NoticeBanner.tsx";
 import { Status } from "../Status.tsx";
 import { EinklappAbschnitt } from "../firma/EinklappAbschnitt.tsx";
 import { DatumFeld } from "../DatumFeld.tsx";
+import { NewTabLink } from "../NewTabLink.tsx";
 
 /** Ein Vermerk, wie ihn annualOverview je Formular liefert */
 export interface JahresvermerkStand {
@@ -306,9 +307,7 @@ function VermerktKarte({ art, year, vermerkt, abweichung }: { art: VermerkArt; y
             <tr>
               <th scope="row">Protokoll</th>
               <td>
-                <a href={`/api/protokoll/${vermerkt.id}`} target="_blank" rel="noreferrer">
-                  Übermittlungsprotokoll (PDF)
-                </a>
+                <NewTabLink href={`/api/protokoll/${vermerkt.id}`}>Übermittlungsprotokoll (PDF)</NewTabLink>
               </td>
             </tr>
           )}

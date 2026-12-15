@@ -40,7 +40,7 @@ describe.skipIf(!testDatabaseUrl)("Umsätze von Hand (Postgres, #1867)", () => {
 
   beforeEach(async () => {
     await leeren(sql)`truncate bank_manual_entries, bank_neutralizations, allocations, import_sources, bank_transactions, bank_imports,
-      bank_accounts, journal_lines, journal_entries, company cascade`;
+      psp_connections, bank_accounts, journal_lines, journal_entries, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, kontenrahmen, versteuerung)
       values (1, 'Nordlicht Software', 'Hafenallee 3', '28217', 'Bremen', 'rechnung@example.com', '60/145/12345', 'HB', 'SKR03', 'ist')`;
     kontoId = (await bank.createAccount(actor, { name: "Geschäftskonto", iban: GIRO })).id;
@@ -95,9 +95,11 @@ describe.skipIf(!testDatabaseUrl)("Umsätze von Hand (Postgres, #1867)", () => {
     expect(await sql`select id from bank_transactions`).toHaveLength(2);
   });
 
-  it("lehnt Konten mit einer anderen Quelle, Zahlungsdienstleister, Tage vor dem letzten Import und die Zukunft ab", async () => {
+  it("lehnt Konten mit einer anderen Quelle, verbundene Zahlungsdienstleister, Tage vor dem letzten Import und die Zukunft ab", async () => {
     const paypal = await bank.createProviderAccount(actor, { name: "PayPal", provider: "paypal" });
-    await expect(bank.umsatzEintragen(actor, eintrag({ bankAccountId: paypal.id }))).rejects.toThrow(/nicht bei einem Zahlungsdienstleister/);
+    await sql`insert into psp_connections (provider, name, account_id, ciphertext, fetch_from, abruf_start)
+      values ('paypal', 'PayPal', 'HAENDLER1', '\\x00', '2026-10-01', '2026-10-01')`;
+    await expect(bank.umsatzEintragen(actor, eintrag({ bankAccountId: paypal.id }))).rejects.toThrow(/PayPal bekommt seine Umsätze schon/);
 
     await bank.importStatement(actor, dkbCsv([["10.03.26", "Kundin Meyer", "Rechnung 2026-003", "2380,00"]]), kontoId);
     await expect(bank.umsatzEintragen(actor, eintrag({ bookingDate: "2026-03-10" }))).rejects.toThrow(/bis 10\.03\.2026 importiert/);
@@ -180,6 +182,12 @@ describe.skipIf(!testDatabaseUrl)("Umsätze von Hand (Postgres, #1867)", () => {
     await bank.importStatement(actor, dkbCsv([["10.03.26", "Kundin Meyer", "Rechnung 2026-003", "2380,00"]]), kontoId);
     const [importiert] = await sql<{ id: string }[]>`select id from bank_transactions`;
     await expect(sql`insert into bank_manual_entries (transaction_id, created_by) values (${importiert!.id}, 'x')`).rejects.toThrow(/Import „hand“/);
+    const psp = await bank.createProviderAccount(actor, { name: "Shopify", provider: "shopify" });
+    await sql`insert into bank_imports (bank_account_id, filename, sha256, format, added, skipped) values (${psp.id}, 'x.csv', 'h1', 'shopify-payments-csv', 1, 0)`;
+    const [pspUmsatz] = await sql<{ id: string }[]>`insert into bank_transactions (bank_account_id, import_id, booking_date, amount, counterparty_name,
+      purpose, currency, dedup_hash) select ${psp.id}, id, '2026-03-12', 100, 'Kundin', 'Bestellung', 'EUR', 'h-psp' from bank_imports where sha256 = 'h1'
+      returning id`;
+    await expect(sql`insert into bank_manual_entries (transaction_id, created_by) values (${pspUmsatz!.id}, 'x')`).rejects.toThrow(/Import „hand“/);
 
     const a = await bank.umsatzEintragen(actor, eintrag({ bookingDate: "2026-03-11" }));
     const b = await bank.umsatzEintragen(actor, eintrag({ bookingDate: "2026-03-11", amount: -50_00 }));

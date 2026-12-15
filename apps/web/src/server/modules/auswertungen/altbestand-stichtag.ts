@@ -58,6 +58,8 @@ export async function legacyTakeoverCutoff(requested?: string | null, q: Db | Tx
   ]);
   const input = {
     rechtsform: company.rechtsform,
+    bilanzAbJahr: company.bilanzAbJahr,
+    bilanzEinstieg: company.bilanzEinstieg,
     openingDate: openings[0]?.date ?? null,
     stapelYear,
     lastVoucherDate: lastVoucher,
@@ -69,7 +71,7 @@ export async function legacyTakeoverCutoff(requested?: string | null, q: Db | Tx
   const conflict = takeoverCutoffConflict(requested, input);
   if (conflict) throw new TakeoverError(conflict);
   if (cutoff.fixed) return cutoff;
-  const issue = takeoverCutoffIssue(requested, company.rechtsform, input.today);
+  const issue = takeoverCutoffIssue(requested, company.rechtsform, input.today, company);
   if (issue) throw new TakeoverError(issue);
   return takeoverCutoff({ ...input, requested });
 }

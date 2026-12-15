@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import type { DateiWeg } from "../lib/psp-wege.ts";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 /** `**…**` als fett, `…` in Backticks als Code; mehr Auszeichnung braucht die Anleitung nicht */
 function Satz({ text }: { text: string }) {
@@ -28,9 +29,7 @@ export function DateiAnleitung({ weg }: { weg: DateiWeg }) {
         ))}
       </ol>
       <p className="small" style={{ margin: 0 }}>
-        <a href={weg.link.url} target="_blank" rel="noreferrer">
-          {weg.link.text}
-        </a>
+        <NewTabLink href={weg.link.url}>{weg.link.text}</NewTabLink>
       </p>
       {weg.hinweis && (
         <p className="small muted" style={{ margin: 0 }}>

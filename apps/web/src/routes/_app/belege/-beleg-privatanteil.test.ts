@@ -4,7 +4,7 @@ import { aenderePositionen, neuePosition, type PositionState, positionenFuerSpei
 import { neuePositionenWieVorige } from "./-beleg-positionen-vorige.ts";
 import { positionenAusDetail } from "./-beleg-laden.ts";
 import { abspaltenPunkt } from "./-beleg-davon-privat.tsx";
-import { anteilFehler, entnahme, entnahmenJeSatz, neuerAnteil, privatBetragFehler, prozentAnzeige } from "./-beleg-privatanteil.ts";
+import { anteilFehler, entnahme, entnahmenJeSatz, entnahmenVon, neuerAnteil, privatBetragFehler, prozentAnzeige } from "./-beleg-privatanteil.ts";
 
 // Privatanteil als Unterzeile „davon privat“ (#1975, #2274), Rundung nach B2 (docs/adr/privatanteil-rundung.md)
 
@@ -158,6 +158,18 @@ describe("Privatanteil als Unterzeile (#1975)", () => {
     // Ohne Privatanteil der vorigen nur die Position
     expect(neuePositionenWieVorige([position!], 1900)).toHaveLength(1);
     expect(neuePositionenWieVorige([], 1900)).toEqual([expect.objectContaining({ category: "" })]);
+  });
+
+  it("rundet zwei Anteile im selben Steuersatz je für sich (#3035)", () => {
+    // Telefon zu 40 % (12,04 € brutto) und Miete zu 25 % (12,02 € brutto), beide zu 19 %: Der Cent der Miete darf nicht
+    // auf das Telefonkonto wandern. 40 % von 12,04 € sind 4,816 €; 25 % von 12,02 € sind 3,005 €.
+    const telefon = { ...neuePosition([], 1900, "12,04"), category: "telefon" as const, net: 1_012 };
+    const miete = { ...neuePosition([], 1900, "12,02"), category: "miete" as const, net: 1_010 };
+    const positionen = [telefon, neuerAnteil(telefon.key, 9_001, "40"), miete, neuerAnteil(miete.key, 9_002, "25")];
+    const entnahmen = entnahmenVon(positionen, "brutto");
+    // Je Anteil die eigene Summe: 4,82 € (4,05 € + 0,77 €) und 3,01 € (2,53 € + 0,48 €)
+    expect(entnahmen.get(9_001)).toEqual({ net: 405, tax: 77 });
+    expect(entnahmen.get(9_002)).toEqual({ net: 253, tax: 48 });
   });
 
   it("meldet einen ungültigen Prozentsatz, gerundete 0 Cent und einen Privatanteil an einer Anlage", () => {

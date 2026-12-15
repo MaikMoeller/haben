@@ -1,11 +1,12 @@
-import { type Discount, ITEM_NUMBER_MAX, parseEuro, parseQuantity } from "@haben/core";
-import { type ReactNode, useState } from "react";
+import { type Discount, parseEuro, parseQuantity } from "@haben/core";
+import type { ReactNode } from "react";
 import { emptyLine, type LineState, nullPosition, type PositionsFeld, toLineState } from "../lib/editor-lines.ts";
 import { LineArbeitskosten } from "./ArbeitskostenField.tsx";
-import { ArticleCombobox, type ArticleOption } from "./ArticleCombobox.tsx";
+import type { ArticleOption } from "./ArticleCombobox.tsx";
 import { Field } from "./Field.tsx";
 import { LineZahlen } from "./InvoiceEditorLineRow.tsx";
-import { AddDescription, LineDescription } from "./LineDescription.tsx";
+import { LineDetailField } from "./LineDescription.tsx";
+import { ItemNumberField, LineNameField } from "./LineFields.tsx";
 import { ZeroHint } from "./LineErrors.tsx";
 import { LineActions, LineHeader } from "./LineHeader.tsx";
 import { lineLayoutActions } from "./LineLayout.tsx";
@@ -100,9 +101,6 @@ type RowProps = {
  */
 export function RecurringLineRow(props: RowProps) {
   const { line, nummer, meldung, removable, griff, update, remove, catalog } = props;
-  // Wie im Rechnungseditor (#2642): einmal gezeigt, bleibt das Feld, auch wieder geleert
-  const [offen, setOffen] = useState(false);
-  const zeigt = line.detail !== "" || offen;
   return (
     <div className="line-row with-discount" data-line-key={line.key}>
       <LineHeader
@@ -121,45 +119,16 @@ export function RecurringLineRow(props: RowProps) {
       />
       <div className="line-main">
         <div className={props.arbeitskosten ? "line-title with-kind" : "line-title"}>
-          <Field className="line-cell" label="Art.-Nr.">
-            {(control) => (
-              <input
-                {...control}
-                className="line-item"
-                aria-label={`Artikelnummer Position ${nummer} (optional)`}
-                value={line.itemNumber}
-                maxLength={ITEM_NUMBER_MAX}
-                autoComplete="off"
-                onChange={(e) => update({ itemNumber: e.target.value })}
-              />
-            )}
-          </Field>
-          <Field className="line-cell" label="Bezeichnung" error={meldung("bezeichnung")}>
-            {(control) =>
-              catalog?.articles.length ? (
-                <ArticleCombobox
-                  id={control.id}
-                  label={`Bezeichnung Position ${nummer}`}
-                  placeholder={`Position ${nummer}`}
-                  value={line.description}
-                  articles={catalog.articles}
-                  invalid={Boolean(control["aria-invalid"])}
-                  describedBy={control["aria-describedby"]}
-                  onInput={(description) => update({ description })}
-                  onPick={catalog.onPick}
-                />
-              ) : (
-                <input
-                  {...control}
-                  aria-label={`Bezeichnung Position ${nummer}`}
-                  placeholder={`Position ${nummer}`}
-                  value={line.description}
-                  autoComplete="off"
-                  onChange={(e) => update({ description: e.target.value })}
-                />
-              )
-            }
-          </Field>
+          <ItemNumberField cell lineNumber={nummer} value={line.itemNumber} onChange={(itemNumber) => update({ itemNumber })} />
+          <LineNameField
+            cell
+            lineNumber={nummer}
+            value={line.description}
+            error={meldung("bezeichnung")}
+            articles={catalog?.articles.length ? catalog.articles : undefined}
+            onInput={(description) => update({ description })}
+            onPick={(article) => catalog?.onPick(article)}
+          />
           {props.arbeitskosten && (
             <Field className="line-cell" label="§ 35a EStG">
               {(control) => (
@@ -168,21 +137,7 @@ export function RecurringLineRow(props: RowProps) {
             </Field>
           )}
           <div className="line-unter-name">
-            {zeigt ? (
-              <LineDescription
-                nummer={nummer}
-                value={line.detail}
-                fokus={offen && line.detail === ""}
-                onChange={(detail) => {
-                  setOffen(true);
-                  update({ detail });
-                }}
-              />
-            ) : (
-              <div className="line-add">
-                <AddDescription nummer={nummer} onClick={() => setOffen(true)} />
-              </div>
-            )}
+            <LineDetailField lineNumber={nummer} value={line.detail} onChange={(detail) => update({ detail })} />
           </div>
         </div>
       </div>

@@ -90,7 +90,7 @@ describe.skipIf(!testDatabaseUrl)("Beleg stornieren (Postgres)", () => {
 
   it("nennt bei übernommenen Belegen keine fälschlich fest vorgegebene Herkunft", () => {
     expect(cancellation.cancellationIssues({ lockedAt: new Date(), lexofficeVoucherId: crypto.randomUUID() }, [])).toEqual([
-      "Aus einem Umzug übernommene Belege sind im bisherigen Programm angemeldet und lassen sich hier nicht stornieren.",
+      "Aus einem Umzug übernommene Belege sind im bisherigen Programm gebucht und lassen sich hier nicht stornieren.",
     ]);
   });
 

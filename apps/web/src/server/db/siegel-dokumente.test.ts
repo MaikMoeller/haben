@@ -16,6 +16,9 @@ const NICHT_IM_DOKUMENT: Record<string, string[]> = {
   assets: ["name", "note", "created_at", "updated_at", "disposal_date", "disposal_withdrawal", "linear_from_year", "special_depreciation"],
 };
 
+/** Vom Fahrzeug nimmt das gebuchte Jahr nur die Grundlagen der Privatnutzung auf; Bezeichnung und Notiz bleiben änderbar (#3085) */
+const FAHRZEUG_NICHT_IM_DOKUMENT = ["name", "note", "created_at", "updated_at"];
+
 type Befund = { art: string; tabelle: string; zeile: string | null; befund: string };
 
 describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel über Dokumente, %s (Postgres)", (kontenrahmen) => {
@@ -62,12 +65,21 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
     return row!;
   }
 
-  it("versiegelt jede Art als Dokument mit Format 1, das Siegel ist der Hash des Dokuments", async () => {
-    const arten = await sql<{ table_name: string }[]>`select distinct table_name from seal_formats order by 1`;
+  it("versiegelt jede Art als Dokument mit ihrem neuesten Format, das Siegel ist der Hash des Dokuments", async () => {
+    const arten = await sql<{ table_name: string; format: number }[]>`select table_name, max(format) as format from seal_formats group by 1 order by 1`;
     expect(Object.keys(ids).sort()).toEqual(arten.map((a) => a.table_name));
-    for (const art of Object.keys(ids)) {
+    // Format 1 seit 0480; invoices Format 2 mit den Spalten zur Auftragsbestätigung (0483, #2828);
+    // asset_depreciations und leased_vehicle_years Format 2 mit haben_wirtschaftsjahr (0491, #2880);
+    // vat_returns Format 2 mit Kz 64 (0495, #3144)
+    expect(arten.filter((a) => a.format !== 1)).toEqual([
+      { table_name: "asset_depreciations", format: 2 },
+      { table_name: "invoices", format: 2 },
+      { table_name: "leased_vehicle_years", format: 2 },
+      { table_name: "vat_returns", format: 2 },
+    ]);
+    for (const { table_name: art, format: neuestes } of arten) {
       const { format, digest, hash } = await dokument(art);
-      expect({ art, format, digest }).toEqual({ art, format: 1, digest: hash });
+      expect({ art, format, digest }).toEqual({ art, format: neuestes, digest: hash });
     }
     expect(await befunde()).toEqual([]);
     // Eine neue Installation hatte keine Siegel umzustellen, also keinen Hinweis dazu in der Kette
@@ -79,8 +91,9 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
     async (art) => aufbauen(art),
   );
 
-  it.each(["document_cancellations", "payslips", "payslip_cancellations", "quotes", "assets"])("baut %s aus dem Dokument wieder auf", async (art) =>
-    aufbauen(art),
+  it.each(["document_cancellations", "payslips", "payslip_cancellations", "quotes", "assets", "leased_vehicle_years"])(
+    "baut %s aus dem Dokument wieder auf",
+    async (art) => aufbauen(art),
   );
 
   /**
@@ -278,7 +291,7 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
     const found = await zurueckgerollt(async (tx) => {
       await tx`select haben_migration_begin()`;
       await tx`alter table invoice_lines add column vermerk text`;
-      const [neu] = await tx<{ q: string }[]>`select haben_seal_builder_sql('haben_doc_invoices_2', ${JSON.stringify({
+      const [neu] = await tx<{ q: string }[]>`select haben_seal_builder_sql('haben_doc_invoices_3', ${JSON.stringify({
         tabelle: "invoices",
         teile: [
           { tabelle: "invoice_lines", fk: "invoice_id", reihenfolge: ["id"] },
@@ -287,7 +300,7 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
         ],
       })}::jsonb) as q`;
       await tx.unsafe(neu!.q);
-      await tx`select haben_seal_format('invoices', 'haben_doc_invoices_2', haben_seal_paths('invoices', '{}'))`;
+      await tx`select haben_seal_format('invoices', 'haben_doc_invoices_3', haben_seal_paths('invoices', '{}'))`;
       await tx`select haben_migration_check()`;
       await vorbei(tx, () => tx`update invoice_lines set vermerk = 'nachgetragen' where invoice_id = ${ids.invoices!}`);
       await tx`set constraints all immediate`;
@@ -359,6 +372,7 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
         .concat(["updated_at", "useful_life_months"])
         .map((s) => ({ art: "asset_depreciations", spalte: `assets.${s}` })),
       ...NICHT_IM_DOKUMENT.assets!.map((s) => ({ art: "assets", spalte: `assets.${s}` })),
+      ...FAHRZEUG_NICHT_IM_DOKUMENT.map((s) => ({ art: "leased_vehicle_years", spalte: `leased_vehicles.${s}` })),
     ];
     expect([...fehlend].sort((a, b) => `${a.art} ${a.spalte}`.localeCompare(`${b.art} ${b.spalte}`))).toEqual(
       erwartet.sort((a, b) => `${a.art} ${a.spalte}`.localeCompare(`${b.art} ${b.spalte}`)),

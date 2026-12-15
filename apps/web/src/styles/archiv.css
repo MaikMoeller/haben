@@ -18,7 +18,7 @@
 /* Aufladung ohne Bezug: eigene Gruppe im Abgleich, kein offener Punkt (#1356) */
 .data-table tr.aufladung td { background: var(--accent-soft); }
 .data-table a { color: var(--accent-ink); }
-.archive-fingerprint { overflow-wrap: anywhere; }
+.archive-fingerprint, .archive-download { overflow-wrap: anywhere; }
 .archive-proof { margin: 0; font-family: var(--mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 /*
  * Die Raster der Archivlisten richten sich nach der Breite der Tabelle, nicht des Fensters: Ab 861 px steht die Seitenleiste

@@ -16,6 +16,7 @@ export function FieldGroup({
   error,
   describedBy,
   announceError = false,
+  announceHint = false,
   hideLabel = false,
   className,
   style,
@@ -27,6 +28,7 @@ export function FieldGroup({
   error?: ReactNode;
   describedBy?: string | undefined;
   announceError?: boolean;
+  announceHint?: boolean;
   hideLabel?: boolean;
   className?: string;
   style?: CSSProperties;
@@ -37,7 +39,7 @@ export function FieldGroup({
   const id = idProp ?? generatedId;
   const group = useRef<HTMLFieldSetElement>(null);
   const constraintError = useConstraintError(group, labelName);
-  const notes = fieldNotes(id, { hint, error: error ?? constraintError ?? undefined, describedBy, announceError });
+  const notes = fieldNotes(id, { hint, error: error ?? constraintError ?? undefined, describedBy, announceError, announceHint });
   return (
     <fieldset
       ref={group}

@@ -146,6 +146,19 @@ describe.skipIf(!testDatabaseUrl)("Review #813: Anzahlungsanteil einer EU-Leistu
   it("Korrektur der EU-Schlussleistung mindert im Änderungsmonat, eine spätere Zahlung meldet nichts doppelt", async () => {
     const { final } = await chain("reverse_charge");
     const correction = await invoices.createCorrection(actor, final.id, "2027-02-12");
+    // Den Rest von 700 € ausdrücklich wählen. Der Entwurf enthält die ganze Leistung ohne Gegenzeile (#3222).
+    expect(correction.gross).toBe(-100_000);
+    await invoices.updateDraft(actor, correction.id, {
+      contactId,
+      issueDate: correction.issueDate,
+      serviceFrom: final.serviceFrom,
+      serviceTo: final.serviceTo,
+      paymentTermDays: 0,
+      format: correction.format,
+      note: "",
+      taxTreatment: "reverse_charge",
+      lines: [{ description: "EU-Beratung", quantity: 1000, unit: "Psch.", unitPrice: -70_000, taxRate: 0 }],
+    });
     await invoices.finalizeInvoice(actor, correction.id, kleinunternehmerStand);
     await bank.createCashInvoiceEntry(actor, { invoiceId: final.id, date: "2027-03-12", amount: 70_000 }, "2027-03-12");
     const periods = await Promise.all([1, 2, 3].map((month) => vat.computeVatFigures({ year: 2027, month })));

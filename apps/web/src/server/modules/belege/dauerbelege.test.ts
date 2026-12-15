@@ -51,14 +51,19 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', ${versteuerung}, ${kontenrahmen}, ${kleinunternehmer})`;
   }
 
-  const miete = (overrides: Partial<import("./dauerbelege.ts").DauerbelegInput> = {}) => ({
+  type Zeile = import("./dauerbelege.ts").DauerbelegInput["amounts"][number];
+  /** Wie die Eingabe, die Kategorie gilt für jede Position ohne eigene (seit #355 steht sie nur noch an der Position) */
+  type Vorlage = Partial<Omit<import("./dauerbelege.ts").DauerbelegInput, "amounts">> & {
+    category?: Zeile["category"];
+    amounts?: (Omit<Zeile, "category"> & { category?: Zeile["category"] })[];
+  };
+  const miete = ({ category = "sonstiges", amounts = [{ taxRate: 1900, net: 100_000, tax: 19_000 }], ...overrides }: Vorlage = {}) => ({
     name: "Büromiete Hafenstraße",
     supplierName: "Hafen Immobilien GmbH",
     supplierUstId: "DE 811 907 980",
     reference: "MV-2026-17",
-    category: "sonstiges" as const,
     payment: "bank" as const,
-    amounts: [{ taxRate: 1900 as const, net: 100_000, tax: 19_000 }],
+    amounts: amounts.map((a) => ({ category, ...a })),
     taxShown: true,
     note: "",
     recurrence: "P1M" as const,
@@ -157,7 +162,7 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
   ] as const)("%s, %s: Kategorie „Miete für Geschäftsräume“ bucht auf das Mietkonto (#312)", async (kontenrahmen, versteuerung, aufwand, vorsteuer, verb) => {
     await reset(kontenrahmen, versteuerung);
     const vorlage = await dauer.createDauerbeleg(actor, miete({ category: "miete", nextDate: "2026-10-31" }), vertrag());
-    expect(vorlage.category).toBe("miete");
+    expect(vorlage.amounts[0]!.category).toBe("miete");
     await lauf.runDueDauerbelege("2026-11-05");
     const [beleg] = await belege(vorlage.id);
     await documents.bookDocument(actor, beleg!.id as string);
@@ -182,7 +187,7 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
         miete({ name: "Versandpauschale", supplierName: "Paketdienst Nord GmbH", reference: "PN-4711", category, nextDate: "2026-10-31" }),
         vertrag(),
       );
-      expect(vorlage.category).toBe(category);
+      expect(vorlage.amounts[0]!.category).toBe(category);
       await lauf.runDueDauerbelege("2026-11-05");
       const [beleg] = await belege(vorlage.id);
       await documents.bookDocument(actor, beleg!.id as string);
@@ -260,7 +265,9 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
 
     await dauer.setDauerbelegStatus(actor, vorlage.id, "beenden", "2026-10-02");
     expect(await lauf.runDueDauerbelege("2026-12-15")).toEqual({ created: 0, errors: [] });
+    // Beenden ist endgültig (#308): kein Ändern, kein Fortsetzen
     await expect(dauer.updateDauerbeleg(actor, vorlage.id, miete(), null)).rejects.toThrow("beendet");
+    await expect(dauer.setDauerbelegStatus(actor, vorlage.id, "fortsetzen", "2026-12-15")).rejects.toThrow("beendet");
 
     // Mit Enddatum: der letzte Termin am Ende, danach beendet
     const befristet = await dauer.createDauerbeleg(actor, miete({ name: "Leasing", nextDate: "2026-09-15", endDate: "2026-10-15" }), vertrag("Leasing"));
@@ -268,6 +275,17 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
     expect((await belege(befristet.id)).map((r) => r.document_date)).toEqual(["2026-09-15", "2026-10-15"]);
     const [stand] = await sql`select status from recurring_documents where id = ${befristet.id}`;
     expect(stand!.status).toBe("beendet");
+
+    // Fortsetzen nach dem Ende beendet nicht still (Codex, #355): Beenden ist endgültig, das Ende ließe sich danach nicht
+    // mehr verschieben. Haben meldet es, die Vorlage bleibt pausiert, und mit verschobenem Ende geht es weiter
+    const pausiert = await dauer.createDauerbeleg(actor, miete({ name: "Lager", nextDate: "2026-09-01", endDate: "2026-09-30" }), vertrag("Lager"));
+    await dauer.setDauerbelegStatus(actor, pausiert.id, "pausieren", "2026-08-20");
+    await expect(dauer.setDauerbelegStatus(actor, pausiert.id, "fortsetzen", "2026-09-02")).rejects.toThrow("Endet nach dem");
+    const [noch] = await sql`select status, next_date from recurring_documents where id = ${pausiert.id}`;
+    expect({ status: noch!.status, nextDate: noch!.next_date }).toEqual({ status: "pausiert", nextDate: "2026-09-01" });
+    await dauer.updateDauerbeleg(actor, pausiert.id, miete({ name: "Lager", nextDate: "2026-09-01", endDate: "2026-12-31" }), null);
+    const weiter = await dauer.setDauerbelegStatus(actor, pausiert.id, "fortsetzen", "2026-09-02");
+    expect({ status: weiter.status, nextDate: weiter.nextDate }).toEqual({ status: "aktiv", nextDate: "2026-10-01" });
   });
 
   it("Vorsteuer nur mit Dokument mit Steuerausweis, sonst 0 %", async () => {
@@ -597,7 +615,7 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
     ).rejects.toThrow("Ein Privatanteil hat den Steuersatz seiner Position");
   });
 
-  it("Kategorie der Vorlage geändert: die Positionen ziehen mit und buchen auf das neue Konto (#1975)", async () => {
+  it("Kategorie der Position geändert: sie bucht auf das neue Konto, die Entnahme bleibt (#1975, #355)", async () => {
     await reset();
     const vorlage = await dauer.createDauerbeleg(
       actor,
@@ -610,12 +628,12 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
       }),
       vertrag(),
     );
-    // So lädt die Seite die Vorlage, und so schickt das Formular sie mit gewechselter Kategorie zurück
+    // So lädt die Seite die Vorlage, und so schickt das Formular sie mit gewechselter Kategorie der ersten Position zurück
     const geladen = (await dauer.getDauerbeleg(vorlage.id))!.vorlage;
-    const zeilen = geladen.amounts.map((a) => ({ ...a, taxRate: a.taxRate as 1900 | 700 | 0 }));
-    const amounts = vorlagenBetraege(zeilen, zeilen, { gewaehlt: "internet", geladen: geladen.category });
+    const zeilen = geladen.amounts.map((a, i) => ({ ...a, taxRate: a.taxRate as 1900 | 700 | 0, category: i === 0 ? "internet" : a.category }));
+    const amounts = vorlagenBetraege(zeilen, zeilen) as NonNullable<Vorlage["amounts"]>;
     expect(amounts.map((a) => a.category)).toEqual(["internet", "privatentnahme"]);
-    await dauer.updateDauerbeleg(actor, vorlage.id, miete({ category: "internet", amounts }), null);
+    await dauer.updateDauerbeleg(actor, vorlage.id, miete({ amounts }), null);
     expect((await dauer.getDauerbeleg(vorlage.id))!.vorlage.amounts.map((a) => a.category)).toEqual(["internet", "privatentnahme"]);
 
     expect(await lauf.runDueDauerbelege("2026-09-05")).toEqual({ created: 1, errors: [] });

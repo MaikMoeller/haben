@@ -11,6 +11,7 @@ import { Field } from "../Field.tsx";
 import { Status, type StatusLook } from "../Status.tsx";
 import { ScrollTable } from "../ScrollTable.tsx";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
+import { NewTabLink } from "../NewTabLink.tsx";
 
 /*
  * Eine Abrechnung im Monat: Beträge, Hinweise und je nach Stand die Aktionen. Ein Entwurf lässt sich neu rechnen (auf
@@ -254,9 +255,7 @@ export function AbrechnungKarte({ p, nummer, name }: { p: Abrechnung; nummer: nu
       )}
       {p.storno?.reason && <p className="small muted">Grund des Stornos: {p.storno.reason}</p>}
       <div className="actions">
-        <a href={`/api/lohn/abrechnung/${p.id}`} target="_blank" rel="noreferrer">
-          {p.lockedAt ? "Entgeltabrechnung (PDF)" : "Entwurf ansehen (PDF)"}
-        </a>
+        <NewTabLink href={`/api/lohn/abrechnung/${p.id}`}>{p.lockedAt ? "Entgeltabrechnung (PDF)" : "Entwurf ansehen (PDF)"}</NewTabLink>
       </div>
       {!p.lockedAt && <EntwurfAktionen p={p} name={name} aktion={aktion} />}
       {p.lockedAt && !p.storno && !p.gebucht && <Nachbuchen p={p} aktion={aktion} />}

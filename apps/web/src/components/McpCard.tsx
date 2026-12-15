@@ -9,6 +9,7 @@ import { createMcpTokenFn, reactivateMcpTokenFn, revokeMcpTokenFn, setMcpEnabled
 import { Field } from "./Field.tsx";
 import { TokenAnlegen } from "./McpTokenAnlegen.tsx";
 import { Status, type StatusLook } from "./Status.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 type Data = Awaited<ReturnType<typeof getMcpSettings>>;
 
@@ -154,17 +155,12 @@ function McpIntro() {
         Über die REST-API legen eigene Werkzeuge und Automationen Kontakte und Rechnungsentwürfe an, etwa aus Bestellungen bei Etsy oder eBay, und liefern
         Belege, etwa aus einem Dokumentenarchiv; sie landen unter Belege als „Zu prüfen“. Die API bucht nichts und schreibt nichts fest, mit einer Ausnahme: Ein
         Token mit dem Recht <span className="mono">rechnungen:festschreiben</span> schreibt bereits bezahlte Entwürfe der Quelle, die du beim Anlegen wählst,
-        fest (samt Buchung) und versendet sie auf Wunsch per E-Mail.{" "}
-        <a href={API_DOCS} target="_blank" rel="noreferrer">
-          Anleitung zur API
-        </a>
+        fest (samt Buchung) und versendet sie auf Wunsch per E-Mail. <NewTabLink href={API_DOCS}>Anleitung zur API</NewTabLink>
       </p>
       <div className="banner banner-info" style={{ maxWidth: 760 }}>
         Was der Assistent liest, geht an den Anbieter des Modells, bei Claude also an die Server von Anthropic, auch wenn Haben nur im Heimnetz läuft. Ganz
         lokal bleibt es nur mit einem lokalen Modell. Zertifikat, PIN, Passwörter und Steuer-ID gibt Haben nie heraus.{" "}
-        <a href={MCP_DOCS} target="_blank" rel="noreferrer">
-          Mehr dazu
-        </a>
+        <NewTabLink href={MCP_DOCS}>Mehr dazu</NewTabLink>
       </div>
     </>
   );
@@ -174,10 +170,7 @@ function McpAdressen({ endpoint, apiBase }: { endpoint: string; apiBase: string 
   return (
     <p className="small muted" style={{ margin: 0 }}>
       MCP: <span className="mono">{endpoint}</span> · REST-API: <span className="mono">{apiBase}</span> (Beschreibung:{" "}
-      <a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">
-        openapi.json
-      </a>
-      )
+      <NewTabLink href="/api/v1/openapi.json">openapi.json</NewTabLink>)
     </p>
   );
 }
@@ -221,14 +214,7 @@ function NeuesToken({
       )}
       <p className="small muted" style={{ margin: 0 }}>
         Wer das Token hat, kann alles, was seine Rechte erlauben. Gib es nicht weiter. Die Einrichtung steht in den Anleitungen für{" "}
-        <a href={MCP_DOCS} target="_blank" rel="noreferrer">
-          KI-Assistenten
-        </a>{" "}
-        und die{" "}
-        <a href={API_DOCS} target="_blank" rel="noreferrer">
-          REST-API
-        </a>
-        .
+        <NewTabLink href={MCP_DOCS}>KI-Assistenten</NewTabLink> und die <NewTabLink href={API_DOCS}>REST-API</NewTabLink>.
       </p>
     </div>
   );

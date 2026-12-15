@@ -1,6 +1,7 @@
 import { formatDate, formatDateTime, formatSize } from "../../lib/format.ts";
 import type { getMigration } from "../../server/functions/archive.ts";
 import { ArchiveUpload } from "./ArchiveUpload.tsx";
+import { NewTabLink } from "../NewTabLink.tsx";
 
 type MigrationData = Awaited<ReturnType<typeof getMigration>>;
 
@@ -27,9 +28,7 @@ export function ArchiveFiles({ files, kinds }: { files: MigrationData["files"]; 
                 <div className="mono small">{file.year ?? "–"}</div>
                 <div className="small">{label[file.kind] ?? file.kind}</div>
                 <div className="ellipsis">
-                  <a href={`/api/archiv/${file.id}`} target="_blank" rel="noreferrer">
-                    {file.filename}
-                  </a>
+                  <NewTabLink href={`/api/archiv/${file.id}`}>{file.filename}</NewTabLink>
                   <div className="small muted ellipsis" title={`SHA-256 ${file.sha256}`}>
                     {file.bookings !== null
                       ? `${file.bookings} Buchungen, ${file.dateFrom ? formatDate(file.dateFrom) : ""} bis ${file.dateTo ? formatDate(file.dateTo) : ""}`

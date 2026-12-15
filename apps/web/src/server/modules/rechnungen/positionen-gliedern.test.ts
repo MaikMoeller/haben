@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { lieferscheinZurRechnung } from "./test-lieferschein.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,7 +30,6 @@ describe.skipIf(!testDatabaseUrl)("Positionen gliedern (Postgres, #2084)", () =>
   let invoices: typeof import("./index.ts");
   let quotes: typeof import("./quotes.ts");
   let recurring: typeof import("./recurring.ts");
-  let orderDocuments: typeof import("./order-documents.ts");
   let contacts: typeof import("../stammdaten/contacts.ts");
   let sql: postgres.Sql;
   let contactId: string;
@@ -40,7 +40,6 @@ describe.skipIf(!testDatabaseUrl)("Positionen gliedern (Postgres, #2084)", () =>
     invoices = await import("./index.ts");
     quotes = await import("./quotes.ts");
     recurring = await import("./recurring.ts");
-    orderDocuments = await import("./order-documents.ts");
     contacts = await import("../stammdaten/contacts.ts");
   }, 30_000);
 
@@ -157,7 +156,7 @@ describe.skipIf(!testDatabaseUrl)("Positionen gliedern (Postgres, #2084)", () =>
     expect(mit).toEqual(await summen(ohne.id));
 
     // Der Lieferschein zeigt die Überschriften, aber keine Zwischensumme: Er hat keine Preise
-    const lieferschein = pdfText((await orderDocuments.deliveryNotePdf(rechnung.id)).pdf);
+    const lieferschein = pdfText((await lieferscheinZurRechnung(rechnung.id)).pdf);
     if (lieferschein !== null) {
       expect(lieferschein).toContain("Paket Website");
       expect(lieferschein).toContain("Zusätzlich");

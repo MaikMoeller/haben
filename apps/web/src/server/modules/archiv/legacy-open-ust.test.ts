@@ -17,13 +17,13 @@ describe("vatPaymentBlocker", () => {
     const accountKinds = sevdeskAccountKinds([], [], new Map());
     expect(accountKinds).toEqual([]);
     expect(vatPaymentBlocker(base, accountKinds)).toBe(
-      "Umsatzsteuer an das Finanzamt – kein Beleg in Haben; die Zahlung im Bankabgleich als „Umsatzsteuer an das Finanzamt“ zuordnen",
+      "Umsatzsteuer an das Finanzamt – kein Beleg in Haben; die Zahlung im Bankabgleich als „Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“ zuordnen",
     );
   });
 
   it("nennt bei Sondervorauszahlung den passenden Zweck im Bankabgleich", () => {
     expect(vatPaymentBlocker(base, ["sondervorauszahlung"])).toBe(
-      "Umsatzsteuer an das Finanzamt – kein Beleg in Haben; die Zahlung im Bankabgleich als „Sondervorauszahlung (Dauerfristverlängerung)“ zuordnen",
+      "Umsatzsteuer an das Finanzamt – kein Beleg in Haben; die Zahlung im Bankabgleich als „Sondervorauszahlung bei Dauerfristverlängerung (Zahlung oder Erstattung)“ zuordnen",
     );
   });
 });

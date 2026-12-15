@@ -83,5 +83,5 @@ describe.skipIf(!testDatabaseUrl)("Migration 0298: Bankdubletten auf bestehenden
       /Erst die Zuordnung aufheben/,
     );
     expect(await sql`select * from haben_integrity_problems(100)`).toEqual([]);
-  });
+  }, 120_000);
 });

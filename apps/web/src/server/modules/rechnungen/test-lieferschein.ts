@@ -13,3 +13,16 @@ export async function lieferscheinZumAngebot(quoteId: string) {
   await finalizeDeliveryNote("test-user", id);
   return deliveryNoteFile(id);
 }
+
+/** PDF eines festgeschriebenen Lieferscheins aus der Rechnung (#390), datiert auf ihr Rechnungsdatum */
+export async function lieferscheinZurRechnung(invoiceId: string) {
+  const { createInvoiceDeliveryNoteDraft } = await import("./delivery-notes-free.ts");
+  const { finalizeDeliveryNote } = await import("./delivery-notes.ts");
+  const { deliveryNoteFile } = await import("./delivery-notes-read.ts");
+  const { db, schema } = await import("../../db/index.ts");
+  const { eq } = await import("drizzle-orm");
+  const [invoice] = await db.select({ issueDate: schema.invoices.issueDate }).from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
+  const { id } = await createInvoiceDeliveryNoteDraft("test-user", invoiceId, invoice?.issueDate ?? "2026-01-01");
+  await finalizeDeliveryNote("test-user", id);
+  return deliveryNoteFile(id);
+}

@@ -84,7 +84,7 @@ export function ustIdBestaetigungPruefen(getPage: () => Page, durchlauf: Durchla
       await expect(karte.getByText("Alle Abfragen (2)")).toBeVisible();
 
       // Die letzte Antwort als PDF (#1491)
-      const pdfLink = karte.getByRole("link", { name: /^PDF der Abfrage vom .*, mit Name und Anschrift$/ });
+      const pdfLink = karte.getByRole("link", { name: /^PDF der Abfrage vom .*, mit Name und Anschrift \(öffnet in neuem Tab\)$/ });
       const pdf = await page.request.get((await pdfLink.getAttribute("href")) ?? "");
       expect(pdf.headers()["content-type"]).toBe("application/pdf");
 

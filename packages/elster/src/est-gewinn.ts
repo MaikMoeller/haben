@@ -2,7 +2,7 @@ import { roundHalfAwayFromZero, type Cents } from "@haben/core";
 import { render, type XmlNode } from "./erklaerung.ts";
 
 /*
- * Der Gewinn aus der EÜR für Anlage G bzw. S der Einkommensteuererklärung (#2739). Die Erklärung selbst gibt man in
+ * Der steuerliche Gewinn für Anlage G bzw. S der Einkommensteuererklärung (#2739). Die Erklärung selbst gibt man in
  * Mein ELSTER ab; Haben liefert nur diesen betrieblichen Teil, den die Erweiterung (apps/elster-helfer) einträgt. Das
  * XML wird nie gesendet, elsterFelder liest daraus nur die Kennungen. Feldkennungen und Aufbau wie in E10-2025.xsd der
  * Jahresdokumentation der Finanzverwaltung.
@@ -11,7 +11,7 @@ import { render, type XmlNode } from "./erklaerung.ts";
 export interface EstGewinn {
   einkunftsart: "gewerbe" | "selbstaendig";
   taetigkeit: string;
-  /** Gewinn laut EÜR, ein Verlust negativ */
+  /** Steuerlicher Gewinn nach der Gewinnermittlung des Jahres, ein Verlust negativ. */
   betrag: Cents;
 }
 

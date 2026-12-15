@@ -16,9 +16,13 @@ Im Abschnitt **Korrigieren**:
 | | Stornieren | Rechnungskorrektur anlegen |
 | --- | --- | --- |
 | Zweck | Hebt die Rechnung vollständig auf. | Mindert den Betrag. |
-| Ergebnis | Stornorechnung mit allen Positionen negativ, sofort festgeschrieben und gebucht. Festgeschriebene Korrekturen der Rechnung bekommen je ein eigenes Storno. Das Storno einer Schlussrechnung oder Anzahlungsanforderung bei GmbH und UG bucht nichts ([Abschlags- und Schlussrechnung](rechnungen.md#abschlags--und-schlussrechnung)). | Entwurf mit allen Positionen negativ, den du auf die Minderung kürzt. |
+| Ergebnis | Stornorechnung mit umgekehrten Vorzeichen, sofort festgeschrieben und gebucht. Festgeschriebene Korrekturen der Rechnung bekommen je ein eigenes Storno. Das Storno einer Schlussrechnung oder Anzahlungsanforderung bei GmbH und UG bucht nichts ([Abschlags- und Schlussrechnung](rechnungen.md#abschlags--und-schlussrechnung)). | Entwurf mit umgekehrten Vorzeichen, den du auf die Minderung kürzt. Die Abzüge einer Schlussrechnung bleiben auf der ursprünglichen Rechnung. |
 | Bestätigung | Im Dialog **Stornieren**. | Festschreiben wie bei einer Rechnung. |
-| Bedingung | – | Der Betrag bleibt negativ. Die Korrekturen zusammen dürfen eine unbezahlte Rechnung nicht ganz aufheben, dafür nimmst du das Storno; bei einer Schlussrechnung bleibt der abgezogene Abschlag stehen. Ist ein Teil [ausgebucht](#ausbuchen), mindern Korrekturen die Rechnung höchstens bis auf diesen Teil; für mehr hebst du zuerst die Ausbuchung auf. |
+| Bedingung | – | Der Betrag bleibt negativ. Die Korrekturen zusammen dürfen eine unbezahlte Rechnung nicht ganz aufheben, dafür nimmst du das Storno. Bei einer Schlussrechnung darfst du eine Korrektur über den gesamten Rest festschreiben. Ist ein Teil [ausgebucht](#ausbuchen), mindern Korrekturen die Rechnung höchstens bis auf diesen Teil. Für mehr hebst du zuerst die Ausbuchung auf. |
+
+Lass bei der **Korrektur einer Schlussrechnung** nur die betroffenen Leistungen stehen und trage die Minderung mit Minus ein. Unter den Summen siehst du, wie viel nach Abschlägen, bisherigen Korrekturen und diesem Entwurf brutto bleibt. Zahlungen ändern diesen Rechnungsbetrag nicht. Weder netto noch brutto darf er unter null fallen.
+
+Weist Haben auf einen älteren Entwurf mit übernommenen Abschlägen hin, bleiben diese beim Speichern erhalten. Für eine Teilkorrektur legst du am besten von der Schlussrechnung aus eine neue Korrektur an.
 
 Für beide gilt:
 
@@ -80,7 +84,7 @@ Ist eine festgeschriebene Rechnung noch offen, steht auf ihrer Seite **Rest ausb
 
 Eine offene Rechnung und eine offene Korrektur zu ihr gleichst du ohne Geldfluss gegeneinander aus: im Abschnitt **Verrechnung** mit **Mit der Korrektur verrechnen**, mit Korrektur, Datum, Betrag und Grund. Offen ist danach nur der Rest der Rechnung, die Korrektur ist erledigt.
 
-- Verrechnet wird höchstens bis zum offenen Rest der Rechnung. Hebt die Korrektur eine unbezahlte Rechnung ganz auf, nimmst du das Storno.
+- Verrechnet wird höchstens bis zum offenen Rest der Rechnung. Eine einzelne Korrektur über den vollen Betrag einer noch unbezahlten Rechnung kannst du nicht verrechnen. Das gilt auch bei einer Schlussrechnung. Willst du die Rechnung ganz aufheben, nimmst du das Storno.
 - Das Datum ist der Tag der Aufrechnung: nicht vor dem jüngeren der beiden Belege und nicht in der Zukunft.
 - Beide Belege müssen festgeschrieben sein; Rechnungen in Fremdwährung verrechnet Haben nicht.
 

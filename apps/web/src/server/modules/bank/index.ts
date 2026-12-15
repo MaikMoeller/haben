@@ -143,6 +143,7 @@ export {
   type UmsatzEintragenInput,
   type VonHand,
 } from "./von-hand.ts";
+export { letzterEintragVonHand } from "./datei-von-hand.ts";
 export { vonHandVorlage, type VonHandVorlage, type ZahlungsZiel, zahlungsZielSchema } from "./von-hand-zahlung.ts";
 export { cashIncomeInputSchema, createCashIncome, type CashIncomeInput } from "./cash-income.ts";
 export {
@@ -189,3 +190,5 @@ export {
 } from "./externe-quellen.ts";
 export { keineExterneQuelle, keineExterneQuelleFuerAbruf } from "./abruf-bindung.ts";
 export { runExistingDuplicateCheck } from "./duplicate-scan.ts";
+
+export { kontoStandAm } from "./kontostand.ts";

@@ -236,8 +236,11 @@ export async function updateInvoiceHandler(request: ApiRequest): Promise<ApiResu
   if (!found) return notFound(INVOICE_NOT_FOUND);
   const { invoice, lines } = found;
   if (invoice.status !== "draft") return fail("conflict", LOCKED);
-  if (invoice.kind !== "rechnung" || invoice.variant || (invoice.quoteId && !invoice.replacesInvoiceId)) {
-    return fail("conflict", "Storno, Korrektur, Abschlags- und Schlussrechnung sowie Rechnungen zu einem Angebot bitte in Haben bearbeiten.");
+  if (invoice.kind !== "rechnung" || invoice.variant || (invoice.quoteId && !invoice.replacesInvoiceId) || invoice.orderConfirmationId) {
+    return fail(
+      "conflict",
+      "Storno, Korrektur, Abschlags- und Schlussrechnung sowie Rechnungen zu einem Angebot oder einer Auftragsbestätigung bitte in Haben bearbeiten.",
+    );
   }
   const body = request.body as Record<string, unknown>;
   const merged = { ...draftInputOf(invoice, lines), ...body };

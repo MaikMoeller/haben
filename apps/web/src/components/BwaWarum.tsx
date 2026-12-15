@@ -23,8 +23,14 @@ function vorgangText(t: WarumTeil): string {
   return `${jetzt ?? "keine"} statt ${vorher}`;
 }
 
-/** Kontakt bzw. Anlage (#1635) mit Link; ohne Zugriff auf die Seite (Steuerberatung) nur der Name: der Link führte auf die Startseite der Rolle */
+/** Kontakt, Anlage (#1635) bzw. Fahrzeug (#3085) mit Link; ohne Zugriff auf die Seite (Steuerberatung) nur der Name: der Link führte auf die Startseite der Rolle */
 function TeilName({ teil: t, rolle }: { teil: WarumTeil; rolle: string }) {
+  if (t.fahrzeugId && siehtSeite(rolle, `/anlagen/fahrzeuge/${t.fahrzeugId}`))
+    return (
+      <Link to="/anlagen/fahrzeuge/$id" params={{ id: t.fahrzeugId }}>
+        {t.name}
+      </Link>
+    );
   if (t.anlageId && siehtSeite(rolle, `/anlagen/${t.anlageId}`))
     return (
       <Link to="/anlagen/$id" params={{ id: t.anlageId }}>

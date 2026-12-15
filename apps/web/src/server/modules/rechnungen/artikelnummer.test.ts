@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { lieferscheinZumAngebot } from "./test-lieferschein.ts";
+import { lieferscheinZumAngebot, lieferscheinZurRechnung } from "./test-lieferschein.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,7 +26,6 @@ describe.skipIf(!testDatabaseUrl)("Artikelnummer in Positionen (Postgres)", () =
   let invoices: typeof import("./index.ts");
   let quotes: typeof import("./quotes.ts");
   let recurring: typeof import("./recurring.ts");
-  let orderDocuments: typeof import("./order-documents.ts");
   let externalReference: typeof import("./external-reference.ts");
   let contacts: typeof import("../stammdaten/contacts.ts");
   let sql: postgres.Sql;
@@ -68,7 +67,6 @@ describe.skipIf(!testDatabaseUrl)("Artikelnummer in Positionen (Postgres)", () =
     invoices = await import("./index.ts");
     quotes = await import("./quotes.ts");
     recurring = await import("./recurring.ts");
-    orderDocuments = await import("./order-documents.ts");
     externalReference = await import("./external-reference.ts");
     contacts = await import("../stammdaten/contacts.ts");
   }, 30_000);
@@ -146,7 +144,7 @@ describe.skipIf(!testDatabaseUrl)("Artikelnummer in Positionen (Postgres)", () =
 
   it("zeigt die Artikelnummer im Lieferschein zur Rechnung", async () => {
     const final = await invoices.finalizeInvoice(actor, (await invoices.createDraft(actor, invoiceDraft())).id, kleinunternehmerStand);
-    const note = pdfText((await orderDocuments.deliveryNotePdf(final.id)).pdf);
+    const note = pdfText((await lieferscheinZurRechnung(final.id)).pdf);
     if (note !== null) expect(note).toMatch(/1\s+ET-1042\s+Dichtungssatz/);
   });
 

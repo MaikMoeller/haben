@@ -1,3 +1,4 @@
+import { SPHAEREN_AUSWAHL, SPHAEREN_ZUORDNUNGEN, type SphaerenZuordnung, sphaerenKennungenText, sphaerenKennungProblem } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
@@ -7,12 +8,25 @@ import { archiveCostCenterFn, createCostCenterFn, type getCostCenters, renameCos
 import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Select } from "./Select.tsx";
+import { SphaerenSchalter } from "./SphaerenSchalter.tsx";
 
 type CostCenter = Awaited<ReturnType<typeof getCostCenters>>[number];
 type Action = Pick<ReturnType<typeof useAction>, "busy" | "run">;
 const nameError = (name: string) => (!name.trim() ? "Gib einen Namen ein." : null);
 
-export function CostCentersCard({ costCenters }: { costCenters: CostCenter[] }) {
+/**
+ * Kostenstellen für KOST1 und KOST2. Eine GmbH oder UG kann Sphären einschalten (#497); dann trägt eine neue
+ * KOST1-Kostenstelle auf Wunsch ihre Sphäre, fest wie Kennung und Feld.
+ */
+export function CostCentersCard({
+  costCenters,
+  gesellschaft = false,
+  sphaeren = false,
+}: {
+  costCenters: CostCenter[];
+  gesellschaft?: boolean;
+  sphaeren?: boolean;
+}) {
   const { busy, notice, run } = useAction();
   return (
     <section className="card stack" aria-labelledby="cost-centers-heading">
@@ -20,11 +34,12 @@ export function CostCentersCard({ costCenters }: { costCenters: CostCenter[] }) 
         Kostenstellen
       </h2>
       <p className="muted small" style={{ margin: 0 }}>
-        Lege Kostenstellen getrennt für die DATEV-Felder KOST1 und KOST2 an. Eingangsbelege, Aufteilungszeilen und Anlagen verwenden KOST1. Das gewählte Feld
-        und die Kennung bleiben nach dem Anlegen fest.
+        Lege Kostenstellen getrennt für die DATEV-Felder KOST1 und KOST2 an. Das gewählte Feld
+        {gesellschaft && sphaeren ? ", die Kennung und die Sphäre bleiben" : " und die Kennung bleiben"} nach dem Anlegen fest.
       </p>
+      {gesellschaft && <SphaerenSchalter sphaeren={sphaeren} />}
       <NoticeBanner notice={notice} />
-      <NewCostCenterForm busy={busy} run={run} />
+      <NewCostCenterForm busy={busy} run={run} sphaeren={gesellschaft && sphaeren} />
       {costCenters.length === 0 ? (
         <p className="muted" style={{ margin: 0 }}>
           Noch keine Kostenstellen.
@@ -32,7 +47,7 @@ export function CostCentersCard({ costCenters }: { costCenters: CostCenter[] }) 
       ) : (
         <div role="group" aria-label="Kostenstellen der Firma">
           {costCenters.map((center) => (
-            <CostCenterRow key={center.id} center={center} busy={busy} run={run} />
+            <CostCenterRow key={center.id} center={center} mitSphaeren={gesellschaft && sphaeren} busy={busy} run={run} />
           ))}
         </div>
       )}
@@ -40,14 +55,30 @@ export function CostCentersCard({ costCenters }: { costCenters: CostCenter[] }) 
   );
 }
 
-function NewCostCenterForm({ busy, run }: Action) {
+const sphaereLesen = (value: string): SphaerenZuordnung | null => SPHAEREN_AUSWAHL.find((key) => key === value) ?? null;
+
+function kennungHinweis(sphaere: SphaerenZuordnung | null, mitSphaeren: boolean): string {
+  if (sphaere) {
+    const standard = sphaerenKennungenText(sphaere);
+    return `Üblich ist ${standard}. Schon vergeben? Stimme eine freie Kennung mit der Kanzlei ab.`;
+  }
+  return mitSphaeren ? "Bis zu 36 Zeichen. Wähle den Sammelposten ausdrücklich aus." : "Bis zu 36 Zeichen, etwa KFZ_A.";
+}
+
+function NewCostCenterForm({ busy, run, sphaeren }: Action & { sphaeren: boolean }) {
   const create = useServerFn(createCostCenterFn);
   const router = useRouter();
   const [dimension, setDimension] = useState<CostCenter["dimension"]>("kost1");
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
+  const [gewaehlt, setSphaere] = useState<SphaerenZuordnung | null>(null);
+  // Eine Sphäre gibt es nur an KOST1 und nur, wenn die Firma Sphären erfasst
+  const mitSphaere = sphaeren && dimension === "kost1";
+  const sphaere = mitSphaere ? gewaehlt : null;
   const { form, check, error } = useSubmitCheck({
-    code: /^[A-Za-z0-9_][A-Za-z0-9_ ]{0,35}$/.test(code.trim()) ? null : "Gib eine Kennung mit Buchstaben, Ziffern, Unterstrichen oder Leerzeichen ein.",
+    code: /^[A-Za-z0-9_][A-Za-z0-9_ ]{0,35}$/.test(code.trim())
+      ? sphaerenKennungProblem(code.trim(), sphaere)
+      : "Gib eine Kennung mit Buchstaben, Ziffern, Unterstrichen oder Leerzeichen ein.",
     name: nameError(name),
   });
 
@@ -55,16 +86,17 @@ function NewCostCenterForm({ busy, run }: Action) {
     event.preventDefault();
     if (!check()) return;
     void run(async () => {
-      await create({ data: { dimension, code, name } });
+      await create({ data: { dimension, code, name, sphaere } });
       setCode("");
       setName("");
+      setSphaere(null);
       await router.invalidate();
     }, `Kostenstelle „${code.trim()}“ angelegt.`);
   }
 
   return (
     <form ref={form} onSubmit={submit} className="stack" aria-label="Neue Kostenstelle" noValidate>
-      <div className="form-row cols-3">
+      <div className={`form-row ${mitSphaere ? "cols-2" : "cols-3"}`}>
         <Field label="DATEV-Feld">
           {(control) => (
             <Select
@@ -79,7 +111,20 @@ function NewCostCenterForm({ busy, run }: Action) {
             />
           )}
         </Field>
-        <Field label="Kennung" hint="Bis zu 36 Zeichen, etwa KFZ_A." error={error("code")}>
+        {mitSphaere && (
+          <Field label="Sphäre">
+            {(control) => (
+              <Select
+                {...control}
+                value={sphaere ?? ""}
+                onChange={(value) => setSphaere(sphaereLesen(value))}
+                options={[{ value: "", label: "Keine Sphäre" }, ...SPHAEREN_AUSWAHL.map((key) => ({ value: key, label: SPHAEREN_ZUORDNUNGEN[key] }))]}
+                disabled={busy}
+              />
+            )}
+          </Field>
+        )}
+        <Field label="Kennung" hint={kennungHinweis(sphaere, mitSphaere)} error={error("code")}>
           {(control) => <input {...control} className="mono" value={code} maxLength={36} onChange={(e) => setCode(e.target.value)} required />}
         </Field>
         <Field label="Name" error={error("name")}>
@@ -95,7 +140,7 @@ function NewCostCenterForm({ busy, run }: Action) {
   );
 }
 
-function CostCenterRow({ center, busy, run }: { center: CostCenter } & Action) {
+function CostCenterRow({ center, busy, run, mitSphaeren }: { center: CostCenter; mitSphaeren: boolean } & Action) {
   const router = useRouter();
   const rename = useServerFn(renameCostCenterFn);
   const archive = useServerFn(archiveCostCenterFn);
@@ -129,6 +174,7 @@ function CostCenterRow({ center, busy, run }: { center: CostCenter } & Action) {
       <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
         <div className="mono small muted">{`${center.dimension.toUpperCase()} · ${center.code}`}</div>
         <div>{center.name}</div>
+        {mitSphaeren && center.sphaere && <span className="small muted">{SPHAEREN_ZUORDNUNGEN[center.sphaere]}</span>}
         {archived && <span className="small muted">Archiviert</span>}
       </div>
       {editing === null ? (

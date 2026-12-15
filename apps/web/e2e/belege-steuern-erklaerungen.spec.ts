@@ -8,6 +8,7 @@ import { testClient } from "../src/server/test-db-client.ts";
 import { currentDay, day, YEAR } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import {
+  axeVerstoesse,
   bestaetigen,
   faktenZeigen,
   dkb,
@@ -661,7 +662,9 @@ test("Zusammenfassende Meldung außerhalb von Haben abgegeben: Abgabe vermerken,
   await expect(page.getByRole("region", { name: "Abgegeben" })).toContainText("stimmt mit den Rechnungen überein");
   await expect(vermerk).toHaveCount(0);
   const verlauf = page.getByRole("region", { name: "Verlauf" });
-  await expect(verlauf).toContainText(`Abgabe vermerkt außerhalb von Haben 1 Zeile, Kennung BZSt-0815-4711 Protokoll Abgegeben 20.10.${year}`);
+  await expect(verlauf).toContainText(
+    `Abgabe vermerkt außerhalb von Haben 1 Zeile, Kennung BZSt-0815-4711 Protokoll (öffnet in neuem Tab) Abgegeben 20.10.${year}`,
+  );
   const protokoll = await page.request.get((await verlauf.getByRole("link", { name: "Protokoll" }).getAttribute("href"))!);
   expect(protokoll.headers()["content-type"]).toContain("application/pdf");
 });
@@ -937,6 +940,16 @@ test("Voranmeldung von Hand: alle angebotenen Kennzahlen eintragen, ein ungülti
     await expect(kz66).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByText("Entwurf gespeichert.")).toHaveCount(0);
     await kz66.fill("30,00");
+    // #3157: An einer Kennzahl der Umsätze beginnt die Beschreibung mit der Meldung aus der Zeile, danach kommt der lange
+    // Hinweis unter der Tabelle (AccName 1.1, 4.3, Schritt 2B: in der Reihenfolge der IDs in `aria-describedby`)
+    const kz81 = formular.getByLabel("Steuerpflichtige Umsätze 19 %", { exact: true });
+    const hinweis = (await page.locator("#kz-hint").textContent()) ?? "";
+    await expect(kz81).toHaveAccessibleDescription(hinweis);
+    await kz81.fill("viel");
+    await speichern.click();
+    await expect(kz81).toBeFocused();
+    await expect(kz81).toHaveAccessibleDescription(`Trag den Betrag der Kennzahl ein, etwa 1.234,56. ${hinweis}`);
+    await kz81.fill("1.000,00");
     await speichern.click();
     await expect(page.getByText("Entwurf gespeichert.")).toBeVisible();
 
@@ -953,6 +966,49 @@ test("Voranmeldung von Hand: alle angebotenen Kennzahlen eintragen, ein ungülti
     await sql.begin(async (tx) => {
       await tx`select set_config('haben.actor', 'e2e-test', true)`;
       await tx`delete from vat_returns where year = ${year} and month = 5`;
+    });
+    await sql.end();
+  }
+});
+
+test("Voranmeldung von Hand: Berichtigung nach § 15a in Kz 64, zurückzuzahlen mit Minus, erhöht Kz 83 (#3144)", async () => {
+  // März vor dem Vorjahr: ohne Buchungen und ohne Anmeldung. Der Entwurf wird am Ende gelöscht
+  const year = YEAR - 2;
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    await go(`/umsatzsteuer/${year}-03`);
+    const formular = page.getByRole("form", { name: "Kennzahlen" });
+    const kz83 = formular.locator(".kz-row.total .kz-amount");
+    // § 15a rechnet Haben nicht: berechnet keine Zeile 64, von Hand immer eintragbar
+    await expect(formular.locator("#kz-64")).toHaveCount(0);
+    await formular.getByRole("button", { name: /^Werte von Hand ändern/ }).click();
+    const kz64 = formular.getByLabel("Berichtigung des Vorsteuerabzugs (§ 15a UStG)", { exact: true });
+    await expect(kz64).toHaveAccessibleDescription(/zurückzuzahlen mit Minus/);
+    // Die Folge für die übrigen Kennzahlen steht am Feld, nicht nur in der Doku (design-pruefen)
+    await expect(kz64).toHaveAccessibleDescription(/übrigen Kennzahlen/);
+    // Das Minus braucht eine Tastatur mit Minustaste; inputmode="decimal" hat auf dem iPhone keine
+    await expect(kz64).not.toHaveAttribute("inputmode", "decimal");
+    // axe sieht den Modus „von Hand“ nur hier (barrierefreiheit.spec.ts prüft den geladenen Zustand)
+    expect(await axeVerstoesse(page)).toEqual([]);
+    await formular.getByLabel("Steuerpflichtige Umsätze 19 %", { exact: true }).fill("1.000,00");
+    await kz64.fill("-500,00");
+    // 190 € Steuer plus 500 € zurückzuzahlende Vorsteuer
+    await expect(kz83).toHaveText(/^690,00/);
+    await formular.getByLabel("Begründung der Abweichung (Pflicht)").fill("Berichtigung nach § 15a laut Steuerberatung");
+    await formular.getByRole("button", { name: "Entwurf speichern" }).click();
+    await expect(page.getByText("Entwurf gespeichert.")).toBeVisible();
+
+    await page.reload();
+    await warteAufSeite(page);
+    await expect(kz64).toHaveValue("-500,00");
+    await expect(kz83).toHaveText(/^690,00/);
+    await formular.getByRole("button", { name: "Zurück zu den berechneten Werten" }).click();
+    await expect(formular.locator("#kz-64")).toHaveCount(0);
+    await expect(kz83).toHaveText(/^0,00/);
+  } finally {
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-test', true)`;
+      await tx`delete from vat_returns where year = ${year} and month = 3`;
     });
     await sql.end();
   }

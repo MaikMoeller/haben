@@ -5,6 +5,7 @@ import { hashPassword } from "better-auth/crypto";
 import postgres from "postgres";
 import { APP_RUNNING_LOCK } from "./app-lock.ts";
 import { PASSWORT_MIN } from "../../lib/passwort.ts";
+import { secretsAusDateien } from "../secret-dateien.ts";
 
 export interface LocalOwnerRequest {
   userId: string;
@@ -50,6 +51,7 @@ async function main() {
   const { values } = parseArgs({
     options: { konto: { type: "string" }, uebernehmen: { type: "boolean", default: false }, "passwort-stdin": { type: "boolean", default: false } },
   });
+  secretsAusDateien({ namen: ["DATABASE_URL"] });
   if (!process.env.DATABASE_URL || !values.konto)
     throw new Error("Aufruf: local-owner.ts --konto <ID> [--uebernehmen] [--passwort-stdin]; DATABASE_URL muss gesetzt sein.");
   // Nur Pipe/Dateideskriptor; kein Passwort als Argument, keine Ausgabe und kein Echo im Terminal.

@@ -66,6 +66,10 @@ export function SourcesTable({ id, kind, rows }: { id: string; kind: "revenue" |
                   <Link to="/anlagen/$id" params={{ id: row.assetId }}>
                     {row.number} · {row.customer}
                   </Link>
+                ) : "vehicleId" in row && row.vehicleId ? (
+                  <Link to="/anlagen/fahrzeuge/$id" params={{ id: row.vehicleId }}>
+                    {row.number} · {row.customer}
+                  </Link>
                 ) : "cashEntryId" in row && row.cashEntryId ? (
                   <Link to="/kasse" search={{ jahr: Number(row.date.slice(0, 4)) }}>
                     Bareinnahme · {row.customer}

@@ -17,6 +17,7 @@ import { PdfVorschau } from "../../../components/PdfVorschau.tsx";
 import { OutcomeStatus } from "../../../components/Status.tsx";
 import { OrderConfirmationsCard } from "./-auftragsbestaetigungen.tsx";
 import { DeliveryNotesCard } from "../../../components/DeliveryNotesCard.tsx";
+import { NewTabLink } from "../../../components/NewTabLink.tsx";
 
 export type Detail = Awaited<ReturnType<typeof getQuoteDetail>>;
 
@@ -342,13 +343,19 @@ function AnswerCard({
                   : "Halte hier die Antwort des Kunden fest."}
           </p>
           {geliefert && <p className="small muted" style={{ margin: 0 }}>{`Bleibt angenommen: Lieferschein ${geliefert.number} ist festgeschrieben.`}</p>}
+          {/* Rechnungen zu einer Auftragsbestätigung (#2828): Das Angebot rechnet nicht mehr selbst ab, die Knöpfe fehlen */}
+          {schreiben && data.confirmationInvoice && (
+            <p className="small muted" style={{ margin: 0 }}>
+              {data.confirmationInvoice}
+            </p>
+          )}
           <div className="actions" style={{ flexWrap: "wrap" }}>
             {quote.decision !== null && !geliefert && (
               <button type="button" className="btn" onClick={() => void setDecision(null)} disabled={busy}>
                 Antwort zurücknehmen
               </button>
             )}
-            {schreiben && quote.decision !== "abgelehnt" && (
+            {schreiben && quote.decision !== "abgelehnt" && !data.confirmationInvoice && (
               <>
                 <button type="button" className="btn" onClick={() => void onInvoice("abschlag")} disabled={busy}>
                   Abschlagsrechnung erstellen
@@ -380,9 +387,9 @@ function AnswerCard({
       )}
       {quote.decision === "angenommen" && auftragsbestaetigungen && (
         <div className="actions" style={{ flexWrap: "wrap" }}>
-          <a className="btn btn-sm" href={`/api/dokument/auftragsbestaetigung/${quote.id}`} target="_blank" rel="noreferrer">
+          <NewTabLink className="btn btn-sm" href={`/api/dokument/auftragsbestaetigung/${quote.id}`}>
             Auftragsbestätigung (PDF)
-          </a>
+          </NewTabLink>
           <Link className="btn btn-sm" to="/auftragsbestaetigungen/neu" search={{ angebot: quote.id }}>
             Bestätigung festschreiben
           </Link>

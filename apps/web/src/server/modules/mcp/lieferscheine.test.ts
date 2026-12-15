@@ -77,6 +77,7 @@ describe.skipIf(!testDatabaseUrl)("MCP: Lieferscheine lesen (Postgres)", () => {
           lieferdatum: "2026-10-05",
           kunde: "Nordwerk Software GmbH",
           auftragsbestaetigung: "AB-2026-001",
+          rechnung: null,
           storniert: null,
           ersetztDurch: null,
           link: `https://haben.example/lieferscheine/${erster.id}`,
@@ -119,6 +120,7 @@ describe.skipIf(!testDatabaseUrl)("MCP: Lieferscheine lesen (Postgres)", () => {
       nummer: "LS-2026-001",
       kunde: "Messebau Nord GmbH",
       auftragsbestaetigung: null,
+      rechnung: null,
       positionen: [{ position: 1, bezeichnung: "Leihgerät", menge: "2 Stk." }],
     });
     expect((await werkzeuge.lieferscheine({ limit: 50, offset: 0 }, link)).lieferscheine).toMatchObject([

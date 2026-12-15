@@ -61,7 +61,9 @@ describe("Sendekarte je nach Einrichtung (#2114)", () => {
     expect(html).toContain('aria-label="Über ERiC senden: An ELSTER übermitteln"');
     expect(html).toContain("Zum Senden fehlt die eigene Hersteller-ID (ELSTER_HERSTELLER_ID).");
     // In den Einstellungen lässt sich die Hersteller-ID nicht eintragen (sie steht in der Umgebung): der Link führt zur Anleitung
-    expect(html).toContain(`<a href="${HERSTELLER_ID_DOCS}" target="_blank" rel="noreferrer">Hersteller-ID beantragen</a>`);
+    expect(html).toContain(
+      `<a href="${HERSTELLER_ID_DOCS}" target="_blank" rel="noopener noreferrer">Hersteller-ID beantragen<span class="visually-hidden"> (öffnet in neuem Tab)</span></a>`,
+    );
     expect(HERSTELLER_ID_DOCS).toBe("https://haben.app/einrichtung-elster.html#hersteller-id-beantragen");
     expect(html).not.toContain("/einstellungen");
     expect(html).not.toContain("<button");

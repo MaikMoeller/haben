@@ -2,6 +2,7 @@ import { DUNNING_LEVELS, formatEuro, type DunningLevel } from "@haben/core";
 import { Link, useNavigate, useRouter, getRouteApi } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
+import { DeliveryNotesCard } from "../../../components/DeliveryNotesCard.tsx";
 import { InvoiceAttachments } from "../../../components/InvoiceAttachments.tsx";
 import { RechnungVerrechnung } from "../../../components/RechnungVerrechnung.tsx";
 import { SendMailForm } from "../../../components/SendMail.tsx";
@@ -20,6 +21,7 @@ import { beimKunden, type Detail, naechsterSchritt, titleOf, versendet } from ".
 import { Korrekturen } from "./-rechnung-korrekturen.tsx";
 import { RechnungKopf } from "./-rechnung-kopf.tsx";
 import { RechnungAngaben } from "./-rechnung-angaben.tsx";
+import { NewTabLink } from "../../../components/NewTabLink.tsx";
 
 const route = getRouteApi("/_app/rechnungen/$id");
 
@@ -28,6 +30,8 @@ export function FinalInvoice({ data }: { data: Detail }) {
   // Die Steuerberatung sieht die Rechnung, ändert und versendet aber nichts
   const inhaber = route.useRouteContext().user.role === "inhaber";
   const mahnwesen = useBereichAktiv("mahnwesen");
+  // Ausgeblendete Lieferscheine (Einstellungen › Bereiche) nehmen Karte und Knopf mit; vorhandene bleiben sichtbar
+  const lieferscheine = useBereichAktiv("/lieferscheine");
   const router = useRouter();
   const { busy, notice, run } = useAction();
   /** Was gerade per E-Mail versendet wird: die Rechnung oder eine Mahnung */
@@ -94,6 +98,11 @@ export function FinalInvoice({ data }: { data: Detail }) {
           )}
 
           {invoice.status === "final" && invoice.kind !== "storno" && <RechnungVerrechnung invoiceId={invoice.id} readOnly={!inhaber} />}
+
+          {/* Lieferscheine aus der Rechnung (#2995), nur für den Inhaber wie die Seiten der Lieferscheine */}
+          {inhaber && invoice.kind === "rechnung" && (lieferscheine || data.deliveryNotes.length > 0) && (
+            <DeliveryNotesCard notes={data.deliveryNotes} quelle={{ invoiceId: invoice.id }} canCreate={lieferscheine} />
+          )}
 
           {correctedBy.length > 0 && <Korrekturen correctedBy={correctedBy} />}
 
@@ -215,7 +224,7 @@ function Korrigieren({ data, action }: { data: Detail; action: Pick<ReturnType<t
           {hatKorrekturen && " Jede festgeschriebene Korrektur bekommt ein eigenes Storno."}
         </p>
       </ConfirmDialog>
-      <KorrekturAktionen busy={action.busy} onCancel={() => setConfirming(true)} onCorrect={onCorrect} />
+      <KorrekturAktionen busy={action.busy} schlussrechnung={invoice.variant === "schluss"} onCancel={() => setConfirming(true)} onCorrect={onCorrect} />
     </section>
   );
 }
@@ -244,9 +253,9 @@ function Mahnverlauf({
       <h2 id="dunning-heading">Mahnungen</h2>
       {data.dunnings.map((d) => (
         <div key={d.id} className="history-row">
-          <a href={`/api/mahnung/${d.id}`} target="_blank" rel="noreferrer">
+          <NewTabLink href={`/api/mahnung/${d.id}`}>
             {DUNNING_LEVELS[d.level as DunningLevel].label} vom {formatDate(d.date)}
-          </a>
+          </NewTabLink>
           <span className="small muted">
             {formatEuro(d.total)} bis {formatDate(d.dueDate)}{" "}
             {inhaber && mahnwesen && (

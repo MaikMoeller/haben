@@ -1,6 +1,7 @@
 import {
   anteilRoh,
   bruttoAnteile,
+  bruttoAnteileGruppe,
   bruttoDerEntnahme,
   entnahmeAusBetrag,
   formatEuro,
@@ -122,6 +123,55 @@ export const anteilVon = (positionen: readonly PositionState[], key: number) => 
 /** Die Position einer Unterzeile */
 export const positionVon = (positionen: readonly PositionState[], anteil: PositionState) => positionen.find((p) => p.key === anteil.parentKey);
 
+/**
+ * Die Entnahmen aller Unterzeilen (#3035): Die Zeilen eines Steuersatzes mit gleichem privatem Anteil sind eine
+ * Rundungsgruppe, ihre Entnahmen teilen die Rundung also untereinander (bruttoAnteileGruppe) — sonst hinge der Cent der
+ * EÜR-Zeile davon ab, in wie viele Zeilen der Beleg geschnitten ist. Ein anderer Anteil rundet für sich (#3035): Sonst
+ * wanderte der Cent von einem Aufwandskonto aufs andere, und nur bei gleichem Anteil stimmt das Ergebnis mit dem
+ * Prozentsatz am Beleg überein. Eine gespeicherte Entnahme (`fest`) behält ihre Beträge und steht außerhalb der Gruppe.
+ * Schlüssel ist die Position der Unterzeile, `null` eine Zeile, deren Anteil sich (noch) nicht rechnen lässt; `zaehlt`
+ * lässt Positionen aus, die nicht in den Beleg gehen.
+ */
+export function entnahmenVon(
+  positionen: readonly PositionState[],
+  basis: Basis,
+  zaehlt: (p: PositionState) => boolean = () => true,
+): Map<number, NettoSteuer | null> {
+  const ergebnis = new Map<number, NettoSteuer | null>();
+  const gruppen = new Map<BasisPoints, { anteil: PositionState; betrag: NettoSteuer; prozent: Prozent }[]>();
+  for (const anteil of positionen) {
+    if (anteil.parentKey === null) continue;
+    const position = positionVon(positionen, anteil);
+    if (!position) {
+      ergebnis.set(anteil.key, null);
+      continue;
+    }
+    // Gespeicherte Beträge und ein eingetippter Betrag stehen für sich: Sie behalten ihre Cents und gehen nicht in die Gruppe
+    if (anteil.fest || anteil.privatBetrag !== null || !zaehlt(position)) {
+      ergebnis.set(anteil.key, entnahme(position, anteil, basis));
+      continue;
+    }
+    const betrag = nettoSteuer(position, basis);
+    const prozent = privatSatz(anteil.prozent);
+    if (betrag === null || prozent === null) {
+      ergebnis.set(anteil.key, null);
+      continue;
+    }
+    gruppen.set(position.taxRate, [...(gruppen.get(position.taxRate) ?? []), { anteil, betrag, prozent }]);
+  }
+  for (const gruppe of gruppen.values()) {
+    const teile = bruttoAnteileGruppe(gruppe.map((z) => ({ betrag: z.betrag, anteil: { prozent: z.prozent } })));
+    gruppe.forEach((z, i) => {
+      ergebnis.set(z.anteil.key, teile[i]!.private);
+    });
+  }
+  return ergebnis;
+}
+
+/** Die Entnahme einer Unterzeile, wie sie gespeichert würde; null, solange sie sich nicht rechnen lässt */
+export const entnahmeVon = (positionen: readonly PositionState[], anteil: PositionState, basis: Basis): NettoSteuer | null =>
+  entnahmenVon(positionen, basis).get(anteil.key) ?? null;
+
 /** Neue Unterzeile zu einer Position, mit einem Prozentsatz als Text */
 export function neuerAnteil(parentKey: number, key: number, prozent: string, taxRate: BasisPoints = 0): PositionState {
   return {
@@ -180,6 +230,7 @@ export function entnahmenJeSatz(
   zaehlt: (p: PositionState) => boolean,
 ): Map<BasisPoints, NettoSteuer> | null {
   const summe = new Map<BasisPoints, NettoSteuer>();
+  const entnahmen = entnahmenVon(positionen, basis, zaehlt);
   for (const anteil of positionen) {
     if (anteil.parentKey === null) {
       // Eine Entnahme ohne Verweis (Altbestand) zählt mit ihren eigenen Beträgen
@@ -194,7 +245,7 @@ export function entnahmenJeSatz(
     const position = positionVon(positionen, anteil);
     if (!position || !zaehlt(position)) continue;
     if (anteilFehler(position, anteil, basis) || privatBetragFehler(position, anteil, basis)) return null;
-    const teil = entnahme(position, anteil, basis);
+    const teil = entnahmen.get(anteil.key);
     if (!teil) return null;
     const bisher = summe.get(position.taxRate) ?? { net: 0, tax: 0 };
     summe.set(position.taxRate, { net: bisher.net + teil.net, tax: bisher.tax + teil.tax });

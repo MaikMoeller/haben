@@ -1,28 +1,26 @@
 import type { ReactNode } from "react";
-import { Seitenansicht } from "./Seitenansicht.tsx";
-import type { WortKlick } from "./SeitenansichtSeite.tsx";
+import { Belegansicht, type WortKlick } from "./Belegansicht.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 /**
- * Vorschau eines Belegs: PDF und Bild in der Seitenansicht (#2155), sonst (XML, HEIC) der Weg zur Datei. Auf der Belegseite
+ * Vorschau eines Belegs: PDF und Bild in der Belegansicht (#2155), sonst (XML, HEIC) der Weg zur Datei. Auf der Belegseite
  * neben dem Formular, im Fenster der Belegliste und auf der Bankseite in der Vorschau unter „Zugeordnet“ (#2187).
- * `onWort` meldet ein angeklicktes Wort eines PDF mit Textebene samt Lage und Seite; `wahl` steht unter der Leiste (#2289).
+ * `onWort` meldet ein angeklicktes Wort eines PDF mit Textebene samt Lage und Seite; `wahl` steht über den Seiten (#2289).
  */
 export function BelegVorschau({ beleg, onWort, wahl }: { beleg: { id: string; mimeType: string; filename: string }; onWort?: WortKlick; wahl?: ReactNode }) {
-  const src = `/api/beleg/${beleg.id}`;
+  const datei = `/api/beleg/${beleg.id}`;
   // key: Zoom, Drehung und geladene Seiten gehören zu einem Beleg, der nächste beginnt neu
   if (beleg.mimeType === "application/pdf") {
-    return <Seitenansicht key={beleg.id} quelle={{ art: "pdf", belegId: beleg.id }} oeffnen={src} onWort={onWort} wahl={wahl} />;
+    return <Belegansicht key={beleg.id} quelle={{ art: "pdf", belegId: beleg.id }} oeffnen={datei} onWort={onWort} wahl={wahl} />;
   }
   if (beleg.mimeType.startsWith("image/") && beleg.mimeType !== "image/heic") {
-    return <Seitenansicht key={beleg.id} quelle={{ art: "bild", src, alt: `Beleg ${beleg.filename}` }} oeffnen={src} />;
+    return <Belegansicht key={beleg.id} quelle={{ art: "bild", src: datei, alt: `Beleg ${beleg.filename}` }} oeffnen={datei} />;
   }
   return (
     <section className="card">
       <p className="muted" style={{ margin: 0 }}>
         Für {beleg.mimeType === "application/xml" ? "XML-Rechnungen" : "dieses Format"} gibt es keine Vorschau.{" "}
-        <a href={src} target="_blank" rel="noreferrer">
-          Datei öffnen
-        </a>
+        <NewTabLink href={datei}>Datei öffnen</NewTabLink>
       </p>
     </section>
   );

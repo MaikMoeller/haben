@@ -161,3 +161,18 @@ describe("takeoverCutoffIssue", () => {
     expect(takeoverCutoffIssue("2025-02-30", "einzelunternehmen", "2026-02-10")).toMatch(/Datum/);
   });
 });
+
+describe("Bilanzierendes Einzelunternehmen bei der Übernahme (#418)", () => {
+  const firma = { rechtsform: "einzelunternehmen" as const, bilanzAbJahr: 2027, bilanzEinstieg: "wechsel" as const };
+  const basis = { ...firma, openingDate: null, stapelYear: 2027, lastVoucherDate: null, firstTakeoverDate: null, today: "2028-04-10" };
+  it("legt den Stichtag im Bilanzjahr durch den DATEV-Stapel fest", () => {
+    expect(takeoverCutoff(basis).fixed).toMatch(/DATEV-Stapel/);
+  });
+  it("prüft den Beginn in Haben statt das heutige Jahr", () => {
+    expect(takeoverCutoffIssue("2026-06-30", firma.rechtsform, basis.today, firma)).toBeNull();
+    expect(takeoverCutoffIssue("2027-06-30", firma.rechtsform, basis.today, firma)).toMatch(/31\. Dezember/);
+  });
+  it("behält den ersten EÜR-Übernahmestichtag trotz späterem Bilanzwechsel", () => {
+    expect(takeoverCutoff({ ...basis, firstTakeoverDate: "2026-07-01" }).date).toBe("2026-06-30");
+  });
+});

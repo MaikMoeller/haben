@@ -75,7 +75,7 @@ test("Fokus im Feld rollt die Box ins Bild; die Boxen bleiben beim Zoomen an ihr
   // Seite und Box gemeinsam in einem Frame messen: sonst verschiebt weiches Scrollen die Seite zwischen beiden Abfragen
   const lage = () =>
     beleg.evaluate((el) => {
-      const seite = el.querySelector(".seite")!.getBoundingClientRect();
+      const seite = el.querySelector(".pdf-viewer-page")!.getBoundingClientRect();
       const b = el.querySelector('[data-fund-box="1"]')!.getBoundingClientRect();
       return { x: (b.x - seite.x) / seite.width, y: (b.y - seite.y) / seite.height };
     });

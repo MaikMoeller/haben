@@ -203,6 +203,7 @@ describe("Struktur der Module", () => {
         "middleware.ts",
         "rollen.ts",
         "scheduler.ts",
+        "secret-dateien.ts",
         "security-headers.ts",
         "setup-code.ts",
         "sso-callback.ts",

@@ -47,6 +47,8 @@ export interface LineState {
   subtotalAfter: boolean;
   /** Einzelpreis, Betrag und Rabatt auf dem Blatt leer (#2084) */
   hidePrice: boolean;
+  /** Position der Auftragsbestätigung, die die Zeile berechnet (#2828); der Editor zeigt sie nicht, führt sie aber mit */
+  confirmationPosition?: number | null;
 }
 
 /** Ein fester Positionsrabatt gilt für die ganze Zeile. Der Katalog nennt den Betrag je Einheit. */
@@ -113,6 +115,9 @@ export type EditorLine = DraftInput["lines"][number] & { kind?: QuoteLineKind | 
 
 let nextKey = 1;
 
+/** Neuer Schlüssel einer Position im Editor (LineRows), auch für Positionen ohne EditorLine wie im freien Lieferschein */
+export const newLineKey = () => nextKey++;
+
 /** Bezeichnungen vergleichen, ohne dass Zeilenumbrüche und doppelte Leerzeichen zählen */
 export const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -177,6 +182,7 @@ export function toLineState(line: EditorLine): LineState {
     heading: line.heading ? line.heading : null,
     subtotalAfter: line.subtotalAfter ?? false,
     hidePrice: line.hidePrice ?? false,
+    confirmationPosition: line.confirmationPosition ?? null,
   };
 }
 
@@ -207,6 +213,7 @@ export type ParsedLine = InvoiceLineInput & {
   heading: string;
   subtotalAfter: boolean;
   hidePrice: boolean;
+  confirmationPosition?: number | null;
   valid: boolean;
   discountError: boolean;
 };
@@ -229,6 +236,7 @@ export function parseLine(line: LineState): ParsedLine {
     heading: line.heading?.trim() ?? "",
     subtotalAfter: line.subtotalAfter,
     hidePrice: line.hidePrice,
+    confirmationPosition: line.confirmationPosition ?? null,
   };
   const discountError = discount === "ungültig" || lineDiscountProblem(parsed) !== null;
   return {
@@ -252,13 +260,13 @@ type PositionsEingabe = Pick<LineState, "description" | "quantity" | "unitPrice"
 // Beispiel, die Felder zeigen die Form schon (#355)
 const RABATT_UNLESBAR = "Rabatt muss ein Prozentsatz bis 100 % oder ein Betrag sein.";
 
-function bezeichnungFehler(text: string): string | null {
+export function bezeichnungFehler(text: string): string | null {
   const bezeichnung = text.trim();
   if (bezeichnung === "") return "Bezeichnung fehlt.";
   return bezeichnung.length > LINE_DESCRIPTION_MAX ? `Bezeichnung darf höchstens ${LINE_DESCRIPTION_MAX} Zeichen lang sein.` : null;
 }
 
-function mengeFehler(text: string): string | null {
+export function mengeFehler(text: string): string | null {
   if (text.trim() === "") return "Menge fehlt.";
   const menge = parseQuantity(text);
   if (menge === null || menge <= 0) return "Menge muss eine Zahl über 0 sein.";

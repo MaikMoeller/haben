@@ -1,5 +1,6 @@
-import { abschluss, type Abschluss, type Kontenrahmen } from "@haben/core";
+import { abschluss, gewinnermittlungImJahr, type Abschluss, type Kontenrahmen } from "@haben/core";
 import { ledgerRange, saldenliste, uebernahmen } from "../buchhaltung/index.ts";
+import { loadCompany } from "../stammdaten/index.ts";
 
 /**
  * Bilanz zum 31.12. des Jahres und die Vorjahresspalte, wie Hinterlegung und Restlaufzeiten sie zeigen. Die Vorjahresspalte
@@ -13,6 +14,8 @@ export async function jahresBilanzen(year: number, kontenrahmen: Kontenrahmen): 
     kontenrahmen,
     rows.map((r) => ({ account: r.account, saldo: r.saldo })),
   );
+  // Eine geprüfte Übergangseröffnung ist keine Bilanz des vorherigen EÜR-Jahres (#418).
+  if (gewinnermittlungImJahr(await loadCompany(), year - 1) !== "bilanz") return { report, vorjahr: null };
   const salden = new Map<string, number>();
   for (const { account, saldo } of [...rows.map((r) => ({ account: r.account, saldo: r.eroeffnung })), ...(await uebernahmen(year, kontenrahmen))]) {
     salden.set(account, (salden.get(account) ?? 0) + saldo);

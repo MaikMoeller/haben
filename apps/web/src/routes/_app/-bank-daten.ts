@@ -107,6 +107,12 @@ export function direktKategorie(kind: "kategorie" | "aufladung", transactionId: 
 export const KATEGORIE_OPTION = { value: "kategorie", label: "Einnahme oder Ausgabe (Kategorie, Steuersatz)" } as const;
 export const STEUER_OPTION = { value: "steuer", label: "Steuerzahlung oder Erstattung (Finanzamt, Gemeinde)" } as const;
 
+/**
+ * Hinweis unter „Buchen als“ bei der Umsatzsteuer-Voranmeldung (#3029): Die Option gilt für Zahlung und Erstattung, aber ohne
+ * Bezug auf eine abgegebene Voranmeldung; Umsatzsteuer aus Jahreserklärung oder Bescheid gehört unter „Steuerzahlung“.
+ */
+export const UST_VORANMELDUNG_HINT = `Eine abgegebene Voranmeldung ordnest du als offenen Posten zu. Umsatzsteuer aus Jahreserklärung oder Bescheid, auch eine Erstattung, buchst du als „${STEUER_OPTION.label}“.`;
+
 export const DARLEHEN_OPTION = { value: "darlehen", label: "Darlehen: Auszahlung, Tilgung, Zinsen oder Gebühren" } as const;
 
 /** Offener Posten in Auswahl und Treffer: Rechnung, Beleg oder Zahllast bzw. Erstattung einer Voranmeldung */

@@ -164,21 +164,21 @@ function Teilleistungen({ f }: { f: DocumentFormState }) {
           type="checkbox"
           checked={teilleistungen13b}
           onChange={(e) => touch(setTeilleistungen13b)(e.target.checked)}
-          aria-describedby={fehler ? "teilleistungen-hint teilleistungen-fehler" : "teilleistungen-hint"}
+          aria-describedby={fehler ? "teilleistungen-fehler teilleistungen-hint" : "teilleistungen-hint"}
           aria-invalid={fehler ? true : undefined}
         />
         Teilleistungen je Monat (§ 13b Abs. 4 UStG)
       </label>
-      <span id="teilleistungen-hint" className="field-hint">
-        Für eine Leistung mit einem Preis je Monat, etwa ein Abo oder eine Wartung, auch wenn eine Rechnung mehrere Monate zusammenfasst oder erst später kommt.
-        Haben verteilt Netto und Steuer gleichmäßig und meldet die Steuer jeweils zum Ende eines Monats. Ohne Häkchen entsteht die Steuer mit Ablauf des Monats,
-        in dem die Leistung endet.
-      </span>
       {fehler && (
         <span id="teilleistungen-fehler" className="field-error">
           {fehler}
         </span>
       )}
+      <span id="teilleistungen-hint" className="field-hint">
+        Für eine Leistung mit einem Preis je Monat, etwa ein Abo oder eine Wartung, auch wenn eine Rechnung mehrere Monate zusammenfasst oder erst später kommt.
+        Haben verteilt Netto und Steuer gleichmäßig und meldet die Steuer jeweils zum Ende eines Monats. Ohne Häkchen entsteht die Steuer mit Ablauf des Monats,
+        in dem die Leistung endet.
+      </span>
     </div>
   );
 }

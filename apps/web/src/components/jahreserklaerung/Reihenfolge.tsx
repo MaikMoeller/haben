@@ -35,7 +35,7 @@ const SCHRITTE: Record<Id, { label: string; woher: string }> = {
 };
 
 /**
- * Die Reihenfolge der Seite: im Einzelunternehmen und in der GbR Umsatzsteuer und EÜR, bei GmbH und UG mit Körperschaft-
+ * Die Reihenfolge der Seite: bei EÜR Umsatzsteuer und EÜR, bei bilanzierenden Einzelunternehmen nur Umsatzsteuer, bei GmbH und UG mit Körperschaft-
  * und Gewerbesteuer (#2115). Die Einkommensteuererklärung gibt man in Mein ELSTER ab; Haben liefert dafür nur den Gewinn
  * (#2739). Die Gewinnanteile der Gesellschafter einer GbR stellt das Finanzamt gesondert fest (§ 180 Abs. 1 Satz 1 Nr. 2
  * Buchst. a AO), das steht unter Feststellung (#639).
@@ -50,6 +50,7 @@ const erledigt = (teil: Stand) => Boolean(teil.sent || teil.submitted);
 /** Die Erklärungen der Seite in ihrer Reihenfolge mit ihrem Stand, übermittelt oder außerhalb abgegeben (#2174) */
 function teileVon(data: Data): { folge: readonly Id[]; teile: Teile } {
   if (data.kapg) return { folge: FOLGE_GESELLSCHAFT, teile: { ust: data.ust, kst: data.kapg.kst, gewst: data.kapg.gewst } };
+  if (data.gewinnermittlung === "bilanz") return { folge: ["ust"], teile: { ust: data.ust } };
   return { folge: FOLGE_PERSON, teile: { ust: data.ust, euer: data.euer } };
 }
 

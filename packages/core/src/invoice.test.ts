@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "./holidays.ts";
-import { computeInvoice, computeInvoiceTotals, convertPrice, lineAmount, parseQuantity, totalsFromTaxes } from "./invoice.ts";
+import { computeInvoice, computeInvoiceTotals, convertPrice, formatQuantityWithUnit, lineAmount, parseQuantity, totalsFromTaxes } from "./invoice.ts";
 import { taxIncluded } from "./money.ts";
 
 describe("Rechnungssummen", () => {
@@ -124,6 +124,10 @@ describe("Hilfen", () => {
     expect(parseQuantity("1.000,25")).toBe(1_000_250);
     expect(parseQuantity("1.5")).toBeNull();
     expect(parseQuantity("x")).toBeNull();
+  });
+  it("Menge mit Einheit, ohne Umbruch dazwischen", () => {
+    expect(formatQuantityWithUnit(1_500, "Std.")).toBe("1,5\u00a0Std.");
+    expect(formatQuantityWithUnit(2_000_000, "Stk.")).toBe("2.000\u00a0Stk.");
   });
   it("Fälligkeit", () => {
     expect(addDays("2026-10-02", 14)).toBe("2026-10-16");

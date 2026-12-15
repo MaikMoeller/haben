@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { formatDateTime } from "../lib/format.ts";
 import { Status, type StatusEmphasis, type StatusTone } from "./Status.tsx";
 import { TrimmedList } from "./TrimmedList.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 /** Status rechts an der Kante: kurzes Wort, der Zeitpunkt als Auskunft */
 export interface HistoryStatus {
@@ -77,12 +78,7 @@ function HistoryRow({ entry }: { entry: HistoryEntry }) {
         <div>{entry.title}</div>{" "}
         {(facts || entry.protocolHref) && (
           <span className="small muted verlauf-angaben">
-            {facts}{" "}
-            {entry.protocolHref && (
-              <a href={entry.protocolHref} target="_blank" rel="noreferrer">
-                Protokoll
-              </a>
-            )}
+            {facts} {entry.protocolHref && <NewTabLink href={entry.protocolHref}>Protokoll</NewTabLink>}
           </span>
         )}{" "}
         {entry.error && (

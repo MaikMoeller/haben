@@ -37,6 +37,8 @@ export interface EuerYear {
   anlagen: AveuerAnlage[];
   /** Anlagen, deren AfA bzw. Privatnutzung für das Jahr noch nicht gebucht ist */
   pendingAssets: number;
+  /** Gemietete und geleaste Fahrzeuge, deren Privatnutzung für das Jahr noch nicht gebucht ist (#3085) */
+  pendingVehicles: number;
   offeneIabPruefungen: number;
   offeneIabReste: number;
   /** Lohnzahlungen um den Jahreswechsel (§ 11 Abs. 2 Satz 2 EStG), siehe lohnZahlungenUmJahreswechsel */

@@ -44,7 +44,7 @@ import { outgoingTaxColumns } from "./tax-details.ts";
 
 /* Rechnungsentwürfe anlegen, ändern und löschen, samt Positionen, Summen und Steuerzeilen */
 
-function lineRows(invoiceId: string, lines: LineInput[], lineNets: number[]) {
+function lineRows(invoiceId: string, lines: LineInput[], lineNets: number[], withConfirmation: boolean) {
   return lines.map((line, index) => ({
     invoiceId,
     position: index + 1,
@@ -60,11 +60,13 @@ function lineRows(invoiceId: string, lines: LineInput[], lineNets: number[]) {
     ...discountColumns(line.discount),
     arbeitskosten: line.arbeitskosten ?? false,
     ...lineLayout(line),
+    // Nur eine Rechnung zur Bestätigung behält den Bezug; Kopie, Storno und Korrektur übernehmen die Zeile ohne ihn
+    confirmationPosition: withConfirmation ? (line.confirmationPosition ?? null) : null,
   }));
 }
 
 /**
- * Abzüge, die eine Korrektur aus der Schlussrechnung übernommen hat: Der Editor zeigt sie nur an, Haben behält sie beim
+ * Abzüge aus älteren Korrekturentwürfen einer Schlussrechnung: Der Editor zeigt sie nur an, Haben behält sie beim
  * Speichern. So bleiben sie wie in der Schlussrechnung außerhalb der Grundlage des Gesamtrabatts (discountBasis).
  */
 async function keptDeductions(tx: Tx, invoiceId: string): Promise<LineInput[]> {
@@ -84,12 +86,20 @@ export const lineInputOf = (line: InvoiceLine): LineInput => ({
   discount: discountFromColumns(line.discountPercent, line.discountAmount),
   arbeitskosten: line.arbeitskosten,
   ...lineLayout(line),
+  confirmationPosition: line.confirmationPosition,
 });
 
 /** Positionen und Steuerzeilen eines Entwurfs speichern, wie sie draftValues berechnet hat */
-async function storeLines(tx: Tx, invoiceId: string, lines: LineInput[], { lineNets }: InvoiceCalculation, taxes: ReturnType<typeof euroTaxes>) {
+async function storeLines(
+  tx: Tx,
+  invoice: Pick<Invoice, "id" | "orderConfirmationId">,
+  lines: LineInput[],
+  { lineNets }: InvoiceCalculation,
+  taxes: ReturnType<typeof euroTaxes>,
+) {
+  const invoiceId = invoice.id;
   await tx.delete(schema.invoiceLines).where(eq(schema.invoiceLines.invoiceId, invoiceId));
-  if (lines.length > 0) await tx.insert(schema.invoiceLines).values(lineRows(invoiceId, lines, lineNets));
+  if (lines.length > 0) await tx.insert(schema.invoiceLines).values(lineRows(invoiceId, lines, lineNets, invoice.orderConfirmationId !== null));
   await storeInvoiceTaxes(tx, invoiceId, taxes);
 }
 
@@ -179,7 +189,9 @@ async function kontoDerRechnung(tx: Tx, invoiceId: string): Promise<string | nul
   return (await bankverbindungNachIban(tx, original?.seller?.iban)) ?? null;
 }
 
-type DraftExtra = Partial<Pick<Invoice, "kind" | "correctsId" | "recurringId" | "recurringDate" | "externalSource" | "externalId" | "paymentPlanRow">>;
+type DraftExtra = Partial<
+  Pick<Invoice, "kind" | "correctsId" | "recurringId" | "recurringDate" | "externalSource" | "externalId" | "paymentPlanRow" | "orderConfirmationId">
+>;
 
 /** Rechnungen gehen an Kunden; ein Lieferant oder ein unbekannter Kontakt passt nicht */
 export async function assertCustomer(tx: Tx, contactId: string | null | undefined) {
@@ -232,7 +244,7 @@ export async function insertDraft(tx: Tx, draft: DraftInput, extra: DraftExtra =
     .insert(schema.invoices)
     .values({ ...values, ...extra, bankverbindungId, replacesInvoiceId: input.replacesInvoiceId ?? null })
     .returning();
-  await storeLines(tx, invoice!.id, lines, calculation, taxes);
+  await storeLines(tx, invoice!, lines, calculation, taxes);
   await syncQuoteBilling(tx, [invoice!.quoteId]);
   return invoice!;
 }
@@ -287,7 +299,7 @@ export async function updateDraft(actor: string, id: string, proposed: DraftInpu
       .set({ ...values, bankverbindungId, replacesInvoiceId, ...(keepsPlanRow ? {} : { paymentPlanRow: null }) })
       .where(eq(schema.invoices.id, id))
       .returning();
-    await storeLines(tx, id, lines, calculation, taxes);
+    await storeLines(tx, updated!, lines, calculation, taxes);
     // Bezug oder Rechnungsart geändert: das bisherige und das neue Angebot neu bewerten
     await syncQuoteBilling(tx, quoteIds);
     return updated!;

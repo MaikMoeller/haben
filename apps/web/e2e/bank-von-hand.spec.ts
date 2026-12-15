@@ -6,15 +6,19 @@ import { gehe } from "./warten.ts";
 /**
  * Umsätze von Hand (#1867): Auf einem Bankkonto ohne Abruf einen Umsatz eintragen, die Fundstelle nachtragen und ihn
  * stornieren. Vor dem letzten importierten Tag lehnt Haben den Eintrag ab: Ein Konto bekommt Umsätze aus einer Quelle.
- * Danach „Zahlung von Hand eintragen“ an Rechnung und Beleg: vorbelegt, eingetragen und gleich zugeordnet.
+ * Danach „Zahlung von Hand eintragen“ an Rechnung und Beleg: vorbelegt, eingetragen und gleich zugeordnet, zuletzt dasselbe
+ * auf einem Zahlungsdienstleister ohne Abruf (#2914).
  */
 
 const DURCHLAUF = "bank-von-hand";
 
 type Posten = { rechnung: string; nummer: string; beleg: string };
 
-/** Ein importierter Umsatz vom 02.10.2026, von Hand geht es danach weiter; dazu Rechnung und Beleg, beide offen */
-async function kontoAnlegen(): Promise<{ kontoId: string; posten: Posten }> {
+/**
+ * Ein importierter Umsatz vom 02.10.2026, von Hand geht es danach weiter; dazu Rechnung und Beleg, beide offen, und ein Konto
+ * „Anderer Zahlungsdienstleister“ ohne Abruf und ohne Quelle (#2914)
+ */
+async function kontoAnlegen(): Promise<{ kontoId: string; dienstleisterId: string; posten: Posten }> {
   const url = databaseUrlFuer(DURCHLAUF);
   if (!new URL(url).pathname.endsWith("bank_von_hand_e2e")) throw new Error("Eigene E2E-Datenbank fehlt.");
   Object.assign(process.env, {
@@ -31,7 +35,8 @@ async function kontoAnlegen(): Promise<{ kontoId: string; posten: Posten }> {
     const zeile = ["02.10.26", "02.10.26", "Gebucht", "Erika Beispiel", "Mustermann IT", "Rechnung 2026-041", "Eingang", "", "238,00", "", "", ""];
     const bytes = new TextEncoder().encode(`﻿${kopf}${zeile.map((c) => `"${c}"`).join(";")}\n`);
     const { accountId } = await bank.importStatement("system:bank-von-hand-e2e", { bytes, filename: "auszug-oktober.csv" }, null);
-    return { kontoId: accountId, posten: await postenAnlegen() };
+    const dienstleister = await bank.createProviderAccount("system:bank-von-hand-e2e", { name: "Broker Provisionen", provider: "sonstige" });
+    return { kontoId: accountId, dienstleisterId: dienstleister.id, posten: await postenAnlegen() };
   } finally {
     await closeDatabase();
   }
@@ -86,7 +91,7 @@ async function postenAnlegen(): Promise<Posten> {
 
 test("Umsatz von Hand eintragen, Fundstelle nachtragen und stornieren", async ({ page }) => {
   await einrichten(page);
-  const { kontoId, posten } = await kontoAnlegen();
+  const { kontoId, dienstleisterId, posten } = await kontoAnlegen();
   await gehe(page, `/bank?konto=${kontoId}`);
   const umsaetze = page.getByRole("region", { name: "Umsätze", exact: true });
   const dialog = page.getByRole("dialog", { name: /Umsatz eintragen/ });
@@ -99,10 +104,7 @@ test("Umsatz von Hand eintragen, Fundstelle nachtragen und stornieren", async ({
   };
 
   // Auch im Menü der Karte
-  await page
-    .getByRole("button", { name: /^Aktionen für / })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Aktionen für Girokonto" }).click();
   await expect(page.getByRole("menuitem", { name: "Umsatz eintragen …" })).toBeVisible();
   await page.keyboard.press("Escape");
 
@@ -199,7 +201,44 @@ test("Umsatz von Hand eintragen, Fundstelle nachtragen und stornieren", async ({
 
   await test.step("Anfangsbestand (#2735): ohne Salden im Auszug rechnet Haben den Saldo aus ihm und den Umsätzen", () =>
     anfangsbestandEintragen(page, kontoId));
+
+  await test.step("Zahlungsdienstleister ohne Abruf (#2914): eintragen mit Fundstelle beim Anbieter", async () =>
+    dienstleisterEintragen(page, dienstleisterId));
 });
+
+/** Gegenrechnung: Eingang 25,00 und Ausgang 4,50 ergeben ohne Anfangsbestand 20,50 auf der Karte des Dienstleisters */
+async function dienstleisterEintragen(page: Page, kontoId: string) {
+  await gehe(page, `/bank?konto=${kontoId}`);
+  await page.getByRole("button", { name: "Aktionen für Broker Provisionen" }).click();
+  await expect(page.getByRole("menuitem", { name: "Umsatz eintragen …" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  const umsaetze = page.getByRole("region", { name: "Umsätze", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Umsatz eintragen: Broker Provisionen" });
+  for (const [richtung, betrag, zweck] of [
+    ["Eingang (Geld kommt an)", "25,00", "Provision Oktober"],
+    ["Ausgang (Geld geht ab)", "4,50", "Kontogebühr Oktober"],
+  ] as const) {
+    await umsaetze.getByRole("button", { name: "Umsatz eintragen" }).click();
+    await expect(dialog).toContainText("Die Kontoübersicht oder Abrechnung des Anbieters bleibt der Beleg");
+    await dialog.getByLabel(richtung).check();
+    await dialog.getByLabel("Buchungstag").fill("2026-10-06");
+    await dialog.getByLabel("Betrag in €").fill(betrag);
+    await dialog.getByLabel("Gegenpartei", { exact: true }).fill("Beispiel Broker AG");
+    await dialog.getByLabel("Verwendungszweck").fill(zweck);
+    await dialog.getByLabel("Fundstelle in der Kontoübersicht des Anbieters").fill("Abrechnung 10/2026, Zeile 2");
+    await dialog.getByRole("button", { name: "Eintragen" }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await expect(umsaetze.locator(".tx-row", { hasText: "Provision Oktober" })).toContainText("von Hand · Provision Oktober");
+  const zuordnung = page.getByRole("complementary", { name: "Zuordnung" });
+  // Der zweite Umsatz ist erst mit der Antwort des Servers gewählt: Bis dahin steht die Zuordnung noch auf dem ersten, der
+  // dieselbe Fundstelle trägt, und „Fundstelle ändern“ öffnet dessen Formular, das beim Wechsel auf den neuen verschwindet
+  await expect(zuordnung).toContainText("Kontogebühr Oktober");
+  await expect(zuordnung).toContainText("Fundstelle: Abrechnung 10/2026, Zeile 2");
+  await zuordnung.getByRole("button", { name: "Fundstelle ändern" }).click();
+  await expect(zuordnung.getByLabel("Fundstelle in der Kontoübersicht des Anbieters")).toHaveValue("Abrechnung 10/2026, Zeile 2");
+  await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^Broker Provisionen/ })).toContainText("20,50");
+}
 
 /**
  * Gegenrechnung: Import +238,00, von Hand −49,90 und das Storno +49,90, die Zahlung der Rechnung +238,00 und des Belegs

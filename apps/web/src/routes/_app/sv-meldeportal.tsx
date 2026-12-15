@@ -10,6 +10,7 @@ import { JahrAuswahl, MonatAuswahl, Zeitraumwahl } from "../../components/Zeitra
 import { naheJahre, zeitraumSchritt } from "../../lib/jahre.ts";
 import { Status } from "../../components/Status.tsx";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
+import { NewTabLink } from "../../components/NewTabLink.tsx";
 
 /*
  * Personal › SV-Meldeportal: Ausfüllliste je Monat (docs/lohn-plan.md, PR 6). Beitragsnachweise je Einzugsstelle und
@@ -180,11 +181,9 @@ function SvMeldeportalPage() {
         <div className="banner banner-danger" role="note">
           <p style={{ margin: 0 }}>
             <strong>Haben übermittelt nicht an die Sozialversicherung.</strong> Beitragsnachweise und Meldungen gibst du selbst im{" "}
-            <a href="https://info.sv-meldeportal.de/" target="_blank" rel="noreferrer">
-              SV-Meldeportal
-            </a>{" "}
-            ab, Minijobs an die Minijob-Zentrale ebenfalls dort. Das Portal kennt keinen Import und verbietet automatisches Befüllen; deshalb steht hier jedes
-            Feld zum Abtippen, in der Reihenfolge des Formulars. Danach vermerkst du die Abgabe mit Datum und hängst das Protokoll an.
+            <NewTabLink href="https://info.sv-meldeportal.de/">SV-Meldeportal</NewTabLink> ab, Minijobs an die Minijob-Zentrale ebenfalls dort. Das Portal kennt
+            keinen Import und verbietet automatisches Befüllen; deshalb steht hier jedes Feld zum Abtippen, in der Reihenfolge des Formulars. Danach vermerkst
+            du die Abgabe mit Datum und hängst das Protokoll an.
           </p>
         </div>
         <p className="muted small" style={{ margin: 0, maxWidth: 760 }}>

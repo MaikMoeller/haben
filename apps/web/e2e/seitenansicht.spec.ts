@@ -5,7 +5,7 @@ import { axeVerstoesse, belegLoeschen } from "./einrichtung.ts";
 import { HANDY, LAPTOP } from "./kopfzeile.ts";
 import { bilder, gehe, warteAufSeite } from "./warten.ts";
 
-/** Vorschau eines Belegs in Haben statt in der PDF-Anzeige des Browsers (#2155). Alle Daten sind erfunden. */
+/** Vorschau eines Belegs in Haben statt in der PDF-Anzeige des Browsers (#2155), im Viewer aus @speicherstadt/pdf. Alle Daten sind erfunden. */
 
 test.use({ storageState: SESSION, viewport: LAPTOP });
 test.describe.configure({ mode: "serial" });
@@ -59,6 +59,20 @@ async function oeffnen(page: Page, name: string): Promise<string> {
 
 const leiste = (von: Page | Locator) => von.getByRole("group", { name: "Ansicht", exact: true });
 const seiten = (page: Page) => page.getByRole("region", { name: "Seitenansicht" });
+/** Öffnet den Beleg im Blatt hinter „Vergrößern“ (neben dem Formular steht er angeheftet) */
+async function vergroessern(page: Page): Promise<Locator> {
+  await page.getByRole("region", { name: "Beleg", exact: true }).getByRole("button", { name: "Vergrößern" }).click();
+  const blatt = page.getByRole("dialog", { name: "Beleg" });
+  await expect(blatt).toBeVisible();
+  return blatt;
+}
+/** Habens Teile der Leiste (`createToolbar`): Schalter der Fundstellen und „Öffnen“ */
+const kopf = (von: Page | Locator) => leiste(von).locator(".beleg-ansicht-teil");
+/** Die Seite, auf der die Ansicht steht, und wie viele es gibt */
+async function stand(von: Page | Locator, seite: number, gesamt: number) {
+  await expect(leiste(von).getByRole("textbox", { name: "Seite" })).toHaveValue(String(seite));
+  await expect(leiste(von)).toContainText(`/ ${gesamt}`);
+}
 const geladen = (bild: Locator) => expect.poll(() => bild.evaluate((b: HTMLImageElement) => b.complete && b.naturalWidth)).toBeGreaterThan(0);
 const groesse = async (element: Locator) => (await element.boundingBox())!;
 /** Ob das Element den Fokus noch hat, nachdem der Browser neu gezeichnet hat: Erst dann nimmt er ihn einem gesperrten Knopf */
@@ -82,13 +96,19 @@ test("PDF-Beleg: Seiten in Haben auch ohne PDF-Anzeige des Browsers, Text markie
   // Wie Chrome mit „PDFs herunterladen“; ein Rahmen mit dem PDF bliebe dort leer
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "pdfViewerEnabled", { get: () => false, configurable: true }));
   const datei = await oeffnen(page, RECHNUNG);
-  await expect(leiste(page)).toContainText("Seite 1 von 2");
+  await stand(page, 1, 2);
   await expect(page.locator("iframe")).toHaveCount(0);
   await geladen(seiten(page).getByRole("img", { name: "Seite 1" }));
   // Die Datei selbst lädt die Seite nicht; „Öffnen“ führt im eigenen Tab zum Original
-  const original = leiste(page).getByRole("link", { name: "Öffnen" });
+  const original = kopf(page).getByRole("link", { name: "Öffnen" });
   await expect(original).toHaveAttribute("href", datei);
   await expect(original).toHaveAttribute("target", "_blank");
+  // Neben dem Formular die kurze Leiste: Seiten, Zoom und Drehen, keine Suche und kein Drucken; nirgends ein Herunterladen,
+  // das steht im Seitenkopf
+  await expect(leiste(page).getByRole("button", { name: "Drehen" })).toBeVisible();
+  await expect(leiste(page).getByRole("search")).toHaveCount(0);
+  await expect(leiste(page).getByRole("link", { name: "Herunterladen" })).toHaveCount(0);
+  await expect(leiste(page).getByRole("button", { name: "Drucken" })).toHaveCount(0);
 
   const wort = (text: string) => seiten(page).locator(".pdf-text-word").filter({ hasText: text }).first();
   await expect(wort("Rechnung")).toBeVisible();
@@ -107,7 +127,7 @@ test("PDF-Beleg: Seiten in Haben auch ohne PDF-Anzeige des Browsers, Text markie
 
 test("PDF-Beleg: Zoom und Drehen ändern nur die Ansicht, die Leiste nennt die Seite", async ({ page }) => {
   const datei = await oeffnen(page, RECHNUNG);
-  const blatt = seiten(page).locator(".seite").first();
+  const blatt = seiten(page).locator(".pdf-viewer-page").first();
   await geladen(blatt.getByRole("img"));
   const breite = (await groesse(blatt)).width;
 
@@ -133,7 +153,6 @@ test("PDF-Beleg: Zoom und Drehen ändern nur die Ansicht, die Leiste nennt die S
   await einpassen.focus();
   await page.keyboard.press("Enter");
   await expect(einpassen).toHaveAccessibleName(/^100 %/);
-  await expect(einpassen).toBeDisabled();
   expect(await hatFokus(einpassen)).toBe(true);
   expect((await groesse(blatt)).width).toBeCloseTo(breite, 0);
   // Vom Anfang aus vergrößert bleibt der Kopf des Belegs stehen
@@ -155,7 +174,29 @@ test("PDF-Beleg: Zoom und Drehen ändern nur die Ansicht, die Leiste nennt die S
   expect(Buffer.compare(await original.body(), DATEIEN[0]!.buffer)).toBe(0);
 
   await seiten(page).evaluate((bereich) => bereich.scrollTo(0, bereich.scrollHeight));
-  await expect(leiste(page)).toContainText("Seite 2 von 2");
+  await stand(page, 2, 2);
+});
+
+test("PDF-Beleg im Blatt: Drucken und die Suche, die Text auf allen Seiten findet", async ({ page }) => {
+  await oeffnen(page, RECHNUNG);
+  const blatt = await vergroessern(page);
+  const flaeche = blatt.getByRole("region", { name: "Seitenansicht" });
+  await geladen(flaeche.getByRole("img", { name: "Seite 1" }));
+  // Herunterladen steht im Seitenkopf (Menü ⋯), nicht noch einmal im Viewer
+  await expect(leiste(blatt).getByRole("button", { name: "Drucken" })).toBeVisible();
+  await expect(leiste(blatt).getByRole("link", { name: "Herunterladen" })).toHaveCount(0);
+  const suche = leiste(blatt).getByRole("search");
+  const feld = suche.getByRole("searchbox", { name: "Im Beleg suchen" });
+  // Auf der zweiten Seite: Der Server sucht im ganzen PDF (/api/belegsuche), die Ansicht springt dorthin
+  await feld.fill("zahlbar");
+  await feld.press("Enter");
+  await expect(suche.getByRole("status")).toHaveText("1 von 1");
+  await stand(blatt, 2, 2);
+  await expect(flaeche.locator('[data-page="2"] .pdf-highlight-current')).toBeInViewport();
+  await feld.fill("nicht im Beleg");
+  await feld.press("Enter");
+  await expect(suche.getByRole("status")).toHaveText("Nichts gefunden");
+  await expect(flaeche.locator(".pdf-highlight")).toHaveCount(0);
 });
 
 test("Vergrößerter Beleg: Pfeiltaste und Wischen rollen ihn, statt den Beleg zu wechseln", async ({ page }) => {
@@ -167,7 +208,7 @@ test("Vergrößerter Beleg: Pfeiltaste und Wischen rollen ihn, statt den Beleg z
   const taste = weiter ? "ArrowRight" : "ArrowLeft";
   const wischen = (dx: number) =>
     seiten(page)
-      .locator(".seite")
+      .locator(".pdf-viewer-page")
       .first()
       .evaluate((el, dx) => {
         const punkt = (x: number) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 200 });
@@ -199,16 +240,18 @@ test("Vergrößerter Beleg: Pfeiltaste und Wischen rollen ihn, statt den Beleg z
 
 test("PDF-Beleg mit vielen Seiten: höchstens 50 in der Vorschau, geladen wird, was in die Nähe kommt", async ({ page }) => {
   const datei = await oeffnen(page, LANG);
-  await expect(leiste(page)).toContainText("Seite 1 von 51");
-  await expect(seiten(page).locator(".seite")).toHaveCount(50);
+  // Der Viewer zählt die Seiten, die er zeigt; wie viele die Datei hat, sagt der Hinweis darunter
+  await stand(page, 1, 50);
+  await expect(seiten(page).locator(".pdf-viewer-page")).toHaveCount(50);
   await geladen(seiten(page).getByRole("img", { name: "Seite 1", exact: true }));
   expect(await seiten(page).getByRole("img").count()).toBeLessThan(8);
-  await expect(seiten(page)).toContainText("Die Vorschau zeigt die ersten 50 von 51 Seiten.");
-  await expect(seiten(page).getByRole("link", { name: "Ganze Datei öffnen" })).toHaveAttribute("href", datei);
+  const hinweis = page.locator(".beleg-ansicht-mehr");
+  await expect(hinweis).toContainText("Die Vorschau zeigt die ersten 50 von 51 Seiten.");
+  await expect(hinweis.getByRole("link", { name: "Ganze Datei öffnen" })).toHaveAttribute("href", datei);
 
   await seiten(page).evaluate((bereich) => bereich.scrollTo(0, bereich.scrollHeight));
   await geladen(seiten(page).getByRole("img", { name: "Seite 50" }));
-  await expect(leiste(page)).toContainText("Seite 50 von 51");
+  await stand(page, 50, 50);
 
   // Ein Zoomschritt lädt nur neu, was in der Nähe liegt: Seite 1 ist weit weg und behält ihre Bildbreite
   const bildbreite = (nr: number) =>
@@ -225,13 +268,17 @@ test("PDF-Beleg mit vielen Seiten: höchstens 50 in der Vorschau, geladen wird, 
 test("Beschädigtes PDF: Meldung am Beleg statt eines leeren Rahmens", async ({ page }) => {
   const datei = await oeffnen(page, KAPUTT);
   const beleg = page.getByRole("region", { name: "Beleg" });
-  await expect(beleg).toContainText("Die Datei lässt sich nicht als PDF lesen. Sie ist beschädigt oder kein PDF.");
-  await expect(beleg.getByRole("link", { name: "Datei öffnen" })).toHaveAttribute("href", datei);
+  await expect(beleg.getByRole("alert")).toContainText("Die Datei lässt sich nicht als PDF lesen. Sie ist beschädigt oder kein PDF.");
+  // Ein neuer Versuch hilft nicht; die Datei selbst gibt es im eigenen Tab und auf der Karte zum Herunterladen, in der
+  // Leiste bleibt Herunterladen weg (Seitenkopf)
+  await expect(beleg.getByRole("button", { name: "Erneut versuchen" })).toHaveCount(0);
+  await expect(beleg.getByRole("alert").getByRole("link", { name: "Datei herunterladen" })).toHaveAttribute("href", new RegExp(`${datei}\\?download$`));
+  await expect(leiste(page).getByRole("link", { name: "Herunterladen" })).toHaveCount(0);
+  await expect(kopf(beleg).getByRole("link", { name: "Öffnen" })).toHaveAttribute("href", datei);
   await expect(page.locator("iframe")).toHaveCount(0);
-  await expect(leiste(page)).toHaveCount(0);
-  // Die Spalte ist schon die Karte: Die Meldung steht darin ohne eigenen Rahmen (DESIGN.md, Karten)
-  const karte = beleg.locator(".seiten-ersatz");
-  expect(await karte.evaluate((el) => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).boxShadow])).toEqual(["0px", "none"]);
+  // Ohne Seiten hat die Leiste nichts zu tun
+  await expect(leiste(page).getByRole("textbox", { name: "Seite" })).toHaveCount(0);
+  await expect(leiste(page).getByRole("button", { name: "Heranzoomen" })).toHaveCount(0);
   expect(await axeVerstoesse(page)).toEqual([]);
 });
 
@@ -249,7 +296,7 @@ test("Eine abgelehnte PDF-Seite lässt sich im offenen Beleg erneut laden", asyn
     return route.fulfill({ response: antwort });
   });
   await oeffnen(page, RECHNUNG);
-  const blatt = seiten(page).locator('[data-seite="1"]');
+  const blatt = seiten(page).locator('[data-page="1"]');
   await expect(blatt).toContainText("Seite 1 lässt sich nicht darstellen.");
   await page.unroute(ersteSeite);
   await blatt.getByRole("button", { name: "Erneut versuchen" }).click();
@@ -269,7 +316,7 @@ test("Ausgelastete Vorschau: Der Text der Seite kommt ohne Klick nach", async ({
     return route.fulfill({ json: { result: "ausgelastet" } });
   });
   await oeffnen(page, RECHNUNG);
-  const blatt = seiten(page).locator('[data-seite="1"]');
+  const blatt = seiten(page).locator('[data-page="1"]');
   await geladen(blatt.getByRole("img", { name: "Seite 1" }));
   await expect(blatt.locator(".pdf-text-word").filter({ hasText: "Rechnung" })).toBeVisible();
   expect(abgelehnt).toBe(2);
@@ -286,8 +333,9 @@ test("Störung beim Laden: „Erneut versuchen“ zeigt die Seiten, und die Bild
   });
   const datei = await oeffnen(page, RECHNUNG);
   const beleg = page.getByRole("region", { name: "Beleg" });
-  await expect(beleg).toContainText("Die Vorschau ließ sich nicht erzeugen.");
-  await expect(beleg.getByRole("link", { name: "Datei öffnen" })).toHaveAttribute("href", datei);
+  await expect(beleg.getByRole("alert")).toContainText("Die Vorschau ließ sich nicht erzeugen.");
+  // Neben der Karte bleibt der Weg zur Datei
+  await expect(kopf(beleg).getByRole("link", { name: "Öffnen" })).toHaveAttribute("href", datei);
   await beleg.getByRole("button", { name: "Erneut versuchen" }).click();
   const bild = seiten(page).getByRole("img", { name: "Seite 1" });
   await geladen(bild);
@@ -301,7 +349,7 @@ test("Störung beim Laden: „Erneut versuchen“ zeigt die Seiten, und die Bild
   await expect.poll(breite).toBeGreaterThan(vorher);
 });
 
-test("Störung auch beim zweiten Versuch: Der Fokus steht wieder auf „Erneut versuchen“, nicht auf der Seite", async ({ page }) => {
+test("Störung auch beim zweiten Versuch: Der Fokus bleibt in der Ansicht, nicht auf der Seite", async ({ page }) => {
   // Die ersten beiden Antworten mit den Seitenangaben scheitern, wie bei einem Prozess, der nicht startet
   let gestoert = 0;
   await page.route(/_serverFn/, async (route) => {
@@ -314,24 +362,35 @@ test("Störung auch beim zweiten Versuch: Der Fokus steht wieder auf „Erneut v
   const erneut = page.getByRole("region", { name: "Beleg" }).getByRole("button", { name: "Erneut versuchen" });
   await erneut.focus();
   await page.keyboard.press("Enter");
-  // Während des Versuchs steht die Ansicht da und hat den Fokus; mit der zweiten Störung verschwindet sie unter ihm
+  // Mit dem Versuch geht der Knopf; der Fokus steht in der Ansicht und bleibt dort, auch mit der zweiten Störung
   await expect.poll(() => gestoert).toBe(2);
+  await expect(erneut).toBeVisible();
+  await expect(seiten(page)).toBeFocused();
+  // Mit der Tastatur weiter: Tab führt aus der Ansicht auf den Knopf, der dritte Versuch gelingt
+  await page.keyboard.press("Tab");
   await expect(erneut).toBeFocused();
-  // Mit der Tastatur weiter: Der dritte Versuch gelingt, der Fokus steht in der Ansicht
   await page.keyboard.press("Enter");
   await geladen(seiten(page).getByRole("img", { name: "Seite 1" }));
   await expect(seiten(page)).toBeFocused();
 });
 
-test("Bildbeleg: dasselbe Blatt mit Zoom und Drehen, ohne Seitenzahl", async ({ page }) => {
+test("Bildbeleg: dasselbe Blatt mit Zoom und Drehen, als Dokument mit einer Seite", async ({ page }) => {
   const datei = await oeffnen(page, BON);
   const bild = seiten(page).getByRole("img", { name: `Beleg ${BON}` });
   await geladen(bild);
   await expect(bild).toHaveAttribute("src", datei);
-  await expect(leiste(page)).not.toContainText("Seite");
-  await expect(leiste(page).getByRole("link", { name: "Öffnen" })).toHaveAttribute("href", datei);
+  // Eine Seite: kein Feld für die Seite und keine Pfeile
+  await expect(leiste(page).getByRole("textbox", { name: "Seite" })).toHaveCount(0);
+  await expect(leiste(page).getByRole("button", { name: "Nächste Seite" })).toHaveCount(0);
+  await expect(kopf(page).getByRole("link", { name: "Öffnen" })).toHaveAttribute("href", datei);
+  // Ein Bild hat keinen Text: auch im Blatt keine Suche, aber Drucken
+  const ganz = await vergroessern(page);
+  await expect(leiste(ganz).getByRole("button", { name: "Drucken" })).toBeVisible();
+  await expect(leiste(ganz).getByRole("search")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(ganz).toBeHidden();
 
-  const blatt = seiten(page).locator(".seite");
+  const blatt = seiten(page).locator(".pdf-viewer-page");
   const hochkant = await groesse(blatt);
   expect(hochkant.width / hochkant.height).toBeCloseTo(40 / 100, 1);
   await leiste(page).getByRole("button", { name: "Drehen" }).click();
@@ -341,6 +400,27 @@ test("Bildbeleg: dasselbe Blatt mit Zoom und Drehen, ohne Seitenzahl", async ({ 
   expect((await groesse(blatt)).width).toBeCloseTo(quer.width * 1.25, 0);
 });
 
+test("Beleg mit einer Seite neben dem Formular: Leiste und „Öffnen“ in einer Zeile, auch in der Spalte von 300 px", async ({ page }) => {
+  try {
+    const datei = await oeffnen(page, BON);
+    await geladen(seiten(page).getByRole("img", { name: `Beleg ${BON}` }));
+    // Kein eigener Kopf mehr: „Öffnen“ steht am Ende der Leiste, rechts neben Zoom und Drehen
+    await expect(page.locator(".beleg-ansicht-kopf")).toHaveCount(0);
+    // Ein Bild hat keine Wahl „Wort übernehmen in“: keine leere Zeile unter der Leiste
+    await expect(page.locator(".beleg-ansicht-wahl")).toHaveCount(0);
+    await expect(kopf(page).getByRole("link", { name: "Öffnen" })).toHaveAttribute("href", datei);
+    expect(await zeilen(page)).toBe(1);
+    expect(await ueberstand(page)).toBe(0);
+    // Spalte 300 px: „Öffnen“ nur als Symbol, mit Namen; weiter eine Zeile
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(kopf(page).getByRole("link", { name: "Öffnen" })).toHaveClass(/btn-icon/);
+    await expect.poll(() => zeilen(page)).toBe(1);
+    expect(await ueberstand(page)).toBe(0);
+  } finally {
+    await page.setViewportSize(LAPTOP);
+  }
+});
+
 test("Handy: Der Beleg öffnet als Blatt von unten, auch ein PDF", async ({ page }) => {
   await page.setViewportSize(HANDY);
   const datei = await oeffnen(page, RECHNUNG);
@@ -348,9 +428,42 @@ test("Handy: Der Beleg öffnet als Blatt von unten, auch ein PDF", async ({ page
   const blatt = page.getByRole("dialog", { name: "Beleg" });
   await expect(blatt).toBeVisible();
   await geladen(blatt.getByRole("img", { name: "Seite 1" }));
-  // In der schmalen Leiste stehen nur die Zahlen, vorgelesen wird der ganze Satz
-  await expect(leiste(blatt)).toContainText("Seite 1 von 2");
-  await expect(leiste(blatt).getByRole("link", { name: "Öffnen" })).toHaveAttribute("href", datei);
+  await stand(blatt, 1, 2);
+  // Am Handy die ganze Leiste, schmal angeordnet, in einer Zeile: vorn Seite, Zoom und die Suche als Lupe; was nicht
+  // passt, steht hinter „Mehr“ am Ende, nie in einer Zeile für sich
+  await expect(leiste(blatt)).toHaveAttribute("data-narrow", "");
+  await expect.poll(() => zeilen(blatt)).toBe(1);
+  await expect(leiste(blatt).getByRole("button", { name: "Im Beleg suchen" })).toBeVisible();
+  await expect(leiste(blatt).getByRole("button", { name: "Herauszoomen" })).toBeVisible();
+  const mehr = leiste(blatt).getByRole("button", { name: "Mehr", exact: true });
+  const tafel = leiste(blatt).getByRole("group", { name: "Mehr", exact: true });
+  await expect(tafel).toBeHidden();
+  await mehr.click();
+  await expect(mehr).toHaveAttribute("aria-expanded", "true");
+  await expect(tafel).toBeVisible();
+  // Was darin steht, tut, was es soll: „Öffnen“ zeigt das Original im eigenen Tab
+  // Der neue Tab fragt die Datei an; ob er das PDF zeigt oder herunterlädt, entscheidet der Browser, nicht Haben
+  const [tab, anfrage] = await Promise.all([
+    page.waitForEvent("popup"),
+    page.context().waitForEvent("request", (r) => new URL(r.url()).pathname === datei),
+    tafel.getByRole("link", { name: "Öffnen" }).click(),
+  ]);
+  // Eine Navigation, kein Nachladen der Seite: Der Tab selbst holt die Datei (frame() gibt es dafür im neuen Tab noch nicht)
+  expect(anfrage.isNavigationRequest()).toBe(true);
+  await tab.close();
+  // Am kleinen Telefon (320 px) gehen auch Drehen und Drucken dahinter; Drucken öffnet von dort den Druckdialog (abgefangen)
+  try {
+    await page.setViewportSize({ width: 320, height: HANDY.height });
+    await expect.poll(() => zeilen(blatt)).toBe(1);
+    if (!(await tafel.isVisible())) await mehr.click();
+    await page.evaluate(() => {
+      window.print = () => document.body.setAttribute("data-gedruckt", "");
+    });
+    await tafel.getByRole("button", { name: "Drucken" }).click();
+    await expect(page.locator("body")).toHaveAttribute("data-gedruckt", "");
+  } finally {
+    await page.setViewportSize(HANDY);
+  }
   // Hereingefahren steht das Blatt unten am Rand und füllt die Breite
   await expect.poll(async () => Math.round((await groesse(blatt)).y + (await groesse(blatt)).height)).toBe(HANDY.height);
   expect(Math.round((await groesse(blatt)).width)).toBe(HANDY.width);
@@ -360,33 +473,79 @@ test("Handy: Der Beleg öffnet als Blatt von unten, auch ein PDF", async ({ page
 /** Ob ein Text zu sehen ist; ausgeblendet bleibt er nur als Name stehen (1 × 1 px) */
 const zuSehen = (text: Locator) => text.evaluate((el) => el.getBoundingClientRect().width > 1);
 
-test("Beleg neben dem Formular: Kopf und Leiste kürzen ihre Texte nach ihrer eigenen Breite (#3008)", async ({ page }) => {
+/** In wie vielen Zeilen die Teile der Leiste stehen (gemessen an ihrer Mitte: Ein leerer Platzhalter ist niedriger) */
+const zeilen = (von: Page | Locator) =>
+  leiste(von).evaluate(
+    (el) =>
+      new Set(
+        [...el.children]
+          // Die Tafel hinter „Mehr“ klappt unter der Leiste auf, sie ist keine Zeile
+          .filter((teil) => teil.getClientRects().length > 0 && getComputedStyle(teil).position !== "absolute")
+          .map((teil) => {
+            const r = teil.getBoundingClientRect();
+            return Math.round(r.top + r.height / 2);
+          }),
+      ).size,
+  );
+/** Wie weit Knöpfe und Felder der Leiste über die Ansicht hinausragen, in Pixeln (0: alles darin) */
+const ueberstand = (von: Page | Locator) =>
+  leiste(von).evaluate((el) => {
+    const rahmen = el.closest(".beleg-ansicht")!.getBoundingClientRect();
+    const teile = [...el.querySelectorAll<HTMLElement>("button, input, a")].filter((teil) => teil.offsetParent !== null);
+    return Math.max(0, ...teile.map((teil) => Math.ceil(teil.getBoundingClientRect().right - rahmen.right)), el.scrollWidth - el.clientWidth);
+  });
+
+test("Beleg neben dem Formular: Der Kopf kürzt seine Texte, die kurze Leiste passt in jede Breite der Spalte (#3008)", async ({ page }) => {
   try {
     await page.setViewportSize({ width: 1920, height: 900 });
     await oeffnen(page, RECHNUNG);
     const spalte = page.getByRole("region", { name: "Beleg", exact: true });
     const vergroessern = spalte.getByRole("button", { name: "Vergrößern" });
-    const original = leiste(page).getByRole("link", { name: "Öffnen" });
-    const stand = leiste(page).locator(".seiten-stand-lang");
-    await expect(leiste(page)).toContainText("Seite 1 von 2");
-    // Breite Spalte (rund 610 px): alle Texte
+    await stand(page, 1, 2);
+    // Mit einer Fundstelle steht auch das Auge in der Leiste, wie bei jedem ausgelesenen Beleg
+    await nummer(page, "4711");
+    await expect(leiste(spalte).getByRole("button", { name: "Fundstellen zeigen" })).toBeVisible();
+    // Breite Spalte (rund 610 px): alle Texte, die Leiste in einer Zeile, breit angeordnet (sie misst sich selbst)
     await expect.poll(() => zuSehen(vergroessern.locator(".preview-pane-label"))).toBe(true);
-    await expect.poll(() => zuSehen(stand)).toBe(true);
-    // Spalte schmaler als 480 px: im Kopf nur die Symbole, die Leiste der Seitenansicht darin bleibt lang
+    expect(await ueberstand(page)).toBe(0);
+    await expect.poll(() => zeilen(page)).toBe(1);
+    await expect(leiste(spalte)).not.toHaveAttribute("data-narrow");
+    // Spalte schmaler als 480 px: im Kopf nur die Symbole, die Leiste schmal angeordnet
     await page.setViewportSize(LAPTOP);
     await expect.poll(() => zuSehen(vergroessern.locator(".preview-pane-label"))).toBe(false);
+    await expect(leiste(spalte)).toHaveAttribute("data-narrow", "");
     await expect(vergroessern).toBeVisible();
-    await expect.poll(() => zuSehen(stand)).toBe(true);
-    // Spalte 300 px: auch die Leiste kurz mit „1 / 2“ und Symbolen; vorgelesen wird weiter der ganze Text
+    expect(await ueberstand(page)).toBe(0);
+    // Spalte 300 px: „1 / 2“, Auge, Zoom, Drehen und „Öffnen“ in einer Zeile wie auf der alten Leiste, nichts ragt hinaus
+    // und nichts geht hinter „Mehr“
     await page.setViewportSize({ width: 1280, height: 800 });
-    await expect.poll(() => zuSehen(stand)).toBe(false);
-    await expect(leiste(page).locator(".seiten-stand-kurz")).toHaveText("1 / 2");
-    await expect.poll(() => zuSehen(original.locator(".seiten-knopftext"))).toBe(false);
-    await expect(original).toBeVisible();
+    await expect.poll(() => ueberstand(page)).toBe(0);
+    await expect.poll(() => zeilen(page)).toBe(1);
+    await expect(leiste(page).getByRole("button", { name: "Fundstellen zeigen" })).toBeVisible();
+    await expect(kopf(page).getByRole("link", { name: "Öffnen" })).toBeVisible();
+    await expect(leiste(page).getByRole("button", { name: "Drehen" })).toBeVisible();
+    await expect(leiste(page).getByRole("button", { name: "Mehr", exact: true })).toBeHidden();
+    // Im großen Blatt die ganze Leiste, breit angeordnet
+    await vergroessern.click();
+    const blatt = page.getByRole("dialog", { name: "Beleg" });
+    await expect(leiste(blatt)).toBeVisible();
+    await expect(leiste(blatt)).not.toHaveAttribute("data-narrow");
+    await page.keyboard.press("Escape");
+    await expect(blatt).toBeHidden();
   } finally {
     await page.setViewportSize(LAPTOP);
+    // Andere Tests sehen den Beleg ohne Fundstellen
+    await nummer(page, "");
   }
 });
+
+/** Trägt die Rechnungsnummer ein und speichert: Danach sucht der Server die Fundstellen neu */
+async function nummer(page: Page, wert: string) {
+  await page.getByRole("textbox", { name: "Rechnungsnummer" }).fill(wert);
+  const speichern = page.locator(".page-head").getByRole("button", { name: "Speichern", exact: true });
+  await speichern.click();
+  await expect(speichern).toBeDisabled();
+}
 
 test("Belegdaten: Lieferant und Nummer nebeneinander, neben dem Beleg in schmaler Karte und am Handy untereinander (#3008)", async ({ page, browser }) => {
   const versatz = async (von: Page) => {
@@ -428,16 +587,20 @@ test("Belegdaten: Lieferant und Nummer nebeneinander, neben dem Beleg in schmale
 });
 
 /**
- * Breite von „Öffnen“ in den ersten sechs Bildern, sobald `selektor` im Dokument steht: Im noch geschlossenen Dialog mäße die
- * Seitenansicht 0, und bis zur nächsten Messung stünde der lange Text da (#3008)
+ * Überstand der Leiste in den ersten sechs Bildern, sobald `selektor` im Dokument steht: Im noch geschlossenen Dialog mäße
+ * die Ansicht 0, und bis zur nächsten Messung ragte die Leiste hinaus (#3008)
  */
-async function breitenBeimOeffnen(page: Page, selektor: string, aufmachen: () => Promise<void>): Promise<number[]> {
+async function ueberstandBeimOeffnen(page: Page, selektor: string, aufmachen: () => Promise<void>): Promise<number[]> {
   await page.evaluate((selektor) => {
     const proben: number[] = [];
     Object.assign(window, { proben });
     const messen = () => {
-      const text = document.querySelector(selektor);
-      if (text) proben.push(Math.round(text.getBoundingClientRect().width));
+      const leiste = document.querySelector<HTMLElement>(selektor);
+      if (leiste) {
+        const rahmen = leiste.closest(".beleg-ansicht")!.getBoundingClientRect();
+        const teile = [...leiste.querySelectorAll<HTMLElement>("button, input, a")].filter((teil) => teil.offsetParent !== null);
+        proben.push(Math.max(0, ...teile.map((teil) => Math.ceil(teil.getBoundingClientRect().right - rahmen.right))));
+      }
       if (proben.length < 6) requestAnimationFrame(messen);
     };
     requestAnimationFrame(messen);
@@ -448,19 +611,19 @@ async function breitenBeimOeffnen(page: Page, selektor: string, aufmachen: () =>
   return proben();
 }
 
-test("Handy: Die Leiste im Blatt ist ab dem ersten Bild kurz (#3008)", async ({ page }) => {
+test("Handy: Die Leiste im Blatt passt ab dem ersten Bild hinein (#3008)", async ({ page }) => {
   await page.setViewportSize(HANDY);
   await oeffnen(page, RECHNUNG);
   const blatt = page.locator(".action-bar").getByRole("button", { name: "Beleg" });
-  const breiten = await breitenBeimOeffnen(page, "dialog .seiten-knopftext", () => blatt.click());
-  expect(breiten.filter((breite) => breite > 1)).toEqual([]);
+  const proben = await ueberstandBeimOeffnen(page, "dialog .pdf-viewer-toolbar", () => blatt.click());
+  expect(proben.filter((wert) => wert > 0)).toEqual([]);
 });
 
-test("Fenster der Belegliste: Die Leiste ist ab dem ersten Bild kurz, wo der Beleg schmaler als 400 px steht (#3008)", async ({ page }) => {
+test("Fenster der Belegliste: Die Leiste passt ab dem ersten Bild hinein, wo der Beleg schmaler als 400 px steht (#3008)", async ({ page }) => {
   // Im Fenster steht der Beleg links in einer Spalte von rund 370 px
   await page.setViewportSize({ width: 800, height: 900 });
   await gehe(page, "/belege");
   const vorschau = page.getByRole("button", { name: `Vorschau von ${RECHNUNG}, ${RECHNUNG}` });
-  const breiten = await breitenBeimOeffnen(page, "dialog .dokument-fenster .seiten-knopftext", () => vorschau.click());
-  expect(breiten.filter((breite) => breite > 1)).toEqual([]);
+  const proben = await ueberstandBeimOeffnen(page, "dialog .dokument-fenster .pdf-viewer-toolbar", () => vorschau.click());
+  expect(proben.filter((wert) => wert > 0)).toEqual([]);
 });

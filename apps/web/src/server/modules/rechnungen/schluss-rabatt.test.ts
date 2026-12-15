@@ -6,8 +6,7 @@ import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
 /*
  * Schlussrechnung mit Gesamtrabatt: Die Abzüge der Abschlagsrechnungen zählen nicht zur Grundlage des Gesamtrabatts
- * (rabatt.ts, discountBasis). Storno und Rechnungskorrektur müssen dieselbe Grundlage nehmen, sonst hebt das Storno die
- * Schlussrechnung nicht auf den Cent auf. Für SKR03 und SKR04, Soll und Ist.
+ * (rabatt.ts, discountBasis). Das Storno hebt sie auf den Cent auf. Nur alte Korrekturentwürfe bringen die Abzüge mit.
  */
 describe.skipIf(!testDatabaseUrl)("Schlussrechnung mit Gesamtrabatt (Postgres)", () => {
   let quotes: typeof import("./quotes.ts");
@@ -108,25 +107,42 @@ describe.skipIf(!testDatabaseUrl)("Schlussrechnung mit Gesamtrabatt (Postgres)",
   describe("Rechnungskorrektur", () => {
     beforeEach(() => setup("SKR03", "soll"));
 
-    it("Korrektur einer Schlussrechnung mit Gesamtrabatt übernimmt sie zunächst genau negiert", async () => {
+    type Draft = Parameters<typeof invoices.createDraft>[1];
+    const eingabe = (format: Draft["format"], lines: Draft["lines"]) => ({
+      contactId,
+      issueDate: "2026-12-05",
+      serviceFrom: null,
+      serviceTo: null,
+      paymentTermDays: 0,
+      format,
+      note: "",
+      discount: { kind: "prozent" as const, value: 1000 },
+      lines,
+    });
+
+    it("Korrektur mit Gesamtrabatt: 10 % auf die gewählten Leistungen, der Abschlag bleibt abgezogen", async () => {
       const schluss = await finalSchluss();
-      const correction = await invoices.createCorrection(actor, schluss.id, "2026-12-05");
+      const entwurf = await invoices.createCorrection(actor, schluss.id, "2026-12-05");
+      expect(entwurf).toMatchObject({ net: -900_000, tax: -138_600, gross: -1_038_600 });
+      await expect(invoices.finalizeInvoice(actor, entwurf.id, kleinunternehmerStand)).rejects.toThrow(/unter 0/);
+      await invoices.updateDraft(actor, entwurf.id, eingabe(entwurf.format, [line("Software", -490_000, 1900), line("Druckwerke", -210_000, 700)]));
+      const final = await invoices.finalizeInvoice(actor, entwurf.id, kleinunternehmerStand);
+      expect(final).toMatchObject({ net: -schluss.net, tax: -schluss.tax, gross: -schluss.gross });
+      expect(await invoices.openAbschlaege()).toEqual([]);
+    }, 60_000);
+
+    it("bestehender Entwurf mit Abzügen behält beim Speichern und Festschreiben Betrag und Rabattgrundlage", async () => {
+      const schluss = await finalSchluss();
+      // Ein Entwurf von vor #3222 mit umgekehrten Abzugszeilen, wie ihn der Editor vorfindet.
+      const original = await invoices.getInvoice(schluss.id);
+      const { lineInputOf } = await import("./invoice-drafts.ts");
+      const alt = original!.lines.map((l) => ({ ...lineInputOf(l), unitPrice: -l.unitPrice, deductionOf: l.deductionOf ?? undefined }));
+      const correction = await invoices.createDraft(actor, eingabe(schluss.format, alt), { kind: "korrektur", correctsId: schluss.id });
       expect(correction).toMatchObject({ net: -schluss.net, tax: -schluss.tax, gross: -schluss.gross });
 
       // Speichern im Editor: Er schickt nur die eigenen Positionen, die übernommenen Abzüge bleiben
-      const lines = await sql`select description, quantity, unit, unit_price, tax_rate from invoice_lines
-        where invoice_id = ${correction.id} and deduction_of is null order by position`;
-      const saved = await invoices.updateDraft(actor, correction.id, {
-        contactId,
-        issueDate: "2026-12-05",
-        serviceFrom: null,
-        serviceTo: null,
-        paymentTermDays: 0,
-        format: correction.format,
-        note: "",
-        discount: { kind: "prozent", value: 1000 },
-        lines: lines.map((l) => ({ description: l.description, quantity: l.quantity, unit: l.unit, unitPrice: l.unit_price, taxRate: l.tax_rate })),
-      });
+      const lines = alt.filter((l) => !l.deductionOf);
+      const saved = await invoices.updateDraft(actor, correction.id, eingabe(correction.format, lines));
       expect(saved).toMatchObject({ net: -schluss.net, gross: -schluss.gross });
       const final = await invoices.finalizeInvoice(actor, correction.id, kleinunternehmerStand);
       expect(final).toMatchObject({ status: "final", net: -schluss.net });

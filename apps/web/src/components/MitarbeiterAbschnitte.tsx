@@ -81,10 +81,12 @@ export function Person({ w, set, feld, error }: AbschnittProps) {
 }
 
 export function Beschaeftigung({ w, set, text, error, arten }: AbschnittProps & { arten: readonly Beschaeftigungsart[] }) {
+  const hinweisId = useId();
+  const mitSozialversicherung = w.art === "beschaeftigt";
   return (
     <Abschnitt titel="Beschäftigung">
       <div className="form-row cols-2">
-        <Field label="Art der Beschäftigung">
+        <Field label="Art der Beschäftigung" describedBy={mitSozialversicherung ? hinweisId : undefined}>
           {(control) => (
             <select {...control} value={w.art} onChange={(e) => set("art", e.target.value as Beschaeftigungsart)}>
               {arten.map((key) => (
@@ -105,11 +107,10 @@ export function Beschaeftigung({ w, set, text, error, arten }: AbschnittProps & 
           {(control) => <DatumFeld {...control} value={w.austritt ?? ""} onChange={(wert) => set("austritt", wert || null)} />}
         </Field>
       </div>
-      {w.art === "beschaeftigt" && (
-        <p className="field-hint">
-          Abrechnungen mit Sozialversicherung sind ein Entwurf zum Gegenprüfen, bis ein echter Fall gegen ein Lohnprogramm gerechnet ist.
-        </p>
-      )}
+      <div id={hinweisId} className="field-hint" aria-live="polite">
+        {mitSozialversicherung &&
+          "Abrechnungen mit Sozialversicherung sind ein Entwurf zum Gegenprüfen, bis ein echter Fall gegen ein Lohnprogramm gerechnet ist."}
+      </div>
       {w.art === "ggf" && (
         <Field label="Statusfeststellung (§ 7a SGB IV)">
           {(control) => (

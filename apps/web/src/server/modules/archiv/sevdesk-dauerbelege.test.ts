@@ -25,7 +25,7 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Vorlagen wiederkehrender Belege als 
 
   const dauerbelege = async () =>
     (await sql`select sevdesk_id as "sevdeskId", status, name, supplier_contact_id as "contactId", next_date as "nextDate", end_date as "endDate",
-      recurrence, category, amounts, filename from recurring_documents order by sevdesk_id`) as unknown as Record<string, unknown>[];
+      recurrence, amounts, filename from recurring_documents order by sevdesk_id`) as unknown as Record<string, unknown>[];
 
   beforeAll(async () => {
     sql = await setupTestDb();
@@ -94,7 +94,13 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Vorlagen wiederkehrender Belege als 
     ]);
     const [kontakt] = await sql`select id from contacts where sevdesk_id = 'ID_9'`;
     expect(await dauerbelege()).toEqual([
-      expect.objectContaining({ sevdeskId: "ID_32", status: "pausiert", nextDate: "2024-01-15", filename: null, category: "sonstiges" }),
+      expect.objectContaining({
+        sevdeskId: "ID_32",
+        status: "pausiert",
+        nextDate: "2024-01-15",
+        filename: null,
+        amounts: [expect.objectContaining({ category: "sonstiges" })],
+      }),
       expect.objectContaining({
         sevdeskId: "ID_37",
         status: "pausiert",
@@ -102,7 +108,7 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Vorlagen wiederkehrender Belege als 
         contactId: kontakt!.id,
         nextDate: "2026-12-01",
         recurrence: "P1M",
-        // Jede Zeile eine Position mit der Kategorie der Vorlage und einem Schlüssel (#1975)
+        // Jede Zeile eine Position mit der Kategorie aus sevDesk und einem Schlüssel (#1975, #355)
         amounts: [{ taxRate: 0, net: 10000, tax: 0, category: "sonstiges", description: "", key: expect.stringMatching(/^[0-9a-f-]{36}$/) }],
         filename: "mietvertrag.pdf",
       }),

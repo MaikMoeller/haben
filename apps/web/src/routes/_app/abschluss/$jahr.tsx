@@ -2,6 +2,7 @@ import { Gesellschafterbeschluss } from "../../../components/abschluss/Gesellsch
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
+import { EinzelabschlussAblauf } from "../../../components/abschluss/EinzelabschlussAblauf.tsx";
 import { AbschlussAblauf } from "../../../components/abschluss/AbschlussAblauf.tsx";
 import { BilanzGuv } from "../../../components/BilanzGuv.tsx";
 import { Ebilanz } from "../../../components/Ebilanz.tsx";
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/_app/abschluss/$jahr")({
 });
 
 type Data = Awaited<ReturnType<typeof getJahresabschluss>>;
-type Kapitalgesellschaft = Extract<Data, { kapitalgesellschaft: true }>;
+type Kapitalgesellschaft = Extract<Data, { bilanzierend: true }>;
 
 function AbschlussPage() {
   const data = Route.useLoaderData();
@@ -59,12 +60,11 @@ function AbschlussPage() {
           </Zeitraumwahl>
         </div>
       </div>
-      {data.kapitalgesellschaft ? (
+      {data.bilanzierend ? (
         <Report data={data} />
       ) : (
         <p className="muted" style={{ maxWidth: 760 }}>
-          Einen Jahresabschluss mit Bilanz gibt es für GmbH und UG. Im Einzelunternehmen ermittelt Haben den Gewinn mit der Anlage EÜR unter{" "}
-          <Link to="/jahreserklaerung">Jahreserklärung</Link>.
+          Für dieses Jahr gilt die EÜR. Du findest sie unter <Link to="/jahreserklaerung">Jahreserklärung</Link>.
         </p>
       )}
     </>
@@ -77,12 +77,15 @@ function Report({ data }: { data: Kapitalgesellschaft }) {
 
   return (
     <div className="stack" style={{ gap: 24 }}>
-      <AbschlussAblauf data={data} />
+      {data.kapitalgesellschaft ? <AbschlussAblauf data={data} /> : <EinzelabschlussAblauf data={data} />}
       <div className="banner banner-info" role="note">
         <Icon name="info" />
         <span>
-          Entwurf für die Steuerberatung: Bilanz und GuV einer Kleinstkapitalgesellschaft (§ 267a HGB) aus den Buchungen, die Posten nach dem
-          DATEV-Kontenrahmen. Rückstellungen, Abgrenzungen und Steuern bucht ihr vorher als manuelle Buchung; die Bewertung bleibt Sache der Steuerberatung.
+          {data.kapitalgesellschaft
+            ? "Entwurf für die Steuerberatung: Bilanz und GuV einer Kleinstkapitalgesellschaft (§ 267a HGB)"
+            : "Entwurf für die Steuerberatung: Bilanz und GuV des Einzelunternehmens"}{" "}
+          aus den Buchungen, die Posten nach dem DATEV-Kontenrahmen. Rückstellungen, Abgrenzungen und Steuern bucht ihr vorher als manuelle Buchung; die
+          Bewertung bleibt Sache der Steuerberatung.
         </span>
       </div>
 

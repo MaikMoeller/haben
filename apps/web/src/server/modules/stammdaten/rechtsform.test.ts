@@ -106,7 +106,9 @@ describe.skipIf(!testDatabaseUrl)("Rechtsform: GmbH und UG (Postgres)", () => {
         const current = company.companySchema.parse(await company.loadCompany());
         if (rechtsform === "gmbh") {
           // Die Vorträge der Bestandskonten stehen im alten Kontenrahmen und kämen im neuen nicht an
-          expect((await guard.settingsLocks(neujahr)).kontenrahmen).toMatch(/GmbH und UG/);
+          expect((await guard.settingsLocks(neujahr)).kontenrahmen).toBe(
+            "Bei Bilanzierung ist der Kontenrahmen ab der ersten Buchung fest: Die Vorträge der Bestandskonten stehen im bisherigen Kontenrahmen. Einen Wechsel stellt die Steuerberatung mit neuer Eröffnungsbilanz um.",
+          );
           await expect(guard.saveCompany(actor, { ...current, kontenrahmen: "SKR04" }, neujahr)).rejects.toThrow(/^Kontenrahmen: /);
           expect(await failure(sql`update company set kontenrahmen = 'SKR04'`)).toMatch(/Kontenrahmen einer GmbH oder UG/);
           expect((await company.loadCompany()).kontenrahmen).toBe("SKR03");
@@ -204,7 +206,7 @@ describe.skipIf(!testDatabaseUrl)("Rechtsform: GmbH und UG (Postgres)", () => {
     });
 
     it("Anlage EÜR und Gewinn für die Einkommensteuer; die Umsatzsteuererklärung bleibt", async () => {
-      await expect(annual.checkAnnual("euer", 2025, today)).rejects.toThrow(/Eine GmbH gibt keine Anlage EÜR/);
+      await expect(annual.checkAnnual("euer", 2025, today)).rejects.toThrow("Im Bilanzjahr gibt es keine Anlage EÜR.");
       const { meinElsterWerte } = await import("../jahreserklaerung/mein-elster.ts");
       await expect(meinElsterWerte("est", 2025, today)).rejects.toThrow(/nur im Einzelunternehmen/);
       // Die Umsatzsteuer prüft weiter wie bisher; ohne Umsätze meldet sie die Nullerklärung, nicht die Rechtsform

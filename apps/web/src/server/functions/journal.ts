@@ -29,6 +29,8 @@ export const getManualEntryForm = createServerFn({ method: "GET" })
       today: today(),
       kontenrahmen: company.kontenrahmen,
       rechtsform: company.rechtsform,
+      bilanzAbJahr: company.bilanzAbJahr,
+      bilanzEinstieg: company.bilanzEinstieg,
       kleinunternehmer: company.kleinunternehmer,
       // GbR: Gesellschafter einer Buchung auf ein Privatkonto (#2540)
       gbrPartners: company.rechtsform === "gbr" ? await listGbrPartners() : null,

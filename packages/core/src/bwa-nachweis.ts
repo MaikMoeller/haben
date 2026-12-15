@@ -40,13 +40,18 @@ export interface BwaNachweisZeile {
 
 /**
  * Vermerk einer Anlage aus den Verteilungen ihrer Beträge im Zeitraum, etwa „anteilig, Abweichung der Jahres-AfA“; ohne
- * Verteilung „laut Anlagenverzeichnis“ (aus dem Plan, etwa der Restbuchwert) bzw. „gebucht“
+ * Verteilung „laut Anlagenverzeichnis“ (aus dem Plan, etwa der Restbuchwert) bzw. „gebucht“. Ein gemietetes oder geleastes
+ * Fahrzeug (#3085) hat nur Privatnutzung: „noch nicht gebucht“ bzw. „gebucht“.
  */
-export function anlagenVermerk(verteilungen: ReadonlySet<AfaVerteilung>, ausPlan: boolean): string {
+export function anlagenVermerk(verteilungen: ReadonlySet<AfaVerteilung>, ausPlan: boolean, fahrzeug = false): string {
   const texte = (Object.keys(AFA_VERTEILUNG_TEXT) as AfaVerteilung[]).filter((v) => verteilungen.has(v)).map((v) => AFA_VERTEILUNG_TEXT[v]);
   if (texte.length > 0) return texte.join(", ");
-  return ausPlan ? "laut Anlagenverzeichnis" : "gebucht";
+  if (!ausPlan) return "gebucht";
+  return fahrzeug ? FAHRZEUG_OHNE_BUCHUNG : "laut Anlagenverzeichnis";
 }
+
+/** Vermerk bzw. Text im Drilldown zur Privatnutzung eines gemieteten oder geleasten Fahrzeugs vor dem Buchen (#3085) */
+export const FAHRZEUG_OHNE_BUCHUNG = "noch nicht gebucht";
 
 /** Konten aufsteigend, dann Zeilen der EÜR ohne Konto, dann Anlagen, je nach Bezeichnung */
 export function nachweisOrdnung(a: BwaNachweisPosten, b: BwaNachweisPosten): number {
@@ -58,6 +63,8 @@ interface Sammlung {
   posten: BwaNachweisPosten;
   verteilungen: Set<AfaVerteilung>;
   ausPlan: boolean;
+  /** Ein gemietetes oder geleastes Fahrzeug (#3085) statt einer Anlage */
+  fahrzeug: boolean;
   /** Bei einem Konto: wie viel vom Betrag nicht abziehbar ist */
   nichtAbziehbar: Cents;
 }
@@ -65,7 +72,7 @@ interface Sammlung {
 /** Name eines Kontos für den Nachweis; der Server kennt auch die eigenen Konten */
 export type KontoName = (kontenrahmen: Kontenrahmen, konto: string) => string;
 
-const neu = (posten: BwaNachweisPosten): Sammlung => ({ posten, verteilungen: new Set<AfaVerteilung>(), ausPlan: false, nichtAbziehbar: 0 });
+const neu = (posten: BwaNachweisPosten): Sammlung => ({ posten, verteilungen: new Set<AfaVerteilung>(), ausPlan: false, fahrzeug: false, nichtAbziehbar: 0 });
 
 /** „nicht abziehbar“ für ein Konto, das ganz nicht abziehbar ist (Gewerbesteuer, Überleitung), sonst „davon … nicht abziehbar“ */
 function nichtAbziehbarVermerk(betrag: Cents, nichtAbziehbar: Cents): string | undefined {
@@ -99,6 +106,7 @@ function sammeln(jeZeile: Map<string, Map<string, Sammlung>>, zeile: string, a: 
     const s = addieren(gruppen, `anlage|${anlage.id}`, () => ({ konto: null, bezeichnung: anlage.name, betrag: 0 }), a.betrag);
     if (anlage.verteilung) s.verteilungen.add(anlage.verteilung);
     if (anlage.ausPlan) s.ausPlan = true;
+    if (anlage.fahrzeug) s.fahrzeug = true;
     return;
   }
   const konten = a.konten ?? [];
@@ -121,7 +129,7 @@ export function form43Nachweis(anteile: readonly Form43Anteil[], zeitraum: Zeitr
     const gruppen = [...(jeZeile.get(d.key)?.entries() ?? [])];
     const posten = gruppen
       .map(([schluessel, s]) => {
-        if (schluessel.startsWith("anlage|")) return { ...s.posten, vermerk: anlagenVermerk(s.verteilungen, s.ausPlan) };
+        if (schluessel.startsWith("anlage|")) return { ...s.posten, vermerk: anlagenVermerk(s.verteilungen, s.ausPlan, s.fahrzeug) };
         const vermerk = nichtAbziehbarVermerk(s.posten.betrag, s.nichtAbziehbar);
         return vermerk ? { ...s.posten, vermerk } : s.posten;
       })

@@ -221,6 +221,27 @@ export function PreviewLayout({
 }
 
 /**
+ * „Vorschau“ in der Leiste unten am Handy (`ActionBar`). `triggerRef` bleibt der Knopf im Kopf: Anheften, Ausblenden und
+ * Schließen geben den Fokus dorthin zurück, und anheften lässt sich nur am Laptop. Die Überblendung am Handy merkt sich den
+ * Knopf in der Leiste als Auslöser; Safari fokussiert Knöpfe beim Tippen nicht, deshalb hier ausdrücklich
+ */
+export function ActionBarPreviewButton({ preview }: { preview: DocumentPreview }) {
+  const barButton = useRef<HTMLButtonElement>(null);
+  return (
+    <PreviewButton
+      preview={{
+        ...preview,
+        triggerRef: barButton,
+        openOverlay: () => {
+          barButton.current?.focus({ preventScroll: true });
+          preview.openOverlay();
+        },
+      }}
+    />
+  );
+}
+
+/**
  * Split-Button nach dem Muster „Menu Button“ der WAI-ARIA APG: Hauptaktion und Pfeil sind getrennt fokussierbar, das
  * Menü öffnet mit Enter, Leertaste oder Pfeil und hält den Fokus in seinen Einträgen. Ohne Platz zum Anheften (Handy,
  * schmales Fenster) entfällt der Pfeil.

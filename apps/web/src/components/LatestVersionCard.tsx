@@ -3,6 +3,7 @@ import { isNewerVersion, releaseNotesUrl } from "../lib/release-notes.ts";
 import { getLatestVersion } from "../server/functions/integrity.ts";
 import type { AppVersionEntry } from "../server/modules/betrieb/index.ts";
 import { VersionsHistory } from "./VersionsHistory.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 const DOCS = "https://haben.app/";
 
@@ -44,19 +45,12 @@ export function LatestVersionCard({ versions }: { versions: AppVersionEntry[] })
     <section className="card" aria-labelledby="latest-version-heading">
       <h2 id="latest-version-heading">Version</h2>
       <p style={{ margin: 0 }}>
-        Installiert: <span className="mono">v{installed}</span> (
-        <a href={releaseNotesUrl(installed)} target="_blank" rel="noreferrer">
-          Versionshinweise
-        </a>
-        )
+        Installiert: <span className="mono">v{installed}</span> (<NewTabLink href={releaseNotesUrl(installed)}>Versionshinweise</NewTabLink>)
       </p>
       {latest && (
         <p style={{ margin: 0 }} role="status">
-          Neueste stabile Version: <span className="mono">v{latest}</span> (
-          <a href={releaseNotesUrl(latest)} target="_blank" rel="noreferrer">
-            Versionshinweise
-          </a>
-          ){newer ? " – ein Update ist verfügbar." : ""}
+          Neueste stabile Version: <span className="mono">v{latest}</span> (<NewTabLink href={releaseNotesUrl(latest)}>Versionshinweise</NewTabLink>)
+          {newer ? " – ein Update ist verfügbar." : ""}
         </p>
       )}
       <details>
@@ -64,9 +58,7 @@ export function LatestVersionCard({ versions }: { versions: AppVersionEntry[] })
         <ul className="small" style={{ margin: "10px 0 0", paddingLeft: 20 }}>
           {UPDATE_GUIDES.map((guide) => (
             <li key={guide.href}>
-              <a href={DOCS + guide.href} target="_blank" rel="noreferrer">
-                {guide.label}
-              </a>
+              <NewTabLink href={DOCS + guide.href}>{guide.label}</NewTabLink>
               <span className="muted">: {guide.hint}</span>
             </li>
           ))}

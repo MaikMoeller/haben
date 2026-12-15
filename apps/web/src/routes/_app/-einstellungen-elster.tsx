@@ -16,8 +16,11 @@ import { Field } from "../../components/Field.tsx";
 import { Status } from "../../components/Status.tsx";
 import { useElsterAuftrag } from "../../lib/use-elster-auftrag.ts";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
+import { NewTabLink } from "../../components/NewTabLink.tsx";
+import { ericHinweis } from "../../lib/eric-hinweis.ts";
 
 const route = getRouteApi("/_app/einstellungen");
+const appRoute = getRouteApi("/_app");
 
 export function CertificateForm() {
   const { certificate, mode } = route.useLoaderData();
@@ -106,6 +109,8 @@ export function EricCard() {
   // Stand während des Downloads; danach gilt wieder der Loader
   const [polled, setPolled] = useState<typeof loaded | null>(null);
   const eric = polled ?? loaded;
+  const { betreiber } = appRoute.useRouteContext();
+  const hinweis = ericHinweis(eric.source, betreiber);
   const [version, setVersion] = useState(eric.vorschlag);
   const [accepted, setAccepted] = useState(false);
   const { form, error, check } = useSubmitCheck({
@@ -157,7 +162,7 @@ export function EricCard() {
           <span style={{ fontWeight: 500 }}>
             {eric.mode === "eric" ? `Eingerichtet${eric.version ? `: Version ${eric.version}` : ""}` : "Nicht eingerichtet, Senden wird simuliert"}
           </span>
-          {eric.home && (
+          {eric.home && hinweis?.art !== "betreiber" && (
             <span className="small muted mono">
               {eric.home}
               {eric.source === "env" ? " (ERIC_HOME)" : ""}
@@ -174,9 +179,15 @@ export function EricCard() {
           </Status>
         )}
       </div>
-      {eric.source === "env" ? (
+      {hinweis ? (
         <p className="small muted" style={{ margin: 0 }}>
-          ERiC ist über ERIC_HOME eingebunden. Zum Aktualisieren das Paket dort austauschen oder ERIC_HOME entfernen und hier herunterladen.
+          {hinweis.text}
+          {hinweis.art === "betreiber" && hinweis.supportUrl && (
+            <>
+              {" "}
+              <NewTabLink href={hinweis.supportUrl}>Support</NewTabLink>
+            </>
+          )}
         </p>
       ) : !eric.platformSupported ? (
         <p className="small muted" style={{ margin: 0 }}>
@@ -190,10 +201,8 @@ export function EricCard() {
             hint={
               <>
                 {eric.version && eric.vorschlag !== eric.version ? `Haben schlägt Version ${eric.vorschlag} vor. ` : ""}Die aktuelle Version steht auf der{" "}
-                <a href={ERIC_INFO_URL} target="_blank" rel="noreferrer">
-                  ERiC-Infoseite von ELSTER
-                </a>
-                . Neue Vordrucke (etwa für das nächste Steuerjahr) brauchen meist eine neue Version.
+                <NewTabLink href={ERIC_INFO_URL}>ERiC-Infoseite von ELSTER</NewTabLink>. Neue Vordrucke (etwa für das nächste Steuerjahr) brauchen meist eine
+                neue Version.
               </>
             }
             error={error("version")}
@@ -264,10 +273,8 @@ export function DatenschutzBestaetigung({ bestaetigt }: { bestaetigt: string | n
       <div className="section-label">Datenschutzhinweise der Finanzverwaltung</div>
       <p className="small muted" style={{ margin: 0 }}>
         Bevor Haben über ERiC prüft oder sendet, nimmst du einmal die{" "}
-        <a href="/elster-datenschutz.html" target="_blank" rel="noreferrer">
-          Datenschutzhinweise der Finanzverwaltung
-        </a>{" "}
-        zur Kenntnis; so verlangt es der Lizenzvertrag zu ERiC.
+        <NewTabLink href="/elster-datenschutz.html">Datenschutzhinweise der Finanzverwaltung</NewTabLink> zur Kenntnis; so verlangt es der Lizenzvertrag zu
+        ERiC.
       </p>
       {bestaetigt ? (
         <span className="small">Bestätigt am {formatDate(bestaetigt)}.</span>

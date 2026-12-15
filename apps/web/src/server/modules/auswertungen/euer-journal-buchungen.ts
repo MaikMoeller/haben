@@ -9,7 +9,7 @@ import {
   type Kontenrahmen,
   resolveOwnAccount,
 } from "@haben/core";
-import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, type SQL } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { loadOwnAccountParents } from "../eigene-konten/index.ts";
 
@@ -197,11 +197,12 @@ function anhaengen<T>(map: Map<string, T[]>, key: string, b: T) {
  * Buchungen je Rechnung bzw. Beleg (Herkunft `typ`), je ID in der Reihenfolge von `buchungen`. Alle Buchungen einer ID
  * stehen im selben Block, die Reihenfolge ist deshalb dieselbe wie mit einer Abfrage je ID.
  */
-export async function buchungenJe(q: Db | Tx, typ: "invoice" | "document" | "freigabe", ids: string[]): Promise<Map<string, Buchung[]>> {
+export async function buchungenJe(q: Db | Tx, typ: "invoice" | "document" | "freigabe", ids: string[], vorDatum?: string): Promise<Map<string, Buchung[]>> {
   const e = schema.journalEntries;
   const result = new Map<string, Buchung[]>();
   for (const block of bloecke([...new Set(ids)]))
-    for (const b of await buchungen(q, and(eq(e.sourceType, typ), inArray(e.sourceId, block)))) anhaengen(result, b.sourceId, b);
+    for (const b of await buchungen(q, and(eq(e.sourceType, typ), inArray(e.sourceId, block), vorDatum ? lt(e.date, vorDatum) : undefined)))
+      anhaengen(result, b.sourceId, b);
   return result;
 }
 

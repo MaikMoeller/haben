@@ -69,6 +69,8 @@ export const getAuthState = createServerFn({ method: "GET" }).handler(async () =
     sitzungAbgelaufen: ssoSitzungAbgelaufen(headers, user !== null),
     // Für die Navigation: eine GmbH oder UG hat keine Pauschalen; erst nach der Anmeldung
     rechtsform: company?.rechtsform ?? null,
+    bilanzAbJahr: company?.bilanzAbJahr ?? null,
+    bilanzEinstieg: company?.bilanzEinstieg ?? null,
     // Nummern der Konten vor den Kategorien (#1438)
     kontenrahmen: company?.kontenrahmen ?? null,
     // Mehrere Firmen (#504): in welcher Instanz man gerade arbeitet, für alle Rollen dieser Instanz

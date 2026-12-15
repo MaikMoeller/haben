@@ -119,7 +119,7 @@ export function verprobungsZeilen(
 ): { posten: string; schluessel: string; journal: Cents; erwartet: Cents; beleg: boolean }[] {
   const months = new Set(monthsOfPeriod(period).map((m) => m.month));
   return buchungen
-    .filter((b) => months.has(b.month) && b.sourceType !== "asset")
+    .filter((b) => months.has(b.month) && b.sourceType !== "asset" && b.sourceType !== "fahrzeug")
     .flatMap((b) =>
       // Belege und Zahlungen alter Versionen liest journalBuchungen schon mit der Bemessungsgrundlage wie heute
       verprobeBuchung(b.kontenrahmen, b.versteuerung ?? versteuerung, b.zeilen).map((a) => ({

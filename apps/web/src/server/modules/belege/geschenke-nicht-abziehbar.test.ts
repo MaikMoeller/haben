@@ -225,6 +225,32 @@ describe.skipIf(!testDatabaseUrl)("Nicht abziehbare Geschenke (Postgres, #2474)"
     );
   });
 
+  // Review #3122, Runde 2: Den Schalter am Beleg setzt wirksameVorsteuer, sobald irgendein Satz etwas abzieht. Die Leser der
+  // Voranmeldung aus den Belegen (vorsteuerAusBelegen, Skonto) lassen einen Beleg ohne Schalter ganz aus; von Hand: 7 % von
+  // 20,00 € = 1,40 € Vorsteuer für die Literatur, 0 für das Geschenk
+  for (const [kontenrahmen, versteuerung] of [
+    ["SKR03", "ist"],
+    ["SKR04", "soll"],
+  ] as const) {
+    it(`${kontenrahmen}, ${versteuerung}: Geschenk und abziehbare Kategorie zu einem anderen Satz, Schalter an, Erläuterung zu Kz 66 mit 1,40 €`, async () => {
+      await reset(kontenrahmen, versteuerung);
+      const id = await draft({
+        amounts: [
+          { taxRate: 1900, net: 10_000, tax: 1_900 },
+          { taxRate: 700, net: 2_000, tax: 140 },
+        ],
+        splits: [
+          { category: "geschenkeNichtAbziehbar", taxRate: 1900, net: 10_000 },
+          { category: "literatur", taxRate: 700, net: 2_000 },
+        ],
+      });
+      await documents.bookDocument(actor, id);
+      expect.soft(await sql`select vorsteuer_abzug from documents where id = ${id}`).toEqual([{ vorsteuer_abzug: true }]);
+      const september = await vat.computeVatFigures({ year: 2026, month: 9 });
+      expect({ kz66: september.kz66, erlaeuterung: september.inputTax.reduce((s, z) => s + z.tax, 0) }).toEqual({ kz66: 140, erlaeuterung: 140 });
+    });
+  }
+
   it("mit § 13b oder innergemeinschaftlichem Erwerb: nicht buchbar", async () => {
     await reset("SKR03", "ist");
     for (const reverseCharge of ["eu", "ig_erwerb"]) {

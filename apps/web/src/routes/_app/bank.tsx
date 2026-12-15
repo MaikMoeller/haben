@@ -14,6 +14,7 @@ import { Fortschritt, LeereListe } from "./-bank-fortschritt.tsx";
 import { AllocationPanel } from "./-bank-zuordnung.tsx";
 import { useFintsZustand } from "../../components/FintsAbruf.tsx";
 import type { Kontokarte } from "../../lib/kontenkarten.ts";
+import { abrufZugang } from "../../lib/kontenkarten-store.ts";
 import { NameUndZweckDialog, useDateiImport } from "./-bank-konto.tsx";
 import { UMSATZ_SUCHE_MAX, UmsatzFilter } from "./-bank-filter.tsx";
 import { textInAdresse } from "../../components/ListenFilter.tsx";
@@ -23,7 +24,7 @@ import { amazonSpEingerichtetFn } from "../../server/functions/amazon.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { neuParam, useNeuAusAdresse } from "../../lib/use-neu-aus-adresse.ts";
 import bankStyles from "../../styles/bank.css?url";
-import { AbrufStand, type KontoAbruf, KontoHinweis, useKontoAbruf } from "./-bank-abruf.tsx";
+import { AbrufStand, type KontoAbruf, KontoHinweis, STORE_VERBINDUNG, useKontoAbruf } from "./-bank-abruf.tsx";
 import { Kartenleiste, kartenAktionen, type VonHandAktion } from "./-bank-kartenleiste.tsx";
 import { useVonHand } from "./-bank-von-hand.tsx";
 
@@ -140,7 +141,8 @@ function BankPage() {
   const nameKonto = data.accounts.find((a) => a.id === nameFuer);
   const { vonHand, eintragenDialog } = useVonHand(data);
   const zuVerbindungen = () => void navigate({ to: "/einstellungen", search: { bereich: "bank" } });
-  const hatVerbindungen = data.karten.karten.some((k) => k.zugang);
+  // „Alle abrufen“ ruft Enable Banking, FinTS und Zahlungsdienstleister ab; die Stores holen ihre Berichte selbst (#2900)
+  const hatVerbindungen = data.karten.karten.some((k) => abrufZugang(k.zugang));
   const aktionen = (k: Kontokarte | "alle") =>
     kartenAktionen(k, {
       abruf,
@@ -148,6 +150,7 @@ function BankPage() {
       nameUndZweck: setNameFuer,
       vonHand,
       zuVerbindungen,
+      zuStore: () => void navigate(STORE_VERBINDUNG),
       hatVerbindungen,
       amazon: data.amazonAbruf && hatAmazonKonto ? { konten: amazonKonten, starten: amazon.start, laeuft: amazon.laeuft } : null,
     });

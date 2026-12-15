@@ -182,3 +182,14 @@ describe("SentPill", () => {
     expect(html(vermerkt(null))).toContain("Außerhalb abgegeben am 10.02.2026");
   });
 });
+
+describe("Reihenfolge im bilanzierenden Einzelunternehmen (#418)", () => {
+  it("verlangt keine Anlage EÜR und verlinkt nur tatsächlich vorhandene Abschnitte", () => {
+    const data = { ust: gesendet, euer: offen, kapg: null, gbr: null, est: estGewinn, gewinnermittlung: "bilanz" } as unknown as Data;
+    const markup = renderToStaticMarkup(createElement(Reihenfolge, { data }));
+    expect(markup).not.toContain('href="#euer"');
+    expect(markup).not.toContain("Anlage EÜR");
+    expect(markup).not.toContain("Nächster Schritt");
+    expect(markup).toContain('href="#est"');
+  });
+});

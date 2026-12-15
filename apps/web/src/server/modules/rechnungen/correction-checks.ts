@@ -1,4 +1,4 @@
-import { cancellationProblem, formatEuro, type TaxBreakdown, type TaxShare } from "@haben/core";
+import { cancellationProblem, correctionBalance, formatEuro, type TaxBreakdown, type TaxShare } from "@haben/core";
 import { and, eq, gt, inArray, ne } from "drizzle-orm";
 import { formatDate } from "../../../lib/format.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
@@ -34,7 +34,8 @@ export async function originalProblem(original: Invoice, q: Db | Tx = db, of?: I
 
 /**
  * Mehrere Korrekturen zusammen mindern eine Rechnung höchstens bis auf 0. Gerechnet wird das Netto in der Währung der
- * Rechnung: Die Steuer folgt daraus (Gesamtstand, #2079), der Euro-Betrag rundet je Beleg; das Netto entscheidet.
+ * Rechnung. Bei Schlussrechnungen zählt auch das Brutto: Nach einem Abschlag kann ein Satz schon auf 0 stehen,
+ * obwohl ein anderer noch Entgelt enthält. Eine Minderung zum höheren Satz kann dann allein brutto zu hoch sein.
  *
  * Ist ein Teil als Skonto oder Forderungsausfall ausgebucht, mindern sie höchstens bis auf diesen Teil (#2121): Die
  * Ausbuchung hat Entgelt und Umsatzsteuer dafür schon gemindert (§ 17 Abs. 1 und Abs. 2 Nr. 1 UStG), eine Korrektur
@@ -46,6 +47,7 @@ export async function reductionProblem(invoice: Invoice, original: Invoice, q: D
   if (invoice.kind !== "korrektur") return null;
   const rest = await gesamtstand(invoice, q);
   if (rest.netto < 0) return "Die Korrekturen mindern die Rechnung unter 0";
+  if (original.variant === "schluss" && rest.problem) return rest.problem;
   // Heute und an jedem Tag ab dem Datum der Korrektur, an dem sich der Stand ändert, je mit Korrekturen und Ausbuchungen
   // bis zu diesem Tag: Eine später aufgehobene Ausbuchung zählt in dem Zeitraum, für den die Korrektur die Umsatzsteuer
   // mindert (Soll: Monat der Korrektur), und eine rückdatierte Korrektur auch an den Tagen späterer Korrekturen. Heute
@@ -98,8 +100,7 @@ function ausbuchungProblem(
  * Festschreiben abgewiesen, weil der Beleg danach versiegelt ist und nur noch ein Storno der Rechnung hilft.
  *
  * Aufgehoben ist die Rechnung, wenn das Netto von Rechnung und allen Korrekturen in der Währung der Rechnung 0 ergibt;
- * Steuer und Brutto in dieser Währung sind dann ebenfalls 0, weil die Korrektur ihre Steuer aus dem Gesamtstand rechnet
- * (#2079).
+ * bei mehreren Sätzen kann das Brutto davon abweichen.
  * „Nichts bezahlt" heißt offener Rest gleich Rechnungsbetrag, gelesen auf der festgeschriebenen Rechnung (`invoiceOpen`
  * liefert für einen Entwurf 0); Verrechnungen zählen als Zahlung, ebenso eine als bereits bezahlt ausgestellte Rechnung,
  * deren Zahlung erst der Bankabgleich zuordnet. Skonto und Forderungsausfall kommen hier nicht an: Bei Netto 0 bliebe
@@ -115,18 +116,18 @@ async function aufgehobenProblem(original: Invoice, q: Db | Tx): Promise<string 
 }
 
 /**
- * Gesamtstand von Rechnung, festgeschriebenen Korrekturen und dieser Korrektur: Netto in der Währung der Rechnung,
+ * Gesamtstand von Rechnung, festgeschriebenen Korrekturen und dieser Korrektur: Netto und Brutto in Belegwährung,
  * Netto und Steuer je Satz in Euro, dazu die Sätze, die diese Korrektur mindert. Die Korrektur zählt mit den
  * Steuerzeilen, die das Festschreiben jetzt rechnet, nicht mit den beim Speichern gerechneten: Ist seither eine andere
  * Korrektur festgeschrieben, weichen diese um Rundungscent ab (#2079).
  */
-type Gesamtstand = { netto: number; jeSatz: Map<number, { base: number; tax: number }>; mindert: Set<number> };
+type Gesamtstand = { jeSatz: Map<number, { base: number; tax: number }>; mindert: Set<number> };
 
-async function gesamtstand(invoice: Invoice, q: Db | Tx): Promise<Gesamtstand & { eigene: TaxBreakdown[] }> {
-  const { basis, taxes } = await korrekturAusGesamtstand(q, invoice);
-  const netto = [...basis.document.map((t) => t.base), ...taxes.map((t) => t.originalBase ?? t.base)].reduce((s, n) => s + n, 0);
+async function gesamtstand(invoice: Invoice, q: Db | Tx): Promise<Gesamtstand & { eigene: TaxBreakdown[]; netto: number; problem: string | null }> {
+  const { basis, taxes, calculation } = await korrekturAusGesamtstand(q, invoice);
+  const { net, problem } = correctionBalance(basis.document, calculation.totals, invoice.currency);
   const mindert = new Set(taxes.filter((t) => t.base < 0 || t.tax < 0).map((t) => t.rate));
-  return { netto, jeSatz: jeSatzAus([...basis.euro, ...taxes]), mindert, eigene: taxes };
+  return { netto: net, problem, jeSatz: jeSatzAus([...basis.euro, ...taxes]), mindert, eigene: taxes };
 }
 
 /** Derselbe Stand an einem Tag: Rechnung, Korrekturen bis zu diesem Tag und diese Korrektur */

@@ -9,6 +9,7 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
 import { ZahlungsdienstleisterOAuth } from "./ZahlungsdienstleisterOAuth.tsx";
 import { type getPspSettings, savePspConnectionFn } from "../server/functions/zahlungsdienstleister.ts";
 import { DatumFeld } from "./DatumFeld.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 export type PspDaten = Awaited<ReturnType<typeof getPspSettings>>;
 export type PspVerbindung = PspDaten["verbindungen"][number];
@@ -189,10 +190,7 @@ export function VerbindungFormular({
 export function AnbieterHinweis({ anbieter }: { anbieter: PspAnbieter }) {
   return (
     <p className="small muted" style={{ margin: 0 }}>
-      {anbieter.beschreibung}{" "}
-      <a href={anbieter.link.url} target="_blank" rel="noreferrer">
-        {anbieter.link.text}
-      </a>
+      {anbieter.beschreibung} <NewTabLink href={anbieter.link.url}>{anbieter.link.text}</NewTabLink>
     </p>
   );
 }

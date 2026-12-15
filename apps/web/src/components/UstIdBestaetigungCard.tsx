@@ -8,6 +8,7 @@ import { bestaetigeUstIdFn } from "../server/functions/ustid-bestaetigung.ts";
 import type { UstIdBestaetigung, UstIdBestaetigungsZustand } from "../server/modules/stammdaten/index.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Status } from "./Status.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 /**
  * Bestätigung der USt-IdNr. beim BZSt am Kontakt (#1385): letzte Antwort zur aktuellen Nummer mit Vergleich von Name und
@@ -38,14 +39,9 @@ const VERGLEICH_TON = { A: "ok", B: "warn", C: "neutral", D: "neutral" } as cons
 function PdfLink({ b }: { b: UstIdBestaetigung }) {
   const art = b.art === "qualifiziert" ? "mit Name und Anschrift" : "einfach";
   return (
-    <a
-      href={`/api/ustid-bestaetigung/${b.id}`}
-      target="_blank"
-      rel="noreferrer"
-      aria-label={`PDF der Abfrage vom ${formatDateTime(b.anfrageZeitpunkt)}, ${art}`}
-    >
+    <NewTabLink href={`/api/ustid-bestaetigung/${b.id}`} aria-label={`PDF der Abfrage vom ${formatDateTime(b.anfrageZeitpunkt)}, ${art}`}>
       PDF
-    </a>
+    </NewTabLink>
   );
 }
 

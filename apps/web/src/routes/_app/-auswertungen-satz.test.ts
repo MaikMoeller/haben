@@ -16,7 +16,7 @@ const satz = (gewinn: number, optionen: Partial<Parameters<typeof ergebnisSatz>[
     gewinn,
     totalEinnahmen: 500_000,
     totalAusgaben: 500_000 - gewinn,
-    gesellschaft: false,
+    bilanz: false,
     ...optionen,
   });
 
@@ -80,7 +80,7 @@ describe("ergebnisSatz: Euro-Format in Cent", () => {
   it("setzt im Verlustsatz nie ein Minus vor den Betrag", () => {
     for (const gewinn of [-1, -250_000, -123_456_789]) {
       expect(satz(gewinn)).not.toMatch(/-\d/);
-      expect(satz(gewinn, { gesellschaft: true })).not.toMatch(/-\d/);
+      expect(satz(gewinn, { bilanz: true })).not.toMatch(/-\d/);
     }
   });
 });
@@ -90,30 +90,30 @@ describe("ergebnisSatz: Gesellschaft (GmbH/UG, Gewinn zeigt der Jahresabschluss)
   const abschluss = "den Gewinn zeigt der Jahresabschluss.";
 
   it("nennt bei Überschuss den Betrag mit Hinweis auf Abschreibungen und Jahresabschluss", () => {
-    expect(satz(1_234_567, { gesellschaft: true })).toBe(`${vorn} ergibt sich für 2026 bisher ein Überschuss von 12.345,67 €; ${abschluss}`);
-    expect(satz(1_234_567, { gesellschaft: true, jahr: 2025 })).toBe(`${vorn} ergibt sich für 2025 ein Überschuss von 12.345,67 €; ${abschluss}`);
+    expect(satz(1_234_567, { bilanz: true })).toBe(`${vorn} ergibt sich für 2026 bisher ein Überschuss von 12.345,67 €; ${abschluss}`);
+    expect(satz(1_234_567, { bilanz: true, jahr: 2025 })).toBe(`${vorn} ergibt sich für 2025 ein Überschuss von 12.345,67 €; ${abschluss}`);
   });
 
   it("nennt bei negativem Saldo den Fehlbetrag mit Hinweis auf Abschreibungen und Jahresabschluss", () => {
-    expect(satz(-250_000, { gesellschaft: true })).toBe(`${vorn} ergibt sich für 2026 bisher ein Fehlbetrag von 2.500,00 €; ${abschluss}`);
-    expect(satz(-250_000, { gesellschaft: true, jahr: 2025 })).toBe(`${vorn} ergibt sich für 2025 ein Fehlbetrag von 2.500,00 €; ${abschluss}`);
+    expect(satz(-250_000, { bilanz: true })).toBe(`${vorn} ergibt sich für 2026 bisher ein Fehlbetrag von 2.500,00 €; ${abschluss}`);
+    expect(satz(-250_000, { bilanz: true, jahr: 2025 })).toBe(`${vorn} ergibt sich für 2025 ein Fehlbetrag von 2.500,00 €; ${abschluss}`);
   });
 
   it("behauptet bei reiner AfA (0 € Zahlungen, 100 € AfA) keine Zahlung oder Ausgabe", () => {
-    const text = satz(-10_000, { gesellschaft: true, totalEinnahmen: 0, totalAusgaben: 10_000 });
+    const text = satz(-10_000, { bilanz: true, totalEinnahmen: 0, totalAusgaben: 10_000 });
     expect(text).toBe(`${vorn} ergibt sich für 2026 bisher ein Fehlbetrag von 100,00 €; ${abschluss}`);
     expect(text).not.toContain("Nach Zahlung");
     expect(text).not.toContain("ausgegeben");
   });
 
   it("sagt bei Saldo 0 mit Buchungen, dass sich Einnahmen und Ausgaben ausgleichen", () => {
-    const buchungen = { gesellschaft: true, totalEinnahmen: 100_000, totalAusgaben: 100_000 };
+    const buchungen = { bilanz: true, totalEinnahmen: 100_000, totalAusgaben: 100_000 };
     expect(satz(0, buchungen)).toBe(`${vorn} gleichen sich Einnahmen und Ausgaben für 2026 bisher aus; ${abschluss}`);
     expect(satz(0, { ...buchungen, jahr: 2025 })).toBe(`${vorn} gleichen sich Einnahmen und Ausgaben für 2025 aus; ${abschluss}`);
   });
 
   it("sagt ohne Buchungen dasselbe wie beim Einzelunternehmen", () => {
-    expect(satz(0, { ...leer, gesellschaft: true })).toBe("Für 2026 sind noch keine Einnahmen oder Ausgaben gebucht.");
-    expect(satz(0, { ...leer, gesellschaft: true, jahr: 2025 })).toBe("Für 2025 gibt es keine Einnahmen oder Ausgaben.");
+    expect(satz(0, { ...leer, bilanz: true })).toBe("Für 2026 sind noch keine Einnahmen oder Ausgaben gebucht.");
+    expect(satz(0, { ...leer, bilanz: true, jahr: 2025 })).toBe("Für 2025 gibt es keine Einnahmen oder Ausgaben.");
   });
 });

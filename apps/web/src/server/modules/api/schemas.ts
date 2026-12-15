@@ -161,7 +161,8 @@ export const contactQuerySchema = z
 
 const draftFields = draftSchema.shape;
 // Rabatte bleiben der Oberfläche vorbehalten, wie Abschlags- und Schlussrechnung
-const { discount: _discount, ...lineFields } = draftFields.lines.element.shape;
+// Den Bezug zur Auftragsbestätigung setzt nur POST /auftragsbestaetigungen/{id}/rechnung (#2828)
+const { discount: _discount, confirmationPosition: _confirmationPosition, ...lineFields } = draftFields.lines.element.shape;
 
 export const lineInputSchema = z
   .object({

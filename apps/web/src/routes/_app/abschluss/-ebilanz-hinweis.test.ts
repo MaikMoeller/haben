@@ -30,7 +30,7 @@ import type { getJahresabschluss } from "../../../server/functions/abschluss.ts"
 import { Route } from "./$jahr.tsx";
 
 type Daten = Awaited<ReturnType<typeof getJahresabschluss>>;
-type Kapitalgesellschaft = Extract<Daten, { kapitalgesellschaft: true }>;
+type Kapitalgesellschaft = Extract<Daten, { bilanzierend: true }>;
 
 const HINWEIS = renderToStaticMarkup(createElement(EricHinweis));
 const SENDEKASTEN = "E-Bilanz übermitteln";
@@ -50,6 +50,7 @@ const gmbh = (year: number, rechtsform: "gmbh" | "ug", status: Kapitalgesellscha
   today: `${year + 2}-03-01`,
   rechtsform,
   kapitalgesellschaft: true,
+  bilanzierend: true,
   beschluss: null,
   kontenrahmen: "SKR03",
   name: "Muster GmbH",
@@ -86,13 +87,14 @@ describe("Jahresabschluss: Hinweis bei fehlendem ERiC", () => {
     expect(html).not.toContain(HINWEIS);
   });
 
-  it("zeigt ihn im Einzelunternehmen nicht: dort gibt es keinen Sendekasten", () => {
+  it("zeigt ihn im EÜR-Jahr nicht: dort gibt es keinen Sendekasten", () => {
     const { elster } = gmbh(2025, "gmbh", null);
     const html = seite({
       year: 2025,
       today: "2026-03-01",
       rechtsform: "einzelunternehmen",
       kapitalgesellschaft: false,
+      bilanzierend: false,
       beschluss: null,
       vermerke: [],
       restlaufzeiten: null,
@@ -101,7 +103,7 @@ describe("Jahresabschluss: Hinweis bei fehlendem ERiC", () => {
       steuern: null,
       elster,
     });
-    expect(html).toContain("Einen Jahresabschluss mit Bilanz gibt es für GmbH und UG");
+    expect(html).toContain("Für dieses Jahr gilt die EÜR.");
     expect(html).not.toContain(SENDEKASTEN);
     expect(html).not.toContain(HINWEIS);
   });

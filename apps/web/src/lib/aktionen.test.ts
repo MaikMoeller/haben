@@ -3,7 +3,7 @@ import { AKTIONEN, sichtbareAktionen } from "./aktionen.ts";
 import { buildActionSection } from "./befehlspalette.ts";
 import { NAV_GROUPS } from "./navigation.ts";
 
-const inhaber = { inhaber: true, gesellschaft: false, hatMitarbeiter: false };
+const inhaber = { inhaber: true, gesellschaft: false, bilanz: false, hatMitarbeiter: false };
 const titel = (aktionen: readonly { label: string }[]) => aktionen.map((a) => a.label);
 const gefunden = (eingabe: string, aktionen = sichtbareAktionen(inhaber)) => buildActionSection(aktionen, eingabe)?.items.map((i) => i.title) ?? [];
 
@@ -12,7 +12,7 @@ describe("Aktionen der Schnellsuche (#1052)", () => {
     expect(titel(sichtbareAktionen(inhaber))).toEqual(titel(AKTIONEN));
     expect(sichtbareAktionen({ ...inhaber, inhaber: false })).toEqual([]);
     // Keine Aktion hängt an der Rechtsform; Mitarbeiter anlegen auch ohne Mitarbeiter, wie die Seite Lohn
-    expect(titel(sichtbareAktionen({ ...inhaber, gesellschaft: true }))).toEqual(titel(AKTIONEN));
+    expect(titel(sichtbareAktionen({ ...inhaber, gesellschaft: true, bilanz: true }))).toEqual(titel(AKTIONEN));
     expect(titel(sichtbareAktionen({ ...inhaber, hatMitarbeiter: true }))).toEqual(titel(AKTIONEN));
   });
 

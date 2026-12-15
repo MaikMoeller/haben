@@ -49,6 +49,14 @@ describe("suggestDirectBooking", () => {
     }
   });
 
+  it("Sondervorauszahlung: der Grund nennt keine Richtung, denn auch eine Erstattung ist möglich (#3029)", () => {
+    for (const amount of [-400_000, 400_000]) {
+      expect(suggestDirectBooking(tx({ amount, counterpartyName: "Finanzamt Regensburg", purpose: "USt-SVZ 2026" }), tax, all)?.reasons).toEqual([
+        "Der Verwendungszweck nennt die Sondervorauszahlung",
+      ]);
+    }
+  });
+
   it("Einkommensteuer oder unklarer Zweck auf dem Steuerkonto: kein Umsatzsteuer-Vorschlag", () => {
     expect(
       suggestDirectBooking(tx({ counterpartyName: "Finanzamt Regensburg", purpose: "ESt-Vorauszahlung III/2026 StNr 244/123/45678" }), tax, all),

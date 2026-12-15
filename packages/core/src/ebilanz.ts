@@ -1,3 +1,4 @@
+import { einzelkapitalPosition } from "./ebilanz-privatkapital.ts";
 import { anlagenKonten } from "./ebilanz-anlagen.ts";
 import { erloesZiele } from "./ebilanz-erloese.ts";
 import { bankSachkonten } from "./bank-sachkonto.ts";
@@ -293,7 +294,9 @@ export const EBILANZ_AUFFANG: Record<Posten, string | null> = {
  * ohne eigene Zuordnung steht wie sein Standardkonto (4571 wie 4570, #1348): Die Buchführung trennt es schon, eine
  * Auffangposition wäre falsch (BMF-Schreiben vom 28.09.2011, Rz. 19).
  */
-export function ebilanzPosition(kontenrahmen: Kontenrahmen, account: string, saldo: Cents): string | null {
+export function ebilanzPosition(kontenrahmen: Kontenrahmen, account: string, saldo: Cents, einzelunternehmen = false): string | null {
+  const privatkapital = einzelunternehmen ? einzelkapitalPosition(kontenrahmen, account) : null;
+  if (privatkapital) return privatkapital;
   const ziel = EBILANZ_KONTEN[kontenrahmen][account] ?? EBILANZ_KONTEN[kontenrahmen][hinzurechnungStandardkonto(kontenrahmen, account) ?? ""];
   if (ziel) return saldo < 0 && ziel[1] ? ziel[1] : ziel[0];
   const posten = postenForSaldo(kontenrahmen, account, saldo);
@@ -313,12 +316,13 @@ export interface EbilanzZuordnung {
 export function ebilanzZuordnung(
   kontenrahmen: Kontenrahmen,
   salden: readonly { account: string; saldo: Cents }[],
+  einzelunternehmen = false,
 ): { zuordnung: EbilanzZuordnung[]; fehlend: { account: string; saldo: Cents }[] } {
   const zuordnung: EbilanzZuordnung[] = [];
   const fehlend: { account: string; saldo: Cents }[] = [];
   for (const { account, saldo } of salden) {
     if (saldo === 0) continue;
-    const position = account.startsWith("9") ? null : ebilanzPosition(kontenrahmen, account, saldo);
+    const position = account.startsWith("9") ? null : ebilanzPosition(kontenrahmen, account, saldo, einzelunternehmen);
     if (position) zuordnung.push({ account, saldo, position });
     else fehlend.push({ account, saldo });
   }

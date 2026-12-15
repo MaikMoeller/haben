@@ -3,7 +3,7 @@ import { buildNumberedConfirmationPdf, type NumberedConfirmationDocument } from 
 import { and, asc, count, desc, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { formatDate } from "../../../lib/format.ts";
-import { ERSTES_JAHR, LETZTES_JAHR } from "../../../lib/jahre.ts";
+import { datumImBereich } from "../../../lib/jahre.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
@@ -29,10 +29,7 @@ import { quoteDraftSchema } from "./quote-draft-schema.ts";
 import { outgoingTaxColumns } from "./tax-details.ts";
 import { generatedPdf, storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 
-const issueDate = z.iso.date().refine((date) => {
-  const year = Number(date.slice(0, 4));
-  return year >= ERSTES_JAHR && year <= LETZTES_JAHR;
-}, `Das Belegdatum muss zwischen ${ERSTES_JAHR} und ${LETZTES_JAHR} liegen.`);
+const issueDate = datumImBereich("Das Belegdatum");
 const fields = quoteDraftSchema.shape;
 export const directConfirmationSchema = z.strictObject({
   issueDate: issueDate.optional(),

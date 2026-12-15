@@ -1,6 +1,12 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Der Block „Berichtigung nach § 15a“ (#3144) speichert über Server-Funktionen; gerendert wird hier nur das Markup
+vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ invalidate: async () => {} }) }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: () => async () => ({ ok: true }) }));
+vi.mock("../../server/functions/annual.ts", () => ({ saveBerichtigung15a: () => {}, deleteBerichtigung15a: () => {} }));
+
 import { EuerTabelle } from "./EuerTabelle.tsx";
 import type { Data } from "./typen.ts";
 import { UstTabelle } from "./UstTabelle.tsx";
@@ -11,6 +17,8 @@ const ust = {
   kz48Gesperrt: [],
   erklaert: {},
   anzeige: { vorauszahlungen: 20000, abschluss: 77280, ausVermerk: { vorauszahlungen: false, abschluss: false } },
+  berichtigung15a: null,
+  kz64Voranmeldungen: 0,
 };
 const euer = { einnahmen: 609280, ausgaben: 100000, gewinn: 509280, erklaert: {} };
 const euerRows = {
@@ -95,6 +103,64 @@ describe("UstTabelle", () => {
     const { gruppe } = teile(renderToStaticMarkup(createElement(UstTabelle, { data: { ...data, ust: mitAusfall } as Data })));
     expect(zeile(gruppe, label)).toContain("650");
     expect(zeile(gruppe, label)).toContain("1.500,00");
+  });
+});
+
+describe("UstTabelle: Berichtigung nach § 15a (#3144)", () => {
+  const berichtigung15a = {
+    grundstueckeAbziehbar: 0,
+    grundstueckeZurueck: 2_225_000,
+    andereAbziehbar: 120_000,
+    andereZurueck: 0,
+    einmaligAbziehbar: 0,
+    einmaligZurueck: 0,
+    gruende: ["veraeusserung"],
+    begruendung: null,
+    notiz: "Berechnung der Steuerberatung",
+    geaendertAm: new Date("2026-03-01"),
+  };
+  const mit = () => renderToStaticMarkup(createElement(UstTabelle, { data: { ...data, ust: { ...data.ust, berichtigung15a } } as Data }));
+
+  // „Nicht eingetragen“ las sich wie eine offene Aufgabe; die meisten haben keine Berichtigung (design-pruefen)
+  it("ohne Eintrag: keine Zeilen nach § 15a, der Block sagt „Keine“", () => {
+    const markup = html(UstTabelle);
+    expect(markup).not.toContain("(§\u00a015a UStG)");
+    expect(markup).toContain("Berichtigung nach § 15a");
+    expect(markup).toMatch(/Berichtigung nach § 15a<\/[^>]+>.*?Keine</);
+  });
+
+  // Kz 357 und 359: Jahresdokumentation E50 2026, Blatt „USt2A - Kennzahlen“ (E3008901, E3008902)
+  it("zeigt die Summen in den Zeilen mit Kennzahl, abziehbar mit Minus, mit Kz 357 und 359", () => {
+    const { davor, gruppe } = teile(mit());
+    expect(davor).not.toContain("(§\u00a015a UStG)");
+    // Klartext zuerst, der Paragraf dahinter (DESIGN.md)
+    const abziehbar = zeile(gruppe, "Nachträglich abziehbare Vorsteuer \\(§\u00a015a UStG\\)");
+    const zurueck = zeile(gruppe, "Zurückzuzahlende Vorsteuer \\(§\u00a015a UStG\\)");
+    expect(abziehbar).toMatch(/[-−]1\.200,00/);
+    expect(abziehbar).toMatch(/mono">\s*357</);
+    expect(zurueck).toContain("22.250,00");
+    expect(zurueck).toMatch(/mono">\s*359</);
+  });
+
+  it("nennt im Kopf des Blocks, was eingetragen ist", () => {
+    expect(mit()).toMatch(/1\.200,00\s€ abziehbar, 22\.250,00\s€ zurückzuzahlen/);
+  });
+
+  // Kz 64 der Voranmeldung trägt die Richtung im Vorzeichen: zurückzuzahlen mit Minus, das Kz 83 erhöht; die Erklärung kennt
+  // kein Vorzeichen dafür, deshalb in Worten
+  it("nennt die Kz 64 der gesendeten oder vermerkten Voranmeldungen in Worten über dem Formular, ohne sie keinen Satz dazu", () => {
+    const mitKz64 = (kz64Voranmeldungen: number) =>
+      renderToStaticMarkup(createElement(UstTabelle, { data: { ...data, year: 2026, ust: { ...data.ust, kz64Voranmeldungen } } as Data }));
+    expect(mitKz64(-22_250_00)).toContain("Kz\u00a064 der gesendeten oder vermerkten Voranmeldungen 2026: zusammen 22.250,00\u00a0€ zurückzuzahlen.");
+    expect(mitKz64(1_200_00)).toContain("Kz\u00a064 der gesendeten oder vermerkten Voranmeldungen 2026: zusammen 1.200,00\u00a0€ nachträglich abziehbar.");
+    expect(mitKz64(0)).not.toContain("vermerkten Voranmeldungen");
+  });
+
+  // In der Bilanz fehlt die Berichtigung, bis jemand sie bucht; in der EÜR zählt sie ohne Buchung (§ 9b Abs. 2 EStG)
+  it("sagt nur bei Bilanz, dass Aufwand oder Ertrag eine freie Buchung braucht", () => {
+    const art = (gewinnermittlung: "euer" | "bilanz") => renderToStaticMarkup(createElement(UstTabelle, { data: { ...data, gewinnermittlung } as Data }));
+    expect(art("bilanz")).toContain("Aufwand oder Ertrag daraus buchst du selbst als freie Buchung.");
+    expect(art("euer")).not.toContain("freie Buchung");
   });
 });
 

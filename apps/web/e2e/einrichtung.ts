@@ -180,8 +180,8 @@ export async function neuenKontaktOeffnen(page: Page): Promise<void> {
   await footerAction(page, "Neuen Kunden anlegen").click();
 }
 
-/** Das Feld für den Lieferanten: am Beleg das eine Feld „Lieferant“, im Dauerbeleg die Suche „Aus den Kontakten“ */
-const lieferantFeld = (page: Page) => page.getByRole("combobox", { name: /^(Lieferant|Aus den Kontakten)$/ });
+/** Das eine Feld „Lieferant“ für Name und Kontakt, am Beleg wie im Dauerbeleg (#1253, #355) */
+const lieferantFeld = (page: Page) => page.getByRole("combobox", { name: "Lieferant", exact: true });
 
 /** Lieferanten am Beleg oder im Dauerbeleg über die Suche wählen; name wie in der Liste, auch „Name · USt-IdNr.“ */
 export async function lieferantWaehlen(page: Page, name: string): Promise<void> {

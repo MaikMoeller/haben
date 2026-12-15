@@ -18,7 +18,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv, freier Lieferschein (Postgres)"
     await sql?.end();
   });
 
-  it("nimmt den freien Lieferschein mit leerer Spalte Auftragsbestätigung auf", async () => {
+  it("nimmt den freien Lieferschein mit leeren Spalten Auftragsbestätigung und Rechnung auf", async () => {
     const notes = await import("../rechnungen/delivery-notes.ts");
     const { deliveryNoteFiles } = await import("./export-delivery-notes.ts");
     const { id } = await notes.createFreeDeliveryNoteDraft("test-user", "2026-10-05");
@@ -41,7 +41,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv, freier Lieferschein (Postgres)"
     const csv = files["lieferscheine/lieferscheine.csv"]!;
     const text = typeof csv === "string" ? csv : new TextDecoder().decode(csv);
     expect(text.split(/\r?\n/).find((line) => line.startsWith("LS-2026-001"))).toMatch(
-      /^LS-2026-001;2026-10-05;2026-10-06;Messebau Nord GmbH;;;;[0-9a-f]{64};LS-2026-001\.pdf;/,
+      /^LS-2026-001;2026-10-05;2026-10-06;Messebau Nord GmbH;;;;;[0-9a-f]{64};LS-2026-001\.pdf;/,
     );
   });
 });

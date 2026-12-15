@@ -91,5 +91,6 @@ describe.skipIf(!testDatabaseUrl)("Migration 0300: Referenzen an bestehenden Imp
     await expect(sql`update import_movements set refs = ${JSON.stringify(refs)}::jsonb where id = ${alt}`).rejects.toThrow(
       "import_movements darf nur ergänzt werden",
     );
-  });
+    // Wendet alle Migrationen ab 0300 an; das dauert mit jeder neuen länger als die 5 s ohne Angabe (wie migrate-0339)
+  }, 120_000);
 });

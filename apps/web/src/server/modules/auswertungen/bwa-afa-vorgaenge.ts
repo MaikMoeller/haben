@@ -1,4 +1,4 @@
-import { AFA_VERTEILUNG_TEXT, type Zeitraum } from "@haben/core";
+import { AFA_VERTEILUNG_TEXT, FAHRZEUG_OHNE_BUCHUNG, type Zeitraum } from "@haben/core";
 import type { BwaVorgang } from "./bwa.ts";
 
 /*
@@ -10,9 +10,13 @@ import type { BwaVorgang } from "./bwa.ts";
 
 type Anlage = NonNullable<BwaVorgang["anlage"]>;
 
-/** Eine Anlage im Drilldown: ihr Name, ohne Buchung dazu, wie die AfA verteilt ist oder dass der Betrag laut Plan ist */
+/**
+ * Eine Anlage im Drilldown: ihr Name, ohne Buchung dazu, wie die AfA verteilt ist oder dass der Betrag laut Plan ist; bei
+ * einem gemieteten oder geleasten Fahrzeug, dass die Privatnutzung noch nicht gebucht ist (#3085)
+ */
 export function anlagenText(anlage: Anlage): string {
   if (!anlage.ausPlan) return anlage.name;
+  if (anlage.fahrzeug) return `${anlage.name} · ${FAHRZEUG_OHNE_BUCHUNG}`;
   return `${anlage.name} · ${anlage.verteilung ? AFA_VERTEILUNG_TEXT[anlage.verteilung] : "laut Anlagenverzeichnis"}`;
 }
 

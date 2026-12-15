@@ -3,6 +3,7 @@ import {
   abgabefrist,
   dauerfristActive,
   dueDate,
+  gewinnermittlungImJahr,
   isKapitalgesellschaft,
   kapestFrist,
   lstaFrist,
@@ -138,7 +139,12 @@ export function erklaerungFristen(c: Kontext, sentAnnual: { form: string; year: 
     // GmbH und UG: keine EÜR, dafür Körperschaft- und Gewerbesteuer und die E-Bilanz mit der Frist der Steuererklärung
     // (§ 5b EStG, § 149 Abs. 2 AO). Die Einkommensteuererklärung gibt man in Mein ELSTER ab; Haben führt ihre Frist nicht (#2739)
     const kapitalgesellschaft = isKapitalgesellschaft(c.company.rechtsform);
-    const forms = [...(ust ? (["ust"] as const) : []), ...(kapitalgesellschaft ? (["kst", "gewst", "ebilanz"] as const) : (["euer"] as const))];
+    const bilanz = gewinnermittlungImJahr(c.company, year) === "bilanz";
+    const forms = [
+      ...(ust ? (["ust"] as const) : []),
+      ...(kapitalgesellschaft ? (["kst", "gewst"] as const) : []),
+      ...(bilanz ? (["ebilanz"] as const) : (["euer"] as const)),
+    ];
     for (const form of forms) {
       const erledigt = sentForms.has(`${form}-${year}`);
       if (!c.relevant(datum, !erledigt)) continue;

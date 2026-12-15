@@ -37,6 +37,16 @@ describe("Ausfüllliste für Mein ELSTER", () => {
     ]);
   });
 
+  it("nennt die Berichtigung nach § 15a nach den übrigen Vorsteuern, zurückzuzahlen mit Minus (Kz 64, #3144)", () => {
+    const liste = ustvaAusfuellliste(computeUstva({ kz81: 0, kz86: 0, kz66: 1_000, kz67: 500, kz64: -22_250_00 }), false);
+    expect(liste.felder.map((f) => [f.kz, f.eingabe])).toEqual([
+      [66, "10,00"],
+      [67, "5,00"],
+      [64, "-22250,00"],
+    ]);
+    expect(liste.felder.at(-1)).toMatchObject({ abschnitt: "Abziehbare Vorsteuerbeträge", bezeichnung: "Berichtigung des Vorsteuerabzugs (§ 15a UStG)" });
+  });
+
   it("schreibt negative Bemessungsgrundlagen mit Minus", () => {
     const liste = ustvaAusfuellliste(computeUstva({ kz81: -50_000, kz86: 0, kz66: 0 }), false);
     expect(liste.felder).toEqual([expect.objectContaining({ kz: 81, eingabe: "-500" })]);

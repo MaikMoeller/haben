@@ -5,6 +5,7 @@ import { gleichgestellteKonten, heutigesKonto } from "./kontenaenderungen.ts";
 import { bankSachkonten, istBankSachkonto } from "./bank-sachkonto.ts";
 import { ACCOUNTS, EXPENSE_CATEGORIES, paymentProviderAccount, type Kontenrahmen, type PostingLine } from "./posting.ts";
 import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
+import { bilanziert, type Gewinnermittlungsart } from "./gewinnermittlung.ts";
 import { carriesForward } from "./vortrag.ts";
 
 /**
@@ -224,6 +225,7 @@ export function manualPostingFindings(
   kontenrahmen: Kontenrahmen,
   rechtsform: Rechtsform,
   kind: ManualKind = "umbuchung",
+  gewinnermittlung: Gewinnermittlungsart = bilanziert(rechtsform) ? "bilanz" : "euer",
 ): ManualFinding[] {
   const findings: ManualFinding[] = [];
   if (lines.length < 2) findings.push({ text: "Mindestens zwei Zeilen, eine im Soll und eine im Haben" });
@@ -244,7 +246,7 @@ export function manualPostingFindings(
   if (lines.length >= 2 && accounts.size === 1) findings.push({ text: "Soll und Haben auf demselben Konto ändern nichts", folge: true });
   if (
     // Einzelunternehmen und GbR (#639) ermitteln den Gewinn mit EÜR
-    !isKapitalgesellschaft(rechtsform) &&
+    gewinnermittlung === "euer" &&
     kind === "umbuchung" &&
     lines.some(({ account }) => istBankSachkonto(kontenrahmen, account) || /^900\d$/.test(account))
   ) {
@@ -261,8 +263,9 @@ export function manualPostingIssues(
   kontenrahmen: Kontenrahmen,
   rechtsform: Rechtsform,
   kind: ManualKind = "umbuchung",
+  gewinnermittlung: Gewinnermittlungsart = bilanziert(rechtsform) ? "bilanz" : "euer",
 ): string[] {
-  return manualFindingTexts(manualPostingFindings(lines, kontenrahmen, rechtsform, kind));
+  return manualFindingTexts(manualPostingFindings(lines, kontenrahmen, rechtsform, kind, gewinnermittlung));
 }
 
 /** Buchungszeilen einer geprüften manuellen Buchung ohne Steuerschlüssel; mit Steuerschlüssel siehe freieBuchungPosting */
