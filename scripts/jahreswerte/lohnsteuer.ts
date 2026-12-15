@@ -1,12 +1,14 @@
 /*
  * Lohnsteuer-PAP. Quelle ist das amtliche PAP-XML des BMF-Steuerrechners
- * (https://www.bmf-steuerrechner.de/javax.faces.resource/daten/xmls/Lohnsteuer<Jahr>.xml.xhtml). Gibt es das Jahr,
+ * (https://www.bmf-steuerrechner.de/jakarta.faces.resource/daten/xmls/Lohnsteuer<Jahr>.xml.xhtml). Gibt es das Jahr,
  * antwortet der Server mit 200 und `<PAP name="Lohnsteuer<Jahr>" …>`; gibt es es nicht, mit 303 auf
  * /error_path/404.html (2027 am 05.11.2026) oder 302 auf eine Fehlerseite mit „notfound“ (2024).
+ * Der Pfad hieß bis 2026 `javax.faces.resource`; am 15.12.2026 antwortet er auch für 2026 mit 303 auf 404,
+ * `jakarta.faces.resource` mit 200 (gleicher SHA-256 wie in `pap-2026.ts`).
  */
 import { type Abruf, abrufen, befund, beschreibe, type Ergebnis, type Holen, LEER, SKILL_JAHRESWERTE, sha256, text, warnung, zusammen } from "./abruf.ts";
 
-export const papUrl = (jahr: number) => `https://www.bmf-steuerrechner.de/javax.faces.resource/daten/xmls/Lohnsteuer${jahr}.xml.xhtml`;
+export const papUrl = (jahr: number) => `https://www.bmf-steuerrechner.de/jakarta.faces.resource/daten/xmls/Lohnsteuer${jahr}.xml.xhtml`;
 
 const DOKU_PAP = `${SKILL_JAHRESWERTE}#lohnsteuer-pap`;
 
@@ -36,8 +38,11 @@ export async function pruefeLohnsteuer(stand: LohnsteuerStand, holen: Holen): Pr
 
 function bewerte(jahr: number, stand: LohnsteuerStand, antwort: PapAntwort): Ergebnis {
   if (antwort.art === "unklar") return warnung(`PAP ${jahr}: ${papUrl(jahr)} nicht auswertbar (${antwort.grund})`);
-  if (antwort.art === "fehlt") return LEER;
   const hinterlegt = stand.papSha256(jahr);
+  if (antwort.art === "fehlt") {
+    // Ein Jahr ohne PAP in Haben darf fehlen; ein hinterlegtes nicht: dann stimmt vermutlich die Adresse nicht mehr
+    return hinterlegt === null ? LEER : warnung(`PAP ${jahr}: in Haben hinterlegt, aber ${papUrl(jahr)} meldet „nicht gefunden“; vermutlich hat sich die Adresse des BMF-Steuerrechners geändert`);
+  }
   return hinterlegt === null ? neuerPap(jahr, antwort) : hinterlegt === antwort.sha256 ? LEER : geaenderterPap(jahr, hinterlegt, antwort);
 }
 

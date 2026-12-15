@@ -59,6 +59,20 @@ describe("Lohnsteuer-PAP", () => {
     expect(e.befunde.map((b) => b.schluessel)).toEqual(["pap-2027-geaendert"]);
   });
 
+  it("warnt, wenn der hinterlegte PAP beim BMF-Steuerrechner fehlt (Adresse geändert?)", async () => {
+    const holen = nachgestellt({ [papUrl(2026)]: fehlt303, [papUrl(2027)]: fehlt303 });
+    const e = await pruefeLohnsteuer(stand({ 2026: sha(pap(2026)) }), holen);
+    expect(e.befunde).toEqual([]);
+    expect(e.warnungen).toHaveLength(1);
+    expect(e.warnungen[0]).toContain("PAP 2026");
+    expect(e.warnungen[0]).toContain(papUrl(2026));
+    expect(e.warnungen[0]).toContain("Adresse");
+  });
+
+  it("nutzt die jakarta-Adresse des BMF-Steuerrechners", () => {
+    expect(papUrl(2026)).toBe("https://www.bmf-steuerrechner.de/jakarta.faces.resource/daten/xmls/Lohnsteuer2026.xml.xhtml");
+  });
+
   it("macht aus einer Quelle, die nicht antwortet, eine Warnung", async () => {
     const holen = nachgestellt({ [papUrl(2026)]: antwort(503, "Service Unavailable"), [papUrl(2027)]: netzwerkfehler });
     const e = await pruefeLohnsteuer(stand({ 2026: sha(pap(2026)) }), holen);
