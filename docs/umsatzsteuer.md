@@ -111,7 +111,7 @@ Die Verlängerung kann verschieben, in welches EÜR-Jahr die Vorauszahlung für 
 
 ### Buchen
 
-Die Zahlung der Sondervorauszahlung ordnest du im [Bankabgleich](bank.md) als **Sondervorauszahlung bei Dauerfristverlängerung (Zahlung oder Erstattung)** zu. Haben bucht sie auf das Konto „Umsatzsteuer-Vorauszahlungen 1/11“:
+Die Zahlung der Sondervorauszahlung ordnest du im [Bankabgleich](bank.md) als **Sondervorauszahlung bei Dauerfristverlängerung (Zahlung oder Erstattung)** zu, eine Erstattung nur, wenn das Finanzamt die Sondervorauszahlung selbst erstattet, etwa nach einer berichtigten Anmeldung. Einen Überschuss aus der Anrechnung in Kz 39 ordnest du der letzten Voranmeldung des Jahres als [offenen Posten](bank.md#voranmeldung-zahllast-und-erstattung) zu. Die Sondervorauszahlung bucht Haben auf das Konto „Umsatzsteuer-Vorauszahlungen 1/11“:
 
 | Kontenrahmen | Buchung |
 | --- | --- |
