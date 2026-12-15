@@ -11,6 +11,8 @@ Was der Workflow „Jahreswerte prüfen“ beobachtet und warum, steht in `docs/
 
 Befunde `pap-<Jahr>`, `pap-<Jahr>-geaendert`, im Dezember `pap-<Jahr>-fehlt`. Ist bei `pap-<Jahr>-fehlt` nur ein Entwurf des BMF da, nichts nachziehen: Das Issue bleibt offen, bis der PAP beim BMF-Steuerrechner steht. Code in `packages/core/src/lohnsteuer/`.
 
+Warnt der Lauf „PAP <Jahr>: in Haben hinterlegt, aber … nicht gefunden“, hat der BMF-Steuerrechner vermutlich die Adresse geändert (zuletzt `javax` → `jakarta`, 15.12.2026): die Adresse im Browser prüfen und `papUrl` in `scripts/jahreswerte/lohnsteuer.ts` nachziehen; den hinterlegten PAP nicht löschen.
+
 1. Das PAP-XML vom [BMF-Steuerrechner](https://www.bmf-steuerrechner.de/) laden (`/jakarta.faces.resource/daten/xmls/Lohnsteuer<Jahr>.xml.xhtml`) und unverändert als `Lohnsteuer<Jahr>.xml` neben `pap.ts` legen.
 2. Mit dem XML des Vorjahres vergleichen (`diff`). Ändern sich nur Zahlen, reicht `pap-<Jahr>.ts` nach dem Muster von `pap-2026.ts` mit Version, Stand und SHA-256 der Datei. Ändert sich der Ablauf einer Methode, die `pap.ts` überträgt (MPARA, MRE4JL, MRE4ABZ, MBERECH, MZTABFB, MLSTJAHR, UPEVP, MVSPKVPV, MVSPHB, UPMLST, MST5_6, UP5_6, UPTAB, MSOLZ, UPANTEIL), bekommt das neue Jahr eine eigene Übertragung; die alte bleibt für Korrekturen früherer Jahre.
 3. Das Jahr in `PAP_JAHRE` in `index.ts` eintragen, Test nach dem Muster von `pap-2026.test.ts`, der jeden Wert mit dem XML abgleicht.
