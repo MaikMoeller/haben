@@ -71,19 +71,14 @@ interface Block {
 function dienste(zeilen: string[]): { bloecke: Map<string, Block>; ende: number; einzug: string } | null {
   const s = zeilen.findIndex((z) => /^services:\s*(#.*)?$/.test(z));
   if (s < 0) return null;
-  let ende = zeilen.findIndex((z, i) => i > s && /^[^\s#]/.test(z));
-  if (ende < 0) ende = zeilen.length;
-  while (ende > s + 1 && zeilen[ende - 1]?.trim() === "") ende--;
-  const einzug = /^(\s+)\S/.exec(zeilen.slice(s + 1, ende).find((z) => /^\s+[^\s#]/.test(z)) ?? "  x")?.[1] ?? "  ";
-  const bloecke = new Map<string, Block>();
-  let letzter: Block | undefined;
-  for (let i = s + 1; i < ende; i++) {
-    const name = new RegExp(`^${einzug}([\\w.-]+):\\s*(#.*)?$`).exec(zeilen[i] ?? "")?.[1];
-    if (name === undefined) continue;
-    if (letzter) letzter.ende = i;
-    letzter = { start: i, ende };
-    bloecke.set(name, letzter);
-  }
+  // Bis zum nächsten Schlüssel ganz links, ohne die Leerzeilen davor
+  const naechster = zeilen.findIndex((z, i) => i > s && /^[^\s#]/.test(z));
+  const abschnitt = zeilen.slice(s + 1, naechster < 0 ? zeilen.length : naechster);
+  const ende = s + 1 + abschnitt.findLastIndex((z) => z.trim() !== "") + 1;
+  const einzug = /^(\s+)\S/.exec(abschnitt.find((z) => /^\s+[^\s#]/.test(z)) ?? "  x")?.[1] ?? "  ";
+  const schluessel = new RegExp(`^${einzug}([\\w.-]+):\\s*(#.*)?$`);
+  const starts = zeilen.flatMap((z, i) => (i > s && i < ende && schluessel.test(z) ? [i] : []));
+  const bloecke = new Map(starts.map((start, n): [string, Block] => [schluessel.exec(zeilen[start] ?? "")?.[1] ?? "", { start, ende: starts[n + 1] ?? ende }]));
   return { bloecke, ende, einzug };
 }
 
