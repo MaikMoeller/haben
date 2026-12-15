@@ -26,6 +26,8 @@ export interface NeuAngaben {
   backupZeit?: string;
   eigenerProxy: boolean;
   starten: boolean;
+  /** Feste Version der Images (#3206), geprüft; ohne gilt das neueste Release */
+  version?: string;
   sso?: { issuer: string; clientId: string; clientSecret: string; anzeigename: string };
 }
 

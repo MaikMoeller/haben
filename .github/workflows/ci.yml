@@ -834,8 +834,19 @@ jobs:
           HABEN_INSTANZEN: ${{ runner.temp }}/haben
         run: |
           set -x
-          docker tag haben:ci tristanteu/haben:latest
-          bun deploy/instanzen/haben-instanzen.ts neu firma1 firma1.haben.test
+          # Feste Version (#3206): Das Image dieses Laufs und db/backup von latest tragen lokal den Tag aus
+          # package.json; neu lädt mit pull --policy missing nur, was fehlt, und nimmt so diese Images. latest zeigt
+          # auf ein anderes Image: up -d von Hand muss trotzdem die eingetragene Version starten
+          version="$(jq -r .version package.json)"
+          docker tag haben:ci "tristanteu/haben:$version"
+          for i in db backup; do docker pull -q "tristanteu/haben-$i:latest"; docker tag "tristanteu/haben-$i:latest" "tristanteu/haben-$i:$version"; done
+          docker tag haben-firmenportal:ci tristanteu/haben:latest
+          bun deploy/instanzen/haben-instanzen.ts neu firma1 firma1.haben.test --version "$version"
+          bilder="$(cd "$HABEN_INSTANZEN/firma1" && docker compose --profile '*' config --images)"
+          test -z "$(echo "$bilder" | grep -E ':latest$|^caddy:2$')"
+          echo "$bilder" | grep -qx "tristanteu/haben:$version"
+          (cd "$HABEN_INSTANZEN/firma1" && docker compose up -d)
+          test "$(docker inspect -f '{{.Image}}' "$(cd "$HABEN_INSTANZEN/firma1" && docker compose ps -q app)")" = "$(docker image inspect -f '{{.Id}}' haben:ci)"
           # Die zweite Instanz baut den gemeinsamen Caddy nicht neu auf (#1013): derselbe Container, und er antwortet für
           # firma1 durchgehend. Ohne Zertifikat leitet er HTTP auf HTTPS um (308); 000 hieße: keine Verbindung.
           # `|| true`: Die Schleife erbt `bash -e`; ohne es beendet ein einziger Timeout sie still, und `kill` scheitert,
@@ -843,7 +854,7 @@ jobs:
           caddy_id="$(cd "$HABEN_INSTANZEN/proxy" && docker compose ps -q caddy)"
           (set +x; while :; do curl -s -o /dev/null -m 2 -w '%{http_code}\n' -H 'Host: firma1.haben.test' http://127.0.0.1/ || true; sleep 0.1; done) > "$RUNNER_TEMP/antworten.txt" &
           schleife=$!
-          bun deploy/instanzen/haben-instanzen.ts neu firma2 firma2.haben.test
+          bun deploy/instanzen/haben-instanzen.ts neu firma2 firma2.haben.test --version "$version"
           kill "$schleife"
           test "$(cd "$HABEN_INSTANZEN/proxy" && docker compose ps -q caddy)" = "$caddy_id"
           test "$(grep -c . "$RUNNER_TEMP/antworten.txt")" -gt 10

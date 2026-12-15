@@ -22,6 +22,7 @@ it("nimmt bei leerem HABEN_INSTANZEN die Vorgabe ~/haben statt des aktuellen Ver
     ausfuehren: t.docker.ausfuehren,
     shell: { PATH: "/usr/bin:/bin", HOME: t.dir, HABEN_INSTANZEN: "" },
     abrufen: async () => 200,
+    abrufenJson: async () => null,
     schlafen: async () => {},
     warten: 0,
     takt: 0,

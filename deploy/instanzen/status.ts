@@ -1,5 +1,5 @@
 /**
- * status: je Instanz Version, Erreichbarkeit, ERiC, Speicher und letzte Sicherung. Version, ERiC, Speicher und Sicherung kommen aus der
+ * status: je Instanz laufende und eingetragene Version, Erreichbarkeit, ERiC, Speicher und letzte Sicherung. Version, ERiC, Speicher und Sicherung kommen aus der
  * App selbst (`haben status --json`, apps/web/src/server/modules/betrieb); das Werkzeug kennt weder ihre Pfade noch
  * ihre Tabellen.
  */
@@ -7,6 +7,8 @@ import { compose, type Ergebnis } from "./ausfuehren.ts";
 import { instanzen } from "./instanzen.ts";
 import type { Kontext } from "./kontext.ts";
 import { tabelle } from "./liste.ts";
+import { caddyImage } from "./proxy.ts";
+import { bilder, eingetrageneVersion, nichtFest } from "./version.ts";
 import { dienste, lauf } from "./zustand.ts";
 
 interface AppStand {
@@ -44,8 +46,23 @@ async function erreichbar(k: Kontext, domain: string): Promise<string> {
   return code !== null && code >= 200 && code < 400 ? "ja" : `nein (${String(code ?? 0).padStart(3, "0")})`;
 }
 
+/**
+ * Die Version in den Dateien der Instanz, wie Compose sie liest (#3206); warnt auf der Fehlerausgabe vor jedem Image
+ * ohne feste Version, denn ein `up -d` startet dann, was zuletzt geladen wurde
+ */
+async function eingetragen(k: Kontext, name: string, dir: string): Promise<string> {
+  const liste = await bilder(k, dir);
+  if (liste === null) return "?";
+  const offen = nichtFest(liste);
+  if (offen.length > 0)
+    k.fehler(
+      `${name}: nennt ${[...new Set(offen)].join(", ")} ohne feste Version; update trägt eine ein (docs/installation-instanzen.md, „Mit dem Werkzeug“).`,
+    );
+  return eingetrageneVersion(liste) ?? "?";
+}
+
 export async function status(k: Kontext): Promise<void> {
-  const zeilen = [["Instanz", "Domain", "Version", "Erreichbar", "ERiC", "Speicher", "Letzte Sicherung"]];
+  const zeilen = [["Instanz", "Domain", "Version", "Eingetragen", "Erreichbar", "ERiC", "Speicher", "Letzte Sicherung"]];
   for (const { name, dir, env } of await instanzen(k.basis)) {
     const domain = env.get("DOMAIN") ?? "";
     const erreichbarText = await erreichbar(k, domain);
@@ -64,7 +81,10 @@ export async function status(k: Kontext): Promise<void> {
         stand = { version: "gestoppt", eric: "–", sicherung: "–", speicher: "–" };
         break;
     }
-    zeilen.push([name, domain, stand.version, erreichbarText, stand.eric, stand.speicher, stand.sicherung]);
+    zeilen.push([name, domain, stand.version, await eingetragen(k, name, dir), erreichbarText, stand.eric, stand.speicher, stand.sicherung]);
   }
   for (const zeile of tabelle(zeilen)) k.aus(zeile);
+  const caddy = await caddyImage(k);
+  if (caddy !== undefined && nichtFest([caddy]).length > 0)
+    k.fehler(`Der gemeinsame Caddy nennt ${caddy} ohne feste Version; anheben mit: bun deploy/instanzen/haben-instanzen.ts update --caddy`);
 }

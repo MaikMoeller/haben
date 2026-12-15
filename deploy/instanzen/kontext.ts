@@ -11,6 +11,8 @@ export interface Kontext {
   shell: Record<string, string | undefined>;
   /** HTTP-Status einer Adresse ohne Weiterleitungen, null wenn sie nicht antwortet */
   abrufen: (url: string) => Promise<number | null>;
+  /** Antwort einer Adresse als JSON, null wenn sie nicht antwortet oder kein JSON liefert (GitHub releases/latest) */
+  abrufenJson: (url: string) => Promise<unknown>;
   schlafen: (ms: number) => Promise<void>;
   /** Wartezeit auf eine gesunde App und Abstand der Prüfungen, in Sekunden */
   warten: number;

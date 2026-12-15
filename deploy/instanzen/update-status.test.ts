@@ -27,7 +27,7 @@ describe("update", () => {
     expect(r.status).toBe(0);
     const schritte = t.docker.aufrufe.filter((a) => /backup\.sh| pull| up -d/.test(a));
     expect(schritte).toEqual(
-      ["firma1", "firma2", "firma3"].flatMap((n) => [`${n} compose exec -T backup backup.sh`, `${n} compose pull`, `${n} compose up -d`]),
+      ["firma1", "firma2", "firma3"].flatMap((n) => [`${n} compose exec -T backup backup.sh`, `${n} compose pull --policy missing`, `${n} compose up -d`]),
     );
     expect(r.stdout.split("\n").filter((z) => z === "aktualisiert")).toHaveLength(3);
   });
@@ -37,7 +37,8 @@ describe("update", () => {
     const r = await t.lauf("update");
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain("firma2: Die App ist nach dem Update nicht gesund");
-    expect(t.docker.aufrufe.some((a) => a.startsWith("firma3 "))).toBe(false);
+    // firma3 nur gelesen (Version vor dem ersten Schritt, #3206), nicht gesichert, geladen oder gestartet
+    expect(t.docker.aufrufe.filter((a) => a.startsWith("firma3 ") && /backup\.sh| pull| up -d/.test(a))).toEqual([]);
   });
 
   it("stoppt, wenn die Sicherung vorher fehlschlägt, ohne zu aktualisieren", async () => {
@@ -107,16 +108,18 @@ describe("status und liste", () => {
     t.docker.z.gestoppt.add("firma2");
     const r = await t.lauf("status");
     expect(r.status).toBe(0);
-    expect(zeilen(r.stdout)[0]).toMatch(/^Instanz\s+Domain\s+Version\s+Erreichbar\s+ERiC\s+Speicher\s+Letzte Sicherung$/);
-    expect(zeilen(r.stdout)[1]).toMatch(/^firma1\s+firma1\.example\.de\s+9\.9\.9\s+ja\s+44\.3\.6\.0\s+Datenbank 45,2 MB, Belege 1,3 GB\s+2026-11-10 03:15$/);
-    expect(zeilen(r.stdout)[2]).toMatch(/^firma2\s+firma2\.example\.de\s+gestoppt\s+ja\s+–\s+–\s+–$/);
+    expect(zeilen(r.stdout)[0]).toMatch(/^Instanz\s+Domain\s+Version\s+Eingetragen\s+Erreichbar\s+ERiC\s+Speicher\s+Letzte Sicherung$/);
+    expect(zeilen(r.stdout)[1]).toMatch(
+      /^firma1\s+firma1\.example\.de\s+9\.9\.9\s+10\.0\.0\s+ja\s+44\.3\.6\.0\s+Datenbank 45,2 MB, Belege 1,3 GB\s+2026-11-10 03:15$/,
+    );
+    expect(zeilen(r.stdout)[2]).toMatch(/^firma2\s+firma2\.example\.de\s+gestoppt\s+10\.0\.0\s+ja\s+–\s+–\s+–$/);
     expect(t.docker.aufrufe).toContain("firma1 compose exec -T app haben status --json");
   });
 
   it("meldet ein Image ohne den Befehl haben als zu alt", async () => {
     await t.lauf("neu", "firma1", "firma1.example.de", "--nicht-starten");
     t.docker.z.zuAlt.add("firma1");
-    expect(zeilen((await t.lauf("status")).stdout)[1]).toMatch(/^firma1\s+firma1\.example\.de\s+\? \(Image zu alt\)\s+ja\s/);
+    expect(zeilen((await t.lauf("status")).stdout)[1]).toMatch(/^firma1\s+firma1\.example\.de\s+\? \(Image zu alt\)\s+10\.0\.0\s+ja\s/);
   });
 
   it("zeigt eine nicht erreichbare Instanz mit dem HTTP-Status", async () => {
@@ -133,6 +136,7 @@ describe("status und liste", () => {
         ausfuehren: t.docker.ausfuehren,
         shell: {},
         abrufen: async () => code,
+        abrufenJson: async () => null,
         schlafen: async () => {},
         warten: 0,
         takt: 0,

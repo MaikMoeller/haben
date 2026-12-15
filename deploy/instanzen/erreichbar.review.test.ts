@@ -21,11 +21,12 @@ it("zeigt eine frisch angelegte, gesunde Instanz, deren /login nach /setup weite
     shell: {},
     // Noch nicht eingerichtet: /login antwortet mit einer Weiterleitung nach /setup
     abrufen: async (url) => (url.endsWith("/login") ? 307 : 200),
+    abrufenJson: async () => null,
     schlafen: async () => {},
     warten: 0,
     takt: 0,
     aus: (z) => aus.push(z),
     fehler: () => {},
   });
-  expect(aus[1]).toMatch(/^firma1\s+firma1\.example\.de\s+9\.9\.9\s+ja\s/);
+  expect(aus[1]).toMatch(/^firma1\s+firma1\.example\.de\s+9\.9\.9\s+10\.0\.0\s+ja\s/);
 });

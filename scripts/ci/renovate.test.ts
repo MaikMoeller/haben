@@ -7,8 +7,14 @@ interface Regel {
   automerge?: boolean;
 }
 
-const regeln = (): Regel[] =>
-  (Bun.JSON5.parse(readFileSync(new URL("../../.github/renovate.json5", import.meta.url), "utf8")) as { packageRules: Regel[] }).packageRules;
+interface Manager {
+  managerFilePatterns: string[];
+  matchStrings: string[];
+}
+
+const konfiguration = () =>
+  Bun.JSON5.parse(readFileSync(new URL("../../.github/renovate.json5", import.meta.url), "utf8")) as { packageRules: Regel[]; customManagers: Manager[] };
+const regeln = (): Regel[] => konfiguration().packageRules;
 
 describe("Renovate", () => {
   it("gibt jeder Regel ohne Merge von selbst einen eigenen groupName", () => {
@@ -20,5 +26,14 @@ describe("Renovate", () => {
       .filter((r) => r.automerge === false && r.matchPackageNames && !r.groupName)
       .map((r) => r.matchPackageNames!.join(", "));
     expect(ohneGruppe).toEqual([]);
+  });
+
+  it("findet die feste Version des Caddy im Instanzen-Werkzeug (#3206)", () => {
+    const datei = "deploy/instanzen/version.ts";
+    const manager = konfiguration().customManagers.find((m) => m.managerFilePatterns.some((p) => new RegExp(p.slice(1, -1)).test(datei)));
+    const text = readFileSync(new URL(`../../${datei}`, import.meta.url), "utf8");
+    const treffer = (manager?.matchStrings ?? []).flatMap((m) => [...text.matchAll(new RegExp(m, "g"))].map((t) => t.groups?.currentValue));
+    // Ohne Import: scripts/ prüft tsc ohne die Bun-Typen von deploy/
+    expect(treffer).toEqual([/CADDY_IMAGE = "caddy:([^"]+)"/.exec(text)?.[1]]);
   });
 });

@@ -24,6 +24,8 @@ bun deploy/instanzen/haben-instanzen.ts neu firma1 firma1.example.de
 bun deploy/instanzen/haben-instanzen.ts neu firma2 firma2.example.de
 ```
 
+Jede Instanz bekommt eine feste Version: das neueste Release, bei einem Checkout auf einem Release-Tag diesen Tag, mit `--version x.y.z` eine bestimmte. Sie steht als `image:` je Dienst in `compose.override.yml`. Ein `docker compose up -d` startet so immer diese Version, auch wenn auf dem Server schon ein neueres Image liegt; eine neue Version mit ihren Migrationen kommt nur mit `update`, nach dem Backup.
+
 Danach liegt unter `~/haben` (anders mit `--basis` oder `HABEN_INSTANZEN`):
 
 ```
@@ -31,7 +33,7 @@ Danach liegt unter `~/haben` (anders mit `--basis` oder `HABEN_INSTANZEN`):
   proxy/                   # gemeinsamer Caddy für alle Instanzen, eine Datei je Domain in sites/
   firma1/
     compose.yml            # unverändert aus deploy/
-    compose.override.yml   # eigener Caddy aus, eigenes Netz zum Proxy, ohne FinTS
+    compose.override.yml   # feste Version, eigener Caddy aus, eigenes Netz zum Proxy, ohne FinTS
     .env                   # eigene Schlüssel, Rechte 600
   firma2/
     …
@@ -40,9 +42,10 @@ Danach liegt unter `~/haben` (anders mit `--basis` oder `HABEN_INSTANZEN`):
 
 | Befehl | Was es tut |
 | --- | --- |
-| `neu <name> <domain>` | Legt Verzeichnis, `.env` mit eigenen Zufallswerten und den Eintrag im gemeinsamen Caddy an, startet Datenbank und App mit [getrennten Datenbankrollen](installation-konfiguration.md#getrennte-datenbankrollen) und nennt den Einrichtungscode. Der Name besteht aus a–z, 0–9 und `-` |
-| `update` | Je Instanz der Reihe nach: Backup, `docker compose pull`, `up -d`, warten, bis die App gesund ist. Beim ersten Fehler hält es an; die Instanz holst du mit dem Backup davor zurück ([Update zurücknehmen](installation-backup.md#update-zurücknehmen)) |
-| `status` | Je Instanz Version, Erreichbarkeit, ERiC, Speicher und letzte erfolgreiche Sicherung |
+| `neu <name> <domain>` | Legt Verzeichnis, `.env` mit eigenen Zufallswerten und den Eintrag im gemeinsamen Caddy an, startet Datenbank und App mit [getrennten Datenbankrollen](installation-konfiguration.md#getrennte-datenbankrollen) und nennt den Einrichtungscode. Die Images der Version lädt es vorher. Der Name besteht aus a–z, 0–9 und `-` |
+| `update [--neueste \| --version x.y.z]` | Je Instanz der Reihe nach: Backup, Version in `compose.override.yml` eintragen, Images laden, `up -d`, warten, bis die App gesund ist. Ohne Schalter das neueste Release wie bei `neu`. Lässt sich die Version nicht laden, steht wieder die alte in der Datei. Eine Version älter als die einer laufenden Instanz lehnt es ab, ohne etwas zu ändern. Beim ersten Fehler hält es an; die Instanz holst du mit dem Backup davor zurück ([Update zurücknehmen](installation-backup.md#update-zurücknehmen)) |
+| `update --caddy` | Hebt den gemeinsamen Caddy auf die feste Version dieses Checkouts an; alle Instanzen sind dabei einige Sekunden nicht erreichbar |
+| `status` | Je Instanz laufende und eingetragene Version, Erreichbarkeit, ERiC, Speicher und letzte erfolgreiche Sicherung. Nennt eine Instanz oder der gemeinsame Caddy ein Image ohne feste Version, etwa `latest`, warnt es; `update` bzw. `update --caddy` trägt eine ein |
 | `liste` | Name, Domain und Verzeichnis |
 | `entfernen <name>` | Räumt nach dem Löschen einer Instanz den gemeinsamen Caddy auf, siehe [Instanz löschen](#instanz-löschen) |
 | `firmen [<name> …]` | Schreibt die Liste für [Firma wechseln](#firma-wechseln) in die `.env` der Instanzen und startet laufende Apps neu |
@@ -53,6 +56,7 @@ Alle Optionen nennt `bun deploy/instanzen/haben-instanzen.ts --help`. Die wichti
 
 | Option | Wirkung |
 | --- | --- |
+| `--version x.y.z`, `--neueste` | trägt diese Version bzw. das neueste Release fest ein, siehe oben; ohne beide gilt `--neueste` |
 | `--hersteller-id ID` | setzt `ELSTER_HERSTELLER_ID`; ohne bleibt sie leer |
 | `--fints-produkt-id NR` | setzt eine [eigene Registrierungsnummer für FinTS](installation-anbindungen.md#eigene-nummer). Ohne die Option bleibt FinTS aus, weil der Abruf für andere eine [Registrierung bei der BaFin](installation-anbindungen.md#kontoabruf-über-fints) braucht |
 | `--firmenname NAME` | Name dieser Instanz in der Liste von `firmen` (Vorgabe: der Name der Instanz) |
@@ -71,7 +75,7 @@ Jede Instanz hat ein eigenes Netz zum Proxy, damit keine App eine andere am Prox
 
 ### Werkzeug aktualisieren
 
-Wechsle im Checkout zum letzten Release-Tag, danach aktualisiert `update` die Instanzen. Ihre `compose.yml` bleibt dabei, bis du sie aus `deploy/` neu kopierst.
+Wechsle im Checkout zum letzten Release-Tag, danach bringt `update` die Instanzen auf diesen Tag. Ihre `compose.yml` bleibt dabei, bis du sie aus `deploy/` neu kopierst.
 
 ```sh
 cd ~/haben-werkzeug
@@ -80,10 +84,10 @@ TAG=${RELEASE##*/}
 git fetch --depth 1 origin "refs/tags/$TAG" && git switch --detach FETCH_HEAD
 ```
 
-Auch der gemeinsame Caddy behält seine `proxy/compose.yml` und sein `proxy/Caddyfile`. Fehlt in `compose.yml` unter `ports` die Zeile `- "443:443/udp"`, bleibt der Browser bei HTTP/2. Für HTTP/3 trägst du sie ein, setzt in `Caddyfile` vor `import sites/*.caddy` die globalen Optionen vom Anfang von `deploy/Caddyfile` (`servers { 0rtt off }`, braucht Caddy 2.11) und baust den Caddy einmal mit neuem Image auf; alle Instanzen sind dabei einige Sekunden nicht erreichbar:
+Auch der gemeinsame Caddy behält seine `proxy/compose.yml` und sein `proxy/Caddyfile`. Fehlt in `compose.yml` unter `ports` die Zeile `- "443:443/udp"`, bleibt der Browser bei HTTP/2. Für HTTP/3 trägst du sie ein, setzt in `Caddyfile` vor `import sites/*.caddy` die globalen Optionen vom Anfang von `deploy/Caddyfile` (`servers { 0rtt off }`, braucht Caddy 2.11) und hebst den Caddy auf die Version des Checkouts an; alle Instanzen sind dabei einige Sekunden nicht erreichbar:
 
 ```sh
-cd ~/haben/proxy && docker compose pull && docker compose up -d
+bun deploy/instanzen/haben-instanzen.ts update --caddy
 ```
 
 ### Mit SSO

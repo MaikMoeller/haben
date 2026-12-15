@@ -307,11 +307,12 @@ describe("neu", () => {
     await t.lauf("neu", "firma1", "firma1.example.de", "--eric-home", "/opt/eric", "--nicht-starten");
     expect(env("firma1").get("ERIC_HOME")).toBe("/opt/eric");
     expect(readFileSync(join(t.basis, "firma1", "compose.override.yml"), "utf8")).toContain("- /opt/eric:/opt/eric:ro");
-    // Nur nachgesehen, welche Projekte es gibt; nichts gestartet
+    // Nur nachgesehen, welche Projekte es gibt und ob der Checkout auf einem Release-Tag steht; nichts gestartet
     expect(t.docker.aufrufe).toEqual([
       "- compose ls -a -q",
       "- volume ls -q --filter label=com.docker.compose.project=haben-firma1",
       "- network ls --format {{.Name}}",
+      "deploy describe --tags --exact-match HEAD",
     ]);
   });
 
@@ -334,6 +335,7 @@ describe("neu", () => {
       ausfuehren: docker.ausfuehren,
       shell: { PATH: "/usr/bin" },
       abrufen: async () => 200,
+      abrufenJson: async () => ({ tag_name: "v1.2.3" }),
       schlafen: async () => {},
       warten: 3,
       takt: 0,

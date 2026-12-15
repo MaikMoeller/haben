@@ -89,6 +89,14 @@
       depNameTemplate: "docker.io/library/caddy",
       datasourceTemplate: "docker",
     },
+    {
+      // Die feste Version des Caddy im Instanzen-Werkzeug (#3206); update --caddy hebt einen laufenden darauf an
+      customType: "regex",
+      managerFilePatterns: ["/^deploy/instanzen/version\\.ts$/"],
+      matchStrings: ['"caddy:(?<currentValue>\\d+\\.\\d+\\.\\d+)"'],
+      depNameTemplate: "docker.io/library/caddy",
+      datasourceTemplate: "docker",
+    },
   ],
   packageRules: [
     {
