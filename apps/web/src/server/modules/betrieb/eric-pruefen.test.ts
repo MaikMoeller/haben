@@ -15,6 +15,9 @@ afterAll(() => {
   for (const dir of [leer, mockHome]) if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
+/** Jeder Test startet den Befehl als Prozess, mit ERiC dazu je Probe einen Worker; unter Last dauert das länger als 5 s */
+const PROZESS = { timeout: 60_000 };
+
 /** Ohne Datenbank und ohne Schlüssel der App: Der Befehl darf beides nicht brauchen */
 function haben(args: string[], umgebung: Record<string, string>) {
   const { PATH, HOME, TMPDIR } = process.env;
@@ -25,7 +28,7 @@ function haben(args: string[], umgebung: Record<string, string>) {
   });
 }
 
-describe("haben eric pruefen", () => {
+describe("haben eric pruefen", PROZESS, () => {
   it("ohne ERiC: nennt das, Exit-Code 1", () => {
     const r = haben(["eric", "pruefen"], { ELSTER_HERSTELLER_ID: "12345" });
     expect(r.status).toBe(1);
@@ -68,7 +71,7 @@ describe("haben eric pruefen", () => {
   });
 });
 
-describe.skipIf(!mockHome)("haben eric pruefen: Umgebung", () => {
+describe.skipIf(!mockHome)("haben eric pruefen: Umgebung", PROZESS, () => {
   const dirs: string[] = [];
   afterAll(() => {
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
@@ -87,13 +90,14 @@ describe.skipIf(!mockHome)("haben eric pruefen: Umgebung", () => {
     return home;
   };
 
-  it("findet ERiC über ERIC_DIR, wenn ERIC_HOME fehlt oder nur Leerzeichen enthält", () => {
-    for (const ericHome of [{}, { ERIC_HOME: "  " }]) {
+  it.each<Record<string, string>>([{}, { ERIC_HOME: "  " }])(
+    "findet ERiC über ERIC_DIR, wenn ERIC_HOME fehlt oder nur Leerzeichen enthält (%j)",
+    (ericHome) => {
       const r = haben(["eric", "pruefen", "--json"], { ...ericHome, ERIC_DIR: ericMitPlugin(), ELSTER_HERSTELLER_ID: "12345" });
       expect(r.status).toBe(0);
       expect(JSON.parse(r.stdout)).toMatchObject({ ok: true });
-    }
-  });
+    },
+  );
 
   it("ERIC_WORKER_COMMAND und ERIC_WORKER_PATH erreichen den Worker", () => {
     const dir = neu("haben-eric-pruefen-worker-");
@@ -114,7 +118,7 @@ describe.skipIf(!mockHome)("haben eric pruefen: Umgebung", () => {
   });
 });
 
-it("--help hinter einem Mehrwortbefehl zeigt die Hilfe mit Exit-Code 0", () => {
+it("--help hinter einem Mehrwortbefehl zeigt die Hilfe mit Exit-Code 0", PROZESS, () => {
   const r = haben(["eric", "senden", "--help"], {});
   expect(r.status).toBe(0);
   expect(r.stdout).toContain("haben eric pruefen [--json]");

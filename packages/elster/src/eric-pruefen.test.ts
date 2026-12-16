@@ -76,7 +76,10 @@ describe("pruefeEric vor dem Start von ERiC", () => {
   });
 });
 
-describe.skipIf(!mockHome)("pruefeEric mit dem ERiC-Nachbau", () => {
+/** Je Probe ein Worker-Prozess; unter Last dauert ein Test länger als 5 s */
+const WORKER = { timeout: 60_000 };
+
+describe.skipIf(!mockHome)("pruefeEric mit dem ERiC-Nachbau", WORKER, () => {
   it("prüft die erfundene UStVA und die Format-Proben, nur mit Validieren", async () => {
     const home = ericHome(true);
     // Versionsdatei, die Haben beim Herunterladen schreibt (install.ts)
@@ -137,7 +140,7 @@ function workerDerAbbricht(nr: number): string[] {
   return ["/bin/sh", skript];
 }
 
-describe("pruefeEric: Grenzfälle", () => {
+describe("pruefeEric: Grenzfälle", WORKER, () => {
   it.each(["123456", "x12345", "12345 "])("Hersteller-ID %j ist ungültig (genau fünf Ziffern)", async (id) => {
     const ergebnis = await pruefeEric(eingabe({ herstellerId: id }));
     expect(ergebnis.fehler).toContain("ELSTER_HERSTELLER_ID ist ungültig: fünf Ziffern erwartet.");
