@@ -16,7 +16,7 @@ import {
   rechnungFestschreiben,
 } from "./einrichtung.ts";
 import { abzugEinspielen } from "./abzug.ts";
-import { editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
+import { belegTextFeld, editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { pickOption } from "./pick-option.ts";
 import { gehe, warteAufSeite } from "./warten.ts";
@@ -685,6 +685,48 @@ test("Ansprechpartner: der einzige aktive ist in Rechnung und Angebot gleich gew
   await go("/angebote/neu");
   await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
   await expect(page.getByRole("combobox", { name: "Ansprechpartner" })).toHaveText("Keiner");
+});
+
+test("Anrede: am Ansprechpartner hinterlegt, {anrede} im Entwurf folgt der Auswahl, ohne Anrede „Guten Tag“ (#3129)", async () => {
+  await go("/kontakte");
+  await go(
+    (await page
+      .getByRole("link", { name: /Rheinpixel GmbH/ })
+      .first()
+      .getAttribute("href"))!,
+  );
+  // Jonas Muster und Lea Beispiel sind aktiv (#1335); nur Lea bekommt eine Anrede
+  const karte = page.getByRole("region", { name: "Ansprechpartner" });
+  await karte.getByRole("button", { name: "Lea Beispiel ändern" }).click();
+  const aendern = karte.getByRole("form", { name: "Ansprechpartner ändern" });
+  await aendern.getByLabel("Anrede").fill("Sehr geehrte Frau Beispiel");
+  await aendern.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText("Ansprechpartner gespeichert.")).toBeVisible();
+  await expect(karte).toContainText("Sehr geehrte Frau Beispiel");
+
+  await go("/rechnungen/neu");
+  await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
+  await belegTextFeld(page, "Kopftext");
+  const feld = page.getByRole("combobox", { name: "Ansprechpartner" });
+  const knopf = page.getByRole("button", { name: "Platzhalter für Kopftext über den Positionen" });
+  const anrede = async () => {
+    await knopf.click();
+    await page
+      .getByRole("menu", { name: "Platzhalter für Kopftext über den Positionen" })
+      .getByRole("menuitem", { name: /^Kunde und Firma/ })
+      .click();
+    const eintrag = page.getByRole("menu", { name: "Kunde und Firma", exact: true }).getByRole("menuitem", { name: /^\{anrede\}/ });
+    const text = await eintrag.textContent();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    return text;
+  };
+  await pickOption(feld, "Lea Beispiel");
+  expect(await anrede()).toContain("Sehr geehrte Frau Beispiel");
+  await pickOption(feld, "Jonas Muster");
+  expect(await anrede()).toContain("Guten Tag");
+  await pickOption(feld, "Keiner");
+  expect(await anrede()).toContain("Guten Tag");
 });
 
 test("Rechnungsdatum vor der letzten festgeschriebenen Rechnung: Warnung beim Festschreiben ohne Sperre (#713)", async () => {

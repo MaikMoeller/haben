@@ -106,6 +106,7 @@ So setzt du einen ein:
 | `{gueltig}` | gültig bis (nur Angebot) | Belegtext, E-Mail |
 | `{kunde}`, `{firma}` | Name des Kunden, dein Firmenname | Belegtext, E-Mail |
 | `{ansprechpartner}` | Name des am Beleg gewählten Ansprechpartners beim Kunden. Mahnungen übernehmen ihn aus der Rechnung. Ohne Auswahl bleibt der Wert leer. | Belegtext, Mahnung, E-Mail |
+| `{anrede}` | Die Anrede, die beim am Beleg gewählten [Ansprechpartner](kontakte.md#ansprechpartner) hinterlegt ist, etwa „Sehr geehrte Frau Muster“. Ohne gewählte Person oder ohne hinterlegte Anrede „Guten Tag“; aus dem Namen leitet Haben keine Anrede ab. Typisch am Anfang des Kopftexts: „{anrede},“. | Belegtext |
 | `{leistungszeitraum}` | Leistungszeitraum oder Leistungsdatum | Belegtext |
 | `{iban}`, `{bic}` | IBAN und BIC des [Zahlungskontos](rechnungen-zahlung.md#zahlungskonto) der Rechnung | Belegtext |
 | `{zahlbar}` | „, zahlbar bis zum …“ samt Skontofristen bei Rechnungen mit positivem Betrag und Zahlungsart Überweisung; bei Lastschrift und „Bereits bezahlt“ leer | E-Mail |
