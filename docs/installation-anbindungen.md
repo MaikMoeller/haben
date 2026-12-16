@@ -31,7 +31,10 @@ Lieber von Hand? Entpacke das Paket auf dem Host nach `/opt/eric`, sodass `/opt/
 
 Ohne ERiC prüft und sendet Haben nur simuliert; die Oberfläche zeigt „Senden ist noch nicht eingerichtet“, und nichts geht an das Finanzamt.
 
-Ob ERiC lädt, zeigt `docker compose exec app haben eric pruefen` bzw. `podman exec haben-app haben eric pruefen`, etwa nach einem Update von Haben oder ERiC und nach dem Einbinden von Hand. Der Befehl braucht weder Zertifikat noch Netz und sendet nichts: ERiC prüft eine erfundene Voranmeldung und die Anfragen an das Postfach. Er nennt Version und Pfad von ERiC, ob ERiC die Hersteller-ID annimmt, und je Prüfung den Code von ERiC; fehlt die Bibliothek, das Plugin der Voranmeldung oder die Hersteller-ID, nennt er genau das. Mit `--json` gibt er dasselbe für Skripte aus; der Exit-Code ist nur 0, wenn alles durchläuft.
+Ob ERiC lädt, zeigt `docker compose exec app haben eric pruefen` bzw. `podman exec haben-app haben eric pruefen`, etwa nach einem Update von Haben oder ERiC und nach dem Einbinden von Hand. Der Befehl braucht weder Zertifikat noch Netz und sendet nichts: ERiC prüft eine erfundene Voranmeldung und die Anfragen an das Postfach.
+
+- **Ausgabe:** Version und Pfad von ERiC, ob ERiC die Hersteller-ID annimmt, und je Prüfung der Code von ERiC. Fehlt die Bibliothek, das Plugin der Voranmeldung oder die Hersteller-ID, nennt er genau das.
+- **Für Skripte:** `--json` gibt dasselbe als JSON aus; der Exit-Code ist nur 0, wenn alles durchläuft.
 
 ### ELSTER auf arm64
 
