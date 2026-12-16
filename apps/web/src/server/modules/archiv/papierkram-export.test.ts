@@ -125,4 +125,52 @@ describe.skipIf(!testDatabaseUrl)("Papierkram-Export-Import (Postgres)", () => {
     const partial = items.find((item) => item.source === "papierkram-export" && item.number === "304");
     expect(partial).toBeTruthy();
   }, 30_000);
+
+  it("zählt im Abgleich je Jahr weder die stornierte Rechnung noch ihre Stornorechnung (#3022)", async () => {
+    const kopf =
+      "Rechnungsnr.;Betreff;Kunde;Land;Projekt;Kundennummer;Datum;Fälligkeitsdatum;Status;Typ;Netto;USt.;Brutto;Skonto;Bezahlt;letztes Bezahldatum;Notiz;Mahnungsdatum;Waren & Dienstleistungen";
+    const zeile = (nummer: string, status: string, typ: string, netto: string, ust: string, brutto: string) =>
+      `${nummer};;Muster Consulting;Deutschland;;10001;05.03.2026;19.03.2026;${status};${typ};${netto};${ust};${brutto};0,00;0,00;;;;`;
+    const bytes = zipSync({
+      "CSVs/Kontakte.csv": fixture("Kontakte.csv"),
+      "CSVs/Rechnungen.csv": strToU8(
+        [
+          kopf,
+          zeile("R-0001", "Bezahlt", "Rechnung", "1.000,00", "190,00", "1.190,00"),
+          zeile("R-0002", "Storniert", "Rechnung", "500,00", "95,00", "595,00"),
+          zeile("R-0002-1", "Bezahlt", "Stornorechnung", "-500,00", "-95,00", "-595,00"),
+        ].join("\n"),
+      ),
+      "CSVs/Belege.csv": fixture("Belege.csv"),
+      "CSVs/Zahlungseingaenge.csv": strToU8(
+        [
+          "Buchung;Kundennummer;Rechnungsnummer;Belegnummer;Datum;Betrag",
+          "Zahlung zu R-0001;10001;R-0001;;2026-03-20;1190,00",
+          "Zahlung zu R-0002-1;10001;R-0002-1;;2026-04-02;-595,00",
+        ].join("\n"),
+      ),
+    });
+    await pk.startPapierkramExportImport("test-user", bytes, "papierkram-2026.zip");
+
+    const abgleich = await import("./umzug-abgleich.ts");
+    const year = (await abgleich.reconciliation()).years.find((y) => y.year === 2026)!;
+    expect(year.einnahmen).toMatchObject({ count: 1, net: 100_000, tax: 19_000 });
+    // Ist-Versteuerung: Die Zahlung der Stornorechnung im April mindert die Umsatzsteuer nicht
+    expect(year.vat.find((m) => m.month === "2026-03")).toMatchObject({ kz81: 100_000, tax81: 19_000 });
+    expect(year.vat.some((m) => m.month === "2026-04")).toBe(false);
+    expect(year.vat.reduce((sum, m) => sum + m.kz81, 0)).toBe(100_000);
+
+    const { vouchers } = await (await import("./umzug-umsatzsteuer.ts")).legacyVouchersForPeriod({
+      period: "2026",
+      direction: "einnahme",
+      search: "R-000",
+      withPayments: true,
+      limit: 50,
+    });
+    expect(vouchers.map((v) => [v.number, v.status]).sort()).toEqual([
+      ["R-0001", "paid"],
+      ["R-0002", "voided"],
+      ["R-0002-1", "voided"],
+    ]);
+  }, 30_000);
 });

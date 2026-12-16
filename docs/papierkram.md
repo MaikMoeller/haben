@@ -68,6 +68,7 @@ Trennzeichen `;`, Beträge deutsch (`1.234,56`), UTF-8.
 | Status bezahlt / `paid` | Zahlungsstand `balanced` |
 | `partially_paid` bzw. mehrere Zahlungszeilen | `partlyPaid`, offener Rest = \|Brutto\| − Summe \|Zahlungen\| |
 | Beleg `canceled` oder `deleted`, Rechnung „Storniert“ | Beleg `voided`, Zahlungsstand `cancelled`, nichts offen; Zahlung und Stornozeile bleiben am Beleg sichtbar. Unter „Offene Posten übernehmen“ steht er gesperrt mit „Original storniert“, auch ohne Zahlungszeilen und auch, wenn 0.18.0 ihn als offen importiert hat: [nichts zu tun](umzug.md#was-nicht-übernommen-wird). Ist er nach dem Stichtag ausgestellt, steht dort stattdessen „nach dem Stichtag ausgestellt“; auch dann ist nichts zu tun |
+| `Typ` „Stornorechnung“ | Wie das stornierte Original `voided` mit Zahlungsstand `cancelled`: Im [Abgleich je Jahr](umzug.md#schritt-5-abgleich-je-jahr) zählen beide nicht, die Einnahmen stimmen auch, wenn Original und Stornorechnung in verschiedenen Jahres-ZIPs liegen. Die Belegliste zeigt beide. Eine Gutschrift mit anderem `Typ` zählt weiter |
 | Privatanteil, Herkunftsort, Kategorie | Rohdaten / Bemerkung; **keine** Privatanteil-Buchung |
 
 Prüfe bei ausländischen Steuersätzen den Originalbeleg. Bei 1,37 € netto und 0,27 € USt. erkennt Haben wegen der Toleranz von einem Cent 19 %. Tatsächlich könnten es 20 % sein.

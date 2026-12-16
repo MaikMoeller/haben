@@ -9,13 +9,11 @@ const ZERO: Cents = 0;
 const ZERO_RATE: BasisPoints = 0;
 
 function absCents(value: Cents): Cents {
-  const amount: Cents = value < 0 ? -value : value;
-  return amount;
+  return value < 0 ? -value : value;
 }
 
 function negate(value: Cents): Cents {
-  const amount: Cents = -value;
-  return amount;
+  return -value;
 }
 
 /**
@@ -49,9 +47,21 @@ function isPaidStatus(key: string): boolean {
   return !key.includes("teil") && !key.includes("unbezahlt") && !key.includes("nicht bezahlt");
 }
 
-function invoiceDocumentStatus(status: string): string {
+/**
+ * Papierkram schreibt zu einer stornierten Rechnung eine Stornorechnung (Typ „Stornorechnung“, negativer Betrag, Status
+ * „Bezahlt“). Beide heben sich auf und zählen im Abgleich je Jahr nicht (#3022), wie bei FastBill und MOCO, wo Original
+ * und Storno beide `voided` sind. Erkannt wird sie am Typ, nicht an der Nummer: Der Export hat keine Spalte, die auf das
+ * Original verweist, und kein belegtes Nummernschema. Ein passendes Original im selben Export braucht es nicht: Liegt
+ * es in einem anderen Jahres-ZIP (#3019), ist es dort `Storniert`, also ebenfalls `voided`. Eine gewöhnliche Gutschrift
+ * hat einen anderen Typ und zählt weiter.
+ */
+function isCancellationInvoice(typ: string): boolean {
+  return typ.toLowerCase().includes("stornorechnung");
+}
+
+function invoiceDocumentStatus(status: string, typ: string): string {
   const key = status.toLowerCase();
-  if (key.includes("storn")) return "voided";
+  if (key.includes("storn") || isCancellationInvoice(typ)) return "voided";
   if (isPaidStatus(key)) return "paid";
   if (key.includes("entwurf")) return "draft";
   return "unknown";
@@ -133,7 +143,7 @@ export function mapInvoice(row: InvoiceCsvRow, paymentRows: PapierkramExportPaym
     dueDate: row.dueDate,
     serviceFrom: null,
     serviceTo: null,
-    status: invoiceDocumentStatus(row.status),
+    status: invoiceDocumentStatus(row.status, row.typ),
     contactLexofficeId: row.customerNumber || null,
     contactName: row.customer,
     currency: "EUR",
