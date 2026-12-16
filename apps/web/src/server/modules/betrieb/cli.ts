@@ -30,15 +30,13 @@ function argumente(): { befehl: string | undefined; json: boolean; loeschen: boo
       allowPositionals: true,
     });
     const befehl = positionals.length > 0 ? positionals.join(" ") : undefined;
-    if (befehl !== undefined && befehl !== "hilfe" && !Object.hasOwn(BEFEHLE, befehl)) return null;
-    if (values.json && !(befehl !== undefined && Object.hasOwn(BEFEHLE, befehl) && BEFEHLE[befehl].json)) return null;
-    if (values.loeschen && befehl !== "dateien-aufraeumen") return null;
-    return {
-      befehl,
-      json: values.json === true,
-      loeschen: values.loeschen === true,
-      hilfe: values.help === true || befehl === "hilfe",
-    };
+    const hilfe = values.help === true || befehl === "hilfe";
+    if (!hilfe) {
+      if (befehl !== undefined && !Object.hasOwn(BEFEHLE, befehl)) return null;
+      if (values.json && !(befehl !== undefined && BEFEHLE[befehl]?.json)) return null;
+      if (values.loeschen && befehl !== "dateien-aufraeumen") return null;
+    }
+    return { befehl, json: values.json === true, loeschen: values.loeschen === true, hilfe };
   } catch {
     return null;
   }
