@@ -31,7 +31,7 @@ Lieber von Hand? Entpacke das Paket auf dem Host nach `/opt/eric`, sodass `/opt/
 
 Ohne ERiC prüft und sendet Haben nur simuliert; die Oberfläche zeigt „Senden ist noch nicht eingerichtet“, und nichts geht an das Finanzamt.
 
-Ob ERiC lädt, zeigt `docker compose exec app haben eric pruefen` bzw. `podman exec haben-app haben eric pruefen`, etwa nach einem Update von Haben oder ERiC und nach dem Einbinden von Hand. Der Befehl braucht weder Zertifikat noch Netz und sendet nichts: ERiC prüft eine erfundene Voranmeldung und die Nachrichten des Postfachs. Er nennt Version und Pfad von ERiC, ob ERiC die Hersteller-ID annimmt, und je Prüfung den Code von ERiC; fehlt die Bibliothek, das Plugin der Voranmeldung oder die Hersteller-ID, nennt er genau das. Mit `--json` gibt er dasselbe für Skripte aus; der Exit-Code ist nur 0, wenn alles durchläuft.
+Ob ERiC lädt, zeigt `docker compose exec app haben eric pruefen` bzw. `podman exec haben-app haben eric pruefen`, etwa nach einem Update von Haben oder ERiC und nach dem Einbinden von Hand. Der Befehl braucht weder Zertifikat noch Netz und sendet nichts: ERiC prüft eine erfundene Voranmeldung und die Anfragen an das Postfach. Er nennt Version und Pfad von ERiC, ob ERiC die Hersteller-ID annimmt, und je Prüfung den Code von ERiC; fehlt die Bibliothek, das Plugin der Voranmeldung oder die Hersteller-ID, nennt er genau das. Mit `--json` gibt er dasselbe für Skripte aus; der Exit-Code ist nur 0, wenn alles durchläuft.
 
 ### ELSTER auf arm64
 
@@ -60,7 +60,7 @@ Das ist deutlich langsamer, rund 25 Sekunden je Aufruf statt einer. Für gelegen
     | Variable | `ERIC_WORKER_COMMAND=/opt/haben-x86_64/worker.sh` in `.env` | `ERIC_WORKER_COMMAND=/opt/haben-x86_64/worker.sh` in `haben.env` einkommentieren |
     | Neu starten | `docker compose up -d` | `systemctl --user daemon-reload && systemctl --user restart haben-app` |
 
-4. **ERiC laden** wie oben unter [ERiC einbinden](#eric-einbinden); mit `ERIC_WORKER_COMMAND` bietet Haben den Download auch auf arm64 an. Danach zeigt `haben eric pruefen`, ob ERiC unter QEMU lädt; ohne `ERIC_WORKER_COMMAND` bricht der Befehl auf arm64 mit dieser Meldung ab.
+4. **ERiC laden** wie oben unter [ERiC einbinden](#eric-einbinden); mit `ERIC_WORKER_COMMAND` bietet Haben den Download auch auf arm64 an. Danach zeigt `haben eric pruefen`, ob ERiC unter QEMU lädt; ohne `ERIC_WORKER_COMMAND` endet er auf arm64 mit „ERiC gibt es nur für Linux x86_64: auf arm64 ERIC_WORKER_COMMAND setzen“.
 
 Ausprobiert sind so bisher Prüfen und Postfach mit echtem ERiC. **Eine echte Übermittlung an ELSTER unter QEMU hat noch niemand getestet.** Der Weg ist derselbe wie beim Prüfen, nur mit Zertifikat und Netz. Prüfe deine erste Meldung danach im ELSTER-Portal.
 
