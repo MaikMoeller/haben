@@ -200,7 +200,7 @@ describe.skipIf(!testDatabaseUrl)("Kontakte bei der Übernahme offener Rechnunge
         d.body::jsonb -> 'buyer' as buyer, d.body::jsonb ->> 'pdf_sha256' as pdf, d.body::jsonb -> 'gross' as gross
         from seals s join seal_documents d on d.seal_id = s.id where s.table_name = 'invoices' and s.row_id = ${invoice!.id}`;
       expect(siegel).toEqual({
-        format: 1,
+        format: 2,
         gueltig: true,
         buyer: { name: adresse.name, strasse: adresse.street, plz: adresse.zip, ort: adresse.city, land: adresse.countryCode },
         pdf: pdfSha256,
