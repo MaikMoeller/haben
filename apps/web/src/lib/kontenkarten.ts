@@ -11,7 +11,7 @@ export const VERALTET_TAGE = 7;
 const DRINGEND_TAGE = 7;
 
 /**
- * Ein Zugang, der ein Konto abruft: FinTS, Enable Banking, Stripe, PayPal, App Store, Google Play. Heute aus den Tabellen je Weg zusammengestellt;
+ * Ein Zugang, der ein Konto abruft: FinTS, Enable Banking, Stripe, PayPal, App Store, Google Play, Etsy Payments, Amazon. Heute aus den Tabellen je Weg zusammengestellt;
  * eine gemeinsame Tabelle der Verbindungen (#1729) liefert später dieselben Felder.
  */
 export type KontoZugang = {
@@ -31,9 +31,15 @@ export type KontoZugang = {
   abgelaufen?: boolean;
   /** Ende der Zustimmung, nur wenn es bald kommt (Enable Banking) */
   laeuftAbAm?: string | Date | null;
+  /** Ab so vielen Tagen ohne Stand heißt das Konto „Veraltet“; ohne Angabe `VERALTET_TAGE`. Etsy und Amazon: Rhythmus plus sieben Tage (#3138) */
+  veraltetNachTagen?: number;
 };
 
-/** `store`: App Store oder Google Play (#2900); `verbindungId` ist der Store, einen Abruf am Konto gibt es nicht, nur die Store-Verbindung */
+/**
+ * `store`: eine Verbindung, die ihre Berichte selbst abruft und unter Einstellungen › Bank in einem eigenen Abschnitt steht: App Store
+ * und Google Play (#2900), Etsy Payments und Amazon (#3138). `verbindungId` ist der Store bzw. `etsy` oder `amazon`; einen Abruf am
+ * Konto gibt es nicht, nur die Verbindung.
+ */
 export type ZugangArt = "enablebanking" | "fints" | "psp" | "store";
 
 export type KontoEingabe = {
@@ -122,7 +128,7 @@ export function kartenStatus(zugang: KontoZugang | undefined, konflikte: number,
     const detail = tage === 0 ? "heute" : `in ${tage} ${tage === 1 ? "Tag" : "Tagen"}`;
     return { text: "Läuft ab", tone: "warn", emphasis: tage <= DRINGEND_TAGE ? "urgent" : "notice", detail };
   }
-  if (letzterStand && -daysUntil(letzterStand, jetzt) > VERALTET_TAGE)
+  if (letzterStand && -daysUntil(letzterStand, jetzt) > (zugang?.veraltetNachTagen ?? VERALTET_TAGE))
     return { text: "Veraltet", tone: "warn", emphasis: "notice", detail: formatDayMonth(letzterStand) };
   return null;
 }

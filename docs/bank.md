@@ -15,15 +15,15 @@ Die Zuordnung beginnt mit dem passenden Rechnungsvorschlag, sonst mit der Auswah
 
 ## Konten und Verbindungen
 
-Oben stehen alle Konten als Karten mit Name, Saldo, offenen Umsätzen und woher der letzte Stand kommt („FinTS · heute 06:00“). Ein Zahlungsdienstleister ohne [Anfangsbestand](bank-zahlungsdienstleister.md) zeigt „Summe seit …“, ein Bankkonto ohne Salden im Auszug erst mit [Anfangsbestand](bank-von-hand.md#anfangsbestand) einen Saldo. Bei einem Problem zeigt die Karte den Status. Über der Liste steht, was du tun kannst. Ist Google Play oder der App Store verbunden, kommst du bei einem fehlgeschlagenen oder veralteten Abruf mit **Zur Store-Verbindung** direkt zu den Einstellungen.
+Oben stehen alle Konten als Karten mit Name, Saldo, offenen Umsätzen und woher der letzte Stand kommt („FinTS · heute 06:00“). Ein Zahlungsdienstleister ohne [Anfangsbestand](bank-zahlungsdienstleister.md) zeigt „Summe seit …“, ein Bankkonto ohne Salden im Auszug erst mit [Anfangsbestand](bank-von-hand.md#anfangsbestand) einen Saldo. Bei einem Problem zeigt die Karte den Status. Über der Liste steht, was du tun kannst. Ist Google Play, der App Store, Etsy oder Amazon verbunden, kommst du bei einem fehlgeschlagenen oder veralteten Abruf mit **Zur Store-Verbindung** bzw. **Zur Verbindung** direkt zu den Einstellungen.
 
 | Status | Wann |
 | --- | --- |
-| Fehlgeschlagen | Der letzte Abruf über FinTS, Enable Banking, Stripe, PayPal, Google Play oder den App Store ist fehlgeschlagen. |
+| Fehlgeschlagen | Der letzte Abruf über FinTS, Enable Banking, Stripe, PayPal, Google Play, den App Store, Etsy oder Amazon ist fehlgeschlagen. |
 | Abgelaufen, Läuft ab | Die Zustimmung bei der Bank ist abgelaufen oder läuft in den nächsten 14 Tagen ab, ab 7 Tagen vorher hervorgehoben. |
 | Freigabe nötig | Die Bank wartet bei FinTS auf eine TAN oder Freigabe in der App. |
 | Konflikt | Der Abruf hat [Konflikte](#konflikt-klären), die auf deine Entscheidung warten. |
-| Veraltet | Seit mehr als sieben Tagen gab es weder einen Import noch einen erfolgreichen Abruf. Bei [Google Play und dem App Store](bank-zahlungsdienstleister.md#google-play-und-app-store) zählt auch ein erfolgreicher Abruf ohne neuen Monatsbericht. |
+| Veraltet | Seit mehr als sieben Tagen gab es weder einen Import noch einen erfolgreichen Abruf. Bei [Google Play und dem App Store](bank-zahlungsdienstleister.md#google-play-und-app-store) zählt auch ein erfolgreicher Abruf ohne neuen Monatsbericht. Bei [Etsy](bank-zahlungsdienstleister.md#etsy-zahlungsverlauf-über-die-api) und [Amazon](bank-zahlungsdienstleister.md#amazon-abrechnungen-über-die-sp-api) gilt dasselbe, aber erst nach dem gewählten Abrufrhythmus plus sieben Tage. Ein ausgeschalteter Amazon-Zeitplan zählt nicht als Abruf. |
 
 ### Verbindungen
 
@@ -36,7 +36,7 @@ Banken und Zahlungsdienstleister stehen in Tabellen mit Konto, Abruf, offenen Um
 
 ## Automatischer Abruf
 
-Unter **Verbindungen** öffnet **Konten hinzufügen** ein Menü: **Bank hinzufügen**, **Zahlungsdienstleister hinzufügen** ([geführte Einrichtung](bank-zahlungsdienstleister.md), für jeden Anbieter, mit API oder Exportdatei) und **Konto ohne Abruf anlegen** (ein Bankkonto mit IBAN). **Datei importieren** findest du am ausgewählten Konto ohne automatischen Abruf und auch bei verbundenem App Store oder Google Play. **Bank hinzufügen** fragt **Wie verbinden?**:
+Unter **Verbindungen** öffnet **Konten hinzufügen** ein Menü: **Bank hinzufügen**, **Zahlungsdienstleister hinzufügen** ([geführte Einrichtung](bank-zahlungsdienstleister.md), für jeden Anbieter, mit API oder Exportdatei) und **Konto ohne Abruf anlegen** (ein Bankkonto mit IBAN). **Datei importieren** findest du am ausgewählten Konto ohne automatischen Abruf und auch bei verbundenem App Store, Google Play, Etsy oder Amazon. **Bank hinzufügen** fragt **Wie verbinden?**:
 
 - **Online-Banking über Enable Banking (PSD2):** für die meisten Banken in Europa; braucht den Zugang zu Enable Banking unter **Einstellungen › Bank** ([Anbindungen](installation-anbindungen.md#kontoabruf-enable-banking)).
 - **FinTS (PIN/TAN):** vor allem für Sparkassen, Volks- und Raiffeisenbanken; im offiziellen Image ohne Einrichtung, siehe [FinTS und Vivid](#fints-und-vivid).

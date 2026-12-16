@@ -23,7 +23,7 @@ import { getEtsySettings } from "../../server/functions/etsy.ts";
 import { getStoreConnections } from "../../server/functions/stores.ts";
 import { getVividSettings } from "../../server/functions/vivid.ts";
 import bankStyles from "../../styles/bank.css?url";
-import { STORE_VERBINDUNG, useKontoAbruf } from "./-bank-abruf.tsx";
+import { useKontoAbruf, verbindungsZiel } from "./-bank-abruf.tsx";
 import { KontoVerbindenKopf, NameUndZweckDialog, useDateiImport } from "./-bank-konto.tsx";
 import type { VerbindenDialog } from "./-bank-verbinden.tsx";
 import { VerbindungsGruppe, type Zeile, zeilenDerGruppe, zeilenMenue } from "./-verbindungen-zeilen.tsx";
@@ -100,7 +100,7 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
   // Der Name öffnet, was die Verbindung einrichtet: Zugang und Zeitraum, bei einem Store (#2900) dessen Abschnitt weiter unten,
   // ohne Verbindung Name und Zweck
   const onName = (zeile: Zeile) => {
-    if (zeile.zugang?.art === "store") void navigate(STORE_VERBINDUNG);
+    if (zeile.zugang?.art === "store") void navigate(verbindungsZiel(zeile.zugang.verbindungId));
     else if (zeile.zugang && zeile.zugang.art !== "enablebanking") abruf.zugangAendern(zeile.zugang);
     else if (zeile.kontoId) setDialog({ art: "name", id: zeile.kontoId });
   };
@@ -257,6 +257,12 @@ function StoresUndMarktplaetze({
   useEffect(() => {
     if (anker === "etsy" || anker === "stores" || anker === "amazon") setOffen((o) => ({ ...o, [anker]: true }));
   }, [anker]);
+  // Beim Zuklappen entfernt Haben den Anker des Abschnitts: Beim nächsten Klick auf „Zur Store-Verbindung“ bzw. „Zur Verbindung“ muss
+  // er sich wieder ändern, sonst bliebe der Abschnitt zu. Ohne Verbindung hält er die Ersteinrichtung samt Eingaben sichtbar.
+  const zuklappen = (id: "stores" | "etsy" | "amazon", verbunden: boolean) => (neu: boolean) => {
+    setOffen((o) => ({ ...o, [id]: neu }));
+    if (!neu && anker === id && verbunden) void navigate({ to: ".", search: true, hash: "", replace: true, resetScroll: false });
+  };
   const storesKurz = [
     `Google Play ${store("googleplay") ? "verbunden" : "nicht verbunden"}`,
     `App Store ${store("appstore") ? "verbunden" : "nicht verbunden"}`,
@@ -270,12 +276,7 @@ function StoresUndMarktplaetze({
           titel="Google Play und App Store"
           kurz={storesKurz}
           offen={offen.stores}
-          onOffen={(neu) => {
-            setOffen((o) => ({ ...o, stores: neu }));
-            // Beim nächsten Klick muss sich der Anker wieder ändern. Ohne Verbindung hält er die Ersteinrichtung samt Eingaben sichtbar.
-            if (!neu && anker === "stores" && stores.connections.length > 0)
-              void navigate({ to: ".", search: true, hash: "", replace: true, resetScroll: false });
-          }}
+          onOffen={zuklappen("stores", stores.connections.length > 0)}
         >
           <StoreReportsCard connections={stores.connections} contacts={stores.contacts} />
         </EinklappAbschnitt>
@@ -286,7 +287,7 @@ function StoresUndMarktplaetze({
           titel="Etsy Payments"
           kurz={etsy.connected ? `verbunden mit ${etsy.shopName || "dem Shop"}` : "nicht verbunden"}
           offen={offen.etsy}
-          onOffen={(neu) => setOffen((o) => ({ ...o, etsy: neu }))}
+          onOffen={zuklappen("etsy", etsy.configured)}
         >
           <EtsyPaymentsCard data={etsy} />
         </EinklappAbschnitt>
@@ -297,7 +298,7 @@ function StoresUndMarktplaetze({
           titel="Amazon-Abrechnungen"
           kurz={amazon.configured ? `verbunden (Client-ID …${amazon.keyHint})` : "nicht verbunden"}
           offen={offen.amazon}
-          onOffen={(neu) => setOffen((o) => ({ ...o, amazon: neu }))}
+          onOffen={zuklappen("amazon", amazon.configured)}
         >
           <AmazonSpApiCard data={amazon} abruf={abruf} meldungen={meldungen} onCloseMeldungen={onCloseMeldungen} />
         </EinklappAbschnitt>

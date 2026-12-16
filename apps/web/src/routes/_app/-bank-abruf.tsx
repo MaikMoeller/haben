@@ -6,7 +6,7 @@ import { usePspAbruf } from "../../components/ZahlungsdienstleisterAbruf.tsx";
 import { quelleZuAnbieter } from "../../lib/import-quelle.ts";
 import type { Kontokarte } from "../../lib/kontenkarten.ts";
 import { abrufZugang } from "../../lib/kontenkarten-store.ts";
-import { hinweisText, type Loesung, loesungFuer, sammelHinweis } from "../../lib/verbindungen.ts";
+import { hinweisText, type Loesung, loesungFuer, sammelHinweis, verbindungsAnker } from "../../lib/verbindungen.ts";
 import type { Data } from "./-bank-daten.ts";
 import type { VonHandAktion } from "./-bank-kartenleiste.tsx";
 import { useEnableBankingAbruf } from "./-bank-verbindung.tsx";
@@ -79,8 +79,11 @@ export function AbrufStand({
 
 export type Zugang = NonNullable<Kontokarte["zugang"]>;
 
-/** Wohin der Knopf bei einem Store führt (#2900): die eingeklappte Verbindung von App Store und Google Play unter Einstellungen › Bank */
-export const STORE_VERBINDUNG = { to: "/einstellungen", search: { bereich: "bank" }, hash: "stores" } as const;
+/**
+ * Wohin der Knopf bei einem Zugang der Art „store“ führt (#2900, #3138): der eingeklappte Abschnitt der Verbindung unter
+ * Einstellungen › Bank, bei App Store und Google Play der der Stores, sonst der von Etsy bzw. Amazon
+ */
+export const verbindungsZiel = (verbindungId: string) => ({ to: "/einstellungen", search: { bereich: "bank" }, hash: verbindungsAnker(verbindungId) }) as const;
 
 type AbrufDaten = Pick<Data, "sync" | "fints" | "zahlungsdienstleister">;
 
@@ -202,7 +205,7 @@ export function konflikteVon(data: Pick<Data, "sync">, kontoId: string) {
 
 /**
  * Knopf, der den Status eines Kontos löst; null ohne Status. „Klären“ öffnet den Dialog des Konflikts, „Datei importieren“
- * die Dateiauswahl für dieses Konto, „Zur Store-Verbindung“ die Verbindung von App Store oder Google Play (#2900)
+ * die Dateiauswahl für dieses Konto, „Zur Store-Verbindung“ bzw. „Zur Verbindung“ die von App Store, Google Play, Etsy oder Amazon (#2900, #3138)
  */
 export function LoesungKnopf({
   karte,
@@ -232,7 +235,7 @@ export function LoesungKnopf({
   }
   const z = karte.zugang;
   const onClick = () => {
-    if (loesung.art === "store") void navigate(STORE_VERBINDUNG);
+    if (loesung.art === "store" && z) void navigate(verbindungsZiel(z.verbindungId));
     else if (loesung.art === "datei" || !z) dateiFuer?.(karte.id);
     else if (loesung.art === "abrufen") void abruf.abrufen(z);
     else if (loesung.art === "waehlen") abruf.kontenWaehlen(z);

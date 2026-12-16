@@ -66,10 +66,10 @@ function weg(data: Seite, karte: Kontokarte, iban: string | null, provider: stri
   if (eb) return { kennung: kennungAus(eb.aspspName, "Abruf", kurz), abruf: `${karte.quelle}${stichtagText(data.sync.stichtage, karte.id)}` };
   if (fints) return { kennung: kennungAus(fints.bankName, "FinTS", kurz), abruf: karte.quelle };
   const anbieter = provider ? (PAYMENT_PROVIDERS[provider as keyof typeof PAYMENT_PROVIDERS]?.label ?? provider) : null;
-  // App Store und Google Play holen ihre Berichte selbst; die Verbindung steht unter „Stores und Marktplätze“ (#2900)
-  if (z?.art === "store") return { kennung: kennungAus(anbieter, "Abruf"), abruf: karte.quelle };
   // Amazon ruft seit #1947 über die SP-API ab; die Dateien bleiben für Zeiträume davor
   if (provider === "amazon" && data.amazon.configured) return { kennung: kennungAus(anbieter, "API", kurz), abruf: karte.quelle };
+  // App Store, Google Play und Etsy holen ihre Berichte selbst; die Verbindung steht unter „Stores und Marktplätze“ (#2900, #3138)
+  if (z?.art === "store") return { kennung: kennungAus(anbieter, "Abruf"), abruf: karte.quelle };
   return { kennung: kennungAus(anbieter, "Datei", kurz), abruf: karte.quelle };
 }
 

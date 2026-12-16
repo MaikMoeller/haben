@@ -274,8 +274,8 @@ export function kartenAktionen(
     nameUndZweck: (id: string) => void;
     vonHand: VonHandAktion;
     zuVerbindungen: () => void;
-    /** Zur Verbindung von App Store oder Google Play (#2900) */
-    zuStore: () => void;
+    /** Zur Verbindung von App Store, Google Play, Etsy oder Amazon (#2900, #3138) */
+    zuStore: (verbindungId: string) => void;
     hatVerbindungen: boolean;
     /** „Amazon Datenabruf“ an den Amazon-Karten, sobald der Zugang eingerichtet ist (#1947) */
     amazon: { konten: Set<string>; starten: (wo: "abschnitt" | "seite") => void; laeuft: boolean } | null;
@@ -287,9 +287,9 @@ export function kartenAktionen(
       ...(hatVerbindungen ? [{ key: "abrufen", label: "Alle abrufen", disabled: abruf.beschaeftigt, onSelect: () => void abruf.alleAbrufen() }] : []),
       { ...alle, trenner: hatVerbindungen },
     ];
-  // Ein Store ruft seine Berichte selbst ab: am Konto nur Dateien, die Verbindung steht in den Einstellungen
+  // Ein Store, Etsy und Amazon rufen selbst ab: am Konto nur Dateien, die Verbindung steht in den Einstellungen
   const z = abrufZugang(karte.zugang);
-  const store = karte.zugang?.art === "store";
+  const store = karte.zugang?.art === "store" ? karte.zugang : null;
   const amazonKarte = amazon?.konten.has(karte.id) ?? false;
   return [
     ...(amazonKarte && amazon ? [amazonMenuePunkt(amazon)] : []),
@@ -299,7 +299,7 @@ export function kartenAktionen(
     ...(vonHand.konten.has(karte.id) ? [{ key: "von-hand", label: "Umsatz eintragen …", onSelect: () => vonHand.eintragen(karte.id) }] : []),
     { key: "name", label: "Name und Zweck …", onSelect: () => nameUndZweck(karte.id) },
     ...(z ? [{ key: "zugang", label: "Verbindung bearbeiten", onSelect: () => (z.art === "enablebanking" ? zuVerbindungen() : abruf.zugangAendern(z)) }] : []),
-    ...(store ? [{ key: "zugang", label: "Verbindung bearbeiten", onSelect: zuStore }] : []),
+    ...(store ? [{ key: "zugang", label: "Verbindung bearbeiten", onSelect: () => zuStore(store.verbindungId) }] : []),
     alle,
   ];
 }
