@@ -37,17 +37,35 @@ export function EuerCard({ euer, versteuerung }: { euer: Data["euer"]; versteuer
             <th scope="row">{euer.gewinn >= 0 ? "Gewinn" : "Verlust"}</th>
             <td className="num">{formatEuro(euer.gewinn)}</td>
           </tr>
-          {euer.gewerbesteuerNichtAbziehbar !== 0 && (
-            <tr>
-              <th scope="row" className="muted">
-                Nachrichtlich: Gewerbesteuer und Nebenleistungen darauf, Hinterziehungszinsen; keine Betriebsausgaben (§ 4 Abs. 5b, Abs. 5 Satz 1 Nr. 8a EStG)
-              </th>
-              <td className="num muted">{formatEuro(euer.gewerbesteuerNichtAbziehbar)}</td>
-            </tr>
-          )}
+          {/* Wie in der CSV (euer.ts): Bewirtung, Geschenke, Gewerbesteuer; keine Betriebsausgaben, die Summen bleiben */}
+          <NachrichtlichZeile
+            label="Nachrichtlich: Nicht abziehbare Bewirtungsaufwendungen (30 %) (§ 4 Abs. 5 Satz 1 Nr. 2 EStG)"
+            betrag={euer.bewirtungNichtAbziehbar}
+          />
+          <NachrichtlichZeile
+            label="Nachrichtlich: Nicht abziehbare Geschenke (über 50 € je Empfänger und Jahr) (§ 4 Abs. 5 Satz 1 Nr. 1 EStG)"
+            betrag={euer.geschenkeNichtAbziehbar}
+          />
+          <NachrichtlichZeile
+            label="Nachrichtlich: Gewerbesteuer und Nebenleistungen darauf, Hinterziehungszinsen; keine Betriebsausgaben (§ 4 Abs. 5b, Abs. 5 Satz 1 Nr. 8a EStG)"
+            betrag={euer.gewerbesteuerNichtAbziehbar}
+          />
         </tbody>
       </ScrollTable>
     </section>
+  );
+}
+
+/** Zeile unter dem Ergebnis, die nur nachrichtlich nennt, was keine Betriebsausgabe ist; ohne Betrag keine Zeile */
+function NachrichtlichZeile({ label, betrag }: { label: string; betrag: number }) {
+  if (betrag === 0) return null;
+  return (
+    <tr>
+      <th scope="row" className="muted">
+        {label}
+      </th>
+      <td className="num muted">{formatEuro(betrag)}</td>
+    </tr>
   );
 }
 
