@@ -3592,6 +3592,13 @@
       "when": 1797440796741,
       "tag": "0512_dauerbeleg_vertragsbeginn",
       "breakpoints": true
+    },
+    {
+      "idx": 513,
+      "version": "7",
+      "when": 1797485414918,
+      "tag": "0513_ansprechpartner_anrede",
+      "breakpoints": true
     }
   ]
 }

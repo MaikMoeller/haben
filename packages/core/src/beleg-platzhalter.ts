@@ -5,6 +5,17 @@
 
 import { pickPlaceholders, type PlaceholderCatalog } from "./placeholders.ts";
 
+/** Anrede, wenn keine Person gewählt ist oder keine Anrede hinterlegt hat (#3129): neutral, nicht aus dem Namen abgeleitet */
+export const ANREDE_STANDARD = "Guten Tag";
+
+/**
+ * Die Anrede für {anrede} (#3129): was an der Person am Beleg hinterlegt ist, sonst ANREDE_STANDARD. Der Name zählt nie;
+ * „Frau“ oder „Herr“ im Namen sagen nichts über die gewünschte Anrede. Editor und Server setzen denselben Wert ein.
+ */
+export function anredeVon(ansprechpartner: { readonly name?: string; readonly anrede?: string } | null | undefined): string {
+  return ansprechpartner?.anrede?.trim() || ANREDE_STANDARD;
+}
+
 /** Platzhalter für die Oberfläche (PlaceholderField), in der Reihenfolge der Anzeige */
 export const BELEG_PLATZHALTER = {
   art: { label: "Art des Belegs", group: "Beleg", description: "Rechnung, Schlussrechnung …, Angebot" },
@@ -16,6 +27,11 @@ export const BELEG_PLATZHALTER = {
   leistungszeitraum: { label: "Leistungszeitraum", group: "Beleg", description: "oder Leistungsdatum, leer ohne Angabe" },
   kunde: { label: "Name des Kunden", group: "Kunde und Firma" },
   ansprechpartner: { label: "Ansprechpartner beim Kunden", group: "Kunde und Firma", description: "leer ohne gewählte Person" },
+  anrede: {
+    label: "Persönliche Anrede",
+    group: "Kunde und Firma",
+    description: `etwa „Sehr geehrte Frau Muster“; ohne Angabe „${ANREDE_STANDARD}“`,
+  },
   firma: { label: "Dein Firmenname", group: "Kunde und Firma" },
   // Das Zahlungskonto des Belegs (#1888), ohne Auswahl der Standard aus den Firmendaten (rechnungen/beleg-platzhalter.ts, doc.seller)
   iban: { label: "IBAN", group: "Bankverbindung", description: "des gewählten Zahlungskontos, sonst aus den Firmendaten" },

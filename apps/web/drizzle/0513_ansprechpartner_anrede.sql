@@ -1,0 +1,1 @@
+ALTER TABLE "contact_persons" ADD COLUMN "anrede" text DEFAULT '' NOT NULL;

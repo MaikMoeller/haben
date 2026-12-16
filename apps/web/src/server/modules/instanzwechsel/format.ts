@@ -42,4 +42,6 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // 21: Die Anrede der Mahnung steht in der Einleitung (#355). Die Standard-Einleitungen der Mahnstufen aus einer älteren
 // Datei bekommen sie vorangestellt (textbausteineUebernehmen in stammdaten/uebernahme.ts).
 // 22: Eigene Seiten mit Position und drei Zielen (#3242). Bis Version 21 stand nur openInNewTab in der Datei.
-export const SETTINGS_EXPORT_VERSION = 22;
+// 23: Anrede am Ansprechpartner (#3129). Eine ältere Datei hat keine; ihre Ansprechpartner bekommen eine leere
+// (contactPersonInputSchema in stammdaten/contact-persons.ts, im Text des Belegs gilt dann „Guten Tag“).
+export const SETTINGS_EXPORT_VERSION = 23;

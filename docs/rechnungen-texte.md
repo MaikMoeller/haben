@@ -106,10 +106,11 @@ So setzt du einen ein:
 | `{gueltig}` | gültig bis (nur Angebot) | Belegtext, E-Mail |
 | `{kunde}`, `{firma}` | Name des Kunden, dein Firmenname | Belegtext, E-Mail |
 | `{ansprechpartner}` | Name des am Beleg gewählten Ansprechpartners beim Kunden. Mahnungen übernehmen ihn aus der Rechnung. Ohne Auswahl bleibt der Wert leer. | Belegtext, Mahnung, E-Mail |
+| `{anrede}` | Persönliche Anrede der am Beleg gewählten Person, so wie du sie am [Ansprechpartner](kontakte.md#ansprechpartner) eingetragen hast, etwa „Sehr geehrte Frau Muster“. Ohne gewählte Person oder ohne eingetragene Anrede steht „Guten Tag“; Haben leitet sie nie aus dem Namen ab. | Belegtext |
 | `{leistungszeitraum}` | Leistungszeitraum oder Leistungsdatum | Belegtext |
 | `{iban}`, `{bic}` | IBAN und BIC des [Zahlungskontos](rechnungen-zahlung.md#zahlungskonto) der Rechnung | Belegtext |
 | `{zahlbar}` | „, zahlbar bis zum …“ samt Skontofristen bei Rechnungen mit positivem Betrag und Zahlungsart Überweisung; bei Lastschrift und „Bereits bezahlt“ leer | E-Mail |
 | `{absender}` | Name der Person, die das Versandformular öffnet. Bei automatischem Versand, ohne Namen oder mit einer E-Mail-Adresse als Namen bleibt der Wert leer. | E-Mail |
 | `{stufe}`, `{frist}` | Mahnstufe und neue Zahlungsfrist (nur Mahnungen) | E-Mail |
 
-Beispiel: „Bitte überweisen Sie {betrag} bis zum {faellig} auf das Konto {iban}.“ Kopien und die Rechnung aus einem Angebot übernehmen die Platzhalter, nicht die Werte. [Wiederkehrende Rechnungen](rechnungen.md#wiederkehrende-rechnungen) haben zusätzlich eigene. Im Zahlungssatz aus den [Firmendaten](einrichtung.md#firmendaten) gelten die Platzhalter für den Belegtext.
+Beispiel: „Bitte überweisen Sie {betrag} bis zum {faellig} auf das Konto {iban}.“ Mit `{anrede}, vielen Dank für Ihren Auftrag.` beginnt die Einleitung für Frau Muster mit „Sehr geehrte Frau Muster, vielen Dank für Ihren Auftrag.“ Wechselst du im Entwurf den Ansprechpartner, wechselt die Anrede mit; in wiederkehrenden Rechnungen steht immer „Guten Tag“. Kopien und die Rechnung aus einem Angebot übernehmen die Platzhalter, nicht die Werte. [Wiederkehrende Rechnungen](rechnungen.md#wiederkehrende-rechnungen) haben zusätzlich eigene. Im Zahlungssatz aus den [Firmendaten](einrichtung.md#firmendaten) gelten die Platzhalter für den Belegtext.

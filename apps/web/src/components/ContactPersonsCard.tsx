@@ -1,16 +1,16 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useState } from "react";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 import { useAction } from "../lib/use-action.ts";
 import { saveContactPerson, setContactPersonActiveFn } from "../server/functions/contact-persons.ts";
 import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Tag } from "./Status.tsx";
-import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 /**
- * Ansprechpartner eines Kontakts (#424): Name, E-Mail, Telefon und Funktion. Im Entwurf von Rechnung und Angebot wählbar;
- * im PDF steht „z. Hd. <Name>“, in der E-Rechnung der Name als BT-56. Eine Person wird deaktiviert statt gelöscht: Sie
+ * Ansprechpartner eines Kontakts (#424): Name, Anrede, E-Mail, Telefon und Funktion. Im Entwurf von Rechnung und Angebot wählbar;
+ * im PDF steht „z. Hd. <Name>“, in der E-Rechnung der Name als BT-56. Die Anrede setzt nur {anrede} im Text des Belegs ein (#3129). Eine Person wird deaktiviert statt gelöscht: Sie
  * kann an Entwürfen und an festgeschriebenen Belegen hängen.
  */
 
@@ -20,6 +20,7 @@ export type ContactPersonRow = {
   email: string;
   telefon: string;
   funktion: string;
+  anrede: string;
   deactivatedAt: string | null;
 };
 
@@ -44,7 +45,7 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
           data: {
             contactId,
             ...(target && target !== "neu" ? { id: target.id } : {}),
-            person: { name: text("name"), email: text("email"), telefon: text("telefon"), funktion: text("funktion") },
+            person: { name: text("name"), anrede: text("anrede"), email: text("email"), telefon: text("telefon"), funktion: text("funktion") },
           },
         });
         await router.invalidate();
@@ -116,6 +117,9 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
         >
           <Field label="Name">
             {(control) => <input {...control} name="name" required maxLength={100} defaultValue={editing === "neu" ? "" : editing.name} autoFocus />}
+          </Field>
+          <Field label="Anrede" hint="Für {anrede} in Rechnung und Angebot, etwa „Sehr geehrte Frau Muster“. Leer steht dort „Guten Tag“.">
+            {(control) => <input {...control} name="anrede" maxLength={100} defaultValue={editing === "neu" ? "" : editing.anrede} />}
           </Field>
           <div className="form-row cols-2">
             <Field label="E-Mail">

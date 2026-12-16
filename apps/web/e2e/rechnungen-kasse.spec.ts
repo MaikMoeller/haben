@@ -16,7 +16,7 @@ import {
   rechnungFestschreiben,
 } from "./einrichtung.ts";
 import { abzugEinspielen } from "./abzug.ts";
-import { editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
+import { belegTextFeld, editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { pickOption } from "./pick-option.ts";
 import { gehe, warteAufSeite } from "./warten.ts";
@@ -685,6 +685,70 @@ test("Ansprechpartner: der einzige aktive ist in Rechnung und Angebot gleich gew
   await go("/angebote/neu");
   await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
   await expect(page.getByRole("combobox", { name: "Ansprechpartner" })).toHaveText("Keiner");
+});
+
+test("Anrede: {anrede} folgt dem gewählten Ansprechpartner in Vorschau und Menü und steht nach dem Festschreiben in der Rechnung (#3129)", async () => {
+  await go("/kontakte");
+  await go(
+    (await page
+      .getByRole("link", { name: /Alpenblick Media AG/ })
+      .first()
+      .getAttribute("href"))!,
+  );
+  const karte = page.getByRole("region", { name: "Ansprechpartner" });
+  const neu = karte.getByRole("form", { name: "Neuer Ansprechpartner" });
+  for (const [name, anrede] of [
+    ["Lena Sommer", "Sehr geehrte Frau Sommer"],
+    ["Jonas Winter", ""],
+  ] as const) {
+    await karte.getByRole("button", { name: "Ansprechpartner hinzufügen" }).click();
+    await neu.getByLabel("Name").fill(name);
+    if (anrede) await neu.getByLabel("Anrede").fill(anrede);
+    await neu.getByRole("button", { name: "Speichern" }).click();
+    await expect(neu).toHaveCount(0);
+  }
+
+  await go("/rechnungen/neu");
+  await kundeWaehlen(page, "Alpenblick Media AG · München");
+  const person = page.getByRole("combobox", { name: "Ansprechpartner" });
+  // Zwei aktive Personen: Haben wählt keine, dann gilt „Guten Tag“
+  await expect(person).toHaveText("Keiner");
+  const kopf = await belegTextFeld(page, "Kopftext");
+  await kopf.fill("{anrede}, vielen Dank für Ihren Auftrag.");
+  const vorschau = page.getByLabel("Vorschau der Rechnung");
+  await expect(vorschau).toContainText("Guten Tag, vielen Dank für Ihren Auftrag.");
+
+  // Wechsel der Person: Die Anrede folgt der Auswahl, auch im Menü der Platzhalter
+  await pickOption(person, "Lena Sommer");
+  await expect(vorschau).toContainText("Sehr geehrte Frau Sommer, vielen Dank für Ihren Auftrag.");
+  const knopf = "Platzhalter für Kopftext über den Positionen";
+  await page.getByRole("button", { name: knopf }).click();
+  await page
+    .getByRole("menu", { name: knopf })
+    .getByRole("menuitem", { name: /^Kunde und Firma/ })
+    .click();
+  await expect(page.getByRole("menuitem", { name: /^\{anrede\}/ })).toContainText("Sehr geehrte Frau Sommer");
+  await page.keyboard.press("Escape");
+  await pickOption(person, "Jonas Winter");
+  await expect(vorschau).toContainText("Guten Tag, vielen Dank für Ihren Auftrag.");
+  await pickOption(person, "Lena Sommer");
+  await expect(vorschau).toContainText("Sehr geehrte Frau Sommer, vielen Dank für Ihren Auftrag.");
+
+  // Festschreiben setzt den Wert in die Rechnung (hier die XML der E-Rechnung); der Platzhalter steht dort nicht mehr
+  await bezeichnungFeld(page, 1).fill("Wartung");
+  await page.getByLabel("Menge Position 1").fill("1");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("300");
+  await page.getByRole("button", { name: "Speichern", exact: true }).first().click();
+  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  await expect(page.getByRole("combobox", { name: "Ansprechpartner" })).toHaveText("Lena Sommer");
+  await page.getByRole("button", { name: "Festschreiben" }).first().click();
+  await bestaetigen(page, "Festschreiben");
+  await expect(page.getByText(/Festgeschrieben/).first()).toBeVisible({ timeout: 30_000 });
+  const id = /rechnungen\/([0-9a-f-]{36})/.exec(page.url())![1];
+  const xml = await (await page.request.get(`/api/rechnung/${id}/xml`)).text();
+  expect(xml).toContain("Sehr geehrte Frau Sommer, vielen Dank für Ihren Auftrag.");
+  expect(xml).not.toContain("{anrede}");
 });
 
 test("Rechnungsdatum vor der letzten festgeschriebenen Rechnung: Warnung beim Festschreiben ohne Sperre (#713)", async () => {

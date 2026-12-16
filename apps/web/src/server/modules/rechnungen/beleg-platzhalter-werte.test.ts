@@ -1,7 +1,7 @@
-import type { InvoiceDocument, QuoteDocument } from "@haben/dokumente";
+import type { Buyer, InvoiceDocument, QuoteDocument } from "@haben/dokumente";
 import { describe, expect, it } from "vitest";
 import { BELEG_PLATZHALTER } from "@haben/core";
-import { angebotMitPlatzhaltern, rechnungMitPlatzhaltern, rechnungsWerte } from "./beleg-platzhalter.ts";
+import { angebotMitPlatzhaltern, angebotsWerte, kundenNamen, rechnungMitPlatzhaltern, rechnungsWerte } from "./beleg-platzhalter.ts";
 
 // Werte der Platzhalter in Einleitung und Hinweis (#1334), unabhängig von der Datenbank
 const rechnung = (extra: Partial<InvoiceDocument> = {}) =>
@@ -53,6 +53,49 @@ describe("Platzhalter in Einleitung und Hinweis (#1334)", () => {
   it("lässt IBAN und BIC ohne Bankkonto leer; ein Entwurf ohne Nummer zeigt ENTWURF", () => {
     const werte = rechnungsWerte(rechnung({ number: "", seller: { name: "Mustermann Wartung" } as InvoiceDocument["seller"] }));
     expect({ iban: werte.iban, bic: werte.bic, nummer: werte.nummer }).toEqual({ iban: "", bic: "", nummer: "ENTWURF" });
+  });
+
+  // Persönliche Anrede (#3129): die Anrede der Person am Beleg, sonst „Guten Tag“, nie aus dem Namen abgeleitet
+  describe("{anrede}", () => {
+    const mit = (ansprechpartner: Buyer["ansprechpartner"]) =>
+      ({ buyer: { name: "Hausverwaltung Musterhof GmbH", ansprechpartner } }) as Partial<InvoiceDocument>;
+
+    it("setzt die Anrede der Person am Beleg in Einleitung und Hinweis ein", () => {
+      const doc = rechnungMitPlatzhaltern(
+        rechnung({
+          ...mit({ name: "Mara Muster", anrede: "Sehr geehrte Frau Muster" }),
+          intro: "{anrede}, vielen Dank für Ihren Auftrag.",
+          note: "{anrede}, {ansprechpartner}",
+        }),
+        vorgabe,
+      );
+      expect(doc.intro).toBe("Sehr geehrte Frau Muster, vielen Dank für Ihren Auftrag.");
+      expect(doc.note).toBe("Sehr geehrte Frau Muster, Mara Muster");
+    });
+
+    it("nennt „Guten Tag“ ohne Person, ohne Anrede und bei einem Namen mit „Frau“ ohne Anrede", () => {
+      for (const buyer of [{}, mit(undefined), mit({ name: "Mara Muster" }), mit({ name: "Frau Mara Muster", anrede: "" })]) {
+        expect(rechnungsWerte(rechnung(buyer)).anrede).toBe("Guten Tag");
+      }
+      expect(rechnungMitPlatzhaltern(rechnung({ ...mit({ name: "Frau Mara Muster" }), intro: "{anrede}, vielen Dank." }), vorgabe).intro).toBe(
+        "Guten Tag, vielen Dank.",
+      );
+    });
+
+    it("gilt im Angebot und im eigenen Satz unter der Summe", () => {
+      const doc = { ...rechnung(mit({ name: "Mara Muster", anrede: "Sehr geehrte Frau Muster" })), validUntil: "2026-11-30" } as unknown as QuoteDocument;
+      const saetze = { zahlungssatz: "{anrede}, bitte zahlen.", schlusssatzAngebot: "{anrede}, wir freuen uns auf Ihren Auftrag." };
+      expect(angebotsWerte(doc).anrede).toBe("Sehr geehrte Frau Muster");
+      expect(angebotMitPlatzhaltern(doc, saetze).closingText).toBe("Sehr geehrte Frau Muster, wir freuen uns auf Ihren Auftrag.");
+      expect(rechnungMitPlatzhaltern(doc as unknown as InvoiceDocument, saetze).paymentText).toBe("Sehr geehrte Frau Muster, bitte zahlen.");
+    });
+
+    it("bleibt aus dem Versand heraus: E-Mail-Vorlagen und Mahnungen bekommen keinen Wert (kundenNamen)", () => {
+      expect(kundenNamen({ name: "Musterhof", ansprechpartner: { name: "Mara Muster", anrede: "Sehr geehrte Frau Muster" } } as Buyer)).toEqual({
+        kunde: "Musterhof",
+        ansprechpartner: "Mara Muster",
+      });
+    });
   });
 
   it("kennt beim Angebot {gueltig}, aber keine Fälligkeit", () => {

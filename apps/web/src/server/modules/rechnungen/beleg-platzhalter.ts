@@ -1,5 +1,5 @@
 import type { BELEG_PLATZHALTER } from "@haben/core";
-import { gruppierteIban } from "@haben/core";
+import { anredeVon, gruppierteIban } from "@haben/core";
 import { type Buyer, type InvoiceDocument, invoiceKindTitle, type NumberedConfirmationDocument, type QuoteDocument, texts } from "@haben/dokumente";
 import type { Company } from "../stammdaten/index.ts";
 
@@ -18,7 +18,7 @@ export function fillTemplate(template: string, values: Record<string, string>): 
 
 type Werte = Record<keyof typeof BELEG_PLATZHALTER, string>;
 
-/** Namen aus dem Beleg, auch für den Versand. */
+/** Namen aus dem Beleg, auch für den Versand. {anrede} gehört nicht dazu: Sie gilt nur im Text des Belegs (gemeinsameWerte). */
 export function kundenNamen(buyer: Buyer | null) {
   return { kunde: buyer?.name ?? "", ansprechpartner: buyer?.ansprechpartner?.name ?? "" };
 }
@@ -32,6 +32,7 @@ function gemeinsameWerte(doc: InvoiceDocument | NumberedConfirmationDocument, t:
     datum: t.date(doc.issueDate),
     leistungszeitraum,
     ...kundenNamen(doc.buyer),
+    anrede: anredeVon(doc.buyer?.ansprechpartner),
     firma: doc.seller.name,
     iban: doc.seller.iban ? gruppierteIban(doc.seller.iban) : "",
     bic: doc.seller.bic ?? "",

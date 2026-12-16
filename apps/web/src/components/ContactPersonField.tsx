@@ -6,6 +6,8 @@ export interface ContactPersonOption {
   id: string;
   contactId: string;
   name: string;
+  /** Persönliche Anrede für {anrede} in den Texten des Belegs (#3129); leer = „Guten Tag“ */
+  anrede: string;
   deactivated: boolean;
 }
 

@@ -39,12 +39,13 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner am Kontakt (Postgres, #424)",
     email: "mara@nordwerk.example",
     telefon: "+49 40 1234567",
     funktion: "Einkauf",
+    anrede: "Sehr geehrte Frau Beispiel",
     ...overrides,
   });
 
   it("legt Personen an, ändert und deaktiviert sie; die aktiven stehen zuerst, jeder Schritt steht im Audit-Log", async () => {
     const mara = await persons.createContactPerson(actor, contactId, person());
-    const jonas = await persons.createContactPerson(actor, contactId, person({ name: "Jonas Muster", email: "", telefon: "", funktion: "" }));
+    const jonas = await persons.createContactPerson(actor, contactId, person({ name: "Jonas Muster", email: "", telefon: "", funktion: "", anrede: "" }));
     expect((await persons.listContactPersons(contactId)).map((p) => p.name)).toEqual(["Jonas Muster", "Mara Beispiel"]);
 
     await persons.updateContactPerson(actor, mara, person({ name: "Mara Beispielmann" }));
@@ -104,14 +105,42 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner am Kontakt (Postgres, #424)",
   it("ansprechpartnerSnapshot: Name und die Angaben, die es gibt", async () => {
     const db = (await import("../../db/index.ts")).db;
     const voll = await persons.createContactPerson(actor, contactId, person());
-    const knapp = await persons.createContactPerson(actor, contactId, person({ name: "Jonas Muster", email: "", telefon: "", funktion: "" }));
+    const knapp = await persons.createContactPerson(actor, contactId, person({ name: "Jonas Muster", email: "", telefon: "", funktion: "", anrede: "" }));
     expect(await persons.ansprechpartnerSnapshot(db, voll)).toEqual({
       name: "Mara Beispiel",
       email: "mara@nordwerk.example",
       telefon: "+49 40 1234567",
       funktion: "Einkauf",
+      anrede: "Sehr geehrte Frau Beispiel",
     });
     expect(await persons.ansprechpartnerSnapshot(db, knapp)).toEqual({ name: "Jonas Muster" });
     expect(await persons.ansprechpartnerSnapshot(db, null)).toBeUndefined();
+  });
+
+  // Persönliche Anrede (#3129): Freitext je Person, leer ohne Angabe, nur im Snapshot, wenn gesetzt
+  it("Anrede: speichern, ändern und leeren; getrimmt, höchstens 100 Zeichen, ohne Angabe leer", async () => {
+    const db = (await import("../../db/index.ts")).db;
+    const ohne = await persons.createContactPerson(actor, contactId, { name: "Jonas Muster" });
+    expect((await persons.listContactPersons(contactId)).find((p) => p.id === ohne)?.anrede).toBe("");
+
+    const id = await persons.createContactPerson(actor, contactId, person({ anrede: "  Hallo Frau Beispiel  " }));
+    expect((await persons.ansprechpartnerSnapshot(db, id))?.anrede).toBe("Hallo Frau Beispiel");
+    await persons.updateContactPerson(actor, id, person({ anrede: "Sehr geehrter Herr Beispiel" }));
+    expect((await persons.ansprechpartnerSnapshot(db, id))?.anrede).toBe("Sehr geehrter Herr Beispiel");
+    await persons.updateContactPerson(actor, id, person({ anrede: "   " }));
+    expect(await persons.ansprechpartnerSnapshot(db, id)).not.toHaveProperty("anrede");
+    await expect(persons.createContactPerson(actor, contactId, person({ anrede: "x".repeat(101) }))).rejects.toThrow();
+    // Der Audit-Eintrag der Änderung hält die Anrede fest
+    const audit = await sql`select new_value from audit_log where table_name = 'contact_persons' and row_id = ${id} and action = 'UPDATE' order by id`;
+    expect(JSON.stringify(audit[0]?.new_value)).toContain("Sehr geehrter Herr Beispiel");
+  });
+
+  it("contactPersonOptions: reicht die Anrede für den Editor mit", async () => {
+    await persons.createContactPerson(actor, contactId, person());
+    await persons.createContactPerson(actor, contactId, person({ name: "Jonas Muster", anrede: "" }));
+    expect((await persons.contactPersonOptions()).map((p) => [p.name, p.anrede])).toEqual([
+      ["Jonas Muster", ""],
+      ["Mara Beispiel", "Sehr geehrte Frau Beispiel"],
+    ]);
   });
 });
