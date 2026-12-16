@@ -140,7 +140,7 @@ async function assertAdoptable(
   if (issues.length > 0) throw new InvoiceError(`Noch nicht bereit: ${issues.join(", ")}.`);
   await pruefeUmsatzgrenze(
     tx,
-    { kind: "rechnung", issueDate: input.issueDate, taxTreatment: input.taxTreatment },
+    { kind: "rechnung", issueDate: input.issueDate, taxTreatment: input.taxTreatment, taxDetails: input.taxDetails },
     totals.net,
     company,
     umsatzStand,

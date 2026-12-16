@@ -484,6 +484,27 @@ describe.skipIf(!testDatabaseUrl)("Fremde Ausgangsrechnung übernehmen (Postgres
     ).rejects.toThrow(UmsatzgrenzeError);
   }, 30_000);
 
+  // § 19 Abs. 2 Satz 2 UStG: Der Verkauf aus dem Anlagevermögen zählt nicht zum Gesamtumsatz (#3185)
+  it("übernimmt einen Verkauf aus dem Anlagevermögen über der Umsatzgrenze ohne Rückfrage, dieselbe Rechnung ohne Kennzeichen nicht", async () => {
+    await company("SKR03", "ist");
+    const contactId = await customer();
+    await sql`update company set kleinunternehmer = true where id = 1`;
+    const year = new Date().getFullYear();
+    const verkauf = (number: string, assetDisposal: boolean) =>
+      input(contactId, {
+        number,
+        issueDate: `${year}-01-10`,
+        dueDate: `${year}-01-24`,
+        taxTreatment: "kleinunternehmer",
+        exemptionReason: "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.",
+        taxes: [{ rate: 0, net: 12_000_000, tax: 0 }],
+        taxDetails: { exemption: null, ancillary: null, foreignPlace: null, assetDisposal },
+      });
+    await expect(foreign.adoptForeignInvoice(actor, verkauf("K3", false), pdf, kleinunternehmerStand)).rejects.toThrow(UmsatzgrenzeError);
+    await foreign.adoptForeignInvoice(actor, verkauf("K4", true), pdf, kleinunternehmerStand);
+    expect(await sql`select 1 from invoices where number = ${"K4"}`).toHaveLength(1);
+  }, 30_000);
+
   it("übernimmt eine Rechnung über der Umsatzgrenze erst mit der Bestätigung der gemeldeten Werte", async () => {
     await company("SKR03", "ist");
     const contactId = await customer();

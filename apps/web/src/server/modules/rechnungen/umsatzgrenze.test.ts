@@ -9,7 +9,7 @@ import { pruefeUmsatzgrenze, type UmsatzStand, UmsatzgrenzeError } from "./umsat
  */
 
 const tx = {} as Tx;
-const rechnung = { kind: "rechnung" as const, issueDate: today(), taxTreatment: "kleinunternehmer" as const };
+const rechnung = { kind: "rechnung" as const, issueDate: today(), taxTreatment: "kleinunternehmer" as const, taxDetails: null };
 const ku = { foundedOn: null, kleinunternehmer: true };
 const stand: UmsatzStand = async () => ({
   aktuell: { netto: 2_400_000 },
@@ -30,6 +30,34 @@ describe("Kleinunternehmergrenze beim Festschreiben", () => {
     const nieGefragt = vi.fn(stand);
     await expect(pruefeUmsatzgrenze(tx, { ...rechnung, taxTreatment: "regulaer" }, 200_000, ku, nieGefragt)).resolves.toBeUndefined();
     expect(nieGefragt).not.toHaveBeenCalled();
+  });
+
+  // § 19 Abs. 2 Satz 2 UStG: Der Verkauf eines Gegenstands des Anlagevermögens zählt nicht zum Gesamtumsatz (#3185);
+  // die Summe des vereinnahmten Umsatzes lässt ihn aus demselben Grund weg
+  describe("Verkauf aus dem Anlagevermögen", () => {
+    const anlage = { ...rechnung, taxDetails: { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: true } };
+
+    it("fragt nicht zurück, auch wenn der Betrag die Grenze überschritte", async () => {
+      await expect(pruefeUmsatzgrenze(tx, anlage, 200_000, ku, stand)).resolves.toBeUndefined();
+    });
+
+    it("fragt dieselbe Rechnung ohne das Kennzeichen weiter zurück", async () => {
+      const ohne = { ...anlage, taxDetails: { ...anlage.taxDetails, assetDisposal: false } };
+      await expect(pruefeUmsatzgrenze(tx, ohne, 200_000, ku, stand)).rejects.toThrow(UmsatzgrenzeError);
+    });
+
+    // Die Rückfrage zum Vorjahr hängt nicht an dieser Rechnung
+    it("fragt weiter, wenn der Vorjahresumsatz über der Grenze lag", async () => {
+      const vorjahrUeber: UmsatzStand = async () => ({
+        aktuell: { netto: 2_400_000 },
+        vorjahr: { netto: 2_600_000 },
+        jahresgrenze: 2_500_000,
+        vorjahresgrenzeUeberschritten: true,
+      });
+      const fehler = await pruefeUmsatzgrenze(tx, anlage, 200_000, ku, vorjahrUeber).catch((e: unknown) => e);
+      expect(fehler).toBeInstanceOf(UmsatzgrenzeError);
+      expect((fehler as UmsatzgrenzeError).vorjahresumsatz).toBe(2_600_000);
+    });
   });
 
   // #2014: Heute regelbesteuert, rechnet eine Rechnung nach § 19 eine Leistung von vor dem Wechsel ab
