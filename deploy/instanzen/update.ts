@@ -10,7 +10,7 @@ import { compose } from "./ausfuehren.ts";
 import { type Instanz, instanzen } from "./instanzen.ts";
 import { abbrechen, type Kontext } from "./kontext.ts";
 import { caddyAnheben } from "./proxy.ts";
-import { alleAuf, bilder, eingetrageneVersion, imagesSetzen, laufendeVersion, neuesteVersion, vergleichen } from "./version.ts";
+import { alleAuf, bilder, eingetrageneVersion, imagesSetzen, istVersion, laufendeVersion, neuesteVersion, vergleichen } from "./version.ts";
 import { dienste, lauf, wartenAufApp } from "./zustand.ts";
 
 export interface UpdateAngaben {
@@ -22,20 +22,29 @@ export interface UpdateAngaben {
 
 /**
  * Bricht ab, ohne etwas zu ändern, wenn eine laufende Instanz neuer ist als `ziel`: Ihre Datenbank ist schon migriert,
- * und die ältere Version startete mit ihr. Kennt die App ihre Version nicht (Image zu alt), gilt die eingetragene.
+ * und die ältere Version startete mit ihr. Kennt die App ihre Version nicht (Image zu alt), gilt die eingetragene. Ist
+ * auch die keine feste Version, lässt sich nicht vergleichen: Nur bei `latest` und dem neuesten Release (`neueste`) ist
+ * das Ziel sicher nicht älter, sonst bricht update ab.
  */
-async function aeltereAblehnen(k: Kontext, liste: Instanz[], ziel: string): Promise<Map<string, string | undefined>> {
+async function aeltereAblehnen(k: Kontext, liste: Instanz[], ziel: string, neueste: boolean): Promise<Map<string, string | undefined>> {
   const laufend = new Map<string, string | undefined>();
   const neuer: string[] = [];
+  const unbekannt: string[] = [];
   for (const { name, dir } of liste) {
     if (lauf(await dienste(k, dir), "app") !== "laeuft") continue;
     const version = (await laufendeVersion(k, dir)) ?? eingetrageneVersion((await bilder(k, dir)) ?? []);
     laufend.set(name, version);
-    if (version !== undefined && version !== "latest" && vergleichen(ziel, version) < 0) neuer.push(`${name} (${version})`);
+    if (version !== undefined && istVersion(version)) {
+      if (vergleichen(ziel, version) < 0) neuer.push(`${name} (${version})`);
+    } else if (!(neueste && (version === undefined || version === "latest"))) unbekannt.push(`${name} (${version ?? "kein Image"})`);
   }
   if (neuer.length > 0)
     abbrechen(
       `${ziel} ist älter als die laufende Version von ${neuer.join(", ")}; nichts geändert. Zurück auf eine ältere Version nur mit dem Backup davor (docs/installation-backup.md, „Update zurücknehmen“).`,
+    );
+  if (unbekannt.length > 0)
+    abbrechen(
+      `Die laufende Version von ${unbekannt.join(", ")} ist unbekannt, ${ziel} könnte älter sein; nichts geändert. Die App nennt sie mit: docker compose exec app haben status --json. Ohne --version nimmt update bei latest das neueste Release.`,
     );
   return laufend;
 }
@@ -100,7 +109,7 @@ export async function update(k: Kontext, a: UpdateAngaben): Promise<void> {
   if (a.caddy) return caddyAnheben(k);
   const ziel = a.version ?? (await neuesteVersion(k));
   const liste = await instanzen(k.basis);
-  const laufend = await aeltereAblehnen(k, liste, ziel);
+  const laufend = await aeltereAblehnen(k, liste, ziel, a.version === undefined);
   const uebersprungen: string[] = [];
   for (const instanz of liste) {
     k.aus(`== ${instanz.name}`);

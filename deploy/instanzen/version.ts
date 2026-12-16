@@ -30,6 +30,11 @@ export function versionPruefen(text: string): string {
   return text.replace(/^v/, "");
 }
 
+/** Ist `text` eine Release-Version (x.y.z oder x.y.z-rc.N)? */
+export function istVersion(text: string): boolean {
+  return FORMAT.test(text);
+}
+
 /** < 0, wenn a älter ist als b; ein Release Candidate ist älter als die fertige Version */
 export function vergleichen(a: string, b: string): number {
   const teile = (v: string) => {

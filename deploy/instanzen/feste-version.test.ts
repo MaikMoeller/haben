@@ -187,6 +187,39 @@ describe("update", () => {
     expect(t.docker.aufrufe.filter((a) => /backup\.sh| pull| up -d/.test(a))).toEqual([]);
   });
 
+  it.each([["latest"], ["0.18"], ["1.4"], ["next"]])(
+    "lehnt --version ab, ohne etwas zu ändern, wenn die App ihre Version nicht nennt und %s eingetragen ist",
+    async (tag) => {
+      await zwei();
+      writeFileSync(join(dir("firma2"), "compose.override.yml"), override("firma2").replaceAll(":1.2.3", `:${tag}`));
+      t.docker.z.statusFehler.set("firma2", { code: 1 });
+      const vorher = [override("firma1"), override("firma2")];
+      const r = await t.lauf("update", "--version", "1.3.0");
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("firma2");
+      expect([override("firma1"), override("firma2")]).toEqual(vorher);
+      expect(t.docker.aufrufe.filter((a) => /backup\.sh| pull| up -d/.test(a))).toEqual([]);
+    },
+  );
+
+  it("nimmt ohne --version das neueste Release, wenn die App ihre Version nicht nennt und latest eingetragen ist", async () => {
+    await zwei();
+    writeFileSync(join(dir("firma2"), "compose.override.yml"), override("firma2").replaceAll(":1.2.3", ":latest"));
+    t.docker.z.statusFehler.set("firma2", { code: 1 });
+    t.release({ tag_name: "v1.4.2" });
+    expect((await t.lauf("update")).status).toBe(0);
+    expect(bilder("firma2")).toEqual(fest("1.4.2"));
+  });
+
+  it.each([["0.18"], ["next"]])("lehnt auch ohne --version ab, wenn die App ihre Version nicht nennt und %s eingetragen ist", async (tag) => {
+    await zwei();
+    writeFileSync(join(dir("firma2"), "compose.override.yml"), override("firma2").replaceAll(":1.2.3", `:${tag}`));
+    t.docker.z.statusFehler.set("firma2", { code: 1 });
+    t.release({ tag_name: "v1.4.2" });
+    expect((await t.lauf("update")).status).toBe(1);
+    expect(t.docker.aufrufe.filter((a) => /backup\.sh| pull| up -d/.test(a))).toEqual([]);
+  });
+
   it.each([
     ["1.3.0-rc.2", "1.3.0", 0],
     ["1.3.0-rc.2", "1.3.0-rc.10", 0],
