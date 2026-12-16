@@ -41,7 +41,11 @@ function bewerte(jahr: number, stand: LohnsteuerStand, antwort: PapAntwort): Erg
   const hinterlegt = stand.papSha256(jahr);
   if (antwort.art === "fehlt") {
     // Ein Jahr ohne PAP in Haben darf fehlen; ein hinterlegtes nicht: dann stimmt vermutlich die Adresse nicht mehr
-    return hinterlegt === null ? LEER : warnung(`PAP ${jahr}: in Haben hinterlegt, aber ${papUrl(jahr)} meldet „nicht gefunden“; vermutlich hat sich die Adresse des BMF-Steuerrechners geändert`);
+    return hinterlegt === null
+      ? LEER
+      : warnung(
+          `PAP ${jahr}: in Haben hinterlegt, aber ${papUrl(jahr)} meldet „nicht gefunden“; vermutlich hat sich die Adresse des BMF-Steuerrechners geändert`,
+        );
   }
   return hinterlegt === null ? neuerPap(jahr, antwort) : hinterlegt === antwort.sha256 ? LEER : geaenderterPap(jahr, hinterlegt, antwort);
 }
