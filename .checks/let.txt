@@ -559,7 +559,6 @@
 1 deploy/instanzen/haben-instanzen.ts let sso
 1 deploy/instanzen/instanzen.ts let eintraege
 1 deploy/instanzen/portal-zeichen.ts let roh
-1 deploy/instanzen/status.ts let stand
 1 deploy/instanzen/zustand.ts let eintraege
 1 deploy/instanzen/zustand.ts let i
 2 packages/core/src/advance-receivables.ts let current

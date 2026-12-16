@@ -61,26 +61,26 @@ async function eingetragen(k: Kontext, name: string, dir: string): Promise<strin
   return eingetrageneVersion(liste) ?? "?";
 }
 
+/** Stand aus der laufenden App, sonst der Zustand der Dienste */
+async function standVon(k: Kontext, dir: string): Promise<AppStand> {
+  switch (lauf(await dienste(k, dir), "app")) {
+    case "laeuft":
+      return standAus(await compose(k, dir, ["exec", "-T", "app", "haben", "status", "--json"]));
+    case "fehler":
+      return { version: "Fehler", eric: "–", sicherung: "? (Compose-Fehler)", speicher: "–" };
+    case "neustart":
+      return { version: "startet neu", eric: "–", sicherung: "–", speicher: "–" };
+    case "gestoppt":
+      return { version: "gestoppt", eric: "–", sicherung: "–", speicher: "–" };
+  }
+}
+
 export async function status(k: Kontext): Promise<void> {
   const zeilen = [["Instanz", "Domain", "Version", "Eingetragen", "Erreichbar", "ERiC", "Speicher", "Letzte Sicherung"]];
   for (const { name, dir, env } of await instanzen(k.basis)) {
     const domain = env.get("DOMAIN") ?? "";
     const erreichbarText = await erreichbar(k, domain);
-    let stand: AppStand;
-    switch (lauf(await dienste(k, dir), "app")) {
-      case "laeuft":
-        stand = standAus(await compose(k, dir, ["exec", "-T", "app", "haben", "status", "--json"]));
-        break;
-      case "fehler":
-        stand = { version: "Fehler", eric: "–", sicherung: "? (Compose-Fehler)", speicher: "–" };
-        break;
-      case "neustart":
-        stand = { version: "startet neu", eric: "–", sicherung: "–", speicher: "–" };
-        break;
-      case "gestoppt":
-        stand = { version: "gestoppt", eric: "–", sicherung: "–", speicher: "–" };
-        break;
-    }
+    const stand = await standVon(k, dir);
     zeilen.push([name, domain, stand.version, await eingetragen(k, name, dir), erreichbarText, stand.eric, stand.speicher, stand.sicherung]);
   }
   for (const zeile of tabelle(zeilen)) k.aus(zeile);

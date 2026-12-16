@@ -12,13 +12,14 @@ import { abbrechen, type Kontext } from "./kontext.ts";
  */
 export const CADDY_IMAGE = "caddy:2.11.9";
 
-/** Die Images je Dienst ohne Tag, wie in deploy/compose.yml; der Caddy nimmt CADDY_IMAGE */
-const IMAGES: Record<string, string> = {
-  app: "tristanteu/haben",
-  db: "tristanteu/haben-db",
-  backup: "tristanteu/haben-backup",
-  restore: "tristanteu/haben-backup",
-};
+/** Die Images je Dienst ohne Registry und Tag, wie in deploy/compose.yml; der Caddy nimmt CADDY_IMAGE */
+const IMAGES: Record<string, string> = { app: "haben", db: "haben-db", backup: "haben-backup", restore: "haben-backup" };
+
+/**
+ * Registry und Namensraum aus einer Zeile `image:` mit einem Image von Haben, etwa „ghcr.io/speicherstadt/“ aus dem
+ * Compose-Generator (docs/assets/javascripts/compose-generator.js); undefined bei jeder anderen Zeile
+ */
+const praefixVon = (zeile: string) => /^\s*image:\s*["']?(\S*\/)haben(-db|-backup)?(:[^\s"'#]*)?["']?\s*(#.*)?$/.exec(zeile)?.[1];
 
 /** x.y.z oder ein Release Candidate x.y.z-rc.N, wie die Tags vX.Y.Z der Releases (docs/entwicklung.md, Release Candidates) */
 const FORMAT = /^v?(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/;
@@ -84,23 +85,29 @@ function dienste(zeilen: string[]): { bloecke: Map<string, Block>; ende: number;
 
 /**
  * Setzt `image:` der Dienste app, db, backup, restore auf `version` und caddy auf CADDY_IMAGE; alle anderen Zeilen
- * bleiben, wie sie sind. Fehlt ein Dienst oder `services:`, kommt er dazu, eine leere Datei wird eine neue.
+ * bleiben, wie sie sind. Fehlt ein Dienst oder `services:`, kommt er dazu, eine leere Datei wird eine neue. Die
+ * Registry einer Zeile bleibt; neue Zeilen nehmen die der vorhandenen, ohne solche Docker Hub (tristanteu/).
  */
 export function imagesSetzen(text: string, version: string): string {
   const zeilen = text === "" ? [] : text.replace(/\n$/, "").split("\n");
   if (!dienste(zeilen)) zeilen.push("services:");
-  const ziele: [string, string][] = [...Object.entries(IMAGES).map(([d, i]): [string, string] => [d, `${i}:${version}`]), ["caddy", CADDY_IMAGE]];
-  for (const [dienst, image] of ziele) {
+  const standard = zeilen.map(praefixVon).find((p) => p !== undefined) ?? "tristanteu/";
+  const ziele: [string, (praefix: string) => string][] = [
+    ...Object.entries(IMAGES).map(([d, i]): [string, (praefix: string) => string] => [d, (praefix) => `${praefix}${i}:${version}`]),
+    ["caddy", () => CADDY_IMAGE],
+  ];
+  for (const [dienst, imageMit] of ziele) {
     const d = dienste(zeilen);
     if (!d) break;
     const block = d.bloecke.get(dienst);
     if (!block) {
-      zeilen.splice(d.ende, 0, `${d.einzug}${dienst}:`, `${d.einzug}${d.einzug}image: ${image}`);
+      zeilen.splice(d.ende, 0, `${d.einzug}${dienst}:`, `${d.einzug}${d.einzug}image: ${imageMit(standard)}`);
       continue;
     }
     const inhalt = zeilen.slice(block.start + 1, block.ende);
     const tiefer = /^(\s+)\S/.exec(inhalt.find((z) => /^\s+[^\s#]/.test(z)) ?? "")?.[1] ?? `${d.einzug}${d.einzug}`;
     const vorhanden = inhalt.findIndex((z) => z.startsWith(`${tiefer}image:`));
+    const image = imageMit(praefixVon(inhalt[vorhanden] ?? "") ?? standard);
     if (vorhanden >= 0) zeilen[block.start + 1 + vorhanden] = `${tiefer}image: ${image}`;
     else zeilen.splice(block.start + 1, 0, `${tiefer}image: ${image}`);
   }
@@ -125,11 +132,12 @@ export function nichtFest(liste: string[]): string[] {
   return liste.filter((image) => !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(tagVon(image)));
 }
 
-const istHaben = (image: string) => /^(docker\.io\/)?tristanteu\/haben(-db|-backup)?:/.test(image);
+/** Ein Image von Haben aus jeder Registry, etwa tristanteu/haben-db oder ghcr.io/speicherstadt/haben */
+const istHaben = (image: string) => /(^|\/)haben(-db|-backup)?(:|$)/.test(image);
 
-/** Die eingetragene Version der App (Tag von tristanteu/haben), undefined, wenn sie fehlt */
+/** Die eingetragene Version der App (Tag von …/haben), undefined, wenn sie fehlt */
 export function eingetrageneVersion(liste: string[]): string | undefined {
-  const app = liste.find((image) => /^(docker\.io\/)?tristanteu\/haben(:|$)/.test(image));
+  const app = liste.find((image) => /(^|\/)haben(:|$)/.test(image));
   return app === undefined ? undefined : tagVon(app) || "latest";
 }
 

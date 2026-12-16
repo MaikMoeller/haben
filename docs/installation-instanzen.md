@@ -24,7 +24,7 @@ bun deploy/instanzen/haben-instanzen.ts neu firma1 firma1.example.de
 bun deploy/instanzen/haben-instanzen.ts neu firma2 firma2.example.de
 ```
 
-Jede Instanz bekommt eine feste Version: das neueste Release, bei einem Checkout auf einem Release-Tag diesen Tag, mit `--version x.y.z` eine bestimmte. Sie steht als `image:` je Dienst in `compose.override.yml`. Ein `docker compose up -d` startet so immer diese Version, auch wenn auf dem Server schon ein neueres Image liegt; eine neue Version mit ihren Migrationen kommt nur mit `update`, nach dem Backup.
+Jede Instanz bekommt eine feste Version: das neueste Release laut GitHub, bei einem Checkout auf einem Release-Tag diesen Tag, mit `--version x.y.z` eine bestimmte. Sie steht als `image:` je Dienst in `compose.override.yml`. Ein `docker compose up -d` startet so immer diese Version, auch wenn auf dem Server schon ein neueres Image liegt; eine neue Version mit ihren Migrationen kommt nur mit `update`, nach dem Backup.
 
 Danach liegt unter `~/haben` (anders mit `--basis` oder `HABEN_INSTANZEN`):
 
@@ -71,7 +71,7 @@ Alle Optionen nennt `bun deploy/instanzen/haben-instanzen.ts --help`. Die wichti
 
 Jede Instanz hat ein eigenes Netz zum Proxy, damit keine App eine andere am Proxy vorbei erreicht. `neu` und `entfernen` lassen die übrigen Instanzen dabei erreichbar. Entsteht der Caddy-Container neu, etwa nach einem neuen Image oder einem Neustart von Docker, sind alle Instanzen einige Sekunden nicht erreichbar.
 
-`update`, `status` und `liste` erfassen auch Instanzen, die du [von Hand](#von-hand) angelegt hast.
+`update`, `status` und `liste` erfassen auch Instanzen, die du [von Hand](#von-hand) angelegt hast. `update` trägt auch bei ihnen die Version in `compose.override.yml` ein und legt die Datei an, wenn sie fehlt.
 
 ### Werkzeug aktualisieren
 

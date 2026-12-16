@@ -57,8 +57,6 @@ export interface Zustaende {
   statusFehler: Map<string, { code: number; stderr?: string }>;
   /** `haben kennzeichen` scheitert mit diesem Code (3 ist dort kein Fehler, sondern „kein Logo“) */
   kennzeichenFehler: Map<string, number>;
-  /** Images, die docker schon hat; `pull --policy missing` lädt nur, was fehlt */
-  lokal: Set<string>;
   /** `pull` scheitert, etwa weil es den Tag in der Registry nicht gibt */
   pullKaputt: Set<string>;
   /** Version in `haben status --json` je Instanz; ohne Eintrag 9.9.9 aus STATUS_JSON */
@@ -108,7 +106,6 @@ function imageBefehl(z: Zustaende, d: string, sub: string, cwd: string): Ergebni
     const bilder = bilderAus(cwd);
     z.beimPull.set(d, bilder.get("app") ?? "");
     if (z.pullKaputt.has(d)) return { code: 1, stdout: "", stderr: "manifest unknown" };
-    for (const bild of bilder.values()) z.lokal.add(bild);
     return ok();
   }
   if (sub === "exec -T backup backup.sh") {
@@ -248,7 +245,6 @@ function neuerZustand(): Zustaende {
     logos: new Map(),
     statusFehler: new Map(),
     kennzeichenFehler: new Map(),
-    lokal: new Set(),
     pullKaputt: new Set(),
     versionen: new Map(),
     tag: null,

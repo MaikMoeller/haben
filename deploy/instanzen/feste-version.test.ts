@@ -89,7 +89,8 @@ describe("neu", () => {
 
   it("up -d ohne das Werkzeug startet die eingetragene Version, auch wenn ein neueres latest geladen ist", async () => {
     await t.lauf("neu", "firma1", "firma1.example.de", "--version", "1.2.3");
-    t.docker.z.lokal.add("tristanteu/haben:latest");
+    // Welches Image startet, legen die Dateien fest (bilderAus wie Compose); ein lokal geladenes neueres latest nähme
+    // up -d nur, wenn eine Datei latest nennt. Mit echtem Docker prüft das der CI-Schritt „Mehrere Instanzen“
     await t.docker.ausfuehren(["docker", "compose", "up", "-d"], { cwd: dir("firma1"), env: {} });
     expect(t.docker.z.gestartet.get("firma1")).toBe("tristanteu/haben:1.2.3");
   });
@@ -217,6 +218,36 @@ describe("update", () => {
     const yaml = Bun.YAML.parse(override("firma1")) as { services: { app: { networks: unknown; volumes: unknown } } };
     expect(yaml.services.app.networks).toEqual({ default: null, proxy: { aliases: ["haben-firma1"] } });
     expect(yaml.services.app.volumes).toEqual(["/dev/null:/app/fints-produkt-id:ro"]);
+  });
+
+  it("behält die Registry eines Overrides aus dem Compose-Generator (GHCR) und zeigt dessen Version in status", async () => {
+    // Override wie aus docs/assets/javascripts/compose-generator.js mit registry ghcr: image je Dienst unter ghcr.io/speicherstadt
+    mkdirSync(dir("haben-ghcr"), { recursive: true });
+    writeFileSync(join(dir("haben-ghcr"), "compose.yml"), readFileSync(join(VORLAGEN, "compose.yml"), "utf8"));
+    writeFileSync(join(dir("haben-ghcr"), ".env"), "COMPOSE_PROJECT_NAME=haben-ghcr\nDOMAIN=ghcr.example.de\n");
+    const images = { db: "haben-db", app: "haben", backup: "haben-backup", restore: "haben-backup" };
+    const zeilen = Object.entries(images).flatMap(([dienst, image]) => [`  ${dienst}:`, `    image: ghcr.io/speicherstadt/${image}:1.2.3`]);
+    writeFileSync(join(dir("haben-ghcr"), "compose.override.yml"), `services:\n${zeilen.join("\n")}\n`);
+    t.docker.z.versionen.set("haben-ghcr", "1.2.3");
+    expect((await t.lauf("update", "--version", "1.3.0")).status).toBe(0);
+    expect(bilder("haben-ghcr")).toEqual({
+      app: "ghcr.io/speicherstadt/haben:1.3.0",
+      db: "ghcr.io/speicherstadt/haben-db:1.3.0",
+      backup: "ghcr.io/speicherstadt/haben-backup:1.3.0",
+      restore: "ghcr.io/speicherstadt/haben-backup:1.3.0",
+      caddy: expect.stringMatching(/^caddy:\d+\.\d+\.\d+$/),
+    });
+    expect((await t.lauf("status")).stdout.split("\n")[1]).toMatch(/^haben-ghcr\s+ghcr\.example\.de\s+1\.2\.3\s+1\.3\.0\s/);
+  });
+
+  it("nimmt für fehlende Dienste die Registry der vorhandenen Zeilen", async () => {
+    mkdirSync(dir("haben-ghcr"), { recursive: true });
+    writeFileSync(join(dir("haben-ghcr"), "compose.yml"), readFileSync(join(VORLAGEN, "compose.yml"), "utf8"));
+    writeFileSync(join(dir("haben-ghcr"), ".env"), "COMPOSE_PROJECT_NAME=haben-ghcr\nDOMAIN=ghcr.example.de\n");
+    writeFileSync(join(dir("haben-ghcr"), "compose.override.yml"), "services:\n  app:\n    image: ghcr.io/speicherstadt/haben:1.2.3\n");
+    t.docker.z.versionen.set("haben-ghcr", "1.2.3");
+    expect((await t.lauf("update", "--version", "1.3.0")).status).toBe(0);
+    expect(bilder("haben-ghcr").db).toBe("ghcr.io/speicherstadt/haben-db:1.3.0");
   });
 
   it("legt für eine Instanz von Hand ohne compose.override.yml eine an", async () => {
