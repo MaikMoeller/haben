@@ -1,3 +1,4 @@
+import type { Ansprechpartner } from "@haben/dokumente";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
@@ -23,6 +24,8 @@ export const contactPersonInputSchema = z.object({
   telefon: z.string().trim().max(50).default(""),
   /** Funktion oder Abteilung; steht nur in Haben, nicht im PDF und nicht in der E-Rechnung */
   funktion: z.string().trim().max(100).default(""),
+  /** Persönliche Anrede für {anrede} in Einleitung und Hinweis (#3129); nie aus dem Namen abgeleitet, leer gilt „Guten Tag“ */
+  anrede: z.string().trim().max(100).default(""),
 });
 
 export type ContactPersonInput = z.input<typeof contactPersonInputSchema>;
@@ -34,6 +37,7 @@ export interface ContactPerson {
   email: string;
   telefon: string;
   funktion: string;
+  anrede: string;
   deactivatedAt: Date | null;
 }
 
@@ -44,6 +48,7 @@ const columns = {
   email: schema.contactPersons.email,
   telefon: schema.contactPersons.telefon,
   funktion: schema.contactPersons.funktion,
+  anrede: schema.contactPersons.anrede,
   deactivatedAt: schema.contactPersons.deactivatedAt,
 };
 
@@ -117,10 +122,7 @@ export async function contactPersonProblem(
 }
 
 /** Stand der Person für den Käufer des Belegs (Snapshot beim Festschreiben); leere Angaben fehlen */
-export async function ansprechpartnerSnapshot(
-  executor: Pick<Tx, "select">,
-  personId: string | null,
-): Promise<{ name: string; email?: string; telefon?: string; funktion?: string } | undefined> {
+export async function ansprechpartnerSnapshot(executor: Pick<Tx, "select">, personId: string | null): Promise<Ansprechpartner | undefined> {
   if (personId === null) return undefined;
   const [person] = await executor.select(columns).from(schema.contactPersons).where(eq(schema.contactPersons.id, personId));
   if (!person) return undefined;
@@ -129,16 +131,21 @@ export async function ansprechpartnerSnapshot(
     ...(person.email ? { email: person.email } : {}),
     ...(person.telefon ? { telefon: person.telefon } : {}),
     ...(person.funktion ? { funktion: person.funktion } : {}),
+    ...(person.anrede ? { anrede: person.anrede } : {}),
   };
 }
 
-/** Alle Personen aller Kontakte für die Auswahl im Editor von Rechnung und Angebot; die Oberfläche filtert nach Kunde und Zustand */
-export async function contactPersonOptions(): Promise<{ id: string; contactId: string; name: string; deactivated: boolean }[]> {
+/**
+ * Alle Personen aller Kontakte für die Auswahl im Editor von Rechnung und Angebot; die Oberfläche filtert nach Kunde und
+ * Zustand. Die Anrede braucht das Menü der Platzhalter für den Wert von {anrede}.
+ */
+export async function contactPersonOptions(): Promise<{ id: string; contactId: string; name: string; anrede: string; deactivated: boolean }[]> {
   const rows = await db
     .select({
       id: schema.contactPersons.id,
       contactId: schema.contactPersons.contactId,
       name: schema.contactPersons.name,
+      anrede: schema.contactPersons.anrede,
       deactivatedAt: schema.contactPersons.deactivatedAt,
     })
     .from(schema.contactPersons)

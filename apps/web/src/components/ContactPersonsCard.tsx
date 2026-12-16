@@ -9,7 +9,7 @@ import { Tag } from "./Status.tsx";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 /**
- * Ansprechpartner eines Kontakts (#424): Name, E-Mail, Telefon und Funktion. Im Entwurf von Rechnung und Angebot wählbar;
+ * Ansprechpartner eines Kontakts (#424): Name, Anrede (#3129), E-Mail, Telefon und Funktion. Im Entwurf von Rechnung und Angebot wählbar;
  * im PDF steht „z. Hd. <Name>“, in der E-Rechnung der Name als BT-56. Eine Person wird deaktiviert statt gelöscht: Sie
  * kann an Entwürfen und an festgeschriebenen Belegen hängen.
  */
@@ -20,6 +20,7 @@ export type ContactPersonRow = {
   email: string;
   telefon: string;
   funktion: string;
+  anrede: string;
   deactivatedAt: string | null;
 };
 
@@ -44,7 +45,7 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
           data: {
             contactId,
             ...(target && target !== "neu" ? { id: target.id } : {}),
-            person: { name: text("name"), email: text("email"), telefon: text("telefon"), funktion: text("funktion") },
+            person: { name: text("name"), anrede: text("anrede"), email: text("email"), telefon: text("telefon"), funktion: text("funktion") },
           },
         });
         await router.invalidate();
@@ -75,8 +76,8 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
             <strong>{person.name}</strong>
             {person.deactivatedAt && <Tag>deaktiviert</Tag>}
           </div>
-          {(person.funktion || person.email || person.telefon) && (
-            <span className="small muted">{[person.funktion, person.email, person.telefon].filter(Boolean).join(" · ")}</span>
+          {(person.anrede || person.funktion || person.email || person.telefon) && (
+            <span className="small muted">{[person.anrede, person.funktion, person.email, person.telefon].filter(Boolean).join(" · ")}</span>
           )}
           <div className="actions" style={{ marginTop: 4 }}>
             <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setEditing(person)} aria-label={`${person.name} ändern`}>
@@ -116,6 +117,9 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
         >
           <Field label="Name">
             {(control) => <input {...control} name="name" required maxLength={100} defaultValue={editing === "neu" ? "" : editing.name} autoFocus />}
+          </Field>
+          <Field label="Anrede" hint="Für den Platzhalter {anrede} in Kopf- und Fußtext, etwa „Sehr geehrte Frau Muster“. Leer gilt „Guten Tag“.">
+            {(control) => <input {...control} name="anrede" maxLength={100} defaultValue={editing === "neu" ? "" : editing.anrede} />}
           </Field>
           <div className="form-row cols-2">
             <Field label="E-Mail">

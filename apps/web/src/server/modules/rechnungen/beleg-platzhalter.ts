@@ -1,5 +1,5 @@
 import type { BELEG_PLATZHALTER } from "@haben/core";
-import { gruppierteIban } from "@haben/core";
+import { anredeVon, gruppierteIban } from "@haben/core";
 import { type Buyer, type InvoiceDocument, invoiceKindTitle, type NumberedConfirmationDocument, type QuoteDocument, texts } from "@haben/dokumente";
 import type { Company } from "../stammdaten/index.ts";
 
@@ -7,8 +7,8 @@ import type { Company } from "../stammdaten/index.ts";
  * Platzhalter in Einleitung und Hinweis von Rechnung und Angebot (#1334), auch aus Textbausteinen: Im Entwurf stehen sie
  * als Text, aufgelöst werden sie in der Vorschau und beim Festschreiben. Danach stehen in Rechnung, PDF und XML die
  * Werte, nicht mehr die Platzhalter. Dieselben Platzhalter gelten im eigenen Satz unter der Summe aus den Firmendaten
- * (#1211); der steht nur im PDF. Die Namen sind die der E-Mail-Vorlagen; neu sind {leistungszeitraum}, {iban} und
- * {bic}. Unbekannte Platzhalter bleiben stehen (fillTemplate), damit ein Tippfehler auffällt.
+ * (#1211); der steht nur im PDF. Die Namen sind die der E-Mail-Vorlagen; neu sind {leistungszeitraum}, {iban},
+ * {bic} und {anrede} (#3129). Unbekannte Platzhalter bleiben stehen (fillTemplate), damit ein Tippfehler auffällt.
  */
 
 /** Ersetzt {name} durch den Wert; unbekannte Platzhalter bleiben stehen. Auch für die E-Mail-Vorlagen (invoice-mail.ts) */
@@ -32,6 +32,8 @@ function gemeinsameWerte(doc: InvoiceDocument | NumberedConfirmationDocument, t:
     datum: t.date(doc.issueDate),
     leistungszeitraum,
     ...kundenNamen(doc.buyer),
+    // Nicht in kundenNamen: Mahnung und E-Mail kennen {anrede} nicht (#3129)
+    anrede: anredeVon(doc.buyer?.ansprechpartner),
     firma: doc.seller.name,
     iban: doc.seller.iban ? gruppierteIban(doc.seller.iban) : "",
     bic: doc.seller.bic ?? "",

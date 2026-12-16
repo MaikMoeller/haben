@@ -6,6 +6,8 @@ export interface ContactPersonOption {
   id: string;
   contactId: string;
   name: string;
+  /** Für den Wert von {anrede} im Menü der Platzhalter (#3129) */
+  anrede: string;
   deactivated: boolean;
 }
 

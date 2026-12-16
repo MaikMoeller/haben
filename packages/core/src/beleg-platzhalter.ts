@@ -16,6 +16,12 @@ export const BELEG_PLATZHALTER = {
   leistungszeitraum: { label: "Leistungszeitraum", group: "Beleg", description: "oder Leistungsdatum, leer ohne Angabe" },
   kunde: { label: "Name des Kunden", group: "Kunde und Firma" },
   ansprechpartner: { label: "Ansprechpartner beim Kunden", group: "Kunde und Firma", description: "leer ohne gewählte Person" },
+  // Nie aus dem Namen abgeleitet (#3129): Wer keine Anrede hinterlegt, bekommt den neutralen Gruß
+  anrede: {
+    label: "Anrede",
+    group: "Kunde und Firma",
+    description: "die beim Ansprechpartner hinterlegte, etwa „Sehr geehrte Frau Muster“; ohne Person oder Anrede „Guten Tag“",
+  },
   firma: { label: "Dein Firmenname", group: "Kunde und Firma" },
   // Das Zahlungskonto des Belegs (#1888), ohne Auswahl der Standard aus den Firmendaten (rechnungen/beleg-platzhalter.ts, doc.seller)
   iban: { label: "IBAN", group: "Bankverbindung", description: "des gewählten Zahlungskontos, sonst aus den Firmendaten" },
@@ -23,6 +29,14 @@ export const BELEG_PLATZHALTER = {
 } as const satisfies PlaceholderCatalog;
 
 export type BelegPlatzhalter = keyof typeof BELEG_PLATZHALTER;
+
+/** Was {anrede} ergibt, wenn keine Person gewählt ist oder sie keine Anrede hat (#3129) */
+export const ANREDE_STANDARD = "Guten Tag";
+
+/** Wert von {anrede}: die hinterlegte Anrede der gewählten Person, sonst der neutrale Standard */
+export function anredeVon(person: { anrede?: string | undefined } | null | undefined): string {
+  return person?.anrede?.trim() || ANREDE_STANDARD;
+}
 
 /** Mahnungen kennen im Belegtext nur den Ansprechpartner der Rechnung. */
 export const MAHNUNG_PLATZHALTER = { ansprechpartner: BELEG_PLATZHALTER.ansprechpartner } as const;

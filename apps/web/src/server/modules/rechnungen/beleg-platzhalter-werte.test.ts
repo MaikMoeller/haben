@@ -36,10 +36,10 @@ describe("Platzhalter in Einleitung und Hinweis (#1334)", () => {
   });
 
   it("{anrede} ist die Anrede der gewählten Person, ohne Person oder ohne Anrede „Guten Tag“ (#3129)", () => {
-    const mit = rechnung({ buyer: { name: "Musterhof GmbH", ansprechpartner: { name: "Erika Muster", anrede: "Sehr geehrte Frau Muster" } } });
+    const mit = rechnung({ buyer: { ...rechnung().buyer, ansprechpartner: { name: "Erika Muster", anrede: "Sehr geehrte Frau Muster" } } });
     expect(rechnungMitPlatzhaltern({ ...mit, intro: "{anrede}," }, vorgabe).intro).toBe("Sehr geehrte Frau Muster,");
     // Nie aus dem Namen abgeleitet
-    expect(rechnungsWerte(rechnung({ buyer: { name: "Musterhof GmbH", ansprechpartner: { name: "Erika Muster" } } })).anrede).toBe("Guten Tag");
+    expect(rechnungsWerte(rechnung({ buyer: { ...rechnung().buyer, ansprechpartner: { name: "Erika Muster" } } })).anrede).toBe("Guten Tag");
     expect(rechnungsWerte(rechnung()).anrede).toBe("Guten Tag");
   });
 

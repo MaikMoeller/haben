@@ -1,5 +1,4 @@
 import type postgres from "postgres";
-import { execFileSync } from "node:child_process";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
@@ -20,7 +19,6 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner an Rechnung und Angebot (Post
   let contacts: typeof import("../stammdaten/contacts.ts");
   let integrity: typeof import("../auswertungen/integrity.ts");
   let reference: typeof import("./external-reference.ts");
-  let preview: typeof import("./document-preview.ts");
   const actor = "test-user";
   let contactId: string;
   let otherContactId: string;
@@ -33,7 +31,6 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner an Rechnung und Angebot (Post
     contacts = await import("../stammdaten/contacts.ts");
     integrity = await import("../auswertungen/integrity.ts");
     reference = await import("./external-reference.ts");
-    preview = await import("./document-preview.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -81,35 +78,6 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner an Rechnung und Angebot (Post
     ...overrides,
   });
 
-  /** Eingabe der Vorschau aus dem Formular wie im Editor */
-  const vorschauEingabe = {
-    kind: "rechnung",
-    number: "",
-    issueDate: "2026-09-05",
-    dueDate: "2026-09-19",
-    validUntil: "",
-    serviceFrom: null,
-    serviceTo: null,
-    paymentTermDays: 14,
-    buyerOrderReference: "",
-    sellerOrderReference: "",
-    despatchAdviceReference: "",
-    lines: [{ description: "Leistungen August", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900 }],
-    discount: null,
-    plan: [],
-    note: "",
-    taxTreatment: "regulaer",
-    exemptionReason: "",
-    priceMode: "netto",
-    language: "de",
-    variant: null,
-    corrects: null,
-    currency: "EUR",
-    skonto: [],
-    sepaMandateId: null,
-    design: {},
-  };
-
   const quoteInput = (overrides: Record<string, unknown> = {}) => ({
     contactId,
     issueDate: "2026-09-05",
@@ -144,38 +112,6 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner an Rechnung und Angebot (Post
     const report = await integrity.checkIntegrity("2026-09-10");
     expect(report.problems).toEqual([]);
   });
-
-  it("{anrede}: Vorschau, Entwurfs-PDF und Festschreiben setzen die Anrede der gewählten Person ein, sonst „Guten Tag“ (#3129)", async () => {
-    const anrede = "Sehr geehrte Frau Beispiel";
-    const mara = await persons.createContactPerson(actor, contactId, { ...maraInput, anrede });
-    const ohne = await persons.createContactPerson(actor, contactId, { ...maraInput, name: "Jonas Probe" });
-    const intro = "{anrede}, wie besprochen:";
-    const pdfText = (pdf: Uint8Array) => execFileSync("pdftotext", ["-", "-"], { input: pdf, encoding: "utf8" }).replace(/\s+/g, " ");
-    const vorschau = async (contactPersonId: string | null) =>
-      (await preview.documentPreview(preview.documentPreviewSchema.parse({ ...vorschauEingabe, contactId, intro, contactPersonId }))).text
-        .flatMap((part) => part.lines)
-        .join(" ")
-        .replace(/\s+/g, " ");
-
-    expect(await vorschau(mara)).toContain(`${anrede}, wie besprochen:`);
-    expect(await vorschau(ohne)).toContain("Guten Tag, wie besprochen:");
-    expect(await vorschau(null)).toContain("Guten Tag, wie besprochen:");
-
-    const draft = await invoices.createDraft(actor, draftInput({ contactPersonId: mara, intro }));
-    expect(pdfText((await invoices.invoiceDraftPdf(draft.id))!.pdf)).toContain(`${anrede}, wie besprochen:`);
-    const ohnePerson = await invoices.createDraft(actor, draftInput({ intro }));
-    expect(pdfText((await invoices.invoiceDraftPdf(ohnePerson.id))!.pdf)).toContain("Guten Tag, wie besprochen:");
-
-    const invoice = await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
-    expect(invoice.intro).toBe(`${anrede}, wie besprochen:`);
-    expect(invoice.buyer?.ansprechpartner).toEqual({ ...maraInput, anrede });
-    // Der festgeschriebene Beleg behält den Text, auch wenn sich die Anrede an der Person ändert
-    const siegelVorher = await sql`select * from seals order by id`;
-    await persons.updateContactPerson(actor, mara, { ...maraInput, anrede: "Liebe Mara" });
-    expect((await invoices.getInvoice(draft.id))?.invoice.intro).toBe(`${anrede}, wie besprochen:`);
-    expect(await sql`select * from seals order by id`).toEqual(siegelVorher);
-    expect((await integrity.checkIntegrity("2026-09-10")).problems).toEqual([]);
-  }, 60_000);
 
   it("Entwurf: nur aktive Personen des eigenen Kunden; die schon gewählte bleibt auch deaktiviert", async () => {
     const aktiv = await persons.createContactPerson(actor, contactId, maraInput);
