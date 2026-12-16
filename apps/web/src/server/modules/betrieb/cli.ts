@@ -31,8 +31,8 @@ function argumente(): { befehl: string | undefined; json: boolean; loeschen: boo
     });
     const befehl = positionals.length > 0 ? positionals.join(" ") : undefined;
     const hilfeFlag = values.help === true;
-    // Wie auf main: --help rettet nur einen einzelnen Wortbefehl und den neuen Befehl „eric pruefen“; sonst gelten die Ablehnungen
-    const unbekanntErlaubt = befehl === "hilfe" || (hilfeFlag && (positionals.length <= 1 || positionals[0] === "eric"));
+    // Wie auf main: --help rettet nur einen einzelnen Wortbefehl und den Unterbefehl „eric <wort>“ (eric pruefen); sonst gelten die Ablehnungen
+    const unbekanntErlaubt = befehl === "hilfe" || (hilfeFlag && (positionals.length <= 1 || (positionals.length === 2 && positionals[0] === "eric")));
     if (befehl !== undefined && !unbekanntErlaubt && !Object.hasOwn(BEFEHLE, befehl)) return null;
     if (values.json && !(befehl !== undefined && BEFEHLE[befehl]?.json)) return null;
     if (values.loeschen && befehl !== "dateien-aufraeumen") return null;
