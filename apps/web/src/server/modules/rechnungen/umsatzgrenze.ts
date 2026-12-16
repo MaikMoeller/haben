@@ -63,10 +63,10 @@ export async function pruefeUmsatzgrenze(
   const vorjahresumsatz = vorjahresgrenzeUeberschritten ? vorjahr.netto : undefined;
   if (
     bestaetigt?.umsatz === aktuell.netto &&
-    bestaetigt.rechnung === rechnung &&
+    bestaetigt.rechnung === zaehltZurGrenze &&
     bestaetigt.grenze === jahresgrenze &&
     bestaetigt.vorjahresumsatz === vorjahresumsatz
   )
     return;
-  throw new UmsatzgrenzeError(aktuell.netto, rechnung, jahresgrenze, vorjahresumsatz);
+  throw new UmsatzgrenzeError(aktuell.netto, zaehltZurGrenze, jahresgrenze, vorjahresumsatz);
 }

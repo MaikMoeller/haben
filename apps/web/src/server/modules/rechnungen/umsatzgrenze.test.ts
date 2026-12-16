@@ -57,6 +57,7 @@ describe("Kleinunternehmergrenze beim Festschreiben", () => {
       const fehler = await pruefeUmsatzgrenze(tx, anlage, 200_000, ku, vorjahrUeber).catch((e: unknown) => e);
       expect(fehler).toBeInstanceOf(UmsatzgrenzeError);
       expect((fehler as UmsatzgrenzeError).vorjahresumsatz).toBe(2_600_000);
+      expect((fehler as UmsatzgrenzeError).rechnung).toBe(0);
     });
   });
 
