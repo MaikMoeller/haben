@@ -114,4 +114,13 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner am Kontakt (Postgres, #424)",
     expect(await persons.ansprechpartnerSnapshot(db, knapp)).toEqual({ name: "Jonas Muster" });
     expect(await persons.ansprechpartnerSnapshot(db, null)).toBeUndefined();
   });
+
+  it("speichert die Anrede an der Person; der Snapshot trägt sie, leer fehlt sie (#3129)", async () => {
+    const db = (await import("../../db/index.ts")).db;
+    const id = await persons.createContactPerson(actor, contactId, person({ anrede: "  Sehr geehrte Frau Beispiel " }));
+    expect((await persons.listContactPersons(contactId)).find((p) => p.id === id)?.anrede).toBe("Sehr geehrte Frau Beispiel");
+    expect(await persons.ansprechpartnerSnapshot(db, id)).toMatchObject({ name: "Mara Beispiel", anrede: "Sehr geehrte Frau Beispiel" });
+    await persons.updateContactPerson(actor, id, person({ anrede: "" }));
+    expect(await persons.ansprechpartnerSnapshot(db, id)).not.toHaveProperty("anrede");
+  });
 });

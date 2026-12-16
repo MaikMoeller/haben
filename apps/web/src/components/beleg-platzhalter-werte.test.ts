@@ -54,6 +54,17 @@ describe("belegPlatzhalter", () => {
     expect(w).not.toHaveProperty("faellig");
   });
 
+  it("{anrede} folgt der gewählten Person, ohne Person oder ohne Anrede „Guten Tag“ (#3129)", () => {
+    const personen = [
+      { id: "p1", name: "Erika Muster", anrede: "Sehr geehrte Frau Muster" },
+      { id: "p2", name: "Jonas Probe", anrede: "" },
+    ];
+    const mit = (contactPersonId: string) => werte({ ...editor("de"), contactPersons: personen, contactPersonId } as unknown as InvoiceEditorModel).anrede;
+    expect(mit("p1")).toBe("Sehr geehrte Frau Muster");
+    expect(mit("p2")).toBe("Guten Tag");
+    expect(mit("")).toBe("Guten Tag");
+  });
+
   it("setzt den Betrag in der Währung des Belegs", () => {
     const usd = (sprache: "de" | "en") => werte({ ...editor(sprache), currencyCode: "USD" } as InvoiceEditorModel).betrag;
     expect(usd("de")).toBe("1.190,00\u00a0USD");
