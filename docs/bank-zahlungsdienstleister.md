@@ -216,7 +216,7 @@ Statt der Monatsabrechnung kann Haben den Zahlungsverlauf von Etsy Payments selb
 
 Danach steht in der Karte „Verbunden mit“ und der Name des Shops. Gibt es noch kein Etsy-Konto, legt Haben eines mit dem Namen „Etsy“ an.
 
-Zwischen zwei Abrufen meldet die Karte des Kontos [auf der Bankseite](bank.md#konten-und-verbindungen) kein „Veraltet“: Der Stand ist der letzte Abruf ohne Fehler, und die Frist ist der gewählte Rhythmus plus sieben Tage (stündlich und täglich 8, wöchentlich 14, monatlich 38 Tage). Schlägt der Abruf fehl, steht dort „Fehlgeschlagen“, und **Zur Verbindung** führt in diese Karte.
+Zwischen zwei Abrufen meldet die Karte des Kontos [auf der Bankseite](bank.md#konten-und-verbindungen) kein „Veraltet“: Der Stand ist der letzte Abruf ohne Fehler, und die Frist ist der gewählte Rhythmus plus sieben Tage (stündlich und täglich 8, wöchentlich 14, monatlich 38 Tage). Schlägt der Abruf fehl, steht dort „Fehlgeschlagen“, und **Zur Verbindung** führt zur Karte **Etsy Payments** unter **Einstellungen › Bank**.
 
 **Trennen** hebt die Verbindung auf und behält den Schlüssel, **Zugang entfernen** löscht beides.
 

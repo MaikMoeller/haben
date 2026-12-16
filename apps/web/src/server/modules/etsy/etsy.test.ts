@@ -151,6 +151,8 @@ describe.skipIf(!testDatabaseUrl)("Etsy-Zahlungsverlauf (Postgres)", () => {
     const [row] = await sql`select ciphertext::text as c from etsy_connections`;
     expect(row!.c).not.toContain("geheim");
     expect(await etsy.etsyConnected()).toBe(false);
+    // Ohne gewählten Shop gibt es für die Kontokarte keinen Zugang (#3138)
+    expect(await etsy.etsyAbrufStand()).toBeNull();
   });
 
   it("speichert den Rhythmus des automatischen Abrufs und lehnt unbekannte Werte ab", async () => {
@@ -329,8 +331,19 @@ describe.skipIf(!testDatabaseUrl)("Etsy-Zahlungsverlauf (Postgres)", () => {
     }
   });
 
+  it("liefert der Kontokarte Rhythmus und Stand des Abrufs, ohne Zugangsdaten, und nach dem Trennen nichts (#3138)", async () => {
+    expect(await etsy.etsyConnected()).toBe(true);
+    const stand = await etsy.etsyAbrufStand();
+    expect(stand).toMatchObject({ rhythmus: "taeglich", lastSyncAt: expect.any(Date) });
+    expect(Object.keys(stand ?? {}).sort()).toEqual(["lastError", "lastSyncAt", "rhythmus"]);
+    await sql`update etsy_connections set last_error = 'Abruf fehlgeschlagen: x'`;
+    expect(await etsy.etsyAbrufStand()).toMatchObject({ lastError: "Abruf fehlgeschlagen: x" });
+    await sql`update etsy_connections set last_error = null`;
+  });
+
   it("trennt die Verbindung, ohne den Schlüssel zu verlieren", async () => {
     await etsy.disconnectEtsyConnection(actor);
+    expect(await etsy.etsyAbrufStand()).toBeNull();
     const stand = await etsy.etsySummary();
     expect(stand).toMatchObject({ configured: true, connected: false, keystring: "abc", shopId: "" });
     const [row] = await sql`select ciphertext::text as c from etsy_connections`;

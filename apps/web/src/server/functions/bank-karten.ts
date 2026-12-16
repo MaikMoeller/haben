@@ -73,7 +73,7 @@ export async function abrufUndKarten(accounts: readonly Konto[]) {
     ...bankZugaenge(connections, fintsConnections),
     ...anbieterZugaenge(zahlungsdienstleister, jetzt, RENEW_WARNING_DAYS),
     ...storeZugaenge(stores, accounts),
-    ...etsyZugaenge(etsy, accounts),
+    ...etsyZugaenge(etsy && { ...etsy, konflikt: konflikte.some((k) => k.provider === "etsy") }, accounts),
     ...amazonZugaenge(amazon, accounts),
   ];
   return {

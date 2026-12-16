@@ -33,10 +33,12 @@ const kontenVon = (provider: string, accounts: readonly Konto[]) =>
 /**
  * Der Zugang von Etsy Payments, null ohne Verbindung. Er gehört dem ältesten Zahlungsdienstleister-Konto von Etsy, in das auch der
  * Abruf schreibt (etsy/import.ts). Der Stand ist der letzte Abruf ohne Fehler: Der Zeitplan setzt `lastSyncAt` auch nach einem
- * Fehlschlag, damit er erst nach einem Tag wieder versucht (etsy/sync.ts, runDueEtsySyncs).
+ * Fehlschlag, damit er erst nach einem Tag wieder versucht (etsy/sync.ts, runDueEtsySyncs). Ein offener Konflikt lehnt den Abruf
+ * ab und steht dann auch in `lastError`; die Karte zeigt ihn als „Konflikt“ mit „Klären“, nicht als Fehlschlag (wie bei
+ * anbieterZugaenge).
  */
 export function etsyZugaenge(
-  etsy: { rhythmus: string; lastSyncAt: Date | string | null; lastError: string | null } | null,
+  etsy: { rhythmus: string; lastSyncAt: Date | string | null; lastError: string | null; konflikt?: boolean } | null,
   accounts: readonly Konto[],
 ): KontoZugang[] {
   const konto = etsy && aeltestes(kontenVon("etsy", accounts));
@@ -48,7 +50,7 @@ export function etsyZugaenge(
       verbindungId: "etsy",
       weg: "Etsy",
       lastSyncAt: etsy.lastError ? null : etsy.lastSyncAt,
-      fehler: etsy.lastError,
+      fehler: etsy.konflikt ? null : etsy.lastError,
       ...fristFuer(ETSY_ABSTAND_TAGE, etsy.rhythmus),
     },
   ];

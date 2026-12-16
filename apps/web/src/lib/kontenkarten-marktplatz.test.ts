@@ -52,13 +52,14 @@ const konto = (id: string, provider: string, letzterImport: Date | null, teil: P
   ...teil,
 });
 
-type EtsyStand = { rhythmus: string; lastSyncAt: Date | null; lastError: string | null };
+type EtsyStand = { rhythmus: string; lastSyncAt: Date | null; lastError: string | null; konflikt?: boolean };
 type AmazonStand = { intervall: string; aktiv: boolean; lastCheckAt: Date | null; lastError: string | null };
 
 function etsyKarte(etsy: Partial<EtsyStand> | null, letzterImport: Date | null, rhythmus: string = "taeglich") {
   const accounts = [konto("e1", "etsy", letzterImport, { name: "Mein Shop" })];
   const verbindung = etsy && { rhythmus, lastSyncAt: null, lastError: null, ...etsy };
-  const { karten } = kontenkarten({ accounts, zugaenge: etsyZugaenge(verbindung, accounts), konflikte: [], jetzt: JETZT });
+  const konflikte = verbindung?.konflikt ? [{ bankAccountId: "e1" }] : [];
+  const { karten } = kontenkarten({ accounts, zugaenge: etsyZugaenge(verbindung, accounts), konflikte, jetzt: JETZT });
   return karten[0]!;
 }
 
@@ -141,6 +142,13 @@ describe("Abruf fehlgeschlagen (#3138)", () => {
   it("Amazon: ein Fehler zählt auch bei ausgeschaltetem Zeitplan", () => {
     const k = amazonKarte({ aktiv: false, lastCheckAt: vor(1), lastError: "Zugriff abgelehnt" }, vor(2));
     expect(k.status?.text).toBe("Fehlgeschlagen");
+  });
+
+  it("Etsy: ein offener Konflikt steht auch in lastError, die Karte zeigt „Konflikt“ mit „Klären“ statt „Fehlgeschlagen“", () => {
+    const k = etsyKarte({ lastSyncAt: vor(0), lastError: "Abruf fehlgeschlagen: Konflikt mit schon übernommenen Umsätzen", konflikt: true }, vor(2));
+    expect(k.status).toMatchObject({ text: "Konflikt", detail: "1 Umsatz" });
+    expect(k.fehler).toBeNull();
+    expect(loesungFuer(k)).toEqual({ art: "klaeren", label: "Klären" });
   });
 
   it("nennt das Konto nicht noch einmal, wenn es schon so heißt", () => {
