@@ -33,6 +33,8 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
   const { busy, notice, run } = useAction();
   /** Neu anlegen (leer) oder eine Person ändern; null = Formular zu */
   const [editing, setEditing] = useState<ContactPersonRow | "neu" | null>(null);
+  /** Bisheriger Wert im Formular; leer bei einer neuen Person */
+  const bisher = (feld: "name" | "anrede" | "email" | "telefon" | "funktion") => (editing && editing !== "neu" ? editing[feld] : "");
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,22 +117,16 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
           onSubmit={nachPruefung(onSubmit)}
           aria-label={editing === "neu" ? "Neuer Ansprechpartner" : "Ansprechpartner ändern"}
         >
-          <Field label="Name">
-            {(control) => <input {...control} name="name" required maxLength={100} defaultValue={editing === "neu" ? "" : editing.name} autoFocus />}
-          </Field>
+          <Field label="Name">{(control) => <input {...control} name="name" required maxLength={100} defaultValue={bisher("name")} autoFocus />}</Field>
           <Field label="Anrede" hint="Für den Platzhalter {anrede} in Kopf- und Fußtext, etwa „Sehr geehrte Frau Muster“. Leer gilt „Guten Tag“.">
-            {(control) => <input {...control} name="anrede" maxLength={100} defaultValue={editing === "neu" ? "" : editing.anrede} />}
+            {(control) => <input {...control} name="anrede" maxLength={100} defaultValue={bisher("anrede")} />}
           </Field>
           <div className="form-row cols-2">
-            <Field label="E-Mail">
-              {(control) => <input {...control} name="email" type="email" maxLength={200} defaultValue={editing === "neu" ? "" : editing.email} />}
-            </Field>
-            <Field label="Telefon">
-              {(control) => <input {...control} name="telefon" type="tel" maxLength={50} defaultValue={editing === "neu" ? "" : editing.telefon} />}
-            </Field>
+            <Field label="E-Mail">{(control) => <input {...control} name="email" type="email" maxLength={200} defaultValue={bisher("email")} />}</Field>
+            <Field label="Telefon">{(control) => <input {...control} name="telefon" type="tel" maxLength={50} defaultValue={bisher("telefon")} />}</Field>
           </div>
           <Field label="Funktion" hint="Funktion oder Abteilung, etwa „Einkauf“. Steht nur hier, nicht im PDF und nicht in der E-Rechnung.">
-            {(control) => <input {...control} name="funktion" maxLength={100} defaultValue={editing === "neu" ? "" : editing.funktion} />}
+            {(control) => <input {...control} name="funktion" maxLength={100} defaultValue={bisher("funktion")} />}
           </Field>
           <div className="actions">
             <button type="button" className="btn" disabled={busy} onClick={() => setEditing(null)}>

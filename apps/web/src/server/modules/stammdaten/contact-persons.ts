@@ -1,5 +1,5 @@
 import type { Ansprechpartner } from "@haben/dokumente";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
@@ -114,7 +114,7 @@ export async function contactPersonProblem(
   const [person] = await executor
     .select({ contactId: schema.contactPersons.contactId, deactivatedAt: schema.contactPersons.deactivatedAt })
     .from(schema.contactPersons)
-    .where(and(eq(schema.contactPersons.id, personId)));
+    .where(eq(schema.contactPersons.id, personId));
   if (!person) return "Ansprechpartner nicht gefunden.";
   if (person.contactId !== contactId) return "Der Ansprechpartner gehört zu einem anderen Kunden.";
   if (person.deactivatedAt !== null && personId !== current) return "Der Ansprechpartner ist deaktiviert.";
