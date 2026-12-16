@@ -63,7 +63,7 @@ Das ist deutlich langsamer, rund 25 Sekunden je Aufruf statt einer. Für gelegen
     | Variable | `ERIC_WORKER_COMMAND=/opt/haben-x86_64/worker.sh` in `.env` | `ERIC_WORKER_COMMAND=/opt/haben-x86_64/worker.sh` in `haben.env` einkommentieren |
     | Neu starten | `docker compose up -d` | `systemctl --user daemon-reload && systemctl --user restart haben-app` |
 
-4. **ERiC laden** wie oben unter [ERiC einbinden](#eric-einbinden); mit `ERIC_WORKER_COMMAND` bietet Haben den Download auch auf arm64 an. Danach zeigt `haben eric pruefen`, ob ERiC unter QEMU lädt; ohne `ERIC_WORKER_COMMAND` endet er auf arm64 mit „ERiC gibt es nur für Linux x86_64: auf arm64 ERIC_WORKER_COMMAND setzen“.
+4. **ERiC laden** wie oben unter [ERiC einbinden](#eric-einbinden); mit `ERIC_WORKER_COMMAND` bietet Haben den Download auch auf arm64 an. Danach zeigt `haben eric pruefen`, ob ERiC unter QEMU lädt; ohne `ERIC_WORKER_COMMAND` endet er auf arm64 mit „ERiC gibt es nur für Linux x86_64: auf arm64 ERIC_WORKER_COMMAND setzen (ELSTER auf arm64).“
 
 Ausprobiert sind so bisher Prüfen und Postfach mit echtem ERiC. **Eine echte Übermittlung an ELSTER unter QEMU hat noch niemand getestet.** Der Weg ist derselbe wie beim Prüfen, nur mit Zertifikat und Netz. Prüfe deine erste Meldung danach im ELSTER-Portal.
 

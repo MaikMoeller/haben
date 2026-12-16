@@ -30,13 +30,13 @@ function argumente(): { befehl: string | undefined; json: boolean; loeschen: boo
       allowPositionals: true,
     });
     const befehl = positionals.length > 0 ? positionals.join(" ") : undefined;
-    const hilfe = values.help === true || befehl === "hilfe";
-    if (!hilfe) {
-      if (befehl !== undefined && !Object.hasOwn(BEFEHLE, befehl)) return null;
-      if (values.json && !(befehl !== undefined && BEFEHLE[befehl]?.json)) return null;
-      if (values.loeschen && befehl !== "dateien-aufraeumen") return null;
-    }
-    return { befehl, json: values.json === true, loeschen: values.loeschen === true, hilfe };
+    const hilfeFlag = values.help === true;
+    // Wie auf main: --help rettet nur einen einzelnen Wortbefehl und den neuen Befehl „eric pruefen“; sonst gelten die Ablehnungen
+    const unbekanntErlaubt = befehl === "hilfe" || (hilfeFlag && (positionals.length <= 1 || positionals[0] === "eric"));
+    if (befehl !== undefined && !unbekanntErlaubt && !Object.hasOwn(BEFEHLE, befehl)) return null;
+    if (values.json && !(befehl !== undefined && BEFEHLE[befehl]?.json)) return null;
+    if (values.loeschen && befehl !== "dateien-aufraeumen") return null;
+    return { befehl, json: values.json === true, loeschen: values.loeschen === true, hilfe: hilfeFlag || befehl === "hilfe" };
   } catch {
     return null;
   }

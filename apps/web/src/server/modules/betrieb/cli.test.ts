@@ -20,6 +20,12 @@ describe("haben: Argumente der Befehle", () => {
     ["--json ohne Befehl", ["--json"]],
     ["--loeschen bei kennzeichen", ["kennzeichen", "--loeschen"]],
     ["--loeschen bei eric pruefen", ["eric", "pruefen", "--loeschen"]],
+    ["--help und --json bei kennzeichen", ["kennzeichen", "--help", "--json"]],
+    ["--help und --json bei dateien-aufraeumen", ["dateien-aufraeumen", "--help", "--json"]],
+    ["--help und --loeschen bei status", ["status", "--help", "--loeschen"]],
+    ["zwei Wörter und --help", ["status", "foo", "--help"]],
+    ["hilfe mit --json", ["hilfe", "--json"]],
+    ["--help mit --json ohne Befehl", ["--help", "--json"]],
   ])("lehnt %s mit Exit-Code 2 und der Hilfe ab", (_, args) => {
     const r = haben(args);
     expect(r.status).toBe(2);
