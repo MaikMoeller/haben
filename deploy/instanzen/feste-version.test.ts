@@ -111,6 +111,13 @@ describe("neu", () => {
     expect(t.docker.aufrufe.filter((a) => a.includes(" compose "))).toEqual([]);
   });
 
+  it("nimmt --caddy nicht an", async () => {
+    const r = await t.lauf("neu", "firma1", "firma1.example.de", "--caddy");
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("--caddy gilt nur für update");
+    expect(existsSync(dir("firma1"))).toBe(false);
+  });
+
   it("nimmt --neueste und --version nicht zusammen", async () => {
     const r = await t.lauf("neu", "firma1", "firma1.example.de", "--neueste", "--version", "1.2.3");
     expect(r.status).toBe(1);
@@ -257,6 +264,39 @@ describe("update", () => {
     t.docker.z.versionen.set("haben-alt", "1.2.3");
     expect((await t.lauf("update", "--version", "1.3.0")).status).toBe(0);
     expect(bilder("haben-alt")).toEqual(fest("1.3.0"));
+  });
+
+  it("aktualisiert eine Instanz mit einem eigenen Dienst ohne feste Version, etwa Ollama aus der Doku, und warnt nicht davor", async () => {
+    // docs/installation-anbindungen.md, „Ollama als eigener Container“: image: ollama/ollama:latest in compose.override.yml
+    await zwei();
+    const datei = join(dir("firma1"), "compose.override.yml");
+    writeFileSync(datei, override("firma1").replace("services:\n", "services:\n  ollama:\n    image: ollama/ollama:latest\n"));
+    const r = await t.lauf("update", "--version", "1.3.0");
+    expect(r.stderr).toBe("");
+    expect(r.status).toBe(0);
+    expect(bilder("firma1")).toEqual({ ...fest("1.3.0"), ollama: "ollama/ollama:latest" });
+    expect((await t.lauf("status")).stderr).toBe("");
+  });
+
+  it("legt bei einer Instanz von Hand keine compose.override.yml an, wenn der pull scheitert", async () => {
+    mkdirSync(dir("haben-alt"), { recursive: true });
+    writeFileSync(join(dir("haben-alt"), "compose.yml"), readFileSync(join(VORLAGEN, "compose.yml"), "utf8"));
+    writeFileSync(join(dir("haben-alt"), ".env"), "COMPOSE_PROJECT_NAME=haben-alt\nDOMAIN=alt.example.de\n");
+    t.docker.z.versionen.set("haben-alt", "1.2.3");
+    t.docker.z.pullKaputt.add("haben-alt");
+    expect((await t.lauf("update", "--version", "1.3.0")).status).toBe(1);
+    expect(existsSync(join(dir("haben-alt"), "compose.override.yml"))).toBe(false);
+  });
+
+  it("stellt die Datei wieder her und lädt nichts, wenn Compose sie nach dem Eintragen nicht lesen kann", async () => {
+    await zwei();
+    const vorher = override("firma1");
+    t.docker.z.configKaputt.add("firma1");
+    const r = await t.lauf("update", "--version", "1.3.0");
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("firma1");
+    expect(override("firma1")).toBe(vorher);
+    expect(schritte("firma1").filter((s) => / pull|up -d/.test(` ${s}`))).toEqual([]);
   });
 
   it("nimmt --version nur in der Form x.y.z", async () => {

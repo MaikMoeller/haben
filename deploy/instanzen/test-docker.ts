@@ -59,6 +59,8 @@ export interface Zustaende {
   kennzeichenFehler: Map<string, number>;
   /** `pull` scheitert, etwa weil es den Tag in der Registry nicht gibt */
   pullKaputt: Set<string>;
+  /** `config --images` scheitert, etwa an einer fehlerhaften Override-Datei */
+  configKaputt: Set<string>;
   /** Version in `haben status --json` je Instanz; ohne Eintrag 9.9.9 aus STATUS_JSON */
   versionen: Map<string, string>;
   /** Tag des Checkouts für `git describe --tags --exact-match`; null: kein Tag auf HEAD */
@@ -101,7 +103,10 @@ export function bilderAus(dir: string, alle = false): Map<string, string> {
 
 /** config --images, pull und backup.sh im Verzeichnis einer Instanz oder in proxy/ */
 function imageBefehl(z: Zustaende, d: string, sub: string, cwd: string): Ergebnis | undefined {
-  if (sub === "--profile * config --images") return ok(`${[...bilderAus(cwd, true).values()].join("\n")}\n`);
+  if (sub === "--profile * config --images")
+    return z.configKaputt.has(d)
+      ? { code: 1, stdout: "", stderr: "yaml: line 3: mapping values are not allowed" }
+      : ok(`${[...bilderAus(cwd, true).values()].join("\n")}\n`);
   if (sub === "pull --policy missing") {
     const bilder = bilderAus(cwd);
     z.beimPull.set(d, bilder.get("app") ?? "");
@@ -246,6 +251,7 @@ function neuerZustand(): Zustaende {
     statusFehler: new Map(),
     kennzeichenFehler: new Map(),
     pullKaputt: new Set(),
+    configKaputt: new Set(),
     versionen: new Map(),
     tag: null,
     gestartet: new Map(),

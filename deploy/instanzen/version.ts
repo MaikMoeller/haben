@@ -127,13 +127,17 @@ export function tagVon(image: string): string {
   return stelle > name.lastIndexOf("/") ? name.slice(stelle + 1) : "";
 }
 
-/** Images ohne feste Version: latest, ohne Tag oder nur mit Hauptversion wie caddy:2 */
-export function nichtFest(liste: string[]): string[] {
-  return liste.filter((image) => !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(tagVon(image)));
-}
-
 /** Ein Image von Haben aus jeder Registry, etwa tristanteu/haben-db oder ghcr.io/speicherstadt/haben */
 const istHaben = (image: string) => /(^|\/)haben(-db|-backup)?(:|$)/.test(image);
+
+/**
+ * Images von Haben und Caddy ohne feste Version: latest, ohne Tag oder nur mit Hauptversion wie caddy:2. Eigene
+ * Dienste daneben, etwa Ollama (docs/installation-anbindungen.md), legt das Werkzeug nicht fest und prüft sie nicht.
+ */
+export function nichtFest(liste: string[]): string[] {
+  const eigene = liste.filter((image) => istHaben(image) || /(^|\/)caddy(:|$)/.test(image));
+  return eigene.filter((image) => !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(tagVon(image)));
+}
 
 /** Die eingetragene Version der App (Tag von …/haben), undefined, wenn sie fehlt */
 export function eingetrageneVersion(liste: string[]): string | undefined {
