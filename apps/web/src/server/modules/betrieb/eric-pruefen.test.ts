@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,4 +66,56 @@ describe("haben eric pruefen", () => {
       rmSync(home, { recursive: true, force: true });
     }
   });
+});
+
+describe.skipIf(!mockHome)("haben eric pruefen: Umgebung", () => {
+  const dirs: string[] = [];
+  afterAll(() => {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  });
+  const neu = (praefix: string) => {
+    const dir = mkdtempSync(join(tmpdir(), praefix));
+    dirs.push(dir);
+    return dir;
+  };
+  /** Kopie des Nachbaus mit dem Prüf-Plugin der UStVA */
+  const ericMitPlugin = () => {
+    const home = neu("haben-eric-pruefen-cli-eric-");
+    cpSync(mockHome!, home, { recursive: true });
+    mkdirSync(join(home, "lib/plugins"));
+    writeFileSync(join(home, "lib/plugins", `libcheckUStVA_${kalenderjahr(today())}.so`), "");
+    return home;
+  };
+
+  it("findet ERiC über ERIC_DIR, wenn ERIC_HOME fehlt oder nur Leerzeichen enthält", () => {
+    for (const ericHome of [{}, { ERIC_HOME: "  " }]) {
+      const r = haben(["eric", "pruefen", "--json"], { ...ericHome, ERIC_DIR: ericMitPlugin(), ELSTER_HERSTELLER_ID: "12345" });
+      expect(r.status).toBe(0);
+      expect(JSON.parse(r.stdout)).toMatchObject({ ok: true });
+    }
+  });
+
+  it("ERIC_WORKER_COMMAND und ERIC_WORKER_PATH erreichen den Worker", () => {
+    const dir = neu("haben-eric-pruefen-worker-");
+    const skript = join(dir, "worker.sh");
+    writeFileSync(skript, `#!/bin/sh\necho x >> "${dir}/befehl"\nexec "${process.execPath}" --no-env-file "$@"\n`);
+    chmodSync(skript, 0o755);
+    const stub = join(dir, "stub-worker.ts");
+    writeFileSync(stub, `import { writeFileSync } from "node:fs";\nwriteFileSync("${dir}/pfad", "x");\nprocess.exit(1);\n`);
+    const umgebung = { ERIC_HOME: ericMitPlugin(), ELSTER_HERSTELLER_ID: "12345" };
+
+    const mitBefehl = haben(["eric", "pruefen", "--json"], { ...umgebung, ERIC_WORKER_COMMAND: `/bin/sh ${skript}` });
+    expect(JSON.parse(mitBefehl.stdout)).toMatchObject({ ok: true });
+    expect(existsSync(join(dir, "befehl"))).toBe(true);
+
+    const mitPfad = haben(["eric", "pruefen", "--json"], { ...umgebung, ERIC_WORKER_PATH: stub });
+    expect(existsSync(join(dir, "pfad"))).toBe(true);
+    expect(mitPfad.status).toBe(1);
+  });
+});
+
+it("--help hinter einem Mehrwortbefehl zeigt die Hilfe mit Exit-Code 0", () => {
+  const r = haben(["eric", "senden", "--help"], {});
+  expect(r.status).toBe(0);
+  expect(r.stdout).toContain("haben eric pruefen [--json]");
 });

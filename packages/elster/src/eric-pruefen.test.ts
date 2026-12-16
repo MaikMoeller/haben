@@ -1,9 +1,9 @@
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { compileMockEric } from "../test-fixtures/mock-eric.ts";
-import { ericPruefungAlsText, pruefeEric, type EricPruefungInput } from "./eric-pruefen.ts";
+import { type EricPruefung, ericPruefungAlsText, pruefeEric, type EricPruefungInput } from "./eric-pruefen.ts";
 
 const JAHR = 2026;
 const mockHome = compileMockEric(45);
@@ -121,5 +121,68 @@ describe("ericPruefungAlsText", () => {
     const text = ericPruefungAlsText({ ok: false, fehler: ["A fehlt.", "B fehlt."], ericHome: null, version: null, herstellerIdAngenommen: null, proben: [] });
     expect(text).toContain("✗ A fehlt.\n✗ B fehlt.");
     expect(text).toContain("Hersteller-ID angenommen: nicht geprüft");
+  });
+});
+
+/** Worker-Befehl, der den nr-ten Start (ab 1) abbrechen lässt; alle anderen laufen normal */
+function workerDerAbbricht(nr: number): string[] {
+  const dir = mkdtempSync(join(tmpdir(), "haben-eric-pruefen-worker-"));
+  kopien.push(dir);
+  const skript = join(dir, "worker.sh");
+  writeFileSync(
+    skript,
+    `#!/bin/sh\nn=$(cat "${dir}/n" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "${dir}/n"\n[ "$n" = "${nr}" ] && exit 1\nexec "${process.execPath}" --no-env-file "$@"\n`,
+  );
+  chmodSync(skript, 0o755);
+  return ["/bin/sh", skript];
+}
+
+describe("pruefeEric: Grenzfälle", () => {
+  it.each(["123456", "x12345", "12345 "])("Hersteller-ID %j ist ungültig (genau fünf Ziffern)", async (id) => {
+    const ergebnis = await pruefeEric(eingabe({ herstellerId: id }));
+    expect(ergebnis.fehler).toContain("ELSTER_HERSTELLER_ID ist ungültig: fünf Ziffern erwartet.");
+  });
+
+  it.skipIf(!mockHome)("fehlt das Plugin, laufen keine Proben", async () => {
+    const ergebnis = await pruefeEric(eingabe({ ericHome: ericHome(false) }));
+    expect(ergebnis.fehler).toEqual([expect.stringContaining("Plugin fehlt")]);
+    expect(ergebnis.proben).toEqual([]);
+    expect(ergebnis.ok).toBe(false);
+  });
+
+  it.skipIf(!mockHome)("scheitert eine spätere Probe, ist ok false, die Hersteller-ID aber angenommen", async () => {
+    const ergebnis = await pruefeEric(eingabe({ ericHome: ericHome(true), workerCommand: workerDerAbbricht(2) }));
+    expect(ergebnis.proben.map((p) => p.ok)).toEqual([true, false, true]);
+    expect(ergebnis.ok).toBe(false);
+    expect(ergebnis.herstellerIdAngenommen).toBe(true);
+  });
+
+  it.skipIf(!mockHome)("scheitert die UStVA ohne Hinweis auf die Hersteller-ID, gilt sie als nicht geprüft", async () => {
+    const ergebnis = await pruefeEric(eingabe({ ericHome: ericHome(true), workerCommand: workerDerAbbricht(1) }));
+    expect(ergebnis.proben[0]!.ok).toBe(false);
+    expect(ergebnis.herstellerIdAngenommen).toBeNull();
+  });
+});
+
+describe("ericPruefungAlsText: Erfolg und Fehlschlag", () => {
+  const probe = { name: "Probe", datenartVersion: "X_1", ok: true, code: 0, message: "", meldungen: [] as string[] };
+  const basis: EricPruefung = { ok: true, fehler: [], ericHome: "/e", version: "45.1.3.0", herstellerIdAngenommen: true, proben: [probe] };
+
+  it("Erfolg: Version, Haken und Schlusszeile", () => {
+    const text = ericPruefungAlsText(basis);
+    expect(text.split("\n")[0]).toBe("ERiC: 45.1.3.0");
+    expect(text).toContain("✓ Probe (X_1): 0");
+    expect(text.split("\n").at(-1)).toBe("ERiC prüft ohne Fehler.");
+  });
+
+  it("Fehlschlag: Kreuz, Code, Text von ERiC, Meldungen eingerückt, Schlusszeile", () => {
+    const text = ericPruefungAlsText({
+      ...basis,
+      ok: false,
+      herstellerIdAngenommen: false,
+      proben: [{ ...probe, ok: false, code: 99, message: "Text zu 99", meldungen: ["Die HerstellerID ist nicht zugelassen."] }],
+    });
+    expect(text).toContain("✗ Probe (X_1): 99 Text zu 99\n    Die HerstellerID ist nicht zugelassen.");
+    expect(text.split("\n").at(-1)).toBe("ERiC-Prüfung fehlgeschlagen.");
   });
 });
