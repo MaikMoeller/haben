@@ -52,8 +52,8 @@ Die Liste steht nach Name; ein Klick auf einen Spaltenkopf sortiert nach ihm, ei
 Auf der Detailseite eines Kontakts steht die Karte **Ansprechpartner**: eine oder mehrere Personen mit Name, Anrede, E-Mail, Telefon und Funktion (etwa „Einkauf“). Im Entwurf von Rechnung und Angebot wählst du unter **Kunde** den **Ansprechpartner**; das Feld erscheint nur, wenn der Kunde Personen hat. Hat er genau einen aktiven Ansprechpartner, ist dieser gleich ausgewählt; mit **Keiner** wählst du ihn ab.
 
 - **PDF:** Hinter dem Firmennamen steht eine Zeile **z. Hd. <Name>**, englisch **FAO <Name>**, auf Rechnung, Angebot, Auftragsbestätigung, Lieferschein und Mahnung.
-- **E-Rechnung:** Der Name steht als Ansprechpartner des Käufers darin. Anrede, E-Mail, Telefon und Funktion der Person stehen weder in der E-Rechnung noch im PDF.
-- **Anrede:** Freitext wie „Sehr geehrte Frau Muster“ für den Platzhalter [`{anrede}`](rechnungen-texte.md#platzhalter) in Kopf- und Fußtext; leer ergibt er „Guten Tag“.
+- **E-Rechnung:** Der Name steht als Ansprechpartner des Käufers darin. E-Mail, Telefon und Funktion der Person stehen weder in der E-Rechnung noch im PDF.
+- **Anrede:** Freitext wie „Sehr geehrte Frau Muster“. Sie steht nur dort im Beleg, wo du den Platzhalter [`{anrede}`](rechnungen-texte.md#platzhalter) in Kopf- oder Fußtext setzt.
 - **Festschreiben:** Mit der Rechnung oder dem Angebot wird der **Stand der Person** festgehalten. Ändert sich ihr Name später, bleibt der Beleg unverändert; Storno, Korrektur, Mahnung und Lieferschein nennen dieselbe Person wie die Rechnung.
 - **Deaktivieren statt löschen:** Eine Person lässt sich nicht löschen, denn sie kann an Entwürfen und an festgeschriebenen Belegen hängen. **Deaktivieren** nimmt sie aus der Auswahl; ein Entwurf, der sie schon gewählt hat, behält sie.
 - **Nicht dabei:** wiederkehrende Rechnungen, die REST-API und der Umzug aus anderen Programmen.

@@ -17,11 +17,7 @@ export const BELEG_PLATZHALTER = {
   kunde: { label: "Name des Kunden", group: "Kunde und Firma" },
   ansprechpartner: { label: "Ansprechpartner beim Kunden", group: "Kunde und Firma", description: "leer ohne gewählte Person" },
   // Nie aus dem Namen abgeleitet (#3129): Wer keine Anrede hinterlegt, bekommt den neutralen Gruß
-  anrede: {
-    label: "Anrede",
-    group: "Kunde und Firma",
-    description: "die beim Ansprechpartner hinterlegte, etwa „Sehr geehrte Frau Muster“; ohne Person oder Anrede „Guten Tag“",
-  },
+  anrede: { label: "Anrede", group: "Kunde und Firma", description: "die beim Ansprechpartner hinterlegte; ohne Person oder Anrede „Guten Tag“" },
   firma: { label: "Dein Firmenname", group: "Kunde und Firma" },
   // Das Zahlungskonto des Belegs (#1888), ohne Auswahl der Standard aus den Firmendaten (rechnungen/beleg-platzhalter.ts, doc.seller)
   iban: { label: "IBAN", group: "Bankverbindung", description: "des gewählten Zahlungskontos, sonst aus den Firmendaten" },

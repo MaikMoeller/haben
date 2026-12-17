@@ -118,7 +118,10 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
           aria-label={editing === "neu" ? "Neuer Ansprechpartner" : "Ansprechpartner ändern"}
         >
           <Field label="Name">{(control) => <input {...control} name="name" required maxLength={100} defaultValue={bisher("name")} autoFocus />}</Field>
-          <Field label="Anrede" hint="Für den Platzhalter {anrede} in Kopf- und Fußtext, etwa „Sehr geehrte Frau Muster“. Leer gilt „Guten Tag“.">
+          <Field
+            label="Anrede"
+            hint="Für den Platzhalter {anrede} in Kopf- und Fußtext, etwa „Sehr geehrte Frau Muster“. Leer gilt „Guten Tag“. Steht sonst nicht im PDF."
+          >
             {(control) => <input {...control} name="anrede" maxLength={100} defaultValue={bisher("anrede")} />}
           </Field>
           <div className="form-row cols-2">
