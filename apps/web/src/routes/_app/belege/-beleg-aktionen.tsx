@@ -33,7 +33,8 @@ export function useBelegAktionen(f: DocumentFormState, data: Detail) {
   const [partnerNumber, setPartnerNumber] = useState<number | undefined>(undefined);
   /**
    * Buchen; `weiter`: danach zum nächsten offenen Beleg („Buchen und weiter“ im Dialog, #1975), sonst auf dem Beleg
-   * bleiben, etwa für den Bankabgleich
+   * bleiben, etwa für den Bankabgleich. Jedes `navigate` hier mit `ignoreBlocker`: `dirty` ist beim Aufruf noch der Stand
+   * vor dem Speichern, und VerlassenNachfragen fragte nach (#2763)
    */
   const bookNow = (weiter: boolean) => {
     void run(async () => {
@@ -43,13 +44,13 @@ export function useBelegAktionen(f: DocumentFormState, data: Detail) {
       });
       // Weiter zum nächsten Beleg „Zu prüfen“; der gebuchte rückt in der Liste zu den gebuchten nach hinten
       if (weiter && navigation.nextOpenId) {
-        await navigate({ to: "/belege/$id", params: { id: navigation.nextOpenId } });
+        await navigate({ to: "/belege/$id", params: { id: navigation.nextOpenId }, ignoreBlocker: true });
         return;
       }
       // Bis zum Ende neu laden: Die Felder bleiben bis zum Neuaufbau als gebuchter Beleg gesperrt (#1824)
       await router.invalidate({ sync: true });
       // Keiner mehr offen: Meldung mit Link zur Liste
-      if (weiter) await navigate({ to: "/belege/$id", params: { id: doc.id }, search: { geprueft: true }, replace: true });
+      if (weiter) await navigate({ to: "/belege/$id", params: { id: doc.id }, search: { geprueft: true }, replace: true, ignoreBlocker: true });
     });
   };
 
@@ -58,7 +59,7 @@ export function useBelegAktionen(f: DocumentFormState, data: Detail) {
       await remove({ data: doc.id });
       // Weiter zum nächsten Beleg „Zu prüfen“; sind keine mehr offen, zurück zur Liste statt auf einen gebuchten
       const next = navigation.nextOpenId;
-      await navigate(next ? { to: "/belege/$id", params: { id: next } } : { to: "/belege" });
+      await navigate(next ? { to: "/belege/$id", params: { id: next }, ignoreBlocker: true } : { to: "/belege", ignoreBlocker: true });
     });
   };
 

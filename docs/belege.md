@@ -549,7 +549,7 @@ Nach einem Import liegen oft viele Belege auf „Zu prüfen“. Damit du sie ohn
 
 - **Nach dem Buchen:** Im Dialog springt **Buchen und weiter** zum nächsten Beleg „Zu prüfen“. **Buchen** bleibt beim gebuchten Beleg, etwa um ihn danach im Bankabgleich zuzuordnen. Ist keiner mehr offen, steht über dem Beleg „Alle Belege geprüft“.
 - **Nach dem Löschen** geht es zum nächsten offenen Beleg, sonst zurück zur Liste.
-- **Ungespeicherte Änderungen:** Beim Wechsel fragt Haben nach; **Ohne Speichern wechseln** verwirft sie.
+- **Ungespeicherte Änderungen:** Beim Wechsel zu einem anderen Beleg oder zurück zur Liste fragt Haben nach; **Ohne Speichern wechseln** verwirft sie. Auch wer den Beleg über die Navigation, mit „Zurück“ im Browser oder über die Schnellsuche verlässt, bekommt die Rückfrage; dort heißt der Knopf **Ohne Speichern verlassen**. Ohne Änderungen und nach dem Speichern, Buchen oder Löschen fragt Haben nicht.
 
 | Taste | Wirkung |
 | --- | --- |

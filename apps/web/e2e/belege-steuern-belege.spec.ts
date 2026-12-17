@@ -3308,6 +3308,181 @@ test("Beleg prüfen: Zuklappen und Wahl im selben Bild lassen „Steuer und Wäh
   await expect(page).not.toHaveURL(belegUrl);
 });
 
+// Verlassen des Belegs (#2763): Die Tests legen eigene Belege an und räumen sie auf, die folgenden zählen offene Belege
+const verlassenFrage = () => page.getByRole("dialog", { name: "Ohne Speichern verlassen?" });
+const wechselFrage = () => page.getByRole("dialog", { name: "Ohne Speichern wechseln?" });
+const navigationsLink = (name: string) => page.getByRole("link", { name, exact: true }).first();
+
+/** Legt je Name einen Beleg ab (verschiedene Bilder, sonst gilt der zweite als doppelt) und gibt die Adressen in dieser Reihenfolge zurück */
+async function belegeAblegen(browser: Browser, namen: string[]): Promise<string[]> {
+  await go("/belege");
+  for (const name of namen) {
+    await page.locator("input[type=file][multiple]").setInputFiles([{ name, mimeType: "image/jpeg", buffer: await receiptJpeg(browser, `Verlassen ${name}`) }]);
+    await expect(page.getByText(`${name}: abgelegt.`)).toBeVisible();
+  }
+  const adressen: string[] = [];
+  for (const name of namen) {
+    const href = await page
+      .getByRole("link", { name: new RegExp(name.replace(".", "\\.")) })
+      .first()
+      .getAttribute("href");
+    adressen.push(href!);
+  }
+  return adressen;
+}
+
+/** Den Beleg öffnen, bis hydriert, und die Rechnungsnummer ändern: ab hier hat das Formular ungespeicherte Änderungen */
+async function belegAendern(adresse: string, nummer: string) {
+  await go(adresse);
+  await page.locator("#beleg-form").waitFor();
+  await page.getByLabel("Rechnungsnummer").fill(nummer);
+}
+
+test("Beleg verlassen: Navigation, Zurück und Schnellsuche fragen mit Änderungen nach, ohne nicht, nach dem Speichern nicht mehr (#2763)", async ({
+  browser,
+}) => {
+  // Am Desktop: Am Handy stünde die Navigation hinter „Menü“
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const [adresse] = await belegeAblegen(browser, ["verlassen-nav.jpg"]);
+
+  // Ohne Änderungen: kein Dialog
+  await go(adresse!);
+  await page.locator("#beleg-form").waitFor();
+  await navigationsLink("Kontakte").click();
+  await page.waitForURL(/\/kontakte$/);
+  await expect(verlassenFrage()).toHaveCount(0);
+
+  // Mit Änderungen über die Navigation: Abbrechen bleibt, die Eingabe steht noch; Bestätigen verlässt
+  await belegAendern(adresse!, "VER-1");
+  await navigationsLink("Kontakte").click();
+  await expect(verlassenFrage()).toBeVisible();
+  await expect(verlassenFrage()).toContainText("ungespeicherte Änderungen");
+  await expect(wechselFrage()).toHaveCount(0);
+  await verlassenFrage().getByRole("button", { name: "Abbrechen" }).click();
+  await expect(verlassenFrage()).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`${adresse}$`));
+  await expect(page.getByLabel("Rechnungsnummer")).toHaveValue("VER-1");
+  await navigationsLink("Kontakte").click();
+  await bestaetigen(page, "Ohne Speichern verlassen");
+  await page.waitForURL(/\/kontakte$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Zurück im Browser: ein Schritt im Verlauf, von der Liste zum Beleg und wieder zurück
+  await go("/belege");
+  await page.locator(`a[href="${adresse}"]`).click();
+  await page.waitForURL(new RegExp(`${adresse}$`));
+  await page.locator("#beleg-form").waitFor();
+  await warteAufSeite(page);
+  await page.getByLabel("Rechnungsnummer").fill("VER-2");
+  await page.goBack();
+  await expect(verlassenFrage()).toBeVisible();
+  await verlassenFrage().getByRole("button", { name: "Abbrechen" }).click();
+  await expect(page).toHaveURL(new RegExp(`${adresse}$`));
+  await expect(page.getByLabel("Rechnungsnummer")).toHaveValue("VER-2");
+
+  // Schnellsuche: eine Rückfrage, Bestätigen führt zum Ziel
+  await ueberSchnellsuche(page, "Kontakte", /^Kontakte/);
+  await expect(verlassenFrage()).toHaveCount(1);
+  await bestaetigen(page, "Ohne Speichern verlassen");
+  await page.waitForURL(/\/kontakte$/);
+
+  // Gespeichert: keine Rückfrage, eine weitere Änderung fragt wieder
+  await belegAendern(adresse!, "VER-3");
+  const kopf = page.locator(".page-head");
+  await kopf.getByRole("button", { name: "Speichern" }).click();
+  await expect(kopf.getByRole("button", { name: "Speichern" })).toBeDisabled();
+  await warteAufSeite(page);
+  await navigationsLink("Kontakte").click();
+  await page.waitForURL(/\/kontakte$/);
+  await expect(verlassenFrage()).toHaveCount(0);
+  await belegAendern(adresse!, "VER-4");
+  await navigationsLink("Kontakte").click();
+  await expect(verlassenFrage()).toBeVisible();
+  await verlassenFrage().getByRole("button", { name: "Abbrechen" }).click();
+
+  // Der Beleg gehört nur diesem Test: die folgenden zählen die offenen Belege. Gibt es noch einen offenen, geht es dort weiter
+  const belegUrl = page.url();
+  await belegLoeschen(page);
+  await expect(page).not.toHaveURL(belegUrl);
+  await expect(verlassenFrage()).toHaveCount(0);
+});
+
+test("Beleg wechseln mit Änderungen: eine Rückfrage „Ohne Speichern wechseln?“, nie zusätzlich „verlassen“ (#2763)", async ({ browser }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Ohne Belegdatum steht der zuletzt abgelegte oben in der Liste: Er hat einen Nächsten, aber keinen Vorigen
+  const [erster, zweiter] = await belegeAblegen(browser, ["wechseln-a.jpg", "wechseln-b.jpg"]);
+  const blaettern = page.getByRole("group", { name: "Zwischen Belegen wechseln" });
+  const ueberschrift = page.locator(".page-head h1");
+  await belegAendern(zweiter!, "WE-1");
+  await expect(blaettern.locator(".small")).toHaveText(/^1 von /);
+  const adresse = new URL(page.url()).pathname;
+
+  // Knopf, Taste und Esc: jedes Mal nur die Rückfrage zum Wechseln, Abbrechen bleibt auf dem Beleg
+  for (const aktion of [
+    () => blaettern.getByRole("button", { name: "Nächster" }).click(),
+    async () => {
+      await ueberschrift.click();
+      await page.keyboard.press("j");
+    },
+    async () => {
+      await ueberschrift.click();
+      await page.keyboard.press("Escape");
+    },
+  ]) {
+    await aktion();
+    await expect(wechselFrage()).toBeVisible();
+    await expect(verlassenFrage()).toHaveCount(0);
+    await wechselFrage().getByRole("button", { name: "Abbrechen" }).click();
+    await expect(wechselFrage()).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`${adresse}$`));
+    await expect(page.getByLabel("Rechnungsnummer")).toHaveValue("WE-1");
+  }
+
+  // Bestätigen wechselt, ohne dass danach eine zweite Rückfrage aufgeht
+  await ueberschrift.click();
+  await page.keyboard.press("j");
+  await bestaetigen(page, "Ohne Speichern wechseln");
+  await page.waitForURL(new RegExp(`${erster}$`));
+  await warteAufSeite(page);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Rechnungsnummer")).not.toHaveValue("WE-1");
+
+  // Aufräumen: beide Belege löschen
+  await belegLoeschen(page);
+  await gehe(page, zweiter!);
+  await belegLoeschen(page);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Beleg buchen und löschen mit Änderungen: „Buchen und weiter“, „Buchen“ und „Löschen“ verlassen ohne Rückfrage (#2763)", async ({ browser }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Der zuletzt abgelegte steht oben und hat einen nächsten offenen Beleg
+  const [, oberster] = await belegeAblegen(browser, ["buchen-a.jpg", "buchen-b.jpg"]);
+  const kopf = page.locator(".page-head");
+
+  // Ungespeichert gebucht: „Buchen und weiter“ speichert, bucht und geht zum nächsten offenen Beleg
+  await belegAendern(oberster!, "BU-1");
+  await page.getByLabel("Lieferant", { exact: true }).fill("Verlassen Buchen GmbH");
+  await page.getByLabel("Belegdatum").fill(day(-2));
+  await waehleKategorie(page.getByLabel("Kategorie Position 1"), "buero");
+  await nettoEintragen(page, "10,00");
+  const gebucht = page.url();
+  await kopf.getByRole("button", { name: "Buchen", exact: true }).click();
+  await bestaetigen(page, "Buchen und weiter");
+  await page.waitForURL((url) => url.toString() !== gebucht && /belege\/[0-9a-f-]{36}$/.test(url.pathname));
+  await warteAufSeite(page);
+  await expect(verlassenFrage()).toHaveCount(0);
+  await expect(wechselFrage()).toHaveCount(0);
+
+  // Gelöscht mit Änderungen: weiter zum nächsten Beleg oder zur Liste, ohne Rückfrage
+  await page.getByLabel("Rechnungsnummer").fill("BU-2");
+  const belegUrl = page.url();
+  await belegLoeschen(page);
+  await expect(page).not.toHaveURL(belegUrl);
+  await expect(verlassenFrage()).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 // Die vier Tests zu #1824 teilen sich einen Beleg und stehen am Ende: Der letzte bucht ihn, die Tests davor zählen offene Belege
 test("Beleg prüfen: Eingaben direkt nach dem Speichern bleiben erhalten (#1824)", async ({ browser }) => {
   await go("/belege");
