@@ -33,8 +33,9 @@ export function useBelegAktionen(f: DocumentFormState, data: Detail) {
   const [partnerNumber, setPartnerNumber] = useState<number | undefined>(undefined);
   /**
    * Buchen; `weiter`: danach zum nächsten offenen Beleg („Buchen und weiter“ im Dialog, #1975), sonst auf dem Beleg
-   * bleiben, etwa für den Bankabgleich. Jedes `navigate` hier mit `ignoreBlocker`: `dirty` ist beim Aufruf noch der Stand
-   * vor dem Speichern, und VerlassenNachfragen fragte nach (#2763)
+   * bleiben, etwa für den Bankabgleich. Jedes `navigate` hier mit `ignoreBlocker`, damit VerlassenNachfragen (#2763) nach dem
+   * Speichern und Buchen nicht nachfragt, auch wenn `dirty` beim Aufruf noch der Stand vor dem Speichern wäre. Durch einen Test
+   * gedeckt ist das nur beim Löschen; bei „Buchen und weiter“ ist es vorsorglich
    */
   const bookNow = (weiter: boolean) => {
     void run(async () => {
