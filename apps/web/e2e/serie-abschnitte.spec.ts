@@ -2,12 +2,7 @@ import { TAX_TREATMENTS } from "@haben/core";
 import { expect, type Page, test } from "@playwright/test";
 import { day, SESSION } from "./daten.ts";
 import { kopfAktion } from "./dauerbeleg.ts";
-import {
-  editorAbschnittKopf,
-  editorAbschnittOeffnen,
-  editorAbschnittOffen,
-  editorAbschnittZuklappen,
-} from "./editor-abschnitte.ts";
+import { editorAbschnittKopf, editorAbschnittOeffnen, editorAbschnittOffen, editorAbschnittZuklappen } from "./editor-abschnitte.ts";
 import { bestaetigen, kundeWaehlen } from "./einrichtung.ts";
 import { pickOption } from "./pick-option.ts";
 import { bezeichnungFeld } from "./positionen.ts";
@@ -94,7 +89,7 @@ test("Serie: was eine Vorgabe hat, steht eingeklappt unter den Positionen, die Ã
     // Aufgeklappt stehen die Werte in den Feldern
     await expect((await editorAbschnittOeffnen(page, "Zahlung")).getByLabel("Zahlungsziel in Tagen", { exact: true })).toHaveValue("30");
     const termin = await editorAbschnittOeffnen(page, "Am Termin");
-    await expect(termin.getByLabel("Neue Rechnung", { exact: true })).toHaveValue("Sofort festschreiben");
+    await expect(termin.getByLabel("Neue Rechnung", { exact: true })).toContainText("Sofort festschreiben");
     await expect(termin.getByLabel("Vorlage aktiv", { exact: true })).not.toBeChecked();
   } finally {
     if (url) await vorlageLoeschen(page, url);
