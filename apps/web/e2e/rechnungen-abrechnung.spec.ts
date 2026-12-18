@@ -13,7 +13,15 @@ import {
   rechnungFestschreiben,
   ueberSchnellsuche,
 } from "./einrichtung.ts";
-import { editorAbschnittKopf, editorAbschnittOeffnen, gesamtrabattEintragen, gesamtrabattFeld } from "./editor-abschnitte.ts";
+import {
+  editorAbschnittDetails,
+  editorAbschnittKopf,
+  editorAbschnittOeffnen,
+  editorAbschnittOffen,
+  editorAbschnittZuklappen,
+  gesamtrabattEintragen,
+  gesamtrabattFeld,
+} from "./editor-abschnitte.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { optionList, pickAndClear, pickOption } from "./pick-option.ts";
 import { manuelleSondergebietePruefen, sondergebietePruefen, sondergebietsLeistungsortPruefen } from "./sondergebiete.ts";
@@ -1547,14 +1555,10 @@ test("Vorschaufenster eines Stornos: keine Karte „Zahlungen“ mit dem Weg in 
   await page.keyboard.press("Escape");
 });
 
-/** Der Abschnitt zum Aufklappen, nicht sein Inhalt */
-const abschnittKopf = (name: string) => page.getByRole("region", { name, exact: true }).locator(":scope > details");
-const abschnittOffen = (name: string, offen: boolean) => expect(abschnittKopf(name)).toHaveJSProperty("open", offen);
-/** Zuklappen per Klick auf die Zeile, wie die Nutzerin es tut */
-const zuklappen = async (name: string) => {
-  await abschnittKopf(name).locator(":scope > summary").click();
-  await abschnittOffen(name, false);
-};
+/** Die Helfer für die Abschnitte der Editoren (e2e/editor-abschnitte.ts) an dieser Seite */
+const abschnittKopf = (name: string) => editorAbschnittDetails(page, name);
+const abschnittOffen = (name: string, offen: boolean) => editorAbschnittOffen(page, name, offen);
+const zuklappen = (name: string) => editorAbschnittZuklappen(page, name);
 
 /** Die eingeklappten Abschnitte unter den Positionen (#355) */
 const RECHNUNG_ABSCHNITTE = ["Zahlung", "Steuer und Währung", "Bestellung und Lieferung", "Rechnungsart, E-Rechnung und Sprache"];

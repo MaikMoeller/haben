@@ -181,6 +181,7 @@ const gruppen: Record<(typeof MIT_DATEN)[number], { testMatch: string[] }> = {
       "status-anordnung.spec.ts",
       "vorschau.spec.ts",
       "zahlungsziel-vorlagen.spec.ts",
+      "serie-abschnitte.spec.ts",
     ],
   },
   "mit-daten-3": {
