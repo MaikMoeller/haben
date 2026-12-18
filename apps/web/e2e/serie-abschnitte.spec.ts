@@ -101,8 +101,8 @@ test("Serie: ein Fehler im zugeklappten Abschnitt klappt ihn auf und setzt den F
 }) => {
   // Fehler vom Server fehlen mit Absicht: Was der Server an den Feldern der Abschnitte (RECURRING_FELDER) meldet, prüft der
   // Browser schon vorher mit denselben Regeln (Zahlungsziel, Fälligkeit, Befreiungshinweis, maxLength am Hinweis), und über die
-  // Oberfläche lässt sich kein Wert senden, den nur der Server ablehnt. Der Weg vom Server (useAbschnitte.run) bleibt im
-  // Rechnungseditor abgedeckt (rechnungen-abrechnung.spec.ts).
+  // Oberfläche lässt sich kein Wert senden, den nur der Server ablehnt. Die Namen, die der Server an den Feldern nennt, prüft
+  // der Komponententest RECURRING_FELDER in RecurringAbschnitte.test.ts.
   const anlegen = page.getByRole("button", { name: ANLEGEN, exact: true });
   await gehe(page, "/rechnungen/wiederkehrend/neu");
   await vorlageAusfuellen(page, "Serie Abschnitte Fehler");
