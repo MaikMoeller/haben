@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUSBLENDBAR, antwortNachAusblendung, ausblendungLesen, ausblendungNachAntworten, BEREICHE_IM_SCHRITT } from "./bereiche.ts";
+import { AUSBLENDBAR, antwortNachAusblendung, ausblendungLesen, ausblendungNachAntworten, BEREICHE, BEREICHE_IM_SCHRITT, FUNKTIONEN } from "./bereiche.ts";
 
 describe("ausblendungLesen", () => {
   it("übersetzt die Fragen alter Stände in ihre Menüpunkte", () => {
@@ -54,5 +54,11 @@ describe("ELSTER-Hinweise (#3248)", () => {
   it("fragt im Schritt der Bereiche nicht ein zweites Mal, die Frage steht bei der Steuerberatung", () => {
     expect(BEREICHE_IM_SCHRITT.map((b) => b.id)).not.toContain("elsterhinweise");
     expect(BEREICHE_IM_SCHRITT.map((b) => b.id)).toContain("kasse");
+  });
+});
+
+describe("Texte der Bereiche", () => {
+  it("nennen keine Issuenummer, sie stehen unter Einstellungen › Bereiche und in der Einrichtung", () => {
+    for (const text of [...FUNKTIONEN, ...BEREICHE].flatMap((b) => [b.wirkung, "label" in b ? b.label : b.frage])) expect(text).not.toMatch(/#\d/);
   });
 });

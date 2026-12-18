@@ -36,9 +36,10 @@ function EinrichtungPage() {
   const [schritt, setSchritt] = useState(0);
   const [antworten, setAntworten] = useState<Antworten>(() => antwortenAus(stand));
   // Steuerberatung und Umzug stehen nirgends gespeichert; sie öffnen nur weitere Angaben und Hinweise. Mit SKR04 oder
-  // „Meldungen gibt die Steuerberatung ab“ (#3248) gibt es eine Steuerberatung
+  // „Meldungen gibt die Steuerberatung ab“ (#3248) gibt es eine Steuerberatung; die Auswahl gilt auch beim ersten Mal,
+  // wenn sie schon unter Einstellungen › ELSTER gesetzt ist, sonst stünde sie ungefragt hinter „Weiß ich nicht“
   const [steuerberatung, setSteuerberatung] = useState<boolean | null>(
-    erneut && (stand.kontenrahmen === "SKR04" || stand.ausgeblendet.includes("elsterhinweise")) ? true : null,
+    (erneut && stand.kontenrahmen === "SKR04") || stand.ausgeblendet.includes("elsterhinweise") ? true : null,
   );
   const [wechsel, setWechsel] = useState<boolean | null>(null);
   const [rueckfrage, setRueckfrage] = useState(false);

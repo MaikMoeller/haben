@@ -24,7 +24,8 @@ Gibt deine Steuerberatung Voranmeldung, Zusammenfassende Meldung und Erklärunge
 
 - Die Seiten zu den Steuern bleiben mit ihren Fristen. Was die Steuerberatung abgegeben hat, vermerkst du dort unter [Schon anders abgegeben?](elster-abgabe.md#abgabe-außerhalb-von-haben-vermerken).
 - Ein hinterlegtes Zertifikat meldet die Übersicht weiter, bevor es abläuft.
-- Bescheide aus dem ELSTER-Postfach holt Haben weiter nur mit ERiC und Zertifikat ([Finanzamt](finanzamt.md)).
+- Bescheide aus dem ELSTER-Postfach holt Haben weiter nur mit ERiC, Hersteller-ID und Zertifikat ([Finanzamt](finanzamt.md#bescheide-aus-dem-elster-postfach)).
+- Antwortest du in den Fragen zur Einrichtung bei der Steuerberatung „Nein“ oder „Weiß ich nicht“, zeigt die Übersicht die Hinweise wieder.
 
 ## Hersteller-ID beantragen
 
