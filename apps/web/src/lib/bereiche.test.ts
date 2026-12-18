@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUSBLENDBAR, antwortNachAusblendung, ausblendungLesen, ausblendungNachAntworten } from "./bereiche.ts";
+import { AUSBLENDBAR, antwortNachAusblendung, ausblendungLesen, ausblendungNachAntworten, BEREICHE_IM_SCHRITT } from "./bereiche.ts";
 
 describe("ausblendungLesen", () => {
   it("übersetzt die Fragen alter Stände in ihre Menüpunkte", () => {
@@ -41,5 +41,18 @@ describe("ausblendungNachAntworten", () => {
 
   it("übersetzt dabei alte Stände", () => {
     expect(ausblendungNachAntworten(["angebote"], { kasse: false })).toEqual(["/angebote", "/auftragsbestaetigungen", "/kasse", "/lieferscheine"]);
+  });
+});
+
+describe("ELSTER-Hinweise (#3248)", () => {
+  it("„Meldungen gibt die Steuerberatung ab“ blendet die Funktion elsterhinweise aus, „selbst“ zeigt sie wieder", () => {
+    expect(ausblendungNachAntworten(["/kasse"], { elsterhinweise: false })).toEqual(["/kasse", "elsterhinweise"]);
+    expect(ausblendungNachAntworten(["/kasse", "elsterhinweise"], { elsterhinweise: true })).toEqual(["/kasse"]);
+    expect(ausblendungLesen(["elsterhinweise"])).toEqual(["elsterhinweise"]);
+  });
+
+  it("fragt im Schritt der Bereiche nicht ein zweites Mal, die Frage steht bei der Steuerberatung", () => {
+    expect(BEREICHE_IM_SCHRITT.map((b) => b.id)).not.toContain("elsterhinweise");
+    expect(BEREICHE_IM_SCHRITT.map((b) => b.id)).toContain("kasse");
   });
 });

@@ -103,7 +103,7 @@ Nach dem ersten Konto stellt Haben ein paar Fragen in zwei Schritten:
     - freiberuflich (Einkunftsart selbständige Arbeit), mit Gewerbe (Gewerbebetrieb), GbR mit EÜR, GmbH oder UG;
     - Kleinunternehmer; ohne Kleinunternehmer Ist- oder Soll-Versteuerung, ob du die Voranmeldung monatlich oder vierteljährlich abgibst und, wenn du vorher Kleinunternehmer warst, ab welchem Tag die [Regelbesteuerung](#wechsel-zur-regelbesteuerung) gilt;
     - nur steuerfreie Umsätze ohne Vorsteuerabzug;
-    - mit Steuerberatung deren Kontenrahmen;
+    - mit Steuerberatung deren Kontenrahmen und wer die Meldungen abgibt ([ELSTER-Hinweise ausblenden](einrichtung-elster.md#wenn-die-steuerberatung-die-meldungen-abgibt));
     - am Ende, ob du neu anfängst oder von einem anderen Programm wechselst; wer wechselt, findet dort den Weg zum Umzug unter Einstellungen › Import. Haben speichert diese Antwort nicht.
 - **Bereiche:** ob du deine Rechnungen mit Haben schreibst und mahnst, Artikel, Zeiteinträge und Textbausteine nutzt, Angebote schreibst, Angestellte hast, Bargeld einnimmst, per Lastschrift einziehst und Anlagen oder Darlehen hast.
 
@@ -124,6 +124,7 @@ Unter **Einstellungen › Bereiche** stehen die Menüpunkte in denselben Gruppen
 - **Menüpunkte:** Haben nimmt sie aus Navigation und [Schnellsuche](suche.md). Mit den Auftragsbestätigungen fallen auch die Knöpfe zur Auftragsbestätigung am Angebot weg, mit den Lieferscheinen der Knopf „Lieferschein anlegen“ an Auftragsbestätigung und Rechnung und, solange es noch keinen Lieferschein gibt, die Karte „Lieferscheine“ an Auftragsbestätigung, Rechnung und Angebot, mit den Zeiteinträgen der Knopf „Zeiteinträge“ am Kontakt, mit den Textbausteinen der Link in den Firmendaten.
 - **Rechnungen schreiben:** Die Knöpfe zum Schreiben, Abrechnen und Kopieren entfallen. Wiederkehrende Rechnungen, Storno, Korrektur, Ersatzrechnung und das Hochladen von Ausgangsrechnungen bleiben verfügbar.
 - **Mahnwesen:** Haben blendet den Reiter und die Einstiege zum Mahnen aus. Überfällige Rechnungen führen von der Übersicht zur Rechnungsliste.
+- **ELSTER-Hinweise in der Übersicht:** dieselbe Auswahl wie „Meldungen gibt die Steuerberatung ab“ unter Einstellungen › ELSTER, siehe [ELSTER einrichten](einrichtung-elster.md#wenn-die-steuerberatung-die-meldungen-abgibt).
 
 Daten, Buchungen, Auswertungen, Datentreffer der Schnellsuche, API und direkte Links bleiben verfügbar. Rechnungen, Belege, Bank, Umsatzsteuer, Jahreserklärung und bei GmbH und UG der Jahresabschluss stehen immer im Menü; in den Einstellungen sind sie ausgegraut. Das Menü der [Steuerberatung](steuerberatung.md) bleibt, wie es ist.
 

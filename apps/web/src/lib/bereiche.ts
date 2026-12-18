@@ -7,13 +7,30 @@ import { NAV_GROUPS } from "./navigation.ts";
  * nicht ausblenden: Ohne sie geht keine Buchhaltung.
  */
 
-/** Funktionen ohne eigenen Menüpunkt, nur Knöpfe und Reiter */
+/** Funktionen ohne eigenen Menüpunkt: Knöpfe, Reiter und Hinweise */
 export const FUNKTIONEN = [
   { id: "rechnungserstellung", label: "Rechnungen schreiben", wirkung: "Knöpfe, um eine Rechnung zu schreiben, abzurechnen oder zu kopieren" },
   { id: "mahnwesen", label: "Mahnwesen", wirkung: "Reiter und Knöpfe zum Mahnen" },
+  {
+    id: "elsterhinweise",
+    label: "ELSTER-Hinweise in der Übersicht",
+    wirkung: "Hinweis zu ERiC, Aufgabe und Zeile zum ELSTER-Zertifikat; aus, wenn die Steuerberatung die Meldungen abgibt (#3248)",
+  },
 ] as const;
 
 export type FunktionId = (typeof FUNKTIONEN)[number]["id"];
+
+/** „Wer gibt die Meldungen ab?“ (#3248), gleich lautend in der Einrichtung und unter Einstellungen › ELSTER */
+export const MELDUNGEN_FRAGE = "Wer gibt die Meldungen ab?";
+export const MELDUNGEN_HINWEIS =
+  "Gibt die Steuerberatung die Meldungen ab, blendet die Übersicht die Hinweise zu ERiC und zum ELSTER-Zertifikat aus. Die Seiten zu den Steuern bleiben mit ihren Fristen.";
+/** `value` ist die Sichtbarkeit der ELSTER-Hinweise */
+export const MELDUNGEN_OPTIONEN = [
+  { value: true, label: "Ich gebe die Meldungen selbst über Haben ab" },
+  { value: false, label: "Meldungen gibt die Steuerberatung ab" },
+] as const;
+
+const wirkungVon = (id: FunktionId) => FUNKTIONEN.find((f) => f.id === id)!.wirkung;
 
 /** Was ein Menüpunkt außer sich selbst ausblendet */
 export const MENUEPUNKT_WIRKUNG: Readonly<Record<string, string>> = {
@@ -35,8 +52,13 @@ export const AUSBLENDBAR = [...FUNKTIONEN.map((f) => f.id), ...NAV_GROUPS.flatMa
  * übersetzt sie mit `ausblenden`. Deshalb die `id` nie umbenennen und `ausblenden` einer alten Frage nicht kürzen.
  */
 export const BEREICHE = [
-  { id: "rechnungserstellung", frage: "Schreibst du deine Rechnungen mit Haben?", wirkung: FUNKTIONEN[0].wirkung, ausblenden: ["rechnungserstellung"] },
-  { id: "mahnwesen", frage: "Mahnst du mit Haben?", wirkung: FUNKTIONEN[1].wirkung, ausblenden: ["mahnwesen"] },
+  {
+    id: "rechnungserstellung",
+    frage: "Schreibst du deine Rechnungen mit Haben?",
+    wirkung: wirkungVon("rechnungserstellung"),
+    ausblenden: ["rechnungserstellung"],
+  },
+  { id: "mahnwesen", frage: "Mahnst du mit Haben?", wirkung: wirkungVon("mahnwesen"), ausblenden: ["mahnwesen"] },
   { id: "artikel", frage: "Nutzt du einen Artikelkatalog?", wirkung: "Im Menü: Artikel", ausblenden: ["/artikel"] },
   { id: "zeiteintraege", frage: "Erfasst du Zeiten für deine Kunden?", wirkung: "Im Menü: Zeiteinträge", ausblenden: ["/leistungen"] },
   { id: "textbausteine", frage: "Nutzt du Textbausteine?", wirkung: "Im Menü: Textbausteine", ausblenden: ["/textbausteine"] },
@@ -50,11 +72,21 @@ export const BEREICHE = [
   { id: "kasse", frage: "Nimmst du Bargeld ein?", wirkung: "Im Menü: Kasse", ausblenden: ["/kasse"] },
   { id: "lastschriften", frage: "Ziehst du Geld per Lastschrift ein?", wirkung: "Im Menü: Lastschriften", ausblenden: ["/lastschriften"] },
   { id: "anlagen", frage: "Hast du Anlagegüter oder Darlehen?", wirkung: "Im Menü: Anlagen, Darlehen", ausblenden: ["/anlagen", "/darlehen"] },
+  // Gefragt in Schritt 1 nach der Steuerberatung, nicht unter den Bereichen (BEREICHE_IM_SCHRITT); „Ja“ heißt: ich gebe selbst ab
+  {
+    id: "elsterhinweise",
+    frage: MELDUNGEN_FRAGE,
+    wirkung: wirkungVon("elsterhinweise"),
+    ausblenden: ["elsterhinweise"],
+  },
 ] as const;
 
 export type BereichId = (typeof BEREICHE)[number]["id"];
 
 export const BEREICH_IDS = BEREICHE.map((b) => b.id) as [BereichId, ...BereichId[]];
+
+/** Die Fragen im Schritt „Bereiche“ der Einrichtung; die nach den ELSTER-Hinweisen steht bei der Steuerberatung */
+export const BEREICHE_IM_SCHRITT = BEREICHE.filter((b) => b.id !== "elsterhinweise");
 
 /**
  * Gespeicherte Auswahl, wie sie gilt: Namen alter Stände (eine Frage statt der Menüpunkte) werden zu ihren Menüpunkten,
