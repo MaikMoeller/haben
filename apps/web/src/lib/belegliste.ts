@@ -1,8 +1,8 @@
-import { type DocumentListStatus, formatEuro, germanDay, kategorieMitKonto, parseEuroSearchRange, type Kontenrahmen } from "@haben/core";
+import { type DocumentListStatus, formatEuro, germanDay, kategorieMitKonto, type Kontenrahmen } from "@haben/core";
 import { z } from "zod";
 import { formatDayMonth } from "./format.ts";
 import { imZeitraum, type ListenZeitraum, zeitraumFelder } from "./listen-zeitraum.ts";
-import { suchbetragPasst, type Suchbetraege } from "./suchbetrag.ts";
+import { parseSuchbetrag, suchbetragPasst, type Suchbetraege } from "./suchbetrag.ts";
 import { suchform, suchformNadel } from "./volltext.ts";
 
 /*
@@ -254,7 +254,7 @@ export function sucheBelege<
 >(documents: T[], query: string, nachText: ReadonlySet<string> = new Set()): T[] {
   const roh = query.trim().toLowerCase();
   if (!roh) return documents;
-  const range = parseEuroSearchRange(query);
+  const range = parseSuchbetrag(query);
   const nad = suchformNadel(query);
   // Bei leerer Vergleichsform (etwa nur „.“) gibt es keine Direkttreffer; der Text-Rückfall unten bleibt (#3447)
   const needle = nad ?? (suchform(query) === "" ? "" : roh);

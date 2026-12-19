@@ -1,7 +1,7 @@
-import { parseDateSearch, parseEuroSearchRange, quoteStatus } from "@haben/core";
-import { replacedBySql } from "./quotes-read.ts";
+import { parseDateSearch, quoteStatus } from "@haben/core";
 import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { inEinerVon, likePattern, numberRank, unaccentIlike } from "../../../lib/search.ts";
+import { parseSuchbetrag } from "../../../lib/suchbetrag.ts";
 import { type Fundstelle, fundstelleText } from "../../../lib/volltext.ts";
 import { db, schema } from "../../db/index.ts";
 import { firstHits, partsFor, runSearchParts, searchPart } from "../../db/search-parts.ts";
@@ -10,6 +10,7 @@ import { fundstelleFeld, volltextMuster } from "../../db/volltext.ts";
 import { today } from "../../today.ts";
 import { dunningsFor } from "./dunning.ts";
 import { invoiceListFields, invoiceListQuery, withListStatus } from "./invoices.ts";
+import { replacedBySql } from "./quotes-read.ts";
 import { deliveryNotesPart } from "./search-delivery-notes.ts";
 import { recurringInvoicesPart } from "./search-recurring.ts";
 import { invoiceFundstelle, invoiceTextIds, quoteFundstelle, quoteTextIds } from "./search-volltext.ts";
@@ -31,7 +32,7 @@ const fundstelleAus = (fund: Fundstelle | null, query: Lookup) => (fund && typeo
 function invoicesPart(query: Lookup, { includeDrafts }: { includeDrafts: boolean }, limit: number) {
   const invoices = schema.invoices;
   const pattern = typeof query === "string" ? likePattern(query) : "";
-  const range = typeof query === "string" ? parseEuroSearchRange(query) : null;
+  const range = typeof query === "string" ? parseSuchbetrag(query) : null;
   const queryDate = typeof query === "string" ? parseDateSearch(query) : null;
   const muster = typeof query === "string" ? volltextMuster(query) : null;
   // Felder der Rechnung selbst: Trigramm- und Betragsindizes, die PostgreSQL mit OR verbindet
@@ -100,7 +101,7 @@ export type InvoiceHit = Awaited<ReturnType<ReturnType<typeof invoicesPart>["fin
 function quotesPart(query: Lookup, limit: number) {
   const quotes = schema.quotes;
   const pattern = typeof query === "string" ? likePattern(query) : "";
-  const range = typeof query === "string" ? parseEuroSearchRange(query) : null;
+  const range = typeof query === "string" ? parseSuchbetrag(query) : null;
   const queryDate = typeof query === "string" ? parseDateSearch(query) : null;
   const muster = typeof query === "string" ? volltextMuster(query) : null;
   const eigene = or(

@@ -1,6 +1,7 @@
-import { parseDateSearch, parseEuroSearchRange } from "@haben/core";
+import { parseDateSearch } from "@haben/core";
 import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
 import { inEinerVon, likePattern, numberRank, unaccentIlike } from "../../../lib/search.ts";
+import { parseSuchbetrag } from "../../../lib/suchbetrag.ts";
 import { type Fundstelle, fundstelleText } from "../../../lib/volltext.ts";
 import { db, schema } from "../../db/index.ts";
 import { firstHits, partsFor, runSearchParts, searchPart } from "../../db/search-parts.ts";
@@ -118,7 +119,7 @@ export async function documentIdsByText(query: string): Promise<string[]> {
  */
 function documentsPart(query: string | { id: string }, limit: number) {
   const pattern = typeof query === "string" ? likePattern(query) : "";
-  const queryRange = typeof query === "string" ? parseEuroSearchRange(query) : null;
+  const queryRange = typeof query === "string" ? parseSuchbetrag(query) : null;
   const queryDate = typeof query === "string" ? parseDateSearch(query) : null;
   const muster = typeof query === "string" ? volltextMuster(query) : null;
   // Feldsuche ohne Punkt, Bindestrich und Leerzeichen („EON“ findet „E.ON“, #3360); bei Datum und Betrag bleibt sie wörtlich

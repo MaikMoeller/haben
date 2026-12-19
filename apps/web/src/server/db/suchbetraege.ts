@@ -16,7 +16,10 @@ const rechnungOriginal = db
   .from(invoiceTaxes)
   .where(eq(invoiceTaxes.invoiceId, invoices.id));
 const belegOriginal = db
-  .select({ brutto: sql`sum(${documentAmounts.originalNet} + coalesce(${documentAmounts.originalTax}, 0))` })
+  // Selbst berechnete Steuer, etwa bei Reverse Charge, gehört nicht zum Zahlbetrag auf dem Beleg.
+  .select({
+    brutto: sql`sum(${documentAmounts.originalNet} + case when ${documents.reverseCharge} is null then coalesce(${documentAmounts.originalTax}, 0) else 0 end)`,
+  })
   .from(documentAmounts)
   .where(eq(documentAmounts.documentId, documents.id));
 

@@ -1,5 +1,5 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
-import { formatEuro, parseEuroSearchRange } from "@haben/core";
+import { formatEuro } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -22,7 +22,7 @@ import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { VARIANT_TITLE } from "../../../lib/invoice.ts";
 import { useTextTreffer } from "../../../lib/use-text-treffer.ts";
-import { suchbetragPasst } from "../../../lib/suchbetrag.ts";
+import { parseSuchbetrag, suchbetragPasst } from "../../../lib/suchbetrag.ts";
 import { copyInvoiceAsDraft, getInvoiceTextHits, getInvoices, removeInvoiceDraft } from "../../../server/functions/invoices.ts";
 import styles from "../../../styles/dokument-vorschau.css?url";
 import aktionenStyles from "../../../styles/zeilen-aktionen.css?url";
@@ -87,7 +87,7 @@ function InvoicesPage() {
     });
   const loeschen = useEntwurfLoeschen((id) => deleteInvoice({ data: id }), run);
   const needle = query.trim().toLowerCase();
-  const range = parseEuroSearchRange(query);
+  const range = parseSuchbetrag(query);
   // Positionen, Einleitung, Hinweis und Lieferscheinnummer durchsucht der Server (#2075)
   const nachText = useTextTreffer(query, ladeTextTreffer, invoices);
   const gesucht = needle
