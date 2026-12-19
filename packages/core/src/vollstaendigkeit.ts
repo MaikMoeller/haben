@@ -57,8 +57,8 @@ const STILLGELEGT_NACH_MONATEN = 3;
 
 /**
  * Konten, deren Umsätze vor dem Stichtag aufhören, auch bis 3 Monate vor dem Zeitraum. Endet die Abdeckung früher, gilt das
- * Konto als stillgelegt, denn ein aufgelöstes Konto mit Zuordnungen lässt sich nicht ausschließen; ein ausgeschlossenes liefert
- * der Server gar nicht. Ohne Import fehlt nichts Bekanntes, also kein Hinweis. Lücken mitten im Zeitraum erkennt das nicht.
+ * Konto als stillgelegt, auch wenn es niemand so markiert hat; ein stillgelegtes (#2899) oder ausgeschlossenes liefert der
+ * Server gar nicht. Ohne Import fehlt nichts Bekanntes, also kein Hinweis. Lücken mitten im Zeitraum erkennt das nicht.
  */
 export function kontenNurBis(konten: readonly KontoAbdeckung[], zeitraum: Zeitraum, heute: string): { id: string; name: string; bis: string }[] {
   const tag = stichtag(zeitraum, heute);

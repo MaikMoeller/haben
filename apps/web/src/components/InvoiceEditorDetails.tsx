@@ -37,7 +37,7 @@ export function InvoiceEditorDetails({ editor }: { editor: InvoiceEditorModel })
   } = editor;
   const serviceHint = serviceHintState({ kind, variant, advanceType, currency: currencyCode, taxTreatment });
   const serviceHintFor = serviceHintIds(serviceHint);
-  const territoryDescription = editable && vatTerritory(contact?.land, contact?.plz) ? TERRITORY_HINT_ID : undefined;
+  const territoryDescription = editable && vatTerritory(contact?.land, contact?.plz, contact?.vatTerritory) ? TERRITORY_HINT_ID : undefined;
   return (
     <section className="card card-editor" aria-labelledby="details-heading">
       <h2 id="details-heading">{quote ? "Angebotsdaten" : "Rechnungsdaten"}</h2>
@@ -46,7 +46,7 @@ export function InvoiceEditorDetails({ editor }: { editor: InvoiceEditorModel })
         <InvoiceDateFields editor={editor} />
         {/* Unter Kunde und Datum, nicht im zugeklappten Abschnitt „Steuer“: Er betrifft die Anschrift des Kunden. Steht leer
             schon da, bevor ein Kunde im Sondergebiet gewählt ist, damit der Screenreader ihn ansagt (#3156) */}
-        {editable && <VatTerritoryHint id={TERRITORY_HINT_ID} country={contact?.land} postalCode={contact?.plz} />}
+        {editable && <VatTerritoryHint id={TERRITORY_HINT_ID} country={contact?.land} postalCode={contact?.plz} confirmed={contact?.vatTerritory} />}
         <Field label="Leistung von" describedBy={serviceHintFor.von} error={error("serviceFrom")} className="ek-datum ek-leistung">
           {(control) => (
             <DatumFeld

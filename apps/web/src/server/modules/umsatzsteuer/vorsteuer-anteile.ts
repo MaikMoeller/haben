@@ -17,6 +17,7 @@ import {
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import { entnahmeZeilen } from "./entnahme-zeilen.ts";
+import { jahrDesTages } from "../stammdaten/index.ts";
 
 /*
  * Wie viel Vorsteuer eines Belegs gerade abziehbar wird, wenn er seine Steuer auf dem Zwischenkonto (SKR03 1548, SKR04
@@ -155,7 +156,7 @@ export async function fuehrtFreigabe(tx: Tx, documentId: string): Promise<boolea
   const [geschlossen] = await tx
     .select({ year: schema.yearClosings.year })
     .from(schema.yearClosings)
-    .where(eq(schema.yearClosings.year, Number(tag.slice(0, 4))));
+    .where(eq(schema.yearClosings.year, await jahrDesTages(tag, tx)));
   return geschlossen === undefined;
 }
 

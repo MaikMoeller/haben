@@ -5,6 +5,7 @@ import { TransactionStatus } from "./BankStatus.tsx";
 import { DocumentStatus } from "./DocumentStatus.tsx";
 import { Icon } from "./Icon.tsx";
 import { InvoiceStatus } from "./InvoiceStatus.tsx";
+import { HINWEIS } from "./NewTabLink.tsx";
 import { PauschaleStatus } from "./PauschaleStatus.tsx";
 import { QuoteStatus } from "./QuoteStatus.tsx";
 import { RecurringDocumentStatus, RecurringInvoiceStatus } from "./RecurringStatus.tsx";
@@ -87,7 +88,10 @@ export function PaletteListbox({ baseId, listboxId, sections, loading, query, sa
                       <Icon name={item.icon} size={16} />
                     </span>
                     <span className="cmd-option-text">
-                      <span className="cmd-option-title">{highlightMatch(item.title, query)}</span>
+                      <span className="cmd-option-title">
+                        {highlightMatch(item.title, query)}
+                        {item.kind === "page" && item.page.externalTarget === "_blank" && <span className="visually-hidden">{HINWEIS}</span>}
+                      </span>
                       {item.meta && <span className="cmd-option-meta">{highlightMatch(item.meta, query)}</span>}
                     </span>
                     {item.kind !== "page" &&
@@ -130,7 +134,7 @@ function highlightMatch(text: string, query: string) {
 function PaletteItemStatus({ item }: { item: Exclude<PaletteItem, { kind: "page" | "command" }> }) {
   if ("invoice" in item && item.invoice) return <InvoiceStatus invoice={item.invoice} />;
   if ("quote" in item && item.quote) return <QuoteStatus quote={item.quote} />;
-  if ("document" in item && item.document) return <DocumentStatus {...item.document} />;
+  if ("document" in item && item.document) return <DocumentStatus {...item.document} ausDauerbeleg={item.document.recurringDocumentId !== null} />;
   if ("status" in item && item.status) return <LinkStatus status={item.status} />;
   return null;
 }

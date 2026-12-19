@@ -22,6 +22,7 @@ export interface AssetFormValues {
   openingDate: string;
   openingBookValue: number;
   kost1Id: string | null;
+  kost2Id: string | null;
   disposalDate: string | null;
   disposalWithdrawal: AssetWithdrawal | null;
   privateUse: PrivateUse | null;
@@ -59,47 +60,51 @@ export function privateUseShown({ kind, available, locked, used }: { kind: Asset
  */
 export function AssetForm({
   initial,
-  locked,
-  lifeEditable,
-  switchEditable,
-  privateUseLocked,
+  sperren: { locked, lifeEditable, switchEditable, privateUseLocked, disposalLocked = false, costCenterLocked = false },
   privateUseAvailable,
   elektroOffered,
   kleinunternehmer = false,
-  disposalLocked = false,
+  privateUseDate = null,
   inputVatDefault = false,
   showOpening,
   costCenters,
-  costCenterLocked = false,
   submitLabel,
   busy,
   onSubmit,
 }: {
   initial: AssetFormValues;
-  locked: boolean;
-  lifeEditable: boolean;
-  switchEditable: boolean;
-  /** Privatnutzung schon gebucht: Liste statt Feldern (`AssetPrivateUseBooked`) */
-  privateUseLocked: boolean;
+  sperren: {
+    locked: boolean;
+    lifeEditable: boolean;
+    switchEditable: boolean;
+    /** Privatnutzung schon gebucht: Liste statt Feldern (`AssetPrivateUseBooked`) */
+    privateUseLocked: boolean;
+    disposalLocked?: boolean;
+    costCenterLocked?: boolean;
+  };
   /** Kleinunternehmer im letzten Monat mit Privatnutzung (laufender Monat oder Abgangsmonat): Die gebuchte Privatnutzung hat dann keine Umsatzsteuer */
   kleinunternehmer?: boolean;
   /** Privatnutzung von Fahrzeug oder Fahrrad gibt es nur im Einzelunternehmen; in GmbH und UG ist sie Arbeitslohn */
   privateUseAvailable: boolean;
   /** AfA nach § 7 Abs. 2a EStG nur im Einzelunternehmen (elektroAvailable in @haben/core) */
   elektroOffered: boolean;
-  disposalLocked?: boolean;
   /** Vorbelegung „Beim Kauf Vorsteuer gezogen“ einer Entnahme: der Anschaffungsbeleg hat Vorsteuer abgezogen */
   inputVatDefault?: boolean;
+  /** Lieferung laut Beleg, nur für die Privatnutzung */
+  privateUseDate?: string | null;
   showOpening: boolean;
   costCenters: KostenstellenWahlwert[];
-  costCenterLocked?: boolean;
   submitLabel: string;
   busy: boolean;
   onSubmit: (values: AssetFormValues) => void;
 }) {
-  const [v, setV] = useState<AssetState>(() => assetState(initial, inputVatDefault));
+  const [v, setV] = useState<AssetState>(() => assetState(initial, inputVatDefault, privateUseDate));
   const set = (patch: Partial<AssetState>) => setV((prev) => ({ ...prev, ...patch }));
-  const { lifeMonths, suggestion, effectiveRate, monthly, errors, values } = readAsset(v, showOpening, locked);
+  const { lifeMonths, suggestion, effectiveRate, monthly, batteryOffered, batteryDeduction, firstRegistrationText, errors, values } = readAsset(
+    v,
+    showOpening,
+    locked,
+  );
   const { form, error, check } = useSubmitCheck(errors);
   // Nach einem Fehler beim Speichern steht der Fokus wieder im gesperrten Feld
   useFokusNachSperre(busy);
@@ -118,7 +123,16 @@ export function AssetForm({
     <form ref={form} className="stack" onSubmit={submit} noValidate>
       {/* Beim Speichern baut die Seite das Formular neu auf. Bis dahin getippte Eingaben gingen verloren (#1793). */}
       <fieldset className="stack plain-sections fieldset-plain" disabled={busy}>
-        <AssetBasics v={v} set={set} chooseKind={chooseKind} locked={locked} error={error} costCenters={costCenters} costCenterLocked={costCenterLocked} />
+        <AssetBasics
+          v={v}
+          set={set}
+          chooseKind={chooseKind}
+          locked={locked}
+          error={error}
+          costCenters={costCenters}
+          costCenterLocked={costCenterLocked}
+          hadKost2={initial.kost2Id !== null}
+        />
         <AssetDepreciation
           v={v}
           set={set}
@@ -139,7 +153,15 @@ export function AssetForm({
             {privateUseLocked && initial.privateUse ? (
               <AssetPrivateUseBooked privateUse={initial.privateUse} kleinunternehmer={kleinunternehmer} />
             ) : v.kind === "kfz" ? (
-              <AssetPrivateUse v={v} set={set} suggestion={suggestion} effectiveRate={effectiveRate} monthly={monthly} error={error} />
+              <AssetPrivateUse
+                v={v}
+                set={set}
+                suggestion={suggestion}
+                effectiveRate={effectiveRate}
+                monthly={monthly}
+                battery={{ offered: batteryOffered, deduction: batteryDeduction, firstRegistration: firstRegistrationText }}
+                error={error}
+              />
             ) : (
               <AssetBikePrivateUse v={v} set={set} monthly={monthly} error={error} />
             )}

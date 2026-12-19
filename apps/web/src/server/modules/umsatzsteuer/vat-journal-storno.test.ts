@@ -254,10 +254,11 @@ describe.skipIf(!testDatabaseUrl)("Stornos im Folgejahr von Buchungen im alten F
       const entry = await cashInvoice.createCashInvoiceEntry(actor, { invoiceId: inv.id, date: "2025-12-20", amount: inv.gross } as never, "2026-11-10");
       await sql.begin(async (tx) => {
         await tx`set local session_replication_role = replica`;
-        await tx`update journal_lines set basis = null, tax_code = case when debit = 0 and credit = 0 then tax_code when tax_code in ('frei','Steuerfrei','Ausfuhr') then null else tax_code end where entry_id = ${entry.journalEntryId}`;
+        await tx`update journal_lines set basis = null, tax_code = case when debit = 0 and credit = 0 then tax_code when tax_code in ('frei','USt0','Steuerfrei','Ausfuhr') then null else tax_code end where entry_id = ${entry.journalEntryId}`;
         await tx`delete from journal_lines where entry_id = ${entry.journalEntryId} and debit = 0 and credit = 0`;
       });
       await cashBook.reverseCashEntry(actor, entry.id, "2026-01-10");
+      // Vor #3407 gebucht: der Anteil zu 0 % ohne Kennzahl wie damals, nicht Kz 87 (zeilenWieHeute)
       await gleich({ year: 2026, month: 1 }, { kz81: -10_000, tax81: -1_900, steuerfrei: -5_000 });
     }, 60_000);
 

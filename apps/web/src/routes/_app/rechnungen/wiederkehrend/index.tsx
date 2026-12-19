@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../../lib/tab-titel.ts";
 import { computeInvoiceTotals, formatEuro, recurrenceLabel, TAX_TREATMENTS } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { InvoiceTabs } from "../../../../components/InvoiceTabs.tsx";
@@ -10,7 +11,7 @@ import { RecurringInvoiceStatus } from "../../../../components/RecurringStatus.t
 
 export const Route = createFileRoute("/_app/rechnungen/wiederkehrend/")({
   loader: () => getRecurringList(),
-  head: () => ({ meta: [{ title: "Wiederkehrende Rechnungen · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Wiederkehrende Rechnungen") }] }),
   component: RecurringPage,
 });
 

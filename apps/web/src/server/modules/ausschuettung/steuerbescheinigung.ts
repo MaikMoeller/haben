@@ -1,10 +1,10 @@
-import { legalInfo, steuerbescheinigung, type SteuerbescheinigungErgebnis } from "@haben/core";
+import { legalInfo, steuerbescheinigung, type SteuerbescheinigungErgebnis, wirtschaftsjahrZu } from "@haben/core";
 import { buildSteuerbescheinigungPdf } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import type { AusschuettungEmpfaenger } from "../../db/schema.ts";
 import { kapgErklaerungAngaben, type KapgErklaerungAngaben } from "../koerperschaft/index.ts";
-import { loadCompany, loadLetterhead, type Company } from "../stammdaten/index.ts";
+import { loadCompany, loadLetterhead, mitBriefpapier, wirtschaftsjahrEinstellung, type Company } from "../stammdaten/index.ts";
 import { AusschuettungError, dividendsOfYear, isReversed } from "./ausschuettung.ts";
 
 /*
@@ -63,7 +63,8 @@ export async function steuerbescheinigungenDesJahres(year: number, today: string
   const result: Record<string, BescheinigungStatus[]> = {};
   for (const d of dividends) {
     if (d.storniert) continue;
-    const { angaben } = await kapgErklaerungAngaben(Number(d.beschlussDate.slice(0, 4)));
+    // Anteilseigner aus den Angaben des Wirtschaftsjahres, in dem beschlossen wurde (#2880)
+    const { angaben } = await kapgErklaerungAngaben(wirtschaftsjahrZu(d.beschlussDate, wirtschaftsjahrEinstellung(company)).jahr);
     result[d.id] = d.empfaenger.map((e, nr) => {
       const r = ergebnis(d, nr, company, angaben, today);
       return { nr, name: e.name, fehlend: r.ok ? [] : r.fehlend };
@@ -78,12 +79,16 @@ export async function loadSteuerbescheinigungPdf(dividendId: string, nr: number,
   const e = d?.empfaenger[nr];
   if (!d || !e) return null;
   if (await isReversed(d.entryId)) throw new AusschuettungError("Die Ausschüttung ist storniert; dazu gibt es keine Steuerbescheinigung.");
-  const [company, { angaben }, letterhead] = await Promise.all([loadCompany(), kapgErklaerungAngaben(Number(d.beschlussDate.slice(0, 4))), loadLetterhead()]);
+  const [company, letterhead] = await Promise.all([loadCompany(), loadLetterhead()]);
+  const { angaben } = await kapgErklaerungAngaben(wirtschaftsjahrZu(d.beschlussDate, wirtschaftsjahrEinstellung(company)).jahr);
   const r = ergebnis(d, nr, company, angaben, today);
   if (!r.ok) throw new AusschuettungError(r.fehlend.join(" "));
   // Die Bescheinigung ist ein Geschäftsbrief der Gesellschaft an den Gesellschafter (§ 35a Abs. 1 GmbHG)
   const legal = legalInfo(company);
-  const pdf = buildSteuerbescheinigungPdf({ ...letterhead, bescheinigung: r.bescheinigung, ...(legal ? { legalInfo: legal } : {}) });
+  const pdf = await mitBriefpapier(
+    buildSteuerbescheinigungPdf({ ...letterhead, bescheinigung: r.bescheinigung, ...(legal ? { legalInfo: legal } : {}) }),
+    letterhead,
+  );
   const name = e.name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
   return { pdf, filename: `Steuerbescheinigung-${d.zufluss}-${name}.pdf` };
 }

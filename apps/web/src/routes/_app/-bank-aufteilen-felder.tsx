@@ -1,10 +1,11 @@
-import { formatDecimal } from "@haben/core";
+import { direktMitKostenstelle, formatDecimal } from "@haben/core";
 import { DarlehenFelder, type DarlehenOptionen } from "../../components/DarlehenFelder.tsx";
 import { Field } from "../../components/Field.tsx";
 import { KategorieFelder, type KategorieOptionen } from "../../components/KategorieFelder.tsx";
 import { SteuerFelder, type SteuerOptionen } from "../../components/SteuerFelder.tsx";
 import { DARLEHEN_OPTION, type Data, KATEGORIE_OPTION, STEUER_OPTION, itemLabel } from "./-bank-daten.ts";
 import type { SplitRow, SplitTarget } from "./-bank-aufteilen.tsx";
+import { BankKostenstellenWahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
 
 export const signed = (cents: number) => `${cents < 0 ? "-" : ""}${formatDecimal(Math.abs(cents))}`;
 
@@ -70,7 +71,13 @@ export function ZielFelder({
 }: {
   row: SplitRow;
   amount: number | null;
-  optionen: { steuer: SteuerOptionen; darlehen: DarlehenOptionen; kategorie: KategorieOptionen };
+  optionen: {
+    steuer: SteuerOptionen;
+    darlehen: DarlehenOptionen;
+    kategorie: KategorieOptionen;
+    kostenstellen: Data["kostenstellen"];
+    kostenVorgabe: BankKostenwahl;
+  };
   buchungstag: string;
   error: (feld: string) => string | undefined;
   update: (patch: Partial<SplitRow>) => void;
@@ -87,21 +94,31 @@ export function ZielFelder({
         <DarlehenFelder options={optionen.darlehen} value={row.darlehen} onChange={(darlehen) => update({ darlehen })} />
       </div>
     );
-  if (row.target === "kategorie")
-    return (
-      <div style={{ gridColumn: "1 / -1" }}>
-        <KategorieFelder
-          options={optionen.kategorie}
-          value={row.kategorie}
-          amount={amount}
-          buchungstag={buchungstag}
-          befreiungFehler={error("befreiung")}
-          leistungsdatumFehler={error("leistungstag")}
-          hilfsumsatzFehler={error("hilfsumsatz")}
-          vollzahlungFehler={error("vollzahlung")}
-          onChange={(kategorie) => update({ kategorie })}
+  return (
+    <>
+      {row.target === "kategorie" && (
+        <div style={{ gridColumn: "1 / -1" }}>
+          <KategorieFelder
+            options={optionen.kategorie}
+            value={row.kategorie}
+            amount={amount}
+            buchungstag={buchungstag}
+            befreiungFehler={error("befreiung")}
+            leistungsdatumFehler={error("leistungstag")}
+            hilfsumsatzFehler={error("hilfsumsatz")}
+            vollzahlungFehler={error("vollzahlung")}
+            onChange={(kategorie) => update({ kategorie })}
+          />
+        </div>
+      )}
+      {direktMitKostenstelle(row.target) && (
+        <BankKostenstellenWahl
+          kostenstellen={optionen.kostenstellen}
+          vorgabe={optionen.kostenVorgabe}
+          wert={row.kostenwahl ?? {}}
+          onChange={(kostenwahl) => update({ kostenwahl })}
         />
-      </div>
-    );
-  return null;
+      )}
+    </>
+  );
 }

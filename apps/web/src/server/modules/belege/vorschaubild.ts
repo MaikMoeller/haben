@@ -1,4 +1,4 @@
-import { pdfToPageImages, type PdfToImages } from "./pdf-pages.ts";
+import type { PdfReader, PdfSource } from "@speicherstadt/pdf";
 
 /*
  * Vorschaubild der ersten Seite für Beleg- und Rechnungsliste (#2253). Fertige Bilder bleiben im Speicher: Die Schlüssel
@@ -13,7 +13,12 @@ const GLEICHZEITIG = 2;
 
 export type Vorschaubild = (schluessel: string, pdf: () => Promise<Uint8Array>) => Promise<Uint8Array>;
 
-export function vorschaubilder(wandeln: PdfToImages = pdfToPageImages, hoechstens = HOECHSTENS): Vorschaubild {
+export async function ersteSeite(leser: Pick<PdfReader, "pageImage">, quelle: PdfSource, signal?: AbortSignal): Promise<Uint8Array> {
+  const bild = await leser.pageImage(quelle, 1, { longestEdge: KANTE, format: "png", signal });
+  return bild.bytes;
+}
+
+export function vorschaubilder(wandeln: (quelle: PdfSource) => Promise<Uint8Array>, hoechstens = HOECHSTENS): Vorschaubild {
   const fertig = new Map<string, Uint8Array>();
   /** Was gerade wartet oder umgewandelt wird; weitere Anfragen derselben Datei warten mit */
   const unterwegs = new Map<string, Promise<Uint8Array>>();
@@ -44,20 +49,17 @@ export function vorschaubilder(wandeln: PdfToImages = pdfToPageImages, hoechsten
   }
 
   function umwandeln(schluessel: string, pdf: () => Promise<Uint8Array>) {
-    let bild = unterwegs.get(schluessel);
-    if (!bild) {
-      bild = begrenzt(async () => (await wandeln(await pdf(), 1, KANTE)).pages[0]!).finally(() => unterwegs.delete(schluessel));
-      unterwegs.set(schluessel, bild);
-    }
+    const vorhanden = unterwegs.get(schluessel);
+    if (vorhanden) return vorhanden;
+    const bild = begrenzt(() => wandeln({ key: schluessel, load: pdf })).finally(() => unterwegs.delete(schluessel));
+    unterwegs.set(schluessel, bild);
     return bild;
   }
 
-  /** Wirft, wenn sich das PDF nicht lesen lässt oder pdftoppm fehlt */
+  /** Wirft, wenn sich das PDF nicht lesen lässt */
   return async (schluessel, pdf) => {
     const bild = fertig.get(schluessel) ?? (await umwandeln(schluessel, pdf));
     merken(schluessel, bild);
     return bild;
   };
 }
-
-export const vorschaubild = vorschaubilder();

@@ -5,6 +5,7 @@ import type { Betreiber } from "../lib/betreiber.ts";
 import { parseFirmen } from "../lib/firmen.ts";
 import { LOG_FORMATS, LOG_LEVELS } from "../lib/log-werte.ts";
 import { SECRET_DATEI_VARIABLEN, secretsAusDateien } from "./secret-dateien.ts";
+import { speicherSchluessel } from "./storage-verschluesselung.ts";
 
 function gueltigesNetz(netz: string): boolean {
   try {
@@ -36,155 +37,185 @@ const pflicht = (name: string, compose?: string) => ({
     issue.input === undefined ? `fehlt: ${compose ? `${compose} in .env` : name} oder ${name}_FILE (docs/installation-konfiguration.md)` : undefined,
 });
 
-const envSchema = z
+const apiAdresseOderLeer = z.union([z.literal(""), z.string().url()]).optional();
+// Andere Anbieteradressen für nachgebaute Dienste in Tests.
+const testAdresse = z.string().url().optional().meta({ intern: true });
+const testAdresseOderLeer = apiAdresseOderLeer.meta({ intern: true });
+const schalter = z
+  .enum(["true", "false"])
+  .default("false")
+  .transform((value) => value === "true");
+const vorlagenGrenze = z.coerce.number().int().min(1).optional();
+
+const SSO = { OIDC_ONLY: "true" };
+export const SSO_PFLICHT = ["OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_GROUP_INHABER", "OIDC_GROUP_STEUERBERATUNG"] as const;
+
+// Die Metadaten beschreiben die Eingaben für das Betriebs-Manifest (scripts/betrieb/manifest.ts).
+export const envSchema = z
   .object({
-    DATABASE_URL: z.string(pflicht("DATABASE_URL")).url(),
-    OIDC_ONLY: z
-      .enum(["true", "false"])
-      .default("false")
-      .transform((value) => value === "true"),
-    OIDC_ISSUER: z.string().url().optional(),
-    OIDC_SCOPES: z.string().optional(),
-    OIDC_CLIENT_ID: z.string().min(1).optional(),
-    OIDC_CLIENT_SECRET: z.string().min(1).optional(),
-    OIDC_DISPLAY_NAME: z.string().trim().min(1).max(80).optional(),
-    /** Name genau eines Claims der UserInfo-Antwort, kein Pfad und kein Ausdruck */
+    DATABASE_URL: z
+      .string(pflicht("DATABASE_URL"))
+      .url()
+      .meta({ ebene: "instanz", geheim: true, description: "PostgreSQL-Verbindung der App, mit Benutzername und Passwort." }),
+    OIDC_ONLY: schalter.meta({ ebene: "instanz", description: "Ausschließlich Single Sign-on statt lokaler Anmeldung verwenden." }),
+    OIDC_ISSUER: z.string().url().optional().meta({ ebene: "instanz", benoetigt: SSO, description: "Issuer des SSO-Anbieters als HTTPS-Adresse." }),
+    OIDC_SCOPES: z.string().optional().meta({ ebene: "instanz", benoetigt: SSO, description: "Scopes mit Leerzeichen trennen und openid einschließen." }),
+    OIDC_CLIENT_ID: z.string().min(1).optional().meta({ ebene: "instanz", benoetigt: SSO, description: "Client-ID beim SSO-Anbieter." }),
+    OIDC_CLIENT_SECRET: z.string().min(1).optional().meta({ ebene: "instanz", geheim: true, benoetigt: SSO, description: "Clientsecret beim SSO-Anbieter." }),
+    OIDC_DISPLAY_NAME: z.string().trim().min(1).max(80).optional().meta({ ebene: "instanz", benoetigt: SSO, description: "Name der SSO-Anmeldung." }),
     OIDC_GROUPS_CLAIM: z
       .string()
       // Punkte nur in URL-förmigen Namen (OIDC Core 5.1.2, kollisionsfrei): „realm_access.roles“ sähe wie ein Pfad aus
       .regex(/^(?:https?:\/\/[A-Za-z0-9_:/.-]{1,92}|[A-Za-z0-9_:/-]{1,100})$/, "ein einzelner Claimname aus Buchstaben, Ziffern, _ : / - oder eine URL")
-      .default("groups"),
-    OIDC_GROUP_INHABER: z.string().optional(),
-    OIDC_GROUP_STEUERBERATUNG: z.string().optional(),
-    BETTER_AUTH_SECRET: z.string(pflicht("BETTER_AUTH_SECRET", "AUTH_SECRET")).min(32),
-    /** Öffentliche Adresse, z. B. https://haben.example.de */
-    BETTER_AUTH_URL: z.string().url(),
-    /** Code für die Ersteinrichtung unter /setup; ohne ihn erzeugt Haben beim Start einen und schreibt ihn ins Log */
-    HABEN_SETUP_CODE: z.union([z.literal(""), z.string().min(8)]).optional(),
-    /**
-     * Proxys, deren X-Forwarded-For für die Client-Adresse zählt (Rate-Limits), als Adressen oder Netze mit Komma; Standard:
-     * Loopback und private Netze, in denen Caddy aus compose.yml und den Quadlets oder ein Ingress läuft (client-ip.ts)
-     */
+      .default("groups")
+      .meta({ ebene: "instanz", benoetigt: SSO, description: "Name eines einzelnen Claims aus der UserInfo-Antwort, kein Pfad." }),
+    OIDC_GROUP_INHABER: z.string().optional().meta({ ebene: "instanz", benoetigt: SSO, description: "Gruppe mit Inhaberrechten." }),
+    OIDC_GROUP_STEUERBERATUNG: z.string().optional().meta({ ebene: "instanz", benoetigt: SSO, description: "Eigene Gruppe für den Lesezugang." }),
+    BETTER_AUTH_SECRET: z.string(pflicht("BETTER_AUTH_SECRET", "AUTH_SECRET")).min(32).meta({
+      ebene: "auto",
+      geheim: true,
+      description: "Geheimnis für Sitzungen und die Verschlüsselung der Authenticator-Schlüssel und Wiederherstellungscodes.",
+    }),
+    BETTER_AUTH_URL: z.string().url().meta({ ebene: "instanz", description: "Öffentliche Adresse von Haben. Sie bestimmt die Domain der Passkeys." }),
+    HABEN_SETUP_CODE: z
+      .union([z.literal(""), z.string().min(8)])
+      .optional()
+      .meta({
+        ebene: "auto",
+        geheim: true,
+        description: "Code für die Ersteinrichtung unter /setup. Ohne Vorgabe erzeugt Haben beim Start einen und schreibt ihn ins Log.",
+      }),
     HABEN_TRUSTED_PROXIES: z
       .string()
       .optional()
       .transform((wert) => (wert?.trim() ? wert.split(",").map((netz) => netz.trim()) : undefined))
-      .refine((netze) => !netze || netze.every(gueltigesNetz), "Adressen oder Netze wie 10.0.0.0/8, mit Komma getrennt"),
-    /** 32 Byte, base64 – verschlüsselt die ELSTER-Zertifikatsdatei und die API-Schlüssel für Lexoffice und sevDesk */
+      .refine((netze) => !netze || netze.every(gueltigesNetz), "Adressen oder Netze wie 10.0.0.0/8, mit Komma getrennt")
+      .meta({
+        ebene: "betreiber",
+        description: "Adressen oder Netze vertrauenswürdiger Proxys für X-Forwarded-For, mit Komma getrennt. Standard sind Loopback und private Netze.",
+      }),
     HABEN_ENCRYPTION_KEY: z
       .string(pflicht("HABEN_ENCRYPTION_KEY", "ENCRYPTION_KEY"))
-      .refine((value) => Buffer.from(value, "base64").length === 32, "muss 32 Byte (base64) sein"),
-    /** Verzeichnis des entpackten ERiC-Pakets; fehlt es, sendet Haben nur simuliert */
-    ERIC_HOME: z.string().optional(),
-    /** Commit, aus dem das Image gebaut ist; setzt das Containerfile aus dem gleichnamigen Build-Argument */
-    HABEN_COMMIT: z.string().optional(),
-    HABEN_CSP: z.enum(["report-only", "enforce"]).default("report-only"),
-    /** Ab welcher Stufe der Serverprozess schreibt (#1860); debug meldet jeden Lauf der Hintergrundjobs mit Dauer */
-    HABEN_LOG_LEVEL: z.enum(LOG_LEVELS).default("info"),
-    /** text: lesbare Zeilen, wie bisher mit console.*; json: ein Objekt je Zeile mit time, level, component und msg (#1860) */
-    HABEN_LOG_FORMAT: z.enum(LOG_FORMATS).default("text"),
-    /** Bearer-Token für GET /api/metrics (#1858); ohne ihn gibt es den Endpunkt nicht. Getrimmt wie credentials_file in Prometheus, etwa für ein Secret mit Zeilenumbruch */
-    HABEN_METRICS_TOKEN: z.string().trim().min(32, "mindestens 32 Zeichen, z. B. openssl rand -hex 32").optional(),
-    ERIC_LOG_DIR: z.string().optional(),
-    ERIC_WORKER_PATH: z.string().optional(),
-    /** Einstieg des Prozesses, der PDFs für die Belegvorschau liest. Der gebaute Server braucht ihn (Containerfile, e2e/server-env.ts): Neben dem gebündelten Baustein liegt kein Einstieg. Im Entwicklungsserver startet der Baustein seinen eigenen */
-    PDF_WORKER_PATH: z.string().optional(),
-    /** Befehl für den ERiC-Worker statt der eigenen Laufzeit, z. B. ein Skript, das ihn unter QEMU als x86_64 startet (arm64) */
-    ERIC_WORKER_COMMAND: z.string().optional(),
-    /** Ohne ERiC: So lange braucht der simulierte Client für jede Antwort, etwa um im E2E-Test ein langsames ERiC nachzustellen */
-    ELSTER_SIMULIERT_DAUER_MS: z.coerce.number().int().min(0).max(600_000).optional(),
-    /** Ziel für ERiC, das Haben selbst herunterlädt; gilt, wenn ERIC_HOME nicht gesetzt ist. Im Image ein Volume */
-    ERIC_DIR: z.string().default("data/eric"),
-    /** Andere Download-Adresse für ERiC, nur zum Testen */
-    ERIC_DOWNLOAD_URL: z.string().url().optional(),
-    /** Erwartete SHA-256 des ERiC-Pakets; stimmt sie nicht, installiert Haben es nicht */
-    ERIC_SHA256: z.union([z.literal(""), z.string().regex(/^[0-9a-fA-F]{64}$/)]).optional(),
-    /** Eigene Hersteller-ID; ohne sie nimmt ERiC nichts an, auch keine Prüfung, und nur der simulierte Client prüft und testet */
+      .refine((value) => Buffer.from(value, "base64").length === 32, "muss 32 Byte (base64) sein")
+      .meta({ ebene: "auto", geheim: true, description: "32 Byte, base64-kodiert, zur Verschlüsselung von Zertifikaten und Zugangsdaten." }),
+    STORAGE_ENCRYPTION_KEY: z
+      .string()
+      .refine((value) => speicherSchluessel(value) !== undefined, "muss 32 Byte (base64) sein")
+      .optional()
+      .meta({
+        ebene: "instanz",
+        geheim: true,
+        description: "32 Byte, base64-kodiert: Belegdateien verschlüsselt ablegen. Ohne Angabe unverschlüsselt; ohne den Schlüssel sind die Belege verloren.",
+      }),
+    ERIC_HOME: z.string().optional().meta({ ebene: "betreiber", description: "Entpacktes ERiC-Paket mit Vorrang vor dem Download." }),
+    HABEN_COMMIT: z.string().optional().meta({ intern: true }),
+    HABEN_CSP: z
+      .enum(["report-only", "enforce"])
+      .default("report-only")
+      .meta({ ebene: "betreiber", description: "Verstöße gegen die Content-Security-Policy nur melden oder die Richtlinie durchsetzen." }),
+    HABEN_LOG_LEVEL: z
+      .enum(LOG_LEVELS)
+      .default("info")
+      .meta({ ebene: "instanz", description: "Ab dieser Stufe schreibt der Server ins Log. Mit debug protokolliert er auch die Dauer der Hintergrundjobs." }),
+    HABEN_LOG_FORMAT: z.enum(LOG_FORMATS).default("text").meta({ ebene: "betreiber", description: "Lesbare Textzeilen oder ein JSON-Objekt je Meldung." }),
+    HABEN_METRICS_TOKEN: z
+      .string()
+      .trim()
+      .min(32, "mindestens 32 Zeichen, z. B. openssl rand -hex 32")
+      .optional()
+      .meta({ ebene: "instanz", geheim: true, description: "Bearer-Token für GET /api/metrics. Ohne Token bleibt der Endpunkt aus." }),
+    ERIC_LOG_DIR: z.string().optional().meta({ ebene: "betreiber", description: "Verzeichnis für ERiC-Logs." }),
+    ERIC_WORKER_PATH: z.string().optional().meta({ intern: true }),
+    // Neben dem gebündelten Baustein fehlt der Einstieg für den PDF-Worker. Das Image setzt ihn explizit.
+    PDF_WORKER_PATH: z.string().optional().meta({ intern: true }),
+    BRIEFPAPIER_PDF_WORKER_PATH: z.string().optional().meta({ intern: true }),
+    ERIC_WORKER_COMMAND: z
+      .string()
+      .optional()
+      .meta({ ebene: "betreiber", description: "Befehl für den ERiC-Worker, etwa für den Start unter QEMU auf arm64." }),
+    ELSTER_SIMULIERT_DAUER_MS: z.coerce.number().int().min(0).max(600_000).optional().meta({ intern: true }),
+    ERIC_DIR: z.string().default("data/eric").meta({ ebene: "betreiber", description: "Ziel für den Download von ERiC, falls ERIC_HOME fehlt." }),
+    ERIC_DOWNLOAD_URL: testAdresse,
+    ERIC_SHA256: z
+      .union([z.literal(""), z.string().regex(/^[0-9a-fA-F]{64}$/)])
+      .optional()
+      .meta({ ebene: "betreiber", description: "Erwartete SHA-256-Prüfsumme des ERiC-Pakets. Bei einer Abweichung bricht die Installation ab." }),
     ELSTER_HERSTELLER_ID: z
       .string()
       .regex(/^\d{5}$/)
-      .optional(),
-    /** Ablage der Belegdateien; im Container ein Volume */
-    DOCUMENTS_DIR: z.string().default("data/belege"),
-    /** Frühester Beginn der täglichen Vollprüfung des Dokumentenspeichers, Berliner Zeit */
+      .optional()
+      .meta({ ebene: "betreiber", description: "Eigene Hersteller-ID für die Prüfung und Übermittlung mit ERiC." }),
+    DOCUMENTS_DIR: z.string().default("data/belege").meta({ ebene: "instanz", description: "Verzeichnis der Belegdateien, im Container ein Volume." }),
     FILE_CHECK_TIME: z
       .string()
       .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Uhrzeit im Format HH:MM von 00:00 bis 23:59")
-      .optional(),
-    /** Höchstzahl eigener Belegvorlagen (#113); ohne Angabe unbegrenzt */
-    LAYOUTS_MAX_COUNT: z.coerce.number().int().min(1).optional(),
-    /** Speicher für eigene Belegvorlagen in MB, Quelltexte und Pakete zusammen; ohne Angabe unbegrenzt */
-    LAYOUTS_MAX_MB: z.coerce.number().int().min(1).optional(),
-    /** Quelle der Typst-Pakete für eigene Belegvorlagen, etwa ein Spiegel; Standard Typst Universe */
-    LAYOUTS_PACKAGES_URL: z.string().url().optional(),
-    /** Ohne Schlüssel keine KI-Auslesung von Belegen; E-Rechnungen werden trotzdem gelesen */
-    ANTHROPIC_API_KEY: z.string().optional(),
-    /**
-     * Anbieter der KI-Auslesung: „anthropic“ oder „openai-compatible“ (selbst betriebener Dienst wie Ollama, LM Studio, vLLM).
-     * Ohne Angabe gilt der selbst betriebene Dienst, sobald EXTRACTION_BASE_URL gesetzt ist, sonst Anthropic mit Schlüssel.
-     */
-    EXTRACTION_PROVIDER: z.enum(["anthropic", "openai-compatible"]).optional(),
-    /** Basis-URL des OpenAI-kompatiblen Dienstes, z. B. http://host.docker.internal:11434/v1 */
-    EXTRACTION_BASE_URL: z.string().url().optional(),
-    /** Modell des OpenAI-kompatiblen Dienstes, ein Vision-Modell wie qwen2.5vl:7b */
-    EXTRACTION_MODEL: z.string().trim().min(1).optional(),
-    /** Optionaler Schlüssel des OpenAI-kompatiblen Dienstes (Bearer) */
-    EXTRACTION_API_KEY: z.string().optional(),
-    /** Wartezeit auf den OpenAI-kompatiblen Dienst; lokale Modelle brauchen auf CPUs mehrere Minuten */
-    EXTRACTION_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(3600).default(300),
-    /** Höchstens so viele PDF-Seiten gehen als Bild an den OpenAI-kompatiblen Dienst */
-    EXTRACTION_MAX_PAGES: z.coerce.number().int().min(1).max(20).default(4),
-    /**
-     * Was bei PDFs an den OpenAI-kompatiblen Dienst geht (#329): „text-und-bild“ Text der Seiten aus der Textschicht und
-     * Seitenbilder, „text“ nur den Text für ein reines Textmodell, „bild“ nur Seitenbilder wie früher
-     */
-    EXTRACTION_INPUT: z.enum(["text-und-bild", "text", "bild"]).default("text-und-bild"),
-    /**
-     * Zusätzliche Felder im Request-Body an den OpenAI-kompatiblen Dienst, als JSON-Objekt, z. B.
-     * {"reasoning_effort":"none"} für ein Modell, das sonst sein Antwortbudget mit Denken verbraucht. Ohne Angabe
-     * geht der Body unverändert raus. `model`, `messages` und `stream` setzt Haben selbst und überschreibt sie.
-     */
-    EXTRACTION_EXTRA_BODY: z.string().optional(),
-    /** Basis-URL der Lexware-Office-API, nur zum Testen oder falls Lexware die Adresse ändert */
-    LEXOFFICE_API_URL: z.union([z.literal(""), z.string().url()]).optional(),
-    /** Basis-URL der sevDesk-API, nur zum Testen oder falls sevDesk die Adresse ändert */
-    SEVDESK_API_URL: z.union([z.literal(""), z.string().url()]).optional(),
-    /** Adresse der FastBill-API, nur zum Testen oder falls FastBill die Adresse ändert */
-    FASTBILL_API_URL: z.union([z.literal(""), z.string().url()]).optional(),
-    /** Adresse der MOCO-API statt https://<subdomain>.mocoapp.com/api/v1, nur zum Testen */
-    MOCO_API_URL: z.union([z.literal(""), z.string().url()]).optional(),
-    /** Automatischer Kontoabruf: Application ID und privater Schlüssel (PEM oder Pfad zur PEM-Datei) der Enable-Banking-Anwendung */
-    ENABLE_BANKING_APP_ID: z.string().optional(),
-    ENABLE_BANKING_KEY: z.string().optional(),
-    ENABLE_BANKING_KEY_FILE: z.string().optional(),
-    ENABLE_BANKING_API_URL: z.string().url().optional(),
-    /** Basis-URL der Vivid Business API (#1393), nur zum Testen oder falls Vivid die Adresse ändert */
-    VIVID_API_URL: z.union([z.literal(""), z.string().url()]).optional(),
-    /**
-     * Kontoabruf über FinTS (#654): eigene Registrierungsnummer des Produkts bei der Deutschen Kreditwirtschaft
-     * (HKVVB Produktbezeichnung, an..25). Geht der Nummer vor, die das offizielle Image mitbringt (#2423,
-     * modules/bank/fints-produkt.ts); ohne beide bleibt FinTS aus.
-     */
+      .optional()
+      .meta({ ebene: "instanz", description: "Frühester Beginn der täglichen Vollprüfung des Dokumentenspeichers in Berliner Zeit (HH:MM)." }),
+    LAYOUTS_MAX_COUNT: vorlagenGrenze.meta({ ebene: "instanz", description: "Höchstzahl eigener Belegvorlagen. Ohne Angabe unbegrenzt." }),
+    LAYOUTS_MAX_MB: vorlagenGrenze.meta({
+      ebene: "instanz",
+      description: "Speicher für Quelltexte und Pakete eigener Belegvorlagen in MB. Ohne Angabe unbegrenzt.",
+    }),
+    LAYOUTS_PACKAGES_URL: z
+      .string()
+      .url()
+      .optional()
+      .meta({ ebene: "betreiber", description: "Quelle der Typst-Pakete für eigene Belegvorlagen. Standard ist Typst Universe." }),
+    ANTHROPIC_API_KEY: z.string().optional().meta({ ebene: "instanz", geheim: true, description: "Schlüssel für die KI-Auslesung von Belegen mit Claude." }),
+    EXTRACTION_PROVIDER: z.enum(["anthropic", "openai-compatible"]).optional().meta({
+      ebene: "instanz",
+      description: "Anbieter der KI-Auslesung. Ohne Angabe gilt bei gesetzter EXTRACTION_BASE_URL der OpenAI-kompatible Dienst, sonst Anthropic.",
+    }),
+    EXTRACTION_BASE_URL: z.string().url().optional().meta({ ebene: "instanz", description: "Basis-URL des OpenAI-kompatiblen Dienstes, etwa für Ollama." }),
+    EXTRACTION_MODEL: z.string().trim().min(1).optional().meta({ ebene: "instanz", description: "Modell des OpenAI-kompatiblen Dienstes." }),
+    EXTRACTION_API_KEY: z.string().optional().meta({ ebene: "instanz", geheim: true, description: "Bearer-Token für den OpenAI-kompatiblen Dienst." }),
+    EXTRACTION_TIMEOUT_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(5)
+      .max(3600)
+      .default(300)
+      .meta({ ebene: "instanz", description: "Wartezeit auf den OpenAI-kompatiblen Dienst in Sekunden." }),
+    EXTRACTION_MAX_PAGES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(20)
+      .default(4)
+      .meta({ ebene: "instanz", description: "Höchstzahl der PDF-Seiten, die als Bild an den OpenAI-kompatiblen Dienst gehen." }),
+    EXTRACTION_INPUT: z
+      .enum(["text-und-bild", "text", "bild"])
+      .default("text-und-bild")
+      .meta({ ebene: "instanz", description: "Text, Seitenbilder oder beides aus PDFs an den OpenAI-kompatiblen Dienst senden." }),
+    EXTRACTION_EXTRA_BODY: z.string().optional().meta({
+      ebene: "instanz",
+      description: "Zusätzliche Felder als JSON-Objekt für den OpenAI-kompatiblen Dienst. Haben setzt model, messages und stream selbst.",
+    }),
+    LEXOFFICE_API_URL: apiAdresseOderLeer.meta({ ebene: "betreiber", description: "Andere Basis-URL der Lexware-Office-API." }),
+    SEVDESK_API_URL: apiAdresseOderLeer.meta({ ebene: "betreiber", description: "Andere Basis-URL der sevDesk-API." }),
+    FASTBILL_API_URL: testAdresseOderLeer,
+    MOCO_API_URL: testAdresseOderLeer,
+    ENABLE_BANKING_APP_ID: z.string().optional().meta({ ebene: "betreiber", description: "Application ID für den Abruf über Enable Banking." }),
+    ENABLE_BANKING_KEY: z.string().optional().meta({ ebene: "betreiber", geheim: true, description: "Privater PEM-Schlüssel für Enable Banking." }),
+    ENABLE_BANKING_KEY_FILE: z.string().optional().meta({ ebene: "betreiber", description: "Pfad zur PEM-Datei anstelle von ENABLE_BANKING_KEY." }),
+    ENABLE_BANKING_API_URL: testAdresse,
+    VIVID_API_URL: testAdresseOderLeer,
     FINTS_PRODUKT_ID: z
       .string()
       .regex(FINTS_PRODUKT_FORM, "FINTS_PRODUKT_ID: die Registrierungsnummer der Deutschen Kreditwirtschaft, bis 25 Buchstaben und Ziffern")
-      .optional(),
-    /** Nur zum Testen: nachgebaute APIs für den Abruf der Store-Finanzberichte */
-    GOOGLE_PLAY_TOKEN_URL: z.string().url().optional(),
-    GOOGLE_PLAY_STORAGE_URL: z.string().url().optional(),
-    APP_STORE_CONNECT_URL: z.string().url().optional(),
-    /** Adresse der Bestätigungsabfrage des BZSt (eVatR), nur zum Testen gegen einen nachgebauten Dienst */
-    EVATR_API_URL: z.string().url().optional(),
-    /** Etsy Open API v3: nur im E2E-Durchlauf „etsy-abruf“ auf die nachgebaute API gesetzt, sonst gelten die echten Adressen */
-    ETSY_API_URL: z.string().url().optional(),
-    ETSY_TOKEN_URL: z.string().url().optional(),
-    ETSY_AUTH_URL: z.string().url().optional(),
-    /** Transaction Search von PayPal: nur im E2E-Durchlauf „paypal-abruf“ auf die nachgebaute API gesetzt, für Live und Sandbox */
-    PAYPAL_API_URL: z.string().url().optional(),
-    EBAY_API_URL: z.string().url().optional(),
-    EBAY_TOKEN_URL: z.string().url().optional(),
-    EBAY_AUTH_URL: z.string().url().optional(),
-    /** Optionaler Kontolöschungs-Empfang: öffentliche URL, Prüf-Token und bestehender eBay-Zugang derselben App. */
+      .optional()
+      .meta({ ebene: "betreiber", description: "Eigene FinTS-Registrierungsnummer der Deutschen Kreditwirtschaft. Sie hat Vorrang vor der Nummer im Image." }),
+    GOOGLE_PLAY_TOKEN_URL: testAdresse,
+    GOOGLE_PLAY_STORAGE_URL: testAdresse,
+    APP_STORE_CONNECT_URL: testAdresse,
+    EVATR_API_URL: testAdresse,
+    ETSY_API_URL: testAdresse,
+    ETSY_TOKEN_URL: testAdresse,
+    ETSY_AUTH_URL: testAdresse,
+    PAYPAL_API_URL: testAdresse,
+    EBAY_API_URL: testAdresse,
+    EBAY_TOKEN_URL: testAdresse,
+    EBAY_AUTH_URL: testAdresse,
     EBAY_DELETION_URL: z
       .string()
       .url()
@@ -192,38 +223,44 @@ const envSchema = z
         const u = new URL(value);
         return u.protocol === "https:" && !u.username && !u.password && !u.search && !u.hash && u.pathname === "/api/eingang/ebay-kontoloeschung";
       }, "öffentliche HTTPS-Adresse mit /api/eingang/ebay-kontoloeschung, ohne Query oder Zugangsdaten")
-      .optional(),
+      .optional()
+      .meta({ ebene: "instanz", description: "Öffentliche HTTPS-Adresse für eBay-Kontolöschungen mit dem Pfad /api/eingang/ebay-kontoloeschung." }),
     EBAY_DELETION_TOKEN: z
       .string()
       .regex(/^[A-Za-z0-9_-]{32,80}$/)
-      .optional(),
-    EBAY_DELETION_CONNECTION_ID: z.uuid().optional(),
-    /** Nur für den Erstaufbau: Challenge beantworten, noch keine Meldungen annehmen. */
-    EBAY_DELETION_SETUP: z
-      .enum(["true", "false"])
-      .default("false")
-      .transform((value) => value === "true"),
-    /** Stripe-API: nur im E2E-Durchlauf „stripe-abruf“ auf die nachgebaute API gesetzt, sonst gilt https://api.stripe.com */
-    STRIPE_API_URL: z.string().url().optional(),
-    /** Selling Partner API von Amazon (#1947): nur im E2E-Durchlauf „amazon-abruf“ auf die nachgebaute API gesetzt, sonst https://sellingpartnerapi-eu.amazon.com */
-    AMAZON_SP_API_URL: z.string().url().optional(),
-    /** Anmeldung bei Login with Amazon: nur im E2E-Durchlauf „amazon-abruf“ gesetzt, sonst https://api.amazon.com/auth/o2/token */
-    AMAZON_LWA_TOKEN_URL: z.string().url().optional(),
-    /** Instanzen der eigenen Firmen zum Wechseln in der Navigation (#504): „Name|https://adresse“, getrennt durch „;“ */
-    HABEN_FIRMEN: z.string().optional(),
-    /** Firmenportal über den Instanzen (#504, Stufe 2): die Zeile „Zum Firmenportal“ führt dorthin; nur mit SSO, nicht mit HABEN_FIRMEN */
+      .optional()
+      .meta({ ebene: "instanz", geheim: true, description: "Prüf-Token für den Empfang von eBay-Kontolöschungen." }),
+    EBAY_DELETION_CONNECTION_ID: z.uuid().optional().meta({ ebene: "instanz", description: "Bestehender eBay-Zugang derselben App für Kontolöschungen." }),
+    EBAY_DELETION_SETUP: schalter.meta({
+      ebene: "instanz",
+      description: "Beim Einrichten nur die Challenge beantworten und noch keine Löschmeldungen annehmen.",
+    }),
+    STRIPE_API_URL: testAdresse,
+    AMAZON_SP_API_URL: testAdresse,
+    AMAZON_LWA_TOKEN_URL: testAdresse,
+    HABEN_FIRMEN: z.string().optional().meta({
+      ebene: "instanz",
+      description: "Eigene Firmen für den Wechsel in der Navigation. Einträge im Format Name|https://adresse mit Semikolon trennen.",
+    }),
     HABEN_FIRMENPORTAL_URL: z
       .string()
       .optional()
-      .transform((value) => (value?.trim() ? (parseOrigin(value.trim()) ?? value) : undefined)),
-    /** Wer die Instanz für andere betreibt (#949): „Betrieben von <Name>“ unten in der Navigation und auf der Anmeldeseite; ohne die vier Variablen ändert sich nichts */
-    HABEN_BETREIBER_NAME: z.string().trim().min(1).max(80).optional(),
-    /** Wohin sich Nutzer bei Problemen wenden (Support nach § 7 ERiC-Lizenzvertrag); nur https */
-    HABEN_BETREIBER_SUPPORT_URL: httpsAdresse,
-    /** Impressum des Betreibers; nur https */
-    HABEN_BETREIBER_IMPRESSUM_URL: httpsAdresse,
-    /** Datenschutzerklärung des Betreibers; nur https */
-    HABEN_BETREIBER_DATENSCHUTZ_URL: httpsAdresse,
+      .transform((value) => (value?.trim() ? (parseOrigin(value.trim()) ?? value) : undefined))
+      .meta({ ebene: "instanz", benoetigt: SSO, description: "HTTPS-Adresse des Firmenportals ohne Pfad. Nur mit SSO und ohne HABEN_FIRMEN." }),
+    HABEN_BETREIBER_DIR: z
+      .string()
+      .optional()
+      .meta({ ebene: "betreiber", description: "Verzeichnis im Container mit Marke, Zeichen, Schrift und Stil des Betreibers." }),
+    HABEN_BETREIBER_NAME: z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .optional()
+      .meta({ ebene: "betreiber", description: "Name des Betreibers in der Navigation und auf der Anmeldeseite." }),
+    HABEN_BETREIBER_SUPPORT_URL: httpsAdresse.meta({ ebene: "betreiber", description: "HTTPS-Adresse des Supports beim Betreiber." }),
+    HABEN_BETREIBER_IMPRESSUM_URL: httpsAdresse.meta({ ebene: "betreiber", description: "HTTPS-Adresse des Impressums des Betreibers." }),
+    HABEN_BETREIBER_DATENSCHUTZ_URL: httpsAdresse.meta({ ebene: "betreiber", description: "HTTPS-Adresse der Datenschutzerklärung des Betreibers." }),
   })
   // Unvollständig eingerichteter Dienst: lieber nicht starten als stillschweigend einen anderen Anbieter nehmen
   .superRefine((value, ctx) => {
@@ -231,7 +268,7 @@ const envSchema = z
     if (value.OIDC_ONLY) {
       if (value.OIDC_SCOPES && !value.OIDC_SCOPES.split(/\s+/).includes("openid"))
         ctx.addIssue({ code: "custom", path: ["OIDC_SCOPES"], message: "muss openid enthalten" });
-      for (const field of ["OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_GROUP_INHABER", "OIDC_GROUP_STEUERBERATUNG"] as const) {
+      for (const field of SSO_PFLICHT) {
         if (!value[field]?.trim()) ctx.addIssue({ code: "custom", path: [field], message: "fehlt für den SSO-Modus (OIDC_ONLY=true)" });
       }
       // Gruppen werden exakt verglichen; Leerzeichen am Rand wären ein stiller Konfigurationsfehler

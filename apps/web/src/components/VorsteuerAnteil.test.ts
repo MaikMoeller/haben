@@ -3,19 +3,27 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { VorsteuerAnteil, parseVorsteuerAnteil, privatanteilHinweis, steuerSpalte, vorsteuerAnteilWeichtAb, zeilenAnteil } from "./VorsteuerAnteil.tsx";
 
-function render(patch: Partial<ComponentProps<typeof VorsteuerAnteil>> = {}) {
+type Props = ComponentProps<typeof VorsteuerAnteil>;
+
+function render(patch: Partial<Props & Props["beleg"]> = {}) {
+  const { value, company, booked, storedDeduction, prozentAmBeleg, saetzeOhneAbzug, unterGrenze, ...rest } = patch;
   return renderToStaticMarkup(
     createElement(VorsteuerAnteil, {
-      value: "50",
+      beleg: {
+        value: value ?? "50",
+        company: company ?? { kleinunternehmer: false, ohneVorsteuerabzug: false },
+        booked: booked ?? false,
+        storedDeduction: storedDeduction ?? true,
+        prozentAmBeleg,
+        saetzeOhneAbzug,
+        unterGrenze,
+      },
       rows: [{ key: 1, taxRate: 1900, net: 10_000, tax: 1_900, vorsteuerAnteil: "" }],
-      company: { kleinunternehmer: false, ohneVorsteuerabzug: false },
-      booked: false,
-      storedDeduction: true,
       privateShare: 0,
       asset: false,
       onChange() {},
       onRateChange() {},
-      ...patch,
+      ...rest,
     }),
   );
 }

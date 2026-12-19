@@ -1,4 +1,4 @@
-import { bwaZeitraum, type ZeitraumArt } from "@haben/core";
+import { WIRTSCHAFTSJAHR_KALENDERJAHR, bwaZeitraum, type ZeitraumArt } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -84,7 +84,8 @@ describe.skipIf(!testDatabaseUrl)("AfA anteilig in der BWA (Postgres, #1635)", (
       values (1, 'Testfirma', ${versteuerung}, ${kontenrahmen}, 'BY', ${rechtsform})`;
   }
 
-  const bericht = (art: Exclude<ZeitraumArt, "frei">, monat?: number) => bwa.bwaBericht(bwaZeitraum(art, 2026, monat), "vorperiode");
+  const bericht = (art: Exclude<ZeitraumArt, "frei">, monat?: number) =>
+    bwa.bwaBericht(bwaZeitraum(art, 2026, monat, WIRTSCHAFTSJAHR_KALENDERJAHR), "vorperiode");
   const wert = async (key: string, art: Exclude<ZeitraumArt, "frei">, monat?: number) => (await bericht(art, monat)).zeilen.find((z) => z.key === key)!.betrag;
   const abschreibungen = (monat: number) => wert("abschreibungen", "monat", monat);
 
@@ -116,17 +117,19 @@ describe.skipIf(!testDatabaseUrl)("AfA anteilig in der BWA (Postgres, #1635)", (
       expect((await bericht("monat", 3)).afaAnteilig).toBe(true);
 
       // Drilldown und „Warum?“: je Anlage, mit Link
-      const details = (await bwa.bwaZeileDetails(bwaZeitraum("monat", 2026, 3), "abschreibungen")).flatMap((g) => g.vorgaenge);
+      const details = (await bwa.bwaZeileDetails(bwaZeitraum("monat", 2026, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "abschreibungen")).flatMap((g) => g.vorgaenge);
       expect(details.map((v) => [v.text, v.anlage?.ausPlan, v.betrag]).sort()).toEqual([
         ["Drehbank · anteilig", true, 5_000],
         ["Firmenwagen · anteilig", true, 50_000],
         ["Kamera · anteilig", true, 5_000],
       ]);
       // Das Notebook fällt ganz in den April: kein Monatsanteil
-      const april = (await bwa.bwaZeileDetails(bwaZeitraum("monat", 2026, 4), "abschreibungen")).flatMap((g) => g.vorgaenge);
+      const april = (await bwa.bwaZeileDetails(bwaZeitraum("monat", 2026, 4, WIRTSCHAFTSJAHR_KALENDERJAHR), "abschreibungen")).flatMap((g) => g.vorgaenge);
       expect(april.find((v) => v.anlage?.name === "Notebook")?.text).toBe("Notebook · voll im Anschaffungsmonat");
       // Über das Jahr je Anlage eine Zeile; zusammen die Abschreibungen des Jahres
-      const imJahr = (await bwa.bwaZeileDetails(bwaZeitraum("jahr", 2026), "abschreibungen")).flatMap((g) => g.vorgaenge);
+      const imJahr = (await bwa.bwaZeileDetails(bwaZeitraum("jahr", 2026, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), "abschreibungen")).flatMap(
+        (g) => g.vorgaenge,
+      );
       expect(imJahr.map((v) => [v.text, v.betrag]).sort()).toEqual([
         ["Drehbank · 7\u00a0Monate anteilig", 35_000],
         ["Firmenwagen · 12\u00a0Monate anteilig", 600_000],
@@ -135,7 +138,7 @@ describe.skipIf(!testDatabaseUrl)("AfA anteilig in der BWA (Postgres, #1635)", (
         ["Notebook · voll im Anschaffungsmonat", 150_000],
       ]);
       expect(imJahr.reduce((s, v) => s + v.betrag, 0)).toBe(await wert("abschreibungen", "jahr"));
-      const warum = await bwa.bwaWarum(bwaZeitraum("monat", 2026, 3), "vorperiode", "abschreibungen");
+      const warum = await bwa.bwaWarum(bwaZeitraum("monat", 2026, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "vorperiode", "abschreibungen");
       expect(warum?.teile.map((t) => [t.name, t.differenz, t.anlageId !== null])).toEqual([["Kamera", 5_000, true]]);
       expect(warum?.mitAnlagen).toBe(true);
 
@@ -180,7 +183,7 @@ describe.skipIf(!testDatabaseUrl)("AfA anteilig in der BWA (Postgres, #1635)", (
       expect([await abschreibungen(1), await abschreibungen(3), await abschreibungen(4), await abschreibungen(8)]).toEqual([55_000, 60_000, 210_000, 57_571]);
       // Abgang ohne Erlös: der Restbuchwert im Juli als neutraler Aufwand, im Juni nicht
       expect([await wert("neutralAufwand", "monat", 7), await wert("neutralAufwand", "monat", 6)]).toEqual([85_000, 0]);
-      const anlagen = await form01.bwaForm01Anlagen(bwaZeitraum("monat", 2026, 3), "abschreibungen");
+      const anlagen = await form01.bwaForm01Anlagen(bwaZeitraum("monat", 2026, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "abschreibungen");
       expect(anlagen.map((a) => [a.name, a.betrag])).toEqual([
         ["Firmenwagen", 50_000],
         ["Drehbank", 5_000],
@@ -194,7 +197,7 @@ describe.skipIf(!testDatabaseUrl)("AfA anteilig in der BWA (Postgres, #1635)", (
       expect([vorher, await jahr()]).toEqual([guv.report.jahresergebnis, guv.report.jahresergebnis]);
       expect(guv.report.jahresergebnis).toBeLessThan(0);
       // Gebucht kommt der Restbuchwert aus dem Journal: keine Anlage mehr unter den Konten der Zeile
-      expect(await form01.bwaForm01Anlagen(bwaZeitraum("monat", 2026, 7), "neutralAufwand")).toEqual([]);
+      expect(await form01.bwaForm01Anlagen(bwaZeitraum("monat", 2026, 7, WIRTSCHAFTSJAHR_KALENDERJAHR), "neutralAufwand")).toEqual([]);
       expect(await wert("neutralAufwand", "monat", 7)).toBe(85_000);
     }, 90_000);
   }
@@ -222,7 +225,7 @@ describe.skipIf(!testDatabaseUrl)("AfA anteilig in der BWA (Postgres, #1635)", (
       expect(await wert("abschreibungen", "jahr"), wann).toBe(110_000 + 200_000);
       expect(await wert("gewinnEuer", "jahr"), wann).toBe((await reports.euerForYear(2026)).gewinn);
       // Im Dezember neben dem Monatsanteil die Abweichung der Jahres-AfA, nicht als zweiter Anteil
-      const dezember = (await bwa.bwaZeileDetails(bwaZeitraum("monat", 2026, 12), "abschreibungen")).flatMap((g) => g.vorgaenge);
+      const dezember = (await bwa.bwaZeileDetails(bwaZeitraum("monat", 2026, 12, WIRTSCHAFTSJAHR_KALENDERJAHR), "abschreibungen")).flatMap((g) => g.vorgaenge);
       expect(
         dezember.filter((v) => v.anlage?.verteilung).map((v) => [v.text, v.betrag]),
         wann,
@@ -260,21 +263,24 @@ describe.skipIf(!testDatabaseUrl)("AfA anteilig in der BWA (Postgres, #1635)", (
     }
 
     // „Warum?“ im zweiten Quartal: die Kamera mit drei Monatsanteilen statt einem, der Drucker mit zwei statt drei
-    const warum = await bwa.bwaWarum(bwaZeitraum("quartal", 2026, 2), "vorperiode", "abschreibungen");
+    const warum = await bwa.bwaWarum(bwaZeitraum("quartal", 2026, 2, WIRTSCHAFTSJAHR_KALENDERJAHR), "vorperiode", "abschreibungen");
     expect(warum?.teile.map((t) => [t.name, t.differenz, t.anzahl, t.anzahlVergleich, t.jeVorgang])).toEqual([
       ["Kamera", 10_000, 3, 1, 5_000],
       ["Drucker", -2_000, 2, 3, 2_000],
     ]);
 
     // Der Restbuchwert des Druckers kommt vor dem Buchen aus dem Plan, nicht anteilig
-    const abgang = (await bwa.bwaZeileDetails(bwaZeitraum("monat", 2026, 5), "buchwertAnlagenabgang")).flatMap((g) => g.vorgaenge);
+    const abgang = (await bwa.bwaZeileDetails(bwaZeitraum("monat", 2026, 5, WIRTSCHAFTSJAHR_KALENDERJAHR), "buchwertAnlagenabgang")).flatMap(
+      (g) => g.vorgaenge,
+    );
     expect(abgang.map((v) => [v.datum, v.text, v.betrag])).toEqual([["2026-05-20", "Drucker · laut Anlagenverzeichnis", 110_000]]);
   }, 90_000);
 
   it("GmbH: im Drilldown je Konto eine Zeile mit allen Monatsanteilen, vor und nach dem Buchen (SKR04, Soll)", async () => {
     await reset("soll", "SKR04", "gmbh");
     await assets.createAsset(actor, kamera as AssetInput);
-    const konten = async () => (await form01.bwaForm01Konten(bwaZeitraum("quartal", 2026, 2), "abschreibungen")).map((k) => [k.konto, k.betrag]);
+    const konten = async () =>
+      (await form01.bwaForm01Konten(bwaZeitraum("quartal", 2026, 2, WIRTSCHAFTSJAHR_KALENDERJAHR), "abschreibungen")).map((k) => [k.konto, k.betrag]);
     expect(await konten()).toEqual([["6220", 15_000]]);
     await assets.bookDepreciation(actor, 2026, "2026-12-05");
     expect(await konten()).toEqual([["6220", 15_000]]);

@@ -81,7 +81,7 @@ Wie ein Release technisch abläuft, steht unter [Veröffentlichen](entwicklung.m
 ## Die erste stabile Version
 
 Haben ist bei 0.x: Jede Version kann noch Umbauten mitbringen. Die erste stabile Version 1.0 soll um den
-Jahreswechsel 2026/27 kommen, sobald die Jahreswerte für 2027 drin sind (Lohnsteuer, Sozialversicherung,
+Jahreswechsel 2026/27 kommen, sobald die Jahreswerte für 2027 drin sind (Lohnsteuer, Minijob-Abgaben,
 ERiC). Ab dann gilt [Semantic Versioning](https://semver.org/lang/de/): Ein Patch
 (1.0.1) bringt nur Fixes, ein Minor (1.1.0) neue Funktionen ohne Bruch, ein Major (2.0.0) einen Bruch mit
 bestehenden Installationen, mit Anleitung.

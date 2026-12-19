@@ -51,6 +51,11 @@ describe.skipIf(!testDatabaseUrl)("Amazon Lauf im Hintergrund (Postgres)", () =>
     expect(stand.laeuft).toBe(false);
     expect(stand.phase).toBe("fertig");
     expect(stand.meldungen).toEqual([{ tone: "ok", text: "Amazon.de: 1 Abrechnung, 3 neue Umsätze" }]);
+    const [lauf] = await sql`select anbieter, verbindung_name, ausloeser, ergebnis, neue_umsaetze from abruf_laeufe order by id desc limit 1`;
+    expect(lauf).toEqual({ anbieter: "amazon", verbindung_name: "Amazon", ausloeser: "hand", ergebnis: "ok", neue_umsaetze: 3 });
+    const [bezug] = await sql`select jsonb_array_length(bezug) as n, bezug from abruf_laeufe order by id desc limit 1`;
+    expect(bezug!.n).toBe(1);
+    expect(bezug!.bezug[0]).toMatchObject({ art: "amazon_report", reportId: "R-L1", marketplace: "Amazon.de", ergebnis: "uebernommen" });
   });
 
   it("Abbrechen beendet eine Wartezeit sofort", async () => {
@@ -90,6 +95,9 @@ describe.skipIf(!testDatabaseUrl)("Amazon Lauf im Hintergrund (Postgres)", () =>
     const stand = amazon.amazonLaufStand()!;
     expect(stand.laeuft).toBe(false);
     expect(stand.meldungen).toEqual([{ tone: "danger", text: expect.stringMatching(/nicht eingerichtet/) }]);
+    const [lauf] = await sql`select ergebnis, meldung from abruf_laeufe order by id desc limit 1`;
+    expect(lauf).toMatchObject({ ergebnis: "fehler" });
+    expect(lauf!.meldung).toMatch(/nicht eingerichtet/);
   });
 
   it("die Meldungen eines beendeten Laufs bleiben bis „Meldungen schließen“ für genau diesen Lauf (#2209)", async () => {

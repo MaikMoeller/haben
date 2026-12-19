@@ -7,7 +7,7 @@ import { schema, type Tx } from "../../db/index.ts";
 import { openBooks } from "../buchhaltung/index.ts";
 import { bookPart } from "./allocation.ts";
 import { BankError } from "./bank-error.ts";
-import { lockTransaction } from "./payment-booking.ts";
+import { lockTransaction, lockTransactions } from "./payment-booking.ts";
 import { settledOn } from "./settled-amounts.ts";
 
 export const feesSchema = z.object({ transactionId: z.uuid(), documentId: z.uuid() });
@@ -15,9 +15,12 @@ export const feesSchema = z.object({ transactionId: z.uuid(), documentId: z.uuid
 /** Erst die Umsätze in derselben UUID-Reihenfolge wie die Dublettenprüfung sperren, dann den aktuellen Stand lesen. */
 async function lockEligibleFees(tx: Tx, chosenId: string, rowIds: string[]) {
   const bank = schema.bankTransactions;
-  const ids = inArray(bank.id, [...new Set([chosenId, ...rowIds])]);
-  await tx.select({ id: bank.id }).from(bank).where(ids).orderBy(asc(bank.id)).for("update");
-  const eligible = await tx.select({ id: bank.id }).from(bank).where(and(ids, bankDuplicateProposalEligibleSql));
+  const ids = [chosenId, ...rowIds];
+  await lockTransactions(tx, ids);
+  const eligible = await tx
+    .select({ id: bank.id })
+    .from(bank)
+    .where(and(inArray(bank.id, ids), bankDuplicateProposalEligibleSql));
   const eligibleIds = new Set(eligible.map((row) => row.id));
   if (!eligibleIds.has(chosenId)) throw new BankError("Kläre zuerst den Dublettenverdacht zum gewählten Umsatz.");
   return eligibleIds;

@@ -1,0 +1,54 @@
+import { fillPlaceholders, invoiceServicePeriod, type ServicePeriodMode, type SkontoStufe, type UnitLabel } from "@haben/core";
+import { lineLayout } from "./draft-line.ts";
+import type { RecurringInvoice } from "./recurring.ts";
+
+/**
+ * Rechnung zu einem Termin: Leistungszeitraum und Platzhalter aus der Vorlage. Sprache und Skonto kommen wie beim
+ * Anlegen im Editor aus Kunde und Firmendaten, zum Zeitpunkt der Rechnung.
+ */
+export function invoiceForDate(
+  recurring: RecurringInvoice,
+  date: string,
+  language: "de" | "en" = "de",
+  skonto: SkontoStufe[] = [],
+  sepaMandateId: string | null = null,
+) {
+  const period = invoiceServicePeriod(date, recurring.recurrence, recurring.servicePeriod as ServicePeriodMode);
+  const reference = period ?? { from: date, to: date };
+  return {
+    contactId: recurring.contactId,
+    issueDate: date,
+    serviceFrom: period?.from ?? null,
+    serviceTo: period?.to ?? null,
+    paymentTermDays: recurring.paymentTermDays,
+    skonto,
+    format: recurring.format,
+    intro: fillPlaceholders(recurring.intro, reference),
+    note: fillPlaceholders(recurring.note, reference),
+    propertyRetention: recurring.propertyRetention,
+    groupedNumbering: recurring.groupedNumbering,
+    taxTreatment: recurring.taxTreatment,
+    exemptionReason: recurring.exemptionReason,
+    taxDetails: recurring.taxDetails,
+    priceMode: recurring.priceMode,
+    language,
+    paymentMethod: recurring.paymentMethod,
+    sepaMandateId,
+    lines: recurring.lines.map((line) => ({
+      description: fillPlaceholders(line.description, reference),
+      // Vorlagen von vor dem Feld haben keinen Text
+      detail: fillPlaceholders(line.detail ?? "", reference),
+      itemNumber: line.itemNumber ?? "",
+      quantity: line.quantity,
+      unit: line.unit as UnitLabel,
+      unitPrice: line.unitPrice,
+      taxRate: line.taxRate as 1900 | 700 | 0,
+      // Vorlagen von vor dem Feld haben kein Kennzeichen
+      arbeitskosten: line.arbeitskosten ?? false,
+      kost1Id: line.kost1Id,
+      kost2Id: line.kost2Id,
+      ...lineLayout(line),
+      heading: fillPlaceholders(line.heading ?? "", reference),
+    })),
+  };
+}

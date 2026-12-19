@@ -61,10 +61,12 @@ export function VertragFeld(props: {
   isNew: boolean;
   withoutFile: boolean;
   aktuell: { href: string; name: string; groesse: string } | null;
+  /** Die Datei eines Belegs (#3298): steht fest und wird nicht hochgeladen */
+  datei?: { href: string; name: string; groesse: string } | null;
   fileRef: RefObject<HTMLInputElement | null>;
   setHasFile: (has: boolean) => void;
 }) {
-  const { error, isNew, withoutFile, aktuell, fileRef, setHasFile } = props;
+  const { error, isNew, withoutFile, aktuell, datei = null, fileRef, setHasFile } = props;
   return (
     <Field
       label={
@@ -72,7 +74,12 @@ export function VertragFeld(props: {
       }
       className="ek-halb"
       hint={
-        aktuell && !isNew ? (
+        datei ? (
+          <>
+            Aus dem Beleg: <NewTabLink href={datei.href}>{datei.name}</NewTabLink> ({datei.groesse}). Die Vorlage hängt an derselben Datei, der Beleg gilt
+            danach als „In Vorlage übernommen“.
+          </>
+        ) : aktuell && !isNew ? (
           <>
             Hinterlegt: <NewTabLink href={aktuell.href}>{aktuell.name}</NewTabLink> ({aktuell.groesse}). Ein neuer gilt für künftige Belege, die angelegten
             behalten ihre Datei.
@@ -85,15 +92,19 @@ export function VertragFeld(props: {
       }
       error={error("file")}
     >
-      {(control) => (
-        <FilePicker
-          {...control}
-          inputRef={fileRef}
-          accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,.xml"
-          required={isNew}
-          onChange={(e) => setHasFile((e.target.files?.length ?? 0) > 0)}
-        />
-      )}
+      {(control) =>
+        datei ? (
+          <p style={{ margin: 0 }}>{datei.name}</p>
+        ) : (
+          <FilePicker
+            {...control}
+            inputRef={fileRef}
+            accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,.xml"
+            required={isNew}
+            onChange={(e) => setHasFile((e.target.files?.length ?? 0) > 0)}
+          />
+        )
+      }
     </Field>
   );
 }

@@ -28,7 +28,9 @@ Bei einer **Schlussrechnung** findest du unter dem Pfeil auch **Gesamten Restbet
 
 Für den gesonderten Ausweis von Arbeitskosten wähle einzelne Positionen. Bei der Restkorrektur trennst und markierst du die Arbeitskosten selbst im Entwurf.
 
-Unter den Summen siehst du, wie viel nach diesem Entwurf brutto bleibt. Weder netto noch brutto darf der Rechnungsbetrag unter null fallen. Ist der Rest bereits null oder ein Teil ausgebucht, zeigt Haben am Pfeil, warum du den gesamten Rest nicht übernehmen kannst.
+Bei Kostenstellen auf der Schlussrechnung oder einer festgeschriebenen Korrektur wähle **Positionen auswählen**. Der Entwurf übernimmt die Zuordnungen der ausgewählten Leistungen. Prüfe die Restbeträge und Kostenstellen im Entwurf.
+
+Unter den Summen siehst du, wie viel nach diesem Entwurf brutto bleibt. Weder netto noch brutto darf der Rechnungsbetrag unter null fallen. Ist der Rest bereits null, ein Teil ausgebucht oder sind Kostenstellen zugeordnet, zeigt Haben am Pfeil, warum du den gesamten Rest nicht übernehmen kannst.
 
 Weist Haben auf einen älteren Entwurf mit übernommenen Abschlägen hin, bleiben diese beim Speichern erhalten. Für eine Teilkorrektur legst du am besten von der Schlussrechnung aus eine neue Korrektur an.
 
@@ -57,7 +59,7 @@ Ein Storno nimmt jeden Beleg genau mit den Beträgen zurück, die auf ihm stehen
 
 ### Rechnung für dieselbe Leistung austauschen
 
-Ändert sich nur der Beleg, nicht die Leistung oder das Entgelt, stornierst du die Rechnung und wählst auf ihrer Seite **Ersatzrechnung erstellen**. Kunde, Leistungszeitraum, Währung, Steuerbehandlung und Beträge je Steuersatz müssen gleich bleiben; eine Entgeltänderung ist eine Rechnungskorrektur. Ist auf dem Storno schon etwas erstattet oder verrechnet, lehnt Haben den Austausch ab.
+Ändert sich nur der Beleg, nicht die Leistung oder das Entgelt, stornierst du die Rechnung und wählst auf ihrer Seite **Ersatzrechnung erstellen**. Kunde, Leistungszeitraum, Währung, Steuerbehandlung und Beträge je Steuersatz müssen gleich bleiben. Bei zugeordneten Positionen prüft Haben die Erlöse auch je Steuersatz und Kombination aus KOST1 und KOST2. Eine Entgeltänderung ist eine Rechnungskorrektur. Ist auf dem Storno schon etwas erstattet oder verrechnet, lehnt Haben den Austausch ab.
 
 Der neue Beleg verweist auf den Vorgänger; die Umsatzsteuer wird einmal erfasst, und bisherige Zahlungen zählen auf den offenen Betrag der Ersatzrechnung. Das Storno begründet dann keine Erstattung. Den Austausch eines Stornos aus einem abgeschlossenen Jahr klärst du im Abschluss dieses Jahres.
 

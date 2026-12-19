@@ -18,6 +18,7 @@ import { env } from "../../env.ts";
 import { isUniqueViolation, UserError } from "../../errors.ts";
 import { storeLegacyOrder, storeLegacyVoucher } from "./legacy-store.ts";
 import { importMocoCompanies } from "./moco-kunden.ts";
+import { importMocoRecurring } from "./moco-vorlagen.ts";
 import { fallbackName, progressMessage } from "./umzug-gemeinsam.ts";
 import { finish, importControllersFor, latestImportFor, refreshImportRuns, progressSaver } from "./umzug-lauf.ts";
 
@@ -29,6 +30,7 @@ import { finish, importControllersFor, latestImportFor, refreshImportRuns, progr
  * 2. alle Zahlungen (/invoices/payments), je Rechnung gesammelt: eine Liste statt einer Anfrage je Rechnung
  * 3. Rechnungen ohne Entwürfe, je mit PDF; Stornos sind eigene Rechnungen mit negativem Betrag
  * 4. Angebote mit PDF als Auftragsdokumente
+ * 5. wiederkehrende Zusatzleistungen als pausierte wiederkehrende Rechnungen (moco-vorlagen.ts)
  *
  * MOCO erlaubt im Standardtarif 120 Anfragen in 2 Minuten; der Client hält eine Sekunde Abstand. Ein neuer Abruf
  * überspringt, was schon im Archiv liegt.
@@ -195,6 +197,9 @@ async function runImport(actor: string, importId: string, client: MocoClient, pr
   }
   await save(true);
   await importMocoOffers(actor, importId, client, progress, signal);
+  await save(true);
+  // Ein Schlüssel ohne Rechte an Projekten (403) hält nur diesen Schritt auf: alles davor ist schon übernommen
+  await importMocoRecurring(actor, importId, client, progress, (error) => signal.aborted || (error instanceof Error && error.name === "AbortError"));
   await save(true);
 }
 

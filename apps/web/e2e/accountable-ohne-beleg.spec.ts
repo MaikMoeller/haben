@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
 import { strToU8, zipSync } from "fflate";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { fragenUeberspringen } from "./einrichtung.ts";
@@ -8,7 +7,7 @@ import { gehe } from "./warten.ts";
 /**
  * Belege ohne Datei aus dem Accountable-Stapel (#1235, #1236): Eine Buchung ohne Beleg-GUID aus dem DATEV-Export lässt sich
  * in der Belegansicht bestätigen, obwohl sie keinen Verlauf hat. Eine Buchung mit GUID, deren Datei nur im Export fehlt,
- * bleibt gesperrt. Der Lauf und die Bestätigung laufen im selben Prozess wie der Test, deshalb eigene Wegwerf-Datenbank
+ * bleibt gesperrt. Der Lauf läuft im selben Prozess wie der Test, deshalb eigene Wegwerf-Datenbank
  * (Projekt „accountable-ohne-beleg“, e2e/durchlaeufe.ts).
  */
 test.describe.configure({ mode: "serial" });
@@ -129,14 +128,8 @@ test("Buchung ohne Beleg-GUID lässt sich in der Belegansicht bestätigen", asyn
   await dialog.getByRole("button", { name: "Ohne Datei bestätigen" }).click();
   await expect(karte).toContainText("ohne Datei, bestätigt");
   await expect(karte.getByRole("button", { name: "Buchung ohne Beleg bestätigen" })).toHaveCount(0);
-
-  // Der Verlauf hält fest, wer bestätigt hat und was geprüft wurde
-  const [zeile] = await db
-    .select({ state: schema.legacyFileStates.state, message: schema.legacyFileStates.message })
-    .from(schema.legacyFileStates)
-    .where(eq(schema.legacyFileStates.voucherId, ohneBeleg.id));
-  expect(zeile?.state).toBe("bestaetigt_ohne_datei");
-  expect(zeile?.message).toContain("Arbeitszimmeranteil");
+  // Was geprüft wurde, steht im Verlauf; die Zeilen in der Datenbank prüft dateistand-accountable.test.ts
+  await expect(karte).toContainText("Arbeitszimmeranteil");
 
   // #1317: Die Bestätigung lässt sich mit Grund zurücknehmen; der Beleg steht danach wieder offen, der Knopf ist zurück.
   // Ohne Grund meldet sich das Feld, der Knopf ist dafür nicht gesperrt (DESIGN.md, Gesperrte Knöpfe)
@@ -155,22 +148,7 @@ test("Buchung ohne Beleg-GUID lässt sich in der Belegansicht bestätigen", asyn
   await expect(karte).toContainText("Buchung ohne Beleg");
   await expect(karte.getByRole("button", { name: "Buchung ohne Beleg bestätigen" })).toHaveCount(1);
   await expect(karte).toContainText("Falsche Zeile geprüft");
-
-  // Zwei Zeilen (der Stapel legt vor der Bestätigung keine an): Bestätigung und Rücknahme bleiben mit Person stehen,
-  // gelöscht wird nichts
-  const verlauf = await db
-    .select({ state: schema.legacyFileStates.state, message: schema.legacyFileStates.message, createdBy: schema.legacyFileStates.createdBy })
-    .from(schema.legacyFileStates)
-    .where(eq(schema.legacyFileStates.voucherId, ohneBeleg.id))
-    .orderBy(schema.legacyFileStates.createdAt, schema.legacyFileStates.id);
-  expect(verlauf.map((z) => z.state)).toEqual(["bestaetigt_ohne_datei", "bestaetigung_zurueckgenommen"]);
-  expect(verlauf.at(-1)?.message).toBe("Bestätigung zurückgenommen: Falsche Zeile geprüft");
-
-  // Zurückgenommene Bestätigung heißt nicht gesperrt: Der Knopf bestätigt wieder, und der Beleg ist wieder bestätigt
-  await karte.getByLabel("Was du geprüft hast").fill("Zweite Prüfung, kein Einzelbeleg");
-  await karte.getByRole("button", { name: "Buchung ohne Beleg bestätigen" }).click();
-  await page.getByRole("dialog", { name: "Beleg ohne Datei bestätigen?" }).getByRole("button", { name: "Ohne Datei bestätigen" }).click();
-  await expect(karte).toContainText("ohne Datei, bestätigt");
+  // Verlauf in der Datenbank und erneutes Bestätigen nach der Rücknahme: dateistand-zuruecknehmen.test.ts
 });
 
 test("Buchung mit Beleg-GUID bleibt ohne Bestätigung", async () => {
@@ -185,8 +163,5 @@ test("Buchung mit Beleg-GUID bleibt ohne Bestätigung", async () => {
   // Ohne Verlauf und ohne Bestätigung gibt es keine Karte; der Knopf darf also nirgends stehen
   await expect(page.getByRole("region", { name: "Dateistand" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /ohne (Datei|Beleg) bestätigen/ })).toHaveCount(0);
-
-  // Und der Server lehnt es ab, wenn es doch jemand versucht: hier kann ein Einzelbeleg existieren
-  const dateistand = await import("../src/server/modules/archiv/dateistand.ts");
-  await expect(dateistand.confirmWithoutFile("e2e-import", mitGuid.id, "Prüfung im Test")).rejects.toThrow("Beleg-GUID");
+  // Dass der Server es ablehnt, prüft dateistand-accountable.test.ts
 });

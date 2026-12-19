@@ -13,6 +13,8 @@ import {
   type VatFrequency,
   type VatFrequencySetting,
   type VatPeriod,
+  kalenderjahrZeitraum,
+  kalenderjahr,
 } from "@haben/core";
 import { buildDauerfristXml, type ElsterClient, type ElsterResult } from "@haben/elster";
 import { and, desc, eq, min, sql } from "drizzle-orm";
@@ -59,7 +61,7 @@ async function sondervorauszahlungFiled(tx: Tx, year: number): Promise<boolean> 
       where s.year = ${year} and s.kind = 'send' and s.ok and coalesce(s.kz38, 0) > 0
     ) or exists (
       select 1 from journal_lines l join journal_entries e on e.id = l.entry_id
-      where e.date >= ${`${year}-01-01`} and e.date <= ${`${year}-12-31`}
+      where e.date >= ${kalenderjahrZeitraum(year).von} and e.date <= ${kalenderjahrZeitraum(year).bis}
         and l.account = case e.kontenrahmen when 'SKR03' then ${ACCOUNTS.SKR03.sondervorauszahlung} else ${ACCOUNTS.SKR04.sondervorauszahlung} end
     ) as filed`);
   return Boolean(row?.filed);
@@ -127,9 +129,9 @@ export interface SondervorauszahlungVorschlag {
 export async function sondervorauszahlungVorschlag(year: number): Promise<SondervorauszahlungVorschlag | null> {
   const [first] = await db.select({ date: min(schema.journalEntries.date) }).from(schema.journalEntries);
   const start = first?.date ?? null;
-  if (!start || Number(start.slice(0, 4)) >= year) return null;
+  if (!start || kalenderjahr(start) >= year) return null;
   // Angefangene Monate zählen voll (§ 47 Abs. 2 Satz 2 UStDV)
-  const months = Number(start.slice(0, 4)) === year - 1 ? 13 - Number(start.slice(5, 7)) : 12;
+  const months = kalenderjahr(start) === year - 1 ? 13 - Number(start.slice(5, 7)) : 12;
   const { kz83, kz39, periods } = await vorauszahlungen(year - 1);
   return { betrag: sondervorauszahlung({ vorauszahlungen: kz83, angerechnet: kz39, months }), vorauszahlungen: kz83, angerechnet: kz39, months, periods };
 }

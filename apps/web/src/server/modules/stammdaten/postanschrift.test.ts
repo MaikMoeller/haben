@@ -52,6 +52,13 @@ describe.skipIf(!testDatabaseUrl)("Abweichende Postanschrift speichern (Postgres
     expect(await pruefe({ ...ganz, postanschriftPlz: "2045" })).toEqual(["PLZ hat fünf Ziffern"]);
   });
 
+  it("trimmt die deutsche Firmen-PLZ und prüft die eigene USt-IdNr. am Server nur auf ihr Format", async () => {
+    expect((await mit({ plz: " 10115 ", ustId: " DE136695977 " })).data).toMatchObject({ plz: "10115", ustId: "DE136695977" });
+    expect((await mit({ plz: "", ustId: "" })).success).toBe(true);
+    expect((await mit({ plz: "1010", ustId: "DE13669597" })).error?.issues.map(({ path }) => path)).toEqual([["plz"], ["ustId"]]);
+    expect((await mit({ ustId: " " })).success).toBe(false);
+  });
+
   it("lehnt eine halbe Anschrift auch an der Datenbank ab, an Zod vorbei", async () => {
     await sql`insert into company(id) values (1) on conflict (id) do nothing`;
     await expect(sql`update company set postanschrift_strasse = 'Hafenweg 3', postanschrift_plz = '', postanschrift_ort = 'Hamburg'`).rejects.toThrow(

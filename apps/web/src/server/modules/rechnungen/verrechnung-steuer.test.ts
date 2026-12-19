@@ -67,6 +67,27 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung und Steueranteile der Zahlungen (
     return (await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand)).id;
   }
 
+  /** Rechnung (119,00 EUR zu 19 % und 107,00 EUR zu 7 %) oder die Korrektur ihres Teils zu 7 % */
+  async function zweiSaetze(correctsId?: string): Promise<string> {
+    const buch = { description: "Handbuch", quantity: 1000, unit: "Psch.", unitPrice: correctsId ? -10_000 : 10_000, taxRate: 700 as const };
+    const beratung = { description: "Beratung", quantity: 1000, unit: "Psch.", unitPrice: 10_000, taxRate: 1900 as const };
+    const draft = await invoices.createDraft(
+      actor,
+      {
+        contactId,
+        issueDate: correctsId ? "2026-10-05" : "2026-09-01",
+        serviceFrom: null,
+        serviceTo: null,
+        paymentTermDays: 14,
+        format: "zugferd",
+        note: "",
+        lines: correctsId ? [buch] : [beratung, buch],
+      },
+      correctsId ? { kind: "korrektur", correctsId } : {},
+    );
+    return (await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand)).id;
+  }
+
   /** Zahlungseingang über die Bank, wie aus dem Kontoauszug */
   async function zahle(invoiceId: string, betrag: number, datum: string): Promise<void> {
     const [konto] = await sql`insert into bank_accounts (name, iban, purpose) values ('Geschäftskonto', 'DE89370400440532013000', 'geschaeft')
@@ -135,21 +156,17 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung und Steueranteile der Zahlungen (
     expect(await steueranteile(rechnungId)).toBe(15_20);
   }, 60_000);
 
-  it("die Verrechnung selbst trägt keine Steuer", async () => {
-    const rechnungId = await rechnung();
-    const korrekturId = await korrektur(rechnungId);
+  it("das Kassenbuch zeigt für eine Barzahlung nach der Verrechnung die gebuchte Steuer, nicht den Mix der ganzen Rechnung (#3363)", async () => {
+    const rechnungId = await zweiSaetze();
+    const korrekturId = await zweiSaetze(rechnungId);
     await verrechnung.settleInvoices(actor, {
       invoiceId: rechnungId,
       counterInvoiceId: korrekturId,
-      amount: 23_80,
+      amount: 107_00,
       date: "2026-10-10",
       note: "Verrechnung mit der Korrektur",
     });
-
-    const rows = await sql<{ steuer: string }[]>`
-      select count(*)::text as steuer
-        from journal_entries je join journal_lines jl on jl.entry_id = je.id
-       where je.source_type = 'verrechnung' and jl.tax_code is not null`;
-    expect(Number([...rows][0]!.steuer)).toBe(0);
+    await bank.createCashInvoiceEntry(actor, { invoiceId: rechnungId, date: "2026-11-05", amount: 119_00 }, "2026-11-05");
+    expect(await bank.cashBookCsv(2026)).toMatch(/;"19 %";"";19,00;"1400";/);
   }, 60_000);
 });

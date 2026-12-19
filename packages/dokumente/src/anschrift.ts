@@ -5,10 +5,11 @@ import type { Address, Buyer, DeliveryAddress, Seller } from "./types.ts";
 
 /** Anschriften auf den Belegen: Zeilen einer Anschrift, Absenderzeile und Empfängerblock */
 
-export function addressLines(address: Address, t: Texts = TEXTS.de): string[] {
+/** `inland`: Land des Ausstellers (BT-40); eine Anschrift dort bekommt keine Länderzeile */
+export function addressLines(address: Address, inland: string, t: Texts = TEXTS.de): string[] {
   // Der Adresszusatz (Abteilung, c/o) steht vor der Straße (#914)
   const lines = [...(address.adresszusatz ? [address.adresszusatz] : []), address.strasse, `${address.plz} ${address.ort}`];
-  if (address.land.toUpperCase() !== "DE") lines.push(countryName(address.land, t.countryLocale).toUpperCase());
+  if (address.land.toUpperCase() !== inland.toUpperCase()) lines.push(countryName(address.land, t.countryLocale).toUpperCase());
   return lines;
 }
 
@@ -21,8 +22,8 @@ export function senderLine(seller: Seller): string {
  * Empfängerblock aller Belege, eine Zeile je Eintrag: Name des Käufers, bei einem Ansprechpartner „z. Hd. …“ (#424),
  * dann die Anschrift. Die Zeile kommt als Eintrag im Feld `recipient` bei jeder Vorlage an, auch bei eigenen.
  */
-export function recipientLines(buyer: Buyer, t: Texts = TEXTS.de): string[] {
-  return [buyer.name, ...(buyer.ansprechpartner ? [t.attention(buyer.ansprechpartner.name)] : []), ...addressLines(buyer, t)];
+export function recipientLines(buyer: Buyer, inland: string, t: Texts = TEXTS.de): string[] {
+  return [buyer.name, ...(buyer.ansprechpartner ? [t.attention(buyer.ansprechpartner.name)] : []), ...addressLines(buyer, inland, t)];
 }
 
 /**
@@ -30,9 +31,9 @@ export function recipientLines(buyer: Buyer, t: Texts = TEXTS.de): string[] {
  * (meta, Gruppe „referenz“), die jedes Layout schon setzt, und als Block für eigene Layouts, die sie neben die Anschrift
  * stellen wollen. Ohne abweichende Anschrift nichts.
  */
-export function deliveryAddressData(address: DeliveryAddress | undefined, t: Texts = TEXTS.de) {
+export function deliveryAddressData(address: DeliveryAddress | undefined, inland: string, t: Texts = TEXTS.de) {
   if (!address) return { meta: [] as MetaZeile[], deliveryAddress: null };
-  const lines = [address.name, ...addressLines(address, t)];
+  const lines = [address.name, ...addressLines(address, inland, t)];
   return {
     meta: [{ label: t.deliveryAddress, value: lines.join(", "), group: "referenz" as const }],
     deliveryAddress: { label: t.deliveryAddress, lines },

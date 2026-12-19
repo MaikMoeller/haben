@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../server/functions/dateistand.ts", () => ({ confirmLegacyWithoutFile: vi.fn(), revokeLegacyConfirmation: vi.fn() }));
+vi.mock("../../server/functions/papierkram.ts", () => ({ uploadPapierkramOriginal: vi.fn() }));
 vi.mock("@tanstack/react-router", () => {
   const location = { pathname: "/archiv", search: {}, state: { __TSR_key: "archiv" } };
   const state = { location, resolvedLocation: location };

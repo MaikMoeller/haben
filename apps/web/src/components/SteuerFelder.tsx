@@ -1,5 +1,6 @@
 import type { Steuerart, SteuerPosten } from "@haben/core";
 import { Field } from "./Field.tsx";
+import { kalenderjahr } from "@haben/core";
 
 /** Steuerart, Bezugsjahr und Teil einer Steuerzahlung im Bankabgleich (packages/core/src/steuerzahlung.ts) */
 export interface SteuerWahl {
@@ -16,7 +17,7 @@ export interface SteuerOptionen {
 
 /** Vorbelegung: Steuer des Vorjahres der Zahlung, die erste Steuerart der Rechtsform */
 export function steuerWahlFuer(options: SteuerOptionen, bookingDate: string): SteuerWahl {
-  return { art: options.steuerarten[0]?.value ?? "ust", jahr: String(Number(bookingDate.slice(0, 4)) - 1), posten: "steuer" };
+  return { art: options.steuerarten[0]?.value ?? "ust", jahr: String(kalenderjahr(bookingDate) - 1), posten: "steuer" };
 }
 
 /** Fehler am Bezugsjahr, solange `steuerangabe` null liefert */

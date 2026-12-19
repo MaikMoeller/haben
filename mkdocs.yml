@@ -118,6 +118,7 @@ nav:
       - Abgabe an ELSTER:
           - Alle Wege: elster-abgabe.md
           - Mit der Erweiterung: elster-mit-erweiterung.md
+          - Datenschutz der Erweiterung: elster-erweiterung-datenschutz.md
           - Mit dem KI-Assistenten: elster-mit-assistent.md
       - Fristen: fristen.md
       - Finanzamt: finanzamt.md
@@ -143,6 +144,7 @@ nav:
       - KI-Assistenten (MCP): ki-assistenten.md
       - REST-API: api.md
       - REST-API, Übersicht: api-uebersicht.md
+      - Webhooks: webhooks.md
       - Dokumentenarchiv: dokumentenarchiv.md
       - Eigene Seiten: eigene-seiten.md
   - Betrieb:

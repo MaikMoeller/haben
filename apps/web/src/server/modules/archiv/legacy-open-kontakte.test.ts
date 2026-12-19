@@ -88,6 +88,16 @@ describe.skipIf(!testDatabaseUrl)("Kontakte bei der Übernahme offener Rechnunge
     );
   });
 
+  it("Lieferschein zur übernommenen Rechnung: Das Lieferdatum kennt nur das Original, es gibt nichts abzugleichen (#390)", async () => {
+    const { createInvoiceDeliveryNoteDraft } = await import("../rechnungen/delivery-notes-free.ts");
+    const { getDeliveryNote } = await import("../rechnungen/delivery-notes-read.ts");
+    await importieren([rechnung(nummer)]);
+    await takeOverAll(actor);
+    const [invoice] = await sql`select id from invoices where number = ${nummer}`;
+    const note = await getDeliveryNote((await createInvoiceDeliveryNoteDraft(actor, invoice!.id, "2026-10-05")).id);
+    expect(note).toMatchObject({ status: "draft", invoice: { number: nummer, service: null } });
+  });
+
   it("nutzt den Kontakt trotz unterschiedlicher Schreibweise und ergänzt beim Lieferanten nur die Kundenrolle", async () => {
     const [lieferant] = await sql`insert into contacts (name, is_customer, is_supplier, strasse, plz, ort, email, ust_id)
       values (' Beispielkunde ', false, true, 'Lieferantenstraße 1', '20457', 'Hamburg', 'lieferant@example.com', 'DE123456789')
@@ -201,7 +211,7 @@ describe.skipIf(!testDatabaseUrl)("Kontakte bei der Übernahme offener Rechnunge
         d.body::jsonb -> 'ig_advance_on_delivery' = 'null'::jsonb as ohne_anzahlungsregel
         from seals s join seal_documents d on d.seal_id = s.id where s.table_name = 'invoices' and s.row_id = ${invoice!.id}`;
       expect(siegel).toEqual({
-        format: 3,
+        format: 4,
         ohne_anzahlungsregel: true,
         gueltig: true,
         buyer: { name: adresse.name, strasse: adresse.street, plz: adresse.zip, ort: adresse.city, land: adresse.countryCode },

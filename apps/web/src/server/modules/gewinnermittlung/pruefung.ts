@@ -1,7 +1,7 @@
 import { ACCOUNTS, carriesForward, isEinzelunternehmen, isPrivateAccount, postenOf, type Kontenrahmen } from "@haben/core";
 import { and, eq, gte, inArray, lt } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
-import type { Company } from "../stammdaten/index.ts";
+import { type Company, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 import { offeneAfaText } from "../../../lib/offene-afa.ts";
 import { offeneAfa } from "../buchhaltung/index.ts";
 import { GewinnermittlungError } from "./eingabe.ts";
@@ -10,11 +10,12 @@ type Beginn = { year: number; kind: "wechsel" | "direkt" };
 /** Beide Ausgangslagen bleiben getrennt: keine Umdeutung vorhandener EÜR-Bücher beim direkten Start. */
 export async function einstiegHindernisse(q: Db | Tx, firma: Company, input: Beginn, today: string): Promise<string[]> {
   const { year, kind } = input;
-  const datum = `${year}-01-01`;
+  // Erster Tag des Bilanzjahres, eines Wirtschaftsjahres der Firma (#2880)
+  const datum = wirtschaftsjahrDerFirma(firma, year).von;
   const hinweise: string[] = [];
   if (!isEinzelunternehmen(firma.rechtsform)) hinweise.push("Der Bilanzstart ist für Einzelunternehmen und e.K. vorgesehen.");
   if (firma.bilanzAbJahr !== null) hinweise.push("Der Einstieg zur Bilanz ist bereits festgeschrieben.");
-  if (datum > today) hinweise.push("Festschreiben geht frühestens am 1. Januar des Bilanzjahres.");
+  if (datum > today) hinweise.push("Festschreiben geht frühestens am ersten Tag des Bilanzjahres.");
   const [spaeter] = await q.select({ id: schema.journalEntries.id }).from(schema.journalEntries).where(gte(schema.journalEntries.date, datum)).limit(1);
   if (spaeter) hinweise.push("Ab dem gewählten Bilanzjahr gibt es bereits Buchungen. Der Einstieg muss davor erfolgen.");
   const [abgegeben] = await q

@@ -10,6 +10,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 // Die Karten der Seite holen Server-Funktionen; hier zählt nur der Satz
 vi.mock("./-jahr-senden.tsx", () => ({ FORM_LABEL: {}, SubmitPanel: () => null }));
 vi.mock("../../../server/functions/annual.ts", () => ({ saveAnnualFigures: vi.fn() }));
+vi.mock("../../../server/functions/assets.ts", () => ({ bookDepreciationFn: vi.fn() }));
 
 /*
  * Was die Abgabe einer Jahreserklärung sperrt, steht in der Karte „In Mein ELSTER eintragen“ über dem gesperrten Knopf

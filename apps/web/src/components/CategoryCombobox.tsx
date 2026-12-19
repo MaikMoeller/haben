@@ -1,3 +1,4 @@
+import type { ExpenseCategory } from "@haben/core";
 import { useState } from "react";
 import { searchOptions } from "../lib/combobox.ts";
 import { Combobox } from "./Combobox.tsx";
@@ -17,12 +18,14 @@ export interface CategoryChoice {
  * angezeigte Text findet seinen Eintrag wieder; dann die Gruppe, zuletzt Stichworte, die nicht im Namen stehen
  */
 export function kategorieSuchfelder(label: string, gruppe: string, value?: string): string[] {
-  return [label, gruppe, ...((value && STICHWORTE[value]) || [])];
+  return [label, gruppe, ...((value && Object.hasOwn(STICHWORTE, value) && STICHWORTE[value as ExpenseCategory]) || [])];
 }
 
-/** Wörter, unter denen man eine Kategorie sucht, die aber nicht in ihrem Namen stehen */
-const STICHWORTE: Partial<Record<string, readonly string[]>> = {
+/** Wörter, unter denen man eine Kategorie sucht, die aber nicht in ihrem Namen stehen; ein Tippfehler im Schlüssel fällt im Typecheck auf */
+const STICHWORTE: Partial<Record<ExpenseCategory, readonly string[]>> = {
   verpackung: ["Karton"], // #2918
+  bezugsnebenkosten: ["Eingangsfracht", "Fracht", "Lieferkosten"], // #3374
+  entsorgung: ["Müll", "Abfall", "Container"], // #3301
 };
 
 /**

@@ -1,7 +1,7 @@
-import { formatEuro, type Kontenrahmen } from "@haben/core";
+import type { Kontenrahmen } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { DocumentStatus, SOURCE_LABEL } from "../../../components/DocumentStatus.tsx";
-import { type BelegSpalte, kategorieText, lieferantText } from "../../../lib/belegliste.ts";
+import { betragText, type BelegSpalte, kategorieText, lieferantText } from "../../../lib/belegliste.ts";
 import { useVorschauFenster, VorschauKnopf } from "../../../components/DokumentVorschau.tsx";
 import { belegBild } from "../../../lib/dokument-vorschau.ts";
 import { formatDate } from "../../../lib/format.ts";
@@ -69,7 +69,7 @@ function BelegZeile({
           {kategorieText(doc, kontenrahmen)}
           {doc.ownAccount && <div className="muted">{doc.ownAccount}</div>}
         </div>
-        <div className="num">{doc.gross ? formatEuro(doc.gross) : "–"}</div>
+        <div className="num">{betragText(doc)}</div>
         <div>
           <DocumentStatus
             status={doc.status}
@@ -78,8 +78,12 @@ function BelegZeile({
             cancelledOn={doc.cancelledOn}
             lockedAt={doc.lockedAt}
             uploadedAt={doc.uploadedAt}
+            ausDauerbeleg={doc.recurringDocumentId !== null}
             zahlung={doc.zahlung}
             keinBeleg={doc.keinBeleg}
+            abgelegtAm={doc.abgelegtAm}
+            abgelegtGrund={doc.abgelegtGrund}
+            inVorlage={doc.inVorlage}
             kursMonat={doc.kursMonat}
           />
         </div>

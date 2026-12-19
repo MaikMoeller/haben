@@ -9,18 +9,19 @@ import { db, schema } from "../../db/index.ts";
 import { fileInUse } from "../../db/file-in-use.ts";
 import { removeFiles } from "../../datei-entfernen.ts";
 import { amountsByRate, fieldsFromEInvoice } from "./e-rechnung-felder.ts";
+import { decimalToCentsGerundet } from "./betrag-lesen.ts";
 import { describeExtractionError, extractDocument, extractionAvailable, type ExtractedFields } from "./extraction.ts";
 import { KEIN_BELEG_HINWEIS } from "./extraction-schema.ts";
-import { ohneBelegdaten } from "./kein-beleg.ts";
+import { datumAusDateiname, ohneBelegdaten } from "./kein-beleg.ts";
 import { isPaused, type RequestGate } from "./extraction-limits.ts";
 import { enqueue, isRunning, kick, requeueInterrupted, SYSTEM_ACTOR } from "./extraction-queue.ts";
 import { loadFile, sniff } from "../../storage.ts";
 import type { DocumentReference } from "./external-reference.ts";
-import { MAX_DOCUMENT_SIZE, type FileProblem } from "../../grenzen.ts";
-import { detectOwnInvoiceFor, ownInvoiceHint, ownInvoiceRecord, partiesOfEInvoice, partiesOfExtraction } from "./own-invoice.ts";
+import { documentFileProblem } from "./belegdatei.ts";
+import { belegHinweis, detectBeleg, partiesOfEInvoice, partiesOfExtraction } from "./own-invoice.ts";
 import { pdfTextLines } from "./pdf-text.ts";
-import { textebeneNachUpload } from "./textebene.ts";
-import { supplierCategory, supplierPayment } from "./vorschlaege.ts";
+import { textebeneNachUpload } from "../textebene/index.ts";
+import { vorschlaege } from "./vorschlaege.ts";
 import { euroAmounts } from "./belegbetraege.ts";
 import { totalsOf } from "./belegbuchung.ts";
 import { confirmationOnSave } from "./average-rate-confirmation-save.ts";
@@ -29,10 +30,12 @@ import { resolveRate } from "./kurs.ts";
 import { LAUT_BELEG, lautBelegAus } from "./laut-beleg.ts";
 import { DocumentError } from "./document-error.ts";
 import type { DocumentInput } from "./beleg-schema.ts";
-import { applyOwnInvoiceHint } from "./own-invoice-hint.ts";
+import { applyBelegHinweis } from "./own-invoice-hint.ts";
 import { insertDocument, type UploadResult } from "./beleg-anlegen.ts";
 import { lockOpen, updateDocumentIn } from "./beleg-speichern.ts";
 import { bookDocumentIn } from "./beleg-buchen.ts";
+import { pruefeLoeschbar } from "./ablegen.ts";
+import { VORLAGE_NEU_AUSLESEN_TEXT, vorlagegrundlageInTx, vorlagegrundlageLautKi } from "./vorlagegrundlage.ts";
 
 /** Schlüssel in `documents.extraction` für den Zeitpunkt der Auslesung (ISO 8601); ältere Auslesungen haben ihn nicht */
 export const EXTRACTED_AT = "extractedAt";
@@ -43,31 +46,8 @@ export function extractedAt(extraction: Record<string, unknown> | null): string 
   return typeof value === "string" ? value : null;
 }
 
-export { pageBookingIssues, bookingIssueList, bookingIssues, type BookingIssue } from "./buchungsreife.ts";
-export { applyPublishedRates } from "./kurs.ts";
-export { euroAmounts } from "./belegbetraege.ts";
-
 export type Document = typeof schema.documents.$inferSelect;
 export type DocumentAmount = typeof schema.documentAmounts.$inferSelect;
-
-export { MAX_DOCUMENT_SIZE };
-
-// Weiter über documents.ts erreichbar für dauerbelege-lauf.ts und buchungsvorschau.ts, deren Importzeilen #2825 und #2826 berühren
-export { bookDocumentIn };
-export { documentInputSchema, type DocumentInput } from "./beleg-schema.ts";
-
-/**
- * Kategorie und Bezahlung aus den gebuchten Belegen desselben Lieferanten gehen vor (#295), sonst die der Auslesung;
- * gebucht wird erst auf Bestätigung. Keine Ausgabe (eigene Ausgangsrechnung, laut KI kein Beleg): kein Vorschlag.
- * Der Privatanteil kommt aus den Vorgaben der Firmendaten, z. B. Telefon 20 %.
- */
-async function vorschlaege(fields: ExtractedFields, categoryKnown: boolean, keineAusgabe: boolean, privateShares: Record<string, number>) {
-  if (keineAusgabe) return { category: null, payment: null, privateShare: 0 };
-  const lieferant = { supplierName: fields.supplierName, supplierUstId: fields.supplierUstId, supplierContactId: null };
-  const category = (await supplierCategory(lieferant))?.category ?? (categoryKnown ? fields.category : null);
-  const payment = (await supplierPayment(lieferant))?.payment ?? null;
-  return { category, payment, privateShare: category ? (privateShares[category] ?? 0) : 0 };
-}
 
 /** Übernimmt ausgelesene Felder, solange der Beleg noch nicht gebucht ist. */
 async function applyFields(
@@ -78,11 +58,12 @@ async function applyFields(
   raw: Record<string, unknown>,
   categoryKnown: boolean,
   ownInvoice: OwnInvoiceVerdict | null = null,
+  creditNote: OwnInvoiceVerdict | null = null,
 ) {
-  // Eigene Ausgangsrechnung: keine Ausgabe vorschlagen, also keine Kategorie, auch nicht die des Lieferanten (= wir selbst)
-  const hint = ownInvoice && ownInvoiceHint(ownInvoice);
-  // Laut KI gar kein Beleg (#2353), außer es ist die eigene Ausgangsrechnung: deren Hinweis geht vor. Keine Ausgabe
-  // vorschlagen und keine Belegdaten speichern; den Grund nennen schon die Hinweise aus toFields
+  // Erhaltene Gutschrift geht vor: keine Ausgabe vorschlagen, sie trägt ebenso die eigenen Steuerdaten
+  const { hint, record } = belegHinweis(ownInvoice, creditNote);
+  // Laut KI gar kein Beleg (#2353), außer es ist die eigene Ausgangsrechnung oder eine erhaltene Gutschrift: deren Hinweis
+  // geht vor. Keine Ausgabe vorschlagen und keine Belegdaten speichern; den Grund nennen schon die Hinweise aus toFields
   const keinBeleg = ausgelesen.keinBeleg === true && !hint;
   const fields = keinBeleg ? ohneBelegdaten(ausgelesen) : ausgelesen;
   const keineAusgabe = Boolean(hint) || keinBeleg;
@@ -91,6 +72,18 @@ async function applyFields(
   await withActor(actor, async (tx) => {
     const [doc] = await tx.select().from(schema.documents).where(eq(schema.documents.id, id)).for("update");
     if (!doc || doc.lockedAt) return;
+    // Eine Vorlagegrundlage wird nicht neu ausgelesen (#3386): Der Hinweis „angekündigter Abschlag“/„Kein Beleg?“ und die
+    // Sperre bleiben, wie sie sind; die Auslesung gilt trotzdem als beendet, sonst bliebe der Beleg auf „läuft“ gesperrt
+    if (await vorlagegrundlageInTx(tx, id)) {
+      const auslesung = doc.extraction ? "fertig" : "keine";
+      await tx
+        .update(schema.documents)
+        .set({ extractionStatus: auslesung, extractionError: null, extractionQueuePosition: null, updatedAt: new Date() })
+        .where(eq(schema.documents.id, id));
+      return;
+    }
+    // Vertrag ohne Belegdaten (#3389): Ein Datum am Dateinamenanfang gilt als Belegdatum; ein ausgelesenes bleibt.
+    const documentDate = fields.documentDate ?? (keinBeleg ? datumAusDateiname(doc.filename) : null);
     // Neu ausgelesen bleibt die Steuerbehandlung des Belegs; § 13b und Erwerbsteuer rechnet der Server aus dem Netto.
     // Ist am Beleg noch nichts gewählt, gilt der Vorschlag aus dem Beleg (Reverse-Charge-Hinweis, #1054), nicht aber bei
     // einer eigenen Ausgangsrechnung: Dort schuldet der Kunde die Steuer (§ 13b Abs. 5 UStG)
@@ -100,7 +93,7 @@ async function applyFields(
     const { serviceFrom = null, serviceTo = null } = fields;
     const rate = await resolveRate(
       tx,
-      { currency: fields.currency, documentDate: fields.documentDate, serviceFrom, serviceTo, reverseCharge, exchangeRate: null, exchangeRateDate: null },
+      { currency: fields.currency, documentDate, serviceFrom, serviceTo, reverseCharge, exchangeRate: null, exchangeRateDate: null },
       null,
       company.tageskurs,
     );
@@ -115,7 +108,7 @@ async function applyFields(
     const extracted = amountsByRate(rows).map((a) => ({ ...a, originalNet: a.net, originalTax: a.tax }));
     const amounts = euroAmounts({ currency: fields.currency, exchangeRate: rate.exchangeRate, reverseCharge, amounts: extracted });
     // Ein anderer eigener Satz aus der Auslesung braucht einen neuen Haken § 24 (#696)
-    const dateFields = { documentDate: fields.documentDate, serviceFrom, serviceTo, reverseCharge };
+    const dateFields = { documentDate, serviceFrom, serviceTo, reverseCharge };
     const rates = amounts.map((a) => a.taxRate);
     const averageTaxRateApplies = await confirmationOnSave(tx, doc, { ...dateFields, applies: doc.averageTaxRateApplies, rates });
     await tx.delete(schema.documentAmounts).where(eq(schema.documentAmounts.documentId, id));
@@ -137,7 +130,7 @@ async function applyFields(
         // Anderer Lieferant ausgelesen: die Verknüpfung zum Kontakt passt nicht mehr (wie beim Ändern von Hand)
         supplierContactId: fields.supplierName === doc.supplierName ? doc.supplierContactId : null,
         invoiceNumber: fields.invoiceNumber,
-        documentDate: fields.documentDate,
+        documentDate,
         dueDate: fields.dueDate,
         serviceFrom: fields.serviceFrom,
         serviceTo: fields.serviceTo,
@@ -165,9 +158,9 @@ async function applyFields(
         // Wann ausgelesen wurde, zeigt die Belegansicht neben den Belegdaten; updatedAt ändert sich mit jedem Speichern
         extraction: {
           ...raw,
-          // Die getroffene Entscheidung steht gespeichert, Liste, Suche und Detailseite lesen sie (#2353, #3007)
+          // Die getroffene Entscheidung steht gespeichert, Liste, Suche und Detailseite lesen sie (#2353, #3007; #2584)
           keinBeleg,
-          ...(hint ? { eigeneRechnung: ownInvoiceRecord(ownInvoice) } : {}),
+          ...record,
           // Werte „laut Beleg“ für die Markierung im Formular, nicht bei einer Beilage ohne Belegdaten
           ...(keinBeleg ? {} : { [LAUT_BELEG]: lautBelegAus(fields) }),
           [EXTRACTED_AT]: new Date().toISOString(),
@@ -202,6 +195,15 @@ export async function queueExtraction(actor: string, ids: readonly string[], opt
   return { queued, work: kick(extractQueued) };
 }
 
+/**
+ * „Mit KI neu auslesen“ an einem Beleg (#3386): Eine Vorlagegrundlage (abgelegt oder in Vorlage übernommen) wird nicht
+ * neu ausgelesen; der direkte Aufruf bekommt dieselbe Meldung wie der gesperrte Menüpunkt. Sonst vor allen Wartenden.
+ */
+export async function reextractQueued(actor: string, id: string) {
+  if (await vorlagegrundlageLautKi(id)) throw new DocumentError(VORLAGE_NEU_AUSLESEN_TEXT);
+  return queueExtraction(actor, [id], { first: true });
+}
+
 /** Nach einem Neustart oder „Fortsetzen“: abgebrochene Auslesungen wieder einreihen und die Warteschlange weiterlaufen lassen */
 export async function resumeExtractionQueue(): Promise<void> {
   await requeueInterrupted();
@@ -212,6 +214,17 @@ export async function resumeExtractionQueue(): Promise<void> {
 async function extractQueued(id: string, gate: RequestGate): Promise<void> {
   const [doc] = await db.select().from(schema.documents).where(eq(schema.documents.id, id));
   if (!doc || doc.lockedAt) return;
+  // Inzwischen eine Vorlagegrundlage (#3386), etwa abgelegt oder an einer Vorlage mit derselben Datei — auch wenn der
+  // Beleg gerade wartet oder läuft und die bisherige Auslesung noch steht: Er wird nicht ausgelesen und behält Auslesung samt Hinweis
+  if (await vorlagegrundlageLautKi(id)) {
+    await withActor(SYSTEM_ACTOR, (tx) =>
+      tx
+        .update(schema.documents)
+        .set({ extractionStatus: doc.extraction ? "fertig" : "keine", extractionError: null, extractionQueuePosition: null, updatedAt: new Date() })
+        .where(eq(schema.documents.id, id)),
+    );
+    return;
+  }
   try {
     const bytes = await loadFile(doc.sha256);
     const sniffed = sniff(bytes);
@@ -221,29 +234,23 @@ async function extractQueued(id: string, gate: RequestGate): Promise<void> {
       textLinesOf(bytes, sniffed.kind),
     ]);
     const gross = totalsOf(fields.amounts).gross;
-    const ownInvoice = await detectOwnInvoiceFor({
-      parties: partiesOfExtraction(extraction),
+    // Der gedruckte Betrag trägt das Vorzeichen; die ausgelesenen Beträge sind nach `istGutschrift` gedreht
+    const gedruckt = extraction.brutto ? (decimalToCentsGerundet(extraction.brutto)?.cents ?? gross) : gross;
+    const { ownInvoice, creditNote } = await detectBeleg({
       lines,
+      parties: partiesOfExtraction(extraction),
       invoiceNumber: fields.invoiceNumber,
       gross,
+      printedGross: gedruckt,
       currency: fields.currency,
+      issuerName: fields.supplierName,
     });
-    await applyFields(SYSTEM_ACTOR, id, fields, "ki", extraction, true, ownInvoice);
+    await applyFields(SYSTEM_ACTOR, id, fields, "ki", extraction, true, ownInvoice, creditNote);
   } catch (error) {
     // Angehalten, während die Anfrage auf ihren Platz in den Grenzen wartete: Der Beleg wartet an seinem Platz weiter
     if (isPaused(error)) await setExtractionState(SYSTEM_ACTOR, id, "wartet", null);
     else await setExtractionState(SYSTEM_ACTOR, id, "fehler", describeExtractionError(error));
   }
-}
-
-export type { UploadResult };
-
-/** Was gegen die Datei als Beleg spricht, oder null; dieselben Regeln für Upload, E-Mail und REST-API */
-export function documentFileProblem(file: { bytes: Uint8Array; filename: string }): FileProblem | null {
-  if (file.bytes.byteLength === 0) return { kind: "leer", message: `${file.filename}: Die Datei ist leer.` };
-  if (file.bytes.byteLength > MAX_DOCUMENT_SIZE) return { kind: "zu_gross", message: `${file.filename}: größer als 20 MB.` };
-  if (!sniff(file.bytes)) return { kind: "format", message: `${file.filename}: Erlaubt sind PDF, JPEG, PNG, WebP, HEIC und E-Rechnungs-XML.` };
-  return null;
 }
 
 /**
@@ -276,7 +283,7 @@ export async function uploadDocument(
 
   // Textebene für die Suche (#2160), neben Auslesung und Erkennung; was hier ausfällt, holt der Nachlauf nach
   if (type.kind === "pdf") {
-    const text = textebeneNachUpload(id, file.bytes);
+    const text = textebeneNachUpload({ quelle: "beleg", id }, file.bytes);
     if (options.background) options.background(text);
     else await text;
   }
@@ -288,14 +295,19 @@ export async function uploadDocument(
       if (einvoice) {
         const { invoice } = einvoice;
         const lines = await textLinesOf(file.bytes, type.kind);
-        const ownInvoice = await detectOwnInvoiceFor({
-          parties: partiesOfEInvoice(invoice),
+        // Bei einer E-Rechnung ist der Aussteller der Käufer: Er stellt die Gutschrift aus (Typ 389, § 14 Abs. 2 Satz 5 UStG)
+        const { ownInvoice, creditNote } = await detectBeleg({
           lines,
+          parties: partiesOfEInvoice(invoice),
           invoiceNumber: invoice.number,
           gross: invoice.gross,
           currency: invoice.currency,
+          typeCode: invoice.typeCode,
+          isCreditNote: invoice.isCreditNote,
+          correctsInvoice: (invoice.precedingInvoices?.length ?? 0) > 0,
+          issuerName: invoice.buyer?.name,
         });
-        await applyFields(actor, id, fieldsFromEInvoice(invoice), einvoice.source, { ...invoice }, false, ownInvoice);
+        await applyFields(actor, id, fieldsFromEInvoice(invoice), einvoice.source, { ...invoice }, false, ownInvoice, creditNote);
         return { id, duplicate: false };
       }
     } catch (error) {
@@ -309,9 +321,11 @@ export async function uploadDocument(
 
   const ai = await extractionAvailable();
   if (!ai && type.kind === "pdf") {
-    // Ohne KI-Auslesung bleibt der Beleg leer; eine eigene Rechnung lässt sich trotzdem an der Textebene erkennen
+    // Ohne KI-Auslesung bleibt der Beleg leer; eine eigene Rechnung oder erhaltene Gutschrift lässt sich trotzdem an der
+    // Textebene erkennen
     const lines = await pdfTextLines(file.bytes);
-    if (lines) await applyOwnInvoiceHint(actor, id, await detectOwnInvoiceFor({ lines }));
+    const erkannt = lines ? await detectBeleg({ lines }) : null;
+    if (erkannt) await applyBelegHinweis(actor, id, erkannt.ownInvoice, erkannt.creditNote);
     return { id, duplicate: false };
   }
 
@@ -354,10 +368,11 @@ export async function bookDocument(actor: string, id: string, optionen: BelegBuc
   await withActor(actor, (tx) => bookDocumentIn(tx, id, optionen));
 }
 
-/** Nur ungebuchte Belege lassen sich löschen; die Datei geht mit, solange sie sonst niemand nutzt. */
+/** Nur ungebuchte Belege lassen sich löschen; ein Original gehört zur Vorlage (#3298) und bleibt dann bestehen. */
 export async function deleteDocument(actor: string, id: string): Promise<void> {
   const { sha256, shared } = await withActor(actor, async (tx) => {
     const doc = await lockOpen(tx, id);
+    await pruefeLoeschbar(tx, doc);
     await tx.delete(schema.documents).where(eq(schema.documents.id, id));
     return { sha256: doc.sha256, shared: await fileInUse(tx, doc.sha256) };
   });

@@ -5,8 +5,8 @@ import {
   elektroAvailable,
   maxDegressiveRate,
   PRIVATE_USE_RATE_LABELS,
+  privateUseRateForAsset,
   type Rechtsform,
-  suggestedPrivateUseRate,
   usesUsefulLife,
 } from "@haben/core";
 import type { Asset } from "./assets.ts";
@@ -73,15 +73,12 @@ export function privateUseRateIssues(
   asset: Pick<Asset, "privateUse" | "acquisitionDate" | "openingDate" | "disposalDate">,
   acquisitionDate = asset.acquisitionDate,
 ): string[] {
-  const { privateUse, openingDate, disposalDate } = asset;
+  const { privateUse } = asset;
   if (!privateUse || privateUse.vehicle === "fahrrad" || privateUse.drive !== "elektro" || acquisitionDate >= "2031-01-01") return [];
-  const suggestion = suggestedPrivateUseRate(privateUse.drive, privateUse.listPrice, acquisitionDate);
-  // Das Viertel gilt erst ab 2020 (§ 52 Abs. 12 Satz 4 EStG, BMF vom 05.11.2021, Rdnr. 12, Beispiel 5).
+  const { suggestion: rate, includes2019 } = privateUseRateForAsset(privateUse.drive, privateUse.listPrice, asset, acquisitionDate);
   // Umfasst die Anlage beide Zeiträume, ist nur 1 % eindeutig falsch.
-  const includes2019 = suggestion === 25 && acquisitionDate < "2020-01-01" && (openingDate ?? asset.acquisitionDate) < "2020-01-01";
-  if (includes2019 && (!disposalDate || disposalDate >= "2020-01-01")) {
+  if (includes2019 && rate === 25) {
     return privateUse.rate === 100 ? ["Für dieses Elektroauto gelten 2019 monatlich 0,5 % und ab 2020 monatlich 0,25 %"] : [];
   }
-  const rate = includes2019 ? 50 : suggestion;
   return privateUse.rate === rate ? [] : [`Für dieses Elektroauto gilt ein Satz von ${PRIVATE_USE_RATE_LABELS[rate]} je Monat`];
 }

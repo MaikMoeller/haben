@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { textPdf } from "../src/server/modules/belege/test-text-pdf.ts";
-import { bestaetigen, durchlaufSeite, einrichten } from "./einrichtung.ts";
+import { bestaetigen, durchlaufSeite, einrichten, umzugSchritt } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
 import { pickOption } from "./pick-option.ts";
 
@@ -140,8 +140,10 @@ async function dateiwechselPruefen(page: Page, card: Locator) {
 }
 
 async function kontaktePruefen(page: Page) {
-  await gehe(page, "/archiv");
+  await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "WISO");
+  await page.getByRole("button", { name: "Import starten" }).click();
+  await umzugSchritt(page, "Kontaktliste aus WISO");
   const card = page.getByRole("region", { name: "WISO-Kontaktliste als PDF prüfen" });
   const text = [
     "Kunden / Interessenten",
@@ -175,8 +177,9 @@ async function kontaktePruefen(page: Page) {
 test("WISO: Testlauf, Import und Beleg im Archiv", async ({ browser }) => {
   const { page, pageErrors } = await durchlaufSeite(browser);
   await einrichten(page);
-  await gehe(page, "/archiv");
+  await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "WISO");
+  await page.getByRole("button", { name: "Import starten" }).click();
   await gobdAbgleichen(page);
   const card = page.getByRole("region", { name: "WISO-Buchungen als CSV prüfen und importieren" });
   await fehlerzeilenPruefen(card);
@@ -192,7 +195,7 @@ test("WISO: Testlauf, Import und Beleg im Archiv", async ({ browser }) => {
   await bestaetigen(page, "Import starten");
   await expect(card.getByText(/Import abgeschlossen: 1 Buchungen übernommen/)).toBeVisible({ timeout: 60_000 });
 
-  await page.getByRole("navigation", { name: "Bereich wählen" }).getByRole("link", { name: "Belege", exact: true }).click();
+  await gehe(page, "/archiv");
   // WISO liefert keine Dateien, jede Buchung ist „ohne Beleg“. Zu tun gibt es nichts (bestätigen lässt sich das nicht),
   // deshalb bleibt der Status ruhig (DESIGN.md › Status, Stufe): sonst stünde jede Zeile der Liste in Warnfarbe
   const zeile = page.getByRole("link", { name: /RE-2023-101/ });
@@ -202,8 +205,10 @@ test("WISO: Testlauf, Import und Beleg im Archiv", async ({ browser }) => {
   await page.getByRole("link", { name: /RE-2023-101/ }).click();
   await expect(page.getByRole("heading", { name: /RE-2023-101/ })).toBeVisible();
 
-  await gehe(page, "/archiv");
+  await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "WISO");
+  await page.getByRole("button", { name: "Import starten" }).click();
+  await umzugSchritt(page, "Anlagenverzeichnis aus WISO");
   const assets = page.getByRole("region", { name: "WISO-Anlagenverzeichnis als PDF prüfen" });
   await assets.getByLabel("WISO-Anlagenverzeichnis").setInputFiles({ name: "Anlagen.pdf", mimeType: "application/pdf", buffer: wisoAssetPdf() });
   await assets.getByRole("button", { name: "Anlagen prüfen" }).click();

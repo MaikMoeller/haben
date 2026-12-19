@@ -7,16 +7,19 @@ export function DunningSheet({
   input,
   logo,
   draft,
+  claim,
 }: {
   input: Omit<Parameters<typeof renderDunningPreview>[0]["data"], "design">;
   logo: string | null;
   draft: DesignDraft;
+  /** Stand der Forderung auf dem Server; ändert er sich, setzt die Vorschau das Blatt neu */
+  claim: readonly unknown[];
 }) {
   return (
     <RenderedSheet
       label="Vorschau der Mahnung"
       render={renderDunningPreview}
-      revision={sheetRevision(logo, draft)}
+      revision={JSON.stringify([sheetRevision(logo, draft), claim])}
       input={{ ...input, design: draft.sheetInput }}
       note={<FontPreviewNote draft={draft} />}
       previewing={draft.preview !== null}

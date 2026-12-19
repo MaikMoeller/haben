@@ -11,6 +11,7 @@ import {
   type GooglePlayClient,
   type GooglePlayClientOptions,
 } from "@haben/import";
+import { land } from "../../../lib/land.ts";
 import { eq } from "drizzle-orm";
 import { vatTerritory } from "@haben/core";
 import { z } from "zod";
@@ -149,6 +150,10 @@ export async function saveStoreConnection(actor: string, input: z.input<typeof s
   );
 }
 
+function storeKontaktImInland(kontakt: { land: string; plz: string }): boolean {
+  return kontakt.land === land.inland && !vatTerritory(kontakt.land, kontakt.plz);
+}
+
 export const storeContactSchema = z.object({ store: z.enum(["googleplay", "appstore"]), contactId: z.uuid().nullable() });
 
 /** Kontakt der Store-Gesellschaft für die Rechnungsentwürfe; er muss im Ausland sitzen */
@@ -162,7 +167,7 @@ export async function setStoreContact(actor: string, input: z.input<typeof store
       .from(schema.contacts)
       .where(eq(schema.contacts.id, data.contactId));
     if (!contact) throw new StoreError("Kontakt nicht gefunden.");
-    if (contact.land === "DE" && !vatTerritory(contact.land, contact.plz))
+    if (storeKontaktImInland(contact))
       throw new StoreError("Die Store-Gesellschaft sitzt im Ausland (Google Commerce Ltd und Apple Distribution International in Irland).");
     // Nur ein neuer Kontakt wird geprüft: ein bisheriger, der inzwischen kein Kunde mehr ist, bleibt gewählt
     const problem = data.contactId === row.config.contactId ? null : await contactRoleProblem(db, data.contactId, "kunde");
@@ -179,7 +184,7 @@ export async function setStoreContact(actor: string, input: z.input<typeof store
 export async function storeContactChoices(): Promise<{ id: string; name: string; land: string; ustId: string }[]> {
   const chosen = new Set((await db.select({ config: schema.storeConnections.config }).from(schema.storeConnections)).map((r) => r.config.contactId));
   return (await listContacts())
-    .filter((c) => (c.land !== "DE" || vatTerritory(c.land, c.plz)) && (c.isCustomer || chosen.has(c.id)))
+    .filter((c) => !storeKontaktImInland(c) && (c.isCustomer || chosen.has(c.id)))
     .map((c) => ({ id: c.id, name: c.name, land: c.land, ustId: c.ustId }));
 }
 

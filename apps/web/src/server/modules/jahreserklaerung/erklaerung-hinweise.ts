@@ -1,4 +1,4 @@
-import { formatEuro } from "@haben/core";
+import { formatEuro, kalenderjahr } from "@haben/core";
 import { ERSTES_ERKLAERUNGSJAHR } from "@haben/elster";
 import { companyIssuesWithField, type Company, type CompanyField } from "../stammdaten/index.ts";
 import type { Issue } from "./typen.ts";
@@ -13,7 +13,8 @@ export function companyDataIssues(company: Company, weitere: CompanyField[] = []
 
 export function yearIssues(year: number, today: string): Issue[] {
   if (year < ERSTES_ERKLAERUNGSJAHR) return [{ tone: "fehler", text: `Jahreserklärungen sendet Haben ab ${ERSTES_ERKLAERUNGSJAHR}.` }];
-  if (year >= Number(today.slice(0, 4))) return [{ tone: "fehler", text: "Die Erklärung lässt sich erst nach Ablauf des Jahres übermitteln." }];
+  // Erst nach dem Veranlagungszeitraum, dem Kalenderjahr, auch bei abweichendem Wirtschaftsjahr (#2880)
+  if (year >= kalenderjahr(today)) return [{ tone: "fehler", text: "Die Erklärung lässt sich erst nach Ablauf des Jahres übermitteln." }];
   return [];
 }
 

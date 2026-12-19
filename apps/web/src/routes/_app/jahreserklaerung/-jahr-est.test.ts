@@ -9,6 +9,8 @@ vi.mock("@tanstack/react-router", async (original) => ({
   Link: ({ children }: { children: ReactNode }) => createElement("a", null, children),
 }));
 vi.mock("../../../server/functions/annual.ts", () => ({ getMeinElsterWerte: vi.fn() }));
+// -jahr-teile.tsx bucht die AfA am Fehler der Anlage EÜR (#2884); die Server-Funktion bräuchte sonst die Umgebung
+vi.mock("../../../server/functions/assets.ts", () => ({ bookDepreciationFn: vi.fn() }));
 vi.mock("./-jahr-senden.tsx", () => ({ FORM_LABEL: {}, SubmitPanel: () => null }));
 
 const anzeigen = (gewinnermittlung: "euer" | "bilanz", uebergang = 0, gewinn = 110001) =>

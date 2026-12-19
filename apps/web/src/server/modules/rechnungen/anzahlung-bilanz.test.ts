@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import type { DraftInput } from "./draft-schema.ts";
 
 /**
  * #750: Vor der Leistung kein Erlös (§ 252 Abs. 1 Nr. 4 und 5 HGB), unabhängig vom Umsatzsteuerverfahren.
@@ -29,7 +30,9 @@ describe.skipIf(!testDatabaseUrl)("Anzahlungsbilanzierung bei GmbH und UG (Postg
     await sql?.end();
   });
   beforeEach(async () => {
-    await leeren(sql)`truncate seals, audit_log, company, invoices, invoice_number_counters, contacts, journal_entries, bank_accounts, cash_entries cascade`;
+    await leeren(
+      sql,
+    )`truncate seals, audit_log, company, invoices, invoice_number_counters, contacts, journal_entries, bank_accounts, cash_entries, cost_centers cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, telefon, steuernummer, bundesland, iban, kontenrahmen, versteuerung)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '0941 1', '198/113/10010',
       'BY', 'DE89370400440532013000', 'SKR03', 'soll')`;
@@ -66,7 +69,9 @@ describe.skipIf(!testDatabaseUrl)("Anzahlungsbilanzierung bei GmbH und UG (Postg
     return invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
   }
 
-  async function finalInvoice(advanceId: string, issueDate = "2027-01-20") {
+  const leistung = { description: "Gesamtleistung", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900 } as const;
+
+  async function finalInvoice(advanceId: string | string[], issueDate = "2027-01-20", lines: DraftInput["lines"] = [leistung]) {
     const draft = await invoices.createDraft(actor, {
       contactId,
       issueDate,
@@ -76,8 +81,8 @@ describe.skipIf(!testDatabaseUrl)("Anzahlungsbilanzierung bei GmbH und UG (Postg
       format: "zugferd",
       note: "",
       variant: "schluss",
-      deducts: [advanceId],
-      lines: [{ description: "Gesamtleistung", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900 }],
+      deducts: Array.isArray(advanceId) ? advanceId : [advanceId],
+      lines,
     });
     return invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
   }
@@ -88,6 +93,70 @@ describe.skipIf(!testDatabaseUrl)("Anzahlungsbilanzierung bei GmbH und UG (Postg
       where l.account = ${account} and e.date >= ${`${year}-01-01`} and e.date < ${`${year + 1}-01-01`}`;
     return row!.amount;
   }
+
+  it("verteilt zwei Anzahlungen und den Schlussrest centgenau auf dieselben Kostenstellen (#2521)", async () => {
+    await sql`update company set rechtsform = 'gmbh'`;
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    const projekt = await createCostCenter(actor, { dimension: "kost1", code: "PROJEKT", name: "Projekt" });
+    const standort = await createCostCenter(actor, { dimension: "kost2", code: "NORD", name: "Standort Nord" });
+    const vorab = await advance(30_001);
+    const danach = await advance(20_001);
+    await bank.createCashInvoiceEntry(actor, { invoiceId: vorab.id, date: "2026-12-12", amount: 35_701 }, "2026-12-12");
+    await bank.createCashInvoiceEntry(actor, { invoiceId: danach.id, date: "2026-12-12", amount: 23_801 }, "2026-12-12");
+    const final = await finalInvoice([vorab.id, danach.id], "2027-01-20", [
+      { ...leistung, unitPrice: 60_001, kost1Id: projekt },
+      { ...leistung, unitPrice: 39_999, kost2Id: standort },
+    ]);
+    expect(final.net).toBe(49_998);
+    expect(
+      await sql`select e.date, sum(l.credit - l.debit)::int as betrag, l.kost1, l.kost2 from journal_lines l
+      join journal_entries e on e.id = l.entry_id where l.account = '8400' group by e.date, l.kost1, l.kost2 order by betrag`,
+    ).toEqual([
+      { date: "2027-01-20", betrag: 39_999, kost1: null, kost2: "NORD" },
+      { date: "2027-01-20", betrag: 60_001, kost1: "PROJEKT", kost2: null },
+    ]);
+    expect(await sql`select sum(l.credit)::int as betrag from journal_lines l where l.account = '8400' and l.kost1 is null and l.kost2 is null`).toEqual([
+      { betrag: null },
+    ]);
+  });
+
+  it("ordnet eine Teilkorrektur der Erlöskostenstelle der normalen Vorauszahlungsrechnung zu (#2521)", async () => {
+    await sql`update company set rechtsform = 'gmbh'`;
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    const projekt = await createCostCenter(actor, { dimension: "kost1", code: "PROJEKT", name: "Projekt" });
+    const andere = await createCostCenter(actor, { dimension: "kost1", code: "ANDERE", name: "Andere" });
+    const formular = {
+      contactId,
+      issueDate: "2027-01-20",
+      serviceFrom: "2027-01-20",
+      serviceTo: null,
+      paymentTermDays: 14,
+      format: "zugferd",
+      note: "",
+      lines: [
+        { ...leistung, unitPrice: 60_000, kost1Id: projekt },
+        { ...leistung, unitPrice: 40_000, kost1Id: andere },
+      ],
+    } satisfies DraftInput;
+    const draft = await invoices.createDraft(actor, formular);
+    const rechnung = await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
+    await bank.createCashInvoiceEntry(actor, { invoiceId: rechnung.id, date: "2026-12-12", amount: 119_000 }, "2027-01-20");
+    const korrektur = await invoices.createCorrection(actor, rechnung.id, "2027-02-01");
+    await invoices.updateDraft(actor, korrektur.id, {
+      ...formular,
+      issueDate: "2027-02-01",
+      lines: [{ ...leistung, unitPrice: -5_000, kost1Id: projekt }],
+    });
+    await invoices.finalizeInvoice(actor, korrektur.id, kleinunternehmerStand);
+    expect(
+      await sql`select e.date, l.kost1, sum(l.credit - l.debit)::int as betrag from journal_lines l
+      join journal_entries e on e.id = l.entry_id where l.account = '8400' group by e.date,l.kost1 order by e.date,l.kost1`,
+    ).toEqual([
+      { date: "2027-01-20", kost1: "ANDERE", betrag: 40_000 },
+      { date: "2027-01-20", kost1: "PROJEKT", betrag: 60_000 },
+      { date: "2027-02-01", kost1: "PROJEKT", betrag: -5_000 },
+    ]);
+  });
 
   const variants = [
     { form: "gmbh", frame: "SKR03", vatMode: "soll" },
@@ -138,6 +207,36 @@ describe.skipIf(!testDatabaseUrl)("Anzahlungsbilanzierung bei GmbH und UG (Postg
       const [balance] = await sql`select coalesce(sum(credit - debit), 0)::int as amount
         from journal_lines where account = ${ACCOUNTS[frame].erhalteneAnzahlungen}`;
       expect(balance!.amount).toBe(0);
+    });
+
+    it(`${form}, ${frame}, ${vatMode}: Vollanzahlung realisiert den Erlös auf den Kostenstellen der Schlussleistung (#2521)`, async () => {
+      await sql`update company set rechtsform = ${form}, kontenrahmen = ${frame}, versteuerung = ${vatMode}`;
+      const { createCostCenter } = await import("../kostenstellen/index.ts");
+      const projekt = await createCostCenter(actor, { dimension: "kost1", code: "PROJEKT", name: "Projekt" });
+      const standort = await createCostCenter(actor, { dimension: "kost2", code: "NORD", name: "Standort Nord" });
+      const invoice = await advance(100_000);
+      await bank.createCashInvoiceEntry(actor, { invoiceId: invoice.id, date: "2026-12-12", amount: 119_000 }, "2026-12-12");
+      const final = await finalInvoice(invoice.id, "2027-01-20", [
+        { ...leistung, unitPrice: 60_000, kost1Id: projekt },
+        { ...leistung, unitPrice: 40_000, kost2Id: standort },
+      ]);
+      expect(final.gross).toBe(0);
+      expect(
+        await sql`select e.date, l.credit, l.kost1, l.kost2 from journal_lines l join journal_entries e on e.id = l.entry_id
+        where l.account = ${ACCOUNTS[frame].erloese[1900]} order by e.date, l.credit`,
+      ).toEqual([
+        { date: "2027-01-20", credit: 40_000, kost1: null, kost2: "NORD" },
+        { date: "2027-01-20", credit: 60_000, kost1: "PROJEKT", kost2: null },
+      ]);
+
+      await invoices.cancelInvoice(actor, final.id, "2027-02-12");
+      await expect(finalInvoice(invoice.id, "2027-03-12")).rejects.toThrow(/Erlöse je Kostenstelle/);
+      const ersatz = await finalInvoice(invoice.id, "2027-03-12", [
+        { ...leistung, unitPrice: 60_000, kost1Id: projekt },
+        { ...leistung, unitPrice: 40_000, kost2Id: standort },
+      ]);
+      expect(ersatz.gross).toBe(0);
+      expect(await revenue(2027, ACCOUNTS[frame].erloese[1900])).toBe(100_000);
     });
 
     it(`${form}, ${frame}, ${vatMode}: Schluss-Storno im Februar und Ersatz im März verschieben die erbrachte Januarleistung nicht`, async () => {

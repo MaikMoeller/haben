@@ -11,21 +11,54 @@ export const DUNNING_LEVELS = {
 
 export type DunningLevel = 1 | 2 | 3;
 
+/** Anrede am Anfang der Vorschläge; sie gehört zur Einleitung und lässt sich dort ändern oder löschen */
+export const DUNNING_SALUTATION = "Sehr geehrte Damen und Herren,";
+
+/** Höchste Länge von Einleitung und Schluss, wie bei den Textbausteinen */
+const MAX_TEXT = 2000;
+
+/** Anfang einer selbst geschriebenen Anrede, auch hinter Auszeichnungszeichen; `\s` umfasst das geschützte Leerzeichen */
+const OWN_SALUTATION = /^[\s*_]*((sehr\s+)?geehrte|werte|guten\s+(tag|morgen|abend)|hallo|liebe|moin|servus|grüß)/i;
+
+/**
+ * Einleitung aus der Zeit, als Haben die Anrede selbst davor setzte: Sie steht danach im Text. Eine eigene Anrede bleibt
+ * die einzige, und ein Text, der damit zu lang würde, bleibt wie er ist. Dieselbe Regel wie die Migration
+ * `mahnung_anrede_in_einleitung`.
+ */
+export function withDunningSalutation(intro: string): string {
+  const text = `${DUNNING_SALUTATION}\n${intro}`;
+  return OWN_SALUTATION.test(intro) || text.length > MAX_TEXT ? intro : text;
+}
+
+/**
+ * Anrede und Rest der Einleitung für das Blatt: Beginnt sie mit der vorgeschlagenen Anrede in einer eigenen Zeile, geht die
+ * als eigener Absatz an die Vorlagen (Feld `salutation`), so bleiben auch eigene Layouts wie vor #355. Eine andere Anrede
+ * bleibt in der Einleitung: Ein eigenes Layout muss `salutation` nicht drucken, dort ginge sie sonst verloren.
+ */
+export function splitDunningSalutation(intro: string): { salutation: string; intro: string } {
+  const [first, ...lines] = intro.split("\n");
+  const rest = lines.join("\n");
+  return first?.trimEnd() === DUNNING_SALUTATION && /^\S/.test(rest) ? { salutation: DUNNING_SALUTATION, intro: rest } : { salutation: "", intro };
+}
+
 /** Vorschläge für Einleitung und Schluss je Stufe; im Formular änderbar */
 export const DUNNING_TEXTS: Record<DunningLevel, { intro: string; closing: string }> = {
   1: {
-    intro:
+    intro: withDunningSalutation(
       "sicher ist es Ihrer Aufmerksamkeit entgangen: Für die folgende Rechnung konnten wir noch keinen Zahlungseingang feststellen. Wir bitten Sie, den offenen Betrag bis zum genannten Datum zu überweisen.",
+    ),
     closing: "Sollten Sie die Zahlung inzwischen veranlasst haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.",
   },
   2: {
-    intro:
+    intro: withDunningSalutation(
       "leider haben wir auf unsere Zahlungserinnerung keinen Zahlungseingang erhalten. Bitte überweisen Sie den offenen Betrag einschließlich der unten aufgeführten Kosten bis zum genannten Datum.",
+    ),
     closing: "Sollten Sie die Zahlung inzwischen veranlasst haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.",
   },
   3: {
-    intro:
+    intro: withDunningSalutation(
       "trotz Zahlungserinnerung und Mahnung ist die folgende Rechnung weiterhin offen. Wir fordern Sie letztmalig auf, den Gesamtbetrag bis zum genannten Datum zu überweisen.",
+    ),
     closing:
       "Geht die Zahlung nicht fristgerecht ein, werden wir ohne weitere Ankündigung gerichtliche Schritte einleiten. Die dadurch entstehenden Kosten gehen zu Ihren Lasten.",
   },

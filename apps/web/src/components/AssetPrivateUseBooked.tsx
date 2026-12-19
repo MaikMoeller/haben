@@ -1,4 +1,14 @@
-import { type BikePrivateUse, CAR_DRIVES, type CarPrivateUse, formatEuro, formatPercent, type PrivateUse, privateUseMonth } from "@haben/core";
+import {
+  batteryDeduction,
+  type BikePrivateUse,
+  CAR_DRIVES,
+  type CarPrivateUse,
+  formatEuro,
+  formatPercent,
+  formatQuantity,
+  type PrivateUse,
+  privateUseMonth,
+} from "@haben/core";
 
 /**
  * Gebuchte Privatnutzung als Liste statt gesperrter Felder (#3161, DESIGN.md unter Gesperrte Knöpfe): steht im Abschnitt
@@ -50,6 +60,16 @@ function CarInputs({ privateUse, withdrawal }: { privateUse: CarPrivateUse; with
       <dd>{CAR_DRIVES[privateUse.drive]}</dd>
       <dt>Satz je Monat</dt>
       <dd>{formatPercent(privateUse.rate)}</dd>
+      {privateUse.battery && (
+        <>
+          <dt>Batteriekapazität</dt>
+          <dd>{`${formatQuantity(privateUse.battery.capacity)}\u00a0kWh`}</dd>
+          <dt>Jahr der Erstzulassung</dt>
+          <dd>{privateUse.battery.firstRegistrationYear}</dd>
+          <dt>Batterieabschlag</dt>
+          <dd className="amount">{formatEuro(batteryDeduction(privateUse.battery))}</dd>
+        </>
+      )}
       <dt>Entnahme je Monat</dt>
       <dd className="amount">{formatEuro(withdrawal)}</dd>
     </>

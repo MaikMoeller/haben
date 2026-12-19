@@ -1,4 +1,5 @@
-import { BWA_ERKLAERUNG, formatEuro, type Zeitraum } from "@haben/core";
+import { BWA_ERKLAERUNG, formatEuro, wirtschaftsjahrZu, type Zeitraum } from "@haben/core";
+import { formatDate } from "../lib/format.ts";
 import { Link } from "@tanstack/react-router";
 import { siehtSeite } from "../lib/rollen.ts";
 import type { BwaForm01Anlage, BwaForm01Konto } from "../server/modules/auswertungen/index.ts";
@@ -16,11 +17,12 @@ export function Form01Hinweis() {
 }
 
 /**
- * Das Kontenblatt zeigt einen Zeitraum innerhalb eines Jahres. Reicht die BWA über den Jahreswechsel, öffnet der Link das
- * Jahr, in dem der Zeitraum endet, ab dem 1. Januar.
+ * Das Kontenblatt zeigt einen Zeitraum innerhalb eines Wirtschaftsjahres (#2880). Reicht die BWA über dessen Beginn, öffnet
+ * der Link das Wirtschaftsjahr, in dem der Zeitraum endet, ab seinem ersten Tag.
  */
-function kontenblattZeitraum({ von, bis }: Zeitraum): Zeitraum {
-  return von.slice(0, 4) === bis.slice(0, 4) ? { von, bis } : { von: `${bis.slice(0, 4)}-01-01`, bis };
+function kontenblattZeitraum({ von, bis }: Zeitraum, beginnMonat: number): Zeitraum {
+  const beginn = wirtschaftsjahrZu(bis, { beginnMonat }).von;
+  return von >= beginn ? { von, bis } : { von: beginn, bis };
 }
 
 export function BwaKonten({
@@ -29,15 +31,17 @@ export function BwaKonten({
   konten,
   anlagen,
   rolle,
+  wirtschaftsjahrBeginn,
 }: {
   titel: string;
   zeitraum: Zeitraum;
   konten: BwaForm01Konto[];
   anlagen: BwaForm01Anlage[];
   rolle: string;
+  wirtschaftsjahrBeginn: number;
 }) {
-  const blatt = kontenblattZeitraum(zeitraum);
-  const linkTitel = blatt.von === zeitraum.von ? "Kontenblatt im Zeitraum" : `Kontenblatt ab 1. Januar ${blatt.von.slice(0, 4)}`;
+  const blatt = kontenblattZeitraum(zeitraum, wirtschaftsjahrBeginn);
+  const linkTitel = blatt.von === zeitraum.von ? "Kontenblatt im Zeitraum" : `Kontenblatt ab ${formatDate(blatt.von)}`;
   return (
     <section className="card bwa-details" id="details" aria-labelledby="details-titel">
       <h2 id="details-titel">{titel}</h2>
@@ -103,12 +107,7 @@ function KontoZeile({ konto: k, blatt, linkTitel }: { konto: BwaForm01Konto; bla
   return (
     <tr>
       <td className="mono">
-        <Link
-          to="/konten/$konto"
-          params={{ konto: k.konto }}
-          search={{ jahr: Number(blatt.von.slice(0, 4)), von: blatt.von, bis: blatt.bis }}
-          title={linkTitel}
-        >
+        <Link to="/konten/$konto" params={{ konto: k.konto }} search={{ von: blatt.von, bis: blatt.bis }} title={linkTitel}>
           {k.konto}
         </Link>
       </td>

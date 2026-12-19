@@ -1,6 +1,6 @@
 ---
 title: "Umsatzsteuerliche Sondergebiete"
-description: "PLZ-Hinweise für umsatzsteuerliche Sondergebiete, ihre Grenzen, die Prüfung beim Schreiben einer Rechnung und Monaco als Teil Frankreichs."
+description: "PLZ-Hinweise und bestätigte Gebietsangaben in Kontakten und Belegen. Monaco gilt umsatzsteuerlich als Teil Frankreichs."
 ---
 
 # Umsatzsteuerliche Sondergebiete
@@ -24,9 +24,15 @@ Der Hinweis ist eine Prüfhilfe, denn die PLZ kann fehlen oder falsch sein:
 - Eine Ausfuhr oder Drittlandleistung wählst du bei diesen Anschriften selbst; die übrigen Voraussetzungen und Nachweise bleiben nötig. Neue Shop-Entwürfe schlagen Drittland vor. Prüfe vorher, ob das tatsächliche Lieferziel oder der Leistungsort im Gemeinschaftsgebiet liegt.
 - Voranmeldung und ZM folgen der gewählten Behandlung: Ausfuhren in Kz 43, Drittlandleistungen in Kz 45 ohne ZM, innergemeinschaftliche Lieferungen in Kz 41 und Reverse Charge in Kz 21 mit [ZM](umsatzsteuer.md#zusammenfassende-meldung). Festgeschriebene Belege und gesendete Meldungen behalten ihren Stand.
 
-Trägst du ein erkanntes Sondergebiet ausdrücklich als tatsächlichen Leistungsort ein, weist Haben die Behandlungen **EU: Dienstleistung, Kunde schuldet die Steuer (Reverse Charge)** und **EU: Dienstleistung ohne Reverse Charge** als widersprüchlich zurück.
+## Sondergebiet ausdrücklich angeben
 
-Die Erkennung deckt nicht jede Anschrift ab, etwa Postfächer auf Helgoland mit weiteren PLZ, die italienischen Gewässer des Luganer Sees, Freizonen, Watten sowie Schiffe und Luftfahrzeuge außerhalb eines Zollgebiets (§ 1 Abs. 2 UStG). Prüfe Lieferziel und Leistungsort dann selbst; die Länderprüfung kann eine Drittlandbehandlung weiterhin ablehnen.
+Wähle das Sondergebiet am Kontakt oder beim tatsächlichen Leistungsort passend zum Land und bestätige es. Zur Auswahl stehen die Gebiete aus der Tabelle sowie der italienische Teil des Luganer Sees. Die manuelle Angabe hilft etwa bei einer Helgoländer Postfachanschrift, die Haben anhand der PLZ nicht erkennt. Im Hinweis siehst du, ob das Gebiet über die PLZ erkannt oder ausdrücklich bestätigt wurde. Änderst du die Anschrift, das Land oder das Gebiet, bestätige die Angabe erneut.
+
+Für eine Ausfuhr verwendet Haben die Kundenanschrift als Warenziel. Bei einer Auslandsleistung kannst du den tatsächlichen Leistungsort gesondert erfassen. Gib das Land und bei Bedarf die PLZ oder das Sondergebiet des tatsächlichen Leistungsorts an. Bestätige unter **Ausländische Umsatzsteuer**, sofern für die Leistung keine ausländische Umsatzsteuer auszuweisen ist.
+
+Für einen tatsächlichen Leistungsort im Sondergebiet weist Haben die Behandlungen **EU: Dienstleistung, Kunde schuldet die Steuer (Reverse Charge)** und **EU: Dienstleistung ohne Reverse Charge** zurück. Für eine Leistung in den italienischen Gewässern des Luganer Sees wählst du **Nicht-EU-Ausland: Dienstleistung oder Nutzungsrecht**, Italien als Land und das Sondergebiet für den italienischen Teil des Sees.
+
+Freizonen, Watten sowie Schiffe und Luftfahrzeuge außerhalb eines Zollgebiets nach § 1 Abs. 2 UStG sind aus der Kundenanschrift allein nicht ableitbar.
 
 ## Monaco
 

@@ -63,33 +63,33 @@ describe("Behandlung „steuerfrei mit Vorsteuerabzug“", () => {
   });
 
   it("ohne Hinweis zur Vorschrift lässt sich die Rechnung nicht festschreiben", () => {
-    expect(treatmentIssues(T, { rates: [0], exemptionReason: "" })).toContain(
+    expect(treatmentIssues(T, { rates: [0], exemptionReason: "" }, "DE")).toContain(
       "Bei steuerfreien Umsätzen bitte die Vorschrift angeben, z. B. „Steuerfrei nach § 4 Nr. 2 i. V. m. § 8 Abs. 2 UStG“",
     );
-    expect(treatmentIssues(T, { rates: [0], exemptionReason: "Steuerfrei nach § 4 Nr. 2 i. V. m. § 8 Abs. 2 UStG." })).toEqual([]);
-    expect(treatmentIssues(T, { rates: [1900], exemptionReason: "x" })).toContain("Bei der gewählten Umsatzsteuer müssen alle Positionen 0 % haben");
+    expect(treatmentIssues(T, { rates: [0], exemptionReason: "Steuerfrei nach § 4 Nr. 2 i. V. m. § 8 Abs. 2 UStG." }, "DE")).toEqual([]);
+    expect(treatmentIssues(T, { rates: [1900], exemptionReason: "x" }, "DE")).toContain("Bei der gewählten Umsatzsteuer müssen alle Positionen 0 % haben");
   });
 
   it("nicht für Kleinunternehmer: deren Umsätze schließen den Vorsteuerabzug aus (§ 15 Abs. 2 Satz 1 Nr. 1 UStG)", () => {
-    expect(outgoingTaxIssues(T, null, true)).not.toEqual([]);
-    expect(outgoingTaxIssues(T, null, false)).toEqual([]);
+    expect(outgoingTaxIssues(T, null, true, "DE")).not.toEqual([]);
+    expect(outgoingTaxIssues(T, null, false, "DE")).toEqual([]);
   });
 
   it("nimmt nur eine Vorschrift aus § 4 Nr. 2 bis 7 an, auch über die API (§ 15 Abs. 3 Nr. 1 Buchst. a UStG)", () => {
     const mit = (number: string, letter?: string) => ({ exemption: { number, letter }, ancillary: null, foreignPlace: null, assetDisposal: false });
-    expect(outgoingTaxIssues(T, mit("2"), false)).toEqual([]);
-    expect(outgoingTaxIssues(T, mit("7"), false)).toEqual([]);
-    expect(outgoingTaxIssues(T, mit("4b"), false)).toEqual([]);
-    expect(outgoingTaxIssues(T, mit("14", "a"), false)).toEqual([
+    expect(outgoingTaxIssues(T, mit("2"), false, "DE")).toEqual([]);
+    expect(outgoingTaxIssues(T, mit("7"), false, "DE")).toEqual([]);
+    expect(outgoingTaxIssues(T, mit("4b"), false, "DE")).toEqual([]);
+    expect(outgoingTaxIssues(T, mit("14", "a"), false, "DE")).toEqual([
       "Steuerfrei mit Vorsteuerabzug gilt nur für § 4 Nr. 2 bis 7 UStG; für andere Befreiungen bitte „Steuerfreie Leistung“ wählen",
     ]);
-    expect(outgoingTaxIssues(T, mit("1", "a"), false)).not.toEqual([]);
-    expect(outgoingTaxIssues(T, mit("8", "a"), false)).not.toEqual([]);
+    expect(outgoingTaxIssues(T, mit("1", "a"), false, "DE")).not.toEqual([]);
+    expect(outgoingTaxIssues(T, mit("8", "a"), false, "DE")).not.toEqual([]);
   });
 
   it("Gesamtumsatz: auch § 4 Nr. 4a (Umsatzsteuerlager) zählt mit, § 19 Abs. 2 Satz 1 zieht es nicht ab", () => {
     const details = { exemption: { number: "4a" }, ancillary: null, foreignPlace: null, assetDisposal: false };
-    expect(outgoingTaxIssues(T, details, false)).toEqual([]);
+    expect(outgoingTaxIssues(T, details, false, "DE")).toEqual([]);
     expect(classifyTurnover(outgoingTaxClassification(T, details)).decision).toBe("included");
   });
 

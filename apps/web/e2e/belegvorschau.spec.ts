@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
-import { hasPdftoppm, textPdf } from "../src/server/modules/belege/test-text-pdf.ts";
+import { THEMES } from "../src/lib/theme.ts";
+import { textPdf } from "../src/server/modules/belege/test-text-pdf.ts";
 import { SESSION } from "./daten.ts";
 import { axeVerstoesse, belegMenue, bestaetigen } from "./einrichtung.ts";
 import { HANDY, LAPTOP } from "./kopfzeile.ts";
@@ -44,11 +45,28 @@ test.afterAll(async ({ browser }) => {
   await page.close();
 });
 
+test("Beide Listen zeigen das geladene Vorschaubild am Laptop und Handy in jeder Farbe hell und dunkel", async ({ page }) => {
+  for (const pfad of ["/belege", "/rechnungen"]) {
+    await gehe(page, pfad);
+    const bild = pfad === "/belege" ? knopf(page, DATEIEN[1]).locator("img") : page.locator('img[src^="/api/vorschaubild/rechnung/"]').first();
+    await bild.scrollIntoViewIfNeeded();
+    await expect.poll(() => bild.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([113, 160]);
+    for (const viewport of [LAPTOP, HANDY]) {
+      await page.setViewportSize(viewport);
+      for (const { id } of THEMES) {
+        for (const mode of ["light", "dark"]) {
+          await page.evaluate(({ id, mode }) => Object.assign(document.documentElement.dataset, { theme: id, mode }), { id, mode });
+          await expect(bild, `${pfad} ${viewport.width}px ${id} ${mode}`).toBeVisible();
+        }
+      }
+    }
+  }
+});
+
 test("Belege: erste Seite in der Zeile, Fenster mit nächstem Beleg, Fokus zurück", async ({ page }) => {
   await gehe(page, "/belege");
   const [alt, neu] = DATEIEN.slice() as [string, string];
   const oeffner = knopf(page, neu);
-  if (hasPdftoppm) await expect.poll(() => oeffner.locator("img").evaluate((bild: HTMLImageElement) => bild.naturalWidth)).toBeGreaterThan(0);
 
   await oeffner.click();
   const fenster = page.getByRole("dialog", { name: neu });

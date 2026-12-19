@@ -265,7 +265,7 @@ export function InputTaxPreview({ f }: { f: DocumentFormState }) {
   const betrieb = betrieblichJeSatz(f);
   return (
     <VorsteuerAnteil
-      {...vorsteuerBeleg}
+      beleg={vorsteuerBeleg}
       privateShare={privatanteilDerVorschau(f)}
       ohneEntnahmen={entnahmen !== null && entnahmen.size > 0}
       asset={category === "anlage"}
@@ -280,7 +280,7 @@ export function InputTaxPreview({ f }: { f: DocumentFormState }) {
         confirmed: isConfirmed(f),
         reverseCharge: Boolean(f.reverseCharge),
         date: taxRateDate(f),
-        rows: parsed.map((p) => ({ taxRate: p.taxRate, deductible: zeilenAnteil(f.vorsteuerBeleg, vorsteuerAnteile[p.taxRate] ?? "", p.taxRate) > 0 })),
+        rows: parsed.map((p) => ({ taxRate: p.taxRate, deductible: zeilenAnteil(vorsteuerBeleg, vorsteuerAnteile[p.taxRate] ?? "", p.taxRate) > 0 })),
       })}
       rows={parsed.map((p, index) => ({
         key: p.taxRate,

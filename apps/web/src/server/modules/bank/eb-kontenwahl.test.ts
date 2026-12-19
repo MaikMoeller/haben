@@ -245,6 +245,17 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über Enable Ba
     ]);
   });
 
+  it("wählt ein stillgelegtes Konto nie vor (#2899)", async () => {
+    const konto = await kontoAnlegen(TAGESGELD, "Aufgelöstes Tagesgeld");
+    const { closeAccount } = await import("./konto-stilllegen.ts");
+    await closeAccount(ACTOR, { id: konto.id, closedOn: "2026-01-31" });
+    const r = await verbinden([giro, tagesgeld]);
+    expect((await wahl.kontenwahlLaden(r.connectionId)).konten.map((k) => [k.iban, k.gewaehlt])).toEqual([
+      [GIRO, true],
+      [TAGESGELD, false],
+    ]);
+  });
+
   it("sperrt ein Konto mit externer Quelle mit Grund; die übrigen lassen sich verbinden", async () => {
     const konto = await kontoAnlegen(GIRO, "Shop-Konto");
     const { addExternalSource } = await import("./externe-quellen.ts");
@@ -518,6 +529,17 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über Enable Ba
     const { excludeAccount } = await import("./konto-ausschliessen.ts");
     const tg = (await zustimmung(r.connectionId)).accounts.find((a) => a.iban === TAGESGELD)!;
     await excludeAccount(ACTOR, tg.bankAccountId);
+
+    const fertig = await sync.chooseConnectionAccounts(ACTOR, r.connectionId, [uid(giro)]);
+    expect(fertig.message).not.toContain("Nicht mehr abgerufen");
+  });
+
+  it("nennt ein stillgelegtes Konto nicht unter „Nicht mehr abgerufen“ (#2899)", async () => {
+    const r = await verbinden([giro, tagesgeld]);
+    await sync.chooseConnectionAccounts(ACTOR, r.connectionId, [uid(giro), uid(tagesgeld)]);
+    const { closeAccount } = await import("./konto-stilllegen.ts");
+    const tg = (await zustimmung(r.connectionId)).accounts.find((a) => a.iban === TAGESGELD)!;
+    await closeAccount(ACTOR, { id: tg.bankAccountId, closedOn: "2026-01-31" });
 
     const fertig = await sync.chooseConnectionAccounts(ACTOR, r.connectionId, [uid(giro)]);
     expect(fertig.message).not.toContain("Nicht mehr abgerufen");

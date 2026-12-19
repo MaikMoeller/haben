@@ -1,4 +1,5 @@
 import { type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { marke } from "../lib/produktname.ts";
 import { DEFAULT_MODE, DEFAULT_THEME, type ModeId, readMode, readTheme, subscribeTheme, type ThemeId } from "../lib/theme.ts";
 import { type Column, themeLabel } from "../lib/theme-picker.ts";
 import { Icon, type IconName } from "./Icon.tsx";
@@ -12,7 +13,7 @@ const MODE_ICON: Record<ModeId, IconName> = { system: "monitor", hell: "sun", du
 
 /**
  * Farbe und Modus unten in der Navigation, ein Feld mit einer Liste in zwei Spalten: links die Farbe, rechts der Modus,
- * je Spalte ein Haken am Gewählten. Auf dem Server gilt Wald mit „System“.
+ * je Spalte ein Haken am Gewählten. Bei fester Farbe bleibt nur der Modus.
  *
  * Muster: der Knopf ist eine Select-Only Combobox (wie `Select`), die zwei Listen steuert (`aria-controls` nennt beide);
  * jede Spalte ist eine eigene `listbox` mit Überschrift und genau einem gewählten Eintrag. Zwei Listen statt einer mit
@@ -26,8 +27,9 @@ const MODE_ICON: Record<ModeId, IconName> = { system: "monitor", hell: "sun", du
  * Auswahllisten am Handy.
  */
 export function ThemePicker() {
-  const theme = useSyncExternalStore(subscribeTheme, readTheme, () => DEFAULT_THEME);
-  const mode = useSyncExternalStore(subscribeTheme, readMode, () => DEFAULT_MODE);
+  const { theme: basis, modus } = marke();
+  const theme = useSyncExternalStore(subscribeTheme, readTheme, () => basis ?? DEFAULT_THEME);
+  const mode = useSyncExternalStore(subscribeTheme, readMode, () => modus ?? DEFAULT_MODE);
   const id = useId();
   const ids = { label: `${id}-label`, color: `${id}-theme`, mode: `${id}-mode` };
   const wrapper = useRef<HTMLDivElement>(null);
@@ -37,7 +39,7 @@ export function ThemePicker() {
   const sheetId = `${id}-sheet`;
   // Wer zuletzt bewegt hat, wie in `Select`: Tastatur zeigt am aktiven Eintrag den Fokusring, die Maus nur die Tönung
   const [keyboard, setKeyboard] = useState(false);
-  const { colors, modes, selected, lists, open, column, close, switchTo, asPointer } = useThemeColumns(theme, mode, sheet);
+  const { colors, modes, selected, lists, open, column, close, switchTo, asPointer } = useThemeColumns(theme, mode, sheet, !!basis);
 
   useClickOutside(wrapper, open, close);
   const onKeyDown = useThemePickerKeys({ lists, open, column, selected, columns: [colors, modes], switchTo, close });
@@ -74,10 +76,10 @@ export function ThemePicker() {
         buttonRef={button}
         labelId={ids.label}
         sheet={sheet}
-        controls={open ? (sheet ? sheetId : `${ids.color} ${ids.mode}`) : undefined}
+        controls={open ? (sheet ? sheetId : basis ? ids.mode : `${ids.color} ${ids.mode}`) : undefined}
         activeId={activeId}
         open={open}
-        theme={theme}
+        theme={basis ? undefined : theme}
         mode={mode}
         onKey={(event) => {
           onKeyDown(event);
@@ -87,14 +89,14 @@ export function ThemePicker() {
         onPress={() => {
           setKeyboard(false);
           if (open) close();
-          else lists[0].step({ type: "open", row: Math.max(selected[0], 0) });
+          else switchTo(basis ? 1 : 0);
         }}
         onLeave={(event) => {
           if (wrapper.current?.contains(event.relatedTarget as Node | null)) return;
           if (open) close();
         }}
       />
-      {open && sheet && <ThemeSheet id={sheetId} theme={theme} mode={mode} returnFocus={button} onClose={close} />}
+      {open && sheet && <ThemeSheet id={sheetId} theme={basis ? undefined : theme} mode={mode} returnFocus={button} onClose={close} />}
       {open && !sheet && (
         // Ein Klick in die Liste nimmt dem Knopf nicht den Fokus, sonst schlösse sie vor dem Klick
         <div
@@ -108,7 +110,7 @@ export function ThemePicker() {
             if (!keyboard && lists[column].open) lists[column].step({ type: "move", row: Math.max(selected[column], 0) });
           }}
         >
-          <ThemePickerColumn id={ids.color} title="Farbe" items={colors} renderLabel={renderColor} {...columnProps(0)} />
+          {!basis && <ThemePickerColumn id={ids.color} title="Farbe" items={colors} renderLabel={renderColor} {...columnProps(0)} />}
           <ThemePickerColumn id={ids.mode} title="Modus" items={modes} renderLabel={renderMode} {...columnProps(1)} />
         </div>
       )}
@@ -137,7 +139,7 @@ function ThemePickerButton({
   controls: string | undefined;
   activeId: string | undefined;
   open: boolean;
-  theme: ThemeId;
+  theme?: ThemeId;
   mode: ModeId;
   onKey: (event: KeyboardEvent<HTMLButtonElement>) => void;
   onPress: () => void;
@@ -167,7 +169,7 @@ function ThemePickerButton({
       }}
       onBlur={onLeave}
     >
-      <span className="theme-swatch" data-swatch={theme} aria-hidden="true" />
+      {theme && <span className="theme-swatch" data-swatch={theme} aria-hidden="true" />}
       <span className="nav-theme-value">{themeLabel(theme, mode)}</span>
       <Icon name="chevrons" size={14} />
     </button>

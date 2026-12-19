@@ -4,6 +4,7 @@ import type { Tx } from "../../db/index.ts";
 import { today } from "../../today.ts";
 import type { Invoice } from "./invoices.ts";
 import { InvoiceError } from "./invoice-error.ts";
+import { kalenderjahrZeitraum, kalenderjahr } from "@haben/core";
 
 export class UmsatzgrenzeError extends InvoiceError {
   constructor(
@@ -53,7 +54,7 @@ export async function pruefeUmsatzgrenze(
 ): Promise<void> {
   if (invoice.kind !== "rechnung" || invoice.taxTreatment !== "kleinunternehmer" || rechnung <= 0 || !firma.kleinunternehmer) return;
   const heute = today();
-  if (invoice.issueDate > `${heute.slice(0, 4)}-12-31`) return;
+  if (invoice.issueDate > kalenderjahrZeitraum(kalenderjahr(heute)).bis) return;
 
   const { aktuell, vorjahr, jahresgrenze, vorjahresgrenzeUeberschritten } = await umsatzStand(heute, firma.foundedOn, tx);
   // Ein Verkauf aus dem Anlagevermögen zählt nicht zum Gesamtumsatz, wie in der Summe des vereinnahmten Umsatzes; die

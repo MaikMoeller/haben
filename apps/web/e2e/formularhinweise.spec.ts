@@ -41,15 +41,14 @@ test("Abgang erklärt die Wahl am Datum und an der Art des Abgangs", async ({ pa
   await expect(art).toHaveAccessibleDescription(/Restbuchwert in die Ausgaben/);
 });
 
-test("Sozialversicherung nennt die Einschränkung an der Beschäftigungsart", async ({ page }) => {
+test("Lohn bietet keine interne Abrechnung für sozialversicherungspflichtig Beschäftigte an", async ({ page }) => {
   await gehe(page, "/lohn/mitarbeiter/neu");
   const art = page.getByLabel("Art der Beschäftigung");
-  const platz = page.getByRole("group", { name: "Beschäftigung", exact: true }).locator(":scope > .field-hint[aria-live]");
-  await leerOhneAbstand(platz);
-  await hinweisErscheint(platz, () => art.selectOption("beschaeftigt").then(() => undefined), /Abrechnungen mit Sozialversicherung/, [art]);
+  await expect(art.getByRole("option", { name: /Sozialversicherungspflichtig/ })).toHaveCount(0);
   await art.selectOption("minijob");
-  await expect(platz).toBeEmpty();
-  await expect(art).not.toHaveAttribute("aria-describedby");
+  await expect(page.getByLabel("Personengruppe")).toBeVisible();
+  await expect(page.getByLabel("Betriebsnummer der Krankenkasse")).toHaveCount(0);
+  await expect(page.getByLabel("Arbeitgeber nimmt am U1-Verfahren teil")).toBeVisible();
 });
 
 test("Ohne eigene Fußzeile erfährt man am Kästchen, was auf dem Blatt steht", async ({ page }) => {
@@ -72,7 +71,8 @@ test("Umsatzsteuer nennt die noch fehlende Bestätigung und entfernt sie beim We
   await expect(steuer).toHaveAccessibleDescription(/Kein B2B-Reverse-Charge/);
   await pickOption(steuer, TAX_TREATMENTS.regulaer.label);
   await expect(platz).toBeEmpty();
-  await expect(steuer).not.toHaveAttribute("aria-describedby");
+  // „Regulär“ hat einen Hinweis (#3407): Er allein beschreibt das Feld, die Meldung ist weg
+  await expect(steuer).toHaveAccessibleDescription(/^19 % oder 7 % nach § 12 Abs\. 1 und 2 UStG\..*Haben meldet sie in Kz 87\.$/);
 });
 
 test("Nach einem gescheiterten Speichern wird auch das erste Problem der neuen Steuerwahl angesagt", async ({ page }) => {

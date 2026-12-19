@@ -16,7 +16,7 @@ import {
   rechnungFestschreiben,
 } from "./einrichtung.ts";
 import { abzugEinspielen } from "./abzug.ts";
-import { editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
+import { belegTextFeld, editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { pickOption } from "./pick-option.ts";
 import { gehe, warteAufSeite } from "./warten.ts";
@@ -83,6 +83,47 @@ test("Kassenbuch: Einlage, Entnahme über Bestand abgelehnt, Storno", async () =
   await bestaetigen(page, "Stornieren");
   await expect(page.getByRole("status").filter({ hasText: "Storniert mit Nr. 2" })).toBeVisible();
   await expect(liste).toContainText("Storno Nr. 1: Wechselgeld");
+  // Nur ein nachgetragener Eintrag nennt den Tag der Erfassung (#3363); diese beiden sind von heute
+  await expect(liste).not.toContainText("erfasst am");
+});
+
+test("Kasse: nennt bar bezahlte Belege, die noch nicht gebucht sind, und führt zu ihnen (#3363)", async () => {
+  const hinweis = page.getByRole("link", { name: "1 bar bezahlten Beleg", exact: true });
+  await go("/kasse");
+  await expect(hinweis).toHaveCount(0);
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    await sql`insert into documents (filename, mime_type, size, sha256, supplier_name, payment)
+      values ('parkschein.pdf', 'application/pdf', 1, 'e2e-kasse-ungebucht', 'Parkhaus Altstadt', 'kasse')`;
+    await go("/kasse");
+    await hinweis.click();
+    await expect(page).toHaveURL(/\/belege\?status=pruefen/);
+    await expect(page.getByText("Parkhaus Altstadt").first()).toBeVisible();
+  } finally {
+    await sql`delete from documents where sha256 = 'e2e-kasse-ungebucht'`;
+    await sql.end();
+  }
+});
+
+test("Kassenbuch je Monat: Auswahl, Blättern, Datum im Formular, Download als PDF und CSV (#3363)", async () => {
+  await go("/kasse?jahr=2025&zeitraum=m12");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kassenbuch Dezember 2025");
+  await expect(page.getByText("Keine Einträge im gewählten Zeitraum")).toBeVisible();
+  const datum = page.getByRole("form", { name: "Kassenbuchung eintragen" }).getByLabel("Datum");
+  await expect(datum).toHaveValue("31.12.2025");
+  const zeitraum = page.getByRole("navigation", { name: "Zeitraum wählen" });
+  await zeitraum.getByRole("link", { name: "Vormonat November 2025" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kassenbuch November 2025");
+  await expect(datum).toHaveValue("30.11.2025");
+  await zeitraum.getByRole("combobox", { name: "Zeitraum" }).selectOption("q4");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kassenbuch 4. Quartal 2025");
+  for (const [name, datei] of [
+    ["PDF", /^Kassenbuch-2025-Q4.*\.pdf$/],
+    ["CSV", /^Kassenbuch-2025-Q4.*\.csv$/],
+  ] as const) {
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name, exact: true }).click()]);
+    expect(download.suggestedFilename()).toMatch(datei);
+  }
 });
 
 test("Kasse: Rechnung bar bezahlt, erst ein Teil, dann der Rest von der Rechnung aus, Storno der Bareinnahme", async ({ browser }) => {
@@ -131,6 +172,20 @@ test("Kasse: Rechnung bar bezahlt, erst ein Teil, dann der Rest von der Rechnung
   await go(invoicePath);
   await expect(page.getByText("Teilbezahlt").first()).toBeVisible();
   await expect(zahlungen).toContainText("bar am");
+
+  // Kasse ausgeblendet (Einstellungen › Bereiche): Die Barzahlung an der Rechnung fällt mit weg
+  await go("/einstellungen?bereich=bereiche");
+  const kasseSchalter = page.getByRole("region", { name: "Bereiche im Menü" }).getByRole("checkbox", { name: "Kasse", exact: true });
+  await expect(kasseSchalter).toHaveAccessibleDescription("Blendet auch die Barzahlung an der Rechnung aus");
+  await kasseSchalter.uncheck();
+  await expect(page.getByText("Kasse ist ausgeblendet.")).toBeVisible();
+  await go(invoicePath);
+  await expect(zahlungen).toContainText("bar am");
+  await expect(zahlungen.getByRole("link", { name: "Barzahlung in der Kasse erfassen" })).toHaveCount(0);
+  await go("/einstellungen?bereich=bereiche");
+  await kasseSchalter.check();
+  await expect(page.getByText("Kasse steht wieder im Menü.")).toBeVisible();
+  await go(invoicePath);
 
   // Der Rest von der Rechnung aus: Rechnung und offener Betrag sind vorbelegt; mehr als offen lehnt Haben ab
   await zahlungen.getByRole("link", { name: "Barzahlung in der Kasse erfassen" }).click();
@@ -400,6 +455,11 @@ test("Kasse: Bareinnahme ohne Rechnung aus einem Monat, in dem noch § 19 galt, 
   await form.getByLabel("Notiz").fill("Flohmarkt, Tagessumme");
   await form.getByRole("button", { name: "Buchen" }).click();
   await expect(page.getByRole("status").filter({ hasText: "gebucht: Bareinnahme über 25,00 €, Kleinunternehmer (§ 19 UStG)." })).toBeVisible();
+  // Nachgetragen: Die Zeile nennt den Tag der Erfassung (#3363)
+  await go(`/kasse?jahr=${datum.slice(0, 4)}`);
+  await expect(
+    page.getByRole("region", { name: "Kassenbuch" }).getByText(/^Bareinnahme · Kleinunternehmer .* · erfasst am \d{2}\.\d{2}\.\d{4}$/),
+  ).toBeVisible();
 });
 
 test("Rechnung per SEPA-Lastschrift: Mandat wählen, festschreiben, Vorabankündigung und Zahlungsart 59 in der E-Rechnung (#445)", async () => {
@@ -685,6 +745,70 @@ test("Ansprechpartner: der einzige aktive ist in Rechnung und Angebot gleich gew
   await go("/angebote/neu");
   await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
   await expect(page.getByRole("combobox", { name: "Ansprechpartner" })).toHaveText("Keiner");
+});
+
+test("Anrede: {anrede} folgt dem gewählten Ansprechpartner in Vorschau und Menü und steht nach dem Festschreiben in der Rechnung (#3129)", async () => {
+  await go("/kontakte");
+  await go(
+    (await page
+      .getByRole("link", { name: /Alpenblick Media AG/ })
+      .first()
+      .getAttribute("href"))!,
+  );
+  const karte = page.getByRole("region", { name: "Ansprechpartner" });
+  const neu = karte.getByRole("form", { name: "Neuer Ansprechpartner" });
+  for (const [name, anrede] of [
+    ["Lena Sommer", "Sehr geehrte Frau Sommer"],
+    ["Jonas Winter", ""],
+  ] as const) {
+    await karte.getByRole("button", { name: "Ansprechpartner hinzufügen" }).click();
+    await neu.getByLabel("Name").fill(name);
+    if (anrede) await neu.getByLabel("Anrede").fill(anrede);
+    await neu.getByRole("button", { name: "Speichern" }).click();
+    await expect(neu).toHaveCount(0);
+  }
+
+  await go("/rechnungen/neu");
+  await kundeWaehlen(page, "Alpenblick Media AG · München");
+  const person = page.getByRole("combobox", { name: "Ansprechpartner" });
+  // Zwei aktive Personen: Haben wählt keine, dann gilt „Guten Tag“
+  await expect(person).toHaveText("Keiner");
+  const kopf = await belegTextFeld(page, "Kopftext");
+  await kopf.fill("{anrede}, vielen Dank für Ihren Auftrag.");
+  const vorschau = page.getByLabel("Vorschau der Rechnung");
+  await expect(vorschau).toContainText("Guten Tag, vielen Dank für Ihren Auftrag.");
+
+  // Wechsel der Person: Die Anrede folgt der Auswahl, auch im Menü der Platzhalter
+  await pickOption(person, "Lena Sommer");
+  await expect(vorschau).toContainText("Sehr geehrte Frau Sommer, vielen Dank für Ihren Auftrag.");
+  const knopf = "Platzhalter für Kopftext über den Positionen";
+  await page.getByRole("button", { name: knopf }).click();
+  await page
+    .getByRole("menu", { name: knopf })
+    .getByRole("menuitem", { name: /^Kunde und Firma/ })
+    .click();
+  await expect(page.getByRole("menuitem", { name: /^\{anrede\}/ })).toContainText("Sehr geehrte Frau Sommer");
+  await page.keyboard.press("Escape");
+  await pickOption(person, "Jonas Winter");
+  await expect(vorschau).toContainText("Guten Tag, vielen Dank für Ihren Auftrag.");
+  await pickOption(person, "Lena Sommer");
+  await expect(vorschau).toContainText("Sehr geehrte Frau Sommer, vielen Dank für Ihren Auftrag.");
+
+  // Festschreiben setzt den Wert in die Rechnung (hier die XML der E-Rechnung); der Platzhalter steht dort nicht mehr
+  await bezeichnungFeld(page, 1).fill("Wartung");
+  await page.getByLabel("Menge Position 1").fill("1");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("300");
+  await page.getByRole("button", { name: "Speichern", exact: true }).first().click();
+  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  await expect(page.getByRole("combobox", { name: "Ansprechpartner" })).toHaveText("Lena Sommer");
+  await page.getByRole("button", { name: "Festschreiben" }).first().click();
+  await bestaetigen(page, "Festschreiben");
+  await expect(page.getByText(/Festgeschrieben/).first()).toBeVisible({ timeout: 30_000 });
+  const id = /rechnungen\/([0-9a-f-]{36})/.exec(page.url())![1];
+  const xml = await (await page.request.get(`/api/rechnung/${id}/xml`)).text();
+  expect(xml).toContain("Sehr geehrte Frau Sommer, vielen Dank für Ihren Auftrag.");
+  expect(xml).not.toContain("{anrede}");
 });
 
 test("Rechnungsdatum vor der letzten festgeschriebenen Rechnung: Warnung beim Festschreiben ohne Sperre (#713)", async () => {

@@ -19,7 +19,7 @@ type Felder = import("./extraction.ts").ExtractedFields;
 type Zeile = NonNullable<Felder["positionen"]>[number];
 
 describe.skipIf(!testDatabaseUrl)("Belegzeilen buchen wie die Summe je Steuersatz (Postgres, #1975)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let extraction: typeof import("./extraction.ts");
   let vat: typeof import("../umsatzsteuer/vat-figures.ts");
   let cancellation: typeof import("./cancellation.ts");
@@ -29,7 +29,7 @@ describe.skipIf(!testDatabaseUrl)("Belegzeilen buchen wie die Summe je Steuersat
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     extraction = await import("./extraction.ts");
     vat = await import("../umsatzsteuer/vat-figures.ts");
     cancellation = await import("./cancellation.ts");

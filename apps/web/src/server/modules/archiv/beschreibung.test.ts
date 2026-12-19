@@ -135,10 +135,10 @@ describe("spaltenTyp", () => {
   });
 
   it("beschreibt das Kassenbuch mit Beträgen und Datum; Nummer, Text und Verweise bleiben Text (#546)", () => {
-    for (const spalte of ["Einnahme", "Ausgabe", "Bestand"])
+    for (const spalte of ["Einnahme", "Ausgabe", "Bestand", "Umsatzsteuer"])
       expect(spaltenTyp("kasse/kassenbuch.csv", spalte), spalte).toEqual({ art: "zahl", nachkommastellen: 2 });
-    expect(spaltenTyp("kasse/kassenbuch.csv", "Datum")).toEqual({ art: "datum" });
-    for (const spalte of ["Nr.", "Art", "Text", "Beleg-ID", "Storno von", "Rechnung", "Steuer"])
+    for (const spalte of ["Datum", "Erfasst"]) expect(spaltenTyp("kasse/kassenbuch.csv", spalte), spalte).toEqual({ art: "datum" });
+    for (const spalte of ["Nr.", "Art", "Text", "Beleg-ID", "Storno von", "Rechnung", "Steuer", "Belegnummer", "Gegenkonto"])
       expect(spaltenTyp("kasse/kassenbuch.csv", spalte), spalte).toEqual({ art: "text" });
   });
 });

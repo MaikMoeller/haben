@@ -1,4 +1,13 @@
-import { isKapitalgesellschaft, kontenOhneEuerZeile, sonstigeNachKontoart, type Cents, type Kontenrahmen, type Rechtsform } from "@haben/core";
+import { datumDeutsch } from "@haben/core";
+import {
+  isKapitalgesellschaft,
+  kontenOhneEuerZeile,
+  sonstigeNachKontoart,
+  type Cents,
+  type Kontenrahmen,
+  type Rechtsform,
+  kalenderjahrZeitraum,
+} from "@haben/core";
 import { and, eq, gte, inArray, lt } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import type { Abgleich } from "./abgleich.ts";
@@ -10,8 +19,6 @@ import { bloecke, buchungen } from "./euer-journal-buchungen.ts";
  * und UG zählt die Übersicht nach Zahlung sie nach dem GuV-Posten des Kontos als sonstige Einnahmen bzw. Ausgaben
  * (sonstigeNachKontoart); ein Hinweis nennt die Konten.
  */
-
-const datum = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
 
 interface Fund {
   buchungId: string;
@@ -26,7 +33,11 @@ interface Fund {
 async function funde(year: number, q: Db | Tx): Promise<Fund[]> {
   const e = schema.journalEntries;
   // buchungen löst eigene Konten (#270) auf ihre Elternkategorie auf, die eine Zeile hat
-  const importiert = await buchungen(q, and(gte(e.date, `${year}-01-01`), lt(e.date, `${year + 1}-01-01`), eq(e.sourceType, "import")));
+  // Kalenderjahr: wie der ganze Abgleich (abgleich.ts)
+  const importiert = await buchungen(
+    q,
+    and(gte(e.date, kalenderjahrZeitraum(year).von), lt(e.date, kalenderjahrZeitraum(year + 1).von), eq(e.sourceType, "import")),
+  );
   return importiert.flatMap((b) =>
     kontenOhneEuerZeile(b.kontenrahmen, b.zeilen).flatMap((konto) => {
       const betrag = b.zeilen.filter((z) => z.account === konto).reduce((s, z) => s + z.debit - z.credit, 0);
@@ -76,7 +87,7 @@ export async function importeOhneEuerZeile(year: number, rechtsform: Rechtsform 
     zeilen: gefunden.map((f) => ({
       bereich: "euer",
       zeitraum: String(year),
-      posten: `Übernommene Buchung ${quelle.get(f.buchungId) ?? f.buchungId} vom ${datum(f.date)}: Konto ${f.konto} ohne Zeile der EÜR`,
+      posten: `Übernommene Buchung ${quelle.get(f.buchungId) ?? f.buchungId} vom ${datumDeutsch(f.date)}: Konto ${f.konto} ohne Zeile der EÜR`,
       schluessel: `ohneZeile:${f.buchungId}:${f.konto}`,
       journal: f.betrag,
       quelle: 0,

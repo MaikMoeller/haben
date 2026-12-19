@@ -1,8 +1,16 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { currentYear, formatEuro, SPHAEREN_GRUPPEN, vorjahresStand } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { formatDate } from "../../lib/format.ts";
-import { getKostenstellenBericht, getReports, getSphaerenBericht } from "../../server/functions/reports.ts";
+import {
+  getBetriebeBericht,
+  getBetriebeUmsatzsteuer,
+  getBetriebeUstStandardzeitraum,
+  getKostenstellenBericht,
+  getReports,
+  getSphaerenBericht,
+} from "../../server/functions/reports.ts";
 import styles from "../../styles/auswertungen.css?url";
 import { JahrAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
 import { Gesamtumsatz } from "../../components/Gesamtumsatz.tsx";
@@ -13,6 +21,8 @@ import { AdvanceOpenTables, OpenTable } from "./-auswertungen-offen.tsx";
 import { ergebnisSatz } from "./-auswertungen-satz.ts";
 import { EuerCard, MonatsTabelle, MonthlyChart } from "./-auswertungen-teile.tsx";
 import { KostenstellenAnsicht } from "./-auswertungen-kostenstellen.tsx";
+import { BetriebeAnsicht } from "./-auswertungen-betriebe.tsx";
+import { BetriebeUstAnsicht } from "./-auswertungen-betriebe-ust.tsx";
 import { SphaerenAnsicht } from "./-auswertungen-sphaeren.tsx";
 
 export const Route = createFileRoute("/_app/auswertungen")({
@@ -24,40 +34,59 @@ export const Route = createFileRoute("/_app/auswertungen")({
     kostenstellen: z.optional(z.literal("ja")),
     monat: z.optional(z.int().check(z.minimum(1), z.maximum(12))),
     kost: z.optional(z.string().check(z.maxLength(36))),
+    dimension: z.optional(z.enum(["kost1", "kost2"])),
+    modus: z.optional(z.enum(["buchung", "euer"])),
     // Sphärenbericht einer steuerbegünstigten GmbH oder UG (#497)
     sphaeren: z.optional(z.literal("ja")),
     gruppe: z.optional(z.enum(SPHAEREN_GRUPPEN)),
+    // Bericht je Betrieb eines Einzelunternehmers (#484); `betrieb` ist die Gruppe: Betrieb (id), „ohneBetrieb“ oder „ohneKost1“
+    betriebe: z.optional(z.literal("ja")),
+    betrieb: z.optional(z.string().check(z.maxLength(40))),
+    // Umsatzsteuer je Betrieb (#484): Zeitraum wie die Voranmeldung, Monat 1 bis 12 oder Quartal 41 bis 44 (VatPeriod)
+    betriebeAnsicht: z.optional(z.literal("umsatzsteuer")),
+    ustZeitraum: z.optional(z.union([z.int().check(z.minimum(1), z.maximum(12)), z.int().check(z.minimum(41), z.maximum(44))])),
     seite: z.optional(z.int().check(z.minimum(1), z.maximum(100_000))),
   }),
   loaderDeps: ({ search }) => search,
   loader: async ({ deps }) => {
     const year = deps.jahr ?? currentYear();
     if (deps.kostenstellen) {
-      const data = await getKostenstellenBericht({ data: { year, monat: deps.monat, kost: deps.kost, seite: deps.seite ?? 1 } });
-      return { kostenstellen: data, sphaeren: null, bericht: null };
+      const data = await getKostenstellenBericht({
+        data: { year, monat: deps.monat, kost: deps.kost, seite: deps.seite ?? 1, dimension: deps.dimension, modus: deps.modus },
+      });
+      return { kostenstellen: data, sphaeren: null, betriebe: null, betriebeUst: null, bericht: null };
     }
     if (deps.sphaeren) {
       const data = await getSphaerenBericht({ data: { year, monat: deps.monat, gruppe: deps.gruppe, seite: deps.seite ?? 1 } });
-      if (data) return { kostenstellen: null, sphaeren: data, bericht: null };
+      if (data) return { kostenstellen: null, sphaeren: data, betriebe: null, betriebeUst: null, bericht: null };
     }
-    return { kostenstellen: null, sphaeren: null, bericht: await getReports({ data: { year, stichtag: deps.stichtag } }) };
+    if (deps.betriebe && deps.betriebeAnsicht === "umsatzsteuer") {
+      const data = await getBetriebeUmsatzsteuer({ data: { year, month: deps.ustZeitraum ?? (await getBetriebeUstStandardzeitraum({ data: year })) } });
+      if (data) return { kostenstellen: null, sphaeren: null, betriebe: null, betriebeUst: data, bericht: null };
+    } else if (deps.betriebe) {
+      const data = await getBetriebeBericht({ data: { year, monat: deps.monat, gruppe: deps.betrieb, seite: deps.seite ?? 1 } });
+      if (data) return { kostenstellen: null, sphaeren: null, betriebe: data, betriebeUst: null, bericht: null };
+    }
+    return { kostenstellen: null, sphaeren: null, betriebe: null, betriebeUst: null, bericht: await getReports({ data: { year, stichtag: deps.stichtag } }) };
   },
-  head: () => ({ meta: [{ title: "Auswertungen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Auswertungen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: ReportsPage,
 });
 
 function ReportsPage() {
-  const { bericht, kostenstellen, sphaeren } = Route.useLoaderData();
-  const { jahr, monat, kost, gruppe, seite } = Route.useSearch();
+  const { bericht, kostenstellen, sphaeren, betriebe, betriebeUst } = Route.useLoaderData();
+  const { jahr, monat, kost, gruppe, betrieb, seite } = Route.useSearch();
   if (kostenstellen) return <KostenstellenAnsicht data={kostenstellen} jahr={jahr ?? currentYear()} monat={monat} kost={kost} seite={seite ?? 1} />;
   if (sphaeren) return <SphaerenAnsicht data={sphaeren} jahr={jahr ?? currentYear()} monat={monat} gruppe={gruppe} seite={seite ?? 1} />;
+  if (betriebeUst) return <BetriebeUstAnsicht data={betriebeUst} jahr={jahr ?? currentYear()} />;
+  if (betriebe) return <BetriebeAnsicht data={betriebe} jahr={jahr ?? currentYear()} monat={monat} betrieb={betrieb} seite={seite ?? 1} />;
   return bericht && <BerichtSeite bericht={bericht} />;
 }
 
 function BerichtSeite({ bericht }: { bericht: Awaited<ReturnType<typeof getReports>> }) {
   const { euer, open, years, stand, stichtag, versteuerung, gesamtumsatz } = bericht;
   // GmbH und UG bilanzieren (§ 238 HGB): Die Zahlen nach Zahlung sind dort keine EÜR, den Gewinn zeigt der Jahresabschluss
-  const { user } = Route.useRouteContext();
+  const { user, wirtschaftsjahrBeginn } = Route.useRouteContext();
   const inhaber = user.role === "inhaber";
   const bilanz = bericht.gewinnermittlung === "bilanz";
   const year = euer.year;
@@ -73,7 +102,8 @@ function BerichtSeite({ bericht }: { bericht: Awaited<ReturnType<typeof getRepor
   const overdueCount = receivables.filter((r) => r.daysOverdue > 0).length;
   const yearOptions = [...new Set([...years, year, currentYear()])].sort((a, b) => b - a);
   // Was vor dem gewählten Jahr entstanden und noch offen ist (#1110), für Forderungen und Verbindlichkeiten getrennt
-  const vorjahr = { forderungen: vorjahresStand(receivables, year), verbindlichkeiten: vorjahresStand(open.payables, year) };
+  const einstellung = { beginnMonat: wirtschaftsjahrBeginn };
+  const vorjahr = { forderungen: vorjahresStand(receivables, year, einstellung), verbindlichkeiten: vorjahresStand(open.payables, year, einstellung) };
 
   return (
     <>
@@ -102,6 +132,11 @@ function BerichtSeite({ bericht }: { bericht: Awaited<ReturnType<typeof getRepor
             {bericht.sphaeren && (
               <Link className="btn" to="/auswertungen" search={{ jahr: year, sphaeren: "ja" }}>
                 Sphären
+              </Link>
+            )}
+            {bericht.betriebe && (
+              <Link className="btn" to="/auswertungen" search={{ jahr: year, betriebe: "ja" }}>
+                Betriebe
               </Link>
             )}
             <Link className="btn" to="/auswertungen/kunden" search={{ jahr: year }}>

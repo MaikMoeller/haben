@@ -11,6 +11,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 // Die Karten der Seite holen Server-Funktionen; hier zählt nur der eine Link
 vi.mock("./-jahr-senden.tsx", () => ({ FORM_LABEL: {}, SubmitPanel: () => null }));
 vi.mock("../../../server/functions/annual.ts", () => ({ saveAnnualFigures: vi.fn() }));
+vi.mock("../../../server/functions/assets.ts", () => ({ bookDepreciationFn: vi.fn() }));
 
 /*
  * Der Abruf der Jahresaufstellung (#2934) an der Anlage EÜR: Er hängt an der Datenlage und nicht an der Rechtsform — Belege

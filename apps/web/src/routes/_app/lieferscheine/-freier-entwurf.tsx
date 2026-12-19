@@ -1,4 +1,4 @@
-import { formatQuantityWithUnit } from "@haben/core";
+import { deliveryOutsideServiceMonths, formatQuantityWithUnit, type Leistungsangabe } from "@haben/core";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -17,6 +17,7 @@ import { Field } from "../../../components/Field.tsx";
 import { NewContactDialog } from "../../../components/NewContactDialog.tsx";
 import { Optionsfelder } from "../../../components/Optionsfelder.tsx";
 import { formatDate } from "../../../lib/format.ts";
+import { land } from "../../../lib/land.ts";
 import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { type getDeliveryNoteDetail, saveFreeDeliveryNote } from "../../../server/functions/delivery-notes.ts";
 import { type DraftPreview, DraftFrame, PREVIEW_INCOMPLETE, useDraftHeader } from "./-entwurf-rahmen.tsx";
@@ -97,6 +98,19 @@ function useFreeDraft(data: Detail, choices: Choices) {
 
 type Form = ReturnType<typeof useFreeDraft>;
 
+/**
+ * Hinweis, keine Sperre: Die Rechnung nennt einen anderen Monat für die Lieferung als der Lieferschein. Welches Datum stimmt,
+ * weiß nur der Nutzer
+ */
+export function invoiceDateHint(deliveryDate: string, invoice: { number: string; service: Leistungsangabe | null } | null): string | undefined {
+  if (!invoice?.service || !deliveryOutsideServiceMonths(deliveryDate, invoice.service)) return undefined;
+  const { belegdatum, leistungVon, leistungBis } = invoice.service;
+  const from = leistungVon ?? leistungBis ?? belegdatum;
+  const to = leistungBis ?? leistungVon ?? belegdatum;
+  const service = from === to ? formatDate(from) : `${formatDate(from)} bis ${formatDate(to)}`;
+  return `Das Lieferdatum liegt in einem anderen Monat als die Leistung auf Rechnung ${invoice.number} (${service}). Prüfe, welches Datum stimmt.`;
+}
+
 export function FreeDraft({ data, choices }: { data: Detail; choices: Choices }) {
   const navigate = useNavigate();
   const save = useServerFn(saveFreeDeliveryNote);
@@ -106,6 +120,7 @@ export function FreeDraft({ data, choices }: { data: Detail; choices: Choices })
   // Die Vorschau setzt nur fertige Positionen; fehlt der Empfänger oder stimmt etwas anderes nicht, sagt sie das
   const draft = form.draft();
   const blocked = Object.entries(form.errors).some(([key, error]) => error !== null && !/^[bm]\d+$/.test(key));
+  const dateHint = !form.errors.deliveryDate && data.status === "draft" ? invoiceDateHint(form.header.deliveryDate, data.invoice) : undefined;
   const preview: DraftPreview = !recipientName.trim()
     ? { missing: "Das Blatt erscheint, sobald ein Empfänger gewählt ist." }
     : blocked
@@ -123,6 +138,7 @@ export function FreeDraft({ data, choices }: { data: Detail; choices: Choices })
       save={(basis) => save({ data: { id: data.id, draft, basis } })}
       preview={preview}
       contactId={form.kind === "kontakt" ? form.contactId : null}
+      deliveryDateHint={dateHint}
       afterDelete={() => navigate({ to: "/lieferscheine", ignoreBlocker: true })}
       recipient={<Recipient form={form} needsContact={choices.recipientNeedsContact} error={(key) => check.error(key)} />}
       deliveryAddress={
@@ -130,7 +146,7 @@ export function FreeDraft({ data, choices }: { data: Detail; choices: Choices })
           <DeliveryAddressFields
             value={form.delivery}
             onChange={form.setDelivery}
-            customerLand={form.contact?.land ?? "DE"}
+            customerLand={form.contact?.land ?? land.inland}
             saved={form.contact?.lieferanschriften ?? []}
             error={(key) => check.error(`liefer.${key}`)}
           />
@@ -144,7 +160,12 @@ export function FreeDraft({ data, choices }: { data: Detail; choices: Choices })
           .filter((line) => line.quantity > 0)
           .map((line, i) => ({ label: `${i + 1}. ${line.description}`, value: formatQuantityWithUnit(line.quantity, line.unit) })),
       ]}
-      finalizeText={data.replaces && `Er ersetzt Lieferschein ${data.replaces.number}.`}
+      finalizeText={
+        <>
+          {data.replaces && `Er ersetzt Lieferschein ${data.replaces.number}.`}
+          {dateHint && <p>{dateHint}</p>}
+        </>
+      }
     />
   );
 }
@@ -186,7 +207,7 @@ function Recipient({ form, needsContact, error }: { form: Form; needsContact: bo
         onClose={() => setNewName(null)}
         onPickExisting={(id) => form.chooseContact(id)}
         onSaved={(contact) => {
-          const added = { ...savedAsChoice(contact), land: contact.land ?? "DE", lieferanschriften: [] };
+          const added = { ...savedAsChoice(contact), land: contact.land ?? land.inland, lieferanschriften: [] };
           form.setNewContacts((previous) => [...previous, added]);
           form.chooseContact(contact.id, added);
         }}

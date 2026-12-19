@@ -131,26 +131,26 @@ describe("Innergemeinschaftliche Lieferung und Ausfuhr auf der Ausgangsrechnung"
   });
 
   it("innergemeinschaftliche Lieferung: beide USt-IdNrn. (§ 14a Abs. 3 UStG) und ein Kunde im übrigen Gemeinschaftsgebiet", () => {
-    expect(treatmentIssues("ig_lieferung", { rates: [0], sellerUstId: "DE123456789", buyerUstId: "NL123456789B01", buyerCountry: "NL" })).toEqual([]);
-    expect(treatmentIssues("ig_lieferung", { rates: [0], sellerUstId: "DE123456789", buyerUstId: "EL123456789", buyerCountry: "GR" })).toEqual([]);
-    expect(treatmentIssues("ig_lieferung", { rates: [0], buyerCountry: "NL" })).toEqual([
+    expect(treatmentIssues("ig_lieferung", { rates: [0], sellerUstId: "DE123456789", buyerUstId: "NL123456789B01", buyerCountry: "NL" }, "DE")).toEqual([]);
+    expect(treatmentIssues("ig_lieferung", { rates: [0], sellerUstId: "DE123456789", buyerUstId: "EL123456789", buyerCountry: "GR" }, "DE")).toEqual([]);
+    expect(treatmentIssues("ig_lieferung", { rates: [0], buyerCountry: "NL" }, "DE")).toEqual([
       "Innergemeinschaftliche Lieferung braucht deine USt-IdNr. in den Firmendaten (§ 14a Abs. 3 UStG)",
       "Innergemeinschaftliche Lieferung braucht die USt-IdNr. des Kunden (§ 6a Abs. 1 Nr. 4 UStG)",
     ]);
-    expect(treatmentIssues("ig_lieferung", { rates: [0], sellerUstId: "DE123456789", buyerUstId: "DE987654321", buyerCountry: "DE" })).toEqual([
+    expect(treatmentIssues("ig_lieferung", { rates: [0], sellerUstId: "DE123456789", buyerUstId: "DE987654321", buyerCountry: "DE" }, "DE")).toEqual([
       "DE987654321: eine deutsche USt-IdNr. gehört nicht in die Zusammenfassende Meldung",
       "Innergemeinschaftliche Lieferung nur an Kunden in einem anderen EU-Mitgliedstaat",
     ]);
-    expect(treatmentIssues("ig_lieferung", { rates: [0], sellerUstId: "DE123456789", buyerUstId: "CHE123456789", buyerCountry: "CH" })).toHaveLength(2);
+    expect(treatmentIssues("ig_lieferung", { rates: [0], sellerUstId: "DE123456789", buyerUstId: "CHE123456789", buyerCountry: "CH" }, "DE")).toHaveLength(2);
   });
 
   it("Ausfuhr: Kunde im Drittland und deine USt-IdNr. (EN 16931 BR-G-02)", () => {
-    expect(treatmentIssues("ausfuhr", { rates: [0], sellerUstId: "DE123456789", buyerCountry: "CH" })).toEqual([]);
-    expect(treatmentIssues("ausfuhr", { rates: [0], buyerCountry: "AT" })).toEqual([
+    expect(treatmentIssues("ausfuhr", { rates: [0], sellerUstId: "DE123456789", buyerCountry: "CH" }, "DE")).toEqual([]);
+    expect(treatmentIssues("ausfuhr", { rates: [0], buyerCountry: "AT" }, "DE")).toEqual([
       "Ausfuhrlieferung braucht deine USt-IdNr. in den Firmendaten (EN 16931 BR-G-02)",
       "Ausfuhrlieferung nur an Kunden außerhalb der EU; im Gemeinschaftsgebiet ist es eine innergemeinschaftliche Lieferung",
     ]);
-    expect(treatmentIssues("ausfuhr", { rates: [0], sellerUstId: "DE123456789", buyerCountry: "DE" })).toHaveLength(1);
+    expect(treatmentIssues("ausfuhr", { rates: [0], sellerUstId: "DE123456789", buyerCountry: "DE" }, "DE")).toHaveLength(1);
   });
 
   it("Pflichthinweis auf der Rechnung nach § 14a Abs. 3 bzw. § 6 UStG", () => {

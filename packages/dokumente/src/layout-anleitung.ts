@@ -130,7 +130,7 @@ Dazu kommen eigene Schriften, die jemand unter Einstellungen › Beleggestaltung
 
 ## Dateien und Pakete
 
-- Logo und Briefpapier liegen beim Setzen neben der Vorlage, ihre Dateinamen stehen in \`d.logo\` und \`d.background\` (fehlen ohne). Lies sie mit \`image(d.logo, alt: d.author)\`, nie mit festem Namen; der Alternativtext nennt die Firma für Screenreader.
+- Logo und PNG- oder JPEG-Briefpapier liegen beim Setzen neben der Vorlage; ihre Dateinamen stehen in \`d.logo\` und \`d.background\` (fehlen ohne). PDF-Briefpapier liegt nicht neben der Vorlage und fehlt in \`d.background\`, denn Haben unterlegt es nach dem Setzen. Lies das Logo mit \`image(d.logo, alt: d.author)\`, nie mit festem Namen; der Alternativtext nennt die Firma für Screenreader.
 - Andere Dateien gibt es nicht, und Typst liest nichts außerhalb des Ordners der Vorlage.
 - Pakete (\`#import "@preview/name:1.2.3"\`) nur mit fester Version. Haben fragt beim Hochladen nach, lädt sie nach der Bestätigung einmal und setzt danach ohne Netz. Ohne Paket ist ein Layout einfacher zu prüfen; ein zur Laufzeit zusammengesetzter Paketname scheitert.
 - Ein Lauf darf höchstens 5 Sekunden dauern, sonst bricht Haben ihn ab.

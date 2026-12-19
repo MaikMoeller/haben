@@ -1,4 +1,5 @@
 import { INVOICE_PAYMENT_METHODS, PRICE_MODES, TAX_TREATMENT_KEYS, inBasisPoints, inCents, inMillis } from "@haben/core";
+import { land } from "../../../lib/land.ts";
 import type { DeliveryAddress } from "@haben/dokumente";
 import { z } from "zod";
 import { draftSchema, externalReferenceSchema } from "../rechnungen/index.ts";
@@ -71,22 +72,24 @@ export const page = <T extends z.ZodType>(item: T) =>
 
 // ── Kontakte ──────────────────────────────────────────────────────────────────
 
-const contactFields = contactInputSchema.shape;
+// Die Gebietsangabe setzt eine ausdrückliche Bestätigung in Haben voraus.
+const contactApiInputSchema = contactInputSchema.omit({ vatTerritory: true });
+const contactFields = contactApiInputSchema.shape;
 
 /** Neuer Kontakt: nur der Name ist Pflicht, der Rest hat die Vorgaben der Oberfläche */
 export const contactCreateSchema = z
   .object({
-    ...contactInputSchema.partial().shape,
+    ...contactApiInputSchema.partial().shape,
     name: contactFields.name,
     kundennummer: contactFields.kundennummer.optional().describe("Leer: Haben vergibt die nächste Kundennummer, wenn ein Format eingestellt ist"),
-    land: contactFields.land.optional().describe("Ländercode nach ISO 3166-1, Vorgabe DE"),
+    land: contactFields.land.optional().describe(`Ländercode nach ISO 3166-1, Vorgabe ${land.inland}`),
     email: contactFields.email.optional().describe("Eine oder mehrere Adressen, durch Komma getrennt"),
   })
   .strict()
   .register(requestSchemas, { id: "ContactCreate" });
 
 /** Änderung: nur die genannten Felder, der Rest bleibt */
-export const contactPatchSchema = contactInputSchema.partial().strict().register(requestSchemas, { id: "ContactPatch" });
+export const contactPatchSchema = contactApiInputSchema.partial().strict().register(requestSchemas, { id: "ContactPatch" });
 
 export const CONTACT_DEFAULTS = {
   kundennummer: "",
@@ -94,7 +97,7 @@ export const CONTACT_DEFAULTS = {
   strasse: "",
   plz: "",
   ort: "",
-  land: "DE",
+  land: land.inland,
   email: "",
   telefon: "",
   ustId: "",
@@ -160,9 +163,9 @@ export const contactQuerySchema = z
 // ── Rechnungen ────────────────────────────────────────────────────────────────
 
 const draftFields = draftSchema.shape;
-// Rabatte bleiben der Oberfläche vorbehalten, wie Abschlags- und Schlussrechnung
+// Positionsrabatte und Kostenstellen bleiben der Oberfläche vorbehalten, wie Abschlags- und Schlussrechnung
 // Den Bezug zur Auftragsbestätigung setzt nur POST /auftragsbestaetigungen/{id}/rechnung (#2828)
-const { discount: _discount, confirmationPosition: _confirmationPosition, ...lineFields } = draftFields.lines.element.shape;
+const lineFields = draftFields.lines.element.omit({ discount: true, confirmationPosition: true, kost1Id: true, kost2Id: true }).shape;
 
 export const lineInputSchema = z
   .object({

@@ -23,6 +23,8 @@ describe("Sozialversicherungsrechengrößen", () => {
     expect(e.befunde[0]?.schluessel).toBe("sv-2027");
     expect(e.befunde[0]?.text).toContain("https://www.gesetze-im-internet.de/svbezgrv_2027/");
     expect(e.befunde[0]?.text).toContain("SV_2027");
+    expect(e.befunde[0]?.text).toContain("Minijob-Zentrale");
+    expect(e.befunde[0]?.text).not.toMatch(/Faktor F|Beitragsbemessungsgrenze/);
   });
 
   it("meldet nichts mehr, wenn das Jahr hinterlegt ist", async () => {

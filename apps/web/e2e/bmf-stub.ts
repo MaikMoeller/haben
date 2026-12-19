@@ -1,4 +1,4 @@
-/** Nur der E2E-Server für belege-steuern-bank lädt diesen Stub; Anfragen an das echte BMF sind ausgeschlossen. */
+/** Nur der E2E-Server für belege-steuern-fremdwaehrung lädt diesen Stub; Anfragen an das echte BMF sind ausgeschlossen. */
 const originalFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => {
   const url = new URL(typeof input === "string" || input instanceof URL ? input.toString() : input.url);

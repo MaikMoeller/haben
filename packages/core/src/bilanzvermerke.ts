@@ -2,6 +2,7 @@ import { ebilanzPosition } from "./ebilanz.ts";
 import type { Abschluss, BilanzPosten } from "./hgb.ts";
 import type { Cents } from "./money.ts";
 import { ACCOUNTS, type Kontenrahmen } from "./posting.ts";
+import { stichtagVerschoben } from "./wirtschaftsjahr.ts";
 
 /*
  * Vermerke unter den Posten der Kleinst-Bilanz, die das Gesetz der Kleinstkapitalgesellschaft nicht erlässt:
@@ -148,9 +149,11 @@ export interface SpaetFaellig {
  * Leistungen schlägt Haben aus der Fälligkeit offener Rechnungen und Belege vor; für alles andere gibt es in Haben keine
  * Laufzeit, ohne Vereinbarung ist es sofort fällig (§ 271 Abs. 1 BGB).
  */
-export function restlaufzeitZeilen(kontenrahmen: Kontenrahmen, year: number, report: Abschluss, spaet: SpaetFaellig): RestlaufzeitZeile[] {
+export function restlaufzeitZeilen(kontenrahmen: Kontenrahmen, stichtag: string, report: Abschluss, spaet: SpaetFaellig): RestlaufzeitZeile[] {
   const a = ACCOUNTS[kontenrahmen];
-  const grenze = `31.12.${year + 1}`;
+  // Ein Jahr nach dem Bilanzstichtag, dem Ende des Wirtschaftsjahres
+  const [j, m, t] = stichtagVerschoben(stichtag, 1).split("-");
+  const grenze = `${t}.${m}.${j}`;
   return vermerkKonten(kontenrahmen, report)
     .filter((k) => k.posten !== "aktiva.A")
     .map((k): RestlaufzeitZeile => {

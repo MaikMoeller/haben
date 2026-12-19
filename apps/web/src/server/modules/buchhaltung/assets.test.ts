@@ -95,6 +95,20 @@ describe.skipIf(!testDatabaseUrl)("Anlagenverzeichnis (Postgres)", () => {
     await expect(assets.updateAsset(actor, car.id, { name: car.name, privateUse: { ...privateUse, rate: 25 } })).rejects.toThrow("0,5 %");
   });
 
+  it.each([
+    ["2022-12-30", "2023-01-02", 2022, false],
+    ["2023-01-02", "2022-12-30", 2023, true],
+  ] as const)("Batterieabschlag beim Plug-in-Hybrid mit Beleg vom %s und Lieferung am %s", async (beleg, lieferung, jahr, zulaessig) => {
+    const id = await bookCar(beleg, lieferung);
+    const car = (await assets.listAssets(jahr)).find((a) => a.documentId === id)!;
+    expect(await assets.getAsset(car.id)).toMatchObject({ privateUseDate: lieferung });
+    const battery = { capacity: 9_800, firstRegistrationYear: 2022 };
+    const privateUse = { listPrice: 4_500_000, drive: "hybrid" as const, rate: 100 as const, vat: true, battery };
+    const update = assets.updateAsset(actor, car.id, { name: car.name, privateUse });
+    if (zulaessig) await expect(update).resolves.toMatchObject({ acquisitionDate: beleg, privateUse });
+    else await expect(update).rejects.toThrow("Batterieabschlag nur mit 1 %");
+  });
+
   it("Beleg als Anlage braucht die Angaben zur Anlage", async () => {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 8]), filename: "x.jpg" });
     await documents.updateDocument(

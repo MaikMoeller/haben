@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { bankNeutralizedSql, bankOpenAmountSql } from "../../db/bank-open.ts";
+import { lockTransactions } from "./payment-booking.ts";
 import { BankError } from "./bank-error.ts";
 
 /*
@@ -16,10 +17,11 @@ import { BankError } from "./bank-error.ts";
  */
 
 /**
- * Warum sich der Umsatz nicht kennzeichnen lässt; null, wenn es geht. Sperrt den Umsatz wie die Zahlungswege (lockTransaction).
+ * Warum sich der Umsatz nicht kennzeichnen lässt; null, wenn es geht. Liest die Verrechnung erst nach der Umsatzsperre.
  * Aufgehobene Zuordnungen, Verrechnungen und Ausbuchungen zählen nicht: Der Umsatz ist dann wieder ganz offen.
  */
 async function hindernis(tx: Tx, transactionId: string): Promise<string | null> {
+  await lockTransactions(tx, [transactionId]);
   const [row] = await tx.execute<{ purpose: string; ganz_offen: boolean; verrechnet: boolean; ausgebucht: boolean }>(sql`
     select a.purpose,
       ${bankOpenAmountSql} = bank_transactions.amount as ganz_offen,
@@ -28,7 +30,6 @@ async function hindernis(tx: Tx, transactionId: string): Promise<string | null> 
         and not exists (select 1 from write_offs r where r.reverses_id = w.id)) as ausgebucht
     from bank_transactions join bank_accounts a on a.id = bank_transactions.bank_account_id
     where bank_transactions.id = ${transactionId}
-    for update of bank_transactions
   `);
   if (!row) return "Umsatz nicht gefunden.";
   if (row.purpose !== "privat") return "Das geht nur auf einem privaten Konto; nur dort fehlt dem Umsatz die Buchungsart.";

@@ -7,6 +7,8 @@ import {
   type Cents,
   type LiquiditaetsPosten,
   type UstZeitraum,
+  kalenderjahrZeitraum,
+  kalenderjahr,
 } from "@haben/core";
 import { sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
@@ -27,7 +29,7 @@ async function zeitraeume(k: Kontext): Promise<(UstZeitraum & { gebucht: Cents }
     abgegebeneZeitraeume(),
     aeltesterOffenerZeitraum(k.heute),
   ]);
-  const heute = { year: Number(k.heute.slice(0, 4)), month: Number(k.heute.slice(5, 7)) };
+  const heute = { year: kalenderjahr(k.heute), month: Number(k.heute.slice(5, 7)) };
   const ab = offen ? monthsOfPeriod(offen)[0]! : heute;
   const liste = offeneUstZeitraeume({ ab, bis: k.bis, frequencies, dauerfrist, abgegeben, bundesland: k.bundesland }).filter((z) => !k.kleinunternehmer(z.von));
   const ergebnis: (UstZeitraum & { gebucht: Cents })[] = [];
@@ -43,9 +45,10 @@ async function zeitraeume(k: Kontext): Promise<(UstZeitraum & { gebucht: Cents }
 /** Jahre, für die eine Sondervorauszahlung auf dem Konto „Umsatzsteuer-Vorauszahlungen 1/11“ gebucht ist */
 async function sondervorauszahlungGezahlt(k: Kontext): Promise<Set<number>> {
   const konto = ACCOUNTS[k.kontenrahmen].sondervorauszahlung;
+  // Kalenderjahr: Umsatzsteuer (SQL)
   const rows = await db.execute<{ jahr: number }>(sql`
     select distinct extract(year from e.date)::int as jahr from journal_lines l join journal_entries e on e.id = l.entry_id
-    where l.account = ${konto} and l.debit > 0 and e.date >= ${`${k.heute.slice(0, 4)}-01-01`}`);
+    where l.account = ${konto} and l.debit > 0 and e.date >= ${kalenderjahrZeitraum(kalenderjahr(k.heute)).von}`);
   return new Set([...rows].map((r) => Number(r.jahr)));
 }
 

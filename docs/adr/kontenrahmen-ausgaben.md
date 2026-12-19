@@ -106,6 +106,14 @@ Die Doku schreibt, ab welchem Buchungsjahr ein Konto gilt und mit welcher Umstel
 Versionsnummer nennt sie nur, wenn die Version veröffentlicht ist: Wer sie beim Schreiben schätzt, irrt leicht. In
 `pauschalen.md` stand „bis Version 0.15.0“, obwohl 0.15.1 noch auf das alte Konto buchte.
 
+### Nachtrag: Abweichendes Wirtschaftsjahr (#2880, 15.12.2026)
+
+Das Buchungsjahr ist das Wirtschaftsjahr, in dem das Buchungsdatum liegt, benannt nach dem Kalenderjahr, in dem es
+endet ([#701](https://github.com/Speicherstadt/haben/issues/701)); beim Kalenderjahr ändert sich nichts. Lohnsteuer und
+Sozialversicherung bleiben beim Kalenderjahr, die E-Bilanz wählt die Taxonomie nach dem Beginn des Wirtschaftsjahres.
+Welche Ausgabe des Kontenrahmens DATEV einem abweichenden Wirtschaftsjahr zuordnet, ist noch offen; bis dahin gilt die
+Ausgabe des Jahres, in dem das Wirtschaftsjahr endet.
+
 ## Grenzen
 
 - **Zuordnung über die Kontonummer.** Teilen sich zwei Zwecke heute ein Konto und ändert sich nur einer, reicht die

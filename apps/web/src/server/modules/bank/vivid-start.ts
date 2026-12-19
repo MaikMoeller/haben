@@ -1,4 +1,4 @@
-import { addDays } from "@haben/core";
+import { addDays, kalenderjahrZeitraum, kalenderjahr } from "@haben/core";
 import type { BankConnectionAccount } from "../../db/schema.ts";
 
 /*
@@ -10,8 +10,8 @@ const HISTORY_DAYS = 89;
 
 /**
  * Erster Tag des Abrufs: nicht vor den 90 Tagen, die Vivid herausgibt, nicht in Tage, die eine Datei oder ein anderer
- * Abrufweg schon abdeckt (sonst stünde dieselbe Zahlung mit anderem Verwendungszweck zweimal da), nicht vor „Umsätze abrufen
- * ab“. Beim ersten Abruf ohne gewählten Tag ab Jahresbeginn. `gekappt`: Der gewünschte Beginn lag vor den 90 Tagen.
+ * Abrufweg schon abdeckt und die an den Abrufstand anschließen (`abgedecktBis`; sonst stünde dieselbe Zahlung mit anderem
+ * Verwendungszweck zweimal da), nicht vor „Umsätze abrufen ab“. Beim ersten Abruf ohne gewählten Tag ab Jahresbeginn. `gekappt`: Der gewünschte Beginn lag vor den 90 Tagen.
  */
 export function vividStart(
   account: Pick<BankConnectionAccount, "syncedTo" | "fetchFrom">,
@@ -19,7 +19,8 @@ export function vividStart(
   today: string,
 ): { from: string; gekappt: string | null } {
   const frueheste = addDays(today, -HISTORY_DAYS);
-  const gewuenscht = [account.fetchFrom ?? (account.syncedTo ? null : `${today.slice(0, 4)}-01-01`), lastOther ? addDays(lastOther, 1) : null]
+  // Kalenderjahr: Abruf der Bank ab Jahresbeginn, technische Vorgabe
+  const gewuenscht = [account.fetchFrom ?? (account.syncedTo ? null : kalenderjahrZeitraum(kalenderjahr(today)).von), lastOther ? addDays(lastOther, 1) : null]
     .filter((d): d is string => d !== null)
     .sort()
     .at(-1);

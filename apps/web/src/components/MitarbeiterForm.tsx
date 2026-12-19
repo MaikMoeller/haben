@@ -11,10 +11,12 @@ import { auswerten, type MitarbeiterWerte, texte } from "./mitarbeiter-pruefung.
 
 /**
  * Arten der Beschäftigung, die es in der Rechtsform gibt: einen Gesellschafter-Geschäftsführer nur in GmbH und UG, im
- * Einzelunternehmen ist der Lohn des Inhabers eine Entnahme. Eine schon gespeicherte Art bleibt wählbar.
+ * Einzelunternehmen ist der Lohn des Inhabers eine Entnahme. Ein schon gespeicherter Geschäftsführer bleibt wählbar.
  */
 export function beschaeftigungsartenFor(gesellschaft: boolean, current?: Beschaeftigungsart): Beschaeftigungsart[] {
-  return (Object.keys(BESCHAEFTIGUNGSARTEN) as Beschaeftigungsart[]).filter((art) => art !== "ggf" || gesellschaft || art === current);
+  return (Object.keys(BESCHAEFTIGUNGSARTEN) as Beschaeftigungsart[]).filter(
+    (art) => art !== "beschaeftigt" && (art !== "ggf" || gesellschaft || art === current),
+  );
 }
 
 export function MitarbeiterForm({
@@ -53,7 +55,7 @@ export function MitarbeiterForm({
       <Beschaeftigung {...abschnitt} arten={arten} />
       <Lohnsteuermerkmale {...abschnitt} />
       <KrankenPflege {...abschnitt} />
-      {w.art !== "ggf" && <Meldedaten {...abschnitt} />}
+      {w.art === "minijob" && <Meldedaten {...abschnitt} />}
       <div className="actions form-footer">
         <button type="submit" className="btn btn-primary" disabled={busy}>
           {submitLabel}

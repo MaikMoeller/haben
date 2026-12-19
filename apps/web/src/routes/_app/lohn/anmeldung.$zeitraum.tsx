@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import {
   BESCHAEFTIGUNGSARTEN,
   DIRECT_BOOKINGS,
@@ -38,7 +39,7 @@ export const Route = createFileRoute("/_app/lohn/anmeldung/$zeitraum")({
     if (!zeitraum) throw notFound();
     return getLsta({ data: zeitraum });
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `Lohnsteuer-Anmeldung ${loaderData?.label ?? ""} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Lohnsteuer-Anmeldung ${loaderData?.label ?? ""}`) }] }),
   component: LstaPage,
 });
 
@@ -315,13 +316,15 @@ function Senden({ data }: { data: Data }) {
           busy={action.busy}
           notice={action.notice}
           lockedHint={data.abgelaufen ? undefined : "Echt senden geht erst nach Ablauf des Zeitraums."}
-          confirmTitle={`${naechste.berichtigt ? "Berichtigte " : ""}Lohnsteuer-Anmeldung ${data.label} verbindlich senden?`}
-          confirmFacts={[
-            { label: "Steuerart", value: "Lohnsteuer-Anmeldung" },
-            { label: "Zeitraum", value: data.label },
-            ...(data.kennzahlen ? [zahllastFakt(data.kennzahlen.kz83)] : []),
-          ]}
-          confirmText={`Die ${naechste.berichtigt ? "berichtigte " : ""}Lohnsteuer-Anmeldung ${data.label} geht verbindlich an das Finanzamt.`}
+          bestaetigung={{
+            titel: `${naechste.berichtigt ? "Berichtigte " : ""}Lohnsteuer-Anmeldung ${data.label} verbindlich senden?`,
+            text: `Die ${naechste.berichtigt ? "berichtigte " : ""}Lohnsteuer-Anmeldung ${data.label} geht verbindlich an das Finanzamt.`,
+            fakten: [
+              { label: "Steuerart", value: "Lohnsteuer-Anmeldung" },
+              { label: "Zeitraum", value: data.label },
+              ...(data.kennzahlen ? [zahllastFakt(data.kennzahlen.kz83)] : []),
+            ],
+          }}
           footer="Lohnsteuer-Anmeldung (Datenart LStA) über ERiC. Das Übertragungsprotokoll wird als PDF abgelegt. Die PIN wird nicht gespeichert."
           onSubmit={onSubmit}
         />

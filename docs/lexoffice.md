@@ -7,7 +7,7 @@ description: >-
 
 # Umzug aus Lexoffice / Lexware Office
 
-Haben übernimmt deinen Bestand aus Lexware Office (früher Lexoffice), je nach Tarif auf einem von [drei Wegen](#drei-wege). Den Ablauf, der für jeden Umzug gilt (Stichtag, offene Posten, Exporte, Abgleich je Jahr, Checkliste), beschreibt [Umzug nach Haben](umzug.md); hier steht, was bei Lexware Office anders ist. Unter **Archiv › Umzug** wählst du unter **Bisherige Buchhaltung** „Lexware Office“.
+Haben übernimmt deinen Bestand aus Lexware Office (früher Lexoffice), je nach Tarif auf einem von [drei Wegen](#drei-wege). Den Ablauf, der für jeden Umzug gilt (Stichtag, offene Posten, Exporte, Abgleich je Jahr, Checkliste), beschreibt [Umzug nach Haben](umzug.md); hier steht, was bei Lexware Office anders ist. Unter **Einstellungen › Import** wählst du unter **Bisherige Buchhaltung** „Lexware Office“ und klickst **Import starten**.
 
 > [!WARNING]
 > Der Abruf über die API ist gegen die öffentliche Dokumentation von Lexware Office gebaut und mit nachgestellten Antworten getestet; ein Lauf gegen ein echtes Konto steht noch aus. Rechne beim ersten echten Abruf mit Fehlern und kündige erst, wenn der Abgleich für jedes Jahr aufgeht.
@@ -30,7 +30,7 @@ Buchungen, Bankumsätze und ELSTER-Protokolle liefert keiner der Wege; die legst
 | Jahr im Abgleich „vollständig“ | ✓ | ✓ | nie |
 | Wie verlässlich | dokumentierte Schnittstelle; gegen ein echtes Konto noch nicht gelaufen | nicht dokumentierte Adressen der Web-Oberfläche, Stand November 2026; ändert Lexware sie, kann das Skript scheitern | Standardformat (DATEV EXTF) |
 
-Hast du Tarif XL, nimm die Public API. Sonst ist die Sicherung aus der Web-Oberfläche der Weg, der dieselben Daten bringt. Nur über die Exporte bleibt, wenn das Skript scheitert.
+Im Umzug fragt Haben zuerst, ob du die Public API hast, und zeigt dann die Schritte dieses Wegs; „Nein oder weiß ich nicht“ führt zur Sicherung aus der Web-Oberfläche. Hast du Tarif XL, nimm die Public API. Sonst ist die Sicherung aus der Web-Oberfläche der Weg, der dieselben Daten bringt. Nur über die Exporte bleibt, wenn das Skript scheitert.
 
 Bei jedem Weg gilt: Anlagen trägst du mit dem Restbuchwert ein, einzeln oder als CSV-Liste ([Anlagen](anlagen.md#übernahme-aus-lexoffice), [CSV-Import](csv-import.md#anlagen)), Artikel kommen per [CSV-Import](csv-import.md#artikel). Angebote, Aufträge, Lieferscheine und Mahnungen übernimmt Haben nicht.
 
@@ -48,7 +48,7 @@ Ein Skript läuft in deinem angemeldeten Lexware Office, liest Kontakte, Rechnun
 
 ### Sicherung aus der Web-Oberfläche
 
-1. In Haben unter **Archiv › Umzug** im Kasten „Ohne Public API: Sicherung aus der Web-Oberfläche“ auf **Skript kopieren** klicken. „Skript ansehen“ zeigt es vorher; es liegt auch unter `/lexware-sicherung.js` deiner Haben-Instanz.
+1. In Haben unter **Einstellungen › Import** nach **Import starten** im Kasten „Ohne Public API: Sicherung aus der Web-Oberfläche“ auf **Skript kopieren** klicken. „Skript ansehen“ zeigt es vorher; es liegt auch unter `/lexware-sicherung.js` deiner Haben-Instanz.
 2. In `app.lexware.de` anmelden, die Entwicklerwerkzeuge öffnen (F12) und dort die **Konsole**. Skript einfügen und mit Enter starten. Chrome, Edge und Brave verlangen beim ersten Einfügen, dass du „allow pasting“ eintippst.
 3. Warten, bis die Konsole „Fertig“ meldet: bei tausend Belegen etwa eine Viertelstunde bis zwanzig Minuten. Den Tab offen lassen und darin nicht weiterklicken.
 4. Die Dateien `lexware-sicherung-<Datum>-teil-01.zip`, `…-teil-02.zip` usw. im selben Kasten auswählen und **Hochladen und übernehmen**. Den Fortschritt zeigt Schritt 2.

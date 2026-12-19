@@ -34,4 +34,15 @@ describe("Gegenbuchung im heutigen Format (#542)", () => {
     expect(zeilenWieHeute(gebucht, andererBetrag)).toEqual(gebucht);
     expect(zeilenWieHeute(gebucht, heute.slice(0, 2))).toEqual(gebucht);
   });
+
+  // Vor #3407 trug der Anteil zu 0 % „frei“ oder nichts; sein Storno soll Kz 87 nicht mindern, die nie gemeldet war
+  it("lässt 0 % ohne Kennzahl, wenn die gebuchten Zeilen USt0 nicht kennen", () => {
+    const zahlung = (code: "frei" | "USt0" | null): PostingLine[] => [
+      { account: "1000", debit: 5_000, credit: 0, taxCode: null },
+      { account: "1400", debit: 0, credit: 5_000, taxCode: code, ...(code ? { basis: 5_000 } : {}) },
+    ];
+    expect(zeilenWieHeute(zahlung(null), zahlung("USt0"))).toEqual(zahlung("frei"));
+    expect(zeilenWieHeute(zahlung("frei"), zahlung("USt0"))).toEqual(zahlung("frei"));
+    expect(zeilenWieHeute(zahlung("USt0"), zahlung("USt0"))).toEqual(zahlung("USt0"));
+  });
 });

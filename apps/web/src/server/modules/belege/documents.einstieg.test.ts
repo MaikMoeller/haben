@@ -14,6 +14,7 @@ import { beforeAll, describe, expect, it } from "vitest";
  */
 describe("documents.ts als Einstieg", () => {
   const eintritt = fileURLToPath(new URL("documents.ts", import.meta.url));
+  const schnittstelle = fileURLToPath(new URL("index.ts", import.meta.url));
   const arbeitsverzeichnis = fileURLToPath(new URL("../../../../", import.meta.url));
 
   beforeAll(() => {
@@ -26,10 +27,11 @@ describe("documents.ts als Einstieg", () => {
   });
 
   it("lädt den Modulring, ohne an der Belegobergrenze zu scheitern", { timeout: 60_000 }, () => {
-    // Import wie im Repro des Issues: dieses Modul zuerst, ohne Barrel davor
+    // Wie in #1063 zuerst documents.ts laden, erst danach die Grenze über die öffentliche Schnittstelle lesen.
     const skript = [
-      `import { MAX_DOCUMENT_SIZE, queueExtraction } from ${JSON.stringify(eintritt)};`,
+      `import { queueExtraction } from ${JSON.stringify(eintritt)};`,
       `if (typeof queueExtraction !== "function") throw new Error("queueExtraction fehlt");`,
+      `const { MAX_DOCUMENT_SIZE } = await import(${JSON.stringify(schnittstelle)});`,
       `if (MAX_DOCUMENT_SIZE !== 20 * 1024 * 1024) throw new Error("Belegobergrenze: " + MAX_DOCUMENT_SIZE);`,
     ].join(" ");
     expect(() =>

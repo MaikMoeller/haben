@@ -183,8 +183,9 @@ describe("sichtbareNavSeiten", () => {
       bilanz: false,
       hatMitarbeiter: false,
       eigeneSeiten: [
-        { id: "1", name: "Wiki", url: "https://wiki.example", openInNewTab: false },
-        { id: "2", name: "Bankportal", url: "https://bank.example", openInNewTab: true },
+        { id: "1", name: "Wiki", url: "https://wiki.example", openMode: "frame", position: "after" },
+        { id: "2", name: "Bankportal", url: "https://bank.example", openMode: "new_tab", position: "after" },
+        { id: "3", name: "Portal", url: "https://portal.example", openMode: "same_tab", position: "before" },
       ],
     });
     const pfade = euOhneMa.map((s) => s.to);
@@ -196,8 +197,9 @@ describe("sichtbareNavSeiten", () => {
     expect(pfade).not.toContain("/sv-meldeportal");
     const wiki = euOhneMa.find((s) => s.label === "Wiki");
     expect(wiki).toMatchObject({ to: "/seiten/$id", params: { id: "1" } });
-    expect(wiki?.externalUrl).toBeUndefined();
-    expect(euOhneMa.find((s) => s.label === "Bankportal")).toMatchObject({ externalUrl: "https://bank.example" });
+    expect(wiki?.externalTarget).toBeUndefined();
+    expect(euOhneMa.find((s) => s.label === "Bankportal")).toMatchObject({ to: "https://bank.example", externalTarget: "_blank", icon: "external" });
+    expect(euOhneMa.find((s) => s.label === "Portal")).toMatchObject({ to: "https://portal.example", externalTarget: "_self", icon: "link" });
 
     const gmbhMitMa = sichtbareNavSeiten({ inhaber: true, gesellschaft: true, bilanz: true, hatMitarbeiter: true, eigeneSeiten: [] }).map((s) => s.to);
     expect(gmbhMitMa).not.toContain("/pauschalen");
@@ -227,9 +229,12 @@ describe("sichtbareNavSeiten", () => {
       gesellschaft: true,
       bilanz: true,
       hatMitarbeiter: true,
-      eigeneSeiten: [{ id: "1", name: "Wiki", url: "https://wiki.example", openInNewTab: false }],
+      eigeneSeiten: [
+        { id: "betreiber-1", name: "Portal", url: "https://portal.example", openMode: "same_tab", position: "before" },
+        { id: "1", name: "Wiki", url: "https://wiki.example", openMode: "frame", position: "after" },
+      ],
     });
-    expect(stb.map((s) => s.to)).toEqual(["/steuerberatung", "/auswertungen", "/buchungen", "/konten", "/belege", "/rechnungen"]);
+    expect(stb.map((s) => s.to)).toEqual(["/steuerberatung", "/auswertungen", "/buchungen", "/konten", "/belege", "/rechnungen", "https://portal.example"]);
   });
 });
 

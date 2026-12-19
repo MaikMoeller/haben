@@ -11,10 +11,10 @@ import { type OptionItem, rowsOf, useOptionList } from "./OptionList.tsx";
  * und Schließen. Offen ist die Liste, solange eine Spalte offen ist; die offene ist die aktive. Im Blatt am Handy (`sheet`)
  * gibt es keine Probe: Es zeigt die gespeicherte Wahl angehakt, auch wenn eine Taste die Liste woanders öffnet (Ende, Buchstabe).
  */
-export function useThemeColumns(theme: ThemeId, mode: ModeId, sheet: boolean) {
+export function useThemeColumns(theme: ThemeId, mode: ModeId, sheet: boolean, fixed: boolean) {
   const dark = useSyncExternalStore(subscribeDevice, deviceIsDark, () => false);
 
-  const colors: OptionItem[] = THEMES.map((t) => ({ key: t.id, label: t.label, selected: t.id === theme }));
+  const colors: OptionItem[] = fixed ? [] : THEMES.map((t) => ({ key: t.id, label: t.label, selected: t.id === theme }));
   const modes: OptionItem[] = MODES.map((m) => ({
     key: m.id,
     label: m.label,
@@ -42,7 +42,7 @@ export function useThemeColumns(theme: ThemeId, mode: ModeId, sheet: boolean) {
   const lists = [colorList, modeList] as const;
   // Offen ist die Liste, solange eine Spalte offen ist; die offene ist die aktive
   const open = colorList.open || modeList.open;
-  const column: Column = modeList.open ? 1 : 0;
+  const column: Column = fixed || modeList.open ? 1 : 0;
 
   function close() {
     colorList.step({ type: "cancel" });
@@ -51,6 +51,7 @@ export function useThemeColumns(theme: ThemeId, mode: ModeId, sheet: boolean) {
 
   /** In die andere Spalte, auf `row` oder den gewählten Eintrag dort */
   function switchTo(target: Column, row?: number) {
+    if (fixed && target === 0) return;
     lists[target === 0 ? 1 : 0].step({ type: "cancel" });
     const next = lists[target];
     if (next.open) {
@@ -112,7 +113,7 @@ export function useThemePickerKeys({
 
   function jumpTo(char: string) {
     buffer.current = continueTyping(buffer.current, char, Date.now());
-    const active = open ? { column, row: lists[column].active } : { column: 0 as const, row: selected[0] };
+    const active = { column, row: open ? lists[column].active : selected[column] };
     const target = jumpInColumns([columns[0].map((e) => e.label), columns[1].map((e) => e.label)], active, buffer.current.text);
     if (!target) return;
     if (!open) lists[target.column].step({ type: "open", row: target.row });
@@ -123,7 +124,7 @@ export function useThemePickerKeys({
   return function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (event.nativeEvent.isComposing) return;
     const mod = { alt: event.altKey, ctrl: event.ctrlKey, meta: event.metaKey };
-    const target = columnKey(event.key, mod, open);
+    const target = columns[0].length ? columnKey(event.key, mod, open) : null;
     if (target !== null) {
       event.preventDefault();
       buffer.current = { text: "", time: 0 };

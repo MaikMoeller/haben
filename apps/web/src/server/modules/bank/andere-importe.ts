@@ -18,6 +18,40 @@ export async function lastOtherBooking(q: Pick<Tx, "select">, accountId: string,
   return row?.date ?? null;
 }
 
+/** Der Abruf deckt alles bis zum Abrufstand selbst ab: Eine Datei, die davor endet, schließt immer an */
+const BEGINN_DER_ZEIT = "1970-01-01";
+
+/**
+ * Letzter Tag, bis zu dem andere Importe als `format` den Abruf nachweislich lückenlos fortsetzen (#2413): Zeitraum des
+ * Auszugs, ohne ihn erster bis letzter Buchungstag, über andere Zeiträume hinweg zusammenhängend und angeschlossen an
+ * den Abrufstand. Eine Datei, die erst später beginnt, lässt Tage dazwischen offen; der Folgeabruf holt sie. Ohne Abrufstand
+ * (erster Abruf) gilt der letzte Umsatz aller anderen Importe, denn davor gibt es nichts, was ein Abruf noch füllen müsste.
+ */
+export async function abgedecktBis(
+  q: Pick<Tx, "select">,
+  accountId: string,
+  format: "enablebanking" | "fints" | "vivid",
+  syncedTo: string | null,
+): Promise<string | null> {
+  if (!syncedTo) return lastOtherBooking(q, accountId, format);
+  const rows = await q
+    .select({
+      from: sql<string | null>`coalesce(${schema.bankImports.periodFrom}, min(${schema.bankTransactions.bookingDate}))::text`,
+      to: sql<string | null>`coalesce(${schema.bankImports.periodTo}, max(${schema.bankTransactions.bookingDate}))::text`,
+    })
+    .from(schema.bankImports)
+    .leftJoin(schema.bankTransactions, eq(schema.bankTransactions.importId, schema.bankImports.id))
+    .where(and(eq(schema.bankImports.bankAccountId, accountId), ne(schema.bankImports.format, format)))
+    .groupBy(schema.bankImports.id);
+  const ranges = rows.filter((r): r is { from: string; to: string } => r.from !== null && r.to !== null && r.from <= r.to);
+  const connected = connectedRanges({ from: BEGINN_DER_ZEIT, to: syncedTo }, ranges);
+  const bis = connected
+    .map((r) => r.to)
+    .sort()
+    .at(-1);
+  return bis ?? null;
+}
+
 /**
  * Stichtag einer neuen Quellenbindung: der Tag, ab dem der Abruf das Konto abdeckt. Das ist der Tag nach dem letzten
  * Umsatz aus Datei oder FinTS, nicht vor „Umsätze abrufen ab“ und nicht nach dem Beginn dieses Fensters; ohne beides das

@@ -58,6 +58,20 @@ function bank(s: InstanzStand): string[] {
   ];
 }
 
+/** Nur was Haben selbst tut; wer zählt und vertritt, weiß Haben nicht und prüft auch nicht, ob es beschrieben ist */
+function kasse(s: InstanzStand): string {
+  if (!s.kasse) return "";
+  return [
+    "Das Kassenbuch führt der Betrieb in Haben: Jede Einnahme, Ausgabe, Einlage und Entnahme und jeder Geldtransit bekommt beim Eintragen eine fortlaufende Nummer, wird sofort gebucht und ist damit festgeschrieben.",
+    "Einen bar bezahlten Beleg trägt Haben beim Buchen des Belegs ein.",
+    "Das Kassenbuch nennt neben dem Datum der Bewegung den Tag der Erfassung, so bleibt ein späterer Eintrag erkennbar (GoBD Rz. 85).",
+    s.kasse.uebernommen ? "Bei Kassenbewegungen aus einem früheren Programm ist das der Tag der Übernahme." : "",
+    "Ein Storno ist eine Gegenzeile mit eigener Nummer. Eine Zeile, mit der der Bestand am Ende eines Tages negativ würde, lehnt Haben ab.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 function elster(s: InstanzStand): string {
   const gesendet = s.voranmeldungenGesendet ? ` Bisher sind ${s.voranmeldungenGesendet} Voranmeldungen gesendet oder als außerhalb abgegeben vermerkt.` : "";
   if (s.company?.kleinunternehmer) return `Als Kleinunternehmer gibt der Betrieb keine Voranmeldung ab.${gesendet}`;
@@ -71,7 +85,7 @@ export function anwender(s: InstanzStand, angaben: ProcedureDetails): Verfahrens
   const papier = angabenAbsaetze(angaben, ["papierbelege"]);
   return abschnitt("2. Anwenderdokumentation: Erfassung und Verarbeitung", {
     absaetze: [
-      "Rechnungen bekommen ihre Nummer beim Festschreiben aus einem fortlaufenden Nummernkreis; danach sind sie mit PDF und E-Rechnung versiegelt, eine Korrektur ist ein Storno oder eine neue Rechnung. Belege werden hochgeladen und unverändert unter ihrem SHA-256 gespeichert; beim Buchen werden sie festgeschrieben. Buchungen entstehen aus Rechnungen, Belegen, Bankumsätzen, Kasse und Anlagen nach dem gewählten Kontenrahmen; eine festgeschriebene Buchung wird nur durch eine Gegenbuchung korrigiert.",
+      "Rechnungen bekommen ihre Nummer beim Festschreiben aus einem fortlaufenden Nummernkreis; danach sind sie mit PDF und E-Rechnung versiegelt, eine Korrektur ist ein Storno oder eine neue Rechnung. Belege werden hochgeladen und unverändert gespeichert, im Datensatz mit ihrem SHA-256; beim Buchen werden sie festgeschrieben. Buchungen entstehen aus Rechnungen, Belegen, Bankumsätzen, Kasse und Anlagen nach dem gewählten Kontenrahmen; eine festgeschriebene Buchung wird nur durch eine Gegenbuchung korrigiert.",
       s.postfach
         ? `Belege kommen außerdem aus dem Postfach ${s.postfach.username} auf ${s.postfach.host} (Ordner ${s.postfach.folder}); jede abgerufene Mail wird nur einmal übernommen.${s.postfach.outboundFolder ? ` Aus dem Ordner ${s.postfach.outboundFolder} holt Haben Ausgangsrechnungen eines Fremdsystems als PDF; gebucht werden sie erst, wenn die Angaben geprüft und bestätigt sind.` : ""}`
         : "",
@@ -80,6 +94,7 @@ export function anwender(s: InstanzStand, angaben: ProcedureDetails): Verfahrens
         : "",
       ...papier.absaetze,
       ...bank(s),
+      kasse(s),
       elster(s),
       c?.datevBeraterNr && c.datevMandantNr
         ? `Für die Steuerberatung erzeugt Haben den DATEV-Buchungsstapel (Beraternummer ${c.datevBeraterNr}, Mandantennummer ${c.datevMandantNr}).`

@@ -1,11 +1,14 @@
 import type { OutgoingTaxDetails, TaxTreatment } from "@haben/core";
 import { eq } from "drizzle-orm";
+import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import type { Company, Contact } from "../stammdaten/index.ts";
+import { textebeneNachUpload } from "../textebene/index.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { exemptRule, igDeliveryReportDate } from "./invoice-tax.ts";
 import { storeInvoiceTaxes } from "./invoice-taxes.ts";
 import { buyerFrom, sellerFrom } from "./invoice-document.ts";
+import { withAdvanceVatChange } from "./advance-vat.ts";
 import { sha256 } from "./invoice-finalize.ts";
 import type { Invoice } from "./invoices.ts";
 import type { RebuiltInvoice } from "./positionen-nachbilden.ts";
@@ -43,13 +46,22 @@ export interface TakenOverInvoice extends RebuiltInvoice {
    */
   storno?: Pick<Invoice, "id" | "buyer" | "issueDate" | "igDeliveryReportDate">;
   /**
-   * Gutschrift an einen Kunden aus dem Altprogramm (#472): Korrektur mit negativen Summen. `correctsId` ist die in Haben
-   * übernommene Rechnung, auf die sie sich bezieht; null, wenn diese in den alten Büchern liegt (nur mit `lexofficeVoucherId`)
+   * Korrektur mit negativen Summen: Gutschrift an einen Kunden aus dem Altprogramm (#472) oder Storno bzw. Korrektur aus dem
+   * Fremdsystem zu einer Rechnung vor dem Start in Haben (#2911). `correctsId` ist die in Haben übernommene Rechnung, auf die
+   * sie sich bezieht; null, wenn diese in den alten Büchern liegt. Mit `original` (Korrektur aus dem Fremdsystem zu einer
+   * übernommenen Rechnung, #3108) trägt sie deren Käufer wie das Storno
    */
-  korrektur?: { correctsId: string | null };
+  korrektur?: { correctsId: string | null; original?: Pick<Invoice, "buyer" | "issueDate" | "igDeliveryReportDate"> };
 }
 
 const kindOf = (p: Pick<TakenOverInvoice, "storno" | "korrektur">) => (p.storno ? "storno" : p.korrektur ? "korrektur" : "rechnung");
+
+/** Erst nach erfolgreicher Buchung auslesen, damit der PDF-Leser keine Sperren auf Nummernkreis und Audit-Kette hält. */
+export async function postForeignInvoice(actor: string, pdf: Uint8Array, post: (tx: Tx) => Promise<{ id: string }>) {
+  const invoice = await withActor(actor, post);
+  await textebeneNachUpload({ quelle: "fremdrechnung", id: invoice.id, actor }, pdf);
+  return invoice;
+}
 
 /**
  * Legt die Rechnung festgeschrieben an (Rechnung, Positionen, Steuerzeilen, Verkäufer und Käufer von heute, Original, `lockedAt`),
@@ -73,7 +85,7 @@ export async function createTakenOverInvoice(
       kind: kindOf(p),
       correctsId: p.storno?.id ?? p.korrektur?.correctsId ?? null,
       // Eine Korrektur ohne Original braucht die Herkunft schon beim Anlegen (invoices_corrects_original)
-      ...(p.korrektur && "lexofficeVoucherId" in p.origin ? { lexofficeVoucherId: p.origin.lexofficeVoucherId } : {}),
+      ...(p.korrektur ? p.origin : {}),
       contactId: p.contact.id,
       issueDate: p.issueDate,
       serviceFrom: p.serviceFrom,
@@ -95,33 +107,37 @@ export async function createTakenOverInvoice(
   await tx.insert(schema.invoiceLines).values(p.lines.map((l) => ({ ...l, invoiceId: id })));
   await storeInvoiceTaxes(tx, id, p.totals.taxes);
   const now = new Date();
-  const [invoice] = await tx
-    .update(schema.invoices)
-    .set({
-      status: "final",
-      number: p.number,
-      ...p.origin,
-      contactVersion: p.contact.version,
-      seller: sellerFrom(p.company),
-      buyer: p.storno ? p.storno.buyer : buyerFrom(p.contact),
-      ...(p.serviceDate ? { serviceDate: p.serviceDate } : {}),
-      igDeliveryReportDate: "externalSource" in p.origin ? igDeliveryReportDate({ ...p, kind: kindOf(p) }, p.storno) : null,
-      pdfSha256,
-      xml: p.xml,
-      xmlSha256: p.xml ? sha256(p.xml) : null,
-      // Fremdrechnungen zählen wie eigene nach der Leistung; aus Lexoffice übernommene meldet die Voranmeldung nicht (#1312)
-      exemptRule: exemptRule({
-        kind: kindOf(p),
-        taxTreatment: p.taxTreatment,
-        lexofficeVoucherId: "lexofficeVoucherId" in p.origin ? p.origin.lexofficeVoucherId : null,
-      }),
-      // Storno und Korrektur mindern schon Vereinnahmtes erst mit der Rückzahlung, wie beim Festschreiben (procedureColumns, #853);
-      // eine übernommene Korrektur rechnet der Plan der Rückgewähr nicht (advance-vat-plan.ts, ausAltprogramm)
-      ...(p.storno || p.korrektur ? { reductionRule: "rueckgewaehr" as const } : {}),
-      lockedAt: now,
-      updatedAt: now,
-    })
-    .where(eq(schema.invoices.id, id))
-    .returning();
+  // Wie beim eigenen Festschreiben (invoice-finalize.ts): Mindern Storno oder Korrektur eine schon bezahlte Rechnung, hält
+  // die Umbuchung „Umsatzsteuer bis zur Rückzahlung“ die Minderung bei Soll bis zur Rückzahlung (#853)
+  const [invoice] = await withAdvanceVatChange(tx, id, () =>
+    tx
+      .update(schema.invoices)
+      .set({
+        status: "final",
+        number: p.number,
+        ...p.origin,
+        contactVersion: p.contact.version,
+        seller: sellerFrom(p.company),
+        buyer: (p.storno ?? p.korrektur?.original)?.buyer ?? buyerFrom(p.contact),
+        ...(p.serviceDate ? { serviceDate: p.serviceDate } : {}),
+        igDeliveryReportDate: "externalSource" in p.origin ? igDeliveryReportDate({ ...p, kind: kindOf(p) }, p.storno ?? p.korrektur?.original) : null,
+        pdfSha256,
+        xml: p.xml,
+        xmlSha256: p.xml ? sha256(p.xml) : null,
+        // Fremdrechnungen zählen wie eigene nach der Leistung; aus Lexoffice übernommene meldet die Voranmeldung nicht (#1312)
+        exemptRule: exemptRule({
+          kind: kindOf(p),
+          taxTreatment: p.taxTreatment,
+          lexofficeVoucherId: "lexofficeVoucherId" in p.origin ? p.origin.lexofficeVoucherId : null,
+        }),
+        // Storno und Korrektur mindern schon Vereinnahmtes erst mit der Rückzahlung, wie beim Festschreiben (procedureColumns, #853);
+        // eine Korrektur zu einer Rechnung vor dem Start (ohne correctsId, #2911) rechnet der Plan nicht (advance-vat-plan.ts, ausAltenBuechern)
+        ...(p.storno || p.korrektur ? { reductionRule: "rueckgewaehr" as const } : {}),
+        lockedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(schema.invoices.id, id))
+      .returning(),
+  );
   return invoice!;
 }

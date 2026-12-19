@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { contactPersonProblem, contactRoleProblem, loadCompany, standardTexte } from "../stammdaten/index.ts";
 import { withActor } from "../../db/actor.ts";
-import { schema, type Tx } from "../../db/index.ts";
+import { db, schema, type Tx } from "../../db/index.ts";
 import { lineLayout } from "./draft-line.ts";
 import { effectivePriceMode } from "./draft-schema.ts";
 import { bankverbindungFuerEntwurf } from "./beleg-bankverbindung.ts";
@@ -94,14 +94,16 @@ async function checkCustomer(tx: Tx, contactId: string | null) {
 
 /** Neuer Entwurf; er bekommt die Standardanhänge aus den Einstellungen (#415) als eigene Anhänge */
 export async function createQuoteDraft(actor: string, input: QuoteDraftInput, reference?: ExternalReference): Promise<Quote & { version: string }> {
+  return withActor(actor, (tx) => createQuoteDraftInTransaction(tx, input, reference));
+}
+
+export async function createQuoteDraftInTransaction(tx: Tx, input: QuoteDraftInput, reference?: ExternalReference): Promise<Quote & { version: string }> {
   const parsed = quoteDraftSchema.parse(input);
-  return withActor(actor, async (tx) => {
-    await checkCustomer(tx, parsed.contactId);
-    const quote = await insertQuoteDraft(tx, parsed, reference);
-    // Mit ihrem Zeitpunkt aus den Einstellungen, wie beim Kopieren: so bleibt deren Reihenfolge
-    await attachStoredToQuote(tx, quote.id, await listQuoteDefaultAttachments(tx));
-    return { ...quote, version: (await draftVersion(tx, "angebot", quote.id))! };
-  });
+  await checkCustomer(tx, parsed.contactId);
+  const quote = await insertQuoteDraft(tx, parsed, reference);
+  // Mit ihrem Zeitpunkt aus den Einstellungen, wie beim Kopieren: so bleibt deren Reihenfolge
+  await attachStoredToQuote(tx, quote.id, await listQuoteDefaultAttachments(tx));
+  return { ...quote, version: (await draftVersion(tx, "angebot", quote.id))! };
 }
 
 /**
@@ -138,9 +140,9 @@ export async function deleteQuoteDraft(actor: string, id: string): Promise<void>
 }
 
 /** Neues Angebot mit den Vorgaben aus den Firmendaten */
-export async function newQuoteDefaults(today: string) {
+export async function newQuoteDefaults(today: string, q: typeof db | Tx = db) {
   // Standard-Textbausteine für Angebote (#1494): Kopftext als Einleitung, Fußtext als Hinweis
-  const [company, standard] = await Promise.all([loadCompany(), standardTexte("angebot")]);
+  const [company, standard] = await Promise.all([loadCompany(q), standardTexte("angebot", q)]);
   return {
     contactId: null,
     issueDate: today,

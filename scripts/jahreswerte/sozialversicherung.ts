@@ -32,13 +32,13 @@ async function pruefeJahr(jahr: number, holen: Holen): Promise<Ergebnis> {
     return warnung(`Sozialversicherung ${jahr}: ${svUrl(jahr)} ist nicht die erwartete Verordnung`);
   return befund({
     schluessel: `sv-${jahr}`,
-    titel: `Sozialversicherungsrechengrößen ${jahr} sind veröffentlicht`,
+    titel: `Minijob-Werte für ${jahr} prüfen`,
     text: [
       `Die Sozialversicherungsrechengrößen-Verordnung ${jahr} steht auf gesetze-im-internet.de: ${svUrl(jahr)}`,
       "",
-      `Haben hat für ${jahr} noch keine Werte (\`SV_JAHRE\` in \`packages/core/src/sozialversicherung/index.ts\`) und rechnet die Sozialversicherung ${jahr} deshalb nicht.`,
+      `Haben hat für ${jahr} noch keine Werte (\`SV_JAHRE\` in \`packages/core/src/sozialversicherung/index.ts\`) und rechnet die Minijob-Abgaben ${jahr} deshalb nicht.`,
       "",
-      `Zu tun: die Werte des Jahres mit Quelle sammeln – neben den Beitragsbemessungsgrenzen aus der Verordnung auch Beitragssätze, durchschnittlicher Zusatzbeitrag, Geringfügigkeitsgrenze, Faktor F und die Werte der Minijob-Zentrale –, \`SV_${jahr}\` in \`werte.ts\` anlegen und Beispielrechnungen als Tests aufnehmen. Schritte in [Skill jahreswerte, „Sozialversicherung“](${DOKU_SV}).`,
+      `Die Werte für gewerbliche Minijobs bei der Minijob-Zentrale und in den amtlichen Quellen nachsehen, \`SV_${jahr}\` in \`werte.ts\` anlegen und Beispielrechnungen als Tests aufnehmen. Schritte in [Skill jahreswerte, „Sozialversicherung“](${DOKU_SV}).`,
     ].join("\n"),
   });
 }

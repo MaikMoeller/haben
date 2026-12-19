@@ -77,6 +77,7 @@ export const ebayAdapter: PspAdapter<EbayZugang, Config> = {
   },
   einstellungFehler({ fetchFrom }, heute) {
     const grenze = new Date(heute + "T00:00:00Z");
+    // Kein Buchungsjahr: Abrufgrenze von eBay: höchstens fünf Jahre rückwirkend
     grenze.setUTCFullYear(grenze.getUTCFullYear() - 5);
     return fetchFrom < grenze.toISOString().slice(0, 10) ? "eBay liefert Finanzdaten höchstens fünf Jahre rückwirkend." : null;
   },

@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { formatDateTime, formatTime } from "../../lib/format.ts";
 import { Field } from "../Field.tsx";
 
-/* Teile der Seite Archiv › Umzug, die nur FastBill braucht: Login-E-Mail und Tarif beim Zugang, Hinweise beim Warten des Abrufs, der Weg zu den Artikeln. */
+/* Teile des Umzugs unter Einstellungen › Import, die nur FastBill braucht: Login-E-Mail und Tarif beim Zugang, Hinweise beim Warten des Abrufs, der Weg zu den Artikeln. */
 
 /** Ab so langer Stille im laufenden Abruf erklärt die Seite, worauf er wartet */
 const STALLED_MS = 60_000;

@@ -13,14 +13,14 @@ import { today } from "../../today.ts";
  */
 
 describe.skipIf(!testDatabaseUrl)("Abrechnung: Beträge je Steuersatz, nicht je Kostenposition (Postgres, #3080)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
   let seq = 0;
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
   }, 30_000);
 
   afterAll(async () => {

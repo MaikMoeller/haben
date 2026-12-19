@@ -84,7 +84,7 @@ function pflicht({ art, legalImFuss }: LayoutBeispiel, d: Daten): { was: string;
   ];
 }
 
-/** Fehlende Angaben in einem gesetzten Beispiel; leer = in Ordnung. seiten ist der Text je Seite (pdftotext, \f) */
+/** Fehlende Angaben in einem gesetzten Beispiel; leer = in Ordnung. Ein Eintrag je Seite, auch für leere Seiten. */
 export function fehlendeAngaben(beispiel: LayoutBeispiel, seiten: readonly string[]): string[] {
   const d = beispiel.data as Daten;
   const alles = kompakt(seiten.join(""));

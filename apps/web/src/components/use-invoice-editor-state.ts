@@ -11,17 +11,18 @@ import { deliveryValues } from "./DeliveryAddressFields.tsx";
 import { orderReferenceValues } from "./OrderReferenceFields.tsx";
 import { toPlanRows } from "./PaymentPlanFields.tsx";
 import { toSkontoRows } from "./SkontoFields.tsx";
-import type { InvoiceEditorProps } from "./invoice-editor-types.ts";
+import type { ContactOption, InvoiceEditorProps } from "./invoice-editor-types.ts";
 import { useEditorAbschnitte } from "./use-invoice-editor-abschnitte.ts";
 
 // Eingabestand des Editors: Props mit Vorgaben, Felder, Dialoge und die Markierung „geändert“
 
 export function useInvoiceEditorState(props: InvoiceEditorProps) {
-  const { id: initialId, kind, initial, action: sharedAction } = props;
+  const { entwurf, kind, initial, kontext, action: sharedAction } = props;
+  const initialId = entwurf?.id ?? null;
   const [neuerEntwurf, setNeuerEntwurf] = useState<string | null>(null);
   const id = initialId ?? neuerEntwurf;
   /** Stand des Entwurfs, den das Formular zeigt: beim Öffnen geladen, danach von jedem Speichern hier (draft-version.ts) */
-  const shownVersion = useRef(props.version ?? null);
+  const shownVersion = useRef(entwurf?.version ?? null);
   const anhangLaeuft = useRef<Promise<boolean> | null>(null);
   const router = useRouter();
   /**
@@ -31,10 +32,8 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
    */
   const reload = () => router.invalidate({ sync: true });
   const quote = kind === "angebot";
-  /** Rechnung oder Angebot, an dem Kunde und Steuer noch frei wählbar sind */
-  const editable = kind === "rechnung" || quote;
 
-  const kopf = useKopfFelder(initial, props.contacts);
+  const kopf = useKopfFelder(initial, kontext.contacts);
   const steuer = useSteuerFelder(initial);
   const zahlung = useZahlungFelder(initial);
   const { setLines } = zahlung;
@@ -70,7 +69,7 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
 
   /** Sprache wechseln, über das Feld oder mit dem Kunden; Positionen aus dem Katalog wechseln mit (#2150) */
   function setLanguage(next: "de" | "en") {
-    setLines((prev) => linesInLanguage(prev, props.articles ?? [], steuer.language, next));
+    setLines((prev) => linesInLanguage(prev, kontext.articles, steuer.language, next));
     steuer.setLanguage(next);
   }
 
@@ -100,7 +99,7 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
     anhangLaeuft,
     reload,
     quote,
-    editable,
+    editable: kind === "rechnung" || quote,
     dirty,
     geaendert,
     setDirty,
@@ -118,6 +117,7 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
     setNeuerEntwurf,
     touch,
     updateLine,
+    setKostenvorgabe: touch(zahlung.setKostenvorgabe),
     arbeitskostenAusweisen,
     setArbeitskostenAusweisen,
     groupedNumbering,
@@ -128,81 +128,33 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
 
 export type InvoiceEditorState = ReturnType<typeof useInvoiceEditorState>;
 
-/** Props des Editors mit ihren Vorgaben, ohne id und action */
-function editorProps({
-  kind,
-  initial,
-  contacts,
-  seller,
-  sellerIssues,
-  letterIssues = [],
-  issues,
-  numberCounters,
-  numberFormat,
-  numberRunning = false,
-  numberPerCustomer = false,
-  lastFinalized = {},
-  corrects,
-  bundesland,
-  kleinunternehmer,
-  kleinunternehmerStand,
-  replaces = null,
-  articles = [],
-  textBlocks = [],
-  units = [],
-  abschlaege = [],
-  quotes = [],
-  tageskurs = false,
-  rateInfo = null,
-  companySkonto = [],
-  attachments,
-  planTemplates = [],
-  mandates = [],
-  contactPersons = [],
-  bankverbindungen = [],
-  standardIban = "",
-  keptDeductions = [],
-  correctionBasis = null,
-}: InvoiceEditorProps) {
+/** Die Vorgaben für Zahlungsplan und Skonto unterscheiden sich bei Angebot und Rechnung. */
+function editorProps({ kind, initial, kontext, entwurf, rateInfo = null, attachments, keptDeductions = [] }: InvoiceEditorProps) {
+  const { company, lastFinalized = {}, abschlaege = [], quotes = [], tageskurs, companySkonto, planTemplates, kostenstellen = [], ...gemeinsam } = kontext;
   return {
+    ...gemeinsam,
+    kostenstellen,
     kind,
     initial,
-    contacts,
-    seller,
-    sellerIssues,
-    letterIssues,
-    issues,
-    numberCounters,
-    numberFormat,
-    numberRunning,
-    numberPerCustomer,
+    seller: company,
     lastFinalized,
-    corrects,
-    bundesland,
-    kleinunternehmer,
-    kleinunternehmerStand,
-    replaces,
-    articles,
-    textBlocks,
-    units,
     abschlaege,
     quotes,
-    tageskurs,
+    planTemplates: kind === "angebot" ? planTemplates : [],
+    companySkonto: kind === "angebot" ? [] : companySkonto,
+    tageskurs: kind !== "angebot" && !!entwurf && tageskurs,
+    issues: entwurf?.issues ?? [],
+    corrects: entwurf?.corrects ?? null,
+    replaces: entwurf?.replaces ?? null,
+    correctionBasis: entwurf?.correctionBasis ?? null,
     rateInfo,
-    companySkonto,
     attachments,
-    planTemplates,
-    mandates,
-    contactPersons,
-    bankverbindungen,
-    standardIban,
     keptDeductions,
-    correctionBasis,
   };
 }
 
 /** Kunde, Daten, Format, Texte und Bezüge; dazu die Dialoge „Neuer Kunde“ und „Neuer Artikel“ */
-function useKopfFelder(initial: InvoiceEditorProps["initial"], contacts: InvoiceEditorProps["contacts"]) {
+function useKopfFelder(initial: InvoiceEditorProps["initial"], contacts: ContactOption[]) {
   const [contactId, setContactId] = useState(initial.contactId ?? "");
   const [contactPersonId, setContactPersonId] = useState(initial.contactPersonId ?? "");
   /** Zahlungskonto (#1887); leer = Standard aus den Firmendaten */
@@ -310,6 +262,10 @@ function useSteuerFelder(initial: InvoiceEditorProps["initial"]) {
 /** Positionen, Skonto, Zahlungsweg, Rabatt und Zahlungsplan */
 function useZahlungFelder(initial: InvoiceEditorProps["initial"]) {
   const [lines, setLines] = useState<LineState[]>(() => initial.lines.map(toLineState));
+  const [kostenvorgabe, setKostenvorgabe] = useState({
+    defaultKost1Id: initial.defaultKost1Id ?? null,
+    defaultKost2Id: initial.defaultKost2Id ?? null,
+  });
   const [skontoRows, setSkontoRows] = useState(() => toSkontoRows(initial.skonto ?? []));
   const [paymentMethod, setPaymentMethod] = useState<InvoicePaymentMethod>(initial.paymentMethod ?? "ueberweisung");
   const [paidVia, setPaidVia] = useState(initial.paidVia ?? "");
@@ -321,6 +277,8 @@ function useZahlungFelder(initial: InvoiceEditorProps["initial"]) {
   return {
     lines,
     setLines,
+    kostenvorgabe,
+    setKostenvorgabe,
     skontoRows,
     setSkontoRows,
     paymentMethod,

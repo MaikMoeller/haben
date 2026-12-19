@@ -13,6 +13,7 @@ import {
   SETUP_CODE,
   zahlungsdienstleisterKonto,
   zahlungsdienstleisterKontoSchritt,
+  umzugSchritt,
 } from "./einrichtung.ts";
 import { gehe, warteAufSeite } from "./warten.ts";
 
@@ -232,6 +233,8 @@ test("Bankabgleich: gegenläufige Umsätze verrechnen ohne Buchung, Aufheben fra
   await panel.getByRole("button", { name: "Mit Gegenumsatz verrechnen" }).click();
   const form = panel.getByRole("form", { name: "Mit Gegenumsatz verrechnen" });
   await expect(form.getByLabel("Gegenumsatz")).toContainText("−1,00 €");
+  // Die Hauptaktion steht zuletzt (#394)
+  await expect(form.locator(".actions > .btn")).toHaveText(["Abbrechen", "Verrechnen"]);
   // Ohne Notiz verrechnet der Knopf nicht, sondern sagt am Feld, was fehlt (DESIGN.md, Gesperrte Knöpfe)
   await form.getByRole("button", { name: "Verrechnen" }).click();
   await expect(form.getByLabel("Notiz")).toBeFocused();
@@ -370,6 +373,59 @@ test("Bankabgleich: ein fremdes Konto ausschließen fragt nach, blendet es aus u
   await expect(page.getByText("Rechnung 2026-17").first()).toBeVisible();
 });
 
+test("Einstellungen › Bank: ein aufgelöstes Konto stilllegen und wieder aufnehmen; mit offenem Umsatz geht es nicht (#2899)", async () => {
+  const OFFEN = "DE12 1203 0000 1234 5678 90";
+  // Ein Konto ohne Umsätze, wie nach dem letzten zugeordneten Umsatz: nichts mehr offen
+  await sql.begin(async (tx) => {
+    await tx`select set_config('haben.actor', 'e2e', true)`;
+    await tx`insert into bank_accounts (name, iban) values ('Zweitkonto alt', 'DE02120300000000202051')`;
+  });
+  await go("/einstellungen?bereich=bank");
+  const konten = page.getByRole("region", { name: "Banken", exact: true }).locator("tbody tr");
+  await expect(konten).toHaveCount(3);
+  const stilllegen = async (text: string) => {
+    await konten
+      .filter({ hasText: text })
+      .getByRole("button", { name: /^Weitere Aktionen für / })
+      .click();
+    await page.getByRole("menuitem", { name: "Konto stilllegen …" }).click();
+  };
+  const dialog = page.getByRole("dialog", { name: "Konto stilllegen", exact: true });
+
+  // Das Konto aus dem Test davor hat einen offenen Umsatz: statt des Dialogs steht der Grund da
+  await stilllegen(`${OFFEN.slice(0, 4)} …${OFFEN.replace(/\s/g, "").slice(-4)}`);
+  await expect(page.getByText("1 Umsatz dieses Kontos ist noch offen.", { exact: false })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+
+  // Abbrechen ändert nichts, bestätigen nimmt das Konto aus den laufenden
+  await stilllegen("Zweitkonto alt");
+  await expect(dialog).toContainText("Gelöscht wird nichts");
+  await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
+  await expect(konten).toHaveCount(3);
+  await stilllegen("Zweitkonto alt");
+  await dialog.getByRole("button", { name: "Konto stilllegen", exact: true }).click();
+  await expect(konten).toHaveCount(2);
+  const liste = page.getByRole("region", { name: "Stillgelegte Konten" });
+  await liste.getByRole("button", { name: "Stillgelegte Konten", exact: true }).click();
+  await expect(liste).toContainText("Zweitkonto alt");
+  await expect(liste).toContainText("stillgelegt seit");
+
+  // Auf der Bankseite bleibt es als Karte wählbar, ohne Status
+  await go("/bank");
+  await expect(page.getByRole("link", { name: /Zweitkonto alt/ }).first()).toContainText("Stillgelegt seit");
+
+  await go("/einstellungen?bereich=bank");
+  await liste.getByRole("button", { name: "Stillgelegte Konten", exact: true }).click();
+  await liste.getByRole("button", { name: "Zweitkonto alt wieder aufnehmen" }).click();
+  await expect(konten).toHaveCount(3);
+  await expect(liste).toHaveCount(0);
+  // Die Tests danach zählen die Konten: das leere Konto wieder entfernen
+  await sql.begin(async (tx) => {
+    await tx`select set_config('haben.actor', 'e2e', true)`;
+    await tx`delete from bank_accounts where iban = 'DE02120300000000202051'`;
+  });
+});
+
 test("Schnellsuche: „Alle anzeigen“ bei Bankumsätzen öffnet die Umsätze aller Konten (#617)", async () => {
   await go("/");
   await page.keyboard.press("Control+k");
@@ -452,30 +508,6 @@ test("Passkey entfernen fragt nach", async () => {
   await bestaetigen(page, "Entfernen");
   await expect(page.getByText("Passkey entfernt.")).toBeVisible();
   await expect(karte.getByText("Laptop")).toHaveCount(0);
-});
-
-test("Bankabgleich: Formular Verrechnen hat die Hauptaktion zuletzt (#394)", async () => {
-  await go("/bank");
-  await page.locator('input[type=file][aria-label="Kontoauszugsdateien"]').setInputFiles([
-    {
-      name: "zweitpruefung.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(
-        auszug([
-          ["PAYPAL *EBAY DE", "Zweitpruefung", "-2,00"],
-          ["PAYPAL *EBAY DE", "Rueckbuchung Zweitpruefung", "2,00"],
-        ]),
-      ),
-    },
-  ]);
-  await expect(page.getByText(/2 neue Umsätze/)).toBeVisible({ timeout: 30_000 });
-  await go("/bank");
-  await page.getByRole("link", { name: /Rueckbuchung Zweitpruefung/ }).click();
-  await warteAufSeite(page);
-  const panel = page.getByRole("complementary", { name: "Zuordnung" });
-  await panel.getByRole("button", { name: "Mit Gegenumsatz verrechnen" }).click();
-  const form = panel.getByRole("form", { name: "Mit Gegenumsatz verrechnen" });
-  await expect(form.locator(".actions > .btn")).toHaveText(["Abbrechen", "Verrechnen"]);
 });
 
 /** Fokus auf das letzte Bedienelement vor der Knopfzeile der Karte: von dort führt Tab auf den ersten Knopf der Zeile */
@@ -647,7 +679,9 @@ test("Umzug: laufenden Abruf abbrechen und Verbindung entfernen fragen nach", as
   const [lauf] = await sql<{ id: string }[]>`insert into lexoffice_imports (source, status, progress)
     values ('lexoffice', 'laeuft', '{"phase":"belege","contacts":0,"contactsLinked":0,"listed":10,"imported":3,"skipped":0,"files":0,"failed":[]}'::jsonb)
     returning id`;
-  await go("/archiv");
+  await go("/einstellungen?bereich=import");
+  await page.getByRole("button", { name: "Import starten" }).click();
+  await umzugSchritt(page, "Kontakte, Rechnungen und Belege abrufen");
 
   const abbruch = page.getByRole("button", { name: "Abbrechen", exact: true });
   await abbruch.click();
@@ -666,7 +700,9 @@ test("Umzug: laufenden Abruf abbrechen und Verbindung entfernen fragen nach", as
   await anfrage;
   await sql`update lexoffice_imports set status = 'abgebrochen', finished_at = now() where id = ${lauf!.id}`;
 
-  await go("/archiv");
+  await go("/einstellungen?bereich=import");
+  await page.getByRole("button", { name: "Import starten" }).click();
+  await umzugSchritt(page, "Verbindung zu Lexware Office");
   const entfernen = page.getByRole("button", { name: "Schlüssel entfernen" });
   await entfernen.click();
   await expect(rueckfrage("API-Schlüssel entfernen?")).toContainText("bleiben erhalten");
@@ -674,7 +710,7 @@ test("Umzug: laufenden Abruf abbrechen und Verbindung entfernen fragen nach", as
   await expect(entfernen).toBeVisible();
 
   await entfernen.click();
-  await bestaetigen(page, "Schlüssel entfernen");
+  await rueckfrage("API-Schlüssel entfernen?").getByRole("button", { name: "Schlüssel entfernen", exact: true }).click();
   await expect(page.getByLabel("API-Schlüssel", { exact: true })).toBeVisible();
   await expect(entfernen).toHaveCount(0);
 });
@@ -684,7 +720,9 @@ test("Umzug: Die Frage eines inzwischen beendeten Abrufs kommt beim nächsten Ab
   const fortschritt = '{"phase":"belege","contacts":0,"contactsLinked":0,"listed":10,"imported":3,"skipped":0,"files":0,"failed":[]}';
   const [lauf] = await sql<{ id: string }[]>`insert into lexoffice_imports (source, status, progress)
     values ('lexoffice', 'laeuft', ${fortschritt}::jsonb) returning id`;
-  await go("/archiv");
+  await go("/einstellungen?bereich=import");
+  await page.getByRole("button", { name: "Import starten" }).click();
+  await umzugSchritt(page, "Kontakte, Rechnungen und Belege abrufen");
 
   await page.getByRole("button", { name: "Abbrechen", exact: true }).click();
   await expect(rueckfrage("Abruf abbrechen?")).toBeVisible();

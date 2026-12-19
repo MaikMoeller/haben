@@ -116,7 +116,7 @@ export function bwaDateiname(z: Zeitraum, endung: "csv" | "pdf", firma: string):
 }
 
 /** Jahr, Monat oder Quartal, wenn der Zeitraum genau eins davon ist, sonst beide Tage */
-function zeitraumImDateinamen(z: Zeitraum): string {
+export function zeitraumImDateinamen(z: Zeitraum): string {
   const [vj, vm, vt] = z.von.split("-").map(Number) as [number, number, number];
   const [bj, bm, bt] = z.bis.split("-").map(Number) as [number, number, number];
   const ganzeMonate = vt === 1 && bt === new Date(Date.UTC(bj, bm, 0)).getUTCDate() && vj === bj;

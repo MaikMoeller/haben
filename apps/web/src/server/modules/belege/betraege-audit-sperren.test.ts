@@ -18,14 +18,14 @@ vi.mock("./extraction.ts", async (importOriginal) => ({
 describe.skipIf(!testDatabaseUrl)("Beleg speichern und eigenes Konto ändern gleichzeitig (Postgres, #1978)", () => {
   let sql: postgres.Sql;
   let andere: postgres.Sql;
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let konten: typeof import("../eigene-konten/index.ts");
   const actor = "test-user";
 
   beforeAll(async () => {
     sql = await setupTestDb();
     andere = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     konten = await import("../eigene-konten/index.ts");
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, versteuerung, kontenrahmen)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', 'ist', 'SKR03')`;

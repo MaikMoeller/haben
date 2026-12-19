@@ -127,7 +127,7 @@ const KONTROLLE_VOR_DEM_FIX: Record<number, [Record<string, number>, number]> = 
 
 describe.skipIf(!testDatabaseUrl)(`EÜR gegen Journal, Zufallsvergleich (Postgres, Seed ${SEED}, ${FAELLE} Fälle)`, () => {
   let sql: postgres.Sql;
-  let documents: typeof import("../belege/documents.ts");
+  let documents: typeof import("../belege/index.ts");
   let bank: typeof import("../bank/index.ts");
   let eigene: typeof import("../eigene-konten/index.ts");
   let journal: typeof import("./euer-journal.ts");
@@ -138,7 +138,7 @@ describe.skipIf(!testDatabaseUrl)(`EÜR gegen Journal, Zufallsvergleich (Postgre
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("../belege/documents.ts");
+    documents = await import("../belege/index.ts");
     bank = await import("../bank/index.ts");
     eigene = await import("../eigene-konten/index.ts");
     journal = await import("./euer-journal.ts");

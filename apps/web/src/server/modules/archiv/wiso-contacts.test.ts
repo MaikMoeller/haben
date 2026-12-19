@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { previewWisoContacts } from "./wiso-contacts.ts";
 
 const extract = vi.hoisted(() => vi.fn());
-vi.mock("../belege/index.ts", () => ({ pdfPageTexts: extract }));
+vi.mock("./wiso-pdf-text.ts", () => ({ wisoPageTexts: extract }));
 const pdf = new TextEncoder().encode("%PDF-1.4");
 
 function readContacts(csv: string) {

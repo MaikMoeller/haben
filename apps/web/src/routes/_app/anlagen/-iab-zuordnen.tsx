@@ -1,4 +1,5 @@
-import { formatEuro, parseEuro } from "@haben/core";
+import { formatEuro, parseEuro, wirtschaftsjahrZu } from "@haben/core";
+import { useRouteContext } from "@tanstack/react-router";
 import { useId, useState, type FormEvent } from "react";
 import { Field } from "../../../components/Field.tsx";
 import { Select } from "../../../components/Select.tsx";
@@ -9,9 +10,12 @@ import type { Anlage, Position } from "./-iab.tsx";
 
 export type Zuordnung = { assetId: string; zuordnung: { iabId: string; hinzurechnung: number; herabsetzung: number; nutzungBestaetigt: true } };
 
-/** Angeschafft in den drei Jahren nach dem Abzugsjahr, ohne Anfangsbestand und im Einzelunternehmen noch ohne gebuchte AfA */
-function passtZurZuordnung(anlage: Anlage, jahr: number, kapitalgesellschaft: boolean): boolean {
-  const anschaffung = Number(anlage.acquisitionDate.slice(0, 4));
+/**
+ * Angeschafft in den drei Wirtschaftsjahren nach dem Abzugsjahr (§ 7g Abs. 3 Satz 1 EStG, #2880), ohne Anfangsbestand und
+ * im Einzelunternehmen noch ohne gebuchte AfA
+ */
+function passtZurZuordnung(anlage: Anlage, jahr: number, kapitalgesellschaft: boolean, beginnMonat: number): boolean {
+  const anschaffung = wirtschaftsjahrZu(anlage.acquisitionDate, { beginnMonat }).jahr;
   return anschaffung > jahr && anschaffung <= jahr + 3 && !anlage.openingDate && (kapitalgesellschaft || !anlage.bookedYears.length);
 }
 
@@ -29,13 +33,14 @@ export function IabZuordnungsformular({
   busy: boolean;
 }) {
   const ids = useId();
+  const { wirtschaftsjahrBeginn } = useRouteContext({ from: "/_app" });
   const [quelle, setQuelle] = useState<string | null>(null);
   const [anlage, setAnlage] = useState<string | null>(null);
   const [hinzurechnung, setHinzurechnung] = useState("");
   const [herabsetzung, setHerabsetzung] = useState("");
   const [nutzung, setNutzung] = useState(false);
   const position = verfuegbar.find((row) => row.id === quelle);
-  const kandidaten = position ? anlagen.filter((a) => passtZurZuordnung(a, position.jahr, kapitalgesellschaft)) : [];
+  const kandidaten = position ? anlagen.filter((a) => passtZurZuordnung(a, position.jahr, kapitalgesellschaft, wirtschaftsjahrBeginn)) : [];
   const hinzu = parseEuro(hinzurechnung);
   const { form, error, check } = useSubmitCheck({
     quelle: position ? null : "Wähle den Investitionsabzugsbetrag.",

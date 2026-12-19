@@ -1,4 +1,4 @@
-import { DEFAULT_INVOICE_NUMBER_FORMAT, DEFAULT_QUOTE_NUMBER_FORMAT, formatDocumentNumber } from "@haben/core";
+import { DEFAULT_INVOICE_NUMBER_FORMAT, DEFAULT_QUOTE_NUMBER_FORMAT, formatDocumentNumber, kalenderjahr } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
@@ -27,7 +27,7 @@ export async function numbering(date: string, kind: NumberKind = "rechnung", con
   assertContactCircle(company, kind, contactId);
   const { running, circle, last } = await db.transaction(async (tx) => {
     const running = await countsRunning(tx, kind);
-    const circle = running ? 0 : Number(date.slice(0, 4));
+    const circle = running ? 0 : kalenderjahr(date);
     return { running, circle, last: await lastNumber(tx, kind, circle, contactId) };
   });
   const [contact] = contactId
@@ -36,7 +36,7 @@ export async function numbering(date: string, kind: NumberKind = "rechnung", con
   return {
     kind,
     date,
-    year: Number(date.slice(0, 4)),
+    year: kalenderjahr(date),
     running,
     circle,
     last,

@@ -3,7 +3,8 @@ import journal from "../../../drizzle/meta/_journal.json";
 
 const latestMigration = journal.entries.at(-1)!.when;
 
-async function readHealth(client: postgres.Sql, signal: AbortSignal): Promise<"pass" | "database" | "migrations"> {
+/** Auch für den Start mit HABEN_MIGRATION=extern (migrate.ts) */
+export async function readHealth(client: postgres.Sql, signal: AbortSignal): Promise<"pass" | "database" | "migrations"> {
   try {
     await client`select 1`.signal(signal);
     // Wie der Drizzle-Migrator: Nur Einträge nach dem zuletzt angewendeten Stand stehen noch aus.

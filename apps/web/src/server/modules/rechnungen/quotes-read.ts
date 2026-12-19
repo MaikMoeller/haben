@@ -13,9 +13,9 @@ import type { Quote } from "./quote-draft-schema.ts";
 
 export type { QuoteListStatus };
 
-export async function findQuoteIdByReference(reference: ExternalReference): Promise<string | undefined> {
+export async function findQuoteIdByReference(reference: ExternalReference, q: Db | Tx = db): Promise<string | undefined> {
   const { quotes } = schema;
-  const [quote] = await db
+  const [quote] = await q
     .select({ id: quotes.id })
     .from(quotes)
     .where(and(eq(quotes.externalSource, reference.externalSource), eq(quotes.externalId, reference.externalId)));

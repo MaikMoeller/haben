@@ -2,14 +2,27 @@ name: Update screenshots
 
 # Nimmt die Bilder in README und Doku (docs/screenshot-*.png, hell und dunkel), Vorschaubild und Hero neu auf und
 # committet, was sich geändert hat: die Ende-zu-Ende-Tests legen die Daten an,
-# e2e/zz-doku-screenshots.spec.ts fotografiert (bun run docs:screenshots). Nach einer Änderung am
-# Aussehen von Hand starten.
+# e2e/zz-doku-screenshots.spec.ts fotografiert (bun run docs:screenshots). Läuft nach jedem erfolgreichen
+# Release, aber nur, wenn sich seit den letzten Bildern etwas geändert hat, das sie zeigen (only-if-changed);
+# sonst endet der Lauf nach Sekunden ohne Commit. Von Hand gestartet macht er immer Bilder.
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+# Hängt eine Verbindung zur npm-Registry, wartete bun install bis zum Neuversuch sechs Minuten (in etwa jedem
+# zehnten Lauf in irgendeinem Job); so nach 30 Sekunden ohne Daten. Gilt nur für Leerlauf, nicht für langsame Downloads
+env:
+  BUN_CONFIG_HTTP_IDLE_TIMEOUT: 30
 
 jobs:
   screenshots:
-    uses: firsttris/workflows/.github/workflows/screenshots.yml@80d01693bfd67ede6a436d544eaded8b8b1124c0 # main
+    # workflow_run geht nach dem Namen, den auch ein Workflow aus einem Fork tragen kann: nie nach einem Pull Request
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.event != 'pull_request_target')
+    uses: firsttris/workflows/.github/workflows/screenshots.yml@4a91e9f4ee6be857a789f09d6a03562d9d8df134 # main
     with:
       lockfile: bun.lock
       bun: true
@@ -18,7 +31,7 @@ jobs:
       install: bun install --frozen-lockfile
       postgres: postgres:19
       # Die Tests leeren nur eine Datenbank, deren Name auf „e2e“ endet. E2E_TEIL=barrierefreiheit-voll startet nur
-      # den Hauptserver mit „ablauf“, „abzug“ und „mit-daten“, wo zz-doku-screenshots liegt (derselbe Teil wie im
+      # den Hauptserver mit „grundbestand“ und „mit-daten“, wo zz-doku-screenshots liegt (derselbe Teil wie im
       # Nachtlauf, e2e/durchlaeufe.ts); alle Durchläufe zusammen sprengen max_connections=100 des
       # Postgres-Dienstes („too many clients already“)
       postgres-db: haben_e2e
@@ -29,6 +42,14 @@ jobs:
         docs/screenshot-*.png
         docs/social-preview.png
         docs/hero-*.png
+      # Was die Bilder zeigt: die App, ihre Testdaten aus den E2E-Tests, die Logik der Pakete, Vorschaubild und Hero
+      only-if-changed: |
+        apps/web/src
+        apps/web/public
+        apps/web/e2e
+        packages
+        scripts/social-preview
+        scripts/hero
       commit-message: Screenshots erneuert
     # Wie in bump.yml: das Ruleset auf main lehnt Pushes mit dem GITHUB_TOKEN ab, der Deploy Key
     # steht auf seiner Bypass-Liste. Der Commit mit den Bildern startet dann die CI auf main.

@@ -17,19 +17,13 @@ function zeile(l: LineState, meldung: (feld: PositionsFeld) => string | undefine
   return renderToStaticMarkup(
     createElement(() =>
       RecurringLineRow({
-        line: l,
-        parsed: parseLine(l, false),
-        nummer: "1",
+        zeile: { line: l, parsed: parseLine(l, false), nummer: "1", meldung, griff: null },
         special: false,
         grossPrices: false,
         amountLabel: "Gesamt netto",
         units: [],
-        meldung,
-        removable,
-        griff: null,
         arbeitskosten: false,
-        update: () => undefined,
-        remove: () => undefined,
+        aktionen: { update: () => undefined, remove: removable ? () => undefined : null },
       }),
     ),
   );

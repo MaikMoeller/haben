@@ -42,7 +42,8 @@ export interface Kontostaende {
 }
 
 export async function kontostaende(heute: string): Promise<Kontostaende> {
-  const accounts = (await listAccounts()).filter((a) => a.purpose !== "privat");
+  // Ein stillgelegtes Konto (#2899) ist aufgelöst: Sein Stand bleibt alt und gehört nicht mehr zum Bestand
+  const accounts = (await listAccounts()).filter((a) => a.purpose !== "privat" && !a.closedOn);
   const konten = accounts.map((a): Kontostand => {
     const datum = a.lastImport?.periodTo ?? null;
     const stand = a.purpose === "zahlungsdienstleister" ? a.providerBalance : bankkontoStand(a);

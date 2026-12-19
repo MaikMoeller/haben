@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useAction } from "../lib/use-action.ts";
 import { formatDate } from "../lib/format.ts";
-import { excludeBankAccount, includeBankAccount } from "../server/functions/bank.ts";
+import { excludeBankAccount, includeBankAccount } from "../server/functions/bank-verbindungen.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 

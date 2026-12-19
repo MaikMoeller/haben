@@ -140,10 +140,12 @@ export function classify(transactions: PayPalTransaction[], window: PayPalWindow
     const eventId = first === undefined || first === tx.eventCode ? tx.id : `${tx.id}/${tx.eventCode || "ohne-code"}`;
     // T0300 ist eine Gutschrift auf dem PayPal-Konto. Wie in der CSV zählt sie bei Guthabenwirkung auch ausstehend.
     const bankgutschrift = tx.eventCode === "T0300" && tx.amount > 0;
+    // T0400 mit negativem Betrag ist die Rücküberweisung einer Erstattung aufs Bankkonto (#2509), in der CSV „Allgemeine Abbuchung“
+    const ausstehendeAuszahlung = tx.eventCode === "T0400" && tx.amount < 0;
     // S abgeschlossen, V nachträglich zurückgebucht: die Zahlung bleibt gebucht, die Rückbuchung ist ein eigenes Ereignis
     if (EINBEHALTUNGEN.has(tx.eventCode)) refuse("Einbehaltung und ihre Rückbuchung (nur eine Reservierung im Guthaben)", true);
     else if (tx.status === "D") refuse("Status D (abgelehnt).", true);
-    else if (tx.status === "P" && !bankgutschrift) refuse("Status P (ausstehend); folgt, sobald PayPal ihn abschließt.");
+    else if (tx.status === "P" && !bankgutschrift && !ausstehendeAuszahlung) refuse("Status P (ausstehend); folgt, sobald PayPal ihn abschließt.");
     else if (tx.status !== "S" && tx.status !== "V" && tx.status !== "P") refuse(`Status ${tx.status || "ohne Angabe"} nicht bekannt.`);
     else if (tx.currency !== "EUR" || (tx.fee !== 0 && tx.feeCurrency !== "EUR"))
       refuse(`Währung ${tx.currency !== "EUR" ? tx.currency : tx.feeCurrency}, Haben übernimmt nur Euro.`, true);

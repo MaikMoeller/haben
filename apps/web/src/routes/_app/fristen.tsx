@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { fristUeberfaellig, tageBis } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -16,7 +17,7 @@ import { menueGruppe } from "../../lib/menue-gruppe.ts";
 
 export const Route = createFileRoute("/_app/fristen")({
   loader: () => getFristen(),
-  head: () => ({ meta: [{ title: "Fristen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Fristen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: FristenPage,
 });
 

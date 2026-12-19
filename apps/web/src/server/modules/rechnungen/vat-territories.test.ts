@@ -1,4 +1,4 @@
-import type { OutgoingTaxDetails, TaxTreatment } from "@haben/core";
+import type { OutgoingTaxDetails, TaxTreatment, VatTerritory } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -37,7 +37,7 @@ describe.skipIf(!testDatabaseUrl)("Sondergebiete: Rechnungen, Angebote und Meldu
       values (1,'Testfirma','Beispielweg 1','93047','Regensburg','firma@example.com','0941 1','198/113/10010','DE136695976','BY',
       'DE89370400440532013000',${kontenrahmen},${versteuerung})`;
   }
-  async function customer(land: string, plz: string, ustId = "") {
+  async function customer(land: string, plz: string, ustId = "", vatTerritory?: VatTerritory) {
     return contacts.createContact(actor, {
       kundennummer: "",
       name: `Beispiel ${land} ${plz}`,
@@ -45,6 +45,7 @@ describe.skipIf(!testDatabaseUrl)("Sondergebiete: Rechnungen, Angebote und Meldu
       plz,
       ort: "Beispielort",
       land,
+      vatTerritory,
       email: "kunde@example.com",
       ustId,
       iban: "",
@@ -69,6 +70,28 @@ describe.skipIf(!testDatabaseUrl)("Sondergebiete: Rechnungen, Angebote und Meldu
     expect(await invoices.finalizeIssues(draft.id)).toEqual([]);
     return invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
   }
+
+  it.each([
+    ["SKR03", "ist"],
+    ["SKR04", "soll"],
+  ] as const)("%s/%s: Festschreiben und Meldungen verwenden ausdrücklich bestätigte Sondergebiete ohne erkannte PLZ", async (kr, mode) => {
+    await configure(kr, mode);
+    const customerWithoutTerritory = await customer("DE", "27499");
+    const draftWithoutTerritory = await invoices.createDraft(actor, input(customerWithoutTerritory.id, "ausfuhr"));
+    expect(await invoices.finalizeIssues(draftWithoutTerritory.id)).toEqual(expect.arrayContaining([expect.stringContaining("außerhalb der EU")]));
+
+    const helgoland = await customer("DE", "27499", "", "helgoland");
+    const exported = await final(helgoland.id, "ausfuhr");
+    expect(exported.buyer).toMatchObject({ vatTerritory: "helgoland", land: "DE", plz: "27499" });
+    expect(exported.xml).toContain("VATEX-EU-G");
+
+    const place = { ...actual, foreignPlace: { country: "IT", vatTerritory: "luganer-see", noForeignVat: true } } satisfies OutgoingTaxDetails;
+    const service = await final(customerWithoutTerritory.id, "drittland", 12_500, place);
+    expect(service.taxDetails).toEqual(place);
+    expect(service.xml).toContain("VATEX-EU-O");
+    expect(await vat.computeVatFigures({ year: 2026, month: 9 })).toMatchObject({ kz43: 10_000, kz45: 12_500 });
+    expect((await vat.zmOverview({ year: 2026, month: 43 })).zeilen).toEqual([]);
+  });
 
   it.each([
     ["SKR03", "ist"],

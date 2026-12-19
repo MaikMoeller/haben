@@ -45,6 +45,8 @@ networks:
 # services:
 #   app:
 #     volumes:
+#       # Eigene Marke: HABEN_BETREIBER_DIR=/etc/haben/betreiber in .env
+#       - ./betreiber:/etc/haben/betreiber:ro
 #       # ERiC von Hand: nach /opt/eric entpacken, ERIC_HOME=/opt/eric in .env
 #       - /opt/eric:/opt/eric:ro
 #       # ELSTER auf arm64: x86_64-Laufzeit aus deploy/eric-x86_64/einrichten.sh, ERIC_WORKER_COMMAND in .env
@@ -63,29 +65,68 @@ networks:
 #       - ~/.ssh:/root/.ssh:ro
 
 # Secrets als Dateien statt in .env (Docker-Secrets, ein Secret-Store auf dem Host): Die Werte stehen dann weder in .env
-# noch in `docker inspect`. In .env bleiben AUTH_SECRET, ENCRYPTION_KEY und RESTIC_PASSWORD leer; DB_PASSWORD und
-# MIGRATION_DATABASE_URL bleiben (docs/installation-konfiguration.md, „Secrets als Dateien“). DATABASE_URL: "" unten
-# ersetzt den Wert aus .env.
-# database-url enthält den App-Zugang (postgres://haben_app:<Passwort>@db:5432/haben). Die App läuft als UID 1000 und
-# muss ihre Dateien lesen können. Mit eigenem Proxy oder den Blöcken oben gehören die Dienste unter das vorhandene
-# services:, nicht in ein zweites.
+# noch in `docker inspect`. In .env bleiben DB_PASSWORD, DATABASE_URL, MIGRATION_DATABASE_URL, AUTH_SECRET,
+# ENCRYPTION_KEY und RESTIC_PASSWORD leer oder fehlen (docs/installation-konfiguration.md, „Secrets als Dateien“).
+# Mit verschlüsselten Belegdateien ebenso STORAGE_ENCRYPTION_KEY: ein Secret storage-key, bei app und backup
+# STORAGE_ENCRYPTION_KEY_FILE: /run/secrets/storage-key.
+# - database-url: App-Zugang, postgres://haben_app:<Passwort>@db:5432/haben
+# - migration-database-url: Eigentümer, postgres://haben:<db-password>@db:5432/haben. Nur der Dienst migrate bekommt
+#   sie; er migriert vor der App und beendet sich, die App startet danach mit HABEN_MIGRATION=extern.
+# - db-password: nur das Passwort des Eigentümers; pgpass dasselbe als Zeile *:*:*:haben:<db-password>, chmod 600
+#   (libpq liest die Datei sonst nicht).
+# App und migrate laufen als UID 1000 und müssen ihre Dateien lesen können (chown 1000, chmod 600); Datenbank und
+# Backup lesen als root. Mit eigenem Proxy
+# oder den Blöcken oben gehören die Dienste unter das vorhandene services:, nicht in ein zweites.
 #
 # secrets:
 #   database-url: { file: ./secrets/database-url }
+#   migration-database-url: { file: ./secrets/migration-database-url }
+#   db-password: { file: ./secrets/db-password }
+#   pgpass: { file: ./secrets/pgpass }
 #   auth-secret: { file: ./secrets/auth-secret }
 #   encryption-key: { file: ./secrets/encryption-key }
 #   restic-password: { file: ./secrets/restic-password }
 #
 # services:
+#   db:
+#     secrets: [db-password]
+#     environment:
+#       POSTGRES_PASSWORD_FILE: /run/secrets/db-password
+#   migrate:
+#     # Dasselbe Image wie app; ein fester Tag oder ein eigener Build gehört an beide
+#     image: tristanteu/haben:latest
+#     command: migrate
+#     restart: "no"
+#     depends_on:
+#       db:
+#         condition: service_healthy
+#     read_only: true
+#     tmpfs:
+#       - /tmp
+#     cap_drop: [ALL]
+#     security_opt:
+#       - no-new-privileges:true
+#     healthcheck:
+#       disable: true
+#     secrets: [database-url, migration-database-url]
+#     environment:
+#       DATABASE_URL_FILE: /run/secrets/database-url
+#       MIGRATION_DATABASE_URL_FILE: /run/secrets/migration-database-url
 #   app:
+#     depends_on:
+#       migrate:
+#         condition: service_completed_successfully
 #     secrets: [database-url, auth-secret, encryption-key]
 #     environment:
+#       HABEN_MIGRATION: extern
 #       DATABASE_URL: ""
+#       MIGRATION_DATABASE_URL: ""
 #       DATABASE_URL_FILE: /run/secrets/database-url
 #       BETTER_AUTH_SECRET_FILE: /run/secrets/auth-secret
 #       HABEN_ENCRYPTION_KEY_FILE: /run/secrets/encryption-key
 #   backup: &backup-secrets
-#     secrets: [restic-password]
+#     secrets: [pgpass, restic-password]
 #     environment:
+#       PGPASSFILE: /run/secrets/pgpass
 #       RESTIC_PASSWORD_FILE: /run/secrets/restic-password
 #   restore: *backup-secrets

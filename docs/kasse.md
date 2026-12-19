@@ -27,7 +27,7 @@ Bei Abhebung und Einzahlung ordnest du den Umsatz auf dem Bankkonto im [Bankabgl
 
 ## Rechnung bar bezahlt
 
-Bezahlt ein Kunde eine Rechnung bar, wählst du unter **Eintragen** die Art **Rechnung bar bezahlt**, dann die Rechnung, das Datum und den Betrag. Zur Auswahl stehen festgeschriebene Rechnungen in Euro mit offenem Betrag; der Betrag ist mit dem offenen vorbelegt. Auf der Seite einer offenen Rechnung führt **Barzahlung in der Kasse erfassen** unter **Zahlungen** direkt hierher, mit der Rechnung schon gewählt.
+Bezahlt ein Kunde eine Rechnung bar, wählst du unter **Eintragen** die Art **Rechnung bar bezahlt**, dann die Rechnung, das Datum und den Betrag. Zur Auswahl stehen festgeschriebene Rechnungen in Euro mit offenem Betrag; der Betrag ist mit dem offenen vorbelegt. Auf der Seite einer offenen Rechnung führt **Barzahlung in der Kasse erfassen** unter **Zahlungen** direkt hierher, mit der Rechnung schon gewählt, solange die Kasse [eingeblendet](einrichtung.md#bereiche-ausblenden) ist.
 
 - **Gebucht wie eine Zahlung im Bankabgleich**, nur Kasse statt Bank: Kasse an Forderungen. Bei **Ist-Versteuerung** wird die Umsatzsteuer mit der Bareinnahme fällig und steht in der Voranmeldung des Monats, in dem du das Geld bekommen hast (§ 13 Abs. 1 Nr. 1 Buchst. b UStG); bei einer Teilzahlung anteilig je Steuersatz wie im [Bankabgleich](bank.md). Bei **Soll-Versteuerung** ist die Steuer schon mit der Rechnung angemeldet. In der [Anlage EÜR](jahreserklaerung.md) zählt die Bareinnahme am Tag der Bareinnahme.
 - **Teilzahlung:** Ein kleinerer Betrag lässt den Rest offen; die Rechnung ist dann teilbezahlt und bleibt in den [offenen Posten](auswertungen.md), im [Mahnwesen](rechnungen-zahlung.md#mahnwesen) und im Bankabgleich mit dem Rest. Gibt der Kunde mehr als offen, teilt Haben auf (siehe **Aufteilen**).
@@ -63,22 +63,38 @@ Verkaufst du bar an Privatkunden, etwa am Marktstand, brauchst du keine Rechnung
 ## Regeln
 
 - Jede Zeile wird sofort gebucht und festgeschrieben. Ändern oder Löschen geht nicht (GoBD), auch nicht in der Datenbank.
-- Eine falsche Zeile hebst du mit **Stornieren** auf: Haben schreibt eine Gegenzeile mit neuer Nummer und heutigem Datum und bucht gegen. Danach trägst du sie richtig neu ein. Bar bezahlte Belege sind gebucht und lassen sich hier nicht stornieren; das geht am Beleg selbst mit **Beleg stornieren**, dann schreibt Haben die Gegenzeile ins Kassenbuch (siehe [Belege](belege.md#stornieren-und-neu-erfassen)).
-- Der Kassenbestand darf an keinem Tag negativ sein. Würde eine Zeile ihn ins Minus bringen, auch an einem späteren Tag, lehnt Haben sie mit dem Datum ab. Trage dann zuerst die Einlage oder Abhebung ein.
+- Eine falsche Zeile hebst du mit **Stornieren** auf: Haben schreibt eine Gegenzeile mit neuer Nummer und heutigem Datum und bucht auf denselben Konten gegen (nach einem Wechsel des Kontenrahmens auf den entsprechenden). Danach trägst du sie richtig neu ein. Bar bezahlte Belege sind gebucht und lassen sich hier nicht stornieren; das geht am Beleg selbst mit **Beleg stornieren**, dann schreibt Haben die Gegenzeile ins Kassenbuch (siehe [Belege](belege.md#stornieren-und-neu-erfassen)).
+- Der Kassenbestand darf an keinem Tag negativ sein. Würde eine Zeile ihn ins Minus bringen, auch an einem späteren Tag, lehnt Haben sie mit dem Datum ab. Dann fehlt eine frühere Bewegung, etwa eine Einlage oder Abhebung. Trage sie zuerst ein.
 - Datum in der Zukunft ist nicht möglich.
 - „Übernommene Kassenbewegungen“ aus dem [JSON-Eingang für Umzüge](belegimport.md) lassen sich hier nicht einzeln stornieren; eine Korrektur stimmst du mit dem übernommenen Originaljournal ab.
 
 Bucht die [Eröffnung aus dem DATEV-Stapel](umzug.md#eröffnung-aus-dem-datev-stapel-gmbh-und-ug) (GmbH, UG) einen Kassenbestand, ist er der Anfangsbestand im Kassenbuch; erfasse ihn nicht zusätzlich als Einlage.
 
-Zähle die Kasse regelmäßig und vergleiche mit **Bestand heute**. Weicht etwas ab, klärst du es mit einer Einlage oder Entnahme samt Text.
+## Kasse zählen
+
+Zähle die Kasse regelmäßig und vergleiche mit **Bestand heute**. Weicht etwas ab:
+
+1. Buche zuerst die bar bezahlten Belege, auf die Haben unter dem Bestand hinweist. Erst mit dem Buchen stehen sie im Kassenbuch. Ein Beleg in Fremdwährung kommt dazu, sobald der Umrechnungskurs da ist.
+2. Suche die Ursache und trage eine fehlende Bewegung mit ihrem tatsächlichen Datum nach.
+3. Bleibt eine Differenz, halte sie schriftlich fest und kläre mit der Steuerberatung, wie sie gebucht wird. Buche sie nicht als Einlage oder Entnahme, das verdeckt den Fehlbetrag oder Überschuss.
+
+Wie oft du zählst und wer die Kasse führt, gehört in die [Verfahrensdokumentation](verfahrensdokumentation.md#angaben-zum-betrieb).
 
 ## Auswertungen
 
 - In der [Anlage EÜR](jahreserklaerung.md) zählt ein bar bezahlter Beleg am Belegdatum, eine bar bezahlte Rechnung und eine Bareinnahme ohne Rechnung am Tag der Bareinnahme. Einlagen, Entnahmen und Geldtransit sind keine Einnahmen oder Ausgaben.
-- **CSV herunterladen** liefert das Kassenbuch des gewählten Jahres mit Anfangsbestand, bei Bareinnahmen mit der Rechnungsnummer in der Spalte „Rechnung“. Im [Jahresarchiv](auswertungen.md) liegt es unter `kasse/kassenbuch.csv`. Im DATEV-Export trägt die Buchung einer Bareinnahme die Rechnungsnummer als Belegfeld.
+- **Zeitraum:** Oben auf der Seite wählst du das ganze Jahr, ein Quartal oder einen Monat. Liste, Summen und Downloads gelten für diesen Zeitraum. Der Endbestand eines Monats ist der Anfangsbestand des nächsten. Nur eine Eröffnung zum 1. Januar kann den Bestand zum Jahreswechsel ändern.
+- **PDF** ist der Bericht zum Ablegen oder für die Steuerberatung: Anfangsbestand, Summe der Einnahmen und Ausgaben, Endbestand, alle Zeilen und die Summen je Art. Vor dem Ende des Zeitraums trägt er den Vermerk „Vorläufig“.
+- **CSV** enthält dieselben Zeilen für eine Tabelle.
+- **Erfasst am** (in der CSV „Erfasst“) nennt den Tag, an dem die Zeile eingetragen und festgeschrieben wurde, bei übernommenen Kassenbewegungen den Tag der Übernahme. PDF und CSV zeigen ihn immer, die Liste nur, wenn er vom Datum abweicht. Kasseneinnahmen und Kassenausgaben sind täglich festzuhalten (§ 146 Abs. 1 Satz 2 AO), ein späterer Eintrag bleibt so erkennbar ([GoBD](https://www.lfst.bayern.de/fileadmin/RESSOURCEN/INFORMATIONEN/Steuerinfos/Weitere_Themen/Aussenpruefung/2019-11-28-GoBD-1.pdf), Rz. 85).
+- **Umsatzsteuer** steht in beiden Dateien so, wie sie im Betrag der Zeile enthalten ist, im PDF je Steuersatz. Bei einem Beleg sagt sie nicht, ob du sie als Vorsteuer abziehen kannst. Steuer nach § 13b UStG oder aus einem Erwerb ist nicht enthalten, weil du sie nicht an den Lieferanten zahlst.
+- **Gegenkonto** steht in beiden Dateien so, wie es im Journal gebucht ist. Steuerkonten fehlen dort, ihr Betrag steht unter Umsatzsteuer. Bei übernommenen Kassenbewegungen und beim Bescheid über Einfuhrumsatzsteuer ist es umgekehrt: Das Steuerkonto steht beim Gegenkonto, und Umsatzsteuer bleibt leer. Bareinnahmen auf Rechnungen nennen das Sammelkonto der Forderungen, auch wenn der DATEV-Export [Personenkonten](exporte.md#personenkonten) einsetzt. Das Konto der Kasse steht im Kopf des PDF.
+- Im [Jahresarchiv](exporte.md#jahresexport) liegen `kasse/kassenbuch.csv` und `kasse/kassenbuch.pdf`.
+- Im DATEV-Export trägt die Buchung einer Bareinnahme die Rechnungsnummer als Belegfeld.
 
 ## Grenzen
 
 - Bareinnahmen auf Rechnungen nur auf Ausgangsrechnungen in Euro, nicht auf Stornorechnungen und nicht in Fremdwährung. Erstattest du einem Kunden nach einem Storno Geld, geht das über die Bank (Zuordnung zur Stornorechnung im [Bankabgleich](bank.md)). Bareinnahmen ohne Rechnung nur in Euro und nur positiv; eine Barauszahlung an Kunden erfasst Haben nicht.
+- Eine Kassendifferenz kann Haben nicht als eigene Art buchen, und manuelle Buchungen auf das Kassenkonto sind gesperrt.
 - Keine Registrierkasse und keine Kassensicherungsverordnung (TSE); Haben ist kein Kassensystem für den Ladenverkauf.
 - Eine Kasse je Unternehmen.

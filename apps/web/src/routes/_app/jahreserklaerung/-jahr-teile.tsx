@@ -1,8 +1,10 @@
 import { formatEuro } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { useAfaBuchen } from "../../../components/AfaBuchen.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { NewTabLink } from "../../../components/NewTabLink.tsx";
+import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { ELSTER_KIND_LABEL } from "../../../lib/elster.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { ScrollTable } from "../../../components/ScrollTable.tsx";
@@ -26,28 +28,45 @@ export const LINK_LABEL = {
 
 /**
  * Die Hinweise eines Teils als Banner. Was die Abgabe sperrt, trägt Warnung (`alert`), für Screenreader mit dem Wort davor;
- * die erste Warnung ist das Ziel des Links aus der Karte daneben (`warnungId`, siehe `sperrgrund`).
+ * die erste Warnung ist das Ziel des Links aus der Karte daneben (`warnungId`, siehe `sperrgrund`). Hat ein Hinweis eine
+ * `aktion` und gibt die Seite dafür einen Knopf, steht der rechts statt des Links (DESIGN.md › Hinweis mit Aktion, #2884).
  */
-export function Issues({ issues, warnungId }: { issues: Issue[]; warnungId: string }) {
+export function Issues({
+  issues,
+  warnungId,
+  aktionen = {},
+}: {
+  issues: Issue[];
+  warnungId: string;
+  aktionen?: Partial<Record<NonNullable<Issue["aktion"]>, ReactNode>>;
+}) {
   const ersteWarnung = issues.find((issue) => issue.tone === "fehler");
   return (
     <>
       {issues.map((issue) => {
         const warnung = issue.tone === "fehler";
         const ziel = issue === ersteWarnung;
+        const knopf = issue.aktion ? aktionen[issue.aktion] : null;
         return (
           <div
             key={issue.text}
             id={ziel ? warnungId : undefined}
             tabIndex={ziel ? -1 : undefined}
-            className={`banner ${warnung ? "" : "banner-info"}`}
+            className={`banner${warnung ? "" : " banner-info"}${knopf ? " banner-aktion" : ""}`}
             role="status"
           >
             <Icon name={warnung ? "alert" : "info"} />
             <span>
               {warnung && <span className="visually-hidden">Warnung: </span>}
-              {issue.text} <IssueLink issue={issue} />
+              {issue.text}
+              {!knopf && (
+                <>
+                  {" "}
+                  <IssueLink issue={issue} />
+                </>
+              )}
             </span>
+            {knopf}
           </div>
         );
       })}
@@ -130,6 +149,13 @@ export function ArbeitszimmerAufstellungLink({ year, vorhanden }: { year: number
 
 export function EuerSection({ data }: { data: Data }) {
   const { euer } = data;
+  // Fehlt nur die AfA des Jahres, lässt sie sich hier buchen (#2884); die Anlage EÜR gibt es nie in GmbH und UG, Privatnutzung also immer
+  const afa = useAfaBuchen(euer.afaBuchen ?? { jahr: data.year, anlagen: 0, summe: 0, fahrzeuge: [], buchbar: false }, { person: true, zuDenAnlagen: true });
+  const afaKnopf = euer.afaBuchen?.buchbar ? (
+    <button type="button" className="btn btn-sm" onClick={afa.oeffnen} disabled={afa.busy}>
+      {afa.titel}
+    </button>
+  ) : null;
   return (
     <section className="grid-main jump-target" id="euer" aria-labelledby="euer-heading">
       <div className="card" style={{ gap: 12 }}>
@@ -139,7 +165,9 @@ export function EuerSection({ data }: { data: Data }) {
           </h2>
           <SentPill teil={euer} />
         </div>
-        <Issues issues={euer.issues} warnungId="euer-warnung" />
+        <NoticeBanner notice={afa.notice} />
+        <Issues issues={euer.issues} warnungId="euer-warnung" aktionen={{ "afa-buchen": afaKnopf }} />
+        {afa.rueckfrage}
         <ErklaerteZeilen form="euer" year={data.year} zeilen={euer.erklaert} vermerkt={euer.submitted !== null} />
         <EuerTabelle data={data} />
         <ArbeitszimmerAufstellungLink year={data.year} vorhanden={data.arbeitszimmerAufstellung} />

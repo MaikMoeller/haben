@@ -157,6 +157,8 @@ describe("kontenkarten", () => {
     // Ein Bankkonto hat den Saldo der Bank, nie „seit“
     expect(karte({ purpose: "geschaeft", providerBalanceSince: "2026-11-19" })).toMatchObject({ saldoSeit: null });
     expect(saldoSeitText("2026-11-19")).toBe("Summe seit 19.11.");
+    // Stillgelegt (#2899): Die leise Zeile nennt den Tag, „Summe seit“ verdrängte ihn sonst
+    expect(karte({ providerBalanceSince: "2026-11-19", closedOn: "2026-11-30" })).toMatchObject({ saldoSeit: null, quelle: "Stillgelegt seit 30.11.2026" });
   });
 
   it("ein Bankkonto ohne Salden im Auszug zeigt Anfangsbestand plus Umsätze (#2735)", () => {
@@ -168,6 +170,22 @@ describe("kontenkarten", () => {
     expect(karte({ providerBalance: 125_010 })).toMatchObject({ saldo: 1248000 });
     expect(bankkontoStand({ lastImport: ohneSalden, providerBalance: 125_010 })).toBe(125_010);
     expect(bankkontoStand({ lastImport: null, providerBalance: null })).toBeNull();
+  });
+
+  it("ein stillgelegtes Konto steht zuletzt in seiner Gruppe, ohne Status und Verbindung, mit dem Tag (#2899)", () => {
+    const alt = konto({ id: "alt", closedOn: "2026-09-30", lastImport: { format: "dkb-csv", createdAt: "2026-10-01T05:00:00Z", closingBalance: 0 } });
+    const { karten, alle } = kontenkarten({
+      accounts: [alt, accounts[1]!],
+      // Die Zustimmung des alten Kontos ist abgelaufen und sein Abruf fehlgeschlagen: Beides meldet die Karte nicht mehr
+      zugaenge: [
+        { bankAccountId: "alt", art: "enablebanking" as const, verbindungId: "v-alt", weg: "Abruf", lastSyncAt: null, fehler: "abgelehnt", abgelaufen: true },
+      ],
+      konflikte: [],
+      jetzt,
+    });
+    expect(karten.map((k) => k.id)).toEqual(["giro", "alt"]);
+    expect(karten[1]).toMatchObject({ quelle: "Stillgelegt seit 30.09.2026", status: null, zugang: null, fehler: null, saldo: 0 });
+    expect(alle.mitStatus).toBe(0);
   });
 
   it("ein Konto ohne Zugang hat weder Verbindung noch Fehler", () => {

@@ -20,7 +20,16 @@ export interface ElsterSetup {
 
 export function CertificateStatus({ certificate }: { certificate: ElsterSetup["certificate"] }) {
   return (
-    <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 14px", background: "var(--ground)", borderRadius: 10 }}>
+    <div
+      style={{
+        display: "flex",
+        gap: 12,
+        alignItems: "center",
+        padding: "12px 14px",
+        background: "var(--ground)",
+        borderRadius: "calc(var(--card-radius) * 5 / 6)",
+      }}
+    >
       <Icon name={certificate ? "check" : "alert"} />
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <span style={{ fontWeight: 500 }}>{certificate ? "Zertifikat hinterlegt" : "Kein Zertifikat hinterlegt"}</span>
@@ -93,6 +102,17 @@ export function sendeStand(setup: ElsterSetup): SendeStand {
   return setup.certificate ? "bereit" : "ohne-zertifikat";
 }
 
+export type SendeBestaetigung = {
+  /** Frage im Bestätigungsdialog vor der Echtübermittlung, mit dem Objekt */
+  titel: string;
+  /** Die Folgen, bei ELSTER samt dem Hinweis auf die verbindliche Übermittlung */
+  text: string;
+  knopf?: string;
+  gefahr?: boolean;
+  /** Was gesendet wird: Steuerart oder Meldung, Zeitraum, Zahllast, soweit es sie gibt */
+  fakten?: readonly ConfirmFact[];
+};
+
 interface ElsterSubmitProps {
   setup: ElsterSetup;
   title: string;
@@ -101,14 +121,7 @@ interface ElsterSubmitProps {
   busy: boolean;
   notice?: Notice;
   lockedHint?: string;
-  /** Frage im Bestätigungsdialog vor der Echtübermittlung, mit dem Objekt */
-  confirmTitle: string;
-  /** Die Folgen, bei ELSTER samt dem Hinweis auf die verbindliche Übermittlung */
-  confirmText: string;
-  confirmLabel?: string;
-  confirmDanger?: boolean;
-  /** Was gesendet wird: Steuerart oder Meldung, Zeitraum, Zahllast, soweit es sie gibt */
-  confirmFacts?: readonly ConfirmFact[];
+  bestaetigung: SendeBestaetigung;
   footer: ReactNode;
   /**
    * Prüft Angaben außerhalb des Kastens beim Druck auf „Nur prüfen“ oder „Senden“, statt `ready` zu sperren (DESIGN.md,
@@ -132,7 +145,7 @@ export function ElsterSubmit(props: ElsterSubmitProps) {
   const stand = sendeStand(props.setup);
   if (stand === "ohne-eric") return <OhneEric {...props} />;
   if (stand === "ohne-hersteller-id") return <OhneHerstellerId title={props.title} notice={props.notice ?? null} />;
-  return <SendeFormular {...props} nurPruefen={stand === "ohne-zertifikat"} />;
+  return <SendeFormular {...props} stand={stand} />;
 }
 
 const EINSTELLUNGEN_ELSTER = { to: "/einstellungen", search: { bereich: "elster" } } as const;
@@ -147,7 +160,7 @@ function OhneEric(props: ElsterSubmitProps) {
   return (
     <div className="stack elster-zu">
       <EinklappAbschnitt id={id} titel="Über ERiC senden" kurz="nicht eingerichtet" name={`Über ERiC senden: ${props.title}`} offen={offen} onOffen={onOffen}>
-        <SendeFormular {...props} className="stack" eingeklappt nurPruefen={false} />
+        <SendeFormular {...props} className="stack" stand="ohne-eric" />
       </EinklappAbschnitt>
       {/* Die Meldung kann von einer anderen Aktion der Seite kommen (Storno der Ausschüttung) und darf zugeklappt nicht verschwinden */}
       {!offen && <NoticeBanner notice={props.notice ?? null} />}
@@ -189,22 +202,14 @@ function SendeFormular({
   busy,
   notice = null,
   lockedHint,
-  confirmTitle,
-  confirmText,
-  confirmLabel = "Verbindlich senden",
-  confirmDanger = false,
-  confirmFacts,
+  bestaetigung: { titel, text, knopf = "Verbindlich senden", gefahr = false, fakten },
   footer,
   pruefen,
   onSubmit,
-  nurPruefen,
-  eingeklappt = false,
-}: ElsterSubmitProps & {
-  /** Ohne Zertifikat: nur „Nur prüfen“, statt PIN, Test-Schalter und Sendeknopf ein Satz mit Link zum Hochladen */
-  nurPruefen: boolean;
-  /** Im zugeklappten Abschnitt ohne ERiC: Dessen Überschrift steht schon da, der Titel benennt nur das Formular */
-  eingeklappt?: boolean;
-}) {
+  stand,
+}: Omit<ElsterSubmitProps, "aufgeklappt"> & { stand: Exclude<SendeStand, "ohne-hersteller-id"> }) {
+  const nurPruefen = stand === "ohne-zertifikat";
+  const eingeklappt = stand === "ohne-eric";
   const headingId = useId();
   const [pin, setPin] = useState("");
   const [testOnly, setTestOnly] = useState(true);
@@ -248,14 +253,14 @@ function SendeFormular({
           <TestOnlyToggle setup={setup} testOnly={testOnly} lockedHint={lockedHint} onChange={setTestOnly} />
           <ConfirmDialog
             open={confirming}
-            title={confirmTitle}
-            confirmLabel={confirmLabel}
-            danger={confirmDanger}
-            facts={confirmFacts}
+            title={titel}
+            confirmLabel={knopf}
+            danger={gefahr}
+            facts={fakten}
             onConfirm={() => void transmit()}
             onClose={() => setConfirming(false)}
           >
-            <p>{confirmText}</p>
+            <p>{text}</p>
           </ConfirmDialog>
         </>
       )}

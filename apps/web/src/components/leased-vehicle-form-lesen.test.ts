@@ -17,6 +17,13 @@ const wagen: LeasedVehicleValues = {
 const neu = (patch: Partial<ReturnType<typeof leasedVehicleState>>) => ({ ...leasedVehicleState(null), ...patch });
 
 describe("readLeasedVehicle", () => {
+  it("schlägt bei Leasing nur 2019 die Hälfte vor und überschreibt einen gewählten Satz nicht", () => {
+    const auto = neu({ leaseStart: "2019-01-01", leaseEnd: "2019-12-31", listPrice: "60.000,00", drive: "elektro" });
+    expect(readLeasedVehicle(auto).suggestion).toBe(50);
+    expect(readLeasedVehicle({ ...auto, openingDate: "2020-01-01", leaseEnd: "" }).suggestion).toBe(25);
+    expect(readLeasedVehicle({ ...auto, rate: 25, rateTouched: true }).rate).toBe(25);
+  });
+
   it("gibt die gespeicherten Werte unverändert zurück, auch einen Satz abseits des Vorschlags", () => {
     const gespeichert = { ...wagen, rate: 100 as const, openingDate: "2026-01-01", leaseEnd: "2026-06-30", note: "R-AB 123" };
     const { values, errors, suggestion } = readLeasedVehicle(leasedVehicleState(gespeichert));

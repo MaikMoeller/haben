@@ -151,6 +151,8 @@ describe.skipIf(!testDatabaseUrl)("Etsy-Zahlungsverlauf (Postgres)", () => {
     const [row] = await sql`select ciphertext::text as c from etsy_connections`;
     expect(row!.c).not.toContain("geheim");
     expect(await etsy.etsyConnected()).toBe(false);
+    // Ohne gewählten Shop gibt es für die Kontokarte keinen Zugang (#3138)
+    expect(await etsy.etsyAbrufStand()).toBeNull();
   });
 
   it("speichert den Rhythmus des automatischen Abrufs und lehnt unbekannte Werte ab", async () => {
@@ -198,11 +200,21 @@ describe.skipIf(!testDatabaseUrl)("Etsy-Zahlungsverlauf (Postgres)", () => {
     // Verkauf mit dem Betrag der Rechnung: 24,95 € brutto ohne die 1,45 € Sales Tax, die Etsy abführt
     expect(summe(`Verkauf · Etsy Bestellung ${BESTELLUNG_2} · Sales Tax 1,45 € von Etsy abgeführt`)).toBe(2350);
     expect(summe("Auszahlung · Etsy 2023-06-20")).toBe(-3490);
+    const [lauf] = await sql`select anbieter, verbindung_name, ausloeser, ergebnis, neue_umsaetze from abruf_laeufe order by id desc limit 1`;
+    expect(lauf).toEqual({
+      anbieter: "etsy",
+      verbindung_name: "Etsy",
+      ausloeser: "hand",
+      ergebnis: "ok",
+      neue_umsaetze: 7,
+    });
   });
 
   it("legt beim zweiten Abruf nichts doppelt an und zieht den Startpunkt nach", async () => {
     const result = await etsy.syncEtsy(actor, HEUTE);
     expect(result.added).toBe(0);
+    const [lauf] = await sql`select ergebnis, neue_umsaetze from abruf_laeufe order by id desc limit 1`;
+    expect(lauf).toEqual({ ergebnis: "nichts_neu", neue_umsaetze: 0 });
     const [anzahl] = await sql`select count(*)::int as n from bank_transactions`;
     expect(anzahl!.n).toBe(7);
     // Der nächste Abruf beginnt drei Tage vor der jüngsten Zeile (03.07. minus drei Tage)
@@ -303,6 +315,9 @@ describe.skipIf(!testDatabaseUrl)("Etsy-Zahlungsverlauf (Postgres)", () => {
     imAbruf = [{ ...verlauf[7]!, amount: -3500 }];
     try {
       expect((await etsy.syncEtsy(actor, new Date("2023-07-09T10:00:00Z"))).error).toMatch(/Konflikt/);
+      // Der Abruf lief, nur der Konflikt hielt ihn an: teilweise, nicht fehlgeschlagen (#2874)
+      const [lauf] = await sql`select ergebnis from abruf_laeufe order by id desc limit 1`;
+      expect(lauf).toEqual({ ergebnis: "teilweise" });
       const { konflikte } = await etsy.etsySummary();
       expect(konflikte).toMatchObject([{ sourceEventId: "8", previous: { amount: -3490 }, delivered: { amount: -3500 } }]);
 
@@ -329,8 +344,34 @@ describe.skipIf(!testDatabaseUrl)("Etsy-Zahlungsverlauf (Postgres)", () => {
     }
   });
 
+  it("liefert der Kontokarte Rhythmus und Stand des Abrufs, ohne Zugangsdaten, und nach dem Trennen nichts (#3138)", async () => {
+    expect(await etsy.etsyConnected()).toBe(true);
+    const stand = await etsy.etsyAbrufStand();
+    expect(stand).toMatchObject({ rhythmus: "taeglich", lastSyncAt: expect.any(Date) });
+    expect(Object.keys(stand ?? {}).sort()).toEqual(["lastError", "lastSyncAt", "rhythmus"]);
+    await sql`update etsy_connections set last_error = 'Abruf fehlgeschlagen: x'`;
+    expect(await etsy.etsyAbrufStand()).toMatchObject({ lastError: "Abruf fehlgeschlagen: x" });
+    await sql`update etsy_connections set last_error = null`;
+  });
+
+  it("lässt den automatischen Abruf aus, solange das Etsy-Konto stillgelegt ist (#2899)", async () => {
+    const [stand] = await sql`select last_sync_at as zuletzt from etsy_connections`;
+    const faellig = new Date(new Date(stand!.zuletzt).getTime() + 3 * 86_400_000);
+    const bisher = imAbruf;
+    imAbruf = [];
+    try {
+      await sql`update bank_accounts set closed_on = '2099-12-31' where provider = 'etsy'`;
+      expect(await etsy.runDueEtsySyncs(faellig)).toMatchObject({ synced: 0 });
+      await sql`update bank_accounts set closed_on = null where provider = 'etsy'`;
+      expect(await etsy.runDueEtsySyncs(faellig)).toMatchObject({ synced: 1, errors: [] });
+    } finally {
+      imAbruf = bisher;
+    }
+  });
+
   it("trennt die Verbindung, ohne den Schlüssel zu verlieren", async () => {
     await etsy.disconnectEtsyConnection(actor);
+    expect(await etsy.etsyAbrufStand()).toBeNull();
     const stand = await etsy.etsySummary();
     expect(stand).toMatchObject({ configured: true, connected: false, keystring: "abc", shopId: "" });
     const [row] = await sql`select ciphertext::text as c from etsy_connections`;

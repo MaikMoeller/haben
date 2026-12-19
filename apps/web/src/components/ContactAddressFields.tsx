@@ -1,50 +1,84 @@
-import { vatTerritory } from "@haben/core";
+import { vatTerritoriesFor, vatTerritory, type VatTerritory } from "@haben/core";
 import { useEffect, useId, useRef, useState } from "react";
 import { searchOptions } from "../lib/combobox.ts";
 import { orteZuPlz } from "../lib/plz-orte.ts";
+import type { Contact, ContactInput } from "../server/modules/stammdaten/index.ts";
 import { Combobox } from "./Combobox.tsx";
 import { Field, type FieldControlProps } from "./Field.tsx";
 import { LandCombobox } from "./LandCombobox.tsx";
+import { VatTerritoryField } from "./VatTerritoryField.tsx";
 import { VatTerritoryHint } from "./VatTerritoryHint.tsx";
 
+export function useContactAddress(initial: ContactInput, contact: Contact | null, onLandChange: () => void) {
+  const [plz, setPlz] = useState(initial.plz);
+  const [land, setLand] = useState(initial.land);
+  const [gebiet, setGebiet] = useState<VatTerritory | null>(initial.vatTerritory ?? null);
+  const [bestaetigt, setBestaetigt] = useState(Boolean(contact?.vatTerritory));
+  const adresseGeaendert = () => setBestaetigt(false);
+  return {
+    plz,
+    land,
+    gebiet,
+    bestaetigt,
+    setBestaetigt,
+    adresseGeaendert,
+    bestaetigungsProblem: gebiet && !bestaetigt ? "Bestätige die Zuordnung zum Sondergebiet oder entferne die Angabe." : null,
+    waehleGebiet(value: VatTerritory | null) {
+      setGebiet(value);
+      adresseGeaendert();
+    },
+    waehleLand(value: string) {
+      if (value === land) return;
+      setLand(value);
+      if (gebiet && !vatTerritoriesFor(value).includes(gebiet)) setGebiet(null);
+      adresseGeaendert();
+      onLandChange();
+    },
+    aenderePlz(value: string) {
+      setPlz(value);
+      adresseGeaendert();
+    },
+  };
+}
+
 /**
- * Anschrift mit unverbindlichem Sondergebiets-Hinweis, auch im Dialog für einen neuen Kontakt. Das Land ist eine Auswahl
- * (#914). PLZ und Land hält das Formular, um die PLZ je Land beim Speichern zu prüfen (useSubmitCheck); `plzFehler` ist
- * der Fehler, den es am Feld zeigt. Den Ort hält dieser Teil, über den Wechsel des Landes hinweg; `onOrt` meldet dem
- * Formular jeden neuen Ort, auch einen gewählten Vorschlag, den es über onInput nicht sieht (#2550). `autoComplete="off"`: Der Kontakt ist ein Dritter, der Browser füllte sonst die eigene Anschrift ein
- * (#2108); die Firmendaten behalten ihre Tokens.
+ * Anschrift mit PLZ-Hinweis und manueller Gebietsangabe, auch im Dialog für einen neuen Kontakt.
+ * `autoComplete="off"`: Der Browser füllte sonst die eigene Anschrift ein (#2108).
  */
 export function ContactAddressFields({
   initial,
-  plz,
-  onPlz,
+  address,
   onOrt,
-  land,
-  onLand,
   plzFehler,
+  bestaetigungsFehler,
 }: {
   initial: { adresszusatz?: string; strasse: string; ort: string };
-  plz: string;
-  onPlz: (plz: string) => void;
+  address: ReturnType<typeof useContactAddress>;
   onOrt: (ort: string) => void;
-  land: string;
-  onLand: (land: string) => void;
   plzFehler: string | undefined;
+  bestaetigungsFehler: string | undefined;
 }) {
   const hintId = useId();
+  const { land, plz, gebiet, bestaetigt, adresseGeaendert, waehleLand, aenderePlz, waehleGebiet, setBestaetigt } = address;
+  const confirmed = bestaetigt ? gebiet : null;
+  const describedBy = vatTerritory(land, plz, confirmed) ? hintId : undefined;
   const [ort, setOrt] = useState(initial.ort);
   const ortSetzen = (wert: string) => {
     setOrt(wert);
+    if (wert !== ort) adresseGeaendert();
     onOrt(wert);
   };
-  const describedBy = vatTerritory(land, plz) ? hintId : undefined;
   return (
     <section className="form-section" aria-labelledby="contact-address">
       <h2 id="contact-address">Anschrift</h2>
       <Field label="Adresszusatz" hint="Abteilung, c/o, Gebäude">
-        {(control) => <input {...control} name="adresszusatz" defaultValue={initial.adresszusatz ?? ""} maxLength={100} autoComplete="off" />}
+        {(control) => (
+          <input {...control} name="adresszusatz" defaultValue={initial.adresszusatz ?? ""} maxLength={100} autoComplete="off" onChange={adresseGeaendert} />
+        )}
       </Field>
-      <Field label="Straße und Hausnummer">{(control) => <input {...control} name="strasse" defaultValue={initial.strasse} autoComplete="off" />}</Field>
+      <Field label="Straße und Hausnummer">
+        {(control) => <input {...control} name="strasse" defaultValue={initial.strasse} autoComplete="off" onChange={adresseGeaendert} />}
+      </Field>
       <div className="form-row cols-address">
         <Field label="PLZ" describedBy={describedBy} error={plzFehler}>
           {(control) => (
@@ -52,7 +86,7 @@ export function ContactAddressFields({
               {...control}
               name="plz"
               value={plz}
-              onChange={(event) => onPlz(event.target.value)}
+              onChange={(event) => aenderePlz(event.target.value)}
               autoComplete="off"
               // Ziffernblock nur für deutsche PLZ; britische und niederländische haben Buchstaben
               inputMode={land === "DE" ? "numeric" : "text"}
@@ -69,10 +103,27 @@ export function ContactAddressFields({
           }
         </Field>
         <Field label="Land" describedBy={describedBy}>
-          {(control) => <LandCombobox {...control} name="land" value={land} onChoose={onLand} />}
+          {(control) => <LandCombobox {...control} name="land" value={land} onChoose={waehleLand} />}
         </Field>
       </div>
-      <VatTerritoryHint id={hintId} country={land} postalCode={plz} />
+      <VatTerritoryHint id={hintId} country={land} postalCode={plz} confirmed={confirmed} />
+      <VatTerritoryField country={land} value={gebiet} onChange={waehleGebiet} />
+      {gebiet && (
+        <Field label="Sondergebiet bestätigen" error={bestaetigungsFehler}>
+          {(control) => (
+            <select
+              {...control}
+              name="vatTerritoryConfirmed"
+              value={bestaetigt ? "ja" : ""}
+              onChange={(event) => setBestaetigt(event.target.value === "ja")}
+              aria-required="true"
+            >
+              <option value="">Noch nicht bestätigt</option>
+              <option value="ja">Anschrift liegt im Sondergebiet</option>
+            </select>
+          )}
+        </Field>
+      )}
     </section>
   );
 }

@@ -5,6 +5,7 @@ import { db, schema } from "../../db/index.ts";
 import { loadLetterhead, withCustomLayout } from "../stammdaten/index.ts";
 import { byReference, deliveredByConfirmation, draftContent, orderState, withDetail } from "./delivery-notes.ts";
 import { DeliveryNoteError } from "./delivery-note-error.ts";
+import { type InvoiceRef, invoiceRefs } from "./delivery-note-invoice.ts";
 import { cancellationsAndReplacements } from "./delivery-notes-list.ts";
 import { invoicedByPosition, invoicesOfConfirmation } from "./confirmation-invoice.ts";
 import type { ExternalReference } from "./external-reference.ts";
@@ -30,7 +31,7 @@ type FinalRow = Pick<
 type NoteRef = { id: string; number: string };
 
 /** Freier Entwurf (#390): Empfänger und Positionen stehen in ihm selbst, ohne bestellte und gelieferte Mengen */
-function freeDraftNote(draft: DraftRow, customer: string, replaces: NoteRef | null, invoice: NoteRef | null) {
+function freeDraftNote(draft: DraftRow, customer: string, replaces: NoteRef | null, invoice: InvoiceRef | null) {
   const lines = draft.lines.map((line) => ({
     position: line.position,
     description: line.description ?? "",
@@ -168,7 +169,7 @@ export async function getDeliveryNotes(ids: string[]) {
   // Kunde eines freien Entwurfs (#390): der eingetippte Empfänger oder der Name des Kontakts
   const contactIds = [...new Set(draftRows.flatMap((d) => (d.contactId ? [d.contactId] : [])))];
   const invoiceIds = [...new Set(draftRows.flatMap((d) => (d.invoiceId ? [d.invoiceId] : [])))];
-  const [confirmationRows, delivered, { cancelled, replacedBy }, predecessors, contactRows, invoiceRows] = await Promise.all([
+  const [confirmationRows, delivered, { cancelled, replacedBy }, predecessors, contactRows, invoiceOf] = await Promise.all([
     confirmationIds.length ? db.select().from(confirmations).where(inArray(confirmations.id, confirmationIds)) : [],
     deliveredByConfirmation(db, confirmationIds),
     cancellationsAndReplacements(finalIds),
@@ -176,11 +177,8 @@ export async function getDeliveryNotes(ids: string[]) {
     contactIds.length
       ? db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(inArray(schema.contacts.id, contactIds))
       : [],
-    invoiceIds.length
-      ? db.select({ id: schema.invoices.id, number: schema.invoices.number }).from(schema.invoices).where(inArray(schema.invoices.id, invoiceIds))
-      : [],
+    invoiceRefs(invoiceIds),
   ]);
-  const invoiceOf = new Map(invoiceRows.map((r) => [r.id, { id: r.id, number: r.number ?? "" }]));
   const contactName = new Map(contactRows.map((k) => [k.id, k.name]));
   const confirmationOf = new Map(confirmationRows.map((c) => [c.id, c]));
   const predecessorNumber = new Map(predecessors.map((row) => [row.id, row.number]));

@@ -15,6 +15,7 @@ export function KostenstelleWahl({
   value,
   onChange,
   label = "Kostenstelle",
+  dimension = "kost1",
   style,
   disabled,
 }: {
@@ -22,10 +23,11 @@ export function KostenstelleWahl({
   value: string;
   onChange: (id: string) => void;
   label?: string;
+  dimension?: KostenstellenWahlwert["dimension"];
   style?: CSSProperties;
   disabled?: boolean;
 }) {
-  const auswahl = kostenstellenAuswahl(kostenstellen, value, "kost1");
+  const auswahl = kostenstellenAuswahl(kostenstellen, value, dimension);
   if (auswahl.length === 0) return null;
   return (
     <Field label={label} style={style}>
@@ -62,6 +64,11 @@ export const kostenstellenEintraege = (
   ...kostenstellenAuswahl(kostenstellen, value, dimension).map((k) => ({
     value: k.id,
     label: `${k.code} ${k.name}`,
-    ...(k.archivedAt ? { disabledReason: "Archiviert. Wähle eine andere oder aktiviere sie unter Einstellungen › Eigene Konten › Kostenstellen wieder." } : {}),
+    ...(k.archivedAt
+      ? {
+          closedLabel: `${k.code} ${k.name} (archiviert)`,
+          disabledReason: "Archiviert. Wähle eine andere oder aktiviere sie unter Einstellungen › Eigene Konten › Kostenstellen wieder.",
+        }
+      : {}),
   })),
 ];

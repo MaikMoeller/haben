@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { formatDuration } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -44,7 +45,7 @@ export const Route = createFileRoute("/_app/leistungen")({
     getServiceEntries({
       data: { contactId: deps.kunde, from: deps.von, to: deps.bis, status: deps.stand, project: deps.projekt, description: deps.taetigkeit },
     }),
-  head: () => ({ meta: [{ title: "Zeiteinträge · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Zeiteinträge") }] }),
   component: ServiceEntriesPage,
 });
 

@@ -1,7 +1,22 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+
+function pdfText(pdf: Uint8Array): string {
+  const dir = mkdtempSync(join(tmpdir(), "haben-briefpapier-final-pdf-"));
+  try {
+    writeFileSync(join(dir, "beleg.pdf"), pdf);
+    return execFileSync("pdftotext", [join(dir, "beleg.pdf"), "-"], { encoding: "utf8" }).replace(/\s+/g, " ");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 // Platzhalter in Einleitung und Hinweis (#1334): im Entwurf als Text, beim Festschreiben aufgelöst in Rechnung, PDF und XML
 describe.skipIf(!testDatabaseUrl)("Platzhalter in Einleitung und Hinweis (Postgres, #1334)", () => {
@@ -13,7 +28,7 @@ describe.skipIf(!testDatabaseUrl)("Platzhalter in Einleitung und Hinweis (Postgr
   const actor = "test-user";
 
   beforeAll(async () => {
-    sql = await setupTestDb();
+    sql = await setupTestDb({ echtePdf: true });
     invoices = await import("./index.ts");
     quotes = await import("./quotes.ts");
     contacts = await import("../stammdaten/contacts.ts");
@@ -25,7 +40,7 @@ describe.skipIf(!testDatabaseUrl)("Platzhalter in Einleitung und Hinweis (Postgr
 
   beforeEach(async () => {
     await leeren(sql)`truncate mail_log, quote_lines, quotes, quote_number_counters, journal_lines, journal_entries, invoice_lines, invoices,
-      invoice_number_counters, contact_versions, contacts, company cascade`;
+      invoice_number_counters, contact_persons, contact_versions, contacts, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank, payment_term_days)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'DE123456789', 'BY',
               'DE89370400440532013000', 'COBADEFFXXX', 'Commerzbank', 14)`;
@@ -74,6 +89,32 @@ describe.skipIf(!testDatabaseUrl)("Platzhalter in Einleitung und Hinweis (Postgr
     expect(rechnung.xml).not.toContain("{nummer}");
   }, 60_000);
 
+  it("behält Rechnungstext im fertigen PDF mit PDF-Briefpapier", async () => {
+    const { renderInvoicePdf } = await import("@haben/dokumente");
+    const { sampleDocument } = await import("../../../../../../packages/dokumente/src/samples.ts");
+    const { removeBackground, saveBackground } = await import("../stammdaten/background.ts");
+    await saveBackground(actor, renderInvoicePdf({ ...sampleDocument(), intro: "BRIEFPAPIER AUS TYPST" }));
+    try {
+      const draft = await invoices.createDraft(actor, {
+        contactId,
+        issueDate: "2026-11-02",
+        serviceFrom: "2026-10-01",
+        serviceTo: "2026-10-31",
+        paymentTermDays: 14,
+        format: "zugferd",
+        intro: "RECHNUNG AUS TYPST",
+        note: "",
+        lines: [{ ...zeile, description: "RECHNUNG AUS TYPST" }],
+      });
+      const final = await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
+      const text = pdfText(await pdfOf(final));
+      expect(text).toContain("RECHNUNG AUS TYPST");
+      expect(text).toContain("BRIEFPAPIER");
+    } finally {
+      await removeBackground(actor);
+    }
+  }, 60_000);
+
   it("löst sie beim Festschreiben eines Angebots auf, mit {gueltig}", async () => {
     const entwurf = await invoices.createQuoteDraft(actor, {
       contactId,
@@ -88,6 +129,59 @@ describe.skipIf(!testDatabaseUrl)("Platzhalter in Einleitung und Hinweis (Postgr
     const angebot = await quotes.finalizeQuote(actor, entwurf.id);
     expect(angebot.intro).toBe(`Angebot ${angebot.number} für Nordwerk Software GmbH, Leistung am 01.12.2026:`);
     expect(angebot.note).toBe("Gültig bis 30.11.2026, Summe 119,00 €.");
+  }, 60_000);
+
+  // Persönliche Anrede (#3129): beim Festschreiben gilt die Anrede der gewählten Person am Entwurf
+  it("löst {anrede} beim Festschreiben nach der gewählten Person auf: mit Anrede, ohne Anrede, ohne Person", async () => {
+    const people = await import("../stammdaten/contact-persons.ts");
+    const mara = await people.createContactPerson(actor, contactId, { name: "Mara Muster", anrede: "Sehr geehrte Frau Muster" });
+    const jonas = await people.createContactPerson(actor, contactId, { name: "Frau Jonas Beispiel" });
+    const festschreiben = async (contactPersonId: string | null) => {
+      const entwurf = await invoices.createDraft(actor, {
+        contactId,
+        contactPersonId,
+        issueDate: "2026-11-02",
+        serviceFrom: null,
+        serviceTo: null,
+        paymentTermDays: 14,
+        format: "zugferd",
+        intro: "{anrede}, vielen Dank für Ihren Auftrag.",
+        note: "{anrede}, {ansprechpartner}",
+        lines: [zeile],
+      });
+      expect((await sql`select intro from invoices where id = ${entwurf.id}`)[0]?.intro).toBe("{anrede}, vielen Dank für Ihren Auftrag.");
+      const rechnung = await invoices.finalizeInvoice(actor, entwurf.id, kleinunternehmerStand);
+      return { rechnung, text: { intro: rechnung.intro, note: rechnung.note } };
+    };
+
+    const erste = await festschreiben(mara);
+    expect(erste.text).toEqual({ intro: "Sehr geehrte Frau Muster, vielen Dank für Ihren Auftrag.", note: "Sehr geehrte Frau Muster, Mara Muster" });
+    expect(erste.rechnung.xml).toContain("Sehr geehrte Frau Muster, vielen Dank für Ihren Auftrag.");
+    expect(erste.rechnung.xml).not.toContain("{anrede}");
+    expect((await festschreiben(jonas)).text).toEqual({ intro: "Guten Tag, vielen Dank für Ihren Auftrag.", note: "Guten Tag, Frau Jonas Beispiel" });
+    expect((await festschreiben(null)).text).toEqual({ intro: "Guten Tag, vielen Dank für Ihren Auftrag.", note: "Guten Tag, " });
+
+    // Eine spätere Änderung der Anrede lässt die festgeschriebene Rechnung, wie sie ist; eine Kopie bekommt wieder den Platzhalter
+    await people.updateContactPerson(actor, mara, { name: "Mara Muster", anrede: "Hallo Mara" });
+    expect((await sql`select intro from invoices where id = ${erste.rechnung.id}`)[0]?.intro).toBe("Sehr geehrte Frau Muster, vielen Dank für Ihren Auftrag.");
+    expect((await invoices.copyInvoice(actor, erste.rechnung.id, "2026-12-01")).intro).toBe("{anrede}, vielen Dank für Ihren Auftrag.");
+  }, 90_000);
+
+  it("löst {anrede} beim Festschreiben eines Angebots auf", async () => {
+    const people = await import("../stammdaten/contact-persons.ts");
+    const mara = await people.createContactPerson(actor, contactId, { name: "Mara Muster", anrede: "Sehr geehrte Frau Muster" });
+    const entwurf = await invoices.createQuoteDraft(actor, {
+      contactId,
+      contactPersonId: mara,
+      issueDate: "2026-11-02",
+      validUntil: "2026-11-30",
+      serviceFrom: null,
+      serviceTo: null,
+      intro: "{anrede}, gerne bieten wir an:",
+      note: "",
+      lines: [zeile],
+    });
+    expect((await quotes.finalizeQuote(actor, entwurf.id)).intro).toBe("Sehr geehrte Frau Muster, gerne bieten wir an:");
   }, 60_000);
 
   it("Kopie und Rechnung aus dem Angebot bekommen die Platzhalter, nicht die Werte des Originals", async () => {

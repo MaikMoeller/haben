@@ -7,7 +7,7 @@ import { gehe } from "./warten.ts";
  * Safari auf dem iPhone vergrößert die Seite beim Fokus in ein Feld mit einer Schrift unter 16 px und bleibt danach
  * vergrößert: Die Seite lässt sich seitlich verschieben und ist links und rechts abgeschnitten. Chromium zoomt nicht,
  * darum prüft der Test die Ursache, die berechnete Schriftgröße der Felder auf einem Touch-Gerät, und dass die größere
- * Schrift nichts über den Rand schiebt. Mit den Daten und der Sitzung aus app.spec.ts (Projekt „mit-daten“).
+ * Schrift nichts über den Rand schiebt. Mit den Daten und der Sitzung aus dem Grundbestand (Projekt „mit-daten“).
  */
 
 test.use({ storageState: SESSION, viewport: HANDY, hasTouch: true, isMobile: true });

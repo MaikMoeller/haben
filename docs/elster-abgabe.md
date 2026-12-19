@@ -13,7 +13,7 @@ Haben rechnet Voranmeldung, Umsatzsteuererklärung und Anlage EÜR aus deinen Bu
 | --- | :---: | :---: | :---: | --- |
 | [Direkt aus Haben (ERiC)](#direkt-aus-haben) | ✓ | ✓ | ✓ mit AVEÜR | ERiC, eigene Hersteller-ID, Zertifikatsdatei und PIN |
 | [XML-Import in Mein ELSTER](#xml-import-in-mein-elster) | ✓ | – | – | Anmeldung bei Mein ELSTER |
-| [Erweiterung „Haben für Mein ELSTER“](#erweiterung-haben-für-mein-elster) | ✓ | ✓ | ✓ | Chrome, Edge oder Brave, die Erweiterung |
+| [Erweiterung „Haben für Mein ELSTER“](#erweiterung-haben-für-mein-elster) | ✓ | ✓ | ✓ | Chrome, Edge, Brave oder Firefox, die Erweiterung |
 | [KI-Assistent](#ki-assistent) | ✓ | ohne Ausfüllliste | ohne Ausfüllliste | Haben-MCP, ein Assistent, der deinen Browser steuert |
 | [Von Hand](#von-hand) | ✓ | ✓ | ✓ | nichts weiter |
 

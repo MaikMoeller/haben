@@ -20,12 +20,11 @@ Warnt der Lauf „PAP <Jahr>: in Haben hinterlegt, aber … nicht gefunden“, h
 
 ## Sozialversicherung
 
-Befunde `sv-<Jahr>`, im Dezember `sv-<Jahr>-fehlt`. Ein Wert, der noch nicht bekannt gemacht ist (etwa der Faktor F), bleibt offen, und `SV_<Jahr>` kommt erst mit allen Werten. Code in `packages/core/src/sozialversicherung/`.
+Befunde `sv-<Jahr>`, im Dezember `sv-<Jahr>-fehlt`. Die Veröffentlichung der jährlichen Verordnung ist der Anlass zur Prüfung. Haben braucht hier nur Werte für gewerbliche Minijobs.
 
-1. Die Werte sammeln, jeden mit Quelle: Sozialversicherungsrechengrößen-Verordnung (BBG KV/PV und RV/AV), Beitragssatz der Rentenversicherung, durchschnittlicher Zusatzbeitrag (BMG, Bundesanzeiger), Geringfügigkeitsgrenze und Faktor F (BMAS, Bundesanzeiger), Pflege- und Arbeitslosenversicherung, Insolvenzgeldumlage, Pauschalen und Umlagen der Minijob-Zentrale. Gesetze bei gesetze-im-internet.de, Bekanntmachungen im Bundesanzeiger, keine Ratgeber.
-2. In `werte.ts` `SV_<Jahr>` nach dem Muster von `SV_2026` anlegen, mit Quelle je Wert, und in `SV_JAHRE` in `index.ts` eintragen. `werte.test.ts` prüft Quellen, Faktor F und den Abgleich mit dem PAP desselben Jahres.
-3. Beispielrechnungen des Jahres als Tests (Beratungsblatt der TK zum Übergangsbereich, Häufige Fragen der Minijob-Zentrale), mit Quelle und Link am Erwartungswert.
-4. Ändert sich eine Regel (Formel des Übergangsbereichs, Rundung, Pauschalen), bekommt das neue Jahr eine eigene Rechnung; die alte bleibt.
+1. Geringfügigkeitsgrenze, Rentenbeitragssatz und Mindestbemessung, Pauschalbeiträge zur Kranken- und Rentenversicherung, Pauschsteuer, U1, U2 und Insolvenzgeldumlage für das Jahr belegen. Gesetze bei gesetze-im-internet.de, Bekanntmachungen im Bundesanzeiger und die Abgabentabelle der Minijob-Zentrale heranziehen.
+2. Sobald alle Werte vorliegen, in `packages/core/src/sozialversicherung/werte.ts` nach dem Muster von `SV_2026` mit Quelle je Wert eintragen und in `SV_JAHRE` in `index.ts` aufnehmen. `werte.test.ts` prüft die Quellen und den Rentenbeitragssatz gegen den PAP desselben Jahres.
+3. Beispielrechnungen der Minijob-Zentrale als Tests mit Quelle und Link am Erwartungswert aufnehmen. Bei geänderten Regeln den bisherigen Rechenweg für frühere Jahre erhalten.
 
 ## ERiC heben
 

@@ -57,8 +57,8 @@ export async function extractWithAnthropic(
 const MAX_PDF_PAGES = 100;
 
 /**
- * Geschätzte Tokens: Die API liest jede Seite eines PDFs als Text und als Bild. Ohne pdftotext oder bei einem Scan gilt
- * eine Seite ohne Text.
+ * Geschätzte Tokens: Die API liest jede Seite eines PDFs als Text und als Bild. Bei einem Lesefehler oder Scan gilt
+ * eine Seite ohne Text; ist der PDF-Leser ausgelastet, endet die Auslesung, statt zu niedrig zu schätzen.
  */
 async function requestTokens(bytes: Uint8Array, pdf: boolean, schemaChars: number): Promise<number> {
   const fixedChars = EXTRACTION_INSTRUCTIONS.length + EXTRACTION_REQUEST.length + schemaChars;

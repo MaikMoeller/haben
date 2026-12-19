@@ -4,11 +4,13 @@ import {
   ausschuettungPosting,
   ebilanzPosition,
   isKapitalgesellschaft,
+  kalenderjahr,
   nachBeteiligung,
   toElsterSteuernummer,
   VORTRAG_ACCOUNTS,
   type Cents,
   inCents,
+  wirtschaftsjahrZu,
 } from "@haben/core";
 import { buildKapEStAXml, KAPESTA_JAHRE, KAPESTA_JAHRE_TEXT, tagDanach, zuflussTag, type ElsterClient, type ElsterResult } from "@haben/elster";
 import { and, asc, desc, eq, gt, gte, inArray, lte, sql } from "drizzle-orm";
@@ -21,7 +23,7 @@ import { anteilHinweis } from "./anteil-hinweis.ts";
 import { ledgerRange, openBooks, post, saldenliste } from "../buchhaltung/index.ts";
 import { PRODUKT_VERSION, uebermitteln } from "../elster/index.ts";
 import { kapgErklaerungAngaben } from "../koerperschaft/index.ts";
-import { companyIssueSentences, loadCompany, type Company } from "../stammdaten/index.ts";
+import { companyIssueSentences, loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung, type Company } from "../stammdaten/index.ts";
 
 /*
  * Gewinnausschüttungen einer GmbH oder UG: Gewinnverwendungsbeschluss buchen, Steuerabzug je Gesellschafter
@@ -83,7 +85,9 @@ function kapitalVorjahr(company: Company, rows: Salden) {
 }
 
 async function salden(company: Company, year: number, to?: string): Promise<Salden> {
-  return (await saldenliste({ ...ledgerRange(year), ...(to ? { to } : {}) }, { aufgeloest: true })).filter((r) => r.kontenrahmen === company.kontenrahmen);
+  return (await saldenliste({ ...ledgerRange(wirtschaftsjahrEinstellung(company), year), ...(to ? { to } : {}) }, { aufgeloest: true })).filter(
+    (r) => r.kontenrahmen === company.kontenrahmen,
+  );
 }
 
 async function grundlagen(year: number, beschluss: string, q: Db | Tx): Promise<Grundlagen> {
@@ -129,7 +133,9 @@ export async function einlagekontoJahr(company: Company, year: number) {
 export async function ausschuettungVorschlag(input: AusschuettungInput, q: Db | Tx = db) {
   const data = ausschuettungSchema.parse(input);
   const zufluss = zuflussTag({ datum: data.beschluss, betrag: data.brutto, ...(data.auszahlungstag ? { auszahlungstag: data.auszahlungstag } : {}) });
-  const year = Number(data.beschluss.slice(0, 4));
+  // Wirtschaftsjahr des Beschlusses (#2880), meist das der Leistung: § 27 Abs. 1 Satz 3 KStG misst an den Beständen zum
+  // Schluss des Wirtschaftsjahres vor der Leistung
+  const year = wirtschaftsjahrZu(data.beschluss, wirtschaftsjahrEinstellung(await loadCompany(q))).jahr;
   const g = await grundlagen(year, data.beschluss, q);
   const { angaben } = await kapgErklaerungAngaben(year);
   const anteilseigner = angaben.anteilseigner;
@@ -232,12 +238,13 @@ export async function isReversed(entryId: string, q: Db | Tx = db): Promise<bool
   return (await reversedEntries([entryId], q)).size > 0;
 }
 
-/** Ausschüttungen mit Zufluss im Jahr, mit Stand von Storno und Anmeldung */
+/** Ausschüttungen mit Zufluss im Wirtschaftsjahr (#2880), mit Stand von Storno und Anmeldung */
 export async function dividendsOfYear(year: number, q: Db | Tx = db) {
+  const { von, bis } = wirtschaftsjahrDerFirma(await loadCompany(q), year);
   const rows = await q
     .select()
     .from(schema.dividends)
-    .where(and(gte(schema.dividends.zufluss, `${year}-01-01`), lte(schema.dividends.zufluss, `${year}-12-31`)))
+    .where(and(gte(schema.dividends.zufluss, von), lte(schema.dividends.zufluss, bis)))
     .orderBy(asc(schema.dividends.beschlussDate));
   const [reversed, sent] = await Promise.all([
     reversedEntries(
@@ -312,7 +319,8 @@ export function submitKapESt(actor: string, dividendId: string, client: ElsterCl
       const company = await loadCompany();
       const problems = companyIssueSentences(company);
       if (problems.length > 0) throw new AusschuettungError(problems.join(" "));
-      const year = Number(d.zufluss.slice(0, 4));
+      // Die Anmeldung gilt dem Kalenderjahr des Zuflusses (§ 44 Abs. 1 EStG)
+      const year = kalenderjahr(d.zufluss);
       if (!(KAPESTA_JAHRE as readonly number[]).includes(year)) {
         throw new AusschuettungError(`Die Kapitalertragsteuer-Anmeldung kennt Haben für ${KAPESTA_JAHRE_TEXT}, nicht für ${year}.`);
       }

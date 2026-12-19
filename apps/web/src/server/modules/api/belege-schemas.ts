@@ -57,7 +57,19 @@ const documentSummaryShape = {
   status: z
     .enum(["neu", "gebucht", "wartend"])
     .describe(
-      "neu = „Zu prüfen“ in Haben; gebucht = geprüft, gebucht und unveränderlich; wartend = zum Buchen freigegeben, der USt-Umrechnungskurs des Monats fehlt: Haben versucht die Buchung bei Kursübernahme; wird sie abgelehnt, ist der Beleg erneut zu prüfen",
+      "neu = ungebucht („Zu prüfen“, oder eine Vorlagegrundlage laut abgelegtAm/inVorlage); gebucht = geprüft, gebucht und unveränderlich; wartend = zum Buchen freigegeben, der USt-Umrechnungskurs des Monats fehlt: Haben versucht die Buchung bei Kursübernahme; wird sie abgelehnt, ist der Beleg erneut zu prüfen",
+    ),
+  abgelegtAm: timestamp
+    .nullable()
+    .describe("Abgelegt am (#3298), als kein Buchungsbeleg oder als übernommene Gutschrift; status bleibt neu; null, solange nicht abgelegt"),
+  abgelegtGrund: z
+    .string()
+    .nullable()
+    .describe("Grund der Ablage, fester Wert kein_buchungsbeleg mit optionalem Freitext, oder gutschrift für eine übernommene Gutschrift; null ohne Ablage"),
+  inVorlage: z
+    .boolean()
+    .describe(
+      "In eine Vorlage übernommen (#3298): angekündigter Abschlag oder „Kein Beleg?“ (Vertrag) an einem Dauerbeleg mit derselben Datei; dann nicht buchbar",
     ),
   booked: z.boolean().describe("Ob der Beleg gebucht ist"),
   extractionStatus: z
@@ -124,7 +136,10 @@ export const documentSchema = z
 
 export const documentQuerySchema = z
   .object({
-    status: z.enum(["neu", "gebucht", "wartend"]).optional().describe("neu = „Zu prüfen“, gebucht, wartend = wartet auf den Umrechnungskurs"),
+    status: z
+      .enum(["neu", "gebucht", "wartend"])
+      .optional()
+      .describe("neu = „Zu prüfen“ ohne Vorlagegrundlagen (abgelegt/in Vorlage ausgeschlossen, #3298), gebucht, wartend = wartet auf den Umrechnungskurs"),
     externalSource: z.string().trim().min(1).max(40).optional().describe("Nur Belege aus dieser Quelle"),
     externalId: z.string().trim().min(1).max(100).optional().describe("Mit externalSource: der Beleg zu diesem Dokument"),
     ...pageQuery,

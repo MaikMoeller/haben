@@ -39,6 +39,8 @@ describe.skipIf(!testDatabaseUrl)("Umrechnungskurse (Postgres)", () => {
     expect(await rates.rateForMonth("USD", "2026-09")).toMatchObject({ rate: "1.081200", source: "bmf" });
     const audit = await sql`select action from audit_log where table_name = 'exchange_rates' order by seq`;
     expect(audit.map((a) => a.action)).toEqual(["INSERT", "INSERT", "UPDATE"]);
+    const [lauf] = await sql`select anbieter, ausloeser, ergebnis, neue_kurse, geaenderte_kurse from abruf_laeufe order by id desc limit 1`;
+    expect(lauf).toEqual({ anbieter: "wechselkurse", ausloeser: "hand", ergebnis: "ok", neue_kurse: 1, geaenderte_kurse: 1 });
   });
 
   it("im Januar auch das Vorjahr; 404 heißt noch nichts veröffentlicht, andere Fehler werden gemeldet", async () => {
@@ -46,6 +48,11 @@ describe.skipIf(!testDatabaseUrl)("Umrechnungskurse (Postgres)", () => {
     expect(await rates.refreshExchangeRates(actor, "2027-01-03", fetchImpl)).toMatchObject({ added: 0, latest: null });
     expect(vi.mocked(fetchImpl).mock.calls.map((c) => String(c[0]).match(/uu-kurse-(\d{4})/)![1])).toEqual(["2026", "2027"]);
     await expect(rates.refreshExchangeRates(actor, "2026-10-02", fakeFetch("", 500))).rejects.toThrow(/HTTP 500/);
+    const [leer] = await sql`select ergebnis from abruf_laeufe where ergebnis = 'nichts_neu' order by id desc limit 1`;
+    const [fehler] = await sql`select ergebnis, meldung from abruf_laeufe where ergebnis = 'fehler' order by id desc limit 1`;
+    expect(leer).toEqual({ ergebnis: "nichts_neu" });
+    expect(fehler).toMatchObject({ ergebnis: "fehler" });
+    expect(fehler!.meldung).toContain("HTTP 500");
   });
 
   it("Scheduler: ohne Fremdwährung kein Abruf; sonst einmal am Tag, bis die Kurse des Vormonats da sind", async () => {

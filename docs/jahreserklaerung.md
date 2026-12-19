@@ -17,8 +17,8 @@ Bei einer GbR verteilt Haben den Gewinn auf die Gesellschafter; die Anlage EÜR 
 
 ## Ablauf
 
-1. **Jahr abschließen:** Bankumsätze bis 31.12. zuordnen, Belege buchen, unter [Anlagen](anlagen.md) die AfA des Jahres buchen. Solange AfA oder Privatnutzung fehlen, lässt sich die Anlage EÜR nicht senden.
-2. **Einstellungen:** Für die Anlage EÜR braucht Haben die **Einkunftsart** (selbständige Arbeit oder Gewerbebetrieb) und die **Art des Betriebs** (z. B. „Softwareentwicklung“).
+1. **Jahr abschließen:** Bankumsätze bis 31.12. zuordnen, Belege buchen, unter [Anlagen](anlagen.md) die AfA des Jahres buchen. Solange AfA oder Privatnutzung fehlen, lässt sich die Anlage EÜR nicht senden. Lässt sich das Jahr schon buchen ([ab dem 1. Dezember des Jahres, frühere Jahre gebucht](anlagen.md#afa-buchen)), steht im Fehler dazu der Knopf **AfA … buchen** (je nach Fall **AfA und Privatnutzung …** oder **Privatnutzung …**) mit derselben Rückfrage wie unter Anlagen; danach ist der Fehler weg.
+2. **Einstellungen:** Für die Anlage EÜR braucht Haben die **Einkunftsart** (selbständige Arbeit oder Gewerbebetrieb) und die **Art des Betriebs** (z. B. „Softwareentwicklung“). Bei [mehreren Betrieben](buchhaltung.md#mehrere-betriebe) ist je Betrieb eine eigene Anlage EÜR abzugeben; Haben erstellt sie noch gemeinsam aus den Firmendaten.
 3. **Abgeben:** mit eigener Hersteller-ID **Nur prüfen**, testweise und echt senden; sonst **In Mein ELSTER eintragen** mit der [Erweiterung](elster-mit-erweiterung.md) und danach die Abgabe vermerken. Beides steht unter [Abgabe an ELSTER](elster-abgabe.md). Vor der echten Übermittlung immer erst prüfen oder testweise senden: Die Vordrucke ändern sich jedes Jahr ein wenig.
 
 Je Erklärung und Jahr gibt es eine Erstübermittlung. Eine aus Haben übermittelte Anlage EÜR kannst du bei geänderten Werten zum Investitionsabzugsbetrag (IAB) berichtigen, Körperschaft- und Gewerbesteuererklärungen mit gespeichertem Vergleichsstand bei Änderungen durch IAB oder Sonder-AfA. Andere Berichtigungen reichst du über Mein ELSTER oder deine Steuerberatung ein. Fristen: [Fristen und Erinnerungen](fristen.md#welche-fristen).
@@ -42,6 +42,7 @@ Ein Vermerk hält nicht die einzelnen Zeilen der Erklärung fest. Rechnet Haben 
 | Zeile | Woher |
 | --- | --- |
 | Umsätze zu 19 % und 7 % | Summe der zwölf Monate aus den Buchungen, wie in der Voranmeldung: Ist nach Zahlungseingang, Soll nach dem [Leistungstag](umsatzsteuer.md#leistungstag-bei-soll-versteuerung), mit der Versteuerung des Jahres ([Ist- und Soll-Versteuerung](buchhaltung.md#ist--und-soll-versteuerung)). Bemessungsgrundlage in vollen Euro, die Steuer daraus; die private Nutzung von Firmenwagen und Fahrrädern ist in den 19 % enthalten |
+| Umsätze zu 0 % (§ 12 Abs. 3 UStG, Photovoltaik) | Summe der zwölf Monate aus den Buchungen wie [Kz 87](umsatzsteuer.md#umsatzsteuer-kz-81-und-86), in vollen Euro. Was du in einer Voranmeldung von Hand in Kz 87 eingetragen hast, fehlt hier: Dann gibst du die Erklärung [über Mein ELSTER](elster-abgabe.md#über-mein-elster) mit dem Betrag ab und [vermerkst die Abgabe](elster-abgabe.md#abgabe-außerhalb-von-haben-vermerken) |
 | Steuerfreie innergemeinschaftliche Lieferungen (Kz 41) und weitere steuerfreie Umsätze mit Vorsteuerabzug (Kz 43 der Voranmeldung) | Summe der zwölf Monate, in vollen Euro. Die Erklärung trennt Kz 43: Ausfuhrlieferungen in ihrer Zeile, „Steuerfrei mit Vorsteuerabzug“ in der Zeile „Umsätze nach § ___ UStG“ mit der Nummer aus dem Hinweis der Rechnung, etwa „4 Nr. 2“ ([Vordruck und Anleitung USt 2 A](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-muster-USt-erklaerung-2026.pdf)) |
 | Innergemeinschaftliche Erwerbe zu 19 % (Kz 89) und 7 % (Kz 93) | Bemessungsgrundlage in vollen Euro und die Erwerbsteuer daraus |
 | Steuerfreie Umsätze ohne Vorsteuerabzug (§ 4 UStG) | Haben summiert Vermietung, übrige Umsätze außerhalb des Gesamtumsatzes und Umsätze im Gesamtumsatz getrennt. Bei [Direktbuchungen](bank.md#auf-eine-kategorie-buchen) zählt deine Angabe zum Hilfsumsatz. Hilfsumsätze bleiben außerhalb des Gesamtumsatzes, Hauptumsätze stehen in Kz 240 ([Vordruck 2026, Zeilen 51–54](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-muster-USt-erklaerung-2026.pdf?__blob=publicationFile&v=2#page=6)). Umsätze als Kleinunternehmer gehören nicht hierher. |
@@ -99,10 +100,10 @@ Grundlage ist dieselbe Rechnung wie unter [Auswertungen](auswertungen.md): Zuflu
 | Geschenke an Geschäftspartner (bis 50 €) | Geschenke (beschränkt abziehbar, Spalte „abziehbar“) |
 | Geschenke an Geschäftspartner (über 50 €, nicht abziehbar) | Geschenke, Spalte „nicht abziehbar“ (Kz 164), brutto mit der Umsatzsteuer; mindert den Gewinn nicht |
 | Bewirtung von Geschäftspartnern | Bewirtungsaufwendungen: 70 % „abziehbar“, 30 % „nicht abziehbar“. Die Vorsteuer bleibt voll abziehbar. |
-| Wareneinkauf (Handelsware) | Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten |
+| Wareneinkauf (Handelsware), Bezugsnebenkosten | Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten |
 | Fremdleistungen | Bezogene Fremdleistungen |
 | Lohn, Lohnsteuer und SV-Beiträge aus dem Bankabgleich ([Lohn](lohn.md#buchung)) | Ausgaben für eigenes Personal (Gehälter, Löhne und Versicherungsbeiträge). Lohnzahlungen zwischen 22. Dezember und 10. Januar zeigt die Vorprüfung als Hinweis (§ 11 Abs. 2 Satz 2 EStG) |
-| Kontoführung und Gebühren, Sonstiger Aufwand, Sonstiger Betriebsbedarf | Übrige Betriebsausgaben |
+| Kontoführung und Gebühren, Sonstiger Aufwand, Sonstiger Betriebsbedarf, Entsorgung | Übrige Betriebsausgaben |
 | Miete für Geschäftsräume | Miete/Pacht für Geschäftsräume und betrieblich genutzte Grundstücke (Kz 150) |
 | Arbeitszimmer (Belege und [Jahrespauschale](pauschalen.md#arbeitszimmer-jahrespauschale)) | Aufwendungen für ein häusliches Arbeitszimmer (Kz E6003101) |
 | Miete für Geräte und Ausstattung, Leasing für Geräte und Ausstattung | Miete/Leasing für bewegliche Wirtschaftsgüter, ohne Kfz (Kz 222) |
@@ -134,7 +135,7 @@ Grundlage ist dieselbe Rechnung wie unter [Auswertungen](auswertungen.md): Zuflu
 
 **Erstattete Umsatzsteuer überwiegt:** Wurde im Jahr mehr Umsatzsteuer erstattet als gezahlt, weist die Anlage EÜR den Betrag ohne Vorzeichen als Betriebseinnahme in der Zeile der erstatteten Umsatzsteuer aus, umgekehrt als Betriebsausgabe; ELSTER nimmt dort keine negativen Beträge. Der Gewinn bleibt gleich, die Vorprüfung nennt das Umgliedern als Hinweis.
 
-**Entnahmen und Einlagen** kommen aus dem Journal: alles, was auf den Privatkonten gebucht ist (Privatüberweisungen im Bankabgleich, private Steuern, privat bezahlte Belege, Pauschalen ohne Beleg, Privatanteile, Privatnutzung der Firmenwagen mit Umsatzsteuer, die Umsatzsteuer auf die Privatnutzung von Fahrrädern).
+**Entnahmen und Einlagen** kommen aus dem Journal: alles, was auf den Privatkonten gebucht ist (Privatüberweisungen im Bankabgleich, private Steuern, privat bezahlte Belege, Pauschalen ohne Beleg, Privatanteile, Privatnutzung der Firmenwagen mit Umsatzsteuer, die Umsatzsteuer auf die Privatnutzung von Fahrrädern). Ein Storno mindert die Seite der ursprünglichen Buchung. Überwiegen in einem Jahr Stornos aus dem Vorjahr, steht der Rest ohne Vorzeichen auf der anderen Seite.
 
 **Allgemeine Angaben:** Rechtsform „Angehörige freier Berufe“ bzw. „Einzelgewerbetreibende“, Betriebsinhaber ist die steuerpflichtige Person, keine Veräußerung von Grundstücken.
 

@@ -1,19 +1,18 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { currentYear, ASSET_KINDS, ASSET_METHODS, formatEuro, gewinnermittlungImJahr, nutztHandelsplan, isKapitalgesellschaft } from "@haben/core";
-import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { Icon } from "../../../components/Icon.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
-import { useAction } from "../../../lib/use-action.ts";
-import { bookDepreciationFn, getAssets, getIabFn } from "../../../server/functions/assets.ts";
-import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
+import { getAssets, getIabFn } from "../../../server/functions/assets.ts";
+import { useAfaBuchen } from "../../../components/AfaBuchen.tsx";
 import { Status } from "../../../components/Status.tsx";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { JahrAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx";
 import { ERSTES_JAHR, LETZTES_JAHR, jahrSchritt } from "../../../lib/jahre.ts";
 import styles from "../../../styles/auswertungen.css?url";
+import { MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
 
 import { GeleasteFahrzeuge } from "./-fahrzeuge.tsx";
 import { IabAnlagen } from "./-iab.tsx";
@@ -26,27 +25,22 @@ export const Route = createFileRoute("/_app/anlagen/")({
     const [anlagen, iab] = await Promise.all([getAssets({ data: deps.year }), getIabFn()]);
     return { ...anlagen, iab };
   },
-  head: () => ({ meta: [{ title: "Anlagen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Anlagen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: AssetsPage,
 });
 
 function AssetsPage() {
   const data = Route.useLoaderData();
-  const router = useRouter();
   const navigate = useNavigate();
-  const book = useServerFn(bookDepreciationFn);
-  const [confirming, setConfirming] = useState(false);
-  const { busy, notice, setNotice, run } = useAction();
   const { year, assets, vehicles } = data;
   // Was das Buchen des Jahres bucht: Anlagen und gemietete oder geleaste Fahrzeuge (#3085)
-  const offeneFahrzeuge = vehicles.filter((v) => v.pending);
-  const offen = data.pending + offeneFahrzeuge.length;
-  // Der Name sagt, was gebucht wird (DESIGN.md › Rückfragen)
-  const buchenWas = data.pending > 0 ? (offeneFahrzeuge.length > 0 ? "AfA und Privatnutzung" : "AfA") : "Privatnutzung";
-  const buchenTitel = `${buchenWas} ${year} buchen`;
+  const offen = data.afa.anlagen + data.afa.fahrzeuge.length;
   // Privatnutzung und EÜR gibt es nur im Einzelunternehmen; in GmbH und UG ist die Privatnutzung Arbeitslohn
   const { rechtsform, bilanzAbJahr, bilanzEinstieg } = Route.useRouteContext();
   const person = !isKapitalgesellschaft(rechtsform);
+  // Dieselbe Rückfrage wie am Fehler der Anlage EÜR (#2884); der Name sagt, was gebucht wird (DESIGN.md › Rückfragen)
+  const afa = useAfaBuchen(data.afa, { person });
+  const buchenTitel = afa.titel;
   const euer = gewinnermittlungImJahr({ rechtsform, bilanzAbJahr, bilanzEinstieg }, year) === "euer";
   const handelsplan = nutztHandelsplan(rechtsform);
 
@@ -58,18 +52,6 @@ function AssetsPage() {
   );
   const shown = sichtbareAnlagen(assets, year);
   const total = (pick: (a: (typeof assets)[number]) => number) => shown.reduce((s, a) => s + pick(a), 0);
-
-  const bookNow = () => {
-    void run(async () => {
-      const result = await book({ data: year });
-      await router.invalidate();
-      const teile = [
-        result.booked > 0 && `AfA ${year} für ${result.booked} ${result.booked === 1 ? "Anlage" : "Anlagen"}`,
-        result.vehicles > 0 && `Privatnutzung ${year} für ${result.vehicles} ${result.vehicles === 1 ? "Fahrzeug" : "Fahrzeuge"}`,
-      ].filter(Boolean);
-      setNotice({ tone: "ok", text: `${teile.join(" und ")} gebucht.` });
-    });
-  };
 
   return (
     <>
@@ -86,38 +68,23 @@ function AssetsPage() {
           >
             <JahrAuswahl jahr={year} jahre={years} onWahl={(jahr) => void navigate({ to: "/anlagen", search: { jahr } })} />
           </Zeitraumwahl>
-          <Link to="/csv-import" search={{ art: "anlagen" }} className="btn">
-            CSV importieren
-          </Link>
           <Link to="/anlagen/neu" className="btn">
             Anlage übernehmen
           </Link>
           {/* Ohne offene Abschreibung kein Knopf, der nur gesperrt herumsteht */}
           {offen > 0 && (
-            <button type="button" className="btn btn-primary" onClick={() => setConfirming(true)} disabled={busy || !data.canBook}>
+            <button type="button" className="btn btn-primary" onClick={afa.oeffnen} disabled={afa.busy || !data.canBook}>
               {buchenTitel}
             </button>
           )}
+          <MoreActionsMenu label="Aktionen für Anlagen" items={[{ key: "csv", label: "CSV importieren", href: "/csv-import?art=anlagen" }]} />
         </div>
       </div>
       <p className="muted small" style={{ margin: 0, maxWidth: 760 }}>
         Das Anlagenverzeichnis führt die Anschaffungen, die du über mehrere Jahre abschreibst.
       </p>
 
-      <ConfirmDialog open={confirming} title={`${buchenTitel}?`} confirmLabel={`${buchenWas} buchen`} onConfirm={bookNow} onClose={() => setConfirming(false)}>
-        {data.pending > 0 && (
-          <p>
-            Die Abschreibungen {person && "und die Privatnutzung "}für {year} werden für {data.pending} {data.pending === 1 ? "Anlage" : "Anlagen"} gebucht und
-            festgeschrieben; danach lassen sich Anschaffungskosten, Nutzungsdauer und Abgang in {year} nicht mehr ändern.
-          </p>
-        )}
-        {offeneFahrzeuge.length > 0 && (
-          <p>
-            Die Privatnutzung {year} von {offeneFahrzeuge.map((v) => `„${v.name}“`).join(", ")} wird je Monat gebucht und festgeschrieben; danach lassen sich
-            Listenpreis, Antrieb, Satz, Umsatzsteuer, Beginn und „In Haben ab“ nicht mehr ändern.
-          </p>
-        )}
-      </ConfirmDialog>
+      {afa.rueckfrage}
       {!data.canBook && offen > 0 && (
         <div className="banner banner-info" role="status">
           <Icon name="info" />
@@ -127,7 +94,7 @@ function AssetsPage() {
           </span>
         </div>
       )}
-      <NoticeBanner notice={notice} />
+      <NoticeBanner notice={afa.notice} />
 
       <IabAnlagen daten={data.iab} anlagen={assets} jahr={year} kapitalgesellschaft={handelsplan} />
 

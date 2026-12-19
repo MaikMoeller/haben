@@ -12,6 +12,7 @@ import {
   type LohnZahlung,
   lohnZahlungKonto,
   directPosting,
+  direktMitKostenstelle,
   privatKontoPosting,
   exchangeDifferenceBankPosting,
   directBookingText,
@@ -23,17 +24,26 @@ import {
   inCents,
 } from "@haben/core";
 import { z } from "zod";
+import { asc, inArray } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { openBooks, post } from "../buchhaltung/index.ts";
-import type { Tx } from "../../db/index.ts";
-import { offeneLohnverbindlichkeit } from "../lohn/index.ts";
-import { freigabeNachziehen } from "../umsatzsteuer/index.ts";
-import { assertUstvaOffen } from "../umsatzsteuer/index.ts";
-import { steuerangabeSchema, steuerbuchung } from "./steuerzahlung.ts";
+import { schema, type Tx } from "../../db/index.ts";
+import { offeneLohnverbindlichkeit, sperreLohnzahlung } from "../lohn/index.ts";
+import { loadCostCenterCodes } from "../kostenstellen/index.ts";
+import { assertUstvaOffen, freigabeNachziehen } from "../umsatzsteuer/index.ts";
+import { kontierungSteuerzahlung, sperreSteuerrueckstellung, steuerangabeSchema, steuerbuchung } from "./steuerzahlung.ts";
 import { darlehenBuchung, loanPartSchema } from "./darlehen.ts";
 import { ueberzahlungBuchung } from "./ueberzahlung.ts";
 import { aufladungBuchung, kategorieAngabeSchema, kategoriebuchung } from "./direkt-kategorie.ts";
-import { documentBooking, invoiceBooking, type LockedTransaction, lockTransaction, returnBooking, type Zuordnungsziel } from "./payment-booking.ts";
+import {
+  documentBooking,
+  invoiceBooking,
+  type LockedTransaction,
+  lockPaymentTargets,
+  lockTransaction,
+  returnBooking,
+  type Zuordnungsziel,
+} from "./payment-booking.ts";
 import { reassignmentSource } from "./allocation-reassignment.ts";
 
 /**
@@ -100,7 +110,12 @@ async function assertLohnOffen(tx: Tx, kind: LohnZahlung, amount: Cents, kontenr
   );
 }
 
-const reassignmentSchema = z.object({ reassignsId: z.uuid().nullish(), partnerNumber: gbrPartnerNumberSchema.optional() });
+const allocationOptionsSchema = z.object({
+  reassignsId: z.uuid().nullish(),
+  partnerNumber: gbrPartnerNumberSchema.optional(),
+  kost1Id: z.uuid().nullish(),
+  kost2Id: z.uuid().nullish(),
+});
 
 const allocationTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("invoice"), transactionId: z.uuid(), invoiceId: z.uuid(), amount: inCents(z.number().int()) }),
@@ -124,7 +139,7 @@ const allocationTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ueberzahlung"), transactionId: z.uuid(), amount: inCents(z.number().int()), overpaymentId: z.uuid().nullish() }),
 ]);
 
-export const allocationSchema = allocationTargetSchema.and(reassignmentSchema);
+export const allocationSchema = allocationTargetSchema.and(allocationOptionsSchema);
 export type AllocationInput = z.infer<typeof allocationSchema>;
 
 /** Ein Teil einer Aufteilung: Ziel und Betrag, Vorzeichen wie auf dem Konto (Gebühr in einer Auszahlung also negativ) */
@@ -139,7 +154,7 @@ const splitPartSchema = z
     z.object({ kind: z.literal("kategorie"), amount: inCents(z.number().int()), kategorie: kategorieAngabeSchema }),
     z.object({ kind: z.literal("ueberzahlung"), amount: inCents(z.number().int()), overpaymentId: z.uuid().nullish() }),
   ])
-  .and(reassignmentSchema);
+  .and(allocationOptionsSchema);
 
 export const splitSchema = z.object({ transactionId: z.uuid(), parts: z.array(splitPartSchema).min(2).max(20) });
 
@@ -162,6 +177,17 @@ export const PRIVAT_NICHT_BUCHBAR =
 const AUFLADUNG_NICHT_BUCHBAR =
   "In GmbH und UG ist eine Aufladung kein Aufwand, sondern eine Forderung an den Anbieter; die Zuordnungsart ist dort nicht möglich.";
 
+async function buchungsKostenstellen(tx: Tx, bank: LockedTransaction, { kind, kost1Id, kost2Id }: Part & z.infer<typeof allocationOptionsSchema>) {
+  if (!direktMitKostenstelle(kind)) {
+    if (kost1Id || kost2Id) throw new BankError("Kostenstellen sind hier nur für direkt gebuchte Einnahmen und Ausgaben möglich.");
+    return undefined;
+  }
+  const auswahl = await loadCostCenterCodes(tx, { kost1Id, kost2Id });
+  const kost1 = kost1Id === undefined ? bank.standardKost1 : auswahl.kost1;
+  const kost2 = kost2Id === undefined ? bank.standardKost2 : auswahl.kost2;
+  return kost1 || kost2 ? { kost1, kost2 } : undefined;
+}
+
 /**
  * Bucht einen Teil eines Umsatzes auf Rechnung, Beleg oder eine Buchung ohne Beleg. Der Betrag trägt das Vorzeichen,
  * mit dem er das Konto bewegt; geprüft wird hier nur gegen das Ziel (offener Betrag der Rechnung bzw. des Belegs).
@@ -170,7 +196,7 @@ export async function bookPart(
   tx: Tx,
   company: Awaited<ReturnType<typeof openBooks>>,
   bank: LockedTransaction,
-  part: Part & z.infer<typeof reassignmentSchema>,
+  part: Part & z.infer<typeof allocationOptionsSchema>,
   splitId: string | null,
 ) {
   // Gebühren, Zinserträge, Privat und Geldtransit ergeben auf einem privaten Konto keinen Geschäftsvorfall (#873)
@@ -182,6 +208,7 @@ export async function bookPart(
   const gbrPartnerNumber = await gbrPartnerForPosting(tx, privat, part.partnerNumber);
   const source = await reassignmentSource(tx, bank.id, part.amount, part.reassignsId);
   const date = source?.date ?? bank.bookingDate;
+  const kostenstellen = await buchungsKostenstellen(tx, bank, part);
   let lines: PostingLine[];
   let description: string;
   let target: Zuordnungsziel = {};
@@ -203,7 +230,7 @@ export async function bookPart(
   } else if (part.kind === "steuer") {
     ({ lines, description, target } = await steuerbuchung(tx, company, bank, part.steuer, part.amount));
   } else if (part.kind === "kategorie") {
-    ({ lines, description, target } = await kategoriebuchung(tx, company.kontenrahmen, bank, part.kategorie, part.amount));
+    ({ lines, description, target } = await kategoriebuchung(tx, company.kontenrahmen, bank, part.kategorie, part.amount, kostenstellen));
   } else if (part.kind === "aufladung") {
     ({ lines, description, target } = aufladungBuchung(bank, part.kategorie, part.amount, company.kontenrahmen));
   } else if (part.kind === "ueberzahlung") {
@@ -214,6 +241,10 @@ export async function bookPart(
   } else {
     if (isLohnZahlung(part.kind)) await assertLohnOffen(tx, part.kind, part.amount, company.kontenrahmen);
     lines = directPosting(part.kind as DirectBooking, part.amount, company.kontenrahmen, company.rechtsform);
+    if (kostenstellen) {
+      const bankkonto = ACCOUNTS[company.kontenrahmen].bank;
+      lines = lines.map((line) => (line.account === bankkonto ? line : { ...line, ...kostenstellen }));
+    }
     description = directBookingText(part.kind as DirectBooking, company.rechtsform, bank.counterpartyName);
   }
   // Privates Konto (#873): Die Richtung des Zahlungskontos gilt für jede Buchungsart — ein Eingang ist eine
@@ -287,7 +318,28 @@ export async function allocateSplitIn(tx: Tx, input: SplitInput): Promise<void> 
   if (sum !== bank.open) {
     throw new BankError(`Die Teile ergeben ${sum / 100} €, offen sind ${bank.open / 100} €. Sie müssen genau den offenen Betrag ergeben.`);
   }
+  await lockPaymentTargets(
+    tx,
+    input.parts.map((part) => ({
+      ...part,
+      counterpartyIban: bank.counterpartyIban,
+      loanId: part.kind === "darlehen" ? part.darlehen.loanId : null,
+    })),
+  );
+  // Feste Sperrfolge vor dem ersten Schreiben (PostgreSQL 19, §§ 13.3.4 und 13.3.5). Den Saldo erst beim Buchen
+  // des Teils lesen, damit er die während des Wartens und die zuvor in dieser Aufteilung gebuchten Beträge enthält (§ 13.2.1).
+  if (input.parts.some((part) => isLohnZahlung(part.kind))) await sperreLohnzahlung(tx);
+  const mitRueckstellung = input.parts.some((part) => {
+    if (part.kind !== "steuer") return false;
+    const kontierung = kontierungSteuerzahlung(company, bank, part.steuer, part.amount);
+    return kontierung.ok && kontierung.rueckstellung !== null;
+  });
+  if (mitRueckstellung) await sperreSteuerrueckstellung(tx);
   const splitId = randomUUID();
+  // Vor dem ersten Journaleintrag sperren, auch wenn erst ein späterer Teil explizite Kostenstellen trägt.
+  const ids = input.parts.flatMap(({ kost1Id, kost2Id }) => [kost1Id, kost2Id]).filter((id): id is string => id != null);
+  const t = schema.costCenters;
+  if (ids.length) await tx.select({ id: t.id }).from(t).where(inArray(t.id, ids)).orderBy(asc(t.id)).for("share");
   for (const part of input.parts) await bookPart(tx, company, bank, part, splitId);
 }
 

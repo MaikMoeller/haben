@@ -13,16 +13,27 @@ import {
   type Steuerart,
   type SteuerPosten,
   type DarlehenTeil,
+  type Kontenrahmen,
   type TaxShare,
 } from "@haben/core";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { openBooks } from "../buchhaltung/index.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { bankOpenAmountSql as openAmountSql } from "../../db/bank-open.ts";
-import { invoicePaymentPostingMode, invoiceTotalsById, lockInvoice, paperCancellationIds, paymentProcedure } from "../rechnungen/index.ts";
+import {
+  invoicePaymentPostingMode,
+  invoiceTotalsById,
+  lockInvoice,
+  lockInvoices,
+  paperCancellationIds,
+  paymentProcedure,
+  zeilenZurRechnung,
+} from "../rechnungen/index.ts";
+import { setContactIbanIfEmpty } from "../stammdaten/index.ts";
 import { belegTotals } from "../umsatzsteuer/index.ts";
 import { vorsteuerAusgleich } from "./vorsteuer-ausgleich.ts";
-import { invoiceTaxShares, settledOn } from "./settled-amounts.ts";
+import { invoiceTaxSharesWithKost1, settledOn } from "./settled-amounts.ts";
 
 /** Ein stornierter Beleg (#237) ist erledigt: keine Zahlung, kein Skonto, keine Kursdifferenz mehr */
 export async function assertNotCancelled(tx: Tx, documentId: string): Promise<void> {
@@ -34,12 +45,68 @@ export async function assertNotCancelled(tx: Tx, documentId: string): Promise<vo
 }
 
 /**
+ * Sperrt Umsätze gemeinsam und nach ID, wie Abrufe, Verrechnung und Dublettenprüfung. Vor dem ersten Schreiben aufrufen:
+ * Ab da hält die Transaktion das Änderungsprotokoll, und ein später gesperrter Umsatz ergäbe einen Deadlock mit einem
+ * Abruf, der ihn hält und auf das Protokoll wartet. Nach dem Warten sehen Unterabfragen erst in der nächsten
+ * Anweisung den neuen Stand (PostgreSQL 19, § 13.2.1 Read Committed).
+ */
+export async function lockTransactions(tx: Tx, ids: readonly string[]): Promise<void> {
+  const t = schema.bankTransactions;
+  await tx
+    .select({ id: t.id })
+    .from(t)
+    .where(inArray(t.id, [...ids]))
+    .orderBy(asc(t.id))
+    .for("update");
+}
+
+type PaymentTarget = {
+  kind: string;
+  invoiceId?: string | null;
+  documentId?: string | null;
+  counterpartyIban?: string | null;
+  vatReturnId?: string | null;
+  loanId?: string | null;
+  overpaymentId?: string | null;
+};
+
+type TargetTable = typeof schema.documents | typeof schema.vatReturns | typeof schema.loans | typeof schema.allocations;
+
+async function lockTargetRows(tx: Tx, table: TargetTable, ids: string[]): Promise<void> {
+  if (ids.length) await tx.select({ id: table.id }).from(table).where(inArray(table.id, ids)).orderBy(asc(table.id)).for("update");
+}
+
+/**
+ * Nach den Umsätzen, vor dem ersten Schreiben: Auch die letzte Teilzahlung darf mit gesperrtem Protokoll
+ * auf kein neues Ziel mehr warten. Die Sperrfolge hängt nicht von der Reihenfolge der Buchungen ab.
+ */
+export async function lockPaymentTargets(tx: Tx, targets: readonly PaymentTarget[]): Promise<void> {
+  const ids = (key: "documentId" | "invoiceId" | "vatReturnId" | "loanId" | "overpaymentId") => targets.flatMap((t) => (t[key] ? [t[key]] : []));
+  await lockTargetRows(tx, schema.documents, ids("documentId"));
+  await lockInvoices(tx, ids("invoiceId"));
+  // invoiceBooking ergänzt am Kontakt eine fehlende IBAN. Ob sie fehlt, kann sich bis zum UPDATE ändern.
+  // Deshalb bei Umsätzen mit IBAN die Kontakte der Rechnungen in fester Reihenfolge vor dem Protokoll sperren.
+  const mitIban = targets.flatMap((t) => (t.kind === "invoice" && t.invoiceId && t.counterpartyIban ? [t.invoiceId] : []));
+  if (mitIban.length) {
+    const i = schema.invoices;
+    const c = schema.contacts;
+    const contacts = tx.select({ id: i.contactId }).from(i).where(inArray(i.id, mitIban));
+    await tx.select({ id: c.id }).from(c).where(inArray(c.id, contacts)).orderBy(asc(c.id)).for("no key update");
+  }
+  await lockTargetRows(tx, schema.vatReturns, ids("vatReturnId"));
+  await lockTargetRows(tx, schema.loans, ids("loanId"));
+  await lockTargetRows(tx, schema.allocations, ids("overpaymentId"));
+}
+
+/**
  * Sperrt den Umsatz für die Dauer der Zuordnung: Zwei gleichzeitige Zuordnungen sähen sonst denselben offenen Teil. Erst
  * sperren, dann lesen: Ändert jemand gleichzeitig das Sachkonto des Kontos (#1853), wartet die Sperre auf diese Änderung
  * (Trigger bank_accounts_geldkonto_fest), und erst die zweite Abfrage sieht das Konto, auf das jetzt gebucht wird.
  */
 export async function lockTransaction(tx: Tx, id: string) {
-  await tx.select({ id: schema.bankTransactions.id }).from(schema.bankTransactions).where(eq(schema.bankTransactions.id, id)).for("update");
+  await lockTransactions(tx, [id]);
+  const vorgabe1 = alias(schema.costCenters, "vorgabe_kost1");
+  const vorgabe2 = alias(schema.costCenters, "vorgabe_kost2");
   const [bank] = await tx
     .select({
       id: schema.bankTransactions.id,
@@ -50,16 +117,33 @@ export async function lockTransaction(tx: Tx, id: string) {
       ledgerIndex: schema.bankAccounts.ledgerIndex,
       bankLedgerIndex: schema.bankAccounts.bankLedgerIndex,
       purpose: schema.bankAccounts.purpose,
+      standardKost1: vorgabe1.code,
+      standardKost2: vorgabe2.code,
       open: openAmountSql.mapWith(Number),
     })
     .from(schema.bankTransactions)
     .innerJoin(schema.bankAccounts, eq(schema.bankAccounts.id, schema.bankTransactions.bankAccountId))
+    .leftJoin(vorgabe1, and(eq(vorgabe1.id, schema.bankAccounts.defaultKost1Id), eq(vorgabe1.dimension, "kost1"), isNull(vorgabe1.archivedAt)))
+    .leftJoin(vorgabe2, and(eq(vorgabe2.id, schema.bankAccounts.defaultKost2Id), eq(vorgabe2.dimension, "kost2"), isNull(vorgabe2.archivedAt)))
     .where(eq(schema.bankTransactions.id, id));
   if (!bank) throw new BankError("Umsatz nicht gefunden.");
   return bank;
 }
 
 export type LockedTransaction = Awaited<ReturnType<typeof lockTransaction>>;
+
+type GesperrteRechnung = NonNullable<Awaited<ReturnType<typeof lockInvoice>>>;
+
+/** Zeilen und Steueranteile einer Zahlung auf eine Rechnung (bei Rücklastschrift negativ), wie Bank und Lastschrift sie buchen */
+async function zahlungAufRechnung(tx: Tx, invoice: GesperrteRechnung, kontenrahmen: Kontenrahmen, amount: number) {
+  const totals = (await invoiceTotalsById([invoice.id], tx)).get(invoice.id)!;
+  const { shares: taxShares, kost1 } = await invoiceTaxSharesWithKost1(tx, invoice.id, totals, amount);
+  const mode = await invoicePaymentPostingMode(invoice, tx);
+  return {
+    lines: await zeilenZurRechnung(tx, invoice, invoicePaymentPosting(totals, amount, kontenrahmen, mode, taxShares, invoice.taxTreatment, kost1)),
+    taxShares,
+  };
+}
 
 /**
  * Rücklastschrift (#445): Die Bank holt den eingezogenen Betrag zurück. Gebucht wie eine negative Zahlung auf die
@@ -77,10 +161,9 @@ export async function returnBooking(
 
   const paid = await settledOn(tx, "invoice_id", invoice.id);
   if (part.amount >= 0 || -part.amount > paid) throw new BankError(`Rechnung ${invoice.number} ist nur über ${formatEuro(paid)} bezahlt.`);
-  const totals = (await invoiceTotalsById([invoice.id], tx)).get(invoice.id)!;
-  const taxShares = await invoiceTaxShares(tx, invoice.id, totals, part.amount);
+  const { lines, taxShares } = await zahlungAufRechnung(tx, invoice, company.kontenrahmen, part.amount);
   return {
-    lines: invoicePaymentPosting(totals, part.amount, company.kontenrahmen, await invoicePaymentPostingMode(invoice, tx), taxShares, invoice.taxTreatment),
+    lines,
     description: `Rücklastschrift ${invoice.number} · ${bank.counterpartyName}`,
     target: { invoiceId: invoice.id, taxShares, taxSharesInvoiceId: invoice.id, directDebitItemId: part.directDebitItemId },
   };
@@ -138,16 +221,9 @@ export async function invoiceBooking(
   if (Math.sign(open) !== Math.sign(part.amount) || Math.abs(part.amount) > Math.abs(open)) {
     throw new BankError(`Rechnung ${invoice.number} ist nur noch über ${formatEuro(open)} offen.`);
   }
-  const totals = (await invoiceTotalsById([invoice.id], tx)).get(invoice.id)!;
-  const taxShares = await invoiceTaxShares(tx, invoice.id, totals, part.amount);
-  const lines = invoicePaymentPosting(totals, part.amount, company.kontenrahmen, await invoicePaymentPostingMode(invoice, tx), taxShares, invoice.taxTreatment);
+  const { lines, taxShares } = await zahlungAufRechnung(tx, invoice, company.kontenrahmen, part.amount);
   // IBAN des Kunden für künftige Vorschläge merken
-  if (invoice.contactId && bank.counterpartyIban) {
-    await tx
-      .update(schema.contacts)
-      .set({ iban: bank.counterpartyIban })
-      .where(and(eq(schema.contacts.id, invoice.contactId), eq(schema.contacts.iban, "")));
-  }
+  if (invoice.contactId && bank.counterpartyIban) await setContactIbanIfEmpty(tx, invoice.contactId, bank.counterpartyIban);
   return {
     lines,
     description: `Zahlung ${invoice.number} · ${bank.counterpartyName}`,

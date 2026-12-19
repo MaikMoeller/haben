@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AuthKarte } from "../../components/AuthKarte.tsx";
@@ -23,7 +24,7 @@ export const Route = createFileRoute("/oauth/autorisieren")({
     if (!(await getOAuthAvailable())) throw notFound();
     return { angemeldet: !!state.user };
   },
-  head: () => ({ meta: [{ title: "KI-Assistent verbinden · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("KI-Assistent verbinden") }] }),
   // In keinem Rahmen (RFC 9700, 4.16), unter jeder Schreibweise der Adresse
   headers: () => NEVER_FRAMED_HEADERS,
   component: ZustimmungsSeite,

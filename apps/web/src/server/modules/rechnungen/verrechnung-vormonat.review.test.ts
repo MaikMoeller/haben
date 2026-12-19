@@ -4,13 +4,11 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
 /*
- * Review zu #919: Ist mit zwei Steuersätzen, ein Teil ist schon vor der Korrektur bezahlt. Rechnung 100,00 € zu 19 % und
- * 100,00 € zu 7 %, im Oktober 50,00 € bezahlt (anteilig auf beide Sätze gebucht und gemeldet), im November die Korrektur
- * über die 19-%-Position, mit 119,00 € verrechnet, dann die restlichen 57,00 €. Ein schon gemeldeter Monat darf sich durch
- * die spätere Verrechnung nicht ändern (§ 17 Abs. 1 Satz 8 UStG: berichtigt wird im Zeitraum der Änderung), und Journal und
- * Nebenbücher müssen in jedem Monat dasselbe zeigen. Eine aufgehobene Verrechnung nimmt dem Mix nichts mehr weg.
+ * Review zu #919: Ist mit zwei Steuersätzen, Rechnung 100,00 € zu 19 % und 100,00 € zu 7 %, Korrektur über die 19-%-Position
+ * mit 119,00 € verrechnet. Eine aufgehobene Verrechnung nimmt dem Mix nichts mehr weg. Die Teilzahlung im Vormonat prüft
+ * verrechnung-euer-nachpruefung.review.test.ts.
  */
-describe.skipIf(!testDatabaseUrl)("Verrechnung mit zwei Steuersätzen, Ist: Teilzahlung im Vormonat und Aufhebung (Postgres)", () => {
+describe.skipIf(!testDatabaseUrl)("Verrechnung mit zwei Steuersätzen, Ist: Aufhebung und EÜR (Postgres)", () => {
   let invoices: typeof import("./index.ts");
   let verrechnung: typeof import("./verrechnung.ts");
   let contacts: typeof import("../stammdaten/contacts.ts");
@@ -93,44 +91,6 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung mit zwei Steuersätzen, Ist: Teil
     contactId = contact.id;
   }, 60_000);
 
-  it("Ist: ein schon gemeldeter Vormonat bleibt, Journal und Nebenbücher stimmen in jedem Monat überein", async () => {
-    const rechnung = await beleg(
-      "rechnung",
-      [
-        { netto: 10_000, satz: 1900 },
-        { netto: 10_000, satz: 700 },
-      ],
-      "2026-10-01",
-    );
-    await zahle(rechnung, 5_000, "2026-10-05");
-    const okt = { year: 2026, month: 10 } as const;
-    const nov = { year: 2026, month: 11 } as const;
-    const kennzahlen = (f: Awaited<ReturnType<typeof figures.computeVatFigures>>) => ({ kz81: f.kz81, tax81: f.tax81, kz86: f.kz86, tax86: f.tax86 });
-    const oktoberVorher = kennzahlen(await figures.computeVatFigures(okt));
-
-    const korrektur = await beleg("korrektur", [{ netto: -10_000, satz: 1900 }], "2026-11-10", rechnung);
-    await verrechnung.settleInvoices(actor, {
-      invoiceId: rechnung,
-      counterInvoiceId: korrektur,
-      amount: 11_900,
-      date: "2026-11-12",
-      note: "Position zu 19 % zurückgenommen",
-    });
-    await zahle(rechnung, 5_700, "2026-11-13");
-
-    expect(kennzahlen(await figures.computeVatFigures(okt))).toEqual(oktoberVorher);
-    // Je Monat wie bisher aus den Nebenbüchern (#1116: die Werte der früheren Gegenprobe)
-    const erwartet = { 10: { kz81: 2_213, tax81: 420, kz86: 2_212, tax86: 155 }, 11: { kz81: -2_213, tax81: -420, kz86: 7_788, tax86: 545 } };
-    const summe = { kz81: 0, tax81: 0, kz86: 0, tax86: 0 };
-    for (const periode of [okt, nov]) {
-      const journal = kennzahlen(await figures.computeVatFigures(periode));
-      expect({ monat: periode.month, ...journal }).toEqual({ monat: periode.month, ...erwartet[periode.month] });
-      for (const feld of Object.keys(summe) as (keyof typeof summe)[]) summe[feld] += journal[feld];
-    }
-    // Vereinnahmt sind am Ende 107,00 € für die 7-%-Position; der 19-%-Anteil aus dem Oktober wird im November berichtigt
-    expect(summe).toEqual({ kz81: 0, tax81: 0, kz86: 10_000, tax86: 700 });
-  }, 60_000);
-
   it("Ist: nach der Aufhebung der Verrechnung verteilt sich die Zahlung wieder über die ganze Rechnung", async () => {
     const rechnung = await beleg(
       "rechnung",
@@ -155,6 +115,7 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung mit zwei Steuersätzen, Ist: Teil
     const nov = await figures.computeVatFigures({ year: 2026, month: 11 });
     expect({ kz81: nov.kz81, tax81: nov.tax81, kz86: nov.kz86, tax86: nov.tax86 }).toEqual({ kz81: 10_000, tax81: 1_900, kz86: 10_000, tax86: 700 });
   }, 60_000);
+
   it("Ist: die EÜR teilt die Zahlung nach der Verrechnung wie die Voranmeldung (netto und Umsatzsteuer)", async () => {
     const rechnung = await beleg(
       "rechnung",
@@ -171,27 +132,5 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung mit zwei Steuersätzen, Ist: Teil
       Object.fromEntries([...r.einnahmen, ...r.ausgaben].filter((l) => l.amount !== 0).map((l) => [l.key, l.amount]));
     const journal = zeilen(await reports.euerForYear(2026));
     expect(journal).toEqual({ einnahmenSteuerpflichtig: 10_000, vereinnahmteUst: 700 });
-  }, 60_000);
-  it("Ist: die EÜR lässt den schon gemeldeten Vormonat stehen und berichtigt im November", async () => {
-    const rechnung = await beleg(
-      "rechnung",
-      [
-        { netto: 10_000, satz: 1900 },
-        { netto: 10_000, satz: 700 },
-      ],
-      "2026-10-01",
-    );
-    await zahle(rechnung, 5_000, "2026-10-05");
-    const korrektur = await beleg("korrektur", [{ netto: -10_000, satz: 1900 }], "2026-11-10", rechnung);
-    await verrechnung.settleInvoices(actor, { invoiceId: rechnung, counterInvoiceId: korrektur, amount: 11_900, date: "2026-11-12", note: "19 % zurück" });
-    await zahle(rechnung, 5_700, "2026-11-13");
-
-    const journal = await reports.euerForYear(2026);
-    // Oktober bleibt, wie er gemeldet wurde: die 5.000 € verteilten sich über die volle Rechnung, davon 4.425 € netto
-    expect(journal.monthly.einnahmen).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 4_425, 5_575, 0]);
-    const zeilen = (r: { einnahmen: { key: string; amount: number }[]; ausgaben: { key: string; amount: number }[] }) =>
-      Object.fromEntries([...r.einnahmen, ...r.ausgaben].filter((l) => l.amount !== 0).map((l) => [l.key, l.amount]));
-    // Berichtigt wird im November: zusammen 10.000 € netto und 700 € Umsatzsteuer auf die vereinnahmten 107,00 €
-    expect(zeilen(journal)).toEqual({ einnahmenSteuerpflichtig: 10_000, vereinnahmteUst: 700 });
   }, 60_000);
 });

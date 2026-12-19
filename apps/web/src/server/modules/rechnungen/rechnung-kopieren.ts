@@ -1,4 +1,5 @@
 import { withActor } from "../../db/actor.ts";
+import { listCostCenters } from "../kostenstellen/index.ts";
 import { contactPersonProblem } from "../stammdaten/index.ts";
 import { draftInputOf } from "./external-reference.ts";
 import { InvoiceError } from "./invoice-error.ts";
@@ -51,6 +52,15 @@ export async function copyInvoice(actor: string, id: string, today: string, { re
       attachmentsInEInvoice: false,
       deducts: [],
     });
+    if (!replacement && (input.defaultKost1Id || input.defaultKost2Id || input.lines.some((line) => line.kost1Id || line.kost2Id))) {
+      const aktiv = new Set((await listCostCenters(tx)).filter((k) => !k.archivedAt).map((k) => k.id));
+      if (input.defaultKost1Id && !aktiv.has(input.defaultKost1Id)) input.defaultKost1Id = null;
+      if (input.defaultKost2Id && !aktiv.has(input.defaultKost2Id)) input.defaultKost2Id = null;
+      for (const line of input.lines) {
+        if (line.kost1Id && !aktiv.has(line.kost1Id)) line.kost1Id = null;
+        if (line.kost2Id && !aktiv.has(line.kost2Id)) line.kost2Id = null;
+      }
+    }
     // Die Ersatzrechnung berechnet dieselben Positionen der Auftragsbestätigung (#2828), sonst rechnete die Bestätigung doppelt
     const draft = await insertDraft(tx, input, replacement ? { orderConfirmationId: invoice.orderConfirmationId } : {});
     if (replacement) {

@@ -1,0 +1,1 @@
+ALTER TABLE "contacts" ADD COLUMN "vat_territory" text;

@@ -78,8 +78,8 @@ export const verbindungSchema = z.object({
 });
 
 /**
- * Das älteste Konto der Art Zahlungsdienstleister mit diesem Anbieter, das keine andere Verbindung nutzt. Dorthin schrieb der
- * Abruf schon vor #1729; eine Verbindung ohne gewähltes Konto nimmt es beim Speichern und beim ersten Abruf.
+ * Das älteste laufende (nicht stillgelegte, #2899) Zahlungsdienstleisterkonto dieses Anbieters, das keine andere Verbindung nutzt.
+ * Dorthin schrieb der Abruf schon vor #1729; eine Verbindung ohne gewähltes Konto nimmt es beim Speichern und beim ersten Abruf.
  */
 export async function freiesKonto(tx: Tx | typeof db, provider: string, ausser: string | null, accountId: string) {
   const belegt = tx
@@ -93,6 +93,7 @@ export async function freiesKonto(tx: Tx | typeof db, provider: string, ausser: 
       and(
         eq(schema.bankAccounts.purpose, "zahlungsdienstleister"),
         sql`${schema.bankAccounts.provider} = ${provider}`,
+        isNull(schema.bankAccounts.closedOn),
         notInArray(schema.bankAccounts.id, belegt),
         notInArray(schema.bankAccounts.id, fremdeQuellen(tx, provider, accountId)),
       ),
@@ -130,12 +131,14 @@ async function ohneFremdeQuelle(adapter: PspAdapter, bankAccountId: string, acco
   }
 }
 
-/** Das gewählte Konto muss eines des Anbieters sein und frei */
-async function gewaehltesKonto(bankAccountId: string, provider: string, id: string | null) {
+/** Das gewählte Konto muss eines des Anbieters sein, frei und nicht stillgelegt (#2899), außer es ist schon das der Verbindung */
+async function gewaehltesKonto(bankAccountId: string, provider: string, id: string | null, bisher: string | null) {
   const [konto] = await db.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, bankAccountId));
   if (konto?.purpose !== "zahlungsdienstleister" || konto.provider !== provider) {
     throw new ZahlungsdienstleisterError("Das Konto gehört nicht zu diesem Zahlungsdienstleister.", { felder: ["bankAccountId"] });
   }
+  if (konto.closedOn && konto.id !== bisher)
+    throw new ZahlungsdienstleisterError(`Das Konto ${konto.name} ist stillgelegt; wähle ein anderes.`, { felder: ["bankAccountId"] });
   const [andere] = await db
     .select({ name: schema.pspConnections.name })
     .from(schema.pspConnections)
@@ -173,7 +176,7 @@ async function kontoBeimAnbieterFrei(adapter: PspAdapter, accountId: string, id:
  */
 async function gebundenesKonto(adapter: PspAdapter, accountId: string, id: string | null) {
   const [quelle] = await db
-    .select({ id: schema.importSources.bankAccountId, name: schema.bankAccounts.name })
+    .select({ id: schema.importSources.bankAccountId, name: schema.bankAccounts.name, closedOn: schema.bankAccounts.closedOn })
     .from(schema.importSources)
     .innerJoin(schema.bankAccounts, eq(schema.bankAccounts.id, schema.importSources.bankAccountId))
     .where(and(eq(schema.importSources.provider, adapter.provider), eq(schema.importSources.externalAccountId, accountId)));
@@ -209,7 +212,7 @@ export async function speichereVerbindung(actor: string, input: z.input<typeof v
   if (data.id && !existing) throw new ZahlungsdienstleisterError("Die Verbindung gibt es nicht mehr.");
   if (existing && existing.row.provider !== adapter.provider) throw new ZahlungsdienstleisterError("Der Anbieter einer Verbindung lässt sich nicht ändern.");
   const id = existing?.row.id ?? null;
-  const gewaehlt = data.bankAccountId ? await gewaehltesKonto(data.bankAccountId, adapter.provider, id) : null;
+  const gewaehlt = data.bankAccountId ? await gewaehltesKonto(data.bankAccountId, adapter.provider, id, existing?.row.bankAccountId ?? null) : null;
   const eingabe = await oauthEingabe(actor, data.provider, data.eingabe, config);
   const neuerZugang = adapter.zugangAusEingabe(eingabe, config, existing ? { zugang: existing.zugang, config: existing.config } : null);
   const zugang = neuerZugang ?? existing!.zugang;
@@ -221,6 +224,8 @@ export async function speichereVerbindung(actor: string, input: z.input<typeof v
   await kontoBeimAnbieterFrei(adapter, accountId, id);
   // Schreibt der Abruf schon in ein Konto, bleibt es dabei: „Automatisch“ nimmt es, eine andere Wahl wird abgelehnt
   const gebunden = await gebundenesKonto(adapter, accountId, id);
+  if (gebunden?.closedOn && gebunden.id !== existing?.row.bankAccountId)
+    throw new ZahlungsdienstleisterError(`Dieses ${adapter.name}-Konto schreibt in das stillgelegte Konto ${gebunden.name}; nimm es zuerst wieder auf.`);
   if (gebunden && gewaehlt && gewaehlt !== gebunden.id) {
     throw new ZahlungsdienstleisterError(
       `Dieses ${adapter.name}-Konto ist schon mit dem Konto ${gebunden.name} verbunden; der Abruf schreibt weiter dorthin.`,

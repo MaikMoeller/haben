@@ -45,6 +45,10 @@ describe("Mengen der Felder", () => {
     expect(BELEG_PLATZHALTER).not.toHaveProperty("absender");
   });
 
+  it("bietet {anrede} nur in Rechnung und Angebot an, nicht in E-Mail-Vorlagen (#3129)", () => {
+    for (const katalog of Object.values(MAIL_PLACEHOLDERS)) expect(katalog).not.toHaveProperty("anrede");
+  });
+
   it("Mails: Angebot ohne {art}, Mahnung mit {stufe} und {frist}", () => {
     expect(Object.keys(MAIL_PLACEHOLDERS.angebot)).not.toContain("art");
     expect(Object.keys(MAIL_PLACEHOLDERS.mahnung)).toEqual(expect.arrayContaining(["stufe", "frist", "betrag"]));

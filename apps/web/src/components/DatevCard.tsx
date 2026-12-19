@@ -29,7 +29,7 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
   const [saved, setSaved] = useState(Boolean(numbers.beraterNr && numbers.mandantNr));
   const { busy, notice, setNotice, run } = useAction();
   const kontenrahmen = numbers.kontenrahmen;
-  const thisYear = currentYear();
+  const thisYear = numbers.aktuellesJahr;
   // Ab-Jahre: vom ersten gebuchten Jahr bis zum nächsten; ein gespeichertes älteres bleibt wählbar
   const firstYear = Math.min(numbers.gebuchteJahre[0] ?? thisYear, savedAb ?? thisYear, thisYear);
   const abYears = Array.from({ length: thisYear + 2 - firstYear }, (_, i) => firstYear + i);

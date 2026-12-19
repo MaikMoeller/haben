@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../../lib/tab-titel.ts";
 import { CAR_DRIVES, formatEuro } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -13,7 +14,7 @@ import { deleteLeasedVehicleFn, getLeasedVehicleDetail, updateLeasedVehicleFn } 
 
 export const Route = createFileRoute("/_app/anlagen/fahrzeuge/$id")({
   loader: ({ params }) => getLeasedVehicleDetail({ data: params.id }),
-  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.vehicle.name ?? "Fahrzeug"} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(loaderData?.vehicle.name ?? "Fahrzeug") }] }),
   component: LeasedVehiclePage,
 });
 

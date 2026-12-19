@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as ManifestDotwebmanifestRouteImport } from './routes/manifest[.]webmanifest'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
 import { Route as DotwellKnownOauthProtectedResourceRouteImport } from './routes/[.]well-known/oauth-protected-resource'
@@ -98,6 +99,7 @@ import { Route as ApiBankCallbackRouteImport } from './routes/api/bank/callback'
 import { Route as ApiBankbelegIdRouteImport } from './routes/api/bankbeleg/$id'
 import { Route as ApiBelegIdRouteImport } from './routes/api/beleg/$id'
 import { Route as ApiBelegeTeilenRouteImport } from './routes/api/belege/teilen'
+import { Route as ApiBetreiberDateiRouteImport } from './routes/api/betreiber.$datei'
 import { Route as ApiDatevJahrRouteImport } from './routes/api/datev/$jahr'
 import { Route as ApiDauerbelegIdRouteImport } from './routes/api/dauerbeleg/$id'
 import { Route as ApiEingangEbayKontoloeschungRouteImport } from './routes/api/eingang/ebay-kontoloeschung'
@@ -107,7 +109,7 @@ import { Route as ApiExportJahrRouteImport } from './routes/api/export/$jahr'
 import { Route as ApiFristenKalenderRouteImport } from './routes/api/fristen/kalender'
 import { Route as ApiGesellschafterbeschlussIdRouteImport } from './routes/api/gesellschafterbeschluss/$id'
 import { Route as ApiHinterlegungJahrRouteImport } from './routes/api/hinterlegung/$jahr'
-import { Route as ApiKasseJahrRouteImport } from './routes/api/kasse/$jahr'
+import { Route as ApiKasseFormatRouteImport } from './routes/api/kasse/$format'
 import { Route as ApiKontenJahrRouteImport } from './routes/api/konten/$jahr'
 import { Route as ApiLastschriftIdRouteImport } from './routes/api/lastschrift/$id'
 import { Route as ApiMahnungIdRouteImport } from './routes/api/mahnung/$id'
@@ -164,6 +166,11 @@ const AppRoute = AppRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ManifestDotwebmanifestRoute = ManifestDotwebmanifestRouteImport.update({
+  id: '/manifest.webmanifest',
+  path: '/manifest.webmanifest',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SetupRoute = SetupRouteImport.update({
@@ -612,6 +619,11 @@ const ApiBelegeTeilenRoute = ApiBelegeTeilenRouteImport.update({
   path: '/api/belege/teilen',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBetreiberDateiRoute = ApiBetreiberDateiRouteImport.update({
+  id: '/api/betreiber/$datei',
+  path: '/api/betreiber/$datei',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDatevJahrRoute = ApiDatevJahrRouteImport.update({
   id: '/api/datev/$jahr',
   path: '/api/datev/$jahr',
@@ -659,9 +671,9 @@ const ApiHinterlegungJahrRoute = ApiHinterlegungJahrRouteImport.update({
   path: '/api/hinterlegung/$jahr',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiKasseJahrRoute = ApiKasseJahrRouteImport.update({
-  id: '/api/kasse/$jahr',
-  path: '/api/kasse/$jahr',
+const ApiKasseFormatRoute = ApiKasseFormatRouteImport.update({
+  id: '/api/kasse/$format',
+  path: '/api/kasse/$format',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiKontenJahrRoute = ApiKontenJahrRouteImport.update({
@@ -927,6 +939,7 @@ const ApiLohnLohnkontoIdJahrFormatRoute =
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
+  '/manifest.webmanifest': typeof ManifestDotwebmanifestRoute
   '/setup': typeof SetupRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRouteWithChildren
@@ -996,6 +1009,7 @@ export interface FileRoutesByFullPath {
   '/api/bankbeleg/$id': typeof ApiBankbelegIdRoute
   '/api/beleg/$id': typeof ApiBelegIdRoute
   '/api/belege/teilen': typeof ApiBelegeTeilenRoute
+  '/api/betreiber/$datei': typeof ApiBetreiberDateiRoute
   '/api/datev/$jahr': typeof ApiDatevJahrRoute
   '/api/dauerbeleg/$id': typeof ApiDauerbelegIdRoute
   '/api/eingang/ebay-kontoloeschung': typeof ApiEingangEbayKontoloeschungRoute
@@ -1005,7 +1019,7 @@ export interface FileRoutesByFullPath {
   '/api/fristen/kalender': typeof ApiFristenKalenderRoute
   '/api/gesellschafterbeschluss/$id': typeof ApiGesellschafterbeschlussIdRoute
   '/api/hinterlegung/$jahr': typeof ApiHinterlegungJahrRoute
-  '/api/kasse/$jahr': typeof ApiKasseJahrRoute
+  '/api/kasse/$format': typeof ApiKasseFormatRoute
   '/api/konten/$jahr': typeof ApiKontenJahrRoute
   '/api/lastschrift/$id': typeof ApiLastschriftIdRoute
   '/api/mahnung/$id': typeof ApiMahnungIdRoute
@@ -1074,6 +1088,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
+  '/manifest.webmanifest': typeof ManifestDotwebmanifestRoute
   '/setup': typeof SetupRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRouteWithChildren
@@ -1144,6 +1159,7 @@ export interface FileRoutesByTo {
   '/api/bankbeleg/$id': typeof ApiBankbelegIdRoute
   '/api/beleg/$id': typeof ApiBelegIdRoute
   '/api/belege/teilen': typeof ApiBelegeTeilenRoute
+  '/api/betreiber/$datei': typeof ApiBetreiberDateiRoute
   '/api/datev/$jahr': typeof ApiDatevJahrRoute
   '/api/dauerbeleg/$id': typeof ApiDauerbelegIdRoute
   '/api/eingang/ebay-kontoloeschung': typeof ApiEingangEbayKontoloeschungRoute
@@ -1153,7 +1169,7 @@ export interface FileRoutesByTo {
   '/api/fristen/kalender': typeof ApiFristenKalenderRoute
   '/api/gesellschafterbeschluss/$id': typeof ApiGesellschafterbeschlussIdRoute
   '/api/hinterlegung/$jahr': typeof ApiHinterlegungJahrRoute
-  '/api/kasse/$jahr': typeof ApiKasseJahrRoute
+  '/api/kasse/$format': typeof ApiKasseFormatRoute
   '/api/konten/$jahr': typeof ApiKontenJahrRoute
   '/api/lastschrift/$id': typeof ApiLastschriftIdRoute
   '/api/mahnung/$id': typeof ApiMahnungIdRoute
@@ -1224,6 +1240,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/manifest.webmanifest': typeof ManifestDotwebmanifestRoute
   '/setup': typeof SetupRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRouteWithChildren
@@ -1294,6 +1311,7 @@ export interface FileRoutesById {
   '/api/bankbeleg/$id': typeof ApiBankbelegIdRoute
   '/api/beleg/$id': typeof ApiBelegIdRoute
   '/api/belege/teilen': typeof ApiBelegeTeilenRoute
+  '/api/betreiber/$datei': typeof ApiBetreiberDateiRoute
   '/api/datev/$jahr': typeof ApiDatevJahrRoute
   '/api/dauerbeleg/$id': typeof ApiDauerbelegIdRoute
   '/api/eingang/ebay-kontoloeschung': typeof ApiEingangEbayKontoloeschungRoute
@@ -1303,7 +1321,7 @@ export interface FileRoutesById {
   '/api/fristen/kalender': typeof ApiFristenKalenderRoute
   '/api/gesellschafterbeschluss/$id': typeof ApiGesellschafterbeschlussIdRoute
   '/api/hinterlegung/$jahr': typeof ApiHinterlegungJahrRoute
-  '/api/kasse/$jahr': typeof ApiKasseJahrRoute
+  '/api/kasse/$format': typeof ApiKasseFormatRoute
   '/api/konten/$jahr': typeof ApiKontenJahrRoute
   '/api/lastschrift/$id': typeof ApiLastschriftIdRoute
   '/api/mahnung/$id': typeof ApiMahnungIdRoute
@@ -1375,6 +1393,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/manifest.webmanifest'
     | '/setup'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
@@ -1444,6 +1463,7 @@ export interface FileRouteTypes {
     | '/api/bankbeleg/$id'
     | '/api/beleg/$id'
     | '/api/belege/teilen'
+    | '/api/betreiber/$datei'
     | '/api/datev/$jahr'
     | '/api/dauerbeleg/$id'
     | '/api/eingang/ebay-kontoloeschung'
@@ -1453,7 +1473,7 @@ export interface FileRouteTypes {
     | '/api/fristen/kalender'
     | '/api/gesellschafterbeschluss/$id'
     | '/api/hinterlegung/$jahr'
-    | '/api/kasse/$jahr'
+    | '/api/kasse/$format'
     | '/api/konten/$jahr'
     | '/api/lastschrift/$id'
     | '/api/mahnung/$id'
@@ -1522,6 +1542,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
+    | '/manifest.webmanifest'
     | '/setup'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
@@ -1592,6 +1613,7 @@ export interface FileRouteTypes {
     | '/api/bankbeleg/$id'
     | '/api/beleg/$id'
     | '/api/belege/teilen'
+    | '/api/betreiber/$datei'
     | '/api/datev/$jahr'
     | '/api/dauerbeleg/$id'
     | '/api/eingang/ebay-kontoloeschung'
@@ -1601,7 +1623,7 @@ export interface FileRouteTypes {
     | '/api/fristen/kalender'
     | '/api/gesellschafterbeschluss/$id'
     | '/api/hinterlegung/$jahr'
-    | '/api/kasse/$jahr'
+    | '/api/kasse/$format'
     | '/api/konten/$jahr'
     | '/api/lastschrift/$id'
     | '/api/mahnung/$id'
@@ -1671,6 +1693,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/login'
+    | '/manifest.webmanifest'
     | '/setup'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
@@ -1741,6 +1764,7 @@ export interface FileRouteTypes {
     | '/api/bankbeleg/$id'
     | '/api/beleg/$id'
     | '/api/belege/teilen'
+    | '/api/betreiber/$datei'
     | '/api/datev/$jahr'
     | '/api/dauerbeleg/$id'
     | '/api/eingang/ebay-kontoloeschung'
@@ -1750,7 +1774,7 @@ export interface FileRouteTypes {
     | '/api/fristen/kalender'
     | '/api/gesellschafterbeschluss/$id'
     | '/api/hinterlegung/$jahr'
-    | '/api/kasse/$jahr'
+    | '/api/kasse/$format'
     | '/api/konten/$jahr'
     | '/api/lastschrift/$id'
     | '/api/mahnung/$id'
@@ -1821,6 +1845,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
+  ManifestDotwebmanifestRoute: typeof ManifestDotwebmanifestRoute
   SetupRoute: typeof SetupRoute
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRouteWithChildren
@@ -1847,6 +1872,7 @@ export interface RootRouteChildren {
   ApiBankbelegIdRoute: typeof ApiBankbelegIdRoute
   ApiBelegIdRoute: typeof ApiBelegIdRoute
   ApiBelegeTeilenRoute: typeof ApiBelegeTeilenRoute
+  ApiBetreiberDateiRoute: typeof ApiBetreiberDateiRoute
   ApiDatevJahrRoute: typeof ApiDatevJahrRoute
   ApiDauerbelegIdRoute: typeof ApiDauerbelegIdRoute
   ApiEingangEbayKontoloeschungRoute: typeof ApiEingangEbayKontoloeschungRoute
@@ -1856,7 +1882,7 @@ export interface RootRouteChildren {
   ApiFristenKalenderRoute: typeof ApiFristenKalenderRoute
   ApiGesellschafterbeschlussIdRoute: typeof ApiGesellschafterbeschlussIdRoute
   ApiHinterlegungJahrRoute: typeof ApiHinterlegungJahrRoute
-  ApiKasseJahrRoute: typeof ApiKasseJahrRoute
+  ApiKasseFormatRoute: typeof ApiKasseFormatRoute
   ApiKontenJahrRoute: typeof ApiKontenJahrRoute
   ApiLastschriftIdRoute: typeof ApiLastschriftIdRoute
   ApiMahnungIdRoute: typeof ApiMahnungIdRoute
@@ -1905,6 +1931,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/manifest.webmanifest': {
+      id: '/manifest.webmanifest'
+      path: '/manifest.webmanifest'
+      fullPath: '/manifest.webmanifest'
+      preLoaderRoute: typeof ManifestDotwebmanifestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/setup': {
@@ -2516,6 +2549,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiBelegeTeilenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/betreiber/$datei': {
+      id: '/api/betreiber/$datei'
+      path: '/api/betreiber/$datei'
+      fullPath: '/api/betreiber/$datei'
+      preLoaderRoute: typeof ApiBetreiberDateiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/datev/$jahr': {
       id: '/api/datev/$jahr'
       path: '/api/datev/$jahr'
@@ -2579,11 +2619,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHinterlegungJahrRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/kasse/$jahr': {
-      id: '/api/kasse/$jahr'
-      path: '/api/kasse/$jahr'
-      fullPath: '/api/kasse/$jahr'
-      preLoaderRoute: typeof ApiKasseJahrRouteImport
+    '/api/kasse/$format': {
+      id: '/api/kasse/$format'
+      path: '/api/kasse/$format'
+      fullPath: '/api/kasse/$format'
+      preLoaderRoute: typeof ApiKasseFormatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/konten/$jahr': {
@@ -3104,6 +3144,7 @@ const DotwellKnownOauthProtectedResourceRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
+  ManifestDotwebmanifestRoute: ManifestDotwebmanifestRoute,
   SetupRoute: SetupRoute,
   DotwellKnownOauthAuthorizationServerRoute:
     DotwellKnownOauthAuthorizationServerRoute,
@@ -3132,6 +3173,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBankbelegIdRoute: ApiBankbelegIdRoute,
   ApiBelegIdRoute: ApiBelegIdRoute,
   ApiBelegeTeilenRoute: ApiBelegeTeilenRoute,
+  ApiBetreiberDateiRoute: ApiBetreiberDateiRoute,
   ApiDatevJahrRoute: ApiDatevJahrRoute,
   ApiDauerbelegIdRoute: ApiDauerbelegIdRoute,
   ApiEingangEbayKontoloeschungRoute: ApiEingangEbayKontoloeschungRoute,
@@ -3141,7 +3183,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiFristenKalenderRoute: ApiFristenKalenderRoute,
   ApiGesellschafterbeschlussIdRoute: ApiGesellschafterbeschlussIdRoute,
   ApiHinterlegungJahrRoute: ApiHinterlegungJahrRoute,
-  ApiKasseJahrRoute: ApiKasseJahrRoute,
+  ApiKasseFormatRoute: ApiKasseFormatRoute,
   ApiKontenJahrRoute: ApiKontenJahrRoute,
   ApiLastschriftIdRoute: ApiLastschriftIdRoute,
   ApiMahnungIdRoute: ApiMahnungIdRoute,

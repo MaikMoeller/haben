@@ -7,41 +7,45 @@ description: >-
 
 # Eigene Seiten
 
-Eine eigene Seite hängt ein eigenes Werkzeug ins Menü von Haben, etwa eine Bestellübersicht, ein Formular oder eine Lagerliste aus [n8n](https://n8n.io). Haben zeigt die Seite in einem Rahmen neben dem Menü oder öffnet sie in einem neuen Tab. So arbeitest du in einer Oberfläche, und Haben bleibt die Buchhaltung: Bestellungen, Versand oder Lager gehören nicht in den Kern, aber du kannst sie dir selbst danebenstellen.
-
-Haben speichert nur Name, Adresse und wie sich die Seite öffnet. Was die Seite zeigt und tut, liegt bei dir.
+Unter **Einstellungen › Eigene Seiten** verlinkst du als Inhaber etwa dein Kundenportal oder eine Bestellübersicht aus [n8n](https://n8n.io). Nur Inhaber der Instanz sehen die eigenen Seiten.
 
 ## Einrichten
 
-1. **Einstellungen › Eigene Seiten** öffnen.
-2. Einen **Namen im Menü** vergeben (z. B. „Bestellungen“, höchstens 40 Zeichen) und die **Adresse** der Seite eintragen, mit `https://` oder `http://`. Benutzername und Passwort in der Adresse (`https://nutzer:passwort@…`) lehnt Haben ab, weil sie sonst im Menü und im Änderungsprotokoll stünden.
-3. Unter **Öffnen** wählen, wie der Menüeintrag die Seite zeigt:
-    - **In Haben, neben dem Menü**: im Rahmen, ohne Haben zu verlassen. Die Seite muss das Einbetten erlauben (siehe unten).
-    - **In neuem Tab**: als eigener Tab des Browsers, ohne Rahmen. Das geht mit jeder Seite, auch mit solchen, die das Einbetten verbieten, etwa [Paperless-ngx](https://docs.paperless-ngx.com).
-4. **Seite hinzufügen.** Die Seite steht jetzt im Menü unter **Eigene Seiten**. Das Symbol davor zeigt, wie sie sich öffnet: ein Fenster mit Seitenleiste für **In Haben**, ein Pfeil aus dem Kasten für **In neuem Tab**.
+1. Gib den **Namen im Menü** (höchstens 40 Zeichen) und die **Adresse** mit `https://` oder `http://` ein. Benutzernamen und Passwörter in der Adresse lehnt Haben ab, weil sie im Menü und im Änderungsprotokoll stünden.
+2. Wähle die **Position**. **Hinter der Navigation** ist die Vorgabe. **Vor der Navigation** setzt den Link über **Übersicht**, unter **Firma wechseln** oder **Zum Firmenportal**, falls vorhanden. An jeder Position sind deine Seiten nach Namen sortiert.
+3. Wähle unter **Öffnen** das Ziel.
+4. Klicke auf **Seite hinzufügen**. Die [Schnellsuche](suche.md) öffnet die Seite genauso wie das Menü.
 
-Ist **In Haben** gewählt, prüft Haben vom Server aus, ob die Seite das Einbetten verbietet, und rät dann zu **In neuem Tab**. Erreicht der Server die Seite nicht, etwa weil sie nur in deinem Netz läuft, siehst du nach dem Speichern im Menü, ob sie erscheint.
+| Öffnen | Symbol | Wirkung |
+| --- | --- | --- |
+| In Haben, neben dem Menü | Fenster mit Seitenleiste | Die Seite erscheint im Rahmen. Haben prüft nach Eingabe der Adresse, ob die Seite das Einbetten verbietet. |
+| In neuem Tab | Pfeil aus dem Kasten | Haben bleibt im bisherigen Tab offen. |
+| Im selben Tab | Kettenglieder | Du verlässt Haben. Mit **Zurück** im Browser kommst du wieder zu Haben. |
 
-**Bearbeiten** ändert Name, Adresse oder wie sich die Seite öffnet, **Entfernen** nimmt die Seite aus dem Menü. Die Seite selbst bleibt dabei, wo sie ist. Jede Änderung steht im Änderungsprotokoll.
+Nur der Rahmen braucht die Erlaubnis zum Einbetten. Erreicht der Server die Seite bei der Prüfung nicht, etwa weil sie nur in deinem Netz läuft, probiere sie nach dem Speichern im Menü aus. Über **In neuem Tab öffnen** oben rechts gibst du einer eingebetteten Seite mehr Platz.
 
-Über **In neuem Tab öffnen** oben rechts öffnest du eine eingebettete Seite ohne Rahmen, etwa wenn sie mehr Platz braucht.
+Mit **Bearbeiten** änderst du alle vier Angaben. **Entfernen** löscht nur den Menüeintrag. Jede Änderung steht im Änderungsprotokoll. Beim [Instanzwechsel](einrichtung-echtbetrieb.md) gehen Position und Öffnen mit. Seiten aus älteren Dateien stehen wie bisher hinter der Navigation und öffnen im Rahmen oder im neuen Tab.
+
+## Links des Betreibers
+
+[Links des Betreibers](installation-instanzen.md#links-des-betreibers) sehen auch die Steuerberaterinnen und Steuerberater. An jeder Position stehen sie in der vorgegebenen Reihenfolge vor deinen eigenen Seiten. In den Einstellungen erkennst du sie an **Vom Betreiber vorgegeben**. Nur der Betreiber kann sie ändern oder entfernen. Diese Links gehören zur Instanz und fehlen deshalb im Export.
 
 ## Was die Seite können muss
 
-- **Eine eigene Adresse.** Die Seite muss unter einer anderen Herkunft laufen als Haben, also auf einer anderen Subdomain (`n8n.example.de` neben `haben.example.de`) oder einem anderen Port (`http://192.168.1.20:5678`). Die Adresse von Haben selbst lehnt Haben ab: Eine Seite derselben Herkunft hätte im Rahmen die volle Sitzung und könnte Rechnungen festschreiben oder an ELSTER senden.
+- **Eine eigene Adresse.** Nutze einen anderen Hostnamen als für Haben, etwa `n8n.example.de` neben `haben.example.de`. Haben lehnt die eigene Herkunft ab. Ein anderer Port ist zwar erlaubt, doch beim gleichen Hostnamen kann der Browser das Sitzungscookie von Haben auch an diesen Port senden.
 - **Einbetten erlauben** (nur für **In Haben**). Viele Seiten verbieten, dass eine andere Seite sie im Rahmen zeigt (`X-Frame-Options: DENY` oder `SAMEORIGIN`, oder `Content-Security-Policy: frame-ancestors` ohne die Adresse von Haben). Dann bleibt der Rahmen leer oder der Browser meldet, dass die Verbindung abgelehnt wurde. Abhilfe: die Seite mit diesem Header ausliefern, mit der Adresse deiner Haben-Instanz:
 
     ```
     Content-Security-Policy: frame-ancestors https://haben.example.de
     ```
 
-    Liefert ein Workflow in n8n die Seite über den Knoten **Respond to Webhook**, setzt du den Header dort unter den Response-Headers. Lässt sich die Seite nicht ändern, wähle **In neuem Tab**.
+    Liefert ein Workflow in n8n die Seite über den Knoten **Respond to Webhook**, setzt du den Header dort unter den Response-Headers. Lässt sich die Seite nicht ändern, öffne sie im selben oder in einem neuen Tab.
 
 - **Gleiches Protokoll** (nur für **In Haben**). Läuft Haben unter `https://`, zeigt der Browser im Rahmen keine Seite mit `http://` an (gemischte Inhalte). Läuft Haben im Heimnetz unter `http://`, geht beides.
 
 ## Anmeldung und Zugriff auf Haben
 
-Haben gibt der Seite nichts mit: keine Sitzung, kein Token, nicht einmal die eigene Adresse (der Rahmen schickt keinen Referrer). Die Seite kümmert sich selbst um ihre Anmeldung, etwa mit der Anmeldung von n8n oder einem Reverse-Proxy davor.
+Haben fügt dem Link kein Anmeldetoken hinzu. Rahmen und Links senden keinen Referrer. Die Seite kümmert sich selbst um ihre Anmeldung, etwa mit der Anmeldung von n8n oder einem Reverse-Proxy davor.
 
 Braucht die Seite Daten aus Haben, nutzt sie die [REST-API](api.md) mit einem eigenen API-Token. Das Token gehört auf den Server, also in den Workflow in n8n, nicht in das JavaScript der Seite: Was im Browser steht, kann jeder lesen, der die Seite öffnet. Für eine Bestellübersicht, die Rechnungen anlegt, reichen meist die Rechte „Kontakte lesen, anlegen und ändern“ und „Rechnungen lesen, Entwürfe anlegen, ändern und löschen“. Mit diesen Rechten bucht nichts und nichts wird festgeschrieben: Die Rechnung schreibst du in Haben fest.
 
@@ -55,7 +59,7 @@ Der Rahmen ist eingeschränkt (`sandbox`). Erlaubt ist, was solche Werkzeuge bra
 | Neue Fenster und Downloads | Etwa ein Versandetikett als PDF |
 | Dialoge | `alert`, `confirm` und Drucken (`print()`), etwa für den Etikettendrucker |
 
-Nicht erlaubt ist, das Fenster von Haben wegzunavigieren oder auf Haben zuzugreifen. Eine Seite, die mehr braucht, öffnest du mit **In neuem Tab öffnen** oder stellst sie auf **In neuem Tab**. Auch im neuen Tab bekommt sie keine Adresse von Haben mit (`noreferrer`).
+Nicht erlaubt ist, das Fenster von Haben wegzunavigieren oder auf Haben zuzugreifen. Eine Seite, die mehr braucht, öffnest du ohne Rahmen.
 
 ## Beispiel: Bestellungen aus n8n
 

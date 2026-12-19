@@ -94,13 +94,10 @@ export function QuotePositions({ quote }: { quote: NonNullable<NewConfirmation["
 export function ConfirmationLines({ form, direct }: { form: ConfirmationFormState; direct: NonNullable<NewConfirmation["direct"]> }) {
   return (
     <LinesCard
-      lines={form.lines}
-      setLines={form.setLines}
-      parsed={form.parsed}
-      special={form.special}
+      duplizieren
+      positionen={{ lines: form.lines, setLines: form.setLines, parsed: form.parsed }}
       // Ohne Steuerausweis (Kleinunternehmer) gelten die Preise ohne Wahl
-      priceMode={form.special ? null : form.priceMode}
-      setPriceMode={form.setPriceMode}
+      preise={{ special: form.special, priceMode: form.special ? null : form.priceMode, setPriceMode: form.setPriceMode }}
       units={direct.units}
       catalog={{ articles: direct.articles, language: form.allContacts.find((c) => c.id === form.contactId)?.language ?? "de" }}
       error={form.check.error}
@@ -111,10 +108,10 @@ export function ConfirmationLines({ form, direct }: { form: ConfirmationFormStat
         setNote: form.setNote,
         blocks: direct.textBlocks,
         contactId: form.contactId || null,
+        platzhalterHinweis: "Platzhalter wie {nummer} oder {betrag} setzt Haben beim Festschreiben ein.",
+        platzhalter: BESTAETIGUNG_PLATZHALTER,
+        platzhalterNamen: BELEG_NAMEN,
       }}
-      platzhalterHinweis="Platzhalter wie {nummer} oder {betrag} setzt Haben beim Festschreiben ein."
-      platzhalter={BESTAETIGUNG_PLATZHALTER}
-      platzhalterNamen={BELEG_NAMEN}
       arbeitskosten={false}
       summe="Gesamtbetrag"
     />

@@ -1,5 +1,6 @@
 import { MEMO_VALUE } from "./afa-methoden.ts";
 import type { ScheduleAsset, ScheduleYear } from "./afa.ts";
+import { afaJahr, jahresbeginn } from "./afa-stufenplan.ts";
 import type { Cents } from "./money.ts";
 
 export interface SpecialDepreciationAmount {
@@ -13,9 +14,9 @@ export function specialDepreciationLimit(acquisitionDate: string, basis: Cents):
   return Number((BigInt(basis) * tenths) / 10n);
 }
 
-/** Prüft die zeitliche Verteilung und den Gesamtbetrag nach § 7g Abs. 5 EStG. */
-export function specialDepreciationIssues(acquisitionDate: string, basis: Cents, amounts: readonly SpecialDepreciationAmount[]): string[] {
-  const firstYear = Number(acquisitionDate.slice(0, 4));
+/** Prüft die zeitliche Verteilung und den Gesamtbetrag nach § 7g Abs. 5 EStG; Jahre sind Wirtschaftsjahre (#2880). */
+export function specialDepreciationIssues(acquisitionDate: string, basis: Cents, amounts: readonly SpecialDepreciationAmount[], beginnMonat = 1): string[] {
+  const firstYear = afaJahr(acquisitionDate, { beginnMonat });
   const issues: string[] = [];
   if (amounts.some(({ year }) => !Number.isInteger(year) || year < firstYear || year > firstYear + 4)) {
     issues.push("Sonder-AfA nur im Anschaffungs- oder Herstellungsjahr und den vier Folgejahren");
@@ -40,7 +41,7 @@ export function linearSpecialSchedule(
   regularSchedule: (asset: ScheduleAsset, untilYear?: number) => ScheduleYear[],
 ): ScheduleYear[] {
   const regularAsset = { ...asset, specialDepreciation: undefined };
-  const endYear = Number(asset.acquisitionDate.slice(0, 4)) + 4;
+  const endYear = afaJahr(asset.acquisitionDate, asset) + 4;
   const memo = asset.memoValue ? MEMO_VALUE : 0;
   const entries = new Map(asset.specialDepreciation!.filter(({ amount }) => amount > 0).map(({ year, amount }) => [year, amount]));
   const rows: ScheduleYear[] = [];
@@ -48,7 +49,7 @@ export function linearSpecialSchedule(
     // Buchwert am Jahresanfang: der am Ende des Vorjahres
     const bookValue = rows.at(-1)?.closing ?? asset.opening?.bookValue ?? 0;
     if (regular.year > endYear) {
-      const date = `${regular.year}-01-01`;
+      const date = jahresbeginn(regular.year, asset);
       const opening = { date, bookValue };
       rows.push(...regularSchedule({ ...regularAsset, opening }, untilYear));
       break;
@@ -60,7 +61,7 @@ export function linearSpecialSchedule(
     entries.delete(regular.year);
     const remaining = available - depreciation - specialDepreciation;
     if (remaining < memo) throw new AssetError("Sonder-AfA überschreitet den verfügbaren Buchwert");
-    const isDisposalYear = asset.disposalDate?.startsWith(String(regular.year)) ?? false;
+    const isDisposalYear = asset.disposalDate ? afaJahr(asset.disposalDate, asset) === regular.year : false;
     const disposal = isDisposalYear ? remaining : 0;
     const closing = isDisposalYear ? 0 : remaining;
     rows.push({ ...regular, opening, depreciation, specialDepreciation, disposal, closing });

@@ -96,6 +96,7 @@ export const FELDER = {
       "archiveSearch",
       "mindestbestand",
       "liquiditaetLohn",
+      "liquiditaetZahlungsverhalten",
       // Nur ob die Firmendaten bewusst gespeichert waren: Der Import setzt den Zeitpunkt dann neu, sonst bleibt er leer
       "companySavedAt",
     ],
@@ -119,6 +120,8 @@ export const FELDER = {
       invoiceCounterPerCustomer: "Zähler je Kunde bleibt eine Einstellung der Instanz; die Kreise hängen an den Kontakten und zählen dort neu (#1426)",
       quoteCounterPerCustomer: "Zähler je Kunde bleibt eine Einstellung der Instanz; die Kreise hängen an den Kontakten und zählen dort neu (#1426)",
       elsterDatenschutzAt: "Bestätigung der Datenschutzhinweise gilt für die Instanz, in der sie gegeben wurde (ERiC-Lizenz § 5)",
+      mehrereBetriebe:
+        "Gehört zu den Betrieben (#484) und den Kostenstellen mit ihnen, die der Export nicht mitnimmt; in der neuen Instanz mit ihnen einschalten",
       sphaeren: "Gehört zu den Kostenstellen mit ihren Sphären (#497), die der Export nicht mitnimmt; in der neuen Instanz mit ihnen einschalten",
       updatedAt: GEAENDERT,
     },
@@ -182,6 +185,7 @@ export const FELDER = {
       "plz",
       "ort",
       "land",
+      "vatTerritory",
       "email",
       "telefon",
       "kommunikation",
@@ -198,6 +202,7 @@ export const FELDER = {
       "sevdeskId",
       "fastbillId",
       "mocoId",
+      "papierkramId",
       "debitorNr",
       "kreditorNr",
       "hourlyRateCents",
@@ -205,7 +210,7 @@ export const FELDER = {
     ],
     { version: "Zählt die Fassungen für festgeschriebene Belege dieser Instanz, beginnt neu", createdAt: ANGELEGT, updatedAt: GEAENDERT },
   ),
-  contactPersons: felder(schema.contactPersons, ["id", "contactId", "name", "email", "telefon", "funktion", "deactivatedAt"], {
+  contactPersons: felder(schema.contactPersons, ["id", "contactId", "name", "email", "telefon", "funktion", "anrede", "deactivatedAt"], {
     createdBy: ANGELEGT_VON,
     createdAt: ANGELEGT,
   }),
@@ -244,7 +249,7 @@ export const FELDER = {
     size: "Ergibt sich aus der Datei",
     createdAt: ANGELEGT,
   }),
-  customPages: felder(schema.customPages, ["name", "url", "openInNewTab"], { id: "Nichts verweist darauf", createdAt: ANGELEGT, updatedAt: GEAENDERT }),
+  customPages: felder(schema.customPages, ["name", "url", "position", "openMode"], { id: "Nichts verweist darauf", createdAt: ANGELEGT, updatedAt: GEAENDERT }),
   // Fragt die Einrichtung ab; ohne ihn stünde die neue Instanz ohne Rückfrage auf „monatlich“
   vatFrequencies: felder(schema.vatFrequencies, ["year", "fromMonth", "frequency"], { updatedAt: GEAENDERT }),
   procedureDetails: felder(

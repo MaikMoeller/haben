@@ -9,6 +9,8 @@ const KATEGORIEN = {
   geraeteMiete: { SKR03: "4960", SKR04: "6835" },
   geraeteLeasing: { SKR03: "4965", SKR04: "6840" },
   betriebsbedarf: { SKR03: "4980", SKR04: "6850" },
+  entsorgung: { SKR03: "4969", SKR04: "6859" },
+  bezugsnebenkosten: { SKR03: "3800", SKR04: "5800" },
   verpackung: { SKR03: "4710", SKR04: "6710" },
   ausgangsfrachten: { SKR03: "4730", SKR04: "6740" },
   reparatur: { SKR03: "4805", SKR04: "6470" },
@@ -101,7 +103,8 @@ describe.skipIf(!testDatabaseUrl)("Weitere Ausgabekategorien (Postgres)", () => 
       mieteLeasing: 200_00,
       erhaltung: 100_00,
       verpackungTransport: 200_00,
-      uebrige: 100_00, // Nur der sonstige Betriebsbedarf
+      waren: 100_00, // Bezugsnebenkosten in der Zeile des Wareneinkaufs (#3374)
+      uebrige: 200_00, // Sonstiger Betriebsbedarf und Entsorgung (#3301)
     });
     expect(anlage.ausgaben).toBe(euer.totalAusgaben);
     expect(anlage.gewinn).toBe(euer.gewinn);

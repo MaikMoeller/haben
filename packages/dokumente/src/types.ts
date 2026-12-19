@@ -10,6 +10,7 @@ import type {
   PriceMode,
   SkontoStufe,
   TaxTreatment,
+  VatTerritory,
 } from "@haben/core";
 
 /** Rechnung, Stornorechnung oder Rechnungskorrektur (Gutschrift) */
@@ -50,13 +51,16 @@ export interface Seller extends Address {
 
 /**
  * Ansprechpartner des Käufers (#424), Stand beim Festschreiben. Im PDF steht nur der Name („z. Hd. …“), in der E-Rechnung
- * der Name als BT-56; E-Mail, Telefon und Funktion dienen Haben (Kontaktseite, Auswahl), nicht dem Beleg.
+ * der Name als BT-56; E-Mail, Telefon und Funktion dienen Haben (Kontaktseite, Auswahl), nicht dem Beleg. Die Anrede (#3129)
+ * dient nur dem Platzhalter {anrede} in den Texten des Belegs: Sie steht weder im PDF noch in der E-Rechnung und fehlt, wo
+ * keine hinterlegt ist.
  */
 export interface Ansprechpartner {
   name: string;
   email?: string;
   telefon?: string;
   funktion?: string;
+  anrede?: string;
 }
 
 /**
@@ -69,6 +73,8 @@ export interface DeliveryAddress extends Address {
 
 export interface Buyer extends Address {
   name: string;
+  /** Bestätigtes Umsatzsteuer-Sondergebiet im Käuferstand, nur für interne Steuerprüfungen. */
+  vatTerritory?: VatTerritory;
   email?: string;
   /** BT-58 Kontakt-E-Mail (#912), fehlt = wie email */
   kontaktEmail?: string;
@@ -139,8 +145,10 @@ export interface Logo {
 /** Briefkopf aus den Einstellungen; nur für das PDF, nicht für das XML */
 export interface Letterhead {
   logo?: Logo;
-  /** Briefpapier als Bild hinter dem Beleg; nur PNG oder JPEG, ein PDF als Hintergrund geht in PDF/A-3b nicht */
+  /** Briefpapier als Bild hinter dem Beleg; PNG oder JPEG */
   background?: Logo;
+  /** PDF-Briefpapier, das nach Typst unter den fertigen Beleg gelegt wird */
+  backgroundPdf?: Uint8Array;
   /** #RRGGBB; fehlt = DEFAULT_ACCENT */
   accent?: string;
   /** Logo, Marken und Schalter aus dem Profil; fehlt = Vorgaben (DEFAULT_OPTIONS) */

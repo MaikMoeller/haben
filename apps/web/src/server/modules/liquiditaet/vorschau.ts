@@ -23,6 +23,8 @@ export interface LiquiditaetsBericht {
   hinweise: string[];
   /** Schalter „Lohn in der Liquiditätsvorschau“ für die Karte unten auf der Seite */
   lohn: LohnSchalter;
+  /** Schalter „Zahlungsverhalten einrechnen“ für die Karte unten auf der Seite */
+  zahlungsverhalten: boolean;
 }
 
 /**
@@ -58,5 +60,6 @@ export async function liquiditaetsvorschau(
     mindestbestand: k.mindestbestand,
     hinweise: [...vorauszahlungen.hinweise, ...darlehen.hinweise, ...lohn.hinweise],
     lohn: lohn.schalter,
+    zahlungsverhalten: k.zahlungsverhalten,
   };
 }

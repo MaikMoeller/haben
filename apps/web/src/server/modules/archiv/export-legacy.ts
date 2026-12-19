@@ -28,9 +28,10 @@ const LEGACY_TYPE_LABELS: Record<string, string> = {
   purchasecreditnote: "Ausgabe-Gutschrift",
 };
 
-/** Ordner der Auftragsdokumente im Export: FastBill und MOCO eigen, sevDesk und lokale Pakete wie bisher unter sevdesk/ */
-const orderFolder = (source: string) => (source === "fastbill" || source === "moco" ? source : "sevdesk");
-const orderLabel = (source: string) => (source === "fastbill" ? "FastBill-Angebot" : source === "moco" ? "MOCO-Angebot" : "sevdesk-Auftragsdokument");
+/** Ordner der Auftragsdokumente im Export; lokale Pakete liegen unter sevdesk/. */
+const orderFolder = (source: string) => (source === "fastbill" || source === "moco" || source === "papierkram" ? source : "sevdesk");
+const orderLabels: Record<string, string> = { fastbill: "FastBill-Angebot", moco: "MOCO-Angebot", papierkram: "Papierkram-Angebot" };
+const orderLabel = (source: string) => orderLabels[source] ?? "sevdesk-Auftragsdokument";
 
 /** Auftragskopien bleiben im Export von steuerwirksamen Altbelegen getrennt. */
 export async function* orderFiles(year: number, problems: string[]): AsyncGenerator<ArchiveFile> {

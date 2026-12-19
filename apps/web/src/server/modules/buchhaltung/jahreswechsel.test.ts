@@ -151,14 +151,17 @@ describe.skipIf(!testDatabaseUrl)("Buchen ins Vorjahr nach einem Wechsel zum Jah
       expect(await invoices.finalizeIssues((await draft("2024-12-30")).id)).toEqual([]);
     }, 30_000);
 
-    it("als Kleinunternehmer spielt die Versteuerung keine Rolle", async () => {
+    it("nach dem Wechsel zum Kleinunternehmer gilt die Prüfung für ein regelbesteuertes Jahr davor weiter (#2938)", async () => {
       await paidInvoice("2025-11-10", "05.12.25");
       const late = await draft("2025-12-30");
+      // Kleinunternehmer seit diesem Jahr: Die Leistung von 2025 unterliegt mit 19 % der Regelbesteuerung (Abschn. 19.7 Abs. 5
+      // UStAE), das Jahr ist aber nach Soll gebucht
       await sql`update company set versteuerung = 'ist', kleinunternehmer = true`;
-      // Der Entwurf mit 19 % passt nicht zum Kleinunternehmer, eine Meldung zur Versteuerung gibt es aber nicht
       const issues = await invoices.finalizeIssues(late.id);
-      expect(issues.some((issue) => issue.includes("Kleinunternehmer"))).toBe(true);
-      expect(issues.some((issue) => issue.includes("Versteuerung"))).toBe(false);
+      expect(issues.some((issue) => issue.includes("Kleinunternehmer"))).toBe(false);
+      expect(issues).toContain(
+        "Das Jahr 2025 ist nach Soll-Versteuerung gebucht, eingestellt ist jetzt Ist-Versteuerung; bitte ein Rechnungsdatum im laufenden Jahr wählen",
+      );
     }, 30_000);
   });
 

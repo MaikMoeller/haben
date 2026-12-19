@@ -16,12 +16,12 @@ describe("Sondergebiete im Umsatzsteuerrecht", () => {
     ["GR", "63087", "Berg Athos"],
   ])("erlaubt eine ausdrücklich gewählte Ausfuhr nach %s %s (%s)", (buyerCountry, buyerPostalCode) => {
     const destination = { buyerCountry, buyerPostalCode };
-    expect(treatmentIssues("ausfuhr", { rates: [0], sellerUstId: "DE123456789", ...destination })).toEqual([]);
+    expect(treatmentIssues("ausfuhr", { rates: [0], sellerUstId: "DE123456789", ...destination }, "DE")).toEqual([]);
   });
 
   it("behandelt eine ausdrücklich gewählte Drittlandleistung nach Helgoland nicht pauschal als Inland", () => {
     const destination = { buyerCountry: "DE", buyerPostalCode: "27498" };
-    expect(treatmentIssues("drittland", { rates: [0], ...destination })).toEqual([]);
+    expect(treatmentIssues("drittland", { rates: [0], ...destination }, "DE")).toEqual([]);
   });
 
   it.each([
@@ -66,10 +66,10 @@ describe("Sondergebiete im Umsatzsteuerrecht", () => {
 
   it("belässt bewusst gewählte IGL und reguläre Behandlung trotz PLZ, verlangt aber weiterhin Pflichtangaben", () => {
     const destination = { buyerCountry: "ES", buyerPostalCode: "38001" };
-    expect(treatmentIssues("ig_lieferung", { rates: [0], sellerUstId: "DE123456789", buyerUstId: "ESB12345678", ...destination })).toEqual([]);
-    expect(treatmentIssues("regulaer", { rates: [1900], ...destination })).toEqual([]);
-    expect(treatmentIssues("ig_lieferung", { rates: [0], ...destination })).toHaveLength(2);
-    expect(treatmentIssues("ausfuhr", { rates: [1900], ...destination })).toHaveLength(2);
+    expect(treatmentIssues("ig_lieferung", { rates: [0], sellerUstId: "DE123456789", buyerUstId: "ESB12345678", ...destination }, "DE")).toEqual([]);
+    expect(treatmentIssues("regulaer", { rates: [1900], ...destination }, "DE")).toEqual([]);
+    expect(treatmentIssues("ig_lieferung", { rates: [0], ...destination }, "DE")).toHaveLength(2);
+    expect(treatmentIssues("ausfuhr", { rates: [1900], ...destination }, "DE")).toHaveLength(2);
   });
 
   it("belässt gewöhnliche Anschriften, fehlende PLZ, Monaco und Nordirland in ihren bisherigen Prüfwegen", () => {
@@ -81,10 +81,14 @@ describe("Sondergebiete im Umsatzsteuerrecht", () => {
       ["MC", "98000"],
       ["ES", ""],
     ]) {
-      expect(treatmentIssues("ausfuhr", { rates: [0], sellerUstId: "DE123456789", buyerCountry, buyerPostalCode })).toHaveLength(1);
+      expect(treatmentIssues("ausfuhr", { rates: [0], sellerUstId: "DE123456789", buyerCountry, buyerPostalCode }, "DE")).toHaveLength(1);
     }
     expect(
-      treatmentIssues("ig_lieferung", { rates: [0], sellerUstId: "DE123456789", buyerUstId: "XI123456789", buyerCountry: "GB", buyerPostalCode: "BT1 1AA" }),
+      treatmentIssues(
+        "ig_lieferung",
+        { rates: [0], sellerUstId: "DE123456789", buyerUstId: "XI123456789", buyerCountry: "GB", buyerPostalCode: "BT1 1AA" },
+        "DE",
+      ),
     ).toEqual([]);
   });
 });

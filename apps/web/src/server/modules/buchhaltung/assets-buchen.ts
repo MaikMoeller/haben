@@ -8,13 +8,19 @@ import {
   restbuchwertKonto,
   type PostingLine,
   type ScheduleYear,
+  afaBuchungstag,
+  kalenderjahr,
+  MONTHS,
+  wirtschaftsjahr,
+  wirtschaftsjahrZu,
 } from "@haben/core";
 import { asc, eq, inArray } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { loadCostCenterCodes, type CostCenterCodes } from "../kostenstellen/index.ts";
 import { kleinunternehmerByYear, kleinunternehmerInYear } from "./asset-kleinunternehmer.ts";
-import { type Asset, AssetUserError, canBookYear, yearPlan } from "./assets.ts";
+import { afaBuchbarAb, type Asset, AssetUserError, canBookYear, yearPlan } from "./assets.ts";
+import { loadCompany } from "../stammdaten/index.ts";
 import { stapelOpeningCovering } from "./eroeffnung.ts";
 import { iabHerabsetzungen } from "./iab.ts";
 import { bookVehicleYear, vehiclesTodo } from "./leased-vehicles-buchen.ts";
@@ -40,16 +46,18 @@ function todoOfYear(
   kleinunternehmer: Awaited<ReturnType<typeof kleinunternehmerByYear>>,
   tax: boolean,
   minderungen: Map<string, number>,
+  beginnMonat: number,
 ) {
   const missing: string[] = [];
   const todo: { asset: Asset; plan: YearPlan }[] = [];
   for (const asset of assets) {
     const minderung = minderungen.get(asset.id) ?? 0;
-    const start = Number((asset.openingDate ?? asset.acquisitionDate).slice(0, 4));
+    const start = wirtschaftsjahrZu(asset.openingDate ?? asset.acquisitionDate, { beginnMonat }).jahr;
     const earlier: number[] = [];
-    for (let y = start; y < year; y++) if (yearPlan(asset, y, kleinunternehmer(y), tax, minderung).hasWork && !done.has(`${asset.id}|${y}`)) earlier.push(y);
+    for (let y = start; y < year; y++)
+      if (yearPlan(asset, y, beginnMonat, kleinunternehmer(y), tax, minderung).hasWork && !done.has(`${asset.id}|${y}`)) earlier.push(y);
     if (earlier.length > 0) missing.push(`${asset.name} (${earlier.join(", ")})`);
-    const plan = yearPlan(asset, year, kleinunternehmer(year), tax, minderung);
+    const plan = yearPlan(asset, year, beginnMonat, kleinunternehmer(year), tax, minderung);
     if (plan.hasWork && !done.has(`${asset.id}|${year}`)) todo.push({ asset, plan });
   }
   return { missing, todo };
@@ -83,7 +91,7 @@ async function bookOpening(tx: Tx, books: Books, asset: Asset): Promise<void> {
 function abschreibungsZeilen(books: Books, asset: Asset, row: ScheduleYear, year: number, minderung: number, kostenstellen: CostCenterCodes): PostingLine[] {
   const special = row.specialDepreciation ?? 0;
   const kr = books.kontenrahmen;
-  const disposalInYear = asset.disposalDate && Number(asset.disposalDate.slice(0, 4)) === year;
+  const disposalInYear = asset.disposalDate && wirtschaftsjahrZu(asset.disposalDate, { beginnMonat: books.wirtschaftsjahrBeginn }).jahr === year;
   const lines: PostingLine[] = [];
   const abschreiben = (account: string, betrag: number) => {
     lines.push({ account, debit: betrag, credit: 0, taxCode: null, ...kostenstellen });
@@ -113,11 +121,12 @@ function abschreibungsZeilen(books: Books, asset: Asset, row: ScheduleYear, year
 async function bookDepreciationRow(tx: Tx, books: Books, asset: Asset, row: ScheduleYear, year: number, minderung: number): Promise<string | null> {
   const special = row.specialDepreciation ?? 0;
   if (row.depreciation === 0 && row.disposal === 0 && special === 0 && minderung === 0) return null;
-  const disposalInYear = asset.disposalDate && Number(asset.disposalDate.slice(0, 4)) === year;
+  const wj = wirtschaftsjahr(year, { beginnMonat: books.wirtschaftsjahrBeginn })!;
+  const disposalInYear = asset.disposalDate && asset.disposalDate >= wj.von && asset.disposalDate <= wj.bis;
   const kostenstellen = await loadCostCenterCodes(tx, asset, { allowArchived: true });
   const lines = abschreibungsZeilen(books, asset, row, year, minderung, kostenstellen);
   return post(tx, books, {
-    date: disposalInYear ? asset.disposalDate! : `${year}-12-31`,
+    date: disposalInYear ? asset.disposalDate! : wj.bis,
     description: `AfA ${year} · ${asset.name}${row.disposal ? " (Abgang)" : ""}`,
     sourceType: "asset",
     sourceId: asset.id,
@@ -185,7 +194,11 @@ async function bookAssetYear(tx: Tx, books: Books, asset: Asset, plan: YearPlan,
  * gemieteter und geleaster Fahrzeuge. Frühere Jahre müssen zuerst gebucht sein.
  */
 export async function bookDepreciation(actor: string, year: number, today: string): Promise<{ booked: number; vehicles: number }> {
-  if (!canBookYear(year, today)) throw new AssetUserError(`Die AfA für ${year} lässt sich ab dem 1. Dezember ${year} buchen.`);
+  const beginnMonat = (await loadCompany()).wirtschaftsjahrBeginn;
+  if (!canBookYear(year, today, beginnMonat)) {
+    const ab = afaBuchbarAb(year, beginnMonat);
+    throw new AssetUserError(`Die AfA für ${year} lässt sich ab dem 1. ${MONTHS[Number(ab.slice(5, 7)) - 1]} ${kalenderjahr(ab)} buchen.`);
+  }
   return withActor(actor, async (tx) => {
     const assets = await tx.select().from(schema.assets).orderBy(asc(schema.assets.acquisitionDate)).for("update");
     const books = await openBooks(tx);
@@ -209,7 +222,7 @@ export async function bookDepreciation(actor: string, year: number, today: strin
           tx,
         )
       : new Map<string, number>();
-    const { missing, todo } = todoOfYear(assets, done, year, kleinunternehmer, tax, minderungen);
+    const { missing, todo } = todoOfYear(assets, done, year, kleinunternehmer, tax, minderungen, books.wirtschaftsjahrBeginn);
     const vehicles = await vehiclesTodo(tx, year, kleinunternehmer(year));
     missing.push(...vehicles.missing);
     // Ein Fahrzeug aus der Zeit vor Haben braucht „In Haben ab“ statt früherer Jahre (#3085)
@@ -245,7 +258,7 @@ export async function bookIabKorrektur(tx: Tx, asset: Asset, vorher: number, nac
   for (const { year } of jahre) {
     const kleinunternehmer = await kleinunternehmerInYear(year, tx);
     const zeilen = (minderung: number) => {
-      const plan = yearPlan(asset, year, kleinunternehmer, true, minderung);
+      const plan = yearPlan(asset, year, books.wirtschaftsjahrBeginn, kleinunternehmer, true, minderung);
       if (!plan.row) return [];
       const afa = abschreibungsZeilen(books, asset, plan.row, year, plan.minderung, kostenstellen);
       const entnahme = plan.withdrawal ? entnahmePosting(plan.withdrawal.umsatz, plan.withdrawal.value, plan.row.disposal, books.kontenrahmen) : [];
@@ -271,7 +284,7 @@ export async function bookIabKorrektur(tx: Tx, asset: Asset, vorher: number, nac
       }));
     if (lines.length)
       await post(tx, books, {
-        date: asset.disposalDate?.slice(0, 4) === String(year) ? asset.disposalDate : `${year}-12-31`,
+        date: afaBuchungstag({ jahr: year, disposalDate: asset.disposalDate, beginnMonat: books.wirtschaftsjahrBeginn }),
         description: `IAB-Rückabwicklung ${year} · ${asset.name}`,
         sourceType: "asset",
         sourceId: asset.id,

@@ -1,7 +1,8 @@
+import { sitzImInland } from "./laenderpaket.ts";
 import { TAX_RATES, type TaxRate } from "./invoice.ts";
 import type { BasisPoints } from "./money.ts";
 import type { OutgoingTaxDetails } from "./outgoing-tax.ts";
-import { vatTerritory } from "./vat-territories.ts";
+import { vatTerritory, type VatTerritory } from "./vat-territories.ts";
 import { isValidGermanUstId, normalizeUstId, ustIdAufbauProblem, ustIdProblem } from "./zm.ts";
 
 /** Nur 0 %: die Behandlung weist keine Steuer aus */
@@ -222,11 +223,14 @@ export function treatmentIssues(
     buyerUstId?: string;
     buyerCountry?: string;
     buyerPostalCode?: string;
+    buyerVatTerritory?: VatTerritory | null;
     foreignPlace?: OutgoingTaxDetails["foreignPlace"];
     exemptionReason?: string | null;
     /** Storno oder Korrektur: übernimmt die USt-IdNr. der festgeschriebenen Rechnung, die sich nicht mehr berichtigen lässt */
     correctsInvoice?: boolean;
   },
+  /** Ländercode des Inlands (`land.inland`) */
+  inland: string,
 ): string[] {
   const issues: string[] = [];
   // Die Auswahl je Position (19, 7, 0 %) begrenzt schon das Schema der Position; hier nur der feste Satz der Behandlung
@@ -234,7 +238,7 @@ export function treatmentIssues(
   const country = input.buyerCountry?.toUpperCase();
   // Die Sondergebiets-PLZ öffnet den Drittlandweg. Für EU-Behandlungen gelten die bisherigen Länderprüfungen.
   // Der unverbindliche Hinweis steht getrennt von diesen Pflichtprüfungen im Kontakt und im Entwurf.
-  const territory = vatTerritory(country, input.buyerPostalCode);
+  const territory = vatTerritory(country, input.buyerPostalCode, input.buyerVatTerritory);
   if (treatment === "reverse_charge") {
     if (!input.sellerUstId?.trim()) issues.push("Reverse Charge braucht deine USt-IdNr. in den Firmendaten");
     // § 14a Abs. 1 Satz 3 UStG: die USt-IdNr. des Leistungsempfängers auf der Rechnung; die Leistung geht mit Art S und der
@@ -248,7 +252,7 @@ export function treatmentIssues(
       const problem = kundenUstIdSperre(treatment, buyerUstId, input.correctsInvoice);
       if (problem) issues.push(problem);
     }
-    if (country === "DE") issues.push("Reverse Charge gilt nur für Kunden im EU-Ausland");
+    if (country === inland) issues.push("Reverse Charge gilt nur für Kunden im EU-Ausland");
   }
   if (treatment === "bauleistung_13b") {
     // EN 16931 BR-AE-02: Kategorie AE braucht beim Käufer die USt-IdNr. (BT-48) oder eine Registernummer (BT-47), die Haben
@@ -275,7 +279,7 @@ export function treatmentIssues(
     }
     // Nordirland gehört für Waren weiter zum Gemeinschaftsgebiet (XI-Nummer bei Ländercode GB)
     const nordirland = country === "GB" && buyerUstId.startsWith("XI");
-    if (country && (country === "DE" || !(inEuVatArea(country) || nordirland))) {
+    if (country && (country === inland || !(inEuVatArea(country) || nordirland))) {
       issues.push("Innergemeinschaftliche Lieferung nur an Kunden in einem anderen EU-Mitgliedstaat");
     }
   }
@@ -289,9 +293,11 @@ export function treatmentIssues(
   }
   const place = input.foreignPlace;
   const actualForeignPlace =
-    place?.noForeignVat && /^[A-Z]{2}$/.test(place.country) && (!inEuVatArea(place.country) || vatTerritory(place.country, place.postalCode));
-  if (treatment === "drittland" && country === "DE" && !territory && !actualForeignPlace) {
-    issues.push("Der Kunde sitzt in Deutschland; die Leistung ist im Inland steuerbar");
+    place?.noForeignVat &&
+    /^[A-Z]{2}$/.test(place.country) &&
+    (!inEuVatArea(place.country) || vatTerritory(place.country, place.postalCode, place.vatTerritory));
+  if (treatment === "drittland" && country === inland && !territory && !actualForeignPlace) {
+    issues.push(`Der Kunde sitzt ${sitzImInland(inland)}; die Leistung ist im Inland steuerbar`);
   }
   const beispiel = befreiungBeispiel(treatment);
   if (beispiel && !input.exemptionReason?.trim()) {

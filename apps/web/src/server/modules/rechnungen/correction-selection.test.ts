@@ -134,6 +134,43 @@ describe.skipIf(!testDatabaseUrl)("Positionen oder Restbetrag für eine Korrektu
     expect(final.gross + teil.gross + s.gross).toBe(0);
   }, 40000);
 
+  it("verdichtet einen Rest mit gebuchten Kostenstellen nicht zu einer unzugeordneten Position", async () => {
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    const k1 = await createCostCenter(actor, { dimension: "kost1", code: "REST1", name: "Projekt" });
+    const k2 = await createCostCenter(actor, { dimension: "kost2", code: "REST2", name: "Bereich" });
+    const input = draftInput(u, [betrag(12000), betrag(8000)], { datum: "2026-09-15" });
+    const a = await neu({ ...draftInput(u, [betrag(5000)], {}), variant: "abschlag" });
+    const s = await neu({
+      ...input,
+      variant: "schluss",
+      deducts: [a.id],
+      lines: [
+        { ...input.lines[0]!, kost1Id: k1 },
+        { ...input.lines[1]!, kost2Id: k2 },
+      ],
+    });
+    expect((await u.invoices.correctionDetails(s)).correctionRemainder).toMatchObject({ problem: expect.stringContaining("Kostenstellen") });
+    await expect(rest(s.id)).rejects.toThrow(/Kostenstellen/);
+    const [leistung] = await zeilen(s.id);
+    const k = await auswahl(s.id, [leistung!.id]);
+    expect(await zeilen(k.id)).toMatchObject([{ kost1Id: k1 }]);
+  }, 40000);
+
+  it("berücksichtigt Kostenstellen aus festgeschriebenen Korrekturen, aber keine Entwürfe", async () => {
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    const kostenstelle = await createCostCenter(actor, { dimension: "kost1", code: "REST3", name: "Projekt" });
+    const s = await schluss([betrag(20000)], [betrag(5000)]);
+    const input = draftInput(u, [betrag(-1000)], { datum: "2026-10-10" });
+    const teil = await u.invoices.createDraft(
+      actor,
+      { ...input, lines: [{ ...input.lines[0]!, kost1Id: kostenstelle }] },
+      { kind: "korrektur", correctsId: s.id },
+    );
+    expect((await u.invoices.correctionDetails(s)).correctionRemainder?.problem).toBeNull();
+    await fest(teil.id);
+    await expect(rest(s.id)).rejects.toThrow(/Kostenstellen/);
+  }, 40000);
+
   it("verweigert den Rest bei Ausbuchung und auf normalen Rechnungen, das Storno bleibt getrennt", async () => {
     const r = await rechnung(u, [betrag(10000)]);
     await expect(rest(r.id)).rejects.toThrow(/Schlussrechnung/);

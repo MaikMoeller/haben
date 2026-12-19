@@ -8,6 +8,7 @@ import {
   type LohnLauf,
   type LohnLuecke,
   type LstaTurnus,
+  kalenderjahr,
 } from "@haben/core";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
@@ -15,7 +16,7 @@ import { loadCompany } from "../stammdaten/index.ts";
 import { gebuchteAbrechnungen, lohnverbindlichkeitSaldo } from "./buchung.ts";
 import { turnusDesJahres } from "./anmeldung-turnus.ts";
 import { hasEmployees, payslipMitarbeiter } from "./employees.ts";
-import { berechne } from "./payroll.ts";
+import { berechne, ohneAlteEntwuerfe } from "./payroll.ts";
 
 /*
  * Lohn für die Liquiditätsvorschau (#1381): neutrale Daten ohne Namen, die `lohnPosten` und `lohnAbgabenPosten` in
@@ -59,8 +60,8 @@ const nummer = (jahr: number, monat: number) => jahr * 12 + monat - 1;
 /** Jahr und Monat vom Vormonat von `heute` bis zum Monat von `bis` */
 function monate(heute: string, bis: string): { jahr: number; monat: number }[] {
   const liste: { jahr: number; monat: number }[] = [];
-  const ende = nummer(Number(bis.slice(0, 4)), Number(bis.slice(5, 7)));
-  for (let n = nummer(Number(heute.slice(0, 4)), Number(heute.slice(5, 7))) - 1; n <= ende; n++) liste.push({ jahr: Math.floor(n / 12), monat: (n % 12) + 1 });
+  const ende = nummer(kalenderjahr(bis), Number(bis.slice(5, 7)));
+  for (let n = nummer(kalenderjahr(heute), Number(heute.slice(5, 7))) - 1; n <= ende; n++) liste.push({ jahr: Math.floor(n / 12), monat: (n % 12) + 1 });
   return liste;
 }
 
@@ -72,7 +73,7 @@ function monate(heute: string, bis: string): { jahr: number; monat: number }[] {
 async function turnusJe(heute: string, bis: string): Promise<Record<number, LstaTurnus>> {
   const turnus: Record<number, LstaTurnus> = {};
   // Nacheinander: jede Abfrage stellt mehrere, gleichzeitig belegten sie den Pool
-  for (let jahr = Number(heute.slice(0, 4)) - 1; jahr <= Number(bis.slice(0, 4)); jahr++) turnus[jahr] = (await turnusDesJahres(jahr)).turnus;
+  for (let jahr = kalenderjahr(heute) - 1; jahr <= kalenderjahr(bis); jahr++) turnus[jahr] = (await turnusDesJahres(jahr)).turnus;
   return turnus;
 }
 
@@ -96,7 +97,7 @@ function abrechnungenOhneStorno() {
     })
     .from(p)
     .leftJoin(schema.payslipCancellations, eq(schema.payslipCancellations.payslipId, p.id))
-    .where(isNull(schema.payslipCancellations.id));
+    .where(and(isNull(schema.payslipCancellations.id), ohneAlteEntwuerfe()));
 }
 
 type Abrechnung = Awaited<ReturnType<typeof abrechnungenOhneStorno>>[number];
@@ -108,6 +109,7 @@ type Mitarbeiter = typeof schema.employees.$inferSelect;
  */
 function ohneAbrechnung(e: Mitarbeiter, jahr: number, monat: number, abrechnungen: Abrechnung[], land: Bundesland | null): LohnAnteil | LohnLuecke {
   const stelle = einzugsstelle(payslipMitarbeiter(e));
+  if (e.art === "beschaeftigt") return { jahr, monat, grund: "unbekannt", einzugsstelle: stelle };
   const r = land ? berechne(e, jahr, monat, land) : null;
   if (r?.ok) {
     const lohnsteuer = r.lohnsteuer + r.soli + r.kirchensteuer;
@@ -122,7 +124,9 @@ function ohneAbrechnung(e: Mitarbeiter, jahr: number, monat: number, abrechnunge
     };
   }
   const letzte = abrechnungen
-    .filter((a) => a.employeeId === e.id && a.brutto === a.monatsgehalt && nummer(a.jahr, a.monat) < nummer(jahr, monat))
+    .filter(
+      (a) => a.employeeId === e.id && a.mitarbeiter.lohn.art !== "beschaeftigt" && a.brutto === a.monatsgehalt && nummer(a.jahr, a.monat) < nummer(jahr, monat),
+    )
     .sort((a, b) => nummer(b.jahr, b.monat) - nummer(a.jahr, a.monat))[0];
   if (!letzte) return { jahr, monat, grund: "unbekannt", einzugsstelle: stelle };
   const { auszahlung: betrag, lohnsteuer, sozialversicherung } = letzte;
@@ -155,7 +159,11 @@ export async function lohnVorschau(heute: string, bis: string): Promise<LohnVors
     zahltag: a.zahltag,
     lohnsteuer: a.lohnsteuer,
     sozialversicherung: a.sozialversicherung,
-    einzugsstelle: einzugsstelle(a.mitarbeiter),
+    // Bereits gebuchte Beiträge bleiben der damaligen Krankenkasse zugeordnet.
+    einzugsstelle:
+      a.mitarbeiter.lohn.art === "beschaeftigt"
+        ? { art: "krankenkasse", name: a.mitarbeiter.krankenkasse, betriebsnummer: a.mitarbeiter.krankenkasseBetriebsnummer }
+        : einzugsstelle(a.mitarbeiter),
   }));
   const luecken: LohnLuecke[] = [];
   for (const { jahr, monat } of monate(heute, bis)) {

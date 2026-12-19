@@ -1,6 +1,8 @@
+import { kalenderjahrZeitraum, kalenderjahr } from "@haben/core";
 /** Vorgabe für „Umsätze abrufen ab“ beim Verbinden einer Bank: der Jahresbeginn */
 export function defaultFetchFrom(today: string): string {
-  return `${today.slice(0, 4)}-01-01`;
+  // Kalenderjahr: Abruf der Bank ab Jahresbeginn, technische Vorgabe
+  return kalenderjahrZeitraum(kalenderjahr(today)).von;
 }
 
 /**

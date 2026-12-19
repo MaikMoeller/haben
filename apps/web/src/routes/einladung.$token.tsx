@@ -1,3 +1,4 @@
+import { tabTitel } from "../lib/tab-titel.ts";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useState, type FormEvent } from "react";
 import { AuthKarte, ZurAnmeldung } from "../components/AuthKarte.tsx";
@@ -14,7 +15,7 @@ export const Route = createFileRoute("/einladung/$token")({
     const [state, invitation] = await Promise.all([getAuthState(), checkInvitation({ data: params.token })]);
     return { state, invitation };
   },
-  head: () => ({ meta: [{ title: "Einladung · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Einladung") }] }),
   component: InvitationPage,
 });
 

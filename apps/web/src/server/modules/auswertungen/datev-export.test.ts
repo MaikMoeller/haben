@@ -79,7 +79,7 @@ describe.skipIf(!testDatabaseUrl)("DATEV-Export (Postgres)", () => {
       saldo.set(b.account, (saldo.get(b.account) ?? 0) + b.amount);
       saldo.set(b.contraAccount, (saldo.get(b.contraAccount) ?? 0) - b.amount);
     }
-    const liste = await ledger.saldenliste(ledger.ledgerRange(2026));
+    const liste = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2026));
     expect(liste.length).toBeGreaterThan(0);
     for (const zeile of liste) expect(saldo.get(zeile.account) ?? 0, zeile.account).toBe(zeile.saldo);
 
@@ -151,7 +151,7 @@ describe.skipIf(!testDatabaseUrl)("DATEV-Export (Postgres)", () => {
     const nov = await buche("2026-11-20", 70_000);
 
     // Monat März 2026: genau 01.03. bis 31.03.2026, Kopf 20260301/20260331
-    const maerz = await datev.datevExport(2026, new Date(2026, 11, 1), undefined, { year: 2026, month: 3 });
+    const maerz = await datev.datevExport(2026, new Date(2026, 11, 1), undefined, "m3");
     expect(maerz.filename).toBe("EXTF_Buchungsstapel_2026-03.csv");
     const [kopfMaerz] = new TextDecoder("windows-1252").decode(maerz.bytes).split("\r\n");
     expect(kopfMaerz).toContain(";20260101;4;20260301;20260331;");
@@ -160,17 +160,17 @@ describe.skipIf(!testDatabaseUrl)("DATEV-Export (Postgres)", () => {
     expect([...new Set(maerzStack.bookings.map((b) => b.voucherField1))].sort()).toEqual([mar1.number, mar2.number].sort());
 
     // 1. Quartal 2026: 01.01. bis 31.03.2026
-    const q1 = await datev.datevExport(2026, new Date(2026, 11, 1), undefined, { year: 2026, month: 41 });
+    const q1 = await datev.datevExport(2026, new Date(2026, 11, 1), undefined, "q1");
     expect(q1.filename).toBe("EXTF_Buchungsstapel_2026-Q1.csv");
     const q1Stack = parseDatevBuchungsstapel(q1.bytes);
     expect(q1Stack.header).toMatchObject({ dateFrom: "2026-01-01", dateTo: "2026-03-31" });
     expect([...new Set(q1Stack.bookings.map((b) => b.voucherField1))].sort()).toEqual([jan.number, feb.number, mar1.number, mar2.number].sort());
 
     // Leerer Monat und Schaltjahr-Februar: gültige Datei ohne Buchungen, korrektes Monatsende
-    const mai = await datev.datevExport(2026, new Date(2026, 11, 1), undefined, { year: 2026, month: 5 });
+    const mai = await datev.datevExport(2026, new Date(2026, 11, 1), undefined, "m5");
     expect(mai.bookings).toBe(0);
     expect(parseDatevBuchungsstapel(mai.bytes).header).toMatchObject({ dateFrom: "2026-05-01", dateTo: "2026-05-31" });
-    const febSchaltjahr = await datev.datevExport(2024, new Date(2026, 11, 1), undefined, { year: 2024, month: 2 });
+    const febSchaltjahr = await datev.datevExport(2024, new Date(2026, 11, 1), undefined, "m2");
     expect(parseDatevBuchungsstapel(febSchaltjahr.bytes).header).toMatchObject({ dateFrom: "2024-02-01", dateTo: "2024-02-29" });
 
     // Summe der zwölf Monatsexporte ergibt den Jahresexport
@@ -182,7 +182,7 @@ describe.skipIf(!testDatabaseUrl)("DATEV-Export (Postgres)", () => {
 
     const monatsBuchungen = [];
     for (let monat = 1; monat <= 12; monat++) {
-      const m = await datev.datevExport(2026, new Date(2026, 11, 1), undefined, { year: 2026, month: monat });
+      const m = await datev.datevExport(2026, new Date(2026, 11, 1), undefined, `m${monat}`);
       monatsBuchungen.push(...parseDatevBuchungsstapel(m.bytes).bookings);
     }
     expect(monatsBuchungen).toHaveLength(jahrStack.bookings.length);

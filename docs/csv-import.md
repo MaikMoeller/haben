@@ -7,7 +7,9 @@ description: >-
 
 # CSV-Import
 
-Kontakte, Artikel und Anlagen übernimmst du aus einer CSV-Datei, etwa aus einem Export von Lexware Office, einer anderen Buchhaltung oder einer Excel-Liste. Den Import öffnest du unter **Kontakte**, **Artikel** oder **Anlagen** mit **CSV importieren**; die Reiter oben auf der Seite wechseln zwischen den drei Arten.
+Kontakte, Artikel und Anlagen übernimmst du aus einer CSV-Datei, etwa aus einem Export von Lexware Office, einer anderen Buchhaltung oder einer Excel-Liste. Den Import öffnest du unter **Einstellungen › Import**: Wähle unter **Was importieren?** Kontakte, Artikel oder Anlagen und klicke **CSV importieren**; die Reiter oben auf der Seite wechseln zwischen den drei Arten.
+
+In den Listen **Kontakte**, **Artikel** und **Anlagen** öffnet **⋯ › CSV importieren** im Seitenkopf direkt den Import der jeweiligen Art.
 
 Rechnungen, Belege und Buchungen gehen nicht per CSV, sondern über den [Umzug nach Haben](umzug.md); Kontoauszüge kommen über den [Bankimport](bank.md).
 

@@ -20,7 +20,7 @@ export function ThemeSheet({
   onClose,
 }: {
   id: string;
-  theme: ThemeId;
+  theme?: ThemeId;
   mode: ModeId;
   returnFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
@@ -63,19 +63,21 @@ export function ThemeSheet({
             </p>
           )}
         </fieldset>
-        <fieldset className="theme-sheet-group">
-          <legend>Farbe</legend>
-          <div className="theme-sheet-rows">
-            {THEMES.map((t) => (
-              <label key={t.id} className="theme-sheet-row">
-                <input type="radio" name={`${name}-theme`} value={t.id} checked={t.id === theme} onChange={() => saveTheme(t.id)} />
-                <span className="theme-swatch" data-swatch={t.id} aria-hidden="true" />
-                <span className="theme-sheet-name">{t.label}</span>
-                {t.id === theme && <Icon name="check" size={20} />}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        {theme && (
+          <fieldset className="theme-sheet-group">
+            <legend>Farbe</legend>
+            <div className="theme-sheet-rows">
+              {THEMES.map((t) => (
+                <label key={t.id} className="theme-sheet-row">
+                  <input type="radio" name={`${name}-theme`} value={t.id} checked={t.id === theme} onChange={() => saveTheme(t.id)} />
+                  <span className="theme-swatch" data-swatch={t.id} aria-hidden="true" />
+                  <span className="theme-sheet-name">{t.label}</span>
+                  {t.id === theme && <Icon name="check" size={20} />}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
       </div>
     </OptionSheet>
   );

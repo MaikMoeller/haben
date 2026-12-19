@@ -1,6 +1,7 @@
 import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { land } from "../../lib/land.ts";
 import { authMiddleware } from "../middleware.ts";
 import {
   cancelDeliveryNote,
@@ -66,7 +67,7 @@ export const getDeliveryNoteDetail = createServerFn({ method: "GET" })
       version: note.status === "draft" ? version : null,
       lieferanschriften: contact?.contact.lieferanschriften ?? [],
       // Auch für einen archivierten Kunden des freien Entwurfs, der in der Auswahl fehlt
-      customerLand: contact?.contact.land ?? "DE",
+      customerLand: contact?.contact.land ?? land.inland,
       // Kunde des Entwurfs, auch zur Auftragsbestätigung: Seine Textbausteine stehen im Fußtext zuerst
       customerContactId: contactId ?? null,
       freeChoices: note.status === "draft" && !note.confirmation ? await freeDraftChoices() : null,

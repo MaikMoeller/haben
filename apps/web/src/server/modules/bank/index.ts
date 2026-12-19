@@ -36,8 +36,10 @@ export {
 } from "./accounts.ts";
 export { sachkontoAuswahl } from "./sachkonto.ts";
 export { importStatement, type ImportResult, storeStatement, UnbekannteCsvError } from "./statement-import.ts";
+export { abrufNachStilllegungAblehnen } from "./datei-stilllegung.ts";
 export {
   abgeschlosseneAmazonReports,
+  amazonBerichteSeit,
   amazonReportAbgeschlossen,
   type AmazonVersuch,
   offeneAmazonVersuche,
@@ -50,9 +52,9 @@ export { gemeldeteUstJahre } from "./direkt-kategorie.ts";
 export { transactionDetail } from "./transaction-detail.ts";
 export { openItems } from "./offene-posten.ts";
 export { learnedDirectSuggestions } from "./learned-suggestions.ts";
-export { allocateTransfer, allocateTransferIn, transferSchema } from "./transfers.ts";
+export { allocateTransfer, allocateTransferIn, freieGegenbuchungen, transferSchema, type FreieGegenbuchung } from "./transfers.ts";
 export { allocate, allocateExchangeDifferenceIn, allocateIn, allocateSplit, allocationSchema, splitSchema } from "./allocation.ts";
-export { gemeldeteVoranmeldungen, reverseAllocation, reverseAllocationIn } from "./allocation-reversal.ts";
+export { gemeldeteVoranmeldungen, lockAllocatedTransactions, reverseAllocation, reverseAllocationIn } from "./allocation-reversal.ts";
 export { allocateWithRest, restSchema } from "./allocation-rest.ts";
 export { listWriteOffs, reverseWriteOff, writeOff, writeOffSchema } from "./write-offs.ts";
 export { ausbuchbarerRest } from "./ausbuchbarer-rest.ts";
@@ -69,6 +71,16 @@ export {
   type UmsatzSortierung,
 } from "./umsatzliste.ts";
 export { excludeAccount, excludeBlocker, includeAccount, listExcludedAccounts } from "./konto-ausschliessen.ts";
+export {
+  closeAccount,
+  closeAccountSchema,
+  closeState,
+  kontenOhneAbruf,
+  listClosedAccounts,
+  closedProviderAccount,
+  keinAbrufStillgelegt,
+  reopenAccount,
+} from "./konto-stilllegen.ts";
 export { hebePrivatAuf, markierePrivat } from "./privat.ts";
 export { decideDocumentIban, documentIbanCheck, ibanDecisionSchema, type IbanDecisionInput } from "./iban-entscheidung.ts";
 export {
@@ -106,6 +118,8 @@ export {
   addImportedCashEntries,
   cashBook,
   cashBookCsv,
+  cashBookFile,
+  cashBookFiles,
   cashInputSchema,
   checkCashReversal,
   createCashEntry,

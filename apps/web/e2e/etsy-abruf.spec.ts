@@ -212,10 +212,20 @@ test("Konflikt klären an der Karte: Etsy liefert den Verkauf anders, nach „Bi
 });
 
 test("Trennen behält den Schlüssel, Zugang entfernen löscht ihn", async () => {
+  // Ein neuer Konflikt, wieder geklärt: Die Bestätigung darf das Trennen nicht überleben
+  verkauf = 2695;
+  await karte().getByRole("button", { name: "Jetzt abrufen" }).click();
+  await expect(karte().getByRole("status").filter({ hasText: "Konflikt mit schon übernommenen Umsätzen" }).first()).toBeVisible();
+  await karte().getByRole("button", { name: "Konflikt klären" }).click();
+  const konflikt = page.getByRole("dialog", { name: "Konflikt klären" });
+  await konflikt.getByRole("button", { name: "Klären" }).click();
+  await expect(karte().getByText("Geklärt; der nächste Abruf übernimmt das Konto wieder.")).toBeVisible();
+
   await karte().getByRole("button", { name: "Trennen" }).click();
   await expect(karte().getByText("Verbindung getrennt. Der Schlüssel bleibt gespeichert.")).toBeVisible();
   await expect(karte().getByText("Nicht verbunden. Schlüssel gespeichert, die Freigabe bei Etsy fehlt noch.")).toBeVisible();
   await expect(karte().getByRole("button", { name: "Jetzt abrufen" })).toBeDisabled();
+  await expect(karte().getByText("Geklärt; der nächste Abruf übernimmt das Konto wieder.")).toHaveCount(0);
 
   await karte().getByRole("button", { name: "Zugang entfernen" }).click();
   const dialog = page.getByRole("dialog", { name: "Etsy-Zugang entfernen?" });

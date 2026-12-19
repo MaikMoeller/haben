@@ -140,7 +140,7 @@ describe.skipIf(!testDatabaseUrl)("Erhaltene Altanzahlungen beim EÜR-Wechsel (#
       expect((await openPositions("2027-01-21")).receivablesTotal).toBe(83_300 + (vorLeistung ? 0 : 35_700 - bezahlt));
       expect(await saldo(2027, k.erloese[1900])).toBe(-100_000);
       const { saldenliste, ledgerRange } = await import("../buchhaltung/index.ts");
-      expect((await saldenliste(ledgerRange(2027))).find((r) => r.account === k.erhalteneAnzahlungen)?.saldo ?? 0).toBe(0);
+      expect((await saldenliste(ledgerRange({ beginnMonat: 1 }, 2027))).find((r) => r.account === k.erhalteneAnzahlungen)?.saldo ?? 0).toBe(0);
       if (bezahlt < 35_700 && !vorLeistung)
         await bank.createCashInvoiceEntry("test", { invoiceId: alt.id, date: "2027-01-30", amount: 35_700 - bezahlt }, "2027-01-30");
       await bank.createCashInvoiceEntry("test", { invoiceId: fertig.id, date: "2027-02-01", amount: 83_300 }, "2027-02-01");
@@ -213,7 +213,7 @@ describe.skipIf(!testDatabaseUrl)("Erhaltene Altanzahlungen beim EÜR-Wechsel (#
       await bank.allocate("test", { kind: "invoice", transactionId: zahlung!.id, invoiceId: storno.id, amount: -35_700 });
       expect((await openPositions("2027-02-02")).advanceRefundsTotal).toBe(0);
       const { saldenliste, ledgerRange } = await import("../buchhaltung/index.ts");
-      const salden = await saldenliste(ledgerRange(2027));
+      const salden = await saldenliste(ledgerRange({ beginnMonat: 1 }, 2027));
       expect(salden.find((r) => r.account === k.erhalteneAnzahlungen)?.saldo ?? 0).toBe(0);
       expect(salden.find((r) => r.account === k.forderungen)?.saldo ?? 0).toBe(0);
       const { computeVatFigures } = await import("../umsatzsteuer/index.ts");

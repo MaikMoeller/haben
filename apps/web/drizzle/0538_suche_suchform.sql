@@ -1,0 +1,11 @@
+CREATE INDEX "bank_transactions_counterparty_name_suchform_trgm_idx" ON "bank_transactions" USING gin (haben_unaccent(regexp_replace("counterparty_name", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "bank_transactions_purpose_suchform_trgm_idx" ON "bank_transactions" USING gin (haben_unaccent(regexp_replace("purpose", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "contact_persons_name_suchform_trgm_idx" ON "contact_persons" USING gin (haben_unaccent(regexp_replace("name", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "contact_persons_email_suchform_trgm_idx" ON "contact_persons" USING gin (haben_unaccent(regexp_replace("email", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "contacts_name_suchform_trgm_idx" ON "contacts" USING gin (haben_unaccent(regexp_replace("name", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "contacts_kundennummer_suchform_trgm_idx" ON "contacts" USING gin (haben_unaccent(regexp_replace("kundennummer", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "contacts_lieferantennummer_suchform_trgm_idx" ON "contacts" USING gin (haben_unaccent(regexp_replace("lieferantennummer", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "contacts_email_suchform_trgm_idx" ON "contacts" USING gin (haben_unaccent(regexp_replace("email", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "contacts_ort_suchform_trgm_idx" ON "contacts" USING gin (haben_unaccent(regexp_replace("ort", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "contacts_ust_id_suchform_trgm_idx" ON "contacts" USING gin (haben_unaccent(regexp_replace("ust_id", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "journal_entries_description_suchform_trgm_idx" ON "journal_entries" USING gin (haben_unaccent(regexp_replace("description", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);

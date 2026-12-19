@@ -1,4 +1,4 @@
-import { bwaZeitraum, type ZeitraumArt } from "@haben/core";
+import { WIRTSCHAFTSJAHR_KALENDERJAHR, bwaZeitraum, type ZeitraumArt } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -54,7 +54,7 @@ describe.skipIf(!testDatabaseUrl)("Gemietete und geleaste Fahrzeuge in den Auswe
   };
 
   const wert = async (key: string, art: Exclude<ZeitraumArt, "frei">, monat?: number) =>
-    (await bwa.bwaBericht(bwaZeitraum(art, 2026, monat), "vorperiode")).zeilen.find((z) => z.key === key)!.betrag;
+    (await bwa.bwaBericht(bwaZeitraum(art, 2026, monat, WIRTSCHAFTSJAHR_KALENDERJAHR), "vorperiode")).zeilen.find((z) => z.key === key)!.betrag;
 
   it("BWA: Privatnutzung je Monat und Jahr gleich EÜR, vor und nach dem Buchen, im Drilldown mit dem Fahrzeug (SKR03, Ist)", async () => {
     await reset("ist", "SKR03");
@@ -65,7 +65,7 @@ describe.skipIf(!testDatabaseUrl)("Gemietete und geleaste Fahrzeuge in den Auswe
       expect.soft(await wert("gewinnEuer", "jahr"), wann).toBe((await reports.euerForYear(2026)).gewinn);
     };
     await pruefen("vor dem Buchen");
-    const vorgaenge = (await bwa.bwaZeileDetails(bwaZeitraum("monat", 2026, 3), "sonstigeErloese")).flatMap((g) => g.vorgaenge);
+    const vorgaenge = (await bwa.bwaZeileDetails(bwaZeitraum("monat", 2026, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "sonstigeErloese")).flatMap((g) => g.vorgaenge);
     expect(vorgaenge.map((v) => ({ betrag: v.betrag, text: v.text, anlage: v.anlage }))).toEqual([
       { betrag: 20_000, text: "Leasingwagen · noch nicht gebucht", anlage: { id: fahrzeug.id, name: "Leasingwagen", ausPlan: true, fahrzeug: true } },
     ]);

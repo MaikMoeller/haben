@@ -10,6 +10,7 @@ import { today } from "../../today.ts";
 import { gebundeneKonten, storeKonten } from "./abruf-bindung.ts";
 import { gbrPartnerNumberSchema } from "../stammdaten/index.ts";
 import { allocateIn } from "./allocation.ts";
+import { lockPaymentTargets, lockTransactions } from "./payment-booking.ts";
 import { BankError } from "./bank-error.ts";
 import { vonHandVorlage, type ZahlungsZiel, zahlungsZielSchema, zielPruefen } from "./von-hand-zahlung.ts";
 
@@ -126,11 +127,16 @@ export async function umsatzEintragen(actor: string, input: UmsatzEintragenInput
     if (schonDa) return { transactionId: schonDa.transactionId };
     if (data.ziel) await zielPruefen(data.ziel, data.amount);
     if (data.bookingDate > today()) throw new BankError("Das Datum liegt in der Zukunft; trag den Umsatz ein, wenn er gebucht ist.");
+    if (konto.closedOn && data.bookingDate > konto.closedOn) {
+      throw new BankError(`${konto.name} ist seit dem ${formatDate(konto.closedOn)} stillgelegt und nimmt keine späteren Umsätze an.`);
+    }
     if (letzterImportierter && data.bookingDate <= letzterImportierter) {
       throw new BankError(
         `Für ${konto.name} sind Umsätze bis ${formatDate(letzterImportierter)} importiert. Von Hand trägst du erst Umsätze ab dem Tag danach ein; ein Konto bekommt Umsätze nur aus einer Quelle.`,
       );
     }
+    // Schon das Anlegen des Imports schreibt ins Änderungsprotokoll.
+    if (data.ziel) await lockPaymentTargets(tx, [{ ...data.ziel, counterpartyIban: data.counterpartyIban }]);
     const transactionId = await umsatzAnlegen(tx, data.id, konto.id, {
       bookingDate: data.bookingDate,
       amount: data.amount,
@@ -148,6 +154,8 @@ export async function umsatzEintragen(actor: string, input: UmsatzEintragenInput
 
 /** Der Eintrag zu einem Umsatz, gesperrt, mit dem, was ein Storno wissen muss */
 async function eintragZumUmsatz(tx: Tx, transactionId: string) {
+  // Erst die nächste Abfrage sieht nach dem Warten auch die Kennzeichnung oder Verrechnung.
+  await lockTransactions(tx, [transactionId]);
   const [row] = await tx
     .select({
       entry: schema.bankManualEntries,
@@ -159,7 +167,8 @@ async function eintragZumUmsatz(tx: Tx, transactionId: string) {
     .from(schema.bankManualEntries)
     .innerJoin(schema.bankTransactions, eq(schema.bankTransactions.id, schema.bankManualEntries.transactionId))
     .where(eq(schema.bankManualEntries.transactionId, transactionId))
-    .for("update");
+    // Die Gegenzeile verweist auf den Eintrag. Vor dem Protokoll sperren, wie beim Nachtragen der Fundstelle.
+    .for("update", { of: schema.bankManualEntries });
   if (!row) throw new BankError("Nur von Hand eingetragene Umsätze lassen sich hier stornieren.");
   return row;
 }
@@ -170,6 +179,14 @@ async function eintragZumUmsatz(tx: Tx, transactionId: string) {
  */
 export async function umsatzStornieren(actor: string, transactionId: string): Promise<{ transactionId: string }> {
   return withActor(actor, async (tx) => {
+    // Das Konto vor dem Umsatz sperren, wie ein Abruf. Ohne Prüfung der Quelle: Ein Storno berichtigt einen alten Eintrag,
+    // auch wenn das Konto inzwischen eine andere Quelle hat
+    const [konto] = await tx
+      .select({ excludedAt: schema.bankAccounts.excludedAt })
+      .from(schema.bankAccounts)
+      .innerJoin(schema.bankTransactions, eq(schema.bankTransactions.bankAccountId, schema.bankAccounts.id))
+      .where(eq(schema.bankTransactions.id, transactionId))
+      .for("update", { of: schema.bankAccounts });
     const { entry, transaction, open, neutralized, privat } = await eintragZumUmsatz(tx, transactionId);
     if (entry.reversesId) throw new BankError("Das ist schon die Gegenzeile eines Stornos.");
     const [storno] = await tx.select().from(schema.bankManualEntries).where(eq(schema.bankManualEntries.reversesId, entry.id));
@@ -177,12 +194,6 @@ export async function umsatzStornieren(actor: string, transactionId: string): Pr
     if (neutralized) throw new BankError("Der Umsatz ist verrechnet. Erst die Verrechnung aufheben.");
     if (open !== transaction.amount) throw new BankError("Der Umsatz ist ganz oder teilweise zugeordnet. Erst die Zuordnung aufheben.");
     if (privat) throw new BankError("Der Umsatz ist als privat gekennzeichnet. Erst die Kennzeichnung aufheben.");
-    // Ohne Prüfung der Quelle: Ein Storno berichtigt einen alten Eintrag, auch wenn das Konto inzwischen eine andere Quelle hat
-    const [konto] = await tx
-      .select({ excludedAt: schema.bankAccounts.excludedAt })
-      .from(schema.bankAccounts)
-      .where(eq(schema.bankAccounts.id, transaction.bankAccountId))
-      .for("update");
     if (!konto || konto.excludedAt) throw new BankError("Das Konto ist ausgeschlossen oder nicht mehr vorhanden.");
     const id = crypto.randomUUID();
     const gegenzeile = await umsatzAnlegen(tx, id, transaction.bankAccountId, {

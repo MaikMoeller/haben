@@ -35,7 +35,7 @@ Ein Export geht nur in das Konto desselben Anbieters, nicht in ein Bankkonto und
 Jede Zeile des Exports wird zu bis zu zwei Umsätzen: dem Bruttobetrag (Kundenzahlung, Erstattung, Auszahlung) und der einbehaltenen Gebühr. Nur abgeschlossene Zeilen in Euro werden übernommen; die übrigen meldet Haben. Dazu je Anbieter:
 
 - **PayPal:** Nimm den Export mit der Spalte „Auswirkung auf Guthaben“ (englisch „Balance Impact“), sonst bleiben Vormerkungen wie die „Allgemeine Autorisierung“ stehen und die Bankgutschrift zur Lastschrift fehlt. Mit der Spalte lässt Haben weg, was kein Geld bewegt, auch vorübergehende Einbehaltungen. Schon importierte Vormerkungen entfernt ein erneuter Import nicht; stehen Vormerkung und Rückbuchung beide im Konto, [verrechnest du sie](bank.md#gegenläufige-umsätze-verrechnen).
-- **PayPal per Lastschrift:** Die „Bankgutschrift auf PayPal-Konto“ übernimmt Haben, obwohl PayPal sie als ausstehend führt: Sie ist das Gegenstück der Lastschrift auf dem Bankkonto ([Auszahlungen](#auszahlungen)).
+- **PayPal per Lastschrift:** Die „Bankgutschrift auf PayPal-Konto“ übernimmt Haben, obwohl PayPal sie als ausstehend führt: Sie ist das Gegenstück der Lastschrift auf dem Bankkonto ([Auszahlungen](#auszahlungen)). Ebenso die „Allgemeine Abbuchung“ mit Wirkung „Soll“, mit der PayPal eine Erstattung aufs Bankkonto zurücküberweist.
 - **Shopify** nennt Auszahlungen nicht als eigene Zeile: Haben bildet je ausgezahlter Transaktion einen Auszahlungsteil am Auszahlungstag, mit der Auszahlungs-ID im Verwendungszweck; jeder Teil kommt genau einmal an.
 - **Etsy-Monatsabrechnung:** Ein Verkauf wird zum Bruttobetrag; Gebühren, Etsy Ads und Offsite Ads werden je eigene Umsätze, die du der monatlichen [Sammelrechnung](#sammelrechnung-der-gebühren) zuordnest. Steuer, die Etsy für den Käufer abführt (etwa Sales Tax), verrechnet Haben mit dem Verkauf derselben Bestellung am selben Tag, sodass er mit dem Betrag der Rechnung ankommt. Findet Haben keinen solchen Verkauf, bleibt die Steuer als eigener Umsatz „Umsatzsteuer“ mit Hinweis stehen; wie sie zu buchen ist, klärst du mit deiner Steuerberatung.
 - **Amazon-Abrechnung (Settlement Report):** Ein Amazon-Konto gehört zu genau einem Marktplatz; beim Anlegen ist er Pflicht, und eine Abrechnung eines anderen Marktplatzes lehnt Haben ab. Übernommen werden die Euro-Marktplätze (Amazon.de, .fr, .it, .es, .nl, .com.be, .ie) und, umgerechnet, Amazon.co.uk, .pl und .se (unten). Je Bestellung entstehen der Erlös brutto und die einbehaltene Gebühr. Steht die Bestellnummer als [Bestellnummer oder eigene Auftragsnummer](rechnungen.md#bestellnummer-auftrag-und-lieferschein) an der Rechnung, schlägt der Bankabgleich sie vor. Wie der Erlös zu kontieren ist (Marktplatz, Lieferland, OSS), klärst du mit deiner Steuerberatung.
@@ -71,6 +71,7 @@ Auszahlungen sind Geldtransit:
 
 - **Im Konto des Dienstleisters** schlägt Haben bei einer Auszahlung „Geldtransit“ vor und sucht auf den Bankkonten den Eingang über denselben Betrag (± 5 Tage), dessen Gegenpartei der Dienstleister ist. **Beide Seiten als Geldtransit buchen** ordnet beide zu.
 - **Auf der Bank** erkennt Haben einen Umsatz von „PayPal …“ nur mit Gegenstück im PayPal-Konto als Geldtransit: einen Eingang mit der Auszahlung, eine Lastschrift mit der Bankgutschrift. Ohne Gegenstück ist eine mit PayPal bezahlte Rechnung kein Geldtransit.
+- **Gegenbuchung selbst wählen:** Ein Konto „Anderer Zahlungsdienstleister“ hat kein Muster für die Gegenpartei, Haben schlägt dort keine Gegenbuchung vor. Wie du sie selbst wählst, steht unter [Vorschläge ohne Rechnung und Geldtransit](bank.md#vorschläge-ohne-rechnung-und-geldtransit).
 - **Shopify Payments:** Haben verbindet den Eingang auf der Bank mit allen Teilen derselben Auszahlungs-ID, wenn sie zusammen genau den Eingang ergeben. Fehlt ein Teil noch, etwa weil der Export des Vormonats fehlt, gibt es keinen Vorschlag.
 
 Liegt der Eingang auf einem Privatkonto, bucht Haben ihn als Privatentnahme ([Privates Konto](bank.md#privates-konto-geschäftsvorfälle-gegen-entnahme-und-einlage)); im Konto des Dienstleisters bleibt es beim Geldtransit.
@@ -149,6 +150,8 @@ PayPal, Stripe und eBay ruft Haben über deren Schnittstelle ab. Verbunden wird 
 
 Danach steht die Verbindung als Zeile unter **Einstellungen › Bank**: der Pfeil (**Jetzt abrufen**) holt die Umsätze sofort, **⋯ › Bearbeiten …** ändert Zugang und Einstellungen, **⋯ › Verbindung entfernen** löscht den Zugang. Übernommene Umsätze bleiben im Konto stehen. Schlägt ein Abruf fehl, steht **Zugang ändern** an der Zeile und im Hinweis unter den Karten.
 
+Jeder Abruf – nach Zeitplan oder mit **Jetzt abrufen** – steht danach im [Abrufprotokoll](bank.md#verbindungen), auch wenn er nichts Neues fand.
+
 Zugangsdaten aller Anbieter liegen verschlüsselt in der Datenbank. Schon Übernommenes erkennt Haben bei jedem Abruf wieder.
 
 Liefert ein Anbieter eine übernommene Bewegung mit anderem Betrag, Tag oder anderer Art, nimmt Haben den Abruf nicht an und zeigt den Konflikt zum Klären, mit denselben zwei Wegen wie beim [Bankabruf](bank.md#konflikt-klären). Eine Art, die Haben nicht einordnet, übernimmt es mit Hinweis; der Zeitraum gilt dann nicht als vollständig abgerufen.
@@ -156,7 +159,7 @@ Liefert ein Anbieter eine übernommene Bewegung mit anderem Betrag, Tag oder and
 Welches Konto in Haben eine Verbindung füllt:
 
 - Mehrere Verbindungen beim selben Anbieter gehen, etwa zwei Stripe-Konten; jede schreibt in ihr eigenes Konto.
-- Steht unter **Konto in Haben** „Automatisch“, nimmt Haben das älteste freie Konto des Anbieters oder legt eines mit dem Namen der Verbindung an.
+- Steht unter **Konto in Haben** „Automatisch“, nimmt Haben das älteste freie, nicht [stillgelegte](bank.md#konto-stilllegen) Konto des Anbieters oder legt eines mit dem Namen der Verbindung an.
 - Nach dem ersten Abruf schreibt dasselbe Konto beim Anbieter immer in dasselbe Konto in Haben, auch nach Entfernen und neu Verbinden.
 - Haben sieht neun Verrechnungskonten für Zahlungsdienstleister vor, über alle Anbieter zusammen; sind alle vergeben, lehnt Haben eine Verbindung ab, die ein neues Konto braucht.
 
@@ -187,7 +190,7 @@ Statt des Aktivitätenexports (CSV) kann Haben die Umsätze von PayPal selbst ab
 > [!WARNING]
 > Eine ausstehende Zahlung holt Haben höchstens 45 Tage zurück nach. Bleibt sie länger offen, fehlt sie im Konto, ohne dass der Abruf es meldet. Für sie bleibt der Aktivitätenexport.
 
-**Was im Konto ankommt:** Zahlungen brutto und ihre Gebühr als eigene Zeile, Erstattungen und Rückbuchungen mit Bezug auf die Zahlung, Abbuchungen auf das Bankkonto als Geldtransit. Eine später zurückgebuchte Zahlung bleibt gebucht; die Rückbuchung ist ein eigener Umsatz. Ausstehende und abgelehnte Zahlungen sind keine Umsätze, die Meldung des Abrufs nennt sie. Reservierungen im Guthaben lässt Haben aus; die Bankgutschrift zu einer Lastschrift übernimmt es auch, wenn PayPal sie noch als ausstehend meldet.
+**Was im Konto ankommt:** Zahlungen brutto und ihre Gebühr als eigene Zeile, Erstattungen und Rückbuchungen mit Bezug auf die Zahlung, Abbuchungen auf das Bankkonto als Geldtransit. Eine später zurückgebuchte Zahlung bleibt gebucht; die Rückbuchung ist ein eigener Umsatz. Ausstehende und abgelehnte Zahlungen sind keine Umsätze, die Meldung des Abrufs nennt sie; die Bankgutschrift zu einer Lastschrift und die Allgemeine Abbuchung zu einer Erstattung übernimmt Haben auch, wenn PayPal sie noch als ausstehend meldet. Reservierungen im Guthaben lässt Haben aus.
 
 **Zeitzone:** Haben bildet den Buchungstag in der Zeitzone, die du beim Verbinden einstellst (Standard `Europe/Berlin`); sie sollte der Spalte „Zeitzone“ deines Exports entsprechen. Ändere sie nicht nachträglich: Derselbe Umsatz mit anderem Tag wäre ein Konflikt, der den Abruf anhält.
 
@@ -215,6 +218,8 @@ Statt der Monatsabrechnung kann Haben den Zahlungsverlauf von Etsy Payments selb
 2. **Verbinden** wählen und bei Etsy freigeben.
 
 Danach steht in der Karte „Verbunden mit“ und der Name des Shops. Gibt es noch kein Etsy-Konto, legt Haben eines mit dem Namen „Etsy“ an.
+
+Zwischen zwei Abrufen meldet die Karte des Kontos [auf der Bankseite](bank.md#konten-und-verbindungen) kein „Veraltet“: Der Stand ist der letzte Abruf ohne Fehler, und die Frist ist der gewählte Rhythmus plus sieben Tage (stündlich und täglich 8, wöchentlich 14, monatlich 38 Tage). Schlägt der Abruf fehl, steht dort „Fehlgeschlagen“, und **Zur Verbindung** führt zur Karte **Etsy Payments** unter **Einstellungen › Bank**.
 
 **Trennen** hebt die Verbindung auf und behält den Schlüssel, **Zugang entfernen** löscht beides.
 
@@ -278,6 +283,8 @@ Amazon schaltet eine Autorisierung ab, wenn sie länger als 365 Tage weder genut
 Haben prüft den Zugang beim Speichern und nennt, wenn Amazon ihn ablehnt oder die Rolle fehlt. Leer gelassene Felder behalten den gespeicherten Wert. Übernommen werden Abrechnungen in Euro, GBP, PLN und SEK (Amazon.co.uk, .pl, .se, umgerechnet wie oben); andere Währungen meldet Haben als Fremdwährung.
 
 **Automatischer Abruf:** Im Abschnitt **Amazon-Abrechnungen** stellst du ein, ob Haben **täglich** (Vorgabe), **wöchentlich** oder **alle 14 Tage** nachsieht, und ab welcher Stunde. Der Zeitplan ist nach dem Einrichten **aus**; erst **Zeitplan aktiv** schaltet ihn ein. Amazon erzeugt die Reports selbst; anfordern lässt sich keiner. Der Abschnitt zeigt letzten und nächsten Abruf sowie den letzten Fehler.
+
+Bei eingeschaltetem Zeitplan meldet die Karte des Kontos [auf der Bankseite](bank.md#konten-und-verbindungen) kein „Veraltet“, bis das Intervall plus sieben Tage ohne gelungene Prüfung vergangen sind (täglich 8, wöchentlich 14, alle 14 Tage 21 Tage); eine Prüfung ohne neue Abrechnung zählt mit, ein Fehler nicht. Bei ausgeschaltetem Zeitplan gilt die Frist von sieben Tagen, und **Zur Verbindung** führt hierher.
 
 **Was ein Abruf tut:**
 

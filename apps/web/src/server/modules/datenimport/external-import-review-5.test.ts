@@ -3,7 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { auditNachtragen, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
-describe.skipIf(!testDatabaseUrl)("Belegimport: fünfte unabhängige Reviewrunde (Postgres)", () => {
+describe.skipIf(!testDatabaseUrl)("Belegimport: vierte und fünfte unabhängige Reviewrunde (Postgres)", () => {
   let sql: postgres.Sql;
   let imports: typeof import("./external-import.ts");
   let archive: typeof import("../archiv/index.ts");
@@ -59,43 +59,69 @@ describe.skipIf(!testDatabaseUrl)("Belegimport: fünfte unabhängige Reviewrunde
     ...overrides,
   });
 
-  // Steuerarten aus legacy-vat.ts (TAX_TYPES) und die native Behandlung in Haben (packages/core/src/treatment.ts)
+  // Steuerarten aus legacy-vat.ts (TAX_TYPES) und die native Behandlung in Haben (packages/core/src/treatment.ts); die
+  // Ausfuhr zusätzlich für die GmbH und bei Ist mit Kz 43 und dem Steuerschlüssel der Zahlung
+  const einzel = ["einzelunternehmen"] as const;
   const cases = [
-    { taxType: "thirdPartyCountryService", treatment: "drittland", kz: "kz45" },
-    { taxType: "intraCommunitySupply", treatment: "ig_lieferung", kz: null },
-    { taxType: "externalService13b", treatment: "reverse_charge", kz: null },
+    { taxType: "thirdPartyCountryDelivery", treatment: "ausfuhr", formen: ["einzelunternehmen", "gmbh"], ist: { kz: "kz43", taxCode: "Ausfuhr" } },
+    { taxType: "thirdPartyCountryService", treatment: "drittland", formen: einzel, ist: null },
+    { taxType: "intraCommunitySupply", treatment: "ig_lieferung", formen: einzel, ist: null },
+    { taxType: "externalService13b", treatment: "reverse_charge", formen: einzel, ist: null },
     // § 13b im Inland (#1934): bei Ist wie Drittland abgelehnt, siehe unten
-    { taxType: "constructionService13b", treatment: "bauleistung_13b", kz: null },
+    { taxType: "constructionService13b", treatment: "bauleistung_13b", formen: einzel, ist: null },
   ] as const;
-  for (const { taxType, treatment, kz } of cases)
+  for (const { taxType, treatment, formen, ist } of cases)
     for (const chart of ["SKR03", "SKR04"] as const)
       for (const tax of ["ist", "soll"] as const)
-        it(`erhält die Steuerart ${taxType} eines übernommenen OPOS und seiner Zahlung für ${chart}/${tax}`, async () => {
-          await sql`update company set kontenrahmen=${chart},versteuerung=${tax}`;
-          const imported = await imports.runExternalImport(
-            "review-user",
-            { version: 2, source: "erfundener-originalexport", kontenrahmen: chart, entries: [invoice({ taxType })] },
-            async () => pdf,
-          );
-          if ((treatment === "drittland" || treatment === "bauleistung_13b") && tax === "ist") {
-            // Kz 45 meldet Haben auch bei Ist mit der Rechnung; ob das Quellprogramm ebenso oder mit der Zahlung gemeldet hat,
-            // ist nicht belegt (#1402). Im zweiten Fall stünde eine am Stichtag offene Drittlandsleistung in keiner
-            // Voranmeldung. Sie wird deshalb nicht übernommen.
-            await expect(archive.takeOverLegacyItem("review-user", imported.items[0]!.id, "2025-12-31")).rejects.toThrow(/bei Ist-Versteuerung/);
-            expect(await sql`select id from invoices`, "Eine abgelehnte Übernahme legt keine Rechnung an").toHaveLength(0);
-            expect(await sql`select id from journal_entries where source_type = 'eroeffnung'`).toHaveLength(0);
-            return;
-          }
-          const taken = await archive.takeOverLegacyItem("review-user", imported.items[0]!.id, "2025-12-31");
-          const [row] = await sql`select tax_treatment from invoices where id=${taken.id}`;
-          expect.soft(row!.tax_treatment, `Die ausdrückliche Steuerart ${taxType} darf bei der OPOS-Übernahme nicht verloren gehen`).toBe(treatment);
+        for (const form of formen)
+          it(`erhält die Steuerart ${taxType} eines übernommenen OPOS und seiner Zahlung für ${chart}/${tax}/${form}`, async () => {
+            await sql`update company set kontenrahmen=${chart},versteuerung=${tax},rechtsform=${form}`;
+            const imported = await imports.runExternalImport(
+              "review-user",
+              { version: 2, source: "erfundener-originalexport", kontenrahmen: chart, entries: [invoice({ taxType })] },
+              async () => pdf,
+            );
+            if ((treatment === "drittland" || treatment === "bauleistung_13b") && tax === "ist") {
+              // Kz 45 meldet Haben auch bei Ist mit der Rechnung; ob das Quellprogramm ebenso oder mit der Zahlung gemeldet hat,
+              // ist nicht belegt (#1402). Im zweiten Fall stünde eine am Stichtag offene Drittlandsleistung in keiner
+              // Voranmeldung. Sie wird deshalb nicht übernommen.
+              await expect(archive.takeOverLegacyItem("review-user", imported.items[0]!.id, "2025-12-31")).rejects.toThrow(/bei Ist-Versteuerung/);
+              expect(await sql`select id from invoices`, "Eine abgelehnte Übernahme legt keine Rechnung an").toHaveLength(0);
+              expect(await sql`select id from journal_entries where source_type = 'eroeffnung'`).toHaveLength(0);
+              return;
+            }
+            const taken = await archive.takeOverLegacyItem("review-user", imported.items[0]!.id, "2025-12-31");
+            const [row] = await sql`select tax_treatment from invoices where id=${taken.id}`;
+            expect.soft(row!.tax_treatment, `Die ausdrückliche Steuerart ${taxType} darf bei der OPOS-Übernahme nicht verloren gehen`).toBe(treatment);
 
-          await cash.createCashInvoiceEntry("review-user", { invoiceId: taken.id, date: "2026-01-05", amount: 100000 }, "2026-01-05");
-          if (tax === "ist" && kz) {
-            const figures = await vat.computeVatFigures({ year: 2026, month: 1 });
-            expect.soft(figures[kz], `Die bezahlte Leistung ins Drittland muss in ${kz} stehen`).toBe(100000);
-          }
-        });
+            await cash.createCashInvoiceEntry("review-user", { invoiceId: taken.id, date: "2026-01-05", amount: 100000 }, "2026-01-05");
+            if (tax === "ist" && ist) {
+              // Dieselbe Zuordnung wie legacy-vat.ts und der native Zahlungsweg: eigene Kennzahl statt regulärem 0-%-Umsatz
+              const figures = await vat.computeVatFigures({ year: 2026, month: 1 });
+              expect.soft(figures[ist.kz], `Die bezahlte Leistung muss in ${ist.kz} stehen`).toBe(100000);
+              expect.soft(figures.steuerfrei, "Sie darf kein ungemeldeter regulärer Umsatz zum Nullsteuersatz werden").toBe(0);
+              const paymentLines = await sql`select tax_code,basis from journal_lines l
+                join journal_entries e on e.id=l.entry_id where e.source_type='kasse' and l.basis is not null`;
+              expect.soft(paymentLines).toContainEqual({ tax_code: ist.taxCode, basis: 100000 });
+            }
+          });
+
+  it("weist einen Widerspruch zwischen Ausfuhr-Steuerart und ausgewiesener Umsatzsteuer vor der nativen Übernahme ab", async () => {
+    const imported = await imports.runExternalImport(
+      "review-user",
+      {
+        version: 2,
+        source: "erfundener-originalexport",
+        kontenrahmen: "SKR03",
+        entries: [invoice({ tax: 19000, gross: 119000, taxes: [{ rate: 1900, net: 100000, tax: 19000 }], taxType: "thirdPartyCountryDelivery" })],
+      },
+      async () => pdf,
+    );
+    await expect(archive.takeOverLegacyItem("review-user", imported.items[0]!.id, "2025-12-31")).rejects.toThrow("widersprechen sich");
+    expect(await sql`select * from invoices`).toHaveLength(0);
+    expect(await sql`select * from journal_entries`).toHaveLength(0);
+    expect(await sql`select * from lexoffice_vouchers`).toHaveLength(1);
+  });
 
   for (const taxType of ["photovoltaicEquipment"])
     it(`übernimmt eine Rechnung mit der Steuerart ${taxType} ohne native Behandlung nicht als reguläre Forderung`, async () => {

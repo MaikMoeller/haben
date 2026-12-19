@@ -47,6 +47,21 @@ describe("Mahnung als PDF", () => {
     expect(data.closingFormatted).toEqual(parseTextFormatting(closing.trim()));
   });
 
+  it.skipIf(!hasPoppler)("druckt nur die Anrede aus der Einleitung, keine eigene davor (#355)", () => {
+    const text = (intro: string) => {
+      const directory = mkdtempSync(join(tmpdir(), "haben-mahnung-"));
+      try {
+        const path = join(directory, "mahnung.pdf");
+        writeFileSync(path, buildDunningPdf({ ...doc, intro }));
+        return spawnSync("pdftotext", [path, "-"], { encoding: "utf8" }).stdout;
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    };
+    expect(text("Guten Tag Frau Muster,\n\nbitte zahlen.")).toMatch(/Guten Tag Frau Muster,\s+bitte zahlen\./);
+    expect(text("Guten Tag Frau Muster,\n\nbitte zahlen.")).not.toContain("Sehr geehrte");
+  });
+
   it("lässt einen leeren Schluss leer", () => {
     expect(dunningPdfData({ ...doc, closing: "   " }).closingFormatted).toEqual([]);
   });

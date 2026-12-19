@@ -2,268 +2,48 @@
   "apps/firmenportal/src/grenze.ts": {
     "gruppen .slice(0, 4)": 1
   },
-  "apps/web/src/components/abschluss/AbschlussVermerk.tsx": {
-    "`${year + 1}-01-01`": 2
-  },
-  "apps/web/src/components/abschluss/Gesellschafterbeschluss.tsx": {
-    "`${year + 1}-01-01`": 1
-  },
   "apps/web/src/components/archiv/ArchiveUpload.tsx": {
     "event.target.value.replace(/\\D/g, \"\").slice(0, 4)": 1
   },
   "apps/web/src/components/archiv/FastbillDatev.tsx": {
     "heute.getFullYear()": 1
   },
-  "apps/web/src/components/archiv/SevdeskAssets.tsx": {
-    "`${bookingDate.slice(0, 4)}-01-01`": 1,
-    "bookingDate.slice(0, 4)": 1
-  },
   "apps/web/src/components/archiv/SevdeskExportImport.tsx": {
     "event.target.value.replace(/\\D/g, \"\").slice(0, 4)": 1,
     "new Date().getFullYear()": 1
   },
-  "apps/web/src/components/archiv/WisoAssets.tsx": {
-    "`${preview.year + 1}-01-01`": 1
-  },
   "apps/web/src/components/BalanceChart.tsx": {
     "start.getUTCFullYear()": 1
-  },
-  "apps/web/src/components/BwaForm01.tsx": {
-    "`${bis.slice(0, 4)}-01-01`": 1,
-    "bis.slice(0, 4)": 2,
-    "blatt.von.slice(0, 4)": 2,
-    "von.slice(0, 4)": 1
-  },
-  "apps/web/src/components/DatumKalender.tsx": {
-    "ym.slice(0, 4)": 1
-  },
-  "apps/web/src/components/EntfernungForm.tsx": {
-    "month.slice(0, 4)": 1
   },
   "apps/web/src/components/ExchangeRatesCard.tsx": {
     "e.target.value.replace(/\\D/g, \"\").slice(0, 4)": 1
   },
-  "apps/web/src/components/Hinterlegung.tsx": {
-    "`${year + 1}-01-01`": 1
-  },
-  "apps/web/src/components/jahreserklaerung/AbgabeVermerken.tsx": {
-    "`${year + 1}-01-01`": 3
-  },
-  "apps/web/src/components/kapg-angaben-pruefung.ts": {
-    "`${f.year}-01-01`": 1,
-    "`${f.year}-12-31`": 1
-  },
-  "apps/web/src/components/KapgAngaben.tsx": {
-    "`${data.year}-01-01`": 1,
-    "`${data.year}-12-31`": 1
-  },
-  "apps/web/src/components/Ledger.tsx": {
-    "date.slice(0, 4)": 1
-  },
-  "apps/web/src/components/LiquiditaetVerlauf.tsx": {
-    "bis.slice(0, 4)": 1,
-    "id.slice(0, 4)": 2,
-    "von.slice(0, 4)": 1
-  },
-  "apps/web/src/components/NumberFormatCard.tsx": {
-    "`${year}-12-31`": 1,
-    "date.slice(0, 4)": 1
-  },
-  "apps/web/src/components/SteuerFelder.tsx": {
-    "bookingDate.slice(0, 4)": 1
-  },
   "apps/web/src/components/StoreReportsCard.tsx": {
     "new Date().getFullYear()": 1
-  },
-  "apps/web/src/components/ZeitraumPicker.tsx": {
-    "zeitraum.von.slice(0, 4)": 1
-  },
-  "apps/web/src/lib/bank-connect.ts": {
-    "`${today.slice(0, 4)}-01-01`": 1,
-    "today.slice(0, 4)": 1
   },
   "apps/web/src/lib/date-input.ts": {
     "next.getUTCFullYear()": 1
   },
-  "apps/web/src/lib/format.ts": {
-    "`${jahr}-01-01`": 1
-  },
-  "apps/web/src/lib/jahre.ts": {
-    "`${ERSTES_JAHR}-01-01`": 1,
-    "`${LETZTES_JAHR}-12-31`": 1,
-    "datum.slice(0, 4)": 1
-  },
-  "apps/web/src/lib/listen-zeitraum.ts": {
-    "von.slice(0, 4)": 1
-  },
   "apps/web/src/lib/month-picker.ts": {
     "new Date().getFullYear()": 1
-  },
-  "apps/web/src/lib/tax-rate-field.ts": {
-    "entry.to.slice(0, 4)": 1
   },
   "apps/web/src/lib/verbindungen.ts": {
     "klar.slice(0, 4)": 1
   },
-  "apps/web/src/routes/_app/-ausschuettung-pruefung.ts": {
-    "beschluss.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/-ausschuettungen-neu.tsx": {
-    "vorschlag.zufluss.slice(0, 4)": 1,
-    "wert.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/-auswertungen-offen.tsx": {
-    "item.date.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/-bank-zuordnung.tsx": {
-    "buchungstag(z.detail.reassignment, wahl.signedAmount, z.reassignment, tx.bookingDate).slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/-bwa-vorgang.tsx": {
-    "v.buchungsdatum.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/-pauschalen-formulare.tsx": {
-    "`${data.year}-01-01`": 4,
-    "`${data.year}-12-31`": 2
-  },
-  "apps/web/src/routes/_app/anlagen/-iab-zuordnen.tsx": {
-    "anlage.acquisitionDate.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/anlagen/$id.tsx": {
-    "asset.acquisitionDate.slice(0, 4)": 1,
-    "asset.disposalDate.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/anlagen/neu.tsx": {
-    "`${year}-01-01`": 1
-  },
-  "apps/web/src/routes/_app/archiv/auftrag.$id.tsx": {
-    "document.date.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/archiv/beleg.$id.tsx": {
-    "voucher.date.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/auswertungen_.bwa.tsx": {
-    "z.bis.slice(0, 4)": 1,
-    "zeitraum.von.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/buchungen/-buchungs-pruefung.ts": {
-    "date.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/buchungen/-buchungsdatum.ts": {
-    "\"-01-01\"": 1
-  },
-  "apps/web/src/routes/_app/buchungen/-journal-tabelle.tsx": {
-    "entry.date.slice(0, 4)": 3
-  },
-  "apps/web/src/routes/_app/buchungen/neu.tsx": {
-    "`${date.slice(0, 4)}-01-01`": 1,
-    "date.slice(0, 4)": 3
-  },
-  "apps/web/src/routes/_app/csv-import.tsx": {
-    "`${currentYear()}-01-01`": 1
-  },
-  "apps/web/src/routes/_app/dauerbelege/neu.tsx": {
-    "`${year + 1}-01-01`": 1,
-    "today.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/kasse.tsx": {
-    "`${data.year}-12-31`": 2
-  },
-  "apps/web/src/routes/_app/konten/-kontenblatt-herkunft.tsx": {
-    "zeile.date.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/konten/$konto.tsx": {
-    "data.from.slice(0, 4)": 1,
-    "vonBis.von.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/konten/index.tsx": {
-    "data.from.slice(0, 4)": 2
-  },
-  "apps/web/src/routes/_app/lohn/bescheinigung.$jahr.tsx": {
-    "data.heute.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/rechnungen/wiederkehrend/neu.tsx": {
-    "`${year + 1}-01-01`": 1,
-    "today.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/sv-meldeportal.tsx": {
-    "data.heute.slice(0, 4)": 1
-  },
-  "apps/web/src/routes/_app/umsatzsteuer/-zeitraum-quellen.tsx": {
-    "row.date.slice(0, 4)": 1
-  },
   "apps/web/src/server/db/schema.ts": {
     "extract(year from ${t.issueDate})": 2
-  },
-  "apps/web/src/server/functions/annual.ts": {
-    "now.slice(0, 4)": 1
-  },
-  "apps/web/src/server/functions/ledger.ts": {
-    "r.von.slice(0, 4)": 1
-  },
-  "apps/web/src/server/functions/lsta.ts": {
-    "heute.slice(0, 4)": 1
-  },
-  "apps/web/src/server/functions/reports.ts": {
-    "`${data.year}-12-31`": 1
-  },
-  "apps/web/src/server/functions/schemas.ts": {
-    "d.slice(0, 4)": 2,
-    "z.bis.slice(0, 4)": 1,
-    "z.von.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/amazon/meldungen.ts": {
-    "k.month.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/archiv/accountable-import.ts": {
-    "header.fiscalYearStart.slice(0, 4)": 1
   },
   "apps/web/src/server/modules/archiv/accountable.ts": {
     "exp.stack.header.dateFrom.slice(0, 4)": 1
   },
-  "apps/web/src/server/modules/archiv/archive-store.ts": {
-    "stack.header.fiscalYearStart.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/archiv/archive.ts": {
-    "`${filter.year}-01-01`": 1,
-    "`${filter.year}-12-31`": 1,
-    "`${year}-01-01`": 1,
-    "`${year}-12-31`": 1
-  },
-  "apps/web/src/server/modules/archiv/bank-anfangsbestand.ts": {
-    "addDays(stichtag, 1).slice(0, 4)": 1,
-    "datum.slice(0, 4)": 1,
-    "day.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/archiv/dateistand.ts": {
-    "`${year}-01-01`": 1,
-    "`${year}-12-31`": 1
-  },
-  "apps/web/src/server/modules/archiv/datev-abgleich.ts": {
-    "extract(year from b.date)": 1
-  },
-  "apps/web/src/server/modules/archiv/datev-abschluss.ts": {
-    "`${opening}-01-01`": 1,
-    "`${year}-01-01`": 1,
-    "`${year}-12-31`": 1,
-    "r.date.slice(0, 4)": 1
-  },
   "apps/web/src/server/modules/archiv/datev-belegnummer.ts": {
     "extract(year from ${date})": 1
-  },
-  "apps/web/src/server/modules/archiv/datev-eroeffnung.ts": {
-    "`${year + 1}-01-01`": 2,
-    "`${year}-01-01`": 3
   },
   "apps/web/src/server/modules/archiv/export.ts": {
     "extract(year from booking_date)": 1,
     "extract(year from coalesce(document_date, (uploaded_at at time zone 'Europe/Berlin')::date))": 1,
     "extract(year from date)": 6,
-    "extract(year from issue_date)": 1,
-    "today(now).slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/archiv/external-import-archive.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 1
+    "extract(year from issue_date)": 1
   },
   "apps/web/src/server/modules/archiv/fastbill-abgleich.ts": {
     "extract(year from ${schema.lexofficeVouchers.date})": 1
@@ -274,23 +54,7 @@
   "apps/web/src/server/modules/archiv/fastbill-datev.ts": {
     "extract(year from ${column})": 1
   },
-  "apps/web/src/server/modules/archiv/jahr.ts": {
-    "`${year}-01-01`": 2,
-    "`${year}-12-31`": 1
-  },
-  "apps/web/src/server/modules/archiv/mahnungen-export.ts": {
-    "`${year}-01-01`": 1,
-    "`${year}-12-31`": 1
-  },
-  "apps/web/src/server/modules/archiv/moco-abgleich.ts": {
-    "changed.slice(0, 4)": 1,
-    "r.date.slice(0, 4)": 1
-  },
   "apps/web/src/server/modules/archiv/orders.ts": {
-    "`${filter.year}-01-01`": 1,
-    "`${filter.year}-12-31`": 1,
-    "`${year}-01-01`": 1,
-    "`${year}-12-31`": 1,
     "extract(year from ${schema.legacyOrderDocuments.date})": 1
   },
   "apps/web/src/server/modules/archiv/sevdesk-datev-api.ts": {
@@ -302,7 +66,6 @@
     "extract(year from date)": 1
   },
   "apps/web/src/server/modules/archiv/sevdesk-export-lauf.ts": {
-    "(stack.header.fiscalYearStart || from).slice(0, 4)": 1,
     "upload.export.stacks[0]?.stack.header.dateFrom?.slice(0, 4)": 1,
     "voucher.date.slice(0, 4)": 1,
     "x.date.slice(0, 4)": 1
@@ -310,455 +73,23 @@
   "apps/web/src/server/modules/archiv/sevdesk-export.ts": {
     "x.date.slice(0, 4)": 2
   },
-  "apps/web/src/server/modules/archiv/umzug-abgleich.ts": {
-    "v.date.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/archiv/umzug-belege.ts": {
-    "`${filter.year}-01-01`": 1,
-    "`${filter.year}-12-31`": 1
-  },
-  "apps/web/src/server/modules/ausschuettung/ausschuettung.ts": {
-    "`${year}-01-01`": 1,
-    "`${year}-12-31`": 1,
-    "d.zufluss.slice(0, 4)": 1,
-    "data.beschluss.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/ausschuettung/steuerbescheinigung.ts": {
-    "d.beschlussDate.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/auswertungen/abgleich-beleg.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 1
-  },
-  "apps/web/src/server/modules/auswertungen/abgleich-ohne-zeile.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 1,
-    "d.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/auswertungen/abgleich-verprobung.ts": {
-    "d.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/auswertungen/abgleich-vorgang.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 1
-  },
   "apps/web/src/server/modules/auswertungen/abgleich.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 1,
-    "extract(year from ${schema.journalEntries.date})": 1,
-    "today.slice(0, 4)": 1,
-    "z.zeitraum.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/auswertungen/altbestand-stichtag.ts": {
-    "row.last.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/auswertungen/bwa-export.ts": {
-    "zeitraum.bis.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/auswertungen/bwa-form01.ts": {
-    "extract(year from ${e.date})": 1
-  },
-  "apps/web/src/server/modules/auswertungen/datev-export.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 2,
     "extract(year from ${schema.journalEntries.date})": 1
   },
-  "apps/web/src/server/modules/auswertungen/einrichtung.ts": {
-    "today.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/auswertungen/euer-formel.ts": {
-    "`${year - 1}-12-31`": 1,
-    "`${year + 1}-01-01`": 3,
-    "`${year}-01-01`": 1,
-    "`${year}-12-31`": 1,
-    "stichtag.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/auswertungen/euer-jahreswechsel.ts": {
-    "`${jahr}-01-01`": 1,
-    "`${year}-12-31`": 1
-  },
-  "apps/web/src/server/modules/auswertungen/euer-journal.ts": {
-    "`${beginn.bilanzAbJahr}-01-01`": 1,
-    "`${year + 1}-01-01`": 2,
-    "`${year}-01-01`": 2
-  },
-  "apps/web/src/server/modules/auswertungen/gesamtumsatz-quellen.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 1
-  },
-  "apps/web/src/server/modules/auswertungen/kleinunternehmer.ts": {
-    "`${jahr - 1}-12-31`": 1,
-    "bis.slice(0, 4)": 1,
-    "heute.slice(0, 4)": 1
-  },
   "apps/web/src/server/modules/auswertungen/opos-abgleich.ts": {
-    "extract(year from min(d))": 1,
-    "today.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/auswertungen/reports.ts": {
-    "`${jahr + 1}-01-01`": 1,
-    "extract(year from d)": 1
-  },
-  "apps/web/src/server/modules/auswertungen/settings-guard.ts": {
-    "`${year - 1}-01-01`": 1,
-    "`${year}-01-01`": 3,
-    "today.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/bank/abruf-beginn.ts": {
-    "`${today.slice(0, 4)}-01-01`": 1,
-    "today.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/bank/allocation-reversal.ts": {
-    "zahlung.bookingDate.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/bank/cash-book.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 2
-  },
-  "apps/web/src/server/modules/bank/cash-income.ts": {
-    "date.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/bank/cash.ts": {
-    "original.date.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/bank/direkt-kategorie.ts": {
-    "stichtag.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/bank/kontostand.ts": {
-    "day.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/bank/learned-suggestions.ts": {
-    "t.bookingDate.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/bank/steuerzahlung.ts": {
-    "`${jahr}-12-31`": 2
-  },
-  "apps/web/src/server/modules/bank/verrechnung.ts": {
-    "date.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/bank/vivid-start.ts": {
-    "`${today.slice(0, 4)}-01-01`": 1,
-    "today.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/belege/buchungsvorschau.ts": {
-    "datum.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/belege/dauerbelege-lauf.ts": {
-    "iso.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/betrieb/versionen.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 1
-  },
-  "apps/web/src/server/modules/buchhaltung/asset-entnahme.ts": {
-    "asset.disposalDate.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/buchhaltung/asset-import.ts": {
-    "stichtag.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/buchhaltung/assets-auswertung.ts": {
-    "today.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/buchhaltung/assets-buchen.ts": {
-    "(asset.openingDate ?? asset.acquisitionDate).slice(0, 4)": 1,
-    "`${year}-12-31`": 2,
-    "asset.disposalDate?.slice(0, 4)": 1,
-    "asset.disposalDate.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/buchhaltung/assets.ts": {
-    "asset.acquisitionDate.slice(0, 4)": 2,
-    "d.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/buchhaltung/eroeffnung.ts": {
-    "`${beginn.year}-01-01`": 1,
-    "`${wechsel.year}-01-01`": 1
-  },
-  "apps/web/src/server/modules/buchhaltung/gemeldet.ts": {
-    "date.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/buchhaltung/iab.ts": {
-    "`${bisJahr}-12-31`": 1,
-    "`${jahr + 1}-01-01`": 1,
-    "`${jahr}-01-01`": 1,
-    "asset.acquisitionDate.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/buchhaltung/journal.ts": {
-    "`${year + 1}-01-01`": 1
-  },
-  "apps/web/src/server/modules/buchhaltung/leased-vehicles-buchen.ts": {
-    "vehicle.leaseStart.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/buchhaltung/leased-vehicles.ts": {
-    "d.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/buchhaltung/ledger.ts": {
-    "`${company.bilanzAbJahr}-01-01`": 1,
-    "`${date.slice(0, 4)}-01-01`": 1,
-    "`${year + 1}-01-01`": 5,
-    "`${year}-01-01`": 3,
-    "date.slice(0, 4)": 2,
-    "opening.slice(0, 4)": 1,
-    "posting.date.slice(0, 4)": 1,
-    "r.bis.slice(0, 4)": 1,
-    "r.von.slice(0, 4)": 1,
-    "start.slice(0, 4)": 1,
-    "ursprung.date.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/buchhaltung/manual.ts": {
-    "\"-01-01\"": 1,
-    "date.slice(0, 4)": 1,
-    "entry.date.slice(0, 4)": 1,
-    "parsed.date.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/buchhaltung/pauschalen-ausschluss.ts": {
-    "`${year + 1}-01-01`": 2,
-    "`${year}-01-01`": 2
-  },
-  "apps/web/src/server/modules/buchhaltung/pauschalen.ts": {
-    "`${input.jahr + 1}-01-01`": 1,
-    "`${input.jahr}-01-01`": 1,
-    "`${input.jahr}-12-31`": 1,
-    "`${year + 1}-01-01`": 2,
-    "`${year}-01-01`": 2,
-    "input.date.slice(0, 4)": 1,
-    "input.month.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/finanzamt/finanzamt.ts": {
-    "`${date.slice(0, 4)}-01-01`": 1,
-    "`${year}-12-31`": 1,
-    "date.slice(0, 4)": 1,
-    "today.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/finanzamt/fristen-arten.ts": {
-    "`${year}-12-31`": 1,
-    "c.bis.slice(0, 4)": 1,
-    "c.start.slice(0, 4)": 2,
-    "c.today.slice(0, 4)": 3,
-    "d.zufluss.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/finanzamt/fristen-mail.ts": {
-    "iso.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/gewinnermittlung/entwurf.ts": {
-    "`${data.year - 1}-12-31`": 1,
-    "`${data.year}-01-01`": 1
-  },
-  "apps/web/src/server/modules/gewinnermittlung/festschreiben.ts": {
-    "`${data.year}-01-01`": 1
-  },
-  "apps/web/src/server/modules/gewinnermittlung/pruefung.ts": {
-    "`${year}-01-01`": 1
-  },
-  "apps/web/src/server/modules/jahresabschluss/abschluss-lohn.ts": {
-    "`${year}-01-01`": 1,
-    "`${year}-12-31`": 1,
-    "m.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/jahresabschluss/abschluss.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 1,
-    "`${year}-12-31`": 2
-  },
-  "apps/web/src/server/modules/jahreserklaerung/abschluss-vermerke.ts": {
-    "`${year + 1}-01-01`": 1
-  },
-  "apps/web/src/server/modules/jahreserklaerung/entnahmen-einlagen.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 1
-  },
-  "apps/web/src/server/modules/jahreserklaerung/erklaerung-hinweise.ts": {
-    "today.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/jahreserklaerung/gbr-kapital.ts": {
-    "String(row.min).slice(0, 4)": 1
+    "extract(year from min(d))": 1
   },
   "apps/web/src/server/modules/jahreserklaerung/gbr-zuordnung.ts": {
-    "`${year + 1}-01-01`": 4,
-    "`${year}-01-01`": 5,
     "extract(year from ${original.date})": 1
-  },
-  "apps/web/src/server/modules/jahreserklaerung/gbr.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 1
-  },
-  "apps/web/src/server/modules/jahreserklaerung/gesellschafterbeschluss.ts": {
-    "`${input.year}-12-31`": 2
-  },
-  "apps/web/src/server/modules/jahreserklaerung/hinterlegung.ts": {
-    "`${year}-12-31`": 2
-  },
-  "apps/web/src/server/modules/jahreserklaerung/restlaufzeiten.ts": {
-    "`${year + 1}-12-31`": 1,
-    "`${year}-12-31`": 2
-  },
-  "apps/web/src/server/modules/jahreserklaerung/vermerk.ts": {
-    "`${year + 1}-01-01`": 1,
-    "heute.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/koerperschaft/koerperschaft.ts": {
-    "`${year}-01-01`": 1,
-    "`${year}-12-31`": 3
   },
   "apps/web/src/server/modules/leistungen/service-entries.ts": {
     "d.getUTCFullYear()": 1
   },
-  "apps/web/src/server/modules/liquiditaet/kontext.ts": {
-    "bis.slice(0, 4)": 1,
-    "datum.slice(0, 4)": 1,
-    "heute.slice(0, 4)": 3
-  },
   "apps/web/src/server/modules/liquiditaet/umsatzsteuer.ts": {
-    "`${k.heute.slice(0, 4)}-01-01`": 1,
-    "extract(year from e.date)": 1,
-    "k.heute.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/liquiditaet/vorauszahlungen.ts": {
-    "extract(year from coalesce(a.date, t.booking_date))": 1
-  },
-  "apps/web/src/server/modules/lohn/anmeldung-turnus.ts": {
-    "`${year - 1}-01-01`": 1,
-    "monat.slice(0, 4)": 2,
-    "start.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/lohn/anmeldung.ts": {
-    "t.zahltag.slice(0, 4)": 1,
-    "zahltag.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/lohn/bescheinigung.ts": {
-    "`${year}-01-01`": 1,
-    "`${year}-12-31`": 1
-  },
-  "apps/web/src/server/modules/lohn/vorschau.ts": {
-    "bis.slice(0, 4)": 2,
-    "heute.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/mcp/jahreserklaerung.ts": {
-    "today.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/mcp/lexoffice.ts": {
-    "zeitraum.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/mcp/tools.ts": {
-    "zeitraum.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/mcp/voranmeldung.ts": {
-    "today.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/rechnungen/advance-invoice.ts": {
-    "original.issueDate.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/rechnungen/advance-procedure.ts": {
-    "invoice.issueDate.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/rechnungen/advance-receivables-scope.ts": {
-    "original.issueDate.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/rechnungen/advance-receivables.ts": {
-    "`${company.bilanzAbJahr}-01-01`": 1,
-    "cutoff.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/rechnungen/advance-transition-opening.ts": {
-    "`${year}-01-01`": 1
-  },
-  "apps/web/src/server/modules/rechnungen/advance-vat-plan.ts": {
-    "`${transitionYear}-01-01`": 2,
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 1,
-    "original.issueDate.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/rechnungen/advance-vat.ts": {
-    "`${after.transitionYear}-01-01`": 1
-  },
-  "apps/web/src/server/modules/rechnungen/delivery-note-number.ts": {
-    "issueDate.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/rechnungen/fremdnummer-kreis.ts": {
-    "issueDate.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/rechnungen/invoice-mail.ts": {
-    "iso.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/rechnungen/invoice-numbering.ts": {
-    "date.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/rechnungen/invoice-replacement.ts": {
-    "cancellation.issueDate.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/rechnungen/invoice-tax.ts": {
-    "((await performanceDate(first)) ?? first.issueDate).slice(0, 4)": 1,
-    "original.issueDate.slice(0, 4)": 1
+    "extract(year from e.date)": 1
   },
   "apps/web/src/server/modules/rechnungen/number-counter.ts": {
     "extract(year from ${numbered.issueDate})": 1
-  },
-  "apps/web/src/server/modules/rechnungen/order-confirmations.ts": {
-    "issueDate.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/rechnungen/umsatzgrenze.ts": {
-    "`${heute.slice(0, 4)}-12-31`": 1,
-    "heute.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/rechnungen/versteuerung-pruefung.ts": {
-    "issueDate.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/stammdaten/company.ts": {
-    "`${year + 1}-01-01`": 1,
-    "`${year}-01-01`": 1
-  },
-  "apps/web/src/server/modules/stammdaten/exchange-rates.ts": {
-    "kursdatumBeleg({ belegdatum: r.documentDate!, leistungVon: r.serviceFrom, leistungBis: r.serviceTo, reverseCharge: r.reverseCharge }).slice(0, 4)": 1,
-    "todayDate.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/stammdaten/kleinunternehmer-verlauf.ts": {
-    "`${heute.slice(0, 4)}-01-01`": 1,
-    "`${year}-12-31`": 1,
-    "heute.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/stores/sync.ts": {
-    "report.month.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/sv-meldungen/seite.ts": {
-    "bis.slice(0, 4)": 1,
-    "heute.slice(0, 4)": 1,
-    "m.anlass.slice(0, 4)": 2,
-    "start.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/sv-meldungen/vermerke.ts": {
-    "heute.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/umsatzsteuer/buchungstag-beleg.ts": {
-    "doc.documentDate!.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/umsatzsteuer/dauerfrist-euer-hinweis.ts": {
-    "`${year + 1}-01-01`": 1
-  },
-  "apps/web/src/server/modules/umsatzsteuer/dauerfrist.ts": {
-    "`${year}-01-01`": 1,
-    "`${year}-12-31`": 1,
-    "start.slice(0, 4)": 2
-  },
-  "apps/web/src/server/modules/umsatzsteuer/freigabe-faellig.ts": {
-    "`${Number(heute.slice(0, 4)) - 1}-01-01`": 1,
-    "heute.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/umsatzsteuer/freigabe-journal.ts": {
-    "tag.slice(0, 4)": 2,
-    "today().slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/umsatzsteuer/umsaetze-nach-leistung.ts": {
-    "date.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/umsatzsteuer/umsatz-quellen-rechnungen.ts": {
-    "start.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/umsatzsteuer/vorsteuer-anteile.ts": {
-    "tag.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/umsatzsteuer/zeitraum.ts": {
-    "firstEntry.slice(0, 4)": 1
-  },
-  "apps/web/src/server/modules/umsatzsteuer/zm.ts": {
-    "date.slice(0, 4)": 1
   },
   "apps/web/src/server/modules/umstellung/pruefung.ts": {
     "extract(year from ${e.date})": 2
@@ -766,47 +97,20 @@
   "apps/web/src/server/modules/zahlungsdienstleister/ebay.ts": {
     "grenze.getUTCFullYear()": 1
   },
-  "packages/dokumente/src/i18n.ts": {
-    "from.slice(0, 4)": 2,
-    "iso.slice(0, 4)": 1,
-    "to.slice(0, 4)": 2
-  },
   "packages/dokumente/src/lohnsteuerbescheinigung.ts": {
     "a.steuernummer13.slice(0, 4)": 1
-  },
-  "packages/elster/src/aveuer.ts": {
-    "a.anschaffung.slice(0, 4)": 2
   },
   "packages/elster/src/bankverbindung.ts": {
     "compact.slice(0, 4)": 1
   },
   "packages/elster/src/ebilanz/gcd.ts": {
-    "`${y - 1}-01-01`": 1,
-    "`${y - 1}-12-31`": 2,
-    "`${y}-01-01`": 1,
-    "`${y}-12-31`": 2,
     "input.steuernummer13.slice(0, 4)": 1
   },
   "packages/elster/src/ebilanz/xbrl.ts": {
-    "`${y}-01-01`": 2,
-    "`${y}-12-31`": 3,
     "input.steuernummer13.slice(0, 4)": 1
   },
   "packages/elster/src/fake-client.ts": {
     "new Date().getFullYear()": 1
-  },
-  "packages/elster/src/kapesta.ts": {
-    "zufluss.slice(0, 4)": 1
-  },
-  "packages/elster/src/kst.ts": {
-    "`${input.year}-01-01`": 1,
-    "`${input.year}-12-31`": 1,
-    "`${y}-01-01`": 1,
-    "`${y}-12-31`": 1
-  },
-  "packages/elster/src/kst1f.ts": {
-    "`${input.year}-01-01`": 1,
-    "`${input.year}-12-31`": 1
   },
   "packages/elster/src/vorauszahlung-zeitraum.ts": {
     "heute.slice(0, 4)": 2
@@ -816,8 +120,7 @@
   },
   "packages/import/src/csv-import/assets.ts": {
     "asset.acquisitionDate.slice(0, 4)": 1,
-    "asset.openingDate.slice(0, 4)": 1,
-    "date.slice(0, 4)": 1
+    "asset.openingDate.slice(0, 4)": 1
   },
   "packages/import/src/datev-datum.ts": {
     "d.getUTCFullYear()": 1,
@@ -827,28 +130,12 @@
   "packages/import/src/datev-konten.ts": {
     "account.slice(0, 4)": 1
   },
-  "packages/import/src/datev-personenkonten.ts": {
-    "iso.slice(0, 4)": 1
-  },
-  "packages/import/src/errors.ts": {
-    "month.slice(0, 4)": 1
-  },
   "packages/import/src/fints/map.ts": {
     "date.getFullYear()": 1,
-    "day.slice(0, 4)": 1,
     "value.slice(0, 4)": 1
   },
   "packages/import/src/sevdesk/anlagen.ts": {
-    "\"-01-01\"": 1,
-    "date.slice(0, 4)": 1,
-    "openingDate.slice(0, 4)": 1
-  },
-  "packages/import/src/sevdesk/dauerbeleg.ts": {
-    "iso.slice(0, 4)": 1,
-    "next.slice(0, 4)": 1
-  },
-  "packages/import/src/sevdesk/vorlagen.ts": {
-    "date.slice(0, 4)": 1
+    "\"-01-01\"": 1
   },
   "packages/import/src/text.ts": {
     "d.getUTCFullYear()": 1

@@ -21,7 +21,10 @@ const editor = (language: "de" | "en", kind: "rechnung" | "angebot" = "rechnung"
     previewGross: 119_000,
     currencyCode: "EUR",
     contact: { name: "Musterhof Ltd" },
-    contactPersons: [{ id: "p1", name: "Mara Beispiel" }],
+    contactPersons: [
+      { id: "p1", name: "Mara Beispiel", anrede: "Sehr geehrte Frau Beispiel" },
+      { id: "p2", name: "Frau Jonas Muster", anrede: "" },
+    ],
     contactPersonId: "p1",
     bankverbindungen: [],
     bankverbindungId: "",
@@ -64,6 +67,15 @@ describe("belegPlatzhalter", () => {
     const w = werte({ ...editor("de"), currencyCode: "US" } as InvoiceEditorModel);
     expect(w).toMatchObject({ art: "Rechnung", datum: "02.11.2026" });
     expect(w.betrag).toBeUndefined();
+  });
+
+  // Persönliche Anrede (#3129): folgt der Auswahl im Entwurf, ohne Person oder Anrede „Guten Tag“, nie aus dem Namen
+  it("setzt {anrede} nach der gewählten Person: mit Anrede, ohne Anrede, ohne Person", () => {
+    const anrede = (contactPersonId: string) => werte({ ...editor("de"), contactPersonId } as InvoiceEditorModel).anrede;
+    expect(anrede("p1")).toBe("Sehr geehrte Frau Beispiel");
+    expect(anrede("p2")).toBe("Guten Tag");
+    expect(anrede("")).toBe("Guten Tag");
+    expect(werte(editor("de", "angebot")).anrede).toBe("Sehr geehrte Frau Beispiel");
   });
 
   it("lässt die IBAN ohne gewähltes Zahlungskonto weg", () => {

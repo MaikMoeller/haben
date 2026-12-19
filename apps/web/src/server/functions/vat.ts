@@ -1,4 +1,5 @@
 import {
+  betriebeAktiv,
   currentFilingPeriod,
   currentMonth,
   dueDate,
@@ -18,7 +19,7 @@ import {
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { companyIssueSentences, kleinunternehmerForMonth, loadCompany } from "../modules/stammdaten/index.ts";
-import { inputTaxForPeriod } from "../modules/belege/index.ts";
+import { countDocuments, inputTaxForPeriod } from "../modules/belege/index.ts";
 import {
   computeVatFigures,
   dauerfristFor,
@@ -112,6 +113,8 @@ export const getVatPeriod = createServerFn({ method: "GET" })
       /** Passt der Zeitraum nicht zur Einstellung, die Meldung dazu; gesendete Anmeldungen bleiben trotzdem sichtbar */
       periodProblem: periodProblem(settings, period),
       kleinunternehmer,
+      /** Mehrere Betriebe eingeschaltet: Die Seite verweist auf die Umsatzsteuer je Betrieb (#484) */
+      betriebe: betriebeAktiv(company),
       /** Zählt der Zeitraum wie bei den Fristen (ab dem ersten Buchungsmonat, #2103)? Nur dann wird er ohne Anmeldung überfällig */
       pflichtig: zeitraumZaehlt(settings, await ersterBuchungszeitraum(today()), period, kleinunternehmer),
       current,
@@ -196,6 +199,8 @@ export const getOverview = createServerFn({ method: "GET" })
       // Stand am Ende des Zeitraums: nach der Umstellung zum Jahreswechsel ist der Dezember noch fällig
       kleinunternehmer: await kleinunternehmerForMonth(last.year, last.month),
       afaPending: await pendingDepreciation(today()),
+      /** Offene Belege für „N Belege zu prüfen“: dieselbe Auswahl wie die Liste unter „Zu prüfen“ (neu, ohne Vorlagegrundlagen) */
+      belegeOffen: await countDocuments({ status: "neu" }),
       appeals: (await openAppealDeadlines(today())).map((d) => ({
         id: d.id,
         datenart: d.datenart,
@@ -225,6 +230,7 @@ export const saveVatDraft = createServerFn({ method: "POST" })
         period: filingPeriodSchema,
         kz81: centsSchema,
         kz86: centsSchema,
+        kz87: centsSchema.default(0),
         kz21: centsSchema,
         kz45: centsSchema,
         kz60: centsSchema.default(0),

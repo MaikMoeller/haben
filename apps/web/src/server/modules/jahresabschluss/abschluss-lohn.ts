@@ -1,8 +1,8 @@
-import { type Bundesland, MONTHS, monatsgrenzen } from "@haben/core";
+import { type Bundesland, MONTHS, monatsgrenzen, monthOfDate, monthsBetween, kalenderjahr, type VatPeriod, type Wirtschaftsjahr } from "@haben/core";
 import { and, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import type { LohnVermerk } from "../../db/schema.ts";
-import { berechne, gebuchteAbrechnungen, type Employee } from "../lohn/index.ts";
+import { berechne, gebuchteAbrechnungen, ohneAlteEntwuerfe, type Employee } from "../lohn/index.ts";
 import type { AbschlussHinweis } from "./abschluss.ts";
 
 type Abrechnung = { year: number; month: number; lockedAt: Date | null; storno: string | null; gebucht: boolean };
@@ -20,7 +20,7 @@ function rechenbar(e: Employee, year: number, month: number, land: Bundesland | 
   return r.ok ? { ok: true } : { ok: false, meldung: r.meldung };
 }
 
-const monatsname = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
+const monatsname = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${kalenderjahr(m)}`;
 
 /** Hinweis statt Sperre für die Monate eines Vermerks „kein Lohn in Haben“ (Entscheidung des Maintainers zu #2100) */
 function vermerkHinweis(name: string, v: LohnVermerk, monate: string[]): AbschlussHinweis {
@@ -32,8 +32,11 @@ function vermerkHinweis(name: string, v: LohnVermerk, monate: string[]): Abschlu
   return { tone: "hinweis", text };
 }
 
-/** Entscheidung in #2120: https://github.com/Speicherstadt/haben/issues/2120#issuecomment-7258177268 */
-function hinweiseProPerson(e: Employee, year: number, land: Bundesland | null, slips: Abrechnung[]): AbschlussHinweis[] {
+/**
+ * Entscheidung in #2120: https://github.com/Speicherstadt/haben/issues/2120#issuecomment-7258177268. Geprüft werden die
+ * Monate des Wirtschaftsjahres (#2880); beim Kalenderjahr heißen sie „Monat 01“ bis „Monat 12“, sonst mit Jahr.
+ */
+function hinweiseProPerson(e: Employee, wj: Wirtschaftsjahr, land: Bundesland | null, slips: Abrechnung[]): AbschlussHinweis[] {
   // Auch stornierte Festschreibungen markieren den Beginn; ein Storno macht frühere Haben-Monate nicht extern.
   const beginn = Math.min(...slips.filter((p) => p.lockedAt).map(zeitraum));
   const fehlend: string[] = [];
@@ -42,10 +45,12 @@ function hinweiseProPerson(e: Employee, year: number, land: Bundesland | null, s
   const issues: AbschlussHinweis[] = [];
   const vermerkt = new Map<LohnVermerk, string[]>();
   const vermerken = (v: LohnVermerk, mm: string) => vermerkt.set(v, [...(vermerkt.get(v) ?? []), mm]);
-  const name = `${e.vorname} ${e.nachname}: Lohn ${year}`;
-  for (let month = 1; month <= 12; month++) {
-    const mm = String(month).padStart(2, "0");
-    const monat = `${year}-${mm}`;
+  const name = `${e.vorname} ${e.nachname}: Lohn ${wj.bezeichnung}`;
+  const monate: VatPeriod[] = monthsBetween(monthOfDate(wj.von), monthOfDate(wj.bis));
+  const imKalenderjahr = monate[0]?.month === 1;
+  for (const { year, month } of monate) {
+    const mm = imKalenderjahr ? String(month).padStart(2, "0") : `${String(month).padStart(2, "0")}/${year}`;
+    const monat = `${year}-${String(month).padStart(2, "0")}`;
     // Ohne gültige Haben-Abrechnung im Monat ersetzt der Vermerk die Sperre; Entwürfe und Ungebuchtes sperren weiter.
     const vermerk = e.lohnVermerke.find((v) => v.von <= monat && (v.bis === null || monat <= v.bis));
     const vorhanden = slips.filter((p) => p.year === year && p.month === month);
@@ -90,7 +95,7 @@ function hinweiseProPerson(e: Employee, year: number, land: Bundesland | null, s
 }
 
 /** Offene Haben-Abrechnungen sperren; externe, vermerkte und nicht abrechenbare Beschäftigungsmonate bleiben Hinweise. */
-export async function lohnAbschlussHinweise(year: number, land: Bundesland | null, q: Db | Tx): Promise<AbschlussHinweis[]> {
+export async function lohnAbschlussHinweise(wj: Wirtschaftsjahr, land: Bundesland | null, q: Db | Tx): Promise<AbschlussHinweis[]> {
   const e = schema.employees;
   const p = schema.payslips;
   const c = schema.payslipCancellations;
@@ -99,9 +104,15 @@ export async function lohnAbschlussHinweise(year: number, land: Bundesland | nul
     .from(e)
     .where(
       or(
-        and(lte(e.eintritt, `${year}-12-31`), or(isNull(e.austritt), gte(e.austritt, `${year}-01-01`))),
+        and(lte(e.eintritt, wj.bis), or(isNull(e.austritt), gte(e.austritt, wj.von))),
         // Bestehende Entwürfe und Stornos dürfen durch nachträglich geänderte Beschäftigungsdaten nicht verschwinden.
-        inArray(e.id, q.select({ id: p.employeeId }).from(p).where(eq(p.year, year))),
+        inArray(
+          e.id,
+          q
+            .select({ id: p.employeeId })
+            .from(p)
+            .where(inArray(p.year, [kalenderjahr(wj.von), kalenderjahr(wj.bis)])),
+        ),
       ),
     );
   if (!employees.length) return [];
@@ -111,7 +122,8 @@ export async function lohnAbschlussHinweise(year: number, land: Bundesland | nul
     .leftJoin(c, eq(c.payslipId, p.id))
     .where(
       and(
-        lte(p.year, year),
+        lte(p.year, kalenderjahr(wj.bis)),
+        ohneAlteEntwuerfe(),
         inArray(
           p.employeeId,
           employees.map((e) => e.id),
@@ -126,7 +138,7 @@ export async function lohnAbschlussHinweise(year: number, land: Bundesland | nul
   return employees.flatMap((e) =>
     hinweiseProPerson(
       e,
-      year,
+      wj,
       land,
       slips.filter((p) => p.employeeId === e.id).map((p) => ({ ...p, gebucht: gebucht.has(p.id) })),
     ),

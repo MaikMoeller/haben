@@ -166,6 +166,17 @@ describe.skipIf(!testDatabaseUrl)("Amazon-Zeitplan (Postgres)", () => {
     }
   });
 
+  it("prüft nicht, wenn das Amazon-Konto stillgelegt ist (#2899)", async () => {
+    await sql`update bank_accounts set closed_on = '2099-12-31' where provider = 'amazon'`;
+    try {
+      api.stand.reports = [report("R-Z6", "S-Z6", "302-76")];
+      expect(await amazon.runDueAmazonAbruf(jetzt)).toMatchObject({ geprueft: false });
+      expect(api.stand.downloads).toEqual([]);
+    } finally {
+      await sql`update bank_accounts set closed_on = null where provider = 'amazon'`;
+    }
+  });
+
   it("lässt die Meldung „Keine neuen Abrechnungen“ beim Lauf des Zeitplans weg, von Hand bleibt sie", async () => {
     expect(await amazon.runDueAmazonAbruf(jetzt)).toMatchObject({ geprueft: true, uebernommen: 0 });
     expect(amazon.amazonLaufStand()?.meldungen).toEqual([]);

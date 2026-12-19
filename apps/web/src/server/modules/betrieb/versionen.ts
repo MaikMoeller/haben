@@ -1,5 +1,6 @@
 import { desc, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
+import { kalenderjahrZeitraum } from "@haben/core";
 
 export interface AppVersionEntry {
   id: number;
@@ -39,8 +40,8 @@ export async function listAppVersions(): Promise<AppVersionEntry[]> {
  * gestarteten Version, die ins Jahr hineinlief — in chronologischer Reihenfolge für das Jahresarchiv.
  */
 export async function appVersionsForYear(year: number): Promise<AppVersionEntry[]> {
-  const yearStart = sql`(${`${year}-01-01 00:00:00`}::timestamp at time zone 'Europe/Berlin')`;
-  const yearEnd = sql`(${`${year + 1}-01-01 00:00:00`}::timestamp at time zone 'Europe/Berlin')`;
+  const yearStart = sql`(${`${kalenderjahrZeitraum(year).von} 00:00:00`}::timestamp at time zone 'Europe/Berlin')`;
+  const yearEnd = sql`(${`${kalenderjahrZeitraum(year + 1).von} 00:00:00`}::timestamp at time zone 'Europe/Berlin')`;
 
   const result = await db.execute<{
     id: number;

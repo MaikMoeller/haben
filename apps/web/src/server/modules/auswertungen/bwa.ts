@@ -10,6 +10,7 @@ import {
   heutigesKonto,
   imZeitraum,
   jahreVon,
+  type WirtschaftsjahrEinstellung,
   kennzahlen,
   kontenblattKonto,
   zerlegeAbweichung,
@@ -42,7 +43,7 @@ import {
 import { inArray, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { anlagenFuerBwa, fahrzeugeFuerBwa } from "../buchhaltung/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 import { kontoAbdeckung, offeneVorgaenge } from "../vollstaendigkeit/index.ts";
 import { today } from "../../today.ts";
 import { euerAusJournal } from "./euer-journal.ts";
@@ -127,13 +128,15 @@ async function euerPosten(jahre: readonly number[], q: Db | Tx): Promise<BwaEuer
   return posten;
 }
 
-/** Alle Jahre, die einer der Zeiträume berührt */
-const jahreAus = (zeitraeume: readonly (Zeitraum | null)[]) => [...new Set(zeitraeume.flatMap((z) => (z ? jahreVon(z) : [])))].sort();
+/** Alle Wirtschaftsjahre, die einer der Zeiträume berührt */
+const jahreAus = (zeitraeume: readonly (Zeitraum | null)[], einstellung: WirtschaftsjahrEinstellung) =>
+  [...new Set(zeitraeume.flatMap((z) => (z ? jahreVon(z, einstellung) : [])))].sort();
 
 /** Die Anteile an den Zeilen der Form 43 in allen Jahren, die einer der Zeiträume berührt, die AfA anteilig */
 async function anteile(zeitraeume: readonly (Zeitraum | null)[], q: Db | Tx, anlagen?: BwaAnlagenJahr[]): Promise<Form43Anteil[]> {
-  const jahre = jahreAus(zeitraeume);
-  const { kontenrahmen } = await loadCompany(q);
+  const company = await loadCompany(q);
+  const { kontenrahmen } = company;
+  const jahre = jahreAus(zeitraeume, wirtschaftsjahrEinstellung(company));
   const posten = mitAnlagenverzeichnis(await euerPosten(jahre, q), anlagen ?? (await anlagenFuerBwa(jahre, q)), kontenrahmen, await fahrzeugeFuerBwa(jahre, q));
   return posten.flatMap(form43Anteile);
 }
@@ -184,9 +187,10 @@ export async function bwaBerichtMitAnteilen(
   q: Db | Tx = db,
   heute = today(),
 ): Promise<{ bericht: BwaBericht; anteile: Form43Anteil[] | null }> {
-  const { kapitalgesellschaft, kum, vgl, vglKum, vergleichHinweis } = bwaGewinnermittlung(await loadCompany(q), zeitraum, vergleich);
+  const company = await loadCompany(q);
+  const { kapitalgesellschaft, kum, vgl, vglKum, vergleichHinweis } = bwaGewinnermittlung(company, zeitraum, vergleich);
   const zeitraeume = [zeitraum, kum, vgl, vglKum];
-  const anlagen = await anlagenFuerBwa(jahreAus(zeitraeume), q);
+  const anlagen = await anlagenFuerBwa(jahreAus(zeitraeume, wirtschaftsjahrEinstellung(company)), q);
   const alle = kapitalgesellschaft ? null : await anteile(zeitraeume, q, anlagen);
   const spalten = alle
     ? zeilenWerte(

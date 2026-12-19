@@ -1,3 +1,4 @@
+import { kleinunternehmerRegelnGelten, leistungsdatum } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { geprueft as nachSchema, UserError } from "../../errors.ts";
@@ -5,7 +6,18 @@ import { loadCompany } from "../stammdaten/index.ts";
 import { foreignInvoiceAngabenSchema } from "./fremdrechnung-angaben.ts";
 import { eindeutigeAngaben, type Eindeutig, steuerText } from "./fremdrechnung-eindeutig.ts";
 import { foreignInvoiceSchema, proposalOfRead, readForeignFile } from "./fremdrechnung.ts";
+import { kleinunternehmerAmLeistungstag } from "./kleinunternehmer-leistung.ts";
 import { passtZumKaeufer } from "./passt-zum-kaeufer.ts";
+
+/**
+ * Gelten für die Leistung die Regeln für Kleinunternehmer? Wie im Formular nach dem Stand im Jahr der Leistung: Nach dem Wechsel
+ * zum Kleinunternehmer unterliegt eine Leistung aus einem Jahr davor der Regelbesteuerung (Abschn. 19.7 Abs. 5 UStAE, #2938).
+ */
+async function unterKleinunternehmer(proposal: { issueDate: string; serviceFrom: string | null; serviceTo: string | null }): Promise<boolean> {
+  const company = await loadCompany();
+  const leistungstag = leistungsdatum({ belegdatum: proposal.issueDate, leistungVon: proposal.serviceFrom, leistungBis: proposal.serviceTo });
+  return kleinunternehmerRegelnGelten(company.kleinunternehmer, await kleinunternehmerAmLeistungstag(company, "regulaer", leistungstag, db));
+}
 
 /** Liest die Datei wie das Formular, samt den Angaben, die ein Fremdsystem über die REST-API mitgeschickt hat, und entscheidet */
 export async function eindeutigeFremdrechnung(
@@ -17,7 +29,7 @@ export async function eindeutigeFremdrechnung(
   const nummer = proposal.number || null;
   const geparst = angaben ? foreignInvoiceAngabenSchema.safeParse(angaben) : null;
   const faelligkeitGenannt = read !== null && read !== "unlesbar" && Boolean(read.invoice.dueDate || (geparst?.success && geparst.data.dueDate));
-  const ergebnis = eindeutigeAngaben(proposal, read, { kleinunternehmer: (await loadCompany()).kleinunternehmer, faelligkeitGenannt });
+  const ergebnis = eindeutigeAngaben(proposal, read, { kleinunternehmer: await unterKleinunternehmer(proposal), faelligkeitGenannt });
   if ("grund" in ergebnis) return { eindeutig: false, nummer, grund: ergebnis.grund };
   // Was das Formular beim Buchen ablehnte (etwa eine Nummer mit Schrägstrich), bleibt mit Grund stehen, statt den Lauf abzubrechen
   try {

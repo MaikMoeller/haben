@@ -356,6 +356,27 @@ test("Verbindungen: Jetzt abrufen an der Zeile, Bearbeiten im Dialog zeigt den S
   expect(anfragen.map((a) => a.pfad)).toEqual(["GET /v1/account", "GET /v1/charges?limit=1"]);
 });
 
+test("Abrufprotokoll: jeder Lauf steht aufklappbar unter der Tabelle (#2874)", async () => {
+  await gehe(page, "/einstellungen?bereich=bank");
+  const abschnitt = page.locator("details", { has: page.getByRole("heading", { name: "Abrufprotokoll" }) });
+  // Nur die Kopfzeile des Abschnitts; die Zeilen der Läufe sind Knöpfe mit aria-expanded
+  if ((await abschnitt.getAttribute("open")) === null) await abschnitt.locator("summary").click();
+  expect(await axeVerstoesse(page), "Abrufprotokoll, Zeilen zugeklappt").toEqual([]);
+  // Der erste Abruf in der Einrichtung legt 3 Umsätze an; die späteren Läufe finden nichts Neues
+  const lauf = abschnitt.locator(".abrufprotokoll-zeile").filter({ hasText: "3 neue Transaktionen" }).first();
+  await expect(lauf).toContainText("Stripe");
+  await expect(lauf).toContainText("Von Hand");
+  await expect(lauf).toContainText("OK");
+  const knopf = lauf.getByRole("button");
+  // Zugeklappt ist der Bezug versteckt; erst der Klick klappt ihn auf (nicht nur Text im Dokument, den fände auch toContainText)
+  await expect(knopf).toHaveAttribute("aria-expanded", "false");
+  await expect(lauf.getByRole("link", { name: "Umsätze ansehen" })).toHaveCount(0);
+  await knopf.click();
+  await expect(knopf).toHaveAttribute("aria-expanded", "true");
+  await expect(lauf.getByRole("link", { name: "Umsätze ansehen" })).toBeVisible();
+  expect(await axeVerstoesse(page), "Abrufprotokoll geöffnet").toEqual([]);
+});
+
 test("Verbindung entfernen löscht den Schlüssel, die Umsätze bleiben", async () => {
   await zeile().getByRole("button", { name: "Weitere Aktionen für Shop DE" }).click();
   await page.getByRole("menuitem", { name: "Verbindung entfernen" }).click();

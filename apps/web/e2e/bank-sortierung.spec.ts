@@ -4,7 +4,7 @@ import { gehe } from "./warten.ts";
 
 /**
  * Umsatzliste im Bankabgleich: Spalten sortieren (#681) und Vorschläge filtern (#932).
- * Mit den Umsätzen und der Sitzung aus app.spec.ts (Projekt „mit-daten“); geschrieben wird nichts.
+ * Mit den Umsätzen und der Sitzung aus dem Grundbestand (Projekt „mit-daten“); geschrieben wird nichts.
  */
 
 test.use({ storageState: SESSION });
@@ -106,16 +106,6 @@ test("Spaltenköpfe sortieren die Umsatzliste, das Datum steht mit Jahr", async 
   await expect(ersteZeile).toContainText("Alpenblick Media AG");
 });
 
-test("Filterwechsel behält die Sortierung, wie er die Suche behält", async ({ page }) => {
-  await gehe(page, "/bank?filter=alle&sort=betrag&dir=ab");
-  await expect(page.getByRole("link", { name: "Betrag aufsteigend sortieren, zurzeit absteigend sortiert" })).toHaveText("Betrag ↓");
-
-  await page.getByRole("group", { name: "Filter" }).getByRole("link", { name: "Zugeordnet" }).click();
-  await expect(page).toHaveURL(/filter=zugeordnet/);
-  await expect(page).toHaveURL(/sort=betrag&dir=ab/);
-  await expect(page.getByRole("link", { name: "Betrag aufsteigend sortieren, zurzeit absteigend sortiert" })).toHaveText("Betrag ↓");
-});
-
 test("Vorschlag zeigt nur Umsätze mit diesem Status", async ({ page }) => {
   await gehe(page, "/bank?filter=alle&sort=betrag&dir=ab");
   const rows = page.locator(".tx-row");
@@ -125,8 +115,10 @@ test("Vorschlag zeigt nur Umsätze mit diesem Status", async ({ page }) => {
   const filter = page.getByRole("group", { name: "Filter" }).getByRole("link", { name: "Vorschlag", exact: true });
   await filter.click();
   await expect(filter).toHaveAttribute("aria-current", "page");
+  // Der Filterwechsel behält die Sortierung, wie er die Suche behält
   await expect(page).toHaveURL(/filter=vorschlag/);
   await expect(page).toHaveURL(/sort=betrag&dir=ab/);
+  await expect(page.getByRole("link", { name: "Betrag aufsteigend sortieren, zurzeit absteigend sortiert" })).toHaveText("Betrag ↓");
   await expect(rows.filter({ hasText: "Rheinpixel GmbH" })).toBeVisible();
   await expect(rows.filter({ hasNotText: "Vorschlag" })).toHaveCount(0);
 
@@ -216,13 +208,8 @@ test("Eine Suche über 100 Zeichen in der Adresse kürzt der Loader, statt die F
   await expect(page.getByText("Keine Umsätze.")).toBeVisible();
 });
 
-test("Im Filter „Offen“ nennt nur der Chip die Zahl der offenen, in „Alle“ auch die Zeile über der Liste (#1974)", async ({ page }) => {
-  await gehe(page, "/bank");
-  const umsaetze = page.getByRole("region", { name: "Umsätze" });
-  await expect(umsaetze.getByRole("link", { name: /^Offen · \d+$/ })).toHaveAttribute("aria-current", "page");
-  await expect(umsaetze.locator(".tx-row").first()).toBeVisible();
-  await expect(umsaetze.getByText(/noch offen$/)).toHaveCount(0);
-
+// Im Filter „Offen“ nennt nur der Chip die Zahl (bank-bestaetigen.spec.ts)
+test("In „Alle“ nennt auch die Zeile über der Liste die Zahl der offenen (#1974)", async ({ page }) => {
   await gehe(page, "/bank?filter=alle");
-  await expect(umsaetze.getByText(/^\d+ (Umsatz|Umsätze) noch offen$/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Umsätze" }).getByText(/^\d+ (Umsatz|Umsätze) noch offen$/)).toBeVisible();
 });

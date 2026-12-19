@@ -131,7 +131,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresabschluss (Postgres)", () => {
         await expect(sql`delete from year_closings`).rejects.toThrow("nur ergänzt");
 
         // Der Vortrag ins Folgejahr: Gewinn auf dem Gewinnvortrag
-        const next = await ledger.saldenliste(ledger.ledgerRange(2027));
+        const next = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2027));
         expect(next.find((r) => r.account === (kontenrahmen === "SKR03" ? "0860" : "2970"))?.eroeffnung).toBe(-700_000);
         expect((await abschluss.jahresabschluss(2026, today)).status).toMatchObject({ intact: true });
       },

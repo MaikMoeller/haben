@@ -4,7 +4,7 @@ import { ANONYMOUS, firstLink, SESSION, USER, YEAR } from "./daten.ts";
 import { gehe, warteAufHydrierung } from "./warten.ts";
 
 /*
- * Zugang für die Steuerberatung (Roadmap Platz 10, Stufe 1), mit den Daten aus app.spec.ts: Der Inhaber lädt ein, die
+ * Zugang für die Steuerberatung (Roadmap Platz 10, Stufe 1), mit den Daten aus dem Grundbestand: Der Inhaber lädt ein, die
  * Steuerberatung legt ihren Zugang an, liest und lädt herunter, kann aber nichts ändern, auch nicht an der Oberfläche
  * vorbei. Danach sperrt der Inhaber den Zugang.
  */
@@ -137,7 +137,7 @@ test("Einladung, lesen ja, ändern nein, sperren", async ({ page: owner, browser
   await expect(stb.locator('tr[aria-current] td[data-label="Herkunft"]')).toHaveText("Bank");
   await expect(stb.locator("tr[aria-current]").getByRole("link", { name: "Bank", exact: true })).toHaveCount(0);
   const beleg = await firstLink(stb, "/belege", /^\/belege\/[0-9a-f-]{36}$/);
-  expect(beleg, "app.spec.ts hat einen Beleg gebucht").not.toBeNull();
+  expect(beleg, "Der Grundbestand hat einen Beleg gebucht").not.toBeNull();
   await gehe(stb, beleg!);
   // Im Menü `⋯` des Kopfs nur, was nichts ändert: herunterladen, kein Löschen und kein neu Auslesen (#1975)
   await stb.locator(".page-head").getByRole("button", { name: "Weitere Aktionen" }).click();

@@ -18,7 +18,7 @@ const ACCOUNTS_OF = {
 } as const;
 
 describe.skipIf(!testDatabaseUrl)("Durchschnittssatz § 24 UStG am Eingangsbeleg (Postgres, #696)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let figures: typeof import("../umsatzsteuer/vat-figures.ts");
   let reports: typeof import("../auswertungen/reports.ts");
   let bank: typeof import("../bank/index.ts");
@@ -28,7 +28,7 @@ describe.skipIf(!testDatabaseUrl)("Durchschnittssatz § 24 UStG am Eingangsbeleg
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     figures = await import("../umsatzsteuer/vat-figures.ts");
     reports = await import("../auswertungen/reports.ts");
     bank = await import("../bank/index.ts");

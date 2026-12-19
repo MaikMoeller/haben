@@ -1,4 +1,6 @@
 import { reportInternalError, userClientError } from "../../errors.ts";
+import { type AbrufAusloeser, type AbrufBewertung, bewerteUmsatzlauf, schreibeAbrufLauf } from "../abrufprotokoll/index.ts";
+import { amazonBerichteSeit } from "../bank/index.ts";
 import { type AbrufFortschritt, type AbrufOptionen, amazonDatenabruf, type AmazonAbrufErgebnis } from "./abruf.ts";
 import { deleteAmazonSpConnection, updateAmazonZeitplan } from "./connections.ts";
 import { type AbrufMeldung, abrufMeldungen, istNichtsNeues } from "./meldungen.ts";
@@ -57,7 +59,63 @@ async function schreibeZeitplan(actor: string, gestartet: string, ergebnis: Amaz
   }
 }
 
-export function amazonLaufStarten(actor: string, optionen: Omit<AbrufOptionen, "fortschritt" | "signal"> = {}, steuerung: LaufSteuerung = {}): AmazonLaufStand {
+/**
+ * Was der Lauf ins Abrufprotokoll (#2874) schreibt. „Teilweise“ heißt: etwas übernommen, aber ein Report blieb ungeprüft,
+ * in Fremdwährung, ohne Konto oder mit fehlendem Kurs; ein Abbruch ohne Übernahme ist ein Fehler.
+ */
+function bewerteAmazonLauf(ergebnis: AmazonAbrufErgebnis | null, fehler: string | null): AbrufBewertung {
+  if (!ergebnis) return { ergebnis: "fehler", meldung: fehler ?? "Der Amazon-Abruf ist gescheitert." };
+  const neu = ergebnis.uebernommen.reduce((summe, report) => summe + report.added, 0);
+  const notizen = [
+    ...new Set([
+      ...ergebnis.fehler,
+      ...(ergebnis.abbruch ? [ergebnis.abbruch === "zeitlimit" ? "Zeitlimit erreicht; der nächste Lauf setzt fort." : "Abgebrochen."] : []),
+      ...(ergebnis.nichtGeprueft > 0 ? [`${ergebnis.nichtGeprueft} ${ergebnis.nichtGeprueft === 1 ? "Report" : "Reports"} noch nicht geprüft.`] : []),
+      ...ergebnis.fremdwaehrung.map((report) => `${report.marketplace}: ${report.currency}, nicht übernommen.`),
+      ...ergebnis.keinKurs.map((report) => `${report.marketplace}: Kurs ${report.currency} ${report.month} fehlt.`),
+      ...ergebnis.ohneKonto.map((marktplatz) => `${marktplatz}: kein Amazon-Konto.`),
+      ...ergebnis.mehrdeutig.map((marktplatz) => `${marktplatz}: mehrere Amazon-Konten.`),
+    ]),
+  ];
+  const gescheitert = ergebnis.fehler.length > 0 || (ergebnis.abbruch !== null && neu === 0);
+  const unvollstaendig =
+    ergebnis.nichtGeprueft > 0 ||
+    ergebnis.fremdwaehrung.length > 0 ||
+    ergebnis.keinKurs.length > 0 ||
+    ergebnis.ohneKonto.length > 0 ||
+    ergebnis.mehrdeutig.length > 0 ||
+    ergebnis.abbruch !== null;
+  return bewerteUmsatzlauf({ neu, fehler: gescheitert, unvollstaendig, meldung: notizen.join("\n") || null });
+}
+
+async function protokolliereLauf(
+  actor: string,
+  ausloeser: AbrufAusloeser,
+  gestartet: string,
+  ergebnis: AmazonAbrufErgebnis | null,
+  fehler: string | null,
+): Promise<void> {
+  const bezug = await amazonBerichteSeit(new Date(gestartet)).catch((error: unknown) => {
+    console.error("Amazon-Reports fürs Abrufprotokoll nicht gelesen", error);
+    return [];
+  });
+  await schreibeAbrufLauf(actor, {
+    anbieter: "amazon",
+    verbindungName: "Amazon",
+    ausloeser,
+    gestartetAm: new Date(gestartet),
+    beendetAm: new Date(),
+    ...bewerteAmazonLauf(ergebnis, fehler),
+    bezug,
+  });
+}
+
+export function amazonLaufStarten(
+  actor: string,
+  optionen: Omit<AbrufOptionen, "fortschritt" | "signal"> = {},
+  steuerung: LaufSteuerung = {},
+  ausloeser: AbrufAusloeser = "hand",
+): AmazonLaufStand {
   if (aktuell?.stand.laeuft) return kopie(aktuell.stand);
   const abbruch = new AbortController();
   const stand: AmazonLaufStand = {
@@ -83,12 +141,14 @@ export function amazonLaufStarten(actor: string, optionen: Omit<AbrufOptionen, "
     .then(async (ergebnis) => {
       stand.meldungen = steuerung.meldungen === "wichtige" && istNichtsNeues(ergebnis) ? [] : abrufMeldungen(ergebnis);
       await schreibeZeitplan(actor, stand.gestartet, ergebnis, null);
+      await protokolliereLauf(actor, ausloeser, stand.gestartet, ergebnis, null);
       return { ergebnis, fehler: null };
     })
     .catch(async (error: unknown) => {
       const fehler = userClientError(error)?.message ?? reportInternalError("Amazon Datenabruf im Hintergrund", error);
       stand.meldungen = [{ tone: "danger", text: fehler }];
       await schreibeZeitplan(actor, stand.gestartet, null, fehler);
+      await protokolliereLauf(actor, ausloeser, stand.gestartet, null, fehler);
       return { ergebnis: null, fehler };
     })
     .finally(() => {
@@ -106,8 +166,9 @@ export async function amazonLaufAusfuehren(
   actor: string,
   optionen: Omit<AbrufOptionen, "fortschritt" | "signal"> = {},
   steuerung: LaufSteuerung = {},
+  ausloeser: AbrufAusloeser = "hand",
 ): Promise<AmazonLaufEnde> {
-  amazonLaufStarten(actor, optionen, steuerung);
+  amazonLaufStarten(actor, optionen, steuerung, ausloeser);
   if (!aktuell) return { ergebnis: null, fehler: "Der Amazon-Abruf konnte nicht gestartet werden." };
   return await aktuell.ende;
 }

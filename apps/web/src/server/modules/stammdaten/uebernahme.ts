@@ -1,4 +1,13 @@
-import { ACCENT_PATTERN, DUNNING_LEVELS, inCents, MINDESTBESTAND_MAX, numberFormatError, PLAN_TEMPLATES_MAX, planTemplateSchema } from "@haben/core";
+import {
+  ACCENT_PATTERN,
+  DUNNING_LEVELS,
+  inCents,
+  MINDESTBESTAND_MAX,
+  numberFormatError,
+  PLAN_TEMPLATES_MAX,
+  planTemplateSchema,
+  withDunningSalutation,
+} from "@haben/core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { AUSBLENDBAR, ausblendungLesen } from "../../../lib/bereiche.ts";
@@ -44,6 +53,8 @@ const firmaZusatzSchema = z.object({
   mindestbestand: inCents(z.number().int().min(0).max(MINDESTBESTAND_MAX)).nullable().optional(),
   // Fehlt in Dateien vor Version 11
   liquiditaetLohn: z.boolean().nullable().optional(),
+  // Fehlt in Dateien vor Version 26
+  liquiditaetZahlungsverhalten: z.boolean().optional(),
 });
 
 /** Was zu den Firmendaten gehört, aber eigene Formulare hat: persönliche Angaben, Zahlungspläne, Kundennummern, Zeichen */
@@ -66,6 +77,7 @@ export async function firmaErgaenzen(tx: Tx, company: unknown): Promise<void> {
       archiveSearch: firma.archiveSearch,
       mindestbestand: firma.mindestbestand ?? null,
       liquiditaetLohn: firma.liquiditaetLohn ?? null,
+      liquiditaetZahlungsverhalten: firma.liquiditaetZahlungsverhalten ?? true,
       updatedAt: new Date(),
     })
     .where(eq(schema.company.id, 1));
@@ -135,6 +147,7 @@ const kontaktZusatzSchema = z.object({
   fastbillId: z.string().max(100).nullable(),
   // Erst seit dem Umzug aus MOCO in der Datei; ältere Sicherungen haben das Feld nicht
   mocoId: z.string().max(100).nullish(),
+  papierkramId: z.string().max(100).nullish(),
   archivedAt: zeitpunkt,
 });
 
@@ -151,10 +164,11 @@ export async function kontakteUebernehmen(tx: Tx, actor: string, contacts: reado
     await mitBezeichnung(bezeichnung, () => insertContact(tx, input, { id: zusatz.id, vergeben: false }));
     const { lexofficeId, sevdeskId, fastbillId, archivedAt } = zusatz;
     const mocoId = zusatz.mocoId ?? null;
-    if (lexofficeId || sevdeskId || fastbillId || mocoId || archivedAt) {
+    const papierkramId = zusatz.papierkramId ?? null;
+    if (lexofficeId || sevdeskId || fastbillId || mocoId || papierkramId || archivedAt) {
       await tx
         .update(schema.contacts)
-        .set({ lexofficeId, sevdeskId, fastbillId, mocoId, archivedAt: seitDerUebernahme(archivedAt) })
+        .set({ lexofficeId, sevdeskId, fastbillId, mocoId, papierkramId, archivedAt: seitDerUebernahme(archivedAt) })
         .where(eq(schema.contacts.id, zusatz.id));
     }
   }
@@ -167,10 +181,12 @@ export async function kontakteUebernehmen(tx: Tx, actor: string, contacts: reado
   }
 }
 
-export async function textbausteineUebernehmen(tx: Tx, blocks: readonly unknown[]): Promise<void> {
+/** `version`: Version der Exportdatei; bis 20 setzte Haben die Anrede der Mahnung selbst vor die Einleitung (#355) */
+export async function textbausteineUebernehmen(tx: Tx, blocks: readonly unknown[], version: number): Promise<void> {
   for (const raw of blocks.flatMap(alterMahnungsStandard)) {
     const bezeichnung = `Textbaustein ${genannt(raw, "name")}`;
     const input = geprueft(textBlockInputSchema, raw, bezeichnung);
+    if (version <= 20 && input.kind === "kopf" && input.standardFuer?.startsWith("mahnstufe_")) input.text = withDunningSalutation(input.text);
     const { archivedAt } = geprueft(archiviert, raw, bezeichnung);
     const created = await mitBezeichnung(bezeichnung, () => insertTextBlock(tx, input, { uebernommen: true }));
     // Archiviert ist kein Standard mehr (#1494), wie bei setTextBlockArchived

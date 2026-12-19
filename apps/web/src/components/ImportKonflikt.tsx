@@ -27,6 +27,9 @@ export interface ImportKonfliktDaten {
 
 const betrag = (cents: number) => `${cents > 0 ? "+" : "−"}${formatEuro(Math.abs(cents))}`;
 
+/** Bestätigung nach dem letzten offenen Konflikt; die Etsy-Karte zeigt sie selbst, damit sie ein Neuladen übersteht */
+export const KONFLIKT_GEKLAERT = "Geklärt; der nächste Abruf übernimmt das Konto wieder.";
+
 function Spalte({ titel, umsatz, zuordnung }: { titel: string; umsatz: Umsatz; zuordnung?: string }) {
   return (
     <div className="stack" style={{ gap: 4 }}>
@@ -87,7 +90,7 @@ export function KonfliktKlaeren({
   if (!konflikt && !open)
     return geklaert ? (
       <span role="status" className="small muted" style={{ alignSelf: "center" }}>
-        Geklärt; der nächste Abruf übernimmt das Konto wieder.
+        {KONFLIKT_GEKLAERT}
       </span>
     ) : null;
 

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 /*
- * Ein ausgeschlossenes Konto (#462) wird auch nicht mehr Auftraggeber- oder Gläubigerkonto einer SEPA-Datei: Die Oberfläche
+ * Ein ausgeschlossenes (#462) oder stillgelegtes (#2899) Konto wird auch nicht mehr Auftraggeber- oder Gläubigerkonto einer SEPA-Datei: Die Oberfläche
  * bietet es nicht mehr an, der Server lehnt es trotzdem ab, etwa bei einem offenen Tab. Befund aus dem TDD-Review von #576.
  */
 
@@ -38,6 +38,12 @@ describe.skipIf(!testDatabaseUrl)("Ausgeschlossenes Konto in SEPA-Dateien (Postg
     return account.id;
   }
 
+  async function stillgelegtesKonto() {
+    const account = await bank.createAccount(actor, { name: "Altes Konto", iban: IBAN, purpose: "geschaeft" });
+    await bank.closeAccount(actor, { id: account.id, closedOn: "2026-08-31" });
+    return account.id;
+  }
+
   const meldung = (work: Promise<unknown>) =>
     work.then(
       () => "angelegt",
@@ -55,6 +61,14 @@ describe.skipIf(!testDatabaseUrl)("Ausgeschlossenes Konto in SEPA-Dateien (Postg
     const bankAccountId = await ausgeschlossenesKonto();
     const result = await meldung(bank.createDirectDebitFile(actor, { bankAccountId, invoiceIds: [] }, now));
     expect(result).toMatch(/ausgeschlossen/);
+    expect(await sql`select 1 from sepa_direct_debits`).toHaveLength(0);
+  });
+
+  it("lehnt ein stillgelegtes Konto als Auftraggeber- und als Gläubigerkonto ab (#2899)", async () => {
+    const bankAccountId = await stillgelegtesKonto();
+    expect(await meldung(bank.createSepaTransfer(actor, { bankAccountId, executionDate: "2026-09-17", items: [] }, now))).toMatch(/stillgelegt/);
+    expect(await meldung(bank.createDirectDebitFile(actor, { bankAccountId, invoiceIds: [] }, now))).toMatch(/stillgelegt/);
+    expect(await sql`select 1 from sepa_transfers`).toHaveLength(0);
     expect(await sql`select 1 from sepa_direct_debits`).toHaveLength(0);
   });
 });

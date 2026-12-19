@@ -101,10 +101,7 @@ export function parseTausendstel(text: string): number | null {
 }
 
 /** Felder, die als Text bearbeitet und erst beim Speichern gelesen werden */
-export type Texte = Record<
-  "monatsgehalt" | "zusatzbeitrag" | "pkvBasisbeitrag" | "pkvZuschuss" | "u1Satz" | "u2Satz" | "faktor" | "kinderfreibetraege" | "kinderUnter25",
-  string
->;
+export type Texte = Record<"monatsgehalt" | "zusatzbeitrag" | "pkvBasisbeitrag" | "pkvZuschuss" | "faktor" | "kinderfreibetraege" | "kinderUnter25", string>;
 
 export function texte(w: MitarbeiterWerte): Texte {
   return {
@@ -112,8 +109,6 @@ export function texte(w: MitarbeiterWerte): Texte {
     zusatzbeitrag: formatHundredths(w.zusatzbeitrag),
     pkvBasisbeitrag: formatDecimal(w.pkvBasisbeitrag),
     pkvZuschuss: formatDecimal(w.pkvZuschuss),
-    u1Satz: w.u1Satz === null ? "" : formatHundredths(w.u1Satz),
-    u2Satz: formatHundredths(w.u2Satz),
     faktor: alsZahl(w.faktor),
     kinderfreibetraege: alsZahl(w.kinderfreibetraege),
     kinderUnter25: String(w.kinderUnter25),
@@ -137,9 +132,6 @@ export type MitarbeiterFeld =
   | "pkvZuschuss"
   | "kinderUnter25"
   | "kinderlosenzuschlag"
-  | "krankenkasseBetriebsnummer"
-  | "u1Satz"
-  | "u2Satz"
   | "svNummer"
   | "personengruppe"
   | "beitragsgruppen"
@@ -173,12 +165,11 @@ function beitragLesen(text: string, bisher: Cents): Gelesen<Cents> {
   return lesen(gueltig ? cents : null, bisher, amountError(`einen Betrag von 0 bis ${formatDecimal(HOECHSTBETRAG)}`, undefined, { optional: true }));
 }
 
-/** Satz in Prozent von 0 bis 100 wie jedes Prozentfeld (parsePercent); leer ist 0, beim U1-Satz „keine Teilnahme“ */
-function satzLesen<T extends BasisPoints | null>(text: string, bisher: T, beispiel: string, leer: T): Gelesen<T> {
-  if (text.trim() === "") return { wert: leer, fehler: null };
+/** Zusatzbeitrag von 0 bis 100 Prozent. Ein leeres Feld zählt als 0. */
+function satzLesen(text: string, bisher: BasisPoints): Gelesen<BasisPoints> {
+  if (text.trim() === "") return { wert: 0, fehler: null };
   const satz = parsePercent(text);
-  const oderLeer = leer === null ? ", oder lass das Feld leer" : "";
-  return lesen(satz !== null && satz <= HOECHSTSATZ ? (satz as T) : null, bisher, `Trag einen Satz von 0 bis 100 Prozent ein, etwa ${beispiel}${oderLeer}.`);
+  return lesen(satz !== null && satz <= HOECHSTSATZ ? satz : null, bisher, "Trag einen Satz von 0 bis 100 Prozent ein, etwa 2,9.");
 }
 
 /** Text aus Ziffern fester Länge (Schlüssel der Sozialversicherung) oder leer */
@@ -193,19 +184,15 @@ const nurSichtbar = <T>(sichtbar: boolean, g: Gelesen<T>): Gelesen<T> => (sichtb
 /** Die Felder, die als Text bearbeitet werden: Zahl und Meldung je Feld */
 function zahlenLesen(w: MitarbeiterWerte, t: Texte) {
   const gesetzlich = w.krankenversicherung === "gesetzlich";
-  const kasse = w.art === "beschaeftigt";
   const kinderUnter25 = t.kinderUnter25.trim();
   const kinder = kinderUnter25 === "" ? 0 : /^\d+$/.test(kinderUnter25) && Number(kinderUnter25) <= 20 ? Number(kinderUnter25) : null;
   const freibetraege = parseTausendstel(t.kinderfreibetraege);
   const faktor = parseTausendstel(t.faktor);
   return {
     monatsgehalt: monatsgehaltLesen(t.monatsgehalt, w.monatsgehalt),
-    zusatzbeitrag: nurSichtbar(gesetzlich, satzLesen(t.zusatzbeitrag, w.zusatzbeitrag, "2,9", 0)),
+    zusatzbeitrag: nurSichtbar(gesetzlich, satzLesen(t.zusatzbeitrag, w.zusatzbeitrag)),
     pkvBasisbeitrag: nurSichtbar(!gesetzlich, beitragLesen(t.pkvBasisbeitrag, w.pkvBasisbeitrag)),
     pkvZuschuss: nurSichtbar(!gesetzlich, beitragLesen(t.pkvZuschuss, w.pkvZuschuss)),
-    // Im Minijob nur die Teilnahme (Kästchen), die Sätze sind die der Minijob-Zentrale
-    u1Satz: kasse ? satzLesen<BasisPoints | null>(t.u1Satz, w.u1Satz, "1,6", null) : { wert: w.u1Satz, fehler: null },
-    u2Satz: nurSichtbar(kasse, satzLesen(t.u2Satz, w.u2Satz, "0,44", 0)),
     // Einen Faktor gibt es nur in Steuerklasse IV; sonst nimmt der Server nur 1,000 an
     faktor:
       w.steuerklasse === 4
@@ -222,8 +209,6 @@ function zahlenLesen(w: MitarbeiterWerte, t: Texte) {
 
 /** Meldungen der Felder, die als Text in den Werten stehen */
 function angabenPruefen(w: MitarbeiterWerte, kinderUnter25: number): FieldErrors<Exclude<MitarbeiterFeld, keyof Texte>> {
-  const mitSv = w.art !== "ggf";
-  const kasse = w.art === "beschaeftigt";
   const minijob = w.art === "minijob";
   const steuerId = w.steuerId.trim();
   const svNummer = w.svNummer.trim().toUpperCase();
@@ -236,18 +221,13 @@ function angabenPruefen(w: MitarbeiterWerte, kinderUnter25: number): FieldErrors
     austritt: w.austritt && w.eintritt && w.austritt < w.eintritt ? "Wähle einen Tag ab dem Eintritt." : null,
     steuerId: steuerId === "" || /^[1-9]\d{10}$/.test(steuerId) ? null : "Trag eine gültige Steuer-ID mit 11 Ziffern ein, oder lass das Feld leer.",
     kinderlosenzuschlag: w.kinderlosenzuschlag && kinderUnter25 > 0 ? "Mit Kindern unter 25 fällt kein Zuschlag für Kinderlose an." : null,
-    krankenkasseBetriebsnummer: kasse ? ziffern(w.krankenkasseBetriebsnummer, 8, "Trag die Betriebsnummer mit 8 Ziffern ein, oder lass das Feld leer.") : null,
     svNummer:
-      mitSv && svNummer !== "" && !/^\d{8}[A-Z]\d{3}$/.test(svNummer)
+      minijob && svNummer !== "" && !/^\d{8}[A-Z]\d{3}$/.test(svNummer)
         ? "Trag die Versicherungsnummer mit 12 Stellen ein (8 Ziffern, Buchstabe, 3 Ziffern), oder lass das Feld leer."
         : null,
-    personengruppe: mitSv
-      ? ziffern(w.personengruppe, 3, `Trag den Schlüssel mit 3 Ziffern ein, etwa ${minijob ? "109" : "101"}, oder lass das Feld leer.`)
-      : null,
-    beitragsgruppen: mitSv
-      ? ziffern(w.beitragsgruppen, 4, `Trag den Schlüssel mit 4 Ziffern ein, etwa ${minijob ? "6500" : "1111"}, oder lass das Feld leer.`)
-      : null,
-    taetigkeitsschluessel: mitSv ? ziffern(w.taetigkeitsschluessel, 9, "Trag den Schlüssel mit 9 Ziffern ein, oder lass das Feld leer.") : null,
+    personengruppe: minijob ? ziffern(w.personengruppe, 3, "Trag den Schlüssel mit 3 Ziffern ein, etwa 109, oder lass das Feld leer.") : null,
+    beitragsgruppen: minijob ? ziffern(w.beitragsgruppen, 4, "Trag den Schlüssel mit 4 Ziffern ein, etwa 6500, oder lass das Feld leer.") : null,
+    taetigkeitsschluessel: minijob ? ziffern(w.taetigkeitsschluessel, 9, "Trag den Schlüssel mit 9 Ziffern ein, oder lass das Feld leer.") : null,
   };
 }
 

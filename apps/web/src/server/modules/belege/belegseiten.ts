@@ -1,48 +1,20 @@
-import { createPdfReader, type PdfReader } from "@speicherstadt/pdf";
 import { eq } from "drizzle-orm";
-import { type ArchivSeitenquelle, SEITEN_HOECHSTENS, type SeitenAngaben } from "../../../lib/belegseiten.ts";
+import type { ArchivSeitenquelle, SeitenAngaben } from "../../../lib/belegseiten.ts";
 import { darf, type Rolle } from "../../../lib/rollen.ts";
 import { db, schema } from "../../db/index.ts";
-import { env } from "../../env.ts";
 import { loadFile } from "../../storage.ts";
-import { type Belegseiten, belegseiten } from "./belegseiten-merker.ts";
+import { pdfDienst } from "./pdf-dienst.ts";
+import type { Vorschaubild } from "./vorschaubild.ts";
 
+export { schliesseBelegseiten } from "./pdf-dienst.ts";
 export type { Seitentext } from "./belegseiten-merker.ts";
 
 /* Die Seiten aus Ablage und Archiv: Datei-ID → Prüfsumme → belegseiten-merker.ts. */
 
-/** Mehr Wörter hat keine Belegseite; darüber fehlt der Rest in der Textebene */
-const WOERTER_HOECHSTENS = 5000;
+export const vorschaubild: Vorschaubild = (schluessel, laden) => pdfDienst().bild(schluessel, laden);
 
-/**
- * Prozessweit statt je Modul: Im Build bringen Nitro-Plugins und SSR-Bundle je eine eigene Kopie dieser Datei mit (wie
- * db/index.ts). Leser, Merker und Kontingent eines Nutzers gehören zu allen Aufrufwegen.
- */
-const LESER = Symbol.for("haben.belegseiten");
-const prozessweit = globalThis as { [LESER]?: { leser: PdfReader; fuerNutzer: ReturnType<typeof belegseiten> } };
-
-/** Der gebaute Server nennt den Einstieg des Prozesses in PDF_WORKER_PATH, im Entwicklungsserver startet der Baustein seinen eigenen. */
-function seiten(nutzer: string): Belegseiten {
-  const vorhanden = prozessweit[LESER];
-  if (vorhanden) return vorhanden.fuerNutzer(nutzer);
-  const einstieg = env().PDF_WORKER_PATH;
-  const pdfLeser = createPdfReader({
-    maxPages: SEITEN_HOECHSTENS,
-    maxWords: WOERTER_HOECHSTENS,
-    ...(einstieg ? { workerCommand: [process.execPath, einstieg] } : {}),
-  });
-  const fuerNutzer = belegseiten(pdfLeser);
-  prozessweit[LESER] = { leser: pdfLeser, fuerNutzer };
-  return fuerNutzer(nutzer);
-}
-
-/**
- * Beendet den Prozess, der PDFs liest, und lehnt ab, was noch wartet, damit der Server sich beenden kann: Jeder
- * laufende und wartende Auftrag hielte ihn sonst am Leben, bis zur Zeitgrenze des Lesers je Auftrag.
- */
-export function schliesseBelegseiten(): void {
-  prozessweit[LESER]?.leser.close();
-  delete prozessweit[LESER];
+function seiten(nutzer: string) {
+  return pdfDienst().fuerNutzer(nutzer);
 }
 
 type ArchivSeitenzugriff = { quelle: ArchivSeitenquelle; rolle: Rolle };

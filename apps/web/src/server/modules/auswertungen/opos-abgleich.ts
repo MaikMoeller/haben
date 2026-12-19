@@ -1,4 +1,4 @@
-import { ACCOUNTS, formatEuro, type Kontenrahmen } from "@haben/core";
+import { ACCOUNTS, formatEuro, type Kontenrahmen, kalenderjahr } from "@haben/core";
 import { sql } from "drizzle-orm";
 import { db, type Db, type Tx } from "../../db/index.ts";
 import { advanceReceivablesAt } from "../rechnungen/index.ts";
@@ -56,7 +56,8 @@ export async function oposAbgleich(cutoff: string, q: Db | Tx = db): Promise<Abg
 
 /** Historische Monatsenden und im laufenden Monat nur der heutige Tag; auch bei null Journal ohne Schreibzugriff. */
 export async function oposAbgleichJahr(year: number, today: string, q: Db | Tx): Promise<Abgleich> {
-  const currentYear = Number(today.slice(0, 4));
+  // Kalenderjahr: Abgleich offener Posten mit dem Altbestand
+  const currentYear = kalenderjahr(today);
   const lastMonth = year < currentYear ? 12 : year === currentYear ? Number(today.slice(5, 7)) : 0;
   const result: Abgleich = { zeilen: [], hinweise: [] };
   for (let month = 1; month <= lastMonth; month++) {
@@ -70,6 +71,7 @@ export async function oposAbgleichJahr(year: number, today: string, q: Db | Tx):
 
 /** Auch eine Anforderung ohne Buchung und ihr unveränderter Übertrag ins laufende Jahr müssen sichtbar bleiben. */
 export async function oposYears(today: string, q: Db | Tx): Promise<number[]> {
+  // Kalenderjahr: Abgleich offener Posten mit dem Altbestand (SQL und Jahresliste)
   const [row] = await q.execute<{ year: number | null }>(sql`
     with marked as (select id,issue_date,service_to,service_from from invoices where status='final' and advance_accounting='deferred'),
     dates(d) as (
@@ -81,5 +83,5 @@ export async function oposYears(today: string, q: Db | Tx): Promise<number[]> {
     ) select extract(year from min(d))::int as year from dates where d <= ${today}`);
   if (row?.year == null) return [];
   const firstYear = Number(row.year);
-  return Array.from({ length: Number(today.slice(0, 4)) - firstYear + 1 }, (_, index) => firstYear + index);
+  return Array.from({ length: kalenderjahr(today) - firstYear + 1 }, (_, index) => firstYear + index);
 }

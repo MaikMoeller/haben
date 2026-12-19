@@ -10,6 +10,8 @@ import {
   type Abschluss,
   type KapgSteuern,
   type Kontenrahmen,
+  type WirtschaftsjahrEinstellung,
+  wirtschaftsjahrZu,
 } from "@haben/core";
 import { datevSachkontenSalden, datevSalden, datevSteuerHinweise, hasOpeningBalances, type DatevSaldenBooking } from "@haben/import";
 import { eq, lte, sql } from "drizzle-orm";
@@ -18,7 +20,8 @@ import { refreshOwnAccountNames } from "../eigene-konten/index.ts";
 import { accountName } from "../buchhaltung/index.ts";
 import { abschlussHinweise, type AbschlussHinweis } from "../jahresabschluss/index.ts";
 import { gespeicherteKapgAngaben } from "../koerperschaft/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { formatDate } from "../../../lib/format.ts";
+import { loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 
 /*
  * Jahresabschluss aus dem DATEV-Buchungsstapel im Archiv, nur GmbH und UG: Bilanz, GuV, Körperschaft- und Gewerbesteuer
@@ -43,7 +46,7 @@ export interface DatevAbschluss {
 
 type Row = DatevSaldenBooking & { date: string; kontenrahmen: string | null; filename: string | null };
 
-async function bookingsUntil(year: number): Promise<Row[]> {
+async function bookingsUntil(bis: string): Promise<Row[]> {
   const b = schema.datevBookings;
   const f = schema.archiveFiles;
   return db
@@ -60,7 +63,7 @@ async function bookingsUntil(year: number): Promise<Row[]> {
     })
     .from(b)
     .leftJoin(f, eq(f.id, b.fileId))
-    .where(lte(b.date, `${year}-12-31`));
+    .where(lte(b.date, bis));
 }
 
 /**
@@ -72,10 +75,11 @@ function openingFor(
   inYear: Row[],
   prior: Row[],
   rechtsform: Rechtsform,
+  einstellung: WirtschaftsjahrEinstellung,
 ): { vortrag: DatevVortrag; balances: Map<string, number>; vorjahre: Row[] } {
   if (hasOpeningBalances(inYear)) return { vortrag: "stapel", balances: new Map(), vorjahre: [] };
   if (prior.length === 0) return { vortrag: "keiner", balances: new Map(), vorjahre: [] };
-  const vorjahre = sinceLastOpening(prior);
+  const vorjahre = sinceLastOpening(prior, einstellung);
   return {
     vortrag: "vorjahre",
     balances: (isEinzelunternehmen(rechtsform) ? einzelunternehmerVortrag : carryForward)(kontenrahmen, datevSachkontenSalden(vorjahre, kontenrahmen)),
@@ -83,11 +87,15 @@ function openingFor(
   };
 }
 
-/** Buchungen der Vorjahre ab dem letzten Jahr, dessen Stapel seine Eröffnungsbilanz mitbringt; die früheren stecken darin schon */
-function sinceLastOpening(prior: Row[]): Row[] {
-  const years = [...new Set(prior.map((r) => r.date.slice(0, 4)))].sort().reverse();
-  const opening = years.find((y) => hasOpeningBalances(prior.filter((r) => r.date.startsWith(y))));
-  return opening ? prior.filter((r) => r.date >= `${opening}-01-01`) : prior;
+/**
+ * Buchungen der Vorjahre ab dem letzten Wirtschaftsjahr, dessen Stapel seine Eröffnungsbilanz mitbringt; die früheren
+ * stecken darin schon
+ */
+function sinceLastOpening(prior: Row[], einstellung: WirtschaftsjahrEinstellung): Row[] {
+  const beginn = (r: Row) => wirtschaftsjahrZu(r.date, einstellung).von;
+  const starts = [...new Set(prior.map(beginn))].sort().reverse();
+  const opening = starts.find((von) => hasOpeningBalances(prior.filter((r) => beginn(r) === von)));
+  return opening ? prior.filter((r) => r.date >= opening) : prior;
 }
 
 function merge(jahr: { account: string; saldo: number }[], vortrag: Map<string, number>) {
@@ -99,6 +107,7 @@ function merge(jahr: { account: string; saldo: number }[], vortrag: Map<string, 
 function hinweise(
   kontenrahmen: Kontenrahmen,
   year: number,
+  beginn: string,
   inYear: Row[],
   vortrag: DatevVortrag,
   mitSteuern: boolean,
@@ -114,7 +123,7 @@ function hinweise(
       ? [
           {
             tone: "hinweis" as const,
-            text: `Der Stapel enthält keine Eröffnungsbuchungen (9000 bis 9009) und es gibt keinen Stapel aus den Vorjahren: Die Bestände zum 1.1.${year} fehlen, die Bilanz ist unvollständig. GuV und Steuern betrifft das nicht.`,
+            text: `Der Stapel enthält keine Eröffnungsbuchungen (9000 bis 9009) und es gibt keinen Stapel aus den Vorjahren: Die Bestände zum ${formatDate(beginn)} fehlen, die Bilanz ist unvollständig. GuV und Steuern betrifft das nicht.`,
           },
         ]
       : []),
@@ -134,8 +143,9 @@ export async function datevAbschluss(year: number): Promise<DatevAbschluss | nul
   await refreshOwnAccountNames();
   const company = await loadCompany();
   if (gewinnermittlungImJahr(company, year) !== "bilanz") return null;
-  const rows = await bookingsUntil(year);
-  const start = `${year}-01-01`;
+  const wj = wirtschaftsjahrDerFirma(company, year);
+  const rows = await bookingsUntil(wj.bis);
+  const start = wj.von;
   const inYear = rows.filter((r) => r.date >= start);
   if (inYear.length === 0) return null;
   const kontenrahmen = company.kontenrahmen;
@@ -144,6 +154,7 @@ export async function datevAbschluss(year: number): Promise<DatevAbschluss | nul
     inYear,
     rows.filter((r) => r.date < start),
     company.rechtsform,
+    wirtschaftsjahrEinstellung(company),
   );
   const salden = merge(datevSalden(inYear, kontenrahmen, opening.vorjahre), opening.balances);
   const report = abschluss(kontenrahmen, salden);
@@ -158,7 +169,7 @@ export async function datevAbschluss(year: number): Promise<DatevAbschluss | nul
     names: Object.fromEntries(salden.map((s) => [s.account, accountName(kontenrahmen, s.account)])),
     steuern,
     issues: [
-      ...hinweise(kontenrahmen, year, inYear, opening.vortrag, steuern !== null, isKapitalgesellschaft(company.rechtsform)),
+      ...hinweise(kontenrahmen, year, start, inYear, opening.vortrag, steuern !== null, isKapitalgesellschaft(company.rechtsform)),
       ...datevSteuerHinweise(inYear, kontenrahmen).map((text) => ({ tone: "hinweis" as const, text })),
       ...abschlussHinweise(report, kontenrahmen, "hinweis"),
     ],

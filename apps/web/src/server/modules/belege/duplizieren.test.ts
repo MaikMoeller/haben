@@ -36,7 +36,7 @@ vi.mock("./extraction.ts", async (importOriginal) => {
 const KONTEN = { SKR03: { privat: "1890" }, SKR04: { verbindlichkeiten: "3300" } } as const;
 
 describe.skipIf(!testDatabaseUrl)("Beleg duplizieren (Postgres)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let duplizieren: typeof import("./duplizieren.ts");
   let extraction: typeof import("./extraction.ts");
   let stammdaten: typeof import("../stammdaten/index.ts");
@@ -50,7 +50,7 @@ describe.skipIf(!testDatabaseUrl)("Beleg duplizieren (Postgres)", () => {
   beforeAll(async () => {
     sql = await setupTestDb();
     andere = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     duplizieren = await import("./duplizieren.ts");
     extraction = await import("./extraction.ts");
     stammdaten = await import("../stammdaten/index.ts");

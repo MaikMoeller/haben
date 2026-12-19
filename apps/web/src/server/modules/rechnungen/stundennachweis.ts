@@ -74,7 +74,8 @@ export async function renderTimesheet(
 ): Promise<{ filename: string; pdf: Uint8Array } | null> {
   const entries = await timesheetEntries(tx, invoiceId, true);
   const { number, issueDate, currency, language, seller, buyer } = doc;
-  return timesheetPdf({ ...letterhead, number, issueDate, currency, ...(language ? { language } : {}), seller, buyer, entries });
+  const pdf = timesheetPdf({ ...letterhead, number, issueDate, currency, ...(language ? { language } : {}), seller, buyer, entries });
+  return pdf;
 }
 
 type StoredTimesheet = { filename: string; sha256: string; size: number };

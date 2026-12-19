@@ -16,7 +16,7 @@ vi.mock("./extraction.ts", async (importOriginal) => {
 });
 
 describe.skipIf(!testDatabaseUrl)("Abrechnung: Entwurf und Sperren am Rand (Postgres, #3005)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let extraction: typeof import("./extraction.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
@@ -24,7 +24,7 @@ describe.skipIf(!testDatabaseUrl)("Abrechnung: Entwurf und Sperren am Rand (Post
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     extraction = await import("./extraction.ts");
   }, 30_000);
 

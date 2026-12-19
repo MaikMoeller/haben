@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { FORMAT_LABEL, type InvoiceFormat } from "../../../lib/invoice.ts";
@@ -5,6 +6,7 @@ import { getContacts } from "../../../server/functions/contacts.ts";
 import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
 import { Tag } from "../../../components/Status.tsx";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
+import { MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
 
 export const Route = createFileRoute("/_app/kontakte/")({
   validateSearch: z.object({
@@ -17,7 +19,7 @@ export const Route = createFileRoute("/_app/kontakte/")({
   }),
   loaderDeps: ({ search }) => ({ archived: search.archiv ?? false, role: search.rolle, query: search.suche?.trim().slice(0, 100) }),
   loader: ({ deps }) => getContacts({ data: deps }),
-  head: () => ({ meta: [{ title: "Kontakte · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Kontakte") }] }),
   component: ContactsPage,
 });
 
@@ -181,12 +183,10 @@ function ContactsPage() {
           <h1>Kontakte</h1>
         </div>
         <div className="actions">
-          <Link to="/csv-import" search={{ art: "kontakte" }} className="btn">
-            CSV importieren
-          </Link>
           <Link to="/kontakte/neu" className="btn btn-primary">
             Neuer Kontakt
           </Link>
+          <MoreActionsMenu label="Aktionen für Kontakte" items={[{ key: "csv", label: "CSV importieren", href: "/csv-import?art=kontakte" }]} />
         </div>
       </div>
       {gesamt > 0 && <KontaktFilter />}

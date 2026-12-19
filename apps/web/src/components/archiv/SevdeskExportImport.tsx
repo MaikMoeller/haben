@@ -148,6 +148,7 @@ export function SevdeskExportImport({ initial, api }: { initial: Run | null; api
 
 /** DATEV-Export eines Jahres über die API holen (#472); ohne API-Token gesperrt, mit Hinweis auf Schritt 1 */
 function ApiAbruf({ api, busy, onFetch }: { api: boolean; busy: boolean; onFetch: (year: number) => void }) {
+  // Kein Buchungsjahr: Vorgabe für das Abrufjahr beim externen Dienst (Vorjahr)
   const [year, setYear] = useState(String(new Date().getFullYear() - 1));
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -170,6 +171,7 @@ function ApiAbruf({ api, busy, onFetch }: { api: boolean; busy: boolean; onFetch
             pattern="[0-9]{4}"
             required
             value={year}
+            // Kein Buchungsjahr: Eingabemaske, die höchstens vier Ziffern behält
             onChange={(event) => setYear(event.target.value.replace(/\D/g, "").slice(0, 4))}
             disabled={!api}
           />

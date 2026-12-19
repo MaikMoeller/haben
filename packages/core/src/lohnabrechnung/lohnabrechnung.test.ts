@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { lohnsteuer } from "../lohnsteuer/index.ts";
-import { sozialversicherung } from "../sozialversicherung/index.ts";
 import { lohnabrechnung, type LohnabrechnungEingabe, type LohnStammdaten, monatsgrenzen } from "./index.ts";
 
 /**
@@ -70,7 +69,6 @@ describe("Stufe A: Gesellschafter-Geschäftsführer ohne SV-Pflicht", () => {
     expect(r.auszahlung).toBe(r.netto);
     expect(r).toMatchObject({
       stufe: "A",
-      gegenpruefen: false,
       brutto: 6000_00,
       steuerBrutto: 6000_00,
       svBrutto: 0,
@@ -129,7 +127,7 @@ describe("Stufe B: Minijob mit Pauschsteuer", () => {
     expect(r.sv.arbeitgeber).toBe(187_95);
     expect(r.sv.pauschsteuer).toBe(12_06);
     expect(r.netto).toBe(603_00 - 21_71);
-    expect(r).toMatchObject({ stufe: "B", gegenpruefen: false, steuerBrutto: 0, pauschalBrutto: 603_00, svBrutto: 603_00, svTage: 30 });
+    expect(r).toMatchObject({ stufe: "B", steuerBrutto: 0, pauschalBrutto: 603_00, svBrutto: 603_00, svTage: 30 });
     expect(r.bestandteile[0]).toMatchObject({ steuerpflichtig: false, pauschalBesteuert: true, svPflichtig: true });
   });
 
@@ -143,40 +141,6 @@ describe("Stufe B: Minijob mit Pauschsteuer", () => {
 
   it("Lohnsteuer nach ELStAM statt Pauschsteuer ist nicht unterstützt", () => {
     expect(lohnabrechnung(eingabe({ ...MINIJOB, minijob: { rvBefreit: false, pauschsteuer: false } }))).toMatchObject({
-      ok: false,
-      grund: "nicht-unterstuetzt",
-    });
-  });
-});
-
-describe("Stufe C: versicherungspflichtig beschäftigt, als Entwurf zum Gegenprüfen", () => {
-  it("rechnet Lohnsteuer und Beiträge mit Sachsen, Zusatzbeitrag und Kinderabschlägen", () => {
-    // BMF: LZZ 2, RE4 4.000 €, StKl I, PVS 1, KVZ 3,1 %, PVA 3 → LSt 533,75 €; vier Kinder unter 25 = drei Abschläge
-    const r = rechne(eingabe(ANGESTELLT, { bundesland: "SN" }));
-    expect([r.lohnsteuer, r.soli, r.kirchensteuer]).toEqual([533_75, 0, 0]);
-    const sv = sozialversicherung(2026, {
-      personengruppe: "beschaeftigt",
-      entgelt: 4000_00,
-      kv: { art: "gesetzlich", zusatzbeitrag: 310 },
-      pflege: { kinderlosenzuschlag: false, kinderUnter25: 4 },
-      sachsen: true,
-      umlagen: { u1: 160, u2: 44 },
-    });
-    expect({ ok: true, ...r.sv }).toEqual(sv);
-    expect(r.netto).toBe(4000_00 - 533_75 - r.sv.arbeitnehmer);
-    expect(r).toMatchObject({ stufe: "C", gegenpruefen: true, svBrutto: 4000_00, steuerBrutto: 4000_00 });
-    expect(r.hinweise[0]).toMatch(/^Entwurf, gegenprüfen/);
-  });
-
-  it("gibt das Monatsgehalt als regelmäßiges Entgelt mit: ein Monat in einem anderen Bereich wird nicht gerechnet", () => {
-    const midijob = { ...ANGESTELLT, monatsgehalt: 1500_00 };
-    expect(rechne(eingabe(midijob)).sv.bemessung.arbeitnehmer).not.toBeNull();
-    expect(lohnabrechnung(eingabe(midijob, { entgelt: 2500_00 }))).toMatchObject({ ok: false, grund: "nicht-unterstuetzt" });
-    expect(lohnabrechnung(eingabe(midijob, { entgelt: 500_00 }))).toMatchObject({ ok: false, grund: "nicht-unterstuetzt" });
-  });
-
-  it("privat Versicherte sind nicht unterstützt", () => {
-    expect(lohnabrechnung(eingabe({ ...ANGESTELLT, kv: { art: "privat", basisbeitrag: 500_00, arbeitgeberzuschuss: 250_00 } }))).toMatchObject({
       ok: false,
       grund: "nicht-unterstuetzt",
     });
@@ -220,4 +184,14 @@ describe("monatsgrenzen", () => {
     expect(monatsgrenzen(2028, 2)).toEqual({ erster: "2028-02-01", letzter: "2028-02-29" });
     expect(monatsgrenzen(2026, 12)).toEqual({ erster: "2026-12-01", letzter: "2026-12-31" });
   });
+});
+
+it("verweist für Stufe C auch mit abweichendem Monatsentgelt auf die externe Abrechnung", () => {
+  for (const entgelt of [520_00, 1200_00, 4000_00]) {
+    expect(lohnabrechnung(eingabe(ANGESTELLT, { entgelt }))).toMatchObject({
+      ok: false,
+      grund: "nicht-unterstuetzt",
+      meldung: expect.stringContaining("extern"),
+    });
+  }
 });

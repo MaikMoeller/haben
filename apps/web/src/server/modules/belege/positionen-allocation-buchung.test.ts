@@ -21,7 +21,7 @@ function dkbCsv(rows: string[][]) {
 type Fall = { kontenrahmen: "SKR03" | "SKR04"; versteuerung: "ist" | "soll" };
 
 describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche: Buchung und Steuer (Postgres)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let vat: typeof import("../umsatzsteuer/vat-figures.ts");
   let reports: typeof import("../auswertungen/reports.ts");
   let abgleich: typeof import("../auswertungen/abgleich.ts");
@@ -33,7 +33,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche: Buchung und Steuer
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     vat = await import("../umsatzsteuer/vat-figures.ts");
     reports = await import("../auswertungen/reports.ts");
     abgleich = await import("../auswertungen/abgleich.ts");
@@ -176,7 +176,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche: Buchung und Steuer
     // Die Figur arbeitszimmer ist E6003101 der Anlage EÜR, die Figur miete E6003201 (packages/elster/src/euer-felder.ts)
     expect(EUER_FIELDS.arbeitszimmer.kz).toBe("E6003101");
     expect(EUER_FIELDS.miete.kz).toBe("E6003201");
-    // Und die Figur der Anlage EÜR selbst (EUER_CATEGORY_FIELDS in jahreserklaerung/annual.ts), nicht nur der Tabellensatz
+    // Und die Figur der Anlage EÜR selbst (EUER_CATEGORY_FIELDS in jahreserklaerung/euer-feldzuordnung.ts), nicht nur der Tabellensatz
     const jahr = await annual.euerYear(2026);
     expect(jahr.figures.arbeitszimmer).toBe(18_370);
     expect(jahr.figures.miete ?? 0).toBe(0);

@@ -2,6 +2,8 @@ import { eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema } from "../../db/index.ts";
 import { today as todayInGermany } from "../../today.ts";
+import { type AbrufAusloeser, bewerteUmsatzlauf, mitAbrufprotokoll } from "../abrufprotokoll/index.ts";
+import { BankError, closedProviderAccount, keinAbrufStillgelegt } from "../bank/index.ts";
 import { abrufFaellig, dayOf, type EtsyRhythmus, gebuehrenBisAm, naechsterAbrufStart } from "./abruf-regeln.ts";
 import { etsyClientFor, EtsyError, loadEtsyConnection, storeEtsySecret } from "./connections.ts";
 import { importEtsyLedger, type EtsyImportResult } from "./import.ts";
@@ -27,8 +29,16 @@ export interface EtsySyncResult {
   /** Neu angelegte Umsätze im Konto des Dienstleisters */
   added: number;
   accountName: string | null;
+  /** Konto und Zeitraum des Laufs, für den Bezug im Abrufprotokoll (#2874) */
+  accountId: string | null;
+  periodFrom: string | null;
+  periodTo: string | null;
+  /** false: ein Teil des Zeitraums blieb offen (Konflikt, Lücke) */
+  complete: boolean;
   messages: string[];
   error: string | null;
+  /** Der Abruf lief, ein Konflikt hielt aber das Konto an: teilweise (#2874) */
+  konflikt?: boolean;
 }
 
 let laufend: Promise<EtsySyncResult> | null = null;
@@ -37,9 +47,32 @@ let laufend: Promise<EtsySyncResult> | null = null;
  * Ein Abruf zur Zeit: Zeitplan und „Jetzt abrufen“ können zusammenfallen. Läuft schon einer, bekommt der zweite
  * dessen Ergebnis, statt dieselben Zeilen gleichzeitig anzulegen.
  */
-export function syncEtsy(actor: string, now = new Date()): Promise<EtsySyncResult> {
+export function syncEtsy(actor: string, now = new Date(), ausloeser: AbrufAusloeser = "hand"): Promise<EtsySyncResult> {
   if (laufend) return laufend;
-  laufend = syncEtsyEinmal(actor, now).finally(() => {
+  laufend = mitAbrufprotokoll(
+    actor,
+    { anbieter: "etsy", verbindungId: "etsy", verbindungName: "Etsy", ausloeser },
+    () => syncEtsyEinmal(actor, now),
+    (result) =>
+      bewerteUmsatzlauf({
+        neu: result.added,
+        fehler: result.error !== null && !result.konflikt,
+        unvollstaendig: !result.complete || result.accountName === null || result.konflikt === true,
+        meldung: [...new Set([result.error, ...result.messages].filter((m): m is string => Boolean(m)))].join("\n") || null,
+        bezug: result.accountId
+          ? [
+              {
+                art: "konto" as const,
+                kontoId: result.accountId,
+                kontoName: result.accountName ?? "",
+                von: result.periodFrom,
+                bis: result.periodTo,
+                neu: result.added,
+              },
+            ]
+          : [],
+      }),
+  ).finally(() => {
     laufend = null;
   });
   return laufend;
@@ -51,7 +84,20 @@ async function syncEtsyEinmal(actor: string, now: Date): Promise<EtsySyncResult>
   if (!connection.secret.refreshToken || !connection.row.shopId) {
     throw new EtsyError("Der Etsy-Zugang ist noch nicht verbunden (Einstellungen › Bank).");
   }
-  const result: EtsySyncResult = { entries: 0, added: 0, accountName: null, messages: [], error: null };
+  const result: EtsySyncResult = {
+    entries: 0,
+    added: 0,
+    accountName: null,
+    accountId: null,
+    periodFrom: null,
+    periodTo: null,
+    complete: true,
+    messages: [],
+    error: null,
+  };
+  // Stillgelegt (#2899): auch von Hand kein Abruf
+  const stillgelegt = await closedProviderAccount("etsy");
+  if (stillgelegt) return { ...result, accountName: stillgelegt.name, messages: [keinAbrufStillgelegt(stillgelegt)] };
   const from = `${connection.row.fetchFrom}T00:00:00Z`;
   const von = Math.floor(new Date(from).getTime() / 1000);
   const bis = Math.floor(now.getTime() / 1000);
@@ -84,12 +130,18 @@ async function syncEtsyEinmal(actor: string, now: Date): Promise<EtsySyncResult>
     );
     result.added = imported.added;
     result.accountName = imported.accountName;
+    result.accountId = imported.accountId;
+    result.periodFrom = imported.periodFrom;
+    result.periodTo = imported.periodTo;
+    result.complete = imported.complete;
     result.messages.push(...imported.messages);
     // Ohne Etsy-Konto ist nichts gespeichert: Der Startpunkt bleibt, sonst holte kein späterer Abruf diese Zeilen mehr
     if (imported.accountName !== null) neuerStart = naechsterAbrufStart(entries.map(dayOf), connection.row.fetchFrom, gebuehrenBis);
     await update(actor, { lastSyncAt: now, lastError: null, fetchFrom: neuerStart });
   } catch (error) {
     const meldung = `Abruf fehlgeschlagen: ${error instanceof Error ? error.message : String(error)}`;
+    // Ein Konflikt hält nur das Konto an; der Abruf selbst lief (#2874)
+    result.konflikt = error instanceof BankError;
     await update(actor, { lastError: meldung, fetchFrom: neuerStart });
     result.error = meldung;
   }
@@ -109,8 +161,9 @@ export async function runDueEtsySyncs(now = new Date()): Promise<{ synced: numbe
     ? { zeit: connection.row.lastSyncAt, tag: todayInGermany(connection.row.lastSyncAt), fehlgeschlagen: connection.row.lastError !== null }
     : null;
   if (!abrufFaellig(connection.row.rhythmus as EtsyRhythmus, letzter, now, todayInGermany(now))) return summary;
+  if (await closedProviderAccount("etsy")) return summary;
   try {
-    const result = await syncEtsy(ETSY_SYNC_ACTOR, now);
+    const result = await syncEtsy(ETSY_SYNC_ACTOR, now, "zeitplan");
     summary.synced = 1;
     summary.added = result.added;
     if (result.error) {

@@ -2,7 +2,9 @@ import { formatExchangeRate, isKapitalgesellschaft } from "@haben/core";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { loadFile } from "../../storage.ts";
+import { belegZustand } from "../../../lib/belegliste.ts";
 import { einzigePosition, istEntnahme, positionenJeBeleg, type Belegposition } from "../belege/index.ts";
+import { inVorlageSql } from "../../db/vorlagegrundlage.ts";
 import { loadOwnAccountNumbers } from "../eigene-konten/index.ts";
 import { csv, type CsvValue, iso, money } from "./csv.ts";
 import { EXTENSIONS, safeName, uniquePath } from "./export-paths.ts";
@@ -97,6 +99,8 @@ export async function* documentFiles(
         "Datei im Archiv",
         "Hochgeladen",
         "ID",
+        "Abgelegt am",
+        "Abgelegt Grund",
       ],
       documentRows,
     ),
@@ -116,6 +120,9 @@ async function documentsOfYear(year: number) {
       filename: schema.documents.filename,
       mimeType: schema.documents.mimeType,
       status: schema.documents.status,
+      abgelegtAm: schema.documents.abgelegtAm,
+      abgelegtGrund: schema.documents.abgelegtGrund,
+      inVorlage: inVorlageSql(schema.documents),
       extractedBy: schema.documents.extractedBy,
       supplierName: schema.documents.supplierName,
       supplierUstId: schema.documents.supplierUstId,
@@ -188,7 +195,8 @@ function documentRow(
       : doc.payment === "kasse"
         ? "Kasse"
         : "Bank",
-    doc.status,
+    // Status roh wäre bei Vorlagegrundlagen „neu“ (#3298): exportiert wird der wirksame Zustand
+    belegZustand({ status: doc.status, abgelegtAm: doc.abgelegtAm, inVorlage: doc.inVorlage }),
     iso(doc.lockedAt),
     doc.cancelledOn,
     doc.cancellationReason,
@@ -200,6 +208,8 @@ function documentRow(
     archivePath ? archivePath.replace(/^belege\//, "") : "FEHLT",
     iso(doc.uploadedAt),
     doc.id,
+    iso(doc.abgelegtAm),
+    doc.abgelegtGrund,
   ];
 }
 

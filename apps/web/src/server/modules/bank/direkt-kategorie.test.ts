@@ -72,6 +72,60 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     expect((await sql`select art, befund, zeile::text from haben_integrity_problems(1000)`).filter((p) => ids.has(p.zeile))).toEqual([]);
   };
 
+  it("rollt eine Aufteilung vollständig zurück, wenn ein Teil die falsche Kostenstellendimension verwendet (#2521)", async () => {
+    await firma("SKR03", "ist");
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    const projekt = await createCostCenter(actor, { dimension: "kost1", code: "BAUSPLIT", name: "Bauprojekt" });
+    await bank.importStatement(actor, dkbCsv([["15.10.26", "Erika Beispiel", "Nettoauszahlung", "118,00"]]), null);
+    await expect(
+      bank.allocateSplit(actor, {
+        transactionId: await umsatz(118_00),
+        parts: [
+          { kind: "kategorie", amount: 119_00, kategorie: { kategorie: "erloese", steuersatz: 1900 }, kost1Id: projekt },
+          { kind: "gebuehren", amount: -100, kost2Id: projekt },
+        ],
+      }),
+    ).rejects.toThrow("gehört zu KOST1");
+    expect(await sql`select id from allocations`).toEqual([]);
+    expect(await sql`select id from journal_entries where source_type = 'allocation'`).toEqual([]);
+  });
+
+  it.each([
+    ["SKR03", "ist", "8400", "1776"],
+    ["SKR04", "soll", "4400", "3806"],
+  ] as const)("%s, %s: Kostenstellen einer Direkteinnahme bleiben in Journal, DATEV und Gegenbuchung (#2521)", async (kr, versteuerung, erloes, ust) => {
+    await firma(kr, versteuerung);
+    const { createCostCenter, setCostCenterArchived } = await import("../kostenstellen/index.ts");
+    const projekt = `BAU${kr}`;
+    const bereich = `NORD${kr}`;
+    const kost1Id = await createCostCenter(actor, { dimension: "kost1", code: projekt, name: "Bauprojekt" });
+    const kost2Id = await createCostCenter(actor, { dimension: "kost2", code: bereich, name: "Nord" });
+    await bank.importStatement(actor, dkbCsv([["15.10.26", "Erika Beispiel", "Anzahlung Material", "119,00"]]), null);
+    const transactionId = await umsatz(119_00);
+    const buchung = { kind: "kategorie", transactionId, amount: 119_00, kategorie: { kategorie: "erloese", steuersatz: 1900 }, kost1Id, kost2Id };
+    await bank.allocate(actor, bank.allocationSchema.parse(buchung));
+    const journal = () => sql`
+      select l.account, l.debit, l.credit, l.kost1, l.kost2, e.reverses_id from journal_lines l
+      join journal_entries e on e.id = l.entry_id where e.source_type = 'allocation' order by l.debit desc, l.credit desc, l.account`;
+    const vorher = await journal();
+    // Die Umsatzsteuer trägt die KOST1 des Erlöses, nicht die KOST2 (#484)
+    expect(vorher.filter((l) => l.kost1 || l.kost2)).toMatchObject([
+      { account: erloes, debit: 0, credit: 100_00, kost1: projekt, kost2: bereich },
+      { account: ust, debit: 0, credit: 19_00, kost1: projekt, kost2: null },
+    ]);
+    const stack = parseDatevBuchungsstapel((await datev.datevExport(2026)).bytes);
+    expect(stack.bookings).toContainEqual(expect.objectContaining({ costCenter1: projekt, costCenter2: bereich }));
+
+    await setCostCenterArchived(actor, kost1Id, true);
+    const [allocation] = await sql<{ id: string }[]>`select id from allocations where transaction_id = ${transactionId}`;
+    await bank.reverseAllocation(actor, allocation!.id, "2026-10-15");
+    expect((await journal()).filter((l) => l.reverses_id && (l.kost1 || l.kost2))).toMatchObject([
+      { account: erloes, debit: 100_00, credit: 0, kost1: projekt, kost2: bereich },
+      { account: ust, debit: 19_00, credit: 0, kost1: projekt, kost2: null },
+    ]);
+    await expect(bank.allocate(actor, bank.allocationSchema.parse(buchung))).rejects.toThrow("ist archiviert");
+  });
+
   it.each([
     ["SKR03", "ist", { bank: "1200", erloese: "8400", ust: "1776" }],
     ["SKR03", "soll", { bank: "1200", erloese: "8400", ust: "1776" }],
@@ -201,6 +255,56 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     await keineAbweichung(2026, 6);
   });
 
+  // Ohne Rechnung keine Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): Die Vorsteuer aus der Fracht kommt über den Beleg (kategorien.test.ts)
+  it.each([
+    ["SKR03", "ist", { bank: "1200", aufwand: "3800" }],
+    ["SKR04", "soll", { bank: "1800", aufwand: "5800" }],
+  ] as const)("%s, %s: direkt gebuchte Bezugsnebenkosten stehen in der Zeile des Wareneinkaufs (#3374)", async (kr, versteuerung, konten) => {
+    await firma(kr, versteuerung);
+    await bank.importStatement(actor, dkbCsv([["12.06.26", "Spedition Nord", "Fracht Mai", "-59,50"]]), null);
+    const transactionId = await umsatz(-59_50);
+    await bank.allocate(actor, { kind: "kategorie", transactionId, amount: -59_50, kategorie: { kategorie: "bezugsnebenkosten", steuersatz: 0 } });
+    expect(await salden()).toEqual({ [konten.bank]: -59_50, [konten.aufwand]: 59_50 });
+    expect((await figures.computeVatFigures({ year: 2026, month: 6 })).kz66).toBe(0);
+    const euer = await reports.euerForYear(2026);
+    expect(euer.ausgaben.find((l) => l.key === "ausgabe:bezugsnebenkosten")?.amount).toBe(59_50);
+    const anlage = await annual.euerYear(2026);
+    expect(anlage.figures.waren).toBe(59_50);
+    expect(anlage.figures.uebrige).toBeUndefined();
+    await keineAbweichung(2026, 6);
+  });
+
+  it.each([
+    ["SKR03", "soll", { bank: "1200", aufwand: "4969" }],
+    ["SKR04", "ist", { bank: "1800", aufwand: "6859" }],
+  ] as const)("%s, %s: direkt gebuchte Entsorgung steht bei den übrigen Betriebsausgaben (#3301)", async (kr, versteuerung, konten) => {
+    await firma(kr, versteuerung);
+    await bank.importStatement(actor, dkbCsv([["12.06.26", "Containerdienst Süd", "Abholung Mai", "-89,25"]]), null);
+    const transactionId = await umsatz(-89_25);
+    await bank.allocate(actor, { kind: "kategorie", transactionId, amount: -89_25, kategorie: { kategorie: "entsorgung", steuersatz: 0 } });
+    expect(await salden()).toEqual({ [konten.bank]: -89_25, [konten.aufwand]: 89_25 });
+    expect((await figures.computeVatFigures({ year: 2026, month: 6 })).kz66).toBe(0);
+    expect((await reports.euerForYear(2026)).ausgaben.find((l) => l.key === "ausgabe:entsorgung")?.amount).toBe(89_25);
+    expect((await annual.euerYear(2026)).figures.uebrige).toBe(89_25);
+    await keineAbweichung(2026, 6);
+  });
+
+  it("SKR03, ist: ein älteres eigenes Konto auf 4969 zählt auch Entsorgung wie seine Elternkategorie (#3301)", async () => {
+    await firma("SKR03", "ist");
+    await sql`delete from own_accounts`;
+    // Bestand von vor #3301: Damals war 4969 frei; heute meldet „Kette prüfen“ die Kollision, Haben deutet nichts um
+    await sql`insert into own_accounts (kontenrahmen, account, name, parent_category, created_by)
+      values ('SKR03', '4969', 'Containerdienst', 'reparatur', 'test-user')`;
+    await bank.importStatement(actor, dkbCsv([["12.06.26", "Containerdienst Süd", "Abholung Mai", "-89,25"]]), null);
+    const transactionId = await umsatz(-89_25);
+    await bank.allocate(actor, { kind: "kategorie", transactionId, amount: -89_25, kategorie: { kategorie: "entsorgung", steuersatz: 0 } });
+    expect(await salden()).toEqual({ "1200": -89_25, "4969": 89_25 });
+    const anlage = await annual.euerYear(2026);
+    expect(anlage.figures.erhaltung).toBe(89_25);
+    expect(anlage.figures.uebrige).toBeUndefined();
+    await sql`delete from own_accounts`;
+  });
+
   it("SKR04, soll: eigenes Konto unter Ausgangsfrachten trägt dessen Nummer, die EÜR zählt es wie die Kategorie (#2918)", async () => {
     await firma("SKR04", "soll");
     await sql`delete from own_accounts`;
@@ -311,8 +415,11 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     expect(await salden()).toEqual({ "1200": 150_00, "8100": -150_00 });
   });
 
-  it("prüft die Bestätigung bei einer Aufteilung gegen den jeweiligen Teilbetrag (#1216)", async () => {
+  it("prüft die volle Zahlung je Aufteilung und führt ihre Kostenstellen bis zur Gegenbuchung (#1216, #2521)", async () => {
     await firma("SKR03", "ist");
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    const kost1Id = await createCostCenter(actor, { dimension: "kost1", code: "PRAXIS", name: "Praxis" });
+    const kost2Id = await createCostCenter(actor, { dimension: "kost2", code: "STANDORT", name: "Standort" });
     await bank.importStatement(actor, dkbCsv([["06.02.26", "Erika Beispiel", "Sammelzahlung Beispiel", "181,00"]]), null);
     const transactionId = await umsatz(181_00);
     const kategorie = { kategorie: "steuerfrei", steuersatz: 0, exemption: { number: "14", letter: "a" }, serviceDate: "2026-01-21" };
@@ -321,7 +428,7 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
         transactionId,
         parts: [
           { kind: "privat", amount: 31_00 },
-          { kind: "kategorie", amount: 150_00, kategorie: { ...kategorie, fullPaymentAmount } },
+          { kind: "kategorie", amount: 150_00, kategorie: { ...kategorie, fullPaymentAmount }, kost1Id, kost2Id },
         ],
       });
     await expect(aufteilen(181_00)).rejects.toThrow(/vollständig bezahlt/);
@@ -329,6 +436,19 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     await aufteilen(150_00);
     expect(await salden()).toMatchObject({ "1200": 181_00, "8100": -150_00 });
     expect((await figures.computeVatFigures({ year: 2026, month: 1 })).kz48).toBe(150_00);
+    const journal = () => sql`select l.account, l.debit, l.credit, l.kost1, l.kost2 from journal_lines l
+      where l.kost1 is not null or l.kost2 is not null order by l.debit`;
+    const erloes = { account: "8100", debit: 0, credit: 150_00, kost1: "PRAXIS", kost2: "STANDORT" };
+    expect(await journal()).toEqual([erloes]);
+    const stack = parseDatevBuchungsstapel((await datev.datevExport(2026)).bytes);
+    expect(stack.bookings.filter((buchung) => buchung.costCenter1 || buchung.costCenter2)).toMatchObject([
+      { amount: 150_00, costCenter1: "PRAXIS", costCenter2: "STANDORT" },
+    ]);
+
+    const [allocation] = await sql<{ id: string }[]>`select id from allocations where transaction_id = ${transactionId} and category = 'steuerfrei'`;
+    await bank.reverseAllocation(actor, allocation!.id, "2026-03-07");
+    expect(await journal()).toEqual([erloes, { ...erloes, debit: 150_00, credit: 0 }]);
+    expect((await figures.computeVatFigures({ year: 2026, month: 3 })).kz48).toBe(-150_00);
   });
 
   it("steuerfreie Direktbuchung: Leistung für Kz 48, Zahlung für EÜR, Aufhebung am Wirktag (#1216)", async () => {

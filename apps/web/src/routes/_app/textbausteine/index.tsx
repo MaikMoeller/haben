@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { BELEG_PLATZHALTER, DUNNING_LEVELS } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/_app/textbausteine/")({
   // neu=1: „Neuer Textbaustein“ aus der Schnellsuche (#1052)
   validateSearch: z.object({ neu: neuParam, archiv: z.optional(z.boolean()), suche: z.optional(textInAdresse(z.string())) }),
   loader: () => getTextBlocks(),
-  head: () => ({ meta: [{ title: "Textbausteine · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Textbausteine") }] }),
   component: TextBlocksPage,
 });
 

@@ -1,9 +1,6 @@
 import { z } from "zod";
 import type { Tx } from "../../db/index.ts";
 
-/** Herkunft der aus einem Fremdsystem übernommenen Rechnungen und Stornos in der externen Referenz (zusammen mit der Nummer eindeutig) */
-export const FREMDSYSTEM = "fremdsystem";
-
 /** Das Original muss ein PDF sein; die Kennung steht in den ersten Bytes */
 export function looksLikePdf(bytes: Uint8Array): boolean {
   return new TextDecoder("latin1").decode(bytes.subarray(0, 1024)).includes("%PDF-");

@@ -7,6 +7,7 @@
 export {
   completeEtsyConnection,
   deleteEtsyConnection,
+  etsyAbrufStand,
   disconnectEtsyConnection,
   etsyCallbackUrl,
   etsyClientFor,

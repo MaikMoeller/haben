@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { z } from "zod/mini";
@@ -13,7 +14,7 @@ export const Route = createFileRoute("/sso/erneuern")({
     const state = await getAuthState();
     return { fertig: state.user !== null, name: state.oidc.name };
   },
-  head: () => ({ meta: [{ title: "Anmeldung erneuern · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Anmeldung erneuern") }] }),
   component: SsoErneuernSeite,
 });
 

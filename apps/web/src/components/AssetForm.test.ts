@@ -19,6 +19,7 @@ const pkw: AssetFormValues = {
   openingDate: "",
   openingBookValue: 0,
   kost1Id: "1ba4a840-cc02-49a4-90be-c13c2fb4c389",
+  kost2Id: null,
   disposalDate: null,
   disposalWithdrawal: null,
   privateUse: { listPrice: 4_000_000, drive: "verbrenner", rate: 100, vat: true },
@@ -61,6 +62,15 @@ describe("Wahl der Art im Anlageformular (#312)", () => {
 });
 
 describe("Satz je Monat der Privatnutzung (#3148)", () => {
+  it("unterscheidet für 2019 die Preise erst ab dem Jahreswechsel", () => {
+    const options = rateOptions(50, "2019-01-01");
+    expect(options[1]).toMatchObject({
+      label: "0,5 % (Vorschlag)",
+      description: "Begünstigter Plug-in-Hybrid oder Elektroauto (2019 alle, ab 2020 über 60.000\u00a0€ Listenpreis)",
+    });
+    expect(options[2]!.description).toBe("Ab 2020: Elektroauto bis 60.000\u00a0€ Listenpreis");
+  });
+
   it("nennt je Satz, wofür er gilt, und markiert den Vorschlag in der Bezeichnung", () => {
     const options = rateOptions(25, "2025-03-01");
     expect(options.map((o) => [o.value, o.label])).toEqual([
@@ -101,6 +111,7 @@ describe("Sperre von Art und Abschreibung als Select (#3148)", () => {
     openingDate: "",
     openingBookValue: 0,
     kost1Id: null,
+    kost2Id: null,
     disposalDate: null,
     disposalWithdrawal: null,
     privateUse: null,
@@ -114,7 +125,9 @@ describe("Sperre von Art und Abschreibung als Select (#3148)", () => {
 
   it("Art: bei gesperrter Anlage (gebucht oder aus dem Beleg) gesperrt, sonst frei", () => {
     const basics = (locked: boolean) =>
-      renderToStaticMarkup(createElement(AssetBasics, { v, set: keep, error: noError, chooseKind: keep, locked, costCenters: [], costCenterLocked: false }));
+      renderToStaticMarkup(
+        createElement(AssetBasics, { v, set: keep, error: noError, chooseKind: keep, locked, costCenters: [], costCenterLocked: false, hadKost2: false }),
+      );
     expect(comboboxes(basics(true))).toEqual([true]);
     expect(comboboxes(basics(false))).toEqual([false]);
   });
@@ -176,6 +189,7 @@ describe("Formular einer Anlage wie auf ihrer Seite: Abschnitt „Privatnutzung�
     openingDate: "2024-03-15",
     openingBookValue: 3_600_000,
     kost1Id: null,
+    kost2Id: null,
     disposalDate: null,
     disposalWithdrawal: null,
     privateUse: null,
@@ -188,15 +202,11 @@ describe("Formular einer Anlage wie auf ihrer Seite: Abschnitt „Privatnutzung�
     return renderToStaticMarkup(
       createElement(AssetForm, {
         initial,
-        locked: booked || fromDocument,
-        lifeEditable: !booked,
-        switchEditable: false,
-        privateUseLocked: booked,
+        sperren: { locked: booked || fromDocument, lifeEditable: !booked, switchEditable: false, privateUseLocked: booked, costCenterLocked: booked },
         privateUseAvailable: true,
         elektroOffered: true,
         showOpening: !fromDocument,
         costCenters: [],
-        costCenterLocked: booked,
         submitLabel: "Speichern",
         busy: false,
         onSubmit: () => {},
@@ -243,6 +253,7 @@ describe("Gebuchte Privatnutzung als Liste statt gesperrter Felder (#3161)", () 
     openingDate: "2025-01-01",
     openingBookValue: 3_444_444,
     kost1Id: null,
+    kost2Id: null,
     disposalDate: null,
     disposalWithdrawal: null,
     privateUse: null,
@@ -254,21 +265,27 @@ describe("Gebuchte Privatnutzung als Liste statt gesperrter Felder (#3161)", () 
   // Ohne Vorsteuer beim Kauf (oder als Kleinunternehmer) speichert Haben die Privatnutzung ohne Umsatzsteuer
   const hybrid: CarPrivateUse = { listPrice: 4_500_000, drive: "hybrid", rate: 50, vat: false };
 
+  // BMF vom 05.11.2021, Beispiel 1: Elektroauto von 2018, 25,4 kWh, 45.000 € Listenpreis (#3132)
+  const zoe: AssetFormValues = { ...wagen, acquisitionDate: "2018-03-15" };
+  const mitBatterie: CarPrivateUse = {
+    listPrice: 4_500_000,
+    drive: "elektro",
+    rate: 100,
+    vat: true,
+    battery: { capacity: 25_400, firstRegistrationYear: 2018 },
+  };
+
   /** Props wie auf der Seite einer Anlage (anlagen/$id.tsx) nach der ersten AfA-Buchung */
-  function abschnitt(privateUse: PrivateUse, booked = true, kleinunternehmer = false): string {
+  function abschnitt(privateUse: PrivateUse, booked = true, kleinunternehmer = false, anlage = wagen): string {
     const html = renderToStaticMarkup(
       createElement(AssetForm, {
-        initial: { ...wagen, ...(privateUse.vehicle === "fahrrad" ? { name: "E-Bike", kind: "transport" as const } : {}), privateUse },
-        locked: booked,
-        lifeEditable: !booked,
-        switchEditable: false,
-        privateUseLocked: booked,
+        initial: { ...anlage, ...(privateUse.vehicle === "fahrrad" ? { name: "E-Bike", kind: "transport" as const } : {}), privateUse },
+        sperren: { locked: booked, lifeEditable: !booked, switchEditable: false, privateUseLocked: booked, costCenterLocked: booked },
         privateUseAvailable: true,
         elektroOffered: true,
         kleinunternehmer,
         showOpening: true,
         costCenters: [],
-        costCenterLocked: booked,
         submitLabel: "Speichern",
         busy: false,
         onSubmit: () => {},
@@ -341,6 +358,36 @@ describe("Gebuchte Privatnutzung als Liste statt gesperrter Felder (#3161)", () 
       ["Umsatzsteuer je Monat", "keine"],
     ]);
     expect(grund(html)).toBe(GRUND);
+  });
+
+  it("Elektroauto von 2018 mit Batterieabschlag: Kapazität und Jahr der Erstzulassung als feste Eingaben, der Abschlag vor der Entnahme (#3132)", () => {
+    const html = abschnitt(mitBatterie, true, false, zoe);
+    expect(liste(html)).toEqual([
+      ["Bruttolistenpreis", "45.000,00 €"],
+      ["Antrieb", "Elektro"],
+      ["Satz je Monat", "1 %"],
+      ["Batteriekapazität", "25,4 kWh"],
+      ["Jahr der Erstzulassung", "2018"],
+      ["Batterieabschlag", "6.350,00 €"],
+      ["Entnahme je Monat", "386,00 €"],
+      ["Bemessung je Monat", "360,00 €"],
+      ["Umsatzsteuer je Monat", "68,40 €"],
+    ]);
+    expect([...html.matchAll(/<dd class="amount">(.*?)<\/dd>/g)].map(([, wert]) => wert)).toEqual(
+      ["45.000,00", "6.350,00", "386,00", "360,00", "68,40"].map((betrag) => `${betrag}\u00a0€`),
+    );
+  });
+
+  it("ohne gespeicherte Kapazität keine Zeilen zur Batterie, auch wo der Abschlag gälte (#3132)", () => {
+    const { battery: _, ...ohne } = mitBatterie;
+    expect(liste(abschnitt(ohne, true, false, zoe)).map(([name]) => name)).toEqual([
+      "Bruttolistenpreis",
+      "Antrieb",
+      "Satz je Monat",
+      "Entnahme je Monat",
+      "Bemessung je Monat",
+      "Umsatzsteuer je Monat",
+    ]);
   });
 
   it("nach dem Wechsel zur Kleinunternehmerregelung keine Umsatzsteuer, auch wenn sie eingetragen ist (privateUseForYear); der Grund nennt die Listenpreismethode", () => {
@@ -424,12 +471,14 @@ describe("Gebuchte Privatnutzung als Liste statt gesperrter Felder (#3161)", () 
   });
 
   it("Speichern einer gebuchten Anlage schickt dieselbe Privatnutzung mit, wie sie gespeichert ist (samePrivateUse am Server)", () => {
-    for (const privateUse of [verbrenner, elektro, hybrid, rad]) {
-      const stand = {
-        ...assetState({ ...wagen, ...(privateUse.vehicle === "fahrrad" ? { kind: "transport" as const } : {}), privateUse }),
-        name: "Firmenwagen neu",
-        note: "Winterreifen",
-      };
+    for (const [anlage, privateUse] of [
+      [wagen, verbrenner],
+      [wagen, elektro],
+      [wagen, hybrid],
+      [zoe, mitBatterie],
+      [{ ...wagen, kind: "transport" }, rad],
+    ] as const) {
+      const stand = { ...assetState({ ...anlage, privateUse }), name: "Firmenwagen neu", note: "Winterreifen" };
       expect(readAsset(stand, true, true).values?.privateUse).toEqual(privateUse);
     }
   });

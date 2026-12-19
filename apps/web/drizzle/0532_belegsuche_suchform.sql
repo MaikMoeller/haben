@@ -1,0 +1,3 @@
+CREATE INDEX "documents_supplier_name_suchform_trgm_idx" ON "documents" USING gin (haben_unaccent(regexp_replace("supplier_name", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "documents_invoice_number_suchform_trgm_idx" ON "documents" USING gin (haben_unaccent(regexp_replace("invoice_number", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "documents_filename_suchform_trgm_idx" ON "documents" USING gin (haben_unaccent(regexp_replace("filename", '[^[:alnum:]]+', '', 'g')) gin_trgm_ops);

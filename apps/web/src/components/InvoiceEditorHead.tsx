@@ -7,23 +7,13 @@ import { MoreActionsMenu } from "./MoreActionsMenu.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { PreviewButton, type DocumentPreview } from "./DocumentPreview.tsx";
 import { Status } from "./Status.tsx";
-import type { InvoiceEditorProps } from "./invoice-editor-types.ts";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
 
 // Kopf des Editors mit Titel und Knöpfen, darunter die Hinweise vor dem Festschreiben
 
-export function InvoiceEditorHead({
-  editor,
-  preview,
-  replaces,
-  onCopy,
-}: {
-  editor: InvoiceEditorModel;
-  preview: DocumentPreview;
-  replaces?: InvoiceEditorProps["replaces"];
-  onCopy: (() => void) | null;
-}) {
+export function InvoiceEditorHead({ editor, preview, onCopy }: { editor: InvoiceEditorModel; preview: DocumentPreview; onCopy: (() => void) | null }) {
   const {
+    replaces,
     alreadyPaid,
     busy,
     customerNumberIssue,

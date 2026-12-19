@@ -4,14 +4,19 @@ import { schema, type Tx } from "../../db/index.ts";
 type Observation = {
   ids?: readonly string[];
   hashes?: readonly { dedupHash: string; currency: string }[];
+  /** Nur sperren, nicht als wieder geliefert zurückgeben: Umsätze, auf die der Import erst nach dem Audit verweist */
+  alsoLock?: readonly string[];
 };
 
-/** Vor dem Audit die Prüf- und Beobachtungszeilen gemeinsam nach ID sperren, wie bei einer Verrechnung. */
+/**
+ * Vor dem Audit alle Umsätze, auf die der Import verweist, gemeinsam nach ID sperren, wie bei einer Verrechnung. Liefert nur
+ * die wieder gelieferten (`ids`, `hashes`).
+ */
 export async function lockImportObservations(
   tx: Tx,
   accountId: string,
   days: readonly string[],
-  { ids = [], hashes = [] }: Observation = {},
+  { ids = [], hashes = [], alsoLock = [] }: Observation = {},
 ): Promise<string[]> {
   // Der alte Dubletten-Hash enthält keine Währung. Einen Abruf nur mit passender Währung belegen.
   const groups = new Map<string, Set<string>>();
@@ -24,7 +29,7 @@ export async function lockImportObservations(
   const observedIds = new Set(ids);
   const filter = or(
     days.length ? inArray(t.bookingDate, days) : undefined,
-    observedIds.size ? inArray(t.id, [...observedIds]) : undefined,
+    observedIds.size || alsoLock.length ? inArray(t.id, [...observedIds, ...alsoLock]) : undefined,
     ...[...groups].map(([currency, group]) => and(eq(t.currency, currency), inArray(t.dedupHash, [...group]))),
   );
   if (!filter) return [];

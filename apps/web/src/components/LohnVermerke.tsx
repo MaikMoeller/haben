@@ -99,7 +99,7 @@ export function LohnVermerke({ id, vermerke }: { id: string; vermerke: readonly 
         </p>
       </div>
       <div className="form-section">
-        {zeilen.length === 0 && <p className="muted small">Kein Vermerk; jeder Beschäftigungsmonat wird in Haben abgerechnet.</p>}
+        {zeilen.length === 0 && <p className="muted small">Noch kein Zeitraum vermerkt.</p>}
         {zeilen.map((z, i) => (
           <VermerkFelder
             key={i}

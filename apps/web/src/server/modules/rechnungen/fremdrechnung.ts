@@ -1,18 +1,17 @@
 import {
   addDays,
-  formatEuro,
   invoicePosting,
   leistungsdatum,
   outgoingTaxIssues,
+  SELF_BILLED_INVOICE,
   TAX_TREATMENT_KEYS,
-  TAX_TREATMENTS,
   treatmentIssues,
   type TaxTreatment,
 } from "@haben/core";
-import { readEInvoice, type IncomingInvoice } from "@haben/dokumente";
+import { land } from "../../../lib/land.ts";
+import { readEInvoice } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { loadCompany, sellerIssues, type Company, type Contact } from "../stammdaten/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
@@ -21,18 +20,19 @@ import { versteuerungIssues } from "./versteuerung-pruefung.ts";
 import { invoicePostingMode, invoiceVatDate } from "./invoice-tax.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { kleinunternehmerAmLeistungstag } from "./kleinunternehmer-leistung.ts";
-import { TREATMENTS_OF_CATEGORY, proposedTreatment } from "./fremdrechnung-steuerkategorie.ts";
+import { behandlungNachAngaben, proposedTreatment } from "./fremdrechnung-steuerkategorie.ts";
 import { pruefeUmsatzgrenze, type UmsatzStand } from "./umsatzgrenze.ts";
-import { rebuildInvoiceLines } from "./positionen-nachbilden.ts";
-import { assertForeignNumberingCurrent, raiseCounterForForeignNumber } from "./fremdnummer-kreis.ts";
-import { createTakenOverInvoice } from "./rechnung-uebernehmen.ts";
-import { outgoingTaxDetailsSchema } from "./tax-details.ts";
-import { FREMDSYSTEM, fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsystem.ts";
-import { cancellationProposal } from "./fremdstorno.ts";
-import { isCancellation } from "./fremdstorno-pruefung.ts";
-import { foreignInvoiceAngabenSchema, mitAngaben } from "./fremdrechnung-angaben.ts";
-import { fremdReferenzFelder, KEINE_REFERENZEN, referenzenDerDatei, type FremdReferenzen } from "./fremdrechnung-referenzen.ts";
 import { passtZumKaeufer } from "./passt-zum-kaeufer.ts";
+import { assertForeignNumberingCurrent, raiseCounterForForeignNumber } from "./fremdnummer-kreis.ts";
+import { postForeignInvoice, createTakenOverInvoice } from "./rechnung-uebernehmen.ts";
+import { outgoingTaxDetailsSchema } from "./tax-details.ts";
+import { fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsystem.ts";
+import { minderungVorschlag, type MinderungVorschlag } from "./fremdminderung-vorschlag.ts";
+import type { StartInHaben } from "./fremdkorrektur-vor-start.ts";
+import { foreignInvoiceAngabenSchema, mitAngaben, type FremderKunde } from "./fremdrechnung-angaben.ts";
+import { fremdReferenzFelder, KEINE_REFERENZEN, referenzenDerDatei, type FremdReferenzen } from "./fremdrechnung-referenzen.ts";
+import { groupByRate, RATES, rebuild } from "./fremdrechnung-steuer.ts";
+import { xmlMismatch } from "./fremdrechnung-xml.ts";
 
 /*
  * Ausgangsrechnung aus einem Fremdsystem übernehmen (#660): Die Rechnung ist dort geschrieben und verschickt worden und
@@ -48,14 +48,20 @@ import { passtZumKaeufer } from "./passt-zum-kaeufer.ts";
  * https://www.gesetze-im-internet.de/ustg_1980/__13.html, https://www.gesetze-im-internet.de/ustg_1980/__14b.html
  */
 
-/** Nur Rechnungen: Gutschriften sind in Haben keine Rechnung, negative Beträge also ausgeschlossen */
+/** Nur positive Beträge: Eine erhaltene Gutschrift trägt ihren Betrag positiv, negativ wäre ein Storno */
 const cents = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+
+/** Belegart: Gutschrift ist die vom Kunden ausgestellte Ausgangsrechnung (#2584), gebucht wird sie wie eine Rechnung */
+export const FOREIGN_ARTS = ["rechnung", "gutschrift"] as const;
+export type ForeignArt = (typeof FOREIGN_ARTS)[number];
 
 export const foreignInvoiceSchema = z.object({
   /** Nummer aus dem Fremdsystem; sie bleibt unverändert */
   number: fremdNummerSchema,
   issueDate: z.iso.date(),
-  dueDate: z.iso.date(),
+  /** Fälligkeit; eine Gutschrift nennt oft keine („Der Betrag wird überwiesen“), dann gilt der Tag der Gutschrift */
+  dueDate: z.iso.date().optional(),
+  art: z.enum(FOREIGN_ARTS).default("rechnung"),
   serviceFrom: z.iso.date().nullable().default(null),
   serviceTo: z.iso.date().nullable().default(null),
   contactId: z.uuid(),
@@ -77,32 +83,7 @@ export const foreignInvoiceSchema = z.object({
 
 export type ForeignInvoiceInput = z.input<typeof foreignInvoiceSchema>;
 
-const RATES = new Set([0, 700, 1900]);
-
-/** Zeilen mit demselben Satz zählen als einer: Eine E-Rechnung kann zwei 0-%-Kategorien (etwa E und Z) nennen, gebucht wird je Satz */
-function groupByRate(taxes: { rate: number; net: number; tax: number }[]): { rate: number; net: number; tax: number }[] {
-  const sums = new Map<number, { rate: number; net: number; tax: number }>();
-  for (const t of taxes) {
-    const sum = sums.get(t.rate) ?? { rate: t.rate, net: 0, tax: 0 };
-    sums.set(t.rate, { rate: t.rate, net: sum.net + t.net, tax: sum.tax + t.tax });
-  }
-  return [...sums.values()];
-}
-
-/** Je Steuersatz, nicht nur in der Summe: +1 Cent bei 19 % und −1 Cent bei 7 % verschöbe sonst die Kennzahlen der Voranmeldung */
-function rebuild(taxes: { rate: number; net: number; tax: number }[], number: string) {
-  const result = rebuildInvoiceLines(
-    taxes,
-    (rate, mehrere) => `Rechnung ${number}${mehrere ? ` (${rate / 100} %)` : ""}`,
-    (totals) => taxes.every((t) => totals.taxes.some((x) => x.rate === t.rate && x.base === t.net && x.tax === t.tax)) && totals.taxes.length === taxes.length,
-  );
-  if (result.ok) return result;
-  throw new InvoiceError(
-    `Die Steuer lässt sich nicht centgenau nachbilden (Rechnung ${formatEuro(taxes.reduce((n, t) => n + t.tax, 0))}, Haben ${formatEuro(result.netTax)}). Netto und Steuer je Satz bitte wie auf der Rechnung eintragen.`,
-  );
-}
-
-type AdoptInput = z.output<typeof foreignInvoiceSchema>;
+export type AdoptInput = z.output<typeof foreignInvoiceSchema>;
 
 /** Was gegen die Übernahme spricht: Firmendaten, Versteuerung, Steuerbehandlung, Umsatzgrenze */
 async function assertAdoptable(
@@ -120,6 +101,7 @@ async function assertAdoptable(
       input.taxTreatment,
       input.taxDetails,
       company.kleinunternehmer,
+      land.inland,
       await kleinunternehmerAmLeistungstag(
         company,
         input.taxTreatment,
@@ -127,15 +109,20 @@ async function assertAdoptable(
         tx,
       ),
     ),
-    ...treatmentIssues(input.taxTreatment, {
-      rates: totals.taxes.map((t) => t.rate),
-      sellerUstId: company.ustId,
-      buyerUstId: contact.ustId,
-      buyerCountry: contact.land,
-      buyerPostalCode: contact.plz,
-      foreignPlace: input.taxDetails?.foreignPlace,
-      exemptionReason: input.exemptionReason,
-    }),
+    ...treatmentIssues(
+      input.taxTreatment,
+      {
+        rates: totals.taxes.map((t) => t.rate),
+        sellerUstId: company.ustId,
+        buyerUstId: contact.ustId,
+        buyerCountry: contact.land,
+        buyerPostalCode: contact.plz,
+        buyerVatTerritory: contact.vatTerritory,
+        foreignPlace: input.taxDetails?.foreignPlace,
+        exemptionReason: input.exemptionReason,
+      },
+      land.inland,
+    ),
   ];
   if (issues.length > 0) throw new InvoiceError(`Noch nicht bereit: ${issues.join(", ")}.`);
   await pruefeUmsatzgrenze(
@@ -163,8 +150,12 @@ export async function adoptForeignInvoice(
 ): Promise<{ id: string }> {
   const input = foreignInvoiceSchema.parse(raw);
   if (!looksLikePdf(pdf)) throw new InvoiceError("Das Original muss ein PDF sein.");
-  if (input.dueDate < input.issueDate) throw new InvoiceError("Das Fälligkeitsdatum liegt vor dem Rechnungsdatum.");
-  if (Date.parse(input.dueDate) - Date.parse(input.issueDate) > 365 * 86_400_000) throw new InvoiceError("Das Zahlungsziel darf höchstens 365 Tage betragen.");
+  // Eine Gutschrift nennt oft keine Fälligkeit („Der Betrag wird überwiesen“); sie ist mit ihrem Datum fällig, die Zahlung
+  // findet der Bankabgleich über Betrag, Kunde und Verwendungszweck
+  const dueDate = input.dueDate ?? (input.art === "gutschrift" ? input.issueDate : null);
+  if (!dueDate) throw new InvoiceError("Das Fälligkeitsdatum fehlt.");
+  if (dueDate < input.issueDate) throw new InvoiceError("Das Fälligkeitsdatum liegt vor dem Rechnungsdatum.");
+  if (Date.parse(dueDate) - Date.parse(input.issueDate) > 365 * 86_400_000) throw new InvoiceError("Das Zahlungsziel darf höchstens 365 Tage betragen.");
   if (input.taxes.some((t) => !RATES.has(t.rate))) throw new InvoiceError("Haben kennt für Rechnungen nur die Steuersätze 0 %, 7 % und 19 %.");
   if (input.serviceFrom && input.serviceTo && input.serviceFrom > input.serviceTo) throw new InvoiceError("Der Leistungszeitraum endet vor seinem Beginn.");
   if (new Set(input.taxes.map((t) => t.rate)).size !== input.taxes.length)
@@ -174,7 +165,7 @@ export async function adoptForeignInvoice(
   if (totals.gross <= 0) throw new InvoiceError("Der Gesamtbetrag muss größer als 0 sein.");
 
   try {
-    return await withActor(actor, async (tx) => {
+    return await postForeignInvoice(actor, pdf, async (tx) => {
       const company = await openBooks(tx);
       const [contact] = await tx.select().from(schema.contacts).where(eq(schema.contacts.id, input.contactId));
       if (!contact) throw new InvoiceError("Der Kunde fehlt.");
@@ -187,21 +178,24 @@ export async function adoptForeignInvoice(
         contact,
         number: input.number,
         issueDate: input.issueDate,
-        dueDate: input.dueDate,
-        paymentTermDays: Math.round((Date.parse(input.dueDate) - Date.parse(input.issueDate)) / 86_400_000),
+        dueDate,
+        paymentTermDays: Math.round((Date.parse(dueDate) - Date.parse(input.issueDate)) / 86_400_000),
         serviceFrom: input.serviceFrom,
         serviceTo: input.serviceTo,
         serviceDate: leistungsdatum({ belegdatum: input.issueDate, leistungVon: input.serviceFrom, leistungBis: input.serviceTo }),
         taxTreatment: input.taxTreatment,
         exemptionReason: input.exemptionReason,
         taxDetails: input.taxDetails,
-        note: "Aus dem Fremdsystem übernommen; das PDF ist das Original.",
+        note:
+          input.art === "gutschrift"
+            ? "Gutschrift des Kunden, aus dem Fremdsystem übernommen; das PDF ist das Original."
+            : "Aus dem Fremdsystem übernommen; das PDF ist das Original.",
         priceMode,
         totals,
         lines,
         pdf,
         xml,
-        origin: { externalSource: FREMDSYSTEM, externalId: input.number },
+        origin: { externalSource: schema.FREMDSYSTEM, externalId: input.number },
         referenzen: {
           buyerOrderReference: input.buyerOrderReference,
           sellerOrderReference: input.sellerOrderReference,
@@ -213,7 +207,7 @@ export async function adoptForeignInvoice(
 
       await post(tx, company, {
         date: await invoiceVatDate(invoice, tx),
-        description: `Rechnung ${input.number} aus dem Fremdsystem · ${contact.name}`,
+        description: `${input.art === "gutschrift" ? "Gutschrift" : "Rechnung"} ${input.number} aus dem Fremdsystem · ${contact.name}`,
         sourceType: "invoice",
         sourceId: id,
         lines: invoicePosting(
@@ -247,6 +241,8 @@ export interface ForeignInvoiceProposal extends FremdReferenzen {
   number: string;
   issueDate: string;
   dueDate: string;
+  /** Gutschrift im Gutschriftverfahren (Typ 389): Der Kunde hat sie ausgestellt, für uns ist sie die Ausgangsrechnung */
+  art: ForeignArt;
   serviceFrom: string | null;
   serviceTo: string | null;
   taxTreatment: TaxTreatment;
@@ -256,13 +252,19 @@ export interface ForeignInvoiceProposal extends FremdReferenzen {
   /** Kunde in Haben, wenn USt-IdNr. oder Name der Rechnung zu genau einem Kontakt passen */
   contactId: string | null;
   buyerName: string | null;
+  /** Anschrift des Kunden aus der Datei oder den Angaben, für den Dialog „Neuen Kunden anlegen“; null ohne Angabe */
+  buyerContact: FremderKunde | null;
   /** Hinweise zum Prüfen, etwa dass der Verkäufer nicht die eigene Firma ist */
   warnings: string[];
   /**
    * Storno einer übernommenen Rechnung (#1900): die Rechnung, auf die sich die Gutschrift mit BT-25 bezieht, und was schon
    * beim Einlesen gegen die Übernahme spricht (`problem`)
    */
-  cancels: Awaited<ReturnType<typeof cancellationProposal>>;
+  cancels: MinderungVorschlag["cancels"];
+  /** Korrektur einer übernommenen Rechnung (#3108): die Rechnung, die die Datei teilweise mindert, ihr Stand vorher und danach */
+  korrigiert: MinderungVorschlag["korrigiert"];
+  /** Storno oder Korrektur zu einer Rechnung vor dem Start in Haben (#2911), wenn es kein übernommenes Original gibt */
+  vorStart: MinderungVorschlag["vorStart"];
 }
 
 /**
@@ -272,8 +274,9 @@ export interface ForeignInvoiceProposal extends FremdReferenzen {
 export async function foreignInvoiceProposal(
   file: { bytes: Uint8Array; filename: string; mimeType: string },
   angaben: Record<string, unknown> | null = null,
+  startInHaben?: StartInHaben,
 ): Promise<ForeignInvoiceProposal> {
-  return proposalOfRead(await readForeignFile(file), angaben);
+  return proposalOfRead(await readForeignFile(file), angaben, startInHaben);
 }
 
 /** Die E-Rechnung in der Datei: null ohne, „unlesbar“, wenn sie sich nicht lesen lässt */
@@ -283,18 +286,21 @@ export const readForeignFile = (file: { bytes: Uint8Array; filename: string; mim
   readEInvoice(file).catch(() => "unlesbar" as const);
 
 /** Wie foreignInvoiceProposal, mit der schon gelesenen E-Rechnung */
-export async function proposalOfRead(read: ForeignRead, angaben: Record<string, unknown> | null): Promise<ForeignInvoiceProposal> {
-  const parsed = angaben ? foreignInvoiceAngabenSchema.safeParse(angaben) : null;
-  const ohneFaelligkeit = read !== null && read !== "unlesbar" && !read.invoice.dueDate;
-  return mitAngaben(await proposalOfFile(read), parsed?.success ? parsed.data : null, { ohneFaelligkeit });
+export async function proposalOfRead(read: ForeignRead, angaben: Record<string, unknown> | null, startInHaben?: StartInHaben): Promise<ForeignInvoiceProposal> {
+  const gueltig = (angaben && foreignInvoiceAngabenSchema.safeParse(angaben).data) || null;
+  const invoice = read && read !== "unlesbar" ? read.invoice : null;
+  const datei = await proposalOfFile(read, startInHaben);
+  const taxTreatment = invoice ? await behandlungNachAngaben(invoice, datei, gueltig) : datei.taxTreatment;
+  return mitAngaben({ ...datei, taxTreatment }, gueltig, { ohneFaelligkeit: invoice !== null && !invoice.dueDate });
 }
 
-async function proposalOfFile(read: ForeignRead): Promise<ForeignInvoiceProposal> {
+async function proposalOfFile(read: ForeignRead, startInHaben?: StartInHaben): Promise<ForeignInvoiceProposal> {
   const empty: ForeignInvoiceProposal = {
     from: null,
     number: "",
     issueDate: "",
     dueDate: "",
+    art: "rechnung",
     serviceFrom: null,
     serviceTo: null,
     taxTreatment: "regulaer",
@@ -302,25 +308,25 @@ async function proposalOfFile(read: ForeignRead): Promise<ForeignInvoiceProposal
     assetDisposal: false,
     contactId: null,
     buyerName: null,
+    buyerContact: null,
     warnings: [],
     cancels: null,
+    korrigiert: null,
+    vorStart: null,
     ...KEINE_REFERENZEN,
   };
   if (read === "unlesbar") return { ...empty, warnings: ["Die E-Rechnung in der Datei lässt sich nicht lesen; die Angaben bitte von Hand eintragen."] };
   if (!read) return { ...empty, warnings: ["Die Datei enthält keine E-Rechnung; die Angaben bitte von Hand eintragen."] };
   const { invoice, source } = read;
   const warnings: string[] = [];
+  // Typcode 389: Der Kunde hat die Gutschrift ausgestellt (§ 14 Abs. 2 Satz 5 UStG); sie wird wie eine Rechnung gebucht
+  const art: ForeignArt = invoice.typeCode === SELF_BILLED_INVOICE ? "gutschrift" : "rechnung";
   const company = await loadCompany();
   const sellerUst = invoice.seller.vatId?.replace(/\s/g, "").toUpperCase();
   if (sellerUst && company.ustId && sellerUst !== company.ustId.replace(/\s/g, "").toUpperCase())
     warnings.push(`Die Rechnung nennt die USt-IdNr. ${sellerUst}, in den Firmendaten steht eine andere. Ist es wirklich deine Rechnung?`);
-  const cancelled = isCancellation(invoice) ? await cancellationProposal(invoice) : null;
-  if (isCancellation(invoice) && !cancelled)
-    warnings.push(
-      invoice.precedingInvoices?.length
-        ? `Das ist eine Gutschrift zu ${invoice.precedingInvoices.map((ref) => ref.number).join(", ")}; eine solche Rechnung aus dem Fremdsystem gibt es in Haben nicht.`
-        : "Das ist eine Gutschrift ohne Bezug auf eine Rechnung (BT-25); Haben übernimmt hier nur Rechnungen und Stornos übernommener Rechnungen.",
-    );
+  const minderung = await minderungVorschlag(invoice, company, startInHaben);
+  if (minderung.warning) warnings.push(minderung.warning);
   if (invoice.currency !== "EUR") warnings.push(`Die Rechnung lautet auf ${invoice.currency}; Haben übernimmt hier nur Rechnungen in Euro.`);
   if (invoice.typeCode === PREPAYMENT) warnings.push(PREPAYMENT_TEXT);
   const taxes = groupByRate(invoice.taxes.map((t) => ({ rate: t.rate, net: t.base, tax: t.tax })));
@@ -336,7 +342,8 @@ async function proposalOfFile(read: ForeignRead): Promise<ForeignInvoiceProposal
     from: source,
     number: invoice.number,
     issueDate: invoice.issueDate,
-    dueDate: invoice.dueDate ?? addDays(invoice.issueDate, 14),
+    dueDate: invoice.dueDate ?? (art === "gutschrift" ? invoice.issueDate : addDays(invoice.issueDate, 14)),
+    art,
     serviceFrom: invoice.serviceFrom ?? null,
     serviceTo: invoice.serviceTo ?? null,
     taxTreatment: await proposedTreatment(invoice, company.kleinunternehmer),
@@ -344,8 +351,13 @@ async function proposalOfFile(read: ForeignRead): Promise<ForeignInvoiceProposal
     assetDisposal: false,
     contactId: matches.length === 1 ? matches[0]!.id : null,
     buyerName,
+    // Aus der E-Rechnung nur Name und USt-IdNr. des Käufers (BT-44, BT-48); die Anschrift nennt sie nicht
+    buyerContact:
+      buyerName || invoice.buyer?.vatId ? { ...(buyerName ? { name: buyerName } : {}), ...(invoice.buyer?.vatId ? { ustId: invoice.buyer.vatId } : {}) } : null,
     warnings,
-    cancels: cancelled,
+    cancels: minderung.cancels,
+    korrigiert: minderung.korrigiert,
+    vorStart: minderung.vorStart,
     ...referenzenDerDatei(invoice),
   };
 }
@@ -369,19 +381,4 @@ export async function adoptForeignInvoiceFile(
     if (problem) throw new InvoiceError(`Die E-Rechnung in der Datei passt nicht zu den Angaben: ${problem}. Das Original wird so nicht übernommen.`);
   }
   return adoptForeignInvoice(actor, raw, file.bytes, umsatzStand, read?.xml ?? null, danach);
-}
-
-/** Was an der eingebetteten E-Rechnung von den bestätigten Angaben abweicht, oder null; das XML wird mit der Rechnung archiviert und weitergegeben */
-function xmlMismatch(invoice: IncomingInvoice, input: AdoptInput): string | null {
-  if (invoice.number !== input.number) return `Nummer ${invoice.number} statt ${input.number}`;
-  if (invoice.issueDate !== input.issueDate) return `Rechnungsdatum ${invoice.issueDate} statt ${input.issueDate}`;
-  if (invoice.taxes.some((tax) => tax.category === "O") && invoice.taxes.some((tax) => tax.category !== "O"))
-    return "Kategorie O darf nach EN 16931 nicht mit anderen Steuerkategorien kombiniert werden (BR-O-11 bis BR-O-14); lass dir dafür eine eigene Rechnung ausstellen";
-  const given = groupByRate(input.taxes);
-  const same = (x: { rate: number; net: number; tax: number }) => given.some((t) => t.rate === x.rate && t.net === x.net && t.tax === x.tax);
-  const xmlTaxes = groupByRate(invoice.taxes.map((t) => ({ rate: t.rate, net: t.base, tax: t.tax })));
-  if (xmlTaxes.length !== given.length || !xmlTaxes.every(same)) return "Netto oder Steuer je Steuersatz weichen ab";
-  const category = invoice.taxes.map((t) => t.category).find((c) => !TREATMENTS_OF_CATEGORY[c]?.includes(input.taxTreatment));
-  if (category !== undefined) return `Steuerkategorie ${category} statt ${TAX_TREATMENTS[input.taxTreatment].kurz}`;
-  return null;
 }

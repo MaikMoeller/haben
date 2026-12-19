@@ -1,4 +1,4 @@
-import { LINE_DETAIL_MAX, type UnitLabel } from "@haben/core";
+import { deliveredPeriod, type Delivery, LINE_DETAIL_MAX, type UnitLabel } from "@haben/core";
 import { texts } from "@haben/dokumente";
 import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
@@ -7,12 +7,13 @@ import { contactPersonProblem, loadCompany, standardTexte } from "../stammdaten/
 import { uebernommeneBankverbindung } from "./beleg-bankverbindung.ts";
 import { mitVorlage } from "./beleg-platzhalter.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
-import { orderState, withDetail } from "./delivery-notes.ts";
+import { deliveriesOfConfirmation, orderState, withDetail } from "./delivery-notes.ts";
 import type { DraftInput } from "./draft-schema.ts";
 import type { ExternalReference } from "./external-reference.ts";
 import { insertDraft } from "./invoice-drafts.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import type { Invoice } from "./invoices.ts";
+import { firstCreated, firstIssueDate } from "./predecessors.ts";
 import { confirmationInvoiceOfQuote, lockQuotes } from "./quote-billing.ts";
 import { LineDetailError } from "./quote-line-details.ts";
 import { defaultSkonto } from "./skonto.ts";
@@ -43,28 +44,39 @@ export async function invoicesOfConfirmation(confirmationId: string, quoteId: st
     .orderBy(inv.issueDate, inv.createdAt);
 }
 
-/** Berechnete Menge je Position: auf festgeschriebenen Rechnungen und in Entwürfen getrennt */
+/** Berechnete Menge je Position: auf festgeschriebenen Rechnungen und in Entwürfen getrennt, in `perInvoice` je Rechnung mit ihrer Leistung */
 export async function invoicedByPosition(q: Db | Tx, confirmationId: string) {
   const l = schema.invoiceLines;
   const inv = schema.invoices;
   const rows = await q
-    .select({ position: l.confirmationPosition, status: inv.status, quantity: sql<string>`sum(${l.quantity})` })
+    .select({
+      position: sql<number>`${l.confirmationPosition}`,
+      status: inv.status,
+      quantity: sql<string>`sum(${l.quantity})`,
+      from: sql<string>`coalesce(${inv.serviceFrom}, ${inv.serviceTo}, ${firstIssueDate(sql`${inv.id}`)})`,
+      to: sql<string>`coalesce(${inv.serviceTo}, ${inv.serviceFrom}, ${firstIssueDate(sql`${inv.id}`)})`,
+      createdAt: firstCreated(sql`${inv.id}`),
+    })
     .from(l)
     .innerJoin(inv, eq(inv.id, l.invoiceId))
     .where(
       and(eq(inv.orderConfirmationId, confirmationId), eq(inv.kind, "rechnung"), isNotNull(l.confirmationPosition), sql`${inv.id} not in (${cancelledIds})`),
     )
-    .groupBy(l.confirmationPosition, inv.status);
+    .groupBy(l.confirmationPosition, inv.id);
+  const perInvoice = rows.map(({ status: _, quantity, ...row }) => ({ ...row, quantity: Number(quantity) }));
   const final = new Map<number, number>();
   const drafts = new Map<number, number>();
-  for (const row of rows) (row.status === "draft" ? drafts : final).set(row.position!, Number(row.quantity));
-  return { final, drafts };
+  for (const { position, status, quantity } of rows) {
+    const sums = status === "draft" ? drafts : final;
+    sums.set(position, (sums.get(position) ?? 0) + Number(quantity));
+  }
+  return { final, drafts, perInvoice };
 }
 
 export interface ConfirmationInvoiceOptions {
   /** Menge je Position der Bestätigung; fehlt = je Position, was noch nicht berechnet ist (auch nicht in Entwürfen) */
   quantities?: { position: number; quantity: number }[];
-  /** Ohne quantities: „geliefert“ berechnet nur, was festgeschriebene Lieferscheine geliefert haben */
+  /** Ohne quantities: „geliefert“ berechnet nur, was festgeschriebene Lieferscheine geliefert haben, mit deren Lieferdaten als Leistungszeitraum */
   scope?: "offen" | "geliefert";
   /** Text je Position, in einer neuen Zeile an deren Positionstext angehängt (Seriennummern) */
   lineDetails?: { position: number; detail: string }[];
@@ -75,8 +87,13 @@ export interface ConfirmationInvoiceOptions {
 
 type Order = Awaited<ReturnType<typeof orderState>>["order"];
 
-/** Menge je Position für die neue Rechnung; nur Positionen über 0 */
-function chosenQuantities(order: Order, invoiced: Awaited<ReturnType<typeof invoicedByPosition>>, options: ConfirmationInvoiceOptions) {
+/** Menge je Position für die neue Rechnung; nur Positionen über 0. Mit `deliveries` höchstens, was sie geliefert haben */
+function chosenQuantities(
+  order: Order,
+  invoiced: Awaited<ReturnType<typeof invoicedByPosition>>,
+  options: ConfirmationInvoiceOptions,
+  deliveries: Delivery[] | null,
+) {
   if (options.quantities) {
     const known = new Set(order.map((line) => line.position));
     const seen = new Set<number>();
@@ -90,11 +107,26 @@ function chosenQuantities(order: Order, invoiced: Awaited<ReturnType<typeof invo
   }
   return new Map(
     order.flatMap((line) => {
-      const base = options.scope === "geliefert" ? Math.min(line.delivered, line.quantity) : line.quantity;
+      const delivered = deliveries?.filter((d) => d.position === line.position).reduce((sum, d) => sum + d.quantity, 0);
+      const base = Math.min(delivered ?? line.quantity, line.quantity);
       const open = base - (invoiced.final.get(line.position) ?? 0) - (invoiced.drafts.get(line.position) ?? 0);
       return open > 0 ? [[line.position, open] as const] : [];
     }),
   );
+}
+
+/**
+ * Leistungszeitraum der neuen Rechnung: der aus der Bestätigung; „Nur Geliefertes“ nennt die Lieferdaten der Lieferscheine,
+ * die es berechnet, denn die Rechnung braucht den Zeitpunkt der Lieferung (§ 14 Abs. 4 Satz 1 Nr. 6 UStG), nicht den geplanten
+ */
+function servicePeriod(
+  { serviceFrom = null, serviceTo = null }: { serviceFrom?: string | null; serviceTo?: string | null },
+  invoiced: Awaited<ReturnType<typeof invoicedByPosition>>,
+  chosen: Map<number, number>,
+  deliveries: Delivery[] | null,
+) {
+  const period = deliveries && deliveredPeriod(deliveries, invoiced.perInvoice, chosen);
+  return period ? { serviceFrom: period.from, serviceTo: period.to } : { serviceFrom, serviceTo };
 }
 
 /**
@@ -167,7 +199,9 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
     const { confirmation, order } = await orderState(tx, confirmationId);
     const quote = await lockedQuote(tx, confirmation.quoteId, confirmationId);
     const invoiced = await invoicedByPosition(tx, confirmationId);
-    const chosen = chosenQuantities(order, invoiced, options);
+    // Menge und Zeitraum aus denselben Zeilen, sonst passten sie nach einem gleichzeitigen Storno nicht zusammen
+    const deliveries = options.scope === "geliefert" && !options.quantities ? await deliveriesOfConfirmation(tx, confirmationId) : null;
+    const chosen = chosenQuantities(order, invoiced, options, deliveries);
     if (chosen.size === 0) {
       throw new ConfirmationInvoiceError(
         options.scope === "geliefert" ? "Es ist nichts geliefert, das noch nicht berechnet ist." : "Alle Positionen sind schon berechnet.",
@@ -192,8 +226,7 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
       contactPersonId,
       ...(quote ? { bankverbindungId: await uebernommeneBankverbindung(tx, quote) } : {}),
       issueDate: today,
-      serviceFrom: doc.serviceFrom ?? null,
-      serviceTo: doc.serviceTo ?? null,
+      ...servicePeriod(doc, invoiced, chosen, deliveries),
       paymentTermDays: company.paymentTermDays,
       skonto: defaultSkonto(company, contact ?? null, company.paymentTermDays),
       format: contact?.defaultFormat ?? (contact?.leitwegId ? "xrechnung-cii" : company.defaultFormat),
@@ -205,7 +238,7 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
       despatchAdviceReference: "",
       taxTreatment: doc.taxTreatment ?? "regulaer",
       exemptionReason: doc.exemptionReason ?? "",
-      taxDetails: quote?.taxDetails ?? null,
+      taxDetails: quote?.taxDetails ?? doc.taxDetails ?? null,
       priceMode: doc.priceMode ?? "netto",
       groupedNumbering: doc.groupedNumbering ?? false,
       deliveryAddress: options.deliveryAddress === undefined ? (doc.deliveryAddress ?? null) : options.deliveryAddress,

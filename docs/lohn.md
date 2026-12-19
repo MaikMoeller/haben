@@ -9,50 +9,50 @@ description: >-
 
 Unter **Personal › Lohn** legst du Mitarbeiter an, rechnest jeden Monat ab und schreibst die Abrechnung fest. Haben
 
-- rechnet Lohnsteuer, Solidaritätszuschlag, Kirchensteuer und die Beiträge zur Sozialversicherung,
+- rechnet Lohnsteuer, Solidaritätszuschlag, Kirchensteuer und die Abgaben für Minijobs,
 - erzeugt die Entgeltabrechnung als PDF und bucht die Abrechnung ins Journal,
 - führt das Lohnkonto je Mitarbeiter und Jahr,
 - übermittelt die [Lohnsteuer-Anmeldung](#lohnsteuer-anmeldung) über ELSTER und erstellt die [Lohnsteuerbescheinigung](#lohnsteuerbescheinigung).
 
 > [!IMPORTANT]
-> Haben übermittelt nicht an die Sozialversicherung. Beitragsnachweise und Meldungen gibst du selbst im SV-Meldeportal ab; Haben liefert die Werte dafür Feld für Feld. Die [Lohnsteuerbescheinigung](#lohnsteuerbescheinigung) rechnet Haben; übermitteln musst du sie in Mein ELSTER.
+> Haben übermittelt nicht an die Sozialversicherung. Beitragsnachweise und Meldungen für Minijobs gibst du selbst im SV-Meldeportal ab; Haben liefert die Werte dafür Feld für Feld. Die [Lohnsteuerbescheinigung](#lohnsteuerbescheinigung) rechnet Haben; übermitteln musst du sie in Mein ELSTER.
 
 ## Was Haben abrechnet
-
-Haben rechnet nur Fälle, die es sicher kann; alles andere meldet es als „nicht unterstützt“ und rechnet es nicht. Drei Arten der Beschäftigung, in Stufen nach Risiko:
 
 | Stufe | Beschäftigung | Was Haben rechnet |
 | --- | --- | --- |
 | A | Gesellschafter-Geschäftsführer ohne Sozialversicherungspflicht | Lohnsteuer, Soli und Kirchensteuer ohne Renten- und Arbeitslosenversicherung; freiwillig gesetzlich oder privat versichert, ohne Zuschuss des Arbeitgebers |
-| B | Minijob im gewerblichen Bereich mit Pauschsteuer | Pauschalen zur Kranken- und Rentenversicherung, Pauschsteuer 2 %, Umlagen und Insolvenzgeldumlage (trägt alles der Arbeitgeber); vom Lohn ab geht nur der Anteil zur Rentenversicherung, ohne Befreiung 3,6 %. Gerundet wird wie im Minijob-Rechner der Minijob-Zentrale |
-| C | Sozialversicherungspflichtig Beschäftigte mit festem Monatsgehalt, gesetzlich versichert | Lohnsteuer, Soli, Kirchensteuer und alle Beiträge, auch im Übergangsbereich (Midijob). **Entwurf, gegenprüfen:** Festschreiben geht erst, wenn du bestätigst, dass die Abrechnung gegen ein Lohnprogramm oder die Steuerberatung gegengeprüft ist |
+| B | Minijob im gewerblichen Bereich mit Pauschsteuer | Der Arbeitgeber zahlt Pauschalen zur Kranken- und Rentenversicherung, 2 % Pauschsteuer und die Umlagen einschließlich Insolvenzgeldumlage. Ohne Befreiung gehen 3,6 % für die Rentenversicherung vom Lohn ab, bei weniger als 175 € kann der [Mindestbeitrag](https://www.minijob-zentrale.de/DE/die-minijobs/rentenversicherungspflicht/detailseite.html) den Eigenanteil erhöhen. Haben rundet wie der Minijob-Rechner der Minijob-Zentrale. |
+
+**Sozialversicherungspflichtig Beschäftigte** lässt du von einem Lohnbüro oder mit einem systemgeprüften Programm abrechnen. Für bereits angelegte Personen kannst du den Zeitraum unter [Kein Lohn in Haben](#kein-lohn-in-haben) vermerken. Der Vermerk allein bucht keinen Lohn.
+
+Hast du solche Beschäftigten früher in Haben abgerechnet, bleiben ihre Stammdaten, PDFs, Lohnkonten, Steueranmeldungen, Bescheinigungen und Buchungen erhalten. Eine festgeschriebene Abrechnung kannst du noch nachbuchen, wenn die Buchung fehlt. Stornieren kannst du sie nicht mehr. Auch alte Entwürfe bleiben lesbar. Du kannst sie weder neu berechnen noch festschreiben oder löschen. Sie zählen im Jahresabschluss nicht als offene Abrechnungen.
 
 Nicht unterstützt sind:
 
 - sonstige Bezüge (Einmalzahlungen, Abfindungen), Sachbezüge und Dienstwagen, Betriebsrente,
 - Kurzarbeit, Pfändungen, Teilmonate (Eintritt oder Austritt im Monat), Mehrfachbeschäftigung,
 - Steuerklasse VI, das Faktorverfahren, Freibeträge aus den ELStAM,
-- privat versicherte Beschäftigte und ein Zuschuss zur privaten Krankenversicherung des Geschäftsführers,
-- Minijobs mit Lohnsteuer nach den ELStAM und im Privathaushalt,
-- die Pflegeversicherung in Sachsen im Übergangsbereich.
+- ein Zuschuss zur privaten Krankenversicherung des Geschäftsführers,
+- Minijobs mit Lohnsteuer nach den ELStAM und im Privathaushalt.
 
 Kirchensteuer rechnet Haben für die Merkmale ev, rk, lt, rf und ak, mit 8 % in Baden-Württemberg und Bayern, sonst 9 %; maßgeblich ist das Bundesland in den [Firmendaten](einrichtung.md#firmendaten).
 
-Gerechnet wird mit den Werten eines Jahres: dem Programmablaufplan des BMF für die Lohnsteuer und den Rechengrößen und Beitragssätzen der Sozialversicherung. Fehlen sie für ein Jahr, rechnet Haben nicht, auch nicht mit denen des Vorjahres („nicht hinterlegt“, siehe [Entwicklung](entwicklung.md#jahreswerte)).
+Gerechnet wird mit den Werten eines Jahres: dem Programmablaufplan des BMF für die Lohnsteuer und den Sätzen und Grenzen für Minijobs. Fehlen sie für ein Jahr, rechnet Haben nicht, auch nicht mit denen des Vorjahres („nicht hinterlegt“, siehe [Entwicklung](entwicklung.md#jahreswerte)).
 
 ## Mitarbeiter anlegen
 
 **Mitarbeiter anlegen** fragt ab, was Abrechnung, Entgeltbescheinigung und Lohnkonto brauchen:
 
 - **Person:** Name, Anschrift, Geburtsdatum, IBAN für die Auszahlung.
-- **Beschäftigung:** Art (Stufe A, B oder C), Monatsgehalt brutto, Eintritt und Austritt.
+- **Beschäftigung:** Art (Stufe A oder B), Monatsgehalt brutto, Eintritt und Austritt.
     - Den Gesellschafter-Geschäftsführer gibt es nur in GmbH und UG; im Einzelunternehmen ist der Lohn des Inhabers eine Entnahme. Ein Gesellschafter-Geschäftsführer aus der Zeit vor der Wahl der Rechtsform bleibt änderbar, etwa für den Austritt, gebucht wird er nicht.
     - Beim Gesellschafter-Geschäftsführer zusätzlich der Stand der Statusfeststellung (§ 7a SGB IV): Solange sie keine Versicherungsfreiheit ergeben hat, steht ein Hinweis an der Abrechnung; hat sie Versicherungspflicht ergeben, rechnet Haben ihn nicht mehr ohne Sozialversicherung.
 - **Lohnsteuerabzugsmerkmale (ELStAM):** Steuer-ID, Steuerklasse, Kinderfreibeträge und Kirchensteuermerkmal. Den Abruf über ELSTER gibt es noch nicht; du überträgst die Merkmale aus dem ELSTER-Portal (Arbeitgeber › ELStAM).
-- **Kranken- und Pflegeversicherung:** gesetzlich mit dem Zusatzbeitrag der Kasse oder privat mit dem Monatsbeitrag zur Basisabsicherung; Zuschlag für Kinderlose und Kinder unter 25 für die Pflegeversicherung. Bei Beschäftigten (Stufe C) Krankenkasse mit Betriebsnummer und die Umlagesätze U1 und U2 der Kasse.
-- **Meldedaten der Sozialversicherung** (Stufen B und C): Versicherungsnummer, Personengruppe, Beitragsgruppenschlüssel und Tätigkeitsschlüssel. Haben rechnet nicht mit ihnen, druckt sie aber auf die Entgeltbescheinigung. Im Minijob zusätzlich Pauschsteuer, Befreiung von der Rentenversicherung und die Teilnahme am U1-Verfahren; die Sätze sind die der Minijob-Zentrale.
+- **Kranken- und Pflegeversicherung** für die Lohnsteuer des Geschäftsführers. Trag bei gesetzlicher Versicherung den Zusatzbeitrag der Kasse ein, bei privater Versicherung den Monatsbeitrag zur Basisabsicherung. Für die Pflegeversicherung zählen der Zuschlag für Kinderlose und die Kinder unter 25.
+- **Meldedaten der Sozialversicherung** (Stufe B): Versicherungsnummer, Personengruppe und Beitragsgruppenschlüssel stehen auf der Entgeltbescheinigung. Für das SV-Meldeportal brauchst du zusätzlich den Tätigkeitsschlüssel. Im Minijob zusätzlich Pauschsteuer, Befreiung von der Rentenversicherung und die Teilnahme am U1-Verfahren; die Sätze sind die der Minijob-Zentrale.
 
-Personalnummern vergibt Haben fortlaufend. Stammdaten lassen sich jederzeit ändern; eine Abrechnung hält den Stand fest, mit dem sie gerechnet ist.
+Personalnummern vergibt Haben fortlaufend. Die Stammdaten in Stufe A und B lassen sich jederzeit ändern; eine Abrechnung hält den Stand fest, mit dem sie gerechnet ist.
 
 ### Kein Lohn in Haben
 
@@ -61,35 +61,33 @@ Rechnet Haben für eine Person einige Monate nicht ab, vermerkst du das auf ihre
 - **Extern abgerechnet** gilt etwa nach dem Wechsel zur Kanzlei.
 - **Ruhend, ohne Lohn** gilt für Elternzeit oder unbezahlten Urlaub.
 
-Im [Jahresabschluss](gmbh-abschluss.md#jahresabschluss-gmbh-und-ug) der GmbH und UG sperren diese Monate nicht, wenn Haben dort keine gültige Abrechnung hat; stattdessen steht ein Hinweis mit dem Vermerk unter **Offene Punkte**. Ein Entwurf oder eine ungebuchte Abrechnung im Zeitraum sperrt weiter. Eine externe Abrechnung prüft Haben nicht.
+Im [Jahresabschluss](gmbh-abschluss.md#jahresabschluss-gmbh-und-ug) der GmbH und UG sperren diese Monate nicht, wenn Haben dort keine gültige Abrechnung hat; stattdessen steht ein Hinweis mit dem Vermerk unter **Offene Punkte**. Ein bearbeitbarer Entwurf oder eine ungebuchte Abrechnung im Zeitraum sperrt weiter. Eine externe Abrechnung prüft Haben nicht.
 
 ## Monat abrechnen
 
-Schon vor dem Abrechnen steht an jedem Namen, was voraussichtlich brutto und netto herauskommt.
+Schon vor dem Abrechnen steht bei Stufe A und B, was voraussichtlich brutto und netto herauskommt.
 
 1. Monat und Jahr rechts im Kopf wählen (‹ und › blättern nach Monaten).
 2. Den **Zahltag** eintragen.
 3. **Monat abrechnen** klicken.
 
-Für jeden Mitarbeiter, der im ganzen Monat beschäftigt ist und noch keine Abrechnung hat, entsteht ein Entwurf. Ein geänderter Zahltag gilt auch für die Entwürfe, die der Monat schon hat; festgeschriebene Abrechnungen behalten ihren. Wer sich nicht rechnen lässt, bekommt keinen Entwurf; der Grund steht an seinem Namen:
+Für jeden Mitarbeiter der Stufen A und B, der im ganzen Monat beschäftigt ist und noch keine Abrechnung hat, entsteht ein Entwurf. Ein geänderter Zahltag gilt auch für die bearbeitbaren Entwürfe des Monats. Frühere Entwürfe sozialversicherungspflichtig Beschäftigter und festgeschriebene Abrechnungen behalten ihren Zahltag. Wer sich nicht rechnen lässt, bekommt keinen Entwurf; der Grund steht an seinem Namen:
 
 | Grund | Bedeutung |
 | --- | --- |
-| nicht hinterlegt | Für das Jahr fehlen Programmablaufplan oder Werte der Sozialversicherung |
+| nicht hinterlegt | Für das Jahr fehlen Programmablaufplan oder Werte für Minijobs |
 | nicht unterstützt | Ein Fall aus der Liste oben, etwa ein Teilmonat |
 | ungültig | Eine Angabe passt nicht, etwa ein Minijob über 603 € oder ein Monat außerhalb der Beschäftigung |
 
-**Regelmäßiges Entgelt:** Ob eine Beschäftigung im Übergangsbereich liegt, entscheidet das regelmäßige Entgelt (§ 20 Abs. 2 SGB IV), nicht der einzelne Monat. Haben nimmt dafür das Monatsgehalt aus den Stammdaten.
-
-Im Entwurf kannst du für diesen Monat ein anderes Entgelt eintragen und **Neu berechnen**. Liegt es in einem anderen Bereich als das Monatsgehalt (bis 603 €, Übergangsbereich bis 2.000 €, darüber), rechnet Haben nicht, weil die Beiträge dann nach eigenen Regeln bemessen werden (§ 2 Abs. 2 BVV).
+Im Entwurf kannst du für diesen Monat ein anderes Entgelt eintragen und **Neu berechnen**.
 
 ## Prüfen und festschreiben
 
 Der Entwurf zeigt Brutto, Steuern, den Anteil zur Sozialversicherung, Netto, Auszahlung und was der Arbeitgeber zusätzlich trägt. **Entwurf ansehen (PDF)** zeigt die Entgeltabrechnung mit dem Vermerk „Entwurf“ im Kopf und groß und schräg über jeder Seite, wie bei [Rechnungsentwürfen](rechnungen.md#entwurf-als-pdf). Ändern sich danach die Stammdaten, rechnest du den Entwurf neu; ein Entwurf lässt sich nach einer Rückfrage auch löschen.
 
-**Festschreiben** (mit einer Rückfrage im Dialog) setzt das PDF, speichert es mit der Abrechnung und sperrt beides. In Stufe C setzt du vorher den Haken „gegengeprüft“. Haben lehnt das Festschreiben ab,
+**Festschreiben** (mit einer Rückfrage im Dialog) setzt das PDF, speichert es mit der Abrechnung und sperrt beides. Haben lehnt das Festschreiben ab,
 
-- solange für die Entgeltbescheinigung etwas fehlt: Anschrift, Steuer-ID, bei Sozialversicherung Versicherungsnummer, Personengruppe und Beitragsgruppen, bei Beschäftigten in Stufe C dazu die Krankenkasse mit Betriebsnummer als Einzugsstelle;
+- solange Anschrift oder Steuer-ID fehlen, im Minijob zusätzlich Versicherungsnummer, Personengruppe oder Beitragsgruppen,
 - wenn die Stammdaten seit dem Entwurf geändert sind;
 - wenn die Rechnung jetzt ein anderes Ergebnis ergäbe, etwa weil sich das Bundesland in den Firmendaten geändert hat (Kirchensteuersatz, Pflegeversicherung in Sachsen).
 
@@ -101,15 +99,15 @@ Festgeschriebene Abrechnungen sind wie Rechnungen und Buchungen in der Datenbank
 
 ## Storno und Korrektur
 
-Eine festgeschriebene Abrechnung korrigierst du mit **Stornieren**. Haben
+Eine festgeschriebene Abrechnung der Stufe A oder B korrigierst du mit **Stornieren**. Haben
 
 - hält das Storno mit Tag und Grund in einer eigenen, versiegelten Zeile fest und lässt die Abrechnung selbst unverändert,
 - bucht gegen,
-- legt gleich einen neuen Entwurf für denselben Monat mit den aktuellen Stammdaten an. Der neue Entwurf verweist auf die stornierte Abrechnung; gebucht wird er erst, wenn du ihn festschreibst.
+- legt einen neuen Entwurf für denselben Monat an, wenn sich der Lohn mit den aktuellen Stammdaten berechnen lässt. Der neue Entwurf verweist auf die stornierte Abrechnung; gebucht wird er erst, wenn du ihn festschreibst.
 
 ## Buchung
 
-Beim Festschreiben bucht Haben den Aufwand des Monats an die Verbindlichkeiten gegenüber Beschäftigtem, Finanzamt und Krankenkasse bzw. Minijob-Zentrale, auf den letzten Tag des abgerechneten Monats; ein Storno bucht dieselben Zeilen mit getauschten Seiten am selben Tag. Konten und Buchungssätze stehen unter [Buchungssätze](buchhaltung-buchungssaetze.md#lohnabrechnung).
+Beim Festschreiben bucht Haben den Aufwand des Monats an die Verbindlichkeiten gegenüber Beschäftigtem, Finanzamt und Minijob-Zentrale, auf den letzten Tag des abgerechneten Monats; ein Storno bucht dieselben Zeilen mit getauschten Seiten am selben Tag. Konten und Buchungssätze stehen unter [Buchungssätze](buchhaltung-buchungssaetze.md#lohnabrechnung).
 
 **Bezahlen** ordnest du im [Bankabgleich](bank.md#direkt-buchen) mit **Direkt buchen** zu:
 
@@ -205,7 +203,7 @@ Die Lohnsteuer zahlst du mit Soli und Kirchensteuer in einer Summe, den Gesamtbe
 Das PDF ist die Abrechnung in Textform nach § 108 Abs. 1 GewO und als Bescheinigung nach § 108 Abs. 3 Satz 1 GewO gekennzeichnet (§ 1 Abs. 4 EntgBV). Es enthält die Angaben aus § 1 der Entgeltbescheinigungsverordnung:
 
 - Arbeitgeber, Beschäftigter mit Anschrift und Geburtsdatum, Versicherungsnummer, Beginn und im letzten Monat Ende der Beschäftigung, Abrechnungszeitraum mit Steuer- und SV-Tagen;
-- Steuerklasse, Kinderfreibeträge, Kirchensteuermerkmal und Steuer-ID; Beitragsgruppenschlüssel, Einzugsstelle, Kennziffer der Pflegeversicherung, gegebenenfalls Übergangsbereich;
+- Steuerklasse, Kinderfreibeträge, Kirchensteuermerkmal und Steuer-ID; Beitragsgruppenschlüssel, Einzugsstelle, Kennziffer der Pflegeversicherung;
 - jeden Bezug mit Art und Wirkung auf Steuer-, SV- und Gesamtbrutto, die Bruttoentgelte, die gesetzlichen Abzüge, Netto und Auszahlungsbetrag;
 - zur Information, was der Arbeitgeber zusätzlich trägt.
 
@@ -227,36 +225,36 @@ Aufbewahren musst du das Lohnkonto bis zum Ablauf des sechsten Kalenderjahres na
 
 Meldungen und Beitragsnachweise an die Sozialversicherung gehen nur aus systemgeprüften Programmen oder Ausfüllhilfen wie dem [SV-Meldeportal](https://info.sv-meldeportal.de/) der ITSG (§ 95b SGB IV). Haben ist keines davon und übermittelt nichts. Das Portal kennt keinen Datei-Import und verbietet, seine Formulare durch andere Programme zu füllen (Fragen und Antworten 9.7).
 
-**Personal › SV-Meldeportal** zeigt deshalb je Monat jedes Feld zum Abtippen, in der Reihenfolge der Formulare (Benutzerhandbuch, Kap. 4.1 und 4.2), mit Hinweisen und dem, was fehlt.
+**Personal › SV-Meldeportal** zeigt deshalb für Minijobs je Monat jedes Feld zum Abtippen, in der Reihenfolge der Formulare (Benutzerhandbuch, Kap. 4.1 und 4.2), mit Hinweisen und dem, was fehlt.
 
 Den Menüpunkt gibt es erst, wenn unter **Personal › Lohn** ein Mitarbeiter angelegt ist; ausgetretene zählen mit, weil ihre Ab- und Jahresmeldungen noch anstehen können. Vorher verweist die Seite auf Lohn.
 
 > [!TIP]
 > Mit aktiviertem Online-Speicher legst du Firma und Mitarbeiter einmal im Portal an. Der Stammdaten-Assistent übernimmt dann Name, Anschrift und Versicherungsnummer ins Formular, und du tippst je Monat nur die Beträge. Die Betriebsnummer deiner Firma nimmt das Portal aus deinen Firmen-Basisdaten; in Haben steht sie deshalb nicht.
 
+Unter **Weitere Abgaben** findest du im Monat der Abgabe auch frühere Vermerke und ihre Protokolle, etwa zu sozialversicherungspflichtig Beschäftigten. Sie bleiben lesbar, wenn es dazu keine Ausfüllliste mehr gibt.
+
 ### Beitragsnachweis
 
-Für jeden Monat und jede Einzugsstelle ein Beitragsnachweis: die Krankenkasse der Beschäftigten (Formular „Beitragsnachweis (Allgemein, Knappschaft, See)“) oder die Minijob-Zentrale mit der Betriebsnummer 98000006 (Formular „Beitragsnachweis geringfügig Beschäftigte“). Er enthält die Summen aller **festgeschriebenen** Abrechnungen des Monats, die nicht storniert sind:
+Für bereits abgerechnete Monate zählt die Beschäftigungsart der Festschreibung. Ein späterer Wechsel zum Minijob erzeugt für einen früheren Monat mit sozialversicherungspflichtiger Abrechnung weder einen Beitragsnachweis noch eine Minijob-Meldung.
 
-| Beschäftigte (Krankenkasse) | Minijob (Minijob-Zentrale) |
-| --- | --- |
-| 1000 Krankenversicherung, allgemeiner Beitrag | 6000 Pauschalbeiträge zur Krankenversicherung |
-| Zusatzbeitrag zur Krankenversicherung (gesondert, § 271 Abs. 1a SGB V) | 0100 Rentenversicherung, voller Beitrag (ohne Befreiung) |
-| 0100 Rentenversicherung, voller Beitrag | 0500 Pauschalbeiträge zur Rentenversicherung (befreit) |
-| 0010 Arbeitsförderung, voller Beitrag | Umlagen U1 und U2 |
-| 0001 Pflegeversicherung, voller Beitrag, mit Zuschlag für Kinderlose | 0050 Insolvenzgeldumlage |
-| Umlagen U1 und U2, 0050 Insolvenzgeldumlage | Einheitliche Pauschsteuer, mit der Steuernummer der Firma (§ 28f Abs. 3 Satz 4 SGB IV) |
+Der Beitragsnachweis für die Minijob-Zentrale (Betriebsnummer 98000006, Formular „Beitragsnachweis geringfügig Beschäftigte“) summiert die festgeschriebenen, nicht stornierten Minijob-Abrechnungen des Monats.
+
+- 6000 Pauschalbeiträge zur Krankenversicherung
+- 0100 Rentenversicherung, voller Beitrag, oder 0500 Pauschalbeiträge bei Befreiung
+- Umlagen U1 und U2, 0050 Insolvenzgeldumlage
+- Einheitliche Pauschsteuer mit der Steuernummer der Firma (§ 28f Abs. 3 Satz 4 SGB IV)
 
 Dazu die Gesamtsumme, den Zeitraum und die Termine. Hinweise am Nachweis:
 
-- Wer im Monat beschäftigt ist, aber noch keine festgeschriebene Abrechnung hat, fehlt in der Summe.
-- Beitragsgruppen- oder Personengruppenschlüssel in den Stammdaten passen nicht zu dem, womit Haben gerechnet hat (1111 und 101 für Beschäftigte, 6100, 6500, 0100 oder 0500 und 109 im Minijob). Haben ändert die Schlüssel nicht selbst.
+- Wer im Monat einen Minijob hat, aber noch keine festgeschriebene Abrechnung, fehlt in der Summe.
+- Beitragsgruppen- oder Personengruppenschlüssel in den Stammdaten passen nicht zu dem, womit Haben gerechnet hat (6100, 6500, 0100 oder 0500 und 109 im Minijob). Haben ändert die Schlüssel nicht selbst.
 
 **Termine:** Fälligkeit der Beiträge und Frist des Nachweises stehen unter [Fristen](fristen.md#welche-fristen). Den Sitz der Kasse kennt Haben nicht und nimmt die Feiertage aller Länder; der Termin ist so nie zu spät, in manchen Monaten einen Tag früher als bei der Kasse.
 
 ### Meldungen
 
-Für jeden Beschäftigten und jeden Minijob die DEÜV-Meldungen, im Monat ihres Anlasses:
+Die Liste zeigt für jeden Minijob die DEÜV-Meldungen im Monat ihres Anlasses.
 
 | Meldung | Meldegrund | Frist (der frühere Termin) |
 | --- | --- | --- |
@@ -265,9 +263,10 @@ Für jeden Beschäftigten und jeden Minijob die DEÜV-Meldungen, im Monat ihres 
 | Jahresmeldung | 50 | erster Zahltag im neuen Jahr, spätestens 15. Februar (§ 10 DEÜV); entfällt bei Abmeldung zum 31. Dezember |
 | Sofortmeldung | 20 | spätestens bei Aufnahme der Beschäftigung, nur in den Branchen nach § 28a Abs. 4 SGB IV (Bau, Gastronomie, Transport, Gebäudereinigung, Friseure und weitere); Haben kennt die Branche nicht und führt keine Frist |
 
-- **Jede Meldung** zeigt Einzugsstelle, Versicherungsnummer, Name, Anschrift, Zeitraum, Personengruppe, Beitragsgruppe und Tätigkeitsschlüssel aus den Stammdaten.
-- **Ab- und Jahresmeldung** zeigen das in der Rentenversicherung beitragspflichtige Entgelt des Kalenderjahres in vollen Euro (§ 5 Abs. 4 DEÜV), im Übergangsbereich die reduzierte Einnahme mit Kennzeichen und das tatsächliche Entgelt für die Rentenberechnung; im Minijob die Steuer-ID, die Steuernummer der Firma und die Art der Besteuerung. Fehlt eine Abrechnung im Zeitraum, bleibt das Entgelt leer.
-- **Was Haben nicht kennt,** etwa die Staatsangehörigkeit oder das Statuskennzeichen, steht als leeres Feld mit Hinweis da.
+- **An-, Ab- und Jahresmeldung** zeigen Einzugsstelle, Versicherungsnummer, Name, Anschrift, Zeitraum, Personengruppe, Beitragsgruppe und Tätigkeitsschlüssel aus den Stammdaten.
+- **Ab- und Jahresmeldung** zeigen das in der Rentenversicherung beitragspflichtige Entgelt des Kalenderjahres in vollen Euro (§ 5 Abs. 4 DEÜV), die Steuer-ID, die Steuernummer der Firma und die Art der Besteuerung. Das Entgelt bleibt leer, wenn eine Abrechnung fehlt oder der Lohn in einem Monat unter der Mindestbemessungsgrundlage für die Rentenversicherung lag und Haben deshalb mit dem Mindestbeitrag gerechnet hat.
+- Enthält der Meldezeitraum eine Festschreibung für eine andere Beschäftigungsart, lässt Haben den Beginn und das Entgelt offen. Kläre beides mit der Minijob-Zentrale.
+- Bei der **Anmeldung** wählst du die Staatsangehörigkeit im Portal.
 
 Den Gesellschafter-Geschäftsführer ohne Sozialversicherungspflicht meldet Haben nicht.
 
@@ -294,18 +293,18 @@ Nach dem Abschluss des Lohnkontos, am Ende des Jahres oder mit dem Austritt, üb
 | 1 | Bescheinigungszeitraum | Eintritt bzw. 1. Januar bis Austritt bzw. 31. Dezember |
 | 3 | Bruttoarbeitslohn | steuerpflichtiger Arbeitslohn |
 | 4 bis 6 | Lohnsteuer, Soli, Kirchensteuer des Arbeitnehmers | einbehaltene Beträge |
-| 22a, 23a | Arbeitgeber- und Arbeitnehmeranteil zur Rentenversicherung | Anteile laut Abrechnung |
-| 25 bis 27 | Arbeitnehmerbeiträge zur Kranken- (mit Zusatzbeitrag), Pflege- und Arbeitslosenversicherung | Anteile laut Abrechnung |
+| 22a, 23a | Arbeitgeber- und Arbeitnehmeranteil zur Rentenversicherung | Anteile aus früheren Abrechnungen |
+| 25 bis 27 | Arbeitnehmerbeiträge zur Kranken- (mit Zusatzbeitrag), Pflege- und Arbeitslosenversicherung | Anteile aus früheren Abrechnungen |
 | links | Steuerklasse, Kinderfreibeträge, Kirchensteuermerkmal des letzten Monats; private Basiskranken- und Pflege-Pflichtversicherung des Geschäftsführers als Monatsbeitrag | Stand der letzten Abrechnung, Änderungen im Jahr mit Datum |
 
 Der Gesellschafter-Geschäftsführer ohne Sozialversicherung hat keine Beiträge in den Zeilen 22 bis 27: Seine Kranken- und Pflegeversicherung zahlt er selbst, einen Zuschuss rechnet Haben nicht. Die Identifikation läuft über die Steuer-ID; die eTIN gibt es seit 2023 nicht mehr (§ 41b Abs. 2 EStG). Als Personalnummer steht die Personalnummer aus Haben auf der Bescheinigung.
 
-**Wann sie fertig ist:** Für jeden Monat der Beschäftigung im Jahr braucht es eine festgeschriebene Abrechnung, Entwürfe dürfen keine mehr offen sein, und das Lohnkonto muss abgeschlossen sein: nach dem 31. Dezember oder nach dem Austritt. Bis dahin steht der Grund an der Karte des Mitarbeiters.
+**Wann sie fertig ist:** Für jeden Monat der Beschäftigung im Jahr braucht es eine festgeschriebene Abrechnung, bearbeitbare Entwürfe dürfen keine mehr offen sein, und das Lohnkonto muss abgeschlossen sein: nach dem 31. Dezember oder nach dem Austritt. Bis dahin steht der Grund an der Karte des Mitarbeiters.
 
 | Stand | Bedeutung |
 | --- | --- |
 | keine Bescheinigung | Nur Minijob mit Pauschsteuer: pauschal besteuerter Arbeitslohn wird nicht bescheinigt (§ 41b Abs. 6 EStG) |
-| noch nicht fertig | Lohnkonto noch nicht abgeschlossen, ein Monat ohne festgeschriebene Abrechnung oder ein Entwurf |
+| noch nicht fertig | Lohnkonto noch nicht abgeschlossen, ein Monat ohne festgeschriebene Abrechnung oder ein bearbeitbarer Entwurf |
 | nicht unterstützt | Ein Fall, den Haben nicht sicher bescheinigt, siehe unten |
 | bereit zur Übermittlung | Die Werte stehen fest |
 | übermittelt | Die zuletzt übermittelte Bescheinigung passt zu den Abrechnungen |
@@ -317,7 +316,7 @@ Der Gesellschafter-Geschäftsführer ohne Sozialversicherung hat keine Beiträge
 - Monate ohne Arbeitslohn (Großbuchstabe U),
 - ein Wechsel zwischen Minijob mit Pauschsteuer und Lohnsteuer nach den ELStAM im selben Jahr,
 - Eintritt oder Austritt im Lauf eines Monats,
-- ein Entgelt über der Beitragsbemessungsgrenze der Krankenversicherung, weil dann andere Regeln für die Zeilen 24 bis 26 gelten,
+- bei früheren Abrechnungen sozialversicherungspflichtig Beschäftigter ein Entgelt über der Beitragsbemessungsgrenze der Krankenversicherung, weil dann andere Regeln für die Zeilen 24 bis 26 gelten,
 - Lohn, der als sonstiger Bezug eines anderen Jahres gilt, wie [bei der Anmeldung](#nicht-unterstützt).
 
 ### Übermitteln
@@ -355,9 +354,7 @@ Den Namen des Finanzamts, an das die Lohnsteuer abgeführt wird, trägst du in d
     - § 41b EStG: <https://www.gesetze-im-internet.de/estg/__41b.html>; § 41c EStG: <https://www.gesetze-im-internet.de/estg/__41c.html>; § 93c AO: <https://www.gesetze-im-internet.de/ao_1977/__93c.html>
     - Ausdruck der elektronischen Lohnsteuerbescheinigung für 2026, BMF-Schreiben vom 29.8.2025: <https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Lohnsteuer/2025-08-29-ausdruck-elektr-lstbesch-2026.html>
     - ERiC-Entwicklerhandbuch 45.1.5.0, Kap. 9.5 (Lohnsteuerbescheinigung bis 2025) und 9.8 (ElsterKMV, LSTMitteilung ab 2026); Schemas `lstb202501.xsd` und `lstb_storno_000002.xsd` im ERiC-Dokumentationspaket
-    - § 20 Abs. 2 SGB IV (Übergangsbereich): <https://www.gesetze-im-internet.de/sgb_4/__20.html>; § 2 BVV: <https://www.gesetze-im-internet.de/beitrvv/__2.html>
     - SV-Meldeportal: Benutzerhandbuch (Stand 01.12.2025), Kap. 4.1 und 4.2: <https://info.sv-meldeportal.de/wp-content/uploads/de-benutzerhandbuch.pdf>; Fragen und Antworten: <https://info.sv-meldeportal.de/fragen-antworten/>
     - § 23 SGB IV (Fälligkeit): <https://www.gesetze-im-internet.de/sgb_4/__23.html>; § 28a SGB IV (Meldungen): <https://www.gesetze-im-internet.de/sgb_4/__28a.html>; § 28f SGB IV (Beitragsnachweis): <https://www.gesetze-im-internet.de/sgb_4/__28f.html>
     - DEÜV §§ 5, 6, 8, 10: <https://www.gesetze-im-internet.de/de_v/__5.html>, <https://www.gesetze-im-internet.de/de_v/__6.html>, <https://www.gesetze-im-internet.de/de_v/__8.html>, <https://www.gesetze-im-internet.de/de_v/__10.html>
     - TK-Beratungsblatt „Beitragsnachweis“ (07/2026) mit Fälligkeitsterminen 2026: <https://www.tk.de/resource/blob/2032950/db10bad9264a10f8b84f84a1edd9ee10/beratungsblatt-beitragsnachweis-data.pdf>; Bankarbeitstage, 24. und 31. Dezember: <https://www.tk.de/firmenkunden/versicherung/beitraege-faq-und-mehr/angaben-beitragszahlung/zu-welchem-zeitpunkt-sind-die-beitraege-faellig-2031324>
-    - Übergangsbereich in Meldungen: DRV, summa summarum, Lexikon „Übergangsbereich“: <https://www.deutsche-rentenversicherung.de/DRV/DE/Experten/Arbeitgeber-und-Steuerberater/summa-summarum/Lexikon/U/uebergangsbereich.html>

@@ -28,6 +28,8 @@ export interface UstvaValues {
   kz81: Cents;
   kz86: Cents;
   kz66: Cents;
+  /** Umsätze zu 0 % nach § 12 Abs. 3 UStG (Photovoltaik), erst ab 2023; leer an Anmeldungen von vor #3407 */
+  kz87?: Cents | null;
   kz21?: Cents;
   /** Bauleistungen, für die der Kunde die Steuer schuldet (§ 13b Abs. 5 UStG) */
   kz60?: Cents;
@@ -60,6 +62,8 @@ export interface UstvaFigures {
   /** Bemessungsgrundlage 7 % in Cent, auf volle Euro abgerundet */
   kz86: Cents;
   tax86: Cents;
+  /** Bemessungsgrundlage 0 % nach § 12 Abs. 3 UStG in Cent, auf volle Euro abgerundet; ohne Steuer, wirkt nicht auf Kz 83 */
+  kz87: Cents;
   /** Umsätze ohne Steuer in Cent, auf volle Euro abgerundet */
   kz21: Cents;
   kz60: Cents;
@@ -118,6 +122,7 @@ export function computeUstva(input: UstvaValues): UstvaFigures {
     tax81,
     kz86,
     tax86,
+    kz87: toWholeEuros(input.kz87 ?? 0),
     kz21: toWholeEuros(input.kz21 ?? 0),
     kz60: toWholeEuros(input.kz60 ?? 0),
     kz45: toWholeEuros(input.kz45 ?? 0),

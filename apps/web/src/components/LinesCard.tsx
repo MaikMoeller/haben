@@ -22,15 +22,19 @@ import type { TextBlockOption } from "./TextBlockField.tsx";
  */
 
 type LinesCardProps = {
-  lines: LineState[];
-  setLines: (update: (prev: LineState[]) => LineState[]) => void;
-  parsed: ParsedLine[];
+  positionen: {
+    lines: LineState[];
+    setLines: (update: (prev: LineState[]) => LineState[]) => void;
+    parsed: ParsedLine[];
+  };
   catalog?: { articles: ArticleOption[]; language: "de" | "en" };
-  /** Die Behandlung lässt nur 0 % zu, die USt steht gesperrt */
-  special: boolean;
-  /** Netto oder Brutto; null, wenn die Behandlung keine Umsatzsteuer ausweist und die Preise netto gelten */
-  priceMode: PriceMode | null;
-  setPriceMode: (mode: PriceMode) => void;
+  preise: {
+    /** Die Behandlung lässt nur 0 % zu, die USt steht gesperrt */
+    special: boolean;
+    /** Netto oder Brutto; null, wenn die Behandlung keine Umsatzsteuer ausweist und die Preise netto gelten */
+    priceMode: PriceMode | null;
+    setPriceMode: (mode: PriceMode) => void;
+  };
   units: readonly string[];
   /** Fehler je Feld aus useSubmitCheck */
   error: (key: string) => string | undefined;
@@ -41,13 +45,13 @@ type LinesCardProps = {
     setNote: (text: string) => void;
     blocks: TextBlockOption[];
     contactId: string | null;
+    /** Hinweis an Kopf- und Fußtext, welche Platzhalter gelten */
+    platzhalterHinweis: string;
+    /** Platzhalter für Kopf- und Fußtext, am Knopf des Feldnamens und nach „{“ */
+    platzhalter: readonly PlaceholderGroup[];
+    /** Namen, die die Ersetzung kennt, auch wenn sie nicht angeboten werden; nur andere meldet das Feld als unbekannt */
+    platzhalterNamen: readonly string[];
   };
-  /** Hinweis an Kopf- und Fußtext, welche Platzhalter gelten */
-  platzhalterHinweis: string;
-  /** Platzhalter für Kopf- und Fußtext, am Knopf des Feldnamens und nach „{“ */
-  platzhalter: readonly PlaceholderGroup[];
-  /** Namen, die die Ersetzung kennt, auch wenn sie nicht angeboten werden; nur andere meldet das Feld als unbekannt */
-  platzhalterNamen: readonly string[];
   /** Gegliedert nummeriert (#2259); fehlt, wo es keine gegliederten Nummern gibt */
   gegliedert?: { an: boolean; setAn: (an: boolean) => void };
   /** Auswahl „Material oder Arbeit“ je Position (§ 35a EStG) */
@@ -60,7 +64,7 @@ type LinesCardProps = {
 };
 
 /** Einfügen in eine bestehende Position oder über den Knopf unter der Liste. Die Serie hat keinen Katalog. */
-function catalogSelection({ catalog, setLines, texte, priceMode, special }: LinesCardProps, key?: number) {
+function catalogSelection({ catalog, positionen: { setLines }, texte, preise: { priceMode, special } }: LinesCardProps, key?: number) {
   if (!catalog) return undefined;
   return {
     articles: catalog.articles,
@@ -77,7 +81,11 @@ function catalogSelection({ catalog, setLines, texte, priceMode, special }: Line
 }
 
 export function LinesCard(props: LinesCardProps) {
-  const { lines, setLines, parsed, priceMode, texte } = props;
+  const {
+    positionen: { lines, setLines, parsed },
+    preise: { priceMode, setPriceMode, special },
+    texte,
+  } = props;
   const grossPrices = priceMode === "brutto";
   const rahmen = usePositionenBreite(props.arbeitskosten ? EINZEILIG_AB_MIT_ARBEITSKOSTEN : EINZEILIG_AB);
   // Seltenes steht als leiser Knopf da, bis es gebraucht wird; was einen Wert hat, bleibt stehen
@@ -97,13 +105,13 @@ export function LinesCard(props: LinesCardProps) {
       art={art}
       offen={zeigt[art]}
       onOeffnen={() => setZeigt((bisher) => ({ ...bisher, [art]: true }))}
-      hint={props.platzhalterHinweis}
+      hint={texte.platzhalterHinweis}
       value={art === "kopf" ? texte.intro : texte.note}
       onChange={art === "kopf" ? texte.setIntro : texte.setNote}
       blocks={texte.blocks}
       contactId={texte.contactId}
-      placeholders={props.platzhalter}
-      known={props.platzhalterNamen}
+      placeholders={texte.platzhalter}
+      known={texte.platzhalterNamen}
     />
   );
   return (
@@ -115,7 +123,7 @@ export function LinesCard(props: LinesCardProps) {
             <span className="small muted" aria-hidden="true">
               Preise
             </span>
-            <Segmented label="Preise der Positionen" options={PREISE} value={priceMode} onChange={props.setPriceMode} />
+            <Segmented label="Preise der Positionen" options={PREISE} value={priceMode} onChange={setPriceMode} />
           </span>
         )}
       </div>
@@ -132,29 +140,24 @@ export function LinesCard(props: LinesCardProps) {
           renderLine={(line, index, griff) => (
             <RecurringLineRow
               key={line.key}
-              line={line}
+              zeile={{ line, parsed: parsed[index]!, nummer: nummern[index]!, griff, meldung: (feld) => props.error(positionsSchluessel(line.key, feld)) }}
               catalog={catalogSelection(props, line.key)}
-              parsed={parsed[index]!}
-              nummer={nummern[index]!}
-              special={props.special}
+              special={special}
               grossPrices={grossPrices}
               amountLabel={grossPrices ? "Gesamt brutto" : "Gesamt netto"}
               units={props.units}
-              meldung={(feld) => props.error(positionsSchluessel(line.key, feld))}
-              removable={lines.length > 1}
-              griff={griff}
               arbeitskosten={props.arbeitskosten}
               preisHinweis={props.preisHinweis}
-              update={(patch) => updateLine(line.key, patch)}
-              duplicateActions={
-                props.duplizieren
+              aktionen={{
+                update: (patch) => updateLine(line.key, patch),
+                remove: lines.length > 1 ? () => setLines((prev) => prev.filter((l) => l.key !== line.key)) : null,
+                duplicateActions: props.duplizieren
                   ? duplizierenAktionen(lines.length, () => {
                       const key = newLineKey();
                       setLines((prev) => duplizierePosition(prev, line.key, key));
                     })
-                  : []
-              }
-              remove={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
+                  : [],
+              }}
             />
           )}
         />

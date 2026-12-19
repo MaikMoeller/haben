@@ -99,11 +99,12 @@ export async function lohnverbindlichkeitSaldo(q: Db | Tx, konto: string, konten
   return row?.offen ?? 0;
 }
 
-/**
- * Offener Betrag einer Lohnverbindlichkeit (`lohnverbindlichkeitSaldo`). Sperrt bis zum Ende der Transaktion, damit zwei
- * gleichzeitige Lohnzahlungen dieselbe Verbindlichkeit nicht gemeinsam überziehen.
- */
-export async function offeneLohnverbindlichkeit(tx: Tx, konto: string, kontenrahmen: Kontenrahmen): Promise<Cents> {
+/** Einzelzahlungen und Aufteilungen müssen dieselbe Verbindlichkeit vor dem Lesen des Saldos sperren. */
+export async function sperreLohnzahlung(tx: Tx): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('haben.lohnzahlung'))`);
+}
+
+export async function offeneLohnverbindlichkeit(tx: Tx, konto: string, kontenrahmen: Kontenrahmen): Promise<Cents> {
+  await sperreLohnzahlung(tx);
   return lohnverbindlichkeitSaldo(tx, konto, kontenrahmen);
 }

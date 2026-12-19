@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { RECHTSFORMEN, isKapitalgesellschaft } from "@haben/core";
 import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { GewstSection, KapgAngaben, KapgGemeinsameHinweise, KstSection } from "../../../components/KapgErklaerungen.tsx";
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/_app/jahreserklaerung/$jahr")({
     if (!Number.isInteger(year) || year < 2000 || year > 2100) throw notFound();
     return getAnnualReturns({ data: year });
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `Jahreserklärung ${loaderData?.year ?? ""} · Haben` }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Jahreserklärung ${loaderData?.year ?? ""}`) }], links: [{ rel: "stylesheet", href: styles }] }),
   component: AnnualPage,
 });
 

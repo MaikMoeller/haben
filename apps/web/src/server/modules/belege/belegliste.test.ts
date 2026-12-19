@@ -23,14 +23,16 @@ describe.skipIf(!testDatabaseUrl)("Belegliste mit vielen Belegen (Postgres, #211
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, versteuerung, kontenrahmen)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', 'ist', 'SKR03')`;
     // Jeder siebte ist zu prüfen; der älteste hat als einziger einen eigenen Lieferanten und den kleinsten Betrag
-    // Ein Beleg hinter der Grenze hat eine Notiz, die nur der Server findet (#2075)
+    // Ein Beleg hinter der Grenze hat eine Notiz, die nur der Server findet (#2075); einer davor eine Notiz mit „GmbH“ (#3360)
     await sql`insert into documents (sha256, filename, mime_type, size, status, supplier_name, invoice_number, document_date, gross, uploaded_at, note)
       select 'h' || g, 'beleg-' || g || '.pdf', 'application/pdf', 1000,
         (case when g % 7 = 0 then 'neu' else 'gebucht' end)::document_status,
         case when g = ${ANZAHL} then 'Ganz Alt GmbH' else 'Lieferant ' || (g % 13) end,
         'RE-' || g, date '2026-01-01' + (g % 300), case when g = ${ANZAHL} then 1 else 1000 + g end,
         timestamptz '2026-11-01 12:00' - ((g / 3) || ' minutes')::interval,
-        case when g = ${ANZAHL - 1} then 'Fahrt zum Objekt Nordflügel' else '' end
+        case when g = ${ANZAHL - 1} then 'Fahrt zum Objekt Nordflügel'
+          when g = ${ANZAHL - 2} then 'Notiz mit GmbH und Objekt Süd'
+          else '' end
       from generate_series(1, ${ANZAHL}) g`;
     alle = await liste.listDocuments();
   }, 60_000);
@@ -44,7 +46,7 @@ describe.skipIf(!testDatabaseUrl)("Belegliste mit vielen Belegen (Postgres, #211
     expect(alle).toHaveLength(ANZAHL);
     expect(documents.map((d) => d.id)).toEqual(alle.slice(0, liste.BELEGLISTE_GRENZE).map((d) => d.id));
     // Ohne KI-Auslesung ist keiner „kein Beleg“ (#2353)
-    expect(anzahl).toEqual({ alle: ANZAHL, offen: Math.floor(ANZAHL / 7), keinBeleg: 0, gefiltert: ANZAHL, treffer: ANZAHL });
+    expect(anzahl).toEqual({ alle: ANZAHL, offen: Math.floor(ANZAHL / 7), keinBeleg: 0, inVorlage: 0, abgelegt: 0, gefiltert: ANZAHL, treffer: ANZAHL });
   });
 
   it("Suche und Filter finden auch Belege jenseits der Grenze", async () => {
@@ -77,6 +79,15 @@ describe.skipIf(!testDatabaseUrl)("Belegliste mit vielen Belegen (Postgres, #211
     const gesucht = await liste.belegliste({ suche: "objekt nordflugel" }, "SKR03");
     expect(gesucht.documents.map((d) => d.invoiceNumber)).toEqual([`RE-${ANZAHL - 1}`]);
     expect(gesucht.suche).toBe("objekt nordflugel");
+  });
+
+  it("über der Grenze schließen direkte Treffer die Texttreffer aus (#3360)", async () => {
+    // „GmbH“ trifft direkt nur den ältesten Beleg; die Notiz von RE-618 mit „GmbH“ bleibt draußen
+    const direkt = await liste.belegliste({ suche: "gmbh" }, "SKR03");
+    expect(direkt.documents.map((d) => d.invoiceNumber)).toEqual([`RE-${ANZAHL}`]);
+    // Ohne direkten Treffer nimmt der Server die Notiz dazu
+    const notiz = await liste.belegliste({ suche: "objekt sud" }, "SKR03");
+    expect(notiz.documents.map((d) => d.invoiceNumber)).toEqual([`RE-${ANZAHL - 2}`]);
   });
 
   it("passen alle Belege des Filters unter die Grenze, schickt er sie ohne Suche: Der Browser sucht darin (#2243)", async () => {
@@ -118,5 +129,36 @@ describe.skipIf(!testDatabaseUrl)("Belegliste mit vielen Belegen (Postgres, #211
     expect(await liste.countDocuments({ status: "neu" })).toBe(Math.floor(ANZAHL / 7));
     expect(await liste.countDocuments()).toBe(ANZAHL);
     expect(await liste.listDocuments({}, { limit: 5, offset: ANZAHL })).toEqual([]);
+  });
+
+  it("zählt für die Übersicht dieselben offenen Belege wie die Liste unter „Zu prüfen“ (#3401)", async () => {
+    const zahl = await liste.countDocuments({ status: "neu" });
+    const { documents, anzahl } = await liste.belegliste({ status: "pruefen" }, "SKR03");
+    expect(zahl).toBe(anzahl.offen);
+    expect(zahl).toBe(documents.length);
+  });
+
+  it("zählt ungebuchte, bar bezahlte Belege für den Hinweis der Kasse, ohne abgelegte (#3363)", async () => {
+    const [bar, abgelegt, bank] = alle.filter((d) => d.status === "neu").map((d) => d.id);
+    await sql`update documents set payment = 'kasse' where id in ${sql([bar!, abgelegt!])}`;
+    await sql`update documents set payment = 'bank' where id = ${bank!}`;
+    await sql`update documents set abgelegt_am = now(), abgelegt_grund = 'kein_buchungsbeleg' where id = ${abgelegt!}`;
+    expect(await liste.countDocuments({ status: "neu", payment: "kasse" })).toBe(1);
+    // Auch mit einer Vorlagegrundlage bleibt die Zahl der Übersicht gleich der Liste „Zu prüfen“ (#3401)
+    expect(await liste.countDocuments({ status: "neu" })).toBe((await liste.belegliste({ status: "pruefen" }, "SKR03")).anzahl.offen);
+    expect(await liste.countDocuments({ status: "wartend", payment: "kasse" })).toBe(0);
+    await sql`update documents set status = 'wartend' where id = ${bar!}`;
+    expect(await liste.countDocuments({ status: "neu", payment: "kasse" })).toBe(0);
+    expect(await liste.countDocuments({ status: "wartend", payment: "kasse" })).toBe(1);
+  });
+
+  it("zeigt unter status=unvollstaendig genau die Belege, die der BWA-Hinweis zählt (#3400)", async () => {
+    const offen = await import("../vollstaendigkeit/index.ts");
+    const zeitraum = { von: "2026-03-01", bis: "2026-03-31" };
+    const [ohneDatum] = await sql`insert into documents (sha256, filename, mime_type, size, status, document_date, uploaded_at)
+      values ('ohne-datum-3400', 'ohne-datum.pdf', 'application/pdf', 1000, 'neu', null, timestamptz '2026-05-02 10:00') returning id`;
+    const { anzahl, documents } = await liste.belegliste({ status: "unvollstaendig", ...zeitraum }, "SKR03");
+    expect(anzahl.gefiltert).toBe((await offen.offeneVorgaenge(zeitraum.von, "2026-04-01")).belege);
+    expect(documents.some((d) => d.id === ohneDatum!.id)).toBe(true);
   });
 });

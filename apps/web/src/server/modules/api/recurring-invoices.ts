@@ -19,6 +19,7 @@ const recurringCreateSchema = recurringInputSchema
   // Gegliederte Nummern (#2259) setzt nur die Oberfläche
   .omit({ active: true, mode: true, sendByMail: true, groupedNumbering: true })
   .extend({
+    lines: recurringPatchSchema.shape.lines.unwrap(),
     format: recurringInputSchema.shape.format.optional(),
     paymentTermDays: recurringInputSchema.shape.paymentTermDays.optional(),
     note: recurringInputSchema.shape.note.default(""),
@@ -201,7 +202,8 @@ export const RECURRING_INVOICE_ROUTES: ApiRoute[] = [
     scope: "rechnungen:lesen",
     tag: "Rechnungen",
     summary: "Vorlagen für wiederkehrende Rechnungen auflisten",
-    description: "Aktive zuerst, dann nach dem nächsten Termin. Welche Rechnungen aus einer Vorlage entstanden, zeigt GET /rechnungen?recurringId=…",
+    description:
+      "Aktive zuerst, dann nach dem nächsten Termin, bei gleichem Termin nach dem Namen der Vorlage. Welche Rechnungen aus einer Vorlage entstanden, zeigt GET /rechnungen?recurringId=…",
     query: recurringQuerySchema,
     responses: { 200: { schema: "RecurringInvoiceList", description: "Eine Seite Vorlagen" } },
     handler: listRecurringInvoicesHandler,
@@ -234,10 +236,13 @@ export const RECURRING_INVOICE_ROUTES: ApiRoute[] = [
     tag: "Rechnungen",
     summary: "Pausierte Vorlage für wiederkehrende Rechnungen ändern",
     description:
-      "Ändert die angegebenen Felder. lines ersetzt alle Positionen. Je nach Steuerbehandlung leitet Haben Preisart und Befreiungshinweis ab. Aktivierung, Ablaufmodus und E-Mail-Versand bleiben unverändert.",
+      "Ändert die angegebenen Felder. lines ersetzt alle Positionen einer Vorlage ohne Kostenstellenzuordnung. Je nach Steuerbehandlung leitet Haben Preisart und Befreiungshinweis ab. Aktivierung, Ablaufmodus und E-Mail-Versand bleiben unverändert.",
     requestBody: "RecurringInvoicePatch",
     responses: { 200: { schema: "RecurringInvoiceUpdated", description: "Vorlage geändert; url führt zur Vorlage in Haben" } },
-    errors: { 409: "Die Vorlage ist aktiv", 422: "Das Enddatum liegt vor dem nächsten Termin oder ein berechnetes Datum außerhalb des Kalenders" },
+    errors: {
+      409: "Die Vorlage ist aktiv",
+      422: "Das Enddatum liegt vor dem nächsten Termin, ein Datum liegt außerhalb des Kalenders oder Positionen mit Kostenstellen würden ersetzt",
+    },
     handler: updateRecurringInvoiceHandler,
   },
   {

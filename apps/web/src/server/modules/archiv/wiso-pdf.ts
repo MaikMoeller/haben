@@ -1,14 +1,18 @@
 import { WisoParseError } from "@haben/import";
+import { isPdfError } from "@speicherstadt/pdf";
 import { UserError } from "../../errors.ts";
 import { sniff } from "../../storage.ts";
-import { pdfPageTexts } from "../belege/index.ts";
+import { wisoPageTexts } from "./wiso-pdf-text.ts";
 
 const MAX_PAGES = 100;
 
 /** Liest eine WISO-Liste als PDF mit Textebene und übergibt die Seitentexte dem Parser aus `@haben/import`. */
 export async function readWisoPdf<T>(bytes: Uint8Array, notPdfMessage: string, parse: (pages: string[]) => T): Promise<T> {
   if (sniff(bytes)?.mimeType !== "application/pdf") throw new UserError(notPdfMessage);
-  const extracted = await pdfPageTexts(bytes, MAX_PAGES);
+  const extracted = await wisoPageTexts(bytes, MAX_PAGES).catch((error: unknown) => {
+    if (isPdfError(error) && error.code === "busy") throw new UserError("Der PDF-Leser ist gerade ausgelastet. Bitte versuche es gleich noch einmal.");
+    throw error;
+  });
   if (!extracted || extracted.pages.every((page) => !page.trim())) {
     throw new UserError("Das PDF ließ sich nicht als Text lesen. Wähle ein ungeschütztes WISO-PDF mit Textebene.");
   }

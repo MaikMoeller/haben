@@ -125,6 +125,8 @@ describe.skipIf(!testDatabaseUrl)("Mahnwesen (Postgres)", () => {
   it("Absender und Kunde stehen mit dem heutigen Namen und der heutigen Anschrift auf der Mahnung, die übrigen Angaben wie auf der Rechnung", async () => {
     await ändern();
     const input = { invoiceId, level: 1 as const, dueDate: "2026-10-25", fee: 0, flatFee: false, interest: null, intro: "Bitte zahlen.", closing: "" };
+    // Mahndaten und Rückfrage nennen den Empfänger, der auf dem Blatt steht
+    expect((await dunning.dunningDraft(invoiceId, "2026-10-15"))!.invoice.customer).toBe("Nordwerk Software AG");
     const before = seen.docs.length;
     await dunning.dunningDraftPdf(input, "2026-10-15");
     await dunning.createDunning(actor, input, "2026-10-15");
@@ -181,8 +183,12 @@ describe.skipIf(!testDatabaseUrl)("Mahnwesen (Postgres)", () => {
     const results = await Promise.allSettled([dunning.createDunning(actor, input, "2026-10-15"), dunning.createDunning(actor, input, "2026-10-15")]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(String((results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason)).toMatch(/schon mit „Zahlungserinnerung“ gemahnt/);
+    // Der Editor sperrt die frühere Stufe mit demselben Satz, den das Erstellen meldet
+    const reason = "Die Rechnung ist schon mit „Zahlungserinnerung“ gemahnt. Als Nächstes folgt „1. Mahnung“.";
+    expect((await dunning.dunningDraft(invoiceId, "2026-10-16"))!.earlierLevelReason).toBe(reason);
+    await expect(dunning.createDunning(actor, input, "2026-10-16")).rejects.toThrow(reason);
     await dunning.createDunning(actor, { ...input, level: 3 }, "2026-10-16");
-    await expect(dunning.createDunning(actor, { ...input, level: 2 }, "2026-10-17")).rejects.toThrow(/Als Nächstes folgt „Letzte Mahnung“/);
+    await expect(dunning.createDunning(actor, { ...input, level: 2 }, "2026-10-17")).rejects.toThrow(/Möglich ist nur noch eine weitere „Letzte Mahnung“/);
     // Die letzte Stufe darf sich wiederholen
     expect((await dunning.createDunning(actor, { ...input, level: 3 }, "2026-10-17")).level).toBe(3);
   });
@@ -224,6 +230,56 @@ describe.skipIf(!testDatabaseUrl)("Mahnwesen (Postgres)", () => {
     }
     expect(await sql`select count(*)::int as n from journal_entries`).toEqual(journalBefore);
   }, 60_000);
+
+  it("speichert nichts, wenn die Forderung von der bestätigten Summe abweicht, etwa nach einer Teilzahlung", async () => {
+    const bank = await import("../bank/index.ts");
+    const input = { invoiceId, level: 1 as const, dueDate: "2026-10-25", fee: 500, flatFee: false, interest: null, intro: "Bitte zahlen.", closing: "" };
+    await bank.createCashInvoiceEntry(actor, { invoiceId, date: "2026-10-03", amount: 5000, text: "Barteilzahlung" }, "2026-10-15");
+    await expect(dunning.createDunning(actor, input, "2026-10-15", { total: 119_500, customer: "Nordwerk Software GmbH" })).rejects.toThrow(
+      dunning.DunningChangedError,
+    );
+    expect(await sql`select id from dunnings`).toHaveLength(0);
+    expect(await dunning.createDunning(actor, input, "2026-10-15", { total: 114_500, customer: "Nordwerk Software GmbH" })).toMatchObject({
+      open: 114_000,
+      fee: 500,
+      total: 114_500,
+    });
+  });
+
+  it("speichert nichts, wenn der Kunde seit der Rückfrage anders heißt", async () => {
+    const input = { invoiceId, level: 1 as const, dueDate: "2026-10-25", fee: 0, flatFee: false, interest: null, intro: "Bitte zahlen.", closing: "" };
+    await ändern();
+    const bestätigt = (customer: string) => dunning.createDunning(actor, input, "2026-10-15", { total: 119_000, customer });
+    await expect(bestätigt("Nordwerk Software GmbH")).rejects.toThrow(dunning.DunningChangedError);
+    expect(await sql`select id from dunnings`).toHaveLength(0);
+    expect(await bestätigt("Nordwerk Software AG")).toMatchObject({ level: 1, total: 119_000 });
+  });
+
+  it("rechnet mit einer Teilzahlung, die bucht, während die Mahnung auf die Rechnung wartet", async () => {
+    const bank = await import("../bank/index.ts");
+    const input = { invoiceId, level: 1 as const, dueDate: "2026-10-25", fee: 0, flatFee: false, interest: null, intro: "Bitte zahlen.", closing: "" };
+    const wartend = async (anzahl: number) =>
+      vi.waitFor(async () => {
+        const [row] = await sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
+        expect(row!.n).toBe(anzahl);
+      });
+    // Die Sperre stellt beide in eine Reihe: erst die Zahlung, dahinter die Mahnung, die den alten Stand schon gelesen hat
+    const { zahlung, mahnung } = await sql.begin(async (tx) => {
+      await tx`select id from invoices where id = ${invoiceId} for update`;
+      const zahlung = bank.createCashInvoiceEntry(actor, { invoiceId, date: "2026-10-03", amount: 5000, text: "Barteilzahlung" }, "2026-10-15");
+      await wartend(1);
+      const mahnung = dunning.createDunning(actor, input, "2026-10-15", { total: 119_000, customer: "Nordwerk Software GmbH" }).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await wartend(2);
+      // In Listen verpackt, sonst wartete sql.begin auf beide und gäbe die Sperre nie frei
+      return { zahlung: [zahlung], mahnung: [mahnung] };
+    });
+    await zahlung[0];
+    expect(await mahnung[0]).toBeInstanceOf(dunning.DunningChangedError);
+    expect(await sql`select id from dunnings`).toHaveLength(0);
+  });
 
   it("lehnt Mahnungen vor Fälligkeit und mit Frist in der Vergangenheit ab", async () => {
     const input = { invoiceId, level: 1 as const, dueDate: "2026-09-20", fee: 0, flatFee: false, interest: null, intro: "Bitte zahlen.", closing: "" };

@@ -59,6 +59,8 @@ export interface LiquiditaetsPosten {
    * schätzt `umsatzsteuerPosten` die Zahllast.
    */
   steuer?: { betrag: Cents; datum: string };
+  /** Der Termin kommt aus dem Zahlungsverhalten des Kunden (#2759): die Fälligkeit und die Tage, die er im Schnitt später zahlt */
+  zahlungsverhalten?: { faellig: string; tage: number };
 }
 
 /** Vorzeichenbehafteter Betrag: Eingang positiv, Ausgang negativ */

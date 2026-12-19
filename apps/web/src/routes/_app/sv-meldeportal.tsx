@@ -1,4 +1,5 @@
-import { currentYear, currentMonth, datumText } from "@haben/core";
+import { tabTitel } from "../../lib/tab-titel.ts";
+import { currentYear, currentMonth, datumText, kalenderjahr } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useId } from "react";
 import { z } from "zod";
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/_app/sv-meldeportal")({
   validateSearch: z.object({ jahr: z.number().int().min(2000).max(2100).optional(), monat: z.number().int().min(1).max(12).optional() }),
   loaderDeps: ({ search }) => ({ jahr: search.jahr ?? currentYear(), monat: search.monat ?? currentMonth().month }),
   loader: ({ deps }) => getSvMeldeportal({ data: { year: deps.jahr, month: deps.monat } }),
-  head: () => ({ meta: [{ title: "SV-Meldeportal · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("SV-Meldeportal") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: SvMeldeportalPage,
 });
 
@@ -45,7 +46,7 @@ function MonatWahl({ data }: { data: Data }) {
         vor={vor ? { label: vor.label, link: { to: "/sv-meldeportal", search: { jahr: vor.ziel.jahr, monat: vor.ziel.code } } } : null}
       >
         <MonatAuswahl monat={data.monat} onWahl={(monat) => void gehe(data.jahr, monat)} />
-        <JahrAuswahl jahr={data.jahr} jahre={naheJahre(data.jahr, Number(data.heute.slice(0, 4)))} onWahl={(jahr) => void gehe(jahr, data.monat)} />
+        <JahrAuswahl jahr={data.jahr} jahre={naheJahre(data.jahr, kalenderjahr(data.heute))} onWahl={(jahr) => void gehe(jahr, data.monat)} />
       </Zeitraumwahl>
     </div>
   );
@@ -114,7 +115,7 @@ function MeldungKarte({ m, heute }: { m: Meldung; heute: string }) {
       </div>
       <p className="small muted" style={{ margin: 0 }}>
         Im Portal: {m.formular}.{m.frist ? ` Frist: ${datumText(m.frist)}.` : ""}
-        {!m.vollstaendig && " Es fehlen Pflichtangaben; erst in den Stammdaten ergänzen."}
+        {!m.vollstaendig && " Es fehlen Pflichtangaben. Bitte prüfe die Hinweise und die leeren Felder."}
       </p>
       <Hinweise hinweise={m.hinweise} />
       <Formular abschnitte={m.abschnitte} />
@@ -164,6 +165,32 @@ function OhneMitarbeiter() {
   );
 }
 
+function FruehereVermerke({ data }: { data: Data }) {
+  if (!data.fruehereVermerke.length) return null;
+  return (
+    <section className="stack" aria-labelledby="fruehere-vermerke">
+      <h2 id="fruehere-vermerke" style={{ margin: 0 }}>
+        Weitere Abgaben im {data.name}
+      </h2>
+      <ul style={{ margin: 0, paddingLeft: 20 }}>
+        {data.fruehereVermerke.map((v) => (
+          <li key={v.id}>
+            {datumText(v.datum)} · {v.titel}
+            {v.zurueckgenommenAm && ` · Vermerk zurückgenommen am ${datumText(v.zurueckgenommenAm)}`}
+            {v.notiz && ` · ${v.notiz}`}
+            {v.protokollDateiname && (
+              <>
+                {" "}
+                · <NewTabLink href={`/api/sv-protokoll/${v.id}`}>Protokoll {v.protokollDateiname}</NewTabLink>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function SvMeldeportalPage() {
   const { hatMitarbeiter } = Route.useRouteContext();
   const data = Route.useLoaderData();
@@ -180,10 +207,10 @@ function SvMeldeportalPage() {
       <div className="stack" style={{ gap: 24 }}>
         <div className="banner banner-danger" role="note">
           <p style={{ margin: 0 }}>
-            <strong>Haben übermittelt nicht an die Sozialversicherung.</strong> Beitragsnachweise und Meldungen gibst du selbst im{" "}
-            <NewTabLink href="https://info.sv-meldeportal.de/">SV-Meldeportal</NewTabLink> ab, Minijobs an die Minijob-Zentrale ebenfalls dort. Das Portal kennt
-            keinen Import und verbietet automatisches Befüllen; deshalb steht hier jedes Feld zum Abtippen, in der Reihenfolge des Formulars. Danach vermerkst
-            du die Abgabe mit Datum und hängst das Protokoll an.
+            <strong>Haben übermittelt nicht an die Sozialversicherung.</strong> Beitragsnachweise und Meldungen für Minijobs gibst du selbst im{" "}
+            <NewTabLink href="https://info.sv-meldeportal.de/">SV-Meldeportal</NewTabLink> ab. Das Portal kennt keinen Import und verbietet automatisches
+            Befüllen; deshalb steht hier jedes Feld zum Abtippen, in der Reihenfolge des Formulars. Danach vermerkst du die Abgabe mit Datum und hängst das
+            Protokoll an.
           </p>
         </div>
         <p className="muted small" style={{ margin: 0, maxWidth: 760 }}>
@@ -203,7 +230,7 @@ function SvMeldeportalPage() {
           </h2>
           {data.beitragsnachweise.length === 0 ? (
             <p className="muted" style={{ margin: 0 }}>
-              In diesem Monat ist niemand mit Sozialversicherung beschäftigt; es gibt keinen Beitragsnachweis.
+              Für diesen Monat gibt es keinen Beitragsnachweis für Minijobs.
             </p>
           ) : (
             data.beitragsnachweise.map((b) => <NachweisKarte key={b.gegenstand} b={b} heute={data.heute} />)
@@ -221,6 +248,7 @@ function SvMeldeportalPage() {
             data.meldungen.map((m) => <MeldungKarte key={m.gegenstand} m={m} heute={data.heute} />)
           )}
         </section>
+        <FruehereVermerke data={data} />
       </div>
     </>
   );

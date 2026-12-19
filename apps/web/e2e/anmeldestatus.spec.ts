@@ -12,7 +12,7 @@ import { abgearbeitet, gehe, warteAufSeite } from "./warten.ts";
  */
 test.use({ storageState: SESSION });
 
-/** Der Monat, in dem app.spec.ts Rechnungen bucht: Dort hat das Journal Zeilen und damit das Suchfeld */
+/** Der Monat, in dem der Grundbestand Rechnungen bucht: Dort hat das Journal Zeilen und damit das Suchfeld */
 const JOURNAL = `/buchungen?jahr=${YEAR}&monat=${Number(day(-12).slice(5, 7))}`;
 
 /** Zählt die Antworten von getAuthState ab jetzt; nur sie tragen `sitzungAbgelaufen` (die ID der Funktion ist gebaut gehasht) */

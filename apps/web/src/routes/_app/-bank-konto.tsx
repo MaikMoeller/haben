@@ -21,6 +21,7 @@ import { useDateiMeldungen } from "./-bank-datei-import.ts";
 import { type BankWeg, KontoVerbinden, type VerbindenDialog } from "./-bank-verbinden.tsx";
 import type { Data } from "./-bank-daten.ts";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
+import { BankKostenstellenWahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
 
 /**
  * Name und Zweck eines Kontos im Dialog (#1951), etwa „Geschäftskonto“ und „Steuerkonto“ bei derselben Bank, dazu das
@@ -36,7 +37,7 @@ export function NameUndZweckDialog({
   account: Data["accounts"][number];
   purposes: Data["purposes"];
   ledger: string | undefined;
-  sachkonten: SachkontoDaten;
+  sachkonten: SachkontoDaten & Pick<Data, "kostenstellen">;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -45,6 +46,7 @@ export function NameUndZweckDialog({
   const [purpose, setPurpose] = useState(account.purpose);
   const [marketplace, setMarketplace] = useState(account.marketplace ?? "");
   const [bankLedgerIndex, setBankLedgerIndex] = useState(account.bankLedgerIndex);
+  const [kostenwahl, setKostenwahl] = useState<BankKostenwahl>({});
   const dienstleister = account.purpose === "zahlungsdienstleister";
   const anfangsbestand = useAnfangsbestand(account);
   // Ein Privatkonto zeigt keinen Stand; der Server lehnt ihn dort ab
@@ -68,6 +70,8 @@ export function NameUndZweckDialog({
           // Nach der ersten Buchung fest; ein privates Konto hat keins (der Server setzt es dann zurück)
           bankLedgerIndex: account.geldkontoFest || purpose === "privat" ? undefined : bankLedgerIndex,
           anfangsbestand: mitAnfangsbestand ? anfangsbestand.wert : undefined,
+          defaultKost1Id: kostenwahl.kost1Id,
+          defaultKost2Id: kostenwahl.kost2Id,
         },
       });
       await router.invalidate();
@@ -135,6 +139,13 @@ export function NameUndZweckDialog({
               : "Jede Amazon-Abrechnung gehört zu ihrem Marktplatz; ein Report für einen anderen Marktplatz wird abgelehnt."}
           </span>
         )}
+        <BankKostenstellenWahl
+          kostenstellen={sachkonten.kostenstellen}
+          wert={kostenwahl}
+          vorgabe={{ kost1Id: account.defaultKost1Id, kost2Id: account.defaultKost2Id }}
+          label=" für Direktbuchungen"
+          onChange={setKostenwahl}
+        />
         {mitAnfangsbestand && <AnfangsbestandFelder a={anfangsbestand} dienstleister={dienstleister} error={error} />}
         {!dienstleister && (
           <span className="small muted">

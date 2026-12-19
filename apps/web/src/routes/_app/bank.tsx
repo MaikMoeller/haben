@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { z } from "zod/mini";
@@ -24,7 +25,7 @@ import { amazonSpEingerichtetFn } from "../../server/functions/amazon.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { neuParam, useNeuAusAdresse } from "../../lib/use-neu-aus-adresse.ts";
 import bankStyles from "../../styles/bank.css?url";
-import { AbrufStand, type KontoAbruf, KontoHinweis, STORE_VERBINDUNG, useKontoAbruf } from "./-bank-abruf.tsx";
+import { AbrufStand, type KontoAbruf, KontoHinweis, useKontoAbruf, verbindungsZiel } from "./-bank-abruf.tsx";
 import { Kartenleiste, kartenAktionen, type VonHandAktion } from "./-bank-kartenleiste.tsx";
 import { useVonHand } from "./-bank-von-hand.tsx";
 
@@ -95,7 +96,7 @@ export const Route = createFileRoute("/_app/bank")({
     ]);
     return { ...overview, amazonAbruf };
   },
-  head: () => ({ meta: [{ title: "Bank · Haben" }], links: [{ rel: "stylesheet", href: bankStyles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Bank") }], links: [{ rel: "stylesheet", href: bankStyles }] }),
   component: BankPage,
 });
 
@@ -150,7 +151,7 @@ function BankPage() {
       nameUndZweck: setNameFuer,
       vonHand,
       zuVerbindungen,
-      zuStore: () => void navigate(STORE_VERBINDUNG),
+      zuStore: (verbindungId) => void navigate(verbindungsZiel(verbindungId)),
       hatVerbindungen,
       amazon: data.amazonAbruf && hatAmazonKonto ? { konten: amazonKonten, starten: amazon.start, laeuft: amazon.laeuft } : null,
     });

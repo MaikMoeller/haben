@@ -1,5 +1,5 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { getCustomPageFn } from "../../../server/functions/eigene-seiten.ts";
 import { NewTabLink } from "../../../components/NewTabLink.tsx";
 
 /**
@@ -7,32 +7,35 @@ import { NewTabLink } from "../../../components/NewTabLink.tsx";
  *
  * `sandbox` erlaubt, was solche Seiten brauchen: Skripte, Formulare, ihre eigene Herkunft (für ihre Anmeldung),
  * Fenster und Downloads (etwa ein Etikett als PDF) und Dialoge (auch `print()`). Nicht erlaubt ist, das Fenster von
- * Haben wegzunavigieren (allow-top-navigation fehlt). Haben gibt der Seite nichts mit: keine Sitzung, kein Token,
- * dank `no-referrer` nicht einmal die eigene Adresse.
+ * Haben wegzunavigieren (allow-top-navigation fehlt). Haben ergänzt kein Token und unterdrückt den Referrer.
+ * Die Regeln des Browsers für Cookies gelten auch im Rahmen (docs/eigene-seiten.md).
  */
 const SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals";
 
 export const Route = createFileRoute("/_app/seiten/$id")({
-  loader: async ({ params }) => {
-    const page = await getCustomPageFn({ data: { id: params.id } });
+  loader: ({ context, params }) => {
+    const page = context.eigeneSeiten.find((eintrag) => eintrag.id === params.id && eintrag.openMode === "frame");
     if (!page) throw notFound();
     return page;
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.name ?? "Eigene Seite"} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(loaderData?.name ?? "Eigene Seite") }] }),
   component: CustomPage,
 });
 
 function CustomPage() {
   const page = Route.useLoaderData();
+  const { user } = Route.useRouteContext();
   return (
     <>
       <div className="page-head">
         <div>
-          <div className="eyebrow">
-            <Link to="/einstellungen" search={{ bereich: "seiten" }}>
-              Eigene Seiten
-            </Link>
-          </div>
+          {user.role === "inhaber" && (
+            <div className="eyebrow">
+              <Link to="/einstellungen" search={{ bereich: "seiten" }}>
+                Eigene Seiten
+              </Link>
+            </div>
+          )}
           <h1>{page.name}</h1>
         </div>
         <div className="actions">

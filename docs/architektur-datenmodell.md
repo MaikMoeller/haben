@@ -31,7 +31,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | Tabelle | Zweck | Schutz |
 | --- | --- | --- |
 | `year_closings` | Abgeschlossene Geschäftsjahre (GmbH, UG) mit Zahl und Prüfwert der Buchungen; `year` ist das Kalenderjahr, in dem das Wirtschaftsjahr endet (`company.wirtschaftsjahr_beginn`) | Nur anhängen; Buchungen mit Datum in einem abgeschlossenen Wirtschaftsjahr abgelehnt; Audit |
-| `company` | Firmendaten mit Gläubiger-ID für Lastschriften, Rechtsform, Versteuerungsart, Kontenrahmen, Zahlungsziel, Rechnungsformat, Vorgabe ohne Vorsteuerabzug, Zeichen in der Navigation, abweichende Postanschrift für die Belege, eigener Satz unter der Summe, Schalter für Sphären | Kontenrahmen, Versteuerung und Einschalten von § 19 gesperrt, sobald im laufenden Kalenderjahr gebucht ist; Beginn des Wirtschaftsjahres ab der ersten Buchung oder dem ersten Jahresabschluss |
+| `company` | Firmendaten mit Gläubiger-ID für Lastschriften, Rechtsform, Versteuerungsart, Kontenrahmen, Zahlungsziel, Rechnungsformat, Vorgabe ohne Vorsteuerabzug, Zeichen in der Navigation, abweichende Postanschrift für die Belege, eigener Satz unter der Summe, Schalter für Sphären und für mehrere Betriebe | Kontenrahmen, Versteuerung und Einschalten von § 19 gesperrt, sobald im laufenden Kalenderjahr gebucht ist; Beginn des Wirtschaftsjahres ab der ersten Buchung oder dem ersten Jahresabschluss |
 | `kleinunternehmer_changes` | [Kleinunternehmer-Verlauf](architektur.md#firmendaten-und-steuerstatus) mit Stand, Tag der Umstellung oder angegebenem Tag und Kettenposition der Firmendaten | nur anhängen über den Trigger auf `company`, Audit, kein `TRUNCATE` |
 | `einrichtung` | [Fragen zur Einrichtung](einrichtung.md#fragen-zur-einrichtung): ausgeblendete Menüpunkte (Pfad) und Funktionen, wann die Fragen zuletzt durchgegangen sind und ob Rechtsform oder Kleinunternehmer mit „weiß ich nicht“ offen sind | Audit, kein `TRUNCATE` |
 | `elster_certificates` | ELSTER-Zertifikatsdatei, verschlüsselt | Audit ohne Chiffrat und PIN |
@@ -45,13 +45,13 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `ustid_bestaetigungen` | Bestätigungen ausländischer USt-IdNrn. beim BZSt | nur anhängen, Audit, kein `TRUNCATE` |
 | `datev_personenkonten` | Debitoren und Kreditoren, die ein DATEV-Export geschrieben hat, je Kontakt und Rolle die erste Ausgabe | nur anhängen, Audit; ab dem ersten Export ist die Nummer am Kontakt fest |
 | `reserved_ledger_accounts` | Freigehaltene Debitoren und Kreditoren gelöschter Kontakte aus einem Umzug (Rolle, Nummer, Herkunft, Name) | nur anhängen, Audit |
-| `bank_accounts` | Bankkonten, über die IBAN zugeordnet | Ausschließen nur ohne zugeordneten Umsatz, Verrechnungs- und Sachkonto fest ab dem ersten zugeordneten Umsatz oder Anfangsbestand, Audit |
+| `bank_accounts` | Bankkonten, über die IBAN zugeordnet | Ausschließen nur ohne zugeordneten Umsatz, nach `closed_on` (stillgelegt) kein Umsatz mehr und nie zugleich ausgeschlossen, Verrechnungs- und Sachkonto fest ab dem ersten zugeordneten Umsatz oder Anfangsbestand, Audit |
 | `company_logo` | Aktuelles Firmenlogo (PNG oder JPEG) für Rechnungen, Angebote und Mahnungen | Audit ohne Bilddaten (mit SHA-256) |
-| `letterhead_background` | Aktuelles Briefpapier (PNG oder JPEG, aus einem PDF die erste Seite als Bild) hinter den Belegen | Audit ohne Bilddaten (mit SHA-256) |
+| `letterhead_background` | Aktuelles Briefpapier (PNG oder JPEG oder geprüftes PDF) hinter den Belegen | Audit ohne Bilddaten (mit SHA-256) |
 | `beleg_layouts` | Eigene Belegvorlagen: Name, Art, Typst-Quelltext, SHA-256, Version des Feldvertrags, Pakete und `approved_sha256` (Freigabe der Pakete für genau diesen Quelltext) | Audit mit Quelltext |
 | `custom_fonts` | Eigene Schriften für eigene Layouts: Familie und Schnitt aus der Datei, Dateiname, Datei, SHA-256 (eindeutig), `embedding_restricted` | Audit ohne Schriftdaten (mit SHA-256), kein `TRUNCATE` |
 | `letterhead_profiles` | Gestaltung der Belege als JSON | höchstens ein Standardprofil, Akzentfarbe nur `#RRGGBB`, Audit |
-| `custom_pages` | [Eigene Seiten](eigene-seiten.md): Name, Adresse und ob der Menüeintrag die Seite im Rahmen zeigt oder in einem neuen Tab öffnet | Audit |
+| `custom_pages` | [Eigene Seiten](eigene-seiten.md): Name, Adresse, Position und Öffnen im Rahmen, im neuen oder im selben Tab | Audit |
 | `procedure_details` | [Angaben zum Betrieb](verfahrensdokumentation.md#angaben-zum-betrieb) für die Verfahrensdokumentation (Verantwortliche, Ort der Aufbewahrung, Papierbelege, Betrieb des Servers, Datensicherung, Ablage von Schlüsseln, Ergänzungen) | Audit, kein `TRUNCATE` |
 | `exchange_rates` | Umsatzsteuer-Umrechnungskurse (§ 16 Abs. 6 UStG) je Währung und Monat, vom BMF abgerufen oder von Hand eingetragen | Audit |
 
@@ -65,6 +65,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `invoice_lines` | Positionen einer Rechnung: Bezeichnung, optionaler mehrzeiliger Text, Artikelnummer, Einzelpreis wie eingegeben, Positionsrabatt wie eingegeben, Zeilennetto nach Rabatt, Kennzeichen Arbeits-, Maschinen- und Fahrtkosten, Gliederung | gesperrt mit der Rechnung, Audit |
 | `invoice_taxes` | Netto und Umsatzsteuer je Steuersatz, beim Speichern des Entwurfs berechnet, bei einer Korrektur beim Festschreiben noch einmal aus dem Gesamtstand, beim Storno die negierten Werte des stornierten Belegs | gesperrt mit der Rechnung, Audit |
 | `invoice_attachments` | Zusätzliche PDF-Anhänge einer Rechnung: Dateiname, Größe, SHA-256 der Datei im Dateisystem (wie bei Belegen) | gesperrt mit der Rechnung, im Siegel der Rechnung, Audit |
+| `invoice_post_attachments` | Nachgereichte PDF-Anhänge an einer festgeschriebenen Rechnung: Dateiname, Größe, SHA-256 (§ 147 Abs. 1 Nr. 3 AO); Rechnung und Siegel bleiben unverändert | nur anhängen ab Festschreibung, kein `TRUNCATE`, Audit |
 | `invoice_number_counters` | Letzte Nummer je Kreis (Jahr, durchlaufend, je Kunde); springt hinter eine übernommene Fremdrechnung im eigenen Format | darf nicht sinken, Audit |
 | `quotes` | Angebote mit Gültigkeit, PDF (im [Dokumentenspeicher](architektur.md#dateiablage) unter `pdf_sha256`, ältere Zeilen in `pdf`), SHA-256, Bestell-, Auftrags- und Lieferscheinnummer wie bei `invoices`, externe Referenz aus der REST-API, Gesamtrabatt, Zahlungsplan und ob er in die Auftragsbestätigung kommt, Antwort des Kunden und daraus entstandener Rechnung | gesperrt ab Festschreibung bis auf Antwort und Rechnung, versiegelt, Audit ohne PDF |
 | `quote_lines` | Positionen eines Angebots: Bezeichnung, optionaler mehrzeiliger Text, Artikelnummer, Positionsrabatt, Art, Kennzeichen `arbeitskosten` und Gliederung wie bei der Rechnung | gesperrt und versiegelt mit dem Angebot, Audit |
@@ -78,7 +79,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `quote_number_counters` | Letzte Angebotsnummer je Jahr | darf nicht sinken, Audit |
 | `documents` | Eingangsbelege | gesperrt ab Buchung, Teil des Siegels, Audit |
 | `document_amounts` | Beträge eines Belegs je Steuersatz | gesperrt mit dem Beleg, Audit |
-| `extraction_key` | Anthropic-Schlüssel der KI-Auslesung aus den Einstellungen (eine Zeile), verschlüsselt in `ciphertext` | Audit ohne den Schlüssel |
+| `extraction_key` | Zugang der KI-Auslesung aus den Einstellungen (Anthropic, OpenAI, OpenRouter, Ollama oder eigener Dienst; eine Zeile), Schlüssel verschlüsselt in `ciphertext` | Audit ohne den Schlüssel |
 | `recurring_documents` | Dauerbelege mit Positionen und Privatanteil als Entnahmezeile | änderbar, Audit; die Belege selbst wie jeder Beleg |
 | `document_splits` | Positionen eines Belegs (#271, #1975, [Entscheidung](adr/belege-positionen.md)); an einer Entnahme in `allocation`, wie ihr Betrag entstand ([Entscheidung](adr/positionen-allocation.md)) | gesperrt mit dem Beleg, Teil seines Siegels, Audit |
 | `file_texts` | Ausgelesener Text von Dateien für die Suche (#2160, [Entscheidung](adr/suche-pdf-text.md)) | abgeleitet und neu erzeugbar, kein Siegel, Audit, kein `TRUNCATE` |
@@ -95,11 +96,13 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `journal_entries` | Buchungen mit Herkunft (Rechnung, Beleg, Zuordnung, Lohnabrechnung …), Verweis auf die stornierte Buchung und bei einer GbR die Beteiligtennummer einer Einlage oder Entnahme | geschrieben nur von `ledger.post`; gesperrt ab Entstehung, Soll = Haben beim Sperren (festgeschrieben wird erst nach den Zeilen), beim Commit festgeschrieben, Kontenrahmen = Firmendaten, Audit |
 | `journal_lines` | Buchungszeilen mit Konto, Soll, Haben, Steuerschlüssel, Kostenstellen und `euer_gruppierung` (hält durch Kostenstellen geteilte Zeilen für die EÜR-Rundung zusammen) | gesperrt mit der Buchung |
 | `own_accounts` | Eigene Sachkonten | Nummer, Kontenrahmen und Elternkategorie fest, Audit, Sperre gegen `TRUNCATE` |
-| `cost_centers` | Eigene Kostenstellen: Dimension, Kennung (DATEV-Format, 1 bis 36 Zeichen, eindeutig je Dimension), Name, `sphaere` (nur KOST1, Sphäre oder Sammelposten) und `archived_at` | Kennung, Dimension und Sphäre fest, kein Löschen, Audit, Sperre gegen `TRUNCATE` |
+| `cost_centers` | Eigene Kostenstellen: Dimension, Kennung (DATEV-Format, 1 bis 36 Zeichen, eindeutig je Dimension), Name, `sphaere` (nur KOST1, Sphäre oder Sammelposten), `betrieb_id` (nur KOST1, Betrieb eines Einzelunternehmens, nie zugleich mit einer Sphäre) und `archived_at` | Kennung, Dimension, Sphäre und Betrieb fest, kein Löschen, Audit, Sperre gegen `TRUNCATE` |
+| `betriebe` | Betriebe eines Einzelunternehmers: Name (eindeutig ohne Rücksicht auf Groß- und Kleinschreibung), Einkunftsart und `is_fallback` (der Betrieb für Buchungszeilen ohne KOST1) | Kein Löschen, höchstens ein Fallback, Audit, Sperre gegen `TRUNCATE` |
 | `cash_entries` | Kassenbuch: jede Bewegung der Barkasse mit lückenloser Nummer, Beleg oder Art, Buchung | nur anhängen, Bareinnahme nur auf eine festgeschriebene Rechnung, Audit |
 | `bank_imports` | Auszugsdateien und Bankabrufe mit SHA-256, Zeitraum, Salden und gegebenenfalls eigener CSV-Zuordnung | nur anhängen, Audit |
 | `amazon_sp_connections` | Zugang zur Selling Partner API von Amazon, genau eine Zeile | Audit ohne `ciphertext`, TRUNCATE gesperrt |
 | `amazon_settlement_reports` | Protokoll der Amazon-Abrechnungen: je übernommener Abrechnung (Datei oder Abruf) und je Versuch des Abrufs ohne Übernahme eine Zeile mit Quelle, Settlement-ID, Marktplatz, Währung, Zeitraum, Ergebnis (`kein_kurs`: der Umrechnungskurs fehlt, der nächste Abruf versucht es erneut), Konto und Import | nur anhängen, Audit, TRUNCATE gesperrt |
+| `abruf_laeufe` | Protokoll der Abrufe von Amazon, Etsy, PayPal, Stripe, eBay, Bankverbindungen und Wechselkursen: je Lauf Anbieter, Verbindung, Auslöser (Zeitplan oder von Hand), Start und Ende, Ergebnis, neue Transaktionen sowie neue und geänderte Kurse, bereinigter Fehlertext und die betroffenen Konten oder Amazon-Reports | nur anhängen, Audit, TRUNCATE gesperrt |
 | `bank_import_transactions` | Ordnet einem Enable-Banking-Abruf bereits vorhandene Umsätze aus einem früheren Abruf, einer Datei oder FinTS zu. Neue Umsätze sind über ihren ursprünglichen Import verbunden. | nur anhängen, Audit, kein `TRUNCATE` |
 | `bank_duplicate_reviews` | Verdachtspaare aus Bankabruf oder Bestandsprüfung und manuell gewählte Paare | nur anhängen, Audit, kein `TRUNCATE` |
 | `bank_duplicate_decisions` | Entscheidungen zu diesen Paaren und Gegenzeilen, die jeweils eine konkrete Entscheidung aufheben | nur anhängen, Audit, kein `TRUNCATE` |
@@ -125,7 +128,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `document_settlements` | Verrechnung zweier Eingangsbelege desselben Lieferanten ohne Zahlung: zwei Zeilen je Verrechnung, Betrag mit Vorzeichen, ein Tag der Aufrechnung, Aufhebung per Gegenzeile | nur anhängen, Audit, TRUNCATE gesperrt, Betrag ungleich null, zwei verschiedene Belege, Aufhebung höchstens einmal je Paar |
 | `invoice_settlements` | Verrechnung einer Ausgangsrechnung mit ihrer Kundenkorrektur ohne Zahlung: zwei Zeilen je Verrechnung mit gemeinsamer `settlement_id`, Betrag mit Vorzeichen, ein Tag der Aufrechnung, Aufhebung per Gegenzeilpaar | nur anhängen, Audit, TRUNCATE gesperrt, Betrag ungleich null, zwei verschiedene Belege, Aufhebung höchstens einmal je Zeile |
 | `loans` | Aufgenommene Darlehen: Name, Geber, Restlaufzeit, Verwendung, Restschuld zum Stichtag bei Übernahme | Geber, Restlaufzeit, Verwendung und Restschuld fest nach der ersten Zuordnung (Trigger), Audit |
-| `vat_returns` | Voranmeldungen je Monat oder Quartal mit Kennzahlen, berechnet oder überschrieben; Kz 64 (§ 15a) nur von Hand, leer bei Anmeldungen von vor 0495 | gesperrt nach Echtübermittlung oder Abgabevermerk, Audit |
+| `vat_returns` | Voranmeldungen je Monat oder Quartal mit Kennzahlen, berechnet oder überschrieben; Kz 64 (§ 15a) nur von Hand, leer bei Anmeldungen von vor 0495; Kz 87 (0 % nach § 12 Abs. 3 UStG) leer bei Anmeldungen von vor 0535 | gesperrt nach Echtübermittlung oder Abgabevermerk, Audit |
 | `vat_return_filings` | Abgabevermerk einer außerhalb von Haben abgegebenen Voranmeldung: Tag, Transferticket, Kz 83 laut Protokoll, Protokoll-PDF im Dokumentenspeicher (SHA-256), Haken „In der alten Buchhaltung bezahlt“ (`paid_in_previous_books`: ohne Zahlung mit Bezug kein offener Posten) | nur anhängen, nur zusammen mit der Festschreibung der Anmeldung in derselben Transaktion, mit deren Transferticket und Kz 83 (beim Commit geprüft), im Siegel der Voranmeldung, Audit |
 | `vat_frequencies` | Voranmeldungszeitraum ab Jahr und Quartalsbeginn: monatlich, vierteljährlich oder keine Voranmeldung | Audit |
 | `vat_extensions` | Dauerfristverlängerung je Jahr mit angemeldeter Sondervorauszahlung, aus der Echtübermittlung oder von Hand | Audit |
@@ -179,7 +182,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | --- | --- | --- |
 | `employees` | Mitarbeiter: Person, Lohnsteuerabzugsmerkmale, Kranken- und Pflegeversicherung, Meldedaten, Monatsgehalt, Eintritt und Austritt, Statusfeststellung des Gesellschafter-Geschäftsführers, Zeiträume ohne Lohn in Haben | änderbar, Audit |
 | `payroll_runs` | Lohnlauf je Monat mit Zahltag | Audit |
-| `payslips` | Abrechnung je Mitarbeiter und Monat: Stand der Stammdaten (JSON), Bestandteile, Brutto, Steuern, SV-Anteile mit Einzelheiten, Netto, Auszahlung, Stufe, gegengeprüft, festgeschrieben mit PDF (im [Dokumentenspeicher](architektur.md#dateiablage) unter `sha256`, ältere Zeilen in `pdf`) | Entwurf änderbar; ab `locked_at` gesperrt und versiegelt; je Mitarbeiter und Monat höchstens eine nicht stornierte (Trigger); Audit ohne PDF |
+| `payslips` | Abrechnung je Mitarbeiter und Monat: Stand der Stammdaten (JSON), Bestandteile, Brutto, Steuern, SV-Anteile mit Einzelheiten, Netto, Auszahlung, Stufe, frühere Gegenprüfung, festgeschrieben mit PDF (im [Dokumentenspeicher](architektur.md#dateiablage) unter `sha256`, ältere Zeilen in `pdf`) | Entwurf in A und B änderbar, C nur lesbar. Ab `locked_at` gesperrt und versiegelt. Je Mitarbeiter und Monat höchstens eine aktive Abrechnung (Trigger, frühere C-Entwürfe zählen nicht); Audit ohne PDF |
 | `payslip_cancellations` | Storno einer festgeschriebenen Abrechnung mit Tag und Grund | nur anhängen, nur für festgeschriebene, Audit, Siegel |
 | `lsta_turnus` | Anmeldungszeitraum der Lohnsteuer je Jahr, wenn der Nutzer ihn abweichend vom Vorschlag festlegt | änderbar, Audit |
 | `lsta_submissions` | Prüfungen und Übermittlungen der Lohnsteuer-Anmeldung je Zeitraum mit gemeldeten Kennzahlen (JSON), berichtigt, XML, Antwort und Protokoll-PDF | nur anhängen, Audit mit SHA-256 statt PDF und XML |
@@ -198,22 +201,25 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `sevdesk_connection` | API-Token für sevDesk, verschlüsselt, mit Buchhaltungsversion | Audit ohne Chiffrat |
 | `fastbill_connection` | Login-E-Mail und API-Schlüssel für FastBill, der Schlüssel verschlüsselt, mit Stundengrenze des Tarifs | Audit ohne Chiffrat |
 | `moco_connection` | Subdomain und API-Schlüssel für MOCO, der Schlüssel verschlüsselt | Audit ohne Chiffrat |
+| `papierkram_connection` | Subdomain des Papierkram-Quellkontos und verschlüsselter API-Schlüssel | Audit ohne Chiffrat, TRUNCATE gesperrt |
 | `fastbill_receipts` | Ausgaben und Einnahmen, deren Beleg FastBill nur im Browser herausgibt, bis zum Archivieren: wartend, mit Datei aus dem Browser-Skript oder „ohne Beleg“ | kein Audit (Zwischenlager, Download-Links mit eigenem Schlüssel) |
 | `fastbill_recurring_templates` | Aus FastBill übernommene Vorlagen wiederkehrender Rechnungen: Antwort der API ohne Bankdaten, Hinweise zum Prüfen und die pausierte Vorlage in `recurring_invoices` | Audit, TRUNCATE gesperrt |
+| `moco_recurring_templates` | Aus MOCO übernommene wiederkehrende Zusatzleistungen: Antwort der API, Hinweise zum Prüfen und die pausierte Vorlage in `recurring_invoices`, die sich gebündelte Zusatzleistungen teilen | Audit, TRUNCATE gesperrt |
 | `lexoffice_imports` | Läufe der Archivumzüge mit Fortschritt. Unter den in dieser Tabelle geführten Läufen kann höchstens einer den Status `laeuft` haben. Der JSON-Import steht getrennt in `external_imports`. | Audit beim Anlegen |
 | `lexoffice_vouchers` | Rechnungen und Belege aller Umzugsquellen mit vollständiger Quellantwort beziehungsweise Originalpaket | nur anhängen, Audit |
 | `lexoffice_voucher_files` | Dateiverweise zu archivierten Belegen aller Umzugsquellen | nur anhängen, Audit |
 | `sevdesk_check_account_balances` | Stand je Zahlungskonto in sevDesk am Tag des Abrufs mit dem Konto (raw) | nur anhängen, Audit |
 | `bank_opening_balances` | Anfangsbestand eines Bankkontos zum Stichtag, von einer Person bestätigt oder festgelegt | nur anhängen, Audit |
 | `legacy_feed_entries` | Verlauf aus sevDesk: Notizen und Einträge des Systems je Objekt, mit unveränderter Antwort | nur anhängen, Audit, TRUNCATE gesperrt |
-| `legacy_bank_transactions` | Bankumsätze aus sevDesk, alle Konten, auch ohne Zuordnung, mit unveränderter Antwort | nur anhängen, Audit |
-| `legacy_voucher_payments` | Belegte Einzelzahlungen aus sevDesk oder lokalen Paketen mit Datum, Betrag, Konto und Herkunft | nur anhängen, Audit |
+| `legacy_bank_transactions` | Bankumsätze aus sevDesk und Papierkram (API oder Jahres-ZIP), auch ohne Zuordnung, mit unveränderter Quellantwort | nur anhängen, Audit |
+| `legacy_voucher_payments` | Belegte Einzelzahlungen aus sevDesk, lokalen Paketen oder Papierkram-Jahres-ZIPs mit Datum, Betrag, Konto und Herkunft | nur anhängen, Audit |
 | `sevdesk_list_snapshots` | Listen aus sevDesk je Abruf, unverändert: Tags, ihre Zuordnungen und eigene Kontaktfelder | nur anhängen, Audit, TRUNCATE gesperrt |
 | `sevdesk_accounting_types` | Kontostamm der Buchungskonten aus sevDesk, unverändert | nur anhängen, Audit, TRUNCATE gesperrt |
 | `sevdesk_accounting_type_decisions` | Kontoart einer sevDesk-Gutschrift auf ein Buchungskonto, von Hand festgelegt (Erlös- oder Aufwandskonto) | nur anhängen, Audit, TRUNCATE gesperrt |
-| `legacy_order_documents` | Angebote, Auftragsbestätigungen und Lieferscheine aus sevDesk oder lokalen Paketen, Angebote aus FastBill und MOCO, Angebote und Lieferscheine aus dem Papierkram-Jahres-ZIP, mit Positionen bzw. Quelldaten | nur anhängen, Audit |
+| `legacy_order_documents` | Angebote, Auftragsbestätigungen und Lieferscheine aus sevDesk oder lokalen Paketen, Angebote aus FastBill und MOCO, Angebote aus der Papierkram-API sowie Angebote und Lieferscheine aus dem Papierkram-Jahres-ZIP | nur anhängen, Audit |
 | `legacy_order_pdf_attempts` | Vorher-/Nachher-Quellantworten und Ergebnis automatischer Auftrags-PDF-Abrufe mit Buchhaltungsversion | nur anhängen, Audit |
 | `legacy_order_files` | Automatisch abgerufene oder manuell nachgereichte Original-PDFs zu Auftragsdokumenten mit Prüfsumme und Zeitpunkt | nur anhängen, Audit |
+| `legacy_quote_decisions` | In Haben erfasste Annahme oder Ablehnung eines lokal importierten Angebots | nur anhängen, Audit, TRUNCATE gesperrt |
 | `legacy_dunnings` | Mahnungen aus sevDesk oder dem Papierkram-Jahres-ZIP, je Stufe eine Zeile mit Kennung der gemahnten Rechnung, Stufe, Frist, gemahntem Betrag und Quelldaten | nur anhängen, Audit, TRUNCATE gesperrt |
 | `legacy_dunning_files` | PDFs der Mahnungen aus sevDesk oder Papierkram-Export mit Prüfsumme | nur anhängen, Audit, TRUNCATE gesperrt |
 | `legacy_vat_reports` | übermittelte Umsatzsteuer-Voranmeldungen aus sevDesk: Zeitraum, Übermittlung, Transferticket, Kz 83 und die unveränderte API-Antwort | nur anhängen, Audit, TRUNCATE gesperrt |
@@ -244,6 +250,9 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `sso_roles` | Zuletzt bestätigte externe Rolle je Konto und Issuer | Audit |
 | `token_events`, `local_owner_recoveries` | Token-Verwaltung ohne Geheimnisse und Offline-Vorbereitung eines lokalen Inhabers | nur anhängen, Audit |
 | `mcp_tokens` | API-Tokens für MCP und REST-API: Name, SHA-256 des Tokens, Anfang zum Wiedererkennen, Rechte, mit `rechnungen:festschreiben` die Quelle, Ablauf, letzte Nutzung, Widerruf | ohne Audit (Zugangsdaten wie die Passkeys) |
+| `webhooks` | Ausgehende Webhooks: Adresse, Ereignisse, Beschreibung, pausiert, Secret verschlüsselt in `ciphertext`, Token, das ihn über die API angelegt hat (wird es gelöscht, auch der Webhook), Adresse von Haben beim Anlegen (eine Kopie unter anderer Adresse stellt nichts zu) | Audit ohne Secret |
+| `webhook_deliveries` | Outbox der Meldungen je Webhook: Ereignis, Objekt, Versuche, nächster Versuch, Ergebnis; nach 30 Tagen gelöscht | ohne Audit (Betriebsdaten) |
+| `webhook_bezahlt` | Rechnungen, die der Abgleich als bezahlt gemeldet hat, damit jede nur einmal meldet | ohne Audit (Betriebsdaten) |
 | `mcp_oauth_clients` | Per Dynamic Client Registration angemeldete OAuth-Clients: `client_id`, SHA-256 des Secrets, Name, Redirect-URIs | ohne Audit (Zugangsdaten) |
 | `mcp_calls` | Aufrufe über MCP und REST-API ohne Inhalte: Token, Werkzeug, Erfolg, Dauer | ohne Audit |
 | `backup_status` | Läufe des Backup-Containers (tägliches Backup, wöchentlicher Test-Restore) mit Ergebnis, Snapshot, Größe, Meldung und Ziel ohne Zugangsdaten (`target`, für Einstellungen › Prüfung und Betrieb und die [Verfahrensdokumentation](verfahrensdokumentation.md)) | ohne Audit und Siegel (Betriebsdaten) |

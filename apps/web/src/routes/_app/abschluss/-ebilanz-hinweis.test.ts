@@ -48,6 +48,7 @@ const ebilanz = (year: number, issues: NonNullable<Kapitalgesellschaft["ebilanz"
 /** Wie `getJahresabschluss` für eine GmbH: leere Bilanz, Steuern und Hinterlegung wie im ersten Jahr ohne Angaben */
 const gmbh = (year: number, rechtsform: "gmbh" | "ug", status: Kapitalgesellschaft["status"]): Kapitalgesellschaft => ({
   year,
+  stichtag: `${year}-12-31`,
   rechtsform,
   kapitalgesellschaft: true,
   bilanzierend: true,

@@ -1,5 +1,5 @@
 import type { SvAbrechnung, SvPerson } from "@haben/core";
-import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, ne } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { payslipMitarbeiter } from "./employees.ts";
 
@@ -24,7 +24,7 @@ export interface SvLohnDaten {
 
 export async function svLohnDaten(q: Db | Tx = db): Promise<SvLohnDaten> {
   const [employees, payslips, runs] = await Promise.all([
-    q.select().from(schema.employees).orderBy(asc(schema.employees.personalnummer)),
+    q.select().from(schema.employees).where(ne(schema.employees.art, "beschaeftigt")).orderBy(asc(schema.employees.personalnummer)),
     q
       // Ohne PDF: nur die Spalten, die die Liste braucht
       .select({

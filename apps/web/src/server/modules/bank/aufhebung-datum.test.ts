@@ -151,7 +151,7 @@ describe.skipIf(!testDatabaseUrl)("Aufhebung einer Zuordnung am Tag der Aufhebun
       const rechnung = await marchInvoice();
       const { allocationId } = await marchPayment(rechnung.id);
       await bank.reverseAllocation(actor, allocationId, "2026-04-02");
-      const april = await saldenliste(ledgerRange(2026, "m4"));
+      const april = await saldenliste(ledgerRange({ beginnMonat: 1 }, 2026, "m4"));
       expect(april.find((r) => r.account === konto)).toMatchObject({
         eroeffnung: 119_000,
         soll: -119_000,

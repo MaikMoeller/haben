@@ -9,6 +9,7 @@ import { UserError } from "../../errors.ts";
 import { loadFile, sha256Of, sniff, storeFile } from "../../storage.ts";
 import { MAX_DOCUMENT_SIZE } from "../belege/index.ts";
 import { alleMeldungen, beitragsnachweiseImMonat, beitragsnachweisTitel, listenDaten, werteVon } from "./liste.ts";
+import { kalenderjahr } from "@haben/core";
 
 /*
  * Vermerk „im Portal abgegeben“: Der Nutzer hält fest, dass er einen Beitragsnachweis oder eine Meldung im
@@ -58,7 +59,7 @@ async function eintrag(gegenstand: string, heute: string, q: Tx) {
     const treffer = beitragsnachweiseImMonat(d, Number(bn[1]), Number(bn[2])).find((b) => b.gegenstand === gegenstand);
     return treffer ? { art: "beitragsnachweis" as const, titel: beitragsnachweisTitel(treffer), employeeId: null, werte: werteVon(treffer) } : null;
   }
-  const meldung = alleMeldungen(d, Number(heute.slice(0, 4))).find((m) => m.gegenstand === gegenstand);
+  const meldung = alleMeldungen(d, kalenderjahr(heute)).find((m) => m.gegenstand === gegenstand);
   return meldung ? { art: meldung.art, titel: meldung.titel, employeeId: meldung.employeeId, werte: werteVon(meldung) } : null;
 }
 

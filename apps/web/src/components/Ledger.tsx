@@ -1,4 +1,4 @@
-import { MONTHS, formatEuro, saldoAnzeige, saldoSeite, type Kontenrahmen } from "@haben/core";
+import { MONTHS, formatEuro, kalenderjahr, saldoAnzeige, saldoSeite, type Kontenrahmen } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactNode } from "react";
 import { formatDate } from "../lib/format.ts";
@@ -139,7 +139,8 @@ export function BuchungLinks({ buchungen }: { buchungen: { id: string; date: str
 /** Eine Buchung im Journal ihres Monats, mit Anker auf ihre Zeile; auch der Storno-Hinweis am Beleg nutzt ihn */
 export function BuchungLink({ id, date, children }: { id: string; date: string; children?: ReactNode }) {
   return (
-    <Link to="/buchungen" search={{ jahr: Number(date.slice(0, 4)), monat: Number(date.slice(5, 7)) }} hash={`buchung-${id}`}>
+    // Das Journal blättert nach Kalendermonaten (jahr und monat wie ein Voranmeldungszeitraum)
+    <Link to="/buchungen" search={{ jahr: kalenderjahr(date), monat: Number(date.slice(5, 7)) }} hash={`buchung-${id}`}>
       {children}
     </Link>
   );

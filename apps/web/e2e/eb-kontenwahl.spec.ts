@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { EB_KONTENWAHL_PORT } from "./durchlaeufe.ts";
-import { axeVerstoesse, bankVerbinden, durchlaufSeite, einrichten, kontrasteInThemes, ohneAxeVerstoesse } from "./einrichtung.ts";
+import { axeVerstoesse, bankVerbinden, durchlaufSeite, einrichten, ohneAxeVerstoesse } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
 
 /**
@@ -148,11 +148,15 @@ test("Nach der Freigabe bei der Bank: Konten wählen, nur die gewählten legt Ha
   // Bis zur Wahl ruft Haben nichts ab
   expect(api.anfragen.filter((a) => a.path.endsWith("/transactions"))).toEqual([]);
 
-  // Barrierefrei in allen Themes, am Desktop und am Handy; die Wahl bleibt offen, solange sie in der Adresse steht
+  // Barrierefrei am Desktop und am Handy, die Kontraste auch dunkel (die übrigen Farben prüft src/lib/theme-kontrast.test.ts);
+  // die Wahl bleibt offen, solange sie in der Adresse steht
   const adresse = new URL(page.url());
   const pfad = `${adresse.pathname}${adresse.search}`;
   await ohneAxeVerstoesse(page, [pfad]);
-  await kontrasteInThemes(page, [pfad]);
+  await page.evaluate(() => localStorage.setItem("haben-modus", "dunkel"));
+  await gehe(page, pfad);
+  expect(await axeVerstoesse(page, ["color-contrast", "link-in-text-block"])).toEqual([]);
+  await page.evaluate(() => localStorage.removeItem("haben-modus"));
   await gehe(page, pfad);
 
   // Ohne Haken sagt das Feld, was fehlt

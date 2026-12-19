@@ -78,7 +78,9 @@ export async function timesheetDraftPdf(id: string): Promise<DraftPdf | null> {
   const buyer = await draftBuyer(data);
   const seller = await draftSeller(db, await loadCompany(), invoice);
   const { issueDate, currency, language } = invoice;
-  return buildTimesheetDraftPdf({ ...(await loadLetterhead()), issueDate, currency, ...(language ? { language } : {}), seller, buyer, entries });
+  const letterhead = await loadLetterhead();
+  const draft = buildTimesheetDraftPdf({ ...letterhead, issueDate, currency, ...(language ? { language } : {}), seller, buyer, entries });
+  return draft;
 }
 
 /** Entwurf eines Angebots; null, wenn es keinen Entwurf mit dieser Id gibt */

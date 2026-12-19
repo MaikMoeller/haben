@@ -15,6 +15,7 @@ export function euerIssues(data: EuerYear, { vermerkt = false }: IssueOptions = 
       tone: "fehler",
       text: `Für ${offeneAfaText({ anlagen: data.pendingAssets, fahrzeuge: data.pendingVehicles })} ist die AfA bzw. Privatnutzung des Jahres noch nicht gebucht; Entnahmen und Anlagenverzeichnis wären unvollständig.`,
       link: "/anlagen",
+      aktion: "afa-buchen",
     });
   }
   // Siehe ustIssues: der Vermerk „außerhalb von Haben abgegeben“ ersetzt die Meldung über Habens leere Daten

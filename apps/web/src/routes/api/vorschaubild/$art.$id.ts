@@ -37,7 +37,7 @@ export const Route = createFileRoute("/api/vorschaubild/$art/$id")({
         const angaben = eingabe.safeParse(params);
         if (!angaben.success) return nichtGefunden();
         const { art, id } = angaben.data;
-        // Die Ausgabe von pdftoppm bleibt draußen, sie kann Text aus dem PDF enthalten; die Liste zeigt dann ihr Symbol
+        // Lesefehler können Belegtext enthalten. Die Liste zeigt bei 404 ihr Symbol.
         const bild = await (art === "beleg" ? belegBild(id) : rechnungBild(id)).catch(() => null);
         if (!bild) return nichtGefunden();
         return new Response(new Uint8Array(bild), {

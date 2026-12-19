@@ -301,14 +301,6 @@
       "zweck": "Verzugszinsen und Verzugspauschale in Mahnungen",
       "stellen": ["packages/core/src/dunning.ts"],
       "sha256": "5673f745c3c10ee04f671a37dfe4f2be64545fb30b7ca01d986a0d0c006641c3"
-    },
-    {
-      "id": "sgb4-20",
-      "norm": "§ 20 SGB IV",
-      "url": "https://www.gesetze-im-internet.de/sgb_4/__20.html",
-      "zweck": "Übergangsbereich (Faktor F, Obergrenze) der Sozialversicherung",
-      "stellen": ["packages/core/src/sozialversicherung/beschaeftigt.ts", "packages/core/src/sozialversicherung/werte.ts"],
-      "sha256": "c468e2f967376b473fe1dc6f6cacb1e63757200a240fd1439d671b1c3f5c9e65"
     }
   ]
 }

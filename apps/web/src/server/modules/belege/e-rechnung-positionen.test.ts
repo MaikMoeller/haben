@@ -12,7 +12,7 @@ import { lautBelegGelesen } from "./laut-beleg.ts";
  */
 
 describe.skipIf(!testDatabaseUrl)("Rechnungszeilen der E-Rechnung als Positionen (Postgres, #1975)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let dokumente: typeof import("@haben/dokumente");
   let sql: postgres.Sql;
   const actor = "test-user";
@@ -20,7 +20,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungszeilen der E-Rechnung als Positionen
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     dokumente = await import("@haben/dokumente");
   }, 30_000);
 

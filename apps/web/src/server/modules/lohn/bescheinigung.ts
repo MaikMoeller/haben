@@ -1,4 +1,4 @@
-import { lstbKmId, toElsterSteuernummer, type LstbWerte } from "@haben/core";
+import { lstbKmId, toElsterSteuernummer, type LstbWerte, kalenderjahrZeitraum } from "@haben/core";
 import { buildLstbAusdruckPdf } from "@haben/dokumente";
 import { buildLStBStornoXml, buildLStBXml, lstbOhneSchnittstelle, type ElsterClient, type ElsterResult, type LStBAnweisung } from "@haben/elster";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
@@ -212,8 +212,8 @@ export function stornoLstb(actor: string, client: ElsterClient, options: LstbSub
       const kmId = lstbKmId({
         jahr: year,
         idnr: a.arbeitnehmer.idnr,
-        von: aktuell.werte?.von ?? `${year}-01-01`,
-        bis: aktuell.werte?.bis ?? `${year}-12-31`,
+        von: aktuell.werte?.von ?? kalenderjahrZeitraum(year).von,
+        bis: aktuell.werte?.bis ?? kalenderjahrZeitraum(year).bis,
         steuernummer13: a.arbeitgeber.steuernummer13,
         ordnungsmerkmal: a.arbeitnehmer.ordnungsmerkmal,
         art: "Storno",

@@ -22,8 +22,8 @@ Unter **Fristen** sammelt Haben alle steuerlichen Termine an einem Ort und erinn
 | Einkommensteuer-Vorauszahlung | 10. März, Juni, September und Dezember (§ 37 Abs. 1 EStG) | nur Hinweis, der Betrag steht im Vorauszahlungsbescheid |
 | Einspruchsfrist | ein Monat nach Bekanntgabe eines Bescheids aus dem [ELSTER-Postfach](finanzamt.md#bescheide-aus-dem-elster-postfach) | der Bescheid [als geprüft abgehakt](finanzamt.md#als-geprüft-abhaken) ist; die Frist selbst läuft weiter |
 | ELSTER-Zertifikat | „Gültig bis“ des hochgeladenen Zertifikats | ein neues Zertifikat hochgeladen ist |
-| [Beitragsnachweis](lohn.md#beitragsnachweis) je Monat und Einzugsstelle | Tag vor dem fünftletzten Bankarbeitstag des Monats (§ 23 Abs. 1 und § 28f Abs. 3 SGB IV) | im Portal vermerkt |
-| [An-, Ab- und Jahresmeldung](lohn.md#meldungen) zur Sozialversicherung | Zahltag der nächsten Abrechnung, spätestens sechs Wochen nach Beginn oder Ende bzw. am 15. Februar (§§ 6, 8 und 10 DEÜV) | im Portal vermerkt |
+| [Beitragsnachweis](lohn.md#beitragsnachweis) für Minijobs je Monat | Tag vor dem fünftletzten Bankarbeitstag des Monats (§ 23 Abs. 1 und § 28f Abs. 3 SGB IV) | im Portal vermerkt |
+| [An-, Ab- und Jahresmeldung](lohn.md#meldungen) für Minijobs | Zahltag der nächsten Abrechnung, spätestens sechs Wochen nach Beginn oder Ende bzw. am 15. Februar (§§ 6, 8 und 10 DEÜV) | im Portal vermerkt |
 
 Ausnahmen und Einzelheiten:
 

@@ -3,6 +3,7 @@ import type { IconName } from "../components/Icon.tsx";
 import { type Aktion, BEFEHLE, type Befehl, seiteDerAktion } from "./aktionen.ts";
 import { buildStufe2Sections } from "./befehlspalette-stufe2.ts";
 import { searchOptions } from "./combobox.ts";
+import { belegZustand, istVorlagegrundlage } from "./belegliste.ts";
 import { formatDate } from "./format.ts";
 import type { SichtbareSeite } from "./navigation.ts";
 import type { CommandPaletteResult } from "../server/functions/search.ts";
@@ -183,7 +184,7 @@ export function buildRemoteSections(remote: CommandPaletteResult, inhaber: boole
       meta: [doc.invoiceNumber || (doc.supplierName ? doc.filename : ""), doc.documentDate ? formatDate(doc.documentDate) : "", doc.fundstelle]
         .filter(Boolean)
         .join(" · "),
-      amount: doc.gross === null ? undefined : formatEuro(doc.gross),
+      amount: doc.gross === null || istVorlagegrundlage(belegZustand(doc)) ? undefined : formatEuro(doc.gross),
       document: doc,
       icon: "receipt",
       to: "/belege/$id",

@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import {
   ASSET_KINDS,
   ASSET_METHODS,
@@ -7,6 +8,7 @@ import {
   elektroAvailable,
   nutztHandelsplan,
   isKapitalgesellschaft,
+  wirtschaftsjahrZu,
   type SpecialDepreciationAmount,
 } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
@@ -30,18 +32,19 @@ export const Route = createFileRoute("/_app/anlagen/$id")({
     const [detail, centers] = await Promise.all([getAssetDetail({ data: params.id }), getCostCenters()]);
     return { ...detail, costCenters: centers };
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.asset.name ?? "Anlage"} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(loaderData?.asset.name ?? "Anlage") }] }),
   component: AssetPage,
 });
 
 function AssetPage() {
-  const { asset, bookedYears, documentInputVat, kleinunternehmer, costCenters } = Route.useLoaderData();
-  const { rechtsform } = Route.useRouteContext();
+  const { asset, bookedYears, privateUseDate, documentInputVat, kleinunternehmer, costCenters } = Route.useLoaderData();
+  const { rechtsform, wirtschaftsjahrBeginn } = Route.useRouteContext();
+  const wjahr = (date: string) => wirtschaftsjahrZu(date, { beginnMonat: wirtschaftsjahrBeginn }).jahr;
   const router = useRouter();
   const update = useServerFn(updateAssetFn);
   const { busy, notice, run } = useAction();
   const initial = assetValues(asset);
-  const firstYear = Number(asset.acquisitionDate.slice(0, 4));
+  const firstYear = wjahr(asset.acquisitionDate);
   // Neue Angaben, auch aus einem anderen Tab, stehen in initial. Nach dem eigenen Speichern
   // setzt der Zähler das Formular auch dann zurück, wenn etwa nur Leerzeichen wegfallen.
   const [formVersion, setFormVersion] = useState(0);
@@ -52,7 +55,7 @@ function AssetPage() {
   // § 7 Abs. 3 EStG: Wechsel zur linearen AfA, solange er noch nicht gebucht ist
   const switchEditable = asset.method === "degressiv" && (lastBooked === null || asset.linearFromYear === null || asset.linearFromYear > lastBooked);
   // Abgang und Entnahme nur in ein Jahr ohne gebuchte AfA
-  const disposalLocked = asset.disposalDate !== null && lastBooked !== null && Number(asset.disposalDate.slice(0, 4)) <= lastBooked;
+  const disposalLocked = asset.disposalDate !== null && lastBooked !== null && wjahr(asset.disposalDate) <= lastBooked;
 
   return (
     <>
@@ -95,20 +98,23 @@ function AssetPage() {
             />
           )}
           <AssetForm
-            key={JSON.stringify([asset.id, initial, formVersion])}
+            key={JSON.stringify([asset.id, initial, privateUseDate, formVersion])}
             initial={initial}
-            locked={booked || fromDocument}
+            sperren={{
+              locked: booked || fromDocument,
+              privateUseLocked: booked,
+              disposalLocked,
+              lifeEditable: !booked,
+              switchEditable,
+              costCenterLocked: booked,
+            }}
             privateUseAvailable={!isKapitalgesellschaft(rechtsform)}
             elektroOffered={elektroAvailable(rechtsform)}
-            privateUseLocked={booked}
             kleinunternehmer={kleinunternehmer}
-            disposalLocked={disposalLocked}
+            privateUseDate={privateUseDate}
             inputVatDefault={documentInputVat ?? false}
-            lifeEditable={!booked}
-            switchEditable={switchEditable}
             showOpening={!fromDocument}
             costCenters={costCenters}
-            costCenterLocked={booked}
             submitLabel="Speichern"
             busy={busy}
             onSubmit={(values) =>
@@ -142,6 +148,7 @@ function assetValues(asset: Awaited<ReturnType<typeof getAssetDetail>>["asset"])
     openingDate: asset.openingDate ?? "",
     openingBookValue: asset.openingBookValue ?? 0,
     kost1Id: asset.kost1Id,
+    kost2Id: asset.kost2Id,
     disposalDate: asset.disposalDate,
     disposalWithdrawal: asset.disposalWithdrawal,
     privateUse: asset.privateUse,

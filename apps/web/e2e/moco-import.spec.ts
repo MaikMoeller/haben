@@ -2,7 +2,7 @@ import { createCipheriv, randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
-import { durchlaufSeite, einrichten } from "./einrichtung.ts";
+import { durchlaufSeite, einrichten, umzugSchritt } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
 import { pickOption } from "./pick-option.ts";
 
@@ -51,9 +51,10 @@ async function abrufLaeuft() {
 test("MOCO: Subdomain und Schlüssel prüfen, danach verbunden mit dem Stand des letzten Abrufs", async ({ browser }) => {
   const { page, pageErrors } = await durchlaufSeite(browser);
   await einrichten(page);
-  await gehe(page, "/archiv");
+  await gehe(page, "/einstellungen?bereich=import");
 
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "MOCO");
+  await page.getByRole("button", { name: "Import starten" }).click();
   const verbindung = page.getByRole("region", { name: "Verbindung zu MOCO" });
   await verbindung.getByRole("button", { name: "Prüfen und speichern" }).click();
   await expect(verbindung.getByText("Trag die Subdomain deines MOCO-Kontos ein.")).toBeVisible();
@@ -66,18 +67,22 @@ test("MOCO: Subdomain und Schlüssel prüfen, danach verbunden mit dem Stand des
   await expect(verbindung.getByText("Der API-Schlüssel ist zu kurz.")).toBeVisible();
 
   await abrufNachstellen();
-  await gehe(page, "/archiv");
+  await gehe(page, "/einstellungen?bereich=import");
   // Die zuletzt genutzte Quelle ist vorgewählt
   await expect(page.getByRole("combobox", { name: "Bisherige Buchhaltung" })).toContainText("MOCO");
+  await page.getByRole("button", { name: "Import starten" }).click();
   await expect(page.getByText("Verbunden mit firma.mocoapp.com")).toBeVisible();
   await expect(page.getByRole("button", { name: "Zugang entfernen" })).toBeVisible();
   // Offene Zeiten erst mit Zugang; die Vorschau selbst ruft MOCO auf und steht in modules/archiv/moco-zeiten.test.ts
+  await umzugSchritt(page, "Rechnungen, Angebote und Kontakte abrufen");
   const zeiten = page.getByRole("region", { name: "Offene Zeiten" });
   await expect(zeiten.getByRole("button", { name: "Vorschau holen" })).toBeEnabled();
 
   // Solange Belege abgerufen werden, sind die Zeiten gesperrt, mit Hinweis
   await abrufLaeuft();
-  await gehe(page, "/archiv");
+  await gehe(page, "/einstellungen?bereich=import");
+  await page.getByRole("button", { name: "Import starten" }).click();
+  await umzugSchritt(page, "Rechnungen, Angebote und Kontakte abrufen");
   await expect(zeiten.getByRole("button", { name: "Vorschau holen" })).toBeDisabled();
   await expect(zeiten.getByText("Die Zeiten lassen sich holen, sobald der Abruf aus MOCO fertig ist.")).toBeVisible();
   expect(pageErrors).toEqual([]);

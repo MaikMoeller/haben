@@ -30,7 +30,7 @@ export function arbeitszimmerAufstellungPdfData(a: ArbeitszimmerAufstellung, fir
     firma,
     unterzeile:
       "Anlage EÜR, Zeile für das häusliche Arbeitszimmer (E6003101) · Beträge in Euro · " +
-      "Die USt ist die Umsatzsteuer der Position, nicht der abziehbare Teil (§ 15 Abs. 4 UStG)",
+      "Die USt ist die Umsatzsteuer der Position oder bei einer Abrechnung des betrieblichen Anteils am Saldo, nicht der abziehbare Teil (§ 15 Abs. 4 UStG)",
     // Der Satz, der die beiden Wege trennt, steht als Leitsatz über den Blöcken
     leitung: a.hinweise[0] ?? "",
     bloecke: a.zeitraeume.map((z) => ({
@@ -39,8 +39,10 @@ export function arbeitszimmerAufstellungPdfData(a: ArbeitszimmerAufstellung, fir
         datum: formatDate(k.datum),
         beleg: k.beleg ?? "–",
         bezeichnung: k.bezeichnung,
-        // Konto, Kennzahl und die Beträge der Position; die USt ist die der Position, nicht der abziehbare Teil (#3000).
-        // Nur „USt“: ein längeres Wort bricht die Bezeichnungsspalte; was sie meint, sagt die Unterzeile.
+        // Konto, Kennzahl und die Beträge der Position; die USt ist die der Position (bei einer Abrechnung des
+        // betrieblichen Anteils am Saldo),
+        // nicht der abziehbare Teil (#3000, #3369). Nur „USt“: ein längeres Wort bricht die Bezeichnungsspalte; was sie
+        // meint, sagt die Unterzeile.
         vermerk: `${k.konto} · ${k.zeile} · ${betrag(k.netto)} € netto · ${betrag(k.steuer)} € USt`,
         flaeche: flaecheText(k),
         prozent: prozentText(k),

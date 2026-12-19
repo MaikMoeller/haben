@@ -1,10 +1,10 @@
-import { formatEuro, type Kontenrahmen } from "@haben/core";
+import type { Kontenrahmen } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { BelegVorschau } from "../../../components/BelegVorschau.tsx";
 import { DocumentStatus } from "../../../components/DocumentStatus.tsx";
 import { DokumentFenster, useVorschauDaten, type useVorschauFenster } from "../../../components/DokumentVorschau.tsx";
 import { KeineZahlung, ZahlungZeilen } from "../../../components/Zahlungen.tsx";
-import { kategorieText, lieferantText } from "../../../lib/belegliste.ts";
+import { betragText, kategorieText, lieferantText } from "../../../lib/belegliste.ts";
 import { formatSaetze } from "../../../lib/dokument-vorschau.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { getDocumentDetail, type getDocuments } from "../../../server/functions/documents.ts";
@@ -52,7 +52,7 @@ function BelegAngaben({ doc, kontenrahmen, rolle }: { doc: Beleg; kontenrahmen: 
           <dt>Datum</dt>
           <dd>{doc.documentDate ? formatDate(doc.documentDate) : "–"}</dd>
           <dt>Brutto</dt>
-          <dd>{doc.gross ? formatEuro(doc.gross) : "–"}</dd>
+          <dd>{betragText(doc)}</dd>
           <dt>Steuersatz</dt>
           <dd>{daten ? formatSaetze(daten.amounts.map((a) => a.taxRate)) : "…"}</dd>
           <dt>Kategorie</dt>
@@ -65,7 +65,11 @@ function BelegAngaben({ doc, kontenrahmen, rolle }: { doc: Beleg; kontenrahmen: 
           cancelledOn={doc.cancelledOn}
           lockedAt={doc.lockedAt}
           uploadedAt={doc.uploadedAt}
+          ausDauerbeleg={doc.recurringDocumentId !== null}
           zahlung={doc.zahlung}
+          abgelegtAm={doc.abgelegtAm}
+          abgelegtGrund={doc.abgelegtGrund}
+          inVorlage={doc.inVorlage}
           kursMonat={doc.kursMonat}
         />
         <Link to="/belege/$id" params={{ id: doc.id }} className="btn">

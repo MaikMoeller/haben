@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../../lib/tab-titel.ts";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { LeasedVehicleForm } from "../../../../components/LeasedVehicleForm.tsx";
@@ -7,7 +8,7 @@ import { createLeasedVehicleFn, getLeasedVehicleDefaults } from "../../../../ser
 
 export const Route = createFileRoute("/_app/anlagen/fahrzeuge/neu")({
   loader: () => getLeasedVehicleDefaults(),
-  head: () => ({ meta: [{ title: "Fahrzeug erfassen · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Fahrzeug erfassen") }] }),
   component: NewLeasedVehiclePage,
 });
 

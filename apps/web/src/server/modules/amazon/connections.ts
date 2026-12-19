@@ -103,6 +103,7 @@ export const amazonKontoBedingung = and(
   eq(schema.bankAccounts.purpose, "zahlungsdienstleister"),
   eq(schema.bankAccounts.provider, "amazon"),
   isNull(schema.bankAccounts.excludedAt),
+  isNull(schema.bankAccounts.closedOn),
 );
 
 /** Gibt es ein aktives Amazon-Konto, in das der automatische Abruf schreiben kann? */

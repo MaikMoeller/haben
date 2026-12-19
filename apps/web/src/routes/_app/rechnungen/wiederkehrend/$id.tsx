@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../../lib/tab-titel.ts";
 import { formatEuro, type ServicePeriodMode, type TaxTreatment, type UnitLabel } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -13,12 +14,12 @@ import { ConfirmDialog } from "../../../../components/ConfirmDialog.tsx";
 
 export const Route = createFileRoute("/_app/rechnungen/wiederkehrend/$id")({
   loader: ({ params }) => getRecurringDetail({ data: params.id }),
-  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.recurring.name ?? "Vorlage"} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(loaderData?.recurring.name ?? "Vorlage") }] }),
   component: RecurringDetailPage,
 });
 
 function RecurringDetailPage() {
-  const { recurring, invoices, contacts, textBlocks, units, defaults, sevdesk, fastbill } = Route.useLoaderData();
+  const { recurring, invoices, contacts, textBlocks, units, defaults, sevdesk, fastbill, moco, kostenstellen } = Route.useLoaderData();
   const router = useRouter();
   const navigate = useNavigate();
   const save = useServerFn(saveRecurring);
@@ -99,6 +100,7 @@ function RecurringDetailPage() {
         contacts={contacts}
         textBlocks={textBlocks}
         units={units}
+        kostenstellen={kostenstellen}
         kleinunternehmer={defaults.kleinunternehmer}
         busy={busy}
         run={run}
@@ -110,7 +112,8 @@ function RecurringDetailPage() {
         seite={
           <>
             {sevdesk && <SevdeskOrigin origin={sevdesk} />}
-            {fastbill && <FastbillOrigin hints={fastbill.hints} />}
+            {fastbill && <ImportOrigin program="FastBill" stop="Stoppe die Vorlage vorher in FastBill" hints={fastbill.hints} />}
+            {moco && <ImportOrigin program="MOCO" stop="Beende die Zusatzleistungen vorher in MOCO" hints={moco.hints} />}
             <section className="card stack" aria-labelledby="history-heading">
               <h2 id="history-heading">Erzeugte Rechnungen</h2>
               {recurring.lastRunAt && (
@@ -182,13 +185,13 @@ function SevdeskOrigin({ origin }: { origin: SevdeskOriginData }) {
   );
 }
 
-/** Herkunft aus dem Umzug aus FastBill: was vor dem Aktivieren zu prüfen ist */
-function FastbillOrigin({ hints }: { hints: string[] }) {
+/** Herkunft aus dem Umzug aus FastBill oder MOCO: was vor dem Aktivieren zu prüfen ist */
+function ImportOrigin({ program, stop, hints }: { program: string; stop: string; hints: string[] }) {
   return (
-    <section className="card stack" aria-labelledby="fastbill-heading">
-      <h2 id="fastbill-heading">Aus FastBill übernommen</h2>
+    <section className="card stack" aria-labelledby="import-origin-heading">
+      <h2 id="import-origin-heading">Aus {program} übernommen</h2>
       <p className="small" style={{ margin: 0 }}>
-        Pausiert, bis du sie prüfst und aktivierst. Stoppe die Vorlage vorher in FastBill, sonst kommt die Rechnung doppelt.
+        Pausiert, bis du sie prüfst und aktivierst. {stop}, sonst kommt die Rechnung doppelt.
       </p>
       {hints.length > 0 && (
         <ul className="small" style={{ margin: 0, paddingLeft: 20 }}>

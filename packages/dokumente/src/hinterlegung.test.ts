@@ -13,7 +13,7 @@ function bilanz(kr: Kontenrahmen, mitVorjahr: boolean) {
     { account: bank, saldo: 2_500_000 },
     { account: kapital, saldo: -2_500_000 },
   ]);
-  return hinterlegungBilanz({ year: 2025, firma: FIRMA, report, vorjahr: mitVorjahr ? report : null, angaben: ANGABEN });
+  return hinterlegungBilanz({ stichtag: "2025-12-31", firma: FIRMA, report, vorjahr: mitVorjahr ? report : null, angaben: ANGABEN });
 }
 
 describe.each(["SKR03", "SKR04"] as const)("PDF zur Hinterlegung, %s", (kr) => {
@@ -48,7 +48,7 @@ describe.each(["SKR03", "SKR04"] as const)("PDF zur Hinterlegung, %s", (kr) => {
     for (const mitVorjahr of [true, false]) {
       const vermerk = { posten: "passiva.C" as const, label: VERMERK.verbindlichkeitenGesellschafter, betrag: 500_000 };
       const b = hinterlegungBilanz({
-        year: 2025,
+        stichtag: "2025-12-31",
         firma: FIRMA,
         report,
         vorjahr: mitVorjahr ? report : null,

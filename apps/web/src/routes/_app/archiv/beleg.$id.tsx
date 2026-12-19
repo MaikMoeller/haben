@@ -1,4 +1,5 @@
-import { formatEuro } from "@haben/core";
+import { formatDecimal, formatEuro, kalenderjahr } from "@haben/core";
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { AccountingTypeDecision } from "../../../components/archiv/AccountingTypeDecision.tsx";
@@ -7,6 +8,7 @@ import { FileStateCard, MissingFileBanner } from "../../../components/archiv/Dat
 import { LEGACY_TYPES } from "../../../components/archiv/LegacyVouchers.tsx";
 import { BuchungLinks } from "../../../components/Ledger.tsx";
 import { Optionsfelder } from "../../../components/Optionsfelder.tsx";
+import { ScrollBox } from "../../../components/ScrollTable.tsx";
 import { legacySource } from "../../../lib/altbestand.ts";
 import { formatDate, formatDateTime } from "../../../lib/format.ts";
 import { getLegacyVoucher } from "../../../server/functions/archiv-beleg.ts";
@@ -16,7 +18,7 @@ import { NewTabLink } from "../../../components/NewTabLink.tsx";
 export const Route = createFileRoute("/_app/archiv/beleg/$id")({
   loader: ({ params }) => getLegacyVoucher({ data: { id: params.id } }),
   head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.voucher.number || "Beleg"} · Archiv · Haben` }],
+    meta: [{ title: tabTitel(`${loaderData?.voucher.number || "Beleg"} · Archiv`) }],
     links: [{ rel: "stylesheet", href: styles }],
   }),
   component: LegacyVoucherPage,
@@ -33,10 +35,10 @@ const PAYMENT_STATUS: Record<string, string> = {
 };
 
 function LegacyVoucherPage() {
-  const { voucher, files, dunnings, fileState, buchungen } = Route.useLoaderData();
+  const { voucher, files, dunnings, fileState, buchungen, papierkramPositions } = Route.useLoaderData();
   // Die eigene Datei vor der Datei einer Vorlage, auch wenn sie erst später nachgeladen wurde
-  const [selected, setSelected] = useState(files.find((f) => f.role === "pdf")?.id ?? files.find((f) => f.role === "anhang")?.id ?? files[0]?.id ?? null);
-  const file = files.find((f) => f.id === selected) ?? null;
+  const [selection, setSelected] = useState<string | null>(null);
+  const file = files.find((f) => f.id === selection) ?? files.find((f) => f.role === "pdf") ?? files.find((f) => f.role === "anhang") ?? files[0] ?? null;
   const src = file ? `/api/altbeleg/${file.id}` : null;
   const source = legacySource(voucher.source, voucher.sourceName);
   const reloadIssue = fileState.status === "anhang_fehlt" || !file ? fileState.reloadIssue : null;
@@ -45,7 +47,8 @@ function LegacyVoucherPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">
-            <Link to="/archiv" search={{ ansicht: "belege", jahr: Number(voucher.date.slice(0, 4)) }}>
+            {/* Archivjahr = Kalenderjahr (server/modules/archiv/jahr.ts) */}
+            <Link to="/archiv" search={{ ansicht: "belege", jahr: kalenderjahr(voucher.date) }}>
               Archiv
             </Link>{" "}
             › {LEGACY_TYPES[voucher.type] ?? voucher.type} aus {source.name}
@@ -62,14 +65,14 @@ function LegacyVoucherPage() {
       </div>
       <div className="grid-main">
         <section className="card stack" aria-label="Datei">
-          {files.length > 1 && selected && (
+          {files.length > 1 && file && (
             <Optionsfelder
               label="Angezeigte Datei"
               options={files.map((f) => ({
                 value: f.id,
                 label: `${f.role === "xml" ? "E-Rechnung (XML)" : f.role === "vorlage" ? `${f.filename} (aus der Vorlage)` : f.filename}${f.role === "datev-export" ? " (aus DATEV-Export)" : f.reloadedAt && f.role !== "vorlage" ? " (nachgeladen)" : ""}`,
               }))}
-              value={selected}
+              value={file.id}
               onChange={setSelected}
             />
           )}
@@ -157,6 +160,7 @@ function LegacyVoucherPage() {
               )}
             </dl>
             {voucher.categories.length > 0 && <div className="small muted">Kategorie: {voucher.categories.map((c) => c.name || c.categoryId).join(", ")}</div>}
+            {papierkramPositions.length > 0 && <PapierkramExpensePositions positions={papierkramPositions} currency={voucher.currency} />}
             {/* Tags aus sevDesk, nur zum Lesen, bis Haben eigene hat (#2377) */}
             {voucher.tags.length > 0 && (
               <div className="small muted">
@@ -234,6 +238,46 @@ function LegacyVoucherPage() {
         </div>
       </div>
     </>
+  );
+}
+
+function PapierkramExpensePositions({
+  positions,
+  currency,
+}: {
+  positions: Awaited<ReturnType<typeof getLegacyVoucher>>["papierkramPositions"];
+  currency: string;
+}) {
+  const label = "Positionen aus Papierkram";
+  return (
+    <ScrollBox label={label}>
+      <table className="data-table" aria-label={label}>
+        <caption className="small muted" style={{ textAlign: "left", captionSide: "top" }}>
+          {label}
+        </caption>
+        <thead>
+          <tr>
+            <th>Position und Kategorie</th>
+            <th className="num">USt-Satz</th>
+            <th className="num">Brutto</th>
+          </tr>
+        </thead>
+        <tbody>
+          {positions.map((position, index) => (
+            <tr key={index}>
+              <td style={{ overflowWrap: "anywhere" }}>
+                {position.name || "–"}
+                {position.category && <div className="small muted">{position.category}</div>}
+              </td>
+              <td className="num">{position.rate === null ? "–" : `${(position.rate / 100).toLocaleString("de-DE")} %`}</td>
+              <td className="num">
+                {position.gross === null ? "–" : currency === "EUR" ? formatEuro(position.gross) : `${formatDecimal(position.gross)} ${currency}`}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollBox>
   );
 }
 

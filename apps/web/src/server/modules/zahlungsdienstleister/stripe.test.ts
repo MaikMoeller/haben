@@ -120,6 +120,8 @@ describe.skipIf(!testDatabaseUrl)("Stripe-Abruf (Postgres)", () => {
     expect(betrag(`${streit.id}-gebuehr`)).toBe(-1500);
     // Alle Umsätze zusammen sind das Netto aller Balance Transactions
     expect(umsaetze.reduce((s, u) => s + Number(u.amount), 0)).toBe(transactions.reduce((s, t) => s + t.net, 0));
+    const [lauf] = await sql`select anbieter, verbindung_name, ausloeser, ergebnis, neue_umsaetze from abruf_laeufe order by id desc limit 1`;
+    expect(lauf).toEqual({ anbieter: "stripe", verbindung_name: "Stripe", ausloeser: "hand", ergebnis: "ok", neue_umsaetze: 10 });
   });
 
   it("speichert über den Importvertrag: Quelle des Kontos, Hauptbetrag und Gebühr als zwei Bewegungen", async () => {
@@ -139,6 +141,8 @@ describe.skipIf(!testDatabaseUrl)("Stripe-Abruf (Postgres)", () => {
     const result = await stripe.syncStripe(actor, HEUTE);
     expect(result.error).toBeNull();
     expect(result.added).toBe(0);
+    const [lauf] = await sql`select ergebnis, neue_umsaetze from abruf_laeufe order by id desc limit 1`;
+    expect(lauf).toEqual({ ergebnis: "nichts_neu", neue_umsaetze: 0 });
     const [anzahl] = await sql`select count(*)::int as n from bank_transactions`;
     expect(anzahl!.n).toBe(10);
     // Drei Tage vor heute

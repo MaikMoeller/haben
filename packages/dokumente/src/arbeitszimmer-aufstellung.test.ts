@@ -78,7 +78,9 @@ describe("Jahresaufstellung Arbeitszimmer als PDF", () => {
     expect(d.bloecke[1]!.zeilen[0]!.prozent).toBe("41,67 %");
     expect(d.bloecke[1]!.summeBetrieblich).toBe("200,00");
     expect(d.bloecke[1]!.summePrivat).toBe("280,00");
-    expect(d.unterzeile).toContain("Die USt ist die Umsatzsteuer der Position, nicht der abziehbare Teil (§ 15 Abs. 4 UStG)");
+    expect(d.unterzeile).toContain(
+      "Die USt ist die Umsatzsteuer der Position oder bei einer Abrechnung des betrieblichen Anteils am Saldo, nicht der abziehbare Teil (§ 15 Abs. 4 UStG)",
+    );
     // Zwei Abschnitte, sonst nichts: kein Block über beide Flächen
     expect(d.bloecke).toHaveLength(2);
     expect(d.erstellt).toBe("Erstellt am 31.12.2026");

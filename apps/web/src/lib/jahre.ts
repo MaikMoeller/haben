@@ -1,17 +1,27 @@
-import { currentYear, LSTA_KALENDERJAHR, periodLabel } from "@haben/core";
+import {
+  bwaZeitraum,
+  currentYear,
+  LSTA_KALENDERJAHR,
+  periodLabel,
+  kalenderjahrZeitraum,
+  kalenderjahr,
+  type WirtschaftsjahrEinstellung,
+  type Zeitraum as Datumsbereich,
+} from "@haben/core";
 import { z } from "zod";
 
 /** Haben rechnet mit diesen Jahren; Adressen und Server Functions nehmen keine anderen an */
 export const ERSTES_JAHR = 2000;
 export const LETZTES_JAHR = 2100;
+// Kalenderjahr: erlaubter Datumsbereich
 /** Erster und letzter Tag dieser Jahre, für `min` und `max` der Datumsfelder */
-export const ERSTES_DATUM = `${ERSTES_JAHR}-01-01`;
-export const LETZTES_DATUM = `${LETZTES_JAHR}-12-31`;
+export const ERSTES_DATUM = kalenderjahrZeitraum(ERSTES_JAHR).von;
+export const LETZTES_DATUM = kalenderjahrZeitraum(LETZTES_JAHR).bis;
 
 /** Datum als JJJJ-MM-TT in diesen Jahren; `feld` beginnt die Meldung, etwa „Das Belegdatum“ */
 export const datumImBereich = (feld = "Das Datum") =>
   z.iso.date().refine((datum) => {
-    const jahr = Number(datum.slice(0, 4));
+    const jahr = kalenderjahr(datum);
     return jahr >= ERSTES_JAHR && jahr <= LETZTES_JAHR;
   }, `${feld} muss zwischen ${ERSTES_JAHR} und ${LETZTES_JAHR} liegen.`);
 
@@ -68,6 +78,13 @@ export function artZuCode(art: string): number {
 export function codeZuArt(code: number): string {
   if (code === KALENDERJAHR) return "jahr";
   return code >= 41 ? `q${code - 40}` : `m${code}`;
+}
+
+/** Erster und letzter Tag zu einem Zeitraum in der Adresse; Jahr und Quartale im Wirtschaftsjahr wie die BWA (#2880) */
+export function tageZuArt(jahr: number, art: string, einstellung: WirtschaftsjahrEinstellung): Datumsbereich {
+  if (art.startsWith("q")) return bwaZeitraum("quartal", jahr, Number(art.slice(1)), einstellung);
+  if (art.startsWith("m")) return bwaZeitraum("monat", jahr, Number(art.slice(1)), einstellung);
+  return bwaZeitraum("jahr", jahr, 1, einstellung);
 }
 
 /** Vor- oder Folgejahr als Ziel eines Pfeils („Vorjahr 2025“); null jenseits der gültigen Jahre */

@@ -5,6 +5,7 @@ import { formatDateTime } from "../../lib/format.ts";
 import { useAction } from "../../lib/use-action.ts";
 import { useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { saveFastbillLogin } from "../../server/functions/fastbill.ts";
+import { savePapierkramLogin } from "../../server/functions/papierkram.ts";
 import { saveMocoLogin } from "../../server/functions/moco.ts";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Field } from "../Field.tsx";
@@ -27,13 +28,13 @@ export function Connection({
   const config = SOURCES[source];
   const save = useServerFn(config.save);
   const saveFastbill = useServerFn(saveFastbillLogin);
-  const saveMoco = useServerFn(saveMocoLogin);
+  const saveDomainLogin = useServerFn(source === "papierkram" ? savePapierkramLogin : saveMocoLogin);
   const remove = useServerFn(config.remove);
   const [key, setKey] = useState("");
   const [email, setEmail] = useState("");
   const [callsPerHour, setCallsPerHour] = useState<number>(plans[0]?.callsPerHour ?? 50);
   const fastbill = source === "fastbill";
-  const moco = source === "moco";
+  const domainSuffix = source === "moco" ? "mocoapp.com" : source === "papierkram" ? "papierkram.de" : null;
   const [domain, setDomain] = useState("");
   const [removing, setRemoving] = useState(false);
   const { busy, notice, run } = useAction();
@@ -46,7 +47,7 @@ export function Connection({
   } = useSubmitCheck({
     key: key.trim() === "" ? `Trag den ${config.keyLabel} ein.` : null,
     email: fastbill && email.trim() === "" ? "Trag die E-Mail ein, mit der du dich bei FastBill anmeldest." : null,
-    domain: moco && domain.trim() === "" ? "Trag die Subdomain deines MOCO-Kontos ein." : null,
+    domain: domainSuffix && domain.trim() === "" ? `Trag die Subdomain deines ${config.product}-Kontos ein.` : null,
   });
 
   function onSubmit(event: FormEvent) {
@@ -54,7 +55,7 @@ export function Connection({
     if (!check()) return;
     void run(async () => {
       if (fastbill) await saveFastbill({ data: { email, apiKey: key, callsPerHour } });
-      else if (moco) await saveMoco({ data: { domain, apiKey: key } });
+      else if (domainSuffix) await saveDomainLogin({ data: { domain, apiKey: key } });
       else await save({ data: { apiKey: key } });
       setKey("");
       await router.invalidate();
@@ -113,8 +114,8 @@ export function Connection({
               plans={plans}
             />
           )}
-          {moco && (
-            <Field label="Subdomain" hint="Der Teil vor .mocoapp.com in der Adresse deines Kontos" error={fehler("domain")}>
+          {domainSuffix && (
+            <Field label="Subdomain" hint={`Der Teil vor .${domainSuffix} in der Adresse deines Kontos`} error={fehler("domain")}>
               {(control) => (
                 <input
                   {...control}

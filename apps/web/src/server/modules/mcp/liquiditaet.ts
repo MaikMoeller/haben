@@ -45,6 +45,8 @@ export function postenAusgabe(p: LiquiditaetsPosten) {
     sicherheit: SICHERHEITEN[p.sicherheit],
     ueberfaellig: p.ueberfaellig === true,
     ...(p.faellig ? { faellig: p.faellig } : {}),
+    // Der Termin „datum“ ist der erwartete Zahltag; hier steht dazu die Fälligkeit und was der Kunde im Schnitt später zahlt (#2759)
+    ...(p.zahlungsverhalten ? { zahlungsverhalten: { faelligkeit: p.zahlungsverhalten.faellig, tageNachFaelligkeit: p.zahlungsverhalten.tage } } : {}),
     privat: p.privat === true,
   };
 }

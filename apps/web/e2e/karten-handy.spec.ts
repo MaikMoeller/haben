@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { SESSION } from "./daten.ts";
 import { warteAufSeite } from "./warten.ts";
 
@@ -6,7 +6,7 @@ import { warteAufSeite } from "./warten.ts";
  * Karten am Handy (DESIGN.md, Karten): bis 640 px 8 px Rand zur Bildschirmkante und 16 px Innenabstand, Linie und Ecken
  * bleiben. Seitenkopf und Aktionsleiste fluchten mit den Karten, was in einer Karte selbst einrückt, mit deren Innenkante,
  * und bei 320 px rollt keine Seite seitlich. Als Touch-Gerät (`pointer: coarse`), damit Felder und Knöpfe 44 px hoch sind.
- * Mit den Daten und der Sitzung aus app.spec.ts (Projekt „mit-daten“); geschrieben wird nichts.
+ * Mit den Daten und der Sitzung aus dem Grundbestand (Projekt „mit-daten“); geschrieben wird nichts.
  */
 
 test.use({ storageState: SESSION, hasTouch: true, isMobile: true });
@@ -237,24 +237,27 @@ async function ringSichtbar(page: Page) {
   });
 }
 
+async function pruefeFokusring(element: Locator, grund: string) {
+  const page = element.page();
+  await element.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(element).toBeFocused();
+  await expect(element).toHaveCSS("outline-style", "solid");
+  await expect(element).toHaveCSS("outline-width", "2px");
+  expect(await ringSichtbar(page), grund).toBe(true);
+}
+
 test("Am Handy schneidet nichts den Fokusring der Chips und der Zeilen im Accordion ab", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   for (const pfad of ["/belege", "/bank"]) {
     await oeffnen(page, pfad);
     const chip = page.locator(".filter-leiste .chip-row .chip").first();
-    await chip.focus();
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Tab");
-    await expect(chip).toBeFocused();
-    expect(await ringSichtbar(page), `${pfad}: Ring des ersten Chips`).toBe(true);
+    await pruefeFokusring(chip, `${pfad}: Ring des ersten Chips`);
   }
   await oeffnen(page, "/rechnungen/neu");
   const zeile = page.locator(".card.accordion > .form-section-zu > details > summary").first();
-  await zeile.focus();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
-  await expect(zeile).toBeFocused();
-  expect(await ringSichtbar(page), "Ring der Zeile im Accordion").toBe(true);
+  await pruefeFokusring(zeile, "Ring der Zeile im Accordion");
   // Die erste Zeile rundet oben wie die Karte innen, damit der Ring nach innen nicht eckig in ihrer Ecke steht
   const ecken = await zeile.evaluate((el) => {
     const karte = getComputedStyle(el.closest(".card")!);
@@ -263,4 +266,47 @@ test("Am Handy schneidet nichts den Fokusring der Chips und der Zeilen im Accord
     return [stil.borderTopLeftRadius, stil.borderTopRightRadius].map((r) => Number.parseFloat(r) - innen);
   });
   expect(ecken, "Ecken der ersten Zeile wie die Karte innen").toEqual([0, 0]);
+});
+
+test("Eigene Rundungen folgen den Außenkanten von Knöpfen, Feldern und Accordion (#3280)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await oeffnen(page, "/angebote/neu");
+  const karte = page.locator(".card.accordion").first();
+  const zeilen = karte.locator(":scope > .form-section-zu > details > summary");
+  const ecken = (selektor: string) => page.locator(selektor).first();
+
+  for (const [radius, feld, innen] of [
+    [0, 0, "0px"],
+    [20, 14, "19px"],
+  ] as const) {
+    await page.evaluate(
+      ([karte, feld]) => {
+        const stil = document.documentElement.style;
+        stil.setProperty("--card-radius", `${karte}px`);
+        stil.setProperty("--control-radius", `${feld}px`);
+        stil.setProperty("--item-radius", "9px");
+        stil.setProperty("--small-radius", "2px");
+      },
+      [radius, feld],
+    );
+    await expect(karte).toHaveCSS("border-radius", `${radius}px`);
+    await expect(zeilen.first()).toHaveCSS("border-top-left-radius", innen);
+    await expect(zeilen.first()).toHaveCSS("border-top-right-radius", innen);
+    await expect(zeilen.last()).toHaveCSS("border-bottom-left-radius", innen);
+    await expect(zeilen.last()).toHaveCSS("border-bottom-right-radius", innen);
+    await expect(ecken(".nav-link")).toHaveCSS("border-radius", "12px");
+    await expect(ecken(".brand-mark")).toHaveCSS("border-radius", "5px");
+    for (const [links, rechts] of [
+      [".combo-field > input:first-child", ".combo-field > .select:last-child > .select-button"],
+      [".split-btn > .btn:first-child", ".split-btn > .more-actions-menu > .btn"],
+      [".segmented .btn:first-child", ".segmented .btn:last-child"],
+    ] as const) {
+      await expect(ecken(links)).toHaveCSS("border-radius", feld ? `${feld}px 0px 0px ${feld}px` : "0px");
+      await expect(ecken(rechts)).toHaveCSS("border-radius", feld ? `0px ${feld}px ${feld}px 0px` : "0px");
+    }
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(ecken(".brand-mark")).toHaveCSS("border-radius", "4.5px");
+    await pruefeFokusring(zeilen.first(), "Fokusring im Accordion");
+    await page.setViewportSize({ width: 1280, height: 900 });
+  }
 });

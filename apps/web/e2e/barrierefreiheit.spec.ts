@@ -1,13 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { footerAction, pickOption } from "./pick-option.ts";
-import { fristenOeffnen } from "./einrichtung.ts";
+import { bestaetigen, fristenOeffnen, umzugSchritt } from "./einrichtung.ts";
 import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { ANONYMOUS, chunks, currentYear, fakeEigeneSeite, firstLink, SESSION, USER } from "./daten.ts";
 import { warteAufHydrierung } from "./warten.ts";
 
 /**
- * Barrierefreiheit und Tastaturbedienung, mit den Daten und der Sitzung aus app.spec.ts (Projekt „mit-daten“ in
+ * Barrierefreiheit und Tastaturbedienung, mit den Daten und der Sitzung aus dem Grundbestand (Projekt „mit-daten“ in
  * playwright.config.ts). axe-core prüft jede Seite gegen WCAG 2.2 AA und die Best Practices von axe, nur im
  * Standard-Theme Wald, die Farbkontraste auch dunkel; die übrigen Farben prüft src/lib/theme-kontrast.test.ts an den Tokens. Die Tastaturtests melden sich ohne Maus an, springen mit dem
  * Sprunglink zum Inhalt und tabben durch die Seiten: Jedes Element mit Fokus muss einen sichtbaren Rahmen haben.
@@ -78,8 +78,8 @@ const PAGES = [
   `/lohn/anmeldung/${YEAR}`,
   `/konten?jahr=${YEAR}`,
   `/konten/1200?jahr=${YEAR}`,
-  "/archiv",
-  // Altbelege aus der Web-Sicherung in app.spec.ts, mit den Filtern Richtung und „Ohne Datei“
+  "/einstellungen?bereich=import",
+  // Altbelege aus der Web-Sicherung im Grundbestand, mit den Filtern Richtung und „Ohne Datei“
   "/archiv?ansicht=belege",
   "/archiv?ansicht=auftraege",
   "/archiv/auftrag/723bf34b-f8ab-48f0-b391-656af4b72a96",
@@ -137,6 +137,7 @@ const KERNSEITEN = [
   "/lohn",
   `/konten/1200?jahr=${YEAR}`,
   "/archiv",
+  "/einstellungen?bereich=import",
   "/einstellungen",
   "/einstellungen?bereich=elster",
   "/einstellungen?bereich=email",
@@ -162,6 +163,7 @@ const THEME_PAGES = [
   "/auswertungen/liquiditaet",
   `/jahreserklaerung/${YEAR}`,
   "/archiv",
+  "/einstellungen?bereich=import",
   "/einstellungen?bereich=elster",
   "/einstellungen?bereich=export",
   "/einstellungen?bereich=betrieb",
@@ -276,7 +278,7 @@ for (const theme of THEMES.filter((t) => t !== "wald")) {
   });
 }
 
-// Die Adresse der eigenen Seite aus app.spec.ts steht erst zur Laufzeit fest; axe prüft auch den Inhalt im Rahmen
+// Die Adresse der eigenen Seite aus dem Grundbestand steht erst zur Laufzeit fest; axe prüft auch den Inhalt im Rahmen
 /** Seiten mit mehrzeiligen Feldern, Auswahlen und Eingaben; in dunklen Themes malt der Browser Felder ohne eigene Farbe grau */
 const FIELD_PAGES = ["/rechnungen/neu", "/dauerbelege/neu", "/anlagen/neu", "/finanzamt", "/einstellungen", "/einstellungen?bereich=email"];
 
@@ -345,27 +347,27 @@ for (const [device, viewport] of [
     await withTheme(page, "wald");
     await fakeEigeneSeite(page);
     const path = await firstLink(page, "/einstellungen?bereich=seiten", /^\/seiten\/[0-9a-f-]{36}$/);
-    expect(path, "app.spec.ts hat eine eigene Seite angelegt").not.toBeNull();
+    expect(path, "Der Grundbestand hat eine eigene Seite angelegt").not.toBeNull();
     await open(page, path!);
     await expect(page.frameLocator("iframe").getByRole("heading", { name: "Offene Bestellungen" })).toBeVisible();
     expect(await axe(page), path!).toEqual([]);
   });
 }
 
-// Stammdaten des Minijobbers aus app.spec.ts; die Adresse steht erst zur Laufzeit fest
+// Stammdaten des Minijobbers aus dem Grundbestand; die Adresse steht erst zur Laufzeit fest
 test("Stammdaten eines Mitarbeiters ohne axe-Verstöße", async ({ page }) => {
   await withTheme(page, "wald");
   const path = await firstLink(page, "/lohn", /^\/lohn\/mitarbeiter\/[0-9a-f-]{36}$/);
-  expect(path, "app.spec.ts hat einen Mitarbeiter angelegt").not.toBeNull();
+  expect(path, "Der Grundbestand hat einen Mitarbeiter angelegt").not.toBeNull();
   await open(page, path!);
   expect(await axe(page), path!).toEqual([]);
 });
 
-// Dauerbeleg aus app.spec.ts mit angelegtem Beleg
+// Dauerbeleg aus dem Grundbestand mit angelegtem Beleg
 test("Dauerbeleg ohne axe-Verstöße", async ({ page }) => {
   await withTheme(page, "wald");
   const path = await firstLink(page, "/dauerbelege", /^\/dauerbelege\/[0-9a-f-]{36}$/);
-  expect(path, "app.spec.ts hat einen Dauerbeleg angelegt").not.toBeNull();
+  expect(path, "Der Grundbestand hat einen Dauerbeleg angelegt").not.toBeNull();
   await open(page, path!);
   expect(await axe(page), path!).toEqual([]);
 });
@@ -418,21 +420,11 @@ test.describe("Handy", () => {
     await expect(menu).toBeFocused();
   });
 
-  test("BWA: Export im Kopf, CSV und PDF brechen bei 320 px um (#1635)", async ({ page }) => {
-    await withTheme(page, "wald");
-    await open(page, "/auswertungen/bwa?zeitraum=jahr");
-    const kopf = page.locator(".page-head");
-    // Die Knöpfe brechen im Kopf um, statt rechts abgeschnitten zu stehen (DESIGN.md, Seitenkopf)
-    for (const knopf of [kopf.getByRole("link", { name: "CSV" }), kopf.getByRole("link", { name: "PDF" })]) {
-      const box = (await knopf.boundingBox())!;
-      expect(box.x + box.width).toBeLessThanOrEqual(320);
-    }
-  });
-
   test("Archiv: Der gewählte Reiter steht im Bild, auch per Link geöffnet", async ({ page }) => {
-    // Die sechs Reiter brechen um; ein hinterer gewählter stünde sonst rechts außerhalb (#2112)
-    for (const ansicht of ["buchungen", "dateien", "umzug"]) {
-      await open(page, ansicht === "umzug" ? "/archiv" : `/archiv?ansicht=${ansicht}`);
+    // Die fünf Reiter brechen um; ein hinterer gewählter stünde sonst rechts außerhalb (#2112)
+    // „dateien“ prüft der Test darunter: kein Reiter außerhalb
+    for (const ansicht of ["buchungen", "belege"]) {
+      await open(page, ansicht === "belege" ? "/archiv" : `/archiv?ansicht=${ansicht}`);
       const gewaehlt = page.getByRole("navigation", { name: "Bereich wählen" }).locator('[aria-current="page"]');
       // Seitlich ganz im Bild; senkrecht schneidet die Leiste den Unterstrich um 1px (margin-bottom: -1px)
       await expect(async () => {
@@ -568,7 +560,7 @@ test.describe("Handy", () => {
   });
 });
 
-// Über 520 px reicht die Breite für die sechs Reiter des Archivs noch nicht überall: bis gut 760 px ohne und bis gut 1050 px mit
+// Über 520 px reicht die Breite für die fünf Reiter des Archivs noch nicht überall: bis gut 760 px ohne und bis gut 1050 px mit
 // Seitenleiste. Ohne Nachrücken (#2112) muss die Leiste auch dort alle zeigen
 for (const breite of [600, 1024]) {
   test(`Archiv bei ${breite} px: Die Reiter rollen nicht seitlich, der gewählte steht im Bild (#2112)`, async ({ page }) => {
@@ -782,22 +774,6 @@ function smallTouchCheckboxes(p: Page) {
   );
 }
 
-test("Kontrollkästchen mit Hinweis: Der Name ist nur die Beschriftung, der Hinweis die Beschreibung", async ({ page }) => {
-  await open(page, "/einstellungen");
-  await firmaAufklappen(page);
-  const faelle = [
-    { name: "Kleinunternehmer nach § 19 UStG", hinweis: /^Rechnungen ohne Umsatzsteuer, keine Voranmeldung/ },
-    { name: "Basiszinssatz automatisch abrufen", hinweis: /^Haben fragt die Bundesbank nur nach dem 1\. Januar/ },
-  ];
-  for (const { name, hinweis } of faelle) {
-    const kasten = page.getByRole("checkbox", { name, exact: true });
-    await expect(kasten, name).toHaveCount(1);
-    await expect(kasten, name).toHaveAccessibleDescription(hinweis);
-    // Der Name enthält den Hinweis nicht, die Beschreibung nicht den Namen: Nichts wird doppelt vorgelesen
-    await expect(kasten, name).not.toHaveAccessibleDescription(new RegExp(name.slice(0, 12)));
-  }
-});
-
 /** Der Schalter steht seit #2459 unter Einstellungen › Fremdwährung; umgeschaltet wird er nur in basiszinssatz.spec.ts, hier wird er gelesen */
 const TAGESKURS = "Tageskurs statt USt-Umrechnungskurs (vom Finanzamt gestattet)";
 
@@ -867,31 +843,33 @@ test.describe("Touch-Ziele und Dialoge am Handy", () => {
   });
 });
 
-test("Kontrollkästchen mit Hinweis: Der Hinweis fluchtet mit dem Text der Beschriftung", async ({ page }) => {
+test("Kontrollkästchen mit Hinweis am Desktop: Name, Beschreibung, Flucht des Hinweises und Höhe der Zeile", async ({ page }) => {
   await open(page, "/einstellungen");
   await firmaAufklappen(page);
-  for (const name of ["Kleinunternehmer nach § 19 UStG", "Basiszinssatz automatisch abrufen", TAGESKURS]) {
+  const faelle = [
+    { name: "Kleinunternehmer nach § 19 UStG", hinweis: /^Rechnungen ohne Umsatzsteuer, keine Voranmeldung/ },
+    { name: "Basiszinssatz automatisch abrufen", hinweis: /^Haben fragt die Bundesbank nur nach dem 1\. Januar/ },
+    { name: TAGESKURS },
+  ];
+  for (const { name, hinweis } of faelle) {
     // Der Tageskurs steht seit #2459 unter Fremdwährung
     if (name === TAGESKURS) await open(page, "/einstellungen?bereich=waehrung");
-    const block = page.locator(".checkbox-hinted", { has: page.getByRole("checkbox", { name, exact: true }) });
+    const kasten = page.getByRole("checkbox", { name, exact: true });
+    if (hinweis) {
+      await expect(kasten, name).toHaveCount(1);
+      await expect(kasten, name).toHaveAccessibleDescription(hinweis);
+      // Der Name enthält den Hinweis nicht, die Beschreibung nicht den Namen: Nichts wird doppelt vorgelesen
+      await expect(kasten, name).not.toHaveAccessibleDescription(new RegExp(name.slice(0, 12)));
+    }
     // Linke Textkante: Beschriftung = Rand des span; Hinweis = Rand der Box plus ihr Innenabstand links
-    const versatz = await block.evaluate((el) => {
+    const versatz = await page.locator(".checkbox-hinted", { has: kasten }).evaluate((el) => {
       const text = el.querySelector("label.checkbox > span")!.getBoundingClientRect().left;
       const hinweis = el.querySelector<HTMLElement>(".field-hint")!;
       return hinweis.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(hinweis).paddingLeft) - text;
     });
     expect(Math.abs(versatz), name).toBeLessThanOrEqual(1);
-  }
-});
-
-test("Kontrollkästchen mit Hinweis am Desktop: Die Zeile ist nur so hoch wie der Text", async ({ page }) => {
-  await open(page, "/einstellungen");
-  await firmaAufklappen(page);
-  for (const name of ["Kleinunternehmer nach § 19 UStG", "Basiszinssatz automatisch abrufen", TAGESKURS]) {
-    // Der Tageskurs steht seit #2459 unter Fremdwährung
-    if (name === TAGESKURS) await open(page, "/einstellungen?bereich=waehrung");
-    const zeile = page.locator("label.checkbox", { has: page.getByRole("checkbox", { name, exact: true }) });
     // 44px gelten nur auf Touchgeräten (pointer: coarse); am Desktop bliebe sonst eine Leerzeile zwischen Text und Hinweis
+    const zeile = page.locator("label.checkbox", { has: kasten });
     expect((await zeile.boundingBox())?.height ?? 99, name).toBeLessThan(44);
   }
 });
@@ -945,6 +923,18 @@ async function alleAufklappen(page: Page) {
   while ((await karten.count()) > 0) await karten.first().click();
 }
 
+/** Label in Name (WCAG 2.5.3): Der zugängliche Name jedes Dateiwählers enthält den sichtbaren Feldnamen */
+async function nameEnthaeltFeldname(page: Page, stelle: string) {
+  const pickers = page.locator(".file-picker");
+  expect(await pickers.count(), `${stelle} hat einen Dateiwähler`).toBeGreaterThan(0);
+  for (let i = 0; i < (await pickers.count()); i++) {
+    const feld = pickers.nth(i).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' field ')][1]");
+    const sichtbar = ((await feld.locator(".field-label").first().textContent()) ?? "").trim();
+    const maskiert = sichtbar.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await expect(pickers.nth(i).locator("input[type=file]"), `${stelle} Nr. ${i + 1}: „${sichtbar}“`).toHaveAccessibleName(new RegExp(maskiert, "i"));
+  }
+}
+
 /** Seiten mit dem Dateiwähler `FilePicker`; der Knopf daneben ist nur ein `span`, der Klick muss den Dialog selbst öffnen */
 const FILE_PICKER_PAGES = [
   "/dauerbelege/neu",
@@ -952,7 +942,6 @@ const FILE_PICKER_PAGES = [
   // Kontoabruf und Store-Berichte stehen gemeinsam unter Einstellungen › Bank
   "/einstellungen?bereich=bank",
   "/einstellungen?bereich=elster",
-  "/archiv",
   "/archiv/auftrag/723bf34b-f8ab-48f0-b391-656af4b72a96",
 ];
 
@@ -965,34 +954,30 @@ test("Dateiwähler: Ein Klick auf „Datei wählen“ öffnet an jeder Stelle de
     for (let i = 0; i < (await pickers.count()); i++) {
       const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 5_000 }), pickers.nth(i).locator(".btn").click()]);
       expect(chooser, `${path} Nr. ${i + 1}`).toBeTruthy();
-      const input = pickers.nth(i).locator("input[type=file]");
-      expect(await input.evaluate((el: HTMLInputElement) => el.labels?.length ?? 0), `${path} Nr. ${i + 1}: Feldname`).toBeGreaterThan(0);
     }
+    await nameEnthaeltFeldname(page, path);
+  }
+  // Die Dateiwähler des Umzugs stehen erst im Dialog nach „Import starten“, die Exporte im Schritt „Exporte ablegen“
+  await open(page, "/einstellungen?bereich=import");
+  await page.getByRole("button", { name: "Import starten" }).click();
+  await umzugSchritt(page, "Exporte ablegen");
+
+  const imDialog = page.getByRole("dialog").locator(".file-picker");
+  expect(await imDialog.count(), "Umzug hat einen Dateiwähler").toBeGreaterThan(0);
+  for (let i = 0; i < (await imDialog.count()); i++) {
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 5_000 }), imDialog.nth(i).locator(".btn").click()]);
+    expect(chooser, `Umzug Nr. ${i + 1}`).toBeTruthy();
   }
 });
 
-test("Dateiwähler: Der zugängliche Name enthält den sichtbaren Feldnamen (Label in Name, WCAG 2.5.3)", async ({ page }) => {
-  const pruefen = async (stelle: string) => {
-    const pickers = page.locator(".file-picker");
-    expect(await pickers.count(), `${stelle} hat einen Dateiwähler`).toBeGreaterThan(0);
-    for (let i = 0; i < (await pickers.count()); i++) {
-      const feld = pickers.nth(i).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' field ')][1]");
-      const sichtbar = ((await feld.locator(".field-label").first().textContent()) ?? "").trim();
-      const maskiert = sichtbar.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      await expect(pickers.nth(i).locator("input[type=file]"), `${stelle} Nr. ${i + 1}: „${sichtbar}“`).toHaveAccessibleName(new RegExp(maskiert, "i"));
-    }
-  };
-  for (const path of FILE_PICKER_PAGES) {
-    await open(page, path);
-    await alleAufklappen(page);
-    await pruefen(path);
-  }
-  // Accountable hat einen eigenen Upload, den die Seite erst nach der Wahl der Quelle zeigt
-  await open(page, "/archiv");
+test("Dateiwähler: Accountable im Umzug, der zugängliche Name enthält den sichtbaren Feldnamen", async ({ page }) => {
+  // Accountable hat einen eigenen Upload, den der Dialog des Umzugs erst nach der Wahl der Quelle zeigt
+  await open(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "Accountable");
+  await page.getByRole("button", { name: "Import starten" }).click();
   // Der Upload dieser Quelle muss da sein; der andere Dateiwähler der Seite (Archiv) stünde sonst für ihn
   await expect(page.getByLabel("Exportdatei (ZIP)")).toBeAttached();
-  await pruefen("/archiv (Accountable)");
+  await nameEnthaeltFeldname(page, "Einstellungen › Import (Accountable)");
 });
 
 test("Dateiwähler im Graph-Versand: Klick öffnet den Dialog, Hinweis gehört zum Eingabefeld", async ({ page }) => {
@@ -1125,6 +1110,33 @@ test("Befehlspalette: Strg+K, Tastatursteuerung, Fokus-Rückgabe und axe hell, d
   expect(await axe(page), "Befehlspalette mit Aktionen am Handy").toEqual([]);
 });
 
+test("Befehlspalette: eigene Seite in neuem Tab nennt es dem Screenreader (#3141)", async ({ page }) => {
+  await withTheme(page, "wald");
+  await open(page, "/einstellungen?bereich=seiten");
+  const form = page.getByRole("form", { name: "Neue eigene Seite" });
+  await form.getByLabel("Name im Menü").fill("Palette-Test");
+  await form.getByLabel("Adresse").fill("https://palette-test.example/");
+  await form.getByLabel("Öffnen").click();
+  await page.getByRole("option", { name: "In neuem Tab" }).click();
+  await form.getByRole("button", { name: "Seite hinzufügen" }).click();
+  await expect(page.getByText("Seite angelegt. Sie steht jetzt im Menü.")).toBeVisible();
+
+  try {
+    await open(page, "/");
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", { name: "Befehlspalette" });
+    await dialog.getByRole("combobox").fill("Palette-Test");
+    const option = dialog.getByRole("option", { name: "Palette-Test (öffnet in neuem Tab)" });
+    await expect(option).toBeVisible();
+    await expect(option.locator(".cmd-option-icon svg")).toHaveAttribute("data-icon", "external");
+  } finally {
+    await open(page, "/einstellungen?bereich=seiten");
+    await page.getByRole("button", { name: "Palette-Test entfernen" }).click();
+    await bestaetigen(page, "Entfernen");
+    await expect(page.getByText("Seite entfernt.")).toBeVisible();
+  }
+});
+
 /* Review #1470: Die Aufklappköpfe der Jahreserklärung am Handy (seit #355 Zeilen eines Accordions in der Karte): Titel und Kurztext überlappen nicht und ragen nicht aus ihrer Box */
 test("Jahreserklärung am Handy: Titel und Kurztext im Aufklappkopf überlappen nicht", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -1148,4 +1160,85 @@ test("Jahreserklärung am Handy: Titel und Kurztext im Aufklappkopf überlappen 
     }),
   );
   expect(fehler).toEqual([]);
+});
+
+test("Import: CSV-Auswahl und alte Umzugslinks führen zum passenden Einstieg", async ({ page }) => {
+  await open(page, "/archiv?ansicht=umzug&stichtag=2025-12-30");
+  await expect(page).toHaveURL(/einstellungen\?bereich=import&stichtag=2025-12-30/);
+  const dialog = page.getByRole("dialog", { name: /Umzug aus/ });
+  await expect(dialog.getByRole("region", { name: "Offene Posten übernehmen" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  for (const [art, label] of [
+    ["artikel", "Artikel"],
+    ["anlagen", "Anlagen"],
+    ["kontakte", "Kontakte"],
+  ]) {
+    await pickOption(page.getByRole("combobox", { name: "Was importieren?" }), label!);
+    await expect(page.getByRole("link", { name: "CSV importieren", exact: true })).toHaveAttribute("href", `/csv-import?art=${art}`);
+  }
+});
+
+test("Import: Die Listen öffnen ihren CSV-Import im Menü, auch bei schmalem Fenster", async ({ page }) => {
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const [art, label] of [
+      ["kontakte", "Kontakte"],
+      ["artikel", "Artikel"],
+      ["anlagen", "Anlagen"],
+    ]) {
+      await open(page, `/${art}`);
+      const ausloeser = page.getByRole("button", { name: `Aktionen für ${label}` });
+      await ausloeser.focus();
+      await page.keyboard.press("ArrowDown");
+      const importieren = page.getByRole("menuitem", { name: "CSV importieren", exact: true });
+      await expect(importieren).toBeFocused();
+      await expect(importieren).toHaveAttribute("href", `/csv-import?art=${art}`);
+      const box = (await importieren.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(await axe(page), `${art}, Menü bei ${width}px`).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect(ausloeser).toBeFocused();
+      await ausloeser.click();
+      await importieren.click();
+      await expect(page).toHaveURL(new RegExp(`/csv-import\\?art=${art}$`));
+      await expect(page.getByRole("navigation", { name: "Was importieren" }).getByRole("link", { name: label!, exact: true })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+    }
+  }
+});
+
+test("Import: API-Fragen führen Schritt für Schritt, Escape gibt den Fokus zurück", async ({ page }) => {
+  await open(page, "/einstellungen?bereich=import");
+  for (const produkt of ["Lexware Office", "sevDesk"]) {
+    await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), produkt);
+    const starten = page.getByRole("button", { name: "Import starten", exact: true });
+    await starten.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: `Umzug aus ${produkt}`, exact: true });
+    await expect(dialog.getByRole("heading", { name: `Umzug aus ${produkt}`, exact: true })).toBeFocused();
+    const frage = dialog.getByRole("region", { name: `Zugang zu ${produkt}`, exact: true });
+    for (const api of [true, false]) {
+      await umzugSchritt(page, `Zugang zu ${produkt}`);
+      await frage
+        .getByRole("radio")
+        .nth(api ? 0 : 1)
+        .check();
+      await expect(frage).toBeVisible();
+      const titel = api ? `Verbindung zu ${produkt}` : produkt === "sevDesk" ? "DATEV-Export übernehmen" : "Sicherung aus der Web-Oberfläche";
+      await dialog.getByRole("button", { name: `Weiter: ${titel}`, exact: true }).click();
+      await expect(frage).toHaveCount(0);
+      await expect(dialog.getByRole("group", { name: new RegExp(`Schritt .*: ${titel}`) })).toBeFocused();
+      expect(await axe(page), `${produkt}, ${api ? "API" : "ohne API"}`).toEqual([]);
+      await dialog.getByRole("button", { name: "Zurück", exact: true }).click();
+      await expect(frage).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(starten).toBeFocused();
+  }
 });

@@ -1,4 +1,12 @@
-import { amountError, formatDecimal, isKapitalgesellschaft, parseEuro, startwertFuerBuchungsart, type ZahlungMitKorrektur } from "@haben/core";
+import {
+  amountError,
+  direktMitKostenstelle,
+  formatDecimal,
+  isKapitalgesellschaft,
+  parseEuro,
+  startwertFuerBuchungsart,
+  type ZahlungMitKorrektur,
+} from "@haben/core";
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { type RefObject, useRef, useState } from "react";
 import { BANK_ZUORDNEN_GRUPPE } from "../../lib/tastenkuerzel.ts";
@@ -25,6 +33,7 @@ import {
 } from "./-bank-daten.ts";
 import { useZuordnungsAufrufe } from "./-bank-zuordnung-aufrufe.ts";
 import { reassignmentError, reassignmentId } from "./-bank-wiederzuordnung.tsx";
+import { sichtbareKostenwahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
 
 /*
  * Zustand und Abläufe der Zuordnung eines Bankumsatzes (AllocationPanel in -bank-zuordnung.tsx): was gewählt ist, was
@@ -40,6 +49,8 @@ export type Optionen = {
   kategorieOptionen: KategorieOptionen;
   /** Überzahlung eines Kunden und ihre Rückzahlung (#2333); auf einem privaten Konto nicht angeboten */
   ueberzahlungOptionen: { angeboten: boolean; offen: OffeneUeberzahlung[] };
+  kostenstellen: Data["kostenstellen"];
+  kostenVorgabe: BankKostenwahl;
 };
 
 type Modus = "best" | "other" | "direct" | "split";
@@ -64,7 +75,7 @@ function useAusfuehren(nextOpenId: string | undefined) {
 }
 
 /** Was gewählt ist: Art der Zuordnung, Rechnung oder Beleg, Buchungsart mit ihren Angaben und Betrag */
-function useWahl(detail: Detail, { directKinds, steuerOptionen, darlehenOptionen, kategorieOptionen, ueberzahlungOptionen }: Optionen) {
+function useWahl(detail: Detail, { directKinds, steuerOptionen, darlehenOptionen, kategorieOptionen, ueberzahlungOptionen, kostenVorgabe }: Optionen) {
   const { transaction: tx, suggestions, candidates, direct } = detail;
   const best = suggestions[0];
   // Ein Rechnungstreffer geht vor; sonst beginnt die Rechnungsauswahl, auch ohne offene Posten. Direktbuchungen sind eine bewusste Wahl.
@@ -87,6 +98,7 @@ function useWahl(detail: Detail, { directKinds, steuerOptionen, darlehenOptionen
       : kategorieWahlFuer(kategorieOptionen, tx.amount);
   });
   const [amount, setAmount] = useState(formatDecimal(Math.abs(best?.amount ?? tx.open)));
+  const [kostenwahl, setKostenwahl] = useState<BankKostenwahl>({});
   const parsedAmount = parseEuro(amount);
   const signedAmount = parsedAmount === null ? null : Math.sign(tx.amount) * Math.abs(parsedAmount);
   const selectedCandidate = candidates.find((c) => `${c.type}:${c.id}` === candidate);
@@ -113,6 +125,9 @@ function useWahl(detail: Detail, { directKinds, steuerOptionen, darlehenOptionen
     parsedAmount,
     signedAmount,
     selectedCandidate,
+    kostenwahl,
+    setKostenwahl,
+    kostenZumBuchen: sichtbareKostenwahl(kostenwahl, kostenVorgabe),
   };
 }
 
@@ -154,6 +169,7 @@ function zuordnung(
   const { mode, directKind, darlehen, kategorie, steuer, best, candidate, overpaymentId } = wahl;
   const base = { transactionId: tx.id, amount, reassignsId, partnerNumber };
   if (mode === "direct") {
+    const kostenstellen = direktMitKostenstelle(directKind) ? wahl.kostenZumBuchen : undefined;
     if (directKind === "darlehen") {
       return darlehen.loanId ? () => allocateFn({ data: { ...base, kind: "darlehen", darlehen } }) : undefined;
     }
@@ -162,9 +178,9 @@ function zuordnung(
       return overpaymentId ? () => allocateFn({ data: { ...base, kind: "ueberzahlung", overpaymentId } }) : undefined;
     }
     if (directKind === "kategorie" || directKind === "aufladung") {
-      return () => allocateFn({ data: { ...direktKategorie(directKind, tx.id, amount, kategorie), reassignsId, partnerNumber } });
+      return () => allocateFn({ data: { ...direktKategorie(directKind, tx.id, amount, kategorie), reassignsId, partnerNumber, ...kostenstellen } });
     }
-    if (directKind !== "steuer") return () => allocateFn({ data: { ...base, kind: directKind } });
+    if (directKind !== "steuer") return () => allocateFn({ data: { ...base, kind: directKind, ...kostenstellen } });
     const angabe = steuerangabe(steuer);
     return angabe ? () => allocateFn({ data: { ...base, kind: "steuer", steuer: angabe } }) : undefined;
   }

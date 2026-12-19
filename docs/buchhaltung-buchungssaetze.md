@@ -16,7 +16,7 @@ Beim Festschreiben einer Ausgangsrechnung: Bei Soll-Versteuerung wird sie auf de
 | Konto SKR03 | Konto SKR04 | Soll | Haben |
 | --- | --- | --- | --- |
 | 1400 Forderungen | 1200 Forderungen | brutto | |
-| 8400 / 8300 / 8200 Erlöse | 4400 / 4300 / 4200 Erlöse | | netto je Satz |
+| 8400 / 8300 / 8290 Erlöse | 4400 / 4300 / 4290 Erlöse | | netto je Satz |
 | Soll: 1776 / 1771 Umsatzsteuer | Soll: 3806 / 3801 Umsatzsteuer | | Steuer je Satz |
 | Ist: 1766 / 1761 USt nicht fällig | Ist: 3816 / 3811 USt nicht fällig | | Steuer je Satz |
 
@@ -31,17 +31,18 @@ Leistungen ins Drittland gehen auf 8338 bzw. 4338, steuerfreie Umsätze nach § 
 
 ## Stornorechnung und Rechnungskorrektur
 
-Eine Stornorechnung ist eine neue Rechnung mit allen Positionen der ursprünglichen, negativ, und wird sofort festgeschrieben. Eine Rechnungskorrektur entsteht als Entwurf mit negativen Positionen, die angepasst werden; sie muss den Betrag mindern. Beide bekommen eine eigene Nummer, verweisen auf die ursprüngliche Rechnung (eine aus dem Umzug übernommene Gutschrift an einen Kunden auch ohne, siehe [unten](#eröffnungsbuchungen-für-offene-posten-aus-lexoffice)), übernehmen deren Umsatzsteuer-Behandlung und werden wie oben gebucht, mit gedrehten Seiten:
+Eine Stornorechnung ist eine neue Rechnung mit allen Positionen der ursprünglichen, negativ, und wird sofort festgeschrieben. Eine Rechnungskorrektur entsteht als Entwurf mit negativen Positionen, die angepasst werden (eine aus dem Fremdsystem gleich festgeschrieben); sie muss den Betrag mindern. Beide bekommen eine eigene Nummer, verweisen auf die ursprüngliche Rechnung (eine aus dem Umzug übernommene Gutschrift an einen Kunden auch ohne, siehe [unten](#eröffnungsbuchungen-für-offene-posten-aus-lexoffice), ebenso eine aus dem Fremdsystem zu einer Rechnung vor dem Start, mit der Steuerbehandlung aus ihrer E-Rechnung), übernehmen deren Umsatzsteuer-Behandlung und werden wie oben gebucht, mit gedrehten Seiten:
 
 | Konto SKR03 | Konto SKR04 | Soll | Haben |
 | --- | --- | --- | --- |
-| 8400 / 8300 / 8200 Erlöse | 4400 / 4300 / 4200 Erlöse | netto je Satz | |
+| 8400 / 8300 / 8290 Erlöse | 4400 / 4300 / 4290 Erlöse | netto je Satz | |
 | 1776 / 1771 bzw. 1766 / 1761 | 3806 / 3801 bzw. 3816 / 3811 | Steuer je Satz | |
 | 1400 Forderungen | 1200 Forderungen | | brutto |
 
 Buchungsdatum ist das Datum der Storno- bzw. Korrekturrechnung.
 
 - **Schon bezahlt:** War die ursprüngliche Rechnung schon bezahlt, bleibt die Stornorechnung mit dem gezahlten Betrag offen. Die Rückzahlung wird ihr im Bankabgleich zugeordnet und wie ein Zahlungseingang mit negativem Betrag gebucht (Forderungen an Bank, bei Ist-Versteuerung zusätzlich Umsatzsteuer an „Umsatzsteuer nicht fällig“).
+- **Aus dem Fremdsystem zu einer Rechnung vor dem Start:** Die Rechnung ist in den alten Büchern bezahlt, deshalb bucht Haben die Steuer wie bei Ist-Versteuerung auf „Umsatzsteuer nicht fällig“, auch bei Soll; die Rückzahlung im Bankabgleich bucht sie auf „Umsatzsteuer“ um ([Storno oder Korrektur zu einer Rechnung vor dem Start](rechnungen.md#storno-oder-korrektur-zu-einer-rechnung-vor-dem-start)).
 - **Aus Lexoffice übernommen:** Storno und Korrektur gehen gegen den Saldenvortrag statt gegen die Erlöse, auch das Storno einer Korrektur dazu, siehe [Eröffnungsbuchungen](#eröffnungsbuchungen-für-offene-posten-aus-lexoffice). Bei Soll-Versteuerung meldet die Voranmeldung die Korrektur im Monat der Korrektur mit Bemessungsgrundlage und Steuer (§ 17 UStG); die Zeile gegen den Saldenvortrag trägt dafür je Steuersatz den Steuerschlüssel.
 
 ## Zahlungseingang auf eine Rechnung
@@ -144,7 +145,7 @@ Im Bankabgleich lassen sich Umsätze ohne Rechnung oder Beleg einer dieser Arten
 | Verzugszinsen an Lieferanten (gezahlt) | 2110 Zinsaufwendungen für kurzfristige Verbindlichkeiten | 7310 | Zinsaufwand an Bank, ohne Vorsteuer | Bank an Zinsaufwand (Erstattung) |
 | Zinserträge (Guthabenzinsen auf ein betriebliches Konto) | 2650 Sonstige Zinsen und ähnliche Erträge | 7100 | – | Bank an Zinserträge, ohne Umsatzsteuer |
 | Steuerzahlung oder Erstattung | nach Steuerart, Bezugsjahr und Teil, siehe [Steuerzahlungen](bank-steuern-darlehen.md#steuerzahlungen) | ebenso | Steuerkonto an Bank | Bank an Steuerkonto |
-| Einnahme oder Ausgabe (Kategorie, Steuersatz) | Erlöse 8400/8300 mit Umsatzsteuer 1776/1771, Kleinunternehmer 8192, nicht steuerbare Einnahme 2742, Karten-Cashback 8603, Ausgaben auf das Konto der Kategorie, siehe [Auf eine Kategorie buchen](bank.md#auf-eine-kategorie-buchen) | 4400/4300 mit 3806/3801, 4184, 4970, 4830, Konto der Kategorie | Aufwand an Bank (ohne Vorsteuer), Erlösminderung | Bank an Erlöse und Umsatzsteuer bzw. an Versicherungsentschädigungen und Schadenersatzleistungen oder Sonstige betriebliche Erträge (ohne Umsatzsteuer) |
+| Einnahme oder Ausgabe (Kategorie, Steuersatz) | Erlöse 8400/8300 mit Umsatzsteuer 1776/1771, Kleinunternehmer 8192, sonstige betriebliche Erträge 8603 mit Umsatzsteuer, nicht steuerbare Einnahme 2742, Karten-Cashback 8603, Ausgaben auf das Konto der Kategorie, siehe [Auf eine Kategorie buchen](bank.md#auf-eine-kategorie-buchen) | 4400/4300 mit 3806/3801, 4184, 4830 mit Umsatzsteuer, 4970, 4830, Konto der Kategorie | Aufwand an Bank (ohne Vorsteuer), Erlösminderung | Bank an Erlöse bzw. Sonstige betriebliche Erträge und Umsatzsteuer; bzw. an Versicherungsentschädigungen und Schadenersatzleistungen oder, beim Karten-Cashback, an Sonstige betriebliche Erträge (ohne Umsatzsteuer) |
 | Aufladung Guthaben (Aufwand ohne Vorsteuer) | Konto der gewählten Ausgabekategorie, siehe [Aufladung eines Guthabens](bank.md#aufladung-eines-guthabens) | Konto der Kategorie | Aufwand an Bank | – |
 | Überzahlung eines Kunden und ihre Rückzahlung, siehe [Überzahlung eines Kunden](bank.md#überzahlung-eines-kunden) | 1590 Verrechnungskonto (durchlaufende Posten) | 1370 | Verrechnungskonto an Bank (Rückzahlung) | Bank an Verrechnungskonto, ohne Umsatzsteuer |
 | Darlehen: Auszahlung, Tilgung, Zinsen, Gebühren | Darlehenskonto (0630–0650, 1705–1708), Zinsen 2110/2120/2126, Gebühren 2141, siehe [Darlehen](bank-steuern-darlehen.md#darlehen) | 3150–3170, 3560–3567, 7310/7320/7326, 7355 | Tilgung, Zinsen, Gebühren an Bank | Bank an Darlehen (Auszahlung) |
@@ -203,7 +204,7 @@ Offener Eingangsbeleg (die Vorsteuer ist schon angemeldet oder nicht abziehbar):
 | 9000 Saldenvorträge | 9000 Saldenvorträge | brutto | |
 | 1600 Verbindlichkeiten | 3300 Verbindlichkeiten | | brutto |
 
-Eine offene Gutschrift vom Lieferanten bucht Haben genauso mit negativem Betrag, also Verbindlichkeiten an Saldenvortrag; mit Vorsteuerabzug ist die Minderung der Vorsteuer schon angemeldet. Eine Gutschrift im Gutschriftverfahren (Honorar, Provision aus sevDesk) ist ein Eingangsbeleg. Eine offene Gutschrift an einen Kunden ist eine Rechnungskorrektur und bucht wie die offene Rechnung mit negativen Beträgen: Forderungen im Haben, bei Ist die Steuer im Soll von „USt nicht fällig“.
+Eine offene Gutschrift vom Lieferanten bucht Haben genauso mit negativem Betrag, also Verbindlichkeiten an Saldenvortrag; mit Vorsteuerabzug ist die Minderung der Vorsteuer schon angemeldet. Eine aus sevDesk übernommene Gutschrift (Honorar, Provision) ist ein Eingangsbeleg; eine vom Kunden ausgestellte Gutschrift über deine Leistung ist deine Ausgangsrechnung ([Erhaltene Gutschrift](rechnungen.md#erhaltene-gutschrift)). Eine offene Gutschrift an einen Kunden ist eine Rechnungskorrektur und bucht wie die offene Rechnung mit negativen Beträgen: Forderungen im Haben, bei Ist die Steuer im Soll von „USt nicht fällig“.
 
 Die spätere Zahlung wird wie jede andere gebucht. Für die Voranmeldung zählt bei Soll-Versteuerung eine übernommene Rechnung nicht noch einmal, ebenso wenig die Vorsteuer eines übernommenen Belegs. Steht schon eine [Eröffnung aus dem DATEV-Stapel](umzug.md#eröffnung-aus-dem-datev-stapel-gmbh-und-ug) nach dem Belegdatum, entfällt die Buchung: Der Posten steckt im Saldo der Forderungen bzw. Verbindlichkeiten der Eröffnung. Umgekehrt rechnet der Vorschlag der Eröffnung vorher übernommene Posten heraus.
 
@@ -243,7 +244,7 @@ Beim Festschreiben einer [Lohnabrechnung](lohn.md#buchung), gebucht auf den letz
 | 1741 Verbindlichkeiten aus Lohn- und Kirchensteuer | 3730 | | Lohnsteuer, Soli, Kirchensteuer |
 | 1742 Verbindlichkeiten im Rahmen der sozialen Sicherheit | 3740 | | Anteile beider Seiten, Umlagen, im Minijob die Pauschsteuer |
 
-Beispiel Beschäftigter mit 4.000,00 € im Oktober 2026 (Steuerklasse I ohne Kinderfreibetrag, vier Kinder unter 25 in der Pflegeversicherung, Zusatzbeitrag 3,1 %, Umlagen 1,6 % und 0,44 %), SKR04:
+Beispiel für die Nachbuchung einer früheren Abrechnung eines sozialversicherungspflichtig Beschäftigten mit 4.000,00 € im Oktober 2026 (Steuerklasse I ohne Kinderfreibetrag, vier Kinder unter 25 in der Pflegeversicherung, Zusatzbeitrag 3,1 %, Umlagen 1,6 % und 0,44 %), SKR04:
 
 | Konto | Soll | Haben |
 | --- | --- | --- |
@@ -253,7 +254,7 @@ Beispiel Beschäftigter mit 4.000,00 € im Oktober 2026 (Steuerklasse I ohne Ki
 | 3730 Verbindlichkeiten aus Lohn- und Kirchensteuer | | 539,83 |
 | 3740 Verbindlichkeiten im Rahmen der sozialen Sicherheit | | 1.757,60 |
 
-Achtung bei 3730: Im SKR04 ist das die Lohnsteuer, im SKR03 „Erhaltene Skonti“. Ein Storno der Abrechnung ist eine Gegenbuchung am selben Tag. Bezahlt werden die Verbindlichkeiten im Bankabgleich ([Bankumsätze ohne Rechnung oder Beleg](#bankumsätze-ohne-rechnung-oder-beleg)).
+Achtung bei 3730: Im SKR04 ist das die Lohnsteuer, im SKR03 „Erhaltene Skonti“. Bei Geschäftsführern und Minijobs ist ein Storno der Abrechnung eine Gegenbuchung am selben Tag. Bezahlt werden die Verbindlichkeiten im Bankabgleich ([Bankumsätze ohne Rechnung oder Beleg](#bankumsätze-ohne-rechnung-oder-beleg)).
 
 Für Minijobs nennt der DATEV-Kontenrahmen 2026 eigene Konten (4195, 4194, 4144 bzw. 6035, 6036, 6171), nicht die allgemeinen Aushilfslöhne (4190 bzw. 6030); die E-Bilanz fragt Löhne für Minijobs getrennt ab. Beiträge zur Berufsgenossenschaft (4138 bzw. 6120) bucht die Lohnabrechnung nicht; sie kommen jährlich mit dem Bescheid.
 

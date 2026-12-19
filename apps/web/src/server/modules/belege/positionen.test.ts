@@ -17,7 +17,7 @@ const KONTEN = {
 } as const;
 
 describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let belegliste: typeof import("./belegliste.ts");
   let duplizieren: typeof import("./duplizieren.ts");
   let stammdaten: typeof import("../stammdaten/index.ts");
@@ -28,7 +28,7 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     belegliste = await import("./belegliste.ts");
     duplizieren = await import("./duplizieren.ts");
     stammdaten = await import("../stammdaten/index.ts");

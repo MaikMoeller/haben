@@ -8,7 +8,7 @@ const blank = (value: string | undefined) => !value?.trim();
 
 /**
  * Fehlende Angaben für das gewählte Format, als deutsche Meldungen.
- * Leer heißt: PDF und XML lassen sich erzeugen.
+ * Leer heißt: PDF und XML lassen sich erzeugen. Inland ist das Land des Ausstellers (BT-40).
  */
 export function validateForFormat(doc: InvoiceDocument): string[] {
   const { seller, buyer } = doc;
@@ -45,16 +45,21 @@ export function validateForFormat(doc: InvoiceDocument): string[] {
   }
   if (isCreditNote(doc) && !doc.corrects) problems.push("Bezug zur ursprünglichen Rechnung fehlt");
   problems.push(
-    ...treatmentIssues(doc.taxTreatment ?? "regulaer", {
-      rates: doc.lines.map((l) => l.taxRate),
-      sellerUstId: seller.ustId,
-      buyerUstId: buyer.ustId,
-      buyerCountry: buyer.land,
-      buyerPostalCode: buyer.plz,
-      foreignPlace: doc.foreignPlace,
-      exemptionReason: doc.exemptionReason,
-      correctsInvoice: isCreditNote(doc),
-    }),
+    ...treatmentIssues(
+      doc.taxTreatment ?? "regulaer",
+      {
+        rates: doc.lines.map((l) => l.taxRate),
+        sellerUstId: seller.ustId,
+        buyerUstId: buyer.ustId,
+        buyerCountry: buyer.land,
+        buyerPostalCode: buyer.plz,
+        buyerVatTerritory: buyer.vatTerritory,
+        foreignPlace: doc.foreignPlace,
+        exemptionReason: doc.exemptionReason,
+        correctsInvoice: isCreditNote(doc),
+      },
+      seller.land,
+    ),
   );
 
   problems.push(...supportingDocumentIssues(doc));

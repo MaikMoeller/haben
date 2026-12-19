@@ -1,4 +1,4 @@
-import { bwaZeitraum } from "@haben/core";
+import { WIRTSCHAFTSJAHR_KALENDERJAHR, bwaZeitraum } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -147,7 +147,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach DATEV-Form 01 (Postgres, #1380)", ()
         await umbuchung("2027-12-31", k.koerperschaftsteuer, k.gesellschafter, 2_000, "Körperschaftsteuer");
 
         // Über das Jahr: vorläufiges Ergebnis = Jahresüberschuss der GuV (nach Steuern), ohne „Kontenklasse unbesetzt“
-        const jahr = await bwa.bwaBericht(bwaZeitraum("jahr", 2027), "vorjahr");
+        const jahr = await bwa.bwaBericht(bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), "vorjahr");
         expect(jahr.kapitalgesellschaft).toBe(true);
         const guv = await abschluss.jahresabschluss(2027, "2028-06-30");
         if (!guv.kapitalgesellschaft) throw new Error("GmbH erwartet");
@@ -186,11 +186,11 @@ describe.skipIf(!testDatabaseUrl)("BWA nach DATEV-Form 01 (Postgres, #1380)", ()
         expect(jahr.kennzahlen.vergleich?.map((k) => k.wert)).toEqual([null, null, null, null]);
 
         // Periodengerecht nach Buchungsdatum: im März die Rechnung, im April der Beleg, unabhängig von der Zahlung
-        const maerz = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 3), "vorperiode");
+        const maerz = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "vorperiode");
         expect(zeile(maerz, "umsatzerloese").betrag).toBe(100_000);
         expect(zeile(maerz, "instandhaltung").betrag).toBe(0);
         expect(maerz.vergleich).toEqual({ von: "2027-02-01", bis: "2027-02-28" });
-        const april = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 4), "keiner");
+        const april = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 4, WIRTSCHAFTSJAHR_KALENDERJAHR), "keiner");
         expect(zeile(april, "instandhaltung").betrag).toBe(20_000);
         expect(zeile(april, "instandhaltung").kumuliert).toBe(20_000);
         expect(zeile(april, "umsatzerloese").kumuliert).toBe(100_000);
@@ -201,7 +201,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach DATEV-Form 01 (Postgres, #1380)", ()
         expect(april.kennzahlen.vergleich).toBeNull();
 
         // Drilldown: die Konten der Zeile, je mit Betrag
-        const neutral = await form01.bwaForm01Konten(bwaZeitraum("jahr", 2027), "neutralAufwand");
+        const neutral = await form01.bwaForm01Konten(bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), "neutralAufwand");
         expect(neutral.map((n) => [n.konto, n.betrag])).toEqual([
           [k.forderungsverlust, 5_000],
           [k.kursverlust, 1_000],
@@ -209,9 +209,15 @@ describe.skipIf(!testDatabaseUrl)("BWA nach DATEV-Form 01 (Postgres, #1380)", ()
         expect(neutral[0]!.name).not.toBe("");
 
         // Kontenblatt für genau den Zeitraum: nur die Buchung darin, die Eröffnung ab Jahresbeginn
-        const blatt = await buchhaltung.kontenblatt(k.forderungsverlust, buchhaltung.ledgerRangeVonBis({ von: "2027-05-02", bis: "2027-05-02" }));
+        const blatt = await buchhaltung.kontenblatt(
+          k.forderungsverlust,
+          buchhaltung.ledgerRangeVonBis({ beginnMonat: 1 }, { von: "2027-05-02", bis: "2027-05-02" }),
+        );
         expect(blatt.zeilen.map((z) => [z.date, z.soll])).toEqual([["2027-05-02", 5_000]]);
-        const danach = await buchhaltung.kontenblatt(k.forderungsverlust, buchhaltung.ledgerRangeVonBis({ von: "2027-05-03", bis: "2027-12-31" }));
+        const danach = await buchhaltung.kontenblatt(
+          k.forderungsverlust,
+          buchhaltung.ledgerRangeVonBis({ beginnMonat: 1 }, { von: "2027-05-03", bis: "2027-12-31" }),
+        );
         expect(danach.zeilen).toEqual([]);
         expect(danach.eroeffnung).toBe(5_000);
       }, 60_000);
@@ -223,10 +229,10 @@ describe.skipIf(!testDatabaseUrl)("BWA nach DATEV-Form 01 (Postgres, #1380)", ()
     // 4999 liegt bei den sonstigen Kosten, die Elternkategorie Miete bei den Raumkosten
     const ownAccountId = await konten.createOwnAccount(actor, { account: "4999", name: "Lagerfläche", parentCategory: "miete" });
     await beleg("2027-03-01", 5_000, "miete", ownAccountId);
-    const bericht = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 3), "keiner");
+    const bericht = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "keiner");
     expect(zeile(bericht, "raum").betrag).toBe(5_000);
     expect(zeile(bericht, "sonstigeKosten").betrag).toBe(0);
-    const raum = await form01.bwaForm01Konten(bwaZeitraum("monat", 2027, 3), "raum");
+    const raum = await form01.bwaForm01Konten(bwaZeitraum("monat", 2027, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "raum");
     expect(raum.map((r) => [r.konto, r.name, r.betrag])).toEqual([["4999", "Lagerfläche", 5_000]]);
   }, 60_000);
 
@@ -247,7 +253,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach DATEV-Form 01 (Postgres, #1380)", ()
     );
     // Rückstellung für Abschlusskosten zum 31.12.: Aufwand im Jahr (6827 Abschluss- und Prüfungskosten an 3095)
     await umbuchung("2027-12-31", "6827", "3095", 1_500, "Rückstellung Abschlusskosten");
-    const bericht = await bwa.bwaBericht(bwaZeitraum("jahr", 2027), "keiner");
+    const bericht = await bwa.bwaBericht(bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), "keiner");
     expect(zeile(bericht, "sonstigeKosten").betrag).toBe(1_500);
     expect(zeile(bericht, "vorlaeufigesErgebnis").betrag).toBe(-1_500);
     const guv = await abschluss.jahresabschluss(2027, "2028-06-30");
@@ -264,7 +270,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach DATEV-Form 01 (Postgres, #1380)", ()
       await invoice("2027-03-10", 100_000);
       // Ergebnisverwendung nach dem Jahresergebnis (§ 158 AktG): Einstellung in die gesetzliche Rücklage
       await umbuchung("2027-12-31", ruecklage, gewinnruecklage, 5_000, "Einstellung in die Gewinnrücklage");
-      const bericht = await bwa.bwaBericht(bwaZeitraum("jahr", 2027), "keiner");
+      const bericht = await bwa.bwaBericht(bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), "keiner");
       expect(zeile(bericht, "unbesetzt").betrag).toBe(0);
       expect(zeile(bericht, "vorlaeufigesErgebnis").betrag).toBe(100_000);
       const guv = await abschluss.jahresabschluss(2027, "2028-06-30");
@@ -296,7 +302,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach DATEV-Form 01 (Postgres, #1380)", ()
       note: "",
       lines: [{ description: "Leistung", quantity: 1000, unit: "Psch." as const, unitPrice: 10_000, taxRate: 1900 }],
     });
-    const bericht = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 3), "keiner", undefined, "2027-11-28");
+    const bericht = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "keiner", undefined, "2027-11-28");
     expect(bericht.unvollstaendig.hinweise.map((h) => [h.art, h.ton, h.anzahl, h.link])).toEqual([
       ["ausgaben", "info", 1, "/bank"],
       ["eingaenge", "info", 1, "/bank"],
@@ -307,7 +313,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach DATEV-Form 01 (Postgres, #1380)", ()
 
   it("Einzelunternehmen bekommen weiter Form 43", async () => {
     await reset("ist", "SKR03", "einzelunternehmen");
-    const bericht = await bwa.bwaBericht(bwaZeitraum("jahr", 2027), "keiner");
+    const bericht = await bwa.bwaBericht(bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), "keiner");
     expect(bericht.kapitalgesellschaft).toBe(false);
     expect(bericht.zeilen.some((z) => z.key === "gewinnEuer")).toBe(true);
     expect(bericht.zeilen.some((z) => z.key === "vorlaeufigesErgebnis")).toBe(false);

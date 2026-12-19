@@ -22,7 +22,8 @@ if (!tag || !istFertigeVersion(tag)) {
   process.exit(0);
 }
 
-const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" });
+// Die Nachrichten seit der vorigen fertigen Version sind mehr als das 1 MB, das execFileSync sonst puffert (v0.19.0: 2,3 MB).
+const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 const vorher = vorigeFertigeVersion(git("tag", "--list", "v*").split("\n").filter(Boolean), tag);
 if (!vorher) {
   console.log(`Issues schließen: keine fertige Version vor ${tag}, nichts zu tun`);

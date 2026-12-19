@@ -2,6 +2,8 @@ import { expect, type Page, test } from "@playwright/test";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { einrichten } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
+import { pickOption } from "./pick-option.ts";
+import { testClient } from "../src/server/test-db-client.ts";
 
 /**
  * Umsätze von Hand (#1867): Auf einem Bankkonto ohne Abruf einen Umsatz eintragen, die Fundstelle nachtragen und ihn
@@ -204,6 +206,7 @@ test("Umsatz von Hand eintragen, Fundstelle nachtragen und stornieren", async ({
 
   await test.step("Zahlungsdienstleister ohne Abruf (#2914): eintragen mit Fundstelle beim Anbieter", async () =>
     dienstleisterEintragen(page, dienstleisterId));
+  await test.step("Kostenstellen des Kontos im Bankabgleich je Teil ändern (#2521)", () => kostenstellenBuchen(page, kontoId));
 });
 
 /** Gegenrechnung: Eingang 25,00 und Ausgang 4,50 ergeben ohne Anfangsbestand 20,50 auf der Karte des Dienstleisters */
@@ -238,6 +241,79 @@ async function dienstleisterEintragen(page: Page, kontoId: string) {
   await zuordnung.getByRole("button", { name: "Fundstelle ändern" }).click();
   await expect(zuordnung.getByLabel("Fundstelle in der Kontoübersicht des Anbieters")).toHaveValue("Abrechnung 10/2026, Zeile 2");
   await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^Broker Provisionen/ })).toContainText("20,50");
+}
+
+async function kostenstellenBuchen(page: Page, kontoId: string) {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-bank-kost', true)`;
+      await tx`insert into cost_centers (dimension, code, name, created_by)
+        values ('kost1', 'PROJEKT', 'Projekt Nord', 'e2e-bank-kost'),
+          ('kost2', 'NORD', 'Standort Nord', 'e2e-bank-kost'),
+          ('kost1', 'NEU', 'Neue Kontovorgabe', 'e2e-bank-kost')`;
+    });
+    await gehe(page, `/bank?konto=${kontoId}&filter=alle`);
+    await page.getByRole("button", { name: "Aktionen für Girokonto" }).click();
+    await page.getByRole("menuitem", { name: "Name und Zweck …" }).click();
+    const dialog = page.getByRole("dialog", { name: "Name und Zweck" });
+    await expect(dialog.getByRole("combobox", { name: "KOST1 für Direktbuchungen" })).toHaveAttribute("aria-haspopup", "listbox");
+    await pickOption(dialog.getByLabel("KOST1 für Direktbuchungen", { exact: true }), "PROJEKT Projekt Nord");
+    await pickOption(dialog.getByLabel("KOST2 für Direktbuchungen", { exact: true }), "NORD Standort Nord");
+    await dialog.getByRole("button", { name: "Speichern" }).click();
+    await expect(dialog).toBeHidden();
+
+    await page
+      .getByRole("link", { name: /Erika Beispiel/ })
+      .first()
+      .click();
+    const panel = page.getByRole("complementary", { name: "Zuordnung" });
+    const direkt = panel.getByRole("button", { name: "Direkt buchen", exact: true });
+    if (await direkt.isVisible()) await direkt.click();
+    await panel.getByLabel("Buchen als").selectOption("kategorie");
+    await expect(panel.getByLabel("KOST1", { exact: true })).toHaveText("PROJEKT Projekt Nord");
+    await expect(panel.getByLabel("KOST2", { exact: true })).toHaveText("NORD Standort Nord");
+    await panel.getByRole("button", { name: "Aufteilen", exact: true }).click();
+    const teile = panel.locator(".split-row");
+    for (const [index, betrag] of ["119,00", "119,00"].entries()) {
+      const teil = teile.nth(index);
+      await teil.getByLabel(`Teil ${index + 1}`, { exact: true }).selectOption("kategorie");
+      await teil.getByLabel("Betrag", { exact: true }).fill(betrag);
+      await expect(teil.getByLabel("KOST1", { exact: true })).toHaveText("PROJEKT Projekt Nord");
+    }
+    await pickOption(teile.nth(1).getByLabel("KOST2", { exact: true }), "Ohne Kostenstelle");
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-bank-kost-zweiter-tab', true)`;
+      await tx`update bank_accounts set default_kost1_id = (select id from cost_centers where code = 'NEU') where id = ${kontoId}`;
+    });
+    await panel.getByRole("button", { name: "Aufteilen und buchen" }).click();
+    await expect(panel.getByRole("button", { name: "Aufteilen und buchen" })).toBeHidden();
+    const zuordnungen = await sql`select kost1, kost2 from journal_lines where kost1 = 'PROJEKT' order by kost2 nulls last`;
+    // Je Teil die Erlöszeile mit KOST1 und KOST2 der Wahl, dazu die Umsatzsteuerzeile mit der KOST1 des Erlöses, ohne KOST2 (#484)
+    expect(zuordnungen).toEqual([
+      { kost1: "PROJEKT", kost2: "NORD" },
+      { kost1: "PROJEKT", kost2: null },
+      { kost1: "PROJEKT", kost2: null },
+      { kost1: "PROJEKT", kost2: null },
+    ]);
+
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-bank-kost', true)`;
+      await tx`update cost_centers set archived_at = now() where dimension = 'kost2' and code = 'NORD'`;
+    });
+    await gehe(page, `/bank?konto=${kontoId}&filter=alle`);
+    await page.getByRole("button", { name: "Aktionen für Girokonto" }).click();
+    await page.getByRole("menuitem", { name: "Name und Zweck …" }).click();
+    const archiviert = dialog.getByRole("combobox", { name: "KOST2 für Direktbuchungen", exact: true });
+    await expect(archiviert).toHaveText("NORD Standort Nord (archiviert)");
+    await pickOption(archiviert, "Ohne Kostenstelle");
+    await expect(archiviert).toBeFocused();
+    await dialog.getByRole("button", { name: "Speichern" }).click();
+    await expect(dialog).toBeHidden();
+    expect(await sql`select default_kost2_id from bank_accounts where id = ${kontoId}`).toEqual([{ default_kost2_id: null }]);
+  } finally {
+    await sql.end();
+  }
 }
 
 /**

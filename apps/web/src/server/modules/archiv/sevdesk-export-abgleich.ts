@@ -101,7 +101,7 @@ export function voucherSourceChecks(input: {
   return [
     {
       ok: apiVouchers > 0 || yearRows.some((v) => v.source === "buchhaltungsbutler"),
-      label: "Belege und Rechnungen per API abgerufen",
+      label: yearRows.some((v) => v.source === "papierkram-export") ? "Belege und Rechnungen übernommen" : "Belege und Rechnungen per API abgerufen",
       detail: [
         `${yearRows.filter((v) => !v.ohneBeleg).length} Belege`,
         withoutReceipt > 0 ? `${withoutReceipt} ${withoutReceipt === 1 ? "Buchung" : "Buchungen"} ohne Beleg` : "",

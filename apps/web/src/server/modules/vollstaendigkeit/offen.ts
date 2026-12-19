@@ -2,6 +2,7 @@ import type { KontoAbdeckung, OffeneVorgaenge } from "@haben/core";
 import { and, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { bankAccountIncludedSql, bankNotPrivateMarkedSql, bankOpenAmountSql, echterImport } from "../../db/bank-open.ts";
+import { inVorlageSql } from "../../db/vorlagegrundlage.ts";
 
 /*
  * Was in einem Zeitraum noch offen ist (#1635), für die Vorprüfung der Voranmeldung und die BWA gleich gezählt; die Hinweise
@@ -31,7 +32,14 @@ export async function offeneVorgaenge(start: string, endeAusschl: string, q: Db 
   const [belege] = await q
     .select({ n: sql<number>`count(*)::int` })
     .from(d)
-    .where(and(ne(d.status, "gebucht"), or(and(gte(d.documentDate, start), lt(d.documentDate, endeAusschl)), isNull(d.documentDate))));
+    .where(
+      and(
+        ne(d.status, "gebucht"),
+        or(and(gte(d.documentDate, start), lt(d.documentDate, endeAusschl)), isNull(d.documentDate)),
+        // Vorlagegrundlagen bleiben `neu` und werden nie gebucht (#3298): Sie zählen nicht als offen
+        sql`${d.abgelegtAm} is null and not ${inVorlageSql(d)}`,
+      ),
+    );
   const i = schema.invoices;
   const [entwuerfe] = await q
     .select({ n: sql<number>`count(*)::int` })
@@ -46,7 +54,9 @@ export async function offeneVorgaenge(start: string, endeAusschl: string, q: Db 
  * als Ende nur seinen letzten Umsatz, ohne neue Umsätze gar keinen Import. Nach einem Fehler setzt der Zeitplan last_sync_at
  * trotzdem, deshalb zählt der Abruf nur ohne last_error; ein neuer Zugang danach setzt last_sync_at zurück
  * (speichereVerbindung). Ohne private und ausgeschlossene Konten, die nicht in die Auswertungen fließen; Rücklagekonten zählen
- * mit, sie buchen auf 1200/1800 und ihre Zinsen sind Betriebseinnahmen.
+ * mit, sie buchen auf 1200/1800 und ihre Zinsen sind Betriebseinnahmen. Ohne stillgelegte Konten (#2899): Nach dem
+ * letzten Tag kommt nichts mehr, und wer stilllegt, erklärt das Konto für vollständig. Ob der letzte Auszug importiert ist,
+ * prüft Haben nicht.
  */
 export async function kontoAbdeckung(q: Db | Tx = db): Promise<KontoAbdeckung[]> {
   const a = schema.bankAccounts;
@@ -62,6 +72,6 @@ export async function kontoAbdeckung(q: Db | Tx = db): Promise<KontoAbdeckung[]>
           where c.bank_account_id = ${a}.id and c.last_error is null))::text`,
     })
     .from(a)
-    .where(and(isNull(a.excludedAt), inArray(a.purpose, ["geschaeft", "steuer", "ruecklage", "zahlungsdienstleister"])))
+    .where(and(isNull(a.excludedAt), isNull(a.closedOn), inArray(a.purpose, ["geschaeft", "steuer", "ruecklage", "zahlungsdienstleister"])))
     .orderBy(a.name);
 }

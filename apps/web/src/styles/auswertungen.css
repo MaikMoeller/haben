@@ -7,7 +7,7 @@
 .chart-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .chart-legend { list-style: none; margin: 0; padding: 0; display: flex; gap: 16px; font-size: 13px; color: var(--ink-2); }
 .chart-legend li { display: flex; align-items: center; gap: 6px; }
-.swatch { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+.swatch { width: 12px; height: 12px; border-radius: var(--small-radius); display: inline-block; }
 .swatch-in { background: var(--series-in); }
 .swatch-out { background: var(--series-out); }
 
@@ -23,7 +23,7 @@
 .chart .bar-in { fill: var(--series-in); }
 .chart .bar-out { fill: var(--series-out); }
 .chart-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; pointer-events: none; }
-.chart-tooltip { position: absolute; top: 0; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 12px rgba(22, 33, 28, 0.1); padding: 8px 12px; font-size: 13px; pointer-events: none; white-space: nowrap; display: flex; flex-direction: column; gap: 4px; }
+.chart-tooltip { position: absolute; top: 0; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--line); border-radius: var(--control-radius); box-shadow: 0 4px 12px rgba(22, 33, 28, 0.1); padding: 8px 12px; font-size: 13px; pointer-events: none; white-space: nowrap; display: flex; flex-direction: column; gap: 4px; }
 .tt-title { color: var(--muted); font-size: 12px; }
 .tt-row { display: flex; align-items: center; gap: 8px; }
 .tt-row strong { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -42,13 +42,16 @@
 .report-table thead th { border-top: 0; font-size: 13px; color: var(--muted); font-weight: 400; padding-top: 0; }
 .report-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Eingaben in Tabellen (Buchungszeilen, Restlaufzeiten) wie die Formularfelder, nur etwas niedriger */
-.report-table td input:not([type="checkbox"]):not([type="radio"]):not(.option-sheet-search), .report-table td select { min-height: 36px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); }
+.report-table td input:not([type="checkbox"]):not([type="radio"]):not(.option-sheet-search), .report-table td select { min-height: 36px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: var(--control-radius); font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); }
 .report-table td.num input { text-align: right; font-family: var(--sans); font-size: 14px; font-variant-numeric: tabular-nums; }
 /* Feld mit Fehler in einer Tabellenzeile wie jedes Feld mit Fehler (styles.css, DESIGN.md › Felder); eigene Regel, weil
    die Grundregel oben spezifischer ist */
 .report-table td input:not([type="checkbox"]):not([type="radio"])[aria-invalid="true"], .report-table td select[aria-invalid="true"] { border-color: var(--danger-ink); }
 .report-table td input:focus-visible, .report-table td select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .report-table tfoot th, .report-table tfoot td { border-top: 2px solid var(--ink); font-weight: 600; }
+@media (max-width: 720px) {
+  .kostenstellen-summen th, .kostenstellen-summen td { padding-inline: 4px; }
+}
 
 .euer-table .euer-section th { padding-top: 20px; font-weight: 600; font-size: 14px; color: var(--ink); border-top: 0; }
 .euer-table .euer-label { padding-left: 16px; }
@@ -73,7 +76,7 @@
 .report-table .group-row th, .report-table .group-row td { background: var(--ground); font-size: 13px; padding-top: 8px; padding-bottom: 8px; }
 .report-table .subtotal-row th, .report-table .subtotal-row td { color: var(--muted); font-size: 13px; }
 .group-toggle { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-weight: 500; color: var(--ink); }
-.group-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.group-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--small-radius); }
 .chevron { display: inline-block; width: 12px; transition: transform var(--fade); color: var(--muted); }
 .chevron.open { transform: rotate(90deg); }
 .saldo-hint { display: inline-block; min-width: 4.5em; text-align: left; margin-left: 6px; font-size: 12px; color: var(--muted); font-family: var(--sans); }
@@ -90,7 +93,7 @@
 .journal-table td { vertical-align: top; }
 .journal-table .lines-row td { background: var(--ground); font-size: 13px; padding-top: 4px; padding-bottom: 4px; border-top: 0; }
 .journal-table .more { font-size: 12px; color: var(--muted); margin-left: 4px; }
-.expand-btn { all: unset; cursor: pointer; color: var(--muted); padding: 0 4px; border-radius: 4px; }
+.expand-btn { all: unset; cursor: pointer; color: var(--muted); padding: 0 4px; border-radius: var(--small-radius); }
 .expand-btn:focus-visible { outline: 2px solid var(--accent); }
 
 /* Saldoverlauf im Kontenblatt */
@@ -103,6 +106,23 @@
 
 /* Ziel eines Links auf eine Buchung (BWA → Kontenblatt, #1635) */
 .report-table tr[aria-current] > td { background: var(--accent-soft); }
+/* Gewählte Gruppe im Bericht je Sphäre und Betrieb: Name halbfett, mit erzwungenen Farben eine Kontur nach innen (DESIGN.md › Grundsätze) */
+.kost1-tabelle tr[aria-current] > td:first-child > a { font-weight: 600; }
+@media (forced-colors: active) { .kost1-tabelle tr[aria-current] > td:first-child { outline: 2px solid Highlight; outline-offset: -2px; } }
+
+/* Umsatzsteuer je Betrieb (#484): Rundung und Kz 83 unter dem Gesamt leiser (500 statt 600, dünnere Linie in --line) */
+.kost1-tabelle tfoot tr + tr > * { border-top: 1px solid var(--line); }
+.kost1-tabelle tfoot th[colspan] { font-weight: 500; }
+.kost1-tabelle tfoot th[colspan] .small { font-weight: 400; }
+.kost1-tabelle td .link-button { white-space: nowrap; text-align: left; }
+/* Der Umschalter „Ergebnis | Umsatzsteuer“ füllt am Handy die Zeile, jede Hälfte gleich breit */
+.betriebe-schalter .btn { justify-content: center; }
+@media (max-width: 720px) {
+  .betriebe-schalter { display: flex; width: 100%; }
+  .betriebe-schalter .btn { flex: 1; }
+}
+/* Satz unter dem Titel der Karte: wie der Fließtext der Seite höchstens 760 px breit */
+.intro-absatz { max-width: 760px; }
 
 /* Vorschau des CSV-Imports: Status in der letzten Spalte, 12px mehr Abstand zur Spalte davor (DESIGN.md, Status) */
 .csv-preview .csv-status { padding-left: 20px; white-space: nowrap; }
@@ -120,7 +140,7 @@
   .stack-table td[data-label]::before { content: attr(data-label); position: absolute; left: 0; width: 100px; color: var(--muted); font-family: var(--sans); font-weight: 400; font-size: 12px; line-height: 1.6; }
   .stack-table td:empty { display: none; }
   .stack-table tr.zeilen-meldungen { border-top: 0; padding-top: 0; }
-  .stack-table tr[aria-current] { background: var(--accent-soft); border-radius: 8px; margin-inline: -8px; padding-inline: 8px; width: calc(100% + 16px); }
+  .stack-table tr[aria-current] { background: var(--accent-soft); border-radius: calc(var(--card-radius) * 2 / 3); margin-inline: -8px; padding-inline: 8px; width: calc(100% + 16px); }
   .stack-table .group-row, .stack-table .subtotal-row { padding: 6px 0; }
   /* Vorschau des CSV-Imports: Zeile, Kontakt und Status oben, Hinweis und Auswahl darunter über die ganze Breite */
   .csv-preview tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; align-items: first baseline; }

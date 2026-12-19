@@ -1,4 +1,4 @@
-import { privatSeite, type Cents } from "@haben/core";
+import { privatSeite, type Cents, kalenderjahrZeitraum } from "@haben/core";
 import { aliasedTable, and, asc, desc, eq, gte, inArray, isNull, lt, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
@@ -66,7 +66,7 @@ async function privatkontenDesJahres(year: number) {
     .selectDistinct({ kontenrahmen: e.kontenrahmen, account: l.account })
     .from(l)
     .innerJoin(e, eq(e.id, l.entryId))
-    .where(and(gte(e.date, `${year}-01-01`), lt(e.date, `${year + 1}-01-01`)));
+    .where(and(gte(e.date, kalenderjahrZeitraum(year).von), lt(e.date, kalenderjahrZeitraum(year + 1).von)));
   return konten.filter((k) => privatSeite(k.kontenrahmen, k.account) !== null).map((k) => k.account);
 }
 
@@ -109,8 +109,8 @@ export async function gbrOhneZuordnung(year: number) {
     .innerJoin(l, eq(l.entryId, e.id))
     .where(
       and(
-        gte(e.date, `${year}-01-01`),
-        lt(e.date, `${year + 1}-01-01`),
+        gte(e.date, kalenderjahrZeitraum(year).von),
+        lt(e.date, kalenderjahrZeitraum(year + 1).von),
         isNull(e.gbrPartnerNumber),
         isNull(e.reversesId),
         inArray(l.account, privatkonten),
@@ -118,7 +118,7 @@ export async function gbrOhneZuordnung(year: number) {
           db
             .select({ id: storno.id })
             .from(storno)
-            .where(and(eq(storno.reversesId, e.id), gte(storno.date, `${year}-01-01`), lt(storno.date, `${year + 1}-01-01`))),
+            .where(and(eq(storno.reversesId, e.id), gte(storno.date, kalenderjahrZeitraum(year).von), lt(storno.date, kalenderjahrZeitraum(year + 1).von))),
         ),
       ),
     )
@@ -150,6 +150,7 @@ export async function stornoJahreOhneZuordnung(year: number): Promise<number[]> 
   const l = schema.journalLines;
   const original = aliasedTable(e, "original");
   // Dieselbe Nummer ist im anderen Kontenrahmen kein Privatkonto (1800: SKR03 Privatentnahme, SKR04 Bank), darum je Zeile prüfen
+  // Kalenderjahr: die GbR stellt je Kalenderjahr fest (SQL)
   const zeilen = await db
     .selectDistinct({ jahr: sql<number>`extract(year from ${original.date})::int`, kontenrahmen: e.kontenrahmen, account: l.account })
     .from(e)
@@ -157,9 +158,9 @@ export async function stornoJahreOhneZuordnung(year: number): Promise<number[]> 
     .innerJoin(l, eq(l.entryId, e.id))
     .where(
       and(
-        gte(e.date, `${year}-01-01`),
-        lt(e.date, `${year + 1}-01-01`),
-        lt(original.date, `${year}-01-01`),
+        gte(e.date, kalenderjahrZeitraum(year).von),
+        lt(e.date, kalenderjahrZeitraum(year + 1).von),
+        lt(original.date, kalenderjahrZeitraum(year).von),
         sql`${gbrPartnerDerBuchung()} is null`,
         inArray(l.account, privatkonten),
       ),

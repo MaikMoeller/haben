@@ -23,6 +23,7 @@ export function previewBuchhaltungsbutlerExport(parts: ExportPart[], skr: Konten
   for (const file of archive.byName.values()) {
     if (!used.has(file)) throw new BuchhaltungsbutlerError(`Belege.zip: Datei „${file.filename}“ gehört zu keiner Buchung mit Beleg-URL im DATEV-Export.`);
   }
+  // Kein Buchungsjahr: Jahr aus dem Kopf der importierten Datei
   const year = Number((stack.header.dateFrom ?? stack.header.fiscalYearStart).slice(0, 4));
   // Nur Belege mit PDF: Buchungen ohne Beleg stehen vollständig im DATEV-Buchungsstapel, aus dem auch der Jahresabgleich rechnet
   const vouchers = withReceipt.map((row) => mapVoucher(row, directionOf(row, skr), receiptsByBooking.get(row.info.bookingId)!, year, skr));

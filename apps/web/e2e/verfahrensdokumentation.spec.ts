@@ -6,7 +6,7 @@ import { gehe, warteAufHydrierung } from "./warten.ts";
 
 /*
  * Verfahrensdokumentation aus der Instanz (#860) unter Einstellungen › Prüfung und Betrieb, mit den Daten und der Sitzung aus
- * app.spec.ts (Projekt „mit-daten“): Angaben zum Betrieb ergänzen, Markdown herunterladen, Druckansicht, dunkler Modus
+ * dem Grundbestand (Projekt „mit-daten“): Angaben zum Betrieb ergänzen, Markdown herunterladen, Druckansicht, dunkler Modus
  * und Handy. Was im Dokument steht, prüft der Postgres-Test neben dem Modul (modules/verfahrensdoku).
  */
 

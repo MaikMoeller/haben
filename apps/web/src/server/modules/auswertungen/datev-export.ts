@@ -1,13 +1,24 @@
 import { UserError } from "../../errors.ts";
-import { ACCOUNTS, currentYear, periodKey, periodRange, PERSONENKONTO_LABEL, personenkontenBetroffen, personenkontenIm, type VatPeriod } from "@haben/core";
+import {
+  ACCOUNTS,
+  addDays,
+  germanDay,
+  PERSONENKONTO_LABEL,
+  personenkontenBetroffen,
+  personenkontenIm,
+  wirtschaftsjahrZu,
+  type Kontenrahmen,
+} from "@haben/core";
 import { buildDatevBuchungsstapel, type DatevExportEntry, personenkontenEinsetzen } from "@haben/import";
 import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
-import { loadCompany, personenkontoKey, vergibPersonenkonten } from "../stammdaten/index.ts";
+import { ledgerRange } from "../buchhaltung/index.ts";
+import { loadCompany, personenkontoKey, vergibPersonenkonten, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { darf, type Rolle } from "../../../lib/rollen.ts";
 import { datevVorgaenge } from "./datev-vorgaenge.ts";
+import { datevZeilen } from "../buchhaltung/index.ts";
 
 /** DATEV-Buchungsstapel eines Jahres für die Steuerberatung */
 
@@ -29,9 +40,11 @@ export const datevNumbersSchema = z.object({
 });
 
 /** Berater- und Mandantennummer mit Kontenrahmen und gebuchten Jahren für die Karte DATEV-Export der Einstellungen */
-export async function datevNumbers() {
+export async function datevNumbers(now = new Date()) {
   const company = await loadCompany();
   return {
+    /** Laufendes Wirtschaftsjahr; bis dahin zählen gebuchte Jahre für die Bestätigung */
+    aktuellesJahr: wirtschaftsjahrZu(germanDay(now), wirtschaftsjahrEinstellung(company)).jahr,
     beraterNr: company.datevBeraterNr,
     mandantNr: company.datevMandantNr,
     kontenrahmen: company.kontenrahmen,
@@ -40,9 +53,9 @@ export async function datevNumbers() {
   };
 }
 
-/** Jahre mit Buchungen; für die Bestätigung beim Schalter „DATEV-Personenkonten“ */
+/** Wirtschaftsjahre mit Buchungen; für die Bestätigung beim Schalter „DATEV-Personenkonten“ */
 export async function gebuchteJahre(): Promise<number[]> {
-  const rows = await db.selectDistinct({ year: sql<number>`extract(year from ${schema.journalEntries.date})::int` }).from(schema.journalEntries);
+  const rows = await db.selectDistinct({ year: sql<number>`haben_wirtschaftsjahr(${schema.journalEntries.date})` }).from(schema.journalEntries);
   return rows.map((r) => r.year).sort((a, b) => a - b);
 }
 
@@ -53,7 +66,8 @@ export async function saveDatevNumbers(actor: string, input: z.input<typeof date
   const { beraterNr, mandantNr, personenkontenAb, bestaetigt } = datevNumbersSchema.parse(input);
   if (personenkontenAb !== undefined) {
     const company = await loadCompany();
-    const years = personenkontenBetroffen(company.datevPersonenkontenAb, personenkontenAb, await gebuchteJahre(), currentYear(now));
+    const heute = wirtschaftsjahrZu(germanDay(now), wirtschaftsjahrEinstellung(company)).jahr;
+    const years = personenkontenBetroffen(company.datevPersonenkontenAb, personenkontenAb, await gebuchteJahre(), heute);
     if (years.length > 0 && !bestaetigt) {
       throw new DatevExportError(
         `Die Änderung betrifft ${jahreText(years)}, der schon Buchungen ${years.length === 1 ? "hat" : "haben"}. Ein schon an die Steuerberatung gegebener Stapel sieht danach anders aus; bestätige das ausdrücklich.`,
@@ -94,15 +108,17 @@ export async function datevExport(
   year: number,
   now = new Date(),
   exporteur?: DatevExporteur,
-  period?: VatPeriod,
+  /** Monat „m3“ oder Quartal „q1“ im Wirtschaftsjahr wie in der Saldenliste; fehlt = das ganze Jahr */
+  zeitraum?: string,
 ): Promise<{ bytes: Uint8Array; filename: string; bookings: number; warnings: string[] }> {
   const company = await loadCompany();
   if (!company.datevBeraterNr || !company.datevMandantNr) throw new DatevExportError("Berater- und Mandantennummer fehlen.");
-  const { start, end } = period ? periodRange(period) : { start: `${year}-01-01`, end: `${year + 1}-01-01` };
-  const key = period ? periodKey(period) : String(year);
+  const einstellung = wirtschaftsjahrEinstellung(company);
+  const { from: start, to: end } = ledgerRange(einstellung, year, zeitraum);
+  // Ein Monat heißt nach seinem Kalendermonat, ein Quartal nach dem Wirtschaftsjahr, in dem es liegt
+  const key = zeitraum?.startsWith("m") ? start.slice(0, 7) : zeitraum ? `${year}-Q${zeitraum.slice(1)}` : String(year);
   // DATEV Dok.-Nr. 1003221 (Felder 15/16): Datum vom/bis einschließlich; letzter Tag des Zeitraums ist der Vortag von `end`
-  const [ey, em] = end.split("-").map(Number) as [number, number];
-  const dateTo = new Date(Date.UTC(ey, em - 1, 0)).toISOString().slice(0, 10);
+  const dateTo = addDays(end, -1);
   const entries = await db
     .select()
     .from(schema.journalEntries)
@@ -129,6 +145,7 @@ export async function datevExport(
   for (const line of lines) byEntry.set(line.entryId, [...(byEntry.get(line.entryId) ?? []), line]);
   const vorgaenge = await datevVorgaenge(entries);
   const storniert = await stornierte(entries.map((e) => e.id));
+  const sonstigeErtraege = await sonstigeErtragsZuordnungen(entries);
   const journal = entries.map((e) => {
     const vorgang = vorgaenge.get(e.sourceId);
     return {
@@ -141,7 +158,8 @@ export async function datevExport(
       description: e.description,
       voucher: vorgang?.voucher ?? "",
       locked: e.lockedAt !== null,
-      lines: (byEntry.get(e.id) ?? []).map(({ account, debit, credit, kost1, kost2 }) => ({ account, debit, credit, kost1, kost2 })),
+      sonstigerErtrag: e.sourceType === "allocation" && sonstigeErtraege.has(e.sourceId),
+      lines: exportZeilen(kontenrahmen, byEntry.get(e.id) ?? []),
       bezug: vorgang?.bezug ?? null,
       contactId: vorgang?.contactId ?? null,
     };
@@ -174,7 +192,8 @@ export async function datevExport(
     {
       beraterNr: company.datevBeraterNr,
       mandantNr: company.datevMandantNr,
-      fiscalYearStart: `${year}-01-01`,
+      // DATEV Dok.-Nr. 1003221 (Feld 13) WJ-Beginn: erster Tag des Wirtschaftsjahres, auch beim Export eines Monats
+      fiscalYearStart: ledgerRange(einstellung, year).from,
       dateFrom: start,
       dateTo,
       description: `Haben ${key}`,
@@ -185,6 +204,14 @@ export async function datevExport(
   );
   if (verwendet.length > 0) await festschreiben(exporteur, verwendet, year);
   return { bytes, filename: `EXTF_Buchungsstapel_${key}.csv`, bookings: rows.length, warnings };
+}
+
+/** Die Zeilen eines Journaleintrags für den Stapel; Steuerzeilen tragen KOST1 (#484), DATEV führt sie dort nicht */
+function exportZeilen(kontenrahmen: Kontenrahmen, zeilen: readonly (typeof schema.journalLines.$inferSelect)[]) {
+  return datevZeilen(
+    kontenrahmen,
+    zeilen.map(({ account, debit, credit, kost1, kost2, euerGruppierung }) => ({ account, debit, credit, kost1, kost2, euerGruppierung })),
+  );
 }
 
 /** Ablehnung für jemanden ohne Recht zum Vergeben: welche Kontakte noch keine Nummer haben */
@@ -207,6 +234,17 @@ async function vergibFuerExport(actor: string, fehlend: Parameters<typeof vergib
     if (error instanceof UserError) throw new DatevExportError(error.message);
     throw error;
   }
+}
+
+/** Zuordnungen aus „Direkt buchen“ auf sonstige betriebliche Erträge; ihre Buchung und Gegenbuchung exportieren brutto (#2347) */
+async function sonstigeErtragsZuordnungen(entries: readonly { sourceType: string; sourceId: string }[]): Promise<Set<string>> {
+  const ids = entries.filter((e) => e.sourceType === "allocation").map((e) => e.sourceId);
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: schema.allocations.id })
+    .from(schema.allocations)
+    .where(and(inArray(schema.allocations.id, ids), eq(schema.allocations.category, "sonstigeErtraege")));
+  return new Set(rows.map((r) => r.id));
 }
 
 /** Buchungen, die eine Gegenbuchung haben, auch in einem anderen Jahr */

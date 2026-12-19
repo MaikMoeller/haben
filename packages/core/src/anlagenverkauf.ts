@@ -42,5 +42,5 @@ export function istAnlagenabgangKonto(kontenrahmen: Kontenrahmen, account: strin
 export function istRechnungsErloesKonto(kontenrahmen: Kontenrahmen, account: string): boolean {
   const a = ACCOUNTS[kontenrahmen];
   const heute = heutigesKonto(kontenrahmen, account);
-  return [...Object.values(a.erloese), ...Object.values(a.erloeseSonder)].includes(heute as never);
+  return [...Object.values(a.erloese), a.erloeseNullsatz, ...Object.values(a.erloeseSonder)].includes(heute as never);
 }

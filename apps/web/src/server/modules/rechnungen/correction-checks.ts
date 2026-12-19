@@ -108,7 +108,7 @@ function ausbuchungProblem(
  * Eine Schlussrechnung zieht immer Abschläge ab: Die Korrektur ihres ganzen Rests lässt den Abschlag als Entgelt stehen,
  * erst ein Storno gibt ihn wieder frei. Sie ist deshalb keine Aufhebung der Leistung.
  */
-async function aufgehobenProblem(original: Invoice, q: Db | Tx): Promise<string | null> {
+export async function aufgehobenProblem(original: Invoice, q: Db | Tx): Promise<string | null> {
   if (original.variant === "schluss" || original.paymentMethod === "bereits_bezahlt") return null;
   const [offen] = await listInvoices(today(), original.id, q);
   if (offen?.open !== original.gross) return null;

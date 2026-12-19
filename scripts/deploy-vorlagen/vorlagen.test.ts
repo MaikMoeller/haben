@@ -74,7 +74,13 @@ const sso = [
 ];
 // Betreiber-Angaben (#949) gibt es für Instanzen, die jemand für andere betreibt: auf Compose und Coolify, nicht auf dem
 // eigenen NAS (Synology, TrueNAS) oder Unraid; wer sie dort braucht, ergänzt sie nach docs/installation-konfiguration.md
-const betreiber = ["HABEN_BETREIBER_NAME", "HABEN_BETREIBER_SUPPORT_URL", "HABEN_BETREIBER_IMPRESSUM_URL", "HABEN_BETREIBER_DATENSCHUTZ_URL"];
+const betreiber = [
+  "HABEN_BETREIBER_DIR",
+  "HABEN_BETREIBER_NAME",
+  "HABEN_BETREIBER_SUPPORT_URL",
+  "HABEN_BETREIBER_IMPRESSUM_URL",
+  "HABEN_BETREIBER_DATENSCHUTZ_URL",
+];
 // Der feste Einrichtungscode (#3207) kommt auf Compose und Coolify über die .env; auf den NAS-Vorlagen und Unraid gilt
 // weiter der Code aus dem Log, wer einen festen braucht, ergänzt ihn nach docs/installation-konfiguration.md
 const einrichtungscode = ["HABEN_SETUP_CODE"];
@@ -95,6 +101,10 @@ const ohneShell = [
   "ENABLE_BANKING_APP_ID",
   "ENABLE_BANKING_KEY_FILE",
 ];
+// Belegdateien verschlüsseln (#3434): Das Umstellen des Bestands (haben dateien-umstellen bei angehaltener App) ist für
+// Compose und die Quadlets beschrieben, nicht für die Oberflächen der Plattformen. Bis dahin fehlt der Schlüssel dort bei
+// App und Backup; wer ihn setzt, braucht ihn bei beiden
+const belegschluessel = ["STORAGE_ENCRYPTION_KEY"];
 
 const vorlagen = [
   {
@@ -102,7 +112,7 @@ const vorlagen = [
     dienste: compose("deploy/synology/compose.yml"),
     // Setzt der Einstiegspunkt der App aus den erzeugten Schlüsseln
     ausSchluesseln: ["DATABASE_URL", "BETTER_AUTH_SECRET", "HABEN_ENCRYPTION_KEY"],
-    ausgelassen: [...sso, ...betreiber, ...einrichtungscode, ...ohneShell],
+    ausgelassen: [...sso, ...betreiber, ...einrichtungscode, ...ohneShell, ...belegschluessel],
     // Backup und Restore lesen diese Geheimnisse aus Dateien im Volume schluessel
     backupAlsDatei: { PGPASSWORD: "PGPASSFILE", RESTIC_PASSWORD: "RESTIC_PASSWORD_FILE" } as Record<string, string>,
   },
@@ -111,7 +121,7 @@ const vorlagen = [
     dienste: compose("deploy/truenas/compose.yml"),
     // Wie die Synology-Vorlage
     ausSchluesseln: ["DATABASE_URL", "BETTER_AUTH_SECRET", "HABEN_ENCRYPTION_KEY"],
-    ausgelassen: [...sso, ...betreiber, ...einrichtungscode, ...ohneShell],
+    ausgelassen: [...sso, ...betreiber, ...einrichtungscode, ...ohneShell, ...belegschluessel],
     backupAlsDatei: { PGPASSWORD: "PGPASSFILE", RESTIC_PASSWORD: "RESTIC_PASSWORD_FILE" } as Record<string, string>,
   },
   {
@@ -119,14 +129,14 @@ const vorlagen = [
     dienste: compose("deploy/coolify/compose.yml"),
     ausSchluesseln: [],
     // Ohne Datei zum Einhängen und ohne x86_64-Laufzeit auf dem Server
-    ausgelassen: ["ERIC_HOME", "ERIC_WORKER_COMMAND", "ENABLE_BANKING_APP_ID", "ENABLE_BANKING_KEY_FILE"],
+    ausgelassen: ["ERIC_HOME", "ERIC_WORKER_COMMAND", "ENABLE_BANKING_APP_ID", "ENABLE_BANKING_KEY_FILE", ...belegschluessel],
     backupAlsDatei: {} as Record<string, string>,
   },
   {
     name: "deploy/unraid/*.xml",
     dienste: unraid(),
     ausSchluesseln: [],
-    ausgelassen: [...betreiber, ...einrichtungscode, ...ohneShell],
+    ausgelassen: [...betreiber, ...einrichtungscode, ...ohneShell, ...belegschluessel],
     backupAlsDatei: {} as Record<string, string>,
   },
 ];
@@ -145,7 +155,9 @@ describe.each(vorlagen)("$name", ({ dienste, ausSchluesseln, ausgelassen, backup
   // Ein zweites System als Repository (docs/installation-backup.md, „Repository auf einem zweiten System“) braucht etwa für S3
   // AWS_ACCESS_KEY_ID und AWS_SECRET_ACCESS_KEY; fehlen sie in der Vorlage, schlägt das Backup dorthin fehl
   test("übernimmt jede Umgebungsvariable des Backups aus deploy/compose.yml", () => {
-    const fehlend = haupt.backup.variablen.filter((name) => !dienste.backup.variablen.includes(backupAlsDatei[name] ?? name));
+    const fehlend = haupt.backup.variablen
+      .filter((name) => !belegschluessel.includes(name))
+      .filter((name) => !dienste.backup.variablen.includes(backupAlsDatei[name] ?? name));
     expect(fehlend).toEqual([]);
   });
 

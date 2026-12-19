@@ -1,4 +1,5 @@
 import { BUNDESLAENDER, type Bundesland } from "@haben/core";
+import { land } from "../../lib/land.ts";
 import type { ChangeEvent } from "react";
 import type { loadCompany } from "../../server/modules/stammdaten/index.ts";
 import { DatumFeld } from "../DatumFeld.tsx";
@@ -129,7 +130,7 @@ export function postanschriftFehler(werte: PostanschriftWerte): Record<"postansc
   const teile = [werte.strasse, werte.plz, werte.ort].map((teil) => teil.trim() !== "");
   return {
     "postanschrift-strasse": new Set(teile).size > 1 ? "Straße, PLZ und Ort angeben oder alle drei leer lassen." : null,
-    "postanschrift-plz": /^(\d{5})?$/.test(werte.plz.trim()) ? null : "PLZ hat fünf Ziffern.",
+    "postanschrift-plz": land.firmenPlz.muster.test(werte.plz.trim()) ? null : `${land.firmenPlz.meldung}.`,
   };
 }
 

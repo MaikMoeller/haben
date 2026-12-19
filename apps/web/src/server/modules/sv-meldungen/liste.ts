@@ -1,14 +1,4 @@
-import {
-  type Beitragsnachweis,
-  beitragsnachweis,
-  type DeuevMeldung,
-  type Einzugsstelle,
-  einzugsstelle,
-  meldungen,
-  monatsgrenzen,
-  monatsname,
-  type SvPerson,
-} from "@haben/core";
+import { type Beitragsnachweis, beitragsnachweis, type DeuevMeldung, meldungen, monatsgrenzen, monatsname, type SvPerson } from "@haben/core";
 import { db, type Db, type Tx } from "../../db/index.ts";
 import type { SvPortalWert } from "../../db/schema.ts";
 import { type SvLohnDaten, svLohnDaten } from "../lohn/index.ts";
@@ -36,31 +26,22 @@ const imMonat = (p: SvPerson, jahr: number, monat: number) => {
 
 const nameVon = (p: SvPerson) => `${p.vorname} ${p.nachname}`;
 
-/**
- * Beitragsnachweise eines Monats: je Einzugsstelle, bei der eine festgeschriebene Abrechnung oder ein im Monat
- * Beschäftigter mit Sozialversicherung liegt. Wer noch keine festgeschriebene Abrechnung hat, steht als Hinweis daneben.
- * Wer abgerechnet ist, zählt nur bei der Einzugsstelle seiner Abrechnung: Nach einem Kassenwechsel zeigen die
- * Stammdaten schon die neue Kasse, die Beiträge des Monats gehen aber an die, mit der gerechnet ist.
- */
+/** Ein Nachweis für die Minijob-Zentrale, auch wenn noch Abrechnungen fehlen. */
 export function beitragsnachweiseImMonat(d: ListenDaten, jahr: number, monat: number): Beitragsnachweis[] {
-  const abrechnungen = d.abrechnungen.filter((a) => a.jahr === jahr && a.monat === monat);
-  const abgerechnet = new Set(abrechnungen.map((a) => a.employeeId));
-  const beschaeftigt = d.mitarbeiter.filter((m) => einzugsstelle(m.person) && imMonat(m.person, jahr, monat) && !abgerechnet.has(m.id));
-  const stellen = new Map<string, Einzugsstelle>();
-  for (const p of [...abrechnungen.map((a) => a.person), ...beschaeftigt.map((m) => m.person)]) {
-    const stelle = einzugsstelle(p);
-    if (stelle && !stellen.has(stelle.betriebsnummer)) stellen.set(stelle.betriebsnummer, stelle);
-  }
-  return [...stellen.values()].map((stelle) => {
-    const eigene = abrechnungen.filter((a) => einzugsstelle(a.person)?.betriebsnummer === stelle.betriebsnummer);
-    const ohneAbrechnung = beschaeftigt.filter((m) => einzugsstelle(m.person)?.betriebsnummer === stelle.betriebsnummer).map((m) => nameVon(m.person));
-    return beitragsnachweis({ jahr, monat, einzugsstelle: stelle, abrechnungen: eigene, ohneAbrechnung, steuernummer: d.steuernummer });
-  });
+  // Bei einem Wechsel der Beschäftigungsart zählt im abgerechneten Monat allein der damalige Stand.
+  const imLauf = d.abrechnungen.filter((a) => a.jahr === jahr && a.monat === monat);
+  const abgerechnet = new Set(imLauf.map((a) => a.employeeId));
+  const abrechnungen = imLauf.filter((a) => a.person.lohn.art === "minijob");
+  const ohneAbrechnung = d.mitarbeiter
+    .filter((m) => m.person.lohn.art === "minijob" && imMonat(m.person, jahr, monat) && !abgerechnet.has(m.id))
+    .map((m) => nameVon(m.person));
+  if (!abrechnungen.length && !ohneAbrechnung.length) return [];
+  return [beitragsnachweis({ jahr, monat, abrechnungen, ohneAbrechnung, steuernummer: d.steuernummer })];
 }
 
 export const beitragsnachweisTitel = (b: Beitragsnachweis): string => `Beitragsnachweis ${monatsname(b.jahr, b.monat)} · ${b.einzugsstelle.name}`;
 
-/** Alle DEÜV-Meldungen bis zum Jahr, je Mitarbeiter mit Sozialversicherung */
+/** Alle DEÜV-Meldungen bis zum Jahr, je Minijob */
 export function alleMeldungen(d: ListenDaten, bisJahr: number): (DeuevMeldung & { employeeId: string })[] {
   return d.mitarbeiter.flatMap((m) =>
     meldungen(
@@ -77,7 +58,7 @@ export function alleMeldungen(d: ListenDaten, bisJahr: number): (DeuevMeldung & 
 }
 
 /** Gesellschafter-Geschäftsführer ohne SV-Pflicht: keine Meldungen, kein Beitragsnachweis */
-export const ohneSozialversicherung = (d: ListenDaten): string[] => d.mitarbeiter.filter((m) => !einzugsstelle(m.person)).map((m) => nameVon(m.person));
+export const ohneSozialversicherung = (d: ListenDaten): string[] => d.mitarbeiter.filter((m) => m.person.lohn.art === "ggf").map((m) => nameVon(m.person));
 
 /** Die Felder flach, wie sie ein Vermerk festhält */
 export const werteVon = (e: Pick<Beitragsnachweis, "abschnitte">): SvPortalWert[] =>

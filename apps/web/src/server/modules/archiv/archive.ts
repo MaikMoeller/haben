@@ -1,7 +1,8 @@
 import { and, asc, between, count, desc, eq, gte, ilike, lte, or, sql, type SQL } from "drizzle-orm";
 import { datevAufladung, datevFieldWithoutNumber, datevInternalId, datevOpenBooking } from "./datev-belegnummer.ts";
 import { mimeTypeOf, type ArchiveKind } from "./archive-store.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { bwaZeitraum } from "@haben/core";
+import { loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { loadFile } from "../../storage.ts";
 
@@ -78,7 +79,9 @@ const datevFields = {
 };
 
 export async function listDatevBookings(filter: { year: number; search: string; unmatched: boolean; page: number; aufladung?: boolean }) {
-  const jahr = between(schema.datevBookings.date, `${filter.year}-01-01`, `${filter.year}-12-31`);
+  const company = await loadCompany();
+  const { from, to } = await periodBounds(filter.year, undefined, company);
+  const jahr = between(schema.datevBookings.date, from, to);
   const conditions: SQL[] = [];
   if (filter.search.trim()) {
     const term = `%${filter.search.trim()}%`;
@@ -92,7 +95,7 @@ export async function listDatevBookings(filter: { year: number; search: string; 
     );
   }
   // Dieselbe Ausnahme wie im Abgleich (reconciliation): Privat, Geldtransit, Vortrag und Accountable-Erlöse brauchen keinen Beleg
-  const { kontenrahmen } = await loadCompany();
+  const { kontenrahmen } = company;
   const openSql = datevOpenBooking(datevFields, kontenrahmen);
   // Belegfeld ohne Nummer: Solche Zeilen sind kein offener Punkt und zählen wie ein leeres Feld unter „ohne Belegnummer“ (#1355)
   const withoutNumberSql = datevFieldWithoutNumber(datevFields, kontenrahmen);
@@ -147,7 +150,7 @@ export async function listDatevBookings(filter: { year: number; search: string; 
  * Beträge brutto, wo Steuerautomatik greift.
  */
 export async function accountTotals(year: number, month?: number) {
-  const { from, to } = periodBounds(year, month);
+  const { from, to } = await periodBounds(year, month);
   const rows = await db.execute<{ account: string; debit: string; credit: string }>(sql`
     with sides as (
       select account, case when side = 'S' then amount else 0 end as debit, case when side = 'H' then amount else 0 end as credit
@@ -161,22 +164,25 @@ export async function accountTotals(year: number, month?: number) {
   return [...rows].map((r) => ({ account: r.account, debit: Number(r.debit), credit: Number(r.credit) }));
 }
 
-/** Erster und letzter Tag eines Jahres oder Monats, JJJJ-MM-TT */
-function periodBounds(year: number, month?: number) {
-  if (month === undefined) return { from: `${year}-01-01`, to: `${year}-12-31` };
-  const mm = String(month).padStart(2, "0");
-  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return { from: `${year}-${mm}-01`, to: `${year}-${mm}-${last}` };
+/**
+ * Erster und letzter Tag eines Wirtschaftsjahres oder eines Monats darin, JJJJ-MM-TT: Ein DATEV-Stapel umfasst ein
+ * Wirtschaftsjahr (Kopf Feld 13 WJ-Beginn, DATEV Dok.-Nr. 1003221), Jahr ist das Kalenderjahr seines Endes (#2880)
+ */
+async function periodBounds(year: number, month?: number, company?: Awaited<ReturnType<typeof loadCompany>>) {
+  const einstellung = wirtschaftsjahrEinstellung(company ?? (await loadCompany()));
+  const { von, bis } = month === undefined ? bwaZeitraum("jahr", year, 1, einstellung) : bwaZeitraum("monat", year, month, einstellung);
+  return { from: von, to: bis };
 }
 
 /** DATEV-Buchungen eines Jahres oder Monats, auf Wunsch nur die eines Kontos (als Konto oder Gegenkonto) */
 export async function datevBookingsForPeriod(filter: { year: number; month?: number; account: string; unmatched: boolean; limit: number; offset?: number }) {
-  const { from, to } = periodBounds(filter.year, filter.month);
+  const company = await loadCompany();
+  const { from, to } = await periodBounds(filter.year, filter.month, company);
   const conditions: SQL[] = [gte(schema.datevBookings.date, from), lte(schema.datevBookings.date, to)];
   const account = filter.account.trim();
   if (account) conditions.push(or(eq(schema.datevBookings.account, account), eq(schema.datevBookings.contraAccount, account))!);
   // Dieselbe Ausnahme wie im Abgleich (reconciliation) und in listDatevBookings
-  const { kontenrahmen } = await loadCompany();
+  const { kontenrahmen } = company;
   const openSql = datevOpenBooking(datevFields, kontenrahmen);
   // Belegfeld ohne Nummer: zählt wie ein leeres Feld unter „ohne Belegnummer“, damit MCP dieselbe Einordnung nennt (#1355)
   const withoutNumberSql = datevFieldWithoutNumber(datevFields, kontenrahmen);

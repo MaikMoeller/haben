@@ -21,8 +21,7 @@ import { recordElsterSubmission } from "../../metriken.ts";
  * Voranmeldung, Jahreserklärungen, Nachrichten, Bankverbindung und Postfach nutzen das Gateway.
  */
 
-/** Version, mit der sich Haben bei ELSTER meldet */
-export const PRODUKT_VERSION = "0.1.0";
+export { PRODUKT_VERSION } from "@haben/elster";
 
 export class ElsterGatewayError extends UserError {}
 

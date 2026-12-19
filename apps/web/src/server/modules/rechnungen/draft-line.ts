@@ -29,7 +29,12 @@ export const lineLayout = (line: { heading?: string; subtotalAfter?: boolean; hi
 });
 
 /** Position einer Rechnung mit Positionsrabatt (Prozent oder Betrag im Preismodus); wiederkehrende Rechnungen haben keinen */
-export const invoiceDraftLineSchema = draftLineSchema.extend({ discount: z.nullable(discountSchema).default(null) });
+const rabattiertePosition = draftLineSchema.extend({ discount: z.nullable(discountSchema).default(null) });
+
+export const invoiceDraftLineSchema = rabattiertePosition.extend({
+  kost1Id: z.uuid().nullable().optional(),
+  kost2Id: z.uuid().nullable().optional(),
+});
 
 /** Position eines Angebots: dazu optional oder Alternative zur Hauptposition davor (null = normale Position) */
-export const quoteDraftLineSchema = invoiceDraftLineSchema.extend({ kind: z.enum(QUOTE_LINE_KINDS).nullable().default(null) });
+export const quoteDraftLineSchema = rabattiertePosition.extend({ kind: z.enum(QUOTE_LINE_KINDS).nullable().default(null) });

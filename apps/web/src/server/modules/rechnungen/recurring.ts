@@ -1,8 +1,6 @@
 import { reportInternalError, isUniqueViolation, UserError, userMessage } from "../../errors.ts";
 import {
-  fillPlaceholders,
   invoiceDueDate,
-  invoiceServicePeriod,
   invoiceRecurrenceDueDate,
   invoiceRecurrenceSchedule,
   RECURRING_CALENDAR_ERROR,
@@ -10,14 +8,13 @@ import {
   RECURRENCE_KEYS,
   type Recurrence,
   recurrenceParts,
-  type ServicePeriodMode,
-  type SkontoStufe,
-  type UnitLabel,
 } from "@haben/core";
 import { and, asc, desc, eq, lte } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
+import { hasRecurringCostCenter, pruefeVorlagenKostenstellen } from "./recurring-cost-centers.ts";
+import { invoiceForDate } from "./recurring-invoice-for-date.ts";
 import { planRecurringRun } from "./recurring-schedule.ts";
 import { recurringInputSchema, type recurringPatchSchema, type RecurringInput } from "./recurring-schema.ts";
 import { defaultSkonto } from "./skonto.ts";
@@ -27,10 +24,10 @@ import { createDraft } from "./invoice-drafts.ts";
 import { finalizeInvoice } from "./invoice-finalize.ts";
 import { sendInvoiceMailWithTemplate } from "./invoice-mail.ts";
 import { MailError } from "../mail/index.ts";
-import { lineLayout } from "./draft-line.ts";
 import { outgoingTaxColumns } from "./tax-details.ts";
 import type { UmsatzStand } from "./umsatzgrenze.ts";
 
+export { invoiceForDate } from "./recurring-invoice-for-date.ts";
 export { recurringInputSchema, type RecurringInput } from "./recurring-schema.ts";
 
 export type RecurringInvoice = typeof schema.recurringInvoices.$inferSelect;
@@ -76,17 +73,15 @@ function values(raw: RecurringInput) {
   };
 }
 
-/** Vorlagen mit dem Namen des Kunden; mit `id` nur diese */
+/** Vorlagen mit dem Namen des Kunden; mit `id` nur diese. Bei gleichem Termin nach Namen und id, sonst hinge die Reihenfolge an der Tabelle */
 export async function listRecurring(id?: string) {
+  const r = schema.recurringInvoices;
   return db
-    .select({
-      recurring: schema.recurringInvoices,
-      contactName: schema.contacts.name,
-    })
-    .from(schema.recurringInvoices)
-    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.recurringInvoices.contactId))
-    .where(id ? eq(schema.recurringInvoices.id, id) : undefined)
-    .orderBy(desc(schema.recurringInvoices.active), asc(schema.recurringInvoices.nextDate));
+    .select({ recurring: r, contactName: schema.contacts.name })
+    .from(r)
+    .innerJoin(schema.contacts, eq(schema.contacts.id, r.contactId))
+    .where(id ? eq(r.id, id) : undefined)
+    .orderBy(desc(r.active), asc(r.nextDate), asc(r.name), asc(r.id));
 }
 
 export async function getRecurring(id: string) {
@@ -117,6 +112,7 @@ export async function createRecurring(actor: string, input: RecurringInput): Pro
   return withActor(actor, async (tx) => {
     const row = values(input);
     await checkCustomer(tx, row.contactId);
+    await pruefeVorlagenKostenstellen(tx, row.lines);
     const [created] = await tx.insert(schema.recurringInvoices).values(row).returning();
     return created!;
   });
@@ -132,6 +128,9 @@ export async function updateRecurring(actor: string, id: string, input: Recurrin
 export function patchPausedRecurring(actor: string, id: string, input: z.output<typeof recurringPatchSchema>) {
   return saveRecurringUpdate(actor, id, (previous) => {
     if (previous.active) throw new RecurringConflict("Aktivierte Vorlagen lassen sich nur in Haben ändern.");
+    if (input.lines && hasRecurringCostCenter(previous.lines)) {
+      throw new RecurringError("Die REST-API überträgt keine Kostenstellen. Bearbeite die Positionen dieser Vorlage in Haben.");
+    }
     if (input.nextDate !== undefined || input.endDate !== undefined) {
       checkDates(input.nextDate ?? previous.nextDate, input.endDate === undefined ? previous.endDate : input.endDate);
     }
@@ -156,6 +155,7 @@ async function saveRecurringUpdate(actor: string, id: string, changes: (previous
     if (Object.keys(row).length === 0) return previous;
     // Nur ein neuer Kunde wird geprüft: ein Kontakt, der inzwischen kein Kunde mehr ist, bleibt an der Vorlage
     if (row.contactId !== undefined && row.contactId !== previous.contactId) await checkCustomer(tx, row.contactId);
+    if (row.lines) await pruefeVorlagenKostenstellen(tx, row.lines, previous.lines);
     // Unveränderter Termin: Ankertag behalten, sonst würde aus dem Monatsletzten nach dem Speichern am 30.11. der 30.
     // Nur bei Monaten: Wochenläufe schieben den Termin, nicht den Ankertag
     const nextDate = row.nextDate ?? previous.nextDate;
@@ -196,6 +196,7 @@ export async function importRecurringPaused(tx: Tx, input: ImportedRecurring): P
   const row = importedSchema.parse(input);
   if (!Number.isInteger(input.anchorDay) || input.anchorDay < 1 || input.anchorDay > 31) throw new RecurringError("Ankertag ungültig.");
   await checkCustomer(tx, row.contactId);
+  await pruefeVorlagenKostenstellen(tx, row.lines);
   const [created] = await tx
     .insert(schema.recurringInvoices)
     .values({
@@ -226,55 +227,6 @@ export async function deleteRecurring(actor: string, id: string): Promise<boolea
     await tx.delete(schema.recurringInvoices).where(eq(schema.recurringInvoices.id, id));
     return true;
   });
-}
-
-/**
- * Rechnung zu einem Termin: Leistungszeitraum und Platzhalter aus der Vorlage. Sprache und Skonto kommen wie beim
- * Anlegen im Editor aus Kunde und Firmendaten, zum Zeitpunkt der Rechnung.
- */
-export function invoiceForDate(
-  recurring: RecurringInvoice,
-  date: string,
-  language: "de" | "en" = "de",
-  skonto: SkontoStufe[] = [],
-  sepaMandateId: string | null = null,
-) {
-  const period = invoiceServicePeriod(date, recurring.recurrence, recurring.servicePeriod as ServicePeriodMode);
-  const reference = period ?? { from: date, to: date };
-  return {
-    contactId: recurring.contactId,
-    issueDate: date,
-    serviceFrom: period?.from ?? null,
-    serviceTo: period?.to ?? null,
-    paymentTermDays: recurring.paymentTermDays,
-    skonto,
-    format: recurring.format,
-    intro: fillPlaceholders(recurring.intro, reference),
-    note: fillPlaceholders(recurring.note, reference),
-    propertyRetention: recurring.propertyRetention,
-    groupedNumbering: recurring.groupedNumbering,
-    taxTreatment: recurring.taxTreatment,
-    exemptionReason: recurring.exemptionReason,
-    taxDetails: recurring.taxDetails,
-    priceMode: recurring.priceMode,
-    language,
-    paymentMethod: recurring.paymentMethod,
-    sepaMandateId,
-    lines: recurring.lines.map((line) => ({
-      description: fillPlaceholders(line.description, reference),
-      // Vorlagen von vor dem Feld haben keinen Text
-      detail: fillPlaceholders(line.detail ?? "", reference),
-      itemNumber: line.itemNumber ?? "",
-      quantity: line.quantity,
-      unit: line.unit as UnitLabel,
-      unitPrice: line.unitPrice,
-      taxRate: line.taxRate as 1900 | 700 | 0,
-      // Vorlagen von vor dem Feld haben kein Kennzeichen
-      arbeitskosten: line.arbeitskosten ?? false,
-      ...lineLayout(line),
-      heading: fillPlaceholders(line.heading ?? "", reference),
-    })),
-  };
 }
 
 /**
@@ -371,14 +323,17 @@ async function runOne(recurring: RecurringInvoice, today: string, umsatzStand: U
 /**
  * Legt für alle fälligen Termine Rechnungen an, verpasste werden nachgeholt (je Termin mit seinem Datum).
  * Je Termin entsteht höchstens eine Rechnung (eindeutiger Index), auch wenn zwei Läufe gleichzeitig starten.
+ * Die Vorlagen kommen nach nächstem Termin, Namen und id dran, sonst hinge an der Tabelle, welche die niedrigeren Nummern bekommt.
  * `umsatzStand` braucht das Festschreiben für die Rückfrage zur Kleinunternehmergrenze (finalizeInvoice).
  */
 export async function runDueRecurring(today: string, umsatzStand: UmsatzStand): Promise<RunResult> {
   const result: RunResult = { created: 0, finalized: 0, mailed: 0, errors: [] };
+  const r = schema.recurringInvoices;
   const due = await db
     .select()
-    .from(schema.recurringInvoices)
-    .where(and(eq(schema.recurringInvoices.active, true), lte(schema.recurringInvoices.nextDate, today)));
+    .from(r)
+    .where(and(eq(r.active, true), lte(r.nextDate, today)))
+    .orderBy(asc(r.nextDate), asc(r.name), asc(r.id));
 
   for (const recurring of due) {
     try {

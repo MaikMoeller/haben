@@ -10,7 +10,7 @@ import { openBooks } from "../buchhaltung/index.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { gbrPartnerNumberSchema } from "../stammdaten/index.ts";
 import { bookPart, type Part } from "./allocation.ts";
-import { type LockedTransaction, lockTransaction } from "./payment-booking.ts";
+import { type LockedTransaction, lockPaymentTargets, lockTransaction } from "./payment-booking.ts";
 import { settledOn } from "./settled-amounts.ts";
 import { bookWriteOff } from "./write-offs.ts";
 import { restMixeNachKorrekturen } from "./offene-posten.ts";
@@ -91,6 +91,10 @@ async function allocateWithCorrectionsAndSkonto(
   partnerNumber?: number,
 ) {
   if (bank.amount <= 0) throw new BankError("Korrekturen und Skonto gibt es nur bei einem Zahlungseingang.");
+  await lockPaymentTargets(
+    tx,
+    [invoiceId, ...korrekturen].map((id) => ({ kind: "invoice", invoiceId: id, counterpartyIban: bank.counterpartyIban })),
+  );
   const [invoice] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
   if (invoice?.kind !== "rechnung" || invoice.status !== "final") throw new BankError("Rechnung nicht zuordenbar.");
   // Wie im Abgleich (skontoNachKorrektur): Skonto nur auf die noch ganz offene Rechnung

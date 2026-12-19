@@ -1,4 +1,4 @@
-import type { Cents } from "@haben/core";
+import { type Cents, wirtschaftsjahr } from "@haben/core";
 import taxonomie69 from "./taxonomie-6-9.json" with { type: "json" };
 import taxonomie610 from "./taxonomie-6-10.json" with { type: "json" };
 import eu69 from "./taxonomie-eu-6-9.json" with { type: "json" };
@@ -44,14 +44,23 @@ export function ebilanzAllePositionen(version: EbilanzTaxonomie): Readonly<Recor
 export class EbilanzError extends Error {}
 
 /**
- * Taxonomie für das Wirtschaftsjahr (= Kalenderjahr). BMF-Schreiben vom 8. Juni 2026 (IV C 6 - S 2133-b/00067/002/023):
- * 6.10 grundsätzlich für Wirtschaftsjahre, die nach dem 31. Dezember 2026 beginnen; für 2026 nur „nicht beanstandet“.
- * Für 2026 und früher bleibt es deshalb bei 6.9 (BMF-Schreiben vom 10. Juni 2025, BStBl I S. 1450: grundsätzlich ab
+ * Taxonomie für das Wirtschaftsjahr `year` (benannt nach dem Kalenderjahr seines Endes, #2880), nach seinem Beginn.
+ * BMF-Schreiben vom 8. Juni 2026 (IV C 6 - S 2133-b/00067/002/023): 6.10 grundsätzlich für Wirtschaftsjahre, die nach
+ * dem 31. Dezember 2026 beginnen; für 2026 nur „nicht beanstandet“. Für Wirtschaftsjahre, die vor dem 1. Januar 2027
+ * beginnen, bleibt es deshalb bei 6.9 (BMF-Schreiben vom 10. Juni 2025, BStBl I S. 1450: grundsätzlich ab
  * 2026, für 2025 nicht beanstandet), die auch ERiC 44 prüft und ERiC 45 als Echtfall sendet; 6.10 nimmt ERiC 45.1 nur
  * mit Testmerker an (ERiC-Releasenotes 45.1, Kap. 3.1.8), und die Release-Notes 45.2.6.0 nennen keinen Wegfall.
  */
-export function ebilanzTaxonomie(year: number): EbilanzTaxonomie {
-  return year >= 2027 ? "6.10" : "6.9";
+export function ebilanzTaxonomie(year: number, beginnMonat = 1): EbilanzTaxonomie {
+  return wirtschaftsjahr(year, { beginnMonat })!.von > "2026-12-31" ? "6.10" : "6.9";
+}
+
+/** Erster und letzter Tag des Wirtschaftsjahres der E-Bilanz und des Vorjahres, JJJJ-MM-TT (#2880) */
+export function ebilanzZeitraum(input: { year: number; beginnMonat?: number }) {
+  const einstellung = { beginnMonat: input.beginnMonat ?? 1 };
+  const jahr = wirtschaftsjahr(input.year, einstellung)!;
+  const vorjahr = wirtschaftsjahr(input.year - 1, einstellung)!;
+  return { von: jahr.von, bis: jahr.bis, vorjahrVon: vorjahr.von, vorjahrBis: vorjahr.bis };
 }
 
 /** Datum im Namensraum der Taxonomie, z. B. 2026-04-01 für 6.10 */

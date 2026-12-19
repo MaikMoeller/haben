@@ -24,7 +24,7 @@ const STEUER_OKTOBER = 16_961;
 const HEUTE = "2026-11-20";
 
 describe.skipIf(!testDatabaseUrl)("Belege: Kurs nach dem Monat der Leistung (Postgres)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let stammdaten: typeof import("../stammdaten/index.ts");
   let vat: typeof import("../umsatzsteuer/vat-figures.ts");
   let sql: postgres.Sql;
@@ -33,7 +33,7 @@ describe.skipIf(!testDatabaseUrl)("Belege: Kurs nach dem Monat der Leistung (Pos
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     stammdaten = await import("../stammdaten/index.ts");
     vat = await import("../umsatzsteuer/vat-figures.ts");
   }, 30_000);

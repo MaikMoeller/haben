@@ -7,7 +7,7 @@ description: >-
 
 # Umzug aus sevDesk
 
-Haben übernimmt deinen Bestand aus sevDesk über die REST-API oder, ohne API, aus dem Export. Den Ablauf, der für jeden Umzug gilt (Stichtag, offene Posten, Exporte, Abgleich je Jahr, Checkliste), beschreibt [Umzug nach Haben](umzug.md); hier steht, was bei sevDesk anders ist. Unter **Archiv › Umzug** wählst du unter **Bisherige Buchhaltung** „sevDesk“. Mit API kommt nach den offenen Posten [Schritt 4](#schritt-4-anlagen-übernehmen) für die Anlagen dazu.
+Haben übernimmt deinen Bestand aus sevDesk über die REST-API oder, ohne API, aus dem Export. Den Ablauf, der für jeden Umzug gilt (Stichtag, offene Posten, Exporte, Abgleich je Jahr, Checkliste), beschreibt [Umzug nach Haben](umzug.md); hier steht, was bei sevDesk anders ist. Unter **Einstellungen › Import** wählst du unter **Bisherige Buchhaltung** „sevDesk“ und klickst **Import starten**. Der erste Schritt fragt, ob du einen API-Token hast: Mit Token (oder wenn du es nicht weißt) folgen Verbindung, Abruf und DATEV-Export; mit „Nein, nur den Export“ geht es direkt zum DATEV-Export. Mit API kommt nach den offenen Posten [Schritt 4](#schritt-4-anlagen-übernehmen) für die Anlagen dazu.
 
 > [!WARNING]
 > Der Abruf ist gegen die öffentliche OpenAPI-Beschreibung von sevDesk gebaut, mit nachgestellten Antworten getestet und in Teilen an echten Konten der Buchhaltungsversionen 1.0 und 2.0 geprüft; ein vollständiger Umzug wurde noch nicht getestet. Prüfe nach dem Abruf den Punkt „Jeder Beleg hat eine Datei“ und kündige erst, wenn der Abgleich für jedes Jahr aufgeht.
@@ -159,7 +159,7 @@ Tags, eigene Kontaktfelder und der Verlauf (Notizen und Einträge von sevDesk) k
 
 ### Vorlagen für wiederkehrende Belege
 
-Eine Vorlage für wiederkehrende Belege wird ein [Dauerbeleg](belege.md#dauerbelege), **angehalten**: Haben legt daraus nichts an, bis du ihn geprüft und fortgesetzt hast. Übernommen werden Lieferant, Nummer, Beträge je Steuersatz, Datei, Intervall und nächster Termin. Kategorie und Bezahlung kennt die Vorlage nicht: Haben setzt „Sonstiger Aufwand“ und das Geschäftskonto; ändere beides und lade bei einer Vorlage ohne Datei den Vertrag hoch, bevor du fortsetzt ([Ändern, pausieren, beenden](belege.md#ändern-pausieren-beenden)). Vorlagen für Einnahmen, in Fremdwährung, mit negativer Summe, anderem Intervall oder Steuersatz nennt der Abruf; lege sie selbst an.
+Eine Vorlage für wiederkehrende Belege wird ein [Dauerbeleg](belege.md#dauerbelege), **angehalten**: Haben legt daraus nichts an, bis du ihn geprüft und fortgesetzt hast. Übernommen werden Lieferant, Nummer, Beträge je Steuersatz, Datei, Intervall, nächster Termin und das Startdatum als Vertragsbeginn. Kategorie und Bezahlung kennt die Vorlage nicht: Haben setzt „Sonstiger Aufwand“ und das Geschäftskonto; ändere beides und lade bei einer Vorlage ohne Datei den Vertrag hoch, bevor du fortsetzt ([Ändern, pausieren, beenden](belege.md#ändern-pausieren-beenden)). Vorlagen für Einnahmen, in Fremdwährung, mit negativer Summe, anderem Intervall oder Steuersatz nennt der Abruf; lege sie selbst an.
 
 ### Wiederkehrende Rechnungen
 

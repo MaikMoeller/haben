@@ -1,11 +1,11 @@
-import { AssetError, currentYear, depreciationSchedule, iabAbgangZuFrueh, iabAbzug, iabAnlagenbasis, nutztHandelsplan } from "@haben/core";
-import { and, asc, eq, getTableColumns, gte, inArray, lt, sql, sum } from "drizzle-orm";
+import { AssetError, depreciationSchedule, germanDay, iabAbgangZuFrueh, iabAbzug, iabAnlagenbasis, nutztHandelsplan, wirtschaftsjahrZu } from "@haben/core";
+import { and, asc, eq, getTableColumns, gte, inArray, lte, sql, sum } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { loadCostCenterCodes } from "../kostenstellen/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 
 export class IabError extends UserError {}
 
@@ -35,7 +35,8 @@ export const iabZuordnungSchema = z.object({
 });
 
 export async function iabBestand(q: Db | Tx = db, bisJahr?: number) {
-  const bis = bisJahr === undefined ? sql`` : sql`and a.acquisition_date <= ${`${bisJahr}-12-31`}::date`;
+  // Anlagen bis zum Ende des Wirtschaftsjahres `bisJahr` (#2880)
+  const bis = bisJahr === undefined ? sql`` : sql`and a.acquisition_date <= ${wirtschaftsjahrDerFirma(await loadCompany(q), bisJahr).bis}::date`;
   return q
     .select({
       ...getTableColumns(abzug),
@@ -114,10 +115,14 @@ export async function iabZuordnen(actor: string, assetId: string, input: z.input
   const data = iabZuordnungSchema.parse(input);
   return withActor(actor, async (tx) => {
     await tx.execute(iabSperre);
-    const kapitalgesellschaft = nutztHandelsplan((await loadCompany(tx)).rechtsform);
+    const company = await loadCompany(tx);
+    const beginnMonat = company.wirtschaftsjahrBeginn;
+    const kapitalgesellschaft = nutztHandelsplan(company.rechtsform);
     const asset = await iabAnlage(tx, assetId, kapitalgesellschaft);
-    await iabOffenesJahr(tx, Number(asset.acquisitionDate.slice(0, 4)));
-    if (iabAbgangZuFrueh(asset.acquisitionDate, asset.disposalDate)) {
+    // Investitionsjahr ist das Wirtschaftsjahr der Anschaffung (§ 7g Abs. 2 EStG, #2880)
+    const investitionsjahr = wirtschaftsjahrZu(asset.acquisitionDate, { beginnMonat }).jahr;
+    await iabOffenesJahr(tx, investitionsjahr);
+    if (iabAbgangZuFrueh(asset.acquisitionDate, asset.disposalDate, beginnMonat)) {
       throw new IabError("Die Anlage ist vor Ablauf der IAB-Nutzungsfrist abgegangen.");
     }
     const bestand = await iabBestand(tx);
@@ -129,11 +134,11 @@ export async function iabZuordnen(actor: string, assetId: string, input: z.input
       .innerJoin(abzug, eq(abzug.id, zuordnung.iabId))
       .where(eq(zuordnung.assetId, assetId));
     try {
-      const steuerbasis = iabAnlagenbasis(Number(asset.acquisitionDate.slice(0, 4)), asset.cost, [
+      const steuerbasis = iabAnlagenbasis(investitionsjahr, asset.cost, [
         ...bisher.map((row) => ({ ...row, verfuegbar: row.hinzurechnung })),
         { ...data, abzugsjahr: quelle.jahr, verfuegbar: quelle.offen },
       ]);
-      depreciationSchedule({ ...asset, cost: steuerbasis });
+      depreciationSchedule({ ...asset, beginnMonat, cost: steuerbasis });
     } catch (error) {
       if (error instanceof AssetError || error instanceof RangeError) throw new IabError(error.message);
       throw error;
@@ -180,6 +185,8 @@ export async function iabZuordnungZuruecknehmen(actor: string, assetId: string, 
 
 /** IAB-Beträge der Anlage EÜR; übernommene Beträge sind bereits im Abzugsjahr erklärt. */
 export async function iabEuerWerte(jahr: number, q: Db | Tx = db) {
+  const company = await loadCompany(q);
+  const wj = wirtschaftsjahrDerFirma(company, jahr);
   const [abzuege, zuordnungen] = await Promise.all([
     q
       .select({ betrag: abzug.betrag, geprueft: abzug.geprueft, korrektur: abzug.korrektur })
@@ -190,7 +197,7 @@ export async function iabEuerWerte(jahr: number, q: Db | Tx = db) {
       .from(zuordnung)
       .innerJoin(abzug, eq(zuordnung.iabId, abzug.id))
       .innerJoin(schema.assets, eq(zuordnung.assetId, schema.assets.id))
-      .where(and(gte(schema.assets.acquisitionDate, `${jahr}-01-01`), lt(schema.assets.acquisitionDate, `${jahr + 1}-01-01`))),
+      .where(and(gte(schema.assets.acquisitionDate, wj.von), lte(schema.assets.acquisitionDate, wj.bis))),
   ]);
   const hinzurechnung = (abzugsjahr: number) => zuordnungen.filter((row) => row.abzugsjahr === abzugsjahr).reduce((sum, row) => sum + row.hinzurechnung, 0);
   const werte = {
@@ -200,7 +207,10 @@ export async function iabEuerWerte(jahr: number, q: Db | Tx = db) {
     iabHinzurechnungVorDreiJahren: hinzurechnung(jahr - 3),
     iabHerabsetzung: zuordnungen.reduce((sum, row) => sum + row.herabsetzung, 0),
   };
-  const offeneIabReste = jahr + 3 < currentYear() ? (await iabBestand(q)).filter((row) => row.jahr === jahr && row.geprueft && row.offen > 0).length : 0;
+  const offeneIabReste =
+    jahr + 3 < wirtschaftsjahrZu(germanDay(), { beginnMonat: company.wirtschaftsjahrBeginn }).jahr
+      ? (await iabBestand(q)).filter((row) => row.jahr === jahr && row.geprueft && row.offen > 0).length
+      : 0;
   return {
     offeneIabReste,
     figures: Object.fromEntries(Object.entries(werte).filter(([, betrag]) => betrag !== 0)) as Partial<typeof werte>,

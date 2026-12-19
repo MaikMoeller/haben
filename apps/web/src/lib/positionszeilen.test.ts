@@ -268,4 +268,27 @@ describe("Position duplizieren", () => {
       [3, "optional", false],
     ]);
   });
+
+  it("kopiert auch Positionen ohne kind und Preis (freier Lieferschein) und lässt die Überschrift am Original", () => {
+    const original = {
+      key: 1,
+      itemNumber: "LS-10",
+      description: "Hardware-Paket",
+      detail: "Mit Netzteil",
+      quantity: "2",
+      unit: "Stk.",
+      heading: "Lieferung 1",
+      subtotalAfter: false,
+    };
+    const result = duplizierePosition([original], 1, 2);
+    expect(result).toEqual([original, { ...original, key: 2, heading: null }]);
+  });
+
+  it("respektiert ein eigenes Limit (z. B. 500 Positionen im Lieferschein ohne Auftragsbestätigung)", () => {
+    const lines = Array.from({ length: 200 }, (_, i) => ({ ...pos("Paket"), key: i + 1 }));
+    const result = duplizierePosition(lines, 1, 999, 500);
+    expect(result).toHaveLength(201);
+    const voll = Array.from({ length: 500 }, (_, i) => ({ ...pos("Paket"), key: i + 1 }));
+    expect(duplizierePosition(voll, 1, 999, 500)).toBe(voll);
+  });
 });

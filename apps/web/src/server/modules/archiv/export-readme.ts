@@ -68,7 +68,10 @@ pauschalen/pauschalen.csv
                          ihren Angaben als Eigenbeleg; Stornos als Gegenzeile.
 kasse/kassenbuch.csv     Nur wenn vorhanden: Kassenbuch des Jahres mit fortlaufender
                          Nummer, Anfangsbestand und Bestand nach jeder Zeile; bei
-                         Bareinnahmen auf Rechnungen die Rechnungsnummer.
+                         Bareinnahmen auf Rechnungen die Rechnungsnummer, dazu die im
+                         Betrag enthaltene Umsatzsteuer, das Gegenkonto und der
+                         Tag der Erfassung.
+kasse/kassenbuch.pdf     Dasselbe Kassenbuch als Bericht mit Summen und Endbestand.
 bank/<IBAN>/umsaetze.csv Importierte Kontoumsätze je Konto (Zahlungsdienstleister unter ihrem Namen).
                          Bestätigte Dubletten behalten ihren Betrag und ihre Importdatei,
                          stehen als Dublette in der Liste und haben einen offenen Betrag von 0.
@@ -151,6 +154,7 @@ pruefsummen.sha256       SHA-256 jeder Datei in diesem Archiv.
 ORIGINALE
 
 PDF-, XML- und Bilddateien sind byte-genau die gespeicherten Originale, unverändert.
+Ausgenommen ist kasse/kassenbuch.pdf, das beim Erstellen des Archivs entsteht.
 Die SHA-256-Werte in rechnungen.csv und belege.csv wurden beim Festschreiben bzw.
 Hochladen berechnet und müssen zu den Dateien passen.
 

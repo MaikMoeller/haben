@@ -130,8 +130,9 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung aus dem Journal (Postgres)", () 
     Object.fromEntries(JOURNAL_KENNZAHLEN.filter((k) => f[k] !== 0).map((k) => [k, f[k]]));
   const ERWARTET = {
     // Ist: zwei von drei Raten zu 117,10 € im Oktober; Soll: die ganze Rechnung im September
-    ist: { 9: {}, 10: { kz81: 9_999, tax81: 1_900, kz86: 2_667, tax86: 187, kz66: 1_900, steuerfrei: 8_667 } },
-    soll: { 9: { kz81: 15_000, tax81: 2_850, kz86: 4_000, tax86: 280, steuerfrei: 13_000 }, 10: { kz66: 1_900 } },
+    // Der Anteil zu 0 % in Kz 87 (§ 12 Abs. 3 UStG, #3407)
+    ist: { 9: {}, 10: { kz81: 9_999, tax81: 1_900, kz86: 2_667, tax86: 187, kz87: 8_667, kz66: 1_900 } },
+    soll: { 9: { kz81: 15_000, tax81: 2_850, kz86: 4_000, tax86: 280, kz87: 13_000 }, 10: { kz66: 1_900 } },
   } as const;
 
   for (const kontenrahmen of ["SKR03", "SKR04"] as const) {
@@ -151,11 +152,18 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung aus dem Journal (Postgres)", () 
         for (const month of [9, 10]) {
           const f = await figures.computeVatFigures({ year: 2026, month });
           expect(kennzahlen(f), String(month)).toEqual(ERWARTET[versteuerung][month as 9 | 10]);
+          // Die Quellen zu 0 % stehen unter Kz 87, nicht unter „ohne Kennzahl“
+          expect(
+            f.revenue.filter((r) => r.rate === 0 && r.ohneKennzahl),
+            String(month),
+          ).toEqual([]);
           expect(abgleich.abweichungen((await abgleich.vatAbgleich({ year: 2026, month })).zeilen), String(month)).toEqual([]);
         }
         // Es wurde wirklich etwas gemeldet: Vorsteuer im Oktober, Umsatzsteuer bei Soll im September, bei Ist mit den Raten
         const oct = await figures.computeVatFigures({ year: 2026, month: 10 });
         expect(oct.kz66).toBe(1_900);
+        const nullsatz = versteuerung === "soll" ? await figures.computeVatFigures({ year: 2026, month: 9 }) : oct;
+        expect(nullsatz.revenue.filter((r) => r.rate === 0).length).toBeGreaterThan(0);
         const steuerMonat = versteuerung === "soll" ? 9 : 10;
         expect((await figures.computeVatFigures({ year: 2026, month: steuerMonat })).tax81).toBeGreaterThan(0);
       }, 60_000);

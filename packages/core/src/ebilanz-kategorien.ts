@@ -39,6 +39,8 @@ export const KATEGORIEN: Record<Exclude<Aufwandskategorie, "hardware">, string> 
   buero: `${OC}.administration`,
   literatur: `${OC}.administration`,
   betriebsbedarf: `${OC}.miscellaneous`,
+  // Die HGB-Taxonomie hat keine Position für Entsorgung; disposFixAss und disposCurrAss sind Abgänge von Vermögen (#3301)
+  entsorgung: `${OC}.miscellaneous`,
   // Frachten / Verpackung (#2918): DATEV-E-Bilanz-Kontenrahmen SKR03 4700-4730, SKR04 6700-6740
   verpackung: `${OC}.freight`,
   ausgangsfrachten: `${OC}.freight`,
@@ -56,6 +58,8 @@ export const KATEGORIEN: Record<Exclude<Aufwandskategorie, "hardware">, string> 
   buchfuehrung: `${OC}.legalConsulting`,
   // Mit oder ohne Vorsteuer, je nach Beleg
   wareneinkauf: `${MAT}.material.purchased.unknownVAT`,
+  // § 275 Abs. 2 Nr. 5a HGB (Material/Waren), nicht die Nr.-5-Auffangposition materialServices.misc (#3374)
+  bezugsnebenkosten: `${MAT}.material.misc`,
   fremdleistung: `${MAT}.services.unknownVAT`,
   geldverkehr: `${OC}.miscellaneous`,
   kfzBetrieb: `${OC}.vehicles`,

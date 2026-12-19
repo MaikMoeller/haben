@@ -2,13 +2,7 @@ import type { BasisPoints, Cents } from "../money.ts";
 import type { SvBeitraege } from "../sozialversicherung/index.ts";
 import type { Bundesland } from "../steuernummer.ts";
 
-/**
- * Beschäftigungsarten, die Haben abrechnet, in Stufen nach Risiko (docs/lohn-plan.md, „Vorgehen“):
- * A) Gesellschafter-Geschäftsführer ohne Sozialversicherungspflicht, nur Lohnsteuer;
- * B) Minijob im gewerblichen Bereich mit Pauschsteuer;
- * C) sozialversicherungspflichtig Beschäftigte mit laufendem Monatsgehalt, bis ein echter Fall gegen ein Lohnprogramm
- *    gegengerechnet ist nur als „Entwurf, gegenprüfen“.
- */
+/** Einschließlich der Beschäftigungsart früherer Abrechnungen (Stufe C). */
 export const BESCHAEFTIGUNGSARTEN = {
   ggf: "Gesellschafter-Geschäftsführer ohne SV-Pflicht",
   minijob: "Minijob (geringfügig entlohnt)",
@@ -93,9 +87,7 @@ export interface Bestandteil {
 }
 
 export interface Lohnabrechnung {
-  stufe: "A" | "B" | "C";
-  /** Stufe C: bis zur Gegenprobe mit einem Lohnprogramm oder der Steuerberatung nur als Entwurf zu verstehen */
-  gegenpruefen: boolean;
+  stufe: "A" | "B";
   bestandteile: Bestandteil[];
   /** Gesamtbruttoentgelt (§ 1 Abs. 2 Nr. 2 Buchst. c EBV) */
   brutto: Cents;

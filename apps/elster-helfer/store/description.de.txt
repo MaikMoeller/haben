@@ -1,0 +1,21 @@
+Haben für Mein ELSTER trägt die Werte aus Haben in die Formulare von Mein ELSTER ein: Umsatzsteuer-Voranmeldung, Umsatzsteuererklärung, Anlage EÜR und den Gewinn in der Einkommensteuererklärung. Haben ist eine Open-Source-Buchhaltung für Freiberufler, GmbH und UG, die du selbst betreibst oder hosten lässt (https://haben.app).
+
+So geht es:
+1. In Haben bei der Voranmeldung oder Jahreserklärung „Werte für Mein ELSTER kopieren“ klicken.
+2. Auf das Symbol der Erweiterung klicken, die Werte einfügen und „Werte übernehmen“.
+3. In Mein ELSTER das Formular öffnen und Seite für Seite durchgehen. Die Erweiterung trägt auf jeder Seite ein, was dorthin gehört, und rahmt die Felder grün.
+4. Prüfen und absenden machst du selbst in Mein ELSTER.
+
+Was die Erweiterung tut und was nicht:
+• Sie findet die Felder über ihre amtliche Feldkennung, nicht über Beschriftungen, und rät nichts.
+• Summen, die Mein ELSTER aus Einzelposten rechnet, bereitet sie vor; „Eintrag übernehmen“ klickst du.
+• Werte, die schon im Formular stehen, etwa aus dem Vorjahr, überschreibt sie nur, wenn du es in ihrer Leiste anstößt.
+• Unten rechts zeigt eine Leiste, was eingetragen wurde, was abweicht, was du von Hand eintragen musst und was noch auf anderen Seiten fehlt.
+• Sie klickt nie: Seiten wechseln, prüfen und absenden bleiben bei dir.
+
+Datenschutz: Die Werte liegen nur im Sitzungsspeicher des Browsers und sind weg, sobald du den Browser schließt oder „Werte löschen“ klickst. Die Erweiterung verbindet sich mit keinem Server, auch nicht mit Haben, und sammelt keine Daten. Sie läuft nur auf den Formularseiten von Mein ELSTER (www.elster.de/eportal/interpreter/eingabe/…). Anmelden musst du dich bei Mein ELSTER selbst; Zugangsdaten sieht die Erweiterung nicht.
+
+Haben und diese Erweiterung sind kein Angebot der Finanzverwaltung. Die Verantwortung für deine Erklärung liegt bei dir.
+
+Anleitung: https://haben.app/elster-mit-erweiterung.html
+Quellcode (AGPL-3.0): https://github.com/Speicherstadt/haben

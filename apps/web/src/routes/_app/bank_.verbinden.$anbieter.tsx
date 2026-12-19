@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { PAYMENT_PROVIDERS } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/_app/bank_/verbinden/$anbieter")({
   }),
   loaderDeps: ({ search }) => ({ ticket: search.ticket }),
   loader: async ({ deps }) => ({ ...(await getPspSettings()), oauth: deps.ticket ? await getPspOAuthFn({ data: { ticket: deps.ticket } }) : null }),
-  head: () => ({ meta: [{ title: "Zahlungsdienstleister verbinden · Haben" }], links: [{ rel: "stylesheet", href: bankStyles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Zahlungsdienstleister verbinden") }], links: [{ rel: "stylesheet", href: bankStyles }] }),
   component: EinrichtungPage,
 });
 

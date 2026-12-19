@@ -594,11 +594,16 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
     const { car } = await year2025();
     let euer = await annual.euerYear(2025);
     expect(euer.pendingAssets).toBe(1);
-    expect((await annual.annualOverview(2025, TODAY)).euer.issues.some((i) => i.link === "/anlagen")).toBe(true);
+    const offen = await annual.annualOverview(2025, TODAY);
+    expect(offen.euer.issues.some((i) => i.link === "/anlagen")).toBe(true);
+    // Der Fehler trägt den Knopf „AfA 2025 buchen“ mit dem Stand für die Rückfrage (#2884)
+    expect(offen.euer.issues.find((i) => i.link === "/anlagen")?.aktion).toBe("afa-buchen");
+    expect(offen.euer.afaBuchen).toMatchObject({ jahr: 2025, anlagen: 1, buchbar: true });
 
     await assets.bookDepreciation(actor, 2025, TODAY);
     euer = await annual.euerYear(2025);
     expect(euer.pendingAssets).toBe(0);
+    expect((await annual.annualOverview(2025, TODAY)).euer.afaBuchen).toBeNull();
     const report = await reports.euerForYear(2025);
     expect(euer.einnahmen).toBe(report.totalEinnahmen);
     expect(euer.ausgaben).toBe(report.totalAusgaben);

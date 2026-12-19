@@ -24,8 +24,9 @@ export function duplizierePosition<L extends GliederungsStand & { key: number; c
   lines: L[],
   key: number,
   neuerKey: number,
+  max = BELEG_POSITIONEN_MAX,
 ): L[] {
-  if (lines.length >= BELEG_POSITIONEN_MAX) return lines;
+  if (lines.length >= max) return lines;
   const index = lines.findIndex((line) => line.key === key);
   const original = lines[index];
   if (!original) return lines;

@@ -130,8 +130,9 @@ test.use({ serviceWorkers: "allow" });
 test("BuchhaltungsButler: Testlauf, Import und PDF im Archiv", async ({ browser }) => {
   const { page, pageErrors } = await durchlaufSeite(browser);
   await einrichten(page);
-  await gehe(page, "/archiv");
+  await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "BuchhaltungsButler");
+  await page.getByRole("button", { name: "Import starten" }).click();
   const card = page.getByRole("region", { name: "BuchhaltungsButler-Exporte prüfen und importieren" });
   await card.getByLabel("BuchhaltungsButler-Exporte").setInputFiles(exportFiles());
   // Dateiauswahl von Haben statt des Dateifelds des Browsers (#927)
@@ -143,7 +144,7 @@ test("BuchhaltungsButler: Testlauf, Import und PDF im Archiv", async ({ browser 
   await bestaetigen(page, "Import starten");
   await expect(card.getByText(/Import abgeschlossen: 1 Belege und 1 PDFs aus 1 Buchungen/)).toBeVisible({ timeout: 60_000 });
 
-  await page.getByRole("navigation", { name: "Bereich wählen" }).getByRole("link", { name: "Belege", exact: true }).click();
+  await gehe(page, "/archiv");
   await page.getByRole("link", { name: /202300327/ }).click();
   await expect(page.getByRole("heading", { name: "202300327" })).toBeVisible();
   const seitenansicht = page.getByRole("region", { name: "Seitenansicht" });
@@ -197,7 +198,7 @@ test("Archiv: 100 MB hinter einem Proxy mit Grenze 100 MB, keine Anfrage über d
     const teile = fileURLToPath(new URL("../test-results/e2e-belege-bb-import/teil-uploads", import.meta.url));
     const ablage = () => (existsSync(teile) ? readdirSync(teile) : []);
     const vorher = ablage();
-    await gehe(page, "/archiv");
+    await gehe(page, "/archiv?ansicht=dateien");
     await page.getByRole("combobox", { name: "Art" }).selectOption("sonstiges");
     await page.getByRole("textbox", { name: "Geschäftsjahr" }).fill("2023");
     await page.getByLabel("Dateien für das Archiv").setInputFiles(datei);

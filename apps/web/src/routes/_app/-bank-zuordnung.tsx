@@ -1,5 +1,5 @@
 import { getRouteApi } from "@tanstack/react-router";
-import { formatDecimal } from "@haben/core";
+import { direktMitKostenstelle, formatDecimal, wirtschaftsjahrZu } from "@haben/core";
 import { useCallback } from "react";
 import { BankDuplicateNotice } from "../../components/BankDuplicateNotice.tsx";
 import { GebuehrWahl, zuordnenText } from "../../components/BankGebuehr.tsx";
@@ -21,18 +21,27 @@ import { StorePayoutBox } from "../../components/StorePayoutBox.tsx";
 import { VerrechnenFormular, VerrechnungAnzeige } from "../../components/Verrechnung.tsx";
 import { ZuordnungAufheben } from "../../components/ZuordnungAufheben.tsx";
 import { DIRECT_HINT, type Detail, korrekturText, zuAufhebendeZuordnung } from "./-bank-daten.ts";
-import { SplitForm } from "./-bank-aufteilen.tsx";
+import { Aufteilen } from "./-bank-aufteilen.tsx";
 import { RestAktionen } from "./-bank-zuordnung-rest.tsx";
 import { BuchungsartWahl, KandidatWahl } from "./-bank-zuordnung-wahl.tsx";
 import { istStorno, VonHandAngaben } from "./-bank-von-hand.tsx";
 import { buchungstag, ReassignmentField } from "./-bank-wiederzuordnung.tsx";
+import { FreieGegenbuchungKarte } from "./-bank-zuordnung-gegenbuchung.tsx";
 import { BesterTreffer, DirektVorschlagKarte, UmsatzKopf, ZuordnungenListe } from "./-bank-zuordnung-teile.tsx";
 import { type Gebuehr, type Optionen, useEnterOrdnetZu, useZuordnung, type Zuordnung } from "./-bank-zuordnung-zustand.ts";
+import { aktiveKontovorgabe, BankKostenstellenWahl } from "./-bank-kostenstellen.tsx";
 
 const bankRoute = getRouteApi("/_app/bank");
 
-export function AllocationPanel({ detail, nextOpenId, gebuehr, ...optionen }: Optionen & { detail: Detail; nextOpenId: string | undefined; gebuehr: Gebuehr }) {
-  const z = useZuordnung(detail, optionen, nextOpenId, gebuehr);
+export function AllocationPanel({
+  detail,
+  nextOpenId,
+  gebuehr,
+  ...optionen
+}: Omit<Optionen, "kostenstellen" | "kostenVorgabe"> & { detail: Detail; nextOpenId: string | undefined; gebuehr: Gebuehr }) {
+  const { accounts, kostenstellen } = bankRoute.useLoaderData();
+  const konto = accounts.find((a) => a.id === detail.transaction.bankAccountId);
+  const z = useZuordnung(detail, { ...optionen, kostenstellen, kostenVorgabe: aktiveKontovorgabe(kostenstellen, konto) }, nextOpenId, gebuehr);
   const { tx, busy, notice, run, aufrufe } = z;
   const duplicateNotice = (
     <BankDuplicateNotice tx={tx} reviews={detail.duplicateReviews} busy={busy} onDecision={(data) => void run(() => aufrufe.decideDuplicateFn({ data }))} />
@@ -116,26 +125,6 @@ function Stand({ z }: { z: Zuordnung }) {
   );
 }
 
-function Aufteilen({ z }: { z: Zuordnung }) {
-  const { tx, wahl } = z;
-  return (
-    <SplitForm
-      key={tx.id}
-      tx={tx}
-      initial={z.splitInitial}
-      gegenposten={z.splitKorrekturen.map((k) => ({ type: "invoice", id: k.id, open: k.open }))}
-      splitCandidates={z.detail.splitCandidates}
-      reassignmentDetail={z.detail}
-      gesellschaft={z.gesellschaft}
-      gbrPartners={z.gbrPartners}
-      {...z.optionen}
-      busy={z.busy}
-      onCancel={() => wahl.setMode(wahl.best ? "best" : z.detail.candidates.length ? "other" : "direct")}
-      onSubmit={(parts) => z.run(() => z.aufrufe.splitFn({ data: { transactionId: tx.id, parts } }))}
-    />
-  );
-}
-
 /** Lastschrift, Dauerbelege und der beste Treffer oder der Vorschlag ohne Rechnung */
 function Vorschlaege({ z }: { z: Zuordnung }) {
   const { tx, busy, aufrufe, runAndAdvance, wahl } = z;
@@ -179,6 +168,7 @@ function Vorschlaege({ z }: { z: Zuordnung }) {
           }
         />
       )}
+      {z.detail.freieGegenbuchungen.length > 0 && <FreieGegenbuchungKarte key={tx.id} z={z} />}
     </>
   );
 }
@@ -188,6 +178,7 @@ function Auswahl({ z }: { z: Zuordnung }) {
   const { tx, wahl, error, optionen } = z;
   const { mode, directKind } = wahl;
   const kontenrahmen = bankRoute.useLoaderData().kontenrahmen;
+  const { wirtschaftsjahrBeginn: beginnMonat } = bankRoute.useRouteContext();
   return (
     <>
       {mode === "other" && (
@@ -242,12 +233,16 @@ function Auswahl({ z }: { z: Zuordnung }) {
           onChange={wahl.setKategorie}
         />
       )}
+      {mode === "direct" && direktMitKostenstelle(directKind) && (
+        <BankKostenstellenWahl kostenstellen={optionen.kostenstellen} vorgabe={optionen.kostenVorgabe} wert={wahl.kostenwahl} onChange={wahl.setKostenwahl} />
+      )}
       {mode === "direct" && directKind === "kategorie" && (
         <BuchungsVorschlag
           wahl={kategorieAngabe(wahl.kategorie, optionen.kategorieOptionen.ownAccounts ?? [])}
           amount={wahl.signedAmount}
           kontenrahmen={kontenrahmen}
-          jahr={Number(buchungstag(z.detail.reassignment, wahl.signedAmount, z.reassignment, tx.bookingDate).slice(0, 4))}
+          // Buchungsjahr wie in ledger.post: das Wirtschaftsjahr des Buchungstags (#2880)
+          jahr={wirtschaftsjahrZu(buchungstag(z.detail.reassignment, wahl.signedAmount, z.reassignment, tx.bookingDate), { beginnMonat }).jahr}
         />
       )}
     </>

@@ -63,6 +63,15 @@ async function planFallbackRows(tx: Tx, accountId: string, rows: Row[], stableId
   return { rows: candidates.filter((row) => !known.has(row.dedupHash)), observed: candidates.filter((row) => known.has(row.dedupHash)) };
 }
 
+/**
+ * Welche Umsätze eines Abrufs über Tag und Betrag mit Dateiumsätzen abgeglichen werden: bei Bankabrufen auch Tage im Fenster
+ * (#2413), bei Zahlungsdienstleistern nur Tage davor; ihre Dubletten klärt der Nutzer als Verdachtspaar.
+ */
+function dateiAbgleichbar(provider: string, windowFrom: string | undefined): (m: ImportMovement) => boolean {
+  const bankAbruf = provider === "enablebanking" || provider === "vivid";
+  return (m) => bankAbruf || (windowFrom !== undefined && m.bookingDate < windowFrom);
+}
+
 /** Welche Umsätze neu angelegt werden und welche Bewegung zu welchem Umsatz gehört (neu oder per Alias) */
 export async function planRows(
   tx: Tx,
@@ -85,7 +94,7 @@ export async function planRows(
     source,
     rows.filter((r) => fresh.has(eventOf(r) ?? "")).map((r) => r.dedupHash),
   );
-  const beforeWindow = (m: ImportMovement) => windowFrom !== undefined && m.bookingDate < windowFrom;
+  const abgleichbar = dateiAbgleichbar(source.provider, windowFrom);
   const paypal =
     source.provider === "paypal"
       ? await paypalDateiabgleich(
@@ -98,7 +107,7 @@ export async function planRows(
   const inFiles = await otherImports(
     tx,
     accountId,
-    [...fresh.values()].filter(beforeWindow).map((m) => m.bookingDate),
+    [...fresh.values()].filter(abgleichbar).map((m) => m.bookingDate),
     [...aliases.values(), ...[...paypal.values()].flat()],
     // Mit Stichtag nur Dateien nach der Bindung; eine Bindung ohne Stichtag (vor 3b) gleicht wie bisher mit allen ab
     source.cutoverDate ? source.createdAt : undefined,
@@ -150,13 +159,13 @@ export async function planRows(
     const originals = paypal.get(row);
     const alias = originals ? undefined : aliases.get(row.dedupHash);
     const inFile = `${movement.bookingDate}|${movement.amount}`;
-    // Vor dem Fenster und an Tag und Betrag schon aus Datei oder FinTS: mit dieser Zeile verbunden, damit sie verbraucht ist
-    const fromFile = !alias && beforeWindow(movement) ? inFiles.get(inFile)?.shift() : undefined;
+    // An Tag und Betrag schon aus Datei oder FinTS (`dateiAbgleichbar`): mit dieser Zeile verbunden, damit sie verbraucht ist
+    const fromFile = !alias && abgleichbar(movement) ? inFiles.get(inFile)?.shift() : undefined;
     if (alias) linked.push({ movement, transactionId: alias });
     else if (fromFile) {
       linked.push({ movement, transactionId: fromFile });
       fileDays.push(
-        `${event}: Buchungstag ${movement.bookingDate} vor dem Fenster, mit dem Umsatz gleichen Tags und Betrags aus Datei oder FinTS verbunden, nicht neu angelegt.`,
+        `${event}: Buchungstag ${movement.bookingDate}, mit dem Umsatz gleichen Tags und Betrags aus Datei oder FinTS verbunden, nicht neu angelegt.`,
       );
     } else {
       const hash = known.has(row.dedupHash) || taken.has(row.dedupHash) ? await freeHash(tx, accountId, row, taken) : row.dedupHash;

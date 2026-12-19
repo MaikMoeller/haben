@@ -23,7 +23,7 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { createManualEntry, iabAnlagenGewinn, iabEuerWerte, ledgerRange, saldenliste } from "../buchhaltung/index.ts";
 import { loadOwnAccountParents } from "../eigene-konten/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 
 /*
  * Körperschaft- und Gewerbesteuer einer GmbH oder UG: Angaben je Jahr (Hebesatz, Verlustvorträge laut Bescheid), die
@@ -159,6 +159,7 @@ async function merge(actor: string, year: number, patch: Record<string, unknown>
  * `offeneRueckstellung` in bank/steuerzahlung.ts, das ist eine andere Frage.
  */
 async function rueckstellungGebucht(year: number): Promise<boolean> {
+  const { von, bis } = wirtschaftsjahrDerFirma(await loadCompany(), year);
   const e = schema.journalEntries;
   const l = schema.journalLines;
   const storno = alias(schema.journalEntries, "storno");
@@ -181,13 +182,13 @@ async function rueckstellungGebucht(year: number): Promise<boolean> {
     .select({ id: e.id })
     .from(e)
     .innerJoin(l, eq(l.entryId, e.id))
-    .leftJoin(storno, and(eq(storno.reversesId, e.id), lte(storno.date, `${year}-12-31`)))
+    .leftJoin(storno, and(eq(storno.reversesId, e.id), lte(storno.date, bis)))
     .leftJoin(vorjahre, and(eq(vorjahre.entryId, e.id), gt(vorjahre.debit, 0), or(...vorjahresKonten)))
     .leftJoin(laufend, and(eq(laufend.entryId, e.id), gt(laufend.debit, 0), or(...laufendeKonten)))
     .where(
       and(
-        gte(e.date, `${year}-01-01`),
-        lte(e.date, `${year}-12-31`),
+        gte(e.date, von),
+        lte(e.date, bis),
         ne(e.sourceType, "eroeffnung"),
         isNull(e.reversesId),
         isNull(storno.id),
@@ -224,7 +225,11 @@ export async function saveKapgAngaben(actor: string, year: number, input: KapgAn
 
 export async function saveKapgErklaerungAngaben(actor: string, year: number, input: KapgErklaerungInput): Promise<void> {
   const erklaerung = kapgErklaerungSchema.parse(input);
-  if (erklaerung.gruendung && !erklaerung.gruendung.startsWith(`${year}-`)) throw new KoerperschaftError(`Das Gründungsdatum liegt nicht in ${year}.`);
+  // Im Wirtschaftsjahr `year` gegründet (#2880)
+  const wj = wirtschaftsjahrDerFirma(await loadCompany(), year);
+  if (erklaerung.gruendung && (erklaerung.gruendung < wj.von || erklaerung.gruendung > wj.bis)) {
+    throw new KoerperschaftError(`Das Gründungsdatum liegt nicht in ${year}.`);
+  }
   const summe = erklaerung.anteilseigner.reduce((sum, a) => sum + a.anteil, 0);
   if (erklaerung.anteilseigner.length > 0 && summe !== 10_000) {
     throw new KoerperschaftError(`Die Anteile ergeben zusammen ${(summe / 100).toLocaleString("de-DE")} %, nicht 100 %.`);
@@ -237,7 +242,7 @@ async function berechne(year: number, angaben: KapgSteuerAngaben): Promise<KapgS
   const company = await loadCompany();
   if (!isKapitalgesellschaft(company.rechtsform)) return null;
   // Eigene Sachkonten auf das Konto der Elternkategorie aufgelöst, mit der gebuchten Nummer für die Hinzurechnung (kapgSteuern)
-  const rows = (await saldenliste(ledgerRange(year))).filter((r) => r.kontenrahmen === company.kontenrahmen);
+  const rows = (await saldenliste(ledgerRange(wirtschaftsjahrEinstellung(company), year))).filter((r) => r.kontenrahmen === company.kontenrahmen);
   const eigene = await loadOwnAccountParents(company.kontenrahmen);
   const salden = rows.map((r) => ({ account: resolveOwnAccount(company.kontenrahmen, r.account, eigene), konto: r.account, saldo: r.saldo }));
   const [iab, anlagenkorrektur] = await Promise.all([iabEuerWerte(year), iabAnlagenGewinn(year)]);
@@ -292,7 +297,7 @@ export async function kapgSteuernJahr(year: number): Promise<{
 }
 
 /**
- * Bucht die noch fehlenden Steuerrückstellungen zum 31.12. als Umbuchung: Körperschaftsteuer und Solidaritätszuschlag
+ * Bucht die noch fehlenden Steuerrückstellungen zum Schluss des Wirtschaftsjahres als Umbuchung: Körperschaftsteuer und Solidaritätszuschlag
  * an Körperschaftsteuerrückstellung, Gewerbesteuer an Gewerbesteuerrückstellung. Eine Erstattung bucht Haben nicht;
  * die Forderung gegen das Finanzamt klärt ihr mit der Steuerberatung.
  */
@@ -311,5 +316,7 @@ export async function bookSteuerrueckstellungen(actor: string, year: number, tod
       : []),
     ...(s.rueckstellung.gewst > 0 ? [...zeile(k.gewst, s.rueckstellung.gewst), ...zeile(k.rueckstellungGewst, -s.rueckstellung.gewst)] : []),
   ];
-  return createManualEntry(actor, { kind: "umbuchung", date: `${year}-12-31`, description: `Steuerrückstellungen ${year}`, lines }, today);
+  // Zum Schluss des Wirtschaftsjahres (#2880)
+  const bis = wirtschaftsjahrDerFirma(await loadCompany(), year).bis;
+  return createManualEntry(actor, { kind: "umbuchung", date: bis, description: `Steuerrückstellungen ${year}`, lines }, today);
 }

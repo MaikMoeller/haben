@@ -17,8 +17,8 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
     const { createContact } = await import("../stammdaten/index.ts");
     const { CONTACT_DEFAULTS } = await import("../api/schemas.ts");
     await sql`insert into "user"(id, name, email, role) values (${actor}, 'Testkonto', 'konto@example.test', 'inhaber')`;
-    await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, iban, bic, bank)
-      values (1, 'Belegtest Alpha', 'Prüfweg 1', '00001', 'Testort', 'firma@example.test', '123/456/78901', 'BY',
+    await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank)
+      values (1, 'Belegtest Alpha', 'Prüfweg 1', '00001', 'Testort', 'firma@example.test', '123/456/78901', 'DE136695976', 'BY',
               'DE36000000000000000000', 'TESTDE00XXX', 'Testbank')`;
     contactId = (await createContact(actor, { ...CONTACT_DEFAULTS, name: "Belegtest Beta", strasse: "Prüfweg 2", plz: "00002", ort: "Testort" })).id;
     const supplier = {
@@ -146,6 +146,35 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
     ["steuerfrei ohne Vorschrift", { taxTreatment: "steuerfrei" }, /Bei steuerfreien Umsätzen bitte die Vorschrift angeben/],
   ])("prüft die Umsatzsteuer der direkten Bestätigung: %s", async (_name, tax, message) => {
     await expect(festschreiben(direct("2034-01-01", { ...tax, lines: [{ ...line, taxRate: 0 }] }))).rejects.toThrow(message);
+  });
+
+  it("übernimmt das ausdrücklich bestätigte Sondergebiet in eine direkte Ausfuhr-Auftragsbestätigung", async () => {
+    const { CONTACT_DEFAULTS } = await import("../api/schemas.ts");
+    const { createContact } = await import("../stammdaten/index.ts");
+    const contact = await createContact(actor, {
+      ...CONTACT_DEFAULTS,
+      name: "Inselhandel",
+      strasse: "Postfach 124",
+      plz: "27499",
+      ort: "Helgoland",
+      vatTerritory: "helgoland",
+    });
+    const input = direct("2034-02-01", { contactId: contact.id, taxTreatment: "ausfuhr", lines: [{ ...line, taxRate: 0 }] });
+    const { confirmation } = await festschreiben(input);
+    const [row] = await sql`select document -> 'buyer' as buyer from order_confirmations where id = ${confirmation.id}`;
+    expect(row?.buyer).toMatchObject({ land: "DE", plz: "27499", vatTerritory: "helgoland" });
+  });
+
+  it("behält den bestätigten Leistungsort am Luganer See vom Auftrag bis zum Rechnungsentwurf", async () => {
+    const taxDetails = {
+      exemption: null,
+      ancillary: null,
+      assetDisposal: false,
+      foreignPlace: { country: "IT", vatTerritory: "luganer-see", noForeignVat: true },
+    };
+    const { confirmation } = await festschreiben(direct("2034-02-08", { taxTreatment: "drittland", taxDetails, lines: [{ ...line, taxRate: 0 }] }));
+    const draft = await rechnungen.confirmationToInvoice(actor, confirmation.id, "2034-02-08");
+    expect(draft.taxDetails?.foreignPlace).toEqual(taxDetails.foreignPlace);
   });
 
   it("weist eine negative Summe und eine unbekannte Einheit ab und vergibt dafür keine Nummer", async () => {

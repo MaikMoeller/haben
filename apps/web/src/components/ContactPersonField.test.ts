@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ContactPersonField } from "./ContactPersonField.tsx";
 
-const person = { id: "p1", contactId: "k1", name: "Erika Muster", deactivated: true };
+const person = { id: "p1", contactId: "k1", name: "Erika Muster", anrede: "", deactivated: true };
 
 describe("Ansprechpartner im Entwurf", () => {
   it("nennt eine gewählte, inzwischen deaktivierte Person auch im geschlossenen Feld so (#355, vorher im nativen select)", () => {

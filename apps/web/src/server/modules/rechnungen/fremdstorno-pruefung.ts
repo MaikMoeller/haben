@@ -8,7 +8,7 @@ export const isCancellation = (invoice: IncomingInvoice) => invoice.isCreditNote
 
 type Rate = { rate: number; base: number; tax: number };
 
-const byRate = (taxes: Rate[]) => {
+const byRate = (taxes: readonly Rate[]) => {
   const sums = new Map<number, Rate>();
   for (const t of taxes) {
     const sum = sums.get(t.rate) ?? { rate: t.rate, base: 0, tax: 0 };
@@ -16,6 +16,16 @@ const byRate = (taxes: Rate[]) => {
   }
   return [...sums.values()].sort((a, b) => b.rate - a.rate);
 };
+
+/**
+ * Heben Netto und Steuer je Satz der E-Rechnung die Rechnung genau auf? Dann ist sie ein Storno, sonst eine Korrektur
+ * (#3108). Verglichen wird mit der Rechnung allein, nicht mit ihren Korrekturen.
+ */
+export function hebtGanzAuf(xmlTaxes: readonly Rate[], original: readonly Rate[]): boolean {
+  const expected = byRate(original.map((t) => ({ rate: t.rate, base: -t.base, tax: -t.tax })));
+  const given = byRate(xmlTaxes);
+  return given.length === expected.length && given.every((t, i) => t.rate === expected[i]!.rate && t.base === expected[i]!.base && t.tax === expected[i]!.tax);
+}
 
 /** Was an der E-Rechnung des Stornos nicht zur Rechnung und zu den Angaben passt, oder null */
 export function cancellationMismatch(
@@ -31,13 +41,9 @@ export function cancellationMismatch(
   if (!ref) return `sie nennt die Rechnung ${original.number} nicht (BT-25)`;
   if (ref.issueDate && ref.issueDate !== original.issueDate)
     return `sie nennt die Rechnung ${original.number} vom ${ref.issueDate} statt vom ${original.issueDate} (BT-26)`;
-  const expected = byRate(original.taxes.map((t) => ({ rate: t.rate, base: -t.base, tax: -t.tax })));
-  const given = byRate(xml.taxes);
-  const same =
-    given.length === expected.length && given.every((t, i) => t.rate === expected[i]!.rate && t.base === expected[i]!.base && t.tax === expected[i]!.tax);
-  if (!same) {
+  if (!hebtGanzAuf(xml.taxes, original.taxes)) {
     const gross = (taxes: Rate[]) => formatEuro(taxes.reduce((n, t) => n + t.base + t.tax, 0));
-    return `Netto oder Steuer je Satz heben die Rechnung nicht genau auf (Storno ${gross(given)}, Rechnung ${gross(original.taxes)}); Haben übernimmt nur das volle Storno`;
+    return `Netto oder Steuer je Satz heben die Rechnung nicht genau auf (Storno ${gross(xml.taxes)}, Rechnung ${gross(original.taxes)}); eine Minderung übernimmst du als Korrektur`;
   }
   return null;
 }

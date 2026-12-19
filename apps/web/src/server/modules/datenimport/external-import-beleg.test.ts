@@ -84,7 +84,7 @@ describe.skipIf(!testDatabaseUrl)("Belegimport: Buchung verweist auf ihren Beleg
       "Storno Bürobedarf ER-17": archivbeleg,
       "Ohne Belegfeld": null,
     });
-    const blatt = await buchhaltung.kontenblatt("4930", buchhaltung.ledgerRange(2026, "m2"));
+    const blatt = await buchhaltung.kontenblatt("4930", buchhaltung.ledgerRange({ beginnMonat: 1 }, 2026, "m2"));
     expect(blatt.zeilen.map((z) => [z.description, z.voucherId])).toEqual([
       ["Bürobedarf ER-17", archivbeleg],
       ["Storno Bürobedarf ER-17", archivbeleg],

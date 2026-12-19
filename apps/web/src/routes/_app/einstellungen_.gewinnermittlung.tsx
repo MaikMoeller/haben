@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { currentYear, formatEuro, isEinzelunternehmen, uebergangsgewinn } from "@haben/core";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -13,7 +14,7 @@ import { getBilanzbeginn, getBilanzEntwurf } from "../../server/functions/gewinn
 
 export const Route = createFileRoute("/_app/einstellungen_/gewinnermittlung")({
   loader: () => getBilanzbeginn(),
-  head: () => ({ meta: [{ title: "Gewinnermittlung · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Gewinnermittlung") }] }),
   component: Bilanzbeginn,
 });
 function Bilanzbeginn() {

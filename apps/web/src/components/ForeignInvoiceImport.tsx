@@ -1,15 +1,25 @@
-import { amountError, fixedRate, kleinunternehmerNachWechsel, type OutgoingTaxDetails, parseEuro, type TaxTreatment } from "@haben/core";
+import {
+  amountError,
+  fixedRate,
+  kleinunternehmerNachWechsel,
+  kleinunternehmerRegelnGelten,
+  type OutgoingTaxDetails,
+  parseEuro,
+  type TaxTreatment,
+} from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { UmsatzgrenzeBestaetigung } from "../lib/kleinunternehmer.ts";
 import { adoptForeignInvoiceFn, readForeignInvoice } from "../server/functions/fremdrechnung.ts";
 import { EMPTY_DETAILS } from "./OutgoingTaxFields.tsx";
-import { ContactCombobox, replaceContactChoice, savedAsChoice } from "./ContactCombobox.tsx";
+import { replaceContactChoice, savedAsChoice } from "./ContactCombobox.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
-import type { SavedContact } from "./ContactForm.tsx";
 import { Field } from "./Field.tsx";
 import { FilePicker } from "./FilePicker.tsx";
 import { ForeignCancellationForm } from "./ForeignCancellationForm.tsx";
+import { ForeignCorrectionForm } from "./ForeignCorrectionForm.tsx";
+import { CustomerSection, FormMessages } from "./ForeignInvoiceParts.tsx";
+import { ForeignCorrectionBeforeStartForm } from "./ForeignCorrectionBeforeStartForm.tsx";
 import { ForeignInvoiceReferences, type ForeignReferences } from "./ForeignInvoiceReferences.tsx";
 import { FOREIGN, nurNetto, startZeilen, TaxSection, type TaxRow } from "./ForeignInvoiceTax.tsx";
 import { NewContactDialog } from "./NewContactDialog.tsx";
@@ -35,6 +45,8 @@ export function ForeignInvoiceImport({
 }) {
   const [read, setRead] = useState<{ file: File; data: Read } | null>(vorgabe ?? null);
   const [error, setError] = useState<string | null>(null);
+  // Nach dem Ablegen im Archiv gibt es nichts mehr zu wählen
+  const [abgelegt, setAbgelegt] = useState(false);
 
   async function choose(file: File | null) {
     setRead(null);
@@ -54,26 +66,29 @@ export function ForeignInvoiceImport({
       <div className="form-card-head">
         <h2 id="fremdrechnung-heading">Ausgangsrechnung hochladen</h2>
         <p className="muted">
-          Für Rechnungen, die ein anderes Programm geschrieben und verschickt hat, und deren Stornos. Nummer und PDF bleiben unverändert, die Rechnung wird wie
-          eine eigene gebucht und läuft danach durch Bankabgleich und Mahnwesen.
+          Für Rechnungen, die ein anderes Programm geschrieben und verschickt hat, und deren Stornos und Korrekturen. Auch eine Gutschrift, die dein Kunde für
+          dich ausgestellt hat (Gutschriftverfahren), übernimmst du hier. Nummer und PDF bleiben unverändert, die Rechnung wird wie eine eigene gebucht und
+          läuft danach durch Bankabgleich und Mahnwesen.
         </p>
       </div>
-      <div className="form-section">
-        {error && (
-          <div className="banner banner-danger" role="alert">
-            {error}
-          </div>
-        )}
-        {vorgabe ? (
-          <p className="muted" style={{ margin: 0 }}>
-            {vorgabe.quelle}: <span className="mono small">{vorgabe.file.name}</span>
-          </p>
-        ) : (
-          <Field label="Original der Rechnung oder des Stornos (PDF, auch ZUGFeRD)">
-            {(control) => <FilePicker {...control} accept="application/pdf,.pdf" onChange={(e) => void choose(e.target.files?.[0] ?? null)} />}
-          </Field>
-        )}
-      </div>
+      {!abgelegt && (
+        <div className="form-section">
+          {error && (
+            <div className="banner banner-danger" role="alert">
+              {error}
+            </div>
+          )}
+          {vorgabe ? (
+            <p className="muted" style={{ margin: 0 }}>
+              {vorgabe.quelle}: <span className="mono small">{vorgabe.file.name}</span>
+            </p>
+          ) : (
+            <Field label="Original der Rechnung, des Stornos oder der Korrektur (PDF, auch ZUGFeRD)">
+              {(control) => <FilePicker {...control} accept="application/pdf,.pdf" onChange={(e) => void choose(e.target.files?.[0] ?? null)} />}
+            </Field>
+          )}
+        </div>
+      )}
       {read?.data.proposal.cancels ? (
         <ForeignCancellationForm
           key={read.file.name + read.file.size + read.file.lastModified}
@@ -82,6 +97,27 @@ export function ForeignInvoiceImport({
           cancels={read.data.proposal.cancels}
           postfach={vorgabe?.postfach}
           onAdopted={onAdopted}
+          onClose={onClose}
+        />
+      ) : read?.data.proposal.korrigiert ? (
+        <ForeignCorrectionForm
+          key={read.file.name + read.file.size + read.file.lastModified}
+          file={read.file}
+          proposal={read.data.proposal}
+          korrigiert={read.data.proposal.korrigiert}
+          postfach={vorgabe?.postfach}
+          onAdopted={onAdopted}
+          onClose={onClose}
+        />
+      ) : read?.data.proposal.vorStart ? (
+        <ForeignCorrectionBeforeStartForm
+          key={read.file.name + read.file.size + read.file.lastModified}
+          file={read.file}
+          read={read.data}
+          vorStart={read.data.proposal.vorStart}
+          postfach={vorgabe?.postfach}
+          onAdopted={onAdopted}
+          onArchiviert={() => setAbgelegt(true)}
           onClose={onClose}
         />
       ) : read ? (
@@ -140,7 +176,7 @@ function useAdopt(file: File, postfach?: string, onAdopted?: () => void) {
   return { error, setError, busy, pending, setPending, adopt };
 }
 
-/** § 19 nach dem Wechsel zur Regelbesteuerung (#2014): War die Firma am Tag der eingetragenen Leistung Kleinunternehmer? */
+/** Nach einem Wechsel (#2014, #2938): Fällt die eingetragene Leistung unter § 19? */
 const kuAmLeistungstag = (read: Read, basics: Basics) =>
   kleinunternehmerNachWechsel(read.kleinunternehmerStand, {
     belegdatum: basics.issueDate,
@@ -148,13 +184,18 @@ const kuAmLeistungstag = (read: Read, basics: Basics) =>
     leistungBis: basics.serviceTo || null,
   });
 
-/** Nummer, Daten und Leistungszeitraum aus dem Vorschlag, als Werte der Eingabefelder */
+/** Als Kleinunternehmer § 19, außer die Leistung stammt aus einem Jahr vor dem Wechsel (#2938): dann der Vorschlag aus der E-Rechnung */
+const startBehandlung = (read: Read): TaxTreatment =>
+  kleinunternehmerRegelnGelten(read.kleinunternehmer, kuAmLeistungstag(read, basicsOf(read.proposal))) ? "kleinunternehmer" : read.proposal.taxTreatment;
+
+/** Nummer, Daten, Belegart und Leistungszeitraum aus dem Vorschlag, als Werte der Eingabefelder */
 const basicsOf = (p: Read["proposal"]): Basics => ({
   number: p.number,
   issueDate: p.issueDate,
   dueDate: p.dueDate,
   serviceFrom: p.serviceFrom ?? "",
   serviceTo: p.serviceTo ?? "",
+  art: p.art,
 });
 
 /** Netto und Steuer je Zeile in Cent; null, wenn ein Betrag fehlt, unlesbar oder negativ ist */
@@ -190,13 +231,12 @@ function ForeignInvoiceForm({
   const [contactId, setContactId] = useState(p.contactId ?? "");
   /** Offener Dialog „Neuer Kunde“ mit dem vorgetragenen Namen; null = geschlossen */
   const [newContactName, setNewContactName] = useState<string | null>(null);
-  const initialTreatment: TaxTreatment = read.kleinunternehmer ? "kleinunternehmer" : p.taxTreatment;
-  const [treatment, setTreatment] = useState<TaxTreatment>(initialTreatment);
+  const [treatment, setTreatment] = useState<TaxTreatment>(() => startBehandlung(read));
   const [exemptionReason, setExemptionReason] = useState("");
   /** Nur der Leistungsort einer Auslandsleistung; null = ungeklärt, nie aus der Kundenanschrift vorbelegt */
   const [foreignPlace, setForeignPlace] = useState<OutgoingTaxDetails["foreignPlace"]>(null);
   const [assetDisposal, setAssetDisposal] = useState(p.assetDisposal);
-  const [rows, setRows] = useState<TaxRow[]>(() => startZeilen(p.taxes, initialTreatment));
+  const [rows, setRows] = useState<TaxRow[]>(() => startZeilen(p.taxes, treatment));
   const [referenzen, setReferenzen] = useState<ForeignReferences>({
     buyerOrderReference: p.buyerOrderReference,
     sellerOrderReference: p.sellerOrderReference,
@@ -217,7 +257,8 @@ function ForeignInvoiceForm({
     await adopt({
       number: basics.number,
       issueDate: basics.issueDate,
-      dueDate: basics.dueDate,
+      dueDate: basics.dueDate || undefined,
+      art: basics.art,
       contactId,
       taxTreatment: treatment,
       exemptionReason,
@@ -277,6 +318,7 @@ function ForeignInvoiceForm({
       <NewContactDialog
         rolle="kunde"
         name={newContactName}
+        prefill={p.buyerContact ?? {}}
         onSaved={(saved) => {
           setCustomers((list) => [...list.filter((c) => c.id !== saved.id), savedAsChoice(saved)]);
           setContactId(saved.id);
@@ -298,89 +340,43 @@ function ForeignInvoiceForm({
   );
 }
 
-/** Hinweise aus dem Lesen der Datei und der Fehler beim Übernehmen über dem Formular */
-function FormMessages({ warnings, error }: { warnings: readonly string[]; error: string | null }) {
-  if (warnings.length === 0 && !error) return null;
-  return (
-    <div className="form-section">
-      {warnings.map((w) => (
-        <div key={w} className="banner banner-warn" role="status">
-          {w}
-        </div>
-      ))}
-      {error && (
-        <div className="banner banner-danger" role="alert">
-          {error}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Kunde wählen oder anlegen; der Dialog „Neuer Kunde“ steht neben dem Formular (siehe ForeignInvoiceForm) */
-function CustomerSection({
-  proposal,
-  customers,
-  contactId,
-  onContactId,
-  onNewContact,
-  onContactSaved,
-}: {
-  proposal: Read["proposal"];
-  customers: Read["customers"];
-  contactId: string;
-  onContactId: (id: string) => void;
-  /** Öffnet den Dialog mit diesem Namen als Vorgabe */
-  onNewContact: (name: string) => void;
-  onContactSaved: (saved: SavedContact) => void;
-}) {
-  return (
-    <section className="form-section" aria-labelledby="fremdrechnung-kunde">
-      <h2 id="fremdrechnung-kunde">Kunde</h2>
-      <Field
-        label="Kunde"
-        hint={proposal.buyerName && !proposal.contactId ? `Auf der Rechnung: ${proposal.buyerName}. Dazu gibt es keinen eindeutigen Kontakt.` : undefined}
-      >
-        {(control) => (
-          <ContactCombobox
-            {...control}
-            rolle="kunde"
-            contacts={customers}
-            contactId={contactId}
-            required
-            onChoose={onContactId}
-            onCreate={(name) => onNewContact(name || proposal.buyerName || "")}
-            onContactSaved={onContactSaved}
-          />
-        )}
-      </Field>
-      <div className="actions">
-        <button type="button" className="btn btn-sm" onClick={() => onNewContact(proposal.buyerName ?? "")}>
-          Neuen Kunden anlegen
-        </button>
-      </div>
-    </section>
-  );
-}
-
-type Basics = { number: string; issueDate: string; dueDate: string; serviceFrom: string; serviceTo: string };
+type Basics = { number: string; issueDate: string; dueDate: string; serviceFrom: string; serviceTo: string; art: "rechnung" | "gutschrift" };
 
 function BasicsSection({ value, onChange }: { value: Basics; onChange: (value: Basics) => void }) {
   const set = (patch: Partial<Basics>) => onChange({ ...value, ...patch });
+  const gutschrift = value.art === "gutschrift";
+  const hintId = useId();
   return (
     <section className="form-section" aria-labelledby="fremdrechnung-basis">
-      <h2 id="fremdrechnung-basis">Rechnung</h2>
+      <h2 id="fremdrechnung-basis">{gutschrift ? "Gutschrift" : "Rechnung"}</h2>
+      <div className="checkbox-hinted">
+        <label className="checkbox">
+          {/* Kein Pflichtfeld: Die E-Rechnung vom Typ 389 setzt den Haken selbst */}
+          <input
+            type="checkbox"
+            checked={gutschrift}
+            aria-describedby={hintId}
+            onChange={(event) => set({ art: event.target.checked ? "gutschrift" : "rechnung" })}
+          />
+          Der Kunde hat diese Rechnung ausgestellt (Gutschrift)
+        </label>
+        <span id={hintId} className="field-hint">
+          Im Gutschriftverfahren stellt der Kunde die Rechnung in deinem Namen aus; für dich ist sie die Ausgangsrechnung (§ 14 Abs. 2 Satz 5 UStG).
+        </span>
+      </div>
       <div className="form-grid">
-        <Field label="Rechnungsnummer">
+        <Field label={gutschrift ? "Nummer der Gutschrift" : "Rechnungsnummer"}>
           {(control) => <input {...control} value={value.number} onChange={(e) => set({ number: e.target.value })} required />}
         </Field>
-        <Field label="Rechnungsdatum">
+        <Field label={gutschrift ? "Gutschriftdatum" : "Rechnungsdatum"}>
           {(control) => <DatumFeld {...control} value={value.issueDate} onChange={(wert) => set({ issueDate: wert })} required />}
         </Field>
-        <Field label="Fällig am">{(control) => <DatumFeld {...control} value={value.dueDate} onChange={(wert) => set({ dueDate: wert })} required />}</Field>
+        <Field label="Fällig am" hint={gutschrift ? "Nur wenn die Gutschrift ein Zahlungsziel nennt; sonst leer lassen" : undefined}>
+          {(control) => <DatumFeld {...control} value={value.dueDate} onChange={(wert) => set({ dueDate: wert })} required={!gutschrift} />}
+        </Field>
         <Field
           label="Leistung von"
-          hint="Nur wenn die Leistung in einem anderen Monat liegt als das Rechnungsdatum: Bei Soll-Versteuerung zählt der Monat der Leistung"
+          hint="Nur wenn die Leistung in einem anderen Monat liegt als das Belegdatum: Bei Soll-Versteuerung zählt der Monat der Leistung"
         >
           {(control) => <DatumFeld {...control} value={value.serviceFrom} onChange={(wert) => set({ serviceFrom: wert })} />}
         </Field>

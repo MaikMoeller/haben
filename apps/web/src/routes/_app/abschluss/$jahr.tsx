@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { Gesellschafterbeschluss } from "../../../components/abschluss/Gesellschafterbeschluss.tsx";
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/_app/abschluss/$jahr")({
     if (!Number.isInteger(year) || year < 2000 || year > 2100) throw notFound();
     return getJahresabschluss({ data: year });
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `Jahresabschluss ${loaderData?.year ?? ""} · Haben` }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Jahresabschluss ${loaderData?.year ?? ""}`) }], links: [{ rel: "stylesheet", href: styles }] }),
   component: AbschlussPage,
 });
 
@@ -118,6 +119,7 @@ function Report({ data }: { data: Kapitalgesellschaft }) {
         <Gesellschafterbeschluss
           key={data.year}
           year={data.year}
+          stichtag={data.stichtag}
           stand={data.beschluss}
           report={report}
           kontenrahmen={data.kontenrahmen}
@@ -134,9 +136,9 @@ function Report({ data }: { data: Kapitalgesellschaft }) {
       )}
 
       {data.ebilanz && data.elster.mode === "simuliert" && <EricHinweis />}
-      {data.ebilanz && <Ebilanz year={data.year} ebilanz={data.ebilanz} setup={data.elster} closed={Boolean(data.status)} />}
+      {data.ebilanz && <Ebilanz year={data.year} stichtag={data.stichtag} ebilanz={data.ebilanz} setup={data.elster} closed={Boolean(data.status)} />}
 
-      {data.hinterlegung && <Hinterlegung year={data.year} stand={data.hinterlegung} closed={Boolean(data.status)} />}
+      {data.hinterlegung && <Hinterlegung year={data.year} stichtag={data.stichtag} stand={data.hinterlegung} closed={Boolean(data.status)} />}
     </div>
   );
 }

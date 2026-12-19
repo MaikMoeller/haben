@@ -19,6 +19,7 @@ import {
   inCents,
   inMillis,
 } from "@haben/core";
+import { land } from "../../../lib/land.ts";
 import {
   asDraft,
   type Buyer,
@@ -46,6 +47,7 @@ import {
   fontsForRender,
   dataForVersion,
   ansprechpartnerSnapshot,
+  backgroundPreview,
   contactPersonProblem,
   deliveryAddressSchema,
   getContact,
@@ -173,7 +175,7 @@ async function previewBuyer(contactId: string | null, contactPersonId: string | 
     found && (await contactPersonProblem(db, found.contact.id, contactPersonId, contactPersonId)) === null
       ? await ansprechpartnerSnapshot(db, contactPersonId)
       : undefined;
-  return found ? buyerFrom(found.contact, person) : { name: "[Kunde wählen]", strasse: "", plz: "", ort: "", land: "DE" };
+  return found ? buyerFrom(found.contact, person) : { name: "[Kunde wählen]", strasse: "", plz: "", ort: "", land: land.inland };
 }
 
 function invoiceDocument(
@@ -341,10 +343,11 @@ export async function renderPreview(
   /** Ungespeicherte Optionen der eingebauten Layouts aus dem Panel */
   layoutOptions?: Record<string, Record<string, string>>,
 ): Promise<DocumentPreview> {
+  const previewLetterhead = letterhead.backgroundPdf ? { ...letterhead, background: await backgroundPreview() } : letterhead;
   const layout = await customLayoutFor(type);
   const job = layout
-    ? await customLayoutJob(layout, dataForVersion(layout.schemaVersion, templateInputs(sheet, letterhead)), letterhead, await fontsForRender())
-    : renderJob(template === "mahnung.typ" ? "mahnung" : "beleg", sheet, await mitEingebautemLayout(type, letterhead, layoutOptions));
+    ? await customLayoutJob(layout, dataForVersion(layout.schemaVersion, templateInputs(sheet, previewLetterhead)), previewLetterhead, await fontsForRender())
+    : renderJob(template === "mahnung.typ" ? "mahnung" : "beleg", sheet, await mitEingebautemLayout(type, previewLetterhead, layoutOptions));
   try {
     const renderer = layout ? await rendererFor(layout) : layoutRenderer;
     const sheet = await renderer.render(job);

@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../test-db.ts";
 import { kleinunternehmerStand } from "../modules/auswertungen/test-umsatz-stand.ts";
+import { textPdf } from "../modules/belege/test-text-pdf.ts";
 
 /** Suche in Positionen und Texten (#2075): Schnellsuche, Listen und Indizes */
 describe.skipIf(!testDatabaseUrl)("Suche in Positionen und Texten (Postgres)", () => {
@@ -59,6 +60,18 @@ describe.skipIf(!testDatabaseUrl)("Suche in Positionen und Texten (Postgres)", (
       defaultFormat: "zugferd",
     });
     kundeId = kunde.id;
+  });
+
+  it("findet einen Begriff auf Seite zwei nach dem Hochladen und nach dem Nachlauf", async () => {
+    const bytes = textPdf(["Wartung der Heizungsanlage im Objekt Nordflügel laut Auftrag vom Oktober.", "Pumpensteuerung"]);
+    const { id } = await belege.uploadDocument(actor, { bytes, filename: "wartung.pdf" });
+    const suche = async () => (await search.runCommandPaletteSearch("Pumpensteuerung", "inhaber")).documents.hits.map((hit) => hit.id);
+    expect(await suche()).toEqual([id]);
+    await sql`delete from file_texts where document_id = ${id}`;
+    expect(await suche()).toEqual([]);
+    const { runDueTextebene } = await import("../modules/textebene/index.ts");
+    await runDueTextebene();
+    expect(await suche()).toEqual([id]);
   });
 
   it("findet Rechnungen nur über eine Position, auch ohne Umlaut, und zeigt die Stelle; Entwürfe nicht für die Steuerberatung", async () => {
@@ -189,6 +202,31 @@ describe.skipIf(!testDatabaseUrl)("Suche in Positionen und Texten (Postgres)", (
 
     const [treffer] = (await search.runCommandPaletteSearch("ubergabeprotokoll", "inhaber")).documents.hits;
     expect(treffer?.fundstelle).toContain("Übergabeprotokoll der Wohnung");
+  });
+
+  it("findet den Lieferanten ohne Punkt und lässt PDF-Texttreffer zurückstehen, wenn ein direkter Treffer da ist (#3360)", async () => {
+    const [direkt] = await sql`insert into documents (supplier_name, invoice_number, filename, mime_type, size, sha256, document_date)
+      values ('X.Y.Z. Energie GmbH', 'X-1', 'x.pdf', 'application/pdf', 1, 'c1', '2026-11-12') returning id`;
+    const [nurPdf] = await sql`insert into documents (supplier_name, invoice_number, filename, mime_type, size, sha256, document_date)
+      values ('Stadtwerke Musterstadt AG', 'SW-2', 'sw.pdf', 'application/pdf', 1, 'c2', '2026-11-11') returning id`;
+    await sql`insert into file_texts (document_id, source, text) values
+      (${direkt!.id}, 'pdf-textebene', 'X.Y.Z. Energie GmbH, Abschlag'),
+      (${nurPdf!.id}, 'pdf-textebene', 'Energie- und Wasserverbrauch 2026')`;
+
+    // Ohne Punkt: Fundstelle entfällt, weil der Lieferantenname selbst passt
+    const abkuerzung = await search.runCommandPaletteSearch("XYZ", "inhaber");
+    expect(abkuerzung.documents.hits.map((hit) => [hit.id, hit.fundstelle])).toEqual([[direkt!.id, null]]);
+
+    // „Energie“: der direkte Treffer im Lieferantennamen gewinnt, die PDF-Textebene kommt nicht dazu
+    const energie = await search.runCommandPaletteSearch("energie", "inhaber");
+    expect(energie.documents.hits.map((hit) => hit.id)).toEqual([direkt!.id]);
+
+    // Ohne direkten Treffer findet die Textebene weiter und zeigt die Stelle
+    const wasser = await search.runCommandPaletteSearch("Wasserverbrauch", "inhaber");
+    expect(wasser.documents.hits.map((hit) => [hit.id, hit.fundstelle])).toEqual([[nurPdf!.id, "PDF: Energie- und Wasserverbrauch 2026"]]);
+
+    // Die Textabfrage selbst bleibt unverändert: Die Liste filtert die PDF-Treffer über `sucheBelege` heraus
+    expect((await belege.documentIdsByText("energie")).sort()).toEqual([direkt!.id, nurPdf!.id].sort());
   });
 
   it("findet Nummern mit Bindestrich oder Schrägstrich im PDF, ganz oder in Teilen (#2160)", async () => {

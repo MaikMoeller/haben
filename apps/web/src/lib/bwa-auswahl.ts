@@ -1,6 +1,6 @@
-import { FORM01_ZEILEN, FORM43_ZEILEN, bwaZeitraum, currentYear, type Vergleich, type Zeitraum } from "@haben/core";
+import { FORM01_ZEILEN, FORM43_ZEILEN, germanDay, wirtschaftsjahrZu, type Vergleich, type Zeitraum } from "@haben/core";
 import { z } from "zod/mini";
-import { ERSTES_JAHR, LETZTES_JAHR } from "./jahre.ts";
+import { ERSTES_JAHR, LETZTES_JAHR, tageZuArt } from "./jahre.ts";
 
 /*
  * Auswahl der BWA (#1380, #1635) in der Adresse, für die Seite und den Export (/api/auswertungen/bwa/<format>) gleich: Jahr,
@@ -29,15 +29,21 @@ export interface BwaWahl {
   vergleich: Vergleich;
 }
 
-/** Ohne Angabe: der laufende Monat, verglichen mit dem Vorjahr */
-export function auswahl(s: BwaSuche): BwaWahl {
-  const jahr = s.jahr ?? currentYear();
-  const art = s.zeitraum ?? `m${new Date().getMonth() + 1}`;
+/** Das Jahr der Auswahl zu einem Tag: das Wirtschaftsjahr (#2880), benannt nach dem Kalenderjahr seines Endes */
+export const bwaJahr = (datum: string, beginnMonat: number): number => wirtschaftsjahrZu(datum, { beginnMonat }).jahr;
+
+/**
+ * Jahr ist das Wirtschaftsjahr mit Beginn `beginnMonat`, Quartale zählen ab dessen Beginn, ein Monat ist der Kalendermonat
+ * darin. Ohne Angabe: der laufende Monat im laufenden Wirtschaftsjahr, verglichen mit dem Vorjahr.
+ */
+export function auswahl(s: BwaSuche, beginnMonat: number, now = new Date()): BwaWahl {
+  const heute = germanDay(now);
+  const jahr = s.jahr ?? bwaJahr(heute, beginnMonat);
+  const art = s.zeitraum ?? `m${Number(heute.slice(5, 7))}`;
   const vergleich = s.vergleich ?? "vorjahr";
+  const einstellung = { beginnMonat };
   if (art === "frei" && s.von && s.bis) return { jahr, art, zeitraum: { von: s.von, bis: s.bis }, vergleich };
-  if (art.startsWith("q")) return { jahr, art, zeitraum: bwaZeitraum("quartal", jahr, Number(art.slice(1))), vergleich };
-  if (art.startsWith("m")) return { jahr, art, zeitraum: bwaZeitraum("monat", jahr, Number(art.slice(1))), vergleich };
-  return { jahr, art: art === "frei" ? "jahr" : art, zeitraum: bwaZeitraum("jahr", jahr), vergleich };
+  return { jahr, art: art === "frei" ? "jahr" : art, zeitraum: tageZuArt(jahr, art, einstellung), vergleich };
 }
 
 /**

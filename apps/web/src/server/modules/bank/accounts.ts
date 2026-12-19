@@ -12,6 +12,7 @@ import { anfangsbestandEintragen, anfangsbestandMoeglich, anfangsbestandSchema, 
 import { nichtPrivat, zaehlePrivat } from "./privat-kennzeichnung.ts";
 import { bankLedgerIndexSchema, freierLedgerIndex, geldkontoAendern, geldkontoFest, neuesSachkontoPruefen } from "./sachkonto.ts";
 import { loadCompany } from "../stammdaten/index.ts";
+import { loadCostCenterCodes } from "../kostenstellen/index.ts";
 
 export const normalizeIban = (iban: string) => iban.replace(/\s/g, "").toUpperCase();
 
@@ -132,7 +133,20 @@ export const accountSettingsSchema = z.object({
   bankLedgerIndex: bankLedgerIndexSchema.optional(),
   /** Stand am Ende des Stichtags, Grundlage des Saldos, wo kein Auszug ihn nennt (#2503, #2735) */
   anfangsbestand: anfangsbestandSchema.optional(),
+  defaultKost1Id: z.uuid().nullish(),
+  defaultKost2Id: z.uuid().nullish(),
 });
+
+async function kontokostenstellen(
+  tx: Tx,
+  account: typeof schema.bankAccounts.$inferSelect,
+  { defaultKost1Id, defaultKost2Id }: z.infer<typeof accountSettingsSchema>,
+) {
+  if (defaultKost1Id === undefined && defaultKost2Id === undefined) return {};
+  const previous = { kost1Id: account.defaultKost1Id, kost2Id: account.defaultKost2Id };
+  await loadCostCenterCodes(tx, { kost1Id: defaultKost1Id, kost2Id: defaultKost2Id }, { previous });
+  return { defaultKost1Id, defaultKost2Id };
+}
 
 /**
  * Name, Zweck und Sachkonto eines Kontos ändern. Name und Zweck sind nur Anzeige bzw. Vorschlag: Umsätze hängen an der ID,
@@ -164,9 +178,10 @@ export async function updateAccount(actor: string, input: z.infer<typeof account
       throw new BankError("Einen Anfangsbestand gibt es nur ohne Kontoauszug mit Salden und nicht beim Privatkonto.");
     }
     const geldkonto = await geldkontoAendern(tx, account, purpose, input.bankLedgerIndex, (await loadCompany(tx)).kontenrahmen);
+    const kostenstellen = await kontokostenstellen(tx, account, input);
     await tx
       .update(schema.bankAccounts)
-      .set({ name: input.name, purpose, marketplace, ...geldkonto })
+      .set({ name: input.name, purpose, marketplace, ...geldkonto, ...kostenstellen })
       .where(eq(schema.bankAccounts.id, input.id));
     // Nach dem Sachkonto: Ein Anfangsbestand macht es fest (geldkontoFest), in einem Speichern gilt beides
     if (input.anfangsbestand) await anfangsbestandEintragen(tx, actor, input.id, input.anfangsbestand);

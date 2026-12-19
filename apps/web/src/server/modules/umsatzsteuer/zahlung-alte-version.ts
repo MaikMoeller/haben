@@ -1,6 +1,7 @@
 import {
   ACCOUNTS,
   invoicePaymentPosting,
+  nullsatzOhneKennzahl,
   recordedTaxShares,
   zahlungMitBemessungWieHeute,
   type JournalZeile,
@@ -98,7 +99,8 @@ export async function zahlungenWieHeute<B extends ZahlungsBuchung>(buchungen: re
     const t = rechnung ? totals.get(rechnung.id) : undefined;
     if (!v || !rechnung || !t || !ist.has(rechnung.id)) return b;
     const shares = recordedTaxShares(t, v.amount, v.taxSharesInvoiceId === rechnung.id ? v.taxShares : null);
-    const heute = invoicePaymentPosting(t, v.amount, b.kontenrahmen, "ist", shares, rechnung.taxTreatment);
+    // Vor #3407 gebucht: 0 % blieb ohne Kennzahl, auch wenn es heute Kz 87 wäre
+    const heute = nullsatzOhneKennzahl(invoicePaymentPosting(t, v.amount, b.kontenrahmen, "ist", shares, rechnung.taxTreatment));
     return { ...b, zeilen: zahlungMitBemessungWieHeute(b.kontenrahmen, b.zeilen, heute) };
   });
 }

@@ -188,15 +188,17 @@ describe.skipIf(!testDatabaseUrl)("Review: Storno und Korrektur (Postgres)", () 
   }, 60_000);
 
   it("Kleinunternehmer-Rechnung lässt sich nach dem Wechsel zur Regelbesteuerung noch stornieren", async () => {
+    // Kleinunternehmer ab heute gilt für das ganze Jahr, die Leistung liegt deshalb in diesem (#2938)
+    const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
     await sql`update company set kleinunternehmer = true`;
     const original = await invoices.finalizeInvoice(
       actor,
-      (await invoices.createDraft(actor, draft([line(100_000, 0)], { taxTreatment: "kleinunternehmer", issueDate: "2025-11-03" }))).id,
+      (await invoices.createDraft(actor, draft([line(100_000, 0)], { taxTreatment: "kleinunternehmer", issueDate: `${heute.slice(0, 4)}-01-01` }))).id,
       kleinunternehmerStand,
     );
     // Ausschalten geht jederzeit
     await sql`update company set kleinunternehmer = false`;
-    const storno = await invoices.cancelInvoice(actor, original.id, "2026-10-06");
+    const storno = await invoices.cancelInvoice(actor, original.id, heute);
     expect(storno).toMatchObject({ kind: "storno", status: "final", gross: -100_000, taxTreatment: "kleinunternehmer" });
   }, 60_000);
 });

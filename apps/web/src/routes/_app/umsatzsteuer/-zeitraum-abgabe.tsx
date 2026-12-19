@@ -169,13 +169,11 @@ export function AbgabeSpalte({
       title="An ELSTER übermitteln"
       ready={anmeldbar(data) && data.companyIssues.length === 0}
       busy={busy}
-      confirmTitle="Voranmeldung verbindlich senden?"
-      confirmFacts={[
-        { label: "Steuerart", value: "Umsatzsteuer-Voranmeldung" },
-        { label: "Zeitraum", value: periodLabel(data.period) },
-        zahllastFakt(shown.kz83),
-      ]}
-      confirmText="Die Voranmeldung geht an das Finanzamt und wird danach festgeschrieben."
+      bestaetigung={{
+        titel: "Voranmeldung verbindlich senden?",
+        text: "Die Voranmeldung geht an das Finanzamt und wird danach festgeschrieben.",
+        fakten: [{ label: "Steuerart", value: "Umsatzsteuer-Voranmeldung" }, { label: "Zeitraum", value: periodLabel(data.period) }, zahllastFakt(shown.kz83)],
+      }}
       footer="ERiC prüft die Daten vor dem Versand. Das Übertragungsprotokoll wird als PDF abgelegt. Die PIN wird nicht gespeichert."
       pruefen={check}
       onSubmit={onSubmit}

@@ -1,7 +1,7 @@
 import { euerErgebnis, type Cents, type EuerLineKey, type EuerResult } from "@haben/core";
 import { depreciationForEuer, offeneAfa, withdrawalsForEuer } from "../buchhaltung/index.ts";
 import type { Db, Tx } from "../../db/index.ts";
-import { euerAusJournal } from "./euer-journal.ts";
+import { euerAusJournal, type EuerJournal } from "./euer-journal.ts";
 
 /*
  * EÜR aus dem Journal (#542, #1116, docs/adr/journal-als-quelle.md, Entscheidung 3): die Zeilen aus euerAusJournal,
@@ -24,8 +24,12 @@ const AUSGABEN_IM_MONAT = (key: EuerLineKey) =>
   key.startsWith("pauschale:") ||
   ["personal", "kursverluste", "steuerNebenleistungen", "schuldzinsen", "schuldzinsenAnlage", "sonstigeAusgaben"].includes(key);
 
-export async function euerAusDemJournal(year: number, q: Db | Tx, { ohneManuelle = false } = {}): Promise<EuerResult> {
-  const { summe, monate, ausAnlagen } = await euerAusJournal(year, q, ohneManuelle);
+export async function euerAusDemJournal(
+  year: number,
+  q: Db | Tx,
+  { ohneManuelle = false, journal }: { ohneManuelle?: boolean; journal?: EuerJournal } = {},
+): Promise<EuerResult> {
+  const { summe, monate, ausAnlagen } = journal ?? (await euerAusJournal(year, q, ohneManuelle));
   // Noch nicht gebucht: AfA und Privatnutzung aus dem Anlagenverzeichnis und von gemieteten oder geleasten Fahrzeugen, an
   // Stelle dessen, was beide schon gebucht haben. Von Hand Gebuchtes und der Verkauf per Rechnung bleiben (#3085).
   const { anlagen, fahrzeuge } = await offeneAfa(year, q);

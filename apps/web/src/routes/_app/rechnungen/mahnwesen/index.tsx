@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../../lib/tab-titel.ts";
 import { DUNNING_LEVELS, daysOverdue, formatEuro, type DunningLevel } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { InvoiceTabs } from "../../../../components/InvoiceTabs.tsx";
@@ -9,7 +10,7 @@ import { NewTabLink } from "../../../../components/NewTabLink.tsx";
 
 export const Route = createFileRoute("/_app/rechnungen/mahnwesen/")({
   loader: () => getOverdue(),
-  head: () => ({ meta: [{ title: "Mahnwesen · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Mahnwesen") }] }),
   component: DunningPage,
 });
 

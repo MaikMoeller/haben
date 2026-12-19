@@ -24,6 +24,7 @@ import { externalImportArchive } from "./external-import-archive.ts";
 import { dunningFiles } from "./mahnungen-export.ts";
 import { VERSIONEN_HEADER, versionenFuerArchiv } from "./versionen.ts";
 import { vatReportFiles } from "./voranmeldungen-export.ts";
+import { kalenderjahr } from "@haben/core";
 
 /**
  * Jahresarchiv als ZIP: alle Rechnungen, Belege, Buchungen, Bankumsätze, Voranmeldungen,
@@ -60,8 +61,9 @@ export function exportFilename(year: number, now = new Date()): string {
   return `Haben-${year}-${today(now)}.zip`;
 }
 
-/** Jahre mit Daten, absteigend; das laufende und das vorige Jahr sind immer dabei. */
+/** Kalenderjahre mit Daten (jahr.ts), absteigend; das laufende und das vorige Jahr sind immer dabei. */
 export async function exportYears(now = new Date()): Promise<number[]> {
+  // Kalenderjahr: das Archiv ist nach Kalenderjahren geordnet (jahr.ts)
   const rows = await db.execute<{ y: number }>(sql`
     select extract(year from issue_date)::int as y from invoices where status = 'final'
     union select number_year::int from order_confirmations
@@ -78,7 +80,7 @@ export async function exportYears(now = new Date()): Promise<number[]> {
     union select extract(year from date)::int from legacy_feed_entries where date is not null
     union select year::int from legacy_vat_reports
     union select year::int from archive_files where year is not null`);
-  const current = Number(today(now).slice(0, 4));
+  const current = kalenderjahr(today(now));
   const years = new Set([current, current - 1, ...rows.map((r) => Number(r.y))]);
   return [...years].sort((a, b) => b - a);
 }
@@ -98,7 +100,7 @@ async function* yearFiles(year: number, now: Date): AsyncGenerator<ArchiveFile> 
   yield* orderConfirmationFiles(year, problems);
   yield* deliveryNoteFiles(year, problems);
   const documentPaths = yield* documentFiles(year, company, problems, invoiceNumbers);
-  yield* bookingFiles(year, company?.rechtsform === "gbr");
+  yield* bookingFiles(year, company?.rechtsform === "gbr", problems, today(now));
   const accounts = yield* bankFiles(year, invoiceNumbers, documentPaths, problems);
   yield* vatFiles(year, problems);
   // GbR: Gewinnanteile, Einlagen und Entnahmen je Gesellschafter für die Feststellung (#639), nach dem Vermerk der

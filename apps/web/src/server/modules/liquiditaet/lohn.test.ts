@@ -1,7 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
-import { ACTOR, ANGESTELLT, dkbCsv, firma, GGF, MINIJOB } from "./test-liquiditaet.ts";
+import { ACTOR, AUSHILFE, dkbCsv, firma, GGF, MINIJOB } from "./test-liquiditaet.ts";
 
 /*
  * Lohnauszahlung in der Liquiditätsvorschau (#1381) gegen Postgres: Abrechnungen, Läufe und Saldo der Lohnverbindlichkeit
@@ -45,7 +45,7 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Lohn (Postgres)", () =>
   async function monat(month: number, zahltag: string) {
     await lohn.abrechnen(ACTOR, { year: 2026, month, zahltag });
     for (const p of await sql<{ id: string }[]>`select id from payslips where year = 2026 and month = ${month} and locked_at is null`) {
-      await lohn.festschreiben(ACTOR, { id: p.id, gegengeprueft: true }, zahltag < HEUTE ? zahltag : HEUTE);
+      await lohn.festschreiben(ACTOR, { id: p.id }, zahltag < HEUTE ? zahltag : HEUTE);
     }
   }
 
@@ -65,7 +65,7 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Lohn (Postgres)", () =>
   it("GmbH, SKR04: gebuchte Monate mit dem offenen Teil aus 3720, Zahlung im Bankabgleich, Storno, Jahreswechsel fortgeschrieben", async () => {
     await neu("gmbh", "SKR04", "soll");
     await lohn.saveEmployee(ACTOR, null, GGF);
-    await lohn.saveEmployee(ACTOR, null, ANGESTELLT);
+    await lohn.saveEmployee(ACTOR, null, AUSHILFE);
     await monat(10, "2026-10-30");
     await monat(11, "2026-11-30");
     const ggf = await auszahlung("Muster", 11);

@@ -1,5 +1,5 @@
 import { type FintsClient, type FintsKonto, type FintsZugang, fintsClient, fintsKonten, fintsSynchronisieren, fintsTanVerfahren } from "@haben/import";
-import { and, desc, eq, inArray, isNotNull, isNull, min } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, min, or } from "drizzle-orm";
 import { z } from "zod";
 import { accountForIban, normalizeIban } from "./accounts.ts";
 import { BankError } from "./bank-error.ts";
@@ -116,14 +116,14 @@ const derselbeZugang = (v: Verbindung) => and(eq(schema.fintsConnections.bankCod
 
 /**
  * Vorgewählt sind alle Konten; verbindet die Person einen Zugang neu („Zugang ändern“), die, die er bisher abruft. Ein
- * Konto, das unter Bank als „Gehört nicht zu dieser Firma“ ausgeschlossen ist (#462), nie.
+ * Konto, das unter Bank als „Gehört nicht zu dieser Firma“ ausgeschlossen ist (#462), und ein stillgelegtes (#2899) nie.
  */
 async function vorwahl(v: Verbindung, ibans: string[]): Promise<Set<string>> {
   const [bisher] = await db.select({ accounts: schema.fintsConnections.accounts }).from(schema.fintsConnections).where(derselbeZugang(v));
   const ausgeschlossen = await db
     .select({ iban: schema.bankAccounts.iban })
     .from(schema.bankAccounts)
-    .where(and(inArray(schema.bankAccounts.iban, ibans), isNotNull(schema.bankAccounts.excludedAt)));
+    .where(and(inArray(schema.bankAccounts.iban, ibans), or(isNotNull(schema.bankAccounts.excludedAt), isNotNull(schema.bankAccounts.closedOn))));
   const nein = new Set(ausgeschlossen.map((a) => a.iban));
   return new Set(ibans.filter((iban) => (bisher ? bisher.accounts.some((a) => a.iban === iban) : true) && !nein.has(iban)));
 }
@@ -217,7 +217,7 @@ async function speichern(v: Verbindung, { fremdwaehrung, ohneIban }: ReturnType<
         : await tx
             .select({ name: schema.bankAccounts.name })
             .from(schema.bankAccounts)
-            .where(and(inArray(schema.bankAccounts.id, weg), isNull(schema.bankAccounts.excludedAt)));
+            .where(and(inArray(schema.bankAccounts.id, weg), isNull(schema.bankAccounts.excludedAt), isNull(schema.bankAccounts.closedOn)));
     // Nimmt die Konten auch der eigenen Verbindung; sie bekommt sie gleich mit dem Abrufstand aus accounts zurück
     const beenden = await kontenUebernehmen(tx, new Set(accounts.map((a) => a.bankAccountId)));
     const werte = {
@@ -252,6 +252,9 @@ async function speichern(v: Verbindung, { fremdwaehrung, ohneIban }: ReturnType<
     accounts,
     einleitung: `${bankName} verbunden`,
     hinweise: hinweiseZuKonten(neu, abgewaehlt, ohneIban, fremdwaehrung),
+    ausloeser: "hand",
+    gestartetAm: new Date(),
+    bezug: [],
   });
 }
 

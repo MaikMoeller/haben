@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { createFileRoute } from "@tanstack/react-router";
 import { ContactForm } from "../../../components/ContactForm.tsx";
 import { getBankverbindungAuswahl } from "../../../server/functions/bankverbindungen.ts";
@@ -8,7 +9,7 @@ export const Route = createFileRoute("/_app/kontakte/neu")({
     const [numbering, bankverbindungen] = await Promise.all([getCustomerNumbering(), getBankverbindungAuswahl()]);
     return { ...numbering, bankverbindungen };
   },
-  head: () => ({ meta: [{ title: "Neuer Kontakt · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Neuer Kontakt") }] }),
   component: NewContactPage,
 });
 

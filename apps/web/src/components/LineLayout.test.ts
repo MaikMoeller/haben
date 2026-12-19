@@ -16,4 +16,6 @@ it("bietet Duplizieren im Menü nur unter der Positionsgrenze an", () => {
   const dupliziere = () => {};
   expect(duplizierenAktionen(199, dupliziere)).toEqual([{ key: "duplizieren", label: "Duplizieren", onSelect: dupliziere }]);
   expect(duplizierenAktionen(200, dupliziere)).toEqual([]);
+  expect(duplizierenAktionen(200, dupliziere, 500)).toEqual([{ key: "duplizieren", label: "Duplizieren", onSelect: dupliziere }]);
+  expect(duplizierenAktionen(500, dupliziere, 500)).toEqual([]);
 });

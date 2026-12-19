@@ -72,6 +72,19 @@ describe("PayPal", () => {
     ]);
   });
 
+  it("übernimmt die ausstehende Allgemeine Abbuchung zur Erstattung (#2509)", () => {
+    const erstattung = [
+      `"Datum","Uhrzeit","Zeitzone","Name","Typ","Status","Währung","Brutto","Gebühr","Netto","Transaktionscode","Zugehöriger Transaktionscode","Guthaben","Auswirkung auf Guthaben"`,
+      `"12.02.2026","09:14:02","MEZ","Beispiel Versand GmbH","Rückzahlung","Abgeschlossen","EUR","10,99","0,00","10,99","6AA00000AA0000006","5BB00000BB0000005","0,00","Haben"`,
+      `"12.02.2026","09:14:02","MEZ","","Allgemeine Abbuchung","Ausstehend","EUR","-10,99","0,00","-10,99","7CC00000CC0000007","5BB00000BB0000005","0,00","Soll"`,
+    ].join("\n");
+    const statement = parseStatement(bytes(erstattung), "paypal.csv");
+    expect(brief(statement)).toEqual([
+      ["2026-02-12", 1099, "Beispiel Versand GmbH", "Rückzahlung · 6AA00000AA0000006"],
+      ["2026-02-12", -1099, "", "Allgemeine Abbuchung · 7CC00000CC0000007"],
+    ]);
+  });
+
   it("stornierte oder abgelehnte Bankgutschrift bleibt übersprungen, auch mit Wirkung „Haben“ (#2025)", () => {
     const declined = [
       `"Datum","Uhrzeit","Zeitzone","Name","Typ","Status","Währung","Brutto","Gebühr","Netto","Transaktionscode","Auswirkung auf Guthaben"`,

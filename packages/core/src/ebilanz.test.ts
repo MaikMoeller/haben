@@ -90,6 +90,10 @@ describe("ebilanzPosition", () => {
     // Geparkte Umsatzsteuer nach § 13b (#2181, „Umsatzsteuer in Folgeperiode fällig“): Verbindlichkeit aus Umsatzsteuer
     ["SKR03", "1725", -1_900, "bs.eqLiab.liab.other.theroffTax.vat"],
     ["SKR04", "3865", -1_900, "bs.eqLiab.liab.other.theroffTax.vat"],
+    // Erlöse zu 0 % nach § 12 Abs. 3 UStG (#3407): eigene Position der Taxonomie, die Erlöse ohne Kennzahl bleiben „unknownVAT“
+    ["SKR03", "8290", -1_000, "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.0VATrateUStG12_3"],
+    ["SKR04", "4290", -1_000, "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.0VATrateUStG12_3"],
+    ["SKR03", "8200", -1_000, "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.unknownVAT"],
     // Bauleistung, für die der Kunde die Steuer schuldet (#1934): eigene Position der Taxonomie
     ["SKR03", "8337", -1_000, "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.UStG13b"],
     ["SKR04", "4337", -1_000, "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.UStG13b"],

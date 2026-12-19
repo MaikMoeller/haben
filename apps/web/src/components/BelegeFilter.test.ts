@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { belegZaehler, leerSatz } from "./BelegeFilter.tsx";
+import { belegZaehler, filterName, leerSatz } from "./BelegeFilter.tsx";
 
 describe("leerSatz", () => {
   it("nennt mit Filter den Stand des Filters", () => {
@@ -9,6 +9,16 @@ describe("leerSatz", () => {
 
   it("sagt unter „Kein Beleg“ nichts über die Auslesung, die ohne KI nicht stattfindet (#2353)", () => {
     expect(leerSatz("kein-beleg", true)).toBe("Kein Dokument ist als „Kein Beleg?“ markiert.");
+  });
+
+  it("nennt die leeren Sätze der Vorlagegrundlagen-Filter (#3298)", () => {
+    expect(leerSatz("in-vorlage", true)).toContain("Vorlage");
+    expect(leerSatz("abgelegt", true)).toContain("abgelegt");
+  });
+
+  it("nennt den Filter aus dem BWA-Link mit Namen und leerem Satz (#3400)", () => {
+    expect(filterName("unvollstaendig")).toBe("Offen im Zeitraum");
+    expect(leerSatz("unvollstaendig", true)).toBe("Kein offener Beleg in diesem Zeitraum.");
   });
 
   it("lässt Nutzer ohne Hochladen nur den kurzen Satz sehen", () => {

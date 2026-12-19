@@ -132,7 +132,7 @@ const common = {
     .strictObject({ regular: text("Familie für normalen Text"), medium: text("Familie für mittelfett"), semibold: text("Familie für halbfett") })
     .describe("Gewählte Schrift; Familien, wie Typst sie nennt"),
   logo: text("Dateiname des Logos neben der Vorlage, z. B. logo.png; fehlt ohne Logo").optional(),
-  background: text("Dateiname des Briefpapiers neben der Vorlage; fehlt ohne Briefpapier").optional(),
+  background: text("PNG/JPEG-Dateiname neben der Vorlage; PDF-Briefpapier wird nach Typst unterlegt").optional(),
   draft: text("Vermerk über jeder Seite, wenn es ein Entwurf ist, z. B. „ENTWURF“; fehlt sonst").optional(),
   qrPlaceholder: text("Entwurf: Text im Platzhalter an der Stelle des GiroCodes; null ohne GiroCode").nullable().optional(),
 };
@@ -260,7 +260,7 @@ export const belegDatenSchema = z
 export const mahnungDatenSchema = z
   .strictObject({
     ...common,
-    salutation: text("Anrede"),
+    salutation: text("„Sehr geehrte Damen und Herren,“, wenn die Zeile darunter ohne Leerraum mit Text beginnt; sonst leer, jede Anrede steht dann in intro"),
     intro: text("Einleitung ohne Auszeichnungszeichen"),
     introFormatted: runs.describe("Einleitung mit Auszeichnungen"),
     introBlocks: blocks.describe("Einleitung in Absätzen und Listen"),

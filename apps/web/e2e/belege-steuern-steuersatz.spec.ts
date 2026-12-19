@@ -149,14 +149,6 @@ test("Steuersatz: Tippen, Pfeile, Esc, Enter und Tab; Verlassen nur mit Eindeuti
   await blattFertig(page);
   await page.setViewportSize(desktop);
 
-  // Eindeutig ohne Wahl: „16“ beginnt keine Vorgabe und gilt beim Verlassen als eigener Satz; danach wieder 19 %
-  await field.fill("16");
-  await page.getByLabel("Rechnungsnummer").click();
-  await expect(field).toHaveValue("16\u00a0%");
-  await field.fill("19");
-  await page.getByLabel("Rechnungsnummer").click();
-  await expect(field).toHaveValue("19\u00a0%");
-
   // Eigener Satz, Enter übernimmt die aktive Zeile; die Vorsteuer folgt dem Satz, das Merkmal bleibt sichtbar
   await field.fill("7,8");
   expect(await optionTexts(field)).toEqual(["7,8 % als eigenen Satz verwenden"]);

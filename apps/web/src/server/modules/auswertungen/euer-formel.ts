@@ -1,4 +1,15 @@
-import { ACCOUNTS, ASSET_ACCOUNTS, datevFormelKonto, istEuerEinnahme, zahlungsStand, type Cents, type EuerLineKey, type Kontenrahmen } from "@haben/core";
+import {
+  ACCOUNTS,
+  ASSET_ACCOUNTS,
+  datevFormelKonto,
+  istEuerEinnahme,
+  zahlungsStand,
+  type Cents,
+  type EuerLineKey,
+  type Kontenrahmen,
+  kalenderjahrZeitraum,
+  kalenderjahr,
+} from "@haben/core";
 import { and, eq, gte, inArray, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { imEuerJahr } from "./euer-jahreswechsel.ts";
@@ -85,7 +96,7 @@ function offenerAnteil(
       // Was eine Zahlung nicht als Ausgabe oder Vorsteuer wirkt, ist der private Teil bzw. der nicht wirkende Rest; eine
       // Einnahme (§ 13b: privater Teil der Steuer in Zeile 17) mindert die Wirkung
       bezahlt = zahlungen.reduce((s, { betrag, id }) => {
-        const wirkung = belegTeilzahlung(Number(stichtag.slice(0, 4)), p.beleg!, -betrag, undefined, id);
+        const wirkung = belegTeilzahlung(kalenderjahr(stichtag), p.beleg!, -betrag, undefined, id);
         const ausgabe =
           (Object.entries(wirkung.zeilen) as [EuerLineKey, Cents | undefined][]).reduce((x, [key, v]) => x + (istEuerEinnahme(key) ? -(v ?? 0) : (v ?? 0)), 0) +
           wirkung.bewirtungNichtAbziehbar +
@@ -109,6 +120,17 @@ async function daten(q: Db | Tx, ids: string[]): Promise<Map<string, string>> {
   return new Map((await q.select({ id: e.id, date: e.date }).from(e).where(inArray(e.id, ids))).map((r) => [r.id, r.date]));
 }
 
+/** Belege der Kategorie Anlage unter den genannten */
+async function anlageBelege(q: Db | Tx, belegIds: string[]): Promise<Set<string>> {
+  if (belegIds.length === 0) return new Set();
+  const d = schema.documents;
+  const rows = await q
+    .select({ id: d.id })
+    .from(d)
+    .where(and(inArray(d.id, belegIds), sql`${belegKategorieSql(d.id, d.category)} = 'anlage'`));
+  return new Set(rows.map((r) => r.id));
+}
+
 /**
  * Gewinn eines Jahres nach der DATEV-Formel, ohne die nicht abziehbaren Beträge (`nichtAbziehbar`: der nicht abziehbare
  * Teil der Bewirtung und die Gewerbesteuer samt Nebenleistungen, die auf Erfolgskonten stehen, den Gewinn der EÜR aber
@@ -116,26 +138,20 @@ async function daten(q: Db | Tx, ids: string[]): Promise<Map<string, string>> {
  */
 export async function gewinnNachDatevFormel(year: number, nichtAbziehbar: Cents, q: Db | Tx = db): Promise<Cents> {
   const e = schema.journalEntries;
-  const ende = `${year}-12-31`;
-  const vorjahr = `${year - 1}-12-31`;
+  const ende = kalenderjahrZeitraum(year).bis;
+  const vorjahr = kalenderjahrZeitraum(year - 1).bis;
   // Wie die EÜR: Vorauszahlung für Dezember bzw. das vierte Quartal vom 1. bis 10. Januar im Vorjahr (euer-jahreswechsel.ts)
-  const jahr = await imEuerJahr(year, await buchungen(q, ohneEroeffnung(and(gte(e.date, `${year}-01-01`), lt(e.date, `${year + 1}-01-01`)))), q);
+  const jahr = await imEuerJahr(
+    year,
+    await buchungen(q, ohneEroeffnung(and(gte(e.date, kalenderjahrZeitraum(year).von), lt(e.date, kalenderjahrZeitraum(year + 1).von)))),
+    q,
+  );
   // Rechnungen und Belege auf Ziel, auch mit späterem Datum: eine Zahlung kann vor dem Belegdatum liegen (Vorkasse)
   const aufZiel = (await buchungen(q, ohneEroeffnung(inArray(e.sourceType, ["invoice", "document"])))).filter((b) =>
     b.zeilen.some((z) => offenerPosten(b.kontenrahmen, z)),
   );
   // Belege der Kategorie Anlage: das GWG-Konto ist dort Anlagevermögen
-  const belegIds = [...new Set([...jahr, ...aufZiel].filter((b) => b.sourceType === "document").map((b) => b.sourceId))];
-  const anlagen = new Set(
-    belegIds.length === 0
-      ? []
-      : (
-          await q
-            .select({ id: schema.documents.id })
-            .from(schema.documents)
-            .where(and(inArray(schema.documents.id, belegIds), sql`${belegKategorieSql(schema.documents.id, schema.documents.category)} = 'anlage'`))
-        ).map((r) => r.id),
-  );
+  const anlagen = await anlageBelege(q, [...new Set([...jahr, ...aufZiel].filter((b) => b.sourceType === "document").map((b) => b.sourceId))]);
   let formel = 0;
   for (const b of jahr) for (const z of ohneVorgetrageneUst(b)) if (zaehlt(b, z.account, anlagen)) formel -= z.debit - z.credit;
 
@@ -173,7 +189,7 @@ export async function gewinnNachDatevFormel(year: number, nichtAbziehbar: Cents,
     for (const r of rows) quelle.set(r.id, r.invoiceId ? `invoice|${r.invoiceId}` : `document|${r.documentId}`);
   }
   if (quelle.size > 0) {
-    for (const b of await buchungen(q, ohneEroeffnung(and(lt(e.date, `${year + 1}-01-01`), inArray(e.sourceId, [...quelle.keys()]))))) {
+    for (const b of await buchungen(q, ohneEroeffnung(and(lt(e.date, kalenderjahrZeitraum(year + 1).von), inArray(e.sourceId, [...quelle.keys()]))))) {
       if (b.sourceType === "invoice" || b.sourceType === "document") continue;
       // Wie computeEuer: ausgeglichen ist der Soll-Saldo der Verbindlichkeiten- bzw. Forderungszeilen, negativ
       ausgleich(quelle.get(b.sourceId)!, {
@@ -185,7 +201,10 @@ export async function gewinnNachDatevFormel(year: number, nichtAbziehbar: Cents,
   }
   // Getrennt gebuchte Zahlung eines bar oder privat bezahlten Belegs (#2147): Quelle ist der Beleg selbst
   if (belege.length > 0) {
-    for (const b of await buchungen(q, ohneEroeffnung(and(lt(e.date, `${year + 1}-01-01`), eq(e.sourceType, "belegzahlung"), inArray(e.sourceId, belege)))))
+    for (const b of await buchungen(
+      q,
+      ohneEroeffnung(and(lt(e.date, kalenderjahrZeitraum(year + 1).von), eq(e.sourceType, "belegzahlung"), inArray(e.sourceId, belege))),
+    ))
       ausgleich(`document|${b.sourceId}`, {
         id: b.id,
         datum: b.date,

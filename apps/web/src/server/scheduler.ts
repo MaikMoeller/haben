@@ -8,12 +8,14 @@ import { env } from "./env.ts";
 import { withLogComponent } from "./log-kontext.ts";
 import { type Job, recordJobRun } from "./metriken.ts";
 import { abgelaufeneUploadsEntfernen } from "./teil-upload.ts";
-import { applyPublishedRates, runDueDauerbelege, runDueInboxFetch, runDueTextebene } from "./modules/belege/index.ts";
+import { applyPublishedRates, runDueDauerbelege, runDueInboxFetch } from "./modules/belege/index.ts";
+import { runDueTextebene } from "./modules/textebene/index.ts";
 import { runDueExchangeRates } from "./modules/stammdaten/index.ts";
 import { runDueFristenMails, runDuePostfachFetch } from "./modules/finanzamt/index.ts";
 import { runDueAmazonAbruf } from "./modules/amazon/index.ts";
 import { mindestbestandHinweis } from "./modules/liquiditaet/index.ts";
-import { applyPublishedRatesToDrafts, runDueBaseRate, runDueRecurring } from "./modules/rechnungen/index.ts";
+import { applyPublishedRatesToDrafts, bezahltMelden, runDueBaseRate, runDueRecurring } from "./modules/rechnungen/index.ts";
+import { aufraeumen, zustellerStarten } from "./modules/webhooks/index.ts";
 import { runDueEtsySyncs } from "./modules/etsy/index.ts";
 import { runDueStoreSyncs } from "./modules/stores/index.ts";
 import { runDueFreigaben, runDueUstIdPruefung } from "./modules/umsatzsteuer/index.ts";
@@ -243,8 +245,8 @@ const JOBS: ScheduledJob[] = [
     run: async () => {
       const result = await runDueTextebene();
       if (result.ausgelesen > 0) console.log(`Textebene der PDFs: ${result.ausgelesen} PDFs für die Suche ausgelesen`);
-      if (result.ohneWerkzeug) console.warn("Textebene der PDFs: pdftotext fehlt (poppler-utils), nichts ausgelesen");
-      return !result.ohneWerkzeug;
+      if (result.lesefehler) console.warn("Textebene der PDFs: Lesefehler, der nächste Lauf versucht es erneut");
+      return !result.lesefehler;
     },
   },
   {
@@ -253,6 +255,15 @@ const JOBS: ScheduledJob[] = [
     run: async () => {
       const entfernt = await abgelaufeneUploadsEntfernen();
       if (entfernt > 0) console.log(`Abgebrochene Uploads: ${entfernt} entfernt`);
+      return true;
+    },
+  },
+  {
+    task: "webhook_cleanup",
+    label: "Protokoll der Webhooks",
+    run: async () => {
+      const geloescht = await aufraeumen();
+      if (geloescht > 0) console.log(`Protokoll der Webhooks: ${geloescht} alte Zustellungen gelöscht`);
       return true;
     },
   },
@@ -336,4 +347,6 @@ export function startScheduler(): void {
   state.__habenScheduler = true;
   setTimeout(() => void runScheduledJobs(), 30_000).unref();
   setInterval(() => void runScheduledJobs(), HOUR).unref();
+  // Webhooks in eigenem Takt (15 Sekunden), damit ein langsamer Empfänger die Buchhaltungsjobs nicht aufhält
+  zustellerStarten(bezahltMelden);
 }

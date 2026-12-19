@@ -1,4 +1,4 @@
-import { DELIVERY_NOTE_FOOTER_MAX, deliveryRemainder, inMillis, LINE_DETAIL_MAX, LINE_QUANTITY_MAX } from "@haben/core";
+import { DELIVERY_NOTE_FOOTER_MAX, type Delivery, deliveryRemainder, inMillis, LINE_DETAIL_MAX, LINE_QUANTITY_MAX } from "@haben/core";
 import { buildDeliveryNotePdf } from "@haben/dokumente";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -9,6 +9,7 @@ import { activeDeliveryNote, changeableNote } from "./delivery-note-changes.ts";
 import { DeliveryNoteError, DeliveryNoteLockedError } from "./delivery-note-error.ts";
 import { deliveryNoteNumber } from "./delivery-note-number.ts";
 import { date, type FreeDeliveryNoteDraftInput, freeDeliveryNoteDraftSchema, freeDraftContent, freeLines } from "./delivery-notes-free.ts";
+import { deliveryVersions } from "./predecessors.ts";
 import type { ExternalReference } from "./external-reference.ts";
 import { deliveryNoteContent } from "./order-documents.ts";
 import { assertDraftVersion, draftVersion } from "./draft-version.ts";
@@ -65,6 +66,16 @@ export async function deliveredByConfirmation(q: Db | Tx, confirmationIds: strin
        and ${activeDeliveryNote("n")}
      group by 1, 2`);
   return new Map(rows.map((r) => [`${r.confirmation}:${r.position}`, Number(r.delivered)]));
+}
+
+/** Lieferdatum, Menge und Zeitpunkt des Festschreibens je Position der Lieferscheine, die für die Bestätigung zählen (wie `deliveredByConfirmation`) */
+export async function deliveriesOfConfirmation(q: Db | Tx, confirmationId: string): Promise<Delivery[]> {
+  const rows = await q.execute<{ position: number; quantity: string; versions: Delivery["versions"] }>(sql`
+    select (l ->> 'position')::int as position, (l ->> 'quantity')::bigint as quantity,
+           ${deliveryVersions(sql`n.id`, sql`(l -> 'position')`)} as versions
+      from ${finals} n, jsonb_array_elements(n.document -> 'lines') l
+     where n.order_confirmation_id = ${confirmationId} and ${activeDeliveryNote("n")}`);
+  return rows.map((r) => ({ ...r, quantity: Number(r.quantity) }));
 }
 
 /** Bestätigung mit ihren Positionen und der schon gelieferten Menge je Position */

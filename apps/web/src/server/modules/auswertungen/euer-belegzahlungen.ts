@@ -5,7 +5,48 @@ import { abrechnungPrivatteil, auswertungsKontierung, positionenJeBeleg } from "
 import { loadOwnAccountNumbers } from "../eigene-konten/index.ts";
 import { documentsMitEntnahme } from "../umsatzsteuer/index.ts";
 import { documentTotalsById } from "./euer-belege.ts";
-import { buchungenJe, offenerPosten, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
+import { bloecke, buchungenJe, offenerPosten, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
+
+export interface BelegZahlungsEreignis {
+  id: string;
+  date: string;
+  paid: number;
+  reversesId: string | null;
+  sourceType: "allocation" | "verrechnung" | "ausbuchung";
+}
+
+/** Ausgleiche je Beleg in der Reihenfolge der EÜR, einschließlich Zahlungen früherer Jahre. */
+export async function belegZahlungsHistorie(q: Db | Tx, ids: string[]): Promise<Map<string, BelegZahlungsEreignis[]>> {
+  const result = new Map<string, BelegZahlungsEreignis[]>();
+  for (const block of bloecke([...new Set(ids)])) {
+    const rows = await q.execute<{
+      id: string;
+      document_id: string;
+      datum: string;
+      paid: number | string;
+      reverses_id: string | null;
+      quelle: BelegZahlungsEreignis["sourceType"];
+    }>(sql`
+      select id, document_id, datum::text as datum, paid, reverses_id, quelle from (
+        select a.id, a.document_id, -a.amount as paid, a.reverses_id,
+          coalesce(a.date, b.booking_date) as datum, a.created_at, 'allocation' as quelle
+          from allocations a join bank_transactions b on b.id = a.transaction_id
+         where ${inArray(sql`a.document_id`, block)} and a.kind = 'document'
+        union all
+        select id, document_id, -amount, reverses_id, date, created_at, 'verrechnung' from document_settlements
+         where ${inArray(schema.documentSettlements.documentId, block)}
+        union all
+        select id, document_id, -amount, reverses_id, date, created_at, 'ausbuchung' from write_offs
+         where ${inArray(schema.writeOffs.documentId, block)} and kind = 'kursdifferenz'
+      ) zahlungen order by zahlungen.datum, created_at, id`);
+    for (const row of rows) {
+      const events = result.get(row.document_id) ?? [];
+      events.push({ id: row.id, date: row.datum, paid: Number(row.paid), reversesId: row.reverses_id, sourceType: row.quelle });
+      result.set(row.document_id, events);
+    }
+  }
+  return result;
+}
 
 /**
  * Teilabzüge und Belege mit Entnahmezeile über alle bisherigen Zahlungen fortschreiben, auch über den Jahreswechsel. Gelesen werden ausschließlich
@@ -14,7 +55,11 @@ import { buchungenJe, offenerPosten, zwischenkontoAlsVorsteuer } from "./euer-jo
  * Belege mit Entnahmezeile lesen ihren Zahlungsanteil direkt aus den gebuchten Journalzeilen (#2041), Belege ohne sie
  * rechnen unverändert über `documentEuerEffects` (Akzeptanzkriterium 3).
  */
-export async function belegZahlungsWirkungen(q: Db | Tx, ids: string[]): Promise<Map<string, DocumentEuerEffect>> {
+export async function belegZahlungsWirkungen(
+  q: Db | Tx,
+  ids: string[],
+  zahlungsHistorie?: ReadonlyMap<string, readonly BelegZahlungsEreignis[]>,
+): Promise<Map<string, DocumentEuerEffect>> {
   const result = new Map<string, DocumentEuerEffect>();
   if (ids.length === 0) return result;
   const { totals, selbstGeschuldet } = await documentTotalsById(ids, q);
@@ -46,21 +91,7 @@ export async function belegZahlungsWirkungen(q: Db | Tx, ids: string[]): Promise
     "document",
     partial.filter((id) => mitEntnahme.has(id)),
   );
-  // Wie das bestehende Journalmodell (#864): Gegenzeilen wirken an a.date, sonst gilt der Bankbuchungstag.
-  // § 11 Abs. 2 EStG betrifft das Abflussjahr; spätere Aufhebungen dürfen frühere Zahlungsanteile nicht neu runden.
-  // Quelle: https://www.gesetze-im-internet.de/estg/__11.html
-  const history = await q.execute<{ id: string; document_id: string; paid: number; reverses_id: string | null }>(sql`
-    select id, document_id, paid, reverses_id from (
-      select a.id, a.document_id, -a.amount as paid, a.reverses_id, coalesce(a.date, b.booking_date) as datum, a.created_at
-        from allocations a join bank_transactions b on b.id = a.transaction_id
-       where ${inArray(sql`a.document_id`, partial)} and a.kind = 'document'
-      union all
-      select id, document_id, -amount, reverses_id, date, created_at from document_settlements
-       where ${inArray(schema.documentSettlements.documentId, partial)}
-      union all
-      select id, document_id, -amount, reverses_id, date, created_at from write_offs
-       where ${inArray(schema.writeOffs.documentId, partial)} and kind = 'kursdifferenz'
-    ) zahlungen order by datum, created_at, id`);
+  const history = zahlungsHistorie ?? (await belegZahlungsHistorie(q, partial));
   for (const doc of docs) {
     // § 13b: die Zeilen behalten ihre Steuer; die EÜR rechnet mit selbstGeschuldet nur netto (euer-beleg.ts, #1975)
     const positionenDesBelegs = positionen.get(doc.id) ?? [];
@@ -79,8 +110,7 @@ export async function belegZahlungsWirkungen(q: Db | Tx, ids: string[]): Promise
       ...(privat && !privat.verschieden && privat.privatteil.length > 0 ? { entnahme: privat.privatteil } : {}),
       ...(selbstGeschuldet.has(doc.id) ? { selbstGeschuldet: selbstGeschuldet.get(doc.id)! } : {}),
     };
-    // `paid` ist bigint und kommt als Text; die EÜR rechnet mit Zahlen
-    const events = [...history].filter((h) => h.document_id === doc.id).map((h) => ({ id: h.id, paid: Number(h.paid), reversesId: h.reverses_id }));
+    const events = history.get(doc.id) ?? [];
     const nebenbuch = documentEuerEffects(payment, events);
     if (!mitEntnahme.has(doc.id)) {
       for (const [id, effect] of nebenbuch) result.set(id, effect);

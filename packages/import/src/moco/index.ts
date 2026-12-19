@@ -13,5 +13,16 @@ export {
   type MocoMappedVoucher,
   splitMocoAddress,
 } from "./map.ts";
-export type { MocoActivity, MocoCompany, MocoFile, MocoInvoice, MocoInvoicePayment, MocoOffer, MocoPerson, MocoProject } from "./types.ts";
+export type {
+  MocoActivity,
+  MocoCompany,
+  MocoFile,
+  MocoInvoice,
+  MocoInvoicePayment,
+  MocoOffer,
+  MocoPerson,
+  MocoProject,
+  MocoRecurringExpense,
+} from "./types.ts";
+export { isMocoRecurringEnded, mapMocoRecurring, type MocoRecurringGroup, type MocoRecurringLine, type MocoRecurringTemplate } from "./vorlagen.ts";
 export { isMocoActivityBilled, mapMocoActivity } from "./zeiten.ts";

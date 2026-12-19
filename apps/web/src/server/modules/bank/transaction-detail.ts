@@ -13,7 +13,7 @@ import { sammelrechnungVorschlag } from "./sammelrechnung.ts";
 import { privatStand } from "./privat-kennzeichnung.ts";
 import { ownAccounts } from "./accounts.ts";
 import { learnedDirectSuggestions } from "./learned-suggestions.ts";
-import { payoutCandidates, transferCounterpart, type TransferCounterpart } from "./transfers.ts";
+import { freieGegenbuchungen, payoutCandidates, transferCounterpart, type TransferCounterpart } from "./transfers.ts";
 import { duplicateReviewsForTransaction } from "./duplicate-review.ts";
 import { transactionAllocations } from "./transaction-allocations.ts";
 import { reassignmentSources } from "./allocation-reassignment.ts";
@@ -86,6 +86,8 @@ export async function transactionDetail(id: string) {
     }
   }
   if (direct?.requiresCounterpart && !counterpart) direct = null;
+  // Ohne Vorschlag wählt die Person die Gegenbuchung auf einem anderen eigenen Konto selbst, etwa bei „Anderer Zahlungsdienstleister“ (#2094)
+  const freieGegenbuchung = automatic && !counterpart && tx.open === tx.amount ? await freieGegenbuchungen(tx.id) : [];
   // Lohnsteuer: Lastschrift des Finanzamts über den Gesamtbetrag einer übermittelten Lohnsteuer-Anmeldung
   if (automatic && !direct && tx.open === tx.amount) direct = suggestLohnsteuer(tx, await lstaZahlbetraege());
   // Sonst aus früheren Buchungen derselben Gegenpartei (Gebühren, Privat …), schwächer als die Regeln der Kontozwecke
@@ -114,5 +116,6 @@ export async function transactionDetail(id: string) {
     splitCandidates: items,
     dauerbelege,
     direct: direct ? { ...direct, counterpart } : null,
+    freieGegenbuchungen: freieGegenbuchung,
   };
 }

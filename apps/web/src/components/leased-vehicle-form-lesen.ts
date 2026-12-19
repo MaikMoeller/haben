@@ -6,7 +6,7 @@ import {
   parseEuro,
   type PrivateUseRate,
   privateUseMonth,
-  suggestedPrivateUseRate,
+  privateUseRateForAsset,
   leasedVehicleDateIssues,
 } from "@haben/core";
 
@@ -58,7 +58,11 @@ export function leasedVehicleState(initial: LeasedVehicleValues | null): LeasedV
 export function readLeasedVehicle(v: LeasedVehicleState) {
   const listPrice = parseEuro(v.listPrice);
   // Satz nach Antrieb, Listenpreis und Beginn des Leasings (BMF 05.11.2021, Rdnr. 21), bis er von Hand gewählt wurde
-  const suggestion = suggestedPrivateUseRate(v.drive, listPrice ?? 0, v.leaseStart);
+  const { suggestion } = privateUseRateForAsset(v.drive, listPrice ?? 0, {
+    acquisitionDate: v.leaseStart,
+    openingDate: v.openingDate,
+    disposalDate: v.leaseEnd,
+  });
   const rate = v.rateTouched ? v.rate : suggestion;
   const use: CarPrivateUse | null = listPrice !== null && listPrice > 0 ? { listPrice, drive: v.drive, rate, vat: v.vat } : null;
   const errors: Record<LeasedVehicleErrorKey, string | null> = {

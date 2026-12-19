@@ -1,4 +1,4 @@
-import { bwaZeitraum, form43Zeile, type Kontenrahmen } from "@haben/core";
+import { WIRTSCHAFTSJAHR_KALENDERJAHR, bwaZeitraum, form43Zeile, type Kontenrahmen } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -53,14 +53,17 @@ describe.skipIf(!testDatabaseUrl)("Review #2043: BWA-Drilldown einer Pauschale a
         const [zeile] = await sql<{ account: string }[]>`select account from journal_lines where entry_id = ${pauschale.journalEntryId} and debit > 0`;
         expect(zeile!.account).toBe(konto);
 
-        const gruppen = await bwa.bwaZeileDetails(bwaZeitraum("jahr", jahr), form43Zeile(kontenrahmen, "pauschale:homeoffice"));
+        const gruppen = await bwa.bwaZeileDetails(
+          bwaZeitraum("jahr", jahr, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR),
+          form43Zeile(kontenrahmen, "pauschale:homeoffice"),
+        );
         const gruppe = gruppen.find((g) => g.euerZeile === "pauschale:homeoffice");
         expect(gruppe?.betrag).toBe(6_000);
         // Die Zeile selbst verlinkt das Konto ihrer Buchung
         expect(gruppe!.vorgaenge.map((v) => v.konto)).toEqual([konto]);
         // Die Seite verlinkt von der Überschrift der Gruppe ins Kontenblatt von `konto` im Jahr (auswertungen_.bwa.tsx,
         // ZeileDetails): Dort muss die Buchung stehen
-        const blatt = await buchhaltung.kontenblatt(gruppe!.konto!, buchhaltung.ledgerRange(jahr));
+        const blatt = await buchhaltung.kontenblatt(gruppe!.konto!, buchhaltung.ledgerRange({ beginnMonat: 1 }, jahr));
         expect(
           blatt.zeilen.filter((z) => z.entryId === pauschale.journalEntryId).map((z) => [z.date, z.soll]),
           `Kontenblatt ${gruppe!.konto} für ${jahr}`,
@@ -90,7 +93,9 @@ describe.skipIf(!testDatabaseUrl)("Review #2043: BWA-Drilldown einer Pauschale a
         .values({ id, art: "homeoffice", date: "2026-03-31", description: "", details: { tage: 10 }, amount: 6_000, journalEntryId });
     });
     const gruppe = async () =>
-      (await bwa.bwaZeileDetails(bwaZeitraum("jahr", 2026), form43Zeile("SKR03", "pauschale:homeoffice"))).find((g) => g.euerZeile === "pauschale:homeoffice")!;
+      (await bwa.bwaZeileDetails(bwaZeitraum("jahr", 2026, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), form43Zeile("SKR03", "pauschale:homeoffice"))).find(
+        (g) => g.euerZeile === "pauschale:homeoffice",
+      )!;
     expect([(await gruppe()).konto, (await gruppe()).vorgaenge.map((v) => v.konto)]).toEqual(["4288", ["4288"]]);
 
     await pauschalen.createPauschale(actor, { art: "homeoffice", month: "2026-05", tage: 12 }, today);

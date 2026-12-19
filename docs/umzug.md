@@ -7,21 +7,21 @@ description: >-
 
 # Umzug nach Haben
 
-Haben übernimmt deinen Bestand aus der bisherigen Buchhaltung, damit du das Abo kündigen kannst; der Abgleich je Jahr zeigt vorher, ob alles da ist. Der Umzug läuft unter **Archiv › Umzug**: Wähle unter **Bisherige Buchhaltung** dein Programm.
+Haben übernimmt deinen Bestand aus der bisherigen Buchhaltung, damit du das Abo kündigen kannst; der Abgleich je Jahr zeigt vorher, ob alles da ist. Der Umzug läuft unter **Einstellungen › Import**: Wähle unter **Bisherige Buchhaltung** dein Programm und klicke **Import starten**. Die Schritte öffnen sich in einem Fenster über der Seite.
 
 | Bisherige Buchhaltung | Weg | Seite |
 | --- | --- | --- |
 | Lexware Office (Lexoffice) | Public API, Skript über die Web-Oberfläche oder nur Exporte | [Umzug aus Lexoffice](lexoffice.md) |
 | sevDesk | REST-API oder Export „Buchungsdaten & Belegbilder“ | [Umzug aus sevDesk](sevdesk.md) |
 | FastBill | API, dazu zwei Skripte im Browser | [Umzug aus FastBill](fastbill.md) |
-| MOCO | API, nur Rechnungen, Angebote, Kontakte und Zeiten | [Umzug aus MOCO](moco.md) |
+| MOCO | API, nur Rechnungen, Angebote, Kontakte, Zeiten und wiederkehrende Zusatzleistungen | [Umzug aus MOCO](moco.md) |
 | BuchhaltungsButler | Exportdateien mit Testlauf | [Umzug aus BuchhaltungsButler](buchhaltungsbutler.md) |
 | Accountable | DATEV-Export mit Originaldokumenten | [Umzug aus Accountable](accountable.md) |
 | WISO EÜR & Kasse | Buchungs-CSV, Listen per CSV-Import | [Umzug aus WISO](wiso.md) |
-| Papierkram | Jahres-ZIP (CSV, PDFs; optional Zeiten, Artikel, Kontoumsätze) | [Umzug aus Papierkram](papierkram.md) |
+| Papierkram | Jahres-ZIP (CSV, PDFs; optional Zeiten, Artikel, Kontoumsätze) oder API (Kontakte, Belege, Angebote, Kontoumsätze) | [Umzug aus Papierkram](papierkram.md) |
 | eigener Exportadapter | geprüftes JSON-Paket über die Betreiber-CLI | [Belegimport](belegimport.md) |
 
-<img src="screenshot-archiv.png" alt="Seite Archiv mit den Schritten des Umzugs und dem Abgleich je Geschäftsjahr" width="900">
+<img src="screenshot-archiv.png" alt="Einstellungen › Import mit dem CSV-Import und dem Start des Umzugs" width="900">
 
 ## Worum es geht
 
@@ -59,7 +59,7 @@ Umsätze bis zum [Stichtag](#stichtag) gehören nicht in den Bankabgleich, weder
 
 ## Die Schritte
 
-Die Seite **Archiv** zeigt die Schritte nummeriert. Bei einem Weg ohne API fallen Schritt 1 und 2 weg oder werden zum Hochladen des Exports.
+Das Fenster nach **Import starten** führt Schritt für Schritt: Oben stehen alle Schritte, darunter der aktuelle, mit **Zurück** und **Weiter** gehst du durch; ein Klick auf einen Schritt oben springt direkt dorthin. Bei einem Weg ohne API fallen Schritt 1 und 2 weg oder werden zum Hochladen des Exports.
 
 1. **Verbindung:** Zugang zum alten Programm eintragen.
 2. **Abruf:** Kontakte, Rechnungen und Belege holen.
@@ -132,6 +132,7 @@ Erlös und Aufwand stehen schon in den alten Büchern. Haben bucht deshalb gegen
 | --- | --- |
 | Rechnung, Ist-Versteuerung | Noch nicht angemeldet; fällig mit dem Zahlungseingang in Haben, in der Voranmeldung des Zahlungsmonats |
 | Rechnung, Soll-Versteuerung | Schon im alten Programm angemeldet; Haben zählt sie nicht noch einmal |
+| Rechnung zu 0 % | Ohne Kennzahl, auch Zahlung, Ausbuchung, Storno und Korrektur in Haben: Haben übernimmt Rechnungen aus Lexoffice und sevDesk als „Regulär“ ohne ihre Steuerart, und 0 % kann dort auch steuerfrei, Ausland oder Kleinunternehmer sein. War es Photovoltaik (§ 12 Abs. 3 UStG), trägst du in der Voranmeldung unter [Werte von Hand ändern](umsatzsteuer.md#werte-von-hand-ändern) in Kz 87 ein, was Haben sonst melden würde: bei Ist Zahlungen und Erstattungen, bei Soll nur Minderungen wie Skonto, Forderungsausfall (auch in Kz 50), Storno und Korrektur. Die [Umsatzsteuererklärung](jahreserklaerung.md#umsatzsteuererklärung) rechnet Haben ohne diese Beträge |
 | Eingangsbeleg | Vorsteuer schon im alten Programm angemeldet; Haben zählt sie nicht noch einmal |
 | Eingangsbeleg als Kleinunternehmer oder [ohne Vorsteuerabzug](belege.md#ohne-vorsteuerabzug) | Keine Vorsteuer ([§ 15 Abs. 2 Satz 1 Nr. 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__15.html), als Kleinunternehmer mit [§ 19 Abs. 1](https://www.gesetze-im-internet.de/ustg_1980/__19.html)); die Zahlung zählt in der EÜR brutto in der Kategorie des Belegs |
 | Eingangsbeleg mit [nicht abziehbaren Geschenken](belege.md#kategorien) | Keine Vorsteuer ([§ 15 Abs. 1a UStG](https://www.gesetze-im-internet.de/ustg_1980/__15.html)); die Zahlung zählt in der EÜR brutto in der Spalte „nicht abziehbar“. Hat das alte Programm die Vorsteuer abgezogen, korrigierst du dort |
@@ -163,7 +164,7 @@ Statt des Knopfs steht der Grund da. Eine Gutschrift an einen Kunden wird Korrek
 
 | Hinweis | Was du tust |
 | --- | --- |
-| nach dem Stichtag ausgestellt | Gehört in die Bücher von Haben: dort als Rechnung bzw. Beleg erfassen, oder im Einzelunternehmen den Stichtag später setzen |
+| nach dem Stichtag ausgestellt | Gehört in die Bücher von Haben: dort als Rechnung bzw. Beleg erfassen, oder im Einzelunternehmen den Stichtag später setzen. Eine Gutschrift an einen Kunden zu einer Rechnung davor, die du nicht als offenen Posten übernommen hast, übernimmst du mit [Ausgangsrechnung hochladen](rechnungen.md#storno-oder-korrektur-zu-einer-rechnung-vor-dem-start); zu einer übernommenen erstellst du in Haben eine [Rechnungskorrektur](rechnungen-korrigieren.md#storno-und-rechnungskorrektur) |
 | bis zum Stichtag teilweise bezahlt | Den Rest im alten Programm ausgleichen oder die Zahlung in Haben direkt buchen |
 | Stand am Stichtag unklar | Im alten Programm prüfen, wann und was gezahlt wurde, und von Hand erfassen |
 | Stand am Stichtag unklar (Original storniert) | Nichts: Ein storniertes Original ist weder Forderung noch Verbindlichkeit |
@@ -189,7 +190,7 @@ Was die API nicht liefert, lädst du als Datei hoch: Art, Geschäftsjahr (beim D
 | Kontoauszug | von der Bank, als PDF | Ablegen |
 | Sonstiges | alles andere, was du aufheben willst | Ablegen |
 
-Jede Datei bleibt byte-genau erhalten und liegt unter ihrem SHA-256. Dieselbe Datei zweimal lehnt Haben ab.
+Jede Datei bleibt byte-genau erhalten, Haben erkennt sie an ihrem SHA-256. Dieselbe Datei zweimal lehnt Haben ab.
 
 > [!IMPORTANT]
 > Bei IDEA-Export, ELSTER-Protokollen und Kontoauszügen ist das **Geschäftsjahr** Pflicht; danach richten sich Abgleich und Jahresexport.

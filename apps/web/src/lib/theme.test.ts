@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_MODE, MODE_KEY, MODES, readMode, readTheme, THEME_KEY, THEME_SCRIPT, previewTheme } from "./theme.ts";
 
 /** Führt das Inline-Skript mit nachgebautem window aus und liefert data-theme und data-mode */
-function run(theme: string | null, mode: string | null = null, dark = false): { theme?: string; mode?: string } {
-  const dataset: Record<string, string> = {};
+function run(theme: string | null, mode: string | null = null, dark = false, vorgaben: Record<string, string> = {}): { theme?: string; mode?: string } {
+  const dataset = { ...vorgaben };
   const window = {
     matchMedia: () => ({ matches: dark, addEventListener: () => {} }),
   } as Record<string, unknown>;
@@ -14,6 +14,17 @@ function run(theme: string | null, mode: string | null = null, dark = false): { 
 }
 
 describe("THEME_SCRIPT", () => {
+  it.each(["wald", "ozean", "pflaume", "graphit"])("setzt die feste Basis %s und den gewählten Modus vor dem ersten Zeichnen", (basis) => {
+    expect(run("pflaume", null, false, { basis, vorgabe: "dunkel" })).toEqual({ theme: basis, mode: "dark" });
+    expect(run("ozean", "hell", true, { basis, vorgabe: "dunkel" })).toEqual({ theme: basis, mode: "light" });
+    expect(run(null, "system", true, { basis, vorgabe: "hell" })).toEqual({ theme: basis, mode: "dark" });
+    expect(run("nacht", null, false, { basis, vorgabe: "hell" })).toEqual({ theme: basis, mode: "dark" });
+  });
+
+  it("lässt bei reiner Modus-Vorgabe die eigene Farbwahl gelten", () => {
+    expect(run("ozean", null, true, { vorgabe: "hell" })).toEqual({ theme: "ozean", mode: "light" });
+  });
+
   it("nimmt Farbe und Modus getrennt", () => {
     expect(run("ozean")).toEqual({ theme: "ozean", mode: "light" });
     expect(run("pflaume", "dunkel")).toEqual({ theme: "pflaume", mode: "dark" });
@@ -54,6 +65,61 @@ describe("Standard und gespeicherte Wahl", () => {
   function stubStorage(values: Record<string, string>) {
     vi.stubGlobal("localStorage", { getItem: (key: string) => values[key] ?? null });
   }
+
+  async function wahl(dataset: Record<string, string>, storage: Record<string, string>) {
+    vi.resetModules();
+    vi.stubGlobal("document", { documentElement: { dataset } });
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage[key] ?? null,
+      setItem: (key: string, value: string) => {
+        storage[key] = value;
+      },
+    });
+    return import("./theme.ts");
+  }
+
+  it("speichert ohne Vorgabe beim Farbwechsel wie bisher den Standardmodus", async () => {
+    const storage = {};
+    const theme = await wahl({}, storage);
+    theme.saveTheme("ozean");
+    expect(storage).toEqual({ [THEME_KEY]: "ozean", [MODE_KEY]: "system" });
+  });
+
+  it("macht beim Farbwechsel die Modus-Vorgabe nicht zur persönlichen Wahl", async () => {
+    const dataset = { vorgabe: "dunkel" };
+    const storage = {};
+    const theme = await wahl(dataset, storage);
+    theme.saveTheme("ozean");
+    expect(storage).toEqual({ [THEME_KEY]: "ozean" });
+    expect(theme.readMode()).toBe("dunkel");
+    dataset.vorgabe = "hell";
+    expect(theme.readMode()).toBe("hell");
+  });
+
+  it("behält beim Farbwechsel den früheren und den ausdrücklich gewählten Modus", async () => {
+    const storage = { [THEME_KEY]: "nacht" };
+    const theme = await wahl({ vorgabe: "hell" }, storage);
+    theme.saveTheme("ozean");
+    expect(storage).toEqual({ [THEME_KEY]: "ozean", [MODE_KEY]: "dunkel" });
+    theme.saveMode("system");
+    theme.saveTheme("graphit");
+    expect(storage).toEqual({ [THEME_KEY]: "graphit", [MODE_KEY]: "system" });
+  });
+
+  it("behält die feste Basis beim Probieren und überschreibt die persönliche Farbe beim Speichern nicht", async () => {
+    const dataset = { basis: "graphit", vorgabe: "dunkel" };
+    const storage = { [THEME_KEY]: "ozean" };
+    const theme = await wahl(dataset, storage);
+    expect(theme.readTheme()).toBe("graphit");
+    expect(theme.readMode()).toBe("dunkel");
+    theme.previewTheme({ theme: "wald", mode: "hell" });
+    expect(dataset).toMatchObject({ theme: "graphit", mode: "light" });
+    theme.previewTheme(null);
+    theme.saveMode("hell");
+    expect(storage).toEqual({ [THEME_KEY]: "ozean", [MODE_KEY]: "hell" });
+    expect(theme.readMode()).toBe("hell");
+  });
 
   it("nimmt ohne gespeicherten Modus „System“, und System steht in der Auswahl oben", () => {
     stubStorage({});

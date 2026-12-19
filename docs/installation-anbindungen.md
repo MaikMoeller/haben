@@ -31,6 +31,11 @@ Lieber von Hand? Entpacke das Paket auf dem Host nach `/opt/eric`, sodass `/opt/
 
 Ohne ERiC prüft und sendet Haben nur simuliert; die Oberfläche zeigt „Senden ist noch nicht eingerichtet“, und nichts geht an das Finanzamt.
 
+Ob ERiC lädt, zeigt `docker compose exec app haben eric pruefen` bzw. `podman exec haben-app haben eric pruefen`, etwa nach einem Update von Haben oder ERiC und nach dem Einbinden von Hand. Der Befehl braucht weder Zertifikat noch Netz und sendet nichts: ERiC prüft eine erfundene Voranmeldung und die Anfragen an das Postfach.
+
+- **Ausgabe:** Version und Pfad von ERiC, ob ERiC die Hersteller-ID annimmt, und je Prüfung der Code von ERiC. Fehlt die Bibliothek, das Plugin der Voranmeldung oder die Hersteller-ID, nennt er genau das.
+- **Für Skripte:** `--json` gibt dasselbe als JSON aus; der Exit-Code ist nur 0, wenn alles durchläuft.
+
 ### ELSTER auf arm64
 
 Die x86_64-Laufzeit lohnt sich erst mit eigener Hersteller-ID: ERiC verlangt sie schon fürs Prüfen, zum Senden kommt die Zertifikatsdatei dazu ([ELSTER einrichten](einrichtung-elster.md#was-du-brauchst)).
@@ -39,7 +44,7 @@ ERiC gibt die Finanzverwaltung nur als fertige Bibliothek heraus, für Server nu
 
 Das ist deutlich langsamer, rund 25 Sekunden je Aufruf statt einer. Für gelegentliche Meldungen reicht das; nach 120 Sekunden bricht Haben einen Aufruf ab.
 
-1. **QEMU besorgen:** ein statisch gebautes `qemu-x86_64` (User-Mode) ab Version 9; mit 8.2 stürzt Bun schon beim Start ab. Debian ab 13 hat es im Paket `qemu-user` (`/usr/bin/qemu-x86_64`), ältere Systeme wie Ubuntu 24.04 nur 8.2 in `qemu-user-static`. Das Programm aus dem Debian-Paket läuft auch dort, z. B. mit `apt-get download qemu-user` in einem Container mit `debian:trixie` und `dpkg-deb -x`.
+1. **QEMU besorgen:** ein statisch gebautes `qemu-x86_64` (User-Mode) ab Version 9; mit 8.2 stürzt Bun schon beim Start ab. Debian ab 13 hat es im Paket `qemu-user` (`/usr/bin/qemu-x86_64`), Alpine ab 3.20 im Paket `qemu-x86_64`, ältere Systeme wie Ubuntu 24.04 nur 8.2 in `qemu-user-static`. Das Programm aus dem Debian-Paket läuft auch dort, z. B. mit `apt-get download qemu-user` in einem Container mit `debian:trixie` und `dpkg-deb -x`.
 2. **Laufzeit anlegen:** auf dem Host als root, mit derselben Version wie das App-Image. Das Skript kommt vom Tag dieser Version, damit Skript und App zusammenpassen:
 
     ```sh
@@ -48,7 +53,7 @@ Das ist deutlich langsamer, rund 25 Sekunden je Aufruf statt einer. Für gelegen
     sudo QEMU=/pfad/zu/qemu-x86_64 sh einrichten.sh $VERSION /opt/haben-x86_64
     ```
 
-    Das Skript lädt das amd64-Image von Haben, entpackt es nach `/opt/haben-x86_64/root` (rund 730 MB), kopiert QEMU daneben und legt `worker.sh` an, den Befehl für `ERIC_WORKER_COMMAND`.
+    Das Skript startet QEMU zuerst in einem leeren chroot: Nur ein statisch gebautes QEMU läuft dort, wie später im Container. Dann lädt es das amd64-Image von Haben, entpackt es nach `/opt/haben-x86_64/root` (rund 730 MB), kopiert QEMU daneben und legt `worker.sh` an, den Befehl für `ERIC_WORKER_COMMAND`.
 
 3. **In der App einbinden** und neu starten:
 
@@ -58,7 +63,7 @@ Das ist deutlich langsamer, rund 25 Sekunden je Aufruf statt einer. Für gelegen
     | Variable | `ERIC_WORKER_COMMAND=/opt/haben-x86_64/worker.sh` in `.env` | `ERIC_WORKER_COMMAND=/opt/haben-x86_64/worker.sh` in `haben.env` einkommentieren |
     | Neu starten | `docker compose up -d` | `systemctl --user daemon-reload && systemctl --user restart haben-app` |
 
-4. **ERiC laden** wie oben unter [ERiC einbinden](#eric-einbinden); mit `ERIC_WORKER_COMMAND` bietet Haben den Download auch auf arm64 an.
+4. **ERiC laden** wie oben unter [ERiC einbinden](#eric-einbinden); mit `ERIC_WORKER_COMMAND` bietet Haben den Download auch auf arm64 an. Danach zeigt `haben eric pruefen`, ob ERiC unter QEMU lädt; ohne `ERIC_WORKER_COMMAND` endet er auf arm64 mit „ERiC gibt es nur für Linux x86_64: auf arm64 ERIC_WORKER_COMMAND setzen (ELSTER auf arm64).“
 
 Ausprobiert sind so bisher Prüfen und Postfach mit echtem ERiC. **Eine echte Übermittlung an ELSTER unter QEMU hat noch niemand getestet.** Der Weg ist derselbe wie beim Prüfen, nur mit Zertifikat und Netz. Prüfe deine erste Meldung danach im ELSTER-Portal.
 
@@ -79,12 +84,12 @@ An Anthropic geht nur die Belegdatei mit einer festen Anweisung, nach dem Hochla
 
 ## KI-Auslesung über OpenAI-kompatible Schnittstelle
 
-Optional und statt Anthropic. Haben spricht jeden Dienst an, der die OpenAI-Schnittstelle `POST /v1/chat/completions` anbietet:
+Optional und statt Anthropic. Haben spricht jeden Dienst an, der die OpenAI-Schnittstelle `POST /v1/chat/completions` anbietet. Den Zugang kannst du auch unter **Einstellungen › KI-Assistenten und API** eintragen, solange die Umgebung keinen Anbieter vorgibt ([Erste Schritte](einrichtung.md#ki-auslesung-von-belegen)):
 
 - **Selbst betrieben:** etwa mit [Ollama](https://docs.ollama.com/api/openai-compatibility), LM Studio, vLLM oder Docker Model Runner (`docker model run`). Ein schon laufender Dienst genügt; einen Modell-Container bringt Haben nicht mit.
 - **In der Cloud:** etwa [OpenRouter](https://openrouter.ai/docs/quickstart), OpenAI oder ein anderer Anbieter mit OpenAI-kompatibler API.
 
-Das Modell muss Bilder lesen können (Vision-Modell, z. B. aus der Qwen-VL-Familie wie `qwen2.5vl`). Ein reines Textmodell oder reine Texterkennung (OCR) genügt nicht: Haben braucht die Belegfelder, nicht nur den Text.
+Für die Standardeinstellung brauchst du ein Vision-Modell wie `qwen2.5vl`. Für PDFs mit auslesbarer Textschicht kannst du mit `EXTRACTION_INPUT=text` auch ein reines Textmodell verwenden. Reine Texterkennung (OCR) reicht zum Ausfüllen der Belegfelder nicht aus.
 
 ```sh
 # .env (Compose) bzw. haben.env (Quadlets)
@@ -103,7 +108,7 @@ EXTRACTION_API_KEY=sk-or-…                      # Quadlets: als Secret haben-e
 Was dabei passiert:
 
 - **Nur dieser Dienst.** Ist `EXTRACTION_BASE_URL` gesetzt, gehen Belege ausschließlich an diese Adresse, auch wenn zusätzlich `ANTHROPIC_API_KEY` gesetzt ist. Ist der Dienst nicht erreichbar, zu langsam oder antwortet er falsch, steht der Fehler am Beleg; Haben weicht nie auf Anthropic oder einen anderen Anbieter aus. Leitet der Dienst auf eine andere Adresse um (HTTP 3xx), folgt Haben dem nicht und meldet es am Beleg.
-- **Fotos und PDFs.** Fotos gehen als Bild an den Dienst, PDFs als Seitenbilder (höchstens `EXTRACTION_MAX_PAGES`, Standard 4) und, wenn sie eine Textschicht haben, mit dem Text; für ein reines Textmodell nur den Text mit `EXTRACTION_INPUT=text` ([KI-Auslesung](belege.md#ki-auslesung)).
+- **Fotos und PDFs.** Standardmäßig sendet Haben Fotos als Bild. Bei PDFs kommt auch [Text von Seiten jenseits der Bildgrenze](belege.md#ki-auslesung) mit. Für längere Scans kannst du die Bildgrenze mit `EXTRACTION_MAX_PAGES` erhöhen. Im Textmodus meldet Haben bei Fotos und PDFs ohne auslesbare Textschicht einen Fehler am Beleg und sendet nichts.
 - **Daten.** Bei einem selbst betriebenen Modell verlässt der Beleg deinen Server nicht; bei einem Dienst in der Cloud liest ihn dieser Anbieter und, bei Vermittlern wie OpenRouter, der Anbieter des Modells. Was sie speichern oder zum Training nutzen, regeln deren Bedingungen, nicht Haben. Anfragen an OpenRouter [ordnet Haben öffentlich dem Projekt zu](https://openrouter.ai/docs/app-attribution), mit `https://haben.app` als Adresse, nicht der deiner Instanz.
 - **Antwortformat.** Das Modell soll strukturiert nach einem JSON-Schema antworten; Ollama, LM Studio und vLLM können das, bei Cloud-Diensten hängt es vom Modell ab. Haben prüft Beträge, Daten und Summen der Antwort wie bei Claude.
 - **Authentifizierung.** Ohne `EXTRACTION_API_KEY` schickt Haben keinen Schlüssel. Verlangt der Dienst einen (jeder Cloud-Dienst wie OpenRouter, vLLM mit `--api-key`, ein Proxy davor), setze ihn; bei den Quadlets als Secret `haben-extraction-key` (Zeile in `haben-app.container` einkommentieren). Er steht nirgends in der Oberfläche oder im Log.
@@ -137,7 +142,7 @@ docker compose exec app bun -e 'fetch(process.env.EXTRACTION_BASE_URL + "/models
 # Quadlets: podman exec haben-app bun -e '…'
 ```
 
-Danach zeigt **Einstellungen › KI-Assistenten und API** „Eigener Dienst (OpenAI-kompatibel)“ mit dem Modell. Lade einen Beleg als Foto hoch: Er zeigt „Wartet auf Auslesung“ oder „Wird ausgelesen“ und danach die Felder oder den Fehler.
+Danach zeigt **Einstellungen › KI-Assistenten und API** „Eigener Dienst (OpenAI-kompatibel)“ mit dem Modell. Lade zum Test ein PDF mit Textschicht und ohne eingebettete E-Rechnung hoch. Der Beleg zeigt „Wartet auf Auslesung“ oder „Wird ausgelesen“ und danach die Felder oder den Fehler.
 
 ### Beispiel: Ollama als eigener Container
 

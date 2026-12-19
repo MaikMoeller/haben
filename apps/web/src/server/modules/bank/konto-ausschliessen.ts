@@ -40,6 +40,7 @@ export async function excludeAccount(actor: string, accountId: string): Promise<
     const [account] = await tx.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, accountId)).for("update");
     if (!account) throw new BankError("Konto nicht gefunden.");
     if (account.excludedAt) throw new BankError(`${account.name} ist schon ausgeschlossen.`);
+    if (account.closedOn) throw new BankError(`${account.name} ist stillgelegt und gehört damit zu dieser Firma; es lässt sich nicht ausschließen.`);
     if (account.purpose === "zahlungsdienstleister") {
       throw new BankError("Ein Zahlungsdienstleister hat ein eigenes Verrechnungskonto und lässt sich nicht ausschließen.");
     }

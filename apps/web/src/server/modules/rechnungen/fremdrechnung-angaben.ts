@@ -13,14 +13,34 @@ import { fremdReferenzAngaben, referenzenMitAngaben } from "./fremdrechnung-refe
 
 const cents = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
+/** Anschrift des Kunden, wie sie der Beleg oder die REST-API nennt; für den Dialog „Neuen Kunden anlegen“ (#2584) */
+export const fremderKundeSchema = z.strictObject({
+  name: z.string().optional(),
+  ustId: z.string().optional(),
+  strasse: z.string().optional(),
+  plz: z.string().optional(),
+  ort: z.string().optional(),
+  land: z.string().optional(),
+  email: z.string().optional(),
+});
+
+export type FremderKunde = z.output<typeof fremderKundeSchema>;
+
 /** Dieselben Felder wie im Formular zum Übernehmen, alle optional; Befreiungsvorschrift und Leistungsort wählt der Nutzer */
 export const foreignInvoiceAngabenSchema = z.strictObject({
   number: fremdNummerSchema.optional().describe("Rechnungsnummer im Fremdsystem; sie bleibt unverändert"),
   issueDate: z.iso.date().optional().describe("Rechnungsdatum"),
   dueDate: z.iso.date().optional().describe("Fällig am"),
+  art: z
+    .enum(["rechnung", "gutschrift"])
+    .optional()
+    .describe("Belegart: Gutschrift, wenn der Kunde sie ausgestellt hat (Gutschriftverfahren, EN 16931 Typ 389)"),
   serviceFrom: z.iso.date().nullable().optional().describe("Leistung von, wenn die Leistung in einem anderen Monat liegt als das Rechnungsdatum"),
   serviceTo: z.iso.date().nullable().optional().describe("Leistung bis"),
   contactId: z.uuid().optional().describe("Kunde in Haben (GET /kontakte)"),
+  buyerContact: fremderKundeSchema
+    .optional()
+    .describe("Anschrift des Kunden für „Neuen Kunden anlegen“, bei einer Gutschrift die des Ausstellers; unbekannte Felder ergänzt der Nutzer"),
   taxTreatment: z.enum(TAX_TREATMENT_KEYS).optional().describe("Umsatzsteuer-Behandlung wie bei Rechnungsentwürfen"),
   taxes: z
     .array(
@@ -43,7 +63,7 @@ export type ForeignInvoiceAngaben = z.output<typeof foreignInvoiceAngabenSchema>
 
 /** Ohne lesbare E-Rechnung bittet der Vorschlag um Handeingabe; mit Angaben stehen die schon da */
 const VON_HAND = "; die Angaben bitte von Hand eintragen.";
-const AUS_API = "; die Angaben kommen aus der REST-API, bitte prüfen.";
+const ANGABEN_VORBELEGT = "; die Angaben sind vorbelegt, bitte prüfen.";
 
 const datum = (iso: string) => iso.split("-").reverse().join(".");
 const gilt = (feld: string, api: string, xml: string) =>
@@ -104,12 +124,16 @@ export function mitAngaben(
       serviceTo: ohneZeitraum ? (angaben.serviceTo ?? null) : proposal.serviceTo,
       contactId: proposal.contactId ?? angaben.contactId ?? null,
       assetDisposal: angaben.assetDisposal ?? proposal.assetDisposal,
+      // Eine E-Rechnung nennt keine Anschrift (BT-44/BT-48); die Angaben ergänzen sie für den Dialog
+      buyerContact: proposal.buyerContact || angaben.buyerContact ? { ...proposal.buyerContact, ...angaben.buyerContact } : null,
       warnings: [...proposal.warnings, ...abweichungen(proposal, angaben, ohneFaelligkeit), ...hinweise],
     };
   }
   return {
     ...proposal,
     ...Object.fromEntries(Object.entries(angaben).filter(([, value]) => value !== undefined)),
-    warnings: proposal.warnings.map((w) => (w.endsWith(VON_HAND) ? w.slice(0, -VON_HAND.length) + AUS_API : w)),
+    // Der Name am Kundenfeld kommt aus der Anschrift der Angaben; ein eigenes Feld dafür gibt es nicht
+    buyerName: angaben.buyerContact?.name ?? proposal.buyerName,
+    warnings: proposal.warnings.map((w) => (w.endsWith(VON_HAND) ? w.slice(0, -VON_HAND.length) + ANGABEN_VORBELEGT : w)),
   };
 }

@@ -1,6 +1,6 @@
 import { type AnyColumn, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { likePattern, unaccentIlike } from "../../lib/search.ts";
-import { type FundArt, type Fundstelle, istVolltextSuche } from "../../lib/volltext.ts";
+import { type FundArt, type Fundstelle, istVolltextSuche, suchformNadel } from "../../lib/volltext.ts";
 
 /*
  * Ausdrücke der Suche in Positionen und Texten (#2075). Schema und Suche nehmen dieselben, denn PostgreSQL nutzt einen
@@ -36,6 +36,24 @@ export function fundstelleSql(pattern: string, position: SQLWrapper, felder: rea
  */
 export function fundstelleFeld(kurz: SQL | undefined, muster: string | null, fund: (pattern: string) => SQL<Fundstelle | null>): SQL<Fundstelle | null> {
   return muster === null || kurz === undefined ? sql<Fundstelle | null>`null` : sql<Fundstelle | null>`case when ${kurz} then null else ${fund(muster)} end`;
+}
+
+/**
+ * Spalte in der Vergleichsform der Feldsuche: ohne Akzent, ohne alles außer Buchstaben und Ziffern („E.ON“ wird „eon“), wie
+ * `suchform` in `lib/volltext.ts`. Passt zum Ausdrucksindex in `schema.ts` (#3360).
+ */
+export const suchformSpalte = (spalte: AnyColumn) => sql`haben_unaccent(regexp_replace(${spalte}, '[^[:alnum:]]+', '', 'g'))`;
+
+/** Feldsuche in der Vergleichsform: `muster` ist `likePattern` der Vergleichsform der Eingabe */
+export const suchformIlike = (spalte: AnyColumn, muster: string) => sql`${suchformSpalte(spalte)} ilike ${muster}`;
+
+/**
+ * LIKE-Muster der Feldsuche in der Vergleichsform (#3360, #3447); null bei Datum, Betrag und einer Eingabe ohne
+ * Buchstaben und Ziffern, damit kein `LIKE '%%'` jede Zeile trifft.
+ */
+export function suchformMuster(query: string): string | null {
+  const nadel = suchformNadel(query);
+  return nadel === null ? null : likePattern(nadel);
 }
 
 /** JSON einer Position als Fundstelle */

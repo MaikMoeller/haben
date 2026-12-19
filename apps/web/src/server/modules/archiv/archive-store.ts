@@ -6,7 +6,9 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { sha256Of, sniff, storeFile } from "../../storage.ts";
+import { loadCompany } from "../stammdaten/index.ts";
 import { datevStackOverlap } from "./datev-abgleich.ts";
+import { stapelJahr } from "./jahr.ts";
 
 /*
  * Ablegen im Archiv: Eine Datei wird erst gelesen (prepareArchiveFile), dann gegen Archiv und Upload geprüft
@@ -55,7 +57,8 @@ export function mimeTypeOf(bytes: Uint8Array, filename: string): string {
 
 /** Eine gelesene Datei, bereit zum Ablegen; `meta` nur beim Buchungsstapel */
 export interface ArchiveItem {
-  bytes: Uint8Array | File;
+  /** Die Bytes, oder woher sie beim Ablegen kommen: eine Datei aus dem Formular (formDateien), die das Ablegen erneut liest */
+  bytes: Uint8Array | Pick<Blob, "arrayBuffer">;
   size: number;
   mimeType: string;
   filename: string;
@@ -68,14 +71,22 @@ export interface ArchiveItem {
   warnings: string[];
 }
 
+/** Eine Datei zum Ablegen; ohne Jahr gilt bei einem Buchungsstapel das Jahr aus seinem Kopf (stapelJahr) */
+export interface ArchiveFileInput {
+  bytes: Uint8Array;
+  filename: string;
+  kind: ArchiveKind;
+  year: number | null;
+  note?: string;
+  /** Beginnmonat des Wirtschaftsjahres der Firma (ohne Angabe Januar) */
+  beginnMonat?: number;
+}
+
 /**
  * Liest eine Datei, ohne etwas abzulegen. Ein DATEV-Buchungsstapel wird zeilenweise gelesen; andere DATEV-Exporte
  * (Formatkategorie nicht 21) liegen unter der gewählten Art, statt „DATEV-Buchungsstapel“ unter Sonstiges.
  */
-export function prepareArchiveFile(
-  file: { bytes: Uint8Array; filename: string; kind: ArchiveKind; year: number | null; note?: string },
-  maxBytes = MAX_ARCHIVE_SIZE,
-): ArchiveItem {
+export function prepareArchiveFile(file: ArchiveFileInput, maxBytes = MAX_ARCHIVE_SIZE): ArchiveItem {
   if (file.bytes.byteLength === 0) throw new ArchiveError(`${file.filename}: Datei ist leer.`);
   if (file.bytes.byteLength > maxBytes) throw new ArchiveError(`${file.filename}: größer als ${Math.floor(maxBytes / 1024 / 1024)} MB.`);
   let kind = file.kind;
@@ -105,7 +116,7 @@ export function prepareArchiveFile(
     warnings = stack.warnings;
     if (bookings.length === 0) throw new ArchiveError(`${file.filename}: Der Buchungsstapel enthält keine Buchungen.`);
     const dates = bookings.map((b) => b.date).sort();
-    year ??= Number(stack.header.fiscalYearStart.slice(0, 4));
+    year ??= stapelJahr(stack.header.fiscalYearStart, file.beginnMonat ?? 1);
     meta = { header: stack.header, dateFrom: dates[0]!, dateTo: dates[dates.length - 1]!, bookings: bookings.length, warnings };
   }
 
@@ -293,7 +304,7 @@ async function insertArchiveFile(tx: Tx, item: ArchiveItem): Promise<string> {
 export async function addArchiveFiles(actor: string, items: readonly ArchiveItem[]): Promise<string[]> {
   return withActor(actor, async (tx) => {
     for (const item of items) {
-      const bytes = item.bytes instanceof File ? new Uint8Array(await item.bytes.arrayBuffer()) : item.bytes;
+      const bytes = item.bytes instanceof Uint8Array ? item.bytes : new Uint8Array(await item.bytes.arrayBuffer());
       if ((await storeFile(bytes, tx)) !== item.sha256)
         throw new ArchiveError(`${item.filename}: Die Datei hat sich nach dem Prüfen verändert. Bitte erneut hochladen.`);
     }
@@ -310,10 +321,10 @@ export async function addArchiveFiles(actor: string, items: readonly ArchiveItem
 /** Legt eine Originaldatei unverändert ins Archiv, ein Buchungsstapel wird zusätzlich zeilenweise übernommen */
 export async function addArchiveFile(
   actor: string,
-  file: { bytes: Uint8Array; filename: string; kind: ArchiveKind; year: number | null; note?: string },
+  file: ArchiveFileInput,
   maxBytes = MAX_ARCHIVE_SIZE,
 ): Promise<{ id: string; year: number; bookings: number; warnings: string[] }> {
-  const item = prepareArchiveFile(file, maxBytes);
+  const item = prepareArchiveFile({ beginnMonat: (await loadCompany()).wirtschaftsjahrBeginn, ...file }, maxBytes);
   const [problem] = await archiveProblems(db, [item]);
   if (problem) throw new ArchiveError(problem);
   const [id] = await addArchiveFiles(actor, [item]);

@@ -1,4 +1,5 @@
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { land as installationsland } from "../lib/land.ts";
 import { useServerFn } from "@tanstack/react-start";
 import {
   amountError,
@@ -10,6 +11,7 @@ import {
   parseEuro,
   parsePersonenkonto,
   telefonText,
+  vatTerritoriesFor,
 } from "@haben/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { UstIdHinweis } from "./UstIdHinweis.tsx";
@@ -22,7 +24,7 @@ import { ContactWeitereAngaben, feldFehler, weitereAngabenFeld } from "./Contact
 import { parseSkontoRows, type SkontoRow, toSkontoRows } from "./SkontoFields.tsx";
 import { useAction } from "../lib/use-action.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
-import { ContactAddressFields } from "./ContactAddressFields.tsx";
+import { ContactAddressFields, useContactAddress } from "./ContactAddressFields.tsx";
 import type { BankverbindungOption } from "./BankverbindungField.tsx";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { VerlassenNachfragen } from "./VerlassenNachfragen.tsx";
@@ -35,7 +37,7 @@ const EMPTY: ContactInput = {
   strasse: "",
   plz: "",
   ort: "",
-  land: "DE",
+  land: installationsland.inland,
   email: "",
   telefon: "",
   ustId: "",
@@ -123,20 +125,13 @@ export function ContactForm({
     setKommunikationState(liste);
     setKommunikationGeaendert(kommunikationStand(liste) !== ausgangsKommunikation);
   };
-  // PLZ und Land hier, weil die Prüfung beim Speichern beide braucht (#914); IBAN und USt-IdNr., weil beide Felder sie
-  // formatiert bzw. beim Speichern geprüft zeigen
-  const [plz, setPlz] = useState(initial.plz);
-  // Der Ort zählt wie die Felder nur, solange er vom Stand beim Öffnen abweicht
+  const address = useContactAddress(initial, contact, () => setAndereGeaendert(true));
   const onOrt = (ort: string) => setOrtGeaendert(ort !== initial.ort);
-  const [land, setLandState] = useState(initial.land);
-  const setLand = (code: string) => {
-    setLandState(code);
-    setAndereGeaendert(true);
-  };
   const [iban, setIban] = useState(ibanAnzeige(initial.iban));
   const pruefung = useSubmitCheck(
     {
-      plz: plzFehler(contact, land, plz),
+      plz: plzFehler(contact, address.land, address.plz),
+      vatTerritory: address.bestaetigungsProblem,
       ustId: ustIdFehler(contact, ustId),
       iban: ibanFehler(contact, iban),
     },
@@ -175,7 +170,13 @@ export function ContactForm({
           was man bis dahin tippt, ginge verloren (#1824) */}
       <fieldset className="fieldset-plain" disabled={busy}>
         <ContactBasics initial={initial} isNew={!contact} nextNumber={nextNumber} kommunikation={kommunikation} onKommunikation={setKommunikation} />
-        <ContactAddressFields initial={initial} plz={plz} onPlz={setPlz} onOrt={onOrt} land={land} onLand={setLand} plzFehler={pruefung.error("plz")} />
+        <ContactAddressFields
+          initial={initial}
+          address={address}
+          onOrt={onOrt}
+          plzFehler={pruefung.error("plz")}
+          bestaetigungsFehler={pruefung.error("vatTerritory")}
+        />
         <ContactTax ustId={ustId} onUstId={setUstId} iban={iban} onIban={setIban} error={pruefung.error} ibanSuggestion={ibanSuggestion} />
         <ContactInvoices initial={initial} />
         <ContactWeitereAngaben
@@ -336,16 +337,18 @@ function kontaktEingaben(form: FormData, ownSkonto: boolean, skontoRows: SkontoR
   const debitor = parsePersonenkonto("debitor", text("debitorNr"));
   const kreditor = parsePersonenkonto("kreditor", text("kreditorNr"));
   const rate = text("hourlyRateCents") === "" ? null : parseEuro(text("hourlyRateCents"));
+  const fields = textFields(text);
   if (!isCustomer && !isSupplier) return new Error("Ein Kontakt ist Kunde oder Lieferant oder beides.");
   if (!debitor.ok) return feldFehler("debitorNr", debitor.error);
   if (!kreditor.ok) return feldFehler("kreditorNr", kreditor.error);
   if (text("hourlyRateCents") !== "" && (rate === null || rate < 0)) return feldFehler("hourlyRateCents", amountError("den Stundensatz", 9_500));
   if (ownSkonto && !skonto.valid) return feldFehler("skonto", "Skonto: je Stufe einen Satz (z. B. 2) und eine Frist in Tagen angeben.");
   return {
-    ...textFields(text),
+    ...fields,
     kommunikation,
     email: emailText(kommunikation),
     telefon: telefonText(kommunikation),
+    vatTerritory: form.get("vatTerritoryConfirmed") === "ja" ? (vatTerritoriesFor(fields.land).find((id) => id === text("vatTerritory")) ?? null) : null,
     defaultFormat: format ? (format as ContactInput["defaultFormat"]) : null,
     language: text("language") === "en" ? "en" : "de",
     skonto: ownSkonto ? skonto.stufen : null,
@@ -368,7 +371,7 @@ function textFields(text: (name: keyof ContactInput) => string) {
     strasse: text("strasse"),
     plz: text("plz"),
     ort: text("ort"),
-    land: text("land").toUpperCase() || "DE",
+    land: text("land").toUpperCase() || installationsland.inland,
     ustId: formatiereUstId(text("ustId")),
     iban: text("iban").replace(/\s/g, "").toUpperCase(),
     leitwegId: text("leitwegId"),

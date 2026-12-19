@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import {
   formatEuro,
   SACHENTNAHME_KONTEN,
@@ -25,7 +26,7 @@ import styles from "../../../styles/auswertungen.css?url";
 import { Field } from "../../../components/Field.tsx";
 import { GbrPartnerSelect } from "../../../components/GbrPartnerSelect.tsx";
 import { Optionsfelder } from "../../../components/Optionsfelder.tsx";
-import { buchungsdatumFehler } from "./-buchungsdatum.ts";
+import { buchungsdatumFehler, buchungsjahr, eroeffnungstag, journalMonat } from "./-buchungsdatum.ts";
 import { BuchungsZeile, SCHLUESSEL_NAME, sevdeskEroeffnungZeilen, useZeilen } from "./-buchungs-zeile.tsx";
 import { buchungsFehler, buchungsMeldungen, zellenSchluessel } from "./-buchungs-pruefung.ts";
 import { DatumFeld } from "../../../components/DatumFeld.tsx";
@@ -33,7 +34,7 @@ import { AddButton } from "../../../components/AddButton.tsx";
 
 export const Route = createFileRoute("/_app/buchungen/neu")({
   loader: () => getManualEntryForm(),
-  head: () => ({ meta: [{ title: "Buchung erfassen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Buchung erfassen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: ManualEntryPage,
 });
 
@@ -194,7 +195,7 @@ function ManualEntryForm({ data }: { data: Data }) {
   const { rows, update, addRow, entfernen, uebernehmen } = useZeilen();
 
   const gmbh = isKapitalgesellschaft(data.rechtsform);
-  const bilanz = gewinnermittlungImJahr(data, Number(date.slice(0, 4))) === "bilanz";
+  const bilanz = gewinnermittlungImJahr(data, buchungsjahr(date, data.wirtschaftsjahrBeginn)) === "bilanz";
   // Steuerschlüssel gibt es für Umbuchungen, nicht als Kleinunternehmer (§ 19 Abs. 1 UStG)
   const mitSchluesseln = kind === "umbuchung" && !data.kleinunternehmer;
   const lines: ManualLine[] = rows.map((r) => ({
@@ -215,7 +216,7 @@ function ManualEntryForm({ data }: { data: Data }) {
   const buchungsFehlerId = useId();
   // Schlüssel der Zellen je Zeile (`<key>.<feld>`), daher string
   const { form, error, check } = useSubmitCheck<string>({
-    date: buchungsdatumFehler(date, data.today, kind),
+    date: buchungsdatumFehler(date, data.today, kind, data.wirtschaftsjahrBeginn),
     description: description.trim().length < 3 ? "Trag einen Buchungstext mit mindestens 3 Zeichen ein." : null,
     ...zellen,
     buchung: buchung.length > 0 ? buchung.join(" ") : null,
@@ -243,7 +244,7 @@ function ManualEntryForm({ data }: { data: Data }) {
     void run(async () => {
       const buchungszeilen = lines.map((l) => ({ ...l, taxCode: l.taxCode ?? null }));
       await create({ data: { kind, date, description, lines: buchungszeilen, partnerNumber: gesellschafter.partnerNumber } });
-      await navigate({ to: "/buchungen", search: { jahr: Number(date.slice(0, 4)), monat: Number(date.slice(5, 7)) } });
+      await navigate({ to: "/buchungen", search: journalMonat(date) });
     });
   }
 
@@ -256,7 +257,7 @@ function ManualEntryForm({ data }: { data: Data }) {
             kind={kind}
             onChange={(neu) => {
               setKind(neu);
-              if (neu === "eroeffnung") setDate(`${date.slice(0, 4)}-01-01`);
+              if (neu === "eroeffnung") setDate(eroeffnungstag(date, data.wirtschaftsjahrBeginn));
             }}
           />
         )}

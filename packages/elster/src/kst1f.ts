@@ -1,4 +1,4 @@
-import type { Cents } from "@haben/core";
+import { type Cents, wirtschaftsjahr } from "@haben/core";
 import { germanDate } from "./bankverbindung.ts";
 import type { XmlNode } from "./erklaerung.ts";
 
@@ -25,6 +25,8 @@ export interface Kst1fInput {
   year: number;
   /** Im Jahr gegründet: Beginn der unbeschränkten Steuerpflicht, JJJJ-MM-TT */
   gruendung?: string;
+  /** Monat, in dem das Wirtschaftsjahr beginnt; ohne Angabe das Kalenderjahr (#2880) */
+  beginnMonat?: number;
   /** Bestand des steuerlichen Einlagekontos zum Schluss des Vorjahres bzw. bei Gründung */
   einlagekonto: Cents;
   leistungen: readonly Kst1fLeistung[];
@@ -149,10 +151,20 @@ function einlagekontoNode(input: Kst1fInput, r: Einlagekontorechnung, mitLeistun
   ];
 }
 
+/**
+ * Das Wirtschaftsjahr der Erklärung, JJJJ-MM-TT: Es endet im Veranlagungszeitraum `year` (§ 7 Abs. 4 Satz 2 KStG) und
+ * beginnt im Gründungsjahr mit der Gründung.
+ */
+export function kstWirtschaftsjahr(input: Pick<Kst1fInput, "year" | "gruendung" | "beginnMonat">): { von: string; bis: string } {
+  const wj = wirtschaftsjahr(input.year, { beginnMonat: input.beginnMonat ?? 1 })!;
+  return { von: input.gruendung ?? wj.von, bis: wj.bis };
+}
+
 export function kst1fNode(input: Kst1fInput): XmlNode {
   const r = einlagekontoRechnung(input);
-  const von = germanDate(input.gruendung ?? `${input.year}-01-01`);
-  const bis = germanDate(`${input.year}-12-31`);
+  const wj = kstWirtschaftsjahr(input);
+  const von = germanDate(wj.von);
+  const bis = germanDate(wj.bis);
   const mitLeistungen = input.leistungen.length > 0;
   // Zwischensumme (Zeile 46) nur, wenn ein positiver Bestand mit Leistungen über dem ausschüttbaren Gewinn verrechnet wird
   const zwischensumme = r.anfang > 0 && r.summe > 0;

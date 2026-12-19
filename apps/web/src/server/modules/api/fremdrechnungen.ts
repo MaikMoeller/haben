@@ -8,7 +8,7 @@ import type { ApiRoute } from "./routes.ts";
 import { requestSchemas, responseSchemas, timestamp } from "./schemas.ts";
 
 /*
- * Ausgangsrechnungen und Stornos aus einem Fremdsystem einliefern (#297, #104): Ein Shop oder Backoffice schickt das PDF,
+ * Ausgangsrechnungen, Stornos und Korrekturen aus einem Fremdsystem einliefern (#297, #104, #3108): Ein Shop oder Backoffice schickt das PDF,
  * auf Wunsch mit Angaben für Rechnungen ohne E-Rechnung. Die Datei wartet wie eine aus dem Postfach auf der Seite Rechnungen
  * unter „Zu übernehmen“; übernommen und gebucht wird in Haben mit demselben Formular (#660, #1900). Die API bucht nichts.
  */
@@ -45,15 +45,23 @@ export const externalInvoiceSchema = z
     id: z.uuid(),
     status: z.enum(["offen", "uebernommen", "verworfen"]).describe("offen: wartet in Haben unter „Zu übernehmen“; uebernommen: gebucht, siehe invoiceId"),
     art: z
-      .enum(["rechnung", "storno", "unbekannt"])
-      .describe("Was die Datei ist; ohne E-Rechnung unbekannt (dann eine Rechnung, ein Storno nimmt Haben nur als E-Rechnung)"),
+      .enum(["rechnung", "storno", "korrektur", "unbekannt"])
+      .describe(
+        "Was die Datei ist; korrektur: mindert eine übernommene Rechnung teilweise. Ohne E-Rechnung unbekannt (dann eine Rechnung, Storno und Korrektur nimmt Haben nur als E-Rechnung)",
+      ),
     filename: z.string().describe("Dateiname aus dem ersten Einliefern"),
-    herkunft: z.enum(["email", "api"]).describe("email: aus dem Ordner für Ausgangsrechnungen des Postfachs; api: über diesen Endpunkt"),
-    invoiceId: z.uuid().nullable().describe("Die daraus übernommene Rechnung oder das Storno (GET /rechnungen/{id})"),
+    herkunft: z
+      .enum(["email", "api", "beleg"])
+      .describe("email: aus dem Ordner für Ausgangsrechnungen des Postfachs; api: über diesen Endpunkt; beleg: aus einem hochgeladenen Beleg (Gutschrift)"),
+    invoiceId: z.uuid().nullable().describe("Die daraus übernommene Rechnung, das Storno oder die Korrektur (GET /rechnungen/{id})"),
     storniert: z
       .object({ id: z.uuid(), number: z.string() })
       .nullable()
       .describe("Bei einem Storno die übernommene Rechnung, die es aufhebt; null, solange Haben sie nicht kennt"),
+    korrigiert: z
+      .object({ id: z.uuid(), number: z.string() })
+      .nullable()
+      .describe("Bei einer Korrektur die übernommene Rechnung, die sie mindert; null, solange Haben sie nicht kennt"),
     hinweise: z.array(z.string()).describe("Was der Nutzer beim Übernehmen prüfen muss, wie im Formular"),
     createdAt: timestamp,
     url: z.url().describe("Seite in Haben: die Liste zum Übernehmen oder die übernommene Rechnung"),
@@ -70,11 +78,14 @@ async function entryOut(row: OutgoingRow, baseUrl: string, check?: Check): Promi
   const adopted = row.invoiceId ? await getInvoice(row.invoiceId) : null;
   if (adopted) {
     const original = adopted.invoice.correctsId ? await getInvoice(adopted.invoice.correctsId) : null;
+    const bezug = original ? { id: original.invoice.id, number: original.invoice.number ?? "" } : null;
+    const korrektur = adopted.invoice.kind === "korrektur" && bezug !== null;
     return {
       ...base,
-      art: adopted.invoice.kind === "storno" ? "storno" : "rechnung",
+      art: korrektur ? "korrektur" : adopted.invoice.kind === "storno" ? "storno" : "rechnung",
       invoiceId: adopted.invoice.id,
-      storniert: original ? { id: original.invoice.id, number: original.invoice.number ?? "" } : null,
+      storniert: korrektur ? null : bezug,
+      korrigiert: korrektur ? bezug : null,
       hinweise: [],
       url: `${baseUrl}/rechnungen/${adopted.invoice.id}`,
     };
@@ -82,13 +93,14 @@ async function entryOut(row: OutgoingRow, baseUrl: string, check?: Check): Promi
   const { art, proposal } =
     check ??
     (await foreignDeliveryCheck({ bytes: new Uint8Array(await loadFile(row.sha256)), filename: row.filename, mimeType: row.mimeType }, row.angaben ?? null));
-  const cancels = proposal.cancels;
+  const { cancels, korrigiert } = proposal;
   return {
     ...base,
     art,
     invoiceId: null,
     storniert: cancels ? { id: cancels.invoiceId, number: cancels.number } : null,
-    hinweise: [...proposal.warnings, ...(cancels?.problem ? [cancels.problem] : [])],
+    korrigiert: korrigiert ? { id: korrigiert.invoiceId, number: korrigiert.number } : null,
+    hinweise: [...proposal.warnings, ...[cancels?.problem, korrigiert?.problem].filter((p): p is string => Boolean(p))],
     url: `${baseUrl}/rechnungen`,
   };
 }
@@ -130,8 +142,11 @@ async function uploadHandler(request: ApiRequest): Promise<ApiResult> {
   const vorhanden = await outgoingBySha256(sha256Of(file.bytes));
   if (vorhanden) return ok(await entryOut(vorhanden, request.baseUrl), 200);
   const check = await foreignDeliveryCheck({ ...file, mimeType: "application/pdf" }, angaben.data);
-  if (check.art === "storno" && angaben.data)
-    return fail("unprocessable", "Ein Storno übernimmt Haben nur aus der E-Rechnung in der Datei; bitte ohne angaben einliefern.");
+  if ((check.art === "storno" || check.art === "korrektur") && angaben.data)
+    return fail(
+      "unprocessable",
+      `${check.art === "storno" ? "Ein Storno" : "Eine Korrektur"} übernimmt Haben nur aus der E-Rechnung in der Datei; bitte ohne angaben einliefern.`,
+    );
   const { row, duplicate } = await einliefernAusgang(request.actor, file, { tokenName: request.tokenName, angaben: angaben.data });
   // Bei einem gleichzeitigen Duplikat gelten die Angaben des ersten Einlieferns, nicht die geprüften
   return ok(await entryOut(row, request.baseUrl, duplicate ? undefined : check), duplicate ? 200 : 201, duplicate ? {} : { Location: location(row.id) });
@@ -149,9 +164,9 @@ export const EXTERNAL_INVOICE_ROUTES: ApiRoute[] = [
     path: "/rechnungen/extern",
     scope: "rechnungen:extern",
     tag: "Rechnungen",
-    summary: "Ausgangsrechnung oder Storno aus einem Fremdsystem einliefern",
+    summary: "Ausgangsrechnung, Storno oder Korrektur aus einem Fremdsystem einliefern",
     description:
-      "Für Rechnungen, die ein anderes Programm mit eigener Nummer und eigenem PDF geschrieben hat, und deren Stornos (E-Rechnung als Gutschrift mit Bezug BT-25). " +
+      "Für Rechnungen, die ein anderes Programm mit eigener Nummer und eigenem PDF geschrieben hat, und deren Stornos und Korrekturen (E-Rechnung als Gutschrift oder mit negativem Betrag, mit Bezug BT-25). " +
       "Die Datei wartet in Haben auf der Seite Rechnungen unter „Zu übernehmen“; übernommen und gebucht wird dort nach der Prüfung, die API bucht nichts. " +
       "Dieselbe Datei ein zweites Mal liefert den vorhandenen Eintrag mit 200, auch wenn er schon übernommen oder verworfen ist.",
     requestBody: "ExternalInvoiceUpload",
@@ -160,7 +175,7 @@ export const EXTERNAL_INVOICE_ROUTES: ApiRoute[] = [
       201: { schema: "ExternalInvoice", description: "Abgelegt; Location zeigt auf den Stand" },
       200: { schema: "ExternalInvoice", description: "Diese Datei liegt schon in Haben; der Eintrag bleibt, wie er ist" },
     },
-    errors: { 422: "Ein Storno mit angaben (Stornos übernimmt Haben nur aus der E-Rechnung) oder ein unbekannter Kunde in angaben" },
+    errors: { 422: "Ein Storno oder eine Korrektur mit angaben (beide übernimmt Haben nur aus der E-Rechnung) oder ein unbekannter Kunde in angaben" },
     handler: uploadHandler,
   },
   {

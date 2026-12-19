@@ -8,11 +8,13 @@ import {
   rateMonth,
   type ExchangeRateSource,
   type PublishedRate,
+  kalenderjahr,
 } from "@haben/core";
 import { and, desc, eq, isNotNull, max, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { bewerteKurslauf, mitAbrufprotokoll, type AbrufAusloeser } from "../abrufprotokoll/index.ts";
 
 /*
  * Umsatzsteuer-Umrechnungskurse (§ 16 Abs. 6 UStG): das BMF gibt je Monat Durchschnittskurse bekannt, „1 EUR = x“.
@@ -165,7 +167,7 @@ async function wartendeKursjahre(year: number): Promise<number[]> {
     .from(d)
     .where(and(eq(d.status, "wartend"), isNotNull(d.documentDate)));
   const jahre = rows.map((r) =>
-    Number(kursdatumBeleg({ belegdatum: r.documentDate!, leistungVon: r.serviceFrom, leistungBis: r.serviceTo, reverseCharge: r.reverseCharge }).slice(0, 4)),
+    kalenderjahr(kursdatumBeleg({ belegdatum: r.documentDate!, leistungVon: r.serviceFrom, leistungBis: r.serviceTo, reverseCharge: r.reverseCharge })),
   );
   return [...new Set(jahre)].filter((j) => j < year);
 }
@@ -175,8 +177,17 @@ async function wartendeKursjahre(year: number): Promise<number[]> {
  * dazu die früherer Jahre, auf die wartende Belege warten, und speichert sie. Von Hand eingetragene Kurse für Monate,
  * die das BMF inzwischen veröffentlicht hat, werden durch den amtlichen Kurs ersetzt.
  */
-export async function refreshExchangeRates(actor: string, todayDate: string, fetchImpl: typeof fetch = fetch) {
-  const year = Number(todayDate.slice(0, 4));
+export async function refreshExchangeRates(actor: string, todayDate: string, fetchImpl: typeof fetch = fetch, ausloeser: AbrufAusloeser = "hand") {
+  return mitAbrufprotokoll(
+    actor,
+    { anbieter: "wechselkurse", verbindungName: "Wechselkurse", ausloeser },
+    () => refreshExchangeRatesEinmal(actor, todayDate, fetchImpl),
+    (result) => bewerteKurslauf({ neu: result.added, geaendert: result.changed }),
+  );
+}
+
+async function refreshExchangeRatesEinmal(actor: string, todayDate: string, fetchImpl: typeof fetch) {
+  const year = kalenderjahr(todayDate);
   const laufend = todayDate.slice(5, 7) === "01" ? [year - 1, year] : [year];
   const years = [...new Set([...(await wartendeKursjahre(year)), ...laufend])].sort((a, b) => a - b);
   const rates: PublishedRate[] = [];
@@ -201,7 +212,7 @@ async function usesForeignCurrency(): Promise<boolean> {
 
 /** Vormonat von JJJJ-MM-TT als JJJJ-MM */
 function previousMonth(todayDate: string): string {
-  const [y, m] = [Number(todayDate.slice(0, 4)), Number(todayDate.slice(5, 7))];
+  const [y, m] = [kalenderjahr(todayDate), Number(todayDate.slice(5, 7))];
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
 }
 
@@ -221,5 +232,5 @@ export async function runDueExchangeRates(todayDate: string, now = Date.now(), f
     .where(ne(schema.exchangeRates.source, "manuell"));
   if (latest?.month && latest.month >= previousMonth(todayDate)) return null;
   state.__habenKurseAbgerufen = now;
-  return refreshExchangeRates("system:kurse", todayDate, fetchImpl);
+  return refreshExchangeRates("system:kurse", todayDate, fetchImpl, "zeitplan");
 }

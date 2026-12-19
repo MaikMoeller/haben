@@ -226,24 +226,27 @@ export async function* quoteFiles(year: number, problems: string[]): AsyncGenera
   }
 }
 
-type AttachmentRow = { id: string; ownerNumber: string; filename: string; size: number; sha256: string };
+type AttachmentRow = { id: string; ownerNumber: string; filename: string; size: number; sha256: string; createdAt: Date };
 
 /** Wo die Anhänge einer Belegart im Archiv liegen und wie die Spalte des Belegs in anhaenge.csv heißt */
 type AttachmentArchive = { dir: string; noun: string; of: string };
 const INVOICE_ATTACHMENTS: AttachmentArchive = { dir: "rechnungen/anhaenge", noun: "Rechnung", of: "der Rechnung" };
 const QUOTE_ATTACHMENTS: AttachmentArchive = { dir: "angebote/anhaenge", noun: "Angebot", of: "des Angebots" };
 
-/** Anhänge der Rechnungen des Archivs (#272), in der Reihenfolge, in der sie angehängt wurden */
+/** Anhänge der Rechnungen des Archivs (#272) samt nachgereichten Anhängen, in der Reihenfolge, in der sie angehängt wurden */
 async function invoiceAttachmentRows(invoices: { id: string; number: string | null }[]): Promise<AttachmentRow[]> {
   if (invoices.length === 0) return [];
   const t = schema.invoiceAttachments;
+  const post = schema.invoicePostAttachments;
   const numbers = new Map(invoices.map((i) => [i.id, i.number ?? i.id]));
-  const rows = await db
-    .select()
-    .from(t)
-    .where(inArray(t.invoiceId, [...numbers.keys()]))
-    .orderBy(asc(t.createdAt), asc(t.id));
-  return rows.map((a) => ({ ...a, ownerNumber: numbers.get(a.invoiceId)! }));
+  const ids = [...numbers.keys()];
+  const [draftRows, postRows] = await Promise.all([
+    db.select().from(t).where(inArray(t.invoiceId, ids)),
+    db.select().from(post).where(inArray(post.invoiceId, ids)),
+  ]);
+  return [...draftRows, ...postRows]
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
+    .map((a) => ({ ...a, ownerNumber: numbers.get(a.invoiceId)! }));
 }
 
 /** Anhänge der festgeschriebenen Angebote des Archivs (#415) */
@@ -261,7 +264,7 @@ async function quoteAttachmentRows(quotes: { id: string; number: string | null }
 
 /**
  * Zusätzliche Anhänge festgeschriebener Rechnungen (#272) unter rechnungen/anhaenge/ bzw. Angebote (#415) unter
- * angebote/anhaenge/, nur wenn vorhanden, mit anhaenge.csv: Beleg, ursprünglicher Dateiname, Datei im Archiv, SHA-256.
+ * angebote/anhaenge/, nur wenn vorhanden, mit anhaenge.csv: Beleg, ursprünglicher Dateiname, Datei im Archiv, SHA-256, Datum.
  */
 async function* attachmentArchive(where: AttachmentArchive, attachments: AttachmentRow[], problems: string[]): AsyncGenerator<ArchiveFile> {
   if (attachments.length === 0) return;
@@ -279,11 +282,19 @@ async function* attachmentArchive(where: AttachmentArchive, attachments: Attachm
       );
     }
     if (bytes) yield { path, content: new Uint8Array(bytes), compress: false };
-    rows.push([number, attachment.filename, bytes ? path.slice(where.dir.length + 1) : "", attachment.size, attachment.sha256, attachment.id]);
+    rows.push([
+      number,
+      attachment.filename,
+      bytes ? path.slice(where.dir.length + 1) : "",
+      attachment.size,
+      attachment.sha256,
+      attachment.id,
+      iso(attachment.createdAt),
+    ]);
   }
   yield {
     path: `${where.dir}/anhaenge.csv`,
-    content: csv([where.noun, "Dateiname", "Datei", "Größe (Bytes)", "SHA-256", "ID"], rows),
+    content: csv([where.noun, "Dateiname", "Datei", "Größe (Bytes)", "SHA-256", "ID", "Angehängt am"], rows),
     compress: true,
   };
 }

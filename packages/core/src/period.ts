@@ -102,6 +102,9 @@ export function previousMonthKey(date: string): string {
 const berlinMonth = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit" });
 const berlinDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" });
 
+/** Ein Tag JJJJ-MM-TT als TT.MM.JJJJ, ohne Zeitzone (für Meldungen und Texte außerhalb des Browsers) */
+export const datumDeutsch = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+
 /** Der Kalendertag in Deutschland als YYYY-MM-DD: Der Server läuft im Container in UTC, dort wäre es bis 1 Uhr (Sommerzeit 2 Uhr) noch der Vortag */
 export function germanDay(now: Date = new Date()): string {
   return berlinDay.format(now);

@@ -17,15 +17,15 @@ const mit: Buyer = { ...sampleBuyer, adresszusatz: "Abteilung Einkauf" };
 
 describe("Adresszusatz", () => {
   it("steht im Empfängerblock vor der Straße, ohne Zusatz wie bisher", () => {
-    expect(recipientLines(mit)).toEqual([mit.name, "Abteilung Einkauf", mit.strasse, `${mit.plz} ${mit.ort}`]);
-    expect(recipientLines({ ...mit, ansprechpartner: { name: "Mara Beispiel", email: "", telefon: "", funktion: "" } })).toEqual([
+    expect(recipientLines(mit, "DE")).toEqual([mit.name, "Abteilung Einkauf", mit.strasse, `${mit.plz} ${mit.ort}`]);
+    expect(recipientLines({ ...mit, ansprechpartner: { name: "Mara Beispiel", email: "", telefon: "", funktion: "" } }, "DE")).toEqual([
       mit.name,
       "z. Hd. Mara Beispiel",
       "Abteilung Einkauf",
       mit.strasse,
       `${mit.plz} ${mit.ort}`,
     ]);
-    expect(recipientLines(sampleBuyer)).toEqual([sampleBuyer.name, sampleBuyer.strasse, `${sampleBuyer.plz} ${sampleBuyer.ort}`]);
+    expect(recipientLines(sampleBuyer, "DE")).toEqual([sampleBuyer.name, sampleBuyer.strasse, `${sampleBuyer.plz} ${sampleBuyer.ort}`]);
   });
 
   it("ist in CII und UBL BT-51, direkt hinter Zeile 1", async () => {

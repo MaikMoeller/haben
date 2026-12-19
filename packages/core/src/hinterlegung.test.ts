@@ -31,7 +31,7 @@ describe.each(["SKR03", "SKR04"] as const)("Bilanz zur Hinterlegung (§ 326 Abs.
   ]);
 
   it("Posten mit Vorjahr, Summen, Angaben „Keine.“ und Feststellung", () => {
-    const bilanz = hinterlegungBilanz({ year: 2025, firma: FIRMA, report: jahr, vorjahr, angaben: KEINE });
+    const bilanz = hinterlegungBilanz({ stichtag: "2025-12-31", firma: FIRMA, report: jahr, vorjahr, angaben: KEINE });
     expect(bilanz.stichtag).toBe("2025-12-31");
     expect(bilanz.vorjahresstichtag).toBe("2024-12-31");
     expect(bilanz.aktiva).toEqual([{ label: "B. Umlaufvermögen", betrag: 3_500_000, vorjahr: 2_800_000 }]);
@@ -50,7 +50,7 @@ describe.each(["SKR03", "SKR04"] as const)("Bilanz zur Hinterlegung (§ 326 Abs.
 
   it("übernimmt eingegebene Angaben unter der Bilanz wörtlich", () => {
     const bilanz = hinterlegungBilanz({
-      year: 2025,
+      stichtag: "2025-12-31",
       firma: FIRMA,
       report: jahr,
       vorjahr,
@@ -64,7 +64,7 @@ describe.each(["SKR03", "SKR04"] as const)("Bilanz zur Hinterlegung (§ 326 Abs.
   });
 
   it("im ersten Geschäftsjahr ohne Vorjahresspalte", () => {
-    const bilanz = hinterlegungBilanz({ year: 2025, firma: FIRMA, report: jahr, vorjahr: null, angaben: KEINE });
+    const bilanz = hinterlegungBilanz({ stichtag: "2025-12-31", firma: FIRMA, report: jahr, vorjahr: null, angaben: KEINE });
     expect(bilanz.vorjahresstichtag).toBeNull();
     expect(bilanz.aktiva.every((z) => z.vorjahr === null)).toBe(true);
     expect(bilanz.summePassiva.vorjahr).toBeNull();
@@ -77,7 +77,7 @@ describe.each(["SKR03", "SKR04"] as const)("Bilanz zur Hinterlegung (§ 326 Abs.
       { account: k.aufwand, saldo: 3_000_000 },
       { account: k.verbindlichkeit, saldo: -600_000 },
     ]);
-    const bilanz = hinterlegungBilanz({ year: 2025, firma: FIRMA, report: verlust, vorjahr: null, angaben: KEINE });
+    const bilanz = hinterlegungBilanz({ stichtag: "2025-12-31", firma: FIRMA, report: verlust, vorjahr: null, angaben: KEINE });
     expect(bilanz.aktiva.at(-1)).toEqual({ label: FEHLBETRAG_LABEL, betrag: 500_000, vorjahr: null });
     expect(bilanz.passiva[0]).toEqual({ label: "A. Eigenkapital", betrag: 0, vorjahr: null });
     expect(bilanz.summeAktiva.betrag).toBe(600_000);
@@ -94,16 +94,29 @@ describe.each(["SKR03", "SKR04"] as const)("Bilanz zur Hinterlegung (§ 326 Abs.
     ]);
     expect(hinterlegungMaengel(FIRMA, jahr, schief)).toEqual(["Aktiva und Passiva des Vorjahres sind nicht gleich; die Eröffnung ist unvollständig."]);
   });
+
+  it("Stichtag des Wirtschaftsjahres 30.09., Vorjahresstichtag ein Jahr davor (#2880)", () => {
+    const bilanz = hinterlegungBilanz({ stichtag: "2026-09-30", firma: FIRMA, report: jahr, vorjahr, angaben: KEINE });
+    expect(bilanz).toMatchObject({ stichtag: "2026-09-30", vorjahresstichtag: "2025-09-30" });
+  });
 });
 
 describe("Frist und Feststellung", () => {
   it("Frist: ein Jahr nach dem Stichtag (§ 325 Abs. 1a HGB)", () => {
-    expect(hinterlegungFrist(2025)).toBe("2026-12-31");
+    expect(hinterlegungFrist("2025-12-31")).toBe("2026-12-31");
+    // Wirtschaftsjahr bis 30.09. (#2880); bis Ende Februar zum Monatsende im Schaltjahr
+    expect(hinterlegungFrist("2025-09-30")).toBe("2026-09-30");
+    expect(hinterlegungFrist("2027-02-28")).toBe("2028-02-29");
+  });
+
+  it("Stichtag des Wirtschaftsjahres: Feststellung erst nach dem 30.09., Vorjahresstichtag ein Jahr davor (#2880)", () => {
+    expect(feststellungFehler("2026-09-30", "2026-09-30", "2026-11-04")).toContain("nach dem Bilanzstichtag");
+    expect(feststellungFehler("2026-09-30", "2026-10-01", "2026-11-04")).toBeNull();
   });
 
   it("Feststellung nach dem Stichtag und nicht in der Zukunft", () => {
-    expect(feststellungFehler(2025, "2025-12-31", "2026-11-04")).toContain("nach dem Bilanzstichtag");
-    expect(feststellungFehler(2025, "2026-11-05", "2026-11-04")).toContain("in der Zukunft");
-    expect(feststellungFehler(2025, "2026-06-30", "2026-11-04")).toBeNull();
+    expect(feststellungFehler("2025-12-31", "2025-12-31", "2026-11-04")).toContain("nach dem Bilanzstichtag");
+    expect(feststellungFehler("2025-12-31", "2026-11-05", "2026-11-04")).toContain("in der Zukunft");
+    expect(feststellungFehler("2025-12-31", "2026-06-30", "2026-11-04")).toBeNull();
   });
 });

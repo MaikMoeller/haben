@@ -1,4 +1,4 @@
-import { addDays, datumText, monatsname } from "@haben/core";
+import { addDays, datumText, monatsname, kalenderjahr } from "@haben/core";
 import {
   alleMeldungen,
   beitragsnachweiseImMonat,
@@ -27,17 +27,32 @@ export async function ausfuellliste(jahr: number, monat: number, heute: string) 
     titel: beitragsnachweisTitel(b),
     stand: vermerkStand(vermerke, b.gegenstand, werteVon(b)),
   }));
-  const alle = alleMeldungen(d, Math.max(jahr, Number(heute.slice(0, 4)))).map((m) => ({ ...m, stand: vermerkStand(vermerke, m.gegenstand, werteVon(m)) }));
+  const alle = alleMeldungen(d, Math.max(jahr, kalenderjahr(heute))).map((m) => ({ ...m, stand: vermerkStand(vermerke, m.gegenstand, werteVon(m)) }));
+  const meldungen = alle.filter((m) => m.anlass.slice(0, 7) === monatKey);
+  // Die Datei muss auch ohne heutige Ausfüllliste über den Abgabemonat erreichbar bleiben.
+  const angezeigt = new Set([...beitragsnachweise, ...meldungen].flatMap((m) => m.stand.vermerke.map((v) => v.id)));
+  const ruecknahmen = new Map(vermerke.filter((v) => v.revokesId).map((v) => [v.revokesId, v.datum]));
+  const fruehereVermerke = vermerke
+    .filter((v) => !v.revokesId && v.datum.startsWith(monatKey) && !angezeigt.has(v.id))
+    .map(({ id, titel, datum, notiz, protokollDateiname }) => ({
+      id,
+      titel,
+      datum,
+      notiz,
+      protokollDateiname,
+      zurueckgenommenAm: ruecknahmen.get(id) ?? null,
+    }));
   const start = startMonat(d, heute);
   const offenAnderswo = alle
     .filter((m) => m.frist && !m.stand.abgegeben && m.anlass.slice(0, 7) !== monatKey && m.anlass.slice(0, 7) >= start && m.anlass <= heute)
-    .map((m) => ({ gegenstand: m.gegenstand, titel: m.titel, frist: m.frist!, jahr: Number(m.anlass.slice(0, 4)), monat: Number(m.anlass.slice(5, 7)) }));
+    .map((m) => ({ gegenstand: m.gegenstand, titel: m.titel, frist: m.frist!, jahr: kalenderjahr(m.anlass), monat: Number(m.anlass.slice(5, 7)) }));
   return {
     jahr,
     monat,
     name: monatsname(jahr, monat),
     beitragsnachweise,
-    meldungen: alle.filter((m) => m.anlass.slice(0, 7) === monatKey),
+    meldungen,
+    fruehereVermerke,
     offenAnderswo,
     ohneSv: ohneSozialversicherung(d),
     start,
@@ -57,7 +72,7 @@ const link = (jahr: number, monat: number) => `/sv-meldeportal?jahr=${jahr}&mona
 
 function beitragsnachweisFristen(d: ListenDaten, vermerke: Vermerk[], start: string, bis: string): SvFrist[] {
   const fristen: SvFrist[] = [];
-  for (let [j, m] = [Number(start.slice(0, 4)), Number(start.slice(5, 7))]; schluessel(j, m) <= bis.slice(0, 7); [j, m] = m === 12 ? [j + 1, 1] : [j, m + 1]) {
+  for (let [j, m] = [kalenderjahr(start), Number(start.slice(5, 7))]; schluessel(j, m) <= bis.slice(0, 7); [j, m] = m === 12 ? [j + 1, 1] : [j, m + 1]) {
     for (const b of beitragsnachweiseImMonat(d, j, m)) {
       fristen.push({
         id: `svbn-${schluessel(j, m)}-${b.einzugsstelle.betriebsnummer}`,
@@ -78,9 +93,9 @@ function beitragsnachweisFristen(d: ListenDaten, vermerke: Vermerk[], start: str
  */
 export async function svFristen(heute: string, bis = addDays(heute, 365)): Promise<SvFrist[]> {
   const [d, vermerke] = await Promise.all([listenDaten(), listVermerke()]);
-  if (d.mitarbeiter.length === 0) return [];
+  if (d.mitarbeiter.length === 0 && d.abrechnungen.length === 0) return [];
   const start = startMonat(d, heute);
-  const meldungen = alleMeldungen(d, Number(bis.slice(0, 4)))
+  const meldungen = alleMeldungen(d, kalenderjahr(bis))
     .filter((m) => m.frist && m.anlass.slice(0, 7) >= start)
     .map((m) => ({
       id: `sv-${m.gegenstand}`,
@@ -88,7 +103,7 @@ export async function svFristen(heute: string, bis = addDays(heute, 365)): Promi
       titel: m.titel,
       detail: `${m.formular.replace("SV-Meldungen › ", "")}; im SV-Meldeportal abgeben`,
       erledigt: vermerkStand(vermerke, m.gegenstand, werteVon(m)).abgegeben,
-      link: link(Number(m.anlass.slice(0, 4)), Number(m.anlass.slice(5, 7))),
+      link: link(kalenderjahr(m.anlass), Number(m.anlass.slice(5, 7))),
     }));
   return [...beitragsnachweisFristen(d, vermerke, start, bis), ...meldungen];
 }

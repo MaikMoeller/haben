@@ -26,6 +26,7 @@ app:
   # Übrige Umgebungsvariablen, jeder Wert in Anführungszeichen; siehe
   # https://haben.app/installation-konfiguration.html#umgebungsvariablen
   env: {}
+    # HABEN_BETREIBER_DIR: "/etc/haben/betreiber"
     # ERIC_AUTO_INSTALL: "ja"
     # FILE_CHECK_TIME: "02:00"
     # EXTRACTION_BASE_URL: "http://ollama.ki.svc:11434/v1"
@@ -46,6 +47,7 @@ app:
   tmpSizeLimit: ""
   # Etwa ERiC von Hand (ERIC_HOME) oder die x86_64-Laufzeit für ELSTER auf arm64 (ERIC_WORKER_COMMAND), aus extraVolumes
   extraVolumeMounts: []
+    # - { name: betreiber, mountPath: /etc/haben/betreiber, readOnly: true }
 
 postgresql:
   # false: eigene Datenbank, etwa CloudNativePG; die Zugänge dann in app.secretEnv
@@ -175,6 +177,7 @@ networkPolicy:
     #       app.kubernetes.io/name: prometheus
 
 extraVolumes: []
+  # - { name: betreiber, configMap: { name: haben-betreiber } }
 nodeSelector: {}
 tolerations: []
 affinity: {}

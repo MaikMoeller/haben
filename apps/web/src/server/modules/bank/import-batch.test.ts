@@ -644,6 +644,107 @@ describe.skipIf(!testDatabaseUrl)("storeBatch (Postgres)", () => {
     expect((await umsaetze(konto.iban)).map((u) => u.amount)).toEqual([-4999, -1200, -1200]);
   });
 
+  /** Kontoauszug als Datei (camt) mit Zeitraum `von` bis `bis` und den Umsätzen `umsaetze`, im Verwendungszweck wie in der API */
+  async function datei(konto: { iban: string; hash: string }, name: string, von: string, bis: string, umsaetze: EbTransaction[] = []) {
+    const statement = { ...abruf(konto, umsaetze, { from: von, to: bis }).statement, format: "camt053" as const };
+    await db.db.transaction((t) => bank.storeStatement(t, statement, { filename: `${name}.xml`, sha256: `${name}-${konto.hash}` }, null));
+  }
+
+  /** Abrufstand 10.10. mit einem Umsatz vom 05.10.; Ergebnis ist das Konto, wie es der Abruf kennt */
+  async function kontoMitAbrufBis10Oktober(konto: { iban: string; hash: string }) {
+    const start = await speichere(abruf(konto, [tx("ER-1", "2026-10-05")], { to: "2026-10-10" }));
+    return { uid: "u", iban: konto.iban, name: "Geschäftskonto", bankAccountId: start.accountId, syncedTo: "2026-10-10" };
+  }
+
+  it("holt im Folgeabruf die Tage zwischen Abrufstand und einer späteren Datei noch ab (#2413)", async () => {
+    const { syncStart } = await import("./abruf-beginn.ts");
+    const konto = neuesKonto();
+    const verbunden = await kontoMitAbrufBis10Oktober(konto);
+    // Datei nur für den 20.10.: 11. bis 19.10. liegen weder in ihr noch im Abruf
+    await datei(konto, "nur-20", "2026-10-20", "2026-10-20", [tx("ER-F", "2026-10-20", "12.00")]);
+    expect(await syncStart(verbunden, "2026-10-25")).toEqual({ from: "2026-10-03", fallback: null });
+  });
+
+  it("beginnt den Folgeabruf nach einer Datei, die lückenlos an den Abrufstand anschließt", async () => {
+    const { syncStart } = await import("./abruf-beginn.ts");
+    const konto = neuesKonto();
+    const verbunden = await kontoMitAbrufBis10Oktober(konto);
+    await datei(konto, "anschluss", "2026-10-11", "2026-10-31", [tx("ER-F", "2026-10-30", "12.00")]);
+    expect(await syncStart(verbunden, "2026-11-02")).toEqual({ from: "2026-11-01", fallback: null });
+  });
+
+  it("rechnet eine Datei mit, die den Abrufstand überlappt", async () => {
+    const { syncStart } = await import("./abruf-beginn.ts");
+    const konto = neuesKonto();
+    const verbunden = await kontoMitAbrufBis10Oktober(konto);
+    await datei(konto, "ueberlapp", "2026-10-05", "2026-10-20", [tx("ER-F", "2026-10-20", "12.00")]);
+    expect(await syncStart(verbunden, "2026-10-25")).toEqual({ from: "2026-10-21", fallback: null });
+  });
+
+  it("nimmt bei einer Datei ohne Zeitraum den ersten und letzten Buchungstag", async () => {
+    const { syncStart } = await import("./abruf-beginn.ts");
+    const konto = neuesKonto();
+    const verbunden = await kontoMitAbrufBis10Oktober(konto);
+    const { periodFrom: _von, periodTo: _bis, ...ohneZeitraum } = abruf(konto, [tx("ER-A", "2026-10-11"), tx("ER-B", "2026-10-14", "12.00")]).statement;
+    const statement = { ...ohneZeitraum, format: "dkb-csv" as const };
+    await db.db.transaction((t) => bank.storeStatement(t, statement, { filename: "ohne-zeitraum.csv", sha256: `ohne-${konto.hash}` }, null));
+    expect(await syncStart(verbunden, "2026-10-25")).toEqual({ from: "2026-10-15", fallback: null });
+  });
+
+  it("rechnet eine Datei mit, die vor dem Abrufstand endet, innerhalb der Überlappung", async () => {
+    const { syncStart } = await import("./abruf-beginn.ts");
+    const konto = neuesKonto();
+    const verbunden = await kontoMitAbrufBis10Oktober(konto);
+    // Der Abruf deckt die Tage bis 10.10. selbst ab; die Datei endet am 08.10. mitten in den sieben Tagen Überlappung
+    await datei(konto, "vor-stand", "2026-10-01", "2026-10-08", [tx("ER-F", "2026-10-08", "12.00")]);
+    expect(await syncStart(verbunden, "2026-10-25")).toEqual({ from: "2026-10-09", fallback: null });
+  });
+
+  it("rechnet mehrere Dateien mit, die zusammen lückenlos an den Abrufstand anschließen, und nur diese", async () => {
+    const { syncStart } = await import("./abruf-beginn.ts");
+    const konto = neuesKonto();
+    const verbunden = await kontoMitAbrufBis10Oktober(konto);
+    await datei(konto, "kette-1", "2026-10-11", "2026-10-15");
+    await datei(konto, "kette-2", "2026-10-16", "2026-10-20");
+    await datei(konto, "nach-luecke", "2026-10-25", "2026-10-28");
+    expect(await syncStart(verbunden, "2026-11-02")).toEqual({ from: "2026-10-21", fallback: null });
+  });
+
+  it("lässt „Umsätze abrufen ab“ auch nach einer anschließenden Datei als Untergrenze gelten", async () => {
+    const { syncStart } = await import("./abruf-beginn.ts");
+    const konto = neuesKonto();
+    const verbunden = await kontoMitAbrufBis10Oktober(konto);
+    await datei(konto, "anschluss", "2026-10-11", "2026-10-31");
+    expect(await syncStart({ ...verbunden, fetchFrom: "2026-11-15" }, "2026-11-20")).toEqual({ from: "2026-11-15", fallback: null });
+  });
+
+  it("zählt für jeden Abrufweg nur Dateien, die an den Abrufstand anschließen; der Abruf eines anderen Wegs zählt mit", async () => {
+    const { abgedecktBis } = await import("./andere-importe.ts");
+    const konto = neuesKonto();
+    const verbunden = await kontoMitAbrufBis10Oktober(konto);
+    await datei(konto, "nur-20", "2026-10-20", "2026-10-20", [tx("ER-F", "2026-10-20", "12.00")]);
+    // Die Datei ab 20.10. lässt 11. bis 19.10. offen; der Abruf über Enable Banking bis 10.10. ist für FinTS und Vivid ein anderer Weg
+    expect(await abgedecktBis(db.db, verbunden.bankAccountId, "enablebanking", "2026-10-10")).toBeNull();
+    for (const format of ["fints", "vivid"] as const) expect(await abgedecktBis(db.db, verbunden.bankAccountId, format, "2026-10-10")).toBe("2026-10-10");
+    await datei(konto, "anschluss", "2026-10-11", "2026-10-19");
+    for (const format of ["enablebanking", "fints", "vivid"] as const) {
+      expect(await abgedecktBis(db.db, verbunden.bankAccountId, format, "2026-10-10")).toBe("2026-10-20");
+    }
+    // Ohne Abrufstand (erster Abruf) gilt der letzte Umsatz aller anderen Importe wie bisher
+    expect(await abgedecktBis(db.db, verbunden.bankAccountId, "vivid", null)).toBe("2026-10-20");
+  });
+
+  it("legt einen Umsatz im Fenster nicht doppelt an, wenn eine Datei seinen Tag und Betrag schon hat", async () => {
+    const konto = neuesKonto();
+    await kontoMitAbrufBis10Oktober(konto);
+    await datei(konto, "nur-20", "2026-10-20", "2026-10-20", [tx("ER-F", "2026-10-20", "12.00", { remittance_information: ["Dateitext"] })]);
+    // Der Folgeabruf ab 03.10. liefert den 20.10. mit anderem Verwendungszweck mit und dazu einen Umsatz, den die Datei nicht kennt
+    const fenster = [tx("ER-2", "2026-10-20", "12.00", { remittance_information: ["API-Text"] }), tx("ER-3", "2026-10-15", "7.00")];
+    const r = await speichere(abruf(konto, fenster, { from: "2026-10-03", to: "2026-10-25" }));
+    expect(r.added).toBe(1);
+    expect((await umsaetze(konto.iban)).map((u) => u.amount)).toEqual([-4999, -700, -1200]);
+  });
+
   /** Kontoauszug als Datei (camt) mit ER-2 vom 30.10. über 12,00 €, im Verwendungszweck wie in der API */
   async function dateiMitEr2(konto: { iban: string; hash: string }) {
     const datei = { ...abruf(konto, [tx("ER-2", "2026-10-30", "12.00")], { from: "2026-10-11" }).statement, format: "camt053" as const };
@@ -750,7 +851,7 @@ describe.skipIf(!testDatabaseUrl)("storeBatch (Postgres)", () => {
     await dateiMitEr2(konto);
     await speichere(abruf(konto, [er2], { from: "2026-11-01", to: "2026-11-05", fetchId: `protokoll-${konto.hash}` }));
     const [lauf] = await sql<{ warnings: string[] }[]>`select warnings from bank_imports where filename = ${`Abruf protokoll-${konto.hash}`}`;
-    expect(lauf!.warnings).toEqual([expect.stringContaining("ER-2: Buchungstag 2026-10-30 vor dem Fenster")]);
+    expect(lauf!.warnings).toEqual([expect.stringContaining("ER-2: Buchungstag 2026-10-30, mit dem Umsatz gleichen Tags und Betrags")]);
   });
 
   it("lässt den Stand der Quelle trotz stornierter und abgelehnter Umsätze vorrücken", async () => {

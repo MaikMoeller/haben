@@ -17,6 +17,8 @@ import { sha256Of } from "../../storage.ts";
 import { BankError } from "./bank-error.ts";
 import { importStatement, type ImportResult, storeStatement, UnbekannteCsvError } from "./statement-import.ts";
 import type { DateiStichtagModus } from "./datei-stichtag.ts";
+import { futureDateHint } from "./import-hinweis.ts";
+import { today } from "../../today.ts";
 
 /*
  * Bank-CSV, die Haben nicht kennt, über eine Spaltenzuordnung von Hand importieren (#1275). Die Zuordnung hängt am
@@ -141,7 +143,8 @@ async function importMapped(
 ): Promise<CsvImportResult> {
   const result = parseMappedStatement(csv.records, headerRow, mapping);
   if (!result.statement) throw new BankError(`${file.filename}: ${result.problem}`);
-  const statement = result.statement;
+  const hinweis = futureDateHint(result.statement.transactions, today());
+  const statement = hinweis ? { ...result.statement, warnings: [...result.statement.warnings, hinweis] } : result.statement;
   const dateiHash = sha256Of(file.bytes);
   return withActor(actor, async (tx) => {
     const imported = await storeStatement(tx, statement, { filename: file.filename, sha256: dateiHash, csvMapping: mapping }, accountId, stichtagModus);

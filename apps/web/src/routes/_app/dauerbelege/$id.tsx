@@ -1,60 +1,50 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatEuro } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { DauerbelegForm, type DauerbelegValues } from "../../../components/DauerbelegForm.tsx";
+import { DauerbelegForm } from "../../../components/DauerbelegForm.tsx";
 import { NewTabLink } from "../../../components/NewTabLink.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
-import { dauerbelegFormData } from "../../../lib/dauerbeleg.ts";
+import { type DauerbelegValues, dauerbelegFormData, zeitraumText } from "../../../lib/dauerbeleg.ts";
 import { formatDate, formatDateTime, formatSize } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
-import { getDauerbelegDetail, saveDauerbeleg } from "../../../server/functions/dauerbelege.ts";
+import { getDauerbelegDetail, pruefeVorlagegrundlagen, saveDauerbeleg } from "../../../server/functions/dauerbelege.ts";
+import { BeendetFormular } from "./-beendet-formular.tsx";
 import { useDauerbelegKopf } from "./-dauerbeleg-kopf.tsx";
 import { HistorieAngaben } from "./-historie.tsx";
 
 export const Route = createFileRoute("/_app/dauerbelege/$id")({
   loader: ({ params }) => getDauerbelegDetail({ data: params.id }),
-  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.vorlage.name ?? "Dauerbeleg"} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(loaderData?.vorlage.name ?? "Dauerbeleg") }] }),
   component: DauerbelegDetailPage,
 });
 
 const STATUS_TEXT = {
   aktiv: "Aktiv: Haben legt zu jedem Termin einen Beleg zum Prüfen an.",
   pausiert: "Pausiert: Bis zum Fortsetzen entstehen keine Belege. Termine, die in die Pause fallen, legt Haben auch danach nicht an.",
-  beendet: "Beendet: Es entstehen keine Belege mehr. Die angelegten bleiben, wie sie sind.",
+  beendet: "Beendet: Es entstehen keine Belege mehr. Die angelegten bleiben, wie sie sind. Fortsetzen nimmt die Vorlage wieder auf.",
 } as const;
 
 function DauerbelegDetailPage() {
-  const { vorlage, belege, sevdesk, suppliers, categories, kleinunternehmer } = Route.useLoaderData();
+  const { vorlage, belege, sevdesk, suppliers, categories, kostenstellen, kleinunternehmer } = Route.useLoaderData();
   const { rechtsform } = Route.useRouteContext();
   const router = useRouter();
   const save = useServerFn(saveDauerbeleg);
+  const pruefeVorlage = useServerFn(pruefeVorlagegrundlagen);
   const { busy, notice, run } = useAction();
-  // Das Formular meldet ungespeicherte Änderungen; Pausieren und Fortsetzen fragen dann erst nach (#1805). Eine beendete
-  // Vorlage steht nur zum Lesen da: Beenden ist endgültig (#308)
+  // Formular und Block der beendeten Vorlage melden ungespeicherte Änderungen; Pausieren und Fortsetzen fragen dann erst
+  // nach (#1805). Beenden stoppt die Vorlage, fortsetzen geht danach wieder (#3111)
   const [dirty, setDirty] = useState(false);
 
-  const initial: DauerbelegValues = {
-    name: vorlage.name,
-    supplierName: vorlage.supplierName,
-    supplierUstId: vorlage.supplierUstId,
-    supplierContactId: vorlage.supplierContactId,
-    reference: vorlage.reference,
-    payment: vorlage.payment,
-    amounts: vorlage.amounts.map((a) => ({ ...a, taxRate: a.taxRate as 1900 | 700 | 0 })),
-    taxShown: vorlage.taxShown,
-    kleinbetrag: vorlage.kleinbetrag,
-    note: vorlage.note,
-    recurrence: vorlage.recurrence,
-    nextDate: vorlage.nextDate,
-    endDate: vorlage.endDate,
-    dueDays: vorlage.dueDays,
-  };
+  const initial = dauerbelegWerte(vorlage);
 
   const vertrag =
     vorlage.sha256 && vorlage.filename && vorlage.size !== null
       ? { href: `/api/dauerbeleg/${vorlage.id}`, name: vorlage.filename, groesse: formatSize(vorlage.size) }
       : null;
+  // Vertragszeitraum der beendeten Vorlage in ihrem Block ohne Formular (#3274); offene zeigen ihn im Kopf
+  const zeitraum = zeitraumText(vorlage.startDate, vorlage.endDate);
   const { kopf, leiste } = useDauerbelegKopf({ vorlage, ohneBelege: belege.length === 0, dirty, busy, run });
 
   const seite = (
@@ -63,7 +53,7 @@ function DauerbelegDetailPage() {
         <section className="card stack" aria-labelledby="sevdesk-heading">
           <h2 id="sevdesk-heading">Aus sevDesk übernommen</h2>
           <p className="small muted" style={{ margin: 0 }}>
-            Vorlage {sevdesk.id}.{vorlage.status === "beendet" ? "" : " Prüfe die Angaben, bevor du fortsetzt."} Ein neuer Abruf ändert diesen Dauerbeleg nicht.
+            Vorlage {sevdesk.id}. Prüfe die Angaben, bevor du fortsetzt. Ein neuer Abruf ändert diesen Dauerbeleg nicht.
           </p>
           {sevdesk.hinweise.length > 0 && (
             <ul className="small" style={{ margin: 0 }}>
@@ -113,16 +103,31 @@ function DauerbelegDetailPage() {
       </p>
       {vorlage.status === "beendet" ? (
         <div className="editor-grid serie-grid">
-          <section className="card stack" aria-label="Dauerbeleg">
-            <p style={{ margin: 0 }}>
-              {vorlage.supplierName} · {formatEuro(vorlage.amounts.reduce((s, a) => s + a.net + a.tax, 0))} je Beleg
-            </p>
-            {vertrag && (
-              <p className="small muted" style={{ margin: 0 }}>
-                Vertrag: <NewTabLink href={vertrag.href}>{vertrag.name}</NewTabLink> ({vertrag.groesse})
+          <div className="stack">
+            <section className="card stack" aria-label="Dauerbeleg">
+              <p style={{ margin: 0 }}>
+                {vorlage.supplierName} · {formatEuro(vorlage.amounts.reduce((s, a) => s + a.net + a.tax, 0))} je Beleg
               </p>
-            )}
-          </section>
+              {zeitraum && (
+                <p className="small muted" style={{ margin: 0 }}>
+                  {zeitraum}
+                </p>
+              )}
+              {vertrag && (
+                <p className="small muted" style={{ margin: 0 }}>
+                  Vertrag: <NewTabLink href={vertrag.href}>{vertrag.name}</NewTabLink> ({vertrag.groesse})
+                </p>
+              )}
+            </section>
+            <BeendetFormular
+              key={vorlage.updatedAt.toISOString()}
+              vorlage={vorlage}
+              hatDatei={Boolean(vorlage.sha256)}
+              busy={busy}
+              run={run}
+              onDirtyChange={setDirty}
+            />
+          </div>
           <div className="stack">{seite}</div>
         </div>
       ) : (
@@ -130,20 +135,20 @@ function DauerbelegDetailPage() {
           // Mit Millisekunden: String(Date) endet bei der Sekunde, zwei Aktionen in derselben Sekunde ließen das Formular stehen
           key={vorlage.updatedAt.toISOString()}
           initial={initial}
-          suppliers={suppliers}
-          categories={categories}
-          kleinunternehmer={kleinunternehmer}
-          rechtsform={rechtsform}
-          isNew={false}
-          withoutFile={!vorlage.sha256}
-          vertrag={vertrag}
-          laeuft={vorlage.status === "aktiv"}
-          anchorDay={vorlage.anchorDay}
+          stammdaten={{ suppliers, categories, kostenstellen, kleinunternehmer, rechtsform }}
+          vorlage={{ isNew: false, withoutFile: !vorlage.sha256, vertrag, laeuft: vorlage.status === "aktiv" }}
           busy={busy}
           run={run}
           erfolg="Gespeichert. Die Änderung gilt für künftige Belege."
           seite={seite}
           onDirtyChange={setDirty}
+          // Sichtcheck vor dem Sperren (#3386): nur bei neuer Datei; die Originale der bisherigen Datei sind längst in Vorlage
+          sichtcheck={async (file) => {
+            if (!file) return [];
+            const daten = new FormData();
+            daten.set("datei", file);
+            return (await pruefeVorlage({ data: daten })).treffer;
+          }}
           onSubmit={async (values, file) => {
             await save({ data: dauerbelegFormData(vorlage.id, values, file) });
             await router.invalidate({ sync: true });
@@ -153,4 +158,26 @@ function DauerbelegDetailPage() {
       {leiste}
     </>
   );
+}
+
+/** Anfangswerte des Dauerbeleg-Formulars aus der geladenen Vorlage */
+function dauerbelegWerte(vorlage: Awaited<ReturnType<typeof getDauerbelegDetail>>["vorlage"]): DauerbelegValues {
+  return {
+    name: vorlage.name,
+    supplierName: vorlage.supplierName,
+    supplierUstId: vorlage.supplierUstId,
+    supplierContactId: vorlage.supplierContactId,
+    reference: vorlage.reference,
+    payment: vorlage.payment,
+    amounts: vorlage.amounts.map((a) => ({ ...a, taxRate: a.taxRate as 1900 | 700 | 0 })),
+    taxShown: vorlage.taxShown,
+    kleinbetrag: vorlage.kleinbetrag,
+    note: vorlage.note,
+    recurrence: vorlage.recurrence,
+    nextDate: vorlage.nextDate,
+    anchorDay: vorlage.anchorDay,
+    startDate: vorlage.startDate ?? "",
+    endDate: vorlage.endDate,
+    dueDays: vorlage.dueDays,
+  };
 }

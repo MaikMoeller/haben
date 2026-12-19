@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
+import { kalenderjahr } from "@haben/core";
 
 /*
  * Gemeldete Zeiträume: Was in einer gesendeten Voranmeldung, einer gesendeten Jahreserklärung oder einem abgeschlossenen
@@ -9,7 +10,7 @@ import { schema, type Db, type Tx } from "../../db/index.ts";
 
 /** Monat und Quartal (41–44 wie in vat_returns), in deren Voranmeldung eine Buchung mit diesem Datum zählt */
 export function vatPeriodsOf(date: string): { year: number; months: number[] } {
-  const year = Number(date.slice(0, 4));
+  const year = kalenderjahr(date);
   const month = Number(date.slice(5, 7));
   return { year, months: [month, 40 + Math.ceil(month / 3)] };
 }

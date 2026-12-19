@@ -11,7 +11,7 @@ import { mitKontierung } from "./test-kontierung.ts";
  */
 
 describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche (Postgres)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let duplizieren: typeof import("./duplizieren.ts");
   let cancellation: typeof import("./cancellation.ts");
   let sql: postgres.Sql;
@@ -20,7 +20,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche (Postgres)", () => 
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     duplizieren = await import("./duplizieren.ts");
     cancellation = await import("./cancellation.ts");
   }, 30_000);

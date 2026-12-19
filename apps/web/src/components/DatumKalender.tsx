@@ -1,4 +1,4 @@
-import { germanDay, MONTHS } from "@haben/core";
+import { germanDay, MONTHS, kalenderjahr } from "@haben/core";
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { addMonths, initialDay, keyStep, monthJump, monthWeeks, outsideBounds, parseIso, yearPageStart } from "../lib/date-input.ts";
 import { formatMonthValue } from "../lib/month-picker.ts";
@@ -104,7 +104,7 @@ export function Kalender({ wert, entwurf, min, max, tagRef, waehle }: KalenderEi
         monatRef={monatRef}
         jahrRef={jahrRef}
         jahre={() => zeige({ art: "jahre", start: yearPageStart(ansicht.jahr), jahr: ansicht.jahr }, jahreRef)}
-        waehle={(ym) => zeigeTage(monthJump(fokus, Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), min, max))}
+        waehle={(ym) => zeigeTage(monthJump(fokus, kalenderjahr(ym), Number(ym.slice(5, 7)), min, max))}
         zurueck={() => zeigeTage(null)}
       />
     );

@@ -1,3 +1,4 @@
+import type { OutgoingTaxDetails } from "@haben/core";
 import { texts, type Language } from "./i18n.ts";
 import { deliveryAddressData, recipientLines, senderLine } from "./anschrift.ts";
 import {
@@ -30,6 +31,7 @@ export function confirmationPdfData(doc: QuoteDocument, date: string) {
 /** Festgeschriebene Auftragsbestätigung (#1572) mit eigener Nummer; der Angebotsbezug nur, wenn sie aus einem Angebot stammt */
 export interface NumberedConfirmationDocument extends PricedOrderDocument {
   quoteReference?: { number: string; issueDate: string };
+  taxDetails?: OutgoingTaxDetails;
 }
 
 export function numberedConfirmationPdfData(doc: NumberedConfirmationDocument) {
@@ -116,7 +118,7 @@ export function deliveryNotePdfData(doc: DeliveryNoteDocument) {
   ];
   if (showsCustomerNumber(doc)) meta.push({ label: t.customerNumber, value: buyer.kundennummer! });
   meta.push(...referenceMeta(doc.references, t));
-  const delivery = deliveryAddressData(doc.deliveryAddress, t);
+  const delivery = deliveryAddressData(doc.deliveryAddress, seller.land, t);
   meta.push(...delivery.meta);
   return {
     docTitle: [t.deliveryNote, doc.number ?? doc.reference?.number].filter(Boolean).join(" "),
@@ -125,7 +127,7 @@ export function deliveryNotePdfData(doc: DeliveryNoteDocument) {
     labels: templateLabels(t),
     reference: null,
     senderLine: senderLine(seller),
-    recipient: recipientLines(buyer, t),
+    recipient: recipientLines(buyer, seller.land, t),
     deliveryAddress: delivery.deliveryAddress,
     meta,
     noPrices: true,

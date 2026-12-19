@@ -1,4 +1,12 @@
-import { ersterVollerMonat, lstaTurnusVorschlag, volleMonateImJahr, type LstaTurnus, type LstaTurnusVorschlag } from "@haben/core";
+import {
+  ersterVollerMonat,
+  lstaTurnusVorschlag,
+  volleMonateImJahr,
+  type LstaTurnus,
+  type LstaTurnusVorschlag,
+  kalenderjahrZeitraum,
+  kalenderjahr,
+} from "@haben/core";
 import { and, asc, eq, isNotNull, isNull, min, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 
@@ -31,12 +39,12 @@ async function turnusVorschlag(year: number, q: Db | Tx): Promise<LstaTurnusVors
   const bekannt = !first?.eroeffnung;
   if (!bekannt) {
     // Ein älterer Betrieb: das Vorjahr nur, wenn Haben es ganz führt
-    if (start > `${year - 1}-01-01`) return null;
+    if (start > kalenderjahrZeitraum(year - 1).von) return null;
     return lstaTurnusVorschlag({ year, vorjahr: { lohnsteuer: await lohnsteuerFuer(year - 1, null, q), monate: 12 }, ersterVollerMonat: null });
   }
-  if (Number(start.slice(0, 4)) > year) return null;
+  if (kalenderjahr(start) > year) return null;
   const monate = volleMonateImJahr(start, year - 1);
-  if (Number(start.slice(0, 4)) < year && monate > 0) {
+  if (kalenderjahr(start) < year && monate > 0) {
     return lstaTurnusVorschlag({ year, vorjahr: { lohnsteuer: await lohnsteuerFuer(year - 1, null, q), monate }, ersterVollerMonat: null });
   }
   // Im Vorjahr noch nicht (oder keinen vollen Monat) bestanden: erster voller Kalendermonat nach der Eröffnung, sobald
@@ -46,13 +54,13 @@ async function turnusVorschlag(year: number, q: Db | Tx): Promise<LstaTurnusVors
   const [abgerechnet] = await q
     .select({ id: p.id })
     .from(p)
-    .where(and(isNotNull(p.lockedAt), eq(p.year, Number(monat.slice(0, 4))), eq(p.month, Number(monat.slice(5, 7)))))
+    .where(and(isNotNull(p.lockedAt), eq(p.year, kalenderjahr(monat)), eq(p.month, Number(monat.slice(5, 7)))))
     .limit(1);
   if (!abgerechnet) return null;
   return lstaTurnusVorschlag({
     year,
     vorjahr: null,
-    ersterVollerMonat: { lohnsteuer: await lohnsteuerFuer(Number(monat.slice(0, 4)), Number(monat.slice(5, 7)), q), monat },
+    ersterVollerMonat: { lohnsteuer: await lohnsteuerFuer(kalenderjahr(monat), Number(monat.slice(5, 7)), q), monat },
   });
 }
 

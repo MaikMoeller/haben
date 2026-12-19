@@ -68,7 +68,7 @@ export function quoteDetails(doc: PricedOrderDocument, t: Texts): MetaZeile[] {
   }
   if (showsCustomerNumber(doc)) meta.push({ label: t.customerNumber, value: doc.buyer.kundennummer! });
   meta.push(...referenceMeta(doc.references, t));
-  meta.push(...deliveryAddressData(doc.deliveryAddress, t).meta);
+  meta.push(...deliveryAddressData(doc.deliveryAddress, doc.seller.land, t).meta);
   return meta;
 }
 

@@ -202,15 +202,14 @@ describe.skipIf(!testDatabaseUrl)("Lohnabrechnung (Postgres)", () => {
     expect(datei!.filename).toBe("Entgeltabrechnung-2026-10-Muster-Erika.pdf");
   });
 
-  it("Stufe C: festschreiben erst, wenn als gegengeprüft bestätigt", async () => {
-    const id = await lohn.saveEmployee(actor, null, ANGESTELLT);
+  it("weist Stufe C bei Anlage und Wechsel ab, auch in der Datenbank", async () => {
+    await expect(lohn.saveEmployee(actor, null, ANGESTELLT)).rejects.toThrow("extern abrechnen");
+    const id = await lohn.saveEmployee(actor, null, GGF);
+    await expect(lohn.saveEmployee(actor, id, ANGESTELLT)).rejects.toThrow("extern abrechnen");
+    await expect(sql`update employees set art = 'beschaeftigt' where id = ${id}`).rejects.toThrow(/Stufe C/);
     await lohn.abrechnen(actor, oktober);
-    const [p] = await payslipsOf(id);
-    await expect(lohn.festschreiben(actor, { id: p!.id }, heute)).rejects.toThrow(/gegengeprüft/);
-    await expect(sql`update payslips set locked_at = now(), pdf = '\\x00', sha256 = 'x' where id = ${p!.id}`).rejects.toThrow(/payslips_gegengeprueft/);
-    await lohn.festschreiben(actor, { id: p!.id, gegengeprueft: true }, heute);
-    const [row] = await sql`select gegenpruefen, gegengeprueft, sv_arbeitnehmer from payslips where id = ${p!.id}`;
-    expect(row).toEqual({ gegenpruefen: true, gegengeprueft: true, sv_arbeitnehmer: 846_00 + 0 });
+    await expect(sql`update payslips set stufe = 'C'`).rejects.toThrow(/Stufe C/);
+    await expect(sql`update payslips set mitarbeiter = jsonb_set(mitarbeiter, '{lohn,art}', '"beschaeftigt"')`).rejects.toThrow(/Stufe C/);
   });
 
   it("Storno: eigene, versiegelte Zeile, die Abrechnung bleibt unverändert, neue Abrechnung verweist auf die stornierte", async () => {
@@ -314,9 +313,9 @@ describe.skipIf(!testDatabaseUrl)("Lohnabrechnung (Postgres)", () => {
     await leeren(sql)`truncate journal_lines, journal_entries cascade`;
     await sql`update company set rechtsform = 'einzelunternehmen'`;
     await expect(lohn.saveEmployee(actor, null, GGF)).rejects.toThrow(/Gesellschafter-Geschäftsführer gibt es nur in GmbH und UG/);
-    const id = await lohn.saveEmployee(actor, null, ANGESTELLT);
+    const id = await lohn.saveEmployee(actor, null, { ...ANGESTELLT, art: "minijob", monatsgehalt: 520_00 });
     await expect(lohn.saveEmployee(actor, id, { ...ANGESTELLT, art: "ggf" })).rejects.toThrow(/nur in GmbH und UG/);
-    expect((await lohn.listEmployees()).map((e) => e.art)).toEqual(["beschaeftigt"]);
+    expect((await lohn.listEmployees()).map((e) => e.art)).toEqual(["minijob"]);
   });
 
   it("Einzelunternehmen: einen Gesellschafter-Geschäftsführer aus der Zeit vor der Rechtsform weiter ändern, etwa austreten lassen", async () => {
@@ -334,7 +333,7 @@ describe.skipIf(!testDatabaseUrl)("Lohnabrechnung (Postgres)", () => {
     await expect(lohn.saveEmployee(actor, null, { ...GGF, faktor: 900 })).rejects.toThrow(/Steuerklasse IV/);
     await expect(lohn.saveEmployee(actor, null, { ...GGF, austritt: "2023-12-31" })).rejects.toThrow(/vor dem Eintritt/);
     const a = await lohn.saveEmployee(actor, null, GGF);
-    const b = await lohn.saveEmployee(actor, null, ANGESTELLT);
+    const b = await lohn.saveEmployee(actor, null, { ...ANGESTELLT, art: "minijob", monatsgehalt: 520_00 });
     expect((await lohn.listEmployees()).map((e) => [e.id, e.personalnummer])).toEqual([
       [a, 1],
       [b, 2],

@@ -93,13 +93,15 @@ export function AusschuettungCard({ data, a }: { data: Data; a: Ausschuettung })
             busy={busy}
             notice={notice}
             lockedHint={a.angemeldet ? "Schon übermittelt. Eine Berichtigung geht über das ELSTER-Portal." : undefined}
-            confirmTitle={`Kapitalertragsteuer-Anmeldung vom ${formatDate(a.zufluss)} verbindlich senden?`}
-            confirmFacts={[
-              { label: "Steuerart", value: "Kapitalertragsteuer-Anmeldung" },
-              { label: "Zufluss", value: formatDate(a.zufluss) },
-              zahllastFakt(a.empfaenger.reduce((summe, e) => summe + e.kapest + e.soli + e.kist, 0)),
-            ]}
-            confirmText="Die Kapitalertragsteuer-Anmeldung geht verbindlich an das Finanzamt."
+            bestaetigung={{
+              titel: `Kapitalertragsteuer-Anmeldung vom ${formatDate(a.zufluss)} verbindlich senden?`,
+              text: "Die Kapitalertragsteuer-Anmeldung geht verbindlich an das Finanzamt.",
+              fakten: [
+                { label: "Steuerart", value: "Kapitalertragsteuer-Anmeldung" },
+                { label: "Zufluss", value: formatDate(a.zufluss) },
+                zahllastFakt(a.empfaenger.reduce((summe, e) => summe + e.kapest + e.soli + e.kist, 0)),
+              ],
+            }}
             footer="Die einbehaltenen Steuern überweist du bis zum 10. des Folgemonats; im Bankabgleich ordnest du die Zahlung „Kapitalertragsteuer an das Finanzamt“ zu."
             onSubmit={(kind, pin) =>
               run(async () => {

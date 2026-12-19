@@ -61,7 +61,7 @@ describe.each(["SKR03", "SKR04"] as const)("Rechnung mit „Verkauf aus dem Anla
     ["reverse_charge", "RC"],
     ["drittland", "Drittland"],
     ["eu_sonstige", "NichtSteuerbar"],
-    ["regulaer", "frei"],
+    ["regulaer", "USt0"],
   ] as const)("%s: das Erlöskonto wie ohne Kennzeichen", (treatment: TaxTreatment, code) => {
     const ohne = invoicePosting(satz(0), kr, "soll", treatment)[1]!;
     expect(invoicePosting(satz(0), kr, "soll", treatment, true)[1]).toEqual({ account: ohne.account, debit: 0, credit: 40_000, taxCode: code });

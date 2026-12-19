@@ -120,8 +120,8 @@ export function documentPdfData<L extends InvoiceDocumentLine>(
     author: seller.name,
     labels: templateLabels(t, gross),
     senderLine: senderLine(seller),
-    recipient: recipientLines(buyer, t),
-    deliveryAddress: deliveryAddressData(doc.deliveryAddress, t).deliveryAddress,
+    recipient: recipientLines(buyer, seller.land, t),
+    deliveryAddress: deliveryAddressData(doc.deliveryAddress, seller.land, t).deliveryAddress,
     ...itemNumberColumn(doc.lines, doc.options),
     lines: sheetLines(doc.lines, t, { gross, treatment, counts, grouped: doc.groupedNumbering }),
     totalRows: [...documentDiscountRows(doc, gross, t), ...(gross ? [] : [{ label: t.totalNet, value: t.money(doc.totals.net) }, ...taxRows])],
@@ -154,7 +154,7 @@ export function pdfData(doc: InvoiceDocument) {
   if (showsCustomerNumber(doc)) meta.push({ label: t.customerNumber, value: buyer.kundennummer! });
   if (buyer.unsereLieferantennummer) meta.push({ label: t.supplierNumber, value: buyer.unsereLieferantennummer });
   meta.push(...referenceMeta(doc.references, t));
-  meta.push(...deliveryAddressData(doc.deliveryAddress, t).meta);
+  meta.push(...deliveryAddressData(doc.deliveryAddress, doc.seller.land, t).meta);
   if (buyer.leitwegId) meta.push({ label: t.leitwegId, value: buyer.leitwegId, group: "referenz" });
   // Bei Reverse Charge ist die USt-IdNr. des Kunden Pflichtangabe (§ 14a Abs. 1 UStG)
   if (buyer.ustId) meta.push({ label: t.buyerVatId, value: buyer.ustId });
@@ -266,9 +266,9 @@ export function renderUstidBestaetigungPdf(data: object, date: string): Uint8Arr
   return compilePdf(USTID_BESTAETIGUNG_TEMPLATE, data, date, "Bestätigung-PDF", {});
 }
 
-/** Entgeltabrechnung, Lohnkonto und BWA als PDF/A-3b, ohne Briefkopf; die Daten kommen fertig formatiert aus lohnabrechnungPdfData, lohnkontoPdfData bzw. bwaPdfData */
+/** Entgeltabrechnung, Lohnkonto, BWA und Kassenbuch als PDF/A-3b, ohne Briefkopf; die Daten kommen fertig formatiert aus lohnabrechnungPdfData, lohnkontoPdfData, bwaPdfData bzw. cashBookPdfData */
 export function renderLohnPdf(
-  template: "lohnabrechnung.typ" | "lohnkonto.typ" | "lohnsteuerbescheinigung.typ" | "bwa.typ",
+  template: "lohnabrechnung.typ" | "lohnkonto.typ" | "lohnsteuerbescheinigung.typ" | "bwa.typ" | "kassenbuch.typ",
   data: object,
   date: string,
   label: string,
@@ -279,7 +279,7 @@ export function renderLohnPdf(
 
 /** Fußzeile wie auf der Rechnung: Kontakt, Bank, Steuernummern und WEEE-Reg.-Nr. */
 export function footerColumns(seller: InvoiceDocument["seller"], t: Texts = TEXTS.de): string[][] {
-  const contact = [seller.name, ...addressLines(seller, t), seller.email];
+  const contact = [seller.name, ...addressLines(seller, seller.land, t), seller.email];
   if (seller.telefon) contact.push(`${t.phone} ${seller.telefon}`);
   const bank: string[] = [];
   if (seller.bank) bank.push(seller.bank);
@@ -324,7 +324,7 @@ export function legalLine(info: LegalInfo | undefined, t: Texts = TEXTS.de): str
 export function footerData(seller: InvoiceDocument["seller"], t: Texts = TEXTS.de, letterhead: Letterhead = {}, treatment: TaxTreatment = "regulaer") {
   const { options } = letterhead;
   // Nur mit Briefpapier: Ohne stünden die Pflichtangaben nirgends
-  if (letterhead.background && options?.footerHidden) return { footer: [], footerFormatted: null, legal: null };
+  if ((letterhead.background || letterhead.backgroundPdf) && options?.footerHidden) return { footer: [], footerFormatted: null, legal: null };
   const columns = options ? activeFooterColumns(options) : null;
   if (!columns) return { footer: footerColumns(seller, t), footerFormatted: null, legal: legalLine(seller.legalInfo, t) };
   const legal = !letterhead.legalFieldOnly && legalInFooter(columns, seller.legalInfo) ? null : legalLine(seller.legalInfo, t);

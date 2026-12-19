@@ -1,8 +1,9 @@
-import { legacyAdvanceBalancePlan } from "./advance-transition-plan.ts";
+import { bilanzWechsel, legacyAdvanceBalancePlan } from "./advance-transition-plan.ts";
 import {
   advanceBalancePlan,
   advanceUsesPayments,
-  gewinnermittlungImJahr,
+  gewinnermittlungAmTag,
+  kalenderjahrZeitraum,
   isEinzelunternehmen,
   advanceVatSchedule,
   advanceVatDifference,
@@ -16,7 +17,8 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { advancePayments } from "./advance-payments.ts";
 import { invoiceTotalsById } from "./invoice-taxes.ts";
-import { invoiceTaxReader } from "./invoice-tax.ts";
+import { nettoErloesPositionen, schlussAbschlagKostenstellen } from "./rechnungs-kostenstellen.ts";
+import { invoiceTaxReader, korrekturVorStart } from "./invoice-tax.ts";
 import { UserError } from "../../errors.ts";
 
 type Invoice = typeof schema.invoices.$inferSelect;
@@ -60,15 +62,20 @@ export async function paymentEvents(invoices: Invoice[], q: Db | Tx): Promise<Ad
  * Storno und Korrektur der Kette. Gekennzeichnete halten bereits vereinnahmte Steuer bis zur Rückzahlung; ein Storno
  * einer Korrektur ohne Kennzeichen nimmt nur deren Anspruch zurück, nicht die Minderung anderer Korrekturen.
  */
-export function correctionEvents(original: Invoice, invoices: Invoice[], totals: Map<string, { taxes: TaxShare[] }>): AdvanceVatEvent[] {
+export function correctionEvents(
+  original: Invoice,
+  invoices: Invoice[],
+  totals: Map<string, { taxes: TaxShare[] }>,
+): (AdvanceVatEvent & { invoiceId: string })[] {
   const byId = new Map(invoices.map((i) => [i.id, i]));
   return invoices
-    .filter((invoice) => invoice.kind !== "rechnung" && !ausAltprogramm(invoice))
+    .filter((invoice) => invoice.kind !== "rechnung" && !ausAltenBuechern(invoice))
     .map((invoice) => {
       const taxes = totals.get(invoice.id)!.taxes;
       const target = invoice.correctsId === original.id ? undefined : byId.get(invoice.correctsId!);
       const claimOf = legacy(invoice) ? invoice.id : target && legacy(target) ? target.id : null;
       return {
+        invoiceId: invoice.id,
         date: invoice.issueDate,
         correction: taxes,
         ...(invoice.reductionRule === "rueckgewaehr" && claimOf === null ? { untilRefund: true } : {}),
@@ -83,7 +90,7 @@ interface Schlusslieferung {
 }
 
 /** Beim neuen Bilanzverfahren bleibt eine tatsächlich erbrachte Leistung auch nach bloßem Rechnungsaustausch bestehen. */
-async function performanceEvents(original: Invoice, q: Db | Tx, taxes: ReturnType<typeof invoiceTaxReader>, transition = false) {
+async function performanceEvents(original: Invoice, q: Db | Tx, taxes: ReturnType<typeof invoiceTaxReader>, transition: boolean, bilanz: boolean) {
   const finals = await q
     .selectDistinct({ invoice: schema.invoices })
     .from(schema.invoiceLines)
@@ -109,7 +116,10 @@ async function performanceEvents(original: Invoice, q: Db | Tx, taxes: ReturnTyp
       // benötigen die Nettoabgrenzung. Alte Erlöse und Siegel bleiben erhalten. Entscheidung in #750:
       // https://github.com/Speicherstadt/haben/issues/750#issuecomment-6837873675
       // Steuerzeitpunkt: https://www.gesetze-im-internet.de/ustg_1980/__13.html
-      if (original.advanceAccounting === "deferred") balanceEvents.push({ date, performance: 1 });
+      if (original.advanceAccounting === "deferred") {
+        const erloesPositionen = bilanz ? await schlussAbschlagKostenstellen(q, invoice, original) : undefined;
+        balanceEvents.push({ date, performance: 1, erloesPositionen });
+      }
       if (!advanceUsesPayments(original.taxTreatment) || (await taxes.companyMode(invoice)) === "soll") {
         melde(invoice, [{ date: advanceUsesPayments(original.taxTreatment) ? date : await taxes.date(invoice), performance: 1 }]);
       }
@@ -142,14 +152,18 @@ export interface ManagedAdvancePlan {
   balanceChanges: AdvanceBalanceChange[];
   /** Bei Alt-EÜR-Ketten nur Differenzen ab diesem Jahr buchen; frühere Werte stecken in der geprüften Eröffnung. */
   transitionYear?: number;
+  /** Erster Tag des Wirtschaftsjahres `transitionYear` */
+  transitionStart?: string;
 }
 
 /**
- * Aus dem Altprogramm übernommene Gutschrift an einen Kunden (#472), mit oder ohne Rechnung in Haben: Sie gehört in keinen
- * Plan der Rückgewähr. Bei Soll hat das Altprogramm die Minderung schon gemeldet; bei Ist bucht die Rückzahlung die Steuer
- * (istZahlungsanteil), wie bei jeder Zahlung.
+ * Korrektur aus den alten Büchern, die in keinen Plan der Rückgewähr gehört: eine aus dem Altprogramm übernommene Gutschrift
+ * an einen Kunden (#472), mit oder ohne Rechnung in Haben, oder ein Storno bzw. eine Korrektur aus dem Fremdsystem zu einer
+ * Rechnung vor dem Start in Haben (#2911, ohne Original). Bei Soll hat das Altprogramm die Minderung einer Gutschrift schon
+ * gemeldet; sonst bucht die Rückzahlung die Steuer (istZahlungsanteil, korrekturVorStart in invoice-tax.ts).
  */
-export const ausAltprogramm = (invoice: Pick<Invoice, "kind" | "lexofficeVoucherId">) => invoice.kind !== "rechnung" && invoice.lexofficeVoucherId !== null;
+export const ausAltenBuechern = (invoice: Pick<Invoice, "kind" | "lexofficeVoucherId" | "correctsId">) =>
+  invoice.kind !== "rechnung" && (invoice.lexofficeVoucherId !== null || invoice.correctsId === null);
 
 /**
  * Rechnung mit normalen Buchungen, auch ein Teilleistungs-Abschlag: Erstattungsregel nur als Ergänzung
@@ -158,9 +172,15 @@ export const ausAltprogramm = (invoice: Pick<Invoice, "kind" | "lexofficeVoucher
 export const refundOnly = (original: Pick<Invoice, "advanceType" | "advanceAccounting" | "variant">) =>
   original.advanceType !== "anzahlung" && (original.advanceAccounting === null || original.variant === "schluss");
 
-/** Bis zur Rückzahlung gehaltener Teil der Minderungen (advanceVatSchedule, „held“) */
+/**
+ * Bis zur Rückzahlung gehaltener Teil der Minderungen (advanceVatSchedule, „held“). Eine Korrektur zu einer Rechnung vor
+ * dem Start (#2911) ist selbst der Anfang ihrer Kette: Die Rechnung ist im alten Programm bezahlt, ihr Betrag hebt sich im
+ * Plan auf. Es bleibt die Minderung mit Kennzeichen, die bis zur Rückzahlung hält.
+ */
 export const heldUntilRefund = (original: Invoice, invoices: Invoice[], totals: Map<string, { taxes: TaxShare[] }>, events: AdvanceBalanceEvent[]) =>
-  advanceVatSchedule(totals.get(original.id)!.taxes, [...events, ...correctionEvents(original, invoices, totals)], "held");
+  korrekturVorStart(original)
+    ? advanceVatSchedule([], [...events, { date: original.issueDate, correction: totals.get(original.id)!.taxes, untilRefund: true }], "held")
+    : advanceVatSchedule(totals.get(original.id)!.taxes, [...events, ...correctionEvents(original, invoices, totals)], "held");
 
 // Sonderumsätze verwenden denselben Plan, aber keine Zahlungsereignisse (§ 18b UStG).
 const sonderumsatzNachLeistung = (original: Invoice) =>
@@ -185,6 +205,7 @@ async function planPerformance(
   q: Db | Tx,
   taxes: ReturnType<typeof invoiceTaxReader>,
   transition: boolean,
+  bilanz: boolean,
 ) {
   const normal = original.variant === null && original.advanceAccounting === "deferred";
   const originalAndReplacements = new Set(invoices.filter((invoice) => invoice.kind === "rechnung").map((invoice) => invoice.id));
@@ -207,7 +228,25 @@ async function planPerformance(
         balance: performed,
         lieferungen: [],
       }
-    : await performanceEvents(original, q, taxes, transition);
+    : await performanceEvents(original, q, taxes, transition, bilanz);
+}
+
+async function refundPlan(
+  original: Invoice,
+  corrections: Invoice[],
+  totals: Map<string, { taxes: TaxShare[] }>,
+  events: AdvanceBalanceEvent[],
+  taxes: ReturnType<typeof invoiceTaxReader>,
+): Promise<ManagedAdvancePlan> {
+  // Nur Soll braucht die Ergänzung: Bei Ist bucht schon die Rückzahlung die Steuer zurück (§ 13 Abs. 1 Nr. 1 b UStG).
+  // Papierstornos einer Schlusskette (#750) buchen nichts und mindern deshalb auch nichts.
+  const posted: Invoice[] = [];
+  for (const invoice of corrections) if (await taxes.invoicePostingAllowed(invoice)) posted.push(invoice);
+  const held =
+    original.status === "final" && advanceUsesPayments(original.taxTreatment) && (await taxes.companyMode(original)) === "soll"
+      ? heldUntilRefund(original, posted, totals, events)
+      : [];
+  return { original, kind: "refund", invoiceIds: new Set(), changes: held, postingChanges: held, balanceChanges: [] };
 }
 
 /** Gegenprobe aus den Nebenbüchern, ausdrücklich ohne Journalzeilen zu lesen. */
@@ -220,7 +259,7 @@ export async function loadAdvanceVatPlan(
   // Die Festschreibung kann den Verfahrensmarker gerade erst gesetzt haben; der Vorher-Lader hält noch den Entwurf.
   const [original] = await q.select().from(schema.invoices).where(eq(schema.invoices.id, reference.id));
   if (!original) throw new UserError("Die ursprüngliche Anzahlungsrechnung fehlt.");
-  if (ausAltprogramm(original)) return { original, kind: "refund", invoiceIds: new Set(), changes: [], postingChanges: [], balanceChanges: [] };
+  if (ausAltenBuechern(original)) return { original, kind: "refund", invoiceIds: new Set(), changes: [], postingChanges: [], balanceChanges: [] };
   const invoices = await family(original.id, q);
   const replaced = new Set(invoices.flatMap((invoice) => (invoice.variant === null && invoice.replacesInvoiceId ? [invoice.replacesInvoiceId] : [])));
   const corrections = invoices.filter((invoice) => !(invoice.kind === "storno" && invoice.correctsId && replaced.has(invoice.correctsId)));
@@ -230,35 +269,22 @@ export async function loadAdvanceVatPlan(
   );
   const events = await paymentEvents(invoices, q);
   const total = totals.get(original.id)!.taxes;
-  if (refundOnly(original)) {
-    // Nur Soll braucht die Ergänzung: Bei Ist bucht schon die Rückzahlung die Steuer zurück (§ 13 Abs. 1 Nr. 1 b UStG).
-    // Papierstornos einer Schlusskette (#750) buchen nichts und mindern deshalb auch nichts.
-    const posted: Invoice[] = [];
-    for (const invoice of corrections) if (await taxes.invoicePostingAllowed(invoice)) posted.push(invoice);
-    const held =
-      original.status === "final" && advanceUsesPayments(original.taxTreatment) && (await taxes.companyMode(original)) === "soll"
-        ? heldUntilRefund(original, posted, totals, events)
-        : [];
-    return { original, kind: "refund", invoiceIds: new Set(), changes: held, postingChanges: held, balanceChanges: [] };
-  }
-  const [company] = await q
-    .select({
-      kontenrahmen: schema.company.kontenrahmen,
-      rechtsform: schema.company.rechtsform,
-      bilanzAbJahr: schema.company.bilanzAbJahr,
-      bilanzEinstieg: schema.company.bilanzEinstieg,
-    })
-    .from(schema.company)
-    .where(eq(schema.company.id, 1));
-  const transitionYear = previewYear ?? (company?.bilanzEinstieg === "wechsel" ? company.bilanzAbJahr : null);
+  if (refundOnly(original)) return refundPlan(original, corrections, totals, events, taxes);
+  const { company, transitionYear, transitionStart } = await bilanzWechsel(q, previewYear);
   const transition =
     !!transitionYear &&
     isEinzelunternehmen(company!.rechtsform) &&
     original.advanceType === "anzahlung" &&
     original.advanceAccounting === null &&
-    original.issueDate < `${transitionYear}-01-01`;
-  const performance = await planPerformance(original, invoices, corrections, q, taxes, transition);
-  events.push(...correctionEvents(original, corrections, totals));
+    original.issueDate < transitionStart;
+  const bilanz = original.advanceAccounting === "deferred" && gewinnermittlungAmTag(company!, original.issueDate) === "bilanz";
+  const normal = original.variant === null && original.advanceAccounting === "deferred";
+  const performance = await planPerformance(original, invoices, corrections, q, taxes, transition, bilanz);
+  const correctionsById = new Map(corrections.map((invoice) => [invoice.id, invoice]));
+  for (const { invoiceId, ...event } of correctionEvents(original, corrections, totals)) {
+    const erloesPositionen = bilanz && normal ? await nettoErloesPositionen(q, correctionsById.get(invoiceId)!, totals.get(invoiceId)!) : undefined;
+    events.push({ ...event, erloesPositionen });
+  }
   const special = sonderumsatzNachLeistung(original);
   const changes = advanceUsesPayments(original.taxTreatment)
     ? advanceVatSchedule(total, [...events, ...performance.vat])
@@ -274,7 +300,7 @@ export async function loadAdvanceVatPlan(
     invoiceIds: new Set(invoices.map((i) => i.id)),
     changes,
     postingChanges: special ? advanceVatDifference(normalWriteOffs, changes) : changes,
-    ...(transition ? { transitionYear: transitionYear! } : {}),
+    ...(transition ? { transitionYear: transitionYear!, transitionStart } : {}),
     balanceChanges: transition
       ? (
           await legacyAdvanceBalancePlan(
@@ -291,14 +317,15 @@ export async function loadAdvanceVatPlan(
               original.taxDetails?.assetDisposal ?? false,
             ),
           )
-        ).filter((change) => previewYear !== undefined || change.date >= `${transitionYear}-01-01`)
-      : original.advanceAccounting === "deferred" && gewinnermittlungImJahr(company!, Number(original.issueDate.slice(0, 4))) === "bilanz"
+        ).filter((change) => previewYear !== undefined || change.date >= transitionStart)
+      : bilanz
         ? advanceBalancePlan(
             total,
             [...events, ...performance.balance],
             company!.kontenrahmen,
             original.taxTreatment,
             original.taxDetails?.assetDisposal ?? false,
+            normal ? await nettoErloesPositionen(q, original, totals.get(original.id)!) : undefined,
           )
         : [],
   };
@@ -306,8 +333,9 @@ export async function loadAdvanceVatPlan(
 
 /** Neue Anzahlungen und gekennzeichnete Korrekturketten: Bestandsbelege laufen unverändert durch ihre bisherigen Nebenbücher. */
 export async function advanceVatPlans(q: Db | Tx, year: number, taxes = invoiceTaxReader(q)): Promise<ManagedAdvancePlan[]> {
-  const start = `${year}-01-01`;
-  const end = `${year + 1}-01-01`;
+  // Umsatzsteuer: Kalenderjahr (§ 16 Abs. 1 UStG)
+  const start = kalenderjahrZeitraum(year).von;
+  const end = kalenderjahrZeitraum(year + 1).von;
   // Vorjahresanzahlungen zählen, wenn im Zieljahr Zahlung, Verrechnung, Korrektur oder Schlussleistung anfällt. Nicht die komplette
   // Historie je Quartal ausrechnen: Nur Kandidaten-IDs ermitteln, dann deren zusammenhängenden Plan laden.
   // Rechnungen mit normalen Buchungen nur, wenn ein Storno oder eine Korrektur das Kennzeichen „rueckgewaehr“ trägt.

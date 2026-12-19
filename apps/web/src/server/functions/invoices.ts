@@ -1,3 +1,4 @@
+import { listCostCenters } from "../modules/kostenstellen/index.ts";
 import { inCents, previousMonthKey } from "@haben/core";
 import { notFound } from "@tanstack/react-router";
 import {
@@ -118,7 +119,7 @@ export const getInvoiceSummary = createServerFn({ method: "GET" })
 
 /** Editor-Daten samt offenen Abschlagsrechnungen für die Schlussrechnung */
 async function invoiceEditorContext(status: "draft" | "final") {
-  const [context, abschlaege, lastFinalized, quotes] = await Promise.all([
+  const [context, abschlaege, lastFinalized, quotes, kostenstellen] = await Promise.all([
     editorContext("rechnung", status),
     openAbschlaege(),
     lastFinalizedByCircle(),
@@ -127,9 +128,11 @@ async function invoiceEditorContext(status: "draft" | "final") {
       .from(schema.quotes)
       .where(eq(schema.quotes.status, "final"))
       .orderBy(asc(schema.quotes.issueDate)),
+    listCostCenters(),
   ]);
   return {
     ...context,
+    kostenstellen,
     abschlaege: abschlaege.map(
       ({
         id,
@@ -171,7 +174,7 @@ async function invoiceEditorContext(status: "draft" | "final") {
 
 export const getNewInvoice = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async () => ({ draft: await newDraftDefaults(today()), ...(await invoiceEditorContext("draft")) }));
+  .handler(async () => ({ draft: await newDraftDefaults(today()), kontext: await invoiceEditorContext("draft") }));
 
 /** Bezüge für den Rechnungsaustausch im Editor und am festgeschriebenen Beleg. */
 async function replacementReferences({ invoice, correctedBy }: NonNullable<Awaited<ReturnType<typeof getInvoice>>>) {
@@ -251,7 +254,7 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
       /** Leistungen, aus denen die Rechnung entstanden ist (Nachweis); die Steuerberatung sieht sie nicht, wie die Seite Leistungen */
       serviceEntries: context.user.role === "inhaber" ? await serviceEntriesOfInvoice(data) : [],
       ...(await abschlagLinks(data)),
-      ...(await invoiceEditorContext(result.invoice.status)),
+      kontext: await invoiceEditorContext(result.invoice.status),
     };
   });
 

@@ -9,13 +9,13 @@ description: >-
 
 Rechnungen, Buchungen und Bankumsätze aus dem Testen lassen sich nicht löschen (GoBD). Für den Echtbetrieb beginnst du deshalb mit einer frischen Datenbank und nimmst die Einrichtung als Datei mit: Unter **Einstellungen › Export** lädt **Datei herunterladen** in der Karte **Einstellungen exportieren** ein ZIP herunter: die Einstellungen in `einstellungen.json`, Logo, Briefpapier, eigene Schriften und Standardanhänge als Dateien daneben. Es enthält:
 
-- Firmendaten mit Mahnwesen, Privatanteilen und DATEV-Nummern, persönliche Angaben, ausgeblendete Bereiche, den [Voranmeldungszeitraum](umsatzsteuer.md#voranmeldungszeitraum) sowie den [Mindestbestand](liquiditaet.md) und den Schalter für Löhne der Liquiditätsvorschau
+- Firmendaten mit Mahnwesen, Privatanteilen und DATEV-Nummern, persönliche Angaben, ausgeblendete Bereiche, den [Voranmeldungszeitraum](umsatzsteuer.md#voranmeldungszeitraum) sowie den [Mindestbestand](liquiditaet.md), den Schalter für Löhne und den Schalter für das Zahlungsverhalten der Liquiditätsvorschau
 - Beleggestaltung mit Logo, Briefpapier, eigenen Layouts und [eigenen Schriften](belegvorlagen.md#eigene-schriften)
 - Nummernformate, Vorlagen für den Zahlungsplan, Standardanhänge für Angebote, Format und nächste Kundennummer
 - Absender, Antwortadresse und Vorlagen der E-Mails, [Erinnerungen an Fristen](fristen.md#erinnerungen-per-e-mail), Textbausteine, eigene Konten, eigene Seiten und die Angaben zur Verfahrensdokumentation
 - [Weitere Zahlungskonten](rechnungen-zahlung.md#zahlungskonto), Einheiten, Artikel und Kontakte mit Ansprechpartnern und bevorzugtem Zahlungskonto
 
-Nicht darin sind Zugangsdaten und Schlüssel (ELSTER-Zertifikat, E-Mail, Kontoabruf, Zahlungsdienstleister, KI, API-Tokens), Zugänge und Passkeys, die Zählerstände der Nummern, Bankkonten, Personal, Darlehen, Mandate, wiederkehrende Vorgänge und alles Gebuchte. Das ZIP enthält Steuernummer, Steuer-ID und Bankverbindung. Bewahre es so sicher auf wie ein Backup; herunterladen kann es nur der Inhaber.
+Nicht darin sind Kostenstellen mit ihren Sphären und Betrieben (die Schalter dafür bleiben aus), Zugangsdaten und Schlüssel (ELSTER-Zertifikat, E-Mail, Kontoabruf, Zahlungsdienstleister, KI, API-Tokens), Zugänge und Passkeys, die Zählerstände der Nummern, Bankkonten, Personal, Darlehen, Mandate, wiederkehrende Vorgänge und alles Gebuchte. Das ZIP enthält Steuernummer, Steuer-ID und Bankverbindung. Bewahre es so sicher auf wie ein Backup; herunterladen kann es nur der Inhaber.
 
 Nimm für beide Instanzen dieselbe Version von Haben: Aktualisiere die Testinstanz vor dem Export auf die Version, die du neu installierst. Eine neuere Version kann Werte speichern, die eine ältere beim Übernehmen nicht annimmt; ein ZIP mit neuerem Format lehnt sie ab. Die Rückfrage beim Übernehmen nennt die Version, mit der exportiert wurde.
 

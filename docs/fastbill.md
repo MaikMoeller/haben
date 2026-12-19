@@ -7,7 +7,7 @@ description: >-
 
 # Umzug aus FastBill
 
-Haben übernimmt deinen Bestand aus FastBill über die API. Den Ablauf, der für jeden Umzug gilt (Stichtag, offene Posten, Exporte, Abgleich je Jahr, Checkliste), beschreibt [Umzug nach Haben](umzug.md); hier steht, was bei FastBill anders ist. Unter **Archiv › Umzug** wählst du unter **Bisherige Buchhaltung** „FastBill“.
+Haben übernimmt deinen Bestand aus FastBill über die API. Den Ablauf, der für jeden Umzug gilt (Stichtag, offene Posten, Exporte, Abgleich je Jahr, Checkliste), beschreibt [Umzug nach Haben](umzug.md); hier steht, was bei FastBill anders ist. Unter **Einstellungen › Import** wählst du unter **Bisherige Buchhaltung** „FastBill“ und klickst **Import starten**.
 
 > [!WARNING]
 > Der Abruf ist gegen die [API-Dokumentation von FastBill](https://apidocs.fastbill.com/) gebaut, mit nachgestellten Antworten getestet und einmal vollständig gegen ein echtes Konto gelaufen (November 2026). Kündige erst, wenn der Abgleich für jedes Jahr aufgeht.

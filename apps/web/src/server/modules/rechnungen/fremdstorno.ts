@@ -1,29 +1,28 @@
 import { readEInvoice, type IncomingInvoice } from "@haben/dokumente";
-import { cancellationMismatch } from "./fremdstorno-pruefung.ts";
+import { cancellationMismatch, hebtGanzAuf } from "./fremdstorno-pruefung.ts";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
 import { openBooks } from "../buchhaltung/index.ts";
 import { lockInvoice } from "./advance-vat.ts";
 import { originalProblem } from "./correction-checks.ts";
-import { FREMDSYSTEM, fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsystem.ts";
+import { fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsystem.ts";
 import { assertNichtAusgebucht } from "./invoice-cancellation.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { postInvoice } from "./invoice-replacement-posting.ts";
 import { getInvoice, type Invoice } from "./invoices.ts";
 import type { RebuiltInvoice } from "./positionen-nachbilden.ts";
 import { assertForeignNumberingCurrent, raiseCounterForForeignNumber } from "./fremdnummer-kreis.ts";
-import { createTakenOverInvoice } from "./rechnung-uebernehmen.ts";
+import { postForeignInvoice, createTakenOverInvoice } from "./rechnung-uebernehmen.ts";
 import { versteuerungIssues } from "./versteuerung-pruefung.ts";
 
 /*
  * Storno einer aus dem Fremdsystem übernommenen Rechnung (#1900): Das Fremdsystem hat die Rechnung storniert und eine
  * E-Rechnung darüber verschickt, die sich mit BT-25 auf die Rechnung bezieht. Haben legt dazu ein festgeschriebenes Storno
  * an, mit Nummer, PDF und XML aus dem Fremdsystem, und bucht es wie ein Storno in Haben (postInvoice, zum Datum der
- * Gutschrift). Nur das volle Storno: Netto und Steuer je Satz heben die Rechnung genau auf; Teilbeträge und Dateien ohne
- * E-Rechnung kommen später (Umfang laut Maintainer im Issue).
+ * Gutschrift). Nur das volle Storno: Netto und Steuer je Satz heben die Rechnung genau auf; Teilbeträge übernimmt Haben
+ * als Korrektur (#3108, fremdkorrektur-uebernommen.ts), Dateien ohne E-Rechnung nicht.
  *
  * Quellen: Berichtigung der Steuer bei Änderung der Bemessungsgrundlage nach § 17 Abs. 1 UStG (im Zeitraum der Änderung),
  * vorausgegangene Rechnung BG-3 (BT-25, BT-26) und Gutschrift UNTDID 1001 Code 381 nach EN 16931,
@@ -52,7 +51,7 @@ export async function cancelledForeignInvoice(preceding: IncomingInvoice["preced
     .from(schema.invoices)
     .where(
       and(
-        eq(schema.invoices.externalSource, FREMDSYSTEM),
+        eq(schema.invoices.externalSource, schema.FREMDSYSTEM),
         inArray(schema.invoices.externalId, numbers),
         eq(schema.invoices.kind, "rechnung"),
         eq(schema.invoices.status, "final"),
@@ -62,7 +61,7 @@ export async function cancelledForeignInvoice(preceding: IncomingInvoice["preced
 }
 
 /** Steuer je Satz einer festgeschriebenen Rechnung */
-const taxesOf = (q: Db | Tx, id: string) =>
+export const taxesOf = (q: Db | Tx, id: string) =>
   q
     .select({ rate: schema.invoiceTaxes.rate, base: schema.invoiceTaxes.base, tax: schema.invoiceTaxes.tax })
     .from(schema.invoiceTaxes)
@@ -76,11 +75,10 @@ const taxesOf = (q: Db | Tx, id: string) =>
 export async function cancellationProposal(xml: IncomingInvoice, q: Db | Tx = db) {
   const invoice = await cancelledForeignInvoice(xml.precedingInvoices, q);
   if (!invoice) return null;
-  const problem = cancellationMismatch(
-    xml,
-    { number: invoice.number!, issueDate: invoice.issueDate, taxes: await taxesOf(q, invoice.id) },
-    { number: xml.number, issueDate: xml.issueDate },
-  );
+  const taxes = await taxesOf(q, invoice.id);
+  // Hebt die Datei die Rechnung nur teilweise auf, ist sie eine Korrektur (#3108, correctionProposal)
+  if (!hebtGanzAuf(xml.taxes, taxes)) return null;
+  const problem = cancellationMismatch(xml, { number: invoice.number!, issueDate: invoice.issueDate, taxes }, { number: xml.number, issueDate: xml.issueDate });
   return {
     invoiceId: invoice.id,
     number: invoice.number!,
@@ -96,7 +94,7 @@ async function cancellableOriginal(tx: Tx, id: string, issueDate: string) {
   await lockInvoice(tx, id);
   const data = await getInvoice(id, tx);
   const original = data?.invoice;
-  if (!data || !original || original.externalSource !== FREMDSYSTEM || original.kind !== "rechnung" || original.status !== "final")
+  if (!data || !original || original.externalSource !== schema.FREMDSYSTEM || original.kind !== "rechnung" || original.status !== "final")
     throw new InvoiceError("Das Storno bezieht sich auf keine aus dem Fremdsystem übernommene Rechnung.");
   const problem = await originalProblem(original, tx);
   if (problem) throw new InvoiceError(`${problem}.`);
@@ -129,7 +127,7 @@ export async function adoptForeignCancellationFile(
   const read = await readEInvoice(file).catch(() => null);
   if (!read) throw new InvoiceError("Ein Storno aus dem Fremdsystem übernimmt Haben nur aus einer E-Rechnung (ZUGFeRD) im PDF.");
   try {
-    return await withActor(actor, async (tx) => {
+    return await postForeignInvoice(actor, file.bytes, async (tx) => {
       const company = await openBooks(tx);
       const { original, lines, taxes } = await cancellableOriginal(tx, input.invoiceId, input.issueDate);
       const problem = cancellationMismatch(read.invoice, { number: original.number!, issueDate: original.issueDate, taxes }, input);
@@ -182,7 +180,7 @@ export async function adoptForeignCancellationFile(
         })) as RebuiltInvoice["lines"],
         pdf: file.bytes,
         xml: read.xml,
-        origin: { externalSource: FREMDSYSTEM, externalId: input.number },
+        origin: { externalSource: schema.FREMDSYSTEM, externalId: input.number },
         storno: original,
       });
       await assertForeignNumberingCurrent(tx, numbering);

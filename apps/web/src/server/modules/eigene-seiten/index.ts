@@ -12,10 +12,8 @@ export {
   CustomPageError,
   customPageInputSchema,
   deleteCustomPage,
-  getCustomPage,
   listCustomPages,
   updateCustomPage,
   type CustomPage,
   type CustomPageInput,
 } from "./pages.ts";
-export { checkPageUrl, type PageUrlResult } from "./url.ts";

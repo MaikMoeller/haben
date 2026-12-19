@@ -122,6 +122,9 @@ export function createEtsyClient(options: EtsyClientOptions): EtsyClient {
   const apiKey = apiKeyHeader(options.keystring, options.sharedSecret);
   let tokens = options.tokens;
 
+  /** Bekannte Geheimnisse der Verbindung; Etsy gibt sie manchmal im Fehlertext wieder (#2874) */
+  const geheimnisse = () => [options.sharedSecret, apiKey, tokens.accessToken, tokens.refreshToken];
+
   /** Erneuert das Zugangstoken, wenn es abgelaufen ist oder bald abläuft (60 Sekunden Vorlauf) */
   async function freshToken(): Promise<string> {
     if (tokens.expiresAt - 60 > runtime.now() / 1000) return tokens.accessToken;
@@ -135,13 +138,11 @@ export function createEtsyClient(options: EtsyClientOptions): EtsyClient {
       }),
     });
     if (!response.ok) {
-      throw new EtsyApiError(
+      const meldung =
         response.status === 400 || response.status === 401
           ? "Etsy lehnt die Erneuerung ab; die Verbindung muss neu hergestellt werden."
-          : `Etsy antwortet auf die Erneuerung mit ${response.status}.`,
-        response.status,
-        "/oauth/token",
-      );
+          : `Etsy antwortet auf die Erneuerung mit ${response.status}.`;
+      throw new EtsyApiError(ohneGeheimnis(meldung, geheimnisse()), response.status, "/oauth/token");
     }
     tokens = tokenFromResponse(await response.json(), tokens.refreshToken, runtime.now());
     await options.onTokens?.(tokens);
@@ -169,7 +170,7 @@ export function createEtsyClient(options: EtsyClientOptions): EtsyClient {
         await runtime.sleep(parseRetryAfter(response.headers.get("retry-after"), runtime.now()) ?? backoff(versuch));
         continue;
       }
-      throw new EtsyApiError(await errorText(response, path), response.status, path);
+      throw new EtsyApiError(ohneGeheimnis(await errorText(response, path), geheimnisse()), response.status, path);
     }
   }
 
@@ -218,6 +219,16 @@ export function createEtsyClient(options: EtsyClientOptions): EtsyClient {
 
     ordersFor: (ledgerEntryIds) => bestellungenZu(request, options.shopId, runtime, ledgerEntryIds),
   };
+}
+
+/**
+ * Ersetzt bekannte Geheimnisse in einer Meldung (#2874). Etsy gibt im Fehlertext manchmal den Schlüssel wieder, mit dem
+ * Haben aufgerufen hat; die Zeile im Abrufprotokoll hängt nur an und bliebe sonst dauerhaft sichtbar.
+ */
+function ohneGeheimnis(text: string, geheimnisse: readonly (string | undefined)[]): string {
+  return geheimnisse
+    .filter((wert): wert is string => typeof wert === "string" && wert.length >= 4)
+    .reduce((sauber, geheimnis) => sauber.split(geheimnis).join("[entfernt]"), text);
 }
 
 type EtsyRequest = <T>(path: string, params?: Record<string, string>) => Promise<T>;

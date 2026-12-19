@@ -1,9 +1,10 @@
-import { kontenblattToCsv, saldenlisteToCsv } from "@haben/core";
+import { kontenblattToCsv, saldenlisteToCsv, wirtschaftsjahrZu } from "@haben/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { lesend } from "../../../server/lese-route.ts";
 import { csvResponse } from "../../../server/file-response.ts";
 import { yearSchema } from "../../../server/functions/schemas.ts";
 import { kontenblatt, ledgerPeriodSchema, ledgerRange, ledgerRangeVonBis, ledgerVonBisSchema, saldenliste } from "../../../server/modules/buchhaltung/index.ts";
+import { loadCompany, wirtschaftsjahrEinstellung } from "../../../server/modules/stammdaten/index.ts";
 
 /** Saldenliste bzw. mit ?konto= das Kontenblatt eines Zeitraums als CSV; das Kontenblatt auch mit ?von=&bis= im Jahr */
 export const Route = createFileRoute("/api/konten/$jahr")({
@@ -16,15 +17,18 @@ export const Route = createFileRoute("/api/konten/$jahr")({
         const konto = url.searchParams.get("konto");
         const von = url.searchParams.get("von");
         const vonBis = von === null ? null : ledgerVonBisSchema.safeParse({ von, bis: url.searchParams.get("bis") });
+        const einstellung = wirtschaftsjahrEinstellung(await loadCompany());
+        // Von und bis liegen im Wirtschaftsjahr des Pfads
+        const imJahr = (tag: string) => year.success && wirtschaftsjahrZu(tag, einstellung).jahr === year.data;
         if (
           !year.success ||
           !period.success ||
           (konto !== null && !/^\d{4,8}$/.test(konto)) ||
-          (vonBis && (!vonBis.success || konto === null || !vonBis.data.von.startsWith(String(year.data))))
+          (vonBis && (!vonBis.success || konto === null || !imJahr(vonBis.data.von) || !imJahr(vonBis.data.bis)))
         ) {
           return new Response("Nicht gefunden", { status: 404 });
         }
-        const range = vonBis?.success ? ledgerRangeVonBis(vonBis.data) : ledgerRange(year.data, period.data);
+        const range = vonBis?.success ? ledgerRangeVonBis(einstellung, vonBis.data) : ledgerRange(einstellung, year.data, period.data);
         let csv: string;
         let filename: string;
         if (konto) {

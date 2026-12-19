@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { paketName, releaseManifest } from "./paket.ts";
+import { FIREFOX_ID, firefoxManifest, paketName, releaseManifest } from "./paket.ts";
 
 const manifest = { manifest_version: 3, name: "Haben für Mein ELSTER", version: "0.1.0" };
 
@@ -24,9 +24,37 @@ describe("releaseManifest", () => {
 });
 
 describe("paketName", () => {
-  // Wie bei den anderen Erweiterungen (firsttris/workflows, browser-extension-stores.yml): <name>-chrome-<version>.zip
-  it("nennt das ZIP wie der Store-Workflow es erwartet, mit der Version ohne v", () => {
+  // Wie bei den anderen Erweiterungen (firsttris/workflows, browser-extension-stores.yml): <name>-<browser>-<version>.zip
+  it("nennt die ZIPs wie der Store-Workflow es erwartet, mit der Version ohne v", () => {
     expect(paketName("v0.4.0-rc.2")).toBe("haben-fuer-mein-elster-chrome-0.4.0-rc.2.zip");
+    expect(paketName("v0.4.0", "firefox")).toBe("haben-fuer-mein-elster-firefox-0.4.0.zip");
+  });
+});
+
+describe("firefoxManifest", () => {
+  const chrome = {
+    ...manifest,
+    version: "0.4.0",
+    version_name: "0.4.0-rc.2",
+    background: { service_worker: "service-worker-loader.js", type: "module" },
+  };
+
+  // Firefox kennt keinen Service Worker als Hintergrund, nur background.scripts (MDN, „background“)
+  it("lädt den Hintergrund als Skript statt als Service Worker", () => {
+    expect(firefoxManifest(chrome).background).toEqual({ scripts: ["service-worker-loader.js"], type: "module" });
+  });
+
+  // Mozilla Add-ons verlangt eine feste Kennung und die Angabe, welche Daten die Erweiterung sammelt
+  it("trägt Kennung, Mindestversion und „sammelt keine Daten“ ein", () => {
+    expect(firefoxManifest(chrome).browser_specific_settings).toEqual({
+      gecko: { id: FIREFOX_ID, strict_min_version: "140.0", data_collection_permissions: { required: ["none"] } },
+      gecko_android: { strict_min_version: "142.0" },
+    });
+  });
+
+  it("lässt version_name weg, das Firefox nicht kennt, und den Rest wie für Chrome", () => {
+    const { background: _b, browser_specific_settings: _s, ...rest } = firefoxManifest(chrome);
+    expect(rest).toEqual({ ...manifest, version: "0.4.0" });
   });
 });
 
@@ -59,8 +87,9 @@ describe("ZIP für das Release", () => {
   // Gebaut einmal für alle Tests dieses Blocks; das Skript baut die Erweiterung mit Vite und packt dist/
   const script = fileURLToPath(new URL("./paket.ts", import.meta.url));
   const zip = join(out, "haben-fuer-mein-elster-chrome-0.3.1.zip");
-  const dateien = () => execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" }).trim().split("\n").sort();
-  const gepackt = () => JSON.parse(execFileSync("unzip", ["-p", zip, "manifest.json"], { encoding: "utf8" }));
+  const zipFirefox = join(out, "haben-fuer-mein-elster-firefox-0.3.1.zip");
+  const dateien = (datei = zip) => execFileSync("unzip", ["-Z1", datei], { encoding: "utf8" }).trim().split("\n").sort();
+  const gepackt = (datei = zip) => JSON.parse(execFileSync("unzip", ["-p", datei, "manifest.json"], { encoding: "utf8" }));
   beforeAll(() => {
     execFileSync(process.execPath, [script, "v0.3.1", out], { stdio: "pipe" });
   }, 120_000);
@@ -91,6 +120,19 @@ describe("ZIP für das Release", () => {
   // Was eine Erweiterung als web_accessible_resources freigibt, kann die Seite abrufen und daran die Erweiterung erkennen
   it("gibt Mein ELSTER keine Dateien der Erweiterung frei", () => {
     expect(gepackt().web_accessible_resources).toBeUndefined();
+  });
+
+  // Der Hintergrund beantwortet die Inhaltsskripte (src/sitzung.ts); in Chrome als Service Worker
+  it("bringt den Hintergrund als Service Worker mit", () => {
+    const { service_worker } = gepackt().background;
+    expect(dateien()).toContain(service_worker);
+  });
+
+  it("legt daneben dieselbe Erweiterung für Firefox, mit dem Hintergrund als Skript und der Kennung für Mozilla Add-ons", () => {
+    expect(dateien(zipFirefox)).toEqual(dateien());
+    const firefox = gepackt(zipFirefox);
+    expect(firefox).toEqual(firefoxManifest(gepackt()));
+    expect(dateien(zipFirefox)).toEqual(expect.arrayContaining(firefox.background.scripts));
   });
 
   it("bringt die Icons aus dem Manifest der Quellen mit", () => {

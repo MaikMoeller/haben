@@ -38,12 +38,22 @@ describe("Suche nach Nummer, Bezeichnung und Gruppe", () => {
 
   it("findet über ein Stichwort, das nicht im Namen steht, nach den Treffern im Namen (#2918)", () => {
     expect(suche("SKR04", "Karton")).toEqual(["verpackung"]);
+    // #3374: Eingangsfracht heißt bei vielen „Fracht“ oder „Versand“, nicht „Bezugsnebenkosten“
+    expect(suche("SKR04", "Eingangsfracht")).toEqual(["bezugsnebenkosten"]);
+    expect(suche("SKR03", "3800")).toEqual(["bezugsnebenkosten"]);
     expect(suche("SKR03", "karton")).toEqual(["verpackung"]);
     expect(kategorieSuchfelder("Verpackungsmaterial (6710)", "Waren und Fremdleistungen", "verpackung")).toEqual([
       "Verpackungsmaterial (6710)",
       "Waren und Fremdleistungen",
       "Karton",
     ]);
+  });
+
+  it("findet Entsorgung über Müll, Abfall und Container (#3301)", () => {
+    expect(suche("SKR03", "Müll")).toEqual(["entsorgung"]);
+    expect(suche("SKR04", "abfall")).toEqual(["entsorgung"]);
+    expect(suche("SKR04", "Container")).toEqual(["entsorgung"]);
+    expect(suche("SKR03", "4969")).toEqual(["entsorgung"]);
   });
 
   it("sucht in der Bezeichnung mit Nummer und in der Gruppe, ein Label ohne Nummer bleibt, wie es ist", () => {

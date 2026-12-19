@@ -1,4 +1,14 @@
-import { gewinnermittlungImJahr, type Cents, type EuerResult, LOHN_ZAHLUNGEN, documentOpen, periodKey, postenOf, vatPostenLabel } from "@haben/core";
+import {
+  gewinnermittlungImJahr,
+  type Cents,
+  type EuerResult,
+  LOHN_ZAHLUNGEN,
+  documentOpen,
+  periodKey,
+  periodRange,
+  postenOf,
+  vatPostenLabel,
+} from "@haben/core";
 import { and, eq, gte, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { loadCompany } from "../stammdaten/index.ts";
 import { euerAusDemJournal } from "./euer-quelle.ts";
@@ -71,7 +81,7 @@ export async function umsatzImMonat(monat: string, q: Db | Tx = db): Promise<Cen
   const teile = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(monat);
   if (!teile) throw new Error(`Monat ${monat} ist nicht JJJJ-MM`);
   const [jahr, m] = [Number(teile[1]), Number(teile[2])];
-  const bis = m === 12 ? `${jahr + 1}-01-01` : `${jahr}-${String(m + 1).padStart(2, "0")}-01`;
+  const { end: bis } = periodRange({ year: jahr, month: m });
   const e = schema.journalEntries;
   const l = schema.journalLines;
   const rows = await q
@@ -223,11 +233,12 @@ export async function openPositions(today: string, { bis }: { bis?: string } = {
 
 /**
  * Jahre mit Bankumsätzen, Rechnungen, Belegen oder Buchungen, für die Jahresauswahl. Die EÜR rechnet aus dem Journal
- * (#1116); ein Jahr, das nur über den Datenimport gebucht ist, gehört deshalb ebenso in die Auswahl.
+ * (#1116); ein Jahr, das nur über den Datenimport gebucht ist, gehört deshalb ebenso in die Auswahl. Jahr ist das
+ * Wirtschaftsjahr, wie die Datenbank es rechnet (drizzle/0491); beim Kalenderjahr dasselbe.
  */
 export async function reportYears(): Promise<number[]> {
   const rows = await db.execute<{ year: number }>(sql`
-    select distinct extract(year from d)::int as year from (
+    select distinct haben_wirtschaftsjahr(d) as year from (
       select booking_date as d from bank_transactions where bank_account_id not in (select id from bank_accounts where excluded_at is not null)
       union all select issue_date from invoices where status = 'final'
       union all select document_date from documents where status = 'gebucht' and document_date is not null

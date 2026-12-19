@@ -102,7 +102,7 @@ export function musterMahnung(lh: Letterhead, seller: DunningDocument["seller"])
       { date: "2026-09-12", amount: 20_000, via: "bank" as const, text: "Aufgehobene Zuordnung", reversed: true },
     ],
     amounts: dunningAmounts({ open: 1_740_958, dueDate: "2026-09-16", date: "2026-10-16", fee: 5_000, flatFee: true, interestRate: 1_027 }),
-    intro: "leider haben wir *keinen* Zahlungseingang erhalten für:\n1. Wartung\n2. Material",
+    intro: "Sehr geehrte Damen und Herren,\nleider haben wir *keinen* Zahlungseingang erhalten für:\n1. Wartung\n2. Material",
     closing: "Sollten Sie bereits gezahlt haben, ist dieses Schreiben gegenstandslos.\n- Fragen beantworten wir gern.",
     ...lh,
   };

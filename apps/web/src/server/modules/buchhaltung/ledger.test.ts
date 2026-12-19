@@ -50,7 +50,7 @@ describe.skipIf(!testDatabaseUrl)("Saldenliste und Kontenblatt (Postgres)", () =
   });
 
   it("rechnet Saldenliste mit Eröffnung ab Jahresbeginn, ohne Vorjahr", async () => {
-    const jahr = await ledger.saldenliste(ledger.ledgerRange(2026));
+    const jahr = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2026));
     expect(jahr.map((r) => [r.account, r.eroeffnung, r.soll, r.haben, r.saldo])).toEqual([
       ["1200", 0, 119_000, 5_950, 113_050],
       ["1400", 0, 119_000, 119_000, 0],
@@ -63,39 +63,40 @@ describe.skipIf(!testDatabaseUrl)("Saldenliste und Kontenblatt (Postgres)", () =
     // Soll gleich Haben
     expect(jahr.reduce((s, r) => s + r.saldo, 0)).toBe(0);
 
-    const februar = await ledger.saldenliste(ledger.ledgerRange(2026, "m2"));
+    const februar = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2026, "m2"));
     const forderungen = februar.find((r) => r.account === "1400")!;
     expect([forderungen.eroeffnung, forderungen.soll, forderungen.haben, forderungen.saldo]).toEqual([119_000, 0, 119_000, 0]);
     expect(februar.find((r) => r.account === "8400")).toMatchObject({ eroeffnung: -100_000, soll: 0, haben: 0, saldo: -100_000 });
   });
 
   it("zeigt im Kontenblatt Gegenkonten und laufenden Saldo", async () => {
-    const blatt = await ledger.kontenblatt("1200", ledger.ledgerRange(2026, "q1"));
+    const blatt = await ledger.kontenblatt("1200", ledger.ledgerRange({ beginnMonat: 1 }, 2026, "q1"));
     expect(blatt.name).toBeTruthy();
     expect(blatt.eroeffnung).toBe(0);
     expect(blatt.zeilen.map((z) => [z.date, z.gegenkonten, z.soll, z.haben, z.saldo])).toEqual([
       ["2026-02-03", ["1400"], 119_000, 0, 119_000],
       ["2026-02-20", ["4930", "1576"], 0, 5_950, 113_050],
     ]);
-    const maerz = await ledger.kontenblatt("1200", ledger.ledgerRange(2026, "m3"));
+    const maerz = await ledger.kontenblatt("1200", ledger.ledgerRange({ beginnMonat: 1 }, 2026, "m3"));
     expect(maerz).toMatchObject({ eroeffnung: 113_050, zeilen: [], saldo: 113_050 });
   });
 
   it("kennt Monat, Quartal und Jahr", () => {
-    expect(ledger.ledgerRange(2026, "m12")).toEqual({ from: "2026-12-01", to: "2027-01-01" });
-    expect(ledger.ledgerRange(2026, "q2")).toEqual({ from: "2026-04-01", to: "2026-07-01" });
-    expect(ledger.ledgerRange(2026)).toEqual({ from: "2026-01-01", to: "2027-01-01" });
+    expect(ledger.ledgerRange({ beginnMonat: 1 }, 2026, "m12")).toEqual({ from: "2026-12-01", to: "2027-01-01" });
+    expect(ledger.ledgerRange({ beginnMonat: 1 }, 2026, "q2")).toEqual({ from: "2026-04-01", to: "2026-07-01" });
+    expect(ledger.ledgerRange({ beginnMonat: 1 }, 2026)).toEqual({ from: "2026-01-01", to: "2027-01-01" });
   });
 
   it("Kontenblatt von–bis (BWA, #1380): beide Tage eingeschlossen, Eröffnung ab Jahresbeginn, nur innerhalb eines Jahres", async () => {
-    expect(ledger.ledgerRangeVonBis({ von: "2026-02-20", bis: "2026-02-28" })).toEqual({ from: "2026-02-20", to: "2026-03-01" });
-    expect(ledger.ledgerRangeVonBis({ von: "2026-12-31", bis: "2026-12-31" })).toEqual({ from: "2026-12-31", to: "2027-01-01" });
-    const blatt = await ledger.kontenblatt("1200", ledger.ledgerRangeVonBis({ von: "2026-02-04", bis: "2026-02-20" }));
+    expect(ledger.ledgerRangeVonBis({ beginnMonat: 1 }, { von: "2026-02-20", bis: "2026-02-28" })).toEqual({ from: "2026-02-20", to: "2026-03-01" });
+    expect(ledger.ledgerRangeVonBis({ beginnMonat: 1 }, { von: "2026-12-31", bis: "2026-12-31" })).toEqual({ from: "2026-12-31", to: "2027-01-01" });
+    const blatt = await ledger.kontenblatt("1200", ledger.ledgerRangeVonBis({ beginnMonat: 1 }, { von: "2026-02-04", bis: "2026-02-20" }));
     expect(blatt).toMatchObject({ eroeffnung: 119_000, saldo: 113_050 });
     expect(blatt.zeilen.map((z) => z.date)).toEqual(["2026-02-20"]);
     expect(ledger.ledgerVonBisSchema.safeParse({ von: "2026-02-04", bis: "2026-02-20" }).success).toBe(true);
     expect(ledger.ledgerVonBisSchema.safeParse({ von: "2026-02-21", bis: "2026-02-20" }).success).toBe(false);
-    expect(ledger.ledgerVonBisSchema.safeParse({ von: "2025-12-01", bis: "2026-01-31" }).success).toBe(false);
+    // Über den Jahreswechsel: die Form passt, der Zeitraum nicht (die Grenze hängt am Wirtschaftsjahr der Firma)
+    expect(() => ledger.ledgerRangeVonBis({ beginnMonat: 1 }, { von: "2025-12-01", bis: "2026-01-31" })).toThrow("im selben Wirtschaftsjahr");
     expect(ledger.ledgerVonBisSchema.safeParse({ von: "2026-02-30", bis: "2026-03-01" }).success).toBe(false);
   });
 });

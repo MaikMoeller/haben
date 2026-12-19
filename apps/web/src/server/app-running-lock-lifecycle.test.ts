@@ -27,9 +27,10 @@ describe("Lebensdauer der App-Sperre", () => {
 
   it("startet nach Freigabe auch bei verspätetem close keinen Versuch mehr", async () => {
     const { holdAppRunningLock } = await import("./sso-mode.ts");
-    const release = await holdAppRunningLock();
+    const lock = holdAppRunningLock();
+    await lock.held;
     closed();
-    await release();
+    await lock.release();
     closed();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(driver.reserve).toHaveBeenCalledTimes(1);
@@ -39,7 +40,8 @@ describe("Lebensdauer der App-Sperre", () => {
 
   it("führt gleichzeitige close-Ereignisse in einem Wiederverbindungsversuch zusammen", async () => {
     const { holdAppRunningLock } = await import("./sso-mode.ts");
-    const release = await holdAppRunningLock();
+    const lock = holdAppRunningLock();
+    await lock.held;
     try {
       closed();
       closed();
@@ -47,13 +49,14 @@ describe("Lebensdauer der App-Sperre", () => {
       expect(driver.reserve).toHaveBeenCalledTimes(2);
       expect(vi.getTimerCount()).toBe(0);
     } finally {
-      await release();
+      await lock.release();
     }
   });
 
   it("gibt eine erst während des Herunterfahrens erhaltene Reservierung sofort frei", async () => {
     const { holdAppRunningLock } = await import("./sso-mode.ts");
-    const release = await holdAppRunningLock();
+    const lock = holdAppRunningLock();
+    await lock.held;
     const late = connection();
     let resolve!: (value: ReturnType<typeof connection>) => void;
     driver.reserve.mockImplementationOnce(
@@ -65,7 +68,7 @@ describe("Lebensdauer der App-Sperre", () => {
     closed();
     await vi.advanceTimersByTimeAsync(1_000);
     expect(driver.reserve).toHaveBeenCalledTimes(2);
-    const stopped = release();
+    const stopped = lock.release();
     resolve(late);
     await stopped;
     expect(late.release).toHaveBeenCalledTimes(1);
@@ -79,7 +82,7 @@ describe("Lebensdauer der App-Sperre", () => {
   it("meldet einen Fehler beim ersten Erwerb und beendet den Client ohne Hintergrundversuch", async () => {
     const { holdAppRunningLock } = await import("./sso-mode.ts");
     driver.reserve.mockRejectedValueOnce(new Error("Start fehlgeschlagen"));
-    await expect(holdAppRunningLock()).rejects.toThrow("Start fehlgeschlagen");
+    await expect(holdAppRunningLock().held).rejects.toThrow("Start fehlgeschlagen");
     expect(driver.end).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(driver.reserve).toHaveBeenCalledTimes(1);

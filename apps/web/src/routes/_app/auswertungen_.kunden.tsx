@@ -1,10 +1,11 @@
-import { bwaZeitraum, bwaZeitraumText, currentYear, formatEuro, formatPercent, type Zeitraum } from "@haben/core";
+import { tabTitel } from "../../lib/tab-titel.ts";
+import { bwaZeitraumText, currentYear, formatEuro, formatPercent } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { ScrollTable } from "../../components/ScrollTable.tsx";
 import { ZEITRAEUME } from "../../components/Ledger.tsx";
 import { JahrAuswahl, ZeitraumAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
-import { artZuCode, codeZuArt, ERSTES_JAHR, LETZTES_JAHR, naheJahre, zeitraumSchritt } from "../../lib/jahre.ts";
+import { artZuCode, codeZuArt, ERSTES_JAHR, LETZTES_JAHR, naheJahre, tageZuArt, zeitraumSchritt } from "../../lib/jahre.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { siehtSeite } from "../../lib/rollen.ts";
 import { getKundenBericht } from "../../server/functions/reports.ts";
@@ -23,16 +24,11 @@ export const Route = createFileRoute("/_app/auswertungen_/kunden")({
     zeitraum: z.optional(z.string().check(z.regex(/^(jahr|q[1-4]|m([1-9]|1[0-2]))$/))),
   }),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => getKundenBericht({ data: { zeitraum: zeitraumVon(deps.jahr ?? currentYear(), deps.zeitraum ?? "jahr") } }),
-  head: () => ({ meta: [{ title: "Kunden · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  loader: ({ deps, context }) =>
+    getKundenBericht({ data: { zeitraum: tageZuArt(deps.jahr ?? currentYear(), deps.zeitraum ?? "jahr", { beginnMonat: context.wirtschaftsjahrBeginn }) } }),
+  head: () => ({ meta: [{ title: tabTitel("Kunden") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: KundenPage,
 });
-
-function zeitraumVon(jahr: number, art: string): Zeitraum {
-  if (art.startsWith("q")) return bwaZeitraum("quartal", jahr, Number(art.slice(1)));
-  if (art.startsWith("m")) return bwaZeitraum("monat", jahr, Number(art.slice(1)));
-  return bwaZeitraum("jahr", jahr);
-}
 
 function ZeitraumImKopf({ jahr, art }: { jahr: number; art: string }) {
   const navigate = useNavigate();

@@ -63,10 +63,10 @@ describe.skipIf(!testDatabaseUrl)("Firmendaten-Bestätigung bei einer bestehende
       expect(await sql`select firmendaten_gespeichert_at from company`).toEqual([{ firmendaten_gespeichert_at: null }]);
       // Spätere Migrationen ergänzen Spalten für Navigation (#504), Vorsteuerabzug (#852), Archivsuche (#617),
       // Gründungsdatum (#717), den Zähler je Kunde (#1426), den Mindestbestand (#1381), die abweichende Postanschrift (#923),
-      // den eigenen Satz unter der Summe (#1211), den Lohn in der Liquiditätsvorschau (#1381), die WEEE-Reg.-Nr. (#1986), das Nummernformat der Lieferscheine (#2479), „Regelbesteuerung ab“ (#2772), die Sphären (#497) und den Beginn des Wirtschaftsjahres (#2880);
+      // den eigenen Satz unter der Summe (#1211), den Lohn in der Liquiditätsvorschau (#1381), den Schalter für das Zahlungsverhalten in der Liquiditätsvorschau (#2759), die WEEE-Reg.-Nr. (#1986), das Nummernformat der Lieferscheine (#2479), „Regelbesteuerung ab“ (#2772), die Sphären (#497), die Betriebe (#484) und den Beginn des Wirtschaftsjahres (#2880);
       // sonst bleibt alles gleich.
       expect(
-        await sql`select nav_color, nav_logo, ohne_vorsteuerabzug, archive_search, founded_on, mindestbestand, postanschrift_adresszusatz, postanschrift_strasse, postanschrift_plz, postanschrift_ort, zahlungssatz, schlusssatz_angebot, liquiditaet_lohn, weee_nummer, delivery_note_number_format, regelbesteuerung_ab, wirtschaftsjahr_beginn, sphaeren from company`,
+        await sql`select nav_color, nav_logo, ohne_vorsteuerabzug, archive_search, founded_on, mindestbestand, postanschrift_adresszusatz, postanschrift_strasse, postanschrift_plz, postanschrift_ort, zahlungssatz, schlusssatz_angebot, liquiditaet_lohn, liquiditaet_zahlungsverhalten, weee_nummer, delivery_note_number_format, regelbesteuerung_ab, wirtschaftsjahr_beginn, sphaeren, mehrere_betriebe from company`,
       ).toEqual([
         {
           nav_color: null,
@@ -82,10 +82,12 @@ describe.skipIf(!testDatabaseUrl)("Firmendaten-Bestätigung bei einer bestehende
           zahlungssatz: "",
           schlusssatz_angebot: "",
           liquiditaet_lohn: null,
+          liquiditaet_zahlungsverhalten: true,
           weee_nummer: "",
           delivery_note_number_format: "LS-{JJJJ}-{NNN}",
           regelbesteuerung_ab: null,
           sphaeren: false,
+          mehrere_betriebe: false,
           wirtschaftsjahr_beginn: 1,
         },
       ]);
@@ -94,7 +96,7 @@ describe.skipIf(!testDatabaseUrl)("Firmendaten-Bestätigung bei einer bestehende
           - 'archive_search' - 'founded_on' - 'invoice_counter_per_customer' - 'quote_counter_per_customer'
           - 'extraction_paused' - 'extraction_max_tokens_per_request' - 'extraction_requests_per_minute' - 'extraction_tokens_per_minute' - 'extraction_max_parallel'
           - 'mindestbestand' - 'postanschrift_adresszusatz' - 'postanschrift_strasse' - 'postanschrift_plz' - 'postanschrift_ort'
-          - 'zahlungssatz' - 'schlusssatz_angebot' - 'liquiditaet_lohn' - 'weee_nummer' - 'delivery_note_number_format' - 'regelbesteuerung_ab' - 'bilanz_ab_jahr' - 'bilanz_einstieg' - 'wirtschaftsjahr_beginn' - 'sphaeren' as value from company`,
+          - 'zahlungssatz' - 'schlusssatz_angebot' - 'liquiditaet_lohn' - 'liquiditaet_zahlungsverhalten' - 'weee_nummer' - 'delivery_note_number_format' - 'regelbesteuerung_ab' - 'bilanz_ab_jahr' - 'bilanz_einstieg' - 'wirtschaftsjahr_beginn' - 'sphaeren' - 'mehrere_betriebe' as value from company`,
       ).toEqual(before.company);
       expect(await sql`select bilanz_ab_jahr,bilanz_einstieg from company`).toEqual([{ bilanz_ab_jahr: null, bilanz_einstieg: null }]);
       // Bisherige Einträge unverändert; neu sind nur die Zeile der Prüfung beim Update (Migration 0275, #1116) und das

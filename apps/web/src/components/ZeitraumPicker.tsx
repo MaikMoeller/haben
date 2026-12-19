@@ -1,4 +1,4 @@
-import { currentYear, MONTHS, type Zeitraum } from "@haben/core";
+import { currentYear, MONTHS, type Zeitraum, kalenderjahr } from "@haben/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { istZeitraum, jahrZeitraum, type ListenZeitraum, monatZeitraum, quartalZeitraum, zeitraumText } from "../lib/listen-zeitraum.ts";
 import { feldMitEigenemFehler } from "../lib/use-submit-check.ts";
@@ -74,7 +74,8 @@ export function ZeitraumPicker({ zeitraum, onChange }: { zeitraum: ListenZeitrau
 }
 
 function ZeitraumFenster({ zeitraum, waehle, schliessen }: { zeitraum: ListenZeitraum; waehle: (z: ListenZeitraum) => void; schliessen: () => void }) {
-  const [jahr, setJahr] = useState(() => (zeitraum.von ? Number(zeitraum.von.slice(0, 4)) : currentYear()));
+  // Kalenderjahr: Anzeige des Kalenderjahrs eines Datums
+  const [jahr, setJahr] = useState(() => (zeitraum.von ? kalenderjahr(zeitraum.von) : currentYear()));
   const zelle = (z: Zeitraum, inhalt: ReactNode, label: string) => {
     const gewaehlt = istZeitraum(zeitraum, z);
     return (

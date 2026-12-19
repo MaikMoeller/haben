@@ -1,5 +1,5 @@
 import { formatEuro, parseEuro } from "@haben/core";
-import { useRouter } from "@tanstack/react-router";
+import { useRouteContext, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useState } from "react";
 import { anteilText, parseAnteil } from "../lib/anteil.ts";
@@ -10,7 +10,7 @@ import { KapgAnteilseigner, type Person } from "./KapgAnteilseigner.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
-import { type AngabenFormular, HOECHSTZAHL, kapgAngabenFehler, type Vertrag } from "./kapg-angaben-pruefung.ts";
+import { type AngabenFormular, gruendungsZeitraum, HOECHSTZAHL, kapgAngabenFehler, type Vertrag } from "./kapg-angaben-pruefung.ts";
 import { AddButton } from "./AddButton.tsx";
 
 /*
@@ -181,6 +181,7 @@ function KapgVertraege({
 
 export function KapgAngaben({ data }: { data: Data }) {
   const router = useRouter();
+  const { wirtschaftsjahrBeginn: beginnMonat } = useRouteContext({ from: "/_app" });
   const save = useServerFn(saveKapgErklaerung);
   const { busy, notice, run } = useAction();
   const a: Angaben = data.kapg!.angaben;
@@ -189,7 +190,7 @@ export function KapgAngaben({ data }: { data: Data }) {
   const [rechte, setRechte] = useState(euro(a.rechteBeschraenktStpfl));
   const [personen, setPersonen] = useState<Person[]>(a.anteilseigner.map(personAusAngabe));
   const [vertraege, setVertraege] = useState<Vertrag[]>(a.vertraege.map((v) => ({ ...v, verguetung: euro(v.verguetung) })));
-  const formular: AngabenFormular = { year: data.year, gruendung, einlagekonto, rechte, personen, vertraege };
+  const formular: AngabenFormular = { year: data.year, beginnMonat, gruendung, einlagekonto, rechte, personen, vertraege };
   // Je Feld und Zeile eine Meldung statt eines Satzes für alle (#1277, DESIGN.md, Gesperrte Knöpfe)
   const pruefung = useSubmitCheck(kapgAngabenFehler(formular));
 
@@ -219,7 +220,9 @@ export function KapgAngaben({ data }: { data: Data }) {
       >
         <div className="form-row cols-3">
           <Field label="Gegründet am (nur im Gründungsjahr)" error={pruefung.error("gruendung")}>
-            {(control) => <DatumFeld {...control} min={`${data.year}-01-01`} max={`${data.year}-12-31`} value={gruendung} onChange={setGruendung} />}
+            {(control) => (
+              <DatumFeld {...control} min={gruendungsZeitraum(formular).von} max={gruendungsZeitraum(formular).bis} value={gruendung} onChange={setGruendung} />
+            )}
           </Field>
           <Field label={<>Steuerliches Einlagekonto zum 31.12.{data.year - 1}</>} error={pruefung.error("einlagekonto")}>
             {(control) => <input {...control} inputMode="decimal" value={einlagekonto} onChange={(e) => setEinlagekonto(e.target.value)} />}

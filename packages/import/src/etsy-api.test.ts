@@ -162,6 +162,21 @@ describe("Etsy-Client", () => {
     await expect(client.ledger(1, 2)).rejects.toThrow(/neu hergestellt/);
   });
 
+  it("gibt ein vom Anbieter wiederholtes Geheimnis nicht in der Meldung weiter", async () => {
+    const { fetch } = mockFetch(() => ({ error: "invalid_request", error_description: "Invalid shared secret geheim (Schlüssel abc:geheim)" }), 400);
+    const client = createEtsyClient({
+      keystring: "abc",
+      sharedSecret: "geheim",
+      shopId: "12345",
+      tokens: GUELTIG,
+      baseUrl: "https://etsy.test/v3/application",
+      runtime: { ...lauf, fetch },
+    });
+    const fehler = await client.ledger(1, 2).catch((error: unknown) => String(error));
+    expect(fehler).toContain("Etsy antwortet mit 400");
+    expect(fehler).not.toContain("geheim");
+  });
+
   it("findet den Shop auch, wenn Etsy ihn einzeln statt als Liste liefert", async () => {
     const antworten: Record<string, unknown> = {
       "/users/me": { user_id: 126878829, shop_id: 35160089 },

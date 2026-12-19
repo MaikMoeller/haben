@@ -31,8 +31,8 @@ describe.skipIf(!testDatabaseUrl)("Kostenstellen (PostgreSQL, #313)", () => {
     const kost1 = await createCostCenter(actor, { dimension: "kost1", code: " KFZ_A ", name: "Fahrzeug A" });
     const kost2 = await createCostCenter(actor, { dimension: "kost2", code: "KFZ_A", name: "Innenauftrag A" });
     expect(await listCostCenters()).toEqual([
-      { id: kost1, dimension: "kost1", code: "KFZ_A", name: "Fahrzeug A", sphaere: null, archivedAt: null },
-      { id: kost2, dimension: "kost2", code: "KFZ_A", name: "Innenauftrag A", sphaere: null, archivedAt: null },
+      { id: kost1, dimension: "kost1", code: "KFZ_A", name: "Fahrzeug A", sphaere: null, betriebId: null, archivedAt: null },
+      { id: kost2, dimension: "kost2", code: "KFZ_A", name: "Innenauftrag A", sphaere: null, betriebId: null, archivedAt: null },
     ]);
   });
 
@@ -117,8 +117,8 @@ describe.skipIf(!testDatabaseUrl)("Kostenstellen (PostgreSQL, #313)", () => {
       const sport = await createCostCenter(actor, { dimension: "kost1", code: "31", name: "Sportbetrieb", sphaere: "zweckbetrieb" });
       const sammel = await createCostCenter(actor, { dimension: "kost1", code: "9", name: "Sammelposten" });
       expect(await listCostCenters()).toEqual([
-        { id: sport, dimension: "kost1", code: "31", name: "Sportbetrieb", sphaere: "zweckbetrieb", archivedAt: null },
-        { id: sammel, dimension: "kost1", code: "9", name: "Sammelposten", sphaere: null, archivedAt: null },
+        { id: sport, dimension: "kost1", code: "31", name: "Sportbetrieb", sphaere: "zweckbetrieb", betriebId: null, archivedAt: null },
+        { id: sammel, dimension: "kost1", code: "9", name: "Sammelposten", sphaere: null, betriebId: null, archivedAt: null },
       ]);
     });
 
@@ -149,6 +149,67 @@ describe.skipIf(!testDatabaseUrl)("Kostenstellen (PostgreSQL, #313)", () => {
       await einfuegen("kost1", "30", "zweckbetrieb");
       await einfuegen("kost1", "39", "zweckbetrieb");
       await einfuegen("kost1", "49", "wirtschaftlich");
+    });
+  });
+  describe("Betrieb an KOST1 (#484)", () => {
+    const firma = (rechtsform: string, betriebe: boolean) =>
+      sql`insert into company (id, rechtsform, mehrere_betriebe, taetigkeit, einkunftsart) values (1, ${rechtsform}, ${betriebe}, 'Photovoltaik', 'gewerbe')
+        on conflict (id) do update set rechtsform = excluded.rechtsform, mehrere_betriebe = excluded.mehrere_betriebe`;
+
+    async function betrieb(name = "Photovoltaik") {
+      await sql`select set_config('haben.actor', 'test', false)`;
+      const [b] = await sql<{ id: string }[]>`insert into betriebe (name, is_fallback, created_by) values (${name}, ${name === "Photovoltaik"}, 'test')
+        on conflict do nothing returning id`;
+      return b?.id ?? (await sql<{ id: string }[]>`select id from betriebe where name = ${name}`)[0]!.id;
+    }
+
+    beforeEach(async () => {
+      await leeren(sql)`truncate betriebe, company cascade`;
+    });
+
+    it("ordnet eine KOST1 einem Betrieb zu, verlangt ihn bei eingeschalteten Betrieben und lässt ihn an KOST2 und ohne Schalter nicht zu", async () => {
+      const { createCostCenter, listCostCenters } = kostenstellen;
+      await firma("einzelunternehmen", true);
+      const pv = await betrieb();
+      await expect(createCostCenter(actor, { dimension: "kost1", code: "PV1", name: "PV 1" })).rejects.toThrow(/Wähle den Betrieb/);
+      await expect(createCostCenter(actor, { dimension: "kost2", code: "PV1", name: "PV 1", betriebId: pv })).rejects.toThrow(/nur an KOST1/);
+      await expect(
+        createCostCenter(actor, { dimension: "kost1", code: "PV1", name: "PV 1", betriebId: "00000000-0000-4000-8000-000000000001" }),
+      ).rejects.toThrow(/Betrieb nicht gefunden/);
+      const kost1 = await createCostCenter(actor, { dimension: "kost1", code: "PV1", name: "PV 1", betriebId: pv });
+      const kost2 = await createCostCenter(actor, { dimension: "kost2", code: "PV1", name: "Standort" });
+      expect(await listCostCenters()).toEqual([
+        { id: kost1, dimension: "kost1", code: "PV1", name: "PV 1", sphaere: null, betriebId: pv, archivedAt: null },
+        { id: kost2, dimension: "kost2", code: "PV1", name: "Standort", sphaere: null, betriebId: null, archivedAt: null },
+      ]);
+      await firma("einzelunternehmen", false);
+      await expect(createCostCenter(actor, { dimension: "kost1", code: "PV2", name: "PV 2", betriebId: pv })).rejects.toThrow(/nicht eingeschaltet/);
+      await createCostCenter(actor, { dimension: "kost1", code: "PV2", name: "PV 2" });
+      await firma("gmbh", true);
+      await expect(createCostCenter(actor, { dimension: "kost1", code: "PV3", name: "PV 3", betriebId: pv })).rejects.toThrow(/nicht eingeschaltet/);
+    });
+
+    it("hält den Betrieb ab dem Anlegen fest, auch nach dem Archivieren und an der App vorbei", async () => {
+      const { createCostCenter, renameCostCenter, setCostCenterArchived } = kostenstellen;
+      await firma("einzelunternehmen", true);
+      const pv = await betrieb();
+      const lehre = await betrieb("Lehrtätigkeit");
+      const id = await createCostCenter(actor, { dimension: "kost1", code: "PV1", name: "PV 1", betriebId: pv });
+      await renameCostCenter(actor, id, "PV Dach");
+      await setCostCenterArchived(actor, id, true);
+      await expect(sql`update cost_centers set betrieb_id = ${lehre} where id = ${id}`).rejects.toThrow(/Betrieb/);
+      await expect(sql`update cost_centers set betrieb_id = null where id = ${id}`).rejects.toThrow(/Betrieb/);
+      expect((await sql`select betrieb_id from cost_centers where id = ${id}`)[0]).toEqual({ betrieb_id: pv });
+      await expect(sql`delete from betriebe where id = ${pv}`).rejects.toThrow();
+    });
+
+    it("lässt Betrieb und Sphäre nicht zugleich und einen Betrieb nur an KOST1 zu, auch beim unmittelbaren Einfügen", async () => {
+      const pv = await betrieb();
+      const einfuegen = (dimension: string, code: string, sphaere: string | null) =>
+        sql`insert into cost_centers (dimension, code, name, sphaere, betrieb_id, created_by) values (${dimension}, ${code}, 'Test', ${sphaere}, ${pv}, 'test')`;
+      await expect(einfuegen("kost1", "1", "ideell")).rejects.toThrow(/cost_centers_betrieb/);
+      await expect(einfuegen("kost2", "X", null)).rejects.toThrow(/cost_centers_betrieb/);
+      await einfuegen("kost1", "X", null);
     });
   });
 });

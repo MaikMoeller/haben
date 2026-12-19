@@ -44,6 +44,12 @@ it("behält beim Einfügen aus dem Katalog die Gliederung der leeren Position un
   }
 });
 
+it("behält beim Katalogeinfügen zugeordnete und bewusst abgewählte Kostenstellen", () => {
+  const artikel = zeile(gueltig);
+  const zuordnung = { kost1Id: "projekt", kost2Id: null };
+  expect(insertCatalogLine([zeile(zuordnung)], artikel)).toEqual([{ ...artikel, ...zuordnung }]);
+});
+
 describe("positionsFehler", () => {
   it("ist ohne Fehler für eine vollständige Position", () => {
     expect(positionsFehler(zeile(gueltig))).toEqual(ohneFehler);

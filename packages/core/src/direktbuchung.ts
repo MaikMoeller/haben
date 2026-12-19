@@ -45,6 +45,11 @@ export function lohnZahlungKonto(kind: LohnZahlung, kontenrahmen: Kontenrahmen):
 
 export type DirectBooking = keyof typeof DIRECT_BOOKINGS;
 
+/** Direktbuchungen mit einem Aufwands- oder Ertragskonto im Bankabgleich. */
+export function direktMitKostenstelle(kind: string): boolean {
+  return ["kategorie", "gebuehren", "mahnerloes", "mahngebuehrGezahlt", "verzugszinsGezahlt", "zinsertrag"].includes(kind);
+}
+
 /** Bezeichnung einer Buchung ohne Beleg; „privat“ heißt in GmbH und UG Gesellschafter-Verrechnungskonto */
 export function directBookingLabel(kind: DirectBooking, rechtsform: Rechtsform): string {
   return kind === "privat" ? ownerLabels(rechtsform).bank : DIRECT_BOOKINGS[kind];

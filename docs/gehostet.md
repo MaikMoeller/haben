@@ -35,8 +35,8 @@ zur Auftragsverarbeitung findest du auf haben.cloud, dort auch eine Demo-Instanz
 - **Bankabruf:** Umsätze holst du über [Enable Banking](installation-anbindungen.md#kontoabruf-enable-banking) mit
   eigenem Zugang, Redirect URL `https://<name>.haben.cloud/api/bank/callback`, oder importierst sie als Datei. Den Abruf
   über FinTS gibt es nur auf dem [eigenen Server](installation-anbindungen.md#kontoabruf-über-fints).
-- **KI-Auslesung:** Optional, mit Claude. Deinen Anthropic-Schlüssel trägst du in den
-  [Einstellungen](einrichtung.md#ki-auslesung-von-belegen) ein.
+- **KI-Auslesung:** Optional, mit Claude oder einem OpenAI-kompatiblen Modell. Deinen Zugang trägst du in den
+  [Einstellungen](einrichtung.md#ki-auslesung-von-belegen) ein; Adressen eigener Dienste müssen öffentlich erreichbar sein.
 - **Alles andere**, von den [ersten Schritten](einrichtung.md) bis zur E-Bilanz, gilt wie beschrieben.
 
 <a id="partnerprogramm"></a>
@@ -44,7 +44,8 @@ zur Auftragsverarbeitung findest du auf haben.cloud, dort auch eine Demo-Instanz
 ## Mit einem IT-Partner
 
 IT-Dienstleister und Hoster richten Haben für ihre Kunden ein und betreuen es, auf eigenen Servern oder bei
-Haben Cloud. Sie werden Partner über das
+Haben Cloud, auf Wunsch unter eigenem Namen ([Eigene Marke](installation-instanzen.md#eigene-marke)). Partner verdienen
+mit Haben und geben einen Teil davon an das Projekt zurück, je nach Geschäft; wie, steht im
 [Partnerprogramm der Speicherstadt](https://speicherstadt.org/partner/). Was sie beim Hosting bekommen, steht auf
 [haben.cloud](https://haben.cloud/#partner). Für Steuerberatungen und ihre Mandanten gibt es dort
 [eigene Konditionen](https://haben.cloud/#steuerberatung).

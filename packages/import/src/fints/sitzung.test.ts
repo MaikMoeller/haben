@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { fintsStatement } from "./map.ts";
 import {
   fintsBankMeldung,
   fintsChallengeText,
@@ -55,6 +56,15 @@ describe("FinTS-Sitzung gegen die nachgebaute Bank", () => {
       camtXml: {},
     });
   });
+
+  /** Neuer Client mit pushTAN und das abrufbare Konto */
+  async function verbunden() {
+    const client = fintsClient(PRODUKT, zugang);
+    await fintsSynchronisieren(client);
+    client.selectTanMethod(921);
+    expect((await fintsSynchronisieren(client)).art).toBe("ok");
+    return { client, konto: fintsKonten(client).abrufbar[0]! };
+  }
 
   it("verbindet mit TAN bei der Anmeldung und ruft danach Umsätze ab", async () => {
     const client = fintsClient(PRODUKT, zugang);
@@ -209,14 +219,10 @@ describe("FinTS-Sitzung gegen die nachgebaute Bank", () => {
     const UMSATZ = { tag: "2026-10-05", betrag: "100,00", name: "Muster GmbH", zweck: "Rechnung RE-2026-0042", ref: "R1" };
 
     /** Neuer Client, der CAMT abruft, mit den Nachrichten der Bank für das Konto */
-    async function camtKonto(nachrichten: string[]) {
+    function camtKonto(nachrichten: string[]) {
       bank.zustand.camt = true;
       bank.zustand.camtXml[IBAN] = nachrichten;
-      const client = fintsClient(PRODUKT, zugang);
-      await fintsSynchronisieren(client);
-      client.selectTanMethod(921);
-      expect((await fintsSynchronisieren(client)).art).toBe("ok");
-      return { client, konto: fintsKonten(client).abrufbar[0]! };
+      return verbunden();
     }
     const nichtLesbar = /^Die Bank hat die Umsätze von Konto …2051 als CAMT geschickt, Haben kann sie nicht lesen \(lib-fints: /;
 
@@ -255,6 +261,38 @@ describe("FinTS-Sitzung gegen die nachgebaute Bank", () => {
     it("wirft weiter bei einer XML, die keine ist", async () => {
       const { client, konto } = await camtKonto(["<Document><BkToCstmrAcctRpt><Rpt>"]);
       await expect(fintsUmsaetze(client, konto, "2026-10-01", "2026-10-31")).rejects.toThrow(nichtLesbar);
+    });
+  });
+
+  describe.each([
+    ["UTC", 0],
+    ["Europe/Berlin", -120],
+    ["America/New_York", 240],
+  ])("auf einem Server mit TZ=%s", (zone, minutenBisUtc) => {
+    beforeEach(() => {
+      vi.stubEnv("TZ", zone);
+      // Wirkte TZ nicht zur Laufzeit, liefe jeder Fall in der Zone des Rechners und in der CI immer in UTC
+      expect(new Date(2026, 9, 5).getTimezoneOffset()).toBe(minutenBisUtc);
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const tage = ["2026-10-05", "2026-10-20"] as const;
+
+    it.each(["HKKAZ", "HKCAZ"])("fragt mit %s genau den Zeitraum ab und behält die Buchungstage", async (auftrag) => {
+      const buchungen = tage.map((tag) => ({ tag, betrag: "1,00", name: "Muster GmbH", zweck: "Test", ref: tag }));
+      bank.zustand.camt = auftrag === "HKCAZ";
+      bank.zustand.camtXml[IBAN] = [camtBericht(IBAN, { saldo: true, buchungen })];
+      const { client, konto } = await verbunden();
+
+      const umsaetze = await fintsUmsaetze(client, konto, ...tage);
+
+      expect(bank.zustand.anfragen.at(-2)).toMatchObject({ segmente: expect.arrayContaining([auftrag]), von: tage[0], bis: tage[1] });
+      if (umsaetze.art !== "ok") throw new Error("Umsätze erwartet");
+      const auszug = fintsStatement({ iban: IBAN, statements: umsaetze.wert, dateFrom: tage[0], dateTo: tage[1] });
+      expect(auszug.transactions.map((t) => t.bookingDate)).toEqual(tage);
     });
   });
 

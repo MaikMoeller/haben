@@ -50,8 +50,9 @@ export function legacyCorrectionPosting(totals: InvoiceTotals, kontenrahmen: Kon
     lines.push(side(accounts.saldenvortrag, totals.net, false, null));
   } else {
     // Soll: Die Voranmeldung meldet die Korrektur im Monat der Korrektur mit ihrer Bemessungsgrundlage (§ 17 UStG); je
-    // Steuersatz eine Zeile mit Steuerschlüssel, damit das Journal sie trägt (#542). Bei Ist zählt die Erstattung.
-    for (const { rate, base } of totals.taxes) lines.push(side(accounts.saldenvortrag, base, false, revenueTaxCode(rate)));
+    // Steuersatz eine Zeile mit Steuerschlüssel, damit das Journal sie trägt (#542). Bei Ist zählt die Erstattung. 0 % der
+    // Vorgänger-Buchhaltung ist nicht unbedingt § 12 Abs. 3 (nullsatzOhneKennzahl): ohne Kennzahl wie vor #3407, nicht Kz 87
+    for (const { rate, base } of totals.taxes) lines.push(side(accounts.saldenvortrag, base, false, rate === 0 ? "frei" : revenueTaxCode(rate)));
   }
   return lines.filter((line) => line.debit !== 0 || line.credit !== 0);
 }

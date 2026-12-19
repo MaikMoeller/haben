@@ -21,23 +21,35 @@ const { zeilenDerGruppe, VerbindungsGruppe } = await import("./-verbindungen-zei
 type Seite = Parameters<typeof zeilenDerGruppe>[0];
 
 /** Eine Zustimmung bei Enable Banking ohne Konto in Haben, so wie listConnections sie liefert */
-const zustimmung = (status: string) => ({
+const zustimmung = (status: string, accounts: { bankAccountId: string }[] = []) => ({
   id: "eb-1",
   aspspName: "Testbank",
   psuType: "business",
   status,
   validUntil: "2026-01-01T00:00:00.000Z",
-  accounts: [],
+  accounts,
   lastSyncAt: null,
   lastError: null,
   createdAt: "2025-10-01T00:00:00.000Z",
   kontenwahl: false,
   renewSoon: false,
 });
-const seite = (status: string) =>
+const seite = (status: string, stillgelegt: string[] = []) =>
   ({
     accounts: [],
-    sync: { configured: true, callbackUrl: "", connections: [zustimmung(status)], konflikte: [], stichtage: {} },
+    closedAccounts: stillgelegt.map((id) => ({ id })),
+    sync: {
+      configured: true,
+      callbackUrl: "",
+      connections: [
+        zustimmung(
+          status,
+          stillgelegt.map((bankAccountId) => ({ bankAccountId })),
+        ),
+      ],
+      konflikte: [],
+      stichtage: {},
+    },
     fints: { configured: true, connections: [] },
     zahlungsdienstleister: { verbindungen: [], anbieter: [] },
     karten: { karten: [] },
@@ -54,6 +66,13 @@ describe("Verbindungen: Zustimmung ohne Konto in Haben (#2168)", () => {
   it("nach Ablauf der Zustimmung steht sie auf „Abgelaufen“, nicht auf „Aktiv“", () => {
     // listConnections liefert eine abgelaufene offene Wahl mit status „abgelaufen“
     expect(zeilenDerGruppe(seite("abgelaufen"), "banken")[0]?.status?.text).toBe("Abgelaufen");
+  });
+});
+
+describe("Verbindungen: Zustimmung für ein stillgelegtes Konto (#2899)", () => {
+  it("bleibt zum Trennen stehen, meldet aber weder „Abgelaufen“ noch einen Fehler", () => {
+    const [zeile] = zeilenDerGruppe(seite("abgelaufen", ["konto-alt"]), "banken");
+    expect(zeile).toMatchObject({ kontoId: null, kennung: "Abruf · Konto stillgelegt", status: null, fehler: null, zugang: { verbindungId: "eb-1" } });
   });
 });
 

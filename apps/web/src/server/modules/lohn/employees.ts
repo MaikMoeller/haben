@@ -77,7 +77,9 @@ export const employeeSchema = z
       .enum(Object.keys(KONFESSIONEN) as [Konfession, ...Konfession[]])
       .nullable()
       .default(null),
-    art: z.enum(Object.keys(BESCHAEFTIGUNGSARTEN) as [Beschaeftigungsart, ...Beschaeftigungsart[]]),
+    art: z
+      .enum(Object.keys(BESCHAEFTIGUNGSARTEN) as [Beschaeftigungsart, ...Beschaeftigungsart[]])
+      .refine((art) => art !== "beschaeftigt", "Bitte extern abrechnen."),
     monatsgehalt: cents("Monatsgehalt").min(1, "Monatsgehalt fehlt"),
     krankenversicherung: z.enum(["gesetzlich", "privat"]).default("gesetzlich"),
     krankenkasse: z.string().trim().max(100).default(""),
@@ -143,6 +145,8 @@ export async function saveEmployee(actor: string, id: string | null, input: Empl
   }
   return withActor(actor, async (tx) => {
     if (id) {
+      const [bisher] = await tx.select({ art: schema.employees.art }).from(schema.employees).where(eq(schema.employees.id, id)).for("update");
+      if (bisher?.art === "beschaeftigt") throw new LohnError("Stufe C ist Altbestand. Bitte extern abrechnen.");
       const [row] = await tx
         .update(schema.employees)
         .set({ ...data, updatedAt: new Date() })
@@ -244,12 +248,10 @@ export function fehlendeAngaben(m: PayslipMitarbeiter): string[] {
   const fehlt: string[] = [];
   if (!m.strasse || !m.plz || !m.ort) fehlt.push("Anschrift");
   if (!m.steuerId) fehlt.push("Steuer-ID");
-  if (m.lohn.art !== "ggf") {
+  if (m.lohn.art === "minijob") {
     if (!m.svNummer) fehlt.push("Versicherungsnummer");
     if (!m.beitragsgruppen) fehlt.push("Beitragsgruppenschlüssel");
     if (!m.personengruppe) fehlt.push("Personengruppe");
-    // Im Minijob ist die Minijob-Zentrale Einzugsstelle, sonst die Krankenkasse
-    if (m.lohn.art === "beschaeftigt" && (!m.krankenkasse || !m.krankenkasseBetriebsnummer)) fehlt.push("Krankenkasse mit Betriebsnummer");
   }
   return fehlt;
 }
@@ -258,7 +260,7 @@ export function fehlendeAngaben(m: PayslipMitarbeiter): string[] {
 export function hinweiseZuStammdaten(m: PayslipMitarbeiter): string[] {
   if (m.lohn.art !== "ggf" || m.statusfeststellung === "versicherungsfrei") return [];
   if (m.statusfeststellung === "versicherungspflichtig") {
-    return ["Die Statusfeststellung hat Versicherungspflicht ergeben: als sozialversicherungspflichtig Beschäftigten abrechnen."];
+    return ["Die Statusfeststellung hat Versicherungspflicht ergeben. Bitte extern abrechnen."];
   }
   return [
     "Ohne Beiträge zur Sozialversicherung, solange die Statusfeststellung (§ 7a SGB IV) keine Versicherungsfreiheit ergeben hat; das Ergebnis der Clearingstelle in den Stammdaten eintragen.",

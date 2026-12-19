@@ -125,13 +125,15 @@ export function DauerfristCard({ overview, setup }: { overview: Overview; setup:
         ready={setup.companyIssues.length === 0 && (!monthly || parsed !== null)}
         busy={action.busy}
         notice={action.notice}
-        confirmTitle={monthly ? "Sondervorauszahlung verbindlich senden?" : "Antrag auf Dauerfristverlängerung verbindlich senden?"}
-        confirmFacts={[
-          { label: "Meldung", value: monthly ? "Sondervorauszahlung" : "Antrag auf Dauerfristverlängerung" },
-          { label: "Zeitraum", value: String(year) },
-          ...(monthly && parsed !== null ? [{ label: "Betrag", value: formatEuro(parsed), strong: true }] : []),
-        ]}
-        confirmText={`Der Antrag geht an das Finanzamt${monthly ? ` und meldet die Sondervorauszahlung an; zahle sie bis zum ${formatDate(termin.datum)}` : ""}.`}
+        bestaetigung={{
+          titel: monthly ? "Sondervorauszahlung verbindlich senden?" : "Antrag auf Dauerfristverlängerung verbindlich senden?",
+          text: `Der Antrag geht an das Finanzamt${monthly ? ` und meldet die Sondervorauszahlung an; zahle sie bis zum ${formatDate(termin.datum)}` : ""}.`,
+          fakten: [
+            { label: "Meldung", value: monthly ? "Sondervorauszahlung" : "Antrag auf Dauerfristverlängerung" },
+            { label: "Zeitraum", value: String(year) },
+            ...(monthly && parsed !== null ? [{ label: "Betrag", value: formatEuro(parsed), strong: true }] : []),
+          ],
+        }}
         footer="Antrag auf Dauerfristverlängerung (USt 1 H) über ERiC. Das Übertragungsprotokoll wird als PDF abgelegt."
         onSubmit={onSubmit}
       />

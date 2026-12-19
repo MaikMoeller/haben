@@ -1,6 +1,5 @@
 import { createServer, type Server } from "node:http";
 import { Message, type Segment } from "lib-fints";
-import { fintsDay } from "./map.ts";
 import { camtBericht, mt940 } from "./testbank-auszuege.ts";
 
 export { camtBericht };
@@ -256,13 +255,16 @@ function tanFortsetzung(bank: Bank, hktan: Seg & { tanProcess: string; orderRef?
   return { dialogId, segmente: [OK, ...umsatzAntwort(bank, ref(hktan), auftrag.art === "HKCAZ" ? "HKCAZ" : "HKKAZ", auftrag.iban, auftrag.von, auftrag.bis)] };
 }
 
+/** Tag, wie er im Auftrag steht: lib-fints liest ihn als Mitternacht UTC (dataElements/Dat.js), Tage in Auszügen dagegen lokal (fintsDay) */
+const tagImAuftrag = (datum: Date | undefined) => datum?.toISOString().slice(0, 10);
+
 /** HKKAZ: Umsätze als MT940, HKCAZ: als CAMT; mit SCA erst eine TAN-Anfrage */
 function umsatzAbruf(bank: Bank, segmente: Seg[], anfrage: FintsTestbankAnfrage, dialogId: string, art: "HKKAZ" | "HKCAZ"): Antwort {
   const kaz = feld<{ account: { iban?: string }; from?: Date; to?: Date }>(segmente, art)!;
   const hktan = feld(segmente, "HKTAN");
   const iban = kaz.account.iban;
-  const von = fintsDay(kaz.from);
-  const bis = fintsDay(kaz.to);
+  const von = tagImAuftrag(kaz.from);
+  const bis = tagImAuftrag(kaz.to);
   Object.assign(anfrage, { iban, von, bis });
   if (!hktan && bank.zustand.umsatzTanVerschwiegen) {
     // So antwortete die Consorsbank mit ihrem App-Verfahren (Speicherstadt/haben#654)

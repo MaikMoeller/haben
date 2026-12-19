@@ -6,21 +6,24 @@ import {
   parseEuro,
   PRIVATENTNAHME,
   type Recurrence,
-  recurrenceParts,
   RECURRING_PLACEHOLDERS,
   vorschauTermine,
 } from "@haben/core";
 import type { SteuerNachweis } from "../components/DauerbelegDokument.tsx";
-import type { DauerbelegValues } from "../components/DauerbelegForm.tsx";
 import { parseIso } from "./date-input.ts";
 import { aendereBetragszeile, betragszeileAus, type Betragszeile } from "./betragszeile.ts";
+import type { DauerbelegValues } from "./dauerbeleg-werte.ts";
+import { formatDate } from "./format.ts";
 import { flaecheAlsAllocation, LEERE_FLAECHE, type FlaecheText } from "./flaeche.ts";
 import { type PlaceholderGroup, placeholderGroups } from "./placeholders.ts";
 
-/** Vorlage als JSON und Vertrag als Datei für die Server Function saveDauerbeleg */
-export function dauerbelegFormData(id: string | null, values: DauerbelegValues, file: File | null): FormData {
+export type { DauerbelegValues } from "./dauerbeleg-werte.ts";
+
+/** Vorlage als JSON und Vertrag als Datei für die Server Function saveDauerbeleg; `beleg`: Vorlage aus diesem Beleg (#3298) */
+export function dauerbelegFormData(id: string | null, values: DauerbelegValues, file: File | null, beleg: string | null = null): FormData {
   const data = new FormData();
   if (id) data.set("id", id);
+  if (beleg) data.set("beleg", beleg);
   data.set("vorlage", JSON.stringify(values));
   if (file) data.set("datei", file);
   return data;
@@ -50,13 +53,13 @@ export type VorlagenBetrag = DauerbelegValues["amounts"][number];
  */
 export function vorlagenBetraege(
   betraege: readonly { taxRate: VorlagenBetrag["taxRate"]; net: number; tax: number }[],
-  zeilen: readonly {
+  zeilen: readonly (Pick<VorlagenBetrag, "kost1Id" | "kost2Id"> & {
     category?: string | null;
     description?: string;
     zeilenKey?: string;
     parentKey?: string | null;
     allocation?: Allocation | null;
-  }[],
+  })[],
 ): {
   taxRate: VorlagenBetrag["taxRate"];
   net: number;
@@ -66,13 +69,17 @@ export function vorlagenBetraege(
   key?: string;
   parentKey?: string;
   allocation?: Allocation;
+  kost1Id?: string;
+  kost2Id?: string;
 }[] {
   const gespeichert = betraege.map((betrag, i) => {
-    const { category, description, zeilenKey, allocation } = zeilen[i]!;
+    const { category, description, zeilenKey, allocation, kost1Id, kost2Id } = zeilen[i]!;
     return {
       ...betrag,
       category: category ?? "",
       description: description ?? "",
+      ...(kost1Id == null ? {} : { kost1Id }),
+      ...(kost2Id == null ? {} : { kost2Id }),
       ...(zeilenKey ? { key: zeilenKey } : {}),
       ...(allocation ? { allocation } : {}),
     };
@@ -105,6 +112,9 @@ export function aendereVorlagenZeile(zeilen: readonly Betragszeile[], key: numbe
 
 /** Eine Entnahme mit Verweis auf ihre Position (#1975, #2812): Ihr Satz ist der der Position, eine je Position */
 const mitVerweis = (z: { category?: string | null; parentKey?: string | null }) => z.category === PRIVATENTNAHME && Boolean(z.parentKey);
+
+/** Eine Entnahme mit Fläche hängt an ihrer Position und zählt nicht als eigene sichtbare Position (#2812). */
+export const dauerbelegUnterzeile = (a: Betragszeile) => a.flaeche !== undefined && a.parentKey != null;
 
 /**
  * Ob es den Satz einer Zeile schon darüber gibt (#1975): je Kategorie einmal, wie der Server prüft (dauerbelegProbleme).
@@ -200,13 +210,13 @@ export function zeilenAusVorlage(amounts: readonly VorlagenBetrag[]): VorlagenBe
  */
 export function formularBetraege(
   betraege: readonly { taxRate: VorlagenBetrag["taxRate"]; net: number; tax: number }[],
-  zeilen: readonly {
+  zeilen: readonly (Pick<VorlagenBetrag, "kost1Id" | "kost2Id"> & {
     category?: string | null;
     description?: string;
     zeilenKey?: string;
     parentKey?: string | null;
     flaeche?: FlaecheText;
-  }[],
+  })[],
 ): VorlagenBetrag[] {
   const { betraege: geteilt, allocation } = flaechenBetraege(betraege, zeilen);
   return vorlagenBetraege(
@@ -244,19 +254,30 @@ export function anteilMitFlaeche(zeilen: readonly Betragszeile[], positionKey: n
 }
 
 /**
- * Die nächsten Termine, wie sie nach dem Speichern gälten (Seitenspalte „Nächster Beleg“). Ein unveränderter Monatstermin
- * behält den gespeicherten Ankertag wie beim Speichern (updateDauerbeleg), sonst zählt der Tag des Termins: Aus dem
- * Monatsletzten wird so nach dem 28.02. wieder der 31.03.
+ * Der Ankertag aus dem Feld (#3390): eine ganze Zahl von 1 bis 31. Fehlt er oder ist er ungültig, zählt der Tag des
+ * Termins, wie beim Speichern ohne Feld.
  */
-export function naechsteTermine(
-  v: { nextDate: string; recurrence: Recurrence; endDate: string },
-  gespeichert: { nextDate: string; recurrence: Recurrence; anchorDay: number } | null,
-  anzahl: number,
-): string[] {
+export function ankertagAus(anchorDay: number | string, nextDate: string): number {
+  const tag = typeof anchorDay === "number" ? anchorDay : Number(anchorDay);
+  return Number.isInteger(tag) && tag >= 1 && tag <= 31 ? tag : Number(nextDate.slice(8, 10));
+}
+
+/**
+ * Die nächsten Termine, wie sie nach dem Speichern gälten (Seitenspalte „Nächster Beleg“): mit dem Ankertag aus dem
+ * Feld (#3390). Aus dem Monatsletzten wird so nach dem 28.02. wieder der 31.03.
+ */
+export function naechsteTermine(v: { nextDate: string; recurrence: Recurrence; endDate: string; anchorDay: number | string }, anzahl: number): string[] {
   if (!parseIso(v.nextDate) || (v.endDate && !parseIso(v.endDate))) return [];
-  const behalten = gespeichert !== null && v.nextDate === gespeichert.nextDate && recurrenceParts(gespeichert.recurrence).weeks === null;
-  const anchorDay = behalten ? gespeichert.anchorDay : Number(v.nextDate.slice(8, 10));
+  const anchorDay = ankertagAus(v.anchorDay, v.nextDate);
   return vorschauTermine({ nextDate: v.nextDate, recurrence: v.recurrence, anchorDay, endDate: v.endDate || null }, anzahl);
+}
+
+/**
+ * Beim Ändern des Termins folgt der Ankertag dessen Tag, solange das Feld nicht von Hand geändert wurde (#3390): Wer den
+ * Termin verschiebt, meint den Ankertag mit; ein von Hand gesetzter oder bei geleertem Termin bleibt, wie er ist.
+ */
+export function ankerMitTermin(anchorDay: string, neuerTermin: string, vonHand: boolean): string {
+  return vonHand || !parseIso(neuerTermin) ? anchorDay : neuerTermin.slice(8, 10);
 }
 
 /** Kategorien der Positionen, ohne den Privatanteil (#355): Die Vorlage selbst hat keine Kategorie mehr */
@@ -331,4 +352,23 @@ export function entnahmenFolgenPosition(zeilen: readonly Betragszeile[]): Betrag
     const position = z.flaeche && z.parentKey ? zeilen.find((p) => p.zeilenKey === z.parentKey) : undefined;
     return position && position.taxRate !== z.taxRate ? { ...z, taxRate: position.taxRate } : z;
   });
+}
+
+/**
+ * Vertragszeitraum einer Vorlage für Liste und Detail (#3274): beide Grenzen „gilt ab … bis …“, nur Beginn „gilt ab …“,
+ * nur Ende „bis …“, ohne beide leer. Der Vertragsbeginn steuert den Lauf nicht, er steht nur an der Vorlage.
+ */
+export function zeitraumText(startDate: string | null | undefined, endDate: string | null | undefined): string {
+  if (startDate && endDate) return `gilt ab ${formatDate(startDate)} bis ${formatDate(endDate)}`;
+  if (startDate) return `gilt ab ${formatDate(startDate)}`;
+  if (endDate) return `bis ${formatDate(endDate)}`;
+  return "";
+}
+
+/**
+ * Beim Anlegen folgt der Vertragsbeginn dem ersten Termin, solange er ihm noch gleich ist (#3274): Wer den Termin
+ * verschiebt, meint den Vertragsbeginn mit; ein geändertes oder geleertes Feld bleibt, wie es ist.
+ */
+export function startMitTermin(startDate: string, alterTermin: string, neuerTermin: string): string {
+  return startDate !== "" && startDate === alterTermin ? neuerTermin : startDate;
 }

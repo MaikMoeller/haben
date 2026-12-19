@@ -82,6 +82,25 @@ export async function etsyConnected(): Promise<boolean> {
   return Boolean(connection?.secret.refreshToken && connection.row.shopId);
 }
 
+/**
+ * Rhythmus und Stand des Abrufs für die Karte des Etsy-Kontos auf der Bankseite (#3138), null ohne Verbindung. Verbunden heißt
+ * wie bei `etsyConnected`, dass ein Shop gewählt ist: Er wird erst nach den Token gesetzt und beim Trennen gelöscht. Die
+ * Zugangsdaten (`ciphertext`) liest die Funktion nicht.
+ */
+export async function etsyAbrufStand() {
+  const [row] = await db
+    .select({
+      shopId: schema.etsyConnections.shopId,
+      rhythmus: schema.etsyConnections.rhythmus,
+      lastSyncAt: schema.etsyConnections.lastSyncAt,
+      lastError: schema.etsyConnections.lastError,
+    })
+    .from(schema.etsyConnections)
+    .where(eq(schema.etsyConnections.id, "etsy"));
+  if (!row?.shopId) return null;
+  return { rhythmus: row.rhythmus as EtsyRhythmus, lastSyncAt: row.lastSyncAt, lastError: row.lastError };
+}
+
 /** Client für einen Zugang; neue Token schreibt er über den Aufrufer zurück */
 export function etsyClientFor(
   connection: EtsyConnection,

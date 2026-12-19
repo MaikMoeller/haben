@@ -220,6 +220,8 @@ function fakeMoco(server: Server): typeof fetch {
         return json(INVOICES);
       case "/offers":
         return json(OFFERS);
+      case "/recurring_expenses":
+        return json([]);
     }
     return new Response("", { status: 404 });
   }) as typeof fetch;

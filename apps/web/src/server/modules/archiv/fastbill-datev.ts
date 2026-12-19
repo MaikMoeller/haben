@@ -36,6 +36,7 @@ export function isFastbillDatevZip(bytes: Uint8Array): boolean {
  * nie einen Stapel und bliebe sonst für immer offen. Leer, solange nichts aus FastBill da ist.
  */
 export async function fastbillDatevYears(): Promise<number[]> {
+  // Kalenderjahr: Jahre im fremden System (SQL)
   const year = (column: typeof schema.lexofficeVouchers.date | typeof schema.fastbillReceipts.date) => sql<number>`extract(year from ${column})::int`;
   const [vouchers, receipts, stacks] = await Promise.all([
     db

@@ -1,6 +1,6 @@
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { logoFormat, pdfData, renderInvoicePdf, templateInputs } from "./pdf.ts";
+import { pdfData, renderInvoicePdf, templateInputs } from "./pdf.ts";
 import { grossPriceLines, mixedRateLines, sampleDocument, zeroRateLines } from "./samples.ts";
 import { accentPalette, DEFAULT_ACCENT } from "@haben/core";
 
@@ -36,14 +36,7 @@ describe("renderInvoicePdf", () => {
   });
 });
 
-describe("logoFormat", () => {
-  it("erkennt PNG und JPEG an der Signatur", () => {
-    expect(logoFormat(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]))).toBe("png");
-    expect(logoFormat(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe("jpg");
-    expect(logoFormat(new TextEncoder().encode("<svg xmlns="))).toBeNull();
-    expect(logoFormat(new Uint8Array())).toBeNull();
-  });
-
+describe("Logo", () => {
   it("bettet das Logo ins PDF ein", () => {
     const png = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
     const pdf = renderInvoicePdf({ ...sampleDocument(), logo: { data: png, format: "png" } });

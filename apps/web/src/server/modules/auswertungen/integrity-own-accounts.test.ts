@@ -70,6 +70,16 @@ describe.skipIf(!testDatabaseUrl)("Kontenkollisionen in der Integritätsprüfung
     ]);
   });
 
+  it("meldet ein eigenes Konto auf der Nummer der späteren Kategorie Entsorgung, auch unter Betriebsbedarf (#3301)", async () => {
+    // Vor #3301 waren 4969 und 6859 frei und unter Sonstiger Betriebsbedarf bzw. Sonstiger Aufwand erlaubt
+    await sql`insert into own_accounts (kontenrahmen, account, name, parent_category, created_by)
+      values ('SKR03', '4969', 'Entsorgung', 'betriebsbedarf', 'test-user'), ('SKR04', '6859', 'Müllabfuhr', 'sonstiges', 'test-user')`;
+    expect((await integrity.checkIntegrity()).accountCollisions).toEqual([
+      { kontenrahmen: "SKR03", account: "4969", name: "Entsorgung", hinzurechnung: null },
+      { kontenrahmen: "SKR04", account: "6859", name: "Müllabfuhr", hinzurechnung: null },
+    ]);
+  });
+
   it("meldet keine freien eigenen Konten und auch keinen leeren Bestand als Kollision", async () => {
     expect((await integrity.checkIntegrity()).accountCollisions).toEqual([]);
     await sql`insert into own_accounts (kontenrahmen, account, name, parent_category, created_by)

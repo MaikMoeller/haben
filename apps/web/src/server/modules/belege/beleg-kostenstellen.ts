@@ -6,7 +6,11 @@ import { istEntnahme, sperreKostenstellen, type Belegposition } from "./position
 type Kostenposition = Pick<Belegposition, "category" | "kost1Id" | "kost2Id">;
 
 /** Bereits zugeordnete Kostenstellen bleiben auch nach ihrer Archivierung am Beleg. */
-export async function pruefeBelegKostenstellen(tx: Tx, positionen: readonly Kostenposition[], bisher: readonly Kostenposition[]): Promise<void> {
+export async function pruefeBelegKostenstellen(
+  tx: Tx,
+  positionen: readonly Kostenposition[],
+  bisher: readonly Pick<Kostenposition, "kost1Id" | "kost2Id">[],
+): Promise<void> {
   const zugeordnet = positionen.filter((p) => p.kost1Id || p.kost2Id);
   if (zugeordnet.length === 0) return;
   await sperreKostenstellen(tx, zugeordnet);

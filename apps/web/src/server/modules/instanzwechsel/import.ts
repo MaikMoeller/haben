@@ -74,6 +74,15 @@ export async function importSettings(actor: string, archive: Uint8Array, today: 
   return result;
 }
 
+// Vor Version 22 standen alle eigenen Seiten hinter der Navigation. Vor #636 fehlte auch der Schalter.
+const alteSeite = customPageInputSchema.pick({ name: true, url: true }).extend({ openInNewTab: z.boolean().default(false) });
+
+function eigeneSeite(raw: Record<string, unknown>, version: number) {
+  if (version >= 22) return geprueft(customPageInputSchema, raw, "Eigene Seite");
+  const { name, url, openInNewTab } = geprueft(alteSeite, raw, "Eigene Seite");
+  return { name, url, openMode: openInNewTab ? ("new_tab" as const) : ("frame" as const) };
+}
+
 async function uebernehmen(tx: Tx, actor: string, datei: SettingsFile, today: string): Promise<SettingsImportResult> {
   if (datei.company) {
     await firmendatenUebernehmen(tx, datei.company, today);
@@ -96,7 +105,7 @@ async function uebernehmen(tx: Tx, actor: string, datei: SettingsFile, today: st
   await artikelUebernehmen(tx, datei.articles);
   await bankverbindungenUebernehmen(tx, datei.bankverbindungen);
   await kontakteUebernehmen(tx, actor, datei.contacts, datei.contactPersons);
-  await textbausteineUebernehmen(tx, datei.textBlocks);
+  await textbausteineUebernehmen(tx, datei.textBlocks, datei.version);
   if (datei.company) await alteStandardEinleitungen(tx, datei.company);
   for (const raw of datei.ownAccounts) {
     const konto = geprueft(ownAccountSchema, raw, "Eigenes Konto");
@@ -104,7 +113,7 @@ async function uebernehmen(tx: Tx, actor: string, datei: SettingsFile, today: st
   }
   await standardanhaengeUebernehmen(tx, datei.quoteDefaultAttachments);
   for (const raw of datei.customPages) {
-    const seite = geprueft(customPageInputSchema, raw, "Eigene Seite");
+    const seite = eigeneSeite(raw, datei.version);
     await mitBezeichnung(`Eigene Seite „${seite.name}“`, () => insertCustomPage(tx, seite));
   }
   if (datei.procedureDetails) await putProcedureDetails(tx, geprueft(procedureDetailsSchema, datei.procedureDetails, "Angaben zur Verfahrensdokumentation"));

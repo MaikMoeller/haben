@@ -1,6 +1,6 @@
 /*
  * Nimmt die Werte aus Haben entgegen und legt sie in chrome.storage.session ab: nur im Speicher, weg nach dem
- * Schließen des Browsers. Die Inhaltsskripte dürfen den Sitzungsspeicher erst lesen, wenn er dafür freigegeben ist.
+ * Schließen des Browsers. Die Inhaltsskripte bekommen sie über den Hintergrund (sitzung.ts).
  */
 import { type MeinElsterWerte, pruefeWerte } from "./fill.ts";
 
@@ -30,13 +30,18 @@ async function zeigeGeladen(): Promise<void> {
   zeige(`Geladen: ${NAMEN[werte.formular] ?? werte.formular} ${werte.jahr}${zeitraum}, ${werte.felder.length} Werte. In Mein ELSTER das Formular öffnen.`);
 }
 
-element<HTMLButtonElement>("speichern").addEventListener("click", async () => {
-  let werte: unknown;
+/** Der eingefügte Text als JSON, `undefined`, wenn er keins ist */
+function gelesen(text: string): unknown {
   try {
-    werte = JSON.parse(eingabe.value);
+    return JSON.parse(text);
   } catch {
-    return zeige("Das ist kein gültiger Text aus Haben. Bitte neu kopieren und einfügen.", true);
+    return undefined;
   }
+}
+
+element<HTMLButtonElement>("speichern").addEventListener("click", async () => {
+  const werte = gelesen(eingabe.value);
+  if (werte === undefined) return zeige("Das ist kein gültiger Text aus Haben. Bitte neu kopieren und einfügen.", true);
   const fehler = pruefeWerte(werte);
   if (fehler) return zeige(fehler, true);
   await chrome.storage.session.set({ werte, gefunden: {} });
@@ -49,4 +54,4 @@ element<HTMLButtonElement>("loeschen").addEventListener("click", async () => {
   await zeigeGeladen();
 });
 
-void chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS" }).then(zeigeGeladen);
+void zeigeGeladen();

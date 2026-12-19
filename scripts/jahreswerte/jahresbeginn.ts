@@ -35,11 +35,11 @@ export function checkYearStart(state: YearStartState): Ergebnis {
     ...upcomingMissingYears(state.today, state.svYears).map((year) =>
       befund({
         schluessel: `sv-${year}-fehlt`,
-        titel: `Sozialversicherungswerte ${year} fehlen in Haben`,
+        titel: `Minijob-Werte ${year} fehlen in Haben`,
         text: [
-          `Haben hat noch keine Werte ${year} (\`SV_JAHRE\` in \`packages/core/src/sozialversicherung/index.ts\`). Ab dem 1. Januar ${year} rechnet Haben ohne sie keine Sozialversicherung, und der Jahreswechsel-Test in \`packages/core/src/sozialversicherung/sozialversicherung.test.ts\` schlägt in der CI fehl.`,
+          `Haben hat noch keine Werte ${year} (\`SV_JAHRE\` in \`packages/core/src/sozialversicherung/index.ts\`). Ab dem 1. Januar ${year} rechnet Haben ohne sie keine Minijob-Abgaben, und der Jahreswechsel-Test in \`packages/core/src/sozialversicherung/sozialversicherung.test.ts\` schlägt in der CI fehl.`,
           "",
-          `Ist die Sozialversicherungsrechengrößen-Verordnung schon auf gesetze-im-internet.de, steht dazu ein eigenes Issue \`[jahreswerte:sv-${year}]\`. Der Faktor F kommt oft erst im Dezember (2026: BAnz AT 18.12.2025 B5). Schritte in [Skill jahreswerte, „Sozialversicherung“](${SKILL_JAHRESWERTE}#sozialversicherung).`,
+          `Ist die Sozialversicherungsrechengrößen-Verordnung schon auf gesetze-im-internet.de, steht dazu ein eigenes Issue \`[jahreswerte:sv-${year}]\`. Schritte in [Skill jahreswerte, „Sozialversicherung“](${SKILL_JAHRESWERTE}#sozialversicherung).`,
         ].join("\n"),
       }),
     ),

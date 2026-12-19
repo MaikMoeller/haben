@@ -87,6 +87,8 @@ export async function createDraftForReference(
 export function draftInputOf(invoice: Invoice, lines: InvoiceLine[]): DraftInput {
   return {
     contactId: invoice.contactId,
+    defaultKost1Id: invoice.defaultKost1Id,
+    defaultKost2Id: invoice.defaultKost2Id,
     contactPersonId: invoice.contactPersonId,
     bankverbindungId: invoice.bankverbindungId,
     issueDate: invoice.issueDate,

@@ -22,6 +22,7 @@ export function fastbillWaitingChecks(waiting: number | undefined): Reconciliati
 
 /** Je Jahr, wie viele Rechnungen aus FastBill storniert sind, ohne dass eine Gutschrift sie voll aufhebt (map.ts, mapFbInvoice) */
 export async function fastbillPartlyCanceledByYear(): Promise<Map<number, number>> {
+  // Kalenderjahr: Jahre im fremden System (SQL)
   const rows = await db
     .select({ year: sql<number>`extract(year from ${schema.lexofficeVouchers.date})::int`, count: sql<number>`count(*)::int` })
     .from(schema.lexofficeVouchers)

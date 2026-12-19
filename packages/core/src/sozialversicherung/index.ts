@@ -1,21 +1,16 @@
 import { fehlendeJahre } from "../jahressperre.ts";
-import { formatEuro, type Cents } from "../money.ts";
-import { imUebergangsbereich, regulaer, uebergang } from "./beschaeftigt.ts";
+import { formatEuro } from "../money.ts";
 import { minijob } from "./minijob.ts";
 import { KEINE, mitSummen, type NichtUnterstuetzteMerkmale, type SvBeitraege, type SvEingabe, type SvErgebnis } from "./typen.ts";
 import { SV_2026, type SvJahr, type SvJahreswerte } from "./werte.ts";
 
 export type {
   Anteile as SvAnteile,
-  Beschaeftigt as SvBeschaeftigt,
   GesellschafterGeschaeftsfuehrer as SvGesellschafterGeschaeftsfuehrer,
-  Krankenversicherung as SvKrankenversicherung,
   Minijob as SvMinijob,
-  Pflegemerkmale as SvPflegemerkmale,
   SvBeitraege,
   SvEingabe,
   SvErgebnis,
-  UmlageSaetze as SvUmlageSaetze,
 } from "./typen.ts";
 export type { SvJahreswerte } from "./werte.ts";
 
@@ -43,23 +38,7 @@ function pruefe(e: SvEingabe): string | null {
     [ganzNichtNegativ(e.entgelt), "Das Entgelt muss ein ganzer, nicht negativer Betrag in Cent sein"],
     [e.einmalzahlung === undefined || ganzNichtNegativ(e.einmalzahlung), "Die Einmalzahlung muss ein ganzer, nicht negativer Betrag in Cent sein"],
     [e.svTage === undefined || (Number.isInteger(e.svTage) && e.svTage >= 1 && e.svTage <= 30), "Die SV-Tage müssen eine ganze Zahl von 1 bis 30 sein"],
-    [
-      e.personengruppe !== "beschaeftigt" || e.regelmaessigesEntgelt === undefined || ganzNichtNegativ(e.regelmaessigesEntgelt),
-      "Das regelmäßige Entgelt muss ein ganzer, nicht negativer Betrag in Cent sein",
-    ],
   ];
-  if (e.personengruppe === "beschaeftigt") {
-    const { kv, pflege, umlagen } = e;
-    pruefungen.push(
-      [kv.art === "privat" || ganzNichtNegativ(kv.zusatzbeitrag), "Der Zusatzbeitrag muss ein ganzer, nicht negativer Satz in Basispunkten sein"],
-      [
-        (umlagen.u1 === null || ganzNichtNegativ(umlagen.u1)) && ganzNichtNegativ(umlagen.u2),
-        "Die Umlagesätze müssen ganze, nicht negative Sätze in Basispunkten sein",
-      ],
-      [ganzNichtNegativ(pflege.kinderUnter25), "Die Zahl der Kinder unter 25 muss eine ganze, nicht negative Zahl sein"],
-      [!(pflege.kinderlosenzuschlag && pflege.kinderUnter25 > 0), "Mit Kindern fällt kein Zuschlag für Kinderlose an"],
-    );
-  }
   return pruefungen.find(([gilt]) => !gilt)?.[1] ?? null;
 }
 
@@ -80,33 +59,6 @@ function nichtUnterstuetzt(e: SvEingabe): string[] {
     return wert !== undefined && wert !== false && wert !== 0;
   });
   return gesetzt.map((name) => NICHT_UNTERSTUETZT[name]);
-}
-
-/**
- * Sachsen im Übergangsbereich: § 2 Abs. 2 BVV nennt für den Anteil des Beschäftigten nur den halben Satz nach
- * § 55 Abs. 1 SGB XI, § 58 Abs. 5 SGB XI für den Arbeitgeber einen um einen Punkt verminderten Satz; wie beides
- * zusammen gerundet und aufgeteilt wird, belegt Haben noch mit keinem Rechenbeispiel.
- */
-function nichtUnterstuetztImUebergang(e: SvEingabe, w: SvJahreswerte): string[] {
-  // Ein Monat bis zur Geringfügigkeitsgrenze in einer versicherungspflichtigen Beschäftigung ist kein Minijob; er wird nach
-  // § 2 Abs. 2 Satz 2 und 5 BVV mit F × Entgelt bemessen und braucht das regelmäßige Entgelt aus der Lohnabrechnung
-  if (e.personengruppe === "beschaeftigt" && e.entgelt > 0 && e.entgelt <= w.geringfuegigkeitsgrenze) {
-    return [`einem Monatsentgelt bis ${formatEuro(w.geringfuegigkeitsgrenze)} in versicherungspflichtiger Beschäftigung`];
-  }
-  // Ein Monat in einem anderen Bereich als das regelmäßige Entgelt (etwa über 2.000 € in einem Midijob oder darunter in
-  // einer Beschäftigung über 2.000 €): Ob der Übergangsbereich gilt, entscheidet das regelmäßige Entgelt (§ 20 Abs. 2
-  // SGB IV), nicht der Monat. Dafür hat Haben noch keine belegten Beispielrechnungen, also nicht rechnen
-  if (e.personengruppe === "beschaeftigt" && e.regelmaessigesEntgelt !== undefined && bereich(e.regelmaessigesEntgelt, w) !== bereich(e.entgelt, w)) {
-    return [`einem Monatsentgelt außerhalb des Bereichs des regelmäßigen Entgelts von ${formatEuro(e.regelmaessigesEntgelt)}`];
-  }
-  if (e.personengruppe !== "beschaeftigt" || !imUebergangsbereich(e.entgelt, w) || e.kv.art === "privat") return [];
-  return e.sachsen ? ["Pflegeversicherung in Sachsen im Übergangsbereich"] : [];
-}
-
-/** Bereich eines Monatsentgelts: bis zur Geringfügigkeitsgrenze, im Übergangsbereich oder darüber */
-function bereich(entgelt: Cents, w: SvJahreswerte): "geringfuegig" | "uebergang" | "darueber" {
-  if (entgelt <= w.geringfuegigkeitsgrenze) return "geringfuegig";
-  return imUebergangsbereich(entgelt, w) ? "uebergang" : "darueber";
 }
 
 /** Entgelt passt nicht zur Personengruppe */
@@ -130,25 +82,20 @@ const ohneSv = (): SvBeitraege =>
     pauschsteuer: 0,
   });
 
-function rechne(e: SvEingabe, w: SvJahreswerte): SvBeitraege {
-  if (e.personengruppe === "ggf") return ohneSv();
-  if (e.personengruppe === "minijob") return minijob(e, w);
-  return imUebergangsbereich(e.entgelt, w) ? uebergang(e, w) : regulaer(e, w);
-}
-
 /**
  * Arbeitnehmer- und Arbeitgeberanteile zur Sozialversicherung, Umlagen und Minijob-Pauschsteuer für einen
  * Lohnzahlungszeitraum (Monat) des Jahres. Fehler kommen als Wert zurück: ein Jahr ohne Werte, ein Fall, den
  * Haben nicht rechnet, oder eine Eingabe außerhalb des Wertebereichs.
  */
 export function sozialversicherung(jahr: number, eingabe: SvEingabe): SvErgebnis {
+  if (eingabe.personengruppe === "beschaeftigt") return fehler("nicht-unterstuetzt", "Bitte extern abrechnen.");
   const sv = SV_JAHRE[jahr];
   if (!sv) return fehler("nicht-hinterlegt", `Die Sozialversicherungswerte ${jahr} sind noch nicht hinterlegt.`);
   const ungueltig = pruefe(eingabe) ?? grenzeVerletzt(eingabe, sv.werte);
   if (ungueltig) return fehler("ungueltig", `${ungueltig}.`);
-  const offen = [...nichtUnterstuetzt(eingabe), ...nichtUnterstuetztImUebergang(eingabe, sv.werte)];
+  const offen = nichtUnterstuetzt(eingabe);
   if (offen.length > 0) return fehler("nicht-unterstuetzt", `Sozialversicherung mit ${offen.join(", ")} ist nicht unterstützt.`);
-  return { ok: true, ...rechne(eingabe, sv.werte) };
+  return { ok: true, ...(eingabe.personengruppe === "ggf" ? ohneSv() : minijob(eingabe, sv.werte)) };
 }
 
 /** Jahre, deren Werte am Tag `heute` fehlen: das laufende Jahr (siehe `fehlendeJahre`) */

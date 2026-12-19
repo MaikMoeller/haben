@@ -1,4 +1,4 @@
-import { sphaerenAktiv, sphaerenKennungProblem, type SphaerenZuordnung } from "@haben/core";
+import { betriebeAktiv, sphaerenAktiv, sphaerenKennungProblem, type SphaerenZuordnung } from "@haben/core";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
@@ -16,6 +16,8 @@ export interface CostCenter {
   name: string;
   /** Sphäre einer steuerbegünstigten Körperschaft (#497), nur an KOST1; fest ab dem Anlegen */
   sphaere: SphaerenZuordnung | null;
+  /** Betrieb eines Einzelunternehmers (#484), nur an KOST1; fest ab dem Anlegen */
+  betriebId: string | null;
   archivedAt: Date | null;
 }
 
@@ -30,7 +32,7 @@ export interface CostCenterCodes {
 }
 
 const t = schema.costCenters;
-const columns = { id: t.id, dimension: t.dimension, code: t.code, name: t.name, sphaere: t.sphaere, archivedAt: t.archivedAt };
+const columns = { id: t.id, dimension: t.dimension, code: t.code, name: t.name, sphaere: t.sphaere, betriebId: t.betriebId, archivedAt: t.archivedAt };
 
 export function listCostCenters(q: Db | Tx = db): Promise<CostCenter[]> {
   return q.select(columns).from(t).orderBy(sql`${t.archivedAt} is not null`, asc(t.dimension), asc(t.code));
@@ -51,6 +53,19 @@ async function checkSphaere(tx: Tx, dimension: CostCenterDimension, code: string
   if (!sphaerenAktiv(await loadCompany(tx))) throw new CostCenterError("Sphären sind für diese Firma nicht eingeschaltet.", { felder: ["sphaere"] });
 }
 
+/** Ein Betrieb nur an KOST1 und wenn die Firma Betriebe erfasst; dann ist er für KOST1 Pflicht (#484) */
+async function checkBetrieb(tx: Tx, dimension: CostCenterDimension, betriebId: string | null): Promise<void> {
+  const aktiv = betriebeAktiv(await loadCompany(tx));
+  if (betriebId === null) {
+    if (aktiv && dimension === "kost1") throw new CostCenterError("Wähle den Betrieb der Kostenstelle.", { felder: ["betrieb"] });
+    return;
+  }
+  if (dimension !== "kost1") throw new CostCenterError("Einen Betrieb gibt es nur an KOST1.", { felder: ["betrieb"] });
+  if (!aktiv) throw new CostCenterError("Mehrere Betriebe sind für diese Firma nicht eingeschaltet.", { felder: ["betrieb"] });
+  const [betrieb] = await tx.select({ id: schema.betriebe.id }).from(schema.betriebe).where(eq(schema.betriebe.id, betriebId));
+  if (!betrieb) throw new CostCenterError("Betrieb nicht gefunden.", { felder: ["betrieb"] });
+}
+
 export async function createCostCenter(
   actor: string,
   {
@@ -58,7 +73,8 @@ export async function createCostCenter(
     code: requestedCode,
     name: requestedName,
     sphaere = null,
-  }: { dimension: CostCenterDimension; code: string; name: string; sphaere?: SphaerenZuordnung | null },
+    betriebId = null,
+  }: { dimension: CostCenterDimension; code: string; name: string; sphaere?: SphaerenZuordnung | null; betriebId?: string | null },
 ): Promise<string> {
   const code = requestedCode.trim();
   // DATEV-Buchungsstapel: KOST1/KOST2, bis zu 36 Zeichen (Buchstaben, Ziffern, Unterstriche und Leerzeichen).
@@ -67,9 +83,10 @@ export async function createCostCenter(
   const name = costCenterName(requestedName);
   return withActor(actor, async (tx) => {
     await checkSphaere(tx, dimension, code, sphaere);
+    await checkBetrieb(tx, dimension, betriebId);
     const [created] = await tx
       .insert(t)
-      .values({ dimension, code, name, sphaere, createdBy: actor })
+      .values({ dimension, code, name, sphaere, betriebId, createdBy: actor })
       .onConflictDoNothing({ target: [t.dimension, t.code] })
       .returning({ id: t.id });
     if (!created) throw new CostCenterError(`Die Kennung „${code}“ gibt es in ${dimension.toUpperCase()} schon.`, { felder: ["code"] });
@@ -99,31 +116,37 @@ export async function setCostCenterArchived(actor: string, id: string, archived:
   });
 }
 
+type CostCenterLookup = { allowArchived?: boolean; previous?: CostCenterAssignment };
+type CostCenterLoad = CostCenterLookup & {
+  /** false: nur lesen, etwa für die Vorschau „So wird gebucht“ in einer Transaktion ohne Schreibrecht (#1975) */
+  sperren?: boolean;
+};
+
 /** Ist-Zuordnungen bleiben auflösbar. Bei einem neuen Bezug darf eine Kostenstelle nicht archiviert sein. */
-export async function loadCostCenterCodes(
-  q: Db | Tx,
-  { kost1Id, kost2Id }: CostCenterAssignment,
-  {
-    allowArchived = false,
-    previous,
-    sperren = true,
-  }: {
-    allowArchived?: boolean;
-    previous?: CostCenterAssignment;
-    /** false: nur lesen, etwa für die Vorschau „So wird gebucht“ in einer Transaktion ohne Schreibrecht (#1975) */
-    sperren?: boolean;
-  } = {},
-): Promise<CostCenterCodes> {
-  const codes: CostCenterCodes = { kost1: null, kost2: null };
-  const ids = [kost1Id, kost2Id].filter((id): id is string => id != null);
-  if (ids.length === 0) return codes;
+export async function loadCostCenterCodes(q: Db | Tx, assignment: CostCenterAssignment, { sperren, ...options }: CostCenterLoad = {}) {
+  return (await prepareCostCenterCodes(q, [assignment], sperren))(assignment, options);
+}
+
+/** Alle verwendeten Kostenstellen geordnet und vor dem ersten Audit-Eintrag der Buchung sperren. */
+export async function prepareCostCenterCodes(q: Db | Tx, assignments: readonly CostCenterAssignment[], sperren = true) {
+  const ids = [...new Set(assignments.flatMap(({ kost1Id, kost2Id }) => [kost1Id, kost2Id]).filter((id): id is string => id != null))];
   const auswahl = q.select(columns).from(t).where(inArray(t.id, ids)).orderBy(asc(t.id));
-  const rows = sperren ? await auswahl.for("share") : await auswahl;
+  const rows = ids.length ? (sperren ? await auswahl.for("share") : await auswahl) : [];
+  const centers = new Map(rows.map((center) => [center.id, center]));
+  return (assignment: CostCenterAssignment, options?: CostCenterLookup) => costCenterCodes(centers, assignment, options);
+}
+
+function costCenterCodes(
+  centers: ReadonlyMap<string, CostCenter>,
+  { kost1Id, kost2Id }: CostCenterAssignment,
+  { allowArchived = false, previous }: CostCenterLookup = {},
+): CostCenterCodes {
+  const codes: CostCenterCodes = { kost1: null, kost2: null };
   const assignments = { kost1: kost1Id, kost2: kost2Id };
   for (const dimension of COST_CENTER_DIMENSIONS) {
     const id = assignments[dimension];
     if (!id) continue;
-    const center = rows.find((row) => row.id === id);
+    const center = centers.get(id);
     if (!center) throw new CostCenterError("Kostenstelle nicht gefunden.");
     if (center.dimension !== dimension) throw new CostCenterError(`Die Kostenstelle gehört zu ${center.dimension.toUpperCase()}.`);
     if (center.archivedAt !== null && !allowArchived && previous?.[`${dimension}Id`] !== id)

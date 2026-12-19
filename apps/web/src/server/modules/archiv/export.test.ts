@@ -259,6 +259,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv (Postgres)", () => {
         "buchungen/journal.csv",
         "anlagen/anlagenverzeichnis.csv",
         "kasse/kassenbuch.csv",
+        "kasse/kassenbuch.pdf",
         "bank/DE12120300001234567890/umsaetze.csv",
         "bank/zuordnungen.csv",
         "bank/importe.csv",

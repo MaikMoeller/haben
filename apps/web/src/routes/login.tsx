@@ -1,3 +1,4 @@
+import { tabTitel } from "../lib/tab-titel.ts";
 import { PASSKEY_ERROR_CODES } from "@better-auth/passkey/client";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
@@ -23,7 +24,7 @@ export const Route = createFileRoute("/login")({
     // Nach „Nur mit Passkey anmelden“ (#2280) führt NurPasskey hierher; schon beim Server, damit nichts nachrückt
     return { oidc: state.oidc, betreiber: state.betreiber, nurPasskeyHinweis: new URLSearchParams(location.searchStr).get("hinweis") === "nur-passkey" };
   },
-  head: () => ({ meta: [{ title: "Anmelden · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Anmelden") }] }),
   component: LoginPage,
 });
 

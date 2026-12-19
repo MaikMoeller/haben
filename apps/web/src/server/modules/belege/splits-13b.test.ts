@@ -37,7 +37,7 @@ const CODE = { eu: "RC13bEU", drittland: "RC13bDrittland", bau: "RC13bInland" } 
 const KZ = { eu: ["kz46", "kz47"], drittland: ["kz84", "kz85"], bau: ["kz84", "kz85"] } as const;
 
 describe.skipIf(!testDatabaseUrl)("§ 13b mit Aufteilung (Postgres)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let cancellation: typeof import("./cancellation.ts");
   let vat: typeof import("../umsatzsteuer/vat-figures.ts");
   let reports: typeof import("../auswertungen/reports.ts");
@@ -51,7 +51,7 @@ describe.skipIf(!testDatabaseUrl)("§ 13b mit Aufteilung (Postgres)", () => {
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     cancellation = await import("./cancellation.ts");
     vat = await import("../umsatzsteuer/vat-figures.ts");
     reports = await import("../auswertungen/reports.ts");

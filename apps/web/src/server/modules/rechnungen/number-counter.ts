@@ -262,6 +262,7 @@ export async function seedCustomerCircles(tx: Tx, kind: NumberKind, running: boo
   await lockNumbering(tx, kind, 0, null);
   await tx.execute(sql`select haben_lock_audit_chain()`);
   // Durchlaufende Altbelege tragen Kreis 0. Für einen Jahreskreis zählt ihr Belegjahr.
+  // Kalenderjahr (#2880): Nummernkreise zählen je Kalenderjahr, auch bei abweichendem Wirtschaftsjahr.
   const year = running
     ? numbered.numberYear
     : sql<number>`case when ${numbered.numberYear} = 0 then extract(year from ${numbered.issueDate})::smallint else ${numbered.numberYear} end`;

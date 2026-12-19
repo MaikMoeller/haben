@@ -14,9 +14,10 @@ import { today } from "../../today.ts";
 import { ownAccountAssignmentProblem } from "../eigene-konten/index.ts";
 import { listCostCenters, type CostCenterAssignment } from "../kostenstellen/index.ts";
 import { getContact, loadCompany } from "../stammdaten/index.ts";
+import type { UploadResult } from "./beleg-anlegen.ts";
 import type { DocumentInput } from "./beleg-schema.ts";
 import { DocumentError } from "./document-error.ts";
-import { uploadDocument, type Document, type DocumentAmount, type UploadResult } from "./documents.ts";
+import { uploadDocument, type Document, type DocumentAmount } from "./documents.ts";
 import { hatGespeichertePositionen, loadPositionen, positionenAusBeleg, type Belegposition } from "./positionen.ts";
 
 /*

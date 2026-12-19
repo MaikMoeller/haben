@@ -1,4 +1,5 @@
 import type { TurnoverItem, TurnoverOutcome, TurnoverResult } from "@haben/core";
+import { kalenderjahrZeitraum } from "@haben/core";
 
 /** Belegbare Navigation und Bruttobetrag bleiben getrennt von der bekannten Nettosumme. */
 export interface GesamtumsatzItem extends TurnoverItem {
@@ -25,4 +26,4 @@ export function unknownTurnover(
   return { source, sourceId, label, occurredOn, gross, net: null, basisSource: "unknown", classification: null, uncertainty };
 }
 
-export const turnoverRange = (year: number) => ({ start: `${year}-01-01`, end: `${year + 1}-01-01` });
+export const turnoverRange = (year: number) => ({ start: kalenderjahrZeitraum(year).von, end: kalenderjahrZeitraum(year + 1).von });

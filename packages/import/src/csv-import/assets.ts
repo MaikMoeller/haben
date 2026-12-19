@@ -8,6 +8,7 @@ import {
   formatDecimal,
   maxDegressiveRate,
   usesUsefulLife,
+  kalenderjahr,
 } from "@haben/core";
 import { type ColumnMapping, type ImportField, rowReader } from "./mapping.ts";
 import { duplicateKey, type RowCandidate } from "./plan.ts";
@@ -157,7 +158,7 @@ function usefulLife(months: string, years: string): Parsed<number> | null {
   return Number.isInteger(value) && value > 0 ? { ok: true, value } : { ok: false, error: `Nutzungsdauer: „${years}“ Jahre ergibt keine ganzen Monate` };
 }
 
-const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+const monthIndex = (date: string) => kalenderjahr(date) * 12 + Number(date.slice(5, 7)) - 1;
 
 /**
  * Restbuchwert zum Vortag: angegeben oder Anschaffungskosten minus bisherige AfA. Stehen beide da, müssen sie
@@ -188,6 +189,7 @@ export function takeoverProblems(asset: AssetRow): string[] {
     return problems;
   }
   const value = asset.openingBookValue;
+  // Kein Buchungsjahr: Jahre zwischen Anschaffung und erstem Tag in Haben (Übernahmeprüfung)
   const yearsBefore = Number(asset.openingDate.slice(0, 4)) - Number(asset.acquisitionDate.slice(0, 4));
   if ((asset.method === "gwg" || asset.method === "digital") && yearsBefore > 0 && value > 0) {
     problems.push("Im Anschaffungsjahr voll abgeschrieben; der Restbuchwert muss 0 sein");

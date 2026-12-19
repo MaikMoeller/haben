@@ -11,6 +11,7 @@ import { ScriptCopy } from "./ScriptCopy.tsx";
  * das ganze Jahr (Überschneidung im Archiv).
  */
 export function anfangsAbgewaehlt(years: number[], heute = new Date()): ReadonlySet<number> {
+  // Kein Buchungsjahr: Jahr im Fastbill-Export (fremdes System)
   return new Set(years.filter((year) => year === heute.getFullYear()));
 }
 

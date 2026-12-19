@@ -519,7 +519,7 @@
   }
 }
 
-// Mahnung: Anrede, Einleitung, gemahnte Rechnungen, Forderung, Zahlung mit GiroCode, Schluss und Gruß
+// Mahnung: Einleitung mit Anrede, gemahnte Rechnungen, Forderung, Zahlung mit GiroCode, Schluss und Gruß
 #let mahnung-inhalt(
   kopf: body => medium(text(size: 8pt, fill: accent, body)),
   stroke: (x, y) => if y == 0 { (bottom: 0.6pt + accent) } else { (bottom: 0.4pt + rule) },
@@ -527,8 +527,7 @@
   summen-stil: "linie",
   haengend: auto,
 ) = {
-  d.salutation
-  parbreak()
+  if d.salutation != "" { d.salutation + parbreak() }
   zellenbloecke(d.introBlocks, footer-wrap, run-style)
   v(3mm)
   satz-tabelle(

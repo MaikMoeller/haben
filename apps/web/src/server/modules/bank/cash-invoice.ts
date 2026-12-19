@@ -5,9 +5,9 @@ import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { schema } from "../../db/index.ts";
 import { openBooks, post } from "../buchhaltung/index.ts";
-import { invoicePaymentPostingMode, invoiceTotalsById, lockInvoice, paymentProcedure } from "../rechnungen/index.ts";
+import { invoicePaymentPostingMode, invoiceTotalsById, lockInvoice, paymentProcedure, zeilenZurRechnung } from "../rechnungen/index.ts";
 import { openItems } from "./offene-posten.ts";
-import { invoiceTaxShares, settledOn } from "./settled-amounts.ts";
+import { invoiceTaxSharesWithKost1, settledOn } from "./settled-amounts.ts";
 import { bookWriteOff } from "./write-offs.ts";
 import { CashError, lockCash, nextNumber, type CashEntry } from "./cash.ts";
 import { bareinnahmeSteuerSchema, bookCashIncome } from "./cash-income.ts";
@@ -74,7 +74,7 @@ export async function createCashInvoiceEntry(actor: string, input: CashInvoiceIn
     }
 
     const totals = (await invoiceTotalsById([invoice.id], tx)).get(invoice.id)!;
-    const taxShares = await invoiceTaxShares(tx, invoice.id, totals, parsed.amount);
+    const { shares: taxShares, kost1 } = await invoiceTaxSharesWithKost1(tx, invoice.id, totals, parsed.amount);
     const id = crypto.randomUUID();
     const text = parsed.text || `Rechnung ${invoice.number} · ${invoice.buyer?.name ?? ""}`.replace(/ · $/, "");
     const journalEntryId = await post(tx, books, {
@@ -82,13 +82,18 @@ export async function createCashInvoiceEntry(actor: string, input: CashInvoiceIn
       description: text,
       sourceType: "kasse",
       sourceId: id,
-      lines: invoiceCashPaymentPosting(
-        totals,
-        parsed.amount,
-        books.kontenrahmen,
-        await invoicePaymentPostingMode(invoice, tx),
-        taxShares,
-        invoice.taxTreatment,
+      lines: await zeilenZurRechnung(
+        tx,
+        invoice,
+        invoiceCashPaymentPosting(
+          totals,
+          parsed.amount,
+          books.kontenrahmen,
+          await invoicePaymentPostingMode(invoice, tx),
+          taxShares,
+          invoice.taxTreatment,
+          kost1,
+        ),
       ),
     });
     const [row] = await insertCashEntry(tx, {

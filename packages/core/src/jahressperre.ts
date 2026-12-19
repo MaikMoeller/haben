@@ -1,8 +1,8 @@
 import { currentMonth } from "./period.ts";
 
 /**
- * Jahressperre für Rechenwerte, die jedes Jahr neu erscheinen (PAP der Lohnsteuer, Rechengrößen und Beitragssätze
- * der Sozialversicherung). Haben rechnet ein Jahr ohne hinterlegte Werte nicht, auch nicht mit denen des Vorjahres.
+ * Jahressperre für Rechenwerte, die jedes Jahr neu erscheinen (PAP der Lohnsteuer, Abgaben für
+ * gewerbliche Minijobs). Haben rechnet ein Jahr ohne hinterlegte Werte nicht, auch nicht mit denen des Vorjahres.
  */
 
 /**
@@ -16,8 +16,7 @@ export function fehlendeJahre(heute: Date, hinterlegt: readonly number[]): numbe
 
 /**
  * Das folgende Jahr, wenn im Dezember seine Werte fehlen. Der Workflow „Jahreswerte prüfen“ meldet es als Issue, statt
- * Pull Requests zu blockieren: Am 1. Dezember sind die Werte amtlich meist noch nicht vollständig (der Faktor F des
- * Übergangsbereichs 2026 erschien im Bundesanzeiger vom 18.12.2025, BAnz AT 18.12.2025 B5; vom PAP 2027 gab es am
+ * Pull Requests zu blockieren: Am 1. Dezember sind die Werte amtlich meist noch nicht vollständig (vom PAP 2027 gab es am
  * 1.12.2026 nur den Entwurf vom 8.10.2026).
  */
 export function upcomingMissingYears(today: Date, stored: readonly number[]): number[] {

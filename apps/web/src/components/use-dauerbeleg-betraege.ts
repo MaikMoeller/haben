@@ -12,7 +12,7 @@ import {
   steuerausweisZurueck,
   zeilenAusVorlage,
 } from "../lib/dauerbeleg.ts";
-import type { DauerbelegValues } from "./DauerbelegForm.tsx";
+import type { DauerbelegValues } from "../lib/dauerbeleg.ts";
 import type { SteuerNachweis } from "./DauerbelegDokument.tsx";
 import { RATES, type Rate } from "./DauerbelegTeile.tsx";
 
@@ -65,6 +65,10 @@ export function useBetraege(initial: DauerbelegValues) {
     setAmounts((prev) => aendereVorlagenZeile(prev, key, patch));
   }
 
+  function updateKostenstelle(key: number, feld: "kost1Id" | "kost2Id", id: string | null) {
+    setAmounts((prev) => prev.map((zeile) => (zeile.key === key ? { ...zeile, [feld]: id } : zeile)));
+  }
+
   function chooseNachweis(neu: SteuerNachweis) {
     const bisher = nachweis;
     const gemerkt = vorKeine.current;
@@ -114,5 +118,5 @@ export function useBetraege(initial: DauerbelegValues) {
     });
   }
 
-  return { nachweis, amounts, chooseNachweis, updateAmount, removeAmount, addRate, addFlaeche };
+  return { nachweis, amounts, chooseNachweis, updateAmount, updateKostenstelle, removeAmount, addRate, addFlaeche };
 }

@@ -40,75 +40,86 @@
 @font-face { font-family: "Belegschrift J"; font-style: normal; font-weight: 400; font-display: block; src: url("./fonts/letterhead/letterhead-font-j-regular.woff2") format("woff2"); }
 @font-face { font-family: "Belegschrift J"; font-style: normal; font-weight: 600; font-display: block; src: url("./fonts/letterhead/letterhead-font-j-semibold.woff2") format("woff2"); }
 
-:root {
-  /* Papier liegt wie eine Karte auf dem Grund: Haarlinie, Kante, Körper und ein weiter, weicher Schatten nach unten */
-  --paper-shadow: 0 0 0 1px rgb(0 0 0 / 0.05), 0 2px 4px -1px rgb(0 0 0 / 0.08), 0 12px 24px -6px rgb(0 0 0 / 0.16), 0 32px 64px -16px rgb(0 0 0 / 0.22);
-  --ink: #16211c;
-  --ink-2: #3f4a44;
-  --muted: #56625c;
-  --ground: #f4f5f2;
-  --surface: #ffffff;
-  --line: #dde2de;
-  --line-soft: #eef0ee;
-  --line-strong: #c9d0cb;
-  /* Rahmen von Feldern, Auswahllisten, Chips und Suchfeldern: der Ton, der 3 : 1 auf --surface und --ground knapp
-     erreicht (WCAG 1.4.11, theme-kontrast.test.ts); --nav-control-border ebenso auf --nav für die Felder der Navigation */
-  --control-border: #87908b;
-  /* Rahmen der Felder auf getönten Flächen (Positionen im Editor, #2343); auf dem Wurzelelement gerechnet, wo auch Theme und
-     Modus ihre Werte setzen, damit --control-border sich nicht selbst einmischt */
-  --control-border-flaeche: color-mix(in srgb, var(--ink) 25%, var(--control-border));
-  --nav-control-border: #5e6c66;
-  --accent: #1f6f5c;
-  --accent-hover: #174f42;
-  --accent-ink: #17574a;
-  --accent-soft: #e5f1ec;
-  --accent-tint: #eef4f1;
-  /* Schrift auf Akzentfläche (Hauptknopf): Weiß, im dunklen Modus dunkel auf dem hellen Akzent */
-  --accent-fg: #fff;
-  /* Text in Akzentfarbe (Links, Aktionen): im dunklen Modus das helle accent-ink, sonst reicht der Kontrast nicht */
-  --link: var(--accent);
-  --link-hover: var(--accent-hover);
-  --brand: #3fa284;
-  --nav: #16211c;
-  --nav-active: #2a3b34;
-  --nav-ink: #b9c4be;
-  /* Hervorgehobene Schrift auf der Navigation, in jeder Farbe und in beiden Modi weiß */
-  --nav-ink-strong: #fff;
-  --warn-ink: #8a3f05;
-  --warn-soft: #fbebdd;
-  /* Ausgelesen und noch nicht geändert (#1975): Felder „laut Beleg“, getönt und gestrichelt, nie nur über die Farbe */
-  --ausgelesen-soft: #fffbea;
-  --ausgelesen-line: #8f7a2a;
-  --warn-dot: #b45309;
-  --info-ink: #1d4e89;
-  --info-soft: #e6eef8;
-  /* Verbindungslinie des Vorschlags unter einer Position (#1975), wie --line-strong bei „davon privat“ */
-  --info-line: #b9cde3;
-  --danger-ink: #9b1c1c;
-  --danger-soft: #fbe4e4;
-  --sans: "IBM Plex Sans", system-ui, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, monospace;
-  /* Einheitliche Höhe für Eingabefelder, Auswahllisten und Buttons; auf Touch-Geräten 44px als Tippfläche */
-  --control-h: 40px;
-  /* Fester Seitenkopf: Höhe der Navigation darüber (nur auf dem Handy oben) und des Kopfs selbst.
-     --page-head-height misst usePageHeadHeight; der Vorgabewert gilt, bis der Kopf der Seite gemessen ist */
-  --nav-height: 0px;
-  --page-head-height: 80px;
-  --action-bar-height: 0px;
-  /* Unterkante des stehenden Kopfs: darunter beginnen Unternavigation, Belegansicht, Tabellenköpfe und Sprungziele */
-  --below-head: calc(var(--nav-height) + var(--page-head-height));
-  /* Seitenrand neben dem Inhalt und Innenabstand der Karten (DESIGN.md, Karten); am Handy kleiner, siehe unten */
-  --main-pad-x: 40px;
-  --card-pad: 20px;
-  /* Markierfeld vorn in einer Liste (.tx-check, .doc-check): Kästchen (18px) und 6px bis zur Zeile, die so 15px rechts seiner
-     Mitte beginnt (WCAG 2.2, 2.5.8). Rücken die Zeilen selbst ein (Umsätze), kommt --card-pad davor */
-  --check-spalte: 24px;
-  /* Feiner Schatten unter Karten und Knöpfen, Fläche beim Überfahren, Dauer der Übergänge */
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05);
-  /* Schatten an der Kante einer Tabelle, hinter der es seitlich weitergeht (ScrollTable.tsx) */
-  --rand-schatten: rgb(0 0 0 / 0.14);
-  --hover: var(--line-soft);
-  --fade: 0.15s ease;
+/* Nur die Design-Variablen stehen in der Ebene „tokens“, hier die Vorgaben, unten Farben und dunkler Modus. Regeln ohne
+   Ebene gewinnen gegen sie unabhängig vom Selektor: die Anpassungen an Fenster und Touch gleich danach und eigenes CSS
+   eines Betreibers (DESIGN.md › Farben und Themes, e2e/design-variablen.spec.ts) */
+@layer tokens {
+  :root {
+    /* Papier liegt wie eine Karte auf dem Grund: Haarlinie, Kante, Körper und ein weiter, weicher Schatten nach unten */
+    --paper-shadow: 0 0 0 1px rgb(0 0 0 / 0.05), 0 2px 4px -1px rgb(0 0 0 / 0.08), 0 12px 24px -6px rgb(0 0 0 / 0.16), 0 32px 64px -16px rgb(0 0 0 / 0.22);
+    --ink: #16211c;
+    --ink-2: #3f4a44;
+    --muted: #56625c;
+    --ground: #f4f5f2;
+    --surface: #ffffff;
+    --line: #dde2de;
+    --line-soft: #eef0ee;
+    --line-strong: #c9d0cb;
+    /* Rahmen von Feldern, Auswahllisten, Chips und Suchfeldern: der Ton, der 3 : 1 auf --surface und --ground knapp
+       erreicht (WCAG 1.4.11, theme-kontrast.test.ts); --nav-control-border ebenso auf --nav für die Felder der Navigation */
+    --control-border: #87908b;
+    /* Rahmen der Felder auf getönten Flächen (Positionen im Editor, #2343); auf dem Wurzelelement gerechnet, wo auch Theme und
+       Modus ihre Werte setzen, damit --control-border sich nicht selbst einmischt */
+    --control-border-flaeche: color-mix(in srgb, var(--ink) 25%, var(--control-border));
+    --nav-control-border: #5e6c66;
+    --accent: #1f6f5c;
+    --accent-hover: #174f42;
+    --accent-ink: #17574a;
+    --accent-soft: #e5f1ec;
+    --accent-tint: #eef4f1;
+    /* Fundstellen und Suchtreffer auf weißem Papier behalten die Akzente des hellen Themes. */
+    --finding: #1f6f5c; --finding-ink: #17574a; --finding-soft: #e5f1ec;
+    /* Schrift auf Akzentfläche (Hauptknopf): Weiß, im dunklen Modus dunkel auf dem hellen Akzent */
+    --accent-fg: #fff;
+    /* Text in Akzentfarbe (Links, Aktionen): im dunklen Modus das helle accent-ink, sonst reicht der Kontrast nicht */
+    --link: var(--accent);
+    --link-hover: var(--accent-hover);
+    --brand: #3fa284;
+    --nav: #16211c;
+    --nav-active: #2a3b34;
+    --nav-ink: #b9c4be;
+    /* Hervorgehobene Schrift der Navigation, ab Werk in beiden Modi weiß */
+    --nav-ink-strong: #fff;
+    --warn-ink: #8a3f05;
+    --warn-soft: #fbebdd;
+    /* Ausgelesen und noch nicht geändert (#1975): Felder „laut Beleg“, getönt und gestrichelt, nie nur über die Farbe */
+    --extracted-soft: #fffbea;
+    --extracted-line: #8f7a2a;
+    --warn-dot: #b45309;
+    --info-ink: #1d4e89;
+    --info-soft: #e6eef8;
+    /* Verbindungslinie des Vorschlags unter einer Position (#1975), wie --line-strong bei „davon privat“ */
+    --info-line: #b9cde3;
+    --danger-ink: #9b1c1c;
+    --danger-soft: #fbe4e4;
+    --sans: "IBM Plex Sans", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    /* Einheitliche Höhe für Eingabefelder, Auswahllisten und Buttons; auf Touch-Geräten 44px als Tippfläche */
+    --control-h: 40px;
+    --card-radius: 12px;
+    --control-radius: 8px;
+    --item-radius: 6px;
+    --small-radius: 4px;
+    /* Fester Seitenkopf: Höhe der Navigation darüber (nur auf dem Handy oben) und des Kopfs selbst.
+       --page-head-height misst usePageHeadHeight; der Vorgabewert gilt, bis der Kopf der Seite gemessen ist */
+    --nav-height: 0px;
+    --page-head-height: 80px;
+    --action-bar-height: 0px;
+    /* Unterkante des stehenden Kopfs: darunter beginnen Unternavigation, Belegansicht, Tabellenköpfe und Sprungziele */
+    --below-head: calc(var(--nav-height) + var(--page-head-height));
+    /* Seitenrand neben dem Inhalt und Innenabstand der Karten (DESIGN.md, Karten); am Handy kleiner, siehe unten */
+    --main-pad-x: 40px;
+    --card-pad: 20px;
+    /* Markierfeld vorn in einer Liste (.tx-check, .doc-check): Kästchen (18px) und 6px bis zur Zeile, die so 15px rechts seiner
+       Mitte beginnt (WCAG 2.2, 2.5.8). Rücken die Zeilen selbst ein (Umsätze), kommt --card-pad davor */
+    --check-spalte: 24px;
+    /* Feiner Schatten unter Karten und Knöpfen, Fläche beim Überfahren, Dauer der Übergänge */
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05);
+    /* Schatten an der Kante einer Tabelle, hinter der es seitlich weitergeht (ScrollTable.tsx) */
+    --rand-schatten: rgb(0 0 0 / 0.14);
+    --hover: var(--line-soft);
+    --fade: 0.15s ease;
+  }
 }
 @media (pointer: coarse) { :root { --control-h: 44px; } }
 /* Safari auf dem iPhone vergrößert die Seite beim Fokus in ein Feld mit weniger als 16 px Schrift und bleibt vergrößert:
@@ -127,50 +138,55 @@ html { scroll-padding-top: calc(var(--below-head) + 16px); scroll-padding-bottom
   html { scroll-padding-bottom: 16px; }
 }
 
-/* Farben: Auswahl unten in der Navigation (lib/theme.ts), gespeichert im Browser. Ohne data-theme gilt Wald, ohne data-mode hell. */
-:root { color-scheme: light; }
-[data-theme="ozean"] {
-  --accent: #1d5fa8; --accent-hover: #164a84; --accent-ink: #174d8a; --accent-soft: #e4eefa; --accent-tint: #eef4fb;
-  --brand: #4a90d9; --nav: #131c2b; --nav-active: #24324a; --nav-ink: #b6c2d4;
-  --ink: #152030; --ink-2: #3c4859; --muted: #546173; --ground: #f3f5f8; --line: #dbe1e8; --line-soft: #edf0f4; --line-strong: #c6cfda;
-  --control-border: #858f9c; --nav-control-border: #5a687d;
+@layer tokens {
+  /* Farben: Auswahl unten in der Navigation (lib/theme.ts), gespeichert im Browser. Ohne data-theme gilt Wald, ohne data-mode hell. */
+  :root { color-scheme: light; }
+  [data-theme="ozean"] {
+    --accent: #1d5fa8; --accent-hover: #164a84; --accent-ink: #174d8a; --accent-soft: #e4eefa; --accent-tint: #eef4fb;
+    --finding: #1d5fa8; --finding-ink: #174d8a; --finding-soft: #e4eefa;
+    --brand: #4a90d9; --nav: #131c2b; --nav-active: #24324a; --nav-ink: #b6c2d4;
+    --ink: #152030; --ink-2: #3c4859; --muted: #546173; --ground: #f3f5f8; --line: #dbe1e8; --line-soft: #edf0f4; --line-strong: #c6cfda;
+    --control-border: #858f9c; --nav-control-border: #5a687d;
+  }
+  [data-theme="pflaume"] {
+    --accent: #7a3e8f; --accent-hover: #5f2f70; --accent-ink: #6a347d; --accent-soft: #f3e8f6; --accent-tint: #f8f1fa;
+    --finding: #7a3e8f; --finding-ink: #6a347d; --finding-soft: #f3e8f6;
+    --brand: #b073c4; --nav: #1f1624; --nav-active: #362840; --nav-ink: #c8bccd;
+    --ink: #21182a; --ink-2: #4a3f52; --muted: #64596b; --ground: #f6f4f7; --line: #e2dce5; --line-soft: #f0ecf1; --line-strong: #d0c7d4;
+    --control-border: #938a99; --nav-control-border: #6e6076;
+  }
+  [data-theme="graphit"] {
+    --accent: #2f3a45; --accent-hover: #1c242c; --accent-ink: #2f3a45; --accent-soft: #e9ecef; --accent-tint: #f2f4f6;
+    --finding: #2f3a45; --finding-ink: #2f3a45; --finding-soft: #e9ecef;
+    --brand: #8a98a6; --nav: #15191d; --nav-active: #2a3037; --nav-ink: #b8bfc6;
+    --ink: #181c20; --ink-2: #40474e; --muted: #5c646c; --ground: #f4f5f6; --line: #dee1e4; --line-soft: #eef0f1; --line-strong: #c9cdd2;
+    --control-border: #8a8e93; --nav-control-border: #5f666d;
+  }
+  /* Dunkler Modus (data-mode, lib/theme.ts) für jede Farbe: neutrale Flächen ohne Farbstich, Farbe nur im Akzent.
+     Der Akzent ist heller als im hellen Modus und trägt dunkle Schrift (--accent-fg), damit er auf dem Grund leuchtet. */
+  [data-mode="dark"] {
+    color-scheme: dark;
+    /* Auf Dunkel trägt der Schatten kaum, die helle Haarlinie hält die Kante des Papiers */
+    --paper-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 2px 4px rgb(0 0 0 / 0.4), 0 16px 32px -8px rgb(0 0 0 / 0.6), 0 32px 64px -16px rgb(0 0 0 / 0.5);
+    --ink: #f4f4f5; --ink-2: #d4d4d8; --muted: #a1a1aa; --ground: #111113; --surface: #1a1a1d;
+    --line: #2c2c31; --line-soft: #232327; --line-strong: #3f3f46; --control-border: #66666b;
+    /* Die Navigation hat den Ton des Grunds und trennt sich mit einer Linie ab (.nav unten), statt als eigener Block */
+    /* --nav-ink heller als --muted: Gruppennamen, Rolle und Version tragen opacity 0.7 und brauchen trotzdem 4,5 : 1 */
+    --nav: #111113; --nav-active: #232327; --nav-ink: #b4b4bb; --nav-control-border: #606065;
+    --link: var(--accent-ink); --link-hover: var(--ink);
+    --accent: #4cc29a; --accent-hover: #6dd0ad; --accent-ink: #7fd3b5; --accent-soft: #193a2f; --accent-tint: #162a23; --accent-fg: #111113;
+    --warn-ink: #f0bd8c; --warn-soft: #30241a; --warn-dot: #e08a3c;
+    --extracted-soft: #2a2614;
+    --extracted-line: #9c8a45;
+    --info-ink: #a3c4ee; --info-soft: #1a2536; --info-line: #34507a;
+    --danger-ink: #f2a8a8; --danger-soft: #371d1e;
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
+    --rand-schatten: rgb(0 0 0 / 0.55);
+  }
+  [data-theme="ozean"][data-mode="dark"] { --accent: #6aa8f0; --accent-hover: #8cbcf5; --accent-ink: #93bdf0; --accent-soft: #1b2d47; --accent-tint: #172338; }
+  [data-theme="pflaume"][data-mode="dark"] { --accent: #c99ad8; --accent-hover: #d8b2e4; --accent-ink: #d7aee5; --accent-soft: #35233d; --accent-tint: #281d2e; }
+  [data-theme="graphit"][data-mode="dark"] { --accent: #e4e4e7; --accent-hover: #fafafa; --accent-ink: #e4e4e7; --accent-soft: #2c2c31; --accent-tint: #222226; }
 }
-[data-theme="pflaume"] {
-  --accent: #7a3e8f; --accent-hover: #5f2f70; --accent-ink: #6a347d; --accent-soft: #f3e8f6; --accent-tint: #f8f1fa;
-  --brand: #b073c4; --nav: #1f1624; --nav-active: #362840; --nav-ink: #c8bccd;
-  --ink: #21182a; --ink-2: #4a3f52; --muted: #64596b; --ground: #f6f4f7; --line: #e2dce5; --line-soft: #f0ecf1; --line-strong: #d0c7d4;
-  --control-border: #938a99; --nav-control-border: #6e6076;
-}
-[data-theme="graphit"] {
-  --accent: #2f3a45; --accent-hover: #1c242c; --accent-ink: #2f3a45; --accent-soft: #e9ecef; --accent-tint: #f2f4f6;
-  --brand: #8a98a6; --nav: #15191d; --nav-active: #2a3037; --nav-ink: #b8bfc6;
-  --ink: #181c20; --ink-2: #40474e; --muted: #5c646c; --ground: #f4f5f6; --line: #dee1e4; --line-soft: #eef0f1; --line-strong: #c9cdd2;
-  --control-border: #8a8e93; --nav-control-border: #5f666d;
-}
-/* Dunkler Modus (data-mode, lib/theme.ts) für jede Farbe: neutrale Flächen ohne Farbstich, Farbe nur im Akzent.
-   Der Akzent ist heller als im hellen Modus und trägt dunkle Schrift (--accent-fg), damit er auf dem Grund leuchtet. */
-[data-mode="dark"] {
-  color-scheme: dark;
-  /* Auf Dunkel trägt der Schatten kaum, die helle Haarlinie hält die Kante des Papiers */
-  --paper-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 2px 4px rgb(0 0 0 / 0.4), 0 16px 32px -8px rgb(0 0 0 / 0.6), 0 32px 64px -16px rgb(0 0 0 / 0.5);
-  --ink: #f4f4f5; --ink-2: #d4d4d8; --muted: #a1a1aa; --ground: #111113; --surface: #1a1a1d;
-  --line: #2c2c31; --line-soft: #232327; --line-strong: #3f3f46; --control-border: #66666b;
-  /* Die Navigation hat den Ton des Grunds und trennt sich mit einer Linie ab (.nav unten), statt als eigener Block */
-  /* --nav-ink heller als --muted: Gruppennamen, Rolle und Version tragen opacity 0.7 und brauchen trotzdem 4,5 : 1 */
-  --nav: #111113; --nav-active: #232327; --nav-ink: #b4b4bb; --nav-control-border: #606065;
-  --link: var(--accent-ink); --link-hover: var(--ink);
-  --accent: #4cc29a; --accent-hover: #6dd0ad; --accent-ink: #7fd3b5; --accent-soft: #193a2f; --accent-tint: #162a23; --accent-fg: #111113;
-  --warn-ink: #f0bd8c; --warn-soft: #30241a; --warn-dot: #e08a3c;
-  --ausgelesen-soft: #2a2614;
-  --ausgelesen-line: #9c8a45;
-  --info-ink: #a3c4ee; --info-soft: #1a2536; --info-line: #34507a;
-  --danger-ink: #f2a8a8; --danger-soft: #371d1e;
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
-  --rand-schatten: rgb(0 0 0 / 0.55);
-}
-[data-theme="ozean"][data-mode="dark"] { --accent: #6aa8f0; --accent-hover: #8cbcf5; --accent-ink: #93bdf0; --accent-soft: #1b2d47; --accent-tint: #172338; }
-[data-theme="pflaume"][data-mode="dark"] { --accent: #c99ad8; --accent-hover: #d8b2e4; --accent-ink: #d7aee5; --accent-soft: #35233d; --accent-tint: #281d2e; }
-[data-theme="graphit"][data-mode="dark"] { --accent: #e4e4e7; --accent-hover: #fafafa; --accent-ink: #e4e4e7; --accent-soft: #2c2c31; --accent-tint: #222226; }
 
 * { box-sizing: border-box; }
 /* Das Design der Leiste der Navigation überall, auch am Fensterrand und in den Einstellungen: Der Daumen in
@@ -190,7 +206,7 @@ a:hover { color: var(--link-hover); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .nav :focus-visible { outline-color: var(--brand); }
 /* Sprunglink: erst sichtbar, wenn er den Fokus bekommt */
-.skip-link { position: absolute; left: 12px; top: -100px; z-index: 100; padding: 10px 16px; border-radius: 8px; background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
+.skip-link { position: absolute; left: 12px; top: -100px; z-index: 100; padding: 10px 16px; border-radius: var(--control-radius); background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
 .skip-link:focus { top: 12px; }
 .main:focus { outline: none; }
 h1 { margin: 0; font-size: 28px; font-weight: 600; }
@@ -218,29 +234,30 @@ h2 { margin: 0; font-size: 16px; font-weight: 600; }
    Rahmen (--nav-rahmen) ziehen ihn ab */
 .nav { --nav-zeile-links: 12px; --nav-zeile-rechts: 8px; --nav-rahmen: 1px; width: 232px; flex-shrink: 0; background: var(--nav); padding: 24px 16px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; align-self: flex-start; height: 100vh; height: 100dvh; overflow: hidden; }
 /* Rechts ohne Innenabstand: Der Platz geht an den Namen, die 40px große Kachel kostet ihn so nicht (#504) */
-.brand { position: relative; display: flex; align-items: center; gap: 8px; padding: 4px 0 28px 12px; color: #fff; font-weight: 600; font-size: 18px; text-decoration: none; }
-.brand:hover { color: #fff; }
+.brand { position: relative; display: flex; align-items: center; gap: 8px; padding: 4px 0 28px 12px; color: var(--nav-ink-strong); font-weight: 600; font-size: 18px; text-decoration: none; }
+.brand:hover { color: var(--nav-ink-strong); }
 /* Mit Firmenname (#504): „Haben“ bleibt, darunter der Name in bis zu zwei Zeilen, klein genug für lange Namen */
 .brand-text { position: relative; display: flex; flex-direction: column; min-width: 0; }
 .brand-firma { color: var(--nav-ink); font-size: 13px; font-weight: 500; line-height: 16px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 /* Voller Name beim Überfahren (nur Desktop): wächst an der Stelle des gekürzten Namens nach unten und über die ersten Menüpunkte, bis zum rechten Rand der Navigation; das „H“ und „Haben“ bleiben frei */
-.brand-firma-voll { position: absolute; z-index: 5; left: -8px; right: 0; top: calc(100% - 36px); padding: 4px 8px; border-radius: 8px; background: var(--nav-active); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); color: #fff; font-size: 13px; font-weight: 500; line-height: 16px; overflow-wrap: anywhere; }
-/* Das Zeichen ist fest quadratisch und voll gefüllt, 40px am Desktop, 36px am Handy; das „H“ und ein Logo gleich groß (#504) */
-.brand-mark { flex-shrink: 0; width: 40px; height: 40px; border-radius: 10px; background: var(--brand); display: flex; align-items: center; justify-content: center; color: var(--nav); font-size: 23px; }
+.brand-firma-voll { position: absolute; z-index: 5; left: -8px; right: 0; top: calc(100% - 36px); padding: 4px 8px; border-radius: var(--control-radius); background: var(--nav-active); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); color: var(--nav-ink-strong); font-size: 13px; font-weight: 500; line-height: 16px; overflow-wrap: anywhere; }
+.brand-mark { background: var(--brand); display: flex; align-items: center; justify-content: center; color: var(--nav); font-size: 23px; }
 /* Eigene Farbe, die sich in einem Theme nicht mit 3 : 1 von der Navigation abhebt (WCAG 1.4.11): feine helle Innenkante, die Größe bleibt */
 .brand-mark-kante { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nav-ink) 60%, transparent); }
 /* Logo als Zeichen (#504): auf Weiß wie auf dem Beleg, damit auch ein dunkles Logo auf dunkler Navigation zu sehen ist */
-.brand-logo { display: block; width: 40px; height: 40px; padding: 3px; border-radius: 10px; background: #fff; object-fit: contain; flex-shrink: 0; }
+.brand-logo { display: block; padding: 3px; background: #fff; object-fit: contain; }
+/* Das Zeichen ist fest quadratisch und voll gefüllt, 40px am Desktop, 36px am Handy; das „H“ und ein Logo gleich groß (#504) */
+.brand-mark, .brand-logo { flex-shrink: 0; width: 40px; height: 40px; border-radius: calc(var(--small-radius) * 2.5); }
 .nav-mark-choice { display: flex; gap: 24px; align-items: start; flex-wrap: wrap; }
 .nav-mark-choice > fieldset { flex: 1 1 280px; margin: 0; padding: 0; border: 0; }
 /* Alle drei Optionen gleich hoch, auch die mit Hinweis darunter */
 .nav-mark-choice .checkbox-hinted > .checkbox { align-items: center; min-height: 44px; }
-.nav-mark-preview { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: 12px; background: var(--nav); color: #fff; font-weight: 600; font-size: 18px; }
+.nav-mark-preview { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: var(--card-radius); background: var(--nav); color: var(--nav-ink-strong); font-weight: 600; font-size: 18px; }
 /* geometricPrecision: Chromium unter Linux hintet sonst jede Stärke von IBM Plex Sans eigen, das „R“ war aktiv (500)
    1px niedriger als nicht aktiv (400), der angeklickte Punkt wirkte kleiner. Ohne Hinting stehen beide gleich hoch */
-.nav-link { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 var(--nav-zeile-rechts) 0 var(--nav-zeile-links); border-radius: 8px; color: var(--nav-ink); text-decoration: none; font-size: 14px; hyphens: auto; overflow-wrap: anywhere; text-rendering: geometricPrecision; }
-.nav-link:hover { color: #fff; }
-.nav-link[data-status="active"] { background: var(--nav-active); color: #fff; font-weight: 500; }
+.nav-link { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 var(--nav-zeile-rechts) 0 var(--nav-zeile-links); border-radius: calc(var(--item-radius) * 4 / 3); color: var(--nav-ink); text-decoration: none; font-size: 14px; hyphens: auto; overflow-wrap: anywhere; text-rendering: geometricPrecision; }
+.nav-link:hover { color: var(--nav-ink-strong); }
+.nav-link[data-status="active"] { background: var(--nav-active); color: var(--nav-ink-strong); font-weight: 500; }
 .nav-link[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .nav-link[aria-disabled="true"]:hover { color: var(--nav-ink); }
 .nav-spacer { flex-grow: 1; }
@@ -249,15 +266,15 @@ h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .nav-group .nav-link { min-height: 36px; }
 .nav-foot { margin-top: 12px; padding: 12px 0 0; border-top: 1px solid var(--nav-active); color: var(--nav-ink); font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
 .nav-user { display: flex; align-items: center; gap: 10px; padding: 4px 12px 10px; }
-.nav-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--nav-active); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex-shrink: 0; }
+.nav-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--nav-active); color: var(--nav-ink-strong); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex-shrink: 0; }
 .nav-user-text { display: flex; flex-direction: column; min-width: 0; }
-.nav-user-name { color: #fff; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-user-name { color: var(--nav-ink-strong); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-user-meta { font-size: 12px; opacity: 0.7; }
 .nav-foot-link { min-height: 36px; font-size: 13px; }
 button.nav-foot-link { width: 100%; background: none; border: 0; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 /* Farbschema (ThemePicker.tsx): ein Feld „Darstellung“, die Liste hat zwei Spalten, Farbe und Modus */
 .nav-theme { display: flex; flex-direction: column; gap: 4px; margin: 10px 12px 0; font-size: 12px; }
-.nav-theme-button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 0 calc(var(--nav-zeile-rechts) - var(--nav-rahmen)) 0 calc(var(--nav-zeile-links) - var(--nav-rahmen)); border: var(--nav-rahmen) solid var(--nav-control-border); border-radius: 8px; background: var(--nav-active); color: var(--nav-ink-strong); font: inherit; font-size: 13px; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.nav-theme-button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 0 calc(var(--nav-zeile-rechts) - var(--nav-rahmen)) 0 calc(var(--nav-zeile-links) - var(--nav-rahmen)); border: var(--nav-rahmen) solid var(--nav-control-border); border-radius: var(--control-radius); background: var(--nav-active); color: var(--nav-ink-strong); font: inherit; font-size: 13px; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .nav-theme-button:hover { border-color: var(--nav-ink); }
 .nav-theme-button:focus-visible, .nav-theme-button[aria-expanded="true"] { outline: 2px solid var(--brand); outline-offset: 2px; }
 /* Offen liegt der Ring innen, sonst stünde das Feld 4px unter der Unterkante der Liste daneben */
@@ -275,7 +292,7 @@ button.nav-foot-link { width: 100%; background: none; border: 0; font: inherit; 
 /* Rechts neben der Navigation, unten bündig mit dem Knopf (left, bottom, max-height aus useFloatingPosition). Die Liste
    steht in der Stapelebene ihrer Navigation (.nav, im Menü der eingeklappten Leiste .nav-flyout); der z-index ordnet
    sie nur darin. Farben aus .nav-tone */
-.theme-picker-list { position: fixed; z-index: 45; width: 404px; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; border: 1px solid; border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); font-size: 14px; }
+.theme-picker-list { position: fixed; z-index: 45; width: 404px; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; border: 1px solid; border-radius: var(--control-radius); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); font-size: 14px; }
 .theme-picker-column { display: flex; flex-direction: column; min-width: 0; padding: 0 4px 4px; }
 .theme-picker-column + .theme-picker-column { border-left: 1px solid; border-left-color: inherit; }
 .theme-picker-item { display: flex; align-items: center; gap: 8px; }
@@ -297,13 +314,13 @@ button.nav-foot-link { width: 100%; background: none; border: 0; font: inherit; 
 /* Touchgeräte auch über 860px (Tablet quer): 44px Tippfläche */
 @media (pointer: coarse) { .nav-theme-button { min-height: 44px; } }
 .nav-version { margin: 8px 12px 0; color: inherit; font-size: 12px; opacity: 0.7; text-decoration: none; font-variant-numeric: tabular-nums; }
-.nav-version:hover { opacity: 1; color: #fff; }
+.nav-version:hover { opacity: 1; color: var(--nav-ink-strong); }
 .main { flex-grow: 1; min-width: 0; padding: 32px var(--main-pad-x); display: flex; flex-direction: column; gap: 24px; }
 
 .nav-body { display: flex; flex-direction: column; gap: 4px; flex-grow: 1; }
 /* Tastenkürzel (components/Kuerzel.tsx): ein Kästchen je Taste in der Schriftfarbe der Umgebung */
 .kuerzel { display: inline-flex; gap: 3px; white-space: nowrap; }
-.kuerzel kbd { padding: 0 5px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 4px; font-family: var(--sans); font-size: 12px; line-height: 1.4; color: inherit; }
+.kuerzel kbd { padding: 0 5px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: var(--small-radius); font-family: var(--sans); font-size: 12px; line-height: 1.4; color: inherit; }
 /* Übersicht der Tastenkürzel (#2453): Tasten links, Text rechts, in allen Abschnitten gleich weit eingerückt; am Handy untereinander */
 .tastenkuerzel h3 { margin: 0 0 8px; font-size: 16px; }
 .tastenkuerzel dl { display: grid; grid-template-columns: minmax(160px, max-content) 1fr; gap: 8px 16px; margin: 0; }
@@ -314,7 +331,7 @@ button.nav-foot-link { width: 100%; background: none; border: 0; font: inherit; 
   .tastenkuerzel dd { margin-bottom: 8px; }
 }
 /* Suche / Befehlspalette (#617) oben in der Navigation */
-.nav .nav-search-btn { display: flex; flex: none; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 36px; margin-bottom: 4px; padding: 0 calc(var(--nav-zeile-rechts) - var(--nav-rahmen)) 0 calc(var(--nav-zeile-links) - var(--nav-rahmen)); border: var(--nav-rahmen) solid var(--nav-active); border-radius: 8px; background: color-mix(in srgb, var(--nav-active) 55%, transparent); color: var(--nav-ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.nav .nav-search-btn { display: flex; flex: none; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 36px; margin-bottom: 4px; padding: 0 calc(var(--nav-zeile-rechts) - var(--nav-rahmen)) 0 calc(var(--nav-zeile-links) - var(--nav-rahmen)); border: var(--nav-rahmen) solid var(--nav-active); border-radius: var(--control-radius); background: color-mix(in srgb, var(--nav-active) 55%, transparent); color: var(--nav-ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 /* Mit :not(:disabled) wie .btn:hover, sonst gewinnt dessen helle Fläche, weil sie später steht */
 .nav .nav-search-btn:hover:not(:disabled) { color: var(--nav-ink-strong); border-color: color-mix(in srgb, var(--nav-ink) 45%, transparent); background: var(--nav-active); }
 .nav .nav-search-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -354,7 +371,7 @@ button.nav-foot-link { width: 100%; background: none; border: 0; font: inherit; 
   /* Fest positioniert ohne top und left bleibt der Hinweis an seinem Platz im Fluss, mitten im 40px-Symbol, und rollt
      mit; verschoben steht er wie das Flyout bei 68px, 4px neben der Leiste. Esc setzt data-nav-tip="aus" (routes/_app.tsx) */
   /* Die Marke zeigt ihren eigenen, sonst verborgenen Text als Hinweis: „Haben“ und die Firma, in der man bucht (#504) */
-  :root[data-nav="collapsed"]:not([data-nav-tip="aus"]) :is(.nav-tip-anker:is(:hover, :focus-visible) > .nav-tip, .brand:is(:hover, :focus-visible) > .brand-text) { display: block; height: auto; overflow: visible; clip: auto; position: fixed; z-index: 41; width: max-content; max-width: 240px; padding: 4px 8px; border-radius: 8px; background: var(--nav-active); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); color: var(--nav-ink-strong); font-size: 13px; font-weight: 500; line-height: 20px; text-align: left; white-space: normal; overflow-wrap: anywhere; transform: translateX(calc(50% + 36px)); }
+  :root[data-nav="collapsed"]:not([data-nav-tip="aus"]) :is(.nav-tip-anker:is(:hover, :focus-visible) > .nav-tip, .brand:is(:hover, :focus-visible) > .brand-text) { display: block; height: auto; overflow: visible; clip: auto; position: fixed; z-index: 41; width: max-content; max-width: 240px; padding: 4px 8px; border-radius: var(--control-radius); background: var(--nav-active); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); color: var(--nav-ink-strong); font-size: 13px; font-weight: 500; line-height: 20px; text-align: left; white-space: normal; overflow-wrap: anywhere; transform: translateX(calc(50% + 36px)); }
   /* Unsichtbare Brücke über die 16px bis zum Symbol, damit der Zeiger den Hinweis erreicht (WCAG 1.4.13) */
   :root[data-nav="collapsed"]:not([data-nav-tip="aus"]) :is(.nav-tip-anker:is(:hover, :focus-visible) > .nav-tip, .brand:is(:hover, :focus-visible) > .brand-text)::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: 16px; }
 }
@@ -367,7 +384,7 @@ button.nav-foot-link { width: 100%; background: none; border: 0; font: inherit; 
 .nav-foot-rail { width: 100%; align-items: center; gap: 8px; padding-top: 12px; }
 /* Das Flyout ist die Gruppe der ausgeklappten Leiste in einem schwebenden Menü (wie .split-menu), 4px neben der Leiste: Kopf wie
    .nav-group-label ohne Linie, Ecken 8px, Innenabstand 4px */
-.nav-flyout { position: fixed; z-index: 40; left: 68px; top: 12px; min-width: 224px; max-width: min(296px, calc(100vw - 84px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 4px; border-radius: 8px; background: var(--nav); border: 1px solid var(--nav-active); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); color: var(--nav-ink); display: flex; flex-direction: column; scrollbar-color: color-mix(in srgb, var(--nav-ink) 55%, transparent) transparent; }
+.nav-flyout { position: fixed; z-index: 40; left: 68px; top: 12px; min-width: 224px; max-width: min(296px, calc(100vw - 84px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 4px; border-radius: var(--control-radius); background: var(--nav); border: 1px solid var(--nav-active); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); color: var(--nav-ink); display: flex; flex-direction: column; scrollbar-color: color-mix(in srgb, var(--nav-ink) 55%, transparent) transparent; }
 [data-mode="dark"] .nav-flyout { border-color: var(--line); }
 .nav-flyout[hidden] { display: none; }
 .nav-flyout-title { padding-top: 8px; }
@@ -407,13 +424,12 @@ button.nav-foot-link { width: 100%; background: none; border: 0; font: inherit; 
      er wird gekürzt */
   /* Rechts 8px Abstand zum Menüknopf */
   .brand { padding: 0 8px 0 0; flex: 1 1 0; min-width: 0; }
-  .brand-mark, .brand-logo { width: 36px; height: 36px; border-radius: 9px; }
+  .brand-mark, .brand-logo { width: 36px; height: 36px; border-radius: calc(var(--small-radius) * 2.25); }
   .brand-mark { font-size: 21px; }
   .brand-text { line-height: 22px; }
   .brand-firma { display: block; white-space: nowrap; text-overflow: ellipsis; }
   .brand-firma-voll { display: none; }
-  .nav-toggle { flex-shrink: 0; }
-  .nav-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--nav-active); border-radius: 8px; background: none; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
+  .nav-toggle { display: inline-flex; flex-shrink: 0; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--nav-active); border-radius: var(--control-radius); background: none; color: var(--nav-ink-strong); font: inherit; font-size: 14px; cursor: pointer; }
   .nav-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   .nav-body { display: none; width: 100%; padding: 8px 0 4px; max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px); overflow-y: auto; }
   .nav.open .nav-body { display: flex; }
@@ -495,7 +511,7 @@ button.nav-foot-link { width: 100%; background: none; border: 0; font: inherit; 
 /* Feste Aktionsleiste am unteren Fensterrand am Handy (< 861 px) für alle Aktionen (#396, Variante E) */
 .action-bar { position: sticky; bottom: 0; z-index: 10; margin: auto calc(-1 * var(--main-pad-x)) -20px; padding: 12px var(--main-pad-x) max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--ground); box-shadow: 0 -6px 12px -10px rgb(0 0 0 / 0.3); }
 @media (min-width: 861px) { .action-bar { display: none; } }
-/* Nur wo es eine Aktionsleiste gibt (Rechnungs- und Angebotseditor), wandern die Aktionen aus dem Kopf; der Mahnungseditor behält sie */
+/* Nur wo es eine Aktionsleiste gibt (Beleg-Editoren mit `ActionBar`), wandern die Aktionen aus dem Kopf; die übrigen Seiten behalten sie */
 @media (max-width: 860px) { .main > .page-head:has(~ .action-bar) > .actions { display: none; } }
 @media (max-height: 300px) { .action-bar { position: static; } }
 .more-actions-menu { position: relative; display: inline-flex; }
@@ -523,7 +539,7 @@ button.nav-foot-link { width: 100%; background: none; border: 0; font: inherit; 
 /* Knopfzeilen (#394, DESIGN.md): Hauptaktion zuletzt im Markup; im Dialog rechtsbündig, sonst an der Kante der Felder */
 dialog .form-footer, .form-dialog > form > .actions:last-child { justify-content: flex-end; }
 /* Ein Hauch Schatten hebt die Karte vom Grund ab; auf Dunkel trägt ihn kaum etwas, dort hält die Linie die Kante */
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: var(--card-pad); display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow-xs); min-width: 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--card-radius); padding: var(--card-pad); display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow-xs); min-width: 0; }
 code { overflow-wrap: anywhere; }
 /* Kachel als Link (Übersicht): sieht aus wie eine Karte, der Rahmen zeigt beim Überfahren, dass sie klickbar ist */
 .card-link { color: inherit; text-decoration: none; }
@@ -549,7 +565,7 @@ code { overflow-wrap: anywhere; }
 .kpi-label { font-size: 13px; color: var(--muted); min-height: 2.6em; }
 .kpi-value { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--control-h); padding: 0 16px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; box-shadow: var(--shadow-xs); transition: background-color var(--fade), border-color var(--fade), color var(--fade), box-shadow var(--fade); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--control-h); padding: 0 16px; border-radius: var(--control-radius); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; box-shadow: var(--shadow-xs); transition: background-color var(--fade), border-color var(--fade), color var(--fade), box-shadow var(--fade); }
 /* Beim Überfahren färbt sich die Fläche, nicht nur der Rahmen */
 .btn:hover:not(:disabled, [aria-disabled="true"]) { color: var(--ink); background: var(--hover); }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
@@ -568,7 +584,7 @@ code { overflow-wrap: anywhere; }
    Zahl der Symbole; rechts bleiben 36px für den Pfeil und je Symbol --field-icon frei, damit kein Text darunter läuft */
 .combobox, .select { --field-icon: 28px; --field-end: calc(36px + var(--field-icons, 0) * var(--field-icon)); }
 .field-end { position: absolute; top: 0; right: 32px; bottom: 0; display: flex; align-items: center; gap: 4px; }
-.field-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; color: var(--muted); background: transparent; cursor: pointer; transition: background-color var(--fade), color var(--fade); }
+.field-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--small-radius); color: var(--muted); background: transparent; cursor: pointer; transition: background-color var(--fade), color var(--fade); }
 .field-icon:hover { color: var(--ink); background: var(--hover); }
 .field-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 @media (pointer: coarse) {
@@ -576,7 +592,7 @@ code { overflow-wrap: anywhere; }
   .field-end { gap: 0; }
   .field-icon { width: 44px; height: 44px; }
 }
-.combobox input { width: 100%; min-height: var(--control-h); padding: 0 var(--field-end) 0 12px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); background-image: var(--select-arrow); background-position: right 14px center; background-size: 12px 8px; background-repeat: no-repeat; text-overflow: ellipsis; }
+.combobox input { width: 100%; min-height: var(--control-h); padding: 0 var(--field-end) 0 12px; border: 1px solid var(--control-border); border-radius: var(--control-radius); font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); background-image: var(--select-arrow); background-position: right 14px center; background-size: 12px 8px; background-repeat: no-repeat; text-overflow: ellipsis; }
 /* .field input (padding 0 12px) steht später mit derselben Spezifität und nähme dem Pfeil sonst den Platz */
 .combobox input[role="combobox"] { padding-right: var(--field-end); }
 .combobox input::placeholder { text-overflow: ellipsis; }
@@ -599,7 +615,7 @@ code { overflow-wrap: anywhere; }
 /* Die offene Liste ist ein Popover in der obersten Ebene (OptionList.tsx, #2222): Kein rollender Bereich schneidet sie ab,
    auch nicht das Formular eines Dialogs. Die Vorgaben des Browsers für [popover] (inset, margin, padding, Farben) gelten
    hier nicht; ohne Anchor Positioning setzt lib/use-top-layer.ts Lage und Höhe am Element */
-.combobox-popup { position: fixed; inset: auto; margin: 0; padding: 0; flex-direction: column; max-height: min(320px, 50dvh); overflow: hidden; border: 1px solid var(--line-strong); border-radius: 8px; color: inherit; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.combobox-popup { position: fixed; inset: auto; margin: 0; padding: 0; flex-direction: column; max-height: min(320px, 50dvh); overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--control-radius); color: inherit; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
 .combobox-popup:popover-open { display: flex; }
 /* Die offene Liste liegt in der obersten Ebene über Seitenkopf und Aktionsleiste und bleibt ganz im Fenster. Ohne diese
    Regel rollte Chrome bei `scrollIntoView` auf einem Eintrag oder einer Aktion das Fenster wegen `scroll-padding` an `html`
@@ -636,7 +652,7 @@ html:has(.split-menu) { scroll-padding-block: 0; }
 .combo-field .combobox-popup { min-width: 160px; }
 /* Das Merkmal „Eigener Satz, § 24 UStG“ bricht in der schmalen Spalte um, statt über das Feld daneben zu ragen */
 .tax-rate-field .tag { height: auto; min-height: 20px; line-height: 16px; white-space: normal; }
-.combobox-option { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: var(--control-h); padding: 8px 12px; border-radius: 6px; font-size: 14px; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
+.combobox-option { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: var(--control-h); padding: 8px 12px; border-radius: var(--item-radius); font-size: 14px; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
 /* Beim Überfahren dieselbe Tönung wie am aktiven Eintrag, in Auswahl und Combobox. Nur mit Maus: Auf Touchgeräten bliebe
    :hover an der zuletzt getippten Zeile hängen, neben der aktiven */
 @media (hover: hover) { .combobox-option:hover { background: var(--accent-tint); } }
@@ -678,7 +694,7 @@ html:has(.split-menu) { scroll-padding-block: 0; }
 .option-list-action { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; border: 0; font: inherit; font-size: 14px; font-weight: 500; text-align: left; background: transparent; }
 /* Auswahl (Select.tsx): Knopf wie ein <select>, Liste wie die Combobox */
 .select { position: relative; min-width: 0; }
-.select-button { display: flex; align-items: center; width: 100%; min-height: var(--control-h); padding: 0 var(--field-end) 0 12px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); text-align: left; background-color: var(--surface); background-image: var(--select-arrow); background-position: right 14px center; background-size: 12px 8px; background-repeat: no-repeat; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: border-color var(--fade), box-shadow var(--fade); }
+.select-button { display: flex; align-items: center; width: 100%; min-height: var(--control-h); padding: 0 var(--field-end) 0 12px; border: 1px solid var(--control-border); border-radius: var(--control-radius); font: inherit; font-size: 14px; color: var(--ink); text-align: left; background-color: var(--surface); background-image: var(--select-arrow); background-position: right 14px center; background-size: 12px 8px; background-repeat: no-repeat; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: border-color var(--fade), box-shadow var(--fade); }
 .select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-placeholder { color: var(--muted); }
 .select .combobox-popup { max-height: min(560px, 70dvh); }
@@ -731,10 +747,10 @@ html:has(.split-menu) { scroll-padding-block: 0; }
 .theme-sheet-group { min-width: 0; margin: 0; padding: 0; border: 0; }
 .theme-sheet-group legend { margin-bottom: 8px; padding: 0; font-size: 14px; color: var(--muted); }
 .theme-sheet-segment input, .theme-sheet-row input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
-.theme-sheet-segments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--ground); }
-.theme-sheet-segment { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 1px solid transparent; border-radius: 8px; color: var(--muted); font-size: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.theme-sheet-segments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--ground); }
+.theme-sheet-segment { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 1px solid transparent; border-radius: var(--control-radius); color: var(--muted); font-size: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .theme-sheet-segment:has(input:checked) { border-color: var(--nav-ink); background: var(--surface); color: var(--ink); font-weight: 600; }
-.theme-sheet-rows { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.theme-sheet-rows { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--card-radius); overflow: hidden; }
 .theme-sheet-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; font-size: 16px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .theme-sheet-row + .theme-sheet-row { border-top: 1px solid var(--line); }
 .theme-sheet-row:active { background: var(--hover); }
@@ -771,9 +787,9 @@ html:has(:is(.option-sheet, .position-blatt)[open]) body { padding-right: var(--
 /* FieldGroup: Die legend steht außerhalb des flex-Inhalts, den gap zum Inhalt gibt deshalb ihr Abstand */
 fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset.field > legend { padding: 0; margin-bottom: 8px; }
-.field input { min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); }
+.field input { min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--control-border); border-radius: var(--control-radius); font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); }
 /* Jede Auswahlliste sieht so aus, auch eine ohne `Field` (Positionszeilen, Tabellen); ein eigenes Aussehen setzt eine spezifischere Regel */
-select { min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); }
+select { min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--control-border); border-radius: var(--control-radius); font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); }
 /* DatumFeld (DatumFeld.tsx) statt <input type="date">: ein Textfeld, rechts darin das × zum Leeren (nur bei optionalen
    Feldern mit Wert) und der Knopf „Kalender öffnen“. Platz rechts wie im Endbereich von Combobox und Auswahl
    (--field-icons von der Komponente, das Kalendersymbol zählt mit), damit kein Datum darunter läuft */
@@ -797,7 +813,7 @@ select { min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--
 .datumfeld-raster { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .datumfeld-raster th { padding: 4px 0; font-size: 12px; font-weight: 500; color: var(--muted); text-align: center; }
 .datumfeld-raster td { padding: 0; text-align: center; }
-.datumfeld-tag { width: 100%; height: 32px; padding: 0; border: 0; border-radius: 6px; font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink); background: transparent; cursor: pointer; transition: background-color var(--fade), color var(--fade); }
+.datumfeld-tag { width: 100%; height: 32px; padding: 0; border: 0; border-radius: var(--item-radius); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink); background: transparent; cursor: pointer; transition: background-color var(--fade), color var(--fade); }
 @media (hover: hover) { .datumfeld-tag:hover:not(:disabled) { background: var(--accent-tint); } }
 /* Heute: fett und unterstrichen, damit der Ring allein den Fokus zeigt; gewählt: gefüllt und fett */
 .datumfeld-tag[aria-current="date"] { font-weight: 600; text-decoration: underline 2px; text-underline-offset: 4px; }
@@ -819,14 +835,14 @@ select { min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--
 @media (forced-colors: active) { .datumfeld-tag[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; } }
 /* Monatsauswahl (MonthPicker.tsx): einheitlich in allen Browsern */
 .month-picker { position: relative; min-width: 0; }
-.month-picker-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); cursor: pointer; text-align: left; transition: border-color var(--fade), box-shadow var(--fade); }
+.month-picker-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--control-border); border-radius: var(--control-radius); font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); cursor: pointer; text-align: left; transition: border-color var(--fade), box-shadow var(--fade); }
 .month-picker-trigger svg { flex: none; color: var(--muted); }
 .month-picker-placeholder { color: var(--muted); }
-.month-picker-popup { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: max(100%, 256px); max-width: calc(100vw - 32px); padding: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); display: flex; flex-direction: column; gap: 8px; }
+.month-picker-popup { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: max(100%, 256px); max-width: calc(100vw - 32px); padding: 8px; border: 1px solid var(--line-strong); border-radius: var(--control-radius); background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); display: flex; flex-direction: column; gap: 8px; }
 .month-picker-header { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .month-picker-year { font-size: 14px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .month-picker-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.month-picker-cell { min-height: var(--control-h); padding: 0 8px; border: 0; border-radius: 6px; font: inherit; font-size: 13px; color: var(--ink); background: transparent; cursor: pointer; transition: background-color var(--fade), color var(--fade); }
+.month-picker-cell { min-height: var(--control-h); padding: 0 8px; border: 0; border-radius: var(--item-radius); font: inherit; font-size: 13px; color: var(--ink); background: transparent; cursor: pointer; transition: background-color var(--fade), color var(--fade); }
 .month-picker-cell:hover:not(:disabled) { background: var(--accent-tint); }
 .month-picker-cell.active { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
 .month-picker-cell.active:hover:not(:disabled) { background: var(--accent-hover); }
@@ -855,7 +871,7 @@ textarea.autogrow { field-sizing: content; min-height: 8lh; max-height: 70vh; }
 .settings-nav-gruppe h2 { margin: 0; padding: 0 12px; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--muted); }
 .settings-nav-gruppe ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 /* Der aktive Bereich trägt nur eine Fläche in --accent-soft, wie die Navigation nur eine Fläche hat; kein Rand, kein Ring */
-.settings-nav-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; padding: 10px 12px; border-radius: 6px; color: var(--ink); text-decoration: none; font-weight: 500; }
+.settings-nav-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; padding: 10px 12px; border-radius: var(--item-radius); color: var(--ink); text-decoration: none; font-weight: 500; }
 .settings-nav-label, .settings-nav-hint { grid-column: 1; }
 .settings-nav-link > svg { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--muted); display: none; }
 /* Nur mit Maus: am Touchgerät bliebe die Fläche nach dem Tippen stehen, auch nach dem Zurück */
@@ -879,7 +895,7 @@ textarea.autogrow { field-sizing: content; min-height: 8lh; max-height: 70vh; }
   .settings-nav { position: static; max-height: none; overflow: visible; gap: 24px; margin: 0; padding: 0; }
   .settings-nav-gruppe { gap: 8px; }
   .settings-nav-gruppe h2 { padding: 0 16px; font-size: 13px; line-height: 18px; }
-  .settings-nav-gruppe ul { gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .settings-nav-gruppe ul { gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--card-radius); overflow: hidden; }
   .settings-nav-link { min-height: 60px; align-content: center; padding: 10px 12px 10px 16px; border-radius: 0; font-size: 16px; line-height: 20px; }
   .settings-nav-gruppe li + li { border-top: 1px solid var(--line-soft); }
   .settings-nav-link > svg { display: block; }
@@ -952,7 +968,7 @@ textarea.autogrow { field-sizing: content; min-height: 8lh; max-height: 70vh; }
 .fieldset-plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .fieldset-plain > legend { padding: 0; margin-bottom: 12px; font-size: 14px; font-weight: 600; color: var(--ink); }
 /* Wiederholte Gruppe in einem Formular (Anteilseigner, Vertrag): Fläche statt Trennlinie */
-.sub-group { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--ground); }
+.sub-group { padding: 16px; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--ground); }
 .sub-group-title { font-size: 14px; font-weight: 500; color: var(--ink); }
 /* Server, Port und Verschlüsselung für SMTP und IMAP */
 .form-row.cols-server { grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr); }
@@ -1038,7 +1054,7 @@ section.elster-zu { gap: 4px; }
 .elster-zu > .form-section-zu + .elster-zu-satz { padding-left: 24px; }
 .elster-zu > .form-section-zu + .elster-zu-satz > a { display: inline-flex; align-items: center; min-height: 24px; }
 /* GiroCode am Beleg (#1967): schwarz auf Weiß mit Ruhezone, auch im dunklen Modus; sonst lesen manche Banking-Apps ihn nicht */
-.girocode-bild { align-self: start; background: #fff; padding: 16px; line-height: 0; border-radius: 4px; }
+.girocode-bild { align-self: start; background: #fff; padding: 16px; line-height: 0; border-radius: var(--small-radius); }
 /* Ablauf der Voranmeldung (#1253): drei Schritte in einer Zeile, der aktuelle fett, Erledigtes mit Haken, darunter das Ergebnis */
 .ablauf-schritte { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--muted); }
 .ablauf-schritte > li { display: flex; align-items: center; gap: 8px; }
@@ -1069,7 +1085,7 @@ section.elster-zu { gap: 4px; }
     min-height: 0;
     padding: 0;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--small-radius);
     background-color: var(--ground);
     opacity: 1;
     cursor: not-allowed;
@@ -1106,7 +1122,7 @@ section.elster-zu { gap: 4px; }
 .status-warn { --status-dot: var(--warn-dot); --status-ink: var(--warn-ink); --status-soft: var(--warn-soft); }
 .status-danger { --status-dot: var(--danger-ink); --status-ink: var(--danger-ink); --status-soft: var(--danger-soft); }
 .status-label { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 13px; line-height: 20px; color: var(--ink-2); }
-.status-label::before { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--status-dot); flex: none; }
+.status-label::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--status-dot); flex: none; }
 .status-draft .status-label::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--status-dot); }
 /* Gerade läuft etwas („Wird ausgelesen“): Ein Ring wächst aus dem Punkt und verblasst. Mit „Bewegung reduzieren“ steht er
    still (Regel am Ende der Datei), das Wort sagt es ohnehin */
@@ -1123,13 +1139,13 @@ section.elster-zu { gap: 4px; }
 .status-tip { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 :root:not([data-nav-tip="aus"]) :is(.status:hover, a:focus-visible .status) > .status-tip {
   top: calc(100% + 4px); left: 0; z-index: 20; width: max-content; max-width: 280px; height: auto; overflow: visible; clip: auto; padding: 4px 8px;
-  border-radius: 8px; background: var(--nav-active); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); color: var(--nav-ink-strong); font-size: 13px; font-weight: 500;
+  border-radius: var(--control-radius); background: var(--nav-active); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); color: var(--nav-ink-strong); font-size: 13px; font-weight: 500;
   line-height: 20px; white-space: normal;
 }
 /* In Listen steht der Status an der rechten Kante: Der Hinweis öffnet nach links */
 :root:not([data-nav-tip="aus"]) .table-row :is(.status:hover, a:focus-visible .status) > .status-tip { left: auto; right: 0; }
 .status-notice .status-label { color: var(--status-ink); }
-.status-urgent .status-label { padding: 2px 8px 2px 6px; line-height: 16px; border-radius: 6px; background: var(--status-soft); color: var(--status-ink); font-weight: 500; }
+.status-urgent .status-label { padding: 2px 8px 2px 6px; line-height: 16px; border-radius: calc(var(--small-radius) * 1.5); background: var(--status-soft); color: var(--status-ink); font-weight: 500; }
 /* In Listen ragt die Fläche nach links in den Spaltenabstand, damit der Punkt mit den ruhigen Punkten darüber fluchtet;
    im Seitenkopf und in Fließtext bleibt sie bündig mit Titel und Knöpfen */
 /* Rechts an der Kante einer Zeile (Verlauf im Finanzamt) ragt die Fläche ebenso in den Rand, der Punkt fluchtet */
@@ -1170,11 +1186,11 @@ section.elster-zu { gap: 4px; }
 /* Brief-Symbol neben dem Status in Rechnungs- und Angebotsliste */
 .mail-mark { margin-left: 8px; vertical-align: middle; }
 /* Merkmal: Eigenschaft ohne Zustand (Lieferant, Rolle, archiviert) */
-.tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); font-size: 12px; line-height: 1; color: var(--muted); white-space: nowrap; vertical-align: 1px; }
+.tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--small-radius); border: 1px solid var(--line); font-size: 12px; line-height: 1; color: var(--muted); white-space: nowrap; vertical-align: 1px; }
 /* Merkmal und Status nebeneinander (etwa „inaktiv“ und „Fehler“): auf einer Mittellinie, statt nach Grundlinie und vertical-align versetzt */
 .status-gruppe { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; max-width: 100%; vertical-align: middle; }
 
-.banner { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-radius: 10px; font-size: 14px; background: var(--warn-soft); color: var(--warn-ink); }
+.banner { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-radius: calc(var(--card-radius) * 5 / 6); font-size: 14px; background: var(--warn-soft); color: var(--warn-ink); }
 .banner-info { background: var(--info-soft); color: var(--info-ink); }
 .banner-warn { background: var(--warn-soft); color: var(--warn-ink); }
 .banner-ok { background: var(--accent-soft); color: var(--accent-ink); }
@@ -1193,12 +1209,12 @@ section.elster-zu { gap: 4px; }
 .error-banner-detail { margin: 4px 0 0; font-size: 13px; }
 .error-banner code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 
-.todo { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border-radius: 8px; color: var(--ink); text-decoration: none; }
+.todo { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border-radius: calc(var(--item-radius) * 4 / 3); color: var(--ink); text-decoration: none; }
 .todo:hover { background: var(--ground); color: var(--ink); }
 .todo-zeile { display: flex; align-items: center; gap: 4px; }
 .todo-zeile .todo { flex-grow: 1; min-width: 0; }
 .todo-zeile .btn { flex-shrink: 0; }
-.todo-dot { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; background: var(--muted); }
+.todo-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
 .todo-body { display: flex; flex-direction: column; gap: 2px; flex-grow: 1; }
 .todo-title { font-weight: 500; }
 .todo-action { font-size: 13px; color: var(--link); font-weight: 500; }
@@ -1212,7 +1228,7 @@ section.elster-zu { gap: 4px; }
 }
 /* Gekürzte Liste (TrimmedList, DESIGN.md, Aufklappen): „n weitere“ als Zeile der Liste mit Pfeil wie EinklappAbschnitt,
    „Alle n …“ als Link, der den Dialog öffnet */
-.trimmed-more { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: var(--link); font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; }
+.trimmed-more { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; border-radius: var(--control-radius); background: none; color: var(--link); font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; }
 .trimmed-more:hover { background: var(--ground); }
 .trimmed-more::before { content: "›"; content: "›" / ""; display: inline-block; width: 12px; color: var(--muted); transition: transform var(--fade); }
 .trimmed-more[aria-expanded="true"]::before { transform: rotate(90deg); }
@@ -1240,7 +1256,7 @@ section.elster-zu { gap: 4px; }
 .vergleich-table thead th { border-top: 0; font-size: 13px; }
 .vergleich-table .num { text-align: right; }
 .vergleich-table td.num { white-space: nowrap; }
-.kz-row input { width: 100%; min-height: 40px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; font-family: var(--sans); font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); background-color: var(--surface); }
+.kz-row input { width: 100%; min-height: 40px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: var(--control-radius); font-family: var(--sans); font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); background-color: var(--surface); }
 @media (max-width: 640px) {
   /* Handy: Bezeichnung über die volle Breite, darunter Bemessung und Steuer nebeneinander mit Beschriftung (#376).
      Die Beschriftungen sind Pseudo-Elemente der Zeile, weil ein Eingabefeld keine eigenen hat; das Feld selbst
@@ -1296,7 +1312,7 @@ section.elster-zu { gap: 4px; }
 /* Erklärung auf Abruf (Erklaerung.tsx): Der Text steht unter der ganzen Zeile, nicht unter dem Knopf, damit er am Handy nicht über den Rand ragt */
 .titel-mit-erklaerung { position: relative; display: flex; align-items: center; gap: 4px; }
 .erklaerung { display: inline-flex; color: var(--muted); }
-.erklaerung-text { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; max-width: min(480px, 100%); padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.12); color: var(--ink); font-size: 13px; font-weight: 400; line-height: 20px; }
+.erklaerung-text { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; max-width: min(480px, 100%); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.12); color: var(--ink); font-size: 13px; font-weight: 400; line-height: 20px; }
 .erklaerung-text[hidden] { display: none; }
 /* Brücke über den Abstand, damit der Zeiger vom Knopf auf den Text wechseln kann, ohne dass er schließt */
 .erklaerung-text::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 8px; }
@@ -1517,7 +1533,7 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
 .preview-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .preview-pane-actions { display: flex; gap: 8px; margin-left: auto; }
 /* Das Blatt liegt in einer Karte und scrollt in ihr, statt am unteren Rand der Spalte abgeschnitten zu wirken */
-.preview-pane .sheet-frame { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.preview-pane .sheet-frame { border: 1px solid var(--line); border-radius: calc(var(--card-radius) * 2 / 3); background: var(--surface); overflow: hidden; }
 .preview-pane-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 20px 20px 32px; background: var(--ground); }
 /* Beleg prüfen (#1975): der Beleg links angeheftet, das Formular rechts im Verhältnis 5 : 8. Bei schmaler Arbeitsfläche
    (unter 1000 px, etwa 1024 px Fenster mit eingeklappter Leiste) 300 px Beleg, der Rest fürs Formular; Medienabfragen je
@@ -1526,7 +1542,7 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
 @media (max-width: 1312px) { :where(:root:not([data-nav="collapsed"])) .preview-layout-file[data-pinned] { grid-template-columns: 300px minmax(0, 1fr); } }
 @media (max-width: 1144px) { :where([data-nav="collapsed"]) .preview-layout-file[data-pinned] { grid-template-columns: 300px minmax(0, 1fr); } }
 /* So hoch wie das Fenster unter dem Kopf; die Seiten rollen in der Seitenansicht darin */
-.preview-layout-file > .preview-pane { height: var(--viewer-height); gap: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.preview-layout-file > .preview-pane { height: var(--viewer-height); gap: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); }
 .preview-layout-file .preview-pane-head { flex-wrap: nowrap; padding: 4px 4px 4px 12px; border-bottom: 1px solid var(--line-soft); }
 .preview-layout-file .preview-pane-head > .small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview-layout-file .preview-pane-actions { flex-shrink: 0; gap: 4px; }
@@ -1552,7 +1568,7 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
 /* Blätter von unten am Handy (ConfirmDialog, Überblendung, Gestaltung) runden gleich */
 :root { --sheet-radius: 16px; }
 :root { --sheet-in-time: 400ms; --sheet-out-time: 300ms; --sheet-curve: cubic-bezier(0.2, 0, 0, 1); --sheet-in: var(--sheet-in-time) var(--sheet-curve); --sheet-out: var(--sheet-out-time) var(--sheet-curve); }
-.preview-dialog { --sheet-hidden: translateX(100%); width: min(960px, calc(100vw - 96px)); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 12px 0 0 12px; background: var(--ground); color: var(--ink); box-shadow: -12px 0 32px rgb(0 0 0 / 0.2); flex-direction: column; overflow: hidden; transform: var(--sheet-hidden); transition: transform var(--sheet-out), overlay var(--sheet-out) allow-discrete, display var(--sheet-out) allow-discrete; }
+.preview-dialog { --sheet-hidden: translateX(100%); width: min(960px, calc(100vw - 96px)); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: var(--card-radius) 0 0 var(--card-radius); background: var(--ground); color: var(--ink); box-shadow: -12px 0 32px rgb(0 0 0 / 0.2); flex-direction: column; overflow: hidden; transform: var(--sheet-hidden); transition: transform var(--sheet-out), overlay var(--sheet-out) allow-discrete, display var(--sheet-out) allow-discrete; }
 .preview-dialog[open] { display: flex; transform: none; transition: transform var(--sheet-in), overlay var(--sheet-in) allow-discrete, display var(--sheet-in) allow-discrete; }
 @starting-style { .preview-dialog[open] { transform: var(--sheet-hidden); } }
 /* Modal sperrt nur Fokus und Klicks, nicht das Mausrad: Die Seite dahinter behält ihre Scrollposition. Der Innenabstand
@@ -1598,8 +1614,8 @@ html:has(.preview-dialog) body { padding-right: var(--page-scrollbar, 0px); }
 .split-btn > .more-actions-menu { position: static; }
 .split-btn > .more-actions-menu > .split-menu { left: 0; right: 0; width: auto; min-width: 0; }
 /* So breit wie der längste Punkt; erst an der Grenze von max-width bricht ein Punkt um, statt aus dem Menü zu laufen */
-.split-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; width: max-content; min-width: 280px; padding: 4px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
-.split-menu [role="menuitem"] { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--control-h); padding: 8px 12px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 14px; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.split-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; width: max-content; min-width: 280px; padding: 4px; border: 1px solid var(--line-strong); border-radius: var(--control-radius); background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.split-menu [role="menuitem"] { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--control-h); padding: 8px 12px; border: 0; border-radius: var(--item-radius); background: none; color: var(--ink); font: inherit; font-size: 14px; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 .split-menu [role="menuitem"]:hover, .split-menu [role="menuitem"]:focus-visible { background: var(--accent-soft); }
 .split-menu [role="menuitem"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .split-menu a[role="menuitem"] { box-sizing: border-box; text-decoration: none; }
@@ -1695,10 +1711,9 @@ html:has(.preview-dialog) body { padding-right: var(--page-scrollbar, 0px); }
 .line-zahlen { display: grid; grid-template-columns: minmax(132px, 1.3fr) minmax(96px, 1fr) minmax(84px, 0.7fr) minmax(80px, 0.8fr) minmax(96px, 1fr); gap: 8px; align-items: center; }
 /* Zwei Felder in einem Rahmen (ComboField), etwa Menge und Einheit: Die innere Kante teilen sie, das Feld mit Fokus liegt oben */
 .combo-field { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-.combo-field > :first-child { border-radius: 8px 0 0 8px; }
-.combo-field > :last-child { border-left-width: 0; border-radius: 0 8px 8px 0; }
+.combo-field > :first-child { border-radius: var(--control-radius) 0 0 var(--control-radius); }
 /* Einheit als `Select`: Rahmen und Fokus trägt sein Knopf (#355) */
-.combo-field > .select:last-child > .select-button { border-left-width: 0; border-radius: 0 8px 8px 0; }
+.combo-field > :last-child, .combo-field > .select:last-child > .select-button { border-left-width: 0; border-radius: 0 var(--control-radius) var(--control-radius) 0; }
 .combo-field > .select:has(> .select-button:focus-visible) { z-index: 1; }
 /* Die gemeinsame Kante ist der rechte Rand des ersten Felds; hat das zweite einen Fehler, färbt ein Schatten sie mit */
 .combo-field > :last-child[aria-invalid="true"] { box-shadow: -1px 0 0 var(--danger-ink); }
@@ -1842,8 +1857,8 @@ html:has(.preview-dialog) body { padding-right: var(--page-scrollbar, 0px); }
 .sortable-block.dragging { position: relative; z-index: 2; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
 .sortable-block.dragging .btn.griff { cursor: grabbing; }
 .line-row > :is(.format-field, .line-add) { grid-column: 1 / -1; }
-.line-row .line-detail { min-height: var(--control-h); padding: 9px 8px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; line-height: 1.4; color: var(--ink); background-color: var(--surface); width: 100%; min-width: 0; resize: vertical; }
-.line-row input, .line-row select { min-height: var(--control-h); padding: 0 8px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); width: 100%; min-width: 0; }
+.line-row .line-detail { min-height: var(--control-h); padding: 9px 8px; border: 1px solid var(--control-border); border-radius: var(--control-radius); font: inherit; font-size: 14px; line-height: 1.4; color: var(--ink); background-color: var(--surface); width: 100%; min-width: 0; resize: vertical; }
+.line-row input, .line-row select { min-height: var(--control-h); padding: 0 8px; border: 1px solid var(--control-border); border-radius: var(--control-radius); font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); width: 100%; min-width: 0; }
 /* Zahlen in der Schrift des Formulars, rechtsbündig mit gleich breiten Ziffern */
 .line-row input.num { font-family: var(--sans); font-size: 14px; font-variant-numeric: tabular-nums; }
 /* Gliederung (#2084): Überschrift als Feld über der Position, Hinweis und Zwischensumme darunter; der Betrag der
@@ -1859,14 +1874,14 @@ html:has(.preview-dialog) body { padding-right: var(--page-scrollbar, 0px); }
 .sortable-block { --gruppe-rand: 12px; }
 .sortable-block.gruppe { position: relative; }
 .sortable-block.gruppe::before { content: ""; position: absolute; inset: -6px calc(-1 * var(--gruppe-rand)); border-inline: 1px solid var(--line-strong); pointer-events: none; }
-.sortable-block:is(.gruppe-anfang, .gruppe-ganz)::before { top: -12px; border-top: 1px solid var(--line-strong); border-start-start-radius: 12px; border-start-end-radius: 12px; }
-.sortable-block:is(.gruppe-ende, .gruppe-ganz)::before { bottom: -12px; border-bottom: 1px solid var(--line-strong); border-end-start-radius: 12px; border-end-end-radius: 12px; }
+.sortable-block:is(.gruppe-anfang, .gruppe-ganz)::before { top: -12px; border-top: 1px solid var(--line-strong); border-start-start-radius: var(--card-radius); border-start-end-radius: var(--card-radius); }
+.sortable-block:is(.gruppe-ende, .gruppe-ganz)::before { bottom: -12px; border-bottom: 1px solid var(--line-strong); border-end-start-radius: var(--card-radius); border-end-end-radius: var(--card-radius); }
 /* Was ein Griff verschiebt, umrahmt derselbe Rahmen: beim Zeigen auf den Griff, mit Fokus oder offenem Menü daran und beim
    Ziehen, so sieht man etwa, dass die Alternativen mit ihrer Hauptposition wandern (#355). Eine Gruppe hat ihren eigenen
    (oben); eine Alternative mit eigenem Griff steht als Block im Block, nur ihre eigene Zeile zählt. Gilt für jede Liste,
    deren Zeilen die Linie LineHeader tragen, nicht nur in Rechnung und Angebot */
 .sortable-block:not(.gruppe):is(.dragging, :has(> :is(.line-row, .position-row) > .line-header .griff:is(:hover, :focus-visible, [aria-expanded="true"]))) { position: relative; }
-.sortable-block:not(.gruppe):is(.dragging, :has(> :is(.line-row, .position-row) > .line-header .griff:is(:hover, :focus-visible, [aria-expanded="true"])))::before { content: ""; position: absolute; inset: -6px calc(-1 * var(--gruppe-rand)); border: 1px solid var(--line-strong); border-radius: 12px; pointer-events: none; }
+.sortable-block:not(.gruppe):is(.dragging, :has(> :is(.line-row, .position-row) > .line-header .griff:is(:hover, :focus-visible, [aria-expanded="true"])))::before { content: ""; position: absolute; inset: -6px calc(-1 * var(--gruppe-rand)); border: 1px solid var(--line-strong); border-radius: var(--card-radius); pointer-events: none; }
 /* Beim Ziehen trägt der Rahmen Fläche und Schatten, damit beides mit ihm abschließt */
 .sortable-block:has(> :is(.line-row, .position-row) > .line-header).dragging { background: none; box-shadow: none; }
 .sortable-block:has(> :is(.line-row, .position-row) > .line-header).dragging::before { z-index: -1; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
@@ -1892,7 +1907,7 @@ html:has(.preview-dialog) body { padding-right: var(--page-scrollbar, 0px); }
   .line-row.line-alternative { margin-left: 16px; }
   .sortable-block { --gruppe-rand: 8px; }
 }
-textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid var(--control-border); border-radius: 8px; color: var(--ink); background-color: var(--surface); resize: vertical; min-height: 72px; }
+textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid var(--control-border); border-radius: var(--control-radius); color: var(--ink); background-color: var(--surface); resize: vertical; min-height: 72px; }
 /* Ein Feld mit Fehler hat den Rahmen in --danger-ink, gleich welches Bauteil (DESIGN.md › Felder); die Meldung am Feld
    sagt den Fehler, die Farbe ergänzt sie. Fehler, Fokus und Sperre nennen dieselben Felder; jeder Selektor ist
    spezifischer als die Grundregel seines Felds oder steht bei gleicher Spezifität (select in einer Position) nach ihr.
@@ -1911,7 +1926,7 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 /* Rechnungsvorschau als A4-Blatt; Maße in mm wie templates/rechnung.typ, 1pt = 0,3528 mm */
 /* Das Blatt setzt Typst; je Seite ein Ausschnitt aus dem gemeinsamen SVG. Papier bleibt in jedem Theme weiß */
 .sheet { display: flex; flex-direction: column; gap: 28px; }
-.sheet-page { position: relative; width: 100%; overflow: hidden; border-radius: 4px; background: #fff; box-shadow: var(--paper-shadow); }
+.sheet-page { position: relative; width: 100%; overflow: hidden; border-radius: var(--small-radius); background: #fff; box-shadow: var(--paper-shadow); }
 .sheet-page img { position: absolute; left: 0; width: 100%; max-width: none; }
 .sheet-page-empty { aspect-ratio: 210 / 297; display: flex; align-items: center; justify-content: center; color: #5b6b63; font-size: 14px; }
 .sheet-outdated { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -1923,11 +1938,7 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 /* Wie die Vorlage: mindestens 80 mm, sonst so breit wie die längste Zeile */
 /* Bruttopreise: Netto und Umsatzsteuer, die im Gesamtbetrag enthalten sind */
 /* Im Fluss statt fest unten: Ein hoher eigener Fuß schiebt das Blatt länger, statt den Text zu verdecken */
-.paper-totals { display: grid; grid-template-columns: auto 120px; gap: 4px 16px; margin: 0 0 0 auto; }
-.paper-totals dt { text-align: right; color: var(--muted); }
-.paper-totals dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.paper-totals .strong { color: var(--ink); font-weight: 600; border-top: 1px solid var(--ink); padding-top: 4px; }
-.pdf-frame { width: 100%; height: var(--viewer-height); min-height: 520px; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); }
+.pdf-frame { width: 100%; height: var(--viewer-height); min-height: 520px; border: 1px solid var(--line); border-radius: calc(var(--card-radius) * 2 / 3); background: var(--ground); }
 .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; margin: 0; }
 .facts dt { color: var(--muted); font-size: 13px; }
 .facts dd { margin: 0; text-align: right; }
@@ -1955,7 +1966,7 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 }
 
 /* Belege */
-.dropzone { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 16px; border: 2px dashed var(--line-strong); border-radius: 12px; color: var(--ink-2); background: var(--ground); }
+.dropzone { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 16px; border: 2px dashed var(--line-strong); border-radius: var(--card-radius); color: var(--ink-2); background: var(--ground); }
 .dropzone.dragging { border-color: var(--accent); background: var(--accent-tint); }
 /* Am Handy zieht niemand Dateien hinein: ohne gestrichelte Fläche in der Karte, der Text nimmt deren ganze Breite */
 @media (max-width: 640px) and (pointer: coarse) { .dropzone { padding: 4px 0 0; border: 0; background: none; } }
@@ -2005,14 +2016,14 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
   .document-cols:not(.head) > :last-child .status-urgent .status-label { margin-left: 0; }
   .table-row.head.document-cols > :nth-child(5) { display: none; }
 }
-.doc-preview { width: 100%; height: var(--viewer-height); min-height: 520px; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); }
-.doc-image { width: 100%; max-height: var(--viewer-height); object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); }
+.doc-preview { width: 100%; height: var(--viewer-height); min-height: 520px; border: 1px solid var(--line); border-radius: calc(var(--card-radius) * 2 / 3); background: var(--ground); }
+.doc-image { width: 100%; max-height: var(--viewer-height); object-fit: contain; border: 1px solid var(--line); border-radius: calc(var(--card-radius) * 2 / 3); background: var(--ground); }
 /* Oben ausgerichtet: Ein Fehler unter einem Feld verschiebt sonst die Felder daneben */
 .split-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px var(--control-h); gap: 8px; align-items: start; }
 .split-row > .btn-icon { margin-top: 26px; }
 .split-row select, .split-row input { width: 100%; min-width: 0; }
 /* Eingabefeld in einer Zeile ohne `Field` (Positionen und Summen des Belegs): Rahmen, Höhe und Fokus wie ein Feld */
-.zeilen-feld { width: 100%; min-width: 0; min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); }
+.zeilen-feld { width: 100%; min-width: 0; min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--control-border); border-radius: var(--control-radius); font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); }
 /* font: inherit oben setzt die Ziffern von .num zurück */
 .zeilen-feld.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* Positionen eines Belegs (#1975, #355): wie in Rechnung und Angebot ohne Fläche, je Position eine Linie mit Griff, Nummer,
@@ -2091,7 +2102,7 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 .mit-kost .position-anteil.position-flaeche { grid-template-areas: "flaeche flaeche flaeche betrag ende"; }
 /* Getönt wie eine Zeile der wiederkehrenden Rechnung: hell etwas dunkler, dunkel etwas heller als die Karte */
 .position-flaeche > .flaeche-block { grid-area: flaeche; margin-left: 8px; }
-:is(.position-flaeche, .dauerbeleg-flaeche-rahmen) > .flaeche-block { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 12px 8px 16px; border-left: 2px solid var(--line-strong); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--ink) 6%, var(--surface)); --control-border: var(--control-border-flaeche); }
+:is(.position-flaeche, .dauerbeleg-flaeche-rahmen) > .flaeche-block { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 12px 8px 16px; border-left: 2px solid var(--line-strong); border-radius: 0 calc(var(--card-radius) * 2 / 3) calc(var(--card-radius) * 2 / 3) 0; background: color-mix(in srgb, var(--ink) 6%, var(--surface)); --control-border: var(--control-border-flaeche); }
 /* Die Linie zieht hier die getönte Fläche selbst (border-left), nicht die Zeile wie bei „davon privat“ */
 .position-anteil.position-flaeche::before { content: none; }
 /* Entnahme, „wie oben“ und × auf der Höhe der Felder in der Fläche, nicht unten an der Rechnung */
@@ -2134,7 +2145,7 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
    Links Kategorie, Beschreibung und Privatanteil, rechts bündig Betrag, Satz und Entnahme; gebucht dieselbe Übersicht ohne Knopf */
 .position-knopf-zeile { display: flex; align-items: center; gap: 4px; }
 .position-knopf-zeile > .position-griff { flex: none; padding-top: 0; }
-.position-knopf { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 56px; margin: 0; padding: 8px 4px 8px 8px; border: 0; border-radius: 8px; font: inherit; font-size: 14px; text-align: left; color: var(--ink); background: transparent; }
+.position-knopf { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 56px; margin: 0; padding: 8px 4px 8px 8px; border: 0; border-radius: var(--control-radius); font: inherit; font-size: 14px; text-align: left; color: var(--ink); background: transparent; }
 button.position-knopf { cursor: pointer; }
 @media (hover: hover) { button.position-knopf:hover:not(:disabled) { background: var(--hover); } }
 button.position-knopf > [data-icon] { flex: none; color: var(--muted); }
@@ -2194,7 +2205,7 @@ button.position-knopf > [data-icon] { flex: none; color: var(--muted); }
 .editor-karten-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .editor-karten-kopf > h2 { margin: 0; }
 /* Accordion: eingeklappte Abschnitte in einer Karte, eine Zeile je Abschnitt, der gesetzte Wert dahinter */
-.card.accordion { padding: 0; gap: 0; }
+.card.accordion { --card-radius-inner: max(0px, var(--card-radius) - 1px); padding: 0; gap: 0; }
 /* Titelspalte fest, so breit wie der längste Titel („Rechnungsart, E-Rechnung und Sprache“): die Auskünfte stehen in einer Spalte.
    Bei 320 px höchstens so breit wie die Zeile, und eine lange Nummer ohne Leerzeichen in der Auskunft bricht um, statt überzustehen */
 .accordion > .form-section-zu > details > summary > :is(h2, h3, h4) { font-size: 14px; color: var(--ink); min-width: min(264px, 100%); }
@@ -2203,10 +2214,10 @@ button.position-knopf > [data-icon] { flex: none; color: var(--muted); }
 .accordion > .form-section-zu > details > summary { padding-left: 48px; }
 .accordion > .form-section-zu > details > summary::before { margin-left: -24px; }
 /* Die Zeile reicht bis an die Linie der Karte: Fokusring nach innen, sonst schneidet ihn die Karte oder `.preview-layout` (overflow-x: clip)
-   ab. Die erste und eine eingeklappte letzte Zeile runden ihre Ecken wie die Karte innen (12px minus 1px Linie), der Ring folgt ihnen */
+   ab. Die erste und eine eingeklappte letzte Zeile runden ihre Ecken wie die Karte innen (abzüglich 1px Linie), der Ring folgt ihnen */
 .card.accordion > .form-section-zu > details > summary:focus-visible { outline-offset: -2px; }
-.card.accordion > .form-section-zu:first-child > details > summary { border-radius: 11px 11px 0 0; }
-.card.accordion > .form-section-zu:last-child > details:not([open]) > summary { border-bottom-left-radius: 11px; border-bottom-right-radius: 11px; }
+.card.accordion > .form-section-zu:first-child > details > summary { border-radius: var(--card-radius-inner) var(--card-radius-inner) 0 0; }
+.card.accordion > .form-section-zu:last-child > details:not([open]) > summary { border-bottom-left-radius: var(--card-radius-inner); border-bottom-right-radius: var(--card-radius-inner); }
 .accordion .form-section-kurz { color: var(--muted); }
 .accordion .form-section-inhalt { display: flex; flex-direction: column; gap: 16px; padding: 4px 24px 20px; }
 /* Am Handy wie jeder eingeklappte Abschnitt der Innenabstand der Karte (`--card-pad`): Pfeil und Felder an derselben Kante */
@@ -2231,7 +2242,7 @@ button.position-knopf > [data-icon] { flex: none; color: var(--muted); }
 /* Name eines Symbolknopfs beim Überfahren und mit Fokus (ButtonTip), Fläche wie NavTip und der Hinweis am Status */
 .btn:has(> .btn-tip) { position: relative; }
 .btn-tip { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; pointer-events: none; }
-:root:not([data-nav-tip="aus"]) .btn:is(:hover, :focus-visible) > .btn-tip { top: calc(100% + 4px); right: 0; z-index: 20; width: max-content; height: auto; overflow: visible; clip: auto; padding: 4px 8px; border-radius: 8px; background: var(--nav-active); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); color: var(--nav-ink-strong); font-size: 13px; font-weight: 500; line-height: 20px; }
+:root:not([data-nav-tip="aus"]) .btn:is(:hover, :focus-visible) > .btn-tip { top: calc(100% + 4px); right: 0; z-index: 20; width: max-content; height: auto; overflow: visible; clip: auto; padding: 4px 8px; border-radius: var(--control-radius); background: var(--nav-active); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); color: var(--nav-ink-strong); font-size: 13px; font-weight: 500; line-height: 20px; }
 /* Währung hinter dem Einzelpreis, im Feld rechts */
 .feld-waehrung { position: relative; display: block; }
 .feld-waehrung::after { content: attr(data-waehrung); position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-size: 14px; color: var(--muted); pointer-events: none; }
@@ -2260,12 +2271,12 @@ fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; 
 /* Gegen text-align: left der Zellen oben; die Ziffern setzt .num */
 .summen-tabelle .num { text-align: right; white-space: nowrap; }
 .summen-tabelle .summen-feld { width: 112px; }
-.summen-tabelle .summen-feld.ausgelesen { background-color: var(--ausgelesen-soft); border-style: dashed; border-color: var(--ausgelesen-line); }
+.summen-tabelle .summen-feld.ausgelesen { background-color: var(--extracted-soft); border-style: dashed; border-color: var(--extracted-line); }
 /* Mit Fehler durchgezogen in --danger-ink: Die gemeinsame Regel der Felder mit Fehler verliert gegen die Farbe hier oben.
    Gesperrt bleibt er getönt und gestrichelt wie ohne Fehler (:enabled) */
 .summen-tabelle .summen-feld.ausgelesen[aria-invalid="true"]:enabled { border-style: solid; border-color: var(--danger-ink); }
 .summen-legende { align-self: flex-end; width: min(100%, 420px); margin: 0; }
-.summen-legende .muster { display: inline-block; width: 16px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 1px dashed var(--ausgelesen-line); border-radius: 3px; background: var(--ausgelesen-soft); }
+.summen-legende .muster { display: inline-block; width: 16px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 1px dashed var(--extracted-line); border-radius: 3px; background: var(--extracted-soft); }
 .summen-tabelle .summen-gesamt > * { border-top: 1px solid var(--line); padding-top: 12px; font-weight: 600; }
 .summen-gesamt th[scope="row"] { color: var(--ink); }
 .beleg-abrechnung { align-self: flex-end; width: min(100%, 420px); }
@@ -2320,6 +2331,8 @@ fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; 
 /* Während neu gerechnet wird, steht das alte Ergebnis blass da */
 .so-wird-gebucht-inhalt .veraltet { opacity: 0.55; transition: opacity var(--fade); }
 .positionen-karte > p { margin: 0; }
+/* Karten des Mahnungseditors: Sätze zwischen den Feldern, den Abstand setzt .stack */
+.dunning-card > p { margin: 0; }
 .page-head .actions { align-items: center; }
 /* Kopf der Belegansicht: Titel links, rechts oben das Blättern, darunter die Aktionen. „Nächster“ steht so immer am
    rechten Rand, gleich wie lang der Lieferant heißt und ob die Vorschau angeheftet ist (#1975) */
@@ -2380,7 +2393,7 @@ fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; 
   .filter-leiste > .zeitraum-picker { flex-basis: 100%; width: auto; }
   .filter-zaehler { flex-basis: 100%; text-align: right; white-space: normal; }
 }
-.search-box { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--control-border); border-radius: 8px; font-size: 13px; color: var(--muted); min-width: 200px; }
+.search-box { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--control-border); border-radius: var(--control-radius); font-size: 13px; color: var(--muted); min-width: 200px; }
 .search-box:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .search-box input { border: 0; outline: none; font: inherit; font-size: 13px; color: var(--ink); background: transparent; width: 100%; }
 .tx-cols { grid-template-columns: 84px minmax(0, 1fr) 120px 170px; padding: 0 var(--card-pad); min-height: 60px; }
@@ -2423,7 +2436,7 @@ fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; 
 .tx-row.selected { background: var(--accent-tint); outline: 1px solid var(--accent); outline-offset: -1px; }
 .tx-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .section-label { font-size: 13px; color: var(--muted); }
-.match-card { border: 1px solid var(--accent); background: var(--accent-tint); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.match-card { border: 1px solid var(--accent); background: var(--accent-tint); border-radius: calc(var(--card-radius) * 5 / 6); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .reasons { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--accent-ink); }
 .reasons li { display: flex; align-items: center; gap: 8px; }
 @media (max-width: 760px) {
@@ -2440,10 +2453,11 @@ fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; 
 /* Voranmeldung: Herkunft und Quellen der Kennzahlen */
 .kz-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 /* Quellen je Kennzahl aufklappen: Pfeil › mit Drehung wie EinklappAbschnitt statt ▸/▾ (#355), 24px hoch (WCAG 2.5.8) */
+.kz-links { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .kz-sources-toggle { display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 0; text-align: left; border: 0; background: none; cursor: pointer; font: inherit; font-size: 13px; color: var(--link); }
 .kz-sources-toggle::before { content: "›"; content: "›" / ""; display: inline-block; width: 12px; color: var(--muted); transition: transform var(--fade); }
 .kz-sources-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
-.kz-sources { margin: 0 4px 12px 64px; padding: 8px 12px; border-radius: 8px; background: var(--ground); }
+.kz-sources { margin: 0 4px 12px 64px; padding: 8px 12px; border-radius: calc(var(--card-radius) * 2 / 3); background: var(--ground); }
 .kz-sources table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .kz-sources th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 4px 12px 4px 0; }
 .kz-sources td { padding: 6px 12px 6px 0; border-top: 1px solid var(--line-soft); }
@@ -2490,10 +2504,9 @@ fieldset.card > legend + * { clear: both; }
   .doc-nav > .btn { min-width: 0; min-height: 44px; padding-inline: 8px; }
   .doc-nav > .btn:first-child { justify-self: start; }
   .doc-nav > .btn:last-child { justify-self: end; }
-  /* Belegeditor: Vorschau, Entwurf als PDF, Entwurf speichern und Festschreiben passen nicht in eine Zeile (#357);
-     seitlich gescrollt verschwänden Speichern und Festschreiben. Dort zwei Zeilen zu je zwei Knöpfen */
+  /* Beleg-Editoren ohne Aktionsleiste (neue Auftragsbestätigung, Serie): höchstens zwei gleich breite Knöpfe je Zeile (#357) */
   .page-head .editor-actions { flex-wrap: wrap; overflow: visible; }
-  .page-head .editor-actions > .btn, .page-head .editor-actions > .split-btn-solo > .btn { flex: 1 1 calc(50% - 4px); min-width: 0; padding: 4px 8px; white-space: normal; text-align: center; line-height: 1.2; }
+  .page-head .editor-actions > .btn { flex: 1 1 calc(50% - 4px); min-width: 0; padding: 4px 8px; white-space: normal; text-align: center; line-height: 1.2; }
   /* Kacheln: zwei Spalten, kleinere Zahlen, letzte allein über die volle Breite */
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .kpi-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -2517,12 +2530,8 @@ fieldset.card > legend + * { clear: both; }
    (`createToolbar`) auf --surface mit dem Schalter der Fundstellen und „Öffnen“, darunter die Wahl, dann die Seiten als
    weiße Blätter auf dem Grund. Für sich so hoch wie das Fenster; in der Spalte neben dem Formular und in der Überblendung
    füllt sie die Fläche. Den Viewer stellt Haben nur über seine Variablen ein, nie über seine inneren Klassen */
-.beleg-ansicht { display: flex; flex-direction: column; min-width: 0; height: var(--viewer-height); min-height: 360px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); color: var(--ink);
-  /* Fundstellen und Treffer auf weißem Papier fest im hellen Ton der Farbe, damit auch im dunklen Modus Kontrast bleibt */
-  --fund: #1f6f5c; --fund-ink: #17574a; --fund-soft: #e5f1ec; --pdf-highlight: color-mix(in srgb, var(--fund) 16%, transparent); --pdf-highlight-current: color-mix(in srgb, var(--fund) 30%, transparent); --pdf-highlight-current-outline: var(--fund); }
-[data-theme="ozean"] .beleg-ansicht { --fund: #1d5fa8; --fund-ink: #174d8a; --fund-soft: #e4eefa; }
-[data-theme="pflaume"] .beleg-ansicht { --fund: #7a3e8f; --fund-ink: #6a347d; --fund-soft: #f3e8f6; }
-[data-theme="graphit"] .beleg-ansicht { --fund: #2f3a45; --fund-ink: #2f3a45; --fund-soft: #e9ecef; }
+.beleg-ansicht { display: flex; flex-direction: column; min-width: 0; height: var(--viewer-height); min-height: 360px; overflow: hidden; border: 1px solid var(--line); border-radius: calc(var(--card-radius) * 2 / 3); background: var(--ground); color: var(--ink);
+  --pdf-highlight: color-mix(in srgb, var(--finding) 16%, transparent); --pdf-highlight-current: color-mix(in srgb, var(--finding) 30%, transparent); --pdf-highlight-current-outline: var(--finding); }
 /* Die Farben des Viewers aus den Theme-Tokens, auf ihm und auf der Leiste, die Haben frei hinstellt: Beide setzen ihre
    Vorgaben selbst, geerbt käme nichts an. Knöpfe so groß wie .btn-sm (36 px, am Finger 44 px) mit Symbolen
    von 16 px, „/ 2“ gedämpft; 16 px Rand um die Seiten */
@@ -2555,16 +2564,16 @@ fieldset.card > legend + * { clear: both; }
 .beleg-ansicht { --pdf-selection: rgb(0 0 255 / 0.25); }
 .beleg-ansicht-mehr { flex-shrink: 0; margin: 0; padding: 8px 12px; border-top: 1px solid var(--line-soft); background: var(--surface); text-align: center; }
 /* Fundstellen der Werte im Beleg (#2028), in der Ebene des Viewers je Seite: ruhige getönte Umrandung mit runder
-   Nummernpille im Farbton des Themes (--fund auf weißem Papier fest im hellen Ton der Farbe, damit auch im dunklen Modus
+   Nummernpille im Farbton des Themes (--finding auf weißem Papier fest im hellen Ton der Farbe, damit auch im dunklen Modus
    Kontrast bleibt; am Formular die normalen Theme-Tokens). Aktiv füllt sich die Nummer voll und die übrigen Boxen treten
    zurück. Die Ebene lässt Zeiger durch; nur die Nummer nimmt sie an, der Text darunter bleibt markierbar */
 .fund-ebene { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-.fund-box { position: absolute; border-radius: 3px; background: color-mix(in srgb, var(--fund) 8%, transparent); outline: 1px solid color-mix(in srgb, var(--fund) 80%, transparent); transition: opacity var(--fade), background-color var(--fade), outline-color var(--fade); }
+.fund-box { position: absolute; border-radius: 3px; background: color-mix(in srgb, var(--finding) 8%, transparent); outline: 1px solid color-mix(in srgb, var(--finding) 80%, transparent); transition: opacity var(--fade), background-color var(--fade), outline-color var(--fade); }
 .fund-ebene:has(.fund-box.aktiv) .fund-box:not(.aktiv) { opacity: 0.42; }
-.fund-box.aktiv { z-index: 2; opacity: 1; background: color-mix(in srgb, var(--fund) 16%, transparent); outline: 2px solid var(--fund); outline-offset: 1px; }
-.fund-nr { position: absolute; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--fund) 45%, transparent); border-radius: 999px; background: var(--fund-soft); color: var(--fund-ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer; pointer-events: auto; transition: background-color var(--fade), color var(--fade), border-color var(--fade); }
-.fund-box.aktiv .fund-nr, .fund-nr:hover { background: var(--fund); color: #fff; border-color: var(--fund); }
-.fund-nr:focus-visible { outline: 2px solid var(--fund); outline-offset: 2px; }
+.fund-box.aktiv { z-index: 2; opacity: 1; background: color-mix(in srgb, var(--finding) 16%, transparent); outline: 2px solid var(--finding); outline-offset: 1px; }
+.fund-nr { position: absolute; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--finding) 45%, transparent); border-radius: 999px; background: var(--finding-soft); color: var(--finding-ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer; pointer-events: auto; transition: background-color var(--fade), color var(--fade), border-color var(--fade); }
+.fund-box.aktiv .fund-nr, .fund-nr:hover { background: var(--finding); color: #fff; border-color: var(--finding); }
+.fund-nr:focus-visible { outline: 2px solid var(--finding); outline-offset: 2px; }
 /* Am Feld dieselbe Nummernpille in den Theme-Tokens; nicht gefunden ein Ausrufezeichen in Warnfarbe */
 .fund-marke { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; vertical-align: 1px; transition: background-color var(--fade), color var(--fade), border-color var(--fade), box-shadow var(--fade); }
 .fund-marke.aktiv, .fund-eintrag.aktiv .fund-marke { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -2576,7 +2585,7 @@ fieldset.card > legend + * { clear: both; }
 .preview-dialog-body .fund-liste { display: block; padding: 16px 8px 8px; }
 .fund-liste h3 { margin: 0 0 8px; font-weight: 600; }
 .fund-liste ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.fund-eintrag { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); text-align: left; font: inherit; transition: background-color var(--fade), border-color var(--fade); }
+.fund-eintrag { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: var(--item-radius); background: var(--surface); color: var(--ink); text-align: left; font: inherit; transition: background-color var(--fade), border-color var(--fade); }
 button.fund-eintrag { cursor: pointer; }
 @media (hover: hover) { button.fund-eintrag:hover { background: var(--hover); } }
 .fund-eintrag.aktiv { border-color: var(--accent); background: var(--accent-tint); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -2639,11 +2648,11 @@ button.fund-eintrag { cursor: pointer; }
   .tabs { gap: 0; }
   .tab { flex: 1 1 auto; justify-content: center; padding: 0 4px; font-size: 13px; }
 }
-.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--small-radius); }
 
 /* Dateiauswahl: der Knopf sieht aus wie .btn, Text daneben senkrecht mittig */
 /* position: relative hält das versteckte <input type="file"> beim Knopf: Beim Fokus scrollt sonst der nächste positionierte Vorfahr, im Dialog der Dialog selbst */
-.file-picker { position: relative; display: flex; align-items: center; gap: 12px; min-height: var(--control-h); padding: 4px 6px; border: 1px dashed var(--line-strong); border-radius: 8px; background: var(--surface); cursor: pointer; }
+.file-picker { position: relative; display: flex; align-items: center; gap: 12px; min-height: var(--control-h); padding: 4px 6px; border: 1px dashed var(--line-strong); border-radius: var(--control-radius); background: var(--surface); cursor: pointer; }
 .file-picker .btn { flex-shrink: 0; white-space: nowrap; }
 .file-picker:hover .btn { border-color: var(--muted); }
 /* Fehler wie an jedem Feld: Das Eingabefeld ist unsichtbar, die Fläche zeigt ihn */
@@ -2679,7 +2688,7 @@ summary { cursor: pointer; min-height: 24px; }
 /* Eigene Seiten (#199): der Rahmen füllt den Rest des Fensters unter dem Seitenkopf; auf dem Handy steht das Menü darüber */
 @media (min-width: 861px) { .main:has(> .custom-page-frame) { box-sizing: border-box; height: 100dvh; } }
 /* Weiß wie eine Seite im Browser: die fremde Seite kennt das Theme von Haben nicht und setzt oft keinen Hintergrund */
-.custom-page-frame { flex: 1 1 0; min-height: max(420px, calc(100dvh - 220px)); width: 100%; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.custom-page-frame { flex: 1 1 0; min-height: max(420px, calc(100dvh - 220px)); width: 100%; border: 1px solid var(--line); border-radius: var(--card-radius); background: #fff; }
 
 /* Zahlungsplan im Angebot und in den Vorlagen: je Zahlung Bezeichnung, Anteil, Fälligkeit, Betrag */
 .plan-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto; gap: 8px; align-items: end; margin: 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--line-soft); min-width: 0; }
@@ -2692,6 +2701,10 @@ summary { cursor: pointer; min-height: 24px; }
 .frage { gap: 0; }
 .frage > legend:not(.visually-hidden) { font-size: 14px; font-weight: 500; color: var(--ink); }
 .frage > .field-hint { margin-bottom: 4px; }
+/* Bereiche: Ja, Nein und „Weiß ich noch nicht“ in einer Zeile, am Handy umbrechend; der Hinweis darüber in voller Breite */
+.frage-kurz { flex-direction: row; flex-wrap: wrap; column-gap: 24px; }
+.frage-kurz > .field-hint { flex-basis: 100%; }
+.einrichtung-fragen > h3 + .frage { margin-top: -4px; }
 /* Einstellungen › Bereiche */
 .bereiche-liste { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
 /* Die Gruppen der Navigation nebeneinander, gleich breit und so breit, dass „Auftragsbestätigungen“ passt; die Punkte unter dem
@@ -2716,7 +2729,7 @@ summary { cursor: pointer; min-height: 24px; }
 
 /* Kontakt im Beleg oder Rechnungsentwurf anlegen (NewContactDialog) */
 /* Rückfrage: wie .form-dialog, schmal und mit Knopfleiste, die stehen bleibt, wenn der Inhalt scrollt */
-.confirm-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); overflow: hidden; overflow-wrap: anywhere; }
+.confirm-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); color: var(--ink); overflow: hidden; overflow-wrap: anywhere; }
 .confirm-dialog[open] { display: flex; flex-direction: column; }
 .confirm-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 .confirm-dialog > h2 { flex: none; margin: 0; padding: 24px 24px 8px; font-size: 18px; }
@@ -2725,7 +2738,7 @@ summary { cursor: pointer; min-height: 24px; }
 .sheet-grip { display: none; flex: none; justify-content: center; padding: 8px 0; touch-action: none; cursor: grab; }
 .sheet-grip::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); }
 .confirm-dialog-body p { margin: 0; }
-.confirm-dialog-facts { margin: 0 0 4px; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px; border-radius: 8px; background: var(--ground); }
+.confirm-dialog-facts { margin: 0 0 4px; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px; border-radius: calc(var(--card-radius) * 2 / 3); background: var(--ground); }
 .confirm-dialog-facts > div { display: flex; justify-content: space-between; gap: 16px; }
 .confirm-dialog-facts dt { flex: none; color: var(--muted); }
 .confirm-dialog-facts dd { margin: 0; min-width: 0; text-align: right; font-weight: 500; }
@@ -2747,7 +2760,7 @@ summary { cursor: pointer; min-height: 24px; }
    Der Dialog ist selbst die Karte; das Formular verliert ihren Rahmen, sonst stünde Karte in Karte.
    Rand, Abstände und die stehende Knopfzeile setzt der Dialog selbst (DESIGN.md, Seitenkopf): Das Formular
    darin braucht keine eigene Klasse; Abschnitte (.form-section) und die letzte Knopfzeile reichen bis an den Rand. */
-.form-dialog { --dialog-footer: 73px; --dialog-pad: 24px; width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); overflow: hidden; }
+.form-dialog { --dialog-footer: 73px; --dialog-pad: 24px; width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); color: var(--ink); overflow: hidden; }
 .form-dialog[open] { display: flex; flex-direction: column; }
 .form-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 /* Meldung statt Formular, etwa wenn der Kontakt nicht lädt (EditContactDialog) */
@@ -2793,8 +2806,8 @@ summary { cursor: pointer; min-height: 24px; }
 .design-logo-row .segmented .btn { padding-inline: 8px; }
 .segmented { display: inline-flex; }
 .segmented .btn { min-width: 44px; min-height: 44px; border-radius: 0; margin-left: -1px; }
-.segmented .btn:first-child { margin-left: 0; border-radius: 8px 0 0 8px; }
-.segmented .btn:last-child { border-radius: 0 8px 8px 0; }
+.segmented .btn:first-child { margin-left: 0; border-radius: var(--control-radius) 0 0 var(--control-radius); }
+.segmented .btn:last-child { border-radius: 0 var(--control-radius) var(--control-radius) 0; }
 .segmented .btn:hover, .segmented .btn:focus-visible { position: relative; z-index: 2; }
 /* Jahr und Zeitraum der Seite im Seitenkopf (`Zeitraumwahl`, DESIGN.md › Seitenkopf); am Handy beim Seitenkopf */
 .zeitraum-wahl { display: flex; align-items: center; gap: 4px; }
@@ -2829,11 +2842,11 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 /* Die anderen Ansichten einer Seite (`.ansichten`, Auswertungen: BWA, Kostenstellen, Liquidität) stehen verbunden wie der
    Stand-Schalter, aber als eigene Gruppe (DESIGN.md › Seitenkopf). Am Handy löst sich die Gruppe auf, die Knöpfe füllen die Zeile */
 @media (max-width: 720px) {
-  .page-head .actions > .ansichten { display: flex; flex: 1 1 auto; gap: 8px; }
-  .page-head .actions > .ansichten .btn { flex: 1 1 auto; margin-left: 0; border-radius: 8px; justify-content: center; }
+  .page-head .actions > .ansichten { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 8px; }
+  .page-head .actions > .ansichten .btn { flex: 1 1 auto; margin-left: 0; border-radius: var(--control-radius); justify-content: center; }
 }
 .color-swatches { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.color-swatch { width: 100%; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+.color-swatch { width: 100%; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--control-radius); background: none; cursor: pointer; }
 .color-swatch:focus-visible { outline: 2px solid var(--accent); }
 .color-swatch > span { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; outline: 2px solid transparent; outline-offset: 2px; box-shadow: inset 0 0 0 1px var(--muted); }
 .color-swatch[aria-pressed="true"] > span, .color-swatch[data-active] > span { outline-color: var(--ink); }
@@ -2856,11 +2869,11 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 
 /* Musteransicht der Layouts (#2057): je Layout eine Kachel mit dem ersten Blatt einer erfundenen Rechnung; gewählt nach „Gewählte Karte“ */
 .layout-kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; list-style: none; padding: 0; margin: 12px 0 0; }
-.layout-kachel { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.layout-kachel { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); }
 .layout-kachel[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
 .layout-kachel[aria-current="true"] > .layout-kachel-fuss > strong { color: var(--accent-ink); }
 .layout-kachel-bild { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
-.layout-kachel-seite { position: relative; display: block; overflow: hidden; border-radius: 4px; background: #fff; box-shadow: var(--paper-shadow); }
+.layout-kachel-seite { position: relative; display: block; overflow: hidden; border-radius: var(--small-radius); background: #fff; box-shadow: var(--paper-shadow); }
 .layout-kachel-seite img { position: absolute; left: 0; top: 0; width: 100%; max-width: none; }
 .layout-kachel-wartet { position: relative; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; padding: 12px; color: #5b6b63; text-align: center; cursor: default; }
 .layout-kachel-fuss { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
@@ -2873,12 +2886,12 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 .layout-muster-optionen > h3 { margin: 0; font-size: 16px; }
 .layout-muster-entwurf { margin-top: 16px; flex-wrap: wrap; }
 .layout-muster-entwurf > p { flex: 1 1 auto; }
-.muster-dialog { width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); overflow: hidden; overflow-wrap: anywhere; }
+.muster-dialog { width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); color: var(--ink); overflow: hidden; overflow-wrap: anywhere; }
 .muster-dialog[open] { display: flex; flex-direction: column; }
 .muster-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 .muster-dialog > h2 { margin: 0; padding: 24px 24px 8px; font-size: 18px; }
 .muster-dialog > p { margin: 0; padding: 0 24px; }
-.muster-dialog-blatt { flex: 1 1 auto; min-height: 0; margin: 16px 24px; position: relative; overflow: hidden; border-radius: 4px; background: #fff; box-shadow: var(--paper-shadow); }
+.muster-dialog-blatt { flex: 1 1 auto; min-height: 0; margin: 16px 24px; position: relative; overflow: hidden; border-radius: var(--small-radius); background: #fff; box-shadow: var(--paper-shadow); }
 .muster-dialog-blatt img { position: absolute; left: 0; top: 0; width: 100%; max-width: none; }
 .muster-dialog > .actions { flex: none; padding: 0 24px 24px; }
 @media (max-width: 640px) {
@@ -2899,7 +2912,7 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 }
 .logo-upload { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .logo-upload p { margin: 0; }
-.logo-upload img { align-self: flex-start; max-height: 64px; max-width: 220px; object-fit: contain; background: #fff; padding: 6px; border: 1px solid var(--line); border-radius: 6px; }
+.logo-upload img { align-self: flex-start; max-height: 64px; max-width: 220px; object-fit: contain; background: #fff; padding: 6px; border: 1px solid var(--line); border-radius: calc(var(--small-radius) * 1.5); }
 .logo-upload .actions { flex-wrap: wrap; }
 /* Auszeichnungen bleiben in der Vorschau an die vorhandene Schrift gebunden. */
 .formatted-text strong { font-weight: 600; }
@@ -2947,8 +2960,8 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 /* Knöpfe für fett, kursiv und unterstrichen: schweben an der Markierung, über dem stehenden Seitenkopf und der Navigation am Handy */
 .format-field { position: relative; display: block; }
 .format-field > textarea { display: block; box-sizing: border-box; width: 100%; }
-.format-bar { position: absolute; z-index: 21; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); box-shadow: 0 2px 8px rgb(0 0 0 / 0.18); }
-.format-bar button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 26px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+.format-bar { position: absolute; z-index: 21; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: calc(var(--control-radius) * 0.75); background: var(--surface); box-shadow: 0 2px 8px rgb(0 0 0 / 0.18); }
+.format-bar button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 26px; padding: 0; border: 0; border-radius: var(--small-radius); background: transparent; color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
 .format-bar button:hover { background: var(--line); }
 .format-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .format-status { display: block; margin-top: 4px; font-size: 12px; color: var(--danger-ink); }
@@ -2981,7 +2994,7 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 .own-layouts .actions { flex-wrap: wrap; }
 
 /* Befehlspalette (#617): zentriertes Suchfeld im Dialog, Tastaturauswahl mit klarer Hervorhebung */
-.cmd-dialog { width: min(720px, calc(100vw - 32px)); max-height: min(640px, calc(100dvh - 80px)); margin: 64px auto auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); overflow: hidden; }
+.cmd-dialog { width: min(720px, calc(100vw - 32px)); max-height: min(640px, calc(100dvh - 80px)); margin: 64px auto auto; padding: 0; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); color: var(--ink); overflow: hidden; }
 .cmd-dialog[open] { display: flex; flex-direction: column; }
 .cmd-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 .cmd-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 20px 24px 16px; border-bottom: 1px solid var(--line); }
@@ -2994,9 +3007,9 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 .cmd-group + .cmd-group { margin-top: 8px; }
 .cmd-group-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; color: var(--muted); font-size: 12px; }
 .cmd-group-head a { padding: 4px 0; }
-.cmd-option { display: grid; grid-template-columns: 32px minmax(0, 1fr) 8rem min(28%, 10rem) 16px; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; font-size: 14px; cursor: pointer; transition: background-color var(--fade); }
+.cmd-option { display: grid; grid-template-columns: 32px minmax(0, 1fr) 8rem min(28%, 10rem) 16px; align-items: center; gap: 8px; padding: 8px; border-radius: calc(var(--item-radius) * 4 / 3); font-size: 14px; cursor: pointer; transition: background-color var(--fade); }
 .cmd-option[aria-selected="true"] { background: var(--hover); }
-.cmd-option-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--ground); }
+.cmd-option-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: calc(var(--small-radius) * 2); background: var(--ground); }
 .cmd-option-text { display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .cmd-option-title { font-weight: 500; }
 .cmd-option-meta { font-size: 13px; color: var(--muted); }
@@ -3123,7 +3136,7 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 .hilfe-tipp > .btn { color: var(--muted); }
 .hilfe-tipp-blase {
   position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; width: min(420px, calc(100vw - 48px)); padding: 12px 16px;
-  background: var(--surface); color: var(--ink-2); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.14);
+  background: var(--surface); color: var(--ink-2); border: 1px solid var(--line); border-radius: calc(var(--control-radius) * 1.25); box-shadow: 0 6px 24px rgb(0 0 0 / 0.14);
   font-weight: 400; overflow-wrap: anywhere;
 }
 .hilfe-tipp-blase[hidden] { display: none; }

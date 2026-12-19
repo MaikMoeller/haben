@@ -1,3 +1,4 @@
+import { datumDeutsch } from "@haben/core";
 /**
  * Lauf der Dauerbelege: legt zu jedem fälligen Termin einen Beleg „Zu prüfen“ an, nach dem Muster der wiederkehrenden
  * Rechnungen (rechnungen/recurring.ts, docs/architektur.md › Hintergrundarbeit). Je Termin eine Transaktion: Vorlage
@@ -14,8 +15,8 @@ import { allocateIn } from "../bank/index.ts";
 import { gbrPartnerNumberSchema } from "../stammdaten/index.ts";
 import { betraegeJeSatz } from "./belegbetraege.ts";
 import { DauerbelegError, type Dauerbeleg } from "./dauerbelege.ts";
-import { bookDocumentIn } from "./documents.ts";
-import { schreibePositionen } from "./positionen.ts";
+import { bookDocumentIn } from "./beleg-buchen.ts";
+import { schreibePositionen, sperreKostenstellen } from "./positionen.ts";
 
 /** Wer die Belege eines Laufs im Audit-Log angelegt hat */
 export const DAUERBELEG_ACTOR = "system:dauerbelege";
@@ -24,9 +25,6 @@ export interface DauerbelegLauf {
   created: number;
   errors: string[];
 }
-
-/** 2026-11-01 → 01.11.2026 */
-const deutsch = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 
 /** Datei der Vorlage; eine aktive Vorlage hat immer eine (Prüfung recurring_documents_active_file) */
 function contractOf(vorlage: Dauerbeleg) {
@@ -40,7 +38,7 @@ function contractOf(vorlage: Dauerbeleg) {
 function noteFor(vorlage: Dauerbeleg, termin: string): string {
   const { filename, sha256 } = contractOf(vorlage);
   const lines = [
-    `Aus Dauerbeleg „${vorlage.name}“, Termin ${deutsch(termin)}. Beleg: ${filename} (SHA-256 ${sha256.slice(0, 12)}…).`,
+    `Aus Dauerbeleg „${vorlage.name}“, Termin ${datumDeutsch(termin)}. Beleg: ${filename} (SHA-256 ${sha256.slice(0, 12)}…).`,
     vorlage.kleinbetrag
       ? "Kleinbetragsrechnung (§ 33 UStDV): Der Vertrag nennt Endbetrag und Steuersatz, mit dem Zahlungsbeleg die Rechnung über diesen Termin; Vorsteuer aus der Aufteilung (§ 35 Abs. 1 UStDV)."
       : vorlage.taxShown
@@ -54,6 +52,8 @@ function noteFor(vorlage: Dauerbeleg, termin: string): string {
 /** Legt den Beleg zum Termin an; false, wenn es für die Periode schon einen gibt */
 async function insertBeleg(tx: Tx, vorlage: Dauerbeleg, termin: string): Promise<boolean> {
   const totals = dauerbelegSummen(vorlage.amounts);
+  const positionen = dauerbelegPositionen(vorlage);
+  await sperreKostenstellen(tx, positionen);
   const [created] = await tx
     .insert(schema.documents)
     .values({
@@ -79,7 +79,6 @@ async function insertBeleg(tx: Tx, vorlage: Dauerbeleg, termin: string): Promise
   const jeSatz = betraegeJeSatz(rows);
   if (jeSatz.length > 0) await tx.insert(schema.documentAmounts).values(jeSatz.map((a) => ({ documentId: created.id, ...a })));
   // Die Vorlage trägt ihre Positionen selbst, auch den Privatanteil als Entnahme (#1975); Platzhalter je Termin (#2855)
-  const positionen = dauerbelegPositionen(vorlage);
   await schreibePositionen(
     tx,
     created.id,

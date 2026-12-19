@@ -108,8 +108,8 @@ export function GroupedNumberingField({ lines, checked, onChange }: { lines: rea
   );
 }
 
-export function duplizierenAktionen(anzahl: number, onSelect: () => void): ActionMenuItem[] {
-  return anzahl < BELEG_POSITIONEN_MAX ? [{ key: "duplizieren", label: "Duplizieren", onSelect }] : [];
+export function duplizierenAktionen(anzahl: number, onSelect: () => void, max = BELEG_POSITIONEN_MAX): ActionMenuItem[] {
+  return anzahl < max ? [{ key: "duplizieren", label: "Duplizieren", onSelect }] : [];
 }
 
 export function Belegpositionsgrenze({ anzahl }: { anzahl: number }) {

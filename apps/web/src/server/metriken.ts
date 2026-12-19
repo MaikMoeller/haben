@@ -28,6 +28,7 @@ export const JOBS = [
   "document_texts",
   "amazon_reports",
   "upload_cleanup",
+  "webhook_cleanup",
   "file_check",
   "audit_checksum_mail",
 ] as const;

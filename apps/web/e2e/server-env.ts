@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 
 /** Einstieg des Prozesses, der PDFs für die Belegvorschau liest (#2155), aus den Quellen */
 const PDF_WORKER = fileURLToPath(new URL("../src/server/modules/belege/pdf-worker.ts", import.meta.url));
+const BRIEFPAPIER_PDF_WORKER = fileURLToPath(new URL("../src/server/modules/stammdaten/briefpapier-pdf-worker.ts", import.meta.url));
 
 /**
  * Umgebung des gestarteten App-Prozesses. Betreiberzugänge gehören nur zum Reset und zur Migration, nicht hinein. Der
@@ -11,5 +12,12 @@ const PDF_WORKER = fileURLToPath(new URL("../src/server/modules/belege/pdf-worke
 export function serverEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   // Entfernte Schlüssel lädt Bun aus .env erneut; leere Werte behalten Vorrang vor der Datei.
   // https://bun.com/docs/runtime/environment-variables
-  return { ...environment, MIGRATION_DATABASE_URL: "", E2E_DATABASE_URL: "", E2E_APP_DATABASE_URL: "", PDF_WORKER_PATH: PDF_WORKER };
+  return {
+    ...environment,
+    MIGRATION_DATABASE_URL: "",
+    E2E_DATABASE_URL: "",
+    E2E_APP_DATABASE_URL: "",
+    PDF_WORKER_PATH: PDF_WORKER,
+    BRIEFPAPIER_PDF_WORKER_PATH: BRIEFPAPIER_PDF_WORKER,
+  };
 }

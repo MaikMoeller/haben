@@ -1,12 +1,14 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorMessage } from "../lib/format.ts";
+import { uploadInvoiceAttachments } from "../server/functions/invoice-attachments.ts";
 import { getMailDraft, sendDocumentMail } from "../server/functions/invoice-mail.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { Field } from "./Field.tsx";
 import { Select } from "./Select.tsx";
+import { ZusatzAnhaenge, uploadPendingAttachments } from "./SendMailAttachments.tsx";
 
 type Draft = Awaited<ReturnType<typeof getMailDraft>>;
 
@@ -15,70 +17,131 @@ function extraAttachmentsOf(draft: Draft): { id: string; filename: string }[] {
   return "extraAttachments" in draft ? (draft.extraAttachments as { id: string; filename: string }[]) : [];
 }
 
-/**
- * Formular zum Versand einer Rechnung, Mahnung oder eines Angebots per E-Mail. Empfänger, Betreff und Text kommen aus der
- * Vorlage und lassen sich vor dem Senden ändern. Gibt es mehrere Vorlagen für Art und Sprache (#2501), wählt man darunter.
- */
-export function SendMailForm({ kind, id, onDone }: { kind: "rechnung" | "mahnung" | "angebot"; id: string; onDone: (message: string) => void }) {
+/** Hält Entwurf, Felder und lokal ausgewählte Anhänge des Versandformulars zusammen */
+function useMailFormState(kind: "rechnung" | "mahnung" | "angebot", id: string) {
+  const router = useRouter();
   const load = useServerFn(getMailDraft);
-  const send = useServerFn(sendDocumentMail);
+  const upload = useServerFn(uploadInvoiceAttachments);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [to, setTo] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [copyToMe, setCopyToMe] = useState(true);
-  /** Kopie an den Ansprechpartner am Beleg, nicht vorausgewählt (#912) */
   const [ansprechpartnerCopy, setAnsprechpartnerCopy] = useState(false);
-  /** Ausgewählte Zusatzanhänge; vorbelegt sind alle */
   const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadedKey = useRef<string | null>(null);
 
   useEffect(() => {
+    const key = `${kind}:${id}`;
+    if (loadedKey.current === key) return;
     let active = true;
     load({ data: { kind, id } })
       .then((d) => {
         if (!active) return;
+        loadedKey.current = key;
         setDraft(d);
         setTo(d.to);
         setSubject(d.subject);
         setBody(d.body);
         setAttachmentIds(extraAttachmentsOf(d).map((a) => a.id));
       })
-      .catch((e: unknown) => active && setError(errorMessage(e)));
+      .catch((e: unknown) => active && setLoadError(errorMessage(e)));
     return () => {
       active = false;
     };
   }, [load, kind, id]);
+
+  async function prepareAttachmentIds(): Promise<{ ids: string[]; uploaded: boolean; error: string | null }> {
+    if (kind !== "rechnung" || pendingFiles.length === 0) return { ids: attachmentIds, uploaded: false, error: null };
+    const { uploadedIds, addedRows, failedFiles, errors } = await uploadPendingAttachments(upload, id, pendingFiles);
+    const nextIds = addedRows.length > 0 ? [...new Set([...attachmentIds, ...uploadedIds])] : attachmentIds;
+    if (addedRows.length > 0) {
+      setDraft((prev) => {
+        if (!prev || !("extraAttachments" in prev)) return prev;
+        const existing = extraAttachmentsOf(prev);
+        const seen = new Set(existing.map((a) => a.id));
+        return { ...prev, extraAttachments: [...existing, ...addedRows.filter((a) => !seen.has(a.id))] } as Draft;
+      });
+      setAttachmentIds(nextIds);
+    }
+    setPendingFiles(failedFiles);
+    return { ids: nextIds, uploaded: addedRows.length > 0, error: errors.length > 0 ? errors.join(" ") : null };
+  }
+
+  return {
+    router,
+    draft,
+    loadError,
+    to,
+    setTo,
+    subject,
+    setSubject,
+    body,
+    setBody,
+    copyToMe,
+    setCopyToMe,
+    ansprechpartnerCopy,
+    setAnsprechpartnerCopy,
+    attachmentIds,
+    setAttachmentIds,
+    pendingFiles,
+    setPendingFiles,
+    prepareAttachmentIds,
+  };
+}
+
+/**
+ * Formular zum Versand einer Rechnung, Mahnung oder eines Angebots per E-Mail. Empfänger, Betreff und Text kommen aus der
+ * Vorlage und lassen sich vor dem Senden ändern. Gibt es mehrere Vorlagen für Art und Sprache (#2501), wählt man darunter.
+ */
+export function SendMailForm({ kind, id, onDone }: { kind: "rechnung" | "mahnung" | "angebot"; id: string; onDone: (message: string) => void }) {
+  const send = useServerFn(sendDocumentMail);
+  const state = useMailFormState(kind, id);
+  const [busy, setBusy] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const error = submitError ?? state.loadError;
 
   const {
     form,
     error: fehler,
     check,
   } = useSubmitCheck({
-    to: to.trim() === "" ? "Trag die E-Mail-Adresse ein." : null,
-    subject: subject.trim() === "" ? "Trag einen Betreff ein." : null,
-    body: body.trim() === "" ? "Trag den Text der E-Mail ein." : null,
+    to: state.to.trim() === "" ? "Trag die E-Mail-Adresse ein." : null,
+    subject: state.subject.trim() === "" ? "Trag einen Betreff ein." : null,
+    body: state.body.trim() === "" ? "Trag den Text der E-Mail ein." : null,
   });
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!check()) return;
     setBusy(true);
-    setError(null);
+    setSubmitError(null);
     try {
-      const mail = { to, subject, body, copyToMe, ansprechpartnerCopy };
-      const result = await send({ data: kind === "mahnung" ? { kind, id, mail } : { kind, id, mail: { ...mail, attachmentIds } } });
-      if (result.ok) onDone(`An ${to} gesendet.`);
-      else setError(`Nicht gesendet: ${result.error}`);
+      const prepared = await state.prepareAttachmentIds();
+      if (prepared.error) {
+        if (prepared.uploaded) void state.router.invalidate();
+        setSubmitError(prepared.error);
+        return;
+      }
+      const mail = { to: state.to, subject: state.subject, body: state.body, copyToMe: state.copyToMe, ansprechpartnerCopy: state.ansprechpartnerCopy };
+      const result = await send({ data: kind === "mahnung" ? { kind, id, mail } : { kind, id, mail: { ...mail, attachmentIds: prepared.ids } } });
+      if (result.ok) {
+        onDone(`An ${state.to} gesendet.`);
+        return;
+      }
+      if (prepared.uploaded) void state.router.invalidate();
+      setSubmitError(`Nicht gesendet: ${result.error}`);
     } catch (e) {
-      setError(errorMessage(e));
+      setSubmitError(errorMessage(e));
     } finally {
       setBusy(false);
     }
   }
 
-  if (!draft) {
+  if (!state.draft) {
     return error ? (
       <div className="banner banner-danger" role="alert">
         {error}
@@ -89,7 +152,7 @@ export function SendMailForm({ kind, id, onDone }: { kind: "rechnung" | "mahnung
       </p>
     );
   }
-  if (!draft.configured) {
+  if (!state.draft.configured) {
     return (
       <p className="small" style={{ margin: 0 }}>
         Für den Versand fehlt noch der E-Mail-Zugang:{" "}
@@ -110,30 +173,45 @@ export function SendMailForm({ kind, id, onDone }: { kind: "rechnung" | "mahnung
       noValidate
       aria-label={`${{ rechnung: "Rechnung", mahnung: "Mahnung", angebot: "Angebot" }[kind]} per E-Mail senden`}
     >
-      <EmpfaengerFeld to={to} onTo={setTo} quelle={draft.empfaengerQuelle} vorbelegt={Boolean(draft.to)} error={fehler("to")} />
-      <TemplateChoice choices={draft.templates} subject={subject} body={body} setSubject={setSubject} setBody={setBody} />
+      <EmpfaengerFeld to={state.to} onTo={state.setTo} quelle={state.draft.empfaengerQuelle} vorbelegt={Boolean(state.draft.to)} error={fehler("to")} />
+      <TemplateChoice choices={state.draft.templates} subject={state.subject} body={state.body} setSubject={state.setSubject} setBody={state.setBody} />
       <Field label="Betreff" error={fehler("subject")}>
-        {(control) => <input {...control} value={subject} onChange={(e) => setSubject(e.target.value)} required />}
+        {(control) => <input {...control} value={state.subject} onChange={(e) => state.setSubject(e.target.value)} required />}
       </Field>
       <Field label="Text" error={fehler("body")}>
-        {(control) => <textarea {...control} value={body} onChange={(e) => setBody(e.target.value)} rows={8} required />}
+        {(control) => <textarea {...control} value={state.body} onChange={(e) => state.setBody(e.target.value)} rows={8} required />}
       </Field>
-      {draft.signature && (
+      {state.draft.signature && (
         <div className="small muted" style={{ overflowWrap: "anywhere" }}>
           <p style={{ margin: 0 }}>Darunter hängt Haben die Pflichtangaben der Gesellschaft an (§ 35a GmbHG):</p>
-          <p style={{ margin: "4px 0 0", whiteSpace: "pre-line" }}>{draft.signature}</p>
+          <p style={{ margin: "4px 0 0", whiteSpace: "pre-line" }}>{state.draft.signature}</p>
         </div>
       )}
       <p className="small muted" style={{ margin: 0, overflowWrap: "anywhere" }}>
-        Anhang: {draft.attachments.join(", ")}
+        Anhang: {state.draft.attachments.join(", ")}
       </p>
-      <ZusatzAnhaenge anhaenge={extraAttachmentsOf(draft)} gewaehlt={attachmentIds} onGewaehlt={setAttachmentIds} />
+      <ZusatzAnhaenge
+        anhaenge={extraAttachmentsOf(state.draft)}
+        gewaehlt={state.attachmentIds}
+        onGewaehlt={state.setAttachmentIds}
+        canAdd={kind === "rechnung"}
+        pendingFiles={state.pendingFiles}
+        onAddFiles={(files) =>
+          state.setPendingFiles((prev) => {
+            const seen = new Set(prev.map((f) => `${f.name}:${f.size}:${f.lastModified}`));
+            const fresh = files.filter((f) => !seen.has(`${f.name}:${f.size}:${f.lastModified}`));
+            return [...prev, ...fresh];
+          })
+        }
+        onRemovePending={(index) => state.setPendingFiles((prev) => prev.filter((_, i) => i !== index))}
+        busy={busy}
+      />
       <KopieWahl
-        ansprechpartnerEmail={kind !== "angebot" && "ansprechpartnerEmail" in draft ? draft.ansprechpartnerEmail : ""}
-        ansprechpartnerCopy={ansprechpartnerCopy}
-        onAnsprechpartnerCopy={setAnsprechpartnerCopy}
-        copyToMe={copyToMe}
-        onCopyToMe={setCopyToMe}
+        ansprechpartnerEmail={kind !== "angebot" && "ansprechpartnerEmail" in state.draft ? state.draft.ansprechpartnerEmail : ""}
+        ansprechpartnerCopy={state.ansprechpartnerCopy}
+        onAnsprechpartnerCopy={state.setAnsprechpartnerCopy}
+        copyToMe={state.copyToMe}
+        onCopyToMe={state.setCopyToMe}
       />
       {error && (
         <div className="banner banner-danger" role="alert" style={{ overflowWrap: "anywhere" }}>
@@ -213,36 +291,6 @@ function EmpfaengerFeld({
         </p>
       )}
     </>
-  );
-}
-
-/** Zusätzliche Anhänge des Belegs zur Auswahl (#272, #415); vorbelegt sind alle */
-function ZusatzAnhaenge({
-  anhaenge,
-  gewaehlt,
-  onGewaehlt,
-}: {
-  anhaenge: { id: string; filename: string }[];
-  gewaehlt: string[];
-  onGewaehlt: (ids: string[]) => void;
-}) {
-  if (anhaenge.length === 0) return null;
-  return (
-    <fieldset className="stack" style={{ gap: 8, border: 0, margin: 0, padding: 0 }}>
-      <legend className="small" style={{ padding: 0, marginBottom: 4 }}>
-        Zusätzliche Anhänge mitsenden
-      </legend>
-      {anhaenge.map((a) => (
-        <label key={a.id} className="checkbox" style={{ overflowWrap: "anywhere" }}>
-          <input
-            type="checkbox"
-            checked={gewaehlt.includes(a.id)}
-            onChange={(e) => onGewaehlt(e.target.checked ? [...gewaehlt, a.id] : gewaehlt.filter((x) => x !== a.id))}
-          />
-          {a.filename}
-        </label>
-      ))}
-    </fieldset>
   );
 }
 

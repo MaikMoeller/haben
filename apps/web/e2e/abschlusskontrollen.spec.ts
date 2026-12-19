@@ -9,7 +9,7 @@ import { gehe } from "./warten.ts";
 
 const axe = async (page: Page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;
 
-// Lohn im laufenden Monat wie in gmbh.spec.ts: Jahreswerte gibt es nur ab dem laufenden Jahr
+// Lohn im laufenden Monat wie in gmbh-lohn.spec.ts: Jahreswerte gibt es nur ab dem laufenden Jahr
 const [jahr, monat] = currentDay().split("-").map(Number) as [number, number];
 const mm = String(monat).padStart(2, "0");
 const monatsname = `${MONTHS[monat - 1]} ${jahr}`;

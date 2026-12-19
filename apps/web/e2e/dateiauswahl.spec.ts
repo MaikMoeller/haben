@@ -7,7 +7,7 @@ import { bilder, gehe } from "./warten.ts";
  * Die Felder für Zertifikat und privaten Schlüssel liegen in `Field`, und `Field` umschließt seine Felder
  * bewusst nicht mit einem `<label>` (apps/web/src/components/Field.tsx). Der Klick auf „Datei wählen“
  * muss deshalb aus `FilePicker` selbst kommen — vorher blieb der Knopf dort ohne Wirkung, weil ihn erst
- * ein umschließendes `<label>` zum Auslöser machte. Mit den Daten und der Sitzung aus app.spec.ts
+ * ein umschließendes `<label>` zum Auslöser machte. Mit den Daten und der Sitzung aus dem Grundbestand
  * (Projekt „mit-daten“).
  */
 
@@ -17,16 +17,6 @@ test.use({ storageState: SESSION });
 async function oeffnen(page: Page, path: string) {
   await gehe(page, path);
 }
-
-test("Datei wählen öffnet den Dateidialog auch ohne umschließendes label", async ({ page }) => {
-  await oeffnen(page, "/einstellungen?bereich=email");
-  await page.getByLabel("Versandweg").selectOption("graph");
-
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByText("Datei wählen", { exact: true }).first().click()]);
-  await chooser.setFiles({ name: "zertifikat.pem", mimeType: "application/x-pem-file", buffer: Buffer.from("-----BEGIN CERTIFICATE-----\n") });
-
-  await expect(page.getByText("zertifikat.pem")).toBeVisible();
-});
 
 test("Datei wählen in einem umschließenden label öffnet genau einen Dialog", async ({ page }) => {
   await oeffnen(page, "/csv-import?art=kontakte");
@@ -60,7 +50,7 @@ test("Nach dem Klick auf Datei wählen liegt der Fokus auf dem Eingabefeld, Tab 
 });
 
 // Die übrigen Dateiauswahlen: sichtbare Felder über FilePicker in Field, Upload-Aktionen über UploadButton
-// (DESIGN.md, „Datei-Felder“). Vermerke zu SV-Meldungen und Voranmeldung prüfen gmbh.spec.ts und belege-steuern-erklaerungen.spec.ts
+// (DESIGN.md, „Datei-Felder“). Vermerke zu SV-Meldungen und Voranmeldung prüfen gmbh-lohn.spec.ts und belege-steuern-erklaerungen.spec.ts
 // in ihrem Ablauf, dort gibt es die Daten dafür.
 
 test("CSV-Datei des BMF: FilePicker im Feld, Klick und Tastatur öffnen je genau einen Dialog", async ({ page }) => {
@@ -68,12 +58,14 @@ test("CSV-Datei des BMF: FilePicker im Feld, Klick und Tastatur öffnen je genau
   await filePickerPruefen(page, page.locator(".field", { has: page.getByText("Datei", { exact: true }) }), "Umrechnungskurse");
 });
 
-test("Graph-Versand: Der Hinweis im Feld beschreibt das Eingabefeld des FilePicker", async ({ page }) => {
+test("Graph-Versand: Datei wählen öffnet den Dialog ohne umschließendes label, der Hinweis beschreibt das Eingabefeld", async ({ page }) => {
   await oeffnen(page, "/einstellungen?bereich=email");
   await page.getByLabel("Versandweg").selectOption("graph");
   const feld = page.locator(".field", { has: page.getByText("Privater Schlüssel (PEM)", { exact: true }) });
   await expect(feld.locator("input[type=file]")).toHaveAccessibleDescription("Ohne Passwort. Bleibt verschlüsselt auf dem Server.");
-  await filePickerPruefen(page, feld, "Privater Schlüssel");
+  const chooser = await filePickerPruefen(page, feld, "Privater Schlüssel");
+  await chooser.setFiles({ name: "schluessel.pem", mimeType: "application/x-pem-file", buffer: Buffer.from("-----BEGIN PRIVATE KEY-----\n") });
+  await expect(feld.getByText("schluessel.pem")).toBeVisible();
 });
 
 test("Upload-Knöpfe: Klick und Tastatur öffnen an jeder Stelle genau einen Dialog", async ({ page }) => {
@@ -90,7 +82,7 @@ test("Upload-Knöpfe: Klick und Tastatur öffnen an jeder Stelle genau einen Dia
   await uploadButtonPruefen(page, page.getByRole("button", { name: /^(Logo hochladen|Anderes Logo wählen)$/ }), "Logo");
   await uploadButtonPruefen(page, page.getByRole("button", { name: /^(Briefpapier hochladen|Anderes Briefpapier wählen)$/ }), "Briefpapier");
 
-  // Das Mandat mit PDF legt app.spec.ts an
+  // Das Mandat mit PDF legt der Grundbestand an
   await oeffnen(page, "/kontakte");
   await page
     .getByRole("region", { name: "Kontaktliste" })

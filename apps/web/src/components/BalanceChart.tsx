@@ -20,6 +20,7 @@ const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
 export function monthTicks(from: string, to: string): { iso: string; label: string }[] {
   const start = new Date(`${from}T00:00:00Z`);
   const end = new Date(`${to}T00:00:00Z`);
+  // Kein Buchungsjahr: Monatsachse des Diagramms
   const month = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + (start.getUTCDate() === 1 ? 0 : 1), 1));
   const ticks: { iso: string; label: string }[] = [];
 

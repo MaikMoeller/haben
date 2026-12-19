@@ -149,6 +149,7 @@ describe.skipIf(!testDatabaseUrl)("Standard-Textbaustein je Belegart (Postgres, 
     );
     const texte = async () => (await dunning.dunningDraft(rechnung.id, "2026-11-20"))!.texts;
     expect(await texte()).toEqual(DUNNING_TEXTS);
+    for (const { intro } of Object.values(await texte())) expect(intro).toMatch(/^Sehr geehrte Damen und Herren,\n\p{Ll}/u);
     await baustein("kopf", "Unsere Rechnung ist noch offen.", "mahnstufe_1");
     await baustein("fuss", "Bei Rückfragen rufen Sie mich gern an.", "mahnstufe_3");
     expect(await texte()).toEqual({
@@ -170,11 +171,15 @@ describe.skipIf(!testDatabaseUrl)("Standard-Textbaustein je Belegart (Postgres, 
   it("ein Standard „Mahnung“ aus einer älteren Exportdatei gilt für jede Stufe, wie nach der Migration (#1678)", async () => {
     const LANG = `${"a".repeat(178)}😀${"b".repeat(20)}`;
     await withActor(actor, (tx) =>
-      stammdaten.textbausteineUebernehmen(tx, [
-        { name: "Offen", kind: "kopf", text: "Unsere Rechnung ist noch offen.", contactId: null, standardFuer: "mahnung", archivedAt: null },
-        { name: "Alt", kind: "fuss", text: "Archiviert", contactId: null, standardFuer: "mahnung", archivedAt: "2026-11-01T00:00:00.000Z" },
-        { name: LANG, kind: "fuss", text: "Bei Rückfragen rufen Sie mich gern an.", contactId: null, standardFuer: "mahnung", archivedAt: null },
-      ]),
+      stammdaten.textbausteineUebernehmen(
+        tx,
+        [
+          { name: "Offen", kind: "kopf", text: "Unsere Rechnung ist noch offen.", contactId: null, standardFuer: "mahnung", archivedAt: null },
+          { name: "Alt", kind: "fuss", text: "Archiviert", contactId: null, standardFuer: "mahnung", archivedAt: "2026-11-01T00:00:00.000Z" },
+          { name: LANG, kind: "fuss", text: "Bei Rückfragen rufen Sie mich gern an.", contactId: null, standardFuer: "mahnung", archivedAt: null },
+        ],
+        2,
+      ),
     );
     // Der lange Name wird gekürzt, ohne das Emoji zu teilen, und bleibt bei 200 UTF-16-Einheiten wie im Formular
     expect((await sql`select name from text_blocks where kind = 'fuss' and standard_fuer is not null order by standard_fuer`).map((r) => r.name)).toEqual([

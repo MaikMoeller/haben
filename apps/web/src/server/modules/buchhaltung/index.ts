@@ -5,6 +5,7 @@
  * Öffentliche Schnittstelle des Moduls: Andere Module, Server Functions und Routen importieren nur von hier
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
  */
+export { datevKostenstellenProblem, datevZeilen } from "./datev-kostenstellen.ts";
 export { reverseLinesIn } from "./gegenbuchung.ts";
 export {
   assetInputSchema,
@@ -17,6 +18,7 @@ export {
   updateAsset,
 } from "./assets.ts";
 export {
+  afaBuchenStand,
   depreciationForEuer,
   iabAnlagenGewinn,
   iabAnlagenUeberleitungen,
@@ -53,12 +55,14 @@ export {
   kontenblatt,
   ledgerPeriodSchema,
   ledgerRange,
+  ledgerRangeDerFirma,
   ledgerRangeVonBis,
   ledgerVonBisSchema,
   openBooks,
   post,
   saldenliste,
   uebernahmen,
+  type LedgerRange,
 } from "./ledger.ts";
 export {
   activeOpenings,

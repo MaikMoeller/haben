@@ -1,9 +1,18 @@
-import { outgoingTaxIssues, section4Note, TAX_TREATMENTS, vatTerritory, VORSTEUER_BEFREIUNGEN, type OutgoingTaxDetails, type TaxTreatment } from "@haben/core";
+import {
+  kleinunternehmerRegelnGelten,
+  outgoingTaxIssues,
+  section4Note,
+  TAX_TREATMENTS,
+  VORSTEUER_BEFREIUNGEN,
+  type OutgoingTaxDetails,
+  type TaxTreatment,
+} from "@haben/core";
+import { land } from "../lib/land.ts";
 import { useId } from "react";
 import { Select, type SelectGroup } from "./Select.tsx";
 import { Field } from "./Field.tsx";
+import { ForeignTaxFields } from "./ForeignTaxFields.tsx";
 import { treatmentHint } from "./treatment-hint.ts";
-import { VatTerritoryHint } from "./VatTerritoryHint.tsx";
 import { ExemptionFields, VorsteuerBefreiungField } from "./BefreiungFelder.tsx";
 
 export { befreiungsOptionen } from "./BefreiungFelder.tsx";
@@ -55,17 +64,18 @@ const TREATMENT_GROUPS: { title: string; treatments: [TaxTreatment, string][] }[
 
 /**
  * Passt die Behandlung zur Kleinunternehmerregelung aus den Firmeneinstellungen? Nach dem Wechsel zur Regelbesteuerung
- * bleibt § 19 für eine Leistung aus der Kleinunternehmerzeit offen (`amLeistungstag`, Abschn. 19.7 Abs. 1 UStAE, #2014).
+ * bleibt § 19 für eine Leistung aus der Kleinunternehmerzeit offen (`amLeistungstag`, Abschn. 19.7 Abs. 1 UStAE, #2014);
+ * nach dem Wechsel zum Kleinunternehmer gelten für eine Leistung aus einem Jahr davor die Regeln ohne § 19 (Abs. 5, #2938).
  */
 const allowed = (value: TaxTreatment, kleinunternehmer: boolean, amLeistungstag?: boolean) =>
-  kleinunternehmer ? KU_TREATMENTS.includes(value) : value !== "kleinunternehmer" || amLeistungstag === true;
+  kleinunternehmerRegelnGelten(kleinunternehmer, amLeistungstag) ? KU_TREATMENTS.includes(value) : value !== "kleinunternehmer" || amLeistungstag === true;
 
 /**
  * Warum die Behandlung nicht zur Kleinunternehmerregelung der Firma passt: derselbe Satz wie der Fehler beim Speichern
  * (outgoingTaxIssues), damit Grund in der Liste und Fehler unter dem Feld nicht auseinanderlaufen; passt sie, undefined
  */
 export function exclusionReason(value: TaxTreatment, kleinunternehmer: boolean, amLeistungstag?: boolean): string | undefined {
-  return allowed(value, kleinunternehmer, amLeistungstag) ? undefined : outgoingTaxIssues(value, null, kleinunternehmer, amLeistungstag)[0];
+  return allowed(value, kleinunternehmer, amLeistungstag) ? undefined : outgoingTaxIssues(value, null, kleinunternehmer, land.inland, amLeistungstag)[0];
 }
 
 /**
@@ -79,7 +89,7 @@ export function treatmentGroups(kleinunternehmer: boolean, amLeistungstag?: bool
       const reason = exclusionReason(value, kleinunternehmer, amLeistungstag);
       return { value, label: TAX_TREATMENTS[value].label, closedLabel: TAX_TREATMENTS[value].kurz, description, ...(reason ? { disabledReason: reason } : {}) };
     });
-    const rank = (value: string) => (kleinunternehmer && value === "kleinunternehmer" ? 0 : 1);
+    const rank = (value: string) => (kleinunternehmerRegelnGelten(kleinunternehmer, amLeistungstag) && value === "kleinunternehmer" ? 0 : 1);
     return { title, options: options.sort((a, b) => Number(Boolean(a.disabledReason)) - Number(Boolean(b.disabledReason)) || rank(a.value) - rank(b.value)) };
   });
 }
@@ -89,7 +99,7 @@ export interface TaxFieldsProps {
   details: OutgoingTaxDetails | null;
   exemptionReason: string;
   kleinunternehmer: boolean;
-  /** Firma heute regelbesteuert, Rechnung mit § 19: War sie am Leistungstag Kleinunternehmer? Sonst undefined (#2014) */
+  /** Rechnung mit Leistungstag nach einem Wechsel: Fällt die Leistung unter § 19 (#2014, #2938)? Sonst undefined */
   kleinunternehmerAmLeistungstag?: boolean | undefined;
   disabled?: boolean;
   error?: string;
@@ -123,12 +133,14 @@ export function OutgoingTaxFields(props: TaxFieldsProps) {
   } = props;
   const values = details ?? EMPTY_DETAILS;
   const foreign = treatment === "reverse_charge" || treatment === "drittland" || treatment === "eu_sonstige";
+  // Pflichtangaben wie beim Kleinunternehmer nur, wenn seine Regeln für die Leistung gelten (#2938), wie in outgoingTaxIssues
+  const kuRegelnGelten = kleinunternehmerRegelnGelten(kleinunternehmer, kleinunternehmerAmLeistungstag);
   // Passt die Behandlung nicht zur Firma (alter Entwurf), zeigt das schon das geschlossene Feld: als Fehler direkt darunter
   const fieldError = error ?? (disabled ? undefined : exclusionReason(treatment, kleinunternehmer, kleinunternehmerAmLeistungstag));
   const problemsId = useId();
   const problems = disabled
     ? []
-    : outgoingTaxIssues(treatment, details, kleinunternehmer, kleinunternehmerAmLeistungstag).filter((problem) => problem !== fieldError);
+    : outgoingTaxIssues(treatment, details, kleinunternehmer, land.inland, kleinunternehmerAmLeistungstag).filter((problem) => problem !== fieldError);
   const update = (patch: Partial<OutgoingTaxDetails>) => onDetailsChange({ ...values, ...patch });
   const detailsProps = { values, disabled, update };
 
@@ -160,9 +172,9 @@ export function OutgoingTaxFields(props: TaxFieldsProps) {
           />
         )}
       </Field>
-      {treatment === "steuerfrei" && <ExemptionFields {...detailsProps} kleinunternehmer={kleinunternehmer} onReasonChange={onReasonChange} />}
+      {treatment === "steuerfrei" && <ExemptionFields {...detailsProps} kleinunternehmer={kuRegelnGelten} onReasonChange={onReasonChange} />}
       {treatment === "steuerfrei_vorsteuer" && <VorsteuerBefreiungField {...detailsProps} exemptionReason={exemptionReason} onReasonChange={onReasonChange} />}
-      {foreign && <ForeignTaxFields {...detailsProps} treatment={treatment} kleinunternehmer={kleinunternehmer} />}
+      {foreign && <ForeignTaxFields {...detailsProps} treatment={treatment} kleinunternehmer={kuRegelnGelten} />}
       <TaxNoteField {...props} />
       <AssetDisposalField {...detailsProps} />
       {treatment === "steuerfrei" && <TurnoverFields {...detailsProps} />}
@@ -207,95 +219,6 @@ function TaxNoteField({ treatment, details, exemptionReason, disabled, reasonErr
         />
       )}
     </Field>
-  );
-}
-
-/** Tatsächlicher Leistungsort einer Auslandsleistung; auch die Übernahme einer Fremdrechnung fragt ihn so ab (#1392) */
-export function ForeignTaxFields({
-  values,
-  disabled,
-  update,
-  treatment,
-  kleinunternehmer,
-}: DetailsProps & Pick<TaxFieldsProps, "treatment" | "kleinunternehmer">) {
-  const required = kleinunternehmer || treatment === "eu_sonstige";
-  const hintId = useId();
-  const hasPostalCode = ["DE", "ES", "IT", "GR"].includes(values.foreignPlace?.country ?? "");
-  const territory = vatTerritory(values.foreignPlace?.country, values.foreignPlace?.postalCode);
-  const describedBy = hasPostalCode && territory ? hintId : undefined;
-  return (
-    <>
-      <Field
-        label="Land des tatsächlichen Leistungsorts"
-        describedBy={describedBy}
-        hint="Ländercode, z. B. AT oder CH. Der Leistungsort folgt der Leistung; die Kundenanschrift allein genügt nicht (§ 3a UStG)."
-      >
-        {(control) => (
-          <input
-            {...control}
-            value={values.foreignPlace?.country ?? ""}
-            onChange={(event) => update({ foreignPlace: { country: event.target.value.toUpperCase(), noForeignVat: false } })}
-            maxLength={2}
-            pattern="[A-Z]{2}"
-            placeholder={treatment === "drittland" ? "CH" : "AT"}
-            disabled={disabled}
-            required={required}
-          />
-        )}
-      </Field>
-      {hasPostalCode && (
-        <>
-          <Field
-            label="PLZ des tatsächlichen Leistungsorts (optional)"
-            describedBy={describedBy}
-            hint="Bei einem umsatzsteuerlichen Sondergebiet selbst eintragen. Die Kundenanschrift wird nicht übernommen; danach die ausländische Behandlung erneut bestätigen."
-          >
-            {(control) => (
-              <input
-                {...control}
-                value={values.foreignPlace?.postalCode ?? ""}
-                onChange={(event) => update({ foreignPlace: { country: values.foreignPlace!.country, postalCode: event.target.value, noForeignVat: false } })}
-                maxLength={20}
-                disabled={disabled}
-              />
-            )}
-          </Field>
-          <VatTerritoryHint id={hintId} country={values.foreignPlace?.country} postalCode={values.foreignPlace?.postalCode} />
-        </>
-      )}
-      <Field
-        label="Ausländische Umsatzsteuer"
-        hint="Leistungsort und ausländische Behandlung sind geprüft. Ausländische Steuersätze, OSS und das besondere EU-Kleinunternehmerverfahren sind nicht enthalten."
-      >
-        {(control) => (
-          <Select
-            {...control}
-            value={values.foreignPlace?.noForeignVat ? "bestaetigt" : ""}
-            options={[
-              { value: "", label: "Noch nicht bestätigt" },
-              {
-                value: "bestaetigt",
-                label: "Geprüft",
-                closedLabel: "Geprüft: keine ausländische Umsatzsteuer",
-                description: "Keine ausländische Umsatzsteuer auszuweisen.",
-              },
-            ]}
-            disabled={disabled}
-            required={required || (treatment === "drittland" && Boolean(territory))}
-            onChange={(value) =>
-              update({
-                foreignPlace: { ...values.foreignPlace, country: values.foreignPlace?.country ?? "", noForeignVat: value === "bestaetigt" },
-              })
-            }
-          />
-        )}
-      </Field>
-      {!values.foreignPlace && (
-        <p className="field-hint" style={{ margin: 0 }}>
-          Gesamtumsatz: Leistungsort ungeklärt.
-        </p>
-      )}
-    </>
   );
 }
 

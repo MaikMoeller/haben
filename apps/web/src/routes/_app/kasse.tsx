@@ -1,7 +1,9 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import {
   amountError,
   bareinnahmeText,
-  currentYear,
+  bwaZeitraumText,
+  cashBookTotals,
   CASH_BOOKINGS,
   cashBookingLabel,
   cashEntryLabel,
@@ -28,21 +30,23 @@ import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { GbrPartnerSelect } from "../../components/GbrPartnerSelect.tsx";
 import { Field } from "../../components/Field.tsx";
 import { Select } from "../../components/Select.tsx";
-import { JahrAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
-import { ERSTES_JAHR, LETZTES_JAHR, naheJahre } from "../../lib/jahre.ts";
+import { ZEITRAEUME } from "../../components/Ledger.tsx";
+import { JahrAuswahl, ZeitraumAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
+import { artZuCode, codeZuArt, naheJahre, zeitraumSchritt } from "../../lib/jahre.ts";
+import { kasseDateiAdresse, kasseWahl, kasseZeitraumFelder, type KasseWahl } from "../../lib/kasse-auswahl.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 export const Route = createFileRoute("/_app/kasse")({
   validateSearch: z.object({
-    jahr: z.optional(z.int().check(z.minimum(ERSTES_JAHR), z.maximum(LETZTES_JAHR))),
+    ...kasseZeitraumFelder,
     /** Von der Rechnung aus: diese Rechnung bar kassieren */
     rechnung: z.optional(z.string()),
   }),
-  loaderDeps: ({ search }) => ({ year: search.jahr ?? currentYear() }),
-  loader: ({ deps }) => getCashBook({ data: deps.year }),
-  head: () => ({ meta: [{ title: "Kasse · Haben" }] }),
+  loaderDeps: ({ search }) => ({ jahr: search.jahr, zeitraum: search.zeitraum }),
+  loader: ({ deps, context }) => getCashBook({ data: kasseWahl(deps, context.wirtschaftsjahrBeginn).zeitraum }),
+  head: () => ({ meta: [{ title: tabTitel("Kasse") }] }),
   component: CashPage,
 });
 
@@ -50,29 +54,49 @@ type Data = Awaited<ReturnType<typeof getCashBook>>;
 
 const KINDS = Object.keys(CASH_BOOKINGS) as CashBooking[];
 
+const ZEITRAUM_OPTIONEN = ZEITRAEUME.map(([value, label]) => ({ value, label }));
+
+/** Zeitraum und Jahr im Seitenkopf; die Pfeile blättern um den gewählten Zeitraum, auch über den Jahreswechsel */
+function ZeitraumImKopf({ jahr, art }: KasseWahl) {
+  const navigate = useNavigate();
+  const ziel = (schritt: 1 | -1) => {
+    const s = zeitraumSchritt({ jahr, code: artZuCode(art) }, schritt);
+    return s ? { label: s.label, link: { to: "/kasse" as const, search: { jahr: s.ziel.jahr, zeitraum: codeZuArt(s.ziel.code) } } } : null;
+  };
+  return (
+    <Zeitraumwahl label="Zeitraum wählen" zurueck={ziel(-1)} vor={ziel(1)}>
+      <ZeitraumAuswahl
+        label="Zeitraum"
+        wert={art}
+        optionen={ZEITRAUM_OPTIONEN}
+        onWahl={(zeitraum) => void navigate({ to: "/kasse", search: { jahr, zeitraum } })}
+      />
+      <JahrAuswahl jahr={jahr} jahre={naheJahre(jahr)} onWahl={(j) => void navigate({ to: "/kasse", search: { jahr: j, zeitraum: art } })} />
+    </Zeitraumwahl>
+  );
+}
+
 function CashPage() {
   const data = Route.useLoaderData();
-  const { year } = data;
+  const wahl = kasseWahl(Route.useSearch(), Route.useRouteContext().wirtschaftsjahrBeginn);
+  const zeitraum = bwaZeitraumText(data.zeitraum);
+  const summen = cashBookTotals(data.entries);
   const [notice, setNotice] = useState<Notice>(null);
-  const navigate = useNavigate();
 
   return (
     <>
       <div className="page-head">
         <div>
           <div className="eyebrow">{menueGruppe("/kasse")}</div>
-          <h1>Kassenbuch {year}</h1>
+          <h1>Kassenbuch {zeitraum}</h1>
         </div>
         <div className="actions">
-          <Zeitraumwahl
-            label="Jahr wählen"
-            zurueck={year > ERSTES_JAHR ? { label: `Vorjahr ${year - 1}`, link: { to: "/kasse", search: { jahr: year - 1 } } } : null}
-            vor={year < LETZTES_JAHR ? { label: `Folgejahr ${year + 1}`, link: { to: "/kasse", search: { jahr: year + 1 } } } : null}
-          >
-            <JahrAuswahl jahr={year} jahre={naheJahre(year)} onWahl={(jahr) => void navigate({ to: "/kasse", search: { jahr } })} />
-          </Zeitraumwahl>
-          <a className="btn" href={`/api/kasse/${year}`}>
-            CSV herunterladen
+          <ZeitraumImKopf {...wahl} />
+          <a className="btn" href={kasseDateiAdresse("csv", wahl)} download>
+            CSV
+          </a>
+          <a className="btn" href={kasseDateiAdresse("pdf", wahl)} download>
+            PDF
           </a>
         </div>
       </div>
@@ -89,17 +113,23 @@ function CashPage() {
         <div className="card">
           <div className="kpi-label">Bestand heute</div>
           <div className="kpi-value">{formatEuro(data.current)}</div>
+          <UngebuchteBelege {...data.unbookedDocuments} />
         </div>
         <div className="card">
-          <div className="kpi-label">Bestand {year}</div>
+          <div className="kpi-label">Bestand {zeitraum}</div>
           <div className="kpi-value" style={{ fontSize: 18 }}>
             {formatEuro(data.opening)} → {formatEuro(data.closing)}
           </div>
-          <div className="small muted">Anfang → Ende des Jahres</div>
+          <div className="small muted">Anfang → Ende des Zeitraums</div>
         </div>
         <div className="card">
-          <div className="kpi-label">Einträge {year}</div>
-          <div className="kpi-value">{data.entries.length}</div>
+          <div className="kpi-label">Einnahmen und Ausgaben {zeitraum}</div>
+          <div className="kpi-value" style={{ fontSize: 18 }}>
+            +{formatEuro(summen.income)} / −{formatEuro(summen.expense)}
+          </div>
+          <div className="small muted">
+            {data.entries.length} {data.entries.length === 1 ? "Eintrag" : "Einträge"}
+          </div>
         </div>
       </div>
 
@@ -108,6 +138,36 @@ function CashPage() {
         <NoticeBanner notice={notice} />
         <CashList data={data} onNotice={setNotice} />
       </div>
+    </>
+  );
+}
+
+/**
+ * Ein bar bezahlter Beleg steht erst nach dem Buchen im Kassenbuch; bis dahin ist der Bestand höher als das Geld in der
+ * Kasse. Belege, die auf den Kurs der Fremdwährung warten, stehen in der Liste unter „Gebucht“.
+ */
+function UngebuchteBelege({ open, waiting }: { open: number; waiting: number }) {
+  const belege = (anzahl: number) => (anzahl === 1 ? "1 bar bezahlten Beleg" : `${anzahl} bar bezahlte Belege`);
+  return (
+    <>
+      {open > 0 && (
+        <div className="small muted">
+          Ohne{" "}
+          <Link to="/belege" search={{ status: "pruefen" }}>
+            {belege(open)}
+          </Link>
+          , {open === 1 ? "der noch nicht gebucht ist" : "die noch nicht gebucht sind"}
+        </div>
+      )}
+      {waiting > 0 && (
+        <div className="small muted">
+          Ohne{" "}
+          <Link to="/belege" search={{ status: "gebucht" }}>
+            {belege(waiting)}
+          </Link>
+          , {waiting === 1 ? "der auf den Umrechnungskurs wartet" : "die auf den Umrechnungskurs warten"}
+        </div>
+      )}
     </>
   );
 }
@@ -127,8 +187,9 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
     { value: "einnahme", label: "Bareinnahme ohne Rechnung" },
   ];
   const [busy, setBusy] = useState(false);
-  const defaultDate = `${data.year}-12-31` < data.today ? `${data.year}-12-31` : data.today;
-  const [date, setDate] = useState(defaultDate);
+  // Vorbelegt mit dem letzten Tag des gezeigten Zeitraums, bis jemand selbst ein Datum wählt
+  const [eigenesDatum, setDate] = useState<string | null>(null);
+  const date = eigenesDatum ?? [data.zeitraum.bis, data.today].sort()[0]!;
   // Stand am Ende des Monats der Bareinnahme, wie ihn der Server prüft; nach dem Ende von § 19 gilt er für Monate davor weiter
   const kleinunternehmer = kleinunternehmerImMonat(data.kleinunternehmer, date || data.today);
   const steuer = bareinnahmeWahl(gewaehlt, kleinunternehmer);
@@ -180,7 +241,8 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
       await router.invalidate();
       form.reset();
       setRound((r) => r + 1);
-      onNotice({ tone: "ok", text });
+      const gezeigt = date >= data.zeitraum.von && date <= data.zeitraum.bis;
+      onNotice({ tone: "ok", text: gezeigt ? text : `${text} Das Datum liegt außerhalb des gezeigten Zeitraums.` });
     } catch (error) {
       onNotice({ tone: "danger", text: errorMessage(error) });
     } finally {
@@ -275,7 +337,7 @@ function CashList({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
       </ConfirmDialog>
       {data.entries.length === 0 ? (
         <p className="muted" style={{ margin: 0 }}>
-          Keine Einträge in {data.year}; Bareinnahmen und Barausgaben trägst du oben im Formular „Eintragen“ ein.
+          Keine Einträge im gewählten Zeitraum; Bareinnahmen und Barausgaben trägst du oben im Formular „Eintragen“ ein.
         </p>
       ) : (
         <div className="table">
@@ -298,6 +360,7 @@ function CashList({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
                   {e.partnerName && ` · ${e.partnerNumber} ${e.partnerName}`}
                   {e.invoiceNumber && ` ${e.invoiceNumber}`}
                   {e.taxTreatment && e.taxRate !== null && ` · ${bareinnahmeText({ behandlung: e.taxTreatment, steuersatz: e.taxRate })}`}
+                  {e.recordedOn !== e.date && ` · erfasst am ${formatDate(e.recordedOn)}`}
                   {e.reversed && " · storniert"}
                 </span>
               </div>

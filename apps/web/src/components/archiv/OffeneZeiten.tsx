@@ -8,7 +8,7 @@ import { importMocoTimesFn, previewMocoTimesFn } from "../../server/functions/mo
 import { NoticeBanner } from "../NoticeBanner.tsx";
 import { ScrollTable } from "../ScrollTable.tsx";
 
-/* Archiv › Umzug aus FastBill oder MOCO: offene Zeiten als Zeiteinträge (#1522). Erst die Vorschau, übernommen wird erst auf Knopfdruck. */
+/* Umzug (Einstellungen › Import) aus FastBill oder MOCO: offene Zeiten als Zeiteinträge (#1522). Erst die Vorschau, übernommen wird erst auf Knopfdruck. */
 
 type Plan = Awaited<ReturnType<typeof previewFastbillTimesFn>>;
 

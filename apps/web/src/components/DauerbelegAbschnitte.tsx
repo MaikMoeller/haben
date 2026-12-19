@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { PlaceholderGroup } from "../lib/placeholders.ts";
 import { Accordion, useAbschnitteHalten } from "./Accordion.tsx";
 import type { TeilProps } from "./DauerbelegTeile.tsx";
@@ -30,6 +31,7 @@ export function DauerbelegAbschnitte(
     /** Platzhalter für die Notiz (dauerbelegPlatzhalter) */
     platzhalter: readonly PlaceholderGroup[];
     abschnitt: (id: DauerbelegAbschnitt) => Aufklappen;
+    children?: ReactNode;
   },
 ) {
   const { v, set, platzhalter } = props;
@@ -61,6 +63,7 @@ export function DauerbelegAbschnitte(
           {(control) => <textarea {...control} name="note" value={v.note} onChange={(e) => set({ note: e.target.value })} maxLength={2000} rows={2} />}
         </PlaceholderField>
       </EinklappAbschnitt>
+      {props.children}
     </Accordion>
   );
 }

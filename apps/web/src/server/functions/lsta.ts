@@ -1,4 +1,4 @@
-import { lstaKey, lstaZeitraumAm } from "@haben/core";
+import { lstaKey, lstaZeitraumAm, kalenderjahr } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { elsterClient, elsterMode, loadActiveCertificate, starteAuftrag } from "../modules/elster/index.ts";
@@ -73,5 +73,5 @@ export const getLstaStart = createServerFn({ method: "GET" })
     const heute = today();
     const offen = (await lstaZeitraeume(heute)).find((z) => !z.angemeldet);
     if (offen) return offen.key;
-    return lstaKey(lstaZeitraumAm(heute, (await turnusDesJahres(Number(heute.slice(0, 4)))).turnus));
+    return lstaKey(lstaZeitraumAm(heute, (await turnusDesJahres(kalenderjahr(heute))).turnus));
   });

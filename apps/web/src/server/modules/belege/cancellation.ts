@@ -4,7 +4,7 @@ import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
-import { documentBankAllocations, lockCash, reverseAllocationIn, reverseDocumentCashEntry } from "../bank/index.ts";
+import { documentBankAllocations, lockAllocatedTransactions, lockCash, reverseAllocationIn, reverseDocumentCashEntry } from "../bank/index.ts";
 import { loadOwnAccountNumbers } from "../eigene-konten/index.ts";
 import { openBooks, periodReported, post } from "../buchhaltung/index.ts";
 import { belegZeilen } from "./belegbuchung.ts";
@@ -174,6 +174,8 @@ export async function cancelDocument(actor: string, id: string, input: Cancellat
   return withActor(actor, async (tx) => {
     const [peek] = await tx.select({ payment: schema.documents.payment }).from(schema.documents).where(eq(schema.documents.id, id));
     if (!peek) throw new DocumentError("Beleg nicht gefunden.");
+    // Erst die Umsätze, dann den Beleg, wie beim Zuordnen. Ob der bestätigte Umfang noch stimmt, prüft reverseConfirmedAllocations.
+    await lockAllocatedTransactions(tx, allocationIds);
     // Kasse vor der ersten Änderung sperren, wie beim Buchen des Belegs (siehe lockCash)
     if (peek.payment === "kasse") await lockCash(tx);
     const [doc] = await tx.select().from(schema.documents).where(eq(schema.documents.id, id)).for("update");

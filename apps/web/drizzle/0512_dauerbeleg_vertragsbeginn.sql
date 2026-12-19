@@ -1,0 +1,1 @@
+ALTER TABLE "recurring_documents" ALTER COLUMN "start_date" DROP NOT NULL;

@@ -22,7 +22,7 @@ import { keineExterneQuelle } from "./abruf-bindung.ts";
 import { connectedRanges, cutoverFor, otherRanges } from "./andere-importe.ts";
 import { type ImportResult, insertStatement, prepareStatement, statementResult } from "./statement-import.ts";
 import { BankError } from "./bank-error.ts";
-import { paypalVerdachtSpeichern } from "./paypal-dateiabgleich.ts";
+import { paypalDateiabgleich, paypalVerdachtSpeichern } from "./paypal-dateiabgleich.ts";
 import { recordDuplicateCandidates } from "./duplicate-scan.ts";
 import { type Linked, planRows } from "./import-batch-plan.ts";
 import { lockImportObservations, recordImportObservations } from "./import-observations.ts";
@@ -172,6 +172,8 @@ async function replayResult(tx: Tx, account: { id: string; name: string }, previ
     accountName: account.name,
     added: 0,
     skipped: (imported?.added ?? 0) + (imported?.skipped ?? 0),
+    periodFrom: imported?.periodFrom ?? null,
+    periodTo: imported?.periodTo ?? null,
     warnings: imported?.warnings ?? [],
     gap: null,
     quelle: null,
@@ -299,9 +301,11 @@ export async function storeBatch(tx: Tx, input: StoreBatchInput, accountId: stri
     account.id,
     () => cutoverFor(tx, account.id, windowFrom, input.fetchFrom, statement.format === "vivid" ? "vivid" : "enablebanking"),
     async () => {
-      // Beim ersten Vertragsabruf wird die Quellenbindung selbst auditiert. Mögliche alte Umsätze vorher sperren.
+      // Beim ersten Vertragsabruf wird die Quellenbindung selbst auditiert. Mögliche alte Umsätze vorher sperren; PayPal
+      // erkennt sie an der Kennung, auch an einem anderen Buchungstag.
       const days = [...new Set(statement.transactions.map((row) => row.bookingDate).filter((day) => parseDate(day) === day))];
-      if (fromEnableBanking) await lockImportObservations(tx, account.id, days);
+      const paypal = binding.provider === "paypal" ? [...(await paypalDateiabgleich(tx, account.id, statement.transactions, "abruf")).values()] : [];
+      await lockImportObservations(tx, account.id, days, { alsoLock: paypal.flat() });
     },
   );
   const validation = validateBatch(input.batch, { ...binding, ...(source.cutoverDate ? { cutoverDate: source.cutoverDate } : {}) });
@@ -346,12 +350,13 @@ export async function storeBatch(tx: Tx, input: StoreBatchInput, accountId: stri
     statement.periodFrom,
     fallback,
   );
-  const existingIds = [...observedIds, ...linked.flatMap((row) => (row.transactionId ? [row.transactionId] : []))];
+  const linkedIds = linked.flatMap((row) => (row.transactionId ? [row.transactionId] : []));
   const scanDays = fromEnableBanking ? [...new Set(insert.map((row) => row.bookingDate))] : [];
-  const observed =
-    fromEnableBanking || source.provider === "paypal"
-      ? await lockImportObservations(tx, account.id, scanDays, { ids: [...existingIds, ...paypalObserved], hashes: fromEnableBanking ? observedHashes : [] })
-      : [];
+  const observed = await lockImportObservations(tx, account.id, scanDays, {
+    ids: fromEnableBanking || source.provider === "paypal" ? [...observedIds, ...linkedIds, ...paypalObserved] : [],
+    hashes: fromEnableBanking ? observedHashes : [],
+    alsoLock: [...linkedIds, ...[...paypalMatches.values()].flat()],
+  });
   // Hinweise der Lieferung ins Importprotokoll (bank_imports.warnings), damit sie auch nach dem nächtlichen Abruf zu sehen sind
   const hints = [
     ...validation.hints,

@@ -9,7 +9,7 @@ import { gehe } from "./warten.ts";
 /**
  * Fester Seitenkopf (#356): Titel, Status und Hauptaktionen bleiben beim Scrollen stehen, in den Einstellungen am
  * Desktop auch die Bereiche. Was unter dem Kopf steht (Tabellenköpfe, Felder mit Fokus), verschwindet nicht dahinter.
- * Mit den Daten und der Sitzung aus app.spec.ts (Projekt „mit-daten“); geschrieben wird nichts.
+ * Mit den Daten und der Sitzung aus dem Grundbestand (Projekt „mit-daten“); geschrieben wird nichts.
  */
 
 test.use({ storageState: SESSION });
@@ -116,7 +116,7 @@ test("Einstellungen am Handy: der Link aus dem Mahnwesen öffnet die Firma", asy
   await expect(page.getByLabel("Basiszinssatz in %")).toBeVisible();
 });
 
-// Das Angebot prüft rechnungen-angebote.spec.ts: seit #381 legt app.spec.ts keine Angebote mehr an
+// Das Angebot prüft rechnungen-angebote.spec.ts: der Grundbestand hat keine Angebote
 test("Rechnung am Handy: Status bleibt neben dem Titel sichtbar", async ({ page }) => {
   const rechnung = await firstLink(page, "/rechnungen", /^\/rechnungen\/[0-9a-f-]{36}$/);
   expect(rechnung).not.toBeNull();
@@ -395,7 +395,7 @@ for (const [geraet, viewport] of [
     // „Beenden“ steht im ⋯ (im Kopf, am Handy in der Leiste unten); der Klick fragt nur nach, geschrieben wird nichts
     await kopfAktion(page, "Beenden");
     await expect(page.getByRole("dialog").getByRole("button", { name: "Beenden", exact: true })).toBeVisible();
-    await sichtbar(page.getByRole("dialog").getByText("Beenden ist endgültig"));
+    await sichtbar(page.getByRole("dialog").getByText("Beenden: Es entstehen keine Belege mehr"));
   });
 }
 
@@ -474,8 +474,8 @@ test("Bank: keine Konto- oder Importaktion im Kopf", async ({ page }) => {
   await expect(head.getByRole("button")).toHaveCount(0);
 });
 
-// Am Handy stehen die Aktionen des Rechnungsentwurfs in der Leiste (#396, #355 Variante E); dass die Aktionen im Kopf des
-// Mahnungseditors die Breite füllen, prüft app.spec.ts, weil es nur dort eine überfällige Rechnung gibt
+// Am Handy stehen die Aktionen des Rechnungsentwurfs in der Leiste (#396, #355 Variante E); die Leiste des
+// Mahnungseditors prüft app.spec.ts, weil es nur dort eine überfällige Rechnung gibt
 test("Aktionen am Handy füllen weiter die volle Breite des Kopfes", async ({ page }) => {
   await page.setViewportSize(HANDY);
   await gehe(page, "/rechnungen/neu");

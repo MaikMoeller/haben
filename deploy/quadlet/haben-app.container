@@ -20,6 +20,8 @@ NoNewPrivileges=true
 # ELSTER auf arm64: x86_64-Laufzeit aus deploy/eric-x86_64/einrichten.sh, Zeile einkommentieren, ERIC_WORKER_COMMAND in haben.env
 # Volume=/opt/haben-x86_64:/opt/haben-x86_64:ro
 # Belegdateien: gehören ins Backup; Aufbewahrung: Bücher und Aufzeichnungen 10 Jahre, Buchungsbelege 8 Jahre (§ 147 Abs. 3 AO)
+# Mit HABEN_BETREIBER_DIR=/etc/haben/betreiber in haben.env
+# Volume=%h/haben/betreiber:/etc/haben/betreiber:ro,Z
 Volume=haben-belege.volume:/var/lib/haben/belege
 # Protokolle von ERiC (eric.log), zur Fehlersuche bei der Übermittlung
 Volume=haben-eric-log.volume:/var/lib/haben/eric-log
@@ -32,6 +34,8 @@ Secret=haben-database-url,type=env,target=DATABASE_URL
 # Secret=haben-migration-database-url,type=env,target=MIGRATION_DATABASE_URL
 Secret=haben-auth-secret,type=env,target=BETTER_AUTH_SECRET
 Secret=haben-encryption-key,type=env,target=HABEN_ENCRYPTION_KEY
+# Optional: Belegdateien verschlüsselt ablegen; dasselbe Secret auch in haben-backup.container
+# Secret=haben-storage-key,type=env,target=STORAGE_ENCRYPTION_KEY
 # Optional: SSO-Modus (OIDC_ONLY=true); übrige OIDC-Werte und Gruppen stehen in haben.env
 # Secret=haben-oidc-client-secret,type=env,target=OIDC_CLIENT_SECRET
 # Optional: KI-Auslesung von Belegen

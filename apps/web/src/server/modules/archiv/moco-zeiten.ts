@@ -11,9 +11,6 @@ import { createTimes, sortTimes, type TimesPlan, timesPlan } from "./umzug-zeite
  */
 
 const SOURCE = "moco";
-/** Hält die Adresse kurz; MOCO liefert je Seite 100 */
-const PROJECTS_PER_REQUEST = 100;
-
 async function load() {
   const { activities, projects } = await withMocoRequest("Zeiten", async (client) => {
     const activityList = [];
@@ -21,8 +18,7 @@ async function load() {
     // Nur die Projekte der offenen Zeiten: Ein Konto hat oft Hunderte, jede Seite kostet eine Sekunde
     const ids = [...new Set(activityList.flatMap((a) => (a.project?.id == null ? [] : [String(a.project.id)])))];
     const projectList = new Map<string, MocoProject>();
-    for (let i = 0; i < ids.length; i += PROJECTS_PER_REQUEST)
-      for await (const p of client.projects(ids.slice(i, i + PROJECTS_PER_REQUEST))) projectList.set(String(p.id), p);
+    for await (const p of client.projects(ids)) projectList.set(String(p.id), p);
     return { activities: activityList, projects: projectList };
   });
   const open = activities.filter((a) => !isMocoActivityBilled(a));

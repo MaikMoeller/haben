@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /*
  * Zod-Schemas für die Antworten der MOCO-REST-API v1 (https://everii-group.github.io/mocoapp-api-docs/, Abschnitte
- * companies, contacts, invoices, invoice_payments, offers; Stand Dezember 2026).
+ * companies, contacts, invoices, invoice_payments, offers, projects, project_recurring_expenses; Stand Dezember 2026).
  *
  * Grundsätze wie bei Lexoffice, sevDesk und FastBill:
  * - Alle Objekte sind "loose": unbekannte Felder bleiben erhalten, keine Transforms, keine Defaults.
@@ -35,6 +35,8 @@ export const mocoCompanySchema = z.looseObject({
   /** ISO 3166-1 alpha-2 */
   country_code: str,
   vat_identifier: str,
+  /** Nur bei Kunden: Steuersatz in Prozent und ob Reverse Charge bzw. innergemeinschaftlich (Vorgabe für Rechnungen) */
+  customer_vat: z.looseObject({ tax: numeric, reverse_charge: flag, intra_eu: flag }).nullish(),
   /** Die eigene Firma im MOCO-Konto */
   intern: flag,
   active: flag,
@@ -137,7 +139,10 @@ export type MocoActivity = z.infer<typeof mocoActivitySchema>;
 
 export const mocoProjectSchema = z.looseObject({
   id,
+  /** Projektnummer, z. B. "P001" */
+  identifier: str,
   name: str,
+  customer: ref,
   currency: str,
   /** Festpreis: MOCO rechnet über das Budget ab, nicht nach Stunden */
   fixed_price: flag,
@@ -145,6 +150,29 @@ export const mocoProjectSchema = z.looseObject({
   active: flag,
 });
 export type MocoProject = z.infer<typeof mocoProjectSchema>;
+
+/** Wiederkehrende Zusatzleistung eines Projekts (GET /recurring_expenses); Preise netto in der Währung des Projekts */
+export const mocoRecurringExpenseSchema = z.looseObject({
+  id,
+  start_date: str,
+  /** leer: unbegrenzt */
+  finish_date: str,
+  recur_next_date: str,
+  /** weekly | biweekly | monthly | quarterly | biannual | annual */
+  period: str,
+  title: str,
+  /** HTML */
+  description: str,
+  quantity: numeric,
+  unit: str,
+  unit_price: numeric,
+  currency: str,
+  billable: flag,
+  /** none | forward | backward */
+  service_period_direction: str,
+  project: z.looseObject({ id: id.nullish(), name: str }).nullish(),
+});
+export type MocoRecurringExpense = z.infer<typeof mocoRecurringExpenseSchema>;
 
 export interface MocoFile {
   bytes: Uint8Array;

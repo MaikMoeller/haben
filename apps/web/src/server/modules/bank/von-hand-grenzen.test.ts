@@ -87,6 +87,12 @@ describe.skipIf(!testDatabaseUrl)("Umsätze von Hand, Grenzen (Postgres, #1867)"
     await expect(bank.umsatzEintragen(actor, eintrag({ bookingDate: "2026-04-01" }))).resolves.toBeDefined();
   });
 
+  it("nimmt auf einem stillgelegten Konto Einträge bis zum letzten Tag an, danach nicht (#2899)", async () => {
+    await bank.closeAccount(actor, { id: kontoId, closedOn: "2026-03-20" });
+    await expect(bank.umsatzEintragen(actor, eintrag({ bookingDate: "2026-03-21" }))).rejects.toThrow(/seit dem 20\.03\.2026 stillgelegt/);
+    await expect(bank.umsatzEintragen(actor, eintrag({ bookingDate: "2026-03-20" }))).resolves.toBeDefined();
+  });
+
   it("lehnt einen Eintrag auf einem ausgeschlossenen Konto ab", async () => {
     await bank.excludeAccount(actor, kontoId);
     await expect(bank.umsatzEintragen(actor, eintrag())).rejects.toThrow(/ausgeschlossen/);

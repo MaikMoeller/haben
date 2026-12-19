@@ -3,10 +3,38 @@ import type { Env } from "../../env.ts";
 /** Modell für Anthropic; unverändert gegenüber der Auslesung vor den Anbietern */
 export const ANTHROPIC_MODEL = "claude-opus-5-5";
 
+/**
+ * Anbieter, deren Zugang in den Einstellungen liegen kann. OpenAI, OpenRouter und Ollama sprechen alle die
+ * OpenAI-kompatible Schnittstelle; unterschieden werden sie nur durch Adresse und Vorgaben.
+ */
+export const STORED_PROVIDERS = ["anthropic", "openai", "openrouter", "ollama", "openai-compatible"] as const;
+export type StoredProvider = (typeof STORED_PROVIDERS)[number];
+
+/** Zugang aus Einstellungen › KI-Assistenten und API; der Schlüssel kommt entschlüsselt an, nie aus der Oberfläche zurück */
+export interface StoredExtractionConfig {
+  provider: StoredProvider;
+  model: string | null;
+  /** Basisadresse; leer heißt die Vorgabe des Anbieters */
+  endpoint: string | null;
+  /** Ollama und ein eigener Dienst dürfen ohne Schlüssel auskommen */
+  apiKey: string | null;
+}
+
+/** Feste Adressen je Anbieter; leer heißt, der Anbieter braucht eine eigene (Ollama, eigener Dienst) */
+const STORED_PROVIDER_ENDPOINTS: Record<StoredProvider, string | null> = {
+  anthropic: null,
+  openai: "https://api.openai.com/v1",
+  openrouter: "https://openrouter.ai/api/v1",
+  ollama: null,
+  "openai-compatible": null,
+};
+
 export type ExtractionConfig =
   | { provider: "anthropic"; model: string; apiKey: string }
   | {
       provider: "openai-compatible";
+      /** Welcher Anbieter hinter der OpenAI-kompatiblen Schnittstelle steht; nur bei Zugängen aus den Einstellungen */
+      kind?: StoredProvider;
       model: string;
       /** Vollständige Adresse von /chat/completions */
       endpoint: string;
@@ -38,7 +66,7 @@ type ExtractionEnv = Pick<
 >;
 
 /**
- * Der Anthropic-Schlüssel aus den Einstellungen gilt nur, wenn die Umgebung keinen Anbieter vorgibt. Wer per Umgebung
+ * Der Zugang aus den Einstellungen gilt nur, wenn die Umgebung keinen Anbieter vorgibt. Wer per Umgebung
  * einen eigenen Dienst einrichtet, verlässt sich darauf, dass kein Beleg in die Cloud geht, auch wenn in der Datenbank
  * noch ein Schlüssel liegt.
  */
@@ -48,11 +76,13 @@ export function storedKeyApplies(env: ExtractionEnv): boolean {
 
 /**
  * Genau ein Anbieter oder keiner. Ist ein selbst betriebener Dienst eingerichtet, gilt nur er, auch wenn zusätzlich
- * ANTHROPIC_API_KEY gesetzt ist: Belege sollen dann den eigenen Server nie Richtung Cloud verlassen. `storedKey` ist der
- * Schlüssel aus den Einstellungen; er zählt nur nach storedKeyApplies.
+ * ANTHROPIC_API_KEY gesetzt ist: Belege sollen dann den eigenen Server nie Richtung Cloud verlassen. `stored` ist der
+ * Zugang aus den Einstellungen; er zählt nur nach storedKeyApplies. Ein einzelner String gilt als Anthropic-Schlüssel
+ * (Format der Zeilen aus #2324).
  */
-export function extractionConfig(env: ExtractionEnv, storedKey: string | null = null): ExtractionConfig | null {
-  if (storedKeyApplies(env)) return storedKey ? { provider: "anthropic", model: ANTHROPIC_MODEL, apiKey: storedKey } : null;
+export function extractionConfig(env: ExtractionEnv, stored: StoredExtractionConfig | string | null = null): ExtractionConfig | null {
+  if (storedKeyApplies(env))
+    return stored ? storedConfig(env, typeof stored === "string" ? { provider: "anthropic", model: null, endpoint: null, apiKey: stored } : stored) : null;
   const provider = env.EXTRACTION_PROVIDER ?? (env.EXTRACTION_BASE_URL ? "openai-compatible" : "anthropic");
   if (provider === "anthropic") {
     return env.ANTHROPIC_API_KEY ? { provider, model: ANTHROPIC_MODEL, apiKey: env.ANTHROPIC_API_KEY } : null;
@@ -68,6 +98,32 @@ export function extractionConfig(env: ExtractionEnv, storedKey: string | null = 
     maxPages: env.EXTRACTION_MAX_PAGES,
     input: env.EXTRACTION_INPUT,
     extraBody: extraBodyJson(env.EXTRACTION_EXTRA_BODY),
+  };
+}
+
+/** Zugang aus den Einstellungen in eine Konfiguration übersetzen; unvollständig heißt aus, nie ein anderer Anbieter */
+function storedConfig(env: ExtractionEnv, stored: StoredExtractionConfig): ExtractionConfig | null {
+  if (stored.provider === "anthropic") {
+    return stored.apiKey ? { provider: "anthropic", model: ANTHROPIC_MODEL, apiKey: stored.apiKey } : null;
+  }
+  // OpenAI und OpenRouter verlangen einen Schlüssel; ohne ihn ist der Zugang unvollständig und die Auslesung aus
+  if ((stored.provider === "openai" || stored.provider === "openrouter") && !stored.apiKey) return null;
+  const vorgabe = STORED_PROVIDER_ENDPOINTS[stored.provider];
+  // OpenAI und OpenRouter haben eine feste Adresse; nur Ollama und ein eigener Dienst nehmen eine eigene
+  const endpoint = stored.provider === "openai" || stored.provider === "openrouter" ? vorgabe : (stored.endpoint ?? vorgabe);
+  const model = stored.model?.trim();
+  if (!endpoint || !model) return null;
+  return {
+    provider: "openai-compatible",
+    kind: stored.provider,
+    model,
+    endpoint: chatCompletionsUrl(endpoint),
+    apiKey: stored.apiKey,
+    timeoutMs: env.EXTRACTION_TIMEOUT_SECONDS * 1000,
+    maxPages: env.EXTRACTION_MAX_PAGES,
+    input: env.EXTRACTION_INPUT,
+    // Zusatzfelder gelten nur für die Umgebung; ein Zugang aus den Einstellungen braucht sie nicht
+    extraBody: {},
   };
 }
 
@@ -100,9 +156,11 @@ export function publicEndpoint(endpoint: string): string {
 /** Was Einstellungen › KI-Assistenten und API über die Auslesung zeigt; nie den Schlüssel selbst */
 export interface ExtractionSettings {
   provider: ExtractionConfig["provider"] | null;
+  /** Bei einem Zugang aus den Einstellungen: welcher Anbieter dahintersteht (OpenAI, OpenRouter, Ollama …) */
+  providerKind?: StoredProvider;
   /** Woher die Auslesung kommt: Umgebungsvariablen oder der Schlüssel aus den Einstellungen */
   source: "umgebung" | "einstellungen" | null;
-  /** Der Anthropic-Schlüssel lässt sich in der Oberfläche eintragen, weil die Umgebung keinen Anbieter vorgibt */
+  /** Der Zugang lässt sich in der Oberfläche eintragen, weil die Umgebung keinen Anbieter vorgibt */
   keyEditable: boolean;
   model: string | null;
   endpoint: string | null;
@@ -121,6 +179,7 @@ export function extractionSettings(config: ExtractionConfig | null, keyEditable 
   }
   return {
     provider: config.provider,
+    ...(config.kind ? { providerKind: config.kind } : {}),
     ...herkunft,
     model: config.model,
     endpoint: publicEndpoint(config.endpoint),

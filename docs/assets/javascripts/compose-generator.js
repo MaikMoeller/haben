@@ -137,6 +137,8 @@ export const envBlocks = (cfg) => [
       ["MIGRATION_DATABASE_URL", "postgres://haben:${DB_PASSWORD}@db:5432/haben"],
       ["AUTH_SECRET", cfg.authSecret],
       ["ENCRYPTION_KEY", cfg.encryptionKey],
+      // Leer: Belegdateien unverschlüsselt (docs/installation-konfiguration.md, „Belegdateien verschlüsseln“)
+      ["STORAGE_ENCRYPTION_KEY", ""],
       ["RESTIC_PASSWORD", cfg.resticPassword],
     ],
   },
@@ -175,6 +177,7 @@ export const envBlocks = (cfg) => [
   {
     titel: "Betreiber für andere (Name und https://-Links; leer heißt nicht angezeigt)",
     variablen: [
+      ["HABEN_BETREIBER_DIR", ""],
       ["HABEN_BETREIBER_NAME", ""],
       ["HABEN_BETREIBER_SUPPORT_URL", ""],
       ["HABEN_BETREIBER_IMPRESSUM_URL", ""],

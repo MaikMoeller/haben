@@ -1,115 +1,47 @@
-import {
-  DEFAULT_INTEREST_MARKUP,
-  DUNNING_LEVELS,
-  MAHNUNG_PLATZHALTER,
-  mahnText,
-  dunningAmounts,
-  formatDecimal,
-  formatEuro,
-  formatHundredths,
-  dunningFeeError,
-  parseEuro,
-  type BasisPoints,
-  type CustomerType,
-  type DunningLevel,
-} from "@haben/core";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { tabTitel } from "../../../../lib/tab-titel.ts";
+import { DUNNING_LEVELS } from "@haben/core";
+import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
-import { formatDate } from "../../../../lib/format.ts";
+import { type FormEvent, useEffect, useState } from "react";
+import { ActionBar } from "../../../../components/ActionBar.tsx";
 import { DesignPanel, useDesignDraft } from "../../../../components/DesignPanel.tsx";
+import { ActionBarPreviewButton, PreviewButton, PreviewLayout, useDocumentPreview } from "../../../../components/DocumentPreview.tsx";
 import { DunningSheet } from "../../../../components/DunningSheet.tsx";
-import { PreviewButton, PreviewLayout, useDocumentPreview } from "../../../../components/DocumentPreview.tsx";
-import { DatumFeld } from "../../../../components/DatumFeld.tsx";
-import { FormattedTextarea } from "../../../../components/FormattedTextarea.tsx";
+import { type ActionMenuItem, MoreActionsMenu } from "../../../../components/MoreActionsMenu.tsx";
 import { NoticeBanner } from "../../../../components/NoticeBanner.tsx";
-import { useAction } from "../../../../lib/use-action.ts";
-import { useLoadedState } from "../../../../lib/use-loaded-state.ts";
 import { saveBase64File } from "../../../../lib/download.ts";
+import { useAction } from "../../../../lib/use-action.ts";
+import { useFokusNachSperre } from "../../../../lib/use-fokus-nach-sperre.ts";
+import { useLoadedState } from "../../../../lib/use-loaded-state.ts";
 import { createDunningFn, dunningDraftPdfFn, getDunningDraft } from "../../../../server/functions/dunning.ts";
-import { PlaceholderField } from "../../../../components/PlaceholderField.tsx";
-import { placeholderGroups } from "../../../../lib/placeholders.ts";
-import { Field } from "../../../../components/Field.tsx";
-import { useSubmitCheck } from "../../../../lib/use-submit-check.ts";
+import { ClaimCard, DunningDataCard } from "./-dunning-cards.tsx";
+import { CREATE_HINT, CREATE_HINT_ID, CreateDunningDialog } from "./-dunning-confirm.tsx";
+import { useDunningForm } from "./-dunning-form.ts";
 
 export const Route = createFileRoute("/_app/rechnungen/mahnwesen/$id")({
   loader: ({ params }) => getDunningDraft({ data: params.id }),
-  head: ({ loaderData }) => ({ meta: [{ title: `Mahnung zu ${loaderData?.invoice.number ?? ""} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Mahnung zu ${loaderData?.invoice.number ?? ""}`) }] }),
   component: NewDunningPage,
 });
 
-/** Basispunkte als Prozent: 127 → „1,27 %“ */
-const percent = (basisPoints: BasisPoints) => `${formatHundredths(basisPoints)} %`;
-
-function useDunningTexts(draft: ReturnType<typeof Route.useLoaderData>) {
-  const [level, setLevel] = useState<DunningLevel>(draft.level);
-  const [intro, setIntro] = useState(draft.texts[draft.level].intro);
-  const [closing, setClosing] = useState(draft.texts[draft.level].closing);
-  const { ansprechpartner } = draft.invoice;
-  const placeholders = placeholderGroups(MAHNUNG_PLATZHALTER, { ansprechpartner });
-  const introLeer = !mahnText(intro, ansprechpartner).trim();
-
-  function chooseLevel(next: DunningLevel) {
-    setLevel(next);
-    setIntro(draft.texts[next].intro);
-    setClosing(draft.texts[next].closing);
-  }
-
-  return { level, chooseLevel, intro, setIntro, closing, setClosing, placeholders, introLeer };
-}
+const FORM_ID = "dunning-form";
 
 function NewDunningPage() {
   const draft = Route.useLoaderData();
-  const navigate = useNavigate();
-  const create = useServerFn(createDunningFn);
-  const draftPdf = useServerFn(dunningDraftPdfFn);
-  const { level, chooseLevel, intro, setIntro, closing, setClosing, placeholders, introLeer } = useDunningTexts(draft);
-  const [dueDate, setDueDate] = useState(draft.dueDate);
-  const [fee, setFee] = useState(draft.fee ? formatDecimal(draft.fee) : "");
-  const [flatFee, setFlatFee] = useState(false);
-  const [interest, setInterest] = useState<CustomerType | "">("");
-  const { busy, notice, run } = useAction();
+  const form = useDunningForm(draft);
+  const { busy, notice, confirm, onSubmit, onDraftPdf } = useDunningActions(draft.invoice, form);
   const preview = useDocumentPreview();
   const designDraft = useDesignDraft(draft.design);
   const [logo, setLogo] = useLoadedState(draft.logo);
+  const { label } = DUNNING_LEVELS[form.level];
 
-  const parsedFee = fee.trim() ? parseEuro(fee) : 0;
-  const feeError = dunningFeeError(fee);
-  // Eine ungültige Gebühr zählt nirgends: Forderung, Vorschau und Knöpfe gehen von derselben Gebühr aus
-  const validFee = feeError === null ? (parsedFee ?? 0) : 0;
-  const interestRate = interest && draft.baseRate !== null ? draft.baseRate + DEFAULT_INTEREST_MARKUP[interest] : null;
-  const amounts = dunningAmounts({
-    open: draft.invoice.open,
-    dueDate: draft.invoice.dueDate,
-    date: draft.date,
-    fee: validFee,
-    flatFee,
-    interestRate,
-  });
-  const valid = feeError === null && dueDate > draft.date && !introLeer;
-  const { form, error, check } = useSubmitCheck({
-    dueDate: dueDate > draft.date ? null : `Wähle einen Tag nach dem ${formatDate(draft.date)}.`,
-    fee: feeError,
-    intro: introLeer ? "Trag eine Einleitung ein." : null,
-  });
-
-  const input = () => ({ invoiceId: draft.invoice.id, level, dueDate, fee: validFee, flatFee, interest: interest || null, intro, closing });
-
-  // Prüfausdruck mit dem Vermerk ENTWURF; gespeichert wird nichts, die Stufe bleibt frei
-  function onDraftPdf() {
-    if (!check() || !valid) return;
-    void run(async () => saveBase64File(await draftPdf({ data: input() }), "application/pdf"));
-  }
-
-  function onSubmit(event: FormEvent) {
-    event.preventDefault();
-    if (!check() || !valid) return;
-    void run(async () => {
-      const result = await create({ data: input() });
-      window.open(`/api/mahnung/${result.id}`, "_blank", "noopener");
-      await navigate({ to: "/rechnungen/$id", params: { id: draft.invoice.id } });
-    });
-  }
+  const menu: ActionMenuItem[] = [{ key: "pdf", label: "Entwurf als PDF herunterladen", icon: "invoice", disabled: busy, onSelect: onDraftPdf }];
+  // In der Leiste am Handy ist für die Stufe kein Platz, sie steht dort nur im Titel; `data-action` verbindet beide Knöpfe
+  const createButton = (text: string) => (
+    <button type="submit" form={FORM_ID} className="btn btn-primary" data-action="create" title={CREATE_HINT} aria-describedby={CREATE_HINT_ID} disabled={busy}>
+      {text}
+    </button>
+  );
 
   return (
     <>
@@ -118,16 +50,15 @@ function NewDunningPage() {
           <div className="eyebrow">
             <Link to="/rechnungen/mahnwesen">Mahnwesen</Link> › Rechnung {draft.invoice.number}
           </div>
-          <h1>{DUNNING_LEVELS[level].label}</h1>
+          <h1>{label}</h1>
         </div>
         <div className="actions editor-actions">
           <PreviewButton preview={preview} />
-          <button type="button" className="btn" disabled={busy} onClick={onDraftPdf}>
-            Entwurf als PDF
-          </button>
-          <button type="submit" form="dunning-form" className="btn btn-primary" disabled={busy}>
-            {DUNNING_LEVELS[level].label} erstellen
-          </button>
+          {createButton(`${label} erstellen`)}
+          <span id={CREATE_HINT_ID} hidden>
+            {CREATE_HINT}
+          </span>
+          <MoreActionsMenu items={menu} />
         </div>
       </div>
       <NoticeBanner notice={notice} />
@@ -139,105 +70,77 @@ function NewDunningPage() {
         }}
         label="Vorschau"
         caption="PDF"
-        sheet={<DunningSheet input={input()} logo={logo} draft={designDraft} />}
+        sheet={
+          <DunningSheet input={form.input} logo={logo} draft={designDraft} claim={[draft.invoice.open, draft.invoice.customer, draft.baseRate, draft.date]} />
+        }
       >
-        <form ref={form} id="dunning-form" className="stack" onSubmit={onSubmit} noValidate>
-          <section className="card stack" aria-label="Mahnung">
-            <p className="small muted" style={{ margin: 0 }}>
-              Rechnung {draft.invoice.number} an {draft.invoice.customer} vom {formatDate(draft.invoice.issueDate)}, fällig seit{" "}
-              {formatDate(draft.invoice.dueDate)}, offen {formatEuro(draft.invoice.open)}.
-            </p>
-            <div className="form-grid">
-              <Field label="Stufe">
-                {(control) => (
-                  <select {...control} value={level} onChange={(e) => chooseLevel(Number(e.target.value) as DunningLevel)}>
-                    {([1, 2, 3] as const)
-                      .filter((l) => l >= draft.level)
-                      .map((l) => (
-                        <option key={l} value={l}>
-                          {DUNNING_LEVELS[l].label}
-                        </option>
-                      ))}
-                  </select>
-                )}
-              </Field>
-              <Field label="Neue Zahlungsfrist" error={error("dueDate")}>
-                {(control) => <DatumFeld {...control} value={dueDate} onChange={setDueDate} />}
-              </Field>
-              <Field label="Mahngebühr (€)" error={error("fee")}>
-                {(control) => <input {...control} inputMode="decimal" value={fee} placeholder="0,00" onChange={(e) => setFee(e.target.value)} />}
-              </Field>
-              <Field
-                label="Verzugszinsen"
-                hint={
-                  draft.baseRate === null ? (
-                    <>
-                      Für Zinsen den Basiszinssatz in den{" "}
-                      <Link to="/einstellungen" search={{ bereich: "firma" }} hash="company-dunning">
-                        Einstellungen
-                      </Link>{" "}
-                      eintragen.
-                    </>
-                  ) : (
-                    `Basiszinssatz ${percent(draft.baseRate)}`
-                  )
-                }
-              >
-                {(control) => (
-                  <select {...control} value={interest} onChange={(e) => setInterest(e.target.value as CustomerType | "")} disabled={draft.baseRate === null}>
-                    <option value="">keine</option>
-                    <option value="geschaeftskunde">Geschäftskunde (Basiszins + 9 Prozentpunkte)</option>
-                    <option value="verbraucher">Verbraucher (Basiszins + 5 Prozentpunkte)</option>
-                  </select>
-                )}
-              </Field>
-              <label className="checkbox" style={{ gridColumn: "1 / -1" }}>
-                <input type="checkbox" checked={flatFee} onChange={(e) => setFlatFee(e.target.checked)} />
-                Verzugspauschale 40 € (nur bei Geschäftskunden, § 288 Abs. 5 BGB)
-              </label>
-              <PlaceholderField label="Einleitung" placeholders={placeholders} value={intro} error={error("intro")} style={{ gridColumn: "1 / -1" }}>
-                {(control) => <FormattedTextarea {...control} value={intro} onChange={(e) => setIntro(e.target.value)} maxLength={2000} rows={4} />}
-              </PlaceholderField>
-              <PlaceholderField label="Schluss" placeholders={placeholders} value={closing} style={{ gridColumn: "1 / -1" }}>
-                {(control) => <FormattedTextarea {...control} value={closing} onChange={(e) => setClosing(e.target.value)} maxLength={2000} rows={3} />}
-              </PlaceholderField>
-            </div>
-          </section>
-          <section className="card stack" aria-label="Forderung">
-            <h2>Forderung</h2>
-            <dl className="paper-totals">
-              <dt>Offener Rechnungsbetrag</dt>
-              <dd>{formatEuro(amounts.open)}</dd>
-              {amounts.fee > 0 && (
-                <>
-                  <dt>Mahngebühr</dt>
-                  <dd>{formatEuro(amounts.fee)}</dd>
-                </>
-              )}
-              {amounts.flatFee > 0 && (
-                <>
-                  <dt>Verzugspauschale</dt>
-                  <dd>{formatEuro(amounts.flatFee)}</dd>
-                </>
-              )}
-              {amounts.interest > 0 && (
-                <>
-                  <dt>
-                    Zinsen {percent(amounts.interestRate)} für {amounts.interestDays} Tage
-                  </dt>
-                  <dd>{formatEuro(amounts.interest)}</dd>
-                </>
-              )}
-              <dt className="strong">Zu zahlen</dt>
-              <dd className="strong">{formatEuro(amounts.total)}</dd>
-            </dl>
-            <p className="small muted" style={{ margin: 0 }}>
-              Die Mahnung wird als PDF gespeichert und lässt sich danach nicht mehr ändern. Gebühren und Zinsen sind keine Rechnung: Zahlt der Kunde sie,
-              ordnest du den Mehrbetrag im Bankabgleich „Mahngebühren und Verzugszinsen“ zu.
-            </p>
-          </section>
+        <form ref={form.form} id={FORM_ID} className="stack" aria-label="Mahnung" onSubmit={onSubmit} noValidate>
+          {/* Gesperrt bis zum neuen Stand: Sonst käme eine Eingabe ungeprüft in die erneute Rückfrage */}
+          <fieldset className="stack fieldset-plain" disabled={busy}>
+            <DunningDataCard draft={draft} form={form} />
+            <ClaimCard draft={draft} form={form} />
+          </fieldset>
         </form>
       </PreviewLayout>
+      {/* Am Handy: ⋯ links wie am Beleg, die Hauptaktion rechts */}
+      <ActionBar>
+        <MoreActionsMenu items={menu} />
+        <ActionBarPreviewButton preview={preview} />
+        {createButton("Erstellen")}
+      </ActionBar>
+      {confirm.open && <CreateDunningDialog draft={draft} form={form} changed={confirm.changed} onConfirm={confirm.onConfirm} onClose={confirm.onClose} />}
     </>
   );
+}
+
+/** Entwurf als PDF und Erstellen, beide erst nach der Prüfung der Felder; Erstellen fragt danach nach */
+function useDunningActions({ id: invoiceId, customer }: { id: string; customer: string }, { amounts, check, input }: ReturnType<typeof useDunningForm>) {
+  const navigate = useNavigate();
+  const router = useRouter();
+  const create = useServerFn(createDunningFn);
+  const draftPdf = useServerFn(dunningDraftPdfFn);
+  const { busy, notice, run } = useAction();
+  useFokusNachSperre(busy);
+  const [confirming, setConfirming] = useState(false);
+  const [changed, setChanged] = useState(false);
+
+  // Erneut fragen erst, wenn der Knopf wieder frei ist: Nur dann bekommt er nach „Abbrechen“ den Fokus zurück.
+  // Vorher prüfen, denn mit dem neuen Stand kann die Frist verstrichen sein. `check` rendert sofort, das geht erst nach dem Effekt
+  useEffect(() => {
+    if (!changed || busy || confirming) return;
+    const timer = setTimeout(() => (check() ? setConfirming(true) : setChanged(false)));
+    return () => clearTimeout(timer);
+  });
+
+  // Prüfausdruck mit dem Vermerk ENTWURF; gespeichert wird nichts, die Stufe bleibt frei
+  function onDraftPdf() {
+    if (!check()) return;
+    void run(async () => saveBase64File(await draftPdf({ data: input }), "application/pdf"));
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (check()) setConfirming(true);
+  }
+
+  function onClose() {
+    setConfirming(false);
+    setChanged(false);
+  }
+
+  function onConfirm() {
+    void run(async () => {
+      const result = await create({ data: { ...input, confirmed: { total: amounts.total, customer } } });
+      if (!result.id) {
+        // Inzwischen kam etwa eine Teilzahlung, oder der Kunde heißt anders: neuen Stand laden, die eigenen Texte bleiben, und mit ihm erneut fragen
+        await router.invalidate({ sync: true });
+        setChanged(true);
+        return;
+      }
+      window.open(`/api/mahnung/${result.id}`, "_blank", "noopener");
+      await navigate({ to: "/rechnungen/$id", params: { id: invoiceId } });
+    });
+  }
+
+  return { busy, notice, confirm: { open: confirming, changed, onConfirm, onClose }, onSubmit, onDraftPdf };
 }

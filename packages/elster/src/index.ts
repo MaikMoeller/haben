@@ -14,6 +14,7 @@ export * from "./vorauszahlung.ts";
 export * from "./bankverbindung.ts";
 export * from "./postfach.ts";
 export * from "./formatprobe.ts";
+export * from "./eric-pruefen.ts";
 export * from "./felder.ts";
 export * from "./process-client.ts";
 export * from "./fake-client.ts";

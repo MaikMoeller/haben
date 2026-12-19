@@ -23,7 +23,7 @@ import {
 import type { ArticleOption } from "../components/ArticleCombobox.tsx";
 import type { DraftInput } from "../server/modules/rechnungen/index.ts";
 
-export interface LineState {
+export interface LineState extends PositionsKostenstellen {
   key: number;
   description: string;
   /** Mehrzeilige Beschreibung unter der Bezeichnung */
@@ -95,13 +95,23 @@ export function lineWithArticle(
   };
 }
 
-/** In der einzigen leeren Position bleibt die Gliederung stehen. Bei eigenen Eingaben kommt der Artikel dahinter. */
+/** In der einzigen leeren Position bleiben Gliederung und Kostenstellen erhalten. Bei eigenen Eingaben kommt der Artikel dahinter. */
 export function insertCatalogLine(lines: LineState[], line: LineState): LineState[] {
   const first = lines[0];
   if (lines.length !== 1 || !first) return [...lines, line];
   const hasText = [first.description, first.detail, first.itemNumber, first.unitPrice, first.discount].some((value) => value.trim());
   if (hasText || first.quantity !== "1" || first.arbeitskosten || first.kind) return [...lines, line];
-  return [{ ...line, heading: first.heading, subtotalAfter: first.subtotalAfter, hidePrice: first.hidePrice }];
+  const { heading, subtotalAfter, hidePrice, kost1Id, kost2Id } = first;
+  return [
+    {
+      ...line,
+      heading,
+      subtotalAfter,
+      hidePrice,
+      ...(kost1Id === undefined ? {} : { kost1Id }),
+      ...(kost2Id === undefined ? {} : { kost2Id }),
+    },
+  ];
 }
 
 export function updateEditorLine(line: LineState, patch: Partial<LineState>): LineState {
@@ -112,6 +122,8 @@ export function updateEditorLine(line: LineState, patch: Partial<LineState>): Li
 }
 
 /** Position im Entwurf; im Angebot zusätzlich die Art */
+export type PositionsKostenstellen = Pick<DraftInput["lines"][number], "kost1Id" | "kost2Id">;
+
 export type EditorLine = DraftInput["lines"][number] & { kind?: QuoteLineKind | null };
 
 let nextKey = 1;
@@ -177,6 +189,8 @@ export function toLineState(line: EditorLine): LineState {
     unit: line.unit,
     unitPrice: preisEingabe(line),
     taxRate: line.taxRate,
+    ...(line.kost1Id === undefined ? {} : { kost1Id: line.kost1Id }),
+    ...(line.kost2Id === undefined ? {} : { kost2Id: line.kost2Id }),
     discount: discountInput(line.discount),
     kind: line.kind ?? null,
     arbeitskosten: line.arbeitskosten ?? false,
@@ -205,19 +219,20 @@ export const emptyLine = (unit: string, taxRate: 1900 | 700 | 0): LineState => (
   hidePrice: false,
 });
 
-export type ParsedLine = InvoiceLineInput & {
-  detail: string;
-  itemNumber: string;
-  discount: Discount | null;
-  kind: QuoteLineKind | null;
-  arbeitskosten: boolean;
-  heading: string;
-  subtotalAfter: boolean;
-  hidePrice: boolean;
-  confirmationPosition?: number | null;
-  valid: boolean;
-  discountError: boolean;
-};
+export type ParsedLine = InvoiceLineInput &
+  PositionsKostenstellen & {
+    detail: string;
+    itemNumber: string;
+    discount: Discount | null;
+    kind: QuoteLineKind | null;
+    arbeitskosten: boolean;
+    heading: string;
+    subtotalAfter: boolean;
+    hidePrice: boolean;
+    confirmationPosition?: number | null;
+    valid: boolean;
+    discountError: boolean;
+  };
 
 /** Im Eingabefeld steht ein Betrag ohne Vorzeichen. Beim Rechnen folgt er der Position bzw. der Korrektur. */
 export function parseEditorDiscount(text: string, negative: boolean) {
@@ -237,6 +252,8 @@ export function parseLine(line: LineState): ParsedLine {
     unit: line.unit,
     unitPrice: unitPrice ?? 0,
     taxRate: line.taxRate,
+    ...(line.kost1Id === undefined ? {} : { kost1Id: line.kost1Id }),
+    ...(line.kost2Id === undefined ? {} : { kost2Id: line.kost2Id }),
     discount: discount === "ungültig" ? null : discount,
     kind: line.kind,
     arbeitskosten: line.arbeitskosten,

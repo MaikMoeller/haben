@@ -14,20 +14,31 @@ import { versteuerungJahrHinweis } from "./sevdesk-versteuerung.ts";
 
 type Beleg = ReconciliationData["classified"][number];
 
-// Ohne Einzelzahlungen können selbst bereits vollständig bezahlte sevDesk-Rechnungen mehrere Monate betreffen.
+// Ohne Einzelzahlungen können selbst vollständig bezahlte Rechnungen mehrere Monate betreffen.
 // Gesperrt ist jedes Jahr, in das eine solche Zahlung fallen kann: bis zum Ausgleich, ohne Ausgleichsdatum alle.
 function paymentIssueOf(year: number, { versteuerung, businessRows }: ReconciliationData) {
   if (versteuerung !== "ist") return null;
-  if (businessRows.some((v) => v.direction === "einnahme" && unclearFrom(v, String(year)))) {
-    return "sevDesk-Zahlungshistorie unvollständig: Der Ist-Monatsabgleich ist bis zur Klärung der Einzelzahlungen gesperrt.";
+  if (businessRows.some((v) => v.source !== "papierkram" && v.direction === "einnahme" && unclearFrom(v, String(year)))) {
+    return "Zahlungshistorie unvollständig: Der Ist-Monatsabgleich ist bis zur Klärung der Einzelzahlungen gesperrt.";
   }
   return null;
 }
 const unclearAccountsIn = (year: number, { versteuerung, businessRows }: ReconciliationData) =>
   unclearAccountingTypes(businessRows, year, (v) => (versteuerung === "ist" ? legacyPayments(v) : []));
 const exportIstIssueOf = (year: number, { versteuerung, classified }: ReconciliationData) => sevdeskExportIstIssue(versteuerung, classified, year);
+function papierkramVatIssueOf(year: number, d: ReconciliationData): string | null {
+  const relevant = d.classified.some(
+    (v) => v.source === "papierkram" && (v.date.startsWith(`${year}-`) || (d.versteuerung === "ist" && unclearFrom(v, String(year)))),
+  );
+  return relevant
+    ? "Papierkram übermittelt keine Einzelzahlungen oder vollständigen Steuermerkmale. Die Umsatzsteuer für dieses Jahr muss mit den Originalunterlagen abgeglichen werden."
+    : null;
+}
+
 const vatIssueOf = (year: number, d: ReconciliationData) =>
-  [paymentIssueOf(year, d), unclearAccountsIn(year, d) ? ACCOUNTING_TYPE_VAT_ISSUE : null, exportIstIssueOf(year, d)].filter(Boolean).join(" ") || null;
+  [paymentIssueOf(year, d), unclearAccountsIn(year, d) ? ACCOUNTING_TYPE_VAT_ISSUE : null, exportIstIssueOf(year, d), papierkramVatIssueOf(year, d)]
+    .filter(Boolean)
+    .join(" ") || null;
 
 /** Ein Geschäftsjahr im Abgleich: Summen, Umsatzsteuer je Monat, Dateistand und was bis zur Kündigung fehlt */
 export function abgleichJahr(year: number, d: ReconciliationData) {
@@ -50,6 +61,7 @@ export function abgleichJahr(year: number, d: ReconciliationData) {
   return {
     year,
     belegzahl: yearRows.length,
+    papierkramBank: d.papierkramBank.filter((row) => row.year === year),
     einnahmen: summen.einnahmen,
     ausgaben: summen.ausgaben,
     /** Weder Einnahme noch Ausgabe, je Art: zum Vergleich sichtbar statt still weggelassen */
@@ -194,8 +206,21 @@ function jahresPruefungen(
   // Accountable exportiert keinen IDEA-Export. Den trotzdem zu verlangen, macht "vollständig"
   // strukturell unerreichbar — der Punkt entfällt bei dieser Herkunft.
   const nurAccountable = d.voucherRows.length > 0 && d.voucherRows.every((v) => v.source === "accountable");
+  const papierkramVatIssue = papierkramVatIssueOf(year, d);
+  const papierkramApiAndZip = yearRows.some((v) => v.source === "papierkram") && yearRows.some((v) => v.source === "papierkram-export");
   return [
+    ...(papierkramApiAndZip
+      ? [
+          {
+            ok: false,
+            label: "Papierkram-Importwege abgeglichen",
+            detail:
+              "Dieses Jahr enthält Belege aus dem API-Abruf und dem Jahres-ZIP. Die Summen können dieselben Belege doppelt enthalten. Gleiche die Belege und Summen mit den Originalunterlagen ab.",
+          },
+        ]
+      : []),
     ...(paymentIssueOf(year, d) ? [{ ok: false, label: "Zahlungshistorie vollständig", detail: paymentIssueOf(year, d)! }] : []),
+    ...(papierkramVatIssue ? [{ ok: false, label: "Papierkram-Steuerdaten abgeglichen", detail: papierkramVatIssue }] : []),
     ...(exportIstIssueOf(year, d) ? [SEVDESK_EXPORT_IST_CHECK] : []),
     ...accountingTypeChecks(unclearAccountsIn(year, d)),
     ...fastbillWaitingChecks(d.fastbillWaiting.get(year)),

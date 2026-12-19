@@ -1,3 +1,5 @@
+import { Zugangsmarke } from "./Schriftzug.tsx";
+import { produktname } from "../lib/produktname.ts";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef } from "react";
 
@@ -16,7 +18,7 @@ export function AuthKarte({ titel, fokus = false, children }: { titel: ReactNode
     <main className="auth-page">
       <div className="card auth-card">
         <div className="brand">
-          <span className="brand-mark">H</span>Haben
+          <Zugangsmarke>{produktname()}</Zugangsmarke>
         </div>
         <h1 ref={ueberschrift} tabIndex={fokus ? -1 : undefined}>
           {titel}

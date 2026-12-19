@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { WIRTSCHAFTSJAHR_KALENDERJAHR } from "./wirtschaftsjahr.ts";
 import { type WarumPosten, zerlegeAbweichung } from "./bwa-warum.ts";
 import { bwaZeitraum, vorjahreszeitraum } from "./bwa-zeitraum.ts";
 
@@ -217,7 +218,9 @@ describe("Abweichung einer BWA-Zeile nach Kontakt", () => {
   });
 
   it("ohne Posten keine Teile", () => {
-    expect(zerlegeAbweichung([], bwaZeitraum("monat", 2027, 3), bwaZeitraum("monat", 2026, 3))).toEqual({
+    expect(
+      zerlegeAbweichung([], bwaZeitraum("monat", 2027, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), bwaZeitraum("monat", 2026, 3, WIRTSCHAFTSJAHR_KALENDERJAHR)),
+    ).toEqual({
       betrag: 0,
       vergleich: 0,
       abweichung: 0,
@@ -235,8 +238,8 @@ describe("Abweichung einer BWA-Zeile nach Kontakt", () => {
         { datum: "2027-03-31", betrag: 2_000, kontakt: { id: null, name: "Kamera", anlageId: "a2" } },
         { datum: "2027-03-12", betrag: 700, kontakt: { id: "k1", name: "Kamera" } },
       ],
-      bwaZeitraum("monat", 2027, 3),
-      bwaZeitraum("monat", 2026, 3),
+      bwaZeitraum("monat", 2027, 3, WIRTSCHAFTSJAHR_KALENDERJAHR),
+      bwaZeitraum("monat", 2026, 3, WIRTSCHAFTSJAHR_KALENDERJAHR),
     );
     expect(w.teile.map((t) => [t.anlageId, t.kontaktId, t.differenz])).toEqual([
       ["a1", null, 5_000],
@@ -252,8 +255,8 @@ describe("Abweichung einer BWA-Zeile nach Kontakt", () => {
         { datum: "2026-07-31", betrag: 20_000, kontakt: { id: null, name: "Leasing E-Auto", fahrzeugId: "f1" } },
         { datum: "2026-07-12", betrag: 700, kontakt: { id: "k1", name: "Leasing E-Auto" } },
       ],
-      bwaZeitraum("monat", 2026, 7),
-      bwaZeitraum("monat", 2025, 7),
+      bwaZeitraum("monat", 2026, 7, WIRTSCHAFTSJAHR_KALENDERJAHR),
+      bwaZeitraum("monat", 2025, 7, WIRTSCHAFTSJAHR_KALENDERJAHR),
     );
     expect(w.teile.map((t) => [t.fahrzeugId, t.kontaktId, t.differenz])).toEqual([
       ["f1", null, 20_000],

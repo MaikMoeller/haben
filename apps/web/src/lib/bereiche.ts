@@ -1,4 +1,5 @@
-import { NAV_GROUPS } from "./navigation.ts";
+import { isKapitalgesellschaft, type Rechtsform } from "@haben/core";
+import { NAV_GROUPS, navLinkSichtbar } from "./navigation.ts";
 
 /*
  * Einstellungen › Bereiche (#266). Ausblenden nimmt nur Menüpunkte aus Navigation und Schnellsuche und die Knöpfe, die
@@ -15,12 +16,18 @@ export const FUNKTIONEN = [
 
 export type FunktionId = (typeof FUNKTIONEN)[number]["id"];
 
-/** Was ein Menüpunkt außer sich selbst ausblendet */
+/**
+ * Was ein Menüpunkt außer sich selbst ausblendet; steht unter Einstellungen › Bereiche und in docs/einrichtung.md
+ * („Bereiche ausblenden“). Ein Knopf, der `useBereichAktiv` mit einem Pfad fragt, gehört hierher.
+ */
 export const MENUEPUNKT_WIRKUNG: Readonly<Record<string, string>> = {
   "/auftragsbestaetigungen": "Blendet auch die Knöpfe am Angebot aus",
+  "/lieferscheine": "Blendet auch Knopf und leere Karte an Angebot, Auftragsbestätigung und Rechnung aus",
+  "/artikel": "Blendet auch die Rabatte am Kontakt aus",
   "/leistungen": "Blendet auch den Knopf am Kontakt aus",
-  "/lieferscheine": "Blendet auch den Knopf an Auftragsbestätigung und Rechnung aus",
   "/textbausteine": "Blendet auch den Link in den Firmendaten aus",
+  "/dauerbelege": "Blendet auch „Als Vorlage anlegen“ am Beleg aus",
+  "/kasse": "Blendet auch die Barzahlung an der Rechnung aus",
 };
 
 /** Alles, was sich ausblenden lässt: die Funktionen und jeder Menüpunkt ohne `fest` */
@@ -29,30 +36,117 @@ export const AUSBLENDBAR = [...FUNKTIONEN.map((f) => f.id), ...NAV_GROUPS.flatMa
   ...string[],
 ];
 
+/** Abschnitte der Fragen im Assistenten, in dieser Reihenfolge */
+export const BEREICH_GRUPPEN = ["Verkauf", "Ausgaben und Geld", "Personal"] as const;
+
+export type BereichGruppe = (typeof BEREICH_GRUPPEN)[number];
+
+/** Schritte des Assistenten nach „Dein Unternehmen“: je ein Thema, keiner mit nur einer Frage */
+export const BEREICH_SCHRITTE: readonly { titel: string; gruppen: readonly BereichGruppe[] }[] = [
+  { titel: "Verkauf", gruppen: ["Verkauf"] },
+  { titel: "Ausgaben, Geld und Personal", gruppen: ["Ausgaben und Geld", "Personal"] },
+];
+
 /**
  * Fragen der Einrichtung, je eine für mehrere Menüpunkte oder eine Funktion. Vor den einzelnen Menüpunkten
  * stand statt der Pfade die `id` der Frage in der Datenbank und in Exporten des Instanzwechsels; `ausblendungLesen`
- * übersetzt sie mit `ausblenden`. Deshalb die `id` nie umbenennen und `ausblenden` einer alten Frage nicht kürzen.
+ * übersetzt sie mit `ausblenden`. Deshalb die `id` nie umbenennen und `ausblenden` einer alten Frage nicht ändern; ein
+ * weiterer Menüpunkt bekommt eine neue Frage. Ob der Assistent fragt, folgt dem Menü (`bereichGefragt`).
  */
 export const BEREICHE = [
-  { id: "rechnungserstellung", frage: "Schreibst du deine Rechnungen mit Haben?", wirkung: FUNKTIONEN[0].wirkung, ausblenden: ["rechnungserstellung"] },
-  { id: "mahnwesen", frage: "Mahnst du mit Haben?", wirkung: FUNKTIONEN[1].wirkung, ausblenden: ["mahnwesen"] },
-  { id: "artikel", frage: "Nutzt du einen Artikelkatalog?", wirkung: "Im Menü: Artikel", ausblenden: ["/artikel"] },
-  { id: "zeiteintraege", frage: "Erfasst du Zeiten für deine Kunden?", wirkung: "Im Menü: Zeiteinträge", ausblenden: ["/leistungen"] },
-  { id: "textbausteine", frage: "Nutzt du Textbausteine?", wirkung: "Im Menü: Textbausteine", ausblenden: ["/textbausteine"] },
+  {
+    id: "rechnungserstellung",
+    gruppe: "Verkauf",
+    frage: "Schreibst du deine Rechnungen mit Haben?",
+    wirkung: FUNKTIONEN[0].wirkung,
+    ausblenden: ["rechnungserstellung"],
+  },
+  { id: "mahnwesen", gruppe: "Verkauf", frage: "Mahnst du mit Haben?", wirkung: FUNKTIONEN[1].wirkung, ausblenden: ["mahnwesen"] },
   {
     id: "angebote",
+    gruppe: "Verkauf",
     frage: "Schreibst du Angebote?",
     wirkung: "Im Menü: Angebote, Auftragsbestätigungen, Lieferscheine",
     ausblenden: ["/angebote", "/auftragsbestaetigungen", "/lieferscheine"],
   },
-  { id: "personal", frage: "Hast du Angestellte oder Minijobber?", wirkung: "Im Menü: Lohn, SV-Meldeportal", ausblenden: ["/lohn", "/sv-meldeportal"] },
-  { id: "kasse", frage: "Nimmst du Bargeld ein?", wirkung: "Im Menü: Kasse", ausblenden: ["/kasse"] },
-  { id: "lastschriften", frage: "Ziehst du Geld per Lastschrift ein?", wirkung: "Im Menü: Lastschriften", ausblenden: ["/lastschriften"] },
-  { id: "anlagen", frage: "Hast du Anlagegüter oder Darlehen?", wirkung: "Im Menü: Anlagen, Darlehen", ausblenden: ["/anlagen", "/darlehen"] },
-] as const;
+  { id: "lastschriften", gruppe: "Verkauf", frage: "Ziehst du Geld per Lastschrift ein?", wirkung: "Im Menü: Lastschriften", ausblenden: ["/lastschriften"] },
+  { id: "artikel", gruppe: "Verkauf", frage: "Nutzt du einen Artikelkatalog?", wirkung: "Im Menü: Artikel", ausblenden: ["/artikel"] },
+  { id: "zeiteintraege", gruppe: "Verkauf", frage: "Erfasst du Zeiten für deine Kunden?", wirkung: "Im Menü: Zeiteinträge", ausblenden: ["/leistungen"] },
+  { id: "textbausteine", gruppe: "Verkauf", frage: "Nutzt du Textbausteine?", wirkung: "Im Menü: Textbausteine", ausblenden: ["/textbausteine"] },
+  {
+    id: "dauerbelege",
+    gruppe: "Ausgaben und Geld",
+    frage: "Hast du feste Ausgaben wie Miete, Versicherung oder Abos?",
+    wirkung: "Im Menü: Dauerbelege",
+    ausblenden: ["/dauerbelege"],
+  },
+  {
+    id: "ueberweisungen",
+    gruppe: "Ausgaben und Geld",
+    frage: "Bezahlst du Eingangsrechnungen mit einer SEPA-Datei aus Haben?",
+    wirkung: "Im Menü: Überweisungen",
+    ausblenden: ["/ueberweisungen"],
+  },
+  {
+    id: "pauschalen",
+    gruppe: "Ausgaben und Geld",
+    frage: "Setzt du Pauschalen an, etwa für Homeoffice, Fahrten oder Verpflegung?",
+    wirkung: "Im Menü: Pauschalen",
+    ausblenden: ["/pauschalen"],
+  },
+  {
+    id: "anlagen",
+    gruppe: "Ausgaben und Geld",
+    frage: "Hast du Anlagegüter oder Darlehen?",
+    wirkung: "Im Menü: Anlagen, Darlehen",
+    ausblenden: ["/anlagen", "/darlehen"],
+  },
+  { id: "kasse", gruppe: "Ausgaben und Geld", frage: "Nimmst du Bargeld ein?", wirkung: "Im Menü: Kasse", ausblenden: ["/kasse"] },
+  {
+    id: "personal",
+    gruppe: "Personal",
+    frage: "Hast du Angestellte oder Minijobber?",
+    wirkung: "Im Menü: Lohn, SV-Meldeportal",
+    ausblenden: ["/lohn", "/sv-meldeportal"],
+  },
+] as const satisfies readonly {
+  id: string;
+  gruppe: BereichGruppe;
+  frage: string;
+  wirkung: string;
+  ausblenden: readonly string[];
+}[];
+
+/**
+ * Menüpunkte, nach denen der Assistent nicht fragt: Fast jede Buchhaltung braucht sie, eine Frage machte ihn nur länger.
+ * Sie lassen sich unter Einstellungen › Bereiche ausblenden. Jeder ausblendbare Menüpunkt steht entweder hier oder in
+ * einer Frage (bereiche.test.ts).
+ */
+export const NUR_IN_EINSTELLUNGEN = ["/kontakte", "/finanzamt", "/fristen", "/ausschuettungen", "/auswertungen", "/buchungen", "/konten", "/archiv"] as const;
 
 export type BereichId = (typeof BEREICHE)[number]["id"];
+
+const NAV_LINKS = new Map(NAV_GROUPS.flatMap((group) => group.links.map((link) => [link.to, link] as const)));
+
+/**
+ * Fragt der Assistent bei dieser Rechtsform nach dem Bereich? Wie die Navigation (navLinkSichtbar): nur, wenn es einen
+ * seiner Menüpunkte gibt, etwa keine Pauschalen in GbR, GmbH und UG. Bilanz und Mitarbeiter zählen nicht, Lohn steht
+ * auch ohne Mitarbeiter im Menü; eine Funktion ohne Menüpunkt gibt es immer.
+ */
+export function bereichGefragt(bereich: Pick<(typeof BEREICHE)[number], "ausblenden">, rechtsform: Rechtsform): boolean {
+  const kontext = { gesellschaft: isKapitalgesellschaft(rechtsform), gbr: rechtsform === "gbr", bilanz: true, hatMitarbeiter: true };
+  return bereich.ausblenden.some((schluessel) => {
+    const link = NAV_LINKS.get(schluessel);
+    return !link || navLinkSichtbar(link, kontext);
+  });
+}
+
+/** Nur die Antworten auf gestellte Fragen: Eine Antwort von vor einem Wechsel der Rechtsform in Schritt 1 gilt nicht */
+export function nurGefragteAntworten(bereiche: Partial<Record<BereichId, boolean>>, rechtsform: Rechtsform): Partial<Record<BereichId, boolean>> {
+  return Object.fromEntries(
+    BEREICHE.filter((bereich) => bereich.id in bereiche && bereichGefragt(bereich, rechtsform)).map((bereich) => [bereich.id, bereiche[bereich.id]]),
+  );
+}
 
 export const BEREICH_IDS = BEREICHE.map((b) => b.id) as [BereichId, ...BereichId[]];
 

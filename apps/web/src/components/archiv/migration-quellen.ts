@@ -10,12 +10,14 @@ import {
 import { cancelFastbillImport, removeFastbillLogin, saveFastbillLogin } from "../../server/functions/fastbill.ts";
 import { cancelMocoImport, removeMocoLogin, saveMocoLogin } from "../../server/functions/moco.ts";
 
+import { cancelPapierkramImport, removePapierkramLogin, savePapierkramLogin } from "../../server/functions/papierkram.ts";
+
 /* Quellen für den Umzug (Migration.tsx): was sich je Anbieter unterscheidet */
 
 export type MigrationData = Awaited<ReturnType<typeof getMigration>>;
 export type ImportRow = NonNullable<MigrationData["lastImport"]>;
 /** Quellen mit API-Verbindung: Schlüssel speichern, entfernen, Abruf starten */
-export type ConnectedSource = "lexoffice" | "sevdesk" | "fastbill" | "moco";
+export type ConnectedSource = "lexoffice" | "sevdesk" | "fastbill" | "moco" | "papierkram";
 export type FastbillPlan = MigrationData["fastbillPlans"][number];
 /** Alle Quellen; Accountable, BuchhaltungsButler, WISO und Papierkram-Export kennen keine API, dort gibt es nur den Datei-Upload */
 export type Source = ConnectedSource | "accountable" | "buchhaltungsbutler" | "wiso" | "papierkram-export";
@@ -77,6 +79,18 @@ export const SOURCES = {
     save: saveMocoLogin,
     remove: removeMocoLogin,
     cancel: cancelMocoImport,
+  },
+  papierkram: {
+    product: "Papierkram",
+    keyLabel: "API-Schlüssel",
+    keyHelp: "Trag die Subdomain deines Papierkram-Kontos und einen API-Schlüssel ein. Haben verwendet den Schlüssel nur zum Lesen.",
+    removeLabel: "Zugang entfernen",
+    importHelp:
+      "Holt Kontakte sowie Ausgangsrechnungen, Eingangsbelege, Angebote und Bankumsätze ins Archiv. Fehlende Originaldateien und ungeklärte Zahlungsstände werden zur Prüfung angezeigt.",
+    exportsHelp: "Ergänze je Geschäftsjahr den Buchungsstapel, den Datenexport für die Betriebsprüfung, die ELSTER-Protokolle und die Kontoauszüge.",
+    save: savePapierkramLogin,
+    remove: removePapierkramLogin,
+    cancel: cancelPapierkramImport,
   },
   accountable: {
     product: "Accountable",

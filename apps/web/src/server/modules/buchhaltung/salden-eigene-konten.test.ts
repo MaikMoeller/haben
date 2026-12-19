@@ -41,7 +41,7 @@ describe.skipIf(!testDatabaseUrl)("Saldenliste mit eigenen Konten (Postgres, #27
     }
   });
 
-  const range = () => ledger.ledgerRange(2026);
+  const range = () => ledger.ledgerRange({ beginnMonat: 1 }, 2026);
 
   it("zeigt das eigene Konto mit Nummer und Name neben dem Konto der Kategorie", async () => {
     const rows = await ledger.saldenliste(range());

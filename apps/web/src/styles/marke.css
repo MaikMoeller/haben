@@ -1,0 +1,21 @@
+.produktname { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.produkt-symbol { flex: none; object-fit: contain; }
+.nav-schriftzug { height: 28px; max-width: 100%; object-fit: contain; object-position: left; }
+.zeichen-hell, .zeichen-dunkel { overflow-wrap: anywhere; min-width: 0; }
+.zeichen-hell img, .zeichen-dunkel img { display: block; height: 40px; max-width: 100%; object-fit: contain; object-position: left; }
+:root:not([data-mode="dark"]) .zeichen-dunkel, [data-mode="dark"] .zeichen-hell { display: none; }
+
+[data-basis] .theme-picker-list { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 861px) {
+  [data-basis] .theme-picker-list { width: 204px; }
+  :root:not([data-nav="collapsed"]) .produkt-symbol,
+  :root:not([data-nav="collapsed"]) .nav-schriftzug + .produktname,
+  [data-nav="collapsed"] .nav-schriftzug { display: none; }
+  [data-nav="collapsed"] .produktname { white-space: normal; }
+  [data-nav="collapsed"] .brand-text { align-self: flex-start; }
+}
+@media (max-width: 860px) {
+  .nav-schriftzug { display: block; }
+  .nav-schriftzug + .produktname { display: none; }
+  .produkt-symbol { width: 36px; height: 36px; }
+}

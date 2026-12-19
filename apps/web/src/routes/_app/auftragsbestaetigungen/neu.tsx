@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { computeInvoiceTotals, formatCurrency, type PriceMode } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/_app/auftragsbestaetigungen/neu")({
   validateSearch: z.object({ angebot: z.uuid().optional() }),
   loaderDeps: ({ search }) => ({ angebot: search.angebot }),
   loader: ({ deps }) => getNewOrderConfirmation({ data: deps.angebot ?? null }),
-  head: () => ({ meta: [{ title: "Neue Auftragsbestätigung · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Neue Auftragsbestätigung") }] }),
   component: OrderConfirmationPage,
 });
 

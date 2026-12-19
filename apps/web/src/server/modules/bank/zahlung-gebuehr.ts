@@ -6,7 +6,7 @@ import { bankDuplicateConfirmedSql } from "../../db/bank-open.ts";
 import { schema } from "../../db/index.ts";
 import { allocateIn } from "./allocation.ts";
 import { BankError } from "./bank-error.ts";
-import { lockTransaction } from "./payment-booking.ts";
+import { lockPaymentTargets, lockTransaction, lockTransactions } from "./payment-booking.ts";
 
 export const zahlungMitGebuehrSchema = z.object({
   /** Die Zahlung; ihre Gebühr findet der Server selbst */
@@ -49,6 +49,7 @@ export async function allocatePaymentWithFee(actor: string, input: z.infer<typeo
           )
       : [];
     if (fees.length !== 1) throw new BankError("Zu dieser Zahlung gibt es keine eindeutige Gebühr derselben Bewegung.");
+    await lockTransactions(tx, [input.transactionId, fees[0]!.id]);
     const payment = await lockTransaction(tx, input.transactionId);
     const fee = await lockTransaction(tx, fees[0]!.id);
     if (payment.purpose !== "zahlungsdienstleister") throw new BankError("Zahlung und Gebühr gibt es nur im Konto eines Zahlungsdienstleisters.");
@@ -56,18 +57,9 @@ export async function allocatePaymentWithFee(actor: string, input: z.infer<typeo
     if (fee.open === 0) throw new BankError("Die Gebühr ist schon zugeordnet.");
     if (payment.open !== payment.amount || fee.open !== fee.amount) throw new BankError("Zahlung und Gebühr müssen noch ganz offen sein.");
     if (input.amount !== payment.open) throw new BankError("Mit der Gebühr wird die ganze Zahlung zugeordnet.");
-    await allocateIn(tx, {
-      ...(input.target.kind === "invoice"
-        ? { kind: "invoice" as const, invoiceId: input.target.invoiceId }
-        : { kind: "document" as const, documentId: input.target.documentId }),
-      transactionId: payment.id,
-      amount: input.amount,
-    });
-    await allocateIn(
-      tx,
-      input.gebuehrBelegId
-        ? { kind: "document", documentId: input.gebuehrBelegId, transactionId: fee.id, amount: fee.open }
-        : { kind: "gebuehren", transactionId: fee.id, amount: fee.open },
-    );
+    const feeTarget = input.gebuehrBelegId ? { kind: "document" as const, documentId: input.gebuehrBelegId } : { kind: "gebuehren" as const };
+    if (feeTarget.kind === "document") await lockPaymentTargets(tx, [input.target, feeTarget]);
+    await allocateIn(tx, { ...input.target, transactionId: payment.id, amount: input.amount });
+    await allocateIn(tx, { ...feeTarget, transactionId: fee.id, amount: fee.open });
   });
 }

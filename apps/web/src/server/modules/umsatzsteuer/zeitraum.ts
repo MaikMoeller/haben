@@ -1,6 +1,8 @@
 import {
   computeUstva,
+  filingPeriodOfMonth,
   frequencyAt,
+  monthOfDate,
   monthsOfPeriod,
   openFilingPeriod,
   parsePeriodKey,
@@ -12,6 +14,7 @@ import {
   type VatFrequency,
   type VatFrequencySetting,
   type VatPeriod,
+  kalenderjahr,
 } from "@haben/core";
 import { and, eq, gte, min, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
@@ -25,6 +28,16 @@ import { VatError } from "./vat.ts";
  * und schlägt aus der Steuer des Vorjahres einen Zeitraum vor. Gesendete Voranmeldungen bleiben, wie sie sind: Eine
  * Einstellung, zu der eine gesendete nicht mehr passt, lehnt Haben ab.
  */
+
+/**
+ * Der Voranmeldungszeitraum, zu dem ein Tag gehört, nach der Einstellung benannt („Januar 2026“, „1. Quartal 2026“); null,
+ * wenn für den Monat keine Voranmeldung abzugeben ist
+ */
+export async function voranmeldungDesTags(datum: string, q: Db | Tx = db): Promise<string | null> {
+  const monat = monthOfDate(datum);
+  const zeitraum = filingPeriodOfMonth(monat, frequencyAt(await loadFrequencies(q), monat));
+  return zeitraum ? periodLabel(zeitraum) : null;
+}
 
 export async function loadFrequencies(q: Db | Tx = db): Promise<VatFrequencySetting[]> {
   return q
@@ -132,7 +145,7 @@ export async function frequencyOverview(year: number, settings?: VatFrequencySet
     })
     .from(e);
   const firstEntry = first?.date?.slice(0, 7) ?? null;
-  const hasPreviousYear = firstEntry !== null && Number(firstEntry.slice(0, 4)) < year;
+  const hasPreviousYear = firstEntry !== null && kalenderjahr(firstEntry) < year;
   const firstActivity = first?.eroeffnung ? null : firstEntry;
   const previousYearTax = hasPreviousYear ? await yearTax(year - 1) : null;
   return {

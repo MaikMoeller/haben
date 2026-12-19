@@ -93,9 +93,13 @@ describe.skipIf(!testDatabaseUrl)("eBay-Abruf und OAuth (Postgres)", () => {
     const first = await psp.abrufen(actor, id);
     expect(first.error).toBeNull();
     expect(first.added).toBe(3);
+    const [lauf] = await sql`select anbieter, verbindung_name, ausloeser, ergebnis, neue_umsaetze from abruf_laeufe order by id desc limit 1`;
+    expect(lauf).toEqual({ anbieter: "ebay", verbindung_name: "eBay Test", ausloeser: "hand", ergebnis: "ok", neue_umsaetze: 3 });
     const second = await psp.abrufen(actor, id);
     expect(second.error).toBeNull();
     expect(second.added).toBe(0);
+    const [leer] = await sql`select ergebnis, neue_umsaetze from abruf_laeufe order by id desc limit 1`;
+    expect(leer).toEqual({ ergebnis: "nichts_neu", neue_umsaetze: 0 });
     expect(await sql`select amount from bank_transactions order by amount`).toEqual([{ amount: -3993 }, { amount: -1006 }, { amount: 4999 }]);
   });
   it("erhält bei einem fehlgeschlagenen Abruf den Stand und protokolliert den Fehler", async () => {

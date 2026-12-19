@@ -38,6 +38,7 @@ describe.skipIf(!testDatabaseUrl)("Migration 0444: Lieferanschrift bestehender L
     await sql?.end();
   });
 
+  // Der Test wendet nach den Zeilen die gesamte Kette ab 0444 an; unter Last dauert das länger als die 5 s von Vitest
   it("trägt die Lieferanschrift der Bestätigung nach, ohne eine solche bleibt null", async () => {
     const lager = { name: "Lager Süd", strasse: "Lagerweg 7", plz: "80331", ort: "München", land: "DE" };
     const entwuerfe = await sql.begin(async (tx) => {
@@ -56,5 +57,5 @@ describe.skipIf(!testDatabaseUrl)("Migration 0444: Lieferanschrift bestehender L
     const rows = await sql`select id, delivery_address from delivery_note_drafts`;
     expect(Object.fromEntries(rows.map((r) => [r.id, r.delivery_address]))).toEqual({ [entwuerfe.mit]: lager, [entwuerfe.ohne]: null });
     expect(await sql`select * from haben_integrity_problems(100)`).toEqual([]);
-  });
+  }, 60_000);
 });

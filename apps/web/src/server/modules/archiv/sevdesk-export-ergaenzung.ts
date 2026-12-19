@@ -17,6 +17,7 @@ export function sevdeskExportHinweise(exportHinweise: string[], ergaenzung: stri
 type Treffer = { index: number; voucherId: string; hatDatei: boolean; richtung: Richtung };
 
 export async function sevdeskApiYears(q: Db | Tx = db): Promise<number[]> {
+  // Kein Buchungsjahr: Jahre der importierten sevdesk-Belege
   const rows = await q.execute<{ year: number }>(
     sql`select distinct extract(year from date)::int as year from lexoffice_vouchers where source = 'sevdesk' order by 1`,
   );
@@ -31,6 +32,7 @@ function bildVerweise(exp: SevExport, apiYears: readonly number[]) {
     const { direction: richtung } = archiveVoucherOf(exp, voucher);
     for (const { booking } of voucher.lines) {
       // Eine GUID kann bei wiederkehrenden Belegen an mehreren Monatsdaten vorkommen. Maßgeblich ist die Belegzeile.
+      // Kein Buchungsjahr: Jahr eines importierten sevdesk-Belegs
       if (!booking.voucherField1.trim() || !jahre.has(Number(booking.date.slice(0, 4))) || !/^BEDI\s+"/i.test(booking.documentLink)) continue;
       const verweis = { nummer: booking.voucherField1, datum: booking.date, guid: voucher.guid, richtung };
       verweise.set(JSON.stringify(verweis), verweis);

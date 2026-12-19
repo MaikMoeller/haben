@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { splitPrivateShare } from "./money.ts";
-import { leasedVehicleDateIssues, privateUseMonth, privateUseMonths, privateUsePosting, suggestedPrivateUseRate } from "./private-use.ts";
+import {
+  batteryDeduction,
+  batteryIssue,
+  batteryOffered,
+  CAR_DRIVES,
+  leasedVehicleDateIssues,
+  privateUseMonth,
+  privateUseMonths,
+  privateUsePosting,
+  suggestedPrivateUseRate,
+} from "./private-use.ts";
 
 const balanced = (lines: { debit: number; credit: number }[]) => lines.reduce((s, l) => s + l.debit, 0) === lines.reduce((s, l) => s + l.credit, 0);
 
@@ -46,6 +56,9 @@ describe("Kfz-Privatnutzung", () => {
     expect(suggestedPrivateUseRate("elektro", 6_500_000, "2023-05-01")).toBe(50);
     expect(suggestedPrivateUseRate("elektro", 6_500_000, "2024-05-01")).toBe(25);
     expect(suggestedPrivateUseRate("elektro", 9_000_000, "2025-08-01")).toBe(25);
+    expect(suggestedPrivateUseRate("elektro", 4_500_000, "2030-12-31")).toBe(25);
+    expect(suggestedPrivateUseRate("elektro", 4_500_000, "2031-01-01")).toBe(100);
+    expect(suggestedPrivateUseRate("hybrid", 4_500_000, "2031-01-01")).toBe(100);
   });
 
   describe("Fahrrad und E-Bike (#530): Umsatzsteuer ohne Entnahme", () => {
@@ -74,6 +87,110 @@ describe("Kfz-Privatnutzung", () => {
     expect(privateUseMonths({ acquisitionDate: "2026-03-20" }, 2026)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(privateUseMonths({ acquisitionDate: "2023-03-20", openingDate: "2026-01-01", disposalDate: "2026-05-02" }, 2026)).toEqual([1, 2, 3, 4, 5]);
     expect(privateUseMonths({ acquisitionDate: "2023-03-20", openingDate: "2026-01-01" }, 2025)).toEqual([]);
+  });
+});
+
+// Nachteilsausgleich (#3132): § 6 Abs. 1 Nr. 4 Satz 2 Nr. 1 EStG, BMF vom 05.11.2021 (BStBl I S. 2205) Rdnr. 7 bis 10
+describe("Batterieabschlag", () => {
+  const elektro2018 = { listPrice: 4_500_000, drive: "elektro" as const, rate: 100 as const, vat: true };
+
+  it("BMF-Beispiel 1: 45.000 € abzüglich 25,4 kWh × 250 €, abgerundet 38.600 €, 386 € Entnahme; Umsatzsteuer vom vollen Listenpreis", () => {
+    const month = privateUseMonth({ ...elektro2018, battery: { capacity: 25_400, firstRegistrationYear: 2018 } });
+    expect(month).toEqual({ withdrawal: 38_600, vatBase: 36_000, vat: 6_840 });
+    const lines = privateUsePosting(month, "SKR03");
+    expect(lines).toEqual([
+      { account: "1800", debit: 45_440, credit: 0, taxCode: null },
+      { account: "8921", debit: 0, credit: 36_000, taxCode: "USt19" },
+      { account: "8924", debit: 0, credit: 2_600, taxCode: null },
+      { account: "1776", debit: 0, credit: 6_840, taxCode: "USt19" },
+    ]);
+    expect(balanced(lines)).toBe(true);
+  });
+
+  it("BMF-Beispiel 2: Höchstbetrag 7.500 € statt 45 kWh × 250 €, 1.016 € Entnahme", () => {
+    const month = privateUseMonth({
+      listPrice: 10_915_000,
+      drive: "elektro",
+      rate: 100,
+      vat: true,
+      battery: { capacity: 45_000, firstRegistrationYear: 2018 },
+    });
+    expect(month).toMatchObject({ withdrawal: 101_600, vatBase: 87_280 });
+  });
+
+  it("BMF-Beispiel 4: Abrunden erst nach dem Abschlag (31.640 € − 6.350 € = 25.290 €, abgerundet 25.200 €)", () => {
+    const month = privateUseMonth({
+      listPrice: 3_164_000,
+      drive: "elektro",
+      rate: 100,
+      vat: false,
+      battery: { capacity: 25_400, firstRegistrationYear: 2018 },
+    });
+    expect(month).toEqual({ withdrawal: 25_200, vatBase: 0, vat: 0 });
+  });
+
+  it("Gebrauchtwagen: das Jahr der Erstzulassung zählt, 2015 also 400 €/kWh, höchstens 9.000 €", () => {
+    expect(batteryDeduction({ capacity: 20_000, firstRegistrationYear: 2015 })).toBe(800_000);
+    expect(batteryDeduction({ capacity: 25_400, firstRegistrationYear: 2015 })).toBe(900_000);
+    // 2018 angeschafft, 2015 erstmals zugelassen: 52.000 € − 9.000 € = 43.000 €
+    expect(privateUseMonth({ ...elektro2018, listPrice: 5_200_000, battery: { capacity: 30_000, firstRegistrationYear: 2015 } }).withdrawal).toBe(43_000);
+  });
+
+  it("Tabelle: 2013 und früher wie 2013, je Jahr 50 €/kWh und 500 € weniger, 2022 50 €/kWh bis 5.500 €", () => {
+    expect(batteryDeduction({ capacity: 10_000, firstRegistrationYear: 2011 })).toBe(500_000);
+    expect(batteryDeduction({ capacity: 30_000, firstRegistrationYear: 2013 })).toBe(1_000_000);
+    expect(batteryDeduction({ capacity: 10_000, firstRegistrationYear: 2020 })).toBe(150_000);
+    expect(batteryDeduction({ capacity: 60_000, firstRegistrationYear: 2020 })).toBe(650_000);
+    expect(batteryDeduction({ capacity: 77_000, firstRegistrationYear: 2022 })).toBe(385_000);
+    expect(batteryDeduction({ capacity: 120_000, firstRegistrationYear: 2022 })).toBe(550_000);
+  });
+
+  it("ohne Kapazität rechnet Haben wie bisher (Batterie gemietet, Rdnr. 9)", () => {
+    expect(privateUseMonth(elektro2018)).toEqual({ withdrawal: 45_000, vatBase: 36_000, vat: 6_840 });
+  });
+
+  it("nur mit 1 % für Elektroautos vor 2019 und Plug-in-Hybride vor 2023", () => {
+    expect(batteryOffered("elektro", 100, "2018-03-15")).toBe(true);
+    // Beispiel 2/1: Plug-in-Hybrid aus 2020, der die Bedingungen für die Hälfte nicht erfüllt
+    expect(batteryOffered("hybrid", 100, "2020-06-01")).toBe(true);
+    expect(batteryOffered("hybrid", 100, "2022-12-31")).toBe(true);
+    expect(batteryOffered("elektro", 100, "2023-01-01")).toBe(false);
+    expect(batteryOffered("verbrenner", 100, "2018-03-15")).toBe(false);
+    expect(batteryOffered("hybrid", 50, "2020-06-01")).toBe(false);
+    expect(batteryOffered("elektro", 25, "2020-06-01")).toBe(false);
+    expect(batteryOffered("elektro", 100, "")).toBe(false);
+  });
+
+  it("lehnt einen Abschlag ab, wo er nicht gilt, und eine Erstzulassung nach der Anschaffung", () => {
+    const battery = { capacity: 25_400, firstRegistrationYear: 2018 };
+    expect(batteryIssue({ ...elektro2018, battery }, "2018-03-15")).toBeNull();
+    expect(batteryIssue(elektro2018, "2026-03-15")).toBeNull();
+    for (const [use, date] of [
+      [{ ...elektro2018, battery, rate: 50 as const }, "2020-03-15"],
+      [{ ...elektro2018, battery, drive: "verbrenner" as const }, "2018-03-15"],
+      [{ ...elektro2018, battery }, "2023-02-01"],
+    ] as const) {
+      expect(batteryIssue(use, date)).toBe("Batterieabschlag nur mit 1 % für Elektroautos, angeschafft vor 2019, und Plug-in-Hybride, angeschafft vor 2023");
+    }
+    expect(batteryIssue({ ...elektro2018, battery: { capacity: 25_400, firstRegistrationYear: 2019 } }, "2018-12-20")).toBe(
+      "Die Erstzulassung kann nicht nach der Anschaffung liegen",
+    );
+  });
+
+  // § 6 Abs. 1 Nr. 4 Satz 2 Nr. 1 EStG gilt nur, „soweit die Nummern 2, 3 oder 4 nicht anzuwenden sind“: Ein reines
+  // Elektroauto, angeschafft 2019 bis 2022, fällt immer unter Nr. 2 (2019 bis 2021 ohne Bedingung), Nr. 3 (keine
+  // CO₂-Emission, Preisgrenze) oder Nr. 4 (2022, höchstens 50 g/km); BMF vom 05.11.2021 Rdnr. 7 und 11. Den Abschlag
+  // bekommen ab 2019 nur Plug-in-Hybride, die die Bedingungen nicht erfüllen (Beispiel 2/1).
+  it("Elektro ab 2019 bekommt immer einen Bruchteil, auch mit 1 % von Hand keinen Abschlag", () => {
+    expect(batteryOffered("elektro", 100, "2018-12-31")).toBe(true);
+    expect(batteryOffered("elektro", 100, "2019-01-01")).toBe(false);
+    expect(batteryOffered("elektro", 100, "2020-06-01")).toBe(false);
+    expect(batteryOffered("elektro", 100, "2022-12-31")).toBe(false);
+    expect(batteryIssue({ ...elektro2018, battery: { capacity: 25_400, firstRegistrationYear: 2020 } }, "2020-06-01")).not.toBeNull();
+  });
+
+  it("der Plug-in-Hybrid heißt ohne „begünstigt“: Ob er es ist, zeigt der Satz", () => {
+    expect(CAR_DRIVES.hybrid).toBe("Plug-in-Hybrid");
   });
 });
 

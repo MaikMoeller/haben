@@ -9,10 +9,11 @@ import {
   type ArchiveUploadResult,
 } from "./archive-store.ts";
 import { db } from "../../db/index.ts";
+import { loadCompany } from "../stammdaten/index.ts";
 import { datevZipEntries } from "./datev-zip.ts";
 import { fastbillDatevResults, isFastbillDatevZip, uploadFastbillDatev } from "./fastbill-datev.ts";
 
-type UploadOptions = { kind: ArchiveKind; year: number | null; note: string };
+type UploadOptions = { kind: ArchiveKind; year: number | null; note: string; beginnMonat?: number };
 
 /** Eine Datei des Uploads: gelesen oder mit dem Grund, warum nicht */
 type Read = { item: ArchiveItem } | { filename: string; error: string };
@@ -33,10 +34,10 @@ function read(file: Parameters<typeof prepareArchiveFile>[0]): Read {
  */
 function readDatevZip(zipName: string, entries: NonNullable<ReturnType<typeof datevZipEntries>>, options: UploadOptions): Read[] {
   const note = options.note || `Aus ${zipName}`;
-  const stacks = entries.filter((e) => e.stack).map((e) => read({ ...e, kind: "datev", year: null, note }));
+  const stacks = entries.filter((e) => e.stack).map((e) => read({ ...e, kind: "datev", year: null, note, beginnMonat: options.beginnMonat }));
   const years = new Set(stacks.flatMap((s) => ("item" in s ? [s.item.year] : [])));
   const year = options.year ?? (years.size === 1 ? [...years][0]! : null);
-  return [...stacks, ...entries.filter((e) => !e.stack).map((e) => read({ ...e, kind: "datev", year, note }))];
+  return [...stacks, ...entries.filter((e) => !e.stack).map((e) => read({ ...e, kind: "datev", year, note, beginnMonat: options.beginnMonat }))];
 }
 
 /**
@@ -46,7 +47,12 @@ function readDatevZip(zipName: string, entries: NonNullable<ReturnType<typeof da
  * wie bisher (archiveProblems). Eine DATEV-ZIP packt Haben aus, Art und Jahr aus dem Formular gelten für ihre Stapel
  * nicht. Die ZIP aus dem DATEV-Skript für FastBill (#2027) geht ihren eigenen Weg: Ihre Stapel legt Haben je Jahr ab.
  */
-export async function archiveUploads(actor: string, files: File[], options: UploadOptions): Promise<ArchiveUploadResult[]> {
+export async function archiveUploads(
+  actor: string,
+  files: Pick<File, "name" | "size" | "arrayBuffer">[],
+  formular: UploadOptions,
+): Promise<ArchiveUploadResult[]> {
+  const options = { ...formular, beginnMonat: (await loadCompany()).wirtschaftsjahrBeginn };
   // Alle ZIPs eines Uploads teilen sich ein Entpack-Budget (packages/import/src/entpack-grenze.ts)
   const budget = entpackBudget(files.reduce((sum, file) => sum + file.size, 0));
   const fastbill: ArchiveUploadResult[] = [];
@@ -62,7 +68,7 @@ export async function archiveUploads(actor: string, files: File[], options: Uplo
       if (zip) reads.push(...readDatevZip(file.filename, zip, options));
       else {
         const result = read({ ...file, ...options });
-        // Nur die gelesenen Buchungsdaten behalten; die Originaldatei bleibt bis zum Ablegen auf der Platte.
+        // Nur die gelesenen Buchungsdaten behalten; das Original liest das Ablegen erneut aus dem Formular (formDateien).
         if ("item" in result) result.item.bytes = source;
         reads.push(result);
       }

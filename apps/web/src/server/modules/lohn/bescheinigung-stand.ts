@@ -3,6 +3,7 @@ import { lstbOhneSchnittstelle } from "@haben/elster";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { companyIssueSentences, loadCompany } from "../stammdaten/index.ts";
+import { ohneAlteEntwuerfe } from "./payroll.ts";
 
 /*
  * Stand der Lohnsteuerbescheinigungen (bescheinigung.ts): je Mitarbeiter und Jahr die Werte aus den festgeschriebenen
@@ -32,7 +33,7 @@ async function abrechnungenDesJahres(year: number, q: Db | Tx) {
     })
     .from(p)
     .leftJoin(schema.payslipCancellations, eq(schema.payslipCancellations.payslipId, p.id))
-    .where(and(eq(p.year, year), isNull(schema.payslipCancellations.id)))
+    .where(and(eq(p.year, year), isNull(schema.payslipCancellations.id), ohneAlteEntwuerfe()))
     .orderBy(asc(p.month), asc(p.createdAt));
 }
 

@@ -10,19 +10,7 @@ import type { MitarbeiterFeld, MitarbeiterWerte, Texte } from "./mitarbeiter-pru
 type Eingabe = { value: string; onChange: (e: { target: { value: string } }) => void };
 
 /** Felder, die als Text direkt in den Werten stehen */
-type TextFeld =
-  | "vorname"
-  | "nachname"
-  | "strasse"
-  | "plz"
-  | "ort"
-  | "steuerId"
-  | "krankenkasse"
-  | "krankenkasseBetriebsnummer"
-  | "personengruppe"
-  | "beitragsgruppen"
-  | "taetigkeitsschluessel"
-  | "svNummer";
+type TextFeld = "vorname" | "nachname" | "strasse" | "plz" | "ort" | "steuerId" | "personengruppe" | "beitragsgruppen" | "taetigkeitsschluessel" | "svNummer";
 
 export interface AbschnittProps {
   w: MitarbeiterWerte;
@@ -81,12 +69,10 @@ export function Person({ w, set, feld, error }: AbschnittProps) {
 }
 
 export function Beschaeftigung({ w, set, text, error, arten }: AbschnittProps & { arten: readonly Beschaeftigungsart[] }) {
-  const hinweisId = useId();
-  const mitSozialversicherung = w.art === "beschaeftigt";
   return (
     <Abschnitt titel="Beschäftigung">
       <div className="form-row cols-2">
-        <Field label="Art der Beschäftigung" describedBy={mitSozialversicherung ? hinweisId : undefined}>
+        <Field label="Art der Beschäftigung">
           {(control) => (
             <select {...control} value={w.art} onChange={(e) => set("art", e.target.value as Beschaeftigungsart)}>
               {arten.map((key) => (
@@ -106,10 +92,6 @@ export function Beschaeftigung({ w, set, text, error, arten }: AbschnittProps & 
         <Field label="Austritt (optional)" error={error("austritt")}>
           {(control) => <DatumFeld {...control} value={w.austritt ?? ""} onChange={(wert) => set("austritt", wert || null)} />}
         </Field>
-      </div>
-      <div id={hinweisId} className="field-hint" aria-live="polite">
-        {mitSozialversicherung &&
-          "Abrechnungen mit Sozialversicherung sind ein Entwurf zum Gegenprüfen, bis ein echter Fall gegen ein Lohnprogramm gerechnet ist."}
       </div>
       {w.art === "ggf" && (
         <Field label="Statusfeststellung (§ 7a SGB IV)">
@@ -200,7 +182,7 @@ function Zuschlag({ w, set, error }: AbschnittProps) {
 }
 
 export function KrankenPflege(props: AbschnittProps) {
-  const { w, set, text, feld, error } = props;
+  const { w, set, text, error } = props;
   return (
     <Abschnitt titel="Kranken- und Pflegeversicherung">
       <div className="form-row cols-2">
@@ -231,26 +213,11 @@ export function KrankenPflege(props: AbschnittProps) {
         </Field>
       </div>
       <Zuschlag {...props} />
-      {w.art === "beschaeftigt" && (
-        <div className="form-row cols-2">
-          <Field label="Krankenkasse">{(control) => <input {...control} {...feld("krankenkasse")} maxLength={100} autoComplete="off" />}</Field>
-          <Field label="Betriebsnummer der Krankenkasse" error={error("krankenkasseBetriebsnummer")}>
-            {(control) => <input {...control} {...feld("krankenkasseBetriebsnummer")} inputMode="numeric" className="mono" autoComplete="off" />}
-          </Field>
-          <Field label="Umlage U1 in Prozent" hint="Leer ohne Teilnahme am U1-Verfahren" error={error("u1Satz")}>
-            {(control) => <input {...control} {...text("u1Satz")} inputMode="decimal" />}
-          </Field>
-          <Field label="Umlage U2 in Prozent" error={error("u2Satz")}>
-            {(control) => <input {...control} {...text("u2Satz")} inputMode="decimal" />}
-          </Field>
-        </div>
-      )}
     </Abschnitt>
   );
 }
 
 export function Meldedaten({ w, set, feld, error }: AbschnittProps) {
-  const minijob = w.art === "minijob";
   return (
     <Abschnitt titel="Meldedaten der Sozialversicherung">
       <div className="form-row cols-2">
@@ -258,31 +225,27 @@ export function Meldedaten({ w, set, feld, error }: AbschnittProps) {
           {(control) => <input {...control} {...feld("svNummer")} className="mono uppercase" autoComplete="off" spellCheck={false} autoCapitalize="off" />}
         </Field>
         <Field label="Personengruppe" error={error("personengruppe")}>
-          {(control) => <input {...control} {...feld("personengruppe")} inputMode="numeric" className="mono" placeholder={minijob ? "109" : "101"} />}
+          {(control) => <input {...control} {...feld("personengruppe")} inputMode="numeric" className="mono" placeholder="109" />}
         </Field>
         <Field label="Beitragsgruppenschlüssel" error={error("beitragsgruppen")}>
-          {(control) => <input {...control} {...feld("beitragsgruppen")} inputMode="numeric" className="mono" placeholder={minijob ? "6500" : "1111"} />}
+          {(control) => <input {...control} {...feld("beitragsgruppen")} inputMode="numeric" className="mono" placeholder="6500" />}
         </Field>
         <Field label="Tätigkeitsschlüssel" error={error("taetigkeitsschluessel")}>
           {(control) => <input {...control} {...feld("taetigkeitsschluessel")} inputMode="numeric" className="mono" />}
         </Field>
       </div>
-      {minijob && (
-        <>
-          <label className="checkbox">
-            <input type="checkbox" checked={w.pauschsteuer} onChange={(e) => set("pauschsteuer", e.target.checked)} />
-            Pauschsteuer 2 % (§ 40a Abs. 2 EStG), trägt der Arbeitgeber
-          </label>
-          <label className="checkbox">
-            <input type="checkbox" checked={w.rvBefreit} onChange={(e) => set("rvBefreit", e.target.checked)} />
-            Von der Rentenversicherungspflicht befreit
-          </label>
-          <label className="checkbox">
-            <input type="checkbox" checked={w.u1Satz !== null} onChange={(e) => set("u1Satz", e.target.checked ? 0 : null)} />
-            Arbeitgeber nimmt am U1-Verfahren teil (Sätze der Minijob-Zentrale)
-          </label>
-        </>
-      )}
+      <label className="checkbox">
+        <input type="checkbox" checked={w.pauschsteuer} onChange={(e) => set("pauschsteuer", e.target.checked)} />
+        Pauschsteuer 2 % (§ 40a Abs. 2 EStG), trägt der Arbeitgeber
+      </label>
+      <label className="checkbox">
+        <input type="checkbox" checked={w.rvBefreit} onChange={(e) => set("rvBefreit", e.target.checked)} />
+        Von der Rentenversicherungspflicht befreit
+      </label>
+      <label className="checkbox">
+        <input type="checkbox" checked={w.u1Satz !== null} onChange={(e) => set("u1Satz", e.target.checked ? 0 : null)} />
+        Arbeitgeber nimmt am U1-Verfahren teil (Sätze der Minijob-Zentrale)
+      </label>
     </Abschnitt>
   );
 }

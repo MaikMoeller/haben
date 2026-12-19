@@ -5,6 +5,8 @@ import {
   aendereVorlagenZeile,
   dauerbelegPlatzhalter,
   anteilMitFlaeche,
+  ankerMitTermin,
+  ankertagAus,
   flaechenBetraege,
   formularBetraege,
   kategorienDerVorlage,
@@ -16,9 +18,11 @@ import {
   nullNebenBetrag,
   satzSchonDarueber,
   satzVergeben,
+  startMitTermin,
   vorlagenBetraege,
   type VorlagenBetrag,
   zeilenAusVorlage,
+  zeitraumText,
 } from "./dauerbeleg.ts";
 
 /* Beträge einer Dauerbeleg-Vorlage beim Speichern (#1975): Was das Formular schickt, entscheidet, welche Positionen der
@@ -436,6 +440,24 @@ describe("Fläche in einer gespeicherten Vorlage laden und speichern (#2812)", (
     expect(dauerbelegProbleme({ ...vorlageMiete, amounts: breiter as DauerbelegBetrag[] })).toEqual([]);
   });
 
+  it("behält KOST1 und KOST2 nach dem Öffnen und der Flächenteilung nur an der Aufwandsposition", () => {
+    const kost1Id = "11111111-1111-4111-8111-111111111111";
+    const kost2Id = "22222222-2222-4222-8222-222222222222";
+    const mitKostenstellen = gespeichert.map((zeile, i) => (i === 0 ? { ...zeile, kost1Id, kost2Id } : zeile));
+    const geladen = zeilenAusVorlage(mitKostenstellen);
+    const formular = geladen.map((a, i) => betragszeileAusVorlage(i + 1, a, true, nullNebenBetrag(geladen, i)));
+    const betraege = formular.map((z) => ({
+      taxRate: z.taxRate as VorlagenBetrag["taxRate"],
+      net: parseEuro(z.net) ?? 0,
+      tax: parseEuro(z.tax) ?? 0,
+    }));
+    const wieder = formularBetraege(betraege, formular);
+    expect(wieder[0]).toMatchObject({ net: 18_370, tax: 3_490, kost1Id, kost2Id });
+    expect(wieder[1]).toMatchObject({ net: 81_630, tax: 15_510, parentKey: MIETE, allocation });
+    expect(wieder[1]).not.toHaveProperty("kost1Id");
+    expect(wieder[1]).not.toHaveProperty("kost2Id");
+  });
+
   it("die Übersicht der Vorlagen zeigt als Brutto den ganzen Betrag je Termin, nicht zweimal", () => {
     // Listet die Übersicht (dauerbelege/index.tsx) die Zeilen der Vorlage auf, ergeben Rest und Entnahme zusammen die Miete
     expect(dauerbelegSummen(gespeichert as DauerbelegBetrag[])).toEqual({ net: 100_000, tax: 19_000, gross: 119_000 });
@@ -534,23 +556,52 @@ describe("Platzhalter am Feld (#355)", () => {
   });
 });
 
-describe("naechsteTermine: die Termine in der Seitenspalte (#355)", () => {
-  const v = { nextDate: "2027-01-31", recurrence: "P1M" as const, endDate: "" };
+describe("naechsteTermine: die Termine in der Seitenspalte (#355, #3390)", () => {
+  const v = { nextDate: "2027-01-31", recurrence: "P1M" as const, endDate: "", anchorDay: 31 };
 
   it("zählt ab dem Tag des Termins weiter, der 31. am Monatsende", () => {
-    expect(naechsteTermine(v, null, 3)).toEqual(["2027-01-31", "2027-02-28", "2027-03-31"]);
+    expect(naechsteTermine({ ...v, anchorDay: "31" }, 3)).toEqual(["2027-01-31", "2027-02-28", "2027-03-31"]);
   });
 
-  it("ein unveränderter Monatstermin behält den gespeicherten Ankertag wie beim Speichern", () => {
-    const gespeichert = { nextDate: "2027-02-28", recurrence: "P1M" as const, anchorDay: 31 };
-    expect(naechsteTermine({ ...v, nextDate: "2027-02-28" }, gespeichert, 2)).toEqual(["2027-02-28", "2027-03-31"]);
-    // Ein geänderter Termin nimmt seinen eigenen Tag
-    expect(naechsteTermine({ ...v, nextDate: "2027-02-27" }, gespeichert, 2)).toEqual(["2027-02-27", "2027-03-27"]);
+  it("rechnet mit dem Ankertag aus dem Feld: Anker 31 bei Termin 28.02. zeigt den 31.03.", () => {
+    expect(naechsteTermine({ ...v, nextDate: "2027-02-28" }, 2)).toEqual(["2027-02-28", "2027-03-31"]);
+  });
+
+  it("Anker 18 bei erstem Termin 20.10. ergibt den 18.11. und 18.12.", () => {
+    expect(naechsteTermine({ nextDate: "2026-10-20", recurrence: "P1M", endDate: "", anchorDay: "18" }, 3)).toEqual(["2026-10-20", "2026-11-18", "2026-12-18"]);
+  });
+
+  it("ohne gültigen Anker zählt der Tag des Termins", () => {
+    for (const anchorDay of ["", "0", "32", "18,5"]) {
+      expect(naechsteTermine({ nextDate: "2027-02-27", recurrence: "P1M", endDate: "", anchorDay }, 2)).toEqual(["2027-02-27", "2027-03-27"]);
+    }
   });
 
   it("endet mit dem Enddatum und zeigt bei ungültigem Datum nichts", () => {
-    expect(naechsteTermine({ ...v, endDate: "2027-02-28" }, null, 3)).toEqual(["2027-01-31", "2027-02-28"]);
-    expect(naechsteTermine({ ...v, nextDate: "2027-13-01" }, null, 3)).toEqual([]);
+    expect(naechsteTermine({ ...v, endDate: "2027-02-28" }, 3)).toEqual(["2027-01-31", "2027-02-28"]);
+    expect(naechsteTermine({ ...v, nextDate: "2027-13-01" }, 3)).toEqual([]);
+  });
+});
+
+describe("Ankertag aus dem Feld und beim Terminwechsel (#3390)", () => {
+  it("gültige Anker 1 bis 31 gelten, alles andere fällt auf den Tag des Termins zurück", () => {
+    expect(ankertagAus(18, "2026-10-20")).toBe(18);
+    expect(ankertagAus("31", "2026-10-20")).toBe(31);
+    expect(ankertagAus(" 18 ", "2026-10-20")).toBe(18);
+    expect(ankertagAus("0", "2026-10-20")).toBe(20);
+    expect(ankertagAus("32", "2026-10-20")).toBe(20);
+    expect(ankertagAus("", "2026-10-20")).toBe(20);
+  });
+
+  it("ein unberührter Anker folgt dem neuen Termin, ein von Hand gesetzter bleibt", () => {
+    expect(ankerMitTermin("01", "2026-10-20", false)).toBe("20");
+    // Gespeicherter Anker 31 bei Termin 28.02. folgt dem neuen Termin, solange niemand ihn angefasst hat
+    expect(ankerMitTermin("31", "2027-03-15", false)).toBe("15");
+    expect(ankerMitTermin("18", "2026-10-20", true)).toBe("18");
+  });
+
+  it("ein geleerter Termin lässt den Anker stehen", () => {
+    expect(ankerMitTermin("18", "", false)).toBe("18");
   });
 });
 
@@ -722,5 +773,40 @@ describe("Zurück zur Kleinbetragsrechnung nach geändertem Betrag (#355)", () =
 
   it("setzt für einen vertippten Betrag keinen alten Wert ein", () => {
     expect(zurueck("59,501").gross).toBe("59,501");
+  });
+});
+
+/* Vertragsbeginn („gilt ab“) an der Vorlage (#3274) */
+
+describe("Vertragszeitraum einer Vorlage (#3274)", () => {
+  it("beide Grenzen: gilt ab … bis …", () => {
+    expect(zeitraumText("2026-03-01", "2026-12-31")).toBe("gilt ab 01.03.2026 bis 31.12.2026");
+  });
+
+  it("nur Beginn: gilt ab …", () => {
+    expect(zeitraumText("2026-03-01", null)).toBe("gilt ab 01.03.2026");
+  });
+
+  it("nur Ende: bis …", () => {
+    expect(zeitraumText(null, "2026-12-31")).toBe("bis 31.12.2026");
+  });
+
+  it("keine Grenze: nichts anzuzeigen", () => {
+    expect(zeitraumText(null, null)).toBe("");
+  });
+});
+
+describe("Beim Anlegen zieht der Vertragsbeginn mit dem ersten Termin (#3274)", () => {
+  it("der unveränderte Beginn folgt dem neuen Termin", () => {
+    expect(startMitTermin("2026-09-01", "2026-09-01", "2026-10-01")).toBe("2026-10-01");
+  });
+
+  it("ein geänderter Beginn bleibt stehen", () => {
+    expect(startMitTermin("2026-03-01", "2026-09-01", "2026-10-01")).toBe("2026-03-01");
+  });
+
+  it("ein geleertes Feld wird nicht wieder gefüllt", () => {
+    expect(startMitTermin("", "2026-09-01", "2026-10-01")).toBe("");
+    expect(startMitTermin("", "", "2026-10-01")).toBe("");
   });
 });

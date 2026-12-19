@@ -100,6 +100,7 @@ export async function fastbillReceiptsOverview() {
 
 /** Je Jahr, wie viele Ausgaben und Einnahmen noch nicht im Archiv sind, weil sie auf ihren Beleg warten (auch bereit oder „ohne Beleg“) */
 export async function fastbillWaitingByYear(): Promise<Map<number, number>> {
+  // Kalenderjahr: Jahre im fremden System (SQL)
   const rows = await db
     .select({ year: sql<number>`extract(year from ${schema.fastbillReceipts.date})::int`, count: sql<number>`count(*)::int` })
     .from(schema.fastbillReceipts)

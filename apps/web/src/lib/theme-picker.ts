@@ -10,10 +10,10 @@ import { MODES, type ModeId, THEMES, type ThemeId } from "./theme.ts";
 export type Column = 0 | 1;
 
 /** Was im Knopf steht: „Wald · System“ */
-export function themeLabel(theme: ThemeId, mode: ModeId): string {
+export function themeLabel(theme: ThemeId | undefined, mode: ModeId): string {
   const color = THEMES.find((t) => t.id === theme)?.label ?? theme;
   const modeLabel = MODES.find((m) => m.id === mode)?.label ?? mode;
-  return `${color} · ${modeLabel}`;
+  return color ? `${color} · ${modeLabel}` : modeLabel;
 }
 
 /**

@@ -7,7 +7,7 @@ import { CUSTOMERS } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
 
 /*
- * Einstellungen exportieren (#488) unter Einstellungen › Export, mit den Daten und der Sitzung aus app.spec.ts (Projekt
+ * Einstellungen exportieren (#488) unter Einstellungen › Export, mit den Daten und der Sitzung aus dem Grundbestand (Projekt
  * „mit-daten“). Was mitgeht und was nicht, prüfen die Tests neben dem Modul (modules/instanzwechsel).
  */
 

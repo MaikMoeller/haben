@@ -1,4 +1,6 @@
+import { addDays, naechsterWerktag } from "./holidays.ts";
 import { roundHalfAwayFromZero, type BasisPoints } from "./money.ts";
+import type { Bundesland } from "./steuernummer.ts";
 
 /*
  * Zahlungsdauer: wie lange ein Kunde für eine Rechnung braucht (Auswertungen › Kunden, #1384). Rechnet nur aus
@@ -88,4 +90,19 @@ export function zahlungsdauerKunde(rechnungen: RechnungsDauer[]): KundenDauer | 
     medianUeberFaelligkeit: median(rechnungen.map((r) => r.tageUeberFaelligkeit)),
     puenktlichBp: roundHalfAwayFromZero((rechnungen.filter((r) => r.puenktlich).length * 10_000) / rechnungen.length),
   };
+}
+
+/** Ab so vielen bezahlten Rechnungen traut die Liquiditätsvorschau dem Zahlungsverhalten eines Kunden (#2759) */
+export const MINDESTRECHNUNGEN_ZAHLUNGSVERHALTEN = 3;
+
+/**
+ * Tag, an dem der Kunde erfahrungsgemäß zahlt: Fälligkeit plus Median der Tage über Fälligkeit. Vor heute liegt er nie: Eine
+ * Zahlung vor der Fälligkeit (Skonto) rückt die offene Rechnung nach vorn, aber nicht vor heute; eine überfällige steht
+ * frühestens am nächsten Werktag, wie ohne Zahlungsverhalten.
+ */
+export function erwarteterZahltag(faellig: string, tageUeberFaelligkeit: number, heute: string, bundesland: Bundesland | null): string {
+  const ziel = addDays(faellig, tageUeberFaelligkeit);
+  const fruehestens = faellig < heute ? naechsterWerktag(addDays(heute, 1), bundesland) : heute;
+  if (ziel < fruehestens) return fruehestens;
+  return ziel;
 }

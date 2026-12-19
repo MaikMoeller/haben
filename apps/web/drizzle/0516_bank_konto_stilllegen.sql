@@ -1,0 +1,1 @@
+ALTER TABLE "bank_accounts" ADD COLUMN "closed_on" date;

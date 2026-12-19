@@ -1,5 +1,5 @@
-import { formatEuro, formatPercent, parseEuro } from "@haben/core";
-import { useRouter } from "@tanstack/react-router";
+import { formatEuro, formatPercent, parseEuro, wirtschaftsjahrZu } from "@haben/core";
+import { useRouteContext, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
@@ -130,6 +130,7 @@ function eingabe(beschluss: string, auszahlungstag: string, geschaeftsjahr: stri
 
 export function NeueAusschuettung() {
   const router = useRouter();
+  const { wirtschaftsjahrBeginn: beginnMonat } = useRouteContext({ from: "/_app" });
   const preview = useServerFn(previewAusschuettung);
   const create = useServerFn(createAusschuettungFn);
   const { busy, notice, run } = useAction();
@@ -142,7 +143,7 @@ export function NeueAusschuettung() {
   const [vorschlag, setVorschlag] = useState<Vorschlag | null>(null);
   const input = () => eingabe(beschluss, auszahlungstag, geschaeftsjahr, betrag);
   // Je Feld eine Meldung statt eines Satzes für alle (#1277, DESIGN.md, Gesperrte Knöpfe)
-  const pruefung = useSubmitCheck(ausschuettungFehler({ beschluss, auszahlungstag, geschaeftsjahr, betrag }));
+  const pruefung = useSubmitCheck(ausschuettungFehler({ beschluss, auszahlungstag, geschaeftsjahr, betrag }, beginnMonat));
 
   function berechnen(event: FormEvent) {
     event.preventDefault();
@@ -165,8 +166,8 @@ export function NeueAusschuettung() {
                 value={beschluss}
                 onChange={(wert) => {
                   setBeschluss(wert);
-                  // Meist beschließt die Gesellschafterversammlung über den Gewinn des Vorjahres
-                  if (!jahrSelbstGesetzt && /^\d{4}-/.test(wert)) setGeschaeftsjahr(String(Number(wert.slice(0, 4)) - 1));
+                  // Meist beschließt die Gesellschafterversammlung über den Gewinn des vorigen Wirtschaftsjahres (#2880)
+                  if (!jahrSelbstGesetzt && /^\d{4}-\d{2}-\d{2}$/.test(wert)) setGeschaeftsjahr(String(wirtschaftsjahrZu(wert, { beginnMonat }).jahr - 1));
                   setVorschlag(null);
                 }}
                 required
@@ -244,7 +245,7 @@ export function NeueAusschuettung() {
                   await create({ data });
                   setVorschlag(null);
                   setBetrag("");
-                  await router.navigate({ to: "/ausschuettungen", search: { jahr: Number(vorschlag.zufluss.slice(0, 4)) } });
+                  await router.navigate({ to: "/ausschuettungen", search: { jahr: wirtschaftsjahrZu(vorschlag.zufluss, { beginnMonat }).jahr } });
                   await router.invalidate();
                 }, "Ausschüttung gebucht.");
               }}

@@ -14,6 +14,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import {
   backgroundInfo,
+  backgroundPreview,
   customLayoutJob,
   dataForVersion,
   fontsForRender,
@@ -102,7 +103,12 @@ async function eingebaut(
   optionen: Record<string, string> | undefined,
   renderer: Pick<RenderClient, "render"> | undefined,
 ): Promise<LayoutMuster> {
-  const briefkopf = { ...(await loadLetterhead()), layout: { id: ref.id, optionen: optionen ?? {} } };
+  const letterhead = await loadLetterhead();
+  const briefkopf = {
+    ...letterhead,
+    ...(letterhead.backgroundPdf ? { background: await backgroundPreview() } : {}),
+    layout: { id: ref.id, optionen: optionen ?? {} },
+  };
   const job = renderJob("beleg", pdfData(musterRechnung(briefkopf, sellerFrom(await loadCompany()))), briefkopf);
   try {
     // Fehlende Schriften zählen nur bei eigenen Layouts (#1376); die eingebauten bringen ihre Schriften mit
@@ -119,7 +125,12 @@ async function eigen(ref: LayoutRef & { kind: "eigen" }, renderer: Pick<RenderCl
   const [layout] = await db.select().from(schema.belegLayouts).where(eq(schema.belegLayouts.id, ref.id));
   if (!layout) throw new LayoutError("Das Layout gibt es nicht mehr. Bitte ein anderes wählen.");
   // Kennt das Layout die Stelle der Pflichtangaben nicht, bekommt es sie nur über legal (#1651)
-  const briefkopf = { ...(await loadLetterhead()), legalFieldOnly: !kenntPflichtangabenFelder(layout.source) };
+  const letterhead = await loadLetterhead();
+  const briefkopf = {
+    ...letterhead,
+    ...(letterhead.backgroundPdf ? { background: await backgroundPreview() } : {}),
+    legalFieldOnly: !kenntPflichtangabenFelder(layout.source),
+  };
   const verkaeufer = sellerFrom(await loadCompany());
   const data = layout.art === "mahnung" ? dunningPdfData(musterMahnung(briefkopf, verkaeufer)) : pdfData(musterRechnung(briefkopf, verkaeufer));
   const job = await customLayoutJob(layout, dataForVersion(layout.schemaVersion, templateInputs(data, briefkopf)), briefkopf, await fontsForRender());

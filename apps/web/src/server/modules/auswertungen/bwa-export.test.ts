@@ -1,4 +1,13 @@
-import { ACCOUNTS, bwaZeitraum, depreciationAccount, EXPENSE_CATEGORIES, form01Zeile, form43Zeile, type Kontenrahmen } from "@haben/core";
+import {
+  WIRTSCHAFTSJAHR_KALENDERJAHR,
+  ACCOUNTS,
+  bwaZeitraum,
+  depreciationAccount,
+  EXPENSE_CATEGORIES,
+  form01Zeile,
+  form43Zeile,
+  type Kontenrahmen,
+} from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { LeseAnfrage } from "../../lese-route.ts";
@@ -16,7 +25,7 @@ import { mitKontierung } from "../belege/test-kontierung.ts";
 vi.mock("../../rollen.ts", () => ({ pruefeZugriff: async () => ({ id: "stb", name: "Kanzlei", email: "k@example.de", role: "steuerberatung" }) }));
 
 const actor = "test-user";
-const maerz = bwaZeitraum("monat", 2026, 3);
+const maerz = bwaZeitraum("monat", 2026, 3, WIRTSCHAFTSJAHR_KALENDERJAHR);
 
 function dkbCsv(rows: string[][]) {
   const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n`;

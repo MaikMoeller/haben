@@ -1,6 +1,6 @@
 name: CI-Image
 
-# Baut das Image für die E2E-Jobs aus .github/ci-image/Containerfile nach ghcr.io/speicherstadt/haben-ci:<tag>
+# Baut das Image für die E2E-Jobs mit Chromium aus .github/ci-image/Containerfile nach ghcr.io/speicherstadt/haben-ci:<tag>
 # (Tag aus tag.sh). Bis es da ist, laufen die E2E-Jobs in ci.yml ohne Container wie bisher.
 on:
   push:

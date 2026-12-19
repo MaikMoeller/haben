@@ -6,6 +6,7 @@ import {
   istAusbuchung,
   istUstAufrechnung,
   istUstVerrechnung,
+  kalenderjahr,
   kontenAnteilig,
   leereEuerAusJournal,
   zahlungsAnteil,
@@ -14,17 +15,14 @@ import {
   type Kontenrahmen,
 } from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
-import {
-  type Buchung,
-  offenerPosten,
-  ohneVorgetrageneUst,
-  type Verrechnung as RechnungsVerrechnung,
-  type Zeile,
-  zwischenkontoAlsVorsteuer,
-} from "./euer-journal-buchungen.ts";
+import type { Verrechnung as RechnungsVerrechnung } from "./euer-journal-ausgleiche.ts";
+import { type Buchung, offenerPosten, ohneVorgetrageneUst, type Zeile, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
 import { belegTeilzahlung, uebernommeneZeilen, type BelegNebenbuch } from "./euer-journal-nebenbuch.ts";
-import { offenerSaldo as offen, rechnungsAnteile } from "./euer-journal-anteile.ts";
+import { offenerSaldo as offen, rechnungsAnteile, type Rechnungskosten } from "./euer-journal-anteile.ts";
 import type { importAnteile } from "./euer-import.ts";
+import { kleinunternehmerForMonth } from "../stammdaten/index.ts";
+import { belegKostenwirkungen } from "./euer-beleg-kosten.ts";
+import type { belegZahlungsHistorie } from "./euer-belegzahlungen.ts";
 
 /*
  * Was eine Buchung bzw. eine Verrechnung in der EÜR aus dem Journal bewirkt (euerAusJournal in euer-journal.ts), mit den
@@ -45,7 +43,7 @@ export interface Ziel {
 const herkunftVon = (b: Buchung, ziel: Ziel | undefined, anlageDarlehen: ReadonlySet<string>, anlagen: ReadonlySet<string>): EuerHerkunft => {
   if (b.sourceType === "import" && b.zeilen.reduce((saldo, z) => saldo + (istImportGeldkonto(b.kontenrahmen, z.account) ? z.debit - z.credit : 0), 0) !== 0)
     return "importZahlung";
-  if (b.sourceType === "allocation" && ziel?.kategorie === "kartenCashback") return "kartenCashback";
+  if (b.sourceType === "allocation" && (ziel?.kategorie === "kartenCashback" || ziel?.kategorie === "sonstigeErtraege")) return ziel.kategorie;
   if (b.sourceType === "pauschaleArbeitszimmer" || b.sourceType === "pauschale") return b.sourceType;
   if (b.sourceType === "asset" || b.sourceType === "fahrzeug") return "asset";
   if (b.sourceType === "document" && anlagen.has(b.sourceId)) return "anlage";
@@ -73,7 +71,9 @@ interface Ursprung {
   herkunft: EuerHerkunft;
   /** Rechnung: Anteil jeder ausgleichenden Buchung an den Zeilen, wie gespeichert (settlementTaxShares) */
   anteile?: Map<string, number[]>;
+  kosten?: Rechnungskosten;
   beleg?: BelegNebenbuch;
+  belegKosten?: ReturnType<typeof belegKostenwirkungen>;
 }
 
 /** Was euerAusJournal für ein Jahr geladen hat, und was die Wirkungen dabei zählen */
@@ -91,16 +91,34 @@ export interface EuerLauf {
   anlagen: Set<string>;
   /** Rechnungen mit „Verkauf aus dem Anlagevermögen“ (#2022) */
   anlagenverkaeufe: Set<string>;
+  /** Rechnungen über eine Leistung aus einem Jahr vor dem Wechsel zum Kleinunternehmer (#2938): keine Einnahmen als Kleinunternehmer */
+  regelVorWechsel: Set<string>;
   zaehler: { ungeklaerteImporte: number };
   /** GmbH und UG: Importe auf Erfolgskonten ohne Zeile zählen nach dem GuV-Posten des Kontos (#2650, sonstigeNachKontoart) */
   nachKontoart: boolean;
   ursprung: Map<string, Ursprung>;
   /** Für die BWA (#1635): die Wirkungen mit ihren Konten (EuerAusJournal.konten) */
   mitKonten?: boolean;
+  mitKostenstellen?: boolean;
+  belegHistorie?: Awaited<ReturnType<typeof belegZahlungsHistorie>>;
+  kuHistorie: Map<string, Promise<boolean>>;
 }
 
-const alsZeilen = (zeilen: Zeile[], anteil: number[]): Zeile[] =>
-  zeilen.map((z, i) => ({ ...z, debit: Math.max(anteil[i]!, 0), credit: Math.max(-anteil[i]!, 0) }));
+const alsZeilen = (zeilen: Zeile[], anteil: number[], kosten?: ReturnType<Rechnungskosten["get"]>): Zeile[] =>
+  zeilen.map((z, i) => ({
+    ...z,
+    debit: Math.max(anteil[i]!, 0),
+    credit: Math.max(-anteil[i]!, 0),
+    kostenanteile: kosten?.[i] ?? z.kostenanteile,
+  }));
+
+const umgekehrt = (zeilen: Zeile[]) =>
+  zeilen.map((z) => ({
+    ...z,
+    debit: z.credit,
+    credit: z.debit,
+    kostenanteile: z.kostenanteile?.map((teil) => ({ ...teil, betrag: -teil.betrag })),
+  }));
 
 /** Summiert die Wirkung `von` in `nach`, bei einer aufgehobenen Zuordnung mit umgekehrtem Vorzeichen */
 export function dazu(nach: EuerAusJournal, von: EuerAusJournal, vorzeichen: 1 | -1 = 1) {
@@ -116,7 +134,14 @@ export function dazu(nach: EuerAusJournal, von: EuerAusJournal, vorzeichen: 1 | 
   nach.bewirtungNichtAbziehbar += vorzeichen * von.bewirtungNichtAbziehbar;
   nach.geschenkeNichtAbziehbar += vorzeichen * von.geschenkeNichtAbziehbar;
   nach.gewerbesteuerNichtAbziehbar += vorzeichen * von.gewerbesteuerNichtAbziehbar;
-  if (nach.konten && von.konten) for (const k of von.konten) nach.konten.push({ ...k, betrag: vorzeichen * k.betrag });
+  if (nach.konten && von.konten)
+    for (const k of von.konten) {
+      nach.konten.push({
+        ...k,
+        betrag: vorzeichen * k.betrag,
+        ...(k.kostenanteile && vorzeichen === -1 ? { kostenanteile: k.kostenanteile.map((teil) => ({ ...teil, betrag: -teil.betrag })) } : {}),
+      });
+    }
 }
 
 /**
@@ -138,30 +163,31 @@ async function ursprungVon(l: EuerLauf, typ: "invoice" | "document", id: string,
   const gesamt = ersatz ? ersatz.gesamt : alle.filter((z) => offenerPosten(kontenrahmen, z)).reduce((s, z) => s + z.debit - z.credit, 0);
   const herkunft: EuerHerkunft =
     typ === "document" && l.anlagen.has(id) ? "anlage" : typ === "invoice" && l.anlagenverkaeufe.has(id) ? "anlagenverkauf" : "sonst";
+  const kosten: Rechnungskosten | undefined = l.mitKostenstellen ? new Map() : undefined;
   const u: Ursprung = {
     kontenrahmen,
     zeilen,
     gesamt,
     herkunft,
     ...(typ === "invoice" && gesamt !== 0
-      ? { anteile: rechnungsAnteile(kontenrahmen, zeilen, gesamt, l.ausgleicheVon.get(id) ?? [], l.verrechnungenVon.get(id) ?? []) }
+      ? { anteile: rechnungsAnteile(kontenrahmen, zeilen, gesamt, l.ausgleicheVon.get(id) ?? [], l.verrechnungenVon.get(id) ?? [], kosten), kosten }
       : {}),
     ...(typ === "document" ? { beleg: l.nebenbuchVon.get(id) } : {}),
   };
+  if (typ === "document" && !ohneStorno && gesamt !== 0 && zeilen.some((z) => z.kostenanteile)) {
+    u.belegKosten = await vorherigeBelegkosten(l, u, id);
+  }
   l.ursprung.set(key, u);
   return u;
 }
 
 /** Was eine Verrechnung zweier Belege bewirkt: wie eine Zahlung von `-betrag` auf den Beleg, ohne eigene Buchung */
 export async function wirkungVerrechnung(l: EuerLauf, v: Verrechnung, belegKontenrahmen: Kontenrahmen): Promise<EuerAusJournal> {
-  const summe = leereEuerAusJournal(l.mitKonten);
   const u = await ursprungVon(l, "document", v.dokumentId, belegKontenrahmen);
-  if (u.gesamt === 0) return summe;
+  if (u.gesamt === 0) return leereEuerAusJournal(l.mitKonten);
   // betrag trägt das Vorzeichen des offenen Postens wie eine Buchung, ausgeglichen ist das Umgekehrte
   const kleinunternehmer = l.kuMonate[Number(v.date.slice(5, 7)) - 1];
-  if (u.beleg && (u.beleg.effects?.has(v.id) || v.betrag !== u.gesamt)) nebenbuchZahlung(u, u.beleg, l.year, -v.betrag, summe, v.id, kleinunternehmer);
-  else euerAusZeilen(u.kontenrahmen, zahlungsAnteil(u.kontenrahmen, u.zeilen, u.gesamt, v.betrag), u.herkunft, summe, kleinunternehmer);
-  return summe;
+  return kostenDesZahlungsereignisses(u, v.id, beitragZurBelegzahlung(u, l.year, -v.betrag, v.id, kleinunternehmer, l.mitKonten));
 }
 
 /**
@@ -191,6 +217,48 @@ function nebenbuchZahlung(
     kleinunternehmer,
   );
   dazu(summe, teil);
+}
+
+function beitragZurBelegzahlung(u: Ursprung, year: number, paid: number, id: string, ku: boolean | undefined, mitKonten?: boolean) {
+  const summe = leereEuerAusJournal(mitKonten);
+  if (u.beleg && (u.beleg.effects?.has(id) || -paid !== u.gesamt)) nebenbuchZahlung(u, u.beleg, year, paid, summe, id, ku);
+  else euerAusZeilen(u.kontenrahmen, zahlungsAnteil(u.kontenrahmen, u.zeilen, u.gesamt, -paid), u.herkunft, summe, ku);
+  return summe;
+}
+
+async function vorherigeBelegkosten(l: EuerLauf, u: Ursprung, id: string) {
+  const historie = l.belegHistorie?.get(id) ?? [];
+  const ereignisse = await Promise.all(
+    historie.map(async (ereignis) => {
+      const year = kalenderjahr(ereignis.date);
+      const monat = Number(ereignis.date.slice(5, 7));
+      const periode = ereignis.date.slice(0, 7);
+      if (year !== l.year && !l.kuHistorie.has(periode)) l.kuHistorie.set(periode, kleinunternehmerForMonth(year, monat, l.q));
+      const ku = year === l.year ? l.kuMonate[monat - 1] : await l.kuHistorie.get(periode);
+      const beitrag = beitragZurBelegzahlung(u, year, ereignis.paid, ereignis.id, ku, true);
+      return { id: ereignis.id, reversesId: ereignis.reversesId, konten: beitrag.konten ?? [] };
+    }),
+  );
+  const grundlage = euerAusZeilen(u.kontenrahmen, u.zeilen, u.herkunft, leereEuerAusJournal(true)).konten ?? [];
+  return belegKostenwirkungen(grundlage, ereignisse);
+}
+
+function kostenDesZahlungsereignisses(u: Ursprung, id: string, beitrag: EuerAusJournal): EuerAusJournal {
+  const konten = u.belegKosten?.get(id);
+  if (!konten || !beitrag.konten) return beitrag;
+  // Kostenstellen zerlegen den amtlichen Kontonachweis, eine abweichend berechnete Vorgeschichte ersetzt ihn nicht.
+  const summen = (zeilen: NonNullable<EuerAusJournal["konten"]>) => {
+    const result = new Map<string, number>();
+    for (const z of zeilen) {
+      const key = JSON.stringify([z.zeile, z.kontenrahmen, z.konto]);
+      result.set(key, (result.get(key) ?? 0) + z.betrag);
+    }
+    return result;
+  };
+  const geplant = summen(konten);
+  const tatsaechlich = summen(beitrag.konten);
+  if (geplant.size === tatsaechlich.size && [...tatsaechlich].every(([key, betrag]) => geplant.get(key) === betrag)) beitrag.konten = konten;
+  return beitrag;
 }
 
 /** Was eine Buchung in der EÜR bewirkt */
@@ -226,21 +294,25 @@ export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> 
     summe,
     euerAusZeilen(
       kr,
-      umkehr
-        ? alsZeilen(
-            eigene,
-            eigene.map((z) => z.credit - z.debit),
-          )
-        : eigene,
+      umkehr ? umgekehrt(eigene) : eigene,
       herkunft,
       leereEuerAusJournal(l.mitKonten),
       kleinunternehmer,
       l.nachKontoart && b.sourceType === "import",
+      l.mitKostenstellen && !hatOffenenPosten && !ziel?.documentId && !ziel?.invoiceId && !importAnteil,
     ),
     umkehr ? -1 : 1,
   );
   if (importAnteil) {
-    euerAusZeilen(importAnteil.kontenrahmen, alsZeilen(importAnteil.zeilen, importAnteil.anteil), herkunft, summe, kleinunternehmer, l.nachKontoart);
+    euerAusZeilen(
+      importAnteil.kontenrahmen,
+      alsZeilen(importAnteil.zeilen, importAnteil.anteil, importAnteil.kosten),
+      herkunft,
+      summe,
+      kleinunternehmer,
+      l.nachKontoart,
+      importAnteil.kosten !== undefined,
+    );
     return summe;
   }
   if (!hatOffenenPosten || ausgeglichen === 0) return summe;
@@ -250,14 +322,13 @@ export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> 
   const u = await ursprungVon(l, typ, zielId, kr, b.sourceType === "belegzahlung");
   // Storniert: nichts mehr offen, Zahlung und Gegenbuchung heben sich auf
   if (u.gesamt === 0) return summe;
-  const anteil = u.anteile?.get(b.id);
-  // Teilzahlung auf einen Beleg mit Privatanteil oder ohne Vorsteuerabzug: gerundet wie computeEuer
-  if (!anteil && u.beleg && (u.beleg.effects?.has(b.sourceId) || -ausgeglichen !== u.gesamt)) {
-    nebenbuchZahlung(u, u.beleg, l.year, ausgeglichen, summe, b.sourceId, kleinunternehmer);
+  if (typ === "document") {
+    dazu(summe, kostenDesZahlungsereignisses(u, b.sourceId, beitragZurBelegzahlung(u, l.year, ausgeglichen, b.sourceId, kleinunternehmer, l.mitKonten)));
     return summe;
   }
-  // Beleg: jede Zahlung für sich (paidTaxShares)
-  const zeilen = anteil ? alsZeilen(u.zeilen, anteil) : zahlungsAnteil(u.kontenrahmen, u.zeilen, u.gesamt, -ausgeglichen);
-  euerAusZeilen(u.kontenrahmen, zeilen, u.herkunft, summe, kleinunternehmer);
+  const anteil = u.anteile?.get(b.id);
+  const kosten = u.kosten?.get(b.id);
+  const zeilen = anteil ? alsZeilen(u.zeilen, anteil, kosten) : zahlungsAnteil(u.kontenrahmen, u.zeilen, u.gesamt, -ausgeglichen);
+  euerAusZeilen(u.kontenrahmen, zeilen, u.herkunft, summe, kleinunternehmer && !l.regelVorWechsel.has(zielId), false, kosten !== undefined);
   return summe;
 }

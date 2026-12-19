@@ -1,6 +1,7 @@
 import { classifyTurnover, type Section4Provision } from "./gesamtumsatz.ts";
 import { kontoImBuchungsjahr } from "./kontenaenderungen.ts";
 import { taxIncluded, type BasisPoints, type Cents } from "./money.ts";
+import { LAND_DE } from "./laenderpaket.ts";
 import { outgoingTaxIssues } from "./outgoing-tax-policy.ts";
 import {
   ACCOUNT_NAMES,
@@ -29,6 +30,8 @@ import {
  * - Für steuerfreie Umsätze nach § 4 Nr. 8–29 besteht die Rechnungspflicht nach § 14 Abs. 2 Satz 2 UStG nicht.
  *   https://www.gesetze-im-internet.de/ustg_1980/__14.html
  *   Bei der Direktbuchung nur inländische steuerfreie Umsätze ohne Vorsteuerabzug, dafür die Vorschrift ausdrücklich erfassen.
+ * - Sonstige betriebliche Erträge (#2347): steuerpflichtige Erträge außerhalb der Umsatzerlöse. Steuer wie bei „Erlöse“,
+ *   gebucht auf SKR03 8603 bzw. SKR04 4830. Als Kleinunternehmer nicht angeboten.
  * - Nicht steuerbare Einnahme (#1131): Echter Schadenersatz ist kein Entgelt, es fehlt am Leistungsaustausch (UStAE 1.3
  *   Abs. 1 Satz 1 bis 3), etwa die Erstattung einer Plattform für verlorene Ware. Ohne Umsatzsteuer und ohne Kennzahl; in
  *   der EÜR „nicht umsatzsteuerbare Betriebseinnahmen“ und bei Kleinunternehmern Zeile 12 sowie nachrichtlich Zeile 13.
@@ -52,9 +55,18 @@ export const EINNAHME_KATEGORIEN = {
     label: "Steuerfreie Erlöse (§ 4 Nr. 8–29 UStG)",
     hint: "Inländische steuerfreie Umsätze ohne Vorsteuerabzug, z. B. Heilbehandlung oder Unterricht",
   },
+  sonstigeErtraege: {
+    label: "Sonstige betriebliche Erträge",
+    hint: "Steuerpflichtige Erträge außerhalb der Umsatzerlöse, z. B. eine gelegentliche Dienstleistung neben dem Hauptgeschäft",
+  },
 } as const;
 
 export type EinnahmeKategorie = keyof typeof EINNAHME_KATEGORIEN;
+
+/** Einnahmen mit 19 % oder 7 % Umsatzsteuer; als Kleinunternehmer gehen davon nur die Erlöse, ohne Satz */
+export function istDirekteinnahmeMitSteuersatz(kategorie: string | null): kategorie is "erloese" | "sonstigeErtraege" {
+  return kategorie === "erloese" || kategorie === "sonstigeErtraege";
+}
 
 export const NICHT_STEUERBARE_DIREKTEINNAHMEN = ["nichtSteuerbar", "kartenCashback"] as const;
 
@@ -158,7 +170,9 @@ function direkteBefreiungFehler({ exemption, ancillary, steuersatz }: KategorieA
   const classification = { kind: "section4", provision: exemption, ancillary: ancillary ?? null } as const;
   if (classifyTurnover({ ...classification, ancillary: false }).decision === "unknown") return "Bitte die Befreiungsvorschrift vollständig angeben.";
   if (classifyTurnover(classification).decision === "unknown") return "Bitte angeben, ob ein Hilfsumsatz vorliegt.";
-  return outgoingTaxIssues("steuerfrei", { exemption, ancillary: ancillary ?? null, foreignPlace: null, assetDisposal: false }, kleinunternehmer)[0] ?? null;
+  // Ohne Leistungsort vergleicht outgoingTaxIssues nichts mit dem Inland
+  const details = { exemption, ancillary: ancillary ?? null, foreignPlace: null, assetDisposal: false };
+  return outgoingTaxIssues("steuerfrei", details, kleinunternehmer, LAND_DE.inland)[0] ?? null;
 }
 
 /** Was eine Direktbuchung auf eine Kategorie verhindert; null = buchbar. kleinunternehmer: Stand am Tag der Zahlung */
@@ -182,6 +196,9 @@ export function kategorieFehler(angabe: KategorieAngabe, kleinunternehmer: boole
   if (istNichtSteuerbareDirekteinnahme(angabe.kategorie)) {
     return angabe.steuersatz === 0 ? null : "Eine nicht steuerbare Einnahme hat keine Umsatzsteuer.";
   }
+  if (kleinunternehmer && angabe.kategorie === "sonstigeErtraege") {
+    return "Als Kleinunternehmer lassen sich sonstige betriebliche Erträge hier nicht buchen.";
+  }
   if (kleinunternehmer) return angabe.steuersatz === 0 ? null : "Als Kleinunternehmer weist du keine Umsatzsteuer aus (§ 19 UStG).";
   if (angabe.steuersatz === 0) {
     return "Bitte eine Kategorie für steuerfreie oder nicht steuerbare Erlöse wählen. Reverse Charge, Ausfuhr und innergemeinschaftliche Lieferung bitte über eine Rechnung buchen.";
@@ -203,32 +220,43 @@ export function aufwandskonto(angabe: KategorieAngabe, kontenrahmen: Kontenrahme
 
 /**
  * Buchung eines Teils eines Bankumsatzes auf eine Kategorie (amount wie auf dem Konto, Eingang positiv). Einnahme: Bank
- * an Erlöse und Umsatzsteuer, die mit der Zahlung fällig ist (kein „nicht fällig“, auch bei Ist); Kleinunternehmer auf
+ * an Erlöse bzw. sonstige betriebliche Erträge und Umsatzsteuer, die mit der Zahlung fällig ist (kein „nicht fällig“, auch bei Ist); Kleinunternehmer auf
  * die Erlöse nach § 19 UStG. Nicht steuerbare Einnahme: Bank an Schadenersatz, ohne Steuerschlüssel. Ausgabe: Aufwand
  * brutto an Bank. Die Gegenrichtung (Erstattung) dreht die Seiten.
  * Prüft die Angabe nicht gegen den Kleinunternehmer-Stand; das macht der Aufrufer mit kategorieFehler.
  */
-export function kategoriePosting(angabe: KategorieAngabe, amount: Cents, kontenrahmen: Kontenrahmen): PostingLine[] {
+export function kategoriePosting(
+  angabe: KategorieAngabe,
+  amount: Cents,
+  kontenrahmen: Kontenrahmen,
+  kostenstellen?: Pick<PostingLine, "kost1" | "kost2">,
+): PostingLine[] {
   const accounts = ACCOUNTS[kontenrahmen];
   const fehler = kategorieFehler(angabe, angabe.kategorie === "erloese" && angabe.steuersatz === 0);
   if (fehler) throw new RangeError(fehler);
   const lines: PostingLine[] = [side(accounts.bank, amount, true, null)];
+  // KOST1 und KOST2 gehören auf die Erfolgszeile. Der DATEV-Buchungsstapel führt sie getrennt in Feld 37 und 38.
+  // https://developer.datev.de/de/file-formats/details/datev-format/format-description/booking-batch
+  const erfolg = (...args: Parameters<typeof side>) => ({ ...side(...args), ...kostenstellen });
   if (!istEinnahme(angabe.kategorie)) {
     // Das eigene Aufwandskonto ersetzt nur die Kontonummer; Betrag und fehlende Vorsteuer bleiben wie bei der Kategorie
-    lines.push(side(aufwandskonto(angabe, kontenrahmen), -amount, true, "keineVSt"));
+    lines.push(erfolg(aufwandskonto(angabe, kontenrahmen), -amount, true, "keineVSt"));
   } else if (angabe.kategorie === "nichtSteuerbar") {
-    lines.push(side(accounts.schadenersatz, amount, false, null));
+    lines.push(erfolg(accounts.schadenersatz, amount, false, null));
   } else if (angabe.kategorie === "kartenCashback") {
-    lines.push(side(accounts.kartenCashback, amount, false, null));
+    lines.push(erfolg(accounts.kartenCashback, amount, false, null));
   } else if (angabe.kategorie === "steuerfrei") {
-    lines.push(side(accounts.erloeseSonder.steuerfrei, amount, false, "Steuerfrei"));
+    lines.push(erfolg(accounts.erloeseSonder.steuerfrei, amount, false, "Steuerfrei"));
   } else if (angabe.steuersatz === 0) {
-    lines.push(side(accounts.erloeseSonder.kleinunternehmer, amount, false, "KU"));
+    lines.push(erfolg(accounts.erloeseSonder.kleinunternehmer, amount, false, "KU"));
   } else {
     const rate = angabe.steuersatz as (typeof DIREKT_STEUERSAETZE)[number];
     const { base, tax } = kategorieAnteil(angabe, amount);
     const code = rate === 1900 ? "USt19" : "USt7";
-    lines.push(side(accounts.erloese[rate], base, false, code), side(accounts.ust[rate], tax, false, code));
+    const konto = angabe.kategorie === "sonstigeErtraege" ? accounts.sonstigeErtraege : accounts.erloese[rate];
+    // Die Umsatzsteuer trägt die KOST1 des Erlöses (#484), KOST2 bleibt leer
+    const steuerKost1 = kostenstellen?.kost1 ? { kost1: kostenstellen.kost1 } : {};
+    lines.push(erfolg(konto, base, false, code), { ...side(accounts.ust[rate], tax, false, code), ...steuerKost1 });
   }
   return lines.filter((line) => line.debit !== 0 || line.credit !== 0);
 }

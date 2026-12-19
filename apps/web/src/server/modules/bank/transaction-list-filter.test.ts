@@ -54,6 +54,19 @@ describe.skipIf(!testDatabaseUrl)("Filter der Umsatzliste nach Zugang/Abgang und
     expect(await betraege(id, { text: "Spende", richtung: "zugang" })).toEqual([1000]);
   }, 30_000);
 
+  it("findet Gegenpartei und Verwendungszweck ohne Punkt in der Vergleichsform (#3447)", async () => {
+    const id = await konto();
+    const [abruf] = await sql`insert into bank_imports (bank_account_id, filename, sha256, format, added, skipped)
+      values (${id}, 'abc.csv', 'sha-abc-3447', 'csv', 2, 0) returning id`;
+    await sql`insert into bank_transactions (bank_account_id, import_id, booking_date, amount, counterparty_name, purpose, dedup_hash)
+      values (${id}, ${abruf!.id}, '2026-10-03', -4200, 'A.B.C. Strom', 'Abschlag', 'abc-3447-1'),
+             (${id}, ${abruf!.id}, '2026-10-04', -4300, 'Stadtwerke', 'A.B.C. Abschlag', 'abc-3447-2')`;
+    const zwecke = async (text: string) => (await bank.listTransactions(id, "alle", { text }, sortierung)).map((u) => u.purpose).sort();
+    expect(await zwecke("ABC")).toEqual(["A.B.C. Abschlag", "Abschlag"]);
+    expect(await zwecke("A.B.C.")).toEqual(["A.B.C. Abschlag", "Abschlag"]);
+    expect(await zwecke("ABDX")).toEqual([]);
+  }, 30_000);
+
   it("zeigt mit „Duplikate“ nur den Umsatz mit offenem Verdacht", async () => {
     const [konto1] =
       await sql`insert into bank_accounts (name, purpose, provider, ledger_index) values ('Zahlungsdienstkonto', 'zahlungsdienstleister', 'sonstige', 1) returning id`;

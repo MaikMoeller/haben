@@ -5,9 +5,8 @@ import type { CommandPaletteResult } from "./search-query.ts";
 import { setupTestDb, testDatabaseUrl } from "../test-db.ts";
 
 /*
- * Messung der Schnellsuche mit den Mengen aus #617 (#1051), dazu die Textebene von 20.000 PDF-Belegen (#2160): Bleibt das
- * p95 unter 100 ms, bleibt die Suche in PostgreSQL (docs/adr/suche-postgres.md, docs/adr/suche-pdf-text.md). Läuft nur mit HABEN_SUCHMESSUNG=1, weil das Anlegen der Daten und die Läufe ein bis
- * zwei Minuten dauern; die Tabelle mit den Werten steht danach in der Ausgabe.
+ * Schnellsuche mit den Mengen aus #617 und der Textebene von 20.000 Belegen und 1.000 Fremdrechnungen.
+ * Ziel: p95 unter 100 ms (docs/adr/suche-postgres.md, docs/adr/suche-pdf-text.md). Nur mit HABEN_SUCHMESSUNG=1.
  */
 
 const LAEUFE = 40;
@@ -92,6 +91,7 @@ const EINGABEN: { eingabe: string; art: string; rolle: Rolle; gruppen: (keyof Co
   { eingabe: "1.190,00", art: "Betrag", rolle: "inhaber", gruppen: ["invoices", "documents", "bankTransactions", "bookings"] },
   { eingabe: "14.11.2024", art: "Datum", rolle: "inhaber", gruppen: ["invoices", "documents", "bankTransactions", "bookings"] },
   { eingabe: "Hausmeisterdienst Lindenhof", art: "seltener Text nur im PDF", rolle: "inhaber", gruppen: ["documents"] },
+  { eingabe: "Ostflu Inspek", art: "Wortanfänge nur im Fremdrechnungs-PDF", rolle: "steuerberatung", gruppen: ["invoices"] },
   { eingabe: "Rechnung", art: "Wort in zwei von drei PDFs", rolle: "inhaber", gruppen: ["documents"] },
   { eingabe: "xyzxyz", art: "kein Treffer", rolle: "inhaber", gruppen: [] },
   { eingabe: "Objekt Nord", art: "Text in Positionen", rolle: "steuerberatung", gruppen: ["invoices", "documents"] },
@@ -111,9 +111,14 @@ async function mengenAus617(sql: postgres.Sql) {
       select md5('inv' || i)::uuid, p, (${WORTE}::text[])[1 + (i + p) % 10] || ' ' || (i % 97), 'Ausführung laut Auftrag ' || md5(p::text || i), 'ART-' || ((i * p) % 3000),
         1000, 'Std.', 10000, 1900, 10000
       from generate_series(1, 10000) i, generate_series(1, 3) p`;
-    // Jede zweite Rechnung festgeschrieben, nach ihren Positionen: Nur diese sieht die Steuerberatung
+    // Jede zehnte Rechnung aus einem Fremdsystem, jede zweite festgeschrieben und damit für die Steuerberatung sichtbar.
+    await tx`update invoices set external_source = 'fremdsystem', external_id = 'RE-' || substr(id::text, 1, 8) || '-' || substr(id::text, 25)
+      where id in (select md5('inv' || i)::uuid from generate_series(10, 10000, 10) i)`;
     await tx`update invoices set status = 'final', number = 'RE-' || substr(id::text, 1, 8) || '-' || substr(id::text, 25), locked_at = now()
       where id in (select md5('inv' || i)::uuid from generate_series(2, 10000, 2) i)`;
+    await tx`insert into file_texts (invoice_id, source, text)
+      select id, 'pdf-textebene', 'Rechnung ' || number || ' Inspektion ' || case when number like 'RE-a%' then 'Ostflügel' else 'Haupthaus' end
+      from invoices where external_source = 'fremdsystem'`;
     await tx`insert into quotes (id, status, issue_date, valid_until, contact_id, buyer, seller, intro, note, gross)
       select md5('q' || i)::uuid, 'draft', date '2020-01-01' + (i % 2000), date '2020-02-01' + (i % 2000), md5('k' || (1 + i % 5000))::uuid,
         jsonb_build_object('name', 'Kunde ' || (1 + i % 5000)), '{}'::jsonb, 'Gern bieten wir an: ' || (${WORTE}::text[])[1 + i % 10], '', (i * 41) % 500000

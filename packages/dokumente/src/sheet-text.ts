@@ -110,8 +110,8 @@ export interface DunningSheetData {
   title: string;
   reference: string;
   meta: Row[];
-  salutation: string;
   introFormatted: FormattedTextRun[];
+  salutation: string;
   invoices: { number: string; date: string; due: string; open: string }[];
   rows: Row[];
   total: Row;

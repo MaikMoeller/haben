@@ -1,0 +1,179 @@
+import nodemailer from "nodemailer";
+import type postgres from "postgres";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
+import { EREIGNIS_ARTEN } from "./arten.ts";
+
+/** Jede Aktion meldet ihr Ereignis: echte Abläufe der Fachmodule, gezählt an den Zustellungen in der Outbox */
+describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgres)", () => {
+  let webhooks: typeof import("./index.ts");
+  let rechnungen: typeof import("../rechnungen/index.ts");
+  let stammdaten: typeof import("../stammdaten/index.ts");
+  let belege: typeof import("../belege/index.ts");
+  let bank: typeof import("../bank/index.ts");
+  let mail: typeof import("../mail/index.ts");
+  let mailVersand: typeof import("../mail/mail.ts");
+  let sql: postgres.Sql;
+  const actor = "test-user";
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 1, 2, 3]);
+
+  const gemeldet = async () => (await sql`select type, object_id from webhook_deliveries order by occurred_at, type`).map((r) => [r.type, r.object_id]);
+
+  beforeAll(async () => {
+    sql = await setupTestDb();
+    process.env.HABEN_SCHEDULER = "off";
+    webhooks = await import("./index.ts");
+    rechnungen = await import("../rechnungen/index.ts");
+    stammdaten = await import("../stammdaten/index.ts");
+    belege = await import("../belege/index.ts");
+    bank = await import("../bank/index.ts");
+    mail = await import("../mail/index.ts");
+    mailVersand = await import("../mail/mail.ts");
+    mailVersand.setMailTransportForTests(() => nodemailer.createTransport({ jsonTransport: true }));
+  }, 30_000);
+
+  beforeEach(async () => {
+    await leeren(sql)`truncate webhook_deliveries, webhooks, webhook_bezahlt, mcp_tokens, mail_log, mail_settings, cash_entries, journal_lines,
+      journal_entries, document_amounts, documents, quote_lines, quotes, quote_number_counters, invoice_lines, invoices, invoice_number_counters,
+      contact_versions, contacts, company cascade`;
+    await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank, kontenrahmen)
+      values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'DE123456789', 'BY',
+              'DE89370400440532013000', 'COBADEFFXXX', 'Commerzbank', 'SKR03')`;
+    await sql`update company set mcp_enabled = true`;
+    await webhooks.createWebhook(actor, { url: "http://127.0.0.1:1/haben", events: [...EREIGNIS_ARTEN] });
+  }, 30_000);
+
+  async function kunde() {
+    return stammdaten.createContact(actor, {
+      kundennummer: "",
+      name: "Nordwerk Software GmbH",
+      strasse: "Hafenstraße 5",
+      plz: "20457",
+      ort: "Hamburg",
+      land: "DE",
+      email: "buchhaltung@nordwerk.example",
+      ustId: "",
+      iban: "",
+      leitwegId: "",
+      defaultFormat: null,
+    });
+  }
+
+  async function rechnung(contactId: string) {
+    const draft = await rechnungen.createDraft(actor, {
+      ...(await rechnungen.newDraftDefaults("2026-09-01")),
+      contactId,
+      lines: [{ description: "Beratung", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900 }],
+    });
+    return rechnungen.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
+  }
+
+  it("meldet Anlegen und Ändern eines Kontakts", async () => {
+    const kontakt = await kunde();
+    await stammdaten.updateContact(actor, kontakt.id, { ...kontakt, ort: "Bremen" } as Parameters<typeof stammdaten.updateContact>[2]);
+    expect(await gemeldet()).toEqual([
+      ["kontakt.angelegt", kontakt.id],
+      ["kontakt.geaendert", kontakt.id],
+    ]);
+  });
+
+  it("meldet Festschreiben, Versand, Zahlung und Storno einer Rechnung", async () => {
+    const { id: contactId } = await kunde();
+    const invoice = await rechnung(contactId);
+    await mail.saveMailSettings(actor, {
+      host: "smtp.example.com",
+      port: 465,
+      secure: true,
+      username: "max",
+      password: "geheim",
+      fromAddress: "rechnung@testfirma.example",
+      reminderTo: "max@testfirma.example",
+      remindersEnabled: false,
+      reminderDays: [],
+    });
+    await rechnungen.sendInvoiceMail(actor, invoice.id, { to: "buchhaltung@nordwerk.example", subject: "Rechnung", body: "Hallo" });
+
+    // Bezahlt zählt erst, wenn nichts mehr offen ist; der Abgleich meldet jede Rechnung einmal
+    await bank.createCashInvoiceEntry(actor, { invoiceId: invoice.id, date: "2026-09-10", amount: 50_000 }, today);
+    expect(await rechnungen.bezahltMelden()).toBe(0);
+    await bank.createCashInvoiceEntry(actor, { invoiceId: invoice.id, date: "2026-09-11", amount: invoice.gross - 50_000 }, today);
+    expect(await rechnungen.bezahltMelden()).toBe(1);
+    expect(await rechnungen.bezahltMelden()).toBe(0);
+
+    const zweite = await rechnung(contactId);
+    const storno = await rechnungen.cancelInvoice(actor, zweite.id, today);
+
+    expect((await gemeldet()).filter(([type]) => type.startsWith("rechnung."))).toEqual([
+      ["rechnung.festgeschrieben", invoice.id],
+      ["rechnung.versendet", invoice.id],
+      ["rechnung.bezahlt", invoice.id],
+      ["rechnung.festgeschrieben", zweite.id],
+      ["rechnung.festgeschrieben", storno.id],
+      ["rechnung.storniert", zweite.id],
+    ]);
+  }, 60_000);
+
+  it("meldet bereits bezahlte Rechnungen beim ersten Abgleich nicht nach", async () => {
+    const { id: contactId } = await kunde();
+    const invoice = await rechnung(contactId);
+    await bank.createCashInvoiceEntry(actor, { invoiceId: invoice.id, date: "2026-09-10", amount: invoice.gross }, today);
+    await leeren(sql)`truncate webhook_deliveries, webhooks cascade`;
+    // Ohne Abonnenten merkt sich der Abgleich die Rechnung nur; ein später angelegter Webhook bekommt sie nicht
+    expect(await rechnungen.bezahltMelden()).toBe(0);
+    await webhooks.createWebhook(actor, { url: "http://127.0.0.1:1/haben", events: ["rechnung.bezahlt"] });
+    expect(await rechnungen.bezahltMelden()).toBe(0);
+    expect(await gemeldet()).toEqual([]);
+  }, 30_000);
+
+  it("meldet Festschreiben, Annahme und Ablehnung eines Angebots", async () => {
+    const { id: contactId } = await kunde();
+    const angebot = async () => {
+      const draft = await rechnungen.createQuoteDraft(actor, {
+        contactId,
+        issueDate: "2026-10-01",
+        validUntil: "2026-10-31",
+        serviceFrom: "2026-11-01",
+        serviceTo: "2026-11-30",
+        note: "",
+        lines: [{ description: "Workshop", quantity: 1000, unit: "Psch.", unitPrice: 40_000, taxRate: 1900 }],
+      });
+      return rechnungen.finalizeQuote(actor, draft.id);
+    };
+    const a = await angebot();
+    await rechnungen.setQuoteDecision(actor, a.id, "angenommen");
+    // Dieselbe Antwort noch einmal ist keine neue
+    await rechnungen.setQuoteDecision(actor, a.id, "angenommen");
+    const b = await angebot();
+    await rechnungen.setQuoteDecision(actor, b.id, "abgelehnt");
+    expect((await gemeldet()).filter(([type]) => type.startsWith("angebot."))).toEqual([
+      ["angebot.festgeschrieben", a.id],
+      ["angebot.angenommen", a.id],
+      ["angebot.festgeschrieben", b.id],
+      ["angebot.abgelehnt", b.id],
+    ]);
+  }, 30_000);
+
+  it("meldet Hochladen und Buchen eines Belegs, eine doppelte Datei nicht", async () => {
+    const fields = mitKontierung({
+      supplierName: "Telekom Deutschland GmbH",
+      supplierUstId: "DE123475223",
+      invoiceNumber: "MF-2026-09",
+      documentDate: "2026-09-29",
+      dueDate: null,
+      category: "internet" as const,
+      payment: "privat" as const,
+      note: "",
+      amounts: [{ taxRate: 1900 as const, net: 3857, tax: 733 }],
+    });
+    const { id } = await belege.uploadDocument(actor, { bytes: JPEG, filename: "telekom.jpg" }, { fields });
+    expect(await belege.uploadDocument(actor, { bytes: JPEG, filename: "nochmal.jpg" }, { fields })).toMatchObject({ duplicate: true });
+    await belege.bookDocument(actor, id);
+    expect(await gemeldet()).toEqual([
+      ["beleg.hochgeladen", id],
+      ["beleg.gebucht", id],
+    ]);
+  });
+});

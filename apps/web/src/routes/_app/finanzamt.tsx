@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Icon } from "../../components/Icon.tsx";
@@ -17,7 +18,7 @@ import { FirmendatenFehlen } from "../../components/FirmendatenFehlen.tsx";
 export const Route = createFileRoute("/_app/finanzamt")({
   // Datum in Deutschland, nicht UTC; kommt beim ersten Aufruf mit den Loader-Daten vom Server
   loader: async () => ({ ...(await getFinanzamt()), today: today() }),
-  head: () => ({ meta: [{ title: "Finanzamt · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Finanzamt") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: FinanzamtPage,
 });
 

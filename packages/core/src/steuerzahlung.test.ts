@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { WIRTSCHAFTSJAHR_KALENDERJAHR } from "./wirtschaftsjahr.ts";
 import { computeEuer } from "./euer.ts";
 import { directPosting } from "./posting.ts";
 import {
@@ -24,7 +25,7 @@ const ok = (k: SteuerKontierung) => {
   return k;
 };
 const konto = (angabe: Steuerangabe, amount: number, kr: "SKR03" | "SKR04", rf: "einzelunternehmen" | "gmbh" = "einzelunternehmen", datum = "2026-10-15") =>
-  ok(steuerKontierung(angabe, amount, datum, kr, rf));
+  ok(steuerKontierung(angabe, amount, datum, kr, rf, false, WIRTSCHAFTSJAHR_KALENDERJAHR));
 const balanced = (lines: { debit: number; credit: number }[]) => lines.reduce((s, l) => s + l.debit, 0) === lines.reduce((s, l) => s + l.credit, 0);
 
 describe("steuerKontierung: Umsatzsteuer früherer Jahre", () => {
@@ -52,18 +53,38 @@ describe("steuerKontierung: Umsatzsteuer früherer Jahre", () => {
   });
 
   it("Umsatzsteuer des laufenden Jahres läuft über die Voranmeldung, nicht hier", () => {
-    const k = steuerKontierung({ art: "ust", jahr: 2026, posten: "steuer" }, -100_00, "2026-10-15", "SKR03", "einzelunternehmen");
+    const k = steuerKontierung(
+      { art: "ust", jahr: 2026, posten: "steuer" },
+      -100_00,
+      "2026-10-15",
+      "SKR03",
+      "einzelunternehmen",
+      false,
+      WIRTSCHAFTSJAHR_KALENDERJAHR,
+    );
     expect(k).toMatchObject({ ok: false, fehler: expect.stringMatching(/Voranmeldung/) });
   });
 
   it("nennt die Umsatzsteuer-Option mit ihrem Namen aus „Buchen als“ (#3029)", () => {
-    const k = steuerKontierung({ art: "ust", jahr: 2026, posten: "steuer" }, -100_00, "2026-10-15", "SKR03", "einzelunternehmen");
+    const k = steuerKontierung(
+      { art: "ust", jahr: 2026, posten: "steuer" },
+      -100_00,
+      "2026-10-15",
+      "SKR03",
+      "einzelunternehmen",
+      false,
+      WIRTSCHAFTSJAHR_KALENDERJAHR,
+    );
     expect(k).toMatchObject({ ok: false, fehler: expect.stringContaining("„Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“") });
   });
 
   it("Bezugsjahr nach der Zahlung oder vor 2000 abgelehnt", () => {
-    expect(steuerKontierung({ art: "gewst", jahr: 2027, posten: "steuer" }, -1, "2026-10-15", "SKR03", "einzelunternehmen").ok).toBe(false);
-    expect(steuerKontierung({ art: "gewst", jahr: 1999, posten: "steuer" }, -1, "2026-10-15", "SKR03", "einzelunternehmen").ok).toBe(false);
+    expect(
+      steuerKontierung({ art: "gewst", jahr: 2027, posten: "steuer" }, -1, "2026-10-15", "SKR03", "einzelunternehmen", false, WIRTSCHAFTSJAHR_KALENDERJAHR).ok,
+    ).toBe(false);
+    expect(
+      steuerKontierung({ art: "gewst", jahr: 1999, posten: "steuer" }, -1, "2026-10-15", "SKR03", "einzelunternehmen", false, WIRTSCHAFTSJAHR_KALENDERJAHR).ok,
+    ).toBe(false);
   });
 });
 
@@ -96,7 +117,7 @@ describe("steuerKontierung: Gewerbesteuer (§ 4 Abs. 5b EStG)", () => {
   });
 
   it("Erstattungszinsen zur Körperschaftsteuer sind steuerfrei (§ 10 Nr. 2 KStG) und bleiben abgelehnt", () => {
-    const k = steuerKontierung({ art: "kst", jahr: 2024, posten: "zinsen233a" }, 12_00, "2026-10-15", "SKR03", "gmbh");
+    const k = steuerKontierung({ art: "kst", jahr: 2024, posten: "zinsen233a" }, 12_00, "2026-10-15", "SKR03", "gmbh", false, WIRTSCHAFTSJAHR_KALENDERJAHR);
     expect(k).toMatchObject({ ok: false, fehler: expect.stringMatching(/Körperschaftsteuer .*§ 10 Nr\. 2 KStG/) });
   });
 
@@ -155,11 +176,13 @@ describe("steuerKontierung: Steuern vom Einkommen", () => {
   it("Steuerarten je Rechtsform", () => {
     expect(steuerartenFor("einzelunternehmen")).toEqual(["ust", "gewst", "est", "kist", "soli", "kapest", "kapestSoli"]);
     expect(steuerartenFor("gmbh")).toEqual(["ust", "gewst", "soli", "kst", "kapest", "kapestSoli"]);
-    expect(steuerKontierung({ art: "est", jahr: 2024, posten: "steuer" }, -1, "2026-10-15", "SKR03", "ug")).toMatchObject({
+    expect(steuerKontierung({ art: "est", jahr: 2024, posten: "steuer" }, -1, "2026-10-15", "SKR03", "ug", false, WIRTSCHAFTSJAHR_KALENDERJAHR)).toMatchObject({
       ok: false,
       fehler: "Einkommensteuer gibt es nur im Einzelunternehmen.",
     });
-    expect(steuerKontierung({ art: "kst", jahr: 2024, posten: "steuer" }, -1, "2026-10-15", "SKR03", "einzelunternehmen")).toMatchObject({
+    expect(
+      steuerKontierung({ art: "kst", jahr: 2024, posten: "steuer" }, -1, "2026-10-15", "SKR03", "einzelunternehmen", false, WIRTSCHAFTSJAHR_KALENDERJAHR),
+    ).toMatchObject({
       ok: false,
       fehler: "Körperschaftsteuer gibt es nur in GmbH und UG.",
     });
@@ -168,7 +191,7 @@ describe("steuerKontierung: Steuern vom Einkommen", () => {
 
 describe("steuerKontierung: privates Konto (#873)", () => {
   const privat = (angabe: Steuerangabe, amount: number, kr: "SKR03" | "SKR04" = "SKR03", rf: "einzelunternehmen" | "gmbh" = "einzelunternehmen") =>
-    steuerKontierung(angabe, amount, "2026-10-15", kr, rf, true);
+    steuerKontierung(angabe, amount, "2026-10-15", kr, rf, true, WIRTSCHAFTSJAHR_KALENDERJAHR);
 
   it("lehnt Steuern des Inhabers ab: von einem privaten Konto gezahlt kein Geschäftsvorfall (§ 12 Nr. 3 EStG)", () => {
     for (const art of ["est", "kist", "soli"] as const) {
@@ -252,8 +275,12 @@ describe("Kapitalertragsteuer auf betriebliche Zinsen", () => {
     expect(konto({ art: "kapestSoli", jahr: 2026, posten: "steuer" }, -1_37, "SKR04").konto).toBe("2150");
     expect(konto({ art: "kapest", jahr: 2026, posten: "steuer" }, -25_00, "SKR03", "gmbh").konto).toBe("2213");
     expect(konto({ art: "kapestSoli", jahr: 2026, posten: "steuer" }, -1_37, "SKR04", "gmbh").konto).toBe("7633");
-    expect(steuerKontierung({ art: "kapest", jahr: 2026, posten: "steuer" }, 25_00, "2026-10-15", "SKR03", "gmbh").ok).toBe(false);
-    expect(steuerKontierung({ art: "kapest", jahr: 2026, posten: "zinsen" }, -1, "2026-10-15", "SKR03", "gmbh").ok).toBe(false);
+    expect(
+      steuerKontierung({ art: "kapest", jahr: 2026, posten: "steuer" }, 25_00, "2026-10-15", "SKR03", "gmbh", false, WIRTSCHAFTSJAHR_KALENDERJAHR).ok,
+    ).toBe(false);
+    expect(steuerKontierung({ art: "kapest", jahr: 2026, posten: "zinsen" }, -1, "2026-10-15", "SKR03", "gmbh", false, WIRTSCHAFTSJAHR_KALENDERJAHR).ok).toBe(
+      false,
+    );
   });
 });
 

@@ -7,7 +7,7 @@ description: >-
 
 # Umzug aus Accountable
 
-Accountable bietet keinen API-Zugang an (Stand November 2026). Haben liest deshalb den DATEV-Export: den Buchungsstapel, die Belege und die Verknüpfung zwischen beiden. Den Ablauf, der für jeden Umzug gilt (Stichtag, offene Posten, Exporte, Abgleich je Jahr, Checkliste), beschreibt [Umzug nach Haben](umzug.md); hier steht, was bei Accountable anders ist. Unter **Archiv › Umzug** wählst du unter **Bisherige Buchhaltung** „Accountable“.
+Accountable bietet keinen API-Zugang an (Stand November 2026). Haben liest deshalb den DATEV-Export: den Buchungsstapel, die Belege und die Verknüpfung zwischen beiden. Den Ablauf, der für jeden Umzug gilt (Stichtag, offene Posten, Exporte, Abgleich je Jahr, Checkliste), beschreibt [Umzug nach Haben](umzug.md); hier steht, was bei Accountable anders ist. Unter **Einstellungen › Import** wählst du unter **Bisherige Buchhaltung** „Accountable“ und klickst **Import starten**.
 
 > [!WARNING]
 > Der Import ist gegen echte Exporte (Stand November 2026) gebaut und damit getestet. Accountable kann Aufbau und Belegnamen ohne Ankündigung ändern. Prüfe nach dem Hochladen den Punkt „Jeder Beleg hat eine Datei“ und kündige erst, wenn der Abgleich für jedes Jahr aufgeht.
@@ -42,15 +42,19 @@ Kategorie und Zahlungsstatus kommen aus dem Sheet „Ausgaben“ in `Daten.xlsx`
 | Code | Accountable | Kategorie in Haben |
 | --- | --- | --- |
 | 0490 | Elektronik/IT | Hardware (GWG bis 800 € netto); darüber je Buchung Anlagegut (wird abgeschrieben) |
+| 3800, 5800 | | Bezugsnebenkosten (Fracht und Versand beim Wareneinkauf) |
 | 0420, 4280, 4930 | Büroeinrichtung, Dekoration, Büromaterial | Bürobedarf (Haben hat keine eigene für Möbel) |
 | 4288 | Miete/Nebenkosten häusliches Arbeitszimmer | Arbeitszimmer, eigene Zeile der Anlage EÜR, siehe unten |
 | 4635 | | Geschenke an Geschäftspartner über 50 €, nicht abziehbar ([Kategorien](belege.md#kategorien)) |
 | 4670 | Öffentliche Verkehrsmittel | Reisekosten: Fahrten |
+| 4710, 6710 | | Verpackungsmaterial |
+| 4730, 6740 | | Ausgangsfrachten (Versand an Kunden) |
 | 4806 | Hosting | Hosting und IT-Dienste |
 | 4909 | Fremdleistungen | Fremdleistungen |
 | 4910 | Briefmarken & Porto | Porto |
 | 4920, 4925 | Telefon, Internet | Telefon bzw. Internet |
 | 4964 | Software-Abo | Software und Lizenzen |
+| 4969, 6859 | | Entsorgung |
 | 4970 | Bankgebühren | Kontoführung und Gebühren |
 | 4985 | Werkzeuge und Kleingeräte | gibt es in Haben nicht: auf 4980 (Sonstiger Betriebsbedarf) umbuchen |
 | anderer Code | | Sonstiger Aufwand, der Code als Hinweis am Lauf |

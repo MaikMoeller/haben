@@ -113,13 +113,15 @@ function AntragForm({
     <SendPanel
       data={data}
       ready={ready}
-      confirmTitle="Antrag an das Finanzamt senden?"
-      confirmText="Der Antrag auf Anpassung der Vorauszahlungen geht an das Finanzamt."
-      confirmFacts={[
-        ...finanzamtFakten(data.company.finanzamt, data.company.steuernummer),
-        { label: "Steuerart", value: "Einkommensteuer" },
-        { label: quartal === "nVz" ? "Für" : "Ab", value: quartal === "nVz" ? `${QUARTAL_LABEL.nVz} ${jahr}` : `${quartal.slice(1)}. Quartal ${jahr}` },
-      ]}
+      bestaetigung={{
+        titel: "Antrag an das Finanzamt senden?",
+        text: "Der Antrag auf Anpassung der Vorauszahlungen geht an das Finanzamt.",
+        fakten: [
+          ...finanzamtFakten(data.company.finanzamt, data.company.steuernummer),
+          { label: "Steuerart", value: "Einkommensteuer" },
+          { label: quartal === "nVz" ? "Für" : "Ab", value: quartal === "nVz" ? `${QUARTAL_LABEL.nVz} ${jahr}` : `${quartal.slice(1)}. Quartal ${jahr}` },
+        ],
+      }}
       footer="Die Antwort des Finanzamts kommt als geänderter Vorauszahlungsbescheid, per Brief oder in dein ELSTER-Postfach. Die PIN wird nicht gespeichert."
       send={(kind, pin) => abwarten(send({ data: { topic: "vorauszahlung", quartal, jahr, text, figures, kind, pin } }))}
     >

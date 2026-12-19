@@ -21,8 +21,8 @@ Was Haben beim Lohn kann und wie du es bedienst, steht unter [Lohn](lohn.md). Di
 ## Vorgehen
 
 - **Nur sichere Fälle rechnen.** Was Haben nicht sicher kann, meldet es als „nicht unterstützt“ und rechnet es nicht still falsch; der Lohn wird dann außerhalb von Haben abgerechnet. Eine manuelle Buchung auf die Lohnkonten lehnt Haben ab ([Lohn](lohn.md#buchung)).
-- **Stufen nach Risiko:** A) Gesellschafter-Geschäftsführer ohne SV-Pflicht (nur Lohnsteuer), B) Minijob, C) Angestellte mit Sozialversicherung nur als Entwurf, bis ein echter Fall gegen ein Lohnprogramm oder die Steuerberatung gegengerechnet ist.
-- **Sozialversicherung dauerhaft als Ausfüllliste**, keine eigene ITSG-Zertifizierung.
+- **Interne Abrechnung** für Gesellschafter-Geschäftsführer ohne Sozialversicherungspflicht und gewerbliche Minijobs. Sozialversicherungspflichtig Beschäftigte rechnet ein Lohnbüro oder ein systemgeprüftes Programm ab ([#2833](https://github.com/Speicherstadt/haben/issues/2833)).
+- **Sozialversicherung für Minijobs als Ausfüllliste**, keine eigene ITSG-Zertifizierung.
 - **Jahreswerte von Tests erzwungen:** Ohne Werte für ein Jahr sperrt Haben die Abrechnung, statt mit Vorjahreswerten zu rechnen ([Jahreswerte](entwicklung.md#jahreswerte)).
 - **ELStAM** von Hand aus dem ELSTER-Portal eintragen.
 
@@ -33,7 +33,7 @@ Die Kommentare im Code verweisen auf diese Schritte:
 | Schritt | Was | Wo |
 | --- | --- | --- |
 | PR 1 | Lohnsteuer nach PAP mit Kirchensteuer | `packages/core/src/lohnsteuer/` |
-| PR 2 | SV-Beiträge je Monat | `packages/core/src/sozialversicherung/` |
+| PR 2 | Abgaben für Minijobs je Monat | `packages/core/src/sozialversicherung/` |
 | PR 3 | Mitarbeiter und Lohnabrechnung | Modul `lohn`, [Lohn](lohn.md) |
 | PR 4 | Buchung der Abrechnung, EÜR nach Zahlung | `packages/core/src/lohn-buchung.ts`, [Buchung](lohn.md#buchung) |
 | PR 5 | Lohnsteuer-Anmeldung über ERiC | `packages/elster/src/lsta.ts`, [Lohnsteuer-Anmeldung](lohn.md#lohnsteuer-anmeldung) |
@@ -42,10 +42,10 @@ Die Kommentare im Code verweisen auf diese Schritte:
 
 ## Offen
 
-- **Angestellte voll abrechnen oder nicht:** Haftung des Arbeitgebers (§ 42d EStG, § 28e SGB IV), Stundenlohn, Teilmonate, sonstige Bezüge, ELStAM-Abruf (braucht die Hersteller-ID eine Freischaltung für ElsterLohn2?) und Lohnsteuerbescheinigung ab 2026 über die LSTMitteilung, sobald ihr Schema vorliegt: [#1205](https://github.com/Speicherstadt/haben/issues/1205).
+- **Weitere Fälle** wie Stundenlohn, Teilmonate, sonstige Bezüge, ELStAM-Abruf (braucht die Hersteller-ID eine Freischaltung für ElsterLohn2?) und Lohnsteuerbescheinigung ab 2026 über die LSTMitteilung, sobald ihr Schema vorliegt: [#1205](https://github.com/Speicherstadt/haben/issues/1205).
 - **Dienstwagen als Sachbezug** für den Gesellschafter-Geschäftsführer: [#2293](https://github.com/Speicherstadt/haben/issues/2293).
 - **Extern abgerechnete Monate buchen:** [#2159](https://github.com/Speicherstadt/haben/issues/2159).
-- **Jahreswerte 2027:** Lohnsteuer-PAP [#2327](https://github.com/Speicherstadt/haben/issues/2327), Sozialversicherung samt Pauschalbeitrag zur KV für Minijobs [#2328](https://github.com/Speicherstadt/haben/issues/2328).
+- **Jahreswerte 2027:** Lohnsteuer-PAP [#2327](https://github.com/Speicherstadt/haben/issues/2327), Minijob-Abgaben [#2328](https://github.com/Speicherstadt/haben/issues/2328).
 
 ## Gesellschafter-Geschäftsführer
 
@@ -76,9 +76,6 @@ Die Kommentare im Code verweisen auf diese Schritte:
 - SV-Meldeportal, Start, Kosten und dass es nicht rechnet: https://www.tk.de/firmenkunden/versicherung/meldeverfahren-faq/faq-sv-meldeportal/was-kostet-sv-meldeportal-2154136, https://www.tk.de/firmenkunden/versicherung/meldeverfahren-faq/faq-sv-meldeportal/varianten-im-sv-meldeportal-2155412, https://www.tk.de/firmenkunden/versicherung/meldeverfahren-faq/faq-sv-meldeportal/was-ist-das-sv-meldeportal-2154134
 - SV-Meldeportal, Primärquellen: Benutzerhandbuch (Stand 01.12.2025) https://info.sv-meldeportal.de/wp-content/uploads/de-benutzerhandbuch.pdf, Fragen und Antworten https://info.sv-meldeportal.de/fragen-antworten/, Registrierung und Preise https://info.sv-meldeportal.de/registrierung/, Einführung https://info.sv-meldeportal.de/einfuehrung, Flyer https://info.sv-meldeportal.de/wp-content/uploads/Flyer_SVMeldeportal_05_08_24.pdf
 - SV-Meldeportal, weitere: https://www.barmer.de/firmenkunden/sozialversicherung/sozialversicherungswissen/meldungen-sozialversicherung/sv-meldeportal-1143484, https://www.tk.de/resource/blob/2157898/7fdcc5766678c59178a71c281bb963cf/beratungsblatt-sv-meldeportal-data.pdf, https://arbeitgeber.de/wp-content/uploads/bda-arbeitgeber-faq-fragen_und_antworten_zur_nutzung_des_SVMeldeportals-2025-09-08.pdf
-- Rechengrößen 2026, amtlich: Sozialversicherungs-Rechengrößenverordnung 2026, https://www.gesetze-im-internet.de/svbezgrv_2026/ (§ 2 Abs. 2 BBG KV/PV 69.750 €, § 4 Abs. 1 BBG RV/AV 101.400 €); Beitragssätze KV https://www.gesetze-im-internet.de/sgb_5/__241.html, AV https://www.gesetze-im-internet.de/sgb_3/__341.html
-- Rechengrößen 2026, weitere: https://www.deutsche-rentenversicherung.de/DRV/DE/Ueber-uns-und-Presse/Presse/Meldungen/2025/250910-sv-rechengroessen-vo-2026.html, https://www.tk.de/firmenkunden/service/fachthemen/fachthema-beitraege/sozialversicherungs-rechengroessen-2026-2203234
-- Übergangsbereich: https://www.tk.de/resource/blob/2031420/c5924456e673ed942a4be369a4ad070f/beratungsblatt-beschaeftigung-im-uebergangs-midijobbereich-data.pdf
 - Insolvenzgeldumlage 2026: https://www.tk.de/firmenkunden/versicherung/beitraege-faq-und-mehr/zahlen-und-grenzwerte/insolvenzgeldumlage-2047584
 - Minijob: https://www.aok.de/fk/nordwest/tools/weitere-inhalte/beitraege-und-rechengroessen-der-sozialversicherung/beitraege-fuer-minijobs/
 - Statusfeststellung GGF: https://www.tk.de/firmenkunden/service/fachthemen/versicherung-fachthema/statusfeststellungsverfahren-2047006, BSG B 12 R 19/19 R: https://rewis.io/urteile/urteil/jsm-01-02-2022-b-12-r-1919-r/

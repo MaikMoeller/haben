@@ -96,11 +96,12 @@ describe.skipIf(!testDatabaseUrl)("Moduswechsel und SSO-Übernahme (Postgres)", 
   });
 
   it("lehnt die Übernahme ab, solange die Anwendung läuft", async () => {
-    const release = await app.mode.holdAppRunningLock();
+    const lock = app.mode.holdAppRunningLock();
     try {
+      await lock.held;
       expect(await takeOver(true)).toMatchObject({ ok: false, message: expect.stringMatching(/läuft noch/) });
     } finally {
-      await release();
+      await lock.release();
     }
   });
 

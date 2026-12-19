@@ -11,7 +11,7 @@ import { redact } from "@tanstack/redact/vite";
 const VERSION = (JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version;
 
 /**
- * Dateien aus public/ und /sw.js haben keinen Hash im Namen (manifest.webmanifest, Icons, Skripte für die Importe): Nach
+ * Dateien aus public/ und /sw.js haben keinen Hash im Namen (Icons, Skripte für die Importe): Nach
  * einem Update fragt der Browser mit dem ETag nach, statt bis zu Stunden eine alte Fassung aus seinem oder dem Cache
  * eines CDN zu nehmen. Je Datei eine Regel, damit sie sich nicht mit `/assets/**` (immutable, von Nitro) oder den
  * Seiten überschneidet; die bekommen ihren Cache-Control in src/start.ts.
@@ -100,16 +100,20 @@ export default defineConfig(({ command }) => ({
     // und Nitro reicht dafür keine Einstellung durch (e2e/langsame-anfrage.spec.ts)
     nitro({
       preset: "node-server",
+      // Nitro ruft die close-Hooks nacheinander in der Reihenfolge der Plugins. belegseiten und datenbank vor setup-code:
+      // Die App-Sperre wird erst frei, wenn keine Abfrage der App mehr läuft (plugins/close-order.test.ts)
       plugins: [
         "./src/server/plugins/log.ts",
         "./src/server/plugins/scheduler.ts",
-        "./src/server/plugins/setup-code.ts",
         "./src/server/plugins/belegseiten.ts",
         "./src/server/plugins/datenbank.ts",
+        "./src/server/plugins/setup-code.ts",
         "./src/server/plugins/trigger-integrity.ts",
         "./src/server/plugins/layouts.ts",
         "./src/server/plugins/robots.ts",
       ],
+      // Vor jeder Route: Anfragen warten, bis die App die Sperre der laufenden App hält (#3433)
+      handlers: [{ route: "/**", middleware: true, handler: "./src/server/app-lock-middleware.ts" }],
       compressPublicAssets: { gzip: true, brotli: true },
       routeRules: publicRouteRules,
     }),

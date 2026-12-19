@@ -77,7 +77,9 @@ export async function loadDesign(q: Db | Tx = db): Promise<LetterheadDesign> {
 export async function loadLetterhead(q: Db | Tx = db): Promise<Letterhead> {
   const [logo, background, design] = await Promise.all([loadLogo(q), loadBackground(q), loadDesign(q)]);
   const { accent, layouts: _layouts, layoutOptions: _layoutOptions, ...options } = design;
-  return { accent, options, ...(logo ? { logo } : {}), ...(background ? { background } : {}) };
+  const image = background && background.format !== "pdf" ? { data: background.data, format: background.format } : undefined;
+  const backgroundPdf = background?.format === "pdf" ? background.data : undefined;
+  return { accent, options, ...(logo ? { logo } : {}), ...(image ? { background: image } : {}), ...(backgroundPdf ? { backgroundPdf } : {}) };
 }
 
 /** Ändert das Standardprofil; was die Eingabe nicht nennt, bleibt. Farben werden groß geschrieben gespeichert */

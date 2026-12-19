@@ -58,15 +58,44 @@ const STORNO_PAIRS = sql.raw(`(select coalesce(jsonb_object_agg(member.id, membe
  * Nur Zuordnungen, die sevDesk bis zum Abruf der Kopie angelegt hatte (`create` im CheckAccountTransactionLog): Die Kopie
  * zeigt den Stand von damals; eine spätere Zuordnung kann ihn nicht erklären, auch bei zufällig gleichem Betrag (Review #361).
  * Stornierte Rechnungen und ihr Storno sind ausgeglichen, ohne dass Geld floss.
+ * Papierkram-Jahres-ZIPs (#3019): Zahlungszeilen aus späteren Jahren hängen nur in legacy_voucher_payments; Status und
+ * offener Betrag werden daraus neu berechnet (Vorzeichen der Summe wie in paymentsFromRows).
  */
 export function effectivePayment(alias: string): SQL<LegacyPayment | null> {
   const v = sql.raw(alias);
+  const itemType = sql`case when ${v}.source in ('import', 'papierkram-export') then 'payment' else 'partPaymentFinancialTransaction' end`;
+  const paymentItems = sql`jsonb_agg(jsonb_build_object(
+      'type', ${itemType}, 'date', p.date::text, 'amount', p.amount, 'account', p.account_name)
+      order by p.date, p.external_id)`;
   const payment = sql`coalesce((
     select ${v}.payment || jsonb_build_object('status', 'cancelled', 'openAmount', 0, 'paidDate', null, 'items', '[]'::jsonb, 'history', 'storno', 'cancelledOn', pair.cancelled_on)
     from (select ${STORNO_PAIRS}->>(${v}.id::text) as cancelled_on) pair where pair.cancelled_on is not null and ${v}.payment is not null), (
-    select jsonb_set(${v}.payment, '{items}', jsonb_agg(jsonb_build_object(
-      'type', case when ${v}.source = 'import' then 'payment' else 'partPaymentFinancialTransaction' end, 'date', p.date::text, 'amount', p.amount, 'account', p.account_name)
-      order by p.date, p.external_id)) || jsonb_build_object('history', case when ${v}.source = 'import' then 'import' else 'sevdesk' end)
+    select case
+      when ${v}.source = 'papierkram-export' then
+        ${v}.payment || jsonb_build_object(
+          'items', ${paymentItems},
+          -- voided/#3020 cancelled: nicht aus Zeilensumme wieder auf open setzen
+          'status', case
+            when ${v}.status = 'voided' or coalesce(${v}.payment->>'status', '') = 'cancelled' then 'cancelled'
+            when greatest(0, abs(${v}.gross) - abs(coalesce(sum(p.amount), 0))) = 0 then 'balanced'
+            when abs(coalesce(sum(p.amount), 0)) > 0 then 'partlyPaid'
+            else 'open'
+          end,
+          'openAmount', case
+            when ${v}.status = 'voided' or coalesce(${v}.payment->>'status', '') = 'cancelled' then 0
+            else greatest(0, abs(${v}.gross) - abs(coalesce(sum(p.amount), 0)))
+          end,
+          'paidDate', case
+            when ${v}.status = 'voided' or coalesce(${v}.payment->>'status', '') = 'cancelled' then null
+            when greatest(0, abs(${v}.gross) - abs(coalesce(sum(p.amount), 0))) = 0
+            then (array_agg(p.date::text order by p.date desc, p.external_id desc))[1]
+            else null
+          end
+        )
+      else
+        jsonb_set(${v}.payment, '{items}', ${paymentItems})
+          || jsonb_build_object('history', case when ${v}.source = 'import' then 'import' else 'sevdesk' end)
+    end
     from legacy_voucher_payments p where p.voucher_id = ${v}.id and ${v}.payment is not null
       and case when p.raw->>'create' ~ '^\\d{4}-\\d{2}-\\d{2}T' then (p.raw->>'create')::timestamptz <= ${v}.created_at else true end
     having count(*) > 0), ${v}.payment)`;
@@ -97,6 +126,10 @@ const VOIDED_ISSUE = "Original storniert; keine offene Forderung oder Verbindlic
 
 /** Ohne belegte Einzelzahlungen enthalten auch Altimporte nur den Gesamtbetrag am letzten Zahldatum. */
 export function paymentHistoryIssue(voucher: PaymentSource): string | null {
+  if (voucher.source === "papierkram") {
+    if (voucher.status === "voided") return "Papierkram meldet Storno, aber kein Stornodatum. Der Stand am Stichtag ist ungeklärt.";
+    return "Papierkram liefert keine Einzelzahlungen. Der offene Betrag am Stichtag und die Zahlungstage müssen geprüft werden.";
+  }
   if (voucher.source === "import") {
     const payment = voucher.payment;
     if (voucher.status === "voided") return VOIDED_ISSUE;
@@ -125,6 +158,7 @@ export function paymentHistoryIssue(voucher: PaymentSource): string | null {
  * Originaldaten, nicht aus `payment.paidDate`: Altimporte setzten dort ohne payDate ersatzweise das Belegdatum.
  */
 export function settledOn(voucher: PaymentSource): string | null {
+  if (voucher.source === "papierkram") return voucher.payment?.status === "balanced" ? voucher.payment.paidDate : null;
   if (voucher.source === "import")
     return voucher.payment?.status === "balanced" && !paymentHistoryIssue(voucher)
       ? (voucher.payment.items

@@ -11,21 +11,27 @@ import {
   createCashIncome,
   reverseCashEntry,
 } from "../modules/bank/index.ts";
+import { countDocuments } from "../modules/belege/index.ts";
 import { kleinunternehmerStand, listGbrPartners } from "../modules/stammdaten/index.ts";
 import { authMiddleware } from "../middleware.ts";
 import { today } from "../today.ts";
-import { yearSchema } from "./schemas.ts";
+import { zeitraumSchema } from "./schemas.ts";
 
 export const getCashBook = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator(yearSchema)
-  .handler(async ({ data: year }) => {
-    const book = await cashBook(year);
+  .validator(zeitraumSchema)
+  .handler(async ({ data: zeitraum }) => {
+    const book = await cashBook(zeitraum);
     return {
       ...book,
       gbrPartners: book.rechtsform === "gbr" ? await listGbrPartners() : null,
       openInvoices: await cashInvoiceCandidates(),
       today: today(),
+      /** Bar bezahlt, aber ohne Zeile im Kassenbuch: noch nicht gebucht oder freigegeben und wartend auf den Kurs der Fremdwährung */
+      unbookedDocuments: {
+        open: await countDocuments({ status: "neu", payment: "kasse" }),
+        waiting: await countDocuments({ status: "wartend", payment: "kasse" }),
+      },
       /** Steuer einer Bareinnahme ohne Rechnung: Das Formular bietet an, was der Server für den Monat der Bareinnahme annimmt */
       kleinunternehmer: await kleinunternehmerStand(),
     };

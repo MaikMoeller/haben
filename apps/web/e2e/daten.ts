@@ -3,7 +3,7 @@ import { today } from "../src/server/today.ts";
 import { gehe } from "./warten.ts";
 
 /**
- * Was app.spec.ts anlegt und die Tests im Projekt „mit-daten“ (playwright.config.ts) danach lesen.
+ * Was der Grundbestand (e2e/grundbestand, wie app.spec.ts über die Oberfläche) anlegt und die Tests im Projekt „mit-daten“ (playwright.config.ts) danach lesen.
  */
 
 /** Das Konto aus der Einrichtung in app.spec.ts */
@@ -12,7 +12,7 @@ export const USER = { name: "Max Mustermann", email: "max@example.com", password
 export const UEBERSICHT_TITEL = /^(Guten Morgen, |Hallo, |Guten Abend, |Hallo, Nachteule )Max$/;
 
 /**
- * Die Sitzung von USER am Ende von app.spec.ts. Playwright leert test-results vor jedem Lauf; der Punkt
+ * Die Sitzung von USER nach dem Grundbestand. Playwright leert test-results vor jedem Lauf; der Punkt
  * am Anfang hält die Datei aus dem Artefakt der CI heraus (upload-artifact lässt versteckte Dateien weg).
  */
 export const SESSION = "test-results/.sitzung.json";
@@ -47,7 +47,7 @@ export async function vorschauAnheften(target: BrowserContext | Page): Promise<v
   });
 }
 
-/** Das Jahr, in dem app.spec.ts bucht */
+/** Das Jahr, in dem Grundbestand und app.spec.ts buchen */
 export const YEAR = base.getUTCFullYear();
 
 /** Datum `offset` Tage vom Bezugstag aus, als YYYY-MM-DD */
@@ -70,7 +70,7 @@ export function chunks<T>(list: readonly T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 }
 
-/** Die eigene Seite, die app.spec.ts unter Einstellungen → Eigene Seiten einhängt */
+/** Die eigene Seite, die Grundbestand und ablauf-umzug.spec.ts unter Einstellungen → Eigene Seiten einhängen */
 export const EIGENE_SEITE = { name: "Bestellungen", url: "https://bestellungen.example/uebersicht" };
 
 /**

@@ -1,4 +1,4 @@
-import { entnahmeUmsatz, isKapitalgesellschaft, type AssetWithdrawal, type Rechtsform } from "@haben/core";
+import { entnahmeUmsatz, isKapitalgesellschaft, kalenderjahr, type AssetWithdrawal, type Rechtsform } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { kleinunternehmerHistory, lastDayOfMonth } from "../stammdaten/index.ts";
@@ -13,7 +13,8 @@ type AssetRow = typeof schema.assets.$inferSelect;
 
 /** Entnahme im Jahr des Abgangs; die Umsatzsteuer nach dem Stand als Kleinunternehmer im Monat der Entnahme */
 export function withdrawalForYear(asset: AssetRow, year: number, kleinunternehmer: (month: number) => boolean) {
-  if (!asset.disposalWithdrawal || !asset.disposalDate || Number(asset.disposalDate.slice(0, 4)) !== year) return null;
+  // Kalenderjahr (#2880): Entnahme und Privatnutzung gibt es nur im Einzelunternehmen und in der GbR; ein abweichendes Wirtschaftsjahr gibt es nur für GmbH und UG (#701)
+  if (!asset.disposalWithdrawal || !asset.disposalDate || kalenderjahr(asset.disposalDate) !== year) return null;
   const month = Number(asset.disposalDate.slice(5, 7));
   return {
     date: asset.disposalDate,

@@ -35,7 +35,58 @@ const ANGESTELLT: LohnStammdaten = {
 
 const MINIJOB: LohnStammdaten = { ...GGF, art: "minijob", monatsgehalt: 603_00, konfession: null, minijob: { rvBefreit: false, pauschsteuer: true } };
 
+// Gespeicherte Monatswerte von Stufe C (Stand 1b8a9ea3b), einschließlich eines Midijobs und eines Entgelts über der KV-Grenze.
+const BESTAND: Record<number, Omit<LstbAbrechnung, "stammdaten" | "monat" | "zahltag">> = {
+  "400000": {
+    steuerBrutto: 400000,
+    svBrutto: 400000,
+    lohnsteuer: 53066,
+    soli: 0,
+    kirchensteuer: 0,
+    sv: {
+      bemessung: { kvPv: 400000, rvAv: 400000, arbeitnehmer: null },
+      kv: { an: 29200, ag: 29200 },
+      kvZusatz: { an: 6200, ag: 6200 },
+      pv: { an: 7200, ag: 7200 },
+      rv: { an: 37200, ag: 37200 },
+      av: { an: 5200, ag: 5200 },
+    },
+  },
+  "150000": {
+    steuerBrutto: 150000,
+    svBrutto: 150000,
+    lohnsteuer: 991,
+    soli: 0,
+    kirchensteuer: 0,
+    sv: {
+      bemessung: { kvPv: 142703, rvAv: 142703, arbeitnehmer: 128418 },
+      kv: { an: 9375, ag: 11459 },
+      kvZusatz: { an: 1990, ag: 2434 },
+      pv: { an: 2312, ag: 2826 },
+      rv: { an: 11943, ag: 14599 },
+      av: { an: 1669, ag: 2041 },
+    },
+  },
+  "600000": {
+    steuerBrutto: 600000,
+    svBrutto: 600000,
+    lohnsteuer: 108525,
+    soli: 0,
+    kirchensteuer: 0,
+    sv: {
+      bemessung: { kvPv: 581250, rvAv: 600000, arbeitnehmer: null },
+      kv: { an: 42431, ag: 42431 },
+      kvZusatz: { an: 9009, ag: 9009 },
+      pv: { an: 10463, ag: 10463 },
+      rv: { an: 55800, ag: 55800 },
+      av: { an: 7800, ag: 7800 },
+    },
+  },
+};
+
 function abrechnung(stammdaten: LohnStammdaten, monat: number): LstbAbrechnung {
+  if (stammdaten.art === "beschaeftigt")
+    return { ...BESTAND[stammdaten.monatsgehalt]!, stammdaten, monat, zahltag: `2026-${String(monat).padStart(2, "0")}-28` };
   const r = lohnabrechnung({ jahr: 2026, monat, stammdaten, bundesland: "HB" });
   if (!r.ok) throw new Error(r.meldung);
   return {

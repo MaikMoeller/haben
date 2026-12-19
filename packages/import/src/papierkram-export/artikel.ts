@@ -17,6 +17,19 @@ function unitRaw(value: string): string {
   return trimmed;
 }
 
+/*
+ * Papierkram schreibt den USt.-Satz teils als Anteil („0.19“ statt „19“, Issue #3025). Der Anteil wird über die Ziffern in
+ * Prozent umgerechnet (kein Float, 0.07 * 100 ergäbe 7.000000000000001). Ergibt er keinen der Sätze 0/7/19, bleibt der
+ * Wert unverändert und parseImportTaxRate nennt ihn in der Ablehnung.
+ */
+function taxRateWithFractionAsPercent(raw: string): string {
+  const fraction = /^0[.,](\d+)$/.exec(raw);
+  if (!fraction) return raw;
+  const percentDigits = fraction[1]!.replace(/0+$/, "").padEnd(2, "0");
+  const percent = percentDigits.length > 2 ? "" : String(Number(percentDigits));
+  return ["0", "7", "19"].includes(percent) ? percent : raw;
+}
+
 /** Eine CSV-Zeile → Artikel; ownUnits = Bezeichnungen eigener Einheiten in Haben */
 export function mapPapierkramArticle(row: WarenCsvRow, ownUnits: readonly string[] = []): PapierkramExportArticleResult {
   const description = normalizeText(row.name);
@@ -30,7 +43,7 @@ export function mapPapierkramArticle(row: WarenCsvRow, ownUnits: readonly string
   if (detail.length > LINE_DETAIL_MAX) return fail(`Beschreibung länger als ${LINE_DETAIL_MAX} Zeichen`);
   const unit = parseImportUnit(unitRaw(row.unit), ownUnits);
   if (!unit.ok) return fail(unit.error);
-  const rate = parseImportTaxRate(row.taxRate.trim() || "0");
+  const rate = parseImportTaxRate(taxRateWithFractionAsPercent(row.taxRate.trim() || "0"));
   if (!rate.ok) return fail(rate.error);
   const price = parseImportAmount(row.net, "Netto-Preis");
   if (!price.ok) return fail(price.error);

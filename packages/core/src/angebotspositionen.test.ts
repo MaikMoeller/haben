@@ -78,17 +78,13 @@ describe("Verschieben im Angebot (#358)", () => {
     ]);
   });
 
-  it("eine Alternative ohne Hauptposition davor steht für sich", () => {
-    expect(blocks(["optional", "alternative", null])).toEqual([
-      { start: 0, length: 1 },
-      { start: 1, length: 1 },
-      { start: 2, length: 1 },
-    ]);
-  });
-
-  it("eine Alternative unter einer optionalen Position hängt nicht an der Hauptposition darüber", () => {
-    // [1] [2] [3]: die Alternative 3 hat keine Hauptposition (2 ist optional) und wandert nicht mit 2
-    expect(blocks([null, "optional", "alternative"])).toEqual([
+  // [1] [2] [3]: unter einer optionalen Position hat die Alternative 3 keine Hauptposition (2 ist optional) und wandert
+  // nicht mit 2
+  it.each([
+    ["ohne Hauptposition davor", ["optional", "alternative", null] as const],
+    ["unter einer optionalen Position", [null, "optional", "alternative"] as const],
+  ])("eine Alternative %s steht für sich", (_, kinds) => {
+    expect(blocks([...kinds])).toEqual([
       { start: 0, length: 1 },
       { start: 1, length: 1 },
       { start: 2, length: 1 },

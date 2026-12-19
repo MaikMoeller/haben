@@ -130,10 +130,14 @@ export async function openingCash(q: Q = db): Promise<{ date: string; amount: Ce
     .groupBy(e.date)
     .orderBy(asc(e.date));
   const result = rows.map((r) => ({ date: r.date, amount: Number(r.amount) }));
-  const [wechsel] = await q.select({ year: schema.accountingTransitions.year }).from(schema.accountingTransitions).limit(1);
+  // Erster Tag des Wirtschaftsjahres des Wechsels, wie die Datenbank ihn rechnet (drizzle/0491)
+  const [wechsel] = await q
+    .select({ date: sql<string>`haben_wirtschaftsjahr_von(${schema.accountingTransitions.year})::text` })
+    .from(schema.accountingTransitions)
+    .limit(1);
   if (wechsel) {
     // Der geprüfte Anfangsbestand ersetzt die EÜR-Kasse; er ist keine weitere Bareinlage.
-    const date = `${wechsel.year}-01-01`;
+    const { date } = wechsel;
     const [bar] = await q
       .select({ saldo: sql<string>`coalesce(sum(${schema.cashEntries.amount}),0)` })
       .from(schema.cashEntries)
@@ -155,10 +159,11 @@ export async function openingAfter(q: Q, date: string): Promise<string | null> {
     .limit(1);
   if (row) return row.date;
   // Auch eine vollständig geprüfte Null-Eröffnung beginnt Bücher, braucht aber keine künstlichen Journalzeilen.
+  const beginnt = sql<string>`haben_wirtschaftsjahr_von(${schema.accountingTransitions.year})`;
   const [beginn] = await q
-    .select({ year: schema.accountingTransitions.year })
+    .select({ date: sql<string>`${beginnt}::text` })
     .from(schema.accountingTransitions)
-    .where(and(isNull(schema.accountingTransitions.openingEntryId), sql`make_date(${schema.accountingTransitions.year},1,1) > ${date}::date`))
+    .where(and(isNull(schema.accountingTransitions.openingEntryId), sql`${beginnt} > ${date}::date`))
     .limit(1);
-  return beginn ? `${beginn.year}-01-01` : null;
+  return beginn?.date ?? null;
 }

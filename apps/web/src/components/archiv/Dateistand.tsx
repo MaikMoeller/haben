@@ -5,8 +5,10 @@ import { formatDateTime } from "../../lib/format.ts";
 import { useAction } from "../../lib/use-action.ts";
 import type { getLegacyVoucher } from "../../server/functions/archiv-beleg.ts";
 import { confirmLegacyWithoutFile, revokeLegacyConfirmation } from "../../server/functions/dateistand.ts";
+import { uploadPapierkramOriginal } from "../../server/functions/papierkram.ts";
 import { ConfirmDialog, type ConfirmFact } from "../ConfirmDialog.tsx";
 import { Field } from "../Field.tsx";
+import { FilePicker } from "../FilePicker.tsx";
 import { NoticeBanner } from "../NoticeBanner.tsx";
 import { Status } from "../Status.tsx";
 import { ohneBelegText, ruecknahmeHinweis, ruecknahmeText, type OhneBelegGrund } from "./dateistand-texte.ts";
@@ -88,7 +90,7 @@ export function FileStateCard({ voucherId, fileState, product, facts }: { vouche
         Dateistand
       </h2>
       <Status tone={look?.tone ?? "ok"} detail={fileState.label}>
-        {look ? look.word : "Vollständig"}
+        {fileState.canAttachOriginal && fileState.status === "anhang_fehlt" ? "Prüfen" : (look?.word ?? "Vollständig")}
       </Status>
       {fileState.history.map((h, i) => (
         <div key={i} className="small">
@@ -100,7 +102,47 @@ export function FileStateCard({ voucherId, fileState, product, facts }: { vouche
         <ConfirmWithoutFile voucherId={voucherId} product={product} facts={facts} ohneBeleg={fileState.status === "ohne_beleg"} />
       )}
       {fileState.status === "ohne_datei_bestaetigt" && <RevokeConfirmation voucherId={voucherId} facts={facts} ohneBeleg={fileState.ohneBeleg} />}
+      {fileState.canAttachOriginal && <PapierkramOriginalForm voucherId={voucherId} />}
     </section>
+  );
+}
+
+function PapierkramOriginalForm({ voucherId }: { voucherId: string }) {
+  const router = useRouter();
+  const upload = useServerFn(uploadPapierkramOriginal);
+  const action = useAction();
+  const [pickerKey, setPickerKey] = useState(0);
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    data.set("id", voucherId);
+    void action.run(async () => {
+      const { added, complete } = await upload({ data });
+      form.reset();
+      setPickerKey((key) => key + 1);
+      await router.invalidate();
+      if (!complete) action.setNotice({ tone: "ok", text: added ? "Originaldatei ergänzt." : "Die Originaldatei liegt bereits vor." });
+    });
+  }
+
+  return (
+    <form className="stack" onSubmit={nachPruefung(onSubmit)} noValidate>
+      <Field label="Originaldatei" hint="PDF, Bild oder E-Rechnungs-XML aus Papierkram, bis 20 MB.">
+        {(control) => <FilePicker {...control} key={pickerKey} name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.xml" disabled={action.busy} />}
+      </Field>
+      <label className="checkbox">
+        <input type="checkbox" name="confirmed" disabled={action.busy} />
+        Alle Originaldateien mit Papierkram abgeglichen
+      </label>
+      <div className="actions">
+        <button type="submit" className="btn" disabled={action.busy}>
+          Dateistand speichern
+        </button>
+      </div>
+      <NoticeBanner notice={action.notice} />
+    </form>
   );
 }
 

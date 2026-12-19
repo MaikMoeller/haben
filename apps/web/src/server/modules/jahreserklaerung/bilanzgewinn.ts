@@ -4,7 +4,7 @@ import { db, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { iabEuerWerte, ledgerRange, listAssets, pendingLeasedVehicles, saldenliste } from "../buchhaltung/index.ts";
 import { bilanzUebergangsgewinn } from "../gewinnermittlung/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 
 /** Eine gemeinsame steuerliche Gewinnquelle für Anlage G/S und den SGE-Berichtsteil der E-Bilanz (#418). */
 export async function einzelBilanzgewinn(year: number, q?: Db | Tx): Promise<EinzelBilanzgewinn> {
@@ -16,7 +16,9 @@ export async function einzelBilanzgewinn(year: number, q?: Db | Tx): Promise<Ein
   const company = await loadCompany(q);
   if (!isEinzelunternehmen(company.rechtsform) || gewinnermittlungImJahr(company, year) !== "bilanz")
     throw new UserError("Der steuerliche Bilanzgewinn gehört zum Bilanzjahr eines Einzelunternehmens.");
-  const rows = (await saldenliste(ledgerRange(year), { aufgeloest: true }, q)).filter((r) => r.kontenrahmen === company.kontenrahmen);
+  const rows = (await saldenliste(ledgerRange(wirtschaftsjahrEinstellung(company), year), { aufgeloest: true }, q)).filter(
+    (r) => r.kontenrahmen === company.kontenrahmen,
+  );
   const report = abschluss(company.kontenrahmen, rows);
   const hinzurechnungen = einzelunternehmenHinzurechnungen(company.kontenrahmen, rows);
   const iab = await iabEuerWerte(year, q);

@@ -156,7 +156,7 @@ describe.skipIf(!testDatabaseUrl)("Eröffnung aus dem DATEV-Stapel (Postgres)", 
 
   /** Saldo je Konto im Eröffnungsjahr (Eröffnung + Bewegungen), ohne Nullsalden */
   async function salden(): Promise<Record<string, number>> {
-    const rows = await ledger.saldenliste(ledger.ledgerRange(year));
+    const rows = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, year));
     return Object.fromEntries(rows.filter((r) => r.saldo !== 0).map((r) => [r.account, r.saldo]));
   }
 
@@ -444,7 +444,7 @@ describe.skipIf(!testDatabaseUrl)("Eröffnung aus dem DATEV-Stapel (Postgres)", 
       },
       today,
     );
-    expect((await modul.datevEroeffnung(today))!.issues.join(" ")).toMatch(/Vor dem 1\.1\.\d{4} gibt es schon Buchungen/);
+    expect((await modul.datevEroeffnung(today))!.issues.join(" ")).toMatch(/Vor dem 01\.01\.\d{4} gibt es schon Buchungen/);
 
     // Stapel in einem anderen Kontenrahmen
     await setup("SKR04");

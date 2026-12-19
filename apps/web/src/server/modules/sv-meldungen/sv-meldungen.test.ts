@@ -9,7 +9,7 @@ import type { EmployeeInput } from "../lohn/employees.ts";
  * späterer Änderungen und die Fristen.
  */
 
-const ANGESTELLT: EmployeeInput = {
+const AUSHILFE: EmployeeInput = {
   vorname: "Max",
   nachname: "Beispiel",
   strasse: "Lindenweg 1",
@@ -19,17 +19,17 @@ const ANGESTELLT: EmployeeInput = {
   steuerId: "47291830467",
   steuerklasse: 1,
   konfession: null,
-  art: "beschaeftigt",
-  monatsgehalt: 4000_00,
+  art: "minijob",
+  monatsgehalt: 500_00,
   krankenversicherung: "gesetzlich",
-  krankenkasse: "Techniker Krankenkasse",
-  krankenkasseBetriebsnummer: "15027365",
+  krankenkasse: "Minijob-Zentrale",
+  krankenkasseBetriebsnummer: "98000006",
   zusatzbeitrag: 290,
   kinderUnter25: 1,
   u1Satz: 160,
   u2Satz: 44,
-  personengruppe: "101",
-  beitragsgruppen: "1111",
+  personengruppe: "109",
+  beitragsgruppen: "6100",
   taetigkeitsschluessel: "431143111",
   svNummer: "12120480m123",
   eintritt: "2026-10-01",
@@ -37,7 +37,7 @@ const ANGESTELLT: EmployeeInput = {
 };
 
 const MINIJOB: EmployeeInput = {
-  ...ANGESTELLT,
+  ...AUSHILFE,
   vorname: "Mia",
   nachname: "Aushilfe",
   steuerId: "86095742719",
@@ -86,20 +86,20 @@ describe.skipIf(!testDatabaseUrl)("SV-Meldeportal (Postgres)", () => {
 
   /** Beide abrechnen und festschreiben; gibt die ids der Mitarbeiter zurück */
   async function oktoberFestgeschrieben() {
-    const angestellt = await lohn.saveEmployee(actor, null, ANGESTELLT);
+    const aushilfe = await lohn.saveEmployee(actor, null, AUSHILFE);
     const minijob = await lohn.saveEmployee(actor, null, MINIJOB);
     await lohn.abrechnen(actor, { year: 2026, month: 10, zahltag: "2026-10-28" });
     const payslips = await sql<{ id: string; employee_id: string }[]>`select id, employee_id from payslips`;
-    for (const p of payslips) await lohn.festschreiben(actor, { id: p.id, gegengeprueft: true }, heute);
-    return { angestellt, minijob, payslips };
+    for (const p of payslips) await lohn.festschreiben(actor, { id: p.id }, heute);
+    return { aushilfe, minijob, payslips };
   }
 
-  const tk = "beitragsnachweis:2026-10:15027365";
+  const nachweis = "beitragsnachweis:2026-10:98000006";
 
-  it("baut je Einzugsstelle den Beitragsnachweis aus den festgeschriebenen Abrechnungen und die Anmeldungen des Monats", async () => {
+  it("baut für beide Minijobs einen gemeinsamen Beitragsnachweis aus den festgeschriebenen Abrechnungen und die Anmeldungen des Monats", async () => {
     await oktoberFestgeschrieben();
     const liste = await sv.ausfuellliste(2026, 10, heute);
-    expect(liste.beitragsnachweise.map((b) => b.gegenstand).sort()).toEqual(["beitragsnachweis:2026-10:15027365", "beitragsnachweis:2026-10:98000006"]);
+    expect(liste.beitragsnachweise.map((b) => b.gegenstand).sort()).toEqual([nachweis]);
     const summen = await sql<{ summe: number }[]>`select sum(sv_arbeitnehmer + sv_arbeitgeber)::int as summe from payslips`;
     expect(liste.beitragsnachweise.reduce((s, b) => s + b.summe, 0)).toBe(summen[0]!.summe);
     expect(liste.beitragsnachweise.every((b) => b.hinweise.length === 0 && !b.stand.abgegeben)).toBe(true);
@@ -114,36 +114,29 @@ describe.skipIf(!testDatabaseUrl)("SV-Meldeportal (Postgres)", () => {
   });
 
   it("nennt Beschäftigte ohne festgeschriebene Abrechnung, statt sie still wegzulassen", async () => {
-    await lohn.saveEmployee(actor, null, ANGESTELLT);
+    await lohn.saveEmployee(actor, null, AUSHILFE);
     await lohn.abrechnen(actor, { year: 2026, month: 10, zahltag: "2026-10-28" });
     const [b] = (await sv.ausfuellliste(2026, 10, heute)).beitragsnachweise;
     expect(b!.summe).toBe(0);
     expect(b!.hinweise[0]).toContain("Ohne festgeschriebene Abrechnung nicht enthalten: Max Beispiel");
   });
 
-  it("legt nach einem Kassenwechsel keinen leeren Beitragsnachweis für die neue Kasse in abgerechneten Monaten an", async () => {
-    // Die Abrechnung hält die Kasse fest, mit der sie gerechnet ist; die Stammdaten zeigen schon die neue Kasse
-    const { angestellt } = await oktoberFestgeschrieben();
-    await lohn.saveEmployee(actor, angestellt, { ...ANGESTELLT, krankenkasse: "AOK Bremen/Bremerhaven", krankenkasseBetriebsnummer: "20012084" });
-    const liste = await sv.ausfuellliste(2026, 10, heute);
-    expect(liste.beitragsnachweise.map((b) => b.gegenstand).sort()).toEqual([tk, "beitragsnachweis:2026-10:98000006"]);
-    const ids = (await fristen.listFristen(heute)).map((f) => f.id);
-    expect(ids).not.toContain("svbn-2026-10-20012084");
-  });
-
   it("vermerkt die Abgabe mit Protokoll, nur anhängbar und im Audit-Log; Werte und Titel bildet der Server", async () => {
     await oktoberFestgeschrieben();
-    const id = await sv.vermerken(actor, { gegenstand: tk, datum: "2026-10-24", notiz: "Ticket 123" }, heute, { bytes: PDF, filename: "../protokoll.pdf" });
+    const id = await sv.vermerken(actor, { gegenstand: nachweis, datum: "2026-10-24", notiz: "Ticket 123" }, heute, {
+      bytes: PDF,
+      filename: "../protokoll.pdf",
+    });
     const [v] = await sql`select titel, art, datum::text, protokoll_dateiname, protokoll_sha256, werte from sv_portal_filings where id = ${id}`;
     expect(v).toMatchObject({
-      titel: "Beitragsnachweis Oktober 2026 · Techniker Krankenkasse",
+      titel: "Beitragsnachweis Oktober 2026 · Minijob-Zentrale",
       art: "beitragsnachweis",
       datum: "2026-10-24",
       protokoll_dateiname: "protokoll.pdf",
     });
     expect((v!.werte as { name: string }[]).some((w) => w.name === "Gesamtsumme")).toBe(true);
     const liste = await sv.ausfuellliste(2026, 10, heute);
-    expect(liste.beitragsnachweise.find((b) => b.gegenstand === tk)!.stand).toMatchObject({ abgegeben: true, geaendert: false });
+    expect(liste.beitragsnachweise.find((b) => b.gegenstand === nachweis)!.stand).toMatchObject({ abgegeben: true, geaendert: false });
     expect(Buffer.from((await sv.loadProtokoll(id))!.bytes).toString()).toBe(Buffer.from(PDF).toString());
     expect(await db.db.transaction((tx) => dateien.fileInUse(tx, v!.protokoll_sha256 as string))).toBe(true);
     const audit = await sql`select action from audit_log where table_name = 'sv_portal_filings'`;
@@ -155,41 +148,41 @@ describe.skipIf(!testDatabaseUrl)("SV-Meldeportal (Postgres)", () => {
   it("lehnt unbekannte Gegenstände, Abgaben in der Zukunft und fremde Dateitypen ab", async () => {
     await oktoberFestgeschrieben();
     await expect(sv.vermerken(actor, { gegenstand: "beitragsnachweis:2026-10:99999999", datum: heute }, heute)).rejects.toThrow("gibt es in der Liste nicht");
-    await expect(sv.vermerken(actor, { gegenstand: tk, datum: "2026-10-28" }, heute)).rejects.toThrow("Zukunft");
-    await expect(sv.vermerken(actor, { gegenstand: tk, datum: heute }, heute, { bytes: new TextEncoder().encode("hallo"), filename: "a.txt" })).rejects.toThrow(
-      "PDF, PNG oder JPEG",
-    );
+    await expect(sv.vermerken(actor, { gegenstand: nachweis, datum: "2026-10-28" }, heute)).rejects.toThrow("Zukunft");
+    await expect(
+      sv.vermerken(actor, { gegenstand: nachweis, datum: heute }, heute, { bytes: new TextEncoder().encode("hallo"), filename: "a.txt" }),
+    ).rejects.toThrow("PDF, PNG oder JPEG");
   });
 
   it("erkennt eine Änderung nach dem Vermerk (Storno) und nimmt Vermerke nur einmal zurück", async () => {
-    const { angestellt, payslips } = await oktoberFestgeschrieben();
-    const id = await sv.vermerken(actor, { gegenstand: tk, datum: heute }, heute);
-    await lohn.stornieren(actor, { id: payslips.find((p) => p.employee_id === angestellt)!.id, grund: "Gehalt falsch" }, heute);
-    const geaendert = (await sv.ausfuellliste(2026, 10, heute)).beitragsnachweise.find((b) => b.gegenstand === tk)!;
+    const { aushilfe, payslips } = await oktoberFestgeschrieben();
+    const id = await sv.vermerken(actor, { gegenstand: nachweis, datum: heute }, heute);
+    await lohn.stornieren(actor, { id: payslips.find((p) => p.employee_id === aushilfe)!.id, grund: "Gehalt falsch" }, heute);
+    const geaendert = (await sv.ausfuellliste(2026, 10, heute)).beitragsnachweise.find((b) => b.gegenstand === nachweis)!;
     expect(geaendert.stand).toMatchObject({ abgegeben: true, geaendert: true });
     await sv.zuruecknehmen(actor, { id, grund: "versehentlich" }, heute);
-    const stand = (await sv.ausfuellliste(2026, 10, heute)).beitragsnachweise.find((b) => b.gegenstand === tk)!.stand;
+    const stand = (await sv.ausfuellliste(2026, 10, heute)).beitragsnachweise.find((b) => b.gegenstand === nachweis)!.stand;
     expect(stand).toMatchObject({ abgegeben: false, zurueckgenommen: [{ grund: "versehentlich", abgegebenAm: heute }] });
     await expect(sv.zuruecknehmen(actor, { id, grund: "noch mal" }, heute)).rejects.toThrow("schon zurückgenommen");
     // Die Datenbank lässt weder eine Rücknahme einer Rücknahme noch eine zu einem anderen Gegenstand zu
     const [r] = await sql<{ id: string }[]>`select id from sv_portal_filings where revokes_id = ${id}`;
     await expect(
-      sql`insert into sv_portal_filings (gegenstand, art, titel, datum, werte, revokes_id) values (${tk}, 'beitragsnachweis', 'x', ${heute}, '[]', ${r!.id})`,
+      sql`insert into sv_portal_filings (gegenstand, art, titel, datum, werte, revokes_id) values (${nachweis}, 'beitragsnachweis', 'x', ${heute}, '[]', ${r!.id})`,
     ).rejects.toThrow();
   });
 
   it("führt Beitragsnachweise und Meldungen als Fristen, erledigt mit dem Vermerk", async () => {
     await oktoberFestgeschrieben();
-    await sv.vermerken(actor, { gegenstand: tk, datum: heute }, heute);
+    await sv.vermerken(actor, { gegenstand: nachweis, datum: heute }, heute);
     const liste = await fristen.listFristen(heute);
     const sv_ = liste.filter((f) => f.art === "sv");
     // Oktober 2026: fünftletzter Bankarbeitstag Montag, 26.; übermitteln bis Sonntag, 25.
-    expect(sv_.find((f) => f.id === "svbn-2026-10-15027365")).toMatchObject({
+    expect(sv_.find((f) => f.id === "svbn-2026-10-98000006")).toMatchObject({
       datum: "2026-10-25",
       status: "erledigt",
       link: "/sv-meldeportal?jahr=2026&monat=10",
     });
-    expect(sv_.find((f) => f.id === "svbn-2026-10-98000006")).toMatchObject({ datum: "2026-10-25", status: "offen" });
+    expect(sv_.filter((f) => f.id.startsWith("svbn-2026-10-"))).toHaveLength(1);
     expect(sv_.find((f) => f.titel === "Anmeldung Mia Aushilfe (Beginn 01.10.2026)")).toMatchObject({ datum: "2026-10-28", status: "offen" });
     // Jahresmeldung 2026 mit Frist am 15. Februar, keine Frist für die Sofortmeldung
     expect(sv_.find((f) => f.titel === "Jahresmeldung 2026 Max Beispiel")).toMatchObject({ datum: "2027-02-15" });
@@ -197,7 +190,7 @@ describe.skipIf(!testDatabaseUrl)("SV-Meldeportal (Postgres)", () => {
   });
 
   it("meldet den Gesellschafter-Geschäftsführer ohne SV-Pflicht nicht", async () => {
-    await lohn.saveEmployee(actor, null, { ...ANGESTELLT, art: "ggf", statusfeststellung: "versicherungsfrei" });
+    await lohn.saveEmployee(actor, null, { ...AUSHILFE, art: "ggf", statusfeststellung: "versicherungsfrei" });
     const liste = await sv.ausfuellliste(2026, 10, heute);
     expect(liste.beitragsnachweise).toEqual([]);
     expect(liste.meldungen).toEqual([]);

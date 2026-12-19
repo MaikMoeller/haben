@@ -17,6 +17,7 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => createElement("a", { href: to }, children),
   useNavigate: () => async () => {},
   useRouter: () => ({ invalidate: async () => {} }),
+  useRouteContext: () => ({ wirtschaftsjahrBeginn: 1 }),
 }));
 import { EricHinweis } from "../../components/EricHinweis.tsx";
 import type { getAusschuettungen } from "../../server/functions/ausschuettung.ts";

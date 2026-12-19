@@ -9,17 +9,24 @@ import {
   type KontenblattZeile,
   type Kontenrahmen,
   type SaldenZeile,
+  addDays,
+  wirtschaftsjahrZu,
+  type WirtschaftsjahrEinstellung,
   zeilenFuersJournal,
 } from "@haben/core";
-import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, lte, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { loadCompany, type Company } from "../stammdaten/index.ts";
+import { loadCompany, wirtschaftsjahrEinstellung, type Company } from "../stammdaten/index.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { loadOwnAccountParents, refreshOwnAccountNames } from "../eigene-konten/index.ts";
 import { openingAfter } from "./eroeffnung.ts";
 import { accountName, herkunftVerweise } from "./journal.ts";
 import { UserError } from "../../errors.ts";
+import { formatDate } from "../../../lib/format.ts";
 import { BOOKS, type Books, type Posting } from "./ledger-typen.ts";
+import { type LedgerRange, wirtschaftsjahrRange } from "./ledger-zeitraum.ts";
+
+export { type LedgerRange, ledgerPeriodSchema, ledgerRange, ledgerRangeDerFirma } from "./ledger-zeitraum.ts";
 
 /*
  * Hauptbuch: einzige Stelle, die ins Journal schreibt (post), dazu Saldenliste und Kontenblatt.
@@ -39,9 +46,10 @@ export async function openBooks(tx: Tx): Promise<Company> {
  * Warum sich an diesem Tag nichts buchen lässt; null = es geht. Dieselben Regeln prüft post() vor jeder Buchung; wer einen
  * Buchungstag wählt (Belege mit § 13b, #2137), weicht damit vorher auf einen anderen aus, statt am Fehler zu scheitern.
  */
-export async function datumGesperrt(q: Db | Tx, books: Pick<Books, "kontenrahmen">, date: string): Promise<string | null> {
-  // Abgeschlossene Jahre nehmen nichts mehr an; die Datenbank prüft dasselbe noch einmal (drizzle/0098)
-  const year = Number(date.slice(0, 4));
+export async function datumGesperrt(q: Db | Tx, books: Pick<Books, "kontenrahmen" | "wirtschaftsjahrBeginn">, date: string): Promise<string | null> {
+  // Abgeschlossene Jahre nehmen nichts mehr an; die Datenbank prüft dasselbe noch einmal (drizzle/0098, 0491)
+  const wj = wirtschaftsjahrZu(date, wirtschaftsjahrEinstellung(books));
+  const year = wj.jahr;
   const [closed] = await q.select({ year: schema.yearClosings.year }).from(schema.yearClosings).where(eq(schema.yearClosings.year, year));
   if (closed) return `Das Jahr ${year} ist abgeschlossen; Buchungen mit Datum darin sind nicht mehr möglich.`;
   // Ein Jahr hat genau einen Kontenrahmen. Nach einem Wechsel zum Jahreswechsel stünde eine Buchung ins Vorjahr
@@ -49,13 +57,7 @@ export async function datumGesperrt(q: Db | Tx, books: Pick<Books, "kontenrahmen
   const [other] = await q
     .select({ kontenrahmen: schema.journalEntries.kontenrahmen })
     .from(schema.journalEntries)
-    .where(
-      and(
-        gte(schema.journalEntries.date, `${year}-01-01`),
-        lt(schema.journalEntries.date, `${year + 1}-01-01`),
-        ne(schema.journalEntries.kontenrahmen, books.kontenrahmen),
-      ),
-    )
+    .where(and(gte(schema.journalEntries.date, wj.von), lte(schema.journalEntries.date, wj.bis), ne(schema.journalEntries.kontenrahmen, books.kontenrahmen)))
     .limit(1);
   if (other) {
     return `Das Jahr ${year} ist im Kontenrahmen ${other.kontenrahmen} gebucht, eingestellt ist jetzt ${books.kontenrahmen}. In dieses Jahr lässt sich nach dem Wechsel nichts mehr buchen.`;
@@ -63,7 +65,7 @@ export async function datumGesperrt(q: Db | Tx, books: Pick<Books, "kontenrahmen
   // Mit einer Eröffnung beginnen die Bücher; davor gebucht, zählten die übernommenen Salden doppelt
   const opening = await openingAfter(q, date);
   if (opening) {
-    return `Die Bücher beginnen am ${opening.slice(8, 10)}.${opening.slice(5, 7)}.${opening.slice(0, 4)} mit der Eröffnung; davor lässt sich nichts buchen.`;
+    return `Die Bücher beginnen am ${formatDate(opening)} mit der Eröffnung; davor lässt sich nichts buchen.`;
   }
   return null;
 }
@@ -114,10 +116,12 @@ export async function post(tx: Tx, books: Books, posting: Posting): Promise<stri
   // Konten nach dem Buchungsjahr (#2043, docs/adr/kontenrahmen-ausgaben.md): Die Module kontieren mit den Konten der
   // neuesten DATEV-Ausgabe, ins Journal kommen die, die im Buchungsjahr galten. Eine Gegenbuchung im Jahr ihrer
   // Ursprungsbuchung spiegelt deren Konten; sie übergibt dafür die Zeilen, wie sie im Journal stehen, nicht neu gerechnete.
+  // Buchungsjahr ist das Wirtschaftsjahr des DATEV-Stapels (docs/adr/kontenrahmen-ausgaben.md)
+  const einstellung = wirtschaftsjahrEinstellung(books);
   const kontiert = zeilenFuersJournal(books.kontenrahmen, {
-    jahr: Number(posting.date.slice(0, 4)),
+    jahr: wirtschaftsjahrZu(posting.date, einstellung).jahr,
     herkunft: posting.sourceType,
-    ursprungsjahr: ursprung ? Number(ursprung.date.slice(0, 4)) : null,
+    ursprungsjahr: ursprung ? wirtschaftsjahrZu(ursprung.date, einstellung).jahr : null,
     zeilen: posting.lines,
   });
   const lines = kontiert.filter((line) => line.debit !== 0 || line.credit !== 0 || (line.basis ?? 0) !== 0);
@@ -126,13 +130,8 @@ export async function post(tx: Tx, books: Books, posting: Posting): Promise<stri
   return entry!.id;
 }
 
-/** Zeitraum mit Beginn (einschließlich) und Ende (ausschließlich), beide JJJJ-MM-TT, innerhalb eines Jahres */
-export interface LedgerRange {
-  from: string;
-  to: string;
-}
-
-const yearStart = (date: string) => `${date.slice(0, 4)}-01-01`;
+/** Beginn des Wirtschaftsjahres, in dem ein Tag liegt */
+const yearStart = (einstellung: WirtschaftsjahrEinstellung, date: string) => wirtschaftsjahrZu(date, einstellung).von;
 
 /** Eröffnungsbuchungen (Saldenvorträge aus der Vorbuchhaltung) zählen zur Eröffnung, nicht zu den Bewegungen */
 const OPENING_SOURCE = "eroeffnung" as const;
@@ -145,7 +144,10 @@ const OPENING_SOURCE = "eroeffnung" as const;
  */
 async function openingBalances(start: string, q: Db | Tx = db): Promise<{ kontenrahmen: Kontenrahmen; balances: Map<string, Cents> }> {
   const company = await loadCompany(q);
-  if (gewinnermittlungImJahr(company, Number(start.slice(0, 4))) !== "bilanz") return { kontenrahmen: company.kontenrahmen, balances: new Map() };
+  const einstellung = wirtschaftsjahrEinstellung(company);
+  if (gewinnermittlungImJahr(company, wirtschaftsjahrZu(start, einstellung).jahr) !== "bilanz") {
+    return { kontenrahmen: company.kontenrahmen, balances: new Map() };
+  }
   const e = schema.journalEntries;
   const l = schema.journalLines;
   const rows = await q
@@ -156,7 +158,7 @@ async function openingBalances(start: string, q: Db | Tx = db): Promise<{ konten
       and(
         lt(e.date, start),
         eq(e.kontenrahmen, company.kontenrahmen),
-        company.bilanzAbJahr !== null ? gte(e.date, `${company.bilanzAbJahr}-01-01`) : undefined,
+        company.bilanzAbJahr !== null ? gte(e.date, wirtschaftsjahrRange(einstellung, company.bilanzAbJahr).from) : undefined,
       ),
     )
     .groupBy(l.account);
@@ -196,6 +198,7 @@ export async function saldenliste(range: LedgerRange, optionen: { aufgeloest?: b
 
 async function saldenlisteRoh({ from, to }: LedgerRange, q: Db | Tx): Promise<SaldenZeile[]> {
   await refreshOwnAccountNames(q);
+  const beginn = yearStart(wirtschaftsjahrEinstellung(await loadCompany(q)), from);
   const e = schema.journalEntries;
   const l = schema.journalLines;
   // Generalumkehr (#2582): Die gespeicherte Gegenbuchung tauscht die Seiten. In den Verkehrszahlen mindert sie die Ursprungsseite.
@@ -215,10 +218,10 @@ async function saldenlisteRoh({ from, to }: LedgerRange, q: Db | Tx): Promise<Sa
     })
     .from(l)
     .innerJoin(e, eq(l.entryId, e.id))
-    .where(and(gte(e.date, yearStart(from)), lt(e.date, to)))
+    .where(and(gte(e.date, beginn), lt(e.date, to)))
     .groupBy(e.kontenrahmen, l.account)
     .orderBy(asc(l.account));
-  const vortrag = await openingBalances(yearStart(from), q);
+  const vortrag = await openingBalances(beginn, q);
   // Konten, die nur einen Vortrag haben und im Jahr nicht bebucht sind, stehen trotzdem in der Liste
   const booked = new Set(rows.filter((r) => r.kontenrahmen === vortrag.kontenrahmen).map((r) => r.account));
   const ohneBewegung = { bewegung: false, eroeffnung: "0", soll: "0", haben: "0", eb: "0", sollJahr: "0", habenJahr: "0" };
@@ -250,21 +253,26 @@ async function saldenlisteRoh({ from, to }: LedgerRange, q: Db | Tx): Promise<Sa
 
 /**
  * Übernahmen im Jahr: Salden der Buchungen ohne Herkunft „Eröffnung“, die gegen 9000 Saldenvorträge buchen, etwa offene
- * Posten aus dem Umzug oder die Eröffnung einer übernommenen Anlage. Sie gehören zum Stand am 1. Januar wie die
- * Eröffnungsbuchung (docs/gmbh-abschluss.md, „Saldenvortrag und Eröffnung“).
+ * Posten aus dem Umzug oder die Eröffnung einer übernommenen Anlage. Sie gehören zum Stand am Beginn des Wirtschaftsjahres wie
+ * die Eröffnungsbuchung (docs/gmbh-abschluss.md, „Saldenvortrag und Eröffnung“).
  */
-export async function uebernahmen(year: number, kontenrahmen: Kontenrahmen): Promise<{ account: string; saldo: Cents }[]> {
+export async function uebernahmen(
+  einstellung: WirtschaftsjahrEinstellung,
+  year: number,
+  kontenrahmen: Kontenrahmen,
+): Promise<{ account: string; saldo: Cents }[]> {
   const e = schema.journalEntries;
   const l = schema.journalLines;
   const vortrag = ACCOUNTS[kontenrahmen].saldenvortrag;
+  const { from, to } = wirtschaftsjahrRange(einstellung, year);
   const rows = await db
     .select({ account: l.account, saldo: sql<string>`sum(${l.debit} - ${l.credit})` })
     .from(l)
     .innerJoin(e, eq(l.entryId, e.id))
     .where(
       and(
-        gte(e.date, `${year}-01-01`),
-        lt(e.date, `${year + 1}-01-01`),
+        gte(e.date, from),
+        lt(e.date, to),
         eq(e.kontenrahmen, kontenrahmen),
         ne(e.sourceType, OPENING_SOURCE),
         sql`exists (select 1 from ${l} v where v.entry_id = ${e.id} and v.account = ${vortrag})`,
@@ -291,13 +299,14 @@ export interface Kontenblatt {
 /** Alle Buchungen auf einem Konto im Zeitraum mit Gegenkonten und laufendem Saldo */
 export async function kontenblatt(account: string, { from, to }: LedgerRange): Promise<Kontenblatt> {
   await refreshOwnAccountNames();
+  const beginn = yearStart(wirtschaftsjahrEinstellung(await loadCompany()), from);
   const e = schema.journalEntries;
   const l = schema.journalLines;
   const [opening] = await db
     .select({ saldo: sql<string>`coalesce(sum(${l.debit} - ${l.credit}), 0)` })
     .from(l)
     .innerJoin(e, eq(l.entryId, e.id))
-    .where(and(eq(l.account, account), gte(e.date, yearStart(from)), sql`(${e.date} < ${from} or ${e.sourceType} = ${OPENING_SOURCE})`));
+    .where(and(eq(l.account, account), gte(e.date, beginn), sql`(${e.date} < ${from} or ${e.sourceType} = ${OPENING_SOURCE})`));
   const lines = await db
     .select({
       entryId: e.id,
@@ -324,7 +333,7 @@ export async function kontenblatt(account: string, { from, to }: LedgerRange): P
   // Die Herkunft führt auf dem Kontenblatt genauso auf Beleg, Rechnung oder Umsatz wie im Journal
   const herkunft = await herkunftVerweise(lines);
 
-  const vortrag = await openingBalances(yearStart(from));
+  const vortrag = await openingBalances(beginn);
   const eroeffnung = Number(opening?.saldo ?? 0) + (vortrag.balances.get(account) ?? 0);
   let saldo = eroeffnung;
   const zeilen = lines.map((x) => {
@@ -356,37 +365,16 @@ export async function kontenblatt(account: string, { from, to }: LedgerRange): P
   };
 }
 
-/** Zeitraum als Text: das ganze Jahr, ein Quartal (q1–q4) oder ein Monat (m1–m12) */
-export const ledgerPeriodSchema = z
-  .string()
-  .regex(/^(jahr|q[1-4]|m([1-9]|1[0-2]))$/)
-  .default("jahr");
-
 /**
- * Zeitraum von–bis, beide Tage eingeschlossen, innerhalb eines Jahres: das Kontenblatt für genau den Zeitraum einer Zeile
- * der BWA (#1380). Die Eröffnung des Kontenblatts zählt ab Jahresbeginn, deshalb nicht über den Jahreswechsel.
+ * Zeitraum von–bis, beide Tage eingeschlossen: das Kontenblatt für genau den Zeitraum einer Zeile der BWA (#1380). Die
+ * Eröffnung des Kontenblatts zählt ab Beginn des Wirtschaftsjahres, deshalb muss der Zeitraum in einem liegen
+ * (ledgerRangeVonBis).
  */
-export const ledgerVonBisSchema = z
-  .object({ von: z.iso.date(), bis: z.iso.date() })
-  .refine((r) => r.von <= r.bis, "Der Zeitraum endet vor seinem Beginn")
-  .refine((r) => r.von.slice(0, 4) === r.bis.slice(0, 4), "Von und bis liegen im selben Jahr");
+export const ledgerVonBisSchema = z.object({ von: z.iso.date(), bis: z.iso.date() }).refine((r) => r.von <= r.bis, "Der Zeitraum endet vor seinem Beginn");
 
-export function ledgerRangeVonBis({ von, bis }: { von: string; bis: string }): LedgerRange {
-  return { from: von, to: new Date(Date.parse(`${bis}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) };
-}
-
-/** Zeitraum aus Jahr und optional Monat oder Quartal */
-export function ledgerRange(year: number, period?: string): LedgerRange {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const month = /^m(\d{1,2})$/.exec(period ?? "");
-  const quarter = /^q([1-4])$/.exec(period ?? "");
-  if (month && Number(month[1]) >= 1 && Number(month[1]) <= 12) {
-    const m = Number(month[1]);
-    return { from: `${year}-${pad(m)}-01`, to: m === 12 ? `${year + 1}-01-01` : `${year}-${pad(m + 1)}-01` };
+export function ledgerRangeVonBis(einstellung: WirtschaftsjahrEinstellung, { von, bis }: { von: string; bis: string }): LedgerRange {
+  if (wirtschaftsjahrZu(von, einstellung).jahr !== wirtschaftsjahrZu(bis, einstellung).jahr) {
+    throw new LedgerError("Von und bis müssen im selben Wirtschaftsjahr liegen.");
   }
-  if (quarter) {
-    const q = Number(quarter[1]);
-    return { from: `${year}-${pad(q * 3 - 2)}-01`, to: q === 4 ? `${year + 1}-01-01` : `${year}-${pad(q * 3 + 1)}-01` };
-  }
-  return { from: `${year}-01-01`, to: `${year + 1}-01-01` };
+  return { from: von, to: addDays(bis, 1) };
 }

@@ -12,6 +12,7 @@ import { recordFileState } from "./dateistand.ts";
 import { sevdeskApiYears, sevdeskExportErgaenzung, sevdeskExportHinweise } from "./sevdesk-export-ergaenzung.ts";
 import { sevdeskExportNeedsFile } from "./sevdesk-export-abgleich.ts";
 import type { StagedSevdeskExport } from "./sevdesk-export.ts";
+import { jahrDesTages } from "../stammdaten/index.ts";
 
 /*
  * Der Lauf mit der Export-ZIP von sevDesk, in einer Transaktion. Alles nur anhängend:
@@ -39,6 +40,7 @@ export async function runSevdeskExportImport(
 ) {
   const save = progressSaver(tx, importId, progress);
   const result = progress.sevdeskExport!;
+  // Kein Buchungsjahr: Jahr aus dem Kopf der sevdesk-Exportdatei
   const year = result.years[0] ?? (Number(upload.export.stacks[0]?.stack.header.dateFrom?.slice(0, 4)) || null);
 
   // 1. Originale
@@ -62,12 +64,14 @@ export async function runSevdeskExportImport(
   const exp = upload.export;
   result.apiYears = await sevdeskApiYears(tx);
   const apiYears = new Set(result.apiYears);
+  // Kein Buchungsjahr: Jahr eines importierten sevdesk-Belegs
   result.inApiYears = exp.vouchers.filter((x) => apiYears.has(Number(x.date.slice(0, 4)))).length;
   if (!result.nurStapel) await ergaenzeApiDateien(tx, actor, importId, upload, progress, cancelled);
   for (const voucher of exp.vouchers) {
     if (cancelled()) throw new Error("Abgebrochen.");
     const archive = archiveVoucherOf(exp, voucher);
     // Über die API geholt (ohne Belegbilder): Belege kommen aus Schritt 2, hier nur ZIP und Stapel
+    // Kein Buchungsjahr: Jahr eines importierten sevdesk-Belegs
     if (result.nurStapel || apiYears.has(Number(voucher.date.slice(0, 4)))) {
       progress.skipped += 1;
       continue;
@@ -191,7 +195,7 @@ async function storeStack(
     .insert(schema.archiveFiles)
     .values({
       kind: "datev",
-      year: Number((stack.header.fiscalYearStart || from).slice(0, 4)),
+      year: await jahrDesTages(stack.header.fiscalYearStart || from, tx),
       filename: (name.split("/").pop() ?? name).slice(0, 200),
       sha256,
       mimeType: "text/csv",

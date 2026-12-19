@@ -237,6 +237,7 @@ function groupDirection(group: WisoCsvRow[], skr: Kontenrahmen): "einnahme" | "a
 
 function buildGroupVoucher(key: string, group: WisoCsvRow[], skr: Kontenrahmen): WisoVoucher {
   const first = group[0]!;
+  // Kein Buchungsjahr: Jahr des Zahlungsdatums aus dem WISO-Import
   const year = Number(first.zahlungsdatum.slice(0, 4));
   const neutral = group.every((r) => classifyRow(r, skr).neutral);
   const direction = groupDirection(group, skr);
@@ -326,6 +327,7 @@ export function previewWisoExport(bytes: Uint8Array, skr: Kontenrahmen): WisoPre
   for (const row of rows) {
     debitTotal += row.soll;
     creditTotal += row.haben;
+    // Kein Buchungsjahr: Jahr des Zahlungsdatums aus dem WISO-Import
     const year = row.zahlungsdatum.slice(0, 4);
     const key = row.buchungsnummer ? `${year}/${row.buchungsnummer}` : `${year}/row-${row.rowNumber}`;
     const existing = groups.get(key);

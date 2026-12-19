@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { zipSync } from "fflate";
 import { testClient } from "../src/server/test-db-client.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
-import { bestaetigen, durchlaufSeite, einrichten } from "./einrichtung.ts";
+import { bestaetigen, durchlaufSeite, einrichten, umzugSchritt } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
 
 /**
@@ -48,16 +48,19 @@ test("FastBill: wartende Belege von Ausgaben und Einnahmen per Skript nachreiche
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await einrichten(page);
   await abrufNachstellen();
-  await gehe(page, "/archiv");
+  await gehe(page, "/einstellungen?bereich=import");
 
   await expect(page.getByRole("combobox", { name: "Bisherige Buchhaltung" })).toContainText("FastBill");
+  await page.getByRole("button", { name: "Import starten" }).click();
   await expect(page.getByText("Verbunden mit inhaber@example.de")).toBeVisible();
   await expect(page.getByText(/Tarif Pro, 500 Anfragen pro Stunde/)).toBeVisible();
   // Solange Ausgaben oder Einnahmen auf ihren Beleg warten, ist das Jahr nicht vollständig
+  await umzugSchritt(page, "Abgleich je Jahr");
   const jahr = page.getByRole("region", { name: "Geschäftsjahr 2024" });
   await expect(jahr).toContainText("Kein Beleg aus FastBill wartet auf seine Datei");
   await expect(jahr).toContainText("2 Belege aus FastBill warten");
 
+  await umzugSchritt(page, "Kontakte, Rechnungen und Belege abrufen");
   const kasten = page.getByRole("region", { name: "Belege, die FastBill nur im Browser herausgibt" });
   await expect(kasten.locator(".progress-facts")).toContainText("warten auf Beleg2");
   // Die Liste steht offen (#355) und nennt, ob ein Eintrag Ausgabe oder Einnahme ist
@@ -93,6 +96,7 @@ test("FastBill: wartende Belege von Ausgaben und Einnahmen per Skript nachreiche
 
   // Buchungsstapel per Skript (#2027): Für 2024 hat Haben Daten aus FastBill, aber noch keinen Stapel
   // Eingeklappt, die fehlenden Jahre in der Überschrift
+  await umzugSchritt(page, "Exporte ablegen");
   const datev = page.getByRole("region", { name: "Buchungsstapel per Skript holen" });
   await expect(datev).toContainText("fehlen: 2024");
   await expect(datev.getByRole("button", { name: "Skript kopieren" })).toBeHidden();
@@ -136,6 +140,7 @@ test("FastBill: wartende Belege von Ausgaben und Einnahmen per Skript nachreiche
   await expect(datev).toHaveCount(0);
 
   // Artikel kommen über den CSV-Import; „Aus FastBill holen“ ruft FastBill auf und bleibt deshalb ungeklickt
+  await umzugSchritt(page, "Kontakte, Rechnungen und Belege abrufen");
   await page.getByRole("region", { name: "Artikel", exact: true }).getByRole("link", { name: "Artikel aus FastBill übernehmen" }).click();
   await expect(page).toHaveURL(/\/csv-import\?art=artikel&quelle=fastbill$/);
   await expect(page.getByRole("button", { name: "Aus FastBill holen" })).toBeVisible();

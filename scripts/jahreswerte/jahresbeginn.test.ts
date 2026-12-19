@@ -16,7 +16,7 @@ describe("Werte des nächsten Jahres im Dezember", () => {
     expect(e.warnungen).toEqual([]);
     expect(e.befunde.map((b) => [b.schluessel, b.titel])).toEqual([
       ["pap-2027-fehlt", "Lohnsteuer-PAP 2027 fehlt in Haben"],
-      ["sv-2027-fehlt", "Sozialversicherungswerte 2027 fehlen in Haben"],
+      ["sv-2027-fehlt", "Minijob-Werte 2027 fehlen in Haben"],
       ["ausland-2027-fehlt", "Auslandspauschalen 2027 fehlen in Haben"],
     ]);
     expect(e.befunde[0]?.text).toContain("Ab dem 1. Januar 2027 rechnet Haben ohne ihn keine Lohnsteuer");

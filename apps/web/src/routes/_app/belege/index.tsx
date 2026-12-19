@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { Link, createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { z } from "zod/mini";
@@ -56,7 +57,7 @@ export const Route = createFileRoute("/_app/belege/")({
     // die neue Liste, statt ihn bis dahin zu zeigen
     staleReloadMode: "blocking",
   },
-  head: () => ({ meta: [{ title: "Belege · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Belege") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: DocumentsPage,
 });
 
@@ -187,7 +188,13 @@ function DocumentsPage() {
             zeitraum={{ von, bis }}
             onChange={(z) => void navigate({ search: (prev) => ({ ...prev, von: z.von, bis: z.bis }), resetScroll: false })}
           />
-          <BelegFilterChips openCount={anzahl.offen} keinBelegCount={anzahl.keinBeleg} filter={status} />
+          <BelegFilterChips
+            openCount={anzahl.offen}
+            keinBelegCount={anzahl.keinBeleg}
+            inVorlageCount={anzahl.inVorlage}
+            abgelegtCount={anzahl.abgelegt}
+            filter={status}
+          />
         </FilterLeiste>
       )}
       {markieren && <AuslesungLeiste queue={queue} a={auslesung} />}

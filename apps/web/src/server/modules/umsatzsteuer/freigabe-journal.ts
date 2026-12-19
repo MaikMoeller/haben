@@ -4,6 +4,8 @@ import { schema, type Tx } from "../../db/index.ts";
 import { today } from "../../today.ts";
 import { post } from "../buchhaltung/index.ts";
 import { ZWISCHENKONTEN } from "./vorsteuer-anteile.ts";
+import { kalenderjahr } from "@haben/core";
+import { jahrDesTages } from "../stammdaten/index.ts";
 
 /*
  * Freigaben im Journal (sourceType „freigabe“): die Umbuchung geparkter Steuer zur Ausführung, für die Vorsteuer aus einem
@@ -17,6 +19,7 @@ export type Books = Parameters<typeof post>[1];
 /** Freigaben eines Tages, an dem sich nicht buchen lässt, überspringt der Aufrufer; ihr Teil geht auf den nächsten */
 export type Gesperrt = (tag: string) => Promise<boolean>;
 
+// Kalenderjahr: Umsatzsteuer
 /**
  * Liegt der Tag in einem späteren Jahr als heute (#2201)? Dann bucht Haben die Freigabe noch nicht, sondern der stündliche
  * Lauf an ihrem Tag (freigabe-faellig.ts): Eine Buchung im neuen Jahr sperrte sonst schon vor dem Jahreswechsel
@@ -25,7 +28,7 @@ export type Gesperrt = (tag: string) => Promise<boolean>;
  * Ausführung: Eine Freigabe am Tag eines Ereignisses (Zahlung, Aufhebung, Rechnungsdatum nach Vorkasse) steht im selben
  * Jahr wie das Ereignis selbst und wird gebucht.
  */
-export const spaeteresJahr = (tag: string): boolean => tag.slice(0, 4) > today().slice(0, 4);
+export const spaeteresJahr = (tag: string): boolean => kalenderjahr(tag) > kalenderjahr(today());
 
 /** Freigaben des Belegs, die noch stehen: nicht storniert und ohne Gegenbuchung */
 export async function offeneFreigaben(tx: Tx, documentId: string) {
@@ -68,6 +71,8 @@ export async function freigabeUmkehren(
       credit: schema.journalLines.credit,
       taxCode: schema.journalLines.taxCode,
       basis: schema.journalLines.basis,
+      kost1: schema.journalLines.kost1,
+      euerGruppierung: schema.journalLines.euerGruppierung,
     })
     .from(schema.journalLines)
     .where(eq(schema.journalLines.entryId, freigabe.id));
@@ -83,6 +88,9 @@ export async function freigabeUmkehren(
       credit: l.debit,
       taxCode: l.taxCode as TaxCode | null,
       basis: l.basis == null || ZWISCHENKONTEN.includes(l.account) ? l.basis : -l.basis,
+      // Die Gegenbuchung trägt dieselben KOST1 und Gruppen (#484), sonst blieben sie auf dem Zwischenkonto stehen
+      kost1: l.kost1,
+      euerGruppierung: l.euerGruppierung,
     })),
   });
 }
@@ -95,6 +103,6 @@ export async function jahrGeschlossen(tx: Tx, tag: string): Promise<boolean> {
   const [geschlossen] = await tx
     .select({ year: schema.yearClosings.year })
     .from(schema.yearClosings)
-    .where(eq(schema.yearClosings.year, Number(tag.slice(0, 4))));
+    .where(eq(schema.yearClosings.year, await jahrDesTages(tag, tx)));
   return geschlossen !== undefined;
 }

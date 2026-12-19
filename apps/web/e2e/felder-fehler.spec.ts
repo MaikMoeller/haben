@@ -80,7 +80,7 @@ test("ausgelesener Wert mit Fehler: durchgezogen in --danger-ink statt gestriche
     `<table class="summen-tabelle"><tbody><tr><td><input class="zeilen-feld num summen-feld ausgelesen" aria-label="Gesamt laut Beleg" data-ziel></td></tr></tbody></table>`,
   );
   const stil = () => feld.evaluate((el) => ({ farbe: getComputedStyle(el).borderTopColor, art: getComputedStyle(el).borderTopStyle }));
-  expect(await stil()).toEqual({ farbe: await tokenFarbe(feld, "--ausgelesen-line"), art: "dashed" });
+  expect(await stil()).toEqual({ farbe: await tokenFarbe(feld, "--extracted-line"), art: "dashed" });
   await feld.evaluate((el) => el.setAttribute("aria-invalid", "true"));
   expect(await stil()).toEqual({ farbe: await tokenFarbe(feld, "--danger-ink"), art: "solid" });
   // Gesperrt, etwa während „Neu auslesen“ nach einem Rest beim Buchen: wie gesperrt ohne Fehler, getönt und gestrichelt

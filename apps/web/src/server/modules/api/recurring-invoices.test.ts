@@ -108,6 +108,34 @@ describe.skipIf(!testDatabaseUrl)("REST-API für wiederkehrende Vorlagen (#1899,
     }
   });
 
+  it("erhält interne Kostenstellen bei REST-Änderungen und weist das Ersetzen von Positionen ab", async () => {
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    const kost1Id = await createCostCenter(actor, { dimension: "kost1", code: "WARTUNG", name: "Wartung" });
+    const base = newTemplate();
+    const [line] = base.lines;
+    const id = await create({ lines: [{ ...line, kost1Id }] });
+    const original = (await rechnungen.getRecurring(id))!.recurring;
+    expect(original.lines[0]).not.toHaveProperty("kost1Id");
+    await rechnungen.updateRecurring(actor, id, { ...original, lines: [{ ...line!, taxRate: 1900, kost1Id }] });
+    const get = await call(readToken, "GET", path(id));
+    expect(get.status).toBe(200);
+    const dto = await get.json();
+    expect(dto.lines[0]).not.toHaveProperty("kost1Id");
+    expect((await call(editToken, "PATCH", path(id), { name: "Wartung Nord" })).status).toBe(200);
+    const patch = await call(editToken, "PATCH", path(id), { lines: dto.lines });
+    expect(patch.status).toBe(422);
+    expect(await patch.json()).toMatchObject({ error: { code: "unprocessable", message: expect.stringContaining("Kostenstellen") } });
+    expect((await rechnungen.getRecurring(id))?.recurring.lines[0]).toMatchObject({ kost1Id });
+
+    const { schemas } = api.openApiDocument().components;
+    for (const name of ["RecurringInvoiceCreate", "RecurringInvoicePatch", "RecurringInvoice"]) {
+      const { lines } = schemas[name]!.properties as Record<string, { items: { properties: Record<string, unknown> } }>;
+      expect(lines!.items.properties).toHaveProperty("description");
+      expect(lines!.items.properties).not.toHaveProperty("kost1Id");
+      expect(lines!.items.properties).not.toHaveProperty("kost2Id");
+    }
+  });
+
   it("ändert nur genannte Felder und erhält die in Haben gewählten Einstellungen", async () => {
     const id = await create();
     await sql`update recurring_invoices set mode = 'festschreiben', send_by_mail = true, last_error = 'Letzter Lauf fehlgeschlagen' where id = ${id}`;

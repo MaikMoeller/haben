@@ -24,12 +24,13 @@ export interface Todo {
     | "/finanzamt"
     | "/kontakte/$id"
     | "/auswertungen/liquiditaet"
-    | "/fristen";
+    | "/fristen"
+    | "/belege";
   /** Bereich der Einstellungen, wenn to „/einstellungen“ ist */
   bereich?: SettingsArea;
   /** Der Kontakt, wenn to „/kontakte/$id“ ist */
   kontakt?: string;
-  /** Pfad einer Seite, den der Server liefert (Link einer Frist); geht vor `to` */
+  /** Pfad einer Seite, den der Server liefert (Link einer Frist, gefilterte Belegliste); geht vor `to` */
   href?: string;
   /** Datum (JJJJ-MM-TT), bis zu dem es zu erledigen ist: Eine Frist in den nächsten zwei Wochen oder schon vorbei geht vor, die frühere zuerst */
   frist?: string;
@@ -78,6 +79,22 @@ export function fristAufgaben(fristen: { id: string; titel: string; datum: strin
       title: `${fristen.length} ${weitere ? "weitere " : ""}Fristen überfällig`,
       detail: `Die älteste seit ${formatLongDate(aelteste.datum)}: ${aelteste.titel}`,
       action: "Ansehen",
+    },
+  ];
+}
+
+/** Offene Belege (#3401): „N Belege zu prüfen“ führt zur Belegliste unter „Zu prüfen“ */
+export function belegeAufgaben(offen: number): Todo[] {
+  if (offen <= 0) return [];
+  return [
+    {
+      id: "belege-offen",
+      title: `${offen} ${offen === 1 ? "Beleg" : "Belege"} zu prüfen`,
+      detail: "Noch nicht gebucht",
+      action: "Öffnen",
+      tone: "neutral",
+      to: "/belege",
+      href: "/belege?status=pruefen",
     },
   ];
 }

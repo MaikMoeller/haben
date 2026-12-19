@@ -1,4 +1,4 @@
-import { bwaZeitraum, MONTHS, type Zeitraum } from "@haben/core";
+import { bwaZeitraum, MONTHS, WIRTSCHAFTSJAHR_KALENDERJAHR, type Zeitraum, kalenderjahr } from "@haben/core";
 import { z } from "zod";
 import { formatDate } from "./format.ts";
 
@@ -17,9 +17,10 @@ export const isoDatum = z.iso.date();
 export const zeitraumFelder = { von: isoDatum.optional(), bis: isoDatum.optional() };
 
 /** Jahr, Quartal (1–4) oder Monat (1–12) eines Jahres als Zeitraum */
-export const jahrZeitraum = (jahr: number) => bwaZeitraum("jahr", jahr);
-export const quartalZeitraum = (jahr: number, quartal: number) => bwaZeitraum("quartal", jahr, quartal);
-export const monatZeitraum = (jahr: number, monat: number) => bwaZeitraum("monat", jahr, monat);
+// Kalenderjahr: Filter über Belegen und Bankumsätzen, Quartale und Monate wie die Voranmeldung, kein Buchungsjahr (#2880)
+export const jahrZeitraum = (jahr: number) => bwaZeitraum("jahr", jahr, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR);
+export const quartalZeitraum = (jahr: number, quartal: number) => bwaZeitraum("quartal", jahr, quartal, WIRTSCHAFTSJAHR_KALENDERJAHR);
+export const monatZeitraum = (jahr: number, monat: number) => bwaZeitraum("monat", jahr, monat, WIRTSCHAFTSJAHR_KALENDERJAHR);
 
 /** Ob der Zeitraum genau dieser ist, etwa für die Markierung im Raster */
 export const istZeitraum = (zeitraum: ListenZeitraum, kandidat: Zeitraum) => zeitraum.von === kandidat.von && zeitraum.bis === kandidat.bis;
@@ -30,7 +31,8 @@ export function zeitraumText(zeitraum: ListenZeitraum): string | null {
   if (!von && !bis) return null;
   if (!von) return `bis ${formatDate(bis!)}`;
   if (!bis) return `ab ${formatDate(von)}`;
-  const jahr = Number(von.slice(0, 4));
+  // Kalenderjahr: Anzeige des Kalenderjahrs eines Datums
+  const jahr = kalenderjahr(von);
   if (istZeitraum(zeitraum, jahrZeitraum(jahr))) return String(jahr);
   for (let q = 1; q <= 4; q++) if (istZeitraum(zeitraum, quartalZeitraum(jahr, q))) return `${q}. Quartal ${jahr}`;
   const monat = Number(von.slice(5, 7));

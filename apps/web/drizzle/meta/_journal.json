@@ -3550,6 +3550,230 @@
       "when": 1797418789195,
       "tag": "0506_regelbesteuerung_stornopaare",
       "breakpoints": true
+    },
+    {
+      "idx": 507,
+      "version": "7",
+      "when": 1797421025772,
+      "tag": "0507_lohn_stufe_c_bestand",
+      "breakpoints": true
+    },
+    {
+      "idx": 508,
+      "version": "7",
+      "when": 1797421991317,
+      "tag": "0508_mahnung_anrede_in_einleitung",
+      "breakpoints": true
+    },
+    {
+      "idx": 509,
+      "version": "7",
+      "when": 1797427141976,
+      "tag": "0509_betriebe",
+      "breakpoints": true
+    },
+    {
+      "idx": 510,
+      "version": "7",
+      "when": 1797427147316,
+      "tag": "0510_betriebe_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 511,
+      "version": "7",
+      "when": 1797437777111,
+      "tag": "0511_eigene_seiten",
+      "breakpoints": true
+    },
+    {
+      "idx": 512,
+      "version": "7",
+      "when": 1797440796741,
+      "tag": "0512_dauerbeleg_vertragsbeginn",
+      "breakpoints": true
+    },
+    {
+      "idx": 513,
+      "version": "7",
+      "when": 1797485414918,
+      "tag": "0513_ansprechpartner_anrede",
+      "breakpoints": true
+    },
+    {
+      "idx": 514,
+      "version": "7",
+      "when": 1797497111105,
+      "tag": "0514_abruf_laeufe",
+      "breakpoints": true
+    },
+    {
+      "idx": 515,
+      "version": "7",
+      "when": 1797497122580,
+      "tag": "0515_abruf_laeufe_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 516,
+      "version": "7",
+      "when": 1797498728738,
+      "tag": "0516_bank_konto_stilllegen",
+      "breakpoints": true
+    },
+    {
+      "idx": 517,
+      "version": "7",
+      "when": 1797498732861,
+      "tag": "0517_bank_konto_stilllegen_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 518,
+      "version": "7",
+      "when": 1797499815151,
+      "tag": "0518_manuelles_umsatzsteuer_sondergebiet",
+      "breakpoints": true
+    },
+    {
+      "idx": 519,
+      "version": "7",
+      "when": 1797500818608,
+      "tag": "0519_beleg_abgelegt",
+      "breakpoints": true
+    },
+    {
+      "idx": 520,
+      "version": "7",
+      "when": 1797501846980,
+      "tag": "0520_korrektur_vor_start",
+      "breakpoints": true
+    },
+    {
+      "idx": 521,
+      "version": "7",
+      "when": 1797502720958,
+      "tag": "0521_moco_vorlagen",
+      "breakpoints": true
+    },
+    {
+      "idx": 522,
+      "version": "7",
+      "when": 1797502726224,
+      "tag": "0522_moco_vorlagen_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 523,
+      "version": "7",
+      "when": 1797503788770,
+      "tag": "0523_ki_zugaenge",
+      "breakpoints": true
+    },
+    {
+      "idx": 524,
+      "version": "7",
+      "when": 1797504651502,
+      "tag": "0524_bank_kostenstellen_vorgabe",
+      "breakpoints": true
+    },
+    {
+      "idx": 525,
+      "version": "7",
+      "when": 1797505553903,
+      "tag": "0525_archiv_angebot_entscheidung",
+      "breakpoints": true
+    },
+    {
+      "idx": 526,
+      "version": "7",
+      "when": 1797505857114,
+      "tag": "0526_archiv_angebot_entscheidung_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 527,
+      "version": "7",
+      "when": 1797507030763,
+      "tag": "0527_papierkram_api",
+      "breakpoints": true
+    },
+    {
+      "idx": 528,
+      "version": "7",
+      "when": 1797507048993,
+      "tag": "0528_papierkram_api_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 529,
+      "version": "7",
+      "when": 1797509220929,
+      "tag": "0529_invoice_post_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 530,
+      "version": "7",
+      "when": 1797509223596,
+      "tag": "0530_invoice_post_attachments_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 531,
+      "version": "7",
+      "when": 1797510283511,
+      "tag": "0531_rechnungsposition_kostenstelle",
+      "breakpoints": true
+    },
+    {
+      "idx": 532,
+      "version": "7",
+      "when": 1797511356191,
+      "tag": "0532_belegsuche_suchform",
+      "breakpoints": true
+    },
+    {
+      "idx": 533,
+      "version": "7",
+      "when": 1797580631577,
+      "tag": "0533_textebene_fremdrechnung",
+      "breakpoints": true
+    },
+    {
+      "idx": 534,
+      "version": "7",
+      "when": 1797583006216,
+      "tag": "0534_liquiditaet_zahlungsverhalten",
+      "breakpoints": true
+    },
+    {
+      "idx": 535,
+      "version": "7",
+      "when": 1797585979653,
+      "tag": "0535_ust_nullsatz_kz87",
+      "breakpoints": true
+    },
+    {
+      "idx": 536,
+      "version": "7",
+      "when": 1797592283814,
+      "tag": "0536_webhooks",
+      "breakpoints": true
+    },
+    {
+      "idx": 537,
+      "version": "7",
+      "when": 1797592290408,
+      "tag": "0537_webhooks_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 538,
+      "version": "7",
+      "when": 1797628525719,
+      "tag": "0538_suche_suchform",
+      "breakpoints": true
     }
   ]
 }

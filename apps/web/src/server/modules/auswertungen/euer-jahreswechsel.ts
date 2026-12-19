@@ -1,4 +1,4 @@
-import { dauerfristActive, formatEuro, periodLabel, ustVorauszahlungImVorjahr, type Cents, type VatPeriod } from "@haben/core";
+import { dauerfristActive, formatEuro, periodLabel, ustVorauszahlungImVorjahr, type Cents, type VatPeriod, kalenderjahrZeitraum } from "@haben/core";
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { loadDauerfrist } from "../umsatzsteuer/index.ts";
@@ -106,7 +106,7 @@ export async function vorauszahlungenImJanuar(jahr: number, q: Db | Tx): Promise
     .from(a)
     .innerJoin(t, eq(t.id, a.transactionId))
     .innerJoin(v, eq(v.id, a.vatReturnId))
-    .where(and(eq(a.kind, "ustVorauszahlung"), gte(t.bookingDate, `${jahr}-01-01`), lte(t.bookingDate, `${jahr}-01-10`)));
+    .where(and(eq(a.kind, "ustVorauszahlung"), gte(t.bookingDate, kalenderjahrZeitraum(jahr).von), lte(t.bookingDate, `${jahr}-01-10`)));
   if (rows.length === 0) return [];
   const dauerfrist = await loadDauerfrist(q);
   const entscheide = await entscheidung(jahr, q);
@@ -151,16 +151,17 @@ export async function zehnTageKennzeichen(year: number, q: Db | Tx = db): Promis
 }
 
 /** Die Buchungen dazu; die hereingenommenen mit Datum 31.12. des Jahres, ihr Tag im Journal bleibt in `buchungsdatum` */
-export async function verschobeneBuchungen(year: number, q: Db | Tx): Promise<{ herein: Buchung[]; hinaus: Buchung[] }> {
+export async function verschobeneBuchungen(year: number, q: Db | Tx, mitKostenstellen = false): Promise<{ herein: Buchung[]; hinaus: Buchung[] }> {
   const { herein, hinaus } = await euerVerschiebung(year, q);
   const e = schema.journalEntries;
-  const laden = async (ids: Set<string>) => (ids.size === 0 ? [] : buchungen(q, and(eq(e.sourceType, "allocation"), inArray(e.sourceId, [...ids]))));
-  return { herein: (await laden(herein)).map((b) => ({ ...b, date: `${year}-12-31`, buchungsdatum: b.date })), hinaus: await laden(hinaus) };
+  const laden = async (ids: Set<string>) =>
+    ids.size === 0 ? [] : buchungen(q, and(eq(e.sourceType, "allocation"), inArray(e.sourceId, [...ids])), mitKostenstellen);
+  return { herein: (await laden(herein)).map((b) => ({ ...b, date: kalenderjahrZeitraum(year).bis, buchungsdatum: b.date })), hinaus: await laden(hinaus) };
 }
 
 /** Buchungen des Jahres nach Datum (`jahr`), wie sie in der EÜR zählen: ohne die hinaus, mit den herein verschobenen */
-export async function imEuerJahr(year: number, jahr: Buchung[], q: Db | Tx): Promise<Buchung[]> {
-  const { herein, hinaus } = await verschobeneBuchungen(year, q);
+export async function imEuerJahr(year: number, jahr: Buchung[], q: Db | Tx, mitKostenstellen = false): Promise<Buchung[]> {
+  const { herein, hinaus } = await verschobeneBuchungen(year, q, mitKostenstellen);
   const raus = new Set(hinaus.map((b) => b.id));
   return [...jahr.filter((b) => !raus.has(b.id)), ...herein];
 }

@@ -20,9 +20,9 @@ Für ein Einzelunternehmen mit EÜR bietet sich der [Wechsel zum 1. Januar](umzu
 | Artikel | Aus der Liste eine CSV erstellen und [im Artikelimport prüfen](csv-import.md#artikel) |
 | Anlagen | WISO-Anlagenverzeichnis auslesen, CSV-Entwurf ergänzen und im [Anlagenimport](csv-import.md#anlagen) prüfen |
 | Originalexporte und PDF-Listen | Unverändert aufbewahren; optional als Originaldateien im Archiv ablegen |
-| Buchungs-CSV (WISO EÜR & Kasse und WISO Steuer, Modul EÜR) | Unter **Archiv › Umzug › WISO** prüfen und unveränderlich als durchsuchbare Archivbelege samt Original-CSV übernehmen; Journalbuchungen entstehen daraus nicht |
-| GoBD-Buchungsliste und SuSa | Unter **Archiv › Umzug › WISO** die beiden CSV-Dateien aus demselben Export abgleichen. Haben zeigt Abweichungen je Konto. |
-| Offene Rechnungen und Eingangsbelege | Kein automatischer WISO-Umzug; vor dem Start einzeln klären |
+| Buchungs-CSV (WISO EÜR & Kasse und WISO Steuer, Modul EÜR) | Unter **Einstellungen › Import › WISO** prüfen und unveränderlich als durchsuchbare Archivbelege samt Original-CSV übernehmen; Journalbuchungen entstehen daraus nicht |
+| GoBD-Buchungsliste und SuSa | Unter **Einstellungen › Import › WISO** die beiden CSV-Dateien aus demselben Export abgleichen. Haben zeigt Abweichungen je Konto. |
+| Offene Rechnungen und Eingangsbelege | Kein automatischer WISO-Umzug; vor dem Start einzeln klären. Ein Storno oder eine Korrektur nach dem Start zu einer Rechnung davor übernimmst du als [E-Rechnung](rechnungen.md#storno-oder-korrektur-zu-einer-rechnung-vor-dem-start) |
 
 Den CSV-Export der Buchungen (`Daten Export › Buchungen als CSV-Datei`) aus WISO EÜR & Kasse oder WISO Steuer (Modul EÜR) prüft zuerst ein Testlauf; er zeigt die Summen der Spalten **Soll** und **Haben** und die fehlerhaften Datensätze. Solange er Fehler meldet, ist keine Übernahme möglich: Korrigiere den Export und starte ihn erneut. Der **GoBD-Abgleich** vergleicht je Konto Anfangssalden, Buchungssummen und Endsalden aus Buchungsliste und SuSa. Die Buchungs-CSV enthält kein Rechnungsdatum; das Archivdatum ist das Zahlungsdatum.
 
@@ -35,7 +35,7 @@ Den CSV-Export der Buchungen (`Daten Export › Buchungen als CSV-Datei`) aus WI
 
 Bewahre diese Originale unverändert mit eindeutiger Jahreszuordnung und einer getrennten Sicherung auf. Erstelle die CSV für Haben in einer Arbeitskopie; überschreibe weder Exportdateien noch Belege.
 
-Optional legst du die übrigen WISO-Dateien zusätzlich unter **Archiv › Originaldateien › Datei ablegen** mit Art **Sonstiges** und dem zugehörigen Geschäftsjahr ab. Die Buchungs-CSV übernimmst du stattdessen unter **Archiv › Umzug › WISO**, damit sowohl die Originaldatei als auch die einzelnen Buchungen durchsuchbar im Archiv landen. Wähle für keine der Dateien **DATEV-Buchungsstapel**: Die WISO-Rohdateien sind kein DATEV-Stapel.
+Optional legst du die übrigen WISO-Dateien zusätzlich unter **Archiv › Originaldateien › Datei ablegen** mit Art **Sonstiges** und dem zugehörigen Geschäftsjahr ab. Die Buchungs-CSV übernimmst du stattdessen unter **Einstellungen › Import › WISO**, damit sowohl die Originaldatei als auch die einzelnen Buchungen durchsuchbar im Archiv landen. Wähle für keine der Dateien **DATEV-Buchungsstapel**: Die WISO-Rohdateien sind kein DATEV-Stapel.
 
 Für einen Umstieg unter dem Jahr reichen diese Listen nicht: Sie zeigen den Restbuchwert zum 31.12. Verwende für einen anderen Stichtag keinen Jahresendwert.
 
@@ -47,11 +47,11 @@ Richte Haben ein wie unter [Voraussetzungen](umzug.md#voraussetzungen), dazu den
 
 Bereite für Kontakte, Anlagen und gegebenenfalls Artikel je eine eigene CSV mit Spaltennamen in der ersten Zeile vor. Überträgst du Listenwerte von Hand, lasse Seitenköpfe, Fußzeilen und Summenzeilen weg. Bei umbrochenen Namen und Bezeichnungen kontrollierst du den vollständigen Eintrag am Original.
 
-Öffne **CSV importieren** unter **Kontakte**, **Anlagen** oder **Artikel**. Prüfe die erkannten Spaltenzuordnungen sowie Fehler und Dubletten vor **Übernehmen**. Die genauen Dateiformate und Feldregeln stehen im [CSV-Import](csv-import.md#so-gehst-du-vor).
+Wähle unter **Einstellungen › Import** bei **Was importieren?** Kontakte, Anlagen oder Artikel und klicke **CSV importieren**. Prüfe die erkannten Spaltenzuordnungen sowie Fehler und Dubletten vor **Übernehmen**. Die genauen Dateiformate und Feldregeln stehen im [CSV-Import](csv-import.md#so-gehst-du-vor).
 
 ### Kontakte
 
-Unter **Archiv › Umzug › WISO** kannst du die Liste **Kunden / Interessenten** als PDF mit Textebene prüfen (höchstens 20 MB und 100 Seiten). Haben liest Nummer, Name und erste Anschrift lokal auf dem Server aus und speichert dabei keine Kontakte. Ein unbekanntes Layout oder eine nicht eindeutig lesbare Anschrift lehnt Haben ab; dann erstellst du die CSV von Hand.
+Unter **Einstellungen › Import › WISO** kannst du die Liste **Kunden / Interessenten** als PDF mit Textebene prüfen (höchstens 20 MB und 100 Seiten). Haben liest Nummer, Name und erste Anschrift lokal auf dem Server aus und speichert dabei keine Kontakte. Ein unbekanntes Layout oder eine nicht eindeutig lesbare Anschrift lehnt Haben ab; dann erstellst du die CSV von Hand.
 
 Vergleiche Namen und Anschriften im CSV-Entwurf mit dem PDF. In der Spalte **Rolle** steht **Bitte prüfen**, weil die WISO-Liste Kunden und Interessenten nicht je Zeile unterscheidet: Trage die Rolle ein und entferne die Zeilen, die du nicht übernimmst. Bei fünfstelliger PLZ schlägt Haben `DE` als **Land** vor, sonst steht dort **Bitte prüfen**, und die Vorschau zeigt **Land prüfen**.
 
@@ -64,7 +64,7 @@ Umsatz, Saldo, Kreditlimit und Zahlungsdauer aus der Kontaktliste sind keine ein
 
 ### Anlagen
 
-Unter **Archiv › Umzug › WISO** kannst du ein WISO-Anlagenverzeichnis als PDF mit Textebene prüfen (höchstens 20 MB und 100 Seiten). Haben liest die Liste auf dem eigenen Server aus und zeigt die gefundenen Anlagen sowie Hinweise zu abweichenden Summen und Änderungen. Wenn sich das PDF nicht lesen lässt, bereite die CSV von Hand vor. Die Vorschau speichert keine Anlage.
+Unter **Einstellungen › Import › WISO** kannst du ein WISO-Anlagenverzeichnis als PDF mit Textebene prüfen (höchstens 20 MB und 100 Seiten). Haben liest die Liste auf dem eigenen Server aus und zeigt die gefundenen Anlagen sowie Hinweise zu abweichenden Summen und Änderungen. Wenn sich das PDF nicht lesen lässt, bereite die CSV von Hand vor. Die Vorschau speichert keine Anlage.
 
 Lade den **CSV-Entwurf** herunter und ergänze die Felder nach der folgenden Tabelle. Entferne aus dem Entwurf die Anlagen, die du nicht übernehmen willst. **Zum Anlagenimport** öffnet den Import mit dem 01.01. nach dem PDF-Abschlussjahr. Wähle dort die bearbeitete CSV-Datei und starte die **Vorschau**.
 
@@ -98,7 +98,7 @@ Vergleiche nach der Übernahme Anzahl, Anschaffungskosten und Restbuchwerte mit 
 
 Erstelle zum 31.12. eine Liste der noch offenen Ausgangsrechnungen und Eingangsbelege mit Originalnummer, Datum, Kontakt, Steuerangaben, Gesamtbetrag, bisherigen Zahlungen und offenem Rest. Beziehe auch Dezemberrechnungen ein, die erst im Januar bezahlt werden. Halte Teilzahlungen mit ihrem tatsächlichen Datum fest.
 
-Die WISO-Kontaktliste und die Buchungsdateien liefern derzeit keinen importierbaren offenen Posten. Die Übernahme unter **Archiv › Umzug › Offene Posten übernehmen** setzt bereits eingelesene Belegdatensätze voraus.
+Die WISO-Kontaktliste und die Buchungsdateien liefern derzeit keinen importierbaren offenen Posten. Die Übernahme unter **Einstellungen › Import › Offene Posten übernehmen** setzt bereits eingelesene Belegdatensätze voraus.
 
 Kläre vor der ersten Zahlung mit der Steuerberatung, wie diese Posten in Haben erfasst und ausgeglichen werden, besonders bei Teilzahlungen und schon berücksichtigter Vorsteuer. Lege keine alte Rechnung als neue Leistung an und erfinde keine Zahlung für den bereits in WISO bezahlten Teil. Die [Grenzen freier Buchungen](buchhaltung.md#manuelle-und-freie-buchungen) gelten auch beim Umzug: Eine Journalbuchung ersetzt keinen offenen Posten im Nebenbuch.
 

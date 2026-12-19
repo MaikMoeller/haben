@@ -2,7 +2,7 @@ import { naechsterWerktag } from "./holidays.ts";
 import { letzterZahltagVorjahr } from "./lohnsteuer-anmeldung.ts";
 import type { Konfession, LohnStammdaten } from "./lohnabrechnung/typen.ts";
 import type { Cents } from "./money.ts";
-import { sozialversicherungJahr, type SvBeitraege } from "./sozialversicherung/index.ts";
+import type { SvBeitraege } from "./sozialversicherung/index.ts";
 import type { Bundesland } from "./steuernummer.ts";
 
 /*
@@ -135,7 +135,8 @@ function nichtUnterstuetzt(a: LstbAbrechnung, jahr: number): string | null {
   // Über der BBG der KV (zugleich besondere Jahresarbeitsentgeltgrenze, § 6 Abs. 7 SGB V) kann die Versicherung freiwillig
   // sein. Verglichen wird das Entgelt mit der Grenze, nicht mit der Bemessung: Im Übergangsbereich ist die beitragspflichtige
   // Einnahme kleiner als das Entgelt (§ 20 Abs. 2a SGB IV), ohne dass die Grenze erreicht wäre.
-  const bbgKv = sozialversicherungJahr(jahr)?.werte.bbgKvPv;
+  // Nur der Altbestand aus 2026 braucht die Grenze (§ 2 Abs. 2 SVBezGrV 2026, https://www.gesetze-im-internet.de/svbezgrv_2026/).
+  const bbgKv = jahr === 2026 ? 5812_50 : undefined;
   if (s.art === "beschaeftigt" && (bbgKv === undefined || a.svBrutto > bbgKv)) {
     return `Im ${monat} liegt das Entgelt über der Beitragsbemessungsgrenze der Krankenversicherung; ob die Versicherung freiwillig ist (Zeilen 24 bis 26), weiß Haben nicht.`;
   }

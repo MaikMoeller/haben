@@ -1,4 +1,4 @@
-import { advanceInvoiceOrigin, gewinnermittlungImJahr, type DeferredInvoice, type Gewinnermittlungsbeginn } from "@haben/core";
+import { advanceInvoiceOrigin, gewinnermittlungAmTag, type DeferredInvoice, type Gewinnermittlungsbeginn } from "@haben/core";
 import { sql } from "drizzle-orm";
 import type { Db, Tx } from "../../db/index.ts";
 
@@ -19,7 +19,7 @@ export async function advanceScopeIds(q: Db | Tx, legacyBefore: string | null): 
 /** Eine alte Schlussrechnung bleibt im bisherigen OPOS-Verfahren; sie belegt hier nur die Leistung der Anzahlung. */
 export function advanceScope<T extends DeferredInvoice & { advanceAccounting: "deferred" | null }>(
   all: readonly T[],
-  company: Gewinnermittlungsbeginn,
+  company: Gewinnermittlungsbeginn & { wirtschaftsjahrBeginn: number },
   legacyBefore: string | null,
   deductions: readonly { invoiceId: string; advanceId: string | null }[],
 ) {
@@ -28,8 +28,7 @@ export function advanceScope<T extends DeferredInvoice & { advanceAccounting: "d
   const legacyRoots = new Set<string>();
   for (const invoice of all) {
     const original = byId.get(advanceInvoiceOrigin(invoice, byId).id)!;
-    if (original.advanceAccounting === "deferred" && gewinnermittlungImJahr(company, Number(original.issueDate.slice(0, 4))) === "bilanz")
-      roots.add(original.id);
+    if (original.advanceAccounting === "deferred" && gewinnermittlungAmTag(company, original.issueDate) === "bilanz") roots.add(original.id);
     if (legacyBefore !== null && original.advanceType === "anzahlung" && original.advanceAccounting === null && original.issueDate < legacyBefore) {
       roots.add(original.id);
       legacyRoots.add(original.id);

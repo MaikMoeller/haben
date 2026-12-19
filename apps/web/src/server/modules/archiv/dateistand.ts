@@ -5,6 +5,7 @@ import { db, schema, type Tx } from "../../db/index.ts";
 import type { LegacyFileState, LegacySource } from "../../db/schema.ts";
 import { UserError } from "../../errors.ts";
 import { ohneBelegGrund, ohneDateiBestaetigbar } from "./ohne-datei.ts";
+import { yearEnd, yearStart } from "./jahr.ts";
 
 /*
  * Dateistand archivierter Belege (#345), gemeinsam für Importfortschritt, Belegansicht, Abgleich und Export. Die Zeilen in
@@ -120,6 +121,10 @@ export async function latestFileStates(voucherIds: string[], tx: Tx | typeof db 
 
 /** Warum ein offener Posten ohne Datei nicht übernommen werden kann, nach seinem Dateistand und seiner Quelle */
 export function takeoverFileIssue(state: LegacyFileState | null, source: LegacySource, rawQuelle: unknown = null): string | null {
+  if (source === "papierkram" && state === "anhang_fehlt")
+    return "Papierkram führt Originalanhänge. Prüfe sie anhand der Quelle und ergänze fehlende Dateien in der Belegansicht.";
+  if (source === "papierkram" && state === "abruf_fehlgeschlagen")
+    return "Die Originaldatei aus Papierkram fehlt. Rufe sie erneut ab oder reiche sie in der Belegansicht nach.";
   if (state === "abruf_fehlgeschlagen" || state === "anhang_fehlt") {
     const backup = source === "lexoffice" && rawQuelle === "lexware-web";
     const next = backup ? "Eine neue Sicherung mit der fehlenden Datei importieren." : "Im Umzug „Erneut abrufen“ wählen.";
@@ -309,12 +314,14 @@ export async function legacyVoucherFileState(
   const status = legacyFileStatus(history.at(-1)?.state ?? null, files, voucher.ohneBeleg);
   const origin = { source: voucher.source, guid: voucher.rawGuid, documentPresent: voucher.rawDocumentPresent };
   const canConfirmWithoutFile = (status === "ohne_datei_offen" || status === "ohne_beleg") && files === 0 && ohneDateiBestaetigbar({ ...voucher, ...origin });
+  const canAttachOriginal = voucher.source === "papierkram" && (status === "abruf_fehlgeschlagen" || status === "anhang_fehlt");
   return {
     status,
     reloadIssue: status === "abruf_fehlgeschlagen" || status === "anhang_fehlt" ? takeoverFileIssue(status, voucher.source, rawQuelle) : null,
-    label: FILE_STATUS_LABELS[status],
+    label: voucher.source === "papierkram" && status === "anhang_fehlt" ? "Vollständigkeit der Originalanhänge ungeprüft" : FILE_STATUS_LABELS[status],
     history,
     canConfirmWithoutFile,
+    canAttachOriginal,
     // Die Rückfrage beim Zurücknehmen unterscheidet am gespeicherten Merkmal die Buchung ohne Beleg von sevDesk (#1317).
     ohneBeleg: voucher.ohneBeleg,
     ohneBelegGrund: ohneBelegGrund(origin),
@@ -338,6 +345,6 @@ export async function fileStatesForYear(year: number) {
     })
     .from(schema.legacyFileStates)
     .innerJoin(schema.lexofficeVouchers, eq(schema.lexofficeVouchers.id, schema.legacyFileStates.voucherId))
-    .where(between(schema.lexofficeVouchers.date, `${year}-01-01`, `${year}-12-31`))
+    .where(between(schema.lexofficeVouchers.date, yearStart(year), yearEnd(year)))
     .orderBy(schema.lexofficeVouchers.date, schema.lexofficeVouchers.number, schema.legacyFileStates.createdAt, schema.legacyFileStates.id);
 }

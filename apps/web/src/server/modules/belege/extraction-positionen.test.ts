@@ -16,7 +16,7 @@ vi.mock("./extraction.ts", async (importOriginal) => {
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 7, 8, 9]);
 
 describe.skipIf(!testDatabaseUrl)("Belegzeilen werden Positionen (Postgres, #1975)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let positionen: typeof import("./positionen.ts");
   let extraction: typeof import("./extraction.ts");
   let sql: postgres.Sql;
@@ -25,7 +25,7 @@ describe.skipIf(!testDatabaseUrl)("Belegzeilen werden Positionen (Postgres, #197
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     positionen = await import("./positionen.ts");
     extraction = await import("./extraction.ts");
   }, 30_000);
@@ -138,5 +138,25 @@ describe.skipIf(!testDatabaseUrl)("Belegzeilen werden Positionen (Postgres, #197
       [1900, 3000, 570],
     ]);
     expect(documents.bookingIssues(geladen.document, geladen.amounts, today(), geladen.positionen)).toEqual([]);
+  });
+
+  it("ein Abschlagsplan mit zwölf gleichen Raten steht als zwölf Positionen mit der Jahressumme im Beleg (#3386)", async () => {
+    await firma();
+    // Erfundene Beträge: zwölf Raten zu 100,00 € netto (19 %), zusammen 1.200,00 € netto und 1.428,00 € brutto
+    const ki = {
+      ...antwort(),
+      betraege: [{ steuersatz: "19" as const, netto: "1200.00", steuer: "228.00" }],
+      brutto: "1428.00",
+      positionen: Array.from({ length: 12 }, (_, i) => ({ beschreibung: `Abschlag ${i + 1}`, steuersatz: "19" as const, netto: "100.00" })),
+    };
+    vi.mocked(extraction.extractDocument).mockResolvedValueOnce({ extraction: ki, fields: extraction.toFields(ki) });
+    const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 4]), filename: "abschlagsplan.jpg" });
+
+    const geladen = (await documents.getDocument(id))!;
+    expect(geladen.positionen.map((p) => [p.description, p.taxRate, p.net, p.tax])).toEqual(
+      Array.from({ length: 12 }, (_, i) => [`Abschlag ${i + 1}`, 1900, 10_000, 1900]),
+    );
+    expect(geladen.document.gross).toBe(142_800);
+    expect(geladen.document.statedGross).toBe(142_800);
   });
 });

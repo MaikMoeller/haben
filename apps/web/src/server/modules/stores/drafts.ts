@@ -1,4 +1,5 @@
-import { formatEuro, formatRateMonth, inEuVatArea, vatTerritory, type TaxTreatment } from "@haben/core";
+import { formatEuro, formatRateMonth, inEuVatArea, sitzImInland, vatTerritory, type TaxTreatment } from "@haben/core";
+import { land } from "../../../lib/land.ts";
 import type { StoreSettlement } from "@haben/import";
 import { eq } from "drizzle-orm";
 import { createDraftForReference, newDraftDefaults, type DraftInput } from "../rechnungen/index.ts";
@@ -42,11 +43,11 @@ export interface DraftOutcome {
   messages: string[];
 }
 
-/** Behandlung aus dem Sitz der Gesellschaft; null, wenn sie in Deutschland säße */
-export function storeTreatment(land: string, postalCode?: string): TaxTreatment | null {
-  const country = land.toUpperCase();
+/** Behandlung aus dem Sitz der Gesellschaft; null, wenn sie im Inland sitzt */
+export function storeTreatment(laendercode: string, postalCode?: string): TaxTreatment | null {
+  const country = laendercode.toUpperCase();
   if (vatTerritory(country, postalCode)) return "drittland";
-  if (country === "DE") return null;
+  if (country === land.inland) return null;
   return inEuVatArea(country) ? "reverse_charge" : "drittland";
 }
 
@@ -73,7 +74,7 @@ export async function createSettlementDrafts(actor: string, store: Store, settle
     .where(eq(schema.contacts.id, contactId));
   const treatment = contact ? storeTreatment(contact.land, contact.plz) : null;
   if (!contact || !treatment) {
-    outcome.messages.push(`Rechnungsentwürfe an ${label}: Der gewählte Kontakt fehlt oder sitzt in Deutschland.`);
+    outcome.messages.push(`Rechnungsentwürfe an ${label}: Der gewählte Kontakt fehlt oder sitzt ${sitzImInland(land.inland)}.`);
     return outcome;
   }
   if ((await loadCompany()).kleinunternehmer) {

@@ -30,14 +30,18 @@ const GGF: LohnStammdaten = {
   minijob: { rvBefreit: false, pauschsteuer: true },
 };
 const MINIJOB: LohnStammdaten = { ...GGF, art: "minijob", monatsgehalt: 603_00, konfession: null, umlagen: { u1: 80, u2: 22 } };
-const ANGESTELLT: LohnStammdaten = {
-  ...GGF,
+// Festgeschriebene Abrechnung aus dem Altbestand für die Nachbuchung.
+const BESTAND: LohnBuchungsAbrechnung = {
   art: "beschaeftigt",
-  monatsgehalt: 4000_00,
-  konfession: null,
-  kv: { art: "gesetzlich", zusatzbeitrag: 310 },
-  pflege: { kinderlosenzuschlag: false, kinderUnter25: 4 },
-  umlagen: { u1: 160, u2: 44 },
+  brutto: 4000_00,
+  lohnsteuer: 539_83,
+  soli: 0,
+  kirchensteuer: 0,
+  svArbeitnehmer: 820_00,
+  svArbeitgeber: 937_60,
+  pauschsteuer: 0,
+  netto: 2640_17,
+  auszahlung: 2640_17,
 };
 
 function abrechnung(stammdaten: LohnStammdaten): LohnBuchungsAbrechnung {
@@ -92,7 +96,7 @@ describe("Lohnbuchung je Abrechnung", () => {
   });
 
   it("SKR03: Beschäftigter mit SV, Arbeitgeberanteile und Umlagen als gesetzliche soziale Aufwendungen", () => {
-    const a = abrechnung(ANGESTELLT);
+    const a = BESTAND;
     expect(zeilen(buche(a, "SKR03"))).toEqual([
       ["4120", 4000_00, 0],
       ["4130", 937_60, 0],
@@ -103,7 +107,7 @@ describe("Lohnbuchung je Abrechnung", () => {
   });
 
   it("SKR04: Beschäftigter, auch im Einzelunternehmen", () => {
-    expect(zeilen(buche(abrechnung(ANGESTELLT), "SKR04", "einzelunternehmen"))).toEqual([
+    expect(zeilen(buche(BESTAND, "SKR04", "einzelunternehmen"))).toEqual([
       ["6020", 4000_00, 0],
       ["6110", 937_60, 0],
       ["3720", 0, 2640_17],
@@ -135,15 +139,15 @@ describe("Lohnbuchung je Abrechnung", () => {
   });
 
   it.each(["SKR03", "SKR04"] as const)("%s: jede Buchung ist ausgeglichen und ohne Steuerschlüssel", (kr) => {
-    for (const s of [GGF, MINIJOB, ANGESTELLT]) {
-      const lines = buche(abrechnung(s), kr);
+    for (const a of [abrechnung(GGF), abrechnung(MINIJOB), BESTAND]) {
+      const lines = buche(a, kr);
       expect(lines.reduce((sum, l) => sum + l.debit - l.credit, 0)).toBe(0);
       expect(lines.every((l) => l.taxCode === null)).toBe(true);
     }
   });
 
   it("Storno: dieselben Zeilen mit getauschten Seiten", () => {
-    const lines = buche(abrechnung(ANGESTELLT), "SKR04");
+    const lines = buche(BESTAND, "SKR04");
     const storno = lohnStornoBuchung(lines);
     expect(zeilen(storno)).toEqual(lines.map((l) => [l.account, l.credit, l.debit]));
   });
@@ -154,12 +158,12 @@ describe("Lohnbuchung je Abrechnung", () => {
   });
 
   it("Zuschuss zur privaten Krankenversicherung (Auszahlung über Netto) ist nicht unterstützt", () => {
-    const a = { ...abrechnung(ANGESTELLT), auszahlung: abrechnung(ANGESTELLT).netto + 100_00 };
+    const a = { ...BESTAND, auszahlung: BESTAND.netto + 100_00 };
     expect(lohnBuchung(a, "SKR03", "gmbh")).toEqual({ ok: false, meldung: expect.stringMatching(/nicht unterstützt/) });
   });
 
   it("lehnt Abrechnungen ab, deren Summen nicht aufgehen", () => {
-    const a = abrechnung(ANGESTELLT);
+    const a = BESTAND;
     expect(lohnBuchung({ ...a, netto: a.netto + 1 }, "SKR03", "gmbh").ok).toBe(false);
     expect(lohnBuchung({ ...a, pauschsteuer: 5_00 }, "SKR03", "gmbh").ok).toBe(false);
     expect(lohnBuchung({ ...a, lohnsteuer: -1 }, "SKR03", "gmbh").ok).toBe(false);

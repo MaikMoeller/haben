@@ -12,9 +12,9 @@ const stelle = (text: string, inQuelle: string) => {
 
 describe("Bestätigungsdialog vor dem Senden einer Jahreserklärung (#1253)", () => {
   it("nennt das Ergebnis der Erklärung unter den Fakten, wie die Voranmeldung die Zahllast", () => {
-    const fakten = senden.slice(stelle("confirmFacts={[", senden));
+    const fakten = senden.slice(stelle("fakten: [", senden));
     // `ergebnis` als eigener Eintrag der Liste, mit oder ohne Komma dahinter (das setzt der Formatierer)
-    expect(fakten.slice(0, fakten.indexOf("]}"))).toMatch(/[[,]\s*ergebnis\s*(,|$)/);
+    expect(fakten.slice(0, stelle("],", fakten))).toMatch(/[[,]\s*ergebnis\s*(,|$)/);
     // dieselbe Zahl wie die Tabelle: UstSummen zeigt anzeige.abschluss (mit Vermerk der erklärte Betrag)
     expect(senden).toContain('jahresergebnisFakt(form, form === "ust" ? data.ust.anzeige.abschluss : data.euer.gewinn)');
   });

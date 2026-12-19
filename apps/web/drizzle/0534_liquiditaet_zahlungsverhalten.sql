@@ -1,0 +1,1 @@
+ALTER TABLE "company" ADD COLUMN "liquiditaet_zahlungsverhalten" boolean DEFAULT true NOT NULL;

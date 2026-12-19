@@ -3,20 +3,28 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { VorsteuerAnteil } from "./VorsteuerAnteil.tsx";
 
-function preview(patch: Partial<ComponentProps<typeof VorsteuerAnteil>> = {}) {
+type Props = ComponentProps<typeof VorsteuerAnteil>;
+
+function preview(patch: Partial<Props & Props["beleg"]> = {}) {
+  const { value, company, booked, storedDeduction, prozentAmBeleg, saetzeOhneAbzug, unterGrenze, ...rest } = patch;
   const html = renderToStaticMarkup(
     createElement(VorsteuerAnteil, {
-      value: "100",
+      beleg: {
+        value: value ?? "100",
+        company: company ?? { kleinunternehmer: false, ohneVorsteuerabzug: false },
+        booked: booked ?? false,
+        storedDeduction: storedDeduction ?? true,
+        prozentAmBeleg,
+        saetzeOhneAbzug,
+        unterGrenze,
+      },
       rows: [{ key: 1, taxRate: 0, net: 38_000, tax: 0, vorsteuerAnteil: "" }],
-      company: { kleinunternehmer: false, ohneVorsteuerabzug: false },
-      booked: false,
-      storedDeduction: true,
       privateShare: 0,
       asset: false,
       onChange() {},
       onRateChange() {},
-      ...{ importVat: true },
-      ...patch,
+      importVat: true,
+      ...rest,
     }),
   );
   return html.match(/<p[^>]*aria-label="Vorsteuervorschau"[^>]*>(.*?)<\/p>/s)![1]!;

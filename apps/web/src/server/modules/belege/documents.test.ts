@@ -32,7 +32,7 @@ vi.mock("./extraction.ts", async (importOriginal) => {
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 1, 2, 3]);
 
 describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let vorschlaege: typeof import("./vorschlaege.ts");
   let dokumente: typeof import("@haben/dokumente");
   let sql: postgres.Sql;
@@ -45,7 +45,7 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     vorschlaege = await import("./vorschlaege.ts");
     dokumente = await import("@haben/dokumente");
   }, 30_000);

@@ -193,7 +193,11 @@ describe.skipIf(!testDatabaseUrl)("Bareinnahme auf eine Rechnung (Postgres)", ()
         await expect(sql`update cash_entries set invoice_id = null where id = ${first.id}`).rejects.toThrow();
 
         const csv = await cash.cashBookCsv(2026);
-        expect(csv).toContain(`1;"2026-09-28";"Bareinnahme Rechnung";"Rechnung ${invoice.number} · Bäckerei Kranz";1000,00;;1000,00;"";"";"${invoice.number}"`);
+        expect(csv).toContain(
+          `1;"2026-09-28";"Bareinnahme Rechnung";"Rechnung ${invoice.number} · Bäckerei Kranz";1000,00;;1000,00;"";"";"${invoice.number}";"19 %";"";159,66`,
+        );
+        // Die Gegenzeile trägt den Steueranteil der stornierten Bareinnahme mit umgekehrtem Vorzeichen (#3363)
+        expect(csv).toContain(`;;3760,00;1000,00;"";"${rest.id}";"${invoice.number}";"19 %";"";-600,34`);
       }, 60_000);
 
       it(`${kontenrahmen}, ${versteuerung}: bar vor dem Rechnungsdatum, etwa vor einer Sammelrechnung (#455)`, async () => {

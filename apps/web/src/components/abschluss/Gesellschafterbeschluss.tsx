@@ -1,4 +1,4 @@
-import { beschlussErgebnis, formatEuro, type Abschluss, type Kontenrahmen } from "@haben/core";
+import { addDays, beschlussErgebnis, formatEuro, type Abschluss, type Kontenrahmen } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent } from "react";
@@ -18,7 +18,7 @@ import { DatumFeld } from "../DatumFeld.tsx";
 import { NewTabLink } from "../NewTabLink.tsx";
 
 type Stand = Awaited<ReturnType<typeof beschlussStand>>;
-type Props = { year: number; stand: Stand; report: Abschluss; kontenrahmen: Kontenrahmen; blockiert: string | null };
+type Props = { year: number; stichtag: string; stand: Stand; report: Abschluss; kontenrahmen: Kontenrahmen; blockiert: string | null };
 const dateiUrl = (id: string, art: "vorlage" | "unterschrift") => `/api/gesellschafterbeschluss/${id}?art=${art}`;
 
 /** Beschlussfassung bleibt eine Handlung des Gesellschafters; ein erzeugtes PDF ist nur eine Vorlage. */
@@ -55,7 +55,7 @@ export function Gesellschafterbeschluss(props: Props) {
   );
 }
 
-function BeschlussForm({ year, stand, report, kontenrahmen, onClose }: Props & { onClose: () => void }) {
+function BeschlussForm({ year, stichtag, stand, report, kontenrahmen, onClose }: Props & { onClose: () => void }) {
   const today = useHeute();
   const erstellen = useServerFn(erstelleBeschlussFn);
   const router = useRouter();
@@ -70,7 +70,8 @@ function BeschlussForm({ year, stand, report, kontenrahmen, onClose }: Props & {
   });
   const [allein, setAllein] = useState(false);
   const [geprueft, setGeprueft] = useState(false);
-  const min = `${year + 1}-01-01`;
+  // Nach dem Bilanzstichtag, dem Ende des Wirtschaftsjahres; der Server prüft dasselbe (gesellschafterbeschluss.ts)
+  const min = addDays(stichtag, 1);
   const { form, error, check } = useSubmitCheck({
     gesellschafter: werte.gesellschafter.trim() ? null : "Trag den Alleingesellschafter ein.",
     ort: werte.ort.trim() ? null : "Trag den Ort ein.",

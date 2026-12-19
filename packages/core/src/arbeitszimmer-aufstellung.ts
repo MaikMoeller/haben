@@ -32,7 +32,7 @@ export interface AufstellungKostenzeile {
   /** Buchungsdatum im Journal (YYYY-MM-DD); danach richtet sich der Monat im Abschnitt */
   datum: string;
   netto: Cents;
-  /** Umsatzsteuer der Position; nicht der nach § 15 Abs. 4 UStG abziehbare Teil */
+  /** Umsatzsteuer der Position; nicht der nach § 15 Abs. 4 UStG abziehbare Teil. Bei einer Abrechnung über einen Zeitraum der betriebliche Teil der Saldo-USt (#3369) */
   steuer: Cents;
   /** Anteil, der in der Anlage EÜR steht (E6003101); negativ bei einem Storno */
   betrieblich: Cents;

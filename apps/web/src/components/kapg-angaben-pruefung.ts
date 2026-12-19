@@ -1,4 +1,4 @@
-import { amountError, type Cents, formatDecimal, parseEuro } from "@haben/core";
+import { amountError, type Cents, formatDecimal, parseEuro, wirtschaftsjahr } from "@haben/core";
 import { parseAnteil } from "../lib/anteil.ts";
 import { datumFehler, type FieldErrors } from "../lib/use-submit-check.ts";
 import type { Person } from "./KapgAnteilseigner.tsx";
@@ -11,7 +11,16 @@ import type { Person } from "./KapgAnteilseigner.tsx";
 
 export type Vertrag = { art: string; datum: string; partner: string; verguetung: string };
 
-export type AngabenFormular = { year: number; gruendung: string; einlagekonto: string; rechte: string; personen: Person[]; vertraege: Vertrag[] };
+/** `beginnMonat`: Beginn des Wirtschaftsjahres der Firma, ohne Angabe Januar (#2880) */
+export type AngabenFormular = {
+  year: number;
+  beginnMonat?: number;
+  gruendung: string;
+  einlagekonto: string;
+  rechte: string;
+  personen: Person[];
+  vertraege: Vertrag[];
+};
 
 /** Höchstzahl der Anteilseigner und der Verträge wie im Schema des Servers */
 export const HOECHSTZAHL = 20;
@@ -61,10 +70,13 @@ function vertragFehler(v: Vertrag): Record<string, string | null> {
 const zeilen = <T>(gruppe: string, liste: readonly T[], fehler: (zeile: T) => Record<string, string | null>) =>
   liste.flatMap((zeile, i) => Object.entries(fehler(zeile)).map(([feld, e]) => [`${gruppe}.${i}.${feld}`, e] as const));
 
+/** Eine Gründung liegt im Wirtschaftsjahr der Angaben */
+export const gruendungsZeitraum = (f: Pick<AngabenFormular, "year" | "beginnMonat">) => wirtschaftsjahr(f.year, { beginnMonat: f.beginnMonat ?? 1 })!;
+
 /** Fehler der Angaben je Feld und Zeile, oder null, wo die Angabe stimmt */
 export function kapgAngabenFehler(f: AngabenFormular): FieldErrors<string> {
   return {
-    gruendung: f.gruendung === "" ? null : datumFehler(f.gruendung, `${f.year}-01-01`, `${f.year}-12-31`),
+    gruendung: f.gruendung === "" ? null : datumFehler(f.gruendung, gruendungsZeitraum(f).von, gruendungsZeitraum(f).bis),
     einlagekonto: betragFehler(f.einlagekonto, 2_500_000, { min: -HOECHSTBETRAG }),
     rechte: betragFehler(f.rechte, 100_000),
     ...Object.fromEntries(zeilen("anteilseigner", f.personen, anteilseignerFehler)),

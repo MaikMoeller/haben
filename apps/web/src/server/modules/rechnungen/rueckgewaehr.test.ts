@@ -1,3 +1,4 @@
+import { sperrtest } from "../../testdaten/test-banksperren.ts";
 import { createHash } from "node:crypto";
 import { ACCOUNTS, invoicePosting } from "@haben/core";
 import { eq } from "drizzle-orm";
@@ -142,6 +143,23 @@ describe.skipIf(!testDatabaseUrl)("Minderung erst mit der Rückzahlung (Postgres
       await sql`alter table invoices enable trigger invoices_reduction_rule`;
     }
   }
+
+  it("sperrt bei zwei Aufteilungen das Original einer alten Korrektur immer in derselben Reihenfolge", async () => {
+    const { zeile, kontoMit, gleichzeitig } = sperrtest(sql);
+    const [gemeinsam, original] = [(await invoice()).id, (await invoice()).id].sort();
+    const korrektur = await legacyCorrection(original!, "2026-06-10");
+    const { ids } = await kontoMit("fints", [zeile("2026-07-15", "A", 30_00), zeile("2026-07-15", "B", 10_00)]);
+    const teilen = (transactionId: string, invoiceId: string, amount: number) => () =>
+      bank.allocateSplit(actor, {
+        transactionId,
+        parts: [
+          { kind: "invoice", invoiceId: gemeinsam!, amount: 20_00 },
+          { kind: "invoice", invoiceId, amount },
+        ],
+      });
+    const halten = (halter: postgres.TransactionSql) => halter`select id from invoices where id = ${gemeinsam!} for update`;
+    expect(await gleichzeitig(halten, teilen(ids[0]!, original!, 10_00), teilen(ids[1]!, korrektur.id, -10_00))).toEqual([]);
+  });
 
   async function pay(invoiceId: string, date: string, amount: number) {
     const germanDate = `${date.slice(8)}.${date.slice(5, 7)}.${date.slice(2, 4)}`;

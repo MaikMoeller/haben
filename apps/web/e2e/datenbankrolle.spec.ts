@@ -20,7 +20,7 @@ test("der Server verbindet sich mit der eingeschränkten App-Anmeldung", async (
     await expect
       .poll(async () => {
         const sessions = await sql`select distinct usename from pg_stat_activity
-          where datname = current_database() and application_name = 'haben-e2e-ablauf' and backend_type = 'client backend'`;
+          where datname = current_database() and application_name = 'haben-e2e-haupt' and backend_type = 'client backend'`;
         return sessions.map((session) => session.usename);
       })
       .toEqual([appRole]);

@@ -12,10 +12,9 @@ import {
   steuerWartetAufAusfuehrung,
   istReverseChargeIn,
 } from "@haben/core";
-import { splitEntry } from "@haben/import";
 import type { schema, Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
-import { type openBooks, post } from "../buchhaltung/index.ts";
+import { datevKostenstellenProblem, type openBooks, post } from "../buchhaltung/index.ts";
 import { loadOwnAccountNumbers } from "../eigene-konten/index.ts";
 import { loadCostCenterCodes } from "../kostenstellen/index.ts";
 import { belegKategorie, einzigePosition, ganzPrivat, istEntnahme, privatteil, sperreKostenstellen, type Belegposition } from "./positionen.ts";
@@ -36,20 +35,9 @@ type Document = typeof schema.documents.$inferSelect;
 type Amount = { taxRate: number; net: number; tax: number; vorsteuerAnteil?: number | null };
 type Kostenstellen = Pick<PostingLine, "kost1" | "kost2">;
 
-/** Warum die Kostenstellen des Belegs nicht in den DATEV-Buchungssatz passen; null = sie passen. */
-export function kostenstellenProblem(firma: Parameters<typeof post>[1], buchung: Parameters<typeof post>[2]): string | null {
-  if (!buchung.lines.some((zeile) => zeile.kost1 || zeile.kost2)) return null;
-  try {
-    splitEntry({ ...buchung, voucher: "", locked: false }, firma.kontenrahmen);
-    return null;
-  } catch (error) {
-    return error instanceof Error ? error.message : "Die Aufteilung mit Kostenstellen lässt sich nicht nach DATEV exportieren.";
-  }
-}
-
 /** Den Beleg erst festschreiben, wenn seine Kostenstellen in den DATEV-Buchungssatz passen. */
 export async function bucheBelegzeilen(tx: Tx, firma: Parameters<typeof post>[1], buchung: Parameters<typeof post>[2]): Promise<string> {
-  const problem = kostenstellenProblem(firma, buchung);
+  const problem = datevKostenstellenProblem(firma, buchung);
   if (problem) throw new UserError(problem);
   return post(tx, firma, buchung);
 }

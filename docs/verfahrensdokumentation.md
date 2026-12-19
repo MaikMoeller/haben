@@ -15,21 +15,21 @@ Die GoBD verlangen für jedes DV-System eine Verfahrensdokumentation, aus der In
 ## Was Haben einträgt
 
 - **Allgemein:** Firma, Rechtsform und Anschrift aus Einstellungen › Firma, Kontenrahmen, Ist- oder Soll-Versteuerung, Kleinunternehmer, die eingesetzte Version.
-- **Erfassung:** Nummernkreise für Rechnungen, Angebote und Kunden, das Postfach für Belege, die Ablage im Dokumentenarchiv, Bankkonten und Kontoabruf, ob ein ELSTER-Zertifikat hinterlegt ist und wie viele Voranmeldungen gesendet oder vermerkt sind, die Nummern für den DATEV-Export.
-- **System:** wie Festschreibung, Siegel, Hash-Kette und Prüfwert arbeiten ([Manipulationserkennung](buchhaltung.md#manipulationserkennung-hash-kette-und-siegel)), mit welcher Datenbankrolle die App läuft und ob ihre Rechte eingeschränkt sind ([Getrennte Datenbankrollen](installation-konfiguration.md#getrennte-datenbankrollen)), ob die Prüfwert-Mail an ist, und alle eingesetzten Versionen mit Link auf ihre Versionshinweise.
+- **Erfassung:** Nummernkreise für Rechnungen, Angebote und Kunden, das Postfach für Belege, die Ablage im Dokumentenarchiv, Bankkonten und Kontoabruf, das Kassenbuch, sobald es Zeilen hat, ob ein ELSTER-Zertifikat hinterlegt ist und wie viele Voranmeldungen gesendet oder vermerkt sind, die Nummern für den DATEV-Export.
+- **System:** wie Festschreibung, Siegel, Hash-Kette und Prüfwert arbeiten ([Manipulationserkennung](buchhaltung.md#manipulationserkennung-hash-kette-und-siegel)), mit welcher Datenbankrolle die App läuft und ob ihre Rechte eingeschränkt sind ([Getrennte Datenbankrollen](installation-konfiguration.md#getrennte-datenbankrollen)), ob die Belegdateien verschlüsselt liegen ([Belegdateien verschlüsseln](installation-konfiguration.md#belegdateien-verschlüsseln)), ob die Prüfwert-Mail an ist, und alle eingesetzten Versionen mit Link auf ihre Versionshinweise.
 - **Betrieb:** jeder Zugang mit Rolle, Beginn, letzter Anmeldung und Sperre ([Anmeldung](architektur-anmeldung.md)), gültige API-Tokens mit Rechten (beim Recht zum Festschreiben mit der Quelle), wenn der Zugang für Programme an ist, dazu Ziel, letzte Sicherung und letzter [Test-Restore](installation-backup.md#test-restore) des Backup-Containers.
 
 Geheimnisse stehen nicht darin: keine Passwörter, Schlüssel, Token oder das Zertifikat. Aus der Adresse des Backup-Ziels fallen Nutzer und Passwort weg, auch bei SFTP (`sftp:backup@example.de:…`) und rclone. Das Ziel meldet erst ein aktuelles Backup-Image; fehlt es, beschreibe es in der Angabe „Datensicherung“.
 
 ## Angaben zum Betrieb
 
-Was Haben nicht wissen kann, trägst du darunter ein: wer verantwortlich ist und wer vertritt, wo Daten und Sicherungen liegen (§ 146 Abs. 2 bis 2b AO), wie mit Papierbelegen umgegangen wird (Rz. 136 bis 141), wer den Server betreibt und Updates einspielt, wie gesichert wird (Rz. 103 bis 106) und wo Schlüssel und Passwörter verwahrt sind, nur der Ort (Rz. 134). Ergänzungen nehmen alles Übrige auf, etwa weitere Programme.
+Was Haben nicht wissen kann, trägst du darunter ein: wer verantwortlich ist und wer vertritt, wo Daten und Sicherungen liegen (§ 146 Abs. 2 bis 2b AO), wie mit Papierbelegen umgegangen wird (Rz. 136 bis 141), wer den Server betreibt und Updates einspielt, wie gesichert wird (Rz. 103 bis 106) und wo Schlüssel und Passwörter verwahrt sind, nur der Ort (Rz. 134). Ergänzungen nehmen alles Übrige auf, etwa weitere Programme. Mit Kassenbuch gehört dorthin, wer die Kasse führt und vertritt, wie oft gezählt wird und was bei einer Differenz geschieht.
 
-Fehlt eine Angabe, steht im Dokument „Fehlt: …“, und der Kopf zeigt „Unvollständig“. Die Angaben speichert Haben in der Datenbank, jede Änderung mit altem und neuem Wert im Änderungsprotokoll.
+Fehlt eine Angabe, steht im Dokument „Fehlt: …“, und der Kopf zeigt „Unvollständig“. Ergänzungen prüft Haben nicht auf Vollständigkeit. Die Angaben speichert Haben in der Datenbank, jede Änderung mit altem und neuem Wert im Änderungsprotokoll.
 
 ## Fassungen
 
-Jede Fassung trägt das Datum und die Haben-Version. Das [Jahresarchiv](exporte.md#jahresexport) enthält die Fassung vom Tag, an dem es erstellt wird, als `verfahrensdokumentation.md`. Änderungen an den Angaben stehen im Änderungsprotokoll, die Versionen in `protokoll/versionen.csv`. API-Tokens und Läufe des Backups führt Haben ohne Änderungsprotokoll; Fassungen zwischen zwei Jahresarchiven bewahrst du selbst auf, etwa als PDF, damit die Änderungshistorie nach Rz. 154 vollständig ist.
+Jede Fassung trägt das Datum und die Haben-Version. Das [Jahresarchiv](exporte.md#jahresexport) enthält die Fassung vom Tag, an dem es erstellt wird, als `verfahrensdokumentation.md`. Änderungen an den Angaben stehen im Änderungsprotokoll, die Versionen in `protokoll/versionen.csv`. API-Tokens, Läufe des Backups und ob die Belegdateien verschlüsselt liegen führt Haben ohne Änderungsprotokoll; Fassungen zwischen zwei Jahresarchiven bewahrst du selbst auf, etwa als PDF, damit die Änderungshistorie nach Rz. 154 vollständig ist.
 
 Zum Weitergeben druckst du die Seite oder sicherst sie im Druckdialog als PDF; Navigation und Formular erscheinen dabei nicht, auch im dunklen Modus kommt das Blatt hell. „Als Markdown“ lädt dieselbe Fassung als Text.
 

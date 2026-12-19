@@ -6,9 +6,10 @@ import { EINZEILIG_AB, usePositionenBreite } from "../../../components/InvoiceEd
 import { LineDetailField } from "../../../components/LineDescription.tsx";
 import { AddLineButton, ItemNumberField, LineNameField, QuantityUnitField } from "../../../components/LineFields.tsx";
 import { LineActions, LineHeader } from "../../../components/LineHeader.tsx";
-import { lineLayoutActions } from "../../../components/LineLayout.tsx";
+import { duplizierenAktionen, lineLayoutActions } from "../../../components/LineLayout.tsx";
 import { LineRows } from "../../../components/LineRows.tsx";
 import { bezeichnungFehler, mengeFehler, newLineKey } from "../../../lib/editor-lines.ts";
+import { duplizierePosition } from "../../../lib/positionszeilen.ts";
 
 /*
  * Positionen des freien Lieferscheins (#390) mit den Bausteinen des Rechnungseditors (#3119, DESIGN.md, Positionen im
@@ -112,6 +113,8 @@ export function FreeLines(props: Props) {
             index={index}
             handle={handle}
             update={(patch) => update(line.key, patch)}
+            duplicate={() => setLines((prev) => duplizierePosition(prev, line.key, newLineKey(), MAX_LINES))}
+            anzahl={lines.length}
             remove={lines.length > 1 ? () => setLines((prev) => prev.filter((l) => l.key !== line.key)) : null}
           />
         )}
@@ -138,12 +141,23 @@ export function FreeLines(props: Props) {
 }
 
 function FreeLineRow(
-  props: Props & { line: FreeLine; index: number; handle: ReactNode; update: (patch: Partial<FreeLine>) => void; remove: (() => void) | null },
+  props: Props & {
+    line: FreeLine;
+    index: number;
+    handle: ReactNode;
+    update: (patch: Partial<FreeLine>) => void;
+    duplicate: () => void;
+    anzahl: number;
+    remove: (() => void) | null;
+  },
 ) {
   const { line, index, update, units, articles, error } = props;
   const number = String(index + 1);
-  // Nur „Überschrift darüber einfügen“: Zwischensumme und Preis gibt es auf dem Lieferschein nicht
-  const menu = lineLayoutActions({ ...line, hidePrice: false }, update).filter((item) => item.key === "ueberschrift");
+  // Nur „Duplizieren“ und „Überschrift darüber einfügen“: Zwischensumme und Preis gibt es auf dem Lieferschein nicht
+  const menu = [
+    ...duplizierenAktionen(props.anzahl, props.duplicate, MAX_LINES),
+    ...lineLayoutActions({ ...line, hidePrice: false }, update).filter((item) => item.key === "ueberschrift"),
+  ];
   return (
     <div className="line-row with-discount" data-line-key={line.key}>
       <LineHeader griff={props.handle} nummer={number} pos aktionen={<LineActions art="Position" nummer={number} menue={menu} entfernen={props.remove} />} />

@@ -292,6 +292,15 @@ describe("Dauerbelege: Prüfung der Vorlage", () => {
     ).toEqual([]);
   });
 
+  it("Vertragsbeginn nach dem Ende wird abgewiesen, ein Termin davor nicht (#3274)", () => {
+    expect(dauerbelegProbleme({ ...vorlage, startDate: "2026-12-01", endDate: "2026-12-31" })).toEqual([]);
+    expect(dauerbelegProbleme({ ...vorlage, startDate: "2027-01-01", endDate: "2026-12-31" })).toEqual(["Der Vertragsbeginn liegt nach dem Ende."]);
+    // Ohne Ende oder ohne Beginn gibt es kein Paar; der Lauf bleibt unberührt, ein Termin vor dem Beginn ist in Ordnung
+    expect(dauerbelegProbleme({ ...vorlage, startDate: "2027-01-01", endDate: null })).toEqual([]);
+    expect(dauerbelegProbleme({ ...vorlage, startDate: null, endDate: "2026-12-31" })).toEqual([]);
+    expect(dauerbelegProbleme({ ...vorlage, startDate: "2027-01-01", nextDate: "2026-12-01" })).toEqual([]);
+  });
+
   it("Summen", () => {
     expect(
       dauerbelegSummen([

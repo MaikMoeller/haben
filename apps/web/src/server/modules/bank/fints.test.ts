@@ -271,9 +271,19 @@ describe.skipIf(!testDatabaseUrl)("Kontoabruf über FinTS (Postgres)", () => {
     await sql`update bank_accounts set excluded_at = now() where iban = ${IBAN_B}`;
     const vorher = bank.zustand.anfragen.length;
     expect(await abruf.fintsAbrufen(ACTOR, (await verbindung()).id, "2026-10-29")).toMatchObject({ art: "fertig", ok: true });
+    const [lauf] = await sql`select anbieter, verbindung_name, ausloeser, ergebnis from abruf_laeufe order by id desc limit 1`;
+    expect(lauf).toEqual({ anbieter: "bank", verbindung_name: "Testbank · FinTS", ausloeser: "hand", ergebnis: "nichts_neu" });
     const ibans = bank.zustand.anfragen.slice(vorher).flatMap((a) => (a.iban ? [a.iban] : []));
     expect(ibans).toEqual([IBAN_A]);
     await sql`update bank_accounts set excluded_at = null where iban = ${IBAN_B}`;
+  });
+
+  it("ruft stillgelegte Konten nicht ab (#2899)", async () => {
+    await sql`update bank_accounts set closed_on = '2026-10-29' where iban = ${IBAN_B}`;
+    const vorher = bank.zustand.anfragen.length;
+    expect(await abruf.fintsAbrufen(ACTOR, (await verbindung()).id, "2026-10-29")).toMatchObject({ art: "fertig", ok: true });
+    expect(bank.zustand.anfragen.slice(vorher).flatMap((a) => (a.iban ? [a.iban] : []))).toEqual([IBAN_A]);
+    await sql`update bank_accounts set closed_on = null where iban = ${IBAN_B}`;
   });
 
   it("meldet Umsätze, die lib-fints nicht lesen kann, und lässt den Abrufstand stehen, damit kein Tag verloren geht", async () => {
@@ -370,6 +380,18 @@ describe.skipIf(!testDatabaseUrl)("Kontoabruf über FinTS (Postgres)", () => {
     } finally {
       await andere.schliessen();
     }
+  });
+
+  it("schreibt eine Fehlerzeile, wenn die gespeicherten Zugangsdaten nicht lesbar sind (#2874)", async () => {
+    expect(await neuVerbinden("2026-10-21")).toMatchObject({ art: "fertig", ok: true });
+    const { id } = await verbindung();
+    const zeilen = async () => (await sql`select count(*)::int as n from abruf_laeufe`)[0]!.n;
+    const vorher = await zeilen();
+    await sql`update fints_connections set ciphertext = ${Buffer.from("kaputt")} where id = ${id}`;
+    await expect(abruf.fintsAbrufen(ACTOR, id, "2026-10-22")).rejects.toThrow();
+    expect(await zeilen()).toBe(vorher + 1);
+    const [lauf] = await sql`select ergebnis, verbindung_name from abruf_laeufe order by id desc limit 1`;
+    expect(lauf).toEqual({ ergebnis: "fehler", verbindung_name: "Testbank · FinTS" });
   });
 
   it("nimmt nur https an, http allein zur eigenen Maschine", async () => {

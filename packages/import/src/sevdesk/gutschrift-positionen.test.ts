@@ -24,13 +24,10 @@ const gespiegelt = [
 ];
 
 describe("Gutschrift mit Rabattzeile", () => {
-  it("behält die Rabattzeile als Minderung, wenn die Positionen positiv stehen", () => {
-    const positionen = [pos("1000.00", "190.00", "1190.00", "19"), pos("500.00", "35.00", "535.00", "7"), pos("-200.00", "-14.00", "-214.00", "7")];
-    expect(mapSevCreditNote(gutschrift, positionen).voucher.taxes).toEqual(gespiegelt);
-  });
-
-  it("behält die Rabattzeile als Minderung, wenn die Positionen schon negativ stehen", () => {
-    const positionen = [pos("-1000.00", "-190.00", "-1190.00", "19"), pos("-500.00", "-35.00", "-535.00", "7"), pos("200.00", "14.00", "214.00", "7")];
+  it.each([
+    ["positiv", [pos("1000.00", "190.00", "1190.00", "19"), pos("500.00", "35.00", "535.00", "7"), pos("-200.00", "-14.00", "-214.00", "7")]],
+    ["schon negativ", [pos("-1000.00", "-190.00", "-1190.00", "19"), pos("-500.00", "-35.00", "-535.00", "7"), pos("200.00", "14.00", "214.00", "7")]],
+  ])("behält die Rabattzeile als Minderung, wenn die Positionen %s stehen", (_, positionen) => {
     expect(mapSevCreditNote(gutschrift, positionen).voucher.taxes).toEqual(gespiegelt);
   });
 });

@@ -1,9 +1,10 @@
 import { parseDateSearch, parseEuroSearchRange } from "@haben/core";
-import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { type AnyColumn, and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { amountInEitherSign, likePattern, numberRank, unaccentIlike } from "../../../lib/search.ts";
 import { bankDuplicateConfirmedSql, bankDuplicatePendingSql, bankNeutralizedSql, bankOpenAmountSql, bankPrivateMarkedSql } from "../../db/bank-open.ts";
 import { db, schema } from "../../db/index.ts";
 import { firstHits, partsFor, runSearchParts, searchPart } from "../../db/search-parts.ts";
+import { suchformIlike, suchformMuster } from "../../db/volltext.ts";
 import { bestaende } from "./darlehen.ts";
 
 export interface BankTransactionHit {
@@ -44,16 +45,20 @@ function transactionHint(tx: {
 /**
  * Suche in Bankumsätzen (#617): Gegenseite, Verwendungszweck, IBAN (ab vier Ziffern nur das Ende), Betrag mit beiden
  * Vorzeichen und Datum. Schnellsuche und Umsatzliste nutzen dieselbe Bedingung, damit „Alle anzeigen“ dieselben Treffer zeigt.
+ * Gegenseite und Verwendungszweck vergleichen in der Vergleichsform ohne Punkt, Bindestrich und Leerzeichen (#3447),
+ * IBAN-Ende, Betrag und Datum bleiben wörtlich.
  */
 export function bankTransactionMatch(query: string) {
   const bt = schema.bankTransactions;
   const pattern = likePattern(query);
+  const muster = suchformMuster(query);
   const range = parseEuroSearchRange(query);
   const queryDate = parseDateSearch(query);
   const ibanTail = /^\d{4,}$/.test(query.trim()) ? `%${query.trim()}` : null;
+  const text = (spalte: AnyColumn) => (muster !== null ? suchformIlike(spalte, muster) : unaccentIlike(spalte, pattern));
   return or(
-    unaccentIlike(bt.counterpartyName, pattern),
-    unaccentIlike(bt.purpose, pattern),
+    text(bt.counterpartyName),
+    text(bt.purpose),
     ibanTail ? unaccentIlike(bt.counterpartyIban, ibanTail) : unaccentIlike(bt.counterpartyIban, pattern),
     ...(range !== null ? [amountInEitherSign(bt.amount, range)] : []),
     ...(queryDate !== null ? [eq(bt.bookingDate, queryDate)] : []),

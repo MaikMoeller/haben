@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { formatEuro } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -12,7 +13,7 @@ import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 export const Route = createFileRoute("/_app/lastschriften")({
   loader: () => getDirectDebitPage(),
-  head: () => ({ meta: [{ title: "Lastschriften · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Lastschriften") }] }),
   component: DirectDebitPage,
 });
 

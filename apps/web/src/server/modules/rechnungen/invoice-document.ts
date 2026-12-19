@@ -10,6 +10,7 @@ import {
   usesCustomerNumber,
   type InvoiceTotals,
 } from "@haben/core";
+import { land } from "../../../lib/land.ts";
 import type { Buyer, DirectDebit, InvoiceDocument, InvoiceFormat, Seller } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
@@ -44,13 +45,17 @@ function postanschrift(company: Company): Pick<Seller, "adresszusatz" | "strasse
   };
 }
 
-/** Verkäufer aus den Firmendaten; mit `bank` das gewählte weitere Zahlungskonto statt des Standards (#1887) */
+/**
+ * Verkäufer aus den Firmendaten; mit `bank` das gewählte weitere Zahlungskonto statt des Standards (#1887).
+ * Ausstellerland (BT-40): EN 16931 BR-09 und BR-CL-14, Pflichtfeld und Ländercode nach ISO 3166-1.
+ * https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/tag/v2026-08-31
+ */
 export function sellerFrom(company: Company, bank: SellerBank | null = null): Seller {
   const { iban, bic, kontoinhaber, bank: bankName } = bank ?? company;
   return {
     name: company.name,
     ...postanschrift(company),
-    land: "DE",
+    land: land.inland,
     email: company.email,
     ...(company.telefon ? { telefon: company.telefon } : {}),
     ...(company.steuernummer ? { steuernummer: company.steuernummer } : {}),
@@ -81,8 +86,8 @@ function sellerLegalInfo(company: Company): Pick<Seller, "legalInfo"> {
 
 /**
  * Absender eines festgeschriebenen Belegs in einem neuen Brief (Mahnung, Auftragsbestätigung, Lieferschein): Name,
- * Anschrift, Pflichtangaben und WEEE-Reg.-Nr. von heute, denn ein neuer Brief braucht sie auch dann, wenn der Beleg älter ist als die
- * Angaben. Bankverbindung und Steuernummer bleiben wie auf dem Beleg.
+ * Anschrift, Pflichtangaben und WEEE-Reg.-Nr. von heute. Ausstellerland, Bankverbindung und Steuernummer bleiben wie auf
+ * dem Beleg.
  */
 export function withCurrentSeller(seller: Seller, company: Company): Seller {
   // Der Zusatz vom Festschreiben gehört zur alten Anschrift und fällt mit ihr weg (#923)
@@ -106,10 +111,10 @@ export function withCurrentSeller(seller: Seller, company: Company): Seller {
 export async function withCurrentBuyer(q: Db | Tx, buyer: Buyer, contactId: string | null): Promise<Buyer> {
   const [contact] = contactId ? await q.select().from(schema.contacts).where(eq(schema.contacts.id, contactId)) : [];
   if (!contact) return buyer;
-  const { name, adresszusatz, strasse, plz, ort, land } = contact;
+  const { name, adresszusatz, strasse, plz, ort, land, vatTerritory } = contact;
   // Der Zusatz vom Festschreiben gehört zur alten Anschrift und fällt mit ihr weg
-  const { adresszusatz: _damals, ...ohneZusatz } = buyer;
-  return { ...ohneZusatz, name, ...(adresszusatz ? { adresszusatz } : {}), strasse, plz, ort, land };
+  const { adresszusatz: _damals, vatTerritory: _gebietDamals, ...ohneZusatz } = buyer;
+  return { ...ohneZusatz, name, ...(adresszusatz ? { adresszusatz } : {}), strasse, plz, ort, land, ...(vatTerritory ? { vatTerritory } : {}) };
 }
 
 /** Käufer eines Belegs aus dem Kontakt; mit Ansprechpartner (Stand der Person beim Festschreiben, #424) */
@@ -122,6 +127,7 @@ export function buyerFrom(contact: Contact, ansprechpartner?: Buyer["ansprechpar
     plz: contact.plz,
     ort: contact.ort,
     land: contact.land,
+    ...(contact.vatTerritory ? { vatTerritory: contact.vatTerritory } : {}),
     // BT-49 (E-Rechnungs-Postfach oder erste Adresse) und BT-58 (Buchhaltung oder Allgemein); der Versand nimmt alle aus dem Kontakt
     ...(adressen.bt49 ? { email: adressen.bt49 } : {}),
     ...(adressen.bt58 ? { kontaktEmail: adressen.bt58 } : {}),

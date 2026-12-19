@@ -14,6 +14,7 @@ import {
 } from "../../server/functions/archive.ts";
 import { startFastbillImport } from "../../server/functions/fastbill.ts";
 import { startMocoImport } from "../../server/functions/moco.ts";
+import { startPapierkramImport } from "../../server/functions/papierkram.ts";
 import { getImportStatus } from "../../server/functions/umzug-status.ts";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Icon } from "../Icon.tsx";
@@ -48,6 +49,7 @@ export function ImportCard({
   const startSevdesk = useServerFn(startSevdeskImport);
   const startFastbill = useServerFn(startFastbillImport);
   const startMoco = useServerFn(startMocoImport);
+  const startPapierkram = useServerFn(startPapierkramImport);
   const importAccountable = useServerFn(importAccountableExport);
   const cancelAccountable = useServerFn(cancelAccountableImport);
   const pollStatus = useServerFn(getImportStatus);
@@ -81,9 +83,11 @@ export function ImportCard({
   /** Nur für Quellen mit API; Accountable startet mit dem Upload (onUpload) */
   const onStart = (api: ConnectedSource) =>
     action.run(async () => {
-      const started =
-        api === "sevdesk" ? await startSevdesk() : api === "fastbill" ? await startFastbill() : api === "moco" ? await startMoco() : await startLexoffice();
-      setRun(await poll(started.id));
+      const start = { lexoffice: startLexoffice, sevdesk: startSevdesk, fastbill: startFastbill, moco: startMoco, papierkram: startPapierkram };
+      const started = await start[api]();
+      const next = await poll(started.id);
+      setRun(next);
+      if (next && next.status !== "laeuft") await router.invalidate();
     });
 
   /** Accountable hat keine API: Der Export wird hier hochgeladen, danach läuft der Abruf wie bei den anderen */
@@ -214,6 +218,18 @@ function ImportProgress({
           <strong>{progress.files}</strong>
         </div>
         {source === "sevdesk" && progress.sevdeskFiles && <SevdeskFileFacts files={progress.sevdeskFiles} />}
+        {progress.papierkramEstimates && (
+          <div>
+            <span className="small muted">Angebote im Archiv</span>
+            <strong>{progress.papierkramEstimates.imported + progress.papierkramEstimates.known}</strong>
+          </div>
+        )}
+        {progress.papierkramBank && (
+          <div>
+            <span className="small muted">Bankumsätze im Archiv</span>
+            <strong>{progress.papierkramBank.imported + progress.papierkramBank.known}</strong>
+          </div>
+        )}
         {(progress.recurring ?? 0) > 0 && (
           <div>
             <span className="small muted">Dauerbelege angehalten</span>
@@ -248,6 +264,12 @@ function ImportProgress({
               Platzhalter von sevDesk stehen als Text darin: <span className="mono">{progress.sevdeskRecurring.placeholders.join(" ")}</span>
             </>
           )}
+        </p>
+      )}
+      {source === "moco" && (progress.mocoRecurring?.imported ?? 0) > 0 && (
+        <p className="small" style={{ margin: 0 }}>
+          {progress.mocoRecurring?.imported} Vorlagen aus wiederkehrenden Zusatzleistungen für{" "}
+          <Link to="/rechnungen/wiederkehrend">wiederkehrende Rechnungen</Link> pausiert übernommen; prüfe und aktiviere sie dort.
         </p>
       )}
       {source === "sevdesk" && (progress.vatReports ?? 0) > 0 && (

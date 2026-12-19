@@ -6,7 +6,9 @@ import { type DocumentPreview, PreviewButton } from "../../../components/Documen
 import { DocumentStatus } from "../../../components/DocumentStatus.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
+import { alsVorlageAnlegenMoeglich, GUTSCHRIFT_GRUND, istVorlagegrundlage, VORLAGE_NEU_AUSLESEN_TEXT } from "../../../lib/belegliste.ts";
 import { useKuerzelText } from "../../../lib/tastatur.ts";
+import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import { BUCHEN_KUERZEL } from "../../../lib/tastenkuerzel.ts";
 import type { BelegFormApi } from "./-beleg-aktionen.tsx";
 import type { Detail } from "./-beleg-vorschau.tsx";
@@ -38,6 +40,7 @@ export function BelegHead({
 }) {
   const { document: doc, navigation } = data;
   const offen = istOffen(data, headState.inhaber);
+  const vorlage = istVorlagegrundlage(data.zustand);
   const bookTitle = useKuerzelText(BUCHEN_KUERZEL);
   const gesperrt = headState.busy || laeuft(doc);
   return (
@@ -54,6 +57,9 @@ export function BelegHead({
             extractionStatus={doc.extractionStatus}
             cancelled={data.cancellation !== null}
             keinBeleg={data.keinBeleg}
+            abgelegtAm={doc.abgelegtAm}
+            abgelegtGrund={doc.abgelegtGrund}
+            inVorlage={data.inVorlage}
             kursMonat={data.kursMonat}
           />
         </div>
@@ -66,9 +72,12 @@ export function BelegHead({
             <button type="submit" form="beleg-form" className="btn" disabled={gesperrt || !headState.dirty}>
               Speichern
             </button>
-            <button type="button" className="btn btn-primary" disabled={gesperrt} title={bookTitle} onClick={() => headState.api.current?.book()}>
-              Buchen
-            </button>
+            {/* Eine Vorlagegrundlage wird nie selbst gebucht (#3298, #3386): Der Knopf fehlt ganz, statt gesperrt dazustehen */}
+            {!vorlage && (
+              <button type="button" className="btn btn-primary" disabled={gesperrt} title={bookTitle} onClick={() => headState.api.current?.book()}>
+                Buchen
+              </button>
+            )}
           </>
         )}
         <BelegMenu data={data} headState={headState} />
@@ -82,6 +91,7 @@ export function BelegHead({
 export function BelegActionBar({ data, headState, preview }: { data: Detail; headState: BelegHeadState; preview: DocumentPreview }) {
   const barPreviewBtn = useRef<HTMLButtonElement>(null);
   const gesperrt = headState.busy || laeuft(data.document);
+  const vorlage = istVorlagegrundlage(data.zustand);
   return (
     <ActionBar>
       <BelegMenu data={data} headState={headState} />
@@ -102,9 +112,11 @@ export function BelegActionBar({ data, headState, preview }: { data: Detail; hea
           <button type="submit" form="beleg-form" className="btn" disabled={gesperrt || !headState.dirty}>
             Speichern
           </button>
-          <button type="button" className="btn btn-primary" disabled={gesperrt} onClick={() => headState.api.current?.book()}>
-            Buchen
-          </button>
+          {!vorlage && (
+            <button type="button" className="btn btn-primary" disabled={gesperrt} onClick={() => headState.api.current?.book()}>
+              Buchen
+            </button>
+          )}
         </>
       )}
     </ActionBar>
@@ -114,16 +126,38 @@ export function BelegActionBar({ data, headState, preview }: { data: Detail; hea
 /** `⋯` mit allem Seltenen: Anlage, Original, Duplizieren, neu Auslesen und Löschen */
 function BelegMenu({ data, headState }: { data: Detail; headState: BelegHeadState }) {
   const navigate = useNavigate();
-  return <MoreActionsMenu items={belegMenuItems(data, headState, (id) => void navigate({ to: "/anlagen/$id", params: { id } }))} />;
+  const dauerbelege = useBereichAktiv("/dauerbelege");
+  return (
+    <MoreActionsMenu
+      items={belegMenuItems(
+        data,
+        headState,
+        (id) => void navigate({ to: "/anlagen/$id", params: { id } }),
+        dauerbelege ? (id) => void navigate({ to: "/dauerbelege/neu", search: { beleg: id } }) : null,
+        (id) => void navigate({ to: "/rechnungen/$id", params: { id } }),
+      )}
+    />
+  );
 }
 
-export function belegMenuItems(data: Detail, headState: BelegHeadState, zurAnlage: (id: string) => void): ActionMenuItem[] {
+/** `zurVorlage` null: Dauerbelege unter Einstellungen › Bereiche ausgeblendet, dann fehlt „Als Vorlage anlegen“ */
+export function belegMenuItems(
+  data: Detail,
+  headState: BelegHeadState,
+  zurAnlage: (id: string) => void,
+  zurVorlage: ((id: string) => void) | null,
+  zurRechnung: (id: string) => void = () => {},
+): ActionMenuItem[] {
   const { document: doc, assetId, aiAvailable } = data;
   const offen = istOffen(data, headState.inhaber);
   const gesperrt = headState.busy || laeuft(doc);
+  const vorlage = istVorlagegrundlage(data.zustand);
   const auslesbar = aiAvailable && doc.mimeType !== "application/xml" && doc.mimeType !== "image/heic";
+  const original = doc.status === "neu" && doc.recurringDocumentId === null;
+  const rechnung = data.rechnungId;
   return [
     ...(assetId ? [{ key: "anlage", label: "Zur Anlage", onSelect: () => zurAnlage(assetId) }] : []),
+    ...(rechnung ? [{ key: "rechnung", label: "Zur Rechnung", onSelect: () => zurRechnung(rechnung) }] : []),
     {
       key: "original",
       label: "Original herunterladen",
@@ -132,8 +166,52 @@ export function belegMenuItems(data: Detail, headState: BelegHeadState, zurAnlag
     ...(headState.inhaber && !laeuft(doc)
       ? [{ key: "duplizieren", label: "Beleg duplizieren", disabled: headState.duplizieren.busy, onSelect: headState.duplizieren.waehlen }]
       : []),
-    ...(offen && auslesbar ? [{ key: "ki", label: "Mit KI neu auslesen", disabled: gesperrt, onSelect: () => headState.api.current?.reextract() }] : []),
-    ...(offen ? [{ key: "loeschen", label: "Löschen", danger: true, trenner: true, disabled: gesperrt, onSelect: () => headState.api.current?.delete() }] : []),
+    ...(zurVorlage &&
+    headState.inhaber &&
+    alsVorlageAnlegenMoeglich(doc, { angekuendigterAbschlag: data.angekuendigterAbschlag, keinBeleg: data.keinBeleg }, data.vorlagen)
+      ? [{ key: "vorlage", label: "Als Vorlage anlegen", disabled: gesperrt, onSelect: () => zurVorlage(doc.id) }]
+      : []),
+    // Erhaltene Gutschrift (#2584): Der Kunde hat sie ausgestellt; die Datei wird als Ausgangsrechnung übernommen
+    ...(headState.inhaber && data.gutschrift && original && !doc.abgelegtAm && !data.inVorlage && doc.mimeType === "application/pdf"
+      ? [
+          {
+            key: "gutschrift",
+            label: "Als Gutschrift übernehmen",
+            disabled: gesperrt,
+            ...(gesperrt ? { hinweis: "Der Beleg wird gerade ausgelesen oder gespeichert." } : {}),
+            onSelect: () => headState.api.current?.gutschrift(),
+          },
+        ]
+      : []),
+    ...(headState.inhaber && original && !doc.abgelegtAm && !data.inVorlage
+      ? [{ key: "ablegen", label: "Ablegen — kein Buchungsbeleg", disabled: gesperrt, onSelect: () => headState.api.current?.ablegen() }]
+      : []),
+    ...(headState.inhaber && data.zustand === "abgelegt" && doc.abgelegtGrund !== GUTSCHRIFT_GRUND
+      ? [{ key: "zuruecknehmen", label: "Ablegen rückgängig", disabled: gesperrt, onSelect: () => headState.api.current?.ablegenZuruecknehmen() }]
+      : []),
+    ...(offen && auslesbar
+      ? [
+          {
+            key: "ki",
+            label: "Mit KI neu auslesen",
+            disabled: gesperrt || vorlage,
+            hinweis: vorlage ? VORLAGE_NEU_AUSLESEN_TEXT : undefined,
+            onSelect: () => headState.api.current?.reextract(),
+          },
+        ]
+      : []),
+    ...(offen
+      ? [
+          {
+            key: "loeschen",
+            label: "Löschen",
+            danger: true,
+            trenner: true,
+            disabled: gesperrt || vorlage,
+            onSelect: () => headState.api.current?.delete(),
+          },
+        ]
+      : []),
   ];
 }
 

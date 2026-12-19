@@ -1,0 +1,57 @@
+name: Erweiterung in die Stores
+
+# Lädt die Erweiterung „Haben für Mein ELSTER“ eines vorhandenen Tags vX.Y.Z in die angehakten Stores: eine Version,
+# die das Release übersprungen hat, weil sich die Erweiterung nicht geändert hatte oder der Store noch nicht in
+# EXTENSION_STORES stand, oder eine, die ein Store abgelehnt hat. Auf dem Tag starten (Actions › Erweiterung in die
+# Stores › Run workflow › Use workflow from: Tags), Secrets wie in docs/entwicklung.md, „Erweiterung in den Stores“.
+on:
+  workflow_dispatch:
+    inputs:
+      chrome:
+        description: In den Chrome Web Store hochladen (Einreichen im Dashboard)
+        type: boolean
+        default: false
+      firefox:
+        description: Bei Mozilla Add-ons einreichen
+        type: boolean
+        default: false
+      edge:
+        description: Bei Microsoft Edge Add-ons einreichen
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: erweiterung-stores
+  cancel-in-progress: false
+
+jobs:
+  erweiterung:
+    uses: ./.github/workflows/erweiterung.yml
+    permissions:
+      contents: read
+
+  # Secrets mit Namen statt `inherit`, wie in release.yml: `inherit` reicht nur an Workflows desselben Owners
+  stores:
+    needs: erweiterung
+    uses: firsttris/workflows/.github/workflows/browser-extension-stores.yml@4a91e9f4ee6be857a789f09d6a03562d9d8df134 # v1
+    with:
+      name: haben-fuer-mein-elster
+      firefox-addon-guid: haben-elster@haben.app
+      chrome: ${{ inputs.chrome }}
+      firefox: ${{ inputs.firefox }}
+      edge: ${{ inputs.edge }}
+    secrets:
+      CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+      CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+      CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+      CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+      AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+      EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+      EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+      EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+    permissions:
+      contents: read

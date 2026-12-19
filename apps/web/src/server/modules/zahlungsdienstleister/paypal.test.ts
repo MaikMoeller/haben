@@ -200,6 +200,9 @@ describe.skipIf(!testDatabaseUrl)("PayPal-Abruf (Postgres)", () => {
     expect(meldungen).toContain("Währung USD");
     expect(meldungen).toContain("Ereignis nicht unterstützt: T0001");
     expect(meldungen).toContain("nicht als vollständig abgerufen");
+    // Unvollständig übernommen (ausstehend, abgelehnt, Fremdwährung): teilweise, nicht ok (#2874)
+    const [lauf] = await sql`select anbieter, verbindung_name, ausloeser, ergebnis, neue_umsaetze from abruf_laeufe order by id desc limit 1`;
+    expect(lauf).toEqual({ anbieter: "paypal", verbindung_name: "PayPal", ausloeser: "hand", ergebnis: "teilweise", neue_umsaetze: 12 });
   });
 
   it("speichert über den Importvertrag: Quelle mit der Kennung des Händlerkontos, Zahlung und Gebühr als zwei Bewegungen, Bezug der Erstattung", async () => {
@@ -294,6 +297,9 @@ describe.skipIf(!testDatabaseUrl)("PayPal-Abruf (Postgres)", () => {
       const result = await paypal.syncPayPal(actor, jetzt);
       expect(result.error).toContain("Konflikt");
       expect(result.added).toBe(0);
+      // Der Abruf lief, nur der Konflikt hielt ihn an: teilweise, nicht fehlgeschlagen (#2874)
+      const [lauf] = await sql`select ergebnis, neue_umsaetze from abruf_laeufe order by id desc limit 1`;
+      expect(lauf).toEqual({ ergebnis: "teilweise", neue_umsaetze: 0 });
       const stand = await paypal.paypalSummary();
       expect(stand.konflikte).toHaveLength(1);
       expect(stand.lastError).toContain("Konflikt");

@@ -100,7 +100,7 @@ async function launchImport(
 
   // Diese beiden Meldungen gehörten schon zur Lexware-Office-Verbindung.
 
-  for (const source of ["sevdesk", "fastbill", "moco"] as const) {
+  for (const source of ["sevdesk", "fastbill", "moco", "papierkram"] as const) {
     if ((await latestImportFor(source))?.status === "laeuft") throw new LexofficeError(`Ein Abruf aus ${LEGACY_SOURCE[source].product} läuft bereits.`);
   }
 

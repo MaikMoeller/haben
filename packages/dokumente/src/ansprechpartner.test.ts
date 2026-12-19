@@ -21,15 +21,15 @@ const mit: Buyer = {
 
 describe("Ansprechpartner im Empfängerblock", () => {
   it("steht hinter dem Firmennamen und vor der Anschrift, deutsch und englisch", () => {
-    expect(recipientLines(mit)).toEqual([mit.name, "z. Hd. Mara Beispiel", mit.strasse, `${mit.plz} ${mit.ort}`]);
+    expect(recipientLines(mit, "DE")).toEqual([mit.name, "z. Hd. Mara Beispiel", mit.strasse, `${mit.plz} ${mit.ort}`]);
   });
 
   it("ohne Ansprechpartner wie bisher", () => {
-    expect(recipientLines(sampleBuyer)).toEqual([sampleBuyer.name, sampleBuyer.strasse, `${sampleBuyer.plz} ${sampleBuyer.ort}`]);
+    expect(recipientLines(sampleBuyer, "DE")).toEqual([sampleBuyer.name, sampleBuyer.strasse, `${sampleBuyer.plz} ${sampleBuyer.ort}`]);
   });
 
   it("zeigt Funktion, E-Mail und Telefon nicht", () => {
-    expect(recipientLines(mit).join("\n")).not.toMatch(/Einkauf|mara@|7654321/);
+    expect(recipientLines(mit, "DE").join("\n")).not.toMatch(/Einkauf|mara@|7654321/);
   });
 });
 

@@ -6,7 +6,7 @@ import { db, schema } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { today } from "../../today.ts";
 import { underSendLock } from "../elster/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 
 /*
  * Vermerke zum Jahresabschluss einer GmbH oder UG (#2174): Gibt die Steuerberatung die E-Bilanz ab (§ 5b EStG) oder
@@ -34,10 +34,10 @@ export interface AbschlussVermerk {
   createdAt: Date;
 }
 
-/** Was gegen den Tag spricht, ohne Datenbank: frühestens am 1. Januar nach dem Stichtag, nicht in der Zukunft */
-export function abschlussVermerkProblem(year: number, datum: string, heute: string): string | null {
+/** Was gegen den Tag spricht, ohne Datenbank: frühestens am Tag nach dem Stichtag (Ende des Wirtschaftsjahres), nicht in der Zukunft */
+export function abschlussVermerkProblem(year: number, stichtag: string, datum: string, heute: string): string | null {
   if (datum > heute) return "Der Tag liegt in der Zukunft.";
-  if (datum < `${year + 1}-01-01`) return `Der Tag liegt vor dem Ende des Geschäftsjahres ${year}.`;
+  if (datum <= stichtag) return `Der Tag liegt vor dem Ende des Geschäftsjahres ${year}.`;
   return null;
 }
 
@@ -68,9 +68,9 @@ export async function vermerkeAbschluss(
   if (!parsed.success) throw new AbschlussVermerkError(parsed.error.issues[0]?.message ?? "Angaben unvollständig.");
   const { datum } = parsed.data;
   const note = parsed.data.note || null;
-  const problem = abschlussVermerkProblem(year, datum, heute);
-  if (problem) throw new AbschlussVermerkError(problem);
   const firma = await loadCompany();
+  const problem = abschlussVermerkProblem(year, wirtschaftsjahrDerFirma(firma, year).bis, datum, heute);
+  if (problem) throw new AbschlussVermerkError(problem);
   const { rechtsform } = firma;
   const zulaessig = art === "ebilanz" ? gewinnermittlungImJahr(firma, year) === "bilanz" : isKapitalgesellschaft(rechtsform);
   if (!zulaessig) throw new AbschlussVermerkError("Einen Jahresabschluss mit Bilanz gibt es nur für GmbH und UG.");

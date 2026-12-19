@@ -53,11 +53,11 @@ describe.skipIf(!testDatabaseUrl)("Bestandsvortrag nach EÜR-Wechsel (#418)", ()
       [privat, 10_000, 0],
       [bank, 0, 10_000],
     ]);
-    const alt = await ledger.saldenliste(ledger.ledgerRange(2026));
+    const alt = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2026));
     expect(alt.find((r) => r.account === bank)).toMatchObject({ saldo: 99_900, vortrag: 0 });
-    const erstes = await ledger.saldenliste(ledger.ledgerRange(2027));
+    const erstes = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2027));
     expect(erstes.find((r) => r.account === bank)).toMatchObject({ saldo: 110_000, eroeffnung: 100_000 });
-    const folge = await ledger.saldenliste(ledger.ledgerRange(2028));
+    const folge = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2028));
     expect(folge.map((r) => [r.account, r.saldo])).toEqual(
       [
         [kapital, -110_000],

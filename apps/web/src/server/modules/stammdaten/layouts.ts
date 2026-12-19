@@ -23,6 +23,7 @@ import { removeLayout } from "./layout-loeschen.ts";
 import { fontsForRender } from "./schriften.ts";
 import { checkLayoutSwitch, loadDesign, lockFooter } from "./letterhead.ts";
 import { testStubPdf } from "./layout-test-pdf.ts";
+import { mitBriefpapier } from "./briefpapier.ts";
 
 /*
  * Eigene Belegvorlagen (#113): hochladen, benennen, löschen und je Belegart zuordnen. Ein Layout gilt für alles, was ab
@@ -364,7 +365,7 @@ export async function withCustomLayout<T>(type: LayoutDocumentType, letterhead: 
   if (!layout) {
     const mitLayout = await mitEingebautemLayout(type, letterhead, undefined, q);
     const stub = testStubPdf();
-    return build(stub && !mitLayout.pdfFrom ? { ...mitLayout, pdfFrom: () => stub } : mitLayout);
+    return mitBriefpapier(await build(stub && !mitLayout.pdfFrom ? { ...mitLayout, pdfFrom: () => stub } : mitLayout), mitLayout);
   }
   // Kennt das Layout die Stelle der Pflichtangaben nicht, bekommt es sie nur über legal (#1651)
   const eigener = { ...letterhead, legalFieldOnly: !kenntPflichtangabenFelder(layout.source) };
@@ -394,5 +395,5 @@ export async function withCustomLayout<T>(type: LayoutDocumentType, letterhead: 
       `Das Layout „${layout.name}“ ließ sich nicht setzen: ${typstMeldung(error)}. Bitte unter Einstellungen › Beleggestaltung ein anderes wählen.`,
     );
   }
-  return build({ ...eigener, pdfFrom: () => pdf });
+  return mitBriefpapier(await build({ ...eigener, pdfFrom: () => pdf }), eigener);
 }

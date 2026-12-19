@@ -9,7 +9,15 @@ import {
   type Prozent,
 } from "@haben/core";
 import type { Tx } from "../../db/index.ts";
-import { ausfuehrungMitFreigabe, faelligeFreigabenNachholen, parkart, steuer13bAnteil, vorsteuerAnteile } from "../umsatzsteuer/index.ts";
+import {
+  ausfuehrungMitFreigabe,
+  faelligeFreigabenNachholen,
+  parkart,
+  steuer13bAnteil,
+  steuer13bKost1,
+  vorsteuerAnteile,
+  vorsteuerKost1,
+} from "../umsatzsteuer/index.ts";
 
 /*
  * Vorsteuer, die beim Buchen auf dem Zwischenkonto steht (SKR03 1548, SKR04 1434): bei der Gutschrift, die bereits
@@ -55,14 +63,14 @@ export async function vorsteuerAusgleich(
     await faelligeFreigabenNachholen(tx, doc.id, monatsendeVon(datum));
     // Auch eine Kursdifferenz: Mit ihr ist das Entgelt voll vereinnahmt (steuer13b-anteil.ts)
     const anteil = await steuer13bAnteil(tx, doc, amount, datum);
-    return anteil === null ? [] : steuer13bUmbuchung(anteil, kontenrahmen);
+    return anteil === null ? [] : steuer13bUmbuchung(anteil, kontenrahmen, await steuer13bKost1(tx, doc.id, anteil, datum));
   }
   // Vorkasse vor dem Rechnungsdatum: nichts umbuchen, sondern die Freigabe abwarten, die den Anteil zum Rechnungsdatum
   // zieht. Nur bei einem Beleg, der seine Vorsteuer über eine Freigabe führt; ohne sie (Jahr der Ausführung
   // abgeschlossen) bleibt es beim Ausgleich mit der Zahlung, sonst wäre die Steuer nirgends mehr abziehbar.
   if (doc.documentDate && datum < doc.documentDate && (await ausfuehrungMitFreigabe(tx, doc.id)) !== null) return [];
   const anteile = await vorsteuerAnteile(tx, doc, totals, amount, datum, kursdifferenz);
-  return anteile === null ? [] : vorsteuerAusgleichPosting(anteile, kontenrahmen);
+  return anteile === null ? [] : vorsteuerAusgleichPosting(anteile, kontenrahmen, await vorsteuerKost1(tx, doc.id, anteile, datum));
 }
 
 /**

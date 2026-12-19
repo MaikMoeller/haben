@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatEuro, parsePeriodKey, periodKey, periodLabel, type VatPeriod, ZM_ART_LABEL, zmEuro } from "@haben/core";
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/_app/umsatzsteuer/zm/$quartal")({
     if (!period || period.month < 41) throw notFound();
     return getZm({ data: period });
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `Zusammenfassende Meldung ${loaderData ? periodLabel(loaderData.period) : ""} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Zusammenfassende Meldung ${loaderData ? periodLabel(loaderData.period) : ""}`) }] }),
   component: ZmPage,
 });
 
@@ -204,12 +205,14 @@ function ZmSenden({ data }: { data: Data }) {
           ready={!fehler && !nichtsZuSenden}
           busy={action.busy}
           notice={action.notice}
-          confirmTitle={`${naechste.berichtigt ? "Berichtigung" : "Meldung"} an das BZSt verbindlich senden?`}
-          confirmFacts={[
-            { label: "Meldung", value: "Zusammenfassende Meldung" },
-            { label: "Zeitraum", value: periodLabel(data.period) },
-          ]}
-          confirmText={`Die ${naechste.berichtigt ? "Berichtigung" : "Meldung"} geht an das Bundeszentralamt für Steuern und lässt sich danach nur noch berichtigen.`}
+          bestaetigung={{
+            titel: `${naechste.berichtigt ? "Berichtigung" : "Meldung"} an das BZSt verbindlich senden?`,
+            text: `Die ${naechste.berichtigt ? "Berichtigung" : "Meldung"} geht an das Bundeszentralamt für Steuern und lässt sich danach nur noch berichtigen.`,
+            fakten: [
+              { label: "Meldung", value: "Zusammenfassende Meldung" },
+              { label: "Zeitraum", value: periodLabel(data.period) },
+            ],
+          }}
           footer="Zusammenfassende Meldung (Datenart ZMDO) über ERiC. Das Übertragungsprotokoll wird als PDF abgelegt."
           onSubmit={onSubmit}
         />

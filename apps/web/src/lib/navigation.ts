@@ -1,3 +1,4 @@
+import type { CustomPage } from "../server/modules/eigene-seiten/index.ts";
 import { type SettingsArea, settingsAreas } from "./settings-areas.ts";
 import { ACCENT_PATTERN, gewinnermittlungImJahr, isKapitalgesellschaft, inkOnAccent, needsEdgeOnNav, type Gewinnermittlungsbeginn } from "@haben/core";
 import type { IconName } from "../components/Icon.tsx";
@@ -207,18 +208,27 @@ export interface SichtbareSeite {
   icon: IconName;
   to: string;
   params?: { id: string };
-  externalUrl?: string;
+  externalTarget?: "_self" | "_blank";
   settingsArea?: SettingsArea;
   keywords?: string;
   /** Satz der Gruppe, nur bei Seiten der Navigation (#1253) */
   hinweis?: string;
 }
 
-export interface EigeneSeiteNav {
-  id: string;
-  name: string;
-  url: string;
-  openInNewTab: boolean;
+export const vomBetreiber = (seite: EigeneSeiteNav) => seite.id.startsWith("betreiber-");
+
+export type EigeneSeiteNav = Pick<CustomPage, "id" | "name" | "url" | "position" | "openMode">;
+
+/** Gemeinsames Ziel für Menü, Einstellungen und Schnellsuche. Menü und Suche zeigen dazu ein Symbol (#3242). */
+export function eigeneSeiteZiel(seite: EigeneSeiteNav) {
+  switch (seite.openMode) {
+    case "new_tab":
+      return { to: seite.url, externalTarget: "_blank", icon: "external" } as const;
+    case "same_tab":
+      return { to: seite.url, externalTarget: "_self", icon: "link" } as const;
+    case "frame":
+      return { to: "/seiten/$id", params: { id: seite.id }, icon: "embed" } as const;
+  }
 }
 
 /** Dieselben Seiten wie in der Navigation, gefiltert nach Rolle, Rechtsform, Mitarbeitern, Bereichen und eigenen Seiten (#617) */
@@ -249,28 +259,10 @@ export function sichtbareNavSeiten({
       seiten.push({ key: link.to, label: link.label, group: group.label, icon: link.icon, to: link.to, hinweis: group.hinweis });
     }
   }
+  for (const seite of eigeneSeiten) {
+    if (inhaber || vomBetreiber(seite)) seiten.push({ key: `seite-${seite.id}`, label: seite.name, group: "Eigene Seiten", ...eigeneSeiteZiel(seite) });
+  }
   if (inhaber) {
-    for (const seite of eigeneSeiten) {
-      if (seite.openInNewTab) {
-        seiten.push({
-          key: `seite-${seite.id}`,
-          label: seite.name,
-          group: "Eigene Seiten",
-          icon: "external",
-          to: seite.url,
-          externalUrl: seite.url,
-        });
-      } else {
-        seiten.push({
-          key: `seite-${seite.id}`,
-          label: seite.name,
-          group: "Eigene Seiten",
-          icon: "embed",
-          to: "/seiten/$id",
-          params: { id: seite.id },
-        });
-      }
-    }
     seiten.push({
       key: "einstellungen",
       label: "Einstellungen",

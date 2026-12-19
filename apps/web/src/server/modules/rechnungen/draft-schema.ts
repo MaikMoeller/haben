@@ -95,6 +95,8 @@ export const draftSchema = z
         }),
       )
       .max(BELEG_POSITIONEN_MAX),
+    defaultKost1Id: z.uuid().nullable().optional(),
+    defaultKost2Id: z.uuid().nullable().optional(),
     /** Gesamtrabatt in Prozent oder als fester Betrag im Preismodus; null = keiner */
     discount: z.nullable(discountSchema).default(null),
     paymentMethod: z.enum(INVOICE_PAYMENT_METHODS).default("ueberweisung"),

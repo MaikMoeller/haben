@@ -1,9 +1,57 @@
 import { describe, expect, it } from "vitest";
-import { baseRateError, daysOverdue, dunningAmounts, dunningFeeError, lateInterest, parseBaseRate } from "./dunning.ts";
+import {
+  baseRateError,
+  daysOverdue,
+  dunningAmounts,
+  dunningFeeError,
+  lateInterest,
+  parseBaseRate,
+  splitDunningSalutation,
+  withDunningSalutation,
+} from "./dunning.ts";
 import { computeEuer } from "./euer.ts";
 import { directPosting } from "./posting.ts";
 
 describe("Mahnung", () => {
+  it.each([
+    "Sehr geehrte Frau Muster,",
+    "Geehrte Frau Muster,",
+    "Werte Frau Muster,",
+    "guten Tag {ansprechpartner},",
+    "Guten Morgen {ansprechpartner},",
+    "Guten Abend Max,",
+    "Servus Max,",
+    "*Hallo* Max,",
+    "Lieber Max,",
+    "\u00A0Sehr\u00A0geehrte Frau Muster,",
+  ])("lässt die eigene Anrede „%s“ allein stehen", (anrede) => {
+    expect(withDunningSalutation(`${anrede}\nbitte zahlen.`)).toBe(`${anrede}\nbitte zahlen.`);
+  });
+
+  it.each(["\n", " \n", "\r\n"])("trennt für das Blatt die vorgeschlagene Anrede in eigener Zeile ab, Zeilenende %j", (ende) => {
+    expect(splitDunningSalutation(`Sehr geehrte Damen und Herren,${ende}bitte zahlen.`)).toEqual({
+      salutation: "Sehr geehrte Damen und Herren,",
+      intro: "bitte zahlen.",
+    });
+  });
+
+  it.each([
+    "Guten Tag Frau Muster,\nbitte zahlen.",
+    "Hallo `Muster & Sohn`,\nbitte zahlen.",
+    "Guten Tag, bitte zahlen Sie bis Freitag.\nMelden Sie sich gern.",
+    "Sehr geehrte Damen und Herren, bitte zahlen.",
+    "Sehr geehrte Damen und Herren,\n\nbitte zahlen.",
+    "*Sehr geehrte Damen und Herren,*\nbitte zahlen.",
+    "Sehr geehrte Damen und Herren,",
+    "Sehr geehrte Damen und Herren,!",
+  ])("lässt die Einleitung für das Blatt, wie sie geschrieben ist: %j", (intro) => {
+    expect(splitDunningSalutation(intro)).toEqual({ salutation: "", intro });
+  });
+
+  it("stellt einem Text ohne Anrede eine voran", () => {
+    expect(withDunningSalutation("leider fehlt die Zahlung.")).toBe("Sehr geehrte Damen und Herren,\nleider fehlt die Zahlung.");
+  });
+
   it("Verzugstage ab dem Tag nach der Fälligkeit", () => {
     expect(daysOverdue("2026-09-16", "2026-10-16")).toBe(30);
     expect(daysOverdue("2026-10-20", "2026-10-16")).toBe(0);

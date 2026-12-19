@@ -106,4 +106,90 @@ describe.skipIf(!testDatabaseUrl)("Kassenbuch (Postgres)", () => {
     ]);
     expect(euer.monthly.ausgaben[9]).toBe(2_000);
   });
+
+  /** Zeilen der Buchung zu einer Kassenzeile, Soll zuerst */
+  async function journalLines(cashEntryId: string) {
+    const rows = await sql`select l.account, l.debit, l.credit from journal_lines l join cash_entries c on c.journal_entry_id = l.entry_id
+      where c.id = ${cashEntryId} order by l.debit desc`;
+    return rows.map((l) => [l.account, Number(l.debit), Number(l.credit)]);
+  }
+
+  async function kontenrahmenUndRechtsform(kontenrahmen: "SKR03" | "SKR04", rechtsform: "einzelunternehmen" | "gmbh") {
+    await sql`update company set kontenrahmen = ${kontenrahmen}, rechtsform = ${rechtsform}`;
+  }
+
+  // Konten je Rahmen und Rechtsform; in der GmbH steht auf beiden Seiten das Verrechnungskonto des Gesellschafters
+  it.each([
+    ["SKR03", "einzelunternehmen", "entnahme", "1000", "1800"],
+    ["SKR03", "einzelunternehmen", "einlage", "1000", "1890"],
+    ["SKR04", "einzelunternehmen", "entnahme", "1600", "2100"],
+    ["SKR04", "einzelunternehmen", "einlage", "1600", "2180"],
+    ["SKR03", "gmbh", "entnahme", "1000", "0730"],
+    ["SKR04", "gmbh", "einlage", "1600", "3510"],
+    ["SKR03", "einzelunternehmen", "einzahlung", "1000", "1360"],
+    ["SKR04", "einzelunternehmen", "abhebung", "1600", "1460"],
+  ] as const)("Storno gleicht das Gegenkonto der Buchung aus (%s, %s, %s)", async (kontenrahmen, rechtsform, kind, kasse, gegenkonto) => {
+    await kontenrahmenUndRechtsform(kontenrahmen, rechtsform);
+    // Anfangsbestand über eine andere Art, damit das geprüfte Gegenkonto nur Buchung und Storno trägt
+    const anfang = kind === "einzahlung" || kind === "abhebung" ? "einlage" : "abhebung";
+    await cash.createCashEntry(actor, { kind: anfang, date: "2026-10-01", amount: 10_000 }, today);
+    const original = await cash.createCashEntry(actor, { kind, date: "2026-10-02", amount: 2_500 }, today);
+    const ausgang = original.amount < 0;
+    expect(await journalLines(original.id)).toEqual([
+      [ausgang ? gegenkonto : kasse, 2_500, 0],
+      [ausgang ? kasse : gegenkonto, 0, 2_500],
+    ]);
+
+    const storno = await cash.reverseCashEntry(actor, original.id, today);
+    expect(await journalLines(storno.id)).toEqual([
+      [ausgang ? kasse : gegenkonto, 2_500, 0],
+      [ausgang ? gegenkonto : kasse, 0, 2_500],
+    ]);
+    const { saldenliste } = await import("../buchhaltung/index.ts");
+    const salden = await saldenliste({ from: "2026-01-01", to: "2027-01-01" });
+    expect(salden.filter((z) => z.soll !== 0 || z.haben !== 0 || z.saldo !== 0).map((z) => z.account)).not.toContain(gegenkonto);
+    expect(salden.find((z) => z.account === kasse)?.saldo).toBe(10_000);
+  });
+
+  it.each(["SKR03", "SKR04"] as const)("Anlage EÜR: Storno im selben Jahr hebt sich auf, im Folgejahr ohne negativen Betrag (%s)", async (kontenrahmen) => {
+    await kontenrahmenUndRechtsform(kontenrahmen, "einzelunternehmen");
+    const { privateMovements } = await import("../jahreserklaerung/entnahmen-einlagen.ts");
+    await cash.createCashEntry(actor, { kind: "abhebung", date: "2025-01-02", amount: 50_000 }, today);
+    const entnahme = await cash.createCashEntry(actor, { kind: "entnahme", date: "2025-03-01", amount: 2_500 }, today);
+    const einlage = await cash.createCashEntry(actor, { kind: "einlage", date: "2025-03-01", amount: 4_000 }, today);
+    await cash.reverseCashEntry(actor, entnahme.id, "2025-03-02");
+    await cash.reverseCashEntry(actor, einlage.id, "2025-03-02");
+    expect(await privateMovements(2025)).toEqual({ entnahmen: 0, einlagen: 0 });
+
+    // Storno erst im Folgejahr: Dort steht sonst nichts auf dem Konto, der Rest zählt auf der anderen Seite
+    const spaeteEntnahme = await cash.createCashEntry(actor, { kind: "entnahme", date: "2025-12-30", amount: 2_500 }, today);
+    await cash.reverseCashEntry(actor, spaeteEntnahme.id, "2026-01-02");
+    expect(await privateMovements(2025)).toEqual({ entnahmen: 2_500, einlagen: 0 });
+    expect(await privateMovements(2026)).toEqual({ entnahmen: 0, einlagen: 2_500 });
+
+    // Mit weiteren Entnahmen im Folgejahr mindert er sie nur
+    await cash.createCashEntry(actor, { kind: "entnahme", date: "2026-02-01", amount: 6_000 }, today);
+    expect(await privateMovements(2026)).toEqual({ entnahmen: 3_500, einlagen: 0 });
+
+    const spaeteEinlage = await cash.createCashEntry(actor, { kind: "einlage", date: "2025-12-31", amount: 4_000 }, today);
+    await cash.reverseCashEntry(actor, spaeteEinlage.id, "2026-01-02");
+    expect(await privateMovements(2025)).toEqual({ entnahmen: 2_500, einlagen: 4_000 });
+    expect(await privateMovements(2026)).toEqual({ entnahmen: 7_500, einlagen: 0 });
+  });
+
+  it.each([
+    ["SKR03", "1890", "1800"],
+    ["SKR04", "2180", "2100"],
+  ] as const)("Anlage EÜR: Sind beide Seiten negativ, verrechnet Haben sie, statt sie zu tauschen (%s)", async (kontenrahmen, einlagen, entnahmen) => {
+    await kontenrahmenUndRechtsform(kontenrahmen, "einzelunternehmen");
+    const { createManualEntry } = await import("../buchhaltung/index.ts");
+    const { privateMovements } = await import("../jahreserklaerung/entnahmen-einlagen.ts");
+    // Umbuchung eines früheren, auf dem falschen Privatkonto gebuchten Stornos, erst im Folgejahr
+    const lines = [
+      { account: einlagen, debit: 2_500, credit: 0 },
+      { account: entnahmen, debit: 0, credit: 2_500 },
+    ];
+    await createManualEntry(actor, { date: "2026-02-01", description: "Umbuchung Privatkonten", lines }, today);
+    expect(await privateMovements(2026)).toEqual({ entnahmen: 0, einlagen: 0 });
+  });
 });

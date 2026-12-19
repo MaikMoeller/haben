@@ -5,8 +5,8 @@ import { loadAdvanceVatPlan } from "./advance-vat-plan.ts";
 import { invoiceTaxReader } from "./invoice-tax.ts";
 
 /** Derselbe additive Plan wie bei späteren Änderungen: sein Altbestand steht einmal in der geprüften Eröffnung. */
-export async function legacyAdvanceOpening(year: number, frame: Kontenrahmen, q: Db | Tx): Promise<Map<string, number>> {
-  const start = `${year}-01-01`;
+/** `year`: das Wirtschaftsjahr, ab dem bilanziert wird, `start` sein erster Tag */
+export async function legacyAdvanceOpening(year: number, start: string, frame: Kontenrahmen, q: Db | Tx): Promise<Map<string, number>> {
   const originals = await q
     .select({ id: schema.invoices.id })
     .from(schema.invoices)

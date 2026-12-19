@@ -1,4 +1,4 @@
-import { entfernungspauschale, formatEuro, PAUSCHALE_LABEL, volleKilometer } from "@haben/core";
+import { entfernungspauschale, formatEuro, PAUSCHALE_LABEL, volleKilometer, kalenderjahr } from "@haben/core";
 import { type FormEvent, useState } from "react";
 import { monatFehler, useSubmitCheck } from "../lib/use-submit-check.ts";
 import { Field } from "./Field.tsx";
@@ -31,7 +31,8 @@ export function EntfernungForm({
   const [tage, setTage] = useState("");
   const [km, setKm] = useState("");
   const [betriebsstaette, setBetriebsstaette] = useState("");
-  const jahr = Number(month.slice(0, 4)) || year;
+  // Kalenderjahr: Pauschalen gehören zur Einkommensteuer
+  const jahr = kalenderjahr(month) || year;
   const strecke = volleKilometer(km);
   const betrag = entfernungspauschale(jahr, Number(tage) || 0, strecke);
   // Die Sätze des Jahres kommen aus dem Rechenkern: Satz bis zum 20. und ab dem 21. Kilometer

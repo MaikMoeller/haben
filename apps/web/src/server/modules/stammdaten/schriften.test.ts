@@ -1,16 +1,14 @@
-import { spawnSync } from "node:child_process";
 import { LAYOUT_PFLICHTFELDER, startvorlage } from "@haben/dokumente";
 import { TESTSCHRIFT_FAMILIE, testschrift } from "@haben/dokumente/testschrift";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { schliessePdfLeser } from "../../pdf-leser.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
-
-const hasPoppler = spawnSync("pdftotext", ["-v"]).status === 0;
 
 /** Die eingebaute Vorlage, deren Text in der Testschrift steht */
 const inTestschrift = `${startvorlage("beleg")}\n#set text(font: "${TESTSCHRIFT_FAMILIE}")\n// ${LAYOUT_PFLICHTFELDER.beleg.join(" ").replaceAll("|", " ")}\n`;
 
-describe.skipIf(!testDatabaseUrl || !hasPoppler)("Eigene Schriften (Postgres)", () => {
+describe.skipIf(!testDatabaseUrl)("Eigene Schriften (Postgres)", () => {
   let schriften: typeof import("./schriften.ts");
   let layouts: typeof import("./layouts.ts");
   let sql: postgres.Sql;
@@ -23,6 +21,7 @@ describe.skipIf(!testDatabaseUrl || !hasPoppler)("Eigene Schriften (Postgres)", 
   }, 30_000);
 
   afterAll(async () => {
+    schliessePdfLeser();
     await sql?.end();
   });
 

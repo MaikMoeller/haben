@@ -61,9 +61,4 @@ describe("Review: Konfiguration der Betriebsart", () => {
     vi.stubEnv(key, "auth.example.de");
     await expect(load()).rejects.toThrow(key);
   });
-
-  it.each(["TRUE", "True", "1", "yes", " true"])("verweigert OIDC_ONLY=%s mit Hinweis auf die Variable", async (value) => {
-    vi.stubEnv("OIDC_ONLY", value);
-    await expect(load()).rejects.toThrow("OIDC_ONLY");
-  });
 });

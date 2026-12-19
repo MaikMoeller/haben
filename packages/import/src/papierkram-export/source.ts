@@ -1,4 +1,5 @@
 import type { Cents } from "@haben/core";
+import { kalenderjahr } from "@haben/core";
 import { entpackBudget, unzipBegrenzt } from "../entpack-grenze.ts";
 import { mapPapierkramArticles } from "./artikel.ts";
 import { mapAngebot, mapLieferschein, mapMahnung } from "./auftraege.ts";
@@ -159,8 +160,9 @@ function appendPreviewWarnings(
   }
   const failedTimes = times.filter((t) => !t.ok).length;
   if (failedTimes > 0) warnings.push(`${failedTimes} Zeiteintrag/Zeiteinträge nicht übernehmbar (Dauer oder Datum).`);
-  const failedArticles = articles.filter((a) => !a.ok).length;
-  if (failedArticles > 0) warnings.push(`${failedArticles} Artikel nicht übernehmbar.`);
+  for (const article of articles) {
+    if (!article.ok) warnings.push(`Artikel „${article.label}“ nicht übernehmbar: ${article.reason}`);
+  }
   return { withFile, withoutFile };
 }
 
@@ -179,13 +181,25 @@ export function readPapierkramExport(archive: Uint8Array): PapierkramExportPrevi
   const bankCsv = findCsv(files, ["Bankverbindungen.csv"]);
   const umsatzCsv = findCsv(files, ["Kontoumsätze.csv", "Kontoumsaetze.csv"]);
   const bankAccounts = bankCsv ? readBankverbindungenCsv(bankCsv.bytes) : [];
-  const bankTransactions = mapPapierkramBankTransactions(umsatzCsv ? readKontoumsaetzeCsv(umsatzCsv.bytes) : [], bankAccounts);
+  const umsaetze = umsatzCsv ? readKontoumsaetzeCsv(umsatzCsv.bytes) : { rows: [], skippedWithoutDate: 0 };
+  const bankTransactions = mapPapierkramBankTransactions(umsaetze.rows, bankAccounts);
   const zeitCsv = findCsv(files, ["Zeiteinträge.csv", "Zeiteintraege.csv"]);
   const warenCsv = findCsv(files, ["Waren_oder_Dienstleistungen.csv"]);
-  const times = zeitCsv ? mapPapierkramTimes(readZeiteintraegeCsv(zeitCsv.bytes)) : [];
+  const zeitImport = zeitCsv ? mapPapierkramTimes(readZeiteintraegeCsv(zeitCsv.bytes)) : { times: [], numbered: 0 };
+  const times = zeitImport.times;
   const articles = warenCsv ? mapPapierkramArticles(readWarenCsv(warenCsv.bytes)) : [];
   const pdfs = indexPdfs(files);
   const warnings = [...kontakte.warnings, ...pdfs.warnings];
+  if (umsaetze.skippedWithoutDate > 0) {
+    warnings.push(`${umsaetze.skippedWithoutDate} Kontoumsatz/Kontoumsätze ohne Datum ausgelassen.`);
+  }
+  if (zeitImport.numbered > 0) {
+    warnings.push(
+      zeitImport.numbered === 1
+        ? "1 Zeiteintrag mit gleicher Kennung bekommt eine laufende Nummer."
+        : `${zeitImport.numbered} Zeiteinträge mit gleicher Kennung bekommen eine laufende Nummer.`,
+    );
+  }
   const { orders, dunnings } = ordersAndDunningsOf(files, pdfs, warnings);
   const { vouchers, draftsSkipped } = vouchersOf(invoiceRows, expenseRows, paymentRows, pdfs, warnings);
   const { withFile, withoutFile } = appendPreviewWarnings(warnings, vouchers, orders, dunnings, paymentRows, times, articles);
@@ -236,4 +250,30 @@ export function papierkramExportSummary(preview: PapierkramExportPreview) {
     paymentsGross: preview.paymentsGross,
     warnings: preview.warnings,
   };
+}
+
+/**
+ * Das Geschäftsjahr eines Papierkram-Jahres-Exports aus seinen Inhalten (#3026): zuerst die häufigste Jahreszahl der
+ * Belegdaten, ohne Belege die der übrigen datierten Zeilen. So landet ein ZIP für 2025 auch dann unter 2025, wenn der
+ * Dateiname nur das Exportdatum nennt.
+ */
+export function papierkramExportYear(preview: PapierkramExportPreview): number | null {
+  const yearOf = (date: string | null | undefined) => (date && /^\d{4}-\d{2}-\d{2}/.test(date) ? kalenderjahr(date) : null);
+  const frequent = (years: (number | null)[]) => {
+    const counts = new Map<number, number>();
+    for (const year of years) if (year !== null) counts.set(year, (counts.get(year) ?? 0) + 1);
+    const best = [...counts.entries()].reduce<[number, number] | null>((top, entry) => (top === null || entry[1] > top[1] ? entry : top), null);
+    return best?.[0] ?? null;
+  };
+  const voucherYears = preview.vouchers.map((v) => yearOf(v.voucher.date));
+  const fromVouchers = frequent(voucherYears);
+  if (fromVouchers !== null) return fromVouchers;
+  const otherYears: (number | null)[] = [
+    ...preview.paymentRows.map((p) => yearOf(p.date)),
+    ...preview.bankTransactions.map((t) => yearOf(t.date)),
+    ...preview.orders.map((o) => yearOf(o.date)),
+    ...preview.dunnings.map((d) => yearOf(d.date)),
+    ...preview.times.map((t) => (t.ok ? yearOf(t.time.workedOn) : null)),
+  ];
+  return frequent(otherYears);
 }

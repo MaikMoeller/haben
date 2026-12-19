@@ -9,6 +9,8 @@ const importe = {
   accountName: "Musterkonto",
   added: 2,
   skipped: 3,
+  periodFrom: null,
+  periodTo: null,
   warnings: [],
   gap: null,
   quelle: null,
@@ -55,6 +57,16 @@ describe("Meldung für Zeilen bis zum letzten Umsatz von Hand (#1867)", () => {
     expect(meldungen[1]).toEqual({
       tone: "info",
       text: "auszug.csv: 1 Umsatz vom 02.04.2026 für Musterkonto nicht importiert. Bis 05.04.2026 hast du die Umsätze von Hand eingetragen.",
+    });
+  });
+});
+
+describe("Meldung für Zeilen nach dem letzten Tag eines stillgelegten Kontos (#2899)", () => {
+  it("nennt Anzahl, Zeitraum und den letzten Tag des Kontos", () => {
+    const meldungen = importMessages({ ...importe, stilllegungAusgelassen: { anzahl: 2, von: "2026-10-03", bis: "2026-10-09", closedOn: "2026-10-02" } });
+    expect(meldungen).toContainEqual({
+      tone: "info",
+      text: "auszug.csv: 2 Umsätze vom 03.10.2026 bis 09.10.2026 für Musterkonto nicht importiert. Das Konto ist seit dem 02.10.2026 stillgelegt.",
     });
   });
 });

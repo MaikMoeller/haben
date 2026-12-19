@@ -1,5 +1,6 @@
 import { today } from "../../today.ts";
 import { berlinHour } from "../mail/index.ts";
+import { schreibeAbrufLauf } from "../abrufprotokoll/index.ts";
 import type { AbrufOptionen, AmazonAbrufErgebnis } from "./abruf.ts";
 import { hatAmazonKonten, loadAmazonZeitplan, updateAmazonZeitplan } from "./connections.ts";
 import { amazonLaufAusfuehren } from "./lauf.ts";
@@ -53,11 +54,21 @@ export async function runDueAmazonAbruf(now = new Date(), optionen: Omit<AbrufOp
 
   let lauf: Awaited<ReturnType<typeof amazonLaufAusfuehren>>;
   try {
-    lauf = await amazonLaufAusfuehren(AMAZON_SYNC_ACTOR, optionen, { meldungen: "wichtige" });
+    lauf = await amazonLaufAusfuehren(AMAZON_SYNC_ACTOR, optionen, { meldungen: "wichtige" }, "zeitplan");
   } catch (error) {
     // Nur ein Fehler vor dem Lauf; den Stand schreibt sonst lauf.ts für jeden Lauf, auch den von Hand gestarteten
     const meldung = `Amazon-Abruf fehlgeschlagen: ${error instanceof Error ? error.message : String(error)}`;
     await updateAmazonZeitplan(AMAZON_SYNC_ACTOR, { lastCheckAt: now, lastError: kurz(meldung), unvollstaendig: false });
+    await schreibeAbrufLauf(AMAZON_SYNC_ACTOR, {
+      anbieter: "amazon",
+      verbindungName: "Amazon",
+      ausloeser: "zeitplan",
+      gestartetAm: now,
+      // Die Datenbank verlangt beendet_am >= gestartet_am; bei vorgegebener Zeit (Test, Uhrensprung) kann `now` nach Date.now() liegen
+      beendetAm: new Date(Math.max(now.getTime(), Date.now())),
+      ergebnis: "fehler",
+      meldung,
+    });
     return { ...leer(), geprueft: true, fehler: [meldung] };
   }
   if (!lauf.ergebnis) {

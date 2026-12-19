@@ -1,14 +1,14 @@
 import { EINGEBAUTE_LAYOUTS, LAYOUT_DOCUMENT_TYPES, layoutVarianten } from "@haben/core";
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { dunningAmounts } from "@haben/core";
 import { buildDeliveryNotePdf, buildDunningPdf, buildEInvoice, eingebautesLayoutAlsDatei, LAYOUT_PFLICHTFELDER, startvorlage } from "@haben/dokumente";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { gmbhSeller, sampleBuyer, sampleDocument, sampleSeller } from "../../../../../../packages/dokumente/src/samples.ts";
+import { pdfLeser, schliessePdfLeser } from "../../pdf-leser.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { layoutSeiten } from "./layout-pdf.ts";
 import { fakeUniverse, paketArchiv, tarEintrag } from "./test-paket.ts";
 
 // Ein Fehler beim Aufräumen des Paket-Caches, unabhängig von Dateirechten (als root wirkte chmod nicht)
@@ -24,16 +24,8 @@ vi.mock("./layout-pakete.ts", async (importOriginal) => {
   };
 });
 
-const hasPoppler = spawnSync("pdftotext", ["-v"]).status === 0;
-
-function pdfText(pdf: Uint8Array): string {
-  const dir = mkdtempSync(join(tmpdir(), "haben-layout-test-"));
-  try {
-    writeFileSync(join(dir, "b.pdf"), pdf);
-    return execFileSync("pdftotext", [join(dir, "b.pdf"), "-"], { encoding: "utf8" });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+async function pdfText(pdf: Uint8Array): Promise<string> {
+  return (await layoutSeiten(pdf)).join("\n");
 }
 
 /** Typst Universe im Test: @preview/demo in zwei Versionen, 0.3.0 braucht @preview/hilfe */
@@ -55,7 +47,7 @@ const eigene = (art: "beleg" | "mahnung", zeichen = "EIGENES LAYOUT") => `${star
 
 const mitPaket = `#import "@preview/demo:0.1.0": marke\n${eigene("beleg")}\n#marke()\n`;
 
-describe.skipIf(!testDatabaseUrl || !hasPoppler)("Eigene Belegvorlagen (Postgres)", () => {
+describe.skipIf(!testDatabaseUrl)("Eigene Belegvorlagen (Postgres)", () => {
   let layouts: typeof import("./layouts.ts");
   let liste: typeof import("./layout-liste.ts");
   let letterhead: typeof import("./letterhead.ts");
@@ -70,6 +62,7 @@ describe.skipIf(!testDatabaseUrl || !hasPoppler)("Eigene Belegvorlagen (Postgres
   }, 30_000);
 
   afterAll(async () => {
+    schliessePdfLeser();
     await sql?.end();
   });
 
@@ -134,6 +127,16 @@ describe.skipIf(!testDatabaseUrl || !hasPoppler)("Eigene Belegvorlagen (Postgres
     expect(await sql`select 1 from beleg_layouts`).toHaveLength(0);
   }, 60_000);
 
+  it("meldet einen Lesefehler ohne Beleginhalt oder vermeintlich fehlende Pflichtangaben", async () => {
+    const lesen = vi.spyOn(pdfLeser().leser, "pageText").mockRejectedValueOnce(new Error("Vertraulicher Text"));
+    try {
+      await expect(anlegen({ name: "Lesefehler", art: "beleg", source: eigene("beleg") })).rejects.toThrow(/^Das gesetzte PDF ließ sich nicht lesen\.$/);
+      expect(await sql`select 1 from beleg_layouts`).toHaveLength(0);
+    } finally {
+      lesen.mockRestore();
+    }
+  }, 60_000);
+
   it("meldet Fehler von Typst mit Zeile", async () => {
     await expect(anlegen({ name: "Kaputt", art: "beleg", source: `#let d = 1\n#nichtda${FELDER}` })).rejects.toThrow(/Zeile 2: unknown variable: nichtda/);
   }, 60_000);
@@ -173,7 +176,7 @@ describe.skipIf(!testDatabaseUrl || !hasPoppler)("Eigene Belegvorlagen (Postgres
     expect(row).toMatchObject({ packages: [{ name: "@preview/demo", version: "0.1.0" }], frei: true });
     await layouts.assignLayout(actor, "rechnung", { kind: "eigen", id });
     const { pdf } = await layouts.withCustomLayout("rechnung", {}, (lh) => buildEInvoice({ ...sampleDocument(), ...lh }));
-    expect(pdfText(pdf)).toContain("AUS DEM PAKET");
+    expect(await pdfText(pdf)).toContain("AUS DEM PAKET");
   }, 60_000);
 
   it("ein zusammengesetzter Paketname findet den Cache eines anderen Layouts nicht", async () => {
@@ -209,7 +212,7 @@ describe.skipIf(!testDatabaseUrl || !hasPoppler)("Eigene Belegvorlagen (Postgres
     await expect(layouts.replaceLayoutSource(actor, id, `#nichtda${FELDER}`, undefined, { fetch })).rejects.toThrow(/Zeile 1/);
     expect((await liste.listLayouts()).find((l) => l.id === id)?.packagesMissing).toBe(false);
     const { pdf } = await layouts.withCustomLayout("rechnung", {}, (lh) => buildEInvoice({ ...sampleDocument(), ...lh }));
-    expect(pdfText(pdf)).toContain("AUS DEM PAKET");
+    expect(await pdfText(pdf)).toContain("AUS DEM PAKET");
   }, 60_000);
 
   it("hält die Höchstzahl des Betreibers ein (LAYOUTS_MAX_COUNT)", async () => {
@@ -280,7 +283,7 @@ describe.skipIf(!testDatabaseUrl || !hasPoppler)("Eigene Belegvorlagen (Postgres
     expect((await letterhead.loadDesign()).layouts.rechnung).toEqual({ kind: "eigen", id });
     expect((await letterhead.loadDesign()).layouts.angebot).toEqual({ kind: "eingebaut", id: "klar" });
     const { pdf, xml } = await layouts.withCustomLayout("rechnung", {}, (lh) => buildEInvoice({ ...sampleDocument(), ...lh }));
-    expect(pdfText(pdf)).toContain("EIGENES LAYOUT");
+    expect(await pdfText(pdf)).toContain("EIGENES LAYOUT");
     // Das XML hängt Haben weiter an, auch an ein eigenes Layout
     expect(Buffer.from(pdf).toString("latin1")).toContain("factur-x.xml");
     expect(xml).toContain("2026-034");
@@ -299,7 +302,7 @@ describe.skipIf(!testDatabaseUrl || !hasPoppler)("Eigene Belegvorlagen (Postgres
       return ergebnis;
     });
     expect(rechnungen).toBe(1);
-    expect(pdfText(pdf)).toContain("EIGENES LAYOUT");
+    expect(await pdfText(pdf)).toContain("EIGENES LAYOUT");
     // Das XML hängt nicht am Layout: dasselbe wie mit der eingebauten Vorlage
     expect(xml).toBe((await buildEInvoice(sampleDocument())).xml);
     let mahnungen = 0;
@@ -320,7 +323,7 @@ describe.skipIf(!testDatabaseUrl || !hasPoppler)("Eigene Belegvorlagen (Postgres
       return ergebnis;
     });
     expect(mahnungen).toBe(1);
-    expect(pdfText(mahnPdf)).toContain("EIGENE MAHNUNG");
+    expect(await pdfText(mahnPdf)).toContain("EIGENE MAHNUNG");
   }, 60_000);
 
   it("ordnet jedes eingebaute Layout aus dem Katalog zu, ein unbekanntes nicht", async () => {
@@ -403,7 +406,7 @@ describe.skipIf(!testDatabaseUrl || !hasPoppler)("Eigene Belegvorlagen (Postgres
     expect(ergebnisse.map((e) => (e.status === "fulfilled" ? "ok" : String(e.reason).slice(0, 200)))).toContain("ok");
     expect((await liste.listLayouts()).find((l) => l.id === id)?.packagesMissing).toBe(false);
     const { pdf } = await layouts.withCustomLayout("rechnung", {}, (lh) => buildEInvoice({ ...sampleDocument(), ...lh }));
-    expect(pdfText(pdf)).toMatch(/FASSUNG [AB]/);
+    expect(await pdfText(pdf)).toMatch(/FASSUNG [AB]/);
   }, 60_000);
 
   it("Löschen eines eigenen Layouts, das die Pflichtangaben zur fünften Spalte machte, wird abgelehnt (#1651)", async () => {
@@ -499,7 +502,7 @@ describe.skipIf(!testDatabaseUrl || !hasPoppler)("Eigene Belegvorlagen (Postgres
         ...lh,
       }),
     );
-    expect(pdfText(lieferschein)).toContain("EIGENER LIEFERSCHEIN");
+    expect(await pdfText(lieferschein)).toContain("EIGENER LIEFERSCHEIN");
     const doc = {
       level: 1 as const,
       date: "2026-10-16",
@@ -512,6 +515,6 @@ describe.skipIf(!testDatabaseUrl || !hasPoppler)("Eigene Belegvorlagen (Postgres
       amounts: dunningAmounts({ open: 100_000, dueDate: "2026-09-16", date: "2026-10-16", fee: 0, flatFee: false, interestRate: 0 }),
     };
     const pdf = await layouts.withCustomLayout("mahnung", {}, (lh) => buildDunningPdf({ ...doc, ...lh } as Parameters<typeof buildDunningPdf>[0]));
-    expect(pdfText(pdf)).toContain("EIGENE MAHNUNG");
+    expect(await pdfText(pdf)).toContain("EIGENE MAHNUNG");
   }, 60_000);
 });

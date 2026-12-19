@@ -19,8 +19,8 @@ import { today } from "../today.ts";
 export const getTransferPage = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => {
-    // Auftraggeber kann nur ein Bankkonto mit IBAN sein, kein Zahlungsdienstleister
-    const accounts = (await listAccounts()).filter((a) => a.iban !== null && a.purpose !== "zahlungsdienstleister");
+    // Auftraggeber kann nur ein Bankkonto mit IBAN sein, kein Zahlungsdienstleister und kein stillgelegtes (#2899)
+    const accounts = (await listAccounts()).filter((a) => a.iban !== null && a.purpose !== "zahlungsdienstleister" && !a.closedOn);
     return {
       candidates: await transferCandidates(),
       accounts: accounts.map((a) => ({ id: a.id, name: a.name, iban: a.iban!, purpose: a.purpose })),
@@ -47,8 +47,8 @@ export const decideDocumentIbanFn = createServerFn({ method: "POST" })
 export const getDirectDebitPage = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => {
-    // Gläubigerkonto kann nur ein Bankkonto mit IBAN sein, kein Zahlungsdienstleister
-    const accounts = (await listAccounts()).filter((a) => a.iban !== null && a.purpose !== "zahlungsdienstleister");
+    // Gläubigerkonto kann nur ein Bankkonto mit IBAN sein, kein Zahlungsdienstleister und kein stillgelegtes (#2899)
+    const accounts = (await listAccounts()).filter((a) => a.iban !== null && a.purpose !== "zahlungsdienstleister" && !a.closedOn);
     const day = today();
     return {
       candidates: await directDebitCandidates(day),

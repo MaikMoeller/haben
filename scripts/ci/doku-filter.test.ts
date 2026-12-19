@@ -173,6 +173,9 @@ describe("Filter des Jobs changes in ci.yml", () => {
     ["styles.css", { schreiben: { "apps/web/src/styles.css": "neu\n" } }, "false", "true"],
     ["auswahl-blatt.spec.ts", { schreiben: { "apps/web/e2e/auswahl-blatt.spec.ts": "neu\n" } }, "false", "true"],
     ["durchlaeufe.ts", { schreiben: { "apps/web/e2e/durchlaeufe.ts": "neu\n" } }, "true", "true"],
+    // handy-webkit hängt am Grundbestand (playwright.config.ts)
+    ["grundbestand.setup.ts", { schreiben: { "apps/web/e2e/grundbestand.setup.ts": "neu\n" } }, "false", "true"],
+    ["Grundbestand", { schreiben: { "apps/web/e2e/grundbestand/bank.ts": "neu\n" } }, "false", "true"],
     ["bun.lock", { schreiben: { "bun.lock": "neu\n" } }, "true", "true"],
     ["ci.yml", { schreiben: { ".github/workflows/ci.yml": "neu\n" } }, "true", "true"],
   ] as [string, Aenderung, string, string][])("%s: sso=%s, webkit=%s", (_name, aenderung, sso, webkit) => {

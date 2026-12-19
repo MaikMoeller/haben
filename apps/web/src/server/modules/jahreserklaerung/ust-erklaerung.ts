@@ -88,13 +88,15 @@ export async function ustYear(year: number): Promise<UstYear> {
     tax19: taxOf(base19, 1900),
     base7,
     tax7: taxOf(base7, 700),
+    // Umsätze zu 0 % nach § 12 Abs. 3 UStG (E3002801, #3407), wie Kz 87 der Voranmeldungen
+    base0: toWholeEuros(total("kz87")),
     vorsteuer: total("kz66"),
     vorauszahlungen: await vorauszahlungssoll(year, latest),
     // Auch hier Bemessungsgrundlagen in vollen Euro; die Steuerbeträge bleiben centgenau
     kz21: toWholeEuros(total("kz21")),
     kz45: toWholeEuros(total("kz45")),
     kz60: toWholeEuros(total("kz60")),
-    // Kz 650 (E3106101): die Kz 50 der Voranmeldungen aus denselben Journalzeilen, in Kz 81/86 schon enthalten
+    // Kz 650 (E3106101): die Kz 50 der Voranmeldungen aus denselben Journalzeilen, in Kz 81, 86 und 87 schon enthalten
     kz50: toWholeEuros(await kz50DerVoranmeldungen(year, months, frequencies)),
     kz41: toWholeEuros(total("kz41")),
     kz43: toWholeEuros(total("kz43")),

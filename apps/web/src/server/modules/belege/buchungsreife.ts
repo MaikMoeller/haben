@@ -37,9 +37,13 @@ import { kursHinweis } from "./kurs.ts";
 import type { DocumentInput } from "./beleg-schema.ts";
 import { DocumentError } from "./document-error.ts";
 import type { Document, DocumentAmount } from "./documents.ts";
+
+/** Beleg mit dem abgeleiteten Zustand `inVorlage` (#3298), für die Buchungsprüfung */
+type DocumentMitZustand = Document & { inVorlage?: boolean };
 import { belegKategorie, einzigePosition, ganzPrivat, istEntnahme, privatteil, type Belegposition } from "./positionen.ts";
 import { ABRECHNUNG_VERSCHIEDENE_ANTEILE, abrechnungPrivatteil } from "./abrechnung-privatanteil.ts";
 import { splitBookingIssues, splitLines } from "./splits.ts";
+import { VORLAGE_BUCHEN_TEXT, vorlagegrundlageInTx } from "./vorlagegrundlage.ts";
 
 /*
  * Was vor dem Buchen eines Belegs fehlt (aus documents.ts). Geprüft wird über die Positionen (#1975): Eine betriebliche
@@ -114,7 +118,7 @@ export interface BookingIssue {
 
 /** Was vor dem Buchen fehlt; leere Liste = bereit. Geprüft werden die Positionen (#1975). */
 export function bookingIssues(
-  doc: Document,
+  doc: DocumentMitZustand,
   amounts: DocumentAmount[],
   todayDate: string,
   positionen: readonly Belegposition[],
@@ -187,7 +191,7 @@ function abrechnungBetragProblem(doc: Document, amounts: DocumentAmount[]): stri
  * wie beim Buchen (abziehbarerAnteil, wirksameVorsteuer: ein Satz mit nicht abziehbaren Geschenken nie). Ein Kleinunternehmer braucht für 7,8 % keine Bestätigung, also zeigt die Seite keine
  */
 export function pageBookingIssues(
-  doc: Document,
+  doc: DocumentMitZustand,
   amounts: DocumentAmount[],
   todayDate: string,
   positionen: readonly Belegposition[],
@@ -214,7 +218,7 @@ function anteilNachFirma(
  * wird; beim Buchen steht er fest (Rückfall auf das Belegdatum, wenn sich am Wunschtag nicht buchen lässt), sonst der Wunschtag.
  */
 export function bookingIssueList(
-  doc: Document,
+  doc: DocumentMitZustand,
   amounts: DocumentAmount[],
   todayDate: string,
   positionen: readonly Belegposition[],
@@ -231,6 +235,8 @@ export function bookingIssueList(
   anteil: (taxRate: BasisPoints) => BasisPoints = (taxRate) =>
     amounts.find((a) => a.taxRate === taxRate)?.vorsteuerAnteil ?? doc.vorsteuerAnteil ?? VOLLER_ABZUG,
 ): BookingIssue[] {
+  // Vorlagegrundlage (#3298): abgelegt oder in eine Vorlage übernommen, nie buchen; kein Betrag, keine Ausgabe
+  if (doc.abgelegtAm || doc.inVorlage) return [{ text: VORLAGE_BUCHEN_TEXT }];
   const issues: BookingIssue[] = [];
   const add = (...texts: string[]) => issues.push(...texts.map((text) => ({ text })));
   const category = belegKategorie(positionen);
@@ -340,6 +346,8 @@ export async function pruefeBuchungsreife(
   /** Der Beleg soll auf den noch nicht veröffentlichten Kurs warten: Hinweise zum Kurs halten nicht an */
   kursAbwarten = false,
 ): Promise<void> {
+  // Dieselbe Sperre wie im UI, am gespeicherten Stand statt an dem des Formulars (#3298)
+  if (await vorlagegrundlageInTx(tx, doc.id)) throw new DocumentError(VORLAGE_BUCHEN_TEXT);
   const customAmount = wirksameBetraege.find((a) => isCustomRate(a.taxRate, taxRateDate(doc, today()), Boolean(doc.reverseCharge)));
   const alle = bookingIssueList(
     doc,

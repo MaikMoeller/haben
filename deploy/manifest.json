@@ -1,0 +1,333 @@
+{
+  "env": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "DATABASE_URL": {
+        "type": "string",
+        "format": "uri",
+        "ebene": "instanz",
+        "geheim": true,
+        "description": "PostgreSQL-Verbindung der App, mit Benutzername und Passwort."
+      },
+      "OIDC_ONLY": {
+        "ebene": "instanz",
+        "description": "Ausschließlich Single Sign-on statt lokaler Anmeldung verwenden.",
+        "default": "false",
+        "type": "string",
+        "enum": ["true", "false"]
+      },
+      "OIDC_ISSUER": {
+        "ebene": "instanz",
+        "benoetigt": { "OIDC_ONLY": "true" },
+        "description": "Issuer des SSO-Anbieters als HTTPS-Adresse.",
+        "type": "string",
+        "format": "uri"
+      },
+      "OIDC_SCOPES": {
+        "ebene": "instanz",
+        "benoetigt": { "OIDC_ONLY": "true" },
+        "description": "Scopes mit Leerzeichen trennen und openid einschließen.",
+        "type": "string"
+      },
+      "OIDC_CLIENT_ID": {
+        "ebene": "instanz",
+        "benoetigt": { "OIDC_ONLY": "true" },
+        "description": "Client-ID beim SSO-Anbieter.",
+        "type": "string",
+        "minLength": 1
+      },
+      "OIDC_CLIENT_SECRET": {
+        "ebene": "instanz",
+        "geheim": true,
+        "benoetigt": { "OIDC_ONLY": "true" },
+        "description": "Clientsecret beim SSO-Anbieter.",
+        "type": "string",
+        "minLength": 1
+      },
+      "OIDC_DISPLAY_NAME": {
+        "ebene": "instanz",
+        "benoetigt": { "OIDC_ONLY": "true" },
+        "description": "Name der SSO-Anmeldung.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "OIDC_GROUPS_CLAIM": {
+        "default": "groups",
+        "ebene": "instanz",
+        "benoetigt": { "OIDC_ONLY": "true" },
+        "description": "Name eines einzelnen Claims aus der UserInfo-Antwort, kein Pfad.",
+        "type": "string",
+        "pattern": "^(?:https?:\\/\\/[A-Za-z0-9_:/.-]{1,92}|[A-Za-z0-9_:/-]{1,100})$"
+      },
+      "OIDC_GROUP_INHABER": { "ebene": "instanz", "benoetigt": { "OIDC_ONLY": "true" }, "description": "Gruppe mit Inhaberrechten.", "type": "string" },
+      "OIDC_GROUP_STEUERBERATUNG": {
+        "ebene": "instanz",
+        "benoetigt": { "OIDC_ONLY": "true" },
+        "description": "Eigene Gruppe für den Lesezugang.",
+        "type": "string"
+      },
+      "BETTER_AUTH_SECRET": {
+        "type": "string",
+        "minLength": 32,
+        "ebene": "auto",
+        "geheim": true,
+        "description": "Geheimnis für Sitzungen und die Verschlüsselung der Authenticator-Schlüssel und Wiederherstellungscodes."
+      },
+      "BETTER_AUTH_URL": {
+        "type": "string",
+        "format": "uri",
+        "ebene": "instanz",
+        "description": "Öffentliche Adresse von Haben. Sie bestimmt die Domain der Passkeys."
+      },
+      "HABEN_SETUP_CODE": {
+        "ebene": "auto",
+        "geheim": true,
+        "description": "Code für die Ersteinrichtung unter /setup. Ohne Vorgabe erzeugt Haben beim Start einen und schreibt ihn ins Log.",
+        "anyOf": [{ "type": "string", "const": "" }, { "type": "string", "minLength": 8 }]
+      },
+      "HABEN_TRUSTED_PROXIES": {
+        "ebene": "betreiber",
+        "description": "Adressen oder Netze vertrauenswürdiger Proxys für X-Forwarded-For, mit Komma getrennt. Standard sind Loopback und private Netze.",
+        "type": "string"
+      },
+      "HABEN_ENCRYPTION_KEY": {
+        "type": "string",
+        "ebene": "auto",
+        "geheim": true,
+        "description": "32 Byte, base64-kodiert, zur Verschlüsselung von Zertifikaten und Zugangsdaten."
+      },
+      "STORAGE_ENCRYPTION_KEY": {
+        "ebene": "instanz",
+        "geheim": true,
+        "description": "32 Byte, base64-kodiert: Belegdateien verschlüsselt ablegen. Ohne Angabe unverschlüsselt; ohne den Schlüssel sind die Belege verloren.",
+        "type": "string"
+      },
+      "ERIC_HOME": { "ebene": "betreiber", "description": "Entpacktes ERiC-Paket mit Vorrang vor dem Download.", "type": "string" },
+      "HABEN_CSP": {
+        "default": "report-only",
+        "ebene": "betreiber",
+        "description": "Verstöße gegen die Content-Security-Policy nur melden oder die Richtlinie durchsetzen.",
+        "type": "string",
+        "enum": ["report-only", "enforce"]
+      },
+      "HABEN_LOG_LEVEL": {
+        "default": "info",
+        "ebene": "instanz",
+        "description": "Ab dieser Stufe schreibt der Server ins Log. Mit debug protokolliert er auch die Dauer der Hintergrundjobs.",
+        "type": "string",
+        "enum": ["debug", "info", "warn", "error"]
+      },
+      "HABEN_LOG_FORMAT": {
+        "default": "text",
+        "ebene": "betreiber",
+        "description": "Lesbare Textzeilen oder ein JSON-Objekt je Meldung.",
+        "type": "string",
+        "enum": ["text", "json"]
+      },
+      "HABEN_METRICS_TOKEN": {
+        "ebene": "instanz",
+        "geheim": true,
+        "description": "Bearer-Token für GET /api/metrics. Ohne Token bleibt der Endpunkt aus.",
+        "type": "string",
+        "minLength": 32
+      },
+      "ERIC_LOG_DIR": { "ebene": "betreiber", "description": "Verzeichnis für ERiC-Logs.", "type": "string" },
+      "ERIC_WORKER_COMMAND": { "ebene": "betreiber", "description": "Befehl für den ERiC-Worker, etwa für den Start unter QEMU auf arm64.", "type": "string" },
+      "ERIC_DIR": { "default": "data/eric", "ebene": "betreiber", "description": "Ziel für den Download von ERiC, falls ERIC_HOME fehlt.", "type": "string" },
+      "ERIC_SHA256": {
+        "ebene": "betreiber",
+        "description": "Erwartete SHA-256-Prüfsumme des ERiC-Pakets. Bei einer Abweichung bricht die Installation ab.",
+        "anyOf": [{ "type": "string", "const": "" }, { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" }]
+      },
+      "ELSTER_HERSTELLER_ID": {
+        "ebene": "betreiber",
+        "description": "Eigene Hersteller-ID für die Prüfung und Übermittlung mit ERiC.",
+        "type": "string",
+        "pattern": "^\\d{5}$"
+      },
+      "DOCUMENTS_DIR": {
+        "default": "data/belege",
+        "ebene": "instanz",
+        "description": "Verzeichnis der Belegdateien, im Container ein Volume.",
+        "type": "string"
+      },
+      "FILE_CHECK_TIME": {
+        "ebene": "instanz",
+        "description": "Frühester Beginn der täglichen Vollprüfung des Dokumentenspeichers in Berliner Zeit (HH:MM).",
+        "type": "string",
+        "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+      },
+      "LAYOUTS_MAX_COUNT": {
+        "ebene": "instanz",
+        "description": "Höchstzahl eigener Belegvorlagen. Ohne Angabe unbegrenzt.",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "LAYOUTS_MAX_MB": {
+        "ebene": "instanz",
+        "description": "Speicher für Quelltexte und Pakete eigener Belegvorlagen in MB. Ohne Angabe unbegrenzt.",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "LAYOUTS_PACKAGES_URL": {
+        "ebene": "betreiber",
+        "description": "Quelle der Typst-Pakete für eigene Belegvorlagen. Standard ist Typst Universe.",
+        "type": "string",
+        "format": "uri"
+      },
+      "ANTHROPIC_API_KEY": { "ebene": "instanz", "geheim": true, "description": "Schlüssel für die KI-Auslesung von Belegen mit Claude.", "type": "string" },
+      "EXTRACTION_PROVIDER": {
+        "ebene": "instanz",
+        "description": "Anbieter der KI-Auslesung. Ohne Angabe gilt bei gesetzter EXTRACTION_BASE_URL der OpenAI-kompatible Dienst, sonst Anthropic.",
+        "type": "string",
+        "enum": ["anthropic", "openai-compatible"]
+      },
+      "EXTRACTION_BASE_URL": {
+        "ebene": "instanz",
+        "description": "Basis-URL des OpenAI-kompatiblen Dienstes, etwa für Ollama.",
+        "type": "string",
+        "format": "uri"
+      },
+      "EXTRACTION_MODEL": { "ebene": "instanz", "description": "Modell des OpenAI-kompatiblen Dienstes.", "type": "string", "minLength": 1 },
+      "EXTRACTION_API_KEY": { "ebene": "instanz", "geheim": true, "description": "Bearer-Token für den OpenAI-kompatiblen Dienst.", "type": "string" },
+      "EXTRACTION_TIMEOUT_SECONDS": {
+        "default": 300,
+        "ebene": "instanz",
+        "description": "Wartezeit auf den OpenAI-kompatiblen Dienst in Sekunden.",
+        "type": "integer",
+        "minimum": 5,
+        "maximum": 3600
+      },
+      "EXTRACTION_MAX_PAGES": {
+        "default": 4,
+        "ebene": "instanz",
+        "description": "Höchstzahl der PDF-Seiten, die als Bild an den OpenAI-kompatiblen Dienst gehen.",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20
+      },
+      "EXTRACTION_INPUT": {
+        "default": "text-und-bild",
+        "ebene": "instanz",
+        "description": "Text, Seitenbilder oder beides aus PDFs an den OpenAI-kompatiblen Dienst senden.",
+        "type": "string",
+        "enum": ["text-und-bild", "text", "bild"]
+      },
+      "EXTRACTION_EXTRA_BODY": {
+        "ebene": "instanz",
+        "description": "Zusätzliche Felder als JSON-Objekt für den OpenAI-kompatiblen Dienst. Haben setzt model, messages und stream selbst.",
+        "type": "string"
+      },
+      "LEXOFFICE_API_URL": {
+        "ebene": "betreiber",
+        "description": "Andere Basis-URL der Lexware-Office-API.",
+        "anyOf": [{ "type": "string", "const": "" }, { "type": "string", "format": "uri" }]
+      },
+      "SEVDESK_API_URL": {
+        "ebene": "betreiber",
+        "description": "Andere Basis-URL der sevDesk-API.",
+        "anyOf": [{ "type": "string", "const": "" }, { "type": "string", "format": "uri" }]
+      },
+      "ENABLE_BANKING_APP_ID": { "ebene": "betreiber", "description": "Application ID für den Abruf über Enable Banking.", "type": "string" },
+      "ENABLE_BANKING_KEY": { "ebene": "betreiber", "geheim": true, "description": "Privater PEM-Schlüssel für Enable Banking.", "type": "string" },
+      "ENABLE_BANKING_KEY_FILE": { "ebene": "betreiber", "description": "Pfad zur PEM-Datei anstelle von ENABLE_BANKING_KEY.", "type": "string" },
+      "FINTS_PRODUKT_ID": {
+        "ebene": "betreiber",
+        "description": "Eigene FinTS-Registrierungsnummer der Deutschen Kreditwirtschaft. Sie hat Vorrang vor der Nummer im Image.",
+        "type": "string",
+        "pattern": "^[0-9A-Za-z]{1,25}$"
+      },
+      "EBAY_DELETION_URL": {
+        "ebene": "instanz",
+        "description": "Öffentliche HTTPS-Adresse für eBay-Kontolöschungen mit dem Pfad /api/eingang/ebay-kontoloeschung.",
+        "type": "string",
+        "format": "uri"
+      },
+      "EBAY_DELETION_TOKEN": {
+        "ebene": "instanz",
+        "geheim": true,
+        "description": "Prüf-Token für den Empfang von eBay-Kontolöschungen.",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{32,80}$"
+      },
+      "EBAY_DELETION_CONNECTION_ID": {
+        "ebene": "instanz",
+        "description": "Bestehender eBay-Zugang derselben App für Kontolöschungen.",
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "EBAY_DELETION_SETUP": {
+        "ebene": "instanz",
+        "description": "Beim Einrichten nur die Challenge beantworten und noch keine Löschmeldungen annehmen.",
+        "default": "false",
+        "type": "string",
+        "enum": ["true", "false"]
+      },
+      "HABEN_FIRMEN": {
+        "ebene": "instanz",
+        "description": "Eigene Firmen für den Wechsel in der Navigation. Einträge im Format Name|https://adresse mit Semikolon trennen.",
+        "type": "string"
+      },
+      "HABEN_FIRMENPORTAL_URL": {
+        "ebene": "instanz",
+        "benoetigt": { "OIDC_ONLY": "true" },
+        "description": "HTTPS-Adresse des Firmenportals ohne Pfad. Nur mit SSO und ohne HABEN_FIRMEN.",
+        "type": "string"
+      },
+      "HABEN_BETREIBER_DIR": {
+        "ebene": "betreiber",
+        "description": "Verzeichnis im Container mit Marke, Zeichen, Schrift und Stil des Betreibers.",
+        "type": "string"
+      },
+      "HABEN_BETREIBER_NAME": {
+        "ebene": "betreiber",
+        "description": "Name des Betreibers in der Navigation und auf der Anmeldeseite.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "HABEN_BETREIBER_SUPPORT_URL": { "ebene": "betreiber", "description": "HTTPS-Adresse des Supports beim Betreiber.", "type": "string", "maxLength": 2000 },
+      "HABEN_BETREIBER_IMPRESSUM_URL": {
+        "ebene": "betreiber",
+        "description": "HTTPS-Adresse des Impressums des Betreibers.",
+        "type": "string",
+        "maxLength": 2000
+      },
+      "HABEN_BETREIBER_DATENSCHUTZ_URL": {
+        "ebene": "betreiber",
+        "description": "HTTPS-Adresse der Datenschutzerklärung des Betreibers.",
+        "type": "string",
+        "maxLength": 2000
+      }
+    },
+    "required": ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "HABEN_ENCRYPTION_KEY"],
+    "allOf": [
+      {
+        "if": { "required": ["OIDC_ONLY"], "properties": { "OIDC_ONLY": { "const": "true" } } },
+        "then": { "required": ["OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_GROUP_INHABER", "OIDC_GROUP_STEUERBERATUNG"] }
+      },
+      {
+        "if": { "required": ["HABEN_FIRMENPORTAL_URL"], "properties": { "HABEN_FIRMENPORTAL_URL": { "pattern": "\\S" } } },
+        "then": {
+          "required": ["OIDC_ONLY"],
+          "properties": { "OIDC_ONLY": { "const": "true" } },
+          "not": { "required": ["HABEN_FIRMEN"], "properties": { "HABEN_FIRMEN": { "pattern": "\\S" } } }
+        }
+      },
+      {
+        "if": {
+          "anyOf": [
+            { "required": ["EXTRACTION_PROVIDER"], "properties": { "EXTRACTION_PROVIDER": { "const": "openai-compatible" } } },
+            { "required": ["EXTRACTION_BASE_URL"], "not": { "required": ["EXTRACTION_PROVIDER"] } }
+          ]
+        },
+        "then": { "required": ["EXTRACTION_BASE_URL", "EXTRACTION_MODEL"] }
+      }
+    ]
+  }
+}

@@ -12,6 +12,7 @@ import {
   type PostingLine,
   type Section4Provision,
   inBasisPoints,
+  kalenderjahr,
 } from "@haben/core";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -106,6 +107,7 @@ export async function kategoriebuchung(
   bank: { bookingDate: string; counterpartyName: string },
   eingabe: z.infer<typeof kategorieAngabeSchema>,
   amount: Cents,
+  kostenstellen?: Pick<PostingLine, "kost1" | "kost2">,
 ): Promise<Kategoriebuchung> {
   // Eigenes Aufwandskonto (#270): geprüft an einer Stelle (Kontenrahmen, Elternkategorie, Archivstand), dann aufgelöst —
   // ohne stilles Zurückfallen auf das Konto der Kategorie
@@ -123,7 +125,7 @@ export async function kategoriebuchung(
   // Bei steuerfreien Erlösen zählt für die Umsatzsteuer der Leistungstag (Abschn. 19.7 Abs. 1 UStAE, USt 1 E Zeile 23),
   // sonst der Zahlungstag, wie die Voranmeldung ihn liest (computeVatFigures)
   const stichtag = angabe.kategorie === "steuerfrei" && eingabe.serviceDate ? eingabe.serviceDate : bank.bookingDate;
-  const kleinunternehmer = await kleinunternehmerForMonth(Number(stichtag.slice(0, 4)), Number(stichtag.slice(5, 7)), tx);
+  const kleinunternehmer = await kleinunternehmerForMonth(kalenderjahr(stichtag), Number(stichtag.slice(5, 7)), tx);
   const fehler = kategorieFehler(angabe, kleinunternehmer);
   if (fehler) throw new KategorieError(fehler);
   const target: Kategoriebuchung["target"] = { category: angabe.kategorie, taxRate: angabe.steuersatz, ownAccountId };
@@ -141,7 +143,7 @@ export async function kategoriebuchung(
     throw new KategorieError("Ein Leistungsdatum ist hier nur für steuerfreie Erlöse vorgesehen.");
   }
   return {
-    lines: kategoriePosting(angabe, amount, kontenrahmen),
+    lines: kategoriePosting(angabe, amount, kontenrahmen, kostenstellen),
     description: `${bank.counterpartyName || "Bankumsatz"} · ${kategorieText(angabe)}`,
     target,
   };

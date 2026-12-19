@@ -23,6 +23,7 @@ const CATEGORY_BY_ACCOUNT: Record<string, ExpenseCategory> = {
   "4964": "software",
   "4930": "buero",
   "4980": "betriebsbedarf",
+  "4969": "entsorgung",
   "4920": "telefon",
   "4925": "internet",
   "4210": "miete",
@@ -42,10 +43,13 @@ const CATEGORY_BY_ACCOUNT: Record<string, ExpenseCategory> = {
   "6620": "geschenkeNichtAbziehbar",
   "6710": "verpackung",
   "6740": "ausgangsfrachten",
+  "6859": "entsorgung",
   "4945": "fortbildung",
   "4940": "literatur",
   "4805": "reparatur",
   "3200": "wareneinkauf",
+  "3800": "bezugsnebenkosten", // #3374
+  "5800": "bezugsnebenkosten",
   "3100": "fremdleistung",
 };
 

@@ -1,3 +1,4 @@
+import { tabTitel } from "../lib/tab-titel.ts";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { AuthKarte } from "../components/AuthKarte.tsx";
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/setup")({
     if (state.initialized && !state.user) throw redirect({ to: "/login" });
     return { state };
   },
-  head: () => ({ meta: [{ title: "Einrichtung · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Einrichtung") }] }),
   component: SetupPage,
 });
 

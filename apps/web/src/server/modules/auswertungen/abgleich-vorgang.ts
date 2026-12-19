@@ -9,8 +9,9 @@ import {
   type Kontenrahmen,
   type PostingLine,
   type Rechtsform,
+  kalenderjahrZeitraum,
 } from "@haben/core";
-import { and, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { belegZeilen, positionenJeBeleg } from "../belege/index.ts";
 import { loadOwnAccountNumbers } from "../eigene-konten/index.ts";
@@ -29,7 +30,7 @@ import { zahlungenWieHeute } from "../umsatzsteuer/index.ts";
  * - Rechnung bei Ist, ganz erledigt: Die „nicht fällige“ Umsatzsteuer ihrer Buchungen (Rechnung, Zahlungen, Ausbuchungen,
  *   Bareinnahmen) ist auf den Cent null. So fällt auch ein systematischer Rest auf, den die Verprobung je Buchung mit ihrer
  *   Toleranz nicht sieht. Ist sie ganz bezahlt (ohne Ausbuchung), melden ihre Buchungen bei Ist zusammen genau die
- *   Bemessungsgrundlagen, die die Rechnung bei Soll meldet (Kz 81, 86, 43, 48, 0 %). Zahlungen von vor #552 zählen dabei
+ *   Bemessungsgrundlagen, die die Rechnung bei Soll meldet (Kz 81, 86, 87, 43, 48, 0 % ohne Kennzahl). Zahlungen von vor #552 zählen dabei
  *   wie heute gebucht (zahlungenWieHeute, #1502); jede andere Zahlung ohne Bemessungsgrundlage fällt so auf, auch auf
  *   einer steuerfreien Rechnung, an der die Verprobung mangels Steuer nichts sieht.
  *
@@ -69,7 +70,9 @@ async function zeilenVon(q: Db | Tx, entryIds: string[]): Promise<Map<string, Ze
   return result;
 }
 
-const imJahr = (year: number) => and(gte(schema.journalEntries.date, `${year}-01-01`), lt(schema.journalEntries.date, `${year + 1}-01-01`));
+// Kalenderjahr wie der ganze Abgleich (abgleich.ts)
+const imJahr = (year: number) =>
+  and(gte(schema.journalEntries.date, kalenderjahrZeitraum(year).von), lte(schema.journalEntries.date, kalenderjahrZeitraum(year).bis));
 
 /** Belege: je Konto die Buchung gegen die Zeilen aus den Angaben des Belegs */
 async function belege(year: number, q: Db | Tx, rechtsform: Rechtsform): Promise<VorgangZeile[]> {

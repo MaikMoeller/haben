@@ -72,6 +72,8 @@ const alleKennzahlen: Omit<UstvaXmlInput["figures"], "kz83"> = {
   kz81: 1_000_000,
   kz66: 30_000,
   kz86: 100_000,
+  // 0 % nach § 12 Abs. 3 UStG (Photovoltaik, #3407), ohne Steuer
+  kz87: 500_000,
   kz21: 200_000,
   kz45: 50_000,
   kz48: 40_000,
@@ -313,6 +315,7 @@ const faelle: [string, () => string][] = [
   ["UStVA Erstattung", ustva(2026, { kz81: 0, kz86: 0, kz66: 1_200 })],
   ["UStVA Einfuhrumsatzsteuer", ustva(2026, { kz81: 100_000, kz86: 0, kz66: 1_900, kz62: 38_000 })],
   ["UStVA Forderungsausfall (Kz 50, #1267)", ustva(2026, { kz81: -100_000, kz86: -50_000, kz66: 0, kz50: 150_000 })],
+  ["UStVA Forderungsausfall zu 0 % (Kz 87 negativ, #3407)", ustva(2026, { kz81: 0, kz86: 0, kz66: 0, kz87: -500_000, kz50: 500_000 })],
   ["UStVA Nullmeldung", ustva(2026, { kz81: 0, kz86: 0, kz66: 0 })],
   ["UStVA berichtigt", ustva(2026, { kz81: 100_000, kz86: 0, kz66: 1_745 }, { berichtigt: true })],
   ["UStVA Dezember", ustva(2026, { kz81: 100_000, kz86: 0, kz66: 0 }, { period: { year: 2026, month: 12 } })],
@@ -399,6 +402,16 @@ const faelle: [string, () => string][] = [
           ...envelope(year),
           versteuerung: "soll",
           figures: { base19: 100_000, tax19: 19_000, base7: 50_000, tax7: 3_500, vorsteuer: 0, vorauszahlungen: 22_500, kz50: 150_000 },
+        }),
+    ],
+    [
+      // 0 % nach § 12 Abs. 3 UStG (Photovoltaik, #3407): Zeile „Umsätze zu 0 %“ (E3002801), ohne Steuer
+      `USt-Erklärung ${year} Photovoltaik zu 0 %`,
+      () =>
+        buildUstErklaerungXml({
+          ...envelope(year),
+          versteuerung: "soll",
+          figures: { base19: 100_000, tax19: 19_000, base7: 0, tax7: 0, base0: 1_450_000, vorsteuer: 0, vorauszahlungen: 19_000 },
         }),
     ],
     [

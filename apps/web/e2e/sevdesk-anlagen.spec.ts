@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import anlagen from "../../../packages/import/test-fixtures/sevdesk/buchhaltung-1.0/asset-mit-kontoart.json" with { type: "json" };
 import { USER } from "./daten.ts";
 import { SEVDESK_PORT } from "./durchlaeufe.ts";
-import { bestaetigen, durchlaufSeite, einrichten, faktenZeigen, kontoVerbinden } from "./einrichtung.ts";
+import { bestaetigen, durchlaufSeite, einrichten, faktenZeigen, kontoVerbinden, umzugSchritt } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
 import { pickOption } from "./pick-option.ts";
 
@@ -77,14 +77,20 @@ test.afterAll(() => new Promise<void>((resolve) => sevdesk.close(() => resolve()
 test("sevDesk: Anlagen als Vorschlag abrufen, Art wählen und übernehmen", async ({ browser }) => {
   const { page, pageErrors } = await durchlaufSeite(browser);
   await einrichten(page);
-  await gehe(page, "/archiv");
+  await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
+  await page.getByRole("button", { name: "Import starten" }).click();
+  // Ohne Token fragt der Umzug zuerst nach dem Zugang
+  await page.getByRole("radio", { name: "Ja oder weiß ich nicht" }).check();
+  await umzugSchritt(page, "Verbindung zu sevDesk");
   await page.getByLabel("API-Token").fill("0123456789abcdef0123456789abcdef");
   await page.getByRole("button", { name: "Prüfen und speichern" }).click();
 
   // Mit dem Schritt „Anlagen übernehmen“ sind die Exporte Schritt 5
+  await umzugSchritt(page, "Abgleich je Jahr");
   await expect(page.getByText("sobald die ersten Daten aus Schritt 2 oder 5 da sind")).toBeVisible();
 
+  await umzugSchritt(page, "Anlagen übernehmen");
   const karte = page.getByRole("region", { name: "Anlagen übernehmen" });
   const tabelle = karte.getByRole("table", { name: "Anlagen aus sevDesk" });
   // Ein anderer Stichtag verwirft den Vorschlag: die Restbuchwerte gälten sonst für ein anderes Jahr
@@ -137,13 +143,17 @@ test("sevDesk: Anfangsbestand eines Bankkontos prüfen, festlegen und bestätige
   await konto.getByRole("button", { name: "Konto anlegen" }).click();
   await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^Geschäftskonto/ })).toBeVisible();
 
-  await gehe(page, "/archiv");
+  await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
+  await page.getByRole("button", { name: "Import starten" }).click();
+  await umzugSchritt(page, "Kontakte, Rechnungen und Belege abrufen");
   await page.getByRole("button", { name: /^(Alles abrufen|Erneut abrufen)$/ }).click();
   await expect(page.getByText(/^Fertig am /)).toBeVisible({ timeout: 60_000 });
-  await gehe(page, "/archiv");
+  await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
+  await page.getByRole("button", { name: "Import starten" }).click();
 
+  await umzugSchritt(page, "Abgleich je Jahr");
   const karte = page.getByRole("region", { name: "Anfangsbestand der Bankkonten" });
   await expect(karte).toContainText("Geschäftskonto: 1.500,00 €, unsicher, bitte prüfen");
   await expect(karte).toContainText("Der Kontostand der Bank weicht von der Summe der Umsätze ab");

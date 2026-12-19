@@ -1,8 +1,9 @@
 import type { ParsedStatement } from "@haben/import";
 import { AMAZON_ABRECHNUNGSWAEHRUNGEN } from "@haben/core";
-import { and, asc, eq, isNotNull, isNull, notInArray, or, type SQL } from "drizzle-orm";
-import { type Db, schema, type Tx } from "../../db/index.ts";
+import { and, asc, eq, gte, isNotNull, isNull, notInArray, or, type SQL } from "drizzle-orm";
+import { db, type Db, schema, type Tx } from "../../db/index.ts";
 import type { AmazonReportErgebnis } from "../../db/schema.ts";
+import type { AbrufBezug } from "../abrufprotokoll/index.ts";
 
 /*
  * Protokoll der Amazon-Abrechnungen (#1947). storeStatement schreibt für jede übernommene Abrechnung eine Zeile, aus
@@ -69,6 +70,36 @@ export async function protokolliereAmazonVersuch(tx: Tx, v: AmazonVersuch): Prom
     meldung: v.meldung?.slice(0, 500) ?? null,
     quelle: "api",
   });
+}
+
+/**
+ * Die API-Reports, die seit dem Start eines Amazon-Laufs ins Protokoll kamen (#2874). Amazon läuft höchstens einmal je
+ * Prozess, deshalb genügt der Startzeitpunkt; Dateiimporte tragen `quelle = 'datei'` und gehören nicht dazu.
+ */
+export async function amazonBerichteSeit(gestartet: Date): Promise<AbrufBezug[]> {
+  const rows = await db
+    .select({
+      reportId: t.reportId,
+      settlementId: t.settlementId,
+      marketplace: t.marketplace,
+      periodFrom: t.periodFrom,
+      periodTo: t.periodTo,
+      ergebnis: t.ergebnis,
+      bankAccountId: t.bankAccountId,
+    })
+    .from(t)
+    .where(and(eq(t.quelle, "api"), gte(t.createdAt, gestartet)))
+    .orderBy(asc(t.createdAt), asc(t.id));
+  return rows.map((r) => ({
+    art: "amazon_report",
+    reportId: r.reportId ?? "",
+    settlementId: r.settlementId,
+    marketplace: r.marketplace,
+    von: r.periodFrom,
+    bis: r.periodTo,
+    ergebnis: r.ergebnis,
+    kontoId: r.bankAccountId,
+  }));
 }
 
 /** Report-IDs, die der Abruf nicht mehr laden muss */

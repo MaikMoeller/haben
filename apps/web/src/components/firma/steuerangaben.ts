@@ -1,4 +1,5 @@
-import { eigeneUstIdFehler, erkenneSteuernummer, formatiereUstId, formatiereSteuernummer } from "@haben/core";
+import { erkenneSteuernummer, formatiereSteuernummer } from "@haben/core";
+import { land } from "../../lib/land.ts";
 import { useState } from "react";
 import type { loadCompany } from "../../server/modules/stammdaten/index.ts";
 
@@ -22,7 +23,7 @@ export function useSteuerangaben(company: Firma) {
   const gleich = (bisher: string, jetzt: string) => bisher.replace(/[\s./-]/g, "").toUpperCase() === jetzt.replace(/[\s./-]/g, "").toUpperCase();
   const fehler = {
     steuernummer: gleich(company.steuernummer, steuernummer) ? null : (erkannt?.fehler ?? null),
-    ustId: gleich(company.ustId, ustId) ? null : eigeneUstIdFehler(ustId),
+    ustId: gleich(company.ustId, ustId) ? null : land.eigeneUstId.fehler(ustId),
   };
 
   /**
@@ -55,16 +56,15 @@ export function useSteuerangaben(company: Firma) {
       ustId: {
         wert: ustId,
         onWert: (eingabe: string, { formatieren, verlassen }: Wie) => {
-          setUstId(formatieren ? formatiereUstId(eingabe) : eingabe);
+          setUstId(formatieren ? land.eigeneUstId.formatieren(eingabe) : eingabe);
           setUstIdVerlassen(verlassen);
         },
         fehler: error("ustId") ?? (ustIdVerlassen ? (fehler.ustId ?? undefined) : undefined),
       },
     }),
-    /** Gespeichert wird die formatierte Form, auch wenn mit Enter abgeschickt wurde, bevor das Feld sie beim Verlassen setzt */
     insFormular(form: FormData) {
       if (gueltig) form.set("steuernummer", gueltig.bescheid);
-      form.set("ustId", formatiereUstId(ustId));
+      form.set("ustId", ustId);
     },
   };
 }

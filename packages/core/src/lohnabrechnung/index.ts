@@ -63,7 +63,6 @@ function nichtUnterstuetzt(s: LohnStammdaten): string | null {
     [s.steuerklasse === 6, "Steuerklasse VI (weiteres Dienstverhältnis)"],
     [s.art === "ggf" && s.kv.art === "privat" && s.kv.arbeitgeberzuschuss > 0, "einem Zuschuss zur Krankenversicherung für Gesellschafter-Geschäftsführer"],
     [s.art === "minijob" && !s.minijob.pauschsteuer, "einem Minijob mit Lohnsteuer nach den ELStAM statt Pauschsteuer"],
-    [s.art === "beschaeftigt" && s.kv.art === "privat", "privat krankenversicherten Beschäftigten (Zuschuss nach § 257 SGB V)"],
   ];
   const offen = pruefungen.find(([gilt]) => gilt)?.[1];
   return offen ? `Die Abrechnung mit ${offen} ist nicht unterstützt.` : null;
@@ -87,7 +86,6 @@ const pva = (kinderUnter25: number) => Math.min(Math.max(kinderUnter25 - 1, 0), 
 /** Eingabe des PAP für einen Monat: ohne SV-Pflicht ohne Renten- und Arbeitslosenversicherung (KRV, ALV) */
 function lohnsteuerEingabe(e: LohnabrechnungEingabe, entgelt: Cents): LohnsteuerEingabe {
   const s = e.stammdaten;
-  const ohneSv = s.art === "ggf" ? 1 : 0;
   const kv =
     s.kv.art === "privat"
       ? { PKV: 1 as const, PKPV: s.kv.basisbeitrag, PKPVAGZ: s.kv.arbeitgeberzuschuss }
@@ -103,8 +101,8 @@ function lohnsteuerEingabe(e: LohnabrechnungEingabe, entgelt: Cents): Lohnsteuer
     RE4: entgelt,
     STKL: s.steuerklasse,
     ZKF: s.kinderfreibetraege,
-    KRV: ohneSv,
-    ALV: ohneSv,
+    KRV: 1,
+    ALV: 1,
     R: s.konfession ? 1 : 0,
     ...(s.faktor !== 1000 ? { f: s.faktor } : {}),
     ...kv,
@@ -114,33 +112,20 @@ function lohnsteuerEingabe(e: LohnabrechnungEingabe, entgelt: Cents): Lohnsteuer
 function svEingabe(e: LohnabrechnungEingabe, entgelt: Cents): SvEingabe {
   const s = e.stammdaten;
   if (s.art === "ggf") return { personengruppe: "ggf", entgelt };
-  if (s.art === "minijob") {
-    return {
-      personengruppe: "minijob",
-      entgelt,
-      gesetzlichKrankenversichert: s.kv.art === "gesetzlich",
-      rvBefreit: s.minijob.rvBefreit,
-      pauschsteuer: s.minijob.pauschsteuer,
-      u1: s.umlagen.u1 !== null,
-    };
-  }
   return {
-    personengruppe: "beschaeftigt",
+    personengruppe: "minijob",
     entgelt,
-    regelmaessigesEntgelt: s.monatsgehalt,
-    kv: s.kv.art === "gesetzlich" ? { art: "gesetzlich", zusatzbeitrag: s.kv.zusatzbeitrag } : { art: "privat" },
-    pflege: s.pflege,
-    sachsen: e.bundesland === "SN",
-    umlagen: s.umlagen,
+    gesetzlichKrankenversichert: s.kv.art === "gesetzlich",
+    rvBefreit: s.minijob.rvBefreit,
+    pauschsteuer: s.minijob.pauschsteuer,
+    u1: s.umlagen.u1 !== null,
   };
 }
-
-const BEZEICHNUNG = { ggf: "Geschäftsführergehalt", minijob: "Lohn Minijob", beschaeftigt: "Gehalt" } as const;
 
 function bestandteil(s: LohnStammdaten, entgelt: Cents): Bestandteil {
   const pauschal = s.art === "minijob";
   return {
-    bezeichnung: BEZEICHNUNG[s.art],
+    bezeichnung: pauschal ? "Lohn Minijob" : "Geschäftsführergehalt",
     betrag: entgelt,
     laufend: true,
     steuerpflichtig: !pauschal,
@@ -159,14 +144,13 @@ function steuern(e: LohnabrechnungEingabe, entgelt: Cents): Fehler | { lohnsteue
   return { lohnsteuer: lst.LSTLZZ, soli: lst.SOLZLZZ, kirchensteuer };
 }
 
-const STUFE = { ggf: "A", minijob: "B", beschaeftigt: "C" } as const;
-
 /**
  * Abrechnung eines ganzen Monats mit laufendem Entgelt. Sonstige Bezüge, Sachbezüge, Dienstwagen, Teilmonate und die
  * übrigen Fälle aus `nichtUnterstuetzt` gibt es nicht; die Rechenkerne lehnen ihre eigenen Fälle selbst ab.
  */
 export function lohnabrechnung(e: LohnabrechnungEingabe): LohnabrechnungErgebnis {
   const s = e.stammdaten;
+  if (s.art === "beschaeftigt") return fehler("nicht-unterstuetzt", "Bitte sozialversicherungspflichtig Beschäftigte extern abrechnen.");
   const entgelt = e.entgelt ?? s.monatsgehalt;
   const zeitraum = pruefeZeitraum(e);
   if (zeitraum) return zeitraum;
@@ -184,8 +168,7 @@ export function lohnabrechnung(e: LohnabrechnungEingabe): LohnabrechnungErgebnis
   const zuschuss = s.kv.art === "privat" ? s.kv.arbeitgeberzuschuss : 0;
   return {
     ok: true,
-    stufe: STUFE[s.art],
-    gegenpruefen: s.art === "beschaeftigt",
+    stufe: pauschal ? "B" : "A",
     bestandteile: [bestandteil(s, entgelt)],
     brutto: entgelt,
     steuerBrutto: pauschal ? 0 : entgelt,
@@ -197,9 +180,6 @@ export function lohnabrechnung(e: LohnabrechnungEingabe): LohnabrechnungErgebnis
     auszahlung: netto + zuschuss,
     steuertage: 30,
     svTage: s.art === "ggf" ? 0 : 30,
-    hinweise:
-      s.art === "beschaeftigt"
-        ? ["Entwurf, gegenprüfen: Abrechnungen mit Sozialversicherung sind noch nicht gegen ein Lohnprogramm oder die Steuerberatung gegengerechnet."]
-        : [],
+    hinweise: [],
   };
 }

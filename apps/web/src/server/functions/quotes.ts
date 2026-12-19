@@ -1,6 +1,7 @@
 import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { listImportedQuotes } from "../modules/archiv/index.ts";
 import { editorContext } from "../modules/stammdaten/index.ts";
 import {
   abschlagFromPlan,
@@ -34,8 +35,11 @@ import { detailId, draftVersionSchema, textSucheSchema } from "./schemas.ts";
 export const getQuotes = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => {
-    const [quotes, mailed] = await Promise.all([listQuotes(today()), quotesSentByMail()]);
-    return quotes.map((quote) => ({ ...quote, mailed: mailed.has(quote.id) }));
+    const [quotes, mailed, imported] = await Promise.all([listQuotes(today()), quotesSentByMail(), listImportedQuotes()]);
+    return [
+      ...quotes.map((quote) => ({ ...quote, imported: false as const, mailed: mailed.has(quote.id) })),
+      ...imported.map((quote) => ({ ...quote, imported: true as const })),
+    ];
   });
 
 /** Angebote, die über Positionen oder Texte zur Suche der Liste passen (#2075) */
@@ -46,7 +50,7 @@ export const getQuoteTextHits = createServerFn({ method: "GET" })
 
 export const getNewQuote = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async () => ({ draft: await newQuoteDefaults(today()), ...(await editorContext("angebot", "draft")) }));
+  .handler(async () => ({ draft: await newQuoteDefaults(today()), kontext: await editorContext("angebot", "draft") }));
 
 export const getQuoteDetail = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -69,7 +73,7 @@ export const getQuoteDetail = createServerFn({ method: "GET" })
       // Rechnungen zu einer Auftragsbestätigung des Angebots: dann rechnet das Angebot nicht mehr selbst ab (#2828)
       confirmationInvoice: draft ? null : await confirmationInvoiceOfQuote(data),
       attachments: attachments.map(({ id, filename, size }) => ({ id, filename, size })),
-      ...(await editorContext("angebot", quote.status)),
+      kontext: await editorContext("angebot", quote.status),
     };
   });
 

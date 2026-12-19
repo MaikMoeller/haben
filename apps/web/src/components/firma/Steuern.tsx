@@ -1,12 +1,13 @@
 import { RECHTSFORM_KEYS, RECHTSFORMEN, bilanziert, isKapitalgesellschaft, isEinzelunternehmen, rechtsformBuchungsgleich, type Rechtsform } from "@haben/core";
 import { useState } from "react";
 import { formatDate } from "../../lib/format.ts";
+import { land } from "../../lib/land.ts";
 import { datumFehler } from "../../lib/use-submit-check.ts";
 import type { getCompany } from "../../server/functions/company.ts";
 import type { loadCompany } from "../../server/modules/stammdaten/index.ts";
 import { DatumFeld } from "../DatumFeld.tsx";
-import { GewinnermittlungWahl } from "../GewinnermittlungWahl.tsx";
 import { Field } from "../Field.tsx";
+import { GewinnermittlungWahl } from "../GewinnermittlungWahl.tsx";
 import { elsterHinweis } from "./ElsterLuecken.tsx";
 
 type Firma = Awaited<ReturnType<typeof loadCompany>>;
@@ -108,7 +109,7 @@ export function Steuern({
               // Wie bei der Steuernummer: formatieren beim Tippen am Ende und beim Verlassen
               onChange={(e) => ustId.onWert(e.target.value, { formatieren: e.target.selectionStart === e.target.value.length, verlassen: false })}
               onBlur={(e) => ustId.onWert(e.target.value, { formatieren: true, verlassen: true })}
-              placeholder="DE123456789"
+              placeholder={land.eigeneUstId.beispiel}
               className="mono"
               spellCheck={false}
               autoCapitalize="off"

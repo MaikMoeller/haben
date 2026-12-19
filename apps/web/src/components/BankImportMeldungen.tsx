@@ -36,6 +36,14 @@ function vonHandMeldungen(r: Importiert): ImportMessage[] {
   return [{ tone: "info", text }];
 }
 
+/** Zeilen der Datei nach dem letzten Tag eines stillgelegten Kontos übernimmt Haben nicht (#2899) */
+function stilllegungMeldungen(r: Importiert): ImportMessage[] {
+  const still = r.stilllegungAusgelassen;
+  if (!still) return [];
+  const text = `${r.filename}: ${umsatzAnzahl(still.anzahl)} vom ${datumsspanne(still)} für ${r.accountName} nicht importiert. Das Konto ist seit dem ${formatDate(still.closedOn)} stillgelegt.`;
+  return [{ tone: "info", text }];
+}
+
 function abrufMeldungen(r: Importiert, file: File | undefined): ImportMessage[] {
   const abruf = r.abrufAusgelassen;
   if (!abruf) return [];
@@ -59,6 +67,7 @@ export function importMessages(r: Importiert, file?: File): ImportMessage[] {
     },
     ...abrufMeldungen(r, file),
     ...vonHandMeldungen(r),
+    ...stilllegungMeldungen(r),
     ...(r.gap ? [{ tone: "danger" as const, text: r.gap }] : []),
     ...(r.quelle ? [{ tone: "danger" as const, text: r.quelle }] : []),
     ...r.warnings.map((w) => ({ tone: "info" as const, text: `${r.filename}: ${w}` })),

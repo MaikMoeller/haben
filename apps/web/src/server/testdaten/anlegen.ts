@@ -178,7 +178,7 @@ async function rechnungenAnlegen(actor: string, heute: string, kunden: { nordwer
       fee: 0,
       flatFee: false,
       interest: null,
-      intro: "sicher ist Ihnen entgangen, dass die folgende Rechnung noch offen ist.",
+      intro: "Sehr geehrte Damen und Herren,\nsicher ist Ihnen entgangen, dass die folgende Rechnung noch offen ist.",
       closing: "Sollten Sie inzwischen gezahlt haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.",
     },
     heute,

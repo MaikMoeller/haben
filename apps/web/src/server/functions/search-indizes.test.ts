@@ -72,7 +72,7 @@ describe.skipIf(!testDatabaseUrl)("Pläne der Schnellsuche (#1051, Postgres)", (
     const { PgDialect } = await import("drizzle-orm/pg-core");
     const alle = await plan(new PgDialect().sqlToQuery(searchPartsQuery({ contacts: contactsPart("Bergblick") })));
     expect(teureScans(alle, ["contacts", "contact_persons"])).toEqual([]);
-    expect(alle.map((k) => k["Index Name"])).toEqual(expect.arrayContaining(["contacts_name_trgm_idx", "contact_persons_name_trgm_idx"]));
+    expect(alle.map((k) => k["Index Name"])).toEqual(expect.arrayContaining(["contacts_name_suchform_trgm_idx", "contact_persons_name_suchform_trgm_idx"]));
   }, 60_000);
 
   it("liest für ein Konto in jeder von 20.000 Buchungen nur die neuesten, nicht alle", async () => {
@@ -92,5 +92,19 @@ describe.skipIf(!testDatabaseUrl)("Pläne der Schnellsuche (#1051, Postgres)", (
     // Ohne Grenze je Teil sammelte Postgres alle 20.000 Buchungen des Kontos und sortierte sie
     const gelesen = Math.max(...alle.map((k) => (k["Actual Rows"] ?? 0) * (k["Actual Loops"] ?? 1)));
     expect(gelesen).toBeLessThan(1000);
+  }, 60_000);
+
+  it("wertet den Kurzfilter bei Textsuche in 20.000 Belegen nur einmal aus (#3360)", async () => {
+    await sql`insert into documents (supplier_name, filename, mime_type, size, sha256, document_date)
+      select 'Lieferant ' || i, 'beleg-' || i || '.pdf', 'application/pdf', 1, md5(i::text), date '2020-01-01' + (i % 2000)
+      from generate_series(1, 20000) i`;
+    await sql.unsafe("vacuum analyze documents");
+    const { belegeSearchParts } = await import("../modules/belege/search.ts");
+    const { searchPartsQuery } = await import("../db/search-parts.ts");
+    const { PgDialect } = await import("drizzle-orm/pg-core");
+    const alle = await plan(new PgDialect().sqlToQuery(searchPartsQuery(belegeSearchParts("Objekt Nord", ["documents"]))));
+    expect(teureScans(alle, ["documents"])).toEqual([]);
+    // Mit materialisierter CTE läuft der Suchform-Kurzfilter genau einmal statt viermal (je Text-Teilabfrage erneut)
+    expect(alle.filter((k) => k["Index Name"] === "documents_supplier_name_suchform_trgm_idx")).toHaveLength(1);
   }, 60_000);
 });

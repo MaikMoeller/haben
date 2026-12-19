@@ -1,4 +1,4 @@
-import { kleinunternehmerAm, type KleinunternehmerStand, kleinunternehmerVerlauf } from "@haben/core";
+import { kalenderjahr, kalenderjahrZeitraum, kleinunternehmerAm, type KleinunternehmerStand, kleinunternehmerVerlauf } from "@haben/core";
 import { ne } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { lastDayOfMonth, loadCompany } from "./company.ts";
@@ -34,7 +34,7 @@ export async function kleinunternehmerForMonth(year: number, month: number, q: D
 
 /** Kleinunternehmer am Ende eines Jahres: dann für das ganze Jahr (einschalten geht nur vor der ersten Buchung) */
 export async function kleinunternehmerForYear(year: number): Promise<boolean> {
-  return (await kleinunternehmerHistory())(`${year}-12-31`);
+  return (await kleinunternehmerHistory())(kalenderjahrZeitraum(year).bis);
 }
 
 /**
@@ -43,5 +43,5 @@ export async function kleinunternehmerForYear(year: number): Promise<boolean> {
  */
 export async function regelbesteuerungAngaben(heute: string): Promise<{ warKleinunternehmer: boolean; vorschlag: string; heute: string }> {
   const verlauf = kleinunternehmerVerlauf(await kleinunternehmerStand());
-  return { warKleinunternehmer: verlauf.some((a) => a.value), vorschlag: `${heute.slice(0, 4)}-01-01`, heute };
+  return { warKleinunternehmer: verlauf.some((a) => a.value), vorschlag: kalenderjahrZeitraum(kalenderjahr(heute)).von, heute };
 }

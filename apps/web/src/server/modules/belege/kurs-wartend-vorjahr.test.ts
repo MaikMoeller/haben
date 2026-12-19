@@ -20,14 +20,14 @@ const bmf = (async (input: string | URL | Request) => {
 }) as typeof fetch;
 
 describe.skipIf(!testDatabaseUrl)("Belege: wartend auf einen Kurs des Vorjahres (Postgres)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let stammdaten: typeof import("../stammdaten/index.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     stammdaten = await import("../stammdaten/index.ts");
   }, 30_000);
 

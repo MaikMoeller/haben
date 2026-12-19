@@ -74,7 +74,6 @@ export async function abrechnungDokument(p: Payslip, options: { entwurf: boolean
             beitragsgruppen: m.beitragsgruppen,
             einzugsstelle: einzugsstelle(m),
             pflegeKennziffer: pflegeKennziffer(m),
-            uebergangsbereich: p.sv.bemessung.arbeitnehmer !== null,
           },
     bestandteile: p.bestandteile,
     betraege: {
@@ -91,10 +90,10 @@ export async function abrechnungDokument(p: Payslip, options: { entwurf: boolean
       auszahlung: p.auszahlung,
     },
     entwurf: options.entwurf,
-    gegenpruefen: p.gegenpruefen && !p.gegengeprueft,
   };
 }
 
 export async function abrechnungPdf(p: Payslip, options: { entwurf: boolean; heute: string; q?: Db | Tx }): Promise<Uint8Array> {
-  return buildLohnabrechnungPdf(await abrechnungDokument(p, options));
+  const document = await abrechnungDokument(p, options);
+  return buildLohnabrechnungPdf(document);
 }

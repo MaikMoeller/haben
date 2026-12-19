@@ -26,4 +26,10 @@ describe("auslesungAktiv: Wann sich die Belegliste auffrischt (#2085)", () => {
     // Die Warteschlange lässt gebuchte Belege aus; ihr Stand der Auslesung bleibt so stehen
     expect(auslesungAktiv(leer, [zeile("wartet", "gebucht"), zeile("laeuft", "gebucht")])).toBe(false);
   });
+
+  it("frischt nicht auf für Vorlagegrundlagen, die trotz status neu nicht zu prüfen sind (#3298)", () => {
+    const vorlage = { status: "neu", extractionStatus: "wartet", inVorlage: true };
+    const abgelegt = { status: "neu", extractionStatus: "laeuft", abgelegtAm: "2026-12-16" };
+    expect(auslesungAktiv(leer, [vorlage, abgelegt])).toBe(false);
+  });
 });

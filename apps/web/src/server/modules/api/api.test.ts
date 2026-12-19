@@ -865,6 +865,8 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       expect((await call(lesen, "PATCH", missing, {})).status).toBe(403);
       // Ein Preis über 2^53 Cent ist keine sichere Zahl mehr (#2587); 32 Bit gilt seit bigint nicht mehr
       expect((await call(schreiben, "POST", "/artikel", { ...artikel, unitPrice: Number.MAX_SAFE_INTEGER + 1 })).status).toBe(400);
+      // Euro statt Cent: ein Bruchteil eines Cents ist kein Preis
+      expect((await call(schreiben, "POST", "/artikel", { ...artikel, unitPrice: 65.5 })).status).toBe(400);
       expect((await call(schreiben, "POST", "/artikel", { ...artikel, unit: "XYZ" })).status).toBe(422);
       expect((await call(schreiben, "POST", "/artikel", { ...artikel, archived: true })).status).toBe(400);
       expect((await call(lesen, "GET", missing)).status).toBe(404);
@@ -913,7 +915,11 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/rechnungen/{id}/festschreiben",
         "/rechnungen/{id}/pdf",
         "/uebersicht",
+        "/webhooks",
+        "/webhooks/{id}",
+        "/webhooks/{id}/test",
       ]);
+      expect(doc.paths["/webhooks"]!.post!.security).toEqual([{ token: ["webhooks:verwalten"] }]);
       expect(doc.paths["/rechnungen"]!.post!.security).toEqual([{ token: ["rechnungen:entwuerfe"] }]);
       expect(doc.paths["/rechnungen/wiederkehrend"]!.post!.security).toEqual([{ token: ["rechnungen:vorlagen-anlegen"] }]);
       expect(doc.paths["/leistungen"]!.post!.security).toEqual([{ token: ["leistungen:schreiben"] }]);

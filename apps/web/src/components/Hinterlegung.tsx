@@ -1,3 +1,4 @@
+import { addDays } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { formatDate } from "../lib/format.ts";
@@ -42,7 +43,7 @@ function Angabe({ name, legend, hint }: { name: string; legend: string; hint: st
  * es kostet, steht zugeklappt (#2115). Nach dem Abschluss hält „Hinterlegung vermerken“ den Tag fest (#2174); danach steht
  * er statt der Frist oben. Die Überschrift trägt eine feste ID: Der Ablauf oben verlinkt sie.
  */
-export function Hinterlegung({ year, stand, closed }: { year: number; stand: HinterlegungStand; closed: boolean }) {
+export function Hinterlegung({ year, stichtag, stand, closed }: { year: number; stichtag: string; stand: HinterlegungStand; closed: boolean }) {
   const [erklaerung, setErklaerung] = useState(false);
   const blocked = stand.maengel.length > 0;
   return (
@@ -108,7 +109,8 @@ export function Hinterlegung({ year, stand, closed }: { year: number; stand: Hin
               key={stand.festgestelltAm ?? "eingabe"}
               name="festgestelltAm"
               required
-              min={`${year + 1}-01-01`}
+              // Festgestellt wird nach dem Bilanzstichtag, dem Ende des Wirtschaftsjahres (#2880)
+              min={addDays(stichtag, 1)}
               defaultValue={stand.festgestelltAm ?? ""}
               readOnly={Boolean(stand.festgestelltAm)}
               style={{ maxWidth: 260 }}
@@ -131,7 +133,7 @@ export function Hinterlegung({ year, stand, closed }: { year: number; stand: Hin
           </button>
         </div>
       </form>
-      {(closed || stand.hinterlegt) && <Hinterlegt year={year} hinterlegt={stand.hinterlegt} />}
+      {(closed || stand.hinterlegt) && <Hinterlegt year={year} stichtag={stichtag} hinterlegt={stand.hinterlegt} />}
     </section>
   );
 }
@@ -179,7 +181,7 @@ function Maengel({ maengel }: { maengel: string[] }) {
 }
 
 /** Vermerk „Hinterlegt“ unter dem Formular (#2174): nach dem Abschluss vermerken, danach Tag und Zurücknehmen */
-function Hinterlegt({ year, hinterlegt }: { year: number; hinterlegt: HinterlegungStand["hinterlegt"] }) {
+function Hinterlegt({ year, stichtag, hinterlegt }: { year: number; stichtag: string; hinterlegt: HinterlegungStand["hinterlegt"] }) {
   return (
     <section className="stack" style={{ gap: 8, maxWidth: 760 }} aria-labelledby="hinterlegt-heading">
       <h3 id="hinterlegt-heading" style={{ margin: 0 }}>
@@ -190,7 +192,7 @@ function Hinterlegt({ year, hinterlegt }: { year: number; hinterlegt: Hinterlegu
           Hast du die Bilanz hochgeladen oder hat die Steuerberatung sie hinterlegt, hältst du hier den Tag fest. Der Schritt „Hinterlegen“ ist damit erledigt.
         </p>
       )}
-      <AbschlussVermerk art="hinterlegung" year={year} vermerk={hinterlegt} />
+      <AbschlussVermerk art="hinterlegung" year={year} stichtag={stichtag} vermerk={hinterlegt} />
     </section>
   );
 }

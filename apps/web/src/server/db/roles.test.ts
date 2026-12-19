@@ -74,7 +74,7 @@ describe.skipIf(!testDatabaseUrl)("Migration und echte App-Anmeldung (Postgres, 
     const meta = join(fixture, "drizzle/meta");
     mkdirSync(db, { recursive: true });
     mkdirSync(meta, { recursive: true });
-    for (const name of ["migrate.ts", "roles.ts", "app-version.ts", "app-lock.ts"]) copyFileSync(join(source, name), join(db, name));
+    for (const name of ["migrate.ts", "roles.ts", "app-version.ts", "app-lock.ts", "health.ts"]) copyFileSync(join(source, name), join(db, name));
     // migrate.ts schreibt über den Logger (#1860)
     mkdirSync(join(fixture, "src/lib"), { recursive: true });
     copyFileSync(join(source, "../log.ts"), join(fixture, "src/server/log.ts"));
@@ -221,6 +221,43 @@ describe.skipIf(!testDatabaseUrl)("Migration und echte App-Anmeldung (Postgres, 
       await external.end();
     }
   }, 30_000);
+
+  describe("HABEN_MIGRATION=extern: ein eigener Dienst migriert, die App prüft nur", () => {
+    const extern = { HABEN_MIGRATION: "extern" };
+
+    it("startet mit eingeschränkter Anmeldung auf einer migrierten Datenbank", async () => {
+      await start();
+      const { stdout } = await migrate(appUrl, undefined, undefined, 0, extern);
+      expect(stdout).toContain("Migration extern");
+    });
+
+    it("startet nicht, solange eine Migration aussteht, und legt dabei nichts an", async () => {
+      await start();
+      const script = futureMigration("create table public.role619_extern_pending (id integer);", 9_000_000_000_003);
+      const { stderr } = await migrate(appUrl, undefined, script, 1, extern);
+      expect(stderr).toContain("nicht auf dem Stand dieses Images");
+      expect(await admin`select to_regclass('public.role619_extern_pending')::text as name`).toEqual([{ name: null }]);
+    });
+
+    it("Angriff: startet nicht mit der Eigentümeranmeldung als App-Anmeldung", async () => {
+      await start();
+      const { stderr } = await migrate(testDatabaseUrl!, undefined, undefined, 1, extern);
+      expect(stderr).toContain("nicht eingeschränkt");
+    });
+
+    it("Angriff: startet nicht mit einer Login-Vorgabe, die die Trigger ausschaltet", async () => {
+      await withReplicaDefault(async () => {
+        const { stderr } = await migrate(appUrl, undefined, undefined, 1, extern);
+        expect(stderr).toContain("Replikationsmodus");
+      });
+    });
+
+    it("Angriff: startet nicht, wenn die Eigentümerverbindung doch in der App steht", async () => {
+      await start();
+      const { stderr } = await migrate(appUrl, testDatabaseUrl, undefined, 1, extern);
+      expect(stderr).toContain("gehört MIGRATION_DATABASE_URL nur in den Dienst migrate");
+    });
+  });
 
   it("startet bei ausdrücklich konfigurierter, aber identischer Eigentümer-/App-Anmeldung nicht weiter", async () => {
     await migrate(testDatabaseUrl!, testDatabaseUrl!, undefined, 1);

@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { discountLabel, formatDuration } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -50,7 +51,7 @@ export const Route = createFileRoute("/_app/kontakte/$id")({
     return { ...detail, ...mandates, ...personen, history, ustid, kreise, service, bankverbindungen, rabatte };
   },
   head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.contact.name ?? "Kontakt"} · Haben` }],
+    meta: [{ title: tabTitel(loaderData?.contact.name ?? "Kontakt") }],
     // Säulen je Jahr nutzen Achsen, Farben und Tooltip der Auswertungen
     links: [
       { rel: "stylesheet", href: chartStyles },

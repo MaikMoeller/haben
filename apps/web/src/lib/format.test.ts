@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { daysUntil, fehlerFelder, formatDayMonth, formatZeitraumAbJahresanfang, parseUsefulLifeMonths, relativeDays } from "./format.ts";
+import { daysUntil, fehlerFelder, formatDayMonth, formatZeitraumAbJahresanfang, mitPunkt, parseUsefulLifeMonths, relativeDays } from "./format.ts";
+
+describe("mitPunkt", () => {
+  it("hängt nur einen Punkt an, wenn der Text noch keinen trägt (#3386)", () => {
+    expect(mitPunkt("Dieser Beleg ist eine Vorlagegrundlage und wird nicht gebucht.")).toBe("Dieser Beleg ist eine Vorlagegrundlage und wird nicht gebucht.");
+    expect(mitPunkt("Kategorie fehlt")).toBe("Kategorie fehlt.");
+    expect(mitPunkt("")).toBe(".");
+  });
+});
 
 describe("fehlerFelder", () => {
   it("liest die Felder, die der Server an einen Fachfehler hängt, und sonst keine", () => {

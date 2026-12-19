@@ -94,7 +94,7 @@ Hat die Bilanz eine Vorjahresspalte, steht der Vorjahresstichtag darunter; was d
 **Jahr abschließen:** Wenn die Steuerberatung den Abschluss freigegeben hat, schließt der Knopf **‹Jahr› abschließen** (etwa „2025 abschließen“) im Abschnitt **Jahr abschließen** das Jahr ab, nach einer Rückfrage mit Häkchen. Vorher muss das Jahr vorbei sein. Haben prüft zusätzlich:
 
 - Die AfA aller Anlagen und jeder Beleg mit Datum im Jahr sind gebucht.
-- Für jeden Monat, den **Monat abrechnen** rechnen kann, liegt ab dem ersten festgeschriebenen Monat eine gültige, festgeschriebene und gebuchte Lohnabrechnung vor; Entwürfe sperren immer.
+- Für jeden Monat, den **Monat abrechnen** rechnen kann, liegt ab dem ersten festgeschriebenen Monat eine gültige, festgeschriebene und gebuchte Lohnabrechnung vor. Bearbeitbare Entwürfe sperren immer.
 - Die Vortragskonten sind ausgeglichen, die Saldenvortragskonten 9000 bis 9009 zusammen; jedes Konto mit Saldo ist der Bilanz oder GuV zugeordnet und Aktiva und Passiva stimmen überein.
 
 Unter **Offene Punkte** stehen:
@@ -291,7 +291,7 @@ Den Kontennachweis sendet Haben in 6.9 und 6.10 mit (Technischer Leitfaden 6.10,
 **Zuordnung der Konten:** Jedes Konto, das Haben selbst bucht, hat eine feste Position, abhängig vom Saldo wie im Kleinst-Abschluss. Dabei gilt:
 
 - Die Zwischenkonten der Umsatzsteuer, etwa für „erstattet bereits Bezahltes“ (SKR03 1548, SKR04 1434) und die geparkte Steuer nach § 13b (SKR03 1725, SKR04 3865), stehen im Soll unter den sonstigen Vermögensgegenständen, im Haben unter den Verbindlichkeiten aus Umsatzsteuer.
-- Die [nicht steuerbare Einnahme](bank.md#auf-eine-kategorie-buchen) (SKR03 2742, SKR04 4970) und [Karten-Cashback](bank.md#auf-eine-kategorie-buchen) (SKR03 8603, SKR04 4830) stehen in den sonstigen Erträgen.
+- Die [nicht steuerbare Einnahme](bank.md#auf-eine-kategorie-buchen) (SKR03 2742, SKR04 4970) sowie [Karten-Cashback und sonstige betriebliche Erträge](bank.md#auf-eine-kategorie-buchen) (SKR03 8603, SKR04 4830) stehen in den sonstigen Erträgen.
 - Gesellschafterkonten des DATEV-Kontenrahmens stehen auf den Positionen für Gesellschafter (§ 42 Abs. 3 GmbHG); Ausleihungen an Gesellschafter brauchen einen Anlagenspiegel, den Haben dafür nicht führt.
 - Feste Positionen haben auch die Konten, die Haben der [Gewerbesteuer hinzurechnet](#körperschaft--und-gewerbesteuer-gmbh-und-ug), die Erlöse aus dem [Verkauf einer Anlage](anlagen.md#verkauf) und im Eigenkapital gezeichnetes Kapital, Gewinn- und Verlustvortrag und die gesetzliche Rücklage einer UG nach [§ 5a Abs. 3 GmbHG](https://www.gesetze-im-internet.de/gmbhg/__5a.html) (SKR03 0846, SKR04 2930).
 - Andere Konten, etwa aus einer manuellen Buchung, kommen auf die Auffangposition ihres Postens. Anlagevermögen, Eigenkapital und Steuern haben keine; ein solches Konto nennt der Abschnitt als offenen Punkt, und die E-Bilanz geht nicht raus, bis es umgebucht ist.

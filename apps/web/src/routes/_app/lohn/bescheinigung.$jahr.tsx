@@ -1,4 +1,5 @@
-import { formatEuro, KONFESSIONEN, type LstbWerte } from "@haben/core";
+import { tabTitel } from "../../../lib/tab-titel.ts";
+import { formatEuro, KONFESSIONEN, type LstbWerte, kalenderjahr } from "@haben/core";
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent } from "react";
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/_app/lohn/bescheinigung/$jahr")({
     if (!Number.isInteger(year) || year < 2000 || year > 2100) throw notFound();
     return getLstb({ data: year });
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `Lohnsteuerbescheinigungen ${loaderData?.year ?? ""} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Lohnsteuerbescheinigungen ${loaderData?.year ?? ""}`) }] }),
   component: LstbPage,
 });
 
@@ -72,7 +73,7 @@ function LstbPage() {
           >
             <JahrAuswahl
               jahr={data.year}
-              jahre={naheJahre(data.year, Number(data.heute.slice(0, 4)))}
+              jahre={naheJahre(data.year, kalenderjahr(data.heute))}
               onWahl={(jahr) => void navigate({ to: "/lohn/bescheinigung/$jahr", params: { jahr: String(jahr) } })}
             />
           </Zeitraumwahl>
@@ -229,9 +230,11 @@ function EricSenden({ data, m }: { data: Data; m: Mitarbeiter }) {
       ready={data.firmenfehler.length === 0}
       busy={action.busy}
       notice={action.notice}
-      confirmTitle={`${korrektur ? "Korrektur der " : ""}Lohnsteuerbescheinigung ${data.year} für ${m.name} verbindlich senden?`}
-      confirmFacts={bescheinigungFakten(data.year, m.name)}
-      confirmText={`Die ${korrektur ? "Korrektur der " : ""}Lohnsteuerbescheinigung ${data.year} von ${m.name} geht verbindlich an die Finanzverwaltung.`}
+      bestaetigung={{
+        titel: `${korrektur ? "Korrektur der " : ""}Lohnsteuerbescheinigung ${data.year} für ${m.name} verbindlich senden?`,
+        text: `Die ${korrektur ? "Korrektur der " : ""}Lohnsteuerbescheinigung ${data.year} von ${m.name} geht verbindlich an die Finanzverwaltung.`,
+        fakten: bescheinigungFakten(data.year, m.name),
+      }}
       footer="Datenart LStB im Verfahren ElsterLohn über ERiC. ERiC prüft dabei nur den Umschlag; Fehler in den Daten meldet die Finanzverwaltung im Verarbeitungsprotokoll. Die PIN wird nicht gespeichert."
       onSubmit={onSubmit}
     />
@@ -257,11 +260,13 @@ function EricStorno({ data, m }: { data: Data; m: Mitarbeiter }) {
       ready
       busy={action.busy}
       notice={action.notice}
-      confirmTitle={`Lohnsteuerbescheinigung ${data.year} von ${m.name} stornieren?`}
-      confirmFacts={bescheinigungFakten(data.year, m.name)}
-      confirmText={`Die Lohnsteuerbescheinigung ${data.year} von ${m.name} wird bei der Finanzverwaltung storniert.`}
-      confirmLabel="Storno senden"
-      confirmDanger
+      bestaetigung={{
+        titel: `Lohnsteuerbescheinigung ${data.year} von ${m.name} stornieren?`,
+        text: `Die Lohnsteuerbescheinigung ${data.year} von ${m.name} wird bei der Finanzverwaltung storniert.`,
+        knopf: "Storno senden",
+        gefahr: true,
+        fakten: bescheinigungFakten(data.year, m.name),
+      }}
       footer="Nur, wenn die Bescheinigung nicht hätte übermittelt werden dürfen, etwa für den falschen Arbeitnehmer; falsche Werte korrigierst du mit einer Korrektur (§ 93c Abs. 3 AO)."
       onSubmit={onSubmit}
     />

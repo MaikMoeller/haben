@@ -48,10 +48,8 @@ describe.skipIf(!testDatabaseUrl)("Vollständigkeit: offene Vorgänge und Abdeck
   });
 
   beforeEach(async () => {
-    await leeren(
-      sql,
-    )`truncate psp_connections, allocations, bank_transactions, bank_imports, bank_accounts, document_amounts, documents, invoice_lines, invoices,
-      invoice_number_counters, contact_versions, contacts, journal_lines, journal_entries, company cascade`;
+    await leeren(sql)`truncate psp_connections, allocations, bank_transactions, bank_imports, bank_accounts, document_amounts, documents, recurring_documents,
+      invoice_lines, invoices, invoice_number_counters, contact_versions, contacts, journal_lines, journal_entries, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, kontenrahmen, versteuerung)
       values (1, 'Nordlicht Software', 'Hafenallee 3', '28217', 'Bremen', 'rechnung@example.com', '60/145/12345', 'HB', 'SKR03', 'ist')`;
   });
@@ -131,7 +129,27 @@ describe.skipIf(!testDatabaseUrl)("Vollständigkeit: offene Vorgänge und Abdeck
     expect(await offen.offeneVorgaenge("2026-01-01", "2026-02-01")).toEqual({ ausgaben: 0, eingaenge: 0, belege: 1, rechnungsentwuerfe: 0 });
   }, 60_000);
 
-  it("Abdeckung: spätestes Importende oder letzter Umsatz; mit Rücklagekonten, ohne private und ausgeschlossene", async () => {
+  it("Vorlagegrundlagen zählen nicht als offene Belege, auch ohne Belegdatum (#3298)", async () => {
+    await beleg("2026-03-05");
+    await beleg(null);
+    await sql`insert into documents (sha256, filename, mime_type, size, document_date, abgelegt_am, abgelegt_grund) values
+      ('abgelegt-mit-datum', 'a.pdf', 'application/pdf', 1, '2026-03-05', now(), 'kein_buchungsbeleg'),
+      ('abgelegt-ohne-datum', 'b.pdf', 'application/pdf', 1, null, now(), 'kein_buchungsbeleg')`;
+    const hinweis = { rechnungsnummer: "", vertragsnummer: [], kuenftigeForderung: false, abschlagszahlung: false, keinBeleg: true };
+    await sql`insert into recurring_documents (name, supplier_name, amounts, recurrence, anchor_day, start_date, next_date, sha256, filename, mime_type, size)
+      values ('Wasser', 'Nordlicht', '[]'::jsonb, 'P1M', 1, date '2026-01-01', date '2026-02-01', 'vorlage-sha', 'vertrag.pdf', 'application/pdf', 100),
+             ('Gas', 'Nordlicht', '[]'::jsonb, 'P1M', 1, date '2026-01-01', date '2026-02-01', 'vorlage-sha-2', 'vertrag2.pdf', 'application/pdf', 100)`;
+    await sql`insert into documents (sha256, filename, mime_type, size, document_date, extracted_by, extraction_status, extraction) values
+      ('vorlage-sha', 'c.pdf', 'application/pdf', 1, '2026-03-05', 'ki', 'fertig', ${JSON.stringify(hinweis)}::jsonb),
+      ('vorlage-sha-2', 'd.pdf', 'application/pdf', 1, null, 'ki', 'fertig', ${JSON.stringify(hinweis)}::jsonb)`;
+
+    // Neu mit Datum und neu ohne Datum zählen; abgelegt und in Vorlage übernommen nicht
+    expect((await offen.offeneVorgaenge("2026-03-01", "2026-04-01")).belege).toBe(2);
+    // Ohne Belegdatum zählt ein offener Beleg immer, eine Vorlagegrundlage auch dann nicht
+    expect((await offen.offeneVorgaenge("2026-01-01", "2026-02-01")).belege).toBe(1);
+  }, 60_000);
+
+  it("Abdeckung: spätestes Importende oder letzter Umsatz; mit Rücklagekonten, ohne private, ausgeschlossene und stillgelegte", async () => {
     // Auszug bis Monatsende, letzter Umsatz am 20.: Der Auszug sagt, dass danach nichts kam
     const giro = await bank.importStatement(actor, dkbCsv(GIRO, [["20.03.26", "Hosting", "-20,00"]], "01.03.2026 - 31.03.2026"), null);
     // Ohne Zeitraum im Auszug reicht er bis zum letzten Umsatz
@@ -145,6 +163,8 @@ describe.skipIf(!testDatabaseUrl)("Vollständigkeit: offene Vorgänge und Abdeck
     await bank.updateAccount(actor, { id: visa.accountId, name: "Visa", purpose: "steuer" });
     await bank.excludeAccount(actor, fremd.accountId);
     const leer = await bank.createAccount(actor, { name: "Tagesgeld", iban: "DE44 5001 0517 5407 3249 31" });
+    const alt = await bank.createAccount(actor, { name: "Altes Konto", iban: "DE91 1000 0000 0123 4567 89" });
+    await bank.closeAccount(actor, { id: alt.id, closedOn: "2026-02-28" });
 
     expect(await offen.kontoAbdeckung()).toEqual([
       { id: giro.accountId, name: "Girokonto", bis: "2026-03-31" },

@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { discountFromColumns, type UnitLabel } from "@haben/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { InvoiceAttachments } from "../../../components/InvoiceAttachments.tsx";
@@ -9,7 +10,7 @@ import { FinalQuote } from "./-finales-angebot.tsx";
 export const Route = createFileRoute("/_app/angebote/$id")({
   loader: ({ params }) => getQuoteDetail({ data: params.id }),
   head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.quote.number ? `Angebot ${loaderData.quote.number}` : "Angebotsentwurf"} · Haben` }],
+    meta: [{ title: tabTitel(loaderData?.quote.number ? `Angebot ${loaderData.quote.number}` : "Angebotsentwurf") }],
   }),
   component: QuotePage,
 });
@@ -24,8 +25,8 @@ function QuotePage() {
         // nach dem Speichern mit den gespeicherten Werten neu aufsetzen, auch in derselben Sekunde (#1804)
         key={quote.updatedAt.toISOString()}
         action={draftAction}
-        id={quote.id}
-        version={data.version}
+        kontext={data.kontext}
+        entwurf={{ id: quote.id, version: data.version, issues: data.issues }}
         kind="angebot"
         initial={{
           contactId: quote.contactId,
@@ -69,25 +70,6 @@ function QuotePage() {
             hidePrice: line.hidePrice,
           })),
         }}
-        planTemplates={data.planTemplates}
-        contactPersons={data.contactPersons}
-        bankverbindungen={data.bankverbindungen}
-        standardIban={data.standardIban}
-        contacts={data.contacts}
-        seller={data.company}
-        sellerIssues={data.sellerIssues}
-        letterIssues={data.letterIssues}
-        issues={data.issues}
-        numberCounters={data.numberCounters}
-        numberRunning={data.numberRunning}
-        numberPerCustomer={data.numberPerCustomer}
-        numberFormat={data.numberFormat}
-        corrects={null}
-        bundesland={data.bundesland}
-        kleinunternehmer={data.kleinunternehmer}
-        articles={data.articles}
-        units={data.units}
-        textBlocks={data.textBlocks}
         attachments={(aufklappen, stand) => (
           <InvoiceAttachments kind="angebot" ownerId={quote.id} attachments={data.attachments} editable aufklappen={aufklappen} stand={stand} />
         )}

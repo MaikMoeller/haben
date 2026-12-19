@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatQuantity, formatQuantityWithUnit, LINE_QUANTITY_MAX, parseQuantity } from "@haben/core";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/_app/lieferscheine/$id")({
   head: ({ loaderData }) => ({
     meta: [
       {
-        title: `${loaderData ? deliveryNoteTitle(loaderData) : "Lieferschein"} · Haben`,
+        title: tabTitel(loaderData ? deliveryNoteTitle(loaderData) : "Lieferschein"),
       },
     ],
   }),

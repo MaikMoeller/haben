@@ -1,3 +1,4 @@
+import { tabTitel } from "../lib/tab-titel.ts";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { AuthKarte, ZurAnmeldung } from "../components/AuthKarte.tsx";
@@ -10,7 +11,7 @@ import { checkPasswordLink } from "../server/functions/zugang.ts";
 /** Link des Inhabers einlösen (#2300): Die Steuerberatung setzt ein neues Passwort und meldet sich danach an */
 export const Route = createFileRoute("/passwort-neu/$token")({
   beforeLoad: async ({ params }) => ({ link: await checkPasswordLink({ data: params.token }) }),
-  head: () => ({ meta: [{ title: "Neues Passwort · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Neues Passwort") }] }),
   component: NeuesPasswortSeite,
 });
 

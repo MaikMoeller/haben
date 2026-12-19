@@ -17,7 +17,7 @@ Nur Testdaten zeigen, nie echte Belege, Steuernummern, IBANs oder Zugangsdaten: 
 - Testdaten mit `bun run dev:daten` statt über die E2E-Tests, im Container mit dem Befehl aus `docs/entwicklung.md` unter „Mit Docker Compose“; `COMPOSE_PROJECT_NAME` und die Ports gelten auch für `exec`. Danach hat jeder Belegeditor Beispiele; angemeldet wird mit dem Testzugang, den der Befehl ausgibt.
 - Zeigt die betroffene Ansicht noch nichts, die fehlenden Daten in der Oberfläche ergänzen und sich merken, wie (dieselben Daten für „nachher“).
 - Mit einem Browser-Werkzeug (Browserfenster der Session, Playwright o. Ä.) je betroffene Ansicht:
-  - hell und dunkel: unten in der Navigation unter „Darstellung“ den Modus wählen oder vor dem Laden `localStorage` `haben-modus` auf `hell` bzw. `dunkel` setzen; ohne gespeicherten Modus gilt „System“ und damit `prefers-color-scheme`, ein gespeicherter geht vor;
+  - hell und dunkel: unten in der Navigation unter „Darstellung“ den Modus wählen oder vor dem Laden `localStorage` `haben-modus` auf `hell` bzw. `dunkel` setzen. Ohne gespeicherte Wahl und ohne Vorgabe der Instanz gilt „System“ mit `prefers-color-scheme`.
   - Desktop (etwa 1280 breit) und, wo es darauf ankommt, Handy (375 × 812);
   - nur der relevante Ausschnitt, wenn die Seite lang ist.
 - Dateien benennen: `<ansicht>-<hell|dunkel>-<desktop|handy>-vorher.png`, im Scratchpad ablegen, nicht im Repository von Haben.

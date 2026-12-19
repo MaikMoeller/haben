@@ -1,4 +1,6 @@
-import { type AssetKind, isKapitalgesellschaft, type PrivateUse, type Rechtsform } from "@haben/core";
+import { type AssetKind, batteryIssue, isKapitalgesellschaft, type PrivateUse, type Rechtsform } from "@haben/core";
+import { privateUseRateIssues } from "./asset-methoden.ts";
+import type { Asset } from "./assets.ts";
 
 /*
  * Regeln für die Privatnutzung einer Anlage beim Anlegen und Ändern (docs/anlagen.md): Fahrzeuge nach der
@@ -16,9 +18,27 @@ export function privateUseProblem(kind: AssetKind, value: PrivateUse, rechtsform
   return kind === "kfz" ? null : "Privatnutzung nach der Listenpreismethode gibt es nur für Fahrzeuge.";
 }
 
+/** Satz und Batterieabschlag beziehen sich auf dieselbe Anschaffung, auch beim Ändern des Datums. */
+export function privateUseIssues(
+  asset: Pick<Asset, "privateUse" | "acquisitionDate" | "openingDate" | "disposalDate">,
+  acquisitionDate = asset.acquisitionDate,
+): string[] {
+  const { privateUse } = asset;
+  if (!privateUse || privateUse.vehicle === "fahrrad") return [];
+  const issue = batteryIssue(privateUse, acquisitionDate);
+  return issue ? [issue] : privateUseRateIssues(asset, acquisitionDate);
+}
+
 export function samePrivateUse(a: PrivateUse | null, b: PrivateUse | null): boolean {
   if (!a || !b) return a === b;
   if (a.vehicle === "fahrrad") return b.vehicle === "fahrrad" && a.listPrice === b.listPrice && a.vat === b.vat && a.withCostDeduction === b.withCostDeduction;
   if (b.vehicle === "fahrrad") return false;
-  return a.listPrice === b.listPrice && a.drive === b.drive && a.rate === b.rate && a.vat === b.vat;
+  return (
+    a.listPrice === b.listPrice &&
+    a.drive === b.drive &&
+    a.rate === b.rate &&
+    a.vat === b.vat &&
+    a.battery?.capacity === b.battery?.capacity &&
+    a.battery?.firstRegistrationYear === b.battery?.firstRegistrationYear
+  );
 }

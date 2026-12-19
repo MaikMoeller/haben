@@ -4,6 +4,8 @@ import { bwaZeitraum } from "./bwa-zeitraum.ts";
 import {
   WIRTSCHAFTSJAHR_KALENDERJAHR,
   kalenderjahr,
+  kalenderjahrZeitraum,
+  stichtagVerschoben,
   pruefeWirtschaftsjahrEinstellung,
   wirtschaftsjahr,
   wirtschaftsjahrBis,
@@ -18,12 +20,30 @@ const ab = (gruendung: string, e = OKTOBER): WirtschaftsjahrEinstellung => ({ ..
 describe("Kalenderjahr als Wirtschaftsjahr: wie bisher in Haben", () => {
   it.each(["2024-01-01", "2024-02-29", "2026-06-15", "2026-12-31", "2027-01-01"])("%s gehört zum Kalenderjahr", (datum) => {
     const jahr = kalenderjahr(datum);
-    expect(wirtschaftsjahrZu(datum, WIRTSCHAFTSJAHR_KALENDERJAHR)).toEqual({ ...bwaZeitraum("jahr", jahr), jahr, bezeichnung: String(jahr), rumpf: false });
+    expect(wirtschaftsjahrZu(datum, WIRTSCHAFTSJAHR_KALENDERJAHR)).toEqual({
+      ...bwaZeitraum("jahr", jahr, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR),
+      jahr,
+      bezeichnung: String(jahr),
+      rumpf: false,
+    });
     expect(wirtschaftsjahr(jahr, WIRTSCHAFTSJAHR_KALENDERJAHR)).toEqual(wirtschaftsjahrZu(datum, WIRTSCHAFTSJAHR_KALENDERJAHR));
+  });
+
+  it("Kalenderjahr als Zeitraum: 01.01. bis 31.12., wie die BWA", () => {
+    expect(kalenderjahrZeitraum(2026)).toEqual({ von: "2026-01-01", bis: "2026-12-31" });
+    expect(kalenderjahrZeitraum(2026)).toEqual(bwaZeitraum("jahr", 2026, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR));
   });
 
   it("Monatsindex wie die AfA: Ende des Wirtschaftsjahres ist year * 12 + 11", () => {
     expect(monthIndex(wirtschaftsjahr(2026, WIRTSCHAFTSJAHR_KALENDERJAHR)!.bis)).toBe(2026 * 12 + 11);
+  });
+});
+
+describe("Jahre unter 1000: vierstellig wie ein ISO-Datum", () => {
+  it("0002-01-02, ein Zwischenstand beim Tippen ins Datumsfeld, ist das Wirtschaftsjahr 2", () => {
+    expect(wirtschaftsjahrZu("0002-01-02", { beginnMonat: 1 })).toMatchObject({ von: "0002-01-01", bis: "0002-12-31", jahr: 2 });
+    expect(wirtschaftsjahrZu("0099-10-01", { beginnMonat: 10 })).toMatchObject({ von: "0099-10-01", bis: "0100-09-30", jahr: 100 });
+    expect(kalenderjahrZeitraum(2)).toEqual({ von: "0002-01-01", bis: "0002-12-31" });
   });
 });
 
@@ -119,5 +139,17 @@ describe("Prüfung der Einstellung", () => {
     expect(() => pruefeWirtschaftsjahrEinstellung(e)).toThrow(meldung);
     expect(() => wirtschaftsjahrZu("2026-04-20", e)).toThrow(meldung);
     expect(() => wirtschaftsjahr(2026, e)).toThrow(meldung);
+  });
+});
+
+describe("Abschlussstichtag ein Jahr früher oder später: Monatsende desselben Monats", () => {
+  it.each([
+    ["2025-12-31", 1, "2026-12-31"],
+    ["2025-09-30", 1, "2026-09-30"],
+    ["2026-09-30", -1, "2025-09-30"],
+    ["2027-02-28", 1, "2028-02-29"],
+    ["2028-02-29", 1, "2029-02-28"],
+  ] as const)("%s um %i Jahr: %s", (stichtag, jahre, erwartet) => {
+    expect(stichtagVerschoben(stichtag, jahre)).toBe(erwartet);
   });
 });

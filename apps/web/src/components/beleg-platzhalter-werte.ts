@@ -1,5 +1,6 @@
 import {
   ANGEBOT_PLATZHALTER,
+  anredeVon,
   BELEG_PLATZHALTER,
   type BelegPlatzhalter,
   gruppierteIban,
@@ -56,6 +57,7 @@ export function belegPlatzhalter(editor: InvoiceEditorModel, firma: string | nul
   const { quote, serviceFrom: von, serviceTo: bis } = editor;
   const { t, mitBetrag } = belegTexte(editor.language, editor.currencyCode);
   const datum = (iso: string) => (iso ? t.date(iso) : "");
+  const person = editor.contactPersons.find((p) => p.id === editor.contactPersonId);
   const konto = editor.bankverbindungen.find((b) => b.id === editor.bankverbindungId);
   const values: Record<string, string | undefined> = {
     art: editor.kind === "angebot" ? t.titles.angebot : invoiceKindTitle(t, { kind: editor.kind, variant: editor.variant }),
@@ -66,7 +68,8 @@ export function belegPlatzhalter(editor: InvoiceEditorModel, firma: string | nul
     gueltig: datum(editor.validUntil),
     leistungszeitraum: von && bis && von !== bis ? `${datum(von)} – ${datum(bis)}` : datum(von || bis),
     kunde: editor.contact?.name ?? "",
-    ansprechpartner: editor.contactPersons.find((p) => p.id === editor.contactPersonId)?.name ?? "",
+    ansprechpartner: person?.name ?? "",
+    anrede: anredeVon(person),
     firma: firma ?? undefined,
     iban: konto ? gruppierteIban(konto.iban) : undefined,
   };

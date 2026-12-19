@@ -3,6 +3,7 @@ import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
 import { storeFile } from "../../storage.ts";
+import { melden } from "../webhooks/index.ts";
 import type { DocumentInput } from "./beleg-schema.ts";
 import { updateDocumentIn } from "./beleg-speichern.ts";
 import { findDocumentByReference, type DocumentReference } from "./external-reference.ts";
@@ -59,6 +60,7 @@ export async function insertDocument(
       .returning({ id: schema.documents.id });
     if (!created) return { id: (await latestWithFile(tx, sha256))!, duplicate: true };
     if (fields) await updateDocumentIn(tx, created.id, fields);
+    await melden(tx, "beleg.hochgeladen", created.id);
     return { id: created.id, duplicate: false };
   }).catch(async (error: unknown) => {
     // Gleichzeitig mit derselben Referenz angelegt: der andere Beleg gilt. Eine dritte Anfrage könnte die eigene Datei gerade nutzen.

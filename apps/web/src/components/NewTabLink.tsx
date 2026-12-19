@@ -1,6 +1,6 @@
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 
-const HINWEIS = " (öffnet in neuem Tab)";
+export const HINWEIS = " (öffnet in neuem Tab)";
 
 type NewTabLinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "target" | "rel" | "children"> & { href: string; children: ReactNode };
 

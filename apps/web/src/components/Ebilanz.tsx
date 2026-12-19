@@ -38,7 +38,19 @@ export interface EbilanzData {
  * E-Bilanz (§ 5b EStG) auf der Abschluss-Seite: offene Punkte, Prüfen und Senden über ERiC, Verlauf. Daneben „Schon anders
  * übermittelt?“ für die E-Bilanz der Steuerberatung (#2174); ist sie vermerkt, fehlt das Senden.
  */
-export function Ebilanz({ year, ebilanz, setup, closed }: { year: number; ebilanz: EbilanzData; setup: ElsterSetup; closed: boolean }) {
+export function Ebilanz({
+  year,
+  stichtag,
+  ebilanz,
+  setup,
+  closed,
+}: {
+  year: number;
+  stichtag: string;
+  ebilanz: EbilanzData;
+  setup: ElsterSetup;
+  closed: boolean;
+}) {
   const router = useRouter();
   const submit = useServerFn(submitEbilanzFn);
   const abwarten = useElsterAuftrag();
@@ -91,12 +103,14 @@ export function Ebilanz({ year, ebilanz, setup, closed }: { year: number; ebilan
             busy={busy}
             notice={notice}
             lockedHint={lockedHint}
-            confirmTitle={ebilanz.iabBerichtigung ? `Berichtigte E-Bilanz ${year} verbindlich senden?` : `E-Bilanz ${year} verbindlich senden?`}
-            confirmFacts={[
-              { label: "Meldung", value: "E-Bilanz" },
-              { label: "Zeitraum", value: String(year) },
-            ]}
-            confirmText={`Die E-Bilanz ${year} geht verbindlich an das Finanzamt.`}
+            bestaetigung={{
+              titel: ebilanz.iabBerichtigung ? `Berichtigte E-Bilanz ${year} verbindlich senden?` : `E-Bilanz ${year} verbindlich senden?`,
+              text: `Die E-Bilanz ${year} geht verbindlich an das Finanzamt.`,
+              fakten: [
+                { label: "Meldung", value: "E-Bilanz" },
+                { label: "Zeitraum", value: String(year) },
+              ],
+            }}
             footer="„Nur prüfen“ lässt ERiC die E-Bilanz gegen die Taxonomie und die Plausibilitätsregeln prüfen, ohne zu senden. Die PIN wird nicht gespeichert."
             onSubmit={(kind, pin) =>
               run(async () => {
@@ -107,7 +121,9 @@ export function Ebilanz({ year, ebilanz, setup, closed }: { year: number; ebilan
             }
           />
         )}
-        {!ebilanz.sent && <EbilanzVermerk year={year} vermerk={ebilanz.vermerk} closed={closed} offenAnfangs={!setup.herstellerIdConfigured} />}
+        {!ebilanz.sent && (
+          <EbilanzVermerk year={year} stichtag={stichtag} vermerk={ebilanz.vermerk} closed={closed} offenAnfangs={!setup.herstellerIdConfigured} />
+        )}
       </div>
     </div>
   );
@@ -119,11 +135,13 @@ export function Ebilanz({ year, ebilanz, setup, closed }: { year: number; ebilan
  */
 function EbilanzVermerk({
   year,
+  stichtag,
   vermerk,
   closed,
   offenAnfangs,
 }: {
   year: number;
+  stichtag: string;
   vermerk: AbschlussVermerkStand | null;
   closed: boolean;
   offenAnfangs: boolean;
@@ -142,7 +160,7 @@ function EbilanzVermerk({
         </p>
       )}
       {closed || vermerk ? (
-        <AbschlussVermerk art="ebilanz" year={year} vermerk={vermerk} />
+        <AbschlussVermerk art="ebilanz" year={year} stichtag={stichtag} vermerk={vermerk} />
       ) : (
         <p className="small" style={{ margin: 0 }}>
           Vermerken geht erst, wenn {year} abgeschlossen ist.

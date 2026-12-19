@@ -168,6 +168,8 @@ export function DraftFrame<K extends string>(props: {
   /** Empfänger vor Datum und Lieferdatum, als Felder im Raster der Karte */
   recipient?: ReactNode;
   deliveryAddress: ReactNode;
+  /** Hinweis am Lieferdatum, etwa wenn die Rechnung einen anderen Monat nennt */
+  deliveryDateHint?: string | undefined;
   /** Kunde, dessen Textbausteine im Fußtext zuerst stehen */
   contactId: string | null;
   lines: ReactNode;
@@ -315,7 +317,7 @@ function DraftCards<K extends string>(props: Parameters<typeof DraftFrame<K>>[0]
           <Field className="ek-halb" label="Datum" error={check.error("issueDate")}>
             {(control) => <DatumFeld {...control} min={ERSTES_DATUM} max={LETZTES_DATUM} value={header.issueDate} onChange={header.setIssueDate} required />}
           </Field>
-          <Field className="ek-halb" label="Lieferdatum" error={check.error("deliveryDate")}>
+          <Field className="ek-halb" label="Lieferdatum" hint={props.deliveryDateHint} announceHint error={check.error("deliveryDate")}>
             {(control) => (
               <DatumFeld {...control} min={ERSTES_DATUM} max={LETZTES_DATUM} value={header.deliveryDate} onChange={header.setDeliveryDate} required />
             )}

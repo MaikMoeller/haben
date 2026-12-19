@@ -1,11 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { currentDay, SESSION, UEBERSICHT_TITEL } from "./daten.ts";
 import { axeVerstoesse } from "./einrichtung.ts";
 import { HANDY } from "./kopfzeile.ts";
 import { gehe } from "./warten.ts";
 
 /*
- * Liquiditätsvorschau (#1381) mit den Daten aus app.spec.ts (offene Rechnungen, Dauerbeleg Miete): über den Link der Auswertungen
+ * Liquiditätsvorschau (#1381) mit den Daten aus dem Grundbestand (offene Rechnungen, Dauerbeleg Miete): über den Link der Auswertungen
  * öffnen, Horizont umschalten, einen Zeitraum aufklappen und von einem Posten zu seiner Quelle springen, Überfälliges mit Status
  * und eigentlichem Termin, überfällige Forderungen ausblenden; Mindestbestand einstellen mit Hinweis, Linie und Aufgabe in der Übersicht;
  * Lohn in der Vorschau einschalten, vom Posten in den Monat der Abrechnung und von den Beiträgen ins SV-Meldeportal springen.
@@ -26,7 +26,7 @@ test("Liquidität: Horizont umschalten, Zeitraum aufklappen, Posten bis zur Quel
   await expect(tabelle.getByRole("columnheader", { name: "Monat" })).toBeVisible();
   await expect(tabelle.getByRole("rowheader", { name: "Gesamt" })).toBeVisible();
 
-  // Der Dauerbeleg Miete aus app.spec.ts kommt jeden Monat: Der erste Zeitraum mit Posten klappt auf
+  // Der Dauerbeleg Miete aus dem Grundbestand kommt jeden Monat: Der erste Zeitraum mit Posten klappt auf
   const umschalter = tabelle.locator("a[aria-expanded]").first();
   await umschalter.click();
   await expect(umschalter).toHaveAttribute("aria-expanded", "true");
@@ -42,7 +42,7 @@ test("Liquidität: Überfälliges steht heute mit Status „Überfällig“ und 
   // Überfälliges steht heute, also im ersten Zeitraum
   await page.getByRole("table", { name: "Liquiditätsvorschau 12 Monate" }).locator("a[aria-expanded]").first().click();
   const posten = page.locator(".liq-posten tbody tr");
-  // Der Beleg aus app.spec.ts war am 25.10.2025 fällig und ist nicht bezahlt
+  // Der Beleg aus dem Grundbestand war am 25.10.2025 fällig und ist nicht bezahlt
   const beleg = posten.filter({ hasText: "2025-4711" });
   const status = beleg.locator(".status.status-warn.status-urgent");
   await expect(status.locator(".status-label")).toHaveText("Überfällig");
@@ -164,7 +164,7 @@ test.describe("Mindestbestand", () => {
 });
 
 /*
- * Lohn (#1381): app.spec.ts rechnet für Jonas den laufenden Monat nur als Entwurf ab, mit Zahltag am Monatsende. Automatisch
+ * Lohn (#1381): Der Grundbestand rechnet für Jonas den laufenden Monat nur als Entwurf ab, mit Zahltag am Monatsende. Automatisch
  * zählt Lohn erst mit einer festgeschriebenen Abrechnung; der Schalter auf „An“ nimmt den Entwurf auf.
  */
 test.describe("Lohn in der Vorschau", () => {
@@ -228,5 +228,47 @@ test.describe("Lohn in der Vorschau", () => {
     await gehe(page, "/auswertungen/liquiditaet?horizont=12m");
     await automatisch(page);
     await expect(page.locator(".liq-posten a[href^='/lohn']")).toHaveCount(0);
+  });
+});
+
+/*
+ * Zahlungsverhalten einrechnen (#2759): Der Schalter unten auf der Seite ist ab Werk an, der Inhaber kann ihn ändern und
+ * die Wahl bleibt nach dem Neuladen erhalten. Die Berechnung selbst prüfen die Postgres-Tests der Vorschau.
+ */
+test.describe("Zahlungsverhalten einrechnen", () => {
+  test.describe.configure({ mode: "serial" });
+  const karte = (page: Page) => page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Zahlungsverhalten einrechnen", exact: true }) });
+  const einschalten = async (page: Page) => {
+    const k = karte(page);
+    const wahl = k.getByLabel("Zahlungsverhalten einrechnen");
+    if (await wahl.isChecked()) return;
+    await wahl.check();
+    await k.getByRole("button", { name: "Speichern" }).click();
+    await expect(k.getByRole("status")).toHaveText("Gespeichert. Die Vorschau rechnet mit dem Zahlungsverhalten.");
+  };
+  test.afterAll(async ({ browser }) => {
+    const page = await browser.newPage({ storageState: SESSION });
+    await gehe(page, "/auswertungen/liquiditaet");
+    await einschalten(page);
+    await page.close();
+  });
+
+  test("ist ab Werk an, lässt sich aus- und wieder einschalten und bleibt nach dem Neuladen erhalten", async ({ page }) => {
+    await gehe(page, "/auswertungen/liquiditaet?horizont=12m");
+    const k = karte(page);
+    const wahl = k.getByLabel("Zahlungsverhalten einrechnen");
+    await expect(wahl).toBeChecked();
+    await wahl.uncheck();
+    await k.getByRole("button", { name: "Speichern" }).click();
+    await expect(k.getByRole("status")).toHaveText("Gespeichert. Die Vorschau rechnet zur Fälligkeit.");
+    await gehe(page, "/auswertungen/liquiditaet?horizont=12m");
+    await expect(karte(page).getByLabel("Zahlungsverhalten einrechnen")).not.toBeChecked();
+
+    const k2 = karte(page);
+    await k2.getByLabel("Zahlungsverhalten einrechnen").check();
+    await k2.getByRole("button", { name: "Speichern" }).click();
+    await expect(k2.getByRole("status")).toHaveText("Gespeichert. Die Vorschau rechnet mit dem Zahlungsverhalten.");
+    await gehe(page, "/auswertungen/liquiditaet?horizont=12m");
+    await expect(karte(page).getByLabel("Zahlungsverhalten einrechnen")).toBeChecked();
   });
 });

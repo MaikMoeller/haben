@@ -4,6 +4,7 @@ import { loadFile } from "../../storage.ts";
 import { csv, type CsvValue, money } from "./csv.ts";
 import { safeName } from "./export-paths.ts";
 import type { ArchiveFile } from "./export-zip.ts";
+import { yearEnd, yearStart } from "./jahr.ts";
 
 /*
  * Mahnungen aus der bisherigen Buchhaltung (legacy_dunnings) im Jahresexport, nach Datum der Mahnung. Wie die
@@ -17,7 +18,7 @@ export async function* dunningFiles(year: number, problems: string[]): AsyncGene
   const dunnings = await db
     .select()
     .from(schema.legacyDunnings)
-    .where(between(schema.legacyDunnings.date, `${year}-01-01`, `${year}-12-31`))
+    .where(between(schema.legacyDunnings.date, yearStart(year), yearEnd(year)))
     .orderBy(asc(schema.legacyDunnings.date), asc(schema.legacyDunnings.externalId));
   if (!dunnings.length) return;
   const files = await db

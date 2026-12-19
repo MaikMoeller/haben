@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { TAX_TREATMENTS } from "@haben/core";
 import { SESSION } from "./daten.ts";
 import { neuenKontaktOeffnen } from "./einrichtung.ts";
 import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
@@ -47,9 +48,8 @@ async function feldMittig(feld: Locator) {
   });
 }
 
-/** Ist der Punkt wirklich die Liste, nicht abgeschnitten oder verdeckt? */
-const trifftListe = (popover: Locator, x: number, y: number) =>
-  popover.evaluate((element, [px, py]) => element.contains(document.elementFromPoint(px!, py!)), [x, y]);
+/** Trifft der Punkt das Ziel oder ist es abgeschnitten oder verdeckt? */
+const trifft = (ziel: Locator, x: number, y: number) => ziel.evaluate((element, [px, py]) => element.contains(document.elementFromPoint(px!, py!)), [x, y]);
 
 for (const modus of ["hell", "dunkel"] as const) {
   for (const geraet of ["desktop", "handy"] as const) {
@@ -69,8 +69,8 @@ for (const modus of ["hell", "dunkel"] as const) {
       expect(p.y).toBeGreaterThanOrEqual(0);
       expect(p.y + p.height).toBeLessThanOrEqual(NIEDRIG[geraet].height);
       expect(p.y < f.y || p.y + p.height > f.y + f.height).toBe(true);
-      expect(await trifftListe(popover, p.x + p.width / 2, p.y + 3)).toBe(true);
-      expect(await trifftListe(popover, p.x + p.width / 2, p.y + p.height - 3)).toBe(true);
+      expect(await trifft(popover, p.x + p.width / 2, p.y + 3)).toBe(true);
+      expect(await trifft(popover, p.x + p.width / 2, p.y + p.height - 3)).toBe(true);
       // So hoch wie die Liste darf (min(320px, 50dvh)) oder bis kurz vor den Fensterrand (4px Rand, 2px Luft)
       const hoehe = NIEDRIG[geraet].height;
       expect(p.height >= Math.min(320, hoehe / 2) - 1 || p.y + p.height >= hoehe - 7 || p.y <= 7).toBe(true);
@@ -162,6 +162,44 @@ test("Rollt das Fenster bei offener Liste, bleibt sie offen, auch wenn das Feld 
   await page.getByRole("group", { name: "Aktionen", exact: true }).getByRole("button", { name: "Neuen Kunden anlegen", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Neuen Kunden anlegen" })).toBeVisible();
 });
+
+for (const eingabe of ["Maus", "Tastatur, dann Maus"] as const) {
+  test(`Umsatzsteuer am Listenrand (${eingabe}): Die Bezeichnung bleibt unter dem Zeiger und lässt sich wählen (#3321)`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await gehe(page, "/rechnungen/neu");
+    await editorAbschnittOeffnen(page, "Steuer und Währung");
+    const feld = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
+    await feld.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await feld.click();
+    if (eingabe === "Tastatur, dann Maus") await feld.press("Home");
+    const name = TAX_TREATMENTS.reverse_charge.label;
+    const eintrag = page.getByRole("option", { name, exact: true });
+    // Nur die Bezeichnung ist sichtbar, die Beschreibung liegt noch unter dem Listenrand.
+    await eintrag.evaluate((element) => {
+      const liste = element.closest('[role="listbox"]')!;
+      liste.scrollTop += element.getBoundingClientRect().bottom - liste.getBoundingClientRect().bottom;
+    });
+    const beschreibung = page.locator(".combobox-option").filter({ has: eintrag }).locator(".option-list-description");
+    await expect(beschreibung).not.toBeInViewport({ ratio: 1 });
+    const r = await rahmen(eintrag);
+    const x = r.x + r.width / 2;
+    const y = r.y + r.height / 2;
+    await page.mouse.move(x, y);
+    await expect(eintrag).toHaveAttribute("aria-selected", "true");
+    // Ein Locator-Klick würde dem verschobenen Ziel folgen.
+    await page.mouse.down();
+    expect(await trifft(eintrag, x, y)).toBe(true);
+    await page.mouse.up();
+    await expect(feld).toContainText(name);
+    await expect(feld).toHaveAttribute("aria-expanded", "false");
+
+    // Beim Öffnen und mit der Tastatur soll die ganze Zeile ins Bild rollen.
+    await feld.click();
+    await expect(beschreibung).toBeInViewport({ ratio: 1 });
+    await feld.press("End");
+    await expect(page.getByRole("option").last()).toBeInViewport({ ratio: 1 });
+  });
+}
 
 // Desktop: Umsatzsteuer etwas unter der Mitte, die Liste füllt nach oben bis unter den Seitenkopf. Handy: Kunde oben auf der
 // Seite, die Liste geht nach unten über die stehende Aktionsleiste
@@ -292,7 +330,7 @@ for (const [geraet, viewport] of [
     const [p, f] = [await rahmen(popover), await rahmen(feld)];
     expect(p.y + p.height).toBeLessThanOrEqual(f.y);
     expect(p.y).toBeGreaterThanOrEqual(0);
-    expect(await trifftListe(popover, p.x + p.width / 2, p.y + 3)).toBe(true);
+    expect(await trifft(popover, p.x + p.width / 2, p.y + 3)).toBe(true);
   });
 }
 

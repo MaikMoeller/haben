@@ -1,4 +1,4 @@
-import { type ImageType, type PageText, PdfError, type PdfReader, type SearchResult } from "@speicherstadt/pdf";
+import { type ImageType, isPdfError, type PageText, type PdfErrorCode, type PdfReader, type SearchResult } from "@speicherstadt/pdf";
 import { bildbreite, type SeitenAngaben, type SeitenGrund } from "../../../lib/belegseiten.ts";
 
 /*
@@ -31,7 +31,7 @@ export interface Seitenbild {
 type Leser = Pick<PdfReader, "info" | "pageImage" | "pageText" | "search">;
 type Laden = () => Promise<Uint8Array>;
 
-const GRUENDE: Partial<Record<PdfError["code"], SeitenGrund>> = {
+const GRUENDE: Partial<Record<PdfErrorCode, SeitenGrund>> = {
   unreadable: "unlesbar",
   page: "unlesbar",
   password: "passwort",
@@ -44,11 +44,11 @@ const GRUENDE: Partial<Record<PdfError["code"], SeitenGrund>> = {
  * Die Meldung eines PdfError nennt nie Inhalt der Datei; alles andere gilt als Störung: die Datei fehlt im Speicher, der
  * Prozess brach ab, oder beim Leser warten schon zu viele Aufträge (`busy`)
  */
-const grundVon = (fehler: unknown): SeitenGrund => (fehler instanceof PdfError ? (GRUENDE[fehler.code] ?? "stoerung") : "stoerung");
+const grundVon = (fehler: unknown): SeitenGrund => (isPdfError(fehler) ? (GRUENDE[fehler.code] ?? "stoerung") : "stoerung");
 
 /** Bis wann ein Fehlschlag gemerkt bleibt: einer an der Zeitgrenze eine Weile, was an der Datei liegt, ohne Ende */
 const gemerktBis = (fehler: unknown): number =>
-  fehler instanceof PdfError && fehler.code === "timeout" ? Date.now() + ZEITGRENZE_GEMERKT_MS : Number.POSITIVE_INFINITY;
+  isPdfError(fehler) && fehler.code === "timeout" ? Date.now() + ZEITGRENZE_GEMERKT_MS : Number.POSITIVE_INFINITY;
 
 /**
  * Eine Störung steht im Log, sonst erfährt sie niemand: Der Browser zeigt nur „Erneut versuchen“. Genannt werden, was
@@ -57,8 +57,8 @@ const gemerktBis = (fehler: unknown): number =>
  * aus (log.ts). Dass der Leser beim Herunterfahren geschlossen wurde, ist keine Störung.
  */
 function meldeStoerung(fehler: unknown, felder: Record<string, unknown>): void {
-  if (grundVon(fehler) !== "stoerung" || (fehler instanceof PdfError && fehler.code === "closed")) return;
-  const code = fehler instanceof PdfError ? { code: fehler.code } : {};
+  if (grundVon(fehler) !== "stoerung" || (isPdfError(fehler) && fehler.code === "closed")) return;
+  const code = isPdfError(fehler) ? { code: fehler.code } : {};
   console.warn("Belegvorschau: PDF nicht gelesen", { ...felder, ...code, error: fehler });
 }
 
@@ -154,7 +154,7 @@ export function belegseiten(leser: Leser): (nutzer: string) => Belegseiten {
         if (grundVon(fehler) !== "stoerung") gemerkt.merken(schluessel, null, gemerktBis(fehler));
         // Der Schlüssel nennt Art, Prüfsumme und Seite
         meldeStoerung(fehler, { seite: schluessel });
-        return fehler instanceof PdfError && fehler.code === "busy" ? "ausgelastet" : null;
+        return isPdfError(fehler) && fehler.code === "busy" ? "ausgelastet" : null;
       }
     });
   }
@@ -171,7 +171,7 @@ export function belegseiten(leser: Leser): (nutzer: string) => Belegseiten {
           return ergebnis;
         } catch (fehler) {
           meldeStoerung(fehler, { seite: `angaben:${sha256}` });
-          if (fehler instanceof PdfError && fehler.code === "busy") return { ok: false, grund: "ausgelastet" };
+          if (isPdfError(fehler) && fehler.code === "busy") return { ok: false, grund: "ausgelastet" };
           const ergebnis: SeitenAngaben = { ok: false, grund: grundVon(fehler) };
           if (ergebnis.grund !== "stoerung") angaben.merken(sha256, ergebnis, gemerktBis(fehler));
           return ergebnis;
@@ -192,7 +192,7 @@ export function belegseiten(leser: Leser): (nutzer: string) => Belegseiten {
         } catch (fehler) {
           if (fehler instanceof RangeError) throw fehler;
           meldeStoerung(fehler, { seite: `suche:${sha256}` });
-          return fehler instanceof PdfError && fehler.code === "busy" ? "ausgelastet" : null;
+          return isPdfError(fehler) && fehler.code === "busy" ? "ausgelastet" : null;
         }
       }),
   });

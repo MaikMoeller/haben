@@ -1,4 +1,4 @@
-import { amountError, formatDecimal, formatEuro, parseEuro } from "@haben/core";
+import { amountError, formatDecimal, formatEuro, kalenderjahrZeitraum, parseEuro } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent } from "react";
@@ -15,6 +15,12 @@ import { Status } from "../Status.tsx";
 import { EinklappAbschnitt } from "../firma/EinklappAbschnitt.tsx";
 import { DatumFeld } from "../DatumFeld.tsx";
 import { NewTabLink } from "../NewTabLink.tsx";
+
+/**
+ * Erster Tag nach dem Veranlagungszeitraum: Eine Jahreserklärung geht erst nach seinem Ablauf ab, auch bei abweichendem
+ * Wirtschaftsjahr, denn der Veranlagungszeitraum ist das Kalenderjahr (§ 25 Abs. 1 EStG, § 7 Abs. 3 KStG; #2880)
+ */
+const nachJahr = (year: number) => kalenderjahrZeitraum(year + 1).von;
 
 /** Ein Vermerk, wie ihn annualOverview je Formular liefert */
 export interface JahresvermerkStand {
@@ -85,7 +91,7 @@ export function AbgabeVermerken({
   const weichtAb = mitBetrag && cents !== null && differenz !== 0;
   const { form, error, check } = useSubmitCheck({
     // Frühestens am 1. Januar des Folgejahres, wie der Server prüft (server/modules/jahreserklaerung/vermerk.ts)
-    filedOn: datumFehler(filedOn, `${year + 1}-01-01`, today),
+    filedOn: datumFehler(filedOn, nachJahr(year), today),
     ticket: ticket.trim().length >= 10 ? null : "Trag das Transferticket aus dem Übermittlungsprotokoll ein, mindestens 10 Zeichen.",
     betrag: mitBetrag && cents === null ? amountError("den Betrag laut Protokoll") : null,
     bestaetigt: weichtAb && !bestaetigt ? "Bestätige die Abweichung oder gleiche den Betrag an." : null,
@@ -118,9 +124,9 @@ export function AbgabeVermerken({
         Die Frist ist damit erledigt, und der Vorgang erscheint im Verlauf.
       </p>
       {/* Im laufenden Jahr gibt es noch keinen gültigen Abgabetag: kein Knopf, der Grund steht da (DESIGN.md, Gesperrte Knöpfe) */}
-      {today < `${year + 1}-01-01` || gesperrt ? (
+      {today < nachJahr(year) || gesperrt ? (
         <p className="small" style={{ margin: 0 }}>
-          {gesperrt && today >= `${year + 1}-01-01` ? gesperrt : `Vermerken geht erst nach Ablauf des Jahres ${year}.`}
+          {gesperrt && today >= nachJahr(year) ? gesperrt : `Vermerken geht erst nach Ablauf des Jahres ${year}.`}
         </p>
       ) : (
         <div className="actions">

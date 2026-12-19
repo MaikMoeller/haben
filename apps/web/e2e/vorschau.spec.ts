@@ -8,13 +8,13 @@ import { bezeichnungFeld } from "./positionen.ts";
 
 /**
  * Vorschau der Belegeditoren (#357): Split-Button „Vorschau“ im Seitenkopf, Überblendung als <dialog>, Anheften neben
- * das Formular, Wahl je Gerät. Mit der Sitzung aus app.spec.ts (Projekt „mit-daten“); gespeichert wird nur im Browser.
+ * das Formular, Wahl je Gerät. Mit der Sitzung aus dem Grundbestand (Projekt „mit-daten“); gespeichert wird nur im Browser.
  */
 
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 const GROSS = { width: 1920, height: 1080 };
 
-/** Die Sitzung ohne gespeicherte Wahl: app.spec.ts heftet für seine Prüfungen an (vorschauAnheften in daten.ts) */
+/** Die Sitzung ohne gespeicherte Wahl: Der Grundbestand heftet für die übrigen Prüfungen an (vorschauAnheften in daten.ts) */
 async function editor(browser: Browser, viewport: { width: number; height: number }, path = "/rechnungen/neu", modus?: "dunkel"): Promise<Page> {
   const state = JSON.parse(readFileSync(SESSION, "utf8")) as {
     cookies: [];

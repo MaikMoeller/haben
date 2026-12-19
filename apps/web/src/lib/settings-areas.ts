@@ -19,7 +19,13 @@ export const SETTINGS_AREAS = [
     hint: "Menüpunkte, Einrichtung, Suche",
     keywords: "ausblenden einblenden Schnellsuche Archiv durchsuchen Umzugsarchiv",
   },
-  { id: "konten", gruppe: "erweitert", label: "Eigene Konten", hint: "Eigene Sachkonten und Kostenstellen" },
+  {
+    id: "konten",
+    gruppe: "erweitert",
+    label: "Eigene Konten",
+    hint: "Eigene Sachkonten, Kostenstellen und Betriebe",
+    keywords: "Betrieb",
+  },
   { id: "waehrung", gruppe: "erweitert", label: "Fremdwährung", hint: "Umrechnungskurse zur Umsatzsteuer", keywords: "USt-Umrechnungskurse BMF Tageskurs" },
   {
     id: "ki",
@@ -29,6 +35,14 @@ export const SETTINGS_AREAS = [
     keywords: "Assistenten MCP API-Tokens Belege auslesen Grenzen Tokens Rate Limit Warteschlange",
   },
   { id: "seiten", gruppe: "erweitert", label: "Eigene Seiten", hint: "Eigene Werkzeuge im Menü" },
+  {
+    id: "import",
+    gruppe: "erweitert",
+    label: "Import",
+    hint: "Umzug aus einem anderen Programm, CSV-Listen",
+    keywords:
+      "Umzug Wechsel Lexoffice Lexware Office sevDesk FastBill MOCO Accountable BuchhaltungsButler WISO DATEV CSV Excel Stammdaten übernehmen offene Posten Stichtag",
+  },
   {
     id: "export",
     gruppe: "erweitert",

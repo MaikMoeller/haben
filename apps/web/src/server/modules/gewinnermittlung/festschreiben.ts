@@ -9,6 +9,7 @@ import { refreshOwnAccountNames } from "../eigene-konten/index.ts";
 import { bilanzFestschreibenSchema, GewinnermittlungError } from "./eingabe.ts";
 import { einstiegHindernisse, pruefeBestaende } from "./pruefung.ts";
 import { buchungsstand } from "./stand.ts";
+import { wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 
 /** Kasse vor Audit-Kette wie bei jeder Eröffnung; alles wird gemeinsam festgeschrieben oder zurückgerollt. */
 export async function bilanzFestschreiben(actor: string, input: z.input<typeof bilanzFestschreibenSchema>, today: string): Promise<void> {
@@ -28,7 +29,8 @@ export async function bilanzFestschreiben(actor: string, input: z.input<typeof b
     const id = crypto.randomUUID();
     const openingEntryId = zeilen.length
       ? await post(tx, company, {
-          date: `${data.year}-01-01`,
+          // Eröffnung am ersten Tag des Bilanzjahres, eines Wirtschaftsjahres der Firma (#2880)
+          date: wirtschaftsjahrDerFirma(company, data.year).von,
           description: data.kind === "wechsel" ? "Eröffnungsbilanz beim Wechsel von EÜR zur Bilanz" : "Geprüfte Eröffnungsbilanz beim direkten Bilanzstart",
           sourceType: "eroeffnung",
           sourceId: id,

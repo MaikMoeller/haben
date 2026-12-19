@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../../lib/tab-titel.ts";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { isKapitalgesellschaft } from "@haben/core";
@@ -8,7 +9,7 @@ import { useAction } from "../../../../lib/use-action.ts";
 import { saveMitarbeiterFn } from "../../../../server/functions/lohn.ts";
 
 export const Route = createFileRoute("/_app/lohn/mitarbeiter/neu")({
-  head: () => ({ meta: [{ title: "Mitarbeiter anlegen · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Mitarbeiter anlegen") }] }),
   component: NeuerMitarbeiterPage,
 });
 

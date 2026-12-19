@@ -50,7 +50,7 @@ Haben lässt sich vollständig mit der Tastatur bedienen und erfüllt nach den a
     - `Esc` führt in Monaten und Jahren ohne Wechsel eine Stufe zurück zum Knopf, der sie geöffnet hat; der Kalender bleibt offen.
     - Ist ein getippter Text beim Verlassen kein Datum oder liegt der Tag außerhalb des Erlaubten, bleibt er stehen; das Feld ist als ungültig markiert, die Meldung steht darunter und wird mit dem Feld vorgelesen. Gibt es einen Tag nicht, nennt sie den Grund, etwa „Den 31.04.2026 gibt es nicht, der April hat 30 Tage.“ Bis das Datum stimmt, speichert das Formular nicht und setzt den Fokus in dieses Feld.
     - Am Handy öffnet der Kalender als Blatt von unten, mit denselben Tasten.
-- **Darstellung** unten in der Navigation: eine Auswahl mit zwei Spalten, links Farbe, rechts Modus. `Pfeil links` und `Pfeil rechts` wechseln die Spalte, die Pfeile hoch und runter zeigen den Eintrag zur Probe; `Enter` übernimmt, `Esc` stellt die gespeicherte Wahl wieder her. Am Handy öffnet ein Blatt mit Optionsfeldern.
+- Unter **Darstellung** unten in der Navigation wechseln `Pfeil links` und `Pfeil rechts` zwischen Farbe und Modus. Gibt der Betreiber die Farbe fest vor, bleibt nur die Spalte für den Modus. Die Pfeile hoch und runter zeigen den Eintrag zur Probe. `Enter` übernimmt ihn, `Esc` stellt die gespeicherte Wahl wieder her. Am Handy öffnet sich ein Blatt mit Optionsfeldern.
 - **Diagramm unter Auswertungen:** Mit `Tab` springst du von Monat zu Monat und siehst die Werte. Dieselben Zahlen stehen unter **Als Tabelle**.
 
 Tastenkürzel einzelner Seiten und der Textfelder, wie sie auch die Übersicht mit `?` zeigt:
@@ -66,7 +66,7 @@ Die Kürzel der Seiten wirken nicht, solange der Fokus in einem Eingabefeld steh
 
 ## Darstellung
 
-- **Kontraste:** Text, Links und Knöpfe erreichen in allen vier Farben, hell und dunkel, mindestens 4,5:1, Fokusrahmen und Bedienelemente mindestens 3:1. Im dunklen Modus sind Links dafür heller als die Akzentfarbe der Knöpfe.
+- **Kontraste:** Text, Links und Knöpfe erreichen in allen vier Farben, hell und dunkel, mindestens 4,5:1, Fokusrahmen und Bedienelemente mindestens 3:1. Auf dem weißen Beleg behalten Fundstellen und Suchtreffer die Farben des hellen Modus.
 - **Vergrößern:** Die Seiten passen sich der Breite an. Auch bei 390 px Breite (Handy oder stark vergrößert) gibt es keine waagrechte Bildlaufleiste. Breite Tabellen scrollen dann in ihrer Karte; ist eine Tabelle breiter als der Platz, erreichst du sie mit `Tab` und scrollst mit den Pfeiltasten.
 - **Tippflächen** sind mindestens 24 × 24 px groß, Knöpfe und Eingabefelder auf Touch-Geräten 44 px hoch.
 - **Weniger Bewegung:** Ist im System „Bewegung reduzieren“ eingestellt, verzichtet Haben auf Übergänge.

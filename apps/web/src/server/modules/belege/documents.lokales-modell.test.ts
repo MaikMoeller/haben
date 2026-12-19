@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { NodeCompiler } from "@myriaddreamin/typst-ts-node-compiler";
 import { computeInvoiceTotals } from "@haben/core";
 import type postgres from "postgres";
@@ -31,15 +30,6 @@ const ANSWER = {
   kategorie: "telefon",
   hinweis: null,
 };
-
-const hasPdftoppm = (() => {
-  try {
-    execFileSync("pdftoppm", ["-v"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-})();
 
 describe.skipIf(!testDatabaseUrl)("Belege mit selbst betriebenem Modell (Postgres)", () => {
   let documents: typeof import("./documents.ts");
@@ -139,14 +129,21 @@ describe.skipIf(!testDatabaseUrl)("Belege mit selbst betriebenem Modell (Postgre
     expect(service.requests).toHaveLength(0);
   });
 
-  it.skipIf(!hasPdftoppm)("PDF ohne E-Rechnung geht als Seitenbilder an den Dienst", async () => {
-    const pdf = new Uint8Array(NodeCompiler.create().pdf({ mainFileContent: "Rechnung MF-2026-09\n#pagebreak()\nSeite 2" }));
+  it("PDF ohne E-Rechnung geht mit Text und Seitenbildern an den Dienst", async () => {
+    const pdf = new Uint8Array(
+      NodeCompiler.create().pdf({ mainFileContent: "Rechnung MF-2026-09 für Webhosting und Domain im September 2026\n#pagebreak()\nSeite 2" }),
+    );
     const { id } = await documents.uploadDocument(actor, { bytes: pdf, filename: "scan.pdf" });
     expect((await documents.getDocument(id))!.document).toMatchObject({ extractionStatus: "fertig", supplierName: "Telekom Deutschland GmbH" });
     const content = (service.requests[0]!.body.messages as { role: string; content: unknown }[]).find((m) => m.role === "user")!.content as {
       type: string;
+      text?: string;
       image_url?: { url: string };
     }[];
+    const text = content.map((part) => part.text).join("\n");
+    expect(text).toContain("--- Seite 1 ---");
+    expect(text).toContain("MF-2026-09");
+    expect(text).not.toContain("--- Seite 2 ---");
     const images = content.filter((part) => part.type === "image_url").map((part) => part.image_url!.url);
     expect(images).toHaveLength(2);
     for (const url of images) expect(url.startsWith("data:image/png;base64,")).toBe(true);

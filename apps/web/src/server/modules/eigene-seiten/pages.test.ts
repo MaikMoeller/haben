@@ -29,19 +29,42 @@ describe.skipIf(!testDatabaseUrl)("Eigene Seiten (Postgres)", () => {
       ["Abholung", "http://192.168.1.20:5678/abholung"],
       ["Bestellungen", "https://n8n.example.de/webhook/bestellungen"],
     ]);
-    expect(await pages.getCustomPage(bestellungen.id)).toMatchObject({ name: "Bestellungen", openInNewTab: false });
+    expect((await pages.listCustomPages()).find((page) => page.id === bestellungen.id)).toMatchObject({
+      name: "Bestellungen",
+      position: "after",
+      openMode: "frame",
+    });
 
     // #636: je Seite einstellbar, ob der Menüeintrag einen neuen Tab öffnet
-    const paperless = await pages.updateCustomPage(actor, bestellungen.id, { name: "Bestellungen", url: bestellungen.url, openInNewTab: true });
-    expect(paperless.openInNewTab).toBe(true);
-    expect((await pages.updateCustomPage(actor, bestellungen.id, { name: "Bestellungen", url: bestellungen.url })).openInNewTab).toBe(false);
+    const paperless = await pages.updateCustomPage(actor, bestellungen.id, { name: "Bestellungen", url: bestellungen.url, openMode: "new_tab" });
+    expect(paperless.openMode).toBe("new_tab");
+    expect((await pages.updateCustomPage(actor, bestellungen.id, { name: "Bestellungen", url: bestellungen.url })).openMode).toBe("frame");
 
     await pages.deleteCustomPage(actor, bestellungen.id);
-    expect(await pages.getCustomPage(bestellungen.id)).toBeNull();
+    expect((await pages.listCustomPages()).map((page) => page.id)).not.toContain(bestellungen.id);
 
     const log = await sql<{ action: string; actor: string }[]>`select action, actor from audit_log where table_name = 'custom_pages' order by seq`;
     expect(log.map((row) => row.action)).toEqual(["INSERT", "INSERT", "UPDATE", "UPDATE", "UPDATE", "DELETE"]);
     expect(log.every((row) => row.actor === actor)).toBe(true);
+  });
+
+  it("sortiert zuerst nach Position und innerhalb jeder Position nach Name (#3242)", async () => {
+    await pages.createCustomPage(actor, { name: "Lager", url: "https://lager.example/", position: "after" });
+    await pages.createCustomPage(actor, { name: "Wiki", url: "https://wiki.example/", position: "before" });
+    await pages.createCustomPage(actor, { name: "Abholung", url: "https://abholung.example/", position: "after" });
+    await pages.createCustomPage(actor, { name: "Portal", url: "https://portal.example/", position: "before" });
+
+    expect((await pages.listCustomPages()).map((seite) => seite.name)).toEqual(["Portal", "Wiki", "Abholung", "Lager"]);
+  });
+
+  it("speichert die Position und das Öffnen im selben Tab auch beim Bearbeiten", async () => {
+    const input = { name: "Portal", url: "https://portal.example/" };
+    const portal = await pages.createCustomPage(actor, { ...input, openMode: "same_tab", position: "before" });
+    expect(await pages.listCustomPages()).toMatchObject([{ id: portal.id, openMode: "same_tab", position: "before" }]);
+    await pages.updateCustomPage(actor, portal.id, { ...input, openMode: "same_tab", position: "after" });
+    expect(await pages.listCustomPages()).toMatchObject([{ ...input, openMode: "same_tab", position: "after" }]);
+    expect(pages.customPageInputSchema.safeParse({ ...input, position: "oben" }).success).toBe(false);
+    expect(pages.customPageInputSchema.safeParse({ ...input, openMode: "neu" }).success).toBe(false);
   });
 
   it("weist ungültige Eingaben mit deutscher Meldung ab", async () => {

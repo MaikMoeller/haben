@@ -91,7 +91,7 @@ function useShortcutKey(open: boolean, openerRef: RefObject<HTMLElement | null>,
 
 function navigatePaletteItem(router: ReturnType<typeof useRouter>, item: Exclude<PaletteItem, { kind: "command" }>) {
   if (item.kind === "page") {
-    if (item.page.externalUrl) window.open(item.page.externalUrl, "_blank", "noopener,noreferrer");
+    if (item.page.externalTarget) window.open(item.page.to, item.page.externalTarget, "noopener,noreferrer");
     else if (item.page.settingsArea) void router.navigate({ to: "/einstellungen", search: { bereich: item.page.settingsArea } });
     else if (item.page.params) void router.navigate({ to: "/seiten/$id", params: item.page.params });
     else void router.navigate({ to: item.page.to });

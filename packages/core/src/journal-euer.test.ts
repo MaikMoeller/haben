@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { WIRTSCHAFTSJAHR_KALENDERJAHR } from "./wirtschaftsjahr.ts";
 import { ASSET_ACCOUNTS } from "./afa.ts";
 import { DARLEHEN_ZWECKE, darlehenPosting, type Darlehen } from "./darlehen.ts";
 import { kategoriePosting } from "./direkt-kategorie.ts";
@@ -237,7 +238,7 @@ describe.each(KONTENRAHMEN)("EÜR-Zeilen aus dem Journal wie computeEuer (%s)", 
     for (const art of STEUERART_KEYS) {
       for (const posten of STEUER_POSTEN_KEYS) {
         for (const amount of [-10_000, 10_000]) {
-          const kontierung = steuerKontierung({ art, jahr: 2025, posten }, amount, DATUM, kr, "einzelunternehmen");
+          const kontierung = steuerKontierung({ art, jahr: 2025, posten }, amount, DATUM, kr, "einzelunternehmen", false, WIRTSCHAFTSJAHR_KALENDERJAHR);
           if (!kontierung.ok) continue;
           it(`${art} · ${posten} (${amount})`, () => {
             const lines = steuerzahlungPosting(kontierung, amount, 0, kr);

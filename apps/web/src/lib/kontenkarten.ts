@@ -1,4 +1,4 @@
-import { daysUntil, formatDayMonth, formatTime } from "./format.ts";
+import { daysUntil, formatDate, formatDayMonth, formatTime } from "./format.ts";
 
 /*
  * Stand der Karten auf der Bankseite (#1951): je Konto Saldo, offene Umsätze, Weg und Zeit des letzten Abrufs oder Imports
@@ -11,7 +11,7 @@ export const VERALTET_TAGE = 7;
 const DRINGEND_TAGE = 7;
 
 /**
- * Ein Zugang, der ein Konto abruft: FinTS, Enable Banking, Stripe, PayPal, App Store, Google Play. Heute aus den Tabellen je Weg zusammengestellt;
+ * Ein Zugang, der ein Konto abruft: FinTS, Enable Banking, Stripe, PayPal, App Store, Google Play, Etsy Payments, Amazon. Heute aus den Tabellen je Weg zusammengestellt;
  * eine gemeinsame Tabelle der Verbindungen (#1729) liefert später dieselben Felder.
  */
 export type KontoZugang = {
@@ -31,9 +31,15 @@ export type KontoZugang = {
   abgelaufen?: boolean;
   /** Ende der Zustimmung, nur wenn es bald kommt (Enable Banking) */
   laeuftAbAm?: string | Date | null;
+  /** Ab so vielen Tagen ohne Stand heißt das Konto „Veraltet“; ohne Angabe `VERALTET_TAGE`. Etsy und Amazon: Rhythmus plus sieben Tage (#3138) */
+  veraltetNachTagen?: number;
 };
 
-/** `store`: App Store oder Google Play (#2900); `verbindungId` ist der Store, einen Abruf am Konto gibt es nicht, nur die Store-Verbindung */
+/**
+ * `store`: eine Verbindung, die ihre Berichte selbst abruft und unter Einstellungen › Bank in einem eigenen Abschnitt steht: App Store
+ * und Google Play (#2900), Etsy Payments und Amazon (#3138). `verbindungId` ist der Store bzw. `etsy` oder `amazon`; einen Abruf am
+ * Konto gibt es nicht, nur die Verbindung.
+ */
 export type ZugangArt = "enablebanking" | "fints" | "psp" | "store";
 
 export type KontoEingabe = {
@@ -46,6 +52,8 @@ export type KontoEingabe = {
   /** Dienstleister ohne Anfangsbestand: Tag des ersten Umsatzes, ab dem der Saldo zählt (#2503) */
   providerBalanceSince: string | null;
   lastImport: { format: string; createdAt: string | Date; closingBalance: number | null } | null;
+  /** Letzter Tag eines stillgelegten Kontos (#2899) */
+  closedOn?: string | null;
 };
 
 export type KartenStatus = { text: string; tone: "warn" | "danger"; emphasis: "notice" | "urgent"; detail: string | null };
@@ -122,12 +130,16 @@ export function kartenStatus(zugang: KontoZugang | undefined, konflikte: number,
     const detail = tage === 0 ? "heute" : `in ${tage} ${tage === 1 ? "Tag" : "Tagen"}`;
     return { text: "Läuft ab", tone: "warn", emphasis: tage <= DRINGEND_TAGE ? "urgent" : "notice", detail };
   }
-  if (letzterStand && -daysUntil(letzterStand, jetzt) > VERALTET_TAGE)
+  if (letzterStand && -daysUntil(letzterStand, jetzt) > (zugang?.veraltetNachTagen ?? VERALTET_TAGE))
     return { text: "Veraltet", tone: "warn", emphasis: "notice", detail: formatDayMonth(letzterStand) };
   return null;
 }
 
-/** Karten aller Konten, Banken vor Zahlungsdienstleistern, innerhalb der Gruppe in der Reihenfolge der Eingabe */
+/**
+ * Karten aller Konten, Banken vor Zahlungsdienstleistern, innerhalb der Gruppe in der Reihenfolge der Eingabe, stillgelegte
+ * (#2899) zuletzt. Ein stillgelegtes Konto bleibt als Karte wählbar, damit seine Umsätze erreichbar sind, hat aber weder
+ * Status noch Verbindung: Es wird nicht mehr abgerufen.
+ */
 export function kontenkarten(input: {
   accounts: readonly KontoEingabe[];
   zugaenge: readonly KontoZugang[];
@@ -137,13 +149,14 @@ export function kontenkarten(input: {
 }): Kontenkarten {
   const karten = input.accounts.map((account): Kontokarte => {
     // Mehrere Zugänge an einem Konto: ein fehlgeschlagener geht vor
-    const eigene = input.zugaenge.filter((z) => z.bankAccountId === account.id);
+    const eigene = account.closedOn ? [] : input.zugaenge.filter((z) => z.bankAccountId === account.id);
     const zugang = eigene.find((z) => z.fehler) ?? eigene[0];
     const konflikte = input.konflikte.filter((k) => k.bankAccountId === account.id).length;
     const stand = spaeter(zugang?.lastSyncAt, account.lastImport?.createdAt);
     const weg = zugang?.weg ?? (account.lastImport ? importWeg(account.lastImport.format) : null);
     const zahlungsdienstleister = account.purpose === "zahlungsdienstleister";
-    const saldoSeit = zahlungsdienstleister ? account.providerBalanceSince : null;
+    // Stillgelegt nennt die leise Zeile den Tag (quelle); „Summe seit“ verdrängte ihn auf der Karte
+    const saldoSeit = zahlungsdienstleister && !account.closedOn ? account.providerBalanceSince : null;
     return {
       id: account.id,
       name: account.name,
@@ -151,13 +164,24 @@ export function kontenkarten(input: {
       saldo: zahlungsdienstleister ? account.providerBalance : bankkontoStand(account),
       saldoSeit,
       offen: account.openCount,
-      quelle: weg ? (stand ? `${weg} · ${zeitText(stand, input.jetzt)}` : weg) : "Noch kein Import",
-      status: kartenStatus(zugang, konflikte, stand, input.jetzt),
+      quelle: account.closedOn
+        ? `Stillgelegt seit ${formatDate(account.closedOn)}`
+        : weg
+          ? stand
+            ? `${weg} · ${zeitText(stand, input.jetzt)}`
+            : weg
+          : "Noch kein Import",
+      status: account.closedOn ? null : kartenStatus(zugang, konflikte, stand, input.jetzt),
       zugang: zugang ? { art: zugang.art, verbindungId: zugang.verbindungId } : null,
       fehler: zugang?.fehler ?? null,
     };
   });
-  const sortiert = [...karten.filter((k) => k.gruppe === "banken"), ...karten.filter((k) => k.gruppe === "zahlungsdienstleister")];
+  const stillgelegt = new Set(input.accounts.filter((a) => a.closedOn).map((a) => a.id));
+  const gruppe = (g: Kontokarte["gruppe"]) => {
+    const dieser = karten.filter((k) => k.gruppe === g);
+    return [...dieser.filter((k) => !stillgelegt.has(k.id)), ...dieser.filter((k) => stillgelegt.has(k.id))];
+  };
+  const sortiert = [...gruppe("banken"), ...gruppe("zahlungsdienstleister")];
   return {
     karten: sortiert,
     alle: { konten: karten.length, offen: karten.reduce((summe, k) => summe + k.offen, 0), mitStatus: karten.filter((k) => k.status).length },

@@ -1,7 +1,9 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatCurrency } from "@haben/core";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ConfirmationInvoicesCard } from "../../../components/ConfirmationInvoicesCard.tsx";
 import { DeliveryNotesCard } from "../../../components/DeliveryNotesCard.tsx";
+import { ARCHIVANGEBOT_REFERENZ } from "../../../lib/auftraege.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import { getOrderConfirmationDetail } from "../../../server/functions/order-confirmations.ts";
@@ -9,7 +11,7 @@ import { getOrderConfirmationDetail } from "../../../server/functions/order-conf
 /** Festgeschriebene Auftragsbestätigung mit ihren Lieferscheinen (#2479) und Rechnungen (#2828) */
 export const Route = createFileRoute("/_app/auftragsbestaetigungen/$id")({
   loader: ({ params }) => getOrderConfirmationDetail({ data: params.id }),
-  head: ({ loaderData }) => ({ meta: [{ title: `Auftragsbestätigung ${loaderData?.confirmation.number ?? ""} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Auftragsbestätigung ${loaderData?.confirmation.number ?? ""}`) }] }),
   component: OrderConfirmationPage,
 });
 
@@ -28,7 +30,7 @@ function OrderConfirmationPage() {
           <h1>Auftragsbestätigung {confirmation.number}</h1>
         </div>
         <div className="actions">
-          <a className="btn" href={`/api/auftragsbestaetigung/${confirmation.id}`}>
+          <a className="btn" href={`/api/auftragsbestaetigung/${confirmation.id}?download`}>
             PDF herunterladen
           </a>
         </div>
@@ -47,6 +49,16 @@ function OrderConfirmationPage() {
                 <dd>
                   <Link to="/angebote/$id" params={{ id: confirmation.quoteId }}>
                     Zum Angebot
+                  </Link>
+                </dd>
+              </>
+            )}
+            {confirmation.externalSource === ARCHIVANGEBOT_REFERENZ && confirmation.externalId && (
+              <>
+                <dt>Angebot</dt>
+                <dd>
+                  <Link to="/archiv/auftrag/$id" params={{ id: confirmation.externalId }}>
+                    Zum importierten Angebot
                   </Link>
                 </dd>
               </>

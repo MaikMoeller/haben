@@ -112,6 +112,22 @@ describe("createMocoClient", () => {
     expect(calls.map((c) => c.url)).toEqual(["https://firma.mocoapp.com/api/v1/invoices"]);
   });
 
+  it("fragt Projekte und Firmen nach Kennungen in Blöcken zu 100 ab und ohne Kennung gar nicht", async () => {
+    const { client, calls } = setup(() => json([]));
+    const ids = Array.from({ length: 150 }, (_, i) => String(i + 1));
+    await collect(client.projects(ids));
+    await collect(client.companies(ids));
+    await collect(client.projects([]));
+    await collect(client.companies([]));
+    const idsOf = (url: string) => new URL(url).searchParams.get("ids")?.split(",").length;
+    expect(calls.map((c) => [new URL(c.url).pathname, idsOf(c.url)])).toEqual([
+      ["/api/v1/projects", 100],
+      ["/api/v1/projects", 50],
+      ["/api/v1/companies", 100],
+      ["/api/v1/companies", 50],
+    ]);
+  });
+
   it("lehnt eine Antwort ab, die keine Liste ist", async () => {
     const { client } = setup(() => json({ id: 1 }));
     await expect(collect(client.companies())).rejects.toThrow("keine Liste");

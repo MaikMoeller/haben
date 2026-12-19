@@ -1,9 +1,9 @@
-import { expect, type Locator, test, type Page } from "@playwright/test";
-import { type ChildProcess, spawn } from "node:child_process";
+import { strFromU8, unzipSync } from "fflate";
+import { type BrowserContext, expect, type Locator, test, type Page } from "@playwright/test";
+import { firmenServer, PRODUKTNAME } from "./firmen-server.ts";
 import { ANONYMOUS } from "./daten.ts";
-import { ANDERE_FIRMEN, appDatabaseUrlFuer, BETREIBER, FIRMEN_VIELE_PORT, habenFirmen } from "./durchlaeufe.ts";
+import { ANDERE_FIRMEN, BETREIBER } from "./durchlaeufe.ts";
 import { axeVerstoesse, durchlaufSeite, einrichten } from "./einrichtung.ts";
-import { serverEnvironment } from "./server-env.ts";
 import { gehe } from "./warten.ts";
 
 /**
@@ -22,6 +22,7 @@ const KANZLEI = { name: "Kanzlei Muster", email: "kanzlei@example.com", password
 const DESKTOP = { width: 1440, height: 900 };
 
 let page: Page;
+let kanzlei: Awaited<ReturnType<BrowserContext["storageState"]>>;
 let pageErrors: string[] = [];
 
 test.beforeAll(async ({ browser }) => {
@@ -115,10 +116,12 @@ test("schließt mit Klick, Escape, Tab aus der Liste und Klick daneben", async (
 // Maustaste, rutschen die Menüpunkte unter dem Zeiger weg, bevor die Taste losgelassen ist, und der Klick geht verloren
 test("ein Klick auf einen Menüpunkt unter der offenen Liste führt dorthin und schließt sie", async ({ browser }) => {
   await gehe(page, "/");
+  await expect(page).toHaveTitle("Übersicht · Haben");
   await knopf().click();
   await expect(auswahl()).toBeVisible();
   await nav().getByRole("link", { name: "Belege", exact: true }).click();
   await expect(page).toHaveURL(/\/belege\?status=(pruefen|alle)$/);
+  await expect(page).toHaveTitle("Belege · Haben");
   await expect(auswahl()).toHaveCount(0);
 
   // Am Handy im Menü ebenso, mit dem Finger
@@ -216,6 +219,7 @@ test("Steuerberatung sieht den Namen der Firma, aber keine Zeile zum Wechseln", 
   await expect(knopf(stb)).toHaveCount(0);
   await expect(stb.getByText("Firma wechseln")).toHaveCount(0);
   await expect(stb.getByText(SUED.name)).toHaveCount(0);
+  kanzlei = await context.storageState();
   await context.close();
 });
 
@@ -270,15 +274,11 @@ async function betreiberPruefen(ort: Locator): Promise<void> {
 const quellcodeBleibt = (ort: Locator) =>
   expect(ort.getByRole("link", { name: "Quellcode (AGPL)" })).toHaveAttribute("href", "https://github.com/Speicherstadt/haben");
 
-test("Betreiber: Name und Links stehen unten in der Navigation, hell und dunkel, Quellcode (AGPL) bleibt", async () => {
-  for (const modus of ["hell", "dunkel"]) {
-    await page.evaluate((m) => localStorage.setItem("haben-modus", m), modus);
-    await gehe(page, "/");
-    await betreiberPruefen(nav());
-    await quellcodeBleibt(nav());
-    expect(await axeVerstoesse(page), modus).toEqual([]);
-  }
-  await page.evaluate(() => localStorage.setItem("haben-modus", "hell"));
+// axe hell und dunkel auf derselben Seite mit den Angaben prüft „geöffnet ohne Verstöße gegen WCAG“
+test("Betreiber: Name und Links stehen unten in der Navigation, Quellcode (AGPL) bleibt", async () => {
+  await gehe(page, "/");
+  await betreiberPruefen(nav());
+  await quellcodeBleibt(nav());
 });
 
 test("Betreiber: in der eingeklappten Leiste stehen sie im Menü „Konto & Darstellung“ und laufen nicht über", async () => {
@@ -297,7 +297,8 @@ test("Betreiber: in der eingeklappten Leiste stehen sie im Menü „Konto & Dars
   await nav().getByRole("button", { name: "Seitenleiste ausklappen" }).click();
 });
 
-test("Betreiber: am Handy im Menü mit Tippflächen von 44px und ohne waagrechtes Scrollen", async () => {
+// axe und waagrechtes Scrollen am Handy mit offenem Menü prüft „am Handy im Menü: Escape schließt erst die Liste, dann das Menü“
+test("Betreiber: am Handy im Menü mit Tippflächen von 44px", async () => {
   await page.setViewportSize({ width: 375, height: 812 });
   await gehe(page, "/");
   await nav().getByRole("button", { name: "Menü" }).click();
@@ -308,8 +309,6 @@ test("Betreiber: am Handy im Menü mit Tippflächen von 44px und ohne waagrechte
     await link.scrollIntoViewIfNeeded();
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
-  expect(await axeVerstoesse(page)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   await nav().getByRole("button", { name: "Menü" }).click();
   await page.setViewportSize(DESKTOP);
 });
@@ -343,50 +342,163 @@ test("Betreiber: die Anmeldeseite zeigt Name und Links, hell und dunkel, am Hand
  * hängen nicht am Port). Wie beenden.spec.ts nur gegen den gebauten Server (E2E_SERVER_COMMAND).
  */
 test.describe("mit 20 anderen Firmen", () => {
-  const command = process.env.E2E_SERVER_COMMAND;
-  const adresse = `http://localhost:${FIRMEN_VIELE_PORT}`;
-  const viele = [SUED, ...Array.from({ length: 19 }, (_, i) => ({ name: `Filiale ${i + 1}`, url: `https://filiale${i + 1}.example.de` }))];
-  let server: ChildProcess;
+  const adresse = firmenServer();
 
-  test.skip(!command, "nur gegen den gebauten Server (E2E_SERVER_COMMAND)");
-
-  test.beforeAll(async () => {
-    // exec: kill() trifft den Server selbst, nicht nur die Shell
-    server = spawn("sh", ["-c", `exec ${command}`], {
-      stdio: ["ignore", "pipe", "pipe"],
-      env: serverEnvironment({
-        ...process.env,
-        DATABASE_URL: appDatabaseUrlFuer("firmen", "firmen-viele"),
-        PORT: String(FIRMEN_VIELE_PORT),
-        BETTER_AUTH_URL: adresse,
-        BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET ?? "e2e-geheimnis-mindestens-zweiunddreissig-zeichen",
-        HABEN_ENCRYPTION_KEY: process.env.HABEN_ENCRYPTION_KEY ?? Buffer.alloc(32, 7).toString("base64"),
-        HABEN_SCHEDULER: "off",
-        HABEN_SETUP_CODE: "e2e-einrichtungscode",
-        HABEN_FIRMEN: habenFirmen(adresse, viele),
-      }),
-    });
-    // In der CI ist der Server nach wenigen Sekunden da, gelegentlich aber nicht nach 30 (Ursache offen): mehr Zeit,
-    // und die Ausgabe des Servers steht in der Fehlermeldung, falls er trotzdem nicht hochkommt
-    let ausgabe = "";
-    const mitschreiben = (teil: Buffer) => (ausgabe = (ausgabe + teil.toString()).slice(-4_000));
-    server.stdout?.on("data", mitschreiben);
-    server.stderr?.on("data", mitschreiben);
-    const ende = Date.now() + 60_000;
-    while (Date.now() < ende) {
-      if (server.exitCode !== null || server.signalCode !== null) {
-        throw new Error(`Server beendet (${server.exitCode ?? server.signalCode}):\n${ausgabe}`);
-      }
-      // Mit Zeitgrenze: Eine hängende Anfrage verbrauchte sonst die ganze Wartezeit
-      const antwort = await fetch(`${adresse}/login`, { signal: AbortSignal.timeout(5_000) }).catch(() => undefined);
-      if (antwort && antwort.status < 500) return;
-      await new Promise((weiter) => setTimeout(weiter, 250));
+  test("zeigt die Marke der Instanz schon bei der Anmeldung und behält sie beim Seitenwechsel", async ({ browser }) => {
+    const anonym = await browser.newContext(ANONYMOUS);
+    try {
+      const login = await anonym.newPage();
+      const antwort = await login.goto(`${adresse}/login`);
+      const html = await antwort!.text();
+      expect(html).toContain(`<title>Anmelden · ${PRODUKTNAME}</title>`);
+      expect(html).not.toMatch(/(?:portal|hilfe|archiv)[.]example/);
+      await expect(login).toHaveTitle(`Anmelden · ${PRODUKTNAME}`);
+      await expect(login.locator(".brand img:visible")).toHaveAttribute("src", /logo-on-light.svg\?v=/);
+      await login.emulateMedia({ colorScheme: "dark" });
+      await expect(login.locator(".brand img:visible")).toHaveAttribute("src", /logo-on-dark.svg\?v=/);
+      await expect(login.locator('link[rel="icon"]')).toHaveAttribute("href", /symbol.svg\?v=/);
+      const manifest = await anonym.request.get(`${adresse}/manifest.webmanifest`);
+      expect(await manifest.json()).toMatchObject({ short_name: PRODUKTNAME });
+      expect(await manifest.text()).not.toMatch(/(?:portal|hilfe|archiv)[.]example/);
+      expect((await anonym.request.get(`${adresse}/api/betreiber/betreiber.toml`)).status()).toBe(404);
+    } finally {
+      await anonym.close();
     }
-    throw new Error(`Server unter ${adresse} nach 60 s nicht erreichbar:\n${ausgabe}`);
+    await gehe(page, `${adresse}/`);
+    await expect(nav().locator(".nav-schriftzug")).toHaveAttribute("src", /logo-on-dark.svg\?v=/);
+    await expect(nav().locator(".brand-firma")).toHaveText(FIRMA);
+    await nav().getByRole("link", { name: "Belege", exact: true }).click();
+    await expect(page).toHaveTitle(`Belege · ${PRODUKTNAME}`);
+    await nav().getByRole("button", { name: "Seitenleiste einklappen" }).click();
+    await expect(nav().locator(".produkt-symbol")).toBeVisible();
+    await nav().locator(".brand").hover();
+    const hinweis = nav().locator(".brand-text");
+    await expect(hinweis).toHaveCSS("position", "fixed");
+    expect(await hinweis.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect(await hinweis.locator(".produktname").evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
+    await nav().getByRole("button", { name: "Seitenleiste ausklappen" }).click();
+    for (const width of [375, 390, 860]) {
+      await page.setViewportSize({ width, height: 812 });
+      await expect(nav().locator(".produkt-symbol")).toBeVisible();
+      await expect(nav().locator(".nav-schriftzug")).toBeVisible();
+      await expect(nav().locator(".produktname")).toBeHidden();
+      await expect(nav().locator(".brand")).toHaveAccessibleName(`${PRODUKTNAME} ${FIRMA}`);
+      expect(
+        await nav()
+          .locator(".brand")
+          .evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+    }
+    await page.setViewportSize(DESKTOP);
   });
 
-  test.afterAll(() => {
-    server?.kill("SIGKILL");
+  test("setzt die Darstellung schon vor der Hydrierung am Handy und lässt den Modus wählbar", async ({ browser }) => {
+    const anonym = await browser.newContext({ ...ANONYMOUS, viewport: { width: 375, height: 812 } });
+    try {
+      const login = await anonym.newPage();
+      await login.route("**/*.js", (route) => route.abort());
+      for (const colorScheme of ["light", "dark"] as const) {
+        await login.emulateMedia({ colorScheme });
+        await login.goto(`${adresse}/login`);
+        await expect(login.locator("html")).toHaveAttribute("data-theme", "graphit");
+        await expect(login.locator("html")).toHaveAttribute("data-mode", colorScheme);
+        const farben = await login.evaluate(() => {
+          const stil = getComputedStyle(document.documentElement);
+          return ["--link", "--accent", "--accent-fg"].map((name) => stil.getPropertyValue(name).trim());
+        });
+        expect(farben).toEqual(colorScheme === "light" ? ["#006666", "#0b6e99", "#ffffff"] : ["#80eeee", "#5cc8f2", "#0c0d10"]);
+      }
+    } finally {
+      await anonym.close();
+    }
+
+    await gehe(page, `${adresse}/`);
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#14324a");
+    const feld = nav().getByRole("combobox", { name: "Darstellung" });
+    // Auch beim Öffnen per Taste muss der Modus aktiv sein, wenn die Farbspalte fehlt.
+    await feld.press("End");
+    const modus = page.getByRole("listbox", { name: "Modus" });
+    await expect(feld).toHaveAttribute("aria-controls", (await modus.getAttribute("id"))!);
+    await expect(modus.getByRole("option", { name: "Dunkel" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("html")).toHaveAttribute("data-mode", "dark");
+    await feld.press("Escape");
+    await expect(feld).toHaveText("System");
+    await feld.click();
+    await expect(page.getByRole("listbox", { name: "Farbe" })).toHaveCount(0);
+    await feld.press("ArrowLeft");
+    await page.getByRole("option", { name: "Dunkel" }).click();
+    await feld.press("Escape");
+    await page.reload();
+    await expect(feld).toHaveText("Dunkel");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "graphit");
+    await expect(page.locator("html")).toHaveAttribute("data-mode", "dark");
+    expect(await axeVerstoesse(page)).toEqual([]);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole("button", { name: "Menü" }).click();
+    await feld.click();
+    const blatt = page.getByRole("dialog", { name: "Darstellung wählen" });
+    await expect(blatt.getByRole("radio")).toHaveCount(3);
+    await blatt.getByText("System", { exact: true }).click();
+    await blatt.getByRole("button", { name: "Fertig" }).click();
+    await expect(feld).toHaveText("System");
+    await page.setViewportSize(DESKTOP);
+  });
+
+  test("Links des Betreibers stehen vor den eigenen Seiten und sind in den Einstellungen gesperrt (#3242)", async () => {
+    await gehe(page, `${adresse}/einstellungen?bereich=seiten`);
+    await expect(page.getByText("Vom Betreiber vorgegeben")).toHaveCount(3);
+    const zeile = page.locator(".history-row").filter({ hasText: "Hilfeseite" });
+    await expect(zeile.getByRole("button")).toHaveCount(0);
+    await expect(nav().getByRole("link", { name: /Zum Kundenportal|Übersicht/ })).toHaveText(["Zum Kundenportal", "Übersicht"]);
+    await expect(nav().getByRole("link", { name: "Hilfeseite" })).toHaveAttribute("target", "_blank");
+    const form = page.getByRole("form", { name: "Neue eigene Seite" });
+    await form.getByLabel("Name im Menü").fill("Ablage");
+    await form.getByLabel("Adresse").fill("https://ablage.example/");
+    await form.getByLabel("Öffnen").click();
+    await page.getByRole("option", { name: "Im selben Tab" }).click();
+    await form.getByRole("button", { name: "Seite hinzufügen" }).click();
+    await expect(nav().getByRole("link", { name: /Hilfeseite|Archiv der Kanzlei|Ablage/ })).toHaveText([
+      "Hilfeseite (öffnet in neuem Tab)",
+      "Archiv der Kanzlei",
+      "Ablage",
+    ]);
+  });
+
+  test("Betreiberlinks für denselben oder einen neuen Tab haben beim direkten Aufruf keine Rahmenseite (#3242)", async () => {
+    for (const id of ["betreiber-1", "betreiber-2"]) {
+      const antwort = await page.request.get(`${adresse}/seiten/${id}`);
+      expect(antwort.status(), id).toBe(404);
+    }
+  });
+
+  test("beim Instanzwechsel geht nur die eigene Seite mit (#3242)", async () => {
+    const antwort = await page.request.get(`${adresse}/api/einstellungen/export`);
+    expect(antwort.ok()).toBe(true);
+    const zip = unzipSync(new Uint8Array(await antwort.body()));
+    const einstellungen = JSON.parse(strFromU8(zip["einstellungen.json"]!));
+    expect(einstellungen.customPages).toEqual([{ name: "Ablage", url: "https://ablage.example/", position: "after", openMode: "same_tab" }]);
+    expect(JSON.stringify(einstellungen)).not.toContain("archiv.example");
+  });
+
+  test("auch die Steuerberatung findet Betreiberlinks und öffnet den Rahmen, eigene Seiten bleiben privat (#3242)", async ({ browser }) => {
+    const stb = await browser.newPage({ storageState: kanzlei });
+    try {
+      await stb.route("https://archiv.example/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Archiv</h1>" }));
+      await gehe(stb, `${adresse}/steuerberatung`);
+      await expect(nav(stb).getByRole("link", { name: "Zum Kundenportal" })).toHaveAttribute("href", "https://portal.example/");
+      await expect(nav(stb).getByRole("link", { name: "Ablage" })).toHaveCount(0);
+      await nav(stb).getByRole("button", { name: "Suche", exact: true }).click();
+      const dialog = stb.getByRole("dialog", { name: "Befehlspalette" });
+      await dialog.getByRole("combobox").fill("Archiv der Kanzlei");
+      await dialog.getByRole("option", { name: /Archiv der Kanzlei/ }).click();
+      const rahmen = stb.locator('iframe[src="https://archiv.example/"]');
+      await expect(rahmen).toHaveAttribute("referrerpolicy", "no-referrer");
+      await expect(rahmen).toHaveAttribute("sandbox", /allow-scripts/);
+      await expect(rahmen).not.toHaveAttribute("sandbox", /allow-top-navigation/);
+      await expect(stb.getByRole("link", { name: "Eigene Seiten" })).toHaveCount(0);
+    } finally {
+      await stb.close();
+    }
   });
 
   test("grenzt die Liste über das Suchfeld ein", async () => {

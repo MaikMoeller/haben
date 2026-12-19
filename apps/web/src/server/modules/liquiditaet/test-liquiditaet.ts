@@ -80,14 +80,14 @@ export const GGF: EmployeeInput = {
   iban: "DE89 3704 0044 0532 0130 00",
 };
 
-export const ANGESTELLT: EmployeeInput = {
+export const AUSHILFE: EmployeeInput = {
   ...GGF,
   vorname: "Max",
   nachname: "Beispiel",
   steuerId: "47291830467",
   konfession: null,
-  art: "beschaeftigt",
-  monatsgehalt: 4000_00,
+  art: "minijob",
+  monatsgehalt: 520_00,
   zusatzbeitrag: 310,
   krankenkasse: "Techniker Krankenkasse",
   krankenkasseBetriebsnummer: "15027365",
@@ -95,15 +95,15 @@ export const ANGESTELLT: EmployeeInput = {
   kinderUnter25: 4,
   u1Satz: 160,
   u2Satz: 44,
-  personengruppe: "101",
-  beitragsgruppen: "1111",
+  personengruppe: "109",
+  beitragsgruppen: "6100",
   taetigkeitsschluessel: "431143111",
   svNummer: "12120480m123",
   statusfeststellung: "",
 };
 
 export const MINIJOB: EmployeeInput = {
-  ...ANGESTELLT,
+  ...AUSHILFE,
   vorname: "Mia",
   nachname: "Aushilfe",
   steuerId: "57549285017",

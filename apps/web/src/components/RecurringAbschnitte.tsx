@@ -64,6 +64,7 @@ export function RecurringAbschnitte(
     abschnitt: (id: RecurringAbschnitt) => Aufklappen;
     arbeitskosten: boolean;
     setArbeitskosten: (an: boolean) => void;
+    kostenstellen?: ReactNode;
   },
 ) {
   const { v, set, error } = props;
@@ -130,6 +131,7 @@ export function RecurringAbschnitte(
       <EinklappAbschnitt titel="E-Rechnung" kurz={FORMAT_KURZ[v.format]} ebene={2} {...abschnitt("format")}>
         <InvoiceFormatField value={v.format} onChange={(format) => set({ format })} />
       </EinklappAbschnitt>
+      {props.kostenstellen}
       <EinklappAbschnitt titel="Am Termin" kurz={terminKurz(v)} ebene={2} {...abschnitt("termin")}>
         <Raster>
           <Field

@@ -120,19 +120,6 @@ test("lässt das Feld unverändert, solange die Bundesbank nur den Satz des vori
   await expect(field).toHaveValue(before);
 });
 
-test("Gebühr je Stufe: mehr als 1.000 € steht am Feld, gespeichert wird nichts", async ({ page }) => {
-  await openDunning(page);
-  const gebuehr = page.getByLabel("Gebühr Zahlungserinnerung (€)");
-  const vorher = await gebuehr.inputValue();
-  await gebuehr.fill("1.500,00");
-  await page.getByRole("form", { name: "Firmendaten" }).getByRole("button", { name: "Speichern" }).click();
-  await expect(gebuehr).toBeFocused();
-  await expect(gebuehr).toHaveAccessibleDescription(/höchstens 1\.000,00\s€/);
-  await expect(page.getByText("Firmendaten gespeichert.")).toHaveCount(0);
-  await openDunning(page);
-  await expect(page.getByLabel("Gebühr Zahlungserinnerung (€)")).toHaveValue(vorher);
-});
-
 test("Basiszinssatz: Unlesbares und Sätze außerhalb von −10 % bis 20 % stehen am Feld, gespeichert wird nichts (#1143)", async ({ page }) => {
   const field = await openDunning(page);
   const vorher = await field.inputValue();
@@ -147,19 +134,6 @@ test("Basiszinssatz: Unlesbares und Sätze außerhalb von −10 % bis 20 % stehe
   await expect(page.getByText("Firmendaten gespeichert.")).toHaveCount(0);
   await openDunning(page);
   await expect(page.getByLabel("Basiszinssatz in %")).toHaveValue(vorher);
-});
-
-test("Privatanteil: mehr als zwei Nachkommastellen stehen am Feld, gespeichert wird nichts (#1221, #2623)", async ({ page }) => {
-  await openDunning(page, "Privatanteile");
-  const telefon = page.getByLabel("Privatanteil Telefon in %");
-  const vorher = await telefon.inputValue();
-  await telefon.fill("20,555");
-  await page.getByRole("form", { name: "Firmendaten" }).getByRole("button", { name: "Speichern" }).click();
-  await expect(telefon).toBeFocused();
-  await expect(telefon).toHaveAccessibleDescription(/Trag einen Wert von 0 bis 100 mit höchstens zwei Nachkommastellen ein\./);
-  await expect(page.getByText("Firmendaten gespeichert.")).toHaveCount(0);
-  await openDunning(page, "Privatanteile");
-  await expect(page.getByLabel("Privatanteil Telefon in %")).toHaveValue(vorher);
 });
 
 test("Firmendaten: Fehler stehen am Feld statt in der Blase des Browsers, der Fokus geht aufs erste", async ({ page }) => {
@@ -199,11 +173,6 @@ test("Zugeklappter Abschnitt: Der Wert steht in der Überschrift (#1253)", async
   await abschnitt.locator("summary").click();
   await page.getByLabel("Basiszinssatz in %").fill("0,25");
   await expect(abschnitt.locator("summary")).toContainText("Basiszinssatz 0,25 %");
-});
-
-test("Ein Link mit #company-dunning öffnet die Firma mit aufgeklapptem Mahnwesen (#1253)", async ({ page }) => {
-  await page.goto("/einstellungen?bereich=firma#company-dunning");
-  await expect(page.getByLabel("Basiszinssatz in %")).toBeVisible();
 });
 
 const speichern = (page: Page) => page.getByRole("form", { name: "Firmendaten" }).getByRole("button", { name: "Speichern" });

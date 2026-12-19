@@ -5,6 +5,7 @@ import { MAX_LIEFERANSCHRIFTEN } from "../../../lib/invoice.ts";
 import { withActor } from "../../db/actor.ts";
 import { schema } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
+import { melden } from "../webhooks/index.ts";
 
 /*
  * Lieferanschriften (#913): am Beleg als Kopie (`delivery_address` an Rechnung und Angebot, Schema hier, weil der Kontakt
@@ -43,5 +44,6 @@ export async function setLieferanschriften(actor: string, contactId: string, inp
   await withActor(actor, async (tx) => {
     const updated = await tx.update(schema.contacts).set({ lieferanschriften }).where(eq(schema.contacts.id, contactId)).returning({ id: schema.contacts.id });
     if (updated.length === 0) throw new LieferanschriftError("Kontakt nicht gefunden.");
+    await melden(tx, "kontakt.geaendert", contactId);
   });
 }

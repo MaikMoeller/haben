@@ -11,6 +11,7 @@ import {
   STEUER_KONTO_NAMEN,
   DARLEHEN_KONTO_NAMEN,
   PRIVATENTNAHME,
+  periodRange,
   type Kontenrahmen,
 } from "@haben/core";
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
@@ -200,8 +201,8 @@ export async function buchungenZumArchivbeleg(voucherId: string): Promise<Buchun
 /** Buchungen eines Monats mit ihren Zeilen, nur lesend */
 export async function loadJournal(year: number, month: number) {
   await refreshOwnAccountNames();
-  const start = `${year}-${String(month).padStart(2, "0")}-01`;
-  const end = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  // Ein Monat im Kalender, wie ihn die Seite Buchungen wählt; unabhängig vom Wirtschaftsjahr
+  const { start, end } = periodRange({ year, month });
   const entries = await db
     .select()
     .from(schema.journalEntries)

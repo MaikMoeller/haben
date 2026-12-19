@@ -5,9 +5,8 @@ import type { Fundstelle } from "../../../lib/volltext.ts";
 import { freitexte, fundstelleSql, positionsFund, positionsText, textebeneAnfrage, textebeneFund, textebeneTrifft, volltextMuster } from "../../db/volltext.ts";
 
 /*
- * Rechnungen und Angebote nach Positionen, Einleitung und Hinweis (#2075), für Schnellsuche und Listen. Jede Bedingung
- * vergleicht den Ausdruck ihres Trigramm-Index (db/volltext.ts) und liefert Ids, die die Suche mit `inEinerVon`
- * zusammennimmt.
+ * Schnellsuche und Listen verbinden die Treffer der Trigramm-Indizes für Positionen und Freitexte mit denen
+ * des tsvector-Index für PDF-Text über die IDs (`inEinerVon`).
  */
 
 const invoices = schema.invoices;
@@ -15,15 +14,13 @@ const invoiceLines = schema.invoiceLines;
 const quotes = schema.quotes;
 const quoteLines = schema.quoteLines;
 
-/*
- * Übernommene Rechnungen (#2160): Ihr Original-PDF ist eine Datei des Archivbelegs, aus dem sie entstanden sind
- * (`lexoffice_voucher_id`), und zwar die mit dem Hash `pdf_sha256`; dessen Textebene steht in `file_texts` unter
- * `lexoffice_voucher_file_id`. Anhänge des Archivbelegs zählen nicht: Sie liegen nur im Umzugsarchiv, das etwa die
- * Steuerberatung nicht sieht.
- */
-const originalPdf = () => and(eq(archivDateien.voucherId, invoices.lexofficeVoucherId), eq(archivDateien.sha256, invoices.pdfSha256));
 const texte = schema.fileTexts;
 const archivDateien = schema.lexofficeVoucherFiles;
+
+/** Beim Umzug nur das Original, keine Anhänge aus dem für die Steuerberatung gesperrten Archiv. */
+const archivPdf = () => and(eq(archivDateien.voucherId, invoices.lexofficeVoucherId), eq(archivDateien.sha256, invoices.pdfSha256));
+/** Beim Fremdsystem gehört die Textebene direkt zur festgeschriebenen Rechnung. */
+const fremdPdf = () => and(eq(texte.invoiceId, invoices.id), eq(invoices.externalSource, schema.FREMDSYSTEM), eq(invoices.status, "final"));
 
 /** Ids der Rechnungen, deren Einleitung, Hinweis, Lieferscheinnummer, Positionen oder übernommenes Original-PDF passen */
 export function invoiceTextIds(pattern: string, query: string) {
@@ -44,8 +41,9 @@ export function invoiceTextIds(pattern: string, query: string) {
             .select({ id: invoices.id })
             .from(texte)
             .innerJoin(archivDateien, eq(archivDateien.id, texte.lexofficeVoucherFileId))
-            .innerJoin(invoices, originalPdf())
+            .innerJoin(invoices, archivPdf())
             .where(textebeneTrifft(texte.text, anfrage)),
+          db.select({ id: invoices.id }).from(texte).innerJoin(invoices, fremdPdf()).where(textebeneTrifft(texte.text, anfrage)),
         ]),
   ];
 }
@@ -66,13 +64,16 @@ export function invoiceFundstelle(query: string) {
     ]);
     const anfrage = textebeneAnfrage(query);
     if (anfrage === null) return fund;
-    const pdf = db
-      .select({ fund: textebeneFund(texte.text, query) })
+    const feld = { fund: textebeneFund(texte.text, query) };
+    const passt = textebeneTrifft(texte.text, anfrage);
+    const fremd = db.select(feld).from(texte).where(and(fremdPdf(), passt));
+    const archiv = db
+      .select(feld)
       .from(texte)
       .innerJoin(archivDateien, eq(archivDateien.id, texte.lexofficeVoucherFileId))
-      .where(and(originalPdf(), textebeneTrifft(texte.text, anfrage)))
+      .where(and(archivPdf(), passt))
       .limit(1);
-    return sql<Fundstelle | null>`coalesce(${fund}, (${pdf}))`;
+    return sql<Fundstelle | null>`coalesce(${fund}, (${fremd}), (${archiv}))`;
   };
 }
 

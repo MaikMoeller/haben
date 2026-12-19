@@ -13,10 +13,10 @@ export async function pruefeEbayLoeschung(page: Page, request: APIRequestContext
   await expect(empfang).toContainText("Empfang eingerichtet");
   await expect(empfang).toContainText("automatisch zugeordnet");
   const endpoint = "/api/eingang/ebay-kontoloeschung";
-  const challenge = await request.get(endpoint + "?challenge_code=test");
+  const challenge = await request.get(`${endpoint}?challenge_code=test`);
   expect(await challenge.json()).toEqual({
     challengeResponse: createHash("sha256")
-      .update("teste2e-" + "t".repeat(32) + "https://meldungen.example/api/eingang/ebay-kontoloeschung")
+      .update(`teste2e-${"t".repeat(32)}https://meldungen.example/api/eingang/ebay-kontoloeschung`)
       .digest("hex"),
   });
   const body = JSON.stringify({

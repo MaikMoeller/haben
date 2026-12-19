@@ -76,6 +76,13 @@ describe("Einordnung der Zeilen", () => {
     expect(result.unsupported).toEqual([]);
   });
 
+  it("übernimmt die ausstehende Auszahlung T0400 zur Erstattung (#2509)", () => {
+    const result = classify([tx({ eventCode: "T0400", status: "P", amount: -1_099, fee: 0 })], window);
+    expect(result.unsupported).toEqual([]);
+    expect(result.entries.map(({ kind, typeText }) => [kind, typeText])).toEqual([["payout", "General withdrawal - bank account"]]);
+    expect(paypalStatement(result.entries).transactions.map((t) => t.amount)).toEqual([-1_099]);
+  });
+
   it("behandelt T0300 mit negativem Betrag nicht als Bankgutschrift", () => {
     const ausstehend = classify([tx({ eventCode: "T0300", status: "P", amount: -4_200, fee: 0 })], window);
     expect(ausstehend.entries).toEqual([]);

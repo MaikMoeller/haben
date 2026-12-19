@@ -9,10 +9,13 @@ import {
   ueberSchnellsuche,
   weitereAngabenOeffnen,
 } from "./einrichtung.ts";
-import type { Durchlauf } from "./durchlaeufe.ts";
+import { testClient } from "../src/server/test-db-client.ts";
+import { databaseUrlFuer, type Durchlauf } from "./durchlaeufe.ts";
 import { abzugEinspielen } from "./abzug.ts";
+import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { bezeichnungFeld } from "./positionen.ts";
-import { gehe, warteAufSeite } from "./warten.ts";
+import { pickOption } from "./pick-option.ts";
+import { gehe, warteAufHydrierung, warteAufSeite } from "./warten.ts";
 
 /**
  * Abschnitt von rechnungen mit eigenem Server und eigener Datenbank (e2e/durchlaeufe.ts): Rückfrage „Ohne Speichern
@@ -275,4 +278,72 @@ test("Festschreiben nach Änderung in einem zweiten Tab: der Entwurf bleibt, mit
 
 test("Keine Fehler im Browser", async () => {
   expect(pageErrors).toEqual([]);
+});
+
+test("Rechnungspositionen übernehmen die Vorbelegung und behalten eine Abweichung (#2521)", async () => {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-rechnung-kost', true)`;
+      await tx`insert into cost_centers (dimension, code, name, created_by)
+        values ('kost1', 'PROJEKT', 'Standardprojekt', 'e2e-rechnung-kost'),
+          ('kost1', 'ABWEICHEND', 'Sonderleistung', 'e2e-rechnung-kost'),
+          ('kost2', 'NORD', 'Standort Nord', 'e2e-rechnung-kost')`;
+      await tx`insert into articles (description, unit, unit_price, tax_rate)
+        values ('Beratung vom Katalog', 'Std.', 6000, 1900)`;
+    });
+  } finally {
+    await sql.end();
+  }
+  await go("/rechnungen/neu");
+  await kundeWaehlen(page);
+  const abschnitt = page.getByRole("heading", { name: "Kostenstellen", exact: true });
+  const kost1 = (i: number) => page.getByLabel(`KOST1 Position ${i}`, { exact: true });
+  const kost2 = (i: number) => page.getByLabel(`KOST2 Position ${i}`, { exact: true });
+  await expect(kost1(1)).toBeHidden();
+  await abschnitt.click();
+  await expect(page.getByRole("combobox", { name: "KOST1 für neue Positionen", exact: true })).toHaveAttribute("aria-haspopup", "listbox");
+
+  await pickOption(kost1(1), "PROJEKT Standardprojekt");
+  await editorAbschnittOeffnen(page, "Rechnungsart, E-Rechnung und Sprache");
+  const rechnungsart = page.getByLabel("Rechnungsart", { exact: true });
+  await pickOption(rechnungsart, "Abschlagsrechnung");
+  await kost1(1).press("Alt+ArrowDown");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(kost1(1)).toHaveText("Ohne Kostenstelle");
+  await expect(kost1(1)).toBeFocused();
+  await pickOption(rechnungsart, "Rechnung");
+  await pickOption(page.getByLabel("KOST1 für neue Positionen", { exact: true }), "PROJEKT Standardprojekt");
+  await pickOption(page.getByLabel("KOST2 für neue Positionen", { exact: true }), "NORD Standort Nord");
+  await page.getByRole("button", { name: "Positionen ohne Zuordnung vorbelegen", exact: true }).click();
+  await pickOption(kost1(1), "ABWEICHEND Sonderleistung");
+  await pickOption(kost2(1), "Ohne Kostenstelle");
+  await page.getByLabel("Aus dem Artikelkatalog einfügen").fill("Beratung vom Katalog");
+  await page.getByRole("option", { name: /Beratung vom Katalog/ }).click();
+  await expect(bezeichnungFeld(page, 1)).toHaveValue("Beratung vom Katalog");
+  await expect(kost1(1)).toHaveText("ABWEICHEND Sonderleistung");
+  await expect(kost2(1)).toHaveText("Ohne Kostenstelle");
+  await pickOption(kost1(1), "PROJEKT Standardprojekt");
+  await pickOption(kost2(1), "NORD Standort Nord");
+
+  await page.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
+  await bezeichnungFeld(page, 2).fill("Einrichtung");
+  await page.getByLabel(/Einzelpreis (netto|brutto) Position 2/).fill("40,00");
+  await expect(kost1(2)).toHaveText("PROJEKT Standardprojekt");
+  await pickOption(kost1(2), "ABWEICHEND Sonderleistung");
+  await pickOption(kost2(2), "Ohne Kostenstelle");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.waitForURL(/\/rechnungen\/[0-9a-f-]{36}$/);
+
+  await page.reload();
+  await warteAufHydrierung(page);
+  await abschnitt.click();
+  await expect(kost1(1)).toHaveText("PROJEKT Standardprojekt");
+  await expect(kost2(1)).toHaveText("NORD Standort Nord");
+  await expect(kost1(2)).toHaveText("ABWEICHEND Sonderleistung");
+  await expect(kost2(2)).toHaveText("Ohne Kostenstelle");
+  await page.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
+  await expect(kost1(3)).toHaveText("PROJEKT Standardprojekt");
+  await expect(kost2(3)).toHaveText("NORD Standort Nord");
 });

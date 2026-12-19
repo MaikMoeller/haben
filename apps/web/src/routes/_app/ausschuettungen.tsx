@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { currentYear, isKapitalgesellschaft } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
@@ -14,7 +15,7 @@ export const Route = createFileRoute("/_app/ausschuettungen")({
   validateSearch: z.object({ jahr: z.number().int().min(2000).max(2100).optional() }),
   loaderDeps: ({ search }) => ({ jahr: search.jahr ?? currentYear() }),
   loader: ({ deps }) => getAusschuettungen({ data: deps.jahr }),
-  head: () => ({ meta: [{ title: "Ausschüttungen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Ausschüttungen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: AusschuettungenPage,
 });
 

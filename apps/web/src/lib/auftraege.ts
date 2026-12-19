@@ -1,8 +1,10 @@
 /*
  * Arten und Statustexte archivierter Auftragsdokumente (legacy_order_documents), für Server und Oberfläche an einer Stelle.
- * Status kommt unverändert aus der Quelle: sevDesk als Zahl oder Wort, FastBill (estimate.get) und MOCO (offers) als Wort.
+ * Status kommt unverändert aus der Quelle: sevDesk als Zahl oder Wort, FastBill, MOCO und Papierkram als Wort.
  */
 export const ORDER_KINDS = { AN: "Angebot", AB: "Auftragsbestätigung", LI: "Lieferschein" } as const;
+// Ein führender Unterstrich ist in externen REST-Referenzen unzulässig.
+export const ARCHIVANGEBOT_REFERENZ = "_haben-archiv-angebot";
 
 export const ORDER_STATUSES: Record<string, string> = {
   "100": "Entwurf",
@@ -37,6 +39,6 @@ export const ORDER_STATUSES: Record<string, string> = {
 /** Wer die Quelle eines Auftragsdokuments ist, für Überschriften wie „Angebot aus FastBill“ */
 export function orderSourceName(source: string, importName?: string): string {
   if (source === "import") return importName || "JSON-Import";
-  if (source === "papierkram-export") return "Papierkram";
+  if (source === "papierkram" || source === "papierkram-export") return "Papierkram";
   return source === "fastbill" ? "FastBill" : source === "moco" ? "MOCO" : "sevDesk";
 }

@@ -1,5 +1,6 @@
+import { datumDeutsch } from "@haben/core";
 import { lexToCents, sevNumber } from "@haben/import";
-import { geldkonto, gewinnermittlungImJahr, type Cents } from "@haben/core";
+import { geldkonto, gewinnermittlungAmTag, type Cents } from "@haben/core";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { bankDuplicateConfirmedSql, echterImport } from "../../db/bank-open.ts";
@@ -93,17 +94,18 @@ async function habenStand(bankAccountId: string, tag: string): Promise<{ stand: 
     .orderBy(i.periodFrom, i.createdAt);
   const erster = auszuege[0];
   if (!erster?.von) return { stand: null, grund: "In Haben gibt es für das Konto noch keinen Kontoauszug oder Abruf mit Zeitraum." };
-  if (erster.von > addDays(tag, 1)) return { stand: null, grund: `Haben führt das Konto erst ab ${formatDe(erster.von)}, nicht ab dem Tag nach dem Stichtag.` };
+  if (erster.von > addDays(tag, 1))
+    return { stand: null, grund: `Haben führt das Konto erst ab ${datumDeutsch(erster.von)}, nicht ab dem Tag nach dem Stichtag.` };
   if (erster.anfang === null) return { stand: null, grund: "Der erste Kontoauszug in Haben nennt keinen Anfangssaldo." };
   let bis = addDays(erster.von, -1);
   for (const a of auszuege) {
     if (bis >= tag) break;
     if (a.von! > addDays(bis, 1))
-      return { stand: null, grund: `Den Kontoauszügen in Haben fehlt die Zeit vom ${formatDe(addDays(bis, 1))} bis ${formatDe(addDays(a.von!, -1))}.` };
+      return { stand: null, grund: `Den Kontoauszügen in Haben fehlt die Zeit vom ${datumDeutsch(addDays(bis, 1))} bis ${datumDeutsch(addDays(a.von!, -1))}.` };
     const ende = a.bis ?? a.von!;
     if (ende > bis) bis = ende;
   }
-  if (bis < tag) return { stand: null, grund: `Die Kontoauszüge in Haben reichen nur bis ${formatDe(bis)}, nicht bis zum Stichtag.` };
+  if (bis < tag) return { stand: null, grund: `Die Kontoauszüge in Haben reichen nur bis ${datumDeutsch(bis)}, nicht bis zum Stichtag.` };
   const t = schema.bankTransactions;
   const [row] = await db
     .select({ s: sql<string | null>`sum(${t.amount})` })
@@ -118,10 +120,6 @@ function addDays(day: string, n: number): string {
   const d = new Date(`${day}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
-}
-
-function formatDe(day: string): string {
-  return `${day.slice(8, 10)}.${day.slice(5, 7)}.${day.slice(0, 4)}`;
 }
 
 /** Anfangsbestand je passendem Bankkonto zum Stichtag der Übernahme (oder dem gewählten) */
@@ -200,7 +198,7 @@ export async function anfangsbestaende(requested?: string | null): Promise<Anfan
 export async function openingBalanceOverview(requested?: string | null): Promise<{ openingBalances: Anfangsbestand[]; kapitalgesellschaft: boolean }> {
   const [openingBalances, company] = await Promise.all([anfangsbestaende(requested), loadCompany()]);
   const stichtag = (await legacyTakeoverCutoff(requested)).date;
-  return { openingBalances, kapitalgesellschaft: gewinnermittlungImJahr(company, Number(addDays(stichtag, 1).slice(0, 4))) === "bilanz" };
+  return { openingBalances, kapitalgesellschaft: gewinnermittlungAmTag(company, addDays(stichtag, 1)) === "bilanz" };
 }
 
 /**
@@ -255,7 +253,7 @@ export async function eroeffnungAusSevdesk(): Promise<EroeffnungAusSevdesk | nul
   const bestaende = await anfangsbestaende();
   if (bestaende.length === 0) return null;
   const datum = addDays(bestaende[0]!.stichtag, 1);
-  if (gewinnermittlungImJahr(company, Number(datum.slice(0, 4))) !== "bilanz") return null;
+  if (gewinnermittlungAmTag(company, datum) !== "bilanz") return null;
   // Steht zu dem Tag schon eine Eröffnung (von Hand oder aus dem DATEV-Stapel), stünde die Bank sonst doppelt darin
   if ((await activeOpenings()).some((o) => o.date === datum)) return null;
   const konten = new Map((await db.select().from(schema.bankAccounts)).map((a) => [a.id, a]));

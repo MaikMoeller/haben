@@ -1,6 +1,7 @@
 import {
   PapierkramExportError,
   papierkramExportSummary,
+  papierkramExportYear,
   readPapierkramExport,
   papierkramContactNameKey,
   type PapierkramExportContact,
@@ -18,6 +19,7 @@ import { insertContact, type ContactInput } from "../stammdaten/index.ts";
 import { addArchiveFile, MAX_ARCHIVE_SIZE } from "./archive.ts";
 import { attachVoucherFiles, storeLegacyVoucher, type LegacyKnownPayment, type LegacyOriginalFile } from "./legacy-store.ts";
 import { importArticles, importBankTransactions, importDunnings, importOrders, importTimes } from "./papierkram-export-daten.ts";
+import { importCrossYearPayments, insertPapierkramPayments, orphanWarningCount, warningsAfterCrossYear } from "./papierkram-export-zahlungen.ts";
 import { finish, latestImportFor, refreshImportRuns, runningUploadsFor } from "./umzug-lauf.ts";
 import { progressMessage } from "./umzug-gemeinsam.ts";
 
@@ -80,7 +82,7 @@ export async function startPapierkramExportImport(actor: string, bytes: Uint8Arr
   const importId = run!.id;
   running.add(importId);
   try {
-    await archiveOriginal(actor, bytes, filename);
+    await archiveOriginal(actor, bytes, filename, preview);
     const contactIds = await importContacts(actor, importId, preview.contacts, progress);
     await importTimes(actor, importId, preview.times, contactIds, progress);
     await importArticles(actor, importId, preview.articles, progress);
@@ -106,9 +108,24 @@ export async function startPapierkramExportImport(actor: string, bytes: Uint8Arr
     await importOrders(actor, importId, preview.orders, contactIds, progress);
     await importDunnings(actor, importId, preview.dunnings, contactIds, progress);
     await importBankTransactions(actor, importId, preview.bankTransactions, progress);
+    const crossYear = await importCrossYearPayments(actor, importId, preview.paymentRows, preview.vouchers);
+    if (progress.papierkramExport && (crossYear.attached > 0 || crossYear.unmatched !== orphanWarningCount(preview.warnings))) {
+      progress.papierkramExport = {
+        ...progress.papierkramExport,
+        warnings: warningsAfterCrossYear(preview.warnings, crossYear.unmatched),
+      };
+    }
     progress.phase = "fertig";
     await finish(importId, progress, "fertig", null);
-    return { id: importId, ...pkSummary(preview), imported: progress.imported, skipped: progress.skipped, files: progress.files };
+    const summary = pkSummary(preview);
+    return {
+      id: importId,
+      ...summary,
+      warnings: progress.papierkramExport?.warnings ?? summary.warnings,
+      imported: progress.imported,
+      skipped: progress.skipped,
+      files: progress.files,
+    };
   } catch (error) {
     const message = progressMessage(error);
     await finish(importId, progress, "fehler", message);
@@ -118,11 +135,11 @@ export async function startPapierkramExportImport(actor: string, bytes: Uint8Arr
   }
 }
 
-async function archiveOriginal(actor: string, bytes: Uint8Array, filename: string) {
+async function archiveOriginal(actor: string, bytes: Uint8Array, filename: string, preview: PapierkramExportPreview) {
   const sha256 = sha256Of(bytes);
   const [existing] = await db.select({ id: schema.archiveFiles.id }).from(schema.archiveFiles).where(eq(schema.archiveFiles.sha256, sha256));
   if (existing) return existing.id;
-  const year = guessYear(filename);
+  const year = papierkramExportYear(preview) ?? guessYear(filename);
   const added = await addArchiveFile(
     actor,
     { bytes, filename: filename.slice(0, 200), kind: "sonstiges", year, note: "Papierkram-Jahres-Export" },
@@ -326,21 +343,7 @@ async function importVoucher(
       .where(eq(schema.lexofficeVouchers.lexofficeId, item.voucher.lexofficeId));
     if (!existing) return { created: false, files: 0 };
     const angehaengt = await attachVoucherFiles(tx, existing.id, files);
-    for (const payment of payments) {
-      await tx
-        .insert(schema.legacyVoucherPayments)
-        .values({
-          voucherId: existing.id,
-          importId,
-          source: SOURCE,
-          externalId: payment.externalId,
-          date: payment.date,
-          amount: payment.amount,
-          accountName: payment.accountName,
-          raw: payment.evidence,
-        })
-        .onConflictDoNothing({ target: [schema.legacyVoucherPayments.source, schema.legacyVoucherPayments.externalId] });
-    }
+    await insertPapierkramPayments(tx, existing.id, importId, payments);
     return { created: false, files: angehaengt };
   });
 }

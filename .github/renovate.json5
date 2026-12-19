@@ -118,9 +118,9 @@
       dependencyDashboardApproval: false,
     },
     {
-      // Basis der Laufzeit im Containerfile: Wolfi ist rollend, der gepinnte Digest bringt poppler und die übrigen
-      // Systempakete. Jede Woche statt einmal im Monat, damit Sicherheitsfixes nicht lange warten; der CI-Job container
-      // startet das Image und prüft pdftotext, pdftoppm und die Pakete der Laufzeit, danach merged Renovate selbst.
+      // Basis der Laufzeit im Containerfile: Wolfi ist rollend, der Digest fixiert die Basis.
+      // Jede Woche statt einmal im Monat, damit Sicherheitsfixes nicht lange warten; der CI-Job container
+      // startet das Image und prüft PDF-Upload, Vorschau und Laufzeitpakete, danach merged Renovate selbst.
       matchPackageNames: ["cgr.dev/chainguard/wolfi-base"],
       groupName: "Wolfi",
       schedule: ["* 0-5 * * 1"],

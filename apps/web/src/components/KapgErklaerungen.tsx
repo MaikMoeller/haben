@@ -160,12 +160,14 @@ function SendenKarte({ form, data, blocked, sent }: { form: "kst" | "gewst"; dat
             ? undefined
             : `Echt senden erst, wenn ${data.year} abgeschlossen ist.`
       }
-      confirmTitle={berichtigung ? `Berichtigung für ${data.year} verbindlich senden?` : `${name} ${data.year} verbindlich senden?`}
-      confirmFacts={[
-        { label: "Steuerart", value: name },
-        { label: "Zeitraum", value: String(data.year) },
-      ]}
-      confirmText={`Die ${name} ${data.year} geht verbindlich an das Finanzamt.`}
+      bestaetigung={{
+        titel: berichtigung ? `Berichtigung für ${data.year} verbindlich senden?` : `${name} ${data.year} verbindlich senden?`,
+        text: `Die ${name} ${data.year} geht verbindlich an das Finanzamt.`,
+        fakten: [
+          { label: "Steuerart", value: name },
+          { label: "Zeitraum", value: String(data.year) },
+        ],
+      }}
       footer="„Nur prüfen“ lässt ERiC die Erklärung gegen die Vorgaben des Jahres prüfen, ohne zu senden. Die PIN wird nicht gespeichert."
       onSubmit={(kind, pin) =>
         run(async () => {

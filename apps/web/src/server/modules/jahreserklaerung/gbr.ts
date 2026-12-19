@@ -1,4 +1,4 @@
-import { formatEuro, gewinnanteile, privatSeite, type Cents } from "@haben/core";
+import { formatEuro, gewinnanteile, privatSeite, type Cents, kalenderjahrZeitraum } from "@haben/core";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { gbrPartnerDerBuchung, gleicheTeileFestschreiben, loadCompany } from "../stammdaten/index.ts";
@@ -16,7 +16,7 @@ async function privateBewegungen(year: number, q: Db | Tx) {
     .select({ number: gesellschafter, kontenrahmen: e.kontenrahmen, konto: l.account, saldo: sql<string>`sum(${l.debit} - ${l.credit})` })
     .from(e)
     .innerJoin(l, eq(e.id, l.entryId))
-    .where(and(gte(e.date, `${year}-01-01`), lt(e.date, `${year + 1}-01-01`)))
+    .where(and(gte(e.date, kalenderjahrZeitraum(year).von), lt(e.date, kalenderjahrZeitraum(year + 1).von)))
     .groupBy(gesellschafter, e.kontenrahmen, l.account);
   const bewegungen = new Map<number | null, { einlagen: Cents; entnahmen: Cents }>();
   for (const reihe of reihen) {

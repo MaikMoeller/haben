@@ -1,7 +1,7 @@
 /* Vorschaubild je Zeile und Fenster der Beleg- und Rechnungsliste (#2253) */
 .doc-wrap:has(> .vorschau-knopf) { display: grid; grid-template-columns: 52px minmax(0, 1fr); border-top: 1px solid var(--line-soft); }
 .doc-wrap:has(> .vorschau-knopf) > .table-row { grid-column: 2; grid-row: 1; border-top: 0; }
-.doc-wrap > .vorschau-knopf { grid-column: 1; grid-row: 1; align-self: center; justify-self: start; width: 44px; height: 56px; display: grid; place-items: center; overflow: hidden; margin: 4px 0; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--ground); color: var(--muted); cursor: zoom-in; }
+.doc-wrap > .vorschau-knopf { grid-column: 1; grid-row: 1; align-self: center; justify-self: start; width: 44px; height: 56px; display: grid; place-items: center; overflow: hidden; margin: 4px 0; padding: 0; border: 1px solid var(--line); border-radius: var(--small-radius); background: var(--ground); color: var(--muted); cursor: zoom-in; }
 .vorschau-knopf img { width: 100%; height: 100%; object-fit: cover; object-position: top; background: #fff; }
 .card:has(.doc-check) .doc-wrap:has(> .vorschau-knopf) { grid-template-columns: var(--check-spalte) 52px minmax(0, 1fr); }
 .card:has(.doc-check) .doc-wrap > .vorschau-knopf { grid-column: 2; }

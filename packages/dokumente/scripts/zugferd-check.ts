@@ -6,8 +6,12 @@ import { linkSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { BEISPIELRECHNUNGEN } from "../src/beispielrechnungen.ts";
 import { buildEInvoice } from "../src/xml.ts";
+import { briefpapierUnterlegen, pruefeBriefpapierPdf } from "../src/briefpapier-pdf.ts";
+import { renderInvoicePdf } from "../src/pdf.ts";
+import { sampleDocument } from "../src/samples.ts";
 
 const run = promisify(execFile);
 const jar = process.env.MUSTANG_JAR ?? "/var/tmp/mustang/Mustang-CLI.jar";
@@ -15,6 +19,34 @@ const outDir = process.argv[2] ?? join(tmpdir(), "haben-zugferd");
 // Vier warme JVMs parallel (so viele Kerne hat der Runner); --action validateExpectValid prüft einen ganzen
 // Unterordner in einer JVM, statt je PDF eine eigene JVM samt veraPDF und Schematron zu starten.
 const PARALLEL = 4;
+
+/** Die Uploadprüfung muss auf dem CI-Validator-Job die drei vereinbarten Problemfälle zurückweisen. */
+async function pruefeAbgelehnteBriefpapiere(): Promise<void> {
+  const ohneEingebetteteSchrift = await PDFDocument.create();
+  ohneEingebetteteSchrift.addPage().drawText("Nicht eingebettet", { font: await ohneEingebetteteSchrift.embedFont(StandardFonts.Helvetica) });
+
+  const cmyk = await PDFDocument.create();
+  cmyk.addPage().node.addContentStream(cmyk.context.register(cmyk.context.stream(new TextEncoder().encode("/DeviceCMYK cs 0 0 0 1 scn"))));
+
+  const formular = await PDFDocument.create();
+  formular.addPage();
+  formular.getForm().createTextField("name");
+
+  const faelle = [
+    ["nicht eingebettete Schrift", await ohneEingebetteteSchrift.save(), "Schrift ist nicht in das PDF eingebettet"],
+    ["CMYK", await cmyk.save(), "CMYK-Farben"],
+    ["Formularfeld", await formular.save(), "Formularfelder"],
+  ] as const;
+  for (const [label, pdf, grund] of faelle) {
+    const pruefung = await pruefeBriefpapierPdf(pdf);
+    if (pruefung.geeignet || !pruefung.gruende.some((eintrag) => eintrag.includes(grund))) {
+      throw new Error(`Briefpapier mit ${label} wurde nicht aus dem erwarteten Grund abgelehnt: ${pruefung.gruende.join(" ")}`);
+    }
+  }
+  console.log("Briefpapierprüfung lehnt nicht eingebettete Schriften, CMYK und Formularfelder ab");
+}
+
+await pruefeAbgelehnteBriefpapiere();
 
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(join(outDir, "reports"), { recursive: true });
@@ -26,6 +58,15 @@ for (const [name, doc] of Object.entries(BEISPIELRECHNUNGEN)) {
   const file = join(outDir, `${name}.pdf`);
   writeFileSync(file, pdf);
   files.push({ name, file });
+  if (files.length === 1) {
+    const briefpapier = renderInvoicePdf(sampleDocument());
+    const pruefung = await pruefeBriefpapierPdf(briefpapier);
+    if (!pruefung.geeignet) throw new Error(`Das Test-Briefpapier ist ungeeignet: ${pruefung.gruende.join(" ")}`);
+    const hinterlegt = await briefpapierUnterlegen(pdf, briefpapier);
+    const briefpapierDatei = join(outDir, `${name}-briefpapier.pdf`);
+    writeFileSync(briefpapierDatei, hinterlegt);
+    files.push({ name: `${name}-briefpapier`, file: briefpapierDatei });
+  }
 }
 console.log(`${files.length} ZUGFeRD-PDFs in ${outDir}`);
 

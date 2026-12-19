@@ -1,13 +1,22 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { currentYear } from "@haben/core";
+import { Link, useRouteContext, useRouterState } from "@tanstack/react-router";
 import type { KeyboardEvent, ReactNode } from "react";
-import type { Betreiber } from "../lib/betreiber.ts";
 import { EINKLAPP_KUERZEL } from "../lib/tastenkuerzel.ts";
 import { ariaKuerzel } from "../lib/tastatur.ts";
-import type { Firma } from "../lib/firmen.ts";
-import { aktiverNavLink, type EigeneSeiteNav as EigeneSeite, type NavGroup, type NavLink } from "../lib/navigation.ts";
+import {
+  NAV_GROUPS,
+  STEUERBERATUNG_NAV,
+  sichtbareNavGruppen,
+  navRechtsform,
+  aktiverNavLink,
+  type EigeneSeiteNav as EigeneSeite,
+  type NavGroup,
+  type NavLink,
+} from "../lib/navigation.ts";
 import { releaseNotesUrl } from "../lib/release-notes.ts";
-import { STEUERBERATUNG_START } from "../lib/rollen.ts";
+import { ROLLEN_LABEL, STEUERBERATUNG_START } from "../lib/rollen.ts";
 import { BetreiberAngaben } from "./BetreiberAngaben.tsx";
+import { EigeneSeiteLink } from "./EigeneSeiteLink.tsx";
 import { FirmaListe, FirmaWechsler, ZumFirmenportal } from "./FirmaWechsler.tsx";
 import { Icon } from "./Icon.tsx";
 import { Kuerzel } from "./Kuerzel.tsx";
@@ -57,25 +66,14 @@ function CollapseSidebarButton({ collapsed, onToggleCollapse }: CollapseButtonPr
 }
 
 interface NavBodyProps extends CollapseButtonProps {
-  inhaber: boolean;
-  /** Name aus den Firmendaten; eingeklappt steht er im Kopf von „Firma wechseln“ (#504) */
-  firma: string | null;
-  pathname: string;
-  firmen: Firma[];
-  /** HABEN_FIRMENPORTAL_URL, nur für den Inhaber (#504, Stufe 2); dann statt der Liste ein Link dorthin */
-  firmenportal: string | null;
-  sichtbareGruppen: readonly NavGroup[];
-  eigeneSeiten: readonly EigeneSeite[];
-  /** HABEN_BETREIBER_* (#949): „Betrieben von …“ und die Links unten in der Navigation; `null`, solange nichts gesetzt ist */
-  betreiber: Betreiber | null;
-  userName: string;
-  userInitial: string;
-  userMeta: string;
+  onSignOut: () => void;
+}
+
+interface NavRailProps extends NavBodyProps {
   openFlyout: { key: string; weg: FlyoutWeg } | null;
   onFlyoutOpen: (key: string, weg: FlyoutWeg) => void;
   /** Schließt nur das Flyout mit diesem Schlüssel, nie ein inzwischen geöffnetes anderes */
   onFlyoutClose: (key: string) => void;
-  onSignOut: () => void;
 }
 
 function routeAktiv(pathname: string, to: string): boolean {
@@ -103,24 +101,41 @@ function NavEintrag({ link, gruppen }: { link: NavLink; gruppen: readonly NavGro
   );
 }
 
-function EigeneSeitenLinks({ seiten }: { seiten: readonly EigeneSeite[] }) {
-  return seiten.map((seite) =>
-    // Seiten, die das Einbetten verbieten, öffnen in einem neuen Tab (#636); noreferrer wie der Rahmen
-    seite.openInNewTab ? (
-      <NewTabLink key={seite.id} href={seite.url} className="nav-link">
-        <Icon name="external" />
-        {seite.name}
-      </NewTabLink>
-    ) : (
-      <Link key={seite.id} to="/seiten/$id" params={{ id: seite.id }} className="nav-link">
-        <Icon name="embed" />
-        {seite.name}
-      </Link>
-    ),
+interface EigeneSeitenProps {
+  seiten: readonly EigeneSeite[];
+  position: EigeneSeite["position"];
+  leiste?: { pathname: string; open: FlyoutWeg | null; onOpen: (weg: FlyoutWeg) => void; onClose: () => void };
+}
+
+function EigeneSeiten({ seiten, position, leiste }: EigeneSeitenProps) {
+  const gruppe = seiten.filter((seite) => seite.position === position);
+  if (!gruppe.length) return null;
+  const davor = position === "before";
+  const label = davor ? "Eigene Seiten vor der Navigation" : "Eigene Seiten";
+  const links = gruppe.map((seite) => <EigeneSeiteLink key={seite.id} seite={seite} imMenue />);
+  if (leiste) {
+    const { pathname, ...flyout } = leiste;
+    const aktiv = gruppe.some((seite) => pathname === `/seiten/${seite.id}`);
+    return (
+      <NavFlyout label={label} icon={davor ? "link" : "embed"} active={aktiv} {...flyout}>
+        {links}
+      </NavFlyout>
+    );
+  }
+  return (
+    <div className="nav-group" role="group" aria-label={label}>
+      {!davor && (
+        <div className="nav-group-label" aria-hidden="true">
+          Eigene Seiten
+        </div>
+      )}
+      {links}
+    </div>
   );
 }
 
-function NavAccountActions({ onSignOut, betreiber }: { onSignOut: () => void; betreiber: Betreiber | null }) {
+function NavAccountActions({ onSignOut }: { onSignOut: () => void }) {
+  const { betreiber } = useRouteContext({ from: "/_app" });
   return (
     <>
       <NewTabLink href="https://haben.app/" className="nav-link nav-foot-link">
@@ -145,25 +160,34 @@ function NavAccountActions({ onSignOut, betreiber }: { onSignOut: () => void; be
   );
 }
 
-function NavRailBody({
-  collapsed,
-  onToggleCollapse,
-  inhaber,
-  pathname,
-  firmen,
-  firmenportal,
-  sichtbareGruppen,
-  eigeneSeiten,
-  betreiber,
-  userName,
-  userInitial,
-  userMeta,
-  firma,
-  openFlyout,
-  onFlyoutOpen,
-  onFlyoutClose,
-  onSignOut,
-}: NavBodyProps) {
+function NavUser({ flyout = false }: { flyout?: boolean }) {
+  const { user } = useRouteContext({ from: "/_app" });
+  return (
+    <div className={flyout ? "nav-user nav-flyout-user" : "nav-user"}>
+      <Avatar />
+      <span className="nav-user-text">
+        <span className="nav-user-name">{user.name}</span>
+        <span className="nav-user-meta">{user.role === "inhaber" ? `Geschäftsjahr ${currentYear()}` : `${ROLLEN_LABEL[user.role]} · nur lesen`}</span>
+      </span>
+    </div>
+  );
+}
+
+function Avatar() {
+  const { user } = useRouteContext({ from: "/_app" });
+  return (
+    <span className="nav-avatar" aria-hidden="true">
+      {user.name.trim().charAt(0).toUpperCase() || "?"}
+    </span>
+  );
+}
+
+type Gruppen = { sichtbareGruppen: readonly NavGroup[] };
+
+function NavRailBody({ collapsed, onToggleCollapse, sichtbareGruppen, openFlyout, onFlyoutOpen, onFlyoutClose, onSignOut }: NavRailProps & Gruppen) {
+  const { firma, firmen, firmenportal, eigeneSeiten, user } = useRouteContext({ from: "/_app" });
+  const inhaber = user.role === "inhaber";
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const flyout = (key: string) => ({
     open: openFlyout?.key === key ? openFlyout.weg : null,
     onOpen: (weg: FlyoutWeg) => onFlyoutOpen(key, weg),
@@ -184,6 +208,7 @@ function NavRailBody({
           </NavFlyout>
         )
       )}
+      <EigeneSeiten seiten={eigeneSeiten} position="before" leiste={{ pathname, ...flyout("eigene-seiten-davor") }} />
       <Link to={inhaber ? "/" : STEUERBERATUNG_START} className="nav-link nav-rail-link nav-tip-anker" aria-label="Übersicht" activeOptions={{ exact: true }}>
         <Icon name="overview" />
         <NavTip>Übersicht</NavTip>
@@ -202,11 +227,7 @@ function NavRailBody({
           ))}
         </NavFlyout>
       ))}
-      {eigeneSeiten.length > 0 && (
-        <NavFlyout label="Eigene Seiten" icon="embed" active={pathname.startsWith("/seiten/")} {...flyout("eigene-seiten")}>
-          <EigeneSeitenLinks seiten={eigeneSeiten} />
-        </NavFlyout>
-      )}
+      <EigeneSeiten seiten={eigeneSeiten} position="after" leiste={{ pathname, ...flyout("eigene-seiten") }} />
       <div className="nav-spacer" />
       <div className="nav-foot nav-foot-rail">
         {inhaber && (
@@ -215,26 +236,9 @@ function NavRailBody({
             <NavTip>Einstellungen</NavTip>
           </Link>
         )}
-        <NavFlyout
-          label={`${userName} · Konto & Darstellung`}
-          icon="info"
-          {...flyout("konto")}
-          triggerContent={
-            <span className="nav-avatar" aria-hidden="true">
-              {userInitial}
-            </span>
-          }
-        >
-          <div className="nav-user nav-flyout-user">
-            <span className="nav-avatar" aria-hidden="true">
-              {userInitial}
-            </span>
-            <span className="nav-user-text">
-              <span className="nav-user-name">{userName}</span>
-              <span className="nav-user-meta">{userMeta}</span>
-            </span>
-          </div>
-          <NavAccountActions onSignOut={onSignOut} betreiber={betreiber} />
+        <NavFlyout label={`${user.name} · Konto & Darstellung`} icon="info" {...flyout("konto")} triggerContent={<Avatar />}>
+          <NavUser flyout />
+          <NavAccountActions onSignOut={onSignOut} />
         </NavFlyout>
       </div>
       {/* Ganz unten, an derselben Stelle wie ausgeklappt */}
@@ -243,24 +247,14 @@ function NavRailBody({
   );
 }
 
-function NavExpandedBody({
-  collapsed,
-  onToggleCollapse,
-  inhaber,
-  firmen,
-  firmenportal,
-  sichtbareGruppen,
-  eigeneSeiten,
-  betreiber,
-  userName,
-  userInitial,
-  userMeta,
-  onSignOut,
-}: Omit<NavBodyProps, "pathname" | "firma" | "openFlyout" | "onFlyoutOpen" | "onFlyoutClose">) {
+function NavExpandedBody({ collapsed, onToggleCollapse, sichtbareGruppen, onSignOut }: NavBodyProps & Gruppen) {
+  const { firmen, firmenportal, eigeneSeiten, user } = useRouteContext({ from: "/_app" });
+  const inhaber = user.role === "inhaber";
   return (
     <>
       {/* Firma wechseln (#504), mit HABEN_FIRMENPORTAL_URL stattdessen der Link „Zum Firmenportal“; sonst nur mit anderen Firmen. Als Erstes im rollenden Menü */}
       {firmenportal ? <ZumFirmenportal url={firmenportal} /> : firmen.length > 0 && <FirmaWechsler andere={firmen} />}
+      <EigeneSeiten seiten={eigeneSeiten} position="before" />
       <Link to={inhaber ? "/" : STEUERBERATUNG_START} className="nav-link" activeOptions={{ exact: true }}>
         <Icon name="overview" />
         <span className="nav-collapse-label">Übersicht</span>
@@ -275,33 +269,17 @@ function NavExpandedBody({
           ))}
         </div>
       ))}
-      {/* Eigene Seiten (#199): Seiten außerhalb von Haben, unter Einstellungen angelegt */}
-      {eigeneSeiten.length > 0 && (
-        <div className="nav-group" role="group" aria-label="Eigene Seiten">
-          <div className="nav-group-label" aria-hidden="true">
-            Eigene Seiten
-          </div>
-          <EigeneSeitenLinks seiten={eigeneSeiten} />
-        </div>
-      )}
+      <EigeneSeiten seiten={eigeneSeiten} position="after" />
       <div className="nav-spacer" />
       <div className="nav-foot">
-        <div className="nav-user">
-          <span className="nav-avatar" aria-hidden="true">
-            {userInitial}
-          </span>
-          <span className="nav-user-text">
-            <span className="nav-user-name">{userName}</span>
-            <span className="nav-user-meta">{userMeta}</span>
-          </span>
-        </div>
+        <NavUser />
         {inhaber && (
           <Link to="/einstellungen" className="nav-link nav-foot-link">
             <Icon name="settings" />
             Einstellungen
           </Link>
         )}
-        <NavAccountActions onSignOut={onSignOut} betreiber={betreiber} />
+        <NavAccountActions onSignOut={onSignOut} />
       </div>
       {/* Ganz unten, wie eingeklappt; am Handy verborgen */}
       <CollapseSidebarButton collapsed={collapsed} onToggleCollapse={onToggleCollapse} />
@@ -329,14 +307,21 @@ export function symbolWechseln(event: KeyboardEvent<HTMLElement>) {
 
 /** Beide Fassungen im DOM, CSS zeigt eine (display: contents, die Kinder bleiben Teil von .nav-body); so liefert der
  * Server die eingeklappte Leiste schon fertig */
-export function NavVarianten(props: NavBodyProps) {
+export function NavVarianten(props: NavRailProps) {
+  const kontext = useRouteContext({ from: "/_app" });
+  const inhaber = kontext.user.role === "inhaber";
+  const sichtbareGruppen = sichtbareNavGruppen(inhaber ? NAV_GROUPS : STEUERBERATUNG_NAV, {
+    ...navRechtsform(kontext, currentYear()),
+    hatMitarbeiter: kontext.hatMitarbeiter,
+    ausgeblendet: inhaber ? kontext.ausgeblendet : [],
+  });
   return (
     <>
       <div className="nav-variante nav-variante-voll">
-        <NavExpandedBody {...props} />
+        <NavExpandedBody {...props} sichtbareGruppen={sichtbareGruppen} />
       </div>
       <div className="nav-variante nav-variante-rail">
-        <NavRailBody {...props} />
+        <NavRailBody {...props} sichtbareGruppen={sichtbareGruppen} />
       </div>
     </>
   );

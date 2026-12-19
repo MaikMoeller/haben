@@ -61,7 +61,7 @@ describe.skipIf(!testDatabaseUrl)("Geleistete Altanzahlung beim EÜR-Wechsel (#4
         },
         "2028-03-01",
       );
-      expect((await saldenliste(ledgerRange(2027))).find((r) => r.account === anzahlung)?.saldo).toBe(30_000);
+      expect((await saldenliste(ledgerRange({ beginnMonat: 1 }, 2027))).find((r) => r.account === anzahlung)?.saldo).toBe(30_000);
       expect((await einzelBilanzgewinn(2027)).gewinn).toBe(30_000);
       await createManualEntry(
         "test",
@@ -80,7 +80,7 @@ describe.skipIf(!testDatabaseUrl)("Geleistete Altanzahlung beim EÜR-Wechsel (#4
       expect(gewinn.uebergang).toBe(30_000);
       expect(gewinn.gewinn).toBe(0);
       expect((await euerForYear(2026)).gewinn + gewinn.gewinn).toBe(-30_000);
-      expect((await saldenliste(ledgerRange(2027))).find((r) => r.account === anzahlung)?.saldo ?? 0).toBe(0);
+      expect((await saldenliste(ledgerRange({ beginnMonat: 1 }, 2027))).find((r) => r.account === anzahlung)?.saldo ?? 0).toBe(0);
       expect((await einzelBilanzgewinn(2028)).gewinn).toBe(0);
     },
     30_000,

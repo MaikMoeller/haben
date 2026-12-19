@@ -13,7 +13,7 @@ Was danach in Haben steht:
 
 - **Originale:** Rechnungen und Eingangsbelege unter **Archiv › Belege**, Angebote und andere Dokumente unter **Archiv › Auftragsdokumente**, jeweils mit dem Namen des Quellprogramms als Herkunft.
 - **Buchungen:** im Journal mit der Herkunft „Import“; Buchungen auf die Kasse (SKR03 1000, SKR04 1600) zusätzlich im [Kassenbuch](kasse.md).
-- **Offene Posten:** übernimmst du danach wie bei den anderen Umzügen unter **Archiv › Umzug › Offene Posten übernehmen**, mit ihrer bisherigen Nummer.
+- **Offene Posten:** übernimmst du danach wie bei den anderen Umzügen unter **Einstellungen › Import** im Umzugsschritt **Offene Posten übernehmen**, mit ihrer bisherigen Nummer.
 
 ## Übernehmen
 
@@ -25,7 +25,7 @@ Was danach in Haben steht:
     ```
 
 3. Derselbe Befehl mit `--anwenden` übernimmt das ganze Paket in einem Schritt; bei einem Fehler bleibt nichts davon stehen. Ein zweiter Lauf mit demselben Paket legt nichts doppelt an.
-4. Offene Posten unter **Archiv › Umzug › Offene Posten übernehmen** übernehmen (siehe [Umzug, Schritt 3](umzug.md#schritt-3-offene-posten-übernehmen)).
+4. Offene Posten unter **Einstellungen › Import › Offene Posten übernehmen** übernehmen (siehe [Umzug, Schritt 3](umzug.md#schritt-3-offene-posten-übernehmen)).
 5. Im alten Programm abgegebene Voranmeldungen mit [Abgabe vermerken](umsatzsteuer.md#abgabe-außerhalb-von-haben-vermerken) erfassen; steht ihre Zahlung im übernommenen Journal, mit dem Haken [In der alten Buchhaltung bezahlt](umsatzsteuer.md#in-der-alten-buchhaltung-bezahlt).
 6. Die Bank erst ab dem Tag nach dem [Stichtag](umzug.md#stichtag) abrufen (**Umsätze abrufen ab**) und ältere Umsätze auch nicht als Datei hochladen: Sie sind im alten Programm gebucht, mit Buchungen im Paket auch im Journal, und jede Zuordnung im Bankabgleich buchte sie noch einmal. Die Kontoauszüge bis zum Stichtag als PDF [ablegen](umzug.md#schritt-4-exporte-ablegen). Bucht das Paket das Bankkonto, dessen Endsaldo im [Kontenblatt](buchhaltung.md#die-seite-konten) gegen den letzten Auszug prüfen; der Kontostand vom Jahresanfang steckt darin nur, wenn ihn das Paket bucht, in GmbH und UG auch, wenn ihn die [Eröffnung](gmbh-abschluss.md#saldenvortrag-und-eröffnung-gmbh-und-ug) bucht oder ein Vorjahr in Haben ihn vorträgt.
 
@@ -78,7 +78,7 @@ Weitere Arten sind `kind: "quote"` für Angebote, Auftragsbestätigungen und Lie
 
 | `taxType` | Behandlung in Haben | Voranmeldung |
 | --- | --- | --- |
-| `net`, `gross`, `vatfree` | regulär | nach Steuersatz |
+| `net`, `gross`, `vatfree` | regulär | Kz 81 bzw. 86; 0 % ohne Kennzahl ([Wie gebucht wird](umzug.md#wie-gebucht-wird)) |
 | `thirdPartyCountryDelivery` | Ausfuhrlieferung | Kz 43 |
 | `thirdPartyCountryService` | Leistung ins Drittland | Kz 45 |
 | `intraCommunitySupply` | innergemeinschaftliche Lieferung | Kz 41 |

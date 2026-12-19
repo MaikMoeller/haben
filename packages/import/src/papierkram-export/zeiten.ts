@@ -68,6 +68,21 @@ export function mapPapierkramTime(row: PapierkramExportTimeRow): ImportedTimeRes
   };
 }
 
-export function mapPapierkramTimes(rows: readonly PapierkramExportTimeRow[]): ImportedTimeResult[] {
-  return rows.map(mapPapierkramTime);
+/**
+ * Wie `mapPapierkramTime`, aber Kennungen sind innerhalb der Datei eindeutig: Bei gleicher Kennung bekommt die
+ * zweite (und jede weitere) Zeile eine laufende Nummer angehängt (#3231). `numbered` zählt diese Zeilen für den Hinweis
+ * im Testlauf.
+ */
+export function mapPapierkramTimes(rows: readonly PapierkramExportTimeRow[]): { times: ImportedTimeResult[]; numbered: number } {
+  const seen = new Map<string, number>();
+  const times = rows.map((row) => {
+    const base = externalIdOf(row);
+    const count = (seen.get(base) ?? 0) + 1;
+    seen.set(base, count);
+    const mapped = mapPapierkramTime(row);
+    if (count === 1) return mapped;
+    const timeId = `${base}-${count}`;
+    return mapped.ok ? { ...mapped, time: { ...mapped.time, timeId } } : { ...mapped, timeId };
+  });
+  return { times, numbered: rows.length - seen.size };
 }

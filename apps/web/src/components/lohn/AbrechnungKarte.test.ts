@@ -36,6 +36,15 @@ const entwurf = {
 } as unknown as Abrechnung;
 
 describe("Entwurf einer Lohnabrechnung (#2108)", () => {
+  it("zeigt C-Entwürfe nur noch mit Beträgen und PDF", () => {
+    const p: Abrechnung = { ...entwurf, stufe: "C", gegenpruefen: true, hinweise: ["Entwurf, gegenprüfen"] };
+    const html = renderToStaticMarkup(createElement(AbrechnungKarte, { p, nummer: 1, name: "Erika Muster" }));
+    expect(html).toContain("nur lesbar");
+    expect(html).toContain("Entwurf ansehen (PDF)");
+    expect(html).toContain("Auszahlung");
+    expect(html).not.toMatch(/gegenprüfen|Festschreiben|Neu berechnen|Entwurf löschen|Stornieren/);
+  });
+
   it("hängt den Hinweis zum leeren Entgelt per aria-describedby an das Feld", () => {
     const html = renderToStaticMarkup(createElement(AbrechnungKarte, { p: entwurf, nummer: 1, name: "Erika Muster" }));
     const feld = /<label[^>]*for="([^"]+)"[^>]*>Entgelt dieses Monats<\/label>/.exec(html);

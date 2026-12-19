@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { formatEuro } from "@haben/core";
 import {
+  alsVorlageAnlegenMoeglich,
+  betragText,
   BELEG_SUCHE_HOECHSTENS,
+  belegZustand,
   belegeImZeitraum,
   belegZahlungAuskunft,
   beleglisteSchema,
   documentStatusText,
   filterBelege,
+  istVorlagegrundlage,
+  offeneBelegeImZeitraum,
   standardFilter,
   sortiere,
   sucheBelege,
@@ -64,6 +69,55 @@ describe("documentStatusText bei „kein Beleg“ (#2353)", () => {
   });
 });
 
+describe("Vorlagegrundlagen (#3298)", () => {
+  const belege = [
+    { id: "offen", status: "neu" as const, abgelegtAm: null, inVorlage: false },
+    { id: "vorlage", status: "neu" as const, abgelegtAm: null, inVorlage: true },
+    { id: "abgelegt", status: "neu" as const, abgelegtAm: "2026-12-16T10:00:00.000Z", inVorlage: false },
+    { id: "beides", status: "neu" as const, abgelegtAm: "2026-12-16T10:00:00.000Z", inVorlage: true },
+    { id: "gebucht", status: "gebucht" as const, abgelegtAm: null, inVorlage: false },
+    { id: "wartend", status: "wartend" as const, abgelegtAm: null, inVorlage: false },
+  ];
+
+  it("belegZustand: abgelegt geht vor in_vorlage, Gebucht und Wartend bleiben unberührt", () => {
+    expect(belegZustand(belege[0]!)).toBe("neu");
+    expect(belegZustand(belege[1]!)).toBe("in_vorlage");
+    expect(belegZustand(belege[2]!)).toBe("abgelegt");
+    expect(belegZustand(belege[3]!)).toBe("abgelegt");
+    expect(belegZustand(belege[4]!)).toBe("gebucht");
+    expect(belegZustand(belege[5]!)).toBe("wartend");
+    expect(istVorlagegrundlage("in_vorlage")).toBe(true);
+    expect(istVorlagegrundlage("abgelegt")).toBe(true);
+    expect(istVorlagegrundlage("neu")).toBe(false);
+  });
+
+  it("documentStatusText nennt die zwei Zustände, abgelegt zuerst", () => {
+    expect(documentStatusText({ status: "neu", extractionStatus: "fertig", inVorlage: true })).toBe("In Vorlage übernommen");
+    // Mietvertrag: laut KI kein Beleg, aber an einem Dauerbeleg -> der Zustandstext ist die Übernahme
+    expect(documentStatusText({ status: "neu", extractionStatus: "fertig", keinBeleg: true, inVorlage: true })).toBe("In Vorlage übernommen");
+    expect(documentStatusText({ status: "neu", extractionStatus: "fertig", abgelegtAm: "2026-12-16" })).toBe("Abgelegt");
+    expect(documentStatusText({ status: "neu", extractionStatus: "fertig", abgelegtAm: "2026-12-16", inVorlage: true })).toBe("Abgelegt");
+    expect(documentStatusText({ status: "neu", extractionStatus: "fertig" })).toBe("Zu prüfen");
+  });
+
+  it("filterBelege: Zu prüfen ohne Vorlagegrundlagen, Gebucht nur gebucht|wartend", () => {
+    expect(filterBelege(belege, "pruefen").map((d) => d.id)).toEqual(["offen"]);
+    expect(filterBelege(belege, "in-vorlage").map((d) => d.id)).toEqual(["vorlage"]);
+    expect(filterBelege(belege, "abgelegt").map((d) => d.id)).toEqual(["abgelegt", "beides"]);
+    expect(filterBelege(belege, "gebucht").map((d) => d.id)).toEqual(["gebucht", "wartend"]);
+  });
+
+  it("Kein Beleg zählt nicht, was abgelegt oder in Vorlage ist", () => {
+    const mitBeilage = [
+      { id: "agb", status: "neu" as const, keinBeleg: true },
+      { id: "agb-vorlage", status: "neu" as const, keinBeleg: true, inVorlage: true },
+      { id: "agb-abgelegt", status: "neu" as const, keinBeleg: true, abgelegtAm: "2026-12-16" },
+    ];
+    expect(filterBelege(mitBeilage, "kein-beleg").map((d) => d.id)).toEqual(["agb"]);
+    expect(filterBelege(mitBeilage, "pruefen").map((d) => d.id)).toEqual(["agb"]);
+  });
+});
+
 describe("belegeImZeitraum (#2330)", () => {
   const belege = [
     { id: "datum", documentDate: "2026-03-31", uploadedAt: "2026-05-02T10:00:00Z" },
@@ -81,6 +135,26 @@ describe("belegeImZeitraum (#2330)", () => {
   it("ohne Zeitraum alle, eine Grenze allein begrenzt nur auf einer Seite", () => {
     expect(ids()).toEqual(["datum", "ohne-datum", "april"]);
     expect(ids(undefined, "2026-03-31")).toEqual(["datum"]);
+  });
+});
+
+describe("offeneBelegeImZeitraum (#3400)", () => {
+  const belege = [
+    { id: "neu-im-monat", status: "neu" as const, documentDate: "2026-04-15", uploadedAt: "2026-04-15", abgelegtAm: null, inVorlage: false },
+    { id: "neu-ohne-datum", status: "neu" as const, documentDate: null, uploadedAt: "2026-05-02", abgelegtAm: null, inVorlage: false },
+    { id: "wartend-im-monat", status: "wartend" as const, documentDate: "2026-04-20", uploadedAt: "2026-04-20", abgelegtAm: null, inVorlage: false },
+    { id: "gebucht-im-monat", status: "gebucht" as const, documentDate: "2026-04-10", uploadedAt: "2026-04-10", abgelegtAm: null, inVorlage: false },
+    { id: "ausserhalb", status: "neu" as const, documentDate: "2026-05-01", uploadedAt: "2026-05-01", abgelegtAm: null, inVorlage: false },
+    { id: "abgelegt", status: "neu" as const, documentDate: "2026-04-10", uploadedAt: "2026-04-10", abgelegtAm: "2026-04-11", inVorlage: false },
+    { id: "in-vorlage", status: "neu" as const, documentDate: null, uploadedAt: "2026-04-10", abgelegtAm: null, inVorlage: true },
+  ];
+
+  it("zählt wie die BWA: ungebucht, Datum im Zeitraum oder ohne Datum, ohne Vorlagegrundlagen", () => {
+    expect(offeneBelegeImZeitraum(belege, { von: "2026-04-01", bis: "2026-04-30" }).map((b) => b.id)).toEqual([
+      "neu-im-monat",
+      "neu-ohne-datum",
+      "wartend-im-monat",
+    ]);
   });
 });
 
@@ -111,6 +185,31 @@ describe("sucheBelege", () => {
   it("nimmt die Belege dazu, die der Server über Positionsbeschreibung oder Notiz gefunden hat", () => {
     expect(sucheBelege(belege, "Objekt Nord", new Set(["c"]))).toEqual([belege[1]]);
     expect(sucheBelege(filterBelege(belege, "pruefen"), "Objekt Nord", new Set(["c"]))).toEqual([]);
+  });
+
+  it("findet Lieferant, Nummer und Dateiname auch ohne Punkt, Bindestrich, Leerzeichen oder Akzent (#3360)", () => {
+    const punkt = { id: "p", supplierName: "X.Y.Z. Energie GmbH", invoiceNumber: "X-1", filename: "x.pdf", gross: 8_000, status: "neu" as const };
+    const strasse = { id: "s", supplierName: "Straße & Söhne", invoiceNumber: null, filename: "s.jpg", gross: 4_000, status: "neu" as const };
+    const alle = [punkt, strasse, ...belege];
+    expect(sucheBelege(alle, "XYZ")).toEqual([punkt]);
+    expect(sucheBelege(alle, "X.Y.Z.")).toEqual([punkt]);
+    expect(sucheBelege(alle, "x y z")).toEqual([punkt]);
+    expect(sucheBelege(alle, "Strasse sohne")).toEqual([strasse]);
+    expect(sucheBelege(belege, "NL1")).toEqual([belege[0]]);
+  });
+
+  it("trifft mit reiner Satzzeichen-Eingabe nichts direkt und fällt nicht auf den Punkt zurück (#3447)", () => {
+    const punkt = { id: "p", supplierName: "X.Y.Z. Energie GmbH", invoiceNumber: "X-1", filename: "x.pdf", gross: 8_000, status: "neu" as const };
+    expect(sucheBelege([punkt], ".")).toEqual([]);
+    // Der Text-Rückfall des Servers bleibt: passt ein Texttreffer, zeigt ihn die Liste
+    expect(sucheBelege([punkt], ".", new Set(["p"]))).toEqual([punkt]);
+  });
+
+  it("nimmt Texttreffer nur, wenn Lieferant, Nummer, Dateiname oder Betrag nichts treffen (#3360)", () => {
+    // Dateiname „Rechnung-7.pdf“ trifft direkt: der Beleg aus nachText bleibt draußen (sonst „fluten“ häufige PDF-Wörter die Liste)
+    expect(sucheBelege(belege, "rechnung", new Set(["n"]))).toEqual([belege[1]]);
+    // Ohne direkten Treffer kommen die Texttreffer durch
+    expect(sucheBelege(belege, "objekt nord", new Set(["c"]))).toEqual([belege[1]]);
   });
 });
 
@@ -210,5 +309,64 @@ describe("standardFilter", () => {
 
   it("öffnet mit „Alle“, wenn keiner wartet", () => {
     expect(standardFilter(0)).toBe("alle");
+  });
+});
+
+describe("alsVorlageAnlegenMoeglich (#3298)", () => {
+  const offen = { status: "neu" as const, recurringDocumentId: null, abgelegtAm: null };
+  const abschlag = { angekuendigterAbschlag: true };
+  const keinBeleg = { angekuendigterAbschlag: false, keinBeleg: true };
+
+  it("bietet die Aktion am offenen Original mit Hinweis auf einen angekündigten Abschlag an", () => {
+    expect(alsVorlageAnlegenMoeglich(offen, abschlag)).toBe(true);
+  });
+
+  it("bietet sie auch am offenen Original mit „Laut KI kein Beleg“ an (Vertrag, Mietvertrag)", () => {
+    expect(alsVorlageAnlegenMoeglich(offen, keinBeleg)).toBe(true);
+  });
+
+  it("bietet sie ohne Hinweis nicht an", () => {
+    expect(alsVorlageAnlegenMoeglich(offen, { angekuendigterAbschlag: false })).toBe(false);
+  });
+
+  it("bietet sie nicht an, wenn eine Vorlage mit derselben Datei besteht", () => {
+    expect(alsVorlageAnlegenMoeglich(offen, abschlag, [{ id: "vorlage-1", name: "Abschlag" }])).toBe(false);
+    expect(alsVorlageAnlegenMoeglich(offen, keinBeleg, [{ id: "vorlage-1", name: "Miete" }])).toBe(false);
+  });
+
+  it("bietet sie bei abgelegten, gebuchten und Termin-Belegen nicht an", () => {
+    expect(alsVorlageAnlegenMoeglich({ ...offen, abgelegtAm: "2026-12-16T10:00:00Z" }, abschlag)).toBe(false);
+    expect(alsVorlageAnlegenMoeglich({ ...offen, status: "gebucht" }, abschlag)).toBe(false);
+    expect(alsVorlageAnlegenMoeglich({ ...offen, status: "wartend" }, abschlag)).toBe(false);
+    expect(alsVorlageAnlegenMoeglich({ ...offen, recurringDocumentId: "vorlage-1" }, abschlag)).toBe(false);
+  });
+});
+
+describe("betragText der Betragsspalte (#3398)", () => {
+  const vorlage = { status: "neu" as const, abgelegtAm: null, inVorlage: true };
+
+  it("zeigt „Abschlag“ nur an einer Vorlage mit angekündigtem Abschlag", () => {
+    expect(betragText({ ...vorlage, gross: 0, angekuendigterAbschlag: true })).toBe("Abschlag");
+  });
+
+  it("zeigt an einem Vertrag („Kein Beleg“) in Vorlage „Kein Beleg“ statt „Abschlag“", () => {
+    expect(betragText({ ...vorlage, gross: 0, angekuendigterAbschlag: false })).toBe("Kein Beleg");
+    // Ein alter Stand ohne das Feld gilt ebenfalls als kein angekündigter Abschlag
+    expect(betragText({ ...vorlage, gross: 145200 })).toBe("Kein Beleg");
+  });
+
+  it("lässt „Abgelegt“ bei „–“, auch wenn der Beleg einen Betrag trägt und in Vorlage wäre", () => {
+    expect(betragText({ status: "neu", abgelegtAm: "2026-12-16T10:00:00Z", gross: 145200, angekuendigterAbschlag: true })).toBe("–");
+    expect(betragText({ status: "neu", abgelegtAm: "2026-12-16T10:00:00Z", inVorlage: true, gross: 0 })).toBe("–");
+  });
+
+  it("zeigt am gewöhnlichen Beleg den Bruttobetrag, ohne Betrag „–“", () => {
+    expect(betragText({ status: "neu", gross: 11900 })).toBe(formatEuro(11900));
+    expect(betragText({ status: "gebucht", gross: 0 })).toBe("–");
+    expect(betragText({ status: "neu", gross: 0 })).toBe("–");
+  });
+
+  it("zeigt an einem gebuchten Beleg mit Abschlagshinweis weiter den Betrag", () => {
+    expect(betragText({ status: "gebucht", gross: 11900, angekuendigterAbschlag: true })).toBe(formatEuro(11900));
   });
 });

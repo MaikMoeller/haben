@@ -3,7 +3,7 @@ import { type ComponentProps, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { befreiungsOptionen, OutgoingTaxFields, treatmentGroups } from "./OutgoingTaxFields.tsx";
-import { KU_NACH_WECHSEL_HINT, treatmentHint } from "./treatment-hint.ts";
+import { KU_NACH_WECHSEL_HINT, REGEL_VOR_WECHSEL_HINT, treatmentHint } from "./treatment-hint.ts";
 
 const details: OutgoingTaxDetails = { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: false };
 
@@ -27,6 +27,14 @@ const selectable = (kleinunternehmer: boolean) => options(kleinunternehmer).flat
 const disabledReason = (kleinunternehmer: boolean) => options(kleinunternehmer).flatMap((option) => (option.disabledReason ? [option.value] : []));
 
 describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
+  it("bietet für Italien ein bestätigbares Sondergebiet ohne eigene PLZ an", () => {
+    const html = render({ treatment: "drittland", details: { ...details, foreignPlace: { country: "IT", noForeignVat: false } } });
+    expect(html).toContain("Umsatzsteuerliches Sondergebiet des Leistungsorts");
+    expect(html).toMatch(/<option[^>]*>[^<]*Luganer See/);
+    expect(html).toContain("Noch nicht bestätigt");
+    expect(html).not.toContain("Helgoland");
+  });
+
   it("erfasst den tatsächlichen Sondergebiets-Leistungsort gesondert von der Kundenanschrift", () => {
     const html = render({ treatment: "drittland", details: { ...details, foreignPlace: { country: "DE", postalCode: "27498", noForeignVat: true } } });
     expect(html).toContain("PLZ des tatsächlichen Leistungsorts (optional)");
@@ -55,7 +63,7 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
     ]);
     // Der Grund ist derselbe Satz wie der Fehler beim Speichern und sagt, was zu tun ist
     for (const option of options(true).filter((option) => option.disabledReason)) {
-      expect(option.disabledReason).toBe(outgoingTaxIssues(option.value as TaxTreatment, null, true)[0]);
+      expect(option.disabledReason).toBe(outgoingTaxIssues(option.value as TaxTreatment, null, true, "DE")[0]);
     }
     expect(options(true).find((option) => option.value === "bauleistung_13b")?.disabledReason).toMatch(/bitte § 19 wählen$/);
   });
@@ -129,7 +137,7 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
 
   it("zeigt eine unzulässige bisherige Behandlung schon geschlossen als Fehler direkt unter dem Feld, im selben Wortlaut wie den Grund in der Liste", () => {
     const html = render({ treatment: "ig_lieferung" });
-    const reason = outgoingTaxIssues("ig_lieferung", null, true)[0]!;
+    const reason = outgoingTaxIssues("ig_lieferung", null, true, "DE")[0]!;
     expect(html).toContain(`>${TAX_TREATMENTS.ig_lieferung.kurz}</span></button>`);
     expect(html).toMatch(/<button[^>]*role="combobox"[^>]*aria-invalid="true"/);
     expect(options(true).find((option) => option.value === "ig_lieferung")?.disabledReason).toBe(reason);
@@ -141,12 +149,21 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
   it("widerspricht sich beim alten Entwurf mit § 19 ohne Kleinunternehmerregelung nicht: Hinweis, Grund und Fehler", () => {
     const html = render({ treatment: "kleinunternehmer", kleinunternehmer: false });
     const reason = "Die Kleinunternehmerregelung ist in den Einstellungen nicht eingeschaltet; bitte eine andere Behandlung wählen";
-    expect(outgoingTaxIssues("kleinunternehmer", null, false)).toEqual([reason]);
+    expect(outgoingTaxIssues("kleinunternehmer", null, false, "DE")).toEqual([reason]);
     expect(options(false).find((option) => option.value === "kleinunternehmer")?.disabledReason).toBe(reason);
     expect(treatmentHint("kleinunternehmer", false)).not.toContain("eingetragen");
     expect(treatmentHint("kleinunternehmer", true)).toContain("in den Einstellungen eingetragen");
     expect(html.split(reason)).toHaveLength(2);
     expect(html).toMatch(/<button[^>]*role="combobox"[^>]*aria-invalid="true"/);
+  });
+
+  // § 12 Abs. 3 UStG (#3407): 0 % auf einer regulären Rechnung meldet Haben in Kz 87
+  it("nennt bei „Regulär“ die Sätze und 0 % nur für Photovoltaik mit Kz 87", () => {
+    expect(treatmentHint("regulaer", false)).toContain("§ 12 Abs. 3 UStG");
+    expect(treatmentHint("regulaer", false)).toContain("Kz 87");
+    // Die Voraussetzung nach § 12 Abs. 3 Nr. 1 Satz 1 und die Vereinfachung bis 30 kW nach Satz 2 (UStAE 12.18 Abs. 5)
+    expect(treatmentHint("regulaer", false)).toContain("30 kW (peak)");
+    expect(treatmentHint("regulaer", true)).not.toContain("Kz 87");
   });
 
   it("bietet ohne Kleinunternehmerstatus die regulären Behandlungen an, § 19 nur gesperrt mit Grund", () => {
@@ -217,7 +234,7 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
   it("verknüpft die Probleme vor dem Sondergebiet und dem Behandlungshinweis, ohne den Feldfehler zu wiederholen", () => {
     const ort = { country: "DE", noForeignVat: false };
     const werte = { ...details, foreignPlace: ort };
-    const [fehler, problem] = outgoingTaxIssues("reverse_charge", werte, true);
+    const [fehler, problem] = outgoingTaxIssues("reverse_charge", werte, true, "DE");
     expect(problem).toBeTruthy();
     const html = render({ treatment: "reverse_charge", details: werte, error: fehler!, describedBy: "gebiet" });
     const meldung = /<div id="([^"]+)" class="stack field-errors" aria-live="polite">(.*?)<\/div>/.exec(html);
@@ -289,7 +306,7 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
   it("zeigt an gesperrten Steuerangaben (Korrektur, Storno, festgeschrieben) keinen Fehler, auch wenn die Behandlung nicht mehr zur Einstellung passt", () => {
     // Etwa eine reguläre Rechnung aus der Zeit vor dem Wechsel zur Kleinunternehmerregelung: Storno und Korrektur
     // übernehmen die Behandlung des Originals (invoice-finalize.ts), das Feld lässt sich nicht ändern
-    const reason = outgoingTaxIssues("regulaer", null, true)[0]!;
+    const reason = outgoingTaxIssues("regulaer", null, true, "DE")[0]!;
     const html = render({ treatment: "regulaer", kleinunternehmer: true, disabled: true });
     expect(html).not.toContain(reason);
     expect(html).not.toContain('aria-invalid="true"');
@@ -313,7 +330,7 @@ describe("§ 19 nach dem Wechsel zur Regelbesteuerung (#2014)", () => {
   });
 
   it("sperrt § 19 für eine Leistung nach dem Wechsel und nennt als Grund das Jahr vor Beginn der Regelbesteuerung", () => {
-    const reason = outgoingTaxIssues("kleinunternehmer", null, false, false)[0]!;
+    const reason = outgoingTaxIssues("kleinunternehmer", null, false, "DE", false)[0]!;
     expect(reason).toContain("Jahr vor Beginn der Regelbesteuerung");
     expect(ku(false).disabledReason).toBe(reason);
     const html = render({ treatment: "kleinunternehmer", kleinunternehmer: false, kleinunternehmerAmLeistungstag: false });
@@ -325,6 +342,59 @@ describe("§ 19 nach dem Wechsel zur Regelbesteuerung (#2014)", () => {
     const werte = (amLeistungstag?: boolean) => treatmentGroups(false, amLeistungstag).map((g) => g.options.map((o) => o.value));
     expect(werte(true)[0]![0]).toBe("regulaer");
     expect(werte(true).flat().sort()).toEqual(werte().flat().sort());
+  });
+});
+
+// #2938: Nach dem Wechsel zum Kleinunternehmer bleibt eine Leistung aus einem Jahr davor regelbesteuert (Abschn. 19.7 Abs. 5 UStAE)
+describe("Regelbesteuerung nach dem Wechsel zum Kleinunternehmer (#2938)", () => {
+  const optionen = (amLeistungstag?: boolean) => treatmentGroups(true, amLeistungstag).flatMap((group) => group.options);
+  const option = (value: TaxTreatment, amLeistungstag?: boolean) => optionen(amLeistungstag).find((o) => o.value === value)!;
+
+  it("gibt für eine Leistung vor dem Wechsel alle Behandlungen mit Umsatzsteuer frei, mit Regulär vorn statt § 19", () => {
+    for (const value of ["regulaer", "bauleistung_13b", "steuerfrei_vorsteuer", "ig_lieferung", "ausfuhr"] as const) {
+      expect(option(value, false).disabledReason).toBeUndefined();
+    }
+    expect(treatmentGroups(true, false)[0]!.options[0]!.value).toBe("regulaer");
+  });
+
+  it("sperrt § 19 für eine Leistung vor dem Wechsel und nennt den Grund", () => {
+    const reason = outgoingTaxIssues("kleinunternehmer", null, true, "DE", false)[0]!;
+    expect(reason).toContain("vor deinem Wechsel zum Kleinunternehmer");
+    expect(option("kleinunternehmer", false).disabledReason).toBe(reason);
+    const html = render({ treatment: "kleinunternehmer", kleinunternehmer: true, kleinunternehmerAmLeistungstag: false });
+    expect(html.split(reason)).toHaveLength(2);
+    expect(html).toContain('aria-invalid="true"');
+  });
+
+  it("erklärt unter Regulär, warum die Rechnung Umsatzsteuer ausweist, ohne Fehler", () => {
+    const html = render({ treatment: "regulaer", kleinunternehmer: true, kleinunternehmerAmLeistungstag: false });
+    expect(html).toContain(REGEL_VOR_WECHSEL_HINT.slice(0, 60));
+    expect(html).toContain("Abschn. 19.7 Abs. 5 UStAE");
+    // Erst der Grund, dann die Sätze wie bei einer regelbesteuerten Firma (§ 12 Abs. 3 UStG, Kz 87)
+    expect(treatmentHint("regulaer", true, false)).toBe(`${REGEL_VOR_WECHSEL_HINT} ${treatmentHint("regulaer", false)}`);
+    expect(html).not.toContain('class="field-error"');
+    expect(html).not.toMatch(/aria-invalid="true"/);
+  });
+
+  it("lässt eine Leistung im Jahr des Wechsels und ohne Leistungstag bei § 19 wie bisher", () => {
+    for (const amLeistungstag of [true, undefined]) {
+      expect(option("regulaer", amLeistungstag).disabledReason).toContain("Als Kleinunternehmer");
+      expect(option("kleinunternehmer", amLeistungstag).disabledReason).toBeUndefined();
+      expect(treatmentGroups(true, amLeistungstag)[0]!.options[0]!.value).toBe("kleinunternehmer");
+    }
+    expect(treatmentHint("regulaer", true, true)).not.toBe(REGEL_VOR_WECHSEL_HINT);
+  });
+
+  it("verlangt für eine Leistung vor dem Wechsel Leistungsort und Befreiungsvorschrift nur wie bei einer regelbesteuerten Firma", () => {
+    const pflicht = (treatment: TaxTreatment, kleinunternehmer: boolean, kleinunternehmerAmLeistungstag?: boolean) => {
+      const html = render({ treatment, kleinunternehmer, kleinunternehmerAmLeistungstag });
+      return { ort: /placeholder="(?:AT|CH)"[^>]*required/.test(html), vorschrift: html.includes('aria-required="true"') };
+    };
+    expect(pflicht("reverse_charge", true)).toMatchObject({ ort: true });
+    expect(pflicht("reverse_charge", true, false)).toMatchObject({ ort: false });
+    expect(pflicht("steuerfrei", true)).toMatchObject({ vorschrift: true });
+    expect(pflicht("steuerfrei", true, false)).toMatchObject({ vorschrift: false });
+    expect(pflicht("steuerfrei", true, false)).toEqual(pflicht("steuerfrei", false));
   });
 });
 
@@ -347,8 +417,11 @@ describe("Sondergebiet-Hinweis am tatsächlichen Leistungsort als Live-Region (#
     expect(landBeschrieben(html)).not.toContain(platz(html)?.[1]);
   });
 
-  it("nennt ein Sondergebiet nur mit PLZ-Feld, sonst stünde der Hinweis ohne Verweis da (gespeichert CH 8238, Büsingen)", () => {
-    expect(drittland({ country: "CH", postalCode: "8238", noForeignVat: false })).not.toContain("Büsingen");
+  it("verweist auch für die Schweizer Postanschrift von Büsingen (CH 8238) auf den PLZ-Hinweis", () => {
+    const html = drittland({ country: "CH", postalCode: "8238", noForeignVat: false });
+    expect(html).toContain("PLZ des tatsächlichen Leistungsorts (optional)");
+    expect(platz(html)?.[2]).toMatch(/^Büsingen: umsatzsteuerlich Drittland.*Anhand der PLZ erkannt\.$/);
+    expect(landBeschrieben(html)).toContain(platz(html)?.[1]);
   });
 
   it("verweist mit PLZ-Feld und Sondergebiet auf den Hinweis (ES 38001)", () => {

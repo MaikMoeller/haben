@@ -2,6 +2,7 @@ import { type ExpenseCategory, gelernteBezahlung, mostFrequent, PRIVATENTNAHME, 
 import { and, eq, or, type SQL, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { documentNotCancelled } from "../../db/document-cancelled.ts";
+import type { ExtractedFields } from "./extraction.ts";
 
 /*
  * Vorschläge für einen Beleg aus den gebuchten Belegen desselben Lieferanten (#295), ohne KI-Modell: Kategorie und
@@ -78,4 +79,17 @@ export async function supplierPayment(lieferant: Lieferant): Promise<{ payment: 
     .groupBy(schema.documents.payment);
   const top = gelernteBezahlung(rows.map((r) => ({ value: r.payment, count: r.count, last: new Date(r.last).toISOString() })));
   return top ? { payment: top.value, count: top.count, total: top.total, last: top.last } : null;
+}
+
+/**
+ * Kategorie und Bezahlung aus den gebuchten Belegen desselben Lieferanten gehen vor (#295), sonst die der Auslesung;
+ * gebucht wird erst auf Bestätigung. Keine Ausgabe (eigene Ausgangsrechnung oder erhaltene Gutschrift, laut KI kein
+ * Beleg): kein Vorschlag. Der Privatanteil kommt aus den Vorgaben der Firmendaten, z. B. Telefon 20 %.
+ */
+export async function vorschlaege(fields: ExtractedFields, categoryKnown: boolean, keineAusgabe: boolean, privateShares: Record<string, number>) {
+  if (keineAusgabe) return { category: null, payment: null, privateShare: 0 };
+  const lieferant = { supplierName: fields.supplierName, supplierUstId: fields.supplierUstId, supplierContactId: null };
+  const category = (await supplierCategory(lieferant))?.category ?? (categoryKnown ? fields.category : null);
+  const payment = (await supplierPayment(lieferant))?.payment ?? null;
+  return { category, payment, privateShare: category ? (privateShares[category] ?? 0) : 0 };
 }

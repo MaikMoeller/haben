@@ -4,6 +4,7 @@ import { formatEuro } from "@haben/core";
 const KENNZAHLEN = [
   "kz81",
   "kz86",
+  "kz87",
   "kz21",
   "kz60",
   "kz45",

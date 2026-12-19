@@ -6,6 +6,7 @@ import { BankError } from "./bank-error.ts";
 import {
   type Kontenrahmen,
   advanceReportingPosting,
+  kost1Negiert,
   documentOpen,
   formatEuro,
   type InvoiceTotals,
@@ -29,14 +30,16 @@ import {
   invoiceTotalsById,
   invoicePostingMode,
   lockInvoice,
+  rechnungKost1,
   unbilledAdvanceRequest,
+  zeilenZurRechnung,
 } from "../rechnungen/index.ts";
 import { belegTotals, freigabeNachziehen } from "../umsatzsteuer/index.ts";
 import { belegSkontoPosting } from "./skonto-vorsteuer.ts";
 import { hatEntnahmezeile, skontoMoeglich } from "./skonto-moeglich.ts";
 import { vorsteuerAusgleich } from "./vorsteuer-ausgleich.ts";
 import { assertNotCancelled } from "./payment-booking.ts";
-import { invoiceTaxShares, negatedShares, settledOn } from "./settled-amounts.ts";
+import { invoiceTaxSharesWithKost1, invoiceTaxSharesWithRecorded, negatedShares, settledOn } from "./settled-amounts.ts";
 
 export const writeOffSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.enum(["skonto", "forderungsausfall"]), invoiceId: z.uuid(), date: z.iso.date(), amount: inCents(z.number().int()).optional() }),
@@ -64,17 +67,22 @@ async function kursdifferenzRechnung(tx: Tx, company: Awaited<ReturnType<typeof 
   if (invoice.currency === "EUR") throw new BankError("Eine Kursdifferenz gibt es nur bei Rechnungen in Fremdwährung.");
   const amount = invoiceOpen({ ...invoice, paid: await settledOn(tx, "invoice_id", invoice.id), cancelled: false });
   const totals = (await invoiceTotalsById([invoice.id], tx)).get(invoice.id)!;
-  const taxShares = await invoiceTaxShares(tx, invoice.id, totals, amount);
-  const lines = exchangeDifferencePosting(
-    {
-      kind: "invoice",
-      totals,
-      versteuerung: await invoicePaymentPostingMode(invoice, tx),
-      shares: taxShares,
-      treatment: invoice.taxTreatment,
-    },
-    amount,
-    company.kontenrahmen,
+  const { shares: taxShares, kost1 } = await invoiceTaxSharesWithKost1(tx, invoice.id, totals, amount);
+  const lines = await zeilenZurRechnung(
+    tx,
+    invoice,
+    exchangeDifferencePosting(
+      {
+        kind: "invoice",
+        totals,
+        versteuerung: await invoicePaymentPostingMode(invoice, tx),
+        shares: taxShares,
+        treatment: invoice.taxTreatment,
+        kost1,
+      },
+      amount,
+      company.kontenrahmen,
+    ),
   );
   return {
     amount,
@@ -183,21 +191,26 @@ async function rechnungAusbuchen(
   if (vorgegebeneAnteile && vorgegebeneAnteile.reduce((sum, s) => sum + s.base + s.tax, 0) !== amount) {
     throw new Error(`Vorgegebene Steueranteile ergeben nicht den ausgebuchten Betrag von Rechnung ${invoice.number}.`);
   }
-  const taxShares = vorgegebeneAnteile ?? (await invoiceTaxShares(tx, invoice.id, await restNachKorrekturen(tx, invoice.id, totals, korrekturen), amount));
-  const lines = invoiceWriteOffPosting(
-    input.kind,
-    totals,
+  const { shares: berechnet, recorded } = await invoiceTaxSharesWithRecorded(
+    tx,
+    invoice.id,
+    vorgegebeneAnteile ? totals : await restNachKorrekturen(tx, invoice.id, totals, korrekturen),
     amount,
-    company.kontenrahmen,
-    await invoicePostingMode(invoice, tx),
-    invoice.taxTreatment,
-    taxShares,
+  );
+  const taxShares = vorgegebeneAnteile ?? berechnet;
+  const kost1 = await rechnungKost1(tx, invoice.id, recorded, taxShares);
+  const lines = await zeilenZurRechnung(
+    tx,
+    invoice,
+    invoiceWriteOffPosting(input.kind, totals, amount, company.kontenrahmen, await invoicePostingMode(invoice, tx), invoice.taxTreatment, taxShares, kost1),
   );
   const meldetag = igMinderungVorLieferung(invoice, input.date);
   return {
     amount,
     lines,
-    meldung: meldetag ? { date: meldetag, lines: advanceReportingPosting(negatedShares(taxShares)!, company.kontenrahmen, "ig_lieferung") } : undefined,
+    meldung: meldetag
+      ? { date: meldetag, lines: advanceReportingPosting(negatedShares(taxShares)!, company.kontenrahmen, "ig_lieferung", kost1Negiert(kost1)) }
+      : undefined,
     description: `${WRITE_OFF_KINDS[input.kind]} · Rechnung ${invoice.number}`,
     target: { invoiceId: invoice.id, documentId: null, taxShares, taxSharesInvoiceId: invoice.id },
   };
@@ -330,7 +343,16 @@ export async function reverseWriteOffRow(tx: Tx, row: typeof schema.writeOffs.$i
       lines: reverseLinesIn(
         entry.kontenrahmen as Kontenrahmen,
         books.kontenrahmen,
-        lines.map((l) => ({ account: l.account, debit: l.debit, credit: l.credit, taxCode: l.taxCode as PostingLine["taxCode"], basis: l.basis })),
+        lines.map((l) => ({
+          account: l.account,
+          debit: l.debit,
+          credit: l.credit,
+          taxCode: l.taxCode as PostingLine["taxCode"],
+          basis: l.basis,
+          kost1: l.kost1,
+          kost2: l.kost2,
+          euerGruppierung: l.euerGruppierung,
+        })),
       ),
       reversesId: entry.id,
     });

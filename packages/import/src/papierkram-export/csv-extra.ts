@@ -225,8 +225,11 @@ export function readMahnungenCsv(bytes: Uint8Array): MahnungCsvRow[] {
   });
 }
 
-/** Liest Kontoumsätze.csv (auch ohne Umlaut im Dateinamen) */
-export function readKontoumsaetzeCsv(bytes: Uint8Array): PapierkramExportBankRow[] {
+/**
+ * Liest Kontoumsätze.csv (auch ohne Umlaut im Dateinamen). Ohne Buchungsdatum gilt die Valuta; fehlt auch die, wird
+ * die Zeile ausgelassen und gezählt (Papierkram exportiert so von Hand zugeordnete Zahlungen, #3231).
+ */
+export function readKontoumsaetzeCsv(bytes: Uint8Array): { rows: PapierkramExportBankRow[]; skippedWithoutDate: number } {
   const { header, rows } = rowsOf(bytes, "Kontoumsätze.csv");
   const status = requireColumn(header, ["Status"], "Kontoumsätze.csv");
   const amount = requireColumn(header, ["Zahlungswert"], "Kontoumsätze.csv");
@@ -237,27 +240,32 @@ export function readKontoumsaetzeCsv(bytes: Uint8Array): PapierkramExportBankRow
   const counterpartyName = indexOf(header, ["Absender-Name"]);
   const counterpartyIban = indexOf(header, ["Absender-IBAN"]);
   const accountId = requireColumn(header, ["Bankverbindung-ID", "Bankverbindung ID"], "Kontoumsätze.csv");
-  const date = requireColumn(header, ["Buchungsdatum"], "Kontoumsätze.csv");
+  const bookingDateColumn = requireColumn(header, ["Buchungsdatum"], "Kontoumsätze.csv");
   const valueDate = indexOf(header, ["Valuta"]);
   const balanceAt = indexOf(header, ["Saldo-Zeitpunkt"]);
   const importedAt = indexOf(header, ["Importierungsdatum"]);
-  return rows.map((row, i) => {
+  const parsed = rows.flatMap((row, i): PapierkramExportBankRow[] => {
     const where = `Kontoumsätze.csv Zeile ${i + 2}`;
-    return {
-      status: cell(row, status),
-      amount: amountOf(cell(row, amount), where),
-      currency: cell(row, currency) || "EUR",
-      cancelled: cancelled >= 0 && /^(ja|yes|true|1)$/i.test(cell(row, cancelled)),
-      instref: instref >= 0 ? cell(row, instref) : "",
-      purpose: purpose >= 0 ? cell(row, purpose) : "",
-      counterpartyName: counterpartyName >= 0 ? cell(row, counterpartyName) : "",
-      counterpartyIban: counterpartyIban >= 0 ? cell(row, counterpartyIban) : "",
-      accountId: cell(row, accountId),
-      date: dateOf(cell(row, date), where, true)!,
-      valueDate: valueDate >= 0 ? dateOf(cell(row, valueDate), where, false) : null,
-      balanceAt: balanceAt >= 0 ? cell(row, balanceAt) : "",
-      importedAt: importedAt >= 0 ? cell(row, importedAt) : "",
-      raw: recordOf(header, row),
-    };
+    const bookingDate = dateOf(cell(row, bookingDateColumn), where, false) ?? (valueDate >= 0 ? dateOf(cell(row, valueDate), where, false) : null);
+    if (!bookingDate) return [];
+    return [
+      {
+        status: cell(row, status),
+        amount: amountOf(cell(row, amount), where),
+        currency: cell(row, currency) || "EUR",
+        cancelled: cancelled >= 0 && /^(ja|yes|true|1)$/i.test(cell(row, cancelled)),
+        instref: instref >= 0 ? cell(row, instref) : "",
+        purpose: purpose >= 0 ? cell(row, purpose) : "",
+        counterpartyName: counterpartyName >= 0 ? cell(row, counterpartyName) : "",
+        counterpartyIban: counterpartyIban >= 0 ? cell(row, counterpartyIban) : "",
+        accountId: cell(row, accountId),
+        date: bookingDate,
+        valueDate: valueDate >= 0 ? dateOf(cell(row, valueDate), where, false) : null,
+        balanceAt: balanceAt >= 0 ? cell(row, balanceAt) : "",
+        importedAt: importedAt >= 0 ? cell(row, importedAt) : "",
+        raw: recordOf(header, row),
+      },
+    ];
   });
+  return { rows: parsed, skippedWithoutDate: rows.length - parsed.length };
 }

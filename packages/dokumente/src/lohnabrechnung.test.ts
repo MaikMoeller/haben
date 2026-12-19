@@ -47,14 +47,10 @@ function dokument(stammdaten: LohnStammdaten, mehr: Partial<LohnabrechnungDocume
     svTage: r.svTage,
     beschaeftigung: "Gesellschafter-Geschäftsführer ohne SV-Pflicht",
     steuer: { steuerklasse: 1, faktor: 1000, kinderfreibetraege: stammdaten.kinderfreibetraege, konfession: stammdaten.konfession ? "evangelisch" : null },
-    sv:
-      stammdaten.art === "ggf"
-        ? null
-        : { personengruppe: "109", beitragsgruppen: "6500", einzugsstelle: "Minijob-Zentrale", pflegeKennziffer: "–", uebergangsbereich: false },
+    sv: stammdaten.art === "ggf" ? null : { personengruppe: "109", beitragsgruppen: "6500", einzugsstelle: "Minijob-Zentrale", pflegeKennziffer: "–" },
     bestandteile: r.bestandteile,
     betraege: { ...r, zuschuss: 0 },
     entwurf: false,
-    gegenpruefen: false,
     ...mehr,
   };
 }
@@ -110,9 +106,8 @@ describe("Entgeltabrechnung als PDF (§ 108 GewO, EntgBV)", () => {
     expect(data.arbeitgeber).toContainEqual({ label: "Pauschsteuer (§ 40a Abs. 2 EStG)", value: "12,06 €" });
   });
 
-  it("kennzeichnet Entwürfe, in Stufe C zum Gegenprüfen", () => {
+  it("kennzeichnet Entwürfe", () => {
     expect(lohnabrechnungPdfData(dokument(GGF, { entwurf: true })).entwurf).toBe("Entwurf – nicht festgeschrieben");
-    expect(lohnabrechnungPdfData(dokument(GGF, { entwurf: true, gegenpruefen: true })).entwurf).toMatch(/gegenprüfen/);
   });
 
   it("erzeugt ein PDF/A-3b, auch als Entwurf", () => {

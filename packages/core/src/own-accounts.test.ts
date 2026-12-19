@@ -34,7 +34,7 @@ describe.each(KR)("Elternkategorien (%s)", (kr) => {
 
   it("lassen Anlagen, Hardware, Einfuhrumsatzsteuer, Wareneinkauf, Fremdleistung, Kontoführung und Kfz-Steuer aus", () => {
     const parents = ownAccountParents(kr) as ExpenseCategory[];
-    for (const k of ["anlage", "hardware", "einfuhrumsatzsteuer", "wareneinkauf", "fremdleistung", "geldverkehr", "kfzSteuer"] as const) {
+    for (const k of ["anlage", "hardware", "einfuhrumsatzsteuer", "wareneinkauf", "bezugsnebenkosten", "fremdleistung", "geldverkehr", "kfzSteuer"] as const) {
       expect(parents, k).not.toContain(k);
     }
   });
@@ -55,6 +55,16 @@ describe.each(KR)("Prüfung beim Anlegen (%s)", (kr) => {
     expect(ownAccountProblem({ ...ok, account: neben[1]!, name: "Paketdienst", parentCategory: "ausgangsfrachten" })).toBeNull();
     const eigene = EXPENSE_CATEGORIES.ausgangsfrachten[kr];
     expect(ownAccountProblem({ ...ok, account: eigene, name: "Paketdienst", parentCategory: "ausgangsfrachten" })).toMatch(/belegt/);
+  });
+
+  it("nimmt Entsorgung als Elternkategorie, nicht aber deren eigene Nummer (#3301)", () => {
+    expect(ownAccountParents(kr)).toContain("entsorgung");
+    // Im DATEV-Kontenrahmen 2026 freie Nummern: Zwischen 4965 und 4969 liegen im SKR03 Unterkonten der Hinzurechnung
+    // (§ 8 Nr. 1 d GewStG), SKR04 6858 ist „Veräußerungskosten § 3 Nr. 40 EStG …“
+    const neben = { SKR03: "4989", SKR04: "6851" }[kr];
+    expect(ownAccountProblem({ ...ok, account: neben, name: "Containerdienst", parentCategory: "entsorgung" })).toBeNull();
+    const eigene = EXPENSE_CATEGORIES.entsorgung[kr];
+    expect(ownAccountProblem({ ...ok, account: eigene, name: "Containerdienst", parentCategory: "betriebsbedarf" })).toMatch(/belegt/);
   });
 
   it("verlangt genau vier Ziffern", () => {

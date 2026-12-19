@@ -2,9 +2,9 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { APP_RUNNING_LOCK } from "./db/app-lock.ts";
 import { prepareLocalOwner } from "./db/local-owner.ts";
 import { ssoTakeover } from "./db/sso-uebernahme.ts";
+import { appLockPid } from "./test-app-lock.ts";
 import { setupTestDb, testDatabaseUrl } from "./test-db.ts";
 
 describe.skipIf(!testDatabaseUrl)("Sperre der laufenden App nach Verbindungsabbruch (Postgres)", () => {
@@ -29,14 +29,7 @@ describe.skipIf(!testDatabaseUrl)("Sperre der laufenden App nach Verbindungsabbr
     await (await import("./db/index.ts")).closeDatabase();
   });
 
-  async function lockPid(): Promise<number | null> {
-    const [lock] = await database<{ pid: number }[]>`
-      select pid from pg_locks where locktype = 'advisory' and granted and mode = 'ShareLock'
-      and database = (select oid from pg_database where datname = current_database())
-      and classid = ${Math.floor(APP_RUNNING_LOCK / 2 ** 32)}::oid
-      and objid = ${APP_RUNNING_LOCK % 2 ** 32}::oid and objsubid = 1`;
-    return lock?.pid ?? null;
-  }
+  const lockPid = () => appLockPid(database);
 
   function cli(script: string, args: string[]) {
     const child = spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], {
@@ -68,7 +61,8 @@ describe.skipIf(!testDatabaseUrl)("Sperre der laufenden App nach Verbindungsabbr
   it("nimmt die Sperre innerhalb von zehn Sekunden auf neuer PID und sperrt beide echten CLIs wieder", async () => {
     // Dieselben gültigen Argumente müssen ohne laufende App durchgehen; sonst wäre ein Parameterfehler ein falsches Grün.
     await guards(false);
-    const release = await hold();
+    const lock = hold();
+    await lock.held;
     try {
       await guards(true);
       const previous = await lockPid();
@@ -85,7 +79,7 @@ describe.skipIf(!testDatabaseUrl)("Sperre der laufenden App nach Verbindungsabbr
         .toBe(true);
       await guards(true);
     } finally {
-      await release();
+      await lock.release();
     }
     expect(await lockPid()).toBeNull();
     await guards(false);
@@ -93,7 +87,8 @@ describe.skipIf(!testDatabaseUrl)("Sperre der laufenden App nach Verbindungsabbr
 
   it("versucht nach längerem Ausfall weiter, meldet ihn und nimmt die Sperre nach Erholung neu", async () => {
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const release = await hold();
+    const lock = hold();
+    await lock.held;
     try {
       const previous = await lockPid();
       expect(previous).not.toBeNull();
@@ -107,7 +102,7 @@ describe.skipIf(!testDatabaseUrl)("Sperre der laufenden App nach Verbindungsabbr
       await guards(true);
     } finally {
       await admin.unsafe(`alter database "${databaseName.replaceAll('"', '""')}" allow_connections true`);
-      await release();
+      await lock.release();
       warning.mockRestore();
     }
     expect(await lockPid()).toBeNull();
@@ -115,7 +110,8 @@ describe.skipIf(!testDatabaseUrl)("Sperre der laufenden App nach Verbindungsabbr
 
   it("beendet die Wiederverbindung auch während eines Ausfalls und lässt beide CLIs danach wieder zu", async () => {
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const release = await hold();
+    const lock = hold();
+    await lock.held;
     try {
       const pid = await lockPid();
       expect(pid).not.toBeNull();
@@ -125,7 +121,7 @@ describe.skipIf(!testDatabaseUrl)("Sperre der laufenden App nach Verbindungsabbr
     } finally {
       // Der Close-Hook muss bei weiterhin gesperrter Datenbank enden können.
       try {
-        await release();
+        await lock.release();
       } finally {
         await admin.unsafe(`alter database "${databaseName.replaceAll('"', '""')}" allow_connections true`);
         warning.mockRestore();

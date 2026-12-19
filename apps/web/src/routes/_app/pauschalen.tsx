@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { isEinzelunternehmen } from "@haben/core";
 import { currentYear, formatEuro, type PauschaleArt } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -20,7 +21,7 @@ export const Route = createFileRoute("/_app/pauschalen")({
   validateSearch: z.object({ jahr: z.optional(z.int().check(z.minimum(ERSTES_JAHR), z.maximum(LETZTES_JAHR))) }),
   loaderDeps: ({ search }) => ({ year: search.jahr ?? currentYear() }),
   loader: ({ deps }) => getPauschalen({ data: deps.year }),
-  head: () => ({ meta: [{ title: "Pauschalen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Pauschalen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: PauschalenPage,
 });
 

@@ -134,27 +134,24 @@ async function preview(editor: Editor, note: string) {
   if (editor.kind !== "Serie") await expect(sheet.getByRole("img").first()).toBeVisible();
 }
 
+// Nr. 21 mit Speichern, Neuladen und Vorschau je Editor prüft der Handy-Test unten
 for (const editor of editors) {
-  for (const [provision, note] of [
-    ["14a", "§ 4 Nr. 14 Buchst. a UStG"],
-    ["21", "§ 4 Nr. 21 UStG"],
-  ] as const) {
-    test(`${editor.kind}: KU-Befreiung ${provision} speichern, erneut öffnen und Vorschau`, async () => {
-      await newDraft(editor);
-      await pickOption(page.getByLabel("Umsatzsteuer", { exact: true }), TAX_TREATMENTS.steuerfrei.label);
-      await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveAccessibleDescription(
-        /§ 4 UStG.*Die Kleinunternehmerregelung lässt eine eigene Befreiung/,
-      );
-      await taxActionRejected(editor);
-      await pickOption(page.getByLabel("Befreiungsvorschrift", { exact: true }), BEFREIUNG[provision]);
-      await expect(page.getByLabel("Hinweis zur Steuerbefreiung", { exact: true })).toHaveValue(`Steuerfreie Leistung nach ${note}.`);
-      await saveAndReopen(editor);
-      await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveText(TAX_TREATMENTS.steuerfrei.kurz);
-      await expect(page.getByLabel("Befreiungsvorschrift", { exact: true })).toContainText(BEFREIUNG[provision]);
-      await expect(page.getByLabel("Hinweis zur Steuerbefreiung", { exact: true })).toHaveAttribute("readonly", "");
-      await preview(editor, note);
-    });
-  }
+  test(`${editor.kind}: KU-Befreiung 14a speichern, erneut öffnen und Vorschau`, async () => {
+    const note = "§ 4 Nr. 14 Buchst. a UStG";
+    await newDraft(editor);
+    await pickOption(page.getByLabel("Umsatzsteuer", { exact: true }), TAX_TREATMENTS.steuerfrei.label);
+    await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveAccessibleDescription(
+      /§ 4 UStG.*Die Kleinunternehmerregelung lässt eine eigene Befreiung/,
+    );
+    await taxActionRejected(editor);
+    await pickOption(page.getByLabel("Befreiungsvorschrift", { exact: true }), BEFREIUNG["14a"]);
+    await expect(page.getByLabel("Hinweis zur Steuerbefreiung", { exact: true })).toHaveValue(`Steuerfreie Leistung nach ${note}.`);
+    await saveAndReopen(editor);
+    await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveText(TAX_TREATMENTS.steuerfrei.kurz);
+    await expect(page.getByLabel("Befreiungsvorschrift", { exact: true })).toContainText(BEFREIUNG["14a"]);
+    await expect(page.getByLabel("Hinweis zur Steuerbefreiung", { exact: true })).toHaveAttribute("readonly", "");
+    await preview(editor, note);
+  });
 }
 
 /** Text als RegExp, die ihn wörtlich irgendwo in der Beschreibung findet */
@@ -191,7 +188,7 @@ test("Auswahl Umsatzsteuer: Gruppen, ein Satz je Behandlung, Ausgeschlossenes ge
   const field = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
   const kuLabel = TAX_TREATMENTS.kleinunternehmer.label;
   const active = async () => page.locator(`[id="${await field.getAttribute("aria-activedescendant")}"]`);
-  const reason = outgoingTaxIssues("ig_lieferung", null, true)[0]!;
+  const reason = outgoingTaxIssues("ig_lieferung", null, true, "DE")[0]!;
   await expect(field).toHaveAttribute("aria-haspopup", "listbox");
   // Schon geschlossen ist das Feld ungültig, der Fehler steht direkt darunter, im Wortlaut des Grunds in der Liste
   await expect(field).toHaveAttribute("aria-invalid", "true");
@@ -206,7 +203,7 @@ test("Auswahl Umsatzsteuer: Gruppen, ein Satz je Behandlung, Ausgeschlossenes ge
   for (const excluded of ["regulaer", "bauleistung_13b", "ausfuhr"] as const) {
     const option = optionList.getByRole("option", { name: TAX_TREATMENTS[excluded].label, exact: true });
     await expect(option).toHaveAttribute("aria-disabled", "true");
-    await expect(option).toHaveAccessibleDescription(literal(`Hinweis: ${outgoingTaxIssues(excluded, null, true)[0]}`));
+    await expect(option).toHaveAccessibleDescription(literal(`Hinweis: ${outgoingTaxIssues(excluded, null, true, "DE")[0]}`));
   }
   const oldOption = optionList.getByRole("option", { name: igLabel, exact: true });
   await expect(oldOption).toHaveAttribute("aria-selected", "true");

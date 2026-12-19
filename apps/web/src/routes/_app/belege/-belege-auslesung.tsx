@@ -12,10 +12,17 @@ import type { QueueOverview } from "./-auslesung-aktiv.ts";
  * ausgelesen wird in der Reihenfolge, in der die Liste die Belege beim Klick zeigt.
  */
 
-type Row = { id: string; status: "neu" | "gebucht" | "wartend"; extractionStatus: string; mimeType: string };
+type Row = {
+  id: string;
+  status: "neu" | "gebucht" | "wartend";
+  extractionStatus: string;
+  mimeType: string;
+  abgelegtAm?: string | Date | null;
+  inVorlage?: boolean | null;
+};
 
 /** Dateien, die die KI liest; E-Rechnungs-XML liest Haben selbst, HEIC nimmt kein Dienst an */
-const lesbar = (row: Row) => row.status === "neu" && row.mimeType !== "application/xml" && row.mimeType !== "image/heic";
+const lesbar = (row: Row) => row.status === "neu" && !row.abgelegtAm && !row.inVorlage && row.mimeType !== "application/xml" && row.mimeType !== "image/heic";
 
 /** Markierung der Belege, die sich neu auslesen lassen; was nicht mehr in der Liste steht, fällt heraus */
 export function useAuslesung(rows: readonly Row[]) {

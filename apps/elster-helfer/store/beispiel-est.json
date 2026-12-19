@@ -1,0 +1,13 @@
+{
+  "format": "haben-mein-elster",
+  "version": 1,
+  "formular": "est",
+  "jahr": 2025,
+  "zeitraum": null,
+  "personen": { "A": "Max Muster", "B": null },
+  "erstellt": "2026-03-02T09:45:00.000Z",
+  "felder": [
+    { "kennung": "E0803101", "wert": "IT-Beratung", "pfad": ["E10", "S", "Gewinn", "Freiber_T"], "zeile": null, "person": "A" },
+    { "kennung": "E0803202", "wert": "62480", "pfad": ["E10", "S", "Gewinn", "Freiber_T"], "zeile": null, "person": "A" }
+  ]
+}

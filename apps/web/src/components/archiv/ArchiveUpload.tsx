@@ -80,6 +80,7 @@ export function ArchiveUpload({ kinds }: { kinds: Kind[] }) {
               required={kind !== "datev"}
               pattern="[0-9]{4}"
               value={year}
+              // Kein Buchungsjahr: Eingabemaske, die höchstens vier Ziffern behält
               onChange={(event) => setYear(event.target.value.replace(/\D/g, "").slice(0, 4))}
             />
           )}

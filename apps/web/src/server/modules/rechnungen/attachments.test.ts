@@ -298,4 +298,95 @@ describe.skipIf(!testDatabaseUrl)("Zusätzliche Anhänge an Rechnungen (Postgres
     const correction = await invoices.createCorrection(actor, id, "2026-09-15");
     expect(await attachments.listInvoiceAttachments(correction.id)).toEqual([]);
   });
+
+  it("nachgereichte Anhänge an festgeschriebener Rechnung: speichert append-only, lässt Siegel unverändert, protokolliert und exportiert mit Datum", async () => {
+    const { id } = await draft();
+    await attachments.addInvoiceAttachment(actor, id, { bytes: pdf("Entwurf-Anhang"), filename: "entwurf-anhang.pdf" });
+    const final = await invoices.finalizeInvoice(actor, id, kleinunternehmerStand);
+
+    const [sealBefore] = await sql`select s.digest, d.body::text as body from seals s join seal_documents d on d.seal_id = s.id
+      where s.table_name = 'invoices' and s.row_id = ${id}`;
+
+    // Nachreichen an Entwurf wird abgelehnt (App und DB-Trigger)
+    const open = await draft();
+    await expect(attachments.addPostInvoiceAttachment(actor, open.id, { bytes: pdf("zu-frueh"), filename: "zu-frueh.pdf" })).rejects.toThrow(
+      /festgeschrieben/i,
+    );
+    await expect(
+      sql`insert into invoice_post_attachments (invoice_id, filename, mime_type, sha256, size) values (${open.id}, 'x.pdf', 'application/pdf', ${"b".repeat(64)}, 1)`,
+    ).rejects.toThrow(/Entwurf/);
+
+    // Nachreichen an festgeschriebener Rechnung klappt
+    const added = await attachments.addPostInvoiceAttachment(actor, id, { bytes: pdf("Nachgereicht"), filename: "abnahme-nachgereicht.pdf" });
+    expect(added.duplicate).toBe(false);
+
+    // Duplikat aus Entwurf oder erneut nachgereicht wird erkannt
+    const dupDraft = await attachments.addPostInvoiceAttachment(actor, id, { bytes: pdf("Entwurf-Anhang"), filename: "entwurf-anhang.pdf" });
+    expect(dupDraft.duplicate).toBe(true);
+    const dupPost = await attachments.addPostInvoiceAttachment(actor, id, { bytes: pdf("Nachgereicht"), filename: "anders.pdf" });
+    expect(dupPost.duplicate).toBe(true);
+    expect(dupPost.id).toBe(added.id);
+
+    // Liste, Laden und Mail-Auswahl enthalten beide
+    const list = await attachments.listInvoiceAttachments(id);
+    expect(list.map((a) => a.filename)).toEqual(["entwurf-anhang.pdf", "abnahme-nachgereicht.pdf"]);
+    expect((await attachments.loadInvoiceAttachment(added.id))?.filename).toBe("abnahme-nachgereicht.pdf");
+    const mailAttachments = await attachments.attachmentsForMail(id, [added.id]);
+    expect(mailAttachments.map((a) => a.filename)).toEqual(["abnahme-nachgereicht.pdf"]);
+
+    // Append-only in der Datenbank und über removeInvoiceAttachment
+    await expect(attachments.removeInvoiceAttachment(actor, id, added.id)).rejects.toThrow(/festgeschrieben/);
+    await expect(sql`delete from invoice_post_attachments where id = ${added.id}`).rejects.toThrow();
+    await expect(sql`update invoice_post_attachments set filename = 'anders.pdf' where id = ${added.id}`).rejects.toThrow();
+
+    // Siegel der Rechnung bleibt identisch, Integritätsprüfung sauber
+    const [sealAfter] = await sql`select s.digest, d.body::text as body from seals s join seal_documents d on d.seal_id = s.id
+      where s.table_name = 'invoices' and s.row_id = ${id}`;
+    expect(sealAfter).toEqual(sealBefore);
+    expect(await sql`select * from haben_integrity_problems()`).toEqual([]);
+
+    // Eintrag im Änderungsprotokoll (audit_log) mit Datum und Akteur
+    const [audit] = await sql`select actor, at, action, new_value->>'filename' as filename from audit_log
+      where table_name = 'invoice_post_attachments' and row_id = ${added.id}`;
+    expect(audit).toMatchObject({ actor, action: "INSERT", filename: "abnahme-nachgereicht.pdf" });
+    expect(String(audit!.at)).toMatch(/^\d{4}-\d{2}-\d{2}/);
+
+    // Jahresarchiv enthält den nachgereichten Anhang mit Datum in anhaenge.csv
+    const { unzipSync } = await import("fflate");
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of exporter.exportYear(2026)) chunks.push(chunk);
+    const zip = unzipSync(Buffer.concat(chunks));
+    const path = `rechnungen/anhaenge/${final.number}_abnahme-nachgereicht.pdf`;
+    expect(new TextDecoder().decode(zip[path]!)).toContain("Nachgereicht");
+    const csv = new TextDecoder().decode(zip["rechnungen/anhaenge/anhaenge.csv"]!);
+    expect(csv).toContain("Angehängt am");
+    expect(csv).toContain(`${final.number};abnahme-nachgereicht.pdf;${final.number}_abnahme-nachgereicht.pdf;`);
+    expect(csv).toContain(added.id);
+
+    // Rechnungskorrektur übernimmt auch nachgereichte Anhänge
+    const correction = await invoices.createCorrection(actor, id, "2026-09-15");
+    expect((await attachments.listInvoiceAttachments(correction.id)).map((a) => a.filename)).toEqual(["entwurf-anhang.pdf", "abnahme-nachgereicht.pdf"]);
+  });
+
+  it("uploadInvoiceAttachment lehnt veralteten Entwurfsstand (basis) ab, wenn die Rechnung inzwischen festgeschrieben wurde", async () => {
+    const { id } = await draft();
+    const first = await attachments.addInvoiceAttachment(actor, id, { bytes: pdf("Vorher"), filename: "vorher.pdf" }, "0:0");
+    await invoices.finalizeInvoice(actor, id, kleinunternehmerStand);
+    await expect(
+      attachments.uploadInvoiceAttachment(actor, id, { bytes: pdf("Verspätet"), filename: "verspaetet.pdf" }, first.version ?? "1:1"),
+    ).rejects.toThrow(/festgeschrieben/);
+  });
+
+  it("zählt Entwurfs- und nachgereichte Anhänge gemeinsam gegen das Limit von 10", async () => {
+    const { id } = await draft();
+    for (let i = 0; i < 8; i++) {
+      await attachments.addInvoiceAttachment(actor, id, { bytes: pdf(`D-${i}`), filename: `d-${i}.pdf` });
+    }
+    await invoices.finalizeInvoice(actor, id, kleinunternehmerStand);
+    await attachments.addPostInvoiceAttachment(actor, id, { bytes: pdf("P-8"), filename: "p-8.pdf" });
+    await attachments.addPostInvoiceAttachment(actor, id, { bytes: pdf("P-9"), filename: "p-9.pdf" });
+    await expect(attachments.addPostInvoiceAttachment(actor, id, { bytes: pdf("P-10"), filename: "p-10.pdf" })).rejects.toThrow(
+      "Höchstens 10 Anhänge je Rechnung.",
+    );
+  });
 });

@@ -1,4 +1,4 @@
-import { currentYear, MONTHS, formatEuro } from "@haben/core";
+import { currentYear, MONTHS, formatDecimal, formatEuro } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Accordion } from "../Accordion.tsx";
@@ -7,7 +7,7 @@ import { Icon } from "../Icon.tsx";
 import { ScrollBox } from "../ScrollTable.tsx";
 import { Status } from "../Status.tsx";
 
-import { BB_CONFIG, type MigrationData } from "./migration-quellen.ts";
+import { BB_CONFIG, type MigrationData, SOURCES } from "./migration-quellen.ts";
 
 /* Abgleich der übernommenen Jahre mit den Summen der Quelle (Migration.tsx) */
 
@@ -77,6 +77,48 @@ function NeutralSums({ year, rows }: { year: number; rows: MigrationData["years"
   );
 }
 
+function PapierkramBankSums({ year, rows }: { year: number; rows: MigrationData["years"][number]["papierkramBank"] }) {
+  const label = `Bankumsätze aus Papierkram im Archiv ${year}`;
+  const note = `papierkram-bank-${year}`;
+  return (
+    <div>
+      <p id={note} className="small muted" style={{ margin: 0 }}>
+        Bankumsätze aus Papierkram im Archiv. Für den Kontostand gilt der Originalauszug der Bank.
+      </p>
+      <ScrollBox label={label}>
+        <table className="data-table" aria-label={label} aria-describedby={note}>
+          <thead>
+            <tr>
+              <th>Quellkonto</th>
+              <th className="num">Anzahl</th>
+              <th className="num">Zufluss</th>
+              <th className="num">Abfluss</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={`${row.accountId}/${row.currency}`}>
+                <th scope="row" style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>
+                  {row.accountName ?? row.accountId}
+                  <div className="small muted">
+                    {row.currency}
+                    {row.accountName && rows.some((other) => other.accountName === row.accountName && other.accountId !== row.accountId) && (
+                      <> · {row.accountId}</>
+                    )}
+                  </div>
+                </th>
+                <td className="num">{row.count}</td>
+                <td className="num">{formatDecimal(row.incoming)}</td>
+                <td className="num">{formatDecimal(row.outgoing)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollBox>
+    </div>
+  );
+}
+
 export function YearCheck({ year, versteuerung, product }: { year: MigrationData["years"][number]; versteuerung: "ist" | "soll"; product: string }) {
   return (
     <section className="card stack" aria-labelledby={`year-${year.year}`}>
@@ -139,6 +181,7 @@ export function YearCheck({ year, versteuerung, product }: { year: MigrationData
           </Link>
         )}
       </div>
+      {product === SOURCES.papierkram.product && year.papierkramBank.length > 0 && <PapierkramBankSums year={year.year} rows={year.papierkramBank} />}
       {year.neutral.length > 0 && <NeutralSums year={year.year} rows={year.neutral} />}
       {year.versteuerungHinweis && (
         <p className="banner" role="status">

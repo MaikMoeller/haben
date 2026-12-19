@@ -1,4 +1,4 @@
-import { section4Note, TAX_TREATMENTS, type OutgoingTaxDetails, type TaxTreatment } from "@haben/core";
+import { section4Note, TAX_TREATMENTS, VAT_TERRITORIES, vatTerritoriesFor, type OutgoingTaxDetails, type TaxTreatment, type VatTerritory } from "@haben/core";
 import { LAENDERCODES } from "@haben/dokumente";
 import { z } from "zod";
 
@@ -20,7 +20,12 @@ export const outgoingTaxDetailsSchema = z
       .object({
         country: z.string().refine((value) => LAENDERCODES.has(value), "Leistungsort: gültigen Ländercode wählen"),
         postalCode: z.string().trim().max(20).optional(),
+        vatTerritory: z.enum(Object.keys(VAT_TERRITORIES) as VatTerritory[]).optional(),
         noForeignVat: z.boolean(),
+      })
+      .refine(({ country, vatTerritory }) => !vatTerritory || vatTerritoriesFor(country).includes(vatTerritory), {
+        path: ["vatTerritory"],
+        message: "Das Umsatzsteuer-Sondergebiet passt nicht zum Land des Leistungsorts.",
       })
       .nullable(),
     assetDisposal: z.boolean(),

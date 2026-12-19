@@ -1,5 +1,6 @@
 import type { ClientResponse, FinTSClient, Message, Segment } from "lib-fints";
 import { camtOhneSaldoUndUmsaetze } from "./camt-leer.ts";
+import { camtTageOhneZone } from "./camt-tage.ts";
 
 /*
  * lib-fints wählt CAMT oder MT940 selbst (getAccountStatements, preferCamt) und sagt nicht, in welchem Format die Bank
@@ -32,9 +33,15 @@ interface Auftrag {
 
 const istObjekt = (wert: unknown): wert is object => typeof wert === "object" && wert !== null;
 
-/** Die CAMT-Nachrichten (XML) in den HICAZ-Segmenten der Antwort, wie lib-fints sie liest: eine je Buchungstag */
-const camtNachrichten = (message: Message): string[] =>
-  message.findAllSegments<Segment & { bookedTransactions?: string[] }>("HICAZ").flatMap((segment) => segment.bookedTransactions ?? []);
+/** Die HICAZ-Segmente der Antwort mit ihren CAMT-Nachrichten (XML), wie lib-fints sie liest: eine je Buchungstag */
+const camtSegmente = (message: Message) => message.findAllSegments<Segment & { bookedTransactions?: string[] }>("HICAZ");
+
+const camtNachrichten = (message: Message): string[] => camtSegmente(message).flatMap((segment) => segment.bookedTransactions ?? []);
+
+/** Kürzt Tage mit Uhrzeit oder Offset, bevor lib-fints sie liest (camt-tage.ts); rawDocuments der Antwort nutzt Haben nicht */
+function camtTageKuerzen(message: Message): void {
+  for (const segment of camtSegmente(message)) segment.bookedTransactions = segment.bookedTransactions?.map(camtTageOhneZone);
+}
 
 /**
  * Hängt sich an jeden Auftrag des Clients, bevor sein Dialog läuft: startCustomerOrderInteraction ist in lib-fints
@@ -51,6 +58,7 @@ export function formatMerken(client: FinTSClient): void {
     const lesen = auftrag.handleResponse.bind(auftrag);
     auftrag.handleResponse = (message, response) => {
       formate.set(response, format);
+      if (format === "CAMT") camtTageKuerzen(message);
       try {
         lesen(message, response);
       } catch (error) {

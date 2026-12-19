@@ -22,6 +22,12 @@ import { db, schema } from "../../db/index.ts";
 export interface EtsyImportResult {
   /** null: kein Konto des Dienstleisters vorhanden */
   accountName: string | null;
+  /** Konto des Laufs, für den Bezug im Abrufprotokoll (#2874) */
+  accountId: string | null;
+  periodFrom: string | null;
+  periodTo: string | null;
+  /** false: ein Teil des Zeitraums blieb offen (Konflikt, Lücke) */
+  complete: boolean;
   added: number;
   messages: string[];
 }
@@ -130,6 +136,10 @@ export async function importEtsyLedger(actor: string, entries: EtsyLedgerEntry[]
   if (!account) {
     return {
       accountName: null,
+      accountId: null,
+      periodFrom: null,
+      periodTo: null,
+      complete: true,
       added: 0,
       messages: [
         "Für Etsy gibt es noch kein Konto. Lege es unter Bank › Konto verbinden › Zahlungsdienstleister hinzufügen › Etsy Payments an; dann übernimmt Haben den Zahlungsverlauf.",
@@ -140,7 +150,15 @@ export async function importEtsyLedger(actor: string, entries: EtsyLedgerEntry[]
     schonGebuendelt: await sammelzeilenImKonto(account.id),
     bekannt: await bekannteZeilen(abruf.shopId, entries),
   });
-  const result: EtsyImportResult = { accountName: account.name, added: 0, messages: [...statement.warnings] };
+  const result: EtsyImportResult = {
+    accountName: account.name,
+    accountId: account.id,
+    periodFrom: statement.periodFrom ?? null,
+    periodTo: statement.periodTo ?? null,
+    complete: true,
+    added: 0,
+    messages: [...statement.warnings],
+  };
   if (statement.transactions.length === 0) return result;
   const bytes = new TextEncoder().encode(JSON.stringify(statement.transactions));
   const sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -171,6 +189,10 @@ export async function importEtsyLedger(actor: string, entries: EtsyLedgerEntry[]
     throw error;
   }
   result.added = imported.added;
+  result.accountId = imported.accountId;
+  result.periodFrom = imported.periodFrom;
+  result.periodTo = imported.periodTo;
+  result.complete = imported.complete;
   result.messages.push(...imported.warnings);
   if (imported.quelle) result.messages.push(imported.quelle);
   if (imported.gap) result.messages.push(imported.gap);

@@ -20,7 +20,7 @@ vi.mock("./extraction.ts", async (importOriginal) => {
 type Felder = import("./extraction.ts").ExtractedFields;
 
 describe.skipIf(!testDatabaseUrl)("Abrechnung buchen: die Differenz, nicht die Aufstellung (Postgres, #3005)", () => {
-  let documents: typeof import("./documents.ts");
+  let documents: typeof import("./index.ts");
   let extraction: typeof import("./extraction.ts");
   let schema: typeof import("./extraction-schema.ts");
   let cancellation: typeof import("./cancellation.ts");
@@ -30,7 +30,7 @@ describe.skipIf(!testDatabaseUrl)("Abrechnung buchen: die Differenz, nicht die A
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    documents = await import("./documents.ts");
+    documents = await import("./index.ts");
     extraction = await import("./extraction.ts");
     schema = await import("./extraction-schema.ts");
     cancellation = await import("./cancellation.ts");

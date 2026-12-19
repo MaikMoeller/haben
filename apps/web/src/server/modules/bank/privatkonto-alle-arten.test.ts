@@ -50,7 +50,7 @@ function dkbCsv(iban: string, rows: [datum: string, gegenpartei: string, zweck: 
 }
 
 /** Angestellter ohne Besonderheiten; Beträge rechnet Haben, der Test prüft nur die Gegenzeile */
-const ANGESTELLTER: EmployeeInput = {
+const AUSHILFE: EmployeeInput = {
   vorname: "Alex",
   nachname: "Beispiel",
   strasse: "Beispielweg 2",
@@ -60,16 +60,16 @@ const ANGESTELLTER: EmployeeInput = {
   steuerId: "47291830467",
   steuerklasse: 1,
   konfession: null,
-  art: "beschaeftigt",
-  monatsgehalt: 4000_00,
+  art: "minijob",
+  monatsgehalt: 520_00,
   krankenversicherung: "gesetzlich",
   zusatzbeitrag: 310,
   kinderlosenzuschlag: false,
   kinderUnter25: 4,
   u1Satz: 160,
   u2Satz: 44,
-  personengruppe: "101",
-  beitragsgruppen: "1111",
+  personengruppe: "109",
+  beitragsgruppen: "6100",
   taetigkeitsschluessel: "431143111",
   svNummer: "12120480m123",
   krankenkasse: "Beispielkasse",
@@ -186,10 +186,10 @@ describe.skipIf(!testDatabaseUrl)("Privatkonto: jede Buchungsart gegen Entnahme 
       partnerNumber: 2,
     });
     await bank.allocate(actor, { transactionId: await umsatz(privat, datum, -500), kind: "aufladung", kategorie, amount: -500, partnerNumber: 1 });
-    await lohn.saveEmployee(actor, null, ANGESTELLTER);
+    await lohn.saveEmployee(actor, null, AUSHILFE);
     await lohn.abrechnen(actor, { year: 2026, month: 10, zahltag: datum });
     const [entwurf] = await sql<{ id: string }[]>`select id from payslips where locked_at is null`;
-    await lohn.festschreiben(actor, { id: entwurf!.id, gegengeprueft: true }, datum);
+    await lohn.festschreiben(actor, { id: entwurf!.id }, datum);
     await bank.allocate(actor, { transactionId: await umsatz(privat, datum, -400), kind: "lohn", amount: -400, partnerNumber: 2 });
     expect(await gbrReport(2026, 0)).toMatchObject({
       ohneZuordnung: { einlagen: 0, entnahmen: 0 },
@@ -506,10 +506,10 @@ describe.skipIf(!testDatabaseUrl)("Privatkonto: jede Buchungsart gegen Entnahme 
 
   it("Lohnzahlung vom privaten Konto bucht gegen die Privateinlage", async () => {
     await firma();
-    await lohn.saveEmployee(actor, null, ANGESTELLTER);
+    await lohn.saveEmployee(actor, null, AUSHILFE);
     await lohn.abrechnen(actor, { year: 2026, month: 10, zahltag: "2026-10-28" });
     const [entwurf] = await sql<{ id: string }[]>`select id from payslips where locked_at is null`;
-    await lohn.festschreiben(actor, { id: entwurf!.id, gegengeprueft: true }, "2026-10-27");
+    await lohn.festschreiben(actor, { id: entwurf!.id }, "2026-10-27");
     // Die Verbindlichkeit aus Lohn und Gehalt steht damit in den Büchern; der Betrag ist der offene Rest
     const [offen] = await sql<{ betrag: number }[]>`
       select (coalesce(sum(credit), 0) - coalesce(sum(debit), 0))::int as betrag from journal_lines where account = '1740'`;

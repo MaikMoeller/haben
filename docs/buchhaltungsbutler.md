@@ -7,7 +7,7 @@ description: >-
 
 # Umzug aus BuchhaltungsButler
 
-Der Umzug aus BuchhaltungsButler läuft über **Archiv › Umzug › BuchhaltungsButler**. Haben liest die Exportdateien direkt ein – ein API-Zugang ist nicht nötig. Der Altbestand wird unveränderlich archiviert und nicht als neue, zu prüfende Belege in die laufende Buchhaltung gestellt. Was für jeden Umzug gilt (Stichtag, Exporte, Abgleich je Jahr, Checkliste vor der Kündigung), steht unter [Umzug nach Haben](umzug.md).
+Der Umzug aus BuchhaltungsButler läuft über **Einstellungen › Import › BuchhaltungsButler**. Haben liest die Exportdateien direkt ein – ein API-Zugang ist nicht nötig. Der Altbestand wird unveränderlich archiviert und nicht als neue, zu prüfende Belege in die laufende Buchhaltung gestellt. Was für jeden Umzug gilt (Stichtag, Exporte, Abgleich je Jahr, Checkliste vor der Kündigung), steht unter [Umzug nach Haben](umzug.md).
 
 ## Exporte
 

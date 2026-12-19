@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { currentYear } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState, type MouseEvent } from "react";
@@ -14,7 +15,7 @@ import { Field } from "../../components/Field.tsx";
 /** Startseite der Steuerberatung: was sich seit dem letzten Besuch geändert hat, Exporte, eigener Zugang */
 export const Route = createFileRoute("/_app/steuerberatung")({
   loader: () => getSteuerberatungStart(),
-  head: () => ({ meta: [{ title: "Steuerberatung · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Steuerberatung") }] }),
   component: SteuerberatungPage,
 });
 

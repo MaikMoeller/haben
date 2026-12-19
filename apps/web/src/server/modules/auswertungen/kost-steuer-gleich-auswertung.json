@@ -1,0 +1,1450 @@
+{
+  "SKR03 ist": {
+    "kennzahlen": [
+      {
+        "versteuerung": "ist",
+        "kleinunternehmer": false,
+        "kz81": 0,
+        "tax81": 0,
+        "kz86": 0,
+        "kz87": 0,
+        "tax86": 0,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 2040,
+        "kz46": 12000,
+        "kz47": 2040,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 2040,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [],
+        "inputTax": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "date": "2026-09-15"
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "date": "2026-09-15"
+          }
+        ],
+        "reverseCharge": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 1900
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 140
+          }
+        ],
+        "igErwerb": [],
+        "einfuhr": []
+      },
+      {
+        "versteuerung": "ist",
+        "kleinunternehmer": false,
+        "kz81": 99925,
+        "tax81": 18986,
+        "kz86": 29975,
+        "kz87": 0,
+        "tax86": 2098,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 0,
+        "kz46": 0,
+        "kz47": 0,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 0,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [
+          {
+            "type": "payment",
+            "date": "2026-10-20",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 1900,
+            "base": 89925,
+            "tax": 17086
+          },
+          {
+            "type": "payment",
+            "date": "2026-10-20",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 700,
+            "base": 29975,
+            "tax": 2098
+          },
+          {
+            "type": "direkt",
+            "date": "2026-10-15",
+            "invoiceId": "",
+            "transactionId": "<id>",
+            "number": "Direkt gebucht",
+            "customer": "Erika Beispiel",
+            "treatment": "regulaer",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900
+          }
+        ],
+        "inputTax": [],
+        "reverseCharge": [],
+        "igErwerb": [],
+        "einfuhr": []
+      },
+      {
+        "versteuerung": "ist",
+        "kleinunternehmer": false,
+        "kz81": 0,
+        "tax81": 0,
+        "kz86": 0,
+        "kz87": 0,
+        "tax86": 0,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 2040,
+        "kz46": 12000,
+        "kz47": 2040,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 2040,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [],
+        "inputTax": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "date": "2026-09-15"
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "date": "2026-09-15"
+          }
+        ],
+        "reverseCharge": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 1900
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 140
+          }
+        ],
+        "igErwerb": [],
+        "einfuhr": []
+      },
+      {
+        "versteuerung": "ist",
+        "kleinunternehmer": false,
+        "kz81": 99925,
+        "tax81": 18986,
+        "kz86": 29975,
+        "kz87": 0,
+        "tax86": 2098,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 0,
+        "kz46": 0,
+        "kz47": 0,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 0,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [
+          {
+            "type": "payment",
+            "date": "2026-10-20",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 1900,
+            "base": 89925,
+            "tax": 17086
+          },
+          {
+            "type": "payment",
+            "date": "2026-10-20",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 700,
+            "base": 29975,
+            "tax": 2098
+          },
+          {
+            "type": "direkt",
+            "date": "2026-10-15",
+            "invoiceId": "",
+            "transactionId": "<id>",
+            "number": "Direkt gebucht",
+            "customer": "Erika Beispiel",
+            "treatment": "regulaer",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900
+          }
+        ],
+        "inputTax": [],
+        "reverseCharge": [],
+        "igErwerb": [],
+        "einfuhr": []
+      }
+    ],
+    "euer": {
+      "year": 2026,
+      "einnahmen": [
+        {
+          "key": "einnahmenSteuerpflichtig",
+          "label": "Umsatzsteuerpflichtige Betriebseinnahmen (netto)",
+          "amount": 129900
+        },
+        {
+          "key": "einnahmenSteuerfrei",
+          "label": "Umsatzsteuerfreie und nicht steuerbare Betriebseinnahmen",
+          "amount": 0
+        },
+        {
+          "key": "vereinnahmteUst",
+          "label": "Vereinnahmte Umsatzsteuer",
+          "amount": 21084
+        },
+        {
+          "key": "erstatteteUst",
+          "label": "Vom Finanzamt erstattete Umsatzsteuer",
+          "amount": 0
+        }
+      ],
+      "ausgaben": [
+        {
+          "key": "ausgabe:kfzBetrieb",
+          "label": "Kfz: Laden, Tanken, Wartung",
+          "amount": 24000
+        },
+        {
+          "key": "vorsteuer",
+          "label": "Gezahlte Vorsteuerbeträge",
+          "amount": 2040
+        },
+        {
+          "key": "gezahlteUst",
+          "label": "An das Finanzamt gezahlte Umsatzsteuer",
+          "amount": 0
+        }
+      ],
+      "totalEinnahmen": 150984,
+      "totalAusgaben": 26040,
+      "gewinn": 124944,
+      "bewirtungNichtAbziehbar": 0,
+      "geschenkeNichtAbziehbar": 0,
+      "gewerbesteuerNichtAbziehbar": 0,
+      "monthly": {
+        "einnahmen": [0, 0, 0, 0, 0, 0, 0, 0, 0, 129900, 0, 0],
+        "ausgaben": [0, 0, 0, 0, 0, 0, 0, 0, 0, 24000, 0, 0]
+      }
+    }
+  },
+  "SKR03 soll": {
+    "kennzahlen": [
+      {
+        "versteuerung": "soll",
+        "kleinunternehmer": false,
+        "kz81": 0,
+        "tax81": 0,
+        "kz86": 0,
+        "kz87": 0,
+        "tax86": 0,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 2040,
+        "kz46": 12000,
+        "kz47": 2040,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 2040,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [],
+        "inputTax": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "date": "2026-09-15"
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "date": "2026-09-15"
+          }
+        ],
+        "reverseCharge": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 1900
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 140
+          }
+        ],
+        "igErwerb": [],
+        "einfuhr": []
+      },
+      {
+        "versteuerung": "soll",
+        "kleinunternehmer": false,
+        "kz81": 99925,
+        "tax81": 18986,
+        "kz86": 29975,
+        "kz87": 0,
+        "tax86": 2098,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 0,
+        "kz46": 0,
+        "kz47": 0,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 0,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [
+          {
+            "type": "invoice",
+            "date": "2026-10-05",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 1900,
+            "base": 89925,
+            "tax": 17086
+          },
+          {
+            "type": "invoice",
+            "date": "2026-10-05",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 700,
+            "base": 29975,
+            "tax": 2098
+          },
+          {
+            "type": "direkt",
+            "date": "2026-10-15",
+            "invoiceId": "",
+            "transactionId": "<id>",
+            "number": "Direkt gebucht",
+            "customer": "Erika Beispiel",
+            "treatment": "regulaer",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900
+          }
+        ],
+        "inputTax": [],
+        "reverseCharge": [],
+        "igErwerb": [],
+        "einfuhr": []
+      },
+      {
+        "versteuerung": "soll",
+        "kleinunternehmer": false,
+        "kz81": 0,
+        "tax81": 0,
+        "kz86": 0,
+        "kz87": 0,
+        "tax86": 0,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 2040,
+        "kz46": 12000,
+        "kz47": 2040,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 2040,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [],
+        "inputTax": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "date": "2026-09-15"
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "date": "2026-09-15"
+          }
+        ],
+        "reverseCharge": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 1900
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 140
+          }
+        ],
+        "igErwerb": [],
+        "einfuhr": []
+      },
+      {
+        "versteuerung": "soll",
+        "kleinunternehmer": false,
+        "kz81": 99925,
+        "tax81": 18986,
+        "kz86": 29975,
+        "kz87": 0,
+        "tax86": 2098,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 0,
+        "kz46": 0,
+        "kz47": 0,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 0,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [
+          {
+            "type": "invoice",
+            "date": "2026-10-05",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 1900,
+            "base": 89925,
+            "tax": 17086
+          },
+          {
+            "type": "invoice",
+            "date": "2026-10-05",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 700,
+            "base": 29975,
+            "tax": 2098
+          },
+          {
+            "type": "direkt",
+            "date": "2026-10-15",
+            "invoiceId": "",
+            "transactionId": "<id>",
+            "number": "Direkt gebucht",
+            "customer": "Erika Beispiel",
+            "treatment": "regulaer",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900
+          }
+        ],
+        "inputTax": [],
+        "reverseCharge": [],
+        "igErwerb": [],
+        "einfuhr": []
+      }
+    ],
+    "euer": {
+      "year": 2026,
+      "einnahmen": [
+        {
+          "key": "einnahmenSteuerpflichtig",
+          "label": "Umsatzsteuerpflichtige Betriebseinnahmen (netto)",
+          "amount": 129900
+        },
+        {
+          "key": "einnahmenSteuerfrei",
+          "label": "Umsatzsteuerfreie und nicht steuerbare Betriebseinnahmen",
+          "amount": 0
+        },
+        {
+          "key": "vereinnahmteUst",
+          "label": "Vereinnahmte Umsatzsteuer",
+          "amount": 21084
+        },
+        {
+          "key": "erstatteteUst",
+          "label": "Vom Finanzamt erstattete Umsatzsteuer",
+          "amount": 0
+        }
+      ],
+      "ausgaben": [
+        {
+          "key": "ausgabe:kfzBetrieb",
+          "label": "Kfz: Laden, Tanken, Wartung",
+          "amount": 24000
+        },
+        {
+          "key": "vorsteuer",
+          "label": "Gezahlte Vorsteuerbeträge",
+          "amount": 2040
+        },
+        {
+          "key": "gezahlteUst",
+          "label": "An das Finanzamt gezahlte Umsatzsteuer",
+          "amount": 0
+        }
+      ],
+      "totalEinnahmen": 150984,
+      "totalAusgaben": 26040,
+      "gewinn": 124944,
+      "bewirtungNichtAbziehbar": 0,
+      "geschenkeNichtAbziehbar": 0,
+      "gewerbesteuerNichtAbziehbar": 0,
+      "monthly": {
+        "einnahmen": [0, 0, 0, 0, 0, 0, 0, 0, 0, 129900, 0, 0],
+        "ausgaben": [0, 0, 0, 0, 0, 0, 0, 0, 0, 24000, 0, 0]
+      }
+    }
+  },
+  "SKR04 ist": {
+    "kennzahlen": [
+      {
+        "versteuerung": "ist",
+        "kleinunternehmer": false,
+        "kz81": 0,
+        "tax81": 0,
+        "kz86": 0,
+        "kz87": 0,
+        "tax86": 0,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 2040,
+        "kz46": 12000,
+        "kz47": 2040,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 2040,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [],
+        "inputTax": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "date": "2026-09-15"
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "date": "2026-09-15"
+          }
+        ],
+        "reverseCharge": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 1900
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 140
+          }
+        ],
+        "igErwerb": [],
+        "einfuhr": []
+      },
+      {
+        "versteuerung": "ist",
+        "kleinunternehmer": false,
+        "kz81": 99925,
+        "tax81": 18986,
+        "kz86": 29975,
+        "kz87": 0,
+        "tax86": 2098,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 0,
+        "kz46": 0,
+        "kz47": 0,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 0,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [
+          {
+            "type": "payment",
+            "date": "2026-10-20",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 1900,
+            "base": 89925,
+            "tax": 17086
+          },
+          {
+            "type": "payment",
+            "date": "2026-10-20",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 700,
+            "base": 29975,
+            "tax": 2098
+          },
+          {
+            "type": "direkt",
+            "date": "2026-10-15",
+            "invoiceId": "",
+            "transactionId": "<id>",
+            "number": "Direkt gebucht",
+            "customer": "Erika Beispiel",
+            "treatment": "regulaer",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900
+          }
+        ],
+        "inputTax": [],
+        "reverseCharge": [],
+        "igErwerb": [],
+        "einfuhr": []
+      },
+      {
+        "versteuerung": "ist",
+        "kleinunternehmer": false,
+        "kz81": 0,
+        "tax81": 0,
+        "kz86": 0,
+        "kz87": 0,
+        "tax86": 0,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 2040,
+        "kz46": 12000,
+        "kz47": 2040,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 2040,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [],
+        "inputTax": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "date": "2026-09-15"
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "date": "2026-09-15"
+          }
+        ],
+        "reverseCharge": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 1900
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 140
+          }
+        ],
+        "igErwerb": [],
+        "einfuhr": []
+      },
+      {
+        "versteuerung": "ist",
+        "kleinunternehmer": false,
+        "kz81": 99925,
+        "tax81": 18986,
+        "kz86": 29975,
+        "kz87": 0,
+        "tax86": 2098,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 0,
+        "kz46": 0,
+        "kz47": 0,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 0,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [
+          {
+            "type": "payment",
+            "date": "2026-10-20",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 1900,
+            "base": 89925,
+            "tax": 17086
+          },
+          {
+            "type": "payment",
+            "date": "2026-10-20",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 700,
+            "base": 29975,
+            "tax": 2098
+          },
+          {
+            "type": "direkt",
+            "date": "2026-10-15",
+            "invoiceId": "",
+            "transactionId": "<id>",
+            "number": "Direkt gebucht",
+            "customer": "Erika Beispiel",
+            "treatment": "regulaer",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900
+          }
+        ],
+        "inputTax": [],
+        "reverseCharge": [],
+        "igErwerb": [],
+        "einfuhr": []
+      }
+    ],
+    "euer": {
+      "year": 2026,
+      "einnahmen": [
+        {
+          "key": "einnahmenSteuerpflichtig",
+          "label": "Umsatzsteuerpflichtige Betriebseinnahmen (netto)",
+          "amount": 129900
+        },
+        {
+          "key": "einnahmenSteuerfrei",
+          "label": "Umsatzsteuerfreie und nicht steuerbare Betriebseinnahmen",
+          "amount": 0
+        },
+        {
+          "key": "vereinnahmteUst",
+          "label": "Vereinnahmte Umsatzsteuer",
+          "amount": 21084
+        },
+        {
+          "key": "erstatteteUst",
+          "label": "Vom Finanzamt erstattete Umsatzsteuer",
+          "amount": 0
+        }
+      ],
+      "ausgaben": [
+        {
+          "key": "ausgabe:kfzBetrieb",
+          "label": "Kfz: Laden, Tanken, Wartung",
+          "amount": 24000
+        },
+        {
+          "key": "vorsteuer",
+          "label": "Gezahlte Vorsteuerbeträge",
+          "amount": 2040
+        },
+        {
+          "key": "gezahlteUst",
+          "label": "An das Finanzamt gezahlte Umsatzsteuer",
+          "amount": 0
+        }
+      ],
+      "totalEinnahmen": 150984,
+      "totalAusgaben": 26040,
+      "gewinn": 124944,
+      "bewirtungNichtAbziehbar": 0,
+      "geschenkeNichtAbziehbar": 0,
+      "gewerbesteuerNichtAbziehbar": 0,
+      "monthly": {
+        "einnahmen": [0, 0, 0, 0, 0, 0, 0, 0, 0, 129900, 0, 0],
+        "ausgaben": [0, 0, 0, 0, 0, 0, 0, 0, 0, 24000, 0, 0]
+      }
+    }
+  },
+  "SKR04 soll": {
+    "kennzahlen": [
+      {
+        "versteuerung": "soll",
+        "kleinunternehmer": false,
+        "kz81": 0,
+        "tax81": 0,
+        "kz86": 0,
+        "kz87": 0,
+        "tax86": 0,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 2040,
+        "kz46": 12000,
+        "kz47": 2040,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 2040,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [],
+        "inputTax": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "date": "2026-09-15"
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "date": "2026-09-15"
+          }
+        ],
+        "reverseCharge": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 1900
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 140
+          }
+        ],
+        "igErwerb": [],
+        "einfuhr": []
+      },
+      {
+        "versteuerung": "soll",
+        "kleinunternehmer": false,
+        "kz81": 99925,
+        "tax81": 18986,
+        "kz86": 29975,
+        "kz87": 0,
+        "tax86": 2098,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 0,
+        "kz46": 0,
+        "kz47": 0,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 0,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [
+          {
+            "type": "invoice",
+            "date": "2026-10-05",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 1900,
+            "base": 89925,
+            "tax": 17086
+          },
+          {
+            "type": "invoice",
+            "date": "2026-10-05",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 700,
+            "base": 29975,
+            "tax": 2098
+          },
+          {
+            "type": "direkt",
+            "date": "2026-10-15",
+            "invoiceId": "",
+            "transactionId": "<id>",
+            "number": "Direkt gebucht",
+            "customer": "Erika Beispiel",
+            "treatment": "regulaer",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900
+          }
+        ],
+        "inputTax": [],
+        "reverseCharge": [],
+        "igErwerb": [],
+        "einfuhr": []
+      },
+      {
+        "versteuerung": "soll",
+        "kleinunternehmer": false,
+        "kz81": 0,
+        "tax81": 0,
+        "kz86": 0,
+        "kz87": 0,
+        "tax86": 0,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 2040,
+        "kz46": 12000,
+        "kz47": 2040,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 2040,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [],
+        "inputTax": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "date": "2026-09-15"
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-1",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "date": "2026-09-15"
+          }
+        ],
+        "reverseCharge": [
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 1900
+          },
+          {
+            "documentId": "<id>",
+            "supplier": "Muster-Tankstelle",
+            "number": "T-2",
+            "rate": 700,
+            "base": 2000,
+            "tax": 140,
+            "category": "kfzBetrieb",
+            "date": "2026-09-15",
+            "reverseCharge": "eu",
+            "deductible": 140
+          }
+        ],
+        "igErwerb": [],
+        "einfuhr": []
+      },
+      {
+        "versteuerung": "soll",
+        "kleinunternehmer": false,
+        "kz81": 99925,
+        "tax81": 18986,
+        "kz86": 29975,
+        "kz87": 0,
+        "tax86": 2098,
+        "kz21": 0,
+        "kz60": 0,
+        "kz45": 0,
+        "kz48": 0,
+        "kz66": 0,
+        "kz46": 0,
+        "kz47": 0,
+        "kz84": 0,
+        "kz85": 0,
+        "kz67": 0,
+        "kz41": 0,
+        "kz43": 0,
+        "kz89": 0,
+        "tax89": 0,
+        "kz93": 0,
+        "tax93": 0,
+        "kz61": 0,
+        "kz62": 0,
+        "kz50": 0,
+        "steuerfrei": 0,
+        "kz48Kleinunternehmer": 0,
+        "kleinunternehmerUmsaetze": [],
+        "revenue": [
+          {
+            "type": "invoice",
+            "date": "2026-10-05",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 1900,
+            "base": 89925,
+            "tax": 17086
+          },
+          {
+            "type": "invoice",
+            "date": "2026-10-05",
+            "invoiceId": "<id>",
+            "number": "2026-001",
+            "customer": "Nordwerk Software GmbH",
+            "treatment": "regulaer",
+            "exemptionReason": "",
+            "rate": 700,
+            "base": 29975,
+            "tax": 2098
+          },
+          {
+            "type": "direkt",
+            "date": "2026-10-15",
+            "invoiceId": "",
+            "transactionId": "<id>",
+            "number": "Direkt gebucht",
+            "customer": "Erika Beispiel",
+            "treatment": "regulaer",
+            "rate": 1900,
+            "base": 10000,
+            "tax": 1900
+          }
+        ],
+        "inputTax": [],
+        "reverseCharge": [],
+        "igErwerb": [],
+        "einfuhr": []
+      }
+    ],
+    "euer": {
+      "year": 2026,
+      "einnahmen": [
+        {
+          "key": "einnahmenSteuerpflichtig",
+          "label": "Umsatzsteuerpflichtige Betriebseinnahmen (netto)",
+          "amount": 129900
+        },
+        {
+          "key": "einnahmenSteuerfrei",
+          "label": "Umsatzsteuerfreie und nicht steuerbare Betriebseinnahmen",
+          "amount": 0
+        },
+        {
+          "key": "vereinnahmteUst",
+          "label": "Vereinnahmte Umsatzsteuer",
+          "amount": 21084
+        },
+        {
+          "key": "erstatteteUst",
+          "label": "Vom Finanzamt erstattete Umsatzsteuer",
+          "amount": 0
+        }
+      ],
+      "ausgaben": [
+        {
+          "key": "ausgabe:kfzBetrieb",
+          "label": "Kfz: Laden, Tanken, Wartung",
+          "amount": 24000
+        },
+        {
+          "key": "vorsteuer",
+          "label": "Gezahlte Vorsteuerbeträge",
+          "amount": 2040
+        },
+        {
+          "key": "gezahlteUst",
+          "label": "An das Finanzamt gezahlte Umsatzsteuer",
+          "amount": 0
+        }
+      ],
+      "totalEinnahmen": 150984,
+      "totalAusgaben": 26040,
+      "gewinn": 124944,
+      "bewirtungNichtAbziehbar": 0,
+      "geschenkeNichtAbziehbar": 0,
+      "gewerbesteuerNichtAbziehbar": 0,
+      "monthly": {
+        "einnahmen": [0, 0, 0, 0, 0, 0, 0, 0, 0, 129900, 0, 0],
+        "ausgaben": [0, 0, 0, 0, 0, 0, 0, 0, 0, 24000, 0, 0]
+      }
+    }
+  }
+}

@@ -88,38 +88,28 @@ export function parseDotAmount(input: string): Cents | null {
 
 function isValidDate(year: number, month: number, day: number): boolean {
   const d = new Date(Date.UTC(year, month - 1, day));
+  // Kein Buchungsjahr: Prüfung eines gültigen Datums
   return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
 }
 
-/** "01.10.26", "01.10.2026" oder "2026-10-01" (auch mit Uhrzeit) → "2026-10-01"; sonst null. */
-export function parseDate(input: string): string | null {
-  const value = input.trim();
-  let year: number;
-  let month: number;
-  let day: number;
+/** Jahr, Monat und Tag in einer der Schreibweisen von parseDate */
+function dateParts(value: string): { year: number; month: number; day: number } | null {
+  // Der Offset gehört zu xs:date (CAMT); es zählt der Tag, der dasteht
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:$|T|\s|(?:Z|[+-]\d{2}:\d{2})$)/.exec(value);
+  if (iso) return { year: Number(iso[1]), month: Number(iso[2]), day: Number(iso[3]) };
   const german = /^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/.exec(value);
-  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:$|T|\s)/.exec(value);
-  // Swan schreibt TT/MM/JJJJ. Der Schraegstrich ist eindeutig: Punkt und ISO kommen sich
-  // damit nicht in die Quere, und ein Monat ueber 12 schliesst die US-Reihenfolge aus.
+  if (german) return { year: Number(german[3]) + (german[3]!.length === 2 ? 2000 : 0), month: Number(german[2]), day: Number(german[1]) };
+  // Swan schreibt TT/MM/JJJJ. Der Schrägstrich ist eindeutig: Punkt und ISO kommen sich
+  // damit nicht in die Quere, und ein Monat über 12 schließt die US-Reihenfolge aus.
   const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value);
-  if (german) {
-    day = Number(german[1]);
-    month = Number(german[2]);
-    year = Number(german[3]);
-    if (german[3]!.length === 2) year += 2000;
-  } else if (iso) {
-    year = Number(iso[1]);
-    month = Number(iso[2]);
-    day = Number(iso[3]);
-  } else if (slash) {
-    day = Number(slash[1]);
-    month = Number(slash[2]);
-    year = Number(slash[3]);
-  } else {
-    return null;
-  }
-  if (!isValidDate(year, month, day)) return null;
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return slash && { year: Number(slash[3]), month: Number(slash[2]), day: Number(slash[1]) };
+}
+
+/** "01.10.26", "01.10.2026", "01/10/2026" oder "2026-10-01" (auch mit Uhrzeit oder Offset) → "2026-10-01"; sonst null. */
+export function parseDate(input: string): string | null {
+  const parts = dateParts(input.trim());
+  if (!parts || !isValidDate(parts.year, parts.month, parts.day)) return null;
+  return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
 }
 
 export function requireDate(input: string | undefined, where: string): string {

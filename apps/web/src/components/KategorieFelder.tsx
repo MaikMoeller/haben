@@ -1,6 +1,7 @@
 import {
   AUFLADUNG,
   formatEuro,
+  istDirekteinnahmeMitSteuersatz,
   istNichtSteuerbareDirekteinnahme,
   kalenderjahr,
   kategorieAnteil,
@@ -75,8 +76,9 @@ export function kategorieAngabe(wahl: KategorieWahl, accounts: readonly OwnAccou
     : { kategorie, steuersatz };
 }
 
-// Erlöse mit 19 % vorbelegt, als Kleinunternehmer ohne; nicht steuerbare Einnahme und Ausgaben immer ohne (#1131)
-const steuersatzFuer = (options: KategorieOptionen, kategorie: DirektKategorie) => (kategorie === "erloese" && !options.kleinunternehmer ? 1900 : 0);
+// Erlöse und sonstige Erträge mit 19 % vorbelegt, als Kleinunternehmer ohne; nicht steuerbare Einnahme und Ausgaben immer ohne (#1131)
+const steuersatzFuer = (options: KategorieOptionen, kategorie: DirektKategorie) =>
+  istDirekteinnahmeMitSteuersatz(kategorie) && !options.kleinunternehmer ? 1900 : 0;
 
 /** Vorbelegung nach Richtung: ein Eingang ist meist eine Einnahme, ein Ausgang eine Ausgabe */
 export function kategorieWahlFuer(options: KategorieOptionen, amount: number): KategorieWahl {
@@ -84,8 +86,12 @@ export function kategorieWahlFuer(options: KategorieOptionen, amount: number): K
   return { kategorie, steuersatz: steuersatzFuer(options, kategorie) };
 }
 
-/** Die Kategorien zur Auswahl: erst die Einnahmen, dann die Ausgaben in ihren Gruppen. */
-export function kategorieAngebot({ kategorien }: KategorieOptionen): { value: string; label: string }[] {
+/**
+ * Die Kategorien zur Auswahl: erst die Einnahmen, dann die Ausgaben in ihren Gruppen. Kleinunternehmer bekommen die sonstigen
+ * betrieblichen Erträge nicht angeboten (#2347); eine schon gewählte bleibt sichtbar, den Tag der Zahlung prüft der Server.
+ */
+export function kategorieAngebot({ kategorien: alle, kleinunternehmer }: KategorieOptionen, gewaehlt?: string): { value: string; label: string }[] {
+  const kategorien = alle.filter((k) => !(kleinunternehmer && k.value === "sonstigeErtraege" && gewaehlt !== k.value));
   const ausgaben = kategorien.filter((k) => k.art === "ausgabe").sort((a, b) => kategorieRang(a.value) - kategorieRang(b.value));
   return [...kategorien.filter((k) => k.art === "einnahme"), ...ausgaben];
 }
@@ -115,7 +121,7 @@ export function KategorieFelder(props: KategorieFelderProps) {
   // Auswahl und Hinweis nach dem gewählten Satz, nicht nach dem Stand von heute: Ein gelernter Vorschlag (#295) kann aus
   // einem Monat mit anderem Kleinunternehmer-Stand stammen; gebucht wird, was hier steht (Stand am Tag der Zahlung prüft der Server)
   const ohneSteuer = value.kategorie === "erloese" && value.steuersatz === 0;
-  const mitAuswahl = value.kategorie === "erloese" && !(options.kleinunternehmer && ohneSteuer);
+  const mitAuswahl = istDirekteinnahmeMitSteuersatz(value.kategorie) && !(options.kleinunternehmer && ohneSteuer);
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className="form-row cols-2">
@@ -123,7 +129,7 @@ export function KategorieFelder(props: KategorieFelderProps) {
           {(control) => (
             <CategoryCombobox
               {...control}
-              categories={kategorieAngebot(options)}
+              categories={kategorieAngebot(options, value.kategorie)}
               gruppe={gruppeDirekt}
               sortieren={false}
               value={value.kategorie}
@@ -174,7 +180,7 @@ export function KategorieFelder(props: KategorieFelderProps) {
         ) : ohneSteuer ? (
           "Als Kleinunternehmer ohne Umsatzsteuer (§ 19 UStG)."
         ) : (
-          `Bank an Erlöse und Umsatzsteuer, fällig mit der Zahlung, bei Ist- wie bei Soll-Versteuerung${
+          `Bank an ${value.kategorie === "sonstigeErtraege" ? "Sonstige betriebliche Erträge" : "Erlöse"} und Umsatzsteuer, fällig mit der Zahlung, bei Ist- wie bei Soll-Versteuerung${
             anteil ? `: ${formatEuro(Math.abs(anteil.base))} netto, ${formatEuro(Math.abs(anteil.tax))} Umsatzsteuer` : ""
           }.`
         )}

@@ -33,13 +33,13 @@ const GGF: EmployeeInput = {
   iban: "DE89 3704 0044 0532 0130 00",
 };
 
-const ANGESTELLT: EmployeeInput = {
+const ZWEITER_GGF: EmployeeInput = {
   ...GGF,
   vorname: "Max",
   nachname: "Beispiel",
   steuerId: "47291830467",
   konfession: null,
-  art: "beschaeftigt",
+  art: "ggf",
   monatsgehalt: 4000_00,
   krankenkasse: "Techniker Krankenkasse",
   krankenkasseBetriebsnummer: "15027365",
@@ -51,11 +51,11 @@ const ANGESTELLT: EmployeeInput = {
   beitragsgruppen: "1111",
   taetigkeitsschluessel: "431143111",
   svNummer: "12120480m123",
-  statusfeststellung: "",
+  statusfeststellung: "versicherungsfrei",
 };
 
 const MINIJOB: EmployeeInput = {
-  ...ANGESTELLT,
+  ...ZWEITER_GGF,
   vorname: "Mia",
   nachname: "Aushilfe",
   steuerId: "57549285017",
@@ -101,7 +101,7 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuerbescheinigung (Postgres)", () => {
     const zahltag = `${year}-${String(month).padStart(2, "0")}-28`;
     await lohn.abrechnen(actor, { year, month, zahltag });
     const drafts = await sql<{ id: string }[]>`select id from payslips where year = ${year} and month = ${month} and locked_at is null`;
-    for (const d of drafts) await lohn.festschreiben(actor, { id: d.id, gegengeprueft: true }, zahltag);
+    for (const d of drafts) await lohn.festschreiben(actor, { id: d.id }, zahltag);
   }
 
   const stand = async (name: string, year = 2026, tag = heute) => {
@@ -135,7 +135,7 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuerbescheinigung (Postgres)", () => {
     "%s, %s: Werte aus den Abrechnungen; Minijob mit Pauschsteuer ohne Bescheinigung; bis zum Austritt offen",
     async (kontenrahmen, versteuerung) => {
       await firma(kontenrahmen, versteuerung);
-      for (const e of [GGF, { ...ANGESTELLT, austritt: null }, { ...MINIJOB, austritt: null }]) await lohn.saveEmployee(actor, null, e);
+      for (const e of [GGF, { ...ZWEITER_GGF, austritt: null }, { ...MINIJOB, austritt: null }]) await lohn.saveEmployee(actor, null, e);
       for (const m of [1, 2, 3]) await abrechnen(2026, m);
 
       const ggf = await stand("Erika Muster");
@@ -204,7 +204,7 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuerbescheinigung (Postgres)", () => {
     // Mit dem Entwurf steht noch nicht fest, was zu korrigieren ist
     expect((await stand("Erika Muster")).ergebnis.status).toBe("offen");
     const [neu] = await sql<{ id: string }[]>`select id from payslips where month = 3 and locked_at is null`;
-    await lohn.festschreiben(actor, { id: neu!.id, gegengeprueft: true }, heute);
+    await lohn.festschreiben(actor, { id: neu!.id }, heute);
     m = await stand("Erika Muster");
     expect([m.status, m.naechste]).toEqual(["abweichend", "korrektur"]);
     expect((await fristen.listFristen(heute)).find((f) => f.id === "lstb-2026")?.status).toBe("offen");
@@ -253,7 +253,7 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuerbescheinigung (Postgres)", () => {
         const zahltag = m === erster ? zahltagErster : m === letzter ? zahltagLetzter : `2026-${String(m).padStart(2, "0")}-28`;
         await lohn.abrechnen(actor, { year: 2026, month: m, zahltag });
         const drafts = await sql<{ id: string }[]>`select id from payslips where year = 2026 and month = ${m} and locked_at is null`;
-        for (const d of drafts) await lohn.festschreiben(actor, { id: d.id, gegengeprueft: true }, zahltag);
+        for (const d of drafts) await lohn.festschreiben(actor, { id: d.id }, zahltag);
       }
       expect((await stand("Erika Muster", 2026, "2027-03-01")).ergebnis.status).toBe(status);
     },

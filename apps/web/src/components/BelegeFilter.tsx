@@ -7,7 +7,10 @@ const FILTER: { filter: BelegFilter; label: string }[] = [
   { filter: "alle", label: "Alle" },
   { filter: "pruefen", label: "Zu prüfen" },
   { filter: "kein-beleg", label: "Kein Beleg" },
+  { filter: "in-vorlage", label: "In Vorlage" },
+  { filter: "abgelegt", label: "Abgelegt" },
   { filter: "gebucht", label: "Gebucht" },
+  { filter: "unvollstaendig", label: "Offen im Zeitraum" },
 ];
 
 /** Name des Filters wie auf dem Chip */
@@ -23,12 +26,37 @@ export function belegZaehler(gezeigt: number, gesamt: number, sortiert: boolean)
 }
 
 /**
- * Chips in der Filterleiste; Suche und Sortierung bleiben beim Wechsel in der Adresse. „Kein Beleg“ nur, solange es
- * solche gibt oder der Filter gewählt ist (#2353)
+ * Chips in der Filterleiste; Suche und Sortierung bleiben beim Wechsel in der Adresse. „Kein Beleg“, „In Vorlage“ und
+ * „Abgelegt“ nur, solange es solche gibt oder der Filter gewählt ist (#2353, #3298)
  */
-export function BelegFilterChips({ openCount, keinBelegCount, filter }: { openCount: number; keinBelegCount: number; filter: BelegFilter | undefined }) {
-  const zahl: Partial<Record<BelegFilter, number>> = { pruefen: openCount, "kein-beleg": keinBelegCount };
-  const sichtbar = FILTER.filter((f) => f.filter !== "kein-beleg" || keinBelegCount > 0 || filter === "kein-beleg");
+export function BelegFilterChips({
+  openCount,
+  keinBelegCount,
+  inVorlageCount = 0,
+  abgelegtCount = 0,
+  filter,
+}: {
+  openCount: number;
+  keinBelegCount: number;
+  inVorlageCount?: number;
+  abgelegtCount?: number;
+  filter: BelegFilter | undefined;
+}) {
+  const zahl: Partial<Record<BelegFilter, number>> = {
+    pruefen: openCount,
+    "kein-beleg": keinBelegCount,
+    "in-vorlage": inVorlageCount,
+    abgelegt: abgelegtCount,
+  };
+  const nurMitTreffern = new Set<BelegFilter>(["kein-beleg", "in-vorlage", "abgelegt"]);
+  const nurGewaehlt = new Set<BelegFilter>(["unvollstaendig"]);
+  const sichtbar = FILTER.filter(
+    (f) =>
+      (!nurMitTreffern.has(f.filter) ||
+        f.filter === filter ||
+        (f.filter === "kein-beleg" ? keinBelegCount : f.filter === "in-vorlage" ? inVorlageCount : abgelegtCount) > 0) &&
+      (!nurGewaehlt.has(f.filter) || f.filter === filter),
+  );
   return (
     <nav aria-label="Filter" className="chip-row">
       {sichtbar.map((f) => (
@@ -50,7 +78,10 @@ export function BelegFilterChips({ openCount, keinBelegCount, filter }: { openCo
 export function leerSatz(filter: BelegFilter | undefined, inhaber: boolean): string {
   if (filter === "pruefen") return "Alles geprüft. Kein Beleg wartet auf dich.";
   if (filter === "kein-beleg") return "Kein Dokument ist als „Kein Beleg?“ markiert.";
+  if (filter === "in-vorlage") return "Kein Beleg ist in eine Vorlage übernommen.";
+  if (filter === "abgelegt") return "Kein Beleg ist als „kein Buchungsbeleg“ abgelegt.";
   if (filter === "gebucht") return "Noch kein Beleg gebucht. Gebucht wird, sobald du einen Beleg prüfst und bestätigst.";
+  if (filter === "unvollstaendig") return "Kein offener Beleg in diesem Zeitraum.";
   if (!inhaber) return "Noch keine Belege.";
   return "Noch keine Belege. Lege den ersten oben ab, zum Beispiel die PDF einer Stromrechnung oder ein Foto vom Tankbeleg. Danach prüfst du die Angaben und buchst den Beleg.";
 }

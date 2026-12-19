@@ -39,6 +39,7 @@ const fakeMoco = (async (input: RequestInfo | URL) => {
       return json([{ id: 7, type: "customer", name: "Muster GmbH", address: "" }]);
     case "/contacts/people":
     case "/offers":
+    case "/recurring_expenses":
       return json([]);
     case "/invoices/payments":
       return json(PAYMENTS);

@@ -1,4 +1,4 @@
-import type { BasisPoints, Cents } from "../money.ts";
+import type { Cents } from "../money.ts";
 
 /** Beitragsanteile von Beschäftigtem (`an`) und Arbeitgeber (`ag`) in Cent */
 export interface Anteile {
@@ -7,23 +7,6 @@ export interface Anteile {
 }
 
 export const KEINE: Anteile = { an: 0, ag: 0 };
-
-/** Merkmale für den Beitrag zur Pflegeversicherung */
-export interface Pflegemerkmale {
-  /** Beitragszuschlag für Kinderlose: ohne Elterneigenschaft und mindestens 23 Jahre alt (§ 55 Abs. 3 SGB XI) */
-  kinderlosenzuschlag: boolean;
-  /** Zahl der Kinder unter 25; ab dem zweiten mindert jedes den Anteil des Beschäftigten, höchstens vier Abschläge */
-  kinderUnter25: number;
-}
-
-/** Krankenversicherung des Beschäftigten: gesetzlich mit dem Zusatzbeitrag der Kasse, oder privat (KV und PV 0) */
-export type Krankenversicherung = { art: "gesetzlich"; zusatzbeitrag: BasisPoints } | { art: "privat" };
-
-/** Umlagesätze der Krankenkasse; `u1` ist null, wenn der Arbeitgeber nicht am U1-Verfahren teilnimmt (mehr als 30 Beschäftigte) */
-export interface UmlageSaetze {
-  u1: BasisPoints | null;
-  u2: BasisPoints;
-}
 
 /**
  * Fälle, die Haben nicht rechnet. Sie brauchen Angaben über diesen Monat hinaus (andere Arbeitgeber,
@@ -49,22 +32,6 @@ interface Gemeinsam extends NichtUnterstuetzteMerkmale {
   entgelt: Cents;
 }
 
-/** Sozialversicherungspflichtig beschäftigt; zwischen Geringfügigkeitsgrenze und 2.000 € im Übergangsbereich (Midijob) */
-export interface Beschaeftigt extends Gemeinsam {
-  personengruppe: "beschaeftigt";
-  kv: Krankenversicherung;
-  pflege: Pflegemerkmale;
-  /** Beschäftigungsort in Sachsen: anderer Anteil an der Pflegeversicherung (§ 58 Abs. 3 SGB XI) */
-  sachsen: boolean;
-  umlagen: UmlageSaetze;
-  /**
-   * Regelmäßiges Monatsentgelt der Beschäftigung, etwa das vereinbarte Monatsgehalt aus der Lohnabrechnung. Ob der
-   * Übergangsbereich gilt, hängt am regelmäßigen Entgelt („Arbeitsentgelte …, die regelmäßig 2 000 Euro im Monat nicht
-   * übersteigen“, § 20 Abs. 2 SGB IV); liegt dieser Monat in einem anderen Bereich, rechnet Haben nicht (siehe `index.ts`)
-   */
-  regelmaessigesEntgelt?: Cents;
-}
-
 /** Geringfügig entlohnte Beschäftigung im gewerblichen Bereich (Personengruppe 109) */
 export interface Minijob extends Gemeinsam {
   personengruppe: "minijob";
@@ -87,7 +54,8 @@ export interface GesellschafterGeschaeftsfuehrer extends Gemeinsam {
   personengruppe: "ggf";
 }
 
-export type SvEingabe = Beschaeftigt | Minijob | GesellschafterGeschaeftsfuehrer;
+/** Der Altbestand kann zur Prüfung eingehen, wird aber nicht mehr berechnet. */
+export type SvEingabe = (Gemeinsam & { personengruppe: "beschaeftigt" }) | Minijob | GesellschafterGeschaeftsfuehrer;
 
 /** Beiträge eines Monats; Summen ohne die Unfallversicherung (Berufsgenossenschaft, jährlich nach Umlage) */
 export interface SvBeitraege {
@@ -96,10 +64,7 @@ export interface SvBeitraege {
   bemessung: { kvPv: Cents; rvAv: Cents; arbeitnehmer: Cents | null };
   /** KV zum allgemeinen Satz; im Minijob die Pauschale */
   kv: Anteile;
-  /**
-   * Kassenindividueller Zusatzbeitrag, getrennt gerechnet und gerundet wie im Beitragsnachweis; so auch das
-   * Beispiel 7 im TK-Beratungsblatt zum Übergangsbereich (03/2026)
-   */
+  /** Kassenindividueller Zusatzbeitrag im Altbestand */
   kvZusatz: Anteile;
   pv: Anteile;
   rv: Anteile;
