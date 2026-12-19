@@ -1,5 +1,5 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
-import { formatEuro, inCentRange, parseEuroSearchRange } from "@haben/core";
+import { formatEuro, parseEuroSearchRange } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -22,6 +22,7 @@ import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { VARIANT_TITLE } from "../../../lib/invoice.ts";
 import { useTextTreffer } from "../../../lib/use-text-treffer.ts";
+import { suchbetragPasst } from "../../../lib/suchbetrag.ts";
 import { copyInvoiceAsDraft, getInvoiceTextHits, getInvoices, removeInvoiceDraft } from "../../../server/functions/invoices.ts";
 import styles from "../../../styles/dokument-vorschau.css?url";
 import aktionenStyles from "../../../styles/zeilen-aktionen.css?url";
@@ -93,7 +94,7 @@ function InvoicesPage() {
     ? invoices.filter(
         (invoice) =>
           nachText.has(invoice.id) ||
-          (range !== null && inCentRange(range, invoice.gross)) ||
+          (range !== null && suchbetragPasst(range, invoice)) ||
           [invoice.number, invoice.customer, invoice.contactName, invoice.buyerOrderReference, invoice.sellerOrderReference].some((v) =>
             v?.toLowerCase().includes(needle),
           ),

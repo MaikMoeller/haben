@@ -1,6 +1,7 @@
 import { invoiceListStatus, invoiceOpen, legacyReferencedInvoiceId, type InvoiceListStatus } from "@haben/core";
 import { and, asc, desc, eq, lte, sql, type SQL } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { rechnungSuchbetraege } from "../../db/suchbetraege.ts";
 import { invoiceDocumentTotals } from "./invoice-taxes.ts";
 import { paperCancellationIds } from "./advance-payment-group.ts";
 import { cancelledIds, cancelledIdsUpTo } from "./cancelled-invoices.ts";
@@ -93,6 +94,7 @@ export function listInvoices(today: string, id?: string, q: Db | Tx = db, bis?: 
 
 /** Spalten der Rechnungsliste; die Schnellsuche liest dieselben (search.ts) */
 export const invoiceListFields = {
+  ...rechnungSuchbetraege,
   id: schema.invoices.id,
   kind: schema.invoices.kind,
   variant: schema.invoices.variant,

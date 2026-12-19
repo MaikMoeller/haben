@@ -2,6 +2,7 @@ import type { Kontenrahmen } from "@haben/core";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { belegAufteilungSql, belegKategorieSql, belegKontoSql } from "../../db/beleg-kategorie.ts";
 import { db, schema } from "../../db/index.ts";
+import { belegSuchbetraege } from "../../db/suchbetraege.ts";
 import { belegeImZeitraum, filterBelege, offeneBelegeImZeitraum, sortiere, sucheBelege, type BelegAuswahl } from "../../../lib/belegliste.ts";
 import { keinBelegSql } from "./kein-beleg.ts";
 import { belegKursMonat } from "./kurs.ts";
@@ -62,6 +63,7 @@ export async function listDocuments(filter: DocumentListFilter = {}, seite?: { l
       /** Zahl der Positionen bei mehreren Kategorien (#271); 0 = eine Kategorie gilt für den ganzen Beleg */
       splitCount: belegAufteilungSql(schema.documents.id),
       gross: schema.documents.gross,
+      ...belegSuchbetraege,
       currency: schema.documents.currency,
       externalSource: schema.documents.externalSource,
       externalId: schema.documents.externalId,

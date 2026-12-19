@@ -14,6 +14,7 @@ import { ORDER_STATUSES } from "../../../lib/auftraege.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { useTextTreffer } from "../../../lib/use-text-treffer.ts";
+import { suchbetragPasst } from "../../../lib/suchbetrag.ts";
 import { copyQuoteFn, getQuoteTextHits, getQuotes, removeQuoteDraft } from "../../../server/functions/quotes.ts";
 import aktionenStyles from "../../../styles/zeilen-aktionen.css?url";
 import { Icon } from "../../../components/Icon.tsx";
@@ -59,7 +60,7 @@ function QuotesPage() {
     ? quotes.filter(
         (quote) =>
           nachText.has(quote.id) ||
-          (range !== null && quote.gross !== null && (!quote.imported || quote.currency === "EUR") && inCentRange(range, quote.gross)) ||
+          (range !== null && (quote.imported ? quote.currency === "EUR" && inCentRange(range, quote.gross) : suchbetragPasst(range, quote))) ||
           [quote.number, quote.customer, quote.imported ? null : quote.contactName].some((v) => v?.toLowerCase().includes(needle)),
       )
     : quotes;

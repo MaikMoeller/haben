@@ -1,10 +1,11 @@
 import { parseDateSearch, parseEuroSearchRange, quoteStatus } from "@haben/core";
 import { replacedBySql } from "./quotes-read.ts";
 import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
-import { amountIn, inEinerVon, likePattern, numberRank, unaccentIlike } from "../../../lib/search.ts";
+import { inEinerVon, likePattern, numberRank, unaccentIlike } from "../../../lib/search.ts";
 import { type Fundstelle, fundstelleText } from "../../../lib/volltext.ts";
 import { db, schema } from "../../db/index.ts";
 import { firstHits, partsFor, runSearchParts, searchPart } from "../../db/search-parts.ts";
+import { angebotBetragPasst, rechnungBetragPasst } from "../../db/suchbetraege.ts";
 import { fundstelleFeld, volltextMuster } from "../../db/volltext.ts";
 import { today } from "../../today.ts";
 import { dunningsFor } from "./dunning.ts";
@@ -39,7 +40,7 @@ function invoicesPart(query: Lookup, { includeDrafts }: { includeDrafts: boolean
     unaccentIlike(invoices.buyerOrderReference, pattern),
     unaccentIlike(invoices.sellerOrderReference, pattern),
     unaccentIlike(sql`${invoices.buyer} ->> 'name'`, pattern),
-    range !== null ? amountIn(invoices.gross, range) : undefined,
+    range !== null ? rechnungBetragPasst(range) : undefined,
     queryDate !== null ? eq(invoices.issueDate, queryDate) : undefined,
   );
   const kurz = typeof query === "string" ? or(eigene, inArray(invoices.contactId, kontaktIds(pattern))) : undefined;
@@ -105,7 +106,7 @@ function quotesPart(query: Lookup, limit: number) {
   const eigene = or(
     unaccentIlike(quotes.number, pattern),
     unaccentIlike(sql`${quotes.buyer} ->> 'name'`, pattern),
-    range !== null ? amountIn(quotes.gross, range) : undefined,
+    range !== null ? angebotBetragPasst(range) : undefined,
     queryDate !== null ? eq(quotes.issueDate, queryDate) : undefined,
   );
   const kurz = typeof query === "string" ? or(eigene, inArray(quotes.contactId, kontaktIds(pattern))) : undefined;

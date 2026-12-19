@@ -30,7 +30,10 @@ import { documentQuerySchema, documentUploadSchema, type documentSchema, type do
 // „Kein Beleg“ (#2353) und der Hinweis „angekündigter Abschlag“ (#3398) geben die API nicht aus; ein einzelner Beleg
 // kommt ohne die Spalten der Liste. Seit #3298 stehen `abgelegtAm`, `abgelegtGrund` und `inVorlage` auch an der
 // Einzelansicht; `status` bleibt roh (`neu`).
-type ListRow = Omit<Awaited<ReturnType<typeof listDocuments>>[number], "splitCount" | "ownAccount" | "keinBeleg" | "angekuendigterAbschlag" | "kursMonat">;
+type ListRow = Omit<
+  Awaited<ReturnType<typeof listDocuments>>[number],
+  "splitCount" | "ownAccount" | "keinBeleg" | "angekuendigterAbschlag" | "kursMonat" | "suchBruttoEuro" | "suchBruttoFremd"
+>;
 /** Mit der Rechtsform: bookingIssues meldet eine Entnahmezeile bei GmbH und UG wie das Buchen (#1975) */
 type Loaded = NonNullable<Awaited<ReturnType<typeof getDocument>>> &
   Awaited<ReturnType<typeof documentCancellation>> & {

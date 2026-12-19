@@ -1,9 +1,10 @@
 import { parseDateSearch, parseEuroSearchRange } from "@haben/core";
 import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
-import { amountIn, inEinerVon, likePattern, numberRank, unaccentIlike } from "../../../lib/search.ts";
+import { inEinerVon, likePattern, numberRank, unaccentIlike } from "../../../lib/search.ts";
 import { type Fundstelle, fundstelleText } from "../../../lib/volltext.ts";
 import { db, schema } from "../../db/index.ts";
 import { firstHits, partsFor, runSearchParts, searchPart } from "../../db/search-parts.ts";
+import { belegBetragPasst } from "../../db/suchbetraege.ts";
 import {
   fundstelleFeld,
   fundstelleSql,
@@ -128,7 +129,7 @@ function documentsPart(query: string | { id: string }, limit: number) {
           ...(suchMuster !== null
             ? [suchformIlike(d.supplierName, suchMuster), suchformIlike(d.invoiceNumber, suchMuster), suchformIlike(d.filename, suchMuster)]
             : [unaccentIlike(d.supplierName, pattern), unaccentIlike(d.invoiceNumber, pattern), unaccentIlike(d.filename, pattern)]),
-          ...(queryRange !== null ? [amountIn(d.gross, queryRange)] : []),
+          queryRange !== null ? belegBetragPasst(queryRange) : undefined,
           ...(queryDate !== null ? [eq(d.documentDate, queryDate)] : []),
         )
       : undefined;

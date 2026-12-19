@@ -1,6 +1,7 @@
 import { quoteStatus as coreQuoteStatus, type QuoteListStatus } from "@haben/core";
 import { and, asc, desc, eq, or, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { angebotSuchbetraege } from "../../db/suchbetraege.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
 import type { ExternalReference } from "./external-reference.ts";
 import { invoiceDocumentTotalsById } from "./invoice-taxes.ts";
@@ -115,6 +116,7 @@ export async function listQuotes(today: string, id?: string) {
       validUntil: schema.quotes.validUntil,
       net: schema.quotes.net,
       gross: schema.quotes.gross,
+      ...angebotSuchbetraege,
       currency: schema.quotes.currency,
       decision: schema.quotes.decision,
       invoiceId: schema.quotes.invoiceId,

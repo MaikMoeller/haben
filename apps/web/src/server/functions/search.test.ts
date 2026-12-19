@@ -1,5 +1,8 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { sucheBelege } from "../../lib/belegliste.ts";
+import { suchbetragPasst } from "../../lib/suchbetrag.ts";
+import { parseEuroSearchRange } from "@haben/core";
 import { leeren, setupTestDb, testDatabaseUrl } from "../test-db.ts";
 import { kleinunternehmerStand } from "../modules/auswertungen/test-umsatz-stand.ts";
 
@@ -8,6 +11,8 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
   let contacts: typeof import("../modules/stammdaten/contacts.ts");
   let invoices: typeof import("../modules/rechnungen/index.ts");
   let quotes: typeof import("../modules/rechnungen/quotes.ts");
+  let rates: typeof import("../modules/stammdaten/exchange-rates.ts");
+  let belege: typeof import("../modules/belege/index.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
 
@@ -17,6 +22,8 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
     contacts = await import("../modules/stammdaten/contacts.ts");
     invoices = await import("../modules/rechnungen/index.ts");
     quotes = await import("../modules/rechnungen/quotes.ts");
+    rates = await import("../modules/stammdaten/exchange-rates.ts");
+    belege = await import("../modules/belege/index.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -126,6 +133,98 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
 
     const betragTreffer = await search.runCommandPaletteSearch("45,90", "inhaber");
     expect(betragTreffer.documents.hits.map((d) => d.supplierName)).toEqual(["Bergblick Cloud AG"]);
+  });
+
+  it("findet Rechnungen über das Brutto in Belegwährung und in Euro", async () => {
+    const [kunde] = await sql`select id from contacts where kundennummer = 'K-7701'`;
+    const rechnung = await invoices.createDraft(actor, {
+      contactId: kunde!.id,
+      issueDate: "2026-10-05",
+      serviceFrom: null,
+      serviceTo: null,
+      paymentTermDays: 14,
+      format: "zugferd",
+      note: "",
+      currency: "CHF",
+      exchangeRate: "1.25",
+      lines: [{ description: "Leistung für das Ausland", quantity: 1000, unit: "Std.", unitPrice: 480_000, taxRate: 0 }],
+    });
+    const [listenrechnung] = await invoices.listInvoices("2026-10-10", rechnung.id);
+    expect(listenrechnung).toMatchObject({ suchBruttoFremd: 480_000, suchBruttoEuro: 384_000 });
+    for (const eingabe of ["4.800,00", "3.840,00"]) {
+      expect(suchbetragPasst(parseEuroSearchRange(eingabe)!, listenrechnung!), eingabe).toBe(true);
+      const { invoices: treffer } = await search.runCommandPaletteSearch(eingabe, "inhaber");
+      expect(
+        treffer.hits.map(({ id }) => id),
+        eingabe,
+      ).toContain(rechnung.id);
+    }
+  });
+
+  it("findet Angebote über beide Beträge, in Euro mit dem Kurs des Leistungsmonats", async () => {
+    const [kunde] = await sql`select id from contacts where kundennummer = 'K-7701'`;
+    await rates.storeExchangeRates(
+      actor,
+      [
+        { currency: "CHF", month: "2031-09", rate: "1.25" },
+        { currency: "CHF", month: "2031-10", rate: "2" },
+      ],
+      "bmf",
+    );
+    const entwurf = {
+      contactId: kunde!.id,
+      issueDate: "2031-09-10",
+      validUntil: "2031-09-30",
+      serviceFrom: "2031-09-25",
+      serviceTo: "2031-10-10",
+      note: "",
+      currency: "CHF",
+      lines: [{ description: "Leistung für das Ausland", quantity: 1000, unit: "Std.", unitPrice: 480_101, taxRate: 0 }],
+    } satisfies Parameters<typeof invoices.createQuoteDraft>[1];
+    const angebot = await invoices.createQuoteDraft(actor, entwurf);
+    const [listenangebot] = await invoices.listQuotes("2031-09-10", angebot.id);
+    expect(listenangebot).toMatchObject({ suchBruttoFremd: 480_101, suchBruttoEuro: 240_051 });
+    for (const eingabe of ["4.801,01", "2.400,51"]) {
+      expect(suchbetragPasst(parseEuroSearchRange(eingabe)!, listenangebot!), eingabe).toBe(true);
+      const { quotes: treffer } = await search.runCommandPaletteSearch(eingabe, "inhaber");
+      expect(
+        treffer.hits.map(({ id }) => id),
+        eingabe,
+      ).toContain(angebot.id);
+    }
+    const { quotes: falscherMonat } = await search.runCommandPaletteSearch("3.840,81", "inhaber");
+    expect(falscherMonat.hits).toEqual([]);
+
+    const ohneKurs = await invoices.createQuoteDraft(actor, { ...entwurf, currency: "CAD" });
+    const [listenangebotOhneKurs] = await invoices.listQuotes("2031-09-10", ohneKurs.id);
+    expect(listenangebotOhneKurs).toMatchObject({ suchBruttoFremd: 480_101, suchBruttoEuro: null });
+    const { quotes: originalbetrag } = await search.runCommandPaletteSearch("4.801,01", "inhaber");
+    expect(originalbetrag.hits.map(({ id }) => id)).toContain(ohneKurs.id);
+    const { quotes: eurobetrag } = await search.runCommandPaletteSearch("2.400,51", "inhaber");
+    expect(eurobetrag.hits.map(({ id }) => id)).not.toContain(ohneKurs.id);
+  });
+
+  it("findet Belege nach Originalbrutto je Steuersatz und nach gespeichertem Eurobrutto", async () => {
+    const [beleg] = await sql`insert into documents (supplier_name, filename, mime_type, size, sha256, currency, exchange_rate, gross, stated_gross)
+      values ('Bergsee GmbH', 'bergsee.pdf', 'application/pdf', 1, 'bergsee-2950', 'CHF', '1.25', 385_601, 482_002) returning id`;
+    await sql`insert into document_amounts (document_id, tax_rate, net, tax, original_net, original_tax) values
+      (${beleg!.id}, 1900, 320_000, 32_000, 400_000, 40_000),
+      (${beleg!.id}, 700, 32_000, 1_601, 40_000, 2_001)`;
+    const { documents } = await belege.belegliste({ status: "alle", sort: "datum" }, "SKR03");
+    for (const eingabe of ["4.820,01", "3.856,01"]) {
+      expect(
+        sucheBelege(documents, eingabe).map(({ id }) => id),
+        eingabe,
+      ).toContain(beleg!.id);
+      const { documents: treffer } = await search.runCommandPaletteSearch(eingabe, "inhaber");
+      expect(
+        treffer.hits.map(({ id }) => id),
+        eingabe,
+      ).toContain(beleg!.id);
+    }
+    expect(sucheBelege(documents, "4.820,02")).toEqual([]);
+    const { documents: abgleichbetrag } = await search.runCommandPaletteSearch("4.820,02", "inhaber");
+    expect(abgleichbetrag.hits).toEqual([]);
   });
 
   it("liefert für die Steuerberatung weder Kontakte noch Angebote noch Rechnungsentwürfe", async () => {
