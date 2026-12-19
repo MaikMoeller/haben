@@ -1,4 +1,4 @@
-import { privateUsePosting } from "@haben/core";
+import { kalenderjahr, privateUsePosting } from "@haben/core";
 import { asc } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import { type LeasedVehicle, vehicleBookedYears, vehicleUseForYear, type VehicleYearUse } from "./leased-vehicles.ts";
@@ -19,7 +19,8 @@ export async function vehiclesTodo(tx: Tx, year: number, kleinunternehmer: (mont
   const todo: { vehicle: LeasedVehicle; use: VehicleYearUse }[] = [];
   for (const vehicle of vehicles) {
     const done = booked.get(vehicle.id) ?? [];
-    const start = Number(vehicle.leaseStart.slice(0, 4));
+    // Kalenderjahr (#2880): Fahrzeuge gibt es nur im Einzelunternehmen und in der GbR; ein abweichendes Wirtschaftsjahr gibt es nur für GmbH und UG (#701)
+    const start = kalenderjahr(vehicle.leaseStart);
     const earlier = Array.from({ length: Math.max(0, year - start) }, (_, i) => start + i).filter(
       (y) => vehicleUseForYear(vehicle, y).withdrawal !== 0 && !done.includes(y),
     );

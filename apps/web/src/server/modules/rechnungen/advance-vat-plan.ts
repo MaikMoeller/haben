@@ -1,8 +1,9 @@
-import { legacyAdvanceBalancePlan } from "./advance-transition-plan.ts";
+import { bilanzWechsel, legacyAdvanceBalancePlan } from "./advance-transition-plan.ts";
 import {
   advanceBalancePlan,
   advanceUsesPayments,
-  gewinnermittlungImJahr,
+  gewinnermittlungAmTag,
+  kalenderjahrZeitraum,
   isEinzelunternehmen,
   advanceVatSchedule,
   advanceVatDifference,
@@ -151,6 +152,8 @@ export interface ManagedAdvancePlan {
   balanceChanges: AdvanceBalanceChange[];
   /** Bei Alt-EÜR-Ketten nur Differenzen ab diesem Jahr buchen; frühere Werte stecken in der geprüften Eröffnung. */
   transitionYear?: number;
+  /** Erster Tag des Wirtschaftsjahres `transitionYear` */
+  transitionStart?: string;
 }
 
 /**
@@ -267,23 +270,14 @@ export async function loadAdvanceVatPlan(
   const events = await paymentEvents(invoices, q);
   const total = totals.get(original.id)!.taxes;
   if (refundOnly(original)) return refundPlan(original, corrections, totals, events, taxes);
-  const [company] = await q
-    .select({
-      kontenrahmen: schema.company.kontenrahmen,
-      rechtsform: schema.company.rechtsform,
-      bilanzAbJahr: schema.company.bilanzAbJahr,
-      bilanzEinstieg: schema.company.bilanzEinstieg,
-    })
-    .from(schema.company)
-    .where(eq(schema.company.id, 1));
-  const transitionYear = previewYear ?? (company?.bilanzEinstieg === "wechsel" ? company.bilanzAbJahr : null);
+  const { company, transitionYear, transitionStart } = await bilanzWechsel(q, previewYear);
   const transition =
     !!transitionYear &&
     isEinzelunternehmen(company!.rechtsform) &&
     original.advanceType === "anzahlung" &&
     original.advanceAccounting === null &&
-    original.issueDate < `${transitionYear}-01-01`;
-  const bilanz = original.advanceAccounting === "deferred" && gewinnermittlungImJahr(company!, Number(original.issueDate.slice(0, 4))) === "bilanz";
+    original.issueDate < transitionStart;
+  const bilanz = original.advanceAccounting === "deferred" && gewinnermittlungAmTag(company!, original.issueDate) === "bilanz";
   const normal = original.variant === null && original.advanceAccounting === "deferred";
   const performance = await planPerformance(original, invoices, corrections, q, taxes, transition, bilanz);
   const correctionsById = new Map(corrections.map((invoice) => [invoice.id, invoice]));
@@ -306,7 +300,7 @@ export async function loadAdvanceVatPlan(
     invoiceIds: new Set(invoices.map((i) => i.id)),
     changes,
     postingChanges: special ? advanceVatDifference(normalWriteOffs, changes) : changes,
-    ...(transition ? { transitionYear: transitionYear! } : {}),
+    ...(transition ? { transitionYear: transitionYear!, transitionStart } : {}),
     balanceChanges: transition
       ? (
           await legacyAdvanceBalancePlan(
@@ -323,7 +317,7 @@ export async function loadAdvanceVatPlan(
               original.taxDetails?.assetDisposal ?? false,
             ),
           )
-        ).filter((change) => previewYear !== undefined || change.date >= `${transitionYear}-01-01`)
+        ).filter((change) => previewYear !== undefined || change.date >= transitionStart)
       : bilanz
         ? advanceBalancePlan(
             total,
@@ -339,8 +333,9 @@ export async function loadAdvanceVatPlan(
 
 /** Neue Anzahlungen und gekennzeichnete Korrekturketten: Bestandsbelege laufen unverändert durch ihre bisherigen Nebenbücher. */
 export async function advanceVatPlans(q: Db | Tx, year: number, taxes = invoiceTaxReader(q)): Promise<ManagedAdvancePlan[]> {
-  const start = `${year}-01-01`;
-  const end = `${year + 1}-01-01`;
+  // Umsatzsteuer: Kalenderjahr (§ 16 Abs. 1 UStG)
+  const start = kalenderjahrZeitraum(year).von;
+  const end = kalenderjahrZeitraum(year + 1).von;
   // Vorjahresanzahlungen zählen, wenn im Zieljahr Zahlung, Verrechnung, Korrektur oder Schlussleistung anfällt. Nicht die komplette
   // Historie je Quartal ausrechnen: Nur Kandidaten-IDs ermitteln, dann deren zusammenhängenden Plan laden.
   // Rechnungen mit normalen Buchungen nur, wenn ein Storno oder eine Korrektur das Kennzeichen „rueckgewaehr“ trägt.

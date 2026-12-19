@@ -11,6 +11,7 @@ import {
   type LstaKennzahlen,
   type LstaTurnus,
   type LstaZeitraum,
+  kalenderjahr,
 } from "@haben/core";
 import { buildLStAXml, LSTA_JAHRE, LSTA_JAHRE_TEXT, lstaAusfuellliste, type ElsterClient, type ElsterResult } from "@haben/elster";
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
@@ -202,10 +203,10 @@ export async function lstaZeitraeume(today: string, q: Db | Tx = db): Promise<(L
     .from(s)
     .where(and(eq(s.kind, "send"), eq(s.ok, true)));
   const jahre = new Map<number, LstaTurnus>();
-  for (const year of new Set(tage.map((t) => Number(t.zahltag.slice(0, 4))))) jahre.set(year, (await turnusDesJahres(year, q)).turnus);
+  for (const year of new Set(tage.map((t) => kalenderjahr(t.zahltag)))) jahre.set(year, (await turnusDesJahres(year, q)).turnus);
   const zeitraeume = new Map<string, LstaZeitraum>();
   for (const { zahltag } of tage) {
-    const z = lstaZeitraumAm(zahltag, jahre.get(Number(zahltag.slice(0, 4)))!);
+    const z = lstaZeitraumAm(zahltag, jahre.get(kalenderjahr(zahltag))!);
     zeitraeume.set(lstaKey(z), z);
   }
   for (const z of gesendet) zeitraeume.set(lstaKey(z), z);

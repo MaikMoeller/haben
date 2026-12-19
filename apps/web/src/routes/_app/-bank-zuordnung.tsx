@@ -1,5 +1,5 @@
 import { getRouteApi } from "@tanstack/react-router";
-import { direktMitKostenstelle, formatDecimal } from "@haben/core";
+import { direktMitKostenstelle, formatDecimal, wirtschaftsjahrZu } from "@haben/core";
 import { useCallback } from "react";
 import { BankDuplicateNotice } from "../../components/BankDuplicateNotice.tsx";
 import { GebuehrWahl, zuordnenText } from "../../components/BankGebuehr.tsx";
@@ -26,6 +26,7 @@ import { RestAktionen } from "./-bank-zuordnung-rest.tsx";
 import { BuchungsartWahl, KandidatWahl } from "./-bank-zuordnung-wahl.tsx";
 import { istStorno, VonHandAngaben } from "./-bank-von-hand.tsx";
 import { buchungstag, ReassignmentField } from "./-bank-wiederzuordnung.tsx";
+import { FreieGegenbuchungKarte } from "./-bank-zuordnung-gegenbuchung.tsx";
 import { BesterTreffer, DirektVorschlagKarte, UmsatzKopf, ZuordnungenListe } from "./-bank-zuordnung-teile.tsx";
 import { type Gebuehr, type Optionen, useEnterOrdnetZu, useZuordnung, type Zuordnung } from "./-bank-zuordnung-zustand.ts";
 import { aktiveKontovorgabe, BankKostenstellenWahl } from "./-bank-kostenstellen.tsx";
@@ -167,6 +168,7 @@ function Vorschlaege({ z }: { z: Zuordnung }) {
           }
         />
       )}
+      {z.detail.freieGegenbuchungen.length > 0 && <FreieGegenbuchungKarte key={tx.id} z={z} />}
     </>
   );
 }
@@ -176,6 +178,7 @@ function Auswahl({ z }: { z: Zuordnung }) {
   const { tx, wahl, error, optionen } = z;
   const { mode, directKind } = wahl;
   const kontenrahmen = bankRoute.useLoaderData().kontenrahmen;
+  const { wirtschaftsjahrBeginn: beginnMonat } = bankRoute.useRouteContext();
   return (
     <>
       {mode === "other" && (
@@ -238,7 +241,8 @@ function Auswahl({ z }: { z: Zuordnung }) {
           wahl={kategorieAngabe(wahl.kategorie, optionen.kategorieOptionen.ownAccounts ?? [])}
           amount={wahl.signedAmount}
           kontenrahmen={kontenrahmen}
-          jahr={Number(buchungstag(z.detail.reassignment, wahl.signedAmount, z.reassignment, tx.bookingDate).slice(0, 4))}
+          // Buchungsjahr wie in ledger.post: das Wirtschaftsjahr des Buchungstags (#2880)
+          jahr={wirtschaftsjahrZu(buchungstag(z.detail.reassignment, wahl.signedAmount, z.reassignment, tx.bookingDate), { beginnMonat }).jahr}
         />
       )}
     </>

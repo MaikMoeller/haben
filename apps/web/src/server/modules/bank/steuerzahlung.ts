@@ -14,6 +14,7 @@ import { and, eq, lte, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { UserError } from "../../errors.ts";
 import { schema, type Tx } from "../../db/index.ts";
+import { loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 
 /*
  * Steuerzahlung als Zuordnung eines Bankumsatzes (Roadmap Platz 13): Kontierung und Buchung aus packages/core/src/
@@ -32,21 +33,23 @@ export async function sperreSteuerrueckstellung(tx: Tx): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('haben.steuerrueckstellung'))`);
 }
 
-type Firma = { kontenrahmen: Kontenrahmen; rechtsform: Rechtsform };
+type Firma = { kontenrahmen: Kontenrahmen; rechtsform: Rechtsform; wirtschaftsjahrBeginn: number };
 type Umsatz = { bookingDate: string; counterpartyName: string; purpose: string | null };
 
 export function kontierungSteuerzahlung(company: Firma, bank: Umsatz, angabe: Steuerangabe, amount: Cents) {
-  return steuerKontierung(angabe, amount, bank.bookingDate, company.kontenrahmen, company.rechtsform, bank.purpose === "privat");
+  const privatesKonto = bank.purpose === "privat";
+  return steuerKontierung(angabe, amount, bank.bookingDate, company.kontenrahmen, company.rechtsform, privatesKonto, wirtschaftsjahrEinstellung(company));
 }
 
 /**
- * Was von der Rückstellung für das Bezugsjahr noch offen ist: zum 31.12. des Jahres gebildet (Haben − Soll auf dem
+ * Was von der Rückstellung für das Bezugsjahr noch offen ist: zum Schluss seines Wirtschaftsjahres gebildet (#2880) (Haben − Soll auf dem
  * Rückstellungskonto in Buchungen dieses Tages außer Zahlungen, so bucht der Jahresabschluss die Rückstellung) abzüglich
  * dessen, was Steuerzahlungen für dasselbe Jahr schon verbraucht haben, höchstens der Saldo des Kontos am Tag der Zahlung
  * (etwa nach einer Auflösung von Hand).
  */
 async function offeneRueckstellung(tx: Tx, konto: string, jahr: number, datum: string, kontenrahmen: Kontenrahmen): Promise<Cents> {
   await sperreSteuerrueckstellung(tx);
+  const stichtag = wirtschaftsjahrDerFirma(await loadCompany(tx), jahr).bis;
   const l = schema.journalLines;
   const e = schema.journalEntries;
   const haben = sql<number>`coalesce(sum(${l.credit} - ${l.debit}), 0)`.mapWith(Number);
@@ -55,14 +58,14 @@ async function offeneRueckstellung(tx: Tx, konto: string, jahr: number, datum: s
     .select({ betrag: haben })
     .from(l)
     .innerJoin(e, eq(e.id, l.entryId))
-    .where(and(konten, eq(e.date, `${jahr}-12-31`), ne(e.sourceType, "allocation")));
+    .where(and(konten, eq(e.date, stichtag), ne(e.sourceType, "allocation")));
   // Verbraucht: Zahlungen für das Jahr samt Gegenbuchungen aufgehobener Zuordnungen (die Gegenzeile trägt dasselbe Jahr)
   const [verbraucht] = await tx
     .select({ betrag: haben })
     .from(l)
     .innerJoin(e, eq(e.id, l.entryId))
     .innerJoin(schema.allocations, and(eq(e.sourceType, "allocation"), eq(e.sourceId, schema.allocations.id)))
-    .where(and(konten, eq(schema.allocations.taxYear, jahr), sql`${e.date} > ${`${jahr}-12-31`}`));
+    .where(and(konten, eq(schema.allocations.taxYear, jahr), sql`${e.date} > ${stichtag}`));
   const [saldo] = await tx
     .select({ betrag: haben })
     .from(l)

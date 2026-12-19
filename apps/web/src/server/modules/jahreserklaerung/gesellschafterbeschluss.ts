@@ -8,7 +8,7 @@ import { db, schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { attachmentFileProblem, storeAttachmentFile, type AttachmentFile } from "../../pdf-anhang.ts";
 import { loadFile, sha256Of } from "../../storage.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 import { jahresabschluss } from "../jahresabschluss/index.ts";
 import { kapgErklaerungAngaben } from "../koerperschaft/index.ts";
 import { beschlussZahlenFehler, beschlussZahlenPruefwert } from "./beschluss-pruefwert.ts";
@@ -91,9 +91,11 @@ export async function erstelleBeschluss(actor: string, raw: z.input<typeof besch
   const parsed = beschlussInputSchema.safeParse(raw);
   if (!parsed.success) throw new BeschlussError(parsed.error.issues[0]!.message);
   const input = parsed.data;
-  if (input.datum <= `${input.year}-12-31` || input.datum > heute)
+  // Nach dem Geschäftsjahr: nach dem Abschlussstichtag, dem Ende des Wirtschaftsjahres
+  const stichtag = wirtschaftsjahrDerFirma(await loadCompany(), input.year).bis;
+  if (input.datum <= stichtag || input.datum > heute)
     throw new BeschlussError("Der Beschlusstag muss nach dem Geschäftsjahr liegen und darf nicht in der Zukunft liegen.");
-  if (input.fassungDatum <= `${input.year}-12-31` || input.fassungDatum > input.datum)
+  if (input.fassungDatum <= stichtag || input.fassungDatum > input.datum)
     throw new BeschlussError("Die Abschlussfassung muss nach dem Geschäftsjahr und spätestens am Beschlusstag erstellt sein.");
   return withActor(actor, async (tx) => {
     await tx.execute(sql`select haben_lock_audit_chain()`);

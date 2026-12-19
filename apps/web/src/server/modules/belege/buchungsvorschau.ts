@@ -1,4 +1,4 @@
-import { belegZahlungPosting, zeilenFuersJournal, type Cents, type Kontenrahmen, type PostingLine } from "@haben/core";
+import { belegZahlungPosting, wirtschaftsjahrZu, zeilenFuersJournal, type Cents, type Kontenrahmen, type PostingLine } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { userMessage } from "../../errors.ts";
@@ -135,7 +135,9 @@ export async function buchungsvorschau(id: string, input: DocumentInput): Promis
 
 /** Die Zeilen mit den Konten des Buchungsjahrs, wie post() sie ins Journal schreibt (ohne Zeilen ohne Betrag) */
 function vorschauZeilen(firma: Firma, datum: string, herkunft: "document" | "belegzahlung", lines: PostingLine[]): VorschauZeile[] {
-  return zeilenFuersJournal(firma.kontenrahmen, { jahr: Number(datum.slice(0, 4)), herkunft, ursprungsjahr: null, zeilen: lines })
+  // Buchungsjahr wie in ledger.post: das Wirtschaftsjahr des Tages (#2880)
+  const jahr = wirtschaftsjahrZu(datum, { beginnMonat: firma.wirtschaftsjahrBeginn }).jahr;
+  return zeilenFuersJournal(firma.kontenrahmen, { jahr, herkunft, ursprungsjahr: null, zeilen: lines })
     .filter((l) => l.debit !== 0 || l.credit !== 0)
     .map((l) => ({ account: l.account, name: accountName(firma.kontenrahmen, l.account), debit: l.debit, credit: l.credit }));
 }

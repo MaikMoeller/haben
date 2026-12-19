@@ -17,6 +17,11 @@ concurrency:
   group: ci-voll-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'schedule' }}
 
+# Hängt eine Verbindung zur npm-Registry, wartete bun install bis zum Neuversuch sechs Minuten (in etwa jedem
+# zehnten Lauf in irgendeinem Job); so nach 30 Sekunden ohne Daten. Gilt nur für Leerlauf, nicht für langsame Downloads
+env:
+  BUN_CONFIG_HTTP_IDLE_TIMEOUT: 30
+
 jobs:
   ci-image:
     runs-on: ubuntu-latest
@@ -85,8 +90,6 @@ jobs:
         env:
           PGPASSWORD: haben
         run: ${{ env.CI_IMAGE == '' && format('docker exec {0}', job.services.postgres.id) || '' }} psql -h "$DB_HOST" -U haben -d haben_e2e -qc "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
-      - if: env.CI_IMAGE == ''
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends poppler-utils
       - run: bun run build
       - name: Barrierefreiheit über alle Seiten
         run: bun run e2e barrierefreiheit.spec.ts
@@ -106,12 +109,10 @@ jobs:
           if-no-files-found: ignore
 
   handy-webkit:
-    needs: ci-image
     runs-on: ubuntu-latest
-    container: ${{ needs.ci-image.outputs.image }}
     env:
-      DB_HOST: ${{ needs.ci-image.outputs.image != '' && 'postgres' || 'localhost' }}
-      CI_IMAGE: ${{ needs.ci-image.outputs.image }}
+      # Ohne Container: Das CI-Image hat nur Chromium, WebKit kommt aus dem Cache der Browser
+      DB_HOST: localhost
     services:
       postgres:
         image: postgres:19
@@ -127,35 +128,31 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7
-      - if: env.CI_IMAGE == ''
-        uses: oven-sh/setup-bun@v2
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - if: env.CI_IMAGE == ''
-        run: printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-wiederholen >/dev/null
+      - run: printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-wiederholen >/dev/null
       - id: playwright
-        if: env.CI_IMAGE == ''
         working-directory: apps/web
         run: echo "version=$(bun --bun playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
       - id: browsers
-        if: env.CI_IMAGE == ''
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-chromium-webkit
-      - if: env.CI_IMAGE == '' && steps.browsers.outputs.cache-hit != 'true'
+      - if: steps.browsers.outputs.cache-hit != 'true'
         working-directory: apps/web
         run: bun --bun playwright install --with-deps chromium webkit
-      - if: env.CI_IMAGE == '' && steps.browsers.outputs.cache-hit == 'true'
+      - if: steps.browsers.outputs.cache-hit == 'true'
         working-directory: apps/web
         run: bun --bun playwright install-deps chromium webkit
       - name: PostgreSQL ohne fsync
         env:
           PGPASSWORD: haben
-        run: ${{ env.CI_IMAGE == '' && format('docker exec {0}', job.services.postgres.id) || '' }} psql -h "$DB_HOST" -U haben -d haben_e2e -qc "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
-      - if: env.CI_IMAGE == ''
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends poppler-utils
+        run: docker exec ${{ job.services.postgres.id }} psql -h "$DB_HOST" -U haben -d haben_e2e -qc "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
       - run: bun run build
       - name: Auswahlblatt am iPhone (WebKit)
         run: bun run e2e

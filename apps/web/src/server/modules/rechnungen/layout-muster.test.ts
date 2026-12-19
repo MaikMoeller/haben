@@ -1,4 +1,5 @@
 import { type RenderedSheet, type RenderJob, startvorlage } from "@haben/dokumente";
+import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
@@ -58,6 +59,27 @@ describe.skipIf(!testDatabaseUrl)("Musteransicht der Layouts (Postgres, #2057)",
     expect(await layoutMuster({ kind: "eigen", id: row!.id }, undefined, renderer)).toBe(muster);
     expect(renderer.render).toHaveBeenCalledOnce();
   });
+
+  it("zeigt PDF-Briefpapier im Muster eingebauter und eigener Layouts als Vorschau", async () => {
+    const pdf = new Uint8Array(await readFile(new URL("../stammdaten/test-fixtures/briefpapier-a4.pdf", import.meta.url)));
+    const { saveBackground, removeBackground } = await import("../stammdaten/background.ts");
+    const [row] = await sql<{ id: string }[]>`
+      insert into beleg_layouts (name, art, source, sha256, schema_version, packages)
+      values ('Briefpapierlayout', 'beleg', ${startvorlage("beleg")}, 'briefpapier', 1, '[]'::jsonb)
+      returning id`;
+    await saveBackground("test-user", pdf);
+    try {
+      const eingebaut = stub();
+      await layoutMuster({ kind: "eingebaut", id: "standard" }, undefined, eingebaut.renderer);
+      expect(eingebaut.auftraege[0]!.files.some((file) => file.name === "briefpapier.png")).toBe(true);
+
+      const eigen = stub();
+      await layoutMuster({ kind: "eigen", id: row!.id }, undefined, eigen.renderer);
+      expect(eigen.auftraege[0]!.files.some((file) => file.name === "briefpapier.png")).toBe(true);
+    } finally {
+      await removeBackground("test-user");
+    }
+  }, 30_000);
 
   it("gibt einem eigenen Mahnungslayout die Mahnungsdaten", async () => {
     const [row] = await sql<{ id: string }[]>`

@@ -144,6 +144,10 @@ function buildDocument() {
       { name: "Leistungen", description: "Zeiteinträge je Kunde, auch aus Zeiterfassungsprogrammen wie Kimai; abgerechnet wird in Haben" },
       { name: "Bank", description: "Bankumsätze nach dem Importvertrag in freigegebene Quellen liefern; zugeordnet und gebucht wird in Haben" },
       { name: "Übersicht", description: "Stand auf einen Blick und offene Posten lesen, für die Anzeige in eigenen Programmen" },
+      {
+        name: "Webhooks",
+        description: "Ereignisse aus Haben signiert an eine eigene Adresse melden lassen, etwa an n8n; jedes Token verwaltet nur seine eigenen",
+      },
     ],
     paths,
     components: {

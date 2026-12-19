@@ -93,7 +93,13 @@ export function documentFigures(f: DocumentFields, rowState: DocumentRows, data:
   // Kostensumme, der Betrag des Belegs gegen den Saldo. Zwei Proben, jede gegen ihre eigene Bezugsgröße — die eine
   // ersetzt nicht die andere, und der Betrag muss nicht auf die Kostensumme gesetzt werden.
   const abrechnung = data.document.abrechnung ?? null;
-  const restKosten = abrechnung && gross !== null ? Math.abs(gross) - abrechnung.kostensumme : null;
+  // Die Kostenprobe zählt die Steuer der Positionen, nicht die gebuchte Saldo-Steuer (#3370): Festgeschrieben trägt
+  // `data.amounts` bei einer Abrechnung die Differenz (den Saldo) je Satz, und die Übersteuerung oben setzt diese Steuer
+  // in `parsed`. Die Abrechnung ist eine Rechnung aus mehreren Dokumenten (§ 31 Abs. 1 UStDV, UStAE 14.1 Abs. 1 Satz 1):
+  // Die Kostensumme steht gegen die Aufstellung, also gegen netto + Steuer aus den Positionen; § 13b bleibt wie in
+  // `gross`: gezahlt wird netto, die Steuer geht ans Finanzamt.
+  const kostenGross = valid ? (gerechnet ?? []).reduce((s, p) => s + p.net + (reverseCharge ? 0 : p.tax), 0) : null;
+  const restKosten = abrechnung && kostenGross !== null ? Math.abs(kostenGross) - abrechnung.kostensumme : null;
   // Der erwartete Betrag trägt das Vorzeichen der Abrechnung: Ein Guthaben ist negativ, und ein eingetragener Betrag mit
   // dem falschen Vorzeichen weicht ab, statt als derselbe Betrag durchzugehen (#3212). Die Richtung kommt aus dem Saldo
   // im Merker, nicht aus `abrechnung.betrag`: Den Betrag überschreibt die Maske beim Speichern mit dem Eingabewert
@@ -113,6 +119,7 @@ export function documentFigures(f: DocumentFields, rowState: DocumentRows, data:
     foreign,
     rate,
     gross,
+    kostenGross,
     rest,
     abrechnung,
     saldoSoll,

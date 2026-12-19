@@ -1,6 +1,7 @@
 import { formatDecimal } from "@haben/core";
 import { describe, expect, it } from "vitest";
 import { type Extraction, toFields } from "../../../server/modules/belege/extraction-schema.ts";
+import { abrechnungProben } from "./-beleg-abgleich.ts";
 import type { DocumentFields, DocumentRows } from "./-beleg-felder.ts";
 import { positionenAusDetail } from "./-beleg-laden.ts";
 import { documentFieldErrors, documentFigures, NUR_BEIM_BUCHEN } from "./-beleg-pruefung.ts";
@@ -121,5 +122,130 @@ describe("Abrechnung in der Maske: Kosten in den Positionen, Differenz als Betra
     } as unknown as DocumentRows;
     const fehler = documentFieldErrors(felder, zeilen, documentFigures(felder, zeilen, data, false));
     expect(fehler.rest).toMatch(/313,60\s€ zu viel verteilt: die Positionen ergeben 346,80\s€, das Gesamt laut Beleg 33,20\s€/);
+  });
+});
+
+/**
+ * Eine gebuchte Abrechnung (#3370): Die Positionen sind die Kosten des Zeitraums, `amounts` trägt wie in
+ * `document_amounts` die Differenz (den Saldo) je Satz. `abrechnung` ist der Merker am Beleg, `null` für einen
+ * gewöhnlichen Beleg. Alle Beträge sind erfunden.
+ */
+function gebucht(opts: {
+  positionen: readonly { net: number; taxRate: number }[];
+  amounts: readonly { taxRate: number; net: number; tax: number }[];
+  abrechnung: { kostensumme: number; saldo: number | null; betrag: number } | null;
+  gesamt: string;
+  reverseCharge?: string | null;
+}) {
+  const zeilen = {
+    basis: "netto" as const,
+    positionen: positionenAusDetail(
+      opts.positionen.map((p) => ({
+        category: "sonstiges" as const,
+        ownAccountId: null,
+        description: "",
+        taxRate: p.taxRate,
+        net: p.net,
+        tax: 0,
+        originalNet: null,
+      })),
+      [],
+      false,
+      "netto",
+    ),
+    steuerLautBeleg: {},
+    zusatzSaetze: [],
+    verworfeneSaetze: [],
+    vorsteuerAnteile: {},
+    gesamt: opts.gesamt,
+  } as unknown as DocumentRows;
+  const detail = {
+    document: { vorsteuerAbzug: true, currency: "EUR", abrechnung: opts.abrechnung },
+    amounts: opts.amounts,
+    privatanteilAmBeleg: false,
+    kleinunternehmer: false,
+    ohneVorsteuerabzug: false,
+  } as unknown as Detail;
+  const figures = documentFigures({ ...felder, reverseCharge: opts.reverseCharge ?? null } as DocumentFields, zeilen, detail, true);
+  return { figures, zeilen, detail };
+}
+
+describe("Gebuchte Abrechnung mit USt: Kostenprobe aus den Positionen (#3370)", () => {
+  it("die Saldo-USt in `amounts` verdirbt die Kostenprobe nicht: Kosten und Betrag stimmen", () => {
+    // Schlussrechnung: Kosten 200,00 € netto + 38,00 € USt = 238,00 €; Zahlungen 100,00 €, Saldo 138,00 € (Nachzahlung).
+    // Gebucht stehen in `document_amounts` die Saldo-Beträge: 115,97 € netto + 22,03 € USt zu 19 %.
+    const { figures } = gebucht({
+      positionen: [{ net: 20_000, taxRate: 1900 }],
+      amounts: [{ taxRate: 1900, net: 11_597, tax: 2_203 }],
+      abrechnung: { kostensumme: 23_800, saldo: 13_800, betrag: 13_800 },
+      gesamt: "138,00",
+    });
+    // Die gebuchte Steueranzeige je Satz und `gross` bleiben wie heute: die Steuer aus dem Saldo
+    expect(figures.saetze).toEqual([{ taxRate: 1900, net: 20_000, tax: 2_203, berechnet: 2_203 }]);
+    expect(figures.gross).toBe(22_203);
+    // Die Kostenprobe zählt die Positionen: 200,00 € + 38,00 € = 238,00 € wie die Kostensumme des Belegs
+    expect(figures.rest).toBe(0);
+    expect(figures.restBetrag).toBe(0);
+    expect(figures.belegBetrag).toBe(13_800);
+    expect(abrechnungProben(figures)).toEqual({ kosten: "stimmt", betrag: "stimmt" });
+  });
+
+  it("eine Gutschrift (negativer Saldo) bleibt grün", () => {
+    // Dieselben Kosten 238,00 €, Zahlungen 295,00 € → Guthaben −57,00 €; Saldo-Beträge: −47,90 € netto, −9,10 € USt
+    const { figures } = gebucht({
+      positionen: [{ net: 20_000, taxRate: 1900 }],
+      amounts: [{ taxRate: 1900, net: -4_790, tax: -910 }],
+      abrechnung: { kostensumme: 23_800, saldo: -5_700, betrag: -5_700 },
+      gesamt: "-57,00",
+    });
+    expect(figures.gross).toBe(19_090);
+    expect(figures.rest).toBe(0);
+    expect(figures.restBetrag).toBe(0);
+    expect(abrechnungProben(figures)).toEqual({ kosten: "stimmt", betrag: "stimmt" });
+  });
+
+  it("eine Abrechnung mit 0 % bleibt unverändert grün", () => {
+    // Kosten 300,00 € zu 0 %, Zahlungen 120,00 €, Saldo 180,00 €; in `amounts` steht dieselbe Steuer von 0,00 €
+    const { figures } = gebucht({
+      positionen: [{ net: 30_000, taxRate: 0 }],
+      amounts: [{ taxRate: 0, net: 18_000, tax: 0 }],
+      abrechnung: { kostensumme: 30_000, saldo: 18_000, betrag: 18_000 },
+      gesamt: "180,00",
+    });
+    expect(figures.gross).toBe(30_000);
+    expect(figures.rest).toBe(0);
+    expect(figures.restBetrag).toBe(0);
+    expect(abrechnungProben(figures)).toEqual({ kosten: "stimmt", betrag: "stimmt" });
+  });
+
+  it("§ 13b: die Kostenprobe zählt netto, ohne die Steuer aus dem Saldo", () => {
+    // § 13b: Die Steuer schuldet der Empfänger; die Kosten des Zeitraums sind das Netto (200,00 €), die 38,00 € USt
+    // stehen nicht im Betrag. Die Saldo-Beträge in `amounts` tragen 19,00 € USt auf 100,00 € netto.
+    const { figures } = gebucht({
+      positionen: [{ net: 20_000, taxRate: 1900 }],
+      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      abrechnung: { kostensumme: 20_000, saldo: 10_000, betrag: 10_000 },
+      gesamt: "100,00",
+      reverseCharge: "13b",
+    });
+    expect(figures.gross).toBe(20_000);
+    expect(figures.rest).toBe(0);
+    expect(figures.restBetrag).toBe(0);
+    expect(abrechnungProben(figures)).toEqual({ kosten: "stimmt", betrag: "stimmt" });
+  });
+
+  it("ohne Abrechnung bleiben die Proben leer und die gebuchte Steuer gilt wie bisher", () => {
+    // Gewöhnlicher gebuchter Beleg: gebucht sind 37,00 € USt statt der gerechneten 38,00 € (festgeschrieben)
+    const { figures } = gebucht({
+      positionen: [{ net: 20_000, taxRate: 1900 }],
+      amounts: [{ taxRate: 1900, net: 20_000, tax: 3_700 }],
+      abrechnung: null,
+      gesamt: "238,00",
+    });
+    expect(figures.abrechnung).toBeNull();
+    expect(figures.gross).toBe(23_700);
+    expect(figures.rest).toBe(100);
+    expect(figures.restBetrag).toBeNull();
+    expect(abrechnungProben(figures)).toBeNull();
   });
 });

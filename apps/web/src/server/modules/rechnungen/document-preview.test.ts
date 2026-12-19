@@ -1,4 +1,5 @@
 import { computeInvoice } from "@haben/core";
+import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
@@ -58,6 +59,36 @@ describe.skipIf(!testDatabaseUrl)("Vorschau aus dem Formular (Postgres)", () => 
     expect(text(result.text)).toContain("[Kunde wählen]");
     expect(text(result.text)).toContain("Vielen Dank");
     expect(text(result.text)).toContain("B-1 Beratung");
+  });
+
+  it("zeigt PDF-Briefpapier auch in der Vorschau einer neuen Rechnung", async () => {
+    const { renderInvoicePdf } = await import("@haben/dokumente");
+    const { sampleDocument } = await import("../../../../../../packages/dokumente/src/samples.ts");
+    const { removeBackground, saveBackground } = await import("../stammdaten/background.ts");
+    await removeBackground("test-user");
+    const ohneBriefpapier = await preview.documentPreview(input());
+    try {
+      await saveBackground("test-user", renderInvoicePdf(sampleDocument()));
+      const mitBriefpapier = await preview.documentPreview(input());
+      expect(mitBriefpapier.svg).not.toBe(ohneBriefpapier.svg);
+      expect(mitBriefpapier.svg).toContain("data:image/png;base64,");
+    } finally {
+      await removeBackground("test-user");
+    }
+  });
+
+  it("zeigt das PDF/A-Briefpapier aus dem Supportfall in der Vorschau", async () => {
+    const { backgroundInfo, removeBackground, saveBackground } = await import("../stammdaten/background.ts");
+    await removeBackground("test-user");
+    try {
+      const pdf = new Uint8Array(await readFile(new URL("../stammdaten/test-fixtures/briefpapier-a4.pdf", import.meta.url)));
+      await saveBackground("test-user", pdf);
+      expect((await backgroundInfo())?.format).toBe("pdf");
+      const result = await preview.documentPreview(input());
+      expect(result.svg).toContain("data:image/png;base64,");
+    } finally {
+      await removeBackground("test-user");
+    }
   });
 
   it("rechnet Summen wie beim Speichern", async () => {

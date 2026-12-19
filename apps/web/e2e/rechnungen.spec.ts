@@ -230,15 +230,19 @@ test("Solange die Vorlage speichert, lässt sie sich nicht löschen", async () =
 });
 
 test("Hinweis nach einer Auswahl steht in einer Live-Region, die leer und ohne Abstand schon da war (#3156)", async () => {
-  // Rechnung: „Regulär“ hat keinen Hinweis, Reverse Charge nennt die Bedingungen
+  // Rechnung: „Regulär“ nennt die Steuersätze (#3407), Reverse Charge die Bedingungen. Der Platz ist also nie leer, der
+  // Hinweis wechselt im selben Knoten.
   await _go("/rechnungen/neu");
   await kundeWaehlen(page);
   await editorAbschnittOeffnen(page, "Steuer und Währung");
   const steuer = page.getByLabel("Umsatzsteuer", { exact: true });
-  await leerOhneAbstand(hinweisPlatz(steuer));
-  await hinweisErscheint(hinweisPlatz(steuer), () => pickOption(steuer, TAX_TREATMENTS.reverse_charge.label), /^Nur für Dienstleistungen und Nutzungsrechte/, [
-    steuer,
-  ]);
+  await hinweisErscheint(
+    hinweisPlatz(steuer),
+    () => pickOption(steuer, TAX_TREATMENTS.reverse_charge.label),
+    /^Nur für Dienstleistungen und Nutzungsrechte/,
+    [steuer],
+    /^19 % oder 7 % nach § 12 Abs\. 1 und 2 UStG\./,
+  );
   // Der Hinweis zur Lastschrift steht im Rechnungseditor unter Zahlungsart und Mandat, als eigener Absatz außerhalb von Field
   await editorAbschnittOeffnen(page, "Zahlung");
   const zahlungsartRechnung = page.getByLabel("Zahlungsart", { exact: true });

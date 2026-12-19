@@ -11,11 +11,17 @@ import { expect, type Locator } from "@playwright/test";
 export const hinweisPlatz = (feld: Locator): Locator => feld.page().locator(".field").filter({ has: feld }).locator(":scope > .field-hint[aria-live]");
 
 /**
- * `aktion` lässt den Hinweis `text` in `platz` erscheinen, der vorher leer dastand, und zwar im selben Knoten; die Felder
- * in `beschrieben` tragen ihn erst danach als Beschreibung
+ * `aktion` lässt den Hinweis `text` in `platz` erscheinen, der vorher leer dastand (oder `vorher` zeigte, wenn das Feld
+ * schon einen Hinweis hat), und zwar im selben Knoten; die Felder in `beschrieben` tragen ihn erst danach als Beschreibung
  */
-export async function hinweisErscheint(platz: Locator, aktion: () => Promise<void>, text: RegExp, beschrieben: Locator[]): Promise<void> {
-  await expect(platz).toHaveText("");
+export async function hinweisErscheint(
+  platz: Locator,
+  aktion: () => Promise<void>,
+  text: RegExp,
+  beschrieben: Locator[],
+  vorher: string | RegExp = "",
+): Promise<void> {
+  await expect(platz).toHaveText(vorher);
   await expect(platz).toHaveAttribute("aria-live", "polite");
   for (const feld of beschrieben) await expect(feld).not.toHaveAccessibleDescription(text);
   // Eine Marke am Knoten: Ersetzt die Seite ihn durch einen neuen, fehlt sie danach

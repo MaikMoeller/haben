@@ -64,16 +64,51 @@ export async function ablegenAusgang(
   return { duplicate };
 }
 
-/**
- * Eine Ausgangsrechnung oder ein Storno, das ein Fremdsystem über die REST-API einliefert (#297): wartet wie eine aus dem
- * Postfach, mit dem Namen des Tokens als Absender und den mitgeschickten Angaben für das Formular
- */
+/** Eine Ausgangsrechnung oder ein Storno, das ein Fremdsystem über die REST-API einliefert (#297): wartet wie eine aus dem
+ * Postfach, mit dem Namen des Tokens als Absender und den mitgeschickten Angaben für das Formular */
 export function einliefernAusgang(
   actor: string,
   file: { bytes: Uint8Array; filename: string },
   api: { tokenName: string; angaben: Record<string, unknown> | null },
 ): Promise<{ row: OutgoingRow; duplicate: boolean }> {
   return ablegen(actor, file, { herkunft: "api", sender: api.tokenName, subject: "", receivedAt: new Date(), angaben: api.angaben });
+}
+
+/**
+ * Eine Gutschrift aus einem Beleg (#2584): dieselbe Datei, die schon in Haben liegt, als wartende Ausgangsrechnung. Die
+ * Angaben aus der Auslesung füllen das Formular vor, wie die der REST-API; ein zweiter Upload entfällt.
+ */
+export function einliefernAusBeleg(
+  actor: string,
+  file: { bytes: Uint8Array; filename: string },
+  beleg: { sender: string; angaben: Record<string, unknown> },
+): Promise<{ row: OutgoingRow; duplicate: boolean }> {
+  return ablegen(actor, file, { herkunft: "beleg", sender: beleg.sender, subject: "", receivedAt: null, angaben: beleg.angaben });
+}
+
+/** Eine verworfene Datei wieder anbieten: Der Beleg ist derselbe, und der Nutzer will ihn jetzt übernehmen */
+export async function wiederOeffnen(actor: string, id: string): Promise<boolean> {
+  const done = await withActor(actor, (tx) =>
+    tx
+      .update(schema.inboxOutgoing)
+      .set({ status: "offen" })
+      .where(and(eq(schema.inboxOutgoing.id, id), eq(schema.inboxOutgoing.status, "verworfen")))
+      .returning({ id: schema.inboxOutgoing.id }),
+  );
+  return done.length > 0;
+}
+
+/**
+ * Die Angaben einer wartenden Beleg-Gutschrift erneuern (#2584): Dieselbe Datei wartet schon, aber die Auslesung oder die
+ * Zuordnung zum Kunden kann sich seither geändert haben; das Formular soll den jetzigen Stand zeigen.
+ */
+export async function aktualisiereAusBeleg(actor: string, id: string, beleg: { sender: string; angaben: Record<string, unknown> }): Promise<void> {
+  await withActor(actor, (tx) =>
+    tx
+      .update(schema.inboxOutgoing)
+      .set({ sender: beleg.sender.slice(0, 500), angaben: beleg.angaben })
+      .where(and(eq(schema.inboxOutgoing.id, id), eq(schema.inboxOutgoing.status, "offen"), eq(schema.inboxOutgoing.herkunft, "beleg"))),
+  );
 }
 
 /** Ein Eintrag mit seinem Stand, gleich ob wartend, übernommen oder verworfen */

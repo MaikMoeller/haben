@@ -16,13 +16,16 @@ import {
   getDauerbeleg,
   listDauerbelege,
   MAX_DOCUMENT_SIZE,
+  offeneOriginaleZurSha,
   runDueDauerbelege,
   setDauerbelegStatus,
+  shaAusBeleg,
   updateDauerbeleg,
   vorlageAusBeleg,
 } from "../modules/belege/index.ts";
 import { listCostCenters } from "../modules/kostenstellen/index.ts";
 import { listContactChoices, loadCompany } from "../modules/stammdaten/index.ts";
+import { sha256Of } from "../storage.ts";
 import { today } from "../today.ts";
 import { detailId } from "./schemas.ts";
 
@@ -98,6 +101,28 @@ export const saveDauerbeleg = createServerFn({ method: "POST" })
         ? await createDauerbelegAusBeleg(context.user.id, data.beleg, data.vorlage)
         : await createDauerbeleg(context.user.id, data.vorlage, file!);
     return { id: saved.id };
+  });
+
+/**
+ * Sichtcheck vor dem Sperren (#3386): offene Originale, die durch einen Dauerbeleg mit dieser Datei NEU „In Vorlage
+ * übernommen“ würden. Die Datei kommt als Upload oder über die Kennung eines Belegs („Dauerbeleg aus Beleg anlegen“);
+ * gespeichert wird nichts.
+ */
+export const pruefeVorlagegrundlagen = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((data: unknown) => {
+    if (!(data instanceof FormData)) throw new UserError("FormData erwartet");
+    const file = data.get("datei");
+    const datei = file instanceof File && file.size > 0 ? file : null;
+    const rohBeleg = data.get("beleg");
+    const beleg = typeof rohBeleg === "string" && z.uuid().safeParse(rohBeleg).success ? rohBeleg : null;
+    if (!datei && !beleg) throw new UserError("Datei oder Beleg fehlt.");
+    if (datei && datei.size > MAX_DOCUMENT_SIZE) throw new UserError(`${datei.name}: größer als 20 MB.`);
+    return { datei, beleg };
+  })
+  .handler(async ({ data }) => {
+    const sha256 = data.datei ? sha256Of(new Uint8Array(await data.datei.arrayBuffer())) : data.beleg ? await shaAusBeleg(data.beleg) : null;
+    return { treffer: sha256 ? await offeneOriginaleZurSha(sha256) : [] };
   });
 
 export const changeDauerbelegStatus = createServerFn({ method: "POST" })

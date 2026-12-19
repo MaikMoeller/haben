@@ -8,6 +8,7 @@ import {
   type ServicePeriodMode,
   TAX_RATES,
   type TaxTreatment,
+  kalenderjahr,
 } from "@haben/core";
 import { lexDate, lexToBasisPoints, lexToCents } from "../lexoffice/map.ts";
 import { sevNumber } from "./map.ts";
@@ -169,7 +170,7 @@ function taxTreatmentOf(raw: SevInvoice): { treatment: TaxTreatment; hint: strin
 }
 
 const lastDayOfMonth = (date: string) => {
-  const [y, m] = [Number(date.slice(0, 4)), Number(date.slice(5, 7))];
+  const [y, m] = [kalenderjahr(date), Number(date.slice(5, 7))];
   return new Date(Date.UTC(y, m, 0)).getUTCDate() === Number(date.slice(8, 10));
 };
 

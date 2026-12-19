@@ -85,7 +85,7 @@ describe("Anzahlungsanforderung ohne Zahlung", () => {
 describe.each([
   ["SKR03", 1900, 1_900, "regulaer", "8400"],
   ["SKR04", 700, 700, "regulaer", "4300"],
-  ["SKR03", 0, 0, "regulaer", "8200"],
+  ["SKR03", 0, 0, "regulaer", "8290"],
   ["SKR04", 0, 0, "kleinunternehmer", "4184"],
 ] as const)("Anzahlungsanteil %s, Satz %i, Steuer %i, %s", (frame, rate, tax, treatment, revenue) => {
   const shares: TaxShare[] = [{ rate, base: 10_000, tax }];
@@ -169,7 +169,7 @@ describe("Datierte Zielstandsdifferenzen", () => {
       "1400": 19_250,
       "8400": -10_000,
       "8300": -5_000,
-      "8200": -2_000,
+      "8290": -2_000,
       "1766": -1_900,
       "1761": -350,
     });

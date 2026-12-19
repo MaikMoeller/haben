@@ -56,6 +56,8 @@ export function eindeutigeAngaben(
   if (read === "unlesbar") return { grund: "Die E-Rechnung im PDF lässt sich nicht lesen." };
   if (proposal.cancels || proposal.korrigiert || proposal.vorStart || read.invoice.isCreditNote)
     return { grund: "Ein Storno oder eine Rechnungskorrektur übernimmst du einzeln." };
+  // Eine Gutschrift prüft man einzeln: Ihre Steuer muss zur eigenen Versteuerung passen, und das entscheidet der Mensch
+  if (proposal.art === "gutschrift") return { grund: "Eine Gutschrift übernimmst du einzeln." };
   if (proposal.warnings.length > 0) return { grund: proposal.warnings.join(" ") };
   if (!proposal.contactId) {
     return {

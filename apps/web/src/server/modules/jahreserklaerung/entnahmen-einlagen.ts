@@ -1,9 +1,12 @@
 import { ACCOUNTS, STEUER_KONTEN, type Kontenrahmen } from "@haben/core";
-import { and, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
+import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 
 /** Entnahmen und Einlagen laut Journal (Privatkonten), je Buchung in deren Kontenrahmen, damit ein Wechsel das Vorjahr nicht verfälscht */
 export async function privateMovements(year: number) {
+  // Jahr der Bücher: Wirtschaftsjahr der Firma (#2880)
+  const wj = wirtschaftsjahrDerFirma(await loadCompany(), year);
   const rows = await db
     .select({
       kontenrahmen: schema.journalEntries.kontenrahmen,
@@ -14,8 +17,8 @@ export async function privateMovements(year: number) {
     .innerJoin(schema.journalEntries, eq(schema.journalEntries.id, schema.journalLines.entryId))
     .where(
       and(
-        gte(schema.journalEntries.date, `${year}-01-01`),
-        lt(schema.journalEntries.date, `${year + 1}-01-01`),
+        gte(schema.journalEntries.date, wj.von),
+        lte(schema.journalEntries.date, wj.bis),
         or(
           ...(["SKR03", "SKR04"] as const).map((kr) =>
             and(

@@ -136,6 +136,7 @@ export function kstInput(year: number, g: Bereit, test: boolean, herstellerId: s
     ...common(year, g.company, test, herstellerId),
     rechtsform: rechtsform(g.company),
     sitz: g.company.ort,
+    beginnMonat: g.company.wirtschaftsjahrBeginn,
     ...(e.gruendung ? { gruendung: e.gruendung } : {}),
     anteilseigner: e.anteilseigner,
     jahresergebnis: g.steuern.jahresergebnis + g.anlagenkorrektur,

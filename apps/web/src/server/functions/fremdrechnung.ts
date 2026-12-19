@@ -3,7 +3,7 @@ import { z } from "zod";
 import { UserError } from "../errors.ts";
 import { authMiddleware } from "../middleware.ts";
 import { kleinunternehmerStand as kleinunternehmerAenderungen, listContactChoices, loadCompany } from "../modules/stammdaten/index.ts";
-import { assertOutgoingOpen, markOutgoingAdopted, outgoingEntry } from "../modules/belege/index.ts";
+import { alsGutschriftUebernommen, angabenFuerAusBeleg, assertOutgoingOpen, markOutgoingAdopted, outgoingEntry } from "../modules/belege/index.ts";
 import { kleinunternehmerStand, startInHaben } from "../modules/auswertungen/index.ts";
 import { archiveKorrekturVorStart } from "../modules/archiv/index.ts";
 import { voranmeldungDesTags } from "../modules/umsatzsteuer/index.ts";
@@ -39,7 +39,9 @@ export const readForeignInvoice = createServerFn({ method: "POST" })
   .validator((data: unknown) => ({ file: fileOf(data), postfach: postfachOf(data) }))
   .handler(async ({ data }) => {
     const bytes = new Uint8Array(await data.file.arrayBuffer());
-    const angaben = data.postfach ? ((await outgoingEntry(data.postfach))?.angaben ?? null) : null;
+    const eintrag = data.postfach ? await outgoingEntry(data.postfach) : null;
+    // Bei einer Gutschrift aus dem Beleg fehlende Kundenangaben aus dem Ausstellernamen ergänzen (#2584)
+    const angaben = eintrag ? await angabenFuerAusBeleg(eintrag) : null;
     const proposal = await foreignInvoiceProposal({ bytes, filename: data.file.name, mimeType: data.file.type }, angaben, startInHaben);
     return {
       proposal,
@@ -75,10 +77,13 @@ function postfachOf(data: unknown): string | null {
   return parsed.data;
 }
 
-/** Der Eintrag im Postfach wird in derselben Transaktion erledigt, die bucht */
+/** Der Eintrag im Postfach wird in derselben Transaktion erledigt, die bucht; kam er aus einem Beleg, wird dieser abgelegt */
 function erledigen(actor: string, postfach: string | null) {
   if (!postfach) return undefined;
-  return (tx: Parameters<typeof markOutgoingAdopted>[3], id: string) => markOutgoingAdopted(actor, postfach, id, tx);
+  return async (tx: Parameters<typeof alsGutschriftUebernommen>[0], id: string) => {
+    await markOutgoingAdopted(actor, postfach, id, tx);
+    await alsGutschriftUebernommen(tx, postfach);
+  };
 }
 
 /** Legt die geprüfte Rechnung an: Datei als Original, Angaben als JSON im Feld `rechnung` */

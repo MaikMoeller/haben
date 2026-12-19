@@ -4,6 +4,7 @@ import { type Ref, useImperativeHandle, useState } from "react";
 import { istVorlagegrundlage } from "../../../lib/belegliste.ts";
 import { BELEG_BUCHEN_GRUPPE } from "../../../lib/tastenkuerzel.ts";
 import { useTastenkuerzel } from "../../../lib/use-tastenkuerzel.ts";
+import { alsGutschriftUebernehmenFn } from "../../../server/functions/beleg-gutschrift.ts";
 import { ablegenDocumentFn, ablegenZuruecknehmenFn } from "../../../server/functions/beleg-vorlage.ts";
 import { bookDocumentFn, deleteDocumentFn, reextractDocument } from "../../../server/functions/documents.ts";
 import { belegVerlangtGesellschafter } from "./-beleg-gesellschafter.ts";
@@ -89,6 +90,12 @@ export function useBelegAktionen(f: DocumentFormState, data: Detail) {
     });
   };
 
+  /**
+   * „Als Gutschrift übernehmen“ (#2584): Die Datei geht als wartende Ausgangsrechnung nach Rechnungen, das Formular öffnet
+   * dort mit den Angaben aus dem Beleg. War dieselbe Datei schon übernommen, springt die Seite zur vorhandenen Rechnung.
+   */
+  const gutschrift = useGutschriftUebernehmen(doc.id, run);
+
   // Strg+Enter (Mac: ⌘+Enter) wie ein Klick auf „Buchen“, auch aus einem Eingabefeld; gebucht wird
   // erst im Dialog, nicht mit einem zweiten Strg+Enter, das den Hinweis überginge
   useTastenkuerzel(
@@ -122,6 +129,7 @@ export function useBelegAktionen(f: DocumentFormState, data: Detail) {
     setConfirmingDelete,
     ablegenOffen,
     setAblegenOffen,
+    gutschrift,
     ablegenNow,
     zuruecknehmenNow,
     weiterMoeglich: navigation.nextOpenId !== null,
@@ -134,6 +142,31 @@ export function useBelegAktionen(f: DocumentFormState, data: Detail) {
   };
 }
 
+/** Ablauf zu „Als Gutschrift übernehmen“ (#2584); eigener Hook, damit useBelegAktionen nicht weiter wächst */
+function useGutschriftUebernehmen(
+  id: string,
+  run: (work: () => Promise<unknown>) => Promise<boolean>,
+): { offen: boolean; oeffnen: () => void; schliessen: () => void; now: () => void } {
+  const router = useRouter();
+  const navigate = useNavigate();
+  const einliefern = useServerFn(alsGutschriftUebernehmenFn);
+  const [offen, setOffen] = useState(false);
+  const now = () => {
+    setOffen(false);
+    void run(async () => {
+      const result = await einliefern({ data: { id } });
+      if ("schonUebernommen" in result) {
+        await router.invalidate({ sync: true });
+        if (result.invoiceId) await navigate({ to: "/rechnungen/$id", params: { id: result.invoiceId } });
+        else await navigate({ to: "/rechnungen" });
+        return;
+      }
+      await navigate({ to: "/rechnungen", search: { uebernehmen: result.postfach } });
+    });
+  };
+  return { offen, oeffnen: () => setOffen(true), schliessen: () => setOffen(false), now };
+}
+
 /**
  * Was der Seitenkopf am Formular auslöst. Das Formular baut sich nach dem Speichern mit `key` neu auf (#1824), der Kopf
  * und der Beleg daneben nicht: Sonst lüde das PDF bei jedem Speichern neu. Speichern geht über `form="beleg-form"`.
@@ -144,13 +177,15 @@ export type BelegFormApi = {
   reextract: () => void;
   ablegen: () => void;
   ablegenZuruecknehmen: () => void;
+  /** Erhaltene Gutschrift als Ausgangsrechnung übernehmen (#2584) */
+  gutschrift: () => void;
   /** Ein angeklicktes Wort der Vorschau in das Feld; false, wenn es dort nicht hineinpasst (#2289) */
   einfuegen: (ziel: WortZiel, wort: string) => boolean;
 };
 
 export function useBelegFormApi(api: Ref<BelegFormApi> | undefined, f: DocumentFormState, aktionen: ReturnType<typeof useBelegAktionen>) {
   const { pruefen } = f;
-  const { setConfirming, setConfirmingDelete, onReextract, setAblegenOffen, zuruecknehmenNow } = aktionen;
+  const { setConfirming, setConfirmingDelete, onReextract, setAblegenOffen, zuruecknehmenNow, gutschrift } = aktionen;
   useImperativeHandle(api, () => ({
     book: () => {
       // Der Knopf bleibt aktiv; fehlt etwas, springt der Fokus zum ersten Problem (useSubmitCheck). Im GbR-Dialog
@@ -161,6 +196,7 @@ export function useBelegFormApi(api: Ref<BelegFormApi> | undefined, f: DocumentF
     reextract: () => void onReextract(),
     ablegen: () => setAblegenOffen(true),
     ablegenZuruecknehmen: () => void zuruecknehmenNow(),
+    gutschrift: () => gutschrift.oeffnen(),
     einfuegen: (ziel, wort) => eintragenWort(f, ziel, wort),
   }));
 }

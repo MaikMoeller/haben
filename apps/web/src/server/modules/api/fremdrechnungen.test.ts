@@ -144,7 +144,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/rechnungen/extern (Postgres)
       url: "http://localhost:3000/rechnungen",
     });
     // Die erfundene Datei hat keine lesbare E-Rechnung: Die Angaben stehen im Formular, der Nutzer prüft sie
-    expect(created.json!.hinweise).toEqual([expect.stringMatching(/E-Rechnung.*; die Angaben kommen aus der REST-API, bitte prüfen\.$/)]);
+    expect(created.json!.hinweise).toEqual([expect.stringMatching(/E-Rechnung.*; die Angaben sind vorbelegt, bitte prüfen\.$/)]);
     expect(created.headers.get("location")).toBe(`/api/v1/rechnungen/extern/${created.json!.id as string}`);
 
     const [row] = await sql`select herkunft, sender, subject, status, angaben from inbox_outgoing where id = ${created.json!.id as string}`;

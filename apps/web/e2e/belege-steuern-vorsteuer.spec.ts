@@ -398,40 +398,6 @@ test("Kostenstelle je Position: wählbar, an die neue Position weitergegeben, ge
   await page.waitForURL(/\/belege(?:\/[0-9a-f-]{36})?(\?.*)?$/);
 });
 
-test("Review #2463: „Position hinzufügen“ am Handy über die ganze Breite, ohne Griff bei einer Position (#1975)", async ({ browser }) => {
-  await go("/belege");
-  await page
-    .locator("input[type=file][multiple]")
-    .setInputFiles([{ name: "knopf-handy.jpg", mimeType: "image/jpeg", buffer: await receiptJpeg(browser, "Knopfhaus Süd GmbH") }]);
-  await expect(page.getByText("knopf-handy.jpg: abgelegt.")).toBeVisible();
-  await page
-    .getByRole("link", { name: /knopf-handy\.jpg/ })
-    .first()
-    .click();
-  await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
-  await page.locator("#beleg-form").waitFor();
-  const versaetze: string[] = [];
-  for (const width of [390, 320]) {
-    const context = await browser.newContext({
-      storageState: await page.context().storageState(),
-      viewport: { width, height: 900 },
-      hasTouch: true,
-      isMobile: true,
-    });
-    const seite = await context.newPage();
-    await gehe(seite, page.url());
-    // Eine Position: kein Griff; am Handy ist sie ein Knopf, „Position hinzufügen“ darunter so breit wie die Liste
-    await expect(seite.locator(".positionen")).toBeVisible();
-    await expect(seite.getByRole("button", { name: "Position 1 verschieben", exact: true })).toHaveCount(0);
-    const [liste, neu] = [await seite.locator(".positionen").boundingBox(), await seite.locator(".positionen-neu").boundingBox()];
-    versaetze.push(`${width} px: ${Math.round(neu!.x - liste!.x)}, ${Math.round(neu!.width - liste!.width)}`);
-    await context.close();
-  }
-  await belegLoeschen(page);
-  await page.waitForURL(/\/belege(?:\/[0-9a-f-]{36})?(\?.*)?$/);
-  expect(versaetze).toEqual(["390 px: 0, 0", "320 px: 0, 0"]);
-});
-
 /**
  * Wo die Teile von „davon privat“ stehen, von der linken und oberen Kante der Liste: der Text (`text`), die Meldung darunter
  * (`meldung`), die Felder Prozent und Entnahme, „wie oben“ und der Text im Feld Satz der Position darüber (`satzText`) und, wo

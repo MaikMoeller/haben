@@ -426,21 +426,7 @@ test("Dauerbeleg mit Bruttobetrag: Netto und Umsatzsteuer vorgerechnet, ohne aus
   await expect(dauerSatz(page, 1)).toHaveText("7 %");
   await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveValue("7,79");
   await expect(betragFeld(page, "Brutto", 1)).toHaveValue("119,00");
-  // 45,00 € zu 19 % sind 37,82 € + 7,18 € (aus dem Netto wären es 7,19 €)
-  await satzWaehlen(page, 1, "19 %");
-  await betragFeld(page, "Brutto", 1).fill("45,00");
-  await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveValue("7,18");
-  await nachweisWaehlen(page, "Nicht ausgewiesen");
-  await nachweisWaehlen(page, "Gesondert ausgewiesen");
-  await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveValue("7,18");
-  await expect(betragFeld(page, "Brutto", 1)).toHaveValue("45,00");
-  // Ohne Ausweis einen neuen Betrag eingetragen: Wieder mit Ausweis 19 % und die Steuer aus dem Netto (#1100)
-  await nachweisWaehlen(page, "Nicht ausgewiesen");
-  await betragFeld(page, "Betrag", 1).fill("111,21");
-  await nachweisWaehlen(page, "Gesondert ausgewiesen");
-  await expect(dauerSatz(page, 1)).toHaveText("19 %");
-  await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveValue("21,13");
-  await expect(betragFeld(page, "Brutto", 1)).toHaveValue("132,34");
+  // Brutto zu 19 % und ein unter „Nicht ausgewiesen“ geänderter Betrag hin und zurück: dauerbeleg.test.ts (steuerausweisZurueck)
   // 0 % bleibt mit Ausweis wählbar
   await satzWaehlen(page, 1, "0 %");
   await expect(betragFeld(page, "Umsatzsteuer", 1)).toHaveValue("0,00");

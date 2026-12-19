@@ -99,6 +99,7 @@ export function datevGuidFound(linkField: string): SQL<boolean> {
 function sevdeskExportLinked(linkField: string, fileField: string, dateField: string): SQL<boolean> {
   const file = sql.raw(fileField);
   const date = sql.raw(dateField);
+  // Kalenderjahr: Jahr im sevDesk-Abruf (SQL)
   return sql<boolean>`(${linkGuid(linkField)} is not null and exists (
     select 1 from lexoffice_imports i
      where i.source = 'sevdesk-export'

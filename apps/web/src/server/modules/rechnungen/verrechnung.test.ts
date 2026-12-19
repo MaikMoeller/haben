@@ -192,7 +192,7 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung von Ausgangsrechnung und Kundenko
     });
 
     // Forderungen 1400: die Korrektur bucht am 10.11., die Verrechnung am 12.11. mit je einer Zeile pro Seite
-    const zeilen = (await ledger.kontenblatt("1400", ledger.ledgerRange(2026, "m11"))).zeilen;
+    const zeilen = (await ledger.kontenblatt("1400", ledger.ledgerRange({ beginnMonat: 1 }, 2026, "m11"))).zeilen;
     const verrechnungszeilen = zeilen.filter((z) => z.sourceType === "verrechnung");
     expect(verrechnungszeilen).toHaveLength(2);
     expect(verrechnungszeilen.map((z) => z.invoiceId).sort()).toEqual([rechnung, korrektur].sort());

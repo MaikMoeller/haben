@@ -6,7 +6,7 @@ import { warteAufSeite } from "./warten.ts";
  * Karten am Handy (DESIGN.md, Karten): bis 640 px 8 px Rand zur Bildschirmkante und 16 px Innenabstand, Linie und Ecken
  * bleiben. Seitenkopf und Aktionsleiste fluchten mit den Karten, was in einer Karte selbst einrückt, mit deren Innenkante,
  * und bei 320 px rollt keine Seite seitlich. Als Touch-Gerät (`pointer: coarse`), damit Felder und Knöpfe 44 px hoch sind.
- * Mit den Daten und der Sitzung aus app.spec.ts (Projekt „mit-daten“); geschrieben wird nichts.
+ * Mit den Daten und der Sitzung aus dem Grundbestand (Projekt „mit-daten“); geschrieben wird nichts.
  */
 
 test.use({ storageState: SESSION, hasTouch: true, isMobile: true });

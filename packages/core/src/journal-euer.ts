@@ -82,6 +82,7 @@ export type EuerHerkunft =
   | "anlagenverkauf"
   | "importZahlung"
   | "kartenCashback"
+  | "sonstigeErtraege"
   | "sonst";
 
 /**
@@ -152,11 +153,14 @@ function kontoZuordnung(
   // Erlöse
   if (account === a.erloese[1900] || account === a.erloese[700]) return "einnahmenSteuerpflichtig";
   if (account === a.erloeseSonder.kleinunternehmer) return "einnahmenKleinunternehmer";
-  if (account === a.erloese[0] || Object.values(a.erloeseSonder).includes(account as never)) return steuerfrei;
+  // 0 % nach § 12 Abs. 3 UStG (#3407): Zeile 16 wie steuerfreie Umsätze, Zeile 15 nimmt diese Umsätze laut Anleitung zur EÜR aus
+  if (account === a.erloese[0] || account === a.erloeseNullsatz || Object.values(a.erloeseSonder).includes(account as never)) return steuerfrei;
   if (account === a.mahnerloes) return steuerfrei;
   // Echter Schadenersatz, nicht steuerbar (UStAE 1.3 Abs. 1): Anleitung EÜR 2025, Zeile 16 „nicht umsatzsteuerbare
   // Betriebseinnahmen (zum Beispiel Entschädigungen …)“, bei KU Zeile 12
   if (account === a.schadenersatz) return steuerfrei;
+  // Direkt als sonstiger betrieblicher Ertrag mit Umsatzsteuer gebucht (#2347); andere Buchungen auf dem Konto bleiben
+  if (account === a.sonstigeErtraege && herkunft === "sonstigeErtraege") return "einnahmenSteuerpflichtig";
   // Das Konto für sonstige betriebliche Erträge allein belegt keine nicht steuerbare Gutschrift.
   if (account === a.kartenCashback && herkunft === "kartenCashback") return steuerfrei;
   const steuer = STEUER_KONTEN[kontenrahmen];

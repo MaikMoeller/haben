@@ -4,6 +4,7 @@ import type { FintsAuszug } from "./sitzung.ts";
 import { applyStatedBalance } from "../common.ts";
 import { normalizeIban, normalizeText, parseDotAmount } from "../text.ts";
 import type { ParsedStatement, ParsedTransaction } from "../types.ts";
+import { kalenderjahr } from "@haben/core";
 
 /**
  * Betrag aus lib-fints in Cent. Die Bibliothek liest den Dezimaltext aus MT940 (`1234,56`) und CAMT (`1234.56`) mit
@@ -25,12 +26,12 @@ export function fintsCents(value: number): Cents | null {
 export function fintsDay(date: Date | undefined): string | undefined {
   if (!date || Number.isNaN(date.getTime())) return undefined;
   const pad = (n: number) => String(n).padStart(2, "0");
+  // Kein Buchungsjahr: Datum aus Date-Teilen
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 /** Gibt es den Tag im Kalender (der 29.02. nur in Schaltjahren)? */
-const gibtEs = (day: string) =>
-  new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)))).toISOString().slice(0, 10) === day;
+const gibtEs = (day: string) => new Date(Date.UTC(kalenderjahr(day), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)))).toISOString().slice(0, 10) === day;
 
 /** Zeitraum eines MT940-Auszugs: Stichtag des Anfangssaldos (:60F:) bis Stichtag des Endsaldos (:62F:), beide mit Jahr */
 export interface AuszugZeitraum {
@@ -60,6 +61,7 @@ export function fintsBookingDay(
   const value = fintsDay(valueDate);
   const { zeitraum } = quelle;
   if (!entry || !value || quelle.format === "CAMT" || !zeitraum) return entry ?? value;
+  // Kein Buchungsjahr: Jahr des Buchungstags aus den Bankdaten
   const year = Number(value.slice(0, 4));
   const tage = entry.slice(5) === "03-01" ? ["03-01", "02-29"] : [entry.slice(5)];
   const passend = [year - 1, year, year + 1]

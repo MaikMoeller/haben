@@ -47,6 +47,7 @@ import {
   fontsForRender,
   dataForVersion,
   ansprechpartnerSnapshot,
+  backgroundPreview,
   contactPersonProblem,
   deliveryAddressSchema,
   getContact,
@@ -342,10 +343,11 @@ export async function renderPreview(
   /** Ungespeicherte Optionen der eingebauten Layouts aus dem Panel */
   layoutOptions?: Record<string, Record<string, string>>,
 ): Promise<DocumentPreview> {
+  const previewLetterhead = letterhead.backgroundPdf ? { ...letterhead, background: await backgroundPreview() } : letterhead;
   const layout = await customLayoutFor(type);
   const job = layout
-    ? await customLayoutJob(layout, dataForVersion(layout.schemaVersion, templateInputs(sheet, letterhead)), letterhead, await fontsForRender())
-    : renderJob(template === "mahnung.typ" ? "mahnung" : "beleg", sheet, await mitEingebautemLayout(type, letterhead, layoutOptions));
+    ? await customLayoutJob(layout, dataForVersion(layout.schemaVersion, templateInputs(sheet, previewLetterhead)), previewLetterhead, await fontsForRender())
+    : renderJob(template === "mahnung.typ" ? "mahnung" : "beleg", sheet, await mitEingebautemLayout(type, previewLetterhead, layoutOptions));
   try {
     const renderer = layout ? await rendererFor(layout) : layoutRenderer;
     const sheet = await renderer.render(job);

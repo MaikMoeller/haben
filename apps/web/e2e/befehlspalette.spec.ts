@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { SETTINGS_AREAS } from "../src/lib/settings-areas.ts";
 import { SESSION } from "./daten.ts";
-import { gehe, warteAufHydrierung } from "./warten.ts";
+import { gehe, warteAufHydrierung, warteAufSeite } from "./warten.ts";
 
 /**
  * Befehlspalette (#617): Strg+K und Knopf in der Navigation öffnen sie auf jeder Seite,
@@ -34,25 +34,25 @@ test("Knopf in der Navigation und Strg+K öffnen die Befehlspalette und navigier
   await expect(page.getByRole("heading", { level: 1, name: "Dauerbelege" })).toBeVisible();
 });
 
-// #1386: Mit dem zweiten Kürzel `/` war der Inhalt des Suchknopfs breiter als der Knopf, das letzte Kürzel ragte über den Rand
-for (const modus of ["hell", "dunkel"] as const) {
-  test(`Suchknopf in der Navigation: alle Kürzel liegen im Feld (${modus})`, async ({ page }) => {
-    // Die App folgt dem Gerät nur im Modus „system“; „dunkel“ muss also gesetzt werden, emulateMedia allein genügt nicht
-    await page.addInitScript((m) => localStorage.setItem("haben-modus", m), modus);
-    await gehe(page, "/");
-    await expect(page.locator("html")).toHaveAttribute("data-mode", modus === "hell" ? "light" : "dark");
-    const knopf = page.getByRole("navigation", { name: "Hauptnavigation" }).getByRole("button", { name: "Suche", exact: true });
-    await expect(knopf).toBeVisible();
-    const gemessen = await knopf.evaluate((el) => {
-      // Rechter Rand des Inhalts: der Knopf ohne seinen Innenabstand
-      const rand = el.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(el).paddingRight);
-      const kuerzel = [...el.querySelectorAll("kbd")].map((k) => k.getBoundingClientRect().right);
-      return { anzahl: kuerzel.length, ragtHinaus: kuerzel.some((rechts) => rechts > rand + 0.5), abgeschnitten: el.scrollWidth > el.clientWidth };
-    });
-    expect(gemessen.anzahl).toBeGreaterThan(2);
-    expect(gemessen).toMatchObject({ ragtHinaus: false, abgeschnitten: false });
+// #1386: Mit dem zweiten Kürzel `/` war der Inhalt des Suchknopfs breiter als der Knopf, das letzte Kürzel ragte über den Rand.
+// Nur dunkel: dort hat die Navigation rechts eine 1-px-Kante (styles.css, `.nav` im dunklen Modus), der Knopf ist also
+// 1 px schmaler als im hellen Modus. Passt es dunkel, passt es hell erst recht.
+test("Suchknopf in der Navigation: alle Kürzel liegen im Feld (dunkel)", async ({ page }) => {
+  // Die App folgt dem Gerät nur im Modus „system“; „dunkel“ muss also gesetzt werden, emulateMedia allein genügt nicht
+  await page.addInitScript(() => localStorage.setItem("haben-modus", "dunkel"));
+  await gehe(page, "/");
+  await expect(page.locator("html")).toHaveAttribute("data-mode", "dark");
+  const knopf = page.getByRole("navigation", { name: "Hauptnavigation" }).getByRole("button", { name: "Suche", exact: true });
+  await expect(knopf).toBeVisible();
+  const gemessen = await knopf.evaluate((el) => {
+    // Rechter Rand des Inhalts: der Knopf ohne seinen Innenabstand
+    const rand = el.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(el).paddingRight);
+    const kuerzel = [...el.querySelectorAll("kbd")].map((k) => k.getBoundingClientRect().right);
+    return { anzahl: kuerzel.length, ragtHinaus: kuerzel.some((rechts) => rechts > rand + 0.5), abgeschnitten: el.scrollWidth > el.clientWidth };
   });
-}
+  expect(gemessen.anzahl).toBeGreaterThan(2);
+  expect(gemessen).toMatchObject({ ragtHinaus: false, abgeschnitten: false });
+});
 
 test("findet eine Rechnung über ihre Nummer und öffnet „Alle in Rechnungen anzeigen“ mit Suchfilter", async ({ page }) => {
   await gehe(page, "/rechnungen");
@@ -86,6 +86,8 @@ test("findet eine Rechnung über ihre Nummer und öffnet „Alle in Rechnungen a
   await expect(rechnungTreffer).toBeVisible();
   await rechnungTreffer.click();
   await page.waitForURL(/\/rechnungen\/[0-9a-f-]+$/);
+  // Den Verlauf schreibt die Seite erst, wenn die Navigation aufgelöst ist; davor fände die Palette ihn leer
+  await warteAufSeite(page);
   await page.keyboard.press("Control+k");
   await expect(dialog.getByRole("group", { name: "Zuletzt angesehen" }).getByRole("option", { name: new RegExp(nummer) })).toBeVisible();
 });

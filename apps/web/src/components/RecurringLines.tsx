@@ -1,6 +1,6 @@
 import { type Discount, parseEuro, parseQuantity } from "@haben/core";
 import type { ReactNode } from "react";
-import { emptyLine, type LineState, nullPosition, type PositionsFeld, toLineState } from "../lib/editor-lines.ts";
+import { emptyLine, type LineState, nullPosition, type PositionsFeld, type PositionsKostenstellen, toLineState } from "../lib/editor-lines.ts";
 import { LineArbeitskosten } from "./ArbeitskostenField.tsx";
 import type { ArticleOption } from "./ArticleCombobox.tsx";
 import { Field } from "./Field.tsx";
@@ -18,7 +18,7 @@ export type { LineState } from "../lib/editor-lines.ts";
 // Serie und direkte Auftragsbestätigung teilen die Position. Nur im Auftrag gibt es Katalog und Rabatt.
 export type Rate = 1900 | 700 | 0;
 
-export type RecurringLine = {
+export type RecurringLine = PositionsKostenstellen & {
   description: string;
   detail: string;
   itemNumber?: string;
@@ -65,6 +65,8 @@ export function parseLine(line: LineState, special: boolean): ParsedLine {
     heading: line.heading?.trim() ?? "",
     subtotalAfter: line.subtotalAfter,
     hidePrice: line.hidePrice,
+    ...(line.kost1Id === undefined ? {} : { kost1Id: line.kost1Id }),
+    ...(line.kost2Id === undefined ? {} : { kost2Id: line.kost2Id }),
     valid: quantity !== null && quantity > 0 && unitPrice !== null && line.description.trim() !== "",
   };
 }

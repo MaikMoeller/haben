@@ -77,7 +77,7 @@ Kurz je Bereich; die Details stehen auf der verlinkten Seite der [Dokumentation]
 Außerdem: [Fristen](https://haben.app/fristen.html) mit Kalender-Feed,
 [Pauschalen](https://haben.app/pauschalen.html), [Kasse](https://haben.app/kasse.html),
 [Anlagen und AfA](https://haben.app/anlagen.html), [CSV-Import](https://haben.app/csv-import.html),
-[REST-API](https://haben.app/api.html), [Dokumentenarchiv](https://haben.app/dokumentenarchiv.html),
+[REST-API](https://haben.app/api.html), [Webhooks](https://haben.app/webhooks.html), [Dokumentenarchiv](https://haben.app/dokumentenarchiv.html),
 [KI-Assistenten (MCP)](https://haben.app/ki-assistenten.html), [eigene Seiten](https://haben.app/eigene-seiten.html) im Menü,
 Anmeldung mit [Passkey](https://haben.app/einrichtung.html#konto-anlegen) oder [Single Sign-on](https://haben.app/installation-sso.html),
 Lesezugang für die [Steuerberatung](https://haben.app/steuerberatung.html),

@@ -8,7 +8,7 @@ import { gehe, warteAufHydrierung, warteAufSeite } from "./warten.ts";
  * Reihenfolge von Statuswort und Auskunft (DESIGN.md › Status › Anordnung): Steht der Status am Desktop rechts in einer
  * Zeile (SEPA-Mandat), steht am Handy das Wort am Ende; steht er neben dem Titel (Bankverbindung neben dem Banknamen,
  * Seitenkopf), kommt das Wort zuerst. Dazu, dass die Knöpfe dieser Karten am Handy die Zeile füllen (DESIGN.md › Knöpfe ›
- * Ausrichtung). Mit den Daten und der Sitzung aus app.spec.ts (Projekt „mit-daten“); legt eine Bankverbindung über SQL
+ * Ausrichtung). Mit den Daten und der Sitzung aus dem Grundbestand (Projekt „mit-daten“); legt eine Bankverbindung über SQL
  * an, weil der Abruf eine echte Bank bräuchte.
  */
 

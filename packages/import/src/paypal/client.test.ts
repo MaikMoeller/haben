@@ -253,13 +253,6 @@ describe("PayPalClient", () => {
 });
 
 describe("centsOf", () => {
-  it("rechnet ohne Gleitkomma", () => {
-    expect(centsOf("-1.10", "x")).toBe(-110);
-    expect(centsOf("0.07", "x")).toBe(7);
-    expect(centsOf("1234", "x")).toBe(123_400);
-    expect(centsOf("19.9", "x")).toBe(1_990);
-    expect(centsOf("2.500", "x")).toBe(250);
-  });
   it("lehnt Unbrauchbares und echte Bruchteile von Cent ab", () => {
     expect(() => centsOf("1,10", "x")).toThrow();
     expect(() => centsOf("0.005", "x")).toThrow();

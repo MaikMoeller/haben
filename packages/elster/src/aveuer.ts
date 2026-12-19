@@ -2,6 +2,7 @@ import type { Cents } from "@haben/core";
 import { germanDate } from "./bankverbindung.ts";
 import { amount, type XmlNode } from "./erklaerung.ts";
 import { elsterDecimal } from "./xml.ts";
+import { kalenderjahr } from "@haben/core";
 
 /* Anlage AVEÜR zur Anlage EÜR (euer-erklaerung.ts) */
 
@@ -132,7 +133,7 @@ function beweglicheGruppe(gruppe: "kfz" | "buero" | "andere", anlagen: AveuerAnl
 
 /** Sammelposten des Jahres einzeln und der vier Vorjahre als Summe */
 function sammelposten(year: number, sammel: AveuerAnlage[]): XmlNode[] {
-  const sammelJahr = sammel.filter((a) => Number(a.anschaffung.slice(0, 4)) === year);
+  const sammelJahr = sammel.filter((a) => kalenderjahr(a.anschaffung) === year);
   const sammelNodes: XmlNode[] = [];
   if (sammelJahr.length > 0) {
     sammelNodes.push([
@@ -161,7 +162,7 @@ function sammelposten(year: number, sammel: AveuerAnlage[]): XmlNode[] {
     ]);
   }
   SAMMELPOSTEN_VORJAHRE.forEach((fields, i) => {
-    const list = sammel.filter((a) => Number(a.anschaffung.slice(0, 4)) === year - i - 1);
+    const list = sammel.filter((a) => kalenderjahr(a.anschaffung) === year - i - 1);
     if (list.length === 0) return;
     sammelNodes.push([
       fields.kontext,

@@ -29,6 +29,7 @@ export function isMonthDisabled(ym: string, min?: string, max?: string): boolean
   return false;
 }
 
+// Kein Buchungsjahr: Anfangsansicht der Monatsauswahl
 /** Bestimmt das erste angezeigte Jahr beim Öffnen der Monatsauswahl. */
 export function initialViewYear(value: string, min?: string, max?: string, fallbackYear = new Date().getFullYear()): number {
   const current = parseMonth(value);

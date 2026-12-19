@@ -1,6 +1,6 @@
 import { abschluss, gewinnermittlungImJahr, type Abschluss, type Kontenrahmen } from "@haben/core";
 import { ledgerRange, saldenliste, uebernahmen } from "../buchhaltung/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 
 /**
  * Bilanz zum 31.12. des Jahres und die Vorjahresspalte, wie Hinterlegung und Restlaufzeiten sie zeigen. Die Vorjahresspalte
@@ -9,15 +9,20 @@ import { loadCompany } from "../stammdaten/index.ts";
  * was im Jahr gegen 9000 übernommen ist (Umzug, Anlagen). Ohne Salden zum 1. Januar gibt es keine (erstes Geschäftsjahr).
  */
 export async function jahresBilanzen(year: number, kontenrahmen: Kontenrahmen): Promise<{ report: Abschluss; vorjahr: Abschluss | null }> {
-  const rows = (await saldenliste(ledgerRange(year), { aufgeloest: true })).filter((r) => r.kontenrahmen === kontenrahmen);
+  const company = await loadCompany();
+  const einstellung = wirtschaftsjahrEinstellung(company);
+  const rows = (await saldenliste(ledgerRange(einstellung, year), { aufgeloest: true })).filter((r) => r.kontenrahmen === kontenrahmen);
   const report = abschluss(
     kontenrahmen,
     rows.map((r) => ({ account: r.account, saldo: r.saldo })),
   );
   // Eine geprüfte Übergangseröffnung ist keine Bilanz des vorherigen EÜR-Jahres (#418).
-  if (gewinnermittlungImJahr(await loadCompany(), year - 1) !== "bilanz") return { report, vorjahr: null };
+  if (gewinnermittlungImJahr(company, year - 1) !== "bilanz") return { report, vorjahr: null };
   const salden = new Map<string, number>();
-  for (const { account, saldo } of [...rows.map((r) => ({ account: r.account, saldo: r.eroeffnung })), ...(await uebernahmen(year, kontenrahmen))]) {
+  for (const { account, saldo } of [
+    ...rows.map((r) => ({ account: r.account, saldo: r.eroeffnung })),
+    ...(await uebernahmen(einstellung, year, kontenrahmen)),
+  ]) {
     salden.set(account, (salden.get(account) ?? 0) + saldo);
   }
   const eroeffnung = [...salden].filter(([, saldo]) => saldo !== 0).map(([account, saldo]) => ({ account, saldo }));

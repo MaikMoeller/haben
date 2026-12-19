@@ -51,6 +51,9 @@ describe("WISO-EÜR-Anlagenverzeichnis", () => {
     const row = "  1 Stuhl   01.02.2024   300,00   13   20,00   280,00   20,00   260,00";
     const subtotal = "Summen 300,00 20,00 280,00 20,00 261,00";
     expect(() => readWisoAssetRegister([`Unternehmen / Firma Test   Seite 2\n${page("410 Geschäftsausstattung", row, subtotal)}`])).toThrow(/fehlende Seiten/);
+    expect(() => readWisoAssetRegister([`   Unternehmen / Firma Test   Seite 2\n${page("410 Geschäftsausstattung", row, subtotal)}`])).toThrow(
+      /fehlende Seiten/,
+    );
     expect(readWisoAssetRegister([page("410 Geschäftsausstattung", row, subtotal)]).warnings[0]).toContain("Restbuchwert 31.12.");
   });
 });

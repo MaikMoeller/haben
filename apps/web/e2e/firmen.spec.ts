@@ -274,15 +274,11 @@ async function betreiberPruefen(ort: Locator): Promise<void> {
 const quellcodeBleibt = (ort: Locator) =>
   expect(ort.getByRole("link", { name: "Quellcode (AGPL)" })).toHaveAttribute("href", "https://github.com/Speicherstadt/haben");
 
-test("Betreiber: Name und Links stehen unten in der Navigation, hell und dunkel, Quellcode (AGPL) bleibt", async () => {
-  for (const modus of ["hell", "dunkel"]) {
-    await page.evaluate((m) => localStorage.setItem("haben-modus", m), modus);
-    await gehe(page, "/");
-    await betreiberPruefen(nav());
-    await quellcodeBleibt(nav());
-    expect(await axeVerstoesse(page), modus).toEqual([]);
-  }
-  await page.evaluate(() => localStorage.setItem("haben-modus", "hell"));
+// axe hell und dunkel auf derselben Seite mit den Angaben prüft „geöffnet ohne Verstöße gegen WCAG“
+test("Betreiber: Name und Links stehen unten in der Navigation, Quellcode (AGPL) bleibt", async () => {
+  await gehe(page, "/");
+  await betreiberPruefen(nav());
+  await quellcodeBleibt(nav());
 });
 
 test("Betreiber: in der eingeklappten Leiste stehen sie im Menü „Konto & Darstellung“ und laufen nicht über", async () => {
@@ -301,7 +297,8 @@ test("Betreiber: in der eingeklappten Leiste stehen sie im Menü „Konto & Dars
   await nav().getByRole("button", { name: "Seitenleiste ausklappen" }).click();
 });
 
-test("Betreiber: am Handy im Menü mit Tippflächen von 44px und ohne waagrechtes Scrollen", async () => {
+// axe und waagrechtes Scrollen am Handy mit offenem Menü prüft „am Handy im Menü: Escape schließt erst die Liste, dann das Menü“
+test("Betreiber: am Handy im Menü mit Tippflächen von 44px", async () => {
   await page.setViewportSize({ width: 375, height: 812 });
   await gehe(page, "/");
   await nav().getByRole("button", { name: "Menü" }).click();
@@ -312,8 +309,6 @@ test("Betreiber: am Handy im Menü mit Tippflächen von 44px und ohne waagrechte
     await link.scrollIntoViewIfNeeded();
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
-  expect(await axeVerstoesse(page)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   await nav().getByRole("button", { name: "Menü" }).click();
   await page.setViewportSize(DESKTOP);
 });

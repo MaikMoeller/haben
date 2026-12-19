@@ -78,7 +78,7 @@ Weitere Arten sind `kind: "quote"` für Angebote, Auftragsbestätigungen und Lie
 
 | `taxType` | Behandlung in Haben | Voranmeldung |
 | --- | --- | --- |
-| `net`, `gross`, `vatfree` | regulär | nach Steuersatz |
+| `net`, `gross`, `vatfree` | regulär | Kz 81 bzw. 86; 0 % ohne Kennzahl ([Wie gebucht wird](umzug.md#wie-gebucht-wird)) |
 | `thirdPartyCountryDelivery` | Ausfuhrlieferung | Kz 43 |
 | `thirdPartyCountryService` | Leistung ins Drittland | Kz 45 |
 | `intraCommunitySupply` | innergemeinschaftliche Lieferung | Kz 41 |

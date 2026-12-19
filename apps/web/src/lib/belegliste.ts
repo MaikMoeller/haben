@@ -2,6 +2,7 @@ import { type DocumentListStatus, formatEuro, germanDay, inCentRange, kategorieM
 import { z } from "zod";
 import { formatDayMonth } from "./format.ts";
 import { imZeitraum, type ListenZeitraum, zeitraumFelder } from "./listen-zeitraum.ts";
+import { suchform, suchformNadel } from "./volltext.ts";
 
 /*
  * Filter, Suche und Sortierung der Belegliste. Der Server wendet sie an und schickt höchstens die Grenze an Zeilen (#2118);
@@ -13,9 +14,10 @@ import { imZeitraum, type ListenZeitraum, zeitraumFelder } from "./listen-zeitra
  * (#2872); „Alle“ steht deshalb ausdrücklich als `alle` in der Adresse. „Gebucht“ zählt auch stornierte Belege, die im Code „gebucht“
  * bleiben. „Kein Beleg“ sind die ungebuchten, die laut KI gar kein Beleg sind (#2353); sie zählen auch zu „Zu prüfen“.
  * „In Vorlage“ und „Abgelegt“ sind die Vorlagegrundlagen (#3298): abgeleitet bzw. gespeichert, beide ungebucht.
+ * „Offen im Zeitraum“ ist der Filter aus dem BWA-Hinweis (#3400): ungebucht, Datum im Zeitraum oder ohne Datum.
  */
-export type BelegFilter = "alle" | "pruefen" | "kein-beleg" | "gebucht" | "in-vorlage" | "abgelegt";
-export const BELEG_FILTER = ["alle", "pruefen", "kein-beleg", "gebucht", "in-vorlage", "abgelegt"] as const satisfies readonly BelegFilter[];
+export type BelegFilter = "alle" | "pruefen" | "kein-beleg" | "gebucht" | "in-vorlage" | "abgelegt" | "unvollstaendig";
+export const BELEG_FILTER = ["alle", "pruefen", "kein-beleg", "gebucht", "in-vorlage", "abgelegt", "unvollstaendig"] as const satisfies readonly BelegFilter[];
 
 /** Spaltenköpfe, nach denen die Liste sortiert (#1112) */
 export const BELEG_SPALTEN = ["datum", "lieferant", "kategorie", "brutto", "status"] as const;
@@ -84,24 +86,37 @@ export function belegZustand(doc: { status: "neu" | "gebucht" | "wartend"; abgel
 /** Vorlagegrundlage: in eine Vorlage übernommen oder als kein Buchungsbeleg abgelegt (#3298); nie buchbar */
 export const istVorlagegrundlage = (zustand: BelegZustand) => zustand === "abgelegt" || zustand === "in_vorlage";
 
+/**
+ * Text der Betragsspalte in Belegliste und Listenfenster (#3398): „Abschlag“ nur an einer Vorlagegrundlage mit
+ * angekündigtem Abschlag; ein Vertrag („Kein Beleg“) zeigt „Kein Beleg“. Abgelegt bleibt „–“, sonst der Bruttobetrag.
+ */
+export function betragText(doc: {
+  gross: number;
+  status: "neu" | "gebucht" | "wartend";
+  abgelegtAm?: string | Date | null;
+  inVorlage?: boolean | null;
+  angekuendigterAbschlag?: boolean | null;
+}): string {
+  const zustand = belegZustand(doc);
+  if (zustand === "in_vorlage") return doc.angekuendigterAbschlag ? "Abschlag" : "Kein Beleg";
+  if (zustand === "abgelegt") return "–";
+  return doc.gross ? formatEuro(doc.gross) : "–";
+}
+
 /** Hinweis am Beleg: Vorlagegrundlagen werden über den Dauerbeleg gebucht, nie selbst (#3298) */
 export const VORLAGE_HINWEIS = "Vorlagegrundlage — wird über den Dauerbeleg gebucht.";
-
-/** Hinweis am gesperrten Buchen-Knopf bei „Abgelegt“ (#3298): ohne Dauerbeleg, nur nicht buchen */
-export const ABGELEGT_HINWEIS = "Abgelegt als kein Buchungsbeleg — wird nicht gebucht.";
-
-/** Titel am gesperrten Buchen-Knopf je Zustand (#3298): nur „In Vorlage übernommen“ hängt am Dauerbeleg */
-export function buchenHinweis(zustand: BelegZustand): string | null {
-  if (zustand === "in_vorlage") return VORLAGE_HINWEIS;
-  if (zustand === "abgelegt") return ABGELEGT_HINWEIS;
-  return null;
-}
 
 /** Meldung der Buchungsreife für eine Vorlagegrundlage (#3298, Entscheidung 4) */
 export const VORLAGE_BUCHEN_TEXT = "Dieser Beleg ist eine Vorlagegrundlage und wird nicht gebucht.";
 
+/** Meldung am gesperrten Menüpunkt und im Server: eine Vorlagegrundlage wird nicht neu ausgelesen (#3386) */
+export const VORLAGE_NEU_AUSLESEN_TEXT = "Eine Vorlagegrundlage wird nicht neu ausgelesen.";
+
 /** Fester Wert in `documents.abgelegt_grund`; ein Freitext des Nutzers wird mit „: “ angehängt (#3298) */
 export const ABLEGEN_GRUND = "kein_buchungsbeleg";
+
+/** `documents.abgelegt_grund`: als Gutschrift in eine Ausgangsrechnung übernommen (#2584) */
+export const GUTSCHRIFT_GRUND = "gutschrift";
 
 /**
  * „Als Vorlage anlegen“ (#3298): nur ein offenes Original mit dem Hinweis „angekündigter Abschlag“ oder „Laut KI kein
@@ -169,6 +184,7 @@ export function filterBelege<
   if (filter === "abgelegt") return documents.filter((doc) => belegZustand(doc) === "abgelegt");
   if (filter === "kein-beleg") return documents.filter((doc) => belegZustand(doc) === "neu" && doc.keinBeleg === true);
   if (filter === "pruefen") return documents.filter((doc) => belegZustand(doc) === "neu");
+  if (filter === "unvollstaendig") return documents.filter((doc) => doc.status !== "gebucht" && !doc.abgelegtAm && !doc.inVorlage);
   return documents.filter((doc) => {
     const zustand = belegZustand(doc);
     return zustand === "gebucht" || zustand === "wartend";
@@ -185,23 +201,48 @@ export function belegeImZeitraum<T extends { documentDate: string | null; upload
 }
 
 /**
+ * Offene Belege im Zeitraum, genau wie die Vollständigkeitsprüfung sie zählt (#3400): ungebuchte ohne Vorlagegrundlage,
+ * mit Belegdatum im Zeitraum oder ganz ohne Datum. Ohne Datum entscheidet hier nicht der Hochladetag, denn der Hinweis
+ * der BWA zählt sie immer mit.
+ */
+export function offeneBelegeImZeitraum<
+  T extends {
+    status: "neu" | "gebucht" | "wartend";
+    keinBeleg?: boolean;
+    abgelegtAm?: string | Date | null;
+    inVorlage?: boolean | null;
+    documentDate: string | null;
+  },
+>(documents: T[], zeitraum: ListenZeitraum): T[] {
+  return filterBelege(documents, "unvollstaendig").filter((doc) => doc.documentDate === null || imZeitraum(doc.documentDate, zeitraum));
+}
+
+/**
  * Suchfeld über der Liste: Lieferant, Belegnummer, Dateiname oder Betrag (auch als Spanne); dazu die Belege aus
- * `nachText`, die der Server über Positionsbeschreibung oder Notiz gefunden hat (#2075)
+ * `nachText`, die der Server über Notiz, Positionsbeschreibung oder die Textebene des PDFs gefunden hat (#2075, #2160).
+ *
+ * Punkt, Bindestrich und Leerzeichen zählen im Namen nicht („EON“ findet „E.ON“, Vergleichsform `suchform`); bei Betrag und
+ * Datum bleibt der Vergleich wörtlich. Treffen Lieferant, Nummer, Dateiname oder Betrag etwas, bleiben die Texttreffer außen
+ * vor: Häufige Wörter wie „Energie“ fänden sonst über die PDF-Textebene fast jeden Beleg (#3360).
  */
 export function sucheBelege<T extends { id: string; supplierName: string; invoiceNumber: string | null; filename: string; gross: number }>(
   documents: T[],
   query: string,
   nachText: ReadonlySet<string> = new Set(),
 ): T[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return documents;
+  const roh = query.trim().toLowerCase();
+  if (!roh) return documents;
   const range = parseEuroSearchRange(query);
-  return documents.filter(
+  const nad = suchformNadel(query);
+  // Bei leerer Vergleichsform (etwa nur „.“) gibt es keine Direkttreffer; der Text-Rückfall unten bleibt (#3447)
+  const needle = nad ?? (suchform(query) === "" ? "" : roh);
+  const vergleich = nad !== null ? suchform : (text: string) => text.toLowerCase();
+  const direkt = documents.filter(
     (doc) =>
-      nachText.has(doc.id) ||
-      [doc.supplierName, doc.invoiceNumber, doc.filename].some((v) => v?.toLowerCase().includes(needle)) ||
+      (needle !== "" && [doc.supplierName, doc.invoiceNumber, doc.filename].some((v) => v && vergleich(v).includes(needle))) ||
       (range !== null && inCentRange(range, doc.gross)),
   );
+  return direkt.length > 0 ? direkt : documents.filter((doc) => nachText.has(doc.id));
 }
 
 /* Texte der Spalten Lieferant und Kategorie; die Sortierung nimmt dieselben, damit die Liste so sortiert ist, wie sie aussieht */

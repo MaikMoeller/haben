@@ -10,6 +10,7 @@ vi.mock("../../../server/functions/dauerbelege.ts", () => ({
     state.aufrufe.push(aufruf);
     return Promise.resolve(state.data);
   },
+  pruefeVorlagegrundlagen: {},
   saveDauerbeleg: {},
 }));
 vi.mock("../../../server/functions/contacts.ts", () => ({ getContactDetail: vi.fn(), saveContact: vi.fn() }));
@@ -66,6 +67,7 @@ describe("Dauerbeleg-Formular aus einem Beleg vorbelegen (#3298)", () => {
         note: "",
         recurrence: "P1M",
         nextDate: "2027-01-01",
+        anchorDay: 1,
         startDate: "2027-01-01",
         endDate: null,
         dueDays: 0,

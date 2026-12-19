@@ -89,18 +89,13 @@ describe.skipIf(!testDatabaseUrl)("Review #472: Stornorechnung mit payDate", () 
     expect(await status(storno)).not.toBe("cancelled");
   });
 
-  it("Zwei volle Stornos zu einer Rechnung, eins mit payDate: höchstens ein Paar storniert", async () => {
+  it.each([
+    ["eins mit payDate", { payDate: PAY_DATE }],
+    ["ohne payDate (Vergleich)", {}],
+  ])("Zwei volle Stornos zu einer Rechnung, %s: höchstens ein Paar storniert", async (_name, change) => {
     const original = await insert(paar.original_storniert);
     const s1 = await insert(paar.stornorechnung);
-    const s2 = await insert(paar.stornorechnung, { id: "ID_10", invoiceNumber: "<anon2>", payDate: PAY_DATE });
-    const states = await Promise.all([original, s1, s2].map(status));
-    expect(states.filter((s) => s === "cancelled").length).toBeLessThanOrEqual(2);
-  });
-
-  it("Zwei volle Stornos ohne payDate (Vergleich): höchstens ein Paar storniert", async () => {
-    const original = await insert(paar.original_storniert);
-    const s1 = await insert(paar.stornorechnung);
-    const s2 = await insert(paar.stornorechnung, { id: "ID_10", invoiceNumber: "<anon2>" });
+    const s2 = await insert(paar.stornorechnung, { id: "ID_10", invoiceNumber: "<anon2>", ...change });
     const states = await Promise.all([original, s1, s2].map(status));
     expect(states.filter((s) => s === "cancelled").length).toBeLessThanOrEqual(2);
   });
@@ -110,8 +105,6 @@ describe.skipIf(!testDatabaseUrl)("Review #472: Stornorechnung mit payDate", () 
     await insert(paar.stornorechnung);
     await insert(paar.stornorechnung, { id: "ID_10", invoiceNumber: "<anon2>", payDate: PAY_DATE });
     const year = (await lexoffice.reconciliation()).years.find((y) => y.year === 2025)!;
-    const kz81 = year.vat.reduce((s, m) => s + m.kz81, 0);
-    console.log("REVIEW", JSON.stringify({ vatIssue: year.vatIssue, kz81, months: year.vat.filter((m) => m.kz81 !== 0) }));
     expect(year.vatIssue).not.toBeNull();
   });
 

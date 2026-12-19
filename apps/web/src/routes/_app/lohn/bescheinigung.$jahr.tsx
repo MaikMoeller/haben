@@ -1,5 +1,5 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
-import { formatEuro, KONFESSIONEN, type LstbWerte } from "@haben/core";
+import { formatEuro, KONFESSIONEN, type LstbWerte, kalenderjahr } from "@haben/core";
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent } from "react";
@@ -73,7 +73,7 @@ function LstbPage() {
           >
             <JahrAuswahl
               jahr={data.year}
-              jahre={naheJahre(data.year, Number(data.heute.slice(0, 4)))}
+              jahre={naheJahre(data.year, kalenderjahr(data.heute))}
               onWahl={(jahr) => void navigate({ to: "/lohn/bescheinigung/$jahr", params: { jahr: String(jahr) } })}
             />
           </Zeitraumwahl>

@@ -60,32 +60,32 @@ const go = (path: string) => gehe(page, path);
 
 test("Dialog „Neuen Lieferanten anlegen“: Der wählbare Lieferant wird angeboten, auch wenn ein Kunde mit derselben USt-IdNr. davor steht", async () => {
   // Sechs Kunden (Niederlassungen) vor dem Lieferanten: Der Server liefert nur fünf Treffer, der Lieferant fehlt also, wenn
-  // die gewünschte Rolle nicht bis dorthin gelangt
-  const KUNDEN = ["AAA", "AAB", "AAC", "AAD", "AAE", "AAF"].map((k) => `${k} Wahl Kunde GmbH`);
-  for (const [name, kunde, lieferant] of [...KUNDEN.map((n) => [n, true, false] as const), ["ZZZ Wahl Lieferant GmbH", false, true] as const]) {
-    await go("/kontakte/neu");
-    await page.getByLabel("Name oder Firma").fill(name);
-    if (!kunde) await page.getByLabel("Kunde", { exact: true }).uncheck();
-    if (lieferant) await page.getByLabel("Lieferant", { exact: true }).check();
-    await page.getByLabel("USt-IdNr.").fill("DE100000024");
-    await page.getByRole("button", { name: "Kontakt anlegen" }).click();
-    await expect(page.getByRole("heading", { name: "Versionen" })).toBeVisible();
-  }
+  // die gewünschte Rolle nicht bis dorthin gelangt. Anlegen und Archivieren über die Seite prüft der folgende Test
+  const namen = [...["AAA", "AAB", "AAC", "AAD", "AAE", "AAF"].map((k) => `${k} Wahl Kunde GmbH`), "ZZZ Wahl Lieferant GmbH"];
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-test', true)`;
+      for (const name of namen) {
+        const lieferant = name.startsWith("ZZZ");
+        await tx`insert into contacts (name, ust_id, is_customer, is_supplier) values (${name}, 'DE100000024', ${!lieferant}, ${lieferant})`;
+      }
+    });
 
-  await go("/dauerbelege/neu");
-  await neuenLieferantenOeffnen(page, "Probe Neu");
-  const dialog = page.getByRole("dialog", { name: "Neuen Lieferanten anlegen" });
-  await dialog.getByLabel("USt-IdNr.").fill("DE100000024");
-  // Der Server nennt beide; der Hinweis nimmt den, den man als Lieferanten wählen kann, nicht den Kunden davor
-  await expect(dialog.getByRole("status")).toContainText("gibt es schon „ZZZ Wahl Lieferant GmbH“ (Lieferant)");
-  await expect(dialog.getByRole("button", { name: "„ZZZ Wahl Lieferant GmbH“ wählen" })).toBeVisible();
-
-  // Nicht speichern; beide archivieren, damit die folgenden Tests unverändert rechnen
-  for (const name of [...KUNDEN, "ZZZ Wahl Lieferant GmbH"]) {
-    await go("/kontakte");
-    await page.getByRole("link", { name: new RegExp(name) }).click();
-    await page.getByRole("button", { name: "Archivieren" }).click();
-    await expect(page.getByRole("button", { name: "Wiederherstellen" })).toBeVisible();
+    await go("/dauerbelege/neu");
+    await neuenLieferantenOeffnen(page, "Probe Neu");
+    const dialog = page.getByRole("dialog", { name: "Neuen Lieferanten anlegen" });
+    await dialog.getByLabel("USt-IdNr.").fill("DE100000024");
+    // Der Server nennt beide; der Hinweis nimmt den, den man als Lieferanten wählen kann, nicht den Kunden davor
+    await expect(dialog.getByRole("status")).toContainText("gibt es schon „ZZZ Wahl Lieferant GmbH“ (Lieferant)");
+    await expect(dialog.getByRole("button", { name: "„ZZZ Wahl Lieferant GmbH“ wählen" })).toBeVisible();
+  } finally {
+    // Nicht speichern; alle archivieren, damit die folgenden Tests unverändert rechnen
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-test', true)`;
+      await tx`update contacts set archived_at = now() where name in ${tx(namen)}`;
+    });
+    await sql.end();
   }
 });
 
@@ -152,7 +152,7 @@ test("Kontaktformular: Gleiche USt-IdNr. wird gemeldet, auch beim archivierten K
 
 ustIdBestaetigungPruefen(() => page, DURCHLAUF);
 
-test("Auswertungen, Umsatzsteuer und Jahreserklärung laden", async () => {
+test("Auswertungen, Jahreserklärung und Finanzamt laden", async () => {
   await go("/auswertungen");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // Beträge rechtsbündig, Monate mittig: TanStack Redact 0.3.1 setzt das SVG-Attribut textAnchor nicht um,
@@ -160,8 +160,6 @@ test("Auswertungen, Umsatzsteuer und Jahreserklärung laden", async () => {
   const anchors = await page.locator(".chart .tick").evaluateAll((ticks) => ticks.map((tick) => getComputedStyle(tick).textAnchor));
   expect(anchors).toContain("end");
   expect(anchors).toContain("middle");
-  await go("/umsatzsteuer");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await go(`/jahreserklaerung/${YEAR - 1}`);
   await expect(page.getByRole("heading", { name: /Steuerjahr/ })).toBeVisible();
   // Ohne eigene Hersteller-ID: Werte für die Erweiterung, die Mein ELSTER ausfüllt

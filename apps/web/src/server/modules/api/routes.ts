@@ -14,6 +14,7 @@ import { CONFIRMATION_INVOICE_ROUTES } from "./confirmation-invoice.ts";
 import { INVOICE_PDF_ROUTES, QUOTE_PDF_ROUTES } from "./pdfs.ts";
 import { DELIVERY_NOTE_ROUTES } from "./delivery-notes.ts";
 import { SERVICE_ENTRY_ROUTES } from "./leistungen.ts";
+import { WEBHOOK_ROUTES } from "./webhooks.ts";
 import { createQuoteHandler, deleteQuoteHandler, getQuoteHandler, listQuotesHandler, updateQuoteHandler } from "./quotes.ts";
 import { quoteQuerySchema } from "./quotes-schemas.ts";
 import { QUOTE_INVOICE_ROUTES } from "./quote-invoice.ts";
@@ -44,7 +45,18 @@ export interface ApiRoute {
   scope: TokenScope;
   summary: string;
   description?: string;
-  tag: "Kontakte" | "Rechnungen" | "Angebote" | "Auftragsbestätigungen" | "Lieferscheine" | "Belege" | "Artikel" | "Leistungen" | "Bank" | "Übersicht";
+  tag:
+    | "Kontakte"
+    | "Rechnungen"
+    | "Angebote"
+    | "Auftragsbestätigungen"
+    | "Lieferscheine"
+    | "Belege"
+    | "Artikel"
+    | "Leistungen"
+    | "Bank"
+    | "Übersicht"
+    | "Webhooks";
   query?: z.ZodObject;
   /** Name in requestSchemas */
   requestBody?: string;
@@ -359,4 +371,5 @@ export const API_ROUTES: ApiRoute[] = [
     handler: createBankImportHandler,
   },
   ...OVERVIEW_ROUTES,
+  ...WEBHOOK_ROUTES,
 ];

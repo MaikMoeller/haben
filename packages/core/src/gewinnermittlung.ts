@@ -1,4 +1,5 @@
 import { isEinzelunternehmen, isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
+import { wirtschaftsjahrZu } from "./wirtschaftsjahr.ts";
 
 export type Gewinnermittlungsart = "euer" | "bilanz";
 
@@ -15,10 +16,22 @@ export function gewinnermittlungImJahr(firma: Gewinnermittlungsbeginn, jahr: num
   return isEinzelunternehmen(firma.rechtsform) && firma.bilanzAbJahr != null && jahr >= firma.bilanzAbJahr ? "bilanz" : "euer";
 }
 
+/**
+ * Gewinnermittlung an einem Tag: die seines Jahres der Bücher, also seines Wirtschaftsjahres (#2880); `bilanzAbJahr` ist
+ * ebenso ein Wirtschaftsjahr. Den Beginnmonat verlangt die Funktion, damit kein Aufruf ihn vergisst.
+ */
+export function gewinnermittlungAmTag(firma: Gewinnermittlungsbeginn & { wirtschaftsjahrBeginn: number }, datum: string): Gewinnermittlungsart {
+  return gewinnermittlungImJahr(firma, wirtschaftsjahrZu(datum, { beginnMonat: firma.wirtschaftsjahrBeginn }).jahr);
+}
+
 /** Ein Bericht darf keinen Methodenwechsel überdecken; beide Teiljahre sind einzeln auswertbar. */
-export function gewinnermittlungImZeitraum(firma: Gewinnermittlungsbeginn, von: string, bis: string): Gewinnermittlungsart | null {
-  const anfang = gewinnermittlungImJahr(firma, Number(von.slice(0, 4)));
-  return anfang === gewinnermittlungImJahr(firma, Number(bis.slice(0, 4))) ? anfang : null;
+export function gewinnermittlungImZeitraum(
+  firma: Gewinnermittlungsbeginn & { wirtschaftsjahrBeginn: number },
+  von: string,
+  bis: string,
+): Gewinnermittlungsart | null {
+  const anfang = gewinnermittlungAmTag(firma, von);
+  return anfang === gewinnermittlungAmTag(firma, bis) ? anfang : null;
 }
 
 /**

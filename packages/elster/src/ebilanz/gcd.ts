@@ -1,5 +1,6 @@
 import { splitStrasse } from "../nachricht.ts";
 import { escapeXml } from "../xml.ts";
+import { ebilanzZeitraum } from "./taxonomie.ts";
 import type { EbilanzInput } from "./xbrl.ts";
 
 function gcdBausteine() {
@@ -20,7 +21,7 @@ function gcdBausteine() {
  */
 export function gcdFacts(input: EbilanzInput, mitKontensalden: boolean, mitAnlagenspiegel: boolean): string[] {
   const { fact, group } = gcdBausteine();
-  const y = input.year;
+  const wj = ebilanzZeitraum(input);
   // KKE, SGE und SGEP sind für Kapitalgesellschaften rechtsformfremd; Taxonomie 6.9 verbietet sie auch leer, ERiC prüft
   // das ab 43.5 (Fehler 170185126, ERiC-Releasenotes 45.1, Kap. 7.1.16.1)
   const einzelunternehmen = input.rechtsform === "einzelunternehmen" || input.rechtsform === "ek";
@@ -52,12 +53,12 @@ export function gcdFacts(input: EbilanzInput, mitKontensalden: boolean, mitAnlag
     ...group("report.id.specialAccountingStandard", [fact("report.id.specialAccountingStandard.K")]),
     ...group("report.id.incomeStatementFormat", [fact("report.id.incomeStatementFormat.incomeStatementFormat.GKV")]),
     ...group("report.id.consolidationRange", [fact("report.id.consolidationRange.consolidationRange.EA")]),
-    fact("report.period.fiscalYearBegin", `${y}-01-01`),
-    fact("report.period.fiscalYearEnd", `${y}-12-31`),
-    fact("report.period.balSheetClosingDate", `${y}-12-31`),
-    fact("report.period.fiscalPreviousYearBegin", `${y - 1}-01-01`),
-    fact("report.period.fiscalPreviousYearEnd", `${y - 1}-12-31`),
-    fact("report.period.balSheetClosingDatePreviousYear", `${y - 1}-12-31`),
+    fact("report.period.fiscalYearBegin", wj.von),
+    fact("report.period.fiscalYearEnd", wj.bis),
+    fact("report.period.balSheetClosingDate", wj.bis),
+    fact("report.period.fiscalPreviousYearBegin", wj.vorjahrVon),
+    fact("report.period.fiscalPreviousYearEnd", wj.vorjahrBis),
+    fact("report.period.balSheetClosingDatePreviousYear", wj.vorjahrBis),
     ...companyFacts(input),
   ];
 }
@@ -90,6 +91,7 @@ function companyFacts(input: EbilanzInput): string[] {
       fact("company.id.idNo.type.companyId.ST13", input.steuernummer13),
       fact("company.id.idNo.type.companyId.STID", null),
       fact("company.id.idNo.type.companyId.STWID", null),
+      // Kein Buchungsjahr: die ersten vier Ziffern der Steuernummer (Finanzamtsnummer)
       fact("company.id.idNo.type.companyId.BF4", input.steuernummer13.slice(0, 4)),
     ]),
     // Gesellschafter: Mussfeld der Stammdaten, bei Kapitalgesellschaften ohne Angaben (sie gelten Personengesellschaften).

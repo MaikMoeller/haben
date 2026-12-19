@@ -10,10 +10,13 @@ function auswahl(mitKlammern: string) {
 }
 
 describe("Leeres Paar in einem Text mit Bereich in Backticks (#2102, TDD-Review)", () => {
-  it("setzt ohne Wort unter dem Cursor ein leeres Paar, auch wenn anderswo im Text ein Bereich steht", () => {
-    // Ohne Bereich: "Feld a und " -> "Feld a und **"
-    expect(toggleTextStyle("Feld a und ", 11, 11, "bold")).toEqual({ text: "Feld a und **", start: 12, end: 12 });
-    expect(toggleTextStyle("Feld `a` und ", 13, 13, "bold")).toEqual({ text: "Feld `a` und **", start: 14, end: 14 });
+  // Der erste Fall ohne Bereich als Vergleich
+  it.each(["Feld a und ", "Feld `a` und ", "`a`\n- "])("setzt am Ende von %j ein leeres Paar, auch wenn im Text ein Bereich steht", (text) => {
+    const n = text.length;
+    expect(toggleTextStyle(text, n, n, "bold")).toEqual({ text: `${text}**`, start: n + 1, end: n + 1 });
+  });
+
+  it("setzt ein leeres Paar vor einem Bereich am Zeilenanfang", () => {
     expect(toggleTextStyle("\nPfad `C:\\x\\`", 0, 0, "italic")).toEqual({ text: "__\nPfad `C:\\x\\`", start: 1, end: 1 });
   });
 

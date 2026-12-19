@@ -8,6 +8,7 @@ import { UserError } from "../../errors.ts";
 import { loadFile, storeFile } from "../../storage.ts";
 import { storeLegacyOrder } from "./legacy-store.ts";
 import { archivPdfIds } from "./search.ts";
+import { yearEnd, yearStart } from "./jahr.ts";
 
 export { ORDER_KINDS, ORDER_STATUSES } from "../../../lib/auftraege.ts";
 export class OrderArchiveError extends UserError {}
@@ -79,6 +80,7 @@ export async function importOrder(
 }
 
 export async function orderArchiveYears(): Promise<number[]> {
+  // Kalenderjahr: Archivjahr (SQL)
   const rows = await db.selectDistinct({ year: sql<number>`extract(year from ${schema.legacyOrderDocuments.date})::int` }).from(schema.legacyOrderDocuments);
   return rows.map((r) => r.year).sort((a, b) => b - a);
 }
@@ -100,7 +102,7 @@ export function orderKindCounts(year: number) {
   return db
     .select({ kind: o.kind, count: count() })
     .from(o)
-    .where(between(o.date, `${year}-01-01`, `${year}-12-31`))
+    .where(between(o.date, yearStart(year), yearEnd(year)))
     .groupBy(o.kind);
 }
 
@@ -123,7 +125,7 @@ export async function listOrderDocuments(filter: { year: number; search: string;
     .from(o)
     .where(
       and(
-        between(o.date, `${filter.year}-01-01`, `${filter.year}-12-31`),
+        between(o.date, yearStart(filter.year), yearEnd(filter.year)),
         filter.kind ? eq(o.kind, filter.kind) : undefined,
         term
           ? or(

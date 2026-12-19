@@ -2453,6 +2453,7 @@ fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; 
 /* Voranmeldung: Herkunft und Quellen der Kennzahlen */
 .kz-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 /* Quellen je Kennzahl aufklappen: Pfeil › mit Drehung wie EinklappAbschnitt statt ▸/▾ (#355), 24px hoch (WCAG 2.5.8) */
+.kz-links { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .kz-sources-toggle { display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 0; text-align: left; border: 0; background: none; cursor: pointer; font: inherit; font-size: 13px; color: var(--link); }
 .kz-sources-toggle::before { content: "›"; content: "›" / ""; display: inline-block; width: 12px; color: var(--muted); transition: transform var(--fade); }
 .kz-sources-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
@@ -2700,6 +2701,10 @@ summary { cursor: pointer; min-height: 24px; }
 .frage { gap: 0; }
 .frage > legend:not(.visually-hidden) { font-size: 14px; font-weight: 500; color: var(--ink); }
 .frage > .field-hint { margin-bottom: 4px; }
+/* Bereiche: Ja, Nein und „Weiß ich noch nicht“ in einer Zeile, am Handy umbrechend; der Hinweis darüber in voller Breite */
+.frage-kurz { flex-direction: row; flex-wrap: wrap; column-gap: 24px; }
+.frage-kurz > .field-hint { flex-basis: 100%; }
+.einrichtung-fragen > h3 + .frage { margin-top: -4px; }
 /* Einstellungen › Bereiche */
 .bereiche-liste { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
 /* Die Gruppen der Navigation nebeneinander, gleich breit und so breit, dass „Auftragsbestätigungen“ passt; die Punkte unter dem

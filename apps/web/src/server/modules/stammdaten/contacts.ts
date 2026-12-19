@@ -14,6 +14,7 @@ import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
+import { melden } from "../webhooks/index.ts";
 import { assertBankverbindungWaehlbar } from "./bankverbindungen.ts";
 import type { ContactInput } from "./contact-input.ts";
 import { contactSearchFilter } from "./contact-search.ts";
@@ -150,7 +151,11 @@ export async function createContact(actor: string, input: ContactInput): Promise
   assertPlz(input);
   assertIban(input);
   assertUstId(input);
-  return withActor(actor, (tx) => insertContact(tx, input));
+  return withActor(actor, async (tx) => {
+    const contact = await insertContact(tx, input);
+    await melden(tx, "kontakt.angelegt", contact.id);
+    return contact;
+  });
 }
 
 /**
@@ -243,15 +248,18 @@ export async function updateContact(actor: string, id: string, input: ContactInp
         .returning(),
     );
     if (!updated) throw new ContactError("Kontakt nicht gefunden.");
+    await melden(tx, "kontakt.geaendert", id);
     return updated;
   });
 }
 
 export async function setContactArchived(actor: string, id: string, archived: boolean) {
-  await withActor(actor, (tx) =>
-    tx
+  await withActor(actor, async (tx) => {
+    const updated = await tx
       .update(schema.contacts)
       .set({ archivedAt: archived ? new Date() : null })
-      .where(eq(schema.contacts.id, id)),
-  );
+      .where(eq(schema.contacts.id, id))
+      .returning({ id: schema.contacts.id });
+    if (updated.length > 0) await melden(tx, "kontakt.geaendert", id);
+  });
 }

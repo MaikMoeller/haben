@@ -4,7 +4,16 @@ import { amountIn, inEinerVon, likePattern, numberRank, unaccentIlike } from "..
 import { type Fundstelle, fundstelleText } from "../../../lib/volltext.ts";
 import { db, schema } from "../../db/index.ts";
 import { firstHits, partsFor, runSearchParts, searchPart } from "../../db/search-parts.ts";
-import { fundstelleFeld, fundstelleSql, textebeneAnfrage, textebeneFund, textebeneTrifft, volltextMuster } from "../../db/volltext.ts";
+import {
+  fundstelleFeld,
+  fundstelleSql,
+  suchformIlike,
+  suchformMuster,
+  textebeneAnfrage,
+  textebeneFund,
+  textebeneTrifft,
+  volltextMuster,
+} from "../../db/volltext.ts";
 import { keinBelegSql } from "./kein-beleg.ts";
 import { inVorlageSql, vorlagegrundlageSql, vorlagegrundlageText } from "./vorlagegrundlage.ts";
 import { recurringDocumentsPart } from "./search-recurring.ts";
@@ -24,6 +33,8 @@ export interface DocumentHit {
   cancelledOn: string | null;
   lockedAt: Date | null;
   uploadedAt: Date;
+  /** Aus einem Dauerbeleg angelegt (#3399) */
+  recurringDocumentId: string | null;
   extractionStatus: typeof schema.documents.$inferSelect.extractionStatus;
   /** Laut KI gar kein Beleg, wie in der Liste „Kein Beleg?“ (#2353) */
   keinBeleg?: boolean;
@@ -109,12 +120,14 @@ function documentsPart(query: string | { id: string }, limit: number) {
   const queryRange = typeof query === "string" ? parseEuroSearchRange(query) : null;
   const queryDate = typeof query === "string" ? parseDateSearch(query) : null;
   const muster = typeof query === "string" ? volltextMuster(query) : null;
+  // Feldsuche ohne Punkt, Bindestrich und Leerzeichen („EON“ findet „E.ON“, #3360); bei Datum und Betrag bleibt sie wörtlich
+  const suchMuster = typeof query === "string" ? suchformMuster(query) : null;
   const kurz =
     typeof query === "string"
       ? or(
-          unaccentIlike(d.supplierName, pattern),
-          unaccentIlike(d.invoiceNumber, pattern),
-          unaccentIlike(d.filename, pattern),
+          ...(suchMuster !== null
+            ? [suchformIlike(d.supplierName, suchMuster), suchformIlike(d.invoiceNumber, suchMuster), suchformIlike(d.filename, suchMuster)]
+            : [unaccentIlike(d.supplierName, pattern), unaccentIlike(d.invoiceNumber, pattern), unaccentIlike(d.filename, pattern)]),
           ...(queryRange !== null ? [amountIn(d.gross, queryRange)] : []),
           ...(queryDate !== null ? [eq(d.documentDate, queryDate)] : []),
         )
@@ -139,6 +152,7 @@ function documentsPart(query: string | { id: string }, limit: number) {
       cancelledOn: schema.documentCancellations.date,
       lockedAt: d.lockedAt,
       uploadedAt: d.uploadedAt,
+      recurringDocumentId: d.recurringDocumentId,
       fundstelle: fundstelleFeld(kurz, muster, documentFundstelle(typeof query === "string" ? query : "")),
     },
     (fields) =>
@@ -148,8 +162,12 @@ function documentsPart(query: string | { id: string }, limit: number) {
         .leftJoin(schema.documentCancellations, eq(schema.documentCancellations.documentId, d.id))
         .where(
           typeof query === "string"
-            ? muster !== null
-              ? inEinerVon(d.id, [db.select({ id: d.id }).from(d).where(kurz), ...documentTextIds(query, muster)])
+            ? muster !== null && kurz !== undefined
+              ? // Texttreffer nur, wenn Lieferant, Nummer, Dateiname oder Betrag nichts treffen (#3360); CTE wertet kurz einmal statt viermal aus
+                sql`${d.id} in (with direkt as materialized (${db.select({ id: d.id }).from(d).where(kurz)}) select id from direkt union all select id from (${sql.join(
+                  documentTextIds(query, muster).map((abfrage) => sql`(${abfrage})`),
+                  sql` union `,
+                )}) text_treffer where not exists (select 1 from direkt))`
               : kurz
             : eq(d.id, query.id),
         )

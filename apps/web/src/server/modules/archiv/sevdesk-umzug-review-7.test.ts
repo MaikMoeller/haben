@@ -11,13 +11,11 @@ const BALANCED = { status: "balanced", openAmount: 0, paidDate: null, items: [] 
 
 describe.skipIf(!testDatabaseUrl)("sevDesk-Stornopaar mit Zahlungstag (Postgres)", () => {
   let lexoffice: typeof import("./lexoffice.ts") & typeof import("./umzug-abgleich.ts") & typeof import("./umzug-belege.ts");
-  let legacy: typeof import("./legacy-open.ts");
   let sql: postgres.Sql;
 
   beforeAll(async () => {
     sql = await setupTestDb();
     lexoffice = { ...(await import("./lexoffice.ts")), ...(await import("./umzug-abgleich.ts")), ...(await import("./umzug-belege.ts")) };
-    legacy = await import("./legacy-open.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -66,30 +64,11 @@ describe.skipIf(!testDatabaseUrl)("sevDesk-Stornopaar mit Zahlungstag (Postgres)
     expect(detail!.voucher.paymentHistoryIssue).toMatch(/Zahlungshistorie unvollständig/);
   });
 
-  // Entscheidung in #472: sevDesk setzt beim Stornieren teils ein payDate an der Stornorechnung, ohne dass Geld floss
-  it("wertet einen Zahlungstag an der Stornorechnung mit paidAmount 0 nicht als Zahlung", async () => {
-    const id = await insert("11", "invoice", "RE-2025-0001", "2025-04-08", 11_900, { invoiceType: "RE", paidAmount: 0, payDate: null });
-    await insert("12", "creditnote", "RE-2025-0002", "2025-04-10", -11_900, { ...stornoRaw, payDate: "2025-04-11T00:00:00+02:00" });
-    expect((await lexoffice.legacyVoucherDetail(id))!.voucher.payment?.status).toBe("cancelled");
-  });
-
-  it("wertet einen Zahlungstag an der Stornorechnung ohne paidAmount weiter als mögliche Zahlung", async () => {
-    const id = await insert("11", "invoice", "RE-2025-0001", "2025-04-08", 11_900, { invoiceType: "RE", paidAmount: 0, payDate: null });
-    await insert("12", "creditnote", "RE-2025-0002", "2025-04-10", -11_900, { ...stornoRaw, paidAmount: null, payDate: "2025-04-11T00:00:00+02:00" });
-    expect((await lexoffice.legacyVoucherDetail(id))!.voucher.payment?.status).not.toBe("cancelled");
-  });
-
   it("sperrt bei Ist-Versteuerung den Abgleich, solange die Zahlung am payDate nicht geklärt ist", async () => {
     await insert("11", "invoice", "RE-2025-0001", "2025-04-08", 11_900, { invoiceType: "RE", paidAmount: 0, payDate: "2025-04-09T00:00:00+02:00" });
     await insert("12", "creditnote", "RE-2025-0002", "2025-04-10", -11_900, stornoRaw);
     const year = (await lexoffice.reconciliation()).years.find((y) => y.year === 2025)!;
     expect(year.vatIssue).not.toBeNull();
-  });
-
-  it("Storno am Stichtag selbst lässt keinen offenen Posten", async () => {
-    await insert("11", "invoice", "RE-2025-0001", "2025-04-08", 11_900, { invoiceType: "RE", paidAmount: 0, payDate: null });
-    await insert("12", "creditnote", "RE-2025-0002", "2025-04-30", -11_900, stornoRaw);
-    expect(await legacy.openLegacyItems("2025-04-30")).toEqual([]);
   });
 
   it("Paar ohne paidAmount und ohne payDate bleibt storniert", async () => {

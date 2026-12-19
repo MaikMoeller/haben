@@ -24,7 +24,7 @@ import type { Notice } from "../../../lib/use-action.ts";
 import { usePruefungBeimSpeichern } from "./-zeitraum-pruefung.ts";
 import type { Aufklappen } from "../../../components/firma/EinklappAbschnitt.tsx";
 import type { PageData } from "./-zeitraum-quellen.tsx";
-import { type FieldKey, KennzahlenTabelle } from "./-zeitraum-kennzahlen.tsx";
+import { type FieldKey, KennzahlenLinks, KennzahlenTabelle } from "./-zeitraum-kennzahlen.tsx";
 import { AbgabeSpalte, anmeldbar, useVoranmeldungAktionen, ZeitraumAblauf } from "./-zeitraum-abgabe.tsx";
 import { ZeitraumHinweise } from "./-zeitraum-hinweise.tsx";
 import { Field } from "../../../components/Field.tsx";
@@ -47,6 +47,7 @@ export const Route = createFileRoute("/_app/umsatzsteuer/$zeitraum")({
 const FIELDS: FieldKey[] = [
   "kz81",
   "kz86",
+  "kz87",
   "kz21",
   "kz39",
   "kz41",
@@ -76,7 +77,7 @@ type Figures = Pick<Record<FieldKey, number>, "kz81" | "kz86" | "kz66"> & Partia
  */
 const GESENDET_VERGLEICHEN = FIELDS.filter((field) => field !== "kz50");
 
-/** Gleiche Kennzahlen? Fehlende Kz 21/45/48 und leere Kz 64 (ältere Anmeldungen) zählen als 0 */
+/** Gleiche Kennzahlen? Fehlende Kz 21/45/48 und leere Kz 64 und 87 (ältere Anmeldungen) zählen als 0 */
 function sameFigures(a: Figures, b: Figures, fields: readonly FieldKey[] = FIELDS): boolean {
   return fields.every((field) => (a[field] ?? 0) === (b[field] ?? 0));
 }
@@ -265,7 +266,8 @@ function VatReturnEditor({
               <Icon name="info" />
               <span>
                 Du bist als Kleinunternehmer (§ 19 UStG) eingetragen und gibst in der Regel keine Voranmeldung ab. Nötig ist sie nur, wenn du selbst Steuer
-                schuldest, etwa für Leistungen ausländischer Unternehmer an dich (Reverse Charge).
+                schuldest, etwa für Leistungen ausländischer Unternehmer an dich (Reverse Charge) oder bei Ist-Versteuerung für eine Leistung aus der Zeit vor
+                deinem Wechsel, die dir jetzt bezahlt wird.
               </span>
             </div>
           )}
@@ -293,13 +295,7 @@ function VatReturnEditor({
               computed={computed}
               eingabe={{ locked, editable, values, fehler: (f) => pruefung.error(f), update, openSources, toggleSources }}
             />
-            {!locked && (
-              <p className="small" style={{ margin: 0 }}>
-                <button type="button" className="link-button" onClick={() => switchMode(editable ? "berechnet" : "manuell")}>
-                  {editable ? "Zurück zu den berechneten Werten" : "Werte von Hand ändern (nur in Ausnahmen)"}
-                </button>
-              </p>
-            )}
+            <KennzahlenLinks data={data} locked={locked} editable={editable} switchMode={switchMode} />
             {editable && (
               <Field
                 label="Begründung der Abweichung (Pflicht)"
@@ -331,7 +327,7 @@ function VatReturnEditor({
             Bemessungsgrundlagen meldet ELSTER in vollen Euro; Cent werden abgeschnitten.{" "}
             {data.figures.versteuerung === "ist"
               ? "Versteuerung nach vereinnahmten Entgelten (Ist): Umsatzsteuer nach Zahlungseingang, Vorsteuer nach Belegdatum."
-              : "Versteuerung nach vereinbarten Entgelten (Soll): Umsatzsteuer nach Rechnungsdatum, Vorsteuer nach Belegdatum."}{" "}
+              : "Versteuerung nach vereinbarten Entgelten (Soll): Umsatzsteuer nach Leistungstag, ohne Angabe nach Rechnungsdatum, Vorsteuer nach Belegdatum."}{" "}
             Fällig am {formatLongDate(data.dueDate)}.
           </p>
           {!locked && (

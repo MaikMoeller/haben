@@ -1,10 +1,13 @@
 import {
   advanceUsesPayments,
-  gewinnermittlungImJahr,
+  gewinnermittlungAmTag,
   isEinzelunternehmen,
+  kalenderjahr,
   meldetagIgLieferung,
+  nullsatzOhneKennzahl,
   STEUERFREI_NACH_LEISTUNG,
   type Rechtsform,
+  type TaxCode,
   type Versteuerung,
 } from "@haben/core";
 import { and, eq, isNotNull } from "drizzle-orm";
@@ -185,7 +188,7 @@ export function invoiceTaxReader(q: Db | Tx = db) {
   }
   async function taxYear(invoice: Reference): Promise<number> {
     const first = await original(invoice);
-    return Number(((await performanceDate(first)) ?? first.issueDate).slice(0, 4));
+    return kalenderjahr((await performanceDate(first)) ?? first.issueDate);
   }
   function modeForYear(year: number): Promise<Versteuerung> {
     let mode = modes.get(year);
@@ -266,16 +269,44 @@ export const invoicePaymentPostingMode = (invoice: Reference, q: Db | Tx = db) =
 export const invoiceVatDate = (invoice: Invoice, q: Db | Tx = db) => invoiceTaxReader(q).date(invoice);
 export const managedAdvance = (invoice: Reference, q: Db | Tx = db) => invoiceTaxReader(q).managedAdvance(invoice);
 
+type Herkunft = Pick<Invoice, "lexofficeVoucherId" | "correctsId">;
+
+/**
+ * Stammt die Rechnung, über Korrekturen und Stornos hinweg, aus der Vorgänger-Buchhaltung (Lexoffice, sevDesk, Datenimport)?
+ * Dann stehen ihre Erlöse in den alten Büchern. Die Tiefe begrenzt die Suche auch bei einer fehlerhaften Kette.
+ */
+export async function ausDerVorgaengerBuchhaltung(q: Db | Tx, invoice: Herkunft | undefined, tiefe = 0): Promise<boolean> {
+  if (!invoice || tiefe >= 20) return false;
+  if (invoice.lexofficeVoucherId) return true;
+  if (!invoice.correctsId) return false;
+  const i = schema.invoices;
+  const [korrigiert] = await q.select({ lexofficeVoucherId: i.lexofficeVoucherId, correctsId: i.correctsId }).from(i).where(eq(i.id, invoice.correctsId));
+  return ausDerVorgaengerBuchhaltung(q, korrigiert, tiefe + 1);
+}
+
+/**
+ * Zeilen einer Zahlung, Ausbuchung oder Kursdifferenz zu einer Rechnung: Stammt sie aus der Vorgänger-Buchhaltung, auch als
+ * Storno oder Korrektur in Haben, bleibt 0 % ohne Kennzahl statt Kz 87 (nullsatzOhneKennzahl, #3407).
+ */
+export async function zeilenZurRechnung<L extends { taxCode: TaxCode | null }>(q: Db | Tx, invoice: Herkunft, lines: L[]): Promise<L[]> {
+  return (await ausDerVorgaengerBuchhaltung(q, invoice)) ? nullsatzOhneKennzahl(lines) : lines;
+}
+
 /** Verfahren einer Rechnung für advancePaymentDateProblem: Versteuerung ihres Steuerjahres und Rechtsform der Firma. */
 export async function paymentProcedure(invoice: Reference, q: Db | Tx = db): Promise<{ versteuerung: Versteuerung; kapitalgesellschaft: boolean }> {
   const [company] = await q
-    .select({ rechtsform: schema.company.rechtsform, bilanzAbJahr: schema.company.bilanzAbJahr, bilanzEinstieg: schema.company.bilanzEinstieg })
+    .select({
+      rechtsform: schema.company.rechtsform,
+      bilanzAbJahr: schema.company.bilanzAbJahr,
+      bilanzEinstieg: schema.company.bilanzEinstieg,
+      wirtschaftsjahrBeginn: schema.company.wirtschaftsjahrBeginn,
+    })
     .from(schema.company)
     .where(eq(schema.company.id, 1));
   const reader = invoiceTaxReader(q);
   const original = await reader.original(invoice);
   return {
     versteuerung: await reader.companyMode(invoice),
-    kapitalgesellschaft: gewinnermittlungImJahr(company!, Number(original.issueDate.slice(0, 4))) === "bilanz",
+    kapitalgesellschaft: gewinnermittlungAmTag(company!, original.issueDate) === "bilanz",
   };
 }

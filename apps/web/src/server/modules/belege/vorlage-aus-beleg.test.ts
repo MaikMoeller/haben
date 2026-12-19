@@ -113,6 +113,7 @@ describe.skipIf(!testDatabaseUrl)("Vorlage aus einem Beleg (Postgres, #3298)", (
       note: "",
       recurrence: "P1M",
       nextDate: "2027-01-01",
+      anchorDay: 1,
       startDate: "2027-01-01",
       endDate: null,
       dueDays: 0,
@@ -245,6 +246,13 @@ describe.skipIf(!testDatabaseUrl)("Vorlage aus einem Beleg (Postgres, #3298)", (
     expect((await vorlagegrundlage.vorlageHinweiseLautKi(abgelegt.id)).angekuendigterAbschlag).toBe(true);
   });
 
+  it("shaAusBeleg liefert die Datei-Kennung für den Sichtcheck und null für Unbekanntes", async () => {
+    const b = await beleg();
+    expect(await vorlageAusBeleg.shaAusBeleg(b.id)).toBe(b.sha256);
+    expect(await vorlageAusBeleg.shaAusBeleg("keine-uuid")).toBeNull();
+    expect(await vorlageAusBeleg.shaAusBeleg(crypto.randomUUID())).toBeNull();
+  });
+
   it("legt die Vorlage mit der Datei des Belegs an; der Beleg ist danach „In Vorlage übernommen“", async () => {
     const dauerbelege = await import("./dauerbelege.ts");
     const b = await beleg();
@@ -267,7 +275,7 @@ describe.skipIf(!testDatabaseUrl)("Vorlage aus einem Beleg (Postgres, #3298)", (
     const [doc] = await sql<{ status: string }[]>`select status from documents where id = ${b.id}`;
     expect(doc!.status).toBe("neu");
     expect(await vorlagegrundlage.inVorlageLautKi(b.id)).toBe(true);
-    expect(await vorlagegrundlage.vorlageHinweiseLautKi(b.id)).toEqual({ inVorlage: true, angekuendigterAbschlag: true });
+    expect(await vorlagegrundlage.vorlageHinweiseLautKi(b.id)).toEqual({ inVorlage: true, angekuendigterAbschlag: true, keinBeleg: false });
     expect(vorlagegrundlage.zustandVon({ status: "neu", abgelegtAm: null }, true)).toBe("in_vorlage");
     // ein zweites Mal geht nicht: Der Beleg hängt jetzt an einer Vorlage
     await expect(vorlageAusBeleg.dateiAusBeleg(b.id)).rejects.toThrow("Aus diesem Beleg lässt sich keine Vorlage anlegen.");

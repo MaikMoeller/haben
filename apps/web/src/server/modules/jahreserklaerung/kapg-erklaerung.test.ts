@@ -194,7 +194,7 @@ describe.skipIf(!testDatabaseUrl)("Erklärungen der GmbH (Postgres)", () => {
       const zinsteil = await withActor(actor, (tx) =>
         steuerbuchung(
           tx,
-          { kontenrahmen, rechtsform: "gmbh" },
+          { kontenrahmen, rechtsform: "gmbh", wirtschaftsjahrBeginn: 1 },
           { bookingDate: datum, counterpartyName: "Finanzamt", purpose: null },
           { art: "ust", jahr: 2024, posten: "zinsen233a" },
           -80_000,

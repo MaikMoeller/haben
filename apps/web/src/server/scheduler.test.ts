@@ -10,6 +10,7 @@ const jobs = vi.hoisted(() => ({
   runDueFintsSyncs: vi.fn(),
   runDueVividSyncs: vi.fn(),
   runDueInboxFetch: vi.fn(),
+  runDueTextebene: vi.fn(),
   runDueUstIdPruefung: vi.fn(),
   runDueFristenMails: vi.fn(),
   runDueAmazonAbruf: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock("./modules/belege/index.ts", () => ({
   runDueDauerbelege: vi.fn(async () => ({ created: 0, errors: [] })),
   runDueInboxFetch: jobs.runDueInboxFetch,
 }));
+vi.mock(import("./modules/textebene/index.ts"), async (importOriginal) => ({ ...(await importOriginal()), runDueTextebene: jobs.runDueTextebene }));
 // Nur der Job ist ersetzt; Schemas wie gbrPartnerNumberSchema brauchen andere Module schon beim Laden (#2540)
 vi.mock(import("./modules/stammdaten/index.ts"), async (importOriginal) => ({ ...(await importOriginal()), runDueExchangeRates: vi.fn(async () => null) }));
 vi.mock("./modules/finanzamt/index.ts", () => ({ runDueFristenMails: jobs.runDueFristenMails, runDuePostfachFetch: vi.fn(async () => null) }));
@@ -76,6 +78,7 @@ describe("Scheduler", () => {
     jobs.runDueFintsSyncs.mockResolvedValue({ synced: 0, added: 0, errors: [] });
     jobs.runDueVividSyncs.mockResolvedValue({ synced: 0, added: 0, errors: [] });
     jobs.runDueInboxFetch.mockResolvedValue(null);
+    jobs.runDueTextebene.mockResolvedValue({ ausgelesen: 0, ohneDatei: 0, lesefehler: false });
     jobs.runDueUstIdPruefung.mockResolvedValue(null);
     jobs.runDueFristenMails.mockResolvedValue(null);
     jobs.runDueAmazonAbruf.mockResolvedValue({
@@ -89,6 +92,18 @@ describe("Scheduler", () => {
       fehler: [],
     });
     scheduler = await import("./scheduler.ts");
+  });
+
+  it("meldet einen ausgefallenen PDF-Leser und kündigt den nächsten Versuch an", async () => {
+    jobs.runDueFileCheck.mockResolvedValue(null);
+    jobs.runDueTextebene.mockResolvedValueOnce({ ausgelesen: 0, ohneDatei: 0, lesefehler: true });
+    const warnung = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await scheduler.runScheduledJobs();
+      expect(warnung).toHaveBeenCalledWith("Textebene der PDFs: Lesefehler, der nächste Lauf versucht es erneut");
+    } finally {
+      warnung.mockRestore();
+    }
   });
 
   it("meldet bei debug Start, Dauer und Ergebnis jedes Jobs unter seinem Namen, auch ohne Ergebnis; bei info nichts davon (#1860)", async () => {

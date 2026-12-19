@@ -9,16 +9,18 @@ import {
   directPosting,
   directBookingText,
   findTransferCounterpart,
+  freieGegenbuchungFehler,
+  type PaymentProvider,
   payoutKey,
   aufKontoAngeboten,
   privatKontoPosting,
 } from "@haben/core";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { openBooks, post } from "../buchhaltung/index.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
-import { bankDuplicateProposalEligibleSql, bankOpenAmountSql as openAmountSql } from "../../db/bank-open.ts";
+import { bankDuplicateProposalEligibleSql, bankNotPrivateMarkedSql, bankOpenAmountSql as openAmountSql } from "../../db/bank-open.ts";
 import { onLedger, PRIVAT_NICHT_BUCHBAR } from "./allocation.ts";
 import { lockTransactions } from "./payment-booking.ts";
 
@@ -90,12 +92,94 @@ export async function payoutCandidates(accountIds: string[], bookingDate: string
     );
 }
 
+export type FreieGegenbuchung = {
+  id: string;
+  bookingDate: string;
+  amount: number;
+  counterpartyName: string;
+  purpose: string;
+  kontoName: string;
+  privat?: boolean;
+};
+
+/**
+ * Umsätze auf anderen eigenen Konten, die die Person selbst als Gegenbuchung eines Geldtransits wählen kann (#2094): gleicher
+ * Betrag mit umgekehrtem Vorzeichen, höchstens fünf Tage, beide ganz offen und ein Zahlungsdienstleister auf einer Seite
+ * (`freieGegenbuchungFehler`). Die zeitlich nächsten zuerst. Leer, wenn der Umsatz selbst nicht ganz offen ist.
+ */
+export async function freieGegenbuchungen(transactionId: string): Promise<FreieGegenbuchung[]> {
+  const [self] = await db
+    .select({
+      bankAccountId: schema.bankTransactions.bankAccountId,
+      bookingDate: schema.bankTransactions.bookingDate,
+      amount: schema.bankTransactions.amount,
+      open: openAmountSql.mapWith(Number),
+      provider: schema.bankAccounts.provider,
+    })
+    .from(schema.bankTransactions)
+    .innerJoin(schema.bankAccounts, eq(schema.bankTransactions.bankAccountId, schema.bankAccounts.id))
+    .where(and(eq(schema.bankTransactions.id, transactionId), isNull(schema.bankAccounts.excludedAt), bankNotPrivateMarkedSql));
+  if (!self || self.open !== self.amount) return [];
+  const rows = await db
+    .select({
+      id: schema.bankTransactions.id,
+      bankAccountId: schema.bankTransactions.bankAccountId,
+      bookingDate: schema.bankTransactions.bookingDate,
+      amount: schema.bankTransactions.amount,
+      counterpartyName: schema.bankTransactions.counterpartyName,
+      purpose: schema.bankTransactions.purpose,
+      open: openAmountSql.mapWith(Number),
+      provider: schema.bankAccounts.provider,
+      kontoName: schema.bankAccounts.name,
+      kontoZweck: schema.bankAccounts.purpose,
+    })
+    .from(schema.bankTransactions)
+    .innerJoin(schema.bankAccounts, eq(schema.bankTransactions.bankAccountId, schema.bankAccounts.id))
+    .where(
+      and(
+        sql`${schema.bankTransactions.bankAccountId} <> ${self.bankAccountId}`,
+        eq(schema.bankTransactions.amount, -self.amount),
+        isNull(schema.bankAccounts.excludedAt),
+        bankNotPrivateMarkedSql,
+        sql`${schema.bankTransactions.bookingDate} between ${self.bookingDate}::date - 5 and ${self.bookingDate}::date + 5`,
+        bankDuplicateProposalEligibleSql,
+      ),
+    );
+  const dayDistance = (date: string) => Math.abs(Date.parse(date) - Date.parse(self.bookingDate));
+  return rows
+    .filter((row) => freieGegenbuchungFehler(freieSeite(self), freieSeite(row)) === null)
+    .sort((a, b) => dayDistance(a.bookingDate) - dayDistance(b.bookingDate) || a.id.localeCompare(b.id))
+    .slice(0, 20)
+    .map((row) => ({
+      id: row.id,
+      bookingDate: row.bookingDate,
+      amount: row.amount,
+      counterpartyName: row.counterpartyName,
+      purpose: row.purpose,
+      kontoName: row.kontoName,
+      ...(row.kontoZweck === "privat" && { privat: true }),
+    }));
+}
+
+const freieSeite = (row: { bankAccountId: string; bookingDate: string; amount: number; open: number; provider: string | null }) => ({
+  bankAccountId: row.bankAccountId,
+  bookingDate: row.bookingDate,
+  amount: row.amount,
+  open: row.open,
+  dienstleister: !!row.provider,
+});
+
 export const transferSchema = z.object({
   transactionId: z.uuid(),
   counterpartId: z.uuid(),
   partnerNumber: gbrPartnerNumberSchema.optional(),
   /** Weitere Teile derselben Auszahlung im Konto des Dienstleisters (Shopify Payments: ein Teil je Transaktion) */
   payoutIds: z.array(z.uuid()).max(1000).optional(),
+  /**
+   * Die Person hat die Gegenbuchung selbst gewählt (#2094): Die Prüfung der Gegenpartei entfällt, nötig ist ein
+   * Zahlungsdienstleister auf einer Seite. Betrag, fünf Tage und „ganz offen“ gelten weiter.
+   */
+  freeChoice: z.boolean().optional(),
 });
 
 /**
@@ -104,6 +188,45 @@ export const transferSchema = z.object({
  */
 export async function allocateTransfer(actor: string, input: z.infer<typeof transferSchema>): Promise<void> {
   await withActor(actor, (tx) => allocateTransferIn(tx, input));
+}
+
+type TransferSeite = Parameters<typeof freieSeite>[0] & {
+  provider: PaymentProvider | null;
+  counterpartyName: string;
+  counterpartyIban: string | null;
+  text: string;
+  accountIban: string | null;
+};
+
+/**
+ * Passen die beiden Seiten zueinander? Mit freier Wahl (#2094) prüft nur `freieGegenbuchungFehler`; sonst muss bei einem
+ * Zahlungsdienstleister die Bankseite ihn nennen, zwischen Bankkonten das Gegenkonto das andere Konto.
+ */
+function gegenseitePruefen(first: TransferSeite, second: TransferSeite, umsaetze: number, freeChoice: boolean) {
+  if (freeChoice) {
+    // Teile einer Auszahlung kommen nur aus dem Vorschlag; die freie Wahl verbindet genau zwei Umsätze
+    if (umsaetze !== 2) throw new BankError("Die freie Wahl verbindet genau zwei Umsätze, keine Teile einer Auszahlung.");
+    const fehler = freieGegenbuchungFehler(freieSeite(first), freieSeite(second));
+    if (fehler) throw new BankError(fehler);
+    return;
+  }
+  const provider = [first, second].find((r) => r.provider);
+  if (provider) {
+    // Zahlungsdienstleister ohne IBAN: die Bankseite muss ihn nennen (Auszahlung von PayPal), als Gegenpartei oder,
+    // beim App Store, im Verwendungszweck
+    const bankSide = provider === first ? second : first;
+    if (bankSide.provider || !providerMatcher(provider)?.({ counterpartyName: bankSide.counterpartyName, purpose: bankSide.text })) {
+      throw new BankError("Auf dem Bankkonto ist nicht der Zahlungsdienstleister die Gegenpartei.");
+    }
+    return;
+  }
+  // Nennt eine Seite ein Gegenkonto, muss es das andere eigene Konto sein, und mindestens eine muss es nennen;
+  // sonst ist es eine fremde Zahlung über denselben Betrag (Erstattung, Kunde)
+  const pointsTo = (a: TransferSeite, b: TransferSeite) => a.counterpartyIban === b.accountIban;
+  const named = [first, second].filter((r) => r.counterpartyIban);
+  if (named.length === 0 || (first.counterpartyIban && !pointsTo(first, second)) || (second.counterpartyIban && !pointsTo(second, first))) {
+    throw new BankError("Die beiden Umsätze nennen nicht das jeweils andere Konto als Gegenkonto.");
+  }
 }
 
 /** Geldtransit in der Transaktion des Aufrufers (etwa nach dem Anlegen der Auszahlung eines App-Stores) */
@@ -128,6 +251,7 @@ export async function allocateTransferIn(tx: Tx, input: z.infer<typeof transferS
         ledgerIndex: schema.bankAccounts.ledgerIndex,
         bankLedgerIndex: schema.bankAccounts.bankLedgerIndex,
         purpose: schema.bankAccounts.purpose,
+        excludedAt: schema.bankAccounts.excludedAt,
         open: openAmountSql.mapWith(Number),
       })
       .from(schema.bankTransactions)
@@ -135,6 +259,7 @@ export async function allocateTransferIn(tx: Tx, input: z.infer<typeof transferS
       .where(inArray(schema.bankTransactions.id, ids))
       .orderBy(asc(schema.bankTransactions.id));
     if (rows.length !== ids.length) throw new BankError("Umsatz nicht gefunden.");
+    if (rows.some((r) => r.excludedAt)) throw new BankError("Ein Umsatz liegt auf einem ausgeschlossenen Konto.");
     if (rows.some((r) => r.open !== r.amount)) throw new BankError("Beide Umsätze müssen noch ganz offen sein.");
     // Zwei Seiten: der gewählte Umsatz und die Gegenbuchung; mehrere Umsätze nur als Teile einer Auszahlung
     const sides = [...new Set(rows.map((r) => r.bankAccountId))].map((account) => rows.filter((r) => r.bankAccountId === account));
@@ -154,23 +279,7 @@ export async function allocateTransferIn(tx: Tx, input: z.infer<typeof transferS
     // und Privatkonto bleibt abgelehnt, dort bucht Haben „Privat“ auf dem Geschäftskonto (#873).
     const privateSide = [first, second].find((r) => !aufKontoAngeboten("geldtransit", r.purpose));
     if (privateSide && !(privateSide === first ? second : first).provider) throw new BankError(PRIVAT_NICHT_BUCHBAR);
-    const provider = [first, second].find((r) => r.provider);
-    if (provider) {
-      // Zahlungsdienstleister ohne IBAN: die Bankseite muss ihn nennen (Auszahlung von PayPal), als Gegenpartei oder,
-      // beim App Store, im Verwendungszweck
-      const bankSide = provider === first ? second : first;
-      if (bankSide.provider || !providerMatcher(provider)?.({ counterpartyName: bankSide.counterpartyName, purpose: bankSide.text })) {
-        throw new BankError("Auf dem Bankkonto ist nicht der Zahlungsdienstleister die Gegenpartei.");
-      }
-    } else {
-      // Nennt eine Seite ein Gegenkonto, muss es das andere eigene Konto sein, und mindestens eine muss es nennen;
-      // sonst ist es eine fremde Zahlung über denselben Betrag (Erstattung, Kunde)
-      const pointsTo = (a: typeof first, b: typeof first) => a.counterpartyIban === b.accountIban;
-      const named = [first, second].filter((r) => r.counterpartyIban);
-      if (named.length === 0 || (first.counterpartyIban && !pointsTo(first, second)) || (second.counterpartyIban && !pointsTo(second, first))) {
-        throw new BankError("Die beiden Umsätze nennen nicht das jeweils andere Konto als Gegenkonto.");
-      }
-    }
+    gegenseitePruefen(first, second, rows.length, input.freeChoice ?? false);
     const partner = await gbrPartnerForPosting(tx, company.rechtsform === "gbr" && !!privateSide, input.partnerNumber);
     for (const bank of rows) {
       const source = await reassignmentSource(tx, bank.id, bank.amount);

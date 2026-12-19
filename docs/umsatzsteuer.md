@@ -18,7 +18,7 @@ Haben berechnet die Umsatzsteuer-Voranmeldung für den Monat oder das Quartal au
 
 Ob du monatlich, vierteljährlich oder gar keine Voranmeldung abgibst, stellst du unter [Voranmeldungszeitraum](#voranmeldungszeitraum) ein; ohne Einstellung gilt monatlich.
 
-Bist du als Kleinunternehmer eingetragen, zeigt die Seite oben einen Hinweis: Als Kleinunternehmer gibst du in der Regel keine Voranmeldung ab. Nötig ist sie nur, wenn du selbst Steuer schuldest, etwa für Leistungen ausländischer Unternehmer an dich (Reverse Charge). Korrigierst du nach dem Wechsel eine Rechnung mit Umsatzsteuer, mindert Haben weiter die Umsatzsteuer; wie die Berichtigung zum Finanzamt kommt, klärst du mit der Steuerberatung ([Umsatzsteuer der Rechnung](rechnungen-umsatzsteuer.md#sonderfälle-was-du-prüfst-und-wo-es-gemeldet-wird)).
+Bist du als Kleinunternehmer eingetragen, zeigt die Seite oben einen Hinweis: Als Kleinunternehmer gibst du in der Regel keine Voranmeldung ab. Nötig ist sie nur, wenn du selbst Steuer schuldest, etwa für Leistungen ausländischer Unternehmer an dich (Reverse Charge) oder bei Ist-Versteuerung für eine Leistung aus der Zeit vor dem Wechsel, die dir jetzt bezahlt wird. Auch die Korrektur einer Rechnung mit Umsatzsteuer nach dem Wechsel mindert weiter die Umsatzsteuer; wie die Berichtigung zum Finanzamt kommt, klärst du mit der Steuerberatung ([Umsatzsteuer der Rechnung](rechnungen-umsatzsteuer.md#sonderfälle-was-du-prüfst-und-wo-es-gemeldet-wird)).
 
 ## So gehst du vor
 
@@ -183,9 +183,10 @@ Ein Storno oder eine Gutschrift in einem späteren Quartal ist keine Berichtigun
 
 ## Wie die Kennzahlen entstehen
 
-Haben rechnet die Kennzahlen wie DATEV aus Konto und Steuerschlüssel der Buchungen im Zeitraum ([Steuerschlüssel und Kennzahlen](buchhaltung.md#steuerschlüssel-und-kennzahlen)), nicht aus einer eigenen Eingabe. Die Abschnitte unten sagen, welcher Vorgang in welchem Zeitraum zählt. Ob das Journal in sich und zu den gespeicherten Daten passt, prüft der [Abgleich](buchhaltung.md#abgleich-im-journal). Gesendete Voranmeldungen ändern sich durch Updates nicht.
+Haben rechnet die Kennzahlen wie DATEV aus Konto und Steuerschlüssel der Buchungen im Zeitraum ([Steuerschlüssel und Kennzahlen](buchhaltung.md#steuerschlüssel-und-kennzahlen)), nicht aus einer eigenen Eingabe. Die Abschnitte unten sagen, welcher Vorgang in welchem Zeitraum zählt. Ob das Journal in sich und zu den gespeicherten Daten passt, prüft der [Abgleich](buchhaltung.md#abgleich-im-journal). Gesendete Voranmeldungen ändern sich durch Updates nicht. Bei mehreren [Betrieben](buchhaltung.md#mehrere-betriebe) führt **Je Betrieb aufschlüsseln** unter den Kennzahlen zu Umsatzsteuer, Vorsteuer und Zahllast je Betrieb in **Auswertungen › Betriebe**.
 
-### Umsatzsteuer (Kz 81 und 86)
+<a id="umsatzsteuer-kz-81-und-86"></a>
+### Umsatzsteuer (Kz 81, 86 und 87)
 
 | Versteuerung | Maßgeblich | Quelle |
 | --- | --- | --- |
@@ -199,11 +200,19 @@ Kz 81 ist die Bemessungsgrundlage zu 19 %, Kz 86 die zu 7 %. Dazu zählen:
 - Bareinnahmen ohne Rechnung im [Kassenbuch](kasse.md) und [freie Buchungen mit Steuerschlüssel](buchhaltung.md#manuelle-und-freie-buchungen) einschließlich der Sachentnahme,
 - in Kz 81 die private Nutzung von [Firmenwagen](anlagen.md#private-nutzung-von-firmenwagen), auch [gemieteter und geleaster](anlagen.md#gemietete-und-geleaste-fahrzeuge), und von [Fahrrädern](anlagen.md#private-nutzung-von-fahrrädern-und-e-bikes) im Monat der Nutzung und die Entnahme einer Anlage mit Vorsteuerabzug im Monat der Entnahme ([Entnahme](anlagen.md#entnahme)), beide auch bei Ist.
 
-Regulär besteuerte Umsätze zu 0 % meldet Haben nicht; die Vorprüfung weist darauf hin.
+Kz 87 ist die Bemessungsgrundlage zu 0 % nach [§ 12 Abs. 3 UStG](https://www.gesetze-im-internet.de/ustg_1980/__12.html) für Photovoltaikanlagen ([Anleitung zur Umsatzsteuer-Voranmeldung 2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7#page=9), Zeile 15); wann 0 % gilt, steht unter [Umsatzsteuer auf der Rechnung](rechnungen-umsatzsteuer.md#umsatzsteuer-auf-der-rechnung). In Kz 87 stehen die Positionen zu 0 % regulär besteuerter Rechnungen, im selben Zeitraum wie Kz 81 und 86. Den Steuersatz von 0 % gibt es ab 2023 ([UStAE 12.1 Abs. 1](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/Umsatzsteuer-Anwendungserlass-aktuell.pdf?__blob=publicationFile&v=44#page=460)).
 
-Ausbuchungen (§ 17 UStG, gewährtes Skonto und Forderungsausfall, siehe [Bank](bank.md#rest-ausbuchen-skonto-und-forderungsausfall)) mindern bei Soll Kz 81 bzw. 86 und die Steuer im Monat der Ausbuchung, anteilig je Steuersatz. Bei Ist zählt nur, was bezahlt wurde.
+Ohne Kennzahl bleiben 0 %:
 
-Ein Forderungsausfall bei Soll steht zusätzlich in Kz 50, der Minderung der Bemessungsgrundlage ([§ 17 Abs. 2 Nr. 1 Satz 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__17.html), [Anleitung zur UStVA 2026](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026#kz50)). Kz 50 ist in Kz 81 und 86 schon enthalten und ändert die Zahllast nicht; Skonto zählt dort nicht. Zahlt der Kunde doch, steigen Kz 81 und 86 im Monat der Aufhebung wieder; Kz 50 ist nie negativ. Die [Umsatzsteuererklärung](jahreserklaerung.md#umsatzsteuererklärung) übermittelt die Summe des Jahres in Kz 650.
+- in [freien Buchungen](buchhaltung.md#manuelle-und-freie-buchungen) mit dem Schlüssel `frei`,
+- in [übernommenen Rechnungen](umzug.md#wie-gebucht-wird),
+- in Rechnungen, die Haben noch auf 8200 bzw. 4200 mit `frei` gebucht hat. Zahlungen, Ausbuchungen, Stornos und Korrekturen, die Haben heute dazu bucht, zählen in Kz 87.
+
+Darauf weist die Vorprüfung hin. Gehören sie in Kz 87, trägst du sie unter [Werte von Hand ändern](#werte-von-hand-ändern) ein; die [Umsatzsteuererklärung](jahreserklaerung.md#umsatzsteuererklärung) rechnet Haben ohne sie.
+
+Ausbuchungen (§ 17 UStG, gewährtes Skonto und Forderungsausfall, siehe [Bank](bank.md#rest-ausbuchen-skonto-und-forderungsausfall)) mindern bei Soll Kz 81, 86 bzw. 87 und die Steuer im Monat der Ausbuchung, anteilig je Steuersatz. Bei Ist zählt nur, was bezahlt wurde.
+
+Ein Forderungsausfall bei Soll steht zusätzlich in Kz 50, der Minderung der Bemessungsgrundlage ([§ 17 Abs. 2 Nr. 1 Satz 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__17.html), [Anleitung zur UStVA 2026](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026#kz50)). Kz 50 ist in Kz 81, 86 und 87 schon enthalten und ändert die Zahllast nicht; Skonto zählt dort nicht. Zahlt der Kunde doch, steigen Kz 81, 86 und 87 im Monat der Aufhebung wieder; Kz 50 ist nie negativ. Die [Umsatzsteuererklärung](jahreserklaerung.md#umsatzsteuererklärung) übermittelt die Summe des Jahres in Kz 650.
 
 <a id="umsätze-ohne-steuer-kz-21-41-43-45-und-48"></a>
 ### Umsätze ohne Steuer (Kz 21, 41, 43, 45, 48 und 60)
@@ -242,7 +251,7 @@ Bei neuen Bilanz-Anzahlungs-/Schlussketten von GmbH und UG gehen Anforderungen b
 
 **EU-Warenlieferungen beim Einzelunternehmen:** Bei neuen Anzahlungsanforderungen melden Kz 41 und ZM erst mit der Schlussrechnung den gesamten Lieferbetrag abzüglich Skonto. Die ZM verwendet die USt-IdNr. auf der Schlussrechnung. Der Meldetag richtet sich nach der Tabelle zu Kz 41. Vor dem Update festgeschriebene Anforderungen können bereits gemeldet sein. Prüfe dann Kz 41 und ZM für den Zeitraum der Anforderung und für den Meldezeitraum der Lieferung. [ELSTER-Anleitung zu Kz 41](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026#kz41)
 
-Kz 21, 41, 43, 45, 48, 50 und 60 stehen in der Tabelle nur, wenn sie nicht null sind oder du die Werte von Hand überschreibst.
+Kz 87, 21, 41, 43, 45, 48, 50 und 60 stehen in der Tabelle nur, wenn sie nicht null sind oder du die Werte von Hand überschreibst.
 
 ### Leistungstag bei Soll-Versteuerung
 
@@ -341,8 +350,9 @@ ELSTER erwartet die Bemessungsgrundlagen in vollen Euro. Haben schneidet die Cen
 | Kennzahl | Inhalt | Rundung |
 | --- | --- | --- |
 | 81, 86 | Steuerpflichtige Umsätze 19 % und 7 % | volle Euro, Cent abgeschnitten; Steuer = 19 % bzw. 7 % davon, auf Cent gerundet |
+| 87 | Steuerpflichtige Umsätze 0 % (§ 12 Abs. 3 UStG) | volle Euro, Cent abgeschnitten |
 | 21, 41, 43, 45, 48, 60 | Umsätze ohne Steuer | volle Euro, Cent abgeschnitten |
-| 50 | Minderung der Bemessungsgrundlage bei Forderungsausfall, in 81 und 86 enthalten | volle Euro, Cent abgeschnitten; nie negativ |
+| 50 | Minderung der Bemessungsgrundlage bei Forderungsausfall, in 81, 86 und 87 enthalten | volle Euro, Cent abgeschnitten; nie negativ |
 | 89, 93 | Innergemeinschaftliche Erwerbe 19 % und 7 % | volle Euro, Cent abgeschnitten; Steuer = 19 % bzw. 7 % davon, auf Cent gerundet |
 | 66 | Vorsteuer aus Rechnungen anderer Unternehmer | centgenau |
 | 46, 84 | Leistungen nach § 13b | volle Euro, Cent abgeschnitten; nur zusammen mit der Steuer in Kz 47 bzw. 85 gemeldet, das leere Feld als 0 |
@@ -395,7 +405,7 @@ Ein noch nicht freigegebener Beleg ohne Kurs löst nur eine Warnung aus, wenn se
 | … Belege sind noch nicht gebucht | Warnung | Ungebuchte Belege mit Belegdatum im Monat oder ganz ohne Belegdatum; Vorlagegrundlagen (abgelegt oder in Vorlage) zählen nicht. |
 | … Belege warten auf den Umrechnungskurs | Warnung, sperrt **Senden** | Wartende Belege, die Haben im Zeitraum buchen würde, fehlen in den Zahlen; was du tun kannst, steht unter [Fremdwährung](belege-ausland.md#fremdwährung). |
 | … Rechnungsentwürfe mit Datum im Zeitraum | Hinweis | Nicht festgeschriebene Rechnungen mit Rechnungsdatum im Monat. |
-| Regulär besteuerte Umsätze zu 0 % | Warnung | Haben meldet sie nicht. Ist es Reverse Charge, eine Leistung ins Drittland oder steuerfrei, stellst du das an der Rechnung ein. |
+| Umsätze zu 0 % ohne Kennzahl | Warnung | Haben meldet sie nicht; welche das sind und was du tust, steht unter [Umsatzsteuer (Kz 81, 86 und 87)](#umsatzsteuer-kz-81-und-86). |
 | Im Journal passt etwas nicht | Warnung | Eine Buchung, deren Steuer nicht zur Bemessungsgrundlage passt, oder die gesendete ZM des Quartals passt nicht zu Kz 21 bzw. 41 ([Abgleich im Journal](buchhaltung.md#abgleich-im-journal)). |
 | Umbuchungen vom Zwischenkonto fehlen | Warnung | Eine fällige Umbuchung geparkter Vorsteuer ließ sich nicht buchen oder steht noch aus (im [Zugang der Steuerberatung](steuerberatung.md) und in den [KI-Werkzeugen](ki-assistenten.md) bucht Haben nichts); ihre Steuer fehlt, bis der Inhaber die Voranmeldung öffnet. |
 | Bitte prüfen: Vorsteuer … | Hinweis | Die Vorsteuer eines Belegs weicht von Netto mal Satz ab, meist weil der Lieferant je Position rundet. |
@@ -467,5 +477,5 @@ Belege und Rechnungen in Fremdwährung zählen mit ihren Euro-Beträgen, umgerec
 
 ## Grenzen
 
-- Nur die Kennzahlen 81, 86, 21, 39, 41, 43, 45, 46, 47, 48, 50, 60, 61, 62, 64 (nur von Hand), 66, 67, 83, 84, 85, 89, 93 und 10. Nicht unterstützt: innergemeinschaftliche Lieferungen an Abnehmer ohne USt-IdNr. und neue Fahrzeuge (Kz 44, 49), steuerfreie Erwerbe (Kz 91), Erwerbe zu anderen Sätzen (Kz 95/98) und Dreiecksgeschäfte (Kz 42, § 25b UStG). Die Einfuhrumsatzsteuer (Kz 62) kommt aus Belegen der Kategorie „Einfuhrumsatzsteuer“ ([Belege](belege-ausland.md#einfuhrumsatzsteuer)).
+- Nur die Kennzahlen 81, 86, 87, 21, 39, 41, 43, 45, 46, 47, 48, 50, 60, 61, 62, 64 (nur von Hand), 66, 67, 83, 84, 85, 89, 93 und 10. Nicht unterstützt: innergemeinschaftliche Lieferungen an Abnehmer ohne USt-IdNr. und neue Fahrzeuge (Kz 44, 49), steuerfreie Erwerbe (Kz 91), Erwerbe zu anderen Sätzen (Kz 95/98) und Dreiecksgeschäfte (Kz 42, § 25b UStG). Die Einfuhrumsatzsteuer (Kz 62) kommt aus Belegen der Kategorie „Einfuhrumsatzsteuer“ ([Belege](belege-ausland.md#einfuhrumsatzsteuer)).
 - Wann Haben die Umsatzsteuer-Jahreserklärung nicht übermittelt, steht unter [Jahreserklärungen › Umsatzsteuererklärung](jahreserklaerung.md#umsatzsteuererklärung).

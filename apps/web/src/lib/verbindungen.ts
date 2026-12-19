@@ -146,5 +146,6 @@ export function nachDringlichkeit<T extends Pick<Karte, "status">>(karten: reado
 export function ibanKurz(iban: string | null): string | null {
   if (!iban) return null;
   const klar = iban.replace(/\s+/g, "");
+  // Kein Buchungsjahr: die ersten vier Stellen der IBAN (Gruppierung)
   return `${klar.slice(0, 4)} …${klar.slice(-4)}`;
 }

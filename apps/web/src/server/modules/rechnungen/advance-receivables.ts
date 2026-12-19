@@ -1,5 +1,5 @@
 import { advanceScope, advanceScopeIds } from "./advance-receivables-scope.ts";
-import { advanceReceivables, gewinnermittlungImJahr, type DeferredSettlement } from "@haben/core";
+import { advanceReceivables, gewinnermittlungAmTag, type DeferredSettlement, wirtschaftsjahr } from "@haben/core";
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { advancePayments } from "./advance-payments.ts";
@@ -19,11 +19,19 @@ async function settlementsAt(ids: string[], cutoff: string, q: Db | Tx): Promise
 /** Nur der additive Bilanzweg; Quelle für OPOS, Journalgegenprobe und Restlaufzeiten. */
 export async function advanceReceivablesAt(cutoff: string, q: Db | Tx = db, includeTransitions = true) {
   const [company] = await q
-    .select({ rechtsform: schema.company.rechtsform, bilanzAbJahr: schema.company.bilanzAbJahr, bilanzEinstieg: schema.company.bilanzEinstieg })
+    .select({
+      rechtsform: schema.company.rechtsform,
+      bilanzAbJahr: schema.company.bilanzAbJahr,
+      bilanzEinstieg: schema.company.bilanzEinstieg,
+      wirtschaftsjahrBeginn: schema.company.wirtschaftsjahrBeginn,
+    })
     .from(schema.company)
     .where(eq(schema.company.id, 1));
-  if (!company || gewinnermittlungImJahr(company, Number(cutoff.slice(0, 4))) !== "bilanz") return advanceReceivables([], [], [], cutoff);
-  const legacyBefore = includeTransitions && company.bilanzEinstieg === "wechsel" && company.bilanzAbJahr !== null ? `${company.bilanzAbJahr}-01-01` : null;
+  if (!company || gewinnermittlungAmTag(company, cutoff) !== "bilanz") return advanceReceivables([], [], [], cutoff);
+  const legacyBefore =
+    includeTransitions && company.bilanzEinstieg === "wechsel" && company.bilanzAbJahr !== null
+      ? wirtschaftsjahr(company.bilanzAbJahr, { beginnMonat: company.wirtschaftsjahrBeginn })!.von
+      : null;
   const scope = await advanceScopeIds(q, legacyBefore);
   if (!scope.length) return advanceReceivables([], [], [], cutoff);
   const i = schema.invoices;

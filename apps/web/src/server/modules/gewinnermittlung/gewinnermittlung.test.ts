@@ -66,7 +66,7 @@ describe.skipIf(!testDatabaseUrl)("Geprüfter Bilanzstart und EÜR-Wechsel (#418
     const data = await daten();
     await wechsel.bilanzFestschreiben("test:Prüfer", data, heute);
     expect(await sql`select bilanz_ab_jahr,bilanz_einstieg from company`).toEqual([{ bilanz_ab_jahr: 2027, bilanz_einstieg: "wechsel" }]);
-    const salden = await ledger.saldenliste(ledger.ledgerRange(2027));
+    const salden = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2027));
     expect(salden.find((r) => r.account === "1200")).toMatchObject({ saldo: 100_000, eroeffnung: 100_000 });
     expect(salden.find((r) => r.account === "0881")).toMatchObject({ saldo: -100_000 });
     expect(salden.find((r) => r.account === "8400")).toBeUndefined();

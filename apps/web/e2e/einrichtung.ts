@@ -334,7 +334,7 @@ export async function axeVerstoesse(page: Page, rules?: string[]): Promise<strin
 
 /**
  * Prüft Seiten mit den Daten eines Durchlaufs wie barrierefreiheit.spec.ts und seiten.spec.ts: WCAG 2.2 AA am Desktop
- * und am Handy, auf dem Handy kein waagrechtes Scrollen. Die beiden sehen nur die Daten von app.spec.ts, also leere
+ * und am Handy, auf dem Handy kein waagrechtes Scrollen. Die beiden sehen nur den Grundbestand, also leere
  * Listen für alles, was die übrigen Durchläufe anlegen. `unten` prüft jede Ansicht ganz unten gerollt: Auf langen Seiten
  * stellt der Router nach dem Neuladen sonst die alte Lage wieder her, und was dann halb unter dem Seitenkopf oder der
  * Aktionsleiste am Handy liegt, meldet axe als zu kleines Ziel (target-size), je nach Lage ein anderes.

@@ -1,6 +1,7 @@
 import {
   aufKontoAngeboten,
   directBookingLabel,
+  eindeutigeGegenbuchung,
   ganzOffen,
   kategorieAnzeige,
   mitGebuehrPartnern,
@@ -22,6 +23,7 @@ import type { AllocationInput, SplitInput } from "./allocation.ts";
 import { learnedDirectSuggestions } from "./learned-suggestions.ts";
 import { openItems } from "./offene-posten.ts";
 import { gebuehrPartnerLaden, listTransactions, UMSATZ_LISTENLIMIT, type UmsatzSuche } from "./transaction-list.ts";
+import { offeneUebertragsKandidaten } from "./uebertrag-kandidaten.ts";
 import { nachStatusSortieren, type UmsatzSortierung } from "./umsatzliste.ts";
 
 type Umsatz = Awaited<ReturnType<typeof listTransactions>>[number];
@@ -42,7 +44,11 @@ const ETSY_GUTHABENBEWEGUNG = /^(zahlung|payment)(?: · |$)/iu;
 const ETSY_ALTE_GUTHABENBEWEGUNG = /^(zahlung|payment) · (kartenzahlung|gebühr für rückerstattung)\b/iu;
 
 /** Was „Bestätigen“ bucht (#1440): genau der Vorschlag, den die Liste zeigt; null, wenn er sich nicht ohne Rückfrage buchen lässt */
-export type Bestaetigung = { input: AllocationInput; text: string } | { split: SplitInput; text: string };
+export type Bestaetigung =
+  | { input: AllocationInput; text: string }
+  | { split: SplitInput; text: string }
+  /** Geldtransit zwischen zwei eigenen Konten: beide Umsätze, die Gegenbuchung ist eindeutig (#2856) */
+  | { transfer: { transactionId: string; counterpartId: string }; text: string };
 
 export function bestaetigungFuer(
   row: Pick<Umsatz, "id" | "open" | "amount" | "type" | "bankReference" | "purpose">,
@@ -120,6 +126,7 @@ export async function mitHinweisen(
   const learned = await learnedDirectSuggestions(umsatze.filter((row) => !row.duplicatePending && row.open !== 0 && row.open === row.amount));
   const { rechtsform, kontenrahmen } = await loadCompany();
   const zahlungsdienstleister = new Set(konten.filter((konto) => konto.purpose === "zahlungsdienstleister").map((konto) => konto.id));
+  const uebertraege = new Set<string>();
   const mitVorschlaegen = umsatze.map((row) => {
     if (row.duplicateConfirmed) return { ...row, suggestion: null, bestaetigung: null, hint: "bestaetigteDublette" as const };
     if (row.duplicatePending) return { ...row, suggestion: null, bestaetigung: null, hint: "dublette" as const };
@@ -140,6 +147,8 @@ export async function mitHinweisen(
     const previous = learned.get(row.id);
     const hasSuggestion = !!match || (direct !== null && !direct.requiresCounterpart) || (previous !== undefined && aufKontoAngeboten(previous.kind, purpose));
     const gelerntErlaubt = previous !== undefined && aufKontoAngeboten(previous.kind, purpose) ? previous : undefined;
+    // Geldtransit zwischen zwei Bankkonten: bestätigbar, wenn die Gegenbuchung eindeutig ist (uebertraegeErgaenzen)
+    if (direct?.kind === "geldtransit" && !direct.requiresCounterpart && !konto?.provider && aufKontoAngeboten("geldtransit", purpose)) uebertraege.add(row.id);
     const bestaetigung = hasSuggestion
       ? bestaetigungFuer(row, match, direct, gelerntErlaubt, rechtsform, kontenrahmen, { purpose, provider: konto?.provider })
       : null;
@@ -156,6 +165,7 @@ export async function mitHinweisen(
             : ("offen" as const),
     };
   });
+  await uebertraegeErgaenzen(mitVorschlaegen, uebertraege, own);
   const kandidaten = mitVorschlaegen.filter((row) => {
     const vorschlag = row.bestaetigung;
     if (!vorschlag || !("input" in vorschlag) || row.open <= 0 || !zahlungsdienstleister.has(row.bankAccountId)) return false;
@@ -177,6 +187,36 @@ export async function mitHinweisen(
     if (rest !== undefined && rest < row.open) row.bestaetigung = null;
   }
   return mitVorschlaegen;
+}
+
+/**
+ * Geldtransit mit eindeutiger Gegenbuchung ist ein Vorschlag, den die Liste bestätigen lässt (#2856): beide Seiten, wie
+ * „Beide Seiten als Geldtransit buchen“ der Detailansicht. Auszahlungen von Zahlungsdienstleistern und Privatkonten
+ * bleiben dort, ebenso jeder Umsatz mit keiner oder mehreren passenden Gegenbuchungen.
+ */
+async function uebertraegeErgaenzen(
+  zeilen: { id: string; amount: number; bookingDate: string; hint: string; bestaetigung: Bestaetigung | null; suggestion: unknown }[],
+  ids: ReadonlySet<string>,
+  own: Awaited<ReturnType<typeof ownAccounts>>,
+) {
+  const anwaerter = zeilen.filter((zeile) => ids.has(zeile.id));
+  if (anwaerter.length === 0) return;
+  const tage = anwaerter.map((zeile) => zeile.bookingDate).sort();
+  const vorrat = await offeneUebertragsKandidaten(
+    [...new Set(anwaerter.map((z) => z.amount))].flatMap((betrag) => [betrag, -betrag]),
+    tage[0]!,
+    tage.at(-1)!,
+  );
+  const konto = (id: string) => own.find((a) => a.id === id);
+  for (const zeile of anwaerter) {
+    const selbst = vorrat.find((kandidat) => kandidat.id === zeile.id);
+    const gegen = selbst && eindeutigeGegenbuchung(selbst, (id) => konto(id)?.iban, vorrat);
+    const gegenkonto = gegen && konto(gegen.bankAccountId);
+    // Nur zwischen Bankkonten: ein Zahlungsdienstleister oder Privatkonto auf der Gegenseite bleibt in der Detailansicht
+    if (!gegen || !gegenkonto || gegenkonto.provider || !aufKontoAngeboten("geldtransit", gegenkonto.purpose)) continue;
+    zeile.bestaetigung = { transfer: { transactionId: zeile.id, counterpartId: gegen.id }, text: `Geldtransit mit ${gegenkonto.name}` };
+    zeile.hint = "vorschlag";
+  }
 }
 
 type UmsatzAuswahlFilter = Parameters<typeof listTransactions>[1] | "vorschlag";

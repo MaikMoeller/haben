@@ -173,6 +173,20 @@ test("Kasse: Rechnung bar bezahlt, erst ein Teil, dann der Rest von der Rechnung
   await expect(page.getByText("Teilbezahlt").first()).toBeVisible();
   await expect(zahlungen).toContainText("bar am");
 
+  // Kasse ausgeblendet (Einstellungen › Bereiche): Die Barzahlung an der Rechnung fällt mit weg
+  await go("/einstellungen?bereich=bereiche");
+  const kasseSchalter = page.getByRole("region", { name: "Bereiche im Menü" }).getByRole("checkbox", { name: "Kasse", exact: true });
+  await expect(kasseSchalter).toHaveAccessibleDescription("Blendet auch die Barzahlung an der Rechnung aus");
+  await kasseSchalter.uncheck();
+  await expect(page.getByText("Kasse ist ausgeblendet.")).toBeVisible();
+  await go(invoicePath);
+  await expect(zahlungen).toContainText("bar am");
+  await expect(zahlungen.getByRole("link", { name: "Barzahlung in der Kasse erfassen" })).toHaveCount(0);
+  await go("/einstellungen?bereich=bereiche");
+  await kasseSchalter.check();
+  await expect(page.getByText("Kasse steht wieder im Menü.")).toBeVisible();
+  await go(invoicePath);
+
   // Der Rest von der Rechnung aus: Rechnung und offener Betrag sind vorbelegt; mehr als offen lehnt Haben ab
   await zahlungen.getByRole("link", { name: "Barzahlung in der Kasse erfassen" }).click();
   await page.waitForURL(/\/kasse\?rechnung=/);

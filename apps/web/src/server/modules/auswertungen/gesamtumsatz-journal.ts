@@ -18,6 +18,7 @@ type Journal = typeof schema.journalEntries.$inferSelect & { lines: JournalLine[
 const outgoingCodes = new Set([
   "USt19",
   "USt7",
+  "USt0",
   "frei",
   "KU",
   "Steuerfrei",

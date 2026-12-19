@@ -27,7 +27,7 @@ import {
 import { and, eq, gte, inArray, lte, ne, not, or, sql, type SQL } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { accountName, anlagenFuerBwa } from "../buchhaltung/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 import { loadOwnAccountParents, refreshOwnAccountNames } from "../eigene-konten/index.ts";
 
 /*
@@ -91,7 +91,8 @@ async function anlagenSalden(anlagen: readonly BwaAnlagenJahr[], q: Db | Tx): Pr
   const kontenrahmen = (await loadCompany(q)).kontenrahmen;
   const e = schema.journalEntries;
   const l = schema.journalLines;
-  const jahr = sql<number>`extract(year from ${e.date})::int`;
+  // Gebuchte AfA je Wirtschaftsjahr wie asset_depreciations.year (#2880)
+  const jahr = sql<number>`haben_wirtschaftsjahr(${e.date})`;
   const gebucht = new Map(
     (
       await q
@@ -138,7 +139,8 @@ type SaldoMitAnlage = KontoSaldo & Partial<Pick<AnlagenSaldo, "anlage" | "vertei
 
 /** Salden und Beträge aus dem Anlagenverzeichnis im Zeitraum */
 async function saldenMitAnlagen(zeitraum: Zeitraum, q: Db | Tx): Promise<SaldoMitAnlage[]> {
-  const anlagen = await anlagenSalden(await anlagenFuerBwa(jahreVon(zeitraum), q), q);
+  const einstellung = wirtschaftsjahrEinstellung(await loadCompany(q));
+  const anlagen = await anlagenSalden(await anlagenFuerBwa(jahreVon(zeitraum, einstellung), q), q);
   return [...(await salden(zeitraum, q)), ...anlagen.filter((s) => imZeitraum(zeitraum, s.datum))];
 }
 

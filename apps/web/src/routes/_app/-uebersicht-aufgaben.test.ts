@@ -72,6 +72,8 @@ function fixture() {
     /** Überfällige Fristen aus listFristen ohne die Voranmeldung des Zeitraums, das Zertifikat und Einsprüche (getOverview) */
     fristenUeberfaellig: [] as { id: string; titel: string; datum: string; link: string }[],
     mindestbestand: null as { datum: string; stand: number; mindestbestand: number; fehlt: number } | null,
+    /** Offene Belege für die Aufgabe „N Belege zu prüfen“ (getOverview) */
+    belegeOffen: 0,
     invoices: {
       openTotal: 0,
       openCount: 0,
@@ -183,6 +185,29 @@ describe("Übersicht: Reihenfolge der Aufgaben", () => {
     const html = render();
     expect(titel(html)).toEqual(["2 Rechnungsentwürfe"]);
     expect(html).not.toContain("Genieß den Moment");
+  });
+});
+
+describe("Übersicht: offene Belege (#3401)", () => {
+  it("N > 0: „N Belege zu prüfen“ steht als neutrale Aufgabe und führt zur Liste unter „Zu prüfen“", () => {
+    data.belegeOffen = 3;
+    const html = render();
+    expect(aufgabe(html, "3 Belege zu prüfen")).toEqual({ href: "/belege?status=pruefen", detail: "Noch nicht gebucht" });
+    expect(html).toContain(
+      '<span class="todo-dot" style="background:var(--muted);"></span><span class="todo-body"><span class="todo-title">3 Belege zu prüfen</span>',
+    );
+    expect(html).toMatch(/3 Belege zu prüfen<\/span>(?:(?!<\/a>).)*?<span class="todo-action">Öffnen<\/span>/);
+  });
+
+  it("ein einzelner Beleg heißt „1 Beleg zu prüfen“", () => {
+    data.belegeOffen = 1;
+    const html = render();
+    expect(aufgabe(html, "1 Beleg zu prüfen")).toEqual({ href: "/belege?status=pruefen", detail: "Noch nicht gebucht" });
+  });
+
+  it("ohne offene Belege fehlt die Aufgabe", () => {
+    data.belegeOffen = 0;
+    expect(render()).not.toContain("Belege zu prüfen");
   });
 });
 

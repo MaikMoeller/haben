@@ -17,8 +17,14 @@ const alias = (t: string) => {
 /** Trennung weg wie `nurZeichen` in beleg-einordnung.ts */
 const nurZeichenText = (ausdruck: string) => `regexp_replace(${ausdruck}, '[[:space:]./·-]', '', 'g')`;
 
-/** Nur eine fertige KI-Auslesung ohne erkannte eigene Ausgangsrechnung, wie `keinBelegSql` */
-const fertigeKiAuslesung = (t: string) => `${t}.extracted_by = 'ki' and ${t}.extraction_status = 'fertig' and (${t}.extraction -> 'eigeneRechnung') is null`;
+/**
+ * KI-Auslesung ohne erkannte eigene Ausgangsrechnung, wie `keinBelegSql`: fertig oder — mit `auchLaufend` — wartend,
+ * laufend bzw. fehlgeschlagen. Während einer Neuauslesung bleibt die bisherige Auslesung gespeichert, auch wenn die
+ * Neuauslesung scheitert (`setExtractionState(..., "fehler")` lässt `extraction` stehen, documents.ts:188); der Beleg ist
+ * dann schon Vorlagegrundlage oder offenes Original mit Hinweis und darf nicht unbemerkt überschrieben werden (#3386).
+ */
+const kiAuslesung = (t: string, auchLaufend: boolean) =>
+  `${t}.extracted_by = 'ki' and ${auchLaufend ? `${t}.extraction_status in ('fertig', 'wartet', 'laeuft', 'fehler')` : `${t}.extraction_status = 'fertig'`} and (${t}.extraction -> 'eigeneRechnung') is null`;
 
 /**
  * Die Regel aus `belegEinordnung` als SQL: `angekuendigterAbschlag = !keinBeleg && (kuenftigeForderung || abschlagszahlung)`,
@@ -46,23 +52,27 @@ function einordnungsbedingungen(t: string): { keinBeleg: string; angekuendigterA
   return { keinBeleg, angekuendigterAbschlag: `(not ${keinBeleg} and (${kuenftig} or ${abschlag}))` };
 }
 
-/** Hinweis „angekündigter Abschlag“ als SQL, dieselbe Entscheidung wie `belegEinordnung` */
-export function angekuendigterAbschlagText(tabelle = "documents"): string {
+/** Hinweis „angekündigter Abschlag“ als SQL, dieselbe Entscheidung wie `belegEinordnung`; `auchLaufend` schließt wartende, laufende und fehlgeschlagene Auslesungen ein */
+export function angekuendigterAbschlagText(tabelle = "documents", auchLaufend = false): string {
   const t = alias(tabelle);
-  return `coalesce((${fertigeKiAuslesung(t)} and ${einordnungsbedingungen(t).angekuendigterAbschlag}), false)`;
+  return `coalesce((${kiAuslesung(t, auchLaufend)} and ${einordnungsbedingungen(t).angekuendigterAbschlag}), false)`;
 }
 
-/** „Kein Beleg?“ (auch Vertrag) als SQL, dieselbe Entscheidung wie `belegEinordnung` */
-export function keinBelegText(tabelle = "documents"): string {
+/** „Kein Beleg?“ (auch Vertrag) als SQL, dieselbe Entscheidung wie `belegEinordnung`; `auchLaufend` schließt wartende, laufende und fehlgeschlagene Auslesungen ein */
+export function keinBelegText(tabelle = "documents", auchLaufend = false): string {
   const t = alias(tabelle);
-  return `coalesce((${fertigeKiAuslesung(t)} and ${einordnungsbedingungen(t).keinBeleg}), false)`;
+  return `coalesce((${kiAuslesung(t, auchLaufend)} and ${einordnungsbedingungen(t).keinBeleg}), false)`;
 }
 
-/** „In Vorlage übernommen“: ungebuchtes Original mit Abschlags- oder Kein-Beleg-Hinweis und Dauerbeleg mit derselben Datei */
+/**
+ * „In Vorlage übernommen“: ungebuchtes Original mit Abschlags- oder Kein-Beleg-Hinweis und Dauerbeleg mit derselben
+ * Datei. Wartende, laufende und fehlgeschlagene Auslesungen zählen mit: Die bisherige Auslesung steht noch am Beleg,
+ * auch wenn eine Neuauslesung scheitert; er ist also schon gesperrt (#3386).
+ */
 export function inVorlageText(tabelle = "documents"): string {
   const t = alias(tabelle);
   return `(${t}.status = 'neu' and ${t}.recurring_document_id is null
-    and (${angekuendigterAbschlagText(t)} or ${keinBelegText(t)})
+    and (${angekuendigterAbschlagText(t, true)} or ${keinBelegText(t, true)})
     and exists (select 1 from recurring_documents vorlage where vorlage.sha256 = ${t}.sha256))`;
 }
 
@@ -73,8 +83,9 @@ export function vorlagegrundlageText(tabelle = "documents"): string {
 }
 
 /** Für den Query-Builder: dieselbe Regel mit dem Tabellennamen `documents` */
-export const angekuendigterAbschlagSql = (_d: typeof documents): SQL<boolean> => sql<boolean>`${sql.raw(angekuendigterAbschlagText("documents"))}`;
-export const keinBelegSql = (_d: typeof documents): SQL<boolean> => sql<boolean>`${sql.raw(keinBelegText("documents"))}`;
+export const angekuendigterAbschlagSql = (_d: typeof documents, auchLaufend = false): SQL<boolean> =>
+  sql<boolean>`${sql.raw(angekuendigterAbschlagText("documents", auchLaufend))}`;
+export const keinBelegSql = (_d: typeof documents, auchLaufend = false): SQL<boolean> => sql<boolean>`${sql.raw(keinBelegText("documents", auchLaufend))}`;
 export const inVorlageSql = (_d: typeof documents): SQL<boolean> => sql<boolean>`${sql.raw(inVorlageText("documents"))}`;
 export const vorlagegrundlageSql = (_d: typeof documents): SQL<boolean> => sql<boolean>`${sql.raw(vorlagegrundlageText("documents"))}`;
 

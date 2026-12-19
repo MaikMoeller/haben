@@ -8,6 +8,7 @@ describe("computeUstva", () => {
       tax81: 55_100,
       kz86: 0,
       tax86: 0,
+      kz87: 0,
       kz21: 0,
       kz45: 0,
       kz60: 0,
@@ -47,6 +48,13 @@ describe("computeUstva", () => {
   it("Umsätze ohne Steuer zählen nicht in Kz 83, Gutschriften dürfen negativ sein", () => {
     const result = computeUstva({ kz81: -10_000, kz86: 0, kz21: 500_050, kz45: 120_000, kz48: -3_000, kz66: 0 });
     expect(result).toMatchObject({ kz81: -10_000, tax81: -1_900, kz21: 500_000, kz45: 120_000, kz48: -3_000, kz83: -1_900 });
+  });
+
+  // § 12 Abs. 3 UStG (#3407): Bemessungsgrundlage in vollen Euro, ohne Steuer
+  it("Umsätze zu 0 % (Kz 87) in vollen Euro, ohne Wirkung auf Kz 83; fehlt die Kennzahl, ist sie 0", () => {
+    expect(computeUstva({ kz81: 10_000, kz86: 0, kz87: 1_450_099, kz66: 0 })).toMatchObject({ kz87: 1_450_000, kz83: 1_900 });
+    expect(computeUstva({ kz81: 0, kz86: 0, kz87: -20_050, kz66: 0 }).kz87).toBe(-20_000);
+    expect(computeUstva({ kz81: 0, kz86: 0, kz66: 0 }).kz87).toBe(0);
   });
 
   it("Erstattung ergibt negatives Kz 83", () => {

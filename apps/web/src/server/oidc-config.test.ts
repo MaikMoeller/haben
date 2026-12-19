@@ -96,9 +96,8 @@ describe("Konfiguration der Betriebsart", () => {
     await expect(load()).rejects.toThrow();
   });
 
-  it.each(["yes", "1", "TRUE", "no"])("lehnt den ungültigen Wert OIDC_ONLY=%s ab", async (value) => {
-    sso();
+  it.each(["yes", "no", "1", "TRUE", "True", " true"])("lehnt den ungültigen Wert OIDC_ONLY=%j mit Hinweis auf die Variable ab", async (value) => {
     vi.stubEnv("OIDC_ONLY", value);
-    await expect(load()).rejects.toThrow();
+    await expect(load()).rejects.toThrow("OIDC_ONLY");
   });
 });

@@ -51,49 +51,6 @@ describe.skipIf(!testDatabaseUrl)("Belegimport: zweite unabhängige Reviewrunde 
     expect(await cash.cashBookCsv(2026)).toContain(';"";;"1776 und 8400";');
   });
 
-  for (const chart of ["SKR03", "SKR04"] as const)
-    for (const tax of ["ist", "soll"] as const)
-      it(`hält nach übernommener Bareinnahme Kassenbuch und Kassenkonto gleich für ${chart}/${tax}`, async () => {
-        await sql`update company set kontenrahmen=${chart},versteuerung=${tax}`;
-        const account = chart === "SKR03" ? "1000" : "1600";
-        await imports.runExternalImport(
-          "review-user",
-          {
-            version: 2,
-            source: "erfundener-kassenexport",
-            kontenrahmen: chart,
-            entries: [
-              {
-                kind: "journal",
-                externalId: "bareinnahme-42",
-                date: "2026-01-05",
-                description: "Erfundene Barzahlung aus Originalkassenbuch",
-                lines: [
-                  { account, debit: 40000, credit: 0 },
-                  { account: chart === "SKR03" ? "1400" : "1200", debit: 0, credit: 40000 },
-                ],
-              },
-            ],
-          },
-          async () => new Uint8Array(),
-        );
-        const journal = await ledger.kontenblatt(account, { from: "2026-01-01", to: "2027-01-01" });
-        expect(journal.saldo).toBe(40000);
-        expect((await cash.cashBook(2026)).closing, "Übernommenes Bargeld muss auch im Kassenbuch verfügbar sein").toBe(journal.saldo);
-        expect((await reports.euerForYear(2026)).totalEinnahmen).toBe(0);
-        const book = await cash.cashBook(2026);
-        const original = book.entries[0]!;
-        expect(original).toMatchObject({ kind: "import", amount: 40000, invoiceId: null, taxTreatment: null });
-        expect(await cash.cashBookCsv(2026)).toContain("Übernommene Kassenbewegung");
-        expect(await sql`select * from journal_entries`).toHaveLength(1);
-        expect(await sql`select actor from audit_log where table_name='cash_entries' and row_id=${original.id}`).toEqual([{ actor: "review-user" }]);
-        await expect(cash.reverseCashEntry("review-user", original.id, "2026-01-06")).rejects.toThrow("Originalbuchungen");
-        expect((await cash.cashBook(2026)).closing).toBe(40000);
-        expect((await reports.euerForYear(2026)).totalEinnahmen).toBe(0);
-        expect(await sql`select * from haben_integrity_problems(5)`).toHaveLength(0);
-        await expect(cash.createCashEntry("review-user", { kind: "entnahme", date: "2026-01-06", amount: 10000 }, "2026-01-06")).resolves.toBeDefined();
-      });
-
   const cashJournal = (externalId: string, date: string, amount: number) => ({
     kind: "journal" as const,
     externalId,

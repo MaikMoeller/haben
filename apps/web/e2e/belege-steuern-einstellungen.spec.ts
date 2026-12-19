@@ -446,7 +446,8 @@ test("Bank verbinden: die markierte Bank ist gewählt, auch als einziger Treffer
   }
 });
 
-test("Farbe und Modus wechseln, bleiben nach dem Neuladen, Version unten in der Navigation", async () => {
+// Dass die Wahl das Neuladen übersteht, prüft e2e/theme-picker.spec.ts
+test("Farbe und Modus wechseln, Version unten in der Navigation", async () => {
   await go("/");
   const nav = page.getByRole("navigation", { name: "Hauptnavigation" });
   // Die eingeklappte Leiste steht verborgen daneben im DOM, mit eigenem Feld „Darstellung“
@@ -465,10 +466,6 @@ test("Farbe und Modus wechseln, bleiben nach dem Neuladen, Version unten in der 
   await pickTheme("Pflaume", "Dunkel");
   await expect(html).toHaveAttribute("data-theme", "pflaume");
   await expect(html).toHaveAttribute("data-mode", "dark");
-  await page.reload();
-  await expect(html).toHaveAttribute("data-theme", "pflaume");
-  await expect(html).toHaveAttribute("data-mode", "dark");
-  await expect(themeField).toHaveText("Pflaume · Dunkel");
   // Die Browserleiste am Handy nimmt die Farbe der Navigation, auch nach einem Seitenwechsel
   const themeColor = page.locator('meta[name="theme-color"]');
   const navFarbe = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--nav").trim());
@@ -740,13 +737,9 @@ test("Pauschalen: Entfernungspauschale für Wege zur Betriebsstätte und Storno 
 });
 
 // #2391: Die Jahrespauschale ermäßigt sich je vollem Monat ohne Mittelpunkt; welche das sind, steht erst am Jahresende
-// fest. Vor dem 31.12. des Jahres steht deshalb statt des Formulars der Grund. 2100 liegt immer davor, 2025 immer danach.
+// fest. Vor dem 31.12. des Jahres steht deshalb statt des Formulars der Grund. 2100 liegt immer davor; dass 2025 das
+// Formular zeigt, prüft der Test der Monats-Kästchen.
 test("Pauschalen: Jahrespauschale Arbeitszimmer erst ab dem 31.12. des Jahres", async () => {
-  await go("/pauschalen?jahr=2025");
-  const alt = page.getByRole("region", { name: "Pauschale eintragen" });
-  await pickOption(alt.getByRole("combobox", { name: "Art der Pauschale" }), "Arbeitszimmer (Jahr)");
-  await expect(alt.getByRole("form", { name: "Jahrespauschale Arbeitszimmer" })).toBeVisible();
-
   await go("/pauschalen?jahr=2100");
   const spaet = page.getByRole("region", { name: "Pauschale eintragen" });
   await pickOption(spaet.getByRole("combobox", { name: "Art der Pauschale" }), "Arbeitszimmer (Jahr)");

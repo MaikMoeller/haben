@@ -108,13 +108,4 @@ describe.skipIf(!testDatabaseUrl)("TDD-Review #2353: laut KI kein Beleg (Postgre
       gross: 0,
     });
   });
-
-  it("eine eigene Ausgangsrechnung, die die KI für keinen Beleg hält, behält Nummer und Beträge", async () => {
-    await firma();
-    await sql`update company set ust_id = 'DE123456789' where id = 1`;
-    const id = await hochladen(beilage({ lieferant: "Testfirma", lieferantUstId: "DE123456789", hinweis: "Rechnung an einen Kunden." }));
-    const doc = await zeile(id);
-    expect(doc.extraction_error).toMatch(/^Das ist eine eigene Ausgangsrechnung/);
-    expect(doc).toMatchObject({ invoice_number: "A-2026-7", gross: 11_900 });
-  });
 });

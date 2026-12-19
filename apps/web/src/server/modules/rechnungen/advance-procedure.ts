@@ -1,4 +1,4 @@
-import { gewinnermittlungImJahr, type Gewinnermittlungsbeginn, TAX_TREATMENTS } from "@haben/core";
+import { gewinnermittlungAmTag, type Gewinnermittlungsbeginn, TAX_TREATMENTS } from "@haben/core";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
@@ -147,7 +147,12 @@ async function sameAmounts(invoice: Invoice, previous: Invoice[], tx: Tx): Promi
  * unveränderten Beträgen; Altbelege und ihre Korrekturketten behalten ihr Verfahren.
  * Quelle: https://github.com/Speicherstadt/haben/issues/750#issuecomment-6837873675
  */
-export async function advanceProcedure(invoice: Invoice, lines: readonly Deduction[], company: Gewinnermittlungsbeginn, tx: Tx): Promise<AdvanceProcedure> {
+export async function advanceProcedure(
+  invoice: Invoice,
+  lines: readonly Deduction[],
+  company: Gewinnermittlungsbeginn & { wirtschaftsjahrBeginn: number },
+  tx: Tx,
+): Promise<AdvanceProcedure> {
   if (invoice.status === "final") return { advanceAccounting: invoice.advanceAccounting, replacesInvoiceId: invoice.replacesInvoiceId };
   if (invoice.correctsId) return originalProcedure(invoice, tx);
   // § 13 Abs. 1 Nr. 1 a Satz 4 UStG gilt auch bei Rechnung und Leistung am selben Tag: Eine später zugeordnete
@@ -159,7 +164,7 @@ export async function advanceProcedure(invoice: Invoice, lines: readonly Deducti
   if (invoice.variant === null && invoice.currency === "EUR" && TAX_TREATMENTS[invoice.taxTreatment].vatPayable && (invoice.serviceFrom || invoice.serviceTo)) {
     return deferredProcedure;
   }
-  if (gewinnermittlungImJahr(company, Number(invoice.issueDate.slice(0, 4))) !== "bilanz") return previousProcedure;
+  if (gewinnermittlungAmTag(company, invoice.issueDate) !== "bilanz") return previousProcedure;
   if (invoice.variant === "abschlag" && invoice.advanceType !== "teilleistung") return deferredProcedure;
   if (invoice.variant !== "schluss") return previousProcedure;
   const ids = deductionIds(lines);

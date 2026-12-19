@@ -28,3 +28,17 @@ describe("DocumentStatus bei Vorlagegrundlagen (#3298)", () => {
     expect(html({})).toContain("Zu prüfen");
   });
 });
+
+describe("DocumentStatus bei Termin-Belegen aus einem Dauerbeleg (#3399)", () => {
+  it("nennt „angelegt“ statt „hochgeladen“", () => {
+    const markup = html({ uploadedAt: "2026-12-17T10:00:00.000Z", ausDauerbeleg: true });
+    expect(markup).toContain("angelegt 17.12.");
+    expect(markup).not.toContain("hochgeladen");
+  });
+
+  it("ein hochgeladenes Original bleibt „hochgeladen“", () => {
+    const markup = html({ uploadedAt: "2026-12-17T10:00:00.000Z" });
+    expect(markup).toContain("hochgeladen 17.12.");
+    expect(markup).not.toContain("angelegt");
+  });
+});

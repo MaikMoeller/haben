@@ -1,8 +1,7 @@
-import { DEFAULT_INVOICE_NUMBER_FORMAT, parseDocumentNumber } from "@haben/core";
+import { DEFAULT_INVOICE_NUMBER_FORMAT, parseDocumentNumber, kalenderjahr } from "@haben/core";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import { lockNumbering, NumberSettingsChangedError } from "./number-counter.ts";
-import { FREMDSYSTEM } from "./fremdsystem.ts";
 
 /*
  * Rechnungen aus dem Fremdsystem im eigenen Nummernkreis (#2569). Passt die Nummer einer übernommenen Rechnung zum
@@ -46,7 +45,7 @@ async function foreignCircle(
   // Eine laufende Nummer, die der eigene Zähler nie erreicht, liegt in keinem eigenen Kreis
   if (!parsed || parsed.counter >= MAX_COUNTER) return null;
   // Das Jahr aus der Nummer: Mit ihm bildete das eigene Format dieselbe Nummer, nicht mit dem Datum der Fremdrechnung
-  const year = settings.running ? 0 : (parsed.year ?? Number(issueDate.slice(0, 4)));
+  const year = settings.running ? 0 : (parsed.year ?? kalenderjahr(issueDate));
   if (!settings.perCustomer) return { year, contactId: null, counter: parsed.counter };
   // Beim Zähler je Kunde gehört die Nummer dem Kontakt mit der Kundennummer aus {KUNDENNR}; sie ist über alle Kontakte
   // eindeutig (customerNumberConflict). Ohne solchen Kontakt gibt es den Kreis noch nicht; bekommt später ein Kontakt
@@ -100,7 +99,7 @@ export async function seedCustomerCirclesFromForeign(tx: Tx, format: string, run
   const rows = await tx
     .select({ number: invoices.number, issueDate: invoices.issueDate })
     .from(invoices)
-    .where(and(eq(invoices.status, "final"), eq(invoices.externalSource, FREMDSYSTEM), isNotNull(invoices.number)));
+    .where(and(eq(invoices.status, "final"), eq(invoices.externalSource, schema.FREMDSYSTEM), isNotNull(invoices.number)));
   const settings = { format, running, perCustomer: true };
   for (const row of rows) {
     const circle = await foreignCircle(tx, settings, row.number!, row.issueDate);

@@ -1,8 +1,9 @@
 /*
- * Verteilt die Vitest-Dateien für die CI nach geschätztem Gewicht (Greedy-LPT) statt alphabetisch wie `vitest --shard`.
- * Alphabetische Blöcke legen alle schnellen Nicht-DB-Tests (components, lib, routes) in Teil 1 und bündeln die schweren
- * Postgres-Tests in den mittleren Teilen. Das Gewicht schätzt DB-Tests deutlich höher als reine Unit-Tests; die Liste
- * kommt direkt aus `vitest list --filesOnly`, damit immer genau die Konfiguration aus `vitest.config.ts` gilt.
+ * Verteilt die Vitest-Dateien für die CI nach Dauer (Greedy-LPT) statt alphabetisch wie `vitest --shard`. Alphabetische
+ * Blöcke legen alle schnellen Nicht-DB-Tests (components, lib, routes) in Teil 1 und bündeln die schweren Postgres-Tests
+ * in den mittleren Teilen. Die Dauer kommt aus der Messung in vitest-laufzeiten.json (`bun scripts/ci/laufzeiten.ts`);
+ * für eine Datei ohne Messung schätzt gewichtFuer sie, umgerechnet im Verhältnis der gemessenen Dateien. Die Liste kommt
+ * direkt aus `vitest list --filesOnly`, damit immer genau die Konfiguration aus `vitest.config.ts` gilt.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -38,12 +39,21 @@ export function gewichtFuer(inhalt: string, pfad = ""): number {
   return Math.max(1, Math.floor(tests / 10));
 }
 
-/** Verteilt Dateien deterministisch per Greedy-LPT (schwerste zuerst in den jeweils leichtesten Teil) auf `gesamt` Teile */
-export function verteileDateien(dateien: readonly GewichteteDatei[], gesamt: number): string[][] {
+/**
+ * Vorlast von Teil 1 in Millisekunden der Messung: der Schritt „PDF-Funktionen ohne Poppler“ in ci.yml läuft nur dort,
+ * rund 70 s; in 70 s schaffen die vier Worker etwa 250 s gemessene Dateidauer (Lauf 50455369663)
+ */
+export const VORLAST_TEIL_1 = 250_000;
+
+/**
+ * Verteilt Dateien deterministisch per Greedy-LPT (schwerste zuerst in den jeweils leichtesten Teil) auf `gesamt` Teile;
+ * `vorlast[i]` steht schon vorher in Teil i+1
+ */
+export function verteileDateien(dateien: readonly GewichteteDatei[], gesamt: number, vorlast: readonly number[] = []): string[][] {
   if (!Number.isInteger(gesamt) || gesamt < 1) throw new Error(`Ungültige Anzahl Teile: ${gesamt}`);
   const sortiert = [...dateien].sort((a, b) => b.gewicht - a.gewicht || a.pfad.localeCompare(b.pfad));
   const teile: string[][] = Array.from({ length: gesamt }, () => []);
-  const summen = new Array<number>(gesamt).fill(0);
+  const summen = Array.from({ length: gesamt }, (_, i) => vorlast[i] ?? 0);
   for (const { pfad, gewicht } of sortiert) {
     let ziel = 0;
     for (let i = 1; i < gesamt; i++) if (summen[i]! < summen[ziel]!) ziel = i;
@@ -51,6 +61,18 @@ export function verteileDateien(dateien: readonly GewichteteDatei[], gesamt: num
     summen[ziel]! += gewicht;
   }
   return teile;
+}
+
+/**
+ * Gewicht je Datei in Millisekunden: gemessen, wo es eine Messung gibt; sonst die Schätzung aus gewichtFuer, mal dem
+ * Verhältnis von Messung zu Schätzung über alle gemessenen Dateien
+ */
+export function gewichteNachMessung(geschaetzt: readonly GewichteteDatei[], gemessen: Readonly<Record<string, number>>): GewichteteDatei[] {
+  const mitMessung = geschaetzt.filter(({ pfad }) => gemessen[pfad] !== undefined);
+  const summeGeschaetzt = mitMessung.reduce((summe, { gewicht }) => summe + gewicht, 0);
+  const summeGemessen = mitMessung.reduce((summe, { pfad }) => summe + gemessen[pfad]!, 0);
+  const faktor = summeGeschaetzt > 0 && summeGemessen > 0 ? summeGemessen / summeGeschaetzt : 1;
+  return geschaetzt.map(({ pfad, gewicht }) => ({ pfad, gewicht: gemessen[pfad] ?? gewicht * faktor }));
 }
 
 /** Parst `<teil>/<gesamt>` (1-basiert) */
@@ -81,8 +103,12 @@ if (import.meta.main) {
     .map((zeile) => zeile.trim())
     .filter((zeile) => zeile.endsWith(".test.ts"));
   const inhalte = new Map(liste.map((pfad) => [pfad, readFileSync(pfad, "utf8")]));
-  const dateien = liste.map((pfad) => ({ pfad, gewicht: gewichtFuer(inhalte.get(pfad)!, pfad) }));
-  const gewaehlt = verteileDateien(dateien, gesamt)[teil - 1] ?? [];
+  const gemessen = (JSON.parse(readFileSync(new URL("./vitest-laufzeiten.json", import.meta.url), "utf8")) as { dateien: Record<string, number> }).dateien;
+  const dateien = gewichteNachMessung(
+    liste.map((pfad) => ({ pfad, gewicht: gewichtFuer(inhalte.get(pfad)!, pfad) })),
+    gemessen,
+  );
+  const gewaehlt = verteileDateien(dateien, gesamt, [VORLAST_TEIL_1])[teil - 1] ?? [];
   const ohneIsolation = gewaehlt.filter((pfad) => !brauchtIsolation(inhalte.get(pfad)!));
   const mitIsolation = gewaehlt.filter((pfad) => brauchtIsolation(inhalte.get(pfad)!));
   console.log(

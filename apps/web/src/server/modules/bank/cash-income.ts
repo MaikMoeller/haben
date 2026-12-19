@@ -8,6 +8,7 @@ import {
   type Cents,
   inBasisPoints,
   inCents,
+  kalenderjahr,
 } from "@haben/core";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
@@ -61,7 +62,7 @@ export async function bookCashIncome(
 ): Promise<CashEntry> {
   const { date, amount, text, angabe } = input;
   // Stand am Ende des Monats der Bareinnahme, wie die Voranmeldung ihn liest (computeVatFigures)
-  const kleinunternehmer = await kleinunternehmerForMonth(Number(date.slice(0, 4)), Number(date.slice(5, 7)), tx);
+  const kleinunternehmer = await kleinunternehmerForMonth(kalenderjahr(date), Number(date.slice(5, 7)), tx);
   const fehler = bareinnahmeFehler(angabe, kleinunternehmer);
   if (fehler) throw new CashError(fehler);
   const id = crypto.randomUUID();

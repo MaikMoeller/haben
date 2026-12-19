@@ -52,7 +52,7 @@ export { gemeldeteUstJahre } from "./direkt-kategorie.ts";
 export { transactionDetail } from "./transaction-detail.ts";
 export { openItems } from "./offene-posten.ts";
 export { learnedDirectSuggestions } from "./learned-suggestions.ts";
-export { allocateTransfer, allocateTransferIn, transferSchema } from "./transfers.ts";
+export { allocateTransfer, allocateTransferIn, freieGegenbuchungen, transferSchema, type FreieGegenbuchung } from "./transfers.ts";
 export { allocate, allocateExchangeDifferenceIn, allocateIn, allocateSplit, allocationSchema, splitSchema } from "./allocation.ts";
 export { gemeldeteVoranmeldungen, lockAllocatedTransactions, reverseAllocation, reverseAllocationIn } from "./allocation-reversal.ts";
 export { allocateWithRest, restSchema } from "./allocation-rest.ts";

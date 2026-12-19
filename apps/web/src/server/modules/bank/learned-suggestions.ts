@@ -1,6 +1,14 @@
 // Vorschläge ohne Rechnung aus früheren Zuordnungen derselben Gegenpartei
 
-import { aufRechtsformAngeboten, learnedDirectBooking, type DirectSuggestion, type LearnedBooking, type DirektKategorie, type Kontenrahmen } from "@haben/core";
+import {
+  aufRechtsformAngeboten,
+  learnedDirectBooking,
+  type DirectSuggestion,
+  type LearnedBooking,
+  type DirektKategorie,
+  type Kontenrahmen,
+  kalenderjahr,
+} from "@haben/core";
 import { sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { kleinunternehmerHistory, lastDayOfMonth, loadCompany } from "../stammdaten/index.ts";
@@ -99,7 +107,7 @@ export async function learnedDirectSuggestions(
     const iban = byIban.get(historyKey(ibanKey(t.counterpartyIban), t.amount));
     const name = byName.get(historyKey(nameKey(t.counterpartyName), t.amount));
     const history = iban ? { ...iban, basis: "iban" as const } : name ? { ...name, basis: "name" as const } : null;
-    const kleinunternehmer = kleinunternehmerAm(lastDayOfMonth(Number(t.bookingDate.slice(0, 4)), Number(t.bookingDate.slice(5, 7))));
+    const kleinunternehmer = kleinunternehmerAm(lastDayOfMonth(kalenderjahr(t.bookingDate), Number(t.bookingDate.slice(5, 7))));
     const suggestion = history ? learnedDirectBooking(t, history.kinds, history.total, history.basis, kleinunternehmer) : null;
     if (suggestion && aufRechtsformAngeboten(suggestion.kind, rechtsform)) result.set(t.id, suggestion);
   }

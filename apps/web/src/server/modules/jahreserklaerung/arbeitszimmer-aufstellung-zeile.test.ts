@@ -339,7 +339,9 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer je Journalzei
     expect(zeilen.filter((z) => z.includes("AZ-1") && /\s9,50\s+0,00$/.test(z.trimEnd()))).toHaveLength(1);
     // Die Unterzeile sagt, wovon die Spalte spricht; die Fußzeile behauptet nur noch für betrieblich und privat,
     // dass sie so im Journal stehen
-    expect(blatt).toContain("Die USt ist die Umsatzsteuer der Position, nicht der abziehbare Teil (§ 15 Abs. 4 UStG)");
+    expect(blatt).toContain(
+      "Die USt ist die Umsatzsteuer der Position oder bei einer Abrechnung des betrieblichen Anteils am Saldo, nicht der abziehbare Teil (§ 15 Abs. 4 UStG)",
+    );
     expect(blatt).toContain("Betrieblich und privat stehen so im Journal");
     expect(blatt).not.toContain("Die Beträge stehen so im Journal");
   });

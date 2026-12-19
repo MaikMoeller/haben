@@ -122,7 +122,7 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung zweier Belege ohne Zahlung (Postg
     await verrechnung.settleDocuments(actor, { documentId: rechnung, counterDocumentId: gutschrift, amount: 2_000, date: "2026-02-16", note: "Gutschrift" });
 
     // SKR03 1590 Durchlaufende Posten: je Belegseite eine Zeile, zusammen auf null
-    const zeilen = (await ledger.kontenblatt("1590", ledger.ledgerRange(2026, "m02"))).zeilen.filter((z) => z.sourceType === "verrechnung");
+    const zeilen = (await ledger.kontenblatt("1590", ledger.ledgerRange({ beginnMonat: 1 }, 2026, "m02"))).zeilen.filter((z) => z.sourceType === "verrechnung");
     expect(zeilen).toHaveLength(2);
     expect(zeilen.map((z) => z.documentId).sort()).toEqual([rechnung, gutschrift].sort());
     expect(zeilen.every((z) => z.invoiceId === null)).toBe(true);

@@ -15,11 +15,11 @@ Unter **Einstellungen › Export › DATEV-Export** lädst du die Buchungen eine
 
 - **Format:** EXTF, Formatkategorie 21, Version 13, Windows-1252, Dateiname `EXTF_Buchungsstapel_<Jahr>.csv` (für ein Quartal `…-Q1.csv`, für einen Monat `…-03.csv`).
 - **Kopfdaten:** Berater- und Mandantennummer (von der Kanzlei), Wirtschaftsjahr ist das Kalenderjahr, Sachkontenlänge 4, Kontenrahmen SKR03 bzw. SKR04 wie in Haben. Die Konten stehen wie im Journal, mit dem Konto ihres Buchungsjahres ([Neue Ausgabe des Kontenrahmens](buchhaltung.md#neue-ausgabe-des-kontenrahmens)).
-- **Buchungssätze:** Jede Buchung aus dem Journal wird in Buchungssätze „Konto an Gegenkonto“ zerlegt. Die Summe je Konto ist genau die aus der [Saldenliste](buchhaltung.md#die-seite-konten).
-- **Umsatzsteuer:** Haben bucht die Steuer als eigene Zeile, bei Ist-Versteuerung zuerst auf „Umsatzsteuer nicht fällig“. Damit DATEV sie nicht ein zweites Mal aus den Erlösen herausrechnet, tragen Buchungen auf Automatikkonten den BU-Schlüssel 40 (Aufhebung der Automatik), siehe unten.
+- **Buchungssätze:** Jede Buchung aus dem Journal wird in Buchungssätze „Konto an Gegenkonto“ zerlegt. Die Summe je Konto ist genau die aus der [Saldenliste](buchhaltung.md#die-seite-konten), außer bei der Bruttozeile unter „Umsatzsteuer“.
+- **Umsatzsteuer:** Haben bucht die Steuer als eigene Zeile, bei Ist-Versteuerung zuerst auf „Umsatzsteuer nicht fällig“. Damit DATEV sie nicht ein zweites Mal aus den Erlösen herausrechnet, tragen Buchungen auf Automatikkonten den BU-Schlüssel 40 (Aufhebung der Automatik), siehe unten. Ausnahme: Direkt gebuchte [sonstige betriebliche Erträge](bank.md#auf-eine-kategorie-buchen) gehen als eine Bruttozeile mit Steuerschlüssel in den Stapel, und DATEV bucht daraus Ertrag und Steuer selbst. Errechnet DATEV daraus nicht centgenau die Steuer des Journals, bleiben es getrennte Zeilen.
 - **Belegfeld 1:** die Rechnungs- bzw. Belegnummer, bei Zahlungen die der bezahlten Rechnung bzw. des Belegs; darüber gleicht DATEV offene Posten aus. DATEV erlaubt dort nur Ziffern, Buchstaben und `$ & % * + - /`, höchstens 36 Zeichen ([ASCII-Import: Feldbeschreibungen](https://apps.datev.de/help-center/documents/1003221), Dok.-Nr. 1003221, Feld 11). Haben macht aus dem Punkt `-` (`RE.2026.001` wird `RE-2026-001`), lässt andere Zeichen weg und kürzt; ergeben zwei Nummern dasselbe Belegfeld, nennt die Seite beide.
 - **Buchungstext:** wie im Journal, auf 60 Zeichen gekürzt. **Festschreibung:** gesetzt, wie in Haben.
-- **Kostenstellen:** `KOST1` und `KOST2` aus dem Journal ([Kostenstellen](buchhaltung.md#kostenstellen)).
+- **Kostenstellen:** `KOST1` und `KOST2` aus dem Journal ([Kostenstellen](buchhaltung.md#kostenstellen)), nicht an Zeilen auf Umsatz- und Vorsteuerkonten; eine nach KOST1 geteilte Steuer geht als eine Zeile hinaus.
 - **GbR:** Einlagen und Entnahmen stehen auf den Sammelkonten Privateinlagen und Privatentnahmen; die Beteiligtennummer steht nur im Journal des Jahresarchivs und in der [Feststellung](gbr-kapitalkonten.md#feststellung-für-die-gbr).
 
 Konten und BU-Schlüssel (DATEV-Kontenrahmen SKR03 und SKR04, gültig für 2026):
@@ -27,6 +27,7 @@ Konten und BU-Schlüssel (DATEV-Kontenrahmen SKR03 und SKR04, gültig für 2026)
 | Buchung | SKR03 | SKR04 | BU-Schlüssel |
 | --- | --- | --- | --- |
 | Erlöse 19 % und 7 % | 8400, 8300 | 4400, 4300 | 40 |
+| [Sonstige betriebliche Erträge](bank.md#auf-eine-kategorie-buchen) 19 % / 7 %, direkt gebucht: eine Zeile mit dem Bruttobetrag | 8603 | 4830 | 3 / 2 ([Steuerschlüssel](https://apps.datev.de/help-center/documents/0907055)) |
 | Sachentnahme | 8910, 8915 | 4620, 4610 (früher auch 4630) | 40 |
 | Private Kfz-Nutzung mit Umsatzsteuer | 8921 | 4645 | 40 |
 | [Entnahme](anlagen.md#entnahme) und [Verkauf](anlagen.md#verkauf) einer Anlage mit 19 % | 8820, 8801 | 4845, 6885 | 40 |

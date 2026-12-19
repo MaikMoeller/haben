@@ -1,8 +1,10 @@
 import type { ScheduleAsset } from "@haben/core";
 import type { Asset } from "./assets.ts";
 
-export function scheduleInput(asset: Asset, herabsetzung = 0): ScheduleAsset {
+/** Plan einer Anlage; `beginnMonat` ist der Beginn des Wirtschaftsjahres der Firma (#2880), die Jahre im Plan Wirtschaftsjahre */
+export function scheduleInput(asset: Asset, { beginnMonat, herabsetzung = 0 }: { beginnMonat: number; herabsetzung?: number | undefined }): ScheduleAsset {
   return {
+    beginnMonat,
     acquisitionDate: asset.acquisitionDate,
     cost: asset.cost - herabsetzung,
     method: asset.method,

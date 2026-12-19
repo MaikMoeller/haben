@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { zahlungsdauerKunde, zahlungsdauerRechnung } from "./zahlungsdauer.ts";
+import { erwarteterZahltag, zahlungsdauerKunde, zahlungsdauerRechnung } from "./zahlungsdauer.ts";
 
 describe("Zahlungsdauer einer Rechnung", () => {
   it("Rechnung vom 01.03., fällig 15.03., bezahlt am 25.03.: 24 Tage, davon 10 über Fälligkeit", () => {
@@ -108,5 +108,33 @@ describe("Zahlungsdauer eines Kunden", () => {
 
   it("ohne Rechnungen gibt es nichts zu berichten", () => {
     expect(zahlungsdauerKunde([])).toBeNull();
+  });
+});
+
+describe("erwarteter Zahltag", () => {
+  const heute = "2026-02-10"; // Dienstag
+
+  it("Fälligkeit 28.02. und 12 Tage über Fälligkeit: erwartet am 12.03.", () => {
+    expect(erwarteterZahltag("2026-02-28", 12, heute, "BY")).toBe("2026-03-12");
+  });
+
+  it("eine Zahlung vor der Fälligkeit rückt nach vorn, aber nicht vor heute", () => {
+    expect(erwarteterZahltag("2026-02-28", -7, heute, "BY")).toBe("2026-02-21");
+    expect(erwarteterZahltag("2026-02-12", -7, heute, "BY")).toBe("2026-02-10");
+  });
+
+  it("überfällig: Fälligkeit plus Median, frühestens der nächste Werktag", () => {
+    // Fällig 20.01. plus 12 Tage wäre der 01.02., schon vorbei: der Mittwoch
+    expect(erwarteterZahltag("2026-01-20", 12, heute, "BY")).toBe("2026-02-11");
+    // Fällig 01.02. plus 20 Tage liegt noch voraus
+    expect(erwarteterZahltag("2026-02-01", 20, heute, "BY")).toBe("2026-02-21");
+  });
+
+  it("überfällig am Freitag: der nächste Werktag ist der Montag", () => {
+    expect(erwarteterZahltag("2026-02-01", 0, "2026-02-13", "BY")).toBe("2026-02-16");
+  });
+
+  it("ohne Abweichung bleibt die Fälligkeit", () => {
+    expect(erwarteterZahltag("2026-02-28", 0, heute, "BY")).toBe("2026-02-28");
   });
 });

@@ -19,7 +19,7 @@ import { pdfPageTexts, textForModel, type PdfToPageTexts } from "./pdf-seitentex
  * Selbst betriebener Dienst mit OpenAI-kompatibler Schnittstelle (POST /v1/chat/completions), z. B. Ollama, LM Studio,
  * vLLM oder Docker Model Runner. Referenz: https://platform.openai.com/docs/api-reference/chat/create und
  * https://docs.ollama.com/api/openai-compatibility. Bilder gehen als data:-URL im Teil „image_url“, PDFs vorher als
- * Seitenbilder. Hat ein PDF eine Textschicht, geht ihr Text mit (pdftotext, #329), mit EXTRACTION_INPUT=text statt der
+ * Seitenbilder. Hat ein PDF eine Textschicht, geht ihr Text mit (#329), mit EXTRACTION_INPUT=text statt der
  * Bilder für ein reines Textmodell. Strukturierte Ausgabe über response_format „json_schema“; lehnt der Dienst das ab, fragt Haben denselben
  * Dienst ohne und prüft die Antwort selbst gegen das Schema. Einen Ausweg zu einem anderen Anbieter gibt es nicht.
  */
@@ -67,7 +67,16 @@ export async function extractWithOpenAiCompatible(
   return { extraction: parseExtraction(content), warnings };
 }
 
-const truncatedWarning = (maxPages: number) => `Das PDF hat mehr als ${maxPages} Seiten; ausgelesen wurden nur die ersten ${maxPages}.`;
+function imageLimitWarning(count: number, withText: boolean) {
+  if (withText) return count === 1 ? "Nur die erste Seite wurde als Bild gesendet." : `Nur die ersten ${count} Seiten wurden als Bilder gesendet.`;
+  return count === 1
+    ? "Vom mehrseitigen PDF wurde nur die erste Seite ausgelesen."
+    : `Das PDF hat mehr als ${count} Seiten; ausgelesen wurden nur die ersten ${count}.`;
+}
+
+function textTimeoutWarning(count: number) {
+  return `Das PDF ließ sich nicht rechtzeitig ganz lesen; nur der Text der ${count === 1 ? "ersten Seite" : `ersten ${count} Seiten`} wurde gesendet.`;
+}
 
 /**
  * Was an das Modell geht: Seitenbilder und/oder der Text der Seiten. Im reinen Textmodus gehen nie Bilder mit; fehlt
@@ -84,28 +93,25 @@ async function modelInput(config: OpenAiConfig, bytes: Uint8Array, readable: Rea
     }
     return { images: [dataUrl(`image/${readable}`, bytes)], text: null, warnings };
   }
-  let text: string | null = null;
-  if (config.input !== "bild") {
-    const pageTexts = await deps.pdfToText(bytes, config.maxPages);
-    const forModel = textForModel(pageTexts?.pages ?? []);
-    text = forModel.text;
-    if (config.input === "text") {
-      if (!text) {
-        throw new ExtractionError(
-          "Das PDF hat keine auslesbare Textschicht, etwa weil es ein Scan ist. Ein reines Textmodell kann es nicht lesen (EXTRACTION_INPUT=text); bitte von Hand ausfüllen.",
-          "kein-text",
-        );
-      }
-      if (pageTexts?.truncated) warnings.push(truncatedWarning(config.maxPages));
-      for (const page of forModel.missingPages) warnings.push(`Seite ${page} hat keinen auslesbaren Text und fehlt in der Auslesung.`);
-      if (forModel.cut) warnings.push("Der Text des PDFs war sehr lang und wurde gekürzt.");
-      return { images: [], text, warnings };
-    }
-    if (forModel.cut) warnings.push("Der Text des PDFs war sehr lang und wurde gekürzt.");
+  const pageTexts = config.input === "bild" ? null : await deps.pdfToText(bytes);
+  const { text, missingPages, cut } = textForModel(pageTexts?.pages ?? []);
+  if (config.input === "text" && !text) {
+    throw new ExtractionError(
+      "Das PDF hat keine auslesbare Textschicht, etwa weil es ein Scan ist. Ein reines Textmodell kann es nicht lesen (EXTRACTION_INPUT=text); bitte von Hand ausfüllen.",
+      "kein-text",
+    );
   }
-  const { pages, truncated } = await deps.pdfToImages(bytes, config.maxPages);
-  if (truncated) warnings.push(truncatedWarning(config.maxPages));
-  return { images: pages.map((page) => dataUrl("image/png", page)), text, warnings };
+  const pictures = config.input === "text" ? null : await deps.pdfToImages(bytes, config.maxPages);
+  const images = pictures?.pages.map((page) => dataUrl("image/png", page)) ?? [];
+  if (pictures?.truncated) warnings.push(imageLimitWarning(images.length, text !== null));
+  if (text) {
+    for (const page of missingPages) {
+      if (page > images.length) warnings.push(`Seite ${page} hat keinen auslesbaren Text und fehlt in der Auslesung.`);
+    }
+  }
+  if (pageTexts?.timedOut) warnings.push(textTimeoutWarning(pageTexts.pages.length));
+  if (cut || pageTexts?.cut || (pageTexts?.truncated && !pageTexts.timedOut)) warnings.push("Der Text des PDFs war sehr lang und wurde gekürzt.");
+  return { images, text, warnings };
 }
 
 /** Geschätzte Tokens: der Text der Anfrage ohne die Bilder, die einzeln zählen */

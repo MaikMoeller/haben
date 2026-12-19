@@ -1,3 +1,4 @@
+import { datumDeutsch } from "@haben/core";
 import { addDays, type Cents } from "@haben/core";
 import { and, eq, sql } from "drizzle-orm";
 import { bankDuplicateConfirmedSql, echterImport } from "../../db/bank-open.ts";
@@ -13,18 +14,19 @@ export async function kontoStandAm(bankAccountId: string, tag: string, q: Db | T
     .orderBy(i.periodFrom, i.createdAt);
   const erster = auszuege[0];
   if (!erster?.von) return { stand: null, grund: "In Haben gibt es für das Konto noch keinen Kontoauszug oder Abruf mit Zeitraum." };
-  if (erster.von > addDays(tag, 1)) return { stand: null, grund: `Haben führt das Konto erst ab ${formatDe(erster.von)}, nicht ab dem Tag nach dem Stichtag.` };
+  if (erster.von > addDays(tag, 1))
+    return { stand: null, grund: `Haben führt das Konto erst ab ${datumDeutsch(erster.von)}, nicht ab dem Tag nach dem Stichtag.` };
   if (erster.anfang === null) return { stand: null, grund: "Der erste Kontoauszug in Haben nennt keinen Anfangssaldo." };
   // let: Cursor durch den bisher lückenlos abgedeckten Auszugszeitraum.
   let bis = addDays(erster.von, -1);
   for (const a of auszuege) {
     if (bis >= tag) break;
     if (a.von! > addDays(bis, 1))
-      return { stand: null, grund: `Den Kontoauszügen in Haben fehlt die Zeit vom ${formatDe(addDays(bis, 1))} bis ${formatDe(addDays(a.von!, -1))}.` };
+      return { stand: null, grund: `Den Kontoauszügen in Haben fehlt die Zeit vom ${datumDeutsch(addDays(bis, 1))} bis ${datumDeutsch(addDays(a.von!, -1))}.` };
     const ende = a.bis ?? a.von!;
     if (ende > bis) bis = ende;
   }
-  if (bis < tag) return { stand: null, grund: `Die Kontoauszüge in Haben reichen nur bis ${formatDe(bis)}, nicht bis zum Stichtag.` };
+  if (bis < tag) return { stand: null, grund: `Die Kontoauszüge in Haben reichen nur bis ${datumDeutsch(bis)}, nicht bis zum Stichtag.` };
   const t = schema.bankTransactions;
   const [row] = await q
     .select({ s: sql<string | null>`sum(${t.amount})` })
@@ -33,8 +35,4 @@ export async function kontoStandAm(bankAccountId: string, tag: string, q: Db | T
       and(eq(t.bankAccountId, bankAccountId), sql`${t.bookingDate} >= ${erster.von} and ${t.bookingDate} <= ${tag}`, sql`not ${bankDuplicateConfirmedSql}`),
     );
   return { stand: erster.anfang + Number(row?.s ?? 0), grund: null };
-}
-
-function formatDe(day: string): string {
-  return `${day.slice(8, 10)}.${day.slice(5, 7)}.${day.slice(0, 4)}`;
 }

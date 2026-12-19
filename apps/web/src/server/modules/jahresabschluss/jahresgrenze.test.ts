@@ -32,7 +32,9 @@ describe.skipIf(!testDatabaseUrl)("Jahresgrenze der Datenbank (Postgres)", () =>
 
   async function firma(kontenrahmen: Kontenrahmen, versteuerung: "ist" | "soll", rechtsform: Rechtsform = "gmbh", beginn = 1) {
     // year_closings ist nur anhängbar; leeren geht an den Triggern vorbei
-    await leeren(sql)`truncate journal_lines, journal_entries, asset_depreciations, assets, year_closings, company cascade`;
+    await leeren(
+      sql,
+    )`truncate journal_lines, journal_entries, asset_depreciations, assets, leased_vehicle_years, leased_vehicles, year_closings, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, kontenrahmen, versteuerung, rechtsform,
                                    wirtschaftsjahr_beginn)
       values (1, 'Nordlicht', 'Hafenallee 3', '28217', 'Bremen', 'rechnung@example.com', '60/145/12345', 'HB',
@@ -177,6 +179,33 @@ describe.skipIf(!testDatabaseUrl)("Jahresgrenze der Datenbank (Postgres)", () =>
           return error.found;
         });
       expect(befund).toEqual([{ tabelle: "asset_depreciations", zeile: fest.afa, befund: "Tabellen weichen vom Dokument ab" }]);
+    });
+  });
+
+  describe("Gemietetes oder geleastes Fahrzeug mit gebuchter Privatnutzung 2026 (#2880)", () => {
+    /** Fahrzeug mit gebuchter Privatnutzung für das Jahr 2026; bei Beginn Oktober endet es am 30.09.2026 */
+    async function gebuchtesFahrzeug(ende: string | null, beginn: number) {
+      await firma("SKR03", "ist", "einzelunternehmen", beginn);
+      const buchungstag = beginn === 1 ? "2026-12-31" : "2026-09-30";
+      const [v] = await sql`insert into leased_vehicles (name, list_price, drive, rate, vat, lease_start, lease_end)
+        values ('Kombi', 4000000, 'verbrenner', 100, true, '2025-03-01', ${ende}) returning id`;
+      const entry = await buchung("SKR03", buchungstag);
+      await sql`insert into leased_vehicle_years (vehicle_id, year, private_use, private_use_vat, entry_id)
+        values (${v!.id}, 2026, 480000, 0, ${entry})`;
+      return v!.id as string;
+    }
+
+    it.each([
+      [1, "2026-12-31", "2027-01-01"],
+      [10, "2026-09-30", "2026-10-01"],
+    ])("Beginn %i: Ende am %s gesperrt, am %s offen", async (beginn, gesperrt, offen) => {
+      const id = await gebuchtesFahrzeug(null, beginn);
+      await expect(sql`update leased_vehicles set lease_end = ${gesperrt} where id = ${id}`).rejects.toThrow("das Ende geht nur in ein späteres Jahr");
+      await sql`update leased_vehicles set lease_end = ${offen} where id = ${id}`;
+      // Ein Ende im offenen Jahr lässt sich weiter verschieben, eines im gebuchten nicht
+      await sql`update leased_vehicles set lease_end = '2027-08-31' where id = ${id}`;
+      const fest = await gebuchtesFahrzeug(gesperrt, beginn);
+      await expect(sql`update leased_vehicles set lease_end = null where id = ${fest}`).rejects.toThrow("das Ende geht nur in ein späteres Jahr");
     });
   });
 

@@ -227,6 +227,8 @@ describe.skipIf(!testDatabaseUrl)("Teilabzug der Vorsteuer (Postgres, #433)", ()
     const response = await api.getDocumentHandler({
       actor,
       tokenName: "Test",
+      tokenId: "test",
+      scopes: [],
       params: { id },
       query: {},
       body: null,

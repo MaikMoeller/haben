@@ -12,12 +12,14 @@ const leer: ForeignInvoiceProposal = {
   number: "",
   issueDate: "",
   dueDate: "",
+  art: "rechnung",
   serviceFrom: null,
   serviceTo: null,
   taxTreatment: "regulaer",
   taxes: [],
   contactId: null,
   buyerName: null,
+  buyerContact: null,
   warnings: ["Die Datei enthält keine E-Rechnung; die Angaben bitte von Hand eintragen."],
   cancels: null,
   korrigiert: null,
@@ -52,13 +54,29 @@ describe("Angaben aus der REST-API zum Vorschlag", () => {
       serviceTo: "2026-08-31",
       contactId: "00000000-0000-4000-8000-000000000001",
       taxes: [{ rate: 1900, net: 400_000, tax: 76_000 }],
-      warnings: ["Die Datei enthält keine E-Rechnung; die Angaben kommen aus der REST-API, bitte prüfen."],
+      warnings: ["Die Datei enthält keine E-Rechnung; die Angaben sind vorbelegt, bitte prüfen."],
     });
+  });
+
+  it("übernimmt Name und Anschrift des Kunden aus den Angaben, ohne eigenes Namensfeld", () => {
+    const result = mitAngaben(leer, {
+      buyerContact: { name: "Printshop Nord GmbH", strasse: "Hafenweg 3", plz: "20457", ort: "Hamburg", land: "DE" },
+    });
+    expect(result.buyerContact).toEqual({ name: "Printshop Nord GmbH", strasse: "Hafenweg 3", plz: "20457", ort: "Hamburg", land: "DE" });
+    expect(result.buyerName).toBe("Printshop Nord GmbH");
+  });
+
+  it("übernimmt die Anschrift der Angaben auch, wenn eine E-Rechnung den Kunden nennt", () => {
+    const xml = aus({ number: "2026-034", issueDate: "2026-09-25", dueDate: "2026-10-16", taxes: [{ rate: 1900, net: 400_000, tax: 76_000 }] });
+    const result = mitAngaben(xml, {
+      buyerContact: { name: "Printshop Nord GmbH", strasse: "Hafenweg 3", plz: "20457", ort: "Hamburg", land: "DE" },
+    });
+    expect(result.buyerContact).toMatchObject({ name: "Printshop Nord GmbH", strasse: "Hafenweg 3", plz: "20457", ort: "Hamburg", land: "DE" });
   });
 
   it("ohne Angaben oder mit leeren bleibt der Vorschlag, wie er ist", () => {
     expect(mitAngaben(leer, null)).toBe(leer);
-    expect(mitAngaben(leer, {})).toEqual({ ...leer, warnings: ["Die Datei enthält keine E-Rechnung; die Angaben kommen aus der REST-API, bitte prüfen."] });
+    expect(mitAngaben(leer, {})).toEqual({ ...leer, warnings: ["Die Datei enthält keine E-Rechnung; die Angaben sind vorbelegt, bitte prüfen."] });
   });
 
   it("mit E-Rechnung gilt die Datei; jede Abweichung steht als Hinweis, gleiche Werte nicht", () => {

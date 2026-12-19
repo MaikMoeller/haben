@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { WIRTSCHAFTSJAHR_KALENDERJAHR } from "./wirtschaftsjahr.ts";
 import {
   abweichung,
   type BwaEuerPosten,
@@ -62,7 +63,7 @@ const posten = (datum: string, zeilen: BwaEuerPosten["zeilen"], kr: Kontenrahmen
   quelle,
   ...extra,
 });
-const JAHR = bwaZeitraum("jahr", 2027);
+const JAHR = bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR);
 
 describe("Einnahmen-Ausgaben-BWA (DATEV-Form 43)", () => {
   it("jede Zeile der EÜR steht in SKR03 und SKR04 in derselben Zeile der BWA", () => {
@@ -194,6 +195,8 @@ describe("Form 43 bleibt für Kategorien und Pauschalen, wie sie vor der Form 01
     "ausgabe:versorgungskassen": "personal",
     "ausgabe:sonstiges": "verschiedeneKosten",
     // Neu mit #2918: Konten 47xx und 67xx, Kostenart „Kosten der Warenabgabe“ (bwa-kostenart.ts)
+    // Neu mit #3374: 3800/5800 liegen im Materialaufwand, die Kostenart ist wie beim Wareneinkauf
+    "ausgabe:bezugsnebenkosten": "material",
     "ausgabe:verpackung": "warenabgabe",
     "ausgabe:ausgangsfrachten": "warenabgabe",
     // Neu mit #3301: 4969/6859 in den sonstigen betrieblichen Aufwendungen wie der Betriebsbedarf

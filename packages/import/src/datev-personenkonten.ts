@@ -1,3 +1,4 @@
+import { datumDeutsch } from "@haben/core";
 import { PERSONENKONTO_LABEL, type PersonenkontoRolle } from "@haben/core";
 import type { DatevExportEntry } from "./datev-export.ts";
 
@@ -35,7 +36,6 @@ export type PersonenkontenErgebnis<T extends DatevExportEntry> =
 
 const OHNE_KONTAKT: Record<PersonenkontoRolle, string> = { debitor: "ohne Kunden aus den Kontakten", kreditor: "ohne Lieferanten aus den Kontakten" };
 const QUELLE: Record<PersonenkontoRolle, string> = { debitor: "Rechnung", kreditor: "Beleg" };
-const deDate = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 
 /** Personenkonto einer Buchung oder die Meldung, warum es fehlt; null = die Buchung berührt kein Sammelkonto */
 function personenkonto(
@@ -52,7 +52,7 @@ function personenkonto(
   for (const rolle of rollen) {
     if (bezug?.rolle === rolle) continue;
     const konto = rolle === "debitor" ? sammelkonten.forderungen : sammelkonten.verbindlichkeiten;
-    return `${bezug?.vorgang ?? `Buchung vom ${deDate(entry.date)} „${entry.description}“`}: Konto ${konto} ohne ${QUELLE[rolle]}`;
+    return `${bezug?.vorgang ?? `Buchung vom ${datumDeutsch(entry.date)} „${entry.description}“`}: Konto ${konto} ohne ${QUELLE[rolle]}`;
   }
   const rolle = bezug!.rolle;
   if (!bezug!.kontakt) return `${bezug!.vorgang}: ${OHNE_KONTAKT[rolle]}`;

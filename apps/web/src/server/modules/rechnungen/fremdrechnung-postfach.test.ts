@@ -1,10 +1,13 @@
 import { ACCOUNTS } from "@haben/core";
 import { buildEInvoice } from "@haben/dokumente";
+import { PdfError } from "@speicherstadt/pdf";
 import type postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sampleDocument } from "../../../../../../packages/dokumente/src/samples.ts";
+import { pdfLeser, schliessePdfLeser } from "../../pdf-leser.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { scanPdf, textPdf } from "../belege/test-text-pdf.ts";
 
 /**
  * Übernehmen aus der Liste „Zu übernehmen“ (#660): Das Markieren läuft in der Transaktion, die bucht. Dieselbe Übernahme für
@@ -28,6 +31,7 @@ describe.skipIf(!testDatabaseUrl)("Ausgangsrechnung aus dem Postfach übernehmen
   }, 30_000);
 
   afterAll(async () => {
+    schliessePdfLeser();
     await sql?.end();
   });
 
@@ -69,6 +73,65 @@ describe.skipIf(!testDatabaseUrl)("Ausgangsrechnung aus dem Postfach übernehmen
     const proposal = await foreign.foreignInvoiceProposal(datei, angaben);
     return { eintrag: row.id, datei, proposal };
   }
+
+  it("holt die Textebene einer Fremdrechnung nach einem Ausfall des Lesers nach", async () => {
+    const { runDueTextebene } = await import("../textebene/index.ts");
+    const { invoiceIdsByText } = await import("./search-volltext.ts");
+    const contactId = await firma("SKR03", "soll");
+    const original = textPdf(["Schornsteinfeger Wartung des Heizkessels am Standort Nordflügel"]);
+    const lesen = vi.spyOn(pdfLeser().leser, "pageText").mockRejectedValueOnce(new PdfError("crashed"));
+    try {
+      await foreign.adoptForeignInvoice(
+        actor,
+        { number: "RE-42", issueDate: "2026-09-25", dueDate: "2026-10-09", contactId, taxes: [{ rate: 1900, net: 100_000, tax: 19_000 }] },
+        original,
+        kleinunternehmerStand,
+      );
+    } finally {
+      lesen.mockRestore();
+    }
+    const [rechnung] = await sql`select id from invoices where number = 'RE-42' and status = 'final'`;
+    expect(rechnung).toBeDefined();
+    expect(await sql`select id from file_texts where invoice_id = ${rechnung!.id}`).toEqual([]);
+    await runDueTextebene();
+    expect(await invoiceIdsByText("Nordflu Heizkessel", { includeDrafts: false })).toEqual([rechnung!.id]);
+  });
+
+  it("findet die übernommene Fremdrechnung über Wortanfänge im Original-PDF (#3384)", async () => {
+    const { runCommandPaletteSearch } = await import("../../functions/search-query.ts");
+    const { invoiceIdsByText } = await import("./search-volltext.ts");
+    const contactId = await firma("SKR03", "ist");
+    const text = "Wartung Objekt Nordflügel laut Auftrag vom September";
+    const eingang = await perApi(textPdf([text]), "RE-2026-0042.pdf", {
+      number: "RE-2026-0042",
+      issueDate: "2026-09-25",
+      dueDate: "2026-10-09",
+      contactId,
+      taxes: [{ rate: 1900, net: 100_000, tax: 19_000 }],
+    });
+    expect(await sql`select invoice_id from file_texts where invoice_id is not null`).toEqual([]);
+    const { id } = await foreign.adoptForeignInvoiceFile(actor, { ...eingang.proposal, contactId }, eingang.datei, kleinunternehmerStand, (tx, id) =>
+      belege.markOutgoingAdopted(actor, eingang.eintrag, id, tx),
+    );
+    const suche = await runCommandPaletteSearch("nordflu obj", "steuerberatung");
+    expect(suche.invoices.hits).toMatchObject([{ id, fundstelle: `PDF: ${text}` }]);
+    expect(await invoiceIdsByText("Objekt Nord", { includeDrafts: true })).toEqual([id]);
+    expect(await invoiceIdsByText("flügel", { includeDrafts: false })).toEqual([]);
+    expect(await sql`select actor from audit_log where table_name = 'file_texts' and new_value ->> 'invoice_id' = ${id}`).toEqual([{ actor }]);
+    await expect(sql`delete from invoices where id = ${id}`).rejects.toThrow(/festgeschrieben/i);
+    expect(await sql`select text from file_texts where invoice_id = ${id}`).toEqual([{ text }]);
+  });
+
+  it("übernimmt einen Scan ohne Textebene und merkt ihn als bearbeitet", async () => {
+    const contactId = await firma("SKR04", "soll");
+    const { id } = await foreign.adoptForeignInvoice(
+      actor,
+      { number: "SCAN-1", issueDate: "2026-09-25", dueDate: "2026-10-09", contactId, taxes: [{ rate: 1900, net: 100_000, tax: 19_000 }] },
+      scanPdf(),
+      kleinunternehmerStand,
+    );
+    expect(await sql`select text from file_texts where invoice_id = ${id}`).toEqual([{ text: null }]);
+  });
 
   it.each([
     ["SKR03", "soll"],
@@ -130,6 +193,7 @@ describe.skipIf(!testDatabaseUrl)("Ausgangsrechnung aus dem Postfach übernehmen
         [versteuerung === "ist" ? a.ustNichtFaellig[1900] : a.ust[1900]]: -76_000,
       });
       const stand = await sql`select status, invoice_id, herkunft from inbox_outgoing order by filename`;
+      expect(await sql`select source from file_texts where invoice_id = ${stornoId}`).toEqual([{ source: "pdf-textebene" }]);
       expect(stand).toEqual([
         { status: "uebernommen", invoice_id: rechnungId, herkunft: "api" },
         { status: "uebernommen", invoice_id: stornoId, herkunft: "api" },

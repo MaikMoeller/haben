@@ -47,7 +47,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `reserved_ledger_accounts` | Freigehaltene Debitoren und Kreditoren gelöschter Kontakte aus einem Umzug (Rolle, Nummer, Herkunft, Name) | nur anhängen, Audit |
 | `bank_accounts` | Bankkonten, über die IBAN zugeordnet | Ausschließen nur ohne zugeordneten Umsatz, nach `closed_on` (stillgelegt) kein Umsatz mehr und nie zugleich ausgeschlossen, Verrechnungs- und Sachkonto fest ab dem ersten zugeordneten Umsatz oder Anfangsbestand, Audit |
 | `company_logo` | Aktuelles Firmenlogo (PNG oder JPEG) für Rechnungen, Angebote und Mahnungen | Audit ohne Bilddaten (mit SHA-256) |
-| `letterhead_background` | Aktuelles Briefpapier (PNG oder JPEG, aus einem PDF die erste Seite als Bild) hinter den Belegen | Audit ohne Bilddaten (mit SHA-256) |
+| `letterhead_background` | Aktuelles Briefpapier (PNG oder JPEG oder geprüftes PDF) hinter den Belegen | Audit ohne Bilddaten (mit SHA-256) |
 | `beleg_layouts` | Eigene Belegvorlagen: Name, Art, Typst-Quelltext, SHA-256, Version des Feldvertrags, Pakete und `approved_sha256` (Freigabe der Pakete für genau diesen Quelltext) | Audit mit Quelltext |
 | `custom_fonts` | Eigene Schriften für eigene Layouts: Familie und Schnitt aus der Datei, Dateiname, Datei, SHA-256 (eindeutig), `embedding_restricted` | Audit ohne Schriftdaten (mit SHA-256), kein `TRUNCATE` |
 | `letterhead_profiles` | Gestaltung der Belege als JSON | höchstens ein Standardprofil, Akzentfarbe nur `#RRGGBB`, Audit |
@@ -128,7 +128,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `document_settlements` | Verrechnung zweier Eingangsbelege desselben Lieferanten ohne Zahlung: zwei Zeilen je Verrechnung, Betrag mit Vorzeichen, ein Tag der Aufrechnung, Aufhebung per Gegenzeile | nur anhängen, Audit, TRUNCATE gesperrt, Betrag ungleich null, zwei verschiedene Belege, Aufhebung höchstens einmal je Paar |
 | `invoice_settlements` | Verrechnung einer Ausgangsrechnung mit ihrer Kundenkorrektur ohne Zahlung: zwei Zeilen je Verrechnung mit gemeinsamer `settlement_id`, Betrag mit Vorzeichen, ein Tag der Aufrechnung, Aufhebung per Gegenzeilpaar | nur anhängen, Audit, TRUNCATE gesperrt, Betrag ungleich null, zwei verschiedene Belege, Aufhebung höchstens einmal je Zeile |
 | `loans` | Aufgenommene Darlehen: Name, Geber, Restlaufzeit, Verwendung, Restschuld zum Stichtag bei Übernahme | Geber, Restlaufzeit, Verwendung und Restschuld fest nach der ersten Zuordnung (Trigger), Audit |
-| `vat_returns` | Voranmeldungen je Monat oder Quartal mit Kennzahlen, berechnet oder überschrieben; Kz 64 (§ 15a) nur von Hand, leer bei Anmeldungen von vor 0495 | gesperrt nach Echtübermittlung oder Abgabevermerk, Audit |
+| `vat_returns` | Voranmeldungen je Monat oder Quartal mit Kennzahlen, berechnet oder überschrieben; Kz 64 (§ 15a) nur von Hand, leer bei Anmeldungen von vor 0495; Kz 87 (0 % nach § 12 Abs. 3 UStG) leer bei Anmeldungen von vor 0535 | gesperrt nach Echtübermittlung oder Abgabevermerk, Audit |
 | `vat_return_filings` | Abgabevermerk einer außerhalb von Haben abgegebenen Voranmeldung: Tag, Transferticket, Kz 83 laut Protokoll, Protokoll-PDF im Dokumentenspeicher (SHA-256), Haken „In der alten Buchhaltung bezahlt“ (`paid_in_previous_books`: ohne Zahlung mit Bezug kein offener Posten) | nur anhängen, nur zusammen mit der Festschreibung der Anmeldung in derselben Transaktion, mit deren Transferticket und Kz 83 (beim Commit geprüft), im Siegel der Voranmeldung, Audit |
 | `vat_frequencies` | Voranmeldungszeitraum ab Jahr und Quartalsbeginn: monatlich, vierteljährlich oder keine Voranmeldung | Audit |
 | `vat_extensions` | Dauerfristverlängerung je Jahr mit angemeldeter Sondervorauszahlung, aus der Echtübermittlung oder von Hand | Audit |
@@ -250,6 +250,9 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `sso_roles` | Zuletzt bestätigte externe Rolle je Konto und Issuer | Audit |
 | `token_events`, `local_owner_recoveries` | Token-Verwaltung ohne Geheimnisse und Offline-Vorbereitung eines lokalen Inhabers | nur anhängen, Audit |
 | `mcp_tokens` | API-Tokens für MCP und REST-API: Name, SHA-256 des Tokens, Anfang zum Wiedererkennen, Rechte, mit `rechnungen:festschreiben` die Quelle, Ablauf, letzte Nutzung, Widerruf | ohne Audit (Zugangsdaten wie die Passkeys) |
+| `webhooks` | Ausgehende Webhooks: Adresse, Ereignisse, Beschreibung, pausiert, Secret verschlüsselt in `ciphertext`, Token, das ihn über die API angelegt hat (wird es gelöscht, auch der Webhook), Adresse von Haben beim Anlegen (eine Kopie unter anderer Adresse stellt nichts zu) | Audit ohne Secret |
+| `webhook_deliveries` | Outbox der Meldungen je Webhook: Ereignis, Objekt, Versuche, nächster Versuch, Ergebnis; nach 30 Tagen gelöscht | ohne Audit (Betriebsdaten) |
+| `webhook_bezahlt` | Rechnungen, die der Abgleich als bezahlt gemeldet hat, damit jede nur einmal meldet | ohne Audit (Betriebsdaten) |
 | `mcp_oauth_clients` | Per Dynamic Client Registration angemeldete OAuth-Clients: `client_id`, SHA-256 des Secrets, Name, Redirect-URIs | ohne Audit (Zugangsdaten) |
 | `mcp_calls` | Aufrufe über MCP und REST-API ohne Inhalte: Token, Werkzeug, Erfolg, Dauer | ohne Audit |
 | `backup_status` | Läufe des Backup-Containers (tägliches Backup, wöchentlicher Test-Restore) mit Ergebnis, Snapshot, Größe, Meldung und Ziel ohne Zugangsdaten (`target`, für Einstellungen › Prüfung und Betrieb und die [Verfahrensdokumentation](verfahrensdokumentation.md)) | ohne Audit und Siegel (Betriebsdaten) |

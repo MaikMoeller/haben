@@ -62,13 +62,13 @@ export function CustomerSection({
             contactId={contactId}
             required
             onChoose={onContactId}
-            onCreate={(name) => onNewContact(name || proposal.buyerName || "")}
+            onCreate={(name) => onNewContact(name || proposal.buyerContact?.name || proposal.buyerName || "")}
             onContactSaved={onContactSaved}
           />
         )}
       </Field>
       <div className="actions">
-        <button type="button" className="btn btn-sm" onClick={() => onNewContact(proposal.buyerName ?? "")}>
+        <button type="button" className="btn btn-sm" onClick={() => onNewContact(proposal.buyerContact?.name ?? proposal.buyerName ?? "")}>
           Neuen Kunden anlegen
         </button>
       </div>

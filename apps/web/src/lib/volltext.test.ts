@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ausschnitt, fundstelleText, istBetragseingabe, istVolltextSuche } from "./volltext.ts";
+import { ausschnitt, fundstelleText, istBetragseingabe, istVolltextSuche, suchform, suchformNadel } from "./volltext.ts";
 
 describe("istVolltextSuche (#2075)", () => {
   it("sucht ab drei Zeichen Text in Positionen und Texten", () => {
@@ -21,6 +21,22 @@ describe("istVolltextSuche (#2075)", () => {
     expect(istBetragseingabe("89 EUR")).toBe(true);
     expect(istBetragseingabe("1190")).toBe(false);
     expect(istBetragseingabe("Nord")).toBe(false);
+  });
+});
+
+describe("suchformNadel (#3447)", () => {
+  it("bildet die Nadel der Feldsuche in der Vergleichsform, auch für Eingaben mit Punkt und Umlaut", () => {
+    expect(suchformNadel("X.Y.")).toBe("xy");
+    expect(suchformNadel("A.B.C.")).toBe("abc");
+    expect(suchformNadel("Straße")).toBe("strasse");
+    expect(suchformNadel("4711")).toBe("4711");
+    expect(suchform("X.Y.")).toBe(suchformNadel("X.Y."));
+  });
+
+  it("liefert null bei Datum, Betrag und Eingaben ohne Buchstaben und Ziffern", () => {
+    for (const eingabe of ["14.11.2026", "2026-11-14", "1.190,00", "89 EUR", "19.99", ".", "…", "  "]) {
+      expect(suchformNadel(eingabe), eingabe).toBeNull();
+    }
   });
 });
 

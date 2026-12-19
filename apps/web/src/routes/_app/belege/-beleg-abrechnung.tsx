@@ -87,12 +87,12 @@ export function AbrechnungBetrag({ f }: { f: DocumentFormState }) {
  * Betrag steht darunter in seinem eigenen Block — hier wäre es die Kostensumme und damit der Handeingriff aus #3005.
  */
 export function KostenZeile({ f }: { f: DocumentFormState }) {
-  const { abrechnung, gross } = f;
+  const { abrechnung, kostenGross } = f;
   if (!abrechnung) return null;
   return (
     <tr className="summen-gesamt">
       <th scope="row">Kosten des Zeitraums</th>
-      <td className="num">{gross === null ? "–" : formatEuro(gross)}</td>
+      <td className="num">{kostenGross === null ? "–" : formatEuro(kostenGross)}</td>
       <td className="num">{formatEuro(abrechnung.kostensumme)}</td>
     </tr>
   );
@@ -111,8 +111,8 @@ type Proben = { kosten: ProbeStand; betrag: ProbeStand };
 type Abrechnung = NonNullable<DocumentFormState["abrechnung"]>;
 
 /** Der Satz der Kostenprobe: grün nennt die Gegenprobe, sonst beide Zahlen; ohne Bearbeitung nennt er den Beleg. */
-function kostenSatzText(proben: Proben, gross: number | null, abrechnung: Abrechnung, readOnly: boolean): string {
-  const positionen = gross === null ? "" : formatEuro(gross);
+function kostenSatzText(proben: Proben, kostenGross: number | null, abrechnung: Abrechnung, readOnly: boolean): string {
+  const positionen = kostenGross === null ? "" : formatEuro(kostenGross);
   if (proben.kosten !== "stimmt") {
     return `Die Positionen ergeben ${positionen}, die Kosten des Zeitraums ${formatEuro(abrechnung.kostensumme)}.`;
   }
@@ -144,11 +144,11 @@ function betragSatzText(proben: Proben, gesamt: string, abrechnung: Abrechnung, 
  * ersten Druck grün und nannte im grünen Satz die Kostensumme statt der Summe der Positionen (Befund B2).
  */
 export function AbrechnungProben({ f }: { f: DocumentFormState }) {
-  const { abrechnung, error, readOnly, gross, gesamt, saldoSoll } = f;
+  const { abrechnung, error, readOnly, kostenGross, gesamt, saldoSoll } = f;
   const proben = abrechnungProben(f);
   if (!abrechnung || !proben) return null;
   // In den Zweigen „stimmt“ und „weicht ab“ stehen die Zahlen; „offen“ heißt gerade, dass eine davon fehlt
-  const kostenSatz = kostenSatzText(proben, gross, abrechnung, readOnly);
+  const kostenSatz = kostenSatzText(proben, kostenGross, abrechnung, readOnly);
   const betragSatz = betragSatzText(proben, gesamt, abrechnung, saldoSoll);
   const satz = (ausFeld: string | undefined, knapp: string) => (ausFeld ? `${ausFeld} Beim Buchen hält Haben hier an.` : knapp);
   return (

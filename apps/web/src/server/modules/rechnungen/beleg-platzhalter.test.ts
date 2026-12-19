@@ -1,7 +1,22 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+
+function pdfText(pdf: Uint8Array): string {
+  const dir = mkdtempSync(join(tmpdir(), "haben-briefpapier-final-pdf-"));
+  try {
+    writeFileSync(join(dir, "beleg.pdf"), pdf);
+    return execFileSync("pdftotext", [join(dir, "beleg.pdf"), "-"], { encoding: "utf8" }).replace(/\s+/g, " ");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 // Platzhalter in Einleitung und Hinweis (#1334): im Entwurf als Text, beim Festschreiben aufgelöst in Rechnung, PDF und XML
 describe.skipIf(!testDatabaseUrl)("Platzhalter in Einleitung und Hinweis (Postgres, #1334)", () => {
@@ -13,7 +28,7 @@ describe.skipIf(!testDatabaseUrl)("Platzhalter in Einleitung und Hinweis (Postgr
   const actor = "test-user";
 
   beforeAll(async () => {
-    sql = await setupTestDb();
+    sql = await setupTestDb({ echtePdf: true });
     invoices = await import("./index.ts");
     quotes = await import("./quotes.ts");
     contacts = await import("../stammdaten/contacts.ts");
@@ -72,6 +87,32 @@ describe.skipIf(!testDatabaseUrl)("Platzhalter in Einleitung und Hinweis (Postgr
     expect({ intro: rechnung.intro, note: rechnung.note }).toEqual(erwartet);
     expect(rechnung.xml).toContain(`Rechnung ${rechnung.number} vom 02.11.2026`);
     expect(rechnung.xml).not.toContain("{nummer}");
+  }, 60_000);
+
+  it("behält Rechnungstext im fertigen PDF mit PDF-Briefpapier", async () => {
+    const { renderInvoicePdf } = await import("@haben/dokumente");
+    const { sampleDocument } = await import("../../../../../../packages/dokumente/src/samples.ts");
+    const { removeBackground, saveBackground } = await import("../stammdaten/background.ts");
+    await saveBackground(actor, renderInvoicePdf({ ...sampleDocument(), intro: "BRIEFPAPIER AUS TYPST" }));
+    try {
+      const draft = await invoices.createDraft(actor, {
+        contactId,
+        issueDate: "2026-11-02",
+        serviceFrom: "2026-10-01",
+        serviceTo: "2026-10-31",
+        paymentTermDays: 14,
+        format: "zugferd",
+        intro: "RECHNUNG AUS TYPST",
+        note: "",
+        lines: [{ ...zeile, description: "RECHNUNG AUS TYPST" }],
+      });
+      const final = await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
+      const text = pdfText(await pdfOf(final));
+      expect(text).toContain("RECHNUNG AUS TYPST");
+      expect(text).toContain("BRIEFPAPIER");
+    } finally {
+      await removeBackground(actor);
+    }
   }, 60_000);
 
   it("löst sie beim Festschreiben eines Angebots auf, mit {gueltig}", async () => {

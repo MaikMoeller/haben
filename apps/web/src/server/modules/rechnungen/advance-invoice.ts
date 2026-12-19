@@ -1,7 +1,7 @@
 import {
   advanceReportingPosting,
   invoicePosting,
-  gewinnermittlungImJahr,
+  gewinnermittlungAmTag,
   type Erloeswaehrung,
   type InvoiceRevenuePosition,
   type InvoiceTotals,
@@ -58,12 +58,17 @@ export async function advanceInvoicePosting(
   const original = await invoiceTaxReader(tx).original(invoice);
   if (original.variant === null) {
     const [company] = await tx
-      .select({ rechtsform: schema.company.rechtsform, bilanzAbJahr: schema.company.bilanzAbJahr, bilanzEinstieg: schema.company.bilanzEinstieg })
+      .select({
+        rechtsform: schema.company.rechtsform,
+        bilanzAbJahr: schema.company.bilanzAbJahr,
+        bilanzEinstieg: schema.company.bilanzEinstieg,
+        wirtschaftsjahrBeginn: schema.company.wirtschaftsjahrBeginn,
+      })
       .from(schema.company)
       .where(eq(schema.company.id, 1));
     // GmbH/UG: Der Plan ersetzt die gesamte Normalbuchung. EÜR: bestehende Netto-/Zahlungsanteile behalten,
     // nur die Steuerfälligkeit übernimmt derselbe Plan (§ 11 EStG, § 13 UStG).
-    if (gewinnermittlungImJahr(company!, Number(original.issueDate.slice(0, 4))) === "bilanz") return [];
+    if (gewinnermittlungAmTag(company!, original.issueDate) === "bilanz") return [];
     return [
       { date: await invoiceVatDate(invoice, tx), lines: invoicePosting(totals, frame, "ist", invoice.taxTreatment, assetDisposal, positionen, waehrung) },
     ];

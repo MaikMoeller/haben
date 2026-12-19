@@ -1,4 +1,4 @@
-import { amountError, parseEuro } from "@haben/core";
+import { amountError, parseEuro, wirtschaftsjahrZu } from "@haben/core";
 import type { FieldErrors } from "../../lib/use-submit-check.ts";
 
 /** Höchstbetrag einer Ausschüttung wie im Schema des Servers (`ausschuettungSchema`) */
@@ -7,20 +7,24 @@ const HOECHSTBETRAG = 100_000_000_000_00;
 /**
  * Fehler beim Berechnen des Steuerabzugs einer Ausschüttung (#1277): je Feld eine Meldung, Grenzen wie der Server. Auszahlungstag
  * vor dem Beschluss und Geschäftsjahr nach dessen Jahr nimmt das Schema an, `ausschuettungVorschlag` sperrt dann das Buchen.
+ * Das Jahr des Beschlusses ist sein Wirtschaftsjahr (#2880); `beginnMonat` ist der Beginn des Wirtschaftsjahres der Firma.
  */
-export function ausschuettungFehler({
-  beschluss,
-  auszahlungstag,
-  geschaeftsjahr,
-  betrag,
-}: {
-  beschluss: string;
-  auszahlungstag: string;
-  geschaeftsjahr: string;
-  betrag: string;
-}): FieldErrors<"beschluss" | "auszahlungstag" | "geschaeftsjahr" | "betrag"> {
+export function ausschuettungFehler(
+  {
+    beschluss,
+    auszahlungstag,
+    geschaeftsjahr,
+    betrag,
+  }: {
+    beschluss: string;
+    auszahlungstag: string;
+    geschaeftsjahr: string;
+    betrag: string;
+  },
+  beginnMonat = 1,
+): FieldErrors<"beschluss" | "auszahlungstag" | "geschaeftsjahr" | "betrag"> {
   const jahr = Number(geschaeftsjahr.trim());
-  const beschlussjahr = Number(beschluss.slice(0, 4));
+  const beschlussjahr = beschluss ? wirtschaftsjahrZu(beschluss, { beginnMonat }).jahr : 0;
   const brutto = parseEuro(betrag);
   const jahrGueltig = /^\d{4}$/.test(geschaeftsjahr.trim()) && jahr >= 1900 && jahr <= 2999;
   return {

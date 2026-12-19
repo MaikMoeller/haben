@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { limitGate, NO_LIMITS, type ExtractionLimits, type RequestGate, type SentRequest } from "./extraction-limits.ts";
+import { vorlagegrundlageSql } from "./vorlagegrundlage.ts";
 
 /*
  * Warteschlange der KI-Auslesung (#1735): Belege warten mit `extraction_status = 'wartet'` und einem Platz in
@@ -94,6 +95,8 @@ export async function enqueue(actor: string, ids: readonly string[], options: { 
           and(
             eq(schema.documents.id, id),
             isNull(schema.documents.lockedAt),
+            // Eine Vorlagegrundlage (abgelegt oder in Vorlage übernommen) wird nicht neu ausgelesen (#3386)
+            sql`not ${vorlagegrundlageSql(schema.documents)}`,
             notInArray(schema.documents.extractionStatus, skip),
             inArray(schema.documents.mimeType, EXTRACTABLE_MIME_TYPES),
           ),

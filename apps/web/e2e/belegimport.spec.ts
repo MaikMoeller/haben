@@ -154,40 +154,34 @@ test.beforeAll(async ({ browser }) => {
   closeDatabase = (await import("../src/server/db/index.ts")).closeDatabase;
 });
 
-test("Kleinunternehmer-Ersteinrichtung: Übersicht ohne reguläre UStVA-Aufforderung in Hell/Dunkel und am Handy", async () => {
+// Nur Text und Breite, kein axe: der dunkle Modus prüfte dasselbe noch einmal
+test("Kleinunternehmer-Ersteinrichtung: Übersicht ohne reguläre UStVA-Aufforderung am Desktop und am Handy", async () => {
   const viewport = page.viewportSize()!;
-  const originalMode = await page.evaluate(() => localStorage.getItem("haben-modus"));
   try {
     for (const size of [
       { width: 1280, height: 1000 },
       { width: 375, height: 812 },
     ]) {
       await page.setViewportSize(size);
-      for (const modus of ["hell", "dunkel"]) {
-        await gehe(page, "/");
-        await modusSetzen(modus);
-        await expect(page.getByRole("heading", { name: UEBERSICHT_TITEL, level: 1 })).toBeVisible();
-        await expect(page.getByRole("link", { name: /^Voranmeldung / })).toHaveCount(0);
-        await expect(page.getByText(/^Voranmeldung .* senden$/)).toHaveCount(0);
-        await expect(page.getByText(/^USt-Zahllast /)).toHaveCount(0);
-        await expect(page.getByText(/Voranmeldung (über)?fällig/)).toHaveCount(0);
-        await expect(page.getByText(/Senden ist noch nicht eingerichtet/)).toHaveCount(0);
-        await expect(page.getByRole("heading", { name: "Letzte Voranmeldungen" })).toHaveCount(0);
-        await expect(page.getByRole("link", { name: "Neue Rechnung", exact: true })).toBeVisible();
-        // Noch nichts erfasst: statt Karten mit 0,00 € der Weg zur ersten Rechnung
-        await expect(page.getByText("Offene Forderungen", { exact: true })).toHaveCount(0);
-        await expect(page.getByRole("link", { name: "Erste Rechnung schreiben" })).toBeVisible();
-        // Ohne „Letzte Voranmeldungen“ nimmt „Letzte Rechnungen“ die ganze Breite, wie „Zu erledigen“ darüber
-        const breite = (name: string) =>
-          page
-            .locator("section.card", { has: page.getByRole("heading", { name, exact: true }) })
-            .evaluate((el) => Math.round(el.getBoundingClientRect().width));
-        expect(await breite("Letzte Rechnungen")).toBe(await breite("Zu erledigen"));
-      }
+      await gehe(page, "/");
+      await expect(page.getByRole("heading", { name: UEBERSICHT_TITEL, level: 1 })).toBeVisible();
+      await expect(page.getByRole("link", { name: /^Voranmeldung / })).toHaveCount(0);
+      await expect(page.getByText(/^Voranmeldung .* senden$/)).toHaveCount(0);
+      await expect(page.getByText(/^USt-Zahllast /)).toHaveCount(0);
+      await expect(page.getByText(/Voranmeldung (über)?fällig/)).toHaveCount(0);
+      await expect(page.getByText(/Senden ist noch nicht eingerichtet/)).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Letzte Voranmeldungen" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Neue Rechnung", exact: true })).toBeVisible();
+      // Noch nichts erfasst: statt Karten mit 0,00 € der Weg zur ersten Rechnung
+      await expect(page.getByText("Offene Forderungen", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Erste Rechnung schreiben" })).toBeVisible();
+      // Ohne „Letzte Voranmeldungen“ nimmt „Letzte Rechnungen“ die ganze Breite, wie „Zu erledigen“ darüber
+      const breite = (name: string) =>
+        page.locator("section.card", { has: page.getByRole("heading", { name, exact: true }) }).evaluate((el) => Math.round(el.getBoundingClientRect().width));
+      expect(await breite("Letzte Rechnungen")).toBe(await breite("Zu erledigen"));
     }
   } finally {
     await page.setViewportSize(viewport);
-    await modusSetzen(originalMode);
   }
 });
 

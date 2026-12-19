@@ -40,6 +40,7 @@ function praefix64(adresse: string): string {
   const vorne = links ? links.split(":") : [];
   const hinten = rechts ? rechts.split(":") : [];
   const gruppen = rechts === undefined ? vorne : [...vorne, ...Array<string>(Math.max(0, 8 - vorne.length - hinten.length)).fill("0"), ...hinten];
+  // Kein Buchungsjahr: die ersten vier Gruppen der IPv6-Adresse (/64-Präfix)
   return gruppen
     .slice(0, 4)
     .map((g) => Number.parseInt(g, 16).toString(16))

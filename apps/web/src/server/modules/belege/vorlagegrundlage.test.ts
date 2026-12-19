@@ -1,6 +1,11 @@
 import type postgres from "postgres";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { AbschlagLautSchreiben } from "../../../routes/_app/belege/-beleg-vorlagegrundlage.tsx";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import type { DocumentInput } from "./beleg-schema.ts";
+import { mitKontierung } from "./test-kontierung.ts";
 
 /*
  * Vorlagegrundlagen (#3298): angekündigte Abschläge an einem Dauerbeleg mit derselben Datei sind „In Vorlage übernommen“,
@@ -140,15 +145,25 @@ describe.skipIf(!testDatabaseUrl)("Vorlagegrundlagen (Postgres, #3298)", () => {
     const rows = await dbMod.db.select({ id: schema.documents.id, wert: vorlage.angekuendigterAbschlagSql(schema.documents) }).from(schema.documents);
     expect(rows).toHaveLength(faelle.length);
     for (const row of rows) expect(row.wert, `Beleg ${row.id}`).toBe(erwartet.get(row.id));
-    // Nur eine fertige KI-Auslesung gilt: manuell oder fehlgeschlagen ist nie ein angekündigter Abschlag
+    // Nur eine fertige KI-Auslesung gilt: manuell oder fehlgeschlagen ist nie ein angekündigter Abschlag. Gemessen an
+    // der Regel selbst, nicht an `inVorlageLautKi`: hier gibt es keinen Dauerbeleg, dort wäre jedes `false` leer
+    // (mit Dauerbeleg zählt `fehler` mit, siehe „nach gescheiterter Neuauslesung“).
     const manuell = await beleg({ extraction: HINWEIS, extractedBy: "manuell" });
     const fehler = await beleg({ extraction: HINWEIS, extractionStatus: "fehler" });
-    expect(await vorlage.inVorlageLautKi(manuell.id)).toBe(false);
-    expect(await vorlage.inVorlageLautKi(fehler.id)).toBe(false);
-    expect(ids).toHaveLength(faelle.length);
     // Eigene Ausgangsrechnung: die Erkennung geht vor, kein angekündigter Abschlag (wie keinBelegSql)
     const eigene = await beleg({ extraction: { ...HINWEIS, eigeneRechnung: { art: "eigene" } } });
-    expect(await vorlage.inVorlageLautKi(eigene.id)).toBe(false);
+    const mitZusatz = await dbMod.db.select({ id: schema.documents.id, wert: vorlage.angekuendigterAbschlagSql(schema.documents) }).from(schema.documents);
+    const hinweis = (id: string) => mitZusatz.find((row) => row.id === id)?.wert;
+    expect(hinweis(manuell.id)).toBe(false);
+    expect(hinweis(fehler.id)).toBe(false);
+    expect(hinweis(eigene.id)).toBe(false);
+    // Gegenprobe: dieselbe Matrix mit `auchLaufend` erkennt die gescheiterte Auslesung, der manuelle Beleg bleibt außen vor
+    const mitLaufend = await dbMod.db
+      .select({ id: schema.documents.id, wert: vorlage.angekuendigterAbschlagSql(schema.documents, true) })
+      .from(schema.documents);
+    expect(mitLaufend.find((row) => row.id === fehler.id)?.wert).toBe(true);
+    expect(mitLaufend.find((row) => row.id === manuell.id)?.wert).toBe(false);
+    expect(ids).toHaveLength(faelle.length);
   });
 
   it("inVorlageSql trifft dieselbe Entscheidung wie belegEinordnung (Fixture-Matrix mit Dauerbeleg)", async () => {
@@ -224,6 +239,29 @@ describe.skipIf(!testDatabaseUrl)("Vorlagegrundlagen (Postgres, #3298)", () => {
     });
   });
 
+  it("listDocuments liefert angekuendigterAbschlag fuer die Betragsspalte der Liste (#3398)", async () => {
+    const MIETVERTRAG = { rechnungsnummer: "", vertragsnummer: [], kuenftigeForderung: false, abschlagszahlung: false, keinBeleg: true };
+    await vorlageAnlegen("vertrag-fuer-liste", "Miete");
+    const vertrag = await beleg({ sha: "vertrag-fuer-liste", extraction: MIETVERTRAG, gross: 0 });
+    await vorlageAnlegen("abschlag-fuer-liste", "Abschlag");
+    const abschlag = await beleg({ sha: "abschlag-fuer-liste", extraction: HINWEIS, gross: 0 });
+    const ohneHinweis = await beleg({ extraction: { ...HINWEIS, abschlagszahlung: false } });
+
+    const alle = await liste.listDocuments();
+    expect(alle.find((d) => d.id === vertrag.id)).toMatchObject({ inVorlage: true, angekuendigterAbschlag: false });
+    expect(alle.find((d) => d.id === abschlag.id)).toMatchObject({ inVorlage: true, angekuendigterAbschlag: true });
+    expect(alle.find((d) => d.id === ohneHinweis.id)).toMatchObject({ inVorlage: false, angekuendigterAbschlag: false });
+  });
+
+  it("listDocuments: ein Abschlagsplan in Vorlage bleibt „Abschlag“, während die Neuauslesung wartet, läuft oder scheitert (#3398, #3386)", async () => {
+    for (const extractionStatus of ["wartet", "laeuft", "fehler"] as const) {
+      await vorlageAnlegen(`abschlag-${extractionStatus}`, "Abschlag");
+      const { id } = await beleg({ sha: `abschlag-${extractionStatus}`, extraction: HINWEIS, extractionStatus, gross: 0 });
+      const zeile = (await liste.listDocuments()).find((d) => d.id === id);
+      expect(zeile, extractionStatus).toMatchObject({ inVorlage: true, angekuendigterAbschlag: true });
+    }
+  });
+
   it("abschlagZeilenAus liest die Belegzeilen der Rohantwort fuer Abschlag laut Schreiben", () => {
     expect(vorlage.abschlagZeilenAus(null)).toEqual([]);
     expect(vorlage.abschlagZeilenAus({ positionen: "kaputt" })).toEqual([]);
@@ -237,6 +275,338 @@ describe.skipIf(!testDatabaseUrl)("Vorlagegrundlagen (Postgres, #3298)", () => {
         ],
       }),
     ).toEqual([{ beschreibung: "12 × 121,00 €", satz: 1900, netto: 12100 }]);
+  });
+
+  /** Eine Handkorrektur an den Positionen, wie das Formular sie schickt */
+  function korrektur(positionen: DocumentInput["positions"], amounts: DocumentInput["amounts"]): DocumentInput {
+    return mitKontierung({
+      supplierName: "Nordlicht",
+      supplierUstId: "",
+      invoiceNumber: "R-1",
+      documentDate: "2026-03-01",
+      dueDate: null,
+      payment: "bank",
+      note: "",
+      reverseCharge: null,
+      amounts,
+      positions: positionen,
+    });
+  }
+
+  /** Eine betriebliche Position zu 19 % ohne Beschreibung, wie sie aus der Maske kommt */
+  const rate = (net: number) => ({
+    category: "sonstiges" as const,
+    taxRate: 1900,
+    net,
+    tax: null,
+    description: "",
+    parentId: null,
+    ownAccountId: null,
+    allocation: null,
+  });
+
+  it("die Abschlagzeilen kommen aus den gespeicherten Positionen: Handkorrektur auf zwölf gleiche Raten (#3386)", async () => {
+    const sha = "abschlagsplan-korrektur";
+    await vorlageAnlegen(sha, "Abschlag");
+    // Die Auslesung las eine Zeile mit der Monatsrate; von Hand stehen danach zwölf gleiche Raten im Beleg
+    const auslesung = { ...HINWEIS, positionen: [{ beschreibung: "Abschlag monatlich", steuersatz: "19", netto: "100.00" }] };
+    const { id } = await beleg({ sha, extraction: auslesung, gross: 11_900 });
+    // Erfundene Beträge: zwölf Raten zu 100,00 € netto (19 %), zusammen 1.200,00 € netto und 1.428,00 € brutto
+    await documents.updateDocument(
+      actor,
+      id,
+      korrektur(
+        Array.from({ length: 12 }, () => rate(10_000)),
+        [{ taxRate: 1900, net: 120_000, tax: 22_800 }],
+      ),
+    );
+
+    const geladen = (await documents.getDocument(id))!;
+    const detail = await vorlage.detailVorlage(id, geladen.document, geladen.document.extraction);
+    expect(geladen.document.gross).toBe(142_800);
+    expect(detail.zustand).toBe("in_vorlage");
+    expect(detail.abschlag).toEqual(Array.from({ length: 12 }, () => ({ beschreibung: "", satz: 1900, netto: 10_000 })));
+
+    // Eine Unterzeile („davon privat“) ist keine Abschlagzeile und zählt nicht mit
+    const [erste] = await sql<{ id: string }[]>`select id from document_splits where document_id = ${id} order by position limit 1`;
+    await sql`insert into document_splits (document_id, position, category, description, parent_id, tax_rate, net, tax)
+      values (${id}, 13, 'privatentnahme', 'davon privat', ${erste!.id}, 1900, 2000, 380)`;
+    expect(await vorlage.abschlagZeilenAusSplits(id)).toHaveLength(12);
+    expect((await vorlage.detailVorlage(id, geladen.document, geladen.document.extraction)).abschlag).toHaveLength(12);
+  });
+
+  it("Akzeptanz: Korrektur an der Vorlagegrundlage ändert den gerenderten Kasten samt Klammer, nicht das Journal (#3386)", async () => {
+    const sha = "abschlagsplan-klammer-journal";
+    await vorlageAnlegen(sha, "Abschlag");
+    const auslesung = { ...HINWEIS, positionen: [{ beschreibung: "Abschlag monatlich", steuersatz: "19", netto: "100.00" }] };
+    const { id } = await beleg({ sha, extraction: auslesung, gross: 11_900 });
+    const journalStand = async () => {
+      const [eintraege] = await sql<{ n: number }[]>`select count(*)::int as n from journal_entries where source_type = 'document' and source_id = ${id}`;
+      const [zeilen] = await sql<
+        { n: number }[]
+      >`select count(*)::int as n from journal_lines z join journal_entries e on e.id = z.entry_id where e.source_id = ${id}`;
+      return { eintraege: eintraege!.n, zeilen: zeilen!.n };
+    };
+    const vorher = await journalStand();
+    expect(vorher).toEqual({ eintraege: 0, zeilen: 0 });
+
+    // Von Hand zwölf gleiche Raten à 100,00 € netto (19 %): 1.200,00 € netto, 1.428,00 € brutto, erfundene Beträge
+    await documents.updateDocument(
+      actor,
+      id,
+      korrektur(
+        Array.from({ length: 12 }, () => rate(10_000)),
+        [{ taxRate: 1900, net: 120_000, tax: 22_800 }],
+      ),
+    );
+
+    const geladen = (await documents.getDocument(id))!;
+    const detail = await vorlage.detailVorlage(id, geladen.document, geladen.document.extraction);
+    const markup = renderToStaticMarkup(createElement(AbschlagLautSchreiben, { doc: geladen.document, zeilen: detail.abschlag }));
+    expect(markup).toContain("Abschlag laut Schreiben");
+    expect(markup).toMatch(/1\.428,00\s€/);
+    expect(markup).toMatch(/\(12 × 119,00\s€\)/);
+    expect(await journalStand()).toEqual(vorher);
+  });
+
+  it("ohne gespeicherte Positionen gilt die rohe Auslesung, gespeicherte gehen vor (#3386)", async () => {
+    // Altbestand: keine Splits, die Zeilen stehen nur in der Auslesung
+    const alt = await beleg({ extraction: { ...HINWEIS, positionen: [{ beschreibung: "Abschlag", steuersatz: "19", netto: "100.00" }] }, gross: 11_900 });
+    const altGeladen = (await documents.getDocument(alt.id))!;
+    expect((await vorlage.detailVorlage(alt.id, altGeladen.document, altGeladen.document.extraction)).abschlag).toEqual([
+      { beschreibung: "Abschlag", satz: 1900, netto: 10_000 },
+    ]);
+
+    // Eine gespeicherte Zeile bleibt eine Zeile und geht der Auslesung vor (dort stehen 100,00 €)
+    const { id } = await beleg({ extraction: { ...HINWEIS, positionen: [{ beschreibung: "Abschlag", steuersatz: "19", netto: "100.00" }] }, gross: 5_950 });
+    await documents.updateDocument(actor, id, korrektur([rate(5_000)], [{ taxRate: 1900, net: 5_000, tax: 950 }]));
+    const geladen = (await documents.getDocument(id))!;
+    expect((await vorlage.detailVorlage(id, geladen.document, geladen.document.extraction)).abschlag).toEqual([{ beschreibung: "", satz: 1900, netto: 5_000 }]);
+  });
+
+  it("Sichtcheck: fragt nur, wenn ein offenes Original mit Hinweis zur Datei neu gesperrt würde", async () => {
+    // documents.sha256 ist eindeutig: je Datei gibt es ein Original; die Gegenproben brauchen eigene Dateien
+    const original = await beleg({ sha: "sichtcheck-original", supplierName: "Nordlicht Energie" });
+    const vertrag = await beleg({
+      sha: "sichtcheck-vertrag",
+      supplierName: "Hafen Immobilien",
+      extraction: { ...HINWEIS, abschlagszahlung: false, kuenftigeForderung: false, keinBeleg: true },
+    });
+    const abgelegt = await beleg({ sha: "sichtcheck-abgelegt", abgelegt: true });
+    const gebucht = await beleg({ sha: "sichtcheck-gebucht", status: "gebucht" });
+    const vorlageId = await vorlageAnlegen("sichtcheck-andere-vorlage");
+    const termin = await beleg({ sha: "sichtcheck-termin", recurringDocumentId: vorlageId });
+    const ohneHinweis = await beleg({
+      sha: "sichtcheck-ohne-hinweis",
+      extraction: { ...HINWEIS, abschlagszahlung: false, kuenftigeForderung: false },
+    });
+    expect(abgelegt.id && gebucht.id && termin.id && ohneHinweis.id).toBeTruthy();
+
+    expect(await vorlage.offeneOriginaleZurSha("sichtcheck-original")).toEqual([{ id: original.id, name: "Nordlicht Energie" }]);
+    expect(await vorlage.offeneOriginaleZurSha("sichtcheck-vertrag")).toEqual([{ id: vertrag.id, name: "Hafen Immobilien" }]);
+    for (const sha of ["sichtcheck-abgelegt", "sichtcheck-gebucht", "sichtcheck-termin", "sichtcheck-ohne-hinweis", "fremde-datei"]) {
+      expect(await vorlage.offeneOriginaleZurSha(sha)).toEqual([]);
+    }
+
+    // Eine wartende, laufende oder gescheiterte Neuauslesung ändert nichts: Die bisherige Auslesung steht noch am Beleg (#3386)
+    const wartend = await beleg({ sha: "sichtcheck-wartend", supplierName: "Nordlicht Energie", extractionStatus: "wartet" });
+    const laufend = await beleg({ sha: "sichtcheck-laufend", supplierName: "Nordlicht Energie", extractionStatus: "laeuft" });
+    const gescheitert = await beleg({ sha: "sichtcheck-gescheitert", supplierName: "Nordlicht Energie", extractionStatus: "fehler" });
+    expect(await vorlage.offeneOriginaleZurSha("sichtcheck-wartend")).toEqual([{ id: wartend.id, name: "Nordlicht Energie" }]);
+    expect(await vorlage.offeneOriginaleZurSha("sichtcheck-laufend")).toEqual([{ id: laufend.id, name: "Nordlicht Energie" }]);
+    expect(await vorlage.offeneOriginaleZurSha("sichtcheck-gescheitert")).toEqual([{ id: gescheitert.id, name: "Nordlicht Energie" }]);
+
+    // Sobald eine Vorlage mit derselben Datei besteht, ist das Original in Vorlage: kein Dialog mehr
+    await vorlageAnlegen("sichtcheck-original", "Abschlag Energie");
+    expect(await vorlage.offeneOriginaleZurSha("sichtcheck-original")).toEqual([]);
+  });
+
+  it("Neu auslesen: Vorlagegrundlagen kommen nicht in die Warteschlange, der direkte Aufruf nennt den Grund aus dem Menü", async () => {
+    const sha = "neuauslesen-vertrag";
+    await vorlageAnlegen(sha);
+    const inVorlage = await beleg({
+      sha,
+      extraction: { ...HINWEIS, abschlagszahlung: false, kuenftigeForderung: false, keinBeleg: true },
+    });
+    const abgelegt = await beleg({ sha: "neuauslesen-abgelegt", abgelegt: true });
+    const offen = await beleg({ sha: "neuauslesen-offen" });
+    await sql`update company set extraction_paused = true where id = 1`;
+
+    expect(await vorlage.vorlagegrundlageLautKi(inVorlage.id)).toBe(true);
+    expect(await vorlage.vorlagegrundlageLautKi(abgelegt.id)).toBe(true);
+    expect(await vorlage.vorlagegrundlageLautKi(offen.id)).toBe(false);
+
+    for (const id of [inVorlage.id, abgelegt.id]) {
+      await expect(documents.reextractQueued(actor, id)).rejects.toThrow("Eine Vorlagegrundlage wird nicht neu ausgelesen.");
+      const [row] = await sql<{ extraction_status: string; extraction_queue_position: string | null }[]>`
+        select extraction_status::text, extraction_queue_position from documents where id = ${id}`;
+      expect(row).toMatchObject({ extraction_status: "fertig", extraction_queue_position: null });
+    }
+    // Auch der Weg über die Liste (enqueue) lässt beide liegen; ein offenes Original mit demselben Hinweis kommt dran
+    expect((await documents.queueExtraction(actor, [inVorlage.id, abgelegt.id])).queued).toBe(0);
+    expect((await documents.queueExtraction(actor, [offen.id])).queued).toBe(1);
+    const [wartend] = await sql<{ extraction_status: string }[]>`select extraction_status::text from documents where id = ${offen.id}`;
+    expect(wartend).toMatchObject({ extraction_status: "wartet" });
+
+    // Inzwischen abgelegt (also Vorlagegrundlage): Der Arbeiter liest den wartenden Beleg nicht aus, Auslesung und Hinweis bleiben
+    await ablegen.ablegenDocument(actor, offen.id);
+    const [vorher] = await sql<{ extraction: Record<string, unknown> }[]>`select extraction from documents where id = ${offen.id}`;
+    await sql`update company set extraction_paused = false where id = 1`;
+    await documents.resumeExtractionQueue();
+    const [nachher] = await sql<{ extraction: Record<string, unknown>; extraction_status: string; extraction_queue_position: string | null }[]>`
+      select extraction, extraction_status::text, extraction_queue_position from documents where id = ${offen.id}`;
+    expect(nachher).toMatchObject({ extraction_status: "fertig", extraction_queue_position: null });
+    expect(nachher!.extraction).toEqual(vorher!.extraction);
+  });
+
+  it("In Vorlage übernommen bleibt auch bei wartender und laufender Auslesung erkannt (#3386)", async () => {
+    const sha = "in-vorlage-wartet";
+    await vorlageAnlegen(sha);
+    const vertrag = await beleg({ sha, extraction: { ...HINWEIS, abschlagszahlung: false, kuenftigeForderung: false, keinBeleg: true } });
+    for (const status of ["wartet", "laeuft"] as const) {
+      await sql`update documents set extraction_status = ${status}::extraction_status where id = ${vertrag.id}`;
+      expect(await vorlage.inVorlageLautKi(vertrag.id)).toBe(true);
+      expect(await vorlage.vorlagegrundlageLautKi(vertrag.id)).toBe(true);
+      // Das rohe Flag der Detailseite zählt die gespeicherte Antwort dann auch: sonst stünde an der gesperrten
+      // „Kein Beleg?“-Vorlagegrundlage „gebucht wird über den Dauerbeleg“ (#3386)
+      expect(await (await import("./kein-beleg.ts")).keinBelegLautKi(vertrag.id, true)).toBe(true);
+      const hinweise = await vorlage.vorlageHinweiseLautKi(vertrag.id);
+      expect(hinweise).toMatchObject({ inVorlage: true, keinBeleg: true });
+      expect((await vorlage.detailVorlage(vertrag.id, { status: "neu", abgelegtAm: null }, null)).keinBelegInVorlage).toBe(true);
+      await expect(documents.reextractQueued(actor, vertrag.id)).rejects.toThrow("Eine Vorlagegrundlage wird nicht neu ausgelesen.");
+      expect((await documents.queueExtraction(actor, [vertrag.id])).queued).toBe(0);
+    }
+  });
+
+  it("In Vorlage übernommen bleibt nach gescheiterter Neuauslesung (extraction_status „fehler“) erkannt (#3386)", async () => {
+    const sha = "in-vorlage-fehler";
+    await vorlageAnlegen(sha);
+    const vertrag = await beleg({ sha, extraction: { ...HINWEIS, abschlagszahlung: false, kuenftigeForderung: false, keinBeleg: true } });
+    expect(await vorlage.inVorlageLautKi(vertrag.id)).toBe(true);
+    // Scheitert die Neuauslesung am offenen Original, setzt setExtractionState nur den Status: Auslesung und Hinweis
+    // stehen weiter am Beleg (documents.ts:188), also bleibt er Vorlagegrundlage und damit gesperrt
+    await sql`update documents set extraction_status = 'fehler'::extraction_status where id = ${vertrag.id}`;
+    expect(await vorlage.inVorlageLautKi(vertrag.id)).toBe(true);
+    expect(await vorlage.vorlagegrundlageLautKi(vertrag.id)).toBe(true);
+    // Auch nach der gescheiterten Neuauslesung gilt die gespeicherte Antwort für den Hinweis an der Vorlagegrundlage (#3386)
+    expect(await (await import("./kein-beleg.ts")).keinBelegLautKi(vertrag.id, true)).toBe(true);
+    expect((await vorlage.detailVorlage(vertrag.id, { status: "neu", abgelegtAm: null }, null)).keinBelegInVorlage).toBe(true);
+    await expect(documents.reextractQueued(actor, vertrag.id)).rejects.toThrow("Eine Vorlagegrundlage wird nicht neu ausgelesen.");
+    expect((await documents.queueExtraction(actor, [vertrag.id])).queued).toBe(0);
+  });
+
+  it("N2: Datum ändern an einer Vorlagegrundlage mit „Kein Beleg“ lässt sie in Vorlage; Beträge entfernen den Hinweis", async () => {
+    const sha = "n2-vertrag";
+    await vorlageAnlegen(sha);
+    const vertrag = await beleg({
+      sha,
+      supplierName: "Hafen Immobilien",
+      extraction: { ...HINWEIS, abschlagszahlung: false, kuenftigeForderung: false, keinBeleg: true },
+    });
+    expect(await vorlage.inVorlageLautKi(vertrag.id)).toBe(true);
+    const eingabe = (datum: string, betraege: { taxRate: number; net: number; tax: number }[]) =>
+      mitKontierung({
+        supplierName: "Hafen Immobilien",
+        supplierUstId: "",
+        invoiceNumber: "R-1",
+        documentDate: datum,
+        dueDate: null,
+        serviceFrom: null,
+        serviceTo: null,
+        payment: "bank",
+        note: "",
+        reverseCharge: null,
+        currency: "EUR",
+        amounts: betraege,
+      });
+    await documents.updateDocument(actor, vertrag.id, eingabe("2026-04-01", []));
+    expect(await vorlage.inVorlageLautKi(vertrag.id)).toBe(true);
+    const [nachDatum] = await sql<{ document_date: string; extraction: { keinBeleg?: boolean } }[]>`
+      select document_date::text, extraction from documents where id = ${vertrag.id}`;
+    expect(nachDatum!.document_date).toBe("2026-04-01");
+    expect(nachDatum!.extraction.keinBeleg).toBe(true);
+    // Gegenprobe N2: Mit Beträgen > 0 fällt „keinBeleg“ aus der Auslesung, die Ableitung „In Vorlage“ endet
+    await documents.updateDocument(actor, vertrag.id, eingabe("2026-04-01", [{ taxRate: 1900, net: 10000, tax: 1900 }]));
+    expect(await vorlage.inVorlageLautKi(vertrag.id)).toBe(false);
+  });
+
+  it("N2 mit gemeldeter Abschlagszahlung: „Kein Beleg“ mit Beträgen bleibt in Vorlage und gilt als angekündigter Abschlag (#3386)", async () => {
+    const sha = "n2-vertrag-abschlag";
+    await vorlageAnlegen(sha);
+    const vertrag = await beleg({
+      sha,
+      supplierName: "Hafen Immobilien",
+      // Die KI meldet neben „kein Beleg“ auch eine Abschlagszahlung — ein Fall der Fixture-Matrix im Abschlag-Test oben
+      extraction: { ...HINWEIS, abschlagszahlung: true, kuenftigeForderung: false, keinBeleg: true },
+    });
+    expect(await vorlage.inVorlageLautKi(vertrag.id)).toBe(true);
+    expect((await vorlage.detailVorlage(vertrag.id, { status: "neu", abgelegtAm: null }, null)).keinBelegInVorlage).toBe(true);
+    await documents.updateDocument(
+      actor,
+      vertrag.id,
+      mitKontierung({
+        supplierName: "Hafen Immobilien",
+        supplierUstId: "",
+        invoiceNumber: "R-1",
+        documentDate: "2026-04-01",
+        dueDate: null,
+        serviceFrom: null,
+        serviceTo: null,
+        payment: "bank",
+        note: "",
+        reverseCharge: null,
+        currency: "EUR",
+        amounts: [{ taxRate: 1900, net: 10000, tax: 1900 }],
+      }),
+    );
+    const [nachher] = await sql<{ extraction: Record<string, unknown> }[]>`select extraction from documents where id = ${vertrag.id}`;
+    // Beträge nehmen das Flag „keinBeleg“ weg; weil die KI eine Abschlagszahlung gemeldet hat, bleibt der Beleg In Vorlage
+    expect(nachher!.extraction.keinBeleg).toBeUndefined();
+    expect(nachher!.extraction.abschlagszahlung).toBe(true);
+    const { schema } = dbMod;
+    const rows = await dbMod.db.select({ id: schema.documents.id, wert: vorlage.angekuendigterAbschlagSql(schema.documents) }).from(schema.documents);
+    expect(rows.find((row) => row.id === vertrag.id)?.wert).toBe(true);
+    expect(await vorlage.inVorlageLautKi(vertrag.id)).toBe(true);
+    expect((await vorlage.detailVorlage(vertrag.id, { status: "neu", abgelegtAm: null }, null)).keinBelegInVorlage).toBe(false);
+  });
+
+  it("Korrektur vor der Übernahme: Positionen und Betrag ändern lässt den Abschlag offen (status neu)", async () => {
+    // Noch kein Dauerbeleg mit derselben Datei: Der angekündigte Abschlag ist ein offenes Original, keine Vorlagegrundlage
+    const original = await beleg({ sha: "vor-der-uebernahme", supplierName: "Nordlicht Energie" });
+    expect(await vorlage.inVorlageLautKi(original.id)).toBe(false);
+    await documents.updateDocument(
+      actor,
+      original.id,
+      mitKontierung({
+        supplierName: "Nordlicht Energie",
+        supplierUstId: "",
+        invoiceNumber: "R-1",
+        documentDate: "2026-03-01",
+        dueDate: null,
+        serviceFrom: null,
+        serviceTo: null,
+        payment: "bank",
+        note: "",
+        reverseCharge: null,
+        currency: "EUR",
+        amounts: [{ taxRate: 1900, net: 8403, tax: 1597 }],
+        positions: [{ category: "sonstiges", taxRate: 1900, net: 8403 }],
+      }),
+    );
+    const [row] = await sql<{ status: string; locked_at: Date | null; net: number; tax: number; gross: number }[]>`
+      select status, locked_at, net, tax, gross from documents where id = ${original.id}`;
+    expect(row!.status).toBe("neu");
+    expect(row!.locked_at).toBeNull();
+    expect([row!.net, row!.tax, row!.gross]).toEqual([8403, 1597, 10000]);
+    const zeilen = await sql<{ category: string; net: number }[]>`
+      select category, net from document_splits where document_id = ${original.id} order by position`;
+    expect(zeilen).toEqual([{ category: "sonstiges", net: 8403 }]);
+    // Der Hinweis „angekündigter Abschlag“ bleibt stehen; erst der Dauerbeleg mit derselben Datei nimmt den Beleg in Vorlage
+    const [nachher] = await sql<{ extraction: { abschlagszahlung?: boolean } }[]>`select extraction from documents where id = ${original.id}`;
+    expect(nachher!.extraction.abschlagszahlung).toBe(true);
+    expect(await vorlage.inVorlageLautKi(original.id)).toBe(false);
+    await vorlageAnlegen("vor-der-uebernahme");
+    expect(await vorlage.inVorlageLautKi(original.id)).toBe(true);
   });
 
   it("in Vorlage nur als Original mit Hinweis und Dauerbeleg mit derselben Datei", async () => {

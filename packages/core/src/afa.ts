@@ -1,8 +1,10 @@
+import { datumDeutsch } from "./period.ts";
 import { AssetError, linearSpecialSchedule, specialDepreciationIssues, type SpecialDepreciationAmount } from "./afa-sonder.ts";
 import { DEGRESSIVE_PERIODS_TEXT, formatDegressiveRate, isElektroDate, MEMO_VALUE, maxDegressiveRate } from "./afa-methoden.ts";
-import { monthIndex, planEnds, stepSchedule } from "./afa-stufenplan.ts";
+import { afaJahr, jahresbeginn, letzterMonat, monthIndex, planEnds, stepSchedule } from "./afa-stufenplan.ts";
 import { addDays } from "./holidays.ts";
 import type { BasisPoints, Cents } from "./money.ts";
+import { MONTHS } from "./period.ts";
 import type { Kontenrahmen } from "./posting.ts";
 
 /**
@@ -196,6 +198,8 @@ export interface ScheduleAsset {
   /** Ausgeschieden (Verkauf, Entnahme, Verschrottung); im Monat des Abgangs wird noch abgeschrieben */
   disposalDate?: string | null;
   specialDepreciation?: readonly SpecialDepreciationAmount[];
+  /** Monat, in dem das Wirtschaftsjahr der Firma beginnt (#2880); die Jahre im Plan sind Wirtschaftsjahre. Vorgabe Januar */
+  beginnMonat?: number;
 }
 
 export interface ScheduleYear {
@@ -214,7 +218,8 @@ export interface ScheduleYear {
 
 export { AssetError } from "./afa-sonder.ts";
 
-const dayOf = (date: string) => `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}`;
+/** Ob ein Tag der erste eines Wirtschaftsjahres ist */
+const amJahresbeginn = (date: string, asset: ScheduleAsset) => jahresbeginn(afaJahr(date, asset), asset) === date;
 
 /**
  * Der erste Tag in Haben ist ein Monatserster oder der Anschaffungstag: Haben schreibt ab seinem Monat ab, und der
@@ -227,7 +232,7 @@ export function openingDateIssue(openingDate: string, acquisitionDate?: string |
   const next = addDays(openingDate, 1);
   if (next.endsWith("-01")) {
     const last = openingDate.endsWith("-12-31") ? "der letzte Tag des Jahres" : "der letzte Tag des Monats";
-    return `Der ${dayOf(openingDate)} ist ${last}: Nimm den ${dayOf(next)} als ersten Tag in Haben; der Restbuchwert gilt zum Vortag.`;
+    return `Der ${datumDeutsch(openingDate)} ist ${last}: Nimm den ${datumDeutsch(next)} als ersten Tag in Haben; der Restbuchwert gilt zum Vortag.`;
   }
   return acquisitionDate
     ? "Der erste Tag in Haben ist ein Monatserster oder der Anschaffungstag; der Restbuchwert gilt zum Vortag."
@@ -254,10 +259,10 @@ export function assetIssues(asset: ScheduleAsset): string[] {
   }
   issues.push(...methodIssues(asset));
   if (asset.specialDepreciation?.length) {
-    issues.push(...specialDepreciationIssues(asset.acquisitionDate, asset.cost, asset.specialDepreciation));
+    issues.push(...specialDepreciationIssues(asset.acquisitionDate, asset.cost, asset.specialDepreciation, asset.beginnMonat));
     // § 7g Abs. 6 Nr. 2 EStG: https://www.gesetze-im-internet.de/estg/__7g.html
-    const acquisitionYear = Number(asset.acquisitionDate.slice(0, 4));
-    if (asset.disposalDate && Number(asset.disposalDate.slice(0, 4)) <= acquisitionYear + 1 && asset.specialDepreciation.some(({ amount }) => amount > 0)) {
+    const acquisitionYear = afaJahr(asset.acquisitionDate, asset);
+    if (asset.disposalDate && afaJahr(asset.disposalDate, asset) <= acquisitionYear + 1 && asset.specialDepreciation.some(({ amount }) => amount > 0)) {
       issues.push("Sonder-AfA setzt voraus, dass die Anlage bis zum Ende des Folgejahres im Betrieb verbleibt");
     }
     if (!usesUsefulLife(asset.method)) {
@@ -265,7 +270,7 @@ export function assetIssues(asset: ScheduleAsset): string[] {
     }
   }
   if (asset.opening && asset.specialDepreciation?.length) {
-    if (!asset.opening.date.endsWith("-01-01")) issues.push("Sonder-AfA bei Übernahme nur zum 1. Januar");
+    if (!amJahresbeginn(asset.opening.date, asset)) issues.push(`Sonder-AfA bei Übernahme nur zum 1. ${MONTHS[(asset.beginnMonat ?? 1) - 1]}`);
   } else if (issues.length === 0 && asset.opening && (asset.method === "degressiv" || asset.method === "elektro")) {
     issues.push(...takeoverIssues(asset));
   }
@@ -284,7 +289,7 @@ function methodIssues(asset: ScheduleAsset): string[] {
   if (asset.method !== "degressiv" && asset.degressiveRate) issues.push("Ein degressiver Satz gehört nur zur degressiven AfA");
   if (asset.linearFromYear != null) {
     if (asset.method !== "degressiv") issues.push("Den Wechsel zur linearen AfA gibt es nur bei der degressiven");
-    else if (asset.linearFromYear < Number(asset.acquisitionDate.slice(0, 4))) issues.push("Wechsel zur linearen AfA liegt vor der Anschaffung");
+    else if (asset.linearFromYear < afaJahr(asset.acquisitionDate, asset)) issues.push("Wechsel zur linearen AfA liegt vor der Anschaffung");
   }
   if (asset.method === "elektro") {
     if (asset.kind && asset.kind !== "kfz") issues.push("AfA nach § 7 Abs. 2a EStG nur für Fahrzeuge");
@@ -304,10 +309,11 @@ function methodIssues(asset: ScheduleAsset): string[] {
  */
 function takeoverIssues(asset: ScheduleAsset): string[] {
   const opening = asset.opening!;
-  const openingYear = Number(opening.date.slice(0, 4));
-  const years = openingYear - Number(asset.acquisitionDate.slice(0, 4));
-  if (!opening.date.endsWith("-01-01") || years < 1) {
-    return ["Degressive und Elektro-AfA nur zum 01.01. eines Jahres nach der Anschaffung übernehmen"];
+  const openingYear = afaJahr(opening.date, asset);
+  const years = openingYear - afaJahr(asset.acquisitionDate, asset);
+  if (!amJahresbeginn(opening.date, asset) || years < 1) {
+    const beginn = jahresbeginn(openingYear, asset);
+    return [`Degressive und Elektro-AfA nur zum ${beginn.slice(8, 10)}.${beginn.slice(5, 7)}. eines Jahres nach der Anschaffung übernehmen`];
   }
   const plan = depreciationSchedule({ ...asset, opening: null, disposalDate: null }, openingYear - 1);
   const expected = plan.find((r) => r.year === openingYear - 1)?.closing ?? 0;
@@ -329,7 +335,7 @@ export function depreciationSchedule(asset: ScheduleAsset, untilYear?: number): 
   const issues = assetIssues(asset);
   if (issues.length > 0) throw new AssetError(issues.join(", "));
   if (asset.opening) {
-    const transferYear = Number(asset.opening.date.slice(0, 4));
+    const transferYear = afaJahr(asset.opening.date, asset);
     if (asset.specialDepreciation?.some(({ year, amount }) => year < transferYear && amount > 0)) {
       return depreciationSchedule({ ...asset, opening: null }, untilYear).filter(({ year }) => year >= transferYear);
     }
@@ -340,8 +346,8 @@ export function depreciationSchedule(asset: ScheduleAsset, untilYear?: number): 
   const memo = asset.memoValue ? MEMO_VALUE : 0;
 
   const start = asset.opening?.date ?? asset.acquisitionDate;
-  const firstYear = Number(start.slice(0, 4));
-  const disposalYear = asset.disposalDate ? Number(asset.disposalDate.slice(0, 4)) : null;
+  const firstYear = afaJahr(start, asset);
+  const disposalYear = asset.disposalDate ? afaJahr(asset.disposalDate, asset) : null;
   const cumulativeUntilYearEnd = cumulativeDepreciation(asset, start, memo);
 
   const yearRow = (year: number, opening: Cents): ScheduleYear => {
@@ -365,20 +371,20 @@ export function depreciationSchedule(asset: ScheduleAsset, untilYear?: number): 
 /** Kumulierte Abschreibung bis zum Ende eines Jahres, nach Monaten bzw. Jahren seit `start` (Anschaffung bzw. Übernahme) */
 function cumulativeDepreciation(asset: ScheduleAsset, start: string, memo: Cents): (year: number) => Cents {
   const base = asset.opening ? asset.opening.bookValue : asset.cost;
-  const firstYear = Number(start.slice(0, 4));
+  const firstYear = afaJahr(start, asset);
   if (asset.method === "linear") {
     const startMonth = monthIndex(start);
     const used = asset.opening ? monthIndex(asset.opening.date) - monthIndex(asset.acquisitionDate) : 0;
     const remaining = Math.max(1, asset.usefulLifeMonths! - used);
     const lastMonth = asset.disposalDate ? monthIndex(asset.disposalDate) : Infinity;
     return (year) => {
-      const months = Math.min(year * 12 + 11, lastMonth) - startMonth + 1;
+      const months = Math.min(letzterMonat(year, asset), lastMonth) - startMonth + 1;
       return Math.min(Math.round((base * Math.min(Math.max(months, 0), remaining)) / remaining), base - memo);
     };
   }
   if (asset.method === "sammelposten") {
     // Abgänge ändern den Sammelposten nicht (§ 6 Abs. 2a Satz 3 EStG)
-    const usedYears = asset.opening ? firstYear - Number(asset.acquisitionDate.slice(0, 4)) : 0;
+    const usedYears = asset.opening ? firstYear - afaJahr(asset.acquisitionDate, asset) : 0;
     const remaining = Math.max(1, 5 - usedYears);
     return (year) => Math.round((base * Math.min(Math.max(year - firstYear + 1, 0), remaining)) / remaining);
   }

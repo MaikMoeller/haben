@@ -32,6 +32,13 @@ describe("Prüfung einer neuen Ausschüttung", () => {
     expect(ausschuettungFehler({ ...gut, beschluss: "", geschaeftsjahr: "2027" }).geschaeftsjahr).toBeNull();
   });
 
+  it("Wirtschaftsjahr ab Oktober: ein Beschluss im November 2026 liegt im Jahr 2027 (#2880)", () => {
+    const november = { ...gut, beschluss: "2026-11-10" };
+    expect(ausschuettungFehler({ ...november, geschaeftsjahr: "2027" }, 10).geschaeftsjahr).toBeNull();
+    expect(ausschuettungFehler({ ...november, geschaeftsjahr: "2028" }, 10).geschaeftsjahr).toBe("Trag ein Geschäftsjahr bis 2027 ein, etwa 2026.");
+    expect(ausschuettungFehler({ ...november, geschaeftsjahr: "2027" }).geschaeftsjahr).toBe("Trag ein Geschäftsjahr bis 2026 ein, etwa 2025.");
+  });
+
   it("Betrag: nicht lesbar, 0, negativ und über dem Höchstbetrag des Servers", () => {
     for (const betrag of ["12€50", "0", "-100", "100.000.000.000,01"]) expect(ausschuettungFehler({ ...gut, betrag }).betrag, betrag).not.toBeNull();
     expect(ausschuettungFehler({ ...gut, betrag: "100.000.000.000,00" }).betrag).toBeNull();

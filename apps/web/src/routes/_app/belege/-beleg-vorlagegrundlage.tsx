@@ -1,19 +1,22 @@
 import { type BasisPoints, type Cents, formatEuro, taxOf } from "@haben/core";
 import { Link } from "@tanstack/react-router";
+import { type ReactNode, useState } from "react";
+import { EinklappAbschnitt } from "../../../components/firma/EinklappAbschnitt.tsx";
 import { Icon } from "../../../components/Icon.tsx";
-import { ABLEGEN_GRUND, VORLAGE_HINWEIS } from "../../../lib/belegliste.ts";
+import { ABLEGEN_GRUND, GUTSCHRIFT_GRUND, VORLAGE_HINWEIS } from "../../../lib/belegliste.ts";
 import { formatDate } from "../../../lib/format.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
 
 /*
  * Vorlagegrundlagen auf der Belegseite (#3298): „Vorlage: …“ mit Verweis auf den Dauerbeleg, „Abgelegt …“ mit Grund,
  * Datum und „Rückgängig“, und statt der Positionsliste der Abschlag laut Schreiben. Die Positionen bleiben gespeichert
- * (Entscheidung 10, Runde 4), werden aber hier nicht gezeigt und sind nicht buchbar.
+ * (Entscheidung 10, Runde 4); bei „In Vorlage übernommen“ lassen sie sich eingeklappt unter „Belegangaben korrigieren“
+ * für die Anzeige ändern (#3386), gebucht wird weiterhin nicht.
  */
 
 /** Freitext aus `abgelegt_grund` lesbar: fester Wert oder „kein_buchungsbeleg: Freitext“ */
 export function ablegenGrundText(grund: string | null): string {
-  if (!grund || grund === ABLEGEN_GRUND) return "";
+  if (!grund || grund === ABLEGEN_GRUND || grund === GUTSCHRIFT_GRUND) return "";
   if (grund.startsWith(`${ABLEGEN_GRUND}: `)) return grund.slice(ABLEGEN_GRUND.length + 2);
   return grund;
 }
@@ -56,14 +59,19 @@ export function VorlageHinweise({ data, inhaber, busy, onRueckgaengig }: { data:
   }
   const verweis = doc.recurringDocumentId === null && data.vorlagen.length > 0 ? <VorlageBanner vorlagen={data.vorlagen} hinweis={false} /> : null;
   if (data.zustand === "abgelegt") {
+    const gutschrift = doc.abgelegtGrund === GUTSCHRIFT_GRUND;
     const angaben = [ablegenGrundText(doc.abgelegtGrund), doc.abgelegtAm ? `am ${formatDate(doc.abgelegtAm)}` : ""].filter(Boolean).join(", ");
     return (
       <>
-        <div className="banner" role="status">
+        <div className={`banner${gutschrift ? " banner-ok" : ""}`} role="status">
           <Icon name="info" />
           <span>
-            Abgelegt als kein Buchungsbeleg{angaben ? ` (${angaben})` : ""}. Der Beleg bleibt im Archiv und als Anlage erhalten.
-            {inhaber && (
+            {gutschrift ? "Als Gutschrift übernommen" : "Abgelegt als kein Buchungsbeleg"}
+            {angaben ? ` (${angaben})` : ""}.{" "}
+            {gutschrift
+              ? "Der Beleg bleibt als Original erhalten; gebucht ist die übernommene Ausgangsrechnung."
+              : "Der Beleg bleibt im Archiv und als Anlage erhalten."}
+            {inhaber && !gutschrift && (
               <>
                 {" "}
                 <button type="button" className="btn btn-sm" disabled={busy} onClick={onRueckgaengig}>
@@ -86,14 +94,59 @@ export function VorlageHinweise({ data, inhaber, busy, onRueckgaengig }: { data:
  * auch ohne Abschlag und ohne Dauerbeleg; „Abschlag laut Schreiben“ und „gebucht wird über den Dauerbeleg“ gelten dort
  * nicht.
  */
-export function OhnePositionen({ zustand, doc, zeilen }: { zustand: Detail["zustand"]; doc: Detail["document"]; zeilen: Detail["abschlag"] }) {
-  if (zustand === "in_vorlage") return <AbschlagLautSchreiben doc={doc} zeilen={zeilen} />;
+export function OhnePositionen({ doc }: { doc: Detail["document"] }) {
   return (
-    <section className="card stack" aria-label="Abgelegt">
+    <section className="card stack" aria-label={doc.abgelegtGrund === GUTSCHRIFT_GRUND ? "Übernommen" : "Abgelegt"}>
       <p className="small muted" style={{ margin: 0 }}>
-        Keine Buchungspositionen: Der Beleg wird nicht gebucht.
+        {doc.abgelegtGrund === GUTSCHRIFT_GRUND
+          ? "Keine Buchungspositionen: Gebucht ist die übernommene Ausgangsrechnung, nicht der Beleg."
+          : "Keine Buchungspositionen: Der Beleg wird nicht gebucht."}
       </p>
     </section>
+  );
+}
+
+/**
+ * „Belegangaben korrigieren“ (#3386): Positionen einer Vorlagegrundlage bleiben für die Anzeige änderbar, eingeklappt
+ * im Kasten mit dem Abschlag laut Schreiben — ohne Betrag heißt derselbe Kasten „Vorlagegrundlage“. Bei einem
+ * Abschlag wird weiterhin über den Dauerbeleg gebucht; einer „Kein Beleg?“-Vorlagegrundlage (`keinBeleg`) nehmen
+ * Beträge das Flag „keinBeleg“ (beleg-speichern.ts:98-99, :114-119), sodass sie danach normal gilt, solange die KI
+ * keine künftige Forderung und keinen Abschlag gemeldet hat. Das sagt der Hinweis dazu.
+ */
+export function BelegangabenKorrigieren({ children, keinBeleg = false }: { children: ReactNode; keinBeleg?: boolean }) {
+  const [offen, setOffen] = useState(false);
+  return (
+    <EinklappAbschnitt id="belegangaben-korrigieren" titel="Belegangaben korrigieren" offen={offen} onOffen={setOffen} ebene={2}>
+      <p className="small muted" style={{ margin: 0 }}>
+        {keinBeleg
+          ? "Gilt nur für die Anzeige des Belegs; der Dauerbeleg bleibt unberührt. Mit Beträgen gespeichert fällt der Hinweis „Laut KI kein Beleg“ weg, und der Beleg gilt danach als normal, solange die KI keine künftige Forderung und keinen Abschlag gemeldet hat."
+          : "Gilt nur für die Anzeige des Belegs — gebucht wird über den Dauerbeleg."}
+      </p>
+      {children}
+    </EinklappAbschnitt>
+  );
+}
+
+/** Was eine Vorlagegrundlage statt der Positionen zeigt (#3298, #3386): abgelegt nur den Hinweis, in Vorlage den Abschlag und die Positionen darunter; `keinBeleg` sagt, dass die Sperre am Hinweis „Laut KI kein Beleg“ hängt */
+export function VorlagePositionen({
+  zustand,
+  doc,
+  zeilen,
+  keinBeleg = false,
+  children,
+}: {
+  zustand: "abgelegt" | "in_vorlage";
+  doc: Detail["document"];
+  zeilen: Detail["abschlag"];
+  keinBeleg?: boolean;
+  children?: ReactNode;
+}) {
+  if (zustand === "abgelegt") return <OhnePositionen doc={doc} />;
+  return (
+    <>
+      <AbschlagLautSchreiben doc={doc} zeilen={zeilen} keinBeleg={keinBeleg} />
+      <BelegangabenKorrigieren keinBeleg={keinBeleg}>{children}</BelegangabenKorrigieren>
+    </>
   );
 }
 
@@ -118,29 +171,38 @@ export function abschlagKlammer(doc: { gross: Cents }, zeilen: { netto: Cents; s
 
 /**
  * Statt der Positionsliste einer Vorlagegrundlage: Betrag, Laufzeit und Abschlag laut Schreiben aus der KI-Auslesung
- * (#3298). Die gespeicherten Splits bleiben unsichtbar.
+ * (#3298). Die gespeicherten Splits bleiben unsichtbar. `keinBeleg` (#3386): bei „Laut KI kein Beleg“ wird der Beleg
+ * mit Beträgen gespeichert normal statt gebucht, deshalb trägt der Hinweis dort nicht „gebucht wird über den Dauerbeleg“.
  */
-export function AbschlagLautSchreiben({ doc, zeilen }: { doc: Detail["document"]; zeilen: Detail["abschlag"] }) {
+export function AbschlagLautSchreiben({ doc, zeilen, keinBeleg = false }: { doc: Detail["document"]; zeilen: Detail["abschlag"]; keinBeleg?: boolean }) {
   const laufzeit =
     doc.serviceFrom || doc.serviceTo
       ? [doc.serviceFrom ? formatDate(doc.serviceFrom) : "", doc.serviceTo ? formatDate(doc.serviceTo) : ""].filter(Boolean).join("–")
       : "";
   const klammer = abschlagKlammer(doc, zeilen);
   const hatBetrag = Math.abs(doc.gross) > 0;
+  const negativ = doc.gross < 0;
   return (
-    <section className="card stack" aria-label={hatBetrag ? "Abschlag laut Schreiben" : "Vorlagegrundlage"}>
+    <section className="card stack" aria-label={hatBetrag && !negativ ? "Abschlag laut Schreiben" : "Vorlagegrundlage"}>
       <p className="small muted" style={{ margin: 0 }}>
         Vorlagegrundlage
       </p>
       {hatBetrag && (
         <p style={{ margin: 0 }}>
-          Abschlag laut Schreiben: <strong>{formatEuro(doc.gross)}</strong>
+          {negativ ? "Betrag laut Schreiben" : "Abschlag laut Schreiben"}: <strong>{formatEuro(doc.gross)}</strong>
           {klammer && <span> {klammer}</span>}
           {laufzeit && <span> · Laufzeit: {laufzeit}</span>}
         </p>
       )}
+      {negativ && (
+        <p className="small muted" style={{ margin: 0 }}>
+          {keinBeleg ? "Negativer Betrag — Gutschrift oder Lesefehler." : "Negativer Betrag — Gutschrift oder Lesefehler; gebucht wird über den Dauerbeleg."}
+        </p>
+      )}
       <p className="small muted" style={{ margin: 0 }}>
-        Keine Buchungspositionen: Der Beleg wird nicht gebucht, gebucht wird über den Dauerbeleg.
+        {keinBeleg
+          ? "Keine Buchungspositionen: Der Beleg wird nicht gebucht. Mit Beträgen gespeichert wird er ein normaler Beleg, solange die KI keine künftige Forderung und keinen Abschlag gemeldet hat; der Dauerbeleg bleibt unberührt."
+          : "Keine Buchungspositionen: Der Beleg wird nicht gebucht, gebucht wird über den Dauerbeleg."}
       </p>
     </section>
   );

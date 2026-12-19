@@ -1,4 +1,4 @@
-import { frequencyAt, privatZulaessig } from "@haben/core";
+import { frequencyAt, privatZulaessig, monthOfDate } from "@haben/core";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ausblendungLesen, ausblendungNachAntworten, BEREICH_IDS } from "../../../lib/bereiche.ts";
@@ -33,7 +33,7 @@ export const einrichtungSchema = z.object({
   bereiche: z.partialRecord(z.enum(BEREICH_IDS), z.boolean()),
 }) satisfies z.ZodType<Antworten>;
 
-const monat = (today: string) => ({ year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) });
+const monat = (today: string) => monthOfDate(today);
 
 function steuerangaben(company: Company, voranmeldung: Steuerangaben["voranmeldung"]): Steuerangaben {
   const { rechtsform, einkunftsart, kleinunternehmer, regelbesteuerungAb, versteuerung, ohneVorsteuerabzug, kontenrahmen } = company;

@@ -91,9 +91,9 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
   });
 
   it.each([
-    ["SKR03", "ist", "8400"],
-    ["SKR04", "soll", "4400"],
-  ] as const)("%s, %s: Kostenstellen einer Direkteinnahme bleiben in Journal, DATEV und Gegenbuchung (#2521)", async (kr, versteuerung, erloes) => {
+    ["SKR03", "ist", "8400", "1776"],
+    ["SKR04", "soll", "4400", "3806"],
+  ] as const)("%s, %s: Kostenstellen einer Direkteinnahme bleiben in Journal, DATEV und Gegenbuchung (#2521)", async (kr, versteuerung, erloes, ust) => {
     await firma(kr, versteuerung);
     const { createCostCenter, setCostCenterArchived } = await import("../kostenstellen/index.ts");
     const projekt = `BAU${kr}`;
@@ -106,9 +106,13 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     await bank.allocate(actor, bank.allocationSchema.parse(buchung));
     const journal = () => sql`
       select l.account, l.debit, l.credit, l.kost1, l.kost2, e.reverses_id from journal_lines l
-      join journal_entries e on e.id = l.entry_id where e.source_type = 'allocation'`;
+      join journal_entries e on e.id = l.entry_id where e.source_type = 'allocation' order by l.debit desc, l.credit desc, l.account`;
     const vorher = await journal();
-    expect(vorher.filter((l) => l.kost1 || l.kost2)).toMatchObject([{ account: erloes, debit: 0, credit: 100_00, kost1: projekt, kost2: bereich }]);
+    // Die Umsatzsteuer trägt die KOST1 des Erlöses, nicht die KOST2 (#484)
+    expect(vorher.filter((l) => l.kost1 || l.kost2)).toMatchObject([
+      { account: erloes, debit: 0, credit: 100_00, kost1: projekt, kost2: bereich },
+      { account: ust, debit: 0, credit: 19_00, kost1: projekt, kost2: null },
+    ]);
     const stack = parseDatevBuchungsstapel((await datev.datevExport(2026)).bytes);
     expect(stack.bookings).toContainEqual(expect.objectContaining({ costCenter1: projekt, costCenter2: bereich }));
 
@@ -117,6 +121,7 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     await bank.reverseAllocation(actor, allocation!.id, "2026-10-15");
     expect((await journal()).filter((l) => l.reverses_id && (l.kost1 || l.kost2))).toMatchObject([
       { account: erloes, debit: 100_00, credit: 0, kost1: projekt, kost2: bereich },
+      { account: ust, debit: 19_00, credit: 0, kost1: projekt, kost2: null },
     ]);
     await expect(bank.allocate(actor, bank.allocationSchema.parse(buchung))).rejects.toThrow("ist archiviert");
   });
@@ -246,6 +251,25 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     expect(euer.ausgaben.find((l) => l.key === `ausgabe:${kategorie}`)?.amount).toBe(59_50);
     const anlage = await annual.euerYear(2026);
     expect(anlage.figures.verpackungTransport).toBe(59_50);
+    expect(anlage.figures.uebrige).toBeUndefined();
+    await keineAbweichung(2026, 6);
+  });
+
+  // Ohne Rechnung keine Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): Die Vorsteuer aus der Fracht kommt über den Beleg (kategorien.test.ts)
+  it.each([
+    ["SKR03", "ist", { bank: "1200", aufwand: "3800" }],
+    ["SKR04", "soll", { bank: "1800", aufwand: "5800" }],
+  ] as const)("%s, %s: direkt gebuchte Bezugsnebenkosten stehen in der Zeile des Wareneinkaufs (#3374)", async (kr, versteuerung, konten) => {
+    await firma(kr, versteuerung);
+    await bank.importStatement(actor, dkbCsv([["12.06.26", "Spedition Nord", "Fracht Mai", "-59,50"]]), null);
+    const transactionId = await umsatz(-59_50);
+    await bank.allocate(actor, { kind: "kategorie", transactionId, amount: -59_50, kategorie: { kategorie: "bezugsnebenkosten", steuersatz: 0 } });
+    expect(await salden()).toEqual({ [konten.bank]: -59_50, [konten.aufwand]: 59_50 });
+    expect((await figures.computeVatFigures({ year: 2026, month: 6 })).kz66).toBe(0);
+    const euer = await reports.euerForYear(2026);
+    expect(euer.ausgaben.find((l) => l.key === "ausgabe:bezugsnebenkosten")?.amount).toBe(59_50);
+    const anlage = await annual.euerYear(2026);
+    expect(anlage.figures.waren).toBe(59_50);
     expect(anlage.figures.uebrige).toBeUndefined();
     await keineAbweichung(2026, 6);
   });

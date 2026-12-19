@@ -9,7 +9,7 @@ import { gehe } from "./warten.ts";
 /**
  * Fester Seitenkopf (#356): Titel, Status und Hauptaktionen bleiben beim Scrollen stehen, in den Einstellungen am
  * Desktop auch die Bereiche. Was unter dem Kopf steht (Tabellenköpfe, Felder mit Fokus), verschwindet nicht dahinter.
- * Mit den Daten und der Sitzung aus app.spec.ts (Projekt „mit-daten“); geschrieben wird nichts.
+ * Mit den Daten und der Sitzung aus dem Grundbestand (Projekt „mit-daten“); geschrieben wird nichts.
  */
 
 test.use({ storageState: SESSION });
@@ -116,7 +116,7 @@ test("Einstellungen am Handy: der Link aus dem Mahnwesen öffnet die Firma", asy
   await expect(page.getByLabel("Basiszinssatz in %")).toBeVisible();
 });
 
-// Das Angebot prüft rechnungen-angebote.spec.ts: seit #381 legt app.spec.ts keine Angebote mehr an
+// Das Angebot prüft rechnungen-angebote.spec.ts: der Grundbestand hat keine Angebote
 test("Rechnung am Handy: Status bleibt neben dem Titel sichtbar", async ({ page }) => {
   const rechnung = await firstLink(page, "/rechnungen", /^\/rechnungen\/[0-9a-f-]{36}$/);
   expect(rechnung).not.toBeNull();

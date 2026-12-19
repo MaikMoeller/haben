@@ -9,11 +9,12 @@ import {
   type PlannedRow,
   type RowCandidate,
 } from "@haben/import";
-import { type Cents, openingDateIssue } from "@haben/core";
+import { type Cents, openingDateIssue, wirtschaftsjahrZu } from "@haben/core";
 import { gte, max } from "drizzle-orm";
 import type { z } from "zod";
 import { type Db, schema, type Tx } from "../../db/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { formatDate } from "../../../lib/format.ts";
+import { loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 import { elektroIssues } from "./asset-methoden.ts";
 import { type AssetInput, assetInputSchema, insertAsset } from "./assets.ts";
 
@@ -31,10 +32,13 @@ import { type AssetInput, assetInputSchema, insertAsset } from "./assets.ts";
 export async function assetImportStichtagProblem(q: Db | Tx, stichtag: string): Promise<string | null> {
   const openingIssue = openingDateIssue(stichtag);
   if (openingIssue) return openingIssue;
-  const year = Number(stichtag.slice(0, 4));
+  // Jahre sind Wirtschaftsjahre wie asset_depreciations.year und year_closings.year (#2880)
+  const company = await loadCompany(q);
+  const year = wirtschaftsjahrZu(stichtag, wirtschaftsjahrEinstellung(company)).jahr;
   const [booked] = await q.select({ year: max(schema.assetDepreciations.year) }).from(schema.assetDepreciations);
   if (booked?.year && booked.year >= year) {
-    return `Für ${booked.year} ist die AfA schon gebucht; der erste Tag in Haben muss danach liegen, frühestens am 01.01.${booked.year + 1}.`;
+    const frueheste = formatDate(wirtschaftsjahrDerFirma(company, booked.year + 1).von);
+    return `Für ${booked.year} ist die AfA schon gebucht; der erste Tag in Haben muss danach liegen, frühestens am ${frueheste}.`;
   }
   const [closed] = await q
     .select({ year: max(schema.yearClosings.year) })

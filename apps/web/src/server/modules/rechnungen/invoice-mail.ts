@@ -1,3 +1,4 @@
+import { datumDeutsch } from "@haben/core";
 import {
   DUNNING_LEVELS,
   formatEuro,
@@ -36,8 +37,6 @@ import { generatedPdf, generatedPdfAttachment } from "../../erzeugtes-pdf.ts";
 
 // Dieselbe Ersetzung wie in Einleitung und Hinweis der Belege (#1334)
 export { fillTemplate };
-
-const germanDate = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 
 /** Text in einfaches HTML: Absätze und Zeilenumbrüche, alles escaped */
 export function textToHtml(text: string): string {
@@ -146,17 +145,17 @@ function invoiceValues(invoice: typeof schema.invoices.$inferSelect, firma: stri
   return {
     art: invoiceTitle(invoice),
     nummer: invoice.number ?? "",
-    datum: germanDate(invoice.issueDate),
+    datum: datumDeutsch(invoice.issueDate),
     betrag,
-    faellig: germanDate(invoice.dueDate),
-    zahlbar: zahlbar ? `, zahlbar bis zum ${germanDate(invoice.dueDate)}${skonto.length > 0 ? ` ohne Abzug${germanDiscounts(skonto)}` : ""}` : "",
+    faellig: datumDeutsch(invoice.dueDate),
+    zahlbar: zahlbar ? `, zahlbar bis zum ${datumDeutsch(invoice.dueDate)}${skonto.length > 0 ? ` ohne Abzug${germanDiscounts(skonto)}` : ""}` : "",
     ...kundenNamen(invoice.buyer),
     firma,
   };
 }
 
 function germanDiscounts(skonto: ReturnType<typeof skontoTerms>): string {
-  return skonto.map((s) => ` oder bis zum ${germanDate(s.until)} abzüglich ${formatPercent(s.percent)} Skonto`).join("");
+  return skonto.map((s) => ` oder bis zum ${datumDeutsch(s.until)} abzüglich ${formatPercent(s.percent)} Skonto`).join("");
 }
 
 /** PDF und bei XRechnung das XML; nur für festgeschriebene Rechnungen (loadInvoice), die eine Nummer haben */
@@ -232,7 +231,7 @@ function dunningValues(dunning: typeof schema.dunnings.$inferSelect, invoice: ty
     ...invoiceValues(invoice, firma, formatEuro(dunning.total), "de"),
     stufe: DUNNING_LEVELS[dunning.level as DunningLevel].label,
     betrag: formatEuro(dunning.total),
-    frist: germanDate(dunning.dueDate),
+    frist: datumDeutsch(dunning.dueDate),
   };
 }
 
@@ -328,8 +327,8 @@ function quoteValues(quote: typeof schema.quotes.$inferSelect, firma: string): M
   }
   return {
     nummer: quote.number ?? "",
-    datum: germanDate(quote.issueDate),
-    gueltig: germanDate(quote.validUntil),
+    datum: datumDeutsch(quote.issueDate),
+    gueltig: datumDeutsch(quote.validUntil),
     betrag,
     ...kundenNamen(quote.buyer),
     firma,

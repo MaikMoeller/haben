@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { einrichten, kontrasteInThemes, landWaehlen, neuenKontaktOeffnen, ohneAxeVerstoesse, trefferliste } from "./einrichtung.ts";
+import { axeVerstoesse, einrichten, kontrasteInThemes, landWaehlen, neuenKontaktOeffnen, trefferliste } from "./einrichtung.ts";
 import { HANDY } from "./kopfzeile.ts";
 import { gehe, warteAufSeite } from "./warten.ts";
 
@@ -238,8 +238,11 @@ test("Ein Ort, der wieder auf dem gespeicherten steht, fragt beim Verlassen nich
   await expect(rueckfrage).toHaveCount(0);
 });
 
-test("Formular hell und dunkel, auf dem Handy ohne waagrechtes Scrollen", async ({ page }) => {
+// axe am Desktop prüft barrierefreiheit.spec.ts, das waagrechte Scrollen am Handy handy-felder.spec.ts
+test("Formular am schmalsten Handy und in allen Themes ohne axe-Verstöße", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
   await gehe(page, "/kontakte/neu");
-  await ohneAxeVerstoesse(page, ["/kontakte/neu"]);
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await kontrasteInThemes(page, ["/kontakte/neu"]);
 });

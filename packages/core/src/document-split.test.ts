@@ -207,7 +207,9 @@ describe("documentSplitPosting", () => {
     expect(documentSplitPosting(totals, aufgeteilt, "SKR03", "einzelunternehmen", "bank")).toEqual([
       { account: "4530", debit: 6_000, credit: 0, taxCode: "VSt19", kost1: "KFZ_A", kost2: "WERK", euerGruppierung: 0 },
       { account: "4530", debit: 4_000, credit: 0, taxCode: "VSt19", kost1: "KFZ_B", kost2: "WERK", euerGruppierung: 0 },
-      { account: "1576", debit: 1_900, credit: 0, taxCode: "VSt19" },
+      // Die Vorsteuer trägt die KOST1 ihrer Zeile, KOST2 nicht (#484)
+      { account: "1576", debit: 1_140, credit: 0, taxCode: "VSt19", kost1: "KFZ_A", euerGruppierung: 0 },
+      { account: "1576", debit: 760, credit: 0, taxCode: "VSt19", kost1: "KFZ_B", euerGruppierung: 0 },
       { account: "1600", debit: 0, credit: 11_900, taxCode: null },
     ]);
   });

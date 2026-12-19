@@ -1,5 +1,6 @@
 import {
   bareinnahmeAnteil,
+  istDirekteinnahmeMitSteuersatz,
   istNichtSteuerbareDirekteinnahme,
   kategorieAnteil,
   NICHT_STEUERBARE_DIREKTEINNAHMEN,
@@ -145,10 +146,10 @@ function allocationItem(row: Allocation, date: string, data: PaymentData, cancel
       uncertainty: undefined,
     };
   }
-  if (row.kind === "kategorie" && row.category === "erloese" && row.taxRate !== null) {
+  if (row.kind === "kategorie" && istDirekteinnahmeMitSteuersatz(row.category) && row.taxRate !== null) {
     return {
       ...item,
-      net: kategorieAnteil({ kategorie: "erloese", steuersatz: row.taxRate }, row.amount).base,
+      net: kategorieAnteil({ kategorie: row.category, steuersatz: row.taxRate }, row.amount).base,
       basisSource: "derived",
       classification: outgoingTaxClassification(row.taxRate === 0 ? "kleinunternehmer" : "regulaer", null),
       label: "Direkte Einnahme",

@@ -131,7 +131,7 @@ Den Rundgang in Bildern gibt die [Startseite](index.md). Hier der Einstieg je Be
 
     ---
 
-    REST-API, KI-Assistenten über MCP, Dokumentenarchiv und eigene Seiten im Menü.
+    REST-API, Webhooks, KI-Assistenten über MCP, Dokumentenarchiv und eigene Seiten im Menü.
 
     [KI-Assistenten](ki-assistenten.md) · [Dokumentenarchiv](dokumentenarchiv.md) · [Eigene Seiten](eigene-seiten.md)
 

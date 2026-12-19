@@ -13,6 +13,7 @@ import {
   type Steuerart,
   type SteuerPosten,
   type DarlehenTeil,
+  type Kontenrahmen,
   type TaxShare,
 } from "@haben/core";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
@@ -20,10 +21,19 @@ import { alias } from "drizzle-orm/pg-core";
 import type { openBooks } from "../buchhaltung/index.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { bankOpenAmountSql as openAmountSql } from "../../db/bank-open.ts";
-import { invoicePaymentPostingMode, invoiceTotalsById, lockInvoice, lockInvoices, paperCancellationIds, paymentProcedure } from "../rechnungen/index.ts";
+import {
+  invoicePaymentPostingMode,
+  invoiceTotalsById,
+  lockInvoice,
+  lockInvoices,
+  paperCancellationIds,
+  paymentProcedure,
+  zeilenZurRechnung,
+} from "../rechnungen/index.ts";
+import { setContactIbanIfEmpty } from "../stammdaten/index.ts";
 import { belegTotals } from "../umsatzsteuer/index.ts";
 import { vorsteuerAusgleich } from "./vorsteuer-ausgleich.ts";
-import { invoiceTaxShares, settledOn } from "./settled-amounts.ts";
+import { invoiceTaxSharesWithKost1, settledOn } from "./settled-amounts.ts";
 
 /** Ein stornierter Beleg (#237) ist erledigt: keine Zahlung, kein Skonto, keine Kursdifferenz mehr */
 export async function assertNotCancelled(tx: Tx, documentId: string): Promise<void> {
@@ -122,6 +132,19 @@ export async function lockTransaction(tx: Tx, id: string) {
 
 export type LockedTransaction = Awaited<ReturnType<typeof lockTransaction>>;
 
+type GesperrteRechnung = NonNullable<Awaited<ReturnType<typeof lockInvoice>>>;
+
+/** Zeilen und Steueranteile einer Zahlung auf eine Rechnung (bei Rücklastschrift negativ), wie Bank und Lastschrift sie buchen */
+async function zahlungAufRechnung(tx: Tx, invoice: GesperrteRechnung, kontenrahmen: Kontenrahmen, amount: number) {
+  const totals = (await invoiceTotalsById([invoice.id], tx)).get(invoice.id)!;
+  const { shares: taxShares, kost1 } = await invoiceTaxSharesWithKost1(tx, invoice.id, totals, amount);
+  const mode = await invoicePaymentPostingMode(invoice, tx);
+  return {
+    lines: await zeilenZurRechnung(tx, invoice, invoicePaymentPosting(totals, amount, kontenrahmen, mode, taxShares, invoice.taxTreatment, kost1)),
+    taxShares,
+  };
+}
+
 /**
  * Rücklastschrift (#445): Die Bank holt den eingezogenen Betrag zurück. Gebucht wie eine negative Zahlung auf die
  * Rechnung (Forderung wieder offen, bei Ist-Versteuerung die Umsatzsteuer zurück auf noch nicht fällig), höchstens bis
@@ -138,10 +161,9 @@ export async function returnBooking(
 
   const paid = await settledOn(tx, "invoice_id", invoice.id);
   if (part.amount >= 0 || -part.amount > paid) throw new BankError(`Rechnung ${invoice.number} ist nur über ${formatEuro(paid)} bezahlt.`);
-  const totals = (await invoiceTotalsById([invoice.id], tx)).get(invoice.id)!;
-  const taxShares = await invoiceTaxShares(tx, invoice.id, totals, part.amount);
+  const { lines, taxShares } = await zahlungAufRechnung(tx, invoice, company.kontenrahmen, part.amount);
   return {
-    lines: invoicePaymentPosting(totals, part.amount, company.kontenrahmen, await invoicePaymentPostingMode(invoice, tx), taxShares, invoice.taxTreatment),
+    lines,
     description: `Rücklastschrift ${invoice.number} · ${bank.counterpartyName}`,
     target: { invoiceId: invoice.id, taxShares, taxSharesInvoiceId: invoice.id, directDebitItemId: part.directDebitItemId },
   };
@@ -199,16 +221,9 @@ export async function invoiceBooking(
   if (Math.sign(open) !== Math.sign(part.amount) || Math.abs(part.amount) > Math.abs(open)) {
     throw new BankError(`Rechnung ${invoice.number} ist nur noch über ${formatEuro(open)} offen.`);
   }
-  const totals = (await invoiceTotalsById([invoice.id], tx)).get(invoice.id)!;
-  const taxShares = await invoiceTaxShares(tx, invoice.id, totals, part.amount);
-  const lines = invoicePaymentPosting(totals, part.amount, company.kontenrahmen, await invoicePaymentPostingMode(invoice, tx), taxShares, invoice.taxTreatment);
+  const { lines, taxShares } = await zahlungAufRechnung(tx, invoice, company.kontenrahmen, part.amount);
   // IBAN des Kunden für künftige Vorschläge merken
-  if (invoice.contactId && bank.counterpartyIban) {
-    await tx
-      .update(schema.contacts)
-      .set({ iban: bank.counterpartyIban })
-      .where(and(eq(schema.contacts.id, invoice.contactId), eq(schema.contacts.iban, "")));
-  }
+  if (invoice.contactId && bank.counterpartyIban) await setContactIbanIfEmpty(tx, invoice.contactId, bank.counterpartyIban);
   return {
     lines,
     description: `Zahlung ${invoice.number} · ${bank.counterpartyName}`,

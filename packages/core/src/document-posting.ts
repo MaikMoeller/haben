@@ -3,6 +3,7 @@ import { belegAnteile } from "./beleg-anteile.ts";
 import type { BasisPoints, Cents, Prozent } from "./money.ts";
 import type { TaxShare } from "./steueranteile.ts";
 import { privatZulaessig, type Rechtsform } from "./rechtsform.ts";
+import { istSteuerkonto } from "./steuerkonten.ts";
 import { abziehbareSteuer, buchungsAnteil } from "./vorsteuerabzug.ts";
 import {
   ACCOUNTS,
@@ -119,7 +120,13 @@ export function documentPosting(
     );
   const expense = account ?? EXPENSE_CATEGORIES[category][kontenrahmen];
   const rates = totals.taxes.map((row) => documentRatePosting(row, { expense, kontenrahmen, vorsteuerAbzug, privateShare, reverseCharge, parken }));
-  const lines: PostingLine[] = rates.flatMap((result) => result.lines.map((line) => (line.account === expense ? { ...line, ...kostenstellen } : line)));
+  // Aufwandszeile: KOST1 und KOST2. Steuerzeilen tragen die KOST1 des Belegs, KOST2 bleibt dort leer (#484).
+  const steuerKost1 = kostenstellen.kost1 ? { kost1: kostenstellen.kost1 } : {};
+  const lines: PostingLine[] = rates.flatMap((result) =>
+    result.lines.map((line) =>
+      line.account === expense ? { ...line, ...kostenstellen } : istSteuerkonto(kontenrahmen, line.account) ? { ...line, ...steuerKost1 } : line,
+    ),
+  );
   const privatePart = rates.reduce((sum, result) => sum + result.privatePart, 0);
   // Der private Teil ist eine Entnahme; privat bezahlt heben sich Einlage und Entnahme insoweit auf
   if (privatePart !== 0) lines.push(side(accounts.privatentnahmen, privatePart, true, null));

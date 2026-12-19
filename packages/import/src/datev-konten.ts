@@ -23,6 +23,7 @@ export const AUTOMATIC: Record<Kontenrahmen, Record<string, number>> = {
 /** BU-Schlüssel mit Steuersatz in Prozent (2/3 Umsatzsteuer, 8/9 Vorsteuer) */
 export const BU_RATES: Record<string, number> = { "2": 7, "3": 19, "8": 7, "9": 19 };
 
+// Kein Buchungsjahr: die ersten vier Ziffern der Kontonummer
 /** Sachkonten mit mehr als vier Stellen (z. B. 84000) auf die Kontonummer gekürzt */
 export const shortAccount = (account: string) => (account.length > 4 ? account.slice(0, 4) : account);
 

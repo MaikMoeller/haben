@@ -27,11 +27,13 @@ describe.each(["SKR03", "SKR04"] as const)("Anleitung zur UStVA 2026: Sachverhal
     belegt(kennzahlenAusJournal(kr, "soll", [invoicePosting(netto(rate, 1_000_00), kr, "soll", treatment)]));
 
   // Ausgangsrechnungen, Soll: die Kennzahl der Umsätze mit Rechnungsdatum
-  const umsaetze: { fall: string; anker: string; treatment: TaxTreatment; rate?: 1900 | 700; erwartet: Partial<Record<JournalKennzahl, number>> }[] = [
+  const umsaetze: { fall: string; anker: string; treatment: TaxTreatment; rate?: 1900 | 700 | 0; erwartet: Partial<Record<JournalKennzahl, number>> }[] = [
     // #kz81: „die Bemessungsgrundlagen Ihrer Umsätze … zum allgemeinen Steuersatz von 19 %“
     { fall: "Lieferung im Inland zu 19 %", anker: "kz81", treatment: "regulaer", rate: 1900, erwartet: { kz81: 1_000_00, tax81: 190_00 } },
     // #kz86: zum ermäßigten Steuersatz von 7 %
     { fall: "Lieferung im Inland zu 7 %", anker: "kz86", treatment: "regulaer", rate: 700, erwartet: { kz86: 1_000_00, tax86: 70_00 } },
+    // #kz87 (Zeile 15): „die Umsätze und erhaltenen Anzahlungen zum ermäßigten Steuersatz von 0 % (§ 12 Absatz 3 UStG)“ (#3407)
+    { fall: "Lieferung einer Photovoltaikanlage zu 0 %", anker: "kz87", treatment: "regulaer", rate: 0, erwartet: { kz87: 1_000_00 } },
     // #kz21: „die von Ihnen nach § 3a Absatz 2 UStG im übrigen Gemeinschaftsgebiet ausgeführten sonstigen Leistungen …, für
     // die die Steuer in einem anderen Mitgliedstaat von einem dort ansässigen Leistungsempfänger geschuldet wird“
     { fall: "sonstige Leistung an einen Unternehmer im EU-Ausland (Reverse Charge)", anker: "kz21", treatment: "reverse_charge", erwartet: { kz21: 1_000_00 } },

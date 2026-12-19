@@ -62,11 +62,11 @@ Hier steht, wofür jedes Paket und jedes Modul zuständig ist und wo seine Grenz
 | `packages/dokumente` | Daten von Haben → druckfertige Dokumente: Rechnung, Angebot, Mahnung, Lohnabrechnung und weitere PDFs mit Typst (Vorlagen in `templates/`), die Abbildung auf das Modell der E-Rechnung nach EN 16931 und der Feldvertrag der eigenen Layouts (`layout-schema.ts`) |
 | `packages/import` | Daten von außen → Haben: Parser für Kontoauszüge und Exporte der Zahlungsdienstleister, DATEV-Buchungsstapel lesen und schreiben, CSV-Import, Leser und Clients für die Umzüge (Lexware Office, sevDesk, BuchhaltungsButler, Accountable, WISO) und für den Abruf von Banken (Enable Banking, FinTS), Zahlungsdienstleistern und App-Stores; dazu der Importvertrag, den jede Lieferung erfüllen muss (`importvertrag/`) |
 | `packages/elster` | Alles, was an ELSTER geht: `ElsterClient` mit echtem ERiC-Client (Kindprozess, siehe [ERiC-Worker](#eric-worker)) und simuliertem Client, das XML der Anmeldungen und Erklärungen, Abruf von Postfach und Belegen, Feldkennungen für Mein ELSTER (`felder.ts`) |
-| `@speicherstadt/gobd-kern` (aus [bausteine](entwicklung.md#pakete-aus-bausteine)) | Bausteine der Unveränderbarkeit ohne Bezug auf Haben: Dateispeicher unter SHA-256, Dateityp am Inhalt, Prüfwert der Hash-Kette, `index.xml` nach dem Beschreibungsstandard ([#935](https://github.com/Speicherstadt/haben/issues/935)) |
+| `@speicherstadt/gobd-kern` (aus [bausteine](entwicklung.md#pakete-aus-bausteine)) | Bausteine der Unveränderbarkeit ohne Bezug auf Haben: Dateispeicher unter SHA-256, auf Wunsch verschlüsselt, Dateityp am Inhalt, Prüfwert der Hash-Kette, `index.xml` nach dem Beschreibungsstandard ([#935](https://github.com/Speicherstadt/haben/issues/935)) |
 | `@speicherstadt/einvoice` (aus bausteine) | Nur das Format der E-Rechnung nach EN 16931: CII, UBL, ZUGFeRD im PDF/A-3, eingehende E-Rechnungen lesen |
 | `@speicherstadt/pdf` (aus bausteine) | Fremde PDFs lesen (Seiten, Seitenbild, Wörter mit Lage) mit MuPDF in einem eigenen Prozess mit Zeit- und Speichergrenze ([#2155](https://github.com/Speicherstadt/haben/issues/2155)) |
 
-Dazu aus [bausteine](entwicklung.md#pakete-aus-bausteine): `@speicherstadt/auth-security`, `@speicherstadt/auth-baseline` (Mindestwerte der Anmeldung), `@speicherstadt/mail` (TLS-Pflicht für SMTP und IMAP) und `@speicherstadt/mcp` (MCP-Endpunkt mit `Origin`-Prüfung).
+Dazu aus [bausteine](entwicklung.md#pakete-aus-bausteine): `@speicherstadt/auth-security`, `@speicherstadt/auth-baseline` (Mindestwerte der Anmeldung), `@speicherstadt/mail` (TLS-Pflicht für SMTP und IMAP), `@speicherstadt/mcp` (MCP-Endpunkt mit `Origin`-Prüfung) und `@speicherstadt/secrets` (Verschlüsselung der [Belegdateien](installation-konfiguration.md#belegdateien-verschlüsseln)).
 
 **Länderpaket:** Ein Fork für ein anderes Land (wie [Haben AT](https://github.com/Speicherstadt/haben-at)) ersetzt deutsche Vorgaben an genau einer Stelle: `apps/web/src/lib/land.ts` exportiert `land: Land` (Typ `Land` und Standard `LAND_DE` in `packages/core/src/laenderpaket.ts`). In Haben ist das `LAND_DE`; der Fork überschreibt dort Felder über `{ ...LAND_DE, ... }`. Österreichische Werte und Regeln liegen nur in Haben AT.
 
@@ -78,7 +78,7 @@ Die Regeln zur USt-IdNr. des Kunden, zu § 19 und § 13b UStG gehören nicht zu 
 
 ### apps/elster-helfer
 
-Die Browser-Erweiterung „Haben für Mein ELSTER“ (Manifest V3): Sie trägt Werte aus Haben über die amtliche Feldkennung in die Formulare von Mein ELSTER ein. Das Format der Werte ist der Typ `MeinElsterWerte` aus `packages/elster/src/felder.ts`. Sie läuft nur auf den Formularseiten von Mein ELSTER und verbindet sich nicht mit Haben; jedes Release packt sie als ZIP für den Chrome Web Store ([Mein ELSTER mit Erweiterung](elster-mit-erweiterung.md)).
+Die Browser-Erweiterung „Haben für Mein ELSTER“ (Manifest V3): Sie trägt Werte aus Haben über die amtliche Feldkennung in die Formulare von Mein ELSTER ein. Das Format der Werte ist der Typ `MeinElsterWerte` aus `packages/elster/src/felder.ts`. Sie läuft nur auf den Formularseiten von Mein ELSTER und verbindet sich nicht mit Haben; jedes Release packt sie als ZIP für Chrome und Edge und als ZIP für Firefox ([Mein ELSTER mit Erweiterung](elster-mit-erweiterung.md), [Erweiterung in den Stores](entwicklung.md#erweiterung-in-den-stores)).
 
 ### apps/firmenportal
 
@@ -93,7 +93,7 @@ Das Firmenportal über den Instanzen der eigenen Firmen (#504), ein eigener Cont
 | `src/components/` | React-Komponenten, die mehrere Seiten nutzen |
 | `src/server/functions/` | Server Functions je Bereich: `authMiddleware`, Eingaben mit Zod prüfen, Modul aufrufen. Keine Fachlogik |
 | `src/server/modules/<name>/` | Dienste je Fachbereich, jeweils mit öffentlicher `index.ts` (siehe [Module im Server](#module-im-server)) |
-| `src/server/*.ts` | Gemeinsame Infrastruktur ohne Fachlogik (Anmeldung, Rollen, Middleware, Verschlüsselung, Dateiablage, Umgebung, Fehler, Log); dazu `scheduler.ts`, der die Hintergrundarbeit der Module zusammensetzt |
+| `src/server/*.ts` | Gemeinsame Infrastruktur ohne Fachlogik (Anmeldung, Rollen, Middleware, Verschlüsselung, Dateiablage, PDF-Leser, Umgebung, Fehler, Log); dazu `scheduler.ts`, der die Hintergrundarbeit der Module zusammensetzt |
 | `src/server/db/` | Drizzle-Schema (`schema.ts`, `auth-schema.ts`), Verbindung, `withActor` für das Audit-Log, Migrationsskript |
 | `apps/web/drizzle/` | SQL-Migrationen; Trigger und Funktionen stehen in eigenen Dateien (`0001_festschreibung.sql`, `*_trigger.sql`) |
 | `src/styles/`, `styles.css` | Globales und seitenbezogenes Stylesheet; Farben als CSS-Variablen, Themes per `[data-theme]` und `[data-mode]`. Klassen, die mehr als eine Seite nutzt, gehören ins globale |
@@ -112,9 +112,10 @@ Die Dienste liegen in `apps/web/src/server/modules/`, ein Ordner je Fachbereich.
 | `eigene-konten` | Eigene Sachkonten, die wie ihre Elternkategorie zählen (#270) |
 | `kostenstellen` | Eigene Kostenstellen für KOST1 und KOST2 (#313) |
 | `elster` | Zugang, Zertifikat und PIN, Sendesperre und Protokoll jeder Übermittlung (ELSTER-Gateway, siehe [unten](#elster-gateway)) |
-| `betrieb` | Stand für Betreiber: Version, ERiC, Backup, Speicherplatz, Verlauf der Versionen und die Befehle `haben status` und `haben eric pruefen` im Image; schreibt keine Tabellen |
+| `betrieb` | Stand für Betreiber: Version, ERiC, Backup, Speicherplatz, Verlauf der Versionen, die Prüfung des Dateispeichers vor dem Start und die Befehle `haben status`, `haben eric pruefen`, `haben dateien-aufraeumen` und `haben dateien-umstellen` im Image; schreibt keine Tabellen |
 | `mail` | Versand über SMTP oder Microsoft Graph mit Protokoll und Vorlagen |
 | `buchhaltung` | Hauptbuch (`ledger`, einziger Schreiber des Journals), Gegenbuchungen, Anlagenverzeichnis und AfA, Pauschalen, manuelle Buchungen und Eröffnungen |
+| `textebene` | PDF-Text für die Suche in Belegen, Fremdrechnungen und dem Umzugsarchiv auslesen und nachtragen |
 | `rechnungen` | Rechnungen, Angebote, Auftragsbestätigungen, Lieferscheine, Mahnungen, Anhänge, Nummernkreise, E-Rechnung und Versand; dazu lesend der Zahlungsstand einer Rechnung |
 | `ablage` | Festgeschriebene Rechnungen an ein Dokumentenarchiv übertragen |
 | `leistungen` | Abrechenbare Zeiteinträge je Kunde und ihre Abrechnung als Rechnung |
@@ -140,6 +141,7 @@ Die Dienste liegen in `apps/web/src/server/modules/`, ein Ordner je Fachbereich.
 | `zahlungsdienstleister` | Abruf der übrigen Zahlungsdienstleister über ihre API, gemeinsam für alle Anbieter (#1729) |
 | `mcp` | Endpunkt für KI-Assistenten und API-Tokens mit Rechten |
 | `api` | REST-API unter `/api/v1` |
+| `webhooks` | Ausgehende Webhooks: Outbox in der Transaktion der Aktion (`melden`), signierte Zustellung mit Wiederholungen, Protokoll; unterste Schicht, jedes Fachmodul darf melden |
 
 <a id="prüfung-der-modulgrenzen"></a>Die Prüfung der Modulgrenzen (`scripts/modulgrenzen/`) läuft mit `bun run lint` und löst jeden relativen Import auf, auch `export … from`, `import()` und Typimporte:
 
@@ -206,6 +208,7 @@ Die Reihenfolge der Sperren steht unter [Hauptbuch und Transaktionen](#hauptbuch
     - Kann eine spätere Rechnungszahlung die IBAN eines Kunden ergänzen, sperrt Haben nach den Rechnungen auch die betroffenen Kontakte nach ID (`FOR NO KEY UPDATE`).
     - Bei Aufteilungen und ihrer Aufhebung folgen die Umsatzsteuer-Voranmeldungen, die Darlehen und die ursprünglichen Überzahlungen, jeweils nach ID. Beim Buchen sperrt Haben danach bei Bedarf die Lohnzahlungen (`haben.lohnzahlung`) und zuletzt die Steuerrückstellung (`haben.steuerrueckstellung`), noch vor dem ersten Teil. Haben bucht die Teile in Eingabereihenfolge und ermittelt offene Beträge erst beim jeweiligen Teil.
     - Storno und Privatkennzeichnung prüfen erst in einer zweiten Abfrage, ob der Umsatz noch offen ist. Das Storno prüft dabei auch die Privatkennzeichnung. So sehen sie auch Änderungen, die während des Wartens auf die Umsatzsperre abgeschlossen wurden.
+- **Webhooks.** `melden` nimmt die Hash-Kette, bevor es die Webhooks sperrt, auch wenn die Aktion noch nichts Protokolliertes geschrieben hat. Deshalb nimmt auch das Löschen eines Webhooks die Kette vor seiner Zeile.
 
 ### Bankumsatz zuordnen
 
@@ -224,15 +227,20 @@ Belegdateien, Verträge der Dauerbelege, Lexoffice-Dateien, Archivexporte, Besch
 - Beim Löschen eines Belegs oder Anhangs entfernt `removeFiles` (`server/datei-entfernen.ts`) die Datei erst nach dem Commit, wenn sie weiterhin ungenutzt ist.
 - Vor jeder Löschung wartet `lockFileRemoval` auf beide Arten von Schreibern. Erzeugte PDFs und Anhänge sperren ihren Hash. Uploads und Importe halten mit `storeFile(bytes, tx)` bis zum Commit eine gemeinsame Sperre für beliebig viele Dateien.
 - Geschrieben wird atomar über eine temporäre Datei und `rename`, mit Dateirechten 0640.
+- Mit `STORAGE_ENCRYPTION_KEY` (#3434) verschlüsselt der Dateispeicher des GoBD-Kerns jede Datei im Format von `@speicherstadt/secrets` (`server/storage-verschluesselung.ts`) und legt sie unter `enc/<Schlüssel-ID>/` mit einem HMAC des Hashes als Namen ab; Teile unfertiger Uploads verschlüsselt `server/teil-upload-ablage.ts` mit ihrem Pfad als Zweck. Passt der Bestand nicht zum Schlüssel, endet `belegspeicher-start-cli.ts` vor dem Server mit 1; `haben dateien-umstellen` stellt ihn bei angehaltener App um. Der Test-Restore im Backup-Image bildet Namen, Klartext und GCM-Tag mit demselben Schlüssel über `openssl` nach (`deploy/backup/belegschluessel`); beim Einspielen bricht es ab, wenn keine Datei unter diesem Schlüssel liegt.
 - Beim Lesen prüft Haben den Hash. Eine veränderte Datei fällt sofort auf („beschädigt“).
 - Einmal am Tag prüft der Scheduler jede Datei, auf die ein Datensatz verweist, gestreamt und nacheinander (`modules/auswertungen/file-integrity.ts` über `pruefenAlle` des GoBD-Kerns); das Ergebnis steht in `file_checks`. Welche Spalten auf Dateien verweisen, steht einmal in `FILE_REFERENCES` (`server/db/file-in-use.ts`); `fileInUse` und die Vollprüfung lesen von dort, `deploy/backup/pruefen` hat eine Kopie, die `pruefen.test.ts` vergleicht.
 - Mit `auflisten` aus dem GoBD-Kern zählt die Vollprüfung nach der Schonfrist verwaiste Dateien und temporäre Reste außerhalb von `DOCUMENTS_DIR/vorlagen`. Anzahl und Größe stehen getrennt von Integritätsbefunden in `file_checks`.
 - [`haben dateien-aufraeumen --loeschen`](installation-backup.md#dokumentenspeicher-prüfen-und-aufräumen) gleicht vor jeder Löschung die Dateispalten mit dem installierten Schema ab. Bei regulären Dateien prüft der Befehl unter beiden Sperren erneut die Verweise.
 - Den Dateityp erkennt Haben am Inhalt (PDF, JPEG, PNG, WebP, HEIC, XML), nicht an Endung oder Browserangabe.
 
-Mehrere Dateien lädt der Browser einzeln hoch, Dateien über 32 MiB in Teilen (`lib/teil-upload-transfer.ts`, #1301). Die Middleware an jeder Server Function schickt sie vorab an `/api/hochladen`; im Formular stehen nur Verweise. Beim Teilen-Menü übernimmt der Service Worker denselben Weg (`share-worker.ts`, gebaut als `/sw.js`), bevor die Anfrage das Gerät verlässt. Geweckt wird er nur für dieses Teilen, über statische Routen (`addRoutes`, Chromium); ohne sie hat er keinen `fetch`-Handler, und das Teilen geht in einer Anfrage. Der Server prüft die Teile und vor der Verarbeitung Größe und SHA-256 der vollständigen Datei. Die Funktion bekommt weiterhin dieselbe FormData, damit zusammengehörige Importdateien gemeinsam verarbeitet werden. Unfertige Uploads liegen unter `<DOCUMENTS_DIR>/teil-uploads/<id>`; der stündliche Scheduler entfernt sie nach 24 Stunden ohne neuen Teil (`upload_cleanup`).
+Mehrere Dateien lädt der Browser einzeln hoch, Dateien über 32 MiB in Teilen (`lib/teil-upload-transfer.ts`, #1301). Die Middleware an jeder Server Function schickt sie vorab an `/api/hochladen`; im Formular stehen nur Verweise. Beim Teilen-Menü übernimmt der Service Worker denselben Weg (`share-worker.ts`, gebaut als `/sw.js`), bevor die Anfrage das Gerät verlässt. Geweckt wird er nur für dieses Teilen, über statische Routen (`addRoutes`, Chromium); ohne sie hat er keinen `fetch`-Handler, und das Teilen geht in einer Anfrage.
 
-Die Gesamtprüfung liest die Dateien gestreamt; im Formular bleiben dateibasierte `File`-Objekte. „Ins Archiv legen“ liest einzeln hochgeladene Originale nacheinander und behält für die gemeinsame Prüfung deren Buchungsdaten statt sämtlicher Originalbytes im Arbeitsspeicher. Aus DATEV-ZIPs entpackte Einträge bleiben dagegen bis zur Übernahme im Speicher. Vor der Übernahme ins Archiv wird der Hash erneut verglichen; die gemeinsame Transaktion und das Entpack-Budget bleiben erhalten.
+Der Server prüft die Teile und vor der Verarbeitung Größe und SHA-256 der vollständigen Datei. Ohne Schlüssel liest er sie dafür gestreamt von der Platte, mit `STORAGE_ENCRYPTION_KEY` liegt sie dabei ganz entschlüsselt im Speicher (`server/teil-upload-ablage.ts`). Die Funktion bekommt alle Dateien eines Formulars in einem Aufruf, damit zusammengehörige Importdateien gemeinsam verarbeitet werden. Unfertige Uploads liegen unter `<DOCUMENTS_DIR>/teil-uploads/<id>`; der stündliche Scheduler entfernt sie nach 24 Stunden ohne neuen Teil (`upload_cleanup`).
+
+Verweise löst die Middleware nur für Konten mit Inhaberrecht auf, die allein Uploads anlegen. Kommt nur eine Datei als Verweis, setzt sie sie als `File` ein. Bei mehreren, auch in verschiedenen Feldern, nimmt die Funktion jede über `formDateien` (`server/teil-upload.ts`), nicht über `get` oder `getAll`. Mit `STORAGE_ENCRYPTION_KEY` entschlüsselt die Middleware jede nur zur Prüfung und verwirft sie; die Funktion entschlüsselt sie beim Lesen erneut. Liest sie eine nach der anderen und behält sie nicht, liegt höchstens eine zugleich entschlüsselt im Speicher (#3452).
+
+„Ins Archiv legen“ liest einzeln hochgeladene Originale nacheinander und behält für die gemeinsame Prüfung deren Buchungsdaten statt sämtlicher Originalbytes im Arbeitsspeicher; beim Ablegen liest es jedes Original erneut. Aus DATEV-ZIPs entpackte Einträge bleiben dagegen bis zur Übernahme im Speicher. Vor der Übernahme ins Archiv wird der Hash erneut verglichen; die gemeinsame Transaktion und das Entpack-Budget bleiben erhalten.
 
 Erzeugte Dokumente:
 
@@ -319,6 +327,7 @@ Haben hat keine Job-Queue. Ein Nitro-Plugin (`server/plugins/scheduler.ts`) star
 | ELSTER-Postfach (nur mit ERiC), Belege per E-Mail (IMAP oder Microsoft Graph), Erinnerungen an Fristen, Finanzberichte der App-Stores | stündlich | je Lauf |
 | Textebene der PDFs für die Suche (`runDueTextebene`), als letzter Job | stündlich, höchstens 500 Dateien oder zehn Minuten | `system:textebene` |
 | Prüfung aller Dateien (`runDueFileCheck`), danach die Mail mit dem Prüfwert | täglich ab [`FILE_CHECK_TIME`](installation-konfiguration.md#umgebungsvariablen) oder alle 24 Stunden, Mail wöchentlich, mit eigener Sperre neben den übrigen Läufen | – |
+| Webhooks (`webhooks/zustellen.ts`): fällige Zustellungen und Abgleich für `rechnung.bezahlt`, im eigenen Timer; Zustellungen zusätzlich 300 ms nach jeder Meldung. Das Löschen der Zustellungen nach 30 Tagen läuft stündlich mit | alle 15 Sekunden | `system:webhooks` |
 
 Außerhalb des Timers laufen als Promise im Serverprozess:
 
@@ -405,7 +414,7 @@ Entscheidungen mit längerer Begründung stehen unter der Tabelle.
 | Bun als Laufzeit und Paketmanager | Ein Programm statt Node, npm, pnpm und tsx; TypeScript läuft ohne Build (ERiC-Worker, Migrationen, Skripte). Ausgeliefert wird ohnehin als Container. Die Prüfung aller Nachrichten mit dem echten ERiC (`eric-echt.test.ts`) läuft unter Bun wie zuvor unter Node |
 | Jahresexport als Stream | Ein Jahr mit vielen Belegen braucht kaum Arbeitsspeicher; die Prüfsummen entstehen beim Packen |
 | Keine Job-Queue | Ein Prozess, eine Datenbank, einfacher Betrieb. Die einzigen langen Aufgaben sind wiederholbar bzw. fortsetzbar |
-| PDF-Seiten für KI-Auslesung und Briefpapier mit `pdftoppm` | Ein kleines Systempaket statt einer Rendering-Bibliothek im Serverprozess; läuft als Kindprozess mit Zeitlimit, ein kaputtes PDF trifft die App nicht. Typst kann PDFs nur als Vektor-SVG ausgeben, nicht als Bild |
+| PDF-Briefpapier mit MuPDF | Typst kann ein PDF in PDF/A-3b nicht direkt einbetten. Der isolierte Leser der Belegvorschau wandelt die erste Seite in ein PNG mit 200 dpi um. Die gedrehte Seitengröße bestimmt die Pixelmaße. Die [Größenlimits für Briefpapier](beleggestaltung.md#briefpapier) gelten auch für das erzeugte PNG. |
 
 ### Voranmeldung und EÜR aus dem Journal, Abgleich gespeicherter Daten gegen das Journal
 
@@ -468,6 +477,10 @@ Der Render-Prozess bleibt warm, bekommt nichts aus der Umgebung der App, kein Ne
 - Die geöffnete Belegvorschau schickt je angemeldetem Nutzer höchstens 16 Aufträge gleichzeitig an den Leser, über alle Belege hinweg. Seitenangaben, Bilder, Texte und Suchen teilen sich diese Grenze. Treffer im Cache und Anfragen nach derselben laufenden Arbeit belegen keinen weiteren Platz; Suchen merkt sich der Server nicht. Bei Auslastung fragt die offene Vorschau Text, Suche und Fundstellen mit wachsender Pause erneut an.
 - Ein PDF-Leser im Browser (pdf.js) bräuchte in jeder App ein eigenes Bundle mit Worker und läse die fremde Datei im Browser der angemeldeten Person.
 - Beleg- und Rechnungsliste nutzen denselben MuPDF-Prozess für die erste Seite (160 Pixel an der längeren Kante). Für beide Listen zusammen laufen höchstens zwei Umwandlungen gleichzeitig. Anfragen für dieselbe Datei teilen sich ein Vorschaubild. Bei Lesefehlern bleibt das Belegsymbol sichtbar.
+- Bei WISO-Kontaktlisten richtet Haben die Zeilen aller Textblöcke einer Seite mit `alignTableRows` (`matchByOverlap`) am gemeinsamen Tabellenkopf aus. Bei einer gekürzten Textebene bricht der Import jeder WISO-Liste ab.
+- Bei eigenen Layouts prüft Haben die Beispiele in PDF-Reihenfolge und spaltenweise je Textblock. Bei mehr als 20° Abstand zur nächsten waagerechten oder senkrechten Achse liefert der Leser die Zeile separat. Beide Ausgaben bewahren die Groß- und Kleinschreibung des PDFs. Bei unvollständiger Auslesung bricht die Prüfung ab.
+- Beim Belegupload prüft Haben die ersten fünf PDF-Seiten auf Hinweise zu eigenen Ausgangsrechnungen. Haben liest jede Spalte von oben nach unten: Anschrift und Infoblock bleiben auch auf gleicher Höhe getrennt, und eine Beschriftung gehört zum Wert darunter. Bei einem Lesefehler oder einer abgeschnittenen Seite entfällt die Auswertung der Textebene, der Upload läuft weiter.
+- Für die Bildeingabe bei OpenAI-kompatiblen Diensten rendert derselbe Leser die Seiten nacheinander als PNG mit 1600 Pixeln an der längeren Kante. An der Seitenzahl erkennt Haben, ob weitere Seiten über dem eingestellten Limit liegen. Für die Texteingabe ordnet der PDF-Baustein die Tabellenzellen auch bei gedrehten Seiten zeilenweise an. Seiten ohne Text behalten ihre Nummer, damit die Hinweise zu den Seitenbildern passen.
 
 ### Altbestand aus Umzügen getrennt
 
@@ -478,6 +491,10 @@ Für Originaljournale und Zahlungsbezüge siehe [Belegimport](belegimport.md#zah
 ## Schnellsuche
 
 Die Schnellsuche (`server/functions/search-query.ts`) fragt die Module über ihre `index.ts` ab und prüft die Rolle bei jeder Anfrage: Die Steuerberatung findet nur festgeschriebene Rechnungen sowie alle Belege, Buchungen und Konten. Die zuletzt geöffneten Einträge speichert der Browser nur als Typ und ID; der Server löst sie mit den aktuellen Berechtigungen auf.
+
+Für die Suche liest der lokale MuPDF-Prozess der Belegvorschau beim Upload und im Job `document_texts` höchstens 50 Seiten und 1.000.000 Bytes Text je PDF. Der Suchtext enthält auch schräg gesetzte Zeilen. Entfällt Text wegen dieser Grenzen oder der Wortgrenze einer Seite, markiert Haben den Suchtext als gekürzt. Das gilt auch, wenn die Frist von 60 Sekunden je Datei abläuft, nachdem der Leser schon Seiten gelesen hat: Haben speichert diese Seiten. Scans ohne brauchbaren Text, dauerhaft unlesbare Dateien und PDFs, deren Seite die Speicher- oder Zeitgrenze des Lesers reißt, erhalten einen Eintrag ohne Text.
+
+Bei vorübergehenden Lesefehlern bleibt die Datei für den nächsten Lauf offen. Läuft die Frist samt Warten auf den Leser vor der ersten Seite ab, zählt die Datei zum Stapel und der Job liest die nächste. Ist der Leser ausgelastet oder geschlossen, endet der Lauf.
 
 Gesucht wird in PostgreSQL mit GIN-Indizes über `pg_trgm` und `haben_unaccent` („Muller“ findet „Müller“), die Textebene der PDFs über einen `tsvector`-Index ([Entscheidung](adr/suche-pdf-text.md)). Je Eingabe fragt die Suche nur die Gruppen, die Rolle und Eingabe zulassen (`search-plan.ts`), je Modul in einer Abfrage, deren Teile ihren Index behalten (`server/db/search-parts.ts`). Warum es keinen eigenen Suchdienst gibt und wie gemessen wird: [Entscheidung](adr/suche-postgres.md); wie eine neue Gruppe dazukommt: Skill [`schnellsuche-erweitern`](https://github.com/Speicherstadt/haben/blob/main/.agents/skills/schnellsuche-erweitern/SKILL.md).
 

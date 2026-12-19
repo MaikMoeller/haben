@@ -10,6 +10,8 @@ import {
   type Millis,
   type TaxTreatment,
   type UnitLabel,
+  kalenderjahr,
+  datumDeutsch,
 } from "@haben/core";
 import type { InvoiceKind, InvoiceVariant } from "./types.ts";
 
@@ -150,15 +152,15 @@ export const TEXTS = {
       supervisoryBoardChair: "Vorsitz des Aufsichtsrats",
     },
     page: (n: string, total: string) => `Seite ${n} von ${total}`,
-    date: (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`,
+    date: datumDeutsch,
     /** Zeitraum kurz, damit er im Infoblock in eine Zeile passt: 01.–30.09.2026, 15.09.–14.10.2026, sonst beide Daten voll */
     period: (from: string, to: string) => {
       const tag = (iso: string) => `${iso.slice(8, 10)}.`;
       const monat = (iso: string) => `${iso.slice(5, 7)}.`;
-      const ende = `${tag(to)}${monat(to)}${to.slice(0, 4)}`;
+      const ende = `${tag(to)}${monat(to)}${kalenderjahr(to)}`;
       if (from.slice(0, 7) === to.slice(0, 7)) return `${tag(from)}–${ende}`;
-      if (from.slice(0, 4) === to.slice(0, 4)) return `${tag(from)}${monat(from)}–${ende}`;
-      return `${tag(from)}${monat(from)}${from.slice(0, 4)} – ${ende}`;
+      if (kalenderjahr(from) === kalenderjahr(to)) return `${tag(from)}${monat(from)}–${ende}`;
+      return `${tag(from)}${monat(from)}${kalenderjahr(from)} – ${ende}`;
     },
     money: (cents: Cents) => formatEuro(cents),
     rate: (rate: number) => formatRate(rate),

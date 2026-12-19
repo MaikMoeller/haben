@@ -6,7 +6,9 @@ export function erloesZiele(a: (typeof ACCOUNTS)[Kontenrahmen], gs: string): [st
   return [
     [a.erloese[1900], [`${gs}.generalRateVAT`]],
     [a.erloese[700], [`${gs}.reducedRateVAT`]],
+    // 0 % ohne Kennzahl (freie Buchung, ältere Rechnungen): Satz unbekannt; 0 % nach § 12 Abs. 3 UStG hat eine eigene Position
     [a.erloese[0], [`${gs}.unknownVAT`]],
+    [a.erloeseNullsatz, [`${gs}.0VATrateUStG12_3`]],
     // Leistungsort im Ausland: in Deutschland nicht steuerbar; Bauleistung im Inland, der Kunde schuldet die Steuer (§ 13b UStG)
     ...(["reverse_charge", "drittland", "eu_sonstige"] as const).map((k): [string, EbilanzZiel] => [a.erloeseSonder[k], [`${gs}.untaxable`]]),
     [a.erloeseSonder.bauleistung_13b, [`${gs}.UStG13b`]],

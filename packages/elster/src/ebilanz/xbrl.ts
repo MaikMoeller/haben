@@ -3,7 +3,15 @@ import type { AnlagenspiegelZeile, Cents, EbilanzZuordnung } from "@haben/core";
 import { splitStrasse } from "../nachricht.ts";
 import { elsterXml } from "../xml.ts";
 import { type EbilanzKontensaldo, kontennachweis, kontennachweisXml } from "./kontennachweis.ts";
-import { EbilanzError, type EbilanzTaxonomie, ebilanzPositionen, ebilanzSaldoSeite, ebilanzSummen, ebilanzTaxonomieDatum } from "./taxonomie.ts";
+import {
+  EbilanzError,
+  type EbilanzTaxonomie,
+  ebilanzPositionen,
+  ebilanzSaldoSeite,
+  ebilanzSummen,
+  ebilanzTaxonomieDatum,
+  ebilanzZeitraum,
+} from "./taxonomie.ts";
 
 /*
  * E-Bilanz (§ 5b EStG) einer Kapitalgesellschaft als XBRL-Instanz in der HGB-Taxonomie 6.9 oder 6.10 (taxonomie.ts), im
@@ -19,8 +27,10 @@ import { EbilanzError, type EbilanzTaxonomie, ebilanzPositionen, ebilanzSaldoSei
 export interface EbilanzInput {
   rechtsform?: "gmbh" | "ug" | "einzelunternehmen" | "ek";
   einkunftsart?: "gewerbe" | "selbstaendig";
-  /** Wirtschaftsjahr = Kalenderjahr */
+  /** Wirtschaftsjahr, benannt nach dem Kalenderjahr seines Endes */
   year: number;
+  /** Monat, in dem das Wirtschaftsjahr beginnt; ohne Angabe das Kalenderjahr (#2880) */
+  beginnMonat?: number;
   /** Taxonomie nach dem Wirtschaftsjahr, ebilanzTaxonomie() */
   taxonomie: EbilanzTaxonomie;
   berichtigt?: boolean;
@@ -100,7 +110,7 @@ function gaapFacts(summen: Map<string, Cents>, version: EbilanzTaxonomie, einzel
  * übergeordneten Positionen bis bs.ass.fixAss summiert; der Buchwert je Position muss dem Bilanzwert gleichen.
  */
 function anlagenspiegel(
-  input: Pick<EbilanzInput, "year" | "anlagen" | "taxonomie"> & Partial<Pick<EbilanzInput, "rechtsform">>,
+  input: Pick<EbilanzInput, "year" | "anlagen" | "taxonomie"> & Partial<Pick<EbilanzInput, "rechtsform" | "beginnMonat">>,
   summen: Map<string, Cents>,
   entity: string,
 ): string[] {
@@ -118,7 +128,7 @@ function anlagenspiegel(
       throw new EbilanzError(`${zeile.position} ist keine Position des Anlagevermögens`);
     for (let p: string | null = zeile.position; p?.startsWith("bs.ass.fixAss"); p = positionen[p]![1]) add(p, zeile);
   }
-  const y = input.year;
+  const wj = ebilanzZeitraum(input);
   const lines: string[] = [];
   for (const g of [...groups.values()].sort((a, b) => a.position.localeCompare(b.position))) {
     const id = `D-AS-${g.position}`;
@@ -130,7 +140,7 @@ function anlagenspiegel(
       throw new EbilanzError(`Anlagenspiegel ${g.position}: Buchwert ${decimal(buchwert)}, in der Bilanz ${decimal(bilanzwert)}`);
     }
     lines.push(
-      `<xbrli:context id="${id}">${entity}<xbrli:period><xbrli:startDate>${y}-01-01</xbrli:startDate><xbrli:endDate>${y}-12-31</xbrli:endDate></xbrli:period><xbrli:scenario><xbrldi:explicitMember dimension="de-gaap-ci:dim_changes.nt.ass.gross">de-gaap-ci:${g.position}</xbrldi:explicitMember><xbrldi:explicitMember dimension="de-gaap-ci:dim_taxTrans">de-gaap-ci:dim_taxBal</xbrldi:explicitMember></xbrli:scenario></xbrli:context>`,
+      `<xbrli:context id="${id}">${entity}<xbrli:period><xbrli:startDate>${wj.von}</xbrli:startDate><xbrli:endDate>${wj.bis}</xbrli:endDate></xbrli:period><xbrli:scenario><xbrldi:explicitMember dimension="de-gaap-ci:dim_changes.nt.ass.gross">de-gaap-ci:${g.position}</xbrldi:explicitMember><xbrldi:explicitMember dimension="de-gaap-ci:dim_taxTrans">de-gaap-ci:dim_taxBal</xbrldi:explicitMember></xbrli:scenario></xbrli:context>`,
     );
     const facts: [string, Cents][] = [
       ["grossCost.beginning", g.akAnfang],
@@ -192,7 +202,7 @@ export function datenlieferant(firma: EbilanzInput["firma"]): string {
  * Passiva, Anlagenspiegel gegen Bilanz. Gibt die Summen samt Betriebsvermögensvergleich zurück.
  */
 export function ebilanzPruefen(
-  input: Pick<EbilanzInput, "year" | "taxonomie" | "werte" | "bvv" | "anlagen"> & Partial<Pick<EbilanzInput, "rechtsform">>,
+  input: Pick<EbilanzInput, "year" | "taxonomie" | "werte" | "bvv" | "anlagen"> & Partial<Pick<EbilanzInput, "rechtsform" | "beginnMonat">>,
 ): Map<string, Cents> {
   const bilanz = ebilanzSummen(input.werte, input.taxonomie);
   const positionen = ebilanzPositionen(input.taxonomie, input.rechtsform === "einzelunternehmen" || input.rechtsform === "ek");
@@ -286,15 +296,15 @@ export function buildEbilanzXml(input: EbilanzInput): string {
   const gcd = `http://www.xbrl.de/taxonomies/de-gcd-${datum}`;
   const gaap = `http://www.xbrl.de/taxonomies/de-gaap-ci-${datum}`;
   const entity = `<xbrli:entity><xbrli:identifier scheme="http://www.rzf-nrw.de/Steuernummer">${input.steuernummer13}</xbrli:identifier></xbrli:entity>`;
-  const y = input.year;
+  const wj = ebilanzZeitraum(input);
   const instanz = [
     `<ebilanz:EBilanz version="000002" xmlns:ebilanz="http://rzf.fin-nrw.de/RMS/EBilanz/2016/XMLSchema">`,
-    `<ebilanz:stichtag>${y}1231</ebilanz:stichtag>`,
+    `<ebilanz:stichtag>${wj.bis.replaceAll("-", "")}</ebilanz:stichtag>`,
     `<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:xbrldi="http://xbrl.org/2006/xbrldi" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:de-gcd="${gcd}" xmlns:de-gaap-ci="${gaap}">`,
     `<link:schemaRef xlink:type="simple" xlink:href="${gcd}/de-gcd-${datum}-shell.xsd"/>`,
     `<link:schemaRef xlink:type="simple" xlink:href="${gaap}/de-gaap-ci-${datum}-shell-fiscal.xsd"/>`,
-    `<xbrli:context id="I-AKTJAHR">${entity}<xbrli:period><xbrli:instant>${y}-12-31</xbrli:instant></xbrli:period></xbrli:context>`,
-    `<xbrli:context id="D-AKTJAHR">${entity}<xbrli:period><xbrli:startDate>${y}-01-01</xbrli:startDate><xbrli:endDate>${y}-12-31</xbrli:endDate></xbrli:period></xbrli:context>`,
+    `<xbrli:context id="I-AKTJAHR">${entity}<xbrli:period><xbrli:instant>${wj.bis}</xbrli:instant></xbrli:period></xbrli:context>`,
+    `<xbrli:context id="D-AKTJAHR">${entity}<xbrli:period><xbrli:startDate>${wj.von}</xbrli:startDate><xbrli:endDate>${wj.bis}</xbrli:endDate></xbrli:period></xbrli:context>`,
     `<xbrli:unit id="EUR"><xbrli:measure>iso4217:EUR</xbrli:measure></xbrli:unit>`,
     `<xbrli:unit id="PURE"><xbrli:measure>xbrli:pure</xbrli:measure></xbrli:unit>`,
     ...(mitAnlagenspiegel ? anlagenspiegel(input, summen, entity) : []),
@@ -312,6 +322,7 @@ export function buildEbilanzXml(input: EbilanzInput): string {
       herstellerId: input.herstellerId,
       datenlieferant: datenlieferant(input.firma),
     },
+    // Kein Buchungsjahr: die ersten vier Ziffern der Steuernummer (Finanzamtsnummer)
     [{ ticket: "1", empfaenger: { id: "F", wert: input.steuernummer13.slice(0, 4) }, produktVersion: input.produktVersion, nutzdaten: instanz }],
   );
 }

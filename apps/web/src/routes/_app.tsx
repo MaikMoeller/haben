@@ -34,6 +34,7 @@ function appKontext(state: AuthState, user: NonNullable<AuthState["user"]>) {
     rechtsform: state.rechtsform ?? "einzelunternehmen",
     bilanzAbJahr: state.bilanzAbJahr,
     bilanzEinstieg: state.bilanzEinstieg,
+    wirtschaftsjahrBeginn: state.wirtschaftsjahrBeginn,
     kontenrahmen: state.kontenrahmen ?? "SKR03",
     eigeneSeiten: state.eigeneSeiten,
     hatMitarbeiter: state.hatMitarbeiter,

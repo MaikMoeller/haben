@@ -95,4 +95,9 @@ describe("Prüfung der Angaben zu den Erklärungen der GmbH", () => {
     expect(fehler({ gruendung: "2024-12-31" })).toEqual({ gruendung: "Wähle einen Tag vom 01.01.2025 bis 31.12.2025." });
     expect(fehler({ gruendung: "2025-12-31" })).toEqual({});
   });
+
+  it("Gründung im Wirtschaftsjahr ab Oktober: 2025 läuft vom 01.10.2024 bis 30.09.2025 (#2880)", () => {
+    expect(fehler({ beginnMonat: 10, gruendung: "2024-10-01" })).toEqual({});
+    expect(fehler({ beginnMonat: 10, gruendung: "2025-10-01" })).toEqual({ gruendung: "Wähle einen Tag vom 01.10.2024 bis 30.09.2025." });
+  });
 });

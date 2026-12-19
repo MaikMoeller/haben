@@ -2,20 +2,19 @@ import { readEInvoice, type IncomingInvoice } from "@haben/dokumente";
 import { cancellationMismatch, hebtGanzAuf } from "./fremdstorno-pruefung.ts";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
 import { openBooks } from "../buchhaltung/index.ts";
 import { lockInvoice } from "./advance-vat.ts";
 import { originalProblem } from "./correction-checks.ts";
-import { FREMDSYSTEM, fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsystem.ts";
+import { fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsystem.ts";
 import { assertNichtAusgebucht } from "./invoice-cancellation.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { postInvoice } from "./invoice-replacement-posting.ts";
 import { getInvoice, type Invoice } from "./invoices.ts";
 import type { RebuiltInvoice } from "./positionen-nachbilden.ts";
 import { assertForeignNumberingCurrent, raiseCounterForForeignNumber } from "./fremdnummer-kreis.ts";
-import { createTakenOverInvoice } from "./rechnung-uebernehmen.ts";
+import { postForeignInvoice, createTakenOverInvoice } from "./rechnung-uebernehmen.ts";
 import { versteuerungIssues } from "./versteuerung-pruefung.ts";
 
 /*
@@ -52,7 +51,7 @@ export async function cancelledForeignInvoice(preceding: IncomingInvoice["preced
     .from(schema.invoices)
     .where(
       and(
-        eq(schema.invoices.externalSource, FREMDSYSTEM),
+        eq(schema.invoices.externalSource, schema.FREMDSYSTEM),
         inArray(schema.invoices.externalId, numbers),
         eq(schema.invoices.kind, "rechnung"),
         eq(schema.invoices.status, "final"),
@@ -95,7 +94,7 @@ async function cancellableOriginal(tx: Tx, id: string, issueDate: string) {
   await lockInvoice(tx, id);
   const data = await getInvoice(id, tx);
   const original = data?.invoice;
-  if (!data || !original || original.externalSource !== FREMDSYSTEM || original.kind !== "rechnung" || original.status !== "final")
+  if (!data || !original || original.externalSource !== schema.FREMDSYSTEM || original.kind !== "rechnung" || original.status !== "final")
     throw new InvoiceError("Das Storno bezieht sich auf keine aus dem Fremdsystem übernommene Rechnung.");
   const problem = await originalProblem(original, tx);
   if (problem) throw new InvoiceError(`${problem}.`);
@@ -128,7 +127,7 @@ export async function adoptForeignCancellationFile(
   const read = await readEInvoice(file).catch(() => null);
   if (!read) throw new InvoiceError("Ein Storno aus dem Fremdsystem übernimmt Haben nur aus einer E-Rechnung (ZUGFeRD) im PDF.");
   try {
-    return await withActor(actor, async (tx) => {
+    return await postForeignInvoice(actor, file.bytes, async (tx) => {
       const company = await openBooks(tx);
       const { original, lines, taxes } = await cancellableOriginal(tx, input.invoiceId, input.issueDate);
       const problem = cancellationMismatch(read.invoice, { number: original.number!, issueDate: original.issueDate, taxes }, input);
@@ -181,7 +180,7 @@ export async function adoptForeignCancellationFile(
         })) as RebuiltInvoice["lines"],
         pdf: file.bytes,
         xml: read.xml,
-        origin: { externalSource: FREMDSYSTEM, externalId: input.number },
+        origin: { externalSource: schema.FREMDSYSTEM, externalId: input.number },
         storno: original,
       });
       await assertForeignNumberingCurrent(tx, numbering);

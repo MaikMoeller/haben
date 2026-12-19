@@ -29,6 +29,7 @@ type Store = Connection["store"];
 /** Größer ist weder eine Servicekonto-JSON noch eine .p8 */
 const MAX_KEY_SIZE = 16 * 1024;
 
+// Kein Buchungsjahr: Monatsberichte des Marktplatzes ab Januar
 /** Vorgabe für den ersten Berichtsmonat: Januar des laufenden Jahres */
 const defaultFrom = () => `${new Date().getFullYear()}-01`;
 

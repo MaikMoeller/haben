@@ -1,4 +1,4 @@
-import { ASSET_KIND_KEYS, ASSET_KINDS, type AssetKind, formatEuro } from "@haben/core";
+import { ASSET_KIND_KEYS, ASSET_KINDS, type AssetKind, formatEuro, kalenderjahr, kalenderjahrZeitraum } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useState } from "react";
@@ -29,7 +29,8 @@ export function SevdeskAssets({ cutoff }: { cutoff: { date: string; bookingDate:
   const { bookingDate } = cutoff;
   const load = useServerFn(getSevdeskAssets);
   const takeOver = useServerFn(takeOverSevdeskAssetList);
-  const [stichtag, setStichtag] = useState(`${bookingDate.slice(0, 4)}-01-01`);
+  // Kalenderjahr: sevDesk liefert Restbuchwerte zum 31.12., übernommen wird zum 01.01. (mapSevAsset)
+  const [stichtag, setStichtag] = useState(kalenderjahrZeitraum(kalenderjahr(bookingDate)).von);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [picked, setPicked] = useState<Map<string, AssetKind | null>>(new Map());
   const [busy, setBusy] = useState<"abrufen" | "uebernehmen" | null>(null);

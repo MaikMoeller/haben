@@ -28,12 +28,15 @@ check_health() {
 "${compose[@]}" up -d --wait db
 # createuser fragt zweimal nach dem neuen Passwort. Im Betrieb interaktiv, hier ausschließlich erfundene Werte.
 printf 'rollentest_app\nrollentest_app\n' | "${compose[@]}" exec -T db createuser -U haben --login --no-superuser --no-createdb --no-createrole --pwprompt haben_app
-"${compose[@]}" up -d --wait --wait-timeout 180 app
+HABEN_SETUP_CODE=rollentest_pdf "${compose[@]}" up -d --wait --wait-timeout 180 app
 app=$("${compose[@]}" ps -q app)
 check_health
 sh deploy/tests/rollen-pruefen.sh "$app"
 docker exec -i "$app" sh -c 'cat > /tmp/externe-module.ts && bun /tmp/externe-module.ts' < scripts/container/externe-module.ts
 docker exec -i "$app" sh < scripts/container/pdf-werkzeuge.sh
+tar -cf - scripts/container/pdf-upload.ts apps/web/src/server/modules/belege/test-text-pdf.ts \
+  | docker exec -i "$app" sh -c 'cd /tmp && tar -xf - && bun scripts/container/pdf-upload.ts'
+check_health
 # Angriff: Im laufenden Image legt Bun unter /tmp keinen übersetzten Code ab, den der Server beim nächsten Start lüde
 docker exec "$app" sh -c 'test ! -e /tmp/.cache/bun'
 # Bestehende .env ohne zweite Adresse: unveränderter Start über den bisherigen Eigentümerzugang.

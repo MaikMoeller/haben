@@ -35,6 +35,7 @@ function analysisOf(bytes: Uint8Array, filename: string, exp: AccountableExport,
   return {
     filename,
     size: bytes.byteLength,
+    // Kein Buchungsjahr: Jahr aus dem Kopf der importierten Datei
     year: exp.stack.header.dateFrom ? Number(exp.stack.header.dateFrom.slice(0, 4)) : null,
     bookings: exp.stack.bookings.length,
     vouchers: mapping.vouchers.length,

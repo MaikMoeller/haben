@@ -87,9 +87,13 @@ describe.each(KONTENRAHMEN)("Kennzahlen aus dem Journal (%s)", (kr) => {
     expect(kennzahlen(kr, invoiceCashPaymentPosting(t, t.gross, kr, "ist"), "ist")).toEqual({ kz86: 10_000, tax86: 700 });
   });
 
-  it("Ist: Zahlung auf eine Rechnung mit 19 % und 0 % meldet auch den Anteil zu 0 %", () => {
+  it("Ist: Zahlung auf eine Rechnung mit 19 % und 0 % meldet den Anteil zu 0 % in Kz 87 (#3407)", () => {
     const t = totals({ rate: 1900, base: 100_000 }, { rate: 0, base: 20_000 });
-    expect(kennzahlen(kr, invoicePaymentPosting(t, t.gross, kr, "ist"), "ist")).toEqual({ kz81: 100_000, tax81: 19_000, steuerfrei: 20_000 });
+    expect(kennzahlen(kr, invoicePaymentPosting(t, t.gross, kr, "ist"), "ist")).toEqual({ kz81: 100_000, tax81: 19_000, kz87: 20_000 });
+  });
+
+  it("Ist: Rechnung regulär zu 0 % zählt erst mit der Zahlung", () => {
+    expect(kennzahlen(kr, invoicePosting(totals({ rate: 0, base: 500_000 }), kr, "ist"), "ist")).toEqual({});
   });
 
   it.each([
@@ -135,6 +139,13 @@ describe.each(KONTENRAHMEN)("Kennzahlen aus dem Journal (%s)", (kr) => {
       tax86: -3_500,
       kz50: 150_000,
     });
+  });
+
+  // Vordruckmuster UStVA 2026, Zeile 51: Kz 50 „in den Zeilen 13 bis 18 enthalten“, also auch Zeile 15 (0 %, Kz 87)
+  it("Soll: Forderungsausfall zu 0 % mindert Kz 87 und meldet die Minderung zusätzlich in Kz 50", () => {
+    const t = totals({ rate: 0, base: 100_000 });
+    expect(kennzahlen(kr, invoiceWriteOffPosting("forderungsausfall", t, t.gross, kr, "soll"))).toEqual({ kz87: -100_000, kz50: 100_000 });
+    expect(kennzahlen(kr, invoiceWriteOffPosting("skonto", t, 2_000, kr, "soll"))).toEqual({ kz87: -2_000 });
   });
 
   it("Soll: aufgehobener Forderungsausfall (Gegenbuchung) nimmt Kz 50 wieder zurück", () => {
@@ -183,9 +194,15 @@ describe.each(KONTENRAHMEN)("Kennzahlen aus dem Journal (%s)", (kr) => {
     expect(kennzahlen(kr, lines)).toEqual({ [feld]: 500_000 });
   });
 
-  it("Kleinunternehmer-Rechnung erscheint in keiner Kennzahl, regulär zu 0 % nur unter „steuerfrei“", () => {
+  // § 12 Abs. 3 UStG, Vordruckmuster UStVA 2026 Zeile 15: „zum Steuersatz von 0 %“ (#3407)
+  it("Kleinunternehmer-Rechnung erscheint in keiner Kennzahl, regulär zu 0 % in Kz 87", () => {
     expect(kennzahlen(kr, invoicePosting(totals({ rate: 0, base: 500_000 }), kr, "soll", "kleinunternehmer"))).toEqual({});
-    expect(kennzahlen(kr, invoicePosting(totals({ rate: 0, base: 500_000 }), kr, "soll"))).toEqual({ steuerfrei: 500_000 });
+    expect(kennzahlen(kr, invoicePosting(totals({ rate: 0, base: 500_000 }), kr, "soll"))).toEqual({ kz87: 500_000 });
+  });
+
+  it("Schlüssel „frei“ (freie Buchung, ältere und übernommene Rechnungen) bleibt ohne Kennzahl", () => {
+    const zeile = { account: ACCOUNTS[kr].erloese[0], debit: 0, credit: 5_000, taxCode: "frei" };
+    expect(kennzahlenDerZeile(kr, zeile)).toEqual([{ feld: "steuerfrei", betrag: 5_000 }]);
   });
 
   it("Beleg mit Vorsteuer ergibt Kz 66, ohne Vorsteuerabzug nichts", () => {

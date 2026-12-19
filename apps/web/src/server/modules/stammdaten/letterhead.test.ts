@@ -1,19 +1,20 @@
 import { LAYOUT_DOCUMENT_TYPES } from "@haben/core";
 import { renderInvoicePdf } from "@haben/dokumente";
-import { execFileSync } from "node:child_process";
 import type postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sampleDocument } from "../../../../../../packages/dokumente/src/samples.ts";
+import { pdfLeser, schliessePdfLeser } from "../../pdf-leser.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { textPdf } from "../belege/test-text-pdf.ts";
 
-const hasPdftoppm = (() => {
-  try {
-    execFileSync("pdftoppm", ["-v"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-})();
+declare const Bun: {
+  Image: new (
+    bytes: Uint8Array,
+  ) => {
+    jpeg(): { bytes(): Promise<Uint8Array> };
+    resize(width: number, height: number): { png(): { bytes(): Promise<Uint8Array> } };
+  };
+};
 
 describe.skipIf(!testDatabaseUrl)("Briefkopf und Standardprofil (Postgres)", () => {
   let letterhead: typeof import("./letterhead.ts");
@@ -29,6 +30,7 @@ describe.skipIf(!testDatabaseUrl)("Briefkopf und Standardprofil (Postgres)", () 
   }, 30_000);
 
   afterAll(async () => {
+    schliessePdfLeser();
     await sql?.end();
   });
 
@@ -205,6 +207,10 @@ describe.skipIf(!testDatabaseUrl)("Briefkopf und Standardprofil (Postgres)", () 
   });
 
   describe("Briefpapier", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
     const png = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64"));
 
     it("gehört nach dem Speichern zum Briefkopf und nennt Format und Prüfsumme", async () => {
@@ -221,15 +227,55 @@ describe.skipIf(!testDatabaseUrl)("Briefkopf und Standardprofil (Postgres)", () 
       expect((await sql`select count(*)::int as n from letterhead_background`)[0]!.n).toBe(1);
     });
 
-    it.skipIf(!hasPdftoppm)("wandelt die erste Seite eines PDF in ein Bild um", async () => {
-      await background.saveBackground(actor, renderInvoicePdf(sampleDocument()));
+    it("speichert ein geeignetes PDF unverändert und gibt es als PDF-Briefpapier zurück", async () => {
+      const pdf = renderInvoicePdf(sampleDocument());
+      await background.saveBackground(actor, pdf);
       const head = await letterhead.loadLetterhead();
-      expect(head.background?.format).toBe("png");
-      expect([...head.background!.data.slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+      expect([...head.backgroundPdf!]).toEqual([...pdf]);
+      expect(head).not.toHaveProperty("background");
+      expect((await background.backgroundInfo())?.format).toBe("pdf");
+    });
+
+    it("übernimmt ein JPEG unverändert", async () => {
+      const jpg = await new Bun.Image(png).jpeg().bytes();
+      await background.saveBackground(actor, jpg);
+      expect(await background.loadBackground()).toEqual({ format: "jpg", data: new Uint8Array(jpg) });
+    });
+
+    it("speichert nur die gedrehte erste Seite mit 200 dpi und sichtbarer Helvetica ohne eingebettete Schrift", async () => {
+      const bild = async (seiten: string[]) => {
+        await background.saveBackground(actor, textPdf(seiten, 360, 90), true);
+        const daten = Buffer.from((await background.loadBackground())!.data);
+        expect([daten.readUInt32BE(16), daten.readUInt32BE(20)]).toEqual([2339, 1000]);
+        // Dekodieren und neu kodieren, damit nur Bildinhalt und keine PDF- oder PNG-Metadaten zählen.
+        return Buffer.from(await new Bun.Image(daten).resize(1170, 500).png().bytes());
+      };
+      const erste = "Briefkopf in Helvetica";
+      const rendern = vi.spyOn(pdfLeser().leser, "pageImage");
+      const mehrseitig = await bild([erste, "Zweite Seite"]);
+      expect(rendern.mock.calls.map(([, nr]) => nr)).toEqual([1]);
+      expect(mehrseitig.equals(await bild([erste]))).toBe(true);
+      expect(mehrseitig.equals(await bild([""]))).toBe(false);
+    });
+
+    it("lehnt zu große Seiten ab, statt die Auflösung zu verringern", async () => {
+      await expect(background.saveBackground(actor, textPdf(["Test"], 4000), true)).rejects.toThrow(/200 dpi/);
+    });
+
+    it("bittet bei voller Warteschlange um einen neuen Versuch und behält das bisherige Briefpapier", async () => {
+      await background.saveBackground(actor, png);
+      // Der geteilte Leser kann aus einem anderen Server-Bundle stammen.
+      vi.resetModules();
+      const { PdfError } = await import("@speicherstadt/pdf");
+      vi.spyOn(pdfLeser().leser, "pageImage").mockRejectedValueOnce(new PdfError("busy"));
+      await expect(background.saveBackground(actor, textPdf(["Test"]), true)).rejects.toThrow(/später erneut/);
+      expect(await background.loadBackground()).toEqual({ format: "png", data: png });
     });
 
     it("lehnt ein beschädigtes PDF ab", async () => {
-      await expect(background.saveBackground(actor, new TextEncoder().encode("%PDF-1.7 kaputt"))).rejects.toThrow(/PDF/);
+      await expect(background.saveBackground(actor, new TextEncoder().encode("%PDF-1.7 kaputt"), true)).rejects.toThrow(
+        /PDF lässt sich nicht lesen.*PNG oder JPEG/,
+      );
     });
 
     it("lässt sich entfernen", async () => {

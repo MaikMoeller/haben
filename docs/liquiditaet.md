@@ -24,11 +24,11 @@ Ein Klick auf einen Zeitraum zeigt seine Posten mit Sicherheit und Link zur Quel
 
 | Posten | Termin | Sicherheit |
 | --- | --- | --- |
-| Offene Rechnungen, bei GmbH und UG auch [Anforderungen vor der Leistung](buchhaltung.md#anzahlungen-vor-leistung) und zu erstattende Anzahlungen | Fälligkeit; überfällige am nächsten Werktag, überfällige Eingänge per Schalter ausblendbar | erwartet, überfällige geschätzt |
+| Offene Rechnungen, bei GmbH und UG auch [Anforderungen vor der Leistung](buchhaltung.md#anzahlungen-vor-leistung) und zu erstattende Anzahlungen | Fälligkeit, mit [Zahlungsverhalten](#zahlungsverhalten) der Tag, an dem der Kunde erfahrungsgemäß zahlt; überfällige frühestens am nächsten Werktag, überfällige Eingänge per Schalter ausblendbar | erwartet, überfällige geschätzt |
 | Offene Belege mit Zahlung „Bank“ | Fälligkeit, ohne sie das Belegdatum | fest |
 | Abgegebene Voranmeldungen | Fälligkeit wie unter [Offene Posten](auswertungen.md#offene-posten) | Zahllast fest, Erstattung erwartet |
 | Aktive [Dauerbelege](belege.md#dauerbelege) mit Zahlung „Bank“ | jeder Termin ab dem nächsten, plus Zahlungsziel | erwartet |
-| Aktive [wiederkehrende Rechnungen](rechnungen.md#wiederkehrende-rechnungen) | jeder Termin ab dem nächsten, plus Zahlungsziel | erwartet |
+| Aktive [wiederkehrende Rechnungen](rechnungen.md#wiederkehrende-rechnungen) | jeder Termin ab dem nächsten, plus Zahlungsziel, mit [Zahlungsverhalten](#zahlungsverhalten) der erwartete Zahltag | erwartet |
 | Umsatzsteuer der noch nicht abgegebenen Zeiträume | [Fälligkeit](umsatzsteuer.md#fälligkeit) des Zeitraums | geschätzt |
 | Sondervorauszahlung bei Dauerfrist und monatlicher Abgabe | wie unter [Fristen](fristen.md#welche-fristen) | angemeldet fest, sonst geschätzt wie im Vorjahr |
 | Vorauszahlungen zu Einkommensteuer, Soli und Kirchensteuer | wie unter [Fristen](fristen.md#welche-fristen) | wie zuletzt gezahlt erwartet |
@@ -44,6 +44,12 @@ Ein Klick auf einen Zeitraum zeigt seine Posten mit Sicherheit und Link zur Quel
 **Fest** heißt, Betrag und Termin stehen; **erwartet**, der Betrag steht, aber ob und wann er fließt, ist offen; **geschätzt**, Haben hat den Betrag gerechnet. Steuertermine verschieben sich wie unter [Fristen](fristen.md#welche-fristen) auf den nächsten Werktag.
 
 Was überfällig ist, steht heute, Forderungen am nächsten Werktag, mit dem Status „Überfällig“ und dem eigentlichen Termin.
+
+## Zahlungsverhalten
+
+Der Schalter „Zahlungsverhalten einrechnen“ unten auf der Seite ist ab Werk an; ändern darf ihn die Inhaberin oder der Inhaber. Haben nimmt je Kunde den Median der Tage über Fälligkeit aus den Rechnungen, die er in den letzten 12 Monaten ganz bezahlt hat (Rechnung wie unter [Auswertungen › Kunden](auswertungen.md#kunden)), ab drei Rechnungen. Offene Rechnungen und kommende Termine wiederkehrender Rechnungen stehen dann an Fälligkeit plus Median. Ein negativer Median (Skonto) rückt den Termin nach vorn, aber nicht vor heute; überfällige stehen frühestens am nächsten Werktag. Die Liste nennt beide Termine: „fällig 27.02.2026, Kunde zahlt im Schnitt 12 Tage später“.
+
+Lastschriften, Erstattungen und Kunden mit weniger als drei bezahlten Rechnungen bleiben bei der Fälligkeit. Bei Istversteuerung wandert die Umsatzsteuer einer Forderung mit dem Termin; bei Sollversteuerung bleibt sie. Ist der Schalter aus, rechnet die Vorschau wie zuvor mit der Fälligkeit.
 
 ## Umsatzsteuer
 
@@ -107,7 +113,7 @@ Ein KI-Assistent liest dieselbe Vorschau samt Warnung über das Werkzeug `liquid
 
 ## Grenzen
 
-- Beiträge zur Berufsgenossenschaft, Erstattungen aus U1 und U2, Privatentnahmen, Zahlungspläne aus Angeboten und das Zahlungsverhalten je Kunde fehlen.
+- Beiträge zur Berufsgenossenschaft, Erstattungen aus U1 und U2, Privatentnahmen, Zahlungspläne aus Angeboten fehlen.
 - Vorauszahlungen zu Einkommen-, Gewerbe- und Körperschaftsteuer ohne frühere Zahlung fehlen; Haben schätzt keine Steuer.
 - Eine Steuerzahlung, die noch nicht im Bankabgleich zugeordnet ist, lässt ihren Termin überfällig erscheinen, ebenso Löhne, Lohnsteuer und Beiträge, solange ihre Zahlung nicht im Saldo des Kontos steht.
 - Bei Sollversteuerung steht die Steuer einer Anforderung im Zeitraum der Leistung, nicht im Monat des Zahlungseingangs, in dem sie schon entsteht (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); die Summe stimmt, nur der Monat kann abweichen.

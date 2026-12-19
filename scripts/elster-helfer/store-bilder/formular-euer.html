@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Anlage EÜR 2025, Seite Betriebseinnahmen: Feldnamen wie in Mein ELSTER (Stand November 2026, wie in
+     apps/web/e2e/elster-helfer.spec.ts). Für die Bilder der Store-Einträge, siehe store-bilder.ts -->
+<html lang="de"><head><meta charset="utf-8"><title>Anlage EÜR 2025</title><link rel="stylesheet" href="formular.css"></head>
+<body>
+<header><b>Anlage EÜR 2025</b><span>Startseite des Formulars</span><span>Allgemeine Angaben</span><b>Betriebseinnahmen</b><span>Betriebsausgaben</span><span>Ermittlung des Gewinns</span></header>
+<main>
+  <div class="pfad">Startseite des Formulars › Betriebseinnahmen</div>
+  <h1>Betriebseinnahmen</h1>
+  <div class="zeile">
+    <label for="a">Umsatzsteuerpflichtige Betriebseinnahmen</label>
+    <input id="a" class="zahl" name="fields[eruEUERBEinUSt_StPflichtSumE6000401]"><span class="einheit">Euro, Cent</span>
+  </div>
+  <div class="zeile">
+    <label for="b">Umsatzsteuerfreie, nicht umsatzsteuerbare Betriebseinnahmen</label>
+    <input id="b" class="zahl" name="fields[eruEUERBEinUSt_StFreiSumE6000501]"><span class="einheit">Euro, Cent</span>
+  </div>
+  <fieldset>
+    <legend>Vereinnahmte Umsatzsteuer sowie Umsatzsteuer auf unentgeltliche Wertabgaben</legend>
+    <div class="einzel">
+      <div><label for="g1">Bezeichnung</label><input id="g1" name="mzbs[GewinnBetriebUStVereinnahmt].newItem.fields[eruEUERBEinUSt_Vereinnahmt_UnentgeltlEinzE6000605]" data-eru-name="/EUER/BEin/USt_Vereinnahmt_Unentgeltl/Einz/E6000605"></div>
+      <div><label for="g2">Betrag (Euro, Cent)</label><input id="g2" name="mzbs[GewinnBetriebUStVereinnahmt].newItem.fields[eruEUERBEinUSt_Vereinnahmt_UnentgeltlEinzE6000606]" data-eru-name="/EUER/BEin/USt_Vereinnahmt_Unentgeltl/Einz/E6000606"></div>
+      <button type="button" aria-label="Eintrag übernehmen">Eintrag übernehmen</button>
+    </div>
+    <div class="zeile">
+      <label for="g3">Summe</label>
+      <input id="g3" class="zahl" name="fields[eruEUERBEinUSt_Vereinnahmt_UnentgeltlSumE6000601]" data-eru-name="/EUER/BEin/USt_Vereinnahmt_Unentgeltl/Sum/E6000601" disabled><span class="einheit">Euro, Cent</span>
+    </div>
+  </fieldset>
+</main>
+</body></html>

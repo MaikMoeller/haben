@@ -261,6 +261,48 @@ describe.skipIf(!testDatabaseUrl)("Wiederkehrende Rechnungen (Postgres)", () => 
     expect(after?.active).toBe(false);
   });
 
+  it("vergibt die Nummern fälliger Vorlagen nach Termin und Namen, nicht in der Reihenfolge der Tabelle (#3428)", async () => {
+    // Weder in der erwarteten Reihenfolge angelegt noch in deren Umkehrung; in Tabellenreihenfolge bekäme Hosting die erste Nummer
+    for (const [name, nextDate] of [
+      ["Hosting", "2026-10-01"],
+      ["Wartung", "2026-09-30"],
+      ["Abrechnung", "2026-10-01"],
+    ] as const) {
+      await recurring.createRecurring(actor, template({ name, nextDate, mode: "festschreiben" }));
+    }
+    expect(await recurring.runDueRecurring("2026-10-02", kleinunternehmerStand)).toMatchObject({ finalized: 3, errors: [] });
+    const rows = await sql`select r.name, i.number from invoices i join recurring_invoices r on r.id = i.recurring_id order by i.number`;
+    expect(rows.map((r) => [r.number, r.name])).toEqual([
+      ["2026-001", "Wartung"],
+      ["2026-002", "Abrechnung"],
+      ["2026-003", "Hosting"],
+    ]);
+  });
+
+  it("vergibt die Nummern bei gleichem Termin nach dem Namen, auch wenn die id umgekehrt sortiert (#3428)", async () => {
+    const vorlage = (name: string) => template({ name, nextDate: "2026-10-01", mode: "festschreiben" });
+    for (const _ of [1, 2]) await recurring.createRecurring(actor, vorlage("noch ohne Namen"));
+    // Die größere id bekommt den Namen, der vorne steht: Nach Termin und id allein bekäme Hosting die erste Nummer
+    const [kleinere, groessere] = await sql`select id from recurring_invoices order by id`;
+    await recurring.updateRecurring(actor, kleinere!.id, vorlage("Hosting"));
+    await recurring.updateRecurring(actor, groessere!.id, vorlage("Abrechnung"));
+    expect(await recurring.runDueRecurring("2026-10-02", kleinunternehmerStand)).toMatchObject({ finalized: 2, errors: [] });
+    const rows = await sql`select r.name, i.number from invoices i join recurring_invoices r on r.id = i.recurring_id order by i.number`;
+    expect(rows.map((r) => [r.number, r.name])).toEqual([
+      ["2026-001", "Abrechnung"],
+      ["2026-002", "Hosting"],
+    ]);
+  });
+
+  it("vergibt die Nummern bei gleichem Termin und Namen nach der id der Vorlage (#3428)", async () => {
+    // Angelegt in zufälliger Reihenfolge der ids; nur eine von 24 träfe die erwartete
+    for (const _ of [1, 2, 3, 4]) await recurring.createRecurring(actor, template({ nextDate: "2026-10-01", mode: "festschreiben" }));
+    expect(await recurring.runDueRecurring("2026-10-02", kleinunternehmerStand)).toMatchObject({ finalized: 4, errors: [] });
+    const nachNummer = await sql`select recurring_id from invoices order by number`;
+    const nachId = await sql`select id from recurring_invoices order by id`;
+    expect(nachNummer.map((r) => r.recurring_id)).toEqual(nachId.map((r) => r.id));
+  });
+
   it("schreibt die Rechnung aus einer Vorlage mit einer Position zu 0,00 € fest, die Position bleibt (#2430)", async () => {
     const lines = [...template().lines, { description: "Anfahrt", quantity: 1000, unit: "Psch." as const, unitPrice: 0, taxRate: 1900 as const }];
     await recurring.createRecurring(actor, template({ mode: "festschreiben", nextDate: "2026-10-01", lines }));
@@ -309,6 +351,14 @@ describe.skipIf(!testDatabaseUrl)("Wiederkehrende Rechnungen (Postgres)", () => 
     expect(a.errors.concat(b.errors)).toEqual([]);
     const [count] = await sql`select count(*)::int as n from invoices`;
     expect(count?.n).toBe(2);
+  });
+
+  it("listet Vorlagen mit demselben nächsten Termin nach Namen, nicht in der Reihenfolge der Tabelle", async () => {
+    // Ohne festgelegte Reihenfolge kämen sie, wie Postgres sie liest: Liste, Seiten der API und Posten der
+    // Liquiditätsvorschau wechselten von Lauf zu Lauf (liquiditaet/vorlagen.test.ts wackelte in der vollen Suite)
+    for (const name of ["Support", "Wartung", "Abrechnung"]) await recurring.createRecurring(actor, template({ name, nextDate: "2026-10-01" }));
+    await recurring.createRecurring(actor, template({ name: "Zuerst fällig", nextDate: "2026-09-30" }));
+    expect((await recurring.listRecurring()).map((r) => r.recurring.name)).toEqual(["Zuerst fällig", "Abrechnung", "Support", "Wartung"]);
   });
 
   it("Vorlage mit Rechnungen lässt sich nicht löschen", async () => {

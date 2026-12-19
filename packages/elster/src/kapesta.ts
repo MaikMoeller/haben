@@ -1,4 +1,4 @@
-import { finanzamtsnummer, type Cents } from "@haben/core";
+import { finanzamtsnummer, kalenderjahr, type Cents } from "@haben/core";
 import { splitStrasse } from "./nachricht.ts";
 import { render, type XmlNode } from "./erklaerung.ts";
 import { checkSteuernummer13, elsterDecimal, ElsterEingabeError, elsterXml, wholeEuros } from "./xml.ts";
@@ -124,7 +124,8 @@ function kapitalertraege(input: KapEStAInput, b: KapEStAInput["beschluss"]): Xml
 export function buildKapEStAXml(input: KapEStAInput): string {
   checkSteuernummer13(input.steuernummer13);
   const zufluss = zuflussTag(input.beschluss);
-  const year = Number(zufluss.slice(0, 4));
+  // Die Anmeldung gilt dem Kalenderjahr des Zuflusses (§ 44 Abs. 1 EStG), nicht dem Wirtschaftsjahr
+  const year = kalenderjahr(zufluss);
   if (!(KAPESTA_JAHRE as readonly number[]).includes(year)) {
     throw new ElsterEingabeError(`Die Kapitalertragsteuer-Anmeldung sendet Haben für ${KAPESTA_JAHRE_TEXT}, nicht für ${year}.`);
   }

@@ -1,4 +1,4 @@
-import { customerNumberProblem, DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT, formatDocumentNumber, usesCustomerNumber } from "@haben/core";
+import { customerNumberProblem, DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT, formatDocumentNumber, usesCustomerNumber, kalenderjahr } from "@haben/core";
 import { desc, eq } from "drizzle-orm";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
@@ -21,7 +21,7 @@ export async function deliveryNoteNumber(tx: Tx, issueDate: string, customerNumb
     const problem = customerNumberProblem(customerNumber);
     if (problem) throw new UserError(problem);
   }
-  const numberYear = Number(issueDate.slice(0, 4));
+  const numberYear = kalenderjahr(issueDate);
   const [last] = await tx
     .select({ counter: table.numberCounter })
     .from(table)

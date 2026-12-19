@@ -13,9 +13,10 @@ import { documentPosting, EXPENSE_CATEGORIES, type ExpenseCategory } from "./pos
  */
 
 const OC = "is.netIncome.regular.operatingTC.otherCost";
+const MAT = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices";
 const SOCIAL = "is.netIncome.regular.operatingTC.staff.social";
 
-const NEU: [ExpenseCategory, string, string, "sonstigeAufwendungen" | "personalaufwand", string][] = [
+const NEU: [ExpenseCategory, string, string, "sonstigeAufwendungen" | "personalaufwand" | "materialaufwand", string][] = [
   ["miete", "4210", "6310", "sonstigeAufwendungen", `${OC}.leaseFix.other`],
   // #2363: Mietleasing beweglicher Wirtschaftsgüter für Betriebs- und Geschäftsausstattung
   ["geraeteMiete", "4960", "6835", "sonstigeAufwendungen", `${OC}.leaseMoveable.other`],
@@ -26,6 +27,8 @@ const NEU: [ExpenseCategory, string, string, "sonstigeAufwendungen" | "personala
   // Kosten der Warenabgabe (#2918): E-Bilanz „Frachten / Verpackung“
   ["verpackung", "4710", "6710", "sonstigeAufwendungen", `${OC}.freight`],
   ["ausgangsfrachten", "4730", "6740", "sonstigeAufwendungen", `${OC}.freight`],
+  // #3374: Eingangsfrachten beim Wareneinkauf gehören zu § 275 Abs. 2 Nr. 5a HGB (Material/Waren), nicht zur Nr.-5-Auffangposition
+  ["bezugsnebenkosten", "3800", "5800", "materialaufwand", `${MAT}.material.misc`],
   ["reparatur", "4805", "6470", "sonstigeAufwendungen", `${OC}.fixing`],
   ["kfzSonstige", "4580", "6570", "sonstigeAufwendungen", `${OC}.vehicles`],
   ["berufsgenossenschaft", "4138", "6120", "personalaufwand", `${SOCIAL}.socExp.other`],

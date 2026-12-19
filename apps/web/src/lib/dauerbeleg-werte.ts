@@ -28,6 +28,8 @@ export interface DauerbelegValues {
   note: string;
   recurrence: Recurrence;
   nextDate: string;
+  /** Ankertag (1–31): Tag im Monat, an dem die Folgetermine nach dem ersten liegen (#3390) */
+  anchorDay: number;
   /** Vertragsbeginn (gilt ab), optional; steuert den Lauf nicht (#3274) */
   startDate: string | null;
   endDate: string | null;
@@ -41,8 +43,9 @@ export function naechsterMonatserster(today: string): string {
   return new Date(Date.UTC(jahr, monat, 1)).toISOString().slice(0, 10);
 }
 
-/** Leeres Formular für einen neuen Dauerbeleg (#3298) */
+/** Leeres Formular für einen neuen Dauerbeleg (#3298); der Ankertag kommt vom ersten Termin (#3390) */
 export function leererDauerbeleg(today: string): DauerbelegValues {
+  const nextDate = naechsterMonatserster(today);
   return {
     name: "",
     supplierName: "",
@@ -55,9 +58,10 @@ export function leererDauerbeleg(today: string): DauerbelegValues {
     kleinbetrag: false,
     note: "",
     recurrence: "P1M",
-    nextDate: naechsterMonatserster(today),
+    nextDate,
+    anchorDay: Number(nextDate.slice(8, 10)),
     // Vorbelegt mit dem ersten Termin, änderbar; leer erlaubt (#3274)
-    startDate: naechsterMonatserster(today),
+    startDate: nextDate,
     endDate: null,
     dueDays: 0,
   };

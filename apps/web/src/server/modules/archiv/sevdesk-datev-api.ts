@@ -34,6 +34,7 @@ export async function holeSevdeskDatevExport(year: number, optionen: DatevApiOpt
   const offen = auftraege.get(year);
   let jobId: string;
   try {
+    // Kein Buchungsjahr: Zeitraum des Exportauftrags beim externen Dienst (sevdesk)
     jobId = offen && Date.now() - offen.seit < AUFTRAG_GILT_MS ? offen.jobId : await client.createDatevExportJob(`${year}-01-01`, `${year}-12-31`);
     auftraege.set(year, { jobId, seit: offen?.jobId === jobId ? offen.seit : Date.now() });
   } catch (error) {

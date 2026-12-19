@@ -15,6 +15,7 @@ import {
   type VatPeriod,
   type ZmArt,
   type ZmZeile,
+  kalenderjahr,
 } from "@haben/core";
 import { buildZmXml, type ElsterClient, type ElsterResult } from "@haben/elster";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
@@ -267,7 +268,7 @@ export type ZmOverview = Awaited<ReturnType<typeof zmOverview>>;
  */
 export async function zmQuartale(q: Db | Tx = db): Promise<(VatPeriod & { sent: boolean })[]> {
   const rc = and(inArray(schema.invoices.taxTreatment, ["reverse_charge", "ig_lieferung"]), isNull(schema.invoices.lexofficeVoucherId));
-  const quarter = (date: string) => ({ year: Number(date.slice(0, 4)), month: 40 + Math.ceil(Number(date.slice(5, 7)) / 3) });
+  const quarter = (date: string) => ({ year: kalenderjahr(date), month: 40 + Math.ceil(Number(date.slice(5, 7)) / 3) });
   const [issued, writeOffs, sent, vermerkt] = await Promise.all([
     q
       .selectDistinct({

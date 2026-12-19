@@ -5,6 +5,7 @@ import { RECURRING_FORM_ID, RecurringForm } from "../../../../components/Recurri
 import { getRecurringForm, saveRecurring } from "../../../../server/functions/recurring.ts";
 import { NoticeBanner } from "../../../../components/NoticeBanner.tsx";
 import { useAction } from "../../../../lib/use-action.ts";
+import { kalenderjahrZeitraum, kalenderjahr } from "@haben/core";
 
 export const Route = createFileRoute("/_app/rechnungen/wiederkehrend/neu")({
   loader: () => getRecurringForm(),
@@ -14,13 +15,13 @@ export const Route = createFileRoute("/_app/rechnungen/wiederkehrend/neu")({
 
 /** Erster Tag des nächsten Monats als Vorschlag */
 function nextMonthStart(today: string): string {
-  const year = Number(today.slice(0, 4));
+  const year = kalenderjahr(today);
   const month = Number(today.slice(5, 7));
-  return month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  return month === 12 ? kalenderjahrZeitraum(year + 1).von : `${year}-${String(month + 1).padStart(2, "0")}-01`;
 }
 
 function NewRecurringPage() {
-  const { contacts, textBlocks, units, defaults, today } = Route.useLoaderData();
+  const { contacts, textBlocks, units, defaults, today, kostenstellen } = Route.useLoaderData();
   const navigate = useNavigate();
   const save = useServerFn(saveRecurring);
   const { busy, notice, run } = useAction();
@@ -67,6 +68,7 @@ function NewRecurringPage() {
         contacts={contacts}
         textBlocks={textBlocks}
         units={units}
+        kostenstellen={kostenstellen}
         kleinunternehmer={defaults.kleinunternehmer}
         busy={busy}
         run={run}

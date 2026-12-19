@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
+import { melden } from "../webhooks/index.ts";
 import { addDocumentCashEntry, lockCash } from "../bank/index.ts";
 import { openBooks } from "../buchhaltung/index.ts";
 import { freigabeAmAusfuehrung } from "../umsatzsteuer/index.ts";
@@ -78,4 +79,5 @@ export async function bookDocumentIn(tx: Tx, id: string, optionen: BelegBuchenOp
     .set({ status: "gebucht", gbrPartnerNumber: null, wartendVon: null, wartendFehler: null, vorsteuerAbzug, vorsteuerAnteil, lockedAt: now, updatedAt: now })
     .where(eq(schema.documents.id, id));
   if (asset) await anlageAusBeleg(tx, id, asset, positionen, company, buchungstag, totals.net, wirksameBetraege);
+  await melden(tx, "beleg.gebucht", id);
 }

@@ -190,6 +190,18 @@ describe.skipIf(!testDatabaseUrl)("MCP-Werkzeug liquiditaet (Postgres)", () => {
         sicherheit: "fest",
       }).quelle,
     ).toEqual({ art: "Lohn", id: null });
+    // Zahlungsverhalten liefert den erwarteten Termin und die Fälligkeit getrennt (#2759)
+    expect(
+      postenAusgabe({
+        datum: "2026-03-11",
+        betrag: 119_000,
+        richtung: "ein",
+        text: "RE-0001 · Nordwerk Software GmbH",
+        quelle: { art: "rechnung", id: "r1" },
+        sicherheit: "erwartet",
+        zahlungsverhalten: { faellig: "2026-02-27", tage: 12 },
+      }),
+    ).toMatchObject({ datum: "2026-03-11", zahlungsverhalten: { faelligkeit: "2026-02-27", tageNachFaelligkeit: 12 } });
   });
 
   it("blättert die Posten mit limit und offset, ohne einen doppelt", async () => {

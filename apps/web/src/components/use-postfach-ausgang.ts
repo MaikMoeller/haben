@@ -14,8 +14,8 @@ type Offen = { file: File; data: Read; postfach: string; quelle: string };
 const meldung = (e: unknown, sonst: string) => (e instanceof Error ? e.message : sonst);
 
 /**
- * Zustand und Aktionen der Karte „Zu übernehmen“ (Postfach und REST-API): Liste laden, Auswahl, Formular zum Übernehmen (einzeln oder als
- * Reihe), PDF ansehen, Verwerfen; „Alle eindeutigen übernehmen“ aus useEindeutigeUebernahme.
+ * Zustand und Aktionen der Karte „Zu übernehmen“ (Postfach, REST-API, Beleg-Gutschrift): Liste laden, Auswahl, Formular zum Übernehmen
+ * (einzeln oder als Reihe), PDF ansehen, Verwerfen; „Alle eindeutigen übernehmen“ aus useEindeutigeUebernahme.
  */
 export function usePostfachAusgang() {
   const router = useRouter();

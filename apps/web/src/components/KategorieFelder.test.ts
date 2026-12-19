@@ -44,6 +44,17 @@ describe("KategorieFelder", () => {
     expect(html).not.toContain("Steuersatz");
     expect(html).toContain("Gutschrift ohne Leistungsaustausch");
   });
+
+  it("bietet sonstige betriebliche Erträge mit Steuersatz an, Kleinunternehmern nicht (#2347)", () => {
+    const werte = (kleinunternehmer: boolean, gewaehlt?: string) =>
+      kategorieAngebot({ kategorien: direktKategorienFuer(), kleinunternehmer }, gewaehlt).map((e) => e.value);
+    expect(werte(false)).toContain("sonstigeErtraege");
+    expect(werte(true)).not.toContain("sonstigeErtraege");
+    expect(werte(true, "sonstigeErtraege")).toContain("sonstigeErtraege");
+    const html = render(false, { kategorie: "sonstigeErtraege", steuersatz: 1900 });
+    expect(html).toContain("Steuersatz");
+    expect(html).toContain("Bank an Sonstige betriebliche Erträge und Umsatzsteuer");
+  });
 });
 
 /*

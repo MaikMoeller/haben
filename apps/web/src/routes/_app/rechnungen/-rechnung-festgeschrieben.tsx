@@ -33,6 +33,8 @@ export function FinalInvoice({ data }: { data: Detail }) {
   const mahnwesen = useBereichAktiv("mahnwesen");
   // Ausgeblendete Lieferscheine (Einstellungen › Bereiche) nehmen Karte und Knopf mit; vorhandene bleiben sichtbar
   const lieferscheine = useBereichAktiv("/lieferscheine");
+  // Ohne Kasse im Menü auch kein Weg zur Barzahlung; gebuchte Barzahlungen bleiben in der Liste
+  const kasse = useBereichAktiv("/kasse");
   const router = useRouter();
   const { busy, notice, run } = useAction();
   /** Was gerade per E-Mail versendet wird: die Rechnung oder eine Mahnung */
@@ -89,7 +91,7 @@ export function FinalInvoice({ data }: { data: Detail }) {
               invoiceId={invoice.id}
               payments={data.payments}
               open={data.open}
-              cashable={invoice.kind !== "storno" && invoice.currency === "EUR"}
+              cashable={kasse && invoice.kind !== "storno" && invoice.currency === "EUR"}
               zahlungVonHand={data.zahlungVonHand}
             />
           )}

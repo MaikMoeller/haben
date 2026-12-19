@@ -176,7 +176,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche: Buchung und Steuer
     // Die Figur arbeitszimmer ist E6003101 der Anlage EÜR, die Figur miete E6003201 (packages/elster/src/euer-felder.ts)
     expect(EUER_FIELDS.arbeitszimmer.kz).toBe("E6003101");
     expect(EUER_FIELDS.miete.kz).toBe("E6003201");
-    // Und die Figur der Anlage EÜR selbst (EUER_CATEGORY_FIELDS in jahreserklaerung/annual.ts), nicht nur der Tabellensatz
+    // Und die Figur der Anlage EÜR selbst (EUER_CATEGORY_FIELDS in jahreserklaerung/euer-feldzuordnung.ts), nicht nur der Tabellensatz
     const jahr = await annual.euerYear(2026);
     expect(jahr.figures.arbeitszimmer).toBe(18_370);
     expect(jahr.figures.miete ?? 0).toBe(0);

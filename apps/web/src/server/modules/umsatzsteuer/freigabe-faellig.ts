@@ -7,6 +7,7 @@ import { ausstehend13b, bezahltAmGetrennt } from "./steuer13b-freigabe.ts";
 import { fuehrtFreigabe, PARKKONTEN, parkart } from "./vorsteuer-anteile.ts";
 import type { PreflightIssue } from "./vat-figures.ts";
 import { freigabenAusstehend, freigabenNachholen, vorsteuerAusstehend } from "./vorsteuer-freigabe.ts";
+import { kalenderjahrZeitraum, kalenderjahr } from "@haben/core";
 
 /*
  * Freigaben, die auf ihr Jahr warten (#2201): Liegt der Tag einer Umbuchung vom Parkkonto — Vorsteuer aus einem
@@ -79,7 +80,7 @@ export async function runDueFreigaben(heute: string, actor = "system:freigaben")
 }
 
 /** Erster Tag des Vorjahres: Leistungen, die davor endeten, hätte der Lauf längst freigegeben */
-const vorjahrVon = (heute: string) => `${Number(heute.slice(0, 4)) - 1}-01-01`;
+const vorjahrVon = (heute: string) => kalenderjahrZeitraum(kalenderjahr(heute) - 1).von;
 
 /** Steht für den Beleg bis `heute` eine Freigabe aus? Ohne Sperre und ohne Buchung */
 const steht = (id: string, heute: string) => db.transaction(async (tx) => await freigabenAusstehend(tx, id, heute, await gesperrtIn(tx)));

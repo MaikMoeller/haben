@@ -9,6 +9,7 @@ vi.mock("./allocation-reassignment.ts", () => ({}));
 vi.mock("./learned-suggestions.ts", () => ({}));
 vi.mock("./offene-posten.ts", () => ({}));
 vi.mock("./transaction-list.ts", () => ({}));
+vi.mock("./uebertrag-kandidaten.ts", () => ({}));
 vi.mock("./umsatzliste.ts", () => ({}));
 
 import { bestaetigungFuer } from "./umsatzauswahl.ts";

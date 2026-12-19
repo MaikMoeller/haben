@@ -32,6 +32,7 @@ describe.skipIf(!testDatabaseUrl)("Korrektur zu einer Rechnung vor dem Start üb
       const a = ACCOUNTS[kontenrahmen];
       const kunde = await firma({ kontenrahmen, versteuerung });
       const { id } = await uebernehmen(kunde, await datei());
+      expect(await m.sql`select source from file_texts where invoice_id = ${id}`).toEqual([{ source: "pdf-textebene" }]);
       expect(
         await m.sql`select kind, status, corrects_id, external_source, reduction_rule, tax_treatment, net, tax, gross, service_date::text
       from invoices where id = ${id}`,
@@ -150,6 +151,26 @@ describe.skipIf(!testDatabaseUrl)("Korrektur zu einer Rechnung vor dem Start üb
     await zurueckzahlen(id, 29_90);
     expect(await monat(year - 1, 12)).toEqual(vorher);
   }, 60_000);
+
+  // #2938: Die Rechnung aus dem Vorjahr war regelbesteuert, ihre Minderung auch nach dem Wechsel zum Kleinunternehmer
+  // (Abschn. 19.7 Abs. 8 UStAE); die Voranmeldung des Monats rechnet sie, auch wenn Haben dafür keine Frist nennt
+  it.each([
+    ["SKR03", "soll"],
+    ["SKR04", "ist"],
+  ] as const)(
+    "%s, %s: Wechsel zum Kleinunternehmer: die Korrektur einer regelbesteuerten Rechnung aus der Zeit davor mindert die Umsatzsteuer",
+    async (kontenrahmen, versteuerung) => {
+      const a = ACCOUNTS[kontenrahmen];
+      const kunde = await firma({ kontenrahmen, versteuerung, kleinunternehmerAb: true });
+      const { id } = await uebernehmen(kunde, await datei());
+      expect(await m.sql`select tax_treatment, net, tax from invoices where id = ${id}`).toEqual([{ tax_treatment: "regulaer", net: -25_13, tax: -4_77 }]);
+      await zurueckzahlen(id, 29_90);
+      expect(await salden(kontenrahmen)).toEqual({ [a.erloese[1900]]: 25_13, [a.ust[1900]]: 4_77 });
+      expect(await monat()).toMatchObject({ kz81: -25_13, tax81: -4_77, kz48: 0 });
+      await integrity();
+    },
+    60_000,
+  );
 
   it("§ 19 für eine Rechnung, deren Leistung nicht in der Zeit als Kleinunternehmer lag, lehnt Haben ab", async () => {
     const kunde = await firma({ kontenrahmen: "SKR03", versteuerung: "ist" });

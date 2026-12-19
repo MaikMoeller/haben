@@ -1,12 +1,14 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type ReactNode, useId, useState } from "react";
-import type { EntwurfsStand } from "./invoice-editor-types.ts";
+import type { EntwurfsStand, LieferscheinBezug } from "./invoice-editor-types.ts";
 import { errorMessage, formatSize } from "../lib/format.ts";
-import { removeInvoiceAttachmentFn, uploadInvoiceAttachments, type AttachmentKind } from "../server/functions/invoice-attachments.ts";
+import { attachDeliveryNoteFn, removeInvoiceAttachmentFn, uploadInvoiceAttachments, type AttachmentKind } from "../server/functions/invoice-attachments.ts";
+import type { InvoiceDeliveryNote } from "../server/modules/rechnungen/index.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { type Aufklappen, EinklappAbschnitt } from "./firma/EinklappAbschnitt.tsx";
 import { anhaengeKurz } from "./invoice-editor-abschnitte.ts";
+import { LieferscheinAuswahl } from "./LieferscheinAuswahl.tsx";
 import { UploadButton } from "./UploadButton.tsx";
 import { NewTabLink } from "./NewTabLink.tsx";
 
@@ -29,7 +31,7 @@ const KINDS = {
     href: "/api/rechnungsanhang",
     owner: "dieser Rechnung",
     removeHint: ENTWURF_ENTFERNEN,
-    examples: "Etwa Stundenzettel oder Leistungsnachweise",
+    examples: "Etwa Lieferscheine, Stundenzettel oder Leistungsnachweise",
     locked: "Mit der Rechnung festgeschrieben.",
     lockHint:
       "Mit dem Festschreiben werden die Anhänge zusammen mit der Rechnung gesperrt. Das Rechnungsbild bleibt unverändert; ins XML kommen sie mit „Anhänge in die E-Rechnung“ unter „Rechnungsart, E-Rechnung und Sprache“.",
@@ -61,7 +63,8 @@ const KINDS = {
  * Zusätzliche PDF-Anhänge einer Rechnung (#272) oder eines Angebots (#415), dazu die Standardanhänge für Angebote in
  * den Einstellungen. Im Entwurf hinzufügen und entfernen, nach dem Festschreiben nur noch ansehen und herunterladen. Die Dateiauswahl lädt sofort hoch, ein eigenes Formular gibt
  * es nicht: Im Editor steht der Abschnitt im Formular des Belegs, mit `aufklappen` eingeklappt und der Zahl der Dateien in der
- * Überschrift (#2457); den Zustand hält der Editor.
+ * Überschrift (#2457); den Zustand hält der Editor. Im Entwurf einer Rechnung mit Kunde hängt „Lieferschein anhängen“ das
+ * gespeicherte PDF eines festgeschriebenen Lieferscheins an, ohne Umweg über Herunterladen und Hochladen.
  */
 export function InvoiceAttachments({
   kind = "rechnung",
@@ -71,6 +74,7 @@ export function InvoiceAttachments({
   canAdd = editable,
   aufklappen,
   stand,
+  lieferschein = null,
 }: {
   kind?: AttachmentKind;
   /** Rechnung oder Angebot; leer bei den Standardanhängen */
@@ -82,11 +86,15 @@ export function InvoiceAttachments({
   aufklappen?: Aufklappen;
   /** Im Editor der Stand, den er zeigt: Eigene Änderungen an den Anhängen führen ihn weiter, nicht die eines anderen Tabs (draft-version.ts) */
   stand?: EntwurfsStand;
+  /** Nur im Entwurf einer Rechnung mit gewähltem Kunden: dann gibt es „Lieferschein anhängen“ */
+  lieferschein?: LieferscheinBezug | null;
 }) {
   const text = KINDS[kind];
   const router = useRouter();
   const upload = useServerFn(uploadInvoiceAttachments);
   const remove = useServerFn(removeInvoiceAttachmentFn);
+  const attachNote = useServerFn(attachDeliveryNoteFn);
+  const [auswahl, setAuswahl] = useState(false);
   const headingId = useId();
   const hintId = useId();
   const [busy, setBusy] = useState(false);
@@ -123,15 +131,17 @@ export function InvoiceAttachments({
       if (stand?.version.current) form.append("basis", stand.version.current);
       const { results, version: next } = await upload({ data: form });
       if (stand && next) stand.version.current = next;
-      return results.map((r) =>
-        r.error
-          ? { tone: "danger" as const, text: r.error }
-          : r.duplicate
-            ? { tone: "info" as const, text: `${r.filename}: hängt schon an ${text.owner}.` }
-            : { tone: "ok" as const, text: `${r.filename}: angehängt.` },
-      );
+      return results.map((r) => (r.error ? { tone: "danger" as const, text: r.error } : angehaengt(r.filename, r.duplicate, text.owner)));
     });
   };
+
+  const onLieferschein = (note: InvoiceDeliveryNote) =>
+    void work(async () => {
+      const added = await attachNote({ data: { invoiceId: ownerId!, deliveryNoteId: note.id, basis: stand?.version.current ?? undefined } });
+      if (stand && added.version) stand.version.current = added.version;
+      lieferschein?.nummerVorschlagen(added.number);
+      return [angehaengt(added.filename, added.duplicate, text.owner)];
+    });
 
   const onRemove = (row: AttachmentRow) =>
     void work(async () => {
@@ -156,35 +166,7 @@ export function InvoiceAttachments({
       >
         <p>{text.removeHint}</p>
       </ConfirmDialog>
-      {attachments.length > 0 ? (
-        <ul className="stack" style={{ gap: 8, listStyle: "none", margin: 0, padding: 0 }} aria-label="Zusätzliche Anhänge">
-          {attachments.map((row) => (
-            <li key={row.id} className="history-row">
-              <NewTabLink href={`${text.href}/${row.id}`} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                {row.filename}
-              </NewTabLink>
-              <span className="small muted">
-                {formatSize(row.size)}{" "}
-                <a className="link-button" href={`${text.href}/${row.id}?download`} aria-label={`${row.filename} herunterladen`}>
-                  Herunterladen
-                </a>
-                {editable && (
-                  <>
-                    {" · "}
-                    <button type="button" className="link-button" disabled={busy} onClick={() => setRemoving(row)} aria-label={`${row.filename} entfernen`}>
-                      Entfernen
-                    </button>
-                  </>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="small muted" style={{ margin: 0 }}>
-          {text.empty}
-        </p>
-      )}
+      <AnhangListe attachments={attachments} href={text.href} empty={text.empty} editable={editable} busy={busy} onRemove={setRemoving} />
       <AttachmentFooter
         editable={editable}
         canAdd={canAdd}
@@ -195,17 +177,86 @@ export function InvoiceAttachments({
         locked={text.locked}
         showEmailHint={kind !== "standard"}
         onFiles={send}
+        onLieferschein={editable && lieferschein ? () => setAuswahl(true) : undefined}
       />
-      {messages.length > 0 && (
-        <ul className="upload-messages" role="status">
-          {messages.map((m, i) => (
-            <li key={i} className={`banner banner-${m.tone}`}>
-              {m.text}
-            </li>
-          ))}
-        </ul>
+      {auswahl && lieferschein && (
+        <LieferscheinAuswahl
+          contactId={lieferschein.contactId}
+          kundeGespeichert={lieferschein.kundeGespeichert}
+          onPick={onLieferschein}
+          onClose={() => setAuswahl(false)}
+        />
       )}
+      <Meldungen messages={messages} />
     </Rahmen>
+  );
+}
+
+/** Meldung zu einer angehängten Datei; dieselbe Datei hängt nur einmal an */
+const angehaengt = (filename: string, duplicate: boolean | undefined, owner: string): Message =>
+  duplicate ? { tone: "info", text: `${filename}: hängt schon an ${owner}.` } : { tone: "ok", text: `${filename}: angehängt.` };
+
+/** Die Anhänge mit Herunterladen und, im Entwurf, Entfernen; ohne Anhänge der Satz dafür */
+function AnhangListe({
+  attachments,
+  href,
+  empty,
+  editable,
+  busy,
+  onRemove,
+}: {
+  attachments: AttachmentRow[];
+  href: string;
+  empty: string;
+  editable: boolean;
+  busy: boolean;
+  onRemove: (row: AttachmentRow) => void;
+}) {
+  if (attachments.length === 0) {
+    return (
+      <p className="small muted" style={{ margin: 0 }}>
+        {empty}
+      </p>
+    );
+  }
+  return (
+    <ul className="stack" style={{ gap: 8, listStyle: "none", margin: 0, padding: 0 }} aria-label="Zusätzliche Anhänge">
+      {attachments.map((row) => (
+        <li key={row.id} className="history-row">
+          <NewTabLink href={`${href}/${row.id}`} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+            {row.filename}
+          </NewTabLink>
+          <span className="small muted">
+            {formatSize(row.size)}{" "}
+            <a className="link-button" href={`${href}/${row.id}?download`} aria-label={`${row.filename} herunterladen`}>
+              Herunterladen
+            </a>
+            {editable && (
+              <>
+                {" · "}
+                <button type="button" className="link-button" disabled={busy} onClick={() => onRemove(row)} aria-label={`${row.filename} entfernen`}>
+                  Entfernen
+                </button>
+              </>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Ergebnis der letzten Aktion, je Datei eine Zeile */
+function Meldungen({ messages }: { messages: Message[] }) {
+  if (messages.length === 0) return null;
+  return (
+    <ul className="upload-messages" role="status">
+      {messages.map((m, i) => (
+        <li key={i} className={`banner banner-${m.tone}`}>
+          {m.text}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -220,6 +271,7 @@ function AttachmentFooter({
   locked,
   showEmailHint,
   onFiles,
+  onLieferschein,
 }: {
   editable: boolean;
   canAdd: boolean;
@@ -230,6 +282,8 @@ function AttachmentFooter({
   locked: string;
   showEmailHint: boolean;
   onFiles: (files: File[]) => void;
+  /** Öffnet die Auswahl der Lieferscheine; ohne gibt es den Knopf nicht */
+  onLieferschein?: () => void;
 }) {
   if (editable) {
     return (
@@ -241,6 +295,11 @@ function AttachmentFooter({
           <UploadButton multiple accept="application/pdf,.pdf" disabled={busy} inputLabel="PDF-Anhänge auswählen" aria-describedby={hintId} onFiles={onFiles}>
             {busy ? "Wird hochgeladen …" : "PDF anhängen"}
           </UploadButton>
+          {onLieferschein && (
+            <button type="button" className="btn" disabled={busy} aria-describedby={hintId} onClick={onLieferschein}>
+              Lieferschein anhängen
+            </button>
+          )}
         </div>
       </>
     );

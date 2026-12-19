@@ -2,6 +2,7 @@ import { quoteDecisionProblem } from "@haben/core";
 import { and, asc, eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
+import { melden } from "../webhooks/index.ts";
 import { activeDeliveryNote } from "./delivery-note-changes.ts";
 import { storeQuoteChoices } from "./quote-choices.ts";
 import { QuoteError } from "./quote-error.ts";
@@ -43,5 +44,6 @@ export async function setQuoteDecision(actor: string, id: string, decision: "ang
       .where(eq(schema.quotes.id, id));
     if (decision !== "angenommen") await storeQuoteChoices(tx, id, []);
     else if (choices) await storeQuoteChoices(tx, id, choices);
+    if (decision && decision !== quote.decision) await melden(tx, decision === "angenommen" ? "angebot.angenommen" : "angebot.abgelehnt", id);
   });
 }

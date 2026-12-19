@@ -9,6 +9,7 @@ import { storeFile } from "../../storage.ts";
 import { today as todayInGermany } from "../../today.ts";
 import { importStoreReports, type StoreImportResult } from "./import.ts";
 import { appStoreClientFor, googlePlayClientFor, loadConnection, STORE_LABELS, StoreError } from "./connections.ts";
+import { kalenderjahr } from "@haben/core";
 
 /*
  * Abruf der Finanzberichte: lädt jeden fertigen Monatsbericht, der noch nicht in store_reports steht, und legt ihn
@@ -64,7 +65,7 @@ async function saveReport(actor: string, store: Store, report: FetchedReport): P
       sha256,
       filename: report.filename,
       kind: "storebericht",
-      year: Number(report.month.slice(0, 4)),
+      year: kalenderjahr(report.month),
       note: `${STORE_LABELS[store]}, Finanzbericht ${report.month}`,
       meta: { store, period: report.period, part: report.part },
     });

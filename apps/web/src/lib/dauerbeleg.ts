@@ -6,7 +6,6 @@ import {
   parseEuro,
   PRIVATENTNAHME,
   type Recurrence,
-  recurrenceParts,
   RECURRING_PLACEHOLDERS,
   vorschauTermine,
 } from "@haben/core";
@@ -255,19 +254,30 @@ export function anteilMitFlaeche(zeilen: readonly Betragszeile[], positionKey: n
 }
 
 /**
- * Die nächsten Termine, wie sie nach dem Speichern gälten (Seitenspalte „Nächster Beleg“). Ein unveränderter Monatstermin
- * behält den gespeicherten Ankertag wie beim Speichern (updateDauerbeleg), sonst zählt der Tag des Termins: Aus dem
- * Monatsletzten wird so nach dem 28.02. wieder der 31.03.
+ * Der Ankertag aus dem Feld (#3390): eine ganze Zahl von 1 bis 31. Fehlt er oder ist er ungültig, zählt der Tag des
+ * Termins, wie beim Speichern ohne Feld.
  */
-export function naechsteTermine(
-  v: { nextDate: string; recurrence: Recurrence; endDate: string },
-  gespeichert: { nextDate: string; recurrence: Recurrence; anchorDay: number } | null,
-  anzahl: number,
-): string[] {
+export function ankertagAus(anchorDay: number | string, nextDate: string): number {
+  const tag = typeof anchorDay === "number" ? anchorDay : Number(anchorDay);
+  return Number.isInteger(tag) && tag >= 1 && tag <= 31 ? tag : Number(nextDate.slice(8, 10));
+}
+
+/**
+ * Die nächsten Termine, wie sie nach dem Speichern gälten (Seitenspalte „Nächster Beleg“): mit dem Ankertag aus dem
+ * Feld (#3390). Aus dem Monatsletzten wird so nach dem 28.02. wieder der 31.03.
+ */
+export function naechsteTermine(v: { nextDate: string; recurrence: Recurrence; endDate: string; anchorDay: number | string }, anzahl: number): string[] {
   if (!parseIso(v.nextDate) || (v.endDate && !parseIso(v.endDate))) return [];
-  const behalten = gespeichert !== null && v.nextDate === gespeichert.nextDate && recurrenceParts(gespeichert.recurrence).weeks === null;
-  const anchorDay = behalten ? gespeichert.anchorDay : Number(v.nextDate.slice(8, 10));
+  const anchorDay = ankertagAus(v.anchorDay, v.nextDate);
   return vorschauTermine({ nextDate: v.nextDate, recurrence: v.recurrence, anchorDay, endDate: v.endDate || null }, anzahl);
+}
+
+/**
+ * Beim Ändern des Termins folgt der Ankertag dessen Tag, solange das Feld nicht von Hand geändert wurde (#3390): Wer den
+ * Termin verschiebt, meint den Ankertag mit; ein von Hand gesetzter oder bei geleertem Termin bleibt, wie er ist.
+ */
+export function ankerMitTermin(anchorDay: string, neuerTermin: string, vonHand: boolean): string {
+  return vonHand || !parseIso(neuerTermin) ? anchorDay : neuerTermin.slice(8, 10);
 }
 
 /** Kategorien der Positionen, ohne den Privatanteil (#355): Die Vorlage selbst hat keine Kategorie mehr */

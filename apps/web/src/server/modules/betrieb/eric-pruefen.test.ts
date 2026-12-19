@@ -9,22 +9,44 @@ import { compileMockEric } from "../../../../../../packages/elster/test-fixtures
 import { today } from "../../today.ts";
 
 const CLI = fileURLToPath(new URL("./cli.ts", import.meta.url));
-const leer = mkdtempSync(join(tmpdir(), "haben-eric-pruefen-cli-"));
 const mockHome = compileMockEric(45);
+const dirs: string[] = [];
 afterAll(() => {
-  for (const dir of [leer, mockHome]) if (dir) rmSync(dir, { recursive: true, force: true });
+  for (const dir of [...dirs, mockHome]) if (dir) rmSync(dir, { recursive: true, force: true });
 });
+const neu = (praefix: string) => {
+  const dir = mkdtempSync(join(tmpdir(), praefix));
+  dirs.push(dir);
+  return dir;
+};
+const leer = neu("haben-eric-pruefen-cli-");
+
+/** Kopie des Nachbaus mit dem Prüf-Plugin der UStVA */
+const ericMitPlugin = () => {
+  const home = neu("haben-eric-pruefen-cli-eric-");
+  cpSync(mockHome!, home, { recursive: true });
+  mkdirSync(join(home, "lib/plugins"));
+  writeFileSync(join(home, "lib/plugins", `libcheckUStVA_${kalenderjahr(today())}.so`), "");
+  return home;
+};
+
+/**
+ * Der Nachbau ist für den Rechner der Tests übersetzt, der echte ERiC nur für Linux x86_64. Auf anderen Architekturen
+ * verlangt die Prüfung deshalb ERIC_WORKER_COMMAND; für den Nachbau startet er den Worker wie ohne Befehl auf x86_64
+ * mit der eigenen Laufzeit (#3393).
+ */
+const NATIVER_WORKER: Record<string, string> = process.arch === "x64" ? {} : { ERIC_WORKER_COMMAND: `${process.execPath} --no-env-file` };
 
 /** Jeder Test startet den Befehl als Prozess, mit ERiC dazu je Probe einen Worker; unter Last dauert das länger als 5 s */
 const PROZESS = { timeout: 60_000 };
 
-/** Ohne Datenbank und ohne Schlüssel der App: Der Befehl darf beides nicht brauchen */
+/** Ohne Datenbank und ohne Schlüssel der App: Der Befehl darf beides nicht brauchen. umgebung kann NATIVER_WORKER ersetzen. */
 function haben(args: string[], umgebung: Record<string, string>) {
   const { PATH, HOME, TMPDIR } = process.env;
   return spawnSync(process.execPath, [CLI, ...args], {
     encoding: "utf8",
     timeout: 30_000,
-    env: { PATH, HOME, TMPDIR, ERIC_DIR: leer, ...umgebung },
+    env: { PATH, HOME, TMPDIR, ERIC_DIR: leer, ...NATIVER_WORKER, ...umgebung },
   });
 }
 
@@ -56,40 +78,15 @@ describe("haben eric pruefen", PROZESS, () => {
   });
 
   it.skipIf(!mockHome)("mit dem ERiC-Nachbau: alle Proben gelingen, Exit-Code 0", () => {
-    const home = mkdtempSync(join(tmpdir(), "haben-eric-pruefen-cli-eric-"));
-    cpSync(mockHome!, home, { recursive: true });
-    mkdirSync(join(home, "lib/plugins"));
-    writeFileSync(join(home, "lib/plugins", `libcheckUStVA_${kalenderjahr(today())}.so`), "");
-    try {
-      const r = haben(["eric", "pruefen", "--json"], { ERIC_HOME: home, ELSTER_HERSTELLER_ID: "12345" });
-      expect(r.stderr).toBe("");
-      expect(r.status).toBe(0);
-      expect(JSON.parse(r.stdout)).toMatchObject({ ok: true, ericHome: home, herstellerIdAngenommen: true });
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
+    const home = ericMitPlugin();
+    const r = haben(["eric", "pruefen", "--json"], { ERIC_HOME: home, ELSTER_HERSTELLER_ID: "12345" });
+    expect(r.stderr).toBe("");
+    expect(r.status).toBe(0);
+    expect(JSON.parse(r.stdout)).toMatchObject({ ok: true, ericHome: home, herstellerIdAngenommen: true });
   });
 });
 
 describe.skipIf(!mockHome)("haben eric pruefen: Umgebung", PROZESS, () => {
-  const dirs: string[] = [];
-  afterAll(() => {
-    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
-  });
-  const neu = (praefix: string) => {
-    const dir = mkdtempSync(join(tmpdir(), praefix));
-    dirs.push(dir);
-    return dir;
-  };
-  /** Kopie des Nachbaus mit dem Prüf-Plugin der UStVA */
-  const ericMitPlugin = () => {
-    const home = neu("haben-eric-pruefen-cli-eric-");
-    cpSync(mockHome!, home, { recursive: true });
-    mkdirSync(join(home, "lib/plugins"));
-    writeFileSync(join(home, "lib/plugins", `libcheckUStVA_${kalenderjahr(today())}.so`), "");
-    return home;
-  };
-
   it.each<Record<string, string>>([{}, { ERIC_HOME: "  " }])(
     "findet ERiC über ERIC_DIR, wenn ERIC_HOME fehlt oder nur Leerzeichen enthält (%j)",
     (ericHome) => {

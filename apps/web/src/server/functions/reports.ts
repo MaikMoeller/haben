@@ -1,10 +1,12 @@
-import { betriebeAktiv, bwaZeitraum, currentYear, gewinnermittlungImJahr, SPHAEREN_GRUPPEN, sphaerenAktiv } from "@haben/core";
+import { betriebeAktiv, bwaZeitraum, filingPeriodSchema, gewinnermittlungImJahr, SPHAEREN_GRUPPEN, sphaerenAktiv, wirtschaftsjahrZu } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { versteuerungForYear, loadCompany } from "../modules/stammdaten/index.ts";
+import { versteuerungForYear, loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung } from "../modules/stammdaten/index.ts";
 import { readMiddleware } from "../middleware.ts";
 import {
   betriebeBericht,
+  betriebeUmsatzsteuer,
+  betriebeUstStandardzeitraum,
   euerForYear,
   gesamtumsatzForYear,
   kostenstellenBericht,
@@ -25,15 +27,17 @@ export const getReports = createServerFn({ method: "GET" })
     // Der Schalter „31.12.“ zeigt den Abschlussstand des gewählten Jahres: Offen und überfällig rechnen zum Jahresende,
     // Zahlungen und Belege danach zählen nicht (#1110). Einen Abschlussstand gibt es nur für ein vergangenes Jahr; steht
     // der Parameter bei einem laufenden oder künftigen Jahr in der Adresse, gilt der Stand von heute.
-    const abschluss = data.stichtag && data.year < currentYear() ? `${data.year}-12-31` : null;
+    // Abschlussstand am Bilanzstichtag, dem Ende des Wirtschaftsjahres (#2880)
+    const company = await loadCompany();
+    const laufend = wirtschaftsjahrZu(now, wirtschaftsjahrEinstellung(company)).jahr;
+    const abschluss = data.stichtag && data.year < laufend ? wirtschaftsjahrDerFirma(company, data.year).bis : null;
     const stand = abschluss ?? now;
-    const [euer, open, years, versteuerung, gesamtumsatz, company] = await Promise.all([
+    const [euer, open, years, versteuerung, gesamtumsatz] = await Promise.all([
       euerForYear(data.year),
       openPositions(stand, abschluss ? { bis: abschluss } : {}),
       reportYears(),
       versteuerungForYear(data.year),
       data.year >= 2025 ? gesamtumsatzForYear(data.year) : null,
-      loadCompany(),
     ]);
     return {
       euer,
@@ -63,8 +67,10 @@ export const getKostenstellenBericht = createServerFn({ method: "GET" })
     }),
   )
   .handler(async ({ data }) => {
-    const zeitraum = data.monat ? bwaZeitraum("monat", data.year, data.monat) : bwaZeitraum("jahr", data.year);
-    const euerMoeglich = gewinnermittlungImJahr(await loadCompany(), data.year) === "euer";
+    const company = await loadCompany();
+    const einstellung = wirtschaftsjahrEinstellung(company);
+    const zeitraum = data.monat ? bwaZeitraum("monat", data.year, data.monat, einstellung) : bwaZeitraum("jahr", data.year, undefined, einstellung);
+    const euerMoeglich = gewinnermittlungImJahr(company, data.year) === "euer";
     const modus = euerMoeglich && data.modus === "euer" ? "euer" : "buchung";
     const dimension = data.dimension ?? "kost1";
     return {
@@ -86,8 +92,9 @@ export const getSphaerenBericht = createServerFn({ method: "GET" })
       seite: z.number().int().min(1).max(100_000).default(1),
     }),
   )
-  .handler(({ data }) => {
-    const zeitraum = data.monat ? bwaZeitraum("monat", data.year, data.monat) : bwaZeitraum("jahr", data.year);
+  .handler(async ({ data }) => {
+    const einstellung = wirtschaftsjahrEinstellung(await loadCompany());
+    const zeitraum = data.monat ? bwaZeitraum("monat", data.year, data.monat, einstellung) : bwaZeitraum("jahr", data.year, undefined, einstellung);
     return sphaerenBericht({ ...zeitraum, gruppe: data.gruppe, seite: data.seite });
   });
 /** Bericht je Betrieb eines Einzelunternehmers (#484): Ertrag und Aufwand je Betrieb nach Buchungsdatum */
@@ -101,10 +108,23 @@ export const getBetriebeBericht = createServerFn({ method: "GET" })
       seite: z.number().int().min(1).max(100_000).default(1),
     }),
   )
-  .handler(({ data }) => {
-    const zeitraum = data.monat ? bwaZeitraum("monat", data.year, data.monat) : bwaZeitraum("jahr", data.year);
+  .handler(async ({ data }) => {
+    const einstellung = wirtschaftsjahrEinstellung(await loadCompany());
+    const zeitraum = data.monat ? bwaZeitraum("monat", data.year, data.monat, einstellung) : bwaZeitraum("jahr", data.year, undefined, einstellung);
     return betriebeBericht({ ...zeitraum, gruppe: data.gruppe, seite: data.seite });
   });
+
+/** Umsatzsteuer je Betrieb (#484): Kennzahlen und Zahllast eines Monats oder Quartals wie die Voranmeldung, nach der KOST1 der Buchungen */
+export const getBetriebeUmsatzsteuer = createServerFn({ method: "GET" })
+  .middleware([readMiddleware])
+  .validator(filingPeriodSchema)
+  .handler(({ data }) => betriebeUmsatzsteuer(data));
+
+/** Der Zeitraum der Umsatzsteuer je Betrieb ohne Angabe (Monat 1 bis 12 oder Quartal 41 bis 44), nach dem Voranmeldungszeitraum der Firma */
+export const getBetriebeUstStandardzeitraum = createServerFn({ method: "GET" })
+  .middleware([readMiddleware])
+  .validator(yearSchema)
+  .handler(async ({ data }) => (await betriebeUstStandardzeitraum(data)).month);
 
 /** Rangliste, Abhängigkeit und Zahlungsdauer je Kunde für „Auswertungen › Kunden“ */
 export const getKundenBericht = createServerFn({ method: "GET" })

@@ -238,6 +238,76 @@ export function findTransferCounterpart<
   return withIban[0] ?? withoutIban[0] ?? null;
 }
 
+/** Offener Umsatz eines eigenen Kontos als Kandidat für die Gegenbuchung eines Geldtransits */
+export interface UebertragsKandidat {
+  id: string;
+  bankAccountId: string;
+  bookingDate: string;
+  amount: Cents;
+  open: Cents;
+  counterpartyIban?: string | null;
+}
+
+const naheGegenbuchungen = <T extends UebertragsKandidat>(tx: T, pool: readonly T[]): T[] =>
+  pool.filter(
+    (c) =>
+      c.id !== tx.id &&
+      c.bankAccountId !== tx.bankAccountId &&
+      c.amount === -tx.amount &&
+      c.open === c.amount &&
+      daysBetween(c.bookingDate, tx.bookingDate) <= 5,
+  );
+
+/**
+ * Die eindeutige Gegenbuchung eines Geldtransits zwischen zwei eigenen Konten, für das Bestätigen mehrerer Umsätze auf
+ * einmal. Anders als `findTransferCounterpart` wählt sie nie unter mehreren: Es gibt genau einen Umsatz auf einem anderen
+ * Konto mit umgekehrtem Betrag, ganz offen und höchstens fünf Tage entfernt, und umgekehrt gehört zu ihm kein anderer
+ * als `tx`. Mindestens eine Seite nennt das andere Konto als Gegenkonto, keine ein anderes (wie beim Buchen).
+ * `pool` enthält `tx` selbst und alle offenen Umsätze der eigenen Konten, auch solche, die nie Gegenbuchung sind.
+ */
+export function eindeutigeGegenbuchung<T extends UebertragsKandidat>(
+  tx: T,
+  ibanVon: (kontoId: string) => string | null | undefined,
+  pool: readonly T[],
+): T | null {
+  const [gegen, weitere] = naheGegenbuchungen(tx, pool);
+  if (!gegen || weitere) return null;
+  const zurueck = naheGegenbuchungen(gegen, pool);
+  if (zurueck.length !== 1 || zurueck[0]!.id !== tx.id) return null;
+  const nennt = (von: T, an: T) => normalizeIban(von.counterpartyIban) === normalizeIban(ibanVon(an.bankAccountId));
+  const seiten: [T, T][] = [
+    [tx, gegen],
+    [gegen, tx],
+  ];
+  if (seiten.some(([von, an]) => von.counterpartyIban && !nennt(von, an))) return null;
+  return seiten.some(([von, an]) => von.counterpartyIban && nennt(von, an)) ? gegen : null;
+}
+
+/** Umsatz auf einem eigenen Konto als Seite eines frei gewählten Geldtransits (#2094) */
+export interface FreieSeite {
+  bankAccountId: string;
+  bookingDate: string;
+  amount: Cents;
+  open: Cents;
+  /** Das Konto ist ein Zahlungsdienstleister (auch „Anderer Zahlungsdienstleister“) */
+  dienstleister: boolean;
+}
+
+/**
+ * Warum zwei Umsätze kein frei gewählter Geldtransit sind, sonst `null`. Wählt die Person die Gegenbuchung selbst, entfällt
+ * die Prüfung der Gegenpartei (`providerMatcher`), die ein Konto „sonstige“ nie erfüllt; Betrag mit umgekehrtem Vorzeichen,
+ * höchstens fünf Tage und „ganz offen“ gelten weiter. Bleiben muss mindestens ein Dienstleister: Zwischen zwei Bankkonten
+ * entscheidet weiter die Gegen-IBAN.
+ */
+export function freieGegenbuchungFehler(a: FreieSeite, b: FreieSeite): string | null {
+  if (a.bankAccountId === b.bankAccountId) return "Ein Geldtransit verbindet zwei verschiedene Konten.";
+  if (a.amount === 0 || a.amount !== -b.amount) return "Die beiden Umsätze haben nicht denselben Betrag mit umgekehrtem Vorzeichen.";
+  if (a.open !== a.amount || b.open !== b.amount) return "Beide Umsätze müssen noch ganz offen sein.";
+  if (daysBetween(a.bookingDate, b.bookingDate) > 5) return "Die beiden Umsätze liegen mehr als fünf Tage auseinander.";
+  if (!a.dienstleister && !b.dienstleister) return "Die freie Wahl gilt nur mit einem Zahlungsdienstleister; zwischen Bankkonten entscheidet das Gegenkonto.";
+  return null;
+}
+
 /**
  * Häufigster Wert mit Anzahl und letzter Verwendung, bei Gleichstand der zuletzt verwendete. Für Vorschläge aus früheren
  * Buchungen: die Kategorie eines Lieferanten, die Buchungsart einer Gegenpartei. `last` ist ein sortierbarer Zeitstempel (ISO).

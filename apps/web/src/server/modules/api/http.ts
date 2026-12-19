@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { de } from "zod/locales";
 import { fileResponse } from "../../file-response.ts";
 import { MAX_DOCUMENT_SIZE, type FileProblem } from "../../grenzen.ts";
+import type { TokenScope } from "../mcp/index.ts";
 import type { ErrorCode } from "./schemas.ts";
 
 /*
@@ -42,6 +43,9 @@ export interface ApiRequest {
   today: string;
   /** Externe Quelle, deren Entwürfe das Token festschreiben darf (rechnungen:festschreiben), sonst null */
   finalizeSource: string | null;
+  /** Das Token selbst: Webhooks gehören dem Token, das sie anlegt, und abonnieren nur, was seine Rechte lesen */
+  tokenId: string;
+  scopes: TokenScope[];
 }
 
 export type Handler = (request: ApiRequest) => Promise<ApiResult>;

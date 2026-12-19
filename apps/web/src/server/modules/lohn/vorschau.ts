@@ -8,6 +8,7 @@ import {
   type LohnLauf,
   type LohnLuecke,
   type LstaTurnus,
+  kalenderjahr,
 } from "@haben/core";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
@@ -59,8 +60,8 @@ const nummer = (jahr: number, monat: number) => jahr * 12 + monat - 1;
 /** Jahr und Monat vom Vormonat von `heute` bis zum Monat von `bis` */
 function monate(heute: string, bis: string): { jahr: number; monat: number }[] {
   const liste: { jahr: number; monat: number }[] = [];
-  const ende = nummer(Number(bis.slice(0, 4)), Number(bis.slice(5, 7)));
-  for (let n = nummer(Number(heute.slice(0, 4)), Number(heute.slice(5, 7))) - 1; n <= ende; n++) liste.push({ jahr: Math.floor(n / 12), monat: (n % 12) + 1 });
+  const ende = nummer(kalenderjahr(bis), Number(bis.slice(5, 7)));
+  for (let n = nummer(kalenderjahr(heute), Number(heute.slice(5, 7))) - 1; n <= ende; n++) liste.push({ jahr: Math.floor(n / 12), monat: (n % 12) + 1 });
   return liste;
 }
 
@@ -72,7 +73,7 @@ function monate(heute: string, bis: string): { jahr: number; monat: number }[] {
 async function turnusJe(heute: string, bis: string): Promise<Record<number, LstaTurnus>> {
   const turnus: Record<number, LstaTurnus> = {};
   // Nacheinander: jede Abfrage stellt mehrere, gleichzeitig belegten sie den Pool
-  for (let jahr = Number(heute.slice(0, 4)) - 1; jahr <= Number(bis.slice(0, 4)); jahr++) turnus[jahr] = (await turnusDesJahres(jahr)).turnus;
+  for (let jahr = kalenderjahr(heute) - 1; jahr <= kalenderjahr(bis); jahr++) turnus[jahr] = (await turnusDesJahres(jahr)).turnus;
   return turnus;
 }
 

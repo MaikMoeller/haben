@@ -12,7 +12,7 @@ import {
 } from "@haben/core";
 import { sql } from "drizzle-orm";
 import type { Tx } from "../../db/index.ts";
-import { belegTotals, ZWISCHENKONTEN } from "../umsatzsteuer/index.ts";
+import { belegTotals, vorsteuerkontoGewichte, zwischenkontoGewichte, ZWISCHENKONTEN } from "../umsatzsteuer/index.ts";
 import { vorsteuerAbschreibung } from "./vorsteuer-ausgleich.ts";
 
 /** Gemeinsame Skontobuchung: Originalbeträge, kumulierter Abzug und gegebenenfalls der Rest des Zwischenkontos. */
@@ -34,13 +34,16 @@ export async function belegSkontoPosting(
   datum: string,
 ) {
   const totals = await belegTotals(tx, doc);
+  const zwischenkontoAnteile = await vorsteuerAbschreibung(tx, doc, totals, amount, datum);
   return documentWriteOffPosting(
     totals,
     amount,
     kr,
     doc.vorsteuerAnteil ?? doc.vorsteuerAbzug,
-    await vorsteuerAbschreibung(tx, doc, totals, amount, datum),
+    zwischenkontoAnteile,
     await skontoVorsteuer(tx, doc, totals, amount),
+    // Die Minderung der Vorsteuer folgt dem Stand ihrer KOST1 (#484): auf dem Zwischenkonto, solange dort etwas steht
+    zwischenkontoAnteile ? await zwischenkontoGewichte(tx, doc.id, datum) : await vorsteuerkontoGewichte(tx, doc.id),
   );
 }
 

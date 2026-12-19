@@ -12,6 +12,7 @@ import {
   type PostingLine,
   type Section4Provision,
   inBasisPoints,
+  kalenderjahr,
 } from "@haben/core";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -124,7 +125,7 @@ export async function kategoriebuchung(
   // Bei steuerfreien Erlösen zählt für die Umsatzsteuer der Leistungstag (Abschn. 19.7 Abs. 1 UStAE, USt 1 E Zeile 23),
   // sonst der Zahlungstag, wie die Voranmeldung ihn liest (computeVatFigures)
   const stichtag = angabe.kategorie === "steuerfrei" && eingabe.serviceDate ? eingabe.serviceDate : bank.bookingDate;
-  const kleinunternehmer = await kleinunternehmerForMonth(Number(stichtag.slice(0, 4)), Number(stichtag.slice(5, 7)), tx);
+  const kleinunternehmer = await kleinunternehmerForMonth(kalenderjahr(stichtag), Number(stichtag.slice(5, 7)), tx);
   const fehler = kategorieFehler(angabe, kleinunternehmer);
   if (fehler) throw new KategorieError(fehler);
   const target: Kategoriebuchung["target"] = { category: angabe.kategorie, taxRate: angabe.steuersatz, ownAccountId };

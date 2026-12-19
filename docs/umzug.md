@@ -132,6 +132,7 @@ Erlös und Aufwand stehen schon in den alten Büchern. Haben bucht deshalb gegen
 | --- | --- |
 | Rechnung, Ist-Versteuerung | Noch nicht angemeldet; fällig mit dem Zahlungseingang in Haben, in der Voranmeldung des Zahlungsmonats |
 | Rechnung, Soll-Versteuerung | Schon im alten Programm angemeldet; Haben zählt sie nicht noch einmal |
+| Rechnung zu 0 % | Ohne Kennzahl, auch Zahlung, Ausbuchung, Storno und Korrektur in Haben: Haben übernimmt Rechnungen aus Lexoffice und sevDesk als „Regulär“ ohne ihre Steuerart, und 0 % kann dort auch steuerfrei, Ausland oder Kleinunternehmer sein. War es Photovoltaik (§ 12 Abs. 3 UStG), trägst du in der Voranmeldung unter [Werte von Hand ändern](umsatzsteuer.md#werte-von-hand-ändern) in Kz 87 ein, was Haben sonst melden würde: bei Ist Zahlungen und Erstattungen, bei Soll nur Minderungen wie Skonto, Forderungsausfall (auch in Kz 50), Storno und Korrektur. Die [Umsatzsteuererklärung](jahreserklaerung.md#umsatzsteuererklärung) rechnet Haben ohne diese Beträge |
 | Eingangsbeleg | Vorsteuer schon im alten Programm angemeldet; Haben zählt sie nicht noch einmal |
 | Eingangsbeleg als Kleinunternehmer oder [ohne Vorsteuerabzug](belege.md#ohne-vorsteuerabzug) | Keine Vorsteuer ([§ 15 Abs. 2 Satz 1 Nr. 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__15.html), als Kleinunternehmer mit [§ 19 Abs. 1](https://www.gesetze-im-internet.de/ustg_1980/__19.html)); die Zahlung zählt in der EÜR brutto in der Kategorie des Belegs |
 | Eingangsbeleg mit [nicht abziehbaren Geschenken](belege.md#kategorien) | Keine Vorsteuer ([§ 15 Abs. 1a UStG](https://www.gesetze-im-internet.de/ustg_1980/__15.html)); die Zahlung zählt in der EÜR brutto in der Spalte „nicht abziehbar“. Hat das alte Programm die Vorsteuer abgezogen, korrigierst du dort |
@@ -189,7 +190,7 @@ Was die API nicht liefert, lädst du als Datei hoch: Art, Geschäftsjahr (beim D
 | Kontoauszug | von der Bank, als PDF | Ablegen |
 | Sonstiges | alles andere, was du aufheben willst | Ablegen |
 
-Jede Datei bleibt byte-genau erhalten und liegt unter ihrem SHA-256. Dieselbe Datei zweimal lehnt Haben ab.
+Jede Datei bleibt byte-genau erhalten, Haben erkennt sie an ihrem SHA-256. Dieselbe Datei zweimal lehnt Haben ab.
 
 > [!IMPORTANT]
 > Bei IDEA-Export, ELSTER-Protokollen und Kontoauszügen ist das **Geschäftsjahr** Pflicht; danach richten sich Abgleich und Jahresexport.

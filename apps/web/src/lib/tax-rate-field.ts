@@ -11,6 +11,7 @@ import {
   type TaxRateKind,
   type TaxRatePeriod,
   type BasisPoints,
+  kalenderjahr,
 } from "@haben/core";
 
 /*
@@ -33,7 +34,7 @@ const KIND_LABELS: Record<TaxRateKind, string> = { standard: "Regelsatz", reduce
 function presetMeta(entry: TaxRatePeriod): string {
   if (!entry.from || !entry.to) return KIND_LABELS[entry.kind];
   const day = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
-  return `${KIND_LABELS[entry.kind]} ${day(entry.from)}–${day(entry.to)}${entry.to.slice(0, 4)}`;
+  return `${KIND_LABELS[entry.kind]} ${day(entry.from)}–${day(entry.to)}${kalenderjahr(entry.to)}`;
 }
 
 /** Was das Feld zeigt: „19 %“, „7,8 %“ */

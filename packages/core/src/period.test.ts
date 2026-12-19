@@ -4,6 +4,7 @@ import {
   currentMonth,
   currentYear,
   dueDate,
+  datumDeutsch,
   germanDay,
   isQuarter,
   monthsOfPeriod,
@@ -99,6 +100,10 @@ describe("Datum in Deutschland, unabhängig von der Zeitzone des Prozesses", () 
   // 31.12.2026 23:30 UTC ist in Deutschland schon 2027 (MEZ), 30.06.2026 22:30 UTC der 1. Juli (MESZ)
   const silvester = new Date("2026-12-31T23:30:00Z");
   const sommer = new Date("2026-06-30T22:30:00Z");
+
+  it("datumDeutsch: TT.MM.JJJJ", () => {
+    expect(datumDeutsch("2026-11-01")).toBe("01.11.2026");
+  });
 
   it("germanDay: der Kalendertag", () => {
     expect(germanDay(silvester)).toBe("2027-01-01");

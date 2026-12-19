@@ -1,4 +1,5 @@
 import type { ScheduleAsset, ScheduleYear } from "./afa.ts";
+import { afaJahr as wirtschaftsjahrVon } from "./afa-stufenplan.ts";
 import { EBILANZ_KONTEN } from "./ebilanz.ts";
 import type { Cents } from "./money.ts";
 import type { Kontenrahmen } from "./posting.ts";
@@ -34,12 +35,13 @@ export function anlagenspiegelZeile(
 ): AnlagenspiegelZeile | null {
   const position = EBILANZ_KONTEN[kontenrahmen][asset.account]?.[0];
   if (!position) throw new Error(`Anlagekonto ${asset.account} hat keine Position in der E-Bilanz`);
-  const start = Number((asset.opening?.date ?? asset.acquisitionDate).slice(0, 4));
+  const start = wirtschaftsjahrVon(asset.opening?.date ?? asset.acquisitionDate, asset);
   const row = schedule.find((r) => r.year === year);
   const last = schedule.at(-1);
   const written = asset.method === "gwg" || asset.method === "sammelposten";
   // Abgang im Jahr: verkauft oder entnommen, bei GWG und Sammelposten auch das Jahr der letzten AfA
-  const leaves = (asset.disposalDate && asset.method !== "sammelposten" ? Number(asset.disposalDate.slice(0, 4)) : null) ?? (written ? last?.year : null);
+  const leaves =
+    (asset.disposalDate && asset.method !== "sammelposten" ? wirtschaftsjahrVon(asset.disposalDate, asset) : null) ?? (written ? last?.year : null);
   if (year < start || (leaves != null && year > leaves)) return null;
   const cost = asset.cost;
   const akAnfang = start < year || asset.opening ? cost : 0;

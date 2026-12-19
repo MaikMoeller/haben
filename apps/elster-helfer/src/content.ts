@@ -2,19 +2,15 @@
  * Läuft auf jeder Formularseite von Mein ELSTER. Trägt die Werte aus Haben ein und zeigt eine Leiste: was auf dieser
  * Seite eingetragen wurde, was abweicht, was von Hand einzutragen ist und was auf keiner bisher besuchten Seite stand.
  * Abweichende Werte überschreibt sie erst, wenn der Nutzer in der Leiste darauf klickt.
- * Die Werte liegen in chrome.storage.session und sind weg, sobald der Browser geschlossen wird.
+ * Die Werte liegen im Sitzungsspeicher und sind weg, sobald der Browser geschlossen wird; gelesen über den Hintergrund
+ * (sitzung.ts).
  */
 import { type ElsterFeld, type Ergebnis, ausfuellen, formularAusPfad, type MeinElsterWerte, type Person } from "./fill.ts";
+import { gefundenSpeichern, sitzungLesen } from "./sitzung.ts";
 
 interface Abschnitt {
   titel: string;
   eintraege: string[];
-}
-
-/** Gespeicherter Stand: die Werte aus Haben und je Formular die Kennungen, deren Feld schon auf einer Seite stand */
-interface Sitzung {
-  werte?: MeinElsterWerte;
-  gefunden?: Record<string, string[]>;
 }
 
 /** Eine Zeile der Leiste; Einträge aus `ausfuellen` und offene Felder aus Haben haben dieselben Grundangaben */
@@ -74,8 +70,8 @@ function leiste(text: string, teile: Abschnitt[], aktionen: { neu: () => void; u
   const host = document.createElement("div");
   host.id = "haben-elster-leiste";
   const shadow = host.attachShadow({ mode: "open" });
+  // Nur fester Text im HTML: Der Linter von Mozilla Add-ons lehnt innerHTML mit eingesetzten Werten ab
   shadow.innerHTML = `
-    <style>${STIL}</style>
     <aside aria-label="Haben für Mein ELSTER">
       <h2>Haben für Mein ELSTER</h2>
       <p class="text"></p>
@@ -83,6 +79,9 @@ function leiste(text: string, teile: Abschnitt[], aktionen: { neu: () => void; u
       <p><small>Prüfen und absenden machst du in Mein ELSTER. Die Erweiterung klickt nie.</small></p>
       <div class="actions"><button type="button" class="neu">Erneut eintragen</button><button type="button" class="ueber" hidden>Abweichende mit Haben überschreiben</button><button type="button" class="zu">Schließen</button></div>
     </aside>`;
+  const stil = document.createElement("style");
+  stil.textContent = STIL;
+  shadow.prepend(stil);
   const knopf = (klasse: string) => shadow.querySelector<HTMLButtonElement>(`.${klasse}`) as HTMLButtonElement;
   (shadow.querySelector(".text") as HTMLElement).textContent = text;
   const container = shadow.querySelector(".teile") as HTMLElement;
@@ -109,7 +108,7 @@ function leiste(text: string, teile: Abschnitt[], aktionen: { neu: () => void; u
 }
 
 async function start(): Promise<void> {
-  const { werte, gefunden = {} } = (await chrome.storage.session.get(["werte", "gefunden"])) as Sitzung;
+  const { werte, gefunden = {} } = await sitzungLesen();
   if (!werte) return;
   const hier = formularAusPfad(location.pathname);
   if (!hier) return;
@@ -119,7 +118,7 @@ async function start(): Promise<void> {
     const ergebnis = ausfuellen(document, werte, optionen);
     const bisher = new Set([...(gefunden[schluessel] ?? []), ...ergebnis.kennungen]);
     gefunden[schluessel] = [...bisher];
-    await chrome.storage.session.set({ gefunden });
+    await gefundenSpeichern(gefunden);
     const offen = werte.felder.filter((f) => !bisher.has(f.kennung));
     leiste(zusammenfassung(werte, ergebnis, offen.length), abschnitte(werte, ergebnis, offen), {
       neu: () => void eintragen(),

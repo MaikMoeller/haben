@@ -1,4 +1,5 @@
 import {
+  groupedQuoteLineNumbers,
   type OutgoingTaxDetails,
   outgoingTaxIssues,
   type PaymentMethod,
@@ -20,7 +21,7 @@ import {
 } from "@haben/core";
 import { land } from "../lib/land.ts";
 import { type Dispatch, type FormEvent, type ReactNode, type SetStateAction, useState } from "react";
-import { positionenFehler } from "../lib/editor-lines.ts";
+import { positionenFehler, updateEditorLine } from "../lib/editor-lines.ts";
 import { gueltigesZahlungsziel, type InvoiceFormat } from "../lib/invoice.ts";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
@@ -32,6 +33,9 @@ import { type LineState, lineState, type ParsedLine, parseLine, type RecurringLi
 import { useArbeitskostenSchalter } from "./ArbeitskostenField.tsx";
 import { PREIS_AUSBLENDEN_HINWEIS } from "./LineLayout.tsx";
 import { LinesCard } from "./LinesCard.tsx";
+import { EinklappAbschnitt } from "./firma/EinklappAbschnitt.tsx";
+import { Rechnungskostenstelle } from "./InvoiceEditorKostenstellen.tsx";
+import type { KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
 import { SERIE_NAMEN, SERIE_PLATZHALTER } from "./beleg-platzhalter-werte.ts";
 import type { TextBlockOption } from "./TextBlockField.tsx";
 import { useAbschnitte } from "./use-abschnitte.ts";
@@ -77,6 +81,7 @@ export function RecurringForm({
   contacts,
   textBlocks = [],
   units = [],
+  kostenstellen,
   kleinunternehmer,
   busy,
   run,
@@ -91,6 +96,7 @@ export function RecurringForm({
   textBlocks?: TextBlockOption[];
   /** Eigene Einheiten (#748) neben den festen */
   units?: readonly string[];
+  kostenstellen: readonly KostenstellenWahlwert[];
   kleinunternehmer: boolean;
   busy: boolean;
   run: Aktion;
@@ -177,6 +183,7 @@ export function RecurringForm({
             abschnitt={abschnitte.abschnitt}
             arbeitskosten={arbeitskosten}
             setArbeitskosten={setArbeitskosten}
+            kostenstellen={<SerienKostenstellen kostenstellen={kostenstellen} lines={lines} setLines={setLines} grouped={v.groupedNumbering} />}
           />
         </fieldset>
       </form>
@@ -203,6 +210,52 @@ export function RecurringForm({
         onClose={() => setNewContactName(null)}
       />
     </div>
+  );
+}
+
+/** Je Position wie auf der Rechnung, ohne Vorgabe für die ganze Vorlage. */
+function SerienKostenstellen({
+  kostenstellen,
+  lines,
+  setLines,
+  grouped,
+}: {
+  kostenstellen: readonly KostenstellenWahlwert[];
+  lines: readonly LineState[];
+  setLines: Dispatch<SetStateAction<LineState[]>>;
+  grouped: boolean;
+}) {
+  const [offen, setOffen] = useState<boolean | null>(null);
+  const zugeordnet = lines.filter((line) => line.kost1Id || line.kost2Id).length;
+  if (offen === null && zugeordnet === 0 && !kostenstellen.some((k) => !k.archivedAt)) return null;
+  const nummern = groupedQuoteLineNumbers(lines, grouped);
+  return (
+    <EinklappAbschnitt
+      id="serie-kostenstellen"
+      titel="Kostenstellen je Position"
+      kurz={zugeordnet ? `${zugeordnet} zugeordnet` : undefined}
+      offen={offen === true}
+      onOffen={setOffen}
+      ebene={2}
+    >
+      {lines.map((zeile, i) => (
+        <div className="form-row cols-2" key={zeile.key}>
+          {(["kost1", "kost2"] as const).map((dimension) => {
+            const feld = `${dimension}Id` as const;
+            return (
+              <Rechnungskostenstelle
+                key={feld}
+                kostenstellen={kostenstellen}
+                dimension={dimension}
+                label={`${dimension.toUpperCase()} Position ${nummern[i]}`}
+                value={zeile[feld] ?? ""}
+                onChange={(id) => setLines((prev) => prev.map((line) => (line.key === zeile.key ? updateEditorLine(line, { [feld]: id || null }) : line)))}
+              />
+            );
+          })}
+        </div>
+      ))}
+    </EinklappAbschnitt>
   );
 }
 

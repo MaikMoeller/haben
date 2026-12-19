@@ -84,7 +84,64 @@ describe.skipIf(!testDatabaseUrl)("Gebuchte Kosten je Kostenstelle (Postgres)", 
     const [allocation] = await sql<{ id: string }[]>`select id from allocations where transaction_id = ${transactionId}`;
     await bank.reverseAllocation("test", allocation!.id, "2026-02-20");
     const februar = await bericht({ von: "2026-02-01", bis: "2026-02-28", seite: 1, modus: "euer" });
-    expect(februar.gruppen.find((g) => g.code === "ZAHLUNG")?.betrag).toBe(-5_000);
+    // Die Vorsteuer der Teilzahlung gehört zur KOST1 des Belegs (#484): 5 000 netto und 950 Vorsteuer wandern zurück
+    expect(februar.gruppen.find((g) => g.code === "ZAHLUNG")?.betrag).toBe(-5_950);
+    await leeren(sql)`truncate journal_lines, journal_entries, allocations, bank_transactions, bank_imports, bank_accounts, documents, cost_centers cascade`;
+  });
+
+  it("ordnet die Vorsteuer eines Belegs je Position ihrer KOST1 zu, ohne die EÜR-Summen zu ändern (#484)", async () => {
+    const bank = await import("../bank/index.ts");
+    const belege = await import("../belege/documents.ts");
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    const { euerAusDemJournal } = await import("./euer-quelle.ts");
+    const { db } = await import("../../db/index.ts");
+    const a = await createCostCenter("test", { dimension: "kost1", code: "VST_A", name: "Fahrzeug A" });
+    const b = await createCostCenter("test", { dimension: "kost1", code: "VST_B", name: "Fahrzeug B" });
+    const konto = await bank.createAccount("test", { name: "Testkonto", iban: "DE02100100100006820101" });
+    const { id } = await belege.uploadDocument("test", { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9]), filename: "tanken.jpg" });
+    await belege.updateDocument("test", id, {
+      supplierName: "Muster-Tankstelle",
+      supplierUstId: "",
+      invoiceNumber: "484",
+      documentDate: "2026-03-10",
+      dueDate: null,
+      note: "",
+      payment: "bank",
+      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      positions: [
+        { category: "kfzBetrieb", taxRate: 1900, net: 6_000, kost1Id: a },
+        { category: "kfzBetrieb", taxRate: 1900, net: 4_000, kost1Id: b },
+      ],
+    });
+    await belege.bookDocument("test", id);
+    for (const [tag, betrag] of [
+      ["2026-03-12", -3_000],
+      ["2026-03-20", -8_900],
+    ] as const) {
+      const { transactionId } = await bank.umsatzEintragen("test", {
+        id: crypto.randomUUID(),
+        bankAccountId: konto.id,
+        bookingDate: tag,
+        counterpartyName: "Muster-Tankstelle",
+        amount: betrag,
+      });
+      await bank.allocate("test", { kind: "document", transactionId, documentId: id, amount: betrag });
+    }
+    // Nach Buchungsdatum steht nur die GuV: Vorsteuer ist Bilanz und fehlt, wie ohne KOST1 an der Steuer
+    const gebucht = await bericht({ von: "2026-03-01", bis: "2026-03-31", seite: 1 });
+    expect(gebucht.gruppen.filter((g) => g.code?.startsWith("VST_")).map((g) => [g.code, g.betrag])).toEqual([
+      ["VST_A", 6_000],
+      ["VST_B", 4_000],
+    ]);
+    // Nach EÜR-Datum gehört die Vorsteuer der Zahlungen zur KOST1 ihrer Position; die Summe bleibt die der EÜR
+    const euer = await bericht({ von: "2026-03-01", bis: "2026-03-31", seite: 1, modus: "euer" });
+    expect(euer.gruppen.filter((g) => g.code?.startsWith("VST_")).map((g) => [g.code, g.betrag])).toEqual([
+      ["VST_A", 7_140],
+      ["VST_B", 4_760],
+    ]);
+    expect(euer.gruppen.find((g) => g.code === null)?.betrag).toBe(0);
+    const amtlich = await euerAusDemJournal(2026, db);
+    expect(euer.gruppen.reduce((s, g) => s + g.betrag, 0)).toBe(amtlich.ausgaben.reduce((s, z) => s + z.amount, 0));
     await leeren(sql)`truncate journal_lines, journal_entries, allocations, bank_transactions, bank_imports, bank_accounts, documents, cost_centers cascade`;
   });
 

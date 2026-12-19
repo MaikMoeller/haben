@@ -98,3 +98,22 @@ describe("§ 19 nach dem Wechsel zur Regelbesteuerung", () => {
     expect(outgoingTaxIssues("kleinunternehmer", null, false, "DE").join(" ")).toContain("in den Einstellungen nicht eingeschaltet");
   });
 });
+
+// #2938: Umsätze vor dem Übergang zu § 19 unterliegen der Regelbesteuerung, auch wenn die Rechnung danach kommt
+// (Abschn. 19.7 Abs. 5 Satz 1 UStAE, BMF-Schreiben vom 18.03.2025)
+describe("Leistung vor dem Wechsel zum Kleinunternehmer", () => {
+  it.each(["regulaer", "ig_lieferung", "ausfuhr", "bauleistung_13b", "steuerfrei_vorsteuer"] as const)("lässt %s zu", (treatment) => {
+    expect(outgoingTaxIssues(treatment, null, true, "DE", false)).toEqual([]);
+  });
+
+  it("lehnt § 19 ab und nennt den Grund", () => {
+    expect(outgoingTaxIssues("kleinunternehmer", null, true, "DE", false)).toEqual([
+      "Die Leistung stammt aus einem Jahr vor deinem Wechsel zum Kleinunternehmer und unterliegt der Regelbesteuerung; bitte eine andere Behandlung wählen",
+    ]);
+  });
+
+  it("eine Leistung nach dem Wechsel weiter nur als Kleinunternehmer", () => {
+    expect(outgoingTaxIssues("regulaer", null, true, "DE", true).join(" ")).toContain("Als Kleinunternehmer");
+    expect(outgoingTaxIssues("kleinunternehmer", null, true, "DE", true)).toEqual([]);
+  });
+});

@@ -79,6 +79,9 @@ describe("antwortenAus", () => {
         kasse: false,
         lastschriften: true,
         anlagen: true,
+        dauerbelege: true,
+        ueberweisungen: true,
+        pauschalen: true,
         elsterhinweise: true,
       },
     });

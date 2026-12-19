@@ -1,7 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { abzugEinspielen } from "./abzug.ts";
 import { axeVerstoesse, bestaetigen, CUSTOMERS, editorMenue, enterFreeText, kundeWaehlen } from "./einrichtung.ts";
-import { pickOption } from "./pick-option.ts";
 import { gehe, warteAufHydrierung } from "./warten.ts";
 
 /** Positionskopien in den drei Editoren, mit eigenem Server und dem Abzug aus rechnungen.spec.ts. */
@@ -47,39 +46,21 @@ test("Rechnung: eine Position kopieren, unabhängig bearbeiten und als Entwurf s
   await gehe(page, "/rechnungen/neu");
   await kundeWaehlen(page, `${CUSTOMERS[0]!.name} · ${CUSTOMERS[0]!.city}`);
   await beschreibung(page, "1").fill("Wartung");
-  await positionen(page).getByLabel("Artikelnummer Position 1 (optional)").fill("W-42");
   await positionen(page).getByLabel("Menge Position 1").fill("2,5");
   await preis(page, "1").fill("120,00");
-  await pickOption(positionen(page).getByLabel("Einheit Position 1", { exact: true }), "Std.");
-  await pickOption(positionen(page).getByLabel("Steuersatz Position 1", { exact: true }), "7 %");
-  await page.getByRole("button", { name: "Beschreibung ergänzen zu Position 1" }).click();
-  await positionen(page).getByLabel("Beschreibung zu Position 1 (optional)").fill("Fernwartung\nund Bericht");
-  await positionen(page).getByLabel("Rabatt Position 1, Prozent oder Betrag").fill("10 %");
 
-  await menue(page, "1").click();
-  await page.getByRole("menuitem", { name: "Überschrift darüber einfügen" }).click();
-  await positionen(page).getByLabel("Überschrift über Position 1", { exact: true }).fill("Service");
-  await menue(page, "1").click();
-  await page.getByRole("menuitem", { name: "Zwischensumme darunter einfügen" }).click();
+  // Alle Angaben der Kopie, Überschrift und Zwischensumme: positionszeilen.test.ts (Position duplizieren)
   await kopieren(page, "1");
-  await expect(positionen(page).getByRole("textbox", { name: /Überschrift über Position/ })).toHaveCount(1);
-  await expect(positionen(page).locator(".line-subtotal")).toHaveText(/Zwischensumme\s*270,00\s*€/);
   await expect(beschreibung(page, "2")).toHaveValue("Wartung");
-  await expect(positionen(page).getByLabel("Artikelnummer Position 2 (optional)")).toHaveValue("W-42");
   await expect(positionen(page).getByLabel("Menge Position 2")).toHaveValue("2,5");
   await expect(preis(page, "2")).toHaveValue("120,00");
-  await expect(positionen(page).getByLabel("Einheit Position 2", { exact: true })).toHaveText("Std.");
-  await expect(positionen(page).getByLabel("Steuersatz Position 2", { exact: true })).toHaveText("7 %");
-  await expect(positionen(page).getByLabel("Beschreibung zu Position 2 (optional)")).toHaveValue("Fernwartung\nund Bericht");
-  await expect(positionen(page).getByLabel("Rabatt Position 2, Prozent oder Betrag")).toHaveValue("10 %");
-  await expect(positionen(page).locator(".line-net-value")).toHaveText([/270,00\s*€/, /270,00\s*€/]);
+  await expect(positionen(page).locator(".line-net-value")).toHaveText([/300,00\s*€/, /300,00\s*€/]);
 
   await beschreibung(page, "2").fill("Wartung vor Ort");
   await expect(beschreibung(page, "1")).toHaveValue("Wartung");
   await kopieren(page, "2");
   await positionen(page).getByRole("button", { name: "Position 3 entfernen" }).click();
   await expect(beschreibung(page, "3")).toHaveCount(0);
-  await expect(positionen(page).locator(".line-subtotal")).toHaveText(/Zwischensumme\s*270,00\s*€/);
 
   const serverFunktion = /\/_serverFn\//;
   const antwort = Promise.withResolvers<void>();

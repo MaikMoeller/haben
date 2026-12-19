@@ -19,14 +19,16 @@ export async function anlagenFuerBwa(jahre: readonly number[], q: Db | Tx = db):
   if (assets.length === 0) return [];
   const ids = assets.map((a) => a.id);
   const gebucht = await bookedYears(ids, q);
-  const tax = !nutztHandelsplan((await loadCompany(q)).rechtsform);
+  const company = await loadCompany(q);
+  const tax = !nutztHandelsplan(company.rechtsform);
+  const beginnMonat = company.wirtschaftsjahrBeginn;
   const minderungen = tax ? await iabHerabsetzungen(ids, q) : new Map<string, number>();
   const ergebnis: BwaAnlagenJahr[] = [];
   for (const jahr of jahre) {
     const kleinunternehmer = await kleinunternehmerInYear(jahr, q);
     for (const asset of assets) {
-      const row = scheduleOf(asset, jahr, tax, minderungen.get(asset.id)).find((r) => r.year === jahr);
-      const ohne = scheduleOf(asset, jahr, tax).find((r) => r.year === jahr);
+      const row = scheduleOf(asset, jahr, { beginnMonat, tax, herabsetzung: minderungen.get(asset.id) }).find((r) => r.year === jahr);
+      const ohne = scheduleOf(asset, jahr, { beginnMonat, tax }).find((r) => r.year === jahr);
       const privat = privateUseForYear(asset, jahr, kleinunternehmer);
       const entnahme = withdrawalForYear(asset, jahr, kleinunternehmer);
       const istGebucht = gebucht.get(asset.id)?.includes(jahr) ?? false;
@@ -40,6 +42,7 @@ export async function anlagenFuerBwa(jahre: readonly number[], q: Db | Tx = db):
         disposalDate: asset.disposalDate,
         usefulLifeMonths: asset.usefulLifeMonths,
         jahr,
+        beginnMonat,
         gebucht: istGebucht,
         afa: row?.depreciation ?? 0,
         afaOhneHerabsetzung: ohne?.depreciation ?? 0,

@@ -425,6 +425,8 @@ test("Handy: Der Beleg öffnet als Blatt von unten, auch ein PDF", async ({ page
   await page.setViewportSize(HANDY);
   const datei = await oeffnen(page, RECHNUNG);
   await page.locator(".action-bar").getByRole("button", { name: "Beleg" }).click();
+  // Ein Knopf, kein Link in einen eigenen Tab (#2155)
+  await expect(page.locator(".action-bar").getByRole("link", { name: "Beleg" })).toHaveCount(0);
   const blatt = page.getByRole("dialog", { name: "Beleg" });
   await expect(blatt).toBeVisible();
   await geladen(blatt.getByRole("img", { name: "Seite 1" }));

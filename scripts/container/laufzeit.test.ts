@@ -39,6 +39,12 @@ describe("Skripte im Laufzeit-Image (laufzeit.ts)", () => {
     ).toBe('import "@speicherstadt/pdf/worker";');
   });
 
+  it("enthält den isolierten Prozess für die Prüfung von PDF-Briefpapier", () => {
+    const pfad = lesen("Containerfile").match(/BRIEFPAPIER_PDF_WORKER_PATH=(\S+)/)?.[1];
+    expect(pfad).toBeTruthy();
+    expect(SKRIPTE).toContain(imRepo(pfad ?? ""));
+  });
+
   it("enthält jedes Skript, das die Doku im Container starten lässt", () => {
     const docs = readdirSync(new URL("../../docs/", import.meta.url)).filter((datei) => datei.endsWith(".md"));
     // docker compose exec app bun …, docker compose run … --entrypoint bun app …

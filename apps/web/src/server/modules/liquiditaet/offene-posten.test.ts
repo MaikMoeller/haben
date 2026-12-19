@@ -20,6 +20,7 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Konten und offene Poste
   let konten: typeof import("./konten.ts");
   let offene: typeof import("./offene-posten.ts");
   let kontext: typeof import("./kontext.ts");
+  let mandates: typeof import("../stammdaten/sepa-mandate.ts");
 
   beforeAll(async () => {
     sql = await setupTestDb();
@@ -30,6 +31,7 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Konten und offene Poste
     konten = await import("./konten.ts");
     offene = await import("./offene-posten.ts");
     kontext = await import("./kontext.ts");
+    mandates = await import("../stammdaten/sepa-mandate.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -70,7 +72,7 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Konten und offene Poste
     expect(stand).toMatchObject({ bestand: 1_500_000, ruecklage: 500_000 });
   });
 
-  async function rechnung(contactId: string, net: number, issueDate: string) {
+  async function rechnung(contactId: string, net: number, issueDate: string, extra: { paymentMethod?: "lastschrift"; sepaMandateId?: string } = {}) {
     const draft = await invoices.createDraft(ACTOR, {
       contactId,
       issueDate,
@@ -80,6 +82,7 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Konten und offene Poste
       format: "zugferd",
       note: "",
       lines: [{ description: "Beratung", quantity: 1000, unit: "Std." as const, unitPrice: net, taxRate: 1900 as const }],
+      ...extra,
     });
     return invoices.finalizeInvoice(ACTOR, draft.id, kleinunternehmerStand);
   }
@@ -174,4 +177,105 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Konten und offene Poste
       expect(posten.map((p) => [p.betrag, p.richtung])).toEqual([[119_000, "aus"]]);
     }
   }, 30_000);
+
+  it.each([
+    ["SKR03", "ist"],
+    ["SKR04", "soll"],
+  ] as const)(
+    "Zahlungsverhalten: Forderung steht beim Median der Tage über Fälligkeit, ab drei bezahlten Rechnungen, nur mit Schalter; Lastschrift bleibt bei der Fälligkeit (%s, %s)",
+    async (kontenrahmen, versteuerung) => {
+      await firma(sql, { kontenrahmen, versteuerung });
+      await sql`update company set glaeubiger_id = 'DE98ZZZ09999999999', bic = 'COBADEFFXXX', bank = 'Commerzbank'`;
+      const contactId = await kunde(contacts);
+      // Drei bezahlte Rechnungen, fällig 14 Tage nach Rechnungsdatum, bezahlt 5, 12 und 20 Tage danach
+      const bezahlte: [string, string][] = [
+        ["2026-01-02", "2026-01-21"],
+        ["2026-01-05", "2026-01-31"],
+        ["2026-01-09", "2026-02-12"],
+      ];
+      for (const [i, [datum, zahltagIso]] of bezahlte.entries()) {
+        const r = await rechnung(contactId, 100_000, datum);
+        const dkbDatum = `${zahltagIso.slice(8, 10)}.${zahltagIso.slice(5, 7)}.${zahltagIso.slice(2, 4)}`;
+        await bank.importStatement(ACTOR, dkbCsv([[dkbDatum, "Nordwerk", `Zahlung ${i}`, "1.190,00"]]), null);
+        const [tx] = await sql<{ id: string }[]>`select id from bank_transactions where purpose = ${`Zahlung ${i}`}`;
+        await bank.allocate(ACTOR, { kind: "invoice", transactionId: tx!.id, invoiceId: r.id, amount: 119_000 });
+      }
+      // Neu: fällig Freitag, 27.02.; dazu eine Rechnung per Lastschrift mit demselben Fälligkeitstag
+      const neu = await rechnung(contactId, 100_000, "2026-02-13");
+      const mandateId = await mandates.createMandate(
+        ACTOR,
+        contactId,
+        {
+          reference: "KD-1042-01",
+          signedOn: "2026-01-02",
+          scheme: "CORE",
+          firstSequence: "FRST",
+          debtorName: "Nordwerk Software GmbH",
+          debtorIban: "DE02120300000000202051",
+        },
+        "2026-02-16",
+      );
+      const lastschrift = await rechnung(contactId, 100_000, "2026-02-13", { paymentMethod: "lastschrift", sepaMandateId: mandateId });
+
+      const k = await kontext.ladeKontext("2026-02-16", "13w");
+      const posten = await offene.offenePostenPosten(k, { ueberfaellige: true });
+      const mit = posten.find((p) => p.quelle.id === neu.id)!;
+      expect(mit).toMatchObject({ datum: "2026-03-11", zahlungsverhalten: { faellig: "2026-02-27", tage: 12 } });
+      if (versteuerung === "ist") expect(mit.steuer).toEqual({ betrag: 19_000, datum: "2026-03-11" });
+      else expect(mit.steuer).toBeUndefined();
+
+      const ls = posten.find((p) => p.quelle.id === lastschrift.id)!;
+      expect(ls).toMatchObject({ datum: "2026-02-27" });
+      expect(ls).not.toHaveProperty("zahlungsverhalten");
+
+      // Ohne den Schalter die heutige Vorschau
+      const [aus] = await offene.offenePostenPosten({ ...k, zahlungsverhalten: false }, { ueberfaellige: true });
+      expect(aus).toMatchObject({ datum: "2026-02-27" });
+      expect(aus).not.toHaveProperty("zahlungsverhalten");
+
+      // Ein Kunde mit nur zwei bezahlten Rechnungen bleibt bei der Fälligkeit
+      const wenig = await kunde(contacts);
+      for (const [i, [datum, zahltagIso]] of bezahlte.slice(0, 2).entries()) {
+        const r = await rechnung(wenig, 100_000, datum);
+        const dkbDatum = `${zahltagIso.slice(8, 10)}.${zahltagIso.slice(5, 7)}.${zahltagIso.slice(2, 4)}`;
+        await bank.importStatement(ACTOR, dkbCsv([[dkbDatum, "Wenig", `Wenig ${i}`, "1.190,00"]]), null);
+        const [tx] = await sql<{ id: string }[]>`select id from bank_transactions where purpose = ${`Wenig ${i}`}`;
+        await bank.allocate(ACTOR, { kind: "invoice", transactionId: tx!.id, invoiceId: r.id, amount: 119_000 });
+      }
+      const wenigNeu = await rechnung(wenig, 100_000, "2026-02-13");
+      const alle = await offene.offenePostenPosten(await kontext.ladeKontext("2026-02-16", "13w"), { ueberfaellige: true });
+      expect(alle.find((p) => p.quelle.id === wenigNeu.id)).toMatchObject({ datum: "2026-02-27" });
+
+      // Eine Erstattung nach dem Storno einer bezahlten Rechnung bleibt bei der Fälligkeit, auch wenn der Kunde
+      // inzwischen drei bezahlte Rechnungen hat.
+      const storniert = await rechnung(contactId, 100_000, "2026-02-13");
+      await bank.createCashInvoiceEntry(ACTOR, { invoiceId: storniert.id, date: "2026-02-14", amount: 119_000 }, "2026-02-14");
+      const storno = await invoices.cancelInvoice(ACTOR, storniert.id, "2026-02-15");
+      const mitErstattung = await offene.offenePostenPosten(k, { ueberfaellige: true });
+      const erstattung = mitErstattung.find((p) => p.quelle.id === storno.id)!;
+      // Der Storno ist am 15.02. fällig; überfällig steht er am nächsten Werktag, nicht am Median 12 Tage später.
+      expect(erstattung).toMatchObject({ datum: "2026-02-17", richtung: "aus" });
+      expect(erstattung).not.toHaveProperty("zahlungsverhalten");
+    },
+    60_000,
+  );
+
+  it("Zahlungsverhalten: länger als 12 Monate zurückliegende Zahlungen zählen nicht für den Median (#2759)", async () => {
+    await firma(sql, { kontenrahmen: "SKR03", versteuerung: "ist" });
+    const contactId = await kunde(contacts);
+    // Bezahlt nach 5, 12 und 20 Tagen, aber alle drei Zahlungen liegen vor dem 16.02.2025, also älter als 12 Monate
+    for (const [datum, zahltag] of [
+      ["2024-01-02", "2024-01-21"],
+      ["2025-01-05", "2025-01-31"],
+      ["2023-01-09", "2023-02-12"],
+    ] as const) {
+      const r = await rechnung(contactId, 100_000, datum);
+      await bank.createCashInvoiceEntry(ACTOR, { invoiceId: r.id, date: zahltag, amount: 119_000 }, zahltag);
+    }
+    const neu = await rechnung(contactId, 100_000, "2026-02-13");
+    const posten = await offene.offenePostenPosten(await kontext.ladeKontext("2026-02-16", "13w"), { ueberfaellige: true });
+    const offen = posten.find((p) => p.quelle.id === neu.id)!;
+    expect(offen).toMatchObject({ datum: "2026-02-27" });
+    expect(offen).not.toHaveProperty("zahlungsverhalten");
+  }, 60_000);
 });

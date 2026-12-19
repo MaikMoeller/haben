@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { prepareCostCenterCodes } from "../kostenstellen/index.ts";
+import { melden } from "../webhooks/index.ts";
 import { lockInvoice } from "./advance-vat.ts";
 import { remainingLines } from "./correction-remainder.ts";
 import { originalProblem, reductionProblem } from "./correction-checks.ts";
@@ -176,6 +177,7 @@ export async function cancelInvoice(actor: string, id: string, today: string): P
         correction,
         correctionLines.filter((line) => line.invoiceId === correction.id),
       );
+    await melden(tx, "rechnung.storniert", id);
     return storno;
   });
 }

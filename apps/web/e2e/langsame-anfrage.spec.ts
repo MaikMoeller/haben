@@ -1,8 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { type ChildProcess, spawn } from "node:child_process";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { appDatabaseUrlFuer } from "./durchlaeufe.ts";
-import { serverEnvironment } from "./server-env.ts";
+import { type EigenerServer, starteEigenenServer, warteAufServer } from "./eigener-server.ts";
 
 /*
  * Der gebaute Server darf eine Anfrage nicht abbrechen, nur weil die Antwort länger als zehn Sekunden braucht
@@ -52,21 +51,9 @@ function delayingProxy(slow: () => boolean): Promise<Server> {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
-async function waitForServer(url: string) {
-  for (let i = 0; i < 60; i++) {
-    try {
-      await fetch(url);
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 500));
-    }
-  }
-  throw new Error(`Server unter ${url} nicht erreichbar`);
-}
-
 const sockets: Socket[] = [];
 let proxy: Server;
-let server: ChildProcess;
+let server: EigenerServer;
 let slow = false;
 
 test.beforeAll(async () => {
@@ -76,25 +63,12 @@ test.beforeAll(async () => {
   const viaProxy = new URL(databaseUrl);
   viaProxy.hostname = "127.0.0.1";
   viaProxy.port = String(address.port);
-  // exec: kill() trifft den Server selbst, nicht nur die Shell
-  server = spawn("sh", ["-c", `exec ${command}`], {
-    stdio: "ignore",
-    env: serverEnvironment({
-      ...process.env,
-      DATABASE_URL: viaProxy.toString(),
-      PORT: String(port),
-      BETTER_AUTH_URL: `http://localhost:${port}`,
-      BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET ?? "e2e-geheimnis-mindestens-zweiunddreissig-zeichen",
-      HABEN_ENCRYPTION_KEY: process.env.HABEN_ENCRYPTION_KEY ?? Buffer.alloc(32, 7).toString("base64"),
-      HABEN_SCHEDULER: "off",
-      HABEN_SETUP_CODE: "e2e-einrichtungscode",
-    }),
-  });
-  await waitForServer(`http://localhost:${port}/api/auth/get-session`);
+  server = starteEigenenServer(command!, { port, datenbank: viaProxy.toString() });
+  await warteAufServer(server, `http://localhost:${port}/api/auth/get-session`);
 });
 
 test.afterAll(async () => {
-  server?.kill();
+  server?.prozess.kill();
   for (const socket of sockets) socket.destroy();
   await new Promise((r) => proxy?.close(r));
 });

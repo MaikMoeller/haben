@@ -1,4 +1,4 @@
-import { buchungstagBeleg } from "@haben/core";
+import { buchungstagBeleg, kalenderjahr } from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
 import { datumGesperrt } from "../buchhaltung/index.ts";
 
@@ -30,7 +30,7 @@ export function ohneKreditor(
   company: { datevPersonenkontenAb: number | null },
 ): boolean {
   const ab = company.datevPersonenkontenAb;
-  return doc.payment !== "bank" && !doc.supplierContactId && ab !== null && Number(doc.documentDate!.slice(0, 4)) >= ab;
+  return doc.payment !== "bank" && !doc.supplierContactId && ab !== null && kalenderjahr(doc.documentDate!) >= ab;
 }
 
 /**
@@ -59,7 +59,7 @@ export function belegBuchungstag(doc: BelegTagAngaben): string {
 export async function belegBuchungstagIn(
   q: Db | Tx,
   doc: BelegTagAngaben,
-  firma: { kontenrahmen: "SKR03" | "SKR04"; datevPersonenkontenAb: number | null },
+  firma: { kontenrahmen: "SKR03" | "SKR04"; datevPersonenkontenAb: number | null; wirtschaftsjahrBeginn: number },
 ): Promise<string | null> {
   const wunschtag = doc.documentDate ? belegBuchungstag(doc) : null;
   return wunschtag && wunschtag !== doc.documentDate && (ohneKreditor(doc, firma) || (await datumGesperrt(q, firma, wunschtag))) ? doc.documentDate : wunschtag;

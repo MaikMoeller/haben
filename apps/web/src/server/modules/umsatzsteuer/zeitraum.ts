@@ -14,6 +14,7 @@ import {
   type VatFrequency,
   type VatFrequencySetting,
   type VatPeriod,
+  kalenderjahr,
 } from "@haben/core";
 import { and, eq, gte, min, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
@@ -144,7 +145,7 @@ export async function frequencyOverview(year: number, settings?: VatFrequencySet
     })
     .from(e);
   const firstEntry = first?.date?.slice(0, 7) ?? null;
-  const hasPreviousYear = firstEntry !== null && Number(firstEntry.slice(0, 4)) < year;
+  const hasPreviousYear = firstEntry !== null && kalenderjahr(firstEntry) < year;
   const firstActivity = first?.eroeffnung ? null : firstEntry;
   const previousYearTax = hasPreviousYear ? await yearTax(year - 1) : null;
   return {

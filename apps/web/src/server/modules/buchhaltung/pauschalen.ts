@@ -1,4 +1,4 @@
-import { isEinzelunternehmen } from "@haben/core";
+import { isEinzelunternehmen, kalenderjahrZeitraum, kalenderjahr } from "@haben/core";
 import { UserError } from "../../errors.ts";
 import {
   ACCOUNTS,
@@ -149,8 +149,8 @@ async function prepareArbeitszimmer(tx: Tx, input: Extract<z.output<typeof pausc
     .where(
       and(
         eq(schema.pauschalen.art, "arbeitszimmer"),
-        gte(schema.pauschalen.date, `${input.jahr}-01-01`),
-        lt(schema.pauschalen.date, `${input.jahr + 1}-01-01`),
+        gte(schema.pauschalen.date, kalenderjahrZeitraum(input.jahr).von),
+        lt(schema.pauschalen.date, kalenderjahrZeitraum(input.jahr + 1).von),
       ),
     );
   const aufgehoben = new Set(zeilen.flatMap((z) => (z.reversesId ? [z.reversesId] : [])));
@@ -159,7 +159,7 @@ async function prepareArbeitszimmer(tx: Tx, input: Extract<z.output<typeof pausc
   }
   return {
     art: "arbeitszimmer",
-    date: `${input.jahr}-12-31`,
+    date: kalenderjahrZeitraum(input.jahr).bis,
     description: input.description,
     details: { jahr: input.jahr, monate },
     amount: betrag,
@@ -170,7 +170,7 @@ async function prepareArbeitszimmer(tx: Tx, input: Extract<z.output<typeof pausc
 async function prepare(tx: Tx, input: z.output<typeof pauschaleInputSchema>, today: string): Promise<Prepared> {
   switch (input.art) {
     case "homeoffice": {
-      const year = Number(input.month.slice(0, 4));
+      const year = kalenderjahr(input.month);
       const satz = homeofficeSatz(year);
       if (!satz) throw new PauschaleError("Die Homeoffice-Pauschale gibt es erst ab 2020.");
       if (input.month > today.slice(0, 7)) throw new PauschaleError("Der Monat liegt in der Zukunft.");
@@ -179,7 +179,7 @@ async function prepare(tx: Tx, input: z.output<typeof pauschaleInputSchema>, tod
       if (imMonat + input.tage > daysInMonth(input.month)) {
         throw new PauschaleError(`Der ${germanMonth(input.month)} hat nur ${daysInMonth(input.month)} Tage; eingetragen sind schon ${imMonat}.`);
       }
-      const imJahr = await tageEinerArt(tx, "homeoffice", `${year}-01-01`, `${year + 1}-01-01`);
+      const imJahr = await tageEinerArt(tx, "homeoffice", kalenderjahrZeitraum(year).von, kalenderjahrZeitraum(year + 1).von);
       if (imJahr + input.tage > satz.maxTage) {
         throw new PauschaleError(`Für ${year} gibt es die Pauschale für höchstens ${satz.maxTage} Tage; eingetragen sind schon ${imJahr}.`);
       }
@@ -208,7 +208,7 @@ async function prepare(tx: Tx, input: z.output<typeof pauschaleInputSchema>, tod
       };
     }
     case "entfernung": {
-      const year = Number(input.month.slice(0, 4));
+      const year = kalenderjahr(input.month);
       if (input.month > today.slice(0, 7)) throw new PauschaleError("Der Monat liegt in der Zukunft.");
       const imMonat = await tageEinerArt(tx, "entfernung", `${input.month}-01`, `${nextMonth(input.month)}-01`);
       if (imMonat + input.tage > daysInMonth(input.month)) {
@@ -228,7 +228,7 @@ async function prepare(tx: Tx, input: z.output<typeof pauschaleInputSchema>, tod
       return prepareArbeitszimmer(tx, input, today);
     case "verpflegung": {
       if (input.date > today) throw new PauschaleError("Das Datum liegt in der Zukunft.");
-      const year = Number(input.date.slice(0, 4));
+      const year = kalenderjahr(input.date);
       const ausland = input.ausland ? auslandsSaetze(year, input.ausland) : null;
       if (input.ausland && !ausland) throw new PauschaleError(`Für „${input.ausland}“ kennt Haben ${year} keinen Satz aus dem BMF-Schreiben.`);
       const amount = verpflegungBetrag(ausland ?? verpflegungSaetze(year), input.tag);
@@ -349,7 +349,7 @@ export async function listPauschalen(year: number) {
   const rows = await db
     .select()
     .from(schema.pauschalen)
-    .where(and(gte(schema.pauschalen.date, `${year}-01-01`), lt(schema.pauschalen.date, `${year + 1}-01-01`)))
+    .where(and(gte(schema.pauschalen.date, kalenderjahrZeitraum(year).von), lt(schema.pauschalen.date, kalenderjahrZeitraum(year + 1).von)))
     .orderBy(asc(schema.pauschalen.date), asc(schema.pauschalen.createdAt));
   const reversed = new Set(rows.flatMap((r) => (r.reversesId ? [r.reversesId] : [])));
   const active = rows.filter((r) => !r.reversesId && !reversed.has(r.id));

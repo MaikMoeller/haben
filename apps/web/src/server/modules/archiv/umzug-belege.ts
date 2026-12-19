@@ -24,6 +24,7 @@ import { ohneSevdeskExportBelegbildSql } from "./sevdesk-export-abgleich.ts";
 import { loadSevdeskAccountCategories, sevdeskCategories, sevdeskPositionAccounts } from "./sevdesk-kategorie.ts";
 import { accountingTypeDecidable, accountingTypeIssue } from "./sevdesk-kontoart.ts";
 import { legacyTagsOf } from "./sevdesk-zusatzdaten.ts";
+import { yearEnd, yearStart } from "./jahr.ts";
 
 /** Buchung ohne Beleg aus der Sicherung der Web-Oberfläche: hat keine Datei und braucht keine */
 export const WITHOUT_RECEIPT = sql<boolean>`coalesce((lexoffice_vouchers.raw->>'ohneBeleg')::boolean, false)`;
@@ -55,7 +56,7 @@ export async function listLegacyVouchers(filter: { year: number; direction: "all
       (select count(*)::int from lexoffice_voucher_files f where f.voucher_id = v.id) as files, ${latestFileStateSql("v")} as file_state,
       coalesce((v.raw->>'ohneBeleg')::boolean, false) as ohne_beleg, ${accountingTypeUnclear("v")} as accounting_type_unclear
     from lexoffice_vouchers v
-    where v.date between ${`${filter.year}-01-01`} and ${`${filter.year}-12-31`}
+    where v.date between ${yearStart(filter.year)} and ${yearEnd(filter.year)}
       ${filter.direction === "alle" ? sql`` : sql`and ${effectiveDirection("v")} = ${filter.direction}`}
       ${term ? sql`and (v.number ilike ${term} or ${effectiveContactName("v")} ilike ${term} or v.remark ilike ${term}${anfrage === null ? sql`` : sql` or v.id in (${archivPdfIds("beleg", anfrage)})`})` : sql``}
       ${

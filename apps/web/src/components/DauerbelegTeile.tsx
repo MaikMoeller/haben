@@ -1,4 +1,4 @@
-import { ownerLabels, RECURRENCE_KEYS, RECURRENCES, type Recurrence, type Rechtsform } from "@haben/core";
+import { ownerLabels, RECURRENCE_KEYS, RECURRENCES, type Recurrence, recurrenceParts, type Rechtsform } from "@haben/core";
 import type { RefObject } from "react";
 import { ContactCombobox, type ContactChoice } from "./ContactCombobox.tsx";
 import { type SteuerNachweis, SteuerNachweisFeld, VertragFeld } from "./DauerbelegDokument.tsx";
@@ -9,7 +9,7 @@ import { Field } from "./Field.tsx";
 import { asCombobox, PlaceholderField } from "./PlaceholderField.tsx";
 import { Select } from "./Select.tsx";
 import type { PlaceholderGroup } from "../lib/placeholders.ts";
-import { startMitTermin } from "../lib/dauerbeleg.ts";
+import { ankerMitTermin, startMitTermin } from "../lib/dauerbeleg.ts";
 
 /* Karten „Vorlagedaten“ und „Termine“ des Formulars für einen Dauerbeleg (DauerbelegForm.tsx, DESIGN.md, Beleg-Editoren);
    die Positionen stehen in DauerbelegPositionen.tsx, das Seltene eingeklappt in DauerbelegAbschnitte.tsx */
@@ -17,11 +17,14 @@ import { startMitTermin } from "../lib/dauerbeleg.ts";
 export type Rate = 1900 | 700 | 0;
 export const RATES: Rate[] = [1900, 700, 0];
 
-/** Bearbeitbarer Stand ohne Beträge; Fälligkeit, Vertragsbeginn und Ende als Text */
-export type DauerbelegState = Omit<DauerbelegValues, "amounts" | "taxShown" | "kleinbetrag" | "startDate" | "endDate" | "dueDays"> & {
+/** Bearbeitbarer Stand ohne Beträge; Fälligkeit, Vertragsbeginn und Ende als Text; Ankertag als Text wie getippt (#3390) */
+export type DauerbelegState = Omit<DauerbelegValues, "amounts" | "taxShown" | "kleinbetrag" | "startDate" | "endDate" | "dueDays" | "anchorDay"> & {
   startDate: string;
   endDate: string;
   dueDays: string;
+  anchorDay: string;
+  /** Der Ankertag wurde von Hand geändert: Dann folgt er dem Termin nicht mehr (#3390) */
+  anchorDayManuell: boolean;
 };
 
 export type Fehler = (key: string) => string | undefined;
@@ -139,6 +142,24 @@ export function DauerbelegDaten(
   );
 }
 
+/** Ankertag: Tag im Monat der Folgetermine; bei Wochen-Intervall ohne Wirkung und deshalb ausgeblendet (#3390) */
+export function AnkertagFeld({ v, set, error }: TeilProps) {
+  return (
+    <Field label="Ankertag" className="ek-halb" error={error("anchorDay")} hint="Tag im Monat der Folgetermine. Der erste Beleg bleibt an seinem Datum.">
+      {(control) => (
+        <input
+          {...control}
+          name="anchorDay"
+          inputMode="numeric"
+          maxLength={2}
+          value={v.anchorDay}
+          onChange={(e) => set({ anchorDay: e.target.value, anchorDayManuell: true })}
+        />
+      )}
+    </Field>
+  );
+}
+
 /** Wann: erster bzw. nächster Termin, Vertragsbeginn, Intervall, Fälligkeit und Ende, wie die Karte „Termine“ der Serie */
 export function DauerbelegTermine({
   v,
@@ -159,6 +180,8 @@ export function DauerbelegTermine({
 }) {
   // Der Lauf bleibt wie er ist (#3274): Ein Termin vor dem Vertragsbeginn wird nicht abgewiesen, nur genannt
   const vorBeginn = v.nextDate !== "" && v.startDate !== "" && v.nextDate < v.startDate;
+  // Wochen haben keinen Ankertag: Die Folgetermine sind feste Abstände in Tagen (#3390)
+  const wochen = recurrenceParts(v.recurrence).weeks !== null;
   return (
     <section className="card card-editor" aria-labelledby="dauerbeleg-termine">
       <h2 id="dauerbeleg-termine">Termine</h2>
@@ -175,8 +198,15 @@ export function DauerbelegTermine({
               {...control}
               name="nextDate"
               value={v.nextDate}
-              // Beim Anlegen zieht der Vertragsbeginn mit, solange er noch dem ersten Termin entspricht (#3274)
-              onChange={(wert) => set({ nextDate: wert, ...(isNew ? { startDate: startMitTermin(v.startDate, v.nextDate, wert) } : {}) })}
+              // Beim Anlegen zieht der Vertragsbeginn mit, solange er noch dem ersten Termin entspricht (#3274); der Ankertag
+              // folgt dem Termin, solange er nicht von Hand geändert wurde (#3390)
+              onChange={(wert) =>
+                set({
+                  nextDate: wert,
+                  ...(isNew ? { startDate: startMitTermin(v.startDate, v.nextDate, wert) } : {}),
+                  anchorDay: ankerMitTermin(v.anchorDay, wert, v.anchorDayManuell),
+                })
+              }
               onUngueltig={onTerminUngueltig}
               required
             />
@@ -193,6 +223,7 @@ export function DauerbelegTermine({
             />
           )}
         </Field>
+        {!wochen && <AnkertagFeld v={v} set={set} error={error} />}
         <Field
           label="Vertragsbeginn (gilt ab, optional)"
           className="ek-halb"

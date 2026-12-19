@@ -1,6 +1,7 @@
 import {
   PapierkramExportError,
   papierkramExportSummary,
+  papierkramExportYear,
   readPapierkramExport,
   papierkramContactNameKey,
   type PapierkramExportContact,
@@ -81,7 +82,7 @@ export async function startPapierkramExportImport(actor: string, bytes: Uint8Arr
   const importId = run!.id;
   running.add(importId);
   try {
-    await archiveOriginal(actor, bytes, filename);
+    await archiveOriginal(actor, bytes, filename, preview);
     const contactIds = await importContacts(actor, importId, preview.contacts, progress);
     await importTimes(actor, importId, preview.times, contactIds, progress);
     await importArticles(actor, importId, preview.articles, progress);
@@ -134,11 +135,11 @@ export async function startPapierkramExportImport(actor: string, bytes: Uint8Arr
   }
 }
 
-async function archiveOriginal(actor: string, bytes: Uint8Array, filename: string) {
+async function archiveOriginal(actor: string, bytes: Uint8Array, filename: string, preview: PapierkramExportPreview) {
   const sha256 = sha256Of(bytes);
   const [existing] = await db.select({ id: schema.archiveFiles.id }).from(schema.archiveFiles).where(eq(schema.archiveFiles.sha256, sha256));
   if (existing) return existing.id;
-  const year = guessYear(filename);
+  const year = papierkramExportYear(preview) ?? guessYear(filename);
   const added = await addArchiveFile(
     actor,
     { bytes, filename: filename.slice(0, 200), kind: "sonstiges", year, note: "Papierkram-Jahres-Export" },

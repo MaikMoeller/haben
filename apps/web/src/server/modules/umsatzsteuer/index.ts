@@ -6,6 +6,7 @@
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
  */
 export { searchUmsatzsteuer, type VatReturnHit, type ZmSubmissionHit } from "./search.ts";
+export { kennzahlenJeKost1 } from "./vat-journal.ts";
 export { computeVatFigures, preflight, type PreflightIssue, type RevenueSource, type VatFigures } from "./vat-figures.ts";
 export {
   abgegebeneZeitraeume,
@@ -52,6 +53,7 @@ export {
   runDueFreigaben,
   wartendeVorsteuer,
 } from "./freigabe-faellig.ts";
+export { steuer13bKost1, vorsteuerKost1, vorsteuerkontoGewichte, zwischenkontoGewichte } from "./vorsteuer-kost1.ts";
 export { steuer13bAnteil } from "./steuer13b-anteil.ts";
 export { freigabeAmAusfuehrung, freigabeNachziehen, freigabeStornieren } from "./vorsteuer-freigabe.ts";
 export { belegAusAlterVersion } from "./alte-version.ts";

@@ -24,6 +24,7 @@ export function kategorieSuchfelder(label: string, gruppe: string, value?: strin
 /** Wörter, unter denen man eine Kategorie sucht, die aber nicht in ihrem Namen stehen; ein Tippfehler im Schlüssel fällt im Typecheck auf */
 const STICHWORTE: Partial<Record<ExpenseCategory, readonly string[]>> = {
   verpackung: ["Karton"], // #2918
+  bezugsnebenkosten: ["Eingangsfracht", "Fracht", "Lieferkosten"], // #3374
   entsorgung: ["Müll", "Abfall", "Container"], // #3301
 };
 

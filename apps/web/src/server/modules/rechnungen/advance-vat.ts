@@ -3,7 +3,11 @@ import {
   advanceReportingPosting,
   advanceUsesPayments,
   advanceVatDifference,
+  folgeKost1,
   invoicePaymentPosting,
+  type BasisPoints,
+  type Kost1Betrag,
+  type TaxShare,
   totalsFromTaxes,
 } from "@haben/core";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -11,7 +15,8 @@ import { schema, type Tx } from "../../db/index.ts";
 import { datevKostenstellenProblem, openBooks, post } from "../buchhaltung/index.ts";
 import { loadAdvanceVatPlan, ausAltenBuechern, refundOnly } from "./advance-vat-plan.ts";
 import { InvoiceError } from "./invoice-error.ts";
-import { invoiceTaxReader } from "./invoice-tax.ts";
+import { rechnungKost1Gewichte } from "./rechnung-kost1.ts";
+import { invoiceTaxReader, zeilenZurRechnung } from "./invoice-tax.ts";
 
 type Invoice = typeof schema.invoices.$inferSelect;
 
@@ -105,7 +110,13 @@ export async function lockInvoice(tx: Tx, id: string) {
  * Keine Rückrechnung aus Kontenrollen und keine zweite Formel. Die Rechnungssperre hält beide Stände zusammen;
  * bei einem Fehler rollen Quelldatensatz, normale Buchung und Steuerumbuchung gemeinsam zurück.
  */
-export async function withAdvanceVatChange<T>(tx: Tx, invoiceId: string | null, work: () => Promise<T>): Promise<T> {
+export async function withAdvanceVatChange<T>(
+  tx: Tx,
+  invoiceId: string | null,
+  work: () => Promise<T>,
+  /** Beim Festschreiben: die Erlöse je Satz und KOST1, solange die Buchung der Rechnung noch nicht im Journal steht (#484) */
+  erloese?: ReadonlyMap<BasisPoints, readonly Kost1Betrag[]>,
+): Promise<T> {
   if (!invoiceId) return work();
   await lockAdvanceVat(tx, invoiceId);
   const originals = await affectedAdvances(tx, invoiceId);
@@ -115,14 +126,23 @@ export async function withAdvanceVatChange<T>(tx: Tx, invoiceId: string | null, 
     const after = await loadAdvanceVatPlan(original, tx);
     const changes = advanceVatDifference(before[i]!.postingChanges, after.postingChanges);
     const balanceChanges = advanceBalanceDifference(before[i]!.balanceChanges, after.balanceChanges).filter(
-      (change) => !after.transitionYear || change.date >= `${after.transitionYear}-01-01`,
+      (change) => !after.transitionStart || change.date >= after.transitionStart,
     );
     if (!changes.length && !balanceChanges.length) continue;
     const books = await openBooks(tx);
+    // KOST1 der Steuer und Meldebasis folgt den Erlösen der Rechnung (#484); bis dahin Gebuchtes ist der Stand davor
+    const gewichte = erloese && erloese.size > 0 && original.id === invoiceId ? erloese : await rechnungKost1Gewichte(tx, original.id);
+    const stand: TaxShare[] = before[i]!.postingChanges.flatMap((change) => change.shares);
     for (const { date, shares } of changes) {
+      const kost1 = gewichte.size > 0 ? folgeKost1(gewichte, stand, shares) : undefined;
+      stand.push(...shares);
       const lines = advanceUsesPayments(after.original.taxTreatment)
-        ? invoicePaymentPosting(totalsFromTaxes(shares), 0, books.kontenrahmen, "ist", shares, after.original.taxTreatment)
-        : advanceReportingPosting(shares, books.kontenrahmen, after.original.taxTreatment);
+        ? await zeilenZurRechnung(
+            tx,
+            after.original,
+            invoicePaymentPosting(totalsFromTaxes(shares), 0, books.kontenrahmen, "ist", shares, after.original.taxTreatment, kost1),
+          )
+        : advanceReportingPosting(shares, books.kontenrahmen, after.original.taxTreatment, kost1);
       if (!lines.length) continue;
       await post(tx, books, {
         date,

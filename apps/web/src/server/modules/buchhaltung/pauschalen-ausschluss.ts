@@ -1,4 +1,4 @@
-import { type Cents, type PauschaleArt, pauschaleMonateAusDetails } from "@haben/core";
+import { type Cents, type PauschaleArt, pauschaleMonateAusDetails, kalenderjahrZeitraum } from "@haben/core";
 import { and, eq, gte, lt } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 
@@ -55,7 +55,7 @@ export async function tagespauschaleAusschluss(year: number): Promise<Tagespausc
       reversesId: schema.pauschalen.reversesId,
     })
     .from(schema.pauschalen)
-    .where(and(gte(schema.pauschalen.date, `${year}-01-01`), lt(schema.pauschalen.date, `${year + 1}-01-01`)));
+    .where(and(gte(schema.pauschalen.date, kalenderjahrZeitraum(year).von), lt(schema.pauschalen.date, kalenderjahrZeitraum(year + 1).von)));
   return tagespauschaleAusschlussAus(rows);
 }
 
@@ -64,7 +64,13 @@ export async function jahrespauschaleBetrag(year: number): Promise<Cents> {
   const rows = await db
     .select({ id: schema.pauschalen.id, amount: schema.pauschalen.amount, reversesId: schema.pauschalen.reversesId })
     .from(schema.pauschalen)
-    .where(and(eq(schema.pauschalen.art, "arbeitszimmer"), gte(schema.pauschalen.date, `${year}-01-01`), lt(schema.pauschalen.date, `${year + 1}-01-01`)));
+    .where(
+      and(
+        eq(schema.pauschalen.art, "arbeitszimmer"),
+        gte(schema.pauschalen.date, kalenderjahrZeitraum(year).von),
+        lt(schema.pauschalen.date, kalenderjahrZeitraum(year + 1).von),
+      ),
+    );
   const aufgehoben = new Set(rows.flatMap((r) => (r.reversesId ? [r.reversesId] : [])));
   return rows.filter((r) => !r.reversesId && !(r.id !== undefined && aufgehoben.has(r.id))).reduce((sum, r) => sum + r.amount, 0);
 }

@@ -55,35 +55,42 @@ test.afterAll(async () => {
 });
 
 test("nach Eintragen die betroffene übermittelte EÜR nennen, ohne Speichern zu sperren", async () => {
-  const messages: string[] = [];
-  for (const theme of ["light", "dark"])
-    for (const [device, viewport] of [
-      ["desktop", { width: 1440, height: 900 }],
-      ["handy", { width: 390, height: 844 }],
-    ] as const) {
-      await dauerfrist.saveDauerfrist("e2e-dauerfrist", { year: 2026, active: false, sondervorauszahlung: null });
-      await page.setViewportSize(viewport);
-      await page.goto("/umsatzsteuer/2026-12");
-      await fristenOeffnen(page);
-      await page.evaluate((t) => {
-        document.documentElement.dataset.mode = t;
-      }, theme);
-      const card = page.getByRole("region", { name: "Dauerfristverlängerung 2026", exact: true });
-      await card.getByLabel("Dauerfristverlängerung besteht für 2026").check();
-      await card.getByRole("button", { name: "Stand speichern", exact: true }).click();
-      await expect(card.getByRole("status")).toContainText("für 2026 eingetragen");
-      await card.getByRole("status").scrollIntoViewIfNeeded();
-      messages.push((await card.getByRole("status").textContent()) ?? "");
-      if (process.env.DAUERFRIST_SCREENSHOTS) {
-        await mkdir("test-results/dauerfrist-bilder", { recursive: true });
-        await card.getByRole("form", { name: "Außerhalb von Haben" }).screenshot({
-          path: `test-results/dauerfrist-bilder/dauerfrist-${theme}-${device}-${process.env.DAUERFRIST_SCREENSHOTS}.png`,
-        });
-      }
-      expect(await sql`select * from annual_submissions`).toEqual(originalFiling);
-      expect(await dauerfrist.dauerfristFor(2026)).toBe(true);
+  // Die Logik prüft dauerfrist-euer-hinweis.test.ts; alle Themen und Breiten nur für die Bilder mit DAUERFRIST_SCREENSHOTS
+  const durchlaeufe = process.env.DAUERFRIST_SCREENSHOTS
+    ? (["light", "dark"] as const).flatMap((theme) =>
+        (
+          [
+            ["desktop", { width: 1440, height: 900 }],
+            ["handy", { width: 390, height: 844 }],
+          ] as const
+        ).map(([device, viewport]) => ({ theme, device, viewport })),
+      )
+    : [{ theme: "light", device: "desktop", viewport: { width: 1440, height: 900 } }];
+  for (const { theme, device, viewport } of durchlaeufe) {
+    await dauerfrist.saveDauerfrist("e2e-dauerfrist", { year: 2026, active: false, sondervorauszahlung: null });
+    await page.setViewportSize(viewport);
+    await page.goto("/umsatzsteuer/2026-12");
+    await fristenOeffnen(page);
+    await page.evaluate((t) => {
+      document.documentElement.dataset.mode = t;
+    }, theme);
+    const card = page.getByRole("region", { name: "Dauerfristverlängerung 2026", exact: true });
+    await card.getByLabel("Dauerfristverlängerung besteht für 2026").check();
+    await card.getByRole("button", { name: "Stand speichern", exact: true }).click();
+    const status = card.getByRole("status");
+    await expect(status).toContainText("für 2026 eingetragen");
+    await expect(status).toContainText("EÜR 2026");
+    await expect(status).toContainText("Steuerberatung");
+    if (process.env.DAUERFRIST_SCREENSHOTS) {
+      await status.scrollIntoViewIfNeeded();
+      await mkdir("test-results/dauerfrist-bilder", { recursive: true });
+      await card.getByRole("form", { name: "Außerhalb von Haben" }).screenshot({
+        path: `test-results/dauerfrist-bilder/dauerfrist-${theme}-${device}-${process.env.DAUERFRIST_SCREENSHOTS}.png`,
+      });
     }
-  expect(messages.every((message) => message.includes("EÜR 2026") && message.includes("Steuerberatung"))).toBe(true);
+    expect(await sql`select * from annual_submissions`).toEqual(originalFiling);
+    expect(await dauerfrist.dauerfristFor(2026)).toBe(true);
+  }
 });
 
 test("unveränderter Stand speichert ohne Berichtigungshinweis", async () => {

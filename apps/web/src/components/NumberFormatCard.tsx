@@ -6,6 +6,8 @@ import {
   formatDocumentNumber,
   MAX_NUMBER_FORMAT_LENGTH,
   numberFormatError,
+  kalenderjahrZeitraum,
+  kalenderjahr,
 } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -26,8 +28,8 @@ interface Circle {
 function examples(format: string, running: boolean, date: string): [string, string] {
   const kdnr = formatDocumentNumber(DEFAULT_CUSTOMER_NUMBER_FORMAT, date, 1);
   if (!running) return [formatDocumentNumber(format, date, 1, kdnr), formatDocumentNumber(format, date, 2, kdnr)];
-  const year = Number(date.slice(0, 4));
-  return [formatDocumentNumber(format, `${year}-12-31`, 412, kdnr), formatDocumentNumber(format, `${year + 1}-01-02`, 413, kdnr)];
+  const year = kalenderjahr(date);
+  return [formatDocumentNumber(format, kalenderjahrZeitraum(year).bis, 412, kdnr), formatDocumentNumber(format, `${year + 1}-01-02`, 413, kdnr)];
 }
 
 /** Format und Zähler eines Nummernkreises, mit Beispiel oder Fehler darunter */

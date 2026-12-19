@@ -2,7 +2,7 @@ import { legacyAdvanceOpening } from "../rechnungen/index.ts";
 import { ACCOUNTS, carriesForward, geldkonto, isPrivateAccount, postenOf, type Uebergangskorrektur } from "@haben/core";
 import { and, eq, isNull, lt, ne, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 import { accountName, knownAccounts } from "../buchhaltung/index.ts";
 import { kontoStandAm } from "../bank/index.ts";
 import { refreshOwnAccountNames } from "../eigene-konten/index.ts";
@@ -21,6 +21,8 @@ export async function bilanzEntwurf(input: Beginn, today: string, q?: Db | Tx): 
     });
   await refreshOwnAccountNames(q);
   const company = await loadCompany(q);
+  // Bilanzjahr und Vorjahr sind Wirtschaftsjahre der Firma (#2880)
+  const beginn = wirtschaftsjahrDerFirma(company, data.year).von;
   const e = schema.journalEntries,
     l = schema.journalLines;
   const rows =
@@ -30,7 +32,7 @@ export async function bilanzEntwurf(input: Beginn, today: string, q?: Db | Tx): 
           .select({ account: l.account, saldo: sql<string>`sum(${l.debit}-${l.credit})` })
           .from(l)
           .innerJoin(e, eq(e.id, l.entryId))
-          .where(and(lt(e.date, `${data.year}-01-01`), eq(e.kontenrahmen, company.kontenrahmen)))
+          .where(and(lt(e.date, beginn), eq(e.kontenrahmen, company.kontenrahmen)))
           .groupBy(l.account);
   const balances = rows
     .filter(
@@ -43,9 +45,9 @@ export async function bilanzEntwurf(input: Beginn, today: string, q?: Db | Tx): 
     )
     .map((r) => ({ account: r.account, saldo: Number(r.saldo), name: accountName(company.kontenrahmen, r.account) }));
   const hinweise = ["Ergänze fehlende Bestände anhand deiner Unterlagen. Prüfe jede steuerliche Übergangskorrektur."];
-  await bankbestaende(q, company.kontenrahmen, `${data.year - 1}-12-31`, balances, hinweise);
+  await bankbestaende(q, company.kontenrahmen, wirtschaftsjahrDerFirma(company, data.year - 1).bis, balances, hinweise);
   if (data.kind === "wechsel") {
-    for (const [account, saldo] of await legacyAdvanceOpening(data.year, company.kontenrahmen, q)) {
+    for (const [account, saldo] of await legacyAdvanceOpening(data.year, beginn, company.kontenrahmen, q)) {
       const vorhanden = balances.find((r) => r.account === account);
       if (vorhanden) vorhanden.saldo += saldo;
       else balances.push({ account, saldo, name: accountName(company.kontenrahmen, account) });

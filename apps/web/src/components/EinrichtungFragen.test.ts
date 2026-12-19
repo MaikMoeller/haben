@@ -1,5 +1,7 @@
-import { isValidElement, type ReactElement, type ReactNode } from "react";
+import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { BEREICH_GRUPPEN } from "../lib/bereiche.ts";
 import type { Antworten, Stand } from "../lib/einrichtung.ts";
 import type { SettingsLocks } from "../server/modules/auswertungen/index.ts";
 
@@ -99,8 +101,10 @@ describe("Einrichtung: wer gibt die Meldungen ab (#3248)", () => {
   });
 
   it("fragt im Schritt der Bereiche nicht ein zweites Mal", () => {
-    const texte = fragen(BereichFragen({ bereiche: {}, setzen: vi.fn() })).map((f) => f.frage);
-    expect(texte).not.toContain(MELDUNGEN);
-    expect(texte).toContain("Nimmst du Bargeld ein?");
+    const html = renderToStaticMarkup(
+      createElement(BereichFragen, { gruppen: BEREICH_GRUPPEN, bereiche: {}, setzen: vi.fn(), rechtsform: "einzelunternehmen" }),
+    );
+    expect(html).not.toContain(MELDUNGEN);
+    expect(html).toContain("Nimmst du Bargeld ein?");
   });
 });

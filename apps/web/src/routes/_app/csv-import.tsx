@@ -1,5 +1,5 @@
 import { tabTitel } from "../../lib/tab-titel.ts";
-import { currentYear } from "@haben/core";
+import { germanDay, wirtschaftsjahrZu } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState, type FormEvent } from "react";
@@ -106,6 +106,7 @@ function CsvImportPage() {
 
 function CsvImport({ kind, fastbill, initialCutoff }: { kind: Kind; fastbill: boolean; initialCutoff: string | undefined }) {
   const meta = KINDS.find((k) => k.kind === kind)!;
+  const { wirtschaftsjahrBeginn } = Route.useRouteContext();
   const previewFn = useServerFn(previewCsvImportFn);
   const importFn = useServerFn(runCsvImportFn);
   const fastbillFn = useServerFn(getFastbillArticlesCsv);
@@ -114,7 +115,8 @@ function CsvImport({ kind, fastbill, initialCutoff }: { kind: Kind; fastbill: bo
   const [settings, setSettings] = useState<Settings>({
     encoding: "auto",
     delimiter: "auto",
-    stichtag: initialCutoff ?? `${currentYear()}-01-01`,
+    // Vorgabe: Beginn des laufenden Wirtschaftsjahres (#2880)
+    stichtag: initialCutoff ?? wirtschaftsjahrZu(germanDay(), { beginnMonat: wirtschaftsjahrBeginn }).von,
     existingArticles: "ueberspringen",
   });
   const [preview, setPreview] = useState<Preview | null>(null);

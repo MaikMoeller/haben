@@ -2,10 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
-/*
- * Belegende Tests aus dem zweiten TDD-Review zu #503 (#472). Zum Ausführen nach
- * apps/web/src/server/modules/archiv/review2-472.test.ts kopieren.
- */
+// Belegende Tests aus dem zweiten TDD-Review zu #503 (#472)
 
 const stack = (rows: string[]) => {
   const header = `"EXTF";700;21;"Buchungsstapel";13;20260102120000000;;"SD";"";"";1001;12345;20250101;4;20250101;20251231;"sevDesk";"";1;0;0;"EUR";;"";;;"03";;;"";""`;
@@ -104,10 +101,17 @@ describe.skipIf(!testDatabaseUrl)("Zweites Review #472", () => {
 
   const year2025 = async () => (await lexoffice.reconciliation()).years.find((y) => y.year === 2025)!;
 
-  // Verdacht 1: Die Stornorechnung trägt laut Fixture buchhaltung-1.0/storno-paar.json eine Nummer aus demselben Kreis (RE-2024-0002)
-  it("nennt die Stornorechnung als letzte Rechnungsnummer, weil sie denselben Nummernkreis belegt", async () => {
+  // Verdacht 1: Die Stornorechnung trägt laut Fixture buchhaltung-1.0/storno-paar.json eine Nummer aus demselben Kreis (RE-2024-0002),
+  // ebenso die Abschlagsrechnung
+  it.each([
+    [
+      "die Stornorechnung",
+      invoiceRow("12", "RE-2025-0002", "2025-04-10", -11_900, { invoiceType: "SR", origin: { id: "11", objectName: "Invoice" } }, "creditnote"),
+    ],
+    ["eine Abschlagsrechnung", invoiceRow("12", "RE-2025-0002", "2025-05-10", 5_950, { invoiceType: "AR" }, "downpaymentinvoice")],
+  ])("nennt %s als letzte Rechnungsnummer, weil sie denselben Nummernkreis belegt", async (_name, zweite) => {
     await insert(invoiceRow("11", "RE-2025-0001", "2025-04-08", 11_900, { invoiceType: "RE" }));
-    await insert(invoiceRow("12", "RE-2025-0002", "2025-04-10", -11_900, { invoiceType: "SR", origin: { id: "11", objectName: "Invoice" } }, "creditnote"));
+    await insert(zweite);
     expect((await year2025()).lastInvoiceNumber).toBe("RE-2025-0002");
   });
 

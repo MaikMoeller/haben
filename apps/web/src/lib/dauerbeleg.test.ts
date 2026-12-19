@@ -5,6 +5,8 @@ import {
   aendereVorlagenZeile,
   dauerbelegPlatzhalter,
   anteilMitFlaeche,
+  ankerMitTermin,
+  ankertagAus,
   flaechenBetraege,
   formularBetraege,
   kategorienDerVorlage,
@@ -554,23 +556,52 @@ describe("Platzhalter am Feld (#355)", () => {
   });
 });
 
-describe("naechsteTermine: die Termine in der Seitenspalte (#355)", () => {
-  const v = { nextDate: "2027-01-31", recurrence: "P1M" as const, endDate: "" };
+describe("naechsteTermine: die Termine in der Seitenspalte (#355, #3390)", () => {
+  const v = { nextDate: "2027-01-31", recurrence: "P1M" as const, endDate: "", anchorDay: 31 };
 
   it("zählt ab dem Tag des Termins weiter, der 31. am Monatsende", () => {
-    expect(naechsteTermine(v, null, 3)).toEqual(["2027-01-31", "2027-02-28", "2027-03-31"]);
+    expect(naechsteTermine({ ...v, anchorDay: "31" }, 3)).toEqual(["2027-01-31", "2027-02-28", "2027-03-31"]);
   });
 
-  it("ein unveränderter Monatstermin behält den gespeicherten Ankertag wie beim Speichern", () => {
-    const gespeichert = { nextDate: "2027-02-28", recurrence: "P1M" as const, anchorDay: 31 };
-    expect(naechsteTermine({ ...v, nextDate: "2027-02-28" }, gespeichert, 2)).toEqual(["2027-02-28", "2027-03-31"]);
-    // Ein geänderter Termin nimmt seinen eigenen Tag
-    expect(naechsteTermine({ ...v, nextDate: "2027-02-27" }, gespeichert, 2)).toEqual(["2027-02-27", "2027-03-27"]);
+  it("rechnet mit dem Ankertag aus dem Feld: Anker 31 bei Termin 28.02. zeigt den 31.03.", () => {
+    expect(naechsteTermine({ ...v, nextDate: "2027-02-28" }, 2)).toEqual(["2027-02-28", "2027-03-31"]);
+  });
+
+  it("Anker 18 bei erstem Termin 20.10. ergibt den 18.11. und 18.12.", () => {
+    expect(naechsteTermine({ nextDate: "2026-10-20", recurrence: "P1M", endDate: "", anchorDay: "18" }, 3)).toEqual(["2026-10-20", "2026-11-18", "2026-12-18"]);
+  });
+
+  it("ohne gültigen Anker zählt der Tag des Termins", () => {
+    for (const anchorDay of ["", "0", "32", "18,5"]) {
+      expect(naechsteTermine({ nextDate: "2027-02-27", recurrence: "P1M", endDate: "", anchorDay }, 2)).toEqual(["2027-02-27", "2027-03-27"]);
+    }
   });
 
   it("endet mit dem Enddatum und zeigt bei ungültigem Datum nichts", () => {
-    expect(naechsteTermine({ ...v, endDate: "2027-02-28" }, null, 3)).toEqual(["2027-01-31", "2027-02-28"]);
-    expect(naechsteTermine({ ...v, nextDate: "2027-13-01" }, null, 3)).toEqual([]);
+    expect(naechsteTermine({ ...v, endDate: "2027-02-28" }, 3)).toEqual(["2027-01-31", "2027-02-28"]);
+    expect(naechsteTermine({ ...v, nextDate: "2027-13-01" }, 3)).toEqual([]);
+  });
+});
+
+describe("Ankertag aus dem Feld und beim Terminwechsel (#3390)", () => {
+  it("gültige Anker 1 bis 31 gelten, alles andere fällt auf den Tag des Termins zurück", () => {
+    expect(ankertagAus(18, "2026-10-20")).toBe(18);
+    expect(ankertagAus("31", "2026-10-20")).toBe(31);
+    expect(ankertagAus(" 18 ", "2026-10-20")).toBe(18);
+    expect(ankertagAus("0", "2026-10-20")).toBe(20);
+    expect(ankertagAus("32", "2026-10-20")).toBe(20);
+    expect(ankertagAus("", "2026-10-20")).toBe(20);
+  });
+
+  it("ein unberührter Anker folgt dem neuen Termin, ein von Hand gesetzter bleibt", () => {
+    expect(ankerMitTermin("01", "2026-10-20", false)).toBe("20");
+    // Gespeicherter Anker 31 bei Termin 28.02. folgt dem neuen Termin, solange niemand ihn angefasst hat
+    expect(ankerMitTermin("31", "2027-03-15", false)).toBe("15");
+    expect(ankerMitTermin("18", "2026-10-20", true)).toBe("18");
+  });
+
+  it("ein geleerter Termin lässt den Anker stehen", () => {
+    expect(ankerMitTermin("18", "", false)).toBe("18");
   });
 });
 

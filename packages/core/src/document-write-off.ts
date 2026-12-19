@@ -2,6 +2,7 @@ import type { InvoiceTotals } from "./invoice.ts";
 import type { BasisPoints, Cents } from "./money.ts";
 import { abziehbareSteuer, buchungsAnteil } from "./vorsteuerabzug.ts";
 import { ACCOUNTS, inputTaxCode, paidTaxShares, side, inputTaxAccount, type Kontenrahmen, type PostingLine, type TaxShare } from "./posting.ts";
+import { nachKost1, steuerzeilen, type Kost1Betrag } from "./steuer-kost1.ts";
 
 /**
  * Erhaltenes Skonto auf einen Beleg, amount mit dem Vorzeichen einer Zahlung (Ausgang negativ):
@@ -24,10 +25,12 @@ export function documentWriteOffPosting(
   zwischenkontoAnteile: readonly TaxShare[] | null = null,
   /** Kumuliert gerundete abziehbare Steuer bei weiteren Skonto-Ausbuchungen. */
   abzugsAnteile: readonly TaxShare[] | null = null,
+  /** Stand der Vorsteuer des Belegs je Satz und KOST1 (#484): Die Minderung der Vorsteuer wird danach geteilt */
+  kost1Gewichte?: ReadonlyMap<BasisPoints, readonly Kost1Betrag[]>,
 ): PostingLine[] {
   const accounts = ACCOUNTS[kontenrahmen];
   const lines: PostingLine[] = [side(accounts.verbindlichkeiten, -amount, true, null)];
-  for (const { rate, base: originalBase, tax: originalTax } of paidTaxShares(totals, -amount)) {
+  for (const [index, { rate, base: originalBase, tax: originalTax }] of paidTaxShares(totals, -amount).entries()) {
     const base = zwischenkontoAnteile?.find((s) => s.rate === rate)?.base ?? originalBase;
     const tax = originalBase + originalTax - base;
     const anteil = buchungsAnteil(vorsteuerAbzug, totals.taxes.find((t) => t.rate === rate)?.vorsteuerAnteil);
@@ -40,13 +43,15 @@ export function documentWriteOffPosting(
     if (base !== 0) lines.push(side(accounts.skontiErhalten, base, false, code));
     if (tax - deductible !== 0) lines.push(side(accounts.skontiErhalten, tax - deductible, false, "keineVSt"));
     if (deductible !== 0) {
-      if (!zwischenkontoAnteile) lines.push(side(inputTaxAccount(kontenrahmen, rate), deductible, false, code));
-      // Auf dem Zwischenkonto mit der Bemessungsgrundlage, wie die Umbuchung beim Ausgleich (#786)
-      else
-        lines.push({
-          ...side(accounts.vorsteuerNochNichtAbziehbar, deductible, false, code),
-          basis: zwischenkontoAnteile.find((s) => s.rate === rate)?.base ?? base,
-        });
+      // Je KOST1 eine Zeile, wenn der Beleg die Vorsteuer mit KOST1 gebucht hat (#484)
+      const gewichte = kost1Gewichte?.get(rate);
+      const teile = gewichte?.some((g) => g.kost1) ? nachKost1(deductible, gewichte) : [{ kost1: null, betrag: deductible }];
+      const konto = zwischenkontoAnteile ? accounts.vorsteuerNochNichtAbziehbar : inputTaxAccount(kontenrahmen, rate);
+      // Auf dem Zwischenkonto mit der Bemessungsgrundlage, wie die Umbuchung beim Ausgleich (#786); sie steht an der Zeile ohne KOST1
+      // bzw. an der ersten, damit ihre Summe die des Anteils bleibt
+      const basis = zwischenkontoAnteile ? (zwischenkontoAnteile.find((s) => s.rate === rate)?.base ?? base) : null;
+      const zeilen = steuerzeilen(teile, index, (betrag) => side(konto, betrag, false, code));
+      lines.push(...zeilen.map((zeile, i) => (basis !== null && i === 0 ? { ...zeile, basis } : zeile)));
     }
   }
   return lines.filter((line) => line.debit !== 0 || line.credit !== 0);

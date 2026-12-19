@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getDauerbelegForm, saveDauerbeleg } from "./dauerbelege.ts";
+import { getDauerbelegForm, pruefeVorlagegrundlagen, saveDauerbeleg } from "./dauerbelege.ts";
 
 /*
  * saveDauerbeleg ohne hochgeladene Datei (#3298): Mit `beleg` kommt die Datei aus dem Speicher (derselbe SHA-256 wie der
@@ -11,6 +11,8 @@ const M = vi.hoisted(() => ({
   createDauerbelegAusBeleg: vi.fn(),
   updateDauerbeleg: vi.fn(),
   vorlageAusBeleg: vi.fn(),
+  offeneOriginaleZurSha: vi.fn(async () => [] as { id: string; name: string }[]),
+  shaAusBeleg: vi.fn(async () => null as string | null),
   formContext: vi.fn(async () => ({ suppliers: [], categories: [], kleinunternehmer: false, today: "2026-12-16" })),
 }));
 
@@ -65,6 +67,8 @@ vi.mock("../modules/belege/index.ts", async () => {
     createDauerbelegAusBeleg: M.createDauerbelegAusBeleg,
     updateDauerbeleg: M.updateDauerbeleg,
     vorlageAusBeleg: M.vorlageAusBeleg,
+    offeneOriginaleZurSha: M.offeneOriginaleZurSha,
+    shaAusBeleg: M.shaAusBeleg,
   };
 });
 
@@ -89,6 +93,9 @@ const VORLAGE = {
 
 const speichern = saveDauerbeleg as unknown as (args: { data: unknown; context: { user: { id: string } } }) => Promise<{ id: string }>;
 const formAngaben = getDauerbelegForm as unknown as (args: { data: unknown; context: { user: { id: string } } }) => Promise<{ vorlage: unknown }>;
+const sichtcheck = pruefeVorlagegrundlagen as unknown as (args: { data: unknown; context: { user: { id: string } } }) => Promise<{
+  treffer: { id: string; name: string }[];
+}>;
 
 function formular(eintraege: Record<string, string> = {}): FormData {
   const data = new FormData();
@@ -151,5 +158,46 @@ describe("saveDauerbeleg aus einem Beleg (#3298)", () => {
     const ergebnis = await formAngaben(aufruf(undefined));
     expect(M.vorlageAusBeleg).not.toHaveBeenCalled();
     expect(ergebnis.vorlage).toBeNull();
+  });
+});
+
+describe("pruefeVorlagegrundlagen: Sichtcheck vor dem Sperren (#3386)", () => {
+  beforeEach(() => {
+    for (const fn of Object.values(M)) fn.mockReset();
+    M.offeneOriginaleZurSha.mockResolvedValue([{ id: "beleg-1", name: "Nordlicht Energie" }]);
+    M.shaAusBeleg.mockResolvedValue("a".repeat(64));
+  });
+
+  it("hasht die hochgeladene Datei und liefert die offenen Originale, ohne zu speichern", async () => {
+    const bytes = new TextEncoder().encode("%PDF-1.4\n%%EOF\n");
+    const form = new FormData();
+    form.set("datei", new File([bytes], "abschlagsplan.pdf", { type: "application/pdf" }));
+    const ergebnis = await sichtcheck(aufruf(form));
+    const { sha256Of } = await import("../storage.ts");
+    expect(M.offeneOriginaleZurSha).toHaveBeenCalledWith(sha256Of(bytes));
+    expect(M.createDauerbeleg).not.toHaveBeenCalled();
+    expect(M.createDauerbelegAusBeleg).not.toHaveBeenCalled();
+    expect(ergebnis.treffer).toEqual([{ id: "beleg-1", name: "Nordlicht Energie" }]);
+  });
+
+  it("nimmt für „Dauerbeleg aus Beleg anlegen“ die Datei des Belegs über seine Kennung", async () => {
+    const form = new FormData();
+    form.set("beleg", belegId);
+    const ergebnis = await sichtcheck(aufruf(form));
+    expect(M.shaAusBeleg).toHaveBeenCalledWith(belegId);
+    expect(M.offeneOriginaleZurSha).toHaveBeenCalledWith("a".repeat(64));
+    expect(ergebnis.treffer).toHaveLength(1);
+  });
+
+  it("liefert ohne Treffer eine leere Liste und verlangt Datei oder Beleg", async () => {
+    M.offeneOriginaleZurSha.mockResolvedValue([]);
+    const form = new FormData();
+    form.set("beleg", belegId);
+    expect(await sichtcheck(aufruf(form))).toEqual({ treffer: [] });
+    await expect(sichtcheck(aufruf(new FormData()))).rejects.toThrow("Datei oder Beleg fehlt.");
+    const quatsch = new FormData();
+    quatsch.set("beleg", "quatsch");
+    await expect(sichtcheck(aufruf(quatsch))).rejects.toThrow("Datei oder Beleg fehlt.");
+    await expect(sichtcheck(aufruf({}))).rejects.toThrow("FormData erwartet");
   });
 });

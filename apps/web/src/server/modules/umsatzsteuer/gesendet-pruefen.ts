@@ -11,17 +11,19 @@ import { berechnet } from "./vat.ts";
  * Kz 48 gilt auch ohne die Umsätze als Kleinunternehmer als gleich, wenn die Anmeldung ohne `smallBusinessRule`
  * gerechnet ist (vor #1811, ob mit oder ohne sie, ist unbekannt): So hat Haben sie vor #1268 gemeldet. Bei später
  * gerechneten fällt jede Änderung auf.
- * Kz 50 (#1267) fehlt im Vergleich: Sie wiederholt nur, was Kz 81/86 schon mindern, ändert keine Steuer, und vor
- * #1267 gesendete Anmeldungen haben sie nicht. Kz 64 (§ 15a, #3144) rechnet Haben nicht: berechnet ist sie immer 0, eine leere
- * Kz 64 an Anmeldungen von vorher zählt wie 0. Die beim Vermerk angenommene Rundung der Bemessungsgrundlagen (#2646) zählt
- * nicht: Kz 83 einer vermerkten Anmeldung wird ohne sie verglichen und mit ihr gemeldet. Über ERiC gesendete haben keine;
- * weicht dort Kz 83 von den Kennzahlen ab, hat sich die Rechnung geändert, und das soll auffallen.
+ * Kz 50 (#1267) fehlt im Vergleich: Sie wiederholt nur, was Kz 81, 86 und 87 schon mindern, ändert keine Steuer, und
+ * vor #1267 gesendete Anmeldungen haben sie nicht. Kz 64 (§ 15a, #3144) rechnet Haben nicht: berechnet ist sie immer 0,
+ * eine leere Kz 64 an Anmeldungen von vorher zählt wie 0, ebenso eine leere Kz 87 (0 % nach § 12 Abs. 3 UStG) an
+ * Anmeldungen von vor #3407. Die beim Vermerk angenommene Rundung der Bemessungsgrundlagen (#2646) zählt nicht: Kz 83
+ * einer vermerkten Anmeldung wird ohne sie verglichen und mit ihr gemeldet. Über ERiC gesendete haben keine; weicht dort
+ * Kz 83 von den Kennzahlen ab, hat sich die Rechnung geändert, und das soll auffallen.
  */
 
 /** Die gespeicherten Kennzahlen einer Anmeldung, wie computedValues sie liefert */
 const FELDER = [
   "kz81",
   "kz86",
+  "kz87",
   "kz21",
   "kz45",
   "kz60",

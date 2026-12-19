@@ -52,3 +52,48 @@ describe("Schnellsuche: eigene Seite in neuem Tab (#3141)", () => {
     expect(render([seite("_self")])).not.toContain("öffnet in neuem Tab");
   });
 });
+
+describe("Schnellsuche: Termin-Beleg aus einem Dauerbeleg (#3399)", () => {
+  const belege = (recurringDocumentId: string | null): PaletteSection => ({
+    id: "belege",
+    label: "Belege",
+    items: [
+      {
+        id: "document-d1",
+        kind: "document",
+        title: "Vermieter",
+        meta: "",
+        icon: "receipt",
+        to: "/belege/$id",
+        entityId: "d1",
+        document: {
+          id: "d1",
+          supplierName: "Vermieter",
+          invoiceNumber: "",
+          filename: "miete.pdf",
+          documentDate: "2026-12-01",
+          gross: 95000,
+          currency: "EUR",
+          status: "neu",
+          extractionStatus: "fertig",
+          cancelled: false,
+          cancelledOn: null,
+          lockedAt: null,
+          uploadedAt: new Date("2026-12-03T10:00:00.000Z"),
+          recurringDocumentId,
+          fundstelle: null,
+        },
+      },
+    ],
+  });
+
+  it("nennt den angelegten Termin-Beleg nicht „hochgeladen“", () => {
+    const html = render([belege("8c1f6a0e-1111-4222-8333-944455556666")]);
+    expect(html).toContain("angelegt 03.12.");
+    expect(html).not.toContain("hochgeladen");
+  });
+
+  it("ein hochgeladener Beleg bleibt „hochgeladen“", () => {
+    expect(render([belege(null)])).toContain("hochgeladen 03.12.");
+  });
+});

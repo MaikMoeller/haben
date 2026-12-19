@@ -1,11 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { UserError } from "../errors.ts";
+import { formDateien } from "../teil-upload.ts";
 import { authMiddleware } from "../middleware.ts";
 import { draftVersionSchema } from "./schemas.ts";
 import { MAX_DOCUMENT_SIZE } from "../modules/belege/index.ts";
 import {
   addQuoteAttachment,
+  attachDeliveryNoteToInvoice,
+  deliveryNotesForInvoice,
   addQuoteDefaultAttachment,
   listQuoteDefaultAttachments,
   InvoiceError,
@@ -60,7 +63,7 @@ export const uploadInvoiceAttachments = createServerFn({ method: "POST" })
     const actions = ACTIONS[kind.data];
     const ownerId = actions.owned ? z.uuid().safeParse(data.get("ownerId")) : { success: true as const, data: NO_OWNER };
     if (!ownerId.success) throw new UserError(`${actions.noun} fehlt.`);
-    const files = data.getAll("files").filter((f): f is File => f instanceof File);
+    const files = formDateien(data, "files");
     if (files.length === 0) throw new UserError("Keine Datei ausgewählt.");
     if (files.length > MAX_INVOICE_ATTACHMENTS) throw new UserError(`Höchstens ${MAX_INVOICE_ATTACHMENTS} Anhänge ${actions.perOwner}.`);
     const basis = data.get("basis");
@@ -108,3 +111,15 @@ export const removeInvoiceAttachmentFn = createServerFn({ method: "POST" })
 export const getQuoteDefaultAttachments = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => (await listQuoteDefaultAttachments()).map(({ id, filename, size }) => ({ id, filename, size })));
+
+/** Festgeschriebene, wirksame Lieferscheine des Kunden zur Auswahl im Rechnungsentwurf */
+export const getInvoiceDeliveryNotes = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator(z.object({ contactId: z.uuid() }))
+  .handler(({ data }) => deliveryNotesForInvoice(data.contactId));
+
+/** Hängt das PDF eines festgeschriebenen Lieferscheins an den Rechnungsentwurf */
+export const attachDeliveryNoteFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ invoiceId: z.uuid(), deliveryNoteId: z.uuid(), basis: draftVersionSchema.optional() }))
+  .handler(({ data, context }) => attachDeliveryNoteToInvoice(context.user.id, data.invoiceId, data.deliveryNoteId, data.basis));

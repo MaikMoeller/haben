@@ -1,0 +1,24 @@
+/* Nachgebaute Formularseiten (formular-*.html) für die Bilder der Store-Einträge: schlicht, ohne Logo und ohne die
+   Gestaltung der Finanzverwaltung; nur Aufbau, Beschriftungen und Feldnamen folgen Mein ELSTER */
+@font-face { font-family: "Source Sans 3"; font-weight: 400; src: url("SourceSans3-Regular.ttf"); }
+@font-face { font-family: "Source Sans 3"; font-weight: 600; src: url("SourceSans3-Semibold.ttf"); }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.45 "Source Sans 3", sans-serif; color: #24292e; background: #eef0f2; }
+header { height: 52px; padding: 0 32px; display: flex; align-items: center; gap: 24px; background: #fff; border-bottom: 1px solid #d5d9dd; font-size: 15px; color: #57606a; }
+header b { color: #24292e; font-weight: 600; }
+/* Schmal genug, dass die Leiste der Erweiterung unten rechts (420 px) die Felder nicht verdeckt */
+main { max-width: 640px; margin: 24px 0 0 32px; padding: 24px 32px 32px; background: #fff; border: 1px solid #d5d9dd; border-radius: 4px; }
+.pfad { font-size: 14px; color: #57606a; }
+h1 { margin: 6px 0 20px; font-size: 26px; font-weight: 600; }
+h2 { margin: 0 0 14px; font-size: 17px; font-weight: 600; color: #57606a; }
+.zeile { display: grid; grid-template-columns: 1fr 150px 70px; gap: 16px; align-items: center; padding: 10px 0; border-top: 1px solid #e6e9ec; }
+.zeile .einheit { font-size: 14px; color: #57606a; }
+fieldset { margin: 0; padding: 10px 0; border: 0; border-top: 1px solid #e6e9ec; }
+legend { padding: 10px 0 0; font-weight: 400; }
+.einzel { display: grid; grid-template-columns: 1fr 130px auto; gap: 12px; align-items: end; margin: 8px 0 4px; padding: 12px; background: #f6f7f8; border-radius: 4px; }
+.einzel label { display: block; font-size: 13px; color: #57606a; }
+.einzel input { width: 100%; }
+input, select { height: 34px; padding: 0 8px; font: inherit; border: 1px solid #a9b1b9; border-radius: 3px; background: #fff; text-align: left; }
+.zeile input.zahl { text-align: right; }
+input:disabled { background: #eef0f2; color: #57606a; }
+button { height: 34px; padding: 0 14px; font: inherit; color: #24292e; background: #fff; border: 1px solid #a9b1b9; border-radius: 3px; }

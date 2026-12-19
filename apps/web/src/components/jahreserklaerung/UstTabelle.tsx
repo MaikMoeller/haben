@@ -70,6 +70,7 @@ function UstZeilen({ ust }: { ust: Data["ust"] }) {
       <tbody>
         <Row label="Umsätze zu 19 %" extra={formatEuro(f.base19)} value={formatEuro(f.tax19)} />
         <Row label="Umsätze zu 7 %" extra={formatEuro(f.base7)} value={formatEuro(f.tax7)} />
+        {(f.base0 ?? 0) !== 0 && <Row label="Umsätze zu 0 % (Photovoltaik, § 12 Abs. 3 UStG)" extra={formatEuro(f.base0!)} value={formatEuro(0)} />}
         {(f.kz41 ?? 0) !== 0 && <Row label="Steuerfreie innergemeinschaftliche Lieferungen" kz="41" extra={formatEuro(f.kz41!)} value="–" />}
         {(f.kz43 ?? 0) !== (f.kz43Nr2bis7 ?? 0) && (
           <Row label="Ausfuhrlieferungen (§ 4 Nr. 1 Buchst. a UStG)" kz="43" extra={formatEuro((f.kz43 ?? 0) - (f.kz43Nr2bis7 ?? 0))} value="–" />
@@ -101,7 +102,7 @@ function UstZeilen({ ust }: { ust: Data["ust"] }) {
         {(f.kz45 ?? 0) !== 0 && <Row label="Nicht steuerbare Umsätze (Drittland)" kz="45" extra={formatEuro(f.kz45!)} value="–" />}
         {(f.kz50 ?? 0) !== 0 && (
           <Row
-            label="Minderung der Bemessungsgrundlage bei Forderungsausfall (in den Umsätzen zu 19 und 7 % enthalten)"
+            label="Minderung der Bemessungsgrundlage bei Forderungsausfall (in den Umsätzen zu 19, 7 und 0 % enthalten)"
             kz="650"
             extra={formatEuro(f.kz50!)}
             value="–"

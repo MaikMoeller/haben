@@ -4,7 +4,8 @@ import { ERSTES_JAHR, LETZTES_JAHR, tageZuArt } from "./jahre.ts";
 
 /*
  * Zeitraum des Kassenbuchs (#3363) in der Adresse, für die Seite und den Download (/api/kasse/<format>) gleich: Jahr und
- * Zeitraum (jahr, q1–q4, m1–m12). So zeigen Seite und Datei dieselben Zeilen.
+ * Zeitraum (jahr, q1–q4, m1–m12). So zeigen Seite und Datei dieselben Zeilen. Jahr und Quartale zählen wie in der BWA ab dem
+ * Beginn des Wirtschaftsjahres (#2880).
  */
 
 export const kasseZeitraumFelder = {
@@ -20,11 +21,11 @@ export interface KasseWahl {
   zeitraum: Zeitraum;
 }
 
-/** Ohne Angabe das laufende Jahr */
-export function kasseWahl(s: { jahr?: number | undefined; zeitraum?: string | undefined }): KasseWahl {
+/** Ohne Angabe das laufende Jahr; `beginnMonat` aus den Firmendaten */
+export function kasseWahl(s: { jahr?: number | undefined; zeitraum?: string | undefined }, beginnMonat: number): KasseWahl {
   const jahr = s.jahr ?? currentYear();
   const art = s.zeitraum ?? "jahr";
-  return { jahr, art, zeitraum: tageZuArt(jahr, art) };
+  return { jahr, art, zeitraum: tageZuArt(jahr, art, { beginnMonat }) };
 }
 
 /** Adresse des Downloads für den gezeigten Zeitraum */
@@ -33,8 +34,8 @@ export function kasseDateiAdresse(format: "csv" | "pdf", { jahr, art }: KasseWah
 }
 
 /** Der Zeitraum aus der Abfrage einer Adresse von `kasseDateiAdresse`; null, wenn sie nicht passt */
-export function kasseWahlAusAbfrage(abfrage: URLSearchParams): KasseWahl | null {
+export function kasseWahlAusAbfrage(abfrage: URLSearchParams, beginnMonat: number): KasseWahl | null {
   const jahr = abfrage.get("jahr");
   const s = suche.safeParse({ jahr: jahr === null ? undefined : Number(jahr), zeitraum: abfrage.get("zeitraum") ?? undefined });
-  return s.success ? kasseWahl(s.data) : null;
+  return s.success ? kasseWahl(s.data, beginnMonat) : null;
 }

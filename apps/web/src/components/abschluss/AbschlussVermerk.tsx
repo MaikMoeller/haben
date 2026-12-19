@@ -1,3 +1,4 @@
+import { addDays } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
@@ -45,14 +46,25 @@ const TEXT = {
  * optionaler Notiz. Ohne Vermerk ein Knopf, der den Dialog öffnet; mit Vermerk der Stand und „Vermerk zurücknehmen“ nach einer
  * Rückfrage. Keine eigene Karte: E-Bilanz und Hinterlegung setzen den Teil in ihren Abschnitt.
  */
-export function AbschlussVermerk({ art, year, vermerk }: { art: AbschlussVermerkArt; year: number; vermerk: AbschlussVermerkStand | null }) {
+export function AbschlussVermerk({
+  art,
+  year,
+  stichtag,
+  vermerk,
+}: {
+  art: AbschlussVermerkArt;
+  year: number;
+  /** Bilanzstichtag, letzter Tag des Wirtschaftsjahres */
+  stichtag: string;
+  vermerk: AbschlussVermerkStand | null;
+}) {
   const router = useRouter();
   const zuruecknehmen = useServerFn(nimmAbschlussVermerkZurueckFn);
   const { busy, notice, run } = useAction();
   const [fragen, setFragen] = useState(false);
   const text = TEXT[art];
 
-  if (!vermerk) return <VermerkenKnopf art={art} year={year} />;
+  if (!vermerk) return <VermerkenKnopf art={art} year={year} stichtag={stichtag} />;
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -91,7 +103,7 @@ export function AbschlussVermerk({ art, year, vermerk }: { art: AbschlussVermerk
   );
 }
 
-function VermerkenKnopf({ art, year }: { art: AbschlussVermerkArt; year: number }) {
+function VermerkenKnopf({ art, year, stichtag }: { art: AbschlussVermerkArt; year: number; stichtag: string }) {
   const today = useHeute();
   const router = useRouter();
   const vermerken = useServerFn(vermerkeAbschlussFn);
@@ -100,8 +112,9 @@ function VermerkenKnopf({ art, year }: { art: AbschlussVermerkArt; year: number 
   const [datum, setDatum] = useState(today);
   const [note, setNote] = useState("");
   const text = TEXT[art];
-  // Frühestens am 1. Januar nach dem Stichtag, nicht in der Zukunft; der Server prüft dasselbe (abschluss-vermerke.ts)
-  const { form, error, check } = useSubmitCheck({ datum: datumFehler(datum, `${year + 1}-01-01`, today) });
+  // Frühestens am Tag nach dem Stichtag, nicht in der Zukunft; der Server prüft dasselbe (abschluss-vermerke.ts)
+  const ab = addDays(stichtag, 1);
+  const { form, error, check } = useSubmitCheck({ datum: datumFehler(datum, ab, today) });
 
   async function absenden(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -123,7 +136,7 @@ function VermerkenKnopf({ art, year }: { art: AbschlussVermerkArt; year: number 
       <FormDialog open={open} title={text.dialog(year)} onClose={() => !busy && setOpen(false)}>
         <form ref={form} onSubmit={absenden} noValidate>
           <Field label={text.tag} error={error("datum")}>
-            {(control) => <DatumFeld {...control} value={datum} min={`${year + 1}-01-01`} max={today} onChange={(wert) => setDatum(wert)} required />}
+            {(control) => <DatumFeld {...control} value={datum} min={ab} max={today} onChange={(wert) => setDatum(wert)} required />}
           </Field>
           <Field label="Notiz (optional)" hint="Etwa wer übermittelt hat oder das Aktenzeichen.">
             {(control) => <textarea {...control} value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={500} />}

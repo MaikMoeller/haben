@@ -5,8 +5,9 @@ import { fileURLToPath } from "node:url";
 
 /**
  * Die gebaute Erweiterung „Haben für Mein ELSTER“ (apps/elster-helfer/dist) in Chromium: Werte im Popup übernehmen,
- * dann trägt das Inhaltsskript sie auf einer nachgebauten Formularseite unter der Adresse von Mein ELSTER ein. Prüft,
- * was elster-helfer.spec.ts nicht kann: dass Manifest, Bündel und Chrome-APIs zusammen funktionieren.
+ * dann trägt das Inhaltsskript sie, über den Hintergrund gelesen, auf einer nachgebauten Formularseite unter der Adresse
+ * von Mein ELSTER ein. Prüft, was elster-helfer.spec.ts nicht kann: dass Manifest, Bündel und Chrome-APIs zusammen
+ * funktionieren.
  */
 
 const PROJEKT = fileURLToPath(new URL("../../elster-helfer", import.meta.url));
@@ -76,15 +77,14 @@ test("Werte im Popup übernehmen, das Inhaltsskript trägt sie in Mein ELSTER ei
   await expect(leiste).toContainText("EUER 2025: 1 eingetragen, 1 noch auf anderen Seiten.");
 });
 
-test("auf einem anderen Formular trägt sie nichts ein", async () => {
+// Das Inhaltsskript merkt sich über den Hintergrund, welche Felder schon auf einer Seite standen (src/sitzung.ts)
+test("eine weitere Seite desselben Formulars zählt die schon gefundenen Felder nicht mehr als offen", async () => {
   const seite = await context.newPage();
-  await seite.route("https://www.elster.de/**", (route) => route.fulfill({ contentType: "text/html", body: SEITE }));
-  await seite.goto("https://www.elster.de/eportal/interpreter/eingabe/ust-2025/seite1");
+  await seite.route("https://www.elster.de/**", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><main></main>" }));
+  await seite.goto("https://www.elster.de/eportal/interpreter/eingabe/euer-2025/seite2");
 
-  await expect(seite.getByRole("complementary", { name: "Haben für Mein ELSTER" })).toContainText(
-    "Geladen sind Werte für EUER 2025, dies ist UST 2025. Nichts eingetragen.",
-  );
-  await expect(seite.getByLabel("Umsatzsteuerpflichtige Betriebseinnahmen (Euro, Cent)")).toHaveValue("");
+  const leiste = seite.getByRole("complementary", { name: "Haben für Mein ELSTER" });
+  await expect(leiste).toContainText("EUER 2025: 0 eingetragen, 1 noch auf anderen Seiten.");
 });
 
 // Die Kennungen gleichen sich zwischen den Formularen teils; Werte der EÜR gehören nicht in die Umsatzsteuererklärung
@@ -99,4 +99,12 @@ test("auch „Erneut eintragen“ trägt auf einem anderen Formular nichts ein",
 
   await expect(leiste).toContainText("Geladen sind Werte für EUER 2025, dies ist UST 2025. Nichts eingetragen.");
   await expect(seite.getByLabel("Umsatzsteuerpflichtige Betriebseinnahmen (Euro, Cent)")).toHaveValue("");
+});
+
+test("Text, der kein JSON ist, lehnt das Popup ab", async () => {
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${erweiterungsId(DIST)}/popup.html`);
+  await popup.getByLabel("Werte aus Haben").fill("{ kein JSON");
+  await popup.getByRole("button", { name: "Werte übernehmen" }).click();
+  await expect(popup.getByRole("status")).toHaveText("Das ist kein gültiger Text aus Haben. Bitte neu kopieren und einfügen.");
 });

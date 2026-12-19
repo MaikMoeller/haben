@@ -9,6 +9,6 @@ export const confirmProposalsFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ transactionIds: z.array(z.uuid()).min(1).max(BESTAETIGEN_HOECHSTENS) }))
   .handler(async ({ data, context }) => {
-    await bestaetigeVorschlaege(context.user.id, data.transactionIds);
-    return { ok: true, count: new Set(data.transactionIds).size };
+    const count = await bestaetigeVorschlaege(context.user.id, data.transactionIds);
+    return { ok: true, count };
   });

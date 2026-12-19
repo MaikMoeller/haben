@@ -4,6 +4,7 @@ import {
   buildUstvaXml,
   datenartVersionFromXml,
   elsterDecimal,
+  ElsterEingabeError,
   escapeXml,
   hasTestmerker,
   TEST_HERSTELLER_ID,
@@ -88,6 +89,20 @@ describe("buildUstvaXml", () => {
     expect(xml).not.toContain("<Kz45>");
     const order = [...xml.matchAll(/<Kz(\d+)>/g)].map((m) => Number(m[1]));
     expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  // UStVA-2023.xsd bis UStVA-2027.xsd: Kz87 „zum Steuersatz von 0 Prozent“ zwischen Kz86 und Kz89, davor gibt es sie nicht (#3407)
+  it("schreibt Umsätze zu 0 % nach § 12 Abs. 3 UStG in Kz 87 in vollen Euro, erst ab 2023", () => {
+    const figures = { kz81: 100_000, kz86: 50_000, kz87: 1_450_099, kz89: 10_000, kz66: 0, kz83: 0 };
+    const xml = buildUstvaXml({ ...base, figures });
+    expect(tag(xml, "Kz87")).toBe("14500");
+    const order = [...xml.matchAll(/<Kz(\d+)>/g)].map((m) => Number(m[1]));
+    expect(order.slice(-3)).toEqual([86, 87, 89]);
+    expect(tag(buildUstvaXml({ ...base, figures: { ...figures, kz87: -20_000 } }), "Kz87")).toBe("-200");
+    expect(buildUstvaXml({ ...base, period: { year: 2023, month: 1 }, figures })).toContain("<Kz87>14500</Kz87>");
+    expect(() => buildUstvaXml({ ...base, period: { year: 2022, month: 12 }, figures })).toThrow(ElsterEingabeError);
+    // Ohne Umsatz zu 0 % geht eine Anmeldung für 2022 wie bisher
+    expect(buildUstvaXml({ ...base, period: { year: 2022, month: 12 }, figures: { ...figures, kz87: 0 } })).not.toContain("Kz87");
   });
 
   it("schreibt Bauleistungen, für die der Kunde die Steuer schuldet, in Kz 60 in vollen Euro (#1934)", () => {

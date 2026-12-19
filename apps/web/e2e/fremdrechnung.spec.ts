@@ -11,6 +11,7 @@ import { axeVerstoesse, CUSTOMERS, durchlaufSeite, einrichten, INVOICES, kontakt
 import { databaseUrlFuer } from "./durchlaeufe.ts";
 import { datei, formularOeffnen, fremdesPdf } from "./fremdrechnung-formular.ts";
 import { pickOption } from "./pick-option.ts";
+import { textPdf } from "../src/server/modules/belege/test-text-pdf.ts";
 import { gehe, serverAufrufe } from "./warten.ts";
 
 /**
@@ -80,17 +81,7 @@ test("PDF ohne E-Rechnung: Angaben von Hand eintragen, übernehmen, die Rechnung
 
   // Die Rechnung steht unter der fremden Nummer in der Liste und läuft als offener Posten weiter
   await gehe(page, "/rechnungen");
-  await expect(page.getByRole("link", { name: /FS-1001/ })).toBeVisible();
-});
-
-test("Dieselbe Nummer ein zweites Mal wird abgelehnt, es entsteht keine zweite Rechnung", async () => {
-  await formularOeffnen(page);
-  await datei(page, "FS-1001-nochmal.pdf", await fremdesPdf(page, "FS-1001"));
-  await angabenEintragen("FS-1001");
-  await kundeWaehlen(page, KUNDE);
-  await page.getByRole("button", { name: "Übernehmen" }).click();
-  await expect(page.getByRole("alert")).toContainText("gibt es in Haben schon");
-  await expect(page).toHaveURL(/\/rechnungen$/);
+  await expect(page.locator("a.table-row").filter({ hasText: /FS-1001/ })).toBeVisible();
 });
 
 test("Fehlt der Kunde, legt man ihn im Formular an und er ist gleich gewählt", async () => {
@@ -160,9 +151,10 @@ test("E-Rechnung im PDF: Nummer, Datum, Betrag und Kunde kommen aus der Datei", 
   // Verwendungszweck aus der Datei (BT-83, #2554): Haben schreibt in die eigene E-Rechnung die Rechnungsnummer
   await expect(page.getByLabel("Verwendungszweck")).toHaveValue(nummer);
 
-  // Es ist die eigene Rechnung: die Nummer gibt es schon
+  // Es ist die eigene Rechnung: die Nummer gibt es schon, es entsteht keine zweite Rechnung
   await page.getByRole("button", { name: "Übernehmen" }).click();
   await expect(page.getByRole("alert")).toContainText("gibt es in Haben schon");
+  await expect(page).toHaveURL(/\/rechnungen$/);
 });
 
 test("Fremde Nummer im eigenen Format: die nächste eigene Rechnung bekommt eine höhere Nummer (#2569)", async () => {
@@ -592,7 +584,7 @@ test("Zu übernehmen: wer eine Reihe abbricht, sieht die schon übernommene Rech
     await expect(page.getByText("Per E-Mail von Webshop:")).toContainText("Rechnung-RH-2.pdf");
     await page.getByRole("button", { name: "Abbrechen" }).click();
     await expect(page.getByRole("region", { name: "Zu übernehmen" }).getByText("1 offen")).toBeVisible();
-    await expect(page.getByRole("link", { name: /RH-1/ })).toBeVisible();
+    await expect(page.locator("a.table-row").filter({ hasText: /RH-1/ })).toBeVisible();
   });
 });
 
@@ -729,4 +721,68 @@ test("Abgerufene Mails: eine abgelegte Ausgangsrechnung steht nicht als „Über
     await expect(zeile).toBeVisible();
     await expect(zeile).not.toContainText("Übersprungen");
   });
+});
+
+test("Beleg-Gutschrift: erkannt, ohne zweiten Upload übernommen, Beleg abgelegt (#2584)", async () => {
+  // Ohne KI-Auslesung erkennt Haben die Gutschrift am Titel und an der eigenen Steuernummer im Text
+  const pdf = textPdf([
+    [
+      "\n\n\n\n\nPrintshop Nord GmbH | Hafenweg 3 | DE-20457 Hamburg",
+      "Mustermann IT · Max Mustermann",
+      "Musterstraße 12",
+      "93047 Regensburg",
+      "Provisionsgutschrift Nr. PG-2026-0815",
+      "08/2026 Steuernummer: 198/113/10010",
+      "Designpreis 9,02 EUR 1,71 EUR 10,73 EUR",
+    ].join("\n"),
+  ]);
+  await gehe(page, "/belege");
+  await page.locator("input[type=file][multiple]").setInputFiles([{ name: "provisionsgutschrift.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdf) }]);
+  await expect(page.getByText("provisionsgutschrift.pdf: abgelegt.")).toBeVisible();
+  await page
+    .getByRole("link", { name: /provisionsgutschrift\.pdf/ })
+    .first()
+    .click();
+  await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
+
+  const hinweis = page.getByRole("status").filter({ hasText: "Gutschrift deines Kunden an dich" });
+  await expect(hinweis).toBeVisible();
+  await hinweis.getByRole("button", { name: "Als Gutschrift übernehmen" }).click();
+  const frage = page.getByRole("dialog", { name: "Als Gutschrift übernehmen?" });
+  await frage.getByRole("button", { name: "Übernehmen" }).click();
+
+  // Dieselbe Datei liegt jetzt unter „Zu übernehmen“; das Formular öffnet mit der Belegart Gutschrift
+  await page.waitForURL(/rechnungen\?uebernehmen=/);
+  await expect(page.getByRole("heading", { name: "Ausgangsrechnung hochladen" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Gutschrift", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Nummer der Gutschrift")).toBeEditable();
+  // Ohne Auslesung trägt der Nutzer Nummer und Datum ein; die Fälligkeit darf leer bleiben
+  await page.getByLabel("Nummer der Gutschrift").fill("PG-2026-0815");
+  await page.getByLabel("Gutschriftdatum").fill(day(-7));
+  await expect(page.getByLabel("Fällig am")).toHaveValue("");
+  await kundeWaehlen(page, KUNDE);
+  await page.getByLabel("Netto 1 (€)").fill("9,02");
+  await page.getByLabel("Steuer 1 (€)").fill("1,71");
+  await page.getByRole("button", { name: "Übernehmen", exact: true }).click();
+  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: "Rechnung PG-2026-0815" })).toBeVisible();
+
+  // Der Beleg bleibt als Original, gilt aber als abgelegt; gebucht ist die Ausgangsrechnung
+  await gehe(page, "/belege");
+  await page
+    .getByRole("link", { name: /provisionsgutschrift\.pdf/ })
+    .first()
+    .click();
+  await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Als Gutschrift übernommen").first()).toBeVisible();
+  const sql = testClient(databaseUrlFuer("fremdrechnung"), { max: 1, onnotice: () => {} });
+  try {
+    expect(await sql`select number, due_date::text, note from invoices where number = 'PG-2026-0815'`).toEqual([
+      { number: "PG-2026-0815", due_date: day(-7), note: expect.stringContaining("Gutschrift") },
+    ]);
+    expect(await sql`select abgelegt_grund from documents where filename = 'provisionsgutschrift.pdf'`).toEqual([{ abgelegt_grund: "gutschrift" }]);
+  } finally {
+    await sql.end();
+  }
+  expect(pageErrors).toEqual([]);
 });

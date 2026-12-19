@@ -19,6 +19,7 @@ import {
   invoicePaymentPosting,
   invoicePosting,
   legacyCorrectionPosting,
+  nullsatzOhneKennzahl,
   openingDocumentPosting,
   openingInvoicePosting,
   paidTaxShares,
@@ -82,6 +83,27 @@ describe("invoicePosting mit Steuerfällen", () => {
     expect(invoicePosting(zero, "SKR04", "soll", "drittland")[1]).toMatchObject({ account: "4338", taxCode: "Drittland" });
     expect(invoicePosting(zero, "SKR03", "soll", "steuerfrei")[1]).toMatchObject({ account: "8100", taxCode: "Steuerfrei" });
     expect(invoicePosting(zero, "SKR04", "ist", "kleinunternehmer")[1]).toMatchObject({ account: "4184", taxCode: "KU" });
+  });
+
+  // § 12 Abs. 3 UStG (#3407): DATEV-Konto „Erlöse 0 % USt“ (AM, SKR03 8290, SKR04 4290), Steuerschlüssel für Kz 87
+  it("regulär zu 0 % auf „Erlöse 0 % USt“ mit Schlüssel für Kz 87", () => {
+    expect(invoicePosting(zero, "SKR03", "soll")[1]).toEqual({ account: "8290", debit: 0, credit: 500_000, taxCode: "USt0" });
+    expect(invoicePosting(zero, "SKR04", "ist")[1]).toEqual({ account: "4290", debit: 0, credit: 500_000, taxCode: "USt0" });
+  });
+
+  // Rechnungen der Vorgänger-Buchhaltung: 0 % kann dort auch steuerfrei oder Kleinunternehmer sein (Lexoffice „vatfree“)
+  it("nullsatzOhneKennzahl: 0 % einer übernommenen Rechnung ohne Kennzahl, die übrigen Schlüssel bleiben", () => {
+    const mixed = computeInvoiceTotals([
+      { quantity: 1000, unitPrice: 10_000, taxRate: 1900 },
+      { quantity: 1000, unitPrice: 5_000, taxRate: 0 },
+    ]);
+    const lines = invoicePaymentPosting(mixed, mixed.gross, "SKR03", "ist");
+    expect(lines.map((l) => l.taxCode)).toContain("USt0");
+    const uebernommen = nullsatzOhneKennzahl(lines);
+    expect(uebernommen.map((l) => l.taxCode)).toEqual(lines.map((l) => (l.taxCode === "USt0" ? "frei" : l.taxCode)));
+    expect(uebernommen.map(({ taxCode: _, ...rest }) => rest)).toEqual(lines.map(({ taxCode: _, ...rest }) => rest));
+    expect(kennzahlenAusJournal("SKR03", "ist", [lines])).toMatchObject({ kz87: 5_000, kz81: 10_000 });
+    expect(kennzahlenAusJournal("SKR03", "ist", [uebernommen])).toMatchObject({ kz87: 0, kz81: 10_000, steuerfrei: 5_000 });
   });
 
   it("lehnt Steuersätze über 0 % bei Sonderfällen ab", () => {
@@ -400,6 +422,7 @@ describe("legacyCorrectionPosting", () => {
   it.each(["SKR03", "SKR04"] as const)("Soll (%s): Kennzahlen aus dem Journal wie die Voranmeldung, auch zu 0 % (#542)", (kr) => {
     // Die Voranmeldung meldet die Korrektur mit Bemessungsgrundlage und Steuer im Monat der Korrektur (§ 17 UStG)
     expect(kennzahlenAusJournal(kr, "soll", [legacyCorrectionPosting(storno, kr, "soll")])).toMatchObject({ kz81: -100_000, tax81: -19_000 });
+    // 0 % der Vorgänger-Buchhaltung kann auch steuerfrei sein (Lexoffice „vatfree“): ohne Kennzahl, nicht Kz 87 (#3407)
     const null0 = computeInvoiceTotals([{ quantity: 1000, unitPrice: -100_000, taxRate: 0 }]);
     expect(kennzahlenAusJournal(kr, "soll", [legacyCorrectionPosting(null0, kr, "soll")])).toMatchObject({ steuerfrei: -100_000 });
   });

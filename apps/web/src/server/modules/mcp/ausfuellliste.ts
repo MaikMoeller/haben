@@ -23,6 +23,12 @@ const FELDER: { kz: Feld; abschnitt: string; bezeichnung: string; volleEuro: boo
     volleEuro: true,
   },
   {
+    kz: "kz87",
+    abschnitt: "Lieferungen und sonstige Leistungen",
+    bezeichnung: "Steuerpflichtige Umsätze zum Steuersatz von 0 Prozent (§ 12 Abs. 3 UStG), Bemessungsgrundlage",
+    volleEuro: true,
+  },
+  {
     kz: "kz41",
     abschnitt: "Steuerfreie Lieferungen und sonstige Leistungen",
     bezeichnung: "Innergemeinschaftliche Lieferungen (§ 4 Nr. 1 Buchst. b UStG) an Abnehmer mit USt-IdNr.",
@@ -82,7 +88,7 @@ const FELDER: { kz: Feld; abschnitt: string; bezeichnung: string; volleEuro: boo
   {
     kz: "kz50",
     abschnitt: "Ergänzende Angaben zu Umsätzen",
-    bezeichnung: "Minderung der Bemessungsgrundlage nach § 17 Abs. 1 Satz 1 i. V. m. Abs. 2 Nr. 1 Satz 1 UStG (in Kz 81 und 86 enthalten)",
+    bezeichnung: "Minderung der Bemessungsgrundlage nach § 17 Abs. 1 Satz 1 i. V. m. Abs. 2 Nr. 1 Satz 1 UStG (in Kz 81, 86 und 87 enthalten)",
     volleEuro: true,
   },
   {

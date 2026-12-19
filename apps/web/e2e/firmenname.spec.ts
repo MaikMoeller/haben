@@ -7,7 +7,7 @@ import { abgearbeitet, gehe, warteAufHydrierung } from "./warten.ts";
 
 /**
  * Mehrere Firmen (#504): Unter „Haben“ steht der Name aus den Firmendaten, damit man sieht, in welcher Instanz man
- * bucht. Mit den Daten und der Sitzung aus app.spec.ts (Projekt „mit-daten“); geschrieben wird nichts, lange Namen
+ * bucht. Mit den Daten und der Sitzung aus dem Grundbestand (Projekt „mit-daten“); geschrieben wird nichts, lange Namen
  * setzt der Test nur in die Seite. Dass die Steuerberatung den Namen sieht, prüft steuerberatung.spec.ts.
  */
 
@@ -18,7 +18,7 @@ const LANG = "Garten- und Landschaftsbau Müller und Söhne GmbH & Co. KG";
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Hauptnavigation" });
 
-/** Firmenname in der Seite ersetzen; die Firmendaten bleiben, wie app.spec.ts sie angelegt hat. Das Aufklappen liest den Text beim Überfahren aus der Seite */
+/** Firmenname in der Seite ersetzen; die Firmendaten bleiben, wie der Grundbestand sie angelegt hat. Das Aufklappen liest den Text beim Überfahren aus der Seite */
 async function nameSetzen(page: Page, name: string): Promise<void> {
   await warteAufHydrierung(page);
   await nav(page)
@@ -117,32 +117,29 @@ test("„Haben“ bleibt, wie es ist, der Name steht kleiner darunter", async ({
   }
 });
 
-// Im Standard-Theme hell und dunkel; die Farben der Navigation in den übrigen Themes prüft src/lib/theme-kontrast.test.ts
-test("Name und „Haben“ sind hell und dunkel kontrastreich genug", async ({ page }) => {
+// Im Standard-Theme hell und dunkel am Handy; am Desktop prüfen die Startseite der erste Test hier und
+// barrierefreiheit.spec.ts („Farbkontraste im Theme wald:dunkel“), die übrigen Themes src/lib/theme-kontrast.test.ts
+test("Name und „Haben“ sind am Handy hell und dunkel kontrastreich genug", async ({ page }) => {
   const verstoesse: string[] = [];
-  for (const id of [DEFAULT_THEME]) {
-    for (const [modus, mode] of [
-      ["hell", "light"],
-      ["dunkel", "dark"],
-    ] as const) {
-      for (const breite of [1280, 375]) {
-        await page.setViewportSize({ width: breite, height: 812 });
-        await page.goto("/");
-        await page.evaluate(
-          ([theme, m]) => {
-            localStorage.setItem("haben-theme", theme);
-            localStorage.setItem("haben-modus", m);
-          },
-          [id, modus] as const,
-        );
-        await page.reload();
-        await expect(page.locator("html")).toHaveAttribute("data-theme", id);
-        await expect(page.locator("html")).toHaveAttribute("data-mode", mode);
-        await expect(nav(page).getByText(FIRMA)).toBeVisible();
-        const { violations } = await new AxeBuilder({ page }).include("nav .brand").withRules(["color-contrast"]).analyze();
-        verstoesse.push(...violations.flatMap((v) => v.nodes.map((n) => `${id} ${modus} ${breite}px: ${n.target.join(" ")}`)));
-      }
-    }
+  await page.setViewportSize({ width: 375, height: 812 });
+  for (const [modus, mode] of [
+    ["hell", "light"],
+    ["dunkel", "dark"],
+  ] as const) {
+    await page.goto("/");
+    await page.evaluate(
+      ([theme, m]) => {
+        localStorage.setItem("haben-theme", theme);
+        localStorage.setItem("haben-modus", m);
+      },
+      [DEFAULT_THEME, modus] as const,
+    );
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", DEFAULT_THEME);
+    await expect(page.locator("html")).toHaveAttribute("data-mode", mode);
+    await expect(nav(page).getByText(FIRMA)).toBeVisible();
+    const { violations } = await new AxeBuilder({ page }).include("nav .brand").withRules(["color-contrast"]).analyze();
+    verstoesse.push(...violations.flatMap((v) => v.nodes.map((n) => `${modus}: ${n.target.join(" ")}`)));
   }
   await page.evaluate(() => {
     localStorage.removeItem("haben-theme");

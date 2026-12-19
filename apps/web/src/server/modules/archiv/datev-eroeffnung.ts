@@ -9,7 +9,7 @@ import {
   type Kontenrahmen,
   type ManualLine,
 } from "@haben/core";
-import { and, desc, eq, gte, lt } from "drizzle-orm";
+import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
@@ -19,12 +19,13 @@ import { formatDate } from "../../../lib/format.ts";
 import { lockCash } from "../bank/index.ts";
 import { refreshOwnAccountNames } from "../eigene-konten/index.ts";
 import { accountName, activeOpenings, firstEntryBefore, lockOpenings, openBooks, openingAfter, post, takeoverBalances } from "../buchhaltung/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 import { datevAbschluss, type DatevVortrag } from "./datev-abschluss.ts";
 
 /*
  * Eröffnung aus der Schlussbilanz des DATEV-Stapels (GmbH, UG): Für das erste Jahr in Haben schlägt Haben die
- * Eröffnungsbuchung aus dem letzten archivierten Stapeljahr vor, alle Bestandskonten mit Saldo gegen 9000 am 1. Januar.
+ * Eröffnungsbuchung aus dem letzten archivierten Stapeljahr vor, alle Bestandskonten mit Saldo gegen 9000 am ersten Tag
+ * des folgenden Wirtschaftsjahres (#2880).
  * Gebucht wird erst, wenn der Nutzer den Vorschlag bestätigt, und genau der Vorschlag, den er gesehen hat (Prüfsumme).
  * Die Zeilen kommen nie vom Browser, sondern werden beim Buchen neu gerechnet; deshalb darf diese Eröffnung die Konten
  * der Nebenbücher bebuchen, die manuelle nicht (datevOpeningIssues in @haben/core).
@@ -57,13 +58,13 @@ export interface DatevEroeffnung {
   gebucht: { id: string; date: string } | null;
 }
 
-/** Die Stapel-Datei des Jahres als Beleg der Eröffnung (sourceId); bei mehreren die zuletzt archivierte */
-async function stapelFile(q: Db | Tx, year: number): Promise<string> {
+/** Die Stapel-Datei des Wirtschaftsjahres als Beleg der Eröffnung (sourceId); bei mehreren die zuletzt archivierte */
+async function stapelFile(q: Db | Tx, { von, bis }: { von: string; bis: string }): Promise<string> {
   const [row] = await q
     .select({ id: schema.archiveFiles.id })
     .from(schema.archiveFiles)
     .innerJoin(schema.datevBookings, eq(schema.datevBookings.fileId, schema.archiveFiles.id))
-    .where(and(gte(schema.datevBookings.date, `${year}-01-01`), lt(schema.datevBookings.date, `${year + 1}-01-01`)))
+    .where(and(gte(schema.datevBookings.date, von), lte(schema.datevBookings.date, bis)))
     .orderBy(desc(schema.archiveFiles.uploadedAt), desc(schema.archiveFiles.id))
     .limit(1);
   return row!.id;
@@ -75,12 +76,11 @@ const fingerprintOf = (year: number, lines: readonly ManualLine[]) =>
     .digest("hex");
 
 /** Bedingungen im Journal: nichts davor gebucht, keine andere Eröffnung, Übernahmen nur im Eröffnungsjahr */
-async function journalIssues(q: Db | Tx, year: number, spaeter: string | null): Promise<string[]> {
-  const date = `${year}-01-01`;
+async function journalIssues(q: Db | Tx, year: number, date: string, spaeter: string | null): Promise<string[]> {
   const [earlier, after, openings] = await Promise.all([firstEntryBefore(q, date), openingAfter(q, date), activeOpenings(q)]);
   const manual = openings.find((o) => !o.ausStapel);
   return [
-    ...(earlier ? [`Vor dem 1.1.${year} gibt es schon Buchungen (ab ${formatDate(earlier)}); ihre Salden trägt Haben selbst vor`] : []),
+    ...(earlier ? [`Vor dem ${formatDate(date)} gibt es schon Buchungen (ab ${formatDate(earlier)}); ihre Salden trägt Haben selbst vor`] : []),
     ...(after ? [`Die Bücher beginnen schon am ${formatDate(after)} mit einer Eröffnung; davor lässt sich nichts buchen`] : []),
     ...(manual ? [`Es gibt schon eine Eröffnung vom ${formatDate(manual.date)}; für die Eröffnung aus dem Stapel sie zuerst stornieren`] : []),
     ...(spaeter ? [`Offene Posten oder Anlagen sind nach ${year} gegen 9000 übernommen (${formatDate(spaeter)}); das lässt sich nicht herausrechnen`] : []),
@@ -97,10 +97,10 @@ async function proposal(q: Db | Tx, today: string): Promise<DatevEroeffnung | nu
   if (!abschluss) return null;
   const kontenrahmen = company.kontenrahmen;
   const year = schlussjahr + 1;
-  const date = `${year}-01-01`;
+  const date = wirtschaftsjahrDerFirma(company, year).von;
   const name = (account: string) => accountName(kontenrahmen, account);
   const gebucht = (await activeOpenings(q)).find((o) => o.ausStapel) ?? null;
-  const takeovers = await takeoverBalances(q, date, `${year + 1}-01-01`);
+  const takeovers = await takeoverBalances(q, date, wirtschaftsjahrDerFirma(company, year + 1).von);
   // Ist sie gebucht, rechnet die Übernahme nichts mehr heraus; der Vorschlag zeigt dann nur noch den Stand
   const lines = datevOpeningLines(kontenrahmen, abschluss.salden, gebucht ? [] : takeovers.salden, company.rechtsform);
   const issues = [
@@ -108,13 +108,13 @@ async function proposal(q: Db | Tx, today: string): Promise<DatevEroeffnung | nu
     ...(date > today ? [`Das Jahr ${year} hat noch nicht begonnen`] : []),
     ...abschluss.issues.filter((i) => i.tone === "fehler").map((i) => i.text.replace(/\.$/, "")),
     ...schlussbilanzIssues(abschluss.report, name),
-    ...(gebucht ? [] : await journalIssues(q, year, takeovers.spaeter)),
+    ...(gebucht ? [] : await journalIssues(q, year, date, takeovers.spaeter)),
     ...datevOpeningIssues(lines, kontenrahmen, company.rechtsform, gewinnermittlungImJahr(company, year)),
   ];
   const hinweise = [
     ...(abschluss.vortrag === "keiner"
       ? [
-          `Der Stapel ${schlussjahr} bringt keine Eröffnungsbuchungen mit und es gibt keinen Stapel davor. Das passt nur, wenn die Gesellschaft ${schlussjahr} gegründet wurde; sonst fehlen die Bestände zum 1.1.${schlussjahr}.`,
+          `Der Stapel ${schlussjahr} bringt keine Eröffnungsbuchungen mit und es gibt keinen Stapel davor. Das passt nur, wenn die Gesellschaft ${schlussjahr} gegründet wurde; sonst fehlen die Bestände zum ${formatDate(wirtschaftsjahrDerFirma(company, schlussjahr).von)}.`,
         ]
       : []),
     ...(!gebucht && takeovers.salden.length > 0
@@ -170,7 +170,7 @@ export async function bookDatevEroeffnung(actor: string, input: z.input<typeof d
       date: vorschlag.date,
       description: `Eröffnung aus der Schlussbilanz ${vorschlag.schlussjahr} (DATEV-Stapel)`,
       sourceType: "eroeffnung",
-      sourceId: await stapelFile(tx, vorschlag.schlussjahr),
+      sourceId: await stapelFile(tx, wirtschaftsjahrDerFirma(await loadCompany(tx), vorschlag.schlussjahr)),
       lines: manualPosting(vorschlag.zeilen.map(({ account, debit, credit }) => ({ account, debit, credit }))),
     });
   });

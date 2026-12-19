@@ -24,7 +24,8 @@ export const Route = createFileRoute("/_app/auswertungen_/kunden")({
     zeitraum: z.optional(z.string().check(z.regex(/^(jahr|q[1-4]|m([1-9]|1[0-2]))$/))),
   }),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => getKundenBericht({ data: { zeitraum: tageZuArt(deps.jahr ?? currentYear(), deps.zeitraum ?? "jahr") } }),
+  loader: ({ deps, context }) =>
+    getKundenBericht({ data: { zeitraum: tageZuArt(deps.jahr ?? currentYear(), deps.zeitraum ?? "jahr", { beginnMonat: context.wirtschaftsjahrBeginn }) } }),
   head: () => ({ meta: [{ title: tabTitel("Kunden") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: KundenPage,
 });

@@ -194,11 +194,12 @@ describe("EricProcessClient mit Stub-Worker", () => {
     expect(JSON.parse((await stub("answer").validate(xml())).responseXml)).toMatchObject({ workerCommand: null });
   });
 
-  it("meldet einen Worker-Befehl, den es nicht gibt, als Fehler", async () => {
+  it("meldet einen Worker-Befehl, den es nicht gibt, als Fehler mit dem Befehl", async () => {
     const client = new EricProcessClient({ ericHome: "/opt/eric", workerPath: join(fixtures, "worker-answer.mjs"), workerCommand: ["/gibt/es/nicht"] });
     const result = await client.validate(xml());
     expect(result.ok).toBe(false);
-    expect(result.message).toMatch(/^ERiC-Prozess abgestürzt \(Exit-Code 127\)/);
+    // dash (CI, Dev-Container) endet mit 127, das bash 3.2 von macOS mit 126 („cannot execute“); beide nennen den Pfad
+    expect(result.message).toMatch(/^ERiC-Prozess abgestürzt \(Exit-Code 12[67]\): .*\/gibt\/es\/nicht/);
   });
 
   it("meldet einen fehlenden Worker", async () => {

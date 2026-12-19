@@ -28,7 +28,6 @@ const BELEG_DATUM = `${BELEG_JAHR}-09-15`;
 const BELEG = { net: 25_000, tax: 4_750, brutto: "297,50" };
 /** Der Vorgang, unter dem die Servermodule buchen (GoBD-Trigger, wie in beleg-storno.spec.ts) */
 const ACTOR = "e2e-vorjahre";
-const THEMES = ["light", "dark"] as const;
 const BREITEN = {
   desktop: { width: 1440, height: 900 },
   handy: { width: 390, height: 844 },
@@ -101,61 +100,60 @@ const verbindlichkeit = (p: Page) =>
     .getByRole("row")
     .filter({ has: p.locator("td.jahr", { hasText: String(BELEG_JAHR) }) });
 
-for (const theme of THEMES) {
-  for (const [geraet, viewport] of Object.entries(BREITEN)) {
-    test(`${theme}, ${geraet}: Vorjahresposten sind über der Tabelle gezählt und in der Zeile gekennzeichnet`, async () => {
-      await page.setViewportSize(viewport);
-      await page.emulateMedia({ colorScheme: theme });
-      await gehe(page, `/auswertungen?jahr=${JAHR}`);
-      await expect(page.getByRole("heading", { level: 1 })).toContainText(`Auswertungen ${JAHR}`);
+// Das Farbschema ändert keine dieser Aussagen, deshalb nur hell; beide Breiten bleiben
+for (const [geraet, viewport] of Object.entries(BREITEN)) {
+  test(`${geraet}: Vorjahresposten sind über der Tabelle gezählt und in der Zeile gekennzeichnet`, async () => {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ colorScheme: "light" });
+    await gehe(page, `/auswertungen?jahr=${JAHR}`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(`Auswertungen ${JAHR}`);
 
-      // Die Zeile über der Tabelle nennt Zahl und Betrag, die Tabellen selbst bleiben beim Stand von heute
-      const hinweis = forderungen(page).getByText(/offene[rn]? Posten? aus (einem |früheren )/);
-      await expect(hinweis).toBeVisible();
-      await expect(hinweis).toContainText("2 offene Posten aus früheren Jahren");
-      await expect(hinweis).toContainText("357,00");
+    // Die Zeile über der Tabelle nennt Zahl und Betrag, die Tabellen selbst bleiben beim Stand von heute
+    const hinweis = forderungen(page).getByText(/offene[rn]? Posten? aus (einem |früheren )/);
+    await expect(hinweis).toBeVisible();
+    await expect(hinweis).toContainText("2 offene Posten aus früheren Jahren");
+    await expect(hinweis).toContainText("357,00");
 
-      for (const jahr of [JAHR - 1, JAHR - 2]) {
-        await expect(zeile(page, jahr)).toHaveCount(1);
-        if (geraet === "desktop") {
-          // Die Spalte „Jahr“ trägt das Jahr des Postens und hebt das Vorjahr hervor
-          await expect(zeile(page, jahr).locator("td.jahr")).toHaveText(String(jahr));
-          await expect(zeile(page, jahr).locator("td.jahr")).toHaveClass(/vorjahr/);
-        } else {
-          // Am Handy fehlt die Spalte; der Vermerk steht sichtbar an der Fälligkeit (toContainText sähe auch Verstecktes)
-          await expect(zeile(page, jahr).locator("td.jahr")).toBeHidden();
-          await expect(zeile(page, jahr).locator(".vorjahr-handy")).toBeVisible();
-          await expect(zeile(page, jahr).locator(".vorjahr-handy")).toContainText(`aus ${jahr}`);
-        }
-      }
-
-      // Die zweite Tabelle zählt und summiert für sich: der gebuchte, unbezahlte Beleg aus dem Vorjahr
-      const hinweisBelege = verbindlichkeiten(page).getByText(/offene[rn]? Posten? aus (einem |früheren )/);
-      await expect(hinweisBelege).toBeVisible();
-      await expect(hinweisBelege).toContainText("1 offener Posten aus einem früheren Jahr");
-      await expect(hinweisBelege).toContainText(BELEG.brutto);
-
-      const zeileBeleg = verbindlichkeit(page);
-      await expect(zeileBeleg).toHaveCount(1);
-      await expect(zeileBeleg).toContainText(LIEFERANT);
-      await expect(zeileBeleg).toContainText(BELEG.brutto);
+    for (const jahr of [JAHR - 1, JAHR - 2]) {
+      await expect(zeile(page, jahr)).toHaveCount(1);
       if (geraet === "desktop") {
-        // Auch hier trägt die Spalte „Jahr“ das Jahr des Belegs; der Vermerk an der Fälligkeit bleibt dem Handy
-        await expect(zeileBeleg.locator("td.jahr")).toHaveText(String(BELEG_JAHR));
-        await expect(zeileBeleg.locator("td.jahr")).toHaveClass(/vorjahr/);
-        await expect(zeileBeleg.locator(".vorjahr-handy")).toBeHidden();
+        // Die Spalte „Jahr“ trägt das Jahr des Postens und hebt das Vorjahr hervor
+        await expect(zeile(page, jahr).locator("td.jahr")).toHaveText(String(jahr));
+        await expect(zeile(page, jahr).locator("td.jahr")).toHaveClass(/vorjahr/);
       } else {
-        // Ohne die Spalte „Jahr“ hängt der Vermerk an der Fälligkeit
-        await expect(zeileBeleg.locator("td.jahr")).toBeHidden();
-        await expect(zeileBeleg.locator(".vorjahr-handy")).toBeVisible();
-        await expect(zeileBeleg.locator(".vorjahr-handy")).toContainText(`aus ${BELEG_JAHR}`);
+        // Am Handy fehlt die Spalte; der Vermerk steht sichtbar an der Fälligkeit (toContainText sähe auch Verstecktes)
+        await expect(zeile(page, jahr).locator("td.jahr")).toBeHidden();
+        await expect(zeile(page, jahr).locator(".vorjahr-handy")).toBeVisible();
+        await expect(zeile(page, jahr).locator(".vorjahr-handy")).toContainText(`aus ${jahr}`);
       }
+    }
 
-      // Nichts ist abgeschnitten, auch nicht am schmalen Handy
-      const ueberstand = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(ueberstand, "waagerechter Überstand").toBeLessThanOrEqual(0);
-    });
-  }
+    // Die zweite Tabelle zählt und summiert für sich: der gebuchte, unbezahlte Beleg aus dem Vorjahr
+    const hinweisBelege = verbindlichkeiten(page).getByText(/offene[rn]? Posten? aus (einem |früheren )/);
+    await expect(hinweisBelege).toBeVisible();
+    await expect(hinweisBelege).toContainText("1 offener Posten aus einem früheren Jahr");
+    await expect(hinweisBelege).toContainText(BELEG.brutto);
+
+    const zeileBeleg = verbindlichkeit(page);
+    await expect(zeileBeleg).toHaveCount(1);
+    await expect(zeileBeleg).toContainText(LIEFERANT);
+    await expect(zeileBeleg).toContainText(BELEG.brutto);
+    if (geraet === "desktop") {
+      // Auch hier trägt die Spalte „Jahr“ das Jahr des Belegs; der Vermerk an der Fälligkeit bleibt dem Handy
+      await expect(zeileBeleg.locator("td.jahr")).toHaveText(String(BELEG_JAHR));
+      await expect(zeileBeleg.locator("td.jahr")).toHaveClass(/vorjahr/);
+      await expect(zeileBeleg.locator(".vorjahr-handy")).toBeHidden();
+    } else {
+      // Ohne die Spalte „Jahr“ hängt der Vermerk an der Fälligkeit
+      await expect(zeileBeleg.locator("td.jahr")).toBeHidden();
+      await expect(zeileBeleg.locator(".vorjahr-handy")).toBeVisible();
+      await expect(zeileBeleg.locator(".vorjahr-handy")).toContainText(`aus ${BELEG_JAHR}`);
+    }
+
+    // Nichts ist abgeschnitten, auch nicht am schmalen Handy
+    const ueberstand = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(ueberstand, "waagerechter Überstand").toBeLessThanOrEqual(0);
+  });
 }
 
 test("Ohne Vorjahresposten steht die Zeile nicht da", async () => {

@@ -14,6 +14,7 @@ import { lockPaymentTargets, lockTransactions } from "./payment-booking.ts";
 import { ueberzahlungAufhebenPruefen } from "./ueberzahlung.ts";
 import { negatedShares, settledOn } from "./settled-amounts.ts";
 import { reverseWriteOffRow } from "./write-offs.ts";
+import { jahrDesTages } from "../stammdaten/index.ts";
 
 /**
  * Hebt eine Zuordnung per Gegenzeile und Gegenbuchung auf; Teile einer Aufteilung nur alle zusammen.
@@ -96,7 +97,7 @@ export async function reverseAllocationIn(tx: Tx, allocationId: string, date: st
   // der Vorgang bliebe halb offen und das Bankkonto wiche ab. Die Sperre greift vor dem ersten Schreibvorgang, für den
   // Bankweg und den gemeinsamen Belegstorno gleichermaßen; korrigiert wird stattdessen im offenen Jahr.
   if (zahlung) {
-    const zahlungsJahr = Number(zahlung.bookingDate.slice(0, 4));
+    const zahlungsJahr = await jahrDesTages(zahlung.bookingDate, tx);
     const [geschlossen] = await tx.select({ year: schema.yearClosings.year }).from(schema.yearClosings).where(eq(schema.yearClosings.year, zahlungsJahr));
     if (geschlossen) {
       throw new BankError(
@@ -203,7 +204,7 @@ async function reverseOne(tx: Tx, allocation: typeof schema.allocations.$inferSe
       lines: reverseLinesIn(
         entry.kontenrahmen as Kontenrahmen,
         books.kontenrahmen,
-        lines.map(({ account, debit, credit, taxCode, basis, kost1, kost2 }) => ({
+        lines.map(({ account, debit, credit, taxCode, basis, kost1, kost2, euerGruppierung }) => ({
           account,
           debit,
           credit,
@@ -211,6 +212,7 @@ async function reverseOne(tx: Tx, allocation: typeof schema.allocations.$inferSe
           basis,
           kost1,
           kost2,
+          euerGruppierung,
         })),
       ),
       reversesId: entry.id,

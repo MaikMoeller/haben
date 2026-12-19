@@ -3,6 +3,7 @@ export { COUNTRY_CODES as LAENDERCODES, UNIT_CODES as EINHEITENCODES } from "@sp
 export { invoiceKindTitle, LANGUAGES, texts, type Language } from "./i18n.ts";
 export { fileSafe, invoiceFilename, type InvoiceFileFacts } from "./dateiname.ts";
 export { embedsInPdf } from "./typst-compiler.ts";
+export { briefpapierUnterlegen, pruefeBriefpapierPdf, type BriefpapierPruefung } from "./briefpapier-pdf.ts";
 export {
   asDraft,
   footerColumns,

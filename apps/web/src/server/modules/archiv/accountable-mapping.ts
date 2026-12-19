@@ -48,6 +48,8 @@ const CATEGORY_BY_ACCOUNT: Record<string, ExpenseCategory> = {
   "4940": "literatur",
   "4805": "reparatur",
   "3200": "wareneinkauf",
+  "3800": "bezugsnebenkosten", // #3374
+  "5800": "bezugsnebenkosten",
   "3100": "fremdleistung",
 };
 

@@ -1,7 +1,8 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
-import { firma, kunde } from "./test-liquiditaet.ts";
+import { ACTOR, firma, kunde } from "./test-liquiditaet.ts";
+import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
 /*
  * Dauerbelege und wiederkehrende Rechnungen in der Liquiditätsvorschau (#1381) gegen Postgres: je Termin ab dem nächsten
@@ -16,6 +17,8 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Dauerbelege und wiederk
   let wiederkehrend: typeof import("./wiederkehrend.ts");
   let kontext: typeof import("./kontext.ts");
   let vorschau: typeof import("./vorschau.ts");
+  let bank: typeof import("../bank/index.ts");
+  let invoices: typeof import("../rechnungen/index.ts");
 
   beforeAll(async () => {
     sql = await setupTestDb();
@@ -24,6 +27,8 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Dauerbelege und wiederk
     wiederkehrend = await import("./wiederkehrend.ts");
     kontext = await import("./kontext.ts");
     vorschau = await import("./vorschau.ts");
+    bank = await import("../bank/index.ts");
+    invoices = await import("../rechnungen/index.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -195,6 +200,63 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Dauerbelege und wiederk
     ]);
     expect(posten[0]?.text).toBe("Wartung · Nordwerk Software GmbH");
   });
+
+  it.each([
+    ["SKR03", "ist"],
+    ["SKR04", "soll"],
+  ] as const)(
+    "Zahlungsverhalten: wiederkehrende Rechnung steht beim Median des Kunden; Lastschrift bleibt bei der Fälligkeit (%s, %s)",
+    async (kontenrahmen, versteuerung) => {
+      await firma(sql, { kontenrahmen, versteuerung });
+      const contactId = await kunde(contacts);
+      const bezahlte: [string, string][] = [
+        ["2026-01-02", "2026-01-21"],
+        ["2026-01-05", "2026-01-31"],
+        ["2026-01-09", "2026-02-12"],
+      ];
+      for (const [datum, zahltag] of bezahlte) {
+        const draft = await invoices.createDraft(ACTOR, {
+          contactId,
+          issueDate: datum,
+          serviceFrom: null,
+          serviceTo: null,
+          paymentTermDays: 14,
+          format: "zugferd",
+          note: "",
+          lines: [{ description: "Wartung", quantity: 1000, unit: "Monat", unitPrice: 100_000, taxRate: 1900 }],
+        });
+        const r = await invoices.finalizeInvoice(ACTOR, draft.id, kleinunternehmerStand);
+        await bank.createCashInvoiceEntry(ACTOR, { invoiceId: r.id, date: zahltag, amount: 119_000 }, zahltag);
+      }
+      const lines = [{ description: "Wartung", quantity: 1000, unit: "Monat", unitPrice: 100_000, taxRate: 1900 }];
+      const vorlage = async (name: string, paymentMethod: "ueberweisung" | "lastschrift") => {
+        const [row] = await sql<{ id: string }[]>`insert into recurring_invoices (name, active, contact_id, payment_term_days, lines,
+            recurrence, anchor_day, next_date, payment_method)
+          values (${name}, true, ${contactId}, 14, ${JSON.stringify(lines)}::jsonb, 'P1M', 15, '2026-12-15', ${paymentMethod}) returning id`;
+        return row!.id;
+      };
+      const wartung = await vorlage("Wartung", "ueberweisung");
+      const lastschrift = await vorlage("Lastschrift", "lastschrift");
+
+      const posten = await wiederkehrend.wiederkehrendPosten(await kontext.ladeKontext("2026-11-20", "13w"));
+      const eigene = (id: string) => posten.filter((p) => p.quelle.id === id);
+      expect(eigene(wartung).map((p) => [p.datum, p.zahlungsverhalten])).toEqual([
+        ["2027-01-10", { faellig: "2026-12-29", tage: 12 }],
+        ["2027-02-10", { faellig: "2027-01-29", tage: 12 }],
+        ["2027-03-13", { faellig: "2027-03-01", tage: 12 }],
+      ]);
+      const ist = versteuerung === "ist";
+      expect(eigene(wartung).map((p) => p.steuer?.datum)).toEqual(
+        ist ? ["2027-01-10", "2027-02-10", "2027-03-13"] : ["2026-12-31", "2027-01-31", "2027-02-28"],
+      );
+      expect(eigene(lastschrift).map((p) => [p.datum, p.zahlungsverhalten])).toEqual([
+        ["2026-12-29", undefined],
+        ["2027-01-29", undefined],
+        ["2027-03-01", undefined],
+      ]);
+    },
+    60_000,
+  );
 
   it("Soll (SKR04): Umsatzsteuer im Monat der Leistung, auch bei „vorher“ und Intervall über einem Monat", async () => {
     await firma(sql, { kontenrahmen: "SKR04", versteuerung: "soll" });

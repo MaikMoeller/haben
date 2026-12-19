@@ -109,7 +109,7 @@ describe.skipIf(!testDatabaseUrl)("Umsatzsteuer auf offene Posten beim EÜR-Wech
       await bank.importStatement("test", { bytes: new TextEncoder().encode(csv), filename: "musterdaten.csv" }, null);
       const [tx] = await sql`select id from bank_transactions`;
       await bank.allocate("test", { kind: "document", transactionId: tx!.id, documentId: beleg, amount: -4_760 });
-      const salden = await saldenliste(ledgerRange(2026));
+      const salden = await saldenliste(ledgerRange({ beginnMonat: 1 }, 2026));
       expect(salden.find((r) => r.account === k.forderungen)?.saldo ?? 0).toBe(0);
       expect(salden.find((r) => r.account === k.verbindlichkeiten)?.saldo ?? 0).toBe(0);
       const gewinn = await einzelBilanzgewinn(2026);

@@ -24,6 +24,8 @@ describe.skipIf(!testDatabaseUrl)("Neuladen im Modul-Runner von Vite (#2291)", (
       server: { middlewareMode: true, ws: false },
     });
     runner = createServerModuleRunner(server.environments.ssr);
+    // Der erste Import wandelt alle Module um; unter der Last der vollen Suite dauerte das im Test länger als 5 Sekunden
+    await runner.import("/src/server/db/index.ts");
   }, 60_000);
 
   afterAll(async () => {
@@ -48,15 +50,17 @@ describe.skipIf(!testDatabaseUrl)("Neuladen im Modul-Runner von Vite (#2291)", (
   });
 
   it("fordert die App-Sperre nach dem Neuladen von sso-mode.ts nicht erneut an", async () => {
-    type ModeModule = { holdAppRunningLock: () => Promise<() => Promise<void>> };
+    type ModeModule = typeof import("./sso-mode.ts");
     const first = (await runner.import("/src/server/sso-mode.ts")) as ModeModule;
-    const hold = first.holdAppRunningLock();
+    const lock = first.holdAppRunningLock();
     try {
       const second = await reload<ModeModule>("/src/server/sso-mode.ts");
       expect(second.holdAppRunningLock).not.toBe(first.holdAppRunningLock);
-      expect(second.holdAppRunningLock()).toBe(hold);
+      expect(second.holdAppRunningLock()).toBe(lock);
+      // Anfragen warten im neu geladenen Modul auf dieselbe Sperre (#3433)
+      expect(await second.appRunningLockHeld()).toBe(true);
     } finally {
-      await (await hold)();
+      await lock.release();
     }
   });
 });

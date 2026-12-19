@@ -16,6 +16,7 @@ import { BalanceChart } from "../../components/BalanceChart.tsx";
 import { Field } from "../../components/Field.tsx";
 import { LiquiditaetVerlauf } from "../../components/LiquiditaetVerlauf.tsx";
 import { LohnVorschauKarte } from "../../components/LohnVorschauKarte.tsx";
+import { ZahlungsverhaltenKarte } from "../../components/ZahlungsverhaltenKarte.tsx";
 import { MindestbestandKarte } from "../../components/MindestbestandKarte.tsx";
 import { formatDate } from "../../lib/format.ts";
 import { darf, siehtSeite } from "../../lib/rollen.ts";
@@ -47,7 +48,7 @@ export const Route = createFileRoute("/_app/auswertungen_/liquiditaet")({
 });
 
 function LiquiditaetPage() {
-  const { vorschau, konten, mindestbestand, hinweise, lohn } = Route.useLoaderData();
+  const { vorschau, konten, mindestbestand, hinweise, lohn, zahlungsverhalten } = Route.useLoaderData();
   const { user } = Route.useRouteContext();
   const suche = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -118,6 +119,7 @@ function LiquiditaetPage() {
         aendern={darf(user.role, "inhaber")}
       />
       <LohnVorschauKarte schalter={lohn} aendern={darf(user.role, "inhaber")} />
+      <ZahlungsverhaltenKarte aktiv={zahlungsverhalten} aendern={darf(user.role, "inhaber")} />
     </>
   );
 }

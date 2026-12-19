@@ -80,7 +80,7 @@ describe.each(["SKR03", "SKR04"] as const)("Bilanzvermerke %s", (kr: Kontenrahme
   });
 
   it("Vorschläge: fest laut Konto, Fälligkeit offener Posten, sonst sofort fällig", () => {
-    const zeilen = restlaufzeitZeilen(kr, 2025, report, { forderungen: 0, verbindlichkeiten: 50_000 });
+    const zeilen = restlaufzeitZeilen(kr, "2025-12-31", report, { forderungen: 0, verbindlichkeiten: 50_000 });
     const zeile = (account: string) => zeilen.find((z) => z.account === account)!;
     expect(zeile(k.darlehen)).toMatchObject({ eingabe: false, vorschlag: 600_000, art: "verbindlichkeit" });
     expect(zeile(k.darlehenKurz)).toMatchObject({ eingabe: false, vorschlag: 0 });
@@ -90,11 +90,14 @@ describe.each(["SKR03", "SKR04"] as const)("Bilanzvermerke %s", (kr: Kontenrahme
     expect(zeile(k.verbindlichkeiten)).toMatchObject({ eingabe: true, vorschlag: 50_000 });
     expect(zeile(k.gesellschafter)).toMatchObject({ eingabe: true, vorschlag: 0 });
     expect(zeile(k.gesellschafter).grund).toContain("§ 271 Abs. 1 BGB");
+    // Stichtag 30.09. (#2880): die Grenze liegt ein Jahr danach
+    const oktober = restlaufzeitZeilen(kr, "2026-09-30", report, { forderungen: 0, verbindlichkeiten: 0 });
+    expect(oktober.find((z) => z.account === k.forderungen)?.grund).toContain("bis zum 30.09.2027 fällig");
     expect(zeilen.some((z) => z.account === k.ausleihung)).toBe(false);
   });
 
   it("Abgleich: fehlt, bestätigt, geändert", () => {
-    const zeilen = restlaufzeitZeilen(kr, 2025, report, { forderungen: 0, verbindlichkeiten: 0 });
+    const zeilen = restlaufzeitZeilen(kr, "2025-12-31", report, { forderungen: 0, verbindlichkeiten: 0 });
     expect(restlaufzeitAbgleich(zeilen, null).stand).toBe("fehlt");
     const angaben = zeilen
       .filter((z) => z.eingabe)
@@ -114,7 +117,7 @@ describe.each(["SKR03", "SKR04"] as const)("Bilanzvermerke %s", (kr: Kontenrahme
 
   it("Vermerke: Restlaufzeiten nach § 268 Abs. 4 und 5 HGB, Gesellschafter nach § 42 Abs. 3 GmbHG", () => {
     const konten = vermerkKonten(kr, report);
-    const zeilen = restlaufzeitZeilen(kr, 2025, report, { forderungen: 0, verbindlichkeiten: 0 });
+    const zeilen = restlaufzeitZeilen(kr, "2025-12-31", report, { forderungen: 0, verbindlichkeiten: 0 });
     const angaben = zeilen
       .filter((z) => z.eingabe)
       .map((z) => ({ account: z.account, betrag: z.betrag, ueber1Jahr: z.account === k.gesellschafter ? 250_000 : 0 }));
@@ -163,7 +166,7 @@ describe.each(["SKR03", "SKR04"] as const)("Bilanzvermerke %s", (kr: Kontenrahme
     ]);
     const konten = vermerkKonten(kr, report);
     const bilanz = hinterlegungBilanz({
-      year: 2025,
+      stichtag: "2025-12-31",
       firma: { name: "Nordlicht GmbH", sitz: "Bremen", registergericht: "Amtsgericht Bremen", registernummer: "HRB 1" },
       report,
       vorjahr,

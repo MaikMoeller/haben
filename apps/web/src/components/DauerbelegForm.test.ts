@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { betragszeileAus } from "../lib/betragszeile.ts";
-import { dauerbelegErrors } from "./DauerbelegForm.tsx";
+import { dauerbelegErrors, formularWerte, SichtcheckRueckfrage } from "./DauerbelegForm.tsx";
+import { sichtcheckVorSpeichern } from "./use-sichtcheck-speichern.ts";
 import { DauerbelegTermine, type DauerbelegState } from "./DauerbelegTeile.tsx";
 
 // Die Kontaktauswahl des Formulars zieht die Server Functions und damit die Umgebungsprüfung nach; hier wird nichts davon
@@ -31,6 +32,8 @@ const zustand: DauerbelegState = {
   note: "",
   recurrence: "P1M",
   nextDate: "2026-09-01",
+  anchorDay: "01",
+  anchorDayManuell: false,
   startDate: "",
   endDate: "",
   dueDays: "3",
@@ -155,5 +158,96 @@ describe("Vertragsbeginn (gilt ab) im Formular (#3274)", () => {
   it("ohne Termin vor dem Beginn kein Hinweis", () => {
     expect(termineHtml({ nextDate: "2026-10-01", startDate: "2026-10-01" })).not.toContain(HINWEIS_VOR_BEGINN);
     expect(termineHtml({ nextDate: "2026-10-01", startDate: "" })).not.toContain(HINWEIS_VOR_BEGINN);
+  });
+});
+
+/* Ankertag im Formular (#3390) */
+
+describe("Ankertag im Formular (#3390)", () => {
+  it("zeigt das Feld mit dem Wert, beim Anlegen wie beim Ändern", () => {
+    const html = termineHtml({ anchorDay: "18" }, true);
+    expect(html).toContain("Ankertag");
+    expect(html).toContain('name="anchorDay"');
+    expect(html).toContain('value="18"');
+    expect(termineHtml({ anchorDay: "31" })).toContain('value="31"');
+  });
+
+  it("blendet das Feld bei Wochen-Intervall aus: Es hätte dort keine Wirkung", () => {
+    for (const recurrence of ["P1W", "P2W", "P4W"] as const) {
+      const html = termineHtml({ recurrence });
+      expect(html).not.toContain("Ankertag");
+      expect(html).not.toContain('name="anchorDay"');
+    }
+  });
+
+  it("meldet ungültige Anker 0 und 32 am Feld, gültige 1 bis 31 nicht", () => {
+    const amounts = [{ ...betragszeileAus(1, 1900, 10_000, 1_900, false, false), category: "miete" }];
+    const fehler = (anchorDay: string, recurrence: DauerbelegState["recurrence"] = "P1M") =>
+      dauerbelegErrors({ ...zustand, anchorDay, recurrence }, amounts, "ausweis", false, 11_900, false).anchorDay;
+    expect(fehler("0")).toBe("Trag einen Tag von 1 bis 31 ein.");
+    expect(fehler("32")).toBe("Trag einen Tag von 1 bis 31 ein.");
+    expect(fehler("")).toBe("Trag einen Tag von 1 bis 31 ein.");
+    expect(fehler("18,5")).toBe("Trag einen Tag von 1 bis 31 ein.");
+    for (const tag of ["1", "18", "31"]) expect(fehler(tag)).toBeNull();
+  });
+
+  it("bei Wochen sperrt das ausgeblendete Feld das Speichern nicht", () => {
+    const amounts = [{ ...betragszeileAus(1, 1900, 10_000, 1_900, false, false), category: "miete" }];
+    expect(dauerbelegErrors({ ...zustand, anchorDay: "0", recurrence: "P1W" }, amounts, "ausweis", false, 11_900, false).anchorDay).toBeNull();
+  });
+
+  it("schickt bei Wochen den Tag des Termins statt eines ausgeblendeten, ungültigen Ankertags", () => {
+    // Monatlich „40“ getippt, dann auf wöchentlich gestellt: Das Feld ist weg, der Server nähme 40 nicht an (1–31)
+    const werte = (felder: Partial<DauerbelegState>) => formularWerte({ ...zustand, nextDate: "2026-09-23", ...felder }, [], [], "ausweis").anchorDay;
+    expect(werte({ recurrence: "P1W", anchorDay: "40", anchorDayManuell: true })).toBe(23);
+    expect(werte({ recurrence: "P2W", anchorDay: "", anchorDayManuell: true })).toBe(23);
+    expect(werte({ recurrence: "P1M", anchorDay: "18", anchorDayManuell: true })).toBe(18);
+  });
+});
+
+describe("Sichtcheck vor dem Speichern (#3386)", () => {
+  it("fragt bei Treffern und speichert noch nicht", async () => {
+    const speichern = vi.fn(async () => {});
+    const fragen = vi.fn();
+    const treffer = [{ id: "beleg-1", name: "Nordlicht Energie" }];
+    await sichtcheckVorSpeichern(treffer, speichern, fragen);
+    expect(fragen).toHaveBeenCalledWith(treffer);
+    expect(speichern).not.toHaveBeenCalled();
+  });
+
+  it("speichert ohne Treffer sofort und fragt nicht", async () => {
+    const speichern = vi.fn(async () => {});
+    const fragen = vi.fn();
+    await sichtcheckVorSpeichern([], speichern, fragen);
+    expect(speichern).toHaveBeenCalledTimes(1);
+    expect(fragen).not.toHaveBeenCalled();
+  });
+});
+
+describe("Sichtcheck-Rückfrage (#3386)", () => {
+  it("nennt den Text, das betroffene Original und verdrahtet Abbrechen und Trotzdem speichern", () => {
+    const onSpeichern = vi.fn();
+    const onAbbrechen = vi.fn();
+    const dialog = SichtcheckRueckfrage({ treffer: [{ id: "beleg-1", name: "Nordlicht Energie" }], onSpeichern, onAbbrechen });
+    const props = dialog.props as {
+      open: boolean;
+      title: string;
+      confirmLabel: string;
+      onConfirm: () => void;
+      onClose: () => void;
+      children: Parameters<typeof renderToStaticMarkup>[0];
+    };
+    expect(props).toMatchObject({
+      open: true,
+      title: "Dieser Beleg wird Vorlagegrundlage und danach gesperrt — jetzt sichten/korrigieren?",
+      confirmLabel: "Trotzdem speichern",
+    });
+    const text = renderToStaticMarkup(props.children);
+    expect(text).toContain("Nordlicht Energie");
+    expect(text).toContain("In Vorlage übernommen");
+    props.onConfirm();
+    expect(onSpeichern).toHaveBeenCalledTimes(1);
+    props.onClose();
+    expect(onAbbrechen).toHaveBeenCalledTimes(1);
   });
 });

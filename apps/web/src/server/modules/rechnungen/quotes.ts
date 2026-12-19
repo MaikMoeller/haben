@@ -18,6 +18,7 @@ import { land } from "../../../lib/land.ts";
 import { ansprechpartnerSnapshot, contactPersonProblem, loadCompany, sellerIssues } from "../stammdaten/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
+import { melden } from "../webhooks/index.ts";
 import { loadLetterhead, withCustomLayout } from "../stammdaten/index.ts";
 import { assertNumberingCurrent, circleContact, circleFor, customerNumberConflict, documentNumber, peekNumber, takeNumber } from "./number-counter.ts";
 import { lineLayout } from "./draft-line.ts";
@@ -159,8 +160,28 @@ export async function finalizeQuote(actor: string, id: string, version?: string)
       })
       .where(eq(schema.quotes.id, id))
       .returning();
+    await melden(tx, "angebot.festgeschrieben", id);
     return finalized!;
   });
+}
+
+/** Abschlag: eine Position zum Steuersatz mit dem größten Anteil am Angebot, Betrag offen */
+function abschlagPosition(
+  lines: { quantity: number; unitPrice: number; taxRate: number }[],
+  quote: { number: string | null; issueDate: string },
+  t: ReturnType<typeof texts>,
+) {
+  const mainRate = lines.reduce<{ rate: number; amount: number } | null>((best, line) => {
+    const amount = Math.abs(line.quantity * line.unitPrice);
+    return !best || amount > best.amount ? { rate: line.taxRate, amount } : best;
+  }, null)?.rate;
+  return {
+    description: t.abschlagFromQuote(quote.number ?? "", t.date(quote.issueDate)),
+    quantity: 1000,
+    unit: "Psch." as UnitLabel,
+    unitPrice: 0,
+    taxRate: (mainRate ?? 0) as 1900 | 700 | 0,
+  };
 }
 
 /**
@@ -206,18 +227,7 @@ export async function quoteToInvoice(
     const company = await loadCompany(tx);
     const t = texts(locked.language);
     const planned = variant === "abschlag" && options.planLines ? await options.planLines(tx, locked, allLines, choices) : null;
-    // Abschlag: eine Position zum Steuersatz mit dem größten Anteil am Angebot, Betrag offen
-    const mainRate = lines.reduce<{ rate: number; amount: number } | null>((best, line) => {
-      const amount = Math.abs(line.quantity * line.unitPrice);
-      return !best || amount > best.amount ? { rate: line.taxRate, amount } : best;
-    }, null)?.rate;
-    const abschlagLine = {
-      description: t.abschlagFromQuote(locked.number ?? "", t.date(locked.issueDate)),
-      quantity: 1000,
-      unit: "Psch." as UnitLabel,
-      unitPrice: 0,
-      taxRate: (mainRate ?? 0) as 1900 | 700 | 0,
-    };
+    const abschlagLine = abschlagPosition(lines, locked, t);
     const advances =
       variant === "schluss"
         ? (await openAbschlaege(null, tx)).filter((a) => a.quoteId === id && a.contactId === locked.contactId && a.taxTreatment === locked.taxTreatment)
@@ -288,6 +298,7 @@ export async function quoteToInvoice(
       .update(schema.quotes)
       .set({ decision: "angenommen", decidedAt: locked.decidedAt ?? new Date(), updatedAt: new Date() })
       .where(eq(schema.quotes.id, id));
+    if (locked.decision !== "angenommen") await melden(tx, "angebot.angenommen", id);
     return invoice;
   });
 }

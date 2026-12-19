@@ -21,6 +21,7 @@ export {
 } from "./reports.ts";
 export { gesamtumsatzForYear, type GesamtumsatzItem, type GesamtumsatzResult } from "./gesamtumsatz.ts";
 export { nativeTurnoverItems } from "./gesamtumsatz-zahlungen.ts";
+export { rechnungenVorWechsel } from "./regel-vor-wechsel.ts";
 export { kleinunternehmerStand, vereinnahmterUmsatz } from "./kleinunternehmer.ts";
 export { externalSettlementLinks } from "./import-zahlungsbezuege.ts";
 export { runDuePruefwertMail } from "./pruefwert-mail.ts";
@@ -44,5 +45,6 @@ export { bwaForm01Anlagen, bwaForm01Konten, type BwaForm01Anlage, type BwaForm01
 export { bwaDatei, bwaExport, type BwaAuswahl, type BwaDatei } from "./bwa-export.ts";
 export { kostenstellenBericht } from "./kostenstellen-bericht.ts";
 export { betriebeBericht } from "./betriebe-bericht.ts";
+export { betriebeUmsatzsteuer, betriebeUstStandardzeitraum } from "./betriebe-umsatzsteuer.ts";
 export { sphaerenBericht } from "./sphaeren-bericht.ts";
-export { kundenBericht, type KundenBericht, type KundenZeile } from "./kunden.ts";
+export { kundenBericht, zahlungsdauern, type KundenBericht, type KundenZeile } from "./kunden.ts";

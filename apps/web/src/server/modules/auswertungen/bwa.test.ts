@@ -1,4 +1,4 @@
-import { bwaZeitraum, FORM43_KOSTEN } from "@haben/core";
+import { WIRTSCHAFTSJAHR_KALENDERJAHR, bwaZeitraum, FORM43_KOSTEN } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -166,12 +166,12 @@ describe.skipIf(!testDatabaseUrl)("BWA nach Zufluss und Abfluss (Postgres, #1380
 
         // Über das ganze Jahr: Ergebnis plus Überleitung ist der Gewinn der EÜR
         for (const jahr of [2026, 2027]) {
-          const bericht = await bwa.bwaBericht(bwaZeitraum("jahr", jahr), "keiner");
+          const bericht = await bwa.bwaBericht(bwaZeitraum("jahr", jahr, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), "keiner");
           expect(zeile(bericht, "gewinnEuer").betrag, String(jahr)).toBe((await reports.euerForYear(jahr)).gewinn);
         }
 
         // Januar 2027: die zweite Rate (netto und Steuer) und der Beleg, verglichen mit dem Januar 2026
-        const januar = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 1), "vorjahr");
+        const januar = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 1, WIRTSCHAFTSJAHR_KALENDERJAHR), "vorjahr");
         expect(januar.vergleich).toEqual({ von: "2026-01-01", bis: "2026-01-31" });
         const erloeseJanuar = zeile(januar, "erloese");
         expect(erloeseJanuar.betrag + zeile(januar, "umsatzsteuer").betrag).toBe(69_000);
@@ -184,13 +184,13 @@ describe.skipIf(!testDatabaseUrl)("BWA nach Zufluss und Abfluss (Postgres, #1380
         expect(januar.vergleichKumuliert).toEqual({ von: "2026-01-01", bis: "2026-01-31" });
 
         // Februar: Bewirtung voll bei den Kosten, 30 % in der Überleitung
-        const februar = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 2), "vorperiode");
+        const februar = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 2, WIRTSCHAFTSJAHR_KALENDERJAHR), "vorperiode");
         expect(zeile(februar, "werbeReise").betrag).toBe(10_000);
         expect(zeile(februar, "nichtAbziehbar").betrag).toBe(3_000);
         expect(zeile(februar, "werbeReise").vergleich).toBe(0);
 
         // Anteile (#1635): Erlöse in % der Summe der Erlöse, Kosten in % der Summe der Kosten, je Block zusammen 100 %
-        const jahr2027 = await bwa.bwaBericht(bwaZeitraum("jahr", 2027), "vorjahr");
+        const jahr2027 = await bwa.bwaBericht(bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), "vorjahr");
         const anteile = (keys: string[]) => keys.map((k) => zeile(jahr2027, k).anteil);
         expect(anteile(["erloese", "summeErloese", "instandhaltung", "werbeReise", "summeKosten"])).toEqual([10000, 10000, 6667, 3333, 10000]);
         expect(anteile(["umsatzsteuer", "summeEinnahmen", "vorsteuer", "summeAusgaben", "ergebnis", "nichtAbziehbar", "gewinnEuer"])).toEqual(
@@ -219,7 +219,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach Zufluss und Abfluss (Postgres, #1380
         expect(februar.kennzahlen.zeitraum.map((k) => k.wert)).toEqual([null, null, null, null]);
 
         // Drilldown: die Erlöse des Januars führen zur Rechnung, mit Nummer und Kunde
-        const details = await bwa.bwaZeileDetails(bwaZeitraum("monat", 2027, 1), "erloese");
+        const details = await bwa.bwaZeileDetails(bwaZeitraum("monat", 2027, 1, WIRTSCHAFTSJAHR_KALENDERJAHR), "erloese");
         expect(details.map((g) => g.betrag).reduce((s, b) => s + b, 0)).toBe(erloeseJanuar.betrag);
         const vorgaenge = details.flatMap((g) => g.vorgaenge);
         expect(vorgaenge.length).toBeGreaterThan(0);
@@ -228,7 +228,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach Zufluss und Abfluss (Postgres, #1380
           expect(v.datum).toBe("2027-01-15");
           expect(v.text).toBe(`${r.number} · Nordwerk Software GmbH`);
         }
-        const kosten = await bwa.bwaZeileDetails(bwaZeitraum("monat", 2027, 1), "instandhaltung");
+        const kosten = await bwa.bwaZeileDetails(bwaZeitraum("monat", 2027, 1, WIRTSCHAFTSJAHR_KALENDERJAHR), "instandhaltung");
         expect(kosten.map((g) => [g.euerZeile, g.betrag, g.vorgaenge.map((v) => v.belegId)])).toEqual([["ausgabe:edv", 20_000, [b]]]);
       }, 60_000);
     }
@@ -239,7 +239,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach Zufluss und Abfluss (Postgres, #1380
     // 4250 liegt bei den Raumkosten des Kontenrahmens, die Elternkategorie Software bei den verschiedenen Kosten
     const ownAccountId = await konten.createOwnAccount(actor, { account: "4250", name: "Cloud-Dienste", parentCategory: "software" });
     await beleg("2027-03-01", 5_000, "software", "privat", ownAccountId);
-    const bericht = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 3), "keiner");
+    const bericht = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "keiner");
     expect(zeile(bericht, "raum").betrag).toBe(0);
     expect(zeile(bericht, "verschiedeneKosten").betrag).toBe(5_000);
   }, 60_000);
@@ -258,7 +258,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach Zufluss und Abfluss (Postgres, #1380
       note: "",
       lines: [{ description: "Leistung", quantity: 1000, unit: "Psch." as const, unitPrice: 10_000, taxRate: 1900 }],
     });
-    const maerz = await bwa.bwaBericht(bwaZeitraum("monat", 2026, 3), "vorjahr", undefined, "2026-11-28");
+    const maerz = await bwa.bwaBericht(bwaZeitraum("monat", 2026, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "vorjahr", undefined, "2026-11-28");
     expect(maerz.unvollstaendig.stand).toBe("2026-11-28");
     expect(maerz.unvollstaendig.hinweise.map((h) => [h.art, h.ton, h.anzahl, h.konten?.map((k) => k.bis) ?? null])).toEqual([
       ["ausgaben", "warn", 1, null],
@@ -267,10 +267,10 @@ describe.skipIf(!testDatabaseUrl)("BWA nach Zufluss und Abfluss (Postgres, #1380
       ["konto", "warn", 1, ["2026-03-20"]],
     ]);
     // Im laufenden Monat bis gestern: Der Umsatz von gestern (Freitag) reicht, das Konto fehlt nicht
-    const laufend = await bwa.bwaBericht(bwaZeitraum("monat", 2026, 3), "keiner", undefined, "2026-03-21");
+    const laufend = await bwa.bwaBericht(bwaZeitraum("monat", 2026, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "keiner", undefined, "2026-03-21");
     expect(laufend.unvollstaendig.hinweise.map((h) => h.art)).toEqual(["ausgaben", "eingaenge", "belege"]);
     // April: Das Konto endet vor dem Zeitraum und bleibt gemeldet; der Beleg ohne Datum bleibt
-    const april = await bwa.bwaBericht(bwaZeitraum("monat", 2026, 4), "keiner", undefined, "2026-11-28");
+    const april = await bwa.bwaBericht(bwaZeitraum("monat", 2026, 4, WIRTSCHAFTSJAHR_KALENDERJAHR), "keiner", undefined, "2026-11-28");
     expect(april.unvollstaendig.hinweise.map((h) => [h.art, h.konten?.map((k) => k.bis) ?? null])).toEqual([
       ["belege", null],
       ["konto", ["2026-03-20"]],
@@ -278,7 +278,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach Zufluss und Abfluss (Postgres, #1380
     // Stillgelegt zum letzten Umsatz (#2899): Das Konto fehlt weder im April noch im März; die offenen Umsätze bleiben gemeldet
     await sql`update bank_accounts set closed_on = '2026-03-20'`;
     const hinweise = async (monat: number) =>
-      (await bwa.bwaBericht(bwaZeitraum("monat", 2026, monat), "keiner", undefined, "2026-11-28")).unvollstaendig.hinweise;
+      (await bwa.bwaBericht(bwaZeitraum("monat", 2026, monat, WIRTSCHAFTSJAHR_KALENDERJAHR), "keiner", undefined, "2026-11-28")).unvollstaendig.hinweise;
     expect((await hinweise(4)).map((h) => h.art)).toEqual(["belege"]);
     expect((await hinweise(3)).map((h) => h.art)).toEqual(["ausgaben", "eingaenge", "belege"]);
   }, 60_000);
@@ -286,7 +286,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach Zufluss und Abfluss (Postgres, #1380
   it("GmbH: keine BWA nach Zufluss, sondern Form 01 (bwa-form01.test.ts)", async () => {
     await reset("soll", "SKR04", "gmbh");
     await beleg("2027-03-01", 5_000, "software", "privat");
-    const bericht = await bwa.bwaBericht(bwaZeitraum("jahr", 2027), "vorjahr");
+    const bericht = await bwa.bwaBericht(bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), "vorjahr");
     expect(bericht.kapitalgesellschaft).toBe(true);
     expect(bericht.zeilen.some((z) => z.key === "gewinnEuer")).toBe(false);
     expect(zeile(bericht, "sonstigeKosten").betrag).toBe(5_000);

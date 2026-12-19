@@ -33,6 +33,7 @@ export async function umstellungStand(q: Db | Tx = db): Promise<UmstellungStand 
 /** Jahre mit Buchungen vor dem Stichjahr */
 async function jahreVor(stichjahr: number, q: Db | Tx): Promise<number[]> {
   const e = schema.journalEntries;
+  // Kalenderjahr: Voranmeldungen und EÜR (SQL)
   const rows = await q
     .selectDistinct({ year: sql<number>`extract(year from ${e.date})::int` })
     .from(e)

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { VORLAGE_HINWEIS } from "../../../lib/belegliste.ts";
-import { ablegenGrundText, AbschlagLautSchreiben, abschlagKlammer, OhnePositionen, VorlageHinweise } from "./-beleg-vorlagegrundlage.tsx";
+import { ablegenGrundText, AbschlagLautSchreiben, abschlagKlammer, OhnePositionen, VorlageHinweise, VorlagePositionen } from "./-beleg-vorlagegrundlage.tsx";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, params }: { children: unknown; params?: { id?: string } }) => createElement("a", { "data-dauerbeleg": params?.id }, children as never),
@@ -82,21 +82,115 @@ describe("Belegseite einer Vorlagegrundlage (#3298)", () => {
     expect(abschlagKlammer({ gross: 145201 }, zwolfAbschlaege)).toBeNull();
     expect(abschlagKlammer({ gross: 7700 }, [{ satz: 1900, netto: 6471 }])).toBeNull();
     expect(abschlagKlammer({ gross: 0 }, [])).toBeNull();
+    // Negative Raten tragen keine Klammer: das ist kein Abschlag, sondern eine Gutschrift (#3386)
+    expect(
+      abschlagKlammer(
+        { gross: -145200 },
+        zwolfAbschlaege.map((z) => ({ ...z, netto: -z.netto })),
+      ),
+    ).toBeNull();
+  });
+
+  it("setzt die Klammer für zwölf gespeicherte Positionen ohne Beschreibung (#3386)", () => {
+    // So kommen die Zeilen aus document_splits: Beschreibung leer, Netto und Satz je Rate; 12 × 119,00 € = 1.428,00 €
+    const gespeichert = Array.from({ length: 12 }, () => ({ beschreibung: "", satz: 1900, netto: 10000 }));
+    expect(abschlagKlammer({ gross: 142800 }, gespeichert)).toMatch(/^\(12 × 119,00\s€\)$/);
+    expect(abschlagKlammer({ gross: 11900 }, gespeichert.slice(0, 1))).toBeNull();
   });
 
   it("zeigt beim Abgelegten den Abschlag-Kasten nicht, denn abgelegt wird jedes offene Original", () => {
-    const doc = { gross: 145200, serviceFrom: "2026-01-01", serviceTo: "2026-12-31" } as Parameters<typeof AbschlagLautSchreiben>[0]["doc"];
-    const zeilen = [{ beschreibung: "12 × 121,00 €", satz: 1900, netto: 12100 }];
-    const abgelegt = renderToStaticMarkup(createElement(OhnePositionen, { zustand: "abgelegt", doc, zeilen }));
+    const abgelegt = renderToStaticMarkup(createElement(OhnePositionen, { doc: { abgelegtGrund: "kein_buchungsbeleg" } as never }));
     expect(abgelegt).not.toContain("Abgelegt als kein Buchungsbeleg");
     expect(abgelegt).toContain("Keine Buchungspositionen: Der Beleg wird nicht gebucht.");
     expect(abgelegt).not.toContain("Abschlag laut Schreiben");
     expect(abgelegt).not.toContain("gebucht wird über den Dauerbeleg");
     expect(abgelegt).not.toContain("1.452,00");
-    // Übernommen gilt weiter der Kasten laut Schreiben mit Verweis auf den Dauerbeleg
-    const übernommen = renderToStaticMarkup(createElement(OhnePositionen, { zustand: "in_vorlage", doc, zeilen }));
+  });
+
+  it("zeigt bei In Vorlage übernommen den Abschlag und die Positionen eingeklappt unter „Belegangaben korrigieren“", () => {
+    const hundertAbschlaege = Array.from({ length: 12 }, (_, i) => ({ beschreibung: `Abschlag ${i + 1}`, satz: 1900, netto: 8403 }));
+    const doc = { gross: 120000, serviceFrom: "2026-01-01", serviceTo: "2026-12-31" } as Parameters<typeof AbschlagLautSchreiben>[0]["doc"];
+    const positionen = createElement("p", { "data-positionen": "editierbar" }, "Positionen");
+    const übernommen = renderToStaticMarkup(createElement(VorlagePositionen, { zustand: "in_vorlage", doc, zeilen: hundertAbschlaege }, positionen));
     expect(übernommen).toContain("Abschlag laut Schreiben");
+    expect(übernommen).toMatch(/1\.200,00\s€/);
+    expect(übernommen).toMatch(/\(12 × 100,00\s€\)/);
+    expect(übernommen).toContain("Belegangaben korrigieren");
+    expect(übernommen).toContain("Gilt nur für die Anzeige des Belegs — gebucht wird über den Dauerbeleg.");
+    expect(übernommen).toContain('data-positionen="editierbar"');
+    // Eingeklappt: kein offenes details
+    expect(übernommen).not.toContain("<details open");
+    // Beim Abgelegten bleiben Positionen und Korrektur-Hinweis weg
+    const abgelegt = renderToStaticMarkup(createElement(VorlagePositionen, { zustand: "abgelegt", doc, zeilen: hundertAbschlaege }, positionen));
+    expect(abgelegt).toContain("Keine Buchungspositionen: Der Beleg wird nicht gebucht.");
+    expect(abgelegt).not.toContain("Abschlag laut Schreiben");
+    expect(abgelegt).not.toContain("Belegangaben korrigieren");
+    expect(abgelegt).not.toContain("Gilt nur für die Anzeige des Belegs");
+    expect(abgelegt).not.toContain('data-positionen="editierbar"');
+  });
+
+  it("sagt bei einer „Kein Beleg?“-Vorlagegrundlage, dass Speichern mit Beträgen den Beleg normal macht (#3386)", () => {
+    const doc = { gross: 120000, serviceFrom: "2026-01-01", serviceTo: "2026-12-31" } as Parameters<typeof AbschlagLautSchreiben>[0]["doc"];
+    const positionen = createElement("p", { "data-positionen": "editierbar" }, "Positionen");
+    const markup = renderToStaticMarkup(createElement(VorlagePositionen, { zustand: "in_vorlage", doc, zeilen: [], keinBeleg: true }, positionen));
+    expect(markup).toContain("Belegangaben korrigieren");
+    expect(markup).toContain("Mit Beträgen gespeichert fällt der Hinweis „Laut KI kein Beleg“ weg");
+    expect(markup).toContain("solange die KI keine künftige Forderung und keinen Abschlag gemeldet hat");
+    expect(markup).toContain("Mit Beträgen gespeichert wird er ein normaler Beleg, solange die KI keine künftige Forderung und keinen Abschlag gemeldet hat");
+    expect(markup).not.toContain("gebucht wird über den Dauerbeleg");
+    // Gegenprobe: beim Abschlag bleibt der Hinweis auf den Dauerbeleg, und der negative Betrag verliert ihn nicht
+    const abschlag = renderToStaticMarkup(createElement(VorlagePositionen, { zustand: "in_vorlage", doc, zeilen: [] }, positionen));
+    expect(abschlag).toContain("Gilt nur für die Anzeige des Belegs — gebucht wird über den Dauerbeleg.");
+    const minus = { gross: -1200, serviceFrom: null, serviceTo: null } as Parameters<typeof AbschlagLautSchreiben>[0]["doc"];
+    const negativ = renderToStaticMarkup(createElement(VorlagePositionen, { zustand: "in_vorlage", doc: minus, zeilen: [], keinBeleg: true }, positionen));
+    expect(negativ).toContain("Negativer Betrag — Gutschrift oder Lesefehler.");
+    expect(negativ).not.toContain("gebucht wird über den Dauerbeleg");
+  });
+
+  it("zeigt bei In Vorlage übernommen auch ohne gelesenen Betrag „Belegangaben korrigieren“ (#3386)", () => {
+    const doc = { gross: 0, serviceFrom: null, serviceTo: null } as Parameters<typeof AbschlagLautSchreiben>[0]["doc"];
+    const positionen = createElement("p", { "data-positionen": "editierbar" }, "Positionen");
+    const übernommen = renderToStaticMarkup(createElement(VorlagePositionen, { zustand: "in_vorlage", doc, zeilen: [] }, positionen));
+    expect(übernommen).toContain("Vorlagegrundlage");
+    expect(übernommen).not.toContain("Abschlag laut Schreiben");
+    expect(übernommen).not.toMatch(/0,00\s€/);
+    expect(übernommen).toContain("Belegangaben korrigieren");
+    expect(übernommen).toContain('data-positionen="editierbar"');
+  });
+
+  it("zeigt bei In Vorlage übernommen ohne Betrag, aber gespeicherten Positionen Karte, Hinweis und Positionen zugleich (#3386)", () => {
+    const doc = { gross: 0, serviceFrom: null, serviceTo: null } as Parameters<typeof AbschlagLautSchreiben>[0]["doc"];
+    const positionen = createElement("p", { "data-positionen": "editierbar" }, "Positionen");
+    const gespeichert = Array.from({ length: 12 }, (_, i) => ({ beschreibung: `Abschlag ${i + 1}`, satz: 1900, netto: 10000 }));
+    const übernommen = renderToStaticMarkup(createElement(VorlagePositionen, { zustand: "in_vorlage", doc, zeilen: gespeichert }, positionen));
+    // Ohne Betrag trägt der Kasten den Namen der Karte, die Klammer fällt weg; Hinweis und Positionen stehen daneben
+    expect(übernommen).toContain('aria-label="Vorlagegrundlage"');
+    expect(übernommen).not.toContain("Abschlag laut Schreiben");
+    expect(übernommen).not.toContain("×");
     expect(übernommen).toContain("Keine Buchungspositionen: Der Beleg wird nicht gebucht, gebucht wird über den Dauerbeleg.");
+    expect(übernommen).toContain("Belegangaben korrigieren");
+    expect(übernommen).toContain('data-positionen="editierbar"');
+    expect(übernommen).not.toContain("<details open");
+  });
+
+  it("zeigt einen negativen gelesenen Betrag neutral als „Betrag laut Schreiben“ mit Gutschrift-Hinweis (#3386)", () => {
+    const doc = { gross: -1200, serviceFrom: null, serviceTo: null } as Parameters<typeof AbschlagLautSchreiben>[0]["doc"];
+    const markup = renderToStaticMarkup(createElement(AbschlagLautSchreiben, { doc, zeilen: [] }));
+    // Ein negativer Betrag ist kein Abschlag; der Kasten heißt neutral wie die Karte, der Betrag bleibt sichtbar
+    expect(markup).toContain('aria-label="Vorlagegrundlage"');
+    expect(markup).toContain("Betrag laut Schreiben");
+    expect(markup).toMatch(/-12,00\s€/);
+    expect(markup).toContain("Negativer Betrag — Gutschrift oder Lesefehler; gebucht wird über den Dauerbeleg.");
+    expect(markup).not.toContain("Abschlag laut Schreiben");
+    expect(markup).not.toContain("×");
+    // Gegenprobe: ein positiver Betrag trägt weiter den Abschlag und die Klammer gleicher Raten
+    const positiv = { gross: 142800, serviceFrom: null, serviceTo: null } as Parameters<typeof AbschlagLautSchreiben>[0]["doc"];
+    const positivMarkup = renderToStaticMarkup(
+      createElement(AbschlagLautSchreiben, { doc: positiv, zeilen: Array.from({ length: 12 }, () => ({ beschreibung: "", satz: 1900, netto: 10000 })) }),
+    );
+    expect(positivMarkup).toContain('aria-label="Abschlag laut Schreiben"');
+    expect(positivMarkup).toMatch(/\(12 × 119,00\s€\)/);
+    expect(positivMarkup).not.toContain("Negativer Betrag");
   });
 
   it("nennt „Abgelegt als kein Buchungsbeleg“ auf der Seite nur einmal", () => {
@@ -111,7 +205,7 @@ describe("Belegseite einer Vorlagegrundlage (#3298)", () => {
           busy: false,
           onRueckgaengig: () => {},
         }),
-        createElement(OhnePositionen, { zustand: "abgelegt", doc: doc as unknown as Parameters<typeof OhnePositionen>[0]["doc"], zeilen: [] }),
+        createElement(OhnePositionen, { doc: doc as never }),
       ),
     );
     expect(markup.match(/Abgelegt als kein Buchungsbeleg/g)?.length).toBe(1);

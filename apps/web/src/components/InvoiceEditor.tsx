@@ -14,7 +14,7 @@ import { InvoiceDeductsCard } from "./InvoiceDeductsCard.tsx";
 import { InvoiceEditorDialogs } from "./InvoiceEditorDialogs.tsx";
 import { InvoiceEditorHead } from "./InvoiceEditorHead.tsx";
 import { InvoiceEditorLines } from "./InvoiceEditorLines.tsx";
-import type { InvoiceEditorProps } from "./invoice-editor-types.ts";
+import type { InvoiceEditorProps, LieferscheinBezug } from "./invoice-editor-types.ts";
 import { useInvoiceEditor } from "./use-invoice-editor.ts";
 import { VerlassenNachfragen } from "./VerlassenNachfragen.tsx";
 
@@ -68,7 +68,11 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
 
             <InvoiceEditorAbschnitte
               editor={editor}
-              anhaenge={attachments?.(abschnitt("anhaenge"), { version: editor.shownVersion, anhang: editor.anhangLaeuft })}
+              anhaenge={attachments?.(
+                abschnitt("anhaenge"),
+                { version: editor.shownVersion, anhang: editor.anhangLaeuft },
+                lieferscheinBezug(editor, props.initial.contactId),
+              )}
             />
 
             {/* Beschreibt „Festschreiben“ für Tastatur und Handy; die Rückfrage sagt dann ausführlich, was folgt (#355) */}
@@ -81,4 +85,22 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
       <InvoiceEditorActions editor={editor} preview={preview} onCopy={onCopy} />
     </>
   );
+}
+
+type Editor = ReturnType<typeof useInvoiceEditor>;
+
+/**
+ * Was „Lieferschein anhängen“ aus dem Formular braucht: nur an einer Rechnung mit gewähltem Kunden. Ist er gewechselt und
+ * noch nicht gespeichert, bittet der Dialog erst ums Speichern, weil der Server gegen den gespeicherten Kunden prüft. Die
+ * Nummer des angehängten Lieferscheins kommt in das Feld Lieferscheinnummer, solange es leer ist; gespeichert wird mit dem
+ * Entwurf.
+ */
+function lieferscheinBezug({ kind, contactId, setReferences, touch }: Editor, gespeicherterKunde: string | null): LieferscheinBezug | null {
+  if (kind !== "rechnung" || !contactId) return null;
+  return {
+    contactId,
+    kundeGespeichert: contactId === gespeicherterKunde,
+    nummerVorschlagen: (nummer) =>
+      touch(setReferences)((werte) => (werte.despatchAdviceReference.trim() ? werte : { ...werte, despatchAdviceReference: nummer })),
+  };
 }

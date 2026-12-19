@@ -46,6 +46,7 @@ export interface UstvaXmlInput {
         | "kz62"
         | "kz64"
         | "kz50"
+        | "kz87"
       >
     >;
   datenlieferant: Datenlieferant;
@@ -225,6 +226,10 @@ export function ustvaNutzdaten(input: UstvaNutzdatenInput): string[] {
   if (!filingPeriodSchema.safeParse(period).success) {
     throw new ElsterEingabeError(`Ungültiger Zeitraum: ${period.month}`);
   }
+  // Den Nullsatz für Photovoltaik (§ 12 Abs. 3 UStG) gibt es seit 2023, Kz 87 erst ab UStVA-2023.xsd (#3407)
+  if (period.year < 2023 && Math.trunc((figures.kz87 ?? 0) / 100) !== 0) {
+    throw new ElsterEingabeError("Umsätze zu 0 % nach § 12 Abs. 3 UStG (Kz 87) gibt es erst ab 2023.");
+  }
 
   // Steuerbeträge in der Voranmeldung mit Punkt ("17.35"), anders als in den Jahreserklärungen
   const kennzahlen = ustvaKennzahlen(figures).map(({ kz, cents, basis }) =>
@@ -287,6 +292,7 @@ export function ustvaKennzahlen(figures: UstvaXmlInput["figures"]): UstvaKennzah
   liste.push({ kz: 83, cents: figures.kz83, basis: false });
   paar(84, figures.kz84, 85, figures.kz85);
   base(86, figures.kz86);
+  base(87, figures.kz87);
   base(89, figures.kz89);
   base(93, figures.kz93);
   return liste;

@@ -27,6 +27,11 @@ concurrency:
   group: jahreswerte
   cancel-in-progress: false
 
+# Hängt eine Verbindung zur npm-Registry, wartete bun install bis zum Neuversuch sechs Minuten (in etwa jedem
+# zehnten Lauf in irgendeinem Job); so nach 30 Sekunden ohne Daten. Gilt nur für Leerlauf, nicht für langsame Downloads
+env:
+  BUN_CONFIG_HTTP_IDLE_TIMEOUT: 30
+
 jobs:
   pruefen:
     runs-on: ubuntu-latest

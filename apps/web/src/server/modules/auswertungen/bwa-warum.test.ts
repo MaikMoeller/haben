@@ -1,4 +1,4 @@
-import { bwaZeitraum, type Form43Zeile } from "@haben/core";
+import { WIRTSCHAFTSJAHR_KALENDERJAHR, bwaZeitraum, type Form43Zeile } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -170,7 +170,7 @@ describe.skipIf(!testDatabaseUrl)("BWA: Warum? je Zeile (Postgres, #1380)", () =
         await beleg("2026-06-01", 10_000, "Rechenzentrum Süd");
         await beleg("2027-06-01", 35_000, "Rechenzentrum Süd");
 
-        const jahr = bwaZeitraum("jahr", 2027);
+        const jahr = bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR);
         const bericht = await bwa.bwaBericht(jahr, "vorjahr");
         const teile = async (zeile: Form43Zeile) => {
           const warum = (await bwa.bwaWarum(jahr, "vorjahr", zeile))!;
@@ -235,7 +235,7 @@ describe.skipIf(!testDatabaseUrl)("BWA: Warum? je Zeile (Postgres, #1380)", () =
         await bank.allocate(actor, { kind: "invoice", transactionId: txs[0]!.id, invoiceId: r1.id, amount: 119_000 });
         await bank.allocate(actor, { kind: "invoice", transactionId: txs[1]!.id, invoiceId: r2.id, amount: 119_000 });
 
-        const jahr = bwaZeitraum("jahr", 2027);
+        const jahr = bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR);
         const warum = async (zeile: Form43Zeile) => (await bwa.bwaWarum(jahr, "vorjahr", zeile))!;
         const instandhaltung = await warum("instandhaltung");
         expect(instandhaltung.teile.map((t) => [t.name, t.kontaktId, t.art, t.differenz, t.anzahl, t.anzahlVergleich])).toEqual([
@@ -285,7 +285,7 @@ describe.skipIf(!testDatabaseUrl)("BWA: Warum? je Zeile (Postgres, #1380)", () =
       await bank.allocate(actor, { kind: "invoice", transactionId: txs[0]!.id, invoiceId: r1.id, amount: 119_000 });
       await bank.allocate(actor, { kind: "invoice", transactionId: txs[1]!.id, invoiceId: r2.id, amount: 142_800 });
 
-      const warum = (await bwa.bwaWarum(bwaZeitraum("jahr", 2027), "vorjahr", "erloese"))!;
+      const warum = (await bwa.bwaWarum(bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), "vorjahr", "erloese"))!;
       expect(warum.teile.map((t) => [t.name, t.kontaktId, t.art, t.differenz, t.anzahl, t.anzahlVergleich])).toEqual([
         ["Nordwerk Software GmbH", kunde, "gestiegen", 20_000, 1, 1],
       ]);
@@ -314,7 +314,7 @@ describe.skipIf(!testDatabaseUrl)("BWA: Warum? je Zeile (Postgres, #1380)", () =
       expect((await sql<{ kind: string }[]>`select kind from write_offs order by date`).map((w) => w.kind)).toEqual(["skonto", "forderungsausfall"]);
 
       // Die EÜR zählt nur, was gezahlt wird: 2027 nur die Zahlung mit 980 € netto, ein Vorgang je Jahr
-      const jahr = bwaZeitraum("jahr", 2027);
+      const jahr = bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR);
       const warum = (await bwa.bwaWarum(jahr, "vorjahr", "erloese"))!;
       expect(warum.teile.map((t) => [t.name, t.kontaktId, t.art, t.differenz, t.anzahl, t.jeVorgang, t.anzahlVergleich, t.jeVorgangVergleich])).toEqual([
         ["Nordwerk Software GmbH", kunde, "gesunken", -2_000, 1, 98_000, 1, 100_000],

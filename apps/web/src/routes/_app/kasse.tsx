@@ -45,7 +45,7 @@ export const Route = createFileRoute("/_app/kasse")({
     rechnung: z.optional(z.string()),
   }),
   loaderDeps: ({ search }) => ({ jahr: search.jahr, zeitraum: search.zeitraum }),
-  loader: ({ deps }) => getCashBook({ data: kasseWahl(deps).zeitraum }),
+  loader: ({ deps, context }) => getCashBook({ data: kasseWahl(deps, context.wirtschaftsjahrBeginn).zeitraum }),
   head: () => ({ meta: [{ title: tabTitel("Kasse") }] }),
   component: CashPage,
 });
@@ -78,7 +78,7 @@ function ZeitraumImKopf({ jahr, art }: KasseWahl) {
 
 function CashPage() {
   const data = Route.useLoaderData();
-  const wahl = kasseWahl(Route.useSearch());
+  const wahl = kasseWahl(Route.useSearch(), Route.useRouteContext().wirtschaftsjahrBeginn);
   const zeitraum = bwaZeitraumText(data.zeitraum);
   const summen = cashBookTotals(data.entries);
   const [notice, setNotice] = useState<Notice>(null);

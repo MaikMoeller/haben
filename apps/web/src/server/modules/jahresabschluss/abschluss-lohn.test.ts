@@ -47,6 +47,18 @@ describe.skipIf(!testDatabaseUrl)("Jahresabschluss mit Lohn und Eröffnung (Post
     expect(await abschluss.closeYear(actor, 2026, "2027-01-10")).toMatchObject({ intact: true });
   });
 
+  it("prüft bei Beginn Oktober die Monate des Wirtschaftsjahres 01.10.2025 bis 30.09.2026 (#2880)", async () => {
+    await sql`update company set wirtschaftsjahr_beginn = 10`;
+    await sql`update employees set eintritt = '2026-08-01', austritt = null`;
+    await fest(8);
+    const stand = await abschluss.jahresabschluss(2026, "2026-10-05");
+    const text = stand.bilanzierend ? stand.issues.map((i) => i.text) : [];
+    // September fehlt; Oktober bis Dezember 2026 gehören zum Wirtschaftsjahr 2027
+    expect(text).toContain("Max Beispiel: Lohn 2025/26 fehlt oder ist noch nicht endgültig für Monat 09/2026.");
+    await fest(9);
+    expect(await abschluss.closeYear(actor, 2026, "2026-10-05")).toMatchObject({ intact: true });
+  });
+
   it("lässt ein Storno ohne festgeschriebene Ersatzabrechnung nicht durch", async () => {
     await lohn.abrechnen(actor, { year: 2026, month: 12, zahltag: "2026-12-31" });
     const [p] = await sql`select id from payslips where employee_id = ${employeeId} and month = 12`;

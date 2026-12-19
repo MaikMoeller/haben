@@ -73,6 +73,7 @@ describe("Befehlspalette-Ergebnisse (#617)", () => {
           cancelledOn: null,
           lockedAt: new Date("2026-10-04"),
           uploadedAt: new Date("2026-10-04"),
+          recurringDocumentId: null,
           fundstelle: null,
         },
       ],

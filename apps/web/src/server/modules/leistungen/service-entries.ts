@@ -17,6 +17,7 @@ export class ServiceEntryError extends UserError {}
 export const isRealDate = (v: string) => {
   const d = new Date(`${v}T00:00:00Z`);
   // Jahre vor 1900 sind kein Arbeitstag; Postgres lehnt 0000 ab
+  // Kein Buchungsjahr: Prüfung eines gültigen Datums
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v && d.getUTCFullYear() >= 1900;
 };
 

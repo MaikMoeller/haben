@@ -1,5 +1,5 @@
 import { kleinunternehmerForMonth, loadCompany } from "../stammdaten/index.ts";
-import { isKapitalgesellschaft, leereEuerAusJournal, type EuerAusJournal, type Kontenrahmen, type Rechtsform } from "@haben/core";
+import { isKapitalgesellschaft, leereEuerAusJournal, type EuerAusJournal, type Kontenrahmen, type Rechtsform, kalenderjahrZeitraum } from "@haben/core";
 import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { imEuerJahr } from "./euer-jahreswechsel.ts";
@@ -10,6 +10,7 @@ import { belegZahlungsHistorie } from "./euer-belegzahlungen.ts";
 import { importAnteile } from "./euer-import.ts";
 import { dazu, type EuerLauf, type Verrechnung, wirkung, wirkungVerrechnung, type Ziel } from "./euer-journal-wirkung.ts";
 import { belegKategorieSql } from "../../db/beleg-kategorie.ts";
+import { rechnungenVorWechsel } from "./regel-vor-wechsel.ts";
 
 /*
  * EÜR aus dem Journal (#542, Schritt 5b), als Schattenrechnung neben euerForYear. Eine Buchung ohne Forderungen und
@@ -44,7 +45,7 @@ async function verrechnungenImJahr(q: Db | Tx, year: number): Promise<Verrechnun
   return q
     .select({ id: s.id, dokumentId: s.documentId, date: s.date, betrag: s.amount })
     .from(s)
-    .where(and(gte(s.date, `${year}-01-01`), lt(s.date, `${year + 1}-01-01`)))
+    .where(and(gte(s.date, kalenderjahrZeitraum(year).von), lt(s.date, kalenderjahrZeitraum(year + 1).von)))
     .orderBy(asc(s.date), asc(s.createdAt), asc(s.id));
 }
 
@@ -90,8 +91,8 @@ export interface EuerJournal {
 function imZeitraum(year: number, ohneManuelle: boolean) {
   const e = schema.journalEntries;
   return and(
-    gte(e.date, `${year}-01-01`),
-    lt(e.date, `${year + 1}-01-01`),
+    gte(e.date, kalenderjahrZeitraum(year).von),
+    lt(e.date, kalenderjahrZeitraum(year + 1).von),
     ne(e.sourceType, "eroeffnung"),
     ohneManuelle ? ne(e.sourceType, "manuell") : undefined,
   );
@@ -140,7 +141,8 @@ export async function euerAusJournal(
   const belegIds = [...new Set([...einfacheBelege, ...verrechnet.map((v) => v.dokumentId)])];
   // Spätere Bilanzumbuchungen einer Altanzahlung verändern nicht deren bereits abgeschlossene EÜR-Zahlungsgrundlage.
   const beginn = await loadCompany(q);
-  const vorBilanz = beginn.bilanzEinstieg === "wechsel" && beginn.bilanzAbJahr && year < beginn.bilanzAbJahr ? `${beginn.bilanzAbJahr}-01-01` : undefined;
+  const vorBilanz =
+    beginn.bilanzEinstieg === "wechsel" && beginn.bilanzAbJahr && year < beginn.bilanzAbJahr ? kalenderjahrZeitraum(beginn.bilanzAbJahr).von : undefined;
   const gebuchtVon = {
     invoice: await buchungenJe(q, "invoice", rechnungIds, { vorDatum: vorBilanz, mitKostenstellen }),
     document: await buchungenJe(q, "document", belegIds, { vorDatum: vorBilanz, mitKostenstellen }),
@@ -176,6 +178,8 @@ export async function euerAusJournal(
     nebenbuchVon,
     anlagen,
     anlagenverkaeufe: await anlagenverkaeufe(q, rechnungIds),
+    // Nur in einem Jahr mit Monaten als Kleinunternehmer: Zeilen 15 bis 17 statt 12 (Anleitung zur Anlage EÜR 2026, Zeile 12)
+    regelVorWechsel: kuMonate.some(Boolean) ? await rechnungenVorWechsel(rechnungIds, year, q) : new Set(),
     zaehler: { ungeklaerteImporte: 0 },
     nachKontoart: rechtsform !== null && isKapitalgesellschaft(rechtsform),
     ursprung: new Map(),

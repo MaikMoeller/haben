@@ -94,5 +94,6 @@ export async function abrechnungDokument(p: Payslip, options: { entwurf: boolean
 }
 
 export async function abrechnungPdf(p: Payslip, options: { entwurf: boolean; heute: string; q?: Db | Tx }): Promise<Uint8Array> {
-  return buildLohnabrechnungPdf(await abrechnungDokument(p, options));
+  const document = await abrechnungDokument(p, options);
+  return buildLohnabrechnungPdf(document);
 }

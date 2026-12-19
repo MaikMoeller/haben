@@ -289,8 +289,11 @@ async function kostenstellenBuchen(page: Page, kontoId: string) {
     await panel.getByRole("button", { name: "Aufteilen und buchen" }).click();
     await expect(panel.getByRole("button", { name: "Aufteilen und buchen" })).toBeHidden();
     const zuordnungen = await sql`select kost1, kost2 from journal_lines where kost1 = 'PROJEKT' order by kost2 nulls last`;
+    // Je Teil die Erlöszeile mit KOST1 und KOST2 der Wahl, dazu die Umsatzsteuerzeile mit der KOST1 des Erlöses, ohne KOST2 (#484)
     expect(zuordnungen).toEqual([
       { kost1: "PROJEKT", kost2: "NORD" },
+      { kost1: "PROJEKT", kost2: null },
+      { kost1: "PROJEKT", kost2: null },
       { kost1: "PROJEKT", kost2: null },
     ]);
 

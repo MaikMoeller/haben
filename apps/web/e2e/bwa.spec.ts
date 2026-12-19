@@ -5,7 +5,7 @@ import { SESSION, YEAR } from "./daten.ts";
 import { readFile } from "node:fs/promises";
 
 /*
- * BWA (#1380) mit den Daten aus app.spec.ts: von den Auswertungen aus öffnen, Zeitraum und Vergleich umschalten, eine Zeile
+ * BWA (#1380) mit den Daten aus dem Grundbestand: von den Auswertungen aus öffnen, Zeitraum und Vergleich umschalten, eine Zeile
  * bis zur Rechnung aufklappen, „Warum?“ zum Vorjahr, leere Zeilen einblenden, Anteile und Kennzahlen, eine Zahlung ohne Beleg
  * bis zur Buchung im Kontenblatt, der Hinweis auf Unvollständiges (#1635).
  */
@@ -28,7 +28,7 @@ test("BWA: Zeitraum und Vergleich wählen, Erlöse bis zur Rechnung aufklappen",
   await page.getByRole("combobox", { name: "Vergleich", exact: true }).selectOption("keiner");
   await expect(tabelle.getByRole("columnheader", { name: "Abweichung" })).toHaveCount(0);
 
-  // app.spec.ts ordnet Zahlungen auf Rechnungen zu: Die Erlöse führen zur Rechnung
+  // Der Grundbestand ordnet Zahlungen auf Rechnungen zu: Die Erlöse führen zur Rechnung
   await tabelle.getByRole("link", { name: "Erlöse aus betrieblicher Tätigkeit" }).click();
   const details = page.getByRole("region", { name: `Erlöse aus betrieblicher Tätigkeit · ${YEAR}` });
   await expect(details).toBeVisible();
@@ -47,7 +47,7 @@ test("BWA: Warum? erklärt die Abweichung zum Vorjahr nach Kontakt", async ({ pa
   const warum = details.getByRole("region", { name: "Warum?" });
   await expect(warum).toBeVisible();
   await expect(warum.getByRole("rowheader", { name: "Abweichung der Zeile" })).toBeVisible();
-  // Die Erlöse kommen aus bezahlten Rechnungen (app.spec.ts), deren Kunde ist ein Kontakt
+  // Die Erlöse kommen aus bezahlten Rechnungen (Grundbestand), deren Kunde ist ein Kontakt
   await expect(warum.getByRole("link").first()).toHaveAttribute("href", /\/kontakte\/[0-9a-f-]{36}$/);
 });
 
@@ -126,7 +126,7 @@ test("BWA: Umsatzsteuer-Zahlung ohne Beleg führt zur markierten Buchung im Kont
     .getByRole("link", { name: "Umsatzsteuer-Zahlungen" })
     .click();
   const details = page.getByRole("region", { name: `Umsatzsteuer-Zahlungen · ${YEAR}` });
-  // app.spec.ts bucht 234,00 € als „Umsatzsteuer an das Finanzamt“ (SKR03 1780, SKR04 3820)
+  // Der Grundbestand bucht 234,00 € als „Umsatzsteuer an das Finanzamt“ (SKR03 1780, SKR04 3820)
   await details.getByRole("link", { name: /^Bank · Konto (1780|3820)$/ }).click();
   await expect(page).toHaveURL(/\/konten\/(1780|3820)\?.*von=\d{4}-\d{2}-\d{2}&bis=\d{4}-\d{2}-\d{2}#buchung-[0-9a-f-]{36}$/);
   const markiert = page.locator("tr[aria-current]");
@@ -145,7 +145,7 @@ test("BWA: Umsatzsteuer-Zahlung ohne Beleg führt zur markierten Buchung im Kont
 
 test("BWA: Hinweis auf Unvollständiges führt zur Bank (#1635)", async ({ page }) => {
   await gehe(page, `/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr&vergleich=keiner`);
-  // app.spec.ts lässt den Zahlungseingang von Rheinpixel offen. Ob das Girokonto bis zum Ende des Zeitraums reicht, hängt vom
+  // Der Grundbestand lässt den Zahlungseingang von Rheinpixel offen. Ob das Girokonto bis zum Ende des Zeitraums reicht, hängt vom
   // Tag des Laufs ab (Anfang Januar liegen die Daten im Dezember, e2e/daten.ts); das prüfen bwa.test.ts und vollstaendigkeit.test.ts
   const hinweis = page
     .getByRole("status")
@@ -252,5 +252,7 @@ for (const breite of [320, 390]) {
     expect(Math.round(pdf.y)).toBe(Math.round(csv.y));
     expect(Math.round(csv.x)).toBe(Math.round(auswahl.x));
     expect(Math.round(pdf.x + pdf.width)).toBe(Math.round(auswahl.x + auswahl.width));
+    // Nicht rechts abgeschnitten, auch nicht von einem Vorfahren (DESIGN.md, Seitenkopf)
+    expect(pdf.x + pdf.width).toBeLessThanOrEqual(breite);
   });
 }

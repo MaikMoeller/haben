@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- Große Kachel der Store-Einträge (1400 × 560), erzeugt von store-bilder.mjs nach apps/elster-helfer/store/bilder;
+     img[data-aufnahme] bekommt die Aufnahme der Formularseite mit der Leiste -->
+<html lang="de"><head><meta charset="utf-8"><link rel="stylesheet" href="store.css">
+<style>
+body { width: 1400px; height: 560px; }
+.text { position: absolute; left: 72px; top: 64px; width: 520px; height: 432px; display: flex; flex-direction: column; }
+.marke span { font-size: 30px; }
+h1 { margin-top: 36px; font: 600 44px/1.18 "IBM Plex Serif", serif; letter-spacing: -0.015em; }
+p { margin-top: 18px; font-size: 20px; line-height: 1.45; color: var(--nav-ink); }
+.chips { margin-top: auto; }
+.bild { position: absolute; left: 650px; top: 64px; width: 1136px; height: 560px; overflow: hidden; border-radius: 12px 0 0 0; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5); }
+/* Der rechte Teil der Seite (1136 − 750 px) mit Feldern und Leiste */
+.bild img { margin-left: -386px; }
+</style></head><body>
+<div class="text">
+  <div class="marke"><img src="../../../apps/web/public/icon-512.png" width="60" height="60" alt=""><span>Haben für Mein ELSTER</span></div>
+  <h1>Werte aus Haben,<br><span class="akzent">eingetragen in Mein&nbsp;ELSTER.</span></h1>
+  <p>Für Voranmeldung, Umsatzsteuer, Anlage EÜR und Einkommensteuer. Prüfen und absenden machst du selbst.</p>
+  <div class="chips"><span class="chip">Nur im Browser</span><span class="chip">Sammelt keine Daten</span><span class="chip">Open Source</span></div>
+</div>
+<div class="bild"><img data-aufnahme="formular-euer" width="1136" alt=""></div>
+</body></html>

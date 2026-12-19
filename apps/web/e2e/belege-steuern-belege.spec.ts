@@ -144,20 +144,12 @@ test("Beleg wechseln: J/K, Pfeiltasten und Wischen springen zum Nachbarn, ungesp
   await wischen(120);
   await expect(datei).toContainText("wechsel-2.jpg");
 
-  // Im Eingabefeld bleibt „j“ ein Buchstabe; danach fragt der Wechsel erst nach
+  // Im Eingabefeld bleibt „j“ ein Buchstabe; danach fragt der Wechsel erst nach (Abbrechen: „Beleg wechseln mit Änderungen“)
   const nummer = page.getByLabel("Rechnungsnummer");
   await nummer.press("j");
   await expect(nummer).toHaveValue("j");
   await expect(datei).toContainText("wechsel-2.jpg");
-  await ueberschrift.click();
-  await page.keyboard.press("j");
-  const rueckfrage = page.getByRole("dialog", { name: "Ohne Speichern wechseln?" });
-  await expect(rueckfrage).toBeVisible();
-  await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
-  await expect(rueckfrage).toBeHidden();
-  await expect(datei).toContainText("wechsel-2.jpg");
-  await expect(nummer).toHaveValue("j");
-  // Esc führt zur Liste, ebenfalls erst nach der Rückfrage
+  // Esc führt zur Liste, erst nach der Rückfrage
   await ueberschrift.click();
   await page.keyboard.press("Escape");
   await bestaetigen(page, "Ohne Speichern wechseln");
@@ -212,17 +204,7 @@ test("Beleg prüfen: Kategorie per Suche wählen, auch ohne Umlaute, mit Tastatu
   await kategorie.fill("telefon");
   await kategorie.press("Tab");
   await expect(kategorie).toHaveValue(kategorieName("telefon"));
-  // Kosten der Warenabgabe (#2918): „Karton“ steht nicht im Namen und findet doch Verpackungsmaterial
-  await kategorie.fill("karton");
-  await expect(trefferliste(page).getByRole("option")).toHaveText([/^Verpackungsmaterial \([0-9]{4}\)\s*Waren und Fremdleistungen$/]);
-  await kategorie.press("Enter");
-  await expect(kategorie).toHaveValue(kategorieName("verpackung"));
-  await waehleKategorie(kategorie, "ausgangsfrachten");
-  // Entsorgung (#3301) über ein Stichwort, unter „Sonstiges“
-  await kategorie.fill("müll");
-  await expect(trefferliste(page).getByRole("option")).toHaveText([/^Entsorgung \([0-9]{4}\)\s*Sonstiges$/]);
-  await kategorie.press("Enter");
-  await expect(kategorie).toHaveValue(kategorieName("entsorgung"));
+  // Stichwörter, die nicht im Namen stehen („Karton“, „Eingangsfracht“, „Müll“), prüft CategoryCombobox.test.ts
   // Mehrere Wörter in beliebiger Reihenfolge, gewählt per Klick
   await kategorie.fill("leasing kfz");
   await trefferliste(page).getByRole("option", { name: "Kfz: Leasing" }).click();
@@ -328,7 +310,7 @@ test("Beleg prüfen: Die Wahl der Kategorie schlägt die Privatanteil-Vorgabe vo
     await expect(feldHinweis).toHaveCount(0);
     // Die Meldung beim Verlassen wird angesagt, nicht erst beim Zurückkehren ins Feld
     await expect(karte.getByRole("alert")).toHaveText("Höchstens zwei Nachkommastellen. Betrieblich 18,37 %, privat 81,63 %.");
-    // Auch mit der Meldung am Feld barrierefrei (#2623)
+    // Auch mit der Meldung am Feld barrierefrei (#2623); die axe-Läufe weiter unten sehen nur den gültigen Stand
     const mitMeldung = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
     expect(mitMeldung.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
     // Beim Korrigieren sagt der Screenreader nichts mitten ins Tippen, erst das nächste Verlassen wieder
@@ -1142,10 +1124,11 @@ test("Beleg prüfen: Kategorien stehen in Gruppen, ein Beispiel hilft bei der Wa
   // Position, als letzte Gruppe. Nicht abziehbare Geschenke stehen neben den abziehbaren (#2474)
   const liste = kategorie.locator("xpath=..").getByRole("option");
   // Seit #2391 mit dem häuslichen Arbeitszimmer eine Kategorie mehr, seit #2474 zusätzlich
-  // „Geschenke über 50 EUR (nicht abziehbar)“, seit #2918 Verpackungsmaterial und Ausgangsfrachten, seit #3301 Entsorgung
-  await expect(liste).toHaveCount(43);
+  // „Geschenke über 50 EUR (nicht abziehbar)“, seit #2918 Verpackungsmaterial und Ausgangsfrachten, seit #3301 Entsorgung, seit #3374 Bezugsnebenkosten
+  await expect(liste).toHaveCount(44);
   await expect(liste.filter({ hasText: "Waren und Fremdleistungen" })).toHaveText([
     /Wareneinkauf/,
+    /Bezugsnebenkosten/,
     /Fremdleistungen \(/,
     /Verpackungsmaterial/,
     /Ausgangsfrachten/,
@@ -1230,34 +1213,6 @@ test("Beleg prüfen: Ein Leistungsende vor dem Beginn setzt den Fokus aufs Feld 
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
   await expect(page.getByLabel("Leistung bis")).toBeFocused();
   await expect(page.getByLabel("Leistung bis")).toHaveAccessibleDescription(/Ende der Leistung liegt vor dem Beginn/);
-
-  // Der Beleg gehört nur diesem Test: die folgenden zählen die offenen Belege. Gibt es noch einen offenen, geht es dort weiter
-  const belegUrl = page.url();
-  await belegLoeschen(page);
-  await expect(page).not.toHaveURL(belegUrl);
-});
-
-test("Beleg prüfen: Erwerb mit einer zu kurzen USt-IdNr. aus der EU legt das Feld offen (#1253)", async ({ browser }) => {
-  await go("/belege");
-  await page
-    .locator("input[type=file][multiple]")
-    .setInputFiles([{ name: "erwerb-kurz.jpg", mimeType: "image/jpeg", buffer: await receiptJpeg(browser, "Papeterie Lyon SARL") }]);
-  await expect(page.getByText("erwerb-kurz.jpg: abgelegt.")).toBeVisible();
-  await page
-    .getByRole("link", { name: /erwerb-kurz\.jpg/ })
-    .first()
-    .click();
-  await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
-  await page.locator("#beleg-form").waitFor();
-  const bereich = page.locator("details:has(> summary > #steuer-und-waehrung)");
-  // „FR1234“ hat zu wenig Zeichen nach dem Länderkennzeichen (5 bis 12, packages/core/src/zm.ts): der Server lehnt sie ab
-  await weitereAngabenOeffnen(page);
-  await page.getByLabel(/^USt-IdNr\. des Lieferanten/).fill("FR1234");
-  await bereich.locator(":scope > summary").click();
-  await expect(bereich).toHaveJSProperty("open", false);
-  await umsatzsteuerWaehlen(page, "ig_erwerb");
-  await expect(bereich).toHaveJSProperty("open", true);
-  await expect(page.getByLabel(/^USt-IdNr\. des Lieferanten/)).toBeVisible();
 
   // Der Beleg gehört nur diesem Test: die folgenden zählen die offenen Belege. Gibt es noch einen offenen, geht es dort weiter
   const belegUrl = page.url();

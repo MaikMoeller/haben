@@ -5,6 +5,7 @@ import { db, schema, type Tx } from "../../db/index.ts";
 import type { LegacyFileState, LegacySource } from "../../db/schema.ts";
 import { UserError } from "../../errors.ts";
 import { ohneBelegGrund, ohneDateiBestaetigbar } from "./ohne-datei.ts";
+import { yearEnd, yearStart } from "./jahr.ts";
 
 /*
  * Dateistand archivierter Belege (#345), gemeinsam für Importfortschritt, Belegansicht, Abgleich und Export. Die Zeilen in
@@ -344,6 +345,6 @@ export async function fileStatesForYear(year: number) {
     })
     .from(schema.legacyFileStates)
     .innerJoin(schema.lexofficeVouchers, eq(schema.lexofficeVouchers.id, schema.legacyFileStates.voucherId))
-    .where(between(schema.lexofficeVouchers.date, `${year}-01-01`, `${year}-12-31`))
+    .where(between(schema.lexofficeVouchers.date, yearStart(year), yearEnd(year)))
     .orderBy(schema.lexofficeVouchers.date, schema.lexofficeVouchers.number, schema.legacyFileStates.createdAt, schema.legacyFileStates.id);
 }

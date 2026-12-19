@@ -29,13 +29,10 @@ for (const { id, label } of THEMES)
   for (const mode of ["light", "dark"] as const) {
     const modus = mode === "dark" ? "dunkel" : "hell";
 
-    // Stünde `color-scheme: light` neben der Ebene, zeichnete der Browser Datumswähler und Listen auch im dunklen Modus hell
-    test(`${label} ${modus}: color-scheme folgt dem Modus`, async ({ page }) => {
-      await expect(await seiteIn(page, id, mode)).toHaveCSS("color-scheme", mode);
-    });
-
-    test(`${label} ${modus}: eigenes CSS ohne Ebene setzt --accent und --ground`, async ({ page }) => {
+    test(`${label} ${modus}: color-scheme folgt dem Modus, eigenes CSS ohne Ebene setzt --accent und --ground`, async ({ page }) => {
       const html = await seiteIn(page, id, mode);
+      // Stünde `color-scheme: light` neben der Ebene, zeichnete der Browser Datumswähler und Listen auch im dunklen Modus hell
+      await expect(html).toHaveCSS("color-scheme", mode);
       const werte = () =>
         html.evaluate((el, namen) => Object.fromEntries(namen.map((name) => [name, getComputedStyle(el).getPropertyValue(name)])), Object.keys(EIGENE[mode]));
       const abWerk = await werte();

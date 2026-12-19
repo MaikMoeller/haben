@@ -3,6 +3,8 @@ import type { InvoiceRevenuePosition } from "./invoice-revenue.ts";
 import type { AdvanceVatEvent } from "./anzahlung-steuer.ts";
 import { totalsFromTaxes } from "./invoice.ts";
 import { ACCOUNTS, invoicePosting, invoiceWriteOffPosting, revenueTaxCode, side, type Kontenrahmen, type PostingLine, type TaxShare } from "./posting.ts";
+import { istSteuerkonto } from "./steuerkonten.ts";
+import { kost1Teile, type Kost1JeSatz } from "./steuer-kost1.ts";
 import { TAX_TREATMENTS, type TaxTreatment } from "./treatment.ts";
 import type { Cents } from "./money.ts";
 import type { Versteuerung } from "./posting.ts";
@@ -75,17 +77,23 @@ export interface AdvanceBalanceChange {
  * diese reine Meldebasis verwendet die vorhandenen Schlüssel und gespeicherten Anteile ohne zweite Geldbewegung.
  * EU-Leistungen: Leistungsmonat; IGL: Rechnungsmonat (§ 18b UStG), https://www.gesetze-im-internet.de/ustg_1980/__18b.html
  */
-export function advanceReportingPosting(shares: readonly TaxShare[], frame: Kontenrahmen, treatment: TaxTreatment): PostingLine[] {
+export function advanceReportingPosting(shares: readonly TaxShare[], frame: Kontenrahmen, treatment: TaxTreatment, kost1?: Kost1JeSatz): PostingLine[] {
   if (treatment !== "reverse_charge" && treatment !== "ig_lieferung" && treatment !== "drittland") return [];
   return shares
     .filter((share) => share.base !== 0)
-    .map((share) => ({
-      account: ACCOUNTS[frame].forderungen,
-      debit: 0,
-      credit: 0,
-      taxCode: revenueTaxCode(share.rate, treatment),
-      basis: share.base,
-    }));
+    .flatMap((share) =>
+      // Je KOST1 eine Zeile ohne Betrag (#484); die Summe der Bemessungsgrundlage bleibt die des Anteils
+      kost1Teile(kost1, share)
+        .filter((teil) => teil.base !== 0)
+        .map((teil) => ({
+          account: ACCOUNTS[frame].forderungen,
+          debit: 0,
+          credit: 0,
+          taxCode: revenueTaxCode(share.rate, treatment),
+          basis: teil.base,
+          ...(teil.kost1 ? { kost1: teil.kost1 } : {}),
+        })),
+    );
 }
 
 type BalanceAccount = Pick<PostingLine, "account" | "kost1" | "kost2"> & { amount: Cents };
@@ -145,6 +153,7 @@ export function advanceBalancePlan(
   const accounts = ACCOUNTS[kontenrahmen];
   const revenueAccounts = new Set<string>([
     ...Object.values(accounts.erloese),
+    accounts.erloeseNullsatz,
     ...Object.values(accounts.erloeseSonder),
     // Verkauf einer Anlage (#2022): vor der Leistung ebenso erhaltene Anzahlung
     ...Object.values(ASSET_ACCOUNTS[kontenrahmen].verkauf),
@@ -184,8 +193,9 @@ export function advanceBalancePlan(
       performed ? [...erloesBasis, ...korrekturPositionen] : undefined,
     ).map((line) => ({
       ...side(!performed && revenueAccounts.has(line.account) ? accounts.erhalteneAnzahlungen : line.account, line.debit - line.credit, true, null),
-      ...(line.kost1 ? { kost1: line.kost1 } : {}),
-      ...(line.kost2 ? { kost2: line.kost2 } : {}),
+      // Die KOST1 an der Steuer gehört zur Entstehung (2a-1); die Abgrenzung der Steuer auf 1766 bleibt je Konto ohne KOST.
+      ...(line.kost1 && !istSteuerkonto(kontenrahmen, line.account) ? { kost1: line.kost1 } : {}),
+      ...(line.kost2 && !istSteuerkonto(kontenrahmen, line.account) ? { kost2: line.kost2 } : {}),
     }));
     if (!performed) {
       for (const { kind, shares } of writtenOff) {

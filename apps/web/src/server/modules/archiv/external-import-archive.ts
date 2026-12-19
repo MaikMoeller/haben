@@ -2,11 +2,13 @@ import { and, eq, gte, lt, or } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { externalSettlementLinks } from "../auswertungen/index.ts";
 import type { ArchiveFile } from "./export-zip.ts";
+import { yearStart } from "./jahr.ts";
 
 /** Herkunft im Belegjahr, unabhängig vom Datum des technischen Imports. */
 export async function* externalImportArchive(year: number): AsyncGenerator<ArchiveFile> {
-  const from = `${year}-01-01`;
-  const to = `${year + 1}-01-01`;
+  // Archivjahr (jahr.ts)
+  const from = yearStart(year);
+  const to = yearStart(year + 1);
   const rows = await db
     .select({ imported: schema.externalImports })
     .from(schema.externalImports)

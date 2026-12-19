@@ -1,4 +1,5 @@
 import type { Cents } from "@haben/core";
+import { kalenderjahr } from "@haben/core";
 import { entpackBudget, unzipBegrenzt } from "../entpack-grenze.ts";
 import { mapPapierkramArticles } from "./artikel.ts";
 import { mapAngebot, mapLieferschein, mapMahnung } from "./auftraege.ts";
@@ -249,4 +250,30 @@ export function papierkramExportSummary(preview: PapierkramExportPreview) {
     paymentsGross: preview.paymentsGross,
     warnings: preview.warnings,
   };
+}
+
+/**
+ * Das Geschäftsjahr eines Papierkram-Jahres-Exports aus seinen Inhalten (#3026): zuerst die häufigste Jahreszahl der
+ * Belegdaten, ohne Belege die der übrigen datierten Zeilen. So landet ein ZIP für 2025 auch dann unter 2025, wenn der
+ * Dateiname nur das Exportdatum nennt.
+ */
+export function papierkramExportYear(preview: PapierkramExportPreview): number | null {
+  const yearOf = (date: string | null | undefined) => (date && /^\d{4}-\d{2}-\d{2}/.test(date) ? kalenderjahr(date) : null);
+  const frequent = (years: (number | null)[]) => {
+    const counts = new Map<number, number>();
+    for (const year of years) if (year !== null) counts.set(year, (counts.get(year) ?? 0) + 1);
+    const best = [...counts.entries()].reduce<[number, number] | null>((top, entry) => (top === null || entry[1] > top[1] ? entry : top), null);
+    return best?.[0] ?? null;
+  };
+  const voucherYears = preview.vouchers.map((v) => yearOf(v.voucher.date));
+  const fromVouchers = frequent(voucherYears);
+  if (fromVouchers !== null) return fromVouchers;
+  const otherYears: (number | null)[] = [
+    ...preview.paymentRows.map((p) => yearOf(p.date)),
+    ...preview.bankTransactions.map((t) => yearOf(t.date)),
+    ...preview.orders.map((o) => yearOf(o.date)),
+    ...preview.dunnings.map((d) => yearOf(d.date)),
+    ...preview.times.map((t) => (t.ok ? yearOf(t.time.workedOn) : null)),
+  ];
+  return frequent(otherYears);
 }

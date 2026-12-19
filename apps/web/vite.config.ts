@@ -100,16 +100,20 @@ export default defineConfig(({ command }) => ({
     // und Nitro reicht dafür keine Einstellung durch (e2e/langsame-anfrage.spec.ts)
     nitro({
       preset: "node-server",
+      // Nitro ruft die close-Hooks nacheinander in der Reihenfolge der Plugins. belegseiten und datenbank vor setup-code:
+      // Die App-Sperre wird erst frei, wenn keine Abfrage der App mehr läuft (plugins/close-order.test.ts)
       plugins: [
         "./src/server/plugins/log.ts",
         "./src/server/plugins/scheduler.ts",
-        "./src/server/plugins/setup-code.ts",
         "./src/server/plugins/belegseiten.ts",
         "./src/server/plugins/datenbank.ts",
+        "./src/server/plugins/setup-code.ts",
         "./src/server/plugins/trigger-integrity.ts",
         "./src/server/plugins/layouts.ts",
         "./src/server/plugins/robots.ts",
       ],
+      // Vor jeder Route: Anfragen warten, bis die App die Sperre der laufenden App hält (#3433)
+      handlers: [{ route: "/**", middleware: true, handler: "./src/server/app-lock-middleware.ts" }],
       compressPublicAssets: { gzip: true, brotli: true },
       routeRules: publicRouteRules,
     }),

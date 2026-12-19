@@ -108,6 +108,7 @@ export function addDays(value: string, days: number): string {
   if (!date) return value;
   const next = new Date(0);
   next.setUTCFullYear(date.year, date.month - 1, date.day + days);
+  // Kein Buchungsjahr: Datum aus Date-Teilen
   return isoDate(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate());
 }
 

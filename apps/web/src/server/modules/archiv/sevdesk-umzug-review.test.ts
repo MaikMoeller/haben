@@ -10,6 +10,15 @@ const stack = (rows: string[]) => {
 
 const INTERNAL_ID = "1f2e3d4c-5b6a-4789-8abc-0123456789ab";
 const LONG = "EBA-BG-EUR-24-10001-2000001-30001-40001";
+const SPACE_AT_START = "EBA-SG INVOICE-1234567890-ABCDEFG-HIJKLMNO";
+const SPACE_IN_MIDDLE = "EBA-SG-EUR-THRFS INVOICE-1234567890123_11";
+
+/*
+ * Aufbau wie in #472 (Beispielzeile dort und packages/import/test-fixtures/sevdesk/buchhaltung-2.0/extf-buchungsstapel.csv):
+ * Nummer mit Leerzeichen, im Feld ohne Leerzeichen und von links auf 36 Zeichen gekürzt.
+ */
+const NUMBER_WITH_SPACE = "EBA-BG-EUR-24-10001-20001 01-30001-40001";
+const FIELD = "-BG-EUR-24-10001-2000101-30001-40001";
 
 describe.skipIf(!testDatabaseUrl)("Review #472", () => {
   let lexoffice: typeof import("./lexoffice.ts") &
@@ -64,19 +73,42 @@ describe.skipIf(!testDatabaseUrl)("Review #472", () => {
 
   const year2025 = async () => (await lexoffice.reconciliation()).years.find((y) => y.year === 2025)!;
 
-  it("findet den Beleg, wenn die Kürzung auf 36 Zeichen an einem Leerzeichen beginnt", async () => {
+  it("Vorbedingung: Das Feld aus #472 sind die letzten 36 Zeichen der Nummer ohne Leerzeichen", () => {
+    expect(NUMBER_WITH_SPACE.replace(/\s+/g, "").length).toBe(39);
+    expect(NUMBER_WITH_SPACE.replace(/\s+/g, "").slice(-36)).toBe(FIELD);
+    expect(FIELD).toHaveLength(36);
     // Die letzten 36 Zeichen beginnen mit dem Leerzeichen; der DATEV-Parser schneidet es ab, im Feld stehen dann 35
-    const number = "EBA-SG INVOICE-1234567890-ABCDEFG-HIJKLMNO";
-    expect(number.slice(-36).startsWith(" ")).toBe(true);
+    expect(SPACE_AT_START.slice(-36).startsWith(" ")).toBe(true);
+  });
+
+  it.each([
+    ["die Kürzung auf 36 Zeichen an einem Leerzeichen beginnt", SPACE_AT_START, `"${SPACE_AT_START.slice(-36)}";"";;"gekürzt"`],
+    ["ein Leerzeichen mitten in der gekürzten Nummer steht", SPACE_IN_MIDDLE, `"${SPACE_IN_MIDDLE.slice(-36)}";"";;"gekürzt"`],
+    [
+      "sevDesk das Leerzeichen der Nummer vor dem Kürzen entfernt (Beispiel aus #472)",
+      NUMBER_WITH_SPACE,
+      `"${FIELD}";"010125";;"Lieferant GmbH, ${NUMBER_WITH_SPACE}"`,
+    ],
+  ])("findet den Beleg, wenn %s", async (_name, number, fields) => {
     await voucher("501", number);
-    await upload([`1,00;"H";"EUR";;;;70001;4390;"9";0101;"${number.slice(-36)}";"";;"gekürzt"`]);
+    await upload([`1,00;"H";"EUR";;;;70001;4390;"9";0101;${fields}`]);
     expect((await year2025()).bookings).toEqual({ total: 1, unmatched: 0, withoutNumber: 0 });
   });
 
-  it("findet den Beleg über die gekürzte Belegnummer aus dem Buchungsstapel", async () => {
-    await voucher("501", LONG);
-    const found = await lexoffice.findLegacyVouchers(LONG.slice(-36));
-    expect(found.map((f) => f.voucher.number)).toEqual([LONG]);
+  it("zeigt die Buchung mit der gekürzten Nummer aus #472 in der Buchungsliste als gefunden", async () => {
+    await voucher("501", NUMBER_WITH_SPACE);
+    await upload([`1,00;"H";"EUR";;;;70001;4390;"9";0101;"${FIELD}";"010125";;"Lieferant GmbH, ${NUMBER_WITH_SPACE}"`]);
+    const { rows } = await archive.listDatevBookings({ year: 2025, search: "", unmatched: false, page: 0 });
+    expect(rows.map((r) => r.matched)).toEqual([true]);
+  });
+
+  it.each([
+    [LONG, LONG.slice(-36)],
+    [NUMBER_WITH_SPACE, FIELD],
+  ])("findet %s über die gekürzte Belegnummer aus dem Buchungsstapel", async (number, gekuerzt) => {
+    await voucher("501", number);
+    const found = await lexoffice.findLegacyVouchers(gekuerzt);
+    expect(found.map((f) => f.voucher.number)).toEqual([number]);
   });
 
   it("zählt eine UUID, die tatsächlich Nummer eines Belegs ist, nicht als ohne Belegnummer", async () => {
@@ -109,13 +141,6 @@ describe.skipIf(!testDatabaseUrl)("Review #472", () => {
     await voucher("601", "B-D", "D");
     const items = await legacy.openLegacyItems();
     expect(items.map((i) => [i.number, i.claim, i.blocker])).toEqual([["B-D", "receivable", expect.stringMatching(/^Einnahmebeleg – /)]]);
-  });
-
-  it("Probe: Leerzeichen mitten in der gekürzten Nummer", async () => {
-    const number = "EBA-SG-EUR-THRFS INVOICE-1234567890123_11";
-    await voucher("501", number);
-    await upload([`1,00;"H";"EUR";;;;70001;4390;"9";0101;"${number.slice(-36)}";"";;"gekürzt"`]);
-    expect((await year2025()).bookings).toEqual({ total: 1, unmatched: 0, withoutNumber: 0 });
   });
 
   it("Probe: Zeitraumabfrage mit Zahlungen und Richtungsfilter läuft mit Storno-Paar", async () => {

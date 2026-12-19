@@ -95,7 +95,7 @@ export function readWisoAssetRegister(pages: readonly string[]): { year: number;
   let groupStart = 0;
   for (const [i, text] of pages.entries()) {
     const page = i + 1;
-    const printedPage = /^Unternehmen \/ Firma[^\n]*\s+Seite\s+(\d+)\s*$/m.exec(text)?.[1];
+    const printedPage = /^ *Unternehmen \/ Firma[^\n]*\s+Seite\s+(\d+)\s*$/m.exec(text)?.[1];
     if (printedPage && Number(printedPage) !== page)
       throw new WisoParseError(`Seite ${page}: WISO-Seitennummer ${printedPage} deutet auf fehlende Seiten hin.`);
     const lines = text.split(/\r?\n/);
@@ -109,7 +109,7 @@ export function readWisoAssetRegister(pages: readonly string[]): { year: number;
       const value = line.trim();
       const where = `Seite ${page}, Zeile ${index + 1}`;
       if (!value || value.startsWith("Soweit im Einzelnen nicht anders vermerkt")) continue;
-      const group = ACCOUNT.exec(line)?.[1];
+      const group = ACCOUNT.exec(value)?.[1];
       if (group && !ASSET_DATE.test(line)) {
         if (account && account !== group) throw new WisoParseError(`${where}: Summenzeile für Konto ${account} fehlt.`);
         if (account !== group) groupStart = assets.length;

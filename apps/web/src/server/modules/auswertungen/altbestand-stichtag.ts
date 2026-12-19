@@ -4,18 +4,21 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { today } from "../../today.ts";
 import { activeOpenings } from "../buchhaltung/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 
 export class TakeoverError extends UserError {}
 
-/** Letztes Jahr eines eigenen DATEV-Buchungsstapels; Nebenstapel abweichender Wirtschaftsjahre aus sevDesk zählen nicht */
+/**
+ * Letztes Jahr eines eigenen DATEV-Buchungsstapels, als Wirtschaftsjahr (#2880); Nebenstapel abweichender
+ * Wirtschaftsjahre aus sevDesk zählen nicht
+ */
 export async function lastStapelYear(q: Db | Tx): Promise<number | null> {
   const [row] = await q
-    .select({ last: sql<string | null>`max(${schema.datevBookings.date})` })
+    .select({ last: sql<number | null>`haben_wirtschaftsjahr(max(${schema.datevBookings.date}))` })
     .from(schema.datevBookings)
     .innerJoin(schema.archiveFiles, eq(schema.archiveFiles.id, schema.datevBookings.fileId))
     .where(sql`not coalesce(${schema.archiveFiles.meta} ? 'nebenstapelVon', false)`);
-  return row?.last ? Number(row.last.slice(0, 4)) : null;
+  return row?.last ?? null;
 }
 
 async function lastVoucherDate(q: Db | Tx): Promise<string | null> {
@@ -77,13 +80,14 @@ export async function legacyTakeoverCutoff(requested?: string | null, q: Db | Tx
     lastVoucherDate: lastVoucher,
     firstTakeoverDate: firstTakeover,
     today: today(),
+    einstellung: wirtschaftsjahrEinstellung(company),
   };
   const cutoff = takeoverCutoff(input);
   if (!requested) return cutoff;
   const conflict = takeoverCutoffConflict(requested, input);
   if (conflict) throw new TakeoverError(conflict);
   if (cutoff.fixed) return cutoff;
-  const issue = takeoverCutoffIssue(requested, company.rechtsform, input.today, company);
+  const issue = takeoverCutoffIssue(requested, company.rechtsform, input.today, company, input.einstellung);
   if (issue) throw new TakeoverError(issue);
   return takeoverCutoff({ ...input, requested });
 }

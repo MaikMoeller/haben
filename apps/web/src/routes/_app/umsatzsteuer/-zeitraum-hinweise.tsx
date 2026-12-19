@@ -9,7 +9,13 @@ import { NewTabLink } from "../../../components/NewTabLink.tsx";
 
 const ELSTER_ABGABE_DOCS = "https://haben.app/elster-abgabe.html";
 
-const ZIEL = { "/bank": "Zur Bank", "/belege": "Zu den Belegen", "/rechnungen": "Zu den Rechnungen", "/konten": "Zu den Konten" } as const;
+const ZIEL = {
+  "/bank": "Zur Bank",
+  "/belege": "Zu den Belegen",
+  "/rechnungen": "Zu den Rechnungen",
+  "/konten": "Zu den Konten",
+  "/buchungen": "Zu den Buchungen",
+} as const;
 
 /**
  * Die Hinweise über den Kennzahlen (#1253). Was das Senden hindert oder Zahlen verfälscht, bleibt je ein eigener Hinweis:

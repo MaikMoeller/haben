@@ -8,6 +8,7 @@ import {
   rateMonth,
   type ExchangeRateSource,
   type PublishedRate,
+  kalenderjahr,
 } from "@haben/core";
 import { and, desc, eq, isNotNull, max, ne, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -166,7 +167,7 @@ async function wartendeKursjahre(year: number): Promise<number[]> {
     .from(d)
     .where(and(eq(d.status, "wartend"), isNotNull(d.documentDate)));
   const jahre = rows.map((r) =>
-    Number(kursdatumBeleg({ belegdatum: r.documentDate!, leistungVon: r.serviceFrom, leistungBis: r.serviceTo, reverseCharge: r.reverseCharge }).slice(0, 4)),
+    kalenderjahr(kursdatumBeleg({ belegdatum: r.documentDate!, leistungVon: r.serviceFrom, leistungBis: r.serviceTo, reverseCharge: r.reverseCharge })),
   );
   return [...new Set(jahre)].filter((j) => j < year);
 }
@@ -186,7 +187,7 @@ export async function refreshExchangeRates(actor: string, todayDate: string, fet
 }
 
 async function refreshExchangeRatesEinmal(actor: string, todayDate: string, fetchImpl: typeof fetch) {
-  const year = Number(todayDate.slice(0, 4));
+  const year = kalenderjahr(todayDate);
   const laufend = todayDate.slice(5, 7) === "01" ? [year - 1, year] : [year];
   const years = [...new Set([...(await wartendeKursjahre(year)), ...laufend])].sort((a, b) => a - b);
   const rates: PublishedRate[] = [];
@@ -211,7 +212,7 @@ async function usesForeignCurrency(): Promise<boolean> {
 
 /** Vormonat von JJJJ-MM-TT als JJJJ-MM */
 function previousMonth(todayDate: string): string {
-  const [y, m] = [Number(todayDate.slice(0, 4)), Number(todayDate.slice(5, 7))];
+  const [y, m] = [kalenderjahr(todayDate), Number(todayDate.slice(5, 7))];
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
 }
 

@@ -13,6 +13,8 @@ import {
   reverseManualPosting,
   zeilenImKontenrahmen,
   inCents,
+  MONTHS,
+  wirtschaftsjahrZu,
 } from "@haben/core";
 import { and, asc, eq, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
@@ -20,7 +22,8 @@ import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { loadOwnAccountParents } from "../eigene-konten/index.ts";
-import { gbrPartnerNumberSchema, gbrPartnerWahl, gbrPrivatZeilen, kleinunternehmerHistory } from "../stammdaten/index.ts";
+import { gbrPartnerNumberSchema, gbrPartnerWahl, gbrPrivatZeilen, kleinunternehmerHistory, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
+import { formatDate } from "../../../lib/format.ts";
 import { today } from "../../today.ts";
 import { activeOpenings, lockOpenings, openingDependents } from "./eroeffnung.ts";
 import { periodReported } from "./gemeldet.ts";
@@ -72,13 +75,13 @@ export async function createManualEntry(actor: string, input: ManualEntryInput, 
   if (parsed.date > today) throw new ManualEntryError("Das Datum liegt in der Zukunft.");
   return withActor(actor, async (tx) => {
     const books = await openBooks(tx);
-    const gewinnermittlung = gewinnermittlungImJahr(books, Number(parsed.date.slice(0, 4)));
+    const gewinnermittlung = gewinnermittlungImJahr(books, wirtschaftsjahrZu(parsed.date, wirtschaftsjahrEinstellung(books)).jahr);
     const bilanz = gewinnermittlung === "bilanz";
     if (!bilanz && parsed.kind === "eroeffnung") {
       throw new ManualEntryError("Eröffnungsbuchungen setzen Bilanzierung im Buchungsjahr voraus; bei der EÜR werden keine Bestände vorgetragen.");
     }
     const issues = manualPostingIssues(parsed.lines, books.kontenrahmen, books.rechtsform, parsed.kind, gewinnermittlung);
-    if (parsed.kind === "eroeffnung") issues.push(...(await openingIssues(tx, parsed.date)));
+    if (parsed.kind === "eroeffnung") issues.push(...(await openingIssues(tx, parsed.date, books.wirtschaftsjahrBeginn)));
     const mitSchluessel = parsed.lines.some((l) => l.taxCode);
     if (!bilanz || mitSchluessel) {
       const kleinunternehmer = (await kleinunternehmerHistory(tx))(parsed.date);
@@ -102,13 +105,13 @@ export async function createManualEntry(actor: string, input: ManualEntryInput, 
 }
 
 /**
- * Eine Eröffnung steht am 1. Januar des ersten Jahres in Haben: Davor darf es keine Buchung geben, sonst trägt Haben die
+ * Eine Eröffnung steht am ersten Tag des ersten Wirtschaftsjahres in Haben, beim Kalenderjahr am 1. Januar: Davor darf es keine Buchung geben, sonst trägt Haben die
  * Salden selbst vor (Saldenvortrag in der Saldenliste) und die Eröffnung zählte doppelt.
  */
-async function openingIssues(tx: Tx, date: string): Promise<string[]> {
-  if (!date.endsWith("-01-01")) return ["Eine Eröffnungsbuchung steht am 1. Januar"];
+async function openingIssues(tx: Tx, date: string, beginnMonat: number): Promise<string[]> {
+  if (wirtschaftsjahrZu(date, { beginnMonat }).von !== date) return [`Eine Eröffnungsbuchung steht am 1. ${MONTHS[beginnMonat - 1]}`];
   const [earlier] = await tx.select({ id: schema.journalEntries.id }).from(schema.journalEntries).where(lt(schema.journalEntries.date, date)).limit(1);
-  if (earlier) return [`Vor dem ${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)} gibt es schon Buchungen; ihre Salden trägt Haben selbst vor`];
+  if (earlier) return [`Vor dem ${formatDate(date)} gibt es schon Buchungen; ihre Salden trägt Haben selbst vor`];
   // Die Eröffnung aus dem Stapel bringt alle Bestände der Schlussbilanz mit; eine weitere zählte sie doppelt
   const stapel = (await activeOpenings(tx)).find((o) => o.ausStapel);
   return stapel ? ["Die Eröffnung aus dem DATEV-Stapel enthält schon alle Bestände; für eine Änderung sie stornieren und neu eröffnen"] : [];
@@ -186,7 +189,8 @@ export async function reverseManualEntry(actor: string, entryId: string, checkCa
       await checkCash(tx, entry.date, -kasse);
     }
     if (entry.sourceType === "eroeffnung") await assertNoDependents(tx, entry.id);
-    const frei = entry.sourceType === "manuell" && (gewinnermittlungImJahr(books, Number(entry.date.slice(0, 4))) === "euer" || lines.some((l) => l.taxCode));
+    const jahr = wirtschaftsjahrZu(entry.date, wirtschaftsjahrEinstellung(books)).jahr;
+    const frei = entry.sourceType === "manuell" && (gewinnermittlungImJahr(books, jahr) === "euer" || lines.some((l) => l.taxCode));
     const laufend = frei && (entry.kontenrahmen !== books.kontenrahmen || (await periodReported(tx, entry.date)));
     const zeilen = laufend ? zeilenImKontenrahmen(entry.kontenrahmen, books.kontenrahmen, lines) : lines;
     if (!zeilen) {

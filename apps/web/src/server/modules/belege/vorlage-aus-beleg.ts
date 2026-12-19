@@ -176,6 +176,7 @@ export function vorlageWerteAusBeleg(
   }));
   const zeilen = amounts.length > 0 ? amounts : [{ taxRate: 0 as const, net: 0, tax: 0, category: kategorie, description: "" }];
   const lieferant = doc.supplierName.trim();
+  const nextDate = naechsterMonatserster(heute);
   return {
     name: (lieferant ? `Abschlag ${lieferant}` : "Abschlag").slice(0, 200),
     supplierName: doc.supplierName,
@@ -188,9 +189,11 @@ export function vorlageWerteAusBeleg(
     kleinbetrag: false,
     note: "",
     recurrence: "P1M",
-    nextDate: naechsterMonatserster(heute),
+    nextDate,
+    // Ankertag wie am leeren Formular: der Tag des ersten Termins, änderbar (#3390)
+    anchorDay: Number(nextDate.slice(8, 10)),
     // Vertragsbeginn wie am leeren Formular (#3274): der erste Termin, änderbar
-    startDate: naechsterMonatserster(heute),
+    startDate: nextDate,
     endDate: null,
     dueDays: 0,
   };
@@ -212,6 +215,12 @@ export async function dateiAusBeleg(id: string): Promise<DauerbelegFile> {
   const row = await belegZeile(id);
   if (!row || !darfVorlageWerden(row)) throw new DauerbelegError("Aus diesem Beleg lässt sich keine Vorlage anlegen.");
   return { bytes: await loadFile(row.sha256), filename: row.filename };
+}
+
+/** SHA-256 der Datei eines Belegs für den Sichtcheck vor dem Speichern (#3386); unbekannte Kennung ergibt null */
+export async function shaAusBeleg(id: string): Promise<string | null> {
+  const row = await belegZeile(id);
+  return row?.sha256 ?? null;
 }
 
 /** Legt die Vorlage aus einem Beleg an (#3298): ihre Datei ist die des Belegs, der danach „In Vorlage übernommen“ ist */

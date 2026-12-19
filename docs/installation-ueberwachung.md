@@ -9,7 +9,7 @@ description: >-
 
 ## Health
 
-Für Uptime-Monitore und Load-Balancer meldet `GET /api/health` ohne Anmeldung `200` mit `{"status":"pass"}`, sobald die Datenbank erreichbar und alle Migrationen angewendet sind, sonst `503` mit `{"status":"fail"}` und dem Grund in `reason` (`database` oder `migrations`). Denselben Endpunkt fragt der Healthcheck des Containers ab. Version, ERiC, letzte Sicherung und Speicher meldet `haben status`, siehe [Backup und Wiederherstellen](installation-backup.md#backup-und-wiederherstellen).
+Für Uptime-Monitore und Load-Balancer meldet `GET /api/health` ohne Anmeldung `200` mit `{"status":"pass"}`, sobald die Datenbank erreichbar und alle Migrationen angewendet sind, sonst `503` mit `{"status":"fail"}` und dem Grund in `reason` (`database` oder `migrations`). Beim Start antwortet er erst, wenn Haben die [Sperre der laufenden App](architektur-anmeldung.md#sperre-der-laufenden-app) hält, wie jede andere Anfrage auch. Denselben Endpunkt fragt der Healthcheck des Containers ab. Version, ERiC, letzte Sicherung und Speicher meldet `haben status`, siehe [Backup und Wiederherstellen](installation-backup.md#backup-und-wiederherstellen).
 
 ## Metriken
 
@@ -30,7 +30,7 @@ Mit gesetztem `HABEN_METRICS_TOKEN` ([Konfiguration](installation-konfiguration.
 
 ```
 recurring_invoices  archive_delivery  recurring_receipts  bank_duplicate_check  bank_sync  fints_sync  vivid_sync
-store_reports  etsy_sync  psp_sync  amazon_reports  upload_cleanup  elster_mailbox  exchange_rates  base_rate  receipt_inbox
+store_reports  etsy_sync  psp_sync  amazon_reports  upload_cleanup  webhook_cleanup  elster_mailbox  exchange_rates  base_rate  receipt_inbox
 tax_releases  vat_id_check  deadline_mails  document_texts  file_check  audit_checksum_mail
 ```
 

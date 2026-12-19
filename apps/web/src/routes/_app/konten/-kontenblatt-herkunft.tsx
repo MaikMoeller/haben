@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { istPauschale, JOURNAL_SOURCE, VorgangLink, vorgangZurHerkunft } from "../../../components/Ledger.tsx";
 import type { getKontenblatt } from "../../../server/functions/ledger.ts";
+import { kalenderjahr } from "@haben/core";
 
 /** Eine Buchungszeile des Kontenblatts mit den Vorgängen hinter ihrer Herkunft (herkunftVerweise) */
 export type Zeile = Awaited<ReturnType<typeof getKontenblatt>>["zeilen"][number];
@@ -19,7 +20,7 @@ export function SourceLink({ zeile, rolle }: { zeile: Zeile; rolle: string }) {
   if (type === "allocation") return <Link to="/bank">{label}</Link>;
   if (istPauschale(type))
     return (
-      <Link to="/pauschalen" search={{ jahr: Number(zeile.date.slice(0, 4)) }}>
+      <Link to="/pauschalen" search={{ jahr: kalenderjahr(zeile.date) }}>
         {label}
       </Link>
     );

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { einrichten } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
@@ -53,6 +54,78 @@ async function erloeseBuchen(purpose: string, amount: number) {
   const id = rows.find((r) => r.purpose === purpose)?.id;
   if (!id) throw new Error(`Umsatz fehlt: ${purpose}`);
   await bank.allocate(ACTOR, { kind: "kategorie", transactionId: id, amount, kategorie: { kategorie: "erloese", steuersatz: 1900 } });
+}
+
+/** Ein Übertrag vom Konto der Datei auf ein zweites, neues Konto: Ausgang dort, Eingang hier, jeweils mit dem anderen Konto als Gegenkonto */
+async function uebertragAnlegen() {
+  const bank = await import("../src/server/modules/bank/index.ts");
+  const csv = (kontoIban: string, zeile: string[]) => {
+    const header = `"Girokonto";"${kontoIban}"\n""\n`;
+    const columns = `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n`;
+    return { bytes: new TextEncoder().encode(`﻿${header}${columns}${zeile.map((c) => `"${c}"`).join(";")}\n`), filename: "uebertrag.csv" };
+  };
+  const zweck = "Uebertrag Ruecklage";
+  await bank.importStatement(
+    ACTOR,
+    csv("DE12 1203 0000 1234 5678 90", [
+      "20.10.26",
+      "20.10.26",
+      "Gebucht",
+      "Mustermann IT",
+      "Ruecklagenkonto",
+      zweck,
+      "Ausgang",
+      "DE02120300000000202051",
+      "-600,00",
+      "",
+      "",
+      "",
+    ]),
+    null,
+  );
+  await bank.importStatement(
+    ACTOR,
+    csv("DE02 1203 0000 0000 2020 51", [
+      "21.10.26",
+      "21.10.26",
+      "Gebucht",
+      "Mustermann IT",
+      "Mustermann IT",
+      zweck,
+      "Eingang",
+      "DE12120300001234567890",
+      "600,00",
+      "",
+      "",
+      "",
+    ]),
+    null,
+  );
+}
+
+/** Ein Auszahlungspaar mit einem Konto „Anderer Zahlungsdienstleister“, dessen Gegenpartei Haben nicht erkennt (#2094): Ausgang auf der Bank, Eingang dort */
+async function auszahlungSonstigeAnlegen() {
+  const { db, schema } = await import("../src/server/db/index.ts");
+  const bank = await import("../src/server/modules/bank/index.ts");
+  const konto = await bank.createProviderAccount(ACTOR, { name: "Marktplatz Test", provider: "sonstige" });
+  const [geschaeft] = await db.select({ id: schema.bankAccounts.id }).from(schema.bankAccounts).where(eq(schema.bankAccounts.iban, "DE12120300001234567890"));
+  const anlegen = async (bankAccountId: string, amount: number, name: string, nummer: string) => {
+    const [quelle] = await db
+      .insert(schema.bankImports)
+      .values({ bankAccountId, filename: `frei-${nummer}`, sha256: `frei-${nummer}`, format: "enablebanking", added: 1, skipped: 0 })
+      .returning({ id: schema.bankImports.id });
+    await db.insert(schema.bankTransactions).values({
+      bankAccountId,
+      importId: quelle!.id,
+      bookingDate: "2026-10-22",
+      amount,
+      counterpartyName: name,
+      purpose: "Freie Auszahlung Marktplatz",
+      dedupHash: `frei-${nummer}`,
+    });
+  };
+  await anlegen(geschaeft!.id, -75_00, "Marktplatz Test GmbH", "bank");
+  await anlegen(konto.id, 75_00, "Auszahlung", "konto");
 }
 
 test.afterAll(async () => {
@@ -178,5 +251,41 @@ test("Vorschläge markieren (Klick, Leertaste) und gemeinsam bestätigen", async
     await expect(page).toHaveURL(/konto=(%22)?1200/);
     await expect(konto).toHaveValue("1200");
     await expect(text).toHaveValue("Reparatur");
+  });
+
+  await test.step("Geldtransit zwischen eigenen Konten sammelweise bestätigen (#2856)", async () => {
+    await uebertragAnlegen();
+    // Ohne `konto=alle` zeigt die Seite nur ein Konto, der Übertrag steht aber auf zweien
+    await gehe(page, "/bank?konto=alle&filter=alle");
+    const seiten = page.locator(".tx-wrap").filter({ hasText: "Uebertrag Ruecklage" });
+    await expect(seiten).toHaveCount(2);
+    // Beide Seiten zeigen den Vorschlag und lassen sich markieren
+    await expect(seiten.first()).toContainText("Vorschlag: Geldtransit mit");
+    await expect(seiten.last()).toContainText("Vorschlag: Geldtransit mit");
+    await seiten.first().getByRole("checkbox").check();
+    await page.getByRole("button", { name: "1 bestätigen" }).click();
+    // Ein Haken genügt: Haben bucht beide Seiten
+    await expect(page.getByText("2 Umsätze bestätigt und gebucht.")).toBeVisible();
+    await expect(seiten.first()).toContainText("Zugeordnet");
+    await expect(seiten.last()).toContainText("Zugeordnet");
+  });
+  await test.step("Gegenbuchung bei „Anderer Zahlungsdienstleister“ selbst wählen (#2094)", async () => {
+    await auszahlungSonstigeAnlegen();
+    await gehe(page, "/bank?konto=alle&filter=alle");
+    const seiten = page.locator(".tx-wrap").filter({ hasText: "Freie Auszahlung Marktplatz" });
+    await expect(seiten).toHaveCount(2);
+    // Das Konto hat kein Muster für die Gegenpartei: kein Vorschlag, die Wahl steht am Umsatz
+    await expect(seiten.first()).not.toContainText("Vorschlag:");
+    await seiten.first().locator(".tx-row").click();
+    const panel = page.getByRole("complementary", { name: "Zuordnung" });
+    await expect(panel.getByText("Geldtransit mit eigenem Konto")).toBeVisible();
+    // Ohne Wahl meldet der Druck, was fehlt, statt zu buchen
+    await panel.getByRole("button", { name: "Beide Seiten als Geldtransit buchen" }).click();
+    await expect(panel.getByText(/fehlt/)).toBeVisible();
+    await expect(seiten.first()).not.toContainText("Zugeordnet");
+    await panel.getByLabel("Gegenbuchung auf einem anderen Konto").selectOption({ index: 1 });
+    await panel.getByRole("button", { name: "Beide Seiten als Geldtransit buchen" }).click();
+    await expect(seiten.first()).toContainText("Zugeordnet");
+    await expect(seiten.last()).toContainText("Zugeordnet");
   });
 });

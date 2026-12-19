@@ -16,11 +16,11 @@ Ohne eigene **Hersteller-ID** sendet Haben nicht selbst an das Finanzamt ([ELSTE
 - **Die Erweiterung trägt sie ein**: Mein ELSTER benennt jedes Eingabefeld nach seiner amtlichen Kennung und führt dazu den Pfad im ERiC-XML. Die Erweiterung sucht auf der geöffneten Seite jedes Feld mit einer Kennung aus der Liste und trägt den Wert ein. Sie rät nichts aus Beschriftungen.
 - **Du blätterst, prüfst und sendest**: Die Erweiterung klickt nie. Seiten wechseln, „Eintrag übernehmen“, „Prüfen“ und „Absenden“ machst du in Mein ELSTER.
 
-Die Werte liegen nur im Sitzungsspeicher der Erweiterung und sind weg, sobald du den Browser schließt oder im Fenster der Erweiterung **Werte löschen** klickst. Die Erweiterung schickt nichts an Haben, an Anthropic oder sonst wohin; sie liest und schreibt nur auf `www.elster.de/eportal/interpreter/eingabe/…`.
+Die Werte liegen nur im Sitzungsspeicher der Erweiterung und sind weg, sobald du den Browser schließt oder im Fenster der Erweiterung **Werte löschen** klickst. Die Erweiterung schickt nichts an Haben, an Anthropic oder sonst wohin; sie liest und schreibt nur auf `www.elster.de/eportal/interpreter/eingabe/…` ([Datenschutz der Erweiterung](elster-erweiterung-datenschutz.md)).
 
 ## Einrichten
 
-Die Erweiterung liegt jedem [Release von Haben](https://github.com/Speicherstadt/haben/releases/latest) als ZIP bei, mit derselben Version wie Haben. Sie läuft in Chrome, Edge, Brave und anderen Chromium-Browsern. Du lädst sie selbst:
+Die Erweiterung liegt jedem [Release von Haben](https://github.com/Speicherstadt/haben/releases/latest) als ZIP bei, mit derselben Version wie Haben: `haben-fuer-mein-elster-chrome-<Version>.zip` für Chrome, Edge, Brave und andere Chromium-Browser, `haben-fuer-mein-elster-firefox-<Version>.zip` für Firefox ab Version 140. In Chromium-Browsern lädst du sie selbst:
 
 1. Beim Release deiner Haben-Version unter **Assets** `haben-fuer-mein-elster-chrome-<Version>.zip` herunterladen und in einen eigenen Ordner entpacken, etwa `haben-fuer-mein-elster`.
 2. Im Browser `chrome://extensions` öffnen (Brave: `brave://extensions`), oben rechts den **Entwicklermodus** einschalten.
@@ -28,6 +28,8 @@ Die Erweiterung liegt jedem [Release von Haben](https://github.com/Speicherstadt
 4. Die Erweiterung über das Puzzle-Symbol an die Symbolleiste anheften. Sie hat dasselbe Symbol wie Haben, ein dunkles „H“ auf Grün.
 
 Nach einem Update von Haben lädst du das neue ZIP, entpackst es in denselben Ordner und klickst bei der Erweiterung auf **Neu laden**.
+
+In Firefox `about:debugging#/runtime/this-firefox` öffnen, **Temporäres Add-on laden** und das ZIP für Firefox wählen. So geladen bleibt sie nur bis zum Neustart von Firefox; dauerhaft installiert Firefox nur Erweiterungen, die Mozilla signiert hat, also aus Mozilla Add-ons.
 
 ## Abgeben
 

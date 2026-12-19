@@ -15,6 +15,7 @@ import { latestImportFor } from "./umzug-lauf.ts";
 import { versteuerungAbweichung, versteuerungHinweis } from "./sevdesk-versteuerung.ts";
 import { neutralKindOf } from "./umzug-umsatzsteuer.ts";
 import { reconciliationVoucherRows, reconciliationDatevRows, reconciliationSourceFiles, reconciliationVatTaxations } from "./umzug-abgleich-daten.ts";
+import { kalenderjahr } from "@haben/core";
 
 /** Belege nur als Archiv: Summen und Steuer kommen aus ihrem DATEV-Buchungsstapel. */
 const ARCHIVE_ONLY_SOURCES = new Set<LegacySource>(["buchhaltungsbutler", "sevdesk-export"]);
@@ -74,7 +75,8 @@ async function reconciliationData() {
   const mocoOverpaid = await mocoOverpaidByYear();
   const papierkramBank = await papierkramBankSums();
   const years = new Set<number>(fastbillWaiting.keys());
-  for (const v of voucherRows) years.add(Number(v.date.slice(0, 4)));
+  // Kalenderjahr: Jahre im fremden System
+  for (const v of voucherRows) years.add(kalenderjahr(v.date));
   for (const year of bookingRows.keys()) years.add(year);
   // Ein Papierkram-Jahr kann auch nur Bankumsätze enthalten.
   for (const r of papierkramBank) years.add(r.year);

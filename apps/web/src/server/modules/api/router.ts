@@ -89,8 +89,9 @@ async function readMultipart(request: Request, { limit, fields }: Multipart): Pr
 }
 
 function readBody(route: ApiRoute, request: Request): Promise<{ body: unknown } | { failure: ApiResult }> {
-  if (!WITH_BODY.has(route.method)) return Promise.resolve({ body: undefined });
-  return route.multipart ? readMultipart(request, route.multipart) : readJson(request);
+  if (route.multipart) return readMultipart(request, route.multipart);
+  // Ohne beschriebenen Body (POST /webhooks/{id}/test) liest der Router keinen, wie die OpenAPI-Beschreibung es zeigt
+  return WITH_BODY.has(route.method) && route.requestBody ? readJson(request) : Promise.resolve({ body: undefined });
 }
 
 async function runHandler(route: ApiRoute, request: ApiRequest): Promise<ApiResult> {
@@ -128,6 +129,8 @@ async function authorized(route: ApiRoute, access: McpAccess, params: Record<str
     baseUrl: env().BETTER_AUTH_URL.replace(/\/$/, ""),
     today: today(),
     finalizeSource: access.finalizeSource,
+    tokenId: access.tokenId,
+    scopes: access.scopes,
   });
 }
 

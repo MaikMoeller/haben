@@ -73,6 +73,8 @@ export const getAuthState = createServerFn({ method: "GET" }).handler(async () =
     rechtsform: company?.rechtsform ?? null,
     bilanzAbJahr: company?.bilanzAbJahr ?? null,
     bilanzEinstieg: company?.bilanzEinstieg ?? null,
+    // Monat, in dem das Wirtschaftsjahr beginnt (#2880): Jahr, Quartale und „kumuliert“ der Auswertungen
+    wirtschaftsjahrBeginn: company?.wirtschaftsjahrBeginn ?? 1,
     // Nummern der Konten vor den Kategorien (#1438)
     kontenrahmen: company?.kontenrahmen ?? null,
     // Mehrere Firmen (#504): in welcher Instanz man gerade arbeitet, für alle Rollen dieser Instanz

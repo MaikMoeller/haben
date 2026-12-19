@@ -43,7 +43,7 @@ export interface Ziel {
 const herkunftVon = (b: Buchung, ziel: Ziel | undefined, anlageDarlehen: ReadonlySet<string>, anlagen: ReadonlySet<string>): EuerHerkunft => {
   if (b.sourceType === "import" && b.zeilen.reduce((saldo, z) => saldo + (istImportGeldkonto(b.kontenrahmen, z.account) ? z.debit - z.credit : 0), 0) !== 0)
     return "importZahlung";
-  if (b.sourceType === "allocation" && ziel?.kategorie === "kartenCashback") return "kartenCashback";
+  if (b.sourceType === "allocation" && (ziel?.kategorie === "kartenCashback" || ziel?.kategorie === "sonstigeErtraege")) return ziel.kategorie;
   if (b.sourceType === "pauschaleArbeitszimmer" || b.sourceType === "pauschale") return b.sourceType;
   if (b.sourceType === "asset" || b.sourceType === "fahrzeug") return "asset";
   if (b.sourceType === "document" && anlagen.has(b.sourceId)) return "anlage";
@@ -91,6 +91,8 @@ export interface EuerLauf {
   anlagen: Set<string>;
   /** Rechnungen mit „Verkauf aus dem Anlagevermögen“ (#2022) */
   anlagenverkaeufe: Set<string>;
+  /** Rechnungen über eine Leistung aus einem Jahr vor dem Wechsel zum Kleinunternehmer (#2938): keine Einnahmen als Kleinunternehmer */
+  regelVorWechsel: Set<string>;
   zaehler: { ungeklaerteImporte: number };
   /** GmbH und UG: Importe auf Erfolgskonten ohne Zeile zählen nach dem GuV-Posten des Kontos (#2650, sonstigeNachKontoart) */
   nachKontoart: boolean;
@@ -327,6 +329,6 @@ export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> 
   const anteil = u.anteile?.get(b.id);
   const kosten = u.kosten?.get(b.id);
   const zeilen = anteil ? alsZeilen(u.zeilen, anteil, kosten) : zahlungsAnteil(u.kontenrahmen, u.zeilen, u.gesamt, -ausgeglichen);
-  euerAusZeilen(u.kontenrahmen, zeilen, u.herkunft, summe, kleinunternehmer, false, kosten !== undefined);
+  euerAusZeilen(u.kontenrahmen, zeilen, u.herkunft, summe, kleinunternehmer && !l.regelVorWechsel.has(zielId), false, kosten !== undefined);
   return summe;
 }

@@ -38,7 +38,7 @@ export {
 } from "./pdfs.ts";
 export { mergePapierkramContacts, papierkramContactNameKey } from "./kontakte.ts";
 export { mapExpense, mapInvoice, paymentsForExpense, paymentsForInvoice } from "./map.ts";
-export { papierkramExportSummary, readPapierkramExport } from "./source.ts";
+export { papierkramExportSummary, papierkramExportYear, readPapierkramExport } from "./source.ts";
 export { mapPapierkramTime, mapPapierkramTimes, minutesOfHhMm } from "./zeiten.ts";
 export type {
   PapierkramBankAccount,

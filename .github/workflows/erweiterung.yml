@@ -1,0 +1,57 @@
+name: Erweiterung
+
+# Baut die Erweiterung „Haben für Mein ELSTER“ (apps/elster-helfer) und packt sie aus einem Build für Chrome und Edge
+# und für Firefox (scripts/elster-helfer/paket.ts). Im Pull Request, wenn er die Erweiterung ändert, prüft der Linter von
+# Mozilla Add-ons das Firefox-Paket, wie beim Hochladen; release.yml und erweiterung-stores.yml rufen ihn auf einem Tag
+# auf, das Artefakt extension kommt dann ans GitHub-Release und in die Stores.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ["apps/elster-helfer/**", "scripts/elster-helfer/**", ".github/workflows/erweiterung.yml"]
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Ein neuer Push bricht den veralteten Lauf desselben Pull Requests ab; Läufe auf einem Tag laufen zu Ende
+concurrency:
+  group: erweiterung-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  paket:
+    # Draft-Pull-Requests bauen nicht; "Ready for review" startet den Lauf
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # Die Version aus dem Tag; im Pull Request die aus package.json
+      - name: Packen
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF" != refs/tags/v* ]]; then tag="v$(jq -er .version package.json)"; fi
+          mkdir -p "$RUNNER_TEMP/extension"
+          bun scripts/elster-helfer/paket.ts "$tag" "$RUNNER_TEMP/extension"
+      # Nur im Pull Request: bunx lädt web-ext samt rund 330 Paketen ohne bun.lock, und im Lauf auf einem Tag könnte jedes
+      # davon die ZIPs austauschen, bevor sie ans Release und in die Stores gehen (scripts/ci/erweiterung-workflow.test.ts)
+      - name: Firefox-Paket mit dem Linter von Mozilla Add-ons prüfen
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/firefox"
+          unzip -q "$RUNNER_TEMP"/extension/haben-fuer-mein-elster-firefox-*.zip -d "$RUNNER_TEMP/firefox"
+          bunx web-ext@10.10.0 lint --source-dir "$RUNNER_TEMP/firefox" --warnings-as-errors
+      # <name>-chrome-<version>.zip und <name>-firefox-<version>.zip, wie browser-extension-stores.yml sie erwartet
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension
+          path: ${{ runner.temp }}/extension/*.zip
+          if-no-files-found: error

@@ -88,6 +88,7 @@ export function parseDotAmount(input: string): Cents | null {
 
 function isValidDate(year: number, month: number, day: number): boolean {
   const d = new Date(Date.UTC(year, month - 1, day));
+  // Kein Buchungsjahr: Prüfung eines gültigen Datums
   return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
 }
 

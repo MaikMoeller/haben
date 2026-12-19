@@ -35,7 +35,9 @@ interface Zahlung {
 
 /**
  * Letzte Zahlung je Steuerart: Teil „Steuer“, Ausgang, nicht aufgehoben, für das Jahr der Zahlung. Eine Zahlung für ein
- * früheres Jahr ist eine Nachzahlung aus dem Bescheid, keine Vorauszahlung.
+ * früheres Jahr ist eine Nachzahlung aus dem Bescheid, keine Vorauszahlung. Das Jahr der Zahlung ist das Wirtschaftsjahr,
+ * in dem sie liegt: Bei abweichendem Wirtschaftsjahr laufen die Vorauszahlungen eines Jahres in dem Wirtschaftsjahr, das
+ * in ihm endet (§ 31 Abs. 2 KStG, § 19 Abs. 2 GewStG, #2880); im Kalenderjahr ist es dasselbe.
  */
 async function letzteZahlungen(heute: string): Promise<Zahlung[]> {
   const rows = await db.execute<{ art: VorauszahlungsArt; betrag: number; datum: string; transaction_id: string }>(sql`
@@ -48,7 +50,7 @@ async function letzteZahlungen(heute: string): Promise<Zahlung[]> {
         VORAUSZAHLUNGS_ARTEN.map((a) => sql`${a}`),
         sql`, `,
       )})
-      and a.tax_year = extract(year from coalesce(a.date, t.booking_date))
+      and a.tax_year = haben_wirtschaftsjahr(coalesce(a.date, t.booking_date))
       and coalesce(a.date, t.booking_date) between ${addDays(heute, -LETZTE_ZAHLUNG_TAGE)} and ${heute}
     order by a.tax_type, coalesce(a.date, t.booking_date) desc, a.created_at desc`);
   return [...rows].map((r) => ({ art: r.art, betrag: Number(r.betrag), datum: r.datum, transactionId: r.transaction_id }));

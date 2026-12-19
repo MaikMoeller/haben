@@ -1314,3 +1314,34 @@ test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
 test("Keine Fehler im Browser", async () => {
   expect(pageErrors).toEqual([]);
 });
+
+test("Direkt buchen als sonstiger betrieblicher Ertrag mit 7 % (#2347)", async () => {
+  const csv =
+    "\ufeff" +
+    `"Girokonto";"DE45 1203 0000 1234 5678 90"\n""\n` +
+    `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n` +
+    `"${dkb(day(0))}";"${dkb(day(0))}";"Gebucht";"Erika Beispiel";"Max Mustermann";"Schulung nebenbei 2347";"Eingang";"";"107,00";"";"";""\n`;
+  await go("/bank");
+  await page
+    .locator('input[type=file][aria-label="Kontoauszugsdateien"]')
+    .setInputFiles([{ name: "schulung.csv", mimeType: "text/csv", buffer: Buffer.from(csv) }]);
+  await expect(page.getByText(/schulung\.csv: 1 neue Ums/)).toBeVisible({ timeout: 30_000 });
+  // Die Seite steht nach den Abschnitten davor auf einem anderen Konto
+  await page
+    .getByRole("navigation", { name: "Konten" })
+    .getByRole("link", { name: /^Girokonto/ })
+    .click();
+  const umsatz = page.getByRole("region", { name: "Umsätze", exact: true }).getByRole("link", { name: /Schulung nebenbei 2347/ });
+  await umsatz.click();
+  await expect(page).toHaveURL(/[?&]umsatz=[0-9a-f-]{36}/);
+  await gehe(page, page.url());
+
+  const panel = page.getByRole("complementary", { name: "Zuordnung" });
+  if (await panel.getByRole("button", { name: "Direkt buchen" }).isVisible()) await panel.getByRole("button", { name: "Direkt buchen" }).click();
+  await panel.getByLabel("Buchen als").selectOption("kategorie");
+  await waehleKategorie(panel.getByRole("combobox", { name: "Kategorie", exact: true }), "sonstigeErtraege");
+  await panel.getByRole("combobox", { name: "Steuersatz", exact: true }).selectOption("700");
+  await expect(panel.getByText("Bank an Sonstige betriebliche Erträge und Umsatzsteuer", { exact: false })).toBeVisible();
+  await mitServerAufrufen(page, () => panel.getByRole("button", { name: "Buchen", exact: true }).click());
+  await expect(panel.getByText("Direkt: Sonstige betriebliche Erträge 7 %")).toBeVisible();
+});

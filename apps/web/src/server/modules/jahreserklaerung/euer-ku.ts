@@ -1,4 +1,4 @@
-import { gesamtumsatzForYear, nativeTurnoverItems } from "../auswertungen/index.ts";
+import { gesamtumsatzForYear, nativeTurnoverItems, rechnungenVorWechsel } from "../auswertungen/index.ts";
 import { db } from "../../db/index.ts";
 import { kleinunternehmerForMonth } from "../stammdaten/index.ts";
 
@@ -18,16 +18,20 @@ export async function kleinunternehmerAbzuege(year: number, ausImporten = 0): Pr
     year < 2025
       ? (await nativeTurnoverItems(year, db)).filter((item) => item.classification?.kind === "not_turnover" && item.nonTaxableIncome)
       : (await gesamtumsatzForYear(year)).items.filter((item) => item.decision === "excluded");
-  let summe = ausImporten;
-  for (const item of items) {
-    if (!item.occurredOn?.startsWith(`${year}-`) || !ku[Number(item.occurredOn.slice(5, 7)) - 1]) continue;
-    if (item.net === null || item.basisSource === "unknown") continue;
+  // Eine Zahlung auf eine Leistung aus einem Jahr vor dem Wechsel zum Kleinunternehmer steht nicht in Zeile 12 (#2938, wie
+  // euer-journal.ts), also auch nicht in Zeile 13
+  const vorWechsel = await rechnungenVorWechsel([...new Set(items.flatMap((item) => item.invoiceId ?? []))], year);
+  const zaehlt = (item: (typeof items)[number]) =>
+    item.occurredOn?.startsWith(`${year}-`) === true &&
+    ku[Number(item.occurredOn.slice(5, 7)) - 1] === true &&
+    !(item.invoiceId && vorWechsel.has(item.invoiceId)) &&
+    item.net !== null &&
+    item.basisSource !== "unknown" &&
     // Vor dem KU-Wechsel mit Umsatzsteuer ausgeführte Leistungen bleiben in Zeilen 15/17 (Anleitung, Zeile 12).
-    if (item.gross !== null && item.gross !== item.net) continue;
+    (item.gross === null || item.gross === item.net) &&
     // Nur ausdrücklich belegte nicht steuerbare Betriebseinnahmen; not_turnover allein umfasst auch Einlagen/Darlehen. Der
     // Verkauf einer Anlage steht nicht in Zeile 12, sondern in Zeile 19 (#2022), also auch nicht in Zeile 13.
-    if (["section4", "foreign"].includes(item.classification?.kind ?? "") || (item.classification?.kind === "not_turnover" && item.nonTaxableIncome))
-      summe += item.net;
-  }
+    (["section4", "foreign"].includes(item.classification?.kind ?? "") || (item.classification?.kind === "not_turnover" && item.nonTaxableIncome === true));
+  const summe = items.filter(zaehlt).reduce((s, item) => s + (item.net ?? 0), ausImporten);
   return summe || undefined;
 }

@@ -15,7 +15,7 @@
     },
     // Einstiegspunkte stehen in manifest.json und popup.html
     "apps/elster-helfer": {
-      "entry": ["src/popup.ts", "src/content.ts"]
+      "entry": ["src/popup.ts", "src/content.ts", "src/hintergrund.ts"]
     },
     // src/main.ts kennt knip aus dem Skript start in package.json
     "apps/firmenportal": {

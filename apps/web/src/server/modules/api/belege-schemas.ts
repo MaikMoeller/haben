@@ -59,8 +59,13 @@ const documentSummaryShape = {
     .describe(
       "neu = ungebucht („Zu prüfen“, oder eine Vorlagegrundlage laut abgelegtAm/inVorlage); gebucht = geprüft, gebucht und unveränderlich; wartend = zum Buchen freigegeben, der USt-Umrechnungskurs des Monats fehlt: Haben versucht die Buchung bei Kursübernahme; wird sie abgelehnt, ist der Beleg erneut zu prüfen",
     ),
-  abgelegtAm: timestamp.nullable().describe("Als „kein Buchungsbeleg“ abgelegt am (#3298); status bleibt neu; null, solange nicht abgelegt"),
-  abgelegtGrund: z.string().nullable().describe("Grund der Ablage, fester Wert kein_buchungsbeleg mit optionalem Freitext; null ohne Ablage"),
+  abgelegtAm: timestamp
+    .nullable()
+    .describe("Abgelegt am (#3298), als kein Buchungsbeleg oder als übernommene Gutschrift; status bleibt neu; null, solange nicht abgelegt"),
+  abgelegtGrund: z
+    .string()
+    .nullable()
+    .describe("Grund der Ablage, fester Wert kein_buchungsbeleg mit optionalem Freitext, oder gutschrift für eine übernommene Gutschrift; null ohne Ablage"),
   inVorlage: z
     .boolean()
     .describe(

@@ -6,7 +6,7 @@ import { gehe } from "./warten.ts";
 
 /**
  * Datumsfelder sind `DatumFeld`, kein `<input type="date">`: Das hielt in Chrome unter Android rechts Platz für einen Pfeil
- * frei, den `appearance: none` ausblendete, und schnitt im schmalen Feld das Datum ab. Mit der Sitzung aus app.spec.ts
+ * frei, den `appearance: none` ausblendete, und schnitt im schmalen Feld das Datum ab. Mit der Sitzung aus dem Grundbestand
  * (Projekt „mit-daten“).
  */
 

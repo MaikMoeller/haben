@@ -349,6 +349,33 @@ describe.skipIf(!testDatabaseUrl)("Steuerzahlungen im Bankabgleich (Postgres)", 
     ).rejects.toThrow(/nur im Einzelunternehmen/);
   });
 
+  it("GmbH, SKR04, Ist, Wirtschaftsjahr ab Oktober: Nachzahlung im November verbraucht die Rückstellung vom 30.09. (#2880)", async () => {
+    await firma("gmbh", "SKR04", "ist");
+    await sql`update company set wirtschaftsjahr_beginn = 10`;
+    // Rückstellung zum Schluss des Wirtschaftsjahres 2026 (01.10.2025 bis 30.09.2026)
+    await manual.createManualEntry(
+      actor,
+      {
+        kind: "umbuchung",
+        date: "2026-09-30",
+        description: "Steuerrückstellungen 2026",
+        lines: [
+          { account: "7600", debit: 1000_00, credit: 0 },
+          { account: "3040", debit: 0, credit: 1000_00 },
+        ],
+      },
+      "2026-11-20",
+    );
+    await bank.importStatement(actor, dkbCsv([["15.11.26", "Finanzamt Bremen", "KSt 2026 Bescheid", "-1.200,00"]]), null);
+    await bank.allocate(actor, {
+      kind: "steuer",
+      transactionId: await umsatz(-1200_00),
+      amount: -1200_00,
+      steuer: { art: "kst", jahr: 2026, posten: "steuer" },
+    });
+    expect(await salden()).toEqual({ "1800": -1200_00, "3040": 1000_00, "7603": 200_00 });
+  });
+
   it("GmbH, SKR04, Ist: Gewerbesteuer, Säumniszuschlag und Erstattung; jedes Konto hat eine Position in Bilanz und E-Bilanz", async () => {
     await firma("gmbh", "SKR04", "ist");
     await bank.importStatement(
@@ -382,7 +409,7 @@ describe.skipIf(!testDatabaseUrl)("Steuerzahlungen im Bankabgleich (Postgres)", 
     }
     expect(ebilanzPosition("SKR04", "7302", 5_00)).toBe("is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.nondeduct");
     expect(ebilanzPosition("SKR04", "7641", -300_00)).toBe("is.netIncome.tax.prevPeriodReceived.gewst");
-    const liste = await ledger.saldenliste(ledger.ledgerRange(2026));
+    const liste = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2026));
     expect(liste.find((z) => z.account === "7302")?.name).toMatch(/§ 4 Abs. 5b EStG/);
   });
 });

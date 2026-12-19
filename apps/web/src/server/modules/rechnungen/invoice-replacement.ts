@@ -1,6 +1,7 @@
 import { leistungsdatum } from "@haben/core";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
+import { jahrDesTages } from "../stammdaten/index.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import type { Invoice } from "./invoices.ts";
 import { paidByTarget } from "./zahlungsstand.ts";
@@ -82,7 +83,8 @@ export async function replacementProblem(invoice: Invoice, original: Invoice | u
   if (previous.some((row) => row.replacesId === original.id && row.id !== invoice.id)) return "Die bisherige Rechnung wurde bereits ersetzt";
   if (previous.some((row) => row.kind === "korrektur")) return "Eine bestehende Rechnungskorrektur muss vor dem Austausch fachlich geklärt werden";
   if (invoice.issueDate < cancellation.issueDate) return "Das Rechnungsdatum des Ersatzes darf nicht vor dem Storno liegen";
-  const year = Number(cancellation.issueDate.slice(0, 4));
+  // Abschlüsse gelten je Wirtschaftsjahr (#2880)
+  const year = await jahrDesTages(cancellation.issueDate, q);
   const [closed] = await q.select({ year: schema.yearClosings.year }).from(schema.yearClosings).where(eq(schema.yearClosings.year, year));
   if (closed) return `Das Storno liegt im abgeschlossenen Jahr ${year}. Der Rechnungsaustausch muss im Abschluss dieses Jahres geklärt werden`;
   if (invoice.quoteId !== original.quoteId) return "Der Rechnungsaustausch muss sich auf dasselbe Angebot beziehen";

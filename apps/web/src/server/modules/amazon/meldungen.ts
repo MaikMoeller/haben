@@ -1,4 +1,5 @@
 import type { AmazonAbrufErgebnis } from "./abruf.ts";
+import { kalenderjahr } from "@haben/core";
 
 export type AbrufMeldung = { tone: "ok" | "info" | "danger"; text: string };
 
@@ -38,7 +39,7 @@ export function abrufMeldungen(e: AmazonAbrufErgebnis): AbrufMeldung[] {
     });
   }
   if (e.keinKurs.length > 0) {
-    const fehlend = [...new Set(e.keinKurs.map((k) => `${k.currency} ${k.month.slice(5, 7)}/${k.month.slice(0, 4)}`))];
+    const fehlend = [...new Set(e.keinKurs.map((k) => `${k.currency} ${k.month.slice(5, 7)}/${kalenderjahr(k.month)}`))];
     meldungen.push({
       tone: "info",
       text: `${anzahl(e.keinKurs.length, "Abrechnung", "Abrechnungen")} nicht übernommen: Es fehlt der Umsatzsteuer-Umrechnungskurs (${fehlend.join(", ")}). Trage ihn unter Einstellungen › Fremdwährung ein; der nächste Abruf holt die Abrechnung nach.`,

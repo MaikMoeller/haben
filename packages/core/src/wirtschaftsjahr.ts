@@ -37,11 +37,24 @@ export interface Wirtschaftsjahr extends Zeitraum {
 export const WIRTSCHAFTSJAHR_KALENDERJAHR: WirtschaftsjahrEinstellung = { beginnMonat: 1 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const iso = (jahr: number, monat: number, tag: number) => `${jahr}-${pad(monat)}-${pad(tag)}`;
+// Jahr vierstellig wie in einem ISO-Datum: Das Datumsfeld meldet beim Tippen Zwischenstände wie 0002-01-02
+const iso = (jahr: number, monat: number, tag: number) => `${String(jahr).padStart(4, "0")}-${pad(monat)}-${pad(tag)}`;
 const teile = (datum: string) => datum.split("-").map(Number) as [number, number, number];
 
 /** Kalenderjahr eines ISO-Datums */
 export const kalenderjahr = (datum: string): number => teile(datum)[0];
+
+/** Das Kalenderjahr `jahr` vom 01.01. bis 31.12.: für alles, was nach Kalenderjahr rechnet (Umsatzsteuer, Lohn, Nummernkreise) */
+export const kalenderjahrZeitraum = (jahr: number): Zeitraum => ({ von: iso(jahr, 1, 1), bis: iso(jahr, 12, 31) });
+
+/**
+ * Der Abschlussstichtag `jahre` Jahre vor oder nach `stichtag`. Ein Wirtschaftsjahr endet an einem Monatsende, also auch
+ * dieser: 28.02.2027 → 29.02.2028.
+ */
+export function stichtagVerschoben(stichtag: string, jahre: number): string {
+  const [j, m] = teile(stichtag);
+  return addDays(m === 12 ? iso(j + jahre + 1, 1, 1) : iso(j + jahre, m + 1, 1), -1);
+}
 
 /** Ein gültiges ISO-Datum JJJJ-MM-TT */
 const istDatum = (datum: string): boolean =>

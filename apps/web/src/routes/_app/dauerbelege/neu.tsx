@@ -8,7 +8,7 @@ import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { dauerbelegFormData } from "../../../lib/dauerbeleg.ts";
 import { type DauerbelegValues, leererDauerbeleg } from "../../../lib/dauerbeleg-werte.ts";
 import { useAction } from "../../../lib/use-action.ts";
-import { getDauerbelegForm, saveDauerbeleg } from "../../../server/functions/dauerbelege.ts";
+import { getDauerbelegForm, pruefeVorlagegrundlagen, saveDauerbeleg } from "../../../server/functions/dauerbelege.ts";
 
 export const Route = createFileRoute("/_app/dauerbelege/neu")({
   /**
@@ -29,6 +29,7 @@ function NewDauerbelegPage() {
   const { rechtsform } = Route.useRouteContext();
   const navigate = useNavigate();
   const save = useServerFn(saveDauerbeleg);
+  const pruefeVorlage = useServerFn(pruefeVorlagegrundlagen);
   const { busy, notice, run } = useAction();
   // Anfangswerte aus dem Beleg (#3298), sonst das leere Formular; die Datei des Belegs wird nicht hochgeladen
   const initial: DauerbelegValues = vorlage?.initial ?? leererDauerbeleg(today);
@@ -66,6 +67,14 @@ function NewDauerbelegPage() {
         vorlage={{ isNew: true, ...(vorlage ? { datei: vorlage.datei } : {}) }}
         busy={busy}
         run={run}
+        // Sichtcheck vor dem Sperren (#3386): aus dem Beleg oder aus der gewählten Datei, gespeichert wird dabei nichts
+        sichtcheck={async (file) => {
+          const daten = new FormData();
+          if (vorlage?.belegId) daten.set("beleg", vorlage.belegId);
+          else if (file) daten.set("datei", file);
+          else return [];
+          return (await pruefeVorlage({ data: daten })).treffer;
+        }}
         onSubmit={async (values, file) => {
           const result = await save({ data: dauerbelegFormData(null, values, file, vorlage?.belegId ?? null) });
           await navigate({ to: "/dauerbelege/$id", params: { id: result.id } });

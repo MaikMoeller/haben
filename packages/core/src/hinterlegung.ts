@@ -1,6 +1,7 @@
 import { VERMERK, type BilanzVermerk } from "./bilanzvermerke.ts";
 import { BILANZ_POSTEN, type Abschluss, type BilanzPosten } from "./hgb.ts";
 import type { Cents } from "./money.ts";
+import { stichtagVerschoben } from "./wirtschaftsjahr.ts";
 
 /*
  * Bilanz einer Kleinstkapitalgesellschaft zur Hinterlegung beim Unternehmensregister (§ 326 Abs. 2 HGB): Statt den
@@ -85,9 +86,9 @@ const AKTIVA: readonly BilanzPosten[] = ["aktiva.A", "aktiva.B", "aktiva.C", "ak
 const PASSIVA: readonly BilanzPosten[] = ["passiva.A", "passiva.B", "passiva.C", "passiva.D", "passiva.E"];
 export const FEHLBETRAG_LABEL = "Nicht durch Eigenkapital gedeckter Fehlbetrag";
 
-/** Letzter Tag der Hinterlegung: ein Jahr nach dem Stichtag 31.12. (§ 325 Abs. 1a Satz 1 HGB) */
-export function hinterlegungFrist(year: number): string {
-  return `${year + 1}-12-31`;
+/** Letzter Tag der Hinterlegung: ein Jahr nach dem Bilanzstichtag, dem Ende des Wirtschaftsjahres (§ 325 Abs. 1a Satz 1 HGB) */
+export function hinterlegungFrist(stichtag: string): string {
+  return stichtagVerschoben(stichtag, 1);
 }
 
 /** Bilanzbeträge mit § 268 Abs. 3 HGB: negatives Eigenkapital steht als Fehlbetrag auf der Aktivseite, das Eigenkapital mit null */
@@ -155,8 +156,8 @@ function zeilen(
 const keine = (text: string) => (text.trim() ? text.trim() : "Keine.");
 
 /** Fehler im Tag der Feststellung: nach dem Stichtag und nicht in der Zukunft; null = in Ordnung */
-export function feststellungFehler(year: number, festgestelltAm: string, today: string): string | null {
-  if (festgestelltAm <= `${year}-12-31`) return "Festgestellt wird der Abschluss nach dem Bilanzstichtag.";
+export function feststellungFehler(stichtag: string, festgestelltAm: string, today: string): string | null {
+  if (festgestelltAm <= stichtag) return "Festgestellt wird der Abschluss nach dem Bilanzstichtag.";
   if (festgestelltAm > today) return "Der Tag der Feststellung liegt in der Zukunft; hinterlegt wird erst nach der Feststellung.";
   return null;
 }
@@ -166,7 +167,8 @@ export function feststellungFehler(year: number, festgestelltAm: string, today: 
  * Angaben unter der Bilanz kommen von der Nutzerin; ohne Eingabe steht dort „Keine.“, Haben erfindet nichts.
  */
 export function hinterlegungBilanz(input: {
-  year: number;
+  /** Bilanzstichtag, das Ende des Wirtschaftsjahres */
+  stichtag: string;
   firma: HinterlegungFirma;
   report: Abschluss;
   vorjahr: Abschluss | null;
@@ -174,7 +176,7 @@ export function hinterlegungBilanz(input: {
   /** Vermerke beider Jahre; ohne keine */
   vermerke?: HinterlegungVermerke;
 }): HinterlegungBilanz {
-  const { year, firma, angaben } = input;
+  const { stichtag, firma, angaben } = input;
   const vermerke = input.vermerke ?? { jahr: [], vorjahr: input.vorjahr ? [] : null };
   const jahr = ausweis(input.report);
   const vorjahr = input.vorjahr ? ausweis(input.vorjahr) : null;
@@ -189,8 +191,8 @@ export function hinterlegungBilanz(input: {
       registergericht: firma.registergericht.trim(),
       registernummer: firma.registernummer.trim(),
     },
-    stichtag: `${year}-12-31`,
-    vorjahresstichtag: vorjahr ? `${year - 1}-12-31` : null,
+    stichtag,
+    vorjahresstichtag: vorjahr ? stichtagVerschoben(stichtag, -1) : null,
     aktiva,
     passiva: zeilen(PASSIVA, jahr.posten, vorjahr?.posten ?? null, vermerke),
     summeAktiva: {

@@ -198,8 +198,8 @@ export function editorPayment(
   const planPreview = plan.valid && plan.rows.length > 0 ? planSchedule(plan.rows, planAmounts, grossPrices ? "brutto" : "netto") : [];
   const planIssue = !plan.valid || (plan.rows.length > 0 && planPreview.some((r) => r.rates.some((x) => x.amount < 0)));
   const taxNote = taxTreatment === "steuerfrei" ? (section4Note(taxDetails?.exemption) ?? exemptionReason) : exemptionReason;
-  // Nur Rechnungen: Für eine Leistung aus der Kleinunternehmerzeit bleibt § 19 nach dem Wechsel offen (#2014); ein Ersatz
-  // ohne eigenen Leistungszeitraum hat den Leistungstag des Originals (replacementPerformanceDate)
+  // Nur Rechnungen: Die Behandlung richtet sich nach dem Stand im Jahr der Leistung (#2014, #2938); ein Ersatz ohne
+  // eigenen Leistungszeitraum hat den Leistungstag des Originals (replacementPerformanceDate)
   const belegdatum = replaces?.leistungstag ?? issueDate;
   const kleinunternehmerAmLeistungstag =
     kind === "rechnung" && kleinunternehmerStand

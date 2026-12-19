@@ -1,6 +1,7 @@
 import { euerForYear } from "../auswertungen/index.ts";
 import { annualOverview } from "../jahreserklaerung/index.ts";
 import { euro, link, type McpTool, tool, yearSchema } from "./werkzeug.ts";
+import { kalenderjahr } from "@haben/core";
 
 /*
  * Werkzeuge zum Jahr: euer (Einnahmen-Überschuss-Rechnung) und jahreserklaerung.
@@ -14,7 +15,8 @@ export const JAHRESERKLAERUNG_TOOLS: McpTool[] = [
     scope: "haben:lesen",
     input: { jahr: yearSchema.optional() },
     run: async ({ jahr }, { today }) => {
-      const year = jahr ?? Number(today.slice(0, 4));
+      // Kalenderjahr: Veranlagungszeitraum der Jahreserklärung
+      const year = jahr ?? kalenderjahr(today);
       const euer = await euerForYear(year);
       const lines = (items: typeof euer.einnahmen) => items.map((l) => ({ posten: l.label, betrag: euro(l.amount), ...(l.note ? { hinweis: l.note } : {}) }));
       return {
@@ -43,7 +45,8 @@ export const JAHRESERKLAERUNG_TOOLS: McpTool[] = [
     scope: "haben:lesen",
     input: { jahr: yearSchema.optional() },
     run: async ({ jahr }, { today }) => {
-      const year = jahr ?? Number(today.slice(0, 4)) - 1;
+      // Kalenderjahr: Veranlagungszeitraum der Jahreserklärung
+      const year = jahr ?? kalenderjahr(today) - 1;
       const overview = await annualOverview(year, today);
       // Mit Zeitraum führt der Link auf den betroffenen Voranmeldungszeitraum statt auf den laufenden (#869)
       const issues = (list: { tone: string; text: string; link?: string; zeitraum?: string }[]) =>

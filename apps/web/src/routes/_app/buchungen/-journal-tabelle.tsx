@@ -1,4 +1,4 @@
-import { formatEuro, type VatPeriod } from "@haben/core";
+import { formatEuro, type VatPeriod, kalenderjahr } from "@haben/core";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -25,7 +25,7 @@ function SourceLink({ entry, rolle }: { entry: Entry; rolle: string }) {
     );
   if (istPauschale(entry.sourceType))
     return (
-      <Link to="/pauschalen" search={{ jahr: Number(entry.date.slice(0, 4)) }} className="journal-source">
+      <Link to="/pauschalen" search={{ jahr: kalenderjahr(entry.date) }} className="journal-source">
         {label}
       </Link>
     );
@@ -34,13 +34,13 @@ function SourceLink({ entry, rolle }: { entry: Entry; rolle: string }) {
     return <span className="journal-source">{label}</span>;
   if (entry.sourceType === "lohn")
     return (
-      <Link to="/lohn" search={{ jahr: Number(entry.date.slice(0, 4)), monat: Number(entry.date.slice(5, 7)) }} className="journal-source">
+      <Link to="/lohn" search={{ jahr: kalenderjahr(entry.date), monat: Number(entry.date.slice(5, 7)) }} className="journal-source">
         {label}
       </Link>
     );
   if (entry.sourceType === "kasse")
     return (
-      <Link to="/kasse" search={{ jahr: Number(entry.date.slice(0, 4)) }} className="journal-source">
+      <Link to="/kasse" search={{ jahr: kalenderjahr(entry.date) }} className="journal-source">
         {label}
       </Link>
     );

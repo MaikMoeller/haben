@@ -8,6 +8,7 @@ import {
   elektroAvailable,
   nutztHandelsplan,
   isKapitalgesellschaft,
+  wirtschaftsjahrZu,
   type SpecialDepreciationAmount,
 } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
@@ -37,12 +38,13 @@ export const Route = createFileRoute("/_app/anlagen/$id")({
 
 function AssetPage() {
   const { asset, bookedYears, privateUseDate, documentInputVat, kleinunternehmer, costCenters } = Route.useLoaderData();
-  const { rechtsform } = Route.useRouteContext();
+  const { rechtsform, wirtschaftsjahrBeginn } = Route.useRouteContext();
+  const wjahr = (date: string) => wirtschaftsjahrZu(date, { beginnMonat: wirtschaftsjahrBeginn }).jahr;
   const router = useRouter();
   const update = useServerFn(updateAssetFn);
   const { busy, notice, run } = useAction();
   const initial = assetValues(asset);
-  const firstYear = Number(asset.acquisitionDate.slice(0, 4));
+  const firstYear = wjahr(asset.acquisitionDate);
   // Neue Angaben, auch aus einem anderen Tab, stehen in initial. Nach dem eigenen Speichern
   // setzt der Zähler das Formular auch dann zurück, wenn etwa nur Leerzeichen wegfallen.
   const [formVersion, setFormVersion] = useState(0);
@@ -53,7 +55,7 @@ function AssetPage() {
   // § 7 Abs. 3 EStG: Wechsel zur linearen AfA, solange er noch nicht gebucht ist
   const switchEditable = asset.method === "degressiv" && (lastBooked === null || asset.linearFromYear === null || asset.linearFromYear > lastBooked);
   // Abgang und Entnahme nur in ein Jahr ohne gebuchte AfA
-  const disposalLocked = asset.disposalDate !== null && lastBooked !== null && Number(asset.disposalDate.slice(0, 4)) <= lastBooked;
+  const disposalLocked = asset.disposalDate !== null && lastBooked !== null && wjahr(asset.disposalDate) <= lastBooked;
 
   return (
     <>

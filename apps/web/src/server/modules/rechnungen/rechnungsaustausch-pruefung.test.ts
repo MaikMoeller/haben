@@ -96,9 +96,12 @@ describe.skipIf(!testDatabaseUrl)("Rechnungsaustausch: Bezug und Festschreibung 
     const rechnung = await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
     const zeilen = await sql`select l.account, l.debit, l.credit, l.kost1, l.kost2 from journal_lines l
       join journal_entries e on e.id = l.entry_id where e.source_id = ${rechnung.id} order by l.account, l.credit`;
+    const steuerkonto = versteuerung === "ist" ? "1766" : "1776";
     expect(zeilen).toEqual([
       { account: "1400", debit: 11_781, credit: 0, kost1: null, kost2: null },
-      { account: versteuerung === "ist" ? "1766" : "1776", debit: 0, credit: 1_881, kost1: null, kost2: null },
+      // Die Steuer teilt sich im Verhältnis der Erlöse (5 940 und 3 960) auf die KOST1 und trägt nie KOST2 (#484)
+      { account: steuerkonto, debit: 0, credit: 752, kost1: null, kost2: null },
+      { account: steuerkonto, debit: 0, credit: 1_129, kost1: "BERATUNG", kost2: null },
       { account: "8400", debit: 0, credit: 3_960, kost1: null, kost2: "NORD" },
       { account: "8400", debit: 0, credit: 5_940, kost1: "BERATUNG", kost2: null },
     ]);

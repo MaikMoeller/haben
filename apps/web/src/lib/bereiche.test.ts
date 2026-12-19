@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { AUSBLENDBAR, antwortNachAusblendung, ausblendungLesen, ausblendungNachAntworten, BEREICHE, BEREICHE_IM_SCHRITT, FUNKTIONEN } from "./bereiche.ts";
+import {
+  AUSBLENDBAR,
+  antwortNachAusblendung,
+  ausblendungLesen,
+  ausblendungNachAntworten,
+  BEREICH_GRUPPEN,
+  BEREICH_SCHRITTE,
+  BEREICHE,
+  bereichGefragt,
+  FUNKTIONEN,
+  MENUEPUNKT_WIRKUNG,
+  NUR_IN_EINSTELLUNGEN,
+  nurGefragteAntworten,
+} from "./bereiche.ts";
 
 describe("ausblendungLesen", () => {
   it("übersetzt die Fragen alter Stände in ihre Menüpunkte", () => {
@@ -52,13 +65,51 @@ describe("ELSTER-Hinweise (#3248)", () => {
   });
 
   it("fragt im Schritt der Bereiche nicht ein zweites Mal, die Frage steht bei der Steuerberatung", () => {
-    expect(BEREICHE_IM_SCHRITT.map((b) => b.id)).not.toContain("elsterhinweise");
-    expect(BEREICHE_IM_SCHRITT.map((b) => b.id)).toContain("kasse");
+    const gruppen = BEREICH_SCHRITTE.flatMap((schritt) => schritt.gruppen);
+    expect(BEREICHE.filter((b) => b.gruppe === null || !gruppen.includes(b.gruppe)).map((b) => b.id)).toEqual(["elsterhinweise"]);
   });
 });
 
 describe("Texte der Bereiche", () => {
   it("nennen keine Issuenummer, sie stehen unter Einstellungen › Bereiche und in der Einrichtung", () => {
     for (const text of [...FUNKTIONEN, ...BEREICHE].flatMap((b) => [b.wirkung, "label" in b ? b.label : b.frage])) expect(text).not.toMatch(/#\d/);
+  });
+});
+
+describe("Fragen der Einrichtung und Einstellungen › Bereiche", () => {
+  const gefragt: string[] = BEREICHE.flatMap((b) => [...b.ausblenden]);
+
+  it("jeder ausblendbare Menüpunkt hat eine Frage oder steht bewusst nur in den Einstellungen", () => {
+    const offen = AUSBLENDBAR.filter((s) => !gefragt.includes(s) && !(NUR_IN_EINSTELLUNGEN as readonly string[]).includes(s));
+    expect(offen).toEqual([]);
+  });
+
+  it("fragt keinen Menüpunkt doppelt und nennt in den Ausnahmen nur ausblendbare, die keine Frage haben", () => {
+    expect(new Set(gefragt).size).toBe(gefragt.length);
+    for (const s of NUR_IN_EINSTELLUNGEN) {
+      expect(AUSBLENDBAR).toContain(s);
+      expect(gefragt).not.toContain(s);
+    }
+  });
+
+  it("fragt nach einem Bereich, wenn das Menü einen seiner Punkte bei der Rechtsform zeigt: Pauschalen auch beim e.K.", () => {
+    const pauschalen = BEREICHE.find((b) => b.id === "pauschalen")!;
+    for (const rechtsform of ["einzelunternehmen", "ek"] as const) expect(bereichGefragt(pauschalen, rechtsform), rechtsform).toBe(true);
+    for (const rechtsform of ["gbr", "gmbh", "ug"] as const) expect(bereichGefragt(pauschalen, rechtsform), rechtsform).toBe(false);
+    // Funktionen ohne Menüpunkt und Lohn (ohne Mitarbeiter da, dort entsteht der erste) gibt es immer
+    for (const b of BEREICHE.filter((b) => b.id !== "pauschalen")) expect(bereichGefragt(b, "gmbh"), b.id).toBe(true);
+  });
+
+  it("verwirft Antworten auf Fragen, die gerade nicht gestellt sind", () => {
+    expect(nurGefragteAntworten({ pauschalen: false, kasse: false, elsterhinweise: false }, "gmbh")).toEqual({ kasse: false, elsterhinweise: false });
+    expect(nurGefragteAntworten({ pauschalen: false, kasse: false }, "ek")).toEqual({ pauschalen: false, kasse: false });
+  });
+
+  it("jeder Abschnitt steht in genau einem Schritt, in der Reihenfolge der Abschnitte", () => {
+    expect(BEREICH_SCHRITTE.flatMap((schritt) => schritt.gruppen)).toEqual([...BEREICH_GRUPPEN]);
+  });
+
+  it("die Wirkung steht nur an ausblendbaren Menüpunkten", () => {
+    for (const s of Object.keys(MENUEPUNKT_WIRKUNG)) expect(AUSBLENDBAR).toContain(s);
   });
 });

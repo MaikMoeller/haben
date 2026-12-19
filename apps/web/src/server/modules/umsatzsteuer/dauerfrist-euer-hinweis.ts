@@ -1,4 +1,4 @@
-import { dauerfristActive, ustVorauszahlungImVorjahr, type DauerfristSetting } from "@haben/core";
+import { dauerfristActive, ustVorauszahlungImVorjahr, type DauerfristSetting, kalenderjahrZeitraum } from "@haben/core";
 import { and, eq, gte, inArray, isNull, lte, notExists, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { schema, type Db, type Tx } from "../../db/index.ts";
@@ -37,7 +37,7 @@ export async function dauerfristEuerHinweis(q: Db | Tx, before: readonly Dauerfr
         eq(a.kind, "ustVorauszahlung"),
         isNull(a.reversesId),
         notExists(q.select({ id: reversed.id }).from(reversed).where(eq(reversed.reversesId, a.id))),
-        or(...years.map((year) => and(eq(v.year, year), gte(t.bookingDate, `${year + 1}-01-01`), lte(t.bookingDate, `${year + 1}-01-10`)))),
+        or(...years.map((year) => and(eq(v.year, year), gte(t.bookingDate, kalenderjahrZeitraum(year + 1).von), lte(t.bookingDate, `${year + 1}-01-10`)))),
       ),
     );
   const affected = new Set<number>();

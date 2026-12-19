@@ -1,4 +1,4 @@
-import { legacyOpenAt, type LegacyOpenAt } from "@haben/core";
+import { legacyOpenAt, type LegacyOpenAt, kalenderjahr, datumDeutsch } from "@haben/core";
 import { isMocoOverpaid, lexDate, MOCO_WRITTEN_OFF } from "@haben/import";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
@@ -18,7 +18,8 @@ export async function mocoOverpaidByYear(): Promise<Map<number, number>> {
   const byYear = new Map<number, number>();
   for (const r of rows) {
     if (!r.payment || !isMocoOverpaid(r.gross, r.payment)) continue;
-    const year = Number(r.date.slice(0, 4));
+    // Kalenderjahr: Jahre im fremden System
+    const year = kalenderjahr(r.date);
     byYear.set(year, (byYear.get(year) ?? 0) + 1);
   }
   return byYear;
@@ -59,6 +60,6 @@ export function mocoWriteOffUnclear(v: WrittenOff, cutoff: string): LegacyOpenAt
   // Der Forderungsverlust zählt dann wie nach dem Stichtag: offen am Stichtag ist der Rest samt späteren Zahlungen
   const items = v.payment.items.map((i) => (i.type === "irrecoverableReceivable" ? { ...i, date: changed } : i));
   const state = legacyOpenAt({ ...v, payment: { ...v.payment, items } }, cutoff);
-  const day = `${changed.slice(8, 10)}.${changed.slice(5, 7)}.${changed.slice(0, 4)}`;
+  const day = datumDeutsch(changed);
   return { ...state, issue: `in MOCO ausgebucht, Tag unbekannt; zuletzt geändert am ${day}, nach dem Stichtag` };
 }

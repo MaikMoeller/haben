@@ -1,4 +1,12 @@
-import { outgoingTaxIssues, section4Note, TAX_TREATMENTS, VORSTEUER_BEFREIUNGEN, type OutgoingTaxDetails, type TaxTreatment } from "@haben/core";
+import {
+  kleinunternehmerRegelnGelten,
+  outgoingTaxIssues,
+  section4Note,
+  TAX_TREATMENTS,
+  VORSTEUER_BEFREIUNGEN,
+  type OutgoingTaxDetails,
+  type TaxTreatment,
+} from "@haben/core";
 import { land } from "../lib/land.ts";
 import { useId } from "react";
 import { Select, type SelectGroup } from "./Select.tsx";
@@ -56,10 +64,11 @@ const TREATMENT_GROUPS: { title: string; treatments: [TaxTreatment, string][] }[
 
 /**
  * Passt die Behandlung zur Kleinunternehmerregelung aus den Firmeneinstellungen? Nach dem Wechsel zur Regelbesteuerung
- * bleibt § 19 für eine Leistung aus der Kleinunternehmerzeit offen (`amLeistungstag`, Abschn. 19.7 Abs. 1 UStAE, #2014).
+ * bleibt § 19 für eine Leistung aus der Kleinunternehmerzeit offen (`amLeistungstag`, Abschn. 19.7 Abs. 1 UStAE, #2014);
+ * nach dem Wechsel zum Kleinunternehmer gelten für eine Leistung aus einem Jahr davor die Regeln ohne § 19 (Abs. 5, #2938).
  */
 const allowed = (value: TaxTreatment, kleinunternehmer: boolean, amLeistungstag?: boolean) =>
-  kleinunternehmer ? KU_TREATMENTS.includes(value) : value !== "kleinunternehmer" || amLeistungstag === true;
+  kleinunternehmerRegelnGelten(kleinunternehmer, amLeistungstag) ? KU_TREATMENTS.includes(value) : value !== "kleinunternehmer" || amLeistungstag === true;
 
 /**
  * Warum die Behandlung nicht zur Kleinunternehmerregelung der Firma passt: derselbe Satz wie der Fehler beim Speichern
@@ -80,7 +89,7 @@ export function treatmentGroups(kleinunternehmer: boolean, amLeistungstag?: bool
       const reason = exclusionReason(value, kleinunternehmer, amLeistungstag);
       return { value, label: TAX_TREATMENTS[value].label, closedLabel: TAX_TREATMENTS[value].kurz, description, ...(reason ? { disabledReason: reason } : {}) };
     });
-    const rank = (value: string) => (kleinunternehmer && value === "kleinunternehmer" ? 0 : 1);
+    const rank = (value: string) => (kleinunternehmerRegelnGelten(kleinunternehmer, amLeistungstag) && value === "kleinunternehmer" ? 0 : 1);
     return { title, options: options.sort((a, b) => Number(Boolean(a.disabledReason)) - Number(Boolean(b.disabledReason)) || rank(a.value) - rank(b.value)) };
   });
 }
@@ -90,7 +99,7 @@ export interface TaxFieldsProps {
   details: OutgoingTaxDetails | null;
   exemptionReason: string;
   kleinunternehmer: boolean;
-  /** Firma heute regelbesteuert, Rechnung mit § 19: War sie am Leistungstag Kleinunternehmer? Sonst undefined (#2014) */
+  /** Rechnung mit Leistungstag nach einem Wechsel: Fällt die Leistung unter § 19 (#2014, #2938)? Sonst undefined */
   kleinunternehmerAmLeistungstag?: boolean | undefined;
   disabled?: boolean;
   error?: string;
@@ -124,6 +133,8 @@ export function OutgoingTaxFields(props: TaxFieldsProps) {
   } = props;
   const values = details ?? EMPTY_DETAILS;
   const foreign = treatment === "reverse_charge" || treatment === "drittland" || treatment === "eu_sonstige";
+  // Pflichtangaben wie beim Kleinunternehmer nur, wenn seine Regeln für die Leistung gelten (#2938), wie in outgoingTaxIssues
+  const kuRegelnGelten = kleinunternehmerRegelnGelten(kleinunternehmer, kleinunternehmerAmLeistungstag);
   // Passt die Behandlung nicht zur Firma (alter Entwurf), zeigt das schon das geschlossene Feld: als Fehler direkt darunter
   const fieldError = error ?? (disabled ? undefined : exclusionReason(treatment, kleinunternehmer, kleinunternehmerAmLeistungstag));
   const problemsId = useId();
@@ -161,9 +172,9 @@ export function OutgoingTaxFields(props: TaxFieldsProps) {
           />
         )}
       </Field>
-      {treatment === "steuerfrei" && <ExemptionFields {...detailsProps} kleinunternehmer={kleinunternehmer} onReasonChange={onReasonChange} />}
+      {treatment === "steuerfrei" && <ExemptionFields {...detailsProps} kleinunternehmer={kuRegelnGelten} onReasonChange={onReasonChange} />}
       {treatment === "steuerfrei_vorsteuer" && <VorsteuerBefreiungField {...detailsProps} exemptionReason={exemptionReason} onReasonChange={onReasonChange} />}
-      {foreign && <ForeignTaxFields {...detailsProps} treatment={treatment} kleinunternehmer={kleinunternehmer} />}
+      {foreign && <ForeignTaxFields {...detailsProps} treatment={treatment} kleinunternehmer={kuRegelnGelten} />}
       <TaxNoteField {...props} />
       <AssetDisposalField {...detailsProps} />
       {treatment === "steuerfrei" && <TurnoverFields {...detailsProps} />}

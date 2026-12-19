@@ -22,7 +22,7 @@ function seiten(template: string, data: object): string[] {
   const ordner = mkdtempSync(join(tmpdir(), "haben-pflicht-"));
   try {
     writeFileSync(join(ordner, "b.pdf"), compileWith(typst, join(templates, template), data, "2026-10-02", "Probe"));
-    // Wie beim Hochladen: Text nach Lage und in der Reihenfolge des Inhalts, denn schräger Text wie der Vermerk zerfällt nach Lage
+    // Unabhängige Kontrolle mit Poppler. Schräger Text wie der Vermerk zerfällt nach Lage.
     const lesen = (...art: string[]) => execFileSync("pdftotext", [...art, join(ordner, "b.pdf"), "-"], { encoding: "utf8" }).split("\f");
     const roh = lesen("-raw");
     return lesen()

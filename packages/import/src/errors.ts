@@ -1,3 +1,4 @@
+import { kalenderjahr } from "@haben/core";
 /** Die Datei ist kein unterstützter Kontoauszug oder ist beschädigt. */
 export class StatementParseError extends Error {
   constructor(message: string) {
@@ -13,7 +14,7 @@ export class KursFehltError extends StatementParseError {
 
   constructor(currency: string, month: string) {
     super(
-      `Für ${currency} fehlt der Umsatzsteuer-Umrechnungskurs ${month.slice(5, 7)}/${month.slice(0, 4)}. Trage ihn unter Einstellungen › Fremdwährung ein und importiere die Abrechnung dann erneut; bis dahin übernimmt Haben nichts davon.`,
+      `Für ${currency} fehlt der Umsatzsteuer-Umrechnungskurs ${month.slice(5, 7)}/${kalenderjahr(month)}. Trage ihn unter Einstellungen › Fremdwährung ein und importiere die Abrechnung dann erneut; bis dahin übernimmt Haben nichts davon.`,
     );
     this.name = "KursFehltError";
     this.currency = currency;

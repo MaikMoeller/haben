@@ -116,8 +116,8 @@ async function korrekturZeilen(page: Page, schluss: Invoice) {
   return zeile;
 }
 
-/** #3229: Am Desktop per Tastatur, am Handy über die sichtbaren Schaltflächen. */
-async function korrekturWeg(page: Page, schluss: Invoice, tastatur: boolean, rest: boolean) {
+/** #3229: Am Desktop per Tastatur, am Handy über die sichtbaren Schaltflächen; `entwurfPruefen` prüft den Entwurf danach. */
+async function korrekturWeg(page: Page, schluss: Invoice, tastatur: boolean, rest: boolean, entwurfPruefen = true) {
   await gehe(page, schluss.path);
   const pfeil = page.getByRole("button", { name: "Weitere Korrekturmöglichkeiten" });
   const punkt = page.getByRole("menuitem", { name: rest ? /Gesamten Restbetrag korrigieren/ : "Positionen auswählen" });
@@ -147,7 +147,7 @@ async function korrekturWeg(page: Page, schluss: Invoice, tastatur: boolean, res
   const zeile = await korrekturZeilen(page, schluss);
   await expect(zeile("Diese Korrektur")).toHaveText(rest ? "-833,00 €" : "-476,00 €");
   await expect(zeile("Verbleibender Rechnungsbetrag")).toHaveText(rest ? "0,00 €" : "357,00 €");
-  if (tastatur) {
+  if (tastatur && entwurfPruefen) {
     const preis = page.getByLabel("Einzelpreis netto Position 1");
     await expect(preis).toHaveValue(rest ? "-700,00" : "-310,00");
     await expect(preis).toBeEditable();
@@ -177,10 +177,12 @@ async function auswahlPruefen(page: Page, schluss: Invoice) {
     for (const width of [1280, 375]) {
       await page.setViewportSize({ width, height: 812 });
       for (const modus of ["hell", "dunkel"]) {
+        // Vom Modus hängt nur axe im Dialog ab; dunkel wiederholt Rest und Speichern nicht
+        const hell = modus === "hell";
         await page.evaluate((wert) => localStorage.setItem("haben-modus", wert), modus);
-        await korrekturWeg(page, schluss, width === 1280, false);
-        await expect(page.locator("html")).toHaveAttribute("data-mode", modus === "hell" ? "light" : "dark");
-        await korrekturWeg(page, schluss, width === 1280, true);
+        await korrekturWeg(page, schluss, width === 1280, false, hell);
+        await expect(page.locator("html")).toHaveAttribute("data-mode", hell ? "light" : "dark");
+        if (hell) await korrekturWeg(page, schluss, width === 1280, true);
       }
     }
   } finally {

@@ -3,7 +3,6 @@ import { formatEuro, kalenderjahr, leistungsdatum, outgoingTaxIssues, type Verst
 import { readEInvoice, type IncomingInvoice } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
 import { formatDate } from "../../../lib/format.ts";
@@ -11,14 +10,14 @@ import { openBooks } from "../buchhaltung/index.ts";
 import { sellerIssues, versteuerungForYear, type Company } from "../stammdaten/index.ts";
 import { assertForeignNumberingCurrent, raiseCounterForForeignNumber } from "./fremdnummer-kreis.ts";
 import { referenzenDerDatei } from "./fremdrechnung-referenzen.ts";
-import { FREMDSYSTEM, fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsystem.ts";
+import { fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsystem.ts";
 import { korrekturVorStartKonflikt } from "./fremdkorrektur-konflikt.ts";
 import { behandlungDerKorrektur, korrekturVorStartProblem, rechnungDerKorrektur, type KorrekturBehandlung } from "./fremdkorrektur-pruefung.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { postInvoice } from "./invoice-replacement-posting.ts";
 import { kleinunternehmerAmLeistungstag } from "./kleinunternehmer-leistung.ts";
 import { rebuildInvoiceLines } from "./positionen-nachbilden.ts";
-import { createTakenOverInvoice } from "./rechnung-uebernehmen.ts";
+import { postForeignInvoice, createTakenOverInvoice } from "./rechnung-uebernehmen.ts";
 import { versteuerungIssues } from "./versteuerung-pruefung.ts";
 
 /*
@@ -124,7 +123,7 @@ export async function adoptKorrekturVorStartFile(
     throw new InvoiceError("Ein Storno oder eine Korrektur zu einer Rechnung vor dem Start übernimmt Haben nur aus einer E-Rechnung (ZUGFeRD) im PDF.");
   const xml = read.invoice;
   try {
-    return await withActor(actor, async (tx) => {
+    return await postForeignInvoice(actor, file.bytes, async (tx) => {
       const company = await openBooks(tx);
       const problem = korrekturVorStartProblem(xml, await startInHaben(tx), input);
       if (problem) throw new InvoiceError(problem);
@@ -157,7 +156,7 @@ export async function adoptKorrekturVorStartFile(
         ...rebuilt,
         pdf: file.bytes,
         xml: read.xml,
-        origin: { externalSource: FREMDSYSTEM, externalId: input.number },
+        origin: { externalSource: schema.FREMDSYSTEM, externalId: input.number },
         korrektur: { correctsId: null },
       });
       await assertForeignNumberingCurrent(tx, numbering);

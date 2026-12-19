@@ -75,7 +75,7 @@ test("Ersteinrichtung fragt Rechtsform und Bereiche, „weiß ich nicht“ erinn
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Haben einrichten");
   await expect(page.getByText(/bei „Weiß ich nicht“ bleibt die bisherige Angabe, die Übersicht fragt später nach\.$/)).toBeVisible();
 
-  await expect(page.getByText("Schritt 1 von 2")).toBeVisible();
+  await expect(page.getByText("Schritt 1 von 3")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Dein Unternehmen" })).toBeVisible();
   await antworten(frage("Wie bist du selbständig?"), "Mit Gewerbeanmeldung");
   // Kleinunternehmer bleibt bei „Weiß ich nicht“; Versteuerung und Voranmeldung fragt Haben dann trotzdem
@@ -89,18 +89,44 @@ test("Ersteinrichtung fragt Rechtsform und Bereiche, „weiß ich nicht“ erinn
   await expect(page.getByText(/Einen Kontostand zum Start buchst du mit EÜR nicht/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Start in Haben" })).toHaveCount(0);
   await page.getByRole("button", { name: "Weiter" }).click();
-  await expect(page.getByText("Schritt 2 von 2")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Bereiche" })).toBeFocused();
+  await expect(page.getByText("Schritt 2 von 3")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Verkauf" })).toBeFocused();
+  await antworten(frage("Schreibst du Angebote?"), "Ja");
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await expect(page.getByText("Schritt 3 von 3")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ausgaben, Geld und Personal" })).toBeFocused();
 
+  // Zwei Themen in einem Schritt stehen in Abschnitten; Pauschalen fragt Haben nur im Einzelunternehmen, hier mit Gewerbe
+  for (const abschnitt of ["Ausgaben und Geld", "Personal"]) {
+    await expect(page.getByRole("form", { name: "Ausgaben, Geld und Personal" }).getByRole("region", { name: abschnitt })).toBeVisible();
+  }
+  await expect(frage(/Pauschalen/)).toBeVisible();
   await antworten(frage("Hast du Angestellte oder Minijobber?"), "Nein");
   await antworten(frage("Nimmst du Bargeld ein?"), "Nein");
-  await antworten(frage("Schreibst du Angebote?"), "Ja");
+  await antworten(frage("Hast du feste Ausgaben wie Miete, Versicherung oder Abos?"), "Nein");
+  // Zurück behält die Antworten des Schritts
+  await page.getByRole("button", { name: "Zurück" }).click();
+  await expect(frage("Schreibst du Angebote?").getByRole("radio", { name: "Ja" })).toBeChecked();
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await expect(frage("Nimmst du Bargeld ein?").getByRole("radio", { name: "Nein" })).toBeChecked();
   await page.getByRole("button", { name: "Fertig" }).click();
   await page.waitForURL((url) => url.pathname === "/");
 
-  // Personal und Kasse fehlen in Navigation und Schnellsuche, alles andere ist da
-  for (const fehlt of ["Lohn", "SV-Meldeportal", "Kasse"]) await expect(menue().getByRole("link", { name: fehlt, exact: true })).toHaveCount(0);
-  for (const da of ["Angebote", "Rechnungen", "Lastschriften", "Belege", "Anlagen", "Bank", "Darlehen", "Umsatzsteuer", "Jahreserklärung"]) {
+  // Personal, Kasse und Dauerbelege fehlen in Navigation und Schnellsuche, alles andere ist da
+  for (const fehlt of ["Lohn", "SV-Meldeportal", "Kasse", "Dauerbelege"]) await expect(menue().getByRole("link", { name: fehlt, exact: true })).toHaveCount(0);
+  for (const da of [
+    "Angebote",
+    "Rechnungen",
+    "Lastschriften",
+    "Belege",
+    "Überweisungen",
+    "Pauschalen",
+    "Anlagen",
+    "Bank",
+    "Darlehen",
+    "Umsatzsteuer",
+    "Jahreserklärung",
+  ]) {
     await expect(menue().getByRole("link", { name: da, exact: true })).toBeVisible();
   }
   await expect(page.getByText("Kleinunternehmer klären")).toBeVisible();
@@ -170,6 +196,7 @@ test("Auftragsbestätigungen lassen sich ohne die Angebote ausblenden", async ()
   await page.waitForURL("**/einrichtung");
   await page.getByRole("button", { name: "Weiter" }).click();
   await expect(frage("Schreibst du Angebote?").getByRole("radio", { name: "Weiß ich noch nicht" })).toBeChecked();
+  await page.getByRole("button", { name: "Weiter" }).click();
   await page.getByRole("button", { name: "Fertig" }).click();
   await expect(page).toHaveURL(/\/einstellungen\?bereich=bereiche$/);
   await expect(menue().getByRole("link", { name: "Auftragsbestätigungen", exact: true })).toHaveCount(0);
@@ -427,7 +454,10 @@ test("Fragen erneut durchgehen: vorausgefüllt, geänderte Rechtsform erst nach 
 
   await antworten(frage("Wie bist du selbständig?"), "GmbH");
   await page.getByRole("button", { name: "Weiter" }).click();
+  await page.getByRole("button", { name: "Weiter" }).click();
   await expect(frage("Nimmst du Bargeld ein?").getByRole("radio", { name: "Ja" })).toBeChecked();
+  // Eine GmbH hat keine Pauschalen, die Frage fehlt
+  await expect(frage(/Pauschalen/)).toHaveCount(0);
   await page.getByRole("button", { name: "Fertig" }).click();
   const dialog = page.getByRole("dialog", { name: "Angaben zur Firma ändern?" });
   await expect(dialog).toContainText("Rechtsform");
@@ -449,9 +479,10 @@ test("„Weiß ich noch nicht“ nach „Ja“ oder „Nein“ speichert und lä
   // Vorausgefüllt mit „Ja“; „Weiß ich noch nicht“ danach nimmt die Antwort zurück, statt sie leer mitzuschicken
   await expect(frage("Schreibst du Angebote?").getByRole("radio", { name: "Ja" })).toBeChecked();
   await antworten(frage("Schreibst du Angebote?"), "Weiß ich noch nicht");
+  await antworten(frage("Ziehst du Geld per Lastschrift ein?"), "Nein");
+  await page.getByRole("button", { name: "Weiter" }).click();
   await antworten(frage("Nimmst du Bargeld ein?"), "Nein");
   await antworten(frage("Nimmst du Bargeld ein?"), "Weiß ich noch nicht");
-  await antworten(frage("Ziehst du Geld per Lastschrift ein?"), "Nein");
   await page.getByRole("button", { name: "Fertig" }).click();
   // Vor dem Fix: „Invalid input: expected boolean, received undefined“, die Seite bleibt stehen
   await expect(page).toHaveURL(/\/einstellungen\?bereich=bereiche$/);
@@ -497,6 +528,8 @@ test("Meldungen gibt die Steuerberatung ab: Übersicht ohne ELSTER-Hinweise, die
   await expect(frage("Wer gibt die Meldungen ab?").getByRole("radio", { name: "Meldungen gibt die Steuerberatung ab" })).toBeChecked();
   // Ohne Steuerberatung fehlt die Frage, und die Auswahl wird zurückgenommen
   await antworten(frage("Arbeitest du mit einer Steuerberatung?"), "Nein");
+  await expect(frage("Wer gibt die Meldungen ab?")).toHaveCount(0);
+  await page.getByRole("button", { name: "Weiter" }).click();
   await expect(frage("Wer gibt die Meldungen ab?")).toHaveCount(0);
   await page.getByRole("button", { name: "Weiter" }).click();
   await expect(frage("Wer gibt die Meldungen ab?")).toHaveCount(0);
@@ -550,6 +583,7 @@ test("Regelbesteuerung ab: in den Firmendaten beim Ausschalten vorgeschlagen, in
   const vorher = page.getByLabel(/Warst du vorher Kleinunternehmer\? Regelbesteuerung ab/);
   await expect(vorher).toHaveValue(`01.01.${jahr}`);
   await vorher.fill(`${jahr - 1}-12-01`);
+  await page.getByRole("button", { name: "Weiter" }).click();
   await page.getByRole("button", { name: "Weiter" }).click();
   await page.getByRole("button", { name: "Fertig" }).click();
   const dialog = page.getByRole("dialog", { name: "Angaben zur Firma ändern?" });

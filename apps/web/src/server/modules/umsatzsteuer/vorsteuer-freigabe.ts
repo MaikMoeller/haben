@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import { anteilZumRechnungsdatum, belegTotals, customRateOf, fuehrtFreigabe, parkart, satzZumSchluessel, ZWISCHENKONTEN } from "./vorsteuer-anteile.ts";
 import { post } from "../buchhaltung/index.ts";
+import { vorsteuerKost1 } from "./vorsteuer-kost1.ts";
 import { type Books, freigabeUmkehren, type Gesperrt, jahrGeschlossen, offeneFreigaben, spaeteresJahr } from "./freigabe-journal.ts";
 import type { Beleg13b } from "./steuer13b-anteil.ts";
 import { ausstehend13b, bezahltAmGetrennt, freigabe13bAmAusfuehrung, freigabe13bNachziehen, nachholen13b } from "./steuer13b-freigabe.ts";
@@ -94,7 +95,8 @@ async function freigabeBuchen(tx: Tx, books: Books, doc: FreigabeBeleg, date: st
     description: `Vorsteuer aus Leistungszeitraum${zumRechnungsdatum ? " zum Rechnungsdatum" : ""}: ${doc.supplierName ?? "Beleg"}${doc.invoiceNumber ? ` · ${doc.invoiceNumber}` : ""}`,
     sourceType: "freigabe",
     sourceId: doc.id,
-    lines: vorsteuerAusgleichPosting(anteile, books.kontenrahmen),
+    // Je KOST1 nach dem Stand des Zwischenkontos (#484)
+    lines: vorsteuerAusgleichPosting(anteile, books.kontenrahmen, await vorsteuerKost1(tx, doc.id, anteile, date)),
   });
 }
 

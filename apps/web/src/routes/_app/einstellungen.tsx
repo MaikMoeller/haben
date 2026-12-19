@@ -37,6 +37,7 @@ import { MailTemplatesCard } from "../../components/MailTemplatesCard.tsx";
 import { EigeneSeitenCard } from "../../components/EigeneSeitenCard.tsx";
 import { KontenBereich } from "../../components/KontenBereich.tsx";
 import { McpCard } from "../../components/McpCard.tsx";
+import { WebhooksCard } from "../../components/WebhooksCard.tsx";
 import { ExtractionCard } from "../../components/ExtractionCard.tsx";
 import { ExtractionKeyForm } from "../../components/ExtractionKeyForm.tsx";
 import { ExtractionLimitsCard } from "../../components/ExtractionLimitsCard.tsx";
@@ -61,6 +62,7 @@ import { getInbox } from "../../server/functions/inbox.ts";
 import { getAppVersions, getChainHead, getDatabaseAccessInfo } from "../../server/functions/integrity.ts";
 import { getMailSettings } from "../../server/functions/mail.ts";
 import { getMcpSettings } from "../../server/functions/mcp.ts";
+import { getWebhookSettings } from "../../server/functions/webhooks.ts";
 import { getZugaenge } from "../../server/functions/zugang.ts";
 import { getExtractionSettings } from "../../server/functions/documents.ts";
 import { getVatPeriod } from "../../server/functions/vat.ts";
@@ -125,6 +127,7 @@ export const Route = createFileRoute("/_app/einstellungen")({
       units,
       bankverbindungen,
       migration,
+      webhooks,
     ] = await Promise.all([
       getCompany(),
       getVatPeriod({ data: currentFilingPeriod(new Date()) }),
@@ -150,6 +153,7 @@ export const Route = createFileRoute("/_app/einstellungen")({
       getUnits(),
       getBankverbindungen(),
       deps.umzug ? getMigration({ data: { stichtag: deps.stichtag } }) : null,
+      getWebhookSettings(),
     ]);
     return {
       ...company,
@@ -177,6 +181,7 @@ export const Route = createFileRoute("/_app/einstellungen")({
       units,
       bankverbindungen,
       migration,
+      webhooks,
     };
   },
   head: () => ({
@@ -248,6 +253,7 @@ function SettingsPage() {
     betriebe,
     units,
     bankverbindungen,
+    webhooks,
     footerPreview,
     ablage,
     neueInstanz,
@@ -343,6 +349,7 @@ function SettingsPage() {
           {bereich === "ki" && (
             <>
               <McpCard data={mcp} />
+              {mcp.enabled && <WebhooksCard data={webhooks} />}
               <ExtractionCard settings={extraction}>
                 <ExtractionKeyForm settings={extraction} />
               </ExtractionCard>

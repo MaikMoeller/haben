@@ -148,7 +148,11 @@ function BmfUploadSection({
       </p>
       <div className="form-row cols-3">
         <Field label="Jahr der Datei">
-          {(control) => <input {...control} inputMode="numeric" value={year} onChange={(e) => onYearChange(e.target.value.replace(/\D/g, "").slice(0, 4))} />}
+          {
+            /* Kein Buchungsjahr: Eingabemaske, die höchstens vier Ziffern behält */ (control) => (
+              <input {...control} inputMode="numeric" value={year} onChange={(e) => onYearChange(e.target.value.replace(/\D/g, "").slice(0, 4))} />
+            )
+          }
         </Field>
         <Field label="Datei">
           {(control) => (

@@ -1,4 +1,4 @@
-import { formatQuantityWithUnit } from "@haben/core";
+import { formatQuantityWithUnit, kalenderjahr } from "@haben/core";
 import { tabTitel } from "../../../lib/tab-titel.ts";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
@@ -38,7 +38,8 @@ function OrderDocumentPage() {
                 <Link to="/angebote">Angebote</Link> ›{" "}
               </>
             )}
-            <Link to="/archiv" search={{ ansicht: "auftraege", jahr: Number(document.date.slice(0, 4)) }}>
+            {/* Archivjahr = Kalenderjahr (server/modules/archiv/jahr.ts) */}
+            <Link to="/archiv" search={{ ansicht: "auftraege", jahr: kalenderjahr(document.date) }}>
               Archiv
             </Link>{" "}
             › {ORDER_KINDS[document.kind]} aus {document.sourceName}

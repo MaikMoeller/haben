@@ -1,7 +1,6 @@
 import type { Leistungsangabe } from "@haben/core";
 import { inArray } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
-import { FREMDSYSTEM } from "./fremdsystem.ts";
 
 /**
  * Rechnung zum Entwurf mit der Leistung, die sie nennt. null, wo es nichts abzugleichen gibt: bei einer Anzahlung steht die
@@ -30,7 +29,7 @@ export async function invoiceRefs(ids: string[]): Promise<Map<string, InvoiceRef
   return new Map(
     rows.map(({ id, number, belegdatum, leistungVon, leistungBis, ...row }) => {
       const advance = row.variant === "abschlag" && row.advanceType !== "teilleistung";
-      const unknown = (row.externalSource === FREMDSYSTEM || row.lexofficeVoucherId !== null) && !leistungVon && !leistungBis;
+      const unknown = (row.externalSource === schema.FREMDSYSTEM || row.lexofficeVoucherId !== null) && !leistungVon && !leistungBis;
       return [id, { id, number: number ?? "", service: advance || unknown ? null : { belegdatum, leistungVon, leistungBis } }];
     }),
   );

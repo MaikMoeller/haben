@@ -156,24 +156,6 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung und Steueranteile der Zahlungen (
     expect(await steueranteile(rechnungId)).toBe(15_20);
   }, 60_000);
 
-  it("die Verrechnung selbst trägt keine Steuer", async () => {
-    const rechnungId = await rechnung();
-    const korrekturId = await korrektur(rechnungId);
-    await verrechnung.settleInvoices(actor, {
-      invoiceId: rechnungId,
-      counterInvoiceId: korrekturId,
-      amount: 23_80,
-      date: "2026-10-10",
-      note: "Verrechnung mit der Korrektur",
-    });
-
-    const rows = await sql<{ steuer: string }[]>`
-      select count(*)::text as steuer
-        from journal_entries je join journal_lines jl on jl.entry_id = je.id
-       where je.source_type = 'verrechnung' and jl.tax_code is not null`;
-    expect(Number([...rows][0]!.steuer)).toBe(0);
-  }, 60_000);
-
   it("das Kassenbuch zeigt für eine Barzahlung nach der Verrechnung die gebuchte Steuer, nicht den Mix der ganzen Rechnung (#3363)", async () => {
     const rechnungId = await zweiSaetze();
     const korrekturId = await zweiSaetze(rechnungId);

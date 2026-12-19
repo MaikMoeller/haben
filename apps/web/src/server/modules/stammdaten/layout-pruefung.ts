@@ -1,13 +1,8 @@
-import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { promisify } from "node:util";
 import { BEISPIEL_PNG, fehlendeAngaben, layoutBeispiele, type Letterhead, type RenderClient, type RenderFont, ungenutztePflichtfelder } from "@haben/dokumente";
+import { isPdfError } from "@speicherstadt/pdf";
 import { UserError } from "../../errors.ts";
+import { layoutSeiten } from "./layout-pdf.ts";
 import { customLayoutJob, layoutRenderer } from "./layout-renderer.ts";
-
-const run = promisify(execFile);
 
 /*
  * Prüfung eines eigenen Layouts vor dem Speichern (#113): Haben setzt es mit jedem Beispiel seiner Art im Render-Prozess
@@ -85,27 +80,6 @@ export function typstMeldung(error: unknown): string {
   return text.slice(0, 300);
 }
 
-/** Text je Seite: nach Lage und in der Reihenfolge des Inhalts, denn schräger Text wie der Vermerk zerfällt nach Lage */
-async function pdfSeiten(pdf: Uint8Array): Promise<string[]> {
-  const dir = await mkdtemp(join(tmpdir(), "haben-layout-"));
-  try {
-    const datei = join(dir, "probe.pdf");
-    await writeFile(datei, pdf);
-    const lesen = async (...art: string[]) => {
-      const { stdout } = await run("pdftotext", [...art, datei, "-"], { timeout: 30_000, maxBuffer: 16 * 1024 * 1024 }).catch((error: { code?: unknown }) => {
-        throw new LayoutError(
-          error.code === "ENOENT" ? "Layouts lassen sich hier nicht prüfen, weil pdftotext fehlt (poppler-utils)." : "Das gesetzte PDF ließ sich nicht lesen.",
-        );
-      });
-      return stdout.split("\f");
-    };
-    const [lage, roh] = await Promise.all([lesen(), lesen("-raw")]);
-    return lage.map((seite, i) => `${seite}\n${roh[i] ?? ""}`).filter((seite) => seite.trim());
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-}
-
 const probeLetterhead: Letterhead = { logo: { data: BEISPIEL_PNG, format: "png" }, background: { data: BEISPIEL_PNG, format: "png" } };
 
 /**
@@ -146,7 +120,14 @@ export async function checkLayout(
       if (probleme.length >= 3) break;
       continue;
     }
-    const fehlt = fehlendeAngaben(beispiel, await pdfSeiten(pdf));
+    const seiten = await layoutSeiten(pdf).catch((error: unknown) => {
+      // Ein voller Leser oder die Frist samt Warten auf ihn ist kein Fehler des Layouts (layoutSeiten)
+      if (isPdfError(error) && (error.code === "busy" || error.code === "timeout")) {
+        throw new LayoutError("Der PDF-Leser ist gerade ausgelastet. Bitte versuche es gleich noch einmal.");
+      }
+      throw new LayoutError("Das gesetzte PDF ließ sich nicht lesen.");
+    });
+    const fehlt = fehlendeAngaben(beispiel, seiten);
     if (fehlt.length > 0) probleme.push(`${beispiel.name}: Es fehlt ${fehlt.slice(0, 5).join(", ")}${fehlt.length > 5 ? " und mehr" : ""}`);
   }
   if (probleme.length > 0) throw new LayoutError(`Das Layout lässt sich so nicht verwenden. ${probleme.join(" · ")}`);

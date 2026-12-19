@@ -1,5 +1,5 @@
 import type { AssetKind, AssetMethod } from "./afa.ts";
-import { monthIndex } from "./afa-stufenplan.ts";
+import { afaJahr, ersterMonat, jahresende, letzterMonat, monthIndex } from "./afa-stufenplan.ts";
 import type { BwaEuerPosten } from "./bwa.ts";
 import type { EuerLineKey } from "./euer.ts";
 import { roundHalfAwayFromZero, type Cents } from "./money.ts";
@@ -40,7 +40,10 @@ export interface BwaAnlagenJahr {
   disposalDate: string | null;
   /** Nur bei linear und degressiv */
   usefulLifeMonths: number | null;
+  /** Wirtschaftsjahr (#2880), benannt nach dem Kalenderjahr seines Endes */
   jahr: number;
+  /** Monat, in dem das Wirtschaftsjahr der Firma beginnt; Vorgabe Januar */
+  beginnMonat?: number;
   /** Die AfA des Jahres ist gebucht: Die regelmäßige AfA kommt dann aus dem Journal, alles andere bleibt dort */
   gebucht: boolean;
   /** Regelmäßige AfA laut Plan, im Einzelunternehmen steuerlich mit IAB-Herabsetzung */
@@ -90,40 +93,43 @@ export interface BwaAnlagenPosten {
 /** Zeile der EÜR, in der die regelmäßige AfA einer Methode steht */
 export const afaZeile = (method: AssetMethod): BwaAnlagenZeile => (method === "gwg" ? "gwg" : method === "sammelposten" ? "sammelposten" : "afa");
 
-const jahrVon = (datum: string | null) => (datum ? Number(datum.slice(0, 4)) : null);
+const jahrVon = (datum: string | null, a: Pick<BwaAnlagenJahr, "beginnMonat">) => (datum ? afaJahr(datum, a) : null);
 
-/** Tag der Buchung im Jahr: der Abgangstag, sonst der 31. Dezember (assets-buchen.ts) */
-export function afaBuchungstag(a: Pick<BwaAnlagenJahr, "jahr" | "disposalDate">): string {
-  return jahrVon(a.disposalDate) === a.jahr ? a.disposalDate! : `${a.jahr}-12-31`;
+/** Tag der Buchung im Jahr: der Abgangstag, sonst der letzte Tag des Wirtschaftsjahres (assets-buchen.ts) */
+export function afaBuchungstag(a: Pick<BwaAnlagenJahr, "jahr" | "disposalDate" | "beginnMonat">): string {
+  return jahrVon(a.disposalDate, a) === a.jahr ? a.disposalDate! : jahresende(a.jahr, a);
 }
 
 /** Die regelmäßige AfA des Jahres fällt ganz in den Monat der Anschaffung: GWG, Computer und Software, Elektro-AfA im ersten Jahr */
-export function vollImAnschaffungsmonat(a: Pick<BwaAnlagenJahr, "method" | "acquisitionDate" | "jahr">): boolean {
-  return a.method === "gwg" || a.method === "digital" || (a.method === "elektro" && a.jahr === jahrVon(a.acquisitionDate));
+export function vollImAnschaffungsmonat(a: Pick<BwaAnlagenJahr, "method" | "acquisitionDate" | "jahr" | "beginnMonat">): boolean {
+  return a.method === "gwg" || a.method === "digital" || (a.method === "elektro" && a.jahr === jahrVon(a.acquisitionDate, a));
 }
 
 /** Erster und letzter Monat (Index wie monthIndex) im Jahr, auf den die regelmäßige AfA fällt; leer (bis < von) vor dem Beginn */
 export function afaMonate(
-  a: Pick<BwaAnlagenJahr, "method" | "acquisitionDate" | "openingDate" | "disposalDate" | "usefulLifeMonths" | "jahr">,
+  a: Pick<BwaAnlagenJahr, "method" | "acquisitionDate" | "openingDate" | "disposalDate" | "usefulLifeMonths" | "jahr" | "beginnMonat">,
 ): [von: number, bis: number] {
   const start = monthIndex(a.openingDate ?? a.acquisitionDate);
-  const von = Math.max(a.jahr * 12, start);
-  const dezember = a.jahr * 12 + 11;
-  return von > dezember ? [von, von - 1] : [von, letzterAfaMonat(a, start, von, dezember)];
+  const von = Math.max(ersterMonat(a.jahr, a), start);
+  const ende = letzterMonat(a.jahr, a);
+  return von > ende ? [von, von - 1] : [von, letzterAfaMonat(a, start, von, ende)];
 }
 
-/** Letzter Monat der regelmäßigen AfA im Jahr: Dezember, der Abgangsmonat, das Ende der Nutzungsdauer oder, ganz im Anschaffungsmonat, `von` */
+/**
+ * Letzter Monat der regelmäßigen AfA im Jahr: der letzte des Wirtschaftsjahres (`ende`), der Abgangsmonat, das Ende der
+ * Nutzungsdauer oder, ganz im Anschaffungsmonat, `von`
+ */
 function letzterAfaMonat(
-  a: Pick<BwaAnlagenJahr, "method" | "acquisitionDate" | "disposalDate" | "usefulLifeMonths" | "jahr">,
+  a: Pick<BwaAnlagenJahr, "method" | "acquisitionDate" | "disposalDate" | "usefulLifeMonths" | "jahr" | "beginnMonat">,
   start: number,
   von: number,
-  dezember: number,
+  ende: number,
 ): number {
   const abgang = a.disposalDate ? monthIndex(a.disposalDate) : Infinity;
   if (vollImAnschaffungsmonat(a)) return von;
-  if (a.method === "sammelposten") return dezember;
-  if (a.method === "elektro") return Math.min(dezember, abgang);
-  return Math.min(dezember, abgang, Math.max(start, monthIndex(a.acquisitionDate) + (a.usefulLifeMonths ?? 1) - 1));
+  if (a.method === "sammelposten") return ende;
+  if (a.method === "elektro") return Math.min(ende, abgang);
+  return Math.min(ende, abgang, Math.max(start, monthIndex(a.acquisitionDate) + (a.usefulLifeMonths ?? 1) - 1));
 }
 
 /** Verteilt einen Betrag gleichmäßig auf n Teile, gerundet auf die Summe: Zusammen ergeben sie genau den Betrag */
@@ -214,6 +220,7 @@ export function mitAnlagenverzeichnis(
 ): BwaEuerPosten[] {
   const gebucht = new Map(anlagen.filter((a) => a.gebucht).map((a) => [`${a.id}|${a.jahr}`, 0]));
   const namen = new Map([...anlagen, ...fahrzeuge].map((a) => [a.id, a.name]));
+  const beginn = new Map(anlagen.map((a) => [a.id, a]));
   const ergebnis: BwaEuerPosten[] = [];
   for (const p of posten) {
     if (p.quelle.sourceType === "fahrzeug") {
@@ -228,7 +235,7 @@ export function mitAnlagenverzeichnis(
       continue;
     }
     const anlage = { id: p.quelle.sourceId, name: namen.get(p.quelle.sourceId) ?? "", ausPlan: false };
-    const key = `${p.quelle.sourceId}|${p.datum.slice(0, 4)}`;
+    const key = `${p.quelle.sourceId}|${afaJahr(p.datum, beginn.get(p.quelle.sourceId) ?? {})}`;
     const zeilen = { ...p.zeilen };
     if (gebucht.has(key))
       for (const z of REGELMAESSIG) {

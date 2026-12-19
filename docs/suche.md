@@ -24,13 +24,13 @@ Seiten erscheinen sofort, Daten ab zwei Zeichen. Je Bereich stehen bis zu fünf 
 | Gruppe | Gesucht wird in |
 | --- | --- |
 | Seiten | Name der Seite und ihrer Gruppe, auch die Bereiche der Einstellungen (mit Untertext und Fachwörtern wie ERiC, DATEV, MCP oder Handelsregister) und [eigene Seiten](eigene-seiten.md), ohne [ausgeblendete Menüpunkte](einrichtung.md#bereiche-ausblenden) |
-| Kontakte, ohne archivierte | Name, Kunden- und Lieferantennummer, E-Mail, Ort, USt-IdNr., DATEV-Debitor und -Kreditor, Ende der IBAN ab vier Ziffern, Name und E-Mail der Ansprechpartner |
-| Rechnungen | Nummer, Kunde, Bestellnummer, eigene Auftragsnummer, Betrag, Datum; Positionen (Bezeichnung, Beschreibung, Artikelnummer), Einleitung, Hinweis, Lieferscheinnummer, Text im Original-PDF einer [übernommenen Rechnung](umzug.md#schritt-3-offene-posten-übernehmen) |
+| Kontakte, ohne archivierte | Name, Kunden- und Lieferantennummer, E-Mail, Ort, USt-IdNr. und Name und E-Mail der Ansprechpartner (in der Vergleichsform, siehe unten), DATEV-Debitor und -Kreditor, Ende der IBAN ab vier Ziffern |
+| Rechnungen | Nummer, Kunde, Bestellnummer, eigene Auftragsnummer, Betrag, Datum; Positionen (Bezeichnung, Beschreibung, Artikelnummer), Einleitung, Hinweis, Lieferscheinnummer, Text im Original-PDF bei [Fremdrechnungen](rechnungen.md#rechnungen-aus-einem-fremdsystem) und [Rechnungen aus dem Umzug](umzug.md#schritt-3-offene-posten-übernehmen) |
 | Angebote | Nummer, Kunde, Betrag, Datum; Positionen, Einleitung, Hinweis |
 | [Lieferscheine](angebote.md#lieferscheine) | Nummer, Kunde, Nummer der Auftragsbestätigung, Datum; nur festgeschriebene |
 | Belege | Lieferant, Rechnungsnummer, Dateiname, Betrag, Datum; Notiz, Beschreibung der Positionen aus [E-Rechnung](belege.md#e-rechnungen) oder [KI-Auslesung](belege.md#ki-auslesung), Text im PDF |
-| Bankumsätze | Gegenseite, Verwendungszweck, Ende der IBAN ab vier Ziffern, Betrag (mit und ohne Vorzeichen), Datum |
-| Buchungen und Konten | Buchungstext, Datum, Kontonummer und -name (SKR03/SKR04 und eigene Konten), Betrag |
+| Bankumsätze | Gegenseite und Verwendungszweck (in der Vergleichsform, siehe unten), Ende der IBAN ab vier Ziffern, Betrag (mit und ohne Vorzeichen), Datum |
+| Buchungen und Konten | Buchungstext (in der Vergleichsform, siehe unten; die Buchungsliste vergleicht so auch den Kontonamen), Datum, Betrag, Kontonummer und -name (SKR03/SKR04 und eigene Konten, ohne Akzent) |
 | Wiederkehrende Vorgänge | Name, Kunde bei wiederkehrenden Rechnungen, Lieferant bei Dauerbelegen |
 | Artikel, Textbausteine, Zeiteinträge | Nummer und Bezeichnung der Artikel, Name und Text der Textbausteine, beide ohne archivierte; Text, Projekt, Kunde und Datum der Zeiteinträge |
 | Anlagen und Darlehen | Name, bei Anlagen auch Anlagekonto und Notiz |
@@ -50,7 +50,11 @@ Seiten erscheinen sofort, Daten ab zwei Zeichen. Je Bereich stehen bis zu fünf 
 
 **Positionen und Texte** (nach dem Semikolon in der Tabelle) durchsucht Haben ab drei Zeichen, nicht bei einem Datum oder einem Betrag mit Cent, € oder EUR; eine Zahl wie `1190` sucht auch in Artikelnummern. In Positionen, Texten und Notiz passt auch ein Teil eines Worts: „Objekt Nord“ findet „Objekt Nordflügel“. Passt nur eine solche Stelle, zeigt der Treffer in der Schnellsuche sie, etwa „Position: Wartung Objekt Nord“. Die Listen der Rechnungen, Angebote und Belege suchen dort genauso.
 
-**Text im PDF** von Belegen, übernommenen Rechnungen und dem Umzugsarchiv findet die Suche über Wortanfänge in beliebiger Reihenfolge: „Lindenhof Hausmeister“ findet „Hausmeisterdienst Lindenhof“, „meisterdienst“ nicht. Scans ohne Textebene und Fotos findest du nur über ihre Felder.
+**Lieferant, Nummer und Dateiname** vergleicht die Suche bei Belegen nur über Buchstaben und Ziffern, klein und ohne Akzent: Punkt, Bindestrich, Leerzeichen, Schrägstrich und jedes andere Zeichen zählen nicht, „ABC“ findet „A.B.C. Energie GmbH“, „NL1“ findet „NL-1“, „Strasse“ findet „Straße“. Treffen diese Felder oder der Betrag, bleiben die Treffer aus Notiz, Positionen und PDF außen vor; erst wenn dort nichts passt, sucht Haben in diesen Texten weiter. So zeigt „Energie“ die Belege des Energieversorgers und nicht jeden, in dessen PDF das Wort vorkommt. Das gilt in der Schnellsuche und in der Belegliste.
+
+**Dieselbe Vergleichsform** gilt in der Kontaktliste auch für Telefon und PLZ. Ausgenommen bleiben Datum, Betrag, IBAN-Ende ab vier Ziffern, DATEV-Debitor und -Kreditor sowie Kontonummer und Kontoname in der Schnellsuche; sie vergleichen wörtlich oder ohne Akzent.
+
+**Text im PDF** von Belegen, übernommenen Rechnungen und dem Umzugsarchiv findet die Suche über Wortanfänge in beliebiger Reihenfolge: „Lindenhof Hausmeister“ findet „Hausmeisterdienst Lindenhof“, „meisterdienst“ nicht. Passt nur der PDF-Text, zeigt die Schnellsuche einen Ausschnitt mit dem Hinweis **PDF**. Scans ohne Textebene und Fotos findest du nur über ihre Felder.
 
 ## Aktionen
 

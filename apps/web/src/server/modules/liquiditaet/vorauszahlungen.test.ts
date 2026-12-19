@@ -7,7 +7,7 @@ import { ACTOR, dkbCsv, firma } from "./test-liquiditaet.ts";
  * Vorauszahlungen in der Liquiditätsvorschau (#1381) gegen Postgres: die letzte zugeordnete Zahlung je Steuerart
  * fortgeschrieben, Nachzahlungen für frühere Jahre und aufgehobene Zuordnungen zählen nicht; ohne Zahlung zur Einkommensteuer
  * ein Hinweis statt einer Schätzung (#2739); ein nicht gezahlter Termin nach der letzten Zahlung bleibt überfällig stehen. Einzelunternehmen (ESt privat,
- * SKR03/Ist und SKR04/Soll), GbR (nur GewSt) und GmbH (KSt, GewSt).
+ * SKR03/Ist und SKR04/Soll), GbR (nur GewSt) und GmbH (KSt, GewSt), auch mit Wirtschaftsjahr ab Oktober.
  */
 
 const PERSON = { a: { vorname: "Max", name: "Muster" } };
@@ -122,6 +122,21 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Vorauszahlungen (Postgr
       ["2027-02-15", 80_000, "erwartet", false, "Gewerbesteuer, wie zuletzt gezahlt"],
       ["2026-12-10", 200_000, "erwartet", false, "Körperschaftsteuer, wie zuletzt gezahlt"],
       ["2026-12-10", 11_000, "erwartet", false, "Solidaritätszuschlag, wie zuletzt gezahlt"],
+    ]);
+  }, 30_000);
+
+  it("GmbH (SKR03, Ist) mit Wirtschaftsjahr ab Oktober: die Zahlung im Dezember ist Vorauszahlung des Jahres, das im September endet (#2880)", async () => {
+    await firma(sql, { rechtsform: "gmbh", kontenrahmen: "SKR03", versteuerung: "ist" });
+    await sql`update company set wirtschaftsjahr_beginn = 10 where id = 1`;
+    // § 31 Abs. 2 KStG, § 19 Abs. 2 GewStG: Vorauszahlungen für 2026 laufen im Wirtschaftsjahr 01.10.2025 bis 30.09.2026
+    await zahlungen([
+      ["10.12.25", 200_000, "kst", 2026],
+      ["15.11.25", 80_000, "gewst", 2026],
+    ]);
+    const posten = await vorauszahlungen.vorauszahlungPosten(await kontext.ladeKontext("2026-01-20", "13w"));
+    expect(kurz(posten)).toEqual([
+      ["2026-02-16", 80_000, "erwartet", false, "Gewerbesteuer, wie zuletzt gezahlt"],
+      ["2026-03-10", 200_000, "erwartet", false, "Körperschaftsteuer, wie zuletzt gezahlt"],
     ]);
   }, 30_000);
 

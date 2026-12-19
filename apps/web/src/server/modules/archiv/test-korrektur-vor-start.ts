@@ -69,12 +69,24 @@ export type Firma = {
   versteuerung: "ist" | "soll";
   kleinunternehmerBis?: boolean;
   ku?: boolean;
+  kleinunternehmerAb?: boolean;
   eroeffnung?: boolean;
   startAm?: string;
 };
 
-/** Firma (kleinunternehmerBis: bis zum Vorjahr, ku: durchgehend Kleinunternehmer), Kunde und (wenn gewollt) die erste Buchung am 1. Januar als Start in Haben; gibt den Kunden zurück */
-export async function firma({ kontenrahmen, versteuerung, kleinunternehmerBis = false, ku = false, eroeffnung = true, startAm = start }: Firma) {
+/**
+ * Firma (kleinunternehmerBis: bis zum Vorjahr, ku: durchgehend, kleinunternehmerAb: ab dem laufenden Jahr Kleinunternehmer),
+ * Kunde und (wenn gewollt) die erste Buchung am 1. Januar als Start in Haben; gibt den Kunden zurück
+ */
+export async function firma({
+  kontenrahmen,
+  versteuerung,
+  kleinunternehmerBis = false,
+  ku = false,
+  kleinunternehmerAb = false,
+  eroeffnung = true,
+  startAm = start,
+}: Firma) {
   const input = m.company.companySchema.parse({
     ...(await m.company.loadCompany()),
     name: "Musterbetrieb Test",
@@ -93,6 +105,8 @@ export async function firma({ kontenrahmen, versteuerung, kleinunternehmerBis = 
   await m.guard.saveCompany(actor, input, today);
   // Bis Ende des Vorjahres Kleinunternehmer, ab 1. Januar regelbesteuert (#2772)
   if (kleinunternehmerBis) await m.guard.saveCompany(actor, { ...input, kleinunternehmer: false, regelbesteuerungAb: start }, today);
+  // Erst regelbesteuert, dann Kleinunternehmer: gilt für das ganze laufende Jahr, das Vorjahr bleibt regelbesteuert (#2938)
+  if (kleinunternehmerAb) await m.guard.saveCompany(actor, { ...input, kleinunternehmer: true }, today);
   const k = ACCOUNTS[kontenrahmen];
   if (eroeffnung)
     await m.manual.createManualEntry(

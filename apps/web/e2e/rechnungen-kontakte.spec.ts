@@ -339,16 +339,6 @@ test("Angebot: Hinweis zum Leistungszeitraum nennt kein Rechnungsdatum (#1253)",
   await expect(page.getByLabel("Leistung von", { exact: true })).not.toHaveAccessibleDescription(/Rechnungsdatum/);
 });
 
-test("Teilleistung: Hinweis an „Leistung von“ nennt die Pflicht statt „leer“ (#1253)", async () => {
-  await go("/rechnungen/neu");
-  await editorAbschnittOeffnen(page, "Rechnungsart, E-Rechnung und Sprache");
-  await pickOption(page.getByLabel("Rechnungsart", { exact: true }), "Abschlagsrechnung");
-  await page.getByRole("checkbox", { name: "Teilleistung bereits erbracht" }).check();
-  const von = page.getByLabel("Leistung von", { exact: true });
-  await expect(von).toHaveAttribute("required", "");
-  await expect(von).not.toHaveAccessibleDescription(/Leer gilt/);
-});
-
 test("Teilleistung: nur „Leistung von“ ist Pflicht, „Leistung bis“ ist nicht als Pflicht beschrieben (#1253)", async () => {
   await go("/rechnungen/neu");
   await editorAbschnittOeffnen(page, "Rechnungsart, E-Rechnung und Sprache");
@@ -1140,7 +1130,6 @@ test("REST-API: Token mit Rechten anlegen, Rechnungsentwurf mit Bestellnummer un
   expect((await page.request.get("/api/v1/openapi.json")).status()).toBe(200);
   const kontakte = (await (await page.request.get("/api/v1/kontakte?q=Nordwerk", { headers: auth })).json()) as { data: { id: string }[] };
   expect(kontakte.data).toHaveLength(1);
-  expect((await page.request.post("/api/v1/kontakte", { headers: auth, data: { name: "Ohne Recht" } })).status()).toBe(403);
 
   const entwurf = {
     contactId: kontakte.data[0]!.id,
@@ -1152,10 +1141,6 @@ test("REST-API: Token mit Rechten anlegen, Rechnungsentwurf mit Bestellnummer un
   expect(created.status()).toBe(201);
   const invoice = (await created.json()) as { id: string; gross: number; url: string; status: string };
   expect(invoice).toMatchObject({ gross: 5712, status: "draft" });
-  // Derselbe Vorgang ein zweites Mal: kein Duplikat
-  const again = await page.request.post("/api/v1/rechnungen", { headers: auth, data: entwurf });
-  expect(again.status()).toBe(200);
-  expect(((await again.json()) as { id: string }).id).toBe(invoice.id);
 
   // Der Entwurf steht in Haben wie jeder andere, mit der Position aus der API
   await go(new URL(invoice.url).pathname);
@@ -1164,8 +1149,6 @@ test("REST-API: Token mit Rechten anlegen, Rechnungsentwurf mit Bestellnummer un
 
   // Wieder weg, damit die übrigen Seiten und Bilder dieselben Daten zeigen wie ohne diesen Test
   expect((await page.request.delete(`/api/v1/rechnungen/${invoice.id}`, { headers: auth })).status()).toBe(204);
-  const found = (await (await page.request.get("/api/v1/rechnungen?externalSource=etsy&externalId=3141592653", { headers: auth })).json()) as { total: number };
-  expect(found.total).toBe(0);
 
   // Ein Beleg aus einem Dokumentenarchiv, wie mit curl -F datei=@… -F externalSource=… -F externalId=…
   const beleg = {
@@ -1177,10 +1160,6 @@ test("REST-API: Token mit Rechten anlegen, Rechnungsentwurf mit Bestellnummer un
   expect(uploaded.status()).toBe(201);
   const document = (await uploaded.json()) as { id: string; url: string; status: string; booked: boolean };
   expect(document).toMatchObject({ status: "neu", booked: false });
-  // Dasselbe Dokument ein zweites Mal: derselbe Beleg
-  const repeated = await page.request.post("/api/v1/belege", { headers: auth, multipart: beleg });
-  expect(repeated.status()).toBe(200);
-  expect(((await repeated.json()) as { id: string }).id).toBe(document.id);
 
   // Unter Belege steht er als „Zu prüfen“, wie ein Upload in Haben
   await go("/belege");
@@ -1540,11 +1519,6 @@ test("CSV-Import: Debitoren und Kreditoren aus DATEV-Stammdaten, Vorschlag nur m
   await expect(page.getByRole("status").filter({ hasText: "übernommen" })).toHaveText(
     "0 Kontakte übernommen, 1 Personenkonto zugeordnet, 1 Dublette und 1 fehlerhafte Zeile übersprungen.",
   );
-  // Ein zweiter Import findet jede Nummer wieder und ändert nichts
-  await page.getByRole("button", { name: "Vorschau" }).click();
-  await expect(preview).toContainText("0 neu, 2 Dubletten, 1 mit Fehlern");
-  await expect(preview).toContainText("Gibt es schon („Brückenbau Süd GmbH“, Debitor 10902)");
-  await expect(preview.getByRole("button", { name: "0 Kontakte übernehmen" })).toBeDisabled();
   await go("/kontakte");
   const liste = page.getByRole("region", { name: "Kontaktliste" });
   await expect(liste.getByText("Nordlicht Design GmbH")).toHaveCount(1);

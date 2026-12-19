@@ -5,7 +5,8 @@ name: Release
 # siehe https://github.com/firsttris/workflows#tested-on-main), dann der gemeinsame Docker-Release
 # aus firsttris/workflows. Der prüft den Tag gegen package.json, pusht :x.y.z, :x.y und :latest auf
 # Docker Hub und GHCR (amd64 und arm64), aktualisiert die Beschreibung auf Docker Hub und legt
-# danach das GitHub-Release an, mit der Erweiterung „Haben für Mein ELSTER“ als ZIP. Ein Release Candidate vX.Y.Z-rc.N pusht stattdessen :x.y.z-rc.N und
+# danach das GitHub-Release an, mit der Erweiterung „Haben für Mein ELSTER“ als ZIP für Chrome und für Firefox; eine fertige
+# Version, die die Erweiterung geändert hat, lädt sie danach in die Stores aus EXTENSION_STORES. Ein Release Candidate vX.Y.Z-rc.N pusht stattdessen :x.y.z-rc.N und
 # :next, wird ein Pre-release auf GitHub und lässt :latest und die Beschreibung auf Docker Hub stehen.
 # Von Hand auf main gestartet: dieselben Prüfungen, dann das Image als :edge; kein Release.
 # Das Backup-Image tristanteu/haben-backup (deploy/backup) und das Datenbank-Image tristanteu/haben-db
@@ -19,6 +20,11 @@ on:
 # Standard für alle Jobs; Jobs, die mehr brauchen, setzen eigene permissions
 permissions:
   contents: read
+
+# Hängt eine Verbindung zur npm-Registry, wartete bun install bis zum Neuversuch sechs Minuten (in etwa jedem
+# zehnten Lauf in irgendeinem Job); so nach 30 Sekunden ohne Daten. Gilt nur für Leerlauf, nicht für langsame Downloads
+env:
+  BUN_CONFIG_HTTP_IDLE_TIMEOUT: 30
 
 jobs:
   tested:
@@ -42,26 +48,14 @@ jobs:
     permissions:
       contents: read
 
-  # Die Erweiterung „Haben für Mein ELSTER“ als ZIP fürs GitHub-Release, im Format der anderen Erweiterungen
-  # (Artefakt extension mit <name>-chrome-<version>.zip): so kann browser-extension-stores.yml aus firsttris/workflows
-  # sie später auch in den Chrome Web Store bringen
+  # Die Erweiterung „Haben für Mein ELSTER“ als ZIPs fürs GitHub-Release und die Stores (Artefakt extension mit
+  # <name>-chrome-<version>.zip und <name>-firefox-<version>.zip, wie browser-extension-stores.yml sie erwartet)
   erweiterung:
     needs: [tested, checks, checks-voll]
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.tested.result == 'success' && needs.checks.result != 'failure' && needs.checks-voll.result == 'success' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile
-      # Baut die Erweiterung (TypeScript mit Vite) und packt dist/ mit der Version aus dem Tag
-      - run: bun scripts/elster-helfer/paket.ts "$GITHUB_REF_NAME" "$RUNNER_TEMP"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: extension
-          path: ${{ runner.temp }}/haben-fuer-mein-elster-chrome-*.zip
-          if-no-files-found: error
+    uses: ./.github/workflows/erweiterung.yml
+    permissions:
+      contents: read
 
   # Registrierungsnummer für FinTS (#2423): Ohne das Secret entstünde ein Image ohne Nummer, und der Lauf wäre trotzdem
   # grün (build-push-action warnt nur). Ein zweiter Lauf desselben Commits holte die Schicht ohne Nummer aus dem
@@ -109,6 +103,59 @@ jobs:
     permissions:
       contents: write
       packages: write
+
+  # Die Stores prüfen jede hochgeladene Version: Nur eine fertige Version, die die Erweiterung seit der vorigen fertigen
+  # Version geändert hat, geht hin; dazu zählt paket.ts, das die Manifeste schreibt. Texte und Bilder der Store-Einträge
+  # (apps/elster-helfer/store) zählen nicht mit
+  erweiterung-geaendert:
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      geaendert: ${{ steps.vergleich.outputs.geaendert }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Alle Tags, um die vorige fertige Version zu finden
+          fetch-depth: 0
+          persist-credentials: false
+      - id: vergleich
+        run: |
+          set -euo pipefail
+          vorige=$(git tag --list 'v*' | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V \
+            | awk -v aktuell="$GITHUB_REF_NAME" '$0 == aktuell {print vorher; exit} {vorher = $0}')
+          if [[ -z "$vorige" ]] || ! git diff --quiet "$vorige" HEAD -- apps/elster-helfer scripts/elster-helfer/paket.ts ':!apps/elster-helfer/store'; then
+            echo "geaendert=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "geaendert=false" >> "$GITHUB_OUTPUT"
+            echo "Die Erweiterung ist dieselbe wie in $vorige: nichts geht in die Stores." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # Chrome Web Store (hochgeladen, eingereicht wird im Dashboard), Mozilla Add-ons und Microsoft Edge Add-ons, nach dem
+  # GitHub-Release. Die Variable EXTENSION_STORES des Repositorys nennt die Stores mit Eintrag, etwa „chrome firefox edge“;
+  # ohne sie geht nichts hin. Eine Version erneut hochladen: erweiterung-stores.yml. Secrets mit Namen wie beim Docker-Release
+  stores:
+    needs: [docker, erweiterung, erweiterung-geaendert]
+    if: ${{ !cancelled() && needs.docker.result == 'success' && needs.erweiterung.result == 'success' && needs.erweiterung-geaendert.outputs.geaendert == 'true' && vars.EXTENSION_STORES != '' }}
+    uses: firsttris/workflows/.github/workflows/browser-extension-stores.yml@4a91e9f4ee6be857a789f09d6a03562d9d8df134 # v1
+    with:
+      name: haben-fuer-mein-elster
+      firefox-addon-guid: haben-elster@haben.app
+      chrome: ${{ contains(vars.EXTENSION_STORES, 'chrome') }}
+      firefox: ${{ contains(vars.EXTENSION_STORES, 'firefox') }}
+      edge: ${{ contains(vars.EXTENSION_STORES, 'edge') }}
+    secrets:
+      CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+      CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+      CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+      CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+      AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+      EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+      EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+      EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+    permissions:
+      contents: read
 
   # Jedes Release eines Tags (auch ein Release Candidate): Der Sollbestand der Sperren kommt als Datei an das Release, seine
   # Prüfsumme in die Release Notes (#1683). „Kette prüfen“ zeigt dieselbe Prüfsumme für den eigenen Bestand

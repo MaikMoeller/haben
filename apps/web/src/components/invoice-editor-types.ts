@@ -95,6 +95,12 @@ export type EditorInitial = Omit<DraftInput, "lines"> & {
  */
 export type EntwurfsStand = { version: RefObject<string | null>; anhang: RefObject<Promise<boolean> | null> };
 
+/**
+ * Für „Lieferschein anhängen“ im Entwurf einer Rechnung: der gewählte Kunde, ob er schon gespeichert ist (der Server prüft
+ * gegen den gespeicherten) und das Feld Lieferscheinnummer (BT-16)
+ */
+export type LieferscheinBezug = { contactId: string; kundeGespeichert: boolean; nummerVorschlagen: (nummer: string) => void };
+
 /** Stammdaten aus editorContext, bei Rechnungen ergänzt um Nummernstand, Abschläge und Angebote. */
 type EditorKontext = {
   contacts: ContactOption[];
@@ -170,9 +176,10 @@ export type InvoiceEditorProps = {
   rateInfo?: string | null;
   /**
    * Abschnitt für zusätzliche Anhänge (#272), eingeklappt: Der Editor hält den Zustand und gibt ihn mit; nur bei einem
-   * gespeicherten Entwurf. `stand`: Stand, den der Editor zeigt; Anhänge führen ihn mit (draft-version.ts)
+   * gespeicherten Entwurf. `stand`: Stand, den der Editor zeigt; Anhänge führen ihn mit (draft-version.ts). `lieferschein`:
+   * Kunde und Lieferscheinnummer aus dem Formular, auch ungespeichert; nur bei Rechnungen, nicht beim Angebot
    */
-  attachments?: (aufklappen: Aufklappen, stand: EntwurfsStand) => ReactNode;
+  attachments?: (aufklappen: Aufklappen, stand: EntwurfsStand, lieferschein: LieferscheinBezug | null) => ReactNode;
   /** Nur ältere Korrekturentwürfe einer Schlussrechnung behalten ihre übernommenen Abzüge */
   keptDeductions?: { description: string; quantity: number; unit: string; unitPrice: number; taxRate: 1900 | 700 | 0; deductionOf: string }[];
 };

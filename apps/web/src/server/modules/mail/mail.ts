@@ -1,6 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
+import { melden } from "../webhooks/index.ts";
 import { env } from "../../env.ts";
 import { MailError } from "./errors.ts";
 import { loadMailSettings } from "./settings.ts";
@@ -93,8 +94,9 @@ export async function send(actor: string, message: Message): Promise<{ ok: boole
     html: message.html,
     ...(message.attachments ? { attachments: message.attachments } : {}),
   });
-  await withActor(actor, (tx) =>
-    tx.insert(schema.mailLog).values({
+  await withActor(actor, async (tx) => {
+    if (error === null && message.kind === "rechnung" && message.invoiceId) await melden(tx, "rechnung.versendet", message.invoiceId);
+    await tx.insert(schema.mailLog).values({
       kind: message.kind,
       transport: settings.transport,
       recipient: message.to,
@@ -110,8 +112,8 @@ export async function send(actor: string, message: Message): Promise<{ ok: boole
       dunningId: message.dunningId ?? null,
       quoteId: message.quoteId ?? null,
       attachments: (message.attachments ?? []).map((a) => a.filename),
-    }),
-  );
+    });
+  });
   return { ok: error === null, error, sentFolderError };
 }
 

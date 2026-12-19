@@ -10,6 +10,7 @@ const FILTER: { filter: BelegFilter; label: string }[] = [
   { filter: "in-vorlage", label: "In Vorlage" },
   { filter: "abgelegt", label: "Abgelegt" },
   { filter: "gebucht", label: "Gebucht" },
+  { filter: "unvollstaendig", label: "Offen im Zeitraum" },
 ];
 
 /** Name des Filters wie auf dem Chip */
@@ -48,11 +49,13 @@ export function BelegFilterChips({
     abgelegt: abgelegtCount,
   };
   const nurMitTreffern = new Set<BelegFilter>(["kein-beleg", "in-vorlage", "abgelegt"]);
+  const nurGewaehlt = new Set<BelegFilter>(["unvollstaendig"]);
   const sichtbar = FILTER.filter(
     (f) =>
-      !nurMitTreffern.has(f.filter) ||
-      f.filter === filter ||
-      (f.filter === "kein-beleg" ? keinBelegCount : f.filter === "in-vorlage" ? inVorlageCount : abgelegtCount) > 0,
+      (!nurMitTreffern.has(f.filter) ||
+        f.filter === filter ||
+        (f.filter === "kein-beleg" ? keinBelegCount : f.filter === "in-vorlage" ? inVorlageCount : abgelegtCount) > 0) &&
+      (!nurGewaehlt.has(f.filter) || f.filter === filter),
   );
   return (
     <nav aria-label="Filter" className="chip-row">
@@ -78,6 +81,7 @@ export function leerSatz(filter: BelegFilter | undefined, inhaber: boolean): str
   if (filter === "in-vorlage") return "Kein Beleg ist in eine Vorlage übernommen.";
   if (filter === "abgelegt") return "Kein Beleg ist als „kein Buchungsbeleg“ abgelegt.";
   if (filter === "gebucht") return "Noch kein Beleg gebucht. Gebucht wird, sobald du einen Beleg prüfst und bestätigst.";
+  if (filter === "unvollstaendig") return "Kein offener Beleg in diesem Zeitraum.";
   if (!inhaber) return "Noch keine Belege.";
   return "Noch keine Belege. Lege den ersten oben ab, zum Beispiel die PDF einer Stromrechnung oder ein Foto vom Tankbeleg. Danach prüfst du die Angaben und buchst den Beleg.";
 }

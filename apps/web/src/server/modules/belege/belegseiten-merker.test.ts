@@ -276,7 +276,7 @@ describe("Seiten eines PDF-Belegs: was sich nicht zeigen lässt (#2155)", () => 
     const { aufrufe, seiten, scheitern } = zaehlend({ a: "crashed" });
     expect(await seiten.angaben("a", laden)).toEqual({ ok: false, grund: "stoerung" });
     expect(await seiten.bild("a", laden, 1, 600)).toBeNull();
-    scheitern["a"] = undefined;
+    scheitern.a = undefined;
     expect(await seiten.angaben("a", laden)).toMatchObject({ ok: true });
     expect(await seiten.bild("a", laden, 1, 600)).not.toBeNull();
     expect(aufrufe).toEqual(["info:a", "bild:a:1:600", "info:a", "bild:a:1:600"]);
@@ -291,7 +291,7 @@ describe("Seiten eines PDF-Belegs: was sich nicht zeigen lässt (#2155)", () => 
       ["angaben:voll", "busy"],
       ["bild:voll:1:600", "busy"],
     ]);
-    scheitern["voll"] = undefined;
+    scheitern.voll = undefined;
     expect(await seiten.angaben("voll", laden)).toMatchObject({ ok: true });
     expect(await seiten.bild("voll", laden, 1, 600)).not.toBeNull();
     expect(aufrufe).toEqual(["info:voll", "bild:voll:1:600", "info:voll", "bild:voll:1:600"]);
@@ -370,6 +370,7 @@ describe("Seiten eines PDF-Belegs mit dem Prozess des Bausteins (#2155)", () => 
     // Im Bundle liegt keine worker.ts des Bausteins neben dem Server; im Image setzt das Containerfile PDF_WORKER_PATH
     const einstieg = fileURLToPath(new URL("./pdf-worker.ts", import.meta.url));
     expect(serverEnvironment({}).PDF_WORKER_PATH).toBe(einstieg);
+    expect(serverEnvironment({}).BRIEFPAPIER_PDF_WORKER_PATH).toMatch(/briefpapier-pdf-worker\.ts$/);
     // Gestartet wie von belegseiten.ts mit PDF_WORKER_PATH
     const gebaut = createPdfReader({ workerCommand: [process.execPath, einstieg] });
     try {

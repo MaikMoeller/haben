@@ -134,7 +134,7 @@ function highlightMatch(text: string, query: string) {
 function PaletteItemStatus({ item }: { item: Exclude<PaletteItem, { kind: "page" | "command" }> }) {
   if ("invoice" in item && item.invoice) return <InvoiceStatus invoice={item.invoice} />;
   if ("quote" in item && item.quote) return <QuoteStatus quote={item.quote} />;
-  if ("document" in item && item.document) return <DocumentStatus {...item.document} />;
+  if ("document" in item && item.document) return <DocumentStatus {...item.document} ausDauerbeleg={item.document.recurringDocumentId !== null} />;
   if ("status" in item && item.status) return <LinkStatus status={item.status} />;
   return null;
 }

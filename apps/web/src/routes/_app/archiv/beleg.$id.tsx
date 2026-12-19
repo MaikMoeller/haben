@@ -1,4 +1,4 @@
-import { formatDecimal, formatEuro } from "@haben/core";
+import { formatDecimal, formatEuro, kalenderjahr } from "@haben/core";
 import { tabTitel } from "../../../lib/tab-titel.ts";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -47,7 +47,8 @@ function LegacyVoucherPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">
-            <Link to="/archiv" search={{ ansicht: "belege", jahr: Number(voucher.date.slice(0, 4)) }}>
+            {/* Archivjahr = Kalenderjahr (server/modules/archiv/jahr.ts) */}
+            <Link to="/archiv" search={{ ansicht: "belege", jahr: kalenderjahr(voucher.date) }}>
               Archiv
             </Link>{" "}
             › {LEGACY_TYPES[voucher.type] ?? voucher.type} aus {source.name}

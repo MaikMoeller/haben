@@ -3,6 +3,7 @@ import { inArray } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { openPositions, type OpenPosition } from "../auswertungen/index.ts";
 import type { Kontext } from "./kontext.ts";
+import { erwartung, ladeZahlungsverhalten } from "./zahlungsverhalten.ts";
 
 /*
  * Offene Posten wie unter Auswertungen › Offene Posten (`openPositions`): Forderungen aus festgeschriebenen Rechnungen
@@ -26,18 +27,33 @@ async function steuerJeRechnung(ids: string[]): Promise<Map<string, { tax: numbe
   return new Map(rows.map((r) => [r.id, r]));
 }
 
+async function kontaktJeRechnung(ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db.select({ id: schema.invoices.id, contactId: schema.invoices.contactId }).from(schema.invoices).where(inArray(schema.invoices.id, ids));
+  return new Map(rows.flatMap((r) => (r.contactId ? [[r.id, r.contactId] as const] : [])));
+}
+
 /**
- * Forderungen: zur Fälligkeit erwartet. Überfällige stehen nach dem Vorschlag in #1381 (bis #1384 das Zahlungsverhalten
- * je Kunde kennt) am nächsten Werktag als geschätzt; `ueberfaellige: false` lässt sie weg.
+ * Forderungen: zu dem Tag, an dem der Kunde erfahrungsgemäß zahlt (Fälligkeit plus Median der Tage über Fälligkeit, #2759),
+ * sonst zur Fälligkeit; Lastschriften bleiben dort. Überfällige stehen frühestens am nächsten Werktag als geschätzt;
+ * `ueberfaellige: false` lässt sie weg.
  */
 async function forderungen(k: Kontext, receivables: OpenPosition[], ueberfaellige: boolean): Promise<LiquiditaetsPosten[]> {
   const steuern = await steuerJeRechnung(receivables.map((r) => r.id));
+  const verhalten = await ladeZahlungsverhalten(
+    k,
+    receivables.map((r) => r.id),
+  );
+  const kontakte = await kontaktJeRechnung(receivables.map((r) => r.id));
   const naechsterTag = naechsterWerktag(addDays(k.heute, 1), k.bundesland);
   return receivables.flatMap((r) => {
     const ueberfaellig = r.dueDate < k.heute;
     // Weggelassen werden nur Eingänge: eine Erstattung an den Kunden (Storno einer bezahlten Rechnung) bleibt zu zahlen
     if (ueberfaellig && !ueberfaellige && r.open > 0) return [];
-    const datum = ueberfaellig ? naechsterTag : r.dueDate;
+    // Eine Erstattung (open < 0) und Lastschriften behalten ihren Termin; sonst zählt, wann der Kunde erfahrungsgemäß zahlt (#2759)
+    const kontakt = kontakte.get(r.id);
+    const erwartet = r.open > 0 && kontakt && !verhalten.lastschrift.has(r.id) ? erwartung(k, r.dueDate, verhalten.mediane.get(kontakt)) : null;
+    const datum = erwartet?.datum ?? (ueberfaellig ? naechsterTag : r.dueDate);
     const rechnung = steuern.get(r.id);
     const steuer =
       rechnung && rechnung.gross !== 0 && k.versteuerung(datum) === "ist" && !k.kleinunternehmer(datum)
@@ -49,6 +65,7 @@ async function forderungen(k: Kontext, receivables: OpenPosition[], ueberfaellig
       quelle: { art: "rechnung", id: r.id },
       sicherheit: ueberfaellig ? "geschaetzt" : "erwartet",
       ...(ueberfaellig ? { ueberfaellig: true, faellig: r.dueDate } : {}),
+      ...(erwartet ? { zahlungsverhalten: erwartet.zahlungsverhalten } : {}),
       ...(steuer !== 0 ? { steuer: { betrag: steuer, datum } } : {}),
     });
   });

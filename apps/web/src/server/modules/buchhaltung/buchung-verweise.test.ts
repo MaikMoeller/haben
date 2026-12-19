@@ -96,7 +96,7 @@ describe.skipIf(!testDatabaseUrl)("Verweise zwischen Buchung, Rechnung und Banku
     expect(journal.find((e) => e.sourceType === "allocation")?.transactionId).toBe(transactionId);
     // Andere Herkünfte haben keinen Umsatz
     expect(journal.find((e) => e.sourceType === "invoice")?.transactionId).toBeNull();
-    const forderungen = await buchhaltung.kontenblatt("1400", buchhaltung.ledgerRange(2026, "m3"));
+    const forderungen = await buchhaltung.kontenblatt("1400", buchhaltung.ledgerRange({ beginnMonat: 1 }, 2026, "m3"));
     expect(forderungen.zeilen.find((z) => z.sourceType === "allocation")?.transactionId).toBe(transactionId);
   }, 30_000);
 

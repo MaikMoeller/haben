@@ -32,6 +32,7 @@ export function lstbAusdruckPdfData({ werte: w, angaben: { arbeitnehmer: n, arbe
   const m = w.merkmale.at(-1)!;
   const leer = "";
   const zeile = (nr: string, text: string, wert = leer) => ({ nr, text, wert });
+  // Kein Buchungsjahr: die ersten vier Ziffern der Steuernummer (Finanzamtsnummer)
   const fa = a.steuernummer13.slice(0, 4);
   return {
     docTitle: `Lohnsteuerbescheinigung ${w.jahr} ${n.vorname} ${n.nachname}`,

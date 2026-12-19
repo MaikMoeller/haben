@@ -1,4 +1,4 @@
-import { isEinzelunternehmen } from "@haben/core";
+import { isEinzelunternehmen, kalenderjahr, kalenderjahrZeitraum, wirtschaftsjahrZu } from "@haben/core";
 import {
   abgabefrist,
   dauerfristActive,
@@ -87,7 +87,8 @@ export function sondervorauszahlungFristen(c: Kontext, frequencies: Frequencies,
   // Sondervorauszahlung: Bei monatlicher Abgabe mit Dauerfristverlängerung jedes Jahr neu, zum Termin aus
   // `sondervorauszahlungTermin` (§ 48 UStDV, #2648), im Gründungsjahr wie im Bereich Dauerfristverlängerung ab dem
   // Gründungsdatum. Erledigt, sobald sie für das Jahr eingetragen ist.
-  for (let year = Number(c.start.slice(0, 4)) + 1; year <= Number(c.bis.slice(0, 4)); year++) {
+  // Kalenderjahr: Sondervorauszahlung der Dauerfristverlängerung (Umsatzsteuer)
+  for (let year = kalenderjahr(c.start) + 1; year <= kalenderjahr(c.bis); year++) {
     const termin = sondervorauszahlungTermin(frequencies, year, c.bundesland, c.company.foundedOn);
     if (!termin || !dauerfristActive(dauerfrist, year)) continue;
     const datum = termin.datum;
@@ -132,18 +133,22 @@ export function erklaerungFristen(c: Kontext, sentAnnual: { form: string; year: 
   const fristen: Frist[] = [];
   // Jahreserklärungen ohne Steuerberater, ab dem ersten Buchungsjahr
   const sentForms = new Set(sentAnnual.map((s) => `${s.form}-${s.year}`));
-  for (let year = Number(c.start.slice(0, 4)); year <= Number(c.today.slice(0, 4)); year++) {
+  // Kalenderjahr: Veranlagungszeitraum der Jahreserklärungen. Erklärungen zum Gewinn erst ab dem Jahr, in dem das erste
+  // Wirtschaftsjahr endet (#2880)
+  const erstesWirtschaftsjahr = wirtschaftsjahrZu(`${c.start}-01`, { beginnMonat: c.company.wirtschaftsjahrBeginn }).jahr;
+  for (let year = kalenderjahr(c.start); year <= kalenderjahr(c.today); year++) {
     const datum = abgabefrist(year, c.bundesland);
     // Kleinunternehmer geben erst ab 2024 keine Umsatzsteuererklärung mehr ab (§ 18 Abs. 3 UStG); Stand im Jahr selbst
-    const ust = !c.kleinunternehmerAm(`${year}-12-31`) || year < 2024;
+    const ust = !c.kleinunternehmerAm(kalenderjahrZeitraum(year).bis) || year < 2024;
     // GmbH und UG: keine EÜR, dafür Körperschaft- und Gewerbesteuer und die E-Bilanz mit der Frist der Steuererklärung
     // (§ 5b EStG, § 149 Abs. 2 AO). Die Einkommensteuererklärung gibt man in Mein ELSTER ab; Haben führt ihre Frist nicht (#2739)
     const kapitalgesellschaft = isKapitalgesellschaft(c.company.rechtsform);
     const bilanz = gewinnermittlungImJahr(c.company, year) === "bilanz";
+    const gewinn = year >= erstesWirtschaftsjahr;
     const forms = [
       ...(ust ? (["ust"] as const) : []),
-      ...(kapitalgesellschaft ? (["kst", "gewst"] as const) : []),
-      ...(bilanz ? (["ebilanz"] as const) : (["euer"] as const)),
+      ...(gewinn && kapitalgesellschaft ? (["kst", "gewst"] as const) : []),
+      ...(!gewinn ? [] : bilanz ? (["ebilanz"] as const) : (["euer"] as const)),
     ];
     for (const form of forms) {
       const erledigt = sentForms.has(`${form}-${year}`);
@@ -168,7 +173,8 @@ export function vorauszahlungFristen(c: Kontext): Frist[] {
   // Einkommensteuer-Vorauszahlungen; ob welche festgesetzt sind, steht im Bescheid. Wer keine zahlt, schaltet die
   // Hinweise in den Einstellungen ab (#1240) und bekommt dann auch keinen Kalendereintrag
   if (c.company.taxpayer.a && isEinzelunternehmen(c.company.rechtsform) && !c.company.taxpayer.keineVorauszahlungen) {
-    for (const year of [Number(c.today.slice(0, 4)), Number(c.today.slice(0, 4)) + 1]) {
+    // Kalenderjahr: Vorauszahlungstermine
+    for (const year of [kalenderjahr(c.today), kalenderjahr(c.today) + 1]) {
       for (const [index, datum] of vorauszahlungstermine(year, c.bundesland).entries()) {
         if (datum < c.today || datum > c.bis) continue;
         fristen.push({
@@ -201,7 +207,8 @@ export async function kapestFristen(c: Kontext): Promise<Frist[]> {
         titel: `Kapitalertragsteuer-Anmeldung (Zufluss ${d.zufluss.split("-").reverse().join(".")})`,
         detail: "Anmeldung und Zahlung der einbehaltenen Kapitalertragsteuer, Soli und Kirchensteuer",
         status: d.angemeldet ? "erledigt" : "offen",
-        link: `/ausschuettungen?jahr=${d.zufluss.slice(0, 4)}`,
+        // Die Seite zeigt die Ausschüttungen eines Wirtschaftsjahres (#2880)
+        link: `/ausschuettungen?jahr=${wirtschaftsjahrZu(d.zufluss, { beginnMonat: c.company.wirtschaftsjahrBeginn }).jahr}`,
       });
     }
   }

@@ -102,13 +102,13 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
   it.each(["gmbh", "ug"] as const)("neue %s-Anforderung erhält das aufgeschobene Bilanzverfahren", (rechtsform) =>
     withActor(actor, async (tx) => {
       const draft = await invoice(tx, { variant: "abschlag", advanceType: "anzahlung", advanceAccounting: null }, [], rest, false);
-      expect(await procedure(draft, [], { rechtsform }, tx)).toEqual({ advanceAccounting: "deferred", replacesInvoiceId: null });
+      expect(await procedure(draft, [], { rechtsform, wirtschaftsjahrBeginn: 1 }, tx)).toEqual({ advanceAccounting: "deferred", replacesInvoiceId: null });
     }),
   );
 
   it.each(["einzelunternehmen", "ek"] as const)("%s: neue Anzahlungen folgen dem Rechnungsjahr, Altbelege behalten ihr Verfahren", (rechtsform) =>
     withActor(actor, async (tx) => {
-      const company = { rechtsform, bilanzAbJahr: 2027 };
+      const company = { rechtsform, bilanzAbJahr: 2027, wirtschaftsjahrBeginn: 1 };
       const alt = await invoice(tx, { issueDate: "2026-12-01", variant: "abschlag", advanceType: "anzahlung", advanceAccounting: null }, [], rest, false);
       expect(await procedure(alt, [], company, tx)).toEqual({ advanceAccounting: null, replacesInvoiceId: null });
       const neu = await invoice(tx, { issueDate: "2027-01-01", variant: "abschlag", advanceType: "anzahlung", advanceAccounting: null }, [], rest, false);
@@ -120,8 +120,11 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
   it("Einzelunternehmen und erbrachte Teilleistung erhalten keine Anzahlungsabgrenzung", () =>
     withActor(actor, async (tx) => {
       const draft = await invoice(tx, { variant: "abschlag", advanceType: "anzahlung", advanceAccounting: null }, [], rest, false);
-      expect(await procedure(draft, [], { rechtsform: "einzelunternehmen" }, tx)).toEqual({ advanceAccounting: null, replacesInvoiceId: null });
-      expect(await procedure({ ...draft, advanceType: "teilleistung" }, [], { rechtsform: "gmbh" }, tx)).toEqual({
+      expect(await procedure(draft, [], { rechtsform: "einzelunternehmen", wirtschaftsjahrBeginn: 1 }, tx)).toEqual({
+        advanceAccounting: null,
+        replacesInvoiceId: null,
+      });
+      expect(await procedure({ ...draft, advanceType: "teilleistung" }, [], { rechtsform: "gmbh", wirtschaftsjahrBeginn: 1 }, tx)).toEqual({
         advanceAccounting: null,
         replacesInvoiceId: null,
       });
@@ -131,7 +134,10 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
     withActor(actor, async (tx) => {
       const old = await advance(tx, { advanceAccounting: null });
       const draft = await invoice(tx, { advanceAccounting: null }, [old.id], rest, false);
-      expect(await procedure(draft, lines([old.id]), { rechtsform: "gmbh" }, tx)).toEqual({ advanceAccounting: null, replacesInvoiceId: null });
+      expect(await procedure(draft, lines([old.id]), { rechtsform: "gmbh", wirtschaftsjahrBeginn: 1 }, tx)).toEqual({
+        advanceAccounting: null,
+        replacesInvoiceId: null,
+      });
     }));
 
   it("eine neue markierte Anforderung unter mehreren Abzügen genügt für die erste Schlussleistung", () =>
@@ -139,7 +145,7 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
       const old = await advance(tx, { advanceAccounting: null });
       const fresh = await advance(tx);
       const draft = await invoice(tx, { advanceAccounting: null }, [old.id, fresh.id], rest, false);
-      expect(await procedure(draft, lines([old.id, fresh.id]), { rechtsform: "gmbh" }, tx)).toEqual({
+      expect(await procedure(draft, lines([old.id, fresh.id]), { rechtsform: "gmbh", wirtschaftsjahrBeginn: 1 }, tx)).toEqual({
         advanceAccounting: "deferred",
         replacesInvoiceId: null,
       });
@@ -150,7 +156,7 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
       const original = await advance(tx, { advanceAccounting: marker });
       const correction = await invoice(tx, { kind: "korrektur", variant: null, correctsId: original.id, advanceAccounting: marker }, [], []);
       const draft = await invoice(tx, { kind: "storno", variant: null, correctsId: correction.id, advanceAccounting: null }, [], [], false);
-      expect(await procedure(draft, [], { rechtsform: marker ? "einzelunternehmen" : "gmbh" }, tx)).toEqual({
+      expect(await procedure(draft, [], { rechtsform: marker ? "einzelunternehmen" : "gmbh", wirtschaftsjahrBeginn: 1 }, tx)).toEqual({
         advanceAccounting: marker,
         replacesInvoiceId: null,
       });
@@ -163,7 +169,7 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
       const b = await advance(tx);
       const original = await previous(tx, [a.id, b.id]);
       const draft = await invoice(tx, { issueDate: "2027-03-01", advanceAccounting: null }, [b.id, a.id], rest, false);
-      expect(await procedure(draft, lines([b.id, a.id, a.id]), { rechtsform: "gmbh" }, tx)).toEqual({
+      expect(await procedure(draft, lines([b.id, a.id, a.id]), { rechtsform: "gmbh", wirtschaftsjahrBeginn: 1 }, tx)).toEqual({
         advanceAccounting: "deferred",
         replacesInvoiceId: original.id,
       });
@@ -176,7 +182,7 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
       const second = await invoice(tx, { issueDate: "2027-03-01", replacesInvoiceId: original.id }, [a.id]);
       await cancel(tx, second);
       const draft = await invoice(tx, { issueDate: "2027-05-01", advanceAccounting: null }, [a.id], rest, false);
-      expect(await procedure(draft, lines([a.id]), { rechtsform: "gmbh" }, tx)).toEqual({
+      expect(await procedure(draft, lines([a.id]), { rechtsform: "gmbh", wirtschaftsjahrBeginn: 1 }, tx)).toEqual({
         advanceAccounting: "deferred",
         replacesInvoiceId: second.id,
       });
@@ -188,7 +194,7 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
       const b = await advance(tx);
       await previous(tx, [a.id, b.id]);
       const draft = await invoice(tx, { advanceAccounting: null }, [a.id], rest, false);
-      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh" }, tx)).rejects.toThrow(/Abzüge.*überein/);
+      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh", wirtschaftsjahrBeginn: 1 }, tx)).rejects.toThrow(/Abzüge.*überein/);
     }));
 
   it("auch ein Cent Preisabweichung ist keine automatisch datierte Entgeltänderung", () =>
@@ -196,7 +202,7 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
       const a = await advance(tx);
       await previous(tx, [a.id]);
       const draft = await invoice(tx, { advanceAccounting: null }, [a.id], [{ rate: 1900, base: 69_999, tax: 13_300 }], false);
-      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh" }, tx)).rejects.toThrow(/Beträge.*Steuersatz/);
+      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh", wirtschaftsjahrBeginn: 1 }, tx)).rejects.toThrow(/Beträge.*Steuersatz/);
     }));
 
   it("derselbe Bruttorest mit anderer Satzverteilung ist kein betragsgleicher Ersatz", () =>
@@ -214,7 +220,7 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
         false,
       );
       expect(draft.gross).toBe(83_300);
-      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh" }, tx)).rejects.toThrow(/Beträge.*Steuersatz/);
+      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh", wirtschaftsjahrBeginn: 1 }, tx)).rejects.toThrow(/Beträge.*Steuersatz/);
     }));
 
   it.each(["customer", "treatment", "currency", "performance"] as const)("Ersatz mit verändertem %s wird abgelehnt", (field) =>
@@ -228,7 +234,9 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
         performance: { serviceFrom: "2027-03-01" },
       };
       const draft = await invoice(tx, { advanceAccounting: null, ...changes[field] }, [a.id], rest, false);
-      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh" }, tx)).rejects.toThrow(/Kunde.*Steuerbehandlung.*Währung.*Leistungsdatum/);
+      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh", wirtschaftsjahrBeginn: 1 }, tx)).rejects.toThrow(
+        /Kunde.*Steuerbehandlung.*Währung.*Leistungsdatum/,
+      );
     }),
   );
 
@@ -237,7 +245,7 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
       const a = await advance(tx);
       await invoice(tx, {}, [a.id]);
       const draft = await invoice(tx, { advanceAccounting: null }, [a.id], rest, false);
-      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh" }, tx)).rejects.toThrow(/noch nicht storniert/);
+      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh", wirtschaftsjahrBeginn: 1 }, tx)).rejects.toThrow(/noch nicht storniert/);
     }));
 
   it("zwei unabhängige historische Schlussbelege werden nicht über das jüngste Datum zu einer Ersatzkette geraten", () =>
@@ -246,7 +254,7 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
       await previous(tx, [a.id]);
       await previous(tx, [a.id]);
       const draft = await invoice(tx, { advanceAccounting: null }, [a.id], rest, false);
-      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh" }, tx)).rejects.toThrow(/nicht eindeutig/);
+      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh", wirtschaftsjahrBeginn: 1 }, tx)).rejects.toThrow(/nicht eindeutig/);
     }));
 
   it("eine echte Korrektur der bisherigen Schlussleistung wird nicht durch einen Ersatz still rückdatiert", () =>
@@ -255,7 +263,7 @@ describe.skipIf(!testDatabaseUrl)("Bilanzverfahren und eindeutiger Schlussrechnu
       const original = await previous(tx, [a.id]);
       await invoice(tx, { kind: "korrektur", variant: null, correctsId: original.id }, [], [{ rate: 1900, base: -10_000, tax: -1900 }]);
       const draft = await invoice(tx, { advanceAccounting: null }, [a.id], rest, false);
-      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh" }, tx)).rejects.toThrow(/Korrektur.*fachlich/);
+      await expect(procedure(draft, lines([a.id]), { rechtsform: "gmbh", wirtschaftsjahrBeginn: 1 }, tx)).rejects.toThrow(/Korrektur.*fachlich/);
     }));
 
   it("neue Felder werden beim Festschreiben versiegelt; ein Vorgänger hat höchstens einen finalen Ersatz", async () => {

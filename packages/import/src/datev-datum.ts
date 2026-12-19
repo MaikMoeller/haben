@@ -6,6 +6,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export function isoDate(year: number, month: number, day: number): string | null {
   const d = new Date(Date.UTC(year, month - 1, day));
+  // Kein Buchungsjahr: Prüfung eines gültigen Datums
   if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
   return `${year}-${pad(month)}-${pad(day)}`;
 }
@@ -44,6 +45,7 @@ export function resolveDate(value: string, header: DatevHeader, where: string, w
   const ddmm = v.padStart(4, "0");
   const day = Number(ddmm.slice(0, 2));
   const month = Number(ddmm.slice(2));
+  // Kein Buchungsjahr: Jahr aus dem Kopf der DATEV-Datei
   const startYear = Number(header.fiscalYearStart.slice(0, 4));
   const startMonth = Number(header.fiscalYearStart.slice(5, 7));
   const year = month < startMonth ? startYear + 1 : startYear;
@@ -53,6 +55,7 @@ export function resolveDate(value: string, header: DatevHeader, where: string, w
   const { dateFrom, dateTo } = header;
   const inRange = (d: string) => (!dateFrom || d >= dateFrom) && (!dateTo || d <= dateTo);
   if (date && inRange(date)) return date;
+  // Kein Buchungsjahr: Jahre aus dem Kopf der DATEV-Datei
   const years = [dateFrom, dateTo].filter((d) => d !== null).map((d) => Number(d.slice(0, 4)));
   for (const y of [...new Set(years)]) {
     const other = isoDate(y, month, day);

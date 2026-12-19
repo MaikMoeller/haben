@@ -1,4 +1,4 @@
-import { bwaZeitraum, kalenderjahr, type EuerAusJournal, type EuerLineKey } from "@haben/core";
+import { kalenderjahr, kalenderjahrZeitraum, type EuerAusJournal, type EuerLineKey } from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
 import { euerAusJournal } from "./euer-journal.ts";
 import type { EuerBeitraege } from "./euer-journal-buchungen.ts";
@@ -59,7 +59,8 @@ export async function kostenstellenEuer(von: string, bis: string, dimension: "ko
     },
     true,
   );
-  const ganzesJahr = bwaZeitraum("jahr", jahr);
+  // Kalenderjahr: Die EÜR gibt es nur ohne Bilanz, eine GmbH oder UG bilanziert immer (#2880)
+  const ganzesJahr = kalenderjahrZeitraum(jahr);
   if (von === ganzesJahr.von && bis === ganzesJahr.bis) {
     const ergebnis = await euerAusDemJournal(jahr, q, { journal });
     for (const zeile of euerAbschlussDifferenzen(euerBeitragszeilen(journal.summe), ergebnis)) {

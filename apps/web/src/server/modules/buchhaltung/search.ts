@@ -3,6 +3,7 @@ import { type SQL, and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-
 import { amountIn, inEinerVon, likePattern, numberRank, unaccentIlike } from "../../../lib/search.ts";
 import { db, schema } from "../../db/index.ts";
 import { firstHits, partsFor, runSearchParts, searchPart } from "../../db/search-parts.ts";
+import { suchformIlike, suchformMuster } from "../../db/volltext.ts";
 import { refreshOwnAccountNames } from "../eigene-konten/index.ts";
 import { knownAccounts } from "./journal.ts";
 
@@ -60,6 +61,8 @@ function bookingEntriesSelect(query: string, limit: number, frame: Kontenrahmen,
 
   const jl = schema.journalLines;
   const pattern = likePattern(query);
+  // Buchungstext in der Vergleichsform ohne Punkt, Bindestrich und Leerzeichen („ABC“ findet „A.B.C.“, #3447)
+  const muster = suchformMuster(query);
   const range = parseEuroSearchRange(query);
   // Soll und Haben stehen ohne Vorzeichen; 0 steht in jeder Zeile auf der leeren Seite und fände jede Buchung
   const lineRange =
@@ -97,7 +100,12 @@ function bookingEntriesSelect(query: string, limit: number, frame: Kontenrahmen,
         ]
       : []),
   ].map((condition) => neueste(inArray(je.id, db.select({ id: jl.entryId }).from(jl).where(condition))));
-  const textMatches = neueste(or(unaccentIlike(je.description, pattern), ...(queryDate !== null ? [eq(je.date, queryDate)] : [])));
+  const textMatches = neueste(
+    or(
+      muster !== null ? suchformIlike(je.description, muster) : unaccentIlike(je.description, pattern),
+      ...(queryDate !== null ? [eq(je.date, queryDate)] : []),
+    ),
+  );
 
   // Ein `id in (Unterabfrage)` im `or` ließe Postgres alle Buchungen lesen; als `union` nutzt jeder Teil seinen Index
   return db

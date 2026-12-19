@@ -146,6 +146,8 @@ describe.skipIf(!testDatabaseUrl)("Belege: wartend auf den Umrechnungskurs (Post
     const api = await import("../api/documents.ts");
     const response = await api.listDocumentsHandler({
       actor,
+      tokenId: "test",
+      scopes: [],
       params: {},
       query: { status: "wartend" },
       body: null,

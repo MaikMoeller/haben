@@ -50,7 +50,9 @@ export const externalInvoiceSchema = z
         "Was die Datei ist; korrektur: mindert eine übernommene Rechnung teilweise. Ohne E-Rechnung unbekannt (dann eine Rechnung, Storno und Korrektur nimmt Haben nur als E-Rechnung)",
       ),
     filename: z.string().describe("Dateiname aus dem ersten Einliefern"),
-    herkunft: z.enum(["email", "api"]).describe("email: aus dem Ordner für Ausgangsrechnungen des Postfachs; api: über diesen Endpunkt"),
+    herkunft: z
+      .enum(["email", "api", "beleg"])
+      .describe("email: aus dem Ordner für Ausgangsrechnungen des Postfachs; api: über diesen Endpunkt; beleg: aus einem hochgeladenen Beleg (Gutschrift)"),
     invoiceId: z.uuid().nullable().describe("Die daraus übernommene Rechnung, das Storno oder die Korrektur (GET /rechnungen/{id})"),
     storniert: z
       .object({ id: z.uuid(), number: z.string() })

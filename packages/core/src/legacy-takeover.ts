@@ -1,7 +1,10 @@
+import { datumDeutsch } from "./period.ts";
 import { addDays } from "./holidays.ts";
 import type { Cents } from "./money.ts";
 import type { Rechtsform } from "./rechtsform.ts";
 import { gewinnermittlungImJahr, type Gewinnermittlungsbeginn } from "./gewinnermittlung.ts";
+import { MONTHS } from "./period.ts";
+import { WIRTSCHAFTSJAHR_KALENDERJAHR, wirtschaftsjahr, wirtschaftsjahrBis, wirtschaftsjahrZu, type WirtschaftsjahrEinstellung } from "./wirtschaftsjahr.ts";
 
 /*
  * Übernahme offener Posten aus Lexoffice oder sevDesk zum Stichtag: dem letzten Tag der alten Buchhaltung. Gebucht wird
@@ -74,7 +77,7 @@ export function legacyOpenAt(voucher: LegacyOpenVoucher, cutoff: string): Legacy
 export interface TakeoverCutoffInput extends Gewinnermittlungsbeginn {
   /** Erste Eröffnung im Journal, die nicht storniert ist: Dort beginnen die Bücher in Haben */
   openingDate: string | null;
-  /** Letztes Jahr im archivierten DATEV-Stapel */
+  /** Letztes Jahr im archivierten DATEV-Stapel (Wirtschaftsjahr) */
   stapelYear: number | null;
   /** Letztes Belegdatum in Lexoffice bzw. sevDesk */
   lastVoucherDate: string | null;
@@ -83,6 +86,8 @@ export interface TakeoverCutoffInput extends Gewinnermittlungsbeginn {
   today: string;
   /** Vom Nutzer gewählt; gilt nur, wenn nichts den Stichtag festlegt, und ist vorher mit takeoverCutoffIssue geprüft */
   requested?: string | null;
+  /** Wirtschaftsjahr der Firma (#2880); ohne Angabe das Kalenderjahr */
+  einstellung?: WirtschaftsjahrEinstellung;
 }
 
 export interface TakeoverCutoff {
@@ -94,8 +99,10 @@ export interface TakeoverCutoff {
   fixed: string | null;
 }
 
-const yearEnd = (year: number) => `${year}-12-31`;
-const dayOf = (date: string) => `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}`;
+/** Letzter Tag des Wirtschaftsjahres `year` */
+const yearEnd = (year: number, e: WirtschaftsjahrEinstellung) => wirtschaftsjahr(year, e)!.bis;
+/** Das Wirtschaftsjahr, zu dem ein Tag gehört */
+const jahrVon = (date: string, e: WirtschaftsjahrEinstellung) => wirtschaftsjahrZu(date, e).jahr;
 
 function at(date: string, fixed: string | null): TakeoverCutoff {
   return { date, bookingDate: addDays(date, 1), fixed };
@@ -108,41 +115,59 @@ function at(date: string, fixed: string | null): TakeoverCutoff {
  * Eröffnung bzw. den DATEV-Stapel fest.
  */
 function cutoffOfFirstTakeover(input: TakeoverCutoffInput): TakeoverCutoff | null {
-  if (!input.firstTakeoverDate || gewinnermittlungImJahr(input, Number(input.firstTakeoverDate.slice(0, 4))) === "bilanz") return null;
+  const e = input.einstellung ?? WIRTSCHAFTSJAHR_KALENDERJAHR;
+  if (!input.firstTakeoverDate || gewinnermittlungImJahr(input, jahrVon(input.firstTakeoverDate, e)) === "bilanz") return null;
   return at(
     addDays(input.firstTakeoverDate, -1),
-    `Die ersten offenen Posten sind zum ${dayOf(input.firstTakeoverDate)} übernommen; alle weiteren kommen zum selben Stichtag, sonst bliebe ein dazwischen bezahlter Posten in Haben offen.`,
+    `Die ersten offenen Posten sind zum ${datumDeutsch(input.firstTakeoverDate)} übernommen; alle weiteren kommen zum selben Stichtag, sonst bliebe ein dazwischen bezahlter Posten in Haben offen.`,
   );
 }
 
 /**
  * Stichtag der Übernahme. Eine gebuchte Eröffnung legt ihn fest (der Tag davor), im Einzelunternehmen die erste
- * Übernahme eines offenen Postens, bei GmbH und UG der DATEV-Stapel: Dessen Eröffnung steht am 1.1. nach dem letzten
- * Stapeljahr, und nur so enthält ihr Saldo genau die Posten, die am Stichtag offen waren. Sonst ist er der 31.12. des
- * letzten Jahres der alten Buchhaltung; reicht die ins laufende Jahr, im Einzelunternehmen der Tag vor heute (Umzug unter
- * dem Jahr), bei GmbH und UG der 31.12. des Vorjahres, weil ihre Eröffnung immer am 1. Januar steht.
+ * Übernahme eines offenen Postens, bei GmbH und UG der DATEV-Stapel: Dessen Eröffnung steht am ersten Tag nach dem
+ * letzten Stapeljahr, und nur so enthält ihr Saldo genau die Posten, die am Stichtag offen waren. Sonst ist er der letzte
+ * Tag des letzten Jahres der alten Buchhaltung; reicht die ins laufende Jahr, im Einzelunternehmen der Tag vor heute
+ * (Umzug unter dem Jahr), bei GmbH und UG das Ende des Vorjahres, weil ihre Eröffnung immer am ersten Tag eines
+ * Wirtschaftsjahres steht. Jahre sind Wirtschaftsjahre (#2880).
  */
 export function takeoverCutoff(input: TakeoverCutoffInput): TakeoverCutoff {
-  if (input.openingDate) return at(addDays(input.openingDate, -1), `Die Bücher in Haben beginnen mit der Eröffnung am ${dayOf(input.openingDate)}.`);
+  const e = input.einstellung ?? WIRTSCHAFTSJAHR_KALENDERJAHR;
+  if (input.openingDate) return at(addDays(input.openingDate, -1), `Die Bücher in Haben beginnen mit der Eröffnung am ${datumDeutsch(input.openingDate)}.`);
   const takenOver = cutoffOfFirstTakeover(input);
   if (takenOver) return takenOver;
-  const kapg = gewinnermittlungImJahr(input, input.stapelYear !== null ? input.stapelYear + 1 : Number(input.today.slice(0, 4))) === "bilanz";
-  if (kapg && input.stapelYear !== null)
-    return at(yearEnd(input.stapelYear), `Die Eröffnung aus dem DATEV-Stapel ${input.stapelYear} steht am 1.1.${input.stapelYear + 1}.`);
+  const currentYear = jahrVon(input.today, e);
+  const kapg = gewinnermittlungImJahr(input, input.stapelYear !== null ? input.stapelYear + 1 : currentYear) === "bilanz";
+  if (kapg && input.stapelYear !== null) {
+    const ende = yearEnd(input.stapelYear, e);
+    return at(ende, `Die Eröffnung aus dem DATEV-Stapel ${input.stapelYear} steht am ${eroeffnungstag(addDays(ende, 1))}.`);
+  }
   if (input.requested) return at(input.requested, null);
-  const currentYear = Number(input.today.slice(0, 4));
-  const years = [input.stapelYear, input.lastVoucherDate ? Number(input.lastVoucherDate.slice(0, 4)) : null].filter((y) => y !== null);
+  const years = [input.stapelYear, input.lastVoucherDate ? jahrVon(input.lastVoucherDate, e) : null].filter((y) => y !== null);
   const lastYear = years.length > 0 ? Math.max(...years) : currentYear - 1;
-  if (lastYear < currentYear) return at(yearEnd(lastYear), null);
-  return at(kapg ? yearEnd(currentYear - 1) : addDays(input.today, -1), null);
+  if (lastYear < currentYear) return at(yearEnd(lastYear, e), null);
+  return at(kapg ? yearEnd(currentYear - 1, e) : addDays(input.today, -1), null);
 }
 
+/** „1.1.2027“ wie bisher für den 1. Januar, sonst das Datum */
+const eroeffnungstag = (date: string) => (date.endsWith("-01-01") ? `1.1.${date.slice(0, 4)}` : datumDeutsch(date));
+
 /** Prüft einen gewählten Stichtag; null = in Ordnung */
-export function takeoverCutoffIssue(date: string, rechtsform: Rechtsform, today: string, firma: Gewinnermittlungsbeginn = { rechtsform }): string | null {
+export function takeoverCutoffIssue(
+  date: string,
+  rechtsform: Rechtsform,
+  today: string,
+  firma: Gewinnermittlungsbeginn = { rechtsform },
+  einstellung: WirtschaftsjahrEinstellung,
+): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || addDays(date, 0) !== date) return "Der Stichtag ist kein gültiges Datum.";
   if (date >= today) return "Der Stichtag liegt vor heute: Er ist der letzte Tag der alten Buchhaltung.";
-  if (gewinnermittlungImJahr(firma, Number(addDays(date, 1).slice(0, 4))) === "bilanz" && !date.endsWith("-12-31"))
-    return "Bei Bilanzierung ist der Stichtag ein 31. Dezember: Die Eröffnung in Haben steht immer am 1. Januar.";
+  if (gewinnermittlungImJahr(firma, jahrVon(addDays(date, 1), einstellung)) === "bilanz" && !wirtschaftsjahrBis(date, einstellung)) {
+    // Ende und Beginn des Wirtschaftsjahres, etwa „ein 31. Dezember … am 1. Januar“ oder „ein 30. September … am 1. Oktober“
+    const ende = addDays(`2001-${String(einstellung.beginnMonat).padStart(2, "0")}-01`, -1);
+    const monat = (m: number) => MONTHS[m - 1];
+    return `Bei Bilanzierung ist der Stichtag ein ${Number(ende.slice(8, 10))}. ${monat(Number(ende.slice(5, 7)))}: Die Eröffnung in Haben steht immer am 1. ${monat(einstellung.beginnMonat)}.`;
+  }
   return null;
 }
 
@@ -155,5 +180,5 @@ export function takeoverCutoffConflict(requested: string, input: TakeoverCutoffI
   if (input.openingDate) return null;
   const takenOver = cutoffOfFirstTakeover(input);
   if (!takenOver || takenOver.date === requested) return null;
-  return `Der Stichtag steht seit der ersten Übernahme offener Posten fest auf dem ${dayOf(takenOver.date)}.`;
+  return `Der Stichtag steht seit der ersten Übernahme offener Posten fest auf dem ${datumDeutsch(takenOver.date)}.`;
 }

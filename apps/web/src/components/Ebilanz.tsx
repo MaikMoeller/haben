@@ -38,7 +38,19 @@ export interface EbilanzData {
  * E-Bilanz (§ 5b EStG) auf der Abschluss-Seite: offene Punkte, Prüfen und Senden über ERiC, Verlauf. Daneben „Schon anders
  * übermittelt?“ für die E-Bilanz der Steuerberatung (#2174); ist sie vermerkt, fehlt das Senden.
  */
-export function Ebilanz({ year, ebilanz, setup, closed }: { year: number; ebilanz: EbilanzData; setup: ElsterSetup; closed: boolean }) {
+export function Ebilanz({
+  year,
+  stichtag,
+  ebilanz,
+  setup,
+  closed,
+}: {
+  year: number;
+  stichtag: string;
+  ebilanz: EbilanzData;
+  setup: ElsterSetup;
+  closed: boolean;
+}) {
   const router = useRouter();
   const submit = useServerFn(submitEbilanzFn);
   const abwarten = useElsterAuftrag();
@@ -109,7 +121,9 @@ export function Ebilanz({ year, ebilanz, setup, closed }: { year: number; ebilan
             }
           />
         )}
-        {!ebilanz.sent && <EbilanzVermerk year={year} vermerk={ebilanz.vermerk} closed={closed} offenAnfangs={!setup.herstellerIdConfigured} />}
+        {!ebilanz.sent && (
+          <EbilanzVermerk year={year} stichtag={stichtag} vermerk={ebilanz.vermerk} closed={closed} offenAnfangs={!setup.herstellerIdConfigured} />
+        )}
       </div>
     </div>
   );
@@ -121,11 +135,13 @@ export function Ebilanz({ year, ebilanz, setup, closed }: { year: number; ebilan
  */
 function EbilanzVermerk({
   year,
+  stichtag,
   vermerk,
   closed,
   offenAnfangs,
 }: {
   year: number;
+  stichtag: string;
   vermerk: AbschlussVermerkStand | null;
   closed: boolean;
   offenAnfangs: boolean;
@@ -144,7 +160,7 @@ function EbilanzVermerk({
         </p>
       )}
       {closed || vermerk ? (
-        <AbschlussVermerk art="ebilanz" year={year} vermerk={vermerk} />
+        <AbschlussVermerk art="ebilanz" year={year} stichtag={stichtag} vermerk={vermerk} />
       ) : (
         <p className="small" style={{ margin: 0 }}>
           Vermerken geht erst, wenn {year} abgeschlossen ist.

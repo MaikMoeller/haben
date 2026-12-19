@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
   backgroundInfo,
+  inspectBackgroundUpload,
   loadDesign,
   logoInfo,
   MAX_BACKGROUND_BYTES,
@@ -50,11 +51,16 @@ export const getBackground = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(() => backgroundInfo());
 
-export const uploadBackground = createServerFn({ method: "POST" })
+export const inspectBackground = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ base64: z.string().max(Math.ceil((MAX_BACKGROUND_BYTES * 4) / 3) + 16) }))
+  .handler(({ data }) => inspectBackgroundUpload(new Uint8Array(Buffer.from(data.base64, "base64"))));
+
+export const uploadBackground = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ base64: z.string().max(Math.ceil((MAX_BACKGROUND_BYTES * 4) / 3) + 16), fallbackConfirmed: z.boolean().optional() }))
   .handler(async ({ data, context }) => {
-    await saveBackground(context.user.id, new Uint8Array(Buffer.from(data.base64, "base64")));
+    await saveBackground(context.user.id, new Uint8Array(Buffer.from(data.base64, "base64")), data.fallbackConfirmed ?? false);
     return { ok: true };
   });
 

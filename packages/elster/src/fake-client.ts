@@ -50,6 +50,7 @@ export class FakeElsterClient implements ElsterClient {
     const sent = await this.send(xml, certificate, pin, { test: options.test, print: false });
     if (!sent.ok) return { ...sent, ...leer };
     if (!/<DatenArt>PostfachAnfrage<\/DatenArt>/.test(xml)) return { ...failure("Keine PostfachAnfrage."), ...leer };
+    // Kein Buchungsjahr: Jahr für das Testpostfach des unechten ELSTER-Clients
     const jahr = String(new Date().getFullYear() - 1);
     return {
       ...sent,

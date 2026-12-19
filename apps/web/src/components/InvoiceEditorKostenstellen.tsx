@@ -90,7 +90,7 @@ export function InvoiceEditorKostenstellen({ editor }: { editor: InvoiceEditorMo
   );
 }
 
-function Rechnungskostenstelle({
+export function Rechnungskostenstelle({
   kostenstellen,
   dimension,
   label,
@@ -102,7 +102,7 @@ function Rechnungskostenstelle({
   dimension: KostenstellenWahlwert["dimension"];
   label: string;
   value: string;
-  disabled: boolean;
+  disabled?: boolean;
   onChange: (id: string) => void;
 }) {
   const [geleert, setGeleert] = useState(false);

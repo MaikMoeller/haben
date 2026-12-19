@@ -17,6 +17,7 @@ export function ForeignTaxFields({
   disabled: boolean;
   update: (patch: Partial<OutgoingTaxDetails>) => void;
   treatment: TaxTreatment;
+  /** Gelten für die Leistung die Regeln des Kleinunternehmers (kleinunternehmerRegelnGelten)? Dann ist der Ort Pflicht */
   kleinunternehmer: boolean;
 }) {
   const required = kleinunternehmer || treatment === "eu_sonstige";

@@ -11,6 +11,11 @@ on:
     workflows: [Release]
     types: [completed]
 
+# Hängt eine Verbindung zur npm-Registry, wartete bun install bis zum Neuversuch sechs Minuten (in etwa jedem
+# zehnten Lauf in irgendeinem Job); so nach 30 Sekunden ohne Daten. Gilt nur für Leerlauf, nicht für langsame Downloads
+env:
+  BUN_CONFIG_HTTP_IDLE_TIMEOUT: 30
+
 jobs:
   screenshots:
     # workflow_run geht nach dem Namen, den auch ein Workflow aus einem Fork tragen kann: nie nach einem Pull Request
@@ -26,7 +31,7 @@ jobs:
       install: bun install --frozen-lockfile
       postgres: postgres:19
       # Die Tests leeren nur eine Datenbank, deren Name auf „e2e“ endet. E2E_TEIL=barrierefreiheit-voll startet nur
-      # den Hauptserver mit „ablauf“, „abzug“ und „mit-daten“, wo zz-doku-screenshots liegt (derselbe Teil wie im
+      # den Hauptserver mit „grundbestand“ und „mit-daten“, wo zz-doku-screenshots liegt (derselbe Teil wie im
       # Nachtlauf, e2e/durchlaeufe.ts); alle Durchläufe zusammen sprengen max_connections=100 des
       # Postgres-Dienstes („too many clients already“)
       postgres-db: haben_e2e

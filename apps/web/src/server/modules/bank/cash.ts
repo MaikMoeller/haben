@@ -13,6 +13,7 @@ import {
   type Kontenrahmen,
   type PostingLine,
   inCents,
+  kalenderjahr,
 } from "@haben/core";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -20,7 +21,7 @@ import { withActor } from "../../db/actor.ts";
 import { openBooks, openingCash, post, reverseLinesIn } from "../buchhaltung/index.ts";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { gbrPartnerForPosting, gbrPartnerNumberSchema, versteuerungForYear } from "../stammdaten/index.ts";
-import { invoiceTotalsById, lockInvoice } from "../rechnungen/index.ts";
+import { invoiceTotalsById, lockInvoice, zeilenZurRechnung } from "../rechnungen/index.ts";
 import { negatedShares } from "./settled-amounts.ts";
 import { reverseWriteOffRow } from "./write-offs.ts";
 
@@ -253,15 +254,24 @@ export async function reverseCashEntry(actor: string, id: string, today: string)
  * ohne Bemessungsgrundlage sie (#1116). Der Anteil je Satz wie in der Voranmeldung aus dem Kassenbuch (recordedTaxShares).
  */
 async function cashLinesWieHeute(tx: Tx, original: CashEntry, kontenrahmen: Kontenrahmen, gebucht: PostingLine[]): Promise<PostingLine[]> {
-  const year = Number(original.date.slice(0, 4));
+  // Versteuerung des Kalenderjahres der Ursprungsbuchung (Umsatzsteuer)
+  const year = kalenderjahr(original.date);
   if (!original.invoiceId) return gebucht;
-  const [invoice] = await tx.select({ taxTreatment: schema.invoices.taxTreatment }).from(schema.invoices).where(eq(schema.invoices.id, original.invoiceId));
+  // Eine Buchung mit KOST1 (#484) ist im heutigen Format gebucht; die Gegenbuchung dreht genau ihre Zeilen
+  if (gebucht.some((l) => l.kost1)) return gebucht;
+  const [invoice] = await tx
+    .select({ taxTreatment: schema.invoices.taxTreatment, lexofficeVoucherId: schema.invoices.lexofficeVoucherId, correctsId: schema.invoices.correctsId })
+    .from(schema.invoices)
+    .where(eq(schema.invoices.id, original.invoiceId));
   const totals = (await invoiceTotalsById([original.invoiceId], tx)).get(original.invoiceId);
   if (!invoice || !totals) return gebucht;
   const stored = original.taxSharesInvoiceId === original.invoiceId ? original.taxShares : null;
   const shares = recordedTaxShares(totals, original.amount, stored);
   const versteuerung = await versteuerungForYear(year, tx);
-  return zeilenWieHeute(gebucht, invoiceCashPaymentPosting(totals, original.amount, kontenrahmen, versteuerung, shares, invoice.taxTreatment));
+  return zeilenWieHeute(
+    gebucht,
+    await zeilenZurRechnung(tx, invoice, invoiceCashPaymentPosting(totals, original.amount, kontenrahmen, versteuerung, shares, invoice.taxTreatment)),
+  );
 }
 
 /**
@@ -282,7 +292,16 @@ async function reverseBookedCashEntry(tx: Tx, original: CashEntry, date: string)
     .where(eq(schema.journalEntries.id, original.journalEntryId));
   const books = await openBooks(tx);
   const kontenrahmen = (entry?.kontenrahmen ?? books.kontenrahmen) as Kontenrahmen;
-  const gebucht = lines.map((l) => ({ account: l.account, debit: l.debit, credit: l.credit, taxCode: l.taxCode as PostingLine["taxCode"], basis: l.basis }));
+  const gebucht = lines.map((l) => ({
+    account: l.account,
+    debit: l.debit,
+    credit: l.credit,
+    taxCode: l.taxCode as PostingLine["taxCode"],
+    basis: l.basis,
+    kost1: l.kost1,
+    kost2: l.kost2,
+    euerGruppierung: l.euerGruppierung,
+  }));
   const journalEntryId = await post(tx, books, {
     date,
     description: text,

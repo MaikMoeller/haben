@@ -2,7 +2,6 @@ import { formatEuro } from "@haben/core";
 import { readEInvoice, type IncomingInvoice } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
 import { openBooks } from "../buchhaltung/index.ts";
@@ -12,12 +11,12 @@ import { korrekturMismatch, korrekturZeilen, type KorrigierteRechnung } from "./
 import { assertForeignNumberingCurrent, raiseCounterForForeignNumber } from "./fremdnummer-kreis.ts";
 import { cancelledForeignInvoice, taxesOf } from "./fremdstorno.ts";
 import { hebtGanzAuf } from "./fremdstorno-pruefung.ts";
-import { FREMDSYSTEM, fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsystem.ts";
+import { fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsystem.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { postInvoice } from "./invoice-replacement-posting.ts";
 import { correctionBasis } from "./invoice-taxes.ts";
 import { getInvoice, type Invoice } from "./invoices.ts";
-import { createTakenOverInvoice } from "./rechnung-uebernehmen.ts";
+import { createTakenOverInvoice, postForeignInvoice } from "./rechnung-uebernehmen.ts";
 import { versteuerungIssues } from "./versteuerung-pruefung.ts";
 
 /*
@@ -100,7 +99,7 @@ async function correctableOriginal(tx: Tx, id: string, issueDate: string) {
   await lockInvoice(tx, id);
   const data = await getInvoice(id, tx);
   const original = data?.invoice;
-  if (!original || original.externalSource !== FREMDSYSTEM || original.kind !== "rechnung" || original.status !== "final")
+  if (!original || original.externalSource !== schema.FREMDSYSTEM || original.kind !== "rechnung" || original.status !== "final")
     throw new InvoiceError("Die Korrektur bezieht sich auf keine aus dem Fremdsystem übernommene Rechnung.");
   const problem = await originalProblem(original, tx);
   if (problem) throw new InvoiceError(`${problem}.`);
@@ -123,7 +122,7 @@ export async function adoptForeignCorrectionFile(
   const read = await readEInvoice(file).catch(() => null);
   if (!read) throw new InvoiceError("Eine Korrektur aus dem Fremdsystem übernimmt Haben nur aus einer E-Rechnung (ZUGFeRD) im PDF.");
   try {
-    return await withActor(actor, async (tx) => {
+    return await postForeignInvoice(actor, file.bytes, async (tx) => {
       const company = await openBooks(tx);
       const original = await correctableOriginal(tx, input.invoiceId, input.issueDate);
       if (hebtGanzAuf(read.invoice.taxes, await taxesOf(tx, original.id)))
@@ -163,7 +162,7 @@ export async function adoptForeignCorrectionFile(
         lines,
         pdf: file.bytes,
         xml: read.xml,
-        origin: { externalSource: FREMDSYSTEM, externalId: input.number },
+        origin: { externalSource: schema.FREMDSYSTEM, externalId: input.number },
         korrektur: { correctsId: original.id, original },
       });
       // Dieselben Grenzen wie beim Festschreiben einer eigenen Korrektur, mit allen Korrekturen der Rechnung

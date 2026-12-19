@@ -25,7 +25,8 @@ const ZIP_LIMITS: ZipLimits = { maxEntries: 2 * (3 + MAX_INVOICE_ATTACHMENTS + M
 const objekt = z.record(z.string(), z.unknown());
 const zeilen = z.array(objekt);
 const verweis = z.object({ file: z.string().max(200), sha256: z.string().regex(/^[0-9a-f]{64}$/) });
-const bild = verweis.extend({ format: z.enum(["png", "jpg"]) });
+const logo = verweis.extend({ format: z.enum(["png", "jpg"]) });
+const bild = verweis.extend({ format: z.enum(["png", "jpg", "pdf"]) });
 
 const aufbauSchema = z.object({
   format: z.literal(SETTINGS_EXPORT_FORMAT),
@@ -34,7 +35,7 @@ const aufbauSchema = z.object({
   company: objekt.nullable(),
   einrichtung: objekt.nullable(),
   letterheadProfiles: zeilen,
-  logo: bild.nullable(),
+  logo: logo.nullable(),
   background: bild.nullable(),
   // Ab Version 12 (#1376); ältere Dateien haben keine
   fonts: z

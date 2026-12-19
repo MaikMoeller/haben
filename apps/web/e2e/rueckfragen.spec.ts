@@ -233,6 +233,8 @@ test("Bankabgleich: gegenläufige Umsätze verrechnen ohne Buchung, Aufheben fra
   await panel.getByRole("button", { name: "Mit Gegenumsatz verrechnen" }).click();
   const form = panel.getByRole("form", { name: "Mit Gegenumsatz verrechnen" });
   await expect(form.getByLabel("Gegenumsatz")).toContainText("−1,00 €");
+  // Die Hauptaktion steht zuletzt (#394)
+  await expect(form.locator(".actions > .btn")).toHaveText(["Abbrechen", "Verrechnen"]);
   // Ohne Notiz verrechnet der Knopf nicht, sondern sagt am Feld, was fehlt (DESIGN.md, Gesperrte Knöpfe)
   await form.getByRole("button", { name: "Verrechnen" }).click();
   await expect(form.getByLabel("Notiz")).toBeFocused();
@@ -506,30 +508,6 @@ test("Passkey entfernen fragt nach", async () => {
   await bestaetigen(page, "Entfernen");
   await expect(page.getByText("Passkey entfernt.")).toBeVisible();
   await expect(karte.getByText("Laptop")).toHaveCount(0);
-});
-
-test("Bankabgleich: Formular Verrechnen hat die Hauptaktion zuletzt (#394)", async () => {
-  await go("/bank");
-  await page.locator('input[type=file][aria-label="Kontoauszugsdateien"]').setInputFiles([
-    {
-      name: "zweitpruefung.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(
-        auszug([
-          ["PAYPAL *EBAY DE", "Zweitpruefung", "-2,00"],
-          ["PAYPAL *EBAY DE", "Rueckbuchung Zweitpruefung", "2,00"],
-        ]),
-      ),
-    },
-  ]);
-  await expect(page.getByText(/2 neue Umsätze/)).toBeVisible({ timeout: 30_000 });
-  await go("/bank");
-  await page.getByRole("link", { name: /Rueckbuchung Zweitpruefung/ }).click();
-  await warteAufSeite(page);
-  const panel = page.getByRole("complementary", { name: "Zuordnung" });
-  await panel.getByRole("button", { name: "Mit Gegenumsatz verrechnen" }).click();
-  const form = panel.getByRole("form", { name: "Mit Gegenumsatz verrechnen" });
-  await expect(form.locator(".actions > .btn")).toHaveText(["Abbrechen", "Verrechnen"]);
 });
 
 /** Fokus auf das letzte Bedienelement vor der Knopfzeile der Karte: von dort führt Tab auf den ersten Knopf der Zeile */

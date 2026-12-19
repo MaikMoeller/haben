@@ -36,6 +36,7 @@ export interface BankverbindungXmlInput {
 export function isValidIban(iban: string): boolean {
   const compact = iban.replace(/\s+/g, "").toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(compact)) return false;
+  // Kein Buchungsjahr: die ersten vier Zeichen der IBAN (Prüfziffernverfahren)
   const rearranged = compact.slice(4) + compact.slice(0, 4);
   let rest = 0;
   for (const char of rearranged) {

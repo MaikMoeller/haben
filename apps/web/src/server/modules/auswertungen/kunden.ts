@@ -46,6 +46,25 @@ export interface KundenBericht {
 
 const anteil = (teil: number, summe: number): BasisPoints => (summe > 0 ? roundHalfAwayFromZero((teil * 10_000) / summe) : 0);
 
+/**
+ * Zahlungsdauer je bezahlter Rechnung (`zahlungsdauerRechnung`) aus den Zahlungseingängen mit Tag und Betrag. Rechnungen
+ * ohne Eingang, etwa durch Verrechnung oder Ausbuchung ganz erledigt, haben keine Dauer und fehlen.
+ */
+export async function zahlungsdauern(rechnungen: { id: string }[], q: Db | Tx = db): Promise<Map<string, RechnungsDauer>> {
+  const zahlungen = await invoicePaymentDates(
+    rechnungen.map((i) => i.id),
+    q,
+  );
+  const dauern = new Map<string, RechnungsDauer>();
+  for (const i of rechnungen) {
+    // Bei einer ersetzten Rechnung rechnen Datum und Frist der ursprünglichen, die der Kunde bezahlt hat
+    const stand = zahlungen.get(i.id);
+    const dauer = stand && zahlungsdauerRechnung({ issueDate: stand.issueDate, dueDate: stand.dueDate, zahlungen: stand.zahlungen });
+    if (dauer) dauern.set(i.id, dauer);
+  }
+  return dauern;
+}
+
 export async function kundenBericht(zeitraum: Zeitraum, heute: string, q: Db | Tx = db): Promise<KundenBericht> {
   const vorjahr = vorjahreszeitraum(zeitraum);
   const festgeschrieben = (await listInvoices(heute, undefined, q)).filter((i) => i.status === "final");
@@ -53,18 +72,11 @@ export async function kundenBericht(zeitraum: Zeitraum, heute: string, q: Db | T
   const aktuell = imZeitraum(zeitraum);
   const vorher = imZeitraum(vorjahr);
 
-  // Bezahlt und nicht ausgebucht oder storniert: nur sie haben eine Zahlungsdauer
   const bezahlte = aktuell.filter((i) => i.kind === "rechnung" && i.listStatus === "bezahlt");
-  const zahlungen = await invoicePaymentDates(
-    bezahlte.map((i) => i.id),
-    q,
-  );
   const dauern = new Map<string, RechnungsDauer[]>();
-  for (const i of bezahlte) {
-    // Bei einer ersetzten Rechnung rechnen Datum und Frist der ursprünglichen, die der Kunde bezahlt hat
-    const stand = zahlungen.get(i.id);
-    const dauer = stand && zahlungsdauerRechnung({ issueDate: stand.issueDate, dueDate: stand.dueDate, zahlungen: stand.zahlungen });
-    if (dauer && i.contactId) dauern.set(i.contactId, [...(dauern.get(i.contactId) ?? []), dauer]);
+  for (const [id, dauer] of await zahlungsdauern(bezahlte, q)) {
+    const contactId = bezahlte.find((i) => i.id === id)?.contactId;
+    if (contactId) dauern.set(contactId, [...(dauern.get(contactId) ?? []), dauer]);
   }
 
   const rechnungsIds = aktuell.filter((i) => i.kind === "rechnung").map((i) => i.id);

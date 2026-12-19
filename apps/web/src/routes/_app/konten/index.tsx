@@ -73,7 +73,7 @@ function KontenPage() {
   const data = Route.useLoaderData();
   const inhaber = Route.useRouteContext().user.role === "inhaber";
   const deps = Route.useSearch();
-  const year = Number(data.from.slice(0, 4));
+  const year = data.year;
   const zeitraum = deps.zeitraum ?? "jahr";
   const [query, setQuery] = useState("");
   const until = lastDayBefore(data.to);
@@ -143,7 +143,7 @@ function Kennzahlen({ data, until }: { data: Data; until: string }) {
   const posten = postenKacheln({
     kontenrahmen: kontenrahmenDerZeilen(data.rows, data.kontenrahmen),
     vortrag: data.vortrag,
-    laufendesJahr: Number(data.from.slice(0, 4)) === currentYear(),
+    laufendesJahr: data.year === currentYear(),
     saldo: k,
     offen: data.offen,
   });

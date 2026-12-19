@@ -1,4 +1,4 @@
-import { ACCOUNTS, bwaZeitraum, type Kontenrahmen } from "@haben/core";
+import { WIRTSCHAFTSJAHR_KALENDERJAHR, ACCOUNTS, bwaZeitraum, type Kontenrahmen } from "@haben/core";
 import { parseDatevBuchungsstapel } from "@haben/import";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -109,7 +109,7 @@ describe.skipIf(!testDatabaseUrl)("Homeoffice-Pauschale auf dem früheren Konto 
       expect((await pauschalen.listPauschalen(2026)).homeoffice.tage).toBe(22);
 
       // BWA: beide bei den Raumkosten, Ergebnis gleich dem Gewinn der EÜR
-      const bericht = await bwa.bwaBericht(bwaZeitraum("jahr", 2026), "keiner");
+      const bericht = await bwa.bwaBericht(bwaZeitraum("jahr", 2026, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), "keiner");
       const zeile = (key: string) => bericht.zeilen.find((z) => z.key === key)!.betrag;
       expect([zeile("raum"), zeile("gewinnEuer")]).toEqual([13_200, -13_200]);
     });

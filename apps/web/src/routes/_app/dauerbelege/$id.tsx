@@ -9,7 +9,7 @@ import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { type DauerbelegValues, dauerbelegFormData, zeitraumText } from "../../../lib/dauerbeleg.ts";
 import { formatDate, formatDateTime, formatSize } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
-import { getDauerbelegDetail, saveDauerbeleg } from "../../../server/functions/dauerbelege.ts";
+import { getDauerbelegDetail, pruefeVorlagegrundlagen, saveDauerbeleg } from "../../../server/functions/dauerbelege.ts";
 import { BeendetFormular } from "./-beendet-formular.tsx";
 import { useDauerbelegKopf } from "./-dauerbeleg-kopf.tsx";
 import { HistorieAngaben } from "./-historie.tsx";
@@ -31,28 +31,13 @@ function DauerbelegDetailPage() {
   const { rechtsform } = Route.useRouteContext();
   const router = useRouter();
   const save = useServerFn(saveDauerbeleg);
+  const pruefeVorlage = useServerFn(pruefeVorlagegrundlagen);
   const { busy, notice, run } = useAction();
   // Formular und Block der beendeten Vorlage melden ungespeicherte Änderungen; Pausieren und Fortsetzen fragen dann erst
   // nach (#1805). Beenden stoppt die Vorlage, fortsetzen geht danach wieder (#3111)
   const [dirty, setDirty] = useState(false);
 
-  const initial: DauerbelegValues = {
-    name: vorlage.name,
-    supplierName: vorlage.supplierName,
-    supplierUstId: vorlage.supplierUstId,
-    supplierContactId: vorlage.supplierContactId,
-    reference: vorlage.reference,
-    payment: vorlage.payment,
-    amounts: vorlage.amounts.map((a) => ({ ...a, taxRate: a.taxRate as 1900 | 700 | 0 })),
-    taxShown: vorlage.taxShown,
-    kleinbetrag: vorlage.kleinbetrag,
-    note: vorlage.note,
-    recurrence: vorlage.recurrence,
-    nextDate: vorlage.nextDate,
-    startDate: vorlage.startDate ?? "",
-    endDate: vorlage.endDate,
-    dueDays: vorlage.dueDays,
-  };
+  const initial = dauerbelegWerte(vorlage);
 
   const vertrag =
     vorlage.sha256 && vorlage.filename && vorlage.size !== null
@@ -151,12 +136,19 @@ function DauerbelegDetailPage() {
           key={vorlage.updatedAt.toISOString()}
           initial={initial}
           stammdaten={{ suppliers, categories, kostenstellen, kleinunternehmer, rechtsform }}
-          vorlage={{ isNew: false, withoutFile: !vorlage.sha256, vertrag, laeuft: vorlage.status === "aktiv", anchorDay: vorlage.anchorDay }}
+          vorlage={{ isNew: false, withoutFile: !vorlage.sha256, vertrag, laeuft: vorlage.status === "aktiv" }}
           busy={busy}
           run={run}
           erfolg="Gespeichert. Die Änderung gilt für künftige Belege."
           seite={seite}
           onDirtyChange={setDirty}
+          // Sichtcheck vor dem Sperren (#3386): nur bei neuer Datei; die Originale der bisherigen Datei sind längst in Vorlage
+          sichtcheck={async (file) => {
+            if (!file) return [];
+            const daten = new FormData();
+            daten.set("datei", file);
+            return (await pruefeVorlage({ data: daten })).treffer;
+          }}
           onSubmit={async (values, file) => {
             await save({ data: dauerbelegFormData(vorlage.id, values, file) });
             await router.invalidate({ sync: true });
@@ -166,4 +158,26 @@ function DauerbelegDetailPage() {
       {leiste}
     </>
   );
+}
+
+/** Anfangswerte des Dauerbeleg-Formulars aus der geladenen Vorlage */
+function dauerbelegWerte(vorlage: Awaited<ReturnType<typeof getDauerbelegDetail>>["vorlage"]): DauerbelegValues {
+  return {
+    name: vorlage.name,
+    supplierName: vorlage.supplierName,
+    supplierUstId: vorlage.supplierUstId,
+    supplierContactId: vorlage.supplierContactId,
+    reference: vorlage.reference,
+    payment: vorlage.payment,
+    amounts: vorlage.amounts.map((a) => ({ ...a, taxRate: a.taxRate as 1900 | 700 | 0 })),
+    taxShown: vorlage.taxShown,
+    kleinbetrag: vorlage.kleinbetrag,
+    note: vorlage.note,
+    recurrence: vorlage.recurrence,
+    nextDate: vorlage.nextDate,
+    anchorDay: vorlage.anchorDay,
+    startDate: vorlage.startDate ?? "",
+    endDate: vorlage.endDate,
+    dueDays: vorlage.dueDays,
+  };
 }

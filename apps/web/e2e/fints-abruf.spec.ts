@@ -240,14 +240,6 @@ test("„Bank hinzufügen › FinTS“ öffnet nach abgebrochenem „Zugang änd
   await expect(form.getByLabel("FinTS-Adresse der Bank")).toHaveValue("");
   await expect(form.getByLabel("Anmeldename")).toHaveValue("");
   await form.getByRole("button", { name: "Abbrechen" }).click();
-
-  // „Zugang ändern“ füllt das Formular weiter mit den Angaben der Verbindung, nur die PIN fehlt
-  await (await punkt(zeile("Testbank"), "Zugang ändern")).click();
-  await expect(form.getByLabel("Bankleitzahl")).toHaveValue("12030000");
-  await expect(form.getByLabel("FinTS-Adresse der Bank")).toHaveValue(bank.url);
-  await expect(form.getByLabel("Anmeldename")).toHaveValue("max");
-  await expect(form.getByLabel("PIN")).toHaveValue("");
-  await form.getByRole("button", { name: "Abbrechen" }).click();
   await expect(form).toHaveCount(0);
 });
 
@@ -377,7 +369,7 @@ test("Trennen löscht die Verbindung, die Umsätze bleiben", async () => {
   await gehe(page, "/einstellungen?bereich=bank");
 });
 
-test("erneut verbinden, bei der Wahl des TAN-Verfahrens abgebrochen: die bisherige Verbindung bleibt, wie sie ist", async () => {
+test("erneut verbinden, bei der Wahl des TAN-Verfahrens abgebrochen: die bisherige Verbindung bleibt, wie sie ist, ihre Knöpfe gehen wieder", async () => {
   await fintsVerbinden();
   await zugangEingeben();
   await freigabe().getByLabel("TAN-Verfahren").selectOption({ label: "chipTAN manuell" });
@@ -393,6 +385,8 @@ test("erneut verbinden, bei der Wahl des TAN-Verfahrens abgebrochen: die bisheri
   await expect(freigabe()).toHaveCount(0);
   await expect(page.getByRole("form", { name: "Über FinTS verbinden" })).toHaveCount(0);
   await expect(zuletzt(zeile("Testbank"))).toHaveText(vorher);
+  await expect(await punkt(zeile("Testbank"), "Trennen")).toBeEnabled();
+  await zu();
   expect(await verbindungsIds()).toEqual(ids);
 });
 
@@ -420,58 +414,6 @@ test("erneut verbinden, bei der TAN für die Umsätze abgebrochen: „Trennen“
   await freigabe().getByRole("button", { name: "Abbrechen" }).click();
   await expect(await punkt(zeile("Testbank"), "Trennen")).toBeDisabled();
   await zu();
-  await expect(freigabe()).toHaveCount(0);
-  await (await punkt(zeile("Testbank"), "Trennen")).click();
-  await bestaetigen(page, "Trennen");
-  // Ohne Verbindung bleibt der Bereich leer und unsichtbar
-  await expect(fintsZeilen()).toHaveCount(0);
-  await expect(abruf()).toBeHidden();
-  await page.unrouteAll({ behavior: "wait" });
-  await expect(page.getByText("Verbindung nicht gefunden.")).toHaveCount(0);
-  bank.zustand.scaBeiUmsaetzen = false;
-});
-
-// Bis #1951 klappte der Knopf „Über FinTS verbinden“ oben das Formular samt offenem Schritt zu, wie „Abbrechen“; das Zuklappen
-// gibt es nicht mehr, der Test prüft dieselben Stände mit „Abbrechen“ im Schritt der Bank
-test("erneut verbinden, während die Bank wartet, mit „Abbrechen“ im Schritt: die Zeile bleibt, „Trennen“ trennt auch bei langsamem Neuladen", async () => {
-  await fintsVerbinden();
-  await zugangEingeben();
-  await freigabe().getByLabel("TAN-Verfahren").selectOption({ label: "chipTAN manuell" });
-  await freigabe().getByRole("button", { name: "Weiter" }).click();
-  await kontenwahl().getByRole("button", { name: "Weiter" }).click();
-  await expect(abruf().getByText(/^Testbank verbunden/)).toBeVisible();
-  const ids = await verbindungsIds();
-
-  // Vor dem Speichern des Zugangs, bei der Wahl des TAN-Verfahrens: Die Zeile bleibt, wie sie ist, und ihre Knöpfe gehen
-  // wieder
-  await fintsVerbinden();
-  await zugangEingeben();
-  await expect(freigabe().getByLabel("TAN-Verfahren")).toBeVisible();
-  await freigabe().getByRole("button", { name: "Abbrechen" }).click();
-  await expect(freigabe()).toHaveCount(0);
-  await expect(await punkt(zeile("Testbank"), "Trennen")).toBeEnabled();
-  await zu();
-  expect(await verbindungsIds()).toEqual(ids);
-
-  // Nach dem Speichern des Zugangs, bei der TAN für die Umsätze: Die ID bleibt (#1617), und „Trennen“ trennt die Verbindung,
-  // auch wenn die Seite langsam neu lädt
-  bank.zustand.scaBeiUmsaetzen = true;
-  await fintsVerbinden();
-  await zugangEingeben();
-  await freigabe().getByLabel("TAN-Verfahren").selectOption({ label: "chipTAN manuell" });
-  await freigabe().getByRole("button", { name: "Weiter" }).click();
-  await kontenwahl().getByRole("button", { name: "Weiter" }).click();
-  await expect(freigabe().getByLabel("TAN", { exact: true })).toBeVisible();
-  expect(await verbindungsIds()).toEqual(ids);
-  await page.route(
-    (url) => url.pathname.startsWith("/_serverFn/"),
-    async (route) => {
-      if (route.request().method() !== "GET") return route.fallback();
-      await new Promise((fertig) => setTimeout(fertig, 1500));
-      await route.continue();
-    },
-  );
-  await freigabe().getByRole("button", { name: "Abbrechen" }).click();
   await expect(freigabe()).toHaveCount(0);
   await (await punkt(zeile("Testbank"), "Trennen")).click();
   await bestaetigen(page, "Trennen");

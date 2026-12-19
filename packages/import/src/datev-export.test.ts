@@ -246,13 +246,14 @@ describe("Sachentnahme auf den Automatikkonten (#590)", () => {
   }
 });
 
-describe("Private Kfz-Nutzung auf den Automatikkonten", () => {
-  // DATEV SKR03 8921, SKR04 4645 „Verwendung von Gegenständen für Zwecke außerhalb des Unternehmens 19 % USt
-  // (Fahrzeug-Nutzung)“ sind AM-Konten; 8924 bzw. 4639 „ohne USt“ sind KU-Konten ohne Errechnung der Umsatzsteuer
-  // (DATEV-Kontenrahmen SKR03 Art.-Nr. 11174, SKR04 Art.-Nr. 11175, gültig für 2026)
+describe("Private Kfz-Nutzung und Entnahme einer Anlage auf den Automatikkonten (#1970)", () => {
+  // DATEV-Kontenrahmen 2026 (SKR03 Art.-Nr. 11174, SKR04 Art.-Nr. 11175): SKR03 8921, SKR04 4645 „Verwendung von Gegenständen
+  // für Zwecke außerhalb des Unternehmens 19 % USt (Fahrzeug-Nutzung)“ sind AM-Konten, 8924 bzw. 4639 „ohne USt“ KU-Konten
+  // ohne Errechnung der Umsatzsteuer. SKR03 8801/8820, SKR04 6885/4845 „Erlöse aus Verkäufen Sachanlagevermögen 19 % USt
+  // (bei Buchverlust bzw. Buchgewinn)“ sind AM-Konten, 8800/8829 bzw. 6889/4849 ohne USt nicht.
   const entry = (privat: string, konto: string, ust: string | null) => ({
-    date: "2026-09-30",
-    description: "Private Kfz-Nutzung",
+    date: "2026-10-15",
+    description: "Entnahme",
     voucher: "",
     locked: true,
     lines: [
@@ -263,41 +264,9 @@ describe("Private Kfz-Nutzung auf den Automatikkonten", () => {
   });
   for (const [kr, privat, konto, ust] of [
     ["SKR03", "1800", "8921", "1776"],
-    ["SKR04", "2100", "4645", "3806"],
-  ] as const) {
-    it(`${kr} ${konto} mit Umsatzsteuer: BU-Schlüssel 40`, () => {
-      const rows = splitEntry(entry(privat, konto, ust), kr);
-      expect(rows.find((r) => r.contraAccount === konto || r.account === konto)?.buKey).toBe("40");
-    });
-  }
-  for (const [kr, privat, konto] of [
-    ["SKR03", "1800", "8924"],
-    ["SKR04", "2100", "4639"],
-  ] as const) {
-    it(`${kr} ${konto} ohne Umsatzsteuer: kein BU-Schlüssel`, () => {
-      const rows = splitEntry(entry(privat, konto, null), kr);
-      expect(rows.find((r) => r.contraAccount === konto || r.account === konto)?.buKey ?? "").toBe("");
-    });
-  }
-});
-
-describe("Entnahme einer Anlage auf den Automatikkonten (#1970)", () => {
-  // DATEV SKR03 8801/8820, SKR04 6885/4845 „Erlöse aus Verkäufen Sachanlagevermögen 19 % USt (bei Buchverlust bzw.
-  // Buchgewinn)“ sind AM-Konten, 8800/8829 bzw. 6889/4849 ohne USt nicht (DATEV-Kontenrahmen 2026, Art.-Nr. 11174/11175)
-  const entry = (privat: string, konto: string, ust: string | null) => ({
-    date: "2026-10-15",
-    description: "Entnahme · Kamera",
-    voucher: "",
-    locked: true,
-    lines: [
-      { account: privat, debit: ust ? 11_900 : 10_000, credit: 0 },
-      { account: konto, debit: 0, credit: 10_000 },
-      ...(ust ? [{ account: ust, debit: 0, credit: 1_900 }] : []),
-    ],
-  });
-  for (const [kr, privat, konto, ust] of [
     ["SKR03", "1800", "8820", "1776"],
     ["SKR03", "1800", "8801", "1776"],
+    ["SKR04", "2100", "4645", "3806"],
     ["SKR04", "2100", "4845", "3806"],
     ["SKR04", "2100", "6885", "3806"],
   ] as const) {
@@ -307,7 +276,9 @@ describe("Entnahme einer Anlage auf den Automatikkonten (#1970)", () => {
     });
   }
   for (const [kr, privat, konto] of [
+    ["SKR03", "1800", "8924"],
     ["SKR03", "1800", "8829"],
+    ["SKR04", "2100", "4639"],
     ["SKR04", "2100", "6889"],
   ] as const) {
     it(`${kr} ${konto} ohne Umsatzsteuer: kein BU-Schlüssel`, () => {
@@ -377,6 +348,22 @@ describe("Verkauf einer Anlage ohne Verkaufskonto bei DATEV (#2022)", () => {
   ] as const) {
     it(`${kr} 7 %: auf ${konto} mit BU 40 wie jede Rechnung zu 7 %`, () => {
       expect(verkauf(kr, "regulaer", 700).find((r) => r.contraAccount === konto)?.buKey).toBe("40");
+    });
+  }
+});
+
+describe("Rechnung zu 0 % nach § 12 Abs. 3 UStG (#3407)", () => {
+  // DATEV-Kontenrahmen 2026 (Art.-Nr. 11174/11175): 8290 bzw. 4290 „Erlöse 0 % USt“ sind AM-Konten ohne Steuer; wie bei
+  // 8120/8125 bzw. 4120/4125 ordnet die Automatik nur die Kennzahl zu.
+  for (const [kr, konto] of [
+    ["SKR03", "8290"],
+    ["SKR04", "4290"],
+  ] as const) {
+    it(`${kr} auf ${konto} ohne BU-Schlüssel`, () => {
+      const totals = computeInvoiceTotals([{ quantity: 1000, unitPrice: 400_000, taxRate: 0 }]);
+      const lines = invoicePosting(totals, kr, "soll", "regulaer", true).map(({ account, debit, credit }) => ({ account, debit, credit }));
+      const rows = splitEntry({ date: "2026-10-15", description: "Rechnung RE-3 · Speicher", voucher: "RE-3", locked: true, lines }, kr);
+      expect(rows.find((r) => r.contraAccount === konto)?.buKey).toBe("");
     });
   }
 });

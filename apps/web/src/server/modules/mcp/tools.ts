@@ -6,7 +6,7 @@ import { abgleichIssues, vatAbgleich } from "../auswertungen/index.ts";
 import { countOpenTransactions, listAccounts, listTransactions } from "../bank/index.ts";
 import { refreshOwnAccountNames } from "../eigene-konten/index.ts";
 import { accountName } from "../buchhaltung/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { jahrDesTages, loadCompany } from "../stammdaten/index.ts";
 import { ausstehendeFreigaben, computeVatFigures, dauerfristFor, preflight, returnsForPeriod } from "../umsatzsteuer/index.ts";
 import { ustvaAusfuellliste } from "./ausfuellliste.ts";
 import { beleg, belegInput, belege, belegeInput } from "./belege.ts";
@@ -306,9 +306,10 @@ export const MCP_TOOLS: McpTool[] = [
         .describe("Jahr als JJJJ oder Monat als JJJJ-MM"),
     },
     run: async ({ zeitraum }) => {
-      const year = Number(zeitraum.slice(0, 4));
       const month = zeitraum.length > 4 ? Number(zeitraum.slice(5, 7)) : undefined;
       if (month !== undefined && (month < 1 || month > 12)) throw new McpError(`Zeitraum „${zeitraum}“ ungültig.`);
+      // Ein Monat liegt im Wirtschaftsjahr, das ihn enthält; ein Jahr ist das Wirtschaftsjahr selbst (#2880)
+      const year = month === undefined ? Number(zeitraum) : await jahrDesTages(`${zeitraum}-01`);
       const [company, totals] = await Promise.all([loadCompany(), accountTotals(year, month)]);
       const rahmen = company.kontenrahmen;
       await refreshOwnAccountNames();

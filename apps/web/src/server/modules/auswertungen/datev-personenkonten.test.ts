@@ -166,7 +166,7 @@ describe.skipIf(!testDatabaseUrl)("DATEV-Export mit Personenkonten (Postgres, #3
         saldo.set(b.account, (saldo.get(b.account) ?? 0) + b.amount);
         saldo.set(b.contraAccount, (saldo.get(b.contraAccount) ?? 0) - b.amount);
       }
-      const liste = await ledger.saldenliste(ledger.ledgerRange(2026));
+      const liste = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2026));
       for (const zeile of liste) {
         const konto = zeile.account === s.forderungen ? "10042" : zeile.account === s.verbindlichkeiten ? "70087" : zeile.account;
         expect(saldo.get(konto) ?? 0, zeile.account).toBe(zeile.saldo);

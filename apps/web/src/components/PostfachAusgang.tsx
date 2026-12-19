@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { ErrorBanner } from "./ErrorBanner.tsx";
 import { ForeignInvoiceImport } from "./ForeignInvoiceImport.tsx";
@@ -12,8 +13,16 @@ import { usePostfachAusgang } from "./use-postfach-ausgang.ts";
  * nacheinander. „Alle eindeutigen übernehmen“ übernimmt nach einer Rückfrage, was das Formular unverändert übernähme (#2628), und
  * öffnet nur für die übrigen das Formular.
  */
-export function PostfachAusgang() {
+export function PostfachAusgang({ eingehend }: { eingehend?: string } = {}) {
   const p = usePostfachAusgang();
+  const geoeffnet = useRef<string | null>(null);
+  // Aus einem Beleg eingelieferte Gutschrift (#2584): den Eintrag aus der Adresse einmal öffnen
+  // biome-ignore lint/correctness/useExhaustiveDependencies: öffnet genau einmal, auch wenn die Liste später lädt
+  useEffect(() => {
+    if (!eingehend || geoeffnet.current === eingehend) return;
+    geoeffnet.current = eingehend;
+    void p.oeffnen([eingehend]);
+  }, [eingehend]);
   if (p.offen) {
     return <ForeignInvoiceImport key={p.offen.postfach} vorgabe={p.offen} onAdopted={p.inReihe ? p.weiter : undefined} onClose={p.schliessen} />;
   }

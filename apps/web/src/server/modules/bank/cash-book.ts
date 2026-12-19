@@ -1,18 +1,19 @@
 import {
   bareinnahmeAnteil,
   bareinnahmeText,
-  bwaZeitraum,
   cashBookContraAccounts,
   cashBookFilename,
   cashBookRateText,
   cashEntryLabel,
   germanDay,
-  kalenderjahr,
+  kalenderjahrZeitraum,
   recordedTaxShares,
   type CashBookReportEntry,
   type CashBookTax,
   type Cents,
   type InvoiceTotals,
+  wirtschaftsjahrZu,
+  type WirtschaftsjahrEinstellung,
   type Zeitraum,
 } from "@haben/core";
 import { buildCashBookPdf, fileSafe } from "@haben/dokumente";
@@ -21,18 +22,19 @@ import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "../../db/index.ts";
 import { openingCash } from "../buchhaltung/index.ts";
 import { invoiceTotalsById, mixNachVerrechnungen } from "../rechnungen/index.ts";
-import { gbrPartnerDerBuchung, loadCompany } from "../stammdaten/index.ts";
+import { gbrPartnerDerBuchung, loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 
 /*
  * Kassenbuch lesen: die Zeilen eines Zeitraums für Seite, CSV und PDF (#3363). Geschrieben wird in cash.ts, cash-invoice.ts
  * und cash-income.ts.
  */
 
-/** Kassenbuch eines Jahres oder Zeitraums mit Anfangsbestand und Bestand nach jeder Zeile */
+/** Kassenbuch eines Kalenderjahres (Jahresarchiv) oder Zeitraums mit Anfangsbestand und Bestand nach jeder Zeile */
 export async function cashBook(periode: number | Zeitraum) {
-  const zeitraum = typeof periode === "number" ? bwaZeitraum("jahr", periode) : periode;
+  // Kalenderjahr: Jahresarchiv (archiv/jahr.ts); die Seite gibt den Zeitraum im Wirtschaftsjahr vor (lib/kasse-auswahl.ts)
+  const zeitraum = typeof periode === "number" ? kalenderjahrZeitraum(periode) : periode;
   const rows = await cashRows();
-  // Eröffnungsbestand aus dem Journal (Eröffnung am 1. Januar) gehört zum Anfangsbestand seines Zeitraums
+  // Eröffnungsbestand aus dem Journal (Eröffnung am ersten Tag des Wirtschaftsjahres) gehört zum Anfangsbestand seines Zeitraums
   const openings = await openingCash();
   const openingUntil = (date: string) => openings.filter((o) => o.date <= date).reduce((s, o) => s + o.amount, 0);
   const opening = rows.filter((r) => r.date < zeitraum.von).reduce((s, r) => s + r.amount, 0) + openingUntil(zeitraum.von);
@@ -44,15 +46,19 @@ export async function cashBook(periode: number | Zeitraum) {
       balance += r.amount;
       return { ...r, recordedOn: germanDay(createdAt), balance, reversed: reversed.has(r.id) };
     });
-  const { rechtsform, kontenrahmen: companyKontenrahmen } = await loadCompany();
-  const kontenrahmen = (await kontenrahmenOfYear(kalenderjahr(zeitraum.von))) ?? companyKontenrahmen;
+  const company = await loadCompany();
+  const { rechtsform, kontenrahmen: companyKontenrahmen } = company;
+  const kontenrahmen = (await kontenrahmenOfYear(zeitraum.von, wirtschaftsjahrEinstellung(company))) ?? companyKontenrahmen;
   const current = rows.reduce((s, r) => s + r.amount, 0) + openingUntil("9999-12-31");
   return { zeitraum, rechtsform, kontenrahmen, opening, closing: balance, current, entries };
 }
 
-/** Kontenrahmen, in dem ein Jahr gebucht ist: je Jahr genau einer, auch wenn der Betrieb danach umgestellt hat (post) */
-async function kontenrahmenOfYear(year: number) {
-  const { von, bis } = bwaZeitraum("jahr", year);
+/**
+ * Kontenrahmen, in dem das Wirtschaftsjahr des Tages gebucht ist (#2880): je Jahr genau einer, auch wenn der Betrieb danach
+ * umgestellt hat (post)
+ */
+async function kontenrahmenOfYear(datum: string, einstellung: WirtschaftsjahrEinstellung) {
+  const { von, bis } = wirtschaftsjahrZu(datum, einstellung);
   const { kontenrahmen, date } = schema.journalEntries;
   const [entry] = await db
     .select({ kontenrahmen })

@@ -178,27 +178,6 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung und EÜR, Nachprüfung (Postgres)
     });
   }, 60_000);
 
-  it("Aufhebung im Folgemonat ändert den gemeldeten Monat nicht", async () => {
-    const rechnung = await zweiSaetze("2026-10-01");
-    const k = await beleg("korrektur", [{ netto: -10_000, satz: 1900 }], "2026-10-05", rechnung);
-    const { ids } = await verrechnung.settleInvoices(actor, { invoiceId: rechnung, counterInvoiceId: k, amount: 11_900, date: "2026-10-06", note: "x" });
-    await zahle(rechnung, 10_700, "2026-10-07");
-    const okt = { year: 2026, month: 10 } as const;
-    const vorher = kz(await figures.computeVatFigures(okt));
-    const euerVorher = (await reports.euerForYear(2026)).monthly.einnahmen[9];
-    expect(vorher).toEqual({ kz81: 0, tax81: 0, kz86: 10_000, tax86: 700 });
-    expect(euerVorher).toBe(10_000);
-    await verrechnung.reverseInvoiceSettlement(actor, ids[0]!, "2026-11-08", "doch nicht");
-    expect(kz(await figures.computeVatFigures(okt))).toEqual(vorher);
-    expect((await reports.euerForYear(2026)).monthly.einnahmen[9]).toBe(euerVorher);
-    await pruefe(2026, {
-      netto: 10_000,
-      ust: 700,
-      einnahmen: einnahmen([[10, 10_000]]),
-      monate: { 10: { kz81: 0, tax81: 0, kz86: 10_000, tax86: 700 }, 11: { kz81: 0, tax81: 0, kz86: 0, tax86: 0 } },
-    });
-  }, 60_000);
-
   it("Aufhebung nach einer Zahlung, danach zahlt der Kunde den Rest der ganzen Rechnung", async () => {
     const rechnung = await zweiSaetze("2026-10-01");
     const k = await beleg("korrektur", [{ netto: -10_000, satz: 1900 }], "2026-10-05", rechnung);
@@ -228,7 +207,10 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung und EÜR, Nachprüfung (Postgres)
     await pruefe(2026, { netto: 10_000, ust: 700, einnahmen: einnahmen([[11, 10_000]]), monate: { 11: { kz81: 0, tax81: 0, kz86: 10_000, tax86: 700 } } });
   }, 60_000);
 
+  // Ein schon gemeldeter Monat ändert sich durch die spätere Verrechnung nicht (§ 17 Abs. 1 Satz 8 UStG: berichtigt wird im
+  // Zeitraum der Änderung); die EÜR lässt den Oktober ebenso stehen und berichtigt im November
   for (const [versteuerung, kontenrahmen] of [
+    ["ist", "SKR03"],
     ["soll", "SKR03"],
     ["ist", "SKR04"],
     ["soll", "SKR04"],
@@ -237,9 +219,12 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung und EÜR, Nachprüfung (Postgres)
       await sql`update company set versteuerung = ${versteuerung}, kontenrahmen = ${kontenrahmen} where id = 1`;
       const rechnung = await zweiSaetze("2026-10-01");
       await zahle(rechnung, 5_000, "2026-10-05");
+      const okt = { year: 2026, month: 10 } as const;
+      const oktoberVorher = kz(await figures.computeVatFigures(okt));
       const k = await beleg("korrektur", [{ netto: -10_000, satz: 1900 }], "2026-11-10", rechnung);
       await verrechnung.settleInvoices(actor, { invoiceId: rechnung, counterInvoiceId: k, amount: 11_900, date: "2026-11-12", note: "x" });
       await zahle(rechnung, 5_700, "2026-11-13");
+      expect(kz(await figures.computeVatFigures(okt))).toEqual(oktoberVorher);
       const journal = await reports.euerForYear(2026);
       expect(journal.monthly.einnahmen).toEqual(
         einnahmen([

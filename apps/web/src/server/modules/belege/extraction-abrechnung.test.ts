@@ -125,32 +125,18 @@ describe("Abrechnung über einen Zeitraum: der Beleg trägt die Differenz mit Vo
     ]);
   });
 
-  it("ohne Saldo macht das Minus an allen Zahlungen den Storno aus", () => {
-    // Die zweite Zeile muss nicht der Saldo sein: Stehen alle Zahlungen mit Minus, ist der Beleg als Storno gedruckt
+  // Die zweite Zeile muss nicht der Saldo sein: Stehen alle Zahlungen mit Minus, ist der Beleg als Storno gedruckt. Das Modell
+  // liefert auch `saldo: ""` statt `null`; ein leerer Text hat keinen Betrag und darf den Fallback auf die Zahlungen nicht
+  // blockieren (#3062)
+  it.each([null, ""])("ohne Saldo (%j) macht das Minus an allen Zahlungen den Storno aus", (saldo) => {
     const felder = toFields({
       ...base,
-      abrechnung: { aufwand: "-1900.00", zahlungen: ["-2100.00"], saldo: null },
+      abrechnung: { aufwand: "-1900.00", zahlungen: ["-2100.00"], saldo },
     });
     expect(betrag(felder)).toBe("200,00\u00a0€");
     expect(felder.statedGross).toBe(20_000);
     expect(felder.amounts).toEqual([{ taxRate: 1900, net: 16_807, tax: 3_193 }]);
     // Beide Sätze nennen den Storno als Grund der Richtung und den gebuchten Betrag, nicht den gedruckten Saldo (#3062)
-    expect(felder.warnings).toEqual([
-      "Abrechnung: der Saldo fehlt — das Minus an den Zahlungen macht den Storno aus",
-      "Abrechnung: 1.900,00\u00a0€ Aufwand und 2.100,00\u00a0€ Zahlungen ergeben als Storno eine Nachzahlung von 200,00\u00a0€ — der Beleg trägt nur die Differenz von 200,00\u00a0€. Die Vorauszahlungen bucht Haben bei der Zahlung; sind sie bei dir noch nicht gebucht, buche zuerst sie.",
-    ]);
-  });
-
-  it("ein leerer Saldo ist kein Saldo: die Zahlungen entscheiden über den Storno", () => {
-    // Das Modell liefert `saldo: ""` statt `null`; ein leerer Text hat keinen Betrag und darf den Fallback auf die
-    // Zahlungen nicht blockieren (#3062)
-    const felder = toFields({
-      ...base,
-      abrechnung: { aufwand: "-1900.00", zahlungen: ["-2100.00"], saldo: "" },
-    });
-    expect(betrag(felder)).toBe("200,00\u00a0€");
-    expect(felder.statedGross).toBe(20_000);
-    expect(felder.amounts).toEqual([{ taxRate: 1900, net: 16_807, tax: 3_193 }]);
     expect(felder.warnings).toEqual([
       "Abrechnung: der Saldo fehlt — das Minus an den Zahlungen macht den Storno aus",
       "Abrechnung: 1.900,00\u00a0€ Aufwand und 2.100,00\u00a0€ Zahlungen ergeben als Storno eine Nachzahlung von 200,00\u00a0€ — der Beleg trägt nur die Differenz von 200,00\u00a0€. Die Vorauszahlungen bucht Haben bei der Zahlung; sind sie bei dir noch nicht gebucht, buche zuerst sie.",

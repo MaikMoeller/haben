@@ -51,6 +51,8 @@ function fixture() {
     mode: "simuliert",
     ustIdUngueltig: [] as { contactId: string; kontakt: string; nummer: string; meldung: string }[],
     fristenUeberfaellig: [] as { id: string; titel: string; datum: string; link: string }[],
+    /** Offene Belege für die Aufgabe „N Belege zu prüfen“ (getOverview) */
+    belegeOffen: 0,
     invoices: {
       openTotal: 0,
       openCount: 0,
@@ -535,5 +537,23 @@ describe("Übersicht: USt-IdNr. laut BZSt nicht gültig (#1489)", () => {
 
   it("ohne ungültige Nummer keine Aufgabe dazu", () => {
     expect(render()).not.toContain("laut BZSt nicht gültig");
+  });
+});
+
+describe("Übersicht: offene Belege (#3401)", () => {
+  beforeEach(() => {
+    state.data = fixture();
+  });
+
+  it("mit offenen Belegen steht „N Belege zu prüfen“ unter „Zu erledigen“ und führt zur Liste „Zu prüfen“", () => {
+    state.data.belegeOffen = 4;
+    const html = render();
+    expect(sichtbar(html)).toContain("4 Belege zu prüfen");
+    expect(html).toContain('<a href="/belege?status=pruefen" class="todo">');
+  });
+
+  it("ohne offene Belege fehlt der Eintrag", () => {
+    state.data.belegeOffen = 0;
+    expect(render()).not.toContain("Belege zu prüfen");
   });
 });

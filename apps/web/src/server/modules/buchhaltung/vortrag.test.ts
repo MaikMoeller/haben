@@ -64,11 +64,11 @@ describe.skipIf(!testDatabaseUrl)("Saldenvortrag und Eröffnung (Postgres)", () 
           [k.gesellschafter, 0, 5_000],
         ]);
 
-        const rows = await ledger.saldenliste(ledger.ledgerRange(2026));
+        const rows = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2026));
         expect(row(rows, k.kasse)).toMatchObject({ eroeffnung: 100_000, soll: 0, haben: 0, saldo: 100_000 });
         expect(row(rows, k.gesellschafter)).toMatchObject({ eroeffnung: -130_000, vortrag: -130_000, haben: 5_000, saldo: -135_000 });
         // Summen- und Saldenliste für März: EB-Wert aus dem Vorjahr, Verkehrszahlen ab Jahresbeginn
-        expect(row(await ledger.saldenliste(ledger.ledgerRange(2026, "m3")), k.gesellschafter)).toMatchObject({
+        expect(row(await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2026, "m3")), k.gesellschafter)).toMatchObject({
           vortrag: -130_000,
           eroeffnung: -135_000,
           soll: 0,
@@ -84,9 +84,9 @@ describe.skipIf(!testDatabaseUrl)("Saldenvortrag und Eröffnung (Postgres)", () 
         // Eröffnung, Soll und Haben gehen zusammen auf
         expect(rows.reduce((s, r) => s + r.saldo, 0)).toBe(0);
 
-        const blatt = await ledger.kontenblatt(k.gesellschafter, ledger.ledgerRange(2026, "m3"));
+        const blatt = await ledger.kontenblatt(k.gesellschafter, ledger.ledgerRange({ beginnMonat: 1 }, 2026, "m3"));
         expect(blatt).toMatchObject({ eroeffnung: -135_000, saldo: -135_000, kontenrahmen });
-        expect((await ledger.kontenblatt(k.verlust, ledger.ledgerRange(2026))).eroeffnung).toBe(30_000);
+        expect((await ledger.kontenblatt(k.verlust, ledger.ledgerRange({ beginnMonat: 1 }, 2026))).eroeffnung).toBe(30_000);
       },
       30_000,
     );
@@ -94,7 +94,7 @@ describe.skipIf(!testDatabaseUrl)("Saldenvortrag und Eröffnung (Postgres)", () 
     it("Einzelunternehmen: jedes Jahr beginnt wie bisher bei null", async () => {
       await setup("einzelunternehmen", kontenrahmen);
       await cash.createCashEntry(actor, { kind: "einlage", date: "2025-03-01", amount: 100_000 }, today);
-      const rows = await ledger.saldenliste(ledger.ledgerRange(2026));
+      const rows = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2026));
       expect(rows).toEqual([]);
     });
 
@@ -116,11 +116,11 @@ describe.skipIf(!testDatabaseUrl)("Saldenvortrag und Eröffnung (Postgres)", () 
         [k.aufwand, 10_000, 0],
         [k.gesellschafter, 0, 10_000],
       ]);
-      const rows = await ledger.saldenliste(ledger.ledgerRange(2026));
+      const rows = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2026));
       expect(row(rows, k.bank)).toMatchObject({ eroeffnung: 3_000_000, vortrag: 3_000_000, soll: 0, haben: 0, sollJahr: 0 });
       expect(row(rows, kapital)).toMatchObject({ eroeffnung: -2_500_000, soll: 0, haben: 0 });
       expect(row(rows, k.aufwand)).toMatchObject({ eroeffnung: 0, soll: 10_000 });
-      expect((await ledger.kontenblatt(k.bank, ledger.ledgerRange(2026))).zeilen).toEqual([]);
+      expect((await ledger.kontenblatt(k.bank, ledger.ledgerRange({ beginnMonat: 1 }, 2026))).zeilen).toEqual([]);
 
       // Vor der Eröffnung bucht nichts mehr, auch kein rückdatierter Beleg; eine zweite Eröffnung am selben Tag geht
       await expect(
@@ -136,7 +136,7 @@ describe.skipIf(!testDatabaseUrl)("Saldenvortrag und Eröffnung (Postgres)", () 
       // Storno wie bei Umbuchungen, ebenfalls als Eröffnung
       const storno = await manual.reverseManualEntry(actor, id);
       expect((await sql`select source_type, date from journal_entries where id = ${storno}`)[0]).toEqual({ source_type: "eroeffnung", date: "2026-01-01" });
-      expect(row(await ledger.saldenliste(ledger.ledgerRange(2026)), k.bank)).toBeUndefined();
+      expect(row(await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2026)), k.bank)).toBeUndefined();
 
       // Gibt es schon Buchungen davor, trägt Haben die Salden selbst vor; eine Eröffnung zählte sie doppelt
       await setup("gmbh", kontenrahmen);
@@ -158,13 +158,13 @@ describe.skipIf(!testDatabaseUrl)("Saldenvortrag und Eröffnung (Postgres)", () 
       ["6300", 20_000, 0],
       ["3510", 0, 20_000],
     ]);
-    const rows = await ledger.saldenliste(ledger.ledgerRange(2026));
+    const rows = await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2026));
     expect(rows.map((r) => [r.account, r.eroeffnung])).toEqual([
       ["2970", -30_000],
       ["3510", 30_000],
     ]);
     // Im Jahr selbst zählt nur das Vorjahr davor
-    expect((await ledger.saldenliste(ledger.ledgerRange(2025))).map((r) => [r.account, r.eroeffnung])).toEqual([
+    expect((await ledger.saldenliste(ledger.ledgerRange({ beginnMonat: 1 }, 2025))).map((r) => [r.account, r.eroeffnung])).toEqual([
       ["2970", -50_000],
       ["3510", 50_000],
       ["6300", 0],

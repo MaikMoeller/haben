@@ -4,7 +4,7 @@ import { gehe } from "./warten.ts";
 
 /**
  * Zeitraum in der Filterleiste von Bank und Belegen (#2330): Jahr aus dem Fenster und eigener Zeitraum in die Adresse,
- * Zähler, „Filter zurücksetzen“, Bis vor Von. Mit den Daten und der Sitzung aus app.spec.ts (Projekt „mit-daten“); geschrieben wird nichts.
+ * Zähler, „Filter zurücksetzen“, Bis vor Von. Mit den Daten und der Sitzung aus dem Grundbestand (Projekt „mit-daten“); geschrieben wird nichts.
  */
 
 test.use({ storageState: SESSION });
@@ -53,6 +53,8 @@ test("Bank: Zeitraum nach Buchungsdatum in der Filterleiste", async ({ page }) =
 });
 
 test("Belege: Zeitraum nach Belegdatum in der Filterleiste", async ({ page }) => {
-  await gehe(page, "/belege");
+  // „Alle“ ausdrücklich wie bei der Bank: Ohne Filter öffnet die Liste mit „Zu prüfen“, sobald eine Spec daneben gerade einen
+  // Beleg hochgeladen hat (belegvorschau.spec.ts), und der Leertext nennt dann den Filter
+  await gehe(page, "/belege?status=alle");
   await eigenerZeitraumOhneTreffer(page, "Belege filtern", "Kein Beleg in diesem Zeitraum.");
 });

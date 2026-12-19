@@ -94,6 +94,7 @@ async function analysisOf(bytes: Uint8Array, filename: string, exp: SevExport, n
   return {
     filename,
     size: bytes.byteLength,
+    // Kein Buchungsjahr: Jahre der Belege in der sevdesk-Exportdatei
     years: [...new Set(v.map((x) => Number(x.date.slice(0, 4))))].sort(),
     bookings: exp.stacks.reduce((sum, s) => sum + s.stack.bookings.length, 0),
     vouchers: v.length,
@@ -102,6 +103,7 @@ async function analysisOf(bytes: Uint8Array, filename: string, exp: SevExport, n
     withoutImage: v.filter((x) => !sevdeskExportNeedsFile(x)).length,
     otherAccounts: v.filter((x) => x.accountKind === null).length,
     apiYears,
+    // Kein Buchungsjahr: Jahre der Belege in der sevdesk-Exportdatei
     inApiYears: v.filter((x) => apiYears.includes(Number(x.date.slice(0, 4)))).length,
     zipArchived: Boolean(zip),
     stacks: await stackStates(exp),

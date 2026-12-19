@@ -1,15 +1,7 @@
 import { einzelBilanzgewinn } from "./bilanzgewinn.ts";
 import { abgabeNichtErsetzt } from "./abgabe-stand.ts";
 import { kleinunternehmerAbzuege } from "./euer-ku.ts";
-import {
-  type Cents,
-  type EuerResult,
-  type Aufwandskategorie,
-  type ExpenseCategory,
-  type PauschaleArt,
-  isEinzelunternehmen,
-  gewinnermittlungImJahr,
-} from "@haben/core";
+import { type Cents, type EuerResult, type ExpenseCategory, type PauschaleArt, isEinzelunternehmen, gewinnermittlungImJahr } from "@haben/core";
 import { euerTotals, euerUstUmgliedern, type AveuerAnlage, type ElsterClient, type ElsterResult, type EuerFigureKey, type EuerFigures } from "@haben/elster";
 import { and, desc, eq } from "drizzle-orm";
 import { afaBuchenStand, iabEuerWerte, jahrespauschaleBetrag, listAssets, pendingLeasedVehicles, tagespauschaleAusschluss } from "../buchhaltung/index.ts";
@@ -27,6 +19,7 @@ import { uebermitteln } from "../elster/index.ts";
 
 export { AnnualError } from "./fehler.ts";
 import { AnnualError } from "./fehler.ts";
+import { EUER_CATEGORY_FIELDS, PAUSCHALE_FIELDS } from "./euer-feldzuordnung.ts";
 import { erklaerteZeilen } from "./zeilenwerte.ts";
 import { gesendeteEuerWerte, iabBerichtigungNoetig, submissions } from "./abgaben.ts";
 import { privateMovements } from "./entnahmen-einlagen.ts";
@@ -44,74 +37,6 @@ export { estGewinnIssues } from "./est-gewinn.ts";
 export type { AnnualForm } from "./typen.ts";
 
 // ------------------------------------------------------------------ Anlage EÜR
-
-/**
- * Kategorie der Belege → Zeile der Anlage EÜR; Anlagen über die AfA, die Einfuhrumsatzsteuer als gezahlte Vorsteuer. Nicht
- * abziehbare Geschenke kommen nie als Zeile „ausgabe:…“ an: Die EÜR führt sie nur nachrichtlich (Zeile 62, Kz 164, #2474).
- */
-const EUER_CATEGORY_FIELDS: Record<Exclude<Aufwandskategorie, "geschenkeNichtAbziehbar">, EuerFigureKey> = {
-  software: "edv",
-  edv: "edv",
-  // Anlage EÜR 2025: Erhaltungsaufwendungen (Zeile 48, Kz 225) und Miete/Pacht für Geschäftsräume (Zeile 39, Kz 150)
-  reparatur: "erhaltung",
-  miete: "miete",
-  // § 4 Abs. 5 Satz 1 Nr. 6b EStG: die Aufwendungen für das häusliche Arbeitszimmer, Zeile 65 der Anlage EÜR 2025 (E6003101)
-  arbeitszimmer: "arbeitszimmer",
-  // Anlage EÜR 2025, Zeile 47 (Kz 222) „Miete/Leasing für bewegliche Wirtschaftsgüter (ohne Kfz)“ (#2363)
-  geraeteMiete: "mieteLeasing",
-  geraeteLeasing: "mieteLeasing",
-  hardware: "gwg",
-  telefon: "telekommunikation",
-  internet: "telekommunikation",
-  buero: "arbeitsmittel",
-  literatur: "arbeitsmittel",
-  porto: "arbeitsmittel",
-  // Anlage EÜR 2025, Zeile 60 „Übrige unbeschränkt abziehbare Betriebsausgaben“
-  betriebsbedarf: "uebrige",
-  // Anlage EÜR 2026, Zeile 61 „Übrige unbeschränkt abziehbare Betriebsausgaben“ (E6004901, Zeile laut #2965): keine eigene
-  // Zeile für Abfallbeseitigung (#3301)
-  entsorgung: "uebrige",
-  // Anlage EÜR 2026, Zeile 54 (Kz 227). Porto der Verwaltung bleibt bei den Arbeitsmitteln (Zeile 52).
-  verpackung: "verpackungTransport",
-  ausgangsfrachten: "verpackungTransport",
-  fortbildung: "fortbildung",
-  fahrtkosten: "kfzSonstige",
-  uebernachtung: "reisekosten",
-  werbung: "werbung",
-  bewirtung: "bewirtung",
-  geschenke: "geschenke",
-  beratung: "beratung",
-  buchfuehrung: "beratung",
-  wareneinkauf: "waren",
-  fremdleistung: "fremdleistungen",
-  geldverkehr: "uebrige",
-  kfzBetrieb: "kfzSonstige",
-  kfzVersicherung: "kfzSteuerVersicherung",
-  kfzSteuer: "kfzSteuerVersicherung",
-  kfzReparatur: "kfzSonstige",
-  kfzLeasing: "kfzLeasing",
-  // Zeile 70 „Sonstige tatsächliche Fahrtkosten ohne AfA und Zinsen“; eine Zeile „sonstige Kfz-Kosten“ gibt es nicht
-  kfzSonstige: "kfzSonstige",
-  versicherung: "beitraegeVersicherungen",
-  beitraege: "beitraegeVersicherungen",
-  // Zeile 30: Gehälter, Löhne und Versicherungsbeiträge für Arbeitnehmer (Anleitung zur Anlage EÜR 2025)
-  berufsgenossenschaft: "personal",
-  versorgungskassen: "personal",
-  sonstiges: "uebrige",
-};
-
-/**
- * Pauschalen ohne Beleg: Homeoffice als Tagespauschale, Fahrten als Nutzungseinlage, Verpflegung als beschränkt abziehbar,
- * die Wege zur Betriebsstätte in der eigenen Zeile der Entfernungspauschale (Zeile 73 der Anlage EÜR 2025)
- */
-const PAUSCHALE_FIELDS: Record<PauschaleArt, EuerFigureKey> = {
-  homeoffice: "tagespauschale",
-  fahrt: "fahrtNutzungseinlage",
-  verpflegung: "verpflegung",
-  entfernung: "entfernungspauschale",
-  // § 4 Abs. 5 Satz 1 Nr. 6b EStG: dieselbe Zeile wie der Beleganteil (E6003101), nicht die Tagespauschale
-  arbeitszimmer: "arbeitszimmer",
-};
 
 /** Verteilt die EÜR von Haben auf die Zeilen der Anlage EÜR. Summen und Gewinn bleiben gleich. */
 function euerFigures(euer: EuerResult): EuerFigures {

@@ -1,5 +1,6 @@
 import type { Cents } from "./money.ts";
 import type { PostingLine } from "./posting.ts";
+import { nullsatzOhneKennzahl } from "./posting-tax-code.ts";
 
 /*
  * Gegenbuchung einer Buchung aus der Zeit vor dem Stichjahr (#542, docs/adr/journal-als-quelle.md): Ältere Buchungen
@@ -23,7 +24,11 @@ export function gleicheSalden(a: readonly PostingLine[], b: readonly PostingLine
   return sa.size === sb.size && [...sa].every(([konto, saldo]) => sb.get(konto) === saldo);
 }
 
-/** Die Zeilen im heutigen Format, wenn sie auf jedem Konto dasselbe buchen wie die gebuchten; sonst die gebuchten */
+/**
+ * Die Zeilen im heutigen Format, wenn sie auf jedem Konto dasselbe buchen wie die gebuchten; sonst die gebuchten. Kennen die
+ * gebuchten den Schlüssel USt0 nicht (gebucht vor #3407), bleibt 0 % ohne Kennzahl wie damals, statt Kz 87 zu mindern.
+ */
 export function zeilenWieHeute(gebucht: readonly PostingLine[], heute: readonly PostingLine[]): PostingLine[] {
-  return gleicheSalden(gebucht, heute) ? [...heute] : [...gebucht];
+  if (!gleicheSalden(gebucht, heute)) return [...gebucht];
+  return gebucht.some((z) => z.taxCode === "USt0") ? [...heute] : nullsatzOhneKennzahl(heute);
 }

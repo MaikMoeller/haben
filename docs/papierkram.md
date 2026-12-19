@@ -17,22 +17,22 @@ Export in Papierkram: **Einstellungen › Export** (eine ZIP je Geschäftsjahr).
 
 ## ZIP-Aufbau
 
-Typische Ordner (Namen können leicht abweichen; Haben sucht die Dateien rekursiv):
+Typische Ordner (je nach Export `CSV/` oder `CSVs/`; Haben sucht die Dateien rekursiv):
 
 | Pfad / Datei | Inhalt |
 | --- | --- |
-| `CSVs/Kontakte.csv` | Stammdaten Kunden/Lieferanten |
-| `CSVs/Rechnungen.csv` | Ausgangsrechnungen |
-| `CSVs/Belege.csv` | Eingangsbelege |
-| `CSVs/Zahlungseingänge.csv` | Zahlungszeilen (auch ohne Umlaut im Dateinamen) |
-| `CSVs/Kontoumsätze.csv` | Bankumsätze (optional; auch ohne Umlaut im Dateinamen) |
-| `CSVs/Bankverbindungen.csv` | Konten zu den Umsätzen (optional; ID-Spalte wenn vorhanden) |
-| `CSVs/Zeiteinträge.csv` | Zeiteinträge → [Leistungen](leistungen.md) (optional; auch ohne Umlaut) |
-| `CSVs/Waren_oder_Dienstleistungen.csv` | Artikelstammdaten (optional) |
-| `CSVs/Angebote.csv` | Angebote → Archiv-Auftragsdokumente (optional) |
-| `CSVs/Lieferscheine.csv` | Lieferscheine → Archiv (optional; ohne Beträge) |
-| `CSVs/Mahnungen.csv` | Mahnungen → Archiv (optional; keine Forderung) |
-| `CSVs/Projekte.csv` | wird **nicht** importiert (Projekt nur als Text an Zeiteinträgen) |
+| `CSV/Kontakte.csv` | Stammdaten Kunden/Lieferanten |
+| `CSV/Rechnungen.csv` | Ausgangsrechnungen |
+| `CSV/Belege.csv` | Eingangsbelege |
+| `CSV/Zahlungseingänge.csv` | Zahlungszeilen (auch ohne Umlaut im Dateinamen) |
+| `CSV/Kontoumsätze.csv` | Bankumsätze (optional; auch ohne Umlaut im Dateinamen) |
+| `CSV/Bankverbindungen.csv` | Konten zu den Umsätzen (optional; ID-Spalte wenn vorhanden) |
+| `CSV/Zeiteinträge.csv` | Zeiteinträge → [Leistungen](leistungen.md) (optional; auch ohne Umlaut) |
+| `CSV/Waren_oder_Dienstleistungen.csv` | Artikelstammdaten (optional) |
+| `CSV/Angebote.csv` | Angebote → Archiv-Auftragsdokumente (optional) |
+| `CSV/Lieferscheine.csv` | Lieferscheine → Archiv (optional; ohne Beträge) |
+| `CSV/Mahnungen.csv` | Mahnungen → Archiv (optional; keine Forderung) |
+| `CSV/Projekte.csv` | wird **nicht** importiert (Projekt nur als Text an Zeiteinträgen) |
 | `Rechnungen/*.pdf` | Rechnungs-PDFs |
 | `Belege/*.pdf` | Beleg-PDFs |
 | `Angebote/*.pdf` | Angebots-PDFs |
@@ -44,6 +44,8 @@ Typische Ordner (Namen können leicht abweichen; Haben sucht die Dateien rekursi
 
 **Mehrere Jahre:** Eine ZIP je Geschäftsjahr nacheinander. Kontakte (Nummer/Name), Belege, Aufträge, Mahnungen, Kontoumsätze, Zeiteinträge (Fingerprint) und Artikel (Nummer bzw. Bezeichnung) werden nicht verdoppelt. Zahlungszeilen zu Rechnungen oder Belegen eines früheren Jahres-ZIPs (Zahlung oder Storno im Folgejahr) hängt Haben beim Import an die schon archivierten Belege; der Testlauf warnt nur bezogen auf das aktuelle ZIP.
 
+Das Jahr der ZIP unter **Archiv › Originaldateien** kommt für neue Importe aus den Belegdaten im Export, sonst aus den übrigen datierten Zeilen und zuletzt aus dem Dateinamen. Bereits abgelegte ZIPs behalten ihr bisheriges Jahr.
+
 ## CSV-Formate
 
 Trennzeichen `;`, Beträge deutsch (`1.234,56`), UTF-8.
@@ -52,7 +54,7 @@ Trennzeichen `;`, Beträge deutsch (`1.234,56`), UTF-8.
 | --- | --- | --- | --- |
 | `Rechnungen.csv`, `Belege.csv` | Beleg-/Rechnungsdatum, Fristen: `TT.MM.JJJJ` | Belege oft **negativ** (Ausgabe) | Rechnungen deutsch (`Bezahlt`, `Entwurf`, …); Belege englisch (`paid`, `partially_paid`, …) |
 | `Zahlungseingänge.csv` | `JJJJ-MM-TT` | Vorzeichen aus Papierkram (Ausgaben negativ) | — |
-| `Kontoumsätze.csv` | Buchungsdatum / Valuta: `TT.MM.JJJJ` | `Zahlungswert` deutsch mit Vorzeichen | `imported` / `discarded` (beides archiviert) |
+| `Kontoumsätze.csv` | Buchungsdatum / Valuta: `TT.MM.JJJJ` | `Zahlungswert` deutsch mit Vorzeichen | `imported` / `discarded` / `cleared` (alle archiviert) |
 | `Zeiteinträge.csv` | `TT.MM.JJJJ` | Dauer `hh:mm` (nicht die Spalte `Betrag`) | `Nicht-Abrechenbar` ja/nein; kein Feld „abgerechnet“ |
 | `Waren_oder_Dienstleistungen.csv` | — | `Netto-Preis`; `USt.-Satz` 0/7/19 | — |
 | `Angebote.csv` | `TT.MM.JJJJ` | Netto/USt./Brutto deutsch | Status-Text (`Angenommen`, `Abgelehnt`, …) |
@@ -95,7 +97,9 @@ Eine Kundennummer trifft nur Kundennummern, eine Lieferantennummer nur Lieferant
 
 ### Kontoumsätze
 
-Aus `Kontoumsätze.csv` und optional `Bankverbindungen.csv`: alle Zeilen (auch `discarded`) landen in `legacy_bank_transactions` unter der Quelle `papierkram-export` — **nur Archiv**, nicht gebucht und nicht im Bankabgleich (wie die Bankumsätze aus sevDesk). Fehlt das Buchungsdatum, gilt die Valuta; fehlt auch die, lässt der Testlauf die Zeile aus und nennt ihre Zahl. `Bankverbindung-ID` ist die Kontokennung; Name und IBAN kommen aus `Bankverbindungen.csv`, wenn dort eine ID-Spalte steht. Ohne eigene Umsatz-ID (`Instref`) bildet Haben eine stabile Kennung aus Konto, Datum, Betrag und weiteren Feldern. Im Jahresexport erscheinen sie unter `lexoffice/bankumsaetze.csv`, ohne Tage, die Haben für dasselbe Konto selbst führt.
+Aus `Kontoumsätze.csv` und optional `Bankverbindungen.csv`: alle Zeilen (auch `discarded` und `cleared`) landen in `legacy_bank_transactions` unter der Quelle `papierkram-export` — **nur Archiv**, nicht gebucht und nicht im Bankabgleich (wie die Bankumsätze aus sevDesk). Fehlt das Buchungsdatum, gilt die Valuta; fehlt auch die, lässt der Testlauf die Zeile aus und nennt ihre Zahl. `Bankverbindung-ID` ist die Kontokennung; Name und IBAN kommen aus `Bankverbindungen.csv`. Fehlt dort die ID-Spalte, ordnet Haben die Konten angenommenerweise in ihrer Zeilenreihenfolge den steigenden Kennungen in den Umsätzen zu, wenn es genauso viele sind, und übernimmt dann nur den Namen, weder IBAN noch Kontoart.
+
+Ohne eigene Umsatz-ID (`Instref`) bildet Haben eine stabile Kennung aus Konto, Datum, Betrag und weiteren Feldern; gleiche Zeilen einer Datei bleiben einzeln und die zweite und jede weitere bekommt eine laufende Nummer (`…-2`, `…-3`). Im Jahresexport erscheinen sie unter `lexoffice/bankumsaetze.csv`, ohne Tage, die Haben für dasselbe Konto selbst führt (nicht bei Konten aus einer `Bankverbindungen.csv` ohne ID-Spalte).
 
 ### Zeiteinträge {#zeiteintraege}
 

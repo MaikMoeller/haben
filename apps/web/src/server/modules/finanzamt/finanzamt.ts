@@ -1,5 +1,5 @@
 import { einzelBilanzgewinn } from "../jahreserklaerung/index.ts";
-import { gewinnermittlungImJahr, isEinzelunternehmen } from "@haben/core";
+import { gewinnermittlungImJahr, isEinzelunternehmen, kalenderjahrZeitraum, kalenderjahr } from "@haben/core";
 import { UserError } from "../../errors.ts";
 import { isKapitalgesellschaft, toElsterSteuernummer, type Cents, type Rechtsform } from "@haben/core";
 import {
@@ -66,7 +66,8 @@ export const messageSchema = z.discriminatedUnion("topic", [
 
 export type MessageInput = z.input<typeof messageSchema>;
 
-const dayOfYear = (date: string) => Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${date.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000) + 1;
+const dayOfYear = (date: string) =>
+  Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${kalenderjahrZeitraum(kalenderjahr(date)).von}T00:00:00Z`)) / 86_400_000) + 1;
 
 export interface PrepaymentBasis {
   year: number;
@@ -94,14 +95,14 @@ export async function prepaymentBasisFor(rechtsform: Rechtsform, today: string):
  * Eine Steuer schätzt Haben nicht (#2739); die gewünschte Vorauszahlung trägt man selbst ein.
  */
 export async function prepaymentBasis(today: string): Promise<PrepaymentBasis> {
-  const year = Number(today.slice(0, 4));
+  const year = kalenderjahr(today);
   const company = await loadCompany();
   nurEinzelunternehmen(company.rechtsform, "Der Antrag auf Herabsetzung der Einkommensteuer-Vorauszahlungen");
   const gewinnImJahr = async (jahr: number) =>
     gewinnermittlungImJahr(company, jahr) === "bilanz" ? einzelBilanzgewinn(jahr) : { ...(await euerForYear(jahr)), uebergang: 0 };
   const [current, last] = await Promise.all([gewinnImJahr(year), gewinnImJahr(year - 1)]);
   const days = dayOfYear(today);
-  const daysInYear = dayOfYear(`${year}-12-31`);
+  const daysInYear = dayOfYear(kalenderjahrZeitraum(year).bis);
   return {
     year,
     until: today,

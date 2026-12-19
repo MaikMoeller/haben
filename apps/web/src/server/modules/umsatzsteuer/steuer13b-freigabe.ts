@@ -5,6 +5,7 @@ import { post } from "../buchhaltung/index.ts";
 import { type Books, type Gesperrt, jahrGeschlossen, freigabeUmkehren, spaeteresJahr } from "./freigabe-journal.ts";
 import { type Beleg13b, bisher13b, erledigt13b, gesamt13b, gleich13b, minus13b, ohne13b, plan13b } from "./steuer13b-anteil.ts";
 import { fuehrtFreigabe } from "./vorsteuer-anteile.ts";
+import { steuer13bKost1 } from "./vorsteuer-kost1.ts";
 
 /*
  * Steuer nach § 13b Abs. 1 UStG mit Leistung nach dem Belegmonat (#2181), zur Ausführung freigeben: Die Belegbuchung hat
@@ -36,7 +37,7 @@ async function buchen(tx: Tx, books: Books, doc: Beleg13b, date: string, anteil:
     description: `Steuer nach § 13b zur Ausführung: ${doc.supplierName ?? "Beleg"}${doc.invoiceNumber ? ` · ${doc.invoiceNumber}` : ""}`,
     sourceType: "freigabe",
     sourceId: doc.id,
-    lines: steuer13bUmbuchung(anteil, books.kontenrahmen),
+    lines: steuer13bUmbuchung(anteil, books.kontenrahmen, await steuer13bKost1(tx, doc.id, anteil, date)),
   });
 }
 

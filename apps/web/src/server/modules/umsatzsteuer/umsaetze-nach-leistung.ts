@@ -8,6 +8,7 @@ import {
   type JournalKennzahlen,
   type VatPeriod,
   type Versteuerung,
+  kalenderjahr,
 } from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
 import { leistungstagDerKette, nachLeistungBisZurRueckzahlung } from "../rechnungen/index.ts";
@@ -83,7 +84,7 @@ async function kleinunternehmerUmsaetze(period: VatPeriod, revenue: readonly Rev
   const { year, month } = lastMonthOfPeriod(period);
   // Der Zeitraum der Leistung in derselben Länge (Monat oder Quartal), mit seinem Stand am Ende
   const ende = (date: string) => {
-    const monat = { year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) };
+    const monat = { year: kalenderjahr(date), month: Number(date.slice(5, 7)) };
     const letzter = lastMonthOfPeriod(isQuarter(period) ? { ...monat, month: quarterOfMonth(monat.month) } : monat);
     return lastDayOfMonth(letzter.year, letzter.month);
   };
@@ -115,7 +116,7 @@ export async function kennzahlenDerVoranmeldung(
     revenue: RevenueSource[];
   }
 > {
-  const { kennzahlen, ...journal } = await kennzahlenAusDemJournal(period, versteuerung, q);
+  const { kennzahlen, nullsatzOhneKennzahl, ...journal } = await kennzahlenAusDemJournal(period, versteuerung, q);
   // Kz 81 gehört zur Behandlung „regulaer“ (Zuordnung je Behandlung wie in der Voranmeldung, #2557)
   const entnahme = revenue.filter((r) => r.type === "entnahme" && r.treatment === "regulaer");
   kennzahlen.kz81 += summe(entnahme);
@@ -129,6 +130,9 @@ export async function kennzahlenDerVoranmeldung(
     kz48: kennzahlen.kz48 + steuerfrei.kz48 + kz48Kleinunternehmer,
     kz48Kleinunternehmer,
     kleinunternehmerUmsaetze: kleinunternehmer,
-    revenue: steuerfrei.revenue,
+    // 0 % übernommener oder vor #3407 gebuchter Rechnungen steht im Journal ohne Kennzahl, nicht in Kz 87
+    revenue: steuerfrei.revenue.map((r) =>
+      r.rate === 0 && r.treatment === "regulaer" && nullsatzOhneKennzahl.has(r.invoiceId) ? { ...r, ohneKennzahl: true } : r,
+    ),
   };
 }

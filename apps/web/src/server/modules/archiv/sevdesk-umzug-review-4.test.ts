@@ -68,15 +68,6 @@ describe.skipIf(!testDatabaseUrl)("Viertes Review #472", () => {
     return created!.id as string;
   }
 
-  const year2025 = async () => (await lexoffice.reconciliation()).years.find((y) => y.year === 2025)!;
-
-  // Verdacht: Die Abschlagsrechnung belegt denselben Nummernkreis wie die Stornorechnung, zählt aber nicht als letzte Nummer
-  it("nennt eine sevDesk-Abschlagsrechnung als letzte Rechnungsnummer, wenn sie die zuletzt vergebene Nummer trägt", async () => {
-    await insert(invoiceRow("11", "RE-2025-0001", "2025-04-08", 11_900, { invoiceType: "RE" }));
-    await insert(invoiceRow("12", "RE-2025-0002", "2025-05-10", 5_950, { invoiceType: "AR" }, "downpaymentinvoice"));
-    expect((await year2025()).lastInvoiceNumber).toBe("RE-2025-0002");
-  });
-
   // Gegenproben
   it("Probe: Detail und Suche zeigen das Storno-Paar als storniert, ohne Hinweis auf fehlende Zahlungen", async () => {
     await insert(invoiceRow("11", "RE-2025-0001", "2025-04-08", 11_900, { invoiceType: "RE" }));

@@ -1,4 +1,4 @@
-import { addDays } from "@haben/core";
+import { addDays, kalenderjahrZeitraum, kalenderjahr } from "@haben/core";
 import type { BankConnectionAccount } from "../../db/schema.ts";
 
 /*
@@ -19,7 +19,8 @@ export function vividStart(
   today: string,
 ): { from: string; gekappt: string | null } {
   const frueheste = addDays(today, -HISTORY_DAYS);
-  const gewuenscht = [account.fetchFrom ?? (account.syncedTo ? null : `${today.slice(0, 4)}-01-01`), lastOther ? addDays(lastOther, 1) : null]
+  // Kalenderjahr: Abruf der Bank ab Jahresbeginn, technische Vorgabe
+  const gewuenscht = [account.fetchFrom ?? (account.syncedTo ? null : kalenderjahrZeitraum(kalenderjahr(today)).von), lastOther ? addDays(lastOther, 1) : null]
     .filter((d): d is string => d !== null)
     .sort()
     .at(-1);

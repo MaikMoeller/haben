@@ -3,7 +3,7 @@ import { day, fakeEigeneSeite, firstLink, SESSION, YEAR } from "./daten.ts";
 import { bilder, gehe, warteAufHydrierung } from "./warten.ts";
 
 /**
- * Lädt jede Seite (Desktop und Handy) mit den Daten aus app.spec.ts: Jede Seite muss laden, eine Überschrift
+ * Lädt jede Seite (Desktop und Handy) mit den Daten aus dem Grundbestand: Jede Seite muss laden, eine Überschrift
  * haben und darf auf dem Handy nicht breiter sein als der Bildschirm. Eine neue Seite gehört in ROUTES.
  * Bilder für README und Doku macht zz-doku-screenshots.spec.ts.
  */
@@ -536,7 +536,7 @@ test("Übersicht: Lange Rechnungsnummern in „Letzte Rechnungen“ überdecken 
 });
 
 /* #2465: In der Rechnungsliste (feste Nummernspalte, wie Angebote) bricht eine lange Nummer ohne Trennstelle um, statt in die
-   nächste Spalte zu laufen. Die Nummer wird nur im Browser eingesetzt. Das Mahnwesen prüft app.spec.ts: Nach „ablauf“ ist
+   nächste Spalte zu laufen. Die Nummer wird nur im Browser eingesetzt. Das Mahnwesen prüft app.spec.ts: Im Grundbestand ist
    keine Rechnung mehr überfällig */
 test("Rechnungsliste: Eine Nummer mit 36 Zeichen bricht in ihrer Spalte um (#2465)", async ({ page }) => {
   for (const viewport of [

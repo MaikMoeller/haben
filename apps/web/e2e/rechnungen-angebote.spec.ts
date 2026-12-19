@@ -109,10 +109,13 @@ test("Angebot festschreiben, annehmen und abrechnen", async () => {
   await expect(angebotsfilter.getByRole("searchbox")).toHaveValue("Kein Angebot mit diesem Text");
   await ruecksetzen.click();
 
-  await expect(page.getByRole("link", { name: /AN-\d{4}-001/ })).toContainText("Angenommen");
+  await expect(page.locator("a.table-row").filter({ hasText: /AN-\d{4}-001/ })).toContainText("Angenommen");
 
   // Zum angenommenen Angebot: Auftragsbestätigung als PDF; Lieferscheine entstehen an der festgeschriebenen Bestätigung (#2479)
-  await page.getByRole("link", { name: /AN-\d{4}-001/ }).click();
+  await page
+    .locator("a.table-row")
+    .filter({ hasText: /AN-\d{4}-001/ })
+    .click();
   await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
   const response = await page.request.get((await page.getByRole("link", { name: "Auftragsbestätigung (PDF)" }).getAttribute("href"))!);
   expect(response.status()).toBe(200);
@@ -329,7 +332,7 @@ test("Alle Lieferscheine unter Verkauf: Menüpunkt, Status, Suche in der Adresse
   await expect(nav.getByRole("link", { name: "Lieferscheine", exact: true })).toHaveAttribute("aria-current", "page");
   // Jede Zeile ist ein Link auf den Lieferschein, wie bei Rechnungen und Angeboten
   const liste = page.getByRole("region", { name: "Liste der Lieferscheine" });
-  const zeilen = liste.getByRole("link");
+  const zeilen = liste.locator("a.table-row");
   // Der Entwurf zuerst, dann absteigend nach Nummer
   await expect(zeilen).toHaveText([/^–.*AB-\d{4}-001.*Entwurf/, /^LS-\d{4}-002.*Storniert/, /^LS-\d{4}-001.*AB-\d{4}-001.*Ersetzt/]);
 
@@ -348,7 +351,7 @@ test("Alle Lieferscheine unter Verkauf: Menüpunkt, Status, Suche in der Adresse
   // Ausgeblendet (Einstellungen › Bereiche) entfällt der Knopf an der Bestätigung; vorhandene Lieferscheine bleiben sichtbar
   await gehe(page, "/einstellungen?bereich=bereiche");
   const lieferscheine = page.getByRole("region", { name: "Bereiche im Menü" }).getByRole("checkbox", { name: "Lieferscheine", exact: true });
-  await expect(lieferscheine).toHaveAccessibleDescription("Blendet auch den Knopf an Auftragsbestätigung und Rechnung aus");
+  await expect(lieferscheine).toHaveAccessibleDescription("Blendet auch Knopf und leere Karte an Angebot, Auftragsbestätigung und Rechnung aus");
   await lieferscheine.uncheck();
   await expect(page.getByText("Lieferscheine ist ausgeblendet.")).toBeVisible();
   await go("/auftragsbestaetigungen");
@@ -1143,20 +1146,19 @@ test("Positionen verschieben: Menü am Griff und Ziehen, Alternative wandert mit
   await expect(speichern).toBeEnabled();
 });
 
-test("Positionen verschieben in der Rechnung und der wiederkehrenden Rechnung (#358)", async () => {
-  for (const pfad of ["/rechnungen/neu", "/rechnungen/wiederkehrend/neu"]) {
-    await go(pfad);
-    for (const [n, text] of ["Konzept", "Umsetzung", "Schulung"].entries()) {
-      if (n > 0) await page.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
-      await bezeichnungFeld(page, n + 1).fill(text);
-    }
-    await page.getByRole("button", { name: "Position 3 verschieben" }).click();
-    await expect(page.getByRole("menuitem", { name: "Nach unten" })).toBeDisabled();
-    await page.getByRole("menuitem", { name: "Nach oben" }).click();
-    expect(await reihenfolge(), pfad).toEqual(["Konzept", "Schulung", "Umsetzung"]);
-    await ziehen("Position 1 verschieben", "Position 3 verschieben");
-    expect(await reihenfolge(), pfad).toEqual(["Schulung", "Umsetzung", "Konzept"]);
+// Im Rechnungseditor prüfen Menü und Ziehen die Positionsgruppen
+test("Positionen verschieben in der wiederkehrenden Rechnung (#358)", async () => {
+  await go("/rechnungen/wiederkehrend/neu");
+  for (const [n, text] of ["Konzept", "Umsetzung", "Schulung"].entries()) {
+    if (n > 0) await page.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
+    await bezeichnungFeld(page, n + 1).fill(text);
   }
+  await page.getByRole("button", { name: "Position 3 verschieben" }).click();
+  await expect(page.getByRole("menuitem", { name: "Nach unten" })).toBeDisabled();
+  await page.getByRole("menuitem", { name: "Nach oben" }).click();
+  expect(await reihenfolge()).toEqual(["Konzept", "Schulung", "Umsetzung"]);
+  await ziehen("Position 1 verschieben", "Position 3 verschieben");
+  expect(await reihenfolge()).toEqual(["Schulung", "Umsetzung", "Konzept"]);
 });
 
 test("Positionsgruppen: Gruppe am Griff der Überschrift verschieben, Zwischensumme als Ende, Nummern 2.1 (#2259)", async () => {
@@ -1324,8 +1326,9 @@ test("Positionsgruppen: Alternative bleibt bei ihrer Hauptposition, auch wenn di
   await expect(block.locator(".line-alternative")).toHaveCount(2);
 });
 
+// E-Mail-Einstellungen und Rechnungsliste ändert dieser Abschnitt nicht; sie prüfen rechnungen-abrechnung.spec.ts und barrierefreiheit.spec.ts
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
-  await ohneAxeVerstoesse(page, ["/angebote", "/einstellungen?bereich=email", "/rechnungen"]);
+  await ohneAxeVerstoesse(page, ["/angebote"]);
 });
 
 test("Archivangebot: angenommenes Angebot über Auftragsbestätigung abrechnen (#3273)", async () => {

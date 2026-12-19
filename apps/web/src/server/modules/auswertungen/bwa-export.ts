@@ -2,6 +2,7 @@ import {
   bwaDateiname,
   bwaToCsv,
   form43Nachweis,
+  kalenderjahr,
   unvollstaendigText,
   type BwaExport,
   type BwaNachweisZeile,
@@ -38,8 +39,9 @@ export async function bwaExport({ zeitraum, vergleich, leer }: BwaAuswahl, heute
     form: bericht.kapitalgesellschaft ? "form01" : "form43",
     firma: company.name,
     kontenrahmen: company.kontenrahmen,
-    // Die Versteuerung des Jahres, in dem der Zeitraum endet: Gewechselt wird nur zum Jahreswechsel
-    versteuerung: await versteuerungForYear(Number(zeitraum.bis.slice(0, 4)), q),
+    // Die Versteuerung des Kalenderjahres, in dem der Zeitraum endet: Umsatzsteuer rechnet im Kalenderjahr (§ 16 Abs. 1
+    // Satz 2 UStG), gewechselt wird nur zum Jahreswechsel
+    versteuerung: await versteuerungForYear(kalenderjahr(zeitraum.bis), q),
     zeitraum,
     kumuliert: bericht.kumuliert,
     vergleichArt: vergleich,

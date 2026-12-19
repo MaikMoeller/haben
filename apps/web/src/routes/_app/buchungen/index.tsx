@@ -13,6 +13,7 @@ import { ERSTES_JAHR, LETZTES_JAHR, naheJahre } from "../../../lib/jahre.ts";
 import { Field } from "../../../components/Field.tsx";
 import { FilterLeiste, FilterSuche, textfilterWechsel, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
+import { journalPasst } from "./-journal-filter.ts";
 import { type Entry, JournalTabelle } from "./-journal-tabelle.tsx";
 
 /** Konten haben vier bis acht Ziffern; das Feld nimmt nicht mehr an als die Adresse, sonst zeigte sie die Fehlerseite */
@@ -129,13 +130,16 @@ function useJournalFilter(entries: Entry[]) {
   const [account, setAccount] = useTextInAdresse(konto, (wert) => setzeText("konto", wert), "konto");
   const setHerkunft = (wert: JournalSource | undefined) => void navigate({ search: (s) => ({ ...s, herkunft: wert }) });
   const gefiltert = useMemo(() => {
-    const q = query.trim().toLowerCase();
     const acc = account.trim();
     return entries.filter(
       (e) =>
         (!herkunft || e.sourceType === herkunft) &&
         (!acc || e.lines.some((l) => l.account.startsWith(acc))) &&
-        (!q || e.description.toLowerCase().includes(q) || e.lines.some((l) => l.name.toLowerCase().includes(q))),
+        journalPasst(
+          e.description,
+          e.lines.map((l) => l.name),
+          query,
+        ),
     );
   }, [entries, herkunft, account, query]);
   const counts: Record<string, number> = {};

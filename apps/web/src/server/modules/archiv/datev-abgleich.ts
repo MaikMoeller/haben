@@ -83,7 +83,7 @@ export function datevBookingCountsSql(kontenrahmen: "SKR03" | "SKR04") {
   const keineNummer = datevOhneBelegnummer(STACK_FIELDS.number);
   return sql`
     with nummern as (${datevBelegnummern()}), einordnung as (
-      select extract(year from b.date)::int as year, b.voucher_field1 = '' as leer,
+      select haben_wirtschaftsjahr(b.date) as year, b.voucher_field1 = '' as leer,
         ${offen} as offen, ${interneKennung} as intern, ${keineNummer} as keine_nummer, f.meta ? 'nebenstapelVon' as nebenstapel
       from datev_bookings b join archive_files f on f.id = b.file_id left join nummern on nummern.schluessel = ${datevNormalisierteNummer(STACK_FIELDS.number)}
     )

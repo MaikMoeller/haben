@@ -11,11 +11,15 @@ import { vatTerritory } from "./vat-territories.ts";
  * https://www.gesetze-im-internet.de/ustg_1980/__1.html
  *
  * `kleinunternehmer` ist der Stand heute. `kleinunternehmerAmLeistungstag` geben nur Rechnungen an, die eine Leistung
- * abrechnen (#2014): Umsätze, die vor dem Übergang zur Regelbesteuerung ausgeführt wurden, fallen weiter unter § 19 Abs. 1
- * UStG, auch wenn die Rechnung danach kommt (Abschn. 19.7 Abs. 1 Satz 1 UStAE, BMF-Schreiben vom 18.03.2025). Dann bleibt
- * auch die Regelbesteuerung wählbar. Wird die Grenze im laufenden Jahr überschritten, gilt sie schon für den Umsatz, der
- * sie überschreitet (Abschn. 19.7 Abs. 1 Satz 2 und 3 UStAE): Nach einem Wechsel mitten im Jahr ist § 19 deshalb für jede
- * Leistung dieses Jahres gesperrt (`kleinunternehmerFuerLeistungstag`).
+ * abrechnen (`kleinunternehmerFuerLeistungstag`), BMF-Schreiben vom 18.03.2025:
+ *
+ * - Umsätze, die vor dem Übergang zur Regelbesteuerung ausgeführt wurden, fallen weiter unter § 19 Abs. 1 UStG, auch
+ *   wenn die Rechnung danach kommt (Abschn. 19.7 Abs. 1 Satz 1 UStAE, #2014). Dann bleibt auch die Regelbesteuerung
+ *   wählbar: Wird die Grenze im laufenden Jahr überschritten, gilt sie schon für den Umsatz, der sie überschreitet
+ *   (Abschn. 19.7 Abs. 1 Satz 2 und 3 UStAE).
+ * - Umsätze, die vor dem Übergang zu § 19 ausgeführt wurden, unterliegen der Regelbesteuerung (Abschn. 19.7 Abs. 5
+ *   Satz 1 UStAE, #2938): Für sie gelten die Regeln ohne Kleinunternehmer, § 19 ist gesperrt. Eine Ausnahme wie die
+ *   Grenze in Abs. 1 kennt diese Richtung nicht.
  * https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/2025-03-18-sonderregelung-kleinunternehmer.pdf
  */
 export function outgoingTaxIssues(
@@ -54,7 +58,7 @@ export function outgoingTaxIssues(
       "Für die sonstige EU-Leistung bitte den tatsächlichen Leistungsort im EU-Ausland und die Behandlung ohne auszuweisende ausländische Umsatzsteuer bestätigen",
     );
   }
-  if (kleinunternehmer) {
+  if (kleinunternehmerRegelnGelten(kleinunternehmer, kleinunternehmerAmLeistungstag)) {
     const exemption = details?.exemption;
     const allowedExemption = (exemption?.number === "14" && exemption.letter === "a") || (exemption?.number === "21" && !exemption.letter);
     if (treatment === "steuerfrei" && !allowedExemption) {
@@ -73,10 +77,20 @@ export function outgoingTaxIssues(
     issues.push("Für den tatsächlichen Leistungsort im Sondergebiet bitte die Behandlung ohne auszuweisende ausländische Umsatzsteuer bestätigen");
   } else if (treatment === "kleinunternehmer" && !kleinunternehmerAmLeistungstag) {
     issues.push(
-      kleinunternehmerAmLeistungstag === undefined
-        ? "Die Kleinunternehmerregelung ist in den Einstellungen nicht eingeschaltet; bitte eine andere Behandlung wählen"
-        : "Die Kleinunternehmerregelung ist nicht eingeschaltet und gilt nur für Leistungen aus einem Jahr vor Beginn der Regelbesteuerung; bitte eine andere Behandlung wählen",
+      kleinunternehmer
+        ? "Die Leistung stammt aus einem Jahr vor deinem Wechsel zum Kleinunternehmer und unterliegt der Regelbesteuerung; bitte eine andere Behandlung wählen"
+        : kleinunternehmerAmLeistungstag === undefined
+          ? "Die Kleinunternehmerregelung ist in den Einstellungen nicht eingeschaltet; bitte eine andere Behandlung wählen"
+          : "Die Kleinunternehmerregelung ist nicht eingeschaltet und gilt nur für Leistungen aus einem Jahr vor Beginn der Regelbesteuerung; bitte eine andere Behandlung wählen",
     );
   }
   return issues;
+}
+
+/**
+ * Gelten für die Rechnung die Regeln des Kleinunternehmers? Heute Kleinunternehmer und die Leistung nicht aus einem Jahr
+ * davor (#2938); ohne Leistungstag nach dem Stand heute. Für Prüfung, Auswahl und Hinweise im Editor dieselbe Regel.
+ */
+export function kleinunternehmerRegelnGelten(kleinunternehmer: boolean, kleinunternehmerAmLeistungstag?: boolean): boolean {
+  return kleinunternehmer && kleinunternehmerAmLeistungstag !== false;
 }

@@ -394,6 +394,22 @@ describe("Umsatzsteuererklärung (E50)", () => {
     expect(tag(xml, "E3010601")).toBe("0,00");
   });
 
+  // E50 2023 bis 2026: Ums_erm0 mit E3002801 „Lieferungen und sonstige Leistungen zu 0 %“ zwischen Ums_erm und Ums_and (#3407)
+  it("schreibt Umsätze zu 0 % nach § 12 Abs. 3 UStG in eigener Zeile nach 7 %", () => {
+    const nur0 = { base19: 0, tax19: 0, base7: 0, tax7: 0, base0: 1_450_099, vorsteuer: 120_000, vorauszahlungen: -120_000 };
+    const xml = buildUstErklaerungXml({ ...base, versteuerung: "soll", figures: nur0 });
+    expect(checkXml(xml)).toBeUndefined();
+    expect(tag(xml, "E3002801")).toBe("14500");
+    expect(xml).not.toContain("<Ums_allg>");
+    expect(tag(xml, "E3006001")).toBe("0,00");
+    expect(ustErklaerungResult(nur0)).toEqual({ steuer: -120_000, abschluss: 0 });
+    const gemischt = buildUstErklaerungXml({ ...base, versteuerung: "soll", figures: { ...figures, base0: 20_000 } });
+    const [allg, erm, erm0, sum] = order(gemischt, ["Ums_allg", "Ums_erm", "Ums_erm0", "Ums_Sum"]);
+    expect(allg! < erm! && erm! < erm0! && erm0! < sum!).toBe(true);
+    expect(tag(gemischt, "E3006001")).toBe("19035,09");
+    expect(ustErklaerungLeer({ base19: 0, tax19: 0, base7: 0, tax7: 0, base0: 100, vorsteuer: 0, vorauszahlungen: 0 })).toBe(false);
+  });
+
   it("schreibt Umsatzzeilen auch, wenn sich die Steuer zu 19 und 7 % aufhebt", () => {
     // Gutschriften zu 19 % (−700 €, −133 €) und Umsätze zu 7 % (1.900 €, 133 €)
     const xml = buildUstErklaerungXml({

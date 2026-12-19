@@ -1,0 +1,21 @@
+Haben für Mein ELSTER fills the values from Haben into the forms of Mein ELSTER, the online portal of the German tax administration: VAT advance return (Umsatzsteuer-Voranmeldung), annual VAT return, Anlage EÜR and the profit in the income tax return. Haben is open source bookkeeping for freelancers and small companies (GmbH, UG) in Germany, run on your own server or hosted (https://haben.app). The extension's interface is in German, like Mein ELSTER.
+
+How it works:
+1. In Haben, click "Werte für Mein ELSTER kopieren" on the VAT advance return or annual return.
+2. Click the extension's icon, paste the values and click "Werte übernehmen".
+3. Open the form in Mein ELSTER and go through it page by page. On every page the extension fills in what belongs there and outlines the fields in green.
+4. You check and submit the return yourself in Mein ELSTER.
+
+What it does and does not do:
+• It finds the fields by their official field identifier, not by their labels, and guesses nothing.
+• Totals that Mein ELSTER computes from single entries are prepared; you click "Eintrag übernehmen".
+• Values already in the form, e.g. from last year, are only overwritten when you ask for it in its panel.
+• A panel at the bottom right lists what was filled in, what differs, what you have to enter by hand and what is still on other pages.
+• It never clicks: changing pages, checking and submitting stay with you.
+
+Privacy: the values are kept in the browser's session storage only and are gone when you close the browser or click "Werte löschen". The extension connects to no server, not even to Haben, and collects no data. It runs only on the form pages of Mein ELSTER (www.elster.de/eportal/interpreter/eingabe/…). You sign in to Mein ELSTER yourself; the extension never sees your credentials.
+
+Haben and this extension are not provided by the German tax administration. You remain responsible for your tax return.
+
+Guide (German): https://haben.app/elster-mit-erweiterung.html
+Source code (AGPL-3.0): https://github.com/Speicherstadt/haben

@@ -1,5 +1,5 @@
-import { formatEuro, type VorjahresStand, vorjahresVermerk } from "@haben/core";
-import { Link } from "@tanstack/react-router";
+import { formatEuro, jahrVonDatum, type VorjahresStand, vorjahresVermerk } from "@haben/core";
+import { Link, useRouteContext } from "@tanstack/react-router";
 import { formatDate, relativeDays } from "../../lib/format.ts";
 import type { OpenPosition } from "../../server/modules/auswertungen/index.ts";
 import type { getReports } from "../../server/functions/reports.ts";
@@ -118,7 +118,8 @@ export function OpenTable(props: {
 
 /** Eine Zeile der offenen Posten; mit `jahr` kennzeichnet sie Posten aus früheren Jahren (#1110) */
 export function OpenRow({ item, kind, jahr }: { item: OpenPosition; kind: "invoice" | "document" | "ustva"; jahr?: number }) {
-  const vermerk = jahr == null ? null : vorjahresVermerk(item.date, jahr);
+  const einstellung = { beginnMonat: useRouteContext({ from: "/_app" }).wirtschaftsjahrBeginn };
+  const vermerk = jahr == null ? null : vorjahresVermerk(item.date, jahr, einstellung);
   return (
     <tr>
       <th scope="row" className="mono small">
@@ -140,7 +141,7 @@ export function OpenRow({ item, kind, jahr }: { item: OpenPosition; kind: "invoi
         {item.party}
       </td>
       <td>{formatDate(item.date)}</td>
-      {jahr != null && <td className={vermerk ? "jahr vorjahr" : "jahr"}>{item.date.slice(0, 4)}</td>}
+      {jahr != null && <td className={vermerk ? "jahr vorjahr" : "jahr"}>{jahrVonDatum(item.date, einstellung)}</td>}
       <td>
         {formatDate(item.dueDate)}
         {/* Am Handy steht die Spalte „Jahr“ nicht; dort hängt der Vermerk an der Fälligkeit */}

@@ -14,7 +14,7 @@ import { belegTextFeld } from "./editor-abschnitte.ts";
 
 /**
  * Gestaltung der Belege (#113): Zahnrad in der Vorschau, Spalte neben dem Blatt, Speichern für alle künftigen Belege.
- * Mit der Sitzung aus app.spec.ts (Projekt „mit-daten“). Die Tests setzen die Gestaltung am Ende zurück.
+ * Mit der Sitzung aus dem Grundbestand (Projekt „mit-daten“). Die Tests setzen die Gestaltung am Ende zurück.
  */
 
 // Alle Tests ändern dasselbe Standardprofil und dasselbe Logo; nebeneinander überschrieben sie sich gegenseitig
@@ -31,11 +31,33 @@ async function platzhalter(karte: Locator, spalte: number, gruppe: string, name:
   await karte.getByRole("menuitem", { name: new RegExp(`^\\{${name}\\}`) }).click();
 }
 
+/** Kleines, gültiges PDF mit Formularwörterbuch als Grund für den Bild-Fallback. */
+function pdfMitFormularfeld(): Buffer {
+  const objekte = [
+    "1 0 obj << /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >> endobj",
+    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
+    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >> endobj",
+    "4 0 obj << /Fields [] /NeedAppearances true >> endobj",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objekte.map((objekt) => {
+    const offset = Buffer.byteLength(pdf);
+    pdf += `${objekt}\n`;
+    return offset;
+  });
+  const xref = Buffer.byteLength(pdf);
+  pdf += `xref\n0 ${offsets.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map((offset) => `${offset.toString().padStart(10, "0")} 00000 n \n`).join("");
+  pdf += `trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(pdf);
+}
+
 async function editor(
   browser: Browser,
   viewport: { width: number; height: number },
   mode: "angeheftet" | "ueberblendung" = "ueberblendung",
   theme: "hell" | "dunkel" = "hell",
+  pfad = "/rechnungen/neu",
 ): Promise<Page> {
   const state = JSON.parse(readFileSync(SESSION, "utf8")) as {
     cookies: [];
@@ -51,10 +73,12 @@ async function editor(
   }));
   const page = await (await browser.newContext({ viewport, storageState: { ...state, origins } })).newPage();
   await vorschauBilderMerken(page);
-  await page.goto("/rechnungen/neu");
-  await warteAufHydrierung(page);
+  await gehe(page, pfad);
   return page;
 }
+
+/** Gleich die Beleggestaltung in den Einstellungen, ohne den Umweg über den Editor */
+const einstellungen = (browser: Browser) => editor(browser, BREIT, "ueberblendung", "hell", "/einstellungen?bereich=gestaltung");
 
 const head = (p: Page) => p.locator(".main > .page-head");
 const vorschauKnopf = (p: Page) => head(p).getByRole("button", { name: "Vorschau", exact: true });
@@ -356,14 +380,6 @@ test("Am Handy ist die Gestaltung eine runde Karte mit Griff, wegziehen schließ
   await page.context().close();
 });
 
-test("Am Desktop hat die Spalte Gestaltung keinen Griff", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await gestaltungOeffnen(page);
-  await expect(panel(page)).toBeVisible();
-  await expect(dialog(page).locator(".design-sheet .sheet-grip")).toBeHidden();
-  await page.context().close();
-});
-
 test("Am Handy stehen Blatt und Gestaltung untereinander, ohne seitliches Scrollen", async ({ browser }) => {
   const page = await editor(browser, HANDY);
   await gestaltungOeffnen(page);
@@ -372,9 +388,13 @@ test("Am Handy stehen Blatt und Gestaltung untereinander, ohne seitliches Scroll
   await page.context().close();
 });
 
-test("Spalte Gestaltung ohne Befund von axe", async ({ browser }) => {
+test("Spalte Gestaltung am Desktop: ohne Griff, Logo-Größe mit sichtbarer Beschriftung im Namen, ohne Befund von axe", async ({ browser }) => {
   const page = await editor(browser, BREIT);
   await gestaltungOeffnen(page);
+  await expect(dialog(page).locator(".design-sheet .sheet-grip")).toBeHidden();
+  // WCAG 2.5.3: Der zugängliche Name enthält die sichtbare Beschriftung
+  const gruppe = panel(page).getByRole("group", { name: "Größe des Logos" });
+  for (const sichtbar of ["S", "M", "L"]) await expect(gruppe.getByRole("button", { name: sichtbar, exact: true })).toHaveCount(1);
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
   expect(violations.map((v) => v.id)).toEqual([]);
   await page.context().close();
@@ -394,9 +414,7 @@ async function bereichHinUndZurueck(page: Page): Promise<void> {
 }
 
 test("Eine gespeicherte Logo-Größe steht nach dem Wechsel des Bereichs noch da", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Logo und Blatt" });
   const groesse = karte.getByRole("group", { name: "Größe des Logos" });
   await groesse.getByRole("button", { name: "L", exact: true }).click();
@@ -416,9 +434,7 @@ test("Eine gespeicherte Logo-Größe steht nach dem Wechsel des Bereichs noch da
 });
 
 test("Das Logo lässt sich mittig setzen, die Wahl bleibt nach dem Speichern", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Logo und Blatt" });
   const stelle = karte.getByRole("group", { name: "Stelle des Logos" });
   await expect(stelle.getByRole("button")).toHaveText(["Links", "Mitte", "Rechts"]);
@@ -439,9 +455,7 @@ test("Das Logo lässt sich mittig setzen, die Wahl bleibt nach dem Speichern", a
 });
 
 test("Ein hochgeladenes Logo steht nach dem Wechsel des Bereichs noch da", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Logo und Blatt" });
   const entfernen = karte.getByRole("button", { name: "Entfernen" });
   if (await entfernen.isVisible()) {
@@ -485,19 +499,9 @@ test("Die Vorschau im Editor zeigt die in den Einstellungen gespeicherte Farbe, 
   }
 });
 
-test("Die Knöpfe der Logo-Größe tragen ihre sichtbare Beschriftung im zugänglichen Namen (WCAG 2.5.3)", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await gestaltungOeffnen(page);
-  const gruppe = panel(page).getByRole("group", { name: "Größe des Logos" });
-  for (const sichtbar of ["S", "M", "L"]) await expect(gruppe.getByRole("button", { name: sichtbar, exact: true })).toHaveCount(1);
-  await page.context().close();
-});
-
 // Jede Segmented-Gruppe hat ihren Namen sichtbar darüber, nicht nur im aria-label (DESIGN.md, #2111)
 test("Größe, Stelle und Seiten mit Briefpapier stehen sichtbar über ihren Knöpfen", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const logo = page.getByRole("region", { name: "Logo und Blatt" });
   const brief = page.getByRole("region", { name: "Briefpapier" });
   for (const [karte, name, knoepfe] of [
@@ -517,34 +521,8 @@ test("Größe, Stelle und Seiten mit Briefpapier stehen sichtbar über ihren Kn�
   await page.context().close();
 });
 
-test("Eine gespeicherte Fußzeile steht nach dem Wechsel des Bereichs noch da", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
-  const karte = page.getByRole("region", { name: "Fußzeile" });
-  await karte.getByLabel("Eigene Fußzeile").check();
-  await karte.getByRole("button", { name: "4", exact: true }).click();
-  await karte.getByLabel("Spalte 4", { exact: true }).fill("Sprechzeiten Mo bis Fr");
-  await karte.getByRole("button", { name: "Fußzeile speichern" }).click();
-  await expect(karte.getByRole("status").last()).toContainText("Fußzeile gespeichert");
-  await bereichHinUndZurueck(page);
-  try {
-    await expect(karte.getByLabel("Eigene Fußzeile")).toBeChecked();
-    await expect(karte.getByLabel("Spalte 4", { exact: true })).toHaveValue("Sprechzeiten Mo bis Fr");
-  } finally {
-    await page.goto("/einstellungen?bereich=gestaltung");
-    await warteAufHydrierung(page);
-    await karte.getByLabel("Eigene Fußzeile").uncheck();
-    await karte.getByRole("button", { name: "Fußzeile speichern" }).click();
-    await expect(karte.getByRole("status").last()).toContainText("Fußzeile gespeichert");
-    await page.context().close();
-  }
-});
-
 test("Eigene Fußzeile: Platzhalter, Prüfung und Übernahme aufs Blatt", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
   // Einzelunternehmen: keine Registerangaben, weder Einstellung noch Platzhalter (#1651)
@@ -585,9 +563,7 @@ test("Eigene Fußzeile: Platzhalter, Prüfung und Übernahme aufs Blatt", async 
 });
 
 test("Spalten der Fußzeile unten bündig, leere Zeilen bleiben in der Vorschau stehen (#2046)", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   const ausrichtung = karte.getByRole("group", { name: "Ausrichtung der Spalten" });
   // Gilt auch für die automatische Fußzeile, darum ohne eigene Spalten zu sehen
@@ -616,7 +592,9 @@ test("Spalten der Fußzeile unten bündig, leere Zeilen bleiben in der Vorschau 
   await bereichHinUndZurueck(page);
   try {
     await expect(ausrichtung.getByRole("button", { name: "Unten", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(karte.getByLabel("Eigene Fußzeile")).toBeChecked();
     await expect(karte.getByLabel("Spalte 2", { exact: true })).toHaveValue("\nBankverbindung");
+    await expect(karte.getByLabel("Spalte 3", { exact: true })).toHaveValue("{steuernummer}");
   } finally {
     await page.goto("/einstellungen?bereich=gestaltung");
     await warteAufHydrierung(page);
@@ -629,9 +607,7 @@ test("Spalten der Fußzeile unten bündig, leere Zeilen bleiben in der Vorschau 
 });
 
 test("Eine Fußzeile über 400 Zeichen meldet das verständlich auf Deutsch", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
   // Tippen und der Platzhalter-Knopf halten maxLength; ein Wert von außen (Skript, ältere Daten) nicht. Den setzt der Test
@@ -653,18 +629,6 @@ test("Eine Fußzeile über 400 Zeichen meldet das verständlich auf Deutsch", as
   } finally {
     await page.context().close();
   }
-});
-
-test("Die Schrift wirkt sofort aufs Blatt", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await gestaltungOeffnen(page);
-  const ohneWechsel = await ruhigesBlatt(page);
-
-  await pickFont(page, "IBM Plex Serif");
-  await expect.poll(() => gesetzt(page)).not.toBe(ohneWechsel);
-  await panel(page).getByRole("button", { name: "Verwerfen" }).click();
-  await expect.poll(() => gesetzt(page)).toBe(ohneWechsel);
-  await page.context().close();
 });
 
 test("Schrift: Probe per Maus und Pfeiltasten im Blatt, Esc und Zuklappen nehmen sie zurück", async ({ browser }) => {
@@ -744,9 +708,7 @@ test("Schrift: gespeichert wird die Wahl, nie die Probe", async ({ browser }) =>
 });
 
 test("Schrift in den Einstellungen: Die Liste schließt nach der Wahl, ohne Blatt daneben", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const card = page.getByRole("region", { name: "Logo und Blatt" });
   const field = card.getByRole("combobox", { name: "Schrift" });
   await field.click();
@@ -841,13 +803,12 @@ test("Schrift am Handy, dunkel: Liste ohne Befund von axe, Pfeiltaste probt, Esc
   await expect(field).toHaveText("Lora");
   await expect.poll(() => gesetzt(page)).not.toBe(chosen);
   await panel(page).getByRole("button", { name: "Verwerfen" }).click();
+  await expect.poll(() => gesetzt(page)).toBe(chosen);
   await page.context().close();
 });
 
-test("Briefpapier: hochladen, auf dem Blatt sehen, entfernen", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+test("Briefpapier: hochladen, Seiten wählen, entfernen", async ({ browser }) => {
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Briefpapier" });
   await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
   await karte.getByLabel("Datei für das Briefpapier").setInputFiles("public/icon-192.png");
@@ -856,12 +817,7 @@ test("Briefpapier: hochladen, auf dem Blatt sehen, entfernen", async ({ browser 
   await karte.getByRole("button", { name: "Speichern" }).click();
   await expect(karte.getByRole("status").last()).toContainText("Gespeichert");
 
-  await page.goto("/rechnungen/neu");
-  await warteAufHydrierung(page);
-  await vorschauKnopf(page).click();
-  await expect.poll(() => svg(page)).toContain("<image");
-
-  await page.goto("/einstellungen?bereich=gestaltung");
+  await page.reload();
   await warteAufHydrierung(page);
   await expect(karte.getByRole("button", { name: "Alle Seiten" })).toHaveAttribute("aria-pressed", "true");
   await karte.getByRole("button", { name: "Erste Seite" }).click();
@@ -873,10 +829,31 @@ test("Briefpapier: hochladen, auf dem Blatt sehen, entfernen", async ({ browser 
   await page.context().close();
 });
 
+test("ungeeignetes PDF erst nach Bestätigung nur als Bild speichern", async ({ browser }) => {
+  const page = await einstellungen(browser);
+  const karte = page.getByRole("region", { name: "Briefpapier" });
+  const datei = { name: "briefpapier.pdf", mimeType: "application/pdf", buffer: pdfMitFormularfeld() };
+
+  await karte.getByLabel("Datei für das Briefpapier").setInputFiles(datei);
+  const rueckfrage = page.getByRole("dialog", { name: "PDF nur als Bild verwenden?" });
+  await expect(rueckfrage.getByText("Dieses PDF lässt sich nicht verlustfrei als Briefpapier einbinden.")).toBeVisible();
+  await expect(rueckfrage.getByText("Das PDF enthält Formularfelder.")).toBeVisible();
+  await expect(rueckfrage.getByRole("button", { name: "Als Bild speichern" })).toBeVisible();
+  await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
+
+  await karte.getByLabel("Datei für das Briefpapier").setInputFiles(datei);
+  await page.getByRole("dialog", { name: "PDF nur als Bild verwenden?" }).getByRole("button", { name: "Als Bild speichern" }).click();
+  await expect(karte.getByRole("img", { name: "Aktuelles Briefpapier" })).toBeVisible();
+  await expect(karte.getByRole("status").last()).toContainText("Briefpapier gespeichert.");
+  await karte.getByRole("button", { name: "Entfernen" }).click();
+  await page.getByRole("dialog", { name: "Briefpapier entfernen?" }).getByRole("button", { name: "Entfernen" }).click();
+  await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
+  await page.context().close();
+});
+
 test("Nach dem Verringern der Spalten fügt der Platzhalter-Knopf einer sichtbaren Spalte in sie ein", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
   await karte.getByRole("button", { name: "4", exact: true }).click();
@@ -892,11 +869,15 @@ test("Nach dem Verringern der Spalten fügt der Platzhalter-Knopf einer sichtbar
 });
 
 test("Briefpapier mit eigenem Fuß: Fußzeile weglassen nur nach Rückfrage und nur mit Briefpapier", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Briefpapier" });
   const schalter = karte.getByLabel("Fußzeile steht auf dem Briefpapier");
+  // Die E2E-Datenbank kann ein Briefpapier aus einem vorherigen Lauf enthalten.
+  if (await karte.getByRole("button", { name: "Entfernen" }).isVisible()) {
+    await karte.getByRole("button", { name: "Entfernen" }).click();
+    await page.getByRole("dialog", { name: "Briefpapier entfernen?" }).getByRole("button", { name: "Entfernen" }).click();
+    await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
+  }
   await expect(schalter).toBeDisabled();
 
   await karte.getByLabel("Datei für das Briefpapier").setInputFiles("public/icon-192.png");
@@ -933,9 +914,7 @@ test("Briefpapier mit eigenem Fuß: Fußzeile weglassen nur nach Rückfrage und 
 });
 
 test("Entfernen des Briefpapiers nimmt auch ein noch nicht gespeichertes „Fußzeile weglassen“ zurück", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Briefpapier" });
   const schalter = karte.getByLabel("Fußzeile steht auf dem Briefpapier");
   await karte.getByLabel("Datei für das Briefpapier").setInputFiles("public/icon-192.png");
@@ -951,9 +930,7 @@ test("Entfernen des Briefpapiers nimmt auch ein noch nicht gespeichertes „Fuß
 });
 
 test("Vorschau: Ein hoher Fuß deckt den Hinweis auf einem vollen Blatt nicht zu", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   const zeile = "Zahlbar innerhalb von vierzehn Tagen ohne Abzug";
   const spalte = Array.from({ length: 5 }, () => zeile).join("\n");
@@ -1019,9 +996,7 @@ function briefbogenPng(): Buffer {
 }
 
 test("Vorschau: Das Briefpapier bleibt auf einem langen Blatt so groß wie im PDF", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Briefpapier" });
   await karte.getByLabel("Datei für das Briefpapier").setInputFiles({ name: "bogen.png", mimeType: "image/png", buffer: briefbogenPng() });
   await expect(karte.getByRole("img", { name: "Aktuelles Briefpapier" })).toBeVisible();
@@ -1083,9 +1058,7 @@ test("Vorschau: Das Briefpapier bleibt auf einem langen Blatt so groß wie im PD
 });
 
 test("Die Meldung „Fußzeile gespeichert“ bleibt stehen, wenn sich die Spalten ändern", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
   await karte.getByLabel("Spalte 1", { exact: true }).fill("Sprechzeiten Mo bis Fr");
@@ -1104,8 +1077,7 @@ test("Die Meldung „Fußzeile gespeichert“ bleibt stehen, wenn sich die Spalt
 });
 
 test("Fußzeile: Eine Änderung gleich nach „gespeichert“ bleibt, auch wenn das Neuladen dauert", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await gehe(page, "/einstellungen?bereich=gestaltung");
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   const eigene = karte.getByRole("checkbox", { name: "Eigene Fußzeile" });
   const speichern = karte.getByRole("button", { name: "Fußzeile speichern" });
@@ -1138,9 +1110,7 @@ test("Fußzeile: Eine Änderung gleich nach „gespeichert“ bleibt, auch wenn 
 });
 
 test("Eigene Fußzeile: Auszeichnungen stehen fett auf dem Blatt, die Zeichen nicht", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
   await karte.getByLabel("Spalte 1", { exact: true }).fill("*Fettzeile*");
@@ -1164,9 +1134,7 @@ test("Eigene Fußzeile: Auszeichnungen stehen fett auf dem Blatt, die Zeichen ni
 });
 
 test("Zwei Platzhalter nacheinander landen beide an der Schreibmarke", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
   const feld = karte.getByLabel("Spalte 1", { exact: true });
@@ -1202,9 +1170,7 @@ test("Vorschau: Die Steuerzeile bricht auch in einer breiten Schrift nicht um", 
 });
 
 test("Ein Platzhalter-Knopf ohne Klick ins Feld lässt den vorhandenen Text vorne stehen", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
   const feld = karte.getByLabel("Spalte 1", { exact: true });
@@ -1218,9 +1184,7 @@ test("Ein Platzhalter-Knopf ohne Klick ins Feld lässt den vorhandenen Text vorn
 });
 
 test("Ein Platzhalter-Knopf lässt den Text auch nach Aus- und Einschalten der eigenen Fußzeile vorne stehen", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   const schalter = karte.getByLabel("Eigene Fußzeile");
   await schalter.check();
@@ -1238,9 +1202,7 @@ test("Ein Platzhalter-Knopf lässt den Text auch nach Aus- und Einschalten der e
 });
 
 test("Ein Platzhalter-Knopf lässt den Text vorne stehen, wenn eine Spalte wieder eingeblendet wurde", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
   await karte.getByLabel("Spalte 3", { exact: true }).click();
@@ -1257,9 +1219,7 @@ test("Ein Platzhalter-Knopf lässt den Text vorne stehen, wenn eine Spalte wiede
 });
 
 test("Eigene Fußzeile: Die Knöpfe zeichnen den markierten Text aus", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
   const spalte = karte.getByLabel("Spalte 1", { exact: true });
@@ -1275,9 +1235,7 @@ test("Eigene Fußzeile: Die Knöpfe zeichnen den markierten Text aus", async ({ 
 });
 
 test("Eigene Fußzeile richtet Werte aus und lädt die Einstellung nach dem Speichern erneut (#2047)", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
-  await page.goto("/einstellungen?bereich=gestaltung");
-  await warteAufHydrierung(page);
+  const page = await einstellungen(browser);
   const card = page.getByRole("region", { name: "Fußzeile" });
   const own = card.getByRole("checkbox", { name: "Eigene Fußzeile" });
   await own.check();
@@ -1364,7 +1322,7 @@ test("Eigene Fußzeile richtet Werte aus und lädt die Einstellung nach dem Spei
 });
 
 test("Die WEEE-Reg.-Nr. aus den Firmendaten steht im Fuß der Rechnung", async ({ browser }) => {
-  const page = await editor(browser, BREIT);
+  const page = await einstellungen(browser);
   const speichern = async (nummer: string) => {
     await page.goto("/einstellungen?bereich=firma");
     await warteAufHydrierung(page);

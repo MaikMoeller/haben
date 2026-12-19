@@ -15,6 +15,7 @@ const vorschlag = (over: Partial<ForeignInvoiceProposal> = {}): ForeignInvoicePr
   number: "SHOP-1042",
   issueDate: "2026-11-30",
   dueDate: "2026-12-14",
+  art: "rechnung",
   serviceFrom: "2026-11-28",
   serviceTo: "2026-11-28",
   taxTreatment: "regulaer",
@@ -22,6 +23,7 @@ const vorschlag = (over: Partial<ForeignInvoiceProposal> = {}): ForeignInvoicePr
   assetDisposal: false,
   contactId: KUNDE,
   buyerName: "Webshop-Kunden",
+  buyerContact: null,
   warnings: [],
   cancels: null,
   korrigiert: null,
@@ -64,6 +66,12 @@ describe("Eindeutige Ausgangsrechnung aus dem Fremdsystem", () => {
   it("Verkauf aus dem Anlagevermögen aus den Angaben bleibt erhalten", () => {
     const result = eindeutigeAngaben(vorschlag({ assetDisposal: true }), datei([{ category: "S", rate: 1900 }]), regulaer);
     expect(result).toMatchObject({ angaben: { taxDetails: { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: true } } });
+  });
+
+  it("Gutschrift ist nie eindeutig: Haben prüft ihre Steuer einzeln", () => {
+    expect(eindeutigeAngaben(vorschlag({ art: "gutschrift" }), datei([{ category: "S", rate: 1900 }]), regulaer)).toEqual({
+      grund: "Eine Gutschrift übernimmst du einzeln.",
+    });
   });
 
   it("S zu 7 % und 19 % gemischt ist regulär", () => {

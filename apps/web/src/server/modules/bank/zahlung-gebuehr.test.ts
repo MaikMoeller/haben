@@ -113,6 +113,8 @@ describe.skipIf(!testDatabaseUrl)("Zahlung und Gebühr eines Zahlungsdienstleist
     await bank.allocate(actor, { kind: "gebuehren", transactionId: await id(-150), amount: -150 });
     const zeilen = await sql`select account, debit, credit, kost1, kost2 from journal_lines order by account`;
     expect(zeilen.filter((l) => l.kost1 || l.kost2)).toEqual([
+      // Die Umsatzsteuer trägt die KOST1 des Erlöses (#484)
+      { account: "1776", debit: 0, credit: 950, kost1: "STRIPESHOP", kost2: null },
       { account: "4970", debit: 150, credit: 0, kost1: null, kost2: "STRIPENORD" },
       { account: "8400", debit: 0, credit: 5_000, kost1: "STRIPESHOP", kost2: null },
     ]);

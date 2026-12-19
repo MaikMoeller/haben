@@ -58,3 +58,14 @@ describe("Anweisung an die Auslesung: Nummer eines Anschreibens (#3007)", () => 
     expect(EXTRACTION_INSTRUCTIONS).toContain("abschlagszahlung trägt nur den Hinweis am Beleg und ändert die Einordnung nicht");
   });
 });
+
+describe("Anweisung an die Auslesung: Abschlagsplan mit gleich hohen Raten (#3386)", () => {
+  it("trägt jede Rate als eigene Zeile ein und nennt die Jahressumme als Betrag", () => {
+    // Ein Abschlagsplan mit zwölf gleichen Monatsraten kam als eine Position mit dem Monatsbetrag an (#3298);
+    // die Jahressumme fehlte. Jede Rate ist eine eigene Zeile, die Summe steht in betraege und brutto.
+    expect(EXTRACTION_INSTRUCTIONS).toContain("Steht auf dem Beleg ein Abschlagsplan mit gleich hohen Raten");
+    expect(EXTRACTION_INSTRUCTIONS).toContain("trage jede Rate als eigene Zeile in positionen ein");
+    expect(EXTRACTION_INSTRUCTIONS).toContain("die Zeilen ergeben zusammen die Jahressumme");
+    expect(EXTRACTION_INSTRUCTIONS).toContain("Nenne in betraege das Netto der Jahressumme und in brutto die Summe aller Raten, nicht die einzelne Rate");
+  });
+});

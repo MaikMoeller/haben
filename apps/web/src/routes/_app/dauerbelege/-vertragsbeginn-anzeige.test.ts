@@ -12,6 +12,7 @@ vi.mock("../../../server/functions/dauerbelege.ts", () => ({
   getDauerbelegDetail: vi.fn(),
   getDauerbelegList: vi.fn(),
   getDauerbelegForm: vi.fn(),
+  pruefeVorlagegrundlagen: vi.fn(),
   saveDauerbeleg: vi.fn(),
   changeDauerbelegStatus: vi.fn(),
   changeBeendetenDauerbeleg: vi.fn(),

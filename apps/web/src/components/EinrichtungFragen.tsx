@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
-import { BEREICHE_IM_SCHRITT, type BereichId, MELDUNGEN_FRAGE, MELDUNGEN_HINWEIS, MELDUNGEN_OPTIONEN } from "../lib/bereiche.ts";
+import type { Rechtsform } from "@haben/core";
+import { BEREICHE, type BereichGruppe, type BereichId, bereichGefragt, MELDUNGEN_FRAGE, MELDUNGEN_HINWEIS, MELDUNGEN_OPTIONEN } from "../lib/bereiche.ts";
 import { type Antworten, mitBereich, rechtsformVon, SELBSTAENDIG, type Selbstaendig, type Stand } from "../lib/einrichtung.ts";
 import type { SettingsLocks } from "../server/modules/auswertungen/index.ts";
 import { DatumFeld } from "./DatumFeld.tsx";
@@ -14,7 +15,7 @@ import { Field } from "./Field.tsx";
 
 type Option<T> = { value: T; label: string; disabled?: boolean };
 
-/** Eine Frage als Gruppe von Optionsfeldern; null ist „weiß ich nicht“ */
+/** Eine Frage als Gruppe von Optionsfeldern; null ist „weiß ich nicht“. `kurz`: kurze Antworten nebeneinander, am Handy umbrechend */
 export function Frage<T extends string | boolean>({
   frage,
   hinweis,
@@ -22,6 +23,7 @@ export function Frage<T extends string | boolean>({
   wert,
   onChange,
   unbekannt = "Weiß ich nicht",
+  kurz = false,
 }: {
   frage: string;
   hinweis?: string | null;
@@ -29,11 +31,12 @@ export function Frage<T extends string | boolean>({
   wert: T | null;
   onChange: (wert: T | null) => void;
   unbekannt?: string;
+  kurz?: boolean;
 }) {
   const id = useId();
   const alle: Option<T | null>[] = [...optionen, { value: null, label: unbekannt }];
   return (
-    <fieldset className="choice-group frage" aria-describedby={hinweis ? `${id}-hinweis` : undefined}>
+    <fieldset className={kurz ? "choice-group frage frage-kurz" : "choice-group frage"} aria-describedby={hinweis ? `${id}-hinweis` : undefined}>
       <legend>{frage}</legend>
       {hinweis && (
         <p id={`${id}-hinweis`} className="field-hint">
@@ -261,25 +264,47 @@ export function StartFrage({
   );
 }
 
-/** Schritt 2: Bereiche. „Nein“ blendet die Menüpunkte aus, „Ja“ zeigt sie, „weiß ich noch nicht“ lässt sie, wie sie sind */
-export function BereichFragen({ bereiche, setzen }: { bereiche: Antworten["bereiche"]; setzen: (id: BereichId, wert: boolean | null) => void }) {
-  return (
-    <>
-      <p className="small muted" style={{ margin: 0 }}>
-        Was du mit „Nein“ beantwortest, verschwindet nur aus dem Menü; bei „Weiß ich noch nicht“ bleiben die Menüpunkte, wie sie sind. Daten, Auswertungen und
-        Links bleiben, und unter Einstellungen › Bereiche schaltest du es jederzeit wieder ein.
-      </p>
-      {BEREICHE_IM_SCHRITT.map((bereich) => (
-        <Frage
-          key={bereich.id}
-          frage={bereich.frage}
-          hinweis={bereich.wirkung}
-          optionen={JA_NEIN}
-          wert={bereiche[bereich.id] ?? null}
-          onChange={(wert) => setzen(bereich.id, wert)}
-          unbekannt="Weiß ich noch nicht"
-        />
-      ))}
-    </>
-  );
+/**
+ * Schritte nach „Dein Unternehmen“: die Fragen der Bereiche in `gruppen`, bei mehreren je ein Abschnitt mit Überschrift.
+ * „Nein“ blendet die Menüpunkte aus, „Ja“ zeigt sie, „weiß ich noch nicht“ lässt sie, wie sie sind. Gibt es die Menüpunkte
+ * bei der Rechtsform aus Schritt 1 nicht, fehlt die Frage (`bereichGefragt`), etwa die Pauschalen in der GmbH.
+ */
+export function BereichFragen({
+  gruppen,
+  bereiche,
+  setzen,
+  rechtsform,
+}: {
+  gruppen: readonly BereichGruppe[];
+  bereiche: Antworten["bereiche"];
+  setzen: (id: BereichId, wert: boolean | null) => void;
+  rechtsform: Rechtsform;
+}) {
+  const id = useId();
+  const fragen = (gruppe: BereichGruppe) =>
+    BEREICHE.filter((bereich) => bereich.gruppe === gruppe && bereichGefragt(bereich, rechtsform)).map((bereich) => (
+      <Frage
+        key={bereich.id}
+        frage={bereich.frage}
+        hinweis={bereich.wirkung}
+        optionen={JA_NEIN}
+        wert={bereiche[bereich.id] ?? null}
+        onChange={(wert) => setzen(bereich.id, wert)}
+        unbekannt="Weiß ich noch nicht"
+        kurz
+      />
+    ));
+  if (gruppen.length === 1) {
+    return (
+      <section className="form-section einrichtung-fragen" aria-labelledby="einrichtung-schritt">
+        {fragen(gruppen[0]!)}
+      </section>
+    );
+  }
+  return gruppen.map((gruppe, i) => (
+    <section key={gruppe} className="form-section einrichtung-fragen" aria-labelledby={`${id}-${i}`}>
+      <h3 id={`${id}-${i}`}>{gruppe}</h3>
+      {fragen(gruppe)}
+    </section>
+  ));
 }
