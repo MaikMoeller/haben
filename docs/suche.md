@@ -41,12 +41,12 @@ Seiten erscheinen sofort, Daten ab zwei Zeichen. Je Bereich stehen bis zu fünf 
 
 **Beträge** vergleicht die Suche mit dem Bruttobetrag bzw. dem gezahlten Betrag, nicht mit Netto, Steuer oder offenem Rest; bei Bankumsätzen, Kasse, Archivbelegen und Buchungen zählen beide Vorzeichen.
 
-Rechnungen, in Haben erstellte Angebote und Belege in Fremdwährung findest du in der Schnellsuche und in der jeweiligen Liste sowohl über den Bruttobetrag in Belegwährung als auch über den Eurobetrag. Bei Angeboten gilt der gespeicherte Kurs aus dem Monat der Leistung. Ohne Leistungsdatum zählt der Angebotsmonat. Solange der Kurs fehlt, trifft nur der Betrag in Belegwährung. Gib den Zahlenwert ohne fremdes Währungskürzel ein.
+Rechnungen, in Haben erstellte Angebote und Belege in Fremdwährung findest du in der Schnellsuche und in der jeweiligen Liste sowohl über den Bruttobetrag in Belegwährung als auch über den Eurobetrag. Bei Angeboten gilt der Monatskurs zu **Leistung bis**, ersatzweise zu **Leistung von** oder zum Angebotsdatum. Solange der Kurs fehlt, trifft nur der Betrag in Belegwährung. Mit „€“ oder „EUR“ vergleicht die Suche denselben Zahlenwert in beiden Währungen.
 
 | Eingabe | Findet |
 | --- | --- |
 | `1.234,56`, `19.99`, `89,90 €` | genau diesen Betrag |
-| `1190`, `1.190 €` | alle Beträge von 1.190,00 bis 1.190,99 € |
+| `1190`, `1.190 €` | alle Beträge von 1.190,00 bis 1.190,99 |
 
 **Daten** wie `14.11.2026` oder `2026-11-14` treffen das Datum in jeder Gruppe, die oben „Datum“ nennt.
 
