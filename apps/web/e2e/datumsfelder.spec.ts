@@ -123,6 +123,7 @@ test("ein getippter Tag außerhalb der Grenzen meldet sich beim Verlassen am Fel
   await feld.press("Tab");
   await expect(feld).toHaveAttribute("aria-invalid", "true");
   await expect(feld).toHaveAccessibleDescription(/^Wähle einen Tag bis zum \d\d\.\d\d\.\d{4}\.$/);
+  await expect(page.getByRole("alert").filter({ hasText: /^Wähle einen Tag bis zum / })).toHaveCount(0);
 });
 
 test("der Monatstitel springt über das Monatsraster zu Jahr und Monat", async ({ page }) => {
