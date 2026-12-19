@@ -227,6 +227,46 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
     expect(abgleichbetrag.hits).toEqual([]);
   });
 
+  it.each([
+    { currency: "USD", reverseCharge: "drittland" as const, kurs: "1.25", original: 100_000, steuer: 1900, euro: 80_000, eingaben: ["1.000,00", "800,00"] },
+    { currency: "JPY", reverseCharge: null, kurs: "160", original: 5_000_000_000, steuer: 0, euro: 31_250_000, eingaben: ["50.000.000,00", "312.500,00"] },
+  ])("findet Fremdwährungsbelege in $currency über beide Zahlbeträge", async ({ currency, reverseCharge, kurs, original, steuer, euro, eingaben }) => {
+    const [beleg] = await sql`insert into documents (filename, mime_type, size, sha256)
+      values ('suche-beleg.pdf', 'application/pdf', 1, 'fremdwaehrungsbeleg-2950') returning id`;
+    await belege.updateDocument(actor, beleg!.id, {
+      supplierName: "Dienstleister Ausland",
+      supplierUstId: "",
+      invoiceNumber: "AUSLAND",
+      documentDate: "2026-09-10",
+      dueDate: null,
+      currency,
+      exchangeRate: kurs,
+      reverseCharge,
+      payment: "bank",
+      note: "",
+      amounts: [],
+      positions: [{ category: "software", net: original, taxRate: steuer }],
+    });
+    expect((await belege.getDocument(beleg!.id))?.document.gross).toBe(euro);
+    const { documents } = await belege.belegliste({ status: "alle", sort: "datum" }, "SKR03");
+    for (const eingabe of eingaben) {
+      expect(
+        sucheBelege(documents, eingabe).map(({ id }) => id),
+        eingabe,
+      ).toContain(beleg!.id);
+      const { documents: treffer } = await search.runCommandPaletteSearch(eingabe, "inhaber");
+      expect(
+        treffer.hits.map(({ id }) => id),
+        eingabe,
+      ).toContain(beleg!.id);
+    }
+    if (reverseCharge) {
+      const { documents: treffer } = await search.runCommandPaletteSearch("1.190,00", "inhaber");
+      expect(treffer.hits).toEqual([]);
+      expect(sucheBelege(documents, "1.190,00")).toEqual([]);
+    }
+  });
+
   it("liefert für die Steuerberatung weder Kontakte noch Angebote noch Rechnungsentwürfe", async () => {
     const stbTreffer = await search.runCommandPaletteSearch("Bergblick", "steuerberatung");
     expect(stbTreffer.contacts.hits).toHaveLength(0);
