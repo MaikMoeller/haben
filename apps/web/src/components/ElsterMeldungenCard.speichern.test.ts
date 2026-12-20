@@ -107,4 +107,18 @@ describe("Einstellungen › ELSTER speichert die Auswahl (#3248)", () => {
     ]);
     expect(state.selbst).toEqual([false, true]);
   });
+
+  it("doppelt elsterhinweise nicht, wenn während des Speicherns von „selbst“ zurück auf „Steuerberatung“ geklickt wird", async () => {
+    state.ausgeblendet = ["/kasse", "elsterhinweise"];
+    const erstes: { fertig?: (wert: { ok: boolean }) => void } = {};
+    state.save.mockImplementationOnce(() => new Promise((resolve) => (erstes.fertig = resolve)));
+    await waehle("Ich gebe die Meldungen selbst über Haben ab");
+    await waehle("Meldungen gibt die Steuerberatung ab");
+    erstes.fertig?.({ ok: true });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(state.save.mock.calls.map(([args]) => args)).toEqual([
+      { data: { ausgeblendet: ["/kasse"] } },
+      { data: { ausgeblendet: ["/kasse", "elsterhinweise"] } },
+    ]);
+  });
 });

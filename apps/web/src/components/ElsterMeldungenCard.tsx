@@ -34,7 +34,7 @@ export function ElsterMeldungenCard() {
     if (wert === selbst) return;
     setSelbst(wert);
     // Hier ändert sich nur `elsterhinweise`; die übrigen Bereiche bleiben, wie sie geladen sind
-    const naechste = wert ? ausgeblendet.filter((s) => s !== "elsterhinweise") : [...ausgeblendet, "elsterhinweise"].sort();
+    const naechste = wert ? ausgeblendet.filter((s) => s !== "elsterhinweise") : [...new Set([...ausgeblendet, "elsterhinweise"])].sort();
     offen.current += 1;
     kette.current = kette.current.then(() =>
       run(
