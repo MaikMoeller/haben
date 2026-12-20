@@ -462,11 +462,17 @@ test("Beleg prüfen: Privatanteil nach Fläche über ⋯ nur bei Räumen, gespei
   // Was nicht geht, meldet die Zeile beim Verlassen
   await ganze.fill("14,77");
   await expect(ganze).not.toHaveAttribute("aria-invalid", "true");
+  await ganze.press("Shift+Tab");
+  await expect(betrieblich).toBeFocused();
+  await expect(betrieblich).not.toHaveAttribute("aria-invalid", "true");
+  await betrieblich.press("Tab");
   await ganze.press("Tab");
   const flaechenfehler = "Die betriebliche Fläche muss kleiner sein als die ganze. Ist alles betrieblich, entferne die Zeile.";
   await expect(karte.getByText(flaechenfehler, { exact: true })).toBeVisible();
   await expect(ganze).toHaveAccessibleDescription(flaechenfehler);
   await expect(betrieblich).toHaveAccessibleDescription(flaechenfehler);
+  await expect(entnahmeFeld).toBeFocused();
+  await expect(entnahmeFeld).toHaveAccessibleDescription("");
   await expect(ganze).toHaveAttribute("aria-invalid", "true");
   await expect(karte.getByRole("alert")).toHaveCount(0);
   await ganze.fill("80,42");

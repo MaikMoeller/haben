@@ -1,5 +1,6 @@
 import { flaechenRechnung } from "@haben/core";
 import { flaecheFehler, flaecheLesen, type FlaecheText } from "../lib/flaeche.ts";
+import { useNachFokuswechsel } from "../lib/use-nach-fokuswechsel.ts";
 
 /*
  * Das Feldpaar der Unterzeile „davon privat nach Fläche“ (#2721, #2812): betriebliche und ganze Fläche in qm, darunter der
@@ -56,6 +57,7 @@ export function FlaecheBlock({
   onAendern: (teil: Partial<FlaecheText>) => void;
 }) {
   const angezeigt = fehler ?? (verlassen ? (fehlerBeimVerlassen ?? null) : null);
+  const { nachFokuswechsel, abbrechen } = useNachFokuswechsel();
   const leer = flaeche.business.trim() === "" && flaeche.total.trim() === "";
   const hinweisId = `${id}-hinweis`;
   const rechnungId = `${id}-rechnung`;
@@ -73,18 +75,24 @@ export function FlaecheBlock({
         aria-invalid={angezeigt ? true : undefined}
         aria-describedby={beschrieben}
         onChange={(e) => {
+          abbrechen();
           // Steht kein Fehler da, meldet eine neue Eingabe erst das nächste Verlassen; einen Fehler räumt die Korrektur gleich ab
           if (!angezeigt) onVerlassen(false);
           onAendern({ [teil]: e.target.value });
         }}
-        onBlur={() => onVerlassen(true)}
       />
       <span aria-hidden="true">qm</span>
     </span>
   );
   return (
     <div className="flaeche-block">
-      <div className="flaeche-felder">
+      <div
+        className="flaeche-felder"
+        onBlur={(event) => {
+          if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+          nachFokuswechsel(() => onVerlassen(true));
+        }}
+      >
         <span className="flaeche-name">davon privat nach Fläche</span>
         {/* Zwei Teile, die nur als Ganzes umbrechen: „[14,77 qm] betrieblich“ und „von [80,42 qm]“ */}
         <span className="flaeche-teil">
