@@ -1,11 +1,11 @@
 import { parseDateSearch } from "@haben/core";
-import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { inEinerVon, likePattern, numberRank, unaccentIlike } from "../../../lib/search.ts";
 import { parseSuchbetrag } from "../../../lib/suchbetrag.ts";
 import { type Fundstelle, fundstelleText } from "../../../lib/volltext.ts";
 import { db, schema } from "../../db/index.ts";
 import { firstHits, partsFor, runSearchParts, searchPart } from "../../db/search-parts.ts";
-import { belegBetragPasst } from "../../db/suchbetraege.ts";
+import { belegGrossPasst, belegZweitbetragPasst } from "../../db/suchbetraege.ts";
 import {
   fundstelleFeld,
   fundstelleSql,
@@ -114,6 +114,23 @@ export async function documentIdsByText(query: string): Promise<string[]> {
 }
 
 /**
+ * Bedingung der Belegsuche. Der Zweitbetrag rechnet je Beleg und steht deshalb als eigener Teil der Union neben den
+ * Feldern. Texttreffer nur, wenn Lieferant, Nummer, Dateiname oder Betrag nichts treffen (#3360).
+ */
+function belegFilter(query: string, feld: SQL | undefined, zweitbetrag: SQL | undefined, muster: string | null) {
+  const ids = (filter: SQL | undefined) => db.select({ id: d.id }).from(d).where(filter);
+  const direkt = zweitbetrag ? [ids(feld), ids(zweitbetrag)] : [ids(feld)];
+  if (muster === null) return zweitbetrag ? inEinerVon(d.id, direkt) : feld;
+  const union = (abfragen: readonly SQLWrapper[]) =>
+    sql.join(
+      abfragen.map((abfrage) => sql`(${abfrage})`),
+      sql` union `,
+    );
+  // CTE wertet die Felder einmal statt viermal aus
+  return sql`${d.id} in (with direkt as materialized (${union(direkt)}) select id from direkt union all select id from (${union(documentTextIds(query, muster))}) text_treffer where not exists (select 1 from direkt))`;
+}
+
+/**
  * Belege für die Befehlspalette (#617): Lieferant, Belegnummer, Dateiname und Betrag; ab drei Zeichen Text auch
  * Positionsbeschreibung und Notiz (#2075) und die Textebene des PDFs (#2160)
  */
@@ -124,16 +141,18 @@ function documentsPart(query: string | { id: string }, limit: number) {
   const muster = typeof query === "string" ? volltextMuster(query) : null;
   // Feldsuche ohne Punkt, Bindestrich und Leerzeichen („EON“ findet „E.ON“, #3360); bei Datum und Betrag bleibt sie wörtlich
   const suchMuster = typeof query === "string" ? suchformMuster(query) : null;
-  const kurz =
+  const feld =
     typeof query === "string"
       ? or(
           ...(suchMuster !== null
             ? [suchformIlike(d.supplierName, suchMuster), suchformIlike(d.invoiceNumber, suchMuster), suchformIlike(d.filename, suchMuster)]
             : [unaccentIlike(d.supplierName, pattern), unaccentIlike(d.invoiceNumber, pattern), unaccentIlike(d.filename, pattern)]),
-          queryRange !== null ? belegBetragPasst(queryRange) : undefined,
+          queryRange !== null ? belegGrossPasst(queryRange) : undefined,
           ...(queryDate !== null ? [eq(d.documentDate, queryDate)] : []),
         )
       : undefined;
+  const zweitbetrag = queryRange !== null ? belegZweitbetragPasst(queryRange) : undefined;
+  const kurz = or(feld, zweitbetrag);
   return searchPart(
     {
       id: d.id,
@@ -162,17 +181,7 @@ function documentsPart(query: string | { id: string }, limit: number) {
         .select(fields)
         .from(d)
         .leftJoin(schema.documentCancellations, eq(schema.documentCancellations.documentId, d.id))
-        .where(
-          typeof query === "string"
-            ? muster !== null && kurz !== undefined
-              ? // Texttreffer nur, wenn Lieferant, Nummer, Dateiname oder Betrag nichts treffen (#3360); CTE wertet kurz einmal statt viermal aus
-                sql`${d.id} in (with direkt as materialized (${db.select({ id: d.id }).from(d).where(kurz)}) select id from direkt union all select id from (${sql.join(
-                  documentTextIds(query, muster).map((abfrage) => sql`(${abfrage})`),
-                  sql` union `,
-                )}) text_treffer where not exists (select 1 from direkt))`
-              : kurz
-            : eq(d.id, query.id),
-        )
+        .where(typeof query === "string" ? belegFilter(query, feld, zweitbetrag, muster) : eq(d.id, query.id))
         .orderBy(...(typeof query === "string" ? [numberRank(d.invoiceNumber, query)] : []), desc(d.documentDate), desc(d.uploadedAt))
         .limit(limit + 1),
     (rows): { hits: DocumentHit[]; more: boolean } =>

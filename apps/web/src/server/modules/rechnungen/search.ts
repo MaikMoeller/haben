@@ -5,7 +5,7 @@ import { parseSuchbetrag } from "../../../lib/suchbetrag.ts";
 import { type Fundstelle, fundstelleText } from "../../../lib/volltext.ts";
 import { db, schema } from "../../db/index.ts";
 import { firstHits, partsFor, runSearchParts, searchPart } from "../../db/search-parts.ts";
-import { angebotBetragPasst, rechnungBetragPasst } from "../../db/suchbetraege.ts";
+import { angebotGrossPasst, angebotZweitbetragPasst, rechnungGrossPasst, rechnungZweitbetragPasst } from "../../db/suchbetraege.ts";
 import { fundstelleFeld, volltextMuster } from "../../db/volltext.ts";
 import { today } from "../../today.ts";
 import { dunningsFor } from "./dunning.ts";
@@ -41,15 +41,17 @@ function invoicesPart(query: Lookup, { includeDrafts }: { includeDrafts: boolean
     unaccentIlike(invoices.buyerOrderReference, pattern),
     unaccentIlike(invoices.sellerOrderReference, pattern),
     unaccentIlike(sql`${invoices.buyer} ->> 'name'`, pattern),
-    range !== null ? rechnungBetragPasst(range) : undefined,
+    range !== null ? rechnungGrossPasst(range) : undefined,
     queryDate !== null ? eq(invoices.issueDate, queryDate) : undefined,
   );
-  const kurz = typeof query === "string" ? or(eigene, inArray(invoices.contactId, kontaktIds(pattern))) : undefined;
+  const zweitbetrag = range !== null ? rechnungZweitbetragPasst(range) : undefined;
+  const kurz = typeof query === "string" ? or(eigene, zweitbetrag, inArray(invoices.contactId, kontaktIds(pattern))) : undefined;
   const filter = and(
     includeDrafts ? undefined : ne(invoices.status, "draft"),
     typeof query === "string"
       ? inEinerVon(invoices.id, [
           db.select({ id: invoices.id }).from(invoices).where(eigene),
+          ...(zweitbetrag ? [db.select({ id: invoices.id }).from(invoices).where(zweitbetrag)] : []),
           db
             .select({ id: invoices.id })
             .from(invoices)
@@ -107,10 +109,11 @@ function quotesPart(query: Lookup, limit: number) {
   const eigene = or(
     unaccentIlike(quotes.number, pattern),
     unaccentIlike(sql`${quotes.buyer} ->> 'name'`, pattern),
-    range !== null ? angebotBetragPasst(range) : undefined,
+    range !== null ? angebotGrossPasst(range) : undefined,
     queryDate !== null ? eq(quotes.issueDate, queryDate) : undefined,
   );
-  const kurz = typeof query === "string" ? or(eigene, inArray(quotes.contactId, kontaktIds(pattern))) : undefined;
+  const zweitbetrag = range !== null ? angebotZweitbetragPasst(range) : undefined;
+  const kurz = typeof query === "string" ? or(eigene, zweitbetrag, inArray(quotes.contactId, kontaktIds(pattern))) : undefined;
   return searchPart(
     {
       id: quotes.id,
@@ -137,6 +140,7 @@ function quotesPart(query: Lookup, limit: number) {
           typeof query === "string"
             ? inEinerVon(quotes.id, [
                 db.select({ id: quotes.id }).from(quotes).where(eigene),
+                ...(zweitbetrag ? [db.select({ id: quotes.id }).from(quotes).where(zweitbetrag)] : []),
                 db
                   .select({ id: quotes.id })
                   .from(quotes)

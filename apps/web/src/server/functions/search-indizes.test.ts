@@ -63,6 +63,27 @@ describe.skipIf(!testDatabaseUrl)("Pläne der Schnellsuche (#1051, Postgres)", (
     expect(teureScans(alle, ["invoices", "documents"])).toEqual([]);
   }, 60_000);
 
+  it("sucht einen Betrag in 10.000 Rechnungen und 20.000 Belegen über die Betragsindizes (#2950)", async () => {
+    await sql`insert into invoices (status, issue_date, buyer, seller, format, payment_term_days, due_date, gross)
+      select 'draft', date '2020-01-01' + (i % 2000), '{"name": "Kunde"}'::jsonb, '{}'::jsonb, 'zugferd', 14, date '2020-01-15' + (i % 2000), i * 100
+      from generate_series(1, 10000) i`;
+    await sql`insert into documents (supplier_name, filename, mime_type, size, sha256, document_date, gross)
+      select 'Lieferant ' || i, 'beleg-' || i || '.pdf', 'application/pdf', 1, md5(i::text), date '2020-01-01' + (i % 2000), i * 100
+      from generate_series(1, 20000) i`;
+    for (const tabelle of ["invoices", "documents"]) await sql.unsafe(`vacuum analyze ${tabelle}`);
+    const { rechnungenSearchParts } = await import("../modules/rechnungen/search.ts");
+    const { belegeSearchParts } = await import("../modules/belege/search.ts");
+    const { searchPartsQuery } = await import("../db/search-parts.ts");
+    const { PgDialect } = await import("drizzle-orm/pg-core");
+    const dialect = new PgDialect();
+    const alle = [
+      ...(await plan(dialect.sqlToQuery(searchPartsQuery(rechnungenSearchParts("1.234,00", ["invoices"], { includeDrafts: true }))))),
+      ...(await plan(dialect.sqlToQuery(searchPartsQuery(belegeSearchParts("1.234,00", ["documents"]))))),
+    ];
+    expect(alle.map((k) => k["Index Name"])).toEqual(expect.arrayContaining(["invoices_gross_search_idx", "documents_gross_search_idx"]));
+    expect(teureScans(alle, ["invoices", "documents"])).toEqual([]);
+  }, 60_000);
+
   it("liest bei 5.000 Kontakten mit Ansprechpartnern nicht jeden Kontakt", async () => {
     await sql`insert into contacts (id, name, kundennummer) select md5('k' || i)::uuid, 'Kunde ' || i, 'K-' || i from generate_series(1, 5000) i`;
     await sql`insert into contact_persons (contact_id, name, email, created_by) select md5('k' || i)::uuid, 'Person ' || i, 'p' || i || '@example.com', 'test' from generate_series(1, 5000) i`;

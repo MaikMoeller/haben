@@ -227,6 +227,15 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
     expect(abgleichbetrag.hits).toEqual([]);
   });
 
+  it("findet einen gesperrten Fremdwährungsbeleg ohne Kurs (vor #109) über das Originalbrutto in gross", async () => {
+    const [beleg] = await sql`insert into documents (supplier_name, filename, mime_type, size, sha256, currency, gross, locked_at)
+      values ('Altbeleg AG', 'alt.pdf', 'application/pdf', 1, 'altbeleg-2950', 'CHF', 12_345, now()) returning id`;
+    const { documents } = await belege.belegliste({ status: "alle", sort: "datum" }, "SKR03");
+    expect(sucheBelege(documents, "123,45").map(({ id }) => id)).toEqual([beleg!.id]);
+    const { documents: treffer } = await search.runCommandPaletteSearch("123,45", "inhaber");
+    expect(treffer.hits.map(({ id }) => id)).toEqual([beleg!.id]);
+  });
+
   it.each([
     { currency: "USD", reverseCharge: "drittland" as const, kurs: "1.25", original: 100_000, steuer: 1900, euro: 80_000, eingaben: ["1.000,00", "800,00"] },
     { currency: "JPY", reverseCharge: null, kurs: "160", original: 5_000_000_000, steuer: 0, euro: 31_250_000, eingaben: ["50.000.000,00", "312.500,00"] },

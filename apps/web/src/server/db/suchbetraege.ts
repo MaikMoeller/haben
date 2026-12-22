@@ -1,5 +1,5 @@
 import type { CentRange } from "@haben/core";
-import { and, eq, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { amountIn } from "../../lib/search.ts";
 import { db, schema } from "./index.ts";
 
@@ -52,12 +52,25 @@ export const angebotSuchbetraege = {
   suchBruttoFremd: sql<number | null>`case when ${quotes.currency} <> 'EUR' then ${quotes.gross} end`.mapWith(Number),
 };
 
-// Gespeichertes Eurobrutto direkt vergleichen, ohne es aus Kurs oder Rechnungspositionen neu zu berechnen.
-export const rechnungBetragPasst = (range: CentRange) =>
-  or(and(hatEurobetrag(invoices), amountIn(invoices.gross, range)), amountIn(rechnungSuchbetraege.suchBruttoFremd, range));
+/*
+ * Schnellsuche: je Bereich zwei Bedingungen. `…GrossPasst` vergleicht die Spalte gross über ihren Index und darf im OR
+ * der Feldsuche stehen. `…ZweitbetragPasst` rechnet je Zeile und gehört in einen eigenen Teil von inEinerVon: Im OR
+ * läse PostgreSQL jede Zeile der Tabelle.
+ */
+export const rechnungGrossPasst = (range: CentRange) => and(hatEurobetrag(invoices), amountIn(invoices.gross, range));
+export const rechnungZweitbetragPasst = (range: CentRange) =>
+  and(
+    inArray(invoices.id, db.select({ id: invoiceTaxes.invoiceId }).from(invoiceTaxes).where(isNotNull(invoiceTaxes.originalBase))),
+    amountIn(rechnungSuchbetraege.suchBruttoFremd, range),
+  );
 
-export const belegBetragPasst = (range: CentRange) =>
-  or(and(hatEurobetrag(documents), amountIn(documents.gross, range)), amountIn(belegSuchbetraege.suchBruttoFremd, range));
+// Gesperrte Belege ohne Kurs (vor #109) tragen in gross das Originalbrutto.
+export const belegGrossPasst = (range: CentRange) => and(or(hatEurobetrag(documents), isNotNull(documents.lockedAt)), amountIn(documents.gross, range));
+export const belegZweitbetragPasst = (range: CentRange) =>
+  and(
+    inArray(documents.id, db.select({ id: documentAmounts.documentId }).from(documentAmounts).where(isNotNull(documentAmounts.originalNet))),
+    amountIn(belegSuchbetraege.suchBruttoFremd, range),
+  );
 
-export const angebotBetragPasst = (range: CentRange) =>
-  or(amountIn(quotes.gross, range), and(ne(quotes.currency, "EUR"), amountIn(angebotSuchbetraege.suchBruttoEuro, range)));
+export const angebotGrossPasst = (range: CentRange) => amountIn(quotes.gross, range);
+export const angebotZweitbetragPasst = (range: CentRange) => and(ne(quotes.currency, "EUR"), amountIn(angebotSuchbetraege.suchBruttoEuro, range));
