@@ -1,5 +1,6 @@
 import type { CentRange } from "@haben/core";
 import { and, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
+import { QueryBuilder } from "drizzle-orm/pg-core";
 import { amountIn } from "../../lib/search.ts";
 import { db, schema } from "./index.ts";
 
@@ -11,12 +12,15 @@ type BelegMitKurs = Pick<typeof invoices | typeof documents, "currency" | "excha
 const hatEurobetrag = (beleg: BelegMitKurs) => or(eq(beleg.currency, "EUR"), isNotNull(beleg.exchangeRate));
 const bruttoEuro = (beleg: BelegMitKurs) => sql<number | null>`case when ${hatEurobetrag(beleg)} then ${beleg.gross} end`.mapWith(Number);
 
-const rechnungOriginal = db
+// Ohne db: Die Listenfelder entstehen schon beim Laden des Moduls, auch wenn ein Test die Datenbank ersetzt.
+const unterabfrage = new QueryBuilder();
+
+const rechnungOriginal = unterabfrage
   .select({ brutto: sql`sum(${invoiceTaxes.originalBase} + coalesce(${invoiceTaxes.originalTax}, 0))` })
   .from(invoiceTaxes)
   .where(eq(invoiceTaxes.invoiceId, invoices.id));
-const belegOriginal = db
-  // Selbst berechnete Steuer, etwa bei Reverse Charge, gehört nicht zum Zahlbetrag auf dem Beleg.
+const belegOriginal = unterabfrage
+  //Selbst berechnete Steuer, etwa bei Reverse Charge, gehört nicht zum Zahlbetrag auf dem Beleg.
   .select({
     brutto: sql`sum(${documentAmounts.originalNet} + case when ${documents.reverseCharge} is null then coalesce(${documentAmounts.originalTax}, 0) else 0 end)`,
   })
@@ -42,7 +46,7 @@ const angebotsMonat = sql`to_char(coalesce(${quotes.serviceTo}, ${quotes.service
 const angebotsBrutto = sql`${quotes.gross}::numeric`;
 // Wie foreignToEuro: halbe Cent vom Nullpunkt weg runden, ohne gerundeten Zwischenwert.
 const angebotsBruttoEuro = sql`sign(${angebotsBrutto}) * div(2 * abs(${angebotsBrutto}) + ${exchangeRates.rate}, 2 * ${exchangeRates.rate})`;
-const angebotUmrechnung = db
+const angebotUmrechnung = unterabfrage
   .select({ brutto: angebotsBruttoEuro })
   .from(exchangeRates)
   .where(and(eq(exchangeRates.currency, quotes.currency), eq(exchangeRates.month, angebotsMonat)));
