@@ -276,6 +276,29 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
     }
   });
 
+  it("findet Fremdwährungsentwürfe ohne Kurs nicht über den Euro-Platzhalter 0", async () => {
+    const [kunde] = await sql`select id from contacts where kundennummer = 'K-7701'`;
+    const entwurf = await invoices.createDraft(actor, {
+      contactId: kunde!.id,
+      issueDate: "2026-10-06",
+      serviceFrom: null,
+      serviceTo: null,
+      paymentTermDays: 14,
+      format: "zugferd",
+      note: "",
+      currency: "CAD",
+      exchangeRate: null,
+      lines: [{ description: "Entwurf ohne Kurs", quantity: 1000, unit: "Std.", unitPrice: 777_700, taxRate: 0 }],
+    });
+    const [liste] = await invoices.listInvoices("2026-10-10", entwurf.id);
+    expect(liste).toMatchObject({ suchBruttoFremd: 777_700, suchBruttoEuro: null });
+    const [beleg] = await sql`insert into documents (supplier_name, filename, mime_type, size, sha256, currency, gross)
+      values ('Kurslos GmbH', 'kurslos.pdf', 'application/pdf', 1, 'kurslos-2950', 'CAD', 0) returning id`;
+    const { invoices: treffer, documents: belegTreffer } = await search.runCommandPaletteSearch("0,00", "inhaber");
+    expect(treffer.hits.map(({ id }) => id)).not.toContain(entwurf.id);
+    expect(belegTreffer.hits.map(({ id }) => id)).not.toContain(beleg!.id);
+  });
+
   it("liefert für die Steuerberatung weder Kontakte noch Angebote noch Rechnungsentwürfe", async () => {
     const stbTreffer = await search.runCommandPaletteSearch("Bergblick", "steuerberatung");
     expect(stbTreffer.contacts.hits).toHaveLength(0);
