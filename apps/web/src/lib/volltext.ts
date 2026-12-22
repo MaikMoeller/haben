@@ -1,4 +1,5 @@
-import { parseDateSearch, parseEuroSearchRange, plainFormattedText } from "@haben/core";
+import { parseDateSearch, plainFormattedText } from "@haben/core";
+import { parseSuchbetrag } from "./suchbetrag.ts";
 
 /*
  * Suche in Positionen und Texten (#2075): Rechnungen und Angebote nach Positionen, Einleitung und Hinweis, Belege nach
@@ -14,7 +15,7 @@ export const VOLLTEXT_AB = 3;
  */
 export function istBetragseingabe(query: string): boolean {
   const q = query.trim();
-  return parseEuroSearchRange(q) !== null && /[,€]|EUR|\.\d{1,2}$/i.test(q);
+  return parseSuchbetrag(q) !== null && /[,€]|EUR|\.\d{1,2}$/i.test(q);
 }
 
 /** Ob eine Eingabe auch in Positionen und Texten sucht: Text ab drei Zeichen, kein Datum und kein Betrag */

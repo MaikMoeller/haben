@@ -21,6 +21,8 @@ describe("istVolltextSuche (#2075)", () => {
     expect(istBetragseingabe("89 EUR")).toBe(true);
     expect(istBetragseingabe("1190")).toBe(false);
     expect(istBetragseingabe("Nord")).toBe(false);
+    // Beträge über der int4-Grenze findet die Suche in Fremdwährung (#2950), sie sind keine Volltextsuche
+    expect(istBetragseingabe("50.000.000,00")).toBe(true);
   });
 });
 
