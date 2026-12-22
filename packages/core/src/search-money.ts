@@ -13,7 +13,8 @@ const INT4_MAX = 2_147_483_647;
  * (#1242), als Bereich in Cent: mit Cent genau dieser Betrag, als ganzer Euro alle Cent-Beträge dieses Euros („1190“ →
  * 1.190,00 bis 1.190,99 €, „-1190“ → -1.190,99 bis -1.190,00 €). Nicht-Beträge (wie „RE-2026“ oder „12€50“) liefern null,
  * ebenso Bereiche, die mit beiden Vorzeichen nicht in PostgreSQL-int4 passen: die Suche vergleicht beim Bankumsatz auch den
- * Gegenwert. Für Beträge aus bigint-Spalten kann der Aufrufer eine höhere Grenze setzen.
+ * Gegenwert. Für Beträge aus bigint-Spalten kann der Aufrufer eine höhere Grenze setzen:
+ * Rechnungen, Angebote und Belege treffen über Belegwährung und Euro, ohne Währungsfilter (entschieden in #2950).
  *
  * Entschieden (#1038): Verglichen wird nur der Bruttobetrag bzw. der gezahlte Betrag, nicht netto (gesucht wird fast immer
  * eine Zahl vom Kontoauszug, Beleg oder aus einer Nachricht; netto findet man über den Namen schneller) und nicht der

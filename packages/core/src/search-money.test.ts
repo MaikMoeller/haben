@@ -41,6 +41,13 @@ describe("parseEuroSearchRange", () => {
   });
 });
 
+describe("parseEuroSearchRange mit höherer Grenze", () => {
+  it("liest für bigint-Spalten auch Beträge über int4 (#2950)", () => {
+    expect(parseEuroSearchRange("50.000.000,00")).toBeNull();
+    expect(parseEuroSearchRange("50.000.000,00", Number.MAX_SAFE_INTEGER)).toEqual({ min: 5_000_000_000, max: 5_000_000_000 });
+  });
+});
+
 describe("inCentRange", () => {
   it("prüft beide Grenzen einschließlich", () => {
     const range = { min: 119000, max: 119099 };
