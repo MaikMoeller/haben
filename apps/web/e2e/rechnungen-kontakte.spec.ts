@@ -1933,3 +1933,28 @@ test("Festgeschriebene Rechnung zeigt den gespeicherten abweichenden Zahlungsemp
   await expect(angaben.getByText("Muster Zahlstelle", { exact: true })).toBeVisible();
   await expect(angaben.getByText("Diese Forderung wurde abgetreten.", { exact: true })).toHaveCount(0);
 });
+
+test("Rechnungsliste findet eine Rechnung in Fremdwährung über beide Beträge (#2950)", async () => {
+  await go("/rechnungen/neu");
+  await kundeWaehlen(page);
+  await bezeichnungFeld(page, 1).fill("Beratung in Franken");
+  await page.getByLabel("Menge Position 1").fill("1");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("4800");
+  await editorAbschnittOeffnen(page, "Steuer und Währung");
+  await page.getByLabel("Währung", { exact: true }).fill("CHF");
+  await page.getByLabel(/^Kurs: 1 EUR =/).fill("1,25");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page).toHaveURL(/\/rechnungen\/[0-9a-f-]{36}$/);
+
+  // 4.800,00 CHF zuzüglich 19 % sind 5.712,00 CHF, beim Kurs 1,25 also 4.569,60 €
+  await go("/rechnungen");
+  const suche = page.getByRole("searchbox").first();
+  const zeilen = page.getByRole("region", { name: "Rechnungsliste" }).locator("a.table-row");
+  for (const betrag of ["5.712,00", "4.569,60"]) {
+    await suche.fill(betrag);
+    await expect(zeilen, betrag).toHaveCount(1);
+    await expect(zeilen, betrag).toContainText("4.569,60");
+  }
+  await suche.fill("5.712,01");
+  await expect(zeilen).toHaveCount(0);
+});
