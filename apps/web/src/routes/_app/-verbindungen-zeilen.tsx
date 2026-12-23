@@ -196,7 +196,14 @@ export function zeilenMenue(
   }
   if (id && kannQuelle) items.push({ key: "quelle", label: "Externe Quelle hinzufügen …", onSelect: () => quelleFreigeben(id) });
   if (id) items.push({ key: "stilllegen", label: "Konto stilllegen …", onSelect: () => stilllegen(id) });
-  if (id && istBank) items.push({ key: "ausschliessen", label: "Konto ausschließen …", disabled: !ausschliessen, onSelect: () => ausschliessen?.(id) });
+  if (id && istBank)
+    items.push({
+      key: "ausschliessen",
+      label: "Konto ausschließen …",
+      disabled: !ausschliessen,
+      beschreibung: ausschliessen ? undefined : `ausschluss-grund-${zeile.key}`,
+      onSelect: () => ausschliessen?.(id),
+    });
   if (z && z.art !== "store") {
     const trennt = (f && abruf.fints.laeuft(f) === "trennen") || false;
     const label = z.art === "psp" ? "Verbindung entfernen" : trennt ? "Trenne …" : "Trennen";
@@ -234,6 +241,7 @@ function VerbindungsZeile({
   // Der Grund nennt auch „Trennen“, wenn es gesperrt ist; ihn liest jeder gesperrte Knopf der Zeile
   const grund = f ? (abruf.fints.grund(f, true) ?? abruf.fints.grund(f)) : null;
   const beschreibung = f && grund ? grundId(f, zeile, abruf) : undefined;
+  const ausschlussGrund = menue.find((item) => item.key === "ausschliessen")?.beschreibung;
   const status: ReactNode = zeile.status ? (
     <Status
       tone={zeile.status.tone}
@@ -265,6 +273,11 @@ function VerbindungsZeile({
         {grund && (
           <span id={beschreibung} className="verbindung-grund">
             {grund.text}
+          </span>
+        )}
+        {ausschlussGrund && (
+          <span id={ausschlussGrund} className="verbindung-grund">
+            Haben aktualisiert die Konten …
           </span>
         )}
       </td>
