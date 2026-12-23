@@ -175,6 +175,17 @@ describe.skipIf(!testDatabaseUrl)("Angebote (Postgres)", () => {
       expect(footerColumns(gespeichert!.document.seller)[2]).toEqual(["Steuernummer 198/113/10010", "USt-IdNr. DE123456789"]);
     });
 
+    it("die Auftragsbestätigung ergänzt die USt-IdNr., die neben der Steuernummer noch fehlte", async () => {
+      const confirmations = await import("./order-confirmations.ts");
+      await sql`update company set ust_id = ''`;
+      const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, draft())).id);
+      await invoices.setQuoteDecision(actor, quote.id, "angenommen");
+      await sql`update company set ust_id = 'DE123456789'`;
+      const { confirmation } = await confirmations.createOrderConfirmation(actor, { quoteId: quote.id }, "2030-01-01", { id: crypto.randomUUID() });
+      const [gespeichert] = await sql`select document from order_confirmations where id = ${confirmation.id}`;
+      expect(footerColumns(gespeichert!.document.seller)[2]).toEqual(["Steuernummer 198/113/10010", "USt-IdNr. DE123456789"]);
+    });
+
     it.each([
       ["reverse_charge", "AT", "ATU13585627", /Reverse Charge braucht deine USt-IdNr\./],
       ["ig_lieferung", "AT", "ATU13585627", /Innergemeinschaftliche Lieferung braucht deine USt-IdNr\./],
