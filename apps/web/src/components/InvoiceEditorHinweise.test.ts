@@ -180,9 +180,15 @@ describe("Hinweis im Angebot ohne eigene Steuernummer oder USt-IdNr. (#3831)", (
   const firma = (steuernummer: string, ustId: string) => ({ steuernummer, ustId });
 
   it("nennt, was die Rechnung später braucht", () => {
-    expect(quoteTaxNumberHint(firma("", ""), "regulaer")).toBe("In den Firmendaten fehlt Steuernummer oder USt-IdNr.");
-    expect(quoteTaxNumberHint(firma("198/113/10010", ""), "reverse_charge")).toBe("In den Firmendaten fehlt deine USt-IdNr.");
-    expect(quoteTaxNumberHint(firma("", " "), "reverse_charge")).toBe("In den Firmendaten fehlt deine USt-IdNr.");
+    expect(quoteTaxNumberHint(firma("", ""), "regulaer")).toBe(
+      "In den Firmendaten fehlt Steuernummer oder USt-IdNr. Ein Angebot geht auch ohne, Rechnung und Auftragsbestätigung daraus erst mit der Nummer.",
+    );
+    expect(quoteTaxNumberHint(firma("198/113/10010", ""), "reverse_charge")).toBe(
+      "In den Firmendaten fehlt deine USt-IdNr. Ein Angebot geht auch ohne, die Rechnung daraus erst mit der Nummer.",
+    );
+    expect(quoteTaxNumberHint(firma("", " "), "reverse_charge")).toBe(
+      "In den Firmendaten fehlt deine USt-IdNr. Ein Angebot geht auch ohne, Rechnung und Auftragsbestätigung daraus erst mit der Nummer.",
+    );
   });
 
   it("fehlt, sobald die Nummern für die gewählte Umsatzsteuer reichen", () => {

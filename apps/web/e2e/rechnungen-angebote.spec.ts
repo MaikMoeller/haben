@@ -1497,7 +1497,7 @@ test("Angebot ohne eigene Steuernummer und USt-IdNr.: Hinweis statt Sperre, die 
     await expect(hinweis).toHaveCount(0);
 
     await go("/angebote/neu");
-    await expect(hinweis).toContainText("In den Firmendaten fehlt Steuernummer oder USt-IdNr. Das Angebot kannst du trotzdem festschreiben");
+    await expect(hinweis).toContainText("In den Firmendaten fehlt Steuernummer oder USt-IdNr. Ein Angebot geht auch ohne");
     await expect(hinweis.getByRole("link", { name: "Firmendaten ergänzen" })).toHaveAttribute("href", "/einstellungen?bereich=firma");
     await expect(page.getByText("Vor dem Festschreiben: Firmendaten")).toHaveCount(0);
     await kundeWaehlen(page);

@@ -97,8 +97,7 @@ function QuoteTaxNumberBanner({ hint }: { hint: string | null }) {
     <div className="banner" role="status" id="quote-tax-number-hint">
       <Icon name="alert" />
       <span>
-        {hint} Das Angebot kannst du trotzdem festschreiben, die Rechnung daraus erst mit der Nummer. Ist sie beantragt, schreib in den Fußtext etwa „USt-IdNr.
-        ist beantragt und wird nachgereicht“.{" "}
+        {hint} Ist sie beantragt, schreib in den Fußtext etwa „USt-IdNr. ist beantragt und wird nachgereicht“.{" "}
         <Link to="/einstellungen" search={{ bereich: "firma" }}>
           Firmendaten ergänzen
         </Link>

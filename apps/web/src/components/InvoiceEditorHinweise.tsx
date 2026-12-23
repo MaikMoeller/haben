@@ -35,11 +35,16 @@ export type OwnTaxNumbers = { steuernummer: string; ustId: string };
 /** Umsatzsteuer, bei der die Rechnung die eigene USt-IdNr. nennen muss, eine Steuernummer genügt nicht (`treatmentIssues`) */
 const EIGENE_UST_ID: ReadonlySet<TaxTreatment> = new Set<TaxTreatment>(["reverse_charge", "ig_lieferung", "ausfuhr"]);
 
-/** Was dem Angebot an eigenen Nummern fehlt (#3831); null = nichts. Sperrt nur die Rechnung daraus, nicht das Angebot */
+/**
+ * Was dem Angebot an eigenen Nummern fehlt und welche Belege daraus sie brauchen (#3831); null = nichts. Sperrt nur diese Belege, nicht das
+ * Angebot. Der Auftragsbestätigung genügt eine der beiden Nummern
+ */
 export function quoteTaxNumberHint({ steuernummer = "", ustId = "" }: Partial<OwnTaxNumbers>, treatment: TaxTreatment): string | null {
   if (ustId.trim()) return null;
-  if (EIGENE_UST_ID.has(treatment)) return "In den Firmendaten fehlt deine USt-IdNr.";
-  return steuernummer.trim() ? null : "In den Firmendaten fehlt Steuernummer oder USt-IdNr.";
+  const brauchtUstId = EIGENE_UST_ID.has(treatment);
+  if (steuernummer.trim() && !brauchtUstId) return null;
+  const belege = steuernummer.trim() ? "die Rechnung" : "Rechnung und Auftragsbestätigung";
+  return `In den Firmendaten fehlt ${brauchtUstId ? "deine USt-IdNr." : "Steuernummer oder USt-IdNr."} Ein Angebot geht auch ohne, ${belege} daraus erst mit der Nummer.`;
 }
 
 export type ServiceHintState = "angebot" | "teilleistung" | "normal" | "rechnung";
