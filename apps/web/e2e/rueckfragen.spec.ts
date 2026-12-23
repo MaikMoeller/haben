@@ -470,12 +470,11 @@ test("Bankabgleich: eine inzwischen im zweiten Tab erfolgte Zuordnung meldet die
   await go("/einstellungen?bereich=bank");
   const konten = page.getByRole("region", { name: "Banken", exact: true }).locator("tbody tr");
   const dialog = page.getByRole("dialog", { name: /^Konto „.+“ ausschließen\?$/ });
+  const menue = konten.filter({ hasText: "DE12 …7890" }).getByRole("button", { name: /^Weitere Aktionen für / });
+  const ausschliessen = page.getByRole("menuitem", { name: "Konto ausschließen …" });
   const ausschliessenWaehlen = async () => {
-    await konten
-      .filter({ hasText: "DE12 …7890" })
-      .getByRole("button", { name: /^Weitere Aktionen für / })
-      .click();
-    await page.getByRole("menuitem", { name: "Konto ausschließen …" }).click();
+    await menue.click();
+    await ausschliessen.click();
   };
   await ausschliessenWaehlen();
   await expect(dialog).toBeVisible();
@@ -490,8 +489,31 @@ test("Bankabgleich: eine inzwischen im zweiten Tab erfolgte Zuordnung meldet die
   await panel.getByLabel("Buchen als").selectOption("kategorie");
   await mitServerAufrufen(zweiterTab, () => panel.getByRole("button", { name: "Buchen", exact: true }).click());
 
-  // Die Meldung steht schon da, während die Seite noch neu lädt: auf beides warten
-  await mitServerAufrufen(page, () => bestaetigen(page, "Konto ausschließen"));
+  // Nur die Antwort mit dem neuen Sperrgrund zurückhalten. Solange sie fehlt, darf sich die Rückfrage nicht noch einmal öffnen.
+  const weiter = Promise.withResolvers<void>();
+  let wartet = false;
+  await page.route("**/_serverFn/**", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    if ((await response.text()).includes("excludeBlockedBy")) {
+      wartet = true;
+      await weiter.promise;
+    }
+    await route.fulfill({ response });
+  });
+  const aufrufe = serverAufrufe(page);
+  try {
+    await bestaetigen(page, "Konto ausschließen");
+    await expect.poll(() => wartet).toBe(true);
+    await abgearbeitet(page);
+    await menue.click();
+    await expect(ausschliessen).toBeDisabled();
+    await page.keyboard.press("Escape");
+  } finally {
+    weiter.resolve();
+    await aufrufe.fertig();
+    await page.unrouteAll({ behavior: "wait" });
+  }
   const meldung = page.getByRole("alert").filter({ hasText: "Ein Umsatz dieses Kontos ist noch zugeordnet." });
   await expect(meldung).toBeVisible();
   await expect(konten).toHaveCount(2);
