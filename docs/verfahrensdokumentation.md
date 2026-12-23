@@ -23,7 +23,9 @@ Geheimnisse stehen nicht darin: keine Passwörter, Schlüssel, Token oder das Ze
 
 ## Angaben zum Betrieb
 
-Was Haben nicht wissen kann, trägst du darunter ein: wer verantwortlich ist und wer vertritt, wo Daten und Sicherungen liegen (§ 146 Abs. 2 bis 2b AO), wie mit Papierbelegen umgegangen wird (Rz. 136 bis 141), wer den Server betreibt und Updates einspielt, wie gesichert wird (Rz. 103 bis 106) und wo Schlüssel und Passwörter verwahrt sind, nur der Ort (Rz. 134). Sobald das [Kassenbuch](kasse.md) Zeilen hat, kommt das Feld „Kasse“ dazu: wer sie führt und vertritt, wo das Geld liegt, wie oft gezählt wird und was bei einer Differenz geschieht (Rz. 100). Ergänzungen nehmen alles Übrige auf, etwa weitere Programme.
+Was Haben nicht wissen kann, trägst du darunter ein: wer verantwortlich ist und wer vertritt, wo Daten und Sicherungen liegen (§ 146 Abs. 2 bis 2b AO), wie mit Papierbelegen umgegangen wird (Rz. 136 bis 141), wer den Server betreibt und Updates einspielt, wie gesichert wird (Rz. 103 bis 106) und wo Schlüssel und Passwörter verwahrt sind, nur der Ort (Rz. 134).
+
+Sobald das [Kassenbuch](kasse.md) Zeilen hat, kommt das Feld „Kasse“ dazu: wer sie führt und vertritt, wo das Geld liegt, wie oft gezählt wird und was bei einer Differenz geschieht (Rz. 100). Ergänzungen nehmen alles Übrige auf, etwa weitere Programme.
 
 Fehlt eine Angabe, steht im Dokument „Fehlt: …“, und der Kopf zeigt „Unvollständig“. Ergänzungen prüft Haben nicht auf Vollständigkeit. Die Angaben speichert Haben in der Datenbank, jede Änderung mit altem und neuem Wert im Änderungsprotokoll.
 
