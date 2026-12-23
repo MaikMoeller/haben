@@ -4033,6 +4033,13 @@
       "when": 1798032543904,
       "tag": "0575_markenprofile_dateien",
       "breakpoints": true
+    },
+    {
+      "idx": 576,
+      "version": "7",
+      "when": 1798041530246,
+      "tag": "0576_ansprechpartner_loeschbar",
+      "breakpoints": true
     }
   ]
 }

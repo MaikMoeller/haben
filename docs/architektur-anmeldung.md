@@ -151,7 +151,7 @@ Adressbuch-Apps kennen nur Benutzer und Passwort. Unter `/api/carddav` (`routes/
 
 - `/.well-known/carddav` leitet mit 301 auf `/api/carddav/` (RFC 6764).
 - Antworten nach RFC 4918 (PROPFIND, Multistatus), RFC 6578 (`sync-collection`) und einer Teilmenge von RFC 6352 mit Karten in vCard 3.0 (RFC 2426): Die Reports `addressbook-multiget` und `sync-collection` genügen den Adressbüchern zum Abgleich, `addressbook-query` und ACL fehlen. Das Adressbuch entsteht aus den Kontakten und gilt zehn Sekunden, damit die vielen kleinen Abrufe eines Abgleichs es nicht jedes Mal neu bauen; ETag ist ein Hash der Karte, CTag und Sync-Token ein Hash über alle Karten, ohne eigene Tabelle.
-- Ohne Verlauf beantwortet `sync-collection` ein älteres Token mit allen Karten und jedem Kontakt und Ansprechpartner ohne Karte als 404. Das stimmt, weil Haben Kontakte und Ansprechpartner nie löscht; dass auch unveränderte Karten kommen, geht über RFC 6578 hinaus, die App bestätigt sie nur.
+- Ohne Verlauf beantwortet `sync-collection` ein älteres Token mit allen Karten und jedem Kontakt und Ansprechpartner ohne Karte als 404. Das ist vollständig, weil Haben Kontakte nie löscht und gelöschte Ansprechpartner aus dem Audit-Log dazunimmt; dass auch unveränderte Karten kommen, geht über RFC 6578 hinaus, die App bestätigt sie nur.
 - Grenzen: Der Handler liest höchstens 1 MB (`readBodyLimited`), Pfade und hrefs über 512 Zeichen gibt es nicht, je Anfrage gelten höchstens 100 Eigenschaften mit zusammen 5.000 Zeichen. Der XML-Leser (`dav-xml.ts`) nutzt `fast-xml-parser` mit abgeschalteter Entitäten-Auflösung, lehnt DTDs ab und begrenzt Zahl und Verschachtelungstiefe der Tags.
 - Schreibende Methoden (PUT, DELETE, PROPPATCH, MKCOL …) bekommen 403.
 

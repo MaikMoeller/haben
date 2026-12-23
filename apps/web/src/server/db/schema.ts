@@ -1719,8 +1719,8 @@ export const contactVersions = pgTable(
 );
 
 /**
- * Ansprechpartner eines Kontakts (#424): Name, E-Mail, Telefon und Funktion. Änderbar (ein Tippfehler), nicht löschbar:
- * Wer nicht mehr dabei ist, wird deaktiviert. Im Entwurf von Rechnung und Angebot wählbar; beim Festschreiben steht der
+ * Ansprechpartner eines Kontakts (#424): Name, E-Mail, Telefon und Funktion. Änderbar (ein Tippfehler); löschbar, solange
+ * kein Angebot und keine Rechnung auf die Person zeigt (#3832), sonst wird sie deaktiviert. Im Entwurf von Rechnung und Angebot wählbar; beim Festschreiben steht der
  * Stand als `ansprechpartner` im Käufer des Belegs, spätere Änderungen an der Person berühren ihn nicht.
  */
 export const contactPersons = pgTable(

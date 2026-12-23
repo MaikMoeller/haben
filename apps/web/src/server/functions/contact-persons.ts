@@ -1,7 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "../middleware.ts";
-import { contactPersonInputSchema, createContactPerson, listContactPersons, setContactPersonActive, updateContactPerson } from "../modules/stammdaten/index.ts";
+import {
+  contactPersonInputSchema,
+  contactPersonsInUse,
+  createContactPerson,
+  deleteContactPerson,
+  listContactPersons,
+  setContactPersonActive,
+  updateContactPerson,
+} from "../modules/stammdaten/index.ts";
 import { detailId } from "./schemas.ts";
 
 /** Ansprechpartner am Kontakt (#424) */
@@ -9,7 +17,11 @@ import { detailId } from "./schemas.ts";
 export const getContactPersons = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator(detailId)
-  .handler(async ({ data }) => ({ persons: (await listContactPersons(data)).map((p) => ({ ...p, deactivatedAt: p.deactivatedAt?.toISOString() ?? null })) }));
+  .handler(async ({ data }) => {
+    const persons = await listContactPersons(data);
+    const inUse = await contactPersonsInUse(persons.map((p) => p.id));
+    return { persons: persons.map((p) => ({ ...p, deactivatedAt: p.deactivatedAt?.toISOString() ?? null, inUse: inUse.has(p.id) })) };
+  });
 
 export const saveContactPerson = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -20,6 +32,14 @@ export const saveContactPerson = createServerFn({ method: "POST" })
       return { id: data.id };
     }
     return { id: await createContactPerson(context.user.id, data.contactId, data.person) };
+  });
+
+export const deleteContactPersonFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ id: z.uuid() }))
+  .handler(async ({ data, context }) => {
+    await deleteContactPerson(context.user.id, data.id);
+    return { ok: true };
   });
 
 export const setContactPersonActiveFn = createServerFn({ method: "POST" })

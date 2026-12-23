@@ -73,7 +73,8 @@ Auf der Detailseite eines Kontakts steht die Karte **Ansprechpartner**: eine ode
 - **PDF:** Hinter dem Firmennamen steht eine Zeile **z. Hd. <Name>**, englisch **FAO <Name>**, auf Rechnung, Angebot, Auftragsbestätigung, Lieferschein und Mahnung.
 - **E-Rechnung:** Der Name steht als Ansprechpartner des Käufers darin. E-Mail, Telefon und Funktion der Person stehen weder in der E-Rechnung noch im PDF; die Anrede nur in den Texten, in die du `{anrede}` setzt.
 - **Festschreiben:** Mit der Rechnung oder dem Angebot wird der **Stand der Person** festgehalten. Ändert sich ihr Name später, bleibt der Beleg unverändert; Storno, Korrektur, Mahnung und Lieferschein nennen dieselbe Person wie die Rechnung.
-- **Deaktivieren statt löschen:** Eine Person lässt sich nicht löschen, denn sie kann an Entwürfen und an festgeschriebenen Belegen hängen. **Deaktivieren** nimmt sie aus der Auswahl; ein Entwurf, der sie schon gewählt hat, behält sie.
+- **Deaktivieren:** nimmt eine Person aus der Auswahl; ein Entwurf, der sie schon gewählt hat, behält sie.
+- **Löschen:** geht nach einer Rückfrage, solange die Person auf keinem Angebot und keiner Rechnung steht, auch nicht im Entwurf. Sonst fehlt der Knopf, und du deaktivierst sie. Im [Änderungsprotokoll](buchhaltung.md#änderungsprotokoll) bleibt ihr letzter Stand mit Name, E-Mail und Telefon stehen.
 - **Nicht dabei:** wiederkehrende Rechnungen, die REST-API und der Umzug aus anderen Programmen.
 
 ## Lieferanschriften
@@ -102,7 +103,7 @@ Haben gibt Kontakte und Ansprechpartner als Adressbuch heraus (CardDAV, nur zum 
     - Android: eine App für CardDAV wie DAVx⁵, Anmeldung mit URL und Benutzername, URL `https://haben.example.de`.
     - Thunderbird: neues CardDAV-Adressbuch mit der Adresse `https://haben.example.de/api/carddav/`.
 
-Jeder aktive Kontakt wird eine Karte mit seinem Namen als Firma, Telefonnummern, E-Mail-Adressen, Webseite, Anschrift und Kundennummer; jeder aktive Ansprechpartner eine eigene Karte mit Firma, Funktion, Telefon und E-Mail, sein Name für die Sortierung geteilt in Nach- und Vorname („Muster, Erika“ am Komma, sonst am letzten Leerzeichen). Sammelkontakte stehen nie darin. Ein archivierter Kontakt verschwindet beim nächsten Abgleich samt seinen Ansprechpartnern, ein deaktivierter Ansprechpartner ebenso.
+Jeder aktive Kontakt wird eine Karte mit seinem Namen als Firma, Telefonnummern, E-Mail-Adressen, Webseite, Anschrift und Kundennummer; jeder aktive Ansprechpartner eine eigene Karte mit Firma, Funktion, Telefon und E-Mail, sein Name für die Sortierung geteilt in Nach- und Vorname („Muster, Erika“ am Komma, sonst am letzten Leerzeichen). Sammelkontakte stehen nie darin. Ein archivierter Kontakt verschwindet beim nächsten Abgleich samt seinen Ansprechpartnern, ein deaktivierter oder gelöschter Ansprechpartner ebenso.
 
 - Bankverbindung, USt-IdNr. und alles andere aus Haben stehen nicht darin.
 - Geändert wird nur in Haben; Änderungen am Handy übernimmt Haben nicht. Das iPhone lässt eine Karte trotzdem bearbeiten, die Änderung bleibt aber nur dort, bis sich in Haben etwas ändert, das auf der Karte steht.

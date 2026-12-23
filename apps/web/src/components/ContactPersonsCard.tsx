@@ -1,17 +1,18 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
 import { useAction } from "../lib/use-action.ts";
-import { saveContactPerson, setContactPersonActiveFn } from "../server/functions/contact-persons.ts";
+import { deleteContactPersonFn, saveContactPerson, setContactPersonActiveFn } from "../server/functions/contact-persons.ts";
+import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Trait } from "./Status.tsx";
 
 /**
  * Ansprechpartner eines Kontakts (#424): Name, Anrede, E-Mail, Telefon und Funktion. Im Entwurf von Rechnung und Angebot wählbar;
- * im PDF steht „z. Hd. <Name>“, in der E-Rechnung der Name als BT-56. Die Anrede setzt nur {anrede} im Text des Belegs ein (#3129). Eine Person wird deaktiviert statt gelöscht: Sie
- * kann an Entwürfen und an festgeschriebenen Belegen hängen.
+ * im PDF steht „z. Hd. <Name>“, in der E-Rechnung der Name als BT-56. Die Anrede setzt nur {anrede} im Text des Belegs ein (#3129). Löschen lässt sich
+ * eine Person nur, solange sie auf keinem Angebot und keiner Rechnung steht (#3832), sonst nur deaktivieren.
  */
 
 export type ContactPersonRow = {
@@ -22,6 +23,8 @@ export type ContactPersonRow = {
   funktion: string;
   anrede: string;
   deactivatedAt: string | null;
+  /** Steht auf einem Angebot oder einer Rechnung, auch als Entwurf */
+  inUse: boolean;
 };
 
 type Props = { contactId: string; persons: ContactPersonRow[] };
@@ -30,9 +33,20 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
   const router = useRouter();
   const save = useServerFn(saveContactPerson);
   const setActive = useServerFn(setContactPersonActiveFn);
+  const remove = useServerFn(deleteContactPersonFn);
   const { busy, notice, run } = useAction();
   /** Neu anlegen (leer) oder eine Person ändern; null = Formular zu */
   const [editing, setEditing] = useState<ContactPersonRow | "neu" | null>(null);
+  const [loeschen, setLoeschen] = useState<ContactPersonRow | null>(null);
+  // Fokus nach dem Löschen (WCAG 2.4.3): Der Knopf der Zeile ist weg, weiter geht es bei „hinzufügen“ oder an der Überschrift
+  const fokusNachLoeschen = useRef(false);
+  const hinzufuegen = useRef<HTMLButtonElement>(null);
+  const ueberschrift = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!fokusNachLoeschen.current || busy) return;
+    fokusNachLoeschen.current = false;
+    (hinzufuegen.current ?? ueberschrift.current)?.focus();
+  });
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -62,14 +76,37 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
     });
   }
 
+  function entfernen(person: ContactPersonRow) {
+    void run(async () => {
+      await remove({ data: { id: person.id } });
+      fokusNachLoeschen.current = true;
+      setEditing((bisher) => (bisher !== null && bisher !== "neu" && bisher.id === person.id ? null : bisher));
+      // sync: erst die neue Liste, dann gibt busy die Knöpfe frei und der Fokus wandert
+      await router.invalidate({ sync: true });
+    }, `Ansprechpartner „${person.name}“ gelöscht.`);
+  }
+
   return (
     <section className="card" aria-labelledby="ansprechpartner-heading">
-      <h2 id="ansprechpartner-heading">Ansprechpartner</h2>
+      <h2 id="ansprechpartner-heading" ref={ueberschrift} tabIndex={-1}>
+        Ansprechpartner
+      </h2>
       <p className="small muted" style={{ margin: 0 }}>
         Im Angebot und in der Rechnung wählbar; das PDF nennt sie als „z. Hd.“ unter dem Firmennamen, die E-Rechnung als Ansprechpartner des Käufers. Beleg und
-        Mahnung behalten den Stand vom Festschreiben, auch wenn sich die Person später ändert. Wer nicht mehr dabei ist, wird deaktiviert.
+        Mahnung behalten den Stand vom Festschreiben, auch wenn sich die Person später ändert. Wer nicht mehr dabei ist, wird deaktiviert. Löschen geht, solange
+        die Person auf keinem Angebot und keiner Rechnung steht.
       </p>
       <NoticeBanner notice={notice} />
+      <ConfirmDialog
+        open={loeschen !== null}
+        title={loeschen ? `Ansprechpartner „${loeschen.name}“ löschen?` : "Ansprechpartner löschen?"}
+        confirmLabel="Löschen"
+        danger
+        onConfirm={() => loeschen && entfernen(loeschen)}
+        onClose={() => setLoeschen(null)}
+      >
+        <p>Die Person steht auf keinem Angebot und keiner Rechnung. Löschen lässt sich nicht rückgängig machen.</p>
+      </ConfirmDialog>
       {persons.map((person) => (
         <div key={person.id} className="history-row stack" style={{ alignItems: "stretch", gap: 4 }}>
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
@@ -92,6 +129,11 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
             >
               {person.deactivatedAt ? "Aktivieren" : "Deaktivieren"}
             </button>
+            {!person.inUse && (
+              <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={() => setLoeschen(person)} aria-label={`${person.name} löschen`}>
+                Löschen
+              </button>
+            )}
           </div>
         </div>
       ))}
@@ -102,7 +144,7 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
       )}
       {editing === null && (
         <div className="actions">
-          <button type="button" className="btn" onClick={() => setEditing("neu")}>
+          <button type="button" className="btn" ref={hinzufuegen} onClick={() => setEditing("neu")}>
             Ansprechpartner hinzufügen
           </button>
         </div>

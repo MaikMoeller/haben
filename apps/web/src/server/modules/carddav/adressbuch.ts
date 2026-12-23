@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import { kontaktwege } from "@haben/core";
-import { listAllContactPersons, listContacts } from "../stammdaten/index.ts";
+import { listAllContactPersons, listContacts, listDeletedContactPersonIds } from "../stammdaten/index.ts";
 import { kontaktKarte, personKarte } from "./vcard.ts";
 
 /*
  * Das Adressbuch aus der Datenbank, höchstens zehn Sekunden alt (ladeAdressbuch): eine Karte je aktivem Kontakt (ohne Sammelkontakte) und je aktivem
- * Ansprechpartner eines solchen Kontakts. Haben löscht weder Kontakte noch Ansprechpartner, es archiviert und deaktiviert
- * nur (Trigger contacts_no_delete in drizzle/0003 und contact_persons_no_delete in drizzle/0207); so kennt das
- * Adressbuch jede Karte, die ein Handy noch haben kann, und meldet sie beim Abgleich als entfernt.
+ * Ansprechpartner eines solchen Kontakts. Kontakte löscht Haben nicht (Trigger contacts_no_delete in drizzle/0003),
+ * gelöschte Ansprechpartner (#3832) stehen im Audit-Log; so kennt das Adressbuch jede Karte, die ein Handy noch haben
+ * kann, und meldet sie beim Abgleich als entfernt.
  */
 
 export const BASIS = "/api/carddav/";
@@ -22,7 +22,7 @@ export interface Karte {
 
 export interface Adressbuch {
   karten: Map<string, Karte>;
-  /** hrefs von archivierten Kontakten, Sammelkontakten und deaktivierten Ansprechpartnern */
+  /** hrefs von archivierten Kontakten, Sammelkontakten und deaktivierten oder gelöschten Ansprechpartnern */
   entfernt: string[];
   /** Hash über alle hrefs und ETags: CTag und Kern des Sync-Tokens */
   stand: string;
@@ -37,12 +37,12 @@ function karte(id: string, vcard: string): Karte {
 }
 
 /**
- * Kontakte und Ansprechpartner kommen aus zwei Abfragen, die gleichzeitig laufen, ohne gemeinsamen Schnappschuss. Legt
+ * Kontakte und Ansprechpartner kommen aus Abfragen, die gleichzeitig laufen, ohne gemeinsamen Schnappschuss. Legt
  * jemand genau dazwischen einen Kontakt samt Ansprechpartner an, meldet ein Abgleich den neuen Ansprechpartner einmal als
  * entfernt; der nächste bringt ihn zurück, weil sich mit dem Stand auch das Sync-Token ändert. Bewusst so gelassen.
  */
 async function baueAdressbuch(): Promise<Adressbuch> {
-  const [kontakte, personen] = await Promise.all([listContacts(true), listAllContactPersons()]);
+  const [kontakte, personen, geloescht] = await Promise.all([listContacts(true), listAllContactPersons(), listDeletedContactPersonIds()]);
   const aktiv = new Map(kontakte.filter((kontakt) => !kontakt.archivedAt && !kontakt.isSammelkontakt).map((kontakt) => [kontakt.id, kontakt]));
   const kontaktKarten = [...aktiv.values()].map((kontakt) => karte(kontakt.id, kontaktKarte({ ...kontakt, kommunikation: kontaktwege(kontakt) })));
   const personKarten = personen.flatMap((person) => {
@@ -50,9 +50,9 @@ async function baueAdressbuch(): Promise<Adressbuch> {
     return firma && !person.deactivatedAt ? [karte(person.id, personKarte({ ...person, firma: firma.name }))] : [];
   });
   const karten = new Map([...kontaktKarten, ...personKarten].map((eintrag) => [eintrag.href, eintrag]));
-  const entfernt = [...kontakte.map((kontakt) => kartenHref(kontakt.id)), ...personen.map((person) => kartenHref(person.id))].filter(
-    (href) => !karten.has(href),
-  );
+  const entfernt = [...kontakte.map((kontakt) => kontakt.id), ...personen.map((person) => person.id), ...geloescht]
+    .map(kartenHref)
+    .filter((href) => !karten.has(href));
   const stand = hash(
     [...karten.values()]
       .map((eintrag) => `${eintrag.href} ${eintrag.etag}`)

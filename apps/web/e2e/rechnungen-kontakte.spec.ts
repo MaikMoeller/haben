@@ -2024,6 +2024,51 @@ test("Lieferanschriften am Kontakt: anlegen mit Vorgabe, im Entwurf wählen, als
   await page.setViewportSize(desktop);
 });
 
+test("Ansprechpartner löschen: mit Rückfrage und nur ohne Angebot und Rechnung, sonst bleibt Deaktivieren (#3832)", async () => {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  let kontakt = "";
+  let max = "";
+  const rechnungFuer = (tx: postgres.TransactionSql, person: string) =>
+    tx`insert into invoices (contact_id, contact_person_id, issue_date, due_date) values (${kontakt}, ${person}, ${`${YEAR}-01-10`}, ${`${YEAR}-01-24`})`;
+  try {
+    await alsE2e(sql, async (tx) => {
+      kontakt = (await tx`insert into contacts (name, is_customer) values ('Löschkunde GmbH', true) returning id`)[0]!.id;
+      const personen = await tx`insert into contact_persons (contact_id, name, created_by)
+        values (${kontakt}, 'Erika Muster', 'e2e'), (${kontakt}, 'Max Beispiel', 'e2e'), (${kontakt}, 'Tippfehler', 'e2e') returning id`;
+      max = personen[1]!.id;
+      await rechnungFuer(tx, personen[0]!.id);
+    });
+    await go(`/kontakte/${kontakt}`);
+    const karte = page.getByRole("region", { name: "Ansprechpartner" });
+    // Erika steht auf einem Entwurf: nur deaktivieren
+    await expect(karte.getByRole("button", { name: "Erika Muster deaktivieren" })).toBeVisible();
+    await expect(karte.getByRole("button", { name: "Erika Muster löschen" })).toHaveCount(0);
+
+    await karte.getByRole("button", { name: "Tippfehler löschen" }).click();
+    const dialog = page.getByRole("dialog", { name: "Ansprechpartner „Tippfehler“ löschen?" });
+    await dialog.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(karte.getByText("Tippfehler", { exact: true })).toBeVisible();
+    await karte.getByRole("button", { name: "Tippfehler löschen" }).click();
+    await bestaetigen(page, "Löschen");
+    await expect(karte.getByRole("status")).toContainText("Ansprechpartner „Tippfehler“ gelöscht.");
+    await expect(karte.getByText("Tippfehler", { exact: true })).toHaveCount(0);
+    await expect(karte.getByRole("button", { name: "Ansprechpartner hinzufügen" })).toBeFocused();
+
+    // Kommt Max auf einen Beleg, während die Seite offen ist, sagt die Meldung, warum es nicht geht
+    await alsE2e(sql, (tx) => rechnungFuer(tx, max));
+    await karte.getByRole("button", { name: "Max Beispiel löschen" }).click();
+    await bestaetigen(page, "Löschen");
+    await expect(karte).toContainText("Max Beispiel steht auf einem Angebot oder einer Rechnung und lässt sich nur deaktivieren.");
+    await expect(karte.getByText("Max Beispiel", { exact: true })).toBeVisible();
+  } finally {
+    await alsE2e(sql, async (tx) => {
+      await tx`delete from invoices where contact_id = ${kontakt}`;
+      await tx`update contacts set archived_at = now() where id = ${kontakt}`;
+    });
+    await sql.end();
+  }
+});
+
 test("Sammelkontakt: im Kontaktformular setzen, bleibt nach dem Speichern, gilt nur für Kunden (#3442)", async () => {
   await gehe(page, "/kontakte/neu");
   await page.getByLabel("Name oder Firma").fill("Webshop-Kunden Beispiel");

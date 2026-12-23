@@ -984,15 +984,8 @@
       "table": "public.contact_persons",
       "name": "contact_persons_audit",
       "enabled": "O",
-      "definition": "CREATE TRIGGER contact_persons_audit AFTER INSERT OR UPDATE ON public.contact_persons FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "definition": "CREATE TRIGGER contact_persons_audit AFTER INSERT OR DELETE OR UPDATE ON public.contact_persons FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
       "function": "public.haben_audit()"
-    },
-    {
-      "table": "public.contact_persons",
-      "name": "contact_persons_no_delete",
-      "enabled": "O",
-      "definition": "CREATE TRIGGER contact_persons_no_delete BEFORE DELETE ON public.contact_persons FOR EACH ROW EXECUTE FUNCTION public.haben_append_only()",
-      "function": "public.haben_append_only()"
     },
     {
       "table": "public.contact_persons",
