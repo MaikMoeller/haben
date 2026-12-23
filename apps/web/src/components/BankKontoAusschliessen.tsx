@@ -39,8 +39,8 @@ export function KontoAusschliessenDialog({
           try {
             await excludeFn({ data: { id: account.id } });
           } finally {
-            // Auch nach einer Ablehnung: Dann hat sich das Konto inzwischen geändert
-            await router.invalidate();
+            // Die Seite braucht auch nach einer Ablehnung den neuen Sperrgrund vor dem nächsten Versuch.
+            await router.invalidate({ sync: true });
           }
         });
       }}

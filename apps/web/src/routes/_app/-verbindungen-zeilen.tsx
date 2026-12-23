@@ -169,7 +169,7 @@ export function zeilenMenue(
     abruf: KontoAbruf;
     nameUndZweck: (id: string) => void;
     quelleFreigeben: (id: string) => void;
-    ausschliessen: (id: string) => void;
+    ausschliessen: ((id: string) => void) | null;
     stilllegen: (id: string) => void;
     kannQuelle: boolean;
     istBank: boolean;
@@ -196,7 +196,7 @@ export function zeilenMenue(
   }
   if (id && kannQuelle) items.push({ key: "quelle", label: "Externe Quelle hinzufügen …", onSelect: () => quelleFreigeben(id) });
   if (id) items.push({ key: "stilllegen", label: "Konto stilllegen …", onSelect: () => stilllegen(id) });
-  if (id && istBank) items.push({ key: "ausschliessen", label: "Konto ausschließen …", onSelect: () => ausschliessen(id) });
+  if (id && istBank) items.push({ key: "ausschliessen", label: "Konto ausschließen …", disabled: !ausschliessen, onSelect: () => ausschliessen?.(id) });
   if (z && z.art !== "store") {
     const trennt = (f && abruf.fints.laeuft(f) === "trennen") || false;
     const label = z.art === "psp" ? "Verbindung entfernen" : trennt ? "Trenne …" : "Trennen";

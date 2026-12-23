@@ -93,7 +93,7 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
     amazonAbruf.meldungenSchliessen();
   };
   const [dialog, setDialog] = useState<{ art: "name" | "quelle" | "ausschliessen" | "stilllegen"; id: string } | null>(null);
-  const { notice: hinweis, setNotice: setHinweis, run } = useAction();
+  const { busy: ausschlussLaeuft, notice: hinweis, setNotice: setHinweis, run } = useAction();
   const [verbinden, setVerbinden] = useState<VerbindenDialog>(null);
   const konto = data.accounts.find((a) => a.id === dialog?.id);
 
@@ -113,7 +113,7 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
       abruf,
       nameUndZweck: (id) => setDialog({ art: "name", id }),
       quelleFreigeben: (id) => setDialog({ art: "quelle", id }),
-      ausschliessen,
+      ausschliessen: ausschlussLaeuft ? null : ausschliessen,
       stilllegen,
       kannQuelle: zeile.kontoId !== null && !data.gebundeneKonten.includes(zeile.kontoId) && !data.quellen.some((q) => q.accountId === zeile.kontoId),
       istBank: data.accounts.some((a) => a.id === zeile.kontoId && a.purpose !== "zahlungsdienstleister"),
