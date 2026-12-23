@@ -443,7 +443,7 @@ Bei einem anderen Proxy gilt dasselbe: Er übernimmt `CF-Connecting-IP`, aber nu
 
 - Unter SSL/TLS „Full (strict)“ einstellen. Mit „Flexible“ leitet Caddy endlos auf HTTPS um.
 - Port 80 und 443 (TCP und UDP) nur für die Netze von Cloudflare öffnen, sonst ist Haben an Cloudflare vorbei erreichbar. Nimm dafür die Firewall des Anbieters: Ports, die Docker veröffentlicht, laufen an ufw vorbei.
-- Diese Netze teilen sich alle Kunden von Cloudflare. Ob eine Anfrage wirklich über deine Domain kam, belegen erst [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) mit eigenem Zertifikat. Mit einem Tunnel brauchst du weder sie noch offene Ports.
+- Diese Netze teilen sich alle Kunden von Cloudflare. Ob eine Anfrage wirklich über deine Domain kam, belegen erst [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) mit eigenem Zertifikat, und nur, wenn dein Proxy dieses Client-Zertifikat auch verlangt. Bei Cloudflare allein eingeschaltet, prüfen sie nichts. Mit einem Tunnel brauchst du weder sie noch offene Ports.
 
 **Tunnel:** `cloudflared` ersetzt den Reverse Proxy, Caddy brauchst du nicht. Häng den Container von `cloudflared` wie unter [Compose](#compose) oder [Quadlets](#quadlets) in ein Netz mit der App und trag im Tunnel als Dienst `http://haben-app:3000` ein.
 
