@@ -53,8 +53,8 @@ export function KontoAusschliessenDialog({
       </p>
       <p>
         Gelöscht wird nichts: Die Umsätze bleiben gespeichert, der Schritt steht im Änderungsprotokoll, und unter „Ausgeschlossene Konten“ nimmst du das Konto
-        wieder auf. Im Jahresarchiv bleiben die protokollierten Änderungen mit Name und IBAN; in dessen Bankdateien und Stammdaten steht das Konto nur, wenn ein
-        Umsatz schon einmal zugeordnet, verrechnet oder ausgebucht war.
+        wieder auf. Im Jahresarchiv bleiben die protokollierten Änderungen mit dem Kontonamen und, falls vorhanden, der IBAN. In den Bankdateien und Stammdaten
+        steht das Konto nur, wenn ein Umsatz schon einmal zugeordnet, verrechnet oder ausgebucht war.
       </p>
     </ConfirmDialog>
   );
@@ -73,8 +73,8 @@ export function ExcludedAccounts({ accounts }: { accounts: ExcludedAccount[] }) 
       <h2 id="ausgeschlossene-konten">Ausgeschlossene Konten</h2>
       <p className="small muted" style={{ margin: "0 0 8px" }}>
         Fremde oder versehentlich angelegte Konten. Sie fehlen in Bankabgleich und Vorschlägen und werden nicht abgerufen; ihre Umsätze bleiben gespeichert. Im
-        Jahresarchiv bleiben die protokollierten Änderungen mit Name und IBAN; in dessen Bankdateien und Stammdaten stehen nur die, bei denen ein Umsatz schon
-        einmal zugeordnet, verrechnet oder ausgebucht war.
+        Jahresarchiv bleiben die protokollierten Änderungen mit dem Kontonamen und, falls vorhanden, der IBAN. In den Bankdateien und Stammdaten stehen nur die
+        Konten, bei denen ein Umsatz schon einmal zugeordnet, verrechnet oder ausgebucht war.
       </p>
       <NoticeBanner notice={notice} />
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
