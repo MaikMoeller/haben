@@ -154,12 +154,12 @@ describe.skipIf(!testDatabaseUrl)("Fremdes Bankkonto ausschließen (Postgres, #4
     await expect(bank.excludeAccount(actor, eigenes.accountId)).rejects.toThrow(/schon ausgeschlossen/);
   });
 
-  it("fehlt nach dem Ausschluss in der Vorprüfung der Voranmeldung, in der Jahresauswahl und im Archiv; das eigene Konto bleibt", async () => {
-    const oktober = { year: 2026, month: 10 } as const;
-    await konto(EIGENES, [["05.10.26", "Telekom", "Telefon", "-20,00"]]);
+  it("fehlt nach dem Ausschluss in der Vorprüfung der Voranmeldung, in der Jahresauswahl und in den Bankdateien des Umsatzjahrs; das eigene Konto bleibt", async () => {
+    const oktober = { year: 2025, month: 10 } as const;
+    await konto(EIGENES, [["05.10.25", "Telekom", "Telefon", "-20,00"]]);
     const fremdes = await konto(FREMDES, [
-      ["06.10.26", "Zweitfirma GmbH", "Material", "-300,00"],
-      ["07.10.26", "Kunde der Zweitfirma", "Rechnung", "900,00"],
+      ["06.10.25", "Zweitfirma GmbH", "Material", "-300,00"],
+      ["07.10.25", "Kunde der Zweitfirma", "Rechnung", "900,00"],
     ]);
     const preflight = async () => (await figures.preflight(oktober, await figures.computeVatFigures(oktober))).map((i) => i.text);
     expect(await preflight()).toEqual([
@@ -171,9 +171,9 @@ describe.skipIf(!testDatabaseUrl)("Fremdes Bankkonto ausschließen (Postgres, #4
     await bank.excludeAccount(actor, fremdes.accountId);
 
     expect(await preflight()).toEqual([expect.stringContaining("1 Ausgabe im Zeitraum ohne Beleg")]);
-    expect(await reports.reportYears()).toContain(2026);
+    expect(await reports.reportYears()).toContain(2025);
     const chunks: Uint8Array[] = [];
-    for await (const chunk of exporter.exportYear(2026, new Date("2026-10-20T10:00:00Z"))) chunks.push(chunk);
+    for await (const chunk of exporter.exportYear(2025, new Date("2025-10-20T10:00:00Z"))) chunks.push(chunk);
     const files = unzipSync(Buffer.concat(chunks));
     const paths = Object.keys(files).filter((p) => p.startsWith("bank/") && p.endsWith("umsaetze.csv"));
     expect(paths).toEqual([`bank/${EIGENES.replace(/ /g, "")}/umsaetze.csv`]);
