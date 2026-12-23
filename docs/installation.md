@@ -244,7 +244,7 @@ Port 3000 der App gehört nicht ins Internet: Dort gäbe es kein HTTPS, und wer 
 Haben begrenzt Anmeldeversuche je Client-Adresse; ohne den Header zählen alle Anfragen als eine Adresse.
 
 - Ohne `HABEN_TRUSTED_PROXIES` glaubt Haben den Header nur einem Proxy aus Loopback oder einem privaten Netz (`127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) und nimmt den letzten Eintrag, den er angehängt hat. Was ein Client davor mitschickt, zählt nicht.
-- Läuft dein Proxy auf einem anderen Rechner mit öffentlicher Adresse, oder stehen zwei Proxys hintereinander (etwa ein CDN vor nginx), trag alle Proxys, auch den inneren (im Container-Netz etwa `172.16.0.0/12`), in [`HABEN_TRUSTED_PROXIES`](installation-konfiguration.md#umgebungsvariablen) ein; Haben überspringt sie alle. Die Variable ersetzt die Vorgabe. Sonst teilen sich alle Nutzer einen Zähler.
+- Läuft dein Proxy auf einem anderen Rechner mit öffentlicher Adresse, oder stehen zwei Proxys hintereinander (etwa ein CDN vor nginx, für Cloudflare siehe [unten](#cloudflare)), trag alle Proxys, auch den inneren (im Container-Netz etwa `172.16.0.0/12`), in [`HABEN_TRUSTED_PROXIES`](installation-konfiguration.md#umgebungsvariablen) ein; Haben überspringt sie alle. Die Variable ersetzt die Vorgabe. Sonst teilen sich alle Nutzer einen Zähler.
 
 ### Compose
 
@@ -393,6 +393,46 @@ frontend haben
 backend haben-app
     server app haben-app:3000 resolvers docker init-addr none
 ```
+
+### Cloudflare
+
+Haben läuft hinter dem Proxy von Cloudflare (orangene Wolke) und hinter einem Cloudflare Tunnel. Cloudflare entschlüsselt dabei den gesamten Verkehr, also auch Passwörter, Belege und Bankdaten. Willst du das nicht, stell den DNS-Eintrag auf „DNS only“.
+
+**Einstellungen bei Cloudflare**, für Proxy und Tunnel:
+
+- „Email Address Obfuscation“ und „Rocket Loader“ für die Domain ausschalten. Beide schreiben das HTML um, danach passt die Seite nicht mehr zu den Skripten von Haben. „Email Address Obfuscation“ ist bei Cloudflare von Anfang an eingeschaltet. Soll sie für andere Subdomains anbleiben, schaltest du sie mit einer Configuration Rule nur für Haben aus.
+- Keine Cache Rule für die Domain von Haben anlegen, die HTML oder `/_serverFn` cacht oder den `Cache-Control` von Haben ignoriert. Sonst kann Cloudflare Daten eines Nutzers an andere ausliefern.
+
+**Grenzen:**
+
+- [100 MB je Anfrage](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/#upload-limits) in Free und Pro. Haben bleibt darunter, weil es große Dateien in Teilen sendet.
+- [125 Sekunden](https://developers.cloudflare.com/fundamentals/reference/connection-limits/) bis zum Beginn einer Antwort. Braucht Haben länger, zeigt Cloudflare den Fehler 524. Ändern lässt sich das nur mit Enterprise; ruf Haben für so eine Aktion ohne Cloudflare auf, etwa im eigenen Netz.
+
+**Proxy vor Caddy:** Ohne weitere Einstellung sieht Caddy nur die Adressen von Cloudflare, und viele Nutzer teilen sich die Begrenzung der Anmeldeversuche. Ergänze im globalen Block des Caddyfile die beiden Zeilen unter `0rtt off` und ersetze am Ende die Zeile `reverse_proxy`. Für den Platzhalter trägst du alle Netze von [cloudflare.com/ips](https://www.cloudflare.com/ips/) ein, mit Leerzeichen getrennt:
+
+```caddy
+{
+	servers {
+		0rtt off
+		trusted_proxies static <NETZE_VON_CLOUDFLARE>
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+haben.example.de {
+	# … übrige Zeilen unverändert
+	reverse_proxy haben-app:3000 {
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+```
+
+Haben bekommt so genau eine Adresse, `HABEN_TRUSTED_PROXIES` brauchst du dafür nicht. Stell bei Cloudflare unter SSL/TLS „Full (strict)“ ein; mit „Flexible“ leitet Caddy endlos auf HTTPS um. Lass in der Firewall Port 80 und 443 nur für die Netze von Cloudflare zu, sonst ist Haben an Cloudflare vorbei erreichbar.
+
+**Tunnel:** `cloudflared` ersetzt den Reverse Proxy, Caddy brauchst du nicht. Häng den Container von `cloudflared` wie unter [Compose](#compose) oder [Quadlets](#quadlets) in ein Netz mit der App und trag im Tunnel als Dienst `http://haben-app:3000` ein.
+
+- Die Client-Adresse stimmt ohne weitere Einstellung: Cloudflare hängt sie an `X-Forwarded-For` an, und Haben nimmt den letzten Eintrag.
+- Die Sicherheits-Header setzt sonst Caddy. Schalte dafür bei Cloudflare das Managed Transform „Add security headers“ und unter SSL/TLS „HTTP Strict Transport Security (HSTS)“ ein.
 
 ## Öffentlich betreiben
 

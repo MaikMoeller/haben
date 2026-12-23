@@ -52,6 +52,19 @@ describe("Client-Adresse für Rate-Limits", () => {
     expect(eigene.clientIp(vomNetz("192.0.2.10", { "x-forwarded-for": "203.0.113.9, 2001:db8:1::7" }))).toBe("203.0.113.9");
   });
 
+  // Cloudflare hängt die Client-Adresse an ein mitgeschicktes X-Forwarded-For an, cloudflared reicht den Header unverändert weiter
+  it("Cloudflare Tunnel direkt vor der App: nimmt die Adresse, die Cloudflare angehängt hat, nicht die mitgeschickte", () => {
+    expect(modul.clientIp(vomNetz("172.18.0.4", { "x-forwarded-for": "203.0.113.7" }))).toBe("203.0.113.7");
+    expect(modul.clientIp(vomNetz("172.18.0.4", { "x-forwarded-for": "1.1.1.1, 203.0.113.7" }))).toBe("203.0.113.7");
+  });
+
+  it("Cloudflare vor Caddy: ein mitgeschicktes CF-Connecting-IP zählt in der App nicht, nur was Caddy in X-Forwarded-For schreibt", () => {
+    // Caddyfile aus docs/installation.md, „Cloudflare“: header_up X-Forwarded-For {client_ip}
+    expect(modul.clientIp(vomNetz("172.18.0.3", { "x-forwarded-for": "203.0.113.7", "cf-connecting-ip": "1.1.1.1" }))).toBe("203.0.113.7");
+    // Ohne diese Zeilen schreibt Caddy die Adresse von Cloudflare: Alle Nutzer dahinter teilen sich einen Zähler
+    expect(modul.clientIp(vomNetz("172.18.0.3", { "x-forwarded-for": "173.245.48.9", "cf-connecting-ip": "203.0.113.7" }))).toBe("173.245.48.9");
+  });
+
   it("lehnt ungültige Angaben in HABEN_TRUSTED_PROXIES beim Start ab", async () => {
     process.env.HABEN_TRUSTED_PROXIES = "10.0.0.0/8, caddy";
     vi.resetModules();
