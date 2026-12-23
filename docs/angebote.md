@@ -98,7 +98,7 @@ Ein festgeschriebenes Angebot ändert sich nicht mehr. Für eine geänderte Fass
 Hast du gerade gegründet und wartest noch auf Steuernummer oder USt-IdNr., kannst du Angebote trotzdem festschreiben. Das gilt auch bei Reverse Charge, innergemeinschaftlicher Lieferung und Ausfuhr. Im Entwurf steht dann oben ein Hinweis; im Fuß des PDF fehlt die Nummer.
 
 - Ist die Nummer beantragt, schreib das in den Fußtext, etwa „USt-IdNr. ist beantragt und wird nachgereicht“. Für mehrere Angebote lohnt sich ein [Textbaustein](rechnungen-texte.md#textbausteine).
-- Die **Rechnung** aus dem Angebot lässt sich erst festschreiben, wenn die Nummer in den [Firmendaten](einrichtung.md#firmendaten) steht. Auch eine festgeschriebene Auftragsbestätigung braucht Steuernummer oder USt-IdNr.; sie nennt dann die inzwischen eingetragenen Nummern, übernimmt aber den Fußtext des Angebots.
+- Die **Rechnung** aus dem Angebot lässt sich erst festschreiben, wenn die Nummer in den [Firmendaten](einrichtung.md#firmendaten) steht. Auch die Auftragsbestätigung braucht Steuernummer oder USt-IdNr.; sie nennt dann die inzwischen eingetragenen Nummern, übernimmt aber den Fußtext des Angebots.
 - Die USt-IdNr. des Kunden bleibt bei Reverse Charge und innergemeinschaftlicher Lieferung auch im Angebot Pflicht.
 
 ### Neue Revision

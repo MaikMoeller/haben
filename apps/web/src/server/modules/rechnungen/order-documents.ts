@@ -76,6 +76,8 @@ export async function confirmationPdf(quoteId: string) {
   // Platzhalter mit den Werten der Bestätigung (gewählte Positionen), nicht mit denen des Angebots (#1334); unter der Summe
   // steht der eigene Satz der Bestätigung (confirmationText), nicht der Schlusssatz des Angebots (#1211)
   const doc = angebotMitPlatzhaltern(await confirmationQuoteDocument(db, accepted, company), company);
+  // Wie beim Festschreiben (order-confirmations.ts): Das Angebot geht ohne die Nummern, die Bestätigung nicht (#3831)
+  if (!doc.seller.steuernummer && !doc.seller.ustId) throw new OrderDocumentError("Firmendaten: Steuernummer oder USt-IdNr. fehlt.");
   const pdf = await withCustomLayout("auftragsbestaetigung", await loadLetterhead(db, quote.seller.profil?.id), (letterhead) =>
     buildConfirmationPdf({ ...doc, ...letterhead }, today(quote.decidedAt)),
   );

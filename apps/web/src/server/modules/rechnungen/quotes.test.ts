@@ -155,9 +155,22 @@ describe.skipIf(!testDatabaseUrl)("Angebote (Postgres)", () => {
       await invoices.setQuoteDecision(actor, quote.id, "angenommen");
       const bestaetigen = () => confirmations.createOrderConfirmation(actor, { quoteId: quote.id }, "2030-01-01", { id: crypto.randomUUID() });
       await expect(bestaetigen()).rejects.toThrow(/Steuernummer oder USt-IdNr\. fehlt/);
+      const { confirmationPdf } = await import("./order-documents.ts");
+      await expect(confirmationPdf(quote.id)).rejects.toThrow(/Steuernummer oder USt-IdNr\. fehlt/);
 
       await sql`update company set steuernummer = '198/113/10010', ust_id = 'DE123456789'`;
       const { confirmation } = await bestaetigen();
+      const [gespeichert] = await sql`select document from order_confirmations where id = ${confirmation.id}`;
+      expect(footerColumns(gespeichert!.document.seller)[2]).toEqual(["Steuernummer 198/113/10010", "USt-IdNr. DE123456789"]);
+      expect((await confirmationPdf(quote.id)).filename).toMatch(/^Auftragsbestaetigung-AN-2026-001/);
+    });
+
+    it("die Auftragsbestätigung behält die Nummern vom Festschreiben des Angebots", async () => {
+      const confirmations = await import("./order-confirmations.ts");
+      const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, draft())).id);
+      await invoices.setQuoteDecision(actor, quote.id, "angenommen");
+      await sql`update company set steuernummer = '111/222/33333', ust_id = 'DE999999999'`;
+      const { confirmation } = await confirmations.createOrderConfirmation(actor, { quoteId: quote.id }, "2030-01-01", { id: crypto.randomUUID() });
       const [gespeichert] = await sql`select document from order_confirmations where id = ${confirmation.id}`;
       expect(footerColumns(gespeichert!.document.seller)[2]).toEqual(["Steuernummer 198/113/10010", "USt-IdNr. DE123456789"]);
     });
