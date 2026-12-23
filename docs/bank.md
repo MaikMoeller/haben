@@ -216,7 +216,7 @@ Das geht nur, **solange kein Umsatz des Kontos zugeordnet, verrechnet oder ausge
 Ein ausgeschlossenes Konto:
 
 - steht nicht mehr unter den Kacheln und fehlt in Bankabgleich, Vorschlägen, Übersicht, Überweisungen und Lastschriften, in der Vorprüfung der Voranmeldung und in der Jahresauswahl der Auswertungen;
-- fehlt im [Jahresarchiv](exporte.md#jahresexport), außer ein Umsatz war schon einmal zugeordnet, verrechnet oder ausgebucht: Dann bleiben Konto, Umsätze und Importe darin, auch wenn alles aufgehoben ist;
+- fehlt in den Bankdateien (`bank/`) und Stammdaten des [Jahresarchivs](exporte.md#jahresexport), außer ein Umsatz war schon einmal zugeordnet, verrechnet oder ausgebucht: Dann bleiben Konto, Umsätze und Importe darin, auch wenn alles aufgehoben ist. Name und IBAN bleiben in beiden Fällen im Änderungsprotokoll des Archivs (`protokoll/audit.csv`);
 - wird beim automatischen Abruf übersprungen; die Verbindung selbst läuft für die anderen Konten weiter;
 - nimmt keinen Import an.
 
@@ -240,7 +240,7 @@ Ein stillgelegtes Konto:
 
 Gelöscht und umgebucht wird nichts: Einen Restsaldo buchst du als Geldtransit auf das neue Konto, bevor du stilllegst. Der Schritt steht im [Änderungsprotokoll](buchhaltung.md#änderungsprotokoll). Unter **Stillgelegte Konten** am Ende der Verbindungen nimmst du ein Konto mit **… wieder aufnehmen** zurück; dann laufen Abruf und Status wie vorher.
 
-Gehört ein Konto gar nicht zu dieser Firma, [schließt du es aus](#fremdes-konto-ausschließen); dann verschwinden auch seine Umsätze aus den Ansichten.
+Gehört ein Konto gar nicht zu dieser Firma, [schließt du es aus](#fremdes-konto-ausschließen); dann verschwinden auch seine Umsätze aus den Ansichten. Ein schon stillgelegtes Konto nimmst du dafür zuerst unter **Stillgelegte Konten** mit **… wieder aufnehmen** zurück.
 
 ## Umsätze von Hand eintragen
 

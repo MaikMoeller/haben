@@ -17,7 +17,7 @@ import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { StoreReportsCard } from "../../components/StoreReportsCard.tsx";
 import { VividAbschnitt } from "../../components/VividCard.tsx";
-import type { Notice } from "../../lib/use-action.ts";
+import { useAction } from "../../lib/use-action.ts";
 import { getExternalBankSources } from "../../server/functions/bank-quellen.ts";
 import { getBankVerbindungen } from "../../server/functions/bank-verbindungen.ts";
 import { getAmazonSpSettings } from "../../server/functions/amazon.ts";
@@ -93,7 +93,7 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
     amazonAbruf.meldungenSchliessen();
   };
   const [dialog, setDialog] = useState<{ art: "name" | "quelle" | "ausschliessen" | "stilllegen"; id: string } | null>(null);
-  const [hinweis, setHinweis] = useState<Notice>(null);
+  const { notice: hinweis, setNotice: setHinweis, run } = useAction();
   const [verbinden, setVerbinden] = useState<VerbindenDialog>(null);
   const konto = data.accounts.find((a) => a.id === dialog?.id);
 
@@ -174,7 +174,7 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
         <NameUndZweckDialog account={konto} purposes={data.purposes} ledger={data.ledgers[konto.id]} sachkonten={data} onClose={() => setDialog(null)} />
       )}
       {dialog?.art === "quelle" && konto && <QuelleFreigebenDialog account={konto} onClose={() => setDialog(null)} />}
-      {dialog?.art === "ausschliessen" && konto && <KontoAusschliessenDialog account={konto} onClose={() => setDialog(null)} />}
+      {dialog?.art === "ausschliessen" && konto && <KontoAusschliessenDialog account={konto} run={run} onClose={() => setDialog(null)} />}
       {dialog?.art === "stilllegen" && konto && (
         <KontoStilllegenDialog
           account={konto}

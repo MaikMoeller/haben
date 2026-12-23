@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
 import { currentDay, day, USER } from "./daten.ts";
-import { umsatzWaehlen, wegWaehlen } from "./bank-panel.ts";
+import { direktBuchen, umsatzWaehlen, wegWaehlen } from "./bank-panel.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
 import {
   bestaetigen,
@@ -464,6 +464,55 @@ test("Bankabgleich: ein fremdes Konto ausschließen fragt nach, blendet es aus u
   await expect(page.getByRole("region", { name: "Ausgeschlossene Konten" })).toHaveCount(0);
   await go("/bank?konto=alle&filter=alle");
   await expect(page.getByText("Rechnung 2026-17").first()).toBeVisible();
+});
+
+test("Bankabgleich: eine inzwischen im zweiten Tab erfolgte Zuordnung meldet die Seite beim Ausschließen (#580)", async () => {
+  await go("/einstellungen?bereich=bank");
+  const konten = page.getByRole("region", { name: "Banken", exact: true }).locator("tbody tr");
+  const dialog = page.getByRole("dialog", { name: /^Konto „.+“ ausschließen\?$/ });
+  const rueckfrageOeffnen = async () => {
+    await konten
+      .filter({ hasText: "DE12 …7890" })
+      .getByRole("button", { name: /^Weitere Aktionen für / })
+      .click();
+    await page.getByRole("menuitem", { name: "Konto ausschließen …" }).click();
+    await expect(dialog).toBeVisible();
+  };
+  await rueckfrageOeffnen();
+
+  // Während die Rückfrage offen steht, ordnet ein zweiter Tab den Umsatz des Kontos zu
+  const zweiterTab = await page.context().newPage();
+  const panel = zweiterTab.getByRole("complementary", { name: "Zuordnung" });
+  const umsatz = zweiterTab.getByRole("link", { name: /Kunde der Zweitfirma/ });
+  await gehe(zweiterTab, "/bank?konto=alle&filter=offen");
+  await umsatzWaehlen(umsatz);
+  await direktBuchen(panel);
+  await panel.getByLabel("Buchen als").selectOption("kategorie");
+  await mitServerAufrufen(zweiterTab, () => panel.getByRole("button", { name: "Buchen", exact: true }).click());
+
+  await bestaetigen(page, "Konto ausschließen");
+  const meldung = page.getByRole("alert").filter({ hasText: "Ein Umsatz dieses Kontos ist noch zugeordnet." });
+  await expect(meldung).toBeVisible();
+  await expect(konten).toHaveCount(2);
+  expect(await sql`select count(*)::int as n from bank_accounts where excluded_at is not null`).toEqual([{ n: 0 }]);
+
+  // Nach dem Aufheben geht der Ausschluss, und die alte Meldung verschwindet
+  await gehe(zweiterTab, "/bank?konto=alle&filter=zugeordnet");
+  await umsatzWaehlen(umsatz);
+  await panel.getByRole("button", { name: "Aufheben", exact: true }).click();
+  await mitServerAufrufen(zweiterTab, () => bestaetigen(zweiterTab, "Zuordnung aufheben"));
+  await zweiterTab.close();
+  await rueckfrageOeffnen();
+  await bestaetigen(page, "Konto ausschließen");
+  await expect(konten).toHaveCount(1);
+  await expect(meldung).toHaveCount(0);
+
+  // Die Tests danach brauchen beide Konten
+  await page
+    .getByRole("region", { name: "Ausgeschlossene Konten" })
+    .getByRole("button", { name: /wieder aufnehmen/ })
+    .click();
+  await expect(konten).toHaveCount(2);
 });
 
 test("Einstellungen › Bank: ein aufgelöstes Konto stilllegen und wieder aufnehmen; mit offenem Umsatz geht es nicht (#2899)", async () => {

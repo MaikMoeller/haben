@@ -167,6 +167,7 @@ describe.skipIf(!testDatabaseUrl)("Fremdes Bankkonto ausschließen (Postgres, #4
       expect.stringContaining("1 Zahlungseingang im Zeitraum noch nicht zugeordnet"),
     ]);
 
+    const [fremdesKonto] = await sql<{ name: string }[]>`select name from bank_accounts where id = ${fremdes.accountId}`;
     await bank.excludeAccount(actor, fremdes.accountId);
 
     expect(await preflight()).toEqual([expect.stringContaining("1 Ausgabe im Zeitraum ohne Beleg")]);
@@ -178,6 +179,11 @@ describe.skipIf(!testDatabaseUrl)("Fremdes Bankkonto ausschließen (Postgres, #4
     expect(paths).toEqual([`bank/${EIGENES.replace(/ /g, "")}/umsaetze.csv`]);
     expect(Object.keys(files).some((p) => p.includes(FREMDES.replace(/ /g, "")))).toBe(false);
     expect(new TextDecoder().decode(files["bank/importe.csv"])).not.toContain(FREMDES.replace(/ /g, ""));
+    expect(new TextDecoder().decode(files["stammdaten/bankkonten.csv"])).not.toContain(FREMDES.replace(/ /g, ""));
+    // Das Änderungsprotokoll nennt das Konto weiter mit Name und IBAN
+    const protokoll = new TextDecoder().decode(files["protokoll/audit.csv"]);
+    expect(protokoll).toContain(FREMDES.replace(/ /g, ""));
+    expect(protokoll).toContain(fremdesKonto!.name);
 
     // Wieder aufgenommen, ist alles wie vorher da
     await bank.includeAccount(actor, fremdes.accountId);

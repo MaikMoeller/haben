@@ -168,7 +168,7 @@ describe.skipIf(!testDatabaseUrl)("Konto mit aufgehobenen Buchungen ausschließe
       const { accountId, aufheben } = await anlegen();
       await aufheben(0);
       await expect(bank.excludeAccount(actor, accountId)).rejects.toThrow(meldung);
-      expect(await bank.excludeBlocker(accountId)).toMatch(/zuerst .*auf/);
+      expect(await bank.excludeBlocker(accountId)).toContain("Hebe zuerst alle noch wirksamen Zuordnungen, Verrechnungen und Ausbuchungen auf");
       await expect(sperrenInDerDatenbank(accountId)).rejects.toThrow(meldung);
 
       await aufheben(1);

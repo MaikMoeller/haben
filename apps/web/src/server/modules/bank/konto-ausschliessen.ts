@@ -7,11 +7,13 @@ import { BankError } from "./bank-error.ts";
  * Fremdes Bankkonto ausschließen (#462). Zu einem Bankzugang gehören manchmal Konten, die nicht zu dieser Firma gehören
  * (etwa das Konto einer zweiten Firma). Löschen geht nicht: Umsätze sind nach dem Import gesperrt. Ausschließen ist das
  * Gegenstück: Das Konto ist ausgeblendet, nimmt keinen Import und keinen Abruf mehr an und fehlt in Abgleich,
- * Vorschlägen und Export. Gelöscht wird nichts, die Umsätze bleiben in der Datenbank; der Schritt steht im
+ * Vorschlägen und den Bankdateien des Exports. Gelöscht wird nichts, die Umsätze bleiben in der Datenbank; der Schritt steht im
  * Änderungsprotokoll von bank_accounts. Erlaubt nur, solange keine Zuordnung, Verrechnung oder Ausbuchung eines Umsatzes
  * wirksam ist; Aufgehobenes zählt nicht (#580), bleibt aber mit Gegenzeile stehen und deshalb im Jahresarchiv. Dieselbe
  * Regel prüft ein Trigger (0572), der auch eine gleichzeitige Zuordnung abfängt.
  */
+
+const ERST_AUFHEBEN = "Hebe zuerst alle noch wirksamen Zuordnungen, Verrechnungen und Ausbuchungen auf, dann lässt sich das Konto ausschließen.";
 
 /** Wirksam ist eine Zeile ohne reverses_id und ohne Gegenzeile. Die Summe sagt das nicht: Eine Aufteilung kann 0 ergeben */
 const wirksam = (tabelle: "allocations" | "bank_neutralizations" | "write_offs", alias: string) =>
@@ -33,9 +35,9 @@ async function hindernis(tx: Pick<typeof db, "execute">, accountId: string): Pro
   // Die Verrechnung eines Stornos bleibt für immer (Trigger 0442): zuerst melden und nicht zum Aufheben raten
   if (row?.storniert)
     return "Auf diesem Konto wurde ein Umsatz storniert. Ein Storno lässt sich nicht aufheben, deshalb lässt sich das Konto nicht ausschließen.";
-  if (row?.zugeordnet) return "Ein Umsatz dieses Kontos ist noch zugeordnet. Hebe zuerst die Zuordnung auf, dann lässt sich das Konto ausschließen.";
-  if (row?.verrechnet) return "Ein Umsatz dieses Kontos ist noch verrechnet. Hebe zuerst die Verrechnung auf, dann lässt sich das Konto ausschließen.";
-  if (row?.ausgebucht) return "Zu einem Umsatz dieses Kontos gibt es noch eine Ausbuchung. Hebe sie zuerst auf, dann lässt sich das Konto ausschließen.";
+  if (row?.zugeordnet) return `Ein Umsatz dieses Kontos ist noch zugeordnet. ${ERST_AUFHEBEN}`;
+  if (row?.verrechnet) return `Ein Umsatz dieses Kontos ist noch verrechnet. ${ERST_AUFHEBEN}`;
+  if (row?.ausgebucht) return `Zu einem Umsatz dieses Kontos gibt es noch eine Ausbuchung. ${ERST_AUFHEBEN}`;
   return null;
 }
 
@@ -53,7 +55,11 @@ export async function excludeAccount(actor: string, accountId: string): Promise<
     const [account] = await tx.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, accountId)).for("update");
     if (!account) throw new BankError("Konto nicht gefunden.");
     if (account.excludedAt) throw new BankError(`${account.name} ist schon ausgeschlossen.`);
-    if (account.closedOn) throw new BankError(`${account.name} ist stillgelegt und gehört damit zu dieser Firma; es lässt sich nicht ausschließen.`);
+    if (account.closedOn) {
+      throw new BankError(
+        `${account.name} ist stillgelegt und gehört damit zu dieser Firma; es lässt sich nicht ausschließen. Gehört es doch nicht dazu, nimm es zuerst unter „Stillgelegte Konten“ wieder auf.`,
+      );
+    }
     if (account.purpose === "zahlungsdienstleister") {
       throw new BankError("Ein Zahlungsdienstleister hat ein eigenes Verrechnungskonto und lässt sich nicht ausschließen.");
     }
@@ -67,9 +73,7 @@ export async function excludeAccount(actor: string, accountId: string): Promise<
         error instanceof Error &&
         /Ein Umsatz des Kontos|Zu einem Umsatz des Kontos/.test(`${error.message} ${String((error as { cause?: unknown }).cause ?? "")}`)
       ) {
-        throw new BankError(
-          "Inzwischen wurde ein Umsatz dieses Kontos zugeordnet, verrechnet oder ausgebucht. Hebe das zuerst auf, dann lässt sich das Konto ausschließen.",
-        );
+        throw new BankError(`Inzwischen wurde ein Umsatz dieses Kontos zugeordnet, verrechnet oder ausgebucht. ${ERST_AUFHEBEN}`);
       }
       throw error;
     }

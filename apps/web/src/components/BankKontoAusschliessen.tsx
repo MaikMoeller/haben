@@ -14,11 +14,21 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
 
 const iban = (value: string | null) => (value ? value.replace(/(.{4})/g, "$1 ").trim() : "");
 
-/** Rückfrage vor dem Ausschluss, aus `⋯` an der Zeile des Kontos auf der Seite Verbindungen (#1951) */
-export function KontoAusschliessenDialog({ account, onClose }: { account: { id: string; name: string; iban: string | null }; onClose: () => void }) {
+/**
+ * Rückfrage vor dem Ausschluss, aus `⋯` an der Zeile des Kontos auf der Seite Verbindungen (#1951). `run` gehört der Seite:
+ * Der Dialog ist beim Ergebnis schon zu, eine Ablehnung meldet deshalb sie.
+ */
+export function KontoAusschliessenDialog({
+  account,
+  run,
+  onClose,
+}: {
+  account: { id: string; name: string; iban: string | null };
+  run: ReturnType<typeof useAction>["run"];
+  onClose: () => void;
+}) {
   const router = useRouter();
   const excludeFn = useServerFn(excludeBankAccount);
-  const { run } = useAction();
   return (
     <ConfirmDialog
       open
@@ -39,7 +49,8 @@ export function KontoAusschliessenDialog({ account, onClose }: { account: { id: 
       </p>
       <p>
         Gelöscht wird nichts: Die Umsätze bleiben gespeichert, der Schritt steht im Änderungsprotokoll, und unter „Ausgeschlossene Konten“ nimmst du das Konto
-        wieder auf. Im Jahresarchiv steht es nur, wenn ein Umsatz schon einmal zugeordnet, verrechnet oder ausgebucht war.
+        wieder auf. In den Bankdateien und Stammdaten des Jahresarchivs steht es nur, wenn ein Umsatz schon einmal zugeordnet, verrechnet oder ausgebucht war.
+        Name und IBAN bleiben aber im Änderungsprotokoll des Archivs.
       </p>
     </ConfirmDialog>
   );
@@ -57,8 +68,9 @@ export function ExcludedAccounts({ accounts }: { accounts: ExcludedAccount[] }) 
     <section className="card" aria-labelledby="ausgeschlossene-konten">
       <h2 id="ausgeschlossene-konten">Ausgeschlossene Konten</h2>
       <p className="small muted" style={{ margin: "0 0 8px" }}>
-        Fremde oder versehentlich angelegte Konten. Sie fehlen in Bankabgleich und Vorschlägen und werden nicht abgerufen; ihre Umsätze bleiben gespeichert. Im
-        Jahresarchiv stehen nur die, bei denen ein Umsatz schon einmal zugeordnet, verrechnet oder ausgebucht war.
+        Fremde oder versehentlich angelegte Konten. Sie fehlen in Bankabgleich und Vorschlägen und werden nicht abgerufen; ihre Umsätze bleiben gespeichert. In
+        den Bankdateien und Stammdaten des Jahresarchivs stehen nur die, bei denen ein Umsatz schon einmal zugeordnet, verrechnet oder ausgebucht war. Name und
+        IBAN bleiben aber im Änderungsprotokoll des Archivs.
       </p>
       <NoticeBanner notice={notice} />
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>

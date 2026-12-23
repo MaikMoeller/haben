@@ -96,7 +96,7 @@ describe.skipIf(!testDatabaseUrl)("Bankkonto stilllegen (Postgres, #2899)", () =
     await expect(bank.closeAccount(actor, { id: fremdes, closedOn: "2026-09-30" })).rejects.toThrow(/ausgeschlossen/);
     await bank.includeAccount(actor, fremdes);
     await bank.closeAccount(actor, { id: fremdes, closedOn: "2026-09-30" });
-    await expect(bank.excludeAccount(actor, fremdes)).rejects.toThrow(/stillgelegt/);
+    await expect(bank.excludeAccount(actor, fremdes)).rejects.toThrow(/stillgelegt.*zuerst unter „Stillgelegte Konten“ wieder auf/);
     await expect(sql`update bank_accounts set excluded_at = now() where id = ${fremdes}`).rejects.toThrow(/stillgelegtes nicht ausschließen/);
   });
 
