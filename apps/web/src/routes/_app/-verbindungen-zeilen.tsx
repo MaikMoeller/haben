@@ -153,6 +153,8 @@ export function zeilenDerGruppe(data: Seite, gruppe: Kontokarte["gruppe"]): Zeil
   return nachDringlichkeit(zeilen);
 }
 
+export const AUSSCHLUSS_HINWEIS = "Haben aktualisiert die Konten …";
+
 /** Menü `⋯` einer Zeile: Name und Zweck, Bearbeiten oder Zugang, Quelle, Ausschließen, Trennen bzw. Entfernen */
 export function zeilenMenue(
   zeile: Zeile,
@@ -277,7 +279,7 @@ function VerbindungsZeile({
         )}
         {ausschlussGrund && (
           <span id={ausschlussGrund} className="verbindung-grund">
-            Haben aktualisiert die Konten …
+            {AUSSCHLUSS_HINWEIS}
           </span>
         )}
       </td>

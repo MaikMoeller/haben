@@ -31,7 +31,7 @@ import { useKontoAbruf, verbindungsZiel } from "./-bank-abruf.tsx";
 import { KontoVerbindenKopf, useDateiImport } from "./-bank-konto.tsx";
 import { NameUndZweckDialog } from "./-bank-name-zweck.tsx";
 import type { VerbindenDialog } from "./-bank-verbinden.tsx";
-import { VerbindungsGruppe, type Zeile, zeilenDerGruppe, zeilenMenue } from "./-verbindungen-zeilen.tsx";
+import { AUSSCHLUSS_HINWEIS, VerbindungsGruppe, type Zeile, zeilenDerGruppe, zeilenMenue } from "./-verbindungen-zeilen.tsx";
 
 /*
  * Verbindungen (#1951, seit #2910 unter Einstellungen › Bank): alle Konten der Banken und Zahlungsdienstleister mit Weg, Stand und Status. Hier liegen
@@ -150,6 +150,9 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
         <NoticeBanner notice={hinweis} />
       </section>
 
+      <span className="visually-hidden" role="status">
+        {ausschlussLaeuft ? AUSSCHLUSS_HINWEIS : ""}
+      </span>
       <VerbindungsListen gruppe={gruppe} vivid={vividSichtbar ? data.vivid : null} weitereSichtbar={weitereSichtbar} onVerbinden={setVerbinden} />
       <EbayLoeschmeldungen stand={data.ebayLoeschungen} />
       {weitereSichtbar && (
