@@ -448,6 +448,7 @@ Bei einem anderen Proxy gilt dasselbe: Er übernimmt `CF-Connecting-IP`, aber nu
 **Tunnel:** `cloudflared` ersetzt den Reverse Proxy, Caddy brauchst du nicht. Häng den Container von `cloudflared` wie unter [Compose](#compose) oder [Quadlets](#quadlets) in ein Netz mit der App und trag im Tunnel als Dienst `http://haben-app:3000` ein.
 
 - Die Client-Adresse stimmt ohne weitere Einstellung: Cloudflare [hängt sie an `X-Forwarded-For` an](https://developers.cloudflare.com/fundamentals/reference/http-headers/#x-forwarded-for), und Haben nimmt den letzten Eintrag.
+- Auf HTTPS leitet sonst Caddy um. Schalte dafür bei Cloudflare unter SSL/TLS [„Always Use HTTPS“](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/) ein, sonst gehen Passwörter über `http://` unverschlüsselt bis zu Cloudflare. Auch das gilt für die ganze Domain.
 - Die Sicherheits-Header setzt sonst Caddy. Schalte dafür bei Cloudflare das Managed Transform „Add security headers“ und unter SSL/TLS „HTTP Strict Transport Security (HSTS)“ ein. Beides gilt für die ganze Domain, nicht nur für Haben.
 
 ## Öffentlich betreiben
