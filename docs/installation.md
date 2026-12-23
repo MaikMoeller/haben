@@ -407,7 +407,7 @@ Haben läuft hinter dem Proxy von Cloudflare (orangene Wolke) und hinter einem C
 **Grenzen:**
 
 - [100 MB je Anfrage](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/#upload-limits) in Free und Pro. Haben bleibt darunter, weil es große Dateien in Teilen sendet.
-- [125 Sekunden](https://developers.cloudflare.com/fundamentals/reference/connection-limits/) bis zum Beginn einer Antwort. Braucht Haben länger, zeigt Cloudflare den Fehler 524. Ändern lässt sich das nur mit Enterprise; ruf Haben für so eine Aktion ohne Cloudflare auf, etwa im eigenen Netz.
+- [125 Sekunden](https://developers.cloudflare.com/fundamentals/reference/connection-limits/) bis zum Beginn einer Antwort. Braucht Haben länger, zeigt Cloudflare den Fehler 524. Ändern lässt sich das nur mit Enterprise; ruf Haben für so eine Aktion ohne Cloudflare auf, etwa mit einem DNS-Eintrag im eigenen Netz, der die Domain direkt auf deinen Proxy zeigt. Eine andere Adresse als `BETTER_AUTH_URL` nimmt Haben nicht an; mit einem Tunnel ohne eigenen Proxy geht das nicht.
 
 **Proxy vor Caddy:** Ohne weitere Einstellung sieht Caddy nur die Adressen von Cloudflare, und viele Nutzer teilen sich die Begrenzung der Anmeldeversuche. Ergänze im globalen Block des Caddyfile die beiden Zeilen unter `0rtt off` und ersetze am Ende die Zeile `reverse_proxy`. Für den Platzhalter trägst du alle Netze von [cloudflare.com/ips](https://www.cloudflare.com/ips/) ein, mit Leerzeichen getrennt:
 
