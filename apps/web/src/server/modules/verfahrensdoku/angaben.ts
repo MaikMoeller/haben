@@ -8,8 +8,8 @@ import { KASSE_FELD } from "../../../lib/verfahrensdoku-felder.ts";
 /**
  * Angaben zum Betrieb, die Haben nicht aus eigenen Daten kennt (#860). Firma, Rechtsform und Anschrift stehen in den
  * Firmendaten und kommen von dort; das Schema der übrigen Felder ist das gemeinsame aus @speicherstadt/gobd-kern, dazu
- * die Kasse von Haben. Fehlt sie, bleibt die gespeicherte: Das Formular zeigt sie nur mit Kassenbuch, und eine
- * Einstellungsdatei vor Version 36 kennt sie nicht.
+ * die Kasse von Haben. Ohne Kassenbuch lässt das Formular das Feld weg. Fehlt es im Formular oder in einer älteren
+ * Einstellungsdatei, bleibt die gespeicherte Angabe erhalten.
  */
 export const procedureDetailsSchema = angabenZumBetrieb
   .pick({
