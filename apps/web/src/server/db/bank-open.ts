@@ -17,10 +17,23 @@ export const bankOpenAmountSql = sql<number>`(case when ${bankNeutralizedSql} or
 
 /**
  * Für Abfragen auf `bank_transactions` und `bank_imports`: das Konto gehört zu dieser Firma. Ein ausgeschlossenes Konto
- * (#462) fehlt in Abgleich, Vorprüfung, Jahresauswahl und Export; seine Umsätze bleiben in der Datenbank.
+ * (#462) fehlt in Abgleich, Vorprüfung und Jahresauswahl der Auswertungen; seine Umsätze bleiben in der Datenbank. Für das Jahresarchiv gilt
+ * `bankAccountArchivedSql`.
  */
 export const bankAccountIncludedSql = (accountIdColumn: string) =>
   sql.raw(`${accountIdColumn} not in (select id from bank_accounts where excluded_at is not null)`);
+
+/**
+ * Für das Jahresarchiv: das Konto gehört zu dieser Firma, oder ein Umsatz des ausgeschlossenen Kontos war schon einmal
+ * zugeordnet, verrechnet oder ausgebucht (#580). Das ist dann aufgehoben (Trigger), bleibt aber samt Gegenzeile stehen und braucht
+ * im Archiv seine Umsätze.
+ */
+export const bankAccountArchivedSql = (accountIdColumn: string) =>
+  sql.raw(`${accountIdColumn} in (select k.id from bank_accounts k where k.excluded_at is null or exists (
+    select 1 from bank_transactions u where u.bank_account_id = k.id and (
+      exists (select 1 from allocations z where z.transaction_id = u.id)
+      or exists (select 1 from bank_neutralizations v where u.id in (v.transaction_id, v.counter_transaction_id))
+      or exists (select 1 from write_offs w where w.transaction_id = u.id))))`);
 
 /**
  * Für Abfragen auf `bank_transactions`: Der Umsatz gilt als „privat, kein Betriebsvorgang“ (#1088). Die Kennzeichnung

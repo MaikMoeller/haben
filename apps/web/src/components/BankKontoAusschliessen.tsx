@@ -7,9 +7,9 @@ import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 
 /**
- * Fremdes Bankkonto ausschließen (#462): ein Konto, das nicht zu dieser Firma gehört, etwa das Konto einer zweiten Firma
- * aus demselben Bankzugang. Es verschwindet aus Abgleich, Vorschlägen und Export und wird nicht mehr abgerufen; gelöscht
- * wird nichts. Geht nur, solange kein Umsatz zugeordnet oder verrechnet ist.
+ * Bankkonto ausschließen (#462, #580): ein Konto, das nicht zu dieser Firma gehört (etwa das einer zweiten Firma aus
+ * demselben Bankzugang) oder versehentlich angelegt wurde. Es verschwindet aus Abgleich und Vorschlägen und wird nicht mehr
+ * abgerufen; gelöscht wird nichts. Geht nur ohne wirksame Zuordnung, Verrechnung oder Ausbuchung.
  */
 
 const iban = (value: string | null) => (value ? value.replace(/(.{4})/g, "$1 ").trim() : "");
@@ -34,13 +34,12 @@ export function KontoAusschliessenDialog({ account, onClose }: { account: { id: 
     >
       <p>
         {account.name}
-        {account.iban ? ` (${iban(account.iban)})` : ""} gehört nicht zu dieser Firma, etwa weil es zum Konto einer zweiten Firma aus demselben Bankzugang
-        gehört. Das Konto verschwindet aus Bankabgleich, Vorschlägen, Übersicht und Export und wird nicht mehr abgerufen. Ein Import in dieses Konto wird
-        abgelehnt.
+        {account.iban ? ` (${iban(account.iban)})` : ""} gehört nicht zu dieser Firma oder wurde versehentlich angelegt, etwa durch einen fehlerhaften Import.
+        Das Konto verschwindet aus Bankabgleich, Vorschlägen und Übersicht und wird nicht mehr abgerufen. Ein Import in dieses Konto wird abgelehnt.
       </p>
       <p>
-        Gelöscht wird nichts: Die Umsätze bleiben in der Datenbank, der Schritt steht im Änderungsprotokoll, und unter „Ausgeschlossene Konten“ nimmst du das
-        Konto wieder auf.
+        Gelöscht wird nichts: Die Umsätze bleiben gespeichert, der Schritt steht im Änderungsprotokoll, und unter „Ausgeschlossene Konten“ nimmst du das Konto
+        wieder auf. Im Jahresarchiv steht es nur, wenn ein Umsatz schon einmal zugeordnet, verrechnet oder ausgebucht war.
       </p>
     </ConfirmDialog>
   );
@@ -58,8 +57,8 @@ export function ExcludedAccounts({ accounts }: { accounts: ExcludedAccount[] }) 
     <section className="card" aria-labelledby="ausgeschlossene-konten">
       <h2 id="ausgeschlossene-konten">Ausgeschlossene Konten</h2>
       <p className="small muted" style={{ margin: "0 0 8px" }}>
-        Diese Konten gehören nicht zu dieser Firma. Sie fehlen in Bankabgleich, Vorschlägen und Export und werden nicht abgerufen; ihre Umsätze sind weiter
-        gespeichert.
+        Fremde oder versehentlich angelegte Konten. Sie fehlen in Bankabgleich und Vorschlägen und werden nicht abgerufen; ihre Umsätze bleiben gespeichert. Im
+        Jahresarchiv stehen nur die, bei denen ein Umsatz schon einmal zugeordnet, verrechnet oder ausgebucht war.
       </p>
       <NoticeBanner notice={notice} />
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>

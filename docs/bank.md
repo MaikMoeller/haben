@@ -209,13 +209,14 @@ Kennzeichnen lässt sich nur ein ganz offener Umsatz. Zuordnen, Direkt buchen, A
 
 ### Fremdes Konto ausschließen
 
-Gibt ein Bankzugang auch das Konto einer zweiten Firma frei, lässt du es beim Verbinden weg. Ist es schon angelegt, schließt du es aus, denn importierte Umsätze lassen sich nicht löschen: unter **Verbindungen** an seiner Zeile **⋯ › Gehört nicht zu dieser Firma …**.
+Gibt ein Bankzugang auch das Konto einer zweiten Firma frei, lässt du es beim Verbinden weg. Ist es schon angelegt, oder hat ein Import versehentlich ein Konto angelegt, schließt du es aus, denn importierte Umsätze lassen sich nicht löschen: unter **Verbindungen** an seiner Zeile **⋯ › Konto ausschließen …**.
 
-Das geht nur, **solange kein Umsatz des Kontos zugeordnet, verrechnet oder ausgebucht ist**, denn dann gehört das Konto zu dieser Firma. Ein Zahlungsdienstleister lässt sich nicht ausschließen.
+Das geht nur, **solange kein Umsatz des Kontos zugeordnet, verrechnet oder ausgebucht ist**. Hast du schon gebucht, hebst du zuerst alle Zuordnungen, Verrechnungen und Ausbuchungen auf. Ein Zahlungsdienstleister lässt sich nicht ausschließen, ebenso wenig ein Konto mit einem [Storno eines Umsatzes von Hand](bank-von-hand.md#stornieren), denn dessen Verrechnung bleibt.
 
 Ein ausgeschlossenes Konto:
 
-- steht nicht mehr unter den Kacheln und fehlt in Bankabgleich, Vorschlägen, Übersicht, Überweisungen und Lastschriften, in der Vorprüfung der Voranmeldung, in der Jahresauswahl und im [Jahresarchiv](exporte.md#jahresexport);
+- steht nicht mehr unter den Kacheln und fehlt in Bankabgleich, Vorschlägen, Übersicht, Überweisungen und Lastschriften, in der Vorprüfung der Voranmeldung und in der Jahresauswahl der Auswertungen;
+- fehlt im [Jahresarchiv](exporte.md#jahresexport), außer ein Umsatz war schon einmal zugeordnet, verrechnet oder ausgebucht: Dann bleiben Konto, Umsätze und Importe darin, auch wenn alles aufgehoben ist;
 - wird beim automatischen Abruf übersprungen; die Verbindung selbst läuft für die anderen Konten weiter;
 - nimmt keinen Import an.
 
@@ -239,7 +240,7 @@ Ein stillgelegtes Konto:
 
 Gelöscht und umgebucht wird nichts: Einen Restsaldo buchst du als Geldtransit auf das neue Konto, bevor du stilllegst. Der Schritt steht im [Änderungsprotokoll](buchhaltung.md#änderungsprotokoll). Unter **Stillgelegte Konten** am Ende der Verbindungen nimmst du ein Konto mit **… wieder aufnehmen** zurück; dann laufen Abruf und Status wie vorher.
 
-Gehört ein Konto gar nicht zu dieser Firma, [schließt du es aus](#fremdes-konto-ausschließen); dann fehlen auch seine Umsätze.
+Gehört ein Konto gar nicht zu dieser Firma, [schließt du es aus](#fremdes-konto-ausschließen); dann verschwinden auch seine Umsätze aus den Ansichten.
 
 ## Umsätze von Hand eintragen
 

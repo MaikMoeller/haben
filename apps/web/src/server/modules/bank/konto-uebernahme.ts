@@ -76,7 +76,7 @@ export function neuAngelegt(namen: string[]): string | null {
 /** Hinweis nach dem Verbinden auf Konten, die bisher abgerufen wurden und abgewählt sind */
 export function nichtMehrAbgerufen(namen: string[]): string | null {
   return namen.length > 0
-    ? `Nicht mehr abgerufen: ${namen.join(", ")}. Die Umsätze bleiben; gehört ein Konto nicht zu dieser Firma, schließt du es unter Bank mit „Gehört nicht zu dieser Firma“ aus.`
+    ? `Nicht mehr abgerufen: ${namen.join(", ")}. Die Umsätze bleiben; ein fremdes oder versehentlich angelegtes Konto schließt du unter Bank mit „Konto ausschließen“ aus.`
     : null;
 }
 

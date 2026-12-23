@@ -1,5 +1,5 @@
 import { and, asc, sql } from "drizzle-orm";
-import { bankAccountIncludedSql } from "../../db/bank-open.ts";
+import { bankAccountArchivedSql } from "../../db/bank-open.ts";
 import { db, schema } from "../../db/index.ts";
 import { csv, iso, money } from "./csv.ts";
 import type { ArchiveFile } from "./export-zip.ts";
@@ -39,7 +39,7 @@ export function importsOfYear(year: number) {
           left join bank_transactions n on n.id = r.transaction_id where c.bank_import_id = ${schema.bankImports.id}
           and (t.booking_date between ${yearStart(year)}::date and ${yearEnd(year)}::date
             or n.booking_date between ${yearStart(year)}::date and ${yearEnd(year)}::date)))`,
-        bankAccountIncludedSql("bank_account_id"),
+        bankAccountArchivedSql("bank_account_id"),
       ),
     )
     .orderBy(asc(schema.bankImports.createdAt));

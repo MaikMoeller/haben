@@ -8,21 +8,34 @@ import { BankError } from "./bank-error.ts";
  * (etwa das Konto einer zweiten Firma). Löschen geht nicht: Umsätze sind nach dem Import gesperrt. Ausschließen ist das
  * Gegenstück: Das Konto ist ausgeblendet, nimmt keinen Import und keinen Abruf mehr an und fehlt in Abgleich,
  * Vorschlägen und Export. Gelöscht wird nichts, die Umsätze bleiben in der Datenbank; der Schritt steht im
- * Änderungsprotokoll von bank_accounts. Erlaubt nur, solange kein Umsatz des Kontos zugeordnet, verrechnet oder
- * ausgebucht ist; dieselbe Regel prüft ein Trigger (0196), der auch eine gleichzeitige Zuordnung abfängt.
+ * Änderungsprotokoll von bank_accounts. Erlaubt nur, solange keine Zuordnung, Verrechnung oder Ausbuchung eines Umsatzes
+ * wirksam ist; Aufgehobenes zählt nicht (#580), bleibt aber mit Gegenzeile stehen und deshalb im Jahresarchiv. Dieselbe
+ * Regel prüft ein Trigger (0572), der auch eine gleichzeitige Zuordnung abfängt.
  */
+
+/** Wirksam ist eine Zeile ohne reverses_id und ohne Gegenzeile. Die Summe sagt das nicht: Eine Aufteilung kann 0 ergeben */
+const wirksam = (tabelle: "allocations" | "bank_neutralizations" | "write_offs", alias: string) =>
+  sql.raw(`${alias}.reverses_id is null and not exists (select 1 from ${tabelle} r where r.reverses_id = ${alias}.id)`);
 
 /** Was dagegen spricht, das Konto auszuschließen; leer, wenn es geht */
 async function hindernis(tx: Pick<typeof db, "execute">, accountId: string): Promise<string | null> {
-  const [row] = await tx.execute<{ zugeordnet: boolean; verrechnet: boolean; ausgebucht: boolean }>(sql`
+  const [row] = await tx.execute<{ storniert: boolean; zugeordnet: boolean; verrechnet: boolean; ausgebucht: boolean }>(sql`
     select
-      exists (select 1 from allocations a join bank_transactions t on t.id = a.transaction_id where t.bank_account_id = ${accountId}) as zugeordnet,
-      exists (select 1 from bank_neutralizations n join bank_transactions t on t.id in (n.transaction_id, n.counter_transaction_id) where t.bank_account_id = ${accountId}) as verrechnet,
-      exists (select 1 from write_offs w join bank_transactions t on t.id = w.transaction_id where t.bank_account_id = ${accountId}) as ausgebucht
+      exists (select 1 from bank_manual_entries m join bank_transactions t on t.id = m.transaction_id
+        where t.bank_account_id = ${accountId} and m.reverses_id is not null) as storniert,
+      exists (select 1 from allocations a join bank_transactions t on t.id = a.transaction_id
+        where t.bank_account_id = ${accountId} and ${wirksam("allocations", "a")}) as zugeordnet,
+      exists (select 1 from bank_neutralizations n join bank_transactions t on t.id in (n.transaction_id, n.counter_transaction_id)
+        where t.bank_account_id = ${accountId} and ${wirksam("bank_neutralizations", "n")}) as verrechnet,
+      exists (select 1 from write_offs w join bank_transactions t on t.id = w.transaction_id
+        where t.bank_account_id = ${accountId} and ${wirksam("write_offs", "w")}) as ausgebucht
   `);
-  if (row?.zugeordnet) return "Ein Umsatz dieses Kontos ist schon zugeordnet. Dann gehört das Konto zu dieser Firma und lässt sich nicht ausschließen.";
-  if (row?.verrechnet) return "Ein Umsatz dieses Kontos ist schon verrechnet. Dann gehört das Konto zu dieser Firma und lässt sich nicht ausschließen.";
-  if (row?.ausgebucht) return "Zu einem Umsatz dieses Kontos gibt es eine Ausbuchung. Dann gehört das Konto zu dieser Firma und lässt sich nicht ausschließen.";
+  // Die Verrechnung eines Stornos bleibt für immer (Trigger 0442): zuerst melden und nicht zum Aufheben raten
+  if (row?.storniert)
+    return "Auf diesem Konto wurde ein Umsatz storniert. Ein Storno lässt sich nicht aufheben, deshalb lässt sich das Konto nicht ausschließen.";
+  if (row?.zugeordnet) return "Ein Umsatz dieses Kontos ist noch zugeordnet. Hebe zuerst die Zuordnung auf, dann lässt sich das Konto ausschließen.";
+  if (row?.verrechnet) return "Ein Umsatz dieses Kontos ist noch verrechnet. Hebe zuerst die Verrechnung auf, dann lässt sich das Konto ausschließen.";
+  if (row?.ausgebucht) return "Zu einem Umsatz dieses Kontos gibt es noch eine Ausbuchung. Hebe sie zuerst auf, dann lässt sich das Konto ausschließen.";
   return null;
 }
 
@@ -34,7 +47,7 @@ export async function excludeBlocker(accountId: string): Promise<string | null> 
   return hindernis(db, accountId);
 }
 
-/** Schließt ein Konto aus, das nicht zu dieser Firma gehört; nur ohne zugeordneten, verrechneten oder ausgebuchten Umsatz */
+/** Schließt ein Konto aus, das nicht zu dieser Firma gehört; nur ohne wirksame Zuordnung, Verrechnung oder Ausbuchung */
 export async function excludeAccount(actor: string, accountId: string): Promise<void> {
   await withActor(actor, async (tx) => {
     const [account] = await tx.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, accountId)).for("update");
@@ -54,7 +67,9 @@ export async function excludeAccount(actor: string, accountId: string): Promise<
         error instanceof Error &&
         /Ein Umsatz des Kontos|Zu einem Umsatz des Kontos/.test(`${error.message} ${String((error as { cause?: unknown }).cause ?? "")}`)
       ) {
-        throw new BankError("Inzwischen wurde ein Umsatz dieses Kontos zugeordnet. Das Konto gehört zu dieser Firma und lässt sich nicht ausschließen.");
+        throw new BankError(
+          "Inzwischen wurde ein Umsatz dieses Kontos zugeordnet, verrechnet oder ausgebucht. Hebe das zuerst auf, dann lässt sich das Konto ausschließen.",
+        );
       }
       throw error;
     }

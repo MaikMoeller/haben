@@ -196,7 +196,7 @@ export function zeilenMenue(
   }
   if (id && kannQuelle) items.push({ key: "quelle", label: "Externe Quelle hinzufügen …", onSelect: () => quelleFreigeben(id) });
   if (id) items.push({ key: "stilllegen", label: "Konto stilllegen …", onSelect: () => stilllegen(id) });
-  if (id && istBank) items.push({ key: "ausschliessen", label: "Gehört nicht zu dieser Firma …", onSelect: () => ausschliessen(id) });
+  if (id && istBank) items.push({ key: "ausschliessen", label: "Konto ausschließen …", onSelect: () => ausschliessen(id) });
   if (z && z.art !== "store") {
     const trennt = (f && abruf.fints.laeuft(f) === "trennen") || false;
     const label = z.art === "psp" ? "Verbindung entfernen" : trennt ? "Trenne …" : "Trennen";

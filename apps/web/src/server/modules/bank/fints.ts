@@ -116,7 +116,7 @@ const derselbeZugang = (v: Verbindung) => and(eq(schema.fintsConnections.bankCod
 
 /**
  * Vorgewählt sind alle Konten; verbindet die Person einen Zugang neu („Zugang ändern“), die, die er bisher abruft. Ein
- * Konto, das unter Bank als „Gehört nicht zu dieser Firma“ ausgeschlossen ist (#462), und ein stillgelegtes (#2899) nie.
+ * Konto, das unter Bank ausgeschlossen ist (#462), und ein stillgelegtes (#2899) nie.
  */
 async function vorwahl(v: Verbindung, ibans: string[]): Promise<Set<string>> {
   const [bisher] = await db.select({ accounts: schema.fintsConnections.accounts }).from(schema.fintsConnections).where(derselbeZugang(v));

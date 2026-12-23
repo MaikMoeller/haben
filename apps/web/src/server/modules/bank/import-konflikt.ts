@@ -124,7 +124,7 @@ export async function resolveConflict(actor: string, input: z.infer<typeof resol
       .where(eq(schema.importConflicts.id, input.conflictId));
     if (!row) throw new BankError("Diesen Konflikt gibt es nicht.");
     const [account] = await tx.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, row.accountId)).for("update");
-    if (account?.excludedAt) throw new BankError("Das Konto gehört nicht zu dieser Firma; seine Konflikte lassen sich nicht klären.");
+    if (account?.excludedAt) throw new BankError("Das Konto ist ausgeschlossen; seine Konflikte lassen sich nicht klären.");
     const [done] = await tx.select().from(schema.importResolutions).where(eq(schema.importResolutions.conflictId, input.conflictId));
     if (done) throw new BankError("Dieser Konflikt ist schon geklärt.");
     let transactionId: string | null = null;

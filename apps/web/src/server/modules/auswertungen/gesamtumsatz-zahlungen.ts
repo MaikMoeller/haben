@@ -205,14 +205,13 @@ export async function nativeTurnoverItems(year: number, q: Db | Tx): Promise<Ges
       .select({ allocation: a, date: t.bookingDate, currency: t.currency })
       .from(a)
       .innerJoin(t, eq(t.id, a.transactionId))
+      // Auch ausgeschlossene Konten (#580): Ihre Zuordnungen sind alle aufgehoben, aber die nicht steuerbare Einnahme zählt in
+      // ihrem Jahr und mindert sich im Jahr der Aufhebung; ohne sie änderte der Ausschluss beide.
       .where(
-        and(
-          // Eine Gegenbuchung kann vor dem Buchungstag eines vorgehaltenen Kontoauszugs wirksam sein.
-          or(
-            lt(t.bookingDate, end),
-            and(eq(a.kind, "kategorie"), inArray(a.category, NICHT_STEUERBARE_DIREKTEINNAHMEN), eq(a.taxRate, 0), gte(a.date, start), lt(a.date, end)),
-          ),
-          bankAccountIncludedSql("bank_transactions.bank_account_id"),
+        // Eine Gegenbuchung kann vor dem Buchungstag eines vorgehaltenen Kontoauszugs wirksam sein.
+        or(
+          lt(t.bookingDate, end),
+          and(eq(a.kind, "kategorie"), inArray(a.category, NICHT_STEUERBARE_DIREKTEINNAHMEN), eq(a.taxRate, 0), gte(a.date, start), lt(a.date, end)),
         ),
       ),
     q.select().from(c).where(lt(c.date, end)),

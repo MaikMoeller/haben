@@ -3683,7 +3683,7 @@ export const bankAccounts = pgTable(
     cardClearingAccount: boolean("card_clearing_account").notNull().default(false),
     /** Nur Kreditkarte: die letzten vier Ziffern zur Anzeige, nie die ganze Kartennummer */
     cardLast4: text("card_last4"),
-    /** Gehört nicht zu dieser Firma (#462): ausgeblendet, kein Abruf, kein Import; nur solange kein Umsatz zugeordnet oder verrechnet ist */
+    /** Ausgeschlossen (#462): ausgeblendet, kein Abruf, kein Import; nur ohne wirksame Zuordnung, Verrechnung oder Ausbuchung (#580) */
     excludedAt: timestamp("excluded_at", { withTimezone: true }),
     /**
      * Stillgelegt (#2899): letzter Tag des Kontos, etwa nach einem Bankwechsel. Kein Abruf, kein Status, kein Umsatz nach

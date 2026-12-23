@@ -23,6 +23,28 @@ const buchung = (ref: string, booking_date: string, amount: string): EbTransacti
   remittance_information: [`Zahlung ${ref}`],
 });
 
+const abruf = (transactions: EbTransaction[], dateFrom: string, dateTo: string, fetchId: string, iban = IBAN, hash = "hash-archiv") => ({
+  batch: enableBankingBatch({
+    externalAccountId: hash,
+    transactions,
+    balances: [],
+    dateFrom,
+    dateTo,
+    fetchedAt: `${dateTo}T23:00:00+01:00`,
+    fetchId,
+  }),
+  binding: { provider: "enablebanking", externalAccountId: hash, accountKind: "bank" as const },
+  statement: enableBankingStatement({
+    account: { uid: "u", account_id: { iban }, name: "Geschäftskonto" },
+    transactions,
+    balances: [],
+    dateFrom,
+    dateTo,
+  }),
+  eventOf: entryReferenceOf(transactions),
+  source: { filename: `Abruf ${fetchId}`, sha256: fetchId },
+});
+
 async function archiv(exporter: typeof import("./export.ts"), year: number) {
   const chunks: Uint8Array[] = [];
   for await (const chunk of exporter.exportYear(year, new Date(`${year + 1}-01-15T10:00:00Z`))) chunks.push(chunk);
@@ -39,27 +61,6 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv: Herkunft der abgerufenen Umsät
     exporter = await import("./export.ts");
     const { storeBatch } = await import("../bank/import-batch.ts");
     const { db } = await import("../../db/index.ts");
-    const abruf = (transactions: EbTransaction[], dateFrom: string, dateTo: string, fetchId: string, iban = IBAN, hash = "hash-archiv") => ({
-      batch: enableBankingBatch({
-        externalAccountId: hash,
-        transactions,
-        balances: [],
-        dateFrom,
-        dateTo,
-        fetchedAt: `${dateTo}T23:00:00+01:00`,
-        fetchId,
-      }),
-      binding: { provider: "enablebanking", externalAccountId: hash, accountKind: "bank" as const },
-      statement: enableBankingStatement({
-        account: { uid: "u", account_id: { iban }, name: "Geschäftskonto" },
-        transactions,
-        balances: [],
-        dateFrom,
-        dateTo,
-      }),
-      eventOf: entryReferenceOf(transactions),
-      source: { filename: `Abruf ${fetchId}`, sha256: fetchId },
-    });
     await db.transaction((t) => storeBatch(t, abruf([buchung("ER-1", "2025-12-30", "10.00")], "2025-12-01", "2025-12-31", "abruf-2025"), null));
     const januar = abruf([buchung("ER-2", "2026-01-05", "20.00"), buchung("ER-3", "2026-01-07", "30.50")], "2026-01-01", "2026-01-10", "abruf-2026");
     // Alle Referenzen des Vertrags an einer Bewegung, damit jede Spalte von bank/quellen.csv ihren Wert zeigt
@@ -72,7 +73,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv: Herkunft der abgerufenen Umsät
       orderId: "12-34567-89012",
     };
     await db.transaction((t) => storeBatch(t, januar, null));
-    // Ein ausgeschlossenes Konto (#462) fehlt im Archiv, auch in bank/quellen.csv
+    // Ein ausgeschlossenes Konto ohne Buchung (#462) fehlt im Archiv, auch in bank/quellen.csv
     const fremd = await db.transaction((t) =>
       storeBatch(t, abruf([buchung("ER-9", "2026-01-06", "9.00")], "2026-01-01", "2026-01-10", "abruf-fremd", AUSGESCHLOSSEN, "hash-fremd"), null),
     );
@@ -287,5 +288,35 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv: Herkunft der abgerufenen Umsät
 
   it("lässt die Datei in einem Jahr ohne abgerufene Umsätze weg", async () => {
     expect(Object.keys(await archiv(exporter, 2024))).not.toContain("bank/quellen.csv");
+  });
+
+  // Am Ende: Er legt ein weiteres Konto mit Umsatz im Jahr 2026 an
+  it("behält Quelle und Klärung eines ausgeschlossenen Kontos, dessen Zuordnung aufgehoben ist (#580)", async () => {
+    const { MovementConflictError, storeBatch } = await import("../bank/import-batch.ts");
+    const { openConflicts, recordRefusedBatch, resolveConflict } = await import("../bank/import-konflikt.ts");
+    const { allocate, excludeAccount, reverseAllocation } = await import("../bank/index.ts");
+    const { db } = await import("../../db/index.ts");
+    await sql`insert into company (id, name, strasse, plz, ort, email, telefon, steuernummer, ust_id, bundesland, iban, kontenrahmen, versteuerung)
+      values (1, 'Nordlicht Software', 'Hafenallee 3', '28217', 'Bremen', 'rechnung@example.com', '+49 421 1', '60/145/12345',
+        'DE123456789', 'HB', ${IBAN}, 'SKR03', 'ist') on conflict do nothing`;
+    // Dieselbe Referenz mit anderem Betrag ist ein Konflikt; „als neuen Umsatz übernehmen“ klärt ihn
+    const lieferung = (amount: string, fetchId: string) =>
+      abruf([buchung("ER-77", "2026-04-10", amount)], "2026-04-01", "2026-04-20", fetchId.padEnd(64, "0"), "DE02120300000000202051", "hash-fehlkonto");
+    const { accountId } = await db.transaction((t) => storeBatch(t, lieferung("89.00", "a1"), null));
+    const zweite = lieferung("98.00", "a2");
+    const fehler = await db.transaction((t) => storeBatch(t, zweite, accountId)).catch((e: unknown) => e);
+    expect(fehler).toBeInstanceOf(MovementConflictError);
+    await db.transaction((t) => recordRefusedBatch(t, accountId, zweite, fehler as InstanceType<typeof MovementConflictError>));
+    const offen = (await openConflicts()).find((konflikt) => konflikt.sourceEventId === "ER-77");
+    await resolveConflict("test", { conflictId: offen!.id, decision: "add" });
+    const [umsatz] = await sql`select id, amount from bank_transactions where bank_account_id = ${accountId} order by created_at limit 1`;
+    await allocate("test", { kind: "gebuehren", transactionId: umsatz!.id, amount: Number(umsatz!.amount) });
+    const [zuordnung] = await sql`select id from allocations where transaction_id = ${umsatz!.id}`;
+    await reverseAllocation("test", zuordnung!.id);
+    await excludeAccount("test", accountId);
+
+    const danach = await archiv(exporter, 2026);
+    expect(text(danach["bank/quellen.csv"])).toContain(";ER-77;");
+    expect(text(danach["bank/klaerungen.csv"])).toContain(";ER-77;");
   });
 });

@@ -2,39 +2,14 @@ import { unzipSync } from "fflate";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { dkbCsv } from "./test-kontoauszug.ts";
 
 /*
  * Fremdes Bankkonto ausschließen (#462): Ein Konto, das nicht zu dieser Firma gehört (etwa das Konto einer zweiten Firma
  * aus demselben Bankzugang), lässt sich ausschließen, solange keiner seiner Umsätze zugeordnet, verrechnet oder ausgebucht
- * ist. Danach ist es ausgeblendet; Import und Abruf nehmen es nicht mehr an. Gelöscht wird nichts, der Schritt steht im
+ * ist; Aufgehobenes zählt nicht (#580, konto-ausschliessen-aufgehoben.test.ts). Danach ist es ausgeblendet; Import und Abruf nehmen es nicht mehr an. Gelöscht wird nichts, der Schritt steht im
  * Änderungsprotokoll. Eine Zuordnung, die gleichzeitig läuft, und die Ausschluss-Regel selbst sichert die Datenbank ab.
  */
-
-function dkbCsv(iban: string, rows: [date: string, name: string, purpose: string, amount: string][]) {
-  const header = `"Girokonto";"${iban}"\n""\n`;
-  const columns = `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n`;
-  const body = rows
-    .map(([date, name, purpose, amount]) =>
-      [
-        date,
-        date,
-        "Gebucht",
-        amount.startsWith("-") ? "Nordlicht" : name,
-        amount.startsWith("-") ? name : "Nordlicht",
-        purpose,
-        amount.startsWith("-") ? "Ausgang" : "Eingang",
-        "",
-        amount,
-        "",
-        "",
-        "",
-      ]
-        .map((c) => `"${c}"`)
-        .join(";"),
-    )
-    .join("\n");
-  return { bytes: new TextEncoder().encode(`﻿${header}${columns}${body}\n`), filename: "auszug.csv" };
-}
 
 const EIGENES = "DE12 1203 0000 1234 5678 90";
 const FREMDES = "DE89 3704 0044 0532 0130 00";
@@ -67,7 +42,7 @@ describe.skipIf(!testDatabaseUrl)("Fremdes Bankkonto ausschließen (Postgres, #4
   });
 
   async function konto(iban: string, rows: [string, string, string, string][]) {
-    return bank.importStatement(actor, dkbCsv(iban, rows), null);
+    return bank.importStatement(actor, dkbCsv(rows, iban), null);
   }
 
   const umsatz = async (cents: number, accountId: string) => {
@@ -115,14 +90,16 @@ describe.skipIf(!testDatabaseUrl)("Fremdes Bankkonto ausschließen (Postgres, #4
     await expect(bank.excludeAccount(actor, fremdes.accountId)).rejects.toThrow(/verrechnet/);
   });
 
-  it("lehnt ab, wenn der Umsatz eine aufgehobene Zuordnung hatte: die Zeilen bleiben im Protokoll", async () => {
+  it("schließt aus, wenn die Zuordnung aufgehoben ist: Zuordnung und Gegenzeile bleiben (#580)", async () => {
     const fremdes = await konto(FREMDES, [["02.10.26", "Sparkasse", "Gebühr", "-5,00"]]);
     const id = await umsatz(-500, fremdes.accountId);
     await bank.allocate(actor, { kind: "gebuehren", transactionId: id, amount: -500 });
     const [zeile] = await sql`select id from allocations where transaction_id = ${id}`;
     await bank.reverseAllocation(actor, zeile!.id);
-    // Zuordnung und Gegenzeile stehen im Protokoll, auch wenn der Umsatz wieder offen ist
-    await expect(bank.excludeAccount(actor, fremdes.accountId)).rejects.toThrow(/zugeordnet/);
+    await bank.excludeAccount(actor, fremdes.accountId);
+    expect(await bank.listAccounts()).toEqual([]);
+    const [n] = await sql`select count(*)::int as n from allocations where transaction_id = ${id}`;
+    expect(n?.n).toBe(2);
   });
 
   it("lehnt einen Zahlungsdienstleister und ein unbekanntes Konto ab", async () => {
@@ -136,7 +113,7 @@ describe.skipIf(!testDatabaseUrl)("Fremdes Bankkonto ausschließen (Postgres, #4
   it("nimmt auf einem ausgeschlossenen Konto keinen Import an, weder über die IBAN noch mit gewähltem Konto", async () => {
     const fremdes = await konto(FREMDES, [["02.10.26", "Kunde B", "Rechnung", "200,00"]]);
     await bank.excludeAccount(actor, fremdes.accountId);
-    const neu = dkbCsv(FREMDES, [["03.10.26", "Kunde C", "Rechnung", "50,00"]]);
+    const neu = dkbCsv([["03.10.26", "Kunde C", "Rechnung", "50,00"]], FREMDES);
     await expect(bank.importStatement(actor, neu, null)).rejects.toThrow(/ausgeschlossen/);
     await expect(bank.importStatement(actor, neu, fremdes.accountId)).rejects.toThrow(/ausgeschlossen/);
     await expect(bank.createAccount(actor, { name: "Fremd", iban: FREMDES.replace(/ /g, ""), purpose: "geschaeft" })).rejects.toThrow(
@@ -166,7 +143,7 @@ describe.skipIf(!testDatabaseUrl)("Fremdes Bankkonto ausschließen (Postgres, #4
     await bank.includeAccount(actor, fremdes.accountId);
     expect((await bank.listAccounts()).map((a) => a.id)).toEqual([fremdes.accountId]);
     expect(await bank.listExcludedAccounts()).toEqual([]);
-    const again = await bank.importStatement(actor, dkbCsv(FREMDES, [["03.10.26", "Kunde C", "Rechnung", "50,00"]]), null);
+    const again = await bank.importStatement(actor, dkbCsv([["03.10.26", "Kunde C", "Rechnung", "50,00"]], FREMDES), null);
     expect(again).toMatchObject({ accountId: fremdes.accountId, added: 1 });
   });
 
