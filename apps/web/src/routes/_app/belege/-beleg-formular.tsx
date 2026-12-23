@@ -14,6 +14,7 @@ import { ablegenRuecknehmbar, alsRechnungUebernommen, gleicheNummerText, kursMon
 import { formatDate, formatDateTime, mitPunkt, umUhrzeit } from "../../../lib/format.ts";
 import { checkSameInvoiceNumber } from "../../../server/functions/documents.ts";
 import { type BelegFormApi, useBelegAktionen, useBelegFormApi } from "./-beleg-aktionen.tsx";
+import { AusleseHinweis } from "./-beleg-auslese-hinweis.tsx";
 import { steuerSaetze } from "./-beleg-wort.ts";
 import { Belegdaten } from "./-beleg-belegdaten.tsx";
 import { VorlageHinweise, VorlagePositionen } from "./-beleg-vorlagegrundlage.tsx";
@@ -247,20 +248,18 @@ function BelegHinweise({
       )}
       {/* „Keine Ausgabe“ ist erledigt, sobald die Datei als Ausgangsrechnung übernommen ist (#3543) */}
       {doc.extractionError && !locked && !alsRechnungUebernommen(doc.abgelegtGrund) && (
-        <div className={`banner${doc.extractionStatus === "fehler" ? " banner-danger" : ""}${gutschrift ? " banner-aktion" : ""}`} role="status">
-          <Icon name="alert" />
-          <span>
-            {doc.extractionError}
-            {/* Nach einem vorübergehenden Fehler (#3627) */}
-            {data.naechsterVersuch &&
-              ` Haben liest den Beleg ${umUhrzeit(data.naechsterVersuch.at)} erneut aus (Versuch ${data.naechsterVersuch.attempt} von ${data.naechsterVersuch.of}).`}
-          </span>
-          {gutschrift && inhaber && (
-            <button type="button" className="btn btn-sm" disabled={gesperrt} onClick={onGutschrift}>
-              Als Gutschrift übernehmen
-            </button>
-          )}
-        </div>
+        <AusleseHinweis
+          text={doc.extractionError}
+          status={doc.extractionStatus}
+          naechsterVersuch={data.naechsterVersuch}
+          aktion={
+            gutschrift && inhaber ? (
+              <button type="button" className="btn btn-sm" disabled={gesperrt} onClick={onGutschrift}>
+                Als Gutschrift übernehmen
+              </button>
+            ) : null
+          }
+        />
       )}
       {data.dauerbeleg && (
         <p className="small" style={{ margin: 0 }}>

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { extractWithAnthropic } from "./extraction-anthropic.ts";
+import { describeAnthropicError, extractWithAnthropic } from "./extraction-anthropic.ts";
 import { limitGate, type SentRequest } from "./extraction-limits.ts";
 import { EXTRACTION_INSTRUCTIONS, extractionSchema, toFields } from "./extraction-schema.ts";
 import { startTestService, type Reply, type TestService } from "./test-ki-dienst.ts";
@@ -46,6 +46,18 @@ describe("Anthropic: „ausgelastet“ (HTTP 429)", () => {
     expect(sent).toHaveLength(1);
     expect(service.requests).toHaveLength(vorher + 1);
   }, 20_000);
+
+  it.each([
+    [429, "KI-Dienst gerade nicht bereit. Bitte später erneut auslesen."],
+    [503, "KI-Dienst gerade nicht bereit. Bitte später erneut auslesen."],
+    // „overloaded“: So meldet Anthropic Überlastung der ganzen API
+    [529, "KI-Dienst gerade nicht bereit. Bitte später erneut auslesen."],
+    [500, "Fehler der KI-Schnittstelle (500)."],
+  ])("HTTP %i: „%s“ (#3219)", async (status, meldung) => {
+    service.reply(() => ({ status, body: { type: "error", error: { type: "api_error", message: "intern" } } }));
+    const error = await extractWithAnthropic(CONFIG, JPEG, "jpeg").catch((e: unknown) => e);
+    expect(describeAnthropicError(error)).toBe(meldung);
+  });
 });
 
 /** Antwort der Messages-API mit `extraction` als strukturierter Ausgabe */

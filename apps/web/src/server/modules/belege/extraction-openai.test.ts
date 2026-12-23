@@ -432,6 +432,11 @@ describe("OpenAI-kompatibler Dienst", () => {
     await expect(extract()).rejects.toThrow(/HTTP 500/);
   });
 
+  it.each([429, 503])("HTTP %i: „gerade nicht bereit“ statt eines Fehlers, ohne Meldung des Dienstes (#3219)", async (status) => {
+    service.reply(() => ({ status, body: { error: { message: "intern: Modell lädt" } } }));
+    await expect(extract()).rejects.toMatchObject({ reason: `http-${status}`, message: "KI-Dienst gerade nicht bereit. Bitte später erneut auslesen." });
+  });
+
   it("sperrt bei Zugängen aus den Einstellungen lokale Adressen vor dem Abruf", async () => {
     await expect(extract({ kind: "ollama", endpoint: "http://127.0.0.1:11434/v1/chat/completions" })).rejects.toMatchObject({ reason: "endpunkt-intern" });
   });
@@ -455,6 +460,8 @@ describe("OpenAI-kompatibler Dienst", () => {
     const kaputt = await lauf(500, "kaputt-geheim");
     expect(String((kaputt as Error).message)).not.toContain("kaputt-geheim");
     expect(String((kaputt as Error).message)).not.toContain("HTTP 500");
+    // 503: nur die feste Meldung (#3219)
+    expect(await lauf(503, "kaputt-geheim")).toMatchObject({ message: "KI-Dienst gerade nicht bereit. Bitte später erneut auslesen." });
   });
 });
 

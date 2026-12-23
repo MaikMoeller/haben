@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { KI_NICHT_BEREIT } from "../../../lib/belegauslesung.ts";
 import type { DocumentKind } from "../../storage.ts";
 import { ANTHROPIC_FORMAT } from "./extraction-anthropic-format.ts";
 import type { ExtractionConfig } from "./extraction-config.ts";
@@ -74,10 +75,13 @@ export function isTransientAnthropicError(error: unknown): boolean {
   return error instanceof Anthropic.RateLimitError || error instanceof Anthropic.APIConnectionError || error instanceof Anthropic.InternalServerError;
 }
 
+/** Ausgelastet (429), nicht verfügbar (503) oder die ganze API überlastet (529 „overloaded“) */
+const NICHT_BEREIT = new Set<number | undefined>([429, 503, 529]);
+
 /** Meldung für Fehler des Anthropic-SDK; null, wenn es keiner ist */
 export function describeAnthropicError(error: unknown): string | null {
   if (error instanceof Anthropic.AuthenticationError) return "Der Anthropic-API-Schlüssel ist ungültig.";
-  if (error instanceof Anthropic.RateLimitError) return "Die KI ist gerade ausgelastet. Bitte später erneut auslesen.";
+  if (error instanceof Anthropic.APIError && NICHT_BEREIT.has(error.status)) return KI_NICHT_BEREIT;
   if (error instanceof Anthropic.BadRequestError) return `Die KI konnte den Beleg nicht verarbeiten: ${error.message}`;
   if (error instanceof Anthropic.APIConnectionError) return "Keine Verbindung zur KI. Bitte später erneut versuchen.";
   if (error instanceof Anthropic.APIError) return `Fehler der KI-Schnittstelle (${error.status ?? "?"}).`;

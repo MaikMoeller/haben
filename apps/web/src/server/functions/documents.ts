@@ -308,7 +308,7 @@ export const reextractDocument = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** „Neu auslesen“ und „Fehlgeschlagene neu auslesen“ in der Belegliste: in der Reihenfolge der Liste beim Klick */
+/** „Neu auslesen“ und „Nicht ausgelesene erneut auslesen“ in der Belegliste: in der Reihenfolge der Liste beim Klick */
 export const reextractDocuments = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.array(z.uuid()).min(1).max(10_000))
