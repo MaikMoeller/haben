@@ -402,13 +402,37 @@ test("Bankabgleich: ein fremdes Konto ausschließen fragt nach, blendet es aus u
     const kurz = `${iban.slice(0, 4)} …${iban.replace(/\s/g, "").slice(-4)}`;
     const zeile = konten.filter({ hasText: kurz });
     await zeile.getByRole("button", { name: /^Weitere Aktionen für / }).click();
-    await page.getByRole("menuitem", { name: "Gehört nicht zu dieser Firma …" }).click();
+    await page.getByRole("menuitem", { name: "Konto ausschließen …" }).click();
   };
 
-  // Das Konto mit zugeordneten Umsätzen gehört zur Firma: statt der Rückfrage steht der Grund da
+  // Das eigene Konto hat nach den Tests davor nur noch Aufgehobenes: erst wieder verrechnen
+  const panel = page.getByRole("complementary", { name: "Zuordnung" });
+  await go("/bank");
+  await umsatzWaehlen(page.getByRole("link", { name: /Rueckbuchung Kartenpruefung/ }));
+  await wegWaehlen(panel, "Mit Gegenumsatz verrechnen");
+  const form = panel.getByRole("form", { name: "Mit Gegenumsatz verrechnen" });
+  await form.getByLabel("Notiz").fill("Autorisierung erneut verrechnet");
+  await form.getByRole("button", { name: "Verrechnen" }).click();
+  await expect(panel.getByText("ohne Buchung · Autorisierung erneut verrechnet")).toBeVisible();
+
+  // Solange eine Verrechnung gilt, steht statt der Rückfrage der Grund da
+  await go("/einstellungen?bereich=bank");
   await ausschliessen(EIGEN);
-  await expect(page.getByText(/ist schon zugeordnet|ist schon verrechnet/).first()).toBeVisible();
+  await expect(page.getByText(/ist noch verrechnet/).first()).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Aufgehoben sperrt nicht mehr (#580): die Rückfrage kommt, Abbrechen lässt das Konto stehen
+  await go("/bank?filter=zugeordnet");
+  await umsatzWaehlen(page.getByRole("link", { name: /Rueckbuchung Kartenpruefung/ }));
+  await panel.getByRole("button", { name: "Aufheben", exact: true }).click();
+  await bestaetigen(page, "Verrechnung aufheben");
+  await expect(panel.getByText("aufgehoben · Autorisierung erneut verrechnet")).toBeVisible();
+  await go("/einstellungen?bereich=bank");
+  await ausschliessen(EIGEN);
+  await expect(page.getByRole("dialog", { name: /^Konto „.+“ ausschließen\?$/ })).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Abbrechen", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(konten).toHaveCount(2);
 
   // Das fremde Konto: abbrechen ändert nichts, bestätigen blendet es aus
   await ausschliessen(FREMD);
