@@ -252,7 +252,7 @@ Haben schickt eine Anfrage erst, wenn sie alle gesetzten Grenzen einhält; eine,
 
 **Erneut auslesen nach** und **Versuche höchstens** in derselben Karte lassen Haben nach einem vorübergehenden Fehler selbst erneut auslesen: nach der Wartezeit in Minuten, höchstens so oft wie eingestellt, den ersten Versuch mitgezählt. Beide Felder leer heißt nie.
 
-- **Vorübergehend** sind „ausgelastet“, eine Zeitüberschreitung, ein nicht erreichbarer Dienst, ein ausgelasteter PDF-Leser und ein Fehler des Dienstes selbst (HTTP 5xx). Ein abgelehnter Schlüssel, ein unbekanntes Modell, ein unlesbares PDF oder eine überschrittene Grenze je Anfrage wiederholt Haben nicht.
+- **Vorübergehend** sind ein Dienst, der gerade nicht bereit ist, eine Zeitüberschreitung, ein nicht erreichbarer Dienst, ein ausgelasteter PDF-Leser und ein Fehler des Dienstes selbst (HTTP 5xx). Ein abgelehnter Schlüssel, ein unbekanntes Modell, ein unlesbares PDF oder eine überschrittene Grenze je Anfrage wiederholt Haben nicht.
 - Der Beleg nennt den nächsten Versuch, etwa „Haben liest den Beleg um 14:35 Uhr erneut aus (Versuch 2 von 3)“. Dann reiht Haben ihn hinten in die Warteschlange. Nach dem letzten Versuch bleibt die Meldung stehen.
 - **Anhalten** hält auch die Wiederholung an, über einen Neustart hinweg. Neu auslesen von Hand (**Mit KI neu auslesen**, **Neu auslesen**, **Nicht ausgelesene erneut auslesen**, auch für Belege mit ausstehendem Versuch) liest sofort aus und zählt die Versuche von vorn. Speicherst du den Beleg von Hand, entfällt der nächste Versuch.
 
@@ -716,7 +716,7 @@ Filter, Suche, Zeitraum und Sortierung stehen in der Adresse; ein Link zeigt die
 | Kein Beleg? | Laut KI kein Beleg, noch nicht gebucht, weder abgelegt noch in einer Vorlage. Siehe [Anhänge, die kein Beleg sind](#anhänge-die-kein-beleg-sind). |
 | In Vorlage übernommen | Angekündigter Abschlag (nicht bei einer Zeitraum-Abrechnung mit mindestens einem erkannten nicht-null-Wert (Aufwand, Zahlung oder Saldo), auch wenn sie einen künftigen Abschlag nennt) oder „Kein Beleg?“ (Vertrag) an einem Dauerbeleg mit derselben Datei; nicht buchbar, „Abschlag laut Schreiben“ (bei negativem Betrag „Betrag laut Schreiben“) statt Positionen, wenn ein Betrag gelesen wurde. |
 | Abgelegt | Als kein Buchungsbeleg abgelegt oder dieselbe Datei als Ausgangsrechnung übernommen („als Gutschrift“, „als Ausgangsrechnung“); nicht buchbar. Rückgängig zu machen, bei einer Ausgangsrechnung aus derselben Datei erst nach deren Storno. |
-| Prüfen | Die KI hat den Beleg nicht ausgelesen; der Grund steht am Beleg. |
+| Prüfen | Der Beleg ist nicht ausgelesen; der Grund steht am Beleg. |
 | Gebucht | Festgeschrieben, bar oder privat bezahlt (mit dem Buchen erledigt). Im Kopf der Belegseite, in der Schnellsuche und am Kontakt heißt jeder gebuchte, nicht stornierte Beleg so. |
 | Wartend | Zum Buchen freigegeben, wartet auf den USt-Umrechnungskurs des Monats. Haben versucht die Buchung, sobald der Kurs da ist ([Fremdwährung](belege-ausland.md#fremdwährung)). |
 | Offen | Gebucht, über das Geschäftskonto zu bezahlen, noch keine Zahlung zugeordnet; dahinter „fällig …“, wenn der Beleg eine Fälligkeit hat. |

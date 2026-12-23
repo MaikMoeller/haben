@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon } from "../../../components/Icon.tsx";
-import { KI_NICHT_BEREIT } from "../../../lib/belegauslesung.ts";
+import { KI_NICHT_BEREIT, KI_NICHT_BEREIT_KURZ } from "../../../lib/belegauslesung.ts";
 import { umUhrzeit } from "../../../lib/format.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
 
@@ -17,13 +17,13 @@ export function AusleseHinweis({
   /** Knopf rechts neben dem Text */
   aktion?: ReactNode;
 }) {
-  const nichtBereit = text === KI_NICHT_BEREIT;
+  const nichtBereit = status === "fehler" && text === KI_NICHT_BEREIT;
   const ton = nichtBereit ? " banner-info" : status === "fehler" ? " banner-danger" : "";
   return (
     <div className={`banner${ton}${aktion ? " banner-aktion" : ""}`} role="status">
       <Icon name={nichtBereit ? "info" : "alert"} />
       <span>
-        {text}
+        {nichtBereit && naechsterVersuch ? KI_NICHT_BEREIT_KURZ : text}
         {/* Nach einem vorübergehenden Fehler (#3627) */}
         {naechsterVersuch &&
           ` Haben liest den Beleg ${umUhrzeit(naechsterVersuch.at)} erneut aus (Versuch ${naechsterVersuch.attempt} von ${naechsterVersuch.of}).`}

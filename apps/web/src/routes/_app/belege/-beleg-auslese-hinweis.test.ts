@@ -23,8 +23,13 @@ describe("Hinweis zur Auslesung am Beleg", () => {
     expect(html({ text: "Die Summen passen nicht zusammen.", status: "fertig" })).toContain('class="banner"');
   });
 
-  it("nennt den nächsten Versuch hinter der Meldung (#3627)", () => {
+  it("nennt den nächsten Versuch auch hinter einem anderen vorübergehenden Fehler", () => {
+    const markup = html({ text: "Fehler des KI-Dienstes (HTTP 500).", naechsterVersuch: { attempt: 2, of: 3, at: new Date() } });
+    expect(markup).toContain("Fehler des KI-Dienstes (HTTP 500). Haben liest den Beleg");
+  });
+
+  it("nennt den nächsten Versuch hinter der Meldung (#3627), ohne zum Auslesen von Hand aufzufordern", () => {
     const markup = html({ naechsterVersuch: { attempt: 2, of: 3, at: new Date() } });
-    expect(markup).toMatch(/erneut auslesen\. Haben liest den Beleg um \d\d:\d\d Uhr erneut aus \(Versuch 2 von 3\)\./);
+    expect(markup).toMatch(/>KI-Dienst gerade nicht bereit\. Haben liest den Beleg um \d\d:\d\d Uhr erneut aus \(Versuch 2 von 3\)\./);
   });
 });

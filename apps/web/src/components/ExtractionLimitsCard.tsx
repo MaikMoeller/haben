@@ -99,7 +99,7 @@ export function ExtractionLimitsCard({ limits }: { limits: Limits }) {
       <p className="small muted" style={{ margin: 0, maxWidth: 760 }}>
         Haben liest höchstens so viele Belege gleichzeitig aus, wie unter „Parallele Anfragen“ steht. Begrenzt dein Anbieter die Anfragen, trag sein Kontingent
         hier ein: Haben schickt die nächste Anfrage erst, wenn sie alle gesetzten Grenzen einhält. Die Tokens einer Anfrage schätzt Haben vor dem Senden, eher
-        zu hoch. Leer heißt keine Grenze. Meldet der Dienst „ausgelastet“ oder antwortet er nicht, liest Haben den Beleg nach der Wartezeit erneut aus,
+        zu hoch. Leer heißt keine Grenze. Ist der Dienst gerade nicht bereit oder antwortet er nicht, liest Haben den Beleg nach der Wartezeit erneut aus,
         höchstens so oft wie eingestellt; leer heißt nie.
       </p>
       <form ref={form} onSubmit={onSubmit} className="form-row cols-2" noValidate>
