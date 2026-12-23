@@ -3,7 +3,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
 import { databaseUrlFuer, FINTS_BANK_PORT, FINTS_PRODUKT_E2E } from "./durchlaeufe.ts";
 import { axeVerstoesse, bankVerbinden, bestaetigen, durchlaufSeite, einrichten, kontoVerbinden } from "./einrichtung.ts";
-import { gehe } from "./warten.ts";
+import { gehe, mitServerAufrufen } from "./warten.ts";
 
 /**
  * Kontoabruf über FinTS (#654) in eigener, leerer Datenbank (Projekt „fints-abruf“, e2e/durchlaeufe.ts). Der Server
@@ -637,6 +637,49 @@ test("„Alle abrufen“ bei „Alle Konten“ auf der Bankseite fragt beide Ban
   expect(zweitbank).toBeGreaterThan(zweitbankVorher);
   expect(await umsaetzeInHaben()).toEqual(umsaetzeVorher);
 });
+
+// Die zuletzt verbundene „Zweitbank“ kommt zuerst dran. Ihre TAN-Abfrage bleibt stehen, die Testbank wartet (#3815)
+for (const { ort, pfad, alleAbrufen, testbankAbrufen } of [
+  {
+    ort: "auf der Bankseite",
+    pfad: "/bank?konto=alle&filter=alle",
+    alleAbrufen: () => page.locator(".page-head").getByRole("button", { name: "Alle abrufen" }),
+    testbankAbrufen: async () => {
+      await page
+        .getByRole("navigation", { name: "Konten" })
+        .getByRole("link", { name: /Testbank Girokonto …2051/ })
+        .click();
+      await page.locator(".page-head").getByRole("button", { name: "Jetzt abrufen" }).click();
+    },
+  },
+  {
+    ort: "unter Einstellungen › Bank",
+    pfad: "/einstellungen?bereich=bank",
+    alleAbrufen: () => page.getByRole("button", { name: "Alle abrufen" }),
+    testbankAbrufen: () => abrufKnopf(zeile("Testbank")).click(),
+  },
+]) {
+  test(`„Alle abrufen“ ${ort} hält an der TAN-Abfrage der ersten Bank an (#3815)`, async () => {
+    await gehe(page, pfad);
+    zweit!.zustand.scaBeiUmsaetzen = true;
+    try {
+      const testbankVorher = bank.zustand.anfragen.length;
+      await mitServerAufrufen(page, () => alleAbrufen().click());
+      const tan = freigabe().getByLabel("TAN", { exact: true });
+      await expect(tan).toBeVisible();
+      await expect(abruf().getByRole("region", { name: "FinTS: Zweitbank" })).toBeVisible();
+      expect(bank.zustand.anfragen).toHaveLength(testbankVorher);
+      await tan.fill("123456");
+      await freigabe().getByRole("button", { name: "TAN senden" }).click();
+      await expect(abruf().getByText("Zweitbank, 0 neue Umsätze.")).toBeVisible();
+      await testbankAbrufen();
+      await expect(abruf().getByText("Testbank, 0 neue Umsätze.")).toBeVisible();
+      expect(bank.zustand.anfragen.length).toBeGreaterThan(testbankVorher);
+    } finally {
+      zweit!.zustand.scaBeiUmsaetzen = false;
+    }
+  });
+}
 
 test("Formular oben offen bei zwei Verbindungen: jede Zeile nennt den Grund einmal", async () => {
   const grund = "„Zugang ändern“ und „Jetzt abrufen“ gehen wieder, sobald das Verbinden über FinTS oben fertig oder abgebrochen ist.";
