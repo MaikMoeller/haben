@@ -1,4 +1,4 @@
-import { leistungsdatum } from "@haben/core";
+import { leistungsdatum, TAX_TREATMENT_KEYS, treatmentIssues } from "@haben/core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -11,6 +11,7 @@ import {
   FOREIGN_CURRENCY_DOCS,
   KLEINBETRAG_ANSCHRIFT_HINT,
   kleinbetragOhneAnschrift,
+  quoteTaxNumberHint,
   ServiceHint,
   serviceHintIds,
   serviceHintState,
@@ -172,6 +173,28 @@ describe("Hinweis vor dem Festschreiben (#2108)", () => {
       "Vor dem Festschreiben: Firmendaten: IBAN fehlt; Kundennummer fehlt; Kunde fehlt.",
     );
     expect(vorFestschreibenText([], ["Kunde fehlt"])).toBe("Vor dem Festschreiben: Kunde fehlt.");
+  });
+});
+
+describe("Hinweis im Angebot ohne eigene Steuernummer oder USt-IdNr. (#3831)", () => {
+  const firma = (steuernummer: string, ustId: string) => ({ steuernummer, ustId });
+
+  it("nennt, was die Rechnung später braucht", () => {
+    expect(quoteTaxNumberHint(firma("", ""), "regulaer")).toBe("In den Firmendaten fehlt Steuernummer oder USt-IdNr.");
+    expect(quoteTaxNumberHint(firma("198/113/10010", ""), "reverse_charge")).toBe("In den Firmendaten fehlt deine USt-IdNr.");
+    expect(quoteTaxNumberHint(firma("", " "), "reverse_charge")).toBe("In den Firmendaten fehlt deine USt-IdNr.");
+  });
+
+  it("fehlt, sobald die Nummern für die gewählte Umsatzsteuer reichen", () => {
+    expect(quoteTaxNumberHint(firma("198/113/10010", ""), "regulaer")).toBeNull();
+    expect(quoteTaxNumberHint(firma("", "DE123456788"), "reverse_charge")).toBeNull();
+  });
+
+  it("erscheint bei genau den Behandlungen, deren Rechnung ohne eigene USt-IdNr. gesperrt ist", () => {
+    for (const treatment of TAX_TREATMENT_KEYS) {
+      const gesperrt = treatmentIssues(treatment, { rates: [0] }, "DE").some((issue) => issue.includes("deine USt-IdNr."));
+      expect(quoteTaxNumberHint(firma("198/113/10010", ""), treatment) !== null, treatment).toBe(gesperrt);
+    }
   });
 });
 

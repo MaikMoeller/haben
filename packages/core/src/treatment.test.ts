@@ -54,6 +54,23 @@ describe("treatmentIssues", () => {
     ]);
   });
 
+  // Angebot vor der Zuteilung der eigenen USt-IdNr. (#3831): Pflicht ist sie auf der Rechnung (§ 14a Abs. 1 und 3 UStG)
+  it("verzichtet im Angebot nur auf die eigene USt-IdNr., alle übrigen Prüfungen bleiben", () => {
+    const angebot = { rates: [0], quote: true };
+    expect(treatmentIssues("reverse_charge", { ...angebot, buyerUstId: "ATU13585627", buyerCountry: "AT" }, "DE")).toEqual([]);
+    expect(treatmentIssues("ig_lieferung", { ...angebot, buyerUstId: "ATU13585627", buyerCountry: "AT" }, "DE")).toEqual([]);
+    expect(treatmentIssues("ausfuhr", { ...angebot, buyerCountry: "CH" }, "DE")).toEqual([]);
+    expect(treatmentIssues("reverse_charge", { ...angebot, rates: [1900], buyerCountry: "DE" }, "DE")).toEqual([
+      "Bei der gewählten Umsatzsteuer müssen alle Positionen 0 % haben",
+      "Reverse Charge braucht die USt-IdNr. des Kunden",
+      "Reverse Charge gilt nur für Kunden im EU-Ausland",
+    ]);
+    expect(treatmentIssues("ig_lieferung", { ...angebot, buyerCountry: "AT" }, "DE")).toEqual([
+      "Innergemeinschaftliche Lieferung braucht die USt-IdNr. des Kunden (§ 6a Abs. 1 Nr. 4 UStG)",
+    ]);
+    expect(treatmentIssues("ausfuhr", { ...angebot, buyerCountry: "AT" }, "DE")).toHaveLength(1);
+  });
+
   it("sperrt Reverse Charge bei einem Kunden im übergebenen Inland", () => {
     const angaben = { rates: [0], sellerUstId: "DE123456789", buyerUstId: "NL123456789B01", buyerCountry: "NL" };
     expect(treatmentIssues("reverse_charge", angaben, "DE")).toEqual([]);

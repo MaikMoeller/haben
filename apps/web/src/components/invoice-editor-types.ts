@@ -18,6 +18,7 @@ import type { useAction } from "../lib/use-action.ts";
 import type { EditorLine } from "../lib/editor-lines.ts";
 import type { KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
 import type { KIND_TITLE } from "../lib/invoice.ts";
+import type { OwnTaxNumbers } from "./InvoiceEditorHinweise.tsx";
 import type { DraftInput } from "../server/modules/rechnungen/index.ts";
 import type { Lieferanschrift, MandateOption } from "../server/modules/stammdaten/index.ts";
 import type { ArticleOption } from "./ArticleCombobox.tsx";
@@ -125,7 +126,7 @@ export interface EditorMarkenprofil {
 type EditorKontext = {
   contacts: ContactOption[];
   /** Gestaltung aus dem Profil und das Logo; die Firmendaten fürs Blatt liest der Server */
-  company: { logo?: string | null; design?: LetterheadDesign };
+  company: { logo?: string | null; design?: LetterheadDesign } & Partial<OwnTaxNumbers>;
   sellerIssues: string[];
   /** GmbH und UG: fehlende Pflichtangaben für Geschäftsbriefe (§ 35a GmbHG); nur ein Hinweis, keine Sperre */
   letterIssues: string[];

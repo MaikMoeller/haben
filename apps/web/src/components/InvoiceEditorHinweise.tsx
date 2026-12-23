@@ -29,6 +29,19 @@ export function vorFestschreibenText(firmendaten: readonly string[], weitere: re
   return `Vor dem Festschreiben: ${teile.join("; ")}.`;
 }
 
+/** Steuernummer und USt-IdNr. aus den Firmendaten */
+export type OwnTaxNumbers = { steuernummer: string; ustId: string };
+
+/** Umsatzsteuer, bei der die Rechnung die eigene USt-IdNr. nennen muss, eine Steuernummer genügt nicht (`treatmentIssues`) */
+const EIGENE_UST_ID: ReadonlySet<TaxTreatment> = new Set<TaxTreatment>(["reverse_charge", "ig_lieferung", "ausfuhr"]);
+
+/** Was dem Angebot an eigenen Nummern fehlt (#3831); null = nichts. Sperrt nur die Rechnung daraus, nicht das Angebot */
+export function quoteTaxNumberHint({ steuernummer = "", ustId = "" }: Partial<OwnTaxNumbers>, treatment: TaxTreatment): string | null {
+  if (ustId.trim()) return null;
+  if (EIGENE_UST_ID.has(treatment)) return "In den Firmendaten fehlt deine USt-IdNr.";
+  return steuernummer.trim() ? null : "In den Firmendaten fehlt Steuernummer oder USt-IdNr.";
+}
+
 export type ServiceHintState = "angebot" | "teilleistung" | "normal" | "rechnung";
 
 /**

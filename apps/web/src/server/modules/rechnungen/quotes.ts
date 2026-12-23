@@ -72,13 +72,13 @@ export interface AbschlagPlanLines {
 /** Berechnet die Positionen in der Transaktion, die das Angebot gesperrt hat, nach der Auswahl des Kunden */
 export type PlanLinesFor = (tx: Tx, quote: Quote, lines: QuoteLine[], choices: number[]) => Promise<AbschlagPlanLines>;
 
-/** Was vor dem Festschreiben fehlt; leere Liste = bereit */
+/** Was vor dem Festschreiben fehlt; leere Liste = bereit. Die eigene Steuernummer oder USt-IdNr. ist nur ein Hinweis (#3831, `quoteTaxNumberHint`) */
 export async function quoteIssues(id: string): Promise<string[]> {
   const data = await getQuote(id);
   if (!data) return ["Angebot nicht gefunden"];
   const { quote, lines, contact } = data;
   const company = await loadCompany();
-  const issues = sellerIssues(company).map((issue) => `Firmendaten: ${issue}`);
+  const issues = sellerIssues(company, true, false).map((issue) => `Firmendaten: ${issue}`);
   issues.push(...outgoingTaxIssues(quote.taxTreatment, quote.taxDetails, company.kleinunternehmer, land.inland));
   issues.push(
     ...treatmentIssues(
@@ -92,6 +92,7 @@ export async function quoteIssues(id: string): Promise<string[]> {
         buyerVatTerritory: contact?.vatTerritory,
         foreignPlace: quote.taxDetails?.foreignPlace,
         exemptionReason: quote.exemptionReason,
+        quote: true,
       },
       land.inland,
     ),

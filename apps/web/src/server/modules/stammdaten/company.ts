@@ -295,12 +295,12 @@ function missingSentence(felder: string[]): string {
   return `In den Firmendaten ${felder.length === 1 ? "fehlt" : "fehlen"} ${joinWithAnd(felder)}.`;
 }
 
-/** Was auf einer Rechnung als Absender fehlt (§ 14 UStG und Zahlungsangaben). */
-export function sellerIssues(company: Company, requiresIban = true): string[] {
+/** Was auf einer Rechnung als Absender fehlt (§ 14 UStG und Zahlungsangaben); ein Angebot geht ohne Steuernummer und USt-IdNr. (#3831) */
+export function sellerIssues(company: Company, requiresIban = true, requiresTaxNumber = true): string[] {
   const issues: string[] = [];
   if (!company.name) issues.push("Firmenname fehlt");
   if (!company.strasse || !company.plz || !company.ort) issues.push("Anschrift unvollständig");
-  if (!company.steuernummer && !company.ustId) issues.push("Steuernummer oder USt-IdNr. fehlt");
+  if (requiresTaxNumber && !company.steuernummer && !company.ustId) issues.push("Steuernummer oder USt-IdNr. fehlt");
   if (!company.email) issues.push("E-Mail-Adresse fehlt");
   if (requiresIban && !company.iban) issues.push("IBAN fehlt");
   return issues;

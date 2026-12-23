@@ -108,7 +108,7 @@ export async function editorContext(kind: "rechnung" | "angebot", status: "draft
       design,
       legal: legalLine(legalInfo(company)),
     },
-    sellerIssues: sellerIssues(company),
+    sellerIssues: sellerIssues(company, true, kind !== "angebot"),
     letterIssues: letterIssues(company),
     bundesland: company.bundesland,
     kleinunternehmer: company.kleinunternehmer,
