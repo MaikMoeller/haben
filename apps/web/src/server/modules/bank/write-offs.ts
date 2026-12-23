@@ -42,7 +42,14 @@ import { assertNotCancelled } from "./payment-booking.ts";
 import { invoiceTaxSharesWithKost1, invoiceTaxSharesWithRecorded, negatedShares, settledOn } from "./settled-amounts.ts";
 
 export const writeOffSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.enum(["skonto", "forderungsausfall"]), invoiceId: z.uuid(), date: z.iso.date(), amount: inCents(z.number().int()).optional() }),
+  z.object({
+    kind: z.enum(["skonto", "forderungsausfall"]),
+    invoiceId: z.uuid(),
+    date: z.iso.date(),
+    amount: inCents(z.number().int()).optional(),
+    /** Ausbuchbarer Rest, den die Person vor sich hatte; ohne Angabe wird er nicht verglichen */
+    ausbuchbar: inCents(z.number().int()).optional(),
+  }),
   z.object({ kind: z.literal("skontoErhalten"), documentId: z.uuid(), date: z.iso.date(), amount: inCents(z.number().int()).optional() }),
 ]);
 
@@ -143,7 +150,7 @@ async function skontoErhalten(
   const open = documentOpen(doc.gross, await settledOn(tx, "document_id", doc.id));
   const amount = input.amount ?? open;
   if (open === 0 || Math.sign(open) !== Math.sign(amount) || Math.abs(amount) > Math.abs(open)) {
-    throw new BankError(`Der Beleg ist nur noch über ${Math.abs(open) / 100} € offen.`);
+    throw new BankError(`Der Beleg ist nur noch über ${formatEuro(Math.abs(open))} offen.`);
   }
   // Gutschrift „erstattet bereits Bezahltes“ (#786) und Skonto vor der Ausführung (#693): Die Steuerzeile schreibt den
   // Anteil vom Zwischenkonto ab; aus dem Betrag dieses Skontos allein gerechnet bliebe ein Cent darauf stehen
@@ -160,7 +167,7 @@ async function skontoErhalten(
 async function rechnungAusbuchen(
   tx: Tx,
   company: Awaited<ReturnType<typeof openBooks>>,
-  input: { kind: "skonto" | "forderungsausfall"; invoiceId: string; date: string; amount?: number },
+  input: { kind: "skonto" | "forderungsausfall"; invoiceId: string; date: string; amount?: number; ausbuchbar?: number },
   vorgegebeneAnteile?: TaxShare[],
 ): Promise<Ausbuchung> {
   const invoice = await lockInvoice(tx, input.invoiceId);
@@ -179,6 +186,12 @@ async function rechnungAusbuchen(
   }
   // Höchstens bis auf den Stand nach den offenen Korrekturen (#2136), gelesen unter der Sperre der Rechnung
   const { offen: open, korrekturen, rest } = await ausbuchbarerRest(invoice.id, tx);
+  // Ein zweiter Klick oder ein zweiter Tab buchte denselben Teil sonst noch einmal aus, solange er in den neuen Rest passt
+  if (input.ausbuchbar !== undefined && input.ausbuchbar !== rest) {
+    throw new BankError(
+      `Der ausbuchbare Betrag hat sich inzwischen geändert: Es sind jetzt höchstens ${formatEuro(rest)}, nicht ${formatEuro(input.ausbuchbar)}. Gebucht wurde nichts. Lade die Seite neu und prüfe den Betrag.`,
+    );
+  }
   const amount = input.amount ?? rest;
   if (rest === 0 || Math.sign(rest) !== Math.sign(amount) || Math.abs(amount) > Math.abs(rest)) {
     throw new BankError(

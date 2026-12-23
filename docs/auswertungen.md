@@ -140,7 +140,7 @@ Die drei Tabellen am Ende zeigen den Stand von heute oder, für ein vergangenes 
 
 - **Offene Forderungen:** festgeschriebene Rechnungen und Rechnungskorrekturen, die nicht storniert sind, mit Betrag abzüglich zugeordneter Zahlungen. Eine Korrektur erscheint mit negativem offenem Betrag, ebenso eine Stornorechnung, solange die Zahlung auf die stornierte Rechnung noch nicht erstattet ist.
 - **Offene Verbindlichkeiten:** gebuchte Belege mit Zahlung „Bank“, abzüglich zugeordneter Zahlungen. Ohne Fälligkeitsdatum gilt das Belegdatum.
-- **Umsatzsteuer gegenüber dem Finanzamt:** Zahllast (positiv) und Erstattung (negativ) jeder abgegebenen Voranmeldung (bei [in der alten Buchhaltung bezahlten Anmeldungen](umsatzsteuer.md#in-der-alten-buchhaltung-bezahlt) ab der ersten zugeordneten Zahlung mit Bezug), abzüglich der zugeordneten Zahlungen; eine berichtigte Anmeldung als eigene Zeile über die Differenz ([Zahlung an das Finanzamt](umsatzsteuer.md#zahlung-an-das-finanzamt)).
+- **Umsatzsteuer gegenüber dem Finanzamt:** Zahllast (positiv) und Erstattung (negativ) jeder abgegebenen Voranmeldung (bei [außerhalb von Haben bezahlten Anmeldungen](umsatzsteuer.md#schon-außerhalb-von-haben-bezahlt) ab der ersten zugeordneten Zahlung mit Bezug), abzüglich der zugeordneten Zahlungen; eine berichtigte Anmeldung als eigene Zeile über die Differenz ([Zahlung an das Finanzamt](umsatzsteuer.md#zahlung-an-das-finanzamt)).
 
 Posten aus früheren Jahren stehen als Zeile über der Liste, die Spalte **Jahr** kennzeichnet sie. Eine Erstattung des Finanzamts ist nie überfällig; sie steht als „Erstattung erwartet“.
 

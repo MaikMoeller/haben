@@ -60,7 +60,11 @@ Ein Vermerk hält nicht die einzelnen Zeilen der Erklärung fest. Rechnet Haben 
 | Vorauszahlungssoll | Summe der gesendeten oder vermerkten Voranmeldungen des Jahres, je Zeitraum die zuletzt abgegebene, dazu eine [Sondervorauszahlung](umsatzsteuer.md#sondervorauszahlung-berechnen) |
 | Abschlusszahlung bzw. Erstattung | Umsatzsteuer einschließlich § 13b und Erwerbsteuer minus Vorsteuer einschließlich Kz 61, 62 und 67, minus nachträglich abziehbare und plus zurückzuzahlende Vorsteuer nach § 15a, minus Vorauszahlungssoll |
 
-Voranmeldungen, die du in einem anderen Programm abgegeben hast, fehlen im Vorauszahlungssoll, bis du sie in Haben [vermerkst](umsatzsteuer.md#abgabe-außerhalb-von-haben-vermerken); bis dahin stimmt die Abschlusszahlung nicht, und Haben weist darauf hin. Monate vor dem Beginn der Tätigkeit zählen nicht als fehlend; als Beginn gilt der erste Eintrag unter [Voranmeldungszeitraum](umsatzsteuer.md#voranmeldungszeitraum), wenn kein früheres Jahr einen hat. Wechselt das Finanzamt mitten im Jahr und hast du bisher nichts eingestellt, stell auch das Vorjahr ein, sonst gilt der Wechsel als Beginn.
+[Vermerke Voranmeldungen](umsatzsteuer.md#abgabe-außerhalb-von-haben-vermerken), die du in einem anderen Programm abgegeben hast. Sonst fehlen sie im Vorauszahlungssoll und die Abschlusszahlung stimmt nicht. Haben weist dich darauf hin.
+
+Auch beim Wechsel unter dem Jahr ohne übernommenes Journal verhindert der Haken [Schon außerhalb von Haben bezahlt](umsatzsteuer.md#schon-außerhalb-von-haben-bezahlt) einen offenen Posten.
+
+Monate vor dem Beginn der Tätigkeit zählen nicht als fehlend; als Beginn gilt der erste Eintrag unter [Voranmeldungszeitraum](umsatzsteuer.md#voranmeldungszeitraum), wenn kein früheres Jahr einen hat. Wechselt das Finanzamt mitten im Jahr und hast du bisher nichts eingestellt, stell auch das Vorjahr ein, sonst gilt der Wechsel als Beginn.
 
 Haben übermittelt die Umsatzsteuererklärung nicht, wenn
 

@@ -194,8 +194,11 @@ function RestAusbuchen({
     event.preventDefault();
     if (!pruefung.check() || parsed === null) return;
     void action.run(async () => {
-      await writeOffFn({ data: { kind, invoiceId, date, amount: parsed } });
-      await router.invalidate();
+      await writeOffFn({ data: { kind, invoiceId, date, amount: parsed, ausbuchbar: open } });
+      // Sonst buchte ein zweiter Klick denselben Teil noch einmal aus, sobald der neue Rest dasteht
+      setAmount("");
+      // Bis der neue Rest dasteht: Ohne `sync` wäre der Knopf vorher wieder frei
+      await router.invalidate({ sync: true });
     }, "Ausgebucht.");
   }
 

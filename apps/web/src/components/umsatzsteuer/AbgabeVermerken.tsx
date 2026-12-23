@@ -13,11 +13,11 @@ import { FilePicker } from "../FilePicker.tsx";
 import { DatumFeld } from "../DatumFeld.tsx";
 import { NoticeBanner } from "../NoticeBanner.tsx";
 
+const BEZAHLT = "Schon außerhalb von Haben bezahlt";
+
 /**
- * Abgabe außerhalb von Haben vermerken (XML-Import in Mein ELSTER, Erweiterung, KI-Assistent): Tag, Transferticket,
- * Kz 83 und Protokoll aus Mein ELSTER. Danach ist die Anmeldung festgeschrieben wie nach einer Übermittlung über ERiC.
+ * Mit den Angaben aus dem Übermittlungsprotokoll schreibt Haben eine extern abgegebene Voranmeldung wie nach einer Übermittlung über ERiC fest.
  * Bei einer berechneten Anmeldung nimmt Haben auch Kz 83 aus der gebuchten Steuer an, wie DATEV sie meldet (#2646).
- * Mit dem Haken „In der alten Buchhaltung bezahlt“ zählt die Anmeldung als Altbestand (#2649).
  */
 export function AbgabeVermerken({
   returnId,
@@ -89,9 +89,8 @@ export function AbgabeVermerken({
     <form ref={form} className="card" aria-labelledby={headingId} onSubmit={onSubmit} noValidate>
       <h2 id={headingId}>Außerhalb von Haben abgegeben</h2>
       <p className="small muted" style={{ margin: 0 }}>
-        Hast du die Voranmeldung in Mein ELSTER abgegeben (XML-Import, Erweiterung oder KI-Assistent), trägst du hier die Angaben aus dem Übermittlungsprotokoll
-        ein. Haben schreibt die Anmeldung dann fest wie nach einer Übermittlung über ERiC; die Frist ist erledigt, und die Zahllast erscheint im Bankabgleich,
-        außer sie ist schon in der alten Buchhaltung bezahlt.
+        Hast du die Voranmeldung in Mein ELSTER oder einem anderen Programm abgegeben, trage hier die Angaben aus dem Übermittlungsprotokoll ein. Haben schreibt
+        die Voranmeldung fest und markiert die Frist als erledigt. Offene Beträge erscheinen im Bankabgleich.
       </p>
       <Field label="Tag der Abgabe" error={error("filedOn")}>
         {(control) => <DatumFeld {...control} value={filedOn} max={today} onChange={(wert) => setFiledOn(wert)} required />}
@@ -121,11 +120,11 @@ export function AbgabeVermerken({
       <div className="checkbox-hinted">
         <label className="checkbox">
           <input type="checkbox" checked={altBezahlt} onChange={(event) => setAltBezahlt(event.target.checked)} aria-describedby={altHintId} />
-          In der alten Buchhaltung bezahlt (Zahlung im übernommenen Journal)
+          {BEZAHLT}
         </label>
         <span id={altHintId} className="field-hint">
-          Nach einem Umzug: Zahlung oder Erstattung stehen schon als Buchung im übernommenen Journal. Die Voranmeldung wird dann kein offener Posten. Der Haken
-          wird mit dem Vermerk festgeschrieben.
+          Hast du schon gezahlt oder die Erstattung erhalten, kannst du den Haken mit und ohne übernommenes Journal setzen. Es entsteht kein offener Posten.
+          Willst du die Zahlung im Bankabgleich zuordnen, lass den Haken frei. Haben schreibt ihn mit dem Vermerk fest.
         </span>
       </div>
       {blocked && <p className="small muted">Erst den Entwurf speichern; vermerkt wird die gespeicherte Anmeldung.</p>}
@@ -146,7 +145,7 @@ export function AbgabeVermerken({
                 { label: "Tag der Abgabe", value: formatDate(filedOn) },
                 { label: "Transferticket", value: ticket.trim() },
                 { label: "Kz 83", value: formatEuro(parsed ?? 0), strong: true },
-                ...(altBezahlt ? [{ label: "Zahlung", value: "in der alten Buchhaltung" }] : []),
+                ...(altBezahlt ? [{ label: "Zahlung", value: BEZAHLT }] : []),
               ]
             : []
         }
@@ -159,7 +158,9 @@ export function AbgabeVermerken({
             Wert aus dem Protokoll als Rundung der Bemessungsgrundlagen.
           </p>
         )}
-        <p>Haben schreibt die Voranmeldung fest. Ändern lässt sie sich danach nicht mehr; Korrekturen gehen nur über eine berichtigte Anmeldung.</p>
+        <p>
+          Haben schreibt die Voranmeldung fest. {altBezahlt && "Es entsteht kein offener Posten. "}Korrekturen sind nur über eine berichtigte Anmeldung möglich.
+        </p>
       </ConfirmDialog>
     </form>
   );

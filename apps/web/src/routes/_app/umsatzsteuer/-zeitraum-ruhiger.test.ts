@@ -365,7 +365,7 @@ describe("Voranmeldung: Abgabe außerhalb von Haben eingeklappt (#1253, Punkt 42
     expect(bereich).not.toBeNull();
     expect(bereich).toMatch(/<details>/);
     expect(bereich).toContain('<h3 id="ust-vermerk">Schon anders abgegeben?</h3>');
-    expect(bereich).toContain('<span class="form-section-kurz">Abgabe in Mein ELSTER vermerken</span>');
+    expect(bereich).toContain('<span class="form-section-kurz">Abgabe außerhalb von Haben vermerken</span>');
     expect(bereich).toContain("Außerhalb von Haben abgegeben");
     expect(bereich).toContain("Kz 83 laut Protokoll");
   });

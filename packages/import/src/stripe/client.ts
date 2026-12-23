@@ -1,31 +1,5 @@
 import { z } from "zod";
-import { networkErrorText } from "@haben/core";
-import { backoff, parseRetryAfter, RETRY_STATUSES } from "../retry.ts";
-
-export const STRIPE_DEFAULT_BASE_URL = "https://api.stripe.com";
-
-/** Fehler beim Zugriff auf die Stripe-API */
-export class StripeApiError extends Error {
-  /** HTTP-Status; 0 bei Netzwerkfehlern */
-  readonly status: number;
-  readonly path: string;
-  constructor(message: string, status: number, path: string, options?: { cause?: unknown }) {
-    super(message, options);
-    this.name = "StripeApiError";
-    this.status = status;
-    this.path = path;
-  }
-}
-
-export interface StripeClientOptions {
-  /** Eingeschränkter API-Schlüssel (`rk_…`) mit Lesezugriff auf Balance und Konto; ein geheimer Schlüssel (`sk_…`) geht auch */
-  apiKey: string;
-  baseUrl?: string;
-  fetch?: typeof fetch;
-  now?: () => number;
-  /** Für Tests injizierbar; Standard setTimeout */
-  sleep?: (ms: number) => Promise<void>;
-}
+import { StripeApiError, stripeHttp, type StripeClientOptions, type StripeHttp } from "./http.ts";
 
 /** Angaben des Kunden am Charge (`ch_…`, bei SEPA und Wallets `py_…`), nicht an der Balance Transaction */
 const chargeDetailsShape = {
@@ -162,12 +136,6 @@ const listSchema = z.looseObject({ data: z.array(balanceTransactionSchema), has_
 const accountSchema = z.looseObject({ id: z.string() });
 const anyListSchema = z.looseObject({ data: z.array(z.unknown()) });
 
-/** Schutz gegen eine Endlosschleife; bei 100 je Seite sind das eine Million Bewegungen */
-const MAX_PAGES = 10_000;
-const PAGE_SIZE = 100;
-/** Wiederholungen lesender Abrufe bei 429/502/503/504 und Netzwerkfehlern */
-const MAX_RETRIES = 3;
-
 /** Was der Abruf aufklappt */
 const EXPAND = ["data.source", "data.source.charge"];
 
@@ -175,25 +143,17 @@ const startOfDay = (date: string) => Math.floor(Date.parse(`${date}T00:00:00Z`) 
 
 /** Lesender Client für die Balance Transactions von Stripe (https://docs.stripe.com/api/balance_transactions/list). */
 export class StripeClient {
-  readonly #apiKey: string;
-  readonly #baseUrl: string;
-  readonly #fetch: typeof fetch;
-  readonly #now: () => number;
-  readonly #sleep: (ms: number) => Promise<void>;
+  readonly #http: StripeHttp;
   #ohneDetails = false;
 
+  /** Der Schlüssel braucht Lesezugriff auf Balance und Konto */
   constructor(options: StripeClientOptions) {
-    if (!options.apiKey.trim()) throw new Error("Stripe-API-Schlüssel fehlt");
-    this.#apiKey = options.apiKey.trim();
-    this.#baseUrl = (options.baseUrl ?? STRIPE_DEFAULT_BASE_URL).replace(/\/+$/, "");
-    this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
-    this.#now = options.now ?? Date.now;
-    this.#sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.#http = stripeHttp(options);
   }
 
   /** ID des Kontos (`acct_…`), das zum Schlüssel gehört: die Kontokennung der Quellenbindung */
   async accountId(): Promise<string> {
-    return (await this.#json("/v1/account", accountSchema)).id;
+    return (await this.#http.json("/v1/account", accountSchema)).id;
   }
 
   /**
@@ -227,11 +187,11 @@ export class StripeClient {
    * so aufgeklappt wie beim Abruf. `false` bei 403, andere Fehler gehen an den Aufrufer.
    */
   async darfZahlungenLesen(): Promise<boolean> {
-    const query = new URLSearchParams({ limit: String(PAGE_SIZE) });
+    const query = new URLSearchParams({ limit: "100" });
     for (const feld of EXPAND) query.append("expand[]", feld);
     try {
-      await this.#json("/v1/charges?limit=1", anyListSchema);
-      await this.#json(`/v1/balance_transactions?${query}`, listSchema);
+      await this.#http.json("/v1/charges?limit=1", anyListSchema);
+      await this.#http.json(`/v1/balance_transactions?${query}`, listSchema);
       return true;
     } catch (error) {
       if (error instanceof StripeApiError && error.status === 403) return false;
@@ -240,86 +200,14 @@ export class StripeClient {
   }
 
   async #alle(dateFrom: string, dateTo: string, details: boolean): Promise<StripeBalanceTransaction[]> {
-    const all: StripeBalanceTransaction[] = [];
-    const seen = new Set<string>();
-    let startingAfter: string | undefined;
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const query = new URLSearchParams({
-        limit: String(PAGE_SIZE),
-        "created[gte]": String(startOfDay(dateFrom)),
-        // Erste Sekunde nach dem letzten Tag, ausgeschlossen
-        "created[lt]": String(startOfDay(dateTo) + 86_400),
-      });
-      // `source` klappt bei einer Zahlung den Charge mit Name, E-Mail und Beschreibung des Kunden auf, `source.charge`
-      // bei Erstattung und Streit die Zahlung, auf die sie sich beziehen. Andere Arten haben keinen Charge.
-      if (details) for (const feld of EXPAND) query.append("expand[]", feld);
-      if (startingAfter) query.set("starting_after", startingAfter);
-      const result = await this.#json(`/v1/balance_transactions?${query}`, listSchema);
-      // Eine Bewegung, die auf zwei Seiten steht, zählt einmal; der Importvertrag lehnte sonst die ganze Lieferung ab
-      for (const raw of result.data) {
-        if (seen.has(raw.id)) continue;
-        seen.add(raw.id);
-        all.push(normalize(raw));
-      }
-      const last = result.data.at(-1);
-      if (!result.has_more || !last) return all;
-      startingAfter = last.id;
-    }
-    throw new StripeApiError("Zu viele Seiten beim Abruf der Balance Transactions", 0, "/v1/balance_transactions");
+    const query = new URLSearchParams({
+      "created[gte]": String(startOfDay(dateFrom)),
+      // Erste Sekunde nach dem letzten Tag, ausgeschlossen
+      "created[lt]": String(startOfDay(dateTo) + 86_400),
+    });
+    // `source` klappt bei einer Zahlung den Charge mit Name, E-Mail und Beschreibung des Kunden auf, `source.charge`
+    // bei Erstattung und Streit die Zahlung, auf die sie sich beziehen. Andere Arten haben keinen Charge.
+    if (details) for (const feld of EXPAND) query.append("expand[]", feld);
+    return (await this.#http.list("/v1/balance_transactions", query, balanceTransactionSchema)).map(normalize);
   }
-
-  async #json<T>(path: string, schema: z.ZodType<T>): Promise<T> {
-    const response = await this.#request(path);
-    let json: unknown;
-    try {
-      json = await response.json();
-    } catch (cause) {
-      throw new StripeApiError("Antwort ist kein JSON", response.status, path, { cause });
-    }
-    const parsed = schema.safeParse(json);
-    if (!parsed.success) {
-      throw new StripeApiError(`Unerwartete Antwort von Stripe: ${parsed.error.issues[0]?.message ?? ""}`, response.status, path);
-    }
-    return parsed.data;
-  }
-
-  async #request(path: string): Promise<Response> {
-    for (let attempt = 0; ; attempt++) {
-      let response: Response;
-      try {
-        response = await this.#fetch(`${this.#baseUrl}${path}`, {
-          method: "GET",
-          headers: { authorization: `Bearer ${this.#apiKey}`, accept: "application/json" },
-        });
-      } catch (cause) {
-        if (attempt < MAX_RETRIES) {
-          await this.#sleep(backoff(attempt));
-          continue;
-        }
-        throw new StripeApiError(`Stripe nicht erreichbar: ${networkErrorText(cause)}`, 0, path, { cause });
-      }
-      if (response.ok) return response;
-      const text = await response.text().catch(() => "");
-      if (RETRY_STATUSES.has(response.status) && attempt < MAX_RETRIES) {
-        await this.#sleep(parseRetryAfter(response.headers.get("retry-after"), this.#now()) ?? backoff(attempt));
-        continue;
-      }
-      // Stripe maskiert den Schlüssel in seinen Meldungen; ein Rumpf, der kein JSON ist, tut es nicht
-      throw new StripeApiError(errorText(response.status, text, this.#apiKey), response.status, path);
-    }
-  }
-}
-
-/** Fehlermeldung aus der Antwort: Stripe liefert {error: {message, type, code}} */
-function errorText(status: number, body: string, apiKey: string): string {
-  // Den Schlüssel vor dem Kürzen entfernen, sonst bliebe ein Stück an der Schnittstelle stehen
-  let detail = body.replaceAll(apiKey, "…").slice(0, 300);
-  try {
-    const message = (JSON.parse(body) as { error?: { message?: unknown } }).error?.message;
-    if (typeof message === "string" && message) detail = message.replaceAll(apiKey, "…");
-  } catch {
-    // kein JSON
-  }
-  const prefix = status === 401 || status === 403 ? "Zugriff abgelehnt" : status === 429 ? "Zu viele Abrufe" : `HTTP ${status}`;
-  return detail ? `${prefix}: ${detail}` : prefix;
 }

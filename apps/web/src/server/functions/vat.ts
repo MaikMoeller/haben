@@ -367,7 +367,6 @@ export const fileVatReturnElsewhere = createServerFn({ method: "POST" })
     const file = data.get("protokoll");
     if (!(file instanceof File) || file.size === 0) throw new UserError("Bitte das Übermittlungsprotokoll (PDF) auswählen.");
     if (file.size > MAX_DOCUMENT_SIZE) throw new UserError("Das Protokoll ist größer als 20 MB.");
-    // Haken „In der alten Buchhaltung bezahlt“ (#2649): gesetzt als „1“, sonst fehlt das Feld
     return { ...fields.data, file, paidInPreviousBooks: data.get("paidInPreviousBooks") === "1" };
   })
   .handler(async ({ data, context }) => {

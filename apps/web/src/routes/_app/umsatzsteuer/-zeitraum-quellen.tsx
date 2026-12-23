@@ -145,7 +145,7 @@ function historyEntries(data: PageData): HistoryEntry[] {
         `vermerkt ${formatDateTime(filing.createdAt)}`,
         `Ticket ${filing.transferTicket}`,
         `Kz 83 ${formatEuro(filing.kz83)}`,
-        filing.paidInPreviousBooks && "bezahlt in der alten Buchhaltung",
+        filing.paidInPreviousBooks && "außerhalb von Haben bezahlt",
       ],
       protocolHref: `/api/protokoll/${filing.id}`,
       status: { label: "Abgegeben", tone: "ok", detail: formatDate(filing.filedOn) },

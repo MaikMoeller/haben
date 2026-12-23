@@ -663,10 +663,7 @@ export const vatReturnFilings = pgTable(
     sha256: text("sha256").notNull(),
     size: integer("size").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    /**
-     * „In der alten Buchhaltung bezahlt“ (#2649): Die Zahlung steht im übernommenen Journal, die Voranmeldung zählt wie
-     * Altbestand (zahlung.ts). Fest mit dem Vermerk, im Siegel der Voranmeldung
-     */
+    /** Außerhalb von Haben bezahlt, auch ohne übernommenes Journal. Gehört zum Siegel der Voranmeldung (#2649, #2866). */
     paidInPreviousBooks: boolean("paid_in_previous_books").notNull().default(false),
   },
   (t) => [uniqueIndex("vat_return_filings_return").on(t.vatReturnId), index("vat_return_filings_sha256").on(t.sha256)],

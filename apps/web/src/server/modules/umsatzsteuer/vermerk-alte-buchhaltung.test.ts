@@ -3,12 +3,8 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
-/*
- * Vermerk „In der alten Buchhaltung bezahlt“ (#2649): Nach einem Umzug stehen die Zahlungen an das Finanzamt schon als
- * Buchungen im übernommenen Journal. Eine so vermerkte Voranmeldung zählt wie Altbestand: kein offener Posten, keine Aufgabe
- * „nicht bezahlt“, nichts im Abschlussstand, bis eine Zahlung mit Bezug dazukommt. SKR03 und SKR04, Ist und Soll,
- * Zahllast und Erstattung.
- */
+// Schon außerhalb von Haben bezahlt, mit oder ohne übernommenes Journal (#2649, #2866).
+// Nur eine Zahlung mit Bezug macht die Voranmeldung wieder zum offenen Posten.
 
 function dkbCsv(rows: string[][]) {
   const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n`;
@@ -33,7 +29,7 @@ const finanzamt = (date: string, purpose: string, amount: string) => [
 
 const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
-describe.skipIf(!testDatabaseUrl)("Vermerk „In der alten Buchhaltung bezahlt“ (Postgres)", () => {
+describe.skipIf(!testDatabaseUrl)("Vermerk „Schon außerhalb von Haben bezahlt“ (Postgres)", () => {
   let vat: typeof import("./vat.ts");
   let vermerk: typeof import("./vermerk.ts");
   let zahlung: typeof import("./zahlung.ts");
@@ -60,12 +56,16 @@ describe.skipIf(!testDatabaseUrl)("Vermerk „In der alten Buchhaltung bezahlt�
     await sql?.end();
   });
 
-  async function firma(kontenrahmen: "SKR03" | "SKR04", versteuerung: "ist" | "soll") {
+  async function firmaOhneJournal(kontenrahmen: "SKR03" | "SKR04", versteuerung: "ist" | "soll") {
     await leeren(sql)`truncate vat_return_filings, vat_return_submissions, vat_returns, allocations, bank_transactions, bank_imports,
       bank_accounts, journal_lines, journal_entries, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, telefon, steuernummer, ust_id, bundesland, iban, versteuerung, kontenrahmen)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '+49 941 1', '198/113/10010',
               'DE123456789', 'BY', 'DE89370400440532013000', ${versteuerung}, ${kontenrahmen})`;
+  }
+
+  async function firma(kontenrahmen: "SKR03" | "SKR04", versteuerung: "ist" | "soll") {
+    await firmaOhneJournal(kontenrahmen, versteuerung);
     // Erste Buchung im September: Ab dann gibt es die Frist der Voranmeldung (#2103)
     const [forderung, erloese] = kontenrahmen === "SKR03" ? ["1400", "8400"] : ["1200", "4400"];
     await sql.begin(async (tx) => {
@@ -89,6 +89,30 @@ describe.skipIf(!testDatabaseUrl)("Vermerk „In der alten Buchhaltung bezahlt�
   });
 
   const txId = async (purpose: string) => (await sql`select id from bank_transactions where purpose = ${purpose}`)[0]!.id as string;
+
+  it.each([
+    ["SKR03", "ist", 0, 19_000],
+    ["SKR03", "soll", 38_000, -19_000],
+    ["SKR04", "ist", 38_000, -19_000],
+    ["SKR04", "soll", 0, 19_000],
+  ] as const)(
+    "%s, %s: ohne Journal zählt die bezahlte Voranmeldung zum Vorauszahlungssoll und bleibt ohne offenen Posten (#2866)",
+    async (kontenrahmen, versteuerung, kz66, kz83) => {
+      await firmaOhneJournal(kontenrahmen, versteuerung);
+      const draft = await entwurf(100_000, kz66);
+      const sent = await vermerk.vermerkeAbgabe(actor, draft.id, abgabe(kz83, true), "2026-11-09");
+      expect(sent).toMatchObject({ kz81: 100_000, kz66, kz83, status: "sent" });
+      const { ustYear } = await import("../jahreserklaerung/ust-erklaerung.ts");
+      // ELSTER-Anleitung zur Umsatzsteuererklärung 2026, Zeile 125. Für das Vorauszahlungssoll zählt die Anmeldung unabhängig vom Geldfluss.
+      // https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ust_ufa_50_2026
+      expect((await ustYear(2026)).figures.vorauszahlungen).toBe(kz83);
+      expect(await zahlung.ustvaOpenItems()).toEqual([]);
+      expect((await reports.openPositions("2026-12-20")).vat).toEqual([]);
+      expect(await sql`select id from journal_entries`).toHaveLength(0);
+      expect(await sql`select * from haben_integrity_problems() where zeile = ${draft.id}`).toHaveLength(0);
+    },
+    60_000,
+  );
 
   it.each([
     ["SKR03", "soll", 100_000, 0, 19_000],
@@ -120,14 +144,21 @@ describe.skipIf(!testDatabaseUrl)("Vermerk „In der alten Buchhaltung bezahlt�
     60_000,
   );
 
-  it("SKR04, soll: ohne Haken bleibt die vermerkte Voranmeldung ein Posten wie bisher", async () => {
-    await firma("SKR04", "soll");
-    const draft = await entwurf(100_000);
-    await vermerk.vermerkeAbgabe(actor, draft.id, abgabe(19_000, false), "2026-11-09");
-    expect(await vermerk.filingsFor([draft.id])).toEqual([expect.objectContaining({ paidInPreviousBooks: false })]);
-    expect((await zahlung.ustvaPosten()).posten).toEqual([expect.objectContaining({ vatReturnId: draft.id, betrag: 19_000, offen: 19_000 })]);
-    expect(await zahlung.ustvaOpenItems()).toEqual([expect.objectContaining({ id: draft.id, open: -19_000 })]);
-  }, 60_000);
+  it.each([
+    ["mit erster Buchung", firma],
+    ["ohne Journal", firmaOhneJournal],
+  ] as const)(
+    "SKR04, soll, %s: ohne Haken bleibt die vermerkte Voranmeldung ein offener Posten",
+    async (_, vorbereiten) => {
+      await vorbereiten("SKR04", "soll");
+      const draft = await entwurf(100_000);
+      await vermerk.vermerkeAbgabe(actor, draft.id, abgabe(19_000, false), "2026-11-09");
+      expect(await vermerk.filingsFor([draft.id])).toEqual([expect.objectContaining({ paidInPreviousBooks: false })]);
+      expect((await zahlung.ustvaPosten()).posten).toEqual([expect.objectContaining({ vatReturnId: draft.id, betrag: 19_000, offen: 19_000 })]);
+      expect(await zahlung.ustvaOpenItems()).toEqual([expect.objectContaining({ id: draft.id, open: -19_000 })]);
+    },
+    60_000,
+  );
 
   it("SKR03, ist: Berichtigung mit Haken ist kein Posten, ohne Haken einer über die Differenz", async () => {
     await firma("SKR03", "ist");
@@ -160,8 +191,8 @@ describe.skipIf(!testDatabaseUrl)("Vermerk „In der alten Buchhaltung bezahlt�
       for await (const chunk of exporter.exportYear(2026, new Date("2026-11-10T10:00:00Z"))) chunks.push(chunk);
       const csv = new TextDecoder().decode(unzipSync(Buffer.concat(chunks))["umsatzsteuer/2026-10/übermittlungen.csv"]);
       expect(csv).toContain("Abgabe vermerkt");
-      if (haken) expect(csv).toContain("Kz 83 190,00; bezahlt in der alten Buchhaltung; Protokoll");
-      else expect(csv).not.toContain("alten Buchhaltung");
+      if (haken) expect(csv).toContain("Kz 83 190,00; außerhalb von Haben bezahlt; Protokoll");
+      else expect(csv).not.toContain("bezahlt");
     },
     60_000,
   );

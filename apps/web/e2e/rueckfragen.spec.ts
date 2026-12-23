@@ -1,4 +1,4 @@
-import { expect, type Locator, test, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
 import { currentDay, day, USER } from "./daten.ts";
 import { umsatzWaehlen, wegWaehlen } from "./bank-panel.ts";
@@ -16,7 +16,7 @@ import {
   zahlungsdienstleisterKontoSchritt,
   umzugSchritt,
 } from "./einrichtung.ts";
-import { gehe, warteAufSeite } from "./warten.ts";
+import { abgearbeitet, gehe, mitServerAufrufen, serverAufrufe, warteAufSeite } from "./warten.ts";
 
 /**
  * Rückfragen vor Aktionen, die früher mit einem Klick auslösten (#404), in eigener, leerer Datenbank (Projekt
@@ -300,6 +300,84 @@ test("Ausbuchung aufheben fragt mit Art und Betrag nach", async () => {
   await abschnitt.getByRole("heading", { name: "Rest ausbuchen" }).click();
   await expect(betrag).toBeVisible();
   await expect(page.getByText("Ausgebucht.")).toHaveCount(0);
+});
+
+/**
+ * Hält beim Neuladen die Abrufe zur Rechnung an, bis `freigeben` sie weiterlaufen lässt. Buchungen (POST) gehen durch und
+ * ebenso die Abrufe des Seitenrahmens: Auf die wartet der Router, der Knopf bliebe solange gesperrt
+ */
+async function neuladenAnhalten(rechnungId: string) {
+  const wartend: Route[] = [];
+  let halten = true;
+  const abrufDerRechnung = (url: URL) => url.pathname.startsWith("/_serverFn/") && Boolean(url.searchParams.get("payload")?.includes(rechnungId));
+  await page.route(abrufDerRechnung, (route) => (halten ? void wartend.push(route) : route.continue()));
+  return {
+    wartet: async () => {
+      await expect.poll(() => wartend.length).toBeGreaterThan(0);
+      await abgearbeitet(page);
+    },
+    freigeben: async () => {
+      halten = false;
+      // Ein zweites Neuladen bricht das erste ab; dessen Anfrage lässt sich dann nicht mehr fortsetzen
+      for (const route of wartend) await route.continue().catch(() => undefined);
+    },
+  };
+}
+
+test("Einen Teil des Rests zweimal ausbuchen: gebucht wird er einmal", async () => {
+  const [rechnung] = await sql<{ id: string }[]>`select id from invoices where gross = 59500`;
+  const adresse = `/rechnungen/${rechnung!.id}`;
+  const formular = (seite: Page) => {
+    const abschnitt = seite.getByRole("region", { name: "Rest ausbuchen" });
+    return { abschnitt, betrag: abschnitt.getByLabel("Betrag"), ausbuchen: abschnitt.getByRole("button", { name: "Ausbuchen" }) };
+  };
+  /** Öffnet den Abschnitt und trägt den Teil ein */
+  const teilEintragen = async (seite: Page) => {
+    await formular(seite).abschnitt.getByRole("heading", { name: "Rest ausbuchen" }).click();
+    await formular(seite).betrag.fill("100,00");
+  };
+  const { abschnitt, betrag, ausbuchen } = formular(page);
+  const erwarteEinmal = async () => {
+    await go(adresse);
+    await expect(abschnitt).toContainText("Offen: 495,00");
+  };
+  await go(adresse);
+  const zweiterTab = await page.context().newPage();
+  await gehe(zweiterTab, adresse);
+
+  await test.step("Zweiter Klick, solange die Seite noch neu lädt", async () => {
+    await teilEintragen(page);
+    const aufrufe = serverAufrufe(page);
+    const neuladen = await neuladenAnhalten(rechnung!.id);
+    await ausbuchen.click();
+    await neuladen.wartet();
+    // Mit force: Playwright wartete sonst, bis der Knopf wieder frei ist
+    await ausbuchen.click({ force: true });
+    await abgearbeitet(page);
+    await neuladen.freigeben();
+    await aufrufe.fertig();
+    await page.unrouteAll({ behavior: "wait" });
+    await expect(abschnitt).toContainText("Offen: 495,00");
+    // Der zweite Klick traf einen gesperrten Knopf: keine Ablehnung vom Server, kein Fehler am Feld
+    await expect(abschnitt.getByRole("status")).toHaveText("Ausgebucht.");
+    await expect(betrag).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  await test.step("Noch einmal Enter, wenn der neue Rest schon dasteht: Der Betrag ist leer, das Feld meldet es", async () => {
+    await mitServerAufrufen(page, () => betrag.press("Enter"), { keinerNoetig: true });
+    await expect(abschnitt).toContainText("Offen: 495,00");
+    await expect(betrag).toHaveAttribute("aria-invalid", "true");
+    await erwarteEinmal();
+  });
+
+  await test.step("Zweiter Tab, der noch den alten Rest zeigt", async () => {
+    await teilEintragen(zweiterTab);
+    await formular(zweiterTab).ausbuchen.click();
+    await expect(zweiterTab.getByRole("alert")).toContainText("Der ausbuchbare Betrag hat sich inzwischen geändert");
+    await expect(formular(zweiterTab).betrag).toHaveValue("100,00");
+    await zweiterTab.close();
+    await erwarteEinmal();
+  });
 });
 
 test("Bankabgleich: ein fremdes Konto ausschließen fragt nach, blendet es aus und lässt sich wieder aufnehmen (#462)", async () => {

@@ -376,7 +376,7 @@ Rechts erscheint der beste Treffer als **Vorschlag**, alle Gründe stehen hinter
 
 ### Voranmeldung: Zahllast und Erstattung
 
-Jede gesendete oder [vermerkte](umsatzsteuer.md#abgabe-außerhalb-von-haben-vermerken) Voranmeldung ist ein offener Posten, die Zahllast als Ausgang, ein Überschuss als Eingang ([Zahlung an das Finanzamt](umsatzsteuer.md#zahlung-an-das-finanzamt)), bei einer [in der alten Buchhaltung bezahlten Anmeldung](umsatzsteuer.md#in-der-alten-buchhaltung-bezahlt) erst ab der ersten zugeordneten Zahlung mit Bezug. Vorgeschlagen wird sie nur, wenn die Gegenpartei das Finanzamt ist (Finanzamt, Finanzkasse, Landeshauptkasse …) oder der Verwendungszweck die Umsatzsteuer nennt, und nie, wenn er eine andere Steuer oder die Sondervorauszahlung nennt. Gründe:
+Jede gesendete oder [vermerkte](umsatzsteuer.md#abgabe-außerhalb-von-haben-vermerken) Voranmeldung ist ein offener Posten, die Zahllast als Ausgang, ein Überschuss als Eingang ([Zahlung an das Finanzamt](umsatzsteuer.md#zahlung-an-das-finanzamt)), bei einer [außerhalb von Haben bezahlten Anmeldung](umsatzsteuer.md#schon-außerhalb-von-haben-bezahlt) erst ab der ersten zugeordneten Zahlung mit Bezug. Vorgeschlagen wird sie nur, wenn die Gegenpartei das Finanzamt ist (Finanzamt, Finanzkasse, Landeshauptkasse …) oder der Verwendungszweck die Umsatzsteuer nennt, und nie, wenn er eine andere Steuer oder die Sondervorauszahlung nennt. Gründe:
 
 - **Betrag stimmt exakt**;
 - **Zahllast und … Säumniszuschlag** (§ 240 AO): Der Umsatz ist um genau den Säumniszuschlag höher; zugeordnet wird nur die Zahllast;

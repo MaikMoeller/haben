@@ -93,9 +93,8 @@ async function vatPayments(q: Db | Tx, bis?: string, { auchNachStichtag = false 
 
 /**
  * Altbestand: Voranmeldungen, die vor dem Stichtag der offenen Posten (vat_items_since, gesetzt von Migration 0138)
- * gesendet wurden, und solche, die mit „In der alten Buchhaltung bezahlt“ vermerkt sind (#2649): Nach einem Umzug steht
- * ihre Zahlung im übernommenen Journal, nicht im Bankabgleich. Ohne Stichtag (nicht zu erwarten, die Zeile ist nur
- * anhängbar) zählt nur der Haken.
+ * gesendet wurden oder als außerhalb von Haben bezahlt vermerkt sind, mit und ohne Journal (#2649, #2866).
+ * Ohne Stichtag zählt nur der Haken.
  */
 async function altbestand(q: Db | Tx, returns: { id: string; sentAt: Date | null; paidInPreviousBooks: boolean | null }[]): Promise<Set<string>> {
   const [row] = await q.select({ since: schema.vatItemsSince.since }).from(schema.vatItemsSince);

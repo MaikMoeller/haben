@@ -146,7 +146,7 @@ async function* filingFiles(
     `Abgabe vermerkt (außerhalb von Haben, abgegeben ${filing.filedOn})`,
     true,
     0,
-    `Kz 83 ${money(filing.kz83)}${filing.paidInPreviousBooks ? "; bezahlt in der alten Buchhaltung" : ""}; Protokoll ${filing.filename}, SHA-256 ${filing.sha256}`,
+    `Kz 83 ${money(filing.kz83)}${filing.paidInPreviousBooks ? "; außerhalb von Haben bezahlt" : ""}; Protokoll ${filing.filename}, SHA-256 ${filing.sha256}`,
     filing.transferTicket,
     bytes ? name : "",
     "",

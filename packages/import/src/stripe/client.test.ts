@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { StripeApiError, StripeClient } from "./client.ts";
+import { StripeClient } from "./client.ts";
+import { StripeApiError } from "./http.ts";
 
 const txn = (id: string) => ({
   id,

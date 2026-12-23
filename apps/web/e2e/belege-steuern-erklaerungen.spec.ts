@@ -721,6 +721,7 @@ test("Voranmeldung außerhalb von Haben abgegeben: Abgabe vermerken, Zahllast im
   await expect(vermerkRueckfrage).toContainText(`09.07.${year}`);
   await expect(vermerkRueckfrage).toContainText("et7f3k9m2q8w4x1z");
   await expect(vermerkRueckfrage).toContainText("190,00");
+  await expect(vermerkRueckfrage).not.toContainText("kein offener Posten");
   await vermerkRueckfrage.getByRole("button", { name: "Abbrechen", exact: true }).click();
   await expect(page.getByText(`Abgegeben 09.07.${year} (vermerkt)`)).toHaveCount(0);
   await vermerk.getByRole("button", { name: "Abgabe vermerken" }).click();
@@ -844,8 +845,8 @@ test("Verfahrensdokumentation fragt mit Kassenbuch nach der Kassenführung (#337
   await expect(abschnitt).not.toContainText("Fehlt: Kassenführung");
 });
 
-test("Voranmeldung außerhalb von Haben abgegeben: in der alten Buchhaltung bezahlt, auch die Berichtigung (#2649)", async () => {
-  // September vor zwei Jahren, Werte von Hand wie aus der alten Buchhaltung; die Zahlung steht im übernommenen Journal
+test("Voranmeldung schon außerhalb von Haben bezahlt, auch die Berichtigung (#2649, #2866)", async () => {
+  // Wechsel ohne Journal. Die September-Voranmeldung und ihre Berichtigung sind bereits bezahlt.
   const year = YEAR - 2;
   const vermerken = async (tag: string, ticket: string, kz83: string, datei: string) => {
     const vermerk = page.getByRole("form", { name: "Außerhalb von Haben abgegeben" });
@@ -857,7 +858,7 @@ test("Voranmeldung außerhalb von Haben abgegeben: in der alten Buchhaltung beza
       .setInputFiles({ name: datei, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4\n% ${datei}\n%%EOF\n`) });
     return vermerk;
   };
-  const haken = (vermerk: Locator) => vermerk.getByRole("checkbox", { name: "In der alten Buchhaltung bezahlt (Zahlung im übernommenen Journal)" });
+  const haken = (vermerk: Locator) => vermerk.getByRole("checkbox", { name: "Schon außerhalb von Haben bezahlt", exact: true });
 
   await go(`/umsatzsteuer/${year}-09`);
   await page.getByRole("button", { name: /^Werte von Hand ändern/ }).click();
@@ -868,16 +869,19 @@ test("Voranmeldung außerhalb von Haben abgegeben: in der alten Buchhaltung beza
 
   const vermerk = await vermerken(`${year}-10-12`, "et2649altbuch0926", "95,00", "Protokoll_September.pdf");
   await expect(haken(vermerk)).not.toBeChecked();
-  await expect(haken(vermerk)).toHaveAccessibleDescription(/Die Voranmeldung wird dann kein offener Posten\./);
+  await expect(haken(vermerk)).toHaveAccessibleDescription(/mit und ohne übernommenes Journal.*kein offener Posten/);
+  await expect(haken(vermerk)).toHaveAccessibleDescription(/im Bankabgleich zuordnen, lass den Haken frei/);
   await haken(vermerk).check();
   await vermerk.getByRole("button", { name: "Abgabe vermerken" }).click();
   await faktenZeigen(page, "Tag der Abgabe", "Transferticket", "Kz 83", "Zahlung");
-  await expect(page.getByRole("dialog", { name: "Voranmeldung als abgegeben vermerken?" })).toContainText("in der alten Buchhaltung");
+  const dialog = page.getByRole("dialog", { name: "Voranmeldung als abgegeben vermerken?" });
+  await expect(dialog).toContainText("Schon außerhalb von Haben bezahlt");
+  await expect(dialog).toContainText("kein offener Posten");
   await bestaetigen(page, "Abgabe vermerken");
-  await expect(page.getByText("Bezahlt in der alten Buchhaltung, daher kein offener Posten.")).toBeVisible();
+  await expect(page.getByText("Schon außerhalb von Haben bezahlt, daher kein offener Posten.")).toBeVisible();
   await expect(page.getByText(`Abgegeben 12.10.${year} (vermerkt)`)).toBeVisible();
   // Kein offener Posten: Die Seite zeigt keine Zahlung, die Übersicht keine Aufgabe
-  await expect(page.getByRole("region", { name: `Verlauf September ${year}` })).toContainText("Kz 83 95,00\u00a0€, bezahlt in der alten Buchhaltung");
+  await expect(page.getByRole("region", { name: `Verlauf September ${year}` })).toContainText("Kz 83 95,00\u00a0€, außerhalb von Haben bezahlt");
   await expect(page.getByRole("region", { name: "Zahlung an das Finanzamt" })).toHaveCount(0);
 
   // Die Berichtigung, ebenfalls aus der alten Buchhaltung: Der Haken ist vorbelegt

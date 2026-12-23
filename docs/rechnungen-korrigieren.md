@@ -87,6 +87,7 @@ Ist eine festgeschriebene Rechnung noch offen, steht auf ihrer Seite **Rest ausb
 - Ausbuchungen stehen unter **Ausbuchungen** und lassen sich dort aufheben. Eine Ausbuchung zusammen mit einer Zahlung im Bankabgleich hebst du dort mit der Zuordnung auf, eine mit einer Bareinnahme mit deren Storno im Kassenbuch.
 - Zahlt der Kunde später doch, hebst du die Ausbuchung auf und ordnest die Zahlung zu. Haben bucht die Aufhebung am Tag, an dem du sie vornimmst; bei Soll ist die Steuer im Monat des Zahlungseingangs zu berichtigen (§ 17 Abs. 2 Nr. 1 Satz 2 UStG). Hebe die Ausbuchung deshalb im Monat der Zahlung auf.
 - Stornorechnungen lassen sich nicht ausbuchen.
+- Hat sich der ausbuchbare Betrag inzwischen geändert, etwa in einem zweiten Tab, lehnt Haben **Ausbuchen** ab und nennt den neuen.
 
 **Offene Korrektur:** Steht eine festgeschriebene Korrektur noch offen (nicht erstattet, nicht verrechnet), lässt sich höchstens der offene Betrag abzüglich der Korrektur ausbuchen, denn die Korrektur hat das Entgelt schon gemindert (§ 17 Abs. 1 und Abs. 2 Nr. 1 UStG). Beispiel: Rechnung 119,00 €, offene Korrektur −11,90 €, ausbuchbar 107,10 €; **Rest ausbuchen** zeigt dann „Nach Korrekturen“. Danach verrechnest du Rechnung und Korrektur. Gleicht die Korrektur den Rest ganz aus, verrechnest du nur. Den Fall im Bankabgleich beschreibt [Rest ausbuchen im Bankabgleich](bank.md#rest-ausbuchen-skonto-und-forderungsausfall).
 

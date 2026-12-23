@@ -109,4 +109,11 @@ describe.skipIf(!testDatabaseUrl)("Skonto und Privatentnahme (Postgres)", () => 
     const [writeOff] = await sql`select kind from write_offs where document_id = ${ohneEntnahme}`;
     expect(writeOff).toMatchObject({ kind: "skontoErhalten" });
   }, 60_000);
+
+  it("lehnt mehr Skonto ab, als offen ist, und nennt den Betrag", async () => {
+    const documentId = await bookedDocument({ entnahme: false });
+    await expect(bank.writeOff(actor, { kind: "skontoErhalten", documentId, date: "2026-09-16", amount: -5_015 })).rejects.toThrow(
+      /^Der Beleg ist nur noch über 50,14\s€ offen\.$/,
+    );
+  }, 60_000);
 });

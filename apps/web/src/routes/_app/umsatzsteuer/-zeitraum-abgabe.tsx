@@ -181,7 +181,13 @@ export function AbgabeSpalte({
     />
   );
   const anders = !locked && current && (
-    <EinklappAbschnitt id="ust-vermerk" titel="Schon anders abgegeben?" kurz="Abgabe in Mein ELSTER vermerken" offen={vermerk.offen} onOffen={vermerk.onOffen}>
+    <EinklappAbschnitt
+      id="ust-vermerk"
+      titel="Schon anders abgegeben?"
+      kurz="Abgabe außerhalb von Haben vermerken"
+      offen={vermerk.offen}
+      onOffen={vermerk.onOffen}
+    >
       <AbgabeVermerken
         returnId={current.id}
         kz83={shown.kz83}
@@ -193,7 +199,7 @@ export function AbgabeSpalte({
           setNotice({
             tone: "ok",
             text: altBezahlt
-              ? "Abgabe vermerkt und Voranmeldung festgeschrieben. Bezahlt in der alten Buchhaltung, daher kein offener Posten."
+              ? "Abgabe vermerkt und Voranmeldung festgeschrieben. Schon außerhalb von Haben bezahlt, daher kein offener Posten."
               : "Abgabe vermerkt und Voranmeldung festgeschrieben. Die Zahllast steht jetzt im Bankabgleich.",
           })
         }
