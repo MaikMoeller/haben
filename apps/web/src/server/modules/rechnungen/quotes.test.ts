@@ -148,6 +148,20 @@ describe.skipIf(!testDatabaseUrl)("Angebote (Postgres)", () => {
       await expect(invoices.finalizeInvoice(actor, rechnung.id, kleinunternehmerStand)).rejects.toThrow(/Steuernummer oder USt-IdNr\. fehlt/);
     });
 
+    it("die Auftragsbestätigung nennt die inzwischen eingetragenen Nummern", async () => {
+      const confirmations = await import("./order-confirmations.ts");
+      await sql`update company set steuernummer = '', ust_id = ''`;
+      const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, draft())).id);
+      await invoices.setQuoteDecision(actor, quote.id, "angenommen");
+      const bestaetigen = () => confirmations.createOrderConfirmation(actor, { quoteId: quote.id }, "2030-01-01", { id: crypto.randomUUID() });
+      await expect(bestaetigen()).rejects.toThrow(/Steuernummer oder USt-IdNr\. fehlt/);
+
+      await sql`update company set steuernummer = '198/113/10010', ust_id = 'DE123456789'`;
+      const { confirmation } = await bestaetigen();
+      const [gespeichert] = await sql`select document from order_confirmations where id = ${confirmation.id}`;
+      expect(footerColumns(gespeichert!.document.seller)[2]).toEqual(["Steuernummer 198/113/10010", "USt-IdNr. DE123456789"]);
+    });
+
     it.each([
       ["reverse_charge", "AT", "ATU13585627", /Reverse Charge braucht deine USt-IdNr\./],
       ["ig_lieferung", "AT", "ATU13585627", /Innergemeinschaftliche Lieferung braucht deine USt-IdNr\./],

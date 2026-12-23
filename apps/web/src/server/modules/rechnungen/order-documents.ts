@@ -46,6 +46,12 @@ export async function acceptedQuote(id: string, tx?: Tx) {
 
 type AcceptedQuote = Awaited<ReturnType<typeof acceptedQuote>>;
 
+/** Absender der Auftragsbestätigung; Nummern, die beim Festschreiben des Angebots noch fehlten (#3831), kommen aus den Firmendaten von heute */
+function confirmationSeller(seller: Seller, company: Company): Seller {
+  const { steuernummer, ustId } = company;
+  return { ...(steuernummer ? { steuernummer } : {}), ...(ustId ? { ustId } : {}), ...withCurrentSeller(seller, company) };
+}
+
 /**
  * Inhalt der Auftragsbestätigung zum angenommenen Angebot, auf Abruf wie festgeschrieben (#1572): nur die Positionen nach
  * der Auswahl des Kunden, auf Wunsch mit dem Zahlungsplan, Anschriften aus den aktuellen Stammdaten. Ohne Entwurf greift
@@ -56,7 +62,7 @@ export async function confirmationQuoteDocument(q: Db | Tx, { quote, lines, choi
   const texte = mitVorlage(quote);
   const mitStandard = { intro: texte.intro || standard.kopf, note: texte.note || standard.fuss };
   const buyer = await withCurrentBuyer(q, quote.buyer, quote.contactId);
-  return quoteDocumentFor({ ...quote, ...mitStandard }, lines, withCurrentSeller(quote.seller, company), buyer, quote.number, {
+  return quoteDocumentFor({ ...quote, ...mitStandard }, lines, confirmationSeller(quote.seller, company), buyer, quote.number, {
     choices,
     withPlan: quote.paymentPlanInConfirmation,
   });

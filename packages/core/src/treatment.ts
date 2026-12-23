@@ -228,7 +228,7 @@ export function treatmentIssues(
     exemptionReason?: string | null;
     /** Storno oder Korrektur: übernimmt die USt-IdNr. der festgeschriebenen Rechnung, die sich nicht mehr berichtigen lässt */
     correctsInvoice?: boolean;
-    /** Angebot: Die eigene USt-IdNr. darf noch fehlen (#3831); auf der Rechnung bleibt sie Pflicht (§ 14a Abs. 1 und 3 UStG) */
+    /** Angebot: Die eigene USt-IdNr. darf noch fehlen (#3831); auf der Rechnung bleibt sie Pflicht (§ 14a Abs. 1 und 3 UStG, Ausfuhr: BR-G-02) */
     quote?: boolean;
   },
   /** Ländercode des Inlands (`land.inland`) */
