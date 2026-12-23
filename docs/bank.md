@@ -216,7 +216,7 @@ Das geht nur, **solange kein Umsatz des Kontos zugeordnet, verrechnet oder ausge
 Ein ausgeschlossenes Konto:
 
 - steht nicht mehr unter den Kacheln und fehlt in Bankabgleich, Vorschlägen, Übersicht, Überweisungen und Lastschriften, in der Vorprüfung der Voranmeldung und in der Jahresauswahl der Auswertungen;
-- fehlt in den Bankdateien (`bank/`) und Stammdaten des [Jahresarchivs](exporte.md#jahresexport), außer ein Umsatz war schon einmal zugeordnet, verrechnet oder ausgebucht: Dann bleiben Konto, Umsätze und Importe darin, auch wenn alles aufgehoben ist. Name und IBAN bleiben in beiden Fällen im Änderungsprotokoll des Archivs (`protokoll/audit.csv`);
+- fehlt in den Bankdateien (`bank/`) und Stammdaten des [Jahresarchivs](exporte.md#jahresexport), außer ein Umsatz war schon einmal zugeordnet, verrechnet oder ausgebucht: Dann bleiben Konto, Umsätze und Importe darin, auch wenn alles aufgehoben ist. Die im Archivjahr protokollierten Änderungen am Konto bleiben in jedem Fall mit Name und IBAN in `protokoll/audit.csv`;
 - wird beim automatischen Abruf übersprungen; die Verbindung selbst läuft für die anderen Konten weiter;
 - nimmt keinen Import an.
 

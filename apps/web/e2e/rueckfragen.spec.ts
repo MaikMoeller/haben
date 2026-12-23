@@ -470,15 +470,15 @@ test("Bankabgleich: eine inzwischen im zweiten Tab erfolgte Zuordnung meldet die
   await go("/einstellungen?bereich=bank");
   const konten = page.getByRole("region", { name: "Banken", exact: true }).locator("tbody tr");
   const dialog = page.getByRole("dialog", { name: /^Konto „.+“ ausschließen\?$/ });
-  const rueckfrageOeffnen = async () => {
+  const ausschliessenWaehlen = async () => {
     await konten
       .filter({ hasText: "DE12 …7890" })
       .getByRole("button", { name: /^Weitere Aktionen für / })
       .click();
     await page.getByRole("menuitem", { name: "Konto ausschließen …" }).click();
-    await expect(dialog).toBeVisible();
   };
-  await rueckfrageOeffnen();
+  await ausschliessenWaehlen();
+  await expect(dialog).toBeVisible();
 
   // Während die Rückfrage offen steht, ordnet ein zweiter Tab den Umsatz des Kontos zu
   const zweiterTab = await page.context().newPage();
@@ -490,22 +490,29 @@ test("Bankabgleich: eine inzwischen im zweiten Tab erfolgte Zuordnung meldet die
   await panel.getByLabel("Buchen als").selectOption("kategorie");
   await mitServerAufrufen(zweiterTab, () => panel.getByRole("button", { name: "Buchen", exact: true }).click());
 
-  await bestaetigen(page, "Konto ausschließen");
+  // Die Meldung steht schon da, während die Seite noch neu lädt: auf beides warten
+  await mitServerAufrufen(page, () => bestaetigen(page, "Konto ausschließen"));
   const meldung = page.getByRole("alert").filter({ hasText: "Ein Umsatz dieses Kontos ist noch zugeordnet." });
   await expect(meldung).toBeVisible();
   await expect(konten).toHaveCount(2);
   expect(await sql`select count(*)::int as n from bank_accounts where excluded_at is not null`).toEqual([{ n: 0 }]);
 
-  // Nach dem Aufheben geht der Ausschluss, und die alte Meldung verschwindet
+  // Die Seite kennt die Sperre jetzt: Der nächste Versuch nennt sie gleich, ohne Rückfrage
+  await ausschliessenWaehlen();
+  await expect(meldung).toHaveCount(0);
+  await expect(page.getByText("Ein Umsatz dieses Kontos ist noch zugeordnet.")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+
+  // Nach dem Aufheben geht der Ausschluss wieder
   await gehe(zweiterTab, "/bank?konto=alle&filter=zugeordnet");
   await umsatzWaehlen(umsatz);
   await panel.getByRole("button", { name: "Aufheben", exact: true }).click();
   await mitServerAufrufen(zweiterTab, () => bestaetigen(zweiterTab, "Zuordnung aufheben"));
   await zweiterTab.close();
-  await rueckfrageOeffnen();
+  await go("/einstellungen?bereich=bank");
+  await ausschliessenWaehlen();
   await bestaetigen(page, "Konto ausschließen");
   await expect(konten).toHaveCount(1);
-  await expect(meldung).toHaveCount(0);
 
   // Die Tests danach brauchen beide Konten
   await page
