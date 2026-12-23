@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { Icon } from "../../../components/Icon.tsx";
 import { AusleseHinweis } from "./-beleg-auslese-hinweis.tsx";
 
 const NICHT_BEREIT = "KI-Dienst gerade nicht bereit. Bitte später erneut auslesen.";
@@ -13,6 +14,7 @@ describe("Hinweis zur Auslesung am Beleg", () => {
     const markup = html({});
     expect(markup).toContain(NICHT_BEREIT);
     expect(markup).toContain('class="banner banner-info"');
+    expect(markup).toContain(renderToStaticMarkup(createElement(Icon, { name: "info" })));
   });
 
   it("jeder andere Fehlschlag bleibt ein Fehler", () => {
