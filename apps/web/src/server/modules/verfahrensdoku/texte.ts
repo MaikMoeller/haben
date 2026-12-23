@@ -1,6 +1,7 @@
 import { RECHTSFORMEN } from "@haben/core";
 import { abschnitt, angabenAbsaetze, fehlendeAngaben, type VerfahrensdokuAbschnitt } from "@speicherstadt/gobd-kern/verfahrensdoku";
 import { ROLLEN_LABEL, isRolle } from "../../../lib/rollen.ts";
+import { KASSE_FELD } from "../../../lib/verfahrensdoku-felder.ts";
 import type { ProcedureDetails } from "./angaben.ts";
 import { AUTO_ZUORDNUNG_ACTOR } from "../bank/index.ts";
 import type { InstanzStand } from "./stand.ts";
@@ -86,10 +87,10 @@ function automatischeZuordnung(s: InstanzStand): string {
   return `${wo} ordnet Haben eindeutige Zahlungseingänge ohne Klick ihrer Ausgangsrechnung zu: nur wenn ein Zahlungseingang in Euro genau den offenen Betrag einer festgeschriebenen Rechnung in Euro trifft, der Umsatz die Rechnung nennt (ihre ganze Nummer oder den Verwendungszweck der Rechnung im Verwendungszweck des Umsatzes, ohne Buchstaben oder Ziffern direkt davor oder danach, oder die Referenz einer Lastschrift aus Haben) und kein anderer offener Posten in Frage kommt, ohne Skonto und ohne Teilzahlung. Der Verwendungszweck der Rechnung zählt nur ab acht Buchstaben oder Ziffern und wenn ihn keine andere offene Rechnung trägt. Die Rechnungsnummer zählt nicht, wenn sie dort zu etwas anderem gehört: wenn mit Binde- oder Unterstrich ein Kürzel oder Wort davor hängt, das nicht für eine Rechnung steht („AN-2026-001“ für die Rechnung 2026-001, „AN-2026-1001“ für die Rechnung 1001), oder wenn direkt vor einer Nummer ohne Buchstaben ein Wort für etwas anderes steht, auch mit „Nr.“ oder mit Ziffern dazwischen, die mit Binde- oder Unterstrich an der Nummer hängen. Das sind Angebot, Kostenvoranschlag, Auftrag, Auftragsbestätigung, Bestellung, Lieferschein, Vertrag und Projekt, auch am Ende eines längeren Worts außer Dauerauftrag, Zahlungsauftrag und Überweisungsauftrag, dazu Kunde und Kundennummer, die Kürzel AN, Ang., KVA, AB, Auftr., Auftragsbest., Best., LS, PO und Kd. und auf Englisch quote, quotation, offer, order, order confirmation, delivery note, project, contract und customer. Andere Wörter davor halten die Buchung nicht auf, und nennt der Text die Nummer mehrmals, reicht eine Stelle, an der sie zählt („Rechnung 2026-001 zu Angebot AN-2026-001“). Hat dasselbe Konto die Zahlung schon zurückgebucht, bleibt sie ein Vorschlag. Das nimmt Haben an bei einem Abgang über denselben Betrag am selben Tag oder später, bei einer Rückgabe durch die Bank auch über mehr, der die Rechnung nennt, sich laut Abruf auf diese Zahlung bezieht oder an denselben Zahler geht, solange er nicht zugeordnet ist und keine andere Rechnung nennt. Von zwei offenen Zahlungen derselben Rechnung zählt die ältere, auch auf einem anderen Konto; darf nur eine Person sie zuordnen, bleiben beide Vorschläge. Ging eine der beiden als Erstattung zurück, zählt die erste, nach einer Rücklastschrift keine.${beimDienstleister} Liegt sein Buchungstag in einem schon gemeldeten Zeitraum (gesendete oder vermerkte Voranmeldung, gesendete oder vermerkte Jahreserklärung, abgeschlossenes Jahr), bleibt der Umsatz ein Vorschlag, und die Überwachung meldet ihn. Gebucht wird wie beim Bestätigen von Hand, nur hinterlegt Haben dabei die IBAN des Zahlers nicht am Kontakt; im Änderungsprotokoll steht die Zuordnung unter dem Akteur „${AUTO_ZUORDNUNG_ACTOR}“, in der Liste der Umsätze als „automatisch zugeordnet“, und sie lässt sich aufheben. Auf einem stillgelegten Konto ordnet Haben nichts mehr ohne Klick zu. Umsätze, die eine externe Quelle über die REST-API geliefert hat, bucht Haben nie ohne Klick, denn das Recht „bank:importieren“ liefert nur. Alle anderen Umsätze bleiben Vorschläge, die eine Person bestätigt.`;
 }
 
-/** Nur was Haben selbst tut; wer zählt und vertritt, weiß Haben nicht und prüft auch nicht, ob es beschrieben ist */
-function kasse(s: InstanzStand): string {
-  if (!s.kasse) return "";
-  return [
+/** Was Haben selbst tut, dahinter die Angabe des Betriebs zu Führung, Zählung und Differenzen oder ihre Lücke (#3378) */
+function kasse(s: InstanzStand, angaben: ProcedureDetails): { absaetze: string[]; luecken: string[] } {
+  if (!s.kasse) return { absaetze: [], luecken: [] };
+  const kassenbuch = [
     "Das Kassenbuch führt der Betrieb in Haben: Jede Einnahme, Ausgabe, Einlage und Entnahme und jeder Geldtransit bekommt beim Eintragen eine fortlaufende Nummer, wird sofort gebucht und ist damit festgeschrieben.",
     "Einen bar bezahlten Beleg trägt Haben beim Buchen des Belegs ein.",
     "Das Kassenbuch nennt neben dem Datum der Bewegung den Tag der Erfassung, so bleibt ein späterer Eintrag erkennbar (GoBD Rz. 85).",
@@ -98,6 +99,8 @@ function kasse(s: InstanzStand): string {
   ]
     .filter(Boolean)
     .join(" ");
+  const angabe = angaben.kasse?.trim();
+  return angabe ? { absaetze: [kassenbuch, `${KASSE_FELD.label}: ${angabe}`], luecken: [] } : { absaetze: [kassenbuch], luecken: [KASSE_FELD.luecke] };
 }
 
 function elster(s: InstanzStand): string {
@@ -111,6 +114,7 @@ function elster(s: InstanzStand): string {
 export function anwender(s: InstanzStand, angaben: ProcedureDetails): VerfahrensdokuAbschnitt {
   const c = s.company;
   const papier = angabenAbsaetze(angaben, ["papierbelege"]);
+  const kassenfuehrung = kasse(s, angaben);
   return abschnitt("2. Anwenderdokumentation: Erfassung und Verarbeitung", {
     absaetze: [
       "Rechnungen bekommen ihre Nummer beim Festschreiben aus einem fortlaufenden Nummernkreis; danach sind sie mit PDF und E-Rechnung versiegelt, eine Korrektur ist ein Storno oder eine neue Rechnung. Belege werden hochgeladen und unverändert gespeichert, im Datensatz mit ihrem SHA-256; beim Buchen werden sie festgeschrieben. Buchungen entstehen aus Rechnungen, Belegen, Bankumsätzen, Kasse und Anlagen nach dem gewählten Kontenrahmen; eine festgeschriebene Buchung wird nur durch eine Gegenbuchung korrigiert.",
@@ -122,7 +126,7 @@ export function anwender(s: InstanzStand, angaben: ProcedureDetails): Verfahrens
         : "",
       ...papier.absaetze,
       ...bank(s),
-      kasse(s),
+      ...kassenfuehrung.absaetze,
       elster(s),
       c?.datevBeraterNr && c.datevMandantNr
         ? `Für die Steuerberatung erzeugt Haben den DATEV-Buchungsstapel (Beraternummer ${c.datevBeraterNr}, Mandantennummer ${c.datevMandantNr}).`
@@ -150,7 +154,7 @@ export function anwender(s: InstanzStand, angaben: ProcedureDetails): Verfahrens
       ),
       ...s.vividabruf.map((b) => `Kontoabruf über die Vivid Business API: ${b.status}${b.lastSyncAt ? `, zuletzt abgerufen ${zeit(b.lastSyncAt)}` : ""}`),
     ],
-    luecken: papier.luecken,
+    luecken: [...papier.luecken, ...kassenfuehrung.luecken],
   });
 }
 

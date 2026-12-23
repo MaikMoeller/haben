@@ -7,4 +7,4 @@
  */
 export { loadProcedureDetails, procedureDetailsSchema, putProcedureDetails, saveProcedureDetails, type ProcedureDetails } from "./angaben.ts";
 export { buildProcedureDocument, procedureDocument, procedureMarkdown } from "./dokument.ts";
-export { readInstanzStand, type InstanzStand } from "./stand.ts";
+export { hatKassenbuch, readInstanzStand, type InstanzStand } from "./stand.ts";

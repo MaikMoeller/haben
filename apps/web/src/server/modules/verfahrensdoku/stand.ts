@@ -179,6 +179,9 @@ async function kasse(): Promise<InstanzStand["kasse"]> {
   return row?.uebernommen == null ? null : { uebernommen: row.uebernommen };
 }
 
+/** Ob das Kassenbuch Zeilen hat; erst dann fragt das Formular nach der Kassenführung (#3378) */
+export const hatKassenbuch = async (): Promise<boolean> => (await kasse()) !== null;
+
 async function bankabruf() {
   const c = schema.bankConnections;
   return db

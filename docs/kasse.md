@@ -79,7 +79,7 @@ Zähle die Kasse regelmäßig und vergleiche mit **Bestand heute**. Weicht etwas
 2. Suche die Ursache und trage eine fehlende Bewegung mit ihrem tatsächlichen Datum nach.
 3. Bleibt eine Differenz, halte sie schriftlich fest und kläre mit der Steuerberatung, wie sie gebucht wird. Buche sie nicht als Einlage oder Entnahme, das verdeckt den Fehlbetrag oder Überschuss.
 
-Wie oft du zählst und wer die Kasse führt, gehört in die [Verfahrensdokumentation](verfahrensdokumentation.md#angaben-zum-betrieb).
+Wer die Kasse führt, wie oft du zählst und was bei einer Differenz geschieht, gehört in die [Verfahrensdokumentation](verfahrensdokumentation.md#angaben-zum-betrieb), Feld „Kasse“.
 
 ## Auswertungen
 

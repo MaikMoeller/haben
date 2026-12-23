@@ -3,7 +3,7 @@ import { unzipSync } from "fflate";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import pkg from "../../../../../../package.json" with { type: "json" };
-import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 const GEHEIMNISSE = {
   tokenHash: "TOKEN-HASH-4711",
@@ -42,6 +42,7 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
   beforeEach(async () => {
     await sql`delete from procedure_details`;
     await sql`delete from backup_status`;
+    await leeren(sql)`truncate cash_entries cascade`;
   });
 
   async function seed() {
@@ -271,6 +272,69 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
     const document = doku.buildProcedureDocument(await doku.readInstanzStand(now), { ...DETAILS }, now);
     const ausgaben = [JSON.stringify(document), await doku.procedureMarkdown(now)];
     for (const ausgabe of ausgaben) for (const geheim of Object.values(GEHEIMNISSE)) expect(ausgabe).not.toContain(geheim);
+  });
+
+  describe("Angabe zur Kasse (#3378)", () => {
+    const KASSE = "Erika Mustermann führt die Kasse, Max Mustermann vertritt; gezählt wird freitags.";
+    const LUECKE = "Kassenführung (wer führt und vertritt, wo das Geld liegt, wie oft gezählt wird, was bei einer Differenz geschieht)";
+
+    async function kassenbuchBeginnen() {
+      await seed();
+      const { createCashEntry } = await import("../bank/index.ts");
+      await createCashEntry("inhaber-1", { kind: "einlage", date: "2026-11-02", amount: 10_000 }, "2026-11-16");
+    }
+
+    it("ändert ohne Kassenbuch nichts am Dokument, auch wenn eine Angabe gespeichert ist", async () => {
+      await seed();
+      const stand = await doku.readInstanzStand(now);
+      const ohneAngabe = doku.buildProcedureDocument(stand, { ...DETAILS }, now);
+      expect(ohneAngabe.vollstaendig).toBe(true);
+      expect(JSON.stringify(ohneAngabe)).not.toContain("Kassenführung");
+      expect(doku.buildProcedureDocument(stand, { ...DETAILS, kasse: KASSE }, now)).toEqual(ohneAngabe);
+      expect(await doku.hatKassenbuch()).toBe(false);
+    });
+
+    it("nennt mit Kassenbuch die fehlende Angabe als Lücke im Abschnitt mit dem Kassenbuch", async () => {
+      await kassenbuchBeginnen();
+      await doku.saveProcedureDetails("inhaber-1", { ...DETAILS });
+      const document = await doku.procedureDocument(now);
+      expect(await doku.hatKassenbuch()).toBe(true);
+      expect(document.abschnitte.find((a) => a.titel.startsWith("2."))!.luecken).toEqual([LUECKE]);
+      expect(document.luecken).toBe(1);
+    });
+
+    it("stellt die Angabe direkt hinter den Absatz zum Kassenbuch", async () => {
+      await kassenbuchBeginnen();
+      await doku.saveProcedureDetails("inhaber-1", { ...DETAILS, kasse: KASSE });
+      const document = await doku.procedureDocument(now);
+      const { absaetze } = document.abschnitte.find((a) => a.titel.startsWith("2."))!;
+      expect(absaetze[absaetze.findIndex((a) => a.startsWith("Das Kassenbuch führt")) + 1]).toBe(`Kasse: ${KASSE}`);
+      expect(document.vollstaendig).toBe(true);
+      expect(await doku.procedureMarkdown(now)).toContain("Erika Mustermann führt die Kasse");
+    });
+
+    it("hält eine Änderung mit altem und neuem Wert fest und lässt die Ergänzungen, wie sie sind", async () => {
+      const ergaenzungen = "Kasse: Max zählt monatlich.";
+      await doku.saveProcedureDetails("inhaber-1", { ...DETAILS, ergaenzungen, kasse: "Alt" });
+      await doku.saveProcedureDetails("inhaber-1", { ...DETAILS, ergaenzungen, kasse: KASSE });
+      const [eintrag] = await sql`
+        select actor, old_value ->> 'kasse' as old, new_value ->> 'kasse' as neu
+        from audit_log where table_name = 'procedure_details' order by seq desc limit 1`;
+      expect(eintrag).toEqual({ actor: "inhaber-1", old: "Alt", neu: KASSE });
+      expect((await doku.loadProcedureDetails()).ergaenzungen).toBe(ergaenzungen);
+    });
+
+    it("behält die Angabe, wenn das Formular sie nicht zeigt und nicht mitschickt", async () => {
+      await doku.saveProcedureDetails("inhaber-1", { ...DETAILS, kasse: KASSE });
+      await doku.saveProcedureDetails("inhaber-1", { ...DETAILS, datensicherung: "Neu" });
+      expect(await doku.loadProcedureDetails()).toMatchObject({ kasse: KASSE, datensicherung: "Neu" });
+      await doku.saveProcedureDetails("inhaber-1", { ...DETAILS, kasse: " " });
+      expect((await doku.loadProcedureDetails()).kasse).toBe("");
+    });
+
+    it("lehnt eine zu lange Angabe ab", async () => {
+      await expect(doku.saveProcedureDetails("inhaber-1", { ...DETAILS, kasse: "x".repeat(5001) })).rejects.toThrow(/Kasse: höchstens 5000/);
+    });
   });
 
   it("speichert die Angaben mit Änderungsprotokoll und dem Konto als Akteur", async () => {

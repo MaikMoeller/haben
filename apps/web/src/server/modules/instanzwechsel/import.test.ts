@@ -58,6 +58,7 @@ const ohneId = (zeilen: Zeile[]) => zeilen.map(({ id: _, ...zeile }) => zeile);
 type Datei = Zeile & {
   company: Zeile & { dunning: Zeile };
   einrichtung: Zeile;
+  procedureDetails: Zeile;
   letterheadProfiles: Zeile[];
   units: Zeile[];
   bankverbindungen: Zeile[];
@@ -866,6 +867,21 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     const alt = withChecksum({ ...inhalt, version: 34, company });
     await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
     expect(await sql`select name, namenszusatz from company`).toEqual([{ name: "Muster Design", namenszusatz: "" }]);
+  });
+
+  it("nimmt die Angabe zur Kasse mit; aus einer Datei der Version 36 kommt keine (#3378)", async () => {
+    await testinstanz();
+    await sql`update procedure_details set kasse = 'Gezählt wird freitags.'`;
+    const zip = await exportierenUndNeu();
+    await instanzwechsel.importSettings(actor, zip, HEUTE);
+    expect(await sql`select verantwortlich, kasse from procedure_details`).toEqual([{ verantwortlich: "Erika Mustermann", kasse: "Gezählt wird freitags." }]);
+
+    await neuBeginnen();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    const { kasse: _k, ...procedureDetails } = inhalt.procedureDetails;
+    const alt = withChecksum({ ...inhalt, version: 36, procedureDetails });
+    await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
+    expect(await sql`select verantwortlich, kasse from procedure_details`).toEqual([{ verantwortlich: "Erika Mustermann", kasse: "" }]);
   });
 
   it("liest eine Datei der Version 9: Firmendaten ohne eigenen Satz unter der Summe bekommen die Vorgabe (#1211)", async () => {

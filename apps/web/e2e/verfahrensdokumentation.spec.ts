@@ -38,6 +38,8 @@ test("Angaben zum Betrieb ergänzen macht das Dokument vollständig", async ({ p
   await expect(dokument).toContainText("Die Anwendung meldet sich bei der Datenbank als „");
 
   const form = page.getByRole("form", { name: "Angaben zum Betrieb" });
+  // Der Grundbestand hat kein Kassenbuch; mit Kassenbuch prüft es belege-steuern-erklaerungen.spec.ts
+  await expect(form.getByLabel("Kasse")).toHaveCount(0);
   for (const [label, text] of ANGABEN) await form.getByLabel(label).fill(text);
   await form.getByRole("button", { name: "Angaben speichern" }).click();
   await expect(page.getByText("Angaben gespeichert.")).toBeVisible();

@@ -1,37 +1,42 @@
 import { angabenZumBetrieb } from "@speicherstadt/gobd-kern/verfahrensdoku";
 import { eq, sql } from "drizzle-orm";
-import type { z } from "zod";
+import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
+import { KASSE_FELD } from "../../../lib/verfahrensdoku-felder.ts";
 
 /**
  * Angaben zum Betrieb, die Haben nicht aus eigenen Daten kennt (#860). Firma, Rechtsform und Anschrift stehen in den
- * Firmendaten und kommen von dort; das Schema der übrigen Felder ist das gemeinsame aus @speicherstadt/gobd-kern.
+ * Firmendaten und kommen von dort; das Schema der übrigen Felder ist das gemeinsame aus @speicherstadt/gobd-kern, dazu
+ * die Kasse von Haben. Fehlt sie, bleibt die gespeicherte: Das Formular zeigt sie nur mit Kassenbuch, und eine
+ * Einstellungsdatei vor Version 36 kennt sie nicht.
  */
-export const procedureDetailsSchema = angabenZumBetrieb.pick({
-  verantwortlich: true,
-  datensicherung: true,
-  aufbewahrungsort: true,
-  papierbelege: true,
-  serverbetrieb: true,
-  schluesselablage: true,
-  ergaenzungen: true,
-});
+export const procedureDetailsSchema = angabenZumBetrieb
+  .pick({
+    verantwortlich: true,
+    datensicherung: true,
+    aufbewahrungsort: true,
+    papierbelege: true,
+    serverbetrieb: true,
+    schluesselablage: true,
+    ergaenzungen: true,
+  })
+  .extend({ kasse: z.string().trim().max(KASSE_FELD.max, `${KASSE_FELD.label}: höchstens ${KASSE_FELD.max} Zeichen`).optional() });
 
 export type ProcedureDetails = z.infer<typeof procedureDetailsSchema>;
 
 const PROCEDURE_FIELDS = Object.keys(procedureDetailsSchema.shape) as (keyof ProcedureDetails)[];
 
-const EMPTY: ProcedureDetails = Object.fromEntries(PROCEDURE_FIELDS.map((name) => [name, ""])) as ProcedureDetails;
+const EMPTY = Object.fromEntries(PROCEDURE_FIELDS.map((name) => [name, ""])) as Required<ProcedureDetails>;
 
-export async function loadProcedureDetails(): Promise<ProcedureDetails & { updatedAt: Date | null }> {
+export async function loadProcedureDetails(): Promise<Required<ProcedureDetails> & { updatedAt: Date | null }> {
   const [row] = await db.select().from(schema.procedureDetails).where(eq(schema.procedureDetails.id, 1));
   if (!row) return { ...EMPTY, updatedAt: null };
   const { id: _id, updatedAt, ...details } = row;
   return { ...details, updatedAt };
 }
 
-/** Speichert alle Felder; der Audit-Trigger hält alten und neuen Wert mit dem Akteur fest */
+/** Speichert alle übergebenen Felder; der Audit-Trigger hält alten und neuen Wert mit dem Akteur fest */
 export async function saveProcedureDetails(actor: string, input: ProcedureDetails): Promise<void> {
   await withActor(actor, (tx) => putProcedureDetails(tx, input));
 }

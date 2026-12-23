@@ -25,7 +25,7 @@ function download(document: Verfahrensdoku) {
 }
 
 function ProcedurePage() {
-  const { document, details } = Route.useLoaderData();
+  const { document, details, hatKassenbuch } = Route.useLoaderData();
   const fehlt = document.luecken === 1 ? "1 Angabe fehlt" : `${document.luecken} Angaben fehlen`;
   return (
     <>
@@ -71,7 +71,7 @@ function ProcedurePage() {
           Passwörter, Schlüssel und das Zertifikat stehen nicht darin.
         </p>
         <ProcedureDocument document={document} />
-        <ProcedureDetailsForm details={details} />
+        <ProcedureDetailsForm details={details} hatKassenbuch={hatKassenbuch} />
       </div>
     </>
   );

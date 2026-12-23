@@ -270,7 +270,7 @@ export const FELDER = {
   vatFrequencies: felder(schema.vatFrequencies, ["year", "fromMonth", "frequency"], { updatedAt: GEAENDERT }),
   procedureDetails: felder(
     schema.procedureDetails,
-    ["verantwortlich", "datensicherung", "aufbewahrungsort", "papierbelege", "serverbetrieb", "schluesselablage", "ergaenzungen"],
+    ["verantwortlich", "datensicherung", "aufbewahrungsort", "papierbelege", "kasse", "serverbetrieb", "schluesselablage", "ergaenzungen"],
     { id: EINE_ZEILE, updatedAt: GEAENDERT },
   ),
 } as const;

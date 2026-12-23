@@ -65,4 +65,6 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // keinen (companySchema in stammdaten/company.ts, das Feld ist optional).
 // 36: Zahlungsziel am Kontakt (paymentTermDays, #2585). Eine ältere Datei hat keins; ihre Kontakte bekommen keins (contactSchema in
 // stammdaten/contact-input.ts, das Feld ist optional).
-export const SETTINGS_EXPORT_VERSION = 36;
+// 37: Angabe zur Kasse für die Verfahrensdokumentation (#3378). Eine ältere Datei hat keine; die Instanz behält ihre, eine
+// neue also keine (procedureDetailsSchema in verfahrensdoku/angaben.ts, das Feld ist optional).
+export const SETTINGS_EXPORT_VERSION = 37;

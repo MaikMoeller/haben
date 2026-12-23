@@ -1,0 +1,1 @@
+ALTER TABLE "procedure_details" ADD COLUMN "kasse" text DEFAULT '' NOT NULL;
