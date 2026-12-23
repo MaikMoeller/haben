@@ -1,5 +1,6 @@
 import { kalenderjahr, kalenderjahrZeitraum, wirtschaftsjahrZu } from "@haben/core";
 import { sql } from "drizzle-orm";
+import { bankAccountArchivedSql } from "../../db/bank-open.ts";
 import { db } from "../../db/index.ts";
 import { today } from "../../today.ts";
 import { loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
@@ -41,7 +42,7 @@ export async function jahreMitDaten(now: Date): Promise<number[]> {
     union select greatest(period_from, least(period_to, ${kalenderjahrZeitraum(ERSTES_JAHR).von}::date))::text,
                  greatest(period_from, least(period_to, ${heute}::date))::text from bank_imports
       where period_from is not null and period_to is not null
-        and bank_account_id not in (select id from bank_accounts where excluded_at is not null)`);
+        and ${bankAccountArchivedSql("bank_account_id")}`);
   const jahre = zeitraeume.flatMap(({ von, bis }) => jahreVonBis(kalenderjahr(von), kalenderjahr(bis)));
   return [...(await exportYears(now)), ...jahre, ...(await jahreMitAnlagen(heute))];
 }

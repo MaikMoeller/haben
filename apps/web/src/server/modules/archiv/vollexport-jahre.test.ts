@@ -38,7 +38,6 @@ const OHNE_EIGENES_JAHR = {
     "vivid_connections",
   ],
   "gehört zu einer Buchung, einem Beleg oder einem Umsatz, dessen Jahr zählt": [
-    "allocations",
     "bank_manual_entries",
     "bank_manual_entry_references",
     "document_cancellations",
@@ -87,7 +86,7 @@ describe.skipIf(!testDatabaseUrl)("Jahre des Vollexports (Postgres)", () => {
       // Ein Kontoauszug ohne Umsätze über den Jahreswechsel
       await tx`insert into bank_imports (bank_account_id, filename, sha256, format, added, skipped, period_from, period_to)
         values (${ID}, 'leer.csv', 'x', 'dkb', 0, 0, '2006-12-01', '2007-01-31')`;
-      // Ein ausgeschlossenes Konto steht nicht im Archiv, sein Auszug ergibt also kein Jahr
+      // Ein ausgeschlossenes Konto ohne Buchung steht nicht im Archiv, sein Auszug ergibt also kein Jahr
       await tx`insert into bank_accounts (id, name, iban, excluded_at) values (${ID2}, 'Privat', 'DE02120300000000202051', now())`;
       await tx`insert into bank_imports (bank_account_id, filename, sha256, format, added, skipped, period_from, period_to)
         values (${ID2}, 'privat.csv', 'y', 'dkb', 0, 0, '2013-01-01', '2013-12-31')`;
@@ -148,6 +147,30 @@ describe.skipIf(!testDatabaseUrl)("Jahre des Vollexports (Postgres)", () => {
     const jahre = [...new Set(await auswahl.jahreMitDaten(NOW))].sort((a, b) => a - b);
     // 2025: Das vorige Jahr ist immer dabei, wie beim Download
     expect(jahre).toEqual([...mitInhalt, 2025].sort((a, b) => a - b));
+  }, 60_000);
+
+  it("nimmt den Auszug eines ausgeschlossenen Kontos mit, sobald ein Umsatz einmal zugeordnet war (#580)", async () => {
+    const importe = async () => Buffer.from((await archiv(2013))["bank/importe.csv"] ?? []).toString();
+    expect(await importe()).not.toContain("privat.csv");
+    expect(await auswahl.jahreMitDaten(NOW)).not.toContain(2013);
+    // Der Umsatz liegt in einem anderen Jahr als der Auszug: 2013 ergibt sich nur aus dessen Zeitraum
+    await sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`insert into bank_transactions (id, bank_account_id, import_id, booking_date, amount, counterparty_name, purpose, dedup_hash)
+        values (${ID2}, ${ID2}, ${ID2}, '2026-06-15', -500, 'Sparkasse', 'Gebühr', 'h580')`;
+      await tx`insert into allocations (id, transaction_id, kind, amount) values (${ID}, ${ID2}, 'gebuehren', -500)`;
+      await tx`insert into allocations (id, transaction_id, kind, amount, reverses_id) values (${ID2}, ${ID2}, 'gebuehren', 500, ${ID})`;
+    });
+    try {
+      expect(await importe()).toContain("privat.csv");
+      expect(await auswahl.jahreMitDaten(NOW)).toContain(2013);
+    } finally {
+      await sql.begin(async (tx) => {
+        await tx`set local session_replication_role = replica`;
+        await tx`delete from allocations where transaction_id = ${ID2}`;
+        await tx`delete from bank_transactions where id = ${ID2}`;
+      });
+    }
   }, 60_000);
 
   it("nimmt bei abweichendem Wirtschaftsjahr auch das laufende mit, das nach dem nächsten Kalenderjahr heißt", async () => {
