@@ -508,6 +508,7 @@ test("Bankabgleich: eine inzwischen im zweiten Tab erfolgte Zuordnung meldet die
     await abgearbeitet(page);
     await menue.click();
     await expect(ausschliessen).toBeDisabled();
+    await expect(ausschliessen).toHaveAccessibleDescription("Haben aktualisiert die Konten …");
     await page.keyboard.press("Escape");
   } finally {
     weiter.resolve();
