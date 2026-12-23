@@ -38,14 +38,15 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
   /** Neu anlegen (leer) oder eine Person ändern; null = Formular zu */
   const [editing, setEditing] = useState<ContactPersonRow | "neu" | null>(null);
   const [loeschen, setLoeschen] = useState<ContactPersonRow | null>(null);
-  // Fokus nach dem Löschen (WCAG 2.4.3): Der Knopf der Zeile ist weg, weiter geht es bei „hinzufügen“ oder an der Überschrift
+  // Fokus nach dem Löschen (WCAG 2.4.3): Ist der Knopf der Zeile weg, geht es bei „hinzufügen“ oder an der Überschrift weiter
   const fokusNachLoeschen = useRef(false);
+  const loeschKnopf = useRef<HTMLButtonElement>(null);
   const hinzufuegen = useRef<HTMLButtonElement>(null);
   const ueberschrift = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!fokusNachLoeschen.current || busy) return;
     fokusNachLoeschen.current = false;
-    (hinzufuegen.current ?? ueberschrift.current)?.focus();
+    if (!loeschKnopf.current?.isConnected) (hinzufuegen.current ?? ueberschrift.current)?.focus();
   });
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -78,11 +79,15 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
 
   function entfernen(person: ContactPersonRow) {
     void run(async () => {
-      await remove({ data: { id: person.id } });
-      fokusNachLoeschen.current = true;
-      setEditing((bisher) => (bisher !== null && bisher !== "neu" && bisher.id === person.id ? null : bisher));
-      // sync: erst die neue Liste, dann gibt busy die Knöpfe frei und der Fokus wandert
-      await router.invalidate({ sync: true });
+      try {
+        await remove({ data: { id: person.id } });
+        setEditing((bisher) => (bisher !== null && bisher !== "neu" && bisher.id === person.id ? null : bisher));
+      } finally {
+        fokusNachLoeschen.current = true;
+        // Auch nach einer Ablehnung: Steht die Person inzwischen auf einem Beleg, verschwindet „Löschen“.
+        // sync: erst die neue Liste, dann gibt busy die Knöpfe frei und der Fokus wandert
+        await router.invalidate({ sync: true });
+      }
     }, `Ansprechpartner „${person.name}“ gelöscht.`);
   }
 
@@ -94,7 +99,7 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
       <p className="small muted" style={{ margin: 0 }}>
         Im Angebot und in der Rechnung wählbar; das PDF nennt sie als „z. Hd.“ unter dem Firmennamen, die E-Rechnung als Ansprechpartner des Käufers. Beleg und
         Mahnung behalten den Stand vom Festschreiben, auch wenn sich die Person später ändert. Wer nicht mehr dabei ist, wird deaktiviert. Löschen geht, solange
-        die Person auf keinem Angebot und keiner Rechnung steht.
+        die Person auf keinem Angebot und keiner Rechnung steht, auch nicht im Entwurf.
       </p>
       <NoticeBanner notice={notice} />
       <ConfirmDialog
@@ -105,37 +110,22 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
         onConfirm={() => loeschen && entfernen(loeschen)}
         onClose={() => setLoeschen(null)}
       >
-        <p>Die Person steht auf keinem Angebot und keiner Rechnung. Löschen lässt sich nicht rückgängig machen.</p>
+        <p>
+          Die Person steht auf keinem Angebot und keiner Rechnung. Löschen lässt sich nicht rückgängig machen; ihr letzter Stand bleibt im Änderungsprotokoll.
+        </p>
       </ConfirmDialog>
       {persons.map((person) => (
-        <div key={person.id} className="history-row stack" style={{ alignItems: "stretch", gap: 4 }}>
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            <strong>{person.name}</strong>
-            {person.deactivatedAt && <Trait>deaktiviert</Trait>}
-          </div>
-          {(person.funktion || person.email || person.telefon) && (
-            <span className="small muted">{[person.funktion, person.email, person.telefon].filter(Boolean).join(" · ")}</span>
-          )}
-          <div className="actions" style={{ marginTop: 4 }}>
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setEditing(person)} aria-label={`${person.name} ändern`}>
-              Ändern
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={busy}
-              onClick={() => toggle(person)}
-              aria-label={`${person.name} ${person.deactivatedAt ? "aktivieren" : "deaktivieren"}`}
-            >
-              {person.deactivatedAt ? "Aktivieren" : "Deaktivieren"}
-            </button>
-            {!person.inUse && (
-              <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={() => setLoeschen(person)} aria-label={`${person.name} löschen`}>
-                Löschen
-              </button>
-            )}
-          </div>
-        </div>
+        <PersonZeile
+          key={person.id}
+          person={person}
+          busy={busy}
+          onAendern={() => setEditing(person)}
+          onUmschalten={() => toggle(person)}
+          onLoeschen={(knopf) => {
+            loeschKnopf.current = knopf;
+            setLoeschen(person);
+          }}
+        />
       ))}
       {persons.length === 0 && editing === null && (
         <p className="small muted" style={{ margin: 0 }}>
@@ -150,40 +140,103 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
         </div>
       )}
       {editing !== null && (
-        <form
-          noValidate
+        <PersonFormular
           key={editing === "neu" ? "neu" : editing.id}
-          className="stack"
-          onSubmit={nachPruefung(onSubmit)}
-          aria-label={editing === "neu" ? "Neuer Ansprechpartner" : "Ansprechpartner ändern"}
-        >
-          <Field label="Name">
-            {(control) => <input {...control} name="name" required maxLength={100} defaultValue={editing === "neu" ? "" : editing.name} autoFocus />}
-          </Field>
-          <Field label="Anrede" hint="Für {anrede} in Rechnung und Angebot, etwa „Sehr geehrte Frau Muster“. Leer steht dort „Guten Tag“.">
-            {(control) => <input {...control} name="anrede" maxLength={100} defaultValue={editing === "neu" ? "" : editing.anrede} />}
-          </Field>
-          <div className="form-row cols-2">
-            <Field label="E-Mail">
-              {(control) => <input {...control} name="email" type="email" maxLength={200} defaultValue={editing === "neu" ? "" : editing.email} />}
-            </Field>
-            <Field label="Telefon">
-              {(control) => <input {...control} name="telefon" type="tel" maxLength={50} defaultValue={editing === "neu" ? "" : editing.telefon} />}
-            </Field>
-          </div>
-          <Field label="Funktion" hint="Funktion oder Abteilung, etwa „Einkauf“. Steht nur hier, nicht im PDF und nicht in der E-Rechnung.">
-            {(control) => <input {...control} name="funktion" maxLength={100} defaultValue={editing === "neu" ? "" : editing.funktion} />}
-          </Field>
-          <div className="actions">
-            <button type="button" className="btn" disabled={busy} onClick={() => setEditing(null)}>
-              Abbrechen
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              Speichern
-            </button>
-          </div>
-        </form>
+          person={editing === "neu" ? null : editing}
+          busy={busy}
+          onSubmit={onSubmit}
+          onAbbrechen={() => setEditing(null)}
+        />
       )}
     </section>
+  );
+}
+
+/** Eine Person mit ihren Angaben und Aktionen; „Löschen“ fehlt, solange sie auf einem Angebot oder einer Rechnung steht */
+function PersonZeile({
+  person,
+  busy,
+  onAendern,
+  onUmschalten,
+  onLoeschen,
+}: {
+  person: ContactPersonRow;
+  busy: boolean;
+  onAendern: () => void;
+  onUmschalten: () => void;
+  onLoeschen: (knopf: HTMLButtonElement) => void;
+}) {
+  return (
+    <div className="history-row stack" style={{ alignItems: "stretch", gap: 4 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <strong>{person.name}</strong>
+        {person.deactivatedAt && <Trait>deaktiviert</Trait>}
+      </div>
+      {(person.funktion || person.email || person.telefon) && (
+        <span className="small muted">{[person.funktion, person.email, person.telefon].filter(Boolean).join(" · ")}</span>
+      )}
+      <div className="actions" style={{ marginTop: 4 }}>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={onAendern} aria-label={`${person.name} ändern`}>
+          Ändern
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={busy}
+          onClick={onUmschalten}
+          aria-label={`${person.name} ${person.deactivatedAt ? "aktivieren" : "deaktivieren"}`}
+        >
+          {person.deactivatedAt ? "Aktivieren" : "Deaktivieren"}
+        </button>
+        {!person.inUse && (
+          <button
+            type="button"
+            className="btn btn-sm btn-danger"
+            disabled={busy}
+            onClick={(event) => onLoeschen(event.currentTarget)}
+            aria-label={`${person.name} löschen`}
+          >
+            Löschen
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Formular für eine neue (person = null) oder eine vorhandene Person */
+function PersonFormular({
+  person,
+  busy,
+  onSubmit,
+  onAbbrechen,
+}: {
+  person: ContactPersonRow | null;
+  busy: boolean;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onAbbrechen: () => void;
+}) {
+  return (
+    <form noValidate className="stack" onSubmit={nachPruefung(onSubmit)} aria-label={person === null ? "Neuer Ansprechpartner" : "Ansprechpartner ändern"}>
+      <Field label="Name">{(control) => <input {...control} name="name" required maxLength={100} defaultValue={person?.name} autoFocus />}</Field>
+      <Field label="Anrede" hint="Für {anrede} in Rechnung und Angebot, etwa „Sehr geehrte Frau Muster“. Leer steht dort „Guten Tag“.">
+        {(control) => <input {...control} name="anrede" maxLength={100} defaultValue={person?.anrede} />}
+      </Field>
+      <div className="form-row cols-2">
+        <Field label="E-Mail">{(control) => <input {...control} name="email" type="email" maxLength={200} defaultValue={person?.email} />}</Field>
+        <Field label="Telefon">{(control) => <input {...control} name="telefon" type="tel" maxLength={50} defaultValue={person?.telefon} />}</Field>
+      </div>
+      <Field label="Funktion" hint="Funktion oder Abteilung, etwa „Einkauf“. Steht nur hier, nicht im PDF und nicht in der E-Rechnung.">
+        {(control) => <input {...control} name="funktion" maxLength={100} defaultValue={person?.funktion} />}
+      </Field>
+      <div className="actions">
+        <button type="button" className="btn" disabled={busy} onClick={onAbbrechen}>
+          Abbrechen
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          Speichern
+        </button>
+      </div>
+    </form>
   );
 }

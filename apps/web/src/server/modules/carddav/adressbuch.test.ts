@@ -16,4 +16,16 @@ describe("Zwischenspeicher des Adressbuchs", () => {
     await expect(ladeAdressbuch(jetzt + 1)).resolves.toMatchObject({ entfernt: [] });
     expect(stammdaten.listContacts).toHaveBeenCalledTimes(2);
   });
+
+  it("meldet eine Person als entfernt, die während des Baus gelöscht wird (#3832)", async () => {
+    let geloescht: string[] = [];
+    stammdaten.listContacts.mockResolvedValue([]);
+    stammdaten.listAllContactPersons.mockImplementation(async () => {
+      await new Promise((fertig) => setTimeout(fertig, 5));
+      geloescht = ["p1"];
+      return [];
+    });
+    stammdaten.listDeletedContactPersonIds.mockImplementation(async () => geloescht);
+    expect((await ladeAdressbuch()).entfernt).toEqual(["/api/carddav/kontakte/p1.vcf"]);
+  });
 });

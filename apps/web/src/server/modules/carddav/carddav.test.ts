@@ -503,11 +503,15 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       const stand = tokenAus((await dav(t, "REPORT", "/api/carddav/kontakte/", sync(""))).text);
 
       await stammdaten.deleteContactPerson(actor, erika);
+      // Was sonst gelöscht wird, geht das Adressbuch nichts an
+      const [angebot] = await sql`insert into quotes (issue_date, valid_until) values ('2026-01-10', '2026-01-24') returning id`;
+      await sql`delete from quotes where id = ${angebot!.id}`;
       adressbuch.vergissAdressbuchFuerTests();
       const danach = await dav(t, "REPORT", "/api/carddav/kontakte/", sync(stand));
       expect(tokenAus(danach.text)).not.toBe(stand);
       const ohneKarte = responses(danach.text).filter((r) => !r.includes("<D:propstat>"));
       expect(ohneKarte.find((r) => hrefs(r)[0] === card(erika))).toContain("404");
+      expect(ohneKarte.flatMap(hrefs)).not.toContain(card(angebot!.id));
       // Ein erster Abgleich kennt nur, was es gibt
       const erst = await dav(t, "REPORT", "/api/carddav/kontakte/", sync(""));
       expect(new Set(hrefs(erst.text))).toEqual(new Set([card(kunde.id)]));

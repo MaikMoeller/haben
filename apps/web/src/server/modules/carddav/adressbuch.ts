@@ -40,9 +40,11 @@ function karte(id: string, vcard: string): Karte {
  * Kontakte und Ansprechpartner kommen aus Abfragen, die gleichzeitig laufen, ohne gemeinsamen Schnappschuss. Legt
  * jemand genau dazwischen einen Kontakt samt Ansprechpartner an, meldet ein Abgleich den neuen Ansprechpartner einmal als
  * entfernt; der nächste bringt ihn zurück, weil sich mit dem Stand auch das Sync-Token ändert. Bewusst so gelassen.
+ * Die gelöschten Ansprechpartner kommen erst danach: Sonst fehlte jemand, der dazwischen gelöscht wird, in beiden Listen.
  */
 async function baueAdressbuch(): Promise<Adressbuch> {
-  const [kontakte, personen, geloescht] = await Promise.all([listContacts(true), listAllContactPersons(), listDeletedContactPersonIds()]);
+  const [kontakte, personen] = await Promise.all([listContacts(true), listAllContactPersons()]);
+  const geloescht = await listDeletedContactPersonIds();
   const aktiv = new Map(kontakte.filter((kontakt) => !kontakt.archivedAt && !kontakt.isSammelkontakt).map((kontakt) => [kontakt.id, kontakt]));
   const kontaktKarten = [...aktiv.values()].map((kontakt) => karte(kontakt.id, kontaktKarte({ ...kontakt, kommunikation: kontaktwege(kontakt) })));
   const personKarten = personen.flatMap((person) => {

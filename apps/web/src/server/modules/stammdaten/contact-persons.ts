@@ -139,6 +139,7 @@ export async function setContactPersonActive(actor: string, id: string, active: 
 /**
  * Warum eine Person an einem Entwurf des Kontakts nicht gewählt werden darf; null, wenn es geht. Sie muss zum Kontakt
  * gehören und aktiv sein, außer der Entwurf hat sie schon (dann bleibt sie, auch wenn sie inzwischen deaktiviert ist).
+ * `for key share` wartet auf ein laufendes Löschen (#3832); bis zum Ende der Transaktion bleibt die Person dann bestehen.
  */
 export async function contactPersonProblem(
   executor: Pick<Tx, "select">,
@@ -151,7 +152,8 @@ export async function contactPersonProblem(
   const [person] = await executor
     .select({ contactId: schema.contactPersons.contactId, deactivatedAt: schema.contactPersons.deactivatedAt })
     .from(schema.contactPersons)
-    .where(eq(schema.contactPersons.id, personId));
+    .where(eq(schema.contactPersons.id, personId))
+    .for("key share");
   if (!person) return "Ansprechpartner nicht gefunden.";
   if (person.contactId !== contactId) return "Der Ansprechpartner gehört zu einem anderen Kunden.";
   if (person.deactivatedAt !== null && personId !== current) return "Der Ansprechpartner ist deaktiviert.";

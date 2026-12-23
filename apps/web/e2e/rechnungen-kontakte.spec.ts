@@ -2060,6 +2060,8 @@ test("Ansprechpartner löschen: mit Rückfrage und nur ohne Angebot und Rechnung
     await bestaetigen(page, "Löschen");
     await expect(karte).toContainText("Max Beispiel steht auf einem Angebot oder einer Rechnung und lässt sich nur deaktivieren.");
     await expect(karte.getByText("Max Beispiel", { exact: true })).toBeVisible();
+    await expect(karte.getByRole("button", { name: "Max Beispiel löschen" })).toHaveCount(0);
+    await expect(karte.getByRole("button", { name: "Ansprechpartner hinzufügen" })).toBeFocused();
   } finally {
     await alsE2e(sql, async (tx) => {
       await tx`delete from invoices where contact_id = ${kontakt}`;
