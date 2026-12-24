@@ -121,8 +121,18 @@ const enableBanking = (async (input: RequestInfo | URL, init?: RequestInit) => {
 
 describe("Was als verratener Parameter zählt", () => {
   // Die Prüfung sieht auch den ganzen Audit-Eintrag, und „4711“ wie „de8937“ kommen in zufälligen IDs vor (#3901)
-  it.each(["fccf2d77-8a3e-4711-a2f0-4f30f1c2b3a4", "0ade8937-8a3e-4b1d-a2f0-4f30f1c2b3a4"])("nicht die ID %s im Audit-Eintrag", (id) => {
+  it.each([
+    "fccf2d77-8a3e-4711-a2f0-4f30f1c2b3a4",
+    "0ade8937-8a3e-4b1d-a2f0-4f30f1c2b3a4",
+    // Auch der Betrag in Cent ist eine Hexziffernfolge
+    "0f471108-8a3e-4b1d-a2f0-4f30f1c2b3a4",
+    "fccf2d77-8a3e-4b1d-a2f0-4f30f1471108",
+  ])("nicht die ID %s im Audit-Eintrag", (id) => {
     expect(`{"id": "${id}", "ergebnis": "fehler"}`).not.toMatch(GEHEIM);
+  });
+
+  it("nicht die Mikrosekunden eines Zeitstempels", () => {
+    expect('{"beendet_am": "2026-12-24T10:00:00.471108+00:00"}').not.toMatch(GEHEIM);
   });
 
   it.each(["-4711.08", "-4711,08", "471108", "DE89370400440532013000", "Geheimname", "params: x"])("%s aus den Testdaten", (wert) => {
