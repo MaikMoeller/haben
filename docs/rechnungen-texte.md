@@ -85,6 +85,7 @@ Unter **Standard für** machst du einen Baustein zum Standard einer Belegart. Er
 | Lieferschein | – | Fußtext des neuen Entwurfs |
 
 - Je Belegart und Art gibt es einen Standard, bei der Mahnung je Stufe. Ein neuer Standard löst den bisherigen ab; ein archivierter Baustein ist keiner mehr.
+- Mit mehreren [Markenprofilen](beleggestaltung.md#markenprofile) wählst du unter **Markenprofil**, ob der Standard für alle Marken oder nur für ein Profil gilt. Der eines Profils geht vor. Lieferscheine und Auftragsbestätigungen nehmen das Profil ihrer Rechnung oder ihres Angebots, sonst das Standardprofil.
 - Ein Standard gilt für alle Kunden; ein Baustein für einen bestimmten Kunden kann keiner sein.
 - Die Auftragsbestätigung auf Abruf nimmt den Standard bei jedem Erzeugen.
 
@@ -107,12 +108,13 @@ So setzt du einen ein:
 | `{faellig}` | Fälligkeit (nur Rechnung) | Textbaustein, E-Mail |
 | `{gueltig}` | gültig bis (nur Angebot) | Textbaustein, E-Mail |
 | `{kunde}`, `{firma}` | Name des Kunden, dein Firmenname | Textbaustein, E-Mail |
+| `{marke}` | Marke aus dem [Markenprofil](beleggestaltung.md#markenprofile) des Belegs, ohne Marke dein Firmenname | E-Mail |
 | `{ansprechpartner}` | Name des am Beleg gewählten Ansprechpartners beim Kunden. Mahnungen übernehmen ihn aus der Rechnung. Ohne Auswahl bleibt der Wert leer. | Textbaustein, Mahnung, E-Mail |
-| `{anrede}` | Persönliche Anrede der am Beleg gewählten Person, so wie du sie am [Ansprechpartner](kontakte.md#ansprechpartner) eingetragen hast, etwa „Sehr geehrte Frau Muster“. Ohne gewählte Person oder ohne eingetragene Anrede steht „Guten Tag“; Haben leitet sie nie aus dem Namen ab. | Textbaustein |
+| `{anrede}` | Persönliche Anrede der am Beleg gewählten Person, so wie du sie am [Ansprechpartner](kontakte.md#ansprechpartner) eingetragen hast, etwa „Sehr geehrte Frau Muster“. Ohne gewählte Person gilt die Anrede am [Kontakt](kontakte.md). Ist dort oder an der gewählten Person keine eingetragen, steht „Guten Tag“; Haben leitet sie nie aus dem Namen ab. | Textbaustein |
 | `{leistungszeitraum}` | Leistungszeitraum oder Leistungsdatum | Textbaustein |
 | `{iban}`, `{bic}` | IBAN und BIC des [Zahlungskontos](rechnungen-zahlung.md#zahlungskonto) der Rechnung | Textbaustein |
 | `{zahlbar}` | „, zahlbar bis zum …“ samt Skontofristen bei Rechnungen mit positivem Betrag und Zahlungsart Überweisung; bei Lastschrift und „Bereits bezahlt“ leer | E-Mail |
 | `{absender}` | Name der Person, die das Versandformular öffnet. Bei automatischem Versand, ohne Namen oder mit einer E-Mail-Adresse als Namen bleibt der Wert leer. | E-Mail |
 | `{stufe}`, `{frist}` | Mahnstufe und neue Zahlungsfrist (nur Mahnungen) | E-Mail |
 
-Beispiel: „Bitte überweisen Sie {betrag} bis zum {faellig} auf das Konto {iban}.“ Mit `{anrede}, vielen Dank für Ihren Auftrag.` beginnt die Einleitung für Frau Muster mit „Sehr geehrte Frau Muster, vielen Dank für Ihren Auftrag.“ Wechselst du im Entwurf den Ansprechpartner, wechselt die Anrede mit; in wiederkehrenden Rechnungen steht immer „Guten Tag“. Kopien und die Rechnung aus einem Angebot übernehmen die Platzhalter, nicht die Werte. [Wiederkehrende Rechnungen](rechnungen.md#wiederkehrende-rechnungen) haben zusätzlich eigene.
+Beispiel: „Bitte überweisen Sie {betrag} bis zum {faellig} auf das Konto {iban}.“ Mit `{anrede}, vielen Dank für Ihren Auftrag.` beginnt die Einleitung für Frau Muster mit „Sehr geehrte Frau Muster, vielen Dank für Ihren Auftrag.“ Wechselst du im Entwurf den Ansprechpartner, wechselt die Anrede mit. In wiederkehrenden Rechnungen gilt die Person aus der Vorlage, ohne sie die Anrede am Kontakt. Kopien und die Rechnung aus einem Angebot übernehmen die Platzhalter, nicht die Werte. [Wiederkehrende Rechnungen](rechnungen.md#wiederkehrende-rechnungen) haben zusätzlich eigene.

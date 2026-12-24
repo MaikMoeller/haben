@@ -5,15 +5,21 @@
 
 import { pickPlaceholders, type PlaceholderCatalog } from "./placeholders.ts";
 
-/** Anrede, wenn keine Person gewählt ist oder keine Anrede hinterlegt hat (#3129): neutral, nicht aus dem Namen abgeleitet */
+/** Anrede, wenn an der gewählten Person oder ohne Person am Kunden keine hinterlegt ist (#3129): neutral, nicht aus dem Namen abgeleitet */
 export const ANREDE_STANDARD = "Guten Tag";
 
+interface MitAnrede {
+  readonly name?: string;
+  readonly anrede?: string;
+}
+
 /**
- * Die Anrede für {anrede} (#3129): was an der Person am Beleg hinterlegt ist, sonst ANREDE_STANDARD. Der Name zählt nie;
+ * Die Anrede für {anrede} (#3129): was an der Person am Beleg hinterlegt ist, ohne gewählte Person am Kunden (#3847), sonst
+ * ANREDE_STANDARD. Eine Person ohne Anrede bekommt nicht die des Kunden, die kann jemand anderen meinen. Der Name zählt nie;
  * „Frau“ oder „Herr“ im Namen sagen nichts über die gewünschte Anrede. Editor und Server setzen denselben Wert ein.
  */
-export function anredeVon(ansprechpartner: { readonly name?: string; readonly anrede?: string } | null | undefined): string {
-  return ansprechpartner?.anrede?.trim() || ANREDE_STANDARD;
+export function anredeVon(ansprechpartner: MitAnrede | null | undefined, kunde?: MitAnrede | null): string {
+  return (ansprechpartner ?? kunde)?.anrede?.trim() || ANREDE_STANDARD;
 }
 
 /** Platzhalter für die Oberfläche (PlaceholderField), in der Reihenfolge der Anzeige */

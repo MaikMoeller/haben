@@ -15,6 +15,7 @@ import {
 import {
   evatrAbgeschaltet,
   findContactsByUstId,
+  getContact,
   letzteBestaetigungen,
   listContacts,
   listUstIdBestaetigungen,
@@ -71,12 +72,14 @@ async function zurNummer(ustid: string, jetzt: Date, link: Link) {
   const nummer = normalizeUstId(ustid);
   if (!evatrPruefbar(nummer)) return { ustId: nummer, hinweis: NICHT_PRUEFBAR };
   const letzte = (await letzteBestaetigungen([nummer])).get(nummer);
-  const kontakte = letzte ? [] : await findContactsByUstId(nummer);
+  // Die Antwort überdauert das Löschen ihres Kontakts (#3830); dann wie ohne Antwort die Kontakte, die die Nummer heute tragen
+  const kontakt = letzte && (await getContact(letzte.contactId))?.contact;
+  const kontakte = kontakt ? [] : await findContactsByUstId(nummer);
   return {
     ustId: nummer,
     letzteAntwort: letzteAntwort(letzte, jetzt),
-    ...(letzte
-      ? { kontakt: link(`/kontakte/${letzte.contactId}`) }
+    ...(kontakt
+      ? { kontakt: link(`/kontakte/${kontakt.id}`) }
       : { kontakteMitDieserNummer: kontakte.map((k) => ({ name: k.name, link: link(`/kontakte/${k.id}`) })) }),
   };
 }

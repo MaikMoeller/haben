@@ -183,7 +183,7 @@ export async function dunningDraft(invoiceId: string, today: string) {
     dueDate: addDays(today, dunning.deadlineDays),
     fee: dunning.fees[String(level) as "1" | "2" | "3"] ?? 0,
     baseRate: dunning.baseRate,
-    texts: await mahnTexte(),
+    texts: await mahnTexte(profil),
     /** Für Vorschau und Gestaltung, wie im Rechnungseditor: die des Markenprofils der Rechnung (#245) */
     design,
     logo: logo?.sha256 ?? null,
@@ -231,7 +231,7 @@ export async function checkedInput(input: DunningInput, today: string, preview =
 }
 
 /** Markenprofil der Rechnung (#245): Die Mahnung erscheint in deren Gestaltung, mit deren Logo und Kontaktangaben */
-async function profilDerRechnung(invoiceId: string): Promise<string | null> {
+export async function profilDerRechnung(invoiceId: string): Promise<string | null> {
   const [row] = await db.select({ seller: schema.invoices.seller }).from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
   // Gibt es das Profil nicht mehr, gilt das Standardprofil: Gestaltung und Logo der Mahnung gehen dann dorthin
   return (await markenprofilFuerBeleg(db, row?.seller?.profil?.id))?.id ?? null;
@@ -371,10 +371,10 @@ export async function loadDunningPdf(id: string) {
   };
 }
 
-/** Texte je Stufe: Kopftext des Standards der Stufe als Einleitung, sein Fußtext als Schluss (#1678), sonst die Vorgabe der Stufe */
-export async function mahnTexte(): Promise<typeof DUNNING_TEXTS> {
+/** Texte je Stufe: Kopftext des Standards der Stufe als Einleitung, sein Fußtext als Schluss (#1678), sonst die Vorgabe der Stufe; `profil` ist das Markenprofil der Rechnung (#245) */
+export async function mahnTexte(profil: string | null | undefined): Promise<typeof DUNNING_TEXTS> {
   const stufe = async (level: DunningLevel) => {
-    const standard = await standardTexte(mahnstufeStandard(level));
+    const standard = await standardTexte(mahnstufeStandard(level), profil);
     return { intro: standard.kopf || DUNNING_TEXTS[level].intro, closing: standard.fuss || DUNNING_TEXTS[level].closing };
   };
   const [eins, zwei, drei] = await Promise.all([stufe(1), stufe(2), stufe(3)]);

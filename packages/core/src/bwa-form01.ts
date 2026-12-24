@@ -119,6 +119,9 @@ const JE_KOSTENART: Record<Kostenart, Form01Zeile> = {
   ertragsteuern: "ertragsteuern",
 };
 
+/** Zeile der Form 01 für die Kostenart eines Kontos */
+export const form01KostenartZeile = (kostenart: Kostenart): Form01Zeile => JE_KOSTENART[kostenart];
+
 /**
  * Zeilen, deren Betrag der Haben-Saldo ist (Erträge und Leistung positiv); die übrigen zeigen den Soll-Saldo als Aufwand.
  * Verrechnete kalkulatorische Kosten stehen im Haben eines Aufwandskontos und zählen zum neutralen Ertrag. „Kontenklasse
@@ -182,6 +185,12 @@ export function form01(salden: readonly Form01Saldo[]): Form01Werte {
     const zeile = form01Zeile(kontenrahmen, account);
     if (zeile) w[zeile] += form01Betrag(zeile, saldo);
   }
+  return form01Summen(w);
+}
+
+/** Rechnet die Summen der Form 01 aus ihren Zeilen, für Ist und Plan (#1611) gleich */
+export function form01Summen(zeilen: Readonly<Form01Werte>): Form01Werte {
+  const w = { ...zeilen };
   w.gesamtleistung = w.umsatzerloese + w.bestandsveraenderungen + w.eigenleistungen;
   w.rohertrag = w.gesamtleistung - w.material;
   w.betrieblicherRohertrag = w.rohertrag + w.sonstigeErloese;

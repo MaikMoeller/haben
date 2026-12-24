@@ -7,6 +7,7 @@ import { z } from "zod/mini";
 import { ContactForm } from "../../../components/ContactForm.tsx";
 import { ContactHistory } from "../../../components/ContactHistory.tsx";
 import { ContactPersonsCard } from "../../../components/ContactPersonsCard.tsx";
+import { DeleteContactButton } from "../../../components/DeleteContactButton.tsx";
 import { LieferanschriftenCard } from "../../../components/LieferanschriftenCard.tsx";
 import { MandateCard } from "../../../components/MandateCard.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
@@ -67,12 +68,12 @@ export const Route = createFileRoute("/_app/kontakte/$id")({
 });
 
 function ContactPage() {
-  const { contact, tags, allTags, history, service, bankverbindungen, markenprofile, kleinunternehmer, firmenZahlungsziel } = Route.useLoaderData();
+  const { contact, deletable, tags, allTags, history, service, bankverbindungen, markenprofile, kleinunternehmer, firmenZahlungsziel } = Route.useLoaderData();
   const { bestaetigen } = Route.useSearch();
   const router = useRouter();
   const navigate = useNavigate({ from: Route.fullPath });
   const archive = useServerFn(archiveContact);
-  const { busy, notice, run } = useAction();
+  const { busy, notice, setNotice, run } = useAction();
   // Gerade gespeichert; das Formular entsteht danach mit dem neuen Stand neu (key) und zeigt die Meldung von hier
   const [saved, setSaved] = useState(false);
   // Nur das eigene Speichern baut das Formular neu auf, nicht jede neue Version: Speichert eine Karte daneben (Lieferanschriften,
@@ -123,6 +124,7 @@ function ContactPage() {
           >
             {contact.archivedAt ? "Wiederherstellen" : "Archivieren"}
           </button>
+          {deletable && <DeleteContactButton contact={contact} busy={busy} run={run} setNotice={setNotice} />}
         </div>
       </div>
       <NoticeBanner notice={notice} />

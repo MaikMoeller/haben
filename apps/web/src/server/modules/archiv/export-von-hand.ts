@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { bankAccountArchivedSql } from "../../db/bank-open.ts";
 import { db } from "../../db/index.ts";
 import { csv, iso, money } from "./csv.ts";
 import type { ArchiveFile } from "./export-zip.ts";
@@ -48,7 +49,7 @@ export async function vonHandDatei(year: number): Promise<ArchiveFile | null> {
       left join bank_manual_entries o on o.id = e.reverses_id
       left join lateral (select r.reference, r.created_at from bank_manual_entry_references r
                           where r.entry_id = e.id order by r.created_at desc limit 1) f on true
-     where t.booking_date between ${yearStart(year)}::date and ${yearEnd(year)}::date and a.excluded_at is null
+     where t.booking_date between ${yearStart(year)}::date and ${yearEnd(year)}::date and ${bankAccountArchivedSql("a.id")}
      order by t.booking_date, e.created_at, e.id`);
   if (zeilen.length === 0) return null;
   return {

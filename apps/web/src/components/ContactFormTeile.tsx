@@ -179,7 +179,7 @@ export function ContactTax({
   );
 }
 
-/** Abschnitt „Rechnungen“: die Sprache */
+/** Abschnitt „Rechnungen“: Sprache und Anrede (#3847) */
 export function ContactInvoices({ initial }: { initial: ContactInput }) {
   return (
     <section className="form-section" aria-labelledby="contact-invoices">
@@ -192,6 +192,9 @@ export function ContactInvoices({ initial }: { initial: ContactInput }) {
               <option value="en">Englisch</option>
             </select>
           )}
+        </Field>
+        <Field label="Anrede" hint="Für {anrede} ohne gewählten Ansprechpartner, etwa „Sehr geehrte Frau Muster“. Leer steht dort „Guten Tag“.">
+          {(control) => <input {...control} name="anrede" maxLength={100} defaultValue={initial.anrede ?? ""} autoComplete="off" />}
         </Field>
       </div>
     </section>

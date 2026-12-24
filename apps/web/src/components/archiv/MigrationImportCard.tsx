@@ -246,6 +246,12 @@ function ImportProgress({
           <strong>{progress.files}</strong>
         </div>
         {source === "sevdesk" && progress.sevdeskFiles && <SevdeskFileFacts files={progress.sevdeskFiles} />}
+        {progress.lexofficeArticles && (
+          <div>
+            <span className="small muted">Artikel</span>
+            <strong>{progress.lexofficeArticles.imported + progress.lexofficeArticles.linked + progress.lexofficeArticles.known}</strong>
+          </div>
+        )}
         {source === "papierkram" && !run.error && progress.papierkramAbruf?.remainingQuota !== undefined && (
           <div>
             <span className="small muted">API-Restkontingent zu Beginn</span>

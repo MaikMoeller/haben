@@ -102,7 +102,7 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über FinTS (Po
     expect(fertig).toMatchObject({ art: "fertig", ok: true });
     if (fertig.art !== "fertig") return;
     expect(fertig.hinweise[0]).toBe(
-      "Nicht mehr abgerufen: Testbank Tagesgeld …9890. Die Umsätze bleiben; gehört ein Konto nicht zu dieser Firma, schließt du es unter Bank mit „Gehört nicht zu dieser Firma“ aus.",
+      "Nicht mehr abgerufen: Testbank Tagesgeld …9890. Die Umsätze bleiben; ein fremdes oder versehentlich angelegtes Konto schließt du unter Bank mit „Konto ausschließen“ aus.",
     );
     expect(await ibans()).toEqual([GIRO]);
     expect(await umsaetze(TAGESGELD)).toBe(1);
@@ -223,7 +223,7 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über FinTS (Po
   });
 
   it("nennt ein ausgeschlossenes Konto nicht unter „Nicht mehr abgerufen“", async () => {
-    // Bisher abgerufen: Girokonto und Tagesgeld; das Tagesgeld ist inzwischen als „Gehört nicht zu dieser Firma“ ausgeschlossen
+    // Bisher abgerufen: Girokonto und Tagesgeld; das Tagesgeld ist inzwischen als fremd ausgeschlossen
     expect(await ibans()).toEqual([GIRO, TAGESGELD]);
     await sql`update bank_accounts set excluded_at = now() where iban = ${TAGESGELD}`;
     try {

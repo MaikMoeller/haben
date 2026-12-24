@@ -17,6 +17,7 @@ export function invoiceForDate(
   const reference = period ?? { from: date, to: date };
   return {
     contactId: recurring.contactId,
+    contactPersonId: recurring.contactPersonId,
     issueDate: date,
     serviceFrom: period?.from ?? null,
     serviceTo: period?.to ?? null,

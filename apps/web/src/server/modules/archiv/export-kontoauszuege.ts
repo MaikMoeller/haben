@@ -1,4 +1,5 @@
-import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { bankAccountArchivedSql } from "../../db/bank-open.ts";
 import { db, schema } from "../../db/index.ts";
 import { loadFile } from "../../storage.ts";
 import { csv, iso, money } from "./csv.ts";
@@ -10,7 +11,7 @@ import { yearEnd, yearStart } from "./jahr.ts";
  * Kontoauszüge im Jahresarchiv (#2546): jeder Auszug, dessen Zeitraum das Jahr berührt, auch Entwürfe und stornierte,
  * mit seiner Datei unter `bank/kontoauszuege/<Auszug-ID>/`. `bank/kontoauszug-umsaetze.csv` verbindet ihn über die
  * Umsatz-ID mit `bank/<IBAN>/umsaetze.csv`
- * (im Archiv des Jahres, in dem der Umsatz gebucht ist). Konten außerhalb der Firma (#462) fehlen.
+ * (im Archiv des Jahres, in dem der Umsatz gebucht ist). Ausgeschlossene Konten ohne Buchung (#462, #580) fehlen.
  */
 
 const AUSZUG_HEADER = ["Konto", "Auszugsnummer", "Von", "Bis", "Anfangssaldo", "Endsaldo", "Festgeschrieben", "Storniert", "Datei", "Auszug-ID"];
@@ -24,7 +25,7 @@ function auszuegeDesJahres(year: number) {
     .from(s)
     .innerJoin(a, eq(a.id, s.bankAccountId))
     .leftJoin(schema.bankStatementCancellations, eq(schema.bankStatementCancellations.statementId, s.id))
-    .where(and(gte(s.periodTo, yearStart(year)), lte(s.periodFrom, yearEnd(year)), isNull(a.excludedAt)))
+    .where(and(gte(s.periodTo, yearStart(year)), lte(s.periodFrom, yearEnd(year)), bankAccountArchivedSql("bank_statements.bank_account_id")))
     .orderBy(asc(s.periodFrom), asc(s.createdAt), asc(s.id));
 }
 

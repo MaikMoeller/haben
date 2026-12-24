@@ -36,7 +36,10 @@ test("Einzelunternehmen: was nur ein Einzelunternehmen hat, bleibt sichtbar", as
   await expect(page.getByRole("region", { name: "Für die Einkommensteuer" })).toBeVisible();
 
   await gehe(page, `/auswertungen?jahr=${YEAR}`);
-  await expect(page.getByRole("link", { name: "EÜR als CSV" })).toBeVisible();
+  // Der Dateiname nennt hinten den Betrieb (#2535)
+  const euerDatei = page.waitForEvent("download");
+  await page.getByRole("link", { name: "EÜR als CSV" }).click();
+  expect((await euerDatei).suggestedFilename()).toBe(`EÜR-${YEAR}-Mustermann-IT-Max-Mustermann.csv`);
   await expect(page.getByRole("heading", { name: `Einnahmen-Überschuss-Rechnung ${YEAR}` })).toBeVisible();
   // Der Gewinn ist nicht netto minus netto: Die Karte nennt die Bruttosummen, aus denen er sich ergibt (in der GmbH steht dort etwas anderes, gmbh-abschluss.spec.ts)
   await expect(page.getByText(/Brutto: .+ Einnahmen minus .+ Ausgaben \(EÜR\)/)).toBeVisible();

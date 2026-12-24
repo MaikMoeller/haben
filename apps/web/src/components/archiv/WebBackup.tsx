@@ -16,7 +16,7 @@ const ANBIETER = {
     skript: "/lexware-sicherung.js",
     /** Lexware: jeder Teil ist ein eigener Lauf */
     einzeln: true,
-    text: "Für den Umzug holt ein Skript deine Daten über die Web-Oberfläche, mit deiner Anmeldung in Lexware Office: Kontakte, Rechnungen, Gutschriften und Belege mit Original-PDF, E-Rechnungs-XML und Zahlungen. Es liest nur und lädt ZIP-Dateien herunter (je bis etwa 50 MB). Bei tausend Belegen dauert das rund eine Viertelstunde.",
+    text: "Für den Umzug holt ein Skript deine Daten über die Web-Oberfläche, mit deiner Anmeldung in Lexware Office: Kontakte, Artikel, Rechnungen, Gutschriften und Belege mit Original-PDF, E-Rechnungs-XML und Zahlungen. Es liest nur und lädt ZIP-Dateien herunter (je bis etwa 50 MB). Bei tausend Belegen dauert das rund eine Viertelstunde.",
     anmelden: "In app.lexware.de anmelden und die Entwicklerwerkzeuge öffnen (F12), dort die Konsole.",
     fertig: "Wenn die Konsole „Fertig“ meldet, alle heruntergeladenen Teile hier hochladen.",
     weiter: null,

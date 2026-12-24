@@ -3,6 +3,7 @@ import { parseContentDispositionFilename } from "../dateiname.ts";
 import { backoff, parseRetryAfter, RETRY_STATUSES } from "../retry.ts";
 import { describeIssue, errorMessage, isStatus, LexofficeApiError, LexofficeSchemaError } from "./fehler.ts";
 import {
+  lexArticleSchema,
   lexContactSchema,
   lexDocumentFileSchema,
   lexPaymentsSchema,
@@ -12,6 +13,7 @@ import {
   lexVoucherListItemSchema,
   lexVoucherSchema,
   pageSchema,
+  type LexArticle,
   type LexContact,
   type LexFile,
   type LexPayments,
@@ -30,6 +32,7 @@ export const LEXOFFICE_DEFAULT_BASE_URL = "https://api.lexware.io/v1";
 const VOUCHERLIST_PAGE_SIZE = 250;
 /** /contacts: Maximum nicht sicher belegt (vermutlich 250) – 100 ist auf jeden Fall erlaubt. */
 const CONTACTS_PAGE_SIZE = 100;
+const ARTICLES_PAGE_SIZE = 100;
 /** Schutz gegen eine Endlosschleife, falls die API nie `last: true` meldet. */
 const MAX_PAGES = 10_000;
 const FILE_ACCEPT = "application/pdf, image/*, application/xml, */*";
@@ -109,6 +112,16 @@ export class LexofficeClient {
       if (seen.has(c.id)) continue;
       seen.add(c.id);
       yield c;
+    }
+  }
+
+  /** Artikel aller Seiten, nach id dedupliziert. */
+  async *articles(): AsyncGenerator<LexArticle> {
+    const seen = new Set<string>();
+    for await (const a of this.#pages("/articles", {}, lexArticleSchema, ARTICLES_PAGE_SIZE)) {
+      if (seen.has(a.id)) continue;
+      seen.add(a.id);
+      yield a;
     }
   }
 

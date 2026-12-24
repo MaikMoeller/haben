@@ -5,8 +5,8 @@ import { CENTS, invoiceSchema, isoDate, lineInputSchema, optional, page, pageQue
 
 /*
  * Schemas der REST-API für Angebote (#297): lesen, Entwürfe anlegen und ändern. Positionen, Steuerangaben und Referenzen
- * beschreibt sie wie bei der Rechnung. Rabatte und Zahlungsplan setzt wie bei der Rechnung nur die Oberfläche; sie stecken
- * in net und gross, einzeln weist die API sie nicht aus.
+ * beschreibt sie wie bei der Rechnung. Rabatte und Zahlungsplan setzt nur die Oberfläche; sie stecken in net und gross,
+ * einzeln weist die API sie nicht aus.
  */
 
 const invoiceFields = invoiceSchema.shape;

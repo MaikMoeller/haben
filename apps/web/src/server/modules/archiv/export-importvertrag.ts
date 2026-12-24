@@ -1,6 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { bankAccountIncludedSql } from "../../db/bank-open.ts";
+import { bankAccountArchivedSql } from "../../db/bank-open.ts";
 import { db, schema } from "../../db/index.ts";
 import { iso, money } from "./csv.ts";
 import { yearEnd, yearStart } from "./jahr.ts";
@@ -59,7 +59,7 @@ export async function quellenFuerArchiv(year: number): Promise<(string | number 
     .where(
       and(
         sql`${schema.bankTransactions.bookingDate} between ${yearStart(year)}::date and ${yearEnd(year)}::date`,
-        bankAccountIncludedSql("bank_transactions.bank_account_id"),
+        bankAccountArchivedSql("bank_transactions.bank_account_id"),
       ),
     )
     .orderBy(
@@ -142,7 +142,7 @@ export async function klaerungenFuerArchiv(year: number): Promise<(string | numb
       and(
         sql`(${bisher.bookingDate} between ${yearStart(year)}::date and ${yearEnd(year)}::date
           or ${neu.bookingDate} between ${yearStart(year)}::date and ${yearEnd(year)}::date)`,
-        bankAccountIncludedSql("bisher.bank_account_id"),
+        bankAccountArchivedSql("bisher.bank_account_id"),
       ),
     )
     .orderBy(asc(schema.bankAccounts.iban), asc(bisher.bookingDate), asc(schema.importResolutions.createdAt));

@@ -13,7 +13,7 @@ interface Export {
 describe.skipIf(!testDatabaseUrl)("Umzug in eine neue Instanz mit Tags (#2377)", () => {
   let sql: postgres.Sql;
   let iw: typeof import("./index.ts");
-  const neu = () => leeren(sql)`truncate company, contacts, tags, contact_tags, audit_log, audit_chain cascade`;
+  const neu = () => leeren(sql)`truncate company, contacts, contact_versions, tags, contact_tags, audit_log, audit_chain cascade`;
   beforeAll(async () => {
     sql = await setupTestDb();
     iw = await import("./index.ts");

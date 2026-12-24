@@ -238,6 +238,19 @@ describe.skipIf(!testDatabaseUrl)("Export der BWA (Postgres, #1635)", () => {
     expect(vorher.versteuerung).toBe("ist");
   }, 60_000);
 
+  it("Kleinunternehmer: im Kopf des Zeitraums, beim Wechsel im Zeitraum teils (SKR03, ist)", async () => {
+    await reset("ist", "SKR03", "einzelunternehmen");
+    // Vor dem Tag galt § 19 UStG, ab ihm die Regelbesteuerung
+    await sql`update company set regelbesteuerung_ab = '2026-03-01' where id = 1`;
+    const stand = async (von: string, bis: string) =>
+      (await bwaExport.bwaExport({ zeitraum: { von, bis }, vergleich: "keiner", leer: false }, "2026-04-03")).kleinunternehmer;
+    expect([await stand("2026-01-01", "2026-02-28"), await stand("2026-01-01", "2026-03-31"), await stand("2026-03-01", "2026-03-31")]).toEqual([
+      "ganz",
+      "teils",
+      "nein",
+    ]);
+  }, 60_000);
+
   it("Einzelunternehmen: eine aufgehobene Zahlung an das Finanzamt hebt sich auch je Konto auf (SKR04, ist)", async () => {
     await reset("ist", "SKR04", "einzelunternehmen");
     await bank.importStatement(actor, { bytes: dkbCsv([umsatz("12.03.26", "Finanzamt USt", "-500,00")]), filename: "maerz.csv" }, null);

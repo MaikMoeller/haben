@@ -1,7 +1,7 @@
 import { formatEuro, type Cents, type Warum, type WarumTeil } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { siehtSeite } from "../lib/rollen.ts";
-import { ScrollTable } from "./ScrollTable.tsx";
+import { ScrollBox } from "./ScrollTable.tsx";
 
 /*
  * „Warum?“ je Zeile der BWA (#1380): die Abweichung der aufgeklappten Zeile zum Vergleich nach Kontakt bzw. Anlage, die größten einzeln,
@@ -68,50 +68,52 @@ export function BwaWarum({ warum, zeitraum, vergleich, rolle }: { warum: Warum; 
       {warum.teile.length === 0 && warum.uebrige === null ? (
         <p className="muted">Keine Abweichung zum Vergleich.</p>
       ) : (
-        <ScrollTable className="report-table">
-          <caption className="visually-hidden">
-            Abweichung {zeitraum} zu {vergleich} nach {warum.mitAnlagen ? "Kontakt oder Anlage" : "Kontakt"}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">{warum.mitAnlagen ? "Kontakt oder Anlage" : "Kontakt"}</th>
-              <th scope="col">Art</th>
-              <th scope="col" className="num">
-                {zeitraum}
-              </th>
-              <th scope="col" className="num">
-                {vergleich}
-              </th>
-              <th scope="col" className="num">
-                Abweichung
-              </th>
-              <th scope="col">Vorgänge</th>
-            </tr>
-          </thead>
-          <tbody>
-            {warum.teile.map((t) => (
-              <TeilZeile key={t.schluessel} teil={t} rolle={rolle} />
-            ))}
-            {warum.uebrige && (
+        <ScrollBox label={warum.mitAnlagen ? "Abweichung nach Kontakt oder Anlage" : "Abweichung nach Kontakt"}>
+          <table className="report-table">
+            <caption className="visually-hidden">
+              Abweichung {zeitraum} zu {vergleich} nach {warum.mitAnlagen ? "Kontakt oder Anlage" : "Kontakt"}
+            </caption>
+            <thead>
               <tr>
-                <th scope="row">übrige ({kontakte(warum.uebrige.anzahlKontakte, warum.mitAnlagen)})</th>
-                <td colSpan={3} />
-                <td className="num">{formatEuro(warum.uebrige.differenz)}</td>
+                <th scope="col">{warum.mitAnlagen ? "Kontakt oder Anlage" : "Kontakt"}</th>
+                <th scope="col">Art</th>
+                <th scope="col" className="num">
+                  {zeitraum}
+                </th>
+                <th scope="col" className="num">
+                  {vergleich}
+                </th>
+                <th scope="col" className="num">
+                  Abweichung
+                </th>
+                <th scope="col">Vorgänge</th>
+              </tr>
+            </thead>
+            <tbody>
+              {warum.teile.map((t) => (
+                <TeilZeile key={t.schluessel} teil={t} rolle={rolle} />
+              ))}
+              {warum.uebrige && (
+                <tr>
+                  <th scope="row">übrige ({kontakte(warum.uebrige.anzahlKontakte, warum.mitAnlagen)})</th>
+                  <td colSpan={3} />
+                  <td className="num">{formatEuro(warum.uebrige.differenz)}</td>
+                  <td />
+                </tr>
+              )}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Abweichung der Zeile</th>
+                <td />
+                <td className="num">{formatEuro(warum.betrag)}</td>
+                <td className="num">{formatEuro(warum.vergleich)}</td>
+                <td className="num">{formatEuro(warum.abweichung)}</td>
                 <td />
               </tr>
-            )}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">Abweichung der Zeile</th>
-              <td />
-              <td className="num">{formatEuro(warum.betrag)}</td>
-              <td className="num">{formatEuro(warum.vergleich)}</td>
-              <td className="num">{formatEuro(warum.abweichung)}</td>
-              <td />
-            </tr>
-          </tfoot>
-        </ScrollTable>
+            </tfoot>
+          </table>
+        </ScrollBox>
       )}
       {warum.unveraendert > 0 && <p className="small muted">{kontakte(warum.unveraendert, warum.mitAnlagen)} unverändert</p>}
     </section>

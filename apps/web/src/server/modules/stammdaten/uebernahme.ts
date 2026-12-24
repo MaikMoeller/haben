@@ -112,18 +112,19 @@ export async function einheitenUebernehmen(tx: Tx, units: readonly unknown[]): P
   }
 }
 
-const herkunftSevdesk = z.object({ sevdeskId: z.string().max(100).nullable() });
+// lexofficeId erst ab Formatversion 39 (#1910)
+const herkunftArtikel = z.object({ sevdeskId: z.string().max(100).nullable(), lexofficeId: z.string().max(100).nullable().default(null) });
 
 export async function artikelUebernehmen(tx: Tx, articles: readonly unknown[]): Promise<void> {
   for (const raw of articles) {
     const bezeichnung = `Artikel ${genannt(raw, "description")}`;
     const input = geprueft(articleInputSchema, raw, bezeichnung);
-    const { sevdeskId, archivedAt } = geprueft(herkunftSevdesk.extend(archiviert.shape), raw, bezeichnung);
+    const { sevdeskId, lexofficeId, archivedAt } = geprueft(herkunftArtikel.extend(archiviert.shape), raw, bezeichnung);
     const created = await mitBezeichnung(bezeichnung, () => insertArticle(tx, input));
-    if (sevdeskId || archivedAt) {
+    if (sevdeskId || lexofficeId || archivedAt) {
       await tx
         .update(schema.articles)
-        .set({ sevdeskId, archivedAt: seitDerUebernahme(archivedAt) })
+        .set({ sevdeskId, lexofficeId, archivedAt: seitDerUebernahme(archivedAt) })
         .where(eq(schema.articles.id, created.id));
     }
   }
@@ -195,21 +196,41 @@ export async function kontakteUebernehmen(
     const bezeichnung = `Ansprechpartner ${genannt(raw, "name")}`;
     const { contactId, deactivatedAt } = geprueft(z.object({ contactId: z.uuid(), deactivatedAt: zeitpunkt }), raw, bezeichnung);
     const input = geprueft(contactPersonInputSchema, raw, bezeichnung);
-    const id = await mitBezeichnung(bezeichnung, () => insertContactPerson(tx, actor, contactId, input));
+    // Eine deaktivierte Person ist nie Standard (#3880), auch nicht laut einer veränderten Datei
+    const isDefault = input.isDefault && !deactivatedAt;
+    const id = await mitBezeichnung(bezeichnung, () => insertContactPerson(tx, actor, contactId, { ...input, isDefault }));
     if (deactivatedAt) await tx.update(schema.contactPersons).set({ deactivatedAt: new Date() }).where(eq(schema.contactPersons.id, id));
   }
 }
 
-/** `version`: Version der Exportdatei; bis 20 setzte Haben die Anrede der Mahnung selbst vor die Einleitung (#355) */
-export async function textbausteineUebernehmen(tx: Tx, blocks: readonly unknown[], version: number): Promise<void> {
+/**
+ * `version`: Version der Exportdatei; bis 20 setzte Haben die Anrede der Mahnung selbst vor die Einleitung (#355).
+ * `profile` wie bei kontakteUebernehmen
+ */
+export async function textbausteineUebernehmen(
+  tx: Tx,
+  blocks: readonly unknown[],
+  version: number,
+  profile: ReadonlyMap<string, string> = new Map(),
+): Promise<void> {
   for (const raw of blocks.flatMap(alterMahnungsStandard)) {
     const bezeichnung = `Textbaustein ${genannt(raw, "name")}`;
     const input = geprueft(textBlockInputSchema, raw, bezeichnung);
+    if (input.letterheadProfileId) {
+      // Ohne sein Profil gälte der Standard für alle Marken, deshalb kein Rückfall wie am Kontakt (#245)
+      const id = profile.get(input.letterheadProfileId);
+      if (!id) throw new UebernahmeError(`${bezeichnung}: Das Markenprofil, für das er Standard ist, fehlt in der Datei.`);
+      input.letterheadProfileId = id;
+    }
     if (version <= 20 && input.kind === "kopf" && input.standardFuer?.startsWith("mahnstufe_")) input.text = withDunningSalutation(input.text);
     const { archivedAt } = geprueft(archiviert, raw, bezeichnung);
     const created = await mitBezeichnung(bezeichnung, () => insertTextBlock(tx, input, { uebernommen: true }));
     // Archiviert ist kein Standard mehr (#1494), wie bei setTextBlockArchived
-    if (archivedAt) await tx.update(schema.textBlocks).set({ archivedAt: new Date(), standardFuer: null }).where(eq(schema.textBlocks.id, created.id));
+    if (archivedAt)
+      await tx
+        .update(schema.textBlocks)
+        .set({ archivedAt: new Date(), standardFuer: null, letterheadProfileId: null })
+        .where(eq(schema.textBlocks.id, created.id));
   }
 }
 
@@ -251,7 +272,7 @@ export async function alteStandardEinleitungen(tx: Tx, company: unknown): Promis
     { text: alt.quoteIntro ?? "", standardFuer: "angebot" as const, name: "Standard-Einleitung für Angebote" },
   ];
   for (const { text, standardFuer, name } of vorgaben) {
-    if (!text || (await standardTexte(standardFuer, tx)).kopf) continue;
-    await insertTextBlock(tx, { name, kind: "kopf", text, contactId: null, standardFuer }, { uebernommen: true });
+    if (!text || (await standardTexte(standardFuer, null, tx)).kopf) continue;
+    await insertTextBlock(tx, { name, kind: "kopf", text, contactId: null, standardFuer, letterheadProfileId: null }, { uebernommen: true });
   }
 }

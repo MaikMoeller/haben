@@ -84,18 +84,38 @@ describe("Sphären an KOST1 (#497)", () => {
 });
 
 describe("Betriebe an KOST1 (#484)", () => {
-  const pv = { id: "b-pv", name: "Photovoltaik", einkunftsart: "gewerbe", isFallback: true, ohneVorsteuerabzug: null } as const;
-  const lehre = { id: "b-lehre", name: "Lehrtätigkeit", einkunftsart: "selbstaendig", isFallback: false, ohneVorsteuerabzug: null } as const;
+  const pv = {
+    id: "b-pv",
+    name: "Photovoltaik",
+    einkunftsart: "gewerbe",
+    isFallback: true,
+    ohneVorsteuerabzug: null,
+    steuernummer: null,
+    bundesland: null,
+    wIdnr: null,
+  } as const;
+  const lehre = {
+    id: "b-lehre",
+    name: "Lehrtätigkeit",
+    einkunftsart: "selbstaendig",
+    isFallback: false,
+    ohneVorsteuerabzug: null,
+    steuernummer: null,
+    bundesland: null,
+    wIdnr: null,
+  } as const;
   const kost1 = { id: "pv1", dimension: "kost1", code: "PV1", name: "PV 1", sphaere: null, betriebId: "b-pv", archivedAt: null } as const;
 
   it("zeigt den Schalter ohne Betriebe und ohne Formular", () => {
-    const karte = renderToStaticMarkup(createElement(BetriebeKarte, { betriebe: [], aktiv: false, firmaOhneVorsteuerabzug: false }));
+    const karte = renderToStaticMarkup(createElement(BetriebeKarte, { betriebe: [], aktiv: false, firmaOhneVorsteuerabzug: false, firmaBundesland: null }));
     expect(karte).toContain("Mehrere Betriebe erfassen");
     expect(karte).not.toContain("Neuer Betrieb");
   });
 
   it("zeigt mit eingeschalteten Betrieben die Betriebe, den Fallback, das Formular und den Hinweis zur Steuerberatung", () => {
-    const karte = renderToStaticMarkup(createElement(BetriebeKarte, { betriebe: [pv, lehre], aktiv: true, firmaOhneVorsteuerabzug: false }));
+    const karte = renderToStaticMarkup(
+      createElement(BetriebeKarte, { betriebe: [pv, lehre], aktiv: true, firmaOhneVorsteuerabzug: false, firmaBundesland: null }),
+    );
     expect(karte).toContain("Photovoltaik");
     expect(karte).toContain("Gewerbebetrieb");
     expect(karte).toContain("Selbständige Arbeit");
@@ -120,16 +140,78 @@ describe("Betriebe an KOST1 (#484)", () => {
   });
 
   it("zeigt beim Bearbeiten eines Betriebs ohne Einkunftsart „Bitte wählen“ statt Gewerbebetrieb", () => {
-    const ohne = { id: "b-alt", name: "Hauptbetrieb", einkunftsart: null, isFallback: true, ohneVorsteuerabzug: null } as const;
+    const ohne = {
+      id: "b-alt",
+      name: "Hauptbetrieb",
+      einkunftsart: null,
+      isFallback: true,
+      ohneVorsteuerabzug: null,
+      steuernummer: null,
+      bundesland: null,
+      wIdnr: null,
+    } as const;
     const formular = renderToStaticMarkup(
-      createElement(BetriebBearbeiten, { betrieb: ohne, firmaOhne: false, busy: false, run: vi.fn(), setNotice: vi.fn(), onClose: vi.fn() }),
+      createElement(BetriebBearbeiten, { betrieb: ohne, firmaOhne: false, firmaLand: null, busy: false, run: vi.fn(), setNotice: vi.fn(), onClose: vi.fn() }),
     );
     expect(formular).toContain("Bitte wählen");
     expect(formular).not.toContain(">Gewerbebetrieb<");
     const mit = renderToStaticMarkup(
-      createElement(BetriebBearbeiten, { betrieb: pv, firmaOhne: false, busy: false, run: vi.fn(), setNotice: vi.fn(), onClose: vi.fn() }),
+      createElement(BetriebBearbeiten, { betrieb: pv, firmaOhne: false, firmaLand: null, busy: false, run: vi.fn(), setNotice: vi.fn(), onClose: vi.fn() }),
     );
     expect(mit).toContain("Gewerbebetrieb");
+  });
+
+  it("bietet Steuernummer, Bundesland und W-IdNr an und zeigt die gespeicherten Steuerdaten (#484)", () => {
+    const mitSteuer = { ...lehre, steuernummer: "198/113/10010", bundesland: "BY", wIdnr: "DE123456788-00001" } as const;
+    const karte = renderToStaticMarkup(
+      createElement(BetriebeKarte, { betriebe: [pv, mitSteuer], aktiv: true, firmaOhneVorsteuerabzug: false, firmaBundesland: "BY" }),
+    );
+    expect(karte).toContain("Steuernummer</label>");
+    expect(karte).toContain("W-IdNr</label>");
+    expect(karte).toContain("Eigene Steuernummer 198/113/10010");
+    expect(karte).toContain("W-IdNr DE123456788-00001");
+    expect(karte.match(/Eigene Steuernummer 198/g)).toHaveLength(1);
+    const formular = renderToStaticMarkup(
+      createElement(BetriebBearbeiten, {
+        betrieb: mitSteuer,
+        firmaOhne: false,
+        firmaLand: "BY",
+        busy: false,
+        run: vi.fn(),
+        setNotice: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    expect(formular).toContain('value="198/113/10010"');
+    expect(formular).toContain('value="DE123456788-00001"');
+  });
+
+  // Design 3-5, P1-3: Eigene Steuernummer und W-IdNr sind selten (DESIGN.md, Felder): zu, mit Gesetztem hinter dem Titel
+  it("klappt die Steuerdaten des Betriebs ein: ohne Angabe zu, mit Angabe offen und mit Auskunft; das Bundesland erst mit Steuernummer", () => {
+    const bearbeiten = (betrieb: Omit<typeof pv, "steuernummer" | "bundesland"> & { steuernummer: string | null; bundesland: "BY" | null }) =>
+      renderToStaticMarkup(
+        createElement(BetriebBearbeiten, { betrieb, firmaOhne: false, firmaLand: "BY", busy: false, run: vi.fn(), setNotice: vi.fn(), onClose: vi.fn() }),
+      );
+    const leer = bearbeiten(pv);
+    expect(leer).toContain("Eigene Steuernummer und W-IdNr");
+    expect(leer).not.toMatch(/<details[^>]* open/);
+    // Auch mit der Firma als Land steht kein Bundesland da, solange keine Steuernummer eingetragen ist
+    expect(leer).not.toContain("Bundesland der Steuernummer");
+    const mit = bearbeiten({ ...pv, steuernummer: "198/113/10010", bundesland: "BY" });
+    expect(mit).toMatch(/<details[^>]* open/);
+    expect(mit).toContain("St.-Nr. 198/113/10010");
+    expect(mit).toContain("Bundesland der Steuernummer von Photovoltaik");
+  });
+
+  it("nennt am Namen des Betriebs die Grenze der Anlage EÜR und öffnet den Betrieb aus dem Link zum Bearbeiten", () => {
+    const karte = (offen: string | undefined) =>
+      renderToStaticMarkup(
+        createElement(BetriebeKarte, { betriebe: [pv, lehre], aktiv: true, firmaOhneVorsteuerabzug: false, firmaBundesland: null, offenerBetrieb: offen }),
+      );
+    expect(karte(undefined)).toContain("höchstens 25 Zeichen");
+    expect(karte(undefined)).not.toContain("Name von Lehrtätigkeit");
+    expect(karte("b-lehre")).toContain("Name von Lehrtätigkeit");
+    expect(karte("b-lehre")).not.toContain("Name von Photovoltaik");
   });
 
   it("nennt bei einer alten KOST1 ohne Betrieb „Ohne Betrieb“, bei KOST2 nichts", () => {
@@ -148,7 +230,16 @@ describe("Betriebe an KOST1 (#484)", () => {
 });
 
 describe("Betriebe nur im Einzelunternehmen und e.K. (#484)", () => {
-  const pv = { id: "b-pv", name: "Photovoltaik", einkunftsart: "gewerbe", isFallback: true, ohneVorsteuerabzug: null } as const;
+  const pv = {
+    id: "b-pv",
+    name: "Photovoltaik",
+    einkunftsart: "gewerbe",
+    isFallback: true,
+    ohneVorsteuerabzug: null,
+    steuernummer: null,
+    bundesland: null,
+    wIdnr: null,
+  } as const;
   const konten = (rechtsform: "einzelunternehmen" | "ek" | "gbr" | "gmbh" | "ug") =>
     renderToStaticMarkup(
       createElement(KontenBereich, {
@@ -156,7 +247,7 @@ describe("Betriebe nur im Einzelunternehmen und e.K. (#484)", () => {
         costCenters: [],
         betriebe: [pv],
         // Schalter gespeichert, etwa aus der Zeit vor einem Wechsel der Rechtsform
-        company: { rechtsform, sphaeren: false, mehrereBetriebe: true, ohneVorsteuerabzug: false },
+        company: { rechtsform, sphaeren: false, mehrereBetriebe: true, ohneVorsteuerabzug: false, bundesland: null },
       }),
     );
 

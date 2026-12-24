@@ -11,6 +11,7 @@ const beispiel: BwaExport = {
   firma: "Nordlicht Software GmbH",
   kontenrahmen: "SKR04",
   versteuerung: "soll",
+  kleinunternehmer: "nein",
   zeitraum: { von: "2026-03-01", bis: "2026-03-31" },
   kumuliert: { von: "2026-01-01", bis: "2026-03-31" },
   vergleichArt: "vorjahr",
@@ -72,7 +73,7 @@ const beispiel: BwaExport = {
 describe("BWA als PDF", () => {
   it("Tabelle wie auf der Seite: leere Zeilen fehlen, Beträge in Euro, Anteil und Abweichung in Prozent", () => {
     const data = bwaPdfData(beispiel);
-    expect(data.spalten).toEqual(["Position", "Mär 2026", "Anteil", "Mär 2025", "Abweichung", "in %", "Kumuliert Q1/2026", "Kumuliert Q1/2025"]);
+    expect(data.spalten).toEqual(["Position", "Mär 2026", "Anteil", "Mär 2025", "Abweichung", "in %", "Kumuliert Jan–Mär 2026", "Kumuliert Jan–Mär 2025"]);
     expect(data.zeilen).toEqual([
       { art: "zeile", zellen: ["Umsatzerlöse", "12.000,00", "100,0 %", "10.000,00", "2.000,00", "+20,0 %", "30.000,00", "25.000,00"] },
       { art: "summe", zellen: ["Gesamtleistung", "12.000,00", "100,0 %", "10.000,00", "2.000,00", "+20,0 %", "30.000,00", "25.000,00"] },
@@ -108,7 +109,7 @@ describe("BWA als PDF", () => {
       vergleichKumuliert: null,
       kennzahlen: { ...beispiel.kennzahlen, vergleich: null },
     });
-    expect(data.spalten).toEqual(["Position", "Mär 2026", "Anteil", "Kumuliert Q1/2026"]);
+    expect(data.spalten).toEqual(["Position", "Mär 2026", "Anteil", "Kumuliert Jan–Mär 2026"]);
     expect(data.zeilen[0]?.zellen).toHaveLength(4);
     expect(data.kennzahlen[0]?.vergleich).toBeNull();
   });

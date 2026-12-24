@@ -150,7 +150,7 @@ test("nach dem Stilllegen des Standardkontos zeigt „Bank“ wieder alle Konten
 
 test("nach dem Ausschließen des Standardkontos zeigt „Bank“ wieder alle Konten", async () => {
   await alsStandard("Depot-Verrechnung");
-  await zeilenAktion("Depot-Verrechnung", "Gehört nicht zu dieser Firma …");
+  await zeilenAktion("Depot-Verrechnung", "Konto ausschließen …");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: /ausschließen/i }).click();
   await expect(dialog).toBeHidden();

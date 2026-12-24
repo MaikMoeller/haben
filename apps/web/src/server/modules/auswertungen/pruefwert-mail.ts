@@ -10,12 +10,17 @@ import type { AbgleichZeile } from "./abgleich.ts";
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
 
-/** Ob das Audit-Log seit Eintrag seq mehr enthält als die Protokollzeilen der Prüfwert-Mails selbst */
+/**
+ * Ob das Audit-Log seit Eintrag seq mehr enthält als die Protokollzeilen der Prüfwert-Mails selbst und die
+ * Momentaufnahmen der Liquidität (#2539), die der Zeitplaner jede Woche ohne Zutun anlegt
+ */
 async function changedSince(seq: number): Promise<boolean> {
   const [row] = await db
     .select({ seq: schema.auditLog.seq })
     .from(schema.auditLog)
-    .where(sql`${schema.auditLog.seq} > ${seq} and not (${schema.auditLog.tableName} = 'mail_log' and ${schema.auditLog.newValue} ->> 'kind' = 'pruefwert')`)
+    .where(
+      sql`${schema.auditLog.seq} > ${seq} and ${schema.auditLog.tableName} <> 'liquidity_snapshots' and not (${schema.auditLog.tableName} = 'mail_log' and ${schema.auditLog.newValue} ->> 'kind' = 'pruefwert')`,
+    )
     .limit(1);
   return row !== undefined;
 }

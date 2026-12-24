@@ -152,10 +152,10 @@ export async function deleteQuoteDraft(actor: string, id: string): Promise<void>
   await removeFiles(unused);
 }
 
-/** Neues Angebot mit den Vorgaben aus den Firmendaten */
-export async function newQuoteDefaults(today: string, q: typeof db | Tx = db) {
+/** Neues Angebot mit den Vorgaben aus den Firmendaten; `profil` ist sein Markenprofil (#245), null das Standardprofil */
+export async function newQuoteDefaults(today: string, profil: string | null = null, q: typeof db | Tx = db) {
   // Standard-Textbausteine für Angebote (#1494): Kopftext als Einleitung, Fußtext als Hinweis
-  const [company, standard] = await Promise.all([loadCompany(q), standardTexte("angebot", q)]);
+  const [company, standard] = await Promise.all([loadCompany(q), standardTexte("angebot", profil, q)]);
   return {
     contactId: null,
     issueDate: today,

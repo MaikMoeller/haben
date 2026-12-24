@@ -1,17 +1,11 @@
-import { mapSevPart, SevdeskApiError, type SevArticle, type SevdeskClient, type SevPart, type SevUnitOption, type SevUnity } from "@haben/import";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { withActor } from "../../db/actor.ts";
-import { db, schema, type Tx } from "../../db/index.ts";
+import { mapSevPart, SevdeskApiError, type SevdeskClient, type SevPart, type SevUnitOption, type SevUnity } from "@haben/import";
+import { db, schema } from "../../db/index.ts";
 import type { LexofficeImportProgress } from "../../db/schema.ts";
-import { insertArticle, listUnits } from "../stammdaten/index.ts";
+import { listUnits } from "../stammdaten/index.ts";
+import { storeSourceArticle } from "./umzug-artikel.ts";
 import { progressMessage } from "./umzug-gemeinsam.ts";
 
-/*
- * Artikel aus sevDesk (GET /Part) in den Artikelkatalog (#472). Angelegt wird wie beim CSV-Import über insertArticle,
- * danach bekommt der Artikel die sevDesk-ID. Ein neuer Abruf überspringt jeden Artikel mit bekannter ID und überschreibt
- * nichts, was in Haben geändert wurde. Ein vorhandener Artikel mit gleicher Nummer (ohne Nummer: gleicher Bezeichnung)
- * und ohne sevDesk-Herkunft wird verknüpft statt verdoppelt, wie ein Kontakt mit gleichem Namen.
- */
+/* Artikel aus sevDesk (GET /Part) in den Artikelkatalog (#472); wie gespeichert wird, steht in umzug-artikel.ts */
 
 function isFatal(error: unknown, signal: AbortSignal): boolean {
   if (error instanceof SevdeskApiError && (error.status === 401 || error.status === 403)) return true;
@@ -21,40 +15,6 @@ function isFatal(error: unknown, signal: AbortSignal): boolean {
 /** Eigene, nicht archivierte Einheiten mit ihrem UN/ECE-Code; die festen kennt resolveSevUnity selbst */
 async function ownUnits(): Promise<SevUnitOption[]> {
   return (await listUnits()).filter((u) => !u.archivedAt).map((u) => ({ label: u.label, code: u.code }));
-}
-
-/** Vorhandener Artikel ohne sevDesk-Herkunft mit gleicher Nummer, ohne Nummer mit gleicher Bezeichnung */
-async function sameArticle(tx: Tx, article: SevArticle): Promise<string | null> {
-  const match = article.number
-    ? sql`lower(trim(${schema.articles.number})) = lower(${article.number})`
-    : and(eq(schema.articles.number, ""), sql`lower(trim(${schema.articles.description})) = lower(${article.description})`);
-  const [row] = await tx
-    .select({ id: schema.articles.id })
-    .from(schema.articles)
-    .where(and(isNull(schema.articles.sevdeskId), match))
-    .orderBy(asc(schema.articles.createdAt))
-    .limit(1);
-  return row?.id ?? null;
-}
-
-/** "created" neu angelegt, "linked" mit vorhandenem verknüpft, "known" schon übernommen (gleichzeitiger Lauf) */
-async function storeArticle(actor: string, article: SevArticle): Promise<"created" | "linked" | "known"> {
-  return withActor(actor, async (tx) => {
-    const [known] = await tx.select({ id: schema.articles.id }).from(schema.articles).where(eq(schema.articles.sevdeskId, article.sevdeskId));
-    if (known) return "known";
-    const same = await sameArticle(tx, article);
-    if (same) {
-      await tx.update(schema.articles).set({ sevdeskId: article.sevdeskId }).where(eq(schema.articles.id, same));
-      return "linked";
-    }
-    const { sevdeskId, archived, ...input } = article;
-    const row = await insertArticle(tx, input);
-    await tx
-      .update(schema.articles)
-      .set({ sevdeskId, archivedAt: archived ? new Date() : null })
-      .where(eq(schema.articles.id, row.id));
-    return "created";
-  });
 }
 
 export async function importSevdeskArticles(actor: string, client: SevdeskClient, progress: LexofficeImportProgress, signal: AbortSignal): Promise<void> {
@@ -90,7 +50,8 @@ export async function importSevdeskArticles(actor: string, client: SevdeskClient
       continue;
     }
     try {
-      const result = await storeArticle(actor, mapped.article);
+      const { sevdeskId, ...article } = mapped.article;
+      const result = await storeSourceArticle(actor, "sevdeskId", sevdeskId, article);
       if (result === "known") stats.known += 1;
       else stats[result === "created" ? "imported" : "linked"] += 1;
       if (result === "created") for (const field of mapped.ignored) ignored.set(field, (ignored.get(field) ?? 0) + 1);

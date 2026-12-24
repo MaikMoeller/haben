@@ -159,6 +159,15 @@ Unten auf der Seite trägst du ein, wie viel mindestens auf den Konten bleiben s
 
 Ein KI-Assistent liest dieselbe Vorschau samt Warnung über das Werkzeug `liquiditaet` ([KI-Assistenten](ki-assistenten.md#werkzeuge)).
 
+## Momentaufnahmen
+
+Einmal je Woche, ab Montag, speichert Haben, was die Vorschau für die nächsten 13 Wochen erwartet: Kontostand am Start, Stand je Tag und die Summe je Quelle und Woche, ohne Namen und Einzelposten. Eine Ansicht dazu gibt es noch nicht; die Aufnahmen sind die Grundlage für einen Vergleich der Vorschau mit den Kontoständen.
+
+- Die erste entsteht kurz nach dem Update. Lief Haben am Montag nicht, holt es die Aufnahme in derselben Woche nach, eine ganz verpasste Woche nicht.
+- Ohne Kontostand gibt es keine Aufnahme; einer nur für Kreditkarten oder Rücklagen genügt nicht.
+- Ohne Zeitplaner ([`HABEN_SCHEDULER=off`](installation-konfiguration.md#umgebungsvariablen)) entstehen keine Aufnahmen, einen Rückblick auf diese Zeit gibt es dann nicht.
+- Nach zwei Jahren löscht Haben sie; das [Änderungsprotokoll](architektur.md#unveränderbarkeit-und-manipulationserkennung) behält ihren Inhalt.
+
 ## Grenzen
 
 - Beiträge zur Berufsgenossenschaft, Erstattungen aus U1 und U2, Privatentnahmen und angenommene Angebote ohne Zahlungsplan fehlen.

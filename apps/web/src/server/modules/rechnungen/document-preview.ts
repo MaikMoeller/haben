@@ -65,6 +65,7 @@ import { documentReferences, referenceColumns, referenceFieldsSchema } from "./o
 import { quoteCalculation } from "./quote-calculation.ts";
 import { factoringSchema } from "./factoring.ts";
 import { outgoingTaxColumns, outgoingTaxDetailsSchema } from "./tax-details.ts";
+import { belegSaetze } from "./beleg-markenprofil.ts";
 import { angebotMitPlatzhaltern, rechnungMitPlatzhaltern } from "./beleg-platzhalter.ts";
 
 /*
@@ -325,11 +326,12 @@ export async function documentPreview(input: Input): Promise<DocumentPreview> {
   });
   // Abgezogene Abschlagsrechnungen wie im Entwurfs-PDF, mit ihrem Anteil nach § 35a EStG (#1667); nur IDs, die es geben kann
   const deducted = input.kind === "rechnung" ? await deductedRefs(input.lines.filter((line) => z.uuid().safeParse(line.deductionOf).success)) : [];
+  const saetze = await belegSaetze(db, company, { seller });
   const t = texts(input.language, input.currency);
   const data =
     input.kind === "angebot"
-      ? quotePdfData(angebotMitPlatzhaltern(quoteDocument(input, seller, buyer, letterhead), company))
-      : pdfData(rechnungMitPlatzhaltern(invoiceDocument(input, seller, buyer, letterhead, directDebit, deducted), company));
+      ? quotePdfData(angebotMitPlatzhaltern(quoteDocument(input, seller, buyer, letterhead), saetze))
+      : pdfData(rechnungMitPlatzhaltern(invoiceDocument(input, seller, buyer, letterhead, directDebit, deducted), saetze));
   const { draft: _noMark, ...sheet } = asDraft(data, t);
   return renderPreview(
     input.kind === "angebot" ? "angebot" : "rechnung",

@@ -2,6 +2,7 @@ import { faltZeile, fristUeberfaellig, periodKey, textWert, type Bundesland, typ
 import { and, eq, inArray } from "drizzle-orm";
 import { kleinunternehmerHistory, loadCompany } from "../stammdaten/index.ts";
 import { db, schema } from "../../db/index.ts";
+import { euerAbgegebeneJahre } from "../auswertungen/index.ts";
 import { gbrGewstPflicht } from "../jahreserklaerung/index.ts";
 import { openAppealDeadlines } from "./postfach.ts";
 import { loadActiveCertificate } from "../elster/index.ts";
@@ -43,7 +44,7 @@ const shift = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:0
  * Voranmeldung, Erklärung oder E-Bilanz, sobald sie echt übermittelt oder außerhalb von Haben abgegeben und hier vermerkt ist.
  */
 export async function listFristen(today: string): Promise<Frist[]> {
-  const [company, certificate, appeals, start, sentReturns, sentAnnual, ebilanzVermerkt] = await Promise.all([
+  const [company, certificate, appeals, start, sentReturns, sentJahreserklaerungen, euerJahre, ebilanzVermerkt] = await Promise.all([
     loadCompany(),
     loadActiveCertificate(),
     openAppealDeadlines(today),
@@ -53,9 +54,12 @@ export async function listFristen(today: string): Promise<Frist[]> {
       .select({ form: schema.annualSubmissions.form, year: schema.annualSubmissions.year })
       .from(schema.annualSubmissions)
       .where(and(inArray(schema.annualSubmissions.kind, ["send", "vermerk"]), eq(schema.annualSubmissions.ok, true))),
+    // Die Anlage EÜR mit Betrieben ist erst mit der Abgabe jedes Betriebs erledigt (#484)
+    euerAbgegebeneJahre(),
     // Die E-Bilanz, außerhalb von Haben übermittelt, steht als Vermerk zum Jahresabschluss da (#2174)
     db.select({ year: schema.abschlussVermerke.year }).from(schema.abschlussVermerke).where(eq(schema.abschlussVermerke.art, "ebilanz")),
   ]);
+  const sentAnnual = [...sentJahreserklaerungen.filter((s) => s.form !== "euer"), ...[...euerJahre].map((year) => ({ form: "euer" as const, year }))];
   const bis = shift(today, 365);
   // Erledigtes der letzten 60 Tage zur Übersicht, Offenes ohne Grenze
   const seit = shift(today, -60);

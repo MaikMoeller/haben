@@ -16,15 +16,17 @@ Trittst du mit einem Unternehmen unter mehreren Marken auf, etwa mit zwei Angebo
 - Gestaltung: Logo, Akzentfarbe, Schrift, Briefpapier, Fußzeile und Layouts, also alle Karten dieser Seite.
 - Kontaktangaben: **Marke**, **E-Mail**, **Telefon** und **Website**. E-Mail und Telefon ersetzen die aus den [Firmendaten](einrichtung.md#firmendaten), auf dem Blatt und in der E-Rechnung (BT-34, BT-42, BT-43); leer bleiben die der Firma. Marke und Website stehen in den Platzhaltern `{marke}` und `{website}` der [Fußzeile](#fußzeile) und im [Feldvertrag](belegvorlagen.md#felder).
 - **Zahlungskonto**: eines der [weiteren Zahlungskonten](rechnungen-zahlung.md#zahlungskonto); es gilt, wenn am Beleg keins gewählt ist.
+- E-Mails: [Absender](einrichtung-email.md#absender-je-marke) und Vorlagen unter **Einstellungen › E-Mail**.
+- Texte: eigene Sätze unter **Einstellungen › Belegtexte** und eigene [Standard-Textbausteine](rechnungen-texte.md#standard-je-belegart) für Kopf- und Fußtext.
 
-Name, Anschrift, Steuernummer, USt-IdNr., Registerangaben und Nummernkreise bleiben die der Firma, auf jedem Beleg.
+Was ein Profil nicht angibt, kommt von der Firma. Name, Anschrift, Steuernummer, USt-IdNr., Registerangaben und Nummernkreise bleiben die der Firma, auf jedem Beleg.
 
 - Das erste Profil heißt **Standard**; es ist die Gestaltung, die du bisher hattest. Ein neues Profil übernimmt dessen Akzentfarbe, Schrift, Fußzeile und Layouts; Logo und Briefpapier lädst du je Profil hoch. Höchstens zehn Profile.
 - Ab dem zweiten Profil wählst du oben in der Karte, für welches Profil die Karten darunter gelten (**Gestaltung bearbeiten für**). Das Zahnrad in der [Vorschau](rechnungen.md#vorschau) bearbeitet das Profil des Belegs.
 - **Als Standard** macht ein anderes Profil zum Standard. Es gilt für Kontakte und Entwürfe ohne eigene Wahl, für Lohnabrechnungen und Ausschüttungen, Auftragsbestätigungen und Lieferscheine ohne Angebot oder Rechnung sowie das Logo in der Navigation.
-- Am [Kontakt](kontakte.md) wählst du unter **Weitere Angaben** das Profil, das neue Rechnungen, Angebote und Serienrechnungen an ihn vorschlagen. In Rechnung und Angebot steht das Feld **Markenprofil** unter dem Kunden; ein anderer Kunde bringt sein Profil mit.
+- Am [Kontakt](kontakte.md) wählst du unter **Weitere Angaben** das Profil, das neue Rechnungen, Angebote und Serienrechnungen an ihn vorschlagen. In Rechnung und Angebot steht das Feld **Markenprofil** unter dem Kunden; ein anderer Kunde bringt sein Profil mit. Kopf- und Fußtext wechseln mit, solange du sie nicht geändert hast.
 - Beim Festschreiben hält der Beleg sein Profil mit Kontaktangaben und Zahlungskonto fest wie die übrigen Angaben zum Verkäufer. Storno, Korrektur, Kopie, Mahnung, Auftragsbestätigung, Lieferschein und die Rechnung aus dem Angebot erscheinen im Profil des Belegs, auf den sie sich beziehen, mit der Gestaltung von heute.
-- **Löschen** fragt nach; das Standardprofil lässt sich nicht löschen. Kontakte, Entwürfe und Serienrechnungen mit diesem Profil nehmen danach das Standardprofil, festgeschriebene Belege behalten ihr PDF und ihre Angaben.
+- **Löschen** fragt nach; das Standardprofil lässt sich nicht löschen. Kontakte, Entwürfe und Serienrechnungen mit diesem Profil nehmen danach das Standardprofil; Kopf- und Fußtext der Entwürfe bleiben stehen, prüfe sie vor dem Festschreiben. Festgeschriebene Belege behalten ihr PDF und ihre Angaben. Seine Textbausteine bleiben, sind aber kein Standard mehr.
 
 Mit nur einem Profil gibt es keine Auswahl.
 

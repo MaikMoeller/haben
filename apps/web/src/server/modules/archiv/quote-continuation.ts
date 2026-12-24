@@ -12,7 +12,7 @@ import {
   newQuoteDefaults,
   quoteDraftSchema,
 } from "../rechnungen/index.ts";
-import { contactRoleProblem, listContactChoices, loadCompany } from "../stammdaten/index.ts";
+import { contactRoleProblem, kontaktMarkenprofil, listContactChoices, loadCompany } from "../stammdaten/index.ts";
 
 type Decision = "accepted" | "declined";
 const quoteSource = ARCHIVANGEBOT_REFERENZ;
@@ -159,9 +159,9 @@ export async function copyArchivQuote(actor: string, id: string, today: string) 
     const draftId = row.nativeId ?? (await findQuoteIdByReference(reference, tx));
     if (draftId) return draftId;
     if (await existingConfirmation(id, tx)) throw new UserError("Zu diesem Angebot gibt es bereits eine Auftragsbestätigung.");
-    const defaults = await newQuoteDefaults(today, tx);
     const contactId = row.order.contactId;
     const isCustomer = contactId && !(await contactRoleProblem(tx, contactId, "kunde"));
+    const defaults = await newQuoteDefaults(today, isCustomer ? await kontaktMarkenprofil(tx, contactId) : null, tx);
     const lines = archivQuoteLines(row.order, defaults.taxTreatment === "kleinunternehmer");
     const draft = await createQuoteDraftInTransaction(
       tx,

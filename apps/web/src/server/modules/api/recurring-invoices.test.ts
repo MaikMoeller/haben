@@ -8,6 +8,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für wiederkehrende Vorlagen (#1899,
   type Scope = import("../mcp/index.ts").TokenScope;
   let mcp: typeof import("../mcp/index.ts");
   let rechnungen: typeof import("../rechnungen/index.ts");
+  let createContactPerson: typeof import("../stammdaten/contact-persons.ts").createContactPerson;
   let sql: postgres.Sql;
   let createToken: string;
   let editToken: string;
@@ -24,6 +25,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für wiederkehrende Vorlagen (#1899,
     api = await import("./index.ts");
     mcp = await import("../mcp/index.ts");
     rechnungen = await import("../rechnungen/index.ts");
+    ({ createContactPerson } = await import("../stammdaten/contact-persons.ts"));
     await mcp.setMcpEnabled(actor, true);
     const token = async (scopes: Scope[]) => (await mcp.createMcpToken({ name: "Test", days: 30, scopes }, new Date(), actor)).token;
     createToken = await token(["kontakte:schreiben", "rechnungen:vorlagen-anlegen"]);
@@ -138,14 +140,24 @@ describe.skipIf(!testDatabaseUrl)("REST-API für wiederkehrende Vorlagen (#1899,
 
   it("ändert nur genannte Felder und erhält die in Haben gewählten Einstellungen", async () => {
     const id = await create();
-    await sql`update recurring_invoices set mode = 'festschreiben', send_by_mail = true, last_error = 'Letzter Lauf fehlgeschlagen' where id = ${id}`;
+    const mara = await createContactPerson(actor, contactId, { name: "Mara Beispiel" });
+    await sql`update recurring_invoices set mode = 'festschreiben', send_by_mail = true, last_error = 'Letzter Lauf fehlgeschlagen',
+                contact_person_id = ${mara} where id = ${id}`;
     const before = (await rechnungen.getRecurring(id))!.recurring;
     const response = await call(editToken, "PATCH", path(id), { name: "Neuer Name" });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ id, active: false, url: `http://localhost:3000${path(id)}` });
     const after = (await rechnungen.getRecurring(id))!.recurring;
     expect(after).toEqual({ ...before, name: "Neuer Name", updatedAt: after.updatedAt });
-    expect(after).toMatchObject({ active: false, mode: "festschreiben", sendByMail: true, priceMode: "brutto", note: "Alte Notiz" });
+    expect(after).toMatchObject({ active: false, mode: "festschreiben", sendByMail: true, priceMode: "brutto", note: "Alte Notiz", contactPersonId: mara });
+  });
+
+  it("weist contactPersonId ab, statt es still zu übergehen (#3465)", async () => {
+    const contactPersonId = await createContactPerson(actor, contactId, { name: "Erika Muster" });
+    expect((await call(createToken, "POST", collection, newTemplate({ contactPersonId }))).status).toBe(400);
+    const id = await create();
+    expect((await call(editToken, "PATCH", path(id), { contactPersonId })).status).toBe(400);
+    expect((await rechnungen.getRecurring(id))!.recurring.contactPersonId).toBeNull();
   });
 
   it("ersetzt Positionen, kann das Enddatum entfernen und prüft die Daten gemeinsam", async () => {

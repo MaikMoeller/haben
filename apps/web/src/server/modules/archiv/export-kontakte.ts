@@ -1,6 +1,7 @@
 import { evatrMeldung } from "@haben/core";
-import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, gte, lt } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
+import { contactNameOf } from "../stammdaten/index.ts";
 import { csv, iso, json } from "./csv.ts";
 import type { ArchiveFile } from "./export-zip.ts";
 import { berlinStart } from "./jahr.ts";
@@ -53,9 +54,8 @@ export async function* kontaktFiles(year: number): AsyncGenerator<ArchiveFile> {
 async function* ustIdBestaetigungFiles(year: number): AsyncGenerator<ArchiveFile> {
   const b = schema.ustidBestaetigungen;
   const rows = await db
-    .select({ bestaetigung: b, kontakt: schema.contacts.name })
+    .select({ bestaetigung: b, kontakt: contactNameOf(b.contactId) })
     .from(b)
-    .innerJoin(schema.contacts, eq(schema.contacts.id, b.contactId))
     .where(and(gte(b.anfrageZeitpunkt, berlinStart(year)), lt(b.anfrageZeitpunkt, berlinStart(year + 1))))
     .orderBy(asc(b.anfrageZeitpunkt), asc(b.createdAt), asc(b.id));
   if (!rows.length) return;

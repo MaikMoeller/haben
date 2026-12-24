@@ -317,6 +317,20 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       expect(schemas.contactSchema.parse((await call(t, "POST", "/kontakte", kunde)).json).unsereLieferantennummer).toBe("");
     });
 
+    it("liest und schreibt die Anrede für {anrede}; PATCH ohne sie behält sie (#3847)", async () => {
+      const t = await token(["kontakte:schreiben"]);
+      const created = await call(t, "POST", "/kontakte", { ...kunde, anrede: " Sehr geehrte Frau Muster " });
+      expect(created.status).toBe(201);
+      const contact = schemas.contactSchema.parse(created.json);
+      expect(contact.anrede).toBe("Sehr geehrte Frau Muster");
+      const patched = await call(t, "PATCH", `/kontakte/${contact.id}`, { email: "einkauf@example.com" });
+      expect(schemas.contactSchema.parse(patched.json).anrede).toBe("Sehr geehrte Frau Muster");
+      const cleared = await call(t, "PATCH", `/kontakte/${contact.id}`, { anrede: "" });
+      expect(schemas.contactSchema.parse(cleared.json).anrede).toBe("");
+      expect(schemas.contactSchema.parse((await call(t, "POST", "/kontakte", kunde)).json).anrede).toBe("");
+      expect((await call(t, "POST", "/kontakte", { ...kunde, anrede: "x".repeat(101) })).status).toBe(400);
+    });
+
     it("legt an, liest, sucht und ändert; die Antwort passt zum Schema der OpenAPI-Beschreibung", async () => {
       const t = await token(["kontakte:schreiben"]);
       const created = await call(t, "POST", "/kontakte", kunde);
@@ -686,37 +700,126 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       expect((await call(t, "POST", "/rechnungen", draft({ externalSource: "Etsy Shop", externalId: "1" }))).status).toBe(400);
     });
 
-    it("die Referenz einer stornierten Rechnung: 409 mit Nummer und ID statt der Rechnung, eine korrigierte bleibt 200 (#1315)", async () => {
-      const t = await token(["rechnungen:entwuerfe", "rechnungen:lesen", "kontakte:schreiben"]);
+    /** Entwurf über die API anlegen und in Haben festschreiben */
+    async function finalWithReference(t: string, reference: { externalSource: string; externalId: string }) {
       const contact = (await call(t, "POST", "/kontakte", kunde)).json!;
+      const created = await call(t, "POST", "/rechnungen", draft({ ...reference, contactId: contact.id, issueDate: today }));
+      expect(created.status).toBe(201);
+      return rechnungen.finalizeInvoice(actor, created.json!.id as string, kleinunternehmerStand);
+    }
+    const sequences = (externalId: string) =>
+      sql`select id, external_sequence from invoices where external_id = ${externalId} order by external_sequence`.then((rows) => rows.map((r) => ({ ...r })));
+
+    it("nach dem Storno legt dieselbe Referenz eine neue Rechnung an, eine nur korrigierte bleibt bei 200 (#1315)", async () => {
+      const t = await token(["rechnungen:entwuerfe", "rechnungen:lesen", "kontakte:schreiben"]);
       const ref = { externalSource: "etsy", externalId: "2718281828" };
-      const created = (await call(t, "POST", "/rechnungen", draft({ ...ref, contactId: contact.id, issueDate: today }))).json!;
-      const final = await rechnungen.finalizeInvoice(actor, created.id as string, kleinunternehmerStand);
+      const first = await finalWithReference(t, ref);
       // Korrigiert ist nicht storniert: Die Rechnung gilt weiter, dieselbe Bestellung liefert sie
       // (gekürzt: eine Korrektur über die ganze unbezahlte Rechnung wäre ein Storno, #2037)
-      const correction = await rechnungen.createCorrection(actor, final.id, today);
+      const correction = await rechnungen.createCorrection(actor, first.id, today);
       const loaded = (await rechnungen.getInvoice(correction.id))!;
       const input = rechnungen.draftInputOf(loaded.invoice, loaded.lines);
       await rechnungen.updateDraft(actor, correction.id, { ...input, lines: input.lines.map((line) => ({ ...line, unitPrice: line.unitPrice / 2 })) });
       await rechnungen.finalizeInvoice(actor, correction.id, kleinunternehmerStand);
       const corrected = await call(t, "POST", "/rechnungen", draft(ref));
       expect(corrected.status).toBe(200);
-      expect(corrected.json).toMatchObject({ id: created.id, status: "final" });
-      expect(corrected.json!.listStatus).not.toBe("storniert");
+      expect(corrected.json).toMatchObject({ id: first.id, status: "final" });
 
-      await rechnungen.cancelInvoice(actor, final.id, today);
-      const cancelled = await call(t, "POST", "/rechnungen", draft(ref));
-      expect(cancelled.status).toBe(409);
-      expect(cancelled.json!.error).toMatchObject({ code: "conflict", existingId: created.id });
-      expect(cancelled.json!.error!.message).toContain(final.number!);
-      expect(cancelled.json!.error!.message).toContain(created.id as string);
-      expect(cancelled.json!.error!.message).toContain("replacesInvoiceId");
-      // Nichts Neues angelegt: Rechnung, Korrektur und die beiden Stornos
-      const [{ count }] = (await sql`select count(*)::int as count from invoices`) as unknown as [{ count: number }];
-      expect(count).toBe(4);
-      // Lesen bleibt, wie es ist: Die Liste nennt die Rechnung zur Referenz als storniert
-      const byRef = schemas.invoiceListSchema.parse((await call(t, "GET", `/rechnungen?externalSource=etsy&externalId=${ref.externalId}`)).json);
-      expect(byRef.data).toEqual([expect.objectContaining({ id: created.id, listStatus: "storniert" })]);
+      await rechnungen.cancelInvoice(actor, first.id, today);
+      const second = await call(t, "POST", "/rechnungen", draft({ ...ref, contactId: first.contactId, issueDate: today }));
+      expect(second.status, JSON.stringify(second.json)).toBe(201);
+      expect(second.json).toMatchObject({ ...ref, status: "draft", listStatus: "entwurf", replacesInvoiceId: null });
+      expect(second.json!.id).not.toBe(first.id);
+      expect(await sequences(ref.externalId)).toEqual([
+        { id: first.id, external_sequence: 0 },
+        { id: second.json!.id, external_sequence: 1 },
+      ]);
+      // Ab jetzt wie bei jeder Referenz: Entwurf und festgeschriebene Rechnung kommen unverändert zurück
+      expect(await call(t, "POST", "/rechnungen", draft(ref))).toMatchObject({ status: 200, json: { id: second.json!.id, status: "draft" } });
+      await rechnungen.finalizeInvoice(actor, second.json!.id as string, kleinunternehmerStand);
+      expect(await call(t, "POST", "/rechnungen", draft(ref))).toMatchObject({ status: 200, json: { id: second.json!.id, status: "final" } });
+      // Auch die zweite lässt sich stornieren und wieder ersetzen; die erste bleibt, wie sie war
+      await rechnungen.cancelInvoice(actor, second.json!.id as string, today);
+      const third = await call(t, "POST", "/rechnungen", draft(ref));
+      expect(third.status).toBe(201);
+      expect((await sequences(ref.externalId)).map((r) => r.external_sequence)).toEqual([0, 1, 2]);
+      expect((await call(t, "GET", `/rechnungen/${first.id}`)).json).toMatchObject({ ...ref, number: first.number, listStatus: "storniert" });
+    }, 30_000);
+
+    it("ein gelöschter Folgeentwurf gibt die Referenz wieder frei (#1315)", async () => {
+      const t = await token(["rechnungen:entwuerfe", "rechnungen:lesen", "kontakte:schreiben"]);
+      const ref = { externalSource: "etsy", externalId: "geloescht" };
+      const first = await finalWithReference(t, ref);
+      await rechnungen.cancelInvoice(actor, first.id, today);
+      const second = await call(t, "POST", "/rechnungen", draft(ref));
+      expect((await call(t, "DELETE", `/rechnungen/${second.json!.id}`)).status).toBe(204);
+      const again = await call(t, "POST", "/rechnungen", draft(ref));
+      expect(again.status).toBe(201);
+      expect(await sequences(ref.externalId)).toEqual([
+        { id: first.id, external_sequence: 0 },
+        { id: again.json!.id, external_sequence: 1 },
+      ]);
+    }, 30_000);
+
+    it("gleichzeitige Aufrufe nach dem Storno ergeben eine neue Rechnung, die übrigen bekommen sie mit 200 (#1315)", async () => {
+      const t = await token(["rechnungen:entwuerfe", "rechnungen:lesen", "kontakte:schreiben"]);
+      const ref = { externalSource: "etsy", externalId: "gleichzeitig" };
+      const first = await finalWithReference(t, ref);
+      await rechnungen.cancelInvoice(actor, first.id, today);
+      const results = await Promise.all(Array.from({ length: 8 }, () => call(t, "POST", "/rechnungen", draft(ref))));
+      expect(results.map((r) => r.status).sort()).toEqual([200, 200, 200, 200, 200, 200, 200, 201]);
+      const ids = new Set(results.map((r) => r.json!.id));
+      expect(ids.size).toBe(1);
+      expect(await sequences(ref.externalId)).toEqual([
+        { id: first.id, external_sequence: 0 },
+        { id: [...ids][0], external_sequence: 1 },
+      ]);
+    }, 30_000);
+
+    it("die Suche nach der Referenz liefert die jüngste Rechnung, die nach der Plattform alle (#1315)", async () => {
+      const t = await token(["rechnungen:entwuerfe", "rechnungen:lesen", "kontakte:schreiben"]);
+      const ref = { externalSource: "etsy", externalId: "suche" };
+      const list = async (query: string) => schemas.invoiceListSchema.parse((await call(t, "GET", `/rechnungen?${query}`)).json);
+      const first = await finalWithReference(t, ref);
+      await call(t, "POST", "/rechnungen", draft({ externalSource: "ebay", externalId: "suche" }));
+      await rechnungen.cancelInvoice(actor, first.id, today);
+      // Ohne neue Rechnung ist die stornierte die jüngste
+      expect((await list("externalSource=etsy&externalId=suche")).data).toEqual([expect.objectContaining({ id: first.id, listStatus: "storniert" })]);
+
+      const second = (await call(t, "POST", "/rechnungen", draft(ref))).json!;
+      const byRef = await list("externalSource=etsy&externalId=suche");
+      expect(byRef).toMatchObject({ total: 1, data: [{ id: second.id, listStatus: "entwurf" }] });
+      // Die jüngste ist noch Entwurf: Die stornierte tritt auch mit einem weiteren Filter nicht an ihre Stelle
+      expect((await list("externalSource=etsy&externalId=suche&status=final")).total).toBe(0);
+      // Die Nummer allein: je Plattform die jüngste
+      expect((await list("externalId=suche")).data.map((row) => row.externalSource).sort()).toEqual(["ebay", "etsy"]);
+      expect((await list("externalSource=etsy")).data.map((row) => row.id).sort()).toEqual([first.id, second.id].sort());
+    }, 30_000);
+
+    it("weist Steuerzeichen und Überlänge in der Suche nach der Referenz mit 400 ab, sonstige Sonderzeichen finden nichts (#1315)", async () => {
+      const t = await token(["rechnungen:lesen"]);
+      const status = async (query: string) => [query, (await call(t, "GET", `/rechnungen?${query}`)).status];
+      for (const query of ["externalId=%00", "externalSource=etsy&externalId=4711%00", "externalId=47%0A11", `externalId=${"x".repeat(101)}`])
+        expect(await status(query)).toEqual([query, 400]);
+      for (const query of ["externalId=%F0%9F%98%80", "externalId='%20or%20''='", "externalId=%25", "externalSource=%00"])
+        expect(await status(query)).toEqual([query, 200]);
+    });
+
+    it("der Zähler bleibt intern: keine Antwort nennt ihn, keine Eingabe nimmt ihn an (#1315)", async () => {
+      const t = await token(["rechnungen:entwuerfe", "rechnungen:lesen", "kontakte:schreiben"]);
+      const ref = { externalSource: "etsy", externalId: "intern" };
+      const first = await finalWithReference(t, ref);
+      await rechnungen.cancelInvoice(actor, first.id, today);
+      const second = await call(t, "POST", "/rechnungen", draft(ref));
+      const bodies = [
+        second.json,
+        (await call(t, "GET", `/rechnungen/${second.json!.id}`)).json,
+        (await call(t, "GET", "/rechnungen?externalSource=etsy")).json,
+        (await call(t, "PATCH", `/rechnungen/${second.json!.id}`, { note: "geändert" })).json,
+      ];
+      for (const body of bodies) expect(JSON.stringify(body)).not.toMatch(/sequence/i);
+      expect((await call(t, "POST", "/rechnungen", draft({ externalSource: "etsy", externalId: "neu", externalSequence: 3 }))).status).toBe(400);
+      expect((await call(t, "PATCH", `/rechnungen/${second.json!.id}`, { externalSequence: 3 })).status).toBe(400);
     }, 30_000);
 
     it("weist einen Kontakt ohne die Rolle Kunde ab, mit und ohne externe Referenz", async () => {
@@ -973,6 +1076,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/belege/{id}/buchungsvorschau",
         "/belege/{id}/datei",
         "/kontakte",
+        "/kontakte/nummernkreis",
         "/kontakte/{id}",
         "/kontakte/{id}/mandate",
         "/leistungen",
@@ -986,6 +1090,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/rechnungen",
         "/rechnungen/extern",
         "/rechnungen/extern/{id}",
+        "/rechnungen/nummernkreis",
         "/rechnungen/wiederkehrend",
         "/rechnungen/wiederkehrend/{id}",
         "/rechnungen/{id}",

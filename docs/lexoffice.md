@@ -22,6 +22,7 @@ Buchungen, Bankumsätze und ELSTER-Protokolle liefert keiner der Wege; die legst
 | So geht es | API-Schlüssel in Haben eintragen, **Alles abrufen** | Skript aus Haben in der Browser-Konsole von `app.lexware.de` starten, die ZIP-Dateien in Haben hochladen | DATEV-Buchungsstapel und Belegexport aus Lexware Office hochladen |
 | Schritte | 1 bis 5 | 2 bis 5 | 4 und 5 |
 | Kontakte | ✓ | ✓ | – |
+| Artikel | ✓ | ✓ | per [CSV-Import](csv-import.md#artikel) |
 | Rechnungen und Belege mit Positionen, Zahlungen und Steuerart | ✓ | ✓, Steuer je Position nachgerechnet | – |
 | Original-PDF und E-Rechnungs-XML je Beleg | ✓ | ✓ | nur als ZIP im Archiv, ohne Suche nach Nummer |
 | [Buchungen ohne Beleg](#buchungen-ohne-beleg) | – | ✓ | nur im DATEV-Stapel |
@@ -32,7 +33,7 @@ Buchungen, Bankumsätze und ELSTER-Protokolle liefert keiner der Wege; die legst
 
 Im Umzug fragt Haben zuerst, ob du die Public API hast, und zeigt dann die Schritte dieses Wegs; „Nein oder weiß ich nicht“ führt zur Sicherung aus der Web-Oberfläche. Hast du Tarif XL, nimm die Public API. Sonst ist die Sicherung aus der Web-Oberfläche der Weg, der dieselben Daten bringt. Nur über die Exporte bleibt, wenn das Skript scheitert.
 
-Bei jedem Weg gilt: Anlagen trägst du mit dem Restbuchwert ein, einzeln oder als CSV-Liste ([Anlagen](anlagen.md#übernahme-aus-lexoffice), [CSV-Import](csv-import.md#anlagen)), Artikel kommen per [CSV-Import](csv-import.md#artikel). Angebote, Aufträge, Lieferscheine und Mahnungen übernimmt Haben nicht.
+Bei jedem Weg gilt: Anlagen trägst du mit dem Restbuchwert ein, einzeln oder als CSV-Liste ([Anlagen](anlagen.md#übernahme-aus-lexoffice), [CSV-Import](csv-import.md#anlagen)). Angebote, Aufträge, Lieferscheine und Mahnungen übernimmt Haben nicht.
 
 Unter **Archiv › Belege** öffnest du die PDFs und Bilder übernommener Belege in der [Seitenansicht](belege.md#seitenansicht-im-archiv).
 
@@ -44,7 +45,7 @@ Unter **Archiv › Belege** öffnest du die PDFs und Bilder übernommener Belege
 
 ## Umzug ohne Public API (Tarife S, M und L)
 
-Ein Skript läuft in deinem angemeldeten Lexware Office, liest Kontakte, Rechnungen, Gutschriften und Belege mit Zahlungen, Original-PDF und E-Rechnungs-XML sowie die [Buchungen ohne Beleg](#buchungen-ohne-beleg) und lädt sie als ZIP-Dateien herunter. Haben übernimmt diese Sicherung wie einen Abruf über die API; Schritt 2 bis 5 laufen danach unverändert. Was für Skripte im Browser gilt und warum wir sie für zulässig halten, steht unter [Skripte im Browser](umzug.md#skripte-im-browser).
+Ein Skript läuft in deinem angemeldeten Lexware Office, liest Kontakte, Artikel, Rechnungen, Gutschriften und Belege mit Zahlungen, Original-PDF und E-Rechnungs-XML sowie die [Buchungen ohne Beleg](#buchungen-ohne-beleg) und lädt sie als ZIP-Dateien herunter. Haben übernimmt diese Sicherung wie einen Abruf über die API; Schritt 2 bis 5 laufen danach unverändert. Was für Skripte im Browser gilt und warum wir sie für zulässig halten, steht unter [Skripte im Browser](umzug.md#skripte-im-browser).
 
 ### Sicherung aus der Web-Oberfläche
 
@@ -69,7 +70,7 @@ In Lexware Office kannst du einen Bankumsatz direkt einer Kategorie zuordnen, oh
 - Die Steuer rechnet Haben aus Betrag und Satz wie Lexware Office aus dem Bruttobetrag heraus (250,00 € zu 19 % → 39,92 €), außer bei [§ 13b und innergemeinschaftlichem Erwerb](#eingangsbelege-nach-13b).
 - **Privat und Geldtransit:** Buchungen, deren Kategorien alle „privat“, „Geldtransit“, „Einkommensteuer“, „Kirchensteuer“ oder „Solidaritätszuschlag“ im Namen tragen, sind archiviert, zählen aber weder in Einnahmen und Ausgaben noch in der Umsatzsteuer; der Abgleich weist sie getrennt aus. Bei GmbH und UG gilt die [Einordnung bei GmbH und UG](#einordnung-bei-gmbh-und-ug).
 
-Hast du per API umgezogen, fehlen diese Buchungen. Entferne dann den API-Schlüssel mit **Schlüssel entfernen**, damit Haben den Kasten für die Sicherung zeigt, lass das Skript laufen und lade die Sicherung hoch: Haben überspringt die Belege, die schon da sind, und übernimmt nur die Buchungen ohne Beleg.
+Hast du per API umgezogen, fehlen diese Buchungen. Entferne dann den API-Schlüssel mit **Schlüssel entfernen**, damit Haben den Kasten für die Sicherung zeigt, lass das Skript laufen und lade die Sicherung hoch: Haben überspringt, was schon da ist, und übernimmt, was fehlt, etwa die Buchungen ohne Beleg.
 
 ### Nur über die Exporte
 
@@ -89,8 +90,9 @@ Die Prüfungen „Belege und Rechnungen per API abgerufen“ und „Jeder Beleg 
 Füge den API-Schlüssel ein und klicke **Prüfen und speichern**; klappt das, steht der Firmenname aus Lexware Office da. Nach dem Umzug löschst du ihn mit **Schlüssel entfernen** und widerrufst ihn in Lexware Office. **Alles abrufen** holt dann:
 
 1. **Kontakte** mit Rolle (ohne Rolle als Kunde), Kunden- und Lieferantennummer, Rechnungsadresse, erster E-Mail-Adresse und USt-IdNr.; weitere Lieferadressen als [Lieferanschriften](kontakte.md#lieferanschriften). Archivierte Kontakte kommen archiviert an. Einen gleichnamigen Kontakt verknüpft Haben, ohne Lieferadressen dazuzunehmen.
-2. **Belegliste:** Ausgangsrechnungen, Gutschriften und Abschlagsrechnungen aus dem Rechnungsmodul sowie Einnahme- und Ausgabebelege samt Gutschriften aus der Buchhaltung, archiviert und nicht archiviert.
-3. **Belege und Dateien:** Details, Zahlungen, Original-PDF, bei E-Rechnungen das XML und bei Buchhaltungsbelegen alle Anhänge, dazu die Namen der Kategorien.
+2. **Artikel** in den Artikelkatalog, archivierte archiviert. Einen Artikel mit gleicher Artikelnummer (ohne Nummer: gleicher Bezeichnung) verknüpft Haben, statt ihn zu ändern. Artikel mit unbekannter [Einheit](csv-import.md#artikel) oder anderem Steuersatz als 19, 7 und 0 % stehen bei den offenen Punkten.
+3. **Belegliste:** Ausgangsrechnungen, Gutschriften und Abschlagsrechnungen aus dem Rechnungsmodul sowie Einnahme- und Ausgabebelege samt Gutschriften aus der Buchhaltung, archiviert und nicht archiviert.
+4. **Belege und Dateien:** Details, Zahlungen, Original-PDF, bei E-Rechnungen das XML und bei Buchhaltungsbelegen alle Anhänge, dazu die Namen der Kategorien.
 
 Bei Schlussrechnungen rechnet Haben die verrechneten Abschläge je Steuersatz heraus; die Abschlagsrechnungen sind eigene Belege und zählen nicht doppelt. Bei ungeprüften Belegen ohne Belegdatum nimmt Haben das Anlagedatum.
 

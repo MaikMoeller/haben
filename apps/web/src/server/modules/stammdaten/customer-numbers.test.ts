@@ -1,5 +1,5 @@
 import type postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 describe.skipIf(!testDatabaseUrl)("Kundennummern (Postgres)", () => {
@@ -77,12 +77,35 @@ describe.skipIf(!testDatabaseUrl)("Kundennummern (Postgres)", () => {
     await numbers.saveCustomerNumbering(actor, { format: "  ", next: 51 });
     expect((await contacts.createContact(actor, input("B"))).kundennummer).toBeNull();
   });
+
+  it("liest die Vorschau, ohne eine fehlende Firmenzeile anzulegen (#3689)", async () => {
+    await leeren(sql)`truncate company cascade`;
+    const [vorher] = await sql`select count(*)::int as n from audit_log`;
+    expect(await numbers.customerNumbering()).toEqual({ format: "", next: 1, preview: null });
+    expect((await sql`select count(*)::int as n from company`)[0]!.n).toBe(0);
+    expect((await sql`select count(*)::int as n from audit_log`)[0]!.n).toBe(vorher!.n);
+  });
+
   it("zeigt vorab die Nummer, die Haben wirklich vergibt, auch wenn die nächste schon vergeben ist", async () => {
     await contacts.createContact(actor, input("Alt", "K-0001"));
     await contacts.createContact(actor, input("Alt 2", "K-0002"));
     await numbers.saveCustomerNumbering(actor, { format: "K-{NNNN}", next: 1 });
     const { preview } = await numbers.customerNumbering();
     expect((await contacts.createContact(actor, input("Neu"))).kundennummer).toBe(preview);
+  });
+
+  it("sucht die Vorschau mit gleich vielen Abfragen, egal wie viele Nummern vergeben sind (#3689)", async () => {
+    await numbers.saveCustomerNumbering(actor, { format: "K-{NNNN}", next: 1 });
+    await sql`insert into contacts (name, kundennummer) select 'Kunde ' || n, 'K-' || lpad(n::text, 4, '0') from generate_series(1, 30) n`;
+    const { db } = await import("../../db/index.ts");
+    const select = vi.spyOn(db, "select");
+    try {
+      expect((await numbers.customerNumbering()).preview).toBe("K-0031");
+      // Firmenzeile und einmal alle Kundennummern
+      expect(select).toHaveBeenCalledTimes(2);
+    } finally {
+      select.mockRestore();
+    }
   });
 
   it("vergibt keine Nummer doppelt, die gleichzeitig jemand von Hand einträgt", async () => {

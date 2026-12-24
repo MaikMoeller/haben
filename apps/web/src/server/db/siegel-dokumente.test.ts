@@ -70,7 +70,7 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
     expect(Object.keys(ids).sort()).toEqual(arten.map((a) => a.table_name));
     // Format 1 seit 0480; invoices Format 3 mit EU-Anzahlungen (0505, #2862), Format 4 mit Kostenstellen (0531, #2521),
     // Format 5 mit Abtretungsangaben (0542, #1966), Format 6 mit Textzeilen (0571, #1210),
-    // Format 7 mit dem Markenprofil des Entwurfs (0574, #245);
+    // Format 7 mit dem Markenprofil des Entwurfs (0574, #245), Format 8 mit dem Zähler der externen Referenz (0591, #1315);
     // documents Format 2 mit dem Merker abrechnung (0497, #3080), Format 3 mit abgelegt_am/abgelegt_grund (0519, #3298),
     // Format 4 mit document_splits.vorsteuer_anteil (0541, #484), Format 5 mit paid_at (0554, #3625),
     // Format 6 mit extraction_attempt/extraction_retry_at (0556, #3627),
@@ -83,7 +83,7 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
       { table_name: "asset_depreciations", format: 2 },
       { table_name: "assets", format: 2 },
       { table_name: "documents", format: 7 },
-      { table_name: "invoices", format: 7 },
+      { table_name: "invoices", format: 8 },
       { table_name: "leased_vehicle_years", format: 2 },
       { table_name: "quotes", format: 4 },
       { table_name: "vat_returns", format: 3 },
@@ -308,7 +308,7 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
     const found = await zurueckgerollt(async (tx) => {
       await tx`select haben_migration_begin()`;
       await tx`alter table invoice_lines add column vermerk text`;
-      const [neu] = await tx<{ q: string }[]>`select haben_seal_builder_sql('haben_doc_invoices_8', ${JSON.stringify({
+      const [neu] = await tx<{ q: string }[]>`select haben_seal_builder_sql('haben_doc_invoices_9', ${JSON.stringify({
         tabelle: "invoices",
         teile: [
           { tabelle: "invoice_lines", fk: "invoice_id", reihenfolge: ["id"] },
@@ -317,7 +317,7 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
         ],
       })}::jsonb) as q`;
       await tx.unsafe(neu!.q);
-      await tx`select haben_seal_format('invoices', 'haben_doc_invoices_8', haben_seal_paths('invoices', '{}'))`;
+      await tx`select haben_seal_format('invoices', 'haben_doc_invoices_9', haben_seal_paths('invoices', '{}'))`;
       await tx`select haben_migration_check()`;
       await vorbei(tx, () => tx`update invoice_lines set vermerk = 'nachgetragen' where invoice_id = ${ids.invoices!}`);
       await tx`set constraints all immediate`;

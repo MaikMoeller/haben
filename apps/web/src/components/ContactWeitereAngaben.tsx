@@ -329,7 +329,7 @@ function MarkenprofilVorgabeFeld({
     <>
       <Field
         label="Markenprofil"
-        hint="Gestaltung, Logo, Kontaktangaben und Zahlungskonto, die neue Rechnungen, Angebote und Serienrechnungen an diesen Kunden vorschlagen; im Beleg lässt es sich ändern."
+        hint="Gestaltung, Logo, Kontaktangaben, Zahlungskonto, Texte und E-Mail-Absender, die neue Rechnungen, Angebote und Serienrechnungen an diesen Kunden vorschlagen; im Beleg lässt es sich ändern."
       >
         {(control) => (
           <Select

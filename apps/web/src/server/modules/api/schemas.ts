@@ -1,4 +1,4 @@
-import { INVOICE_PAYMENT_METHODS, PRICE_MODES, TAX_TREATMENT_KEYS, inBasisPoints, inCents, inMillis } from "@haben/core";
+import { DISCOUNT_AMOUNT_MAX, INVOICE_PAYMENT_METHODS, PRICE_MODES, TAX_TREATMENT_KEYS, inBasisPoints, inCents, inMillis } from "@haben/core";
 import type { DeliveryAddress } from "@haben/dokumente";
 import { z } from "zod";
 import { paymentsSchema } from "./zahlungen-schema.ts";
@@ -48,7 +48,7 @@ export const errorSchema = z
       issues: z
         .array(z.object({ path: z.string().describe("Feld mit Punkten, z. B. lines.0.quantity"), message: z.string() }))
         .optional()
-        .describe("Nur bei validation_failed: was an welchem Feld nicht stimmt"),
+        .describe("Bei validation_failed, teils auch bei unprocessable und conflict: was an welchem Feld nicht stimmt"),
       existingId: z.uuid().optional().describe("Nur bei conflict wegen einer Dublette: der vorhandene Datensatz"),
     }),
   })
@@ -72,7 +72,7 @@ export const page = <T extends z.ZodType>(item: T) =>
 // ── Rechnungen ────────────────────────────────────────────────────────────────
 
 const draftFields = draftSchema.shape;
-// Positionsrabatte und Kostenstellen bleiben der Oberfläche vorbehalten, wie Abschlags- und Schlussrechnung
+// Positionsrabatte und Kostenstellen bleiben der Oberfläche vorbehalten, wie Abschlags- und Schlussrechnung; den Gesamtrabatt nimmt der Entwurf
 // Den Bezug zur Auftragsbestätigung setzt nur POST /auftragsbestaetigungen/{id}/rechnung (#2828)
 const lineFields = draftFields.lines.element.omit({ discount: true, confirmationPosition: true, kost1Id: true, kost2Id: true }).shape;
 
@@ -100,6 +100,26 @@ export const lineInputSchema = z
   })
   .strict()
   .register(requestSchemas, { id: "InvoiceLineInput" });
+
+const DISCOUNT_PERCENT = "Prozent in Basispunkten: 1000 = 10 %";
+const DISCOUNT_AMOUNT = "Betrag in Cent der Rechnungswährung, netto oder brutto je nach priceMode";
+
+/** Gesamtrabatt der Eingabe: wie im Editor größer als 0 (parseDiscount); mit Minus gibt es einen Betrag nur an Storno und Korrektur */
+const discountInputSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("prozent"), value: inBasisPoints(z.number().int().min(1).max(10_000)).describe(DISCOUNT_PERCENT) }).strict(),
+  z.object({ kind: z.literal("betrag"), value: inCents(z.number().int().min(1).max(DISCOUNT_AMOUNT_MAX)).describe(DISCOUNT_AMOUNT) }).strict(),
+]);
+
+const discountOut = z
+  .discriminatedUnion("kind", [
+    z.object({ kind: z.literal("prozent"), value: inBasisPoints(z.number().int()).describe(DISCOUNT_PERCENT) }),
+    z.object({
+      kind: z.literal("betrag"),
+      value: inCents(z.number().int()).describe(`${DISCOUNT_AMOUNT}; an Storno und Korrektur mit umgekehrtem Vorzeichen des Belegs, auf den sie sich beziehen`),
+    }),
+  ])
+  .nullable()
+  .describe("Gesamtrabatt; net, tax und gross enthalten ihn schon, net der Positionen nicht. null = keiner");
 
 /**
  * Felder eines Entwurfs, die die API annimmt. Den Bezug auf ein Angebot setzt nur POST /angebote/{id}/rechnung (#2432);
@@ -146,12 +166,13 @@ const draftApiFields = {
   currency: draftFields.currency.describe("Währung als dreistelliger Code, Vorgabe EUR"),
   exchangeRate: draftFields.exchangeRate.describe("1 EUR = Kurs, z. B. 1,0812; leer = USt-Umrechnungskurs des Leistungsmonats"),
   exchangeRateDate: draftFields.exchangeRateDate,
+  discount: discountInputSchema.nullable().describe("Gesamtrabatt auf die Summe der Positionen, höchstens so hoch wie sie, sonst 422; null = keiner"),
   lines: z.array(lineInputSchema).min(1, "Mindestens eine Position").max(200),
 };
 
 const referenceFields = {
   externalSource: externalReferenceSchema.shape.externalSource.describe("Plattform des Vorgangs, z. B. etsy oder ebay; nur zusammen mit externalId"),
-  externalId: externalReferenceSchema.shape.externalId.describe("Bestellnummer auf der Plattform; mit externalSource eindeutig"),
+  externalId: externalReferenceSchema.shape.externalId.describe("Bestellnummer auf der Plattform; mit externalSource höchstens eine nicht stornierte Rechnung"),
 };
 
 /** Jedes Feld optional: Anlegen nimmt Vorgaben, Ändern lässt Ungenanntes stehen */
@@ -272,6 +293,7 @@ export const invoiceSchema = z
     currency: z.string(),
     exchangeRate: z.string().nullable().describe("1 EUR = Kurs; Beträge in Cent sind bei Fremdwährung in Euro umgerechnet"),
     tax: inCents(z.number().int()).describe(CENTS),
+    discount: discountOut,
     lines: z.array(lineSchema),
     createdAt: timestamp,
     updatedAt: timestamp,
@@ -286,7 +308,9 @@ export const invoiceQuerySchema = z
     kind: z.enum(["rechnung", "storno", "korrektur"]).optional(),
     contactId: z.uuid().optional(),
     externalSource: z.string().trim().min(1).max(40).optional().describe("Nur Rechnungen dieser Plattform"),
-    externalId: z.string().trim().min(1).max(100).optional().describe("Mit externalSource: die Rechnung zu dieser Bestellung"),
+    externalId: externalReferenceSchema.shape.externalId
+      .optional()
+      .describe("Mit externalSource: die Rechnung zu dieser Bestellung, nach einem Storno die jüngste"),
     recurringId: z.uuid().optional().describe("Nur Rechnungen aus dieser Vorlage"),
     ...pageQuery,
   })

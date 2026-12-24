@@ -26,6 +26,8 @@ const draft = {
   format: "zugferd",
   taxTreatment: "regulaer",
   exemptionReason: "",
+  intro: "",
+  note: "",
   priceMode: "netto",
   language: "de",
   variant: null,
@@ -64,7 +66,16 @@ describe("Neue Rechnung: Schlussrechnung an einen Kunden mit Vorgabe (#2512)", (
   it("behält Behandlung und Sätze der Abschlagsrechnung, auch wenn der Kunde eine andere Vorgabe hat", () => {
     seite.loader = {
       draft,
-      kontext: { contacts: [bautraeger], abschlaege: [abschlag], companySkonto: [], contactPersons: [], bankverbindungen: [], kleinunternehmer: false },
+      kontext: {
+        contacts: [bautraeger],
+        abschlaege: [abschlag],
+        companySkonto: [],
+        contactPersons: [],
+        bankverbindungen: [],
+        kleinunternehmer: false,
+        textBlocks: [],
+        markenprofile: [{ id: "m1", name: "Standard", isDefault: true }],
+      },
     };
     seite.search = { schluss: "a1" };
     renderToStaticMarkup(createElement((Route as unknown as { component: () => null }).component));

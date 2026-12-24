@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildBankverbindungXml, isValidIdnr } from "./bankverbindung.ts";
-import { buildEuerXml, type AveuerAnlage } from "./euer-erklaerung.ts";
+import { buildEuerXml, EUER_BETRIEBSANGABEN_AB, type AveuerAnlage } from "./euer-erklaerung.ts";
 import { buildUstErklaerungXml } from "./ust-erklaerung.ts";
 import type { EuerFigures } from "./euer-felder.ts";
 import { checkFormats } from "./formatprobe.ts";
@@ -613,7 +613,44 @@ const faelle: [string, () => string][] = [
           anlagen: [],
         }),
     ],
+    // Mehrere Betriebe (#484): je Betrieb eine Anlage, alle unter derselben Steuernummer, unterschieden durch Art des Betriebs, Rechtsform und Einkunftsart
+    [
+      `Anlage EÜR ${year} Betrieb Beratung (selbständig) unter der gemeinsamen Steuernummer`,
+      () =>
+        buildEuerXml({
+          ...envelope(year),
+          allgemein: { artDesBetriebs: "Beratung", einkunftsart: "selbstaendig" },
+          figures: { steuerpflichtig: 1_000_000, vereinnahmteUst: 190_000, edv: 50_000 },
+          anlagen: [],
+        }),
+    ],
+    [
+      `Anlage EÜR ${year} Betrieb Photovoltaik (gewerblich) unter derselben Steuernummer mit Anlagen`,
+      () =>
+        buildEuerXml({
+          ...envelope(year),
+          allgemein: { artDesBetriebs: "Photovoltaik", einkunftsart: "gewerbe" },
+          figures: alleEuerFelder,
+          anlagen: anlagen(year),
+        }),
+    ],
   ]),
+  // W-IdNr und Leitsteuernummer kennt die Anlage EÜR erst ab 2025 (EUER_BETRIEBSANGABEN_AB)
+  ...jahre
+    .filter((year) => year >= EUER_BETRIEBSANGABEN_AB)
+    .map((year): [string, () => string] => [
+      // Eigene Steuernummer im Vorsatz, die Steuernummer der Einkommensteuer als Leitsteuernummer, W-IdNr mit Unterscheidungsmerkmal
+      `Anlage EÜR ${year} Betrieb mit eigener Steuernummer, Leitsteuernummer und W-IdNr`,
+      () =>
+        buildEuerXml({
+          ...envelope(year),
+          steuernummer13: "9198011310010",
+          bundesland: "BY",
+          allgemein: { artDesBetriebs: "Lehrtätigkeit", einkunftsart: "selbstaendig", wIdnr: "DE123456788-00002", leitsteuernummer13: stnr },
+          figures: { steuerpflichtig: 300_000, vereinnahmteUst: 57_000 },
+          anlagen: [],
+        }),
+    ]),
   // Zusammenfassende Meldung
   [`ZM ${zmJahr} 3. Quartal, sonstige Leistungen mit Gutschrift`, zm()],
   [
@@ -781,6 +818,20 @@ describe.skipIf(!ericHome)("Echtes ERiC: Nachrichten lokal prüfen", () => {
       const result = await client.validate(xml);
       expect(result.ok).toBe(false);
       expect(ericMeldungen(result.responseXml).join(" ")).toMatch(/korrigierte.*Gewinn/i);
+    },
+    ericTestTimeout(60_000),
+  );
+
+  it(
+    "beanstandet die W-IdNr eines Betriebs ohne gültiges Unterscheidungsmerkmal oder Prüfziffer (die Prüfung liest E6000404 wirklich)",
+    async () => {
+      const fall = faelle.find(([name]) => name.startsWith("Anlage EÜR 2025 Betrieb mit eigener Steuernummer"))!;
+      if (!vorhanden(fall[1])) return;
+      // Merkmal mit vier statt fünf Stellen und falsche Prüfziffer
+      for (const falsch of ["DE123456788-0002", "DE123456789-00002"]) {
+        const result = await client.validate(fall[1]().replace("DE123456788-00002", falsch));
+        expect(result.ok, falsch).toBe(false);
+      }
     },
     ericTestTimeout(60_000),
   );

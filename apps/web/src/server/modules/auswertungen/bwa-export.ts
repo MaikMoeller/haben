@@ -3,6 +3,7 @@ import {
   bwaToCsv,
   form43Nachweis,
   kalenderjahr,
+  kleinunternehmerImZeitraum,
   unvollstaendigText,
   type BwaExport,
   type BwaNachweisZeile,
@@ -14,7 +15,7 @@ import { buildBwaPdf, fileSafe } from "@haben/dokumente";
 import { db, type Db, type Tx } from "../../db/index.ts";
 import { accountName } from "../buchhaltung/index.ts";
 import { refreshOwnAccountNames } from "../eigene-konten/index.ts";
-import { loadCompany, versteuerungForYear } from "../stammdaten/index.ts";
+import { kleinunternehmerStand, loadCompany, versteuerungForYear } from "../stammdaten/index.ts";
 import { bwaBerichtMitAnteilen } from "./bwa.ts";
 import { bwaForm01Nachweis } from "./bwa-form01.ts";
 
@@ -42,6 +43,7 @@ export async function bwaExport({ zeitraum, vergleich, leer }: BwaAuswahl, heute
     // Die Versteuerung des Kalenderjahres, in dem der Zeitraum endet: Umsatzsteuer rechnet im Kalenderjahr (§ 16 Abs. 1
     // Satz 2 UStG), gewechselt wird nur zum Jahreswechsel
     versteuerung: await versteuerungForYear(kalenderjahr(zeitraum.bis), q),
+    kleinunternehmer: kleinunternehmerImZeitraum(await kleinunternehmerStand(q), zeitraum),
     zeitraum,
     kumuliert: bericht.kumuliert,
     vergleichArt: vergleich,

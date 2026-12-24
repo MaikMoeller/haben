@@ -620,7 +620,11 @@ describe.skipIf(!testDatabaseUrl)("Prüfwert per E-Mail (Postgres)", () => {
 
     // Innerhalb einer Woche nicht noch einmal
     expect(await pruefwertMail.runDuePruefwertMail(at(5))).toBeNull();
-    // Nach einer Woche nicht, wenn nur die eigene Mail im Protokoll steht; danach wird nur einmal am Tag geprüft
+    // Nach einer Woche nicht, wenn nur die eigene Mail und die Momentaufnahmen der Liquidität im Protokoll stehen
+    // (angelegt wie gelöscht, #2539); danach wird nur einmal am Tag geprüft
+    await sql`insert into liquidity_snapshots (date, week, start_balance, account_ids, daily_balances, weeks)
+      values ('2026-11-16', '2026-11-16', 0, '[]', '{}', '[]'), ('2026-11-23', '2026-11-23', 0, '[]', '{}', '[]')`;
+    await sql`delete from liquidity_snapshots where week = '2026-11-16'`;
     await sql`insert into file_checks (at, files, problem_count, problems, orphan_count, orphan_bytes)
       values (now() - interval '1 day', 3, 0, '[]', 0, 0)`;
     expect(await pruefwertMail.runDuePruefwertMail(at(9))).toBeNull();

@@ -87,29 +87,28 @@ describe.skipIf(!testDatabaseUrl)("Review #2360: Ausbuchen nach Korrektur, Randf
     async (reihenfolge) => {
       const r = await rechnung(u, [{ netto: 10_000, satz: 1900 }]);
       const entwurf = await korrekturEntwurf(u, r.id, [{ netto: -1_000, satz: 1900 }], { datum: "2026-10-20" });
-      const warte = (ms: number) => new Promise((res) => setTimeout(res, ms));
-      let freigeben!: () => void;
-      const gehalten = new Promise<void>((res) => (freigeben = res));
-      let gesperrt!: () => void;
-      const sperreDa = new Promise<void>((res) => (gesperrt = res));
-      const sperre = u.sql.begin(async (sql) => {
-        await sql`select id from invoices where id = ${r.id} for update`;
-        gesperrt();
-        await gehalten;
+      const wartende = async () => {
+        const [row] = await u.sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
+        return row!.n;
+      };
+      const { beide } = await u.sql.begin(async (tx) => {
+        await tx`select id from invoices where id = ${r.id} for update`;
+        const fest = () => u.invoices.finalizeInvoice(actor, entwurf.id, kleinunternehmerStand);
+        const aus = () => u.bank.writeOff(actor, { kind: "forderungsausfall", invoiceId: r.id, date: "2026-10-15" });
+        const erst = reihenfolge === "festschreiben zuerst" ? fest() : aus();
+        await expect.poll(wartende, { timeout: 5000 }).toBe(1);
+        const dann = reihenfolge === "festschreiben zuerst" ? aus() : fest();
+        // Vor dem Commit: Die Ablehnung kann schon kommen, bevor der Test weiterläuft
+        const beide = Promise.allSettled([erst, dann]);
+        await expect.poll(wartende, { timeout: 5000 }).toBe(2);
+        return { beide };
       });
-      await sperreDa;
-      const fest = () => u.invoices.finalizeInvoice(actor, entwurf.id, kleinunternehmerStand);
-      const aus = () => u.bank.writeOff(actor, { kind: "forderungsausfall", invoiceId: r.id, date: "2026-10-15" });
-      const erst = reihenfolge === "festschreiben zuerst" ? fest() : aus();
-      await warte(500);
-      const dann = reihenfolge === "festschreiben zuerst" ? aus() : fest();
-      await warte(500);
-      freigeben();
-      await sperre;
-      const [a, b] = await Promise.allSettled([erst, dann]);
+      const [a, b] = await beide;
       const [f, w] = reihenfolge === "festschreiben zuerst" ? [a, b] : [b, a];
       expect(w.status).toBe("fulfilled");
-      expect(f.status).toBe(reihenfolge === "festschreiben zuerst" ? "fulfilled" : "rejected");
+      // Mit Grund: Auch eine Verklemmung lehnt ab, dann hätte das Festschreiben die Rechnung zu spät gesperrt
+      if (reihenfolge === "festschreiben zuerst") expect(f.status).toBe("fulfilled");
+      else expect(f).toMatchObject({ status: "rejected", reason: { message: expect.stringContaining("als Skonto oder Forderungsausfall ausgebucht") } });
       expect(await gebuchteAnteile(u, r.id).then((x) => x.amount)).toBe(reihenfolge === "festschreiben zuerst" ? 10_710 : 11_900);
       await pruefeInvarianten(u, r.id);
     },
@@ -159,7 +158,7 @@ describe.skipIf(!testDatabaseUrl)("Review #2360: Ausbuchen nach Korrektur, Randf
     expect((await u.bank.cashInvoiceCandidates()).find((c) => c.id === r.id)).toMatchObject({ offeneKorrektur: true });
   }, 60_000);
 
-  it("Bareinnahme bei offener Korrektur auf dem Weg, den die Kasse nennt: Geld eintragen, verrechnen, nur der Rest wird Skonto", async () => {
+  it("Bareinnahme bei offener Korrektur, danach verrechnet: Nur der Rest wird Skonto", async () => {
     await firma(u, { kontenrahmen: "SKR03", versteuerung: "ist" });
     const r = await rechnung(u, [
       { netto: 10_000, satz: 1900 },

@@ -107,20 +107,35 @@ export function jahreVon(z: Zeitraum, einstellung: WirtschaftsjahrEinstellung): 
 const kurzerMonat = (monat: number) => MONTHS[monat - 1]!.slice(0, 3);
 const datumText = (iso: string) => iso.split("-").reverse().join(".");
 
+/** Mehrere ganze Monate, das Jahr nur einmal: „Jan–Sep 2027“, über den Jahreswechsel „Nov 2026–Apr 2027“ */
+function monatsspanne({ von, bis }: Zeitraum): string {
+  const [vj, vm] = teile(von);
+  const [bj, bm] = teile(bis);
+  return `${kurzerMonat(vm)}${vj === bj ? "" : ` ${vj}`}–${kurzerMonat(bm)} ${bj}`;
+}
+
+/** Kopf einer kumulierten Spalte: Sie wächst mit dem Zeitraum, deshalb „Kumuliert Jan–Mär 2027“ statt „Kumuliert Q1/2027“ */
+export function bwaKumuliertText(z: Zeitraum): string {
+  const kurz = bwaZeitraumText(z, true);
+  return `Kumuliert ${kurz.startsWith("Q") ? monatsspanne(z) : kurz}`;
+}
+
 /**
  * Ein Zeitraum als Text, für Seite und Export (#1635). Ausgeschrieben für die Überschrift („3. Quartal 2027“, „März 2027“,
- * „01.03.2027–15.05.2027“), kurz für die Spalten („Q3/2027“, „Mär 2027“, „01.03.–15.05.2027“, mehrere Monate „Jan–Sep 2027“).
+ * „01.03.2027–15.05.2027“), kurz für die Spalten („Q3/2027“, „Mär 2027“, „01.03.–15.05.2027“, mehrere Monate „Jan–Sep 2027“
+ * bzw. „Nov 2026–Apr 2027“).
  * Ein ganzes Jahr ist „2027“.
  */
 export function bwaZeitraumText({ von, bis }: Zeitraum, kurz = false): string {
-  const [vj, vm, vt] = teile(von);
-  const [bj, bm, bt] = teile(bis);
-  if (vt === 1 && bt === tageImMonat(bj, bm) && vj === bj) {
+  const [vj, vm] = teile(von);
+  const [bj, bm] = teile(bis);
+  const ganz = ganzeMonate({ von, bis });
+  if (ganz && vj === bj) {
     if (vm === 1 && bm === 12) return String(vj);
     if (vm === bm) return kurz ? `${kurzerMonat(vm)} ${vj}` : `${MONTHS[vm - 1]} ${vj}`;
     if ((vm - 1) % 3 === 0 && bm === vm + 2) return kurz ? `Q${(vm + 2) / 3}/${vj}` : `${(vm + 2) / 3}. Quartal ${vj}`;
-    if (kurz) return `${kurzerMonat(vm)}–${kurzerMonat(bm)} ${vj}`;
   }
+  if (kurz && ganz) return monatsspanne({ von, bis });
   if (kurz && vj === bj) return `${datumText(von).slice(0, 6)}–${datumText(bis)}`;
   return `${datumText(von)}–${datumText(bis)}`;
 }

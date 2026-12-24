@@ -28,13 +28,16 @@ interface TransactionFacts {
   suggestion: { type: keyof typeof SUGGESTION_KIND; number: string; partyName: string } | null;
 }
 
+/** Der Rest eines teilweise zugeordneten Umsatzes: Nur ihn bucht ein Vorschlag, nicht den Betrag der Zeile (#1631) */
+export const restOffen = (open: number) => `noch ${formatEuro(Math.abs(open))} offen`;
+
 /** Auskunft unter dem Hinweis eines Umsatzes: wohin der Vorschlag passt, was noch offen ist */
 export function transactionStatusDetail(tx: TransactionFacts): string | null {
   if (tx.hint === "vorschlag" && tx.suggestion) {
     const s = tx.suggestion;
     return s.type === "document" ? s.partyName || `Beleg ${s.number}` : `${SUGGESTION_KIND[s.type]} ${s.number}`.trim();
   }
-  if (tx.hint === "teilweise") return `noch ${formatEuro(Math.abs(tx.open))} offen`;
+  if (tx.hint === "teilweise") return restOffen(tx.open);
   // Kein offener Posten und trotzdem nichts gebucht: Auf dem privaten Konto fehlt die Buchungsart
   if (tx.hint === "privat") return "kein Betriebsvorgang";
   return null;

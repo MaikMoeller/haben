@@ -15,6 +15,7 @@ function collect(value: unknown, key: string, found: unknown[] = []): unknown[] 
 describe("OpenAPI-Beschreibung der REST-API", () => {
   let doc: ReturnType<typeof import("./openapi.ts").openApiDocument>;
   let routes: typeof import("./routes.ts").API_ROUTES;
+  let routeScopes: typeof import("./routes.ts").routeScopes;
 
   beforeAll(async () => {
     Object.assign(process.env, {
@@ -24,16 +25,16 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
       HABEN_ENCRYPTION_KEY: process.env.HABEN_ENCRYPTION_KEY ?? Buffer.alloc(32).toString("base64"),
     });
     doc = (await import("./openapi.ts")).openApiDocument();
-    routes = (await import("./routes.ts")).API_ROUTES;
+    ({ API_ROUTES: routes, routeScopes } = await import("./routes.ts"));
   });
 
-  it("ist OpenAPI 3.1 mit Bearer-Token und einem Recht je Endpunkt", () => {
+  it("ist OpenAPI 3.1 mit Bearer-Token und den Rechten je Endpunkt", () => {
     expect(doc.openapi).toBe("3.1.0");
     expect(doc.servers).toEqual([{ url: "/api/v1" }]);
     expect(doc.components.securitySchemes.token).toMatchObject({ type: "http", scheme: "bearer" });
     for (const route of routes) {
       const op = (doc.paths[route.path] as Record<string, { security: unknown; operationId: string }>)[route.method.toLowerCase()]!;
-      expect(op.security, `${route.method} ${route.path}`).toEqual([{ token: [route.scope] }]);
+      expect(op.security, `${route.method} ${route.path}`).toEqual(routeScopes(route).map((scope) => ({ token: [scope] })));
     }
     const ids = collect(doc.paths, "operationId");
     expect(new Set(ids).size).toBe(routes.length);
@@ -207,12 +208,14 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(contact.required).toEqual(["name"]);
   });
 
-  it("nennt 409 mit existingId, wenn die externe Referenz eine stornierte Rechnung trifft (#1315)", () => {
+  it("eine stornierte Rechnung gibt ihre externe Referenz frei: neue Rechnung mit 201, kein 409, der Zähler bleibt intern (#1315)", () => {
     for (const path of ["/rechnungen", "/angebote/{id}/rechnung", "/auftragsbestaetigungen/{id}/rechnung"]) {
       const responses = (doc.paths[path] as { post: { responses: Record<string, { description: string }> } }).post.responses;
       expect(responses["200"]!.description, path).toMatch(/nicht stornierte Rechnung/);
-      expect(responses["409"]!.description, path).toMatch(/Referenz ist storniert.*existingId/);
+      expect(responses["409"]?.description ?? "", path).not.toMatch(/storniert/);
     }
+    expect((doc.paths["/rechnungen"] as { post: { responses: object } }).post.responses).not.toHaveProperty("409");
+    expect(JSON.stringify(doc)).not.toMatch(/externalSequence|external_sequence/);
   });
 
   it("beschreibt den Beleg-Upload als multipart/form-data mit genau einer Datei", () => {
@@ -376,6 +379,36 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(contact.properties.isCustomer!.type).toBe("boolean");
     expect(contact.properties.isSupplier!.type).toBe("boolean");
     expect(contact.required).toEqual(expect.arrayContaining(["isCustomer", "isSupplier"]));
+  });
+
+  it("beschreibt die Nummernkreise als Vorschau ohne Reservierung, den der Rechnungen mit einem von zwei Rechten (#3689)", () => {
+    type Operation = {
+      description: string;
+      security: unknown;
+      parameters: { name: string; required: boolean }[];
+      responses: Record<string, { description: string; content: Record<string, { schema: { $ref: string } }> }>;
+    };
+    const get = (path: string) => (doc.paths[path] as { get: Operation }).get;
+    const invoices = get("/rechnungen/nummernkreis");
+    // Mehrere Einträge in security heißen in OpenAPI: einer davon genügt
+    expect(invoices.security).toEqual([{ token: ["rechnungen:lesen"] }, { token: ["rechnungen:extern"] }]);
+    expect(invoices.responses[403]!.description).toBe("Dem Token fehlt das Recht rechnungen:lesen oder rechnungen:extern");
+    expect(invoices.responses[422]!.description).toContain("contactId");
+    expect(invoices.parameters.map((p) => [p.name, p.required])).toEqual([
+      ["date", false],
+      ["contactId", false],
+    ]);
+    const contacts = get("/kontakte/nummernkreis");
+    expect(contacts.security).toEqual([{ token: ["kontakte:lesen"] }]);
+    expect(contacts.parameters).toEqual([]);
+    for (const op of [invoices, contacts]) expect(op.description).toMatch(/Vorschau.*reserviert nichts/);
+
+    const felder = (op: Operation) => {
+      const name = op.responses[200]!.content["application/json"]!.schema.$ref.split("/").pop()!;
+      return Object.keys((doc.components.schemas as Record<string, { properties: object }>)[name]!.properties);
+    };
+    expect(felder(invoices)).toEqual(["date", "format", "running", "perCustomer", "circle", "last", "next", "lastInvoice"]);
+    expect(felder(contacts)).toEqual(["format", "next", "preview", "highest"]);
   });
 
   it("Belege ändern und buchen: je eigenes Recht, version im Body (#439)", () => {

@@ -132,7 +132,7 @@ export async function createInvoiceDeliveryNoteDraft(actor: string, invoiceId: s
   return withActor(actor, async (tx) => {
     const invoice = await finalInvoiceOf(tx, invoiceId);
     const lines = await tx.select().from(schema.invoiceLines).where(eq(schema.invoiceLines.invoiceId, invoiceId)).orderBy(asc(schema.invoiceLines.position));
-    const { fuss } = await standardTexte("lieferschein", tx);
+    const { fuss } = await standardTexte("lieferschein", invoice.seller.profil?.id, tx);
     const [row] = await tx
       .insert(schema.deliveryNoteDrafts)
       .values({

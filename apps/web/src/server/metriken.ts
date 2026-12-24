@@ -26,6 +26,7 @@ export const JOBS = [
   "tax_releases",
   "vat_id_check",
   "deadline_mails",
+  "liquidity_snapshot",
   "document_texts",
   "amazon_reports",
   "upload_cleanup",

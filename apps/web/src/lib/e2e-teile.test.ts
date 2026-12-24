@@ -10,6 +10,7 @@ import {
   NACHTLAUF_TEILE,
   portFuer,
   projekteAusAufruf,
+  STORES_PORT,
 } from "../../e2e/durchlaeufe.ts";
 import * as durchlaeufe from "../../e2e/durchlaeufe.ts";
 import {
@@ -324,6 +325,18 @@ describe("Webserver aus playwright.config.ts", () => {
     expect(erster?.env?.E2E_SERVER_PID).toBeTruthy();
     // Das Zeitlimit des ersten deckt auch das Vorbereiten aller Datenbanken
     expect(erster?.timeout).toBe(180_000 + datenbanken.length * 5_000);
+  });
+
+  it("lenkt Google Play und App Store Connect an jedem Server auf den Nachbau, damit kein Test Google oder Apple fragt (#2099)", async () => {
+    process.argv = ["bun", "playwright", "test"];
+    vi.resetModules();
+    const { default: config } = await import("../../playwright.config.ts");
+    const [erster] = [config.webServer ?? []].flat();
+    const server = JSON.parse(erster?.env?.E2E_SERVER ?? "[]") as Record<string, string>[];
+    expect(server).toHaveLength(Object.keys(DURCHLAEUFE).length + 1);
+    for (const umgebung of server)
+      for (const name of ["GOOGLE_PLAY_TOKEN_URL", "GOOGLE_PLAY_STORAGE_URL", "APP_STORE_CONNECT_URL"])
+        expect(umgebung[name] && new URL(umgebung[name]).origin, `${name} auf Port ${umgebung.PORT}`).toBe(`http://127.0.0.1:${STORES_PORT}`);
   });
 
   it("nur der Hauptserver für mit-daten", async () => {

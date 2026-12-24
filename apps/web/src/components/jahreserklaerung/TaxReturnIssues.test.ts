@@ -66,3 +66,12 @@ it("führt bei GmbH und UG zum Jahresabschluss", () => {
   expect(cardIssues([steuern]).warnings).toBe(1);
   expect(renderToStaticMarkup(createElement("div", null, cardIssues([steuern]).content))).toContain("<a>Zum Jahresabschluss</a>");
 });
+
+describe("Link zu einem Betrieb (Design 3-5)", () => {
+  it("heißt „Zum Betrieb“, wenn der Hinweis einen Betrieb nennt, sonst „Zu den Betrieben“", () => {
+    const betrieb: TaxReturnIssue = { tone: "fehler", text: "Der Name ist zu lang.", link: "/einstellungen", bereich: "konten", betrieb: "b1" };
+    const ohne: TaxReturnIssue = { tone: "fehler", text: "Die Betriebe sind aus.", link: "/einstellungen", bereich: "konten" };
+    expect(renderToStaticMarkup(createElement(TaxReturnIssues, { issues: [betrieb] }))).toContain("Zum Betrieb");
+    expect(renderToStaticMarkup(createElement(TaxReturnIssues, { issues: [ohne] }))).toContain("Zu den Betrieben");
+  });
+});

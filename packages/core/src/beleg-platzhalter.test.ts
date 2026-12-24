@@ -60,6 +60,22 @@ describe("anredeVon", () => {
     expect(anredeVon({ name: "Frau Mara Muster" })).toBe("Guten Tag");
     expect(anredeVon({ name: "Herr Jonas Beispiel", anrede: "" })).toBe("Guten Tag");
   });
+
+  // Anrede am Kontakt (#3847), etwa bei einem Einzelunternehmen ohne eigenen Ansprechpartner
+  it("nimmt ohne gewählte Person die Anrede des Kunden, sonst „Guten Tag“", () => {
+    const kunde = { name: "Mara Muster Fotografie", anrede: " Sehr geehrte Frau Muster " };
+    expect(anredeVon(undefined, kunde)).toBe("Sehr geehrte Frau Muster");
+    expect(anredeVon(null, kunde)).toBe("Sehr geehrte Frau Muster");
+    expect(anredeVon(undefined, { name: "Frau Mara Muster", anrede: "" })).toBe("Guten Tag");
+    expect(anredeVon(undefined, null)).toBe("Guten Tag");
+  });
+
+  it("bleibt mit gewählter Person bei deren Anrede, auch wenn sie keine hat: Der Kunde gilt nur ohne Person", () => {
+    const kunde = { name: "Mara Muster Fotografie", anrede: "Sehr geehrte Frau Muster" };
+    expect(anredeVon({ name: "Jonas Beispiel", anrede: "Hallo Jonas" }, kunde)).toBe("Hallo Jonas");
+    expect(anredeVon({ name: "Jonas Beispiel", anrede: "" }, kunde)).toBe("Guten Tag");
+    expect(anredeVon({ name: "Jonas Beispiel" }, kunde)).toBe("Guten Tag");
+  });
 });
 
 describe("Platzhalter {anrede}", () => {

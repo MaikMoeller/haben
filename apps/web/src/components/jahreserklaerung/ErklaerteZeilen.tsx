@@ -34,9 +34,12 @@ export function ErklaerteZeilen({
   year,
   zeilen,
   vermerkt,
+  betriebId,
 }: {
   form: ZeilenForm;
   year: number;
+  /** Anlage EÜR mit eingeschalteten Betrieben: die Zeilen gehören zum Vermerk dieses Betriebs (#484) */
+  betriebId?: string | undefined;
   /** Feldkennung zu Betrag in Cent; leer, wenn nichts erfasst ist */
   zeilen: Record<string, number>;
   /** Gibt es einen Vermerk, an dem Zeilen hängen können? */
@@ -45,11 +48,11 @@ export function ErklaerteZeilen({
   if (!vermerkt) return null;
   const vorhanden = ERKLAERTE_ZEILEN[form].filter((z) => z.field in zeilen);
   const offen = ERKLAERTE_ZEILEN[form].filter((z) => !(z.field in zeilen));
-  if (vorhanden.length === 0) return <Erfassen form={form} year={year} felder={offen} />;
+  if (vorhanden.length === 0) return <Erfassen form={form} year={year} betriebId={betriebId} felder={offen} />;
   return (
     <>
       <Tabelle form={form} vorhanden={vorhanden} zeilen={zeilen} />
-      {offen.length > 0 && <Erfassen form={form} year={year} felder={offen} nachtragen />}
+      {offen.length > 0 && <Erfassen form={form} year={year} betriebId={betriebId} felder={offen} nachtragen />}
     </>
   );
 }
@@ -111,11 +114,13 @@ function Tabelle({ form, vorhanden, zeilen }: { form: ZeilenForm; vorhanden: rea
 function Erfassen({
   form,
   year,
+  betriebId,
   felder,
   nachtragen = false,
 }: {
   form: ZeilenForm;
   year: number;
+  betriebId: string | undefined;
   /** Die Felder, die noch offen sind */
   felder: readonly ErklaerteZeile[];
   /** Es sind schon Zeilen gespeichert; hier geht es nur um den Rest */
@@ -134,7 +139,7 @@ function Erfassen({
     // Mit einem ungültigen Wert wird nichts gespeichert, und die Eingaben bleiben stehen
     if (leer || !pruefung.check()) return;
     await run(async () => {
-      const result = await speichern({ data: { form, year, zeilen } });
+      const result = await speichern({ data: { form, year, zeilen, betriebId } });
       if (!result.ok) throw new Error(result.message);
       setNotice({ tone: "ok", text: `${result.anzahl} Zeilen gespeichert.` });
       setWerte({});

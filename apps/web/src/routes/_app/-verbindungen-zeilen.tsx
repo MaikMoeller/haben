@@ -1,6 +1,7 @@
 import { PAYMENT_PROVIDERS } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { AUSSCHLUSS_HINWEIS, ausschlussMenuePunkt } from "../../components/BankKontoAusschliessen.tsx";
 import { quelleText } from "../../components/ExterneQuelle.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { stichtagText } from "../../components/ImportKonflikt.tsx";
@@ -173,7 +174,7 @@ export function zeilenMenue(
     abruf: KontoAbruf;
     nameUndZweck: (id: string) => void;
     quelleFreigeben: (id: string) => void;
-    ausschliessen: (id: string) => void;
+    ausschliessen: ((id: string) => void) | null;
     stilllegen: (id: string) => void;
     /** Standardkonto wählen oder zurücknehmen; null, solange es nur ein Konto gibt */
     standard: ((id: string, an: boolean) => void) | null;
@@ -206,7 +207,7 @@ export function zeilenMenue(
   }
   if (id && kannQuelle) items.push({ key: "quelle", label: "Externe Quelle hinzufügen …", onSelect: () => quelleFreigeben(id) });
   if (id) items.push({ key: "stilllegen", label: "Konto stilllegen …", onSelect: () => stilllegen(id) });
-  if (id && istBank) items.push({ key: "ausschliessen", label: "Gehört nicht zu dieser Firma …", onSelect: () => ausschliessen(id) });
+  if (id && istBank) items.push(ausschlussMenuePunkt(id, zeile.key, ausschliessen));
   if (z && z.art !== "store") {
     const trennt = (f && abruf.fints.laeuft(f) === "trennen") || false;
     const label = z.art === "psp" ? "Verbindung entfernen" : trennt ? "Trenne …" : "Trennen";
@@ -244,6 +245,7 @@ function VerbindungsZeile({
   // Der Grund nennt auch „Trennen“, wenn es gesperrt ist; ihn liest jeder gesperrte Knopf der Zeile
   const grund = f ? (abruf.fints.grund(f, true) ?? abruf.fints.grund(f)) : null;
   const beschreibung = f && grund ? grundId(f, zeile, abruf) : undefined;
+  const ausschlussGrund = menue.find((item) => item.key === "ausschliessen")?.beschreibung;
   const status: ReactNode = zeile.status ? (
     <Status
       tone={zeile.status.tone}
@@ -276,6 +278,11 @@ function VerbindungsZeile({
         {grund && (
           <span id={beschreibung} className="verbindung-grund">
             {grund.text}
+          </span>
+        )}
+        {ausschlussGrund && (
+          <span id={ausschlussGrund} className="verbindung-grund">
+            {AUSSCHLUSS_HINWEIS}
           </span>
         )}
       </td>

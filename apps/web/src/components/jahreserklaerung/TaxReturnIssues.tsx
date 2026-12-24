@@ -67,8 +67,17 @@ function IssueLink({ issue }: { issue: TaxReturnIssue }) {
   }
   if (issue.link === "/einstellungen") {
     return (
-      <Link to="/einstellungen" search={{ ...(issue.bereich && { bereich: issue.bereich }), ...(issue.feld && { feld: issue.feld }) }}>
-        {issue.bereich === "firma" ? "Zu den Firmendaten" : LINK_LABEL[issue.link]}
+      <Link
+        to="/einstellungen"
+        search={{ ...(issue.bereich && { bereich: issue.bereich }), ...(issue.feld && { feld: issue.feld }), ...(issue.betrieb && { betrieb: issue.betrieb }) }}
+      >
+        {issue.bereich === "firma"
+          ? "Zu den Firmendaten"
+          : issue.bereich === "konten"
+            ? issue.betrieb
+              ? "Zum Betrieb"
+              : "Zu den Betrieben"
+            : LINK_LABEL[issue.link]}
       </Link>
     );
   }

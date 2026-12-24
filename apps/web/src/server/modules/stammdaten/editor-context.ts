@@ -36,6 +36,18 @@ export const articleOptions = (articles: Article[]) =>
 /** Eigene Einheiten (#748) für die Auswahl in den Positionen, ohne archivierte */
 export const activeUnitLabels = (units: Unit[]) => units.filter((unit) => !unit.archivedAt).map((unit) => unit.label);
 
+/** Textbausteine zum Einfügen, mit „Standard für“ und Markenprofil (#245): Beim Wechsel des Profils wechseln unveränderte Texte mit */
+const textBlockOptions = (blocks: Awaited<ReturnType<typeof listTextBlocks>>) =>
+  blocks.map(({ id, name, kind, text, contactId, standardFuer, letterheadProfileId }) => ({
+    id,
+    name,
+    kind,
+    text,
+    contactId,
+    standardFuer,
+    letterheadProfileId,
+  }));
+
 /** Gemeinsame Daten für den Rechnungs- und den Angebotseditor, mit der letzten vergebenen Nummer je Jahr */
 export async function editorContext(kind: "rechnung" | "angebot", status: "draft" | "final") {
   const [
@@ -86,7 +98,7 @@ export async function editorContext(kind: "rechnung" | "angebot", status: "draft
     /** Markenprofile (#245); die Auswahl im Editor erst ab dem zweiten */
     markenprofile,
     articles,
-    textBlocks: textBlocks.map(({ id, name, kind, text, contactId }) => ({ id, name, kind, text, contactId })),
+    textBlocks: textBlockOptions(textBlocks),
     /** Eigene Einheiten (#748) für die Auswahl in den Positionen, ohne archivierte */
     units: activeUnitLabels(units),
     company: {

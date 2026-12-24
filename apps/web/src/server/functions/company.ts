@@ -62,19 +62,22 @@ export const saveCompany = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Belegtext eines Markenprofils (#245); null = der aus den Firmendaten, für alle Marken */
+const markenprofil = z.uuid().nullable().default(null);
+
 export const saveBelegtext = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(belegtextSchema)
-  .handler(async ({ data, context }) => {
-    await saveBelegtextValue(context.user.id, data);
+  .validator(belegtextSchema.extend({ profil: markenprofil }))
+  .handler(async ({ data: { profil, ...belegtext }, context }) => {
+    await saveBelegtextValue(context.user.id, belegtext, profil);
     return { ok: true };
   });
 
 export const resetBelegtextSetting = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ slug: belegtextSchema.shape.slug, sprache: belegtextSchema.shape.sprache }))
+  .validator(z.object({ slug: belegtextSchema.shape.slug, sprache: belegtextSchema.shape.sprache, profil: markenprofil }))
   .handler(async ({ data, context }) => {
-    await resetBelegtext(context.user.id, data.slug, data.sprache);
+    await resetBelegtext(context.user.id, data.slug, data.sprache, data.profil);
     return { ok: true };
   });
 

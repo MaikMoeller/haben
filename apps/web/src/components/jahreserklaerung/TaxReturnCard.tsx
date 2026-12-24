@@ -19,20 +19,25 @@ function issuesLabel({ warnings, hints }: CardIssues): string | undefined {
   return hints > 0 ? count(hints, "Hinweis", "Hinweise") : undefined;
 }
 
-/** Was zu klären ist, als Status zum Anklicken; null, wenn es nichts gibt */
-function IssuesStatus({ name, issues }: { name: string; issues: CardIssues }) {
+/** Wie viel zu klären ist, als Status ohne Auskunft (auch für die Kachel eines Betriebs, die ein Knopf ist); null, wenn es nichts gibt */
+export function issuesCount(issues: CardIssues) {
   const label = issuesLabel(issues);
   if (!label) return null;
-  const status =
-    issues.warnings > 0 ? (
-      <Status tone="warn" emphasis="notice" inline>
-        {label}
-      </Status>
-    ) : (
-      <Status tone="info" inline>
-        {label}
-      </Status>
-    );
+  return issues.warnings > 0 ? (
+    <Status tone="warn" emphasis="notice" inline>
+      {label}
+    </Status>
+  ) : (
+    <Status tone="info" inline>
+      {label}
+    </Status>
+  );
+}
+
+/** Was zu klären ist, als Status zum Anklicken; null, wenn es nichts gibt */
+function IssuesStatus({ name, issues }: { name: string; issues: CardIssues }) {
+  const status = issuesCount(issues);
+  if (!status) return null;
   return (
     <StatusPopover status={status} title={`Offene Punkte: ${name}`}>
       {issues.content}

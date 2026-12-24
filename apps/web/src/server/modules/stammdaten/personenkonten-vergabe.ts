@@ -135,8 +135,11 @@ export async function sammelkreditorVergeben(tx: Tx, nr: number): Promise<string
   const kontakt = await personenkontoKontakt(tx, "kreditor", nr, null);
   if (kontakt) return `Kreditor ${nr} gehört in Haben schon zu „${kontakt}“.`;
   if (reserved) return `Kreditor ${nr} gehört in Haben schon zu ${reservedOwner(reserved)}.`;
-  // Mehr Quellen hat vergebeneNummern nicht: Frühere Stände und exportierte Nummern hängen per Fremdschlüssel (ohne Cascade)
-  // an einem bestehenden Kontakt, personenkontoKontakt findet sie also oben
+  // personenkontoKontakt kennt nur bestehende Kontakte; die Versionen eines gelöschten (#3830) bleiben. Exportierte Nummern
+  // hängen per Fremdschlüssel an einem bestehenden Kontakt, mehr Quellen hat vergebeneNummern nicht.
+  const [geloescht] = await tx.execute<{ name: string }>(sql`
+    select v.data->>'name' as name from contact_versions v where (v.data->>${COLUMN.kreditor})::int = ${nr} order by v.created_at desc, v.version desc limit 1`);
+  if (geloescht) return `Kreditor ${nr} stand in Haben schon an dem gelöschten Kontakt „${geloescht.name}“.`;
   return (await journalNummern(tx, "kreditor")).includes(nr) ? `Auf Kreditor ${nr} gehen schon Buchungen im Journal, etwa aus einem Belegimport.` : null;
 }
 

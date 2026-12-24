@@ -1,5 +1,5 @@
 import { BESCHAEFTIGUNGSARTEN, KONFESSIONEN, lohnkonto, lohnkontoCsv, type Lohnkonto, type LohnkontoZeile, type LohnStammdaten } from "@haben/core";
-import { buildLohnkontoPdf } from "@haben/dokumente";
+import { buildLohnkontoPdf, companyFilename } from "@haben/dokumente";
 import type { PayslipMitarbeiter } from "../../db/schema.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { abrechnungPdf } from "./abrechnung-pdf.ts";
@@ -103,7 +103,7 @@ export async function lohnkontoDesJahres(employeeId: string, year: number): Prom
   return { konto, employee };
 }
 
-const dateiname = (e: Employee) => `${e.nachname}-${e.vorname}`.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+const personImDateinamen = (m: { vorname: string; nachname: string }) => `${m.nachname}-${m.vorname}`.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
 
 export async function lohnkontoDatei(
   employeeId: string,
@@ -113,9 +113,9 @@ export async function lohnkontoDatei(
 ): Promise<{ format: "csv"; csv: string; filename: string } | { format: "pdf"; pdf: Uint8Array; filename: string } | null> {
   const r = await lohnkontoDesJahres(employeeId, year);
   if (!r) return null;
-  const filename = `Lohnkonto-${year}-${dateiname(r.employee)}.${format}`;
-  if (format === "csv") return { format, csv: lohnkontoCsv(r.konto), filename };
   const company = await loadCompany();
+  const filename = companyFilename(`Lohnkonto-${year}-${personImDateinamen(r.employee)}`, company.name, format);
+  if (format === "csv") return { format, csv: lohnkontoCsv(r.konto), filename };
   const pdf = buildLohnkontoPdf({
     lohnkonto: r.konto,
     arbeitgeber: { name: company.name, strasse: company.strasse, plz: company.plz, ort: company.ort },
@@ -124,12 +124,16 @@ export async function lohnkontoDatei(
   return { format, pdf, filename };
 }
 
-/** PDF einer Abrechnung: festgeschrieben das gespeicherte, ein Entwurf neu gesetzt mit Vermerk */
+/**
+ * PDF einer Abrechnung: festgeschrieben das gespeicherte, ein Entwurf neu gesetzt mit Vermerk. Den Betrieb nennt nur der
+ * Dateiname der festgeschriebenen (#2535), mit dem heutigen Namen: Der von damals steht nur im PDF.
+ */
 export async function abrechnungDatei(id: string, heute: string) {
   const p = await getPayslip(id);
   if (!p) return null;
   const mm = String(p.month).padStart(2, "0");
-  const filename = `Entgeltabrechnung-${p.year}-${mm}-${`${p.mitarbeiter.nachname}-${p.mitarbeiter.vorname}`.replace(/[^\p{L}\p{N}]+/gu, "-")}${p.lockedAt ? "" : "-Entwurf"}.pdf`;
+  const stem = `Entgeltabrechnung-${p.year}-${mm}-${personImDateinamen(p.mitarbeiter)}`;
+  const filename = p.lockedAt ? companyFilename(stem, (await loadCompany()).name, "pdf") : `${stem}-Entwurf.pdf`;
   const gespeichert = p.lockedAt ? await generatedPdf(p.pdf, p.sha256) : null;
   const data = gespeichert ? new Uint8Array(gespeichert) : await abrechnungPdf(p, { entwurf: true, heute });
   return { data, mimeType: "application/pdf", filename };

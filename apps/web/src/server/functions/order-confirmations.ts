@@ -41,7 +41,8 @@ export const getNewOrderConfirmation = createServerFn({ method: "GET" })
       listContactChoices("kunde"),
       listUnits(),
       loadCompany(),
-      standardTexte("auftragsbestaetigung"),
+      // Ohne Angebot gilt das Standardprofil (#245), wie beim Festschreiben
+      standardTexte("auftragsbestaetigung", null),
       listTextBlocks(),
       editorArticles(),
     ]);

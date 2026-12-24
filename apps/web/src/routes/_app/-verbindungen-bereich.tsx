@@ -4,7 +4,7 @@ import { type ComponentProps, useEffect, useState } from "react";
 import { useAmazonAbruf } from "../../components/AmazonAbruf.tsx";
 import { AmazonAbrufOben, AmazonSpApiCard } from "../../components/AmazonSpApiCard.tsx";
 import type { ImportMessage } from "../../components/BankImportMeldungen.tsx";
-import { ExcludedAccounts, KontoAusschliessenDialog } from "../../components/BankKontoAusschliessen.tsx";
+import { AUSSCHLUSS_HINWEIS, ExcludedAccounts, KontoAusschliessenDialog } from "../../components/BankKontoAusschliessen.tsx";
 import { KontoStilllegenDialog, StillgelegteKonten } from "../../components/BankKontoStilllegen.tsx";
 import { EbayLoeschmeldungen } from "../../components/EbayLoeschmeldungen.tsx";
 import { getEbayLoeschmeldungen } from "../../server/functions/ebay-loeschung.ts";
@@ -19,7 +19,7 @@ import { Icon } from "../../components/Icon.tsx";
 import { StoreReportsCard } from "../../components/StoreReportsCard.tsx";
 import { VividAbschnitt } from "../../components/VividCard.tsx";
 import { errorMessage } from "../../lib/format.ts";
-import type { Notice } from "../../lib/use-action.ts";
+import { type Notice, useAction } from "../../lib/use-action.ts";
 import { getExternalBankSources } from "../../server/functions/bank-quellen.ts";
 import { getBankVerbindungen, setDefaultBankAccount } from "../../server/functions/bank-verbindungen.ts";
 import { getAmazonSpSettings } from "../../server/functions/amazon.ts";
@@ -97,7 +97,7 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
     amazonAbruf.meldungenSchliessen();
   };
   const [dialog, setDialog] = useState<KontoDialog>(null);
-  const [hinweis, setHinweis] = useState<Notice>(null);
+  const { busy: ausschlussLaeuft, notice: hinweis, setNotice: setHinweis, run } = useAction();
   const [verbinden, setVerbinden] = useState<VerbindenDialog>(null);
   const konto = data.accounts.find((a) => a.id === dialog?.id);
 
@@ -108,6 +108,7 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
       nameUndZweck: (id) => setDialog({ art: "name", id }),
       quelleFreigeben: (id) => setDialog({ art: "quelle", id }),
       ...kontoAktionen,
+      ausschliessen: ausschlussLaeuft ? null : kontoAktionen.ausschliessen,
       kannQuelle: zeile.kontoId !== null && !data.gebundeneKonten.includes(zeile.kontoId) && !data.quellen.some((q) => q.accountId === zeile.kontoId),
       istBank: data.accounts.some((a) => a.id === zeile.kontoId && a.purpose !== "zahlungsdienstleister"),
       amazon: data.amazon.configured && amazonKonten.size > 0 ? { konten: amazonKonten, starten: amazonAbruf.start, laeuft: amazonAbruf.laeuft } : null,
@@ -143,6 +144,9 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
         <NoticeBanner notice={hinweis} />
       </section>
 
+      <span className="visually-hidden" role="status">
+        {ausschlussLaeuft ? AUSSCHLUSS_HINWEIS : ""}
+      </span>
       <VerbindungsListen gruppe={gruppe} vivid={vividSichtbar ? data.vivid : null} weitereSichtbar={weitereSichtbar} onVerbinden={setVerbinden} />
       <EbayLoeschmeldungen stand={data.ebayLoeschungen} />
       {weitereSichtbar && (
@@ -167,7 +171,7 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
         <NameUndZweckDialog account={konto} purposes={data.purposes} ledger={data.ledgers[konto.id]} sachkonten={data} onClose={() => setDialog(null)} />
       )}
       {dialog?.art === "quelle" && konto && <QuelleFreigebenDialog account={konto} onClose={() => setDialog(null)} />}
-      {dialog?.art === "ausschliessen" && konto && <KontoAusschliessenDialog account={konto} onClose={() => setDialog(null)} />}
+      {dialog?.art === "ausschliessen" && konto && <KontoAusschliessenDialog account={konto} run={run} onClose={() => setDialog(null)} />}
       {dialog?.art === "stilllegen" && konto && (
         <KontoStilllegenDialog
           account={konto}

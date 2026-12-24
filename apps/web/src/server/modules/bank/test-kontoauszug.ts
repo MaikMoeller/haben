@@ -1,5 +1,5 @@
-export function dkbCsv(rows: [date: string, name: string, purpose: string, amount: string][]) {
-  const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n`;
+export function dkbCsv(rows: [date: string, name: string, purpose: string, amount: string][], iban = "DE12 1203 0000 1234 5678 90") {
+  const header = `"Girokonto";"${iban}"\n""\n`;
   const columns = `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n`;
   const body = rows
     .map(([date, name, purpose, amount]) =>

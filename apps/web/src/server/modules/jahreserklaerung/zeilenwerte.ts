@@ -4,6 +4,7 @@ import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { ZEILENBETRAG_GRENZE, zeilenFelder, zeilenForm, type ZeilenForm } from "../../../lib/zeilenwerte.ts";
+import { abgabeBetrieb, imBetrieb } from "./euer-abgabe-betrieb.ts";
 import { AnnualError } from "./fehler.ts";
 
 /*
@@ -34,6 +35,7 @@ export async function speichereErklaerteZeilen(
   form: ZeilenForm,
   year: number,
   zeilen: readonly { field: string; amount: number }[],
+  betriebId?: string,
 ): Promise<number> {
   if (zeilen.length === 0) throw new AnnualError("Es sind keine Zeilenwerte angegeben.");
 
@@ -47,6 +49,8 @@ export async function speichereErklaerteZeilen(
     gesehen.add(z.field);
   }
 
+  // Mit eingeschalteten Betrieben gehören die Zeilen zum Vermerk des Betriebs (#484)
+  const betrieb = await abgabeBetrieb(form, year, betriebId);
   const [vermerk] = await db
     .select({ id: schema.annualSubmissions.id })
     .from(schema.annualSubmissions)
@@ -56,6 +60,7 @@ export async function speichereErklaerteZeilen(
         eq(schema.annualSubmissions.year, year),
         eq(schema.annualSubmissions.kind, "vermerk"),
         eq(schema.annualSubmissions.ok, true),
+        imBetrieb(betrieb?.id ?? null),
       ),
     )
     .limit(1);

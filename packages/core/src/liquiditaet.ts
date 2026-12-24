@@ -1,4 +1,5 @@
 import { addDays } from "./holidays.ts";
+import { daysBetween } from "./matching.ts";
 import { formatEuro, type BasisPoints, type Cents } from "./money.ts";
 import { addMonthsAnchored } from "./recurring.ts";
 
@@ -127,7 +128,8 @@ export function horizontEnde(heute: string, horizont: Horizont): string {
   return addDays(addMonthsAnchored(heute, h.monate, Number(heute.slice(8, 10))), -1);
 }
 
-const wochentag = (datum: string) => new Date(`${datum}T00:00:00Z`).getUTCDay();
+/** 0 = Sonntag bis 6 = Samstag */
+export const wochentag = (datum: string) => new Date(`${datum}T00:00:00Z`).getUTCDay();
 
 /** Letzter Tag des Zeitraums, in dem `datum` liegt: Sonntag der Woche (ISO 8601, Montag bis Sonntag) bzw. Monatsende */
 function zeitraumEnde(datum: string, raster: "woche" | "monat"): string {
@@ -253,6 +255,14 @@ export function liquiditaetsVorschau(input: { heute: string; horizont: Horizont;
     ausgaenge,
     ende: start + eingaenge - ausgaenge,
   };
+}
+
+/** Tagesendstand an jedem Kalendertag des Horizonts; Tage ohne Posten behalten den Stand vom Vortag */
+export function vorschauTage({ heute, bis, start, verlauf }: Pick<Vorschau, "heute" | "bis" | "start" | "verlauf">): Cents[] {
+  return Array.from({ length: daysBetween(heute, bis) + 1 }, (_, i) => {
+    const tag = addDays(heute, i);
+    return verlauf.findLast((s) => s.datum <= tag)?.stand ?? start;
+  });
 }
 
 /** Höchster Mindestbestand, den Formular und Übernahme annehmen: 1 Mrd. € */

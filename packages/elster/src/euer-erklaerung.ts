@@ -1,9 +1,9 @@
-import { formatEuro, iabGewinnkorrektur, type Cents } from "@haben/core";
+import { formatEuro, iabGewinnkorrektur, wIdnrProblem, type Cents } from "@haben/core";
 import { aveuer, type AveuerAnlage } from "./aveuer.ts";
 import { amount, checkEnvelope, envelope, render, vorsatz, type Envelope, type XmlNode } from "./erklaerung.ts";
 import { EUER_AUSGABEN, EUER_EINNAHMEN, EUER_FIELDS, type EuerFigureKey, type EuerFigures } from "./euer-felder.ts";
 import { euerUstUmgliedern, euerUstZeilen } from "./euer-umgliedern.ts";
-import { elsterDecimal, ElsterEingabeError } from "./xml.ts";
+import { checkSteuernummer13, elsterDecimal, ElsterEingabeError } from "./xml.ts";
 
 export type { AveuerAnlage, AveuerGruppe } from "./aveuer.ts";
 
@@ -74,10 +74,20 @@ export function euerTotals(f: EuerFigures, ausschluss: Cents = 0): { einnahmen: 
   return { einnahmen, ausgaben, gewinn: einnahmen - ausgaben + iabGewinnkorrektur(summen) };
 }
 
+/** Ab diesem Jahr kennt die Anlage EÜR (E77) W-IdNr (E6000404) und Leitsteuernummer (E6000026); in 2023 und 2024 lehnt ERiC 45.2.6.0 sie ab */
+export const EUER_BETRIEBSANGABEN_AB = 2025;
+
 export interface EuerAllgemein {
   /** Art des Betriebs, z. B. „Softwareentwicklung“ */
   artDesBetriebs: string;
   einkunftsart: "gewerbe" | "selbstaendig";
+  /** Wirtschafts-Identifikationsnummer des Betriebs mit Unterscheidungsmerkmal, `DE123456788-00001` (E6000404); nur wenn bekannt */
+  wIdnr?: string;
+  /**
+   * Leitsteuernummer (E6000026, 13 Stellen im ELSTER-Format): die Steuernummer der Einkommensteuererklärung, zu der die Anlage gehört.
+   * Haben setzt sie, wenn der Vorsatz die eigene Steuernummer des Betriebs trägt.
+   */
+  leitsteuernummer13?: string;
 }
 
 export interface EuerXmlInput extends Omit<Envelope, "datenArt"> {
@@ -99,10 +109,17 @@ const kz = (key: EuerFigureKey) => EUER_FIELDS[key].kz;
 
 /** Allgemeine Angaben zum Betrieb */
 function allgemein(input: EuerXmlInput): XmlNode {
+  const { wIdnr, leitsteuernummer13 } = input.year >= EUER_BETRIEBSANGABEN_AB ? input.allgemein : ({} as Partial<EuerAllgemein>);
+  const wIdnrFehler = wIdnr === undefined ? null : wIdnrProblem(wIdnr);
+  if (wIdnrFehler) throw new ElsterEingabeError(`${wIdnrFehler} (${wIdnr})`);
+  if (leitsteuernummer13 !== undefined) checkSteuernummer13(leitsteuernummer13);
   return [
     "Allg",
     [
       ["E6000016", input.absender.name],
+      // Im Schema zwischen Name und Art des Betriebs
+      ["E6000404", wIdnr],
+      ["E6000026", leitsteuernummer13],
       ["E6000017", input.allgemein.artDesBetriebs],
       ["E6000602", RECHTSFORM[input.allgemein.einkunftsart]],
       ["E6000603", EINKUNFTSART[input.allgemein.einkunftsart]],

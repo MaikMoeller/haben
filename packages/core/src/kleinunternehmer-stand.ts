@@ -63,6 +63,19 @@ function mitAenderung(abschnitte: KleinunternehmerAbschnitt[], { date, value, ab
   return ab(berichtigt, date, value);
 }
 
+/** Ob der Status in einem Zeitraum durchgehend, zeitweise oder gar nicht gilt */
+export type KleinunternehmerImZeitraum = "ganz" | "teils" | "nein";
+
+/** Eingeschaltet gilt der Status ab dem 1. Januar, auch wenn er später gespeichert ist (kleinunternehmerFuerLeistungstag) */
+export function kleinunternehmerImZeitraum(stand: KleinunternehmerStand, { von, bis }: { von: string; bis: string }): KleinunternehmerImZeitraum {
+  const abschnitte = kleinunternehmerVerlauf(stand).reduce<KleinunternehmerAbschnitt[]>(
+    (davor, a) => ab(davor, a.von && a.value ? `${a.von.slice(0, 4)}-01-01` : a.von, a.value),
+    [],
+  );
+  if (abschnitte.some((a) => a.von !== null && a.von > von && a.von <= bis)) return "teils";
+  return standIn(abschnitte, von).value ? "ganz" : "nein";
+}
+
 /** Status am Ende des Tages */
 export function kleinunternehmerAm(stand: KleinunternehmerStand, date: string): boolean {
   return standIn(kleinunternehmerVerlauf(stand), date).value;

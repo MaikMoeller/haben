@@ -136,7 +136,7 @@ describe.skipIf(!testDatabaseUrl)("Weitere Zahlungskonten an Rechnung, Angebot u
         from seals seal join seal_documents doc on doc.seal_id = seal.id
         where seal.table_name = 'invoices' and seal.row_id = ${final.id}`
       )[0],
-    ).toMatchObject({ format: 7, factoring });
+    ).toMatchObject({ format: 8, factoring });
     expect((await integrity.checkIntegrity("2026-10-10")).problems.filter((p) => p.zeile === final.id)).toEqual([]);
     expect((await invoices.copyInvoice(actor, final.id, "2026-10-10")).factoring).toBeNull();
     expect((await invoices.overdueInvoices("2026-10-10")).find((item) => item.id === final.id)?.abgetreten).toBe(true);

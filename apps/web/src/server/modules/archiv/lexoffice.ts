@@ -18,6 +18,7 @@ import type { LexofficeImportProgress } from "../../db/schema.ts";
 import { LEGACY_SOURCE } from "../../../lib/altbestand.ts";
 import { MAX_LIEFERANSCHRIFTEN } from "../../../lib/invoice.ts";
 import { deliveryAddressSchema } from "../stammdaten/index.ts";
+import { importLexofficeArticles } from "./lexoffice-artikel.ts";
 import { importVoucher, nachladenDateien, offeneDateien, SALES_TYPES } from "./lexoffice-belege.ts";
 import { LexofficeError, progressMessage } from "./umzug-gemeinsam.ts";
 import { finish, latestImportFor, importControllersFor, refreshImportRuns, progressSaver, type Save } from "./umzug-lauf.ts";
@@ -115,6 +116,8 @@ async function launchImport(
     skipped: 0,
     files: 0,
     failed: [],
+    // Von Anfang an, damit die Karte die Zahl wie die übrigen schon während des Abrufs zeigt
+    lexofficeArticles: { imported: 0, linked: 0, known: 0 },
     ...(options.webOmitted ? { webOmitted: options.webOmitted } : {}),
   };
   const [row] = await withActor(actor, (tx) => tx.insert(schema.lexofficeImports).values({ progress }).returning({ id: schema.lexofficeImports.id })).catch(
@@ -178,6 +181,9 @@ async function runImport(actor: string, importId: string, client: LexofficeSourc
 
   // 1. Kontakte: vorhandene über die Lexoffice-ID überspringen, gleichnamige ohne ID verknüpfen
   await importContacts(actor, client, progress, signal, save);
+
+  // 1b. Artikel in den Artikelkatalog, verknüpft über die ID aus Lexware Office
+  await importLexofficeArticles(actor, client, progress, signal);
 
   // 2. Belegliste; Entwürfe sind keine Belege und bleiben draußen
   progress.phase = "liste";

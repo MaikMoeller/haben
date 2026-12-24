@@ -7,6 +7,7 @@ import {
   kleinunternehmerBeimBezug,
   kleinunternehmerNachWechsel,
   kleinunternehmerImMonat,
+  kleinunternehmerImZeitraum,
   kleinunternehmerVerlauf,
   type KleinunternehmerStand,
   regelbesteuertVorWechsel,
@@ -27,6 +28,51 @@ describe("Kleinunternehmer-Stand aus dem Protokoll (#276)", () => {
     expect(kleinunternehmerAm(stand, "2026-10-14")).toBe(true);
     expect(kleinunternehmerAm(stand, "2026-10-15")).toBe(false);
     expect(kleinunternehmerAm({ aenderungen: [], aktuell: true }, "2026-05-01")).toBe(true);
+  });
+
+  it.each([
+    ["2026-01-01", "2026-10-14", "ganz"],
+    ["2026-01-01", "2026-10-15", "teils"],
+    ["2026-10-14", "2026-10-14", "ganz"],
+    ["2026-10-14", "2026-10-31", "teils"],
+    ["2026-10-15", "2026-10-15", "nein"],
+    ["2026-11-01", "2026-11-30", "nein"],
+  ] as const)("im Zeitraum %s bis %s: %s", (von, bis, erwartet) => {
+    expect(kleinunternehmerImZeitraum(stand, { von, bis })).toBe(erwartet);
+  });
+
+  it.each([
+    ["2025-12-01", "2025-12-31", "nein"],
+    ["2026-01-01", "2026-01-31", "ganz"],
+    ["2026-01-01", "2026-12-31", "ganz"],
+    ["2025-12-01", "2026-01-31", "teils"],
+    ["2025-12-01", "2026-01-04", "teils"],
+  ] as const)("am 05.01. eingeschaltet gilt § 19 ab dem 1. Januar: %s bis %s: %s", (von, bis, erwartet) => {
+    const eingeschaltet = {
+      aenderungen: [
+        { date: "2025-03-01", value: false },
+        { date: "2026-01-05", value: true },
+      ],
+      aktuell: true,
+    };
+    expect(kleinunternehmerImZeitraum(eingeschaltet, { von, bis })).toBe(erwartet);
+  });
+
+  it.each([
+    ["2026-01-01", "2026-01-04", "ganz"],
+    ["2026-01-01", "2026-09-30", "ganz"],
+    ["2026-01-01", "2026-12-31", "teils"],
+    ["2026-10-15", "2026-12-31", "nein"],
+  ] as const)("im selben Jahr ein- und ausgeschaltet: %s bis %s: %s", (von, bis, erwartet) => {
+    const gewechselt = {
+      aenderungen: [
+        { date: "2025-03-01", value: false },
+        { date: "2026-01-05", value: true },
+        { date: "2026-10-15", value: false, ab: true },
+      ],
+      aktuell: false,
+    };
+    expect(kleinunternehmerImZeitraum(gewechselt, { von, bis })).toBe(erwartet);
   });
 
   it("liest den Stand am Ende des Monats", () => {

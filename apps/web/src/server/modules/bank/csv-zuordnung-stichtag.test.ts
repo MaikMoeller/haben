@@ -77,7 +77,10 @@ describe.skipIf(!testDatabaseUrl)("Stichtagsausnahme mit CSV-Spaltenzuordnung (P
     });
     try {
       await sperreAktiv;
-      const lauf = zuordnung.importStatementFile(actor, auszug, konto.id, "trotzdem", freigabe);
+      // Die Erwartung hängt vor dem Freigeben an der Ablehnung: Sie kann schon kommen, bevor der Test weiterläuft
+      const abgelehnt = expect(zuordnung.importStatementFile(actor, auszug, konto.id, "trotzdem", freigabe)).rejects.toThrow(
+        "Spaltenzuordnung hat sich geändert",
+      );
       await expect
         .poll(
           async () =>
@@ -92,12 +95,12 @@ describe.skipIf(!testDatabaseUrl)("Stichtagsausnahme mit CSV-Spaltenzuordnung (P
       freigeben();
       await sperre;
 
-      await expect(lauf).rejects.toThrow("Spaltenzuordnung hat sich geändert");
+      await abgelehnt;
       expect(await sql`select id from bank_transactions where bank_account_id = ${konto.id}`).toEqual([]);
       expect((await sql`select csv_mapping from bank_accounts where id = ${konto.id}`)[0]!.csv_mapping).toEqual(neu);
     } finally {
       freigeben();
       await sperre.catch(() => undefined);
     }
-  });
+  }, 20_000);
 });

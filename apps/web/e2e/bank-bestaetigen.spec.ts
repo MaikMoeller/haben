@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
+import { type DkbZeile, dkbCsv, uebertragAnlegen, zeileBestaetigen } from "./bank-bestaetigen-schritte.ts";
 import { erwarteOffen, filtern, wegWaehlen } from "./bank-panel.ts";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { einrichten } from "./einrichtung.ts";
@@ -8,29 +9,19 @@ import { gehe } from "./warten.ts";
 /**
  * Vorschläge der Bankliste gemeinsam bestätigen (#1440): Markieren mit Klick und Leertaste, Bestätigen bucht alle
  * markierten Umsätze auf einmal; Umsätze ohne Vorschlag haben kein Markierfeld. Dazu der Fortschritt über der Liste
- * (#1253): Zahl der offenen Umsätze, „Nächsten offenen“ und nach dem letzten Umsatz der nächste Schritt.
+ * (#1253): Zahl der offenen Umsätze, „Nächsten offenen“ und nach dem letzten Umsatz der nächste Schritt. Einen Umsatz
+ * direkt in seiner Zeile bestätigen (#1631) steht in bank-bestaetigen-schritte.ts.
  */
 
 const DURCHLAUF = "bank-bestaetigen";
 const ACTOR = "system:bank-bestaetigen-e2e";
-const ZEILEN: [string, string, string, string][] = [
+const ZEILEN: DkbZeile[] = [
   ["13.10.26", "Erika Beispiel", "Reparatur eins", "119,00"],
   ["14.10.26", "Erika Beispiel", "Reparatur zwei", "119,00"],
   ["15.10.26", "Erika Beispiel", "Reparatur drei", "119,00"],
   ["15.10.26", "Erika Beispiel", "Reparatur vier", "119,00"],
   ["16.10.26", "Unbekannt AG", "Etwas anderes", "42,00"],
 ];
-
-function dkbCsv(rows: typeof ZEILEN) {
-  const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n`;
-  const columns = `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n`;
-  const body = rows
-    .map(([date, name, purpose, amount]) =>
-      [date, date, "Gebucht", name, "Mustermann IT", purpose, "Eingang", "", amount, "", "", ""].map((c) => `"${c}"`).join(";"),
-    )
-    .join("\n");
-  return { bytes: new TextEncoder().encode(`﻿${header}${columns}${body}\n`), filename: "auszug.csv" };
-}
 
 /** Fünf Eingänge; die ersten beiden von Erika Beispiel sind von Hand auf „Erlöse 19 %“ gebucht, daraus lernt Haben den Vorschlag für die nächsten beiden */
 async function umsaetzeAnlegen() {
@@ -55,53 +46,6 @@ async function erloeseBuchen(purpose: string, amount: number) {
   const id = rows.find((r) => r.purpose === purpose)?.id;
   if (!id) throw new Error(`Umsatz fehlt: ${purpose}`);
   await bank.allocate(ACTOR, { kind: "kategorie", transactionId: id, amount, kategorie: { kategorie: "erloese", steuersatz: 1900 } });
-}
-
-/** Ein Übertrag vom Konto der Datei auf ein zweites, neues Konto: Ausgang dort, Eingang hier, jeweils mit dem anderen Konto als Gegenkonto */
-async function uebertragAnlegen() {
-  const bank = await import("../src/server/modules/bank/index.ts");
-  const csv = (kontoIban: string, zeile: string[]) => {
-    const header = `"Girokonto";"${kontoIban}"\n""\n`;
-    const columns = `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n`;
-    return { bytes: new TextEncoder().encode(`﻿${header}${columns}${zeile.map((c) => `"${c}"`).join(";")}\n`), filename: "uebertrag.csv" };
-  };
-  const zweck = "Uebertrag Ruecklage";
-  await bank.importStatement(
-    ACTOR,
-    csv("DE12 1203 0000 1234 5678 90", [
-      "20.10.26",
-      "20.10.26",
-      "Gebucht",
-      "Mustermann IT",
-      "Ruecklagenkonto",
-      zweck,
-      "Ausgang",
-      "DE02120300000000202051",
-      "-600,00",
-      "",
-      "",
-      "",
-    ]),
-    null,
-  );
-  await bank.importStatement(
-    ACTOR,
-    csv("DE02 1203 0000 0000 2020 51", [
-      "21.10.26",
-      "21.10.26",
-      "Gebucht",
-      "Mustermann IT",
-      "Mustermann IT",
-      zweck,
-      "Eingang",
-      "DE12120300001234567890",
-      "600,00",
-      "",
-      "",
-      "",
-    ]),
-    null,
-  );
 }
 
 /** Ein Auszahlungspaar mit einem Konto „Anderer Zahlungsdienstleister“, dessen Gegenpartei Haben nicht erkennt (#2094): Ausgang auf der Bank, Eingang dort */
@@ -303,6 +247,8 @@ test("Vorschläge markieren (Klick, Leertaste) und gemeinsam bestätigen", async
     await expect(text).toHaveValue("Reparatur");
   });
 
+  await test.step("Einen Vorschlag direkt in der Zeile bestätigen, mit Klick und Enter (#1631)", () => zeileBestaetigen(page, ACTOR));
+
   await test.step("Eindeutigen Zahlungseingang ohne Klick zuordnen, wenn am Konto eingeschaltet (#3561)", async () => {
     const nummer = await offeneRechnungAnlegen();
     // Noch gibt es nur das Girokonto; nach dem Übertrag im nächsten Schritt hieße ein zweites Konto genauso
@@ -333,7 +279,7 @@ test("Vorschläge markieren (Klick, Leertaste) und gemeinsam bestätigen", async
   });
 
   await test.step("Geldtransit zwischen eigenen Konten sammelweise bestätigen (#2856)", async () => {
-    await uebertragAnlegen();
+    await uebertragAnlegen(ACTOR);
     // Ohne `konto=alle` zeigt die Seite nur ein Konto, der Übertrag steht aber auf zweien
     await gehe(page, "/bank?konto=alle&filter=alle");
     const seiten = page.locator(".tx-wrap").filter({ hasText: "Uebertrag Ruecklage" });

@@ -119,19 +119,28 @@ export function CashInvoiceFields({
           {extraKostenstellen}
         </fieldset>
       )}
-      {rest > 0 && parsed !== null && parsed > 0 && invoice.offeneKorrektur && (
-        <p className="small muted" style={{ gridColumn: "1 / -1", margin: 0 }}>
-          Eine offene Korrektur mindert den Rest; als Skonto ausbuchen geht er hier nicht. Trage hier nur die Bareinnahme ein, verrechne danach an der Rechnung
-          die Korrektur und buche dort den Rest als „Skonto gewährt“ aus.
-        </p>
-      )}
-      {rest > 0 && parsed !== null && parsed > 0 && !invoice.offeneKorrektur && (
-        <label className="checkbox" style={{ gridColumn: "1 / -1" }}>
-          {/* Der Wert ist der genannte Rest: Der Server bucht nur ihn aus */}
-          <input type="checkbox" name="skonto" value={rest} checked={skonto} onChange={(e) => setSkontoChoice(e.target.checked)} />
-          <span>Rest von {formatEuro(rest)} als Skonto ausbuchen</span>
-        </label>
+      {rest > 0 && parsed !== null && parsed > 0 && (
+        <RestAlsSkonto rest={rest} offeneKorrektur={invoice.offeneKorrektur} checked={skonto} onChange={setSkontoChoice} />
       )}
     </>
+  );
+}
+
+/** Rest als Skonto ausbuchen; bei offener Korrektur stattdessen der Hinweis, sie zuerst zu verrechnen */
+function RestAlsSkonto(props: { rest: Cents; offeneKorrektur: boolean; checked: boolean; onChange: (checked: boolean) => void }) {
+  if (props.offeneKorrektur) {
+    return (
+      <p className="small muted" style={{ gridColumn: "1 / -1", margin: 0 }}>
+        Eine offene Korrektur mindert den Rest; als Skonto ausbuchen geht er hier erst, wenn sie verrechnet ist. Verrechne sie zuerst an der Rechnung und trage
+        danach hier die Bareinnahme ein.
+      </p>
+    );
+  }
+  return (
+    <label className="checkbox" style={{ gridColumn: "1 / -1" }}>
+      {/* Der Wert ist der genannte Rest: Der Server bucht nur ihn aus */}
+      <input type="checkbox" name="skonto" value={props.rest} checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
+      <span>Rest von {formatEuro(props.rest)} als Skonto ausbuchen</span>
+    </label>
   );
 }

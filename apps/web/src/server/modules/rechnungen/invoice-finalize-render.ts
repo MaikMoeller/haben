@@ -3,6 +3,7 @@ import type { schema, Tx } from "../../db/index.ts";
 import type { openBooks } from "../buchhaltung/index.ts";
 import { loadLetterhead, loadUnitCodes, withCustomLayout } from "../stammdaten/index.ts";
 import { deductedRefs } from "./advance-deductions.ts";
+import { belegSaetze } from "./beleg-markenprofil.ts";
 import { rechnungMitPlatzhaltern } from "./beleg-platzhalter.ts";
 import { eRechnungZuGross } from "./e-rechnung-groesse.ts";
 import { eRechnungUnterlagen } from "./e-rechnung-unterlagen.ts";
@@ -45,7 +46,7 @@ export async function renderFinal(
       await directDebitFor(invoice, company, tx),
       await loadUnitCodes(tx),
     ),
-    company,
+    await belegSaetze(tx, company, { ...invoice, seller }),
   );
   // Gestaltung des Markenprofils, das der Verkäufer nennt (#245)
   const letterhead = await loadLetterhead(tx, seller.profil?.id ?? invoice.letterheadProfileId);

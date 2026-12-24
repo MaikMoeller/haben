@@ -167,7 +167,7 @@ export async function createDeliveryNoteDraft(
     if (existing) return { id: existing, created: false };
     const { confirmation, order } = await orderState(tx, confirmationId);
     if (input.lines) checkLines(order, input.lines);
-    const { fuss } = await standardTexte("lieferschein", tx);
+    const { fuss } = await standardTexte("lieferschein", confirmation.document.seller.profil?.id, tx);
     const doc = confirmation.document;
     const [row] = await tx
       .insert(drafts)
@@ -234,7 +234,7 @@ export async function createFreeDeliveryNoteDraft(
   return withActor(actor, async (tx) => {
     const existing = await vorhandenZurReferenz(tx, reference);
     if (existing) return { id: existing, created: false };
-    const { fuss } = await standardTexte("lieferschein", tx);
+    const { fuss } = await standardTexte("lieferschein", null, tx);
     const { lines, ...values } = freeDeliveryNoteDraftSchema.parse({
       issueDate: today,
       deliveryDate: today,

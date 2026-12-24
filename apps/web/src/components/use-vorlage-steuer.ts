@@ -1,7 +1,8 @@
 import { type KontaktSteuer, zahlungsVorgabe } from "@haben/core";
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { linesInLanguage } from "../lib/editor-lines.ts";
-import { steuerBeiKundenwechsel } from "../lib/invoice.ts";
+import { steuerBeiKundenwechsel, vorgewaehlterAnsprechpartner } from "../lib/invoice.ts";
+import type { ContactPersonOption } from "./ContactPersonField.tsx";
 import { steuerVorgabeHinweis } from "./ContactSteuerVorgabe.tsx";
 import type { FormState } from "./RecurringFormParts.tsx";
 import type { LineState } from "./RecurringLines.tsx";
@@ -14,11 +15,14 @@ export type VorlageVorgaben = Partial<KontaktSteuer> & { paymentTermDays?: numbe
  * Vorlage folgen sie der Vorgabe des Kunden; selbst gewählt oder schon an der gespeicherten Vorlage bleiben sie, jedes für
  * sich. `setAbschnitte` ersetzt `set` für die Abschnitte, damit eine Änderung an Umsatzsteuer, Vorschrift, Hinweis oder
  * Zahlungsziel sie festhält. Das Skonto wählt erst jede erzeugte Rechnung (runOne in rechnungen/recurring.ts), ebenso die
- * Sprache: `language` ist die des Kunden, und Positionen aus dem Katalog wechseln mit ihr (#2150, #3826)
+ * Sprache: `language` ist die des Kunden, und Positionen aus dem Katalog wechseln mit ihr (#2150, #3826).
+ * Der Ansprechpartner gehört zum Kunden und wechselt deshalb immer mit, auch in einer gespeicherten Vorlage (#3465), mit der
+ * Vorauswahl wie in Rechnung und Angebot (vorgewaehlterAnsprechpartner)
  */
 export function useVorlageSteuer({
   gespeichert,
   contacts,
+  contactPersons,
   articles,
   kleinunternehmer,
   firmenZahlungsziel,
@@ -29,6 +33,7 @@ export function useVorlageSteuer({
   /** Die Vorlage hat schon einen Kunden, ist also gespeichert */
   gespeichert: boolean;
   contacts: readonly ({ id: string } & VorlageVorgaben)[];
+  contactPersons: readonly ContactPersonOption[];
   articles: Parameters<typeof linesInLanguage>[1];
   kleinunternehmer: boolean;
   /** Zahlungsziel aus den Firmendaten, für Kunden ohne eigenes */
@@ -57,10 +62,11 @@ export function useVorlageSteuer({
     setGewaehlt(chosen);
     const firma = { paymentTermDays: firmenZahlungsziel, skonto: [] };
     const ziel = zielFest ? {} : { paymentTermDays: String(zahlungsVorgabe(firma, { ...chosen, skonto: null }).paymentTermDays) };
-    if (steuerFest) return set({ contactId, ...ziel });
+    const neu = { contactId, contactPersonId: vorgewaehlterAnsprechpartner(contactPersons, contactId), ...ziel };
+    if (steuerFest) return set(neu);
     // Die Sätze der Positionen bleiben: 0 % setzt erst das Lesen (parseLine), danach gilt wieder der Satz des Artikels
     const { lines: _lines, ...steuer } = steuerBeiKundenwechsel(chosen, kleinunternehmer, v.taxTreatment, []);
-    set({ contactId, ...ziel, ...steuer });
+    set({ ...neu, ...steuer });
   }
 
   /** Unter „Kunde“: Die Vorgabe passt nicht mehr zur Kleinunternehmerregelung (#3502); nicht, wenn die Umsatzsteuer feststeht */

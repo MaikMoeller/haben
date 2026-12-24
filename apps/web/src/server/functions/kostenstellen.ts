@@ -1,4 +1,4 @@
-import { EINKUNFTSART_KEYS, SPHAEREN_AUSWAHL } from "@haben/core";
+import { BUNDESLAENDER, EINKUNFTSART_KEYS, SPHAEREN_AUSWAHL, type Bundesland } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware, readMiddleware } from "../middleware.ts";
@@ -60,7 +60,15 @@ export const saveBetriebe = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-const betriebEingabe = { name: z.string(), einkunftsart: z.enum(EINKUNFTSART_KEYS), ohneVorsteuerabzug: z.boolean().nullable() };
+const betriebEingabe = {
+  name: z.string(),
+  einkunftsart: z.enum(EINKUNFTSART_KEYS),
+  ohneVorsteuerabzug: z.boolean().nullable(),
+  // Leer oder null: die Steuernummer der Firma gilt (#484)
+  steuernummer: z.string().max(20).nullable(),
+  bundesland: z.enum(Object.keys(BUNDESLAENDER) as [Bundesland, ...Bundesland[]]).nullable(),
+  wIdnr: z.string().max(20).nullable(),
+};
 
 export const createBetriebFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

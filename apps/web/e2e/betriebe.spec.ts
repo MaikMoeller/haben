@@ -33,6 +33,14 @@ test("Betriebe einschalten, KOST1 zuordnen, Bericht je Betrieb lesen und wieder 
 
   const neuerBetrieb = betriebe.getByRole("form", { name: "Neuer Betrieb" });
   await expect(neuerBetrieb).toContainText("klärst du mit der Steuerberatung");
+  // Die eigene Steuernummer ist selten: Der Abschnitt steht zu, das Bundesland erscheint erst mit einer Steuernummer
+  await expect(neuerBetrieb.getByLabel("Name des Betriebs")).toHaveAccessibleDescription(/höchstens 25 Zeichen/);
+  await expect(neuerBetrieb.getByLabel(/^Steuernummer/)).toBeHidden();
+  await neuerBetrieb.getByRole("heading", { name: "Eigene Steuernummer und W-IdNr" }).click();
+  await expect(neuerBetrieb.getByRole("combobox", { name: /^Bundesland/ })).toHaveCount(0);
+  await neuerBetrieb.getByLabel(/^Steuernummer/).fill("198/113/10010");
+  await expect(neuerBetrieb.getByRole("combobox", { name: /^Bundesland/ })).toBeVisible();
+  await neuerBetrieb.getByLabel(/^Steuernummer/).clear();
   await neuerBetrieb.getByLabel("Name des Betriebs").fill("Lehrtätigkeit");
   await neuerBetrieb.getByRole("button", { name: "Betrieb anlegen" }).click();
   await expect(neuerBetrieb.getByText("Wähle die Einkunftsart.")).toBeVisible();
@@ -81,6 +89,22 @@ test("Betriebe einschalten, KOST1 zuordnen, Bericht je Betrieb lesen und wieder 
   await expect(betriebe.getByText(/angelegt\./)).toHaveCount(0);
   await expect(neuerBetrieb.getByLabel("Name des Betriebs")).toHaveValue("lehrtätigkeit");
   await expect(neuerBetrieb.getByRole("combobox", { name: "Einkunftsart" })).toContainText("Selbständige Arbeit");
+  await neuerBetrieb.getByLabel("Name des Betriebs").fill("");
+
+  // Ein Fehler an der W-IdNr: Mit Enter aus dem Feld abgeschickt, sagt ihn die Meldung an; mit dem Knopf liest ihn der Fokus vor, nicht beides (#484)
+  await neuerBetrieb.getByLabel("Name des Betriebs").fill("Zzz Prüfung");
+  await pickOption(neuerBetrieb.getByRole("combobox", { name: "Einkunftsart" }), "Gewerbebetrieb");
+  await neuerBetrieb.getByRole("heading", { name: "Eigene Steuernummer und W-IdNr" }).click();
+  const wIdnr = neuerBetrieb.getByLabel("W-IdNr", { exact: true });
+  await wIdnr.fill("DE123456789-00001");
+  await wIdnr.press("Enter");
+  await expect(neuerBetrieb.getByRole("alert")).toContainText("Prüfziffer");
+  await expect(wIdnr).toBeFocused();
+  await neuerBetrieb.getByRole("button", { name: "Betrieb anlegen" }).click();
+  await expect(wIdnr).toHaveAttribute("aria-invalid", "true");
+  await expect(wIdnr).toBeFocused();
+  await expect(neuerBetrieb.getByRole("alert")).toHaveCount(0);
+  await wIdnr.fill("");
   await neuerBetrieb.getByLabel("Name des Betriebs").fill("");
 
   // Ebenso beim Bearbeiten: Der doppelte Name steht am Feld, das Formular bleibt offen, „Betrieb geändert.“ erscheint nicht
@@ -386,6 +410,53 @@ test("Betriebe einschalten, KOST1 zuordnen, Bericht je Betrieb lesen und wieder 
   await expect(iab.getByRole("table", { name: "Abzüge" }).getByRole("row")).toHaveCount(3);
   await iab.getByRole("heading", { name: "IAB einer Anlage zuordnen" }).click();
   await expect(iab.getByText(/Rz\. 45/)).toBeVisible();
+  expect(await axeVerstoesse(page)).toEqual([]);
+
+  // Anlage EÜR je Betrieb (#484, 3-5): die Liste der Betriebe wählt den Betrieb, die Abgabe gehört zu ihm, Gesamt hat keine, die Einkommensteuer kopiert nichts
+  const vorjahr = currentYear() - 1;
+  // Die Lehrtätigkeit hat im Vorjahr keine Werte und bekäme dort keine Anlage EÜR (betriebeDesJahres); ihr geprüfter IAB gilt dafür als Abzug des Vorjahres
+  const sqlBetrieb = testClient(databaseUrlFuer("betriebe"), { max: 1 });
+  try {
+    await sqlBetrieb`alter table iab_abzuege disable trigger user`;
+    await sqlBetrieb`update iab_abzuege set jahr = ${vorjahr}, geprueft = true where betrieb_id = (select id from betriebe where name = 'Lehrtätigkeit')`;
+    await sqlBetrieb`alter table iab_abzuege enable trigger user`;
+  } finally {
+    await sqlBetrieb.end();
+  }
+  await gehe(page, `/jahreserklaerung/${vorjahr}`);
+  const betriebWahl = page.getByRole("group", { name: "Anlage EÜR für" });
+  await expect(betriebWahl).toBeVisible();
+  // Die Liste zeigt jeden Betrieb mit seinem Stand, auch ohne zu klicken
+  await expect(betriebWahl.getByRole("button", { name: /Lehrtätigkeit.*Offen/ })).toBeVisible();
+  // Der Hauptbetrieb steht zuerst und ist noch offen, also beginnt die Seite bei ihm
+  const euerHaupt = page.getByRole("region", { name: "Anlage EÜR Hauptbetrieb", exact: true });
+  await expect(euerHaupt).toBeVisible();
+  await euerHaupt.getByRole("button", { name: "Andere Wege der Abgabe" }).click();
+  await euerHaupt.getByRole("menuitem", { name: "Abgabe außerhalb von Haben vermerken" }).click();
+  const vermerk = page.getByRole("dialog", { name: `Anlage EÜR „Hauptbetrieb“ ${vorjahr} als abgegeben vermerken` });
+  // Die Lehrtätigkeit ist noch offen: Die Frist ist mit diesem Vermerk nicht erledigt
+  await expect(vermerk).toContainText("Die Frist ist erledigt, sobald alle Betriebe abgegeben sind");
+  await vermerk.getByLabel("Tag der Abgabe", { exact: true }).fill(`${vorjahr + 1}-01-01`);
+  await vermerk.getByLabel("Transferticket", { exact: true }).fill("et9f3k2m7q1x");
+  await vermerk.getByLabel("Begründung", { exact: true }).fill("Anlage EÜR des Hauptbetriebs mit der Steuerberatung abgegeben.");
+  await vermerk.getByRole("button", { name: "Vermerken", exact: true }).click();
+  await expect(vermerk).toBeHidden();
+  await expect(euerHaupt).toContainText("Abgegeben");
+  await expect(betriebWahl.getByRole("button", { name: /Hauptbetrieb.*Vermerkt/ })).toBeVisible();
+  // Der zweite Betrieb ist offen, Gesamt trägt keine Abgabe
+  await betriebWahl.getByRole("button", { name: /^Lehrtätigkeit/ }).click();
+  await expect(page.getByRole("region", { name: "Anlage EÜR Lehrtätigkeit", exact: true })).toContainText("Offen");
+  // Die Wahl steht in der Adresse: Neu laden bleibt beim Betrieb
+  await expect(page).toHaveURL(/betrieb=/);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Anlage EÜR Lehrtätigkeit", exact: true })).toContainText("Offen");
+  await betriebWahl.getByRole("button", { name: /^Gesamt/ }).click();
+  const euerGesamt = page.getByRole("region", { name: "Anlage EÜR Gesamt", exact: true });
+  await expect(euerGesamt).toContainText("Die Anlage EÜR gibst du je Betrieb ab");
+  await expect(euerGesamt.getByRole("button", { name: "Andere Wege der Abgabe" })).toHaveCount(0);
+  const est = page.getByRole("region", { name: "Für die Einkommensteuer", exact: true });
+  await expect(est).toContainText("je Betrieb in Mein ELSTER");
+  await expect(est.getByRole("button", { name: "Für ELSTER kopieren" })).toHaveCount(0);
   expect(await axeVerstoesse(page)).toEqual([]);
 
   // Ausschalten blendet nur aus: Zuordnungen bleiben, ein gespeicherter Berichtslink führt zur Übersicht

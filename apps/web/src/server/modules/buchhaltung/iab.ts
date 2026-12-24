@@ -15,7 +15,7 @@ import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
-import { listBetriebe, loadCostCenterCodes, type Betrieb } from "../kostenstellen/index.ts";
+import { euerAbgegeben, listBetriebe, loadCostCenterCodes, type Betrieb } from "../kostenstellen/index.ts";
 import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 
 export class IabError extends UserError {}
@@ -265,12 +265,8 @@ export async function iabBetriebAendern(actor: string, iabId: string, betriebId:
     // Ein übernommener Altbestand steht in keiner Anlage EÜR dieses Jahres
     if (neu) {
       await iabOffenesJahr(tx, row.jahr);
-      const a = schema.annualSubmissions;
-      const [abgegeben] = await tx
-        .select({ id: a.id })
-        .from(a)
-        .where(and(eq(a.form, "euer"), eq(a.year, row.jahr), inArray(a.kind, ["send", "vermerk"]), eq(a.ok, true)))
-        .limit(1);
+      // Die Anlage EÜR des alten oder des neuen Betriebs (oder die gemeinsame) ist abgegeben
+      const abgegeben = await euerAbgegeben(tx, row.jahr, [betriebVon(betriebe, row.betriebId), betrieb]);
       if (abgegeben) throw new IabError(`Die Anlage EÜR ${row.jahr} ist bereits abgegeben; den Betrieb des IAB ändern geht nur vorher.`);
     }
     await tx

@@ -92,5 +92,6 @@ function textFields(text: (name: keyof ContactInput) => string) {
     leitwegId: text("leitwegId"),
     unsereLieferantennummer: text("unsereLieferantennummer"),
     lieferantennummer: text("lieferantennummer"),
+    anrede: text("anrede"),
   };
 }

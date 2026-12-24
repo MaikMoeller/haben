@@ -20,6 +20,8 @@ export type StatementFormat =
   | "consorsbank-csv"
   /** Umsätze aus dem Online-Banking der Volks- und Raiffeisenbanken (Semikolon-CSV, eigene IBAN und Saldo je Zeile, #2496) */
   | "volksbank-csv"
+  /** Kreditkartenumsätze der easybank aus dem Excel-Export, nur in eine Karte (#3864) */
+  | "easybank-xlsx"
   /** Unbekannte Bank-CSV, Spalten von Hand zugeordnet (#1275) */
   | "csv-zuordnung"
   | "camt053"

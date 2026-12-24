@@ -38,7 +38,6 @@ const OHNE_EIGENES_JAHR = {
     "vivid_connections",
   ],
   "gehört zu einer Buchung, einem Beleg, einem Umsatz oder einem Kontoauszug, dessen Jahr zählt": [
-    "allocations",
     "bank_manual_entries",
     "bank_manual_entry_references",
     "bank_statement_cancellations",
@@ -96,7 +95,7 @@ describe.skipIf(!testDatabaseUrl)("Jahre des Vollexports (Postgres)", () => {
         values (${ID}, ${ID}, 'auszug.pdf', 'z', 'application/pdf', '2004-12-01', '2005-01-31', 'test'),
           (${ID2}, ${ID}, 'auszug-2.pdf', 'w', 'application/pdf', '2026-09-01', '2026-09-30', 'test')`;
       await tx`insert into bank_statement_cancellations (statement_id, created_by) values (${ID2}, 'test')`;
-      // Ein ausgeschlossenes Konto steht nicht im Archiv, sein Auszug ergibt also kein Jahr
+      // Ein ausgeschlossenes Konto ohne Buchung steht nicht im Archiv, sein Auszug ergibt also kein Jahr
       await tx`insert into bank_accounts (id, name, iban, excluded_at) values (${ID2}, 'Privat', 'DE02120300000000202051', now())`;
       await tx`insert into bank_imports (bank_account_id, filename, sha256, format, added, skipped, period_from, period_to)
         values (${ID2}, 'privat.csv', 'y', 'dkb', 0, 0, '2013-01-01', '2013-12-31')`;
@@ -164,6 +163,42 @@ describe.skipIf(!testDatabaseUrl)("Jahre des Vollexports (Postgres)", () => {
     const jahre = [...new Set(await auswahl.jahreMitDaten(NOW))].sort((a, b) => a - b);
     // 2025: Das vorige Jahr ist immer dabei, wie beim Download
     expect(jahre).toEqual([...mitInhalt, 2025].sort((a, b) => a - b));
+  }, 60_000);
+
+  it("nimmt den Auszug eines ausgeschlossenen Kontos mit, sobald ein Umsatz einmal zugeordnet war (#580)", async () => {
+    const importe = async () => Buffer.from((await archiv(2013))["bank/importe.csv"] ?? []).toString();
+    const auszuege = async () => Buffer.from((await archiv(2013))["bank/kontoauszuege.csv"] ?? []).toString();
+    // Ein stornierter Kontoauszug (#2546) verhindert den Ausschluss nicht und folgt im Archiv derselben Regel
+    const auszug = "00000000-0000-4000-8000-000000000580";
+    await ohneTrigger(async (tx) => {
+      await tx`insert into bank_statements (id, bank_account_id, filename, sha256, mime_type, period_from, period_to, created_by, locked_at)
+        values (${auszug}, ${ID2}, 'privat.pdf', 'p580', 'application/pdf', '2013-03-01', '2013-03-31', 'test', now())`;
+      await tx`insert into bank_statement_cancellations (statement_id, created_by) values (${auszug}, 'test')`;
+    });
+    expect(await importe()).not.toContain("privat.csv");
+    expect(await auszuege()).not.toContain(auszug);
+    expect(await auswahl.jahreMitDaten(NOW)).not.toContain(2013);
+    // Der Umsatz liegt in einem anderen Jahr als der Auszug: 2013 ergibt sich nur aus dessen Zeitraum
+    await sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`insert into bank_transactions (id, bank_account_id, import_id, booking_date, amount, counterparty_name, purpose, dedup_hash)
+        values (${ID2}, ${ID2}, ${ID2}, '2026-06-15', -500, 'Sparkasse', 'Gebühr', 'h580')`;
+      await tx`insert into allocations (id, transaction_id, kind, amount) values (${ID}, ${ID2}, 'gebuehren', -500)`;
+      await tx`insert into allocations (id, transaction_id, kind, amount, reverses_id) values (${ID2}, ${ID2}, 'gebuehren', 500, ${ID})`;
+    });
+    try {
+      expect(await importe()).toContain("privat.csv");
+      expect(await auszuege()).toContain(auszug);
+      expect(await auswahl.jahreMitDaten(NOW)).toContain(2013);
+    } finally {
+      await sql.begin(async (tx) => {
+        await tx`set local session_replication_role = replica`;
+        await tx`delete from bank_statement_cancellations where statement_id = ${auszug}`;
+        await tx`delete from bank_statements where id = ${auszug}`;
+        await tx`delete from allocations where transaction_id = ${ID2}`;
+        await tx`delete from bank_transactions where id = ${ID2}`;
+      });
+    }
   }, 60_000);
 
   it("bietet beim Download dieselben Jahre an, die neuesten zuerst, ohne die, die er ablehnt (#3803)", async () => {

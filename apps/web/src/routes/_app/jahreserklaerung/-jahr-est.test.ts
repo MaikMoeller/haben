@@ -28,7 +28,7 @@ const anzeigen = (
       year: 2027,
       laufend: false,
       gewst: { mehrereBetriebe, angaben: null, gespeichert, steuer: null, anlageG } as Gewst,
-      est: { einkunftsart: "gewerbe", taetigkeit: "Musterbetrieb", gewinn, gewinnermittlung, uebergang, issues: [] },
+      est: { einkunftsart: "gewerbe", taetigkeit: "Musterbetrieb", gewinn, gewinnermittlung, uebergang, betriebe: null, issues: [] },
     }),
   );
 

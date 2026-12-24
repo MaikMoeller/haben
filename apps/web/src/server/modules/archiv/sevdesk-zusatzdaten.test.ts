@@ -198,6 +198,17 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Tags, Kontaktfelder und Verlauf (Pos
       expect(csv).toContain(";;Feld 459;<anon>;8002;");
     });
 
+    it("nennt einen gelöschten Kontakt weiter mit seinem letzten Namen, einen neu übernommenen mit dem heutigen (#3830)", async () => {
+      const { deleteContact } = await import("../stammdaten/index.ts");
+      const [alt] = await sql`insert into contacts (name, sevdesk_id, kundennummer) values ('Altwerk GmbH', '8002', '1002') returning id`;
+      await sql`update contacts set name = 'Altwerk AG' where id = ${alt!.id}`;
+      await deleteContact("test-user", alt!.id);
+      expect((await files(2019)).get("sevdesk/kontaktfelder.csv")).toContain(`Altwerk AG;1002;Feld 459;<anon>;8002;${alt!.id}`);
+
+      const [neu] = await sql`insert into contacts (name, sevdesk_id, kundennummer) values ('Altwerk SE', '8002', '1002') returning id`;
+      expect((await files(2019)).get("sevdesk/kontaktfelder.csv")).toContain(`Altwerk SE;1002;Feld 459;<anon>;8002;${neu!.id}`);
+    });
+
     it("schreibt die Tags in die Belegliste und zeigt sie am archivierten Beleg", async () => {
       const problems: string[] = [];
       let belegeCsv = "";

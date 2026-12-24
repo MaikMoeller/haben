@@ -176,9 +176,9 @@ Die Zahlungsdauer zählt nur ganz bezahlte, nicht stornierte Rechnungen (auch ü
 
 ## EÜR als CSV
 
-„EÜR als CSV“ lädt `euer-<Jahr>.csv` mit allen Zeilen der Tabelle, den beiden Summen, dem Ergebnis und nachrichtlich den nicht abziehbaren Beträgen (30 % der Bewirtung, Geschenke über 50 €, Gewerbesteuer), im [CSV-Format der Exporte](exporte.md#csv-format). Excel und LibreOffice öffnen sie mit Doppelklick.
+„EÜR als CSV“ lädt `EÜR-<Jahr>-<Firma>.csv` (Firma: der Name aus den Firmendaten) mit allen Zeilen der Tabelle, den beiden Summen, dem Ergebnis und nachrichtlich den nicht abziehbaren Beträgen (30 % der Bewirtung, Geschenke über 50 €, Gewerbesteuer), im [CSV-Format der Exporte](exporte.md#csv-format). Excel und LibreOffice öffnen sie mit Doppelklick.
 
-Bei eingeschalteten [Betrieben](buchhaltung.md#mehrere-betriebe) lädt `/api/auswertungen/<Jahr>?betrieb=<id oder Name>` die EÜR eines Betriebs, als `euer-<Jahr>-<Betrieb>.csv`; ohne `betrieb` bleibt es die gemeinsame EÜR. Ein unbekannter Betrieb ergibt `404`.
+Bei eingeschalteten [Betrieben](buchhaltung.md#mehrere-betriebe) lädt `/api/auswertungen/<Jahr>?betrieb=<id oder Name>` die EÜR eines Betriebs, als `EÜR-<Jahr>-<Betrieb>-<Firma>.csv`; ohne `betrieb` bleibt es die gemeinsame EÜR. Ein unbekannter Betrieb ergibt `404`.
 
 ## Grenzen
 

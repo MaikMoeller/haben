@@ -1,6 +1,7 @@
 import { kalenderjahr, kalenderjahrZeitraum, wirtschaftsjahrNummer } from "@haben/core";
 import { sql } from "drizzle-orm";
 import { ERSTES_JAHR, LETZTES_JAHR } from "../../../lib/jahre.ts";
+import { bankAccountArchivedSql } from "../../db/bank-open.ts";
 import { db } from "../../db/index.ts";
 import { today } from "../../today.ts";
 import { loadCompany } from "../stammdaten/index.ts";
@@ -38,11 +39,11 @@ export async function jahreMitDaten(now: Date): Promise<number[]> {
     union select greatest(period_from, least(period_to, ${kalenderjahrZeitraum(ERSTES_JAHR).von}::date))::text,
                  greatest(period_from, least(period_to, ${heute}::date))::text from bank_imports
       where period_from is not null and period_to is not null
-        and bank_account_id not in (select id from bank_accounts where excluded_at is not null)
+        and ${bankAccountArchivedSql("bank_account_id")}
     -- Ein als Datei hochgeladener Kontoauszug steht ebenso in jedem Jahr seines Zeitraums, unter bank/kontoauszuege.csv (#2546)
     union select greatest(period_from, least(period_to, ${kalenderjahrZeitraum(ERSTES_JAHR).von}::date))::text,
                  greatest(period_from, least(period_to, ${heute}::date))::text from bank_statements
-      where bank_account_id not in (select id from bank_accounts where excluded_at is not null)`);
+      where ${bankAccountArchivedSql("bank_account_id")}`);
   const jahre = zeitraeume.flatMap(({ von, bis }) => jahreVonBis(kalenderjahr(von), kalenderjahr(bis)));
   return [...(await exportYears(now)), ...jahre, ...(await jahreMitAnlagen(heute))];
 }

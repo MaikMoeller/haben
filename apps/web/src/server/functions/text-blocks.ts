@@ -4,6 +4,7 @@ import {
   createTextBlock,
   deleteTextBlock,
   listContactChoices,
+  listMarkenprofile,
   listTextBlocks,
   setTextBlockArchived,
   textBlockInputSchema,
@@ -11,12 +12,12 @@ import {
 } from "../modules/stammdaten/index.ts";
 import { authMiddleware } from "../middleware.ts";
 
-/** Alle Bausteine samt archivierten, mit den Kunden für die Zuordnung */
+/** Alle Bausteine samt archivierten, mit Kunden und Markenprofilen (#245) für die Zuordnung */
 export const getTextBlocks = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => {
-    const [blocks, contacts] = await Promise.all([listTextBlocks({ archived: true }), listContactChoices("kunde")]);
-    return { blocks, contacts };
+    const [blocks, contacts, profile] = await Promise.all([listTextBlocks({ archived: true }), listContactChoices("kunde"), listMarkenprofile()]);
+    return { blocks, contacts, markenprofile: profile.map(({ id, name, isDefault }) => ({ id, name, isDefault })) };
   });
 
 export const saveTextBlock = createServerFn({ method: "POST" })

@@ -18,7 +18,7 @@ import { hasRecurringCostCenter, pruefeVorlagenKostenstellen } from "./recurring
 import { invoiceForDate } from "./recurring-invoice-for-date.ts";
 import { planRecurringRun } from "./recurring-schedule.ts";
 import { recurringInputSchema, type recurringPatchSchema, type RecurringInput } from "./recurring-schema.ts";
-import { contactRoleProblem, loadCompany, markenprofilProblem, validMandateOn, type Company } from "../stammdaten/index.ts";
+import { contactPersonProblem, contactRoleProblem, loadCompany, markenprofilProblem, validMandateOn, type Company } from "../stammdaten/index.ts";
 import { effectivePriceMode } from "./draft-schema.ts";
 import { createDraft } from "./invoice-drafts.ts";
 import { finalizeInvoice } from "./invoice-finalize.ts";
@@ -114,11 +114,18 @@ async function checkProfil(tx: Tx, profil: string | null | undefined) {
   if (problem) throw new RecurringError(problem, { felder: ["letterheadProfileId"] });
 }
 
+/** Ein gewählter Ansprechpartner gehört zum Kunden und ist aktiv; `bisher` darf inzwischen deaktiviert sein (#3465) */
+async function checkAnsprechpartner(tx: Tx, contactId: string, person: string | null | undefined, bisher: string | null = null) {
+  const problem = await contactPersonProblem(tx, contactId, person ?? null, bisher);
+  if (problem) throw new RecurringError(problem, { felder: ["contactPersonId"] });
+}
+
 export async function createRecurring(actor: string, input: RecurringInput): Promise<RecurringInvoice> {
   return withActor(actor, async (tx) => {
     const row = values(input);
     await checkCustomer(tx, row.contactId);
     await checkProfil(tx, row.letterheadProfileId);
+    await checkAnsprechpartner(tx, row.contactId, row.contactPersonId);
     await pruefeVorlagenKostenstellen(tx, row.lines);
     const [created] = await tx.insert(schema.recurringInvoices).values(row).returning();
     return created!;
@@ -143,13 +150,16 @@ export function patchPausedRecurring(actor: string, id: string, input: z.output<
     }
     const taxChanged = input.taxTreatment !== undefined || input.taxDetails !== undefined || input.exemptionReason !== undefined;
     const patched = { ...previous, ...input };
+    const contactId = input.contactId?.toLowerCase();
     if (input.nextDate !== undefined || input.recurrence !== undefined || input.servicePeriod !== undefined) checkCalendar(patched);
     if (input.nextDate !== undefined || input.paymentTermDays !== undefined) checkDueDate(patched);
     return {
       ...input,
       ...(taxChanged ? outgoingTaxColumns(patched) : {}),
       ...(input.priceMode !== undefined || input.taxTreatment !== undefined ? { priceMode: effectivePriceMode(patched) } : {}),
-      ...(input.contactId !== undefined ? { contactId: input.contactId.toLowerCase() } : {}),
+      ...(contactId !== undefined ? { contactId } : {}),
+      // Der Ansprechpartner gehört zum bisherigen Kunden (#3465)
+      ...(contactId !== undefined && contactId !== previous.contactId ? { contactPersonId: null } : {}),
     };
   });
 }
@@ -163,6 +173,7 @@ async function saveRecurringUpdate(actor: string, id: string, changes: (previous
     // Nur ein neuer Kunde wird geprüft: ein Kontakt, der inzwischen kein Kunde mehr ist, bleibt an der Vorlage
     if (row.contactId !== undefined && row.contactId !== previous.contactId) await checkCustomer(tx, row.contactId);
     if (row.letterheadProfileId && row.letterheadProfileId !== previous.letterheadProfileId) await checkProfil(tx, row.letterheadProfileId);
+    await checkAnsprechpartner(tx, row.contactId ?? previous.contactId, row.contactPersonId, previous.contactPersonId);
     if (row.lines) await pruefeVorlagenKostenstellen(tx, row.lines, previous.lines);
     // Unveränderter Termin: Ankertag behalten, sonst würde aus dem Monatsletzten nach dem Speichern am 30.11. der 30.
     // Nur bei Monaten: Wochenläufe schieben den Termin, nicht den Ankertag
@@ -251,6 +262,15 @@ async function mandateForRun(recurring: RecurringInvoice, date: string, today: s
   throw new RecurringError(`Kein gültiges Lastschriftmandat für ${contact?.name ?? "den Kunden"} am ${dueDate.split("-").reverse().join(".")}`);
 }
 
+/**
+ * Vorlage für die Rechnungen eines Laufs: ohne den Ansprechpartner, wenn er inzwischen deaktiviert ist, wie beim Kopieren
+ * einer Rechnung. An der Vorlage bleibt er stehen und gilt wieder, sobald er aktiv ist (#3465).
+ */
+async function mitAktivemAnsprechpartner(recurring: RecurringInvoice): Promise<RecurringInvoice> {
+  const problem = await contactPersonProblem(db, recurring.contactId, recurring.contactPersonId);
+  return problem ? { ...recurring, contactPersonId: null } : recurring;
+}
+
 export interface RunResult {
   created: number;
   finalized: number;
@@ -276,6 +296,7 @@ async function runOne(recurring: RecurringInvoice, today: string, umsatzStand: U
   const { dates, nextDate, active, calendarError } = planRecurringRun(recurring, today, company.bundesland);
   // Bei Lastschrift kein Skonto: eingezogen wird der volle Betrag
   const skonto = recurring.paymentMethod === "lastschrift" ? [] : zahlungsVorgabe(company, contact, recurring.paymentTermDays).skonto;
+  const vorlage = await mitAktivemAnsprechpartner(recurring);
   for (const date of dates) {
     const [existing] = await db
       .select({ id: schema.invoices.id })
@@ -285,7 +306,7 @@ async function runOne(recurring: RecurringInvoice, today: string, umsatzStand: U
     const mandateId = recurring.paymentMethod === "lastschrift" ? await mandateForRun(recurring, date, today, company.bundesland) : null;
     let draftId: string;
     try {
-      const draft = await createDraft(RECURRING_ACTOR, invoiceForDate(recurring, date, contact?.language, skonto, mandateId), {
+      const draft = await createDraft(RECURRING_ACTOR, invoiceForDate(vorlage, date, contact?.language, skonto, mandateId), {
         recurringId: recurring.id,
         recurringDate: date,
       });

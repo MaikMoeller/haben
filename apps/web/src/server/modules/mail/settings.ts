@@ -1,13 +1,12 @@
 import {
   MAIL_LANGUAGES,
-  MAIL_TEMPLATE_KEYS,
   MAIL_TEMPLATE_KINDS,
+  mailTemplateMapSchema,
   MAX_NAMED_MAIL_TEMPLATES,
   namedMailTemplateProblem,
   type MailLanguage,
   type MailNamedTemplate,
   type MailTemplateKind,
-  type MailTemplates,
 } from "@haben/core";
 import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
@@ -15,6 +14,7 @@ import { encrypt } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { env } from "../../env.ts";
+import { markenVorlagenSetzen, MAX_MARKENPROFILE } from "../stammdaten/index.ts";
 import { localOwnerEmail } from "./recipient.ts";
 import type { MailSettingsRow } from "./transport.ts";
 import { MailError } from "./errors.ts";
@@ -37,14 +37,6 @@ const serverName = (beispiel: string) =>
     .max(253)
     .regex(/^[A-Za-z0-9.-]*$/, `Nur der Servername, z. B. ${beispiel}`);
 const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Vorlagen je Art und Sprache („abschlag:en“); leere werden nicht gespeichert, dann gilt die allgemeine bzw. der Standardtext */
-const templatesSchema = z
-  .record(
-    z.string().refine((key) => MAIL_TEMPLATE_KEYS.includes(key), "Unbekannte Vorlage"),
-    z.object({ subject: z.string().trim().max(300).default(""), body: z.string().trim().max(5000).default("") }),
-  )
-  .transform((templates): MailTemplates => Object.fromEntries(Object.entries(templates).filter(([, t]) => t.subject || t.body)));
 
 const namedTemplateSchema = z
   .object({
@@ -72,9 +64,18 @@ const namedTemplatesSchema = z
   .transform((list): MailNamedTemplate[] => list);
 
 /** Die Karte „E-Mail-Vorlagen“ (#2501) speichert für sich, ohne den Zugang */
-export const mailTemplatesSchema = z.object({ templates: templatesSchema, namedTemplates: namedTemplatesSchema });
+export const mailTemplatesSchema = z.object({
+  templates: mailTemplateMapSchema,
+  namedTemplates: namedTemplatesSchema,
+  /** Geänderte Vorlagen von Markenprofilen (#245); sie gehen denen der Firma vor */
+  marken: z
+    .array(z.object({ id: z.uuid(), templates: mailTemplateMapSchema }))
+    .max(MAX_MARKENPROFILE)
+    .default([]),
+});
 export type MailTemplatesInput = z.input<typeof mailTemplatesSchema>;
 
+/** Was beide Versandwege teilen: Absender, Erinnerungen, Vorlagen */
 const common = {
   fromAddress: email,
   /** leer: der Firmenname */
@@ -90,7 +91,7 @@ const common = {
   remindersEnabled: z.boolean(),
   reminderDays: z.array(z.number().int().min(0).max(60)).max(5),
   /** Vorlagen je Art und Sprache; fehlt das Feld, bleiben die gespeicherten (die Vorlagen haben eine eigene Karte, #2501) */
-  templates: z.optional(templatesSchema),
+  templates: z.optional(mailTemplateMapSchema),
   /** Benannte Vorlagen (#2501); fehlt das Feld, bleiben die gespeicherten, etwa bei einer Übernahme aus einer älteren Datei */
   namedTemplates: z.optional(namedTemplatesSchema),
   pruefwertMail: z.boolean().default(true),
@@ -215,20 +216,19 @@ export async function mailSettingsSummary() {
 
 const MANAGED = "Der E-Mail-Zugang steht in der Konfiguration der Instanz.";
 
-async function savePreferences(actor: string, values: z.output<typeof mailPreferencesSchema> | z.output<typeof mailTemplatesSchema>) {
+async function savePreferences(tx: Tx, values: z.output<typeof mailPreferencesSchema> | Omit<z.output<typeof mailTemplatesSchema>, "marken">) {
   const changes = { ...values, updatedAt: new Date() };
-  await withActor(actor, (tx) =>
-    tx
-      .insert(schema.mailSettings)
-      .values({ id: 1, transport: "instance", fromAddress: "", reminderTo: "", ...changes })
-      .onConflictDoUpdate({ target: schema.mailSettings.id, set: changes }),
-  );
+  await tx
+    .insert(schema.mailSettings)
+    .values({ id: 1, transport: "instance", fromAddress: "", reminderTo: "", ...changes })
+    .onConflictDoUpdate({ target: schema.mailSettings.id, set: changes });
 }
 
 export async function saveMailPreferences(actor: string, input: MailPreferences) {
   if (!env().HABEN_MAIL_FROM) throw new MailError("Richte zuerst den E-Mail-Zugang ein.");
   const data = mailPreferencesSchema.parse(input);
-  await savePreferences(actor, { ...data, reminderDays: [...new Set(data.reminderDays)].sort((a, b) => b - a) });
+  const reminderDays = [...new Set(data.reminderDays)].sort((a, b) => b - a);
+  await withActor(actor, (tx) => savePreferences(tx, { ...data, reminderDays }));
 }
 
 /** Die Spalten des gewählten Versandwegs samt Geheimnis; ein leeres Geheimnis behält das gespeicherte, wenn es zum selben Weg gehört */
@@ -322,18 +322,21 @@ export async function putMailTemplates(tx: Tx, input: z.input<typeof mailCommonS
   return true;
 }
 
-/** Vorlagen und benannte Vorlagen; nur bei eingerichtetem Zugang, denn ohne ihn gibt es keinen Versand */
+/** Vorlagen, benannte Vorlagen und die der Markenprofile (#245) in einem Zug; nur bei eingerichtetem Zugang, denn ohne ihn gibt es keinen Versand */
 export async function saveMailTemplates(actor: string, input: MailTemplatesInput): Promise<void> {
-  const data = mailTemplatesSchema.parse(input);
-  if (env().HABEN_MAIL_FROM) return savePreferences(actor, data);
-  const updated = await withActor(actor, (tx) =>
-    tx
-      .update(schema.mailSettings)
-      .set({ templates: data.templates, namedTemplates: data.namedTemplates, updatedAt: new Date() })
-      .where(and(eq(schema.mailSettings.id, 1), ne(schema.mailSettings.transport, "instance")))
-      .returning({ id: schema.mailSettings.id }),
-  );
-  if (updated.length === 0) throw new MailError("Richte zuerst den E-Mail-Zugang ein, dann lassen sich Vorlagen speichern.");
+  const { marken, ...vorlagen } = mailTemplatesSchema.parse(input);
+  await withActor(actor, async (tx) => {
+    if (env().HABEN_MAIL_FROM) await savePreferences(tx, vorlagen);
+    else {
+      const updated = await tx
+        .update(schema.mailSettings)
+        .set({ ...vorlagen, updatedAt: new Date() })
+        .where(and(eq(schema.mailSettings.id, 1), ne(schema.mailSettings.transport, "instance")))
+        .returning({ id: schema.mailSettings.id });
+      if (updated.length === 0) throw new MailError("Richte zuerst den E-Mail-Zugang ein, dann lassen sich Vorlagen speichern.");
+    }
+    for (const { id, templates } of marken) await markenVorlagenSetzen(tx, id, templates);
+  });
 }
 
 export async function deleteMailSettings(actor: string): Promise<void> {

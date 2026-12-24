@@ -30,6 +30,7 @@ import { InvoiceAttachments } from "../../components/InvoiceAttachments.tsx";
 import { getQuoteDefaultAttachments } from "../../server/functions/invoice-attachments.ts";
 import { MailCard } from "../../components/MailCard.tsx";
 import { MailTemplatesCard } from "../../components/MailTemplatesCard.tsx";
+import { MarkenAbsenderCard } from "../../components/MarkenAbsenderCard.tsx";
 import { EigeneSeitenCard } from "../../components/EigeneSeitenCard.tsx";
 import { KontenBereich } from "../../components/KontenBereich.tsx";
 import { McpCard } from "../../components/McpCard.tsx";
@@ -48,6 +49,7 @@ import { getEnableBankingSettings } from "../../server/functions/bank.ts";
 import { ABRUF_ANBIETER, ABRUF_ERGEBNISSE } from "../../lib/abrufprotokoll.ts";
 import { COMPANY_FIELD_LABEL, type CompanyField } from "../../lib/company-fields.ts";
 import { isoDatum } from "../../lib/listen-zeitraum.ts";
+import { hatAbsender, hatVorlagen } from "../../lib/marken-versand.ts";
 import { SETTINGS_AREAS, settingsAreas, type SettingsArea } from "../../lib/settings-areas.ts";
 import { getCompany, getExchangeRates } from "../../server/functions/company.ts";
 import reportStyles from "../../styles/auswertungen.css?url";
@@ -191,9 +193,11 @@ export const Route = createFileRoute("/_app/einstellungen")({
   // feld: In dieses Feld der Firmendaten geht der Fokus beim Laden, etwa vom Hinweis „In den Firmendaten fehlen …“
   validateSearch: (
     search: Record<string, unknown>,
-  ): { bereich?: SettingsArea; feld?: CompanyField; stichtag?: string; profil?: string } & VerbindungenSuche => ({
+  ): { bereich?: SettingsArea; feld?: CompanyField; betrieb?: string; stichtag?: string; profil?: string } & VerbindungenSuche => ({
     ...(search.bereich === "zugaenge" || SETTINGS_AREAS.some((a) => a.id === search.bereich) ? { bereich: search.bereich as SettingsArea } : {}),
     ...(typeof search.feld === "string" && Object.hasOwn(COMPANY_FIELD_LABEL, search.feld) ? { feld: search.feld as CompanyField } : {}),
+    // Betrieb, den die Betriebe-Karte zum Bearbeiten öffnet, etwa vom Hinweis zu seinem Namen auf der Jahreserklärung (#484)
+    ...(typeof search.betrieb === "string" && /^[0-9a-f-]{36}$/i.test(search.betrieb) ? { betrieb: search.betrieb } : {}),
     // Stichtag der offenen Posten aus früheren Links auf den Umzug; beforeLoad leitet auf /einstellungen/umzug weiter
     ...(search.bereich === "import" && typeof search.stichtag === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search.stichtag) ? { stichtag: search.stichtag } : {}),
     // Rückleitung der Bank in die Verbindungen (#2168)
@@ -232,6 +236,7 @@ function SettingsPage() {
     company,
     numbering,
     logo,
+    markenprofile,
     mail,
     inbox,
     archivJahre,
@@ -299,7 +304,7 @@ function SettingsPage() {
               <CustomerNumberCard format={company.customerNumberFormat} next={company.customerNumberNext} date={numbering.invoice.date} />
             </>
           )}
-          {bereich === "belegtexte" && <BelegtexteCard texte={company.belegtexte} />}
+          {bereich === "belegtexte" && <BelegtexteCard texte={company.belegtexte} markenprofile={markenprofile} />}
           {bereich === "gestaltung" && <GestaltungBereich />}
           {bereich === "elster" && (
             <>
@@ -310,8 +315,9 @@ function SettingsPage() {
           )}
           {bereich === "email" && (
             <>
-              <MailCard data={mail} />
-              <MailTemplatesCard data={mail} />
+              <MailCard data={mail} marken={markenprofile.some((p) => hatAbsender(p) || hatVorlagen(p))} />
+              <MarkenAbsenderCard profile={markenprofile} zugang={mail.settings} companyName={mail.companyName} />
+              <MailTemplatesCard data={mail} markenprofile={markenprofile} />
               <InboxCard data={inbox} />
             </>
           )}
@@ -340,7 +346,9 @@ function SettingsPage() {
               {extraction.provider !== null && <ExtractionLimitsCard limits={extraction.limits} />}
             </>
           )}
-          {bereich === "konten" && <KontenBereich ownAccounts={ownAccounts} costCenters={costCenters} betriebe={betriebe} company={company} />}
+          {bereich === "konten" && (
+            <KontenBereich ownAccounts={ownAccounts} costCenters={costCenters} betriebe={betriebe} company={company} betriebId={search.betrieb} />
+          )}
           {bereich === "stammdaten" && <StammdatenBereich tags={tags} units={units} />}
           {bereich === "seiten" && <EigeneSeitenCard pages={eigeneSeiten} />}
           {bereich === "waehrung" && (

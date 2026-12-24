@@ -7,26 +7,41 @@ import { BankError } from "./bank-error.ts";
  * Fremdes Bankkonto ausschließen (#462). Zu einem Bankzugang gehören manchmal Konten, die nicht zu dieser Firma gehören
  * (etwa das Konto einer zweiten Firma). Löschen geht nicht: Umsätze sind nach dem Import gesperrt. Ausschließen ist das
  * Gegenstück: Das Konto ist ausgeblendet, nimmt keinen Import und keinen Abruf mehr an und fehlt in Abgleich,
- * Vorschlägen und Export. Gelöscht wird nichts, die Umsätze bleiben in der Datenbank; der Schritt steht im
- * Änderungsprotokoll von bank_accounts. Erlaubt nur, solange kein Umsatz des Kontos zugeordnet, verrechnet oder
- * ausgebucht ist; dieselbe Regel prüft ein Trigger (0196), der auch eine gleichzeitige Zuordnung abfängt. Ebenso wenig mit
- * festgeschriebenem oder entworfenem Kontoauszug (#2546); Anlegen, Festschreiben und Ausschließen sperren dafür beide das Konto.
+ * Vorschlägen und den Bankdateien des Exports. Gelöscht wird nichts, die Umsätze bleiben in der Datenbank; der Schritt steht im
+ * Änderungsprotokoll von bank_accounts. Erlaubt nur, solange keine Zuordnung, Verrechnung oder Ausbuchung eines Umsatzes
+ * wirksam ist; Aufgehobenes zählt nicht (#580), bleibt aber mit Gegenzeile stehen und deshalb im Jahresarchiv. Dieselbe
+ * Regel prüft ein Trigger (0587), der auch eine gleichzeitige Zuordnung abfängt. Ebenso wenig mit festgeschriebenem oder
+ * entworfenem Kontoauszug (#2546); Anlegen, Festschreiben und Ausschließen sperren dafür beide das Konto.
  */
+
+const ERST_AUFHEBEN = "Hebe zuerst alle noch wirksamen Zuordnungen, Verrechnungen und Ausbuchungen auf, dann lässt sich das Konto ausschließen.";
+
+/** Wirksam ist eine Zeile ohne reverses_id und ohne Gegenzeile. Die Summe sagt das nicht: Eine Aufteilung kann 0 ergeben */
+const wirksam = (tabelle: "allocations" | "bank_neutralizations" | "write_offs", alias: string) =>
+  sql.raw(`${alias}.reverses_id is null and not exists (select 1 from ${tabelle} r where r.reverses_id = ${alias}.id)`);
 
 /** Was dagegen spricht, das Konto auszuschließen; leer, wenn es geht */
 async function hindernis(tx: Pick<typeof db, "execute">, accountId: string): Promise<string | null> {
-  const [row] = await tx.execute<{ zugeordnet: boolean; verrechnet: boolean; ausgebucht: boolean; auszug: boolean; entwurf: boolean }>(sql`
+  const [row] = await tx.execute<{ storniert: boolean; zugeordnet: boolean; verrechnet: boolean; ausgebucht: boolean; auszug: boolean; entwurf: boolean }>(sql`
     select
-      exists (select 1 from allocations a join bank_transactions t on t.id = a.transaction_id where t.bank_account_id = ${accountId}) as zugeordnet,
-      exists (select 1 from bank_neutralizations n join bank_transactions t on t.id in (n.transaction_id, n.counter_transaction_id) where t.bank_account_id = ${accountId}) as verrechnet,
-      exists (select 1 from write_offs w join bank_transactions t on t.id = w.transaction_id where t.bank_account_id = ${accountId}) as ausgebucht,
+      exists (select 1 from bank_manual_entries m join bank_transactions t on t.id = m.transaction_id
+        where t.bank_account_id = ${accountId} and m.reverses_id is not null) as storniert,
+      exists (select 1 from allocations a join bank_transactions t on t.id = a.transaction_id
+        where t.bank_account_id = ${accountId} and ${wirksam("allocations", "a")}) as zugeordnet,
+      exists (select 1 from bank_neutralizations n join bank_transactions t on t.id in (n.transaction_id, n.counter_transaction_id)
+        where t.bank_account_id = ${accountId} and ${wirksam("bank_neutralizations", "n")}) as verrechnet,
+      exists (select 1 from write_offs w join bank_transactions t on t.id = w.transaction_id
+        where t.bank_account_id = ${accountId} and ${wirksam("write_offs", "w")}) as ausgebucht,
       exists (select 1 from bank_statements s where s.bank_account_id = ${accountId} and s.locked_at is not null
         and not exists (select 1 from bank_statement_cancellations c where c.statement_id = s.id)) as auszug,
       exists (select 1 from bank_statements s where s.bank_account_id = ${accountId} and s.locked_at is null) as entwurf
   `);
-  if (row?.zugeordnet) return "Ein Umsatz dieses Kontos ist schon zugeordnet. Dann gehört das Konto zu dieser Firma und lässt sich nicht ausschließen.";
-  if (row?.verrechnet) return "Ein Umsatz dieses Kontos ist schon verrechnet. Dann gehört das Konto zu dieser Firma und lässt sich nicht ausschließen.";
-  if (row?.ausgebucht) return "Zu einem Umsatz dieses Kontos gibt es eine Ausbuchung. Dann gehört das Konto zu dieser Firma und lässt sich nicht ausschließen.";
+  // Die Verrechnung eines Stornos bleibt für immer (Trigger 0442): zuerst melden und nicht zum Aufheben raten
+  if (row?.storniert)
+    return "Auf diesem Konto wurde ein Umsatz storniert. Ein Storno lässt sich nicht aufheben, deshalb lässt sich das Konto nicht ausschließen.";
+  if (row?.zugeordnet) return `Ein Umsatz dieses Kontos ist noch zugeordnet. ${ERST_AUFHEBEN}`;
+  if (row?.verrechnet) return `Ein Umsatz dieses Kontos ist noch verrechnet. ${ERST_AUFHEBEN}`;
+  if (row?.ausgebucht) return `Zu einem Umsatz dieses Kontos gibt es noch eine Ausbuchung. ${ERST_AUFHEBEN}`;
   if (row?.auszug)
     return "Zu diesem Konto gibt es einen festgeschriebenen Kontoauszug. Dann gehört das Konto zu dieser Firma und lässt sich nicht ausschließen.";
   // Ein ausgeschlossenes Konto fehlt auf der Seite Kontoauszüge: Der Entwurf bliebe unerreichbar, seine Datei belegt
@@ -42,13 +57,17 @@ export async function excludeBlocker(accountId: string): Promise<string | null> 
   return hindernis(db, accountId);
 }
 
-/** Schließt ein Konto aus, das nicht zu dieser Firma gehört; nur ohne zugeordneten, verrechneten oder ausgebuchten Umsatz */
+/** Schließt ein Konto aus, das nicht zu dieser Firma gehört; nur ohne wirksame Zuordnung, Verrechnung oder Ausbuchung */
 export async function excludeAccount(actor: string, accountId: string): Promise<void> {
   await withActor(actor, async (tx) => {
     const [account] = await tx.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, accountId)).for("update");
     if (!account) throw new BankError("Konto nicht gefunden.");
     if (account.excludedAt) throw new BankError(`${account.name} ist schon ausgeschlossen.`);
-    if (account.closedOn) throw new BankError(`${account.name} ist stillgelegt und gehört damit zu dieser Firma; es lässt sich nicht ausschließen.`);
+    if (account.closedOn) {
+      throw new BankError(
+        `${account.name} ist stillgelegt und gehört damit zu dieser Firma; es lässt sich nicht ausschließen. Gehört es doch nicht dazu, nimm es zuerst unter „Stillgelegte Konten“ wieder auf.`,
+      );
+    }
     if (account.purpose === "zahlungsdienstleister") {
       throw new BankError("Ein Zahlungsdienstleister hat ein eigenes Verrechnungskonto und lässt sich nicht ausschließen.");
     }
@@ -62,7 +81,7 @@ export async function excludeAccount(actor: string, accountId: string): Promise<
         error instanceof Error &&
         /Ein Umsatz des Kontos|Zu einem Umsatz des Kontos/.test(`${error.message} ${String((error as { cause?: unknown }).cause ?? "")}`)
       ) {
-        throw new BankError("Inzwischen wurde ein Umsatz dieses Kontos zugeordnet. Das Konto gehört zu dieser Firma und lässt sich nicht ausschließen.");
+        throw new BankError(`Inzwischen wurde ein Umsatz dieses Kontos zugeordnet, verrechnet oder ausgebucht. ${ERST_AUFHEBEN}`);
       }
       throw error;
     }

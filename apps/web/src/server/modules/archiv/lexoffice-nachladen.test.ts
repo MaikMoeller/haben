@@ -60,6 +60,7 @@ function fakeApiGleicherInhalt() {
     const path = url.pathname.replace(/^\/v1/, "");
     if (new Headers(init?.headers).get("authorization") !== "Bearer schluessel-1234567890-abcdefghij") return json({ message: "Unauthorized" }, 401);
     if (path === "/profile") return json(fixture("profile.json"));
+    if (path === "/articles") return json({ content: [], last: true });
     if (path === "/posting-categories") return json([]);
     if (path === "/contacts") return json(page([]));
     if (path === "/voucherlist") {
@@ -140,6 +141,7 @@ function fakeApiErechnung() {
     const accept = new Headers(init?.headers).get("accept") ?? "";
     if (new Headers(init?.headers).get("authorization") !== "Bearer schluessel-1234567890-abcdefghij") return json({ message: "Unauthorized" }, 401);
     if (path === "/profile") return json(fixture("profile.json"));
+    if (path === "/articles") return json({ content: [], last: true });
     if (path === "/posting-categories") return json([]);
     if (path === "/contacts") return json(page([]));
     if (path === "/voucherlist") {
@@ -236,6 +238,7 @@ function fakeApiOhneErechnung() {
     const accept = new Headers(init?.headers).get("accept") ?? "";
     if (new Headers(init?.headers).get("authorization") !== "Bearer schluessel-1234567890-abcdefghij") return json({ message: "Unauthorized" }, 401);
     if (path === "/profile") return json(fixture("profile.json"));
+    if (path === "/articles") return json({ content: [], last: true });
     if (path === "/posting-categories") return json([]);
     if (path === "/contacts") return json(page([]));
     if (path === "/voucherlist") {
@@ -330,6 +333,7 @@ function fakeApiOhnePdf() {
     const accept = new Headers(init?.headers).get("accept") ?? "";
     if (new Headers(init?.headers).get("authorization") !== "Bearer schluessel-1234567890-abcdefghij") return json({ message: "Unauthorized" }, 401);
     if (path === "/profile") return json(fixture("profile.json"));
+    if (path === "/articles") return json({ content: [], last: true });
     if (path === "/posting-categories") return json([]);
     if (path === "/contacts") return json(page([]));
     if (path === "/voucherlist") {

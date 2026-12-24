@@ -310,7 +310,7 @@ Der Editor ist aufgebaut wie der für Rechnungen: oben Name der Vorlage und Kund
 | Letzte Rechnung bis | optional. Danach entstehen keine Rechnungen mehr, und die Vorlage wird inaktiv. |
 | Leistungszeitraum | **Laufender Zeitraum:** ab dem Rechnungsmonat (Vorauszahlung). **Vergangener Zeitraum:** die Monate davor (Abrechnung). **Bis zum Rechnungsmonat** (bei Wochen **Bis zum Rechnungsdatum**): bis einschließlich Rechnungsmonat. **Kein Leistungszeitraum:** es gilt das Rechnungsdatum. |
 | Am Termin | **Als Entwurf anlegen:** du prüfst und schreibst selbst fest. **Sofort festschreiben:** Nummer, PDF, E-Rechnung und Buchung. **Festschreiben und per E-Mail senden** schickt sie dazu an den Kunden ([Versand](#per-e-mail-versenden)). Ohne Häkchen bei **Vorlage aktiv** entstehen keine Rechnungen. |
-| Kunde, Kopftext, Positionen, Netto oder Brutto, Fußtext, Zahlungsziel, E-Rechnung, Umsatzsteuer, Aufbewahrungshinweis, § 35a EStG | wie im Rechnungseditor |
+| Kunde, [Ansprechpartner](kontakte.md#ansprechpartner), Kopftext, Positionen, Netto oder Brutto, Fußtext, Zahlungsziel, E-Rechnung, Umsatzsteuer, Aufbewahrungshinweis, § 35a EStG | wie im Rechnungseditor |
 | Zahlungsart | Überweisung oder SEPA-Lastschrift ([Lastschrift](rechnungen-zahlung.md#lastschrift)) |
 | Markenprofil | nur mit mehreren [Markenprofilen](beleggestaltung.md#markenprofile): **wie beim Kunden** (ab Werk, auch bei Vorlagen aus der [REST-API](api.md#wiederkehrende-rechnungen)) nimmt bei jedem Termin das Profil am Kontakt, sonst gilt das gewählte |
 
@@ -389,7 +389,7 @@ Mit einem E-Mail-Zugang ([Einstellungen › E-Mail › E-Mail-Versand](einrichtu
 1. **Rechnung senden** (nach einem Versand **Erneut senden**) öffnet das Formular, vorbelegt mit dem Empfänger aus dem Kontakt (die Adressen der Stufe für die Belegart, siehe [Kontakte](kontakte.md)) und Betreff und Text aus der Vorlage; unter dem Feld steht, woher die Adresse kommt. Unter **Vorlage** wählst du eine andere, wenn es mehrere gibt. Mehrere Empfänger trennst du mit Komma (höchstens fünf).
 2. Unter **Zusätzliche Anhänge mitsenden** hakst du ab, was nicht mitgehen soll. Über **PDF anhängen** kannst du weitere PDFs auswählen; versehentlich gewählte Dateien lassen sich vor dem Klick auf **Jetzt senden** über **Entfernen** wieder aus der Auswahl nehmen. Beim Senden werden sie dauerhaft an der Rechnung gespeichert.
 3. **Kopie an …** schickt eine Kopie an den Ansprechpartner am Beleg; ohne Haken geht sie nicht mit. Beim Angebot entfällt sie, weil er dort schon der Empfänger ist.
-4. **Blindkopie an mich** schickt eine Kopie an den Absender aus den Einstellungen. Bei einem [Zugang der Instanz](einrichtung-email.md#zugang-der-instanz) geht sie an deine Antwortadresse, ohne sie an den Empfänger der Erinnerungen, sonst an den lokalen Inhaber. Bei SSO entfällt die Auswahl, solange beides fehlt.
+4. **Blindkopie an mich** schickt eine Kopie an den Absender aus den Einstellungen, bei einer Marke mit eigenem [Absender](einrichtung-email.md#absender-je-marke) an diesen. Bei einem [Zugang der Instanz](einrichtung-email.md#zugang-der-instanz) geht sie an die Antwortadresse der Marke oder deine, ohne beide an den Empfänger der Erinnerungen, sonst an den lokalen Inhaber. Bei SSO entfällt die Auswahl, solange keine dieser Adressen eingetragen ist.
 5. **Jetzt senden** verschickt die Mail sofort.
 
 Bei GmbH und UG hängt Haben die [Pflichtangaben](#pflichtangaben-einer-gmbh-oder-ug) als Signatur unter den Text.
@@ -414,8 +414,9 @@ Jeder Versand steht mit Zeitpunkt, Empfänger und Anhängen unter **Per E-Mail**
 
 - Es gilt die Sprache der Rechnung bzw. des Angebots; Mahnungen sind immer deutsch.
 - Betreff und Text fallen einzeln zurück; unter dem Feld steht, was gilt, wenn es leer bleibt.
+- Mit mehreren [Markenprofilen](beleggestaltung.md#markenprofile) wählst du oben, für welches die Vorlagen gelten. Eine Vorlage des Profils geht der für alle Marken vor, auch der ihrer Art: Die allgemeine Vorlage Rechnung einer Marke gilt vor der Vorlage Abschlagsrechnung für alle Marken. Vorlagen mit eigenem Namen gelten für alle Marken.
 - **Vorlage hinzufügen** legt neben **Standard** weitere Vorlagen mit eigenem Namen an, etwa je Leistung; beim Versand wählst du zwischen ihnen.
-- Die Felder erscheinen erst mit eingerichtetem E-Mail-Zugang; **Entfernen** beim Zugang löscht auch die Vorlagen.
+- Die Felder erscheinen erst mit eingerichtetem E-Mail-Zugang; **Entfernen** beim Zugang löscht auch die Vorlagen, die für alle Marken gelten. Absender und Vorlagen der Markenprofile bleiben.
 - Welche Platzhalter gelten, steht unter [Platzhalter](rechnungen-texte.md#platzhalter).
 
 ## Stornieren und korrigieren
@@ -473,7 +474,7 @@ Rechtsgrundlagen: Entstehung der Steuer nach [§ 13 UStG](https://www.gesetze-im
 
 ### Sammelkontakt für Privatkunden
 
-Ein Webshop mit vielen Einmalkäufern müsste für jede Person einen Kontakt anlegen, und Kontakte lassen sich nur archivieren, nicht löschen. Stattdessen kennzeichnest du im [Kontakt](kontakte.md) einen Kunden als **Sammelkontakt**, z. B. „Webshop-Kunden“, und gibst seine `contactId` in den [Angaben der REST-API](api.md#ausgangsrechnungen-aus-einem-fremdsystem) mit. Dann steht der Kunde auch fest, wenn der Name auf der E-Rechnung nicht zum Kontakt passt, sofern
+Ein Webshop mit vielen Einmalkäufern müsste für jede Person einen Kontakt anlegen, und ein Kontakt mit Rechnung lässt sich nur archivieren, nicht löschen. Stattdessen kennzeichnest du im [Kontakt](kontakte.md) einen Kunden als **Sammelkontakt**, z. B. „Webshop-Kunden“, und gibst seine `contactId` in den [Angaben der REST-API](api.md#ausgangsrechnungen-aus-einem-fremdsystem) mit. Dann steht der Kunde auch fest, wenn der Name auf der E-Rechnung nicht zum Kontakt passt, sofern
 
 - der Käufer auf der E-Rechnung **keine USt-IdNr.** nennt: Unternehmen mit USt-IdNr. gehören an ihren eigenen Kontakt, bei ihnen bleibt es bei der Prüfung auf den Käufer samt Grund „passt nicht zum Käufer auf der E-Rechnung“,
 - alle übrigen Bedingungen von **Alle eindeutigen übernehmen** erfüllt sind (Fälligkeit, Leistungsdatum, mit Sphären KOST1, freie Nummer, Steuer wie oben).

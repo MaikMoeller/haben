@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getRecurringDetail, getRecurringForm } from "./recurring.ts";
 
 const artikel = vi.hoisted(() => [{ id: "artikel-1", description: "Wartung", discounts: [] }]);
+const personen = vi.hoisted(() => [{ id: "person-1", contactId: "kunde-1", name: "Mara Beispiel", anrede: "", deactivated: false }]);
 
 vi.mock("@tanstack/react-start", () => ({
   createServerFn: () => {
@@ -29,6 +30,7 @@ vi.mock("../modules/rechnungen/index.ts", () => ({
   updateRecurring: vi.fn(),
 }));
 vi.mock("../modules/stammdaten/index.ts", () => ({
+  contactPersonOptions: async () => personen,
   contactsLastUsed: async () => new Map(),
   editorArticles: async () => artikel,
   listMarkenprofile: async () => [],
@@ -46,5 +48,12 @@ describe("Daten für das Formular der Vorlage (#3826)", () => {
     const daten = await laden();
     expect(daten.articles).toEqual(artikel);
     expect(daten.contacts[0]).toMatchObject({ id: "kunde-1", language: "en" });
+  });
+
+  it.each([
+    ["neu", () => getRecurringForm()],
+    ["gespeichert", () => getRecurringDetail({ data: "vorlage-1" })],
+  ])("enthalten die Ansprechpartner für die Auswahl unter dem Kunden (#3465, %s)", async (_fall, laden) => {
+    expect((await laden()).contactPersons).toEqual(personen);
   });
 });

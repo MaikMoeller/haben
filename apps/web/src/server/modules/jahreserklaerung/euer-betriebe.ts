@@ -2,6 +2,7 @@ import { euerTotals, euerUstUmgliedern, type EuerFigures } from "@haben/elster";
 import { iabEuerWerte, jahrespauschaleBetrag, listAssets, pendingLeasedVehicles, tagespauschaleAusschluss } from "../buchhaltung/index.ts";
 import {
   euerJeBetrieb,
+  type JeBetrieb,
   lohnZahlungenUmJahreswechsel,
   umsatzsteuerVorjahreUmJahreswechsel,
   vorauszahlungVorjahrHinweis,
@@ -14,13 +15,16 @@ import { aveuerAnlagen, euerFigures } from "./euer-figuren.ts";
 import { AnnualError } from "./fehler.ts";
 import type { EuerYear } from "./typen.ts";
 
+export type { JeBetrieb };
+
 /*
  * Anlage EÜR eines Betriebs (#484, Stufe 3, euerYear mit Betrieb): Zeilen, Entnahmen und Einlagen, IAB, Pauschalen und AVEÜR des Betriebs
  * (Zuordnung: auswertungen/betriebe-euer.ts). Die Hinweise zum Jahreswechsel gelten für die Firma und stehen bei jedem Betrieb gleich.
+ * `vorab`: der Durchlauf der Betriebe, den die Übersicht für alle Betriebe nur einmal rechnet.
  * Kleinunternehmer-Abzüge und gemietete oder geleaste Fahrzeuge gehören zum Rückfall-Betrieb.
  */
-export async function euerYearJeBetrieb(year: number, betrieb: string): Promise<EuerYear> {
-  const alle = await euerJeBetrieb(year);
+export async function euerYearJeBetrieb(year: number, betrieb: string, vorab?: JeBetrieb): Promise<EuerYear> {
+  const alle = vorab ?? (await euerJeBetrieb(year));
   if (!alle) throw new AnnualError("Mehrere Betriebe sind nicht eingeschaltet.");
   const { zuordnung } = alle;
   const eintrag = alle.je.get(betrieb);

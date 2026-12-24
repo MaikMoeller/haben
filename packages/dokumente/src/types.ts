@@ -97,6 +97,8 @@ export interface Buyer extends Address {
   kundennummer?: string;
   /** Unsere Lieferantennummer bei diesem Kunden, vom Kunden vergeben (#711): im PDF im Kopf, im XML als Verkäuferkennung (BT-29) */
   unsereLieferantennummer?: string;
+  /** Anrede des Kontakts (#3847), nur für {anrede} ohne gewählten Ansprechpartner, wie dessen Anrede weder im PDF noch in der E-Rechnung */
+  anrede?: string;
 }
 
 /**

@@ -201,7 +201,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach DATEV-Form 01 (Postgres, #1380)", ()
         expect(april.kennzahlen.vergleich).toBeNull();
 
         // Drilldown: die Konten der Zeile, je mit Betrag
-        const neutral = await form01.bwaForm01Konten(bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), "neutralAufwand");
+        const { konten: neutral } = await form01.bwaForm01Details(bwaZeitraum("jahr", 2027, undefined, WIRTSCHAFTSJAHR_KALENDERJAHR), "neutralAufwand");
         expect(neutral.map((n) => [n.konto, n.betrag])).toEqual([
           [k.forderungsverlust, 5_000],
           [k.kursverlust, 1_000],
@@ -232,7 +232,7 @@ describe.skipIf(!testDatabaseUrl)("BWA nach DATEV-Form 01 (Postgres, #1380)", ()
     const bericht = await bwa.bwaBericht(bwaZeitraum("monat", 2027, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "keiner");
     expect(zeile(bericht, "raum").betrag).toBe(5_000);
     expect(zeile(bericht, "sonstigeKosten").betrag).toBe(0);
-    const raum = await form01.bwaForm01Konten(bwaZeitraum("monat", 2027, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "raum");
+    const { konten: raum } = await form01.bwaForm01Details(bwaZeitraum("monat", 2027, 3, WIRTSCHAFTSJAHR_KALENDERJAHR), "raum");
     expect(raum.map((r) => [r.konto, r.name, r.betrag])).toEqual([["4999", "Lagerfläche", 5_000]]);
   }, 60_000);
 

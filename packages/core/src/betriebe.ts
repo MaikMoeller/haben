@@ -19,6 +19,9 @@ export const EINKUNFTSART_KEYS = Object.keys(EINKUNFTSARTEN) as [Einkunftsart, .
 /** Name des ersten Betriebs, wenn die Firmendaten keine Tätigkeit nennen */
 export const HAUPTBETRIEB_NAME = "Hauptbetrieb";
 
+/** Höchstzahl Zeichen der Art des Betriebs in der Anlage EÜR (E6000017, `String_MinL1_MaxL25`); der Name des Betriebs geht dorthin */
+export const ART_DES_BETRIEBS_MAX = 25;
+
 /**
  * Hinweis beim Anlegen eines weiteren Betriebs. Ob zwei gewerbliche Tätigkeiten zwei Betriebe sind, hängt von ihrer
  * Gleichartigkeit und ihrem wirtschaftlichen, organisatorischen und finanziellen Zusammenhang ab; gemeinsame Kassen,

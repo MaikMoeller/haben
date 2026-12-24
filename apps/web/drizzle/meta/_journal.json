@@ -4114,8 +4114,92 @@
     {
       "idx": 587,
       "version": "7",
-      "when": 1798098295193,
-      "tag": "0587_verfahrensdoku_kasse",
+      "when": 1798098682994,
+      "tag": "0587_bank_ausschliessen_aufgehoben_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 588,
+      "version": "7",
+      "when": 1798100616261,
+      "tag": "0588_annual_submissions_betrieb",
+      "breakpoints": true
+    },
+    {
+      "idx": 589,
+      "version": "7",
+      "when": 1798106113592,
+      "tag": "0589_artikel_lexoffice_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 590,
+      "version": "7",
+      "when": 1798111011909,
+      "tag": "0590_easybank_dubletten",
+      "breakpoints": true
+    },
+    {
+      "idx": 591,
+      "version": "7",
+      "when": 1798113074230,
+      "tag": "0591_externe_referenz_zaehler",
+      "breakpoints": true
+    },
+    {
+      "idx": 592,
+      "version": "7",
+      "when": 1798114073771,
+      "tag": "0592_standard_ansprechpartner",
+      "breakpoints": true
+    },
+    {
+      "idx": 593,
+      "version": "7",
+      "when": 1798115623204,
+      "tag": "0593_anrede_am_kontakt",
+      "breakpoints": true
+    },
+    {
+      "idx": 594,
+      "version": "7",
+      "when": 1798116700580,
+      "tag": "0594_kontakte_loeschbar",
+      "breakpoints": true
+    },
+    {
+      "idx": 595,
+      "version": "7",
+      "when": 1798120359429,
+      "tag": "0595_ansprechpartner_serienrechnung",
+      "breakpoints": true
+    },
+    {
+      "idx": 596,
+      "version": "7",
+      "when": 1798122354589,
+      "tag": "0596_markenprofile_versand",
+      "breakpoints": true
+    },
+    {
+      "idx": 597,
+      "version": "7",
+      "when": 1798123758846,
+      "tag": "0597_liquiditaet_momentaufnahmen",
+      "breakpoints": true
+    },
+    {
+      "idx": 598,
+      "version": "7",
+      "when": 1798123771112,
+      "tag": "0598_liquiditaet_momentaufnahmen_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 599,
+      "version": "7",
+      "when": 1798124923319,
+      "tag": "0599_verfahrensdoku_kasse",
       "breakpoints": true
     }
   ]

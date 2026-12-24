@@ -1,6 +1,7 @@
 import { SEV_FEED_NOTE, sevFeedTypeLabel } from "@haben/import";
 import { and, asc, between, eq, inArray, isNotNull } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
+import { listDeletedSevdeskContacts } from "../stammdaten/index.ts";
 import { csv } from "./csv.ts";
 import type { ArchiveFile } from "./export-zip.ts";
 import { groupBy } from "./group-by.ts";
@@ -67,13 +68,17 @@ export async function sevdeskReferences(entries: readonly { objectName: string; 
   return result;
 }
 
-export function contactsBySevdeskId(ids: string[]) {
-  return inChunks(ids, (chunk) =>
+/** Kontakte zu Kennungen aus sevDesk, zuerst die gelöschten (#3830): Bei gleicher Kennung gilt für den Aufrufer der letzte, also der bestehende */
+export async function contactsBySevdeskId(ids: string[]) {
+  const wanted = new Set(ids);
+  const deleted = (await listDeletedSevdeskContacts()).filter((c) => wanted.has(c.sevdeskId));
+  const contacts = await inChunks(ids, (chunk) =>
     db
       .select({ id: schema.contacts.id, sevdeskId: schema.contacts.sevdeskId, name: schema.contacts.name, kundennummer: schema.contacts.kundennummer })
       .from(schema.contacts)
       .where(inArray(schema.contacts.sevdeskId, chunk)),
   );
+  return [...deleted, ...contacts];
 }
 
 const createOf = (e: Entry) => (typeof e.raw.create === "string" ? e.raw.create : "");

@@ -138,9 +138,11 @@ function mitRest(tx: Detail["transaction"], { restFn }: Aufrufe, angaben: Omit<R
 export function useEnterOrdnetZu(primaryButton: RefObject<HTMLButtonElement | null>) {
   useTastenkuerzel(BANK_ZUORDNEN_GRUPPE, {
     zuordnen: (event) => {
-      // Auf einem Knopf oder Link löst Enter ihn aus
-      if (!primaryButton.current || (event.target as HTMLElement).closest("button, a")) return false;
-      primaryButton.current.click();
+      // Auf einem Knopf oder Link löst Enter ihn aus. Auf einer Meldung steht der Fokus nach dem letzten Vorschlag der Liste
+      // (#1631); im Panel steht dann ein anderer Umsatz
+      if (!primaryButton.current || (event.target as HTMLElement).closest("button, a, .banner[tabindex]")) return false;
+      // Gehalten kommt Enter noch vom Bestätigen in der Liste (#1631)
+      if (!event.repeat) primaryButton.current.click();
     },
   });
 }

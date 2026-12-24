@@ -16,8 +16,8 @@ Es ist eine eigene Auswertung von Haben, in EÜR-Jahren gegliedert wie die Einna
 | Zeitraum | Zahlungen in EÜR-Jahren, Buchungen in Bilanzjahren im gewählten Zeitraum, beide Tage eingeschlossen; von–bis über höchstens drei Kalenderjahre |
 | Anteil | Erlöse in % der Summe der Erlöse, Kosten in % der Summe der Kosten (bei Bilanzierung [siehe unten](#bwa-für-gmbh-und-ug)), die übrigen Zeilen ohne Anteil, ebenso, wenn die Summe 0 oder negativ ist. |
 | Vergleich | **Vorjahreszeitraum**: dieselben Kalendertage ein Jahr früher, ganze Monate als ganze Monate (Februar mit Februar, auch im Schaltjahr); **Vorperiode**: gleich viele ganze Monate direkt davor (der Monat, das Quartal, das Jahr davor); bei einem freien Zeitraum, der nicht aus ganzen Monaten besteht, gleich viele Tage direkt davor |
-| Abweichung, in % | Zeitraum minus Vergleich, in Prozent des Vergleichs; ohne Prozent, wenn der Vergleich 0 ist |
-| Kumuliert | Vom 1. Januar bis zum Ende des Zeitraums; beim Vorjahresvergleich daneben dasselbe im Vorjahr |
+| Abweichung, in % | Zeitraum minus Vergleich, in Prozent des Vergleichs; ohne Prozent, wenn der Vergleich 0 ist oder das Vorzeichen wechselt |
+| Kumuliert | Vom Beginn des Wirtschaftsjahres (meist 1. Januar) bis zum Ende des Zeitraums; beim Vorjahresvergleich daneben dasselbe im Vorjahr |
 
 Zeilen, die in allen Spalten 0 sind, fehlen, Summen und Ergebnisse ausgenommen; mit **Leere Zeilen anzeigen** steht jede Zeile der Form, etwa um die BWA Zeile für Zeile neben die der Steuerberatung zu legen.
 
@@ -57,13 +57,13 @@ Grenzen:
 
 ## Export
 
-**CSV** und **PDF** (A4 quer) im Kopf laden genau die gezeigte Auswertung herunter, auch für die Steuerberatung: Kopf mit Firma, Zeitraum, Vergleich und Stand, Kennzahlen und Tabelle, den Kontennachweis je Zeile mit Konten und Beträgen (Abschreibungen je Anlage) und am Ende die Hinweise. Die Zahlen sind vorläufig; was später gebucht wird, ändert sie.
+**CSV** und **PDF** (A4 quer) im Kopf laden genau die gezeigte Auswertung herunter, auch für die Steuerberatung: Kopf mit Firma, Versteuerung (oder „Kleinunternehmer“), Zeitraum, Vergleich und Stand, Kennzahlen und Tabelle, den Kontennachweis je Zeile mit Konten und Beträgen (was aus dem Anlagenverzeichnis kommt, je Anlage) und am Ende die Hinweise. Die Zahlen sind vorläufig; was später gebucht wird, ändert sie.
 
 Die CSV hat das [CSV-Format der Exporte](exporte.md#csv-format), Prozente stehen als Zahl mit zwei Nachkommastellen. Die Datei heißt nach Zeitraum und Betrieb, etwa `BWA-2026-Q1-Muster-GmbH.csv`.
 
 ## Abschreibungen
 
-Die Abschreibungen aus dem [Anlagenverzeichnis](anlagen.md) verteilt die BWA auf die Monate, vor und nach dem Buchen gleich, auch im Vergleich und in Bilanzjahren. Darüber steht dann „Abschreibungen anteilig aus dem Anlagenverzeichnis; gebucht wird zum Jahresende.“
+Die Abschreibungen aus dem [Anlagenverzeichnis](anlagen.md) verteilt die BWA auf die Monate, vor und nach dem Buchen gleich, auch im Vergleich und in Bilanzjahren. Hat eine Anlage in einer Spalte, auch der kumulierten, einen Monatsanteil, steht darüber „Abschreibungen anteilig aus dem Anlagenverzeichnis; gebucht wird zum Jahresende.“
 
 - Linear und degressiv: je Monat ein Zwölftel ab dem Monat der Anschaffung, bis zum Ende der Nutzungsdauer, im Jahr des Abgangs bis zum Abgangsmonat.
 - GWG, Computer und Software und Elektrofahrzeuge im ersten Jahr: alles im Monat der Anschaffung. Elektrofahrzeuge ab dem zweiten Jahr: gleichmäßig auf die Monate, im Jahr des Abgangs bis zum Abgangsmonat.
@@ -89,6 +89,6 @@ Konten der Ergebnisverwendung fehlen wie in der GuV. Ein Erfolgskonto, das im Ko
 
 Über ein ganzes Jahr ist das vorläufige Ergebnis der Jahresüberschuss bzw. Jahresfehlbetrag der [GuV im Jahresabschluss](gmbh-abschluss.md), solange nichts unter „Kontenklasse unbesetzt“ steht (die GuV führt solche Konten als nicht zugeordnet). Vorläufig ist es, weil Abschlussbuchungen (Rückstellungen, Abgrenzungen) erst gebucht zählen; was davon noch fehlt, fehlt auch hier. Die [Abschreibungen](#abschreibungen) stehen schon vor dem Buchen anteilig darin.
 
-Ein Klick auf eine Zeile zeigt ihre Konten mit Betrag und die Anlagen mit ihrem Anteil, ohne „Warum?“; die Kontonummer öffnet das Kontenblatt für den Zeitraum der BWA.
+Ein Klick auf eine Zeile zeigt ihre Konten mit Betrag und die Anlagen mit ihrem Betrag darin, ohne „Warum?“; die Kontonummer öffnet das Kontenblatt für den Zeitraum der BWA.
 
 Beim [Wechsel von EÜR zur Bilanz](einrichtung.md#gewinnermittlung-eür-oder-bilanz) darf ein Zeitraum nicht beide Verfahren umfassen. Ein Vergleich mit einem anders ermittelten Vorjahr entfällt mit Hinweis; die Jahre bleiben einzeln auswertbar.

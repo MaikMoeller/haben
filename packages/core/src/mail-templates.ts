@@ -2,9 +2,11 @@
  * Vorlagen für E-Mails zu Rechnungen, Angeboten und Mahnungen: Betreff und Text je Art und Sprache, mit Platzhaltern
  * wie {nummer} oder {betrag}. Eine leere Vorlage fällt zurück auf die allgemeine ihrer Gruppe in derselben Sprache
  * (etwa Abschlagsrechnung → Rechnung) und danach auf den eingebauten Standardtext. Betreff und Text fallen einzeln
- * zurück, eine Vorlage nur mit eigenem Betreff behält also den Standardtext.
+ * zurück, eine Vorlage nur mit eigenem Betreff behält also den Standardtext. Vorlagen eines Markenprofils (#245) gehen
+ * denen der Firma vor.
  */
 
+import { z } from "zod";
 import { BELEG_PLATZHALTER } from "./beleg-platzhalter.ts";
 import type { PlaceholderCatalog } from "./placeholders.ts";
 
@@ -36,6 +38,7 @@ export type MailTemplateKind = keyof typeof MAIL_TEMPLATE_KINDS;
  */
 const BELEG = "Beleg";
 const PARTEIEN = "Kunde und Firma";
+const MARKE = { label: "Marke", group: PARTEIEN, description: "aus dem Markenprofil des Belegs, ohne Marke dein Firmenname" } as const;
 const ABSENDER = { label: "Name der versendenden Person", group: PARTEIEN, description: "leer bei automatischem Versand" } as const;
 const RECHNUNG_MAIL_PLACEHOLDERS = {
   art: { label: "Art des Belegs", group: BELEG, description: "Rechnung, Abschlagsrechnung, Stornorechnung …" },
@@ -51,6 +54,7 @@ const RECHNUNG_MAIL_PLACEHOLDERS = {
   kunde: BELEG_PLATZHALTER.kunde,
   ansprechpartner: BELEG_PLATZHALTER.ansprechpartner,
   firma: { label: "Dein Firmenname", group: PARTEIEN },
+  marke: MARKE,
   absender: ABSENDER,
 } as const satisfies PlaceholderCatalog;
 
@@ -64,6 +68,7 @@ export const MAIL_PLACEHOLDERS = {
     kunde: BELEG_PLATZHALTER.kunde,
     ansprechpartner: BELEG_PLATZHALTER.ansprechpartner,
     firma: { label: "Dein Firmenname", group: PARTEIEN },
+    marke: MARKE,
     absender: ABSENDER,
   },
   mahnung: {
@@ -88,6 +93,14 @@ export const mailTemplateKey = (kind: MailTemplateKind, language: MailLanguage) 
 export const MAIL_TEMPLATE_KEYS: string[] = Object.entries(MAIL_TEMPLATE_KINDS).flatMap(([kind, k]) =>
   k.languages.map((language) => mailTemplateKey(kind as MailTemplateKind, language)),
 );
+
+/** Vorlagen beim Speichern, der Firma und je Markenprofil (#245); leere fallen weg, dann gilt die nächste (resolveMailTemplate) */
+export const mailTemplateMapSchema = z
+  .record(
+    z.string().refine((key) => MAIL_TEMPLATE_KEYS.includes(key), "Unbekannte Vorlage"),
+    z.object({ subject: z.string().trim().max(300).default(""), body: z.string().trim().max(5000).default("") }),
+  )
+  .transform((templates): MailTemplates => Object.fromEntries(Object.entries(templates).filter(([, t]) => t.subject || t.body)));
 
 /** Eingebaute Standardtexte je Gruppe und Sprache; {art} nennt die genaue Art („Abschlagsrechnung“, „Corrective invoice“) */
 export const DEFAULT_MAIL_TEMPLATES: Record<"rechnung" | "angebot" | "mahnung", Partial<Record<MailLanguage, MailTemplate>>> = {
@@ -195,16 +208,17 @@ export function namedMailTemplateProblem(template: MailNamedTemplate, all: reado
   return taken ? `Eine Vorlage „${name}“ gibt es für diese Belege schon.` : null;
 }
 
-/** Die Vorgabe und die benannten Vorlagen für Art und Sprache des Belegs, nach Name */
+/** Die Vorgabe und die benannten Vorlagen für Art und Sprache des Belegs, nach Name; `marke` wie bei resolveMailTemplate */
 export function mailTemplateChoices(
   templates: MailTemplates | null | undefined,
   named: readonly MailNamedTemplate[] | null | undefined,
   kind: MailTemplateKind,
   language: MailLanguage,
+  marke?: MailTemplates | null,
 ): MailTemplateChoice[] {
   const entry = MAIL_TEMPLATE_KINDS[kind];
   const lang: MailLanguage = (entry.languages as readonly MailLanguage[]).includes(language) ? language : "de";
-  const standard = resolveMailTemplate(templates, kind, lang);
+  const standard = resolveMailTemplate(templates, kind, lang, marke);
   const kinds: MailTemplateKind[] = entry.general ? [kind, entry.general] : [kind];
   const own = (named ?? [])
     .filter((t) => t.language === lang && kinds.includes(t.kind))
@@ -213,33 +227,47 @@ export function mailTemplateChoices(
   return [{ id: null, name: MAIL_DEFAULT_CHOICE_NAME, ...standard }, ...own];
 }
 
-/** Woher ein Feld kommt, für den Hinweis in den Einstellungen */
-export type MailTemplateSource = { kind: MailTemplateKind } | "standard";
+/** Woher ein Feld kommt, für den Hinweis in den Einstellungen; `marke`: aus den Vorlagen des Markenprofils */
+export type MailTemplateSource = { kind: MailTemplateKind; marke?: true } | "standard";
 
 /**
  * Wirksame Vorlage für Art und Sprache: eigene Vorlage der Art, sonst die allgemeine der Gruppe in derselben Sprache,
- * sonst der Standardtext. Gibt es die Art in der Sprache nicht (Mahnung auf Englisch), gilt die deutsche.
+ * sonst der Standardtext. Gibt es die Art in der Sprache nicht (Mahnung auf Englisch), gilt die deutsche. `marke`: Vorlagen
+ * des Markenprofils (#245), erst deren Art, dann deren allgemeine, danach die der Firma.
  */
-export function resolveMailTemplate(templates: MailTemplates | null | undefined, kind: MailTemplateKind, language: MailLanguage): MailTemplate {
+export function resolveMailTemplate(
+  templates: MailTemplates | null | undefined,
+  kind: MailTemplateKind,
+  language: MailLanguage,
+  marke?: MailTemplates | null,
+): MailTemplate {
   const entry = MAIL_TEMPLATE_KINDS[kind];
   const lang: MailLanguage = (entry.languages as readonly MailLanguage[]).includes(language) ? language : "de";
   const chain: MailTemplateKind[] = entry.general ? [kind, entry.general] : [kind];
   const fallback = DEFAULT_MAIL_TEMPLATES[entry.group][lang] ?? DEFAULT_MAIL_TEMPLATES[entry.group].de!;
   const pick = (field: keyof MailTemplate) =>
-    chain.map((k) => templates?.[mailTemplateKey(k, lang)]?.[field]?.trim()).find((value) => value) ?? fallback[field];
+    [marke, templates].flatMap((own) => chain.map((k) => own?.[mailTemplateKey(k, lang)]?.[field]?.trim())).find((value) => value) ?? fallback[field];
   return { subject: pick("subject"), body: pick("body") };
 }
 
-/** Was gilt, wenn das Feld leer bleibt: die allgemeine Vorlage (falls gefüllt) oder der Standardtext */
+/**
+ * Was gilt, wenn das Feld leer bleibt: die allgemeine Vorlage (falls gefüllt) oder der Standardtext. Mit `marke` (Vorlagen
+ * des Markenprofils, auch leer) für ein Feld des Profils: dessen allgemeine, danach die der Firma.
+ */
 export function mailTemplateFallback(
   templates: MailTemplates | null | undefined,
   kind: MailTemplateKind,
   language: MailLanguage,
   field: keyof MailTemplate,
+  marke?: MailTemplates | null,
 ): { text: string; source: MailTemplateSource } {
   const entry = MAIL_TEMPLATE_KINDS[kind];
-  const general = entry.general ? templates?.[mailTemplateKey(entry.general, language)]?.[field]?.trim() : undefined;
-  if (entry.general && general) return { text: general, source: { kind: entry.general } };
+  const text = (own: MailTemplates | null | undefined, k: MailTemplateKind) => own?.[mailTemplateKey(k, language)]?.[field]?.trim();
+  const allgemein = entry.general && text(marke, entry.general);
+  if (entry.general && allgemein) return { text: allgemein, source: { kind: entry.general, marke: true } };
+  const firma: MailTemplateKind[] = [...(marke ? [kind] : []), ...(entry.general ? [entry.general] : [])];
+  const source = firma.find((k) => text(templates, k));
+  if (source) return { text: text(templates, source)!, source: { kind: source } };
   const fallback = DEFAULT_MAIL_TEMPLATES[entry.group][language] ?? DEFAULT_MAIL_TEMPLATES[entry.group].de!;
   return { text: fallback[field], source: "standard" };
 }

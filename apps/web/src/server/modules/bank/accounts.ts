@@ -24,18 +24,19 @@ const cardLast4Schema = z
   .trim()
   .regex(/^(\d{4})?$/, "Trag nur die letzten vier Ziffern der Karte ein.");
 
+/** Wie das Zahlungskonto (bankverbindungSchema): Form und Prüfziffer nach ISO 13616; leer heißt keine IBAN */
+const ibanSchema = z
+  .string()
+  .transform(normalizeIban)
+  .refine((iban) => iban === "" || isValidIban(iban), "IBAN ist ungültig (Prüfziffer oder Länge)");
+
 export const accountSchema = z
   .object({
     name: z.string().trim().min(1, "Name fehlt").max(100),
     purpose: purposeSchema.default("geschaeft"),
     /** Nur eine Kreditkarte darf ohne IBAN sein (superRefine) */
-    iban: z
-      .string()
-      .transform(normalizeIban)
-      // Wie das Zahlungskonto (bankverbindungSchema): Form und Prüfziffer nach ISO 13616. Nur der Dialog läuft über dieses
-      // Schema; Import und Abruf legen Konten über accountForIban an, dort bleibt die Prüfung beim Import der Datei.
-      .refine((iban) => iban === "" || isValidIban(iban), "IBAN ist ungültig (Prüfziffer oder Länge)")
-      .default(""),
+    // Nur der Dialog prüft hier; Import und Abruf legen Konten über accountForIban an, dort bleibt die Prüfung beim Import der Datei
+    iban: ibanSchema.default(""),
     /** Eigenes Bank-Sachkonto (#1853); ohne Angabe die Bank 1200 bzw. 1800 */
     bankLedgerIndex: bankLedgerIndexSchema.default(null),
     /** Nur Kreditkarte (#2615): Kreditkartenabrechnung statt eigenem Verrechnungskonto */
@@ -155,6 +156,8 @@ export const accountSettingsSchema = z.object({
   name: accountSchema.shape.name,
   purpose: purposeSchema.optional(),
   marketplace: z.string().trim().min(1).max(40).optional(),
+  /** Nur eine Kreditkarte ohne IBAN: einmal nachtragen (#3864); leer oder undefined lässt es */
+  iban: ibanSchema.optional(),
   /** Geldkonto (#1853): undefined lässt es; null die Bank bzw. beim Zahlungsdienstleister das Verrechnungskonto */
   bankLedgerIndex: bankLedgerIndexSchema.optional(),
   /** Nur Kreditkarte (#2615): Kreditkartenabrechnung statt Verrechnungskonto; undefined lässt es */
@@ -197,6 +200,15 @@ async function kontokostenstellen(
   return { defaultKost1Id, defaultKost2Id };
 }
 
+/** IBAN einer Karte nachtragen (#3864); eine eingetragene bleibt, der Import findet das Konto über sie */
+async function nachgetrageneIban(tx: Tx, account: typeof schema.bankAccounts.$inferSelect, purpose: string, iban: string | undefined) {
+  if (!iban || iban === account.iban) return {};
+  if (account.iban || account.purpose !== "kreditkarte" || purpose !== "kreditkarte")
+    throw new BankError("Eine IBAN lässt sich nur an einer Kreditkarte ohne IBAN nachtragen.");
+  await ibanFrei(tx, iban);
+  return { iban };
+}
+
 /**
  * Name, Zweck und Sachkonto eines Kontos ändern. Name und Zweck sind nur Anzeige bzw. Vorschlag: Umsätze hängen an der ID,
  * der Import findet das Konto über die IBAN. Das Sachkonto (#1853) und den Marktplatz eines Amazon-Kontos nimmt nur ein
@@ -228,6 +240,7 @@ export async function updateAccount(actor: string, input: z.infer<typeof account
     }
     const geldkonto = await geldkontoAendern(tx, account, purpose, input, (await loadCompany(tx)).kontenrahmen);
     const kostenstellen = await kontokostenstellen(tx, account, input);
+    const iban = await nachgetrageneIban(tx, account, purpose, input.iban);
     await tx
       .update(schema.bankAccounts)
       .set({
@@ -239,6 +252,7 @@ export async function updateAccount(actor: string, input: z.infer<typeof account
         autoFeeBookingEnabled: gebuehrenautomatik(account, purpose, input.autoFeeBookingEnabled),
         ...geldkonto,
         ...kostenstellen,
+        ...iban,
       })
       .where(eq(schema.bankAccounts.id, input.id));
     // Nach dem Sachkonto: Ein Anfangsbestand macht es fest (geldkontoFest), in einem Speichern gilt beides

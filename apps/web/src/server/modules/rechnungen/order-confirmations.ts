@@ -207,7 +207,7 @@ export async function createOrderConfirmationInTransaction(
   const { content, contactId } =
     "quoteId" in input
       ? await quoteContent(tx, company, input.quoteId, issueDate, "reference" in key ? undefined : key.selection)
-      : { content: await directContent(tx, company, await standardTexte("auftragsbestaetigung", tx), input), contactId: input.contactId };
+      : { content: await directContent(tx, company, await standardTexte("auftragsbestaetigung", null, tx), input), contactId: input.contactId };
   if (content.lines.length === 0) throw new OrderConfirmationError("Keine Positionen bestätigt.");
   if (content.totals.gross < 0) throw new OrderConfirmationError("Die Auftragssumme darf nicht negativ sein.");
 

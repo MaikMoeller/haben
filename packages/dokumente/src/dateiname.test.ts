@@ -70,6 +70,10 @@ describe("Dateiname mit dem Betrieb (#2535)", () => {
     expect(companyFilename("Lieferschein-LS/2026/1", "Muster GmbH", "pdf")).toBe("Lieferschein-LS-2026-1-Muster-GmbH.pdf");
   });
 
+  it("benennt auch eine CSV, Umlaute am Anfang bleiben", () => {
+    expect(companyFilename("EÜR-2026", "Käthe Groß e.K.", "csv")).toBe("EÜR-2026-Käthe-Groß-e.K.csv");
+  });
+
   const bytes = (text: string) => new TextEncoder().encode(text).length;
 
   it("kürzt den Betrieb, bis der ganze Name in 200 Byte passt", () => {

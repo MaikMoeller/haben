@@ -13,7 +13,7 @@ import { runDueTextebene } from "./modules/textebene/index.ts";
 import { runDueExchangeRates } from "./modules/stammdaten/index.ts";
 import { runDueFristenMails, runDuePostfachFetch } from "./modules/finanzamt/index.ts";
 import { runDueAmazonAbruf } from "./modules/amazon/index.ts";
-import { mindestbestandHinweis } from "./modules/liquiditaet/index.ts";
+import { mindestbestandHinweis, runDueMomentaufnahme } from "./modules/liquiditaet/index.ts";
 import { applyPublishedRatesToDrafts, bezahltMelden, runDueBaseRate, runDueRecurring, zahlungMelden } from "./modules/rechnungen/index.ts";
 import { aufraeumen, zustellerStarten } from "./modules/webhooks/index.ts";
 import { runDueEtsySyncs } from "./modules/etsy/index.ts";
@@ -246,6 +246,17 @@ const JOBS: ScheduledJob[] = [
     run: async () => {
       const result = await runDueFristenMails(today(), new Date(), () => mindestbestandHinweis(today()));
       if (result?.sent) console.log(`Fristen-Erinnerung: ${result.sent} Frist(en) per E-Mail erinnert`);
+      return true;
+    },
+  },
+  {
+    // Nach den Bankabrufen: Was dieser Lauf abgerufen hat, steht schon im Startstand
+    task: "liquidity_snapshot",
+    label: "Momentaufnahme der Liquidität",
+    run: async () => {
+      const { aufgenommen, geloescht } = await runDueMomentaufnahme(today());
+      if (aufgenommen) console.log("Momentaufnahme der Liquidität: gespeichert");
+      if (geloescht > 0) console.log(`Momentaufnahme der Liquidität: ${geloescht} nach zwei Jahren gelöscht`);
       return true;
     },
   },

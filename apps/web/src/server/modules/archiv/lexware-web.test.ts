@@ -29,6 +29,7 @@ const FINANCIAL_PRIVATE = fixture("financial-private.json") as Entry;
 /** Ein Bankumsatz, der schon zur Ausgabe 2025-4711 gehört; das Skript fragt ihn nicht nach */
 const ASSIGNED_TRANSACTION = { financialTransactionId: "t-beleg", transactionDate: "2025-10-20T00:00:00.000+00:00", amount: -130.9, numberOfVouchers: 1 };
 const CONTACTS = fixture("contacts.json") as unknown as { archived: boolean }[];
+const MATERIALS = fixture("materials.json") as unknown as { archived: boolean }[];
 const PDF = new TextEncoder().encode("%PDF-1.4\n% Beleg\n%%EOF\n");
 const XML = new TextEncoder().encode('<?xml version="1.0"?><rsm:CrossIndustryInvoice/>');
 
@@ -47,6 +48,10 @@ function fakeLexware(options: { fail?: boolean; asked?: string[] } = {}) {
     if (url.pathname === "/desmos-rest/contacts/v1/search") {
       const { archived } = JSON.parse(String(init?.body)) as { archived: boolean };
       return json({ totalResults: 1, elements: CONTACTS.filter((c) => c.archived === archived) });
+    }
+    if (url.pathname === "/mat/material-rest/materials/v3") {
+      const materials = MATERIALS.filter((m) => m.archived === (url.searchParams.get("archived") === "true"));
+      return json({ totalRows: materials.length, materials });
     }
     if (url.pathname === "/grld-rest/voucherservice/1/v200/vouchers") {
       const content = url.searchParams.get("archived") === "true" ? [CREDIT_NOTE.list] : [SALES.list, PURCHASE.list, QUOTATION];
@@ -123,6 +128,7 @@ describe.skipIf(!testDatabaseUrl)("Umzug über die Web-Oberfläche (Postgres)", 
     const { unzipSync } = await import("fflate");
     const files = Object.keys(unzipSync(parts[0]!.bytes)).sort();
     expect(files).toEqual([
+      "artikel.json",
       "belege/10000000-0000-4000-8000-000000000001.json",
       "belege/20000000-0000-4000-8000-000000000001.json",
       "belege/20000000-0000-4000-8000-000000000002.json",
@@ -134,6 +140,31 @@ describe.skipIf(!testDatabaseUrl)("Umzug über die Web-Oberfläche (Postgres)", 
       "kontakte.json",
       "manifest.json",
     ]);
+  });
+
+  it("das Skript holt alle Seiten der Artikel, auch die archivierten", async () => {
+    const material = (n: number) => ({ ...MATERIALS[0], id: `m-${n}` });
+    const lexware = fakeLexware();
+    const parts = await runScript(async (path, init) => {
+      const url = new URL(path, "https://app.lexware.de");
+      if (url.pathname !== "/mat/material-rest/materials/v3") return lexware(path, init);
+      const all = url.searchParams.get("archived") === "true" ? [material(999)] : Array.from({ length: 101 }, (_, i) => material(i));
+      const first = Number(url.searchParams.get("firstRow"));
+      return json({ totalRows: all.length, materials: all.slice(first, first + Number(url.searchParams.get("numRows"))) });
+    });
+    const { unzipSync } = await import("fflate");
+    const ids = (JSON.parse(new TextDecoder().decode(unzipSync(parts[0]!.bytes)["artikel.json"])) as { id: string }[]).map((a) => a.id);
+    expect(ids).toHaveLength(102);
+    expect(ids).toEqual(expect.arrayContaining(["m-0", "m-100", "m-999"]));
+  });
+
+  it("scheitern die Artikel, lädt das Skript die Belege trotzdem und nennt den Fehler im Manifest", async () => {
+    const lexware = fakeLexware();
+    const parts = await runScript(async (path, init) => (path.startsWith("/mat/material-rest/") ? json({ message: "kaputt" }, 500) : lexware(path, init)));
+    const { unzipSync } = await import("fflate");
+    const files = unzipSync(parts[0]!.bytes);
+    expect(Object.keys(files).filter((name) => name.startsWith("belege/"))).toHaveLength(5);
+    expect(JSON.parse(new TextDecoder().decode(files["manifest.json"])).articlesError).toContain("HTTP 500");
   });
 
   it("übernimmt Kontakte, Rechnungen und Belege mit Dateien und Zahlungen; ein fehlgeschlagener Beleg steht in der Liste", async () => {

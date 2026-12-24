@@ -112,26 +112,43 @@ describe.skipIf(!testDatabaseUrl)("REST-API POST /auftragsbestaetigungen/{id}/re
     expect((await call("POST", path(), {})).status).toBe(409);
   });
 
-  it("die Referenz einer stornierten Rechnung: 409 mit Nummer und ID, festgeschrieben und nicht storniert 200 (#1315)", async () => {
+  /** Rechnung zur Bestätigung mit dieser Referenz, festgeschrieben und storniert */
+  async function cancelledInvoice(body: object) {
     const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
-    const body = { quantities: [{ position: 1, quantity: 1_000 }], externalSource: "alfcon2", externalId: "AB-1-storniert" };
-    const created = (await call("POST", path(), body)).json as { id: string };
-    const final = await rechnungen.finalizeInvoice(actor, created.id, (await import("../auswertungen/test-umsatz-stand.ts")).kleinunternehmerStand);
+    const { id } = (await call("POST", path(), body)).json as { id: string };
+    await rechnungen.finalizeInvoice(actor, id, (await import("../auswertungen/test-umsatz-stand.ts")).kleinunternehmerStand);
     const again = await call("POST", path(), body);
-    expect(again.status).toBe(200);
-    expect(again.json).toMatchObject({ id: created.id, status: "final" });
+    expect([again.status, (again.json as { id: string }).id]).toEqual([200, id]);
+    await rechnungen.cancelInvoice(actor, id, today);
+    return id;
+  }
+  const invoicesOfConfirmation = async () =>
+    (await sql`select id from invoices where order_confirmation_id = ${confirmationId} and kind = 'rechnung' order by external_sequence`).map((row) => row.id);
 
-    await rechnungen.cancelInvoice(actor, created.id, today);
-    const cancelled = await call("POST", path(), body);
-    expect(cancelled.status).toBe(409);
-    const error = (cancelled.json as { error: { code: string; message: string; existingId: string } }).error;
-    expect(error).toMatchObject({ code: "conflict", existingId: created.id });
-    expect(error.message).toContain(final.number!);
-    expect(error.message).toContain(created.id);
-    expect(error.message).toContain("replacesInvoiceId");
-    // Kein zweiter Entwurf zur Bestätigung
-    const rows = await sql`select id from invoices where order_confirmation_id = ${confirmationId} and kind = 'rechnung'`;
-    expect(rows.map((row) => row.id)).toEqual([created.id]);
+  it("nach dem Storno legt dieselbe Referenz eine neue Rechnung über dieselbe Menge an (#1315)", async () => {
+    const body = { quantities: [{ position: 1, quantity: 1_000 }], externalSource: "alfcon2", externalId: "AB-1-storniert" };
+    const first = await cancelledInvoice(body);
+    const second = await call("POST", path(), body);
+    expect(second.status, JSON.stringify(second.json)).toBe(201);
+    const invoice = second.json as { id: string; status: string; externalId: string; lines: { quantity: number }[] };
+    expect(invoice).toMatchObject({ status: "draft", externalId: body.externalId });
+    expect(invoice.lines.map((l) => l.quantity)).toEqual([1_000]);
+    const again = await call("POST", path(), body);
+    expect([again.status, (again.json as { id: string }).id]).toEqual([200, invoice.id]);
+    expect(await invoicesOfConfirmation()).toEqual([first, invoice.id]);
+  });
+
+  it.each([
+    ["Teilmenge", { quantities: [{ position: 1, quantity: 1_000 }] }],
+    ["alles Offene", {}],
+  ])("gleichzeitige Aufrufe nach dem Storno ergeben eine neue Rechnung, die übrigen bekommen sie mit 200 (%s, #1315)", async (_, extra) => {
+    const body = { ...extra, externalSource: "alfcon2", externalId: "AB-1-gleichzeitig" };
+    const first = await cancelledInvoice(body);
+    const results = await Promise.all([1, 2, 3].map(() => call("POST", path(), body)));
+    expect(results.map((r) => r.status).sort()).toEqual([200, 200, 201]);
+    const ids = [...new Set(results.map((r) => (r.json as { id: string }).id))];
+    expect(ids).toHaveLength(1);
+    expect(await invoicesOfConfirmation()).toEqual([first, ids[0]]);
   });
 
   it("bereits bezahlt mit Fußtext, danach mit eigenem Token festgeschrieben (#3530)", async () => {

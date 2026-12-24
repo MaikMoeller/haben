@@ -40,6 +40,7 @@ import { assertNumberingCurrent, circleContact, circleFor, customerNumberConflic
 import { assertQuotesLocked, lockQuotes, otherBillingPathIssues, quotesTouching, syncQuoteBilling } from "./quote-billing.ts";
 import { pruefeUmsatzgrenze, type UmsatzStand } from "./umsatzgrenze.ts";
 import { versteuerungIssues } from "./versteuerung-pruefung.ts";
+import { belegSaetze } from "./beleg-markenprofil.ts";
 import { rechnungMitPlatzhaltern, textMitVorlage } from "./beleg-platzhalter.ts";
 import { storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 import { quoteIssues } from "./invoice-quote-issues.ts";
@@ -126,7 +127,7 @@ export async function finalizeIssues(id: string, q: Db | Tx = db): Promise<strin
         await directDebitFor(invoice, company, q),
         await loadUnitCodes(q),
       ),
-      company,
+      await belegSaetze(q, company, invoice),
     );
     issues.push(...validateForFormat(preview));
   }

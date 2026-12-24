@@ -28,6 +28,7 @@ export {
   removeQuoteDefaultAttachment,
 } from "./quote-default-attachments.ts";
 export { fetchBaseRate } from "./base-rate.ts";
+export { texteNachKundenwechsel } from "./beleg-markenprofil.ts";
 export { withDraftVersion } from "./draft-version.ts";
 export { invoiceWithVersion, quoteWithVersion } from "./entwurf-mit-stand.ts";
 export {
@@ -78,9 +79,9 @@ export {
   draftInputOf,
   externalInvoiceSources,
   externalReferenceSchema,
-  findInvoiceByReference,
   type ExternalReference,
 } from "./external-reference.ts";
+export { activeInvoiceByReference, findInvoiceByReference, latestInvoiceIds } from "./external-sequence.ts";
 export { rebuildInvoiceLines, type RebuiltInvoice } from "./positionen-nachbilden.ts";
 export { createTakenOverInvoice, type TakenOverInvoice } from "./rechnung-uebernehmen.ts";
 export { copyInvoice } from "./rechnung-kopieren.ts";

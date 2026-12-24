@@ -253,11 +253,11 @@ export function mitAnlagenverzeichnis(
   return ergebnis;
 }
 
-/** Ob eine der Anlagen im Zeitraum Monatsanteile der AfA hat: Dann weist die BWA darauf hin */
+/** Ob eine der Anlagen im Zeitraum Monatsanteile der AfA hat: Dann weist die BWA darauf hin. AfA ganz im Monat der Anschaffung ist kein Anteil */
 export function afaAnteiligIn(anlagen: readonly BwaAnlagenJahr[], zeitraum: Zeitraum): boolean {
   return anlagen.some((a) => {
     const [von, bis] = afaMonate(a);
-    if (a.afaOhneHerabsetzung === 0) return false;
+    if (a.afaOhneHerabsetzung === 0 || vollImAnschaffungsmonat(a)) return false;
     return `${monatsDatum(von, null).slice(0, 8)}01` <= zeitraum.bis && monatsDatum(bis, null) >= zeitraum.von;
   });
 }

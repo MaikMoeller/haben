@@ -1,5 +1,6 @@
 import { type EntpackBudget, EntpackGrenzeError, entpackBudget, unzipBegrenzt } from "../../entpack-grenze.ts";
-import type { z } from "zod";
+import { z } from "zod";
+import { webArticle } from "./artikel.ts";
 import { LexwareWebExportError } from "./errors.ts";
 import type { LexofficeSource } from "../source.ts";
 import type { LexFile, LexVoucherListType } from "../types.ts";
@@ -17,9 +18,11 @@ import {
 import {
   WEB_EXPORT_FORMAT,
   WEB_EXPORT_VERSION,
+  webArticleSchema,
   webContactSchema,
   webEntrySchema,
   webManifestSchema,
+  type WebArticle,
   type WebContact,
   type WebEntry,
   type WebOmittedCounts,
@@ -40,6 +43,9 @@ export interface WebExport {
   createdAt: string;
   omitted?: WebOmittedCounts;
   contacts: WebContact[];
+  articles: WebArticle[];
+  /** Was bei den Artikeln fehlt; die Quelle meldet es nach den lesbaren Artikeln */
+  articlesProblem: string | null;
   entries: Map<string, WebEntry>;
   files: Map<string, Uint8Array>;
   failures: Map<string, WebExportFailure>;
@@ -72,13 +78,37 @@ function unzip(bytes: Uint8Array, partName: string, budget: EntpackBudget): Reco
   }
 }
 
+/** Artikel und Ladefehler aller Teile; jeder Teil eines Laufs wiederholt dieselben */
+function articleCollector() {
+  const articles = new Map<string, WebArticle>();
+  const unreadable = [0];
+  const loadErrors: string[] = [];
+  return {
+    add(files: Record<string, Uint8Array>, error: string | null | undefined, partName: string) {
+      if (error) loadErrors.push(error);
+      // Sicherungen bis Version 2 haben keine Artikel
+      if (!files["artikel.json"]) return;
+      const parsed = readJson(files, "artikel.json", z.array(z.unknown()), partName).map((item) => webArticleSchema.safeParse(item));
+      for (const item of parsed) if (item.success) articles.set(item.data.id, item.data);
+      unreadable.push(parsed.filter((item) => !item.success).length);
+    },
+    result() {
+      const invalid = Math.max(...unreadable);
+      const unloaded = loadErrors.length > 0 && articles.size === 0 ? `In Lexware Office nicht geladen: ${loadErrors.at(-1)}` : null;
+      const problem = invalid > 0 ? `${invalid} Artikel in der Sicherung mit unerwartetem Format` : unloaded;
+      return { articles: [...articles.values()], articlesProblem: problem };
+    },
+  };
+}
+
 /**
  * Liest die Teile einer Sicherung. Teile dürfen einzeln oder zusammen kommen; doppelte Belege und Kontakte
  * zählen einmal. Ein Beleg, dessen JSON nicht passt, wird als fehlgeschlagen gemeldet statt alles abzulehnen.
  */
 export function readWebExport(parts: { name: string; bytes: Uint8Array }[]): WebExport {
-  const result: WebExport = { createdAt: "", contacts: [], entries: new Map(), files: new Map(), failures: new Map() };
+  const result: WebExport = { createdAt: "", contacts: [], articles: [], articlesProblem: null, entries: new Map(), files: new Map(), failures: new Map() };
   const contacts = new Map<string, WebContact>();
+  const articles = articleCollector();
   // Ein Budget für alle Teile zusammen: Mehrere Teile dürfen zusammen nicht weiter wachsen als eine Datei ihrer Summe
   const budget = entpackBudget(parts.reduce((sum, part) => sum + part.bytes.length, 0));
   for (const part of parts) {
@@ -97,6 +127,7 @@ export function readWebExport(parts: { name: string; bytes: Uint8Array }[]): Web
     // wiederholen dieselben Gesamtzahlen. Zahlen aus separaten Sicherungen dürfen nicht addiert werden.
     result.omitted = manifest.omitted;
     for (const c of readJson(files, "kontakte.json", webContactSchema.array(), part.name)) contacts.set(c.id, c);
+    articles.add(files, manifest.articlesError, part.name);
     for (const failure of manifest.failed ?? []) {
       // Ein früherer Teil enthält den Beleg schon: der Fehler aus einem anderen Lauf zählt dann nicht
       if (result.entries.has(failure.id)) continue;
@@ -126,7 +157,7 @@ export function readWebExport(parts: { name: string; bytes: Uint8Array }[]): Web
     }
   }
   result.contacts = [...contacts.values()];
-  return result;
+  return { ...result, ...articles.result() };
 }
 
 /**
@@ -154,6 +185,10 @@ export function webExportSource(data: WebExport): LexofficeSource {
   };
 
   return {
+    async *articles() {
+      for (const a of data.articles) yield webArticle(a);
+      if (data.articlesProblem) throw new LexwareWebExportError(data.articlesProblem);
+    },
     async *contacts() {
       for (const c of data.contacts) yield webContact(c);
     },

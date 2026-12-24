@@ -3,8 +3,9 @@ import { BELEGTEXT_VORLAGEN, belegtextProblem, type BelegtextSlug, type Belegtex
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
-import { db, schema } from "../../db/index.ts";
+import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
+import { profilBedingung, profilZumSchreiben } from "./markenprofil-zeile.ts";
 
 const slugSchema = z.enum(BELEGTEXT_VORLAGEN.map(({ slug }) => slug));
 const alteZahlungssatzPlatzhalter = {
@@ -54,32 +55,51 @@ export async function loadBelegtexte(): Promise<Belegtexte> {
   return firma?.belegtexte ?? {};
 }
 
-export async function saveBelegtext(actor: string, input: z.infer<typeof belegtextSchema>): Promise<void> {
-  const parsed = belegtextSchema.parse(input);
-  const { text, slug, sprache } = parsed;
-  const problem = belegtextProblem(text, slug);
-  if (problem) throw new UserError(problem);
+/**
+ * Firmendaten mit den Belegtexten eines Markenprofils (#245, ohne Angabe das Standardprofil): je Text und Sprache der des
+ * Profils, sonst der aus den Firmendaten
+ */
+export async function mitMarkenBelegtexten<C extends { belegtexte: Belegtexte }>(q: Db | Tx, company: C, profil: string | null | undefined): Promise<C> {
+  const profiles = schema.letterheadProfiles;
+  const [marke] = await q.select({ belegtexte: profiles.belegtexte }).from(profiles).where(profilBedingung(profil));
+  const eigene = Object.entries(marke?.belegtexte ?? {});
+  if (eigene.length === 0) return company;
+  const belegtexte = { ...company.belegtexte };
+  for (const [slug, sprachen] of eigene) belegtexte[slug] = { ...belegtexte[slug], ...sprachen };
+  return { ...company, belegtexte };
+}
+
+/** Ändert die Belegtexte der Firmendaten oder, mit `profil`, die des Markenprofils (#245) */
+async function belegtexteAendern(actor: string, profil: string | null, aendern: (texte: Belegtexte) => Belegtexte): Promise<void> {
   await withActor(actor, async (tx) => {
+    const updatedAt = new Date();
+    if (profil) {
+      const profiles = schema.letterheadProfiles;
+      const id = await profilZumSchreiben(tx, profil);
+      const [marke] = await tx.select({ belegtexte: profiles.belegtexte }).from(profiles).where(eq(profiles.id, id)).for("update");
+      await tx
+        .update(profiles)
+        .set({ belegtexte: aendern(marke?.belegtexte ?? {}), updatedAt })
+        .where(eq(profiles.id, id));
+      return;
+    }
     const [firma] = await tx.select({ belegtexte: schema.company.belegtexte }).from(schema.company).where(eq(schema.company.id, 1));
-    const belegtexte = { ...firma?.belegtexte, [slug]: { ...firma?.belegtexte[slug], [sprache]: text } };
-    await tx
-      .insert(schema.company)
-      .values({ id: 1, belegtexte, updatedAt: new Date() })
-      .onConflictDoUpdate({ target: schema.company.id, set: { belegtexte, updatedAt: new Date() } });
+    const belegtexte = aendern(firma?.belegtexte ?? {});
+    await tx.insert(schema.company).values({ id: 1, belegtexte, updatedAt }).onConflictDoUpdate({ target: schema.company.id, set: { belegtexte, updatedAt } });
   });
 }
 
-export async function resetBelegtext(actor: string, slug: BelegtextSlug, sprache: BelegtextSprache): Promise<void> {
-  await withActor(actor, async (tx) => {
-    const [firma] = await tx.select({ belegtexte: schema.company.belegtexte }).from(schema.company).where(eq(schema.company.id, 1));
-    const belegtexte = structuredClone(firma?.belegtexte ?? {});
-    if (belegtexte[slug]) {
-      delete belegtexte[slug][sprache];
-      if (!Object.keys(belegtexte[slug]).length) delete belegtexte[slug];
-    }
-    await tx
-      .insert(schema.company)
-      .values({ id: 1, belegtexte, updatedAt: new Date() })
-      .onConflictDoUpdate({ target: schema.company.id, set: { belegtexte, updatedAt: new Date() } });
+export async function saveBelegtext(actor: string, input: z.infer<typeof belegtextSchema>, profil: string | null = null): Promise<void> {
+  const { text, slug, sprache } = belegtextSchema.parse(input);
+  const problem = belegtextProblem(text, slug);
+  if (problem) throw new UserError(problem);
+  await belegtexteAendern(actor, profil, (texte) => ({ ...texte, [slug]: { ...texte[slug], [sprache]: text } }));
+}
+
+export async function resetBelegtext(actor: string, slug: BelegtextSlug, sprache: BelegtextSprache, profil: string | null = null): Promise<void> {
+  await belegtexteAendern(actor, profil, (texte) => {
+    const { [slug]: bisher, ...uebrige } = texte;
+    const { [sprache]: _entfernt, ...sprachen } = bisher ?? {};
+    return Object.keys(sprachen).length > 0 ? { ...uebrige, [slug]: sprachen } : uebrige;
   });
 }

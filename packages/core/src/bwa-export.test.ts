@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BWA_AFA_ANTEILIG, bwaDateiname, bwaHinweise, bwaKopf, bwaSpalten, bwaToCsv, type BwaExport, type BwaExportZeile } from "./bwa-export.ts";
-import { bwaZeitraumText } from "./bwa-zeitraum.ts";
+import { bwaKumuliertText, bwaZeitraumText } from "./bwa-zeitraum.ts";
 
 /* Export der BWA (#1635): Dateiname, Kopf, CSV. Alle Daten sind erfunden. */
 
@@ -23,6 +23,7 @@ const beispiel: BwaExport = {
   firma: "Muster; Design",
   kontenrahmen: "SKR03",
   versteuerung: "ist",
+  kleinunternehmer: "nein",
   zeitraum: { von: "2026-03-01", bis: "2026-03-31" },
   kumuliert: { von: "2026-01-01", bis: "2026-03-31" },
   vergleichArt: "vorjahr",
@@ -118,10 +119,17 @@ describe("Kopf und Spalten", () => {
     });
   });
 
+  it("Kleinunternehmer: statt Ist oder Soll, beim Wechsel im Zeitraum mit Regelbesteuerung", () => {
+    const versteuerung = (kleinunternehmer: BwaExport["kleinunternehmer"]) =>
+      bwaKopf({ ...beispiel, kleinunternehmer }).find((k) => k.label === "Versteuerung")?.wert;
+    expect(versteuerung("ganz")).toBe("Kleinunternehmer (§ 19 UStG)");
+    expect(versteuerung("teils")).toBe("zeitweise Kleinunternehmer (§ 19 UStG), sonst Regelbesteuerung");
+  });
+
   it("Vorperiode im Kopf; kumulierter Vergleich nur beim Vorjahr", () => {
     const vorperiode = { ...beispiel, vergleichArt: "vorperiode" as const, vergleich: { von: "2026-02-01", bis: "2026-02-28" }, vergleichKumuliert: null };
     expect(bwaKopf(vorperiode).find((k) => k.label === "Vergleich")?.wert).toBe("Vorperiode: Februar 2026 (01.02.2026–28.02.2026)");
-    expect(bwaSpalten(vorperiode)).toEqual({ zeitraum: "Mär 2026", vergleich: "Feb 2026", kumuliert: "Kumuliert Q1/2026", vergleichKumuliert: null });
+    expect(bwaSpalten(vorperiode)).toEqual({ zeitraum: "Mär 2026", vergleich: "Feb 2026", kumuliert: "Kumuliert Jan–Mär 2026", vergleichKumuliert: null });
   });
 
   it("Hinweise: Unvollständiges, dann die anteilige AfA, nur wenn es sie gibt", () => {
@@ -145,7 +153,7 @@ describe("BWA als CSV", () => {
       "Vergleich;Vorjahreszeitraum: März 2025 (01.03.2025–31.03.2025)",
       "Stand;03.04.2026, vorläufig: spätere Buchungen ändern die Zahlen",
       "",
-      "Position;Mär 2026 (EUR);Anteil (%);Mär 2025 (EUR);Abweichung (EUR);Abweichung (%);Kumuliert Q1/2026 (EUR);Kumuliert Q1/2025 (EUR)",
+      "Position;Mär 2026 (EUR);Anteil (%);Mär 2025 (EUR);Abweichung (EUR);Abweichung (%);Kumuliert Jan–Mär 2026 (EUR);Kumuliert Jan–Mär 2025 (EUR)",
       "Erlöse aus betrieblicher Tätigkeit;1234,56;100,00;1000,00;234,56;23,46;3703,68;2000,00",
       // Leere Zeilen fehlen wie auf der Seite; ein Prozent ohne Wert bleibt leer
       "Raumkosten;400,00;81,25;500,00;-100,00;-20,00;1200,00;1000,00",
@@ -180,7 +188,7 @@ describe("BWA als CSV", () => {
         kennzahlen: { ...beispiel.kennzahlen, vergleich: null },
       }),
     );
-    expect(csv).toContain("Position;Mär 2026 (EUR);Anteil (%);Kumuliert Q1/2026 (EUR)");
+    expect(csv).toContain("Position;Mär 2026 (EUR);Anteil (%);Kumuliert Jan–Mär 2026 (EUR)");
     expect(csv).toContain("Material- und Wareneinkauf;0,00;;0,00");
     expect(csv).toContain("Kennzahl;Mär 2026 (%);Berechnung");
     expect(csv).toContain("Vergleich;Kein Vergleich");
@@ -207,6 +215,18 @@ describe("BWA als CSV", () => {
   });
 });
 
+describe("Kumulierte Spalte", () => {
+  it.each([
+    [{ von: "2026-01-01", bis: "2026-01-31" }, "Kumuliert Jan 2026"],
+    [{ von: "2026-01-01", bis: "2026-03-31" }, "Kumuliert Jan–Mär 2026"],
+    [{ von: "2026-01-01", bis: "2026-12-31" }, "Kumuliert 2026"],
+    [{ von: "2025-07-01", bis: "2026-04-30" }, "Kumuliert Jul 2025–Apr 2026"],
+    [{ von: "2026-01-01", bis: "2026-03-15" }, "Kumuliert 01.01.–15.03.2026"],
+  ])("%o: %s, nie als Quartal", (z, text) => {
+    expect(bwaKumuliertText(z)).toBe(text);
+  });
+});
+
 describe("Zeitraum als Text", () => {
   it.each([
     [{ von: "2027-07-01", bis: "2027-09-30" }, "3. Quartal 2027", "Q3/2027"],
@@ -214,7 +234,10 @@ describe("Zeitraum als Text", () => {
     [{ von: "2027-01-01", bis: "2027-12-31" }, "2027", "2027"],
     [{ von: "2027-01-01", bis: "2027-09-30" }, "01.01.2027–30.09.2027", "Jan–Sep 2027"],
     [{ von: "2027-03-01", bis: "2027-05-15" }, "01.03.2027–15.05.2027", "01.03.–15.05.2027"],
-    [{ von: "2026-10-01", bis: "2027-03-31" }, "01.10.2026–31.03.2027", "01.10.2026–31.03.2027"],
+    [{ von: "2026-10-01", bis: "2027-03-31" }, "01.10.2026–31.03.2027", "Okt 2026–Mär 2027"],
+    [{ von: "2026-03-01", bis: "2027-03-31" }, "01.03.2026–31.03.2027", "Mär 2026–Mär 2027"],
+    [{ von: "2026-10-02", bis: "2027-03-31" }, "02.10.2026–31.03.2027", "02.10.2026–31.03.2027"],
+    [{ von: "2026-10-01", bis: "2027-03-30" }, "01.10.2026–30.03.2027", "01.10.2026–30.03.2027"],
   ])("%o: %s, kurz %s", (z, lang, kurz) => {
     expect(bwaZeitraumText(z)).toBe(lang);
     expect(bwaZeitraumText(z, true)).toBe(kurz);

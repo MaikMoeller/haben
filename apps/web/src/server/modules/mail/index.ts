@@ -17,10 +17,12 @@ export {
   mailSettingsSummary,
   mailCommonSchema,
   mailTemplatesSchema,
+  mitAbsender,
   putMailTemplates,
   saveMailSettings,
   saveMailTemplates,
   send,
+  senderName,
   sendTestMail,
   SMTP_PRESETS,
 } from "./mail.ts";

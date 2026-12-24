@@ -7,7 +7,7 @@ import { FormDialog } from "../../../components/FormDialog.tsx";
 import { VermerkAbschnitt } from "../../../components/jahreserklaerung/AbgabeVermerken.tsx";
 import { JAHR_LAEUFT_ID } from "../../../components/jahreserklaerung/TaxYearStatus.tsx";
 import { MeinElsterWerte } from "../../../components/MeinElsterWerte.tsx";
-import { elsterNotice, jahresergebnisFakt } from "../../../lib/elster.ts";
+import { elsterNotice, filingState, jahresergebnisFakt } from "../../../lib/elster.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { getMeinElsterWerte, submitAnnualReturn } from "../../../server/functions/annual.ts";
 import type { Data } from "../../../components/jahreserklaerung/typen.ts";
@@ -27,12 +27,15 @@ export const FORM_LABEL = {
 export function SubmitPanel({
   form,
   data,
+  betrieb,
   sperrgrund,
   sent,
   submitted,
 }: {
   form: Form;
   data: Data;
+  /** Anlage EÜR mit eingeschalteten Betrieben: der Betrieb, dessen Abgabe das Feld zeigt (#484) */
+  betrieb?: { id: string; name: string } | undefined;
   /** Was die Abgabe sperrt; null, wenn nichts sperrt */
   sperrgrund: string | null;
   sent: boolean;
@@ -46,6 +49,7 @@ export function SubmitPanel({
   const [ericOffen, setEricOffen] = useState(false);
   const [vermerkOffen, setVermerkOffen] = useState(false);
   const blocked = Boolean(sperrgrund) || data.laufend;
+  // Mit Betrieben trägt `data.euer` die Werte des gewählten Betriebs (EuerJeBetrieb)
   const berechnet = form === "ust" ? data.ust.abschluss : data.euer.gewinn;
   // Die Zahl der Tabelle: mit Vermerk der erklärte Betrag (der Dialog fehlt dann ohnehin)
   const ergebnis = jahresergebnisFakt(form, form === "ust" ? data.ust.anzeige.abschluss : data.euer.gewinn);
@@ -58,10 +62,13 @@ export function SubmitPanel({
   const unklar = data.unklar[form];
   const zuMeinElster = uebertragbar && ohneSenden && !sent && !submitted && !unklar;
   const berichtigung = form === "euer" && sent && data.euer.iabBerichtigung;
+  // Mit Betrieben erledigt der Vermerk die Frist erst, wenn kein anderer Betrieb des Jahres offen ist
+  const weitereOffen = data.euer.betriebe?.filter((b) => b.betrieb.id !== betrieb?.id && !filingState(b).done).length;
+  const bezeichnung = betrieb ? `${FORM_LABEL[form]} „${betrieb.name}“` : FORM_LABEL[form];
   const senden = uebertragbar && !submitted && (
     <ElsterSubmit
       setup={data}
-      title={berichtigung ? "Anlage EÜR berichtigen" : `${FORM_LABEL[form]} übermitteln`}
+      title={berichtigung ? `${bezeichnung} berichtigen` : `${bezeichnung} übermitteln`}
       className="card"
       onAbbrechen={zuMeinElster ? () => setEricOffen(false) : undefined}
       ready={!blocked}
@@ -70,14 +77,14 @@ export function SubmitPanel({
       notice={notice}
       lockedHint={unklar ? ERST_KLAEREN : sent && !berichtigung ? "Schon übermittelt. Eine Berichtigung geht über das ELSTER-Portal." : undefined}
       bestaetigung={{
-        titel: berichtigung ? `Berichtigte Anlage EÜR ${data.year} verbindlich senden?` : `${FORM_LABEL[form]} ${data.year} verbindlich senden?`,
-        text: `Die ${FORM_LABEL[form]} ${data.year} geht verbindlich an das Finanzamt.`,
-        fakten: [{ label: form === "euer" ? "Meldung" : "Steuerart", value: FORM_LABEL[form] }, { label: "Zeitraum", value: String(data.year) }, ergebnis],
+        titel: berichtigung ? `Berichtigte ${bezeichnung} ${data.year} verbindlich senden?` : `${bezeichnung} ${data.year} verbindlich senden?`,
+        text: `Die ${bezeichnung} ${data.year} geht verbindlich an das Finanzamt.`,
+        fakten: [{ label: form === "euer" ? "Meldung" : "Steuerart", value: bezeichnung }, { label: "Zeitraum", value: String(data.year) }, ergebnis],
       }}
       footer="Erst mit „Nur prüfen“ oder einer Testübermittlung prüft ERiC die Daten gegen die Vorgaben des Jahres. Die PIN wird nicht gespeichert."
       onSubmit={(kind, pin) =>
         run(async () => {
-          const result = await abwarten(submit({ data: { form, year: data.year, kind, pin, berichtigung } }));
+          const result = await abwarten(submit({ data: { form, year: data.year, kind, pin, berichtigung, betriebId: betrieb?.id } }));
           setNotice(elsterNotice(kind, result, "Übermittelt."));
           await router.invalidate();
         })
@@ -90,8 +97,8 @@ export function SubmitPanel({
       <UebermittlungKlaeren unklar={unklar} />
       {zuMeinElster && (
         <MeinElsterWerte
-          load={() => loadWerte({ data: { form, year: data.year } })}
-          label={`${FORM_LABEL[form]} ${data.year}`}
+          load={() => loadWerte({ data: { form, year: data.year, betriebId: betrieb?.id } })}
+          label={`${bezeichnung} ${data.year}`}
           sperrgrund={sperrgrund}
           gesperrtDurch={data.laufend ? JAHR_LAEUFT_ID : undefined}
           menu={[
@@ -110,7 +117,7 @@ export function SubmitPanel({
         />
       )}
       {zuMeinElster ? (
-        <FormDialog open={ericOffen} title={`${FORM_LABEL[form]} über ERiC senden`} onClose={() => setEricOffen(false)}>
+        <FormDialog open={ericOffen} title={`${bezeichnung} über ERiC senden`} onClose={() => setEricOffen(false)}>
           {senden}
         </FormDialog>
       ) : (
@@ -127,7 +134,14 @@ export function SubmitPanel({
           Abgabe vermerken
         </button>
       )}
-      <VermerkAbschnitt art={form} year={data.year} berechnet={berechnet} vermerkt={submitted} dialog={{ open: vermerkOffen, onOpen: setVermerkOffen }} />
+      <VermerkAbschnitt
+        art={form}
+        year={data.year}
+        betrieb={betrieb && { ...betrieb, weitereOffen }}
+        berechnet={berechnet}
+        vermerkt={submitted}
+        dialog={{ open: vermerkOffen, onOpen: setVermerkOffen }}
+      />
     </>
   );
 }

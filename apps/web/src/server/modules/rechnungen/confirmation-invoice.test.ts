@@ -39,7 +39,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnung zur Auftragsbestätigung (Postgres)"
 
   beforeEach(async () => {
     await leeren(sql)`truncate delivery_notes, delivery_note_drafts, order_confirmations, quote_choices, quote_lines, quotes,
-      quote_number_counters, invoices, invoice_number_counters, journal_lines, journal_entries, contact_versions, contacts, letterhead_profiles,
+      quote_number_counters, invoices, invoice_number_counters, journal_lines, journal_entries, contact_versions, contacts, text_blocks, letterhead_profiles,
       company, order_confirmation_number_counters, delivery_note_number_counters cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'DE123456789', 'BY',
@@ -226,6 +226,25 @@ describe.skipIf(!testDatabaseUrl)("Rechnung zur Auftragsbestätigung (Postgres)"
     await sql`update quotes set decided_at = '2026-10-01T10:00:00+02:00' where id = ${quote.id}`;
     const { confirmation } = await confirmations.createOrderConfirmation(actor, { quoteId: quote.id }, "2026-10-02", { id: crypto.randomUUID() });
     expect((await rechnungen.confirmationToInvoice(actor, confirmation.id, heute)).letterheadProfileId).toBe(studio);
+  });
+
+  it("Profil der Bestätigung gelöscht: Rechnung mit Profil und Kopftext des Kunden, nicht gemischt (#245)", async () => {
+    const stammdaten = await import("../stammdaten/index.ts");
+    const anlegen = (name: string) => stammdaten.markenprofilAnlegen(actor, { name, brand: "", email: "", phone: "", website: "", bankverbindungId: null });
+    const studio = await anlegen("Studio");
+    const confirmation = await bestaetigung();
+    const frueher = (await sql`select document #>> '{seller,profil,id}' as frueher from order_confirmations where id = ${confirmation.id}`)[0]!.frueher;
+    // Danach wird ein anderes Profil Standard, das der Bestätigung gelöscht; der Kunde bevorzugt das Studio
+    await stammdaten.markenprofilAlsStandard(actor, await anlegen("Beratung"));
+    await stammdaten.markenprofilLoeschen(actor, frueher);
+    await sql`update contacts set letterhead_profile_id = ${studio} where id = ${contactId}`;
+    for (const [text, letterheadProfileId] of [
+      ["Für alle", null],
+      ["Vom Studio", studio],
+    ] as const) {
+      await stammdaten.createTextBlock(actor, { name: text, kind: "kopf", text, contactId: null, standardFuer: "rechnung", letterheadProfileId });
+    }
+    expect(await rechnungen.confirmationToInvoice(actor, confirmation.id, heute)).toMatchObject({ letterheadProfileId: studio, intro: "Vom Studio" });
   });
 
   it("Rechnung aus Angebot storniert: Rechnung zur Bestätigung wieder möglich", async () => {

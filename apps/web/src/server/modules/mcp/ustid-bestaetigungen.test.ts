@@ -141,6 +141,21 @@ describe.skipIf(!testDatabaseUrl)("MCP-Werkzeug ustid_bestaetigungen (Postgres)"
     expect(await run({ ustid: "DE136695976" })).toEqual({ ustId: "DE136695976", hinweis: expect.stringContaining("anderen EU-Mitgliedstaats") });
   });
 
+  it("nennt nach dem Löschen eines doppelten Kontakts den verbleibenden, nicht den gelöschten (#3830)", async () => {
+    const [bleibt, doppelt] = await sql`insert into contacts (name, ust_id, land) values
+      ('Polderwerk BV', 'NL987654321B01', 'NL'), ('Polderwerk B.V.', 'NL987654321B01', 'NL') returning id`;
+    await sql`insert into ustid_bestaetigungen (contact_id, art, anfragende_ustid, angefragte_ustid, status, anfrage_zeitpunkt, antwort, created_by)
+      values (${doppelt!.id}, 'einfach', 'DE136695976', 'NL987654321B01', 'evatr-0000', now(), '{}', ${actor})`;
+    const { deleteContact } = await import("../stammdaten/index.ts");
+    await deleteContact(actor, doppelt!.id);
+    const ergebnis = await run({ ustid: "NL987654321B01" });
+    expect(ergebnis).toMatchObject({
+      letzteAntwort: { art: "einfach", gueltig: true, frisch: true },
+      kontakteMitDieserNummer: [{ name: "Polderwerk BV", link: expect.stringMatching(new RegExp(`/kontakte/${bleibt!.id}$`)) }],
+    });
+    expect(ergebnis).not.toHaveProperty("kontakt");
+  });
+
   it("findet ohne Antwort auch Kontakte, deren Nummer mit Punkten oder GR gespeichert ist", async () => {
     // Der Kontakt speichert die Nummer, wie sie eingegeben wurde (Punkte und GR erlaubt); gefragt und gemeldet wird sie normalisiert
     await sql`insert into contacts (name, ust_id, land) values ('Brüssel BV', 'BE0123.456.789', 'BE'), ('Athen AE', 'GR123456789', 'GR')`;

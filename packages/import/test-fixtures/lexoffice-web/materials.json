@@ -1,0 +1,30 @@
+[
+  {
+    "id": "a0000000-0000-4000-8000-000000000001",
+    "title": "Beratung",
+    "description": "Beratung vor Ort",
+    "materialNumber": "L-001",
+    "note": "Nur werktags",
+    "type": "SERVICE",
+    "unit": { "title": "Stunde", "archived": false },
+    "netPrice": 100,
+    "grossPrice": 119,
+    "leadingPrice": "NET",
+    "taxRate": { "percent": 19 },
+    "archived": false
+  },
+  {
+    "id": "a0000000-0000-4000-8000-000000000002",
+    "title": "Fachbuch",
+    "description": null,
+    "materialNumber": "L-002",
+    "note": null,
+    "type": "PRODUCT",
+    "unit": { "title": "Stück", "archived": false },
+    "netPrice": 20,
+    "grossPrice": 21.4,
+    "leadingPrice": "GROSS",
+    "taxRate": { "percent": 7 },
+    "archived": true
+  }
+]

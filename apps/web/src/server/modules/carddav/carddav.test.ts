@@ -517,6 +517,19 @@ describe.skipIf(!testDatabaseUrl)("Adressbuch per CardDAV (Postgres)", () => {
       expect(new Set(hrefs(erst.text))).toEqual(new Set([card(kunde.id)]));
     });
 
+    it("meldet einen gelöschten Kontakt samt Ansprechpartner beim Abgleich als entfernt (#3830)", async () => {
+      const t = await token();
+      const { kunde, erika } = await beispielDaten();
+      const stand = tokenAus((await dav(t, "REPORT", "/api/carddav/kontakte/", sync(""))).text);
+
+      await stammdaten.deleteContact(actor, kunde.id);
+      adressbuch.vergissAdressbuchFuerTests();
+      const danach = await dav(t, "REPORT", "/api/carddav/kontakte/", sync(stand));
+      expect(tokenAus(danach.text)).not.toBe(stand);
+      const ohneKarte = responses(danach.text).filter((r) => !r.includes("<D:propstat>"));
+      for (const id of [kunde.id, erika]) expect(ohneKarte.find((r) => hrefs(r)[0] === card(id))).toContain("404");
+    });
+
     it("weist ein fremdes Sync-Token mit valid-sync-token ab", async () => {
       const t = await token();
       const response = await dav(t, "REPORT", "/api/carddav/kontakte/", sync("http://example.com/sync/1"));

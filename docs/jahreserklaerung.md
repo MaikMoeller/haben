@@ -17,19 +17,19 @@ Bei einer GbR verteilt Haben den Gewinn auf die Gesellschafter. Die Anlage EÜR 
 
 Haben bildet [Vorabgewinne](gbr-sonderbetrieb.md#vorabgewinn) nicht ab. Das kann auch eine als Entnahme ausgezahlte Tätigkeitsvergütung betreffen.
 
-Haben bildet [Vorabgewinne](gbr-sonderbetrieb.md#vorabgewinn) nicht ab. Das kann auch eine als Entnahme ausgezahlte Tätigkeitsvergütung betreffen.
-
 ## Ablauf
 
 1. **Jahr abschließen:** Bankumsätze bis 31.12. zuordnen, Belege buchen, unter [Anlagen](anlagen.md) die AfA des Jahres buchen. Solange AfA oder Privatnutzung fehlen, lässt sich die Anlage EÜR nicht senden. Lässt sich das Jahr schon buchen ([ab dem 1. Dezember des Jahres, frühere Jahre gebucht](anlagen.md#afa-buchen)), steht im Fehler dazu der Knopf **AfA … buchen** (je nach Fall **AfA und Privatnutzung …** oder **Privatnutzung …**) mit derselben Rückfrage wie unter Anlagen; danach ist der Fehler weg.
-2. **Einstellungen:** Für die Anlage EÜR braucht Haben die **Einkunftsart** (selbständige Arbeit oder Gewerbebetrieb) und die **Art des Betriebs** (z. B. „Softwareentwicklung“). Bei [mehreren Betrieben](buchhaltung.md#mehrere-betriebe) ist je Betrieb eine eigene Anlage EÜR abzugeben; Haben erstellt sie hier noch gemeinsam aus den Firmendaten, die Zeilen je Betrieb liefern das KI-Werkzeug `euer` und die EÜR als CSV.
-3. **Abgeben:** mit eigener Hersteller-ID **Nur prüfen**, testweise und echt senden; sonst **Für ELSTER kopieren** mit der [Erweiterung](elster-mit-erweiterung.md) und danach die Abgabe vermerken. Beides steht unter [Abgabe an ELSTER](elster-abgabe.md). Vor der echten Übermittlung immer erst prüfen oder testweise senden: Die Vordrucke ändern sich jedes Jahr ein wenig. Eine [unklare Übermittlung](elster-abgabe.md#unklare-übermittlung-klären) sperrt nur ihre eigene Erklärung.
+2. **Einstellungen:** Für die Anlage EÜR braucht Haben die **Einkunftsart** (selbständige Arbeit oder Gewerbebetrieb) und die **Art des Betriebs** (z. B. „Softwareentwicklung“). Bei [mehreren Betrieben](buchhaltung.md#mehrere-betriebe) ist der Name des Betriebs die Art des Betriebs, die Einkunftsart steht am Betrieb, und die Anlage EÜR geht [je Betrieb](#mehrere-betriebe) raus.
+3. **Abgeben:** mit eigener Hersteller-ID **Nur prüfen**, testweise und echt senden; sonst **Für ELSTER kopieren** mit der [Erweiterung](elster-mit-erweiterung.md) und danach die Abgabe vermerken. Beides steht unter [Abgabe an ELSTER](elster-abgabe.md). Vor der echten Übermittlung immer erst prüfen oder testweise senden: Die Vordrucke ändern sich jedes Jahr ein wenig. Eine [unklare Übermittlung](elster-abgabe.md#unklare-übermittlung-klären) sperrt nur ihre eigene Erklärung, bei der Anlage EÜR mit mehreren Betrieben die aller Betriebe des Jahres.
 
-Je Erklärung und Jahr gibt es eine Erstübermittlung. Eine aus Haben übermittelte Anlage EÜR kannst du bei geänderten Werten zum Investitionsabzugsbetrag (IAB) berichtigen, Körperschaft- und Gewerbesteuererklärungen von GmbH und UG mit gespeichertem Vergleichsstand bei Änderungen durch IAB oder Sonder-AfA. Andere Berichtigungen reichst du über Mein ELSTER oder deine Steuerberatung ein. Fristen: [Fristen und Erinnerungen](fristen.md#welche-fristen).
+Je Erklärung und Jahr gibt es eine Erstübermittlung, bei der Anlage EÜR mit mehreren Betrieben je Betrieb. Eine aus Haben übermittelte Anlage EÜR kannst du bei geänderten Werten zum Investitionsabzugsbetrag (IAB) berichtigen, Körperschaft- und Gewerbesteuererklärungen von GmbH und UG mit gespeichertem Vergleichsstand bei Änderungen durch IAB oder Sonder-AfA. Andere Berichtigungen reichst du über Mein ELSTER oder deine Steuerberatung ein. Fristen: [Fristen und Erinnerungen](fristen.md#welche-fristen).
 
 ## Abgabe außerhalb von Haben vermerken
 
 Hast du eine Erklärung außerhalb von Haben abgegeben, etwa mit WISO, über Mein ELSTER oder bei einer GmbH über die Steuerberatung, vermerkst du das je Erklärung: bei Umsatzsteuer und Anlage EÜR über den Pfeil neben **Für ELSTER kopieren** mit **Abgabe außerhalb von Haben vermerken**, mit eigener Hersteller-ID und bei der Anlage EÜR einer GbR über **Abgabe vermerken**, bei Körperschaft- und Gewerbesteuer unter **Schon anders abgegeben?** ([Abgabe vermerken](elster-abgabe.md#abgabe-außerhalb-von-haben-vermerken)). Die Umsatzsteuererklärung kannst du auch nach dem Jahresabschluss vermerken und ihre Zeilen aus dem Übermittlungsprotokoll nachtragen. Bei Körperschaft- und Gewerbesteuererklärung fragt der Dialog nach keinem Betrag.
+
+Mit mehreren Betrieben vermerkst du die Anlage EÜR je Betrieb; Betrag und Zeilenwerte gehören zum Betrieb.
 
 Mit dem Vermerk treten Meldungen zurück, die Haben aus seinen eigenen Daten ableitet und die dem Vermerk widersprächen: die Nullerklärung, „Keine Betriebseinnahmen und -ausgaben im Jahr“ und der Hinweis auf fehlende Voranmeldungen.
 
@@ -151,6 +151,30 @@ Grundlage ist dieselbe Rechnung wie unter [Auswertungen](auswertungen.md): Zuflu
 
 Nicht abgebildet sind Wege zwischen Wohnung und Betriebsstätte mit einem Fahrzeug im Betriebsvermögen, nicht abziehbare Schuldzinsen (Anlage SZ, § 4 Abs. 4a EStG) und Rücklagen. Brauchst du davon etwas, gib die Anlage im ELSTER-Portal ab statt aus Haben.
 
+### Mehrere Betriebe
+
+Sind [mehrere Betriebe](buchhaltung.md#mehrere-betriebe) eingeschaltet, gibst du für jeden Betrieb eine eigene Anlage EÜR ab ([Anleitung zur EÜR](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2025), „Allgemeines“). Über der Karte steht bei **Anlage EÜR für** eine Kachel je Betrieb und für **Gesamt**, mit Stand („Übermittelt“, „Vermerkt“, „Offen“; offene Punkte stehen wie auf der Karte als „2 Warnungen“, bei einem abgegebenen Betrieb dahinter: „Übermittelt · 1 Warnung“) und Gewinn oder Verlust; ein Klick wählt die Karte darunter.
+
+Je Betrieb stehen Stand, Zeilen, Anlagenverzeichnis und die Abgabe: übermitteln, vermerken oder für ELSTER kopieren. **Gesamt** zeigt die Summe ohne Abgabe. Die Wahl steht in der Adresse (`?betrieb=`): Neu laden und Zurück bleiben beim Betrieb, und du kannst den Link teilen. Beim Betrieb für Buchungen ohne KOST1 steht, was davon „ohne Zuordnung“ ist.
+
+Haben übermittelt den Namen des Betriebs als Art des Betriebs (höchstens 25 Zeichen; ein längerer Name sperrt die Abgabe mit einem Fehler, bis du ihn kürzt) und seine Einkunftsart; fehlt sie, sperrt ein Fehler die Abgabe. Sein Link **Zum Betrieb** öffnet den Betrieb in den Einstellungen zum Bearbeiten.
+
+Ohne eigene Steuernummer geht der Betrieb unter der Steuernummer der Firma raus. Mit eigener steht sie in jedem Jahr im Vorsatz, ab dem Jahr 2025 mit der Steuernummer der Firma als Leitsteuernummer. Die W-IdNr des Betriebs übermittelt Haben ab dem Jahr 2025, wenn du sie erfasst hast, auch ohne eigene Steuernummer.
+
+Als Leitsteuernummer gehört in die Anlage EÜR die Steuernummer der Einkommensteuererklärung, der sie zuzuordnen ist ([Hilfe zur Anlage EÜR](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2025)). Ein Feld dafür hat Haben nicht; es nimmt die Steuernummer der Firma. Das ist eine Vorgabe von Haben; stimme sie mit der Steuerberatung ab.
+
+Ein Jahr geht ganz je Betrieb oder ganz gemeinsam: Mit eingeschalteten Betrieben ist die gemeinsame Abgabe gesperrt, ein Jahr, das du vorher gemeinsam abgegeben hast, bleibt gemeinsam. Sind die Betriebe nach einer Abgabe je Betrieb wieder ausgeschaltet, gilt ein vollständig abgegebenes Jahr als abgegeben. Fehlt noch ein Betrieb, bietet die Seite keine Abgabe an; schalte die Betriebe dafür wieder ein. Bis dahin bleiben Frist und Wechsel zur Bilanz offen. Übermittlung und Vermerk eines Jahres laufen nacheinander, auch bei verschiedenen Betrieben; so entsteht nie eine gemeinsame Abgabe neben einer je Betrieb.
+
+Für ein Jahr zählen der Betrieb für Buchungen ohne KOST1 und jeder Betrieb, für den das Jahr schon abgegeben ist oder dessen Anlage EÜR Werte hat: Einnahmen oder Ausgaben in seiner EÜR oder eine Korrektur zum Investitionsabzugsbetrag. Auch ein offener IAB (ungeprüft oder mit abgelaufener Frist) hält den Betrieb im Jahr (seine Meldung sperrt die Abgabe). Seine Anteile an den Zahlungen ans Finanzamt zählen mit, etwa die Abschlusszahlung des Vorjahres. Es ist dieselbe Rechnung wie bei der Meldung „Keine Betriebseinnahmen und -ausgaben im Jahr“: Ein Betrieb ohne Werte bekommt keine Abgabe angeboten.
+
+Die Frist der Anlage EÜR und der Wechsel zur Bilanz warten, bis alle Betriebe abgegeben sind, die für das Jahr zählen; das sagt auch der Dialog beim Vermerk. Haben hält mit jeder Abgabe fest, welche das sind (eine Berichtigung ausgenommen). Haben alle diese Betriebe abgegeben, ist das Jahr erledigt; wie bei der gemeinsamen Abgabe öffnen es weder eine spätere Buchung noch das Ausschalten der Betriebe. Hat ein Betrieb seitdem keine Werte mehr, etwa weil du seinen IAB zurückgenommen hast, wartet das Jahr nicht mehr auf ihn. Die Übersicht des Jahres zeigt einen später „wertig“ gewordenen Betrieb als offen.
+
+Eine Anlage im Bestand zählt nur mit, wenn sie im Jahr Abschreibung oder Privatnutzung bucht. Die Gewerbesteuer allein gibt keine Werte, weil sie keine Betriebsausgabe ist. Ihre Erstattungszinsen (§ 233a AO) sind Betriebseinnahmen und gehören wie die Gewerbesteuer zum einzigen Gewerbebetrieb, sonst zum Betrieb für Buchungen ohne KOST1.
+
+Wann es einen Betrieb gab, weiß Haben nicht; die Regel ist eine Vorgabe von Haben. Stimme mit der Steuerberatung ab, für welche Betriebe du eine Anlage EÜR abgibst.
+
+Eine [Berichtigung](#ablauf) wegen des Investitionsabzugsbetrags betrifft nur den Betrieb des IAB. Wie sich die Zahlungen ans Finanzamt aufteilen, hält die erste Abgabe für alle Betriebe fest ([Mehrere Betriebe](buchhaltung.md#mehrere-betriebe)).
+
 ### Anlage AVEÜR
 
 Das Anlagenverzeichnis listet jede Anlage mit Bezeichnung, Anschaffungsdatum, Anschaffungskosten, Buchwert zu Beginn, AfA, Abgang und Buchwert am Ende:
@@ -159,7 +183,8 @@ Das Anlagenverzeichnis listet jede Anlage mit Bezeichnung, Anschaffungsdatum, An
 - im Jahr angeschaffte Anlagen mit den Anschaffungskosten im Buchwert zu Beginn,
 - degressive AfA und die Staffel für Elektrofahrzeuge in der Spalte AfA (§ 7 Abs. 2 und 2a EStG), die [Sonder-AfA nach § 7g EStG](anlagen.md#sonder-afa-nach--7g-estg) in der Spalte Sonderabschreibungen,
 - ab 2025 je Kraftfahrzeug der Antrieb: Mit AfA nach § 7 Abs. 2a oder erfasstem Elektro- oder Hybridantrieb meldet Haben ein Elektrofahrzeug,
-- mit [Erinnerungswert](anlagen.md#erinnerungswert) eine abgeschriebene Anlage mit 1 €, bis sie ausscheidet.
+- mit [Erinnerungswert](anlagen.md#erinnerungswert) eine abgeschriebene Anlage mit 1 €, bis sie ausscheidet,
+- mit mehreren Betrieben je Betrieb nur seine Anlagen, die mit seiner KOST1; Anlagen ohne KOST1 eines Betriebs stehen beim Betrieb für Buchungen ohne KOST1.
 
 ## Gewerbesteuer im Einzelunternehmen
 
@@ -200,6 +225,8 @@ Die Einkommensteuererklärung gibst du in Mein ELSTER ab; Haben rechnet und send
 | Gewerbesteuer-Messbetrag und tatsächlich zu zahlende Gewerbesteuer | bei Gewerbebetrieb aus der Karte [Gewerbesteuer](#gewerbesteuer-im-einzelunternehmen); die trägst du selbst ein |
 
 Beim Bilanzwechsel zeigt Haben den enthaltenen Übergangsgewinn oder Übergangsverlust gesondert. Der Gewinn zählt vollständig im Wechseljahr; eine Verteilung auf zwei oder drei Jahre beantragst du in Mein ELSTER. Haben verteilt nichts automatisch.
+
+Mit [mehreren Betrieben](#mehrere-betriebe) steht der Gewinn je Betrieb mit seiner Anlage (G oder S) da. **Für ELSTER kopieren** gibt es dann nicht: Den Gewinn jedes Betriebs trägst du in Mein ELSTER selbst in die Anlage seiner Einkunftsart ein, denn ein Gesamtgewinn gehört in keine einzelne Anlage.
 
 **Für ELSTER kopieren** gibt Tätigkeit und Gewinn der [Erweiterung](elster-mit-erweiterung.md#einkommensteuer), die sie auf deine Anlage S oder G setzt. Dafür braucht Haben Vor- und Nachname aus den [persönlichen Angaben](einrichtung.md#persönliche-angaben): Daran erkennt die Erweiterung, wessen Anlage offen ist. Gesperrt ist das Eintragen bis zum Ende des Jahres und solange Einkunftsart oder Name fehlen oder AfA, Privatnutzung oder Angaben zum Investitionsabzugsbetrag offen sind.
 

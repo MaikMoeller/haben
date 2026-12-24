@@ -171,7 +171,7 @@ Der Entwurf
 - hat das [Zahlungsziel](rechnungen-zahlung.md#zahlungsziel-vom-kunden) des Kontakts, sonst das aus den Firmendaten, und kein Skonto,
 - trägt bei Fremdwährung den Kurs des Monatsumsatzes, damit Rechnung und Umsatz in Euro übereinstimmen.
 
-Ein gelöschter Entwurf kommt beim Abruf nicht wieder. Keinen Entwurf gibt es ohne gewählten Kontakt, für einen Monat ohne positiven Betrag und als Kleinunternehmer (das klärst du mit deiner Steuerberatung).
+Ein gelöschter Entwurf kommt beim Abruf nicht wieder. Ist die Rechnung eines Monats storniert, legt Haben für ihn keinen neuen Entwurf an, auch nicht für alle Monate auf einmal. Keinen Entwurf gibt es ohne gewählten Kontakt, für einen Monat ohne positiven Betrag und als Kleinunternehmer (das klärst du mit deiner Steuerberatung).
 
 **Grenzen:**
 

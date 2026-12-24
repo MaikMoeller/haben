@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customerDraft, einzigerAnsprechpartner, invoiceTitle, steuerBeiKundenwechsel } from "./invoice.ts";
+import { customerDraft, invoiceTitle, steuerBeiKundenwechsel, vorgewaehlterAnsprechpartner } from "./invoice.ts";
 
 describe("invoiceTitle", () => {
   it("nennt Abschlags- und Schlussrechnung nur bei Rechnungen", () => {
@@ -145,19 +145,37 @@ describe("steuerBeiKundenwechsel (#2512)", () => {
   });
 });
 
-describe("einzigerAnsprechpartner (#1335)", () => {
-  const person = (id: string, contactId = "k1", deactivated = false) => ({ id, contactId, deactivated });
-
-  it("gibt den einzigen aktiven Ansprechpartner des Kunden", () => {
-    expect(einzigerAnsprechpartner([person("p1"), person("p9", "k2")], "k1")).toBe("p1");
-    // Eine deaktivierte Person zählt nicht mit
-    expect(einzigerAnsprechpartner([person("p1"), person("p2", "k1", true)], "k1")).toBe("p1");
+describe("vorgewaehlterAnsprechpartner (#1335, #3880)", () => {
+  const person = (id: string, mehr: { contactId?: string; deactivated?: boolean; isDefault?: boolean } = {}) => ({
+    id,
+    contactId: "k1",
+    deactivated: false,
+    isDefault: false,
+    ...mehr,
   });
 
-  it("wählt bei keinem oder mehreren aktiven niemanden", () => {
-    expect(einzigerAnsprechpartner([], "k1")).toBe("");
-    expect(einzigerAnsprechpartner([person("p1", "k1", true)], "k1")).toBe("");
-    expect(einzigerAnsprechpartner([person("p1"), person("p2")], "k1")).toBe("");
+  it("gibt ohne Standard den einzigen aktiven Ansprechpartner des Kunden", () => {
+    expect(vorgewaehlterAnsprechpartner([person("p1"), person("p9", { contactId: "k2" })], "k1")).toBe("p1");
+    // Eine deaktivierte Person zählt nicht mit
+    expect(vorgewaehlterAnsprechpartner([person("p1"), person("p2", { deactivated: true })], "k1")).toBe("p1");
+  });
+
+  it("wählt ohne Standard bei keinem oder mehreren aktiven niemanden", () => {
+    expect(vorgewaehlterAnsprechpartner([], "k1")).toBe("");
+    expect(vorgewaehlterAnsprechpartner([person("p1", { deactivated: true })], "k1")).toBe("");
+    expect(vorgewaehlterAnsprechpartner([person("p1"), person("p2")], "k1")).toBe("");
+  });
+
+  it("gibt bei mehreren aktiven den Standard, unabhängig von der Reihenfolge", () => {
+    const standard = person("p2", { isDefault: true });
+    expect(vorgewaehlterAnsprechpartner([person("p1"), standard, person("p3")], "k1")).toBe("p2");
+    expect(vorgewaehlterAnsprechpartner([standard, person("p1")], "k1")).toBe("p2");
+  });
+
+  it("nimmt nur den Standard des gewählten Kunden", () => {
+    const fremd = person("p9", { contactId: "k2", isDefault: true });
+    expect(vorgewaehlterAnsprechpartner([fremd, person("p1"), person("p2")], "k1")).toBe("");
+    expect(vorgewaehlterAnsprechpartner([fremd, person("p1")], "k1")).toBe("p1");
   });
 
   it("belegt ihn im Entwurf für einen Kunden vor (customerDraft)", () => {
@@ -165,5 +183,6 @@ describe("einzigerAnsprechpartner (#1335)", () => {
     const kunde = { id: "k1", isCustomer: true, defaultFormat: null, leitwegId: null, language: "de", skonto: null };
     expect(customerDraft(draft, [kunde], "k1", [], [person("p1")])?.contactPersonId).toBe("p1");
     expect(customerDraft(draft, [kunde], "k1", [], [person("p1"), person("p2")])?.contactPersonId).toBe("");
+    expect(customerDraft(draft, [kunde], "k1", [], [person("p1"), person("p2", { isDefault: true })])?.contactPersonId).toBe("p2");
   });
 });

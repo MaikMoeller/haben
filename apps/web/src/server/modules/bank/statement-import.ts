@@ -16,7 +16,7 @@ import {
 import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { exchangeRateLookup } from "../stammdaten/index.ts";
-import { importAccount } from "./import-konto.ts";
+import { importAccount, kartenIbanUebernehmen } from "./import-konto.ts";
 import { zuordnenNachImport } from "./auto-zuordnung.ts";
 import { recordDuplicateCandidates } from "./duplicate-scan.ts";
 import { vortagspaare, vortagsverdacht } from "./fints-vortag.ts";
@@ -92,7 +92,7 @@ export async function storeStatement(
   stichtagModus?: DateiStichtagModus,
 ): Promise<ImportResult> {
   const account = await lockStatementAccount(tx, eingang, source.filename, accountId);
-  const original = await vortragEinordnen(tx, account.id, eingang);
+  const original = await vortragEinordnen(tx, account.id, await kartenIbanUebernehmen(tx, eingang, account));
   const stichtag = stichtagModus === "ueberspringen" ? await stichtagAmKonto(tx, account.id) : null;
   const teil = stichtag ? dateiVorAbruf(original, stichtag) : null;
   const vorAbruf = teil?.statement ?? original;
@@ -174,13 +174,13 @@ export async function prepareStatement(tx: Tx, statement: ParsedStatement, filen
 async function lockStatementAccount(tx: Tx, statement: ParsedStatement, filename: string, accountId: string | null) {
   const account = await importAccount(tx, statement, filename, accountId);
   const [locked] = await tx
-    .select({ excludedAt: schema.bankAccounts.excludedAt, closedOn: schema.bankAccounts.closedOn })
+    .select({ excludedAt: schema.bankAccounts.excludedAt, closedOn: schema.bankAccounts.closedOn, iban: schema.bankAccounts.iban })
     .from(schema.bankAccounts)
     .where(eq(schema.bankAccounts.id, account.id))
     .for("update");
   if (!locked || locked.excludedAt) throw new BankError("Das Konto ist ausgeschlossen oder nicht mehr vorhanden.");
-  // Der letzte Tag aus der gesperrten Zeile: Ein Stilllegen, das gerade durchging, gilt schon
-  return { ...account, closedOn: locked.closedOn };
+  // Aus der gesperrten Zeile: Ein Stilllegen oder eine übernommene IBAN, die gerade durchgingen, gelten schon
+  return { ...account, closedOn: locked.closedOn, iban: locked.iban };
 }
 
 async function statementContinuity(tx: Tx, accountId: string, statement: ParsedStatement) {

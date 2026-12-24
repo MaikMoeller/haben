@@ -13,8 +13,10 @@ import { useAction } from "../lib/use-action.ts";
 import type { PlaceholderGroup } from "../lib/placeholders.ts";
 import { resetBelegtextSetting, saveBelegtext } from "../server/functions/company.ts";
 import { FormDialog } from "./FormDialog.tsx";
+import { type MarkenprofilOption, MarkenprofilWahl } from "./MarkenprofilWahl.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { PlaceholderField } from "./PlaceholderField.tsx";
+import { Trait } from "./Status.tsx";
 
 type Ueberschreibungen = Record<string, Partial<Record<BelegtextSprache, string>>>;
 const SPRACHEN: { id: BelegtextSprache; label: string; kuerzel: string }[] = [
@@ -25,24 +27,49 @@ const SPRACHEN: { id: BelegtextSprache; label: string; kuerzel: string }[] = [
 const belegtextPlatzhalter: (namen: readonly string[]) => PlaceholderGroup[] = (namen) =>
   namen.length ? [{ label: "Belegtext", items: namen.map((key) => ({ key, label: BELEGTEXT_PLATZHALTER[key]?.label ?? key })) }] : [];
 
-export function BelegtexteCard({ texte }: { texte: Ueberschreibungen }) {
+/** Eigene Sätze auf den Belegen aus den Firmendaten; ein Markenprofil (#245) kann sie überschreiben, je Text und Sprache */
+export function BelegtexteCard({
+  texte: firma,
+  markenprofile,
+}: {
+  texte: Ueberschreibungen;
+  markenprofile: (MarkenprofilOption & { belegtexte: Ueberschreibungen })[];
+}) {
   const [offen, setOffen] = useState<BelegtextSlug | null>(null);
+  const [gewaehlt, setGewaehlt] = useState<string | null>(null);
+  const marke = markenprofile.find((p) => p.id === gewaehlt) ?? null;
+  const texte = marke?.belegtexte ?? firma;
+  /** Was gilt, wenn das Feld leer bleibt: beim Markenprofil der Text für alle Marken, sonst der Standardtext */
+  const rueckfall = (eintrag: (typeof BELEGTEXT_VORLAGEN)[number]) => ({ ...eintrag.standard, ...(marke ? firma[eintrag.slug] : {}) });
   const vorlage = BELEGTEXT_VORLAGEN.find((eintrag) => eintrag.slug === offen);
+  const eigeneTexte = (id: string) => (Object.keys(markenprofile.find((p) => p.id === id)?.belegtexte ?? {}).length ? "eigene Texte" : undefined);
   return (
     <section className="card" aria-labelledby="belegtexte-heading">
       <h2 id="belegtexte-heading">Belegtexte</h2>
       <p className="small muted">Ein Text wird nur gespeichert, wenn alle für seinen Slug aufgeführten Platzhalter mindestens einmal vorkommen.</p>
+      {(markenprofile.length > 1 || markenprofile.some((p) => Object.keys(p.belegtexte).length > 0)) && (
+        <MarkenprofilWahl
+          profile={markenprofile}
+          value={marke?.id ?? null}
+          onChange={setGewaehlt}
+          eigenes={eigeneTexte}
+          hint={marke ? "Eigene Texte dieses Profils; ohne eigenen steht der Text für alle Marken da" : "Gilt für jedes Profil ohne eigenen Text"}
+        />
+      )}
       {BELEGTEXT_VORLAGEN.map((eintrag) => (
         <section className="belegtext-eintrag" key={eintrag.slug} aria-labelledby={`belegtext-${eintrag.slug}`}>
           <header className="belegtext-kopf">
-            <h3 id={`belegtext-${eintrag.slug}`}>{eintrag.label}</h3>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "4px 8px" }}>
+              <h3 id={`belegtext-${eintrag.slug}`}>{eintrag.label}</h3>
+              {marke?.belegtexte[eintrag.slug] && <Trait>Eigener Text</Trait>}
+            </div>
             <code className="belegtext-slug">{eintrag.slug}</code>
           </header>
           <div className="belegtext-sprachen">
             {SPRACHEN.map(({ id, kuerzel }) => (
               <div className="belegtext-sprache" key={id}>
                 <span className="small muted">{kuerzel}</span>
-                <span className="belegtext-vorschau">{texte[eintrag.slug]?.[id] ?? eintrag.standard[id]}</span>
+                <span className="belegtext-vorschau">{texte[eintrag.slug]?.[id] ?? rueckfall(eintrag)[id]}</span>
               </div>
             ))}
           </div>
@@ -57,8 +84,8 @@ export function BelegtexteCard({ texte }: { texte: Ueberschreibungen }) {
         </section>
       ))}
       {vorlage && (
-        <FormDialog open title={vorlage.label} onClose={() => setOffen(null)}>
-          <BelegtextDialog vorlage={vorlage} texte={texte[vorlage.slug]} onClose={() => setOffen(null)} />
+        <FormDialog open title={marke ? `${vorlage.label} · ${marke.name}` : vorlage.label} onClose={() => setOffen(null)}>
+          <BelegtextDialog vorlage={vorlage} texte={texte[vorlage.slug]} rueckfall={rueckfall(vorlage)} marke={marke} onClose={() => setOffen(null)} />
         </FormDialog>
       )}
     </section>
@@ -68,10 +95,15 @@ export function BelegtexteCard({ texte }: { texte: Ueberschreibungen }) {
 function BelegtextDialog({
   vorlage,
   texte,
+  rueckfall,
+  marke,
   onClose,
 }: {
   vorlage: (typeof BELEGTEXT_VORLAGEN)[number];
   texte?: Partial<Record<BelegtextSprache, string>>;
+  rueckfall: Record<BelegtextSprache, string>;
+  /** Markenprofil, dessen Text man bearbeitet; null = für alle Marken */
+  marke: MarkenprofilOption | null;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -81,6 +113,7 @@ function BelegtextDialog({
   const [werte, setWerte] = useState<Record<BelegtextSprache, string>>({ de: texte?.de ?? "", en: texte?.en ?? "" });
   const [feldFehler, setFeldFehler] = useState<Partial<Record<BelegtextSprache, string>>>({});
   const platzhalter = belegtextPlatzhalter(vorlage.platzhalter);
+  const profil = marke?.id ?? null;
   const speichernUndSchliessen = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const fehler = Object.fromEntries(
@@ -96,10 +129,10 @@ function BelegtextDialog({
       for (const { id } of SPRACHEN) {
         const text = werte[id];
         if (!text.trim()) {
-          if (texte?.[id] !== undefined) await zuruecksetzen({ data: { slug: vorlage.slug, sprache: id } });
+          if (texte?.[id] !== undefined) await zuruecksetzen({ data: { slug: vorlage.slug, sprache: id, profil } });
           continue;
         }
-        await speichern({ data: { slug: vorlage.slug, sprache: id, text } });
+        await speichern({ data: { slug: vorlage.slug, sprache: id, text, profil } });
       }
       await router.invalidate();
       onClose();
@@ -125,12 +158,17 @@ function BelegtextDialog({
         )}
       </div>
       <fieldset className="fieldset-plain stack" disabled={busy}>
-        <p className="small muted">Leere ein Sprachfeld und speichere, um dafür den Standardtext wiederherzustellen.</p>
+        <p className="small muted">
+          {marke
+            ? `Gilt für Belege des Markenprofils „${marke.name}“. Leere ein Sprachfeld und speichere, dann gilt dafür wieder der Text für alle Marken.`
+            : "Leere ein Sprachfeld und speichere, um dafür den Standardtext wiederherzustellen."}
+        </p>
         {SPRACHEN.map(({ id, label }) => (
           <BelegtextSpracheFeld
             key={`${vorlage.slug}:${id}`}
             label={label}
-            standard={vorlage.standard[id]}
+            standard={rueckfall[id]}
+            ziel={marke ? "Text für alle Marken" : "Standard"}
             text={werte[id]}
             error={feldFehler[id]}
             onChange={(text) => {
@@ -142,17 +180,17 @@ function BelegtextDialog({
               setFeldFehler((aktuell) => ({ ...aktuell, [id]: undefined }));
             }}
             platzhalter={platzhalter}
-            beispiel={belegtextBeispiel(werte[id] || vorlage.standard[id], id)}
+            beispiel={belegtextBeispiel(werte[id] || rueckfall[id], id)}
           />
         ))}
       </fieldset>
       <NoticeBanner notice={notice} />
       <div className="actions">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          Speichern und schließen
-        </button>
         <button type="button" className="btn" onClick={onClose} disabled={busy}>
           Abbrechen
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          Speichern und schließen
         </button>
       </div>
     </form>
@@ -162,6 +200,7 @@ function BelegtextDialog({
 function BelegtextSpracheFeld({
   label,
   standard,
+  ziel,
   text,
   error,
   onChange,
@@ -171,6 +210,8 @@ function BelegtextSpracheFeld({
 }: {
   label: string;
   standard: string;
+  /** Was nach dem Zurücksetzen gilt, für den Knopf */
+  ziel: string;
   text: string;
   error?: string;
   onChange: (text: string) => void;
@@ -194,7 +235,7 @@ function BelegtextSpracheFeld({
         {(control) => <textarea {...control} rows={3} value={text} maxLength={300} placeholder={standard} onChange={(event) => onChange(event.target.value)} />}
       </PlaceholderField>
       <button type="button" className="btn btn-sm" onClick={onReset} disabled={!text.trim()}>
-        {label} auf Standard zurücksetzen
+        {label} auf {ziel} zurücksetzen
       </button>
     </section>
   );

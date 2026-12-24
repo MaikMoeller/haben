@@ -41,7 +41,7 @@ function gemeinsameWerte(doc: InvoiceDocument | NumberedConfirmationDocument, t:
     datum: t.date(doc.issueDate),
     leistungszeitraum,
     ...kundenNamen(doc.buyer),
-    anrede: anredeVon(doc.buyer?.ansprechpartner),
+    anrede: anredeVon(doc.buyer?.ansprechpartner, doc.buyer),
     firma: doc.seller.name,
     iban: doc.seller.iban ? gruppierteIban(doc.seller.iban) : "",
     bic: doc.seller.bic ?? "",

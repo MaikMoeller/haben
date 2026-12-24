@@ -166,6 +166,14 @@ describe.skipIf(!testDatabaseUrl).each(CASES)("Rechnungsentwürfe an die Store-G
     ]);
   });
 
+  it("legt nach dem Storno keinen neuen Entwurf für den Monat an, auch nicht über „für alle Monate“ (#1315)", async () => {
+    const [draft] = await sql`select id from invoices where external_id = 'appstore-finance-2026-10-EUR'`;
+    const final = await invoices.finalizeInvoice(actor, draft!.id, kleinunternehmerStand);
+    await invoices.cancelInvoice(actor, final.id, final.issueDate);
+    expect((await stores.createAllStoreDrafts(actor, "appstore")).created).toBe(0);
+    expect(await sql`select id from invoices where external_id = 'appstore-finance-2026-10-EUR'`).toEqual([{ id: final.id }]);
+  });
+
   it("nach Festschreiben und Zuordnung: Kz 21 und Zusammenfassende Meldung, Store-Umsatz erledigt", async () => {
     const [draft] = await sql`select id from invoices where external_source = 'googleplay'`;
     const final = await invoices.finalizeInvoice(actor, draft!.id, kleinunternehmerStand);

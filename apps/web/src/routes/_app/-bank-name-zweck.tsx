@@ -1,7 +1,8 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { AMAZON_MARKETPLACES } from "@haben/core";
+import { AMAZON_MARKETPLACES, compactIban, ibanProblem } from "@haben/core";
 import { type FormEvent, useState } from "react";
+import { IbanInput } from "../../components/IbanInput.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { PURPOSE_SHORT } from "../../lib/kontozweck.ts";
 import { useAction } from "../../lib/use-action.ts";
@@ -46,6 +47,7 @@ export function NameUndZweckDialog({
   const karte = purpose === "kreditkarte";
   // Ohne IBAN wird aus der Karte kein Bankkonto (#2615)
   const zweckFest = account.purpose === "kreditkarte" && !account.iban;
+  const [iban, setIban] = useState("");
   const anfangsbestand = useAnfangsbestand(account);
   // Ein Privatkonto zeigt keinen Stand; der Server lehnt ihn dort ab
   const mitAnfangsbestand = account.anfangsbestandMoeglich && purpose !== "privat";
@@ -56,6 +58,7 @@ export function NameUndZweckDialog({
   const { busy, notice, run } = useAction();
   const { form, error, check } = useSubmitCheck({
     name: name.trim() === "" ? "Trag einen Namen ein." : null,
+    iban: zweckFest && iban.trim() !== "" ? ibanProblem(iban) : null,
     ziffern: karte ? kartenziffernProblem(ziffern) : null,
     ...(mitAnfangsbestand ? anfangsbestand.fehler : { anfangsbestand: null, stichtag: null }),
   });
@@ -70,6 +73,7 @@ export function NameUndZweckDialog({
           name,
           purpose: purpose === "zahlungsdienstleister" ? undefined : purpose,
           marketplace: account.provider === "amazon" ? marketplace : undefined,
+          iban: zweckFest ? compactIban(iban) : undefined,
           // Nach der ersten Buchung fest; ein privates Konto hat keins (der Server setzt es dann zurück), eine Karte auch nicht
           bankLedgerIndex: account.geldkontoFest || purpose === "privat" || karte ? undefined : bankLedgerIndex,
           cardClearingAccount: karte && !account.geldkontoFest ? abrechnung : undefined,
@@ -94,19 +98,8 @@ export function NameUndZweckDialog({
         <Field label="Name des Kontos" error={error("name")}>
           {(control) => <input {...control} value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} />}
         </Field>
-        {!dienstleister && !zweckFest && (
-          <Field label="Zweck">
-            {(control) => (
-              <select {...control} value={purpose} onChange={(e) => setPurpose(e.target.value as typeof purpose)}>
-                {purposes.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        )}
+        {!dienstleister && !zweckFest && <ZweckFeld wert={purpose} purposes={purposes} onChange={setPurpose} />}
+        {zweckFest && <IbanNachtragenFeld wert={iban} onChange={setIban} error={error("iban")} />}
         {karte && (
           <KartenFelder
             daten={sachkonten}
@@ -154,6 +147,40 @@ export function NameUndZweckDialog({
         </div>
       </form>
     </FormDialog>
+  );
+}
+
+/** Zweck eines Bankkontos */
+function ZweckFeld({
+  wert,
+  purposes,
+  onChange,
+}: {
+  wert: Data["accounts"][number]["purpose"];
+  purposes: Data["purposes"];
+  onChange: (purpose: Data["accounts"][number]["purpose"]) => void;
+}) {
+  return (
+    <Field label="Zweck">
+      {(control) => (
+        <select {...control} value={wert} onChange={(e) => onChange(e.target.value as typeof wert)}>
+          {purposes.map((p) => (
+            <option key={p.value} value={p.value}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
+  );
+}
+
+/** Die IBAN einer Karte, die noch keine hat (#3864): einmal, denn der Import findet das Konto über sie */
+function IbanNachtragenFeld({ wert, onChange, error }: { wert: string; onChange: (wert: string) => void; error: string | undefined }) {
+  return (
+    <Field label="IBAN (freiwillig)" error={error} hint="Einmal gespeichert, lässt sie sich nicht mehr ändern.">
+      {(control) => <IbanInput {...control} value={wert} onChange={onChange} className="mono" spellCheck={false} autoCapitalize="off" />}
+    </Field>
   );
 }
 

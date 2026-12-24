@@ -4,6 +4,7 @@ import { schema, type Db, type Tx } from "../../db/index.ts";
 import { type Company, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 import { offeneAfaText } from "../../../lib/offene-afa.ts";
 import { offeneAfa } from "../buchhaltung/index.ts";
+import { euerAbgegebeneJahre } from "../auswertungen/index.ts";
 import { GewinnermittlungError } from "./eingabe.ts";
 
 type Beginn = { year: number; kind: "wechsel" | "direkt" };
@@ -45,25 +46,14 @@ export async function einstiegHindernisse(q: Db | Tx, firma: Company, input: Beg
   return hinweise;
 }
 
-/** Ein Abgabevermerk oder die bestehende Jahressperre schließen das letzte EÜR-Jahr ab. */
+/** Die Abgabe der Anlage EÜR (bei Betrieben aller) oder die bestehende Jahressperre schließen das letzte EÜR-Jahr ab. */
 export async function euerVorjahrAbgeschlossen(q: Db | Tx, year: number): Promise<boolean> {
   const [abschluss] = await q
     .select({ year: schema.yearClosings.year })
     .from(schema.yearClosings)
     .where(eq(schema.yearClosings.year, year - 1));
-  const [euer] = await q
-    .select({ id: schema.annualSubmissions.id })
-    .from(schema.annualSubmissions)
-    .where(
-      and(
-        eq(schema.annualSubmissions.year, year - 1),
-        eq(schema.annualSubmissions.form, "euer"),
-        eq(schema.annualSubmissions.ok, true),
-        inArray(schema.annualSubmissions.kind, ["send", "vermerk"]),
-      ),
-    )
-    .limit(1);
-  return Boolean(abschluss || euer);
+  // Mit Betrieben ist das Jahr erst mit der Anlage EÜR jedes Betriebs abgegeben (#484)
+  return Boolean(abschluss || (await euerAbgegebeneJahre(q, year - 1)).has(year - 1));
 }
 
 /** Eröffnungskapital wird berechnet; Erfolgs-, Privat- und Vortragskonten sind keine Eröffnungsbestände. */

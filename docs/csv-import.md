@@ -141,7 +141,7 @@ Die Namen folgen der [Mustervorlage für Produkte und Services](https://help.lex
 
 Stehen Netto- und Bruttopreis da, wie im Export von Lexware Office, gilt der Nettopreis, und der Bruttopreis muss auf einen Cent genau dazu passen. Sonst wäre unklar, welcher stimmt, und Haben übernimmt die Zeile nicht.
 
-Artikel aus FastBill und sevDesk holt Haben ohne Datei über die API, siehe [Umzug aus FastBill](fastbill.md#artikel) und [Umzug aus sevDesk](sevdesk.md#artikel); aus Papierkram über den Jahres-ZIP ([Papierkram](papierkram.md#artikel)).
+Artikel aus FastBill und sevDesk holt Haben ohne Datei über die API, siehe [Umzug aus FastBill](fastbill.md#artikel) und [Umzug aus sevDesk](sevdesk.md#artikel); aus Lexware Office über die API oder die Sicherung aus der Web-Oberfläche ([Umzug aus Lexware Office](lexoffice.md#drei-wege)); aus Papierkram über den Jahres-ZIP ([Papierkram](papierkram.md#artikel)).
 
 ## Anlagen
 

@@ -53,7 +53,7 @@ function DateiMitAnleitung({
 /** Was Kopf und „Konto hinzufügen“ von der Seite brauchen */
 type KopfDaten = Pick<Data, "sync" | "fints" | "zahlungsdienstleister" | "kontenrahmen" | "vergebeneSachkonten" | "kreditkartenabrechnungVon">;
 
-const DATEIEN = ".csv,.xml,.txt,text/csv,application/xml,text/xml";
+const DATEIEN = ".csv,.xml,.txt,.xlsx,text/csv,application/xml,text/xml,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 /**
  * Import von Kontoauszügen: „Datei importieren“ am Konto oder im Menü seiner Karte importiert in dieses Konto (oeffnenFuer). Die Seite

@@ -196,15 +196,19 @@ test("Lohn: Gesellschafter-Geschäftsführer anlegen, im laufenden Monat abrechn
   await expect(abrechnung.getByText("Festgeschrieben und gebucht", { exact: true })).toBeVisible();
   const pdf = await page.request.get((await abrechnung.getByRole("link", { name: "Entgeltabrechnung (PDF)" }).getAttribute("href"))!);
   expect(pdf.headers()["content-type"]).toBe("application/pdf");
+  expect(pdf.headers()["content-disposition"]).toContain(`Entgeltabrechnung-${lohnJahr}-${mm}-Gesellschafter-Erika-Nordlicht-Software-GmbH.pdf`);
   expect((await pdf.body()).subarray(0, 5).toString("latin1")).toBe("%PDF-");
 
   // Lohnkonto des Jahres (§ 41 EStG) als CSV und PDF
   const mitarbeiterLink = page.getByRole("link", { name: "Erika Gesellschafter", exact: true });
   const id = (await mitarbeiterLink.getAttribute("href"))!.split("/").pop();
-  const csv = await (await page.request.get(`/api/lohn/lohnkonto/${id}/${lohnJahr}/csv`)).text();
+  const kontoCsv = await page.request.get(`/api/lohn/lohnkonto/${id}/${lohnJahr}/csv`);
+  expect(kontoCsv.headers()["content-disposition"]).toContain(`Lohnkonto-${lohnJahr}-Gesellschafter-Erika-Nordlicht-Software-GmbH.csv`);
+  const csv = await kontoCsv.text();
   expect(csv).toContain(`Lohnkonto;${lohnJahr}`);
   expect(csv).toContain(`28.${mm}.${lohnJahr};${mm}/${lohnJahr};Abrechnung;StKl I, Kfb 0, ev;6000,00;6000,00;0,00;0,00;${bmf!.lohnsteuer.replace(".", "")}`);
   const konto = await page.request.get(`/api/lohn/lohnkonto/${id}/${lohnJahr}/pdf`);
+  expect(konto.headers()["content-disposition"]).toContain(`Lohnkonto-${lohnJahr}-Gesellschafter-Erika-Nordlicht-Software-GmbH.pdf`);
   expect((await konto.body()).subarray(0, 5).toString("latin1")).toBe("%PDF-");
 
   // Lohnsteuer-Anmeldung des Monats: Kennzahlen aus der festgeschriebenen Abrechnung, Ausfüllliste ohne Hersteller-ID, prüfen

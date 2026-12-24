@@ -1,7 +1,7 @@
-import { formatDocumentNumber, numberFormatError } from "@haben/core";
-import { eq } from "drizzle-orm";
+import { formatDocumentNumber, numberFormatError, parseDocumentNumber } from "@haben/core";
+import { eq, isNotNull } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
-import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { db, schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { today } from "../../today.ts";
 import { loadCompany } from "./company.ts";
@@ -14,10 +14,38 @@ import { loadCompany } from "./company.ts";
 
 export class CustomerNumberError extends UserError {}
 
+/** Format, Zähler und Vorschau; nur gelesen, ohne die Firmenzeile anzulegen (loadCompany schriebe Audit) */
 export async function customerNumbering(): Promise<{ format: string; next: number; preview: string | null }> {
-  const { customerNumberFormat: format, customerNumberNext: next } = await loadCompany(db);
-  // Dieselbe Suche wie beim Anlegen, damit die Vorschau vergebene Nummern auch überspringt
-  return { format, next, preview: format ? formatDocumentNumber(format, today(), await firstFree(db, format, next)) : null };
+  const { company } = schema;
+  const [row] = await db.select({ format: company.customerNumberFormat, next: company.customerNumberNext }).from(company).where(eq(company.id, 1));
+  const { format, next } = row ?? { format: "", next: 1 };
+  if (!format) return { format, next, preview: null };
+  // Dieselbe Suche wie beim Anlegen, damit die Vorschau vergebene Nummern auch überspringt. Mit einer Abfrage für alle:
+  // Vergibt ein anderes Programm die Nummern, bleibt der Zähler stehen und die Suche wird bei jedem Aufruf länger (#3689).
+  const assigned = new Set(await assignedNumbers());
+  return { format, next, preview: formatDocumentNumber(format, today(), await firstFree(format, next, (number) => assigned.has(number))) };
+}
+
+/** Kundennummern aller Kontakte, auch der archivierten */
+async function assignedNumbers(): Promise<string[]> {
+  const { contacts } = schema;
+  const rows = await db.select({ number: contacts.kundennummer }).from(contacts).where(isNotNull(contacts.kundennummer));
+  return rows.map((row) => row.number!);
+}
+
+/**
+ * Kundennummer mit der höchsten laufenden Nummer unter denen, die zum Format passen, auch von Hand vergebene und die
+ * archivierter Kontakte (#3689); null, wenn keine passt. Tragen zwei dieselbe laufende Nummer (Jahr im Format), die
+ * alphabetisch letzte.
+ */
+export async function highestCustomerNumber(format: string): Promise<string | null> {
+  if (!format) return null;
+  const matching = (await assignedNumbers()).flatMap((number) => {
+    const parsed = parseDocumentNumber(format, number, today());
+    return parsed ? [{ number, counter: parsed.counter }] : [];
+  });
+  matching.sort((a, b) => b.counter - a.counter || b.number.localeCompare(a.number));
+  return matching[0]?.number ?? null;
 }
 
 export async function saveCustomerNumbering(actor: string, input: { format: string; next: number }): Promise<void> {
@@ -44,7 +72,7 @@ export async function takeCustomerNumber(tx: Tx, own: string | null): Promise<st
     .for("update");
   if (own) return own;
   if (!company?.format) return null;
-  const counter = await firstFree(tx, company.format, company.next);
+  const counter = await firstFree(company.format, company.next, (number) => taken(tx, number));
   await tx
     .update(schema.company)
     .set({ customerNumberNext: counter + 1 })
@@ -53,13 +81,13 @@ export async function takeCustomerNumber(tx: Tx, own: string | null): Promise<st
 }
 
 /** Erster Zähler ab `start`, dessen Nummer noch kein Kontakt trägt */
-async function firstFree(q: Db | Tx, format: string, start: number): Promise<number> {
+async function firstFree(format: string, start: number, isTaken: (number: string) => boolean | Promise<boolean>): Promise<number> {
   let counter = start;
-  while (await taken(q, formatDocumentNumber(format, today(), counter))) counter++;
+  while (await isTaken(formatDocumentNumber(format, today(), counter))) counter++;
   return counter;
 }
 
-async function taken(q: Db | Tx, number: string): Promise<boolean> {
+async function taken(q: Tx, number: string): Promise<boolean> {
   const [row] = await q.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.kundennummer, number)).limit(1);
   return Boolean(row);
 }

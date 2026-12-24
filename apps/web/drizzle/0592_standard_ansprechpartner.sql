@@ -1,0 +1,3 @@
+ALTER TABLE "contact_persons" ADD COLUMN "is_default" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "contact_persons_default" ON "contact_persons" USING btree ("contact_id") WHERE "contact_persons"."is_default";--> statement-breakpoint
+ALTER TABLE "contact_persons" ADD CONSTRAINT "contact_persons_default_active" CHECK (not "contact_persons"."is_default" or "contact_persons"."deactivated_at" is null);

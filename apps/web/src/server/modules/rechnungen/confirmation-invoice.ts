@@ -225,17 +225,20 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
     );
     const contactPersonId =
       quote?.contactPersonId && (await contactPersonProblem(tx, quote.contactId, quote.contactPersonId)) === null ? quote.contactPersonId : null;
+    // Das Markenprofil des Angebots, ohne Angebot das der Bestätigung (#245)
+    const uebernommen = await uebernommenesMarkenprofil(tx, quote ?? { letterheadProfileId: null, seller: doc.seller });
+    // Gibt es das nicht mehr, gilt das des Kunden, für Gestaltung und Kopftext dasselbe
+    const letterheadProfileId = uebernommen === undefined ? (contact?.letterheadProfileId ?? null) : uebernommen;
     const input: DraftInput = {
       contactId: confirmation.contactId,
       contactPersonId,
       ...(quote ? { bankverbindungId: await uebernommeneBankverbindung(tx, quote) } : {}),
-      // Das Markenprofil des Angebots, ohne Angebot das der Bestätigung (#245)
-      letterheadProfileId: await uebernommenesMarkenprofil(tx, quote ?? { letterheadProfileId: null, seller: doc.seller }),
+      letterheadProfileId,
       issueDate: today,
       ...servicePeriod(doc, invoiced, chosen, deliveries),
       ...zahlungsVorgabe(company, contact),
       format: contact?.defaultFormat ?? (contact?.leitwegId ? "xrechnung-cii" : company.defaultFormat),
-      intro: quote ? mitVorlage(quote).intro : (await standardTexte("rechnung", tx)).kopf,
+      intro: quote ? mitVorlage(quote).intro : (await standardTexte("rechnung", letterheadProfileId, tx)).kopf,
       note: options.note ?? t.fromConfirmation(confirmation.number, t.date(confirmation.issueDate)),
       buyerOrderReference: doc.references?.buyerOrder ?? "",
       // Eigene Auftragsnummer (BT-14) der Bestätigung, sonst ihre Nummer, wie referencesFromQuote beim Angebot

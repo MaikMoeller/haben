@@ -10,9 +10,7 @@ describe("Karte „Nächste Rechnung“ an der Vorlage", () => {
       createElement(RecurringPreview, {
         nextDate: "2026-12-31",
         period: null,
-        reference: { from: "2026-12-01", to: "2026-12-31" },
         amountLabel: "Netto",
-        sum: 10_000,
         parsed: [parseLine({ ...newLine(undefined), description: "Wartung", ...line }, false)],
         taxTreatment: "regulaer",
         taxNote: "",
@@ -24,6 +22,11 @@ describe("Karte „Nächste Rechnung“ an der Vorlage", () => {
     const stellen = ["Objekt Dezember", "Wartung", "Prüfung 2026", "<strong>Turnus</strong> Dezember 2026"].map((text) => html.indexOf(text));
     expect(stellen).not.toContain(-1);
     expect(stellen).toEqual([...stellen].sort((a, b) => a - b));
+  });
+
+  it("rechnet die Summe aus den Positionen, ohne ungültige", () => {
+    expect(karte({ quantity: "2", unitPrice: "50,00" })).toContain("netto 100,00");
+    expect(karte({ quantity: "2", unitPrice: "" })).toContain("netto 0,00");
   });
 
   it("zeigt ohne sie nur die Position", () => {

@@ -1,18 +1,25 @@
-import { type Cents, type HinzurechnungArt, toElsterSteuernummer } from "@haben/core";
-import { type GewStXmlInput, buildEuerXml, buildUstErklaerungXml } from "@haben/elster";
+import { ART_DES_BETRIEBS_MAX, type Cents, type HinzurechnungArt, toElsterSteuernummer } from "@haben/core";
+import { ElsterEingabeError, type GewStXmlInput, buildEuerXml, buildUstErklaerungXml } from "@haben/elster";
 import { ZEHN_TAGE_REGEL } from "../auswertungen/index.ts";
 import { PRODUKT_VERSION } from "../elster/index.ts";
+import type { Betrieb } from "../kostenstellen/index.ts";
 import { type loadCompany, versteuerungForYear } from "../stammdaten/index.ts";
 import type { AnnualForm, EuerYear } from "./typen.ts";
 import type { UstYear } from "./ust-erklaerung.ts";
 
-export type Checked = { company: Awaited<ReturnType<typeof loadCompany>>; data: UstYear | EuerYear };
+/** `betrieb`: die Anlage EÜR dieses Betriebs (#484), sonst die der Firma */
+export type Checked = { company: Awaited<ReturnType<typeof loadCompany>>; data: UstYear | EuerYear; betrieb?: Betrieb | null };
 
-export function jahresangaben(year: number, company: Checked["company"], test: boolean, herstellerId: string) {
+/** Eigene Steuernummer und Bundesland eines Betriebs für den Vorsatz, in jedem Jahr („die Steuernummer, unter der der Betrieb geführt wird“); ohne sie gilt die der Firma */
+const eigeneSteuernummer = (betrieb?: Betrieb | null) =>
+  betrieb?.steuernummer && betrieb.bundesland ? { steuernummer: betrieb.steuernummer, bundesland: betrieb.bundesland } : null;
+
+export function jahresangaben(year: number, company: Checked["company"], test: boolean, herstellerId: string, betrieb?: Betrieb | null) {
+  const { steuernummer, bundesland } = eigeneSteuernummer(betrieb) ?? { steuernummer: company.steuernummer, bundesland: company.bundesland! };
   return {
     year,
-    steuernummer13: toElsterSteuernummer(company.steuernummer, company.bundesland!),
-    bundesland: company.bundesland!,
+    steuernummer13: toElsterSteuernummer(steuernummer, bundesland),
+    bundesland,
     absender: { name: company.name, strasse: company.strasse, plz: company.plz, ort: company.ort },
     herstellerId,
     produktVersion: PRODUKT_VERSION,
@@ -28,8 +35,8 @@ export function gewstAufwand(gruppen: readonly { art: HinzurechnungArt; brutto: 
 }
 
 /** Das XML der Erklärung und die Werte, die mit einem Versuch gespeichert werden */
-export async function annualXml(form: AnnualForm, year: number, { company, data }: Checked, test: boolean, herstellerId: string) {
-  const common = jahresangaben(year, company, test, herstellerId);
+export async function annualXml(form: AnnualForm, year: number, { company, data, betrieb }: Checked, test: boolean, herstellerId: string) {
+  const common = jahresangaben(year, company, test, herstellerId, betrieb);
   let xml: string;
   let figures: Record<string, unknown>;
   if (form === "ust") {
@@ -41,7 +48,7 @@ export async function annualXml(form: AnnualForm, year: number, { company, data 
     const euer = data as EuerYear;
     xml = buildEuerXml({
       ...common,
-      allgemein: { artDesBetriebs: company.taetigkeit.trim(), einkunftsart: company.einkunftsart! },
+      allgemein: betrieb ? betriebAllgemein(company, betrieb) : { artDesBetriebs: company.taetigkeit.trim(), einkunftsart: company.einkunftsart! },
       figures: euer.figures,
       anlagen: euer.anlagen,
       tagespauschaleAusschluss: euer.tagespauschaleAusschluss.betrag,
@@ -50,4 +57,20 @@ export async function annualXml(form: AnnualForm, year: number, { company, data 
   }
 
   return { xml, daten: figures };
+}
+
+/**
+ * Allgemeine Angaben der Anlage EÜR eines Betriebs: sein Name als Art des Betriebs, seine Einkunftsart; mit eigener Steuernummer steht
+ * die der Firma als Leitsteuernummer daneben, die W-IdNr, wo bekannt (beide nimmt `buildEuerXml` erst ab EUER_BETRIEBSANGABEN_AB auf; der Vorsatz trägt die eigene Steuernummer in jedem Jahr).
+ */
+function betriebAllgemein(company: Checked["company"], betrieb: Betrieb) {
+  // E6000017 ist im Schema E77 auf 25 Zeichen begrenzt; ERiC lehnt mehr ab. Die Tätigkeit der Firma ohne Betriebe bleibt wie sie war.
+  if ([...betrieb.name].length > ART_DES_BETRIEBS_MAX)
+    throw new ElsterEingabeError(`Die Art des Betriebs „${betrieb.name}“ hat mehr als ${ART_DES_BETRIEBS_MAX} Zeichen.`);
+  return {
+    artDesBetriebs: betrieb.name,
+    einkunftsart: betrieb.einkunftsart!,
+    wIdnr: betrieb.wIdnr ?? undefined,
+    leitsteuernummer13: eigeneSteuernummer(betrieb) ? toElsterSteuernummer(company.steuernummer, company.bundesland!) : undefined,
+  };
 }

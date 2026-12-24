@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkXml } from "./fake-client.ts";
 import { buildEuerXml, euerTotals, euerVorzeichenMeldungen, type AveuerAnlage } from "./euer-erklaerung.ts";
 import { euerUstUmgliedern } from "./euer-umgliedern.ts";
-import { datenartVersionFromXml, elsterDecimal } from "./xml.ts";
+import { datenartVersionFromXml, elsterDecimal, ElsterEingabeError } from "./xml.ts";
 
 const base = {
   year: 2025,
@@ -485,5 +485,59 @@ describe("Anlage EÜR (E77) mit AVEÜR", () => {
     expect(tag(xml, "E6000602")).toBe("120");
     expect(tag(xml, "E6000603")).toBe("2");
     expect(tag(xml, "E6006601")).toBe("0,00");
+  });
+});
+
+describe("Anlage EÜR je Betrieb: Art des Betriebs, Leitsteuernummer und W-IdNr (#484, Schema E77)", () => {
+  const figures = { steuerpflichtig: 1_000_000, vereinnahmteUst: 190_000 };
+  const beratung = { artDesBetriebs: "Beratung", einkunftsart: "selbstaendig" as const };
+  const photovoltaik = { artDesBetriebs: "Photovoltaik", einkunftsart: "gewerbe" as const };
+
+  it("unterscheidet zwei Anlagen unter derselben Steuernummer durch Art des Betriebs, Rechtsform und Einkunftsart", () => {
+    const a = buildEuerXml({ ...base, allgemein: beratung, figures, anlagen: [] });
+    const b = buildEuerXml({ ...base, allgemein: photovoltaik, figures, anlagen: [] });
+    expect([tag(a, "E6000017"), tag(a, "E6000602"), tag(a, "E6000603")]).toEqual(["Beratung", "140", "3"]);
+    expect([tag(b, "E6000017"), tag(b, "E6000602"), tag(b, "E6000603")]).toEqual(["Photovoltaik", "120", "2"]);
+    expect(tag(a, "StNr")).toBe(base.steuernummer13);
+    expect(tag(b, "StNr")).toBe(base.steuernummer13);
+    // Ohne eigene Angaben des Betriebs stehen weder Wirtschafts-Identifikationsnummer noch Leitsteuernummer in der Anlage
+    for (const xml of [a, b]) {
+      expect(xml).not.toContain("E6000404");
+      expect(xml).not.toContain("E6000026");
+    }
+  });
+
+  it("schreibt Wirtschafts-Identifikationsnummer und Leitsteuernummer in der Reihenfolge des Schemas zwischen Name und Art des Betriebs", () => {
+    const betrieb = { ...photovoltaik, wIdnr: "DE123456788-00002", leitsteuernummer13: "2893081508152" };
+    const xml = buildEuerXml({ ...base, steuernummer13: "9198011310010", bundesland: "BY", allgemein: betrieb, figures, anlagen: [] });
+    expect(checkXml(xml)).toBeUndefined();
+    expect(tag(xml, "StNr")).toBe("9198011310010");
+    expect(tag(xml, "E6000404")).toBe("DE123456788-00002");
+    expect(tag(xml, "E6000026")).toBe("2893081508152");
+    const [name, wIdnr, leit, art] = order(xml, ["E6000016", "E6000404", "E6000026", "E6000017"]);
+    expect([name, wIdnr, leit, art]).toEqual([...[name, wIdnr, leit, art]].sort((x, y) => x! - y!));
+    expect(name).toBeGreaterThan(-1);
+    // Jede Angabe für sich
+    expect(buildEuerXml({ ...base, allgemein: { ...photovoltaik, wIdnr: "DE123456788-00002" }, figures, anlagen: [] })).not.toContain("E6000026");
+    expect(buildEuerXml({ ...base, allgemein: { ...photovoltaik, leitsteuernummer13: "2893081508152" }, figures, anlagen: [] })).not.toContain("E6000404");
+  });
+
+  it("lässt W-IdNr und Leitsteuernummer vor 2025 weg: das Schema E77 dieser Jahre kennt die Felder nicht", () => {
+    const xml = buildEuerXml({
+      ...base,
+      year: 2024,
+      allgemein: { ...photovoltaik, wIdnr: "DE123456788-00002", leitsteuernummer13: "2893081508152" },
+      figures,
+      anlagen: [],
+    });
+    expect(xml).not.toContain("E6000404");
+    expect(xml).not.toContain("E6000026");
+  });
+
+  it("lehnt eine W-IdNr ohne Muster und eine Leitsteuernummer ohne 13 Ziffern ab", () => {
+    for (const wIdnr of ["DE123456788-00000", "DE123456789", "de123456788-00001"]) {
+      expect(() => buildEuerXml({ ...base, allgemein: { ...beratung, wIdnr }, figures, anlagen: [] })).toThrow(ElsterEingabeError);
+    }
+    expect(() => buildEuerXml({ ...base, allgemein: { ...beratung, leitsteuernummer13: "198/113/10010" }, figures, anlagen: [] })).toThrow(ElsterEingabeError);
   });
 });

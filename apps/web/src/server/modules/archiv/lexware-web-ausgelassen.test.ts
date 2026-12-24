@@ -16,6 +16,7 @@ async function backup(active: Item[], archived: Item[], largePdfId?: string) {
     const url = new URL(path, "https://app.lexware.de");
     const id = url.pathname.split("/").at(-1)!;
     if (url.pathname === "/desmos-rest/contacts/v1/search") return Response.json({ elements: [] });
+    if (url.pathname === "/mat/material-rest/materials/v3") return Response.json({ totalRows: 0, materials: [] });
     if (url.pathname === "/grld-rest/voucherservice/1/v200/vouchers") {
       const list = url.searchParams.get("archived") === "true" ? archived : active;
       const first = Number(url.searchParams.get("firstRow"));
@@ -74,8 +75,8 @@ describe("Lexware-Sicherung: bewusst weggelassene Vorgänge", () => {
     expect(detailIds).toEqual(["rechnung-1", "rechnung-2"]);
     const omitted = { drafts: 2, quotations: 495, orderConfirmations: 1, deliveryNotes: 1, other: 1 };
     expect(parts).toEqual([
-      { manifest: expect.objectContaining({ version: 2, part: 1, vouchers: 1, failed: [], omitted }), vouchers: ["belege/rechnung-1.json"] },
-      { manifest: expect.objectContaining({ version: 2, part: 2, vouchers: 1, failed: [], omitted }), vouchers: ["belege/rechnung-2.json"] },
+      { manifest: expect.objectContaining({ version: 3, part: 1, vouchers: 1, failed: [], omitted }), vouchers: ["belege/rechnung-1.json"] },
+      { manifest: expect.objectContaining({ version: 3, part: 2, vouchers: 1, failed: [], omitted }), vouchers: ["belege/rechnung-2.json"] },
     ]);
   });
 

@@ -19,7 +19,7 @@ type Data = Awaited<ReturnType<typeof getMailSettings>>;
 const STUFEN = [14, 7, 3, 1, 0];
 
 /** Zugang für den E-Mail-Versand (SMTP oder Microsoft 365) und Erinnerungen an Fristen per E-Mail */
-export function MailCard({ data }: { data: Data }) {
+export function MailCard({ data, marken }: { data: Data; marken: boolean }) {
   const router = useRouter();
   const save = useServerFn(saveMail);
   const s = data.settings;
@@ -90,7 +90,7 @@ export function MailCard({ data }: { data: Data }) {
         {(control) => <input {...control} name="replyTo" type="email" defaultValue={s?.replyTo ?? ""} />}
       </Field>
       <ReminderFields stored={s} days={days} setDays={setDays} />
-      <MailActions data={data} busy={busy} run={run} />
+      <MailActions data={data} marken={marken} busy={busy} run={run} />
       <NoticeBanner notice={notice} />
       {data.last.length > 0 && <SentMails last={data.last} />}
     </form>
@@ -198,7 +198,12 @@ function TestButton({ data, busy, run }: ActionProps) {
   );
 }
 
-function MailActions({ data, busy, run }: ActionProps) {
+interface MailActionsProps extends ActionProps {
+  /** Ein Markenprofil hat eigene Absender oder Vorlagen; sie stehen am Profil und überstehen das Entfernen (#245) */
+  marken: boolean;
+}
+
+function MailActions({ data, marken, busy, run }: MailActionsProps) {
   const remove = useServerFn(removeMail);
   const [removing, setRemoving] = useState(false);
   const s = data.settings;
@@ -223,6 +228,7 @@ function MailActions({ data, busy, run }: ActionProps) {
         ) : (
           <p>Haben vergisst Server, Passwort, Erinnerungen und Vorlagen und kann keine E-Mails mehr senden, bis du den Zugang neu einrichtest.</p>
         )}
+        {marken && <p>Absender und Vorlagen der Markenprofile bleiben und gelten mit dem nächsten Zugang wieder.</p>}
       </ConfirmDialog>
       <div className="actions" style={{ flexWrap: "wrap" }}>
         {s && (

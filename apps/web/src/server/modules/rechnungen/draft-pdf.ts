@@ -12,6 +12,7 @@ import { getInvoice } from "./invoices.ts";
 import { timesheetEntries } from "./stundennachweis.ts";
 import { quoteDocumentFor } from "./quote-document.ts";
 import { getQuote } from "./quotes-read.ts";
+import { belegSaetze } from "./beleg-markenprofil.ts";
 import { angebotMitPlatzhaltern, rechnungMitPlatzhaltern } from "./beleg-platzhalter.ts";
 
 /*
@@ -60,7 +61,7 @@ export async function invoiceDraftPdf(id: string): Promise<DraftPdf | null> {
       await directDebitFor(invoice, company, db),
       await loadUnitCodes(),
     ),
-    company,
+    await belegSaetze(db, company, invoice),
   );
   return withCustomLayout("rechnung", await loadLetterhead(db, invoice.letterheadProfileId), (letterhead) => renderInvoiceDraftPdf({ ...doc, ...letterhead }));
 }
@@ -97,7 +98,7 @@ export async function quoteDraftPdf(id: string): Promise<DraftPdf | null> {
       buyerFrom(data.contact, await ansprechpartnerSnapshot(db, data.quote.contactPersonId)),
       "",
     ),
-    company,
+    await belegSaetze(db, company, data.quote),
   );
   return withCustomLayout("angebot", await loadLetterhead(db, data.quote.letterheadProfileId), (letterhead) => buildQuoteDraftPdf({ ...doc, ...letterhead }));
 }

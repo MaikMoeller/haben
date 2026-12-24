@@ -27,6 +27,15 @@ const contacts = [
   { id: "lang", taxTreatment: null, taxExemption: null, paymentTermDays: 60 },
   { id: "englisch", taxTreatment: null, taxExemption: null, language: "en" as const },
 ];
+const person = (id: string, contactId: string, deactivated = false, isDefault = false) => ({ id, contactId, name: id, anrede: "", isDefault, deactivated });
+const contactPersons = [
+  person("mara", "bau"),
+  person("weg", "bau", true),
+  person("eins", "ohne"),
+  person("zwei", "ohne"),
+  person("nord", "std"),
+  person("chefin", "std", false, true),
+];
 const articles = [{ number: "W-100", description: "Wartung", detail: "", descriptionEn: "Maintenance", detailEn: "" }];
 
 /** Eine Vorlage mit Formular- und Positionsstand; `hook()` rendert neu, wie React nach jedem Update */
@@ -34,6 +43,7 @@ function vorlage(gespeichert: boolean, kleinunternehmer = false) {
   zustand.werte = [];
   let v = {
     contactId: gespeichert ? "ohne" : "",
+    contactPersonId: gespeichert ? "zwei" : "",
     taxTreatment: kleinunternehmer ? "kleinunternehmer" : "regulaer",
     taxDetails: null,
     exemptionReason: "",
@@ -46,6 +56,7 @@ function vorlage(gespeichert: boolean, kleinunternehmer = false) {
     return useVorlageSteuer({
       gespeichert,
       contacts: kunden,
+      contactPersons,
       articles,
       kleinunternehmer,
       firmenZahlungsziel: 14,
@@ -62,6 +73,7 @@ function vorlage(gespeichert: boolean, kleinunternehmer = false) {
     setze: (taxRate: LineState["taxRate"]) => (lines = lines.map((line) => ({ ...line, taxRate }))),
     neuGeladen: (neu: typeof kunden) => (kunden = neu),
     ziel: () => v.paymentTermDays,
+    ansprechpartner: () => v.contactPersonId,
     text: () => lines[0]!.description,
     tippe: (description: string) => (lines = lines.map((l) => ({ ...l, description }))),
     stand: () => ({ taxTreatment: v.taxTreatment, contactId: v.contactId, rates: rates() }),
@@ -195,5 +207,33 @@ describe("Vorlage: Sprache der Artikeltexte beim Kundenwechsel (#3826)", () => {
     // Die Position trägt noch den deutschen Text; der nächste englische Kunde bringt trotzdem den englischen
     hook().chooseContact("englisch");
     expect(text()).toBe("Maintenance");
+  });
+});
+
+describe("Vorlage: Ansprechpartner beim Kundenwechsel (#3465)", () => {
+  it.each([
+    ["neue", false],
+    ["gespeicherte", true],
+  ])("%s Vorlage: Der einzige aktive ist gleich gewählt, bei mehreren oder ohne Personen keiner", (_name, gespeichert) => {
+    const { hook, ansprechpartner } = vorlage(gespeichert);
+    hook().chooseContact("bau");
+    expect(ansprechpartner()).toBe("mara");
+    hook().chooseContact("ohne");
+    expect(ansprechpartner()).toBe("");
+    hook().chooseContact("bau");
+    hook().chooseContact("gerade-angelegt", { taxTreatment: null, taxExemption: null });
+    expect(ansprechpartner()).toBe("");
+  });
+
+  it("der Standard des Kunden ist gleich gewählt, wie in Rechnung und Angebot (#3880)", () => {
+    const { hook, ansprechpartner } = vorlage(false);
+    hook().chooseContact("std");
+    expect(ansprechpartner()).toBe("chefin");
+  });
+
+  it("derselbe Kunde noch einmal gewählt ändert die Auswahl nicht", () => {
+    const { hook, ansprechpartner } = vorlage(true);
+    hook().chooseContact("ohne");
+    expect(ansprechpartner()).toBe("zwei");
   });
 });

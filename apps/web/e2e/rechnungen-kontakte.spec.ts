@@ -5,7 +5,7 @@ import { expect, type Page, type Route, test } from "@playwright/test";
 import type postgres from "postgres";
 import { testClient } from "../src/server/test-db-client.ts";
 import { gehe, serverAufrufe, warteAufHydrierung, warteAufSeite } from "./warten.ts";
-import { USER, YEAR } from "./daten.ts";
+import { currentDay, USER, YEAR } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import {
   artikelInPosition,
@@ -1266,6 +1266,84 @@ test("Wiederkehrende Rechnung: Wechsel ohne Neuladen zu einer Vorlage mit gleich
   }
 });
 
+test("Wiederkehrende Rechnung: Ansprechpartner des Kunden wählen, er steht auf der erzeugten Rechnung, deaktiviert nicht mehr (#3465)", async () => {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  const kontakte: string[] = [];
+  const name = "Wartung Ansprechpartner";
+  const kunde = page.getByRole("combobox", { name: "Kunde", exact: true });
+  const feld = page.getByRole("combobox", { name: "Ansprechpartner", exact: true });
+  const waehle = async (kundenname: string) => {
+    await kunde.fill(kundenname);
+    await trefferliste(page).getByRole("option", { name: kundenname }).click();
+  };
+  try {
+    await alsE2e(sql, async (tx) => {
+      for (const [firma, ...personen] of [["Einzelkunde GmbH", "Mara Beispiel"], ["Doppelkunde GmbH", "Erika Muster", "Max Beispiel"], ["Ohnekunde GmbH"]]) {
+        const id = (await tx`insert into contacts (name, is_customer) values (${firma!}, true) returning id`)[0]!.id;
+        kontakte.push(id);
+        for (const person of personen) await tx`insert into contact_persons (contact_id, name, created_by) values (${id}, ${person}, 'e2e')`;
+      }
+    });
+    await go("/rechnungen/wiederkehrend/neu");
+    await page.getByLabel("Name der Vorlage", { exact: true }).fill(name);
+    await expect(feld).toHaveCount(0);
+
+    // Der einzige ist gleich gewählt, bei mehreren keiner, ohne Personen fehlt das Feld
+    await waehle("Einzelkunde GmbH");
+    await expect(feld).toContainText("Mara Beispiel");
+    await waehle("Ohnekunde GmbH");
+    await expect(feld).toHaveCount(0);
+    await waehle("Doppelkunde GmbH");
+    await expect(feld).toContainText("Keiner");
+    await pickOption(feld, "Erika Muster");
+
+    await bezeichnungFeld(page, 1).fill("Wartung");
+    await page.getByLabel("Einzelpreis netto Position 1 in Euro").fill("100,00");
+    await page.getByLabel("Nächste Rechnung am").fill(currentDay());
+    await page.getByRole("button", { name: "Vorlage anlegen" }).click();
+    await page.waitForURL(/\/rechnungen\/wiederkehrend\/[0-9a-f-]{36}$/);
+    const vorlage = new URL(page.url()).pathname;
+    await expect(feld).toContainText("Erika Muster");
+
+    // Die Rechnung aus der Vorlage nennt sie
+    await go("/rechnungen/wiederkehrend");
+    await page.getByRole("button", { name: /fällige jetzt anlegen/ }).click();
+    await expect.poll(async () => (await sql`select 1 from invoices where contact_id = ${kontakte[1]!}`).length).toBe(1);
+    const [rechnung] = await sql`select id from invoices where contact_id = ${kontakte[1]!}`;
+    await go(`/rechnungen/${rechnung!.id}`);
+    await expect(feld).toContainText("Erika Muster");
+
+    // Deaktiviert bleibt sie an der Vorlage stehen, und das Feld sagt, was das heißt
+    await alsE2e(sql, (tx) => tx`update contact_persons set deactivated_at = now() where contact_id = ${kontakte[1]!}`);
+    await go(vorlage);
+    await expect(feld).toContainText("Erika Muster (deaktiviert)");
+    await expect(feld).toHaveAccessibleDescription(/Neue Rechnungen entstehen ohne Ansprechpartner/);
+    await ohneAxeVerstoesse(page, [vorlage]);
+
+    // Abgewählt bleibt das Feld mit dem Fokus stehen, auch ohne aktive Person, und die Wahl lässt sich zurücknehmen
+    await pickOption(feld, "Keiner");
+    await expect(feld).toBeFocused();
+    await feld.click();
+    await page.getByRole("option", { name: /^Erika Muster/ }).click();
+    await expect(feld).toContainText("Erika Muster (deaktiviert)");
+
+    await alsE2e(sql, (tx) => tx`update contact_persons set deactivated_at = null where contact_id = ${kontakte[1]!} and name = 'Max Beispiel'`);
+    await go(vorlage);
+    await pickOption(feld, "Max Beispiel");
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Gespeichert." })).toBeVisible();
+    await page.reload();
+    await expect(feld).toContainText("Max Beispiel");
+  } finally {
+    await alsE2e(sql, async (tx) => {
+      await tx`delete from invoices where contact_id = any(${kontakte})`;
+      await tx`delete from recurring_invoices where contact_id = any(${kontakte})`;
+      await tx`update contacts set archived_at = now() where id = any(${kontakte})`;
+    });
+    await sql.end();
+  }
+});
+
 test("REST-API: Token mit Rechten anlegen, Rechnungsentwurf mit Bestellnummer und Beleg über die API", async ({ browser }) => {
   await go("/einstellungen?bereich=ki");
   // Ohne ANTHROPIC_API_KEY, EXTRACTION_BASE_URL und gespeicherten Schlüssel ist die Belegauslesung aus; die Karte sagt es und verweist auf die Doku
@@ -2090,7 +2168,9 @@ test("Ansprechpartner löschen: mit Rückfrage und nur ohne Angebot und Rechnung
     await alsE2e(sql, (tx) => rechnungFuer(tx, max));
     await karte.getByRole("button", { name: "Max Beispiel löschen" }).click();
     await bestaetigen(page, "Löschen");
-    await expect(karte).toContainText("Max Beispiel steht auf einem Angebot oder einer Rechnung und lässt sich nur deaktivieren.");
+    await expect(karte).toContainText(
+      "Max Beispiel steht auf einem Angebot, einer Rechnung oder in der Vorlage einer wiederkehrenden Rechnung und lässt sich nur deaktivieren.",
+    );
     await expect(karte.getByText("Max Beispiel", { exact: true })).toBeVisible();
     await expect(karte.getByRole("button", { name: "Max Beispiel löschen" })).toHaveCount(0);
     await expect(karte.getByRole("button", { name: "Ansprechpartner hinzufügen" })).toBeFocused();
@@ -2098,6 +2178,54 @@ test("Ansprechpartner löschen: mit Rückfrage und nur ohne Angebot und Rechnung
     await alsE2e(sql, async (tx) => {
       await tx`delete from invoices where contact_id = ${kontakt}`;
       await tx`update contacts set archived_at = now() where id = ${kontakt}`;
+    });
+    await sql.end();
+  }
+});
+
+test("Kontakt löschen: mit Rückfrage und nur, solange nichts darauf verweist, sonst bleibt Archivieren (#3830)", async () => {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  let doppelt = "";
+  let benutzt = "";
+  const kopf = page.locator(".page-head");
+  const loeschen = kopf.getByRole("button", { name: "Löschen", exact: true });
+  const entwurfFuer = (tx: postgres.TransactionSql, id: string) =>
+    tx`insert into invoices (contact_id, issue_date, due_date) values (${id}, ${`${YEAR}-01-10`}, ${`${YEAR}-01-24`})`;
+  try {
+    await alsE2e(sql, async (tx) => {
+      const rows = await tx`insert into contacts (name, is_customer) values ('Doppelwerk GmbH', true), ('Doppelwerk Nord GmbH', true) returning id`;
+      [doppelt, benutzt] = rows.map((row) => row.id as string) as [string, string];
+      await tx`insert into contact_persons (contact_id, name, created_by) values (${doppelt}, 'Erika Muster', 'e2e')`;
+    });
+    await go(`/kontakte/${doppelt}`);
+    await loeschen.click();
+    const dialog = page.getByRole("dialog", { name: "Kontakt „Doppelwerk GmbH“ löschen?" });
+    await dialog.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(loeschen).toBeFocused();
+    // Ungespeichertes im Formular hält das Löschen nicht auf
+    await page.getByLabel("Name oder Firma").fill("Doppelwerk Süd GmbH");
+    await loeschen.click();
+    await bestaetigen(page, "Löschen");
+    await page.waitForURL(/\/kontakte$/);
+    await expect(page.getByRole("link", { name: "Doppelwerk Nord GmbH" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Doppelwerk GmbH/ })).toHaveCount(0);
+
+    // Kommt ein Entwurf dazu, während die Seite offen ist, sagt die Meldung, was am Kontakt hängt
+    await go(`/kontakte/${benutzt}`);
+    await expect(loeschen).toBeVisible();
+    await alsE2e(sql, (tx) => entwurfFuer(tx, benutzt));
+    await loeschen.click();
+    await bestaetigen(page, "Löschen");
+    const meldung = page.getByText("„Doppelwerk Nord GmbH“ lässt sich nur archivieren, denn darauf verweisen: Rechnungen.");
+    await expect(meldung).toBeVisible();
+    await expect(loeschen).toHaveCount(0);
+    await expect(page.locator(":focus")).toContainText("lässt sich nur archivieren");
+    await expect(kopf.getByRole("button", { name: "Archivieren" })).toBeVisible();
+  } finally {
+    await alsE2e(sql, async (tx) => {
+      await tx`delete from invoices where contact_id = ${benutzt || null}`;
+      await tx`delete from contact_persons where contact_id in (select id from contacts where name like 'Doppelwerk%')`;
+      await tx`delete from contacts where name like 'Doppelwerk%'`;
     });
     await sql.end();
   }

@@ -383,6 +383,15 @@ describe.skipIf(!testDatabaseUrl)("Leistungen abrechnen (Postgres, #417)", () =>
     expect((await sql`select contact_person_id from invoices where id = ${zweiterEntwurf}`)[0]?.contact_person_id).toBeNull();
   });
 
+  it("der Entwurf wählt bei mehreren aktiven Ansprechpartnern den Standard (#3880)", async () => {
+    const { createContactPerson } = await import("../stammdaten/contact-persons.ts");
+    await createContactPerson(actor, kunde, { name: "Erika Musterfrau" });
+    const max = await createContactPerson(actor, kunde, { name: "Max Beispiel", isDefault: true });
+    await eintrag();
+    const { invoiceId } = await abrechnen_();
+    expect((await sql`select contact_person_id from invoices where id = ${invoiceId}`)[0]?.contact_person_id).toBe(max);
+  });
+
   it("Filter nach Stand: offen, abgerechnet, nicht abrechenbar", async () => {
     const offen = await eintrag({ workedOn: "2026-02-10" });
     const nicht = await eintrag({ workedOn: "2026-02-11", nonBillable: true });

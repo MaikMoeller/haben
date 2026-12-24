@@ -1,7 +1,8 @@
 import type { Seller } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
-import { schema, type Db, type Tx } from "../../db/index.ts";
-import { kontaktMarkenprofil, markenprofilProblem } from "../stammdaten/index.ts";
+import { texteNachProfilwechsel } from "../../../lib/standard-texte.ts";
+import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { kontaktMarkenprofil, markenprofilProblem, mitMarkenBelegtexten, standardTexte, type Company } from "../stammdaten/index.ts";
 import { InvoiceError } from "./invoice-error.ts";
 
 /*
@@ -28,6 +29,22 @@ export async function markenprofilFuerEntwurf(
   }
   if (bisher && bisher.contactId === contactId) return bisher.letterheadProfileId;
   return kontaktMarkenprofil(tx, contactId);
+}
+
+/**
+ * Einleitung und Hinweis eines Entwurfs, der über die API ohne neue Texte an einen anderen Kunden geht: Mit dessen Markenprofil
+ * (markenprofilFuerEntwurf) kommen seine Standardtexte, wie beim Wählen im Editor; Selbstgeschriebenes bleibt.
+ */
+export async function texteNachKundenwechsel(
+  belegart: "rechnung" | "angebot",
+  entwurf: { intro: string; note: string; letterheadProfileId: string | null },
+  contactId: string | null | undefined,
+): Promise<{ intro: string; note: string }> {
+  const [bisher, neu] = await Promise.all([
+    standardTexte(belegart, entwurf.letterheadProfileId),
+    kontaktMarkenprofil(db, contactId).then((profil) => standardTexte(belegart, profil)),
+  ]);
+  return texteNachProfilwechsel(entwurf, bisher, neu);
 }
 
 /** Markenprofil des Entwurfs (#245); Storno und Korrektur behalten das der Rechnung, solange es das Profil gibt */
@@ -65,4 +82,9 @@ export async function uebernommenesMarkenprofil(
 /** Profil, mit dessen Gestaltung ein Beleg erscheint: am Entwurf gewählt oder beim Festschreiben im Verkäufer festgehalten */
 export function profilDesBelegs(beleg: { letterheadProfileId?: string | null; seller?: Pick<Seller, "profil"> | null }): string | null {
   return beleg.seller?.profil?.id ?? beleg.letterheadProfileId ?? null;
+}
+
+/** Firmendaten mit den Belegtexten der Marke des Belegs (#245), für die Sätze unter der Summe (beleg-platzhalter.ts) */
+export function belegSaetze(q: Db | Tx, company: Company, beleg: Parameters<typeof profilDesBelegs>[0]): Promise<Company> {
+  return mitMarkenBelegtexten(q, company, profilDesBelegs(beleg));
 }

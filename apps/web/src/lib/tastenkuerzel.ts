@@ -67,6 +67,11 @@ export const BANK_WECHSEL_GRUPPE = {
   },
 } as const satisfies KuerzelGruppe;
 
+export const BANK_BESTAETIGEN_GRUPPE = {
+  ...BANK,
+  kuerzel: { bestaetigen: { tasten: [["Enter"]], text: "Vorschlag des gewählten Umsatzes bestätigen, mit dem Fokus auf seiner Zeile" } },
+} as const satisfies KuerzelGruppe;
+
 export const BANK_MARKIEREN_GRUPPE = {
   ...BANK,
   kuerzel: { markieren: { tasten: [["Leertaste"]], text: "Umsatz mit bestätigbarem Vorschlag zum gemeinsamen Bestätigen markieren" } },
@@ -133,6 +138,7 @@ export const UEBERSICHT_GRUPPE = {
 export const KUERZEL_GRUPPEN: readonly KuerzelGruppe[] = [
   BANK_ZUORDNEN_GRUPPE,
   BANK_WECHSEL_GRUPPE,
+  BANK_BESTAETIGEN_GRUPPE,
   BANK_MARKIEREN_GRUPPE,
   BELEG_WECHSEL_GRUPPE,
   BELEG_BUCHEN_GRUPPE,

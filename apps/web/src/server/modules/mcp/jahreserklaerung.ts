@@ -56,7 +56,8 @@ export const JAHRESERKLAERUNG_TOOLS: McpTool[] = [
     description:
       "Stand der Jahreserklärungen eines Jahres (Umsatzsteuererklärung, Anlage EÜR): was noch fehlt oder zu prüfen ist, was schon " +
       "gesendet wurde, dazu im Einzelunternehmen der Gewinn für Anlage S bzw. G der Einkommensteuer. Die Einkommensteuererklärung " +
-      "selbst gibt man in Mein ELSTER ab; Haben rechnet keine Einkommensteuer. Ohne Jahr das Vorjahr.",
+      "selbst gibt man in Mein ELSTER ab; Haben rechnet keine Einkommensteuer. Mit eingeschalteten Betrieben geht die Anlage EÜR je " +
+      "Betrieb: euer.betriebe nennt Gewinn, Hinweise und Abgabe je Betrieb, euer.gesendet bleibt dann leer. Ohne Jahr das Vorjahr.",
     scope: "haben:lesen",
     input: { jahr: yearSchema.optional() },
     run: async ({ jahr }, { today }) => {
@@ -84,6 +85,15 @@ export const JAHRESERKLAERUNG_TOOLS: McpTool[] = [
           gewinn: euro(overview.euer.gewinn),
           hinweise: issues(overview.euer.issues),
           gesendet: sent(overview.euer.sent),
+          ...(overview.euer.betriebe && {
+            betriebe: overview.euer.betriebe.map((b) => ({
+              betrieb: b.betrieb.name,
+              gewinn: euro(b.gewinn),
+              hinweise: issues(b.issues),
+              gesendet: sent(b.sent),
+              vermerkt: b.submitted !== null,
+            })),
+          }),
         },
         fuerDieEinkommensteuer: est
           ? {
@@ -91,6 +101,13 @@ export const JAHRESERKLAERUNG_TOOLS: McpTool[] = [
               taetigkeit: est.taetigkeit,
               gewinn: euro(est.gewinn),
               hinweise: issues(est.issues),
+              ...(est.betriebe && {
+                betriebe: est.betriebe.map((b) => ({
+                  betrieb: b.name,
+                  anlage: b.einkunftsart === "gewerbe" ? "G" : b.einkunftsart === "selbstaendig" ? "S" : null,
+                  gewinn: euro(b.gewinn),
+                })),
+              }),
             }
           : null,
         link: link(`/jahreserklaerung/${year}`),

@@ -61,8 +61,8 @@ describe.skipIf(!testDatabaseUrl)("Sperrtrigger in Kette prüfen (Postgres, #764
   });
 
   it("meldet einen fehlenden Trigger", async () => {
-    await withTrigger("drop trigger contacts_no_delete on contacts", "contacts", "contacts_no_delete", async () => {
-      expect(await problems()).toContainEqual(expect.objectContaining({ tabelle: "contacts", befund: expect.stringContaining("contacts_no_delete") }));
+    await withTrigger("drop trigger contacts_no_truncate on contacts", "contacts", "contacts_no_truncate", async () => {
+      expect(await problems()).toContainEqual(expect.objectContaining({ tabelle: "contacts", befund: expect.stringContaining("contacts_no_truncate") }));
     });
   });
 

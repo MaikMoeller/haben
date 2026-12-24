@@ -8,8 +8,11 @@ import { z } from "zod";
  */
 
 export const WEB_EXPORT_FORMAT = "haben-lexware-web";
-/** 2: mit Buchungen ohne Beleg (financialvoucher); ältere Versionen von Haben ließen sie stillschweigend weg */
-export const WEB_EXPORT_VERSION = 2;
+/**
+ * 2: mit Buchungen ohne Beleg (financialvoucher), 3: mit Artikeln (artikel.json). Ältere Versionen von Haben
+ * ließen beides stillschweigend weg.
+ */
+export const WEB_EXPORT_VERSION = 3;
 
 const str = z.string().nullish();
 const num = z.number().nullish();
@@ -34,6 +37,8 @@ export const webManifestSchema = z.looseObject({
   vouchers: num,
   /** Gesamtzahlen der Sicherung, identisch in jedem Teil. Ältere Sicherungen enthalten sie nicht (#1640). */
   omitted: webOmittedCountsSchema.optional(),
+  /** Warum das Skript die Artikel nicht laden konnte */
+  articlesError: str,
   /** Belege, die das Skript nicht laden konnte */
   failed: z.array(z.looseObject({ id: z.string(), type: str, number: str, message: z.string() })).nullish(),
 });
@@ -66,6 +71,25 @@ export const webContactSchema = z.looseObject({
   phoneNumbers: z.array(z.looseObject({ phoneNumberType: str, number: str })).nullish(),
 });
 export type WebContact = z.infer<typeof webContactSchema>;
+
+/** GET /mat/material-rest/materials/v3, ein Element von `materials` (beobachtet im Dezember 2026) */
+export const webArticleSchema = z.looseObject({
+  id: z.string(),
+  title: str,
+  description: str,
+  /** "PRODUCT" | "SERVICE" */
+  type: str,
+  materialNumber: str,
+  note: str,
+  unit: z.looseObject({ title: str }).nullish(),
+  netPrice: num,
+  grossPrice: num,
+  /** "NET" | "GROSS" */
+  leadingPrice: str,
+  taxRate: z.looseObject({ percent: num }).nullish(),
+  archived: bool,
+});
+export type WebArticle = z.infer<typeof webArticleSchema>;
 
 /** GET /grld-rest/voucherservice/1/v200/vouchers, ein Element von `content` */
 export const webListItemSchema = z.looseObject({

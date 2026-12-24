@@ -4,7 +4,7 @@ import { useRevealWhen } from "../lib/use-page-head.ts";
 
 /** Ergebnis einer Aktion; Fehler als Alarm, alles andere als Status */
 export function NoticeBanner({ notice }: { notice: Notice }) {
-  const ref = useRevealWhen<HTMLDivElement>(notice);
+  const ref = useRevealWhen<HTMLDivElement>(notice?.ruhig ? null : notice);
   useEffect(() => {
     if (notice?.fokus) ref.current?.focus({ preventScroll: true });
   }, [notice, ref]);

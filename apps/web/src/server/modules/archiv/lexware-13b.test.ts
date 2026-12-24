@@ -143,6 +143,7 @@ function api(b: Beleg): typeof fetch {
   const page = (content: unknown[]) => ({ content, first: true, last: true, totalPages: 1, totalElements: content.length, number: 0, size: 250 });
   const antworten: Record<string, unknown> = {
     "/profile": { organizationId: uuid(900), companyName: "Nordlicht" },
+    "/articles": { content: [], last: true },
     "/posting-categories": b.positions.map((p) => ({ id: `cat-${p.category}`, name: p.category, type: "outgo" })),
     "/contacts": page([]),
     "/voucherlist": page([

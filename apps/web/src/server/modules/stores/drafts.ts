@@ -2,7 +2,7 @@ import { formatEuro, formatRateMonth, inEuVatArea, sitzImInland, vatTerritory, t
 import { land } from "../../../lib/land.ts";
 import type { StoreSettlement } from "@haben/import";
 import { eq } from "drizzle-orm";
-import { createDraftForReference, newDraftDefaults, type DraftInput } from "../rechnungen/index.ts";
+import { createDraftForReference, findInvoiceByReference, newDraftDefaults, type DraftInput } from "../rechnungen/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { db, schema } from "../../db/index.ts";
 import type { Store } from "../../db/schema.ts";
@@ -113,7 +113,10 @@ export async function createSettlementDrafts(actor: string, store: Store, settle
       exchangeRateDate: foreign ? settlement.periodTo : null,
       lines: [{ ...description(store, settlement), itemNumber: "", quantity: 1000, unit: "Psch.", unitPrice: settlement.net, taxRate: 0, discount: null }],
     };
-    const { created } = await createDraftForReference(actor, input, { externalSource: store, externalId: settlement.reference }, { checkContact: false });
+    const reference = { externalSource: store, externalId: settlement.reference };
+    // Auch nach einem Storno kein zweiter Entwurf: „für alle Monate“ brächte sonst jeden stornierten Monat wieder
+    if (await findInvoiceByReference(reference)) continue;
+    const { created } = await createDraftForReference(actor, input, reference, { checkContact: false });
     if (created) outcome.created++;
   }
   return outcome;

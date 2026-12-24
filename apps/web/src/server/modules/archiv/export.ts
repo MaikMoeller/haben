@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { runReadOnly } from "../../db/actor.ts";
+import { bankAccountArchivedSql } from "../../db/bank-open.ts";
 import { db, schema } from "../../db/index.ts";
 import { today } from "../../today.ts";
 import { chainHead, datevBackup } from "../auswertungen/index.ts";
@@ -82,7 +83,7 @@ export async function exportYears(now = new Date()): Promise<number[]> {
     ) belege
     union select extract(year from coalesce(document_date, (uploaded_at at time zone 'Europe/Berlin')::date))::int from documents
     union select extract(year from date)::int from (select date from journal_entries union all select date from gbr_special_items) as buchungen
-    union select extract(year from booking_date)::int from bank_transactions where bank_account_id not in (select id from bank_accounts where excluded_at is not null)
+    union select extract(year from booking_date)::int from bank_transactions where ${bankAccountArchivedSql("bank_account_id")}
     union select year::int from vat_returns
     union select year::int from gbr_shares
     union select year::int from annual_submissions where form = 'gewst' and kind in ('vermerk','send') and ok and figures ? 'gbrGewerbesteuer'

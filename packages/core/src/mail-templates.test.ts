@@ -4,6 +4,7 @@ import {
   invoiceTemplateKind,
   mailTemplateChoices,
   mailTemplateFallback,
+  mailTemplateMapSchema,
   namedMailTemplateProblem,
   resolveMailTemplate,
 } from "./mail-templates.ts";
@@ -28,6 +29,43 @@ describe("resolveMailTemplate", () => {
     const templates = { "mahnung:de": { subject: "{stufe}", body: "Text" } };
     expect(resolveMailTemplate(templates, "mahnung-2", "en")).toEqual({ subject: "{stufe}", body: "Text" });
     expect(resolveMailTemplate(null, "mahnung-1", "de")).toEqual(DEFAULT_MAIL_TEMPLATES.mahnung.de);
+  });
+
+  it("Vorlagen des Markenprofils zuerst (#245): Marke mit Art und allgemein, dann die Firma mit Art und allgemein, dann der Standardtext", () => {
+    const firma = {
+      "rechnung:de": { subject: "Firma {nummer}", body: "Firma allgemein" },
+      "abschlag:de": { subject: "Firma Abschlag", body: "Firma Abschlag" },
+    };
+    const marke = { "rechnung:de": { subject: "Studio {nummer}", body: "" }, "angebot:de": { subject: "", body: "Angebot vom Studio" } };
+    // Die allgemeine Vorlage der Marke geht der genauen der Firma vor; Betreff und Text fallen einzeln zurück
+    expect(resolveMailTemplate(firma, "abschlag", "de", marke)).toEqual({ subject: "Studio {nummer}", body: "Firma Abschlag" });
+    expect(resolveMailTemplate(firma, "storno", "de", marke)).toEqual({ subject: "Studio {nummer}", body: "Firma allgemein" });
+    expect(resolveMailTemplate(firma, "angebot", "de", marke)).toEqual({ subject: DEFAULT_MAIL_TEMPLATES.angebot.de!.subject, body: "Angebot vom Studio" });
+    // Ohne eigene Vorlage gilt die der Firma, auch je Sprache
+    expect(resolveMailTemplate(firma, "abschlag", "de", {})).toEqual(resolveMailTemplate(firma, "abschlag", "de"));
+    expect(resolveMailTemplate(firma, "rechnung", "en", marke)).toEqual(DEFAULT_MAIL_TEMPLATES.rechnung.en);
+    // Benannte Vorlagen gelten für alle Marken; ein leeres Feld nimmt die Vorgabe der Marke
+    const named = [{ id: "w", name: "Wartung", kind: "rechnung" as const, language: "de" as const, subject: "", body: "Wartung" }];
+    expect(mailTemplateChoices(firma, named, "rechnung", "de", marke)).toEqual([
+      { id: null, name: "Standard", subject: "Studio {nummer}", body: "Firma allgemein" },
+      { id: "w", name: "Wartung", subject: "Studio {nummer}", body: "Wartung" },
+    ]);
+  });
+
+  it("Hinweis zum Rückfall einer Vorlage des Markenprofils (#245) nennt Marke oder Firma", () => {
+    const firma = { "rechnung:de": { subject: "Firma", body: "" }, "abschlag:de": { subject: "Firma Abschlag", body: "" } };
+    const marke = { "rechnung:de": { subject: "", body: "Studio" } };
+    expect(mailTemplateFallback(firma, "abschlag", "de", "body", marke)).toEqual({ text: "Studio", source: { kind: "rechnung", marke: true } });
+    expect(mailTemplateFallback(firma, "abschlag", "de", "subject", marke)).toEqual({ text: "Firma Abschlag", source: { kind: "abschlag" } });
+    expect(mailTemplateFallback(firma, "schluss", "de", "subject", marke)).toEqual({ text: "Firma", source: { kind: "rechnung" } });
+    expect(mailTemplateFallback(firma, "rechnung", "de", "body", marke).source).toBe("standard");
+  });
+
+  it("prüft gespeicherte Vorlagen: nur bekannte Schlüssel, leere fallen weg", () => {
+    expect(mailTemplateMapSchema.parse({ "rechnung:de": { subject: " Betreff " }, "storno:de": { subject: " ", body: "" } })).toEqual({
+      "rechnung:de": { subject: "Betreff", body: "" },
+    });
+    expect(mailTemplateMapSchema.safeParse({ "mahnung:en": { subject: "x", body: "" } }).success).toBe(false);
   });
 
   it("Hinweis zum Rückfall und Art einer Rechnung", () => {

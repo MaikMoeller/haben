@@ -31,7 +31,9 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
   });
 
   beforeEach(async () => {
-    await leeren(sql)`truncate company, einrichtung, mail_settings, bankverbindungen, contacts, contact_persons, text_blocks, articles, units, own_accounts,
+    await leeren(
+      sql,
+    )`truncate company, einrichtung, mail_settings, bankverbindungen, contacts, contact_versions, contact_persons, text_blocks, articles, units, own_accounts,
       beleg_layouts, letterhead_profiles, custom_fonts, quote_default_attachments, custom_pages, procedure_details cascade`;
   });
 
@@ -49,9 +51,9 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
         'Muster Design', 'antworten@example.org', 'erika@example.org', ${JSON.stringify({ rechnung: { betreff: "Rechnung {nummer}", text: "Hallo {name}" } })}::jsonb)`;
     await sql`insert into letterhead_profiles(id, name, is_default, settings, brand, email, logo, logo_format, logo_sha256)
       values (${MARKE}, 'Zweite Marke', false, '{}', 'Muster Studio', 'hallo@studio.example', ${Buffer.from(PNG)}, 'png', 'm')`;
-    await sql`insert into contacts(id, kundennummer, name, ort, email, debitor_nr, lexoffice_id, letterhead_profile_id)
-      values (${KUNDE}, 'K-0041', 'Nordwerk GmbH', 'Hamburg', 'buchhaltung@nordwerk.example', 10041, 'lx-41', ${MARKE})`;
-    await sql`insert into contact_persons(contact_id, name, funktion, anrede, created_by) values (${KUNDE}, 'Jana Peters', 'Einkauf', 'Sehr geehrte Frau Peters', 'test-user')`;
+    await sql`insert into contacts(id, kundennummer, name, ort, email, debitor_nr, lexoffice_id, letterhead_profile_id, anrede)
+      values (${KUNDE}, 'K-0041', 'Nordwerk GmbH', 'Hamburg', 'buchhaltung@nordwerk.example', 10041, 'lx-41', ${MARKE}, 'Hallo Nordwerk-Team')`;
+    await sql`insert into contact_persons(contact_id, name, funktion, anrede, is_default, created_by) values (${KUNDE}, 'Jana Peters', 'Einkauf', 'Sehr geehrte Frau Peters', true, 'test-user')`;
     await sql`insert into text_blocks(name, kind, text, contact_id) values ('Rahmenvertrag', 'kopf', 'Gemäß Rahmenvertrag RV-17 berechnen wir:', ${KUNDE})`;
     await sql`insert into bankverbindungen(bezeichnung, iban) values ('Objekt Nord', 'DE02120300000000202051')`;
     await sql`insert into units(label, code) values ('Lizenz', 'C62')`;
@@ -79,7 +81,7 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
     await testinstanz();
     const export_ = await datei();
 
-    expect(export_).toMatchObject({ format: "haben-einstellungen", version: 39, exportedAt: "2026-12-20T10:00:00.000Z" });
+    expect(export_).toMatchObject({ format: "haben-einstellungen", version: 43, exportedAt: "2026-12-20T10:00:00.000Z" });
     expect(export_.company).toMatchObject({
       name: "Muster Design",
       steuernummer: "231/815/08150",
@@ -118,11 +120,19 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
       debitorNr: 10041,
       lexofficeId: "lx-41",
       letterheadProfileId: MARKE,
+      anrede: "Hallo Nordwerk-Team",
       tags: [],
     });
     expect(export_.contacts[0]).not.toHaveProperty("version");
     expect(export_.contactPersons).toEqual([
-      expect.objectContaining({ contactId: KUNDE, name: "Jana Peters", funktion: "Einkauf", anrede: "Sehr geehrte Frau Peters", deactivatedAt: null }),
+      expect.objectContaining({
+        contactId: KUNDE,
+        name: "Jana Peters",
+        funktion: "Einkauf",
+        anrede: "Sehr geehrte Frau Peters",
+        isDefault: true,
+        deactivatedAt: null,
+      }),
     ]);
     expect(export_.contactPersons[0]).not.toHaveProperty("createdBy");
     expect(export_.textBlocks).toEqual([expect.objectContaining({ name: "Rahmenvertrag", kind: "kopf", contactId: KUNDE })]);

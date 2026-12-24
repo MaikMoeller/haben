@@ -10,7 +10,7 @@ import {
   type Kontenrahmen,
   resolveOwnAccount,
 } from "@haben/core";
-import { and, asc, eq, inArray, lt, type SQL } from "drizzle-orm";
+import { and, asc, type Column, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { loadOwnAccountParents } from "../eigene-konten/index.ts";
 
@@ -91,7 +91,31 @@ function zusammenfassen(erste: Zeile, weitere: Zeile) {
   erste.credit += weitere.credit;
 }
 
-/** Buchungen mit ihren Zeilen, nach Datum, Anlage und ID */
+/** Text nach Zeichencode, damit die Reihenfolge nicht von der Sortierregel der Datenbank abhängt */
+const nachCode = (spalte: Column) => sql`${spalte} collate "C"`;
+
+/**
+ * Feste Reihenfolge der Zeilen einer Buchung, nach ihrem Inhalt (#3437): Die Zeilen tragen keine Nummer, nur eine zufällige ID.
+ * An der Reihenfolge hängt, welche von gleich hohen Zeilen den Rundungscent einer Teilzahlung bekommt (zahlungsStand) und auf
+ * welche von mehreren Zeilen desselben Kontos eine Verrechnung geht (restNachVerrechnungen).
+ *
+ * Haben vor Soll: Eine Umbuchung zwischen „Umsatzsteuer“ und „nicht fällig“ hat zwei gleich hohe Zeilen, deren Konten in SKR03
+ * und SKR04 umgekehrt liegen. Danach das höhere Konto: Bei Erlösen und Steuer gehört es in beiden Rahmen zum höheren Satz, der
+ * auch in den Nebenbüchern vorn steht (paidTaxShares). Zeilen, die in allen Spalten gleich sind, sind austauschbar, ohne die ID.
+ * Wer Journalzeilen selbst lädt und mit zahlungsAnteil aufteilt, sortiert ebenso, sonst liegt der Cent woanders als in der EÜR.
+ */
+export const zeilenfolge = (l: typeof schema.journalLines) => [
+  asc(sql`${l.debit} > 0`),
+  desc(nachCode(l.account)),
+  asc(nachCode(l.taxCode)),
+  asc(l.euerGruppierung),
+  asc(nachCode(l.kost1)),
+  asc(nachCode(l.kost2)),
+  asc(l.debit),
+  asc(l.credit),
+];
+
+/** Buchungen mit ihren Zeilen: nach Datum, Anlage und ID, darin die Zeilen nach `zeilenfolge` */
 export async function buchungen(q: Db | Tx, where: SQL | undefined, mitKostenstellen = false): Promise<Buchung[]> {
   const e = schema.journalEntries;
   const l = schema.journalLines;
@@ -115,7 +139,7 @@ export async function buchungen(q: Db | Tx, where: SQL | undefined, mitKostenste
     .from(l)
     .innerJoin(e, eq(e.id, l.entryId))
     .where(where)
-    .orderBy(asc(e.date), asc(e.createdAt), asc(e.id));
+    .orderBy(asc(e.date), asc(e.createdAt), asc(e.id), ...zeilenfolge(l));
   const byId = new Map<string, Buchung>();
   const kontenDerGegenbuchung = new Map<string, string[]>();
   // Kostenstellen teilen Buchungszeilen für Journal und DATEV. Für die EÜR bleiben diese Centbeträge vor der Rundung
@@ -215,9 +239,36 @@ export function anhaengen<T>(map: Map<string, T[]>, key: string, b: T) {
   else map.set(key, [b]);
 }
 
+/** Position der Buchungen im Audit-Log (ID des INSERT) */
+export async function positionen(q: Db | Tx, ids: string[]): Promise<Map<string | null, number>> {
+  const log = schema.auditLog;
+  const result = new Map<string | null, number>();
+  for (const block of bloecke(ids))
+    for (const r of await q
+      .select({ rowId: log.rowId, id: log.id })
+      .from(log)
+      .where(and(eq(log.tableName, "journal_entries"), eq(log.action, "INSERT"), inArray(log.rowId, block))))
+      result.set(r.rowId, r.id);
+  return result;
+}
+
 /**
- * Buchungen je Rechnung bzw. Beleg (Herkunft `typ`), je ID in der Reihenfolge von `buchungen`. Alle Buchungen einer ID
- * stehen im selben Block, die Reihenfolge ist deshalb dieselbe wie mit einer Abfrage je ID.
+ * Stellt Buchungen vom selben Tag in die Reihenfolge, in der sie entstanden sind: Storno und Aufhebung einer Verrechnung in
+ * einer Transaktion haben dasselbe created_at, danach entschiede die zufällige ID der Buchung (#3437).
+ */
+async function nachEntstehung(q: Db | Tx, listen: Buchung[][]) {
+  const amSelbenTag = listen.filter((liste) => liste.some((b, i) => b.date === liste[i - 1]?.date));
+  const position = await positionen(
+    q,
+    amSelbenTag.flatMap((liste) => liste.map((b) => b.id)),
+  );
+  // Fehlen die Einträge im Audit-Log (nicht vorgesehen), bleibt die Reihenfolge von `buchungen`
+  for (const liste of amSelbenTag) liste.sort((a, b) => (a.date === b.date ? (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0) : a.date < b.date ? -1 : 1));
+}
+
+/**
+ * Buchungen je Rechnung bzw. Beleg (Herkunft `typ`), je ID nach Datum und Entstehung. Alle Buchungen einer ID stehen im
+ * selben Block, die Reihenfolge ist deshalb dieselbe wie mit einer Abfrage je ID.
  */
 export async function buchungenJe(
   q: Db | Tx,
@@ -230,10 +281,10 @@ export async function buchungenJe(
   for (const block of bloecke([...new Set(ids)]))
     for (const b of await buchungen(q, and(eq(e.sourceType, typ), inArray(e.sourceId, block), vorDatum ? lt(e.date, vorDatum) : undefined), mitKostenstellen))
       anhaengen(result, b.sourceId, b);
+  await nachEntstehung(q, [...result.values()]);
   return result;
 }
 
-/** Zahlungen, Ausbuchungen und Bareinnahmen je Rechnung: ihre IDs, in Blöcken der Rechnungen geladen */
 /**
  * Das Zwischenkonto der noch nicht abziehbaren Vorsteuer (SKR03 1548, SKR04 1434; #693, #786) zählt wie die Vorsteuer: In
  * der EÜR ist gezahlte Vorsteuer Betriebsausgabe im Jahr der Zahlung (§ 11 Abs. 2 EStG), gleich, ob sie bis zur Ausführung

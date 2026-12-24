@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
 import { useAction } from "../lib/use-action.ts";
 import { deleteContactPersonFn, saveContactPerson, setContactPersonActiveFn } from "../server/functions/contact-persons.ts";
@@ -10,9 +10,11 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Trait } from "./Status.tsx";
 
 /**
- * Ansprechpartner eines Kontakts (#424): Name, Anrede, E-Mail, Telefon und Funktion. Im Entwurf von Rechnung und Angebot wählbar;
- * im PDF steht „z. Hd. <Name>“, in der E-Rechnung der Name als BT-56. Die Anrede setzt nur {anrede} im Text des Belegs ein (#3129). Löschen lässt sich
- * eine Person nur, solange sie auf keinem Angebot und keiner Rechnung steht (#3832), sonst nur deaktivieren.
+ * Ansprechpartner eines Kontakts (#424): Name, Anrede, E-Mail, Telefon und Funktion. Im Entwurf von Rechnung und Angebot wählbar
+ * und in der Vorlage einer wiederkehrenden Rechnung (#3465); im PDF steht „z. Hd. <Name>“, in der E-Rechnung der Name als BT-56.
+ * Die Anrede setzt nur {anrede} im Text des Belegs ein (#3129). Löschen lässt sich eine Person nur, solange sie auf keinem
+ * Angebot, keiner Rechnung und in keiner Vorlage steht (#3832), sonst nur deaktivieren. Höchstens eine aktive Person ist der
+ * Standard, den neue Rechnungen, Angebote und Vorlagen vorwählen (#3880).
  */
 
 export type ContactPersonRow = {
@@ -22,12 +24,27 @@ export type ContactPersonRow = {
   telefon: string;
   funktion: string;
   anrede: string;
+  isDefault: boolean;
   deactivatedAt: string | null;
-  /** Steht auf einem Angebot oder einer Rechnung, auch als Entwurf */
+  /** Steht auf einem Angebot oder einer Rechnung, auch als Entwurf, oder in der Vorlage einer wiederkehrenden Rechnung */
   inUse: boolean;
 };
 
 type Props = { contactId: string; persons: ContactPersonRow[] };
+
+/** Die Angaben aus PersonFormular, wie saveContactPerson sie erwartet */
+function personAusFormular(formular: HTMLFormElement) {
+  const form = new FormData(formular);
+  const text = (name: string) => String(form.get(name) ?? "");
+  return {
+    name: text("name"),
+    anrede: text("anrede"),
+    email: text("email"),
+    telefon: text("telefon"),
+    funktion: text("funktion"),
+    isDefault: form.has("isDefault"),
+  };
+}
 
 export function ContactPersonsCard({ contactId, persons }: Props) {
   const router = useRouter();
@@ -51,8 +68,7 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const text = (name: string) => String(form.get(name) ?? "");
+    const person = personAusFormular(event.currentTarget);
     const target = editing;
     void run(
       async () => {
@@ -60,7 +76,7 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
           data: {
             contactId,
             ...(target && target !== "neu" ? { id: target.id } : {}),
-            person: { name: text("name"), anrede: text("anrede"), email: text("email"), telefon: text("telefon"), funktion: text("funktion") },
+            person,
           },
         });
         await router.invalidate();
@@ -97,9 +113,10 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
         Ansprechpartner
       </h2>
       <p className="small muted" style={{ margin: 0 }}>
-        Im Angebot und in der Rechnung wählbar; das PDF nennt sie als „z. Hd.“ unter dem Firmennamen, die E-Rechnung als Ansprechpartner des Käufers. Beleg und
-        Mahnung behalten den Stand vom Festschreiben, auch wenn sich die Person später ändert. Wer nicht mehr dabei ist, wird deaktiviert. Löschen geht, solange
-        die Person auf keinem Angebot und keiner Rechnung steht, auch nicht im Entwurf.
+        Im Angebot, in der Rechnung und in der Vorlage einer wiederkehrenden Rechnung wählbar; das PDF nennt die Person als „z. Hd.“ unter dem Firmennamen, die
+        E-Rechnung als Ansprechpartner des Käufers. Beleg und Mahnung behalten den Stand vom Festschreiben, auch wenn sich die Person später ändert. Wer nicht
+        mehr dabei ist, wird deaktiviert. Löschen geht, solange die Person auf keinem Angebot und keiner Rechnung steht, auch nicht im Entwurf, und in keiner
+        Vorlage gewählt ist.
       </p>
       <NoticeBanner notice={notice} />
       <ConfirmDialog
@@ -111,7 +128,8 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
         onClose={() => setLoeschen(null)}
       >
         <p>
-          Die Person steht auf keinem Angebot und keiner Rechnung. Löschen lässt sich nicht rückgängig machen; ihr letzter Stand bleibt im Änderungsprotokoll.
+          Die Person steht auf keinem Angebot, auf keiner Rechnung und in keiner Vorlage. Löschen lässt sich nicht rückgängig machen; ihr letzter Stand bleibt
+          im Änderungsprotokoll.
         </p>
       </ConfirmDialog>
       {persons.map((person) => (
@@ -170,6 +188,7 @@ function PersonZeile({
     <div className="history-row stack" style={{ alignItems: "stretch", gap: 4 }}>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <strong>{person.name}</strong>
+        {person.isDefault && <Trait>Standard</Trait>}
         {person.deactivatedAt && <Trait>deaktiviert</Trait>}
       </div>
       {(person.funktion || person.email || person.telefon) && (
@@ -216,6 +235,7 @@ function PersonFormular({
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onAbbrechen: () => void;
 }) {
+  const standardHinweis = useId();
   return (
     <form noValidate className="stack" onSubmit={nachPruefung(onSubmit)} aria-label={person === null ? "Neuer Ansprechpartner" : "Ansprechpartner ändern"}>
       <Field label="Name">{(control) => <input {...control} name="name" required maxLength={100} defaultValue={person?.name} autoFocus />}</Field>
@@ -229,6 +249,17 @@ function PersonFormular({
       <Field label="Funktion" hint="Funktion oder Abteilung, etwa „Einkauf“. Steht nur hier, nicht im PDF und nicht in der E-Rechnung.">
         {(control) => <input {...control} name="funktion" maxLength={100} defaultValue={person?.funktion} />}
       </Field>
+      {!person?.deactivatedAt && (
+        <div className="checkbox-hinted">
+          <label className="checkbox">
+            <input type="checkbox" name="isDefault" defaultChecked={person?.isDefault} aria-describedby={standardHinweis} />
+            Standard für neue Belege
+          </label>
+          <span id={standardHinweis} className="field-hint">
+            In neuen Rechnungen und Angeboten gleich ausgewählt. Höchstens eine Person je Kontakt.
+          </span>
+        </div>
+      )}
       <div className="actions">
         <button type="button" className="btn" disabled={busy} onClick={onAbbrechen}>
           Abbrechen

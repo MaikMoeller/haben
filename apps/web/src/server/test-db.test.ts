@@ -100,17 +100,18 @@ describe.skipIf(!testDatabaseUrl)("Worker-Datenbank wiederverwenden (Postgres)",
       const [seqReset] = await second<{ v: string }[]>`select nextval('public.documents_extraction_queue_seq')::text as v`;
       expect(seqReset!.v).toBe("1");
 
-      // leeren() mit CASCADE löscht Kind-Tabellen (contact_versions, per Trigger angelegt) per DELETE ohne neues Relfilenode
+      // leeren() mit CASCADE löscht Kind-Tabellen (contact_persons, per Fremdschlüssel) per DELETE ohne neues Relfilenode
       const relfilenodeOf = async (t: string) =>
         (await second<{ n: string }[]>`select relfilenode::text as n from pg_class where oid = ${`public.${t}`}::regclass`)[0]!.n;
       const contactsNode = await relfilenodeOf("contacts");
       await second`insert into contacts (id, name, strasse, plz, ort, land) values ('00000000-0000-4000-8000-000000000001', 'Kunde', 'Str 1', '10115', 'Berlin', 'DE')`;
-      expect(await second`select contact_id from contact_versions`).toHaveLength(1);
+      await second`insert into contact_persons (contact_id, name, created_by) values ('00000000-0000-4000-8000-000000000001', 'Person', 'test')`;
+      expect(await second`select contact_id from contact_persons`).toHaveLength(1);
       // Ohne CASCADE muss Postgres RESTRICT melden (Rückfall auf echtes TRUNCATE)
       await expect(leeren(second)`truncate contacts`).rejects.toThrow(/foreign key/i);
       await leeren(second)`truncate contacts cascade`;
       expect(await second`select id from contacts`).toEqual([]);
-      expect(await second`select contact_id from contact_versions`).toEqual([]);
+      expect(await second`select contact_id from contact_persons`).toEqual([]);
       expect(await relfilenodeOf("contacts")).toBe(contactsNode);
 
       // RESTART IDENTITY im schnellen DELETE-Pfad setzt die zugehörige Sequenz ohne neues Relfilenode zurück

@@ -110,16 +110,7 @@ describe.skipIf(!testDatabaseUrl)("Nummernkreis je Kunde (Postgres, #1426)", () 
     // Je Kontakt genau eine Sperre, damit klar ist, welcher Fremdschlüssel ihn festhält
     await sql`insert into invoice_number_counters (year, last, contact_id) values (2026, 1, ${contactA})`;
     await sql`insert into quote_number_counters (year, last, contact_id) values (2026, 1, ${contactB})`;
-    const loeschen = (contact: string, stattdessen: RegExp) =>
-      expect(
-        sql.begin(async (tx) => {
-          // contacts ist nur anhängbar (0003): die Sperr-Trigger nur für diese Transaktion aussetzen
-          await tx`alter table contacts disable trigger contacts_no_delete`;
-          await tx`alter table contact_versions disable trigger contact_versions_append_only`;
-          await tx`delete from contact_versions where contact_id = ${contact}`;
-          await tx`delete from contacts where id = ${contact}`;
-        }),
-      ).rejects.toThrow(stattdessen);
+    const loeschen = (contact: string, stattdessen: RegExp) => expect(sql`delete from contacts where id = ${contact}`).rejects.toThrow(stattdessen);
     await loeschen(contactA, /invoice_number_counters/);
     await loeschen(contactB, /quote_number_counters/);
     // Belegkreis: je ein Beleg von C trägt den Kreis eines frischen Kontakts

@@ -24,6 +24,22 @@ export interface BelegZeile {
   rechnung: Cents;
 }
 
+/**
+ * Reine Umbuchung zwischen „Umsatzsteuer“ und „nicht fällig“: Steuer, die eine Korrektur erst mit der Rückzahlung mindert
+ * (#853, advance-vat.ts), keine Buchung der Rechnung selbst. Den Anteil ohne Steuer meldet darin eine Zeile auf den
+ * Forderungen ohne Betrag, nur mit Bemessungsgrundlage (istZahlungsanteil, #3908); bei einer Minderung nur zu 0 % ist sie die
+ * einzige. Die Buchung der Rechnung selbst trägt nie eine Bemessungsgrundlage: Stehen ihre Forderung und ihre Erlöse ohne
+ * Betrag da oder fehlen alle Zeilen, ist sie verfälscht und wird verglichen.
+ */
+function reineSteuerumbuchung(
+  zeilen: readonly { account: string; debit: Cents; credit: Cents; basis: Cents | null }[],
+  steuerkonten: ReadonlySet<string>,
+  forderungen: string,
+): boolean {
+  const meldezeile = (l: (typeof zeilen)[number]) => l.account === forderungen && l.debit === 0 && l.credit === 0 && l.basis !== null;
+  return zeilen.length > 0 && zeilen.every((l) => steuerkonten.has(l.account) || meldezeile(l));
+}
+
 /** Rechnungen, deren Buchung im Jahr liegt, mit Abweichungen zwischen Rechnung und Buchung */
 export async function belegZeilen(year: number, q: Db | Tx = db): Promise<BelegZeile[]> {
   const e = schema.journalEntries;
@@ -52,6 +68,7 @@ export async function belegZeilen(year: number, q: Db | Tx = db): Promise<BelegZ
       debit: schema.journalLines.debit,
       credit: schema.journalLines.credit,
       taxCode: schema.journalLines.taxCode,
+      basis: schema.journalLines.basis,
     })
     .from(schema.journalLines)
     .where(
@@ -69,9 +86,7 @@ export async function belegZeilen(year: number, q: Db | Tx = db): Promise<BelegZ
     const a = ACCOUNTS[entry.kontenrahmen as Kontenrahmen];
     const steuerkonten = new Set<string>([...Object.values(a.ust), ...Object.values(a.ustNichtFaellig)]);
     const eigene = lines.filter((l) => l.entryId === entry.id);
-    // Reine Umbuchung zwischen „Umsatzsteuer“ und „nicht fällig“: Steuer, die eine Korrektur erst mit der Rückzahlung
-    // mindert (#853, advance-vat.ts); sie ist keine Buchung der Rechnung selbst
-    if (eigene.every((l) => steuerkonten.has(l.account))) continue;
+    if (reineSteuerumbuchung(eigene, steuerkonten, a.forderungen)) continue;
     const haben = (l: (typeof eigene)[number]) => l.credit - l.debit;
     // Korrektur einer übernommenen Rechnung (legacyCorrectionPosting): das Netto auf dem Saldenvortrag, bei Ist ohne Schlüssel
     const netto = eigene

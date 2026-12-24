@@ -16,6 +16,7 @@ export const FORMAT_NAMEN: Record<StatementFormat, string> = {
   "c24-csv": "C24",
   "consorsbank-csv": "Consorsbank",
   "volksbank-csv": "Volks- und Raiffeisenbank",
+  "easybank-xlsx": "easybank",
   "deutsche-bank-group-csv": "Deutsche Bank",
   "csv-zuordnung": "CSV mit eigener Zuordnung",
   camt053: "CAMT.053",

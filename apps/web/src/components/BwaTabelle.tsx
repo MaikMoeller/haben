@@ -1,4 +1,14 @@
-import { BWA_ANTEIL, bwaAbweichungText, bwaAnteilText, bwaZeileLeer, bwaZeitraumText, formatEuro, sichtbareZeilen, type Zeitraum } from "@haben/core";
+import {
+  BWA_ANTEIL,
+  bwaAbweichungText,
+  bwaAnteilText,
+  bwaZeileLeer,
+  bwaKumuliertText,
+  bwaZeitraumText,
+  formatEuro,
+  sichtbareZeilen,
+  type Zeitraum,
+} from "@haben/core";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import type { BwaBericht, BwaZeileWerte } from "../server/modules/auswertungen/index.ts";
@@ -68,11 +78,11 @@ export function BwaTabelle({
                 </>
               )}
               <th scope="col" className="num">
-                Kumuliert {bwaZeitraumText(bericht.kumuliert, true)}
+                {bwaKumuliertText(bericht.kumuliert)}
               </th>
               {bericht.vergleichKumuliert && (
                 <th scope="col" className="num">
-                  Kumuliert {bwaZeitraumText(bericht.vergleichKumuliert, true)}
+                  {bwaKumuliertText(bericht.vergleichKumuliert)}
                 </th>
               )}
             </tr>

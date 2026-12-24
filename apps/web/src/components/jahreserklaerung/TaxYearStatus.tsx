@@ -11,7 +11,8 @@ export const JAHR_LAEUFT_ID = "jahr-laeuft";
  */
 function taxReturns(data: Data) {
   if (data.kapg) return [data.ust, data.kapg.kst, data.kapg.gewst];
-  return data.gewinnermittlung === "bilanz" ? [data.ust] : [data.ust, data.euer];
+  // Mit eingeschalteten Betrieben ist die Anlage EÜR erst mit der Abgabe jedes Betriebs erledigt (#484)
+  return data.gewinnermittlung === "bilanz" ? [data.ust] : [data.ust, ...(data.euer.betriebe ?? [data.euer])];
 }
 
 /** Status der ganzen Seite neben dem Titel (DESIGN.md › Seitenkopf): einmal statt an jeder Erklärung */

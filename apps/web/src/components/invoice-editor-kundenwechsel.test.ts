@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
  * Kundenwechsel im Rechnungseditor mit Umsatzsteuer-Vorgabe (#2512). Ohne DOM spielt eine kleine Hook-Laufzeit React nach: Updates eines Hooks werden
@@ -80,6 +80,7 @@ const kunde = (id: string, mehr: object) => ({
 });
 
 const stufe = (days: number, percent: number) => ({ days, percent });
+const person = (id: string, contactId: string, isDefault = false) => ({ id, contactId, name: `Person ${id}`, anrede: "", deactivated: false, isDefault });
 
 const kontext = {
   contacts: [
@@ -108,7 +109,7 @@ const kontext = {
   companyPaymentTermDays: 14,
   planTemplates: [],
   mandates: [],
-  contactPersons: [],
+  contactPersons: [person("einkauf", "lang"), person("buchhaltung", "lang", true), person("a", "kurz"), person("b", "kurz"), person("allein", "skonto")],
   bankverbindungen: [],
   standardIban: "",
 };
@@ -226,6 +227,28 @@ describe("Rechnungseditor: Vorgabe passt nach dem Wechsel zur Kleinunternehmerre
     alsKleinunternehmer("bau").chooseTreatment("steuerfrei");
     laufzeit.anwenden();
     expect(render(klein).vorgabeHinweis).toBeUndefined();
+  });
+});
+
+describe.each(["rechnung", "angebot"])("Editor (%s): Ansprechpartner beim Kundenwechsel (#3880)", (kind) => {
+  const waehle = (tun: (editor: ReturnType<typeof render>) => void) => {
+    tun(render({ kind }));
+    laufzeit.anwenden();
+    return render({ kind }).contactPersonId;
+  };
+
+  beforeEach(() => {
+    laufzeit.slots.length = 0;
+  });
+
+  it("wählt den Standard des Kunden, ohne Standard wie bisher nur den einzigen", () => {
+    expect(["lang", "kurz", "skonto", "london"].map((id) => waehle((e) => e.chooseContact(id)))).toEqual(["buchhaltung", "", "allein", ""]);
+  });
+
+  it.each(["einkauf", ""])("lässt sich danach auf „%s“ stellen; derselbe Kunde noch einmal setzt das nicht zurück", (wahl) => {
+    expect(waehle((e) => e.chooseContact("lang"))).toBe("buchhaltung");
+    expect(waehle((e) => e.setContactPersonId(wahl))).toBe(wahl);
+    expect(waehle((e) => e.chooseContact("lang"))).toBe(wahl);
   });
 });
 

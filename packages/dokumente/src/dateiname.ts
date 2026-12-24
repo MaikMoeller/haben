@@ -35,11 +35,12 @@ const companyPart = (company: string) =>
     .replace(/^-+|[-.]+$/g, "");
 
 /**
- * Dateiname eines Belegs, der das Haus verlässt, mit dem Betrieb hinten (#2535): „Angebot-AN-2026-1-Muster-GmbH.pdf“.
- * `company` ist der Name, wie er auf dem Beleg steht, mit Rechtsform und Umlauten; ohne ihn endet der Name mit `stem`.
- * Ist der ganze Name länger als MAX_BYTES, wird der Betrieb gekürzt.
+ * Dateiname einer Datei, die das Haus verlässt, mit dem Betrieb hinten (#2535): „Angebot-AN-2026-1-Muster-GmbH.pdf“,
+ * „EÜR-2026-Erika-Muster-IT.csv“. `company` ist der Name, wie er auf dem Beleg steht, sonst der aus den Firmendaten, mit
+ * Rechtsform und Umlauten; ohne ihn endet der Name mit `stem`. Ist der ganze Name länger als MAX_BYTES, wird der
+ * Betrieb gekürzt.
  */
-export function companyFilename(stem: string, company: string | null | undefined, extension: "pdf" | "xml"): string {
+export function companyFilename(stem: string, company: string | null | undefined, extension: "pdf" | "xml" | "csv"): string {
   const max = MAX_BYTES - byteLength(`.${extension}`);
   const start = cutToBytes(fileSafe(stem), max);
   const suffix = cutToBytes(companyPart(company ?? ""), max - byteLength(`${start}-`));

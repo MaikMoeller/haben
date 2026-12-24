@@ -1,7 +1,7 @@
 import type { Kontenrahmen } from "@haben/core";
 import { and, eq, inArray } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
-import { anhaengen, BLOCK, bloecke, buchungen, buchungenJe, offenerPosten, type Buchung, type Zeile } from "./euer-journal-buchungen.ts";
+import { anhaengen, BLOCK, bloecke, buchungen, buchungenJe, offenerPosten, positionen, type Buchung, type Zeile } from "./euer-journal-buchungen.ts";
 
 async function ausgleichsIds(q: Db | Tx, invoiceIds: string[]): Promise<Map<string, string[]>> {
   const result = new Map<string, string[]>();
@@ -29,19 +29,6 @@ function gruppen(ids: Map<string, string[]>): string[][] {
     }
   }
   return result.map(({ rechnungen }) => rechnungen);
-}
-
-/** Position der Buchungen im Audit-Log (ID des INSERT) */
-async function positionen(q: Db | Tx, ids: string[]): Promise<Map<string | null, number>> {
-  const log = schema.auditLog;
-  const result = new Map<string | null, number>();
-  for (const block of bloecke(ids))
-    for (const r of await q
-      .select({ rowId: log.rowId, id: log.id })
-      .from(log)
-      .where(and(eq(log.tableName, "journal_entries"), eq(log.action, "INSERT"), inArray(log.rowId, block))))
-      result.set(r.rowId, r.id);
-  return result;
 }
 
 /**

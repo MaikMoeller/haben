@@ -123,7 +123,7 @@ describe.skipIf(!testDatabaseUrl)("Tags an Kontakten (PostgreSQL, #2377)", () =>
   });
 
   it("hängt mit Kaskade am Kontakt, ohne am Tag, und lehnt TRUNCATE ab", async () => {
-    // Kontakte lassen sich heute nicht löschen (nur ergänzen); die Kaskade hält Zuordnungen nie verwaist, falls doch
+    // Wer einen Kontakt löscht (#3830), löscht seine Zuordnungen mit
     const fks = await sql<{ conname: string; confdeltype: string }[]>`
       select conname, confdeltype from pg_constraint where conrelid = 'contact_tags'::regclass and contype = 'f' order by conname`;
     expect(fks).toEqual([

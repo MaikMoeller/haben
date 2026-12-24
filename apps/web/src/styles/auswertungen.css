@@ -274,6 +274,10 @@
 .jump-target { scroll-margin-top: 56px; }
 /* BWA (#1380): je Zeile der EÜR eine Tabelle, ihr Titel linksbündig über der Tabelle */
 .bwa-details caption { caption-side: top; text-align: left; font-weight: 600; padding: 16px 0 4px; }
+/* Datum und Betrag stehen auf der ersten Zeile eines umbrochenen Links; ein inline-block (styles.css) richtete sie an der letzten aus */
+@media (max-width: 720px) {
+  .bwa-details td a { display: inline-flex; }
+}
 /* Konten und Anlagen der Form 01 (BwaForm01.tsx) gleich breit: mindestens die Karte, sonst so breit wie die breitere Tabelle */
 .bwa-konten-tabellen { display: inline-block; min-width: 100%; vertical-align: top; }
 .bwa-konten-tabellen > table + table { margin-top: 12px; }

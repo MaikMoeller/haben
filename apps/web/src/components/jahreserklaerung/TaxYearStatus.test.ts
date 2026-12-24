@@ -39,6 +39,12 @@ describe("TaxYearStatus", () => {
     expect(html({ ust: gesendet, euer: vermerkt })).toContain("Alle abgegeben");
   });
 
+  it("verlangt mit Betrieben die Anlage EÜR jedes Betriebs (#484)", () => {
+    const euer = (betriebe: object[]) => ({ ...offen, betriebe });
+    expect(html({ ust: gesendet, euer: euer([gesendet, offen]) })).toBe("");
+    expect(html({ ust: gesendet, euer: euer([gesendet, vermerkt]) })).toContain("Alle abgegeben");
+  });
+
   // Kleinunternehmer ab 2024: nicht geschuldet (§ 18 Abs. 3 UStG), also nichts offen
   it("wartet nicht auf eine Umsatzsteuererklärung, die niemand schuldet", () => {
     expect(html({ ust: { ...offen, geschuldet: false }, euer: gesendet })).toContain("Alle abgegeben");

@@ -1,10 +1,13 @@
 import type { DunningLevel } from "@haben/core";
 import { UserError } from "../../errors.ts";
-import { and, asc, eq, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import { z } from "zod";
+import { standardAus } from "../../../lib/standard-texte.ts";
 import { withActor } from "../../db/actor.ts";
 import { type Db, db, schema, type Tx } from "../../db/index.ts";
 import { contactRoleProblem } from "./contacts.ts";
+import { profilBedingung } from "./markenprofil-zeile.ts";
+import { markenprofilProblem } from "./markenprofile.ts";
 
 /**
  * Textbausteine: Kopf- und Fußtexte zum Einfügen in Rechnungen, Angebote und wiederkehrende Rechnungen.
@@ -23,30 +26,38 @@ export const textBlockInputSchema = z.object({
   contactId: z.uuid().nullable().default(null),
   /** Standard für diese Belegart (#1494); null = kein Standard */
   standardFuer: z.enum(schema.textBlockStandards).nullable().default(null),
+  /** Standard nur für dieses Markenprofil (#245); null = für alle */
+  letterheadProfileId: z.uuid().nullable().default(null),
 });
 
 export type TextBlockInput = z.input<typeof textBlockInputSchema>;
 
 /** Was gegen den Standard spricht: Ein Standard gilt für alle Kunden, und der Lieferschein hat nur einen Hinweis (Fußtext) */
 function standardProblem(values: z.output<typeof textBlockInputSchema>): string | null {
-  if (!values.standardFuer) return null;
+  if (!values.standardFuer) return values.letterheadProfileId ? "Ein Markenprofil passt nur zu einem Standard; wähle zuerst, wofür er gilt." : null;
   if (values.contactId) return "Ein Standard gilt für alle Kunden; ein Baustein für einen Kunden kann kein Standard sein.";
   if (values.standardFuer === "lieferschein" && values.kind === "kopf")
     return "Der Lieferschein hat nur einen Hinweis; als Standard geht dort nur ein Fußtext.";
   return null;
 }
 
-/** Ein neuer Standard löst den bisherigen derselben Belegart und Art ab (höchstens einer, text_blocks_standard) */
+const KEIN_STANDARD = { standardFuer: null, letterheadProfileId: null } as const;
+
+/** Ein neuer Standard löst den bisherigen derselben Belegart, Art und Marke ab (höchstens einer, text_blocks_standard) */
 async function standardAbloesen(tx: Tx, values: z.output<typeof textBlockInputSchema>, id: string | null) {
-  if (!values.standardFuer) return;
-  const problem = standardProblem(values);
+  const problem = standardProblem(values) ?? (await markenprofilProblem(tx, values.letterheadProfileId));
   if (problem) throw new TextBlockError(problem);
+  if (!values.standardFuer) return;
   const gleich = and(
     eq(schema.textBlocks.standardFuer, values.standardFuer),
     eq(schema.textBlocks.kind, values.kind),
+    values.letterheadProfileId ? eq(schema.textBlocks.letterheadProfileId, values.letterheadProfileId) : isNull(schema.textBlocks.letterheadProfileId),
     id ? ne(schema.textBlocks.id, id) : undefined,
   );
-  await tx.update(schema.textBlocks).set({ standardFuer: null, updatedAt: new Date() }).where(gleich);
+  await tx
+    .update(schema.textBlocks)
+    .set({ ...KEIN_STANDARD, updatedAt: new Date() })
+    .where(gleich);
 }
 
 /** Standard der Mahnung einer Stufe (#1678): je Stufe ein eigener, ohne ihn gelten die Vorschläge der Stufe (DUNNING_TEXTS) */
@@ -54,14 +65,27 @@ export const mahnstufeStandard = (level: DunningLevel) => `mahnstufe_${level}` a
 
 /**
  * Texte des Standards einer Belegart (#1494): Kopftext für die Einleitung, Fußtext für Hinweis bzw. Schlusstext; leer
- * ohne Standard. Platzhalter bleiben stehen; eingesetzt werden sie in Vorschau und beim Festschreiben (#1334).
+ * ohne Standard. `profil` ist das Markenprofil des Belegs (#245, null = Standardprofil): Sein eigener Standard geht dem für
+ * alle vor, Kopf- und Fußtext einzeln. Platzhalter bleiben stehen; eingesetzt werden sie in Vorschau und beim Festschreiben (#1334).
  */
-export async function standardTexte(belegart: schema.TextBlockStandard, q: Db | Tx = db): Promise<{ kopf: string; fuss: string }> {
+export async function standardTexte(
+  belegart: schema.TextBlockStandard,
+  profil: string | null | undefined,
+  q: Db | Tx = db,
+): Promise<{ kopf: string; fuss: string }> {
+  const { textBlocks, letterheadProfiles } = schema;
+  const marke = q.select({ id: letterheadProfiles.id }).from(letterheadProfiles).where(profilBedingung(profil));
   const rows = await q
-    .select({ kind: schema.textBlocks.kind, text: schema.textBlocks.text })
-    .from(schema.textBlocks)
-    .where(and(eq(schema.textBlocks.standardFuer, belegart), isNull(schema.textBlocks.archivedAt)));
-  return { kopf: rows.find((r) => r.kind === "kopf")?.text ?? "", fuss: rows.find((r) => r.kind === "fuss")?.text ?? "" };
+    .select({ kind: textBlocks.kind, text: textBlocks.text, letterheadProfileId: textBlocks.letterheadProfileId })
+    .from(textBlocks)
+    .where(
+      and(
+        eq(textBlocks.standardFuer, belegart),
+        isNull(textBlocks.archivedAt),
+        or(isNull(textBlocks.letterheadProfileId), inArray(textBlocks.letterheadProfileId, marke)),
+      ),
+    );
+  return standardAus(rows);
 }
 
 /** Nach Art (Kopftext vor Fußtext), dann nach Bezeichnung */
@@ -127,7 +151,7 @@ export async function setTextBlockArchived(actor: string, id: string, archived: 
   const [row] = await withActor(actor, (tx) =>
     tx
       .update(schema.textBlocks)
-      .set({ archivedAt: archived ? new Date() : null, ...(archived ? { standardFuer: null } : {}), updatedAt: new Date() })
+      .set({ archivedAt: archived ? new Date() : null, ...(archived ? KEIN_STANDARD : {}), updatedAt: new Date() })
       .where(eq(schema.textBlocks.id, id))
       .returning({ id: schema.textBlocks.id }),
   );

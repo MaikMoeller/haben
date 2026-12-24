@@ -39,9 +39,12 @@ import { loadOwnAccountParents, refreshOwnAccountNames } from "../eigene-konten/
  * bwa-afa.ts): Die gebuchte verlässt den Buchungstag, eine noch nicht gebuchte kommt mit dem Restbuchwert aus dem Plan.
  */
 
-/** Saldo eines Kontos im Zeitraum, mit der Nummer, wie gebucht */
+/** Saldo eines Kontos im Zeitraum, mit der Nummer, wie gebucht; aus Buchungen des Anlagenverzeichnisses je Anlage */
 interface KontoSaldo extends Form01Saldo {
   konto: string;
+  anlage?: { id: string; name: string };
+  /** Aus dem Plan statt aus einer Buchung */
+  ausPlan?: boolean;
 }
 
 /** Konten der regelmäßigen AfA (AfA, Kfz, GWG, Sammelposten) je Kontenrahmen; SKR04 4855 etwa ist dort ein Restbuchwert */
@@ -59,18 +62,27 @@ function regelmaessigeAfa(): SQL {
 async function salden(zeitraum: Zeitraum, q: Db | Tx): Promise<KontoSaldo[]> {
   const e = schema.journalEntries;
   const l = schema.journalLines;
+  const a = schema.assets;
   const rows = await q
-    .select({ kontenrahmen: e.kontenrahmen, account: l.account, saldo: sql<string>`sum(${l.debit} - ${l.credit})` })
+    .select({ kontenrahmen: e.kontenrahmen, account: l.account, anlageId: a.id, anlageName: a.name, saldo: sql<string>`sum(${l.debit} - ${l.credit})` })
     .from(l)
     .innerJoin(e, eq(l.entryId, e.id))
+    // Restbuchwert und Entnahme einer Anlage: im Drilldown und im Nachweis auch nach dem Buchen mit ihrem Namen
+    .leftJoin(a, and(eq(e.sourceType, "asset"), eq(a.id, e.sourceId)))
     // Herkunft „eroeffnung“: Saldenvorträge aus der Vorbuchhaltung, wie in der Saldenliste (ledger.ts)
     .where(and(gte(e.date, zeitraum.von), lte(e.date, zeitraum.bis), ne(e.sourceType, "eroeffnung"), not(regelmaessigeAfa())))
-    .groupBy(e.kontenrahmen, l.account);
+    .groupBy(e.kontenrahmen, l.account, a.id, a.name);
   const eigene = { SKR03: await loadOwnAccountParents("SKR03", q), SKR04: await loadOwnAccountParents("SKR04", q) };
   return rows
     .map((r) => {
       const kontenrahmen = r.kontenrahmen as Kontenrahmen;
-      return { kontenrahmen, konto: r.account, account: resolveOwnAccount(kontenrahmen, r.account, eigene[kontenrahmen]), saldo: Number(r.saldo) };
+      return {
+        kontenrahmen,
+        konto: r.account,
+        account: resolveOwnAccount(kontenrahmen, r.account, eigene[kontenrahmen]),
+        saldo: Number(r.saldo),
+        ...(r.anlageId !== null && r.anlageName !== null ? { anlage: { id: r.anlageId, name: r.anlageName } } : {}),
+      };
     })
     .filter((r) => r.saldo !== 0);
 }
@@ -112,7 +124,9 @@ async function anlagenSalden(anlagen: readonly BwaAnlagenJahr[], q: Db | Tx): Pr
             : zeile === "restbuchwert"
               ? restbuchwertKonto(kontenrahmen, null, saldo)
               : null;
-        return konto ? [{ kontenrahmen, konto, account: konto, saldo, datum, anlage: { id: a.id, name: a.name }, ...(verteilung ? { verteilung } : {}) }] : [];
+        return konto
+          ? [{ kontenrahmen, konto, account: konto, saldo, datum, anlage: { id: a.id, name: a.name }, ausPlan: true, ...(verteilung ? { verteilung } : {}) }]
+          : [];
       }),
     ),
   );
@@ -135,7 +149,7 @@ export interface BwaForm01Konto {
   betrag: Cents;
 }
 
-type SaldoMitAnlage = KontoSaldo & Partial<Pick<AnlagenSaldo, "anlage" | "verteilung">>;
+type SaldoMitAnlage = KontoSaldo & Partial<Pick<AnlagenSaldo, "verteilung">>;
 
 /** Salden und Beträge aus dem Anlagenverzeichnis im Zeitraum */
 async function saldenMitAnlagen(zeitraum: Zeitraum, q: Db | Tx): Promise<SaldoMitAnlage[]> {
@@ -157,35 +171,41 @@ function kontenDerZeile(salden: readonly SaldoMitAnlage[], zeile: Form01Zeile): 
   return [...je.values()].filter((k) => k.betrag !== 0).sort((a, b) => Math.abs(b.betrag) - Math.abs(a.betrag) || a.konto.localeCompare(b.konto));
 }
 
-/** Was in einer Zeile der Form 01 im Zeitraum steht: die Konten mit Saldo, die größten zuerst */
-export async function bwaForm01Konten(zeitraum: Zeitraum, zeile: Form01Zeile, q: Db | Tx = db): Promise<BwaForm01Konto[]> {
-  await refreshOwnAccountNames();
-  return kontenDerZeile(await saldenMitAnlagen(zeitraum, q), zeile);
-}
-
-/** Eine Anlage in einer Zeile der Form 01: ihr Betrag aus dem Anlagenverzeichnis im Zeitraum (#1635) */
+/** Eine Anlage in einer Zeile der Form 01: ihr Betrag im Zeitraum, laut Plan oder gebucht (#1635) */
 export interface BwaForm01Anlage {
   id: string;
   name: string;
   betrag: Cents;
 }
 
-/** Die Anlagen einer Zeile, die größten zuerst; mit den Verteilungen ihrer Beträge für den Kontennachweis */
-function anlagenDerZeile(salden: readonly SaldoMitAnlage[], zeile: Form01Zeile): (BwaForm01Anlage & { verteilungen: Set<AfaVerteilung> })[] {
-  const je = new Map<string, BwaForm01Anlage & { verteilungen: Set<AfaVerteilung> }>();
+type AnlageMitVermerk = BwaForm01Anlage & { verteilungen: Set<AfaVerteilung>; ausPlan: boolean };
+
+/** Die Anlagen einer Zeile, die größten zuerst; mit Verteilungen und Herkunft ihrer Beträge für den Kontennachweis */
+function anlagenDerZeile(salden: readonly SaldoMitAnlage[], zeile: Form01Zeile): AnlageMitVermerk[] {
+  const je = new Map<string, AnlageMitVermerk>();
   for (const s of salden) {
     if (!s.anlage || form01Zeile(s.kontenrahmen, s.account) !== zeile) continue;
-    const a = je.get(s.anlage.id) ?? { ...s.anlage, betrag: 0, verteilungen: new Set<AfaVerteilung>() };
+    const a = je.get(s.anlage.id) ?? { ...s.anlage, betrag: 0, verteilungen: new Set<AfaVerteilung>(), ausPlan: false };
     a.betrag += form01Betrag(zeile, s.saldo);
     if (s.verteilung) a.verteilungen.add(s.verteilung);
+    a.ausPlan ||= s.ausPlan ?? false;
     je.set(a.id, a);
   }
   return [...je.values()].filter((a) => a.betrag !== 0).sort((a, b) => Math.abs(b.betrag) - Math.abs(a.betrag) || a.name.localeCompare(b.name, "de"));
 }
 
-/** Die Anlagen, deren Beträge aus dem Anlagenverzeichnis in einer Zeile der Form 01 stehen, die größten zuerst */
-export async function bwaForm01Anlagen(zeitraum: Zeitraum, zeile: Form01Zeile, q: Db | Tx = db): Promise<BwaForm01Anlage[]> {
-  return anlagenDerZeile(await saldenMitAnlagen(zeitraum, q), zeile).map(({ id, name, betrag }) => ({ id, name, betrag }));
+/** Was in einer Zeile der Form 01 im Zeitraum steht: die Konten mit Saldo und die Anlagen darin, je die größten zuerst */
+export async function bwaForm01Details(
+  zeitraum: Zeitraum,
+  zeile: Form01Zeile,
+  q: Db | Tx = db,
+): Promise<{ konten: BwaForm01Konto[]; anlagen: BwaForm01Anlage[] }> {
+  await refreshOwnAccountNames(q);
+  const salden = await saldenMitAnlagen(zeitraum, q);
+  return {
+    konten: kontenDerZeile(salden, zeile),
+    anlagen: anlagenDerZeile(salden, zeile).map(({ id, name, betrag }) => ({ id, name, betrag })),
+  };
 }
 
 /**
@@ -203,7 +223,7 @@ export async function bwaForm01Nachweis(zeitraum: Zeitraum, q: Db | Tx = db): Pr
       .sort(nachweisOrdnung);
     if (posten.length === 0) return [];
     const davon = anlagenDerZeile(salden, zeile)
-      .map((a) => ({ konto: null, bezeichnung: a.name, betrag: a.betrag, vermerk: anlagenVermerk(a.verteilungen, true) }))
+      .map((a) => ({ konto: null, bezeichnung: a.name, betrag: a.betrag, vermerk: anlagenVermerk(a.verteilungen, a.ausPlan) }))
       .sort(nachweisOrdnung);
     return [{ key: d.key, label: d.label, posten, davon }];
   });

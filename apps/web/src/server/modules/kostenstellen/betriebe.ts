@@ -1,4 +1,4 @@
-import { betriebeAktiv, ersterBetriebName, isEinzelunternehmen, type Einkunftsart } from "@haben/core";
+import { betriebeAktiv, ersterBetriebName, erkenneSteuernummer, isEinzelunternehmen, wIdnrProblem, type Bundesland, type Einkunftsart } from "@haben/core";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
@@ -6,7 +6,7 @@ import { UserError } from "../../errors.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 
 /*
- * Betriebe eines Einzelunternehmers (#484), Stufe 1: Name und Einkunftsart. Alle Betriebe stehen in `betriebe`; der erste
+ * Betriebe eines Einzelunternehmers (#484), Stufe 1: Name und Einkunftsart, ab Stufe 3-5 optional eigene Steuernummer, Bundesland und W-IdNr. Alle Betriebe stehen in `betriebe`; der erste
  * entsteht beim ersten Einschalten aus den Firmendaten und ist der Fallback für Buchungszeilen ohne KOST1. Der Betrieb einer
  * KOST1-Kostenstelle ist ab dem Anlegen fest (Trigger haben_cost_centers_fest).
  */
@@ -21,10 +21,31 @@ export interface Betrieb {
   isFallback: boolean;
   /** Vorsteuerabzug des Betriebs (§ 15 Abs. 2 und 4 UStG): null wie die Firmendaten, true ohne, false mit Abzug */
   ohneVorsteuerabzug: boolean | null;
+  /** Eigene Steuernummer im Landesformat mit ihrem Bundesland; null: die Steuernummer der Firma */
+  steuernummer: string | null;
+  bundesland: Bundesland | null;
+  /** Wirtschafts-Identifikationsnummer mit Unterscheidungsmerkmal, wenn bekannt */
+  wIdnr: string | null;
+}
+
+/** Steuerdaten bei Anlegen und Ändern; `undefined` lässt den Wert, wie er ist, `null` oder leer entfernt ihn */
+interface Steuerdaten {
+  steuernummer?: string | null;
+  bundesland?: Bundesland | null;
+  wIdnr?: string | null;
 }
 
 const t = schema.betriebe;
-const columns = { id: t.id, name: t.name, einkunftsart: t.einkunftsart, isFallback: t.isFallback, ohneVorsteuerabzug: t.ohneVorsteuerabzug };
+const columns = {
+  id: t.id,
+  name: t.name,
+  einkunftsart: t.einkunftsart,
+  isFallback: t.isFallback,
+  ohneVorsteuerabzug: t.ohneVorsteuerabzug,
+  steuernummer: t.steuernummer,
+  bundesland: t.bundesland,
+  wIdnr: t.wIdnr,
+};
 
 /** Fallback zuerst, dann in der Reihenfolge der Anlage; stabil, damit ein umbenannter Betrieb nicht in der Liste wandert */
 export function listBetriebe(q: Db | Tx = db): Promise<Betrieb[]> {
@@ -36,6 +57,29 @@ function betriebName(value: string): string {
   // Zeichen zählen wie length() in der Prüfung betriebe_name, nicht UTF-16-Einheiten
   if (!name || [...name].length > 80) throw new BetriebError("Der Name braucht 1 bis 80 Zeichen.", { felder: ["name"] });
   return name;
+}
+
+/**
+ * Die Steuerdaten, wie die Datenbank sie speichert: Steuernummer und Bundesland nur zusammen und im Landesformat gültig (wie in den
+ * Firmendaten), die W-IdNr im Muster der Anlage EÜR. Leer heißt entfernt; `undefined` lässt den Wert des Betriebs (`aktuell`).
+ */
+function steuerdaten(eingabe: Steuerdaten, aktuell: Pick<Betrieb, "steuernummer" | "bundesland" | "wIdnr"> | null) {
+  const nummer = eingabe.steuernummer === undefined ? (aktuell?.steuernummer ?? null) : eingabe.steuernummer?.trim() || null;
+  const land =
+    nummer === null
+      ? null
+      : eingabe.steuernummer === undefined && eingabe.bundesland === undefined
+        ? (aktuell?.bundesland ?? null)
+        : (eingabe.bundesland ?? null);
+  if (nummer !== null && !land) throw new BetriebError("Wähle das Bundesland der Steuernummer.", { felder: ["bundesland"] });
+  // Wie die Firmendaten: Eine Nummer im ELSTER-Format eines anderen Landes speichert das erkannte Land
+  const erkannt = nummer !== null && land ? erkenneSteuernummer(nummer, land) : null;
+  if (erkannt?.fehler !== undefined) throw new BetriebError(`Steuernummer: ${erkannt.fehler}`, { felder: ["steuernummer"] });
+  const bundesland = erkannt?.land ?? null;
+  const wIdnr = eingabe.wIdnr === undefined ? (aktuell?.wIdnr ?? null) : eingabe.wIdnr?.trim().toUpperCase() || null;
+  const wIdnrFehler = wIdnr === null ? null : wIdnrProblem(wIdnr);
+  if (wIdnrFehler) throw new BetriebError(wIdnrFehler, { felder: ["wIdnr"] });
+  return { steuernummer: nummer, bundesland, wIdnr };
 }
 
 /**
@@ -69,14 +113,23 @@ function nameBelegt(error: unknown): boolean {
 
 export async function createBetrieb(
   actor: string,
-  { name: requestedName, einkunftsart, ohneVorsteuerabzug = null }: { name: string; einkunftsart: Einkunftsart; ohneVorsteuerabzug?: boolean | null },
+  {
+    name: requestedName,
+    einkunftsart,
+    ohneVorsteuerabzug = null,
+    ...steuer
+  }: { name: string; einkunftsart: Einkunftsart; ohneVorsteuerabzug?: boolean | null } & Steuerdaten,
 ): Promise<string> {
   const name = betriebName(requestedName);
+  const daten = steuerdaten(steuer, null);
   return withActor(actor, async (tx) => {
     await pruefeAktiv(tx);
     const [vorhanden] = await tx.select({ id: t.id }).from(t).where(sql`lower(btrim(${t.name})) = lower(${name})`);
     if (vorhanden) throw new BetriebError(`Einen Betrieb „${name}“ gibt es schon.`, { felder: ["name"] });
-    const [created] = await tx.insert(t).values({ name, einkunftsart, ohneVorsteuerabzug, createdBy: actor }).returning({ id: t.id });
+    const [created] = await tx
+      .insert(t)
+      .values({ name, einkunftsart, ohneVorsteuerabzug, ...daten, createdBy: actor })
+      .returning({ id: t.id });
     return created!.id;
   }).catch((error: unknown) => {
     // Zwei gleichzeitige Anlagen desselben Namens: der Index entscheidet
@@ -86,13 +139,18 @@ export async function createBetrieb(
 }
 
 /**
- * Name, Einkunftsart und Vorsteuerabzug ändern (ohne Angabe bleibt der Abzug); das Audit-Log hält die Änderung fest. Der
+ * Name, Einkunftsart, Vorsteuerabzug und Steuerdaten ändern (ohne Angabe bleiben Abzug und Steuerdaten); das Audit-Log hält die Änderung fest. Der
  * Abzug gilt für Belege, die danach gebucht werden: Gebuchte Positionen halten ihren Anteil fest (document_splits).
  */
 export async function updateBetrieb(
   actor: string,
   id: string,
-  { name: requestedName, einkunftsart, ohneVorsteuerabzug }: { name: string; einkunftsart: Einkunftsart; ohneVorsteuerabzug?: boolean | null },
+  {
+    name: requestedName,
+    einkunftsart,
+    ohneVorsteuerabzug,
+    ...steuer
+  }: { name: string; einkunftsart: Einkunftsart; ohneVorsteuerabzug?: boolean | null } & Steuerdaten,
 ): Promise<void> {
   const name = betriebName(requestedName);
   await withActor(actor, async (tx) => {
@@ -100,10 +158,15 @@ export async function updateBetrieb(
     const [current] = await tx.select(columns).from(t).where(eq(t.id, id)).for("update");
     if (!current) throw new BetriebError("Betrieb nicht gefunden.");
     const abzug = ohneVorsteuerabzug === undefined ? current.ohneVorsteuerabzug : ohneVorsteuerabzug;
-    if (current.name === name && current.einkunftsart === einkunftsart && current.ohneVorsteuerabzug === abzug) return;
+    const daten = steuerdaten(steuer, current);
+    const gleich = (Object.keys(daten) as (keyof typeof daten)[]).every((feld) => daten[feld] === current[feld]);
+    if (current.name === name && current.einkunftsart === einkunftsart && current.ohneVorsteuerabzug === abzug && gleich) return;
     const [doppelt] = await tx.select({ id: t.id }).from(t).where(sql`lower(btrim(${t.name})) = lower(${name}) and ${t.id} <> ${id}`);
     if (doppelt) throw new BetriebError(`Einen Betrieb „${name}“ gibt es schon.`, { felder: ["name"] });
-    await tx.update(t).set({ name, einkunftsart, ohneVorsteuerabzug: abzug, updatedAt: sql`now()` }).where(eq(t.id, id));
+    await tx
+      .update(t)
+      .set({ name, einkunftsart, ohneVorsteuerabzug: abzug, ...daten, updatedAt: sql`now()` })
+      .where(eq(t.id, id));
   }).catch((error: unknown) => {
     // Zwei gleichzeitige Änderungen auf denselben Namen: der Index entscheidet
     if (nameBelegt(error)) throw new BetriebError(`Einen Betrieb „${name}“ gibt es schon.`, { felder: ["name"] });

@@ -14,6 +14,7 @@ const jobs = vi.hoisted(() => ({
   runDueUstIdPruefung: vi.fn(),
   runDueFristenMails: vi.fn(),
   runDueAmazonAbruf: vi.fn(),
+  runDueMomentaufnahme: vi.fn(),
 }));
 
 vi.mock("./modules/auswertungen/index.ts", () => ({
@@ -22,6 +23,7 @@ vi.mock("./modules/auswertungen/index.ts", () => ({
   runDuePruefwertMail: jobs.runDuePruefwertMail,
 }));
 vi.mock("./modules/bank/index.ts", () => ({
+  automatischZuordnen: vi.fn(async () => ({ zugeordnet: 0, meldungen: [] })),
   runDueBankSyncs: jobs.runDueBankSyncs,
   runDueFintsSyncs: jobs.runDueFintsSyncs,
   runDueVividSyncs: jobs.runDueVividSyncs,
@@ -39,6 +41,10 @@ vi.mock(import("./modules/textebene/index.ts"), async (importOriginal) => ({ ...
 // Nur der Job ist ersetzt; Schemas wie gbrPartnerNumberSchema brauchen andere Module schon beim Laden (#2540)
 vi.mock(import("./modules/stammdaten/index.ts"), async (importOriginal) => ({ ...(await importOriginal()), runDueExchangeRates: vi.fn(async () => null) }));
 vi.mock("./modules/finanzamt/index.ts", () => ({ runDueFristenMails: jobs.runDueFristenMails, runDuePostfachFetch: vi.fn(async () => null) }));
+vi.mock("./modules/liquiditaet/index.ts", () => ({
+  mindestbestandHinweis: vi.fn(async () => null),
+  runDueMomentaufnahme: jobs.runDueMomentaufnahme,
+}));
 vi.mock("./modules/rechnungen/index.ts", () => ({
   applyPublishedRatesToDrafts: vi.fn(async () => 0),
   runDueBaseRate: vi.fn(async () => null),
@@ -82,6 +88,7 @@ describe("Scheduler", () => {
     jobs.runDueTextebene.mockResolvedValue({ ausgelesen: 0, ohneDatei: 0, lesefehler: false });
     jobs.runDueUstIdPruefung.mockResolvedValue(null);
     jobs.runDueFristenMails.mockResolvedValue(null);
+    jobs.runDueMomentaufnahme.mockResolvedValue({ aufgenommen: false, geloescht: 0 });
     jobs.runDueAmazonAbruf.mockResolvedValue({
       geprueft: false,
       uebernommen: 0,
@@ -138,6 +145,15 @@ describe("Scheduler", () => {
       configureLog();
     }
     expect(info.lines.filter((z) => z.level === "debug")).toEqual([]);
+  });
+
+  it("nimmt die Liquidität nach Bankabrufen und automatischer Zuordnung auf, sonst zählte ein Eingang doppelt (#2539)", async () => {
+    await scheduler.runScheduledJobs();
+    const { automatischZuordnen } = await import("./modules/bank/index.ts");
+    const { runDuePspSyncs } = await import("./modules/zahlungsdienstleister/index.ts");
+    for (const davor of [jobs.runDueBankSyncs, jobs.runDueFintsSyncs, jobs.runDueVividSyncs, automatischZuordnen, runDuePspSyncs])
+      expect(davor).toHaveBeenCalledBefore(jobs.runDueMomentaufnahme);
+    expect(jobs.runDueMomentaufnahme).toHaveBeenCalledOnce();
   });
 
   it("bestätigt die USt-IdNrn. vor der Fristen-Erinnerung und erinnert auch nach einem Fehler dabei", async () => {

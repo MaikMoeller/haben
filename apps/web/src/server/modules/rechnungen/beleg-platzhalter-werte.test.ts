@@ -82,6 +82,14 @@ describe("Platzhalter in Einleitung und Hinweis (#1334)", () => {
       );
     });
 
+    it("nimmt ohne Person die Anrede des Kunden, mit Person nur deren (#3847)", () => {
+      const kunde = (ansprechpartner?: Buyer["ansprechpartner"]) =>
+        rechnung({ buyer: { name: "Mara Muster Fotografie", anrede: "Sehr geehrte Frau Muster", ansprechpartner } as Buyer });
+      expect(rechnungsWerte(kunde()).anrede).toBe("Sehr geehrte Frau Muster");
+      expect(rechnungsWerte(kunde({ name: "Jonas Beispiel", anrede: "Hallo Jonas" })).anrede).toBe("Hallo Jonas");
+      expect(rechnungsWerte(kunde({ name: "Jonas Beispiel" })).anrede).toBe("Guten Tag");
+    });
+
     it("gilt im Angebot und im eigenen Satz unter der Summe", () => {
       const doc = { ...rechnung(mit({ name: "Mara Muster", anrede: "Sehr geehrte Frau Muster" })), validUntil: "2026-11-30" } as unknown as QuoteDocument;
       const saetze = {

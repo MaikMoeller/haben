@@ -21,6 +21,8 @@ export interface EuerBetriebeZuordnung {
   betriebJeAnlage: ReadonlyMap<string, string>;
   /** Der Betrieb mit Einkunftsart Gewerbe, wenn es genau einen gibt */
   gewerbebetrieb: string | null;
+  /** Zuordnungen von Erstattungszinsen (§ 233a AO) zur Gewerbesteuer: Betriebseinnahme, die wie die Gewerbesteuer selbst zum Gewerbebetrieb gehört */
+  gewerbesteuerZinsen: ReadonlySet<string>;
 }
 
 export interface EuerBetriebTeil {
@@ -71,7 +73,8 @@ export function euerTeilZuordnen(
   if (key === "gezahlteUst" || key === "erstatteteUst") return [];
   if (quelle.sourceType === "fahrzeug") return ein(null);
   if (quelle.sourceType === "asset") return ein(z.betriebJeAnlage.get(quelle.sourceId));
-  if (key === "gewerbesteuerNichtAbziehbar") return [{ betrieb: z.gewerbebetrieb ?? z.rueckfall, betrag, zugeordnet: z.gewerbebetrieb !== null }];
+  if (key === "gewerbesteuerNichtAbziehbar" || (quelle.sourceType === "allocation" && z.gewerbesteuerZinsen.has(quelle.sourceId)))
+    return [{ betrieb: z.gewerbebetrieb ?? z.rueckfall, betrag, zugeordnet: z.gewerbebetrieb !== null }];
   if (key === "steuerNebenleistungen") {
     return [...nachAnteilen(betrag, ustAnteile, z.rueckfall)]
       .map(([betrieb, b]) => ({ betrieb, betrag: b, zugeordnet: true }))

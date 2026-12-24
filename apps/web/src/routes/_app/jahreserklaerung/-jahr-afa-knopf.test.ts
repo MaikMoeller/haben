@@ -41,6 +41,8 @@ const html = (buchbar: boolean) =>
           anlagen: [],
         },
       } as unknown as Data,
+      gewaehlt: undefined,
+      onWahl: () => {},
     }),
   );
 

@@ -164,16 +164,24 @@ describe.skipIf(!testDatabaseUrl)("Zahlungen ans Finanzamt einfrieren (Postgres,
   const summe = (r: Awaited<ReturnType<typeof ergebnis>>) => r.betriebe.reduce((s, b) => s + b.gezahlt - b.erstattet, 0);
 
   /** Die Anlage EÜR `year` über Haben übermitteln (Fake-Client, kein ERiC); `berichtigung` für die zweite Abgabe im Jahr */
-  async function senden(year: number, berichtigung = false) {
+  async function senden(year: number, berichtigung = false, jeBetrieb = true) {
     const client = new EricGeprueftClient();
     const lokal = { validate: client.validate.bind(client), send: client.send.bind(client), fetchPostfach: client.fetchPostfach.bind(client) };
-    const r = await annual.submitAnnual(actor, "euer", year, lokal, { kind: "send", pin: "1234", herstellerId: "12345", today: TODAY, berichtigung });
+    const r = await annual.submitAnnual(actor, "euer", year, lokal, {
+      kind: "send",
+      pin: "1234",
+      herstellerId: "12345",
+      today: TODAY,
+      berichtigung,
+      betriebId: jeBetrieb ? ber : undefined,
+    });
     expect(r.ok).toBe(true);
   }
 
-  /** Die Anlage EÜR `year` außerhalb von Haben abgegeben und vermerkt */
-  async function vermerken(year: number) {
-    const gewinn = (await annual.euerYear(year)).gewinn;
+  /** Die Anlage EÜR `year` außerhalb von Haben abgegeben und vermerkt: je Betrieb (Beratung), ohne eingeschaltete Betriebe gemeinsam */
+  async function vermerken(year: number, jeBetrieb = true) {
+    const betriebId = jeBetrieb ? ber : undefined;
+    const gewinn = (await annual.euerYear(year, betriebId)).gewinn;
     await vermerk.vermerkeJahresabgabe(
       actor,
       "euer",
@@ -183,6 +191,7 @@ describe.skipIf(!testDatabaseUrl)("Zahlungen ans Finanzamt einfrieren (Postgres,
         transferTicket: "1234567890123",
         amount: gewinn,
         note: "Mit der Steuerberatung abgegeben",
+        betriebId,
       },
       TODAY,
     );
@@ -195,7 +204,7 @@ describe.skipIf(!testDatabaseUrl)("Zahlungen ans Finanzamt einfrieren (Postgres,
       ? async (...args: Parameters<typeof client.send>) => ({ ...(await client.send(...args)), ok: false, code: 610301200, message: "Abgelehnt" })
       : client.send.bind(client);
     const lokal = { validate: client.validate.bind(client), send, fetchPostfach: client.fetchPostfach.bind(client) };
-    return annual.submitAnnual(actor, "euer", year, lokal, { kind, pin: "1234", herstellerId: "12345", today: TODAY });
+    return annual.submitAnnual(actor, "euer", year, lokal, { kind, pin: "1234", herstellerId: "12345", today: TODAY, betriebId: ber });
   }
 
   /** Die gespeicherten Anteile der Abgaben (Zuordnung zu Betrieb zu Cent) in der Reihenfolge der Abgaben; null: der Schlüssel fehlt */
@@ -344,7 +353,7 @@ describe.skipIf(!testDatabaseUrl)("Zahlungen ans Finanzamt einfrieren (Postgres,
     await novemberGezahlt();
     await sql`update company set mehrere_betriebe = false`;
     expect(await auswertung.betriebeUstZahlungen(2025)).toBeNull();
-    await senden(2025);
+    await senden(2025, false, false);
     const [zeile] = await sql<{ figures: Record<string, unknown> }[]>`select figures from annual_submissions where form = 'euer' and kind = 'send'`;
     expect(Object.keys(zeile!.figures)).not.toContain(SCHLUESSEL);
   }, 60_000);
@@ -416,12 +425,12 @@ describe.skipIf(!testDatabaseUrl)("Zahlungen ans Finanzamt einfrieren (Postgres,
     ]);
     expect(summe(vorher)).toBe(-9_500);
     // Die Anlage EÜR 2026 wird vermerkt und hält die Aufhebung fest (Beratung −190 €, Photovoltaik 95 €)
-    const gewinn = (await annual.euerYear(2026)).gewinn;
+    const gewinn = (await annual.euerYear(2026, ber)).gewinn;
     await vermerk.vermerkeJahresabgabe(
       actor,
       "euer",
       2026,
-      { filedOn: "2027-02-01", transferTicket: "1234567890126", amount: gewinn, note: "Mit der Steuerberatung abgegeben" },
+      { filedOn: "2027-02-01", transferTicket: "1234567890126", amount: gewinn, note: "Mit der Steuerberatung abgegeben", betriebId: ber },
       "2027-03-01",
     );
     expect(Object.values((await gespeichert()).at(-1)!)).toEqual([{ [ber]: -19_000, [pv]: 9_500 }]);
@@ -460,18 +469,18 @@ describe.skipIf(!testDatabaseUrl)("Zahlungen ans Finanzamt einfrieren (Postgres,
   /** Die Anlage EÜR `year` ohne eingeschaltete Betriebe vermerkt (ohne Schlüssel, wie jede Abgabe vor dieser Regel); danach Betriebe wieder an */
   async function ohneBetriebeVermerkt(year: number) {
     await sql`update company set mehrere_betriebe = false`;
-    await vermerken(year);
+    await vermerken(year, false);
     await sql`update company set mehrere_betriebe = true`;
   }
 
   /** Die Anlage EÜR 2026 vermerkt (nach der Abgabe 2025) */
   async function vermerkt2026() {
-    const gewinn = (await annual.euerYear(2026)).gewinn;
+    const gewinn = (await annual.euerYear(2026, ber)).gewinn;
     await vermerk.vermerkeJahresabgabe(
       actor,
       "euer",
       2026,
-      { filedOn: "2027-02-01", transferTicket: "1234567890126", amount: gewinn, note: "Mit der Steuerberatung abgegeben" },
+      { filedOn: "2027-02-01", transferTicket: "1234567890126", amount: gewinn, note: "Mit der Steuerberatung abgegeben", betriebId: ber },
       "2027-03-01",
     );
   }

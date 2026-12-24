@@ -26,7 +26,16 @@ describe.skipIf(!testDatabaseUrl)("Betriebe (PostgreSQL, #484)", () => {
   it("legt beim ersten Einschalten den Fallback-Betrieb aus den Firmendaten an, auch im e.K.", async () => {
     await m.setBetriebe(actor, true);
     expect(await m.listBetriebe()).toEqual([
-      { id: expect.any(String), name: "Photovoltaik", einkunftsart: "gewerbe", isFallback: true, ohneVorsteuerabzug: null },
+      {
+        id: expect.any(String),
+        name: "Photovoltaik",
+        einkunftsart: "gewerbe",
+        isFallback: true,
+        ohneVorsteuerabzug: null,
+        steuernummer: null,
+        bundesland: null,
+        wIdnr: null,
+      },
     ]);
     await firma("ek", "IT-Beratung", "selbstaendig");
     await m.setBetriebe(actor, true);
@@ -91,6 +100,60 @@ describe.skipIf(!testDatabaseUrl)("Betriebe (PostgreSQL, #484)", () => {
     expect((await m.listBetriebe()).find((b) => b.id === lehre)).toMatchObject({ ohneVorsteuerabzug: false });
     await m.updateBetrieb(actor, lehre, { name: "Lehre", einkunftsart: "selbstaendig", ohneVorsteuerabzug: null });
     expect((await m.listBetriebe()).find((b) => b.id === lehre)).toMatchObject({ ohneVorsteuerabzug: null });
+  });
+
+  it("speichert eigene Steuernummer mit Bundesland und W-IdNr eines Betriebs, ändert sie und lässt sie auf Wunsch wieder weg (#484)", async () => {
+    await m.setBetriebe(actor, true);
+    const lehre = await m.createBetrieb(actor, {
+      name: "Lehre",
+      einkunftsart: "selbstaendig",
+      steuernummer: " 198/113/10010 ",
+      bundesland: "BY",
+      wIdnr: " de123456788-00002 ",
+    });
+    const lese = async () => (await m.listBetriebe()).find((b) => b.id === lehre);
+    expect(await lese()).toMatchObject({ steuernummer: "198/113/10010", bundesland: "BY", wIdnr: "DE123456788-00002" });
+    // Ohne Angabe bleibt alles, wie es war
+    await m.updateBetrieb(actor, lehre, { name: "Lehre", einkunftsart: "selbstaendig" });
+    expect(await lese()).toMatchObject({ steuernummer: "198/113/10010", bundesland: "BY", wIdnr: "DE123456788-00002" });
+    await m.updateBetrieb(actor, lehre, { name: "Lehre", einkunftsart: "selbstaendig", steuernummer: "198/113/10010", bundesland: "BY", wIdnr: null });
+    expect(await lese()).toMatchObject({ steuernummer: "198/113/10010", bundesland: "BY", wIdnr: null });
+    // Leere Steuernummer: die der Firma gilt wieder, das Bundesland entfällt mit ihr
+    await m.updateBetrieb(actor, lehre, { name: "Lehre", einkunftsart: "selbstaendig", steuernummer: " ", bundesland: "BY" });
+    expect(await lese()).toMatchObject({ steuernummer: null, bundesland: null, wIdnr: null });
+  });
+
+  it("lehnt eine Steuernummer ohne Bundesland, eine unpassende Steuernummer und eine W-IdNr ohne Muster am Feld ab (#484)", async () => {
+    await m.setBetriebe(actor, true);
+    const eingabe = { name: "Lehre", einkunftsart: "selbstaendig" as const };
+    await expect(m.createBetrieb(actor, { ...eingabe, steuernummer: "198/113/10010" })).rejects.toMatchObject({ felder: ["bundesland"] });
+    await expect(m.createBetrieb(actor, { ...eingabe, steuernummer: "198/113/10011", bundesland: "BY" })).rejects.toMatchObject({ felder: ["steuernummer"] });
+    await expect(m.createBetrieb(actor, { ...eingabe, steuernummer: "12", bundesland: "BY" })).rejects.toThrow(/Steuernummer/);
+    for (const wIdnr of ["DE123456788-00000", "DE123456789", "123456789-00001"]) {
+      await expect(m.createBetrieb(actor, { ...eingabe, wIdnr })).rejects.toMatchObject({ felder: ["wIdnr"] });
+    }
+    expect(await m.listBetriebe()).toHaveLength(1);
+    const [erster] = await m.listBetriebe();
+    await expect(m.updateBetrieb(actor, erster!.id, { name: "Photovoltaik", einkunftsart: "gewerbe", wIdnr: "DE1" })).rejects.toMatchObject({
+      felder: ["wIdnr"],
+    });
+  });
+
+  // tdd-review 3-5: erkenneSteuernummer nimmt eine 13-stellige Nummer im ELSTER-Format auch an, wenn sie zu einem anderen Land gehört als
+  // dem gewählten (es nennt das erkannte Land). steuerdaten speichert aber das gewählte; toElsterSteuernummer lehnt das Paar beim Senden ab.
+  it("tdd-review 3-5: eine 13-stellige Steuernummer eines anderen Landes speichert Haben nicht unter dem gewählten Bundesland", async () => {
+    await m.setBetriebe(actor, true);
+    const { toElsterSteuernummer } = await import("@haben/core");
+    // ELSTER-Format eines Finanzamts in Nordrhein-Westfalen; das Bundesland ist wie im Formular mit dem der Firma vorbelegt (Bayern)
+    const id = await m
+      .createBetrieb(actor, { name: "Lehre", einkunftsart: "selbstaendig", steuernummer: "5400081508159", bundesland: "BY" })
+      .catch((error: unknown) => {
+        expect(error).toBeInstanceOf(m.BetriebError);
+        return null;
+      });
+    if (id === null) return;
+    const betrieb = (await m.listBetriebe()).find((b) => b.id === id)!;
+    expect(() => toElsterSteuernummer(betrieb.steuernummer!, betrieb.bundesland!)).not.toThrow();
   });
 
   it("ändert nur die Einkunftsart oder nur die Schreibweise des eigenen Namens, ohne den Betrieb für einen anderen gleichen Namens zu halten", async () => {

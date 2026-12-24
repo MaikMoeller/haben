@@ -8,6 +8,7 @@ import { isDeutscheBankGroupAltHeader, isDeutscheBankGroupHeader, parseDeutscheB
 import { isDkbAltHeader, isDkbHeader, parseDkb, parseDkbAlt } from "./dkb.ts";
 import { isAmazonSettlementHeader, type KursSuche, parseAmazonSettlement } from "./amazon.ts";
 import { isEbayHeader, parseEbay } from "./ebay.ts";
+import { isEasybankXlsx, parseEasybankXlsx } from "./easybank.ts";
 import { StatementParseError } from "./errors.ts";
 import { isEtsyHeader, parseEtsy } from "./etsy.ts";
 import { isIngHeader, parseIng } from "./ing.ts";
@@ -26,6 +27,8 @@ type Detected =
       format: Exclude<
         StatementFormat,
         | "camt053"
+        // Excel statt Text, vor detect() erkannt
+        | "easybank-xlsx"
         | "enablebanking"
         | "fints"
         | "vivid"
@@ -103,9 +106,12 @@ function detect(text: string, label: string): Detected {
   if (etsy >= 0) return { format: "etsy-csv", rows: parseCsv(text, ","), headerRow: etsy };
 
   throw new StatementParseError(
-    `${label} wurde nicht erkannt. Unterstützt werden CSV-Exporte von DKB, Commerzbank, BW-Bank, Deutscher Bank, Norisbank, Postbank, ING, C24, Consorsbank, Volks- und Raiffeisenbanken, N26 und Swan, CAMT.053 (XML) sowie die Exporte von PayPal, Stripe, Shopify Payments, der Transaktionsbericht von eBay, die Abrechnung von Amazon und die Monatsabrechnung von Etsy.`,
+    `${label} wurde nicht erkannt. Unterstützt werden CSV-Exporte von DKB, Commerzbank, BW-Bank, Deutscher Bank, Norisbank, Postbank, ING, C24, Consorsbank, Volks- und Raiffeisenbanken, N26 und Swan, CAMT.053 (XML), die Excel-Datei der easybank-Kreditkarte sowie die Exporte von PayPal, Stripe, Shopify Payments, der Transaktionsbericht von eBay, die Abrechnung von Amazon und die Monatsabrechnung von Etsy.`,
   );
 }
+
+/** xlsx-Dateien sind ZIP-Archive und beginnen mit „PK“ und den Bytes 3 und 4 */
+const istZip = (bytes: Uint8Array) => bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
 
 /**
  * Liest einen Kontoauszug. Bank und Format werden am Inhalt erkannt, nicht am Dateinamen;
@@ -113,6 +119,7 @@ function detect(text: string, label: string): Detected {
  */
 export function parseStatement(bytes: Uint8Array, filename?: string, options: { rateFor?: KursSuche } = {}): ParsedStatement {
   const label = filename ? `„${filename}“` : "Die Datei";
+  if (istZip(bytes)) return parseEasybankXlsx(bytes);
   const text = decodeText(bytes).replace(/^\uFEFF/, "");
   if (text.trim() === "") throw new StatementParseError(`${label} ist leer.`);
   if (text.includes("\u0000")) throw new StatementParseError(`${label} ist keine Text- oder XML-Datei.`);
@@ -170,6 +177,7 @@ export function parseStatement(bytes: Uint8Array, filename?: string, options: { 
 
 /** Nur das Format bestimmen, ohne die Umsätze zu lesen. */
 export function detectStatementFormat(bytes: Uint8Array): StatementFormat | null {
+  if (istZip(bytes)) return isEasybankXlsx(bytes) ? "easybank-xlsx" : null;
   try {
     return detect(decodeText(bytes).replace(/^\uFEFF/, ""), "Die Datei").format;
   } catch {

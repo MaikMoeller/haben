@@ -84,6 +84,10 @@ export const contactSchema = z.object({
   leitwegId: z.string().trim().max(46, "Leitweg-ID: höchstens 46 Zeichen"),
   /** Unsere Lieferantennummer beim Kunden (#711), im XML Verkäuferkennung BT-29; fehlt = leer */
   unsereLieferantennummer: z.string().trim().max(40, "Unsere Lieferantennummer: höchstens 40 Zeichen").default(""),
+  /** Anrede für {anrede} ohne gewählten Ansprechpartner (#3847), Länge wie dort (contact-persons.ts) */
+  anrede: z
+    .optional(z.string().trim().max(100, "Anrede: höchstens 100 Zeichen"))
+    .describe("Anrede für {anrede} in den Texten von Rechnungen und Angeboten ohne gewählten Ansprechpartner; leer: „Guten Tag“, fehlt: unverändert"),
   defaultFormat: z.enum(["zugferd", "xrechnung-cii", "xrechnung-ubl"]).nullable(),
   /** Zahlungsziel neuer Rechnungen und Vorlagen (#2585) */
   paymentTermDays: z

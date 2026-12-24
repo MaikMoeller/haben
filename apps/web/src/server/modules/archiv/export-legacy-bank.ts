@@ -1,6 +1,7 @@
 import { SEV_UMSATZ_STATUS } from "@haben/import";
 import { and, asc, between, sql } from "drizzle-orm";
 import { LEGACY_SOURCE } from "../../../lib/altbestand.ts";
+import { bankAccountArchivedSql } from "../../db/bank-open.ts";
 import { db, schema } from "../../db/index.ts";
 import { csv, money } from "./csv.ts";
 import type { ArchiveFile } from "./export-zip.ts";
@@ -30,10 +31,10 @@ export const inHabenGefuehrt = (importsUntil?: Date) => sql<boolean>`exists (
     and ${l.date} >= i.period_from
     and (${l.date} < i.period_to
       or (${l.date} = i.period_to and i.created_at >= (i.period_to + 1)::timestamp at time zone 'Europe/Berlin'))
-  where a.excluded_at is null
+  where ${bankAccountArchivedSql("a.id")}
     and ((${l.accountIban} is not null and a.iban = ${l.accountIban})
       or (${l.accountKind} = 'paypal' and a.provider = 'paypal'
-        and (select count(*) from bank_accounts p where p.provider = 'paypal' and p.excluded_at is null) = 1
+        and (select count(*) from bank_accounts p where p.provider = 'paypal' and ${bankAccountArchivedSql("p.id")}) = 1
         and (select count(distinct o.account_id) from legacy_bank_transactions o where o.source = ${l.source} and o.account_kind = 'paypal') = 1)))`;
 
 /** Bankumsätze der bisherigen Buchhaltung im Jahr, ohne die Tage, die Haben selbst führt (`lexoffice/bankumsaetze.csv` wie die übrigen Dateien des Altbestands) */

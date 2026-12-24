@@ -1,4 +1,4 @@
-import { FORM43_KOSTEN, type Form43Summe, type Form43Werte, type Form43Zeile } from "./bwa.ts";
+import { ergebnisOhneUst, FORM43_KOSTEN, type Form43Summe, type Form43Werte, type Form43Zeile } from "./bwa.ts";
 import { FORM01_KOSTEN, type Form01Summe, type Form01Werte, type Form01Zeile } from "./bwa-form01.ts";
 import { roundHalfAwayFromZero, type BasisPoints, type Cents } from "./money.ts";
 
@@ -96,10 +96,6 @@ export function kennzahlen(form: BwaForm, werte: BwaWerte): BwaKennzahl[] {
     kennzahl("rohertragsquote", "Erlöse ohne Material und Fremdleistungen, in % der Erlöse", quote(e - w.material - w.fremdleistungen, e)),
     kennzahl("personalkostenquote", "Personalkosten in % der Erlöse", quote(w.personal, e)),
     kennzahl("kostenquote", "Summe der Kosten in % der Erlöse", quote(w.summeKosten, e)),
-    kennzahl(
-      "umsatzrendite",
-      "Erlöse minus Kosten, Buchwert der Abgänge und Zinsen, ohne Umsatzsteuer, in % der Erlöse",
-      quote(e - w.summeKosten - w.buchwertAnlagenabgang - w.sonstigeAufwendungen, e),
-    ),
+    kennzahl("umsatzrendite", "Erlöse minus Kosten, Buchwert der Abgänge und Zinsen, ohne Umsatzsteuer, in % der Erlöse", quote(ergebnisOhneUst(w), e)),
   ];
 }

@@ -15,6 +15,8 @@ export interface EstGewinn {
   gewinnermittlung: "euer" | "bilanz";
   /** Im Gesamtgewinn enthalten, nur im Wechseljahr; keine automatische Verteilung (R 4.6 EStR). */
   uebergang: Cents;
+  /** Mit eingeschalteten Betrieben der Gewinn je Betrieb; die Einkommensteuer trägt ihn je Betrieb ein (#484), das Kopieren des Gesamtgewinns entfällt */
+  betriebe: { name: string; einkunftsart: "gewerbe" | "selbstaendig" | null; gewinn: Cents }[] | null;
   issues: Issue[];
 }
 
@@ -24,9 +26,11 @@ export function estGewinnIssues(
   euer: Pick<EuerYear, "offeneIabReste" | "offeneIabPruefungen" | "pendingAssets" | "pendingVehicles">,
   year: number,
   today: string,
+  /** Mit eingeschalteten Betrieben steht die Einkunftsart am Betrieb (betriebIssues) */
+  jeBetrieb = false,
 ): Issue[] {
   const issues: Issue[] = yearIssues(year, today);
-  if (!company.einkunftsart) {
+  if (!company.einkunftsart && !jeBetrieb) {
     issues.push({
       tone: "fehler",
       text: "Einkunftsart fehlt; ohne sie weiß Haben nicht, ob der Gewinn in Anlage G oder S gehört.",

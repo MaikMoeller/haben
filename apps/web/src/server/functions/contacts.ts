@@ -6,7 +6,9 @@ import { contactHistory } from "../modules/archiv/index.ts";
 import {
   contactCount,
   contactSchema,
+  contactUsage,
   createContact,
+  deleteContact,
   findContactsByUstId,
   getContact,
   lieferanschriftenSchema,
@@ -53,8 +55,8 @@ export const getContactDetail = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const result = await getContact(data);
     if (!result) throw notFound();
-    const [tags, allTags] = await Promise.all([tagsOfContacts([data]), listTags()]);
-    return { ...result, tags: tags.get(data) ?? [], allTags };
+    const [tags, allTags, usage] = await Promise.all([tagsOfContacts([data]), listTags(), contactUsage(data)]);
+    return { ...result, deletable: usage.length === 0, tags: tags.get(data) ?? [], allTags };
   });
 
 /** Rechnungen und Belege des Kontakts mit Summen je Jahr, aus Haben und dem Altbestand (#587); nur lesend */
@@ -95,6 +97,15 @@ export const archiveContact = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.uuid(), archived: z.boolean() }))
   .handler(async ({ data, context }) => {
     await setContactArchived(context.user.id, data.id, data.archived);
+    return { ok: true };
+  });
+
+/** Nur, solange nichts auf den Kontakt verweist (#3830) */
+export const deleteContactFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ id: z.uuid() }))
+  .handler(async ({ data, context }) => {
+    await deleteContact(context.user.id, data.id);
     return { ok: true };
   });
 

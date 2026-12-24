@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import postgres from "postgres";
+import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { mitKontierung } from "../belege/test-kontierung.ts";
@@ -185,53 +185,75 @@ describe.skipIf(!testDatabaseUrl)("Verrechnung zweier Belege ohne Zahlung (Postg
     await firma();
     const rechnung = await beleg("2026-08-10", 10_000, 1_900); // 119,00 EUR
     const gutschrift = await beleg("2026-08-12", -10_000, -1_900); // -119,00 EUR
-    // Eigene Verbindung, weil der Testpool nur eine hat: sie hält die Zeile gesperrt und bucht, während die
-    // Verrechnung schon läuft — wie ein zweiter Aufruf, der denselben Rest gelesen hat.
-    const sperre = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
-    try {
-      let haelt!: () => void;
-      const haeltSperre = new Promise<void>((resolve) => {
-        haelt = resolve;
-      });
-      let freigeben!: () => void;
-      const weiter = new Promise<void>((resolve) => {
-        freigeben = resolve;
-      });
-      const halter = sperre.begin(async (tx) => {
-        // Wie settleDocuments beide Belege in fester Reihenfolge sperren, damit der Test nicht selbst einen Kreis baut
-        const reihenfolge = [rechnung, gutschrift].sort();
-        await tx`select id from documents where id = ${reihenfolge[0]!} for update`;
-        await tx`select id from documents where id = ${reihenfolge[1]!} for update`;
-        haelt();
-        await weiter;
-        // Die "parallele" Verrechnung: sie bucht 60,00 EUR und gibt die Sperre erst danach frei
+    // Eine andere Transaktion hält beide Belege gesperrt und bucht, während die Verrechnung schon läuft — wie ein zweiter
+    // Aufruf, der denselben Rest gelesen hat.
+    const { abgelehnt } = await sql.begin(async (tx) => {
+      // Wie settleDocuments beide Belege in fester Reihenfolge sperren, damit der Test nicht selbst einen Kreis baut
+      const reihenfolge = [rechnung, gutschrift].sort();
+      await tx`select id from documents where id = ${reihenfolge[0]!} for update`;
+      await tx`select id from documents where id = ${reihenfolge[1]!} for update`;
+      const [sperre] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+      // Mit Sperre liest sie erst nach der parallelen Buchung: 119,00 − 60,00 = 59,00, also zu wenig für 100,00. Die
+      // Erwartung hängt vor dem Commit an der Ablehnung: Sie kann schon kommen, bevor der Test weiterläuft
+      const abgelehnt = expect(
+        verrechnung.settleDocuments(actor, {
+          documentId: rechnung,
+          counterDocumentId: gutschrift,
+          amount: 10_000,
+          date: "2026-08-12",
+          note: "Gutschrift",
+        }),
+      ).rejects.toThrow(/nicht verrechnen/);
+      // Ohne Sperre hätte sie den alten Rest hier schon gelesen und wartete erst beim Einfügen auf die Belege
+      const wartende = () => sql`select pid from pg_stat_activity where ${sperre!.pid} = any(pg_blocking_pids(pid))`;
+      await expect.poll(wartende, { timeout: 5000 }).toHaveLength(1);
+      // Die "parallele" Verrechnung: sie bucht 60,00 EUR und gibt die Sperre erst danach frei
+      await tx`select set_config('haben.actor', ${actor}, true)`;
+      const settlementId = randomUUID();
+      await tx`insert into document_settlements (document_id, counter_document_id, settlement_id, date, amount, note, created_by)
+               values (${rechnung}, ${gutschrift}, ${settlementId}, '2026-08-12', -6000, 'Parallel', ${actor}),
+                      (${gutschrift}, ${rechnung}, ${settlementId}, '2026-08-12', 6000, 'Parallel', ${actor})`;
+      return { abgelehnt };
+    });
+
+    await abgelehnt;
+    expect(await verrechnung.openAmount(rechnung)).toBe(5_900);
+  }, 30_000);
+
+  it.each(["Rechnung", "Gutschrift"])(
+    "sperrt jeden der beiden Belege (%s): eine gleichzeitige Verrechnung mit einem dritten Beleg überzahlt den Rest nicht",
+    async (seite) => {
+      await firma();
+      const rechnung = await beleg("2026-08-10", 10_000, 1_900); // 119,00 EUR
+      const gutschrift = await beleg("2026-08-12", -10_000, -1_900); // -119,00 EUR
+      // Die andere Transaktion verrechnet nur diesen einen Beleg, mit einem dritten; den zweiten hält sie nicht
+      const [gehalten, vorzeichen] = seite === "Rechnung" ? ([rechnung, -1] as const) : ([gutschrift, 1] as const);
+      const dritter = await beleg("2026-08-11", vorzeichen * 10_000, vorzeichen * 1_900);
+      const { abgelehnt } = await sql.begin(async (tx) => {
+        const [sperre] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid from documents where id = ${gehalten} for update`;
+        const abgelehnt = expect(
+          verrechnung.settleDocuments(actor, {
+            documentId: rechnung,
+            counterDocumentId: gutschrift,
+            amount: 10_000,
+            date: "2026-08-12",
+            note: "Gutschrift",
+          }),
+        ).rejects.toThrow(/Mehr als 59,00\s€ lassen sich nicht verrechnen/);
+        const wartende = () => sql`select pid from pg_stat_activity where ${sperre!.pid} = any(pg_blocking_pids(pid))`;
+        await expect.poll(wartende, { timeout: 5000 }).toHaveLength(1);
         await tx`select set_config('haben.actor', ${actor}, true)`;
         const settlementId = randomUUID();
         await tx`insert into document_settlements (document_id, counter_document_id, settlement_id, date, amount, note, created_by)
-                 values (${rechnung}, ${gutschrift}, ${settlementId}, '2026-08-12', -6000, 'Parallel', ${actor}),
-                        (${gutschrift}, ${rechnung}, ${settlementId}, '2026-08-12', 6000, 'Parallel', ${actor})`;
+                 values (${gehalten}, ${dritter}, ${settlementId}, '2026-08-12', ${vorzeichen * 6000}, 'Parallel', ${actor}),
+                        (${dritter}, ${gehalten}, ${settlementId}, '2026-08-12', ${vorzeichen * -6000}, 'Parallel', ${actor})`;
+        return { abgelehnt };
       });
-      await haeltSperre;
-
-      const laeuft = verrechnung.settleDocuments(actor, {
-        documentId: rechnung,
-        counterDocumentId: gutschrift,
-        amount: 10_000,
-        date: "2026-08-12",
-        note: "Gutschrift",
-      });
-      // Zeit, in der die Verrechnung ohne Sperre den alten Rest lesen und anschließend einfügen würde
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      freigeben();
-      await halter;
-
-      // Mit Sperre liest sie erst nach der parallelen Buchung: 119,00 − 60,00 = 59,00, also zu wenig für 100,00
-      await expect(laeuft).rejects.toThrow(/nicht verrechnen/);
-      expect(await verrechnung.openAmount(rechnung)).toBe(5_900);
-    } finally {
-      await sperre.end({ timeout: 5 });
-    }
-  }, 30_000);
+      await abgelehnt;
+      expect(await verrechnung.openAmount(gehalten)).toBe(vorzeichen * -5_900);
+    },
+    30_000,
+  );
 
   it("verrechnet keine Belege verschiedener Lieferanten", async () => {
     await firma();

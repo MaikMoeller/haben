@@ -230,12 +230,15 @@ export async function insertContact(
   const [created] = await samePersonenkonto(tx, () =>
     tx
       .insert(schema.contacts)
-      .values({ ...values, kundennummer, ...reference, ...(id ? { id } : {}) })
+      .values({ ...values, kundennummer, ...reference, ...(id ? { id, version: nextVersion(id) } : {}) })
       .returning(),
   );
   if (input.tags?.length) await writeContactTags(tx, created!.id, input.tags);
   return created!;
 }
+
+/** Erste freie Version zu einer mitgebrachten ID: Die Versionen eines gelöschten Kontakts bleiben stehen (#3830) */
+const nextVersion = (id: string) => sql<number>`(select coalesce(max(v.version), 0) + 1 from ${schema.contactVersions} v where v.contact_id = ${id})`;
 
 const personenkontoError = (message: string, rolle: PersonenkontoRolle) => new ContactError(message, { felder: [`${rolle}Nr`] });
 

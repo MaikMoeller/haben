@@ -1,6 +1,7 @@
 import {
   fillPlaceholders,
   formatEuro,
+  lineAmount,
   type OutgoingTaxDetails,
   type PaymentMethod,
   type PriceMode,
@@ -18,6 +19,7 @@ import {
 import { formatDate } from "../lib/format.ts";
 import type { InvoiceFormat } from "../lib/invoice.ts";
 import { ContactCombobox, type ContactChoice } from "./ContactCombobox.tsx";
+import { ContactPersonField, type ContactPersonOption } from "./ContactPersonField.tsx";
 import type { MarkenprofilOption } from "./ContactWeitereAngaben.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { EditorHeaderGrid } from "./EditorHeaderGrid.tsx";
@@ -58,11 +60,13 @@ export type FormState = {
   paymentMethod: PaymentMethod;
   /** Markenprofil (#245); leer = das des Kunden bei jedem Lauf */
   letterheadProfileId: string;
+  /** Ansprechpartner des Kunden (#3465); leer = keiner */
+  contactPersonId: string;
 };
 
 export type TeilProps = { v: FormState; set: (patch: Partial<FormState>) => void; error: Fehler };
 
-/** Wer (DESIGN.md, Beleg-Editoren): Name der Vorlage und Kunde */
+/** Wer (DESIGN.md, Beleg-Editoren): Name der Vorlage, Kunde und sein Ansprechpartner */
 export function RecurringDetails({
   v,
   set,
@@ -71,12 +75,15 @@ export function RecurringDetails({
   contactHint,
   onChooseContact,
   onCreateContact,
+  contactPersons = [],
   markenprofile = [],
 }: TeilProps & {
   contacts: ContactChoice[];
   contactHint: string | undefined;
   onChooseContact: (contactId: string) => void;
   onCreateContact: (name: string) => void;
+  /** Personen aller Kunden (#3465) */
+  contactPersons?: ContactPersonOption[];
   /** Markenprofile (#245); die Auswahl erst ab dem zweiten */
   markenprofile?: readonly MarkenprofilOption[];
 }) {
@@ -110,10 +117,18 @@ export function RecurringDetails({
             />
           )}
         </Field>
+        <ContactPersonField
+          persons={contactPersons}
+          contactId={v.contactId}
+          value={v.contactPersonId}
+          disabled={false}
+          deactivatedHint="Deaktiviert: Neue Rechnungen entstehen ohne Ansprechpartner."
+          onChange={(contactPersonId) => set({ contactPersonId })}
+        />
         {markenprofile.length > 1 && (
           <Field
             label="Markenprofil"
-            hint="Gestaltung, Logo, Kontaktangaben und Zahlungskonto der Rechnungen. „Wie beim Kunden“ folgt dem Profil am Kontakt, auch wenn es sich ändert."
+            hint="Gestaltung, Logo, Kontaktangaben, Zahlungskonto, Texte und E-Mail-Absender der Rechnungen. „Wie beim Kunden“ folgt dem Profil am Kontakt, auch wenn es sich ändert."
             className="ek-halb"
           >
             {(control) => (
@@ -227,21 +242,22 @@ const INTERVALLE = [
 export function RecurringPreview(props: {
   nextDate: string;
   period: { from: string; to: string } | null;
-  reference: { from: string; to: string };
   amountLabel: string;
-  sum: number;
   parsed: ParsedLine[];
   taxTreatment: TaxTreatment;
   taxNote: string;
 }) {
-  const { period, reference } = props;
+  const { period } = props;
+  /** Woraus die Platzhalter kommen: der Leistungszeitraum, ohne ihn das Rechnungsdatum */
+  const reference = period ?? { from: props.nextDate, to: props.nextDate };
+  const sum = props.parsed.reduce((s, l) => s + (l.valid ? lineAmount(l.quantity, l.unitPrice) : 0), 0);
   const taxNote = treatmentNote(props.taxTreatment, props.taxNote);
   return (
     <section className="card stack" aria-label="Vorschau">
       <h2>Nächste Rechnung</h2>
       <p className="small" style={{ margin: 0 }}>
         Am {formatDate(props.nextDate)}
-        {period ? `, Leistungszeitraum ${formatDate(period.from)} – ${formatDate(period.to)}` : ""}, {props.amountLabel.toLowerCase()} {formatEuro(props.sum)}
+        {period ? `, Leistungszeitraum ${formatDate(period.from)} – ${formatDate(period.to)}` : ""}, {props.amountLabel.toLowerCase()} {formatEuro(sum)}
       </p>
       <ul className="small" style={{ margin: 0 }}>
         {props.parsed

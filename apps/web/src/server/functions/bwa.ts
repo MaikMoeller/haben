@@ -1,7 +1,7 @@
 import { FORM01_ZEILEN, FORM43_ZEILEN } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { bwaBericht, bwaForm01Anlagen, bwaForm01Konten, bwaWarum, bwaZeileDetails } from "../modules/auswertungen/index.ts";
+import { bwaBericht, bwaForm01Details, bwaWarum, bwaZeileDetails } from "../modules/auswertungen/index.ts";
 import { readMiddleware } from "../middleware.ts";
 import { zeitraumSchema } from "./schemas.ts";
 
@@ -27,7 +27,4 @@ export const getBwaWarum = createServerFn({ method: "GET" })
 export const getBwaKonten = createServerFn({ method: "GET" })
   .middleware([readMiddleware])
   .validator(z.object({ zeitraum: zeitraumSchema, zeile: z.enum(FORM01_ZEILEN) }))
-  .handler(async ({ data }) => ({
-    konten: await bwaForm01Konten(data.zeitraum, data.zeile),
-    anlagen: await bwaForm01Anlagen(data.zeitraum, data.zeile),
-  }));
+  .handler(({ data }) => bwaForm01Details(data.zeitraum, data.zeile));

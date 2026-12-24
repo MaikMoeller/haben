@@ -146,7 +146,7 @@ HABEN_MAIL_IMAP_USER=belege@firma.example
 HABEN_MAIL_IMAP_PASSWORD=<Passwort>
 ```
 
-- **Versand** braucht alle sechs Angaben. `HABEN_MAIL_SMTP_SECURE=true` bedeutet direktes TLS (meist Port 465), `false` verlangt STARTTLS (587). Für `HABEN_MAIL_FROM` reicht die Adresse, dann erscheint der Firmenname beim Empfänger.
+- **Versand** braucht alle sechs Angaben. `HABEN_MAIL_SMTP_SECURE=true` bedeutet direktes TLS (meist Port 465), `false` verlangt STARTTLS (587). Für `HABEN_MAIL_FROM` reicht die Adresse, dann erscheint der Firmenname beim Empfänger. Ein [Markenprofil](einrichtung-email.md#absender-je-marke) kann einen eigenen Namen setzen, die Adresse nicht.
 - **Abruf** braucht die vier IMAP-Angaben im Beispiel. Haben nutzt direktes TLS, auf Port 143 STARTTLS. Mit `HABEN_MAIL_IMAP_SECURE` wählst du wie beim Versand selbst. `HABEN_MAIL_IMAP_FOLDER` legt auf Wunsch den Eingangsordner fest. Sonst wählst du ihn in Haben, anfangs gilt `INBOX`.
 - **Passwörter** stehen bei Compose in der `.env`, mit Zeichen wie `$` oder `#` in einfachen Anführungszeichen. Mit `_FILE` am Namen liest Haben sie stattdessen aus einer eigenen Datei. Bei Podman gehören sie immer in ein Secret, nicht in `haben.env`:
     - **Compose:** `_FILE` ist der absolute Pfad **auf dem Host**, etwa `HABEN_MAIL_SMTP_PASSWORD_FILE=/opt/haben/secrets/smtp`. Die Datei muss für UID 1000 lesbar sein, Compose bindet sie nur für die App und schreibgeschützt ein. Fehlt sie, startet der Container nicht.

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { YEAR } from "../daten.ts";
 
 /** Kleine Sicherung, wie sie lexware-sicherung.js herunterlädt: eine Rechnung mit PDF, eine offene Ausgabe und eine Privateinlage ohne Beleg */
-export function webBackupZip(): Uint8Array {
+export function webBackupZip({ artikel = false } = {}): Uint8Array {
   const fixture = (name: string) =>
     JSON.parse(readFileSync(new URL(`../../../../packages/import/test-fixtures/lexoffice-web/${name}`, import.meta.url), "utf8"));
   const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
@@ -14,8 +14,9 @@ export function webBackupZip(): Uint8Array {
   // Die Ausgabe bringt eine Datei mit, damit sie sich als offener Posten übernehmen lässt
   const purchasePath = `dateien/${purchase.list.entityId}/1-2025-4711.pdf`;
   return zipSync({
-    "manifest.json": json({ format: "haben-lexware-web", version: 1, part: 1, createdAt: new Date().toISOString(), failed: [] }),
+    "manifest.json": json({ format: "haben-lexware-web", version: artikel ? 3 : 1, part: 1, createdAt: new Date().toISOString(), failed: [] }),
     "kontakte.json": json(fixture("contacts.json")),
+    ...(artikel && { "artikel.json": json(fixture("materials.json")) }),
     [`belege/${sales.list.entityId}.json`]: json({
       ...sales,
       files: [{ path: pdfPath, role: "pdf", mimeType: "application/pdf", filename: "Rechnung_RE0042.pdf" }],

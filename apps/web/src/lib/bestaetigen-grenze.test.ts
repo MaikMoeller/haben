@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BESTAETIGEN_HOECHSTENS, ersteMarkierbare, markierenText, umschalten } from "./bestaetigen-grenze.ts";
+import { BESTAETIGEN_HOECHSTENS, ersteMarkierbare, fokusNachBuchen, markierenText, umschalten } from "./bestaetigen-grenze.ts";
 
 describe("Grenze der Sammelbestätigung (#1440)", () => {
   it("Alle markieren setzt bei mehr Vorschlägen als erlaubt genau die ersten 200", () => {
@@ -41,5 +41,30 @@ describe("Text zum Markieren aller Vorschläge (#2108)", () => {
   it("nennt mehrere mit Zahl und über der Grenze die ersten", () => {
     expect(markierenText(3)).toBe("Alle 3 Vorschläge markieren");
     expect(markierenText(250)).toBe(`Die ersten ${BESTAETIGEN_HOECHSTENS} von 250 Vorschlägen markieren`);
+  });
+});
+
+describe("Fokus nach dem Bestätigen einer Zeile (#1631)", () => {
+  const nach = (markierbar: string[], fokus = "body") => fokusNachBuchen({ id: "b", vorher: ["a", "b", "c", "d"] }, markierbar, fokus);
+
+  it("geht zum nächsten Vorschlag, der noch dasteht, nach dem letzten von vorn", () => {
+    expect(nach(["a", "c", "d"])).toBe("c");
+    // Ein Geldtransit hat „c“ gleich mitgebucht
+    expect(nach(["a", "d"])).toBe("d");
+    expect(nach(["a"])).toBe("a");
+  });
+
+  it("geht auf die Meldung, wenn die neue Liste keinen Vorschlag mehr hat", () => {
+    expect(nach([])).toBe("meldung");
+  });
+
+  it("wartet, bis die Liste den gebuchten Umsatz nicht mehr anbietet", () => {
+    expect(nach(["a", "b", "c"])).toBe("warten");
+  });
+
+  it("bleibt, wo er ist, wenn man inzwischen woanders arbeitet; die gebuchte Zeile gibt ihn weiter", () => {
+    expect(nach(["c"], "betrag")).toBeNull();
+    expect(nach([], "betrag")).toBeNull();
+    expect(nach(["c"], "tx-b")).toBe("c");
   });
 });

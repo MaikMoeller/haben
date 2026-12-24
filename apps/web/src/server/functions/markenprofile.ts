@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
   listMarkenprofile,
+  markenAbsenderSchema,
+  markenAbsenderSpeichern,
   markenprofilAendern,
   markenprofilAlsStandard,
   markenprofilAnlegen,
@@ -10,7 +12,7 @@ import {
 } from "../modules/stammdaten/index.ts";
 import { authMiddleware } from "../middleware.ts";
 
-/* Markenprofile (#245) für die Einstellungen › Beleggestaltung */
+/* Markenprofile (#245) für die Einstellungen › Beleggestaltung, ihr Absender unter Einstellungen › E-Mail */
 
 export const getMarkenprofile = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -31,6 +33,14 @@ export const updateMarkenprofil = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.uuid(), profil: markenprofilSchema }))
   .handler(async ({ data, context }) => {
     await markenprofilAendern(context.user.id, data.id, data.profil);
+    return { ok: true };
+  });
+
+export const saveMarkenAbsender = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ id: z.uuid(), absender: markenAbsenderSchema }))
+  .handler(async ({ data, context }) => {
+    await markenAbsenderSpeichern(context.user.id, data.id, data.absender);
     return { ok: true };
   });
 

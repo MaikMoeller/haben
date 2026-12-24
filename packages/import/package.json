@@ -10,7 +10,8 @@
     "./anbieter": "./src/importvertrag/anbieter.ts",
     "./format-namen": "./src/format-namen.ts",
     "./entpack-grenze": "./src/entpack-grenze.ts",
-    "./fints-testbank": "./src/fints/testbank.ts"
+    "./fints-testbank": "./src/fints/testbank.ts",
+    "./easybank-testdatei": "./src/easybank-testdatei.ts"
   },
   "scripts": {
     "typecheck": "bun check --no-script -p ."

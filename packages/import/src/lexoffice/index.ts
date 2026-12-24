@@ -8,6 +8,7 @@ export {
   type LexPage,
   type LexProfile,
   type LexPostingCategory,
+  type LexArticle,
   type LexContact,
   type LexContactAddress,
   type LexVoucherListType,
@@ -19,6 +20,7 @@ export {
   type LexPayments,
   type LexFile,
 } from "./types.ts";
+export { mapLexArticle, type ImportedArticle, type ImportedArticleResult } from "./artikel.ts";
 export type { LexofficeSource } from "./source.ts";
 export { LexwareWebExportError, readWebExport, webExportSource, type WebExport, type WebExportFailure } from "./web/source.ts";
 export type { WebOmittedCounts } from "./web/schema.ts";

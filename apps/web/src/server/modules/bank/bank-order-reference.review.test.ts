@@ -100,4 +100,17 @@ describe.skipIf(!testDatabaseUrl)("Review: Erstattungen mit ausschließlich exte
     },
     30_000,
   );
+
+  it("ordnet nach dem Storno die Zahlung der neuen Rechnung mit derselben externen Referenz zu (#1315)", async () => {
+    const cancelled = await finalInvoice("1000000001", "2026-09-05");
+    await invoices.cancelInvoice(actor, cancelled.id, "2026-09-06");
+    const replacement = await finalInvoice("1000000001", "2026-09-06");
+    expect(replacement.id).not.toBe(cancelled.id);
+    await bank.importStatement(actor, { bytes: statement(), filename: "a.csv" }, null);
+    const [payment] = await sql`select id from bank_transactions where purpose = 'Verkauf 1000000001'`;
+    const detail = await bank.transactionDetail(payment!.id);
+    expect(detail?.suggestions.map((s) => s.item.number)).toEqual([replacement.number]);
+    expect(detail?.suggestions[0]?.reasons).toContain("Bestellnummer im Verwendungszweck (1000000001)");
+    expect(detail?.suggestions[0]?.item.sharedOrderReferences).toBeUndefined();
+  }, 30_000);
 });

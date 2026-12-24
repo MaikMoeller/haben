@@ -334,7 +334,7 @@ describe("Sicherung lesen", () => {
     expect(read(new TextEncoder().encode("kein zip"))).toThrow(new LexwareWebExportError("x.zip: keine gültige ZIP-Datei."));
     expect(read(zipSync({ "a.txt": encode("x") }))).toThrow(/manifest.json fehlt/);
     expect(read(part({ manifest: { format: "etwas-anderes" } }))).toThrow(/keine Sicherung aus dem Skript/);
-    expect(read(part({ manifest: { version: 3 } }))).toThrow(/Version 3; diese Version von Haben liest bis Version 2/);
+    expect(read(part({ manifest: { version: 4 } }))).toThrow(/Version 4; diese Version von Haben liest bis Version 3/);
   });
 
   /**
@@ -393,5 +393,63 @@ describe("Sicherung lesen", () => {
     const bytes = zipSync({ "manifest.json": encode("{}"), "dateien/gross.bin": new Uint8Array(10 * 1024 * 1024) });
     // Die Größe stört nicht: erst der Inhalt (hier ein leeres Manifest) wird bemängelt
     expect(() => readWebExport([{ name: "x.zip", bytes }])).toThrow(/unerwartetes Format/);
+  });
+});
+
+describe("Artikel in der Sicherung", () => {
+  const MATERIALS = raw("materials.json") as object[];
+  const zip = (files: Record<string, unknown>, manifest: object = {}) => ({
+    name: "teil-01.zip",
+    bytes: zipSync(
+      Object.fromEntries(
+        Object.entries({
+          "manifest.json": { format: "haben-lexware-web", version: 3, part: 1, createdAt: "2026-12-01T00:00:00.000Z", ...manifest },
+          "kontakte.json": [],
+          ...files,
+        }).map(([name, value]) => [name, new TextEncoder().encode(JSON.stringify(value))]),
+      ),
+    ),
+  });
+  const read = async (part: ReturnType<typeof zip>) => {
+    const titles: unknown[] = [];
+    try {
+      for await (const article of webExportSource(readWebExport([part])).articles()) titles.push(article.title);
+    } catch (error) {
+      return { titles, error: (error as Error).message };
+    }
+    return { titles, error: null };
+  };
+
+  it("liefert sie in der Form der Public API", async () => {
+    const articles = [];
+    for await (const article of webExportSource(readWebExport([zip({ "artikel.json": MATERIALS })])).articles()) articles.push(article);
+    expect(articles).toMatchObject([
+      {
+        id: "a0000000-0000-4000-8000-000000000001",
+        title: "Beratung",
+        description: "Beratung vor Ort",
+        articleNumber: "L-001",
+        note: "Nur werktags",
+        unitName: "Stunde",
+        archived: false,
+        price: { netPrice: 100, grossPrice: 119, leadingPrice: "NET", taxRate: 19 },
+      },
+      { title: "Fachbuch", unitName: "Stück", archived: true, price: { grossPrice: 21.4, leadingPrice: "GROSS", taxRate: 7 } },
+    ]);
+  });
+
+  it("meldet, wenn das Skript die Artikel nicht laden konnte", async () => {
+    expect(await read(zip({ "artikel.json": [] }, { articlesError: "HTTP 500" }))).toEqual({ titles: [], error: "In Lexware Office nicht geladen: HTTP 500" });
+  });
+
+  it("liefert die lesbaren und meldet den Rest", async () => {
+    expect(await read(zip({ "artikel.json": [MATERIALS[0], { title: "ohne ID" }] }))).toEqual({
+      titles: ["Beratung"],
+      error: "1 Artikel in der Sicherung mit unerwartetem Format",
+    });
+  });
+
+  it("eine Sicherung ohne Artikel (Version 2) bleibt gültig", async () => {
+    expect(await read(zip({}, { version: 2 }))).toEqual({ titles: [], error: null });
   });
 });

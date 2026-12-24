@@ -274,7 +274,9 @@ test("BWA: Abschreibungen anteilig aus dem Anlagenverzeichnis, mit Hinweis und L
   // Zum 01.01. übernommen, 1.200 € auf 24 Restmonate: 50 € im Monat, im Vorjahr noch nichts
   await go("/anlagen/neu");
   const form = page.getByRole("region", { name: "Angaben" });
-  await form.getByLabel("Bezeichnung").fill("Kamera BWA");
+  // Lang genug, um am Handy umzubrechen
+  const name = "Kamera BWA für Produktaufnahmen und Videodrehs beim Kunden";
+  await form.getByLabel("Bezeichnung").fill(name);
   await pickOption(form.getByRole("combobox", { name: "Art", exact: true }), "Sonstige Betriebs- und Geschäftsausstattung");
   await form.getByLabel("Anschaffungsdatum").fill(`${YEAR - 2}-01-10`);
   await form.getByLabel("Anschaffungskosten netto (€)").fill("2.400,00");
@@ -292,20 +294,66 @@ test("BWA: Abschreibungen anteilig aus dem Anlagenverzeichnis, mit Hinweis und L
   await expect(hinweis.getByRole("link", { name: "Anlagenverzeichnis" })).toHaveAttribute("href", "/anlagen");
   // Drilldown: der Monatsanteil führt zur Anlage
   const details = page.getByRole("region", { name: /^Abschreibungen · / });
-  const anteil = page.getByRole("link", { name: "Anlage Kamera BWA · anteilig" });
+  const anteil = page.getByRole("link", { name: `Anlage ${name} · anteilig` });
   await expect(details.getByRole("row").filter({ has: anteil })).toContainText("50,00");
   await expect(details.locator(anteil)).toHaveAttribute("href", anlage);
   // „Warum?“: je Anlage, im Vorjahr ohne Anteil
   const warum = details.getByRole("region", { name: "Warum?" });
   await expect(warum.getByRole("columnheader", { name: "Kontakt oder Anlage" })).toBeVisible();
-  const zeile = warum.getByRole("row").filter({ has: page.getByRole("link", { name: "Kamera BWA", exact: true }) });
+  const zeile = warum.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
   await expect(zeile.getByRole("link")).toHaveAttribute("href", anlage);
   await expect(zeile).toContainText("neu");
 
-  // Ohne Vergleich nur der Hinweis; Desktop und Handy, alle Themes
   const vorher = page.viewportSize();
+  // „Warum?“ rollt auch am Desktop in der Karte, statt über ihren Rand zu ragen
+  await page.setViewportSize({ width: 1000, height: 900 });
+  const ueberstand = () =>
+    details.evaluate((karte) =>
+      Math.max(
+        ...[...karte.querySelectorAll("table")].map((t) => {
+          const rahmen = t.closest(".table-scroll") ?? t;
+          return rahmen.getBoundingClientRect().right - karte.getBoundingClientRect().right;
+        }),
+      ),
+    );
+  expect(await ueberstand()).toBeLessThanOrEqual(0);
+
+  // Am Handy steht das Datum auf der ersten Zeile des umbrochenen Links
+  await page.setViewportSize({ width: 375, height: 812 });
+  const obereKanten = await details.locator("tr", { has: anteil }).evaluate((tr) => {
+    const erste = (el: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects()[0]!;
+    };
+    const [datum, vorgang] = [erste(tr.children[0]!), erste(tr.querySelector("a")!)];
+    return { zeilen: tr.querySelector("a")!.getBoundingClientRect().height / 24, abstand: Math.abs(datum.bottom - vorgang.bottom) };
+  });
+  expect(obereKanten.zeilen).toBeGreaterThanOrEqual(2);
+  expect(obereKanten.abstand).toBeLessThan(8);
+
+  // Ohne Vergleich nur der Hinweis; Desktop und Handy, alle Themes
   await ohneAxeVerstoesse(page, [bwa, `/auswertungen/bwa?jahr=${YEAR}&zeitraum=m3`]);
   await kontrasteInThemes(page, [bwa]);
+  if (vorher) await page.setViewportSize(vorher);
+
+  // Abschreibungsplan am Handy: Die Trennlinien reichen über die ganze gerollte Breite
+  await page.setViewportSize({ width: 375, height: 812 });
+  await go(anlage);
+  const plan = page.getByRole("region", { name: "Jahresbeträge der Anlage" });
+  await expect(plan).toHaveAttribute("tabindex", "0");
+  const breiten = await plan.evaluate((el) => ({ inhalt: el.scrollWidth, zeile: el.querySelector(".table-row:not(.head)")!.getBoundingClientRect().width }));
+  expect(breiten.inhalt).toBeGreaterThan(375);
+  expect(Math.abs(breiten.zeile - breiten.inhalt)).toBeLessThanOrEqual(1);
+
+  // Wird nur der Inhalt breiter und der Rahmen nicht, nimmt er trotzdem den Fokus an (ScrollTable.tsx)
+  await page.setViewportSize({ width: 1920, height: 900 });
+  const rahmen = page.locator(".table-scroll").filter({ hasText: "Buchwert Anfang" });
+  await expect(rahmen).not.toHaveAttribute("tabindex");
+  await rahmen.evaluate((el) => {
+    (el.firstElementChild as HTMLElement).style.width = "3000px";
+  });
+  await expect(rahmen).toHaveAttribute("tabindex", "0");
   if (vorher) await page.setViewportSize(vorher);
 
   // Die Anlage gehört nur diesem Test

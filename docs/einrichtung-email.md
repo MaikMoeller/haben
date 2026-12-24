@@ -31,9 +31,21 @@ Zum Ändern anderer Angaben das Passwortfeld leer lassen.
 
 ## Zugang der Instanz
 
-Steht der [SMTP-Zugang in der Konfiguration der Instanz](installation-konfiguration.md#e-mail-zugang-der-instanz), gilt er für alle Mails. Ein in Haben gespeicherter Zugang ruht so lange. Unter **E-Mail-Versand** kannst du eine Test-Mail senden. Die Absenderadresse kommt aus `HABEN_MAIL_FROM`, der Name aus derselben Angabe oder aus den Firmendaten. Scheitert Versand oder Ablage, zeigt Haben nur einen Hinweis. Die Ursache findet der Betreiber im [Server-Log](installation-konfiguration.md#e-mail-zugang-der-instanz).
+Steht der [SMTP-Zugang in der Konfiguration der Instanz](installation-konfiguration.md#e-mail-zugang-der-instanz), gilt er für alle Mails. Ein in Haben gespeicherter Zugang ruht so lange. Unter **E-Mail-Versand** kannst du eine Test-Mail senden. Die Absenderadresse kommt aus `HABEN_MAIL_FROM`, der Name aus derselben Angabe oder aus den Firmendaten, bei einem [Markenprofil](#absender-je-marke) mit eigenem Absendernamen von dort. Scheitert Versand oder Ablage, zeigt Haben nur einen Hinweis. Die Ursache findet der Betreiber im [Server-Log](installation-konfiguration.md#e-mail-zugang-der-instanz).
 
 Unter **Antworten, Ablage und Erinnerungen** wählst du Antwortadresse, Ordner für gesendete Mails und Empfänger der Erinnerungen. Der Server für die Ablage ergibt sich aus dem SMTP-Server wie oben. Ohne eingetragenen Empfänger nimmt Haben die Adresse des lokalen Inhabers. Bei SSO trägst du den Empfänger vor dem ersten Test ein. Fristerinnerungen und die Mail mit dem Prüfwert sind von Anfang an eingeschaltet. Deine Vorlagen kannst du weiter ändern. Beim [Wechsel in den Echtbetrieb](einrichtung-echtbetrieb.md#in-der-neuen-instanz) gelten für die Übernahme eigene Regeln.
+
+## Absender je Marke
+
+Mit mehreren [Markenprofilen](beleggestaltung.md#markenprofile) gehen Rechnungen, Angebote und Mahnungen unter dem Absender ihrer Marke hinaus, über denselben Zugang. In der Karte **Absender je Markenprofil** trägst du je Profil **Absender**, **Absendername** und **Antworten an** ein; was leer bleibt, kommt aus dem E-Mail-Versand. Das Versandformular nennt den Absender der Marke, die **Blindkopie an mich** geht an ihn.
+
+- Dein E-Mail-Anbieter muss die Adresse für den Zugang erlauben, etwa als Alias oder als weitere Absenderadresse. Hat die Marke eine eigene Domain, trag den Anbieter auch dort in **SPF** und **DKIM** ein, sonst landen ihre Mails leicht im Spam. Lehnt er die Adresse ab, sendet Haben nichts und zeigt seine Meldung; unter dem Absender der Firma geht der Beleg nicht ersatzweise hinaus.
+- Schick vor dem ersten Beleg eine **Test-Mail** aus der Zeile des Profils und sieh nach, wer als Absender dasteht. Manche Anbieter, etwa Gmail, setzen statt einer nicht eingerichteten Adresse ohne Meldung die des Kontos ein; das kann Haben nicht erkennen.
+- Bei Microsoft 365 sendet Haben aus dem Postfach der Markenadresse, solange das Feld **Postfach** leer ist. Nimm es in [Schritt 5](#e-mail-über-microsoft-365) mit auf. Ist die Adresse nur ein Alias, trag unter **Postfach** das Postfach dazu ein.
+- Beim [Zugang der Instanz](#zugang-der-instanz) bleibt es bei der Absenderadresse des Betreibers. Von der Marke gelten Absendername, Antwortadresse und Vorlagen, eine früher eingetragene Adresse ruht so lange. Trag deshalb **Antworten an** ein: Fehlt die Adresse am Profil und unter **Antworten, Ablage und Erinnerungen**, gehen Antworten an den Betreiber.
+- Fristerinnerungen und der wöchentliche Prüfwert behalten den Absender aus dem E-Mail-Versand.
+
+Eigenen Betreff und Text je Marke wählst du in der Karte **E-Mail-Vorlagen** unter **Markenprofil**, auch den Gruß mit den Kontaktangaben der Marke. Was dort leer bleibt, kommt aus den Vorlagen für alle Marken.
 
 ## Versand über den Betreiber
 

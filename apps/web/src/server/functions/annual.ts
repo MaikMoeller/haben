@@ -77,6 +77,8 @@ export const getAnnualReturns = createServerFn({ method: "GET" })
       // Zeilen der Anlage EÜR aus derselben Fassung, die übermittelt wird: Der Ausschluss der Tagespauschale fällt
       // aus der Zeile und nicht nur aus der Summe (#3151)
       euerRows: euerZeilenFuerListe(overview.euer),
+      // Mit eingeschalteten Betrieben die Zeilen je Betrieb: Die Gesamtzeilen stehen nur zur Ansicht (#484)
+      euerBetriebe: overview.euer.betriebe?.map((b) => ({ id: b.betrieb.id, euerRows: euerZeilenFuerListe(b) })) ?? null,
       // Abgeschlossene Jahre mit Daten, dazu das Vorjahr
       years: [...new Set([...years.filter((y) => y < current), current - 1, ...(gbr ? [current] : [])])].sort((a, b) => b - a),
       certificate: certificate ? { filename: certificate.filename, validUntil: certificate.validUntil } : null,
@@ -94,11 +96,13 @@ export const submitAnnualReturn = createServerFn({ method: "POST" })
       kind: z.enum(["validate", "test", "send"]),
       berichtigung: z.boolean().optional(),
       pin: z.string().max(64).optional(),
+      // Anlage EÜR mit eingeschalteten Betrieben: der Betrieb (#484)
+      betriebId: z.uuid().optional(),
     }),
   )
   .handler(({ data, context }) =>
     starteAuftrag({
-      schluessel: `jahreserklaerung.${data.form}.${data.year}`,
+      schluessel: `jahreserklaerung.${data.form}.${data.year}${data.betriebId ? `.${data.betriebId}` : ""}`,
       vorgang: data.kind,
       actor: context.user.id,
       arbeit: async () => {
@@ -106,6 +110,7 @@ export const submitAnnualReturn = createServerFn({ method: "POST" })
           kind: data.kind,
           berichtigung: data.berichtigung,
           pin: data.pin,
+          betriebId: data.betriebId,
           herstellerId: env().ELSTER_HERSTELLER_ID,
           today: today(),
         });
@@ -132,13 +137,20 @@ export const fileAnnualElsewhere = createServerFn({ method: "POST" })
         ...vermerkFelder,
         // Fehlt das Feld (Körperschaft-, Gewerbesteuer, #1073), liefert FormData null; z.coerce machte daraus 0
         amount: z.preprocess((wert) => wert ?? undefined, z.coerce.number().int().pipe(vermerkBetrag).optional()),
+        // Anlage EÜR mit eingeschalteten Betrieben: der Betrieb (#484)
+        betriebId: z
+          .uuid()
+          .nullish()
+          .transform((wert) => wert ?? undefined),
         // Der Haken kommt als "1" oder "on"; fehlt er, ist die Abweichung nicht bestätigt
         abweichungBestaetigt: z
           .string()
           .nullish()
           .transform((wert) => wert === "1" || wert === "on"),
       })
-      .safeParse(Object.fromEntries(["form", "year", "filedOn", "transferTicket", "amount", "note", "abweichungBestaetigt"].map((k) => [k, data.get(k)])));
+      .safeParse(
+        Object.fromEntries(["form", "year", "filedOn", "transferTicket", "amount", "note", "abweichungBestaetigt", "betriebId"].map((k) => [k, data.get(k)])),
+      );
     if (!fields.success) throw new UserError(fields.error.issues[0]?.message ?? "Angaben unvollständig.");
     const protokoll = data.get("protokoll");
     if (protokoll instanceof File && protokoll.size > MAX_DOCUMENT_SIZE) throw new UserError("Das Protokoll ist größer als 20 MB.");
@@ -153,10 +165,11 @@ export const fileAnnualElsewhere = createServerFn({ method: "POST" })
         amount: data.amount,
         note: data.note,
         abweichungBestaetigt: data.abweichungBestaetigt,
+        betriebId: data.betriebId,
         ...(data.file && bytes ? { file: { bytes } } : {}),
       });
       // Der Vergleich ist nur ein Hinweis: Scheitert er, bleibt der Vermerk trotzdem gespeichert
-      const pruefung = await vermerkPruefung(data.form, data.year, data.amount ?? null).catch(() => null);
+      const pruefung = await vermerkPruefung(data.form, data.year, data.amount ?? null, data.betriebId ?? null).catch(() => null);
       return { ok: true as const, hinweis: pruefung?.hinweis ?? null };
     } catch (error) {
       if (error instanceof AnnualError) return { ok: false as const, message: error.message };
@@ -171,13 +184,13 @@ export const fileAnnualElsewhere = createServerFn({ method: "POST" })
 export const saveAnnualFigures = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((data: unknown) => {
-    const geprueft = zeilenwerteSchema.extend({ form: zeilenForm, year: yearSchema }).safeParse(data);
+    const geprueft = zeilenwerteSchema.extend({ form: zeilenForm, year: yearSchema, betriebId: z.uuid().optional() }).safeParse(data);
     if (!geprueft.success) throw new UserError(geprueft.error.issues[0]?.message ?? "Angaben unvollständig.");
     return geprueft.data;
   })
   .handler(async ({ data, context }) => {
     try {
-      const anzahl = await speichereErklaerteZeilen(context.user.id, data.form, data.year, data.zeilen);
+      const anzahl = await speichereErklaerteZeilen(context.user.id, data.form, data.year, data.zeilen, data.betriebId);
       return { ok: true as const, anzahl };
     } catch (error) {
       if (error instanceof AnnualError) return { ok: false as const, message: error.message };
@@ -194,8 +207,8 @@ export const saveEinzelGewerbesteuerFn = createServerFn({ method: "POST" })
 /** Werte einer Jahreserklärung für die Erweiterung, die Mein ELSTER ausfüllt */
 export const getMeinElsterWerte = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator(z.object({ form: z.enum(["ust", "euer", "est"]), year: yearSchema }))
-  .handler(async ({ data }) => meinElsterWerte(data.form, data.year, today()));
+  .validator(z.object({ form: z.enum(["ust", "euer", "est"]), year: yearSchema, betriebId: z.uuid().optional() }))
+  .handler(async ({ data }) => meinElsterWerte(data.form, data.year, today(), new Date(), data.betriebId));
 
 /** GmbH und UG: Körperschaft- oder Gewerbesteuererklärung prüfen oder senden */
 export const submitKapgReturn = createServerFn({ method: "POST" })

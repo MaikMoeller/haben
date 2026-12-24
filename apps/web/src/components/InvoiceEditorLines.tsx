@@ -71,7 +71,11 @@ export function InvoiceEditorLines({ editor }: { editor: InvoiceEditorModel }) {
   } = editor;
   const rahmen = usePositionenBreite(arbeitskostenAusweisen ? EINZEILIG_AB_MIT_ARBEITSKOSTEN : EINZEILIG_AB);
   // Seltenes steht als stiller Knopf da, bis es gebraucht wird; was einen Wert hat, bleibt stehen (DESIGN.md, Positionen im Editor)
-  const [zeigt, setZeigt] = useState({ einleitung: intro.trim() !== "", hinweis: note.trim() !== "" });
+  const belegt = { einleitung: intro.trim() !== "", hinweis: note.trim() !== "" };
+  const [zeigt, setZeigt] = useState(belegt);
+  // Ein Text kommt auch mit dem Markenprofil des Kunden (#245); er stünde sonst ungesehen hinter „hinzufügen“
+  if ((belegt.einleitung && !zeigt.einleitung) || (belegt.hinweis && !zeigt.hinweis))
+    setZeigt({ einleitung: zeigt.einleitung || belegt.einleitung, hinweis: zeigt.hinweis || belegt.hinweis });
   const oeffnen = (feld: keyof typeof zeigt) => setZeigt((aktuell) => ({ ...aktuell, [feld]: true }));
   // Der Gesamtrabatt steht als Zeile der Summen, sobald gesetzt oder gewählt; offen hält ihn der Editor, damit ein Fehler am
   // Server ihn zeigt (use-invoice-editor-abschnitte)

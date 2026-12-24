@@ -1,12 +1,11 @@
 import { createHash } from "node:crypto";
 import { kontaktwege } from "@haben/core";
-import { listAllContactPersons, listContacts, listDeletedContactPersonIds } from "../stammdaten/index.ts";
+import { listAllContactPersons, listContacts, listDeletedContactIds } from "../stammdaten/index.ts";
 import { kontaktKarte, personKarte } from "./vcard.ts";
 
 /*
  * Das Adressbuch aus der Datenbank, höchstens zehn Sekunden alt (ladeAdressbuch): eine Karte je aktivem Kontakt (ohne Sammelkontakte) und je aktivem
- * Ansprechpartner eines solchen Kontakts. Kontakte löscht Haben nicht (Trigger contacts_no_delete in drizzle/0003),
- * gelöschte Ansprechpartner (#3832) stehen im Audit-Log; so kennt das Adressbuch jede Karte, die ein Handy noch haben
+ * Ansprechpartner eines solchen Kontakts. Gelöschte Kontakte (#3830) und Ansprechpartner (#3832) stehen im Audit-Log; so kennt das Adressbuch jede Karte, die ein Handy noch haben
  * kann, und meldet sie beim Abgleich als entfernt.
  */
 
@@ -22,7 +21,7 @@ export interface Karte {
 
 export interface Adressbuch {
   karten: Map<string, Karte>;
-  /** hrefs von archivierten Kontakten, Sammelkontakten und deaktivierten oder gelöschten Ansprechpartnern */
+  /** hrefs von archivierten oder gelöschten Kontakten, Sammelkontakten und deaktivierten oder gelöschten Ansprechpartnern */
   entfernt: string[];
   /** Hash über alle hrefs und ETags: CTag und Kern des Sync-Tokens */
   stand: string;
@@ -40,11 +39,11 @@ function karte(id: string, vcard: string): Karte {
  * Kontakte und Ansprechpartner kommen aus Abfragen, die gleichzeitig laufen, ohne gemeinsamen Schnappschuss. Legt
  * jemand genau dazwischen einen Kontakt samt Ansprechpartner an, meldet ein Abgleich den neuen Ansprechpartner einmal als
  * entfernt; der nächste bringt ihn zurück, weil sich mit dem Stand auch das Sync-Token ändert. Bewusst so gelassen.
- * Die gelöschten Ansprechpartner kommen erst danach: Sonst fehlte jemand, der dazwischen gelöscht wird, in beiden Listen.
+ * Die gelöschten kommen erst danach: Sonst fehlte, wer dazwischen gelöscht wird, in beiden Listen.
  */
 async function baueAdressbuch(): Promise<Adressbuch> {
   const [kontakte, personen] = await Promise.all([listContacts(true), listAllContactPersons()]);
-  const geloescht = await listDeletedContactPersonIds();
+  const geloescht = await listDeletedContactIds();
   const aktiv = new Map(kontakte.filter((kontakt) => !kontakt.archivedAt && !kontakt.isSammelkontakt).map((kontakt) => [kontakt.id, kontakt]));
   const kontaktKarten = [...aktiv.values()].map((kontakt) => karte(kontakt.id, kontaktKarte({ ...kontakt, kommunikation: kontaktwege(kontakt) })));
   const personKarten = personen.flatMap((person) => {

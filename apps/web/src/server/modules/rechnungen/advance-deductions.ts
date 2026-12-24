@@ -11,8 +11,10 @@ import { texts } from "@haben/dokumente";
 import { and, asc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
-import type { DraftInput, LineInput } from "./draft-schema.ts";
+import { effectivePriceMode, type DraftInput, type LineInput } from "./draft-schema.ts";
+import { InvoiceError } from "./invoice-error.ts";
 import { invoiceDocumentTotalsById } from "./invoice-taxes.ts";
+import { positionenMitVorgabe } from "./rechnungs-kostenstellen.ts";
 
 /* Abschlagsrechnungen, die eine Schlussrechnung abzieht: offene Abschläge, Abzugspositionen und ihre Prüfung */
 
@@ -167,6 +169,18 @@ export async function deductionProblems(
     }
   }
   return { problems, chosen };
+}
+
+/** Positionen einer Rechnung samt Abzügen bei der Schlussrechnung; die Abschläge geprüft in der Transaktion, die speichert */
+export async function allLines(tx: Tx, invoiceId: string | null, input: DraftInput): Promise<LineInput[]> {
+  const positionen = await positionenMitVorgabe(tx, input);
+  if (input.variant !== "schluss") return positionen;
+  const { problems, chosen } = await deductionProblems(invoiceId, input, tx);
+  if (problems.length > 0) throw new InvoiceError(`${problems.join(", ")}.`);
+  return [
+    ...positionen,
+    ...deductionLinesFor(chosen, input.language ?? "de", input.taxTreatment ?? "regulaer", effectivePriceMode(input), input.currency ?? "EUR"),
+  ];
 }
 
 /** Abschlagsrechnungen, die eine Schlussrechnung abzieht, in Reihenfolge der Positionen */

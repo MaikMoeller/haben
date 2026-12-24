@@ -15,6 +15,7 @@ const zuordnung = (gewerbebetrieb: string | null = null): EuerBetriebeZuordnung 
   ]),
   betriebJeAnlage: new Map([["anlage-pv", "PV"]]),
   gewerbebetrieb,
+  gewerbesteuerZinsen: new Set(["gewst-zinsen"]),
 });
 const ohneAnteile = new Map<string, number>();
 const quelle = (sourceType = "document", sourceId = "q1") => ({ sourceType, sourceId });
@@ -63,6 +64,15 @@ describe("euerTeilZuordnen", () => {
     ]);
     expect(euerTeilZuordnen(teil("gewerbesteuerNichtAbziehbar", 30_000, null), quelle("allocation"), zuordnung(null), ohneAnteile)).toEqual([
       { betrieb: "BER", betrag: 30_000, zugeordnet: false },
+    ]);
+  });
+
+  it("Erstattungszinsen zur Gewerbesteuer: wie die Gewerbesteuer beim einzigen Gewerbebetrieb, die zur Umsatzsteuer nicht", () => {
+    expect(euerTeilZuordnen(teil("einnahmenSteuerfrei", 5_000, null), quelle("allocation", "gewst-zinsen"), zuordnung("PV"), ohneAnteile)).toEqual([
+      { betrieb: "PV", betrag: 5_000, zugeordnet: true },
+    ]);
+    expect(euerTeilZuordnen(teil("einnahmenSteuerfrei", 5_000, null), quelle("allocation", "ust-zinsen"), zuordnung("PV"), ohneAnteile)).toEqual([
+      { betrieb: "BER", betrag: 5_000, zugeordnet: false },
     ]);
   });
 

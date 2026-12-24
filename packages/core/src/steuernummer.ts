@@ -202,6 +202,27 @@ export function toElsterSteuernummer(steuernummer: string, land: Bundesland): st
   return umrechnen(steuernummer, land);
 }
 
+/**
+ * Wirtschafts-Identifikationsnummer mit Unterscheidungsmerkmal (`DE123456788-00001`), Feld E6000404 der Anlage EÜR (Schema E77):
+ * `DE`, neun Ziffern, Bindestrich, fünf Ziffern; das Merkmal beginnt bei 00001.
+ */
+export const W_IDNR_MUSTER = /^DE[0-9]{9}-(?!00000$)[0-9]{5}$/;
+
+/**
+ * Prüfziffer der W-IdNr: die neunte Ziffer nach ISO 7064 Mod 11,10 über die ersten acht, wie bei der deutschen USt-IdNr. ERiC prüft sie
+ * (E6000404: „Ungültige Wirtschafts-Identifikationsnummer“); an Beispielen mit ERiC 45.2.6.0 bestätigt.
+ */
+export function wIdnrPruefzifferStimmt(wIdnr: string): boolean {
+  const produkt = [...wIdnr.slice(2, 10)].reduce((rest, ziffer) => (2 * ((Number(ziffer) + rest) % 10 || 10)) % 11, 10);
+  return (11 - produkt) % 10 === Number(wIdnr[10]);
+}
+
+/** Was an einer W-IdNr nicht stimmt (Muster, Prüfziffer), oder null */
+export function wIdnrProblem(wIdnr: string): string | null {
+  if (!W_IDNR_MUSTER.test(wIdnr)) return "Die W-IdNr hat die Form DE123456788-00001 (Unterscheidungsmerkmal ab 00001).";
+  return wIdnrPruefzifferStimmt(wIdnr) ? null : "Die Prüfziffer der W-IdNr (die neunte Ziffer) stimmt nicht; ist eine Ziffer vertippt?";
+}
+
 /** Bundesfinanzamtsnummer: die ersten vier Stellen des ELSTER-Formats. */
 export function finanzamtsnummer(elsterSteuernummer: string): string {
   return elsterSteuernummer.slice(0, 4);

@@ -15,9 +15,11 @@ export interface Issue {
   text: string;
   link?: "/einstellungen" | "/anlagen" | "/umsatzsteuer" | "/bank" | "/pauschalen";
   /** Bereich der Einstellungen für den Link; am Handy zeigt /einstellungen ohne Bereich nur die Liste */
-  bereich?: "firma" | "persoenlich";
+  bereich?: "firma" | "persoenlich" | "konten";
   /** Feld der Firmendaten, in das der Link springt */
   feld?: CompanyField;
+  /** Betrieb, den der Link in den Einstellungen öffnet (Bereich „konten“) */
+  betrieb?: string;
   /** Die eine Aktion, die den Fehler behebt; die Seite zeigt sie als Knopf statt des Links, wenn sie gerade geht (#2884) */
   aktion?: "afa-buchen";
   /** Sperrt nur, weil das Jahr noch läuft: nichts zu klären, die Seite sagt es einmal für alle Erklärungen */
@@ -72,5 +74,7 @@ export interface AnnualSubmitOptions {
   pin?: string;
   berichtigung?: boolean;
   herstellerId?: string;
+  /** Betrieb der Anlage EÜR (id), bei eingeschalteten Betrieben Pflicht; ohne Betriebe nicht erlaubt (#484) */
+  betriebId?: string;
   today: string;
 }

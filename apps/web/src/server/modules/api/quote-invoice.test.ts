@@ -210,27 +210,54 @@ describe.skipIf(!testDatabaseUrl)("REST-API POST /angebote/{id}/rechnung (Postgr
     expect((await without.json()).error.message).toContain("bereits eine Rechnung");
   });
 
-  it("die Referenz einer stornierten Rechnung: 409 mit Nummer und ID statt der Rechnung, nicht storniert 200 (#1315)", async () => {
-    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
-    const quote = await finalQuote();
-    const reference = { externalSource: "alfcon", externalId: "auftrag-storniert" };
-    const { id } = await (await call(entwuerfe, `/angebote/${quote.id}/rechnung`, reference)).json();
-    const final = await rechnungen.finalizeInvoice(actor, id, kleinunternehmerStand);
-    const again = await call(entwuerfe, `/angebote/${quote.id}/rechnung`, reference);
+  const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
+
+  /** Rechnung aus dem Angebot mit dieser Referenz, festgeschrieben und storniert */
+  async function cancelledInvoice(quoteId: string, reference: object) {
+    const { id } = await (await call(entwuerfe, `/angebote/${quoteId}/rechnung`, reference)).json();
+    await rechnungen.finalizeInvoice(actor, id, kleinunternehmerStand);
+    const again = await call(entwuerfe, `/angebote/${quoteId}/rechnung`, reference);
     expect(again.status).toBe(200);
     expect(await again.json()).toMatchObject({ id, status: "final" });
+    await rechnungen.cancelInvoice(actor, id, today());
+    return id as string;
+  }
+  const invoicesOfQuote = async (quoteId: string) =>
+    (await sql`select id from invoices where quote_id = ${quoteId} and kind = 'rechnung' order by created_at`).map((row) => row.id);
 
-    await rechnungen.cancelInvoice(actor, id, today);
-    const cancelled = await call(entwuerfe, `/angebote/${quote.id}/rechnung`, reference);
-    expect(cancelled.status).toBe(409);
-    const { error } = await cancelled.json();
-    expect(error).toMatchObject({ code: "conflict", existingId: id });
-    expect(error.message).toContain(final.number);
-    expect(error.message).toContain(id);
-    expect(error.message).toContain("replacesInvoiceId");
-    // Kein zweiter Entwurf zum Angebot
-    const rows = await sql`select id from invoices where quote_id = ${quote.id} and kind = 'rechnung'`;
-    expect(rows.map((row) => row.id)).toEqual([id]);
+  it("nach dem Storno legt dieselbe Referenz eine neue Rechnung aus dem Angebot an (#1315)", async () => {
+    const quote = await finalQuote();
+    const reference = { externalSource: "alfcon", externalId: "auftrag-storniert" };
+    const first = await cancelledInvoice(quote.id, reference);
+    const response = await call(entwuerfe, `/angebote/${quote.id}/rechnung`, reference);
+    expect(response.status).toBe(201);
+    const second = await response.json();
+    expect(second).toMatchObject({ status: "draft", quoteId: quote.id, ...reference });
+    const again = await call(entwuerfe, `/angebote/${quote.id}/rechnung`, reference);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ id: second.id });
+    expect(await invoicesOfQuote(quote.id)).toEqual([first, second.id]);
+  });
+
+  it("gleichzeitige Aufrufe nach dem Storno ergeben eine neue Rechnung, die übrigen bekommen sie mit 200 (#1315)", async () => {
+    const quote = await finalQuote();
+    const reference = { externalSource: "alfcon", externalId: "storniert-gleichzeitig" };
+    const first = await cancelledInvoice(quote.id, reference);
+    const responses = await Promise.all([1, 2, 3].map(() => call(entwuerfe, `/angebote/${quote.id}/rechnung`, reference)));
+    const bodies = await Promise.all(responses.map((r) => r.json()));
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 200, 201]);
+    expect(await invoicesOfQuote(quote.id)).toEqual([first, bodies[0].id]);
+  });
+
+  it("ist das Angebot nach dem Storno ohne die Referenz neu abgerechnet, kommt 409 statt der stornierten Rechnung (#1315)", async () => {
+    const quote = await finalQuote();
+    const reference = { externalSource: "alfcon", externalId: "auftrag-von-hand" };
+    const first = await cancelledInvoice(quote.id, reference);
+    const byHand = await rechnungen.quoteToInvoice(actor, quote.id, today());
+    const response = await call(entwuerfe, `/angebote/${quote.id}/rechnung`, reference);
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.message).toContain("bereits eine Rechnung");
+    expect(await invoicesOfQuote(quote.id)).toEqual([first, byHand.id]);
   });
 
   it("lehnt Entwürfe, unbekannte Angebote, halbe Referenzen und fehlende Rechte ab", async () => {

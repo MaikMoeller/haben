@@ -103,6 +103,13 @@ export function validate<T extends z.ZodType>(schema: T, value: unknown): { data
   return parsed.success ? { data: parsed.data } : { failure: validationFailed(parsed.error) };
 }
 
+/** Die Fehler einer abgelehnten Eingabe, wenn alle an diesen Feldern liegen, sonst null */
+export function issuesOnlyAt(failure: ApiResult, fields: readonly string[]): Issue[] | null {
+  const issues = (failure.body as { error?: { issues?: Issue[] } } | undefined)?.error?.issues ?? [];
+  const matches = (issue: Issue) => fields.some((field) => issue.path === field || issue.path.startsWith(`${field}.`));
+  return issues.length > 0 && issues.every(matches) ? issues : null;
+}
+
 export function toResponse(result: ApiResult): Response {
   if (result instanceof Response) return result;
   if (result.file) {

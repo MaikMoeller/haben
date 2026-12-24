@@ -10,6 +10,7 @@ vi.mock("@tanstack/react-start", () => ({ useServerFn: () => async () => ({ ok: 
 vi.mock("../../server/functions/annual.ts", () => ({ fileAnnualElsewhere: () => {} }));
 
 import { AbgabeVermerken, type JahresvermerkStand } from "./AbgabeVermerken.tsx";
+import { fristHinweis } from "./vermerk-frist.ts";
 
 const VERMERKT: JahresvermerkStand = {
   id: "vermerk-1",
@@ -74,5 +75,16 @@ describe("Vermerk-Karte: kompakter Kopf, Begründung und Protokoll offen darunte
   it("lässt den Protokollverweis weg, wenn kein PDF vorliegt", () => {
     const html = render({ ...VERMERKT, hasPdf: false });
     expect(html).not.toContain("Übermittlungsprotokoll");
+  });
+});
+
+describe("Vermerk im Dialog: was er für die Frist heißt (Design 3-5)", () => {
+  it("nennt die Frist erledigt, wenn nichts anderes offen ist", () => {
+    expect(fristHinweis(0)).toContain("Die Frist ist damit erledigt");
+  });
+
+  it("nennt sie mit offenen Betrieben erst erledigt, wenn alle abgegeben sind", () => {
+    expect(fristHinweis(1)).toContain("erledigt, sobald alle Betriebe abgegeben sind");
+    expect(fristHinweis(2)).not.toContain("damit erledigt");
   });
 });

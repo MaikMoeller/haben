@@ -10,7 +10,7 @@ import {
   type EuerNichtAbziehbar,
   type EuerResult,
 } from "@haben/core";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { depreciationForEuer, offeneAfa, vehicleWithdrawalsForEuer, withdrawalsForEuer } from "../buchhaltung/index.ts";
 import { betriebJeKennung, listBetriebe, listCostCenters, type Betrieb } from "../kostenstellen/index.ts";
@@ -46,12 +46,17 @@ export async function betriebeZuordnung(q: Db | Tx = db): Promise<BetriebeZuordn
     .from(schema.assets)
     .leftJoin(schema.costCenters, eq(schema.costCenters.id, schema.assets.kost1Id));
   const gewerbe = betriebe.filter((b) => b.einkunftsart === "gewerbe");
+  const zinsen = await q
+    .select({ id: schema.allocations.id })
+    .from(schema.allocations)
+    .where(and(eq(schema.allocations.kind, "steuer"), eq(schema.allocations.taxType, "gewst"), eq(schema.allocations.taxItem, "zinsen233a")));
   return {
     betriebe,
     rueckfall,
     betriebJeKennung: betriebJeKennung(await listCostCenters(q)),
     betriebJeAnlage: new Map(anlagen.flatMap((a) => (a.betriebId ? [[a.id, a.betriebId] as const] : []))),
     gewerbebetrieb: gewerbe.length === 1 ? gewerbe[0]!.id : null,
+    gewerbesteuerZinsen: new Set(zinsen.map((a) => a.id)),
     anlagen: anlagen.map((a) => a.id),
   };
 }
@@ -95,6 +100,8 @@ async function gewinnOhneBetrieb(year: number, q: Db | Tx, z: BetriebeZuordnung,
   const nullen = Array.from({ length: 12 }, () => 0);
   return euerErgebnis(year, new Map(), { einnahmen: nullen, ausgaben: nullen }, leer().nichtAbziehbar, plan.dep, plan.entnahmen).gewinn;
 }
+
+export type JeBetrieb = NonNullable<Awaited<ReturnType<typeof euerJeBetrieb>>>;
 
 /** Die EÜR jedes Betriebs im Jahr (`je`, nach der Reihenfolge der Betriebe) mit der Zuordnung, nach der sie gerechnet ist; null ohne eingeschaltete Betriebe */
 export async function euerJeBetrieb(year: number, q: Db | Tx = db): Promise<{ je: Map<string, BetriebEuer>; zuordnung: BetriebeZuordnung } | null> {

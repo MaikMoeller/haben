@@ -125,13 +125,13 @@ describe.skipIf(!testDatabaseUrl)("Migration und echte App-Anmeldung (Postgres, 
     const { drizzle } = await import("drizzle-orm/postgres-js");
     const { checkTriggerIntegrity } = await import("./trigger-inventory.ts");
     expect(await checkTriggerIntegrity(drizzle(app))).toEqual({ problems: [], hints: [] });
-    await admin`alter table contacts disable trigger contacts_no_delete`;
+    await admin`alter table contacts disable trigger contacts_no_truncate`;
     try {
       expect((await checkTriggerIntegrity(drizzle(app))).problems).toContainEqual(
-        expect.objectContaining({ art: "sperre", tabelle: "contacts", befund: expect.stringContaining("contacts_no_delete") }),
+        expect.objectContaining({ art: "sperre", tabelle: "contacts", befund: expect.stringContaining("contacts_no_truncate") }),
       );
     } finally {
-      await admin`alter table contacts enable trigger contacts_no_delete`;
+      await admin`alter table contacts enable trigger contacts_no_truncate`;
     }
   });
 

@@ -129,6 +129,21 @@ export const lexContactSchema = z.looseObject({
 });
 export type LexContact = z.infer<typeof lexContactSchema>;
 
+// ------------------------------------------------------------------ Artikel
+
+export const lexArticleSchema = z.looseObject({
+  id: z.string(),
+  title: str,
+  description: str,
+  type: str,
+  articleNumber: str,
+  note: str,
+  unitName: str,
+  archived: bool,
+  price: z.looseObject({ netPrice: num, grossPrice: num, leadingPrice: str, taxRate: num }).nullish(),
+});
+export type LexArticle = z.infer<typeof lexArticleSchema>;
+
 // ---------------------------------------------------------------- Belegliste
 
 export const LEX_VOUCHER_LIST_TYPES = [

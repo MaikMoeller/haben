@@ -321,7 +321,8 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen (Postgres)", () => {
     expect(detail?.versions.map((v) => v.version)).toEqual([2, 1]);
     const again = await invoices.getInvoice(final.id);
     expect((again!.invoice.buyer as { strasse: string }).strasse).toBe("Hafenstraße 5");
-    await expect(sql`delete from contacts`).rejects.toThrow(/nur ergänzt/);
+    // Die Rechnung verweist auf den Kontakt, löschen lässt er sich deshalb nicht (#3830)
+    await expect(sql`delete from contacts where id = ${contactId}`).rejects.toThrow(/foreign key/);
   }, 30_000);
 
   it("ZUGFeRD-PDF trägt das XML", async () => {

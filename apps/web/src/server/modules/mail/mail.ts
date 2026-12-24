@@ -1,6 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
+import { markenversand, type MarkenAbsender } from "../stammdaten/index.ts";
 import { melden } from "../webhooks/index.ts";
 import { env } from "../../env.ts";
 import { errorCause, logFailure } from "./error-cause.ts";
@@ -48,6 +49,8 @@ export interface Message {
   reminderKeys?: string[];
   /** Beim Zusammenstellen der Nachricht gewählter Weg für Mails an den Inhaber. */
   systemversand?: boolean;
+  /** Absender des Markenprofils (#245); was leer ist, kommt aus den Einstellungen */
+  absender?: MarkenAbsender;
   invoiceId?: string;
   dunningId?: string;
   quoteId?: string;
@@ -56,6 +59,24 @@ export interface Message {
 /** Name im Absender: der eingetragene, sonst der Firmenname, damit Kunden nicht „Haben“ als Absender sehen */
 export function senderName(fromName: string, companyName: string): string {
   return fromName.trim() || companyName.trim() || "Haben";
+}
+
+/**
+ * Zugang mit dem Absender eines Markenprofils (#245), leere Felder aus den Einstellungen. Lehnt der Server die Adresse ab,
+ * bleibt es beim Fehler: Unter dem Absender der Firma ginge der Beleg unter der falschen Marke hinaus. Beim Zugang der Instanz
+ * (#2758) bestimmt der Betreiber die Adresse, von der Marke gelten dann Name und Antwortadresse.
+ */
+export function mitAbsender<S extends Pick<Sender, "fromAddress" | "fromName" | "replyTo"> & { managed?: boolean }>(
+  settings: S,
+  marke: MarkenAbsender | null | undefined,
+): S {
+  if (!marke) return settings;
+  return {
+    ...settings,
+    fromAddress: (!settings.managed && marke.mailFromAddress) || settings.fromAddress,
+    fromName: marke.mailFromName || settings.fromName,
+    replyTo: marke.mailReplyTo || settings.replyTo,
+  };
 }
 
 type Versand = { error: string | null; sentFolder: string | null; sentFolderError: string | null };
@@ -101,7 +122,7 @@ async function senderFor(message: Message): Promise<Sender | null> {
     const gestoppt = settings && ((message.kind === "fristen" && !settings.remindersEnabled) || (message.kind === "pruefwert" && !settings.pruefwertMail));
     if (gewechselt || gestoppt) throw new MailError("Die E-Mail-Einstellungen haben sich geändert. Die Nachricht wurde nicht gesendet.");
   }
-  if (settings) return settings;
+  if (settings) return mitAbsender(settings, message.absender);
   if (!["test", "fristen", "pruefwert"].includes(message.kind) || message.cc || message.bcc || message.attachments?.length) return null;
   const { HABEN_SYSTEM_SMTP_URL: system, HABEN_SYSTEM_MAIL_FROM: fromAddress } = env();
   if (!system || !fromAddress || message.to !== (await systemRecipient())) return null;
@@ -151,18 +172,35 @@ export async function send(actor: string, message: Message): Promise<{ ok: boole
 export const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 export const baseUrl = () => env().BETTER_AUTH_URL.replace(/\/$/, "");
 
-export async function sendTestMail(actor: string) {
+const markenTestText = (name: string, { managed, fromAddress }: { managed?: boolean; fromAddress: string }) =>
+  `Diese Test-Mail kommt von Haben (${baseUrl()}) mit dem Absender des Markenprofils „${name}“` +
+  (managed
+    ? ". Die Absenderadresse gibt die Konfiguration der Instanz vor."
+    : `: ${fromAddress}. Steht dort eine andere Adresse, hat dein E-Mail-Anbieter sie ersetzt.`);
+
+/** Test-Mail an die Adresse für Erinnerungen; mit `profil` unter dem Absender des Markenprofils (#245), dafür braucht es den eigenen Zugang */
+export async function sendTestMail(actor: string, profil?: string) {
   const settings = await loadReminderSettings();
-  if (!settings) throw new MailError("Es ist kein E-Mail-Zugang eingerichtet.");
-  const text = `Diese Test-Mail kommt von Haben (${baseUrl()}). Der E-Mail-Zugang funktioniert.`;
-  return send(actor, {
+  const zugang = settings && "system" in settings ? null : settings;
+  if (!settings || (profil && !zugang)) throw new MailError("Es ist kein E-Mail-Zugang eingerichtet.");
+  const marke = profil ? await markenversand(db, profil) : null;
+  const text =
+    marke && zugang
+      ? markenTestText(marke.name, mitAbsender(zugang, marke))
+      : `Diese Test-Mail kommt von Haben (${baseUrl()}). Der E-Mail-Zugang funktioniert.`;
+  const result = await send(actor, {
     kind: "test",
     to: settings.reminderTo,
-    systemversand: "system" in settings,
-    subject: "Haben: Test-Mail",
+    systemversand: !zugang,
+    ...(marke ? { absender: marke } : {}),
+    subject: marke ? `Haben: Test-Mail für „${marke.name}“` : "Haben: Test-Mail",
     text,
     html: `<p>${escapeHtml(text)}</p>`,
   });
+  // Empfänger und Zugang sind dieselben wie bei der Test-Mail des Zugangs. Am Beleg läge es auch am Kunden oder am Anhang, dort bleibt es bei der Meldung.
+  if (!result.error || !marke?.mailFromAddress || zugang?.managed) return result;
+  const rat = `Geht die Test-Mail unter „E-Mail-Versand“ hinaus, erlaubt dein Anbieter ${marke.mailFromAddress} für diesen Zugang wahrscheinlich nicht.`;
+  return { ...result, error: `${result.error.replace(/[.\s]*$/, ".")} ${rat}` };
 }
 
 /** Stunde in Berlin, damit Erinnerungen nicht nachts kommen */

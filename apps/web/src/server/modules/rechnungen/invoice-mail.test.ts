@@ -626,8 +626,17 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Mahnungen per E-Mail (Postgres
     const [row] = await sql`select last_error from recurring_invoices where id = ${vorlage.id}`;
     expect(row!.last_error).toBeNull();
 
+    // Der Ansprechpartner der Vorlage steht im Text der Mail (#3465); Empfänger bleibt der Kunde
+    const { createContactPerson } = await import("../stammdaten/contact-persons.ts");
+    const contactPersonId = await createContactPerson(actor, contactId, { name: "Mara Beispiel", email: "mara@nordwerk.example" });
+    await mail.saveMailSettings(actor, { ...settings, templates: { "rechnung:de": { subject: "", body: "Guten Tag {ansprechpartner}" } } });
+    await recurring.updateRecurring(actor, vorlage.id, { ...base, contactPersonId, nextDate: "2026-12-01" });
+    expect(await recurring.runDueRecurring("2026-12-01", kleinunternehmerStand)).toMatchObject({ mailed: 1, errors: [] });
+    expect(sent.at(-1)).toMatchObject({ to: "buchhaltung@nordwerk.example", text: "Guten Tag Mara Beispiel" });
+    expect(sent.at(-1)!.cc).toBeUndefined();
+
     // Entwurf-Modus schickt nie
-    const draftOnly = await recurring.createRecurring(actor, { ...base, name: "Nur Entwurf", mode: "entwurf", nextDate: "2026-12-01" });
+    const draftOnly = await recurring.createRecurring(actor, { ...base, name: "Nur Entwurf", mode: "entwurf", nextDate: "2027-01-01" });
     const [stored] = await sql`select send_by_mail from recurring_invoices where id = ${draftOnly.id}`;
     expect(stored!.send_by_mail).toBe(false);
   });

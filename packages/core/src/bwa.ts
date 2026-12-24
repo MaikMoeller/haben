@@ -2,11 +2,12 @@ import type { AfaVerteilung } from "./bwa-afa.ts";
 import { kostenartOf, type Kostenart } from "./bwa-kostenart.ts";
 import { imZeitraum, type Zeitraum } from "./bwa-zeitraum.ts";
 import { EUER_LABELS, type EuerLineKey } from "./euer.ts";
+import { istImportGeldkonto } from "./external-settlements.ts";
 import { euerZuordnung, type EuerKontoBetrag, type EuerKontoZeile } from "./journal-euer.ts";
 import type { BasisPoints, Cents } from "./money.ts";
 import { roundHalfAwayFromZero } from "./money.ts";
 import { PAUSCHALE_KONTEN, PAUSCHALE_LABEL, type PauschaleArt } from "./pauschalen.ts";
-import { EXPENSE_CATEGORIES, type ExpenseCategory, type Kontenrahmen } from "./posting.ts";
+import { ACCOUNTS, EXPENSE_CATEGORIES, type ExpenseCategory, type Kontenrahmen } from "./posting.ts";
 import { istEuUstKonto } from "./ust-verrechnung.ts";
 
 /*
@@ -217,25 +218,22 @@ export interface BwaQuelle {
 
 /**
  * Das Konto, in dessen Kontenblatt die BWA eine Buchung ohne Rechnung und Beleg zeigt (#1635): bei Lohn- und
- * Umsatzsteuerzahlungen das Gegenkonto der Bank (Verbindlichkeiten aus Lohn, Umsatzsteuer-Vorauszahlung), sonst das erste
- * Konto ohne Wirkung in der EÜR, meist das Geldkonto, und ohne beides null. Nie ein Kategorienkonto: Die EÜR rechnet ein
+ * Umsatzsteuerzahlungen das Gegenkonto der Bank (Verbindlichkeiten aus Lohn, Umsatzsteuer-Vorauszahlung), sonst das Geldkonto,
+ * ohne Geldkonto das erste Konto ohne Wirkung in der EÜR, und ohne beides null. Nie ein Kategorienkonto: Die EÜR rechnet ein
  * eigenes Konto auf seine Elternkategorie um (#270), deren Kontenblatt zeigt die Buchung dann nicht.
  */
 export function kontenblattKonto(kontenrahmen: Kontenrahmen, zeilen: readonly { account: string }[], herkunft?: string): string | null {
-  // Eine Pauschale steht im Kontenblatt ihres Aufwandskontos, nicht im Gegenkonto der Privateinlage: Seit #2391 hat das
-  // Arbeitszimmer eine eigene Kategorie, damit wirkt sein Konto in der EÜR und der Rückfall unten fände nur noch 1890
+  // Eine Pauschale steht im Kontenblatt ihres Aufwandskontos, nicht im Gegenkonto der Privateinlage. An der Wirkung in der EÜR
+  // ist es nicht zu erkennen: Das Konto des Arbeitszimmers hat eine (#2391), das der Homeoffice-Pauschale keine
   if (herkunft === "pauschale" || herkunft === "pauschaleArbeitszimmer") {
-    const aufwand = zeilen.find((z) => {
-      const zuordnung = euerZuordnung(kontenrahmen, z.account);
-      return zuordnung?.startsWith("pauschale:") || zuordnung?.startsWith("ausgabe:");
-    });
-    if (aufwand) return aufwand.account;
+    return zeilen.find((z) => z.account !== ACCOUNTS[kontenrahmen].privateinlagen)?.account ?? null;
   }
   const zahlung = zeilen.find((z) => {
     const zuordnung = euerZuordnung(kontenrahmen, z.account);
     return zuordnung === "personal" || zuordnung === "ustZahlung";
   });
-  return (zahlung ?? zeilen.find((z) => euerZuordnung(kontenrahmen, z.account) === null))?.account ?? null;
+  const ohneWirkung = zeilen.filter((z) => euerZuordnung(kontenrahmen, z.account) === null);
+  return (zahlung ?? ohneWirkung.find((z) => istImportGeldkonto(kontenrahmen, z.account)) ?? ohneWirkung[0])?.account ?? null;
 }
 
 /** Was eine Buchung in der EÜR bewirkt, mit ihrem Datum: die Eingabe der Form 43 */
@@ -305,6 +303,12 @@ export function form43(anteile: readonly Form43Anteil[], zeitraum: Zeitraum): Fo
     w[a.zeile] += a.betrag;
     if (a.euerZeile === "nichtAbziehbar") w.nichtAbziehbar += a.betrag;
   }
+  return form43Summen(w);
+}
+
+/** Rechnet die Summen der Form 43 aus ihren Zeilen, für Ist und Plan (#1611) gleich */
+export function form43Summen(zeilen: Readonly<Form43Werte>): Form43Werte {
+  const w = { ...zeilen };
   const summe = (zeilen: ReadonlySet<Form43Zeile>) => [...zeilen].reduce((s, z) => s + w[z], 0);
   w.summeErloese = w.erloese + w.sonstigeErloese;
   w.summeEinnahmen = summe(EINNAHMEN);
@@ -315,8 +319,15 @@ export function form43(anteile: readonly Form43Anteil[], zeitraum: Zeitraum): Fo
   return w;
 }
 
-/** Abweichung zum Vergleich in Cent und in Basispunkten des Vergleichsbetrags; ohne Prozent, wenn der Vergleich 0 ist */
+/** „Ergebnis ohne Umsatzsteuer“ der Form 43: Erlöse minus Kosten, Buchwert der Abgänge und Zinsen, für Ist und Plan */
+export const ergebnisOhneUst = (w: Readonly<Form43Werte>): Cents => w.summeErloese - w.summeKosten - w.buchwertAnlagenabgang - w.sonstigeAufwendungen;
+
+/**
+ * Abweichung zum Vergleich in Cent und in Basispunkten des Vergleichsbetrags. Ohne Prozent, wenn der Vergleich 0 ist oder
+ * das Vorzeichen wechselt (#1611): „+150 %“ von −1.000 € auf 500 € sagt nichts.
+ */
 export function abweichung(betrag: Cents, vergleich: Cents): { betrag: Cents; prozent: BasisPoints | null } {
   const differenz = betrag - vergleich;
-  return { betrag: differenz, prozent: vergleich === 0 ? null : roundHalfAwayFromZero((differenz * 10_000) / Math.abs(vergleich)) };
+  const ohneProzent = vergleich === 0 || Math.sign(betrag) === -Math.sign(vergleich);
+  return { betrag: differenz, prozent: ohneProzent ? null : roundHalfAwayFromZero((differenz * 10_000) / Math.abs(vergleich)) };
 }

@@ -13,6 +13,7 @@
  * Inhalt jeder ZIP-Datei:
  *   manifest.json            Format, Version, Teil, Zeitpunkt, weggelassene Vorgänge der gesamten Sicherung
  *   kontakte.json            alle Kontakte (in jedem Teil, damit jeder Teil für sich übernommen werden kann)
+ *   artikel.json             alle Artikel, auch archivierte (in jedem Teil)
  *   belege/<id>.json         je Beleg die Antworten der Web-Oberfläche und die Liste seiner Dateien; auch je
  *                            Buchung ohne Beleg (direkt auf einen Bankumsatz gebucht) mit den Bankumsätzen dazu
  *   dateien/<id>/<name>      Original-PDF bzw. E-Rechnungs-XML
@@ -24,7 +25,7 @@
   // Die Hilfen sind const-Ausdrücke, keine function-Deklarationen: In der Konsole läuft das Skript im lockeren Modus, und dort
   // würden Deklarationen in einem Block als Globale auf der Seite landen und gleichnamige der Seite überschreiben
   const FORMAT = "haben-lexware-web";
-  const VERSION = 2;
+  const VERSION = 3;
   const PART_LIMIT = 50 * 1024 * 1024;
   const PAUSE_MS = 150;
   const MAX_RETRIES = 5;
@@ -121,6 +122,30 @@
       }
     }
     return [...byId.values()];
+  };
+
+  /** Ohne `archived=true` lässt die Web-Oberfläche archivierte Artikel weg */
+  const articles = async () => {
+    const byId = new Map();
+    for (const archived of [false, true]) {
+      // let: Seitenzeiger, die Schleife endet erst mit der Antwort
+      for (let firstRow = 0; ; firstRow += 100) {
+        const page = await json(`/mat/material-rest/materials/v3?numRows=100&firstRow=${firstRow}&orderBy=title&order=ASC&archived=${archived}`);
+        for (const article of page.materials ?? []) byId.set(article.id, article);
+        if (firstRow + 100 >= (page.totalRows ?? 0)) break;
+      }
+    }
+    return [...byId.values()];
+  };
+
+  /** Ein Fehler bei den Artikeln hält die Belege nicht auf; Haben zeigt ihn als offenen Punkt */
+  const articlesOrError = async () => {
+    try {
+      return { list: await articles() };
+    } catch (error) {
+      log("Fehler bei den Artikeln:", error);
+      return { list: [], error: String(error?.message ?? error) };
+    }
   };
 
   const omittedKind = (item) => {
@@ -353,7 +378,7 @@
   // ------------------------------------------------------------------ Ablauf
 
   /** Schreibt die ZIP-Teile; der Zustand des laufenden Teils steht in `state`, damit `failed` für alle Aufrufer dasselbe Feld bleibt */
-  const partWriter = (contactsJson, createdAt, stamp, omitted) => {
+  const partWriter = ({ contactsJson, articlesJson, articlesError, createdAt, stamp, omitted }) => {
     const state = { part: 0, zip: null, failed: [], inPart: 0 };
     return {
       state,
@@ -363,10 +388,11 @@
         state.failed = [];
         state.inPart = 0;
         state.zip.add("kontakte.json", contactsJson);
+        state.zip.add("artikel.json", articlesJson);
       },
       finishPart() {
         const { part, zip, failed, inPart } = state;
-        const manifest = { format: FORMAT, version: VERSION, part, createdAt, origin: location.origin, vouchers: inPart, failed, omitted };
+        const manifest = { format: FORMAT, version: VERSION, part, createdAt, origin: location.origin, vouchers: inPart, failed, omitted, articlesError };
         zip.add("manifest.json", encoder.encode(JSON.stringify(manifest, null, 2)));
         const name = `lexware-sicherung-${stamp}-teil-${String(part).padStart(2, "0")}.zip`;
         download(zip.finish(), name);
@@ -437,11 +463,15 @@
     const stamp = createdAt.slice(0, 10);
     log("Kontakte …");
     const allContacts = await contacts();
-    log(`${allContacts.length} Kontakte. Belegliste …`);
+    log(`${allContacts.length} Kontakte. Artikel …`);
+    const allArticles = await articlesOrError();
+    log(`${allArticles.list.length} Artikel. Belegliste …`);
     const { items, omitted } = await voucherList();
     log(`${items.length} Belege. Lade Details und Dateien; das dauert etwa ${Math.ceil((items.length * 4 * (PAUSE_MS + 150)) / 60000)} Minuten.`);
 
-    const writer = partWriter(encoder.encode(JSON.stringify(allContacts)), createdAt, stamp, omitted);
+    const encode = (value) => encoder.encode(JSON.stringify(value));
+    const master = { contactsJson: encode(allContacts), articlesJson: encode(allArticles.list), articlesError: allArticles.error };
+    const writer = partWriter({ ...master, createdAt, stamp, omitted });
     writer.startPart();
     await saveVouchers(items, writer);
     const withoutReceipt = await saveWithoutReceipt(writer.state);

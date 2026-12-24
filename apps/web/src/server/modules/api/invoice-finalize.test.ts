@@ -130,6 +130,20 @@ describe.skipIf(!testDatabaseUrl)("POST /rechnungen/{id}/festschreiben mit Recht
     expect(read.status).toBe(200);
   });
 
+  it("nach dem Storno schreibt das Token auch die neue Rechnung mit derselben Referenz fest (#1315)", async () => {
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
+    const first = await draft("ebay", "12-34567-89012");
+    const { token } = await mcp.createMcpToken({ name: "eBay", days: 365, scopes: ["rechnungen:festschreiben"], finalizeSource: "ebay" }, new Date(), actor);
+    expect((await post(token, first.id)).status).toBe(200);
+    await rechnungen.cancelInvoice(actor, first.id, today);
+    const second = await draft("ebay", "12-34567-89012");
+    expect(second.id).not.toBe(first.id);
+    const response = await post(token, second.id);
+    const body = await response.json();
+    expect(response.status, JSON.stringify(body)).toBe(200);
+    expect(body).toMatchObject({ id: second.id, status: "final", externalSource: "ebay", externalId: "12-34567-89012", festgeschrieben: true });
+  });
+
   it.each(["de", "en"] as const)("%s: mit senden bei bereits bezahlt keine Zahlungsaufforderung (#2635)", async (language) => {
     const mail = await import("../mail/mail.ts");
     const sent: { text: string; html: string }[] = [];

@@ -1,7 +1,9 @@
 import { abgabeNichtErsetzt } from "./abgabe-stand.ts";
-import type { Cents } from "@haben/core";
+import { betriebeAktiv, type Cents } from "@haben/core";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
+import { listBetriebe } from "../kostenstellen/index.ts";
+import { loadCompany } from "../stammdaten/index.ts";
 import type { AbgleichZeile } from "../auswertungen/index.ts";
 import { gerechneteZahlen, zahlen } from "./gerechnete-zahlen.ts";
 import { vermerkPruefung } from "./vermerk.ts";
@@ -30,6 +32,8 @@ import { vorauszahlungssoll, zuletztGesendet } from "./vorauszahlungen.ts";
 export interface ErklaertAbweichung {
   year: number;
   form: "ust" | "euer";
+  /** Name des Betriebs bei einer Anlage EÜR je Betrieb (#484) */
+  betrieb?: string;
   art: "übermittelt" | "vermerkt";
   feld: string;
   erklaert: Cents;
@@ -58,7 +62,13 @@ function vergleich(gespeichert: Record<string, number>, heute: Record<string, nu
  * hält er die gerechneten Zahlen fest (seit #1144), dazu jede davon. Die Umsatzsteuer vergleicht die Steuer statt der
  * Abschlusszahlung (ustVermerkZeilen, ustVermerkSteuer).
  */
-async function vermerkAbweichungen(year: number, form: "ust" | "euer", figures: Record<string, unknown>, vermerktAm: Date): Promise<ErklaertAbweichung[]> {
+async function vermerkAbweichungen(
+  year: number,
+  form: "ust" | "euer",
+  figures: Record<string, unknown>,
+  vermerktAm: Date,
+  betriebId: string | null,
+): Promise<ErklaertAbweichung[]> {
   const { amount, berechnet } = zahlen(figures);
   const gerechnet = typeof figures.gerechnet === "object" && figures.gerechnet ? zahlen(figures.gerechnet as Record<string, unknown>) : null;
   // Umsatzsteuer: Steuer (und Zeilen, wo festgehalten) statt der Abschlusszahlung, die an den Vorauszahlungen aus den
@@ -69,14 +79,14 @@ async function vermerkAbweichungen(year: number, form: "ust" | "euer", figures: 
   const feld = "gewinn";
   let heute: number | undefined;
   if (damals !== undefined) {
-    heute = (await vermerkPruefung("euer", year, null)).berechnet;
+    heute = (await vermerkPruefung("euer", year, null, betriebId)).berechnet;
     if (damals !== heute && heute !== amount) result.push({ year, form, art: "vermerkt", feld, erklaert: damals, journal: heute });
   }
   // Mit bestätigter Abweichung sind die festgehaltenen Zahlen Habens damalige, nicht die abgegebenen; rechnet Haben heute den
   // Betrag laut Protokoll, sind sie überholt
   const ueberholt = berechnet !== undefined && heute === amount;
   if (gerechnet && !ueberholt) {
-    const abweichend = vergleich(gerechnet, await gerechneteZahlen(form, year), new Set([...NICHT_AUS_DEM_JOURNAL, feld]));
+    const abweichend = vergleich(gerechnet, await gerechneteZahlen(form, year, betriebId), new Set([...NICHT_AUS_DEM_JOURNAL, feld]));
     result.push(...abweichend.map((x) => ({ year, form, art: "vermerkt" as const, ...x })));
   }
   return result;
@@ -112,24 +122,41 @@ async function ustVermerkSteuer(year: number, vermerktAm: Date, amount?: number,
   return [{ year, form: "ust", art: "vermerkt", feld: "steuer", erklaert: damals, journal: heute }];
 }
 
-/** Abweichungen der übermittelten bzw. vermerkten Umsatzsteuererklärung und Anlage EÜR der Jahre `years` */
+/**
+ * Abweichungen der übermittelten bzw. vermerkten Umsatzsteuererklärung und Anlage EÜR der Jahre `years`; mit Betrieben je Abgabe eines
+ * Betriebs (#484). Abgaben von Betrieben, die inzwischen ausgeblendet sind, lassen sich nicht mehr je Betrieb rechnen und fehlen.
+ */
 export async function erklaerteAbweichungen(years: readonly number[]): Promise<ErklaertAbweichung[]> {
   if (years.length === 0) return [];
   const a = schema.annualSubmissions;
   const rows = await db
-    .selectDistinctOn([a.year, a.form, a.kind], { year: a.year, form: a.form, kind: a.kind, figures: a.figures, createdAt: a.createdAt })
+    .selectDistinctOn([a.year, a.form, a.kind, a.betriebId], {
+      year: a.year,
+      form: a.form,
+      kind: a.kind,
+      betriebId: a.betriebId,
+      figures: a.figures,
+      createdAt: a.createdAt,
+    })
     .from(a)
     .where(and(inArray(a.year, [...years]), inArray(a.form, ["ust", "euer"]), inArray(a.kind, ["send", "vermerk"]), eq(a.ok, true), abgabeNichtErsetzt))
-    .orderBy(a.year, a.form, a.kind, desc(a.createdAt), desc(a.id));
+    .orderBy(a.year, a.form, a.kind, a.betriebId, desc(a.createdAt), desc(a.id));
+  const betriebe = betriebeAktiv(await loadCompany()) ? new Map((await listBetriebe()).map((b) => [b.id, b.name])) : new Map<string, string>();
   const result: ErklaertAbweichung[] = [];
   for (const row of rows) {
     const form = row.form as "ust" | "euer";
-    if (row.kind === "vermerk") {
-      result.push(...(await vermerkAbweichungen(row.year, form, row.figures, row.createdAt)));
-      continue;
-    }
-    const abweichend = vergleich(zahlen(row.figures), await gerechneteZahlen(form, row.year), NICHT_AUS_DEM_JOURNAL);
-    result.push(...abweichend.map((x) => ({ year: row.year, form, art: "übermittelt" as const, ...x })));
+    const betrieb = row.betriebId === null ? undefined : betriebe.get(row.betriebId);
+    if (row.betriebId !== null && betrieb === undefined) continue;
+    const gefunden =
+      row.kind === "vermerk"
+        ? await vermerkAbweichungen(row.year, form, row.figures, row.createdAt, row.betriebId)
+        : vergleich(zahlen(row.figures), await gerechneteZahlen(form, row.year, row.betriebId), NICHT_AUS_DEM_JOURNAL).map((x) => ({
+            year: row.year,
+            form,
+            art: "übermittelt" as const,
+            ...x,
+          }));
+    result.push(...gefunden.map((x) => (betrieb === undefined ? x : { ...x, betrieb })));
   }
   return result;
 }
@@ -140,8 +167,8 @@ const FORM = { ust: "Umsatzsteuererklärung", euer: "Anlage EÜR" } as const;
 export const erklaertZeile = (x: ErklaertAbweichung): AbgleichZeile => ({
   bereich: x.form === "ust" ? "ustva" : "euer",
   zeitraum: String(x.year),
-  posten: `${FORM[x.form]} (${x.art}), ${x.feld}`,
-  schluessel: `erklaert:${x.year}:${x.form}:${x.art}:${x.feld}`,
+  posten: `${FORM[x.form]}${x.betrieb ? ` ${x.betrieb}` : ""} (${x.art}), ${x.feld}`,
+  schluessel: `erklaert:${x.year}:${x.form}${x.betrieb ? `:${x.betrieb}` : ""}:${x.art}:${x.feld}`,
   journal: x.journal,
   quelle: x.erklaert,
   gegen: x.art === "übermittelt" ? "übermittelt" : "beim Vermerk gerechnet",

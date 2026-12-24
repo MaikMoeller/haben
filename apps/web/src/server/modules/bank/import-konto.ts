@@ -1,4 +1,4 @@
-import { PAYMENT_PROVIDERS } from "@haben/core";
+import { isValidIban, PAYMENT_PROVIDERS } from "@haben/core";
 import { PSP_FORMAT_PROVIDER, PSP_FORMATS, type ParsedStatement } from "@haben/import";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
@@ -7,7 +7,8 @@ import { BankError, KontoWaehlenError } from "./bank-error.ts";
 
 /**
  * Konto für einen Kontoauszug: das gewählte (passend zu IBAN und Art der Datei) oder, ohne Wahl, das zur IBAN der Datei;
- * fehlt es, wird es angelegt. Ein ausgeschlossenes Konto nimmt nichts an.
+ * fehlt es, wird es angelegt
+ * (nie für eine Kartendatei, #3864). Ein ausgeschlossenes Konto nimmt nichts an.
  */
 export async function importAccount(tx: Tx, statement: ParsedStatement, filename: string, accountId: string | null) {
   let account: typeof schema.bankAccounts.$inferSelect | undefined;
@@ -15,7 +16,7 @@ export async function importAccount(tx: Tx, statement: ParsedStatement, filename
   if (accountId) {
     [account] = await tx.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, accountId));
     if (!account) throw new BankError("Konto nicht gefunden.");
-    if (fileIban && fileIban !== account.iban) {
+    if (fileIban && fileIban !== account.iban && !(await karteOhneIbanNimmt(tx, statement, account, fileIban))) {
       throw new BankError(`Die Datei gehört zum Konto ${fileIban}, nicht zu ${account.name}.`);
     }
     // Export eines Zahlungsdienstleisters nur in dessen Konto, ein Kontoauszug nie dorthin
@@ -38,6 +39,9 @@ export async function importAccount(tx: Tx, statement: ParsedStatement, filename
         `${filename}: Das ist ein Export von ${label}, das Konto ${account.name} gehört zu ${PAYMENT_PROVIDERS[account.provider].label}. Wähle das Konto von ${label}.`,
       );
     }
+    if (statement.format === "easybank-xlsx") nurKreditkarte(filename, account);
+  } else if (statement.format === "easybank-xlsx") {
+    account = await karteZurIban(tx, filename, fileIban!);
   } else if (fileIban) {
     account = await accountForIban(tx, fileIban, statement.accountName);
   } else if (PSP_FORMATS.includes(statement.format)) {
@@ -67,6 +71,50 @@ export async function importAccount(tx: Tx, statement: ParsedStatement, filename
     // ein fremdes Verrechnungskonto; sonst umginge ein solcher Report die Prüfung.
     throw new KontoWaehlenError(`${filename}: Das ist eine Amazon-Abrechnung. Wähle das Amazon-Konto.`);
   }
+  return account;
+}
+
+/** Die Excel-Datei der easybank enthält Kartenumsätze und gehört nur in eine Kreditkarte (#3864) */
+function nurKreditkarte(filename: string, account: typeof schema.bankAccounts.$inferSelect) {
+  if (account.purpose === "kreditkarte") return;
+  throw new BankError(
+    `${filename}: Das sind Kreditkartenumsätze; ${account.name} ist keine Kreditkarte. Stell unter „Name und Zweck“ den Zweck „Kreditkarte“ ein.`,
+  );
+}
+
+/**
+ * Die IBAN einer Karte ist freiwillig (#3864): Eine gewählte Karte ohne IBAN nimmt die Kartendatei an, solange kein
+ * anderes Konto deren IBAN trägt.
+ */
+async function karteOhneIbanNimmt(tx: Tx, statement: ParsedStatement, account: typeof schema.bankAccounts.$inferSelect, iban: string) {
+  if (statement.format !== "easybank-xlsx" || account.purpose !== "kreditkarte" || account.iban) return false;
+  const [anderes] = await tx.select({ id: schema.bankAccounts.id }).from(schema.bankAccounts).where(eq(schema.bankAccounts.iban, iban));
+  return !anderes;
+}
+
+/**
+ * Die erste easybank-Datei gibt einer Karte ohne IBAN ihre IBAN, spätere Dateien müssen dazu passen (#3864). `account` ist die
+ * gesperrte Zeile: Ein zweiter, gleichzeitiger Import sieht die IBAN des ersten. Eine IBAN mit falscher Prüfziffer bleibt
+ * draußen, denn sie ließe sich nicht mehr ändern.
+ */
+export async function kartenIbanUebernehmen(tx: Tx, statement: ParsedStatement, account: typeof schema.bankAccounts.$inferSelect): Promise<ParsedStatement> {
+  const iban = statement.format === "easybank-xlsx" ? statement.accountIban : undefined;
+  if (!iban || account.iban === iban) return statement;
+  if (account.iban) throw new BankError(`Die Datei gehört zum Konto ${iban}, nicht zu ${account.name}.`);
+  if (!isValidIban(iban)) {
+    const hinweis = `Die Prüfziffer der IBAN ${iban} aus der Datei stimmt nicht. Haben hat sie nicht in die Karte ${account.name} übernommen.`;
+    return { ...statement, warnings: [...statement.warnings, hinweis] };
+  }
+  await tx.update(schema.bankAccounts).set({ iban }).where(eq(schema.bankAccounts.id, account.id));
+  const hinweis = `Die IBAN ${iban} aus der Datei steht jetzt in der Karte ${account.name} und lässt sich nicht mehr ändern.`;
+  return { ...statement, warnings: [...statement.warnings, hinweis] };
+}
+
+/** Die Karte mit der IBAN der Datei; anders als bei einem Kontoauszug legt Haben kein Konto an, es wäre ein Geschäftskonto (#3864) */
+async function karteZurIban(tx: Tx, filename: string, iban: string) {
+  const [account] = await tx.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.iban, iban));
+  if (!account) throw new KontoWaehlenError(`${filename}: Keine Kreditkarte hat die IBAN ${iban}. Wähle die Karte, zu der die Datei gehört.`);
+  nurKreditkarte(filename, account);
   return account;
 }
 

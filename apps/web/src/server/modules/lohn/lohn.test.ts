@@ -146,7 +146,7 @@ describe.skipIf(!testDatabaseUrl)("Lohnabrechnung (Postgres)", () => {
     // Das PDF zum Herunterladen ist das gespeicherte
     const datei = await lohn.abrechnungDatei(p!.id, "2026-12-01");
     expect(Buffer.from(datei!.data).equals(gespeichert)).toBe(true);
-    expect(datei!.filename).toBe("Entgeltabrechnung-2026-10-Muster-Erika.pdf");
+    expect(datei!.filename).toBe("Entgeltabrechnung-2026-10-Muster-Erika-Nordlicht-Software-GmbH.pdf");
   });
 
   it("erkennt eine Änderung an Haben vorbei am Siegel", async () => {
@@ -199,7 +199,7 @@ describe.skipIf(!testDatabaseUrl)("Lohnabrechnung (Postgres)", () => {
     await sql`update payslips set locked_at = now(), pdf = ${bestand}, sha256 = ${"b".repeat(64)} where id = ${p!.id}`;
     const datei = await lohn.abrechnungDatei(p!.id, "2026-12-01");
     expect(Buffer.from(datei!.data)).toEqual(bestand);
-    expect(datei!.filename).toBe("Entgeltabrechnung-2026-10-Muster-Erika.pdf");
+    expect(datei!.filename).toBe("Entgeltabrechnung-2026-10-Muster-Erika-Nordlicht-Software-GmbH.pdf");
   });
 
   it("weist Stufe C bei Anlage und Wechsel ab, auch in der Datenbank", async () => {
@@ -260,7 +260,37 @@ describe.skipIf(!testDatabaseUrl)("Lohnabrechnung (Postgres)", () => {
     expect(csv?.format === "csv" && csv.csv).toContain("03.11.2026;10/2026;Storno;StKl I, Kfb 0, ev;-6000,00");
     const pdf = await lohn.lohnkontoDatei(id, 2026, "pdf", heute);
     expect(pdf?.format === "pdf" && Buffer.from(pdf.pdf).toString("latin1").slice(0, 5)).toBe("%PDF-");
-    expect(pdf!.filename).toBe("Lohnkonto-2026-Muster-Erika.pdf");
+    expect(pdf!.filename).toBe("Lohnkonto-2026-Muster-Erika-Nordlicht-Software-GmbH.pdf");
+  });
+
+  it("nennt den Betrieb hinten im Dateinamen von Lohnkonto und Entgeltabrechnung, im Entwurf nicht (#2535)", async () => {
+    const id = await lohn.saveEmployee(actor, null, { ...GGF, vorname: "Jörg (jun.)", nachname: "Groß-Müller" });
+    await lohn.abrechnen(actor, oktober);
+    const [p] = await payslipsOf(id);
+    const name = async () => (await lohn.abrechnungDatei(p!.id, heute))!.filename;
+    expect(await name()).toBe("Entgeltabrechnung-2026-10-Groß-Müller-Jörg-jun-Entwurf.pdf");
+    await lohn.festschreiben(actor, { id: p!.id }, heute);
+    expect(await name()).toBe("Entgeltabrechnung-2026-10-Groß-Müller-Jörg-jun-Nordlicht-Software-GmbH.pdf");
+    const gespeichert = (await lohn.abrechnungDatei(p!.id, heute))!.data;
+
+    // Nach einer Umfirmierung nennt der Dateiname den heutigen Betrieb, das festgeschriebene PDF bleibt, wie es ist
+    await sql`update company set name = 'Käthe Groß IT · Beratung e.K.' where id = 1`;
+    expect(await name()).toBe("Entgeltabrechnung-2026-10-Groß-Müller-Jörg-jun-Käthe-Groß-IT-Beratung-e.K.pdf");
+    expect(Buffer.from((await lohn.abrechnungDatei(p!.id, heute))!.data).equals(Buffer.from(gespeichert))).toBe(true);
+    for (const format of ["pdf", "csv"] as const) {
+      const konto = await lohn.lohnkontoDatei(id, 2026, format, heute);
+      expect(konto!.filename).toBe(`Lohnkonto-2026-Groß-Müller-Jörg-jun-Käthe-Groß-IT-Beratung-e.K.${format}`);
+    }
+  });
+
+  it("beginnt der Nachname mit einem Sonderzeichen, steht davor kein doppelter Bindestrich; der Monat ist zweistellig (#2535)", async () => {
+    const id = await lohn.saveEmployee(actor, null, { ...GGF, vorname: "Jan", nachname: "’t Hooft" });
+    await lohn.abrechnen(actor, { year: 2026, month: 3, zahltag: "2026-03-27" });
+    const [p] = await payslipsOf(id);
+    expect((await lohn.abrechnungDatei(p!.id, heute))!.filename).toBe("Entgeltabrechnung-2026-03-t-Hooft-Jan-Entwurf.pdf");
+    await lohn.festschreiben(actor, { id: p!.id }, heute);
+    expect((await lohn.abrechnungDatei(p!.id, heute))!.filename).toBe("Entgeltabrechnung-2026-03-t-Hooft-Jan-Nordlicht-Software-GmbH.pdf");
+    expect((await lohn.lohnkontoDatei(id, 2026, "csv", heute))!.filename).toBe("Lohnkonto-2026-t-Hooft-Jan-Nordlicht-Software-GmbH.csv");
   });
 
   it("lässt auch per UPDATE an der App vorbei keine zweite aktive Abrechnung im Monat zu", async () => {
