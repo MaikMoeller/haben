@@ -17,7 +17,7 @@ export { testDatabaseUrl };
  * Zwischen Testdateien auf demselben Worker leert `setupTestDb` die Worker-Datenbank per DELETE, stellt die Startzeilen
  * der Migrationen und alle Sequenzen wieder her, statt 700+ Mal DROP/CREATE DATABASE samt globalem Checkpoint
  * auszulösen. Weicht der Schema-Fingerabdruck (Tabellen, Spalten, Defaults, Constraints, Trigger, Funktionen, Policies,
- * Indizes, Rollen, Schemata, DB-Parameter, Migrationen) von der Vorlage ab oder fordert ein Test `{ freshDb: true }` an,
+ * Indizes, Rollen, Schemata samt Rechten, DB-Parameter, Migrationen) von der Vorlage ab oder fordert ein Test `{ freshDb: true }` an,
  * wird die Datenbank frisch geklont.
  */
 const baseUrl = process.env.TEST_DATABASE_URL;
@@ -89,7 +89,7 @@ export function workerDocumentsDir(): string {
 }
 
 /** Wendet alle Migrationen auf die Datenbank hinter `url` an */
-async function migrateTestDb(url: string): Promise<void> {
+export async function migrateTestDb(url: string): Promise<void> {
   const sql = testClient(url);
   try {
     const { drizzle } = await import("drizzle-orm/postgres-js");

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, statfsSync, writeFileS
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createRunDir, leeren, redirectTempDirs, removeAbandonedRunDirs, setupTestDb, testDatabaseUrl, workerDocumentsDir } from "./test-db.ts";
+import { createRunDir, leeren, migrateTestDb, redirectTempDirs, removeAbandonedRunDirs, setupTestDb, testDatabaseUrl, workerDocumentsDir } from "./test-db.ts";
 
 // Testläufe ließen je Testdatei einen Belegordner in $TMPDIR liegen (zuletzt rund 46.000 Ordner, 25 GB)
 describe("Temp-Ordner der Tests", () => {
@@ -70,6 +70,28 @@ describe.skipIf(!testDatabaseUrl)("Worker-Datenbank wiederverwenden (Postgres)",
     return row!.oid;
   };
 
+  /** Verstellt die Datenbank des Workers mit `mutate`; die nächste Testdatei muss eine frisch geklonte bekommen */
+  const mutateAndVerifyFreshClone = async (
+    mutate: (sql: Awaited<ReturnType<typeof setupTestDb>>) => Promise<void>,
+    verify: (sql: Awaited<ReturnType<typeof setupTestDb>>) => Promise<void>,
+  ) => {
+    const a = await setupTestDb();
+    let oidVorher: string;
+    try {
+      oidVorher = await dbOid(a);
+      await mutate(a);
+    } finally {
+      await a.end();
+    }
+    const b = await setupTestDb();
+    try {
+      expect(await dbOid(b)).not.toBe(oidVorher);
+      await verify(b);
+    } finally {
+      await b.end();
+    }
+  };
+
   it("behält dieselbe Worker-Datenbank (OID), stellt Startzeilen und unbenutzte Sequenzen exakt her und leert per DELETE mit FK-Kaskade", async () => {
     const first = await setupTestDb({ freshDb: true });
     let oid1: string;
@@ -128,27 +150,6 @@ describe.skipIf(!testDatabaseUrl)("Worker-Datenbank wiederverwenden (Postgres)",
   }, 30_000);
 
   it("klont nach Schema-, Default-, Constraint-, Schema-Namensraum- und DB-Parameter-Änderung frisch", async () => {
-    const mutateAndVerifyFreshClone = async (
-      mutate: (sql: Awaited<ReturnType<typeof setupTestDb>>) => Promise<void>,
-      verify: (sql: Awaited<ReturnType<typeof setupTestDb>>) => Promise<void>,
-    ) => {
-      const a = await setupTestDb();
-      let oidVorher: string;
-      try {
-        oidVorher = await dbOid(a);
-        await mutate(a);
-      } finally {
-        await a.end();
-      }
-      const b = await setupTestDb();
-      try {
-        expect(await dbOid(b)).not.toBe(oidVorher);
-        await verify(b);
-      } finally {
-        await b.end();
-      }
-    };
-
     await mutateAndVerifyFreshClone(
       async (sql) => {
         await sql`create table _test_db_fremde_tabelle (id int)`;
@@ -202,4 +203,26 @@ describe.skipIf(!testDatabaseUrl)("Worker-Datenbank wiederverwenden (Postgres)",
       },
     );
   }, 60_000);
+
+  // trigger-inventory.test.ts legt public so neu an: Tabellen und Trigger stimmen danach, nur die Rechte fehlen (#3917)
+  it("klont nach neu angelegtem Schema public frisch und gibt wieder die Rechte der Vorlage", async () => {
+    const rechte = async (sql: Awaited<ReturnType<typeof setupTestDb>>) => {
+      const [row] = await sql<{ acl: string | null }[]>`select nspacl::text as acl from pg_namespace where nspname = 'public'`;
+      return row!.acl;
+    };
+    let vorlage: string | null = null;
+    await mutateAndVerifyFreshClone(
+      async (sql) => {
+        vorlage = await rechte(sql);
+        await sql`drop schema public cascade`;
+        await sql`create schema public`;
+        await sql`drop schema drizzle cascade`;
+        await migrateTestDb(testDatabaseUrl!);
+        expect(await rechte(sql)).not.toBe(vorlage);
+      },
+      async (sql) => {
+        expect(await rechte(sql)).toBe(vorlage);
+      },
+    );
+  }, 240_000);
 });

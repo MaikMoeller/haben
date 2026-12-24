@@ -16,7 +16,7 @@ export interface VorlageStand {
   sequences: { name: string; value: string; isCalled: boolean; startValue: string; ownedTable: string | null }[];
 }
 
-/** Deterministischer SHA-256 über Schema, Defaults, Constraints, Trigger, Funktionen, Policies, Indizes, Rollen, Schemata, DB-Parameter und Migrationen */
+/** Deterministischer SHA-256 über Schema, Defaults, Constraints, Trigger, Funktionen, Policies, Indizes, Rollen, Schemata samt Rechten, DB-Parameter und Migrationen */
 export async function schemaFingerprint(sql: postgres.Sql): Promise<string> {
   const [row] = await sql<{ snap: unknown }[]>`
     select jsonb_build_object(
@@ -40,7 +40,7 @@ export async function schemaFingerprint(sql: postgres.Sql): Promise<string> {
         from pg_indexes where schemaname = 'public'), '[]'::jsonb),
       'roles', coalesce((select jsonb_agg(jsonb_build_array(rolname, rolsuper, rolcreatedb, rolcreaterole, rolcanlogin) order by rolname)
         from pg_roles where rolname like 'haben%'), '[]'::jsonb),
-      'schemas', coalesce((select jsonb_agg(nspname order by nspname)
+      'schemas', coalesce((select jsonb_agg(jsonb_build_array(nspname, coalesce(nspacl::text, '')) order by nspname)
         from pg_namespace where nspname not like 'pg_%' and nspname <> 'information_schema'), '[]'::jsonb),
       'dbacl', coalesce((select datacl::text from pg_database where datname = current_database()), ''),
       'dbsettings', coalesce((select jsonb_agg(jsonb_build_array(setrole::regrole::text, setconfig) order by setrole)
