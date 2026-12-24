@@ -7,6 +7,7 @@ import {
   listFristen,
   revokeCalendarToken,
 } from "../modules/finanzamt/index.ts";
+import { loadCompany } from "../modules/stammdaten/index.ts";
 import { authMiddleware } from "../middleware.ts";
 import { today } from "../today.ts";
 
@@ -14,8 +15,13 @@ export const getFristen = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
     const now = today();
-    const [fristen, abo, aboStatus] = await Promise.all([listFristen(now), calendarTokenActive(), calendarTokenStatus(context.user.id)]);
-    return { today: now, fristen, abo, aboStatus };
+    const [fristen, abo, aboStatus, { ersteVoranmeldung, ersteJahreserklaerung }] = await Promise.all([
+      listFristen(now),
+      calendarTokenActive(),
+      calendarTokenStatus(context.user.id),
+      loadCompany(),
+    ]);
+    return { today: now, fristen, abo, aboStatus, beginn: { ersteVoranmeldung, ersteJahreserklaerung } };
   });
 
 /** Neuer Abo-Link; das Token kommt nur in dieser Antwort vor */

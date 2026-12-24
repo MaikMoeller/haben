@@ -56,6 +56,7 @@ function bank(s: InstanzStand): string[] {
   if (s.bankkonten.length === 0) return ["Es ist kein Bankkonto angelegt."];
   return [
     "Kontoumsätze kommen aus importierten Kontoauszugsdateien (deren SHA-256 Haben festhält) oder aus dem Kontoabruf über Enable Banking, FinTS oder die Vivid Business API und sind ab dem Import unveränderlich. Jeder Umsatz wird einer Rechnung, einem Beleg oder einer Buchung ohne Beleg zugeordnet; aufgehobene Zuordnungen bleiben als Gegenzeile erhalten.",
+    "Kontoauszüge können zusätzlich als Datei zu ihren Umsätzen hochgeladen werden; festgeschrieben sind sie samt Datei und Umsätzen gesperrt und versiegelt, ein Fehler wird nur durch Storno aufgehoben.",
     s.bankabruf.length || s.fintsabruf.length || s.vividabruf.length ? "" : "Ein Kontoabruf über Enable Banking, FinTS oder Vivid ist nicht eingerichtet.",
     automatischeZuordnung(s),
     automatischeGebuehren(s),
@@ -190,6 +191,11 @@ export function zugaenge(s: InstanzStand): VerfahrensdokuAbschnitt {
       ...(s.company?.mcpEnabled && s.tokens.some((t) => t.scopes.includes("rechnungen:mahnen"))
         ? [
             "Mahnen über die API: Ein Token mit rechnungen:mahnen mahnt überfällige Rechnungen seiner einen Quelle wie unter Mahnwesen (Stufe, Frist, Gebühr und Texte aus den Einstellungen, PDF, auf Wunsch per E-Mail) und bucht nichts. Liegt im Bankabgleich ein noch nicht zugeordneter Eingang mit der Rechnungsnummer im Verwendungszweck oder genau dem offenen Betrag, mahnt es nicht.",
+          ]
+        : []),
+      ...(s.company?.mcpEnabled && s.tokens.some((t) => t.scopes.includes("belege:buchen"))
+        ? [
+            "Buchen von Belegen über die API: Ein Token mit belege:buchen bucht Eingangsbelege ohne Klick, auf demselben Weg wie von Hand und mit denselben Prüfungen, nur in der Version, die das Programm gelesen hat; die USt-IdNr. des Lieferanten fragt Haben dabei nicht beim BZSt ab. Das Änderungsprotokoll nennt diese Version und das Token als Akteur; Storno und Neuerfassung bleiben in Haben.",
           ]
         : []),
       "Geheimnisse wie Passwörter, Schlüssel, Zugangsdaten und das ELSTER-Zertifikat speichert Haben verschlüsselt (AES-256-GCM) und lässt sie aus dem Änderungsprotokoll aus; in diesem Dokument stehen sie nicht.",

@@ -1,7 +1,7 @@
 import { addDays, monthIndex, monthOfDate, monthOfIndex, periodRange, wirtschaftsjahr, type WirtschaftsjahrEinstellung } from "@haben/core";
 import { z } from "zod";
 import { type Db, db, type Tx } from "../../db/index.ts";
-import { loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
+import { type Company, loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 
 /* Zeiträume von Saldenliste und Kontenblatt: das Wirtschaftsjahr, ein Quartal oder ein Monat darin (#2880) */
 
@@ -16,6 +16,15 @@ export function wirtschaftsjahrRange(einstellung: WirtschaftsjahrEinstellung, ye
   const wj = wirtschaftsjahr(year, einstellung);
   if (!wj) throw new RangeError(`Im Jahr ${year} endet kein Wirtschaftsjahr der Firma.`);
   return { from: wj.von, to: addDays(wj.bis, 1) };
+}
+
+/**
+ * Erster Tag der Bilanz im Einzelunternehmen, sonst null. Salden über mehrere Jahre zählen erst ab hier: Für die Zeit davor
+ * gilt allein die geprüfte Eröffnung (H 4.6 EStH, „Bewertung von Wirtschaftsgütern“;
+ * docs/einzelunternehmen-bilanz.md, „Kapital und Saldenvortrag“).
+ */
+export function bilanzBeginn(company: Company): string | null {
+  return company.bilanzAbJahr === null ? null : wirtschaftsjahrDerFirma(company, company.bilanzAbJahr).von;
 }
 
 /** Zeitraum als Text: das ganze Jahr, ein Quartal (q1–q4) oder ein Monat (m1–m12) */

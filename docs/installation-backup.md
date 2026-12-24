@@ -35,6 +35,40 @@ Ergebnis und Ziel stehen unter **Einstellungen › Prüfung und Betrieb** und in
 > - `BETTER_AUTH_SECRET` (Compose: `AUTH_SECRET`, Quadlet-Secret: `haben-auth-secret`): Ohne ihn sind Authenticator-Schlüssel und Wiederherstellungscodes nicht lesbar; die Passwort-Anmeldung mit aktiviertem Authenticator scheitert. Ein vorhandener Passkey bleibt nutzbar.
 > - `RESTIC_PASSWORD` (Quadlet-Secret: `haben-restic-password`): Ohne dieses Passwort lässt sich das Backup nicht öffnen.
 
+### Jahresarchive ohne Haben lesen
+
+Mit der aktuellen Vorlage sichert der Backup-Dienst zusätzlich zwei [Jahresarchive](exporte.md#jahresexport) als `Haben-<Jahr>.zip`, für das laufende und das vorige Kalenderjahr. Ältere Jahre bleiben im Dump und in den Belegdateien. Die App muss während des Exports laufen. Der Export folgt auf den Dump. Eine Änderung nach dem Dump kann schon im ZIP stehen. Kommt während der Erstellung eines ZIPs eine Buchung hinzu, verwirft der Dienst dieses ZIP. So haben Journal und DATEV-Stapel denselben Buchungsstand.
+
+App und Backup brauchen dafür ein gemeinsames Volume unter `/run/haben-export`. Fehlt es, sichert das Backup weiter Datenbank und Belege, meldet aber jedes Mal fehlende Jahresarchive. In einer älteren Installation ergänzt du es einmal:
+
+- **Compose:** nur `compose.yml` neu laden ([Docker Compose](installation.md#docker-compose)), nicht `.env`, dann `docker compose up -d`.
+- **Quadlets:** `Volume=haben-backup-export:/run/haben-export` in `haben-app.container` und `Volume=haben-backup-export:/run/haben-export:ro` in `haben-backup.container` eintragen, dann `systemctl --user daemon-reload` und `systemctl --user restart haben-app`.
+- **Synology, TrueNAS, Coolify:** die aktuelle YAML einfügen und deine Werte aus der bisherigen übernehmen.
+- **Unraid:** in der **Advanced View** bei **Extra Parameters** ergänzen, in `haben` `-v haben-backup-export:/run/haben-export`, in `haben-backup` `-v haben-backup-export:/run/haben-export:ro`. Lade die Vorlagen nicht neu, das überschreibt deine Schlüssel.
+
+Für die Archive gilt:
+
+- Im ZIP liegen die Originale, `buchungen/journal.csv` und der [DATEV-Stapel](exporte.md#datev-export-für-die-steuerberatung) unter `datev/EXTF_Buchungsstapel.csv`. Der Stapel gehört zum laufenden bzw. vorigen **Wirtschaftsjahr**. Die genauen Daten stehen in `LIESMICH.txt`.
+- Fehlt die Berater- oder Mandantennummer, nennt `LIESMICH.txt` den Platzhalter, den die Kanzlei vor dem Import ersetzen muss. Das Backup vergibt keine Personenkonten. Fehlt bei eingeschalteten Personenkonten auch nur eine festgeschriebene Nummer, verwendet der ganze Stapel die Sammelkonten.
+- Das Erstellen kostet Zeit und vorübergehend Platz für beide ZIPs neben dem Dump. Mit `BACKUP_EXPORT=false` beim Dienst `backup` schaltest du es ab. Mit `STORAGE_ENCRYPTION_KEY` entfällt der Export immer, damit Belege im Backup nur mit diesem Schlüssel lesbar bleiben.
+- Bei einem Exportfehler sichert restic weiterhin Dump, Belegdateien und jedes vollständige ZIP. Den Hinweis zeigen **Einstellungen › Prüfung und Betrieb** und `haben status`. Prüfe, ob die App läuft und nur App und Backup dasselbe Volume unter `/run/haben-export` haben. Wer auf den Socket darin zugreifen kann, kann die Archive lesen.
+
+Auf dem zweiten Rechner brauchst du restic, die Adresse und Zugangsdaten des Repositorys und das Backup-Passwort. Für ein Ziel über rclone brauchst du auch dort rclone mit der passenden Konfiguration. Zum Entpacken und Prüfen nutzt die Anleitung `unzip` und `sha256sum`. Setze `RESTIC_REPOSITORY` auf dein Ziel und ersetze `SNAPSHOT` durch die Kennung aus der Liste und `2026` durch das gewünschte Jahr.
+
+```bash
+umask 077
+export RESTIC_REPOSITORY=/pfad/zum/repository
+restic snapshots --tag haben
+ziel=$(mktemp -d)
+restic restore SNAPSHOT --target "$ziel" --include '/var/lib/haben-backup/stand/Haben-*.zip'
+cd "$ziel/var/lib/haben-backup/stand"
+unzip Haben-2026.zip -d 2026
+cd 2026
+sha256sum -c pruefsummen.sha256
+```
+
+Die ZIPs und die entpackten Dateien sind unverschlüsselt. Bewahre sie geschützt auf und lösche sie nach Gebrauch.
+
 ### Uhrzeit des Backups ändern
 
 Laufen viele Instanzen auf einem Server, verteilst du die Zeiten, damit nicht alle Backups gleichzeitig Platte, Prozessor und Backup-Ziel belasten.
@@ -312,6 +346,8 @@ podman pull docker.io/tristanteu/haben-backup:latest
 ```
 
 `podman auto-update` erfasst nur laufende Container. Das Backup läuft bloß kurz, sein Image holst du deshalb mit `podman pull`.
+
+Für die Jahresarchive im Backup braucht eine ältere Installation einmal [ein weiteres Volume](#jahresarchive-ohne-haben-lesen).
 
 - **Automatisch:** `haben-app.container` und `haben-db.container` tragen `AutoUpdate=registry`; mit `systemctl --user enable --now podman-auto-update.timer` prüft Podman täglich selbst auf neue Images.
 - **Fester Stand:** Lade die Quadlet-Vorlagen mit `TAG=vx.y.z` und setze `Image=` in `haben-app.container`, `haben-db.container` und `haben-backup.container` jeweils auf den Image-Tag `x.y.z`.

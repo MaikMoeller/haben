@@ -22,6 +22,7 @@ x-backup: &backup
     - RESTIC_PASSWORD=${SERVICE_REALBASE64_RESTIC}
     - BACKUP_HOST=${BACKUP_HOST:-haben}
     - BACKUP_TIME=${BACKUP_TIME:-03:15}
+    - BACKUP_EXPORT=${BACKUP_EXPORT:-true}
     - RESTORE_CHECK_DAYS=${RESTORE_CHECK_DAYS:-7}
     # Zugangsdaten für ein Repository auf S3, sonst leer
     - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
@@ -89,6 +90,20 @@ services:
       - ERIC_SHA256=${ERIC_SHA256:-}
       - ELSTER_HERSTELLER_ID=${ELSTER_HERSTELLER_ID:-}
       - FINTS_PRODUKT_ID=${FINTS_PRODUKT_ID:-}
+      - HABEN_MAIL_SMTP_HOST=${HABEN_MAIL_SMTP_HOST:-}
+      - HABEN_MAIL_SMTP_PORT=${HABEN_MAIL_SMTP_PORT:-}
+      - HABEN_MAIL_SMTP_SECURE=${HABEN_MAIL_SMTP_SECURE:-}
+      - HABEN_MAIL_SMTP_USER=${HABEN_MAIL_SMTP_USER:-}
+      - HABEN_MAIL_SMTP_PASSWORD=${HABEN_MAIL_SMTP_PASSWORD:-}
+      - HABEN_MAIL_FROM=${HABEN_MAIL_FROM:-}
+      - HABEN_MAIL_IMAP_HOST=${HABEN_MAIL_IMAP_HOST:-}
+      - HABEN_MAIL_IMAP_PORT=${HABEN_MAIL_IMAP_PORT:-}
+      - HABEN_MAIL_IMAP_SECURE=${HABEN_MAIL_IMAP_SECURE:-}
+      - HABEN_MAIL_IMAP_USER=${HABEN_MAIL_IMAP_USER:-}
+      - HABEN_MAIL_IMAP_PASSWORD=${HABEN_MAIL_IMAP_PASSWORD:-}
+      - HABEN_MAIL_IMAP_FOLDER=${HABEN_MAIL_IMAP_FOLDER:-}
+      - HABEN_SYSTEM_MAIL_FROM=${HABEN_SYSTEM_MAIL_FROM:-}
+      - HABEN_SYSTEM_SMTP_URL=${HABEN_SYSTEM_SMTP_URL:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - EXTRACTION_PROVIDER=${EXTRACTION_PROVIDER:-}
       - EXTRACTION_BASE_URL=${EXTRACTION_BASE_URL:-}
@@ -110,6 +125,8 @@ services:
       # Wer die Instanz für andere betreibt: „Betrieben von …“ und Links unten in der Navigation und auf der Anmeldeseite; nur https
       # Verzeichnis in Coolify nur lesbar unter /etc/haben/betreiber einhängen
       - HABEN_BETREIBER_DIR=${HABEN_BETREIBER_DIR:-}
+      - HABEN_READONLY=${HABEN_READONLY:-false}
+      - HABEN_READONLY_HINWEIS=${HABEN_READONLY_HINWEIS:-}
       - HABEN_BETREIBER_NAME=${HABEN_BETREIBER_NAME:-}
       - HABEN_BETREIBER_SUPPORT_URL=${HABEN_BETREIBER_SUPPORT_URL:-}
       - HABEN_BETREIBER_IMPRESSUM_URL=${HABEN_BETREIBER_IMPRESSUM_URL:-}
@@ -117,6 +134,7 @@ services:
     volumes:
       # Belegdateien: gehören ins Backup; Aufbewahrung: Bücher und Aufzeichnungen 10 Jahre, Buchungsbelege 8 Jahre (§ 147 Abs. 3 AO)
       - belege:/var/lib/haben/belege
+      - backup-export:/run/haben-export
       - eric-log:/var/lib/haben/eric-log
       - eric:/var/lib/haben/eric
 
@@ -125,6 +143,7 @@ services:
     <<: *backup
     volumes:
       - belege:/belege:ro
+      - backup-export:/run/haben-export:ro
       - backups:/backups
     healthcheck:
       # Ungesund, wenn der letzte Lauf fehlschlug oder seit zwei Tagen keiner durchlief; vor dem ersten Lauf gesund
@@ -144,6 +163,7 @@ services:
 volumes:
   db:
   belege:
+  backup-export:
   eric-log:
   eric:
   # restic-Repository, wenn RESTIC_REPOSITORY nicht gesetzt ist

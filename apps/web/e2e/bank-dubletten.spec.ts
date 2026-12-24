@@ -1,6 +1,7 @@
 import { type EbTransaction, enableBankingStatement } from "@haben/import";
 import { expect, type Page, test } from "@playwright/test";
 import { createHash } from "node:crypto";
+import { kontoauszugKontoAnlegen, kontoauszugPruefen } from "./bank-kontoauszug-schritte.ts";
 import { erwarteOffen, serverAnhalten, wegWaehlen } from "./bank-panel.ts";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { einrichten, searchCombobox } from "./einrichtung.ts";
@@ -55,7 +56,7 @@ async function seedBankTransactions() {
       const result = await withActor("system:bankabruf-e2e", (tx) => storeBatch(tx, input, accountId));
       accountId = result.accountId;
     }
-    return { accountId, paypalId: await seedPayPalDatei() };
+    return { accountId, paypalId: await seedPayPalDatei(), auszugKontoId: await kontoauszugKontoAnlegen() };
   } finally {
     await closeDatabase();
   }
@@ -99,7 +100,7 @@ async function kontoZurueck(page: Page, paypalId: string) {
 
 test("Dublettenverdacht vergleichen, entscheiden und zurücknehmen", async ({ page }) => {
   await einrichten(page);
-  const { accountId, paypalId } = await seedBankTransactions();
+  const { accountId, paypalId, auszugKontoId } = await seedBankTransactions();
   await test.step("Zurück auf ein schon geladenes Konto zeigt das Panel nicht den Umsatz des anderen", () => kontoZurueck(page, paypalId));
   await gehe(page, `/bank?konto=${accountId}&filter=alle`);
 
@@ -226,4 +227,6 @@ test("Dublettenverdacht vergleichen, entscheiden und zurücknehmen", async ({ pa
     await expect(pruefung).toHaveCount(0);
     await erwarteOffen(page, 2);
   });
+
+  await test.step("Kontoauszug hochladen, Umsätze wählen, festschreiben und stornieren", () => kontoauszugPruefen(page, auszugKontoId));
 });

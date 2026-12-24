@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { envSchema } from "../../apps/web/src/server/env.ts";
 import { SECRET_DATEI_VARIABLEN } from "../../apps/web/src/server/secret-dateien.ts";
+import { workerEnvironment } from "../../packages/elster/src/process-client.ts";
 import { manifest } from "./manifest.ts";
 
 test("das Release enthält das aktuelle Betriebs-Manifest (bun scripts/betrieb/manifest.ts)", () => {
@@ -59,6 +60,14 @@ test("Zugangsdaten werden als geheim gekennzeichnet und haben keinen Vorgabewert
   }
   expect(properties.HABEN_ENCRYPTION_KEY).toMatchObject({ ebene: "auto" });
   expect(properties.BETTER_AUTH_URL).not.toHaveProperty("geheim");
+});
+
+test("der ERiC-Prozess erbt keine als geheim gekennzeichnete Variable, auch nicht den Pfad ihrer Datei", () => {
+  const geheim = Object.entries(manifest().env.properties).flatMap(([name, feld]) =>
+    typeof feld === "object" && feld.geheim === true ? [name, `${name}_FILE`] : [],
+  );
+  expect(geheim).toContain("DATABASE_URL");
+  expect(Object.keys(workerEnvironment(Object.fromEntries(geheim.map((name) => [name, "x"]))))).toEqual([]);
 });
 
 test("das Eingabeschema behält Pflichtfelder, Muster, Grenzen und Standards vor der Umwandlung", () => {

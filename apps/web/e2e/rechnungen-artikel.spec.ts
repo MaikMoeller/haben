@@ -141,6 +141,32 @@ test("Rabatt je Kunde im Angebot und in der direkten Auftragsbestätigung", asyn
   await expect(page).toHaveURL(/\/auftragsbestaetigungen\?suche=/);
 });
 
+test("Wiederkehrende Rechnung: Artikel aus dem Katalog, ein Rabatt je Kunde steht als Hinweis am Einzelpreis (#3826)", async () => {
+  await go("/rechnungen/wiederkehrend/neu");
+  await page.getByLabel("Name der Vorlage", { exact: true }).fill("Wartung aus dem Katalog");
+  await kundeWaehlen(page, "Nordwerk Software GmbH · Hamburg");
+  await artikelInPosition(page, 1, "Katalograbatt Wartung");
+  await artikelEinfuegen(page, "Katalograbatt Wartung");
+  const preis = (nummer: number) => page.getByLabel(`Einzelpreis netto Position ${nummer} in Euro`);
+  for (const nummer of [1, 2]) {
+    await expect(bezeichnungFeld(page, nummer)).toHaveValue("Katalograbatt Wartung");
+    await expect(preis(nummer)).toHaveValue("200,00");
+    await expect(preis(nummer)).toHaveAccessibleDescription(/Rabatt von 10\s%.*180,00\s€/);
+  }
+  await expect(page.getByLabel(/^Rabatt Position/)).toHaveCount(0);
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await preis(1).fill("180,00");
+  await expect(preis(1)).toHaveAccessibleDescription("");
+  await page.getByRole("button", { name: "Vorlage anlegen" }).click();
+  await page.waitForURL(/\/rechnungen\/wiederkehrend\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: "Wartung aus dem Katalog", level: 1 })).toBeVisible();
+  await expect(preis(1)).toHaveValue("180,00");
+  await expect(preis(2)).toHaveAccessibleDescription(/180,00\s€/);
+  await editorMenue(page, "Vorlage löschen");
+  await bestaetigen(page, "Vorlage löschen");
+  await expect(page).toHaveURL(/\/rechnungen\/wiederkehrend(?:\?.*)?$/);
+});
+
 test("Rabatt je Kunde am Kontakt öffnen, als Betrag je Stunde bearbeiten und entfernen", async () => {
   await go("/kontakte");
   const kontakt = page.getByRole("link", { name: /Nordwerk Software GmbH/ }).first();

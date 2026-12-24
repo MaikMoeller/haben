@@ -2,7 +2,7 @@ import { fehlendeJahre } from "../jahressperre.ts";
 import { formatEuro } from "../money.ts";
 import { minijob } from "./minijob.ts";
 import { KEINE, mitSummen, type NichtUnterstuetzteMerkmale, type SvBeitraege, type SvEingabe, type SvErgebnis } from "./typen.ts";
-import { SV_2026, type SvJahr, type SvJahreswerte } from "./werte.ts";
+import { SV_2025, SV_2026, type SvJahr, type SvJahreswerte } from "./werte.ts";
 
 export type {
   Anteile as SvAnteile,
@@ -19,7 +19,7 @@ export type { SvJahreswerte } from "./werte.ts";
  * hinterlegte Rechengrößen und Sätze rechnet Haben nicht, auch nicht mit denen des Vorjahres. Falsche Beiträge
  * schuldet der Arbeitgeber nach (§ 28e SGB IV).
  */
-const SV_JAHRE: Readonly<Record<number, SvJahr>> = { 2026: SV_2026 };
+const SV_JAHRE: Readonly<Record<number, SvJahr>> = { 2025: SV_2025, 2026: SV_2026 };
 
 /** Jahre mit hinterlegten Werten */
 export const SOZIALVERSICHERUNG_JAHRE: readonly number[] = Object.keys(SV_JAHRE).map(Number);

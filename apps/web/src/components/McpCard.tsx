@@ -157,7 +157,7 @@ function McpIntro() {
         Belege, etwa aus einem Dokumentenarchiv; sie landen unter Belege als „Zu prüfen“. Gebucht und festgeschrieben wird nur mit eigenen Rechten: Ein Token
         mit dem Recht <span className="mono">rechnungen:festschreiben</span> schreibt bereits bezahlte Entwürfe der Quelle, die du beim Anlegen wählst, fest
         (samt Buchung) und versendet sie auf Wunsch per E-Mail, unbezahlte nur mit dem Haken dafür; eines mit <span className="mono">rechnungen:mahnen</span>{" "}
-        mahnt überfällige Rechnungen dieser Quelle, ohne zu buchen; eines mit <span className="mono">belege:buchen</span> bucht geprüfte Belege.{" "}
+        mahnt überfällige Rechnungen dieser Quelle, ohne zu buchen; eines mit <span className="mono">belege:buchen</span> bucht Belege ohne Klick in Haben.{" "}
         <NewTabLink href={API_DOCS}>Anleitung zur API</NewTabLink>
       </p>
       <div className="banner banner-info" style={{ maxWidth: 760 }}>

@@ -75,6 +75,7 @@ export function LeereListe({ data }: { data: Data }) {
                 bis: undefined,
                 bewegung: undefined,
                 dublette: undefined,
+                ohneauszug: undefined,
                 umsatz: undefined,
               }}
             >

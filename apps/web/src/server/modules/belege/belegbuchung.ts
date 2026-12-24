@@ -1,5 +1,4 @@
 import {
-  assetAccount,
   documentPosting,
   documentSplitPosting,
   einzigeKontierung,
@@ -20,6 +19,7 @@ import { loadCostCenterCodes } from "../kostenstellen/index.ts";
 import { betriebeDerPositionen, type BetriebeJePosition } from "./beleg-betriebe.ts";
 import { belegKategorie, einzigePosition, ganzPrivat, istEntnahme, privatteil, sperreKostenstellen, type Belegposition } from "./positionen.ts";
 import { ABRECHNUNG_VERSCHIEDENE_ANTEILE, abrechnungPrivatteil } from "./abrechnung-privatanteil.ts";
+import { anlageDerKontierung, anlagekonten } from "./anlagen-des-belegs.ts";
 import { splitBookingIssues, splitLines } from "./splits.ts";
 import { belegBuchungstag, belegBuchungstagIn } from "../umsatzsteuer/index.ts";
 import { zahlungGetrennt } from "./belegzahlung.ts";
@@ -39,7 +39,7 @@ type Kostenstellen = Pick<PostingLine, "kost1" | "kost2">;
 /** Den Beleg erst festschreiben, wenn seine Kostenstellen in den DATEV-Buchungssatz passen. */
 export async function bucheBelegzeilen(tx: Tx, firma: Parameters<typeof post>[1], buchung: Parameters<typeof post>[2]): Promise<string> {
   const problem = datevKostenstellenProblem(firma, buchung);
-  if (problem) throw new UserError(problem);
+  if (problem) throw new UserError(problem, { felder: ["positions"] });
   return post(tx, firma, buchung);
 }
 
@@ -141,6 +141,8 @@ export function belegZeilen(
       return JSON.stringify([p.category, p.ownAccountId, kost1, kost2]);
     });
     const eigenesAbrechnungskonto = eineAbrechnung?.ownAccountId ? eigene.get(eineAbrechnung.ownAccountId) : undefined;
+    // Anlage: auf das Konto ihrer Art, wie im Verzeichnis
+    const abrechnungsAnlagekonto = eineAbrechnung && anlagekonten(doc, positionen, books.kontenrahmen).get(eineAbrechnung);
     return documentPosting(
       totals,
       (eineAbrechnung?.category ?? "sonstiges") as ExpenseCategory,
@@ -148,7 +150,7 @@ export function belegZeilen(
       books.rechtsform,
       doc.payment,
       vorsteuerAbzug,
-      eigenesAbrechnungskonto,
+      abrechnungsAnlagekonto ?? eigenesAbrechnungskonto,
       privat.privatteil,
       doc.reverseCharge,
       doc.erstattetBezahltes,
@@ -159,20 +161,29 @@ export function belegZeilen(
   const eine = einzigePosition(positionen);
   const eineMitKostenstellen = einzigeKontierung(positionen, (p) => {
     const { kost1, kost2 } = kostenstellen.get(p) ?? {};
-    return JSON.stringify([p.category, p.ownAccountId, kost1, kost2]);
+    return JSON.stringify([p.category, p.ownAccountId, kost1, kost2, anlageDerKontierung(doc, p)]);
   });
+  // Anlage: auf das Anlagekonto statt in den Aufwand; ohne Vorsteuerabzug gehört die Steuer zu den Anschaffungskosten
+  const konten = anlagekonten(doc, positionen, books.kontenrahmen);
   const spaeter = leistungNochNichtAusgefuehrt(doc, positionen);
   if (!eineMitKostenstellen && !ganzPrivat(positionen)) {
-    // Bei gleichem Sachkonto lösen unterschiedliche Kostenstellen erstmals die vorhandene Aufteilung aus.
+    // Bei gleichem Sachkonto lösen unterschiedliche Kostenstellen erstmals die vorhandene Aufteilung aus, ebenso mehrere
+    // Anlagen eines Belegs (#1469).
     if (eine) {
       const [issue] = splitBookingIssues(doc, amounts, positionen, books.rechtsform);
-      if (issue) throw new UserError(issue);
+      if (issue) throw new UserError(issue.text);
     }
     return documentSplitPosting(
       totals,
       splitLines(positionen, eigene).map((line, i) => {
         const anteil = anteile.get(positionen[i]!) ?? positionen[i]!.vorsteuerAnteil;
-        return { ...line, ...kostenstellen.get(positionen[i]!), ...(anteil != null ? { vorsteuerAnteil: anteil } : {}) };
+        const anlagekonto = konten.get(positionen[i]!);
+        return {
+          ...line,
+          ...(anlagekonto ? { account: anlagekonto } : {}),
+          ...kostenstellen.get(positionen[i]!),
+          ...(anteil != null ? { vorsteuerAnteil: anteil } : {}),
+        };
       }),
       books.kontenrahmen,
       books.rechtsform,
@@ -188,8 +199,6 @@ export function belegZeilen(
       eine !== null,
     );
   }
-  // Anlage: auf das Anlagekonto statt in den Aufwand; ohne Vorsteuerabzug gehört die Steuer zu den Anschaffungskosten
-  const asset = eineMitKostenstellen?.category === "anlage" ? doc.asset : null;
   const eigenesKonto = eineMitKostenstellen?.ownAccountId ? eigene.get(eineMitKostenstellen.ownAccountId) : undefined;
   return documentPosting(
     totals,
@@ -199,7 +208,7 @@ export function belegZeilen(
     books.rechtsform,
     doc.payment,
     vorsteuerAbzug,
-    asset ? assetAccount(asset.kind, asset.method, books.kontenrahmen) : eigenesKonto,
+    (eineMitKostenstellen ? konten.get(eineMitKostenstellen) : undefined) ?? eigenesKonto,
     privatteil(doc, positionen),
     doc.reverseCharge,
     doc.erstattetBezahltes,

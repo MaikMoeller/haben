@@ -34,7 +34,9 @@ export function ZeitraumHinweise({ data }: { data: PageData }) {
           {ZIEL[issue.link]}
         </Link>
       ) : (
-        <Link to={issue.link}>{ZIEL[issue.link]}</Link>
+        <Link to={issue.link} search={issue.link === "/bank" ? { konto: "alle" } : undefined}>
+          {ZIEL[issue.link]}
+        </Link>
       )}
     </>
   );

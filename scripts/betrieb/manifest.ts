@@ -1,6 +1,7 @@
 // bun scripts/betrieb/manifest.ts – nur das Eingabeschema, nie env() oder die Werte der laufenden Instanz.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
+import { mailGroups } from "../../apps/web/src/server/mail-env.ts";
 import { envSchema, SSO_PFLICHT } from "../../apps/web/src/server/env.ts";
 
 export function manifest(schema = envSchema.toJSONSchema({ io: "input", target: "draft-2020-12" })) {
@@ -37,6 +38,11 @@ export function manifest(schema = envSchema.toJSONSchema({ io: "input", target: 
       // biome-ignore lint/suspicious/noThenProperty: Schlüsselwort für Bedingungen in JSON Schema 2020-12
       then: { required: ["EXTRACTION_BASE_URL", "EXTRACTION_MODEL"] },
     },
+    ...mailGroups.map(({ required, optional }) => ({
+      if: { anyOf: [...required, ...optional].map((name) => ({ required: [name], properties: { [name]: { pattern: "." } } })) },
+      // biome-ignore lint/suspicious/noThenProperty: Schlüsselwort für Bedingungen in JSON Schema 2020-12
+      then: { required },
+    })),
   ];
   return { env: { ...schema, properties, required, allOf } };
 }

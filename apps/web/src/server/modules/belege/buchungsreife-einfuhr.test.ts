@@ -37,9 +37,15 @@ describe.skipIf(!testDatabaseUrl)("einfuhrumsatzsteuerProbleme (#3648)", () => {
 
   it("lehnt einen Privatanteil an der Einfuhrumsatzsteuer, § 13b und eine erstattete Gutschrift ab", () => {
     const privat = position({ category: "privatentnahme", taxRate: 0, net: 80_00, tax: 0, parentId: 1 });
-    expect(einfuhrumsatzsteuerProbleme(doc, amounts, [einfuhr, gebuehr, privat], true)[0]).toMatch(/Privatanteil/);
-    expect(einfuhrumsatzsteuerProbleme({ ...doc, reverseCharge: "eu" }, amounts, [einfuhr, gebuehr], true)[0]).toMatch(/§ 13b/);
-    expect(einfuhrumsatzsteuerProbleme({ ...doc, erstattetBezahltes: true }, amounts, [einfuhr, gebuehr], true)[0]).toMatch(/Erstattet bereits Bezahltes/);
+    expect(einfuhrumsatzsteuerProbleme(doc, amounts, [einfuhr, gebuehr, privat], true)).toEqual([
+      { text: expect.stringMatching(/Privatanteil/), feld: "positions" },
+    ]);
+    expect(einfuhrumsatzsteuerProbleme({ ...doc, reverseCharge: "eu" }, amounts, [einfuhr, gebuehr], true)).toEqual([
+      { text: expect.stringMatching(/§ 13b/), feld: "positions" },
+    ]);
+    expect(einfuhrumsatzsteuerProbleme({ ...doc, erstattetBezahltes: true }, amounts, [einfuhr, gebuehr], true)).toEqual([
+      { text: expect.stringMatching(/Erstattet bereits Bezahltes/), feld: "erstattetBezahltes" },
+    ]);
   });
 
   it("prüft Belege ohne Einfuhrumsatzsteuer nicht", () => {

@@ -274,7 +274,7 @@ describe.skipIf(!testDatabaseUrl)("Sperren vor der Schlussleistung (Postgres)", 
     const payment = await transaction("12.12.26", "Anzahlung mit Skonto", "349,86");
 
     await bank.allocateWithRest(actor, { transactionId: payment, target: { kind: "invoice", invoiceId: bankRequest.id }, rest: "skonto" });
-    await bank.createCashInvoiceEntry(actor, { invoiceId: cashRequest.id, date: "2026-12-12", amount: 34_986, skonto: true }, "2026-12-12");
+    await bank.createCashInvoiceEntry(actor, { invoiceId: cashRequest.id, date: "2026-12-12", amount: 34_986, skonto: true, restBetrag: 714 }, "2026-12-12");
 
     expect((await bank.transactionDetail(payment))?.transaction.open).toBe(0);
     expect(await sql`select kind, amount from write_offs order by id`).toEqual([

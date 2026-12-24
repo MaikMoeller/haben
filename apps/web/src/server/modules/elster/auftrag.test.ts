@@ -144,10 +144,10 @@ describe.skipIf(!testDatabaseUrl)("ELSTER-Auftrag im Hintergrund (Postgres)", ()
   });
 
   /** Ein laufender Auftrag, dessen Prozess es nicht mehr gibt: die Zeile ohne gehaltene Sperre */
-  async function verwaist(schluessel: string, vorgang: "send" | "test" | "fetch") {
+  async function verwaist(schluessel: string, vorgang: "send" | "test" | "fetch", { uebergeben = vorgang === "send" } = {}) {
     const id = randomUUID();
     const hash = createHash("sha256").update(schluessel).digest("hex");
-    await sql`insert into elster_jobs (id, key, operation) values (${id}, ${hash}, ${vorgang})`;
+    await sql`insert into elster_jobs (id, key, operation, handed_over_at) values (${id}, ${hash}, ${vorgang}, ${uebergeben ? new Date().toISOString() : null})`;
     return id;
   }
 
@@ -159,6 +159,20 @@ describe.skipIf(!testDatabaseUrl)("ELSTER-Auftrag im Hintergrund (Postgres)", ()
     expect(await auftrag.verwaisteAbschliessen()).toBe(2);
     expect(await auftrag.auftragStand(testen)).toEqual({ status: "fehler", meldung: expect.stringContaining("Bitte erneut versuchen.") });
     expect(await auftrag.auftragStand(abrufen)).toMatchObject({ status: "fehler" });
+  });
+
+  it("nach einem Neustart vor der Übergabe an ERiC ist auch eine Echtübermittlung ein Fehler: Gesendet ist nichts", async () => {
+    const id = await verwaist("ustva.vorher", "send", { uebergeben: false });
+    expect(await auftrag.auftragStand(id)).toEqual({ status: "fehler", meldung: expect.stringContaining("Bitte erneut versuchen.") });
+    const gesendet = await auftrag.starteAuftrag({ schluessel: "ustva.vorher", vorgang: "send", actor, arbeit: async () => "gesendet" });
+    expect(await ende(gesendet.auftrag)).toEqual({ status: "fertig", ergebnis: "gesendet" });
+  });
+
+  it("nach einem Neustart zwischen Protokoll und Abschluss gilt die protokollierte Antwort, unklar ist nichts", async () => {
+    const id = await verwaist("ustva.nachher", "send");
+    const ergebnis = { ok: true, code: 0, message: "ok", transferTicket: "tt-1" };
+    await sql`update elster_jobs set result = ${JSON.stringify(ergebnis)} where id = ${id}`;
+    expect(await auftrag.auftragStand(id)).toEqual({ status: "fertig", ergebnis });
   });
 
   it("einen Auftrag, den ein anderer Prozess noch ausführt, lässt das Aufräumen laufen", async () => {
@@ -178,7 +192,7 @@ describe.skipIf(!testDatabaseUrl)("ELSTER-Auftrag im Hintergrund (Postgres)", ()
     }
   });
 
-  it("nach einer unklaren Übermittlung weist der nächste Sendeversuch einmal darauf hin, erst der folgende sendet", async () => {
+  it("eine unklare Übermittlung ohne gespeicherten Sendestand (vor #2941) meldet der nächste Sendeversuch einmal, erst der folgende sendet", async () => {
     const id = await verwaist("ustva.h", "send");
     let gesendet = 0;
     const senden = (vorgang: "send" | "test") => auftrag.starteAuftrag({ schluessel: "ustva.h", vorgang, actor, arbeit: async () => ++gesendet });

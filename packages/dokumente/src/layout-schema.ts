@@ -1,6 +1,6 @@
 import type { LayoutDocumentType } from "@haben/core";
 import { z } from "zod";
-import { blocks, flag, row, runs, text } from "./layout-schema-text.ts";
+import { absender, blocks, flag, row, runs, text } from "./layout-schema-text.ts";
 
 /*
  * Feldvertrag der Belegvorlagen (#113): Was eine Vorlage über sys.inputs.data bekommt, mit Beschreibung. Eigene Layouts
@@ -22,6 +22,7 @@ const common = {
   title: text("Überschrift auf dem Blatt, z. B. „Rechnung“ oder „Angebot“"),
   reference: text("Bezugszeile unter der Überschrift, etwa auf die stornierte Rechnung").nullable(),
   senderLine: text("Kleine Absenderzeile über dem Anschriftfeld"),
+  sender: absender,
   recipient: z.array(z.string()).describe("Anschrift des Empfängers, eine Zeile je Eintrag"),
   meta: z
     .array(

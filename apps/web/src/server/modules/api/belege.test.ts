@@ -115,6 +115,22 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/belege (Postgres)", () => {
     });
   });
 
+  it("lässt beim Lesen auf einer gesperrten Instanz eine unterbrochene Auslesung unverändert (#947)", async () => {
+    const t = await token(["belege:lesen"]);
+    const { id } = await belege.uploadDocument(actor, { bytes: jpeg(1), filename: "quittung.jpg" });
+    await sql`update documents set extraction_status = 'laeuft', extraction_queue_position = null where id = ${id}`;
+    const config = (await import("../../env.ts")).env();
+    const vorher = config.HABEN_READONLY;
+    config.HABEN_READONLY = true;
+    try {
+      expect((await send(t, "GET", `/belege/${id}`)).status).toBe(200);
+      const [beleg] = await sql`select extraction_status from documents where id = ${id}`;
+      expect(beleg!.extraction_status).toBe("laeuft");
+    } finally {
+      config.HABEN_READONLY = vorher;
+    }
+  });
+
   describe("Hochladen", () => {
     it("legt den Beleg als „Zu prüfen“ an, bucht nichts und protokolliert mit dem Token als Akteur", async () => {
       const t = await token(["belege:anlegen"]);

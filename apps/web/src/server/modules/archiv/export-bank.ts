@@ -2,9 +2,11 @@ import { AUFLADUNG, DIRECT_BOOKING_TEXT, UEBERZAHLUNG, ueberzahlungLabel, WRITE_
 import { and, asc, eq, getTableColumns, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { bankAccountArchivedSql, bankDuplicateConfirmedSql, bankNeutralizedSql, bankOpenAmountSql } from "../../db/bank-open.ts";
 import { db, schema } from "../../db/index.ts";
+import { allocationNotes } from "../bank/index.ts";
 import { loadFile } from "../../storage.ts";
 import { csv, iso, money } from "./csv.ts";
 import { bankImportFiles, importsOfYear } from "./export-bankimporte.ts";
+import { kontoauszugFiles } from "./export-kontoauszuege.ts";
 import { safeName, uniquePath } from "./export-paths.ts";
 import type { ArchiveFile } from "./export-zip.ts";
 import { groupBy } from "./group-by.ts";
@@ -95,6 +97,7 @@ export async function* bankFiles(
   const writeOffs = await writeOffsFile(year, invoiceNumbers, documentPaths);
   if (writeOffs) yield writeOffs;
   yield* bankImportFiles(year, imports, accountById);
+  yield* kontoauszugFiles(year, problems);
   return accounts;
 }
 
@@ -206,10 +209,26 @@ async function allocationsFile(
 ): Promise<ArchiveFile> {
   const allocatedInvoiceIds = [...new Set(allocations.map((a) => a.invoiceId).filter((id): id is string => id !== null))];
   if (allocatedInvoiceIds.some((id) => !invoiceNumbers.has(id))) await addInvoiceNumbers(invoiceNumbers, allocatedInvoiceIds);
+  // Die Gegenzeile zeigt die Notiz der Zuordnung, die sie aufhebt
+  const notes = await allocationNotes([...new Set(allocations.flatMap((a) => [a.id, a.reversesId ?? a.id]))]);
   return {
     path: "bank/zuordnungen.csv",
     content: csv(
-      ["Buchungsdatum", "Konto", "Art", "Rechnung", "Beleg", "Betrag", "Hebt auf", "Angelegt", "Umsatz-ID", "Rechnungs-ID", "Beleg-ID", "Zuordnungs-ID"],
+      [
+        "Buchungsdatum",
+        "Konto",
+        "Art",
+        "Rechnung",
+        "Beleg",
+        "Betrag",
+        "Hebt auf",
+        "Angelegt",
+        "Umsatz-ID",
+        "Rechnungs-ID",
+        "Beleg-ID",
+        "Zuordnungs-ID",
+        "Notiz",
+      ],
       allocations.map((a) => {
         const t = transactionById.get(a.transactionId);
         return [
@@ -225,6 +244,7 @@ async function allocationsFile(
           a.invoiceId,
           a.documentId,
           a.id,
+          notes.get(a.reversesId ?? a.id),
         ];
       }),
     ),

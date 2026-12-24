@@ -129,6 +129,9 @@ export const companySchema = z
      * unverändert. Nach der ersten Buchung fest (settings-guard.ts, drizzle/0491).
      */
     wirtschaftsjahrBeginn: z.number().int().min(1).max(12).optional(),
+    /** Ab wann die Fristen aus Haben zählen (#3662); null = ab der ersten Buchung, fehlt = unverändert */
+    ersteVoranmeldung: z.stringFormat("monat", /^20\d{2}-(0[1-9]|1[0-2])$/).nullish(),
+    ersteJahreserklaerung: z.number().int().min(2000).max(2099).nullish(),
     /** Nur steuerfreie Umsätze ohne Vorsteuerabzug (§ 15 Abs. 2 UStG), etwa nach § 4 Nr. 14 oder 21 UStG: Vorgabe für Belege */
     ohneVorsteuerabzug: z.boolean().default(false),
     /** Anlage EÜR: Gewerbebetrieb oder selbständige (freiberufliche) Arbeit und Art des Betriebs */
@@ -295,12 +298,12 @@ function missingSentence(felder: string[]): string {
   return `In den Firmendaten ${felder.length === 1 ? "fehlt" : "fehlen"} ${joinWithAnd(felder)}.`;
 }
 
-/** Was auf einer Rechnung als Absender fehlt (§ 14 UStG und Zahlungsangaben). */
-export function sellerIssues(company: Company, requiresIban = true): string[] {
+/** Was auf einer Rechnung als Absender fehlt (§ 14 UStG und Zahlungsangaben); ein Angebot geht ohne Steuernummer und USt-IdNr. (#3831) */
+export function sellerIssues(company: Company, requiresIban = true, requiresTaxNumber = true): string[] {
   const issues: string[] = [];
   if (!company.name) issues.push("Firmenname fehlt");
   if (!company.strasse || !company.plz || !company.ort) issues.push("Anschrift unvollständig");
-  if (!company.steuernummer && !company.ustId) issues.push("Steuernummer oder USt-IdNr. fehlt");
+  if (requiresTaxNumber && !company.steuernummer && !company.ustId) issues.push("Steuernummer oder USt-IdNr. fehlt");
   if (!company.email) issues.push("E-Mail-Adresse fehlt");
   if (requiresIban && !company.iban) issues.push("IBAN fehlt");
   return issues;

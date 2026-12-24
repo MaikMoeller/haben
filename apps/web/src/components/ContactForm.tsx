@@ -9,8 +9,9 @@ import { saveContact } from "../server/functions/contacts.ts";
 import type { Contact, ContactInput } from "../server/modules/stammdaten/index.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { ContactBasics, ContactInvoices, ContactTax, type IbanSuggestion } from "./ContactFormTeile.tsx";
-import { ContactWeitereAngaben, weitereAngabenFeld } from "./ContactWeitereAngaben.tsx";
+import { ContactWeitereAngaben, type MarkenprofilOption, weitereAngabenFeld } from "./ContactWeitereAngaben.tsx";
 import { type SkontoRow, toSkontoRows } from "./SkontoFields.tsx";
+import { beiEingabe } from "../lib/bei-eingabe.ts";
 import { useAction } from "../lib/use-action.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { ContactAddressFields, useContactAddress } from "./ContactAddressFields.tsx";
@@ -49,9 +50,9 @@ export type SavedContact = ContactInput & { id: string };
 const SAVED_NOTICE = { tone: "ok", text: "Gespeichert. Die vorige Fassung bleibt als Version erhalten." } as const;
 
 /**
- * Seit dem Öffnen geändert (#2550): die Felder ohne React-State über onInput am Formular (anders als onChange sieht es jede
- * Eingabe, auch Auswahl und Häkchen), verglichen mit dem Stand beim Öffnen, damit eine Eingabe, die man wieder auf den
- * Ausgangswert zurücksetzt, nichts ändert; Kontaktwege, Ort, Land, Skonto-Zeilen und Tags über ihre Setter
+ * Seit dem Öffnen geändert (#2550): die Felder ohne React-State über `beiEingabe` am Formular, verglichen mit dem Stand beim
+ * Öffnen, damit eine Eingabe, die man wieder auf den Ausgangswert zurücksetzt, nichts ändert; Kontaktwege, Ort, Land,
+ * Skonto-Zeilen und Tags über ihre Setter
  */
 function useGeaendert() {
   const [felderGeaendert, setFelderGeaendert] = useState(false);
@@ -94,6 +95,8 @@ interface ContactFormProps {
   onUpdated?: () => void;
   /** Weitere Zahlungskonten (#1887) zur Auswahl des bevorzugten am Kontakt */
   bankverbindungen?: { liste: readonly BankverbindungOption[]; standardIban: string };
+  /** Markenprofile (#245) zur Auswahl am Kontakt; die Auswahl erst ab dem zweiten */
+  markenprofile?: readonly MarkenprofilOption[];
   /** Kleinunternehmerregelung der Firma (#2512): Nur damit steht die Auswahl „Umsatzsteuer“ da; Dialoge lassen die Vorgabe, wie sie ist */
   kleinunternehmer?: boolean;
   /** Zahlungsziel aus den Einstellungen (#2585), das ohne eigenes am Kontakt gilt; ohne Angabe kein Hinweis auf zu lange Skontostufen */
@@ -121,6 +124,7 @@ export function ContactForm({
   saved = false,
   onUpdated,
   bankverbindungen,
+  markenprofile,
   kleinunternehmer,
   firmenZahlungsziel,
   anlegenText = "Kontakt anlegen",
@@ -174,9 +178,7 @@ export function ContactForm({
   return (
     <form
       noValidate
-      onInput={(event) => {
-        setFelderGeaendert(formularStand(event.currentTarget) !== ausgangsstand.current);
-      }}
+      {...beiEingabe((event) => setFelderGeaendert(formularStand(event.currentTarget) !== ausgangsstand.current))}
       ref={(element) => {
         form.current = element;
         if (element) ausgangsstand.current ??= formularStand(element);
@@ -220,6 +222,7 @@ export function ContactForm({
           offen={weitereOffen}
           onOffen={setWeitereOffen}
           {...(bankverbindungen ? { bankverbindungen } : {})}
+          {...(markenprofile ? { markenprofile } : {})}
           kleinunternehmer={kleinunternehmer}
           firmenZahlungsziel={firmenZahlungsziel}
           personenkonten={personenkonten.stand}
@@ -259,7 +262,7 @@ function FormularKnoepfe({ onCancel, busy, speichernText }: { onCancel: (() => v
 
 /** Alle Feldwerte des Formulars als ein Text, zum Vergleichen mit dem Stand beim Öffnen */
 function formularStand(form: HTMLFormElement): string {
-  // Ohne den Ort: Sein verstecktes Feld (OrtCombobox) steht bei onInput noch auf dem vorigen Wert; er zählt über onOrt.
+  // Ohne den Ort: Sein verstecktes Feld (OrtCombobox) steht bei der Eingabe noch auf dem vorigen Wert; er zählt über onOrt.
   // Ebenso die Tags, sie zählen über ContactTagsField
   const felder = Array.from(new FormData(form)).filter(([name]) => name !== "ort" && name !== "tags");
   return JSON.stringify(felder.map(([name, wert]) => [name, typeof wert === "string" ? wert : wert.name]));

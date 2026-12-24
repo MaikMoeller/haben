@@ -1,9 +1,10 @@
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { type ComponentProps, useEffect, useState } from "react";
 import { useAmazonAbruf } from "../../components/AmazonAbruf.tsx";
 import { AmazonAbrufOben, AmazonSpApiCard } from "../../components/AmazonSpApiCard.tsx";
 import type { ImportMessage } from "../../components/BankImportMeldungen.tsx";
-import { ExcludedAccounts, KontoAusschliessenDialog } from "../../components/BankKontoAusschliessen.tsx";
+import { AUSSCHLUSS_HINWEIS, ExcludedAccounts, KontoAusschliessenDialog } from "../../components/BankKontoAusschliessen.tsx";
 import { KontoStilllegenDialog, StillgelegteKonten } from "../../components/BankKontoStilllegen.tsx";
 import { EbayLoeschmeldungen } from "../../components/EbayLoeschmeldungen.tsx";
 import { getEbayLoeschmeldungen } from "../../server/functions/ebay-loeschung.ts";
@@ -17,9 +18,10 @@ import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { StoreReportsCard } from "../../components/StoreReportsCard.tsx";
 import { VividAbschnitt } from "../../components/VividCard.tsx";
-import { useAction } from "../../lib/use-action.ts";
+import { errorMessage } from "../../lib/format.ts";
+import { type Notice, useAction } from "../../lib/use-action.ts";
 import { getExternalBankSources } from "../../server/functions/bank-quellen.ts";
-import { getBankVerbindungen } from "../../server/functions/bank-verbindungen.ts";
+import { getBankVerbindungen, setDefaultBankAccount } from "../../server/functions/bank-verbindungen.ts";
 import { getAmazonSpSettings } from "../../server/functions/amazon.ts";
 import { getEtsySettings } from "../../server/functions/etsy.ts";
 import { getStoreConnections } from "../../server/functions/stores.ts";
@@ -31,7 +33,7 @@ import { useKontoAbruf, verbindungsZiel } from "./-bank-abruf.tsx";
 import { KontoVerbindenKopf, useDateiImport } from "./-bank-konto.tsx";
 import { NameUndZweckDialog } from "./-bank-name-zweck.tsx";
 import type { VerbindenDialog } from "./-bank-verbinden.tsx";
-import { AUSSCHLUSS_HINWEIS, VerbindungsGruppe, type Zeile, zeilenDerGruppe, zeilenMenue } from "./-verbindungen-zeilen.tsx";
+import { VerbindungsGruppe, type Zeile, zeilenDerGruppe, zeilenMenue } from "./-verbindungen-zeilen.tsx";
 
 /*
  * Verbindungen (#1951, seit #2910 unter Einstellungen › Bank): alle Konten der Banken und Zahlungsdienstleister mit Weg, Stand und Status. Hier liegen
@@ -69,6 +71,8 @@ export type VerbindungenSuche = {
   bis?: string;
 };
 
+type KontoDialog = { art: "name" | "quelle" | "ausschliessen" | "stilllegen"; id: string } | null;
+
 export function VerbindungenBereich({ data, search }: { data: Daten; search: VerbindungenSuche }) {
   const anker = useLocation({ select: (l) => l.hash });
   const navigate = useNavigate({ from: "/einstellungen" });
@@ -92,29 +96,19 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
     setAmazonMeldungen([]);
     amazonAbruf.meldungenSchliessen();
   };
-  const [dialog, setDialog] = useState<{ art: "name" | "quelle" | "ausschliessen" | "stilllegen"; id: string } | null>(null);
+  const [dialog, setDialog] = useState<KontoDialog>(null);
   const { busy: ausschlussLaeuft, notice: hinweis, setNotice: setHinweis, run } = useAction();
   const [verbinden, setVerbinden] = useState<VerbindenDialog>(null);
   const konto = data.accounts.find((a) => a.id === dialog?.id);
 
-  const ausschliessen = (id: string) => {
-    const blocker = data.excludeBlockedBy[id];
-    if (blocker) setHinweis({ tone: "info", text: blocker });
-    else setDialog({ art: "ausschliessen", id });
-  };
-  // Wie beim Ausschließen: Was dagegen spricht, steht auf der Seite, statt einen Dialog zu öffnen, der nichts tun kann
-  const stilllegen = (id: string) => {
-    const blocker = data.closeStates[id]?.blocker;
-    if (blocker) setHinweis({ tone: "info", text: blocker });
-    else setDialog({ art: "stilllegen", id });
-  };
+  const kontoAktionen = useKontoAktionen(data, setDialog, setHinweis);
   const menue = (zeile: Zeile) =>
     zeilenMenue(zeile, {
       abruf,
       nameUndZweck: (id) => setDialog({ art: "name", id }),
       quelleFreigeben: (id) => setDialog({ art: "quelle", id }),
-      ausschliessen: ausschlussLaeuft ? null : ausschliessen,
-      stilllegen,
+      ...kontoAktionen,
+      ausschliessen: ausschlussLaeuft ? null : kontoAktionen.ausschliessen,
       kannQuelle: zeile.kontoId !== null && !data.gebundeneKonten.includes(zeile.kontoId) && !data.quellen.some((q) => q.accountId === zeile.kontoId),
       istBank: data.accounts.some((a) => a.id === zeile.kontoId && a.purpose !== "zahlungsdienstleister"),
       amazon: data.amazon.configured && amazonKonten.size > 0 ? { konten: amazonKonten, starten: amazonAbruf.start, laeuft: amazonAbruf.laeuft } : null,
@@ -188,6 +182,30 @@ export function VerbindungenBereich({ data, search }: { data: Daten; search: Ver
       )}
     </>
   );
+}
+
+/** Die Aktionen im Zeilenmenü, vor denen die Seite erst prüft oder die sie gleich speichert */
+function useKontoAktionen(data: Daten, setDialog: (dialog: KontoDialog) => void, setHinweis: (notice: Notice) => void) {
+  const router = useRouter();
+  const speichern = useServerFn(setDefaultBankAccount);
+  // Was dagegen spricht, steht auf der Seite, statt einen Dialog zu öffnen, der nichts tun kann
+  const nachPruefung = (art: "ausschliessen" | "stilllegen", id: string, blocker: string | null | undefined) => {
+    if (blocker) setHinweis({ tone: "info", text: blocker });
+    else setDialog({ art, id });
+  };
+  const standard = (id: string, openByDefault: boolean) => {
+    setHinweis(null);
+    void speichern({ data: { id, openByDefault } }).then(
+      () => router.invalidate(),
+      (error: unknown) => setHinweis({ tone: "danger", text: errorMessage(error) }),
+    );
+  };
+  return {
+    ausschliessen: (id: string) => nachPruefung("ausschliessen", id, data.excludeBlockedBy[id]),
+    stilllegen: (id: string) => nachPruefung("stilllegen", id, data.closeStates[id]?.blocker),
+    // Erst ab zwei Konten gibt es etwas zu wählen; stillgelegte stehen auch auf der Bankseite
+    standard: data.accounts.length + data.closedAccounts.length > 1 ? standard : null,
+  };
 }
 
 /** Nur eingerichtete Kontogruppen anzeigen; der Leerzustand verweist auf die gemeinsame Auswahl. */

@@ -1,24 +1,20 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
 import { Gesellschafterbeschluss } from "../../../components/abschluss/Gesellschafterbeschluss.tsx";
-import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { EinzelabschlussAblauf } from "../../../components/abschluss/EinzelabschlussAblauf.tsx";
 import { AbschlussAblauf } from "../../../components/abschluss/AbschlussAblauf.tsx";
+import { JahrAbschliessen } from "../../../components/abschluss/JahrAbschliessen.tsx";
+import { OffenePunkte } from "../../../components/abschluss/OffenePunkte.tsx";
 import { BilanzGuv } from "../../../components/BilanzGuv.tsx";
 import { Ebilanz } from "../../../components/Ebilanz.tsx";
 import { EricHinweis } from "../../../components/EricHinweis.tsx";
 import { Hinterlegung } from "../../../components/Hinterlegung.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { KapgSteuern } from "../../../components/KapgSteuern.tsx";
-import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { Restlaufzeiten } from "../../../components/Restlaufzeiten.tsx";
-import { formatDateTime } from "../../../lib/format.ts";
 import { ABSCHLUSS_NICHT_BESTAETIGT } from "../../../lib/jahresabschluss.ts";
-import { useAction } from "../../../lib/use-action.ts";
-import { closeYearFn, getJahresabschluss } from "../../../server/functions/abschluss.ts";
+import { getJahresabschluss } from "../../../server/functions/abschluss.ts";
 import styles from "../../../styles/auswertungen.css?url";
-import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { JahrAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx";
 import { jahrSchritt, jahrText, laufendesJahr, naheJahre, stichtagText } from "../../../lib/jahre.ts";
 
@@ -97,21 +93,7 @@ function Report({ data }: { data: Kapitalgesellschaft }) {
         </span>
       </div>
 
-      {data.issues.length > 0 && (
-        <section className="card" aria-labelledby="issues-heading">
-          <h2 id="issues-heading" style={{ marginTop: 0 }}>
-            Offene Punkte
-          </h2>
-          <ul className="stack" style={{ margin: 0, gap: 4 }}>
-            {data.issues.map((i) => (
-              <li key={i.text}>
-                {i.tone === "fehler" ? "Vor dem Abschluss: " : ""}
-                {i.text}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <OffenePunkte data={data} />
 
       <BilanzGuv
         year={data.year}
@@ -127,7 +109,7 @@ function Report({ data }: { data: Kapitalgesellschaft }) {
 
       {data.steuern && <KapgSteuern year={data.year} data={data.steuern} closed={Boolean(data.status)} stichtag={stichtagText(data.year, wirtschaftsjahr)} />}
 
-      <JahrAbschliessen data={data} />
+      <JahrAbschliessen data={data} jahrName={jahrText(data.year, wirtschaftsjahr)} />
 
       {data.beschluss && (
         <Gesellschafterbeschluss
@@ -154,55 +136,5 @@ function Report({ data }: { data: Kapitalgesellschaft }) {
 
       {data.hinterlegung && <Hinterlegung year={data.year} stichtag={data.stichtag} stand={data.hinterlegung} closed={Boolean(data.status)} />}
     </div>
-  );
-}
-
-function JahrAbschliessen({ data }: { data: Kapitalgesellschaft }) {
-  const router = useRouter();
-  const close = useServerFn(closeYearFn);
-  const { busy, notice, run } = useAction();
-  const [confirming, setConfirming] = useState(false);
-  const blocking = data.issues.filter((i) => i.tone === "fehler");
-  const { wirtschaftsjahr } = Route.useRouteContext();
-  const jahrName = jahrText(data.year, wirtschaftsjahr);
-  return (
-    <section className="card" aria-labelledby="close-heading">
-      <h2 id="close-heading" style={{ marginTop: 0 }}>
-        Jahr abschließen
-      </h2>
-      {data.status ? (
-        <p style={{ margin: 0 }}>
-          Abgeschlossen am {formatDateTime(data.status.closedAt)} mit {data.status.entries} Buchungen.{" "}
-          {data.status.intact ? "Die Buchungen sind seitdem unverändert." : <strong>{ABSCHLUSS_NICHT_BESTAETIGT} Prüfe das Änderungsprotokoll.</strong>}
-        </p>
-      ) : (
-        <>
-          <p className="small muted" style={{ marginTop: 0, maxWidth: 760 }}>
-            Danach nimmt das Jahr keine Buchung mehr an, auch keine Korrektur; das lässt sich nicht rückgängig machen. Haben hält Zahl und Prüfwert der
-            Buchungen fest und zeigt hier, ob sie unverändert sind. Schließe erst ab, wenn die Steuerberatung den Abschluss freigegeben hat.
-          </p>
-          <button type="button" className="btn btn-primary" disabled={busy || blocking.length > 0} onClick={() => setConfirming(true)}>
-            {jahrName} abschließen
-          </button>
-          <ConfirmDialog
-            open={confirming}
-            title={`Jahr ${jahrName} endgültig abschließen?`}
-            confirmLabel={`${jahrName} abschließen`}
-            danger
-            acknowledge="Mir ist klar, dass das Jahr danach nicht mehr änderbar ist."
-            onConfirm={() =>
-              void run(async () => {
-                await close({ data: { year: data.year } });
-                await router.invalidate();
-              }, `Das Jahr ${jahrName} ist abgeschlossen.`)
-            }
-            onClose={() => setConfirming(false)}
-          >
-            <p>Danach nimmt das Jahr keine Buchung mehr an, auch keine Korrektur; das lässt sich nicht rückgängig machen.</p>
-          </ConfirmDialog>
-        </>
-      )}
-      <NoticeBanner notice={notice} />
-    </section>
   );
 }

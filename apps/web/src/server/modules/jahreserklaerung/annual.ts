@@ -6,7 +6,6 @@ import { euerTotals, euerUstUmgliedern, type ElsterClient, type ElsterResult, ty
 import { and, desc, eq } from "drizzle-orm";
 import { afaBuchenStand, iabEuerWerte, jahrespauschaleBetrag, listAssets, pendingLeasedVehicles, tagespauschaleAusschluss } from "../buchhaltung/index.ts";
 import { kleinunternehmerForYear, missingAnnualFields, loadCompany, versteuerungForYear, type CompanyField } from "../stammdaten/index.ts";
-import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import {
   euerForYear,
@@ -17,11 +16,11 @@ import {
   vorauszahlungVorjahrHinweis,
   zehnTageKennzeichen,
 } from "../auswertungen/index.ts";
-import { uebermitteln } from "../elster/index.ts";
+import { SPERRE, uebermitteln } from "../elster/index.ts";
 
 import { AnnualError } from "./fehler.ts";
 import { erklaerteZeilen } from "./zeilenwerte.ts";
-import { gesendeteEuerWerte, iabBerichtigungNoetig, submissions } from "./abgaben.ts";
+import { gesendeteEuerWerte, iabBerichtigungNoetig, jahreserklaerungAbgabe, submissions } from "./abgaben.ts";
 import { privateMovements } from "./entnahmen-einlagen.ts";
 import { aveuerAnlagen, euerFigures } from "./euer-figuren.ts";
 import { euerYearJeBetrieb } from "./euer-betriebe.ts";
@@ -166,29 +165,13 @@ export async function annualOverview(year: number, today: string) {
 /** Prüft oder übermittelt eine Jahreserklärung über das ELSTER-Gateway; jeder Versuch wird mit XML und Werten gespeichert. */
 export function submitAnnual(actor: string, form: AnnualForm, year: number, client: ElsterClient, options: AnnualSubmitOptions): Promise<ElsterResult> {
   return uebermitteln(client, {
-    sperre: `haben.jahreserklaerung.${form}.${year}`,
+    actor,
+    sperre: SPERRE.jahreserklaerung(form, year),
     vorgang: options.kind,
     herstellerId: options.herstellerId,
     pin: options.pin,
     vorbereiten: ({ test, herstellerId }) => prepare(form, year, options, test, herstellerId),
-    protokollieren: (result, xml, { figures, correctsId }) =>
-      withActor(actor, (tx) =>
-        tx.insert(schema.annualSubmissions).values({
-          form,
-          year,
-          kind: options.kind,
-          ok: result.ok,
-          code: result.code,
-          message: result.message,
-          transferTicket: result.transferTicket ?? null,
-          figures,
-          correctsId,
-          requestXml: xml,
-          responseXml: result.responseXml,
-          serverResponseXml: result.serverResponseXml,
-          protocolPdf: result.pdf ? Buffer.from(result.pdf) : null,
-        }),
-      ),
+    abgabe: jahreserklaerungAbgabe,
   });
 }
 
@@ -229,7 +212,7 @@ async function prepare(form: AnnualForm, year: number, options: AnnualSubmitOpti
   // Mit eingeschalteten Betrieben hält die Anlage EÜR fest, wie die Zahlungen ans Finanzamt verteilt sind (betriebe-ust-einfrieren.ts)
   const betriebe = form === "euer" ? await ustZahlungenZumEinfrieren(year) : null;
   const figures = betriebe ? { ...daten, [UST_ZAHLUNGEN_BETRIEBE]: betriebe } : daten;
-  return { xml, daten: { figures, correctsId: options.berichtigung ? already!.id : null } };
+  return { xml, daten: { form, year, figures, correctsId: options.berichtigung ? already!.id : null } };
 }
 
 /** Firmendaten und Werte des Jahres; Fehler aus den Prüfungen brechen ab */

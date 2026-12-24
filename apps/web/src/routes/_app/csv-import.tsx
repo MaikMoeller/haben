@@ -15,7 +15,7 @@ import { Field } from "../../components/Field.tsx";
 import { CsvExistingArticleMode, type ExistingArticleMode } from "../../components/CsvExistingArticleMode.tsx";
 import { type Choice, type Choices, NameChoice } from "../../components/CsvNameChoice.tsx";
 import { Status, type StatusLook } from "../../components/Status.tsx";
-import { DatumFeld } from "../../components/DatumFeld.tsx";
+import { AnlageDatumFeld } from "../../components/AnlageDatumFeld.tsx";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 type Kind = "kontakte" | "artikel" | "anlagen";
@@ -215,7 +215,7 @@ function CsvImport({ kind, fastbill, initialCutoff }: { kind: Kind; fastbill: bo
           </Field>
           {kind === "anlagen" && (
             <Field label="Erster Tag in Haben" hint="Ein Monatserster, in der Regel der 01.01. des ersten Jahres in Haben; Restbuchwert zum Vortag.">
-              {(control) => <DatumFeld {...control} value={settings.stichtag} required onChange={(wert) => changeSettings({ stichtag: wert })} />}
+              {(control) => <AnlageDatumFeld {...control} value={settings.stichtag} required onChange={(wert) => changeSettings({ stichtag: wert })} />}
             </Field>
           )}
           {kind === "artikel" && (

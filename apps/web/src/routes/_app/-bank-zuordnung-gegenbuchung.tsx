@@ -22,7 +22,11 @@ export function FreieGegenbuchungKarte({ z }: { z: Zuordnung }) {
   const kandidaten = z.detail.freieGegenbuchungen;
   const { tx, busy, run, aufrufe } = z;
   const onBuchen = (counterpartId: string, partnerNumber?: number) =>
-    void run(() => aufrufe.transferFn({ data: { transactionId: tx.id, counterpartId, freeChoice: true, partnerNumber } }));
+    void run(() =>
+      aufrufe.transferFn({
+        data: { transactionId: tx.id, counterpartId, freeChoice: true, partnerNumber, note: z.wahl.mode === "direct" ? z.wahl.note : undefined },
+      }),
+    );
   const [gewaehlt, setGewaehlt] = useState("");
   const kandidat = kandidaten.find((k) => k.id === gewaehlt);
   const partner = useGbrPartnerFeld(z.gbrPartners && (z.detail.privatKonto || kandidat?.privat) ? z.gbrPartners : null, { feldregeln: true });

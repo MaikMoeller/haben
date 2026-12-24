@@ -86,6 +86,7 @@ export function betriebeVorsteuerHinweise(
   if (gemischt && (doc.reverseCharge || doc.erstattetBezahltes || spaeter || doc.abrechnung))
     hinweise.push({
       text: "Positionen mit und ohne Vorsteuerabzug im selben Steuersatz gibt es nicht mit § 13b, innergemeinschaftlichem Erwerb, erstattetem Bezahltem, noch nicht ausgeführter Leistung oder Abrechnung; teile den Beleg auf",
+      feld: "positions",
     });
   return hinweise;
 }

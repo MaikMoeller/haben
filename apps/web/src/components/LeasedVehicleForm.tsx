@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { DRIVE_OPTIONS, rateOptions } from "./AssetFormTeile.tsx";
-import { DatumFeld } from "./DatumFeld.tsx";
+import { AnlageDatumFeld } from "./AnlageDatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { Select } from "./Select.tsx";
 import { leasedRateHint } from "./asset-form-lesen.ts";
@@ -60,15 +60,15 @@ export function LeasedVehicleForm({
           </Field>
           <div className="form-row cols-2">
             <Field label="Leasing ab" hint="Auch Miete; der erste Monat zählt voll." error={error("leaseStart")}>
-              {(control) => <DatumFeld {...control} value={v.leaseStart} onChange={(wert) => set({ leaseStart: wert })} disabled={locked} required />}
+              {(control) => <AnlageDatumFeld {...control} value={v.leaseStart} onChange={(wert) => set({ leaseStart: wert })} disabled={locked} required />}
             </Field>
             <Field label="Leasing bis" hint="Leer, solange du es nutzt; der letzte Monat zählt voll." error={error("leaseEnd")}>
-              {(control) => <DatumFeld {...control} value={v.leaseEnd} onChange={(wert) => set({ leaseEnd: wert })} />}
+              {(control) => <AnlageDatumFeld {...control} value={v.leaseEnd} onChange={(wert) => set({ leaseEnd: wert })} />}
             </Field>
           </div>
           <div className="form-row cols-2">
             <Field label="In Haben ab" describedBy="fahrzeug-in-haben-hinweis" error={error("openingDate")}>
-              {(control) => <DatumFeld {...control} value={v.openingDate} onChange={(wert) => set({ openingDate: wert })} disabled={locked} />}
+              {(control) => <AnlageDatumFeld {...control} value={v.openingDate} onChange={(wert) => set({ openingDate: wert })} disabled={locked} />}
             </Field>
           </div>
           <p id="fahrzeug-in-haben-hinweis" className="field-hint">

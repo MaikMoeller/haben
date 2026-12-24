@@ -1,5 +1,5 @@
 import { legacyAdvanceOpening } from "../rechnungen/index.ts";
-import { ACCOUNTS, carriesForward, geldkonto, isPrivateAccount, postenOf, type Uebergangskorrektur } from "@haben/core";
+import { ACCOUNTS, carriesForward, geldkonto, isPrivateAccount, postenOf, type Kontenrahmen, type Uebergangskorrektur } from "@haben/core";
 import { and, eq, isNull, lt, ne, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
@@ -21,31 +21,20 @@ export async function bilanzEntwurf(input: Beginn, today: string, q?: Db | Tx): 
     });
   await refreshOwnAccountNames(q);
   const company = await loadCompany(q);
+  const kr = company.kontenrahmen;
   // Bilanzjahr und Vorjahr sind Wirtschaftsjahre der Firma (#2880)
   const beginn = wirtschaftsjahrDerFirma(company, data.year).von;
-  const e = schema.journalEntries,
-    l = schema.journalLines;
-  const rows =
-    data.kind === "direkt"
-      ? []
-      : await q
-          .select({ account: l.account, saldo: sql<string>`sum(${l.debit}-${l.credit})` })
-          .from(l)
-          .innerJoin(e, eq(e.id, l.entryId))
-          .where(and(lt(e.date, beginn), eq(e.kontenrahmen, company.kontenrahmen)))
-          .groupBy(l.account);
-  const balances = rows
-    .filter(
-      (r) =>
-        carriesForward(company.kontenrahmen, r.account) &&
-        !r.account.startsWith("9") &&
-        !isPrivateAccount(company.kontenrahmen, r.account) &&
-        postenOf(company.kontenrahmen, r.account) !== "passiva.A" &&
-        Number(r.saldo) !== 0,
-    )
-    .map((r) => ({ account: r.account, saldo: Number(r.saldo), name: accountName(company.kontenrahmen, r.account) }));
+  const alle = data.kind === "direkt" ? [] : await bestaendeVor(q, beginn);
+  const balances = alle.filter((r) => r.kontenrahmen === kr).map(({ account, saldo, name }) => ({ account, saldo, name }));
   const hinweise = ["Ergänze fehlende Bestände anhand deiner Unterlagen. Prüfe jede steuerliche Übergangskorrektur."];
-  await bankbestaende(q, company.kontenrahmen, wirtschaftsjahrDerFirma(company, data.year - 1).bis, balances, hinweise);
+  const banken = await bankstaende(q, wirtschaftsjahrDerFirma(company, data.year - 1).bis);
+  for (const { bank, grund } of banken) if (grund) hinweise.push(`${bank.name}: ${grund} Bestand anhand des Kontoauszugs ergänzen.`);
+  for (const [account, stand] of geldbestaende(kr, banken)) {
+    if (stand === null) continue;
+    const vorhanden = balances.find((r) => r.account === account);
+    if (vorhanden) vorhanden.saldo = stand;
+    else balances.push({ account, saldo: stand, name: accountName(kr, account) });
+  }
   if (data.kind === "wechsel") {
     for (const [account, saldo] of await legacyAdvanceOpening(data.year, beginn, company.kontenrahmen, q)) {
       const vorhanden = balances.find((r) => r.account === account);
@@ -65,6 +54,7 @@ export async function bilanzEntwurf(input: Beginn, today: string, q?: Db | Tx): 
     ...data,
     company,
     balances: balances.filter((r) => r.saldo !== 0),
+    frueher: fruehererKontenrahmen(kr, alle, banken),
     corrections,
     names: knownAccounts(company.kontenrahmen),
     vorjahr: data.kind === "wechsel" ? { year: data.year - 1, abgeschlossen: await euerVorjahrAbgeschlossen(q, data.year) } : null,
@@ -74,38 +64,74 @@ export async function bilanzEntwurf(input: Beginn, today: string, q?: Db | Tx): 
   };
 }
 
-async function bankbestaende(
-  q: Db | Tx,
-  kr: Awaited<ReturnType<typeof loadCompany>>["kontenrahmen"],
-  tag: string,
-  balances: BilanzEntwurf["balances"],
-  hinweise: string[],
-): Promise<void> {
+type Bestand = { account: string; saldo: number; name: string };
+
+/** Salden der Bestandskonten vor dem Bilanzbeginn, je Kontenrahmen der Buchung; ohne Kapital-, Privat- und Vortragskonten */
+async function bestaendeVor(q: Db | Tx, beginn: string): Promise<(Bestand & { kontenrahmen: Kontenrahmen })[]> {
+  const e = schema.journalEntries,
+    l = schema.journalLines;
+  const rows = await q
+    .select({ kontenrahmen: e.kontenrahmen, account: l.account, saldo: sql<string>`sum(${l.debit}-${l.credit})` })
+    .from(l)
+    .innerJoin(e, eq(e.id, l.entryId))
+    .where(lt(e.date, beginn))
+    .groupBy(e.kontenrahmen, l.account)
+    .orderBy(l.account);
+  return rows
+    .filter(
+      ({ kontenrahmen: kr, account, saldo }) =>
+        carriesForward(kr, account) &&
+        !account.startsWith("9") &&
+        !isPrivateAccount(kr, account) &&
+        postenOf(kr, account) !== "passiva.A" &&
+        Number(saldo) !== 0,
+    )
+    .map((r) => ({ ...r, saldo: Number(r.saldo), name: accountName(r.kontenrahmen, r.account) }));
+}
+
+/**
+ * Bestände aus einem früheren Kontenrahmen (#3858): Der Entwurf rechnet sie nicht um, er nennt sie nur. Ein Geldkonto mit
+ * bekanntem Kontostand fehlt hier, denn der steht schon auf dem heutigen Konto.
+ */
+function fruehererKontenrahmen(
+  heute: Kontenrahmen,
+  alle: Awaited<ReturnType<typeof bestaendeVor>>,
+  banken: Awaited<ReturnType<typeof bankstaende>>,
+): BilanzEntwurf["frueher"] {
+  const offen = alle.filter((r) => r.kontenrahmen !== heute && (geldbestaende(r.kontenrahmen, banken).get(r.account) ?? null) === null);
+  const kontenrahmen = offen[0]?.kontenrahmen;
+  return kontenrahmen ? { kontenrahmen, balances: offen.map(({ account, saldo, name }) => ({ account, saldo, name })) } : null;
+}
+
+async function bankstaende(q: Db | Tx, tag: string) {
   const banken = await q
     .select()
     .from(schema.bankAccounts)
     .where(and(isNull(schema.bankAccounts.excludedAt), ne(schema.bankAccounts.purpose, "privat")));
-  const konten = new Map<string, { betrag: number; vollstaendig: boolean }>();
-  for (const bank of banken) {
+  // Nacheinander: `q` ist meist eine Transaktion
+  const staende: ({ bank: (typeof banken)[number] } & Awaited<ReturnType<typeof kontoStandAm>>)[] = [];
+  for (const bank of banken) staende.push({ bank, ...(await kontoStandAm(bank.id, tag, q)) });
+  return staende;
+}
+
+/** Summe der Kontostände je Sachkonto; null, wenn einer davon fehlt */
+function geldbestaende(kr: Kontenrahmen, banken: Awaited<ReturnType<typeof bankstaende>>): Map<string, number | null> {
+  const konten = new Map<string, number | null>();
+  for (const { bank, stand } of banken) {
     const account = geldkonto(kr, bank),
-      stand = await kontoStandAm(bank.id, tag, q);
-    const bisher = konten.get(account) ?? { betrag: 0, vollstaendig: true };
-    konten.set(account, { betrag: bisher.betrag + (stand.stand ?? 0), vollstaendig: bisher.vollstaendig && stand.stand !== null });
-    if (stand.grund) hinweise.push(`${bank.name}: ${stand.grund} Bestand anhand des Kontoauszugs ergänzen.`);
+      bisher = konten.get(account);
+    konten.set(account, bisher === null || stand === null ? null : (bisher ?? 0) + stand);
   }
-  for (const [account, stand] of konten) {
-    if (!stand.vollstaendig) continue;
-    const vorhanden = balances.find((r) => r.account === account);
-    if (vorhanden) vorhanden.saldo = stand.betrag;
-    else balances.push({ account, saldo: stand.betrag, name: accountName(kr, account) });
-  }
+  return konten;
 }
 
 export interface BilanzEntwurf {
   year: number;
   kind: "wechsel" | "direkt";
   company: Awaited<ReturnType<typeof loadCompany>>;
-  balances: { account: string; saldo: number; name: string }[];
+  balances: Bestand[];
+  /** Bestände aus dem Kontenrahmen vor einem Wechsel, nicht übernommen; null ohne solche */
+  frueher: { kontenrahmen: Kontenrahmen; balances: Bestand[] } | null;
   corrections: Uebergangskorrektur[];
   names: Record<string, string>;
   vorjahr: { year: number; abgeschlossen: boolean } | null;

@@ -1,6 +1,7 @@
 import type { KapgSteuern } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { formatDate } from "../../lib/format.ts";
+import { sperrendePunkte, type Punkt } from "../../lib/jahresabschluss.ts";
 import { Ablauf } from "../Ablauf.tsx";
 
 export const ABSCHLUSS_SCHRITTE = ["Offene Punkte klären", "Steuern", "Abschließen", "E-Bilanz senden", "Hinterlegen"] as const;
@@ -28,18 +29,20 @@ export interface AbschlussLage {
 export interface AbschlussDaten {
   year: number;
   status: unknown;
-  issues: readonly { tone: string }[];
+  issues: readonly Punkt[];
+  /** Fehlende AfA; bucht der Abschluss sie mit, sperrt sie ihn nicht (#3545) */
+  afaBuchen: { mitAbschluss: boolean } | null;
   steuern: { gespeichert: boolean; steuern: KapgSteuern | null } | null;
   ebilanz: { sent: unknown; vermerk: unknown } | null;
   hinterlegung: { frist: string; fristAbgelaufen: boolean; hinterlegt: unknown } | null;
 }
 
-/** Der Stand aus den geladenen Daten: Nur Fehler sperren den Abschluss, ein Hinweis nicht */
+/** Der Stand aus den geladenen Daten: Nur Fehler sperren den Abschluss, ein Hinweis nicht (sperrendePunkte) */
 export function abschlussLage(data: AbschlussDaten): AbschlussLage {
   return {
     year: data.year,
     closed: Boolean(data.status),
-    fehler: data.issues.filter((i) => i.tone === "fehler").length,
+    fehler: sperrendePunkte(data).length,
     steuern: { gespeichert: Boolean(data.steuern?.gespeichert), rueckstellungOffen: rueckstellungZuBuchen(data.steuern?.steuern ?? null) },
     ebilanzErledigt: Boolean(data.ebilanz?.sent || data.ebilanz?.vermerk),
     hinterlegung: data.hinterlegung && { frist: data.hinterlegung.frist, fristAbgelaufen: data.hinterlegung.fristAbgelaufen },

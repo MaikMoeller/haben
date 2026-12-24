@@ -156,6 +156,15 @@ describe.skipIf(!testDatabaseUrl)("Einzelunternehmen: Gewerbesteuer (Postgres)",
     expect((await jahr(2025))?.steuer).toMatchObject({ kuerzungen: 500_000, ertragVorVerlust: 5_350_000, messbetrag: 101_500, gewst: 406_000 });
   }, 60_000);
 
+  it("rundet den Messbetrag auf volle Euro ab, auch für die Anlage G (#3816)", async () => {
+    await euerFirma("SKR03");
+    await jahreserklaerung.saveEinzelGewerbesteuerAngaben(actor, 2025, { ...ANGABEN, kuerzungen: 510_000 });
+    const g = await jahr(2025);
+    // 58.500 € − 5.100 € − 24.500 € = 28.900 €, × 3,5 % = 1.011,50 €, abgerundet 1.011 €, × 400 % = 4.044 €
+    expect(g?.steuer).toMatchObject({ gewerbeertrag: 2_890_000, messbetrag: 101_100, gewst: 404_400 });
+    expect(g?.anlageG).toEqual({ messbetrag: { betrag: 101_100, laut: "rechnung" }, gewst: { betrag: 404_400, laut: "rechnung" } });
+  }, 60_000);
+
   it("schlägt im ersten Bilanzjahr aus dem EÜR-Vorjahr vor", async () => {
     const k = KONTEN.SKR03;
     await firma("SKR03");

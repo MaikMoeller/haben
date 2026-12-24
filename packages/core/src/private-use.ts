@@ -1,3 +1,4 @@
+import { assetDateIssue } from "./anlagedatum.ts";
 import type { Millis } from "./invoice.ts";
 import { taxOf, type BasisPoints, type Cents } from "./money.ts";
 import { ACCOUNTS, type Kontenrahmen, type PostingLine } from "./posting.ts";
@@ -207,17 +208,18 @@ function vehicleOpeningDateIssue(openingDate: string | null, leaseStart: string)
 
 /**
  * Die Daten eines gemieteten oder geleasten Fahrzeugs je Feld, für Formular und Server gleich (#3085). Leer ist ""
- * oder null; ohne Beginn (Formular noch leer) prüft das Ende nur gegen „In Haben ab“, und das nur, wenn dieses stimmt.
+ * oder null; jeder Tag geht bis Ende 2100 (#3804). Ohne Beginn (Formular noch leer) prüft das Ende nur gegen „In Haben ab“, und das nur, wenn dieses stimmt.
  */
 export function leasedVehicleDateIssues(v: { leaseStart: string; openingDate: string | null; leaseEnd: string | null }): {
+  leaseStart: string | null;
   openingDate: string | null;
   leaseEnd: string | null;
 } {
-  const openingDate = vehicleOpeningDateIssue(v.openingDate || null, v.leaseStart);
+  const openingDate = assetDateIssue(v.openingDate) ?? vehicleOpeningDateIssue(v.openingDate || null, v.leaseStart);
   const endBeforeStart = Boolean(v.leaseEnd && v.leaseStart && v.leaseEnd < v.leaseStart);
   const endBeforeOpening = Boolean(v.leaseEnd && v.openingDate && openingDate === null && v.leaseEnd < v.openingDate);
-  const leaseEnd = endBeforeStart ? "Das Ende liegt vor dem Beginn." : endBeforeOpening ? "Das Ende liegt vor „In Haben ab“." : null;
-  return { openingDate, leaseEnd };
+  const orderIssue = endBeforeStart ? "Das Ende liegt vor dem Beginn." : endBeforeOpening ? "Das Ende liegt vor „In Haben ab“." : null;
+  return { leaseStart: assetDateIssue(v.leaseStart), openingDate, leaseEnd: assetDateIssue(v.leaseEnd) ?? orderIssue };
 }
 
 /** Erlöskonten der Kfz-Nutzung. Vor dem Echtbetrieb mit dem Steuerberater abgleichen. */

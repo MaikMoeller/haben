@@ -46,6 +46,8 @@ export type Belegposition = Pick<DocumentSplit, "position" | "category" | "ownAc
   parentId?: number | null;
   /** Nur an einem Privatanteil (#2721): wie sein Betrag entstand, heute die Fläche */
   allocation?: DocumentSplit["allocation"];
+  /** Nur an einer Position „anlage“ (#1469): Nummer der Anlage des Belegs (ab 1); null = die erste */
+  assetNumber?: number | null;
 };
 
 type Altbeleg = Pick<typeof schema.documents.$inferSelect, "category" | "ownAccountId"> & Pick<Belegposition, "kost1Id" | "kost2Id">;
@@ -231,6 +233,8 @@ export async function schreibePositionen(tx: Tx, documentId: string, positionen:
       id: ids[i]!,
       documentId,
       position: i + 1,
+      // Mit einer anderen Kategorie gehört die Position zu keiner Anlage mehr
+      assetNumber: p.category === "anlage" ? (p.assetNumber ?? null) : null,
       parentId: parentId ? ids[parentId - 1]! : null,
     })),
   );
@@ -277,26 +281,34 @@ function euroNetto(zeilen: readonly { taxRate: BasisPoints; net: Cents }[], amou
 }
 
 /**
- * Der private Anteil je Zeile (#3035): Die Zeilen eines Steuersatzes tragen hier denselben privaten Anteil (den des Belegs)
- * und sind damit eine Rundungsgruppe, der Anteil wird einmal aus ihrer Summe gerundet und nach dem größten Rest verteilt
- * (bruttoAnteileGruppe). Je Zeile gerundet hinge die Summe der Entnahmen davon ab, in wie viele Zeilen der Beleg geschnitten
- * ist: 13 Zeilen à 77,00 € zu 81,25 % ergeben zusammen 813,31 € statt 813,28 € aus 13 einzeln gerundeten Entnahmen.
+ * Der private Anteil je Zeile (#3035): Zeilen eines Steuersatzes mit demselben privaten Anteil sind eine Rundungsgruppe, meist
+ * alle mit dem des Belegs, sonst je Kategorie einer früheren Position (#3636). Der Anteil wird einmal aus ihrer Summe
+ * gerundet und nach dem größten Rest verteilt (bruttoAnteileGruppe). Je Zeile gerundet hinge die Summe der Entnahmen davon
+ * ab, in wie viele Zeilen der Beleg geschnitten ist: 13 Zeilen à 77,00 € zu 81,25 % ergeben zusammen 813,31 € statt 813,28 € aus 13 einzeln gerundeten Entnahmen.
  */
 function anteileJeZeile(
   zeilen: readonly { taxRate: BasisPoints }[],
   netto: readonly Cents[],
   steuer: readonly Cents[],
-  privateShare: Prozent,
+  privateShares: readonly Prozent[],
 ): { net: Cents; tax: Cents }[] {
   const anteile = zeilen.map((): { net: Cents; tax: Cents } => ({ net: 0, tax: 0 }));
   for (const [, indizes] of indizesJeSatz(zeilen)) {
-    const geteilt = bruttoAnteileGruppe(indizes.map((i) => ({ betrag: { net: netto[i]!, tax: steuer[i]! }, anteil: { prozent: privateShare } })));
+    const geteilt = bruttoAnteileGruppe(indizes.map((i) => ({ betrag: { net: netto[i]!, tax: steuer[i]! }, anteil: { prozent: privateShares[i]! } })));
     indizes.forEach((i, k) => {
       anteile[i] = geteilt[k]!.private;
     });
   }
   return anteile;
 }
+
+/** Eine erkannte Belegzeile, auf Wunsch mit eigener Kategorie und deren Privatanteil statt der des Belegs (#3636) */
+export type Belegzeile = {
+  description: string;
+  taxRate: BasisPoints;
+  net: Cents;
+  kontierung?: { category: ExpenseCategory; privateShare: Prozent } & Pick<Belegposition, "kost1Id" | "kost2Id">;
+};
 
 /**
  * Positionen aus erkannten Belegzeilen (#1975): Jede Zeile wird eine betriebliche Position mit ihrer Beschreibung. Die
@@ -307,28 +319,35 @@ function anteileJeZeile(
  * nach dem größten Rest auf die Zeilen verteilt, betrieblich der Rest; bei Fremdwährung auch das Netto laut Beleg. Jede Zeile bekommt ihre eigene Entnahmezeile mit Verweis (`parentId`),
  * damit „je Zeile sichtbar und änderbar“ auch für den Auslesepfad gilt: Beim Öffnen rechnet das Formular den Prozentsatz
  * je Position über `privatanteilInProzent` zurück; eine Entnahme ohne Verweis bleibt eine eigenständige Position
- * Privatentnahme. Die Summe bleibt die des Belegs.
+ * Privatentnahme. Die Summe bleibt die des Belegs. Eine Zeile mit eigener `kontierung` (#3636) nimmt deren Kategorie und
+ * Privatanteil statt der des Belegs.
  */
 export function positionenAusZeilen(
-  zeilen: readonly { description: string; taxRate: BasisPoints; net: Cents }[],
+  zeilen: readonly Belegzeile[],
   belegAlt: Altbeleg & { privateShare: Prozent; fremd: boolean },
   amounts: readonly Satzbetrag[],
 ): NeuePosition[] {
   if (zeilen.length === 0) return [];
-  const beleg = ganzPrivatWieEntnahme(belegAlt);
-  const category = (beleg.category ?? "sonstiges") as ExpenseCategory;
-  const netto = euroNetto(zeilen, amounts, beleg.fremd);
+  const { fremd } = belegAlt;
+  const belege = zeilen.map(({ kontierung }) => ganzPrivatWieEntnahme({ ...belegAlt, ...(kontierung ? { ...kontierung, ownAccountId: null } : {}) }));
+  const netto = euroNetto(zeilen, amounts, fremd);
   const steuer = allocateSplitTax(
-    zeilen.map((zeile, i) => ({ category, taxRate: zeile.taxRate, net: netto[i]! })),
+    zeilen.map((zeile, i) => ({ category: (belege[i]!.category ?? "sonstiges") as ExpenseCategory, taxRate: zeile.taxRate, net: netto[i]! })),
     [...amounts],
   ).map((line) => line.tax);
   const original = zeilen.map((zeile) => zeile.net);
-  const anteile = anteileJeZeile(zeilen, netto, steuer, beleg.privateShare);
+  const anteile = anteileJeZeile(
+    zeilen,
+    netto,
+    steuer,
+    belege.map((beleg) => beleg.privateShare),
+  );
   const entnahmen: NeuePosition[] = [];
   zeilen.forEach((zeile, i) => {
+    const beleg = belege[i]!;
     const privat = {
       ...anteile[i]!,
-      originalNet: beleg.fremd ? belegAnteile(original[i]!, beleg.privateShare).private : null,
+      originalNet: fremd ? belegAnteile(original[i]!, beleg.privateShare).private : null,
     };
     if (privat.net === 0 && privat.tax === 0 && (privat.originalNet ?? 0) === 0) return;
     netto[i] = netto[i]! - privat.net;
@@ -338,16 +357,16 @@ export function positionenAusZeilen(
     const parentId = beleg.category === PRIVATENTNAHME ? {} : { parentId: i + 1 };
     entnahmen.push({ category: PRIVATENTNAHME, ownAccountId: null, taxRate: zeile.taxRate, ...privat, description: "", ...parentId });
   });
-  const betrieb = zeilen.map((zeile, i) => ({
+  const betrieb = belege.map((beleg, i) => ({
     category: beleg.category,
     ownAccountId: beleg.ownAccountId,
     ...(beleg.category !== PRIVATENTNAHME && beleg.kost1Id != null ? { kost1Id: beleg.kost1Id } : {}),
     ...(beleg.category !== PRIVATENTNAHME && beleg.kost2Id != null ? { kost2Id: beleg.kost2Id } : {}),
-    taxRate: zeile.taxRate,
+    taxRate: zeilen[i]!.taxRate,
     net: netto[i]!,
     tax: steuer[i]!,
-    originalNet: beleg.fremd ? original[i]! : null,
-    description: zeile.description,
+    originalNet: fremd ? original[i]! : null,
+    description: zeilen[i]!.description,
   }));
   return [...betrieb, ...entnahmen];
 }
@@ -356,7 +375,7 @@ export function positionenAusZeilen(
 export async function schreibePositionenAusZeilen(
   tx: Tx,
   documentId: string,
-  zeilen: readonly { description: string; taxRate: BasisPoints; net: Cents }[],
+  zeilen: readonly Belegzeile[],
   beleg: Altbeleg & { privateShare: Prozent; fremd: boolean },
   amounts: readonly Satzbetrag[],
 ): Promise<void> {

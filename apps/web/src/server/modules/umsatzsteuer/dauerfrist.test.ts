@@ -3,6 +3,8 @@ import type { ElsterClient } from "@haben/elster";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { beimSendenBeendet } from "../elster/test-abbruch.ts";
+import { klaeren } from "../finanzamt/test-klaeren.ts";
 
 /** Dauerfristverlängerung und Sondervorauszahlung (§ 46–48 UStDV) */
 describe.skipIf(!testDatabaseUrl)("Dauerfristverlängerung (Postgres)", () => {
@@ -155,6 +157,20 @@ describe.skipIf(!testDatabaseUrl)("Dauerfristverlängerung (Postgres)", () => {
     await sql`update vat_returns set status = 'sent', sent_at = now(), locked_at = now() where id = ${december.id}`;
     expect((await ustErklaerung.ustYear(2026)).figures.vorauszahlungen).toBe(-400_000 + 400_000);
   }, 30_000);
+
+  it("eine geklärte Übermittlung trägt die Verlängerung mit der gesendeten Sondervorauszahlung ein (#2941)", async () => {
+    await startAt("2025-01-02");
+    const antrag = { kind: "send" as const, year: 2026, sondervorauszahlung: 400_000, berichtigt: false, pin: "1", herstellerId: "12345" };
+    const { id } = await beimSendenBeendet(sql, (client) => dauerfrist.submitDauerfrist(actor, client, antrag));
+    await expect(dauerfrist.submitDauerfrist(actor, liveClient(), { ...antrag, sondervorauszahlung: 410_000 })).rejects.toThrow(
+      /\(Dauerfristverlängerung 2026 mit Sondervorauszahlung\) angekommen ist, ist unklar/,
+    );
+    await expect(dauerfrist.saveDauerfrist(actor, { year: 2026, active: true, sondervorauszahlung: null })).rejects.toThrow("ist unklar");
+    expect(await dauerfrist.loadDauerfrist()).toEqual([]);
+    expect(await klaeren(id, "angekommen")).toBeNull();
+    expect(await dauerfrist.loadDauerfrist()).toEqual([{ year: 2026, active: true, sondervorauszahlung: 400_000 }]);
+    await expect(dauerfrist.submitDauerfrist(actor, liveClient(), antrag)).rejects.toThrow("Für 2026 ist schon übermittelt.");
+  });
 
   it("vierteljährlich: Antrag ohne Sondervorauszahlung, gilt auch in den Folgejahren", async () => {
     await startAt("2025-01-02");

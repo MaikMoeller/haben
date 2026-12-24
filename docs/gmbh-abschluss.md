@@ -94,14 +94,29 @@ Hat die Bilanz eine Vorjahresspalte, steht der Vorjahresstichtag darunter; was d
 
 **Jahr abschließen:** Wenn die Steuerberatung den Abschluss freigegeben hat, schließt der Knopf **‹Jahr› abschließen** (etwa „2025 abschließen“) im Abschnitt **Jahr abschließen** das Jahr ab, nach einer Rückfrage mit Häkchen. Vorher muss das Jahr vorbei sein. Haben prüft zusätzlich:
 
-- Die AfA aller Anlagen und jeder Beleg mit Datum im Jahr sind gebucht.
+- Die AfA aller Anlagen ist gebucht. Fällt für das Jahr keine Steuer an, kann der Abschluss sie [mitbuchen](#fehlende-afa-mit-dem-abschluss-buchen).
+- Jeder Beleg mit Datum im Jahr ist gebucht.
 - Für jeden Monat, den **Monat abrechnen** rechnen kann, liegt ab dem ersten festgeschriebenen Monat eine gültige, festgeschriebene und gebuchte Lohnabrechnung vor. Bearbeitbare Entwürfe sperren immer.
 - Die Vortragskonten sind ausgeglichen, die Saldenvortragskonten 9000 bis 9009 zusammen; jedes Konto mit Saldo ist der Bilanz oder GuV zugeordnet und Aktiva und Passiva stimmen überein.
 
 Unter **Offene Punkte** stehen:
 
-- die sperrenden Fehler;
+- die sperrenden Fehler, mit „Vor dem Abschluss:“ davor;
+- fehlende AfA, die der Abschluss [mitbucht](#fehlende-afa-mit-dem-abschluss-buchen); sie sperrt nicht;
 - als Hinweis, ohne zu sperren, Lohnmonate, die Haben nicht rechnen kann oder die als [Kein Lohn in Haben](lohn.md#kein-lohn-in-haben) vermerkt sind; eine externe Abrechnung prüft Haben nicht.
+
+<a id="fehlende-afa-mit-dem-abschluss-buchen"></a>**Fehlende AfA:** Lässt sich das Jahr schon buchen ([ab dem letzten Monat des Wirtschaftsjahres, frühere Jahre gebucht](anlagen.md#afa-buchen)), steht unter **Offene Punkte** derselbe Knopf **AfA … buchen** wie unter Anlagen, sonst ein Link dorthin.
+
+Der Abschluss bucht die AfA mit, wenn
+
+- das Jahr vorbei und die AfA früherer Jahre gebucht ist,
+- Hebesatz und Verlustvorträge gespeichert sind und für das Jahr weder Körperschaft- noch Gewerbesteuer anfällt, etwa im Verlustjahr,
+- kein Verlustrücktrag angegeben ist und
+- keine Steuerrückstellung für das Jahr gebucht ist.
+
+Die Rückfrage nennt dann Zahl der Anlagen, Summe und den Restbuchwert von Abgängen, und **AfA buchen und ‹Jahr› abschließen** bucht und schließt in einem Schritt. Geht dabei etwas schief, ist auch die AfA nicht gebucht. Bilanz und GuV auf der Seite enthalten sie erst nach dem Buchen; wollt ihr sie vorher sehen oder E-Bilanz und Erklärungen vorab prüfen, bucht zuerst nur die AfA.
+
+Fallen Steuern an, bucht zuerst die AfA, danach die [Rückstellungen](#körperschaft--und-gewerbesteuer-gmbh-und-ug), und schließt erst dann ab: Die AfA mindert den Gewinn und damit die Steuern, und nach dem Abschluss lässt sich eine zu hohe Rückstellung nicht mehr ändern. Ist die Rückstellung schon gebucht, [storniert](buchhaltung.md#manuelle-und-freie-buchungen) sie und bucht sie nach der AfA neu; eine zu hohe Rückstellung mindert Haben nicht von selbst. Habt ihr einen Verlustrücktrag angegeben, prüft ihn nach der AfA, denn mit dem Verlust ändert sich auch, was sich zurücktragen lässt.
 
 Bilanzfehler sperren auch das Senden der E-Bilanz und, solange das Jahr offen ist, der Körperschaft- und Gewerbesteuererklärung; in einem abgeschlossenen Jahr stehen sie bei den Erklärungen als Hinweis.
 
@@ -251,7 +266,7 @@ Ohne Auszahlungstag fließt die Ausschüttung am Tag nach dem Beschluss zu (§ 4
 
 In der **Körperschaftsteuererklärung** des Jahres stehen die Ausschüttungen in der Anlage KSt 1 F. Dort stehen auch der ausschüttbare Gewinn und der Abzug vom Einlagekonto. Das Einlagekonto mindert sich nur um den Betrag, den die Steuerbescheinigung an die Gesellschafter als Leistung aus dem Einlagekonto ausweist (§ 27 Abs. 3 und 5 KStG). Haben setzt den berechneten Teil als bescheinigt an.
 
-Ein **Storno** ist eine Gegenbuchung und geht nur, solange die Anmeldung nicht echt übermittelt ist. Danach korrigiert eine berichtigte Anmeldung über das ELSTER-Portal.
+Ein **Storno** ist eine Gegenbuchung und geht nur, solange die Anmeldung nicht echt übermittelt und keine Übermittlung [unklar](elster-abgabe.md#unklare-übermittlung-klären) ist. Danach korrigiert eine berichtigte Anmeldung über das ELSTER-Portal.
 
 **Steuerbescheinigung** (§ 45a Abs. 2 EStG). Die GmbH bescheinigt jedem Gesellschafter als Schuldner der Kapitalerträge, was sie ausgeschüttet und einbehalten hat; er braucht die Bescheinigung für seine Einkommensteuererklärung. Unter jeder gebuchten Ausschüttung steht je Gesellschafter ein Link **Steuerbescheinigung … (PDF)**.
 
@@ -298,7 +313,7 @@ Den Kontennachweis sendet Haben in 6.9 und 6.10 mit (Technischer Leitfaden 6.10,
 - Feste Positionen haben auch die Konten, die Haben der [Gewerbesteuer hinzurechnet](#körperschaft--und-gewerbesteuer-gmbh-und-ug), die Erlöse aus dem [Verkauf einer Anlage](anlagen.md#verkauf) und im Eigenkapital gezeichnetes Kapital, Gewinn- und Verlustvortrag und die gesetzliche Rücklage einer UG nach [§ 5a Abs. 3 GmbHG](https://www.gesetze-im-internet.de/gmbhg/__5a.html) (SKR03 0846, SKR04 2930).
 - Andere Konten, etwa aus einer manuellen Buchung, kommen auf die Auffangposition ihres Postens. Anlagevermögen, Eigenkapital und Steuern haben keine; ein solches Konto nennt der Abschnitt als offenen Punkt, und die E-Bilanz geht nicht raus, bis es umgebucht ist.
 
-**Senden** wie unter [Abgabe an ELSTER](elster-abgabe.md#direkt-aus-haben): **Nur prüfen** geht schon vor dem Abschluss, echt senden erst, wenn das Jahr [abgeschlossen](#jahresabschluss-gmbh-und-ug) ist. Haben bietet eine Berichtigung an, wenn sich die steuerlichen Anlagenwerte durch [IAB](anlagen.md#investitionsabzugsbetrag-nach--7g-estg) oder [Sonder-AfA](anlagen.md#sonder-afa-nach--7g-estg) ändern; andere Berichtigungen reichst du über die Steuerberatung oder Mein ELSTER ein. Jeder Versuch steht mit Werten, XML und Übertragungsprotokoll im Verlauf.
+**Senden** wie unter [Abgabe an ELSTER](elster-abgabe.md#direkt-aus-haben): **Nur prüfen** geht schon vor dem Abschluss, sobald die AfA gebucht ist, echt senden erst, wenn das Jahr [abgeschlossen](#jahresabschluss-gmbh-und-ug) ist. Haben bietet eine Berichtigung an, wenn sich die steuerlichen Anlagenwerte durch [IAB](anlagen.md#investitionsabzugsbetrag-nach--7g-estg) oder [Sonder-AfA](anlagen.md#sonder-afa-nach--7g-estg) ändern; andere Berichtigungen reichst du über die Steuerberatung oder Mein ELSTER ein. Jeder Versuch steht mit Werten, XML und Übertragungsprotokoll im Verlauf.
 
 > [!WARNING]
 > Die E-Bilanz verwendet die gebuchten Werte und übernimmt die steuerlichen Abweichungen durch [IAB](anlagen.md#investitionsabzugsbetrag-nach--7g-estg) und [Sonder-AfA](anlagen.md#sonder-afa-nach--7g-estg). Bucht vorher die Rückstellungen für [Körperschaft- und Gewerbesteuer](#körperschaft--und-gewerbesteuer-gmbh-und-ug) und eure übrigen Abschlussbuchungen. Lasst die E-Bilanz von der Steuerberatung ansehen, bevor ihr echt sendet.

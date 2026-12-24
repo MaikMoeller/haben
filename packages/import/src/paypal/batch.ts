@@ -9,6 +9,8 @@ import { counterpartyOf, purposeOf, type PayPalClassified, type PayPalEntry } fr
  * Art nach dem T-Code (`eintraege.ts`). Eine Rückerstattung, Rückbuchung oder Korrektur nennt mit `paypal_reference_id`
  * (Typ `TXN`) die Transaktion, auf die sie sich bezieht: `relatedEventId`. Eine Zahlung mit Status `V` (nachträglich
  * zurückgebucht) bleibt gebucht; ihre Rückbuchung ist eine eigene Zeile mit eigener Kennung, die der Abruf ohnehin liefert.
+ * Die Bankreferenz (`bank_reference_id`) gehört zum Hauptbetrag und steht dort als `endToEndId`: Unter dieser Kennung führt
+ * die Bank den Umsatz (#1949).
  * Ausstehende Ereignisse außer der Bankgutschrift, abgelehnte Ereignisse, Einbehaltungen, Fremdwährung und nicht
  * eingeordnete T-Codes stehen unter `unsupported`.
  */
@@ -48,7 +50,7 @@ function movements(entry: PayPalEntry): ImportMovement[] {
       amount: tx.amount,
       ...(counterparty ? { counterpartyName: counterparty } : {}),
       purpose: purposeOf(entry),
-      references,
+      references: { ...references, ...(tx.bankReferenceId ? { endToEndId: tx.bankReferenceId } : {}) },
     });
   }
   // Wie im CSV-Export: eine Zeile ohne Betrag, aber mit Gebühr bleibt als Gebührenkomponente

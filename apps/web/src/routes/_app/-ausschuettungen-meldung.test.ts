@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 /** Ein Storno, das der Server ablehnt: Die Karte teilt ihre Meldung mit der Sendekarte (`useAction`) */
 const FEHLER = "Die Kapitalertragsteuer ist schon angemeldet; eine Korrektur geht über eine berichtigte Anmeldung.";
+vi.mock("../../server/functions/elster-klaerung.ts", () => ({ klaereElsterUebermittlung: {} }));
 vi.mock("../../server/functions/eric.ts", () => ({ getElsterAuftrag: {} }));
 vi.mock("../../lib/use-action.ts", () => ({
   useAction: () => ({ busy: false, notice: { tone: "danger", text: FEHLER }, setNotice: () => {}, run: async () => false }),
@@ -18,6 +19,7 @@ import { AusschuettungCard, type Ausschuettung, type Data } from "./-ausschuettu
 
 const ausschuettung: Ausschuettung = {
   id: "a-1",
+  unklar: null,
   beschlussDate: "2026-06-30",
   auszahlungstag: "2026-07-01",
   geschaeftsjahr: 2025,

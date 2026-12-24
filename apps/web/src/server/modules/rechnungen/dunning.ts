@@ -31,7 +31,7 @@ import { type DocumentPreview, renderPreview, withDesign } from "./document-prev
 import { withCurrentBuyer, withCurrentSeller } from "./invoice-document.ts";
 import { listInvoices } from "./invoices.ts";
 import { importedDunnings, type ImportedDunning } from "./mahnung-altbestand.ts";
-import { loadDesign, loadLetterhead, logoInfo, withCustomLayout } from "../stammdaten/index.ts";
+import { loadDesign, loadLetterhead, logoInfo, markenprofilFuerBeleg, withCustomLayout } from "../stammdaten/index.ts";
 import { generatedPdf, storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 
 export class DunningError extends UserError {}
@@ -156,12 +156,13 @@ export async function dunningDraft(invoiceId: string, today: string) {
   const found = await finalInvoice(invoiceId, today);
   if (!found) return null;
   const invoice = assertOpen(found);
+  const profil = await profilDerRechnung(invoiceId);
   const [{ dunning }, [last], imported, design, logo, [beleg]] = await Promise.all([
     loadCompany(),
     dunningsFor([invoiceId]),
     importedDunnings([invoiceId]),
-    loadDesign(),
-    logoInfo(),
+    loadDesign(db, profil),
+    logoInfo(profil),
     db.select({ buyer: schema.invoices.buyer, contactId: schema.invoices.contactId }).from(schema.invoices).where(eq(schema.invoices.id, invoiceId)),
   ]);
   const level = nextLevel(last, imported.get(invoiceId));
@@ -183,9 +184,10 @@ export async function dunningDraft(invoiceId: string, today: string) {
     fee: dunning.fees[String(level) as "1" | "2" | "3"] ?? 0,
     baseRate: dunning.baseRate,
     texts: await mahnTexte(),
-    /** Für Vorschau und Gestaltung, wie im Rechnungseditor */
+    /** Für Vorschau und Gestaltung, wie im Rechnungseditor: die des Markenprofils der Rechnung (#245) */
     design,
     logo: logo?.sha256 ?? null,
+    profil,
   };
 }
 
@@ -225,7 +227,14 @@ export async function checkedInput(input: DunningInput, today: string, preview =
   if (input.interest && company.dunning.baseRate === null) {
     throw new DunningError("Für Verzugszinsen bitte zuerst den Basiszinssatz in den Einstellungen eintragen.");
   }
-  return { open: listed.open, company, preview, letterhead: await loadLetterhead() };
+  return { open: listed.open, company, preview, letterhead: await loadLetterhead(db, await profilDerRechnung(input.invoiceId)) };
+}
+
+/** Markenprofil der Rechnung (#245): Die Mahnung erscheint in deren Gestaltung, mit deren Logo und Kontaktangaben */
+async function profilDerRechnung(invoiceId: string): Promise<string | null> {
+  const [row] = await db.select({ seller: schema.invoices.seller }).from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
+  // Gibt es das Profil nicht mehr, gilt das Standardprofil: Gestaltung und Logo der Mahnung gehen dann dorthin
+  return (await markenprofilFuerBeleg(db, row?.seller?.profil?.id))?.id ?? null;
 }
 
 /**

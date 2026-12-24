@@ -209,6 +209,7 @@ export function SendMailForm({ kind, id, onDone }: { kind: "rechnung" | "mahnung
         ansprechpartnerEmail={kind !== "angebot" && "ansprechpartnerEmail" in state.draft ? state.draft.ansprechpartnerEmail : ""}
         ansprechpartnerCopy={state.ansprechpartnerCopy}
         onAnsprechpartnerCopy={state.setAnsprechpartnerCopy}
+        copyPossible={state.draft.copyPossible}
         copyToMe={state.copyToMe}
         onCopyToMe={state.setCopyToMe}
       />
@@ -228,18 +229,20 @@ export function SendMailForm({ kind, id, onDone }: { kind: "rechnung" | "mahnung
 
 /**
  * Die beiden Kopien unter dem Empfänger (#912, #272): an den Ansprechpartner am Beleg, wenn er eine Adresse hat, und
- * blind an sich selbst. Beim Angebot ist der Ansprechpartner schon der Empfänger, dort entfällt die erste Kopie.
+ * blind an sich selbst, wenn es dafür eine Adresse gibt. Beim Angebot ist der Ansprechpartner schon der Empfänger, dort entfällt die erste Kopie.
  */
-function KopieWahl({
+export function KopieWahl({
   ansprechpartnerEmail,
   ansprechpartnerCopy,
   onAnsprechpartnerCopy,
+  copyPossible,
   copyToMe,
   onCopyToMe,
 }: {
   ansprechpartnerEmail: string;
   ansprechpartnerCopy: boolean;
   onAnsprechpartnerCopy: (an: boolean) => void;
+  copyPossible: boolean;
   copyToMe: boolean;
   onCopyToMe: (an: boolean) => void;
 }) {
@@ -251,10 +254,12 @@ function KopieWahl({
           Kopie an {ansprechpartnerEmail}
         </label>
       )}
-      <label className="checkbox">
-        <input type="checkbox" checked={copyToMe} onChange={(e) => onCopyToMe(e.target.checked)} />
-        Blindkopie an mich
-      </label>
+      {copyPossible && (
+        <label className="checkbox">
+          <input type="checkbox" checked={copyToMe} onChange={(e) => onCopyToMe(e.target.checked)} />
+          Blindkopie an mich
+        </label>
+      )}
     </>
   );
 }

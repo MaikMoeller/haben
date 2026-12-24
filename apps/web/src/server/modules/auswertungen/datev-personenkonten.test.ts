@@ -261,6 +261,9 @@ describe.skipIf(!testDatabaseUrl)("DATEV-Export mit Personenkonten (Postgres, #3
     const lieferant = await contacts.createContact(actor, contactInput("Papierwerk Süd AG", { isCustomer: false, isSupplier: true }));
     await invoice(kunde.id, 100_00);
     await beleg(lieferant.id, 119_00);
+    // Bei gesperrter Instanz muss die Route dem Inhaber den Grund des Betreibers anzeigen können.
+    const { ReadOnlyError, runReadOnly } = await import("../../db/actor.ts");
+    await expect(runReadOnly(() => datev.datevExport(2026, new Date(2026, 9, 4), inhaber))).rejects.toBeInstanceOf(ReadOnlyError);
     await expect(datev.datevExport(2026, new Date(2026, 9, 4), steuerberatung)).rejects.toThrow(
       "Der erste Export mit neuen Personenkonten muss vom Inhaber kommen, weil er fehlende Nummern vergibt und festschreibt. Noch ohne Nummer: Debitor für Nordwerk GmbH, Kreditor für Papierwerk Süd AG.",
     );
@@ -273,7 +276,7 @@ describe.skipIf(!testDatabaseUrl)("DATEV-Export mit Personenkonten (Postgres, #3
 
   it("Recht „lesen“ im Nur-Lesen-Rahmen der API-Route: dieselbe Ablehnung bzw. derselbe Stapel, nichts geschrieben", async () => {
     // /api/datev/$jahr läuft für die Steuerberatung in runReadOnly (lese-route.ts). Festschreiben darf nur der Inhaber,
-    // und der läuft ohne Rahmen; für die Steuerberatung schreibt datevExport ohnehin nichts, der Rahmen ändert also nichts
+    // und der läuft bei einer beschreibbaren Instanz ohne Rahmen; für die Steuerberatung schreibt datevExport ohnehin nichts, der Rahmen ändert also nichts
     const { runReadOnly } = await import("../../db/actor.ts");
     await reset("SKR04", "soll");
     await datev.saveDatevNumbers(actor, { beraterNr: "29098", mandantNr: "55003", personenkontenAb: 2026 }, new Date(2026, 0, 1));

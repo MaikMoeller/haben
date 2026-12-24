@@ -14,3 +14,10 @@ pg_dump=pg_dump
 # Abschlusszeile von pg_dump zeigt, dass der Dump vollständig ist.
 gunzip -c "$dump" | tail -n 20 | grep "PostgreSQL database dump complete" > /dev/null \
   || { echo "Dump unvollständig oder beschädigt, Backup abgebrochen." >&2; exit 1; }
+
+# Zusätzliche Jahresarchive (#1093). Der gemeinsame Zeitplan hält bereits die Sperre und räumt den privaten Stand
+# nach restic wieder ab. Ein abgebrochener Export darf weder als fertige Datei durchgehen noch den Dump gefährden.
+if [ "${BACKUP_EXPORT:-true}" != false ] && [ -z "${STORAGE_ENCRYPTION_KEY:-}${STORAGE_ENCRYPTION_KEY_FILE:-}" ]; then
+  "${BASH_SOURCE[0]%/*}/jahresarchive" "$1" /run/haben-export/privat/export.sock \
+    || echo "Jahresarchiv unvollständig. Sichere Datenbank und Belegdateien trotzdem." >&2
+fi

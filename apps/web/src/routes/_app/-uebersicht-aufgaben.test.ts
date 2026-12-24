@@ -6,6 +6,8 @@ import { formatDate, formatDateTime, formatDayMonth, formatLongDate } from "../.
 
 // Die Aufgaben der Übersicht im Einzelnen: Text, Ziel samt Bereich der Einstellungen und Reihenfolge der Seite
 const state = vi.hoisted(() => ({ data: {} as Record<string, unknown> }));
+/** Suchangaben der Links zur Bank, in der Reihenfolge der Seite; die Adresse allein zeigt das Konto nicht (#3755) */
+const bankSuchen = vi.hoisted(() => [] as unknown[]);
 vi.mock("../../server/functions/backup.ts", () => ({}));
 vi.mock("../../server/functions/invoices.ts", () => ({}));
 vi.mock("../../server/functions/vat.ts", () => ({}));
@@ -22,8 +24,10 @@ vi.mock("@tanstack/react-router", () => ({
   // Die Seite nutzt den Router nur zum Neuladen nach dem Abhaken eines Bescheids
   useRouter: () => ({ invalidate: async () => undefined }),
   // Der Bereich der Einstellungen hängt am Ziel, damit ein Test ihn sieht
-  Link: ({ children, to, search, className }: { children: ReactNode; to: string; search?: { bereich?: string }; className?: string }) =>
-    createElement("a", { href: search?.bereich ? `${to}?bereich=${search.bereich}` : to, className }, children),
+  Link: ({ children, to, search, className }: { children: ReactNode; to: string; search?: { bereich?: string }; className?: string }) => {
+    if (to === "/bank") bankSuchen.push(search);
+    return createElement("a", { href: search?.bereich ? `${to}?bereich=${search.bereich}` : to, className }, children);
+  },
 }));
 import { Route } from "./index.tsx";
 
@@ -57,7 +61,7 @@ function fixture() {
     vatOpen: [] as unknown[],
     dueDate: inTagen(30),
     /** Erster Buchungsmonat (JJJJ-MM); ohne Buchung der heutige Monat */
-    ersterBuchungsmonat: "2026-01",
+    voranmeldungenAb: "2026-01",
     exempt: false,
     kleinunternehmer: false,
     afaPending: [] as unknown[],
@@ -292,7 +296,7 @@ describe("Übersicht: Voranmeldung vor dem ersten Buchungsmonat", () => {
   it("ein Zeitraum, der vor dem ersten Buchungsmonat endete, steht nicht als fällig oder überfällig da", () => {
     data.period = quartal3;
     data.dueDate = frist;
-    data.ersterBuchungsmonat = "2026-11";
+    data.voranmeldungenAb = "2026-11";
     expect(titel(render())).toEqual([]);
     expect(render()).not.toContain("Fällig");
   });
@@ -300,18 +304,18 @@ describe("Übersicht: Voranmeldung vor dem ersten Buchungsmonat", () => {
   it("ab dem Monat, in dem der Zeitraum endet, bleibt die Aufgabe wie bisher", () => {
     data.period = quartal3;
     data.dueDate = frist;
-    data.ersterBuchungsmonat = "2026-09";
+    data.voranmeldungenAb = "2026-09";
     expect(aufgabe(render(), "Voranmeldung 3. Quartal 2026 senden")).toEqual({
       href: "/umsatzsteuer/$zeitraum",
       detail: `Fällig ${formatLongDate(frist)}`,
     });
-    data.ersterBuchungsmonat = "2026-07";
+    data.voranmeldungenAb = "2026-07";
     expect(titel(render())).toEqual(["Voranmeldung 3. Quartal 2026 senden"]);
   });
 
   it("eine unbezahlte Voranmeldung eines früheren Zeitraums bleibt davon unberührt", () => {
     data.period = quartal3;
-    data.ersterBuchungsmonat = "2026-11";
+    data.voranmeldungenAb = "2026-11";
     data.vatOpen = [{ vatReturnId: "v2", year: 2026, month: 42, offen: 1900, faellig: inTagen(-5), berichtigt: false }];
     expect(titel(render())).toEqual(["Umsatzsteuer 2. Quartal 2026 nicht bezahlt"]);
   });
@@ -323,7 +327,7 @@ describe("Übersicht: Voranmeldung vor dem ersten Buchungsmonat", () => {
     ["4. Quartal 2025, Start im Dezember 2025", { year: 2025, month: 44 }, "2025-12", true],
   ])("%s: Aufgabe da = %s", (_name, period, start, da) => {
     data.period = period;
-    data.ersterBuchungsmonat = start;
+    data.voranmeldungenAb = start;
     expect(titel(render()).some((t) => t?.startsWith("Voranmeldung "))).toBe(da);
   });
 });
@@ -333,7 +337,7 @@ describe("Übersicht: Kennzahl „USt-Zahllast“ vor dem ersten Buchungsmonat",
   const mitZahlen = (start: string) => {
     data.period = { year: 2026, month: 43 };
     data.dueDate = frist;
-    data.ersterBuchungsmonat = start;
+    data.voranmeldungenAb = start;
     data.invoices.openCount = 1;
   };
 
@@ -384,10 +388,10 @@ describe("Übersicht: Kennzahl „USt-Zahllast“ vor dem ersten Buchungsmonat",
 
   it("allein eine Zahllast vor dem Start hält die Kennzahlenreihe nicht", () => {
     data.period = { year: 2026, month: 43 };
-    data.ersterBuchungsmonat = "2026-11";
+    data.voranmeldungenAb = "2026-11";
     data.computedKz83 = 7600;
     expect(render()).not.toContain("grid-4");
-    data.ersterBuchungsmonat = "2026-09";
+    data.voranmeldungenAb = "2026-09";
     expect(render()).toContain("USt-Zahllast");
   });
 
@@ -422,6 +426,13 @@ describe("Übersicht: Aufgaben zur Bank", () => {
       detail: "Zahlungen, Gebühren oder Auszahlungen beim Zahlungsdienstleister noch nicht zugeordnet",
     });
     expect(aufgabe(html, "3 Bankumsätze ohne Zuordnung")).toEqual({ href: "/bank", detail: "PayPal" });
+  });
+
+  it("der veraltete Zahlungsdienstleister führt zu seinem Konto, die offenen Umsätze zu allen (#3755)", () => {
+    data.invoices.bank = [konto({ id: "p1", name: "PayPal", purpose: "zahlungsdienstleister", openCount: 3, staleOpenCount: 2 })];
+    bankSuchen.length = 0;
+    render();
+    expect(bankSuchen).toEqual([{ konto: "p1" }, { konto: "alle" }]);
   });
 
   it("ein offener Umsatz in der Einzahl; ein gedecktes Steuerkonto meldet nichts", () => {

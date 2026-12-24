@@ -1,3 +1,4 @@
+import { footerColumns } from "@haben/dokumente";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -115,6 +116,98 @@ describe.skipIf(!testDatabaseUrl)("Angebote (Postgres)", () => {
     expect(await quotes.quoteIssues(empty.id)).toEqual(["Kunde fehlt", "Keine Positionen", "Angebotssumme muss positiv sein"]);
     await expect(quotes.finalizeQuote(actor, empty.id)).rejects.toThrow(/Noch nicht bereit/);
     await expect(invoices.createQuoteDraft(actor, draft({ validUntil: "2026-09-30" }))).rejects.toThrow(/mindestens bis/);
+  });
+
+  describe("ohne eigene Steuernummer und USt-IdNr. (#3831)", () => {
+    const kunde = (land: string, ustId: string) =>
+      contacts.createContact(actor, {
+        kundennummer: "10002",
+        name: "Kunde im Ausland",
+        strasse: "Ring 1",
+        plz: "1010",
+        ort: "Stadt",
+        land,
+        email: "",
+        ustId,
+        iban: "",
+        leitwegId: "",
+        defaultFormat: "zugferd",
+      });
+
+    it("schreibt das Angebot fest, das PDF nennt keine Steuernummer; die Rechnung daraus bleibt gesperrt", async () => {
+      await sql`update company set steuernummer = '', ust_id = ''`;
+      const entwurf = await invoices.createQuoteDraft(actor, draft());
+      expect(await quotes.quoteIssues(entwurf.id)).toEqual([]);
+      const final = await quotes.finalizeQuote(actor, entwurf.id);
+      expect(final.number).toBe("AN-2026-001");
+      // Dritte Spalte im Fuß: Steuernummer, USt-IdNr. und WEEE-Reg.-Nr.
+      expect(footerColumns(final.seller!)[2]).toEqual([]);
+      expect((await pdfOf(final)).subarray(0, 5).toString()).toBe("%PDF-");
+
+      const rechnung = await quotes.quoteToInvoice(actor, final.id, "2026-10-05");
+      await expect(invoices.finalizeInvoice(actor, rechnung.id, kleinunternehmerStand)).rejects.toThrow(/Steuernummer oder USt-IdNr\. fehlt/);
+    });
+
+    it("die Auftragsbestätigung nennt die inzwischen eingetragenen Nummern", async () => {
+      const confirmations = await import("./order-confirmations.ts");
+      await sql`update company set steuernummer = '', ust_id = ''`;
+      const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, draft())).id);
+      await invoices.setQuoteDecision(actor, quote.id, "angenommen");
+      const bestaetigen = () => confirmations.createOrderConfirmation(actor, { quoteId: quote.id }, "2030-01-01", { id: crypto.randomUUID() });
+      await expect(bestaetigen()).rejects.toThrow(/Steuernummer oder USt-IdNr\. fehlt/);
+      const { confirmationPdf } = await import("./order-documents.ts");
+      await expect(confirmationPdf(quote.id)).rejects.toThrow(/Steuernummer oder USt-IdNr\. fehlt/);
+
+      await sql`update company set steuernummer = '198/113/10010', ust_id = 'DE123456789'`;
+      const { confirmation } = await bestaetigen();
+      const [gespeichert] = await sql`select document from order_confirmations where id = ${confirmation.id}`;
+      expect(footerColumns(gespeichert!.document.seller)[2]).toEqual(["Steuernummer 198/113/10010", "USt-IdNr. DE123456789"]);
+      expect((await confirmationPdf(quote.id)).filename).toMatch(/^Auftragsbestaetigung-AN-2026-001/);
+    });
+
+    it("die Auftragsbestätigung behält die Nummern vom Festschreiben des Angebots", async () => {
+      const confirmations = await import("./order-confirmations.ts");
+      const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, draft())).id);
+      await invoices.setQuoteDecision(actor, quote.id, "angenommen");
+      await sql`update company set steuernummer = '111/222/33333', ust_id = 'DE999999999'`;
+      const { confirmation } = await confirmations.createOrderConfirmation(actor, { quoteId: quote.id }, "2030-01-01", { id: crypto.randomUUID() });
+      const [gespeichert] = await sql`select document from order_confirmations where id = ${confirmation.id}`;
+      expect(footerColumns(gespeichert!.document.seller)[2]).toEqual(["Steuernummer 198/113/10010", "USt-IdNr. DE123456789"]);
+    });
+
+    it("die Auftragsbestätigung ergänzt die USt-IdNr., die neben der Steuernummer noch fehlte", async () => {
+      const confirmations = await import("./order-confirmations.ts");
+      await sql`update company set ust_id = ''`;
+      const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, draft())).id);
+      await invoices.setQuoteDecision(actor, quote.id, "angenommen");
+      await sql`update company set ust_id = 'DE123456789'`;
+      const { confirmation } = await confirmations.createOrderConfirmation(actor, { quoteId: quote.id }, "2030-01-01", { id: crypto.randomUUID() });
+      const [gespeichert] = await sql`select document from order_confirmations where id = ${confirmation.id}`;
+      expect(footerColumns(gespeichert!.document.seller)[2]).toEqual(["Steuernummer 198/113/10010", "USt-IdNr. DE123456789"]);
+    });
+
+    it.each([
+      ["reverse_charge", "AT", "ATU13585627", /Reverse Charge braucht deine USt-IdNr\./],
+      ["ig_lieferung", "AT", "ATU13585627", /Innergemeinschaftliche Lieferung braucht deine USt-IdNr\./],
+      ["ausfuhr", "CH", "", /Ausfuhrlieferung braucht deine USt-IdNr\./],
+    ] as const)("nur mit Steuernummer: %s im Angebot frei, in der Rechnung daraus gesperrt", async (taxTreatment, land, ustId, sperre) => {
+      await sql`update company set ust_id = ''`;
+      const { id } = await kunde(land, ustId);
+      const entwurf = await invoices.createQuoteDraft(actor, draft({ contactId: id, taxTreatment, lines: [line(9500, 0)] }));
+      expect(await quotes.quoteIssues(entwurf.id)).toEqual([]);
+      const final = await quotes.finalizeQuote(actor, entwurf.id);
+      const rechnung = await quotes.quoteToInvoice(actor, final.id, "2026-10-05");
+      await expect(invoices.finalizeInvoice(actor, rechnung.id, kleinunternehmerStand)).rejects.toThrow(sperre);
+    });
+
+    it("verlangt weiter die USt-IdNr. des Kunden und die übrigen Firmendaten", async () => {
+      await sql`update company set steuernummer = '', ust_id = '', email = '', iban = ''`;
+      const { id } = await kunde("AT", "");
+      const entwurf = await invoices.createQuoteDraft(actor, draft({ contactId: id, taxTreatment: "reverse_charge", lines: [line(9500, 0)] }));
+      const erwartet = ["Firmendaten: E-Mail-Adresse fehlt", "Firmendaten: IBAN fehlt", "Reverse Charge braucht die USt-IdNr. des Kunden"];
+      expect(await quotes.quoteIssues(entwurf.id)).toEqual(erwartet);
+      await expect(quotes.finalizeQuote(actor, entwurf.id)).rejects.toThrow(erwartet.join(", "));
+    });
   });
 
   it("sperrt das festgeschriebene Angebot in der Datenbank, nur die Antwort darf sich ändern", async () => {

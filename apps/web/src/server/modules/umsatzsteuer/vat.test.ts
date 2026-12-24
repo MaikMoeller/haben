@@ -3,6 +3,8 @@ import { FakeElsterClient, type ElsterClient } from "@haben/elster";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { beimSendenBeendet } from "../elster/test-abbruch.ts";
+import { klaeren } from "../finanzamt/test-klaeren.ts";
 
 describe.skipIf(!testDatabaseUrl)("Voranmeldung (Postgres)", () => {
   let vat: typeof import("./vat.ts");
@@ -116,6 +118,29 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung (Postgres)", () => {
     expect(sends).toBe(1);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(String((results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason)).toMatch(/bereits gesendet/);
+  });
+
+  it("eine geklärte Übermittlung schreibt die gesendeten Werte fest, auch wenn der Entwurf danach geändert wurde (#2941)", async () => {
+    const draft = await vat.saveDraft(actor, period, { kz81: 100_000, kz86: 0, kz66: 500 });
+    const options = { kind: "send" as const, pin: "1", herstellerId: "12345" };
+    const { id, xml } = await beimSendenBeendet(sql, (client) => vat.submitReturn(actor, draft.id, client, options));
+    await vat.saveDraft(actor, period, { kz81: 999_900, kz86: 0, kz66: 0 });
+
+    const unklar = /\(Umsatzsteuer-Voranmeldung Oktober 2026\) angekommen ist, ist unklar/;
+    await expect(vat.submitReturn(actor, draft.id, liveClient(), options)).rejects.toThrow(unklar);
+    const { vermerkeAbgabe } = await import("./vermerk.ts");
+    const vermerk = { filedOn: "2026-11-10", transferTicket: "et12345678", kz83: 0, file: { bytes: new Uint8Array(), filename: "p.pdf" } };
+    await expect(vermerkeAbgabe(actor, draft.id, vermerk)).rejects.toThrow(unklar);
+
+    await klaeren(id, "angekommen");
+    const [auftrag] = await sql`select handed_over_at from elster_jobs where id = ${id}`;
+    const [gesendet] = await vat.returnsForPeriod(period);
+    expect(gesendet).toMatchObject({ kz81: 100_000, kz66: 500, kz83: 18_500, status: "sent", transferTicket: null, lockedAt: expect.any(Date) });
+    // Der Tag der Abgabe ist der des Sendens, nicht der Klärung
+    expect(gesendet!.sentAt).toEqual(new Date(auftrag!.handed_over_at));
+    const [versuch] = await sql`select kind, ok, request_xml from vat_return_submissions where vat_return_id = ${draft.id}`;
+    expect(versuch).toEqual({ kind: "send", ok: true, request_xml: xml });
+    expect(await vat.createCorrection(actor, period)).toMatchObject({ berichtigt: true, correctsId: draft.id, kz81: 100_000 });
   });
 
   it("berichtigte Anmeldung übernimmt die Werte und trägt Kz 10", async () => {

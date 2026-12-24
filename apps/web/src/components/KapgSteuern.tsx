@@ -106,7 +106,7 @@ export function KapgSteuern({ year, data, closed, stichtag }: { year: number; da
         </fieldset>
       </form>
 
-      {s && <SteuerRechnung year={year} s={s} hebesatz={data.angaben?.hebesatz} />}
+      {s && <SteuerRechnung year={year} s={s} hebesatz={data.angaben?.hebesatz} closed={closed} />}
       {s && !closed && rueckstellungZuBuchen(s) && (
         <RueckstellungenBuchen year={year} stichtag={stichtag} s={s} disabled={busy || !data.gespeichert} run={run} />
       )}
@@ -116,7 +116,7 @@ export function KapgSteuern({ year, data, closed, stichtag }: { year: number; da
 }
 
 /** Rechnung zur Körperschaft- und Gewerbesteuer aus Jahresergebnis und Angaben, bis zu den Rückstellungen und Vorträgen */
-function SteuerRechnung({ year, s, hebesatz }: { year: number; s: Steuern; hebesatz: Prozent | undefined }) {
+function SteuerRechnung({ year, s, hebesatz, closed }: { year: number; s: Steuern; hebesatz: Prozent | undefined; closed: boolean }) {
   const row = (label: string, betrag: number, strong = false) => (
     <tr key={label}>
       <th scope="row" style={strong ? { fontWeight: 600 } : undefined}>
@@ -154,7 +154,10 @@ function SteuerRechnung({ year, s, hebesatz }: { year: number; s: Steuern; hebes
       </ScrollTable>
       {(s.rueckstellung.kst < 0 || s.rueckstellung.gewst < 0) && (
         <p className="small" style={{ marginBottom: 0 }}>
-          Die Vorauszahlungen übersteigen die Steuer: Die Erstattung bucht ihr als Forderung gegen das Finanzamt mit der Steuerberatung.
+          Gebucht ist mehr als die Steuer.{" "}
+          {closed
+            ? "Das Jahr ist abgeschlossen; die Korrektur bucht ihr mit der Steuerberatung im laufenden Jahr."
+            : "Ist eine Rückstellung zu hoch, storniert sie und bucht sie neu; zu hohe Vorauszahlungen bucht ihr als Forderung gegen das Finanzamt mit der Steuerberatung."}
         </p>
       )}
     </>

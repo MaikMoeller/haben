@@ -1,12 +1,13 @@
 /**
  * Die Instanzen unter der Basis: je ein Verzeichnis mit compose.yml und .env, deren COMPOSE_PROJECT_NAME
  * haben-<Verzeichnis> ist (von diesem Werkzeug angelegt) oder gleich dem Verzeichnis, wenn es mit haben- beginnt
- * (von Hand nach docs/installation.md, „Von Hand“).
+ * (von Hand nach docs/installation-instanzen.md, „Von Hand“).
  */
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { envWerte } from "./env-datei.ts";
+import { abbrechen } from "./kontext.ts";
 
 export interface Instanz {
   name: string;
@@ -24,7 +25,8 @@ export async function instanzen(basis: string): Promise<Instanz[]> {
   let eintraege: string[];
   try {
     eintraege = await readdir(basis);
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return [];
   }
   const gefunden: Instanz[] = [];
@@ -35,4 +37,11 @@ export async function instanzen(basis: string): Promise<Instanz[]> {
     if (gehoertDazu(name, env.get("COMPOSE_PROJECT_NAME"))) gefunden.push({ name, dir, env });
   }
   return gefunden;
+}
+
+/** Ohne Auswahl alle, sonst jede gewählte Instanz einmal. Tippfehler vor der ersten Änderung melden. */
+export function auswaehlen(alle: Instanz[], namen: string[]): Instanz[] {
+  const unbekannt = namen.filter((n) => !alle.some((i) => i.name === n));
+  if (unbekannt.length > 0) abbrechen(`Keine Instanz unter der Basis: ${unbekannt.join(" ")} (siehe liste); nichts geändert.`);
+  return namen.length === 0 ? alle : alle.filter((i) => namen.includes(i.name));
 }

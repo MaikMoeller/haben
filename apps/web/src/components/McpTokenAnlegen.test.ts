@@ -72,7 +72,7 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
 
   test("die Matrix zeigt das Lesen, das ein Recht unter „Weitere Rechte“ einschließt, und nennt es", () => {
     const belege = REST_BEREICHE.find((bereich) => bereich.id === "belege")!;
-    for (const scope of ["belege:bearbeiten", "belege:buchen"] as const) {
+    for (const scope of ["belege:dateien", "belege:bearbeiten", "belege:buchen"] as const) {
       const nur = new Set<TokenScope>([scope]);
       expect(bereichStufe(nur, belege)).toBe("belege:lesen");
       expect(leseHinweis(nur, belege)).toContain(ERWEITERTE_RECHTE.find((recht) => recht.scope === scope)!.label);
@@ -90,11 +90,56 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
     expect(leseHinweis(new Set<TokenScope>(["belege:lesen"]), belege)).toBeNull();
   });
 
+  test("der Hinweis zählt ein, zwei und drei einschließende Rechte richtig auf (#3872)", () => {
+    const belege = REST_BEREICHE.find((bereich) => bereich.id === "belege")!;
+    const hinweis = (...scopes: TokenScope[]) => leseHinweis(new Set(scopes), belege);
+    expect(hinweis("belege:dateien")).toBe(
+      "„Belege herunterladen“ schließt das Lesen unter „Belege“ ein. Zum Entziehen den Haken unter „Weitere Rechte“ entfernen.",
+    );
+    expect(hinweis("belege:dateien", "belege:buchen")).toBe(
+      "„Belege herunterladen“ und „Belege buchen“ schließen das Lesen unter „Belege“ ein. Zum Entziehen beide Haken unter „Weitere Rechte“ entfernen.",
+    );
+    expect(hinweis("belege:dateien", "belege:bearbeiten", "belege:buchen")).toBe(
+      "„Belege herunterladen“, „Belege ändern“ und „Belege buchen“ schließen das Lesen unter „Belege“ ein. Zum Entziehen alle 3 Haken unter „Weitere Rechte“ entfernen.",
+    );
+  });
+
   test("das eingeschlossene Lesen in der Oberfläche ist dasselbe wie auf dem Server (hasScope)", () => {
     for (const recht of ERWEITERTE_RECHTE) {
       for (const bereich of REST_BEREICHE) {
         const lesen = bereich.stufen[1]!.value as TokenScope;
         expect(bereichStufe(new Set([recht.scope]), bereich), `${recht.scope} und ${lesen}`).toBe(hasScope([recht.scope], lesen) ? lesen : "aus");
+      }
+    }
+  });
+
+  test("wer dem Hinweis folgt, entzieht das Lesen ganz, mit jeder Auswahl in der Matrix und jeder Kombination der Haken", () => {
+    const einschliessend = ERWEITERTE_RECHTE.filter((recht) => recht.liest);
+    expect(einschliessend.map((recht) => recht.scope).sort()).toEqual([
+      "belege:bearbeiten",
+      "belege:buchen",
+      "belege:dateien",
+      "rechnungen:festschreiben",
+      "rechnungen:mahnen",
+    ]);
+    for (const bereich of REST_BEREICHE) {
+      const lesen = bereich.stufen[1]!.value as TokenScope;
+      const haken = einschliessend.filter((recht) => recht.liest === lesen).map((recht) => recht.scope);
+      for (const stufe of bereich.stufen) {
+        for (let maske = 1; maske < 2 ** haken.length; maske++) {
+          const gewaehlt = haken.filter((_, index) => maske & (2 ** index));
+          const fall = `${bereich.label} ${stufe.name}, ${gewaehlt.join(" und ")}`;
+          let rechte = setzeBereichStufe(new Set<TokenScope>(gewaehlt), bereich, stufe.value);
+          const hinweis = leseHinweis(rechte, bereich)!;
+          // Wörtlich folgen: jeden genannten Haken entfernen und nur dann auf „Aus“ stellen, wenn der Hinweis es verlangt
+          for (const recht of ERWEITERTE_RECHTE) if (hinweis.includes(`„${recht.label}“`)) rechte = setzeScope(rechte, recht.scope, false);
+          // Die eigene Auswahl in der Matrix bleibt ohne die Haken stehen
+          expect(bereichStufe(rechte, bereich), fall).toBe(stufe.value);
+          expect(hinweis.includes(`„${bereich.label}“ auf „Aus“`), fall).toBe(stufe.value !== "aus");
+          if (hinweis.includes("auf „Aus“")) rechte = setzeBereichStufe(rechte, bereich, "aus");
+          expect(hasScope([...rechte], lesen), fall).toBe(false);
+          expect(leseHinweis(rechte, bereich), fall).toBeNull();
+        }
       }
     }
   });
@@ -136,6 +181,11 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
     expect(html).toContain(UEBERSICHT);
     expect(html).toContain("1 Recht gewählt");
     expect(html).toContain("Token anlegen");
+  });
+
+  test("hält je Bereich der Matrix eine leere Live-Region für die Folge eines Hakens unter „Weitere Rechte“ bereit", () => {
+    const html = renderToStaticMarkup(createElement(TokenAnlegen, { quellen: [], busy: false, onCreate: async () => true }));
+    expect(html.match(/<div class="field-hint" id="[^"]+" aria-live="polite"><\/div>/g)).toHaveLength(REST_BEREICHE.length);
   });
 
   test("sperrt rechnungen:festschreiben ohne externe Quellen und gibt es mit Quellen frei", () => {

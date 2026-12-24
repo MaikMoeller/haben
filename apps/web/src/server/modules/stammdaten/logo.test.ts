@@ -27,7 +27,7 @@ describe.skipIf(!testDatabaseUrl)("Firmenlogo (Postgres)", () => {
   });
 
   beforeEach(async () => {
-    await leeren(sql)`truncate company_logo, quote_lines, quotes, quote_number_counters, contact_versions, contacts, company cascade`;
+    await leeren(sql)`truncate letterhead_profiles, quote_lines, quotes, quote_number_counters, contact_versions, contacts, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, iban)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', 'DE89370400440532013000')`;
   });
@@ -40,10 +40,11 @@ describe.skipIf(!testDatabaseUrl)("Firmenlogo (Postgres)", () => {
     await logo.saveLogo(actor, png);
     expect((await logo.loadLogo())?.format).toBe("png");
     expect((await logo.logoInfo())?.sha256).toMatch(/^[0-9a-f]{64}$/);
-    const log = await sql`select action, new_value from audit_log where table_name = 'company_logo' order by id`;
-    expect(log.map((r) => r.action)).toEqual(["INSERT", "UPDATE"]);
-    expect(log[0]!.new_value).not.toHaveProperty("logo");
-    expect(log[0]!.new_value).toHaveProperty("sha256");
+    const log = await sql`select action, new_value from audit_log where table_name = 'letterhead_profiles' order by id`;
+    // Das erste Logo legt das Standardprofil an (#245), jedes Speichern ändert es
+    expect(log.map((r) => r.action)).toEqual(["INSERT", "UPDATE", "UPDATE"]);
+    expect(log[1]!.new_value).not.toHaveProperty("logo");
+    expect(log[1]!.new_value).toHaveProperty("logo_sha256");
     await logo.removeLogo(actor);
     expect(await logo.logoInfo()).toBeNull();
   });

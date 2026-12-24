@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ data: {} as Record<string, unknown> }));
+vi.mock("../../../server/functions/elster-klaerung.ts", () => ({ klaereElsterUebermittlung: {} }));
 vi.mock("../../../server/functions/eric.ts", () => ({ getElsterAuftrag: {} }));
 vi.mock("../../../server/functions/abschluss.ts", () => ({
   getJahresabschluss: {},
@@ -16,6 +17,7 @@ vi.mock("../../../server/functions/abschluss.ts", () => ({
   vermerkeAbschlussFn: {},
   nimmAbschlussVermerkZurueckFn: {},
 }));
+vi.mock("../../../server/functions/assets.ts", () => ({ bookDepreciationFn: {} }));
 vi.mock("../../../server/functions/gesellschafterbeschluss.ts", () => ({ erstelleBeschlussFn: {}, unterschreibeBeschlussFn: {} }));
 vi.mock("../../../lib/heute.ts", () => ({ useHeute: () => "2027-03-01" }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => async () => ({}) }));
@@ -62,13 +64,14 @@ const gmbh = (year: number, rechtsform: "gmbh" | "ug", status: Kapitalgesellscha
   report: abschluss("SKR03", []),
   names: {},
   issues: [],
+  afaBuchen: null,
   status,
   vermerke: [],
   restlaufzeiten: null,
   ebilanz: ebilanz(year),
   hinterlegung: { frist: `${year + 1}-12-31`, fristAbgelaufen: false, maengel: [], vorjahr: false, hinterlegt: null, festgestelltAm: null },
   steuern: { angaben: null, gespeichert: false, angehobenVon: null, steuern: null, konten: {} } as unknown as Kapitalgesellschaft["steuern"],
-  elster: { mode: "simuliert", certificate: null, herstellerIdConfigured: false },
+  elster: { mode: "simuliert", certificate: null, unklar: null, herstellerIdConfigured: false },
 });
 const abgeschlossen = { closedAt: new Date("2027-02-01T10:00:00Z"), entries: 12, intact: true };
 
@@ -109,6 +112,7 @@ describe("Jahresabschluss: Hinweis bei fehlendem ERiC", () => {
       rechtsform: "einzelunternehmen",
       kapitalgesellschaft: false,
       bilanzierend: false,
+      afaBuchen: null,
       beschluss: null,
       vermerke: [],
       restlaufzeiten: null,

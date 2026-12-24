@@ -954,6 +954,14 @@ textarea.autogrow { field-sizing: content; min-height: 8lh; max-height: 70vh; }
 .form-card { gap: 0; padding: 0; }
 .form-card-head { display: flex; flex-direction: column; gap: 8px; padding: 20px 24px 0; }
 .form-card-head p { margin: 0; }
+/* „Vorschau“ neben der Überschrift; am Handy steht „Beleg“ in der Leiste am Ende der Karte (#3753) */
+.uebernahme-kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.form-card > .action-bar { margin: 0; padding-inline: var(--card-pad); border-radius: 0 0 var(--card-radius) var(--card-radius); }
+@media (max-width: 860px) {
+  .uebernahme-kopf > .actions { display: none; }
+  /* `--action-bar-height` misst nur Leisten direkt unter <main>; diese steht in der Karte und darf trotzdem kein Feld verdecken */
+  html:has(.form-card > .action-bar):not(:has(.combobox-popup:popover-open, .split-menu)) { scroll-padding-bottom: 80px; }
+}
 .form-section { display: flex; flex-direction: column; gap: 16px; padding: 20px 24px; border: 0; border-top: 1px solid var(--line); margin: 0; min-width: 0; }
 .form-section:first-child, .form-card-head + .form-section { border-top: 0; }
 .form-section > h2, .form-section > h3, .form-section > legend { float: left; width: 100%; padding: 0; margin: 0; font-size: 13px; font-weight: 500; color: var(--muted); }
@@ -2248,7 +2256,12 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 .position-vorschlag-text { flex: 1 1 160px; }
 .position-vorschlag-knoepfe { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
 .position-vorschlag-knoepfe > .btn { white-space: nowrap; }
+.position-herkunft { margin: 0; }
 .position-meldungen, .position-hinweis { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+/* Mehrere Anlagegüter aus einem Beleg (#1469): je eines eine Linie, Kopf mit Positionen und Summe, darunter die Angaben */
+.anlage-gruppe { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line-strong); }
+.anlage-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.anlage-kopf > .btn-icon { margin-left: auto; }
 /* Hinweis und Fehler unter „davon privat“ setzen dessen Linie ohne Lücke fort und stehen bündig mit dessen Text */
 .positionen .position-meldungen.anteil-meldungen { margin: -12px 0 0 8px; padding: 4px 0 0 calc(var(--anteil-einzug) - 8px); border-left: var(--anteil-linie) solid var(--line-strong); }
 /* Eine Linie über „Position hinzufügen“ schließt die letzte Position ab, wie in Rechnung und Angebot */

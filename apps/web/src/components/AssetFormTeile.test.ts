@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AssetFormValues } from "./AssetForm.tsx";
-import { AssetPrivateUse } from "./AssetFormTeile.tsx";
+import { AssetDisposal, AssetPrivateUse } from "./AssetFormTeile.tsx";
 import { assetState, readAsset } from "./asset-form-lesen.ts";
 
 const wagen: AssetFormValues = {
@@ -68,4 +68,15 @@ it("verknüpft den Umsatzsteuerhinweis auch bei Batterieabschlag genau einmal mi
 it("zeigt bei ausgeschalteter Umsatzsteuer keine einzelne Null vor dem Buchungshinweis", () => {
   const html = zeichne({ ...wagen, privateUse: { drive: "verbrenner", rate: 100, listPrice: 4_800_000, vat: false } });
   expect(html.replace(/<[^>]+>/g, "")).toContain("Entnahme. Gebucht wird");
+});
+
+describe("Abschnitt „Abgang“", () => {
+  it("zeigt den Fehler am Abgangsdatum (#3804)", () => {
+    const v = { ...assetState(wagen), disposalDate: "9999-05-01" };
+    const { errors } = readAsset(v, true);
+    const html = renderToStaticMarkup(
+      createElement(AssetDisposal, { v, set: () => {}, locked: false, withdrawalAvailable: true, error: (key) => errors[key] ?? undefined }),
+    );
+    expect(html).toContain("Wähle einen Tag bis zum 31.12.2100.");
+  });
 });

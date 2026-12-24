@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { elsterClient, elsterMode, loadActiveCertificate, starteAuftrag } from "../modules/elster/index.ts";
+import { elsterClient, elsterMode, loadActiveCertificate, SPERRE, starteAuftrag, unklareUebermittlung } from "../modules/elster/index.ts";
 import {
   bestaetigeZmNummern,
   submitZm,
@@ -24,16 +24,18 @@ export const getZm = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator(quarterSchema)
   .handler(async ({ data: period }) => {
-    const [overview, submissions, vermerk, quartale, certificate] = await Promise.all([
+    const [overview, submissions, vermerk, quartale, certificate, unklar] = await Promise.all([
       zmOverview(period),
       zmSubmissions(period),
       zmVermerk(period),
       zmQuartale(),
       loadActiveCertificate(),
+      unklareUebermittlung(SPERRE.zm(period)),
     ]);
     return {
       ...overview,
       submissions,
+      unklar,
       /** Abgabe außerhalb von Haben, falls vermerkt (#2727) */
       vermerk,
       /** Quartale mit Umsätzen für die Meldung, zur Auswahl */

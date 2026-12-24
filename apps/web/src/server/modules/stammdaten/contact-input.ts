@@ -134,6 +134,8 @@ export const contactSchema = z.object({
   taxExemption: z.optional(z.nullable(section4ProvisionSchema)),
   /** Bankverbindung für neue Rechnungen und Angebote (#1887); null = Standard, fehlt = unverändert */
   bankverbindungId: z.optional(z.nullable(z.uuid())),
+  /** Markenprofil für neue Rechnungen und Angebote (#245); null = Standardprofil, fehlt = unverändert */
+  letterheadProfileId: z.optional(z.nullable(z.uuid())),
   /** Alle Kontaktwege mit Zweck (#912); fehlt = aus email und telefon, sonst gilt die Liste */
   kommunikation: z.optional(kommunikationSchema),
   /** Namen der Tags (#2377); fehlende entstehen, Groß- und Kleinschreibung zählt nicht; fehlt = unverändert */

@@ -45,6 +45,11 @@ export function seitenbildUrl(id: string, seite: number, breite: number, archiv?
   return archiv ? `${basis}&archiv=${archiv}` : basis;
 }
 
+/** Seite der Datei beim Übernehmen, die noch kein Beleg ist (#3753) */
+export function uebernahmeseiteUrl(datei: string, seite: number, breite: number): string {
+  return `/api/uebernahmeseite/${datei}/${seite}?breite=${breite}`;
+}
+
 /** Lädt Text oder Fundstellen nach, wenn die Vorschau wieder Platz hat. Beim Verlassen endet auch ein wartender Versuch. */
 export function ladeVorschaudaten<T extends object>(laden: () => Promise<T | null | "ausgelastet">, fertig: (wert: T | null) => void): () => void {
   let gilt = true;

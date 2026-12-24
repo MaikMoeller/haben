@@ -2,6 +2,8 @@ import { unzipSync } from "fflate";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { beimSendenBeendet } from "../elster/test-abbruch.ts";
+import { klaeren } from "../finanzamt/test-klaeren.ts";
 import { EricGeprueftClient } from "../../test-eric.ts";
 
 const actor = "test-user";
@@ -114,6 +116,19 @@ describe.skipIf(!testDatabaseUrl)("GewSt 1 A der GbR über ELSTER (Postgres)", (
     expect(JSON.parse(text("nachweis.json")).transferticket).toBe(row!.transfer_ticket);
     expect(Buffer.from(files["steuer/gewerbesteuer/protokoll.pdf"]!)).toEqual(Buffer.from(row!.protocol_pdf));
     expect(new TextDecoder().decode(files["steuer/gewerbesteuer.csv"])).toContain("Hebesatz;;400,00");
+  });
+
+  it("eine geklärte Übermittlung zählt als Abgabe, mit Werteblatt und ohne Vermerk daneben (#2941)", async () => {
+    await firma("SKR03");
+    const opts = await optionen();
+    const { id, xml } = await beimSendenBeendet(sql, (c) => steuer.submitGbrGewst(actor, 2025, c, opts));
+    const unklar = "(Gewerbesteuererklärung 2025) angekommen ist, ist unklar";
+    await expect(steuer.submitGbrGewst(actor, 2025, client(), opts)).rejects.toThrow(unklar);
+    await expect(steuer.vermerkeJahresabgabe(actor, "gewst", 2025, merker, today)).rejects.toThrow(unklar);
+    await klaeren(id, "angekommen");
+    const [abgabe] = await sql`select ok, figures, request_xml from annual_submissions where kind = 'send'`;
+    expect(abgabe).toMatchObject({ ok: true, request_xml: xml, figures: { angaben: opts.angaben, gbrGewerbesteuer: expect.any(Object) } });
+    await expect(steuer.submitGbrGewst(actor, 2025, client(), opts)).rejects.toThrow("schon abgegeben");
   });
 
   it("überträgt Zeile 57 nur nach einer ausdrücklichen Angabe zum Anteil an den Lizenzaufwendungen", async () => {

@@ -21,7 +21,7 @@ import {
 import { type kleinunternehmerHistory, lastDayOfMonth, type loadCompany } from "../stammdaten/index.ts";
 import { kapestAnmeldungen } from "../ausschuettung/index.ts";
 import { lstaZeitraeume, lstbJahre } from "../lohn/index.ts";
-import { type loadDauerfrist, type loadFrequencies, zmQuartale } from "../umsatzsteuer/index.ts";
+import { type loadDauerfrist, type loadFrequencies, voranmeldungenAb, zmQuartale } from "../umsatzsteuer/index.ts";
 import { svFristen } from "../sv-meldungen/index.ts";
 import type { Frist } from "./fristen.ts";
 
@@ -53,14 +53,14 @@ export type Frequencies = Awaited<ReturnType<typeof loadFrequencies>>;
 export type Dauerfrist = Awaited<ReturnType<typeof loadDauerfrist>>;
 
 /**
- * Umsatzsteuer-Voranmeldungen: jeder Zeitraum, der zählt (`zaehlendeZeitraeume`: ab dem ersten Buchungsmonat, nicht
+ * Umsatzsteuer-Voranmeldungen: jeder Zeitraum, der zählt (`zaehlendeZeitraeume`: ab `voranmeldungenAb`, nicht
  * befreit, nicht als Kleinunternehmer), bis zum letzten mit Fälligkeit im Fenster. Dieselbe Regel nehmen /umsatzsteuer
  * und die Voranmeldung (#2103).
  */
 export function ustvaFristen(c: Kontext, sentReturns: { year: number; month: number }[], frequencies: Frequencies, dauerfrist: Dauerfrist): Frist[] {
   const fristen: Frist[] = [];
   const sent = new Set(sentReturns.map((r) => periodKey(r)));
-  const periods = zaehlendeZeitraeume(frequencies, parsePeriodKey(c.start)!, parsePeriodKey(c.bis.slice(0, 7))!, (m) =>
+  const periods = zaehlendeZeitraeume(frequencies, parsePeriodKey(voranmeldungenAb(c.company, c.start))!, parsePeriodKey(c.bis.slice(0, 7))!, (m) =>
     c.kleinunternehmerAm(lastDayOfMonth(m.year, m.month)),
   );
   for (const period of periods) {
@@ -87,10 +87,12 @@ export function sondervorauszahlungFristen(c: Kontext, frequencies: Frequencies,
   // Sondervorauszahlung: Bei monatlicher Abgabe mit Dauerfristverlängerung jedes Jahr neu, zum Termin aus
   // `sondervorauszahlungTermin` (§ 48 UStDV, #2648), im Gründungsjahr wie im Bereich Dauerfristverlängerung ab dem
   // Gründungsdatum. Erledigt, sobald sie für das Jahr eingetragen ist.
+  // Ohne Angabe zur ersten Voranmeldung (#3662) ab dem zweiten Buchungsjahr, sonst ab dem Startmonat: Dann gab es schon ein Vorjahr
+  const ab = voranmeldungenAb(c.company, c.start);
   // Kalenderjahr: Sondervorauszahlung der Dauerfristverlängerung (Umsatzsteuer)
-  for (let year = kalenderjahr(c.start) + 1; year <= kalenderjahr(c.bis); year++) {
+  for (let year = kalenderjahr(ab) + (c.company.ersteVoranmeldung ? 0 : 1); year <= kalenderjahr(c.bis); year++) {
     const termin = sondervorauszahlungTermin(frequencies, year, c.bundesland, c.company.foundedOn);
-    if (!termin || !dauerfristActive(dauerfrist, year)) continue;
+    if (!termin || periodKey(termin.zeitraum) < ab || !dauerfristActive(dauerfrist, year)) continue;
     const datum = termin.datum;
     const erledigt = dauerfrist.some((d) => d.year === year && d.active && d.sondervorauszahlung !== null);
     if (!c.relevant(datum, !erledigt)) continue;
@@ -131,12 +133,17 @@ export async function zmFristen(c: Kontext): Promise<Frist[]> {
 /** Jahreserklärungen ohne Steuerberater */
 export function erklaerungFristen(c: Kontext, sentAnnual: { form: string; year: number }[]): Frist[] {
   const fristen: Frist[] = [];
-  // Jahreserklärungen ohne Steuerberater, ab dem ersten Buchungsjahr
+  // Jahreserklärungen ohne Steuerberater, ab der ersten aus Haben laut Firmendaten (#3662), sonst ab dem ersten Buchungsjahr
+  const ab = c.company.ersteJahreserklaerung;
   const sentForms = new Set(sentAnnual.map((s) => `${s.form}-${s.year}`));
   // Kalenderjahr: Veranlagungszeitraum der Jahreserklärungen. Erklärungen zum Gewinn erst ab dem Jahr, in dem das erste
-  // Wirtschaftsjahr endet (#2880)
-  const erstesWirtschaftsjahr = wirtschaftsjahrZu(`${c.start}-01`, { beginnMonat: c.company.wirtschaftsjahrBeginn }).jahr;
-  for (let year = kalenderjahr(c.start); year <= kalenderjahr(c.today); year++) {
+  // Wirtschaftsjahr endet (#2880). Mit Angabe zählt die Gründung, falls sie vor der ersten Buchung liegt: Nach einem Umzug
+  // gab es die Firma schon vorher; ohne Gründungsdatum gilt die Angabe
+  const gewinnAb = (tag: string) => wirtschaftsjahrZu(tag, { beginnMonat: c.company.wirtschaftsjahrBeginn }).jahr;
+  const { foundedOn } = c.company;
+  const buchungAb = `${c.start}-01`;
+  const erstesWirtschaftsjahr = ab === null ? gewinnAb(buchungAb) : foundedOn ? gewinnAb(foundedOn < buchungAb ? foundedOn : buchungAb) : ab;
+  for (let year = ab ?? kalenderjahr(c.start); year <= kalenderjahr(c.today); year++) {
     const datum = abgabefrist(year, c.bundesland);
     // Kleinunternehmer geben erst ab 2024 keine Umsatzsteuererklärung mehr ab (§ 18 Abs. 3 UStG); Stand im Jahr selbst
     const ust = !c.kleinunternehmerAm(kalenderjahrZeitraum(year).bis) || year < 2024;

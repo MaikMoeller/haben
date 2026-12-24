@@ -51,3 +51,23 @@ export function geldkonto(kontenrahmen: Kontenrahmen, konto: Geldkontowahl): str
   if (konto.ledgerIndex !== null) return paymentProviderAccount(kontenrahmen, konto.ledgerIndex);
   return bankSachkonto(kontenrahmen, konto.bankLedgerIndex);
 }
+
+/**
+ * Name je Geldkonto aus „Bank“ (#3761): eigenes Bank-Sachkonto, Verrechnungskonto oder Kreditkartenabrechnung, jedes gehört
+ * höchstens einem Konto (Unique-Index in der Datenbank). Auf der Bank 1200 bzw. 1800 buchen alle Konten ohne eigenes
+ * Geldkonto, auch private; sie bleibt ohne Namen.
+ */
+export function geldkontoNamen(kontenrahmen: Kontenrahmen, konten: readonly (Geldkontowahl & { name: string })[]): Map<string, string> {
+  const bank = ACCOUNTS[kontenrahmen].bank;
+  return new Map(
+    konten.flatMap((konto) => {
+      const account = geldkonto(kontenrahmen, konto);
+      return account === bank ? [] : [[account, konto.name] as const];
+    }),
+  );
+}
+
+/** Kontobezeichnung zur Anzeige, etwa „Bank (Rücklage)“; ohne Namen die Bezeichnung allein */
+export function mitGeldkontoName(bezeichnung: string, name: string | undefined): string {
+  return name === undefined ? bezeichnung : `${bezeichnung} (${name})`;
+}

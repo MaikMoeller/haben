@@ -15,21 +15,21 @@ const MINIJOB: SvMinijob = {
   u1: true,
 };
 
-function rechne(eingabe: SvEingabe) {
-  const r = sozialversicherung(2026, eingabe);
+function rechne(eingabe: SvEingabe, jahr = 2026) {
+  const r = sozialversicherung(jahr, eingabe);
   if (!r.ok) throw new Error(r.meldung);
   return r;
 }
 
 describe("sozialversicherung, Jahressperre", () => {
   it("rechnet nur Jahre mit hinterlegten Werten, nie mit denen des Vorjahres", () => {
-    expect(SOZIALVERSICHERUNG_JAHRE).toEqual([2026]);
+    expect(SOZIALVERSICHERUNG_JAHRE).toEqual([2025, 2026]);
     expect(sozialversicherung(2027, MINIJOB)).toEqual({
       ok: false,
       grund: "nicht-hinterlegt",
       meldung: "Die Sozialversicherungswerte 2027 sind noch nicht hinterlegt.",
     });
-    expect(sozialversicherung(2025, MINIJOB).ok).toBe(false);
+    expect(sozialversicherung(2024, MINIJOB)).toMatchObject({ ok: false, grund: "nicht-hinterlegt" });
   });
 
   it("verlangt die Werte des laufenden Jahres, die des Folgejahres erst ab 1. Januar", () => {
@@ -50,6 +50,24 @@ it("berechnet keine Beiträge für sozialversicherungspflichtig Beschäftigte me
 });
 
 describe("Minijob (gewerblich)", () => {
+  it("2025: 556 € ergeben 194,99 € im Beitragsnachweis (#3240)", () => {
+    // DATEV-Gegenprobe https://github.com/Speicherstadt/haben/issues/3240 und Abgabentabelle der Minijob-Zentrale
+    // https://magazin.minijob-zentrale.de/minijob-abgaben-2025/ – 163,85 € AG-Beiträge, 11,12 € Steuer, 20,02 € AN-Rente.
+    const r = rechne({ ...MINIJOB, entgelt: 556_00 }, 2025);
+    expect(r.kv).toEqual({ an: 0, ag: 72_28 });
+    expect(r.rv).toEqual({ an: 20_02, ag: 83_40 });
+    expect(r.umlagen).toEqual({ u1: 6_12, u2: 1_22, insolvenzgeld: 83 });
+    expect(r.pauschsteuer).toBe(11_12);
+    expect(r.arbeitgeber).toBe(174_97);
+    expect(r.arbeitgeber + r.arbeitnehmer).toBe(194_99);
+  });
+
+  it("556,01 € überschreiten nur die Grenze 2025", () => {
+    const e = { ...MINIJOB, entgelt: 556_01 };
+    expect(sozialversicherung(2025, e)).toMatchObject({ ok: false, grund: "ungueltig" });
+    expect(sozialversicherung(2026, e).ok).toBe(true);
+  });
+
   it("rechnet die Abgaben an der Grenze von 603 €", () => {
     // 603 €: KV 13 % = 78,39 €, RV 15 % = 90,45 €, Pauschsteuer 2 % = 12,06 €, AN 3,6 % = 21,71 €
     // U1 0,8 % = 4,82 €, U2 0,22 % = 1,33 €, Insolvenzgeld 0,15 % = 0,90 €; zusammen 187,95 €. Sätze und Obergrenze
@@ -83,15 +101,16 @@ describe("Minijob (gewerblich)", () => {
     expect(r.arbeitnehmer + r.arbeitgeber).toBe(188_48);
   });
 
-  it("rechnet den RV-Anteil unter 175 € aus der Mindestbemessung", () => {
+  it.each([2025, 2026])("%i rechnet den RV-Anteil unter 175 € aus der Mindestbemessung", (jahr) => {
+    // Mindestbemessung nach § 163 Abs. 8 SGB VI, https://www.gesetze-im-internet.de/sgb_6/__163.html
     // Minijob-Zentrale, FAQ „Kann ich von jedem noch so kleinen Gehalt in die Rentenversicherung einzahlen?“: 150 € →
     // Mindestbeitrag 32,55 €, AG 22,50 €, AN 10,05 € (§ 2 Abs. 1 Satz 5 BVV)
     // https://www.minijob-zentrale.de/DE/meta/faq-bereich/rentenversicherung/54_kann_ich_von_kleinem_gehalt_in_rv_einzahlen/faq_54_kann_ich_von_kleinem_gehalt_in_rv_einzahlen.html
-    expect(rechne({ ...MINIJOB, entgelt: 150_00 }).rv).toEqual({ an: 10_05, ag: 22_50 });
-    const r = rechne({ ...MINIJOB, entgelt: 100_00 });
+    expect(rechne({ ...MINIJOB, entgelt: 150_00 }, jahr).rv).toEqual({ an: 10_05, ag: 22_50 });
+    const r = rechne({ ...MINIJOB, entgelt: 100_00 }, jahr);
     expect(r.rv).toEqual({ an: 17_55, ag: 15_00 }); // 32,55 € − 15,00 €
     expect(r.bemessung.rvAv).toBe(175_00);
-    expect(rechne({ ...MINIJOB, entgelt: 175_00 }).rv).toEqual({ an: 6_30, ag: 26_25 }); // 3,6 % / 15 %
+    expect(rechne({ ...MINIJOB, entgelt: 175_00 }, jahr).rv).toEqual({ an: 6_30, ag: 26_25 }); // 3,6 % / 15 %
   });
 
   it("lässt den Anteil des Beschäftigten bei RV-Befreiung weg und ohne gesetzliche KV die Pauschale", () => {

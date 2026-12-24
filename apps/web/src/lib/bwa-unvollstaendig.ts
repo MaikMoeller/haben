@@ -8,8 +8,8 @@ export type Ziel =
   | { to: "/rechnungen"; search: undefined };
 
 /**
- * Wohin der Link eines Hinweises führt: offene Umsätze zählen über alle Konten, also zu allen (ohne `konto` zeigte die Bank nur
- * das erste); ein Konto, das zu früh aufhört, zu ihm; Belege zu den offenen des Zeitraums, die der Hinweis zählt (#3400).
+ * Wohin der Link eines Hinweises führt: offene Umsätze zählen über alle Konten, also zu allen (ohne `konto` zeigte die Bank das
+ * Standardkonto); ein Konto, das zu früh aufhört, zu ihm; Belege zu den offenen des Zeitraums, die der Hinweis zählt (#3400).
  */
 export function ziel(h: UnvollstaendigHinweis, zeitraum: Zeitraum): Ziel {
   switch (h.link) {

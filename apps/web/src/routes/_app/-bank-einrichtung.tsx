@@ -18,6 +18,7 @@ import {
   ZugangFelder,
   useZugangFehler,
 } from "../../components/ZahlungsdienstleisterFormular.tsx";
+import { beiEingabe } from "../../lib/bei-eingabe.ts";
 import { errorMessage, formatDate } from "../../lib/format.ts";
 import { quelleZuAnbieter } from "../../lib/import-quelle.ts";
 import { abrufText, kontoText, SCHRITT_TITEL } from "../../lib/psp-einrichtung.ts";
@@ -155,17 +156,17 @@ export function ZugangSchritt({
   return (
     <SchrittKarte nummer={1 + vorher} von={von} titel="Zugang">
       <AnbieterHinweis anbieter={anbieter} />
-      {/* Jede Eingabe macht die Prüfung ungültig; onInput, nicht onChange: Das change beim Verlassen des Felds nähme die
-          Meldung erst beim Klick auf „Zugang prüfen“ weg, der Knopf rückte unter dem Zeiger weg, und der Klick ginge daneben */}
+      {/* Jede Eingabe macht die Prüfung ungültig, schon beim Tippen: Ginge die Meldung erst beim Klick auf „Zugang prüfen“ weg,
+          rückte der Knopf unter dem Zeiger weg, und der Klick ginge daneben */}
       <form
         ref={zugangFehler.form}
         className="stack"
         onSubmit={onSubmit}
-        onInput={() => {
+        {...beiEingabe(() => {
           if (pruefung) onGeprueft(null, {});
           setNotice(null);
           zugangFehler.zuruecksetzen();
-        }}
+        })}
         aria-label="Zugang"
         noValidate
       >

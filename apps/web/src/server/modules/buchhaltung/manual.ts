@@ -187,6 +187,8 @@ export async function reverseManualEntry(actor: string, entryId: string, checkCa
         credit: schema.journalLines.credit,
         taxCode: schema.journalLines.taxCode,
         basis: schema.journalLines.basis,
+        kost1: schema.journalLines.kost1,
+        kost2: schema.journalLines.kost2,
       })
       .from(schema.journalLines)
       .where(eq(schema.journalLines.entryId, entryId))

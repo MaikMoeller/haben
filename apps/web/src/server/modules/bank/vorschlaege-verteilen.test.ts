@@ -26,6 +26,7 @@ const umsatz = (id: string, bookingDate: string, open: number, counterpartyIban:
   bankAccountId: "konto",
   open,
   amount: open,
+  currency: "EUR",
   counterpartyName: "Kartenzahlung",
   counterpartyIban,
   purpose: "Zahlung",

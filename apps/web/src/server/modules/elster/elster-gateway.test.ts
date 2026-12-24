@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FakeElsterClient, TEST_HERSTELLER_ID, type ElsterClient, type ElsterResult } from "@haben/elster";
 import type postgres from "postgres";
@@ -45,6 +45,13 @@ describe("ELSTER-Gateway: Struktur", () => {
       /import \{[^}]*\b(loadActiveCertificate|PRODUKT_VERSION|underSendLock|protocolSubmission)\b[^}]*\} from "[^"]*vat\.ts"/.test(readFileSync(file, "utf8")),
     );
     expect(fromVat).toEqual([]);
+  });
+});
+
+describe("ELSTER-Gateway: Struktur, echtes Senden", () => {
+  it("nur das Gateway sendet Abgaben, damit eine unklare immer sperrt (#3825); die Bestätigung im Postfach ist keine", () => {
+    const sendend = serverSources().filter((file) => /(?<!\bchild|\bsuper)\.send\(/.test(readFileSync(file, "utf8")));
+    expect(sendend.map((file) => file.split(sep).slice(-2).join("/")).sort()).toEqual(["elster/elster-gateway.ts", "finanzamt/postfach.ts"]);
   });
 });
 
@@ -122,6 +129,7 @@ describe.skipIf(!testDatabaseUrl)("ELSTER-Gateway (Postgres)", () => {
     for (const vorgang of ["validate", "test", "send"] as const) {
       await expect(
         gateway.uebermitteln(client, {
+          actor,
           sperre: "haben.test.ohne-id",
           vorgang,
           herstellerId: undefined,
@@ -130,7 +138,14 @@ describe.skipIf(!testDatabaseUrl)("ELSTER-Gateway (Postgres)", () => {
             schritte.push(`vorbereiten ${vorgang}`);
             return { xml: "<xml/>", daten: null };
           },
-          protokollieren: async () => void schritte.push(`protokollieren ${vorgang}`),
+          abgabe: {
+            art: "ustva",
+            titel: () => "Test",
+            protokollieren: async () => {
+              schritte.push(`protokollieren ${vorgang}`);
+              return null;
+            },
+          },
         }),
       ).rejects.toThrow("Zum Senden fehlt die eigene Hersteller-ID (ELSTER_HERSTELLER_ID).");
     }
@@ -138,22 +153,22 @@ describe.skipIf(!testDatabaseUrl)("ELSTER-Gateway (Postgres)", () => {
     expect(schritte).toEqual([]);
   });
 
+  // Dass die Abgabe dann gesperrt ist und sich nachtragen lässt: ohne-antwort.test.ts
   it("scheitert das Protokoll nach der Echtübermittlung, bleibt der Nachweis im Log", async () => {
+    const stand = { art: "ustva" as const, xml: "<xml/>", daten: null };
     const errors: unknown[][] = [];
     const original = console.error;
     console.error = (...args: unknown[]) => void errors.push(args);
     try {
       const ok = { ok: true, code: 0, message: "ok", transferTicket: "tt-1", responseXml: "", serverResponseXml: "" };
       await expect(
-        gateway.protocolSubmission("send", ok, "<xml/>", async () => {
+        gateway.protocolSubmission("send", ok, stand, async () => {
           throw new Error("DB weg");
         }),
-      ).rejects.toThrow(/Transferticket tt-1.*nicht erneut senden/);
+      ).rejects.toThrow(/angenommen \(Transferticket tt-1\).*nicht erneut senden/);
       // Bei Test oder Fehlschlag kein Sonderweg: der ursprüngliche Fehler
-      await expect(gateway.protocolSubmission("test", ok, "<xml/>", async () => Promise.reject(new Error("DB weg")))).rejects.toThrow("DB weg");
-      await expect(gateway.protocolSubmission("send", { ...ok, ok: false }, "<xml/>", async () => Promise.reject(new Error("DB weg")))).rejects.toThrow(
-        "DB weg",
-      );
+      await expect(gateway.protocolSubmission("test", ok, stand, async () => Promise.reject(new Error("DB weg")))).rejects.toThrow("DB weg");
+      await expect(gateway.protocolSubmission("send", { ...ok, ok: false }, stand, async () => Promise.reject(new Error("DB weg")))).rejects.toThrow("DB weg");
     } finally {
       console.error = original;
     }
@@ -166,11 +181,12 @@ describe.skipIf(!testDatabaseUrl)("ELSTER-Gateway (Postgres)", () => {
     metriken.resetMetrics();
     const zaehler = () => metriken.metricsText({ version: null, commit: null, up: true }).match(/^haben_elster_submissions_total\{.*$/gm);
     const u = (vorgang: "validate" | "test") => ({
+      actor,
       sperre: "haben.test.metriken",
       vorgang,
       herstellerId: "12345",
       vorbereiten: async () => ({ xml: "<xml/>", daten: null }),
-      protokollieren: async () => {},
+      abgabe: { art: "ustva" as const, titel: () => "Test", protokollieren: async () => null },
     });
     const geprueft: ElsterResult = { ok: true, code: 0, message: "ok", responseXml: "", serverResponseXml: "" };
     await gateway.uebermitteln({ ...liveClient(), validate: async () => geprueft }, u("validate"));

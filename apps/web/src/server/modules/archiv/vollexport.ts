@@ -1,15 +1,17 @@
 import { createHash } from "node:crypto";
-import { rmSync } from "node:fs";
-import { access, constants, type FileHandle, lstat, open, realpath, rename, rm, stat } from "node:fs/promises";
+import { appendFile, close, fstat, fsync, openSync, rmSync } from "node:fs";
+import { access, constants, lstat, realpath, rename, rm, stat } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
+import { promisify } from "node:util";
 import { runReadOnly } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { env } from "../../env.ts";
+import { ERSTES_JAHR, LETZTES_JAHR } from "../../../lib/jahre.ts";
 import { UserError } from "../../errors.ts";
 import { storageContents, storageKeyId } from "../../storage.ts";
 import { belegspeicherPruefen } from "../betrieb/index.ts";
 import { exportFilename, exportYear } from "./export.ts";
-import { ERSTES_JAHR, jahreMitDaten, LETZTES_JAHR } from "./vollexport-jahre.ts";
+import { jahreMitDaten } from "./vollexport-jahre.ts";
 
 /*
  * Vollexport (#948): die Jahresarchive mehrerer Jahre als Dateien in einem Verzeichnis, mit demselben Inhalt wie der
@@ -146,11 +148,12 @@ export function vorlaeufigeEntfernen(): void {
 /** Schreibt eine neue Datei, die nur ihr Besitzer lesen darf, unter vorläufigem Namen und benennt sie um, wenn sie fertig ist */
 async function dateiSchreiben(pfad: string, stuecke: AsyncIterable<Uint8Array> | Iterable<Uint8Array>): Promise<{ bytes: number; sha256: string }> {
   const vorlaeufig = `${pfad}${VORLAEUFIG}`;
-  // wx: eine vorhandene Datei oder ein Link an dieser Stelle ist ein Fehler
-  const datei = await open(vorlaeufig, "wx", 0o600);
+  // wx: eine vorhandene Datei oder ein Link an dieser Stelle ist ein Fehler. Synchron, denn mit await käme ein Abbruch zwischen
+  // Anlegen und Vormerken an, und die Datei bliebe liegen (#3844). Vorher vormerken hieße, eine fremde Datei zu löschen
+  const datei = openSync(vorlaeufig, "wx", 0o600);
   vorlaeufige.add(vorlaeufig);
   try {
-    const ergebnis = await fuellen(datei, stuecke).finally(() => datei.close());
+    const ergebnis = await fuellen(datei, stuecke).finally(() => promisify(close)(datei));
     if (await vorhanden(pfad)) throw new UserError(`${pfad} ist während des Exports entstanden und bleibt unverändert.`);
     await rename(vorlaeufig, pfad);
     return ergebnis;
@@ -162,13 +165,13 @@ async function dateiSchreiben(pfad: string, stuecke: AsyncIterable<Uint8Array> |
   }
 }
 
-async function fuellen(datei: FileHandle, stuecke: AsyncIterable<Uint8Array> | Iterable<Uint8Array>): Promise<{ bytes: number; sha256: string }> {
+async function fuellen(datei: number, stuecke: AsyncIterable<Uint8Array> | Iterable<Uint8Array>): Promise<{ bytes: number; sha256: string }> {
   const hash = createHash("sha256");
   for await (const stueck of stuecke) {
     hash.update(stueck);
-    await datei.appendFile(stueck);
+    await promisify(appendFile)(datei, stueck);
   }
   // Danach löscht jemand vielleicht die Instanz: Die Datei soll auch einen Stromausfall überstehen
-  await datei.sync();
-  return { bytes: (await datei.stat()).size, sha256: hash.digest("hex") };
+  await promisify(fsync)(datei);
+  return { bytes: (await promisify(fstat)(datei)).size, sha256: hash.digest("hex") };
 }

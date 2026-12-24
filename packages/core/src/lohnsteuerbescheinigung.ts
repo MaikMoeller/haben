@@ -1,6 +1,7 @@
 import { naechsterWerktag } from "./holidays.ts";
 import { letzterZahltagVorjahr } from "./lohnsteuer-anmeldung.ts";
 import type { Konfession, LohnStammdaten } from "./lohnabrechnung/typen.ts";
+import { privateVorsorge2025 } from "./lohnsteuer/index.ts";
 import type { Cents } from "./money.ts";
 import type { SvBeitraege } from "./sozialversicherung/index.ts";
 import type { Bundesland } from "./steuernummer.ts";
@@ -83,7 +84,7 @@ export interface LstbWerte {
   avArbeitnehmer: Cents;
   /**
    * Private Basiskranken- und Pflege-Pflichtversicherung: Monatsbeitrag im letzten Lohnzahlungszeitraum (ab 2026 in der
-   * linken Spalte des Ausdrucks, § 39 Abs. 4 Nr. 4 Buchst. b EStG) und Summe des Jahres (Zeile 28 bis 2025); null ohne
+   * linken Spalte des Ausdrucks, § 39 Abs. 4 Nr. 4 Buchst. b EStG) und Jahressumme (2025 inklusive Mindestvorsorgepauschale in Zeile 28).
    */
   pkvBasis: { letzterMonat: Cents; jahr: Cents } | null;
   merkmale: LstbMerkmale[];
@@ -207,7 +208,12 @@ export function lohnsteuerbescheinigung(e: LstbEingabe): LstbErgebnis {
     const vorher = merkmale.at(-1);
     if (!vorher || !gleicheMerkmale(vorher, m)) merkmale.push({ gueltigAb: a.monat === ersterMonat ? von : `${jahr}-${pad(a.monat)}-01`, ...m });
   }
-  const pkv = abrechnungen.map((a) => (a.stammdaten.kv.art === "privat" ? a.stammdaten.kv.basisbeitrag : 0));
+  // LStH 2025, Anhang 23 I Nr. 6. Zeile 28 berücksichtigt die Mindestvorsorgepauschale je Lohnzahlungszeitraum.
+  // https://ao.bundesfinanzministerium.de/lsth/2025/B-Anhaenge/Anhang-23/I/inhalt.html
+  const pkv = abrechnungen.map(({ stammdaten: s, steuerBrutto }) => {
+    if (s.kv.art !== "privat") return 0;
+    return jahr === 2025 ? privateVorsorge2025(steuerBrutto, s.steuerklasse, s.kv.basisbeitrag) : s.kv.basisbeitrag;
+  });
   const letzte = abrechnungen.at(-1)!;
   return {
     status: "bereit",

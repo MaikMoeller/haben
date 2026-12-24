@@ -9,6 +9,7 @@ import {
   neutralizeBankTransactions,
   reverseBankNeutralization,
   reverseTransactionAllocation,
+  saveAllocationNoteFn,
   splitTransaction,
   transferBetweenAccounts,
   unmarkBankTransactionPrivate,
@@ -22,6 +23,7 @@ import { bookAndAllocateDauerbelegFn } from "../../server/functions/dauerbelege.
 export function useZuordnungsAufrufe() {
   return {
     uploadFileFn: useServerFn(uploadAllocationFile),
+    saveNoteFn: useServerFn(saveAllocationNoteFn),
     allocateFn: useServerFn(allocateTransaction),
     markPrivatFn: useServerFn(markBankTransactionPrivate),
     unmarkPrivatFn: useServerFn(unmarkBankTransactionPrivate),

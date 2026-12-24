@@ -3,6 +3,8 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { protokollEintragen } from "../../db/test-protokoll.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { beimSendenBeendet } from "../elster/test-abbruch.ts";
+import { klaeren } from "../finanzamt/test-klaeren.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import { mitKontierung } from "../belege/test-kontierung.ts";
 
@@ -935,6 +937,29 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
     );
     await expect(sql`update annual_submissions set ok = false`).rejects.toThrow();
   });
+
+  it("eine geklärte Übermittlung hält die gesendeten Werte fest und sperrt eine zweite Abgabe (#2941)", async () => {
+    await year2025();
+    await assets.bookDepreciation(actor, 2025, TODAY);
+    await sql`insert into elster_certificates (filename, ciphertext) values ('test.pfx', ${crypto.encrypt(new Uint8Array([1, 2, 3]))})`;
+    const options = { kind: "send" as const, pin: "1", herstellerId: "12345", today: TODAY };
+    const { figures } = await annual.euerYear(2025);
+    const { id, xml } = await beimSendenBeendet(sql, (c) => annual.submitAnnual(actor, "euer", 2025, c, options));
+    const fake = new EricGeprueftClient();
+    const client = { validate: fake.validate.bind(fake), send: fake.send.bind(fake), fetchPostfach: fake.fetchPostfach.bind(fake) };
+    await expect(annual.submitAnnual(actor, "euer", 2025, client, options)).rejects.toThrow(/\(Anlage EÜR 2025\) angekommen ist, ist unklar/);
+    // Die Umsatzsteuererklärung desselben Jahres ist davon unabhängig
+    expect((await annual.submitAnnual(actor, "ust", 2025, client, options)).ok).toBe(true);
+    const gesendetAm = new Date("2026-05-29T10:15:00Z");
+    await sql`update elster_jobs set handed_over_at = ${gesendetAm.toISOString()} where id = ${id}`;
+    await klaeren(id, "angekommen");
+    // „Abgegeben am“ ist der Tag des Sendens, nicht der Klärung
+    expect((await annual.annualOverview(2025, TODAY)).euer.sent?.createdAt).toEqual(gesendetAm);
+    const [abgabe] = await sql`select figures, request_xml from annual_submissions where form = 'euer' and kind = 'send'`;
+    expect(abgabe!.request_xml).toBe(xml);
+    expect(abgabe!.figures).toMatchObject(JSON.parse(JSON.stringify(figures)));
+    await expect(annual.submitAnnual(actor, "euer", 2025, client, options)).rejects.toThrow("schon übermittelt");
+  }, 30_000);
 
   it("prüft eine IAB-Berichtigung erst nach einer erfolgreichen EÜR-Abgabe", async () => {
     await year2025();

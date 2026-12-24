@@ -35,7 +35,7 @@ describe.skipIf(!testDatabaseUrl)("Briefkopf und Standardprofil (Postgres)", () 
   });
 
   beforeEach(async () => {
-    await leeren(sql)`truncate letterhead_profiles, letterhead_background, company_logo, company cascade`;
+    await leeren(sql)`truncate letterhead_profiles, company cascade`;
     await sql`insert into company (id, name) values (1, 'Testfirma')`;
   });
 
@@ -224,7 +224,7 @@ describe.skipIf(!testDatabaseUrl)("Briefkopf und Standardprofil (Postgres)", () 
     it("ersetzt ein vorhandenes Briefpapier", async () => {
       await background.saveBackground(actor, png);
       await background.saveBackground(actor, new Uint8Array([...png, 4]));
-      expect((await sql`select count(*)::int as n from letterhead_background`)[0]!.n).toBe(1);
+      expect((await sql`select count(*)::int as n from letterhead_profiles where background is not null`)[0]!.n).toBe(1);
     });
 
     it("speichert ein geeignetes PDF unverändert und gibt es als PDF-Briefpapier zurück", async () => {
@@ -292,8 +292,8 @@ describe.skipIf(!testDatabaseUrl)("Briefkopf und Standardprofil (Postgres)", () 
 
     it("protokolliert die Änderung, aber nicht das Bild", async () => {
       await background.saveBackground(actor, png);
-      const [row] = await sql`select new_value from audit_log where table_name = 'letterhead_background' order by id desc limit 1`;
-      expect(row!.new_value).toHaveProperty("sha256");
+      const [row] = await sql`select new_value from audit_log where table_name = 'letterhead_profiles' order by id desc limit 1`;
+      expect(row!.new_value).toHaveProperty("background_sha256");
       expect(row!.new_value).not.toHaveProperty("background");
     });
   });

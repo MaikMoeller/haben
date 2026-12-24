@@ -283,9 +283,9 @@ describe.skipIf(!testDatabaseUrl)("PDF und XML nur anhängbarer Tabellen gegen d
   // bekommen keine Hashes (Rechnungen deckt das Siegel ab).
   it("schreibt Hashes nur für nur anhängbare Tabellen", async () => {
     const png = Buffer.from("png");
-    await sql`insert into company_logo (id, logo, format, sha256) values (1, ${png}, 'png', ${sha256(png)})
-      on conflict (id) do update set logo = excluded.logo`;
-    const [logo] = await sql`select new_value from audit_log where table_name = 'company_logo' order by seq desc limit 1`;
+    await sql`insert into letterhead_profiles (name, is_default, settings, logo, logo_format, logo_sha256) values ('Standard', true, '{}', ${png}, 'png', ${sha256(png)})
+      on conflict (is_default) where is_default do update set logo = excluded.logo`;
+    const [logo] = await sql`select new_value from audit_log where table_name = 'letterhead_profiles' order by seq desc limit 1`;
     expect(logo!.new_value).not.toHaveProperty("omitted_sha256");
   });
 

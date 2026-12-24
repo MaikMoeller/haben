@@ -53,6 +53,11 @@ export async function axeInAllenAnsichten(page: Page, zustand: string): Promise<
     // Ohne Übergänge: Sonst misst axe mitten im Farbwechsel
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await page.setViewportSize(size);
+    // Ans Ende der Karte: Was gerade halb unter der Leiste mit „Beleg“ liegt, meldete axe als zu kleines Ziel
+    await page
+      .locator(HOCHLADEN)
+      .first()
+      .evaluate((karte) => karte.scrollIntoView({ block: "end" }));
     expect.soft(await axeVerstoesse(page, undefined, HOCHLADEN), `${zustand}, ${colorScheme}, ${size.width}px`).toEqual([]);
   }
   await page.emulateMedia({ colorScheme: null, reducedMotion: null });

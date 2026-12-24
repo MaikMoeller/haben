@@ -2,6 +2,8 @@ import type { ElsterClient } from "@haben/elster";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { beimSendenBeendet } from "../elster/test-abbruch.ts";
+import { klaeren } from "../finanzamt/test-klaeren.ts";
 import { EricGeprueftClient } from "../../test-eric.ts";
 import type { EmployeeInput } from "./employees.ts";
 
@@ -179,6 +181,20 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuer-Anmeldung (Postgres)", () => {
     90_000,
   );
 
+  it("eine geklärte Übermittlung gilt mit den gesendeten Kennzahlen als Anmeldung (#2941)", async () => {
+    await firma("SKR03", "soll");
+    await lohn.saveEmployee(actor, null, GGF);
+    await abrechnen(2026, 10, "2026-10-28");
+    const { naechste } = await lohn.lstaOverview(oktober, "2026-11-05");
+    const options = { kind: "send" as const, zeitraum: oktober, pin: "1", herstellerId: "12345", today: "2026-11-05" };
+    const { id } = await beimSendenBeendet(sql, (c) => lohn.submitLsta(actor, c, options));
+    await expect(senden()).rejects.toThrow(/\(Lohnsteuer-Anmeldung Oktober 2026\) angekommen ist, ist unklar/);
+    await klaeren(id, "angekommen");
+    expect(await lohn.lstaOverview(oktober, "2026-11-05")).toMatchObject({ sent: true, abweichend: false, naechste: null });
+    const [anmeldung] = await sql`select kind, ok, berichtigt, kennzahlen from lsta_submissions where kind = 'send'`;
+    expect(anmeldung).toEqual({ kind: "send", ok: true, berichtigt: false, kennzahlen: naechste!.kennzahlen });
+  }, 60_000);
+
   it("Echtübermittlung: erst nach Ablauf, Frist erledigt, Verlauf nur anhängbar; nach Storno berichtigte Anmeldung; Bankvorschlag", async () => {
     await firma("SKR04", "ist");
     await lohn.saveEmployee(actor, null, GGF);
@@ -245,6 +261,19 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuer-Anmeldung (Postgres)", () => {
       ["send", false],
     ]);
   }, 90_000);
+
+  it("Nachgeholte Löhne 2025 erzeugen erst bei Zahltag 2026 eine Anmeldefrist", async () => {
+    await firma("SKR04", "soll");
+    await lohn.saveEmployee(actor, null, GGF);
+    await abrechnen(2025, 11, "2025-11-28");
+    await abrechnen(2025, 12, "2026-01-05");
+    await lohn.saveLstaTurnus(actor, { year: 2026, turnus: "monatlich" });
+    const november = await lohn.lstaOverview({ year: 2025, zeitraum: 11 }, "2026-02-02");
+    expect(november.abrechnungen).toHaveLength(1);
+    expect(november.issues).toContainEqual({ tone: "error", text: expect.stringContaining("nicht für 2025") });
+    expect((await lohn.lstaZeitraeume("2026-02-02")).map((z) => z.key)).toEqual(["2026-01"]);
+    expect((await fristen.listFristen("2026-02-02")).map((f) => f.id).filter((id) => id.startsWith("lsta-"))).toEqual(["lsta-2026-01"]);
+  }, 60_000);
 
   it("Dezember mit Zahltag im Januar: Anmeldung Januar mit Spalte Vorjahr", async () => {
     await firma("SKR03", "soll");

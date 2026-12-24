@@ -47,7 +47,8 @@ export async function renderFinal(
     ),
     company,
   );
-  const letterhead = await loadLetterhead(tx);
+  // Gestaltung des Markenprofils, das der Verkäufer nennt (#245)
+  const letterhead = await loadLetterhead(tx, seller.profil?.id ?? invoice.letterheadProfileId);
   // Der Nachweis entsteht vor dem XML, damit er mit „Anhänge in die E-Rechnung“ hineinkommt (#1279)
   const timesheet = await renderTimesheet(tx, invoice.id, doc, letterhead);
   const supportingDocuments = invoice.attachmentsInEInvoice ? await eRechnungUnterlagen(tx, invoice.id, timesheet) : [];

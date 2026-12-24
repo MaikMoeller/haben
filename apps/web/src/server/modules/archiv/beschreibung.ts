@@ -37,6 +37,8 @@ const TYPEN: { pfad: RegExp; zahlen: string[]; daten: string[] }[] = [
   { pfad: /^buchungen\/journal\.csv$/, zahlen: ["Soll", "Haben", "Bemessungsgrundlage"], daten: ["Datum"] },
   { pfad: /^bank\/[^/]+\/umsaetze\.csv$/, zahlen: ["Betrag", "Zugeordnet", "Offen"], daten: ["Buchungsdatum", "Wertstellung"] },
   { pfad: /^bank\/zuordnungen\.csv$/, zahlen: ["Betrag"], daten: ["Buchungsdatum"] },
+  { pfad: /^bank\/kontoauszuege\.csv$/, zahlen: ["Anfangssaldo", "Endsaldo"], daten: ["Von", "Bis"] },
+  { pfad: /^bank\/kontoauszug-umsaetze\.csv$/, zahlen: ["Betrag"], daten: ["Buchungsdatum"] },
   { pfad: /^bank\/quellen\.csv$/, zahlen: ["Betrag"], daten: ["Stichtag", "Buchungstag"] },
   {
     pfad: /^bank\/klaerungen\.csv$/,

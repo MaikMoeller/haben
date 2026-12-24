@@ -39,6 +39,26 @@ describe("readAsset", () => {
     expect(errors.openingDate).toBe("Wähle den ersten Tag in Haben.");
   });
 
+  it("meldet ein Datum nach 2100 am Feld, ein gesperrtes hält das Speichern nicht auf (#3804)", () => {
+    const bis = "Wähle einen Tag bis zum 31.12.2100.";
+    const vertippt = { ...assetState(pkw), acquisitionDate: "9999-05-01", openingDate: "9999-05-01", openingBookValue: "900,00", disposalDate: "9999-06-01" };
+    const neu = readAsset(vertippt, true);
+    expect(neu.values).toBeNull();
+    expect(neu.errors).toMatchObject({ acquisitionDate: bis, openingDate: bis, disposalDate: bis });
+    expect(readAsset({ ...vertippt, disposalDate: "" }, false).values).toBeNull();
+    expect(readAsset({ ...assetState(pkw), disposalDate: "9999-06-01" }, false).values).toBeNull();
+    const gesperrt = readAsset({ ...vertippt, disposalDate: "" }, true, true);
+    expect(gesperrt.errors).toMatchObject({ acquisitionDate: null, openingDate: null, disposalDate: null });
+    expect(gesperrt.values).not.toBeNull();
+  });
+
+  it("verlangt bei der Übernahme Anschaffungsdatum und Restbuchwert, 0 € ist einer", () => {
+    const uebernahme = { ...assetState(pkw), openingDate: "2026-04-01", openingBookValue: "0,00" };
+    expect(readAsset(uebernahme, true).values).toMatchObject({ openingBookValue: 0 });
+    expect(readAsset({ ...uebernahme, openingBookValue: "" }, true).values).toBeNull();
+    expect(readAsset({ ...uebernahme, acquisitionDate: "" }, true).values).toBeNull();
+  });
+
   it("verlangt als ersten Tag in Haben einen Monatsersten oder den Anschaffungstag (#2714)", () => {
     const uebernahme = { ...assetState({ ...pkw, acquisitionDate: "2025-10-01" }), openingDate: "2025-12-31", openingBookValue: "1.140,00" };
     const falsch = readAsset(uebernahme, true);

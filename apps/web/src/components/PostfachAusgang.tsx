@@ -5,6 +5,7 @@ import { ForeignInvoiceImport } from "./ForeignInvoiceImport.tsx";
 import { EindeutigeRueckfrage, UebernahmeHinweis } from "./PostfachAusgangEindeutig.tsx";
 import { PostfachAusgangTabelle } from "./PostfachAusgangTabelle.tsx";
 import { usePostfachAusgang } from "./use-postfach-ausgang.ts";
+import { useErsterPlatz } from "../lib/use-erster-platz.ts";
 
 /**
  * Ausgangsrechnungen, die auf das Übernehmen warten: vom Abruf aus dem Ordner für Ausgangsrechnungen des Postfachs (#660) oder
@@ -16,6 +17,8 @@ import { usePostfachAusgang } from "./use-postfach-ausgang.ts";
 export function PostfachAusgang({ eingehend }: { eingehend?: string } = {}) {
   const p = usePostfachAusgang();
   const geoeffnet = useRef<string | null>(null);
+  // Die Vorschau bleibt beim nächsten Eintrag der Reihe angeheftet, auch neben einer zweiten offenen Karte (#3753)
+  const platz = useErsterPlatz(p.offen !== null);
   // Aus einem Beleg eingelieferte Gutschrift (#2584): den Eintrag aus der Adresse einmal öffnen
   // biome-ignore lint/correctness/useExhaustiveDependencies: öffnet genau einmal, auch wenn die Liste später lädt
   useEffect(() => {
@@ -24,7 +27,7 @@ export function PostfachAusgang({ eingehend }: { eingehend?: string } = {}) {
     void p.oeffnen([eingehend]);
   }, [eingehend]);
   if (p.offen) {
-    return <ForeignInvoiceImport key={p.offen.postfach} vorgabe={p.offen} onAdopted={p.inReihe ? p.weiter : undefined} onClose={p.schliessen} />;
+    return <ForeignInvoiceImport key={p.offen.postfach} vorgabe={p.offen} platz={platz} onAdopted={p.inReihe ? p.weiter : undefined} onClose={p.schliessen} />;
   }
   if (p.liste.length === 0 && !p.error && !p.uebernahme) return null;
 

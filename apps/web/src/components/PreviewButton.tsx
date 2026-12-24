@@ -7,10 +7,11 @@ import { Icon } from "./Icon.tsx";
  * Schließen geben den Fokus dorthin zurück, und anheften lässt sich nur am Laptop. Die Überblendung am Handy merkt sich den
  * Knopf in der Leiste als Auslöser; Safari fokussiert Knöpfe beim Tippen nicht, deshalb hier ausdrücklich
  */
-export function ActionBarPreviewButton({ preview }: { preview: DocumentPreview }) {
+export function ActionBarPreviewButton({ preview, text }: { preview: DocumentPreview; text?: string }) {
   const barButton = useRef<HTMLButtonElement>(null);
   return (
     <PreviewButton
+      text={text}
       preview={{
         ...preview,
         triggerRef: barButton,

@@ -2,6 +2,7 @@ import { simpleParser, type Attachment } from "mailparser";
 import { inArray } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { loadFile, sha256Of } from "../../storage.ts";
+import { errorCause } from "../mail/index.ts";
 import { type InboxConnection, isEmbedded } from "./inbox-imap.ts";
 
 /** Der Abruf aus dem Postfach: was nach dem Ablegen mit einer Mail im Postfach geschieht, und die Hilfen dafür */
@@ -15,6 +16,12 @@ export const isBeleg = (attachment: Attachment) =>
 /** Steuerzeichen aus Mail-Kopfzeilen entfernen: Postgres-Text nimmt kein NUL an, und im Beleg stört der Rest */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: Steuerzeichen sind hier gesucht
 export const clean = (text: string) => text.replace(/[\u0000-\u001f\u007f]/g, "");
+
+/**
+ * Eine Zeile für das Server-Log, auch mit einem Ordnernamen aus der Zeit, bevor die Einstellungen Umbrüche ablehnten. Nicht
+ * in `clean`: Damit entsteht der Schlüssel, an dem der Abruf eine schon abgelegte Mail erkennt.
+ */
+export const singleLine = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ");
 
 /** Die Ursache statt der Drizzle-Hülle mit der ganzen Abfrage */
 export const errorText = (e: unknown) => clean(e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : String(e));
@@ -48,7 +55,8 @@ export async function attachmentsStored(source: { bytes: Buffer; tooLarge: boole
  * Was nach dem Ablegen mit der Mail geschieht. Verschoben oder gelöscht wird nur, was fehlerfrei abgelegt oder
  * protokolliert ist; gelöscht außerdem nur, wenn jeder Beleganhang in Haben vorliegt. Sonst bleibt sie, als gelesen markiert.
  * Scheitert das Verschieben oder Löschen (etwa wegen eines falschen Zielordners), wird die Mail gelesen markiert und der
- * Fehler zurückgegeben, damit der Abruf nicht an dieser Mail hängen bleibt.
+ * Fehler zurückgegeben, damit der Abruf nicht an dieser Mail hängen bleibt. Mit „keep“ bleibt jede Mail, wie sie ist, auch eine
+ * gescheiterte; der nächste Lauf erkennt sie am Abrufprotokoll (openMails in inbox.ts).
  */
 export async function settle(
   connection: InboxConnection,
@@ -57,6 +65,7 @@ export async function settle(
   source: { bytes: Buffer; tooLarge: boolean },
   ok: boolean,
 ): Promise<string | null> {
+  if (settings.afterFetch === "keep") return null;
   try {
     if (ok && settings.afterFetch === "move" && settings.archiveFolder) {
       await connection.move(uid, settings.archiveFolder);
@@ -68,7 +77,7 @@ export async function settle(
     }
   } catch (error) {
     await connection.markSeen(uid);
-    return errorText(error);
+    return settings.transport === "instance" ? errorCause(error) : errorText(error);
   }
   await connection.markSeen(uid);
   return null;

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 // Die Auswahl im Nachbarfeld zieht die Server Functions und damit die Umgebungsprüfung nach; hier wird nichts davon gebraucht
 vi.mock("../server/functions/contacts.ts", () => ({ getContactDetail: vi.fn(), saveContact: vi.fn() }));
 vi.mock("../server/functions/bankverbindungen.ts", () => ({ getBankverbindungAuswahl: vi.fn() }));
+vi.mock("../server/functions/markenprofile.ts", () => ({ getMarkenprofilAuswahl: vi.fn() }));
 
 import { AnkertagFeld, DauerbelegTermine, type DauerbelegState } from "./DauerbelegTeile.tsx";
 

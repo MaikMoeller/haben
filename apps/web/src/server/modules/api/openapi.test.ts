@@ -50,6 +50,13 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(collect(doc.components, "$id")).toEqual([]);
   });
 
+  it("nennt die Instanzsperre bei 403 für jede schreibende Methode, auch bei eigenen Fehlern", () => {
+    for (const route of routes) {
+      const op = (doc.paths[route.path] as Record<string, { responses: { 403: { description: string } } }>)[route.method.toLowerCase()]!;
+      expect(op.responses[403].description.includes("Nur-Lese-Modus"), route.path).toBe(route.method !== "GET");
+    }
+  });
+
   it("beschreibt Artikelabruf, Anlage und Teiländerung mit den passenden Rechten", () => {
     expect(doc.paths["/artikel"]).toMatchObject({
       get: {
@@ -387,7 +394,25 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     }
   });
 
-  it("die neuen Rechte schließen nur belege:lesen ein, nicht Hochladen oder einander (#439)", async () => {
+  it("Belegdatei: eigenes Recht, jeder erkannte Dateityp und unbekannter Inhalt, sha256 in Liste und Einzelansicht (#3872)", () => {
+    type Op = { security: unknown; responses: Record<string, { content?: Record<string, unknown> }> };
+    const get = (doc.paths["/belege/{id}/datei"] as Record<string, Op>).get!;
+    expect(get.security).toEqual([{ token: ["belege:dateien"] }]);
+    expect(get.responses["200"]!.content).toEqual({
+      "application/pdf": {},
+      "image/jpeg": {},
+      "image/png": {},
+      "image/webp": {},
+      "image/heic": {},
+      "application/xml": {},
+      "application/octet-stream": {},
+    });
+    expect(Object.keys(get.responses)).toEqual(expect.arrayContaining(["401", "403", "404"]));
+    const schemas = doc.components.schemas as Record<string, { required?: string[] }>;
+    for (const name of ["DocumentSummary", "Document"]) expect(schemas[name]!.required, name).toContain("sha256");
+  });
+
+  it("die eigenen Rechte an Belegen schließen nur belege:lesen ein, nicht Hochladen oder einander (#439, #3872)", async () => {
     const { hasScope } = await import("../mcp/index.ts");
     expect(hasScope(["belege:bearbeiten"], "belege:lesen")).toBe(true);
     expect(hasScope(["belege:buchen"], "belege:lesen")).toBe(true);
@@ -395,5 +420,10 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(hasScope(["belege:bearbeiten"], "belege:buchen")).toBe(false);
     expect(hasScope(["belege:buchen"], "belege:anlegen")).toBe(false);
     expect(hasScope(["belege:anlegen"], "belege:buchen")).toBe(false);
+    expect(hasScope(["belege:dateien"], "belege:lesen")).toBe(true);
+    for (const scope of ["belege:anlegen", "belege:bearbeiten", "belege:buchen"] as const) {
+      expect(hasScope(["belege:dateien"], scope), scope).toBe(false);
+      expect(hasScope([scope], "belege:dateien"), scope).toBe(false);
+    }
   });
 });

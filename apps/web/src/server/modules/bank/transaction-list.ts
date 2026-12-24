@@ -9,6 +9,7 @@ import {
   bankDuplicateProposalEligibleSql,
   bankNeutralizedSql,
   bankOpenAmountSql as openAmountSql,
+  bankOhneAuszugSql,
 } from "../../db/bank-open.ts";
 import { STANDARD_SORTIERUNG, umsatzReihenfolge, type UmsatzSortierung } from "./umsatzliste.ts";
 import { bankTransactionMatch } from "./search.ts";
@@ -27,6 +28,8 @@ export type UmsatzSucheFelder = {
   bis?: string | undefined;
   richtung?: "zugang" | "abgang" | undefined;
   dublette?: boolean | undefined;
+  /** Nur Umsätze, die auf keinem nicht stornierten Kontoauszug stehen (#2546) */
+  ohneAuszug?: boolean | undefined;
 };
 
 export const UMSATZ_LISTENLIMIT = 500;
@@ -48,7 +51,7 @@ export async function countOpenTransactions(accountId: string): Promise<number> 
 
 /** Filter und Suche der Umsatzliste; mehrere Konten in „Alle Konten“ der Bankseite, wohin „Alle anzeigen“ der Schnellsuche führt (#617) */
 function bedingungen(accountIds: string | readonly string[], filter: TransactionFilter, suche: UmsatzSuche) {
-  const { text: search, von, bis, richtung, dublette }: UmsatzSucheFelder = typeof suche === "string" ? { text: suche } : suche;
+  const { text: search, von, bis, richtung, dublette, ohneAuszug }: UmsatzSucheFelder = typeof suche === "string" ? { text: suche } : suche;
   const conditions = [inArray(schema.bankTransactions.bankAccountId, typeof accountIds === "string" ? [accountIds] : [...accountIds])];
   if (filter === "offen") conditions.push(...offen());
   if (filter === "zugeordnet") conditions.push(sql`${openAmountSql} = 0`);
@@ -57,6 +60,7 @@ function bedingungen(accountIds: string | readonly string[], filter: Transaction
   if (richtung === "zugang") conditions.push(sql`${schema.bankTransactions.amount} > 0`);
   if (richtung === "abgang") conditions.push(sql`${schema.bankTransactions.amount} < 0`);
   if (dublette) conditions.push(bankDuplicatePendingSql);
+  if (ohneAuszug) conditions.push(bankOhneAuszugSql);
   if (search.trim()) {
     // Wie die Schnellsuche, dazu der Betrag als Text („19.9“ findet 19,90 €)
     conditions.push(
@@ -100,6 +104,7 @@ const spalten = () => ({
   bankAccountId: schema.bankTransactions.bankAccountId,
   bookingDate: schema.bankTransactions.bookingDate,
   amount: schema.bankTransactions.amount,
+  currency: schema.bankTransactions.currency,
   counterpartyName: schema.bankTransactions.counterpartyName,
   counterpartyIban: schema.bankTransactions.counterpartyIban,
   purpose: schema.bankTransactions.purpose,

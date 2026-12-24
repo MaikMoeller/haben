@@ -13,7 +13,7 @@
   <Category>Backup: Productivity:</Category>
   <TemplateURL>https://raw.githubusercontent.com/Speicherstadt/haben/main/deploy/unraid/haben-backup.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/Speicherstadt/haben/main/apps/web/public/icon-512.png</Icon>
-  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <ExtraParams>--restart unless-stopped -v haben-backup-export:/run/haben-export:ro</ExtraParams>
   <Requires>haben-db und haben: https://haben.app/unraid.html</Requires>
   <Config Name="Datenbank-Passwort" Target="PGPASSWORD" Default="" Mode="" Description="Dasselbe Passwort wie in haben-db" Type="Variable" Display="always" Required="true" Mask="true"/>
   <Config Name="Backup-Passwort" Target="RESTIC_PASSWORD" Default="" Mode="" Description="Verschlüsselt das Backup, im Terminal: openssl rand -base64 32. Im Passwortmanager sichern, ohne es ist das Backup wertlos." Type="Variable" Display="always" Required="true" Mask="true"/>
@@ -21,6 +21,7 @@
   <Config Name="Backup-Ziel" Target="/backups" Default="/mnt/user/appdata/haben/backups" Mode="rw" Description="restic-Repository, wenn RESTIC_REPOSITORY /backups ist. Besser zusätzlich ein zweites System." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/haben/backups</Config>
   <Config Name="Repository" Target="RESTIC_REPOSITORY" Default="/backups" Mode="" Description="/backups oder ein zweites System: s3:…, rest:…, sftp:…, rclone:ABSCHNITT:PFAD für WebDAV, OneDrive und weitere (https://haben.app/installation-backup.html#repository-auf-einem-zweiten-system)" Type="Variable" Display="advanced" Required="true" Mask="false">/backups</Config>
   <Config Name="Datenbank-Host" Target="PGHOST" Default="haben-db" Mode="" Description="Name des Datenbank-Containers" Type="Variable" Display="advanced" Required="true" Mask="false">haben-db</Config>
+  <Config Name="Jahresarchive" Target="BACKUP_EXPORT" Default="true|false" Mode="" Description="Jahresarchive und DATEV-Stapel mitsichern" Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
   <Config Name="Uhrzeit" Target="BACKUP_TIME" Default="03:15" Mode="" Description="Tägliches Backup um HH:MM" Type="Variable" Display="advanced" Required="true" Mask="false">03:15</Config>
   <Config Name="Test-Restore alle Tage" Target="RESTORE_CHECK_DAYS" Default="7" Mode="" Description="0 schaltet ihn ab" Type="Variable" Display="advanced" Required="false" Mask="false">7</Config>
   <Config Name="rclone-Konfiguration" Target="RCLONE_CONFIG" Default="/var/lib/haben-backup/rclone.conf" Mode="" Description="Pfad der rclone-Konfiguration im Container, nur für ein rclone:Ziel. Die Datei zusätzlich als Pfad /var/lib/haben-backup/rclone.conf einhängen (Zugriffsart Nur lesen); Vorgabe ist derselbe Pfad." Type="Variable" Display="advanced" Required="false" Mask="false">/var/lib/haben-backup/rclone.conf</Config>

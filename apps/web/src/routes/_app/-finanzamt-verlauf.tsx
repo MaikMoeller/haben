@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FormDialog } from "../../components/FormDialog.tsx";
-import { type HistoryEntry, HistoryList, type HistoryStatus } from "../../components/HistoryList.tsx";
+import { type HistoryEntry, HistoryList, type HistoryStatus, outcomeTicket } from "../../components/HistoryList.tsx";
 import { Status } from "../../components/Status.tsx";
 import { formatDateTime } from "../../lib/format.ts";
 import { type Data, STATUS_LABEL } from "./-finanzamt-daten.ts";
@@ -30,7 +30,7 @@ function eintrag(m: Nachricht): HistoryEntry {
   return {
     id: m.id,
     title: <Betreff nachricht={m} />,
-    facts: [m.transferTicket && `Ticket ${m.transferTicket}`],
+    facts: [outcomeTicket(m)],
     status: nachrichtStatus(m),
   };
 }
@@ -50,6 +50,7 @@ function nachrichtStatus(m: Nachricht): HistoryStatus {
 function Betreff({ nachricht: m }: { nachricht: Nachricht }) {
   const [offen, setOffen] = useState(false);
   const status = nachrichtStatus(m);
+  const beleg = outcomeTicket(m);
   return (
     <>
       <button type="button" className="link-button" aria-haspopup="dialog" onClick={() => setOffen(true)}>
@@ -62,12 +63,12 @@ function Betreff({ nachricht: m }: { nachricht: Nachricht }) {
             <Status tone={status.tone} emphasis={status.emphasis} detail={status.detail} inline>
               {status.label}
             </Status>
-            {m.transferTicket ? `, Ticket ${m.transferTicket}` : ""}
+            {beleg && `, ${beleg}`}
           </p>
           {!m.ok && (
             // Klartext zuerst, der Code dahinter (DESIGN.md, Klartext zuerst); „Fehler“ sagt schon der Status darüber
             <p className="small verlauf-dialog-fehler">
-              {m.message} <span className="muted">Code {m.code}</span>
+              {m.message} {m.code !== -1 && <span className="muted">Code {m.code}</span>}
             </p>
           )}
           <pre className="small verlauf-dialog-text">{m.text}</pre>

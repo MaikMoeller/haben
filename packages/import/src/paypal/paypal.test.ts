@@ -379,6 +379,39 @@ describe("Auszug und Aktivitätenexport", () => {
     expect(batch("P").movements).toMatchObject([{ sourceEventId: Gutschrift.id, amount: 4_200, references: { eventCode: "T0300" } }]);
   });
 
+  it("gibt die Bankreferenz als EndToEndId an den Umsatz und die Bewegung, nicht an die Gebühr und nicht in den Zweck (#1949)", () => {
+    const gutschrift = tx({ id: "3CC00000CC0000003", eventCode: "T0300", status: "P", amount: 699, fee: 0, bankReferenceId: "1234567890123" });
+    const zahlung = tx({ id: "2BB00000BB0000002", eventCode: "T0003", amount: -699, fee: 0 });
+    const mitGebuehr = tx({ id: "4DD00000DD0000004", bankReferenceId: "1234567890124" });
+    const classified = classify([gutschrift, zahlung, mitGebuehr], window);
+    const auszug = paypalStatement(classified.entries);
+    expect(auszug.transactions.map((t) => [t.bankReference, t.endToEndId])).toEqual([
+      ["2BB00000BB0000002", undefined],
+      ["3CC00000CC0000003", "1234567890123"],
+      ["4DD00000DD0000004", "1234567890124"],
+      ["4DD00000DD0000004-gebuehr", undefined],
+    ]);
+    const batch = paypalBatch({
+      externalAccountId: "A",
+      classified,
+      dateFrom: window.dateFrom,
+      dateTo: window.dateTo,
+      fetchedAt: "2026-11-01T06:00:00Z",
+      fetchId: "x",
+    });
+    expect(batch.movements.map((m) => [m.sourceEventId, m.component, m.references.endToEndId])).toEqual([
+      ["2BB00000BB0000002", "main", undefined],
+      ["3CC00000CC0000003", "main", "1234567890123"],
+      ["4DD00000DD0000004", "main", "1234567890124"],
+      ["4DD00000DD0000004", "fee", undefined],
+    ]);
+    // Derselbe Dubletten-Hash wie ohne Referenz: Schon übernommene Zeilen und die CSV erkennt Haben weiter wieder
+    const ohne = paypalStatement(
+      classify([{ ...gutschrift, bankReferenceId: undefined }, zahlung, { ...mitGebuehr, bankReferenceId: undefined }], window).entries,
+    );
+    expect(withDedupHashes(auszug.transactions).map((t) => t.dedupHash)).toEqual(withDedupHashes(ohne.transactions).map((t) => t.dedupHash));
+  });
+
   it("ergibt als Summe aller Umsätze Betrag plus Gebühr der übernommenen Zeilen", async () => {
     const { entries } = classify(await load(), window);
     const summe = paypalStatement(entries).transactions.reduce((s, t) => s + t.amount, 0);

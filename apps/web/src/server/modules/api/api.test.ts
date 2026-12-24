@@ -140,6 +140,22 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
   });
 
   describe("Anmeldung und Rechte", () => {
+    it("lässt auf einer nur lesbaren Instanz trotz Schreibrecht nur das Lesen zu (#947)", async () => {
+      const t = await token(["kontakte:lesen", "kontakte:schreiben"]);
+      const config = (await import("../../env.ts")).env();
+      const vorher = config.HABEN_READONLY;
+      config.HABEN_READONLY = true;
+      try {
+        expect((await call(t, "GET", "/kontakte")).status).toBe(200);
+        const antwort = await call(t, "POST", "/kontakte", kunde);
+        expect(antwort.status).toBe(403);
+        expect(antwort.json?.error?.message).toContain("Diese Instanz ist nur lesbar.");
+        expect(await sql`select id from contacts`).toHaveLength(0);
+      } finally {
+        config.HABEN_READONLY = vorher;
+      }
+    });
+
     it("lehnt fehlende, falsche, widerrufene Tokens und ausgeschalteten Zugang mit 401 im JSON-Format ab", async () => {
       const t = await token(["kontakte:lesen"]);
       const missing = await call(null, "GET", "/kontakte");
@@ -955,6 +971,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/belege/{id}",
         "/belege/{id}/buchen",
         "/belege/{id}/buchungsvorschau",
+        "/belege/{id}/datei",
         "/kontakte",
         "/kontakte/{id}",
         "/kontakte/{id}/mandate",

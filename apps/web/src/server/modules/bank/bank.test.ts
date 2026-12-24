@@ -405,7 +405,7 @@ describe.skipIf(!testDatabaseUrl)("Bankabgleich (Postgres)", () => {
       kind: "geldtransit",
       reasons: ["Gegenkonto ist dein Konto Steuerkonto"],
       counterAccountId: tax.accountId,
-      counterpart: { id: into!.id, bookingDate: "2026-10-02", amount: 60_000, counterpartyName: "Tristan Teufel" },
+      counterpart: { id: into!.id, bookingDate: "2026-10-02", amount: 60_000, counterpartyName: "Tristan Teufel", kontoName: "Steuerkonto" },
     });
     expect((await bank.transactionDetail(debit!.id))?.direct).toEqual({
       kind: "ustVorauszahlung",
@@ -1007,7 +1007,7 @@ describe.skipIf(!testDatabaseUrl)("Bankabgleich (Postgres)", () => {
     const parts = await sql`select id from bank_transactions where bank_reference like 'payout-98765|%' order by amount`;
     expect(parts).toHaveLength(2);
     const detail = (await bank.transactionDetail(bankSide!.id))?.direct;
-    expect(detail).toMatchObject({ kind: "geldtransit", counterpart: { amount: -7_771 } });
+    expect(detail).toMatchObject({ kind: "geldtransit", counterpart: { amount: -7_771, kontoName: "Shopify" } });
     expect([detail!.counterpart!.id, ...detail!.counterpart!.payoutIds!].sort()).toEqual(parts.map((p) => p.id).sort());
     // Von der Seite eines Teils: dieselbe Bankbuchung, die anderen Teile kommen mit
     expect((await bank.transactionDetail(parts[0]!.id))?.direct).toMatchObject({ counterpart: { id: bankSide!.id, payoutIds: [parts[1]!.id] } });

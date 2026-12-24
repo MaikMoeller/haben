@@ -309,8 +309,7 @@ describe.skipIf(!testDatabaseUrl)("Durchschnittssatz § 24 UStG am Eingangsbeleg
     const id = await draft({ amounts: [FIREWOOD], averageTaxRateApplies: true, category: "einfuhrumsatzsteuer" });
     const { document, amounts, positionen } = (await documents.getDocument(id))!;
     const issue = documents.bookingIssueList(document, amounts, "2026-09-20", positionen).find((i) => i.text.includes("Einfuhrumsatzsteuer steht"));
-    expect(issue).toBeDefined();
-    expect(issue!.feld).toBeUndefined();
+    expect(issue?.feld).toBe("positions");
   }, 60_000);
 
   it("über 25 % nimmt schon das Speichern nicht an", async () => {

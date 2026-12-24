@@ -1,11 +1,11 @@
-import { periodKey, periodLabel, zmEuro, type VatPeriod, type ZmZeile } from "@haben/core";
+import { periodLabel, zmEuro, type VatPeriod, type ZmZeile } from "@haben/core";
 import { and, eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { lockFileUse } from "../../db/file-in-use.ts";
 import { db, schema } from "../../db/index.ts";
 import { loadFile, sha256Of, storeFile } from "../../storage.ts";
 import { today } from "../../today.ts";
-import { underSendLock } from "../elster/index.ts";
+import { SPERRE, underSendLock } from "../elster/index.ts";
 import { VatError } from "./vat.ts";
 import { abgabetagProblem, protocolFilename, protokollProblem } from "./vermerk-protokoll.ts";
 import { zmOverview } from "./zm.ts";
@@ -61,7 +61,7 @@ function gleicheZeilen(a: readonly ZmZeile[], b: readonly ZmZeile[]): boolean {
  * das Senden sperrt. Weichen die bestätigten Zeilen vom Stand der Rechnungen ab, lehnt Haben ab.
  */
 export function vermerkeZmAbgabe(actor: string, period: VatPeriod, input: ZmVermerkInput, heute = today()) {
-  return underSendLock(`haben.zm.${periodKey(period)}`, "send", async () => {
+  return underSendLock(SPERRE.zm(period), "send", async () => {
     const problem = zmVermerkProblem(input, period, heute);
     if (problem) throw new VatError(problem);
     const kennung = input.kennung.trim();

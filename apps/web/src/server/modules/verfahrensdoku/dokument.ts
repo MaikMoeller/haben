@@ -20,6 +20,7 @@ const VERSIEGELT = [
   "festgeschriebene Angebote mit Positionen, Anhängen und PDF",
   "gebuchte Anlagen mit den Angaben, die ab der ersten Buchung fest sind",
   "Lohnabrechnungen mit PDF sowie Stornos von Belegen und Lohnabrechnungen",
+  "festgeschriebene Kontoauszüge mit Datei und Umsätzen sowie ihre Stornos",
 ];
 
 function system(s: InstanzStand): ReturnType<typeof kernAbschnitt> {

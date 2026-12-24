@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
 import { openBooks } from "../buchhaltung/index.ts";
+import { prepareCostCenterCodes } from "../kostenstellen/index.ts";
 import { lockInvoice } from "./advance-vat.ts";
 import { aufgehobenProblem, originalProblem, reductionProblem } from "./correction-checks.ts";
 import { korrekturMismatch, korrekturZeilen, type KorrigierteRechnung } from "./fremdkorrektur-uebernommen-pruefung.ts";
@@ -13,10 +14,9 @@ import { cancelledForeignInvoice, taxesOf } from "./fremdstorno.ts";
 import { hebtGanzAuf } from "./fremdstorno-pruefung.ts";
 import { fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsystem.ts";
 import { InvoiceError } from "./invoice-error.ts";
-import { postInvoice } from "./invoice-replacement-posting.ts";
 import { correctionBasis } from "./invoice-taxes.ts";
 import { getInvoice, type Invoice } from "./invoices.ts";
-import { createTakenOverInvoice, postForeignInvoice } from "./rechnung-uebernehmen.ts";
+import { bookTakenOverInvoice, createTakenOverInvoice, postForeignInvoice, type TakenOverInvoice } from "./rechnung-uebernehmen.ts";
 import { versteuerungIssues } from "./versteuerung-pruefung.ts";
 
 /*
@@ -94,9 +94,9 @@ async function standProblem(q: Db | Tx, invoice: Invoice, vorher: number, danach
   return aufgehoben ? `${aufgehoben}.` : null;
 }
 
-/** Die übernommene Rechnung, gesperrt, wenn sie sich korrigieren lässt; sonst der Grund als InvoiceError */
-async function correctableOriginal(tx: Tx, id: string, issueDate: string) {
-  await lockInvoice(tx, id);
+/** Die übernommene Rechnung, mit `sperren` gesperrt, wenn sie sich korrigieren lässt; sonst der Grund als InvoiceError */
+async function correctableOriginal(tx: Tx, id: string, issueDate: string, sperren: boolean) {
+  if (sperren) await lockInvoice(tx, id);
   const data = await getInvoice(id, tx);
   const original = data?.invoice;
   if (!original || original.externalSource !== schema.FREMDSYSTEM || original.kind !== "rechnung" || original.status !== "final")
@@ -104,13 +104,75 @@ async function correctableOriginal(tx: Tx, id: string, issueDate: string) {
   const problem = await originalProblem(original, tx);
   if (problem) throw new InvoiceError(`${problem}.`);
   if (issueDate < original.issueDate) throw new InvoiceError(`Die Korrektur ist älter als die Rechnung ${original.number}.`);
-  return original;
+  // Die Kostenstellen gelten beim Übernehmen für die ganze Rechnung, jede Position trägt dieselben (#3806)
+  const { kost1Id = null, kost2Id = null } = data.lines[0] ?? {};
+  return { original, kostenstellen: { kost1Id, kost2Id } };
 }
 
-/**
- * Übernimmt die Korrektur als festgeschriebenen Beleg und bucht sie. Ohne lesbare E-Rechnung lehnt Haben ab: Nur sie belegt
- * Bezug (BT-25) und Beträge je Satz.
- */
+/** Die E-Rechnung einer Korrektur; ohne lesbare lehnt Haben ab: Nur sie belegt Bezug (BT-25) und Beträge je Satz */
+export async function leseKorrektur(file: { bytes: Uint8Array; filename: string; mimeType: string }) {
+  if (!looksLikePdf(file.bytes)) throw new InvoiceError("Das Original muss ein PDF sein.");
+  const read = await readEInvoice(file).catch(() => null);
+  if (!read) throw new InvoiceError("Eine Korrektur aus dem Fremdsystem übernimmt Haben nur aus einer E-Rechnung (ZUGFeRD) im PDF.");
+  return read;
+}
+
+/** Prüft und stellt die Korrektur zusammen, ohne zu schreiben: fürs Übernehmen und für die Buchungsvorschau (#3743, ohne `sperren`) */
+export async function bereiteKorrekturVor(
+  tx: Tx,
+  input: z.output<typeof foreignCorrectionSchema>,
+  read: Awaited<ReturnType<typeof leseKorrektur>>,
+  pdf: Uint8Array,
+  sperren: boolean,
+) {
+  const company = await openBooks(tx);
+  const { original, kostenstellen } = await correctableOriginal(tx, input.invoiceId, input.issueDate, sperren);
+  if (hebtGanzAuf(read.invoice.taxes, await taxesOf(tx, original.id)))
+    throw new InvoiceError(`Die Datei hebt die Rechnung ${original.number} ganz auf; übernimm sie als Storno.`);
+  const geprueft = await dateiProblem(tx, read.invoice, original, input);
+  if (!geprueft.zeilen) throw new InvoiceError(`Die E-Rechnung in der Datei passt nicht: ${geprueft.problem}.`);
+  const issues = await versteuerungIssues(company, input.issueDate, tx);
+  if (issues.length > 0) throw new InvoiceError(`Noch nicht bereit: ${issues.join(", ")}.`);
+  const [contact] = await tx.select().from(schema.contacts).where(eq(schema.contacts.id, original.contactId!));
+  if (!contact) throw new InvoiceError("Der Kunde der Rechnung fehlt.");
+  // Die Korrektur erbt die Kostenstellen der Rechnung, auch archivierte
+  // Nicht entfernen: sperrt sie vor dem ersten Audit-Eintrag, sonst Deadlock mit dem, der eine gerade ändert (#1978)
+  if (sperren) await prepareCostCenterCodes(tx, [kostenstellen]);
+  const { priceMode, totals, lines } = geprueft.zeilen;
+  const beleg: TakenOverInvoice = {
+    company,
+    contact,
+    number: input.number,
+    issueDate: input.issueDate,
+    dueDate: input.issueDate,
+    paymentTermDays: 0,
+    serviceFrom: original.serviceFrom,
+    serviceTo: original.serviceTo,
+    serviceDate: original.serviceDate,
+    // Die Behandlung der Rechnung, nicht die von heute (Abschn. 19.7 Abs. 3 UStAE, wie beim Storno)
+    taxTreatment: original.taxTreatment,
+    exemptionReason: original.exemptionReason,
+    taxDetails: original.taxDetails,
+    note: `Korrektur der Rechnung ${original.number} aus dem Fremdsystem übernommen; das PDF ist das Original.`,
+    // Dieselbe Bestellung wie die Rechnung, wie bei der Korrektur in Haben; der Verwendungszweck gehört zur Zahlung der Rechnung (#2554)
+    referenzen: {
+      buyerOrderReference: original.buyerOrderReference,
+      sellerOrderReference: original.sellerOrderReference,
+      paymentReference: "",
+    },
+    priceMode,
+    totals,
+    lines: lines.map((line) => ({ ...line, ...kostenstellen })),
+    pdf,
+    xml: read.xml,
+    origin: { externalSource: schema.FREMDSYSTEM, externalId: input.number },
+    korrektur: { correctsId: original.id, original },
+  };
+  const description = `Korrektur ${input.number} zu Rechnung ${original.number} aus dem Fremdsystem · ${contact.name}`;
+  return { beleg, corrects: original, description };
+}
+
+/** Übernimmt die Korrektur als festgeschriebenen Beleg und bucht sie */
 export async function adoptForeignCorrectionFile(
   actor: string,
   raw: ForeignCorrectionInput,
@@ -118,65 +180,18 @@ export async function adoptForeignCorrectionFile(
   danach?: NachDemBuchen,
 ): Promise<{ id: string }> {
   const input = foreignCorrectionSchema.parse(raw);
-  if (!looksLikePdf(file.bytes)) throw new InvoiceError("Das Original muss ein PDF sein.");
-  const read = await readEInvoice(file).catch(() => null);
-  if (!read) throw new InvoiceError("Eine Korrektur aus dem Fremdsystem übernimmt Haben nur aus einer E-Rechnung (ZUGFeRD) im PDF.");
+  const read = await leseKorrektur(file);
   try {
     return await postForeignInvoice(actor, file.bytes, async (tx) => {
-      const company = await openBooks(tx);
-      const original = await correctableOriginal(tx, input.invoiceId, input.issueDate);
-      if (hebtGanzAuf(read.invoice.taxes, await taxesOf(tx, original.id)))
-        throw new InvoiceError(`Die Datei hebt die Rechnung ${original.number} ganz auf; übernimm sie als Storno.`);
-      const geprueft = await dateiProblem(tx, read.invoice, original, input);
-      if (!geprueft.zeilen) throw new InvoiceError(`Die E-Rechnung in der Datei passt nicht: ${geprueft.problem}.`);
-      const issues = await versteuerungIssues(company, input.issueDate, tx);
-      if (issues.length > 0) throw new InvoiceError(`Noch nicht bereit: ${issues.join(", ")}.`);
-      const [contact] = await tx.select().from(schema.contacts).where(eq(schema.contacts.id, original.contactId!));
-      if (!contact) throw new InvoiceError("Der Kunde der Rechnung fehlt.");
+      const { beleg, corrects, description } = await bereiteKorrekturVor(tx, input, read, file.bytes, true);
       // Nach der Sperre der Rechnung, vor dem ersten Schreiben: Nummernkreis, dann Hash-Kette (#2569)
       const numbering = await raiseCounterForForeignNumber(tx, input.number, input.issueDate);
-      const { priceMode, totals, lines } = geprueft.zeilen;
-      const korrektur = await createTakenOverInvoice(tx, {
-        company,
-        contact,
-        number: input.number,
-        issueDate: input.issueDate,
-        dueDate: input.issueDate,
-        paymentTermDays: 0,
-        serviceFrom: original.serviceFrom,
-        serviceTo: original.serviceTo,
-        serviceDate: original.serviceDate,
-        // Die Behandlung der Rechnung, nicht die von heute (Abschn. 19.7 Abs. 3 UStAE, wie beim Storno)
-        taxTreatment: original.taxTreatment,
-        exemptionReason: original.exemptionReason,
-        taxDetails: original.taxDetails,
-        note: `Korrektur der Rechnung ${original.number} aus dem Fremdsystem übernommen; das PDF ist das Original.`,
-        // Dieselbe Bestellung wie die Rechnung, wie bei der Korrektur in Haben; der Verwendungszweck gehört zur Zahlung der Rechnung (#2554)
-        referenzen: {
-          buyerOrderReference: original.buyerOrderReference,
-          sellerOrderReference: original.sellerOrderReference,
-          paymentReference: "",
-        },
-        priceMode,
-        totals,
-        lines,
-        pdf: file.bytes,
-        xml: read.xml,
-        origin: { externalSource: schema.FREMDSYSTEM, externalId: input.number },
-        korrektur: { correctsId: original.id, original },
-      });
+      const korrektur = await createTakenOverInvoice(tx, beleg);
       // Dieselben Grenzen wie beim Festschreiben einer eigenen Korrektur, mit allen Korrekturen der Rechnung
-      const grenze = await reductionProblem(korrektur, original, tx);
+      const grenze = await reductionProblem(korrektur, corrects, tx);
       if (grenze) throw new InvoiceError(`${grenze}.`);
       await assertForeignNumberingCurrent(tx, numbering);
-      await postInvoice(
-        tx,
-        korrektur,
-        totals,
-        company,
-        original,
-        `Korrektur ${input.number} zu Rechnung ${original.number} aus dem Fremdsystem · ${contact.name}`,
-      );
+      await bookTakenOverInvoice(tx, korrektur, beleg.totals, beleg.company, corrects, description);
       await danach?.(tx, korrektur.id);
       return { id: korrektur.id };
     });

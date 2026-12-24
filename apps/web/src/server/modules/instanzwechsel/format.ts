@@ -65,4 +65,8 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // keinen (companySchema in stammdaten/company.ts, das Feld ist optional).
 // 36: Zahlungsziel am Kontakt (paymentTermDays, #2585). Eine ältere Datei hat keins; ihre Kontakte bekommen keins (contactSchema in
 // stammdaten/contact-input.ts, das Feld ist optional).
-export const SETTINGS_EXPORT_VERSION = 36;
+// 37: Markenprofile (#245): alle Profile mit Kontaktangaben, Zahlungskonto, Logo und Briefpapier, das Profil am Kontakt.
+// Eine ältere Datei hat nur das Standardprofil mit Logo und Briefpapier daneben (logo, background); ihre Kontakte nutzen es.
+// 38: Erste Voranmeldung und erste Jahreserklärung aus Haben in den Firmendaten (#3662). Eine ältere Datei hat sie nicht; die Firma
+// behält ihre, in einer neuen Instanz also keine (companySchema in stammdaten/company.ts, die Felder sind optional).
+export const SETTINGS_EXPORT_VERSION = 38;

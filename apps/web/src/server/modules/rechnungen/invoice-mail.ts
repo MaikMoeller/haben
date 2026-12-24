@@ -24,7 +24,7 @@ import { attachmentsForMail, listInvoiceAttachments } from "./attachments.ts";
 import { listQuoteAttachments, quoteAttachmentsForMail } from "./quote-attachments.ts";
 import { invoiceDocumentTotals } from "./invoice-taxes.ts";
 import { invoiceTitle, withCurrentBuyer } from "./invoice-document.ts";
-import { escapeHtml, loadMailSettings, MailError, send } from "../mail/index.ts";
+import { copyAddress, escapeHtml, loadMailSettings, MailError, send } from "../mail/index.ts";
 import { fillTemplate, kundenNamen } from "./beleg-platzhalter.ts";
 import { mailChoices } from "./mail-vorlagen.ts";
 import { replacedByNumber } from "./quote-revision.ts";
@@ -102,6 +102,11 @@ export const invoiceMailSchema = outgoingMailSchema.extend({
 });
 
 export type InvoiceMail = z.input<typeof invoiceMailSchema>;
+
+function blindCopy({ copyToMe }: { copyToMe: boolean }, settings: Parameters<typeof copyAddress>[0]) {
+  const bcc = copyToMe ? copyAddress(settings) : "";
+  return bcc ? { bcc } : {};
+}
 
 /** Zusätzliche Anhänge zur Auswahl im Formular */
 const choosable = (list: { id: string; filename: string; size: number }[]) => list.map(({ id, filename, size }) => ({ id, filename, size }));
@@ -191,6 +196,7 @@ export async function invoiceMailDraft(invoiceId: string, senderName = "") {
     /** Zusätzliche Anhänge an der Rechnung zur Auswahl */
     extraAttachments: choosable(await listInvoiceAttachments(invoiceId)),
     configured: Boolean(settings),
+    copyPossible: copyAddress(settings) !== "",
   };
 }
 
@@ -204,7 +210,7 @@ export async function sendInvoiceMail(actor: string, invoiceId: string, input: I
     kind: "rechnung",
     to: mail.to,
     ...(mail.ansprechpartnerCopy && ansprechpartnerEmailOf(invoice.buyer) ? { cc: ansprechpartnerEmailOf(invoice.buyer) } : {}),
-    ...(mail.copyToMe ? { bcc: settings.fromAddress } : {}),
+    ...blindCopy(mail, settings),
     subject: mail.subject,
     ...mailBody(mail.body, legalSignature(company, invoice.language)),
     attachments: [...(await invoiceAttachments(invoice)), ...extra],
@@ -253,6 +259,7 @@ export async function dunningMailDraft(dunningId: string, senderName = "") {
     signature: legalSignature(company),
     attachments: [dunningFilename(dunning.level as DunningLevel, invoice.number!, company.name)],
     configured: Boolean(settings),
+    copyPossible: copyAddress(settings) !== "",
   };
 }
 
@@ -264,7 +271,7 @@ export async function sendDunningMail(actor: string, dunningId: string, input: O
     kind: "mahnung",
     to: mail.to,
     ...(mail.ansprechpartnerCopy && ansprechpartnerEmailOf(invoice.buyer) ? { cc: ansprechpartnerEmailOf(invoice.buyer) } : {}),
-    ...(mail.copyToMe ? { bcc: settings.fromAddress } : {}),
+    ...blindCopy(mail, settings),
     subject: mail.subject,
     ...mailBody(mail.body, legalSignature(company)),
     attachments: [await generatedPdfAttachment(dunningFilename(dunning.level as DunningLevel, invoice.number!, company.name), dunning)],
@@ -344,6 +351,7 @@ export async function quoteMailDraft(quoteId: string, senderName = "") {
     /** Zusätzliche Anhänge am Angebot zur Auswahl */
     extraAttachments: choosable(await listQuoteAttachments(quoteId)),
     configured: Boolean(settings),
+    copyPossible: copyAddress(settings) !== "",
   };
 }
 
@@ -356,7 +364,7 @@ export async function sendQuoteMail(actor: string, quoteId: string, input: Invoi
   return send(actor, {
     kind: "angebot",
     to: mail.to,
-    ...(mail.copyToMe ? { bcc: settings.fromAddress } : {}),
+    ...blindCopy(mail, settings),
     subject: mail.subject,
     ...mailBody(mail.body, legalSignature(company, quote.language)),
     attachments: [await generatedPdfAttachment(quoteFilename(quote), quote), ...extra],

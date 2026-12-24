@@ -211,26 +211,34 @@ export async function neu(k: Kontext, a: NeuAngaben): Promise<void> {
     k.aus("(vollständiges Beispiel für Authelia: docs/installation-sso.md, „Authelia konfigurieren“).");
   }
 
+  const fertig = (einrichtungscode: string | null) => {
+    zuFirmen(k);
+    k.json?.({ name: a.name, domain: a.domain, verzeichnis: dir, version, gestartet: a.starten, einrichtungscode });
+  };
+
   if (!a.starten) {
     k.aus(`Nicht gestartet (--nicht-starten). Der erste Start, ${zumErstenStart(a, dir)}`);
     for (const zeile of ersterStart(k, a, dir)) k.aus(zeile);
     if (!a.sso) k.aus("Den Einrichtungscode zeigt danach: docker compose logs app");
-    zuFirmen(k);
-    return;
+    return fertig(null);
   }
   await starten(k, a, dir, version);
   k.aus("");
   if (a.sso) {
     k.aus(`Fertig. Einrichten: https://${a.domain}/setup, angemeldet als Mitglied von haben-${a.name}-inhaber.`);
-    zuFirmen(k);
-    return;
+    return fertig(null);
   }
   const logs = await compose(k, dir, ["logs", "app"]);
+  if (k.json && logs.code !== 0) {
+    fertig(null);
+    abbrechen(`${a.name}: Die App läuft, aber der Einrichtungscode ließ sich nicht abfragen. Prüfe in ${dir} die Ausgabe von docker compose logs app.`);
+  }
   const code = logs.stdout
     .split("\n")
     .filter((z) => z.includes("Einrichtungscode"))
     .at(-1);
-  if (code) k.aus(code.replace(/^[^|]*\| /, ""));
+  if (code && !k.json) k.aus(code.replace(/^[^|]*\| /, ""));
   k.aus(`Fertig. Einrichten: https://${a.domain}/setup mit dem Einrichtungscode.`);
-  zuFirmen(k);
+  // Den Code nur an den Aufrufer geben, nie ins Log der Steuerzentrale (stderr).
+  fertig(code?.match(/Einrichtungscode für .*?\/setup: ([A-Za-z0-9-]+)\s*$/)?.[1] ?? null);
 }

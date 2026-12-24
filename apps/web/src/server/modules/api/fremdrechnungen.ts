@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { db } from "../../db/index.ts";
 import { documentFileProblem, einliefernAusgang, outgoingBySha256, outgoingEntry, type OutgoingRow } from "../belege/index.ts";
-import { foreignDeliveryCheck, foreignInvoiceAngabenSchema, getInvoice } from "../rechnungen/index.ts";
+import { findCostCenters } from "../kostenstellen/index.ts";
+import { foreignDeliveryCheck, foreignInvoiceAngabenSchema, getInvoice, type ForeignInvoiceAngaben } from "../rechnungen/index.ts";
 import { loadFile, sha256Of, sniff } from "../../storage.ts";
 import { fail, fileProblemFailure, MAX_DOCUMENT_MB, notFound, ok, UPLOAD_LIMIT, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { contactProblem } from "./invoices.ts";
@@ -109,7 +111,7 @@ async function entryOut(row: OutgoingRow, baseUrl: string, check?: Check): Promi
 const angabenField = z.object({ angaben: foreignInvoiceAngabenSchema });
 
 /** angaben kommt als Text im Formular: erst JSON, dann dieselben Prüfungen wie im Formular */
-function parseAngaben(raw: string | undefined): { data: Record<string, unknown> | null } | { failure: ApiResult } {
+function parseAngaben(raw: string | undefined): { data: ForeignInvoiceAngaben | null } | { failure: ApiResult } {
   if (raw === undefined || raw.trim() === "") return { data: null };
   let json: unknown;
   try {
@@ -135,7 +137,7 @@ async function uploadHandler(request: ApiRequest): Promise<ApiResult> {
   const angaben = parseAngaben(input.data.angaben);
   if ("failure" in angaben) return angaben.failure;
   // Wie bei Entwürfen: einen unbekannten Kunden lehnt die API ab, statt ihn ins Formular zu legen
-  const kunde = await contactProblem((angaben.data as { contactId?: string } | null)?.contactId);
+  const kunde = await contactProblem(angaben.data?.contactId);
   if (kunde) return kunde;
 
   // Dieselbe Datei noch einmal: der vorhandene Eintrag, wie er ist, gleich mit welchen Angaben
@@ -147,6 +149,11 @@ async function uploadHandler(request: ApiRequest): Promise<ApiResult> {
       "unprocessable",
       `${check.art === "storno" ? "Ein Storno" : "Eine Korrektur"} übernimmt Haben nur aus der E-Rechnung in der Datei; bitte ohne angaben einliefern.`,
     );
+  const { issues } = await findCostCenters(db, angaben.data ?? {});
+  if (issues.length > 0) {
+    const benannt = issues.map(({ path, message }) => ({ path: `angaben.${path}`, message }));
+    return fail("unprocessable", issues.map(({ message }) => message).join(" "), { issues: benannt });
+  }
   const { row, duplicate } = await einliefernAusgang(request.actor, file, { tokenName: request.tokenName, angaben: angaben.data });
   // Bei einem gleichzeitigen Duplikat gelten die Angaben des ersten Einlieferns, nicht die geprüften
   return ok(await entryOut(row, request.baseUrl, duplicate ? undefined : check), duplicate ? 200 : 201, duplicate ? {} : { Location: location(row.id) });
@@ -175,7 +182,9 @@ export const EXTERNAL_INVOICE_ROUTES: ApiRoute[] = [
       201: { schema: "ExternalInvoice", description: "Abgelegt; Location zeigt auf den Stand" },
       200: { schema: "ExternalInvoice", description: "Diese Datei liegt schon in Haben; der Eintrag bleibt, wie er ist" },
     },
-    errors: { 422: "Ein Storno oder eine Korrektur mit angaben (beide übernimmt Haben nur aus der E-Rechnung) oder ein unbekannter Kunde in angaben" },
+    errors: {
+      422: "Ein Storno oder eine Korrektur mit angaben (beide übernimmt Haben nur aus der E-Rechnung) oder in angaben ein unbekannter Kunde oder eine unbekannte oder archivierte Kostenstelle",
+    },
     handler: uploadHandler,
   },
   {

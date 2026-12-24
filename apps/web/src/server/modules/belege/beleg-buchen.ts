@@ -5,7 +5,7 @@ import { addDocumentCashEntry, lockCash } from "../bank/index.ts";
 import { openBooks } from "../buchhaltung/index.ts";
 import { gbrPartnerWahl } from "../stammdaten/index.ts";
 import { freigabeAmAusfuehrung } from "../umsatzsteuer/index.ts";
-import { anlageAusBeleg } from "./beleg-anlage.ts";
+import { anlagenAusBeleg } from "./beleg-anlage.ts";
 import { betriebeDerPositionen } from "./beleg-betriebe.ts";
 import { type BelegBuchenOptionen, belegBeruehrtPrivatkonto, belegGesellschafter } from "./beleg-gesellschafter.ts";
 import { lockOpen } from "./beleg-speichern.ts";
@@ -13,11 +13,11 @@ import { belegBuchungstagIn, belegbuchungPlanen, belegSummen, bucheBelegzeilen, 
 import { belegZahlungBuchen, belegZahlungstag, zahlungGetrennt } from "./belegzahlung.ts";
 import { pruefeBuchungsreife } from "./buchungsreife.ts";
 import { kursAusstehend } from "./kurs.ts";
-import { belegKategorie, loadPositionen } from "./positionen.ts";
+import { loadPositionen } from "./positionen.ts";
 
 /** Wie bookDocument, in einer laufenden Transaktion; etwa zusammen mit der Zuordnung im Bankabgleich */
 export async function bookDocumentIn(tx: Tx, id: string, optionen: BelegBuchenOptionen = {}): Promise<void> {
-  const doc = await lockOpen(tx, id);
+  const doc = await lockOpen(tx, id, optionen.version);
   // Kasse vor der ersten Buchung sperren, wie beim Kassenbuch selbst (siehe lockCash)
   if (doc.payment === "kasse") await lockCash(tx);
   const company = await openBooks(tx);
@@ -47,7 +47,6 @@ export async function bookDocumentIn(tx: Tx, id: string, optionen: BelegBuchenOp
 
   // Je Satz die Beträge vom Beleg übernehmen, nicht nachrechnen: die Steuer steht auf der Rechnung.
   const totals = belegSummen(doc, amounts);
-  const asset = belegKategorie(positionen) === "anlage" ? doc.asset : null;
   const now = new Date();
   // Bar oder privat bezahlt und früher gebucht (#2147) oder privat mit „Bezahlt am“ (#3625): der Beleg gegen
   // Verbindlichkeiten, die Zahlung zum Tag der Zahlung; dann parkt er wie über die Bank bezahlt, die Zahlung gibt den
@@ -90,6 +89,6 @@ export async function bookDocumentIn(tx: Tx, id: string, optionen: BelegBuchenOp
     .update(schema.documents)
     .set({ status: "gebucht", gbrPartnerNumber: null, wartendVon: null, wartendFehler: null, vorsteuerAbzug, vorsteuerAnteil, lockedAt: now, updatedAt: now })
     .where(eq(schema.documents.id, id));
-  if (asset) await anlageAusBeleg(tx, id, asset, positionen, company, buchungstag, totals.net, wirksameBetraege);
+  await anlagenAusBeleg(tx, doc, positionen, company, buchungstag, wirksameBetraege, vorsteuerAnteil ?? true, anteile);
   await melden(tx, "beleg.gebucht", id);
 }

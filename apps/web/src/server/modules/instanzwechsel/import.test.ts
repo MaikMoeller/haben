@@ -15,6 +15,7 @@ const LAGER = { name: "Nordwerk GmbH, Lager Süd", adresszusatz: "Tor 3", strass
 const LIEFERANT = "5a2b8c4d-1e3f-4a5b-8c6d-7e8f9a0b1c2d";
 const NORD = "3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
 const LAYOUT = "4f1e2d3c-6b5a-4978-8a1b-2c3d4e5f6a70";
+const MARKE = "6c2d1e0f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
 const SCHRIFT = testschrift();
 const PNG = new Uint8Array(readFileSync(new URL("../../../../public/icon-192.png", import.meta.url)));
 const PDF = new TextEncoder().encode("%PDF-1.7\nAllgemeine Geschäftsbedingungen\n%%EOF\n");
@@ -85,7 +86,8 @@ function vergleichbar(datei: Datei) {
   };
 }
 
-describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => {
+// Jede Übernahme setzt das eigene Layout mit Typst zur Probe, die erste startet es; unter der Last der CI dauert das mehrere Sekunden
+describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { timeout: 30_000 }, () => {
   let instanzwechsel: typeof import("./index.ts");
   let storage: typeof import("../../storage.ts");
   let sql: postgres.Sql;
@@ -105,7 +107,7 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     leeren(
       sql,
     )`truncate company, einrichtung, bankverbindungen, contacts, contact_persons, text_blocks, articles, units, own_accounts, beleg_layouts, letterhead_profiles,
-      company_logo, letterhead_background, custom_fonts, quote_default_attachments, custom_pages, procedure_details, invoice_number_counters, quote_number_counters,
+      custom_fonts, quote_default_attachments, custom_pages, procedure_details, invoice_number_counters, quote_number_counters,
       mail_settings, tags, contact_tags, audit_log, audit_chain cascade`;
 
   beforeEach(async () => {
@@ -143,9 +145,9 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     await sql`insert into beleg_layouts(id, name, art, source, sha256, schema_version, packages)
       values (${LAYOUT}, 'Mein Layout', 'beleg', ${startvorlage("beleg")}, 'x', 1, '[]'::jsonb)`;
     // Wie ein Profil seit Migration 0312 (#113), mit accentFromLayout; ohne gilt es als Datei von davor
-    await sql`insert into letterhead_profiles(name, is_default, settings)
-      values ('Standard', true, ${JSON.stringify({ accent: "#1F6FEB", font: "plex-sans", accentFromLayout: false, layouts: { rechnung: { kind: "eigen", id: LAYOUT } } })}::jsonb)`;
-    await sql`insert into company_logo(id, logo, format, sha256) values (1, ${Buffer.from(PNG)}, 'png', 'x')`;
+    await sql`insert into letterhead_profiles(name, is_default, settings, logo, logo_format, logo_sha256)
+      values ('Standard', true, ${JSON.stringify({ accent: "#1F6FEB", font: "plex-sans", accentFromLayout: false, layouts: { rechnung: { kind: "eigen", id: LAYOUT } } })}::jsonb,
+        ${Buffer.from(PNG)}, 'png', 'x')`;
     await sql`insert into custom_fonts(family, style, filename, font, sha256, embedding_restricted)
       values ('Testschrift A', 'Regular', 'Haus schrift.ttf', ${Buffer.from(SCHRIFT)}, 'x', false)`;
     const sha256 = await storage.storeFile(PDF);
@@ -399,7 +401,7 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
 
     await instanzwechsel.importSettings(actor, text, HEUTE);
 
-    const [logo] = await sql`select logo, sha256 from company_logo`;
+    const [logo] = await sql`select logo, logo_sha256 as sha256 from letterhead_profiles where is_default`;
     expect(new Uint8Array(logo!.logo)).toEqual(PNG);
     expect(logo!.sha256).toBe(createHash("sha256").update(PNG).digest("hex"));
     const [schrift] = await sql`select family, style, filename, font, sha256 from custom_fonts`;
@@ -641,13 +643,101 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     expect(await sql`select name from contacts`).toEqual([{ name: "Schon da GmbH" }]);
   });
 
+  it("übernimmt weitere Markenprofile mit Kontaktangaben, Zahlungskonto, Logo und den Verweis am Kontakt (#245)", async () => {
+    await testinstanz();
+    await sql`insert into letterhead_profiles(id, name, is_default, settings, brand, email, phone, website, bankverbindung_id, logo, logo_format, logo_sha256)
+      values (${MARKE}, 'Studio', false, ${JSON.stringify({ accent: "#AA3355" })}::jsonb, 'Muster Studio', 'hallo@studio.example', '+49 341 1234', 'studio.example',
+        ${NORD}, ${Buffer.from(PNG)}, 'png', 'm')`;
+    await sql`update contacts set letterhead_profile_id = ${MARKE} where id = ${KUNDE}`;
+    const text = await exportierenUndNeu();
+
+    await instanzwechsel.importSettings(actor, text, HEUTE);
+
+    const profile = await sql`select id, name, is_default, brand, email, phone, website, bankverbindung_id, logo_sha256, settings->>'accent' as accent
+      from letterhead_profiles order by is_default desc`;
+    expect(profile).toEqual([
+      expect.objectContaining({ name: "Standard", is_default: true, brand: "", bankverbindung_id: null }),
+      {
+        id: MARKE,
+        name: "Studio",
+        is_default: false,
+        brand: "Muster Studio",
+        email: "hallo@studio.example",
+        phone: "+49 341 1234",
+        website: "studio.example",
+        bankverbindung_id: NORD,
+        logo_sha256: createHash("sha256").update(PNG).digest("hex"),
+        accent: "#AA3355",
+      },
+    ]);
+    expect((await sql`select letterhead_profile_id from contacts where id = ${KUNDE}`)[0]!.letterhead_profile_id).toBe(MARKE);
+  });
+
+  it("überschreibt ein Markenprofil gleichen Namens in der neuen Instanz wie die übrige Gestaltung (#245)", async () => {
+    await testinstanz();
+    await sql`insert into letterhead_profiles(id, name, is_default, settings, brand)
+      values (${MARKE}, 'Studio', false, ${JSON.stringify({ accent: "#AA3355" })}::jsonb, 'Muster Studio')`;
+    await sql`update contacts set letterhead_profile_id = ${MARKE} where id = ${KUNDE}`;
+    const zip = await exportierenUndNeu();
+    const stammdaten = await import("../stammdaten/index.ts");
+    const vorhanden = await stammdaten.markenprofilAnlegen(actor, { name: "studio", brand: "", email: "", phone: "", website: "", bankverbindungId: null });
+
+    await instanzwechsel.importSettings(actor, zip, HEUTE);
+
+    expect(await sql`select id, name, brand from letterhead_profiles where not is_default`).toEqual([
+      { id: vorhanden, name: "Studio", brand: "Muster Studio" },
+    ]);
+    expect((await sql`select letterhead_profile_id from contacts where id = ${KUNDE}`)[0]!.letterhead_profile_id).toBe(vorhanden);
+  });
+
+  it("ein gleichnamiges Markenprofil bekommt auch die Gestaltung aus der Datei (#245)", async () => {
+    await testinstanz();
+    await sql`insert into letterhead_profiles(id, name, is_default, settings)
+      values (${MARKE}, 'Studio', false, ${JSON.stringify({ accent: "#AA3355" })}::jsonb)`;
+    const zip = await exportierenUndNeu();
+    const stammdaten = await import("../stammdaten/index.ts");
+    const vorhanden = await stammdaten.markenprofilAnlegen(actor, { name: "studio", brand: "", email: "", phone: "", website: "", bankverbindungId: null });
+
+    await instanzwechsel.importSettings(actor, zip, HEUTE);
+
+    expect(await sql`select id, settings->>'accent' as accent from letterhead_profiles where not is_default`).toEqual([{ id: vorhanden, accent: "#AA3355" }]);
+  });
+
+  it("meldet ein weiteres Markenprofil, das wie das Standardprofil der neuen Instanz heißt (#245)", async () => {
+    await testinstanz();
+    await sql`update letterhead_profiles set name = 'Hauptmarke' where is_default`;
+    await sql`insert into letterhead_profiles(name, is_default, settings) values ('Standard', false, ${JSON.stringify({ accent: "#AA3355" })}::jsonb)`;
+    const zip = await exportierenUndNeu();
+    const stammdaten = await import("../stammdaten/index.ts");
+    await stammdaten.markenprofilAnlegen(actor, { name: "Nebenmarke", brand: "", email: "", phone: "", website: "", bankverbindungId: null });
+
+    await expect(instanzwechsel.importSettings(actor, zip, HEUTE)).rejects.toThrow("Markenprofil „Standard“: So heißt hier schon das Standardprofil");
+  });
+
+  it("liest eine Datei der Version 36: Logo und Briefpapier daneben gehören zum Standardprofil (#245)", async () => {
+    await testinstanz();
+    const zip = await exportierenUndNeu();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    const logo = { format: "png", file: "logo.png", sha256: createHash("sha256").update(PNG).digest("hex") };
+    const profile = inhalt.letterheadProfiles.map(
+      ({ logo: _l, background: _b, brand: _m, email: _e, phone: _t, website: _w, bankverbindungId: _k, ...alt }: Zeile) => alt,
+    );
+    const kontakte = inhalt.contacts.map(({ letterheadProfileId: _p, ...alt }: Zeile) => alt);
+    const alt = withChecksum({ ...inhalt, version: 36, letterheadProfiles: profile, contacts: kontakte, logo });
+    await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)), "logo.png": PNG }), HEUTE);
+
+    const [standard] = await sql`select logo, brand from letterhead_profiles where is_default`;
+    expect(standard).toEqual({ logo: Buffer.from(PNG), brand: "" });
+    expect((await sql`select letterhead_profile_id from contacts where id = ${KUNDE}`)[0]!.letterhead_profile_id).toBeNull();
+  });
+
   it("übernimmt alles oder nichts und nennt den Eintrag, der nicht passt", async () => {
     await testinstanz();
     await sql`update contacts set email = 'keine-adresse' where id = ${KUNDE}`;
     const text = await exportierenUndNeu();
 
     await expect(instanzwechsel.importSettings(actor, text, HEUTE)).rejects.toThrow(/^Kontakt „Nordwerk GmbH“ \(email\): Keine gültige E-Mail-Adresse/);
-    for (const tabelle of ["company", "contacts", "units", "articles", "company_logo", "beleg_layouts"])
+    for (const tabelle of ["company", "contacts", "units", "articles", "letterhead_profiles", "beleg_layouts"])
       expect(await sql`select 1 from ${sql(tabelle)}`, tabelle).toEqual([]);
   });
 
@@ -961,8 +1051,8 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     await expect(
       instanzwechsel.importSettings(actor, neuGepackt(dateien, { "einstellungen.json": strToU8(JSON.stringify(geaendert)) }), HEUTE),
     ).rejects.toThrow(/Prüfsumme stimmt nicht/);
-    await expect(instanzwechsel.importSettings(actor, neuGepackt(dateien, { "logo.png": PNG.subarray(0, 20) }), HEUTE)).rejects.toThrow(
-      "Logo: logo.png fehlt im ZIP oder passt nicht zur Prüfsumme.",
+    await expect(instanzwechsel.importSettings(actor, neuGepackt(dateien, { "profil-1-logo.png": PNG.subarray(0, 20) }), HEUTE)).rejects.toThrow(
+      "Logo des Markenprofils Standard: profil-1-logo.png fehlt im ZIP oder passt nicht zur Prüfsumme.",
     );
     await expect(instanzwechsel.importSettings(actor, zip.subarray(0, Math.floor(zip.length / 2)), HEUTE)).rejects.toThrow(/keine ZIP-Datei oder beschädigt/);
 
@@ -986,14 +1076,20 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     const { sha256: _sha256, ...inhalt } = einstellungen(zip);
     const { readSettingsZip } = await import("./lesen.ts");
 
-    const pdfBriefpapier = withChecksum({
-      ...inhalt,
-      background: { format: "pdf", file: "briefpapier.pdf", sha256: createHash("sha256").update(PDF).digest("hex") },
-    });
-    expect(() => readSettingsZip(neuGepackt(dateien, { "briefpapier.pdf": PDF, "einstellungen.json": strToU8(JSON.stringify(pdfBriefpapier)) }))).not.toThrow();
+    const pdf = { format: "pdf", file: "briefpapier.pdf", sha256: createHash("sha256").update(PDF).digest("hex") };
+    const [standard] = inhalt.letterheadProfiles;
+    // Vor Version 37 daneben, ab 37 am Markenprofil (#245)
+    for (const pdfBriefpapier of [
+      withChecksum({ ...inhalt, background: pdf }),
+      withChecksum({ ...inhalt, letterheadProfiles: [{ ...standard, background: pdf }] }),
+    ])
+      expect(() =>
+        readSettingsZip(neuGepackt(dateien, { "briefpapier.pdf": PDF, "einstellungen.json": strToU8(JSON.stringify(pdfBriefpapier)) })),
+      ).not.toThrow();
 
-    const pdfLogo = withChecksum({ ...inhalt, logo: { ...inhalt.logo, format: "pdf" } });
-    expect(() => readSettingsZip(neuGepackt(dateien, { "einstellungen.json": strToU8(JSON.stringify(pdfLogo)) }))).toThrow(/logo\.format/);
+    const pdfLogo = { ...standard.logo, format: "pdf" };
+    for (const datei of [withChecksum({ ...inhalt, logo: pdfLogo }), withChecksum({ ...inhalt, letterheadProfiles: [{ ...standard, logo: pdfLogo }] })])
+      expect(() => readSettingsZip(neuGepackt(dateien, { "einstellungen.json": strToU8(JSON.stringify(datei)) }))).toThrow(/logo\.format/);
   });
 
   it("übernimmt das ZIP auch, wenn Safari es entpackt und der Finder den Ordner wieder gepackt hat", async () => {
@@ -1008,7 +1104,7 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     await instanzwechsel.importSettings(actor, vomFinderNeuGepackt(zip, "Haben-Einstellungen-2026-12-20"), HEUTE);
 
     expect((await sql`select name from company`)[0]!.name).toBe("Muster Design");
-    expect((await sql`select logo from company_logo`)[0]!.logo).toEqual(Buffer.from(PNG));
+    expect((await sql`select logo from letterhead_profiles where is_default`)[0]!.logo).toEqual(Buffer.from(PNG));
     expect(await sql`select count(*)::int as anzahl from quote_default_attachments`).toEqual([{ anzahl: 10 }]);
   });
 
@@ -1056,5 +1152,67 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     );
     const neuer = zipSync({ "einstellungen.json": strToU8(JSON.stringify({ format: "haben-einstellungen", version: SETTINGS_EXPORT_VERSION + 1 })) });
     await expect(instanzwechsel.importSettings(actor, neuer, HEUTE)).rejects.toThrow(/neueren Version von Haben/);
+  });
+
+  // Angriffstests sicherheit-pruefen (#245): präparierte Einstellungsdatei mit stimmigen Prüfsummen
+  describe("Angriff über Markenprofile der Datei", () => {
+    const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+    /** Export mit einem zweiten Profil, dann die JSON umgebaut und neu gepackt, Prüfsumme passend */
+    async function praepariert(umbauen: (inhalt: Datei) => Datei, dateien: Record<string, Uint8Array> = {}) {
+      await testinstanz();
+      await sql`insert into letterhead_profiles(id, name, is_default, settings, logo, logo_format, logo_sha256)
+        values (${MARKE}, 'Studio', false, ${JSON.stringify({ accent: "#AA3355" })}::jsonb, ${Buffer.from(PNG)}, 'png', 'm')`;
+      const zip = await exportierenUndNeu();
+      const { sha256: _, ...inhalt } = einstellungen(zip);
+      const neu = withChecksum(umbauen(inhalt as Datei));
+      return neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(neu)), ...dateien });
+    }
+
+    const studio = (inhalt: Datei, aenderung: Zeile): Datei => ({
+      ...inhalt,
+      letterheadProfiles: inhalt.letterheadProfiles.map((profil) => (profil.id === MARKE ? { ...profil, ...aenderung } : profil)),
+    });
+
+    it("ein HTML/SVG als Logo eines Markenprofils kommt nicht in die Datenbank", async () => {
+      const svg = strToU8('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(document.cookie)"><script>alert(1)</script></svg>');
+      const zip = await praepariert((inhalt) => studio(inhalt, { logo: { format: "png", file: "profil-2-logo.png", sha256: sha(svg) } }), {
+        "profil-2-logo.png": svg,
+      });
+      await expect(instanzwechsel.importSettings(actor, zip, HEUTE)).rejects.toThrow(/PNG und JPEG/);
+      expect(await sql`select 1 from letterhead_profiles`).toEqual([]);
+    });
+
+    it("ein ungeprüftes PDF als Briefpapier eines Markenprofils kommt nicht in die Datenbank", async () => {
+      const zip = await praepariert((inhalt) => studio(inhalt, { background: { format: "pdf", file: "profil-2-briefpapier.pdf", sha256: sha(PDF) } }), {
+        "profil-2-briefpapier.pdf": PDF,
+      });
+      await expect(instanzwechsel.importSettings(actor, zip, HEUTE)).rejects.toThrow(/Briefpapier/);
+      expect(await sql`select 1 from letterhead_profiles`).toEqual([]);
+    });
+
+    it("eine E-Mail mit Kopfzeilen und mehr als zehn Profile werden abgelehnt", async () => {
+      const kopfzeilen = await praepariert((inhalt) => studio(inhalt, { email: "hallo@studio.example\r\nBcc: opfer@example.com" }));
+      await expect(instanzwechsel.importSettings(actor, kopfzeilen, HEUTE)).rejects.toThrow(/E-Mail/);
+      const viele = await praepariert((inhalt) => ({
+        ...inhalt,
+        letterheadProfiles: [
+          ...inhalt.letterheadProfiles,
+          ...Array.from({ length: 10 }, (_, i) => ({ name: `Marke ${i}`, isDefault: false, settings: {}, logo: null, background: null })),
+        ],
+      }));
+      await expect(instanzwechsel.importSettings(actor, viele, HEUTE)).rejects.toThrow();
+      expect(await sql`select 1 from letterhead_profiles`).toEqual([]);
+    });
+
+    it("ein Kontakt mit einem Profil, das nicht in der Datei steht, bekommt das Standardprofil", async () => {
+      const fremd = crypto.randomUUID();
+      const zip = await praepariert((inhalt) => ({
+        ...inhalt,
+        contacts: inhalt.contacts.map((kontakt) => (kontakt.id === KUNDE ? { ...kontakt, letterheadProfileId: fremd } : kontakt)),
+      }));
+      await instanzwechsel.importSettings(actor, zip, HEUTE);
+      expect((await sql`select letterhead_profile_id from contacts where id = ${KUNDE}`)[0]!.letterhead_profile_id).toBeNull();
+    });
   });
 });

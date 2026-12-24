@@ -68,6 +68,7 @@
         "tag": {},
         "password": {},
         "appPassword": {},
+        "unlockSecret": { "type": "string" },
         "existingSecret": {},
         "persistence": {
           "type": "object",

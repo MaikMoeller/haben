@@ -64,10 +64,10 @@ describe.skipIf(!testDatabaseUrl)("Firmendaten-Bestätigung bei einer bestehende
       expect(await sql`select belegtexte from company`).toEqual([{ belegtexte: {} }]);
       // Spätere Migrationen ergänzen Spalten für Navigation (#504), Vorsteuerabzug (#852), Archivsuche (#617),
       // Gründungsdatum (#717), den Zähler je Kunde (#1426), den Mindestbestand (#1381), die abweichende Postanschrift (#923),
-      // den eigenen Satz unter der Summe (#1211), den Lohn in der Liquiditätsvorschau (#1381), den Schalter für das Zahlungsverhalten in der Liquiditätsvorschau (#2759), die WEEE-Reg.-Nr. (#1986), das Nummernformat der Lieferscheine (#2479), Format und Zähler der Auftragsbestätigungen und Lieferscheine (#3610), „Regelbesteuerung ab“ (#2772), die Sphären (#497), die Betriebe (#484), den Beginn des Wirtschaftsjahres (#2880), den Sammelkreditor des DATEV-Exports (#1439) und den Namenszusatz (#1361);
+      // den eigenen Satz unter der Summe (#1211), den Lohn in der Liquiditätsvorschau (#1381), den Schalter für das Zahlungsverhalten in der Liquiditätsvorschau (#2759), die WEEE-Reg.-Nr. (#1986), das Nummernformat der Lieferscheine (#2479), Format und Zähler der Auftragsbestätigungen und Lieferscheine (#3610), „Regelbesteuerung ab“ (#2772), die Sphären (#497), die Betriebe (#484), den Beginn des Wirtschaftsjahres (#2880), den Sammelkreditor des DATEV-Exports (#1439), den Namenszusatz (#1361) und die erste Voranmeldung und Jahreserklärung aus Haben (#3662);
       // sonst bleibt alles gleich.
       expect(
-        await sql`select nav_color, nav_logo, ohne_vorsteuerabzug, archive_search, founded_on, mindestbestand, postanschrift_adresszusatz, postanschrift_strasse, postanschrift_plz, postanschrift_ort, zahlungssatz, schlusssatz_angebot, liquiditaet_lohn, liquiditaet_zahlungsverhalten, weee_nummer, delivery_note_number_format, order_confirmation_number_format, order_confirmation_counter_running, delivery_note_counter_running, regelbesteuerung_ab, wirtschaftsjahr_beginn, sphaeren, mehrere_betriebe, datev_sammelkreditor, namenszusatz from company`,
+        await sql`select nav_color, nav_logo, ohne_vorsteuerabzug, archive_search, founded_on, mindestbestand, postanschrift_adresszusatz, postanschrift_strasse, postanschrift_plz, postanschrift_ort, zahlungssatz, schlusssatz_angebot, liquiditaet_lohn, liquiditaet_zahlungsverhalten, weee_nummer, delivery_note_number_format, order_confirmation_number_format, order_confirmation_counter_running, delivery_note_counter_running, regelbesteuerung_ab, wirtschaftsjahr_beginn, sphaeren, mehrere_betriebe, datev_sammelkreditor, namenszusatz, erste_voranmeldung, erste_jahreserklaerung from company`,
       ).toEqual([
         {
           nav_color: null,
@@ -95,6 +95,8 @@ describe.skipIf(!testDatabaseUrl)("Firmendaten-Bestätigung bei einer bestehende
           wirtschaftsjahr_beginn: 1,
           datev_sammelkreditor: null,
           namenszusatz: "",
+          erste_voranmeldung: null,
+          erste_jahreserklaerung: null,
         },
       ]);
       expect(
@@ -104,7 +106,7 @@ describe.skipIf(!testDatabaseUrl)("Firmendaten-Bestätigung bei einer bestehende
           - 'extraction_retry_minutes' - 'extraction_retry_attempts'
           - 'mindestbestand' - 'postanschrift_adresszusatz' - 'postanschrift_strasse' - 'postanschrift_plz' - 'postanschrift_ort'
           - 'zahlungssatz' - 'schlusssatz_angebot' - 'belegtexte' - 'liquiditaet_lohn' - 'liquiditaet_zahlungsverhalten' - 'weee_nummer' - 'delivery_note_number_format'
-          - 'order_confirmation_number_format' - 'order_confirmation_counter_running' - 'delivery_note_counter_running' - 'regelbesteuerung_ab' - 'bilanz_ab_jahr' - 'bilanz_einstieg' - 'wirtschaftsjahr_beginn' - 'sphaeren' - 'mehrere_betriebe' - 'datev_sammelkreditor' - 'namenszusatz' as value from company`,
+          - 'order_confirmation_number_format' - 'order_confirmation_counter_running' - 'delivery_note_counter_running' - 'regelbesteuerung_ab' - 'bilanz_ab_jahr' - 'bilanz_einstieg' - 'wirtschaftsjahr_beginn' - 'sphaeren' - 'mehrere_betriebe' - 'datev_sammelkreditor' - 'namenszusatz' - 'erste_voranmeldung' - 'erste_jahreserklaerung' as value from company`,
       ).toEqual(before.company);
       expect(await sql`select bilanz_ab_jahr,bilanz_einstieg from company`).toEqual([{ bilanz_ab_jahr: null, bilanz_einstieg: null }]);
       // Bisherige Einträge unverändert; neu sind nur die Zeile der Prüfung beim Update (Migration 0275, #1116) und das

@@ -7,7 +7,7 @@ import { getSevdeskAssets, takeOverSevdeskAssetList } from "../../server/functio
 import { Field } from "../Field.tsx";
 import { ScrollBox } from "../ScrollTable.tsx";
 import { Status, type StatusProps } from "../Status.tsx";
-import { DatumFeld } from "../DatumFeld.tsx";
+import { AnlageDatumFeld } from "../AnlageDatumFeld.tsx";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 type Preview = Awaited<ReturnType<typeof getSevdeskAssets>>;
@@ -110,7 +110,7 @@ export function SevdeskAssets({ cutoff }: { cutoff: { date: string; bookingDate:
       </p>
       <form noValidate onSubmit={nachPruefung(fetchPreview)} style={{ display: "flex", gap: 12, alignItems: "end", flexWrap: "wrap" }}>
         <Field label="Erster Tag in Haben" hint="Ein 1. Januar; der Restbuchwert gilt zum Vortag">
-          {(control) => <DatumFeld {...control} value={stichtag} onChange={(wert) => changeStichtag(wert)} required disabled={busy !== null} />}
+          {(control) => <AnlageDatumFeld {...control} value={stichtag} onChange={(wert) => changeStichtag(wert)} required disabled={busy !== null} />}
         </Field>
         <button type="submit" className="btn" disabled={busy !== null}>
           {busy === "abrufen" ? "Rufe ab …" : "Anlagen abrufen"}

@@ -169,14 +169,14 @@ describe.skipIf(!testDatabaseUrl)("Warteschlange der KI-Auslesung (Postgres)", (
     });
   });
 
-  it("„ausgelastet“ (HTTP 429): Fehler am Beleg, keine weitere Anfrage für ihn; die übrigen laufen weiter", async () => {
+  it("„ausgelastet“ (HTTP 429): „nicht bereit“ am Beleg, keine weitere Anfrage für ihn; die übrigen laufen weiter", async () => {
     const [next, busy] = await uploadPaused(1, 2);
     service.reply((request) =>
       markerOf(request) === 2 ? { status: 429, body: { error: { message: "Rate limit" } } } : { body: completion(JSON.stringify(ANSWER)) },
     );
     await resume();
     expect(service.requests.map(markerOf)).toEqual([2, 1]);
-    expect(await statusOf(busy!)).toMatchObject({ extractionStatus: "fehler", extractionError: expect.stringMatching(/ausgelastet/) });
+    expect(await statusOf(busy!)).toMatchObject({ extractionStatus: "fehler", extractionError: expect.stringMatching(/gerade nicht bereit/) });
     expect(await statusOf(next!)).toMatchObject({ extractionStatus: "fertig" });
     expect(await queue.queueOverview()).toMatchObject({ waiting: 0, failed: 1 });
   });
@@ -226,13 +226,13 @@ describe.skipIf(!testDatabaseUrl)("Warteschlange der KI-Auslesung (Postgres)", (
         );
     });
 
-    it("„ausgelastet“: Fehler am Beleg, der nächste Versuch nach der Wartezeit, zu sehen am Beleg und im Überblick", async () => {
+    it("„ausgelastet“: „nicht bereit“ am Beleg, der nächste Versuch nach der Wartezeit, zu sehen am Beleg und im Überblick", async () => {
       await wiederholen(5, 3);
       service.reply(ausgelastet);
       const vorher = Date.now();
       const { id } = await documents.uploadDocument(actor, jpeg(1));
       const doc = await statusOf(id);
-      expect(doc).toMatchObject({ extractionStatus: "fehler", extractionError: expect.stringMatching(/ausgelastet/), extractionAttempt: 1 });
+      expect(doc).toMatchObject({ extractionStatus: "fehler", extractionError: expect.stringMatching(/gerade nicht bereit/), extractionAttempt: 1 });
       const um = doc.extractionRetryAt!.getTime();
       expect(um).toBeGreaterThanOrEqual(vorher + 5 * 60_000 - 1_000);
       expect(um).toBeLessThanOrEqual(Date.now() + 5 * 60_000 + 1_000);

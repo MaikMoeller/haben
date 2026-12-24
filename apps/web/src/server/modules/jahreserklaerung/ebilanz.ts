@@ -29,15 +29,15 @@ import {
   type ElsterResult,
 } from "@haben/elster";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { accountName, iabAnlagenUeberleitungen, ledgerRange, listAssets, saldenliste } from "../buchhaltung/index.ts";
 import { jahresabschluss } from "../jahresabschluss/index.ts";
 import { kapgErklaerungAngaben } from "../koerperschaft/index.ts";
+import { jahreserklaerungAbgabe } from "./abgaben.ts";
 import { abschlussVermerke } from "./abschluss-vermerke.ts";
 import { ebilanzDavon } from "./restlaufzeiten.ts";
-import { ericKennt, PRODUKT_VERSION, uebermitteln } from "../elster/index.ts";
+import { ericKennt, PRODUKT_VERSION, SPERRE, uebermitteln } from "../elster/index.ts";
 import { companyIssuesWithField, loadCompany, wirtschaftsjahrEinstellung, type Company, type CompanyField } from "../stammdaten/index.ts";
 
 /*
@@ -307,7 +307,8 @@ export interface EbilanzSubmitOptions {
 /** Prüft oder übermittelt die E-Bilanz über das ELSTER-Gateway; jeder Versuch wird mit XML und Werten gespeichert. */
 export function submitEbilanz(actor: string, year: number, client: ElsterClient, options: EbilanzSubmitOptions): Promise<ElsterResult> {
   return uebermitteln(client, {
-    sperre: `haben.jahreserklaerung.ebilanz.${year}`,
+    actor,
+    sperre: SPERRE.jahreserklaerung("ebilanz", year),
     vorgang: options.kind,
     herstellerId: options.herstellerId,
     pin: options.pin,
@@ -337,26 +338,9 @@ export function submitEbilanz(actor: string, year: number, client: ElsterClient,
       }
       return {
         xml: xmlFor(year, company, daten, test, herstellerId, options.today, Boolean(correctsId)),
-        daten: { figures: { ...daten, iabStand }, correctsId },
+        daten: { form: "ebilanz" as const, year, figures: { ...daten, iabStand }, correctsId },
       };
     },
-    protokollieren: (result, xml, { figures, correctsId }) =>
-      withActor(actor, (tx) =>
-        tx.insert(schema.annualSubmissions).values({
-          form: "ebilanz",
-          year,
-          kind: options.kind,
-          ok: result.ok,
-          code: result.code,
-          message: result.message,
-          transferTicket: result.transferTicket ?? null,
-          figures,
-          correctsId,
-          requestXml: xml,
-          responseXml: result.responseXml,
-          serverResponseXml: result.serverResponseXml,
-          protocolPdf: result.pdf ? Buffer.from(result.pdf) : null,
-        }),
-      ),
+    abgabe: jahreserklaerungAbgabe,
   });
 }

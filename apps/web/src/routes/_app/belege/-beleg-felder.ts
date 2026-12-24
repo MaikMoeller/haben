@@ -1,13 +1,4 @@
-import {
-  formatDecimal,
-  formatExchangeRate,
-  istTabellenkurs,
-  taxOf,
-  type AssetKind,
-  type AssetMethod,
-  type BasisPoints,
-  type SelfAssessedTax,
-} from "@haben/core";
+import { formatDecimal, formatExchangeRate, istTabellenkurs, taxOf, type BasisPoints, type SelfAssessedTax } from "@haben/core";
 import { useRef, useState } from "react";
 import { formatVorsteuerAnteil } from "../../../components/VorsteuerAnteil.tsx";
 import { inSteuerUndWaehrung } from "../../../components/WeitereAngaben.tsx";
@@ -15,6 +6,7 @@ import { confirmedRateOnLoad, taxRateDate } from "../../../lib/tax-rate-field.ts
 import type { Detail } from "./-beleg-vorschau.tsx";
 import { type Basis, neuePosition, type PositionState, type SteuerLautBeleg } from "./-beleg-positionen.ts";
 import { abweichendeSteuer, positionenAusDetail } from "./-beleg-laden.ts";
+import { anlagenAusBeleg } from "./-beleg-anlagen.ts";
 import { gelesenOhnePosition } from "./-beleg-satz-vom-beleg.ts";
 
 // Eingabestand des Belegformulars: Felder und Positionen (useDocumentForm in -beleg-zustand.ts)
@@ -35,11 +27,8 @@ function useBelegdatenFields(doc: Detail["document"]) {
   const [payment, setPayment] = useState(doc.payment);
   // „Bezahlt am“ (#3625): nur bei privat bezahlt, vorbelegt mit dem Belegdatum; leer heißt Belegdatum
   const [paidAt, setPaidAt] = useState(doc.paidAt ?? doc.documentDate ?? "");
-  // Angaben zur Anlage bei Kategorie „anlage“; Vorschläge laut AfA-Tabelle
-  const [assetName, setAssetName] = useState(doc.asset?.name ?? "");
-  const [assetKind, setAssetKind] = useState<AssetKind>(doc.asset?.kind ?? "edv");
-  const [assetMethod, setAssetMethod] = useState<AssetMethod>(doc.asset?.method ?? "digital");
-  const [assetYears, setAssetYears] = useState(doc.asset?.usefulLifeMonths ? String(doc.asset.usefulLifeMonths / 12) : "");
+  // Angaben zu den Anlagen bei Kategorie „anlage“ (#1469)
+  const [anlagen, setAnlagen] = useState(() => anlagenAusBeleg(doc.asset, doc.furtherAssets));
   const [note, setNote] = useState(doc.note);
   return {
     supplierName,
@@ -68,14 +57,8 @@ function useBelegdatenFields(doc: Detail["document"]) {
     setPayment,
     paidAt,
     setPaidAt,
-    assetName,
-    setAssetName,
-    assetKind,
-    setAssetKind,
-    assetMethod,
-    setAssetMethod,
-    assetYears,
-    setAssetYears,
+    anlagen,
+    setAnlagen,
     note,
     setNote,
   };

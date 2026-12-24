@@ -3,6 +3,7 @@
  * Ändert nur BACKUP_TIME in der .env und erstellt nur den Dienst backup neu: App, Datenbank und der gemeinsame Caddy
  * bleiben, wie sie sind. Erst prüfen, dann schreiben, dann neu starten, wie firmen.
  */
+import { exklusiv } from "./betriebszustand.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compose } from "./ausfuehren.ts";
@@ -19,7 +20,10 @@ export async function backupZeit(k: Kontext, angaben: string[]): Promise<void> {
   pruefeBackupZeit(zeit, "backup-zeit");
   const instanz = (await instanzen(k.basis)).find((i) => i.name === name);
   if (!instanz) abbrechen(`Keine Instanz unter der Basis: ${name} (siehe liste); nichts geändert.`);
-  const { dir } = instanz;
+  return exklusiv(k, [instanz], () => zeitAendern(k, name, instanz.dir, zeit));
+}
+
+async function zeitAendern(k: Kontext, name: string, dir: string, zeit: string): Promise<void> {
   const zustand = lauf(await dienste(k, dir), "backup");
   if (zustand === "fehler") abbrechen(`${name}: docker compose meldet einen Fehler (cd ${dir} && docker compose ps); nichts geändert.`);
 

@@ -31,6 +31,7 @@ function appKontext(state: AuthState, user: NonNullable<AuthState["user"]>) {
   return {
     user,
     oidc: state.oidc,
+    nurLeseHinweis: state.nurLeseHinweis,
     betreiber: state.betreiber,
     rechtsform: state.rechtsform ?? "einzelunternehmen",
     bilanzAbJahr: state.bilanzAbJahr,
@@ -303,6 +304,7 @@ function AppLayout() {
         </div>
       </nav>
       <main className="main" id="inhalt" ref={main} tabIndex={-1}>
+        <NurLeseHinweis />
         <SsoErneuerungStatus />
         <ImAppLayout.Provider value>{wechseltSeite ? <SeitenLaden /> : <Outlet />}</ImAppLayout.Provider>
       </main>
@@ -375,4 +377,13 @@ function NavSearch({ onOpen }: { onOpen: () => void }) {
       <Kuerzel tasten={PALETTE_ALT_KUERZEL} className="nav-kbd" aria-hidden="true" />
     </button>
   );
+}
+
+function NurLeseHinweis() {
+  const { nurLeseHinweis } = Route.useRouteContext();
+  return nurLeseHinweis ? (
+    <div role="note" className="banner banner-info" style={{ overflowWrap: "anywhere" }}>
+      {nurLeseHinweis}
+    </div>
+  ) : null;
 }

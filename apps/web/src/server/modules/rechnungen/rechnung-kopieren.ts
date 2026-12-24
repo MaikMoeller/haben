@@ -8,6 +8,7 @@ import { assertCustomer, insertDraft } from "./invoice-drafts.ts";
 import { replacementProblem } from "./invoice-replacement.ts";
 import { getInvoice, type Invoice } from "./invoices.ts";
 import { uebernommeneBankverbindung } from "./beleg-bankverbindung.ts";
+import { uebernommenesMarkenprofil } from "./beleg-markenprofil.ts";
 import { mitVorlage } from "./beleg-platzhalter.ts";
 
 /** Warum sich eine Rechnung nicht kopieren lässt; null = sie lässt sich kopieren */
@@ -38,6 +39,7 @@ export async function copyInvoice(actor: string, id: string, today: string, { re
       ...mitVorlage(invoice),
       contactPersonId: personActive ? invoice.contactPersonId : null,
       bankverbindungId: await uebernommeneBankverbindung(tx, invoice),
+      letterheadProfileId: await uebernommenesMarkenprofil(tx, invoice),
       // Eine Abtretung gilt für dieselbe Forderung im Austausch, eine neue Rechnung beginnt ohne Abtretung.
       factoring: replacement ? invoice.factoring : null,
       issueDate: today,

@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_app/rechnungen/wiederkehrend/$id")({
 });
 
 function RecurringDetailPage() {
-  const { recurring, invoices, contacts, textBlocks, units, defaults, sevdesk, fastbill, moco, kostenstellen } = Route.useLoaderData();
+  const { recurring, invoices, contacts, textBlocks, units, articles, defaults, sevdesk, fastbill, moco, kostenstellen, markenprofile } = Route.useLoaderData();
   const router = useRouter();
   const navigate = useNavigate();
   const save = useServerFn(saveRecurring);
@@ -96,11 +96,14 @@ function RecurringDetailPage() {
           mode: recurring.mode,
           sendByMail: recurring.sendByMail,
           paymentMethod: recurring.paymentMethod,
+          letterheadProfileId: recurring.letterheadProfileId,
         }}
         contacts={contacts}
         textBlocks={textBlocks}
         units={units}
+        articles={articles}
         kostenstellen={kostenstellen}
+        markenprofile={markenprofile}
         kleinunternehmer={defaults.kleinunternehmer}
         busy={busy}
         run={run}

@@ -91,6 +91,7 @@ export function draftInputOf(invoice: Invoice, lines: InvoiceLine[]): DraftInput
     defaultKost2Id: invoice.defaultKost2Id,
     contactPersonId: invoice.contactPersonId,
     bankverbindungId: invoice.bankverbindungId,
+    letterheadProfileId: invoice.letterheadProfileId,
     issueDate: invoice.issueDate,
     serviceFrom: invoice.serviceFrom,
     serviceTo: invoice.serviceTo,

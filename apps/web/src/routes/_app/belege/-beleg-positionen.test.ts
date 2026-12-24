@@ -437,6 +437,7 @@ describe("Ansage nach dem Verschieben (TDD-Review #2463)", () => {
         ownAccounts: [],
         kostenstellen: [],
         privateShares: {},
+        positionHints: {},
         lautBeleg: null,
         issues: [],
         cancellation: null,

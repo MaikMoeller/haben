@@ -55,6 +55,8 @@ export function kontaktEingaben(form: FormData, ownSkonto: boolean, skontoRows: 
     hourlyRateCents: rate,
     // Ohne weitere Zahlungskonten steht das Feld nicht da; dann bleibt die Vorgabe, wie sie ist
     ...(form.has("bankverbindungId") ? { bankverbindungId: text("bankverbindungId") || null } : {}),
+    // Ebenso das Markenprofil (#245), erst ab dem zweiten Profil
+    ...(form.has("letterheadProfileId") ? { letterheadProfileId: text("letterheadProfileId") || null } : {}),
     // Ebenso die Umsatzsteuer-Vorgabe (#2512), die nur auf der Kontaktseite steht, und die Tags (#2377)
     ...(form.has("taxTreatment") ? steuerVorgabe(text("taxTreatment"), text("taxExemption")) : {}),
     ...(form.has("tags") ? { tags: JSON.parse(text("tags")) as string[] } : {}),

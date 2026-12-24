@@ -1,0 +1,21 @@
+#!/bin/bash
+# Der Socket ist nur im gemeinsamen Volume von App und Backup erreichbar. Mit -q vor allen anderen Optionen
+# liest curl keine .curlrc, ignoriert Proxys und folgt keinem Verweis. Nur ein vollständiges ZIP bekommt seinen Namen.
+set -euo pipefail
+umask 077
+stand="$1"
+socket="$2"
+jahr="$(TZ=Europe/Berlin date +%Y)"
+ergebnis=0
+for y in "$jahr" "$((jahr - 1))"; do
+  ziel="$stand/Haben-$y.zip"
+  if [ -S "$socket" ] && curl -q --noproxy '*' --unix-socket "$socket" --fail --silent --max-time 1800 \
+      --output "$ziel.teil" "http://localhost/$y" && unzip -tqq "$ziel.teil" > /dev/null 2>&1 \
+      && mv "$ziel.teil" "$ziel"; then
+    continue
+  fi
+  rm -f "$ziel.teil"
+  echo "Jahresarchiv $y fehlt. App und Export-Volume prüfen." >&2
+  ergebnis=1
+done
+exit "$ergebnis"

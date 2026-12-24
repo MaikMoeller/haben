@@ -9,11 +9,14 @@ import {
   type MailTemplateKind,
   type MailTemplates,
 } from "@haben/core";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { encrypt } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
+import { env } from "../../env.ts";
+import { localOwnerEmail } from "./recipient.ts";
+import type { MailSettingsRow } from "./transport.ts";
 import { MailError } from "./errors.ts";
 import { readCertificate } from "./graph/certificate.ts";
 
@@ -35,7 +38,6 @@ const serverName = (beispiel: string) =>
     .regex(/^[A-Za-z0-9.-]*$/, `Nur der Servername, z. B. ${beispiel}`);
 const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Was beide Versandwege teilen: Absender, Erinnerungen, Vorlagen */
 /** Vorlagen je Art und Sprache („abschlag:en“); leere werden nicht gespeichert, dann gilt die allgemeine bzw. der Standardtext */
 const templatesSchema = z
   .record(
@@ -117,6 +119,19 @@ const smtpSchema = z.object({
   ...common,
 });
 
+/** Nur die Angaben der Firma, keine vom Browser vorgegebenen Zugangsdaten. */
+export const mailPreferencesSchema = smtpSchema
+  .pick({
+    replyTo: true,
+    reminderTo: true,
+    remindersEnabled: true,
+    reminderDays: true,
+    pruefwertMail: true,
+    sentFolder: true,
+  })
+  .strict();
+type MailPreferences = z.input<typeof mailPreferencesSchema>;
+
 const graphSchema = z.object({
   transport: z.literal("graph"),
   /** Verzeichnis-ID (GUID) oder Domäne des Tenants, z. B. firma.onmicrosoft.com */
@@ -144,21 +159,77 @@ export const mailSettingsSchema = z.preprocess(
 
 export type MailSettingsInput = (Omit<z.input<typeof smtpSchema>, "transport"> & { transport?: "smtp" }) | z.input<typeof graphSchema>;
 
-export async function loadMailSettings() {
+const NO_SMTP = { host: null, port: null, secure: null, username: null, sentFolder: "", imapHost: "" } as const;
+const NO_GRAPH = { graphTenantId: null, graphClientId: null, graphAuth: null, graphThumbprint: null, graphMailbox: null } as const;
+
+async function storedMailSettings() {
   const [row] = await db.select().from(schema.mailSettings).where(eq(schema.mailSettings.id, 1));
-  return row ?? null;
+  return row;
 }
 
-/** Was die Oberfläche sehen darf: alles außer dem Geheimnis; `hasSecret` sagt nur, dass eines gespeichert ist */
+/** Ein bestehender Graph-Abruf bleibt von einer reinen SMTP-Vorgabe unabhängig. */
+export async function storedGraph() {
+  const row = await storedMailSettings();
+  return row?.transport === "graph" ? { ...row, transport: row.transport } : null;
+}
+
+export async function loadMailSettings(): Promise<MailSettingsRow | null> {
+  const row = await storedMailSettings();
+  const from = env().HABEN_MAIL_FROM;
+  if (!from) return row && row.transport !== "instance" ? { ...row, transport: row.transport } : null;
+  // Nur beim Versand sieht der Transport den Server und das Passwort. Ein früher eingetragener IMAP-Server
+  // darf insbesondere das SMTP-Passwort der Instanz nicht durch die Ablage erhalten.
+  return {
+    ...NO_SMTP,
+    ...NO_GRAPH,
+    id: 1,
+    transport: "smtp",
+    managed: true,
+    ciphertext: null,
+    fromAddress: from.address,
+    fromName: from.name,
+    replyTo: row?.replyTo ?? "",
+    sentFolder: row?.sentFolder ?? "",
+    reminderTo: row?.reminderTo || (await localOwnerEmail()) || "",
+    remindersEnabled: row?.remindersEnabled ?? true,
+    reminderDays: row?.reminderDays ?? [7, 1],
+    pruefwertMail: row?.pruefwertMail ?? true,
+    templates: row?.templates ?? {},
+    namedTemplates: row?.namedTemplates ?? [],
+    updatedAt: row?.updatedAt ?? new Date(0),
+  };
+}
+
+/** Bei Vorgabe der Instanz bleiben auch Absender und Absendername auf dem Server. */
 export async function mailSettingsSummary() {
   const row = await loadMailSettings();
   if (!row) return null;
   const { ciphertext, ...rest } = row;
-  return { ...rest, hasSecret: ciphertext !== null, reminderDays: [...rest.reminderDays].sort((a, b) => b - a) };
+  return {
+    ...rest,
+    ...(row.managed ? { fromAddress: "", fromName: "" } : {}),
+    hasSecret: ciphertext !== null,
+    reminderDays: [...rest.reminderDays].sort((a, b) => b - a),
+  };
 }
 
-const NO_SMTP = { host: null, port: null, secure: null, username: null, sentFolder: "", imapHost: "" } as const;
-const NO_GRAPH = { graphTenantId: null, graphClientId: null, graphAuth: null, graphThumbprint: null, graphMailbox: null } as const;
+const MANAGED = "Der E-Mail-Zugang steht in der Konfiguration der Instanz.";
+
+async function savePreferences(actor: string, values: z.output<typeof mailPreferencesSchema> | z.output<typeof mailTemplatesSchema>) {
+  const changes = { ...values, updatedAt: new Date() };
+  await withActor(actor, (tx) =>
+    tx
+      .insert(schema.mailSettings)
+      .values({ id: 1, transport: "instance", fromAddress: "", reminderTo: "", ...changes })
+      .onConflictDoUpdate({ target: schema.mailSettings.id, set: changes }),
+  );
+}
+
+export async function saveMailPreferences(actor: string, input: MailPreferences) {
+  if (!env().HABEN_MAIL_FROM) throw new MailError("Richte zuerst den E-Mail-Zugang ein.");
+  const data = mailPreferencesSchema.parse(input);
+  await savePreferences(actor, { ...data, reminderDays: [...new Set(data.reminderDays)].sort((a, b) => b - a) });
+}
 
 /** Die Spalten des gewählten Versandwegs samt Geheimnis; ein leeres Geheimnis behält das gespeicherte, wenn es zum selben Weg gehört */
 function credentials(data: z.output<typeof mailSettingsSchema>, existing: Awaited<ReturnType<typeof loadMailSettings>>) {
@@ -205,6 +276,7 @@ function credentials(data: z.output<typeof mailSettingsSchema>, existing: Awaite
 }
 
 export async function saveMailSettings(actor: string, input: MailSettingsInput): Promise<void> {
+  if (env().HABEN_MAIL_FROM) throw new MailError(MANAGED);
   const data = mailSettingsSchema.parse(input);
   const existing = await loadMailSettings();
   const values = {
@@ -229,8 +301,8 @@ export async function saveMailSettings(actor: string, input: MailSettingsInput):
 }
 
 /**
- * Absender, Erinnerungen und Vorlagen aus der Einstellungsdatei einer anderen Instanz (#488), ohne Zugang. Nur, wenn der
- * Versand hier schon eingerichtet ist; eine Zeile ohne Zugang gibt es nicht. Liefert, ob etwas übernommen wurde.
+ * Absender, Erinnerungen und Vorlagen aus der Einstellungsdatei einer anderen Instanz (#488), ohne Zugang. Eine Vorgabe der Instanz
+ * bleibt beim Import unangetastet.
  */
 export async function putMailTemplates(tx: Tx, input: z.input<typeof mailCommonSchema>): Promise<boolean> {
   const data = mailCommonSchema.parse(input);
@@ -240,7 +312,7 @@ export async function putMailTemplates(tx: Tx, input: z.input<typeof mailCommonS
     .from(m)
     .where(eq(m.id, 1))
     .for("update");
-  if (!vorher) return false;
+  if (!vorher || vorher.transport === "instance" || env().HABEN_MAIL_FROM) return false;
   // Graph ohne eigenes Postfach sendet aus dem Postfach der Absenderadresse (transport-graph.ts): Sie gehört dann zum Zugang
   const fromAddress = vorher.transport === "graph" && !vorher.graphMailbox ? vorher.fromAddress : data.fromAddress;
   await tx
@@ -253,16 +325,18 @@ export async function putMailTemplates(tx: Tx, input: z.input<typeof mailCommonS
 /** Vorlagen und benannte Vorlagen; nur bei eingerichtetem Zugang, denn ohne ihn gibt es keinen Versand */
 export async function saveMailTemplates(actor: string, input: MailTemplatesInput): Promise<void> {
   const data = mailTemplatesSchema.parse(input);
+  if (env().HABEN_MAIL_FROM) return savePreferences(actor, data);
   const updated = await withActor(actor, (tx) =>
     tx
       .update(schema.mailSettings)
       .set({ templates: data.templates, namedTemplates: data.namedTemplates, updatedAt: new Date() })
-      .where(eq(schema.mailSettings.id, 1))
+      .where(and(eq(schema.mailSettings.id, 1), ne(schema.mailSettings.transport, "instance")))
       .returning({ id: schema.mailSettings.id }),
   );
   if (updated.length === 0) throw new MailError("Richte zuerst den E-Mail-Zugang ein, dann lassen sich Vorlagen speichern.");
 }
 
 export async function deleteMailSettings(actor: string): Promise<void> {
+  if (env().HABEN_MAIL_FROM) throw new MailError(MANAGED);
   await withActor(actor, (tx) => tx.delete(schema.mailSettings).where(eq(schema.mailSettings.id, 1)));
 }

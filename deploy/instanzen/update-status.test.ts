@@ -180,7 +180,7 @@ describe("status und liste", () => {
     const r = await t.lauf("update", "--sso");
     expect(r.status).toBe(1);
     expect(r.stderr).toBe("Fehler: --sso gilt nur für neu.");
-    expect((await t.lauf("loeschen")).stderr).toContain("Unbekannter Befehl: loeschen");
+    expect((await t.lauf("gibtsnicht")).stderr).toContain("Unbekannter Befehl: gibtsnicht");
     expect((await t.lauf("liste", "--unbekannt")).stderr).toBe("Fehler: Unbekannte Option: --unbekannt");
   });
 });

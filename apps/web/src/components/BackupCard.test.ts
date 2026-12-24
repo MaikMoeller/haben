@@ -41,6 +41,21 @@ describe("BackupCard: Speicherort (#1331)", () => {
   });
 });
 
+describe("BackupCard: Jahresarchive (#1093)", () => {
+  const mit = (message: string) => render({ ...ok, lastBackup: { ...ok.lastBackup!, message } });
+
+  it("sagt nach einem gelungenen Backup, dass Jahresarchive fehlen, und verlinkt die Anleitung", () => {
+    const html = mit("3 Dateien · Jahresarchive fehlen oder sind unvollständig.");
+    expect(html).toContain("Datenbank und Belege sind gesichert");
+    expect(html).toContain('href="https://haben.app/installation-backup.html#jahresarchive-ohne-haben-lesen"');
+  });
+
+  it("ohne diesen Hinweis im letzten Backup steht nichts", () => {
+    expect(mit("3 Dateien")).not.toContain("Jahresarchiv");
+    expect(render({ ...ok, state: "keins", lastBackup: null })).not.toContain("Jahresarchiv");
+  });
+});
+
 /*
  * #1513, kleinere Stufe: die Seite erklärt die rclone-Konfiguration des Backup-Containers und sagt, ob das Ziel aus
  * dieser Datei kommt. Abschnitt und Wege selbst prüft backup-ziel.test.ts gegen deploy/backup/Containerfile; hier

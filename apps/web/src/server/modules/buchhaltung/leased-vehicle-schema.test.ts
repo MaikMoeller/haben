@@ -23,4 +23,9 @@ describe("leasedVehicleInputSchema (#3085)", () => {
     expect(fehler({ openingDate: "2023-05-01" })).toEqual([["openingDate", "„In Haben ab“ liegt nach „Leasing ab“; sonst lass das Feld leer."]]);
     expect(fehler({ openingDate: "2025-01-01", leaseEnd: "2024-12-31" })).toEqual([["leaseEnd", "Das Ende liegt vor „In Haben ab“."]]);
   });
+
+  it("„Leasing ab“ reicht bis Ende 2100 (#3804)", () => {
+    expect(fehler({ leaseStart: "2100-12-31" })).toBeUndefined();
+    expect(fehler({ leaseStart: "9999-05-01" })).toEqual([["leaseStart", "Wähle einen Tag bis zum 31.12.2100."]]);
+  });
 });

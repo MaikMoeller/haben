@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { waehltMitChange } from "../lib/bei-eingabe.ts";
 import { type Eingabe, eingabeFehler, FELD_GUELTIG, fehlerNachEreignis } from "../lib/felder-pruefen.ts";
 
 /** Gehört aufs Eingabefeld, damit Feldname, Hinweis und Fehler mit ihm verbunden sind */
@@ -161,7 +162,10 @@ export function useConstraintError(wrapper: RefObject<HTMLElement | null>, field
     const onValid = (event: Event) => {
       if (event.target === gemeldet.feld) setError(null);
     };
-    const onInput = () => setError((previous) => fehlerNachEreignis(previous, gemeldet.feld, name.current(element)));
+    const onInput = (event: Event) => {
+      if (event.type === "input" && waehltMitChange(event.target)) return;
+      setError((previous) => fehlerNachEreignis(previous, gemeldet.feld, name.current(element)));
+    };
     const events = ["input", "change", "focusout"] as const;
     element.addEventListener("invalid", onInvalid, true);
     element.addEventListener(FELD_GUELTIG, onValid, true);

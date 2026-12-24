@@ -4,5 +4,5 @@
   // Dazu der Compose-Generator der Doku: reines JavaScript mit // @ts-check, weil die Doku-Seite nichts übersetzt
   "extends": "../tsconfig.base.json",
   "compilerOptions": { "types": ["node"], "allowJs": true },
-  "include": ["instanzen", "../docs/assets/javascripts/compose-generator*.js"]
+  "include": ["db", "instanzen", "../docs/assets/javascripts/compose-generator*.js"]
 }

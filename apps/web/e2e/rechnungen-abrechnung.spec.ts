@@ -872,6 +872,14 @@ test("Verrechnung: Korrektur gegen die Rechnung ausgleichen, Rest sinkt, Aufhebe
   await bestaetigen(page, "Festschreiben");
   await expect(page.getByText(/Festgeschrieben/).first()).toBeVisible({ timeout: 30_000 });
 
+  // Bar kassiert bei offener Korrektur: Die Kasse bucht den Rest nicht als Skonto aus, ihr Hinweis beginnt mit der Bareinnahme
+  await go(`/kasse?rechnung=${new URL(rechnungUrl).pathname.split("/").pop()}`);
+  const bar = page.getByRole("form", { name: "Kassenbuchung eintragen" });
+  await expect(bar.getByLabel("Betrag (€)")).toHaveValue("119,00");
+  await bar.getByLabel("Betrag (€)").fill("90,00");
+  await expect(bar).toContainText("Trage hier nur die Bareinnahme ein, verrechne danach an der Rechnung die Korrektur");
+  await expect(bar.getByRole("checkbox", { name: /als Skonto ausbuchen/ })).toHaveCount(0);
+
   // Zurück auf die Rechnung: der Rest steht bei 119,00 EUR, die Verrechnung fehlt noch
   await gehe(page, rechnungUrl);
   const karte = page.getByRole("region", { name: "Verrechnung" });

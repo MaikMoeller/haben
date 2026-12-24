@@ -1,3 +1,4 @@
+import { parseExchangeRate } from "@haben/core";
 import type { z } from "zod";
 import {
   belegKategorie,
@@ -16,7 +17,7 @@ import {
   type DocumentReference,
 } from "../belege/index.ts";
 import { type DocumentKind, sniff } from "../../storage.ts";
-import { assetIdOfDocument } from "../buchhaltung/index.ts";
+import { assetsOfDocument } from "../buchhaltung/index.ts";
 import { CostCenterCodeError } from "../kostenstellen/index.ts";
 import { loadCompany, type Company } from "../stammdaten/index.ts";
 import { fail, fileProblemFailure, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
@@ -41,13 +42,13 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof getDocument>>> &
   Awaited<ReturnType<typeof documentCancellation>> & {
     company: Pick<Company, "rechtsform" | "kleinunternehmer" | "ohneVorsteuerabzug">;
     inVorlage: boolean;
-    assetId: string | null;
+    assets: { id: string }[];
     betriebe: Awaited<ReturnType<typeof betriebeDerPositionen>>;
     ohneSphaere: string | null;
     kostenstellen: Awaited<ReturnType<typeof kostenstellenDerPositionen>>;
   };
 
-const DOCUMENT_NOT_FOUND = "Beleg nicht gefunden.";
+export const DOCUMENT_NOT_FOUND = "Beleg nicht gefunden.";
 const location = (id: string) => `/api/v1/belege/${id}`;
 
 const backgroundWork = new Set<Promise<void>>();
@@ -68,6 +69,7 @@ function summaryOut(row: ListRow, baseUrl: string): z.output<typeof documentSumm
     id: row.id,
     filename: row.filename,
     mimeType: row.mimeType,
+    sha256: row.sha256,
     status: row.status,
     abgelegtAm: row.abgelegtAm?.toISOString() ?? null,
     abgelegtGrund: row.abgelegtGrund,
@@ -90,7 +92,7 @@ function summaryOut(row: ListRow, baseUrl: string): z.output<typeof documentSumm
 }
 
 function documentOut(
-  { document, amounts, positionen, cancellation, reentryId, company, inVorlage, betriebe, ohneSphaere, assetId, kostenstellen }: Loaded,
+  { document, amounts, positionen, cancellation, reentryId, company, inVorlage, betriebe, ohneSphaere, assets, kostenstellen }: Loaded,
   request: ApiRequest,
 ): z.output<typeof documentSchema> {
   // Vorlagegrundlagen (#3298) haben keine Buchungspositionen: Kategorie und Zeilen bleiben leer, die Splits nur gespeichert
@@ -115,11 +117,21 @@ function documentOut(
     teilleistungen13b: document.teilleistungen13b,
     note: document.note,
     statedGross: document.statedGross,
+    exchangeRate: document.exchangeRate === null ? null : parseExchangeRate(document.exchangeRate),
+    exchangeRateSource: document.exchangeRateSource,
+    exchangeRateDate: document.exchangeRateDate,
     net: document.net,
     tax: document.tax,
     vorsteuerAnteil: document.vorsteuerAnteil,
     vorsteuerAbzug: document.vorsteuerAbzug,
-    amounts: amounts.map(({ taxRate, net, tax, vorsteuerAnteil }) => ({ taxRate, net, tax, vorsteuerAnteil })),
+    amounts: amounts.map(({ taxRate, net, tax, originalNet, originalTax, vorsteuerAnteil }) => ({
+      taxRate,
+      net,
+      tax,
+      originalNet,
+      originalTax,
+      vorsteuerAnteil,
+    })),
     lines: vorlagegrundlage
       ? []
       : positionen.map((position) => ({
@@ -130,13 +142,17 @@ function documentOut(
           taxRate: position.taxRate,
           net: position.net,
           tax: position.tax,
+          originalNet: position.originalNet ?? null,
           vorsteuerAnteil: position.vorsteuerAnteil ?? null,
+          assetNumber: position.assetNumber ?? null,
         })),
     issues: document.lockedAt ? [] : bookingIssues({ ...document, inVorlage }, amounts, request.today, positionen, { ...company, betriebe, ohneSphaere }),
     replacedById: reentryId,
     replacesId: document.replacesDocumentId,
     asset: document.asset,
-    assetId,
+    furtherAssets: document.furtherAssets ?? [],
+    assetId: assets[0]?.id ?? null,
+    assetIds: assets.map((a) => a.id),
     updatedAt: document.updatedAt.toISOString(),
     version: belegVersion(document),
   };
@@ -155,7 +171,7 @@ async function load(id: string): Promise<Loaded | null> {
     betriebe: await betriebeDerPositionen(db, loaded.positionen, company),
     ohneSphaere: await belegOhneSphaere(db, company, loaded.positionen),
     kostenstellen: await kostenstellenDerPositionen(db, loaded.positionen, false),
-    assetId: await assetIdOfDocument(id),
+    assets: await assetsOfDocument(id),
   };
 }
 

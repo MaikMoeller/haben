@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { KI_NICHT_BEREIT } from "../../../lib/belegauslesung.ts";
 import type { DocumentKind } from "../../storage.ts";
 import { endpointAllowedAtFetch } from "./extraction-endpunkt.ts";
 import { publicEndpoint, type ExtractionConfig } from "./extraction-config.ts";
@@ -264,6 +265,8 @@ async function httpError(config: OpenAiConfig, response: Response): Promise<Extr
       reason,
     );
   }
+  // Auch bei Zugängen aus den Einstellungen unterscheidbar, aber ohne Status und ohne Meldung des Dienstes (#3219)
+  if (status === 429 || status === 503) return new ExtractionError(KI_NICHT_BEREIT, reason);
   // Bei Zugängen aus den Einstellungen keine Upstream-Antwort und keinen Status zurückspiegeln (Status-Orakel)
   const detail = config.kind ? null : await serverMessage(config, response);
   const statusText = config.kind ? "" : ` (HTTP ${status})`;
@@ -273,7 +276,6 @@ async function httpError(config: OpenAiConfig, response: Response): Promise<Extr
       reason,
     );
   }
-  if (status === 429) return new ExtractionError("Der KI-Dienst ist gerade ausgelastet. Bitte später erneut auslesen.", reason);
   return new ExtractionError(`Fehler des KI-Dienstes${statusText}.${detail ? ` Meldung: ${detail}` : ""}`, reason);
 }
 

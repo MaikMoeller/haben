@@ -13,12 +13,12 @@ import {
 } from "@haben/elster";
 import { desc, eq, sql } from "drizzle-orm";
 import { gewstAufwand, jahresangaben } from "./erklaerung-xml.ts";
-import { protokolliereErklaerung } from "./abgaben.ts";
+import { FORM_LABEL, jahreserklaerungAbgabe } from "./abgaben.ts";
 import { db, schema } from "../../db/index.ts";
 import { einlagekontoJahr } from "../ausschuettung/index.ts";
 import { iabAnlagenGewinn, iabEuerWerte } from "../buchhaltung/index.ts";
 import { jahresabschluss } from "../jahresabschluss/index.ts";
-import { uebermitteln } from "../elster/index.ts";
+import { SPERRE, uebermitteln } from "../elster/index.ts";
 import { companyIssuesWithField, loadCompany, missingAnnualFields, type Company, type CompanyField } from "../stammdaten/index.ts";
 import { kapgErklaerungAngaben, kapgSteuernJahr, KoerperschaftError, type KapgErklaerungAngaben } from "../koerperschaft/index.ts";
 import { jahresvermerke } from "./vermerk.ts";
@@ -44,7 +44,6 @@ export interface KapgHinweis {
   laufend?: true;
 }
 
-const FORM_NAME: Record<KapgForm, string> = { kst: "Körperschaftsteuererklärung", gewst: "Gewerbesteuererklärung" };
 const JAHRE: Record<KapgForm, readonly number[]> = { kst: KST_JAHRE, gewst: GEWST_JAHRE };
 
 interface Grundlagen {
@@ -98,7 +97,7 @@ function issuesFor(form: KapgForm, year: number, g: Grundlagen): KapgHinweis[] {
   const issues: KapgHinweis[] = [
     ...(JAHRE[form].includes(year)
       ? []
-      : [{ tone: "fehler" as const, text: `Die ${FORM_NAME[form]} kennt Haben für ${JAHRE[form].join(" und ")}, nicht für ${year}.` }]),
+      : [{ tone: "fehler" as const, text: `Die ${FORM_LABEL[form]} kennt Haben für ${JAHRE[form].join(" und ")}, nicht für ${year}.` }]),
     // Die Gewerbesteuererklärung nennt den Gegenstand des Unternehmens (Art des Betriebs) im selben Satz
     ...companyIssuesWithField(g.company, form === "gewst" ? missingAnnualFields(g.company) : []).map(({ text, feld }) => ({
       tone: "fehler" as const,
@@ -235,14 +234,15 @@ export interface KapgSubmitOptions {
 
 /** Prüft oder übermittelt die Körperschaft- bzw. Gewerbesteuererklärung; jeder Versuch steht mit XML und Werten im Protokoll */
 export function submitKapg(actor: string, form: KapgForm, year: number, client: ElsterClient, options: KapgSubmitOptions): Promise<ElsterResult> {
-  return uebermitteln<{ correctsId: string | null; figures: Record<string, unknown> }>(client, {
-    sperre: `haben.jahreserklaerung.${form}.${year}`,
+  return uebermitteln(client, {
+    actor,
+    sperre: SPERRE.jahreserklaerung(form, year),
     vorgang: options.kind,
     herstellerId: options.herstellerId,
     pin: options.pin,
     vorbereiten: async ({ test, herstellerId }) => {
       const g = await grundlagen(year, options.today);
-      if (!g) throw new KoerperschaftError(`Die ${FORM_NAME[form]} gibt es nur für GmbH und UG.`);
+      if (!g) throw new KoerperschaftError(`Die ${FORM_LABEL[form]} gibt es nur für GmbH und UG.`);
       const blocking = issuesFor(form, year, g).filter((i) => i.tone === "fehler");
       if (blocking.length > 0) throw new KoerperschaftError(blocking.map((i) => i.text).join(" "));
       let correctsId: string | null = null;
@@ -256,11 +256,11 @@ export function submitKapg(actor: string, form: KapgForm, year: number, client: 
             throw new KoerperschaftError("Seit der letzten Abgabe ist keine Änderung durch IAB oder Sonder-AfA nachweisbar.");
           correctsId = letzteAbgabe.id;
         } else if (letzteAbgabe) {
-          throw new KoerperschaftError(`Diese ${FORM_NAME[form]} ist schon übermittelt. Eine Berichtigung geht über das ELSTER-Portal.`);
+          throw new KoerperschaftError(`Diese ${FORM_LABEL[form]} ist schon übermittelt. Eine Berichtigung geht über das ELSTER-Portal.`);
         }
         // Eine außerhalb von Haben abgegebene Erklärung ersetzt die Übermittlung; beides wäre eine doppelte Abgabe (#2174)
         if (bisher.some((h) => h.form === form && h.kind === "vermerk")) {
-          throw new KoerperschaftError(`Die ${FORM_NAME[form]} ist außerhalb von Haben abgegeben; eine Übermittlung aus Haben ist nicht mehr vorgesehen.`);
+          throw new KoerperschaftError(`Die ${FORM_LABEL[form]} ist außerhalb von Haben abgegeben; eine Übermittlung aus Haben ist nicht mehr vorgesehen.`);
         }
       }
       const withSteuern: Bereit = { ...g, steuern: g.steuern!, steuerAngaben: g.steuerAngaben! };
@@ -268,18 +268,20 @@ export function submitKapg(actor: string, form: KapgForm, year: number, client: 
         const input = kstInput(year, withSteuern, test, herstellerId);
         return {
           xml: buildKstXml(input),
-          daten: { correctsId, figures: { ...kstBerechnung(input), anteilseigner: input.anteilseigner.length, iabStand: iabStand(g) } },
+          daten: { form, year, correctsId, figures: { ...kstBerechnung(input), anteilseigner: input.anteilseigner.length, iabStand: iabStand(g) } },
         };
       }
       const input = gewstInput(year, withSteuern, test, herstellerId);
       return {
         xml: buildGewStXml(input),
         daten: {
+          form,
+          year,
           correctsId,
           figures: { gewinn: input.gewinn, hinzurechnungen: input.hinzurechnungen, verlustvortrag: input.verlustvortrag, iabStand: iabStand(g) },
         },
       };
     },
-    protokollieren: (result, xml, { figures, correctsId }) => protokolliereErklaerung(actor, form, year, options.kind, result, xml, figures, correctsId),
+    abgabe: jahreserklaerungAbgabe,
   });
 }

@@ -18,11 +18,9 @@ import {
 import { desc } from "drizzle-orm";
 import { z } from "zod";
 import { companyIssueSentences, loadCompany } from "../stammdaten/index.ts";
-import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { euerForYear } from "../auswertungen/index.ts";
-import { PRODUKT_VERSION, SENDEN, uebermitteln } from "../elster/index.ts";
-import { createHash } from "node:crypto";
+import { type Abgabeart, PRODUKT_VERSION, protokollSpalten, SENDEN, SPERRE, uebermitteln } from "../elster/index.ts";
 import { today } from "../../today.ts";
 
 export class FinanzamtError extends UserError {}
@@ -233,10 +231,20 @@ export async function sendBankChange(
 
 type MessageRecord = Pick<typeof schema.elsterMessages.$inferInsert, "topic" | "betreff" | "text" | "figures">;
 
+export const nachrichtAbgabe: Abgabeart<MessageRecord, "nachricht"> = {
+  art: "nachricht",
+  titel: ({ topic, betreff }) => (topic === "nachricht" ? `Nachricht „${betreff}“` : betreff),
+  protokollieren: async (tx, versuch) => {
+    // Nachrichten gehen ohne Druck raus: kein Protokoll als PDF
+    const { protocolPdf, ...spalten } = protokollSpalten(versuch);
+    await tx.insert(schema.elsterMessages).values({ ...versuch.daten, ...spalten });
+  },
+};
+
 /**
  * Prüfen, Test- oder Echtversand über das ELSTER-Gateway; jeder Versuch landet unveränderlich in elster_messages.
- * Gleiche Nachrichten laufen unter derselben Sendesperre, nacheinander statt gleichzeitig. Ob eine zweite gleiche Nachricht
- * gewollt ist, prüft Haben nicht; die Oberfläche sperrt den Knopf, solange gesendet wird.
+ * Nachrichten desselben Themas laufen unter einer Sendesperre, nacheinander statt gleichzeitig. Ob eine zweite gleiche
+ * Nachricht gewollt ist, prüft Haben nicht; die Oberfläche sperrt den Knopf, solange gesendet wird.
  */
 function submit(
   actor: string,
@@ -245,30 +253,15 @@ function submit(
   options: SendMessageOptions,
   buildXml: (herstellerId: string, test: boolean) => string,
 ): Promise<ElsterResult> {
-  const key = createHash("sha256")
-    .update(JSON.stringify([record.topic, record.betreff, record.text, record.figures ?? null]))
-    .digest("hex");
   return uebermitteln(client, {
-    sperre: `haben.nachricht.${key}`,
+    actor,
+    sperre: SPERRE.nachricht(record.topic),
     vorgang: options.kind,
     herstellerId: options.herstellerId,
     pin: options.pin,
     bezeichnung: SENDEN,
     print: false,
-    vorbereiten: async ({ herstellerId, test }) => ({ xml: buildXml(herstellerId, test), daten: null }),
-    protokollieren: (result, xml) =>
-      withActor(actor, (tx) =>
-        tx.insert(schema.elsterMessages).values({
-          ...record,
-          kind: options.kind,
-          ok: result.ok,
-          code: result.code,
-          message: result.message,
-          transferTicket: result.transferTicket ?? null,
-          requestXml: xml,
-          responseXml: result.responseXml,
-          serverResponseXml: result.serverResponseXml,
-        }),
-      ),
+    vorbereiten: async ({ herstellerId, test }) => ({ xml: buildXml(herstellerId, test), daten: record }),
+    abgabe: nachrichtAbgabe,
   });
 }

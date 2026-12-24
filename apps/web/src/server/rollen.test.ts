@@ -29,7 +29,6 @@ const STEUERBERATUNG_LIEST = [
   "belegseiten.ts:getBelegSeitentext",
   "belegseiten.ts:sucheImBeleg",
   "eigene-konten.ts:getOwnAccounts",
-  "export.ts:getExportYears",
   "invoices.ts:getInvoiceDetail",
   "invoices.ts:getInvoiceSettlements",
   "invoices.ts:getInvoiceTextHits",

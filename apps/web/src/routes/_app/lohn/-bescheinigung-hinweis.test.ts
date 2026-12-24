@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ data: {} as Record<string, unknown> }));
+vi.mock("../../../server/functions/elster-klaerung.ts", () => ({ klaereElsterUebermittlung: {} }));
 vi.mock("../../../server/functions/eric.ts", () => ({ getElsterAuftrag: {} }));
 vi.mock("../../../server/functions/lstb.ts", () => ({ getLstb: {}, stornoLstbFn: {}, submitLstbFn: {}, vermerkeLstbFn: {} }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => async () => ({}) }));
@@ -48,6 +49,7 @@ const erika = (jahr: number): Daten["mitarbeiter"][number] => ({
   naechste: "neu",
   ausdruck: "entwurf",
   verlauf: [],
+  unklar: null,
 });
 /** Wie `lstbUebersicht` und `getLstb`: ob ERiC das Jahr kann, sagt `lstbOhneSchnittstelle` */
 const jahr = (year: number): Partial<Daten> => ({

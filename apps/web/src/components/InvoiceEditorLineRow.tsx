@@ -89,6 +89,7 @@ export function LineZahlen({
   grossPrices,
   fixedRate,
   mitRabatt,
+  preisHinweisId,
   update,
 }: {
   line: LineState;
@@ -101,6 +102,8 @@ export function LineZahlen({
   grossPrices: boolean;
   fixedRate: LineState["taxRate"] | null;
   mitRabatt: boolean;
+  /** Id eines Hinweises zum Einzelpreis unter der Position */
+  preisHinweisId?: string | undefined;
   update: (patch: Partial<LineState>) => void;
 }) {
   return (
@@ -125,7 +128,7 @@ export function LineZahlen({
           </>
         }
         error={zelle("einzelpreis")}
-        describedBy={nullPosition(p) ? zeroHintId(line.key) : undefined}
+        describedBy={nullPosition(p) ? zeroHintId(line.key) : preisHinweisId}
       >
         {(control) => (
           // Währung als Zeichen im Feld; der zugängliche Name nennt sie schon

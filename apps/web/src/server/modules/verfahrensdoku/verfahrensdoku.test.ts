@@ -122,6 +122,17 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
     const ohneMahnen = { ...stand, tokens: stand.tokens.filter((t) => !t.scopes.includes("rechnungen:mahnen")) };
     const ohneM = doku.buildProcedureDocument(ohneMahnen, { ...DETAILS }, now).abschnitte.find((a) => a.titel.includes("Zugänge"))!;
     expect(ohneM.absaetze.join("\n")).not.toMatch(/Mahnen über die API/);
+    // Ebenso das Buchen von Belegen über die API (#439), nur wenn ein Token es darf
+    const buchen = /Buchen von Belegen über die API: .*ohne Klick.*wie von Hand.*Version, die das Programm gelesen hat.*Token als Akteur/;
+    expect(zugaenge.absaetze.join("\n")).not.toMatch(buchen);
+    const [abo] = stand.tokens.filter((t) => t.scopes.includes("rechnungen:festschreiben"));
+    const mitBuchen = { ...stand, tokens: [{ ...abo!, scopes: ["belege:buchen"], finalizeSource: null }] };
+    const mit = doku.buildProcedureDocument(mitBuchen, { ...DETAILS }, now).abschnitte.find((a) => a.titel.includes("Zugänge"))!;
+    expect(mit.absaetze.join("\n")).toMatch(buchen);
+    expect(mit.absaetze.join("\n")).not.toMatch(/Festschreiben über die API/);
+    const zugangAus = { ...mitBuchen, company: { ...stand.company!, mcpEnabled: false } };
+    const aus = doku.buildProcedureDocument(zugangAus, { ...DETAILS }, now).abschnitte.find((a) => a.titel.includes("Zugänge"))!;
+    expect(aus.absaetze.join("\n")).not.toMatch(/Buchen von Belegen über die API/);
     const [rolle] = await sql<{ login: string }[]>`select session_user as login`;
     const system = text.abschnitte.find((a) => a.titel.startsWith("3."))!.absaetze.join("\n");
     expect(system).toContain(`„${rolle!.login}“`);

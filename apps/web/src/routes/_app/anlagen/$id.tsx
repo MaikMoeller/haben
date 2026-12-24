@@ -8,7 +8,7 @@ import {
   elektroAvailable,
   nutztHandelsplan,
   isKapitalgesellschaft,
-  wirtschaftsjahrZu,
+  wirtschaftsjahrNummer,
   type SpecialDepreciationAmount,
 } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
@@ -39,7 +39,7 @@ export const Route = createFileRoute("/_app/anlagen/$id")({
 function AssetPage() {
   const { asset, bookedYears, privateUseDate, documentInputVat, kleinunternehmer, costCenters } = Route.useLoaderData();
   const { rechtsform, wirtschaftsjahrBeginn } = Route.useRouteContext();
-  const wjahr = (date: string) => wirtschaftsjahrZu(date, { beginnMonat: wirtschaftsjahrBeginn }).jahr;
+  const wjahr = (date: string) => wirtschaftsjahrNummer(date, wirtschaftsjahrBeginn);
   const router = useRouter();
   const update = useServerFn(updateAssetFn);
   const { busy, notice, run } = useAction();

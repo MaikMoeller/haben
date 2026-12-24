@@ -30,7 +30,7 @@ import {
 } from "../modules/jahreserklaerung/index.ts";
 import { zeilenForm } from "../../lib/zeilenwerte.ts";
 import { loadCompany } from "../modules/stammdaten/index.ts";
-import { elsterClient, elsterMode, loadActiveCertificate, starteAuftrag } from "../modules/elster/index.ts";
+import { elsterClient, elsterMode, loadActiveCertificate, SPERRE, starteAuftrag, unklareUebermittlungen } from "../modules/elster/index.ts";
 import { env } from "../env.ts";
 import { kapgErklaerungSchema, saveKapgErklaerungAngaben } from "../modules/koerperschaft/index.ts";
 import { authMiddleware } from "../middleware.ts";
@@ -56,8 +56,11 @@ export const getAnnualReturns = createServerFn({ method: "GET" })
     ]);
     // Kalenderjahr: Veranlagungszeitraum der Jahreserklärung
     const current = kalenderjahr(now);
+    const sperre = (form: string) => SPERRE.jahreserklaerung(form, year);
     return {
       ...overview,
+      /** Übermittlungen je Formular, deren Ausgang der Nutzer klären muss (#2941) */
+      unklar: await unklareUebermittlungen({ ust: sperre("ust"), euer: sperre("euer"), kst: sperre("kst"), gewst: sperre("gewst") }),
       /** Das Jahr läuft noch: Abgeben geht erst danach */
       laufend: year >= current,
       kapg,

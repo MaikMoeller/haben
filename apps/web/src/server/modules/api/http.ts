@@ -105,7 +105,12 @@ export function validate<T extends z.ZodType>(schema: T, value: unknown): { data
 
 export function toResponse(result: ApiResult): Response {
   if (result instanceof Response) return result;
-  if (result.file) return fileResponse(result.file.bytes, result.file, true);
+  if (result.file) {
+    const response = fileResponse(result.file.bytes, result.file, true);
+    // fileResponse zeigt XML dem Browser als text/plain; ein Programm bekommt den Typ, den der Handler nennt
+    response.headers.set("Content-Type", result.file.mimeType);
+    return response;
+  }
   const headers = {
     "Cache-Control": "no-store",
     ...(result.body === undefined ? {} : { "Content-Type": "application/json; charset=utf-8" }),

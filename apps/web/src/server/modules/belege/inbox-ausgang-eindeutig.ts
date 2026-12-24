@@ -13,7 +13,7 @@ import { rechnungUebernommen } from "./rechnung-uebernommen.ts";
 
 /** Ergebnis je Eintrag: eindeutig mit dem, was die Rückfrage nennt, oder der Grund, warum die Datei ins Formular gehört */
 export type EindeutigGeprueft =
-  | { id: string; eindeutig: true; nummer: string; kunde: string; steuer: string; brutto: number }
+  | { id: string; eindeutig: true; nummer: string; kunde: string; steuer: string; kostenstellen: string[]; brutto: number }
   | { id: string; eindeutig: false; nummer: string | null; grund: string };
 
 /** Ergebnis je Eintrag nach dem Übernehmen */
@@ -51,7 +51,8 @@ export async function eindeutigePruefen(ids: readonly string[]): Promise<Eindeut
       ergebnis.push({ id, eindeutig: false, nummer: geprueft.nummer, grund });
     } else {
       nummern.add(geprueft.nummer);
-      ergebnis.push({ id, eindeutig: true, nummer: geprueft.nummer, kunde: geprueft.kunde, steuer: geprueft.steuer, brutto: geprueft.brutto });
+      const { nummer, kunde, steuer, kostenstellen, brutto } = geprueft;
+      ergebnis.push({ id, eindeutig: true, nummer, kunde, steuer, kostenstellen, brutto });
     }
   }
   return ergebnis;

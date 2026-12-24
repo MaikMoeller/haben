@@ -1,0 +1,22 @@
+# Nur für den Versuch mit einer leeren Datenbank (#3450). Rechte und Dateien siehe deploy/db/README.md.
+services:
+  db:
+    environment:
+      HABEN_DB_LOCK: "true"
+    volumes:
+      - type: bind
+        source: ${DB_UNLOCK_DIR:?Verzeichnis mit tls.crt, tls.key und token fehlt}
+        target: /run/haben-db
+        read_only: true
+        bind:
+          create_host_path: false
+    cap_add: [SYS_ADMIN]
+    security_opt: [apparmor=unconfined]
+    devices:
+      - /dev/loop-control:/dev/loop-control
+      - /dev/mapper/control:/dev/mapper/control
+    device_cgroup_rules:
+      - "b 7:* rwm"
+      - "b ${DB_DM_MAJOR:?Major von device-mapper aus /proc/devices fehlt}:* rwm"
+    healthcheck:
+      test: ["CMD", "haben-db-bereit"]

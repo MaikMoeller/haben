@@ -1,8 +1,7 @@
-import type { ElsterResult } from "@haben/elster";
-import { withActor } from "../../db/actor.ts";
 import { EUER_IAB_KORREKTUREN, type EuerFigures } from "@haben/elster";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
+import { type Abgabeart, protokollSpalten } from "../elster/index.ts";
 import type { VerlaufForm } from "./typen.ts";
 
 export async function submissions(year: number) {
@@ -57,32 +56,26 @@ export async function loadAnnualProtocol(id: string) {
   return { pdf: row.pdf, filename: `${name}-${row.year}-Protokoll.pdf` };
 }
 
-/** Körperschaft- und Gewerbesteuer verwenden denselben Übertragungsnachweis. */
-export function protokolliereErklaerung(
-  actor: string,
-  form: "kst" | "gewst",
-  year: number,
-  kind: "validate" | "test" | "send",
-  result: ElsterResult,
-  xml: string,
-  figures: Record<string, unknown>,
-  correctsId: string | null = null,
-) {
-  return withActor(actor, (tx) =>
-    tx.insert(schema.annualSubmissions).values({
-      form,
-      year,
-      kind,
-      ok: result.ok,
-      code: result.code,
-      message: result.message,
-      transferTicket: result.transferTicket ?? null,
-      figures,
-      correctsId,
-      requestXml: xml,
-      responseXml: result.responseXml,
-      serverResponseXml: result.serverResponseXml,
-      protocolPdf: result.pdf ? Buffer.from(result.pdf) : null,
-    }),
-  );
+export const FORM_LABEL = {
+  ust: "Umsatzsteuererklärung",
+  euer: "Anlage EÜR",
+  kst: "Körperschaftsteuererklärung",
+  gewst: "Gewerbesteuererklärung",
+  ebilanz: "E-Bilanz",
+} as const;
+
+export interface GesendeteErklaerung {
+  form: keyof typeof FORM_LABEL;
+  year: number;
+  figures: Record<string, unknown>;
+  correctsId: string | null;
 }
+
+/** Alle Jahreserklärungen und die E-Bilanz verwenden denselben Übertragungsnachweis */
+export const jahreserklaerungAbgabe: Abgabeart<GesendeteErklaerung, "jahreserklaerung"> = {
+  art: "jahreserklaerung",
+  titel: ({ form, year }) => `${FORM_LABEL[form]} ${year}`,
+  protokollieren: async (tx, versuch) => {
+    await tx.insert(schema.annualSubmissions).values({ ...versuch.daten, ...protokollSpalten(versuch) });
+  },
+};

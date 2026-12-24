@@ -1,13 +1,14 @@
 // Die Vorlagen für einzelne Plattformen (#414) beschreiben denselben Stack wie deploy/compose.yml. Kommt dort eine
 // Umgebungsvariable der App oder des Backups hinzu oder fällt weg, muss jede Vorlage sie übernehmen oder hier bewusst
 // auslassen.
+import { type ComposeVolume, volumeZiele } from "./volume-ziele.ts";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
-type ComposeService = { image?: string; environment?: Record<string, unknown> | string[]; volumes?: string[]; entrypoint?: string[] };
+type ComposeService = { image?: string; environment?: Record<string, unknown> | string[]; volumes?: ComposeVolume[]; entrypoint?: string[] };
 type Compose = { services: Record<string, ComposeService> };
 /** Was die Tests von einem Container brauchen, gleich ob aus Compose oder einer Unraid-Vorlage */
 type Dienst = { image: string; variablen: string[]; ziele: string[]; entrypoint: string };
@@ -21,7 +22,7 @@ const namen = (environment: ComposeService["environment"]) =>
 const ausCompose = (service: ComposeService): Dienst => ({
   image: service.image ?? "",
   variablen: namen(service.environment),
-  ziele: (service.volumes ?? []).map((v) => v.split(":")[1]!),
+  ziele: volumeZiele(service.volumes),
   entrypoint: (service.entrypoint ?? []).join("\n"),
 });
 const compose = (path: string) => {
@@ -75,11 +76,16 @@ const sso = [
 // Betreiber-Angaben (#949) gibt es für Instanzen, die jemand für andere betreibt: auf Compose und Coolify, nicht auf dem
 // eigenen NAS (Synology, TrueNAS) oder Unraid; wer sie dort braucht, ergänzt sie nach docs/installation-konfiguration.md
 const betreiber = [
+  "HABEN_READONLY",
+  "HABEN_READONLY_HINWEIS",
   "HABEN_BETREIBER_DIR",
   "HABEN_BETREIBER_NAME",
   "HABEN_BETREIBER_SUPPORT_URL",
   "HABEN_BETREIBER_IMPRESSUM_URL",
   "HABEN_BETREIBER_DATENSCHUTZ_URL",
+  "HABEN_SYSTEM_MAIL_FROM",
+  "HABEN_SYSTEM_SMTP_URL",
+  "HABEN_SYSTEM_SMTP_URL_FILE",
 ];
 // Der feste Einrichtungscode (#3207) kommt auf Compose und Coolify über die .env; auf den NAS-Vorlagen und Unraid gilt
 // weiter der Code aus dem Log, wer einen festen braucht, ergänzt ihn nach docs/installation-konfiguration.md
@@ -105,6 +111,23 @@ const ohneShell = [
 // Compose und die Quadlets beschrieben, nicht für die Oberflächen der Plattformen. Bis dahin fehlt der Schlüssel dort bei
 // App und Backup; wer ihn setzt, braucht ihn bei beiden
 const belegschluessel = ["STORAGE_ENCRYPTION_KEY"];
+// Auf dem NAS und unter Unraid wird der Zugang am Postfach in Haben eingerichtet. Coolify erhält die Passwörter direkt.
+const mailDateien = ["HABEN_MAIL_SMTP_PASSWORD_FILE", "HABEN_MAIL_IMAP_PASSWORD_FILE"];
+const mail = [
+  "HABEN_MAIL_SMTP_HOST",
+  "HABEN_MAIL_SMTP_PORT",
+  "HABEN_MAIL_SMTP_SECURE",
+  "HABEN_MAIL_SMTP_USER",
+  "HABEN_MAIL_SMTP_PASSWORD",
+  "HABEN_MAIL_FROM",
+  "HABEN_MAIL_IMAP_HOST",
+  "HABEN_MAIL_IMAP_PORT",
+  "HABEN_MAIL_IMAP_SECURE",
+  "HABEN_MAIL_IMAP_USER",
+  "HABEN_MAIL_IMAP_PASSWORD",
+  "HABEN_MAIL_IMAP_FOLDER",
+  ...mailDateien,
+];
 
 const vorlagen = [
   {
@@ -112,7 +135,7 @@ const vorlagen = [
     dienste: compose("deploy/synology/compose.yml"),
     // Setzt der Einstiegspunkt der App aus den erzeugten Schlüsseln
     ausSchluesseln: ["DATABASE_URL", "BETTER_AUTH_SECRET", "HABEN_ENCRYPTION_KEY"],
-    ausgelassen: [...sso, ...betreiber, ...einrichtungscode, ...ohneShell, ...belegschluessel],
+    ausgelassen: [...sso, ...betreiber, ...einrichtungscode, ...ohneShell, ...belegschluessel, ...mail],
     // Backup und Restore lesen diese Geheimnisse aus Dateien im Volume schluessel
     backupAlsDatei: { PGPASSWORD: "PGPASSFILE", RESTIC_PASSWORD: "RESTIC_PASSWORD_FILE" } as Record<string, string>,
   },
@@ -121,7 +144,7 @@ const vorlagen = [
     dienste: compose("deploy/truenas/compose.yml"),
     // Wie die Synology-Vorlage
     ausSchluesseln: ["DATABASE_URL", "BETTER_AUTH_SECRET", "HABEN_ENCRYPTION_KEY"],
-    ausgelassen: [...sso, ...betreiber, ...einrichtungscode, ...ohneShell, ...belegschluessel],
+    ausgelassen: [...sso, ...betreiber, ...einrichtungscode, ...ohneShell, ...belegschluessel, ...mail],
     backupAlsDatei: { PGPASSWORD: "PGPASSFILE", RESTIC_PASSWORD: "RESTIC_PASSWORD_FILE" } as Record<string, string>,
   },
   {
@@ -129,14 +152,22 @@ const vorlagen = [
     dienste: compose("deploy/coolify/compose.yml"),
     ausSchluesseln: [],
     // Ohne Datei zum Einhängen und ohne x86_64-Laufzeit auf dem Server
-    ausgelassen: ["ERIC_HOME", "ERIC_WORKER_COMMAND", "ENABLE_BANKING_APP_ID", "ENABLE_BANKING_KEY_FILE", ...belegschluessel],
+    ausgelassen: [
+      "ERIC_HOME",
+      "ERIC_WORKER_COMMAND",
+      "ENABLE_BANKING_APP_ID",
+      "ENABLE_BANKING_KEY_FILE",
+      "HABEN_SYSTEM_SMTP_URL_FILE",
+      ...belegschluessel,
+      ...mailDateien,
+    ],
     backupAlsDatei: {} as Record<string, string>,
   },
   {
     name: "deploy/unraid/*.xml",
     dienste: unraid(),
     ausSchluesseln: [],
-    ausgelassen: [...betreiber, ...einrichtungscode, ...ohneShell, ...belegschluessel],
+    ausgelassen: [...betreiber, ...einrichtungscode, ...ohneShell, ...belegschluessel, ...mail],
     backupAlsDatei: {} as Record<string, string>,
   },
 ];

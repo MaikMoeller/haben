@@ -1,7 +1,7 @@
 import { lstaKey, lstaZeitraumAm, kalenderjahr } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { elsterClient, elsterMode, loadActiveCertificate, starteAuftrag } from "../modules/elster/index.ts";
+import { elsterClient, elsterMode, loadActiveCertificate, SPERRE, starteAuftrag, unklareUebermittlung } from "../modules/elster/index.ts";
 import {
   lstaAusfuelllisteFuer,
   lstaOverview,
@@ -23,11 +23,12 @@ export const getLsta = createServerFn({ method: "GET" })
   .validator(lstaZeitraumSchema)
   .handler(async ({ data: zeitraum }) => {
     const heute = today();
-    const [overview, submissions, zeitraeume, certificate] = await Promise.all([
+    const [overview, submissions, zeitraeume, certificate, unklar] = await Promise.all([
       lstaOverview(zeitraum, heute),
       lstaSubmissions(zeitraum),
       lstaZeitraeume(heute),
       loadActiveCertificate(),
+      unklareUebermittlung(SPERRE.lsta(zeitraum)),
     ]);
     const herstellerIdConfigured = Boolean(env().ELSTER_HERSTELLER_ID) && elsterMode() === "eric";
     // Ohne eigene Hersteller-ID: die Werte für Mein ELSTER, sobald es etwas zu melden gibt
@@ -36,6 +37,7 @@ export const getLsta = createServerFn({ method: "GET" })
     return {
       ...overview,
       submissions,
+      unklar,
       ausfuellliste,
       zeitraeume,
       certificate: certificate ? { filename: certificate.filename, validUntil: certificate.validUntil } : null,

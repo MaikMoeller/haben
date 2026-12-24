@@ -129,10 +129,22 @@ export type InvoiceEditorState = ReturnType<typeof useInvoiceEditorState>;
 
 /** Die Vorgaben für Zahlungsplan und Skonto unterscheiden sich bei Angebot und Rechnung. */
 function editorProps({ kind, initial, kontext, entwurf, rateInfo = null, attachments, keptDeductions = [] }: InvoiceEditorProps) {
-  const { company, lastFinalized = {}, abschlaege = [], quotes = [], tageskurs, companySkonto, planTemplates, kostenstellen = [], ...gemeinsam } = kontext;
+  const {
+    company,
+    lastFinalized = {},
+    abschlaege = [],
+    quotes = [],
+    tageskurs,
+    companySkonto,
+    planTemplates,
+    kostenstellen = [],
+    markenprofile = [],
+    ...gemeinsam
+  } = kontext;
   return {
     ...gemeinsam,
     kostenstellen,
+    markenprofile,
     kind,
     initial,
     seller: company,
@@ -165,6 +177,8 @@ function useKopfFelder(initial: InvoiceEditorProps["initial"], contacts: Contact
   const [contactPersonId, setContactPersonId] = useState(initial.contactPersonId ?? "");
   /** Zahlungskonto (#1887); leer = Standard aus den Firmendaten */
   const [bankverbindungId, setBankverbindungId] = useState(initial.bankverbindungId ?? "");
+  /** Markenprofil (#245); leer = Standardprofil */
+  const [letterheadProfileId, setLetterheadProfileId] = useState(initial.letterheadProfileId ?? "");
   const [factoring, setFactoring] = useState(initial.factoring ?? null);
   /** Offener Dialog „Neuer Kunde“ mit dem vorgetragenen Namen; null = geschlossen */
   const [newContactName, setNewContactName] = useState<string | null>(null);
@@ -193,6 +207,8 @@ function useKopfFelder(initial: InvoiceEditorProps["initial"], contacts: Contact
     setContactPersonId,
     bankverbindungId,
     setBankverbindungId,
+    letterheadProfileId,
+    setLetterheadProfileId,
     factoring,
     setFactoring,
     newContactName,

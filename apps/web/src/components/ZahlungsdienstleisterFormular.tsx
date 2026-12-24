@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { beiEingabe } from "../lib/bei-eingabe.ts";
 import { errorMessage, fehlerFelder } from "../lib/format.ts";
 import { useAction } from "../lib/use-action.ts";
 import { datumFehler, useSubmitCheck } from "../lib/use-submit-check.ts";
@@ -157,7 +158,7 @@ export function VerbindungFormular({
         zugangFehler.form.current = element;
       }}
       onSubmit={onSubmit}
-      onInput={zugangFehler.zuruecksetzen}
+      {...beiEingabe(zugangFehler.zuruecksetzen)}
       noValidate
       aria-label={`Verbindung ${verbindung.name} bearbeiten`}
     >

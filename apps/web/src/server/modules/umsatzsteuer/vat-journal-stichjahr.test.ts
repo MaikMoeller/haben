@@ -294,7 +294,7 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung aus dem Journal: Zeiträume, Sto
         ]);
         const entry = await cashInvoice.createCashInvoiceEntry(
           actor,
-          { invoiceId: inv.id, date: "2026-09-25", amount: 160_00, skonto: true } as never,
+          { invoiceId: inv.id, date: "2026-09-25", amount: 160_00, skonto: true, restBetrag: 12_50 } as never,
           "2026-11-10",
         );
         await cashBook.reverseCashEntry(actor, entry.id, "2026-10-03");

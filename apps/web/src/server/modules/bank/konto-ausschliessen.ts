@@ -10,7 +10,8 @@ import { BankError } from "./bank-error.ts";
  * Vorschlägen und den Bankdateien des Exports. Gelöscht wird nichts, die Umsätze bleiben in der Datenbank; der Schritt steht im
  * Änderungsprotokoll von bank_accounts. Erlaubt nur, solange keine Zuordnung, Verrechnung oder Ausbuchung eines Umsatzes
  * wirksam ist; Aufgehobenes zählt nicht (#580), bleibt aber mit Gegenzeile stehen und deshalb im Jahresarchiv. Dieselbe
- * Regel prüft ein Trigger (0572), der auch eine gleichzeitige Zuordnung abfängt.
+ * Regel prüft ein Trigger (0587), der auch eine gleichzeitige Zuordnung abfängt. Ebenso wenig mit festgeschriebenem oder
+ * entworfenem Kontoauszug (#2546); Anlegen, Festschreiben und Ausschließen sperren dafür beide das Konto.
  */
 
 const ERST_AUFHEBEN = "Hebe zuerst alle noch wirksamen Zuordnungen, Verrechnungen und Ausbuchungen auf, dann lässt sich das Konto ausschließen.";
@@ -21,7 +22,7 @@ const wirksam = (tabelle: "allocations" | "bank_neutralizations" | "write_offs",
 
 /** Was dagegen spricht, das Konto auszuschließen; leer, wenn es geht */
 async function hindernis(tx: Pick<typeof db, "execute">, accountId: string): Promise<string | null> {
-  const [row] = await tx.execute<{ storniert: boolean; zugeordnet: boolean; verrechnet: boolean; ausgebucht: boolean }>(sql`
+  const [row] = await tx.execute<{ storniert: boolean; zugeordnet: boolean; verrechnet: boolean; ausgebucht: boolean; auszug: boolean; entwurf: boolean }>(sql`
     select
       exists (select 1 from bank_manual_entries m join bank_transactions t on t.id = m.transaction_id
         where t.bank_account_id = ${accountId} and m.reverses_id is not null) as storniert,
@@ -30,7 +31,10 @@ async function hindernis(tx: Pick<typeof db, "execute">, accountId: string): Pro
       exists (select 1 from bank_neutralizations n join bank_transactions t on t.id in (n.transaction_id, n.counter_transaction_id)
         where t.bank_account_id = ${accountId} and ${wirksam("bank_neutralizations", "n")}) as verrechnet,
       exists (select 1 from write_offs w join bank_transactions t on t.id = w.transaction_id
-        where t.bank_account_id = ${accountId} and ${wirksam("write_offs", "w")}) as ausgebucht
+        where t.bank_account_id = ${accountId} and ${wirksam("write_offs", "w")}) as ausgebucht,
+      exists (select 1 from bank_statements s where s.bank_account_id = ${accountId} and s.locked_at is not null
+        and not exists (select 1 from bank_statement_cancellations c where c.statement_id = s.id)) as auszug,
+      exists (select 1 from bank_statements s where s.bank_account_id = ${accountId} and s.locked_at is null) as entwurf
   `);
   // Die Verrechnung eines Stornos bleibt für immer (Trigger 0442): zuerst melden und nicht zum Aufheben raten
   if (row?.storniert)
@@ -38,6 +42,10 @@ async function hindernis(tx: Pick<typeof db, "execute">, accountId: string): Pro
   if (row?.zugeordnet) return `Ein Umsatz dieses Kontos ist noch zugeordnet. ${ERST_AUFHEBEN}`;
   if (row?.verrechnet) return `Ein Umsatz dieses Kontos ist noch verrechnet. ${ERST_AUFHEBEN}`;
   if (row?.ausgebucht) return `Zu einem Umsatz dieses Kontos gibt es noch eine Ausbuchung. ${ERST_AUFHEBEN}`;
+  if (row?.auszug)
+    return "Zu diesem Konto gibt es einen festgeschriebenen Kontoauszug. Dann gehört das Konto zu dieser Firma und lässt sich nicht ausschließen.";
+  // Ein ausgeschlossenes Konto fehlt auf der Seite Kontoauszüge: Der Entwurf bliebe unerreichbar, seine Datei belegt
+  if (row?.entwurf) return "Zu diesem Konto gibt es einen Kontoauszug im Entwurf. Lösche ihn zuerst unter Bank › Kontoauszüge.";
   return null;
 }
 
@@ -66,7 +74,7 @@ export async function excludeAccount(actor: string, accountId: string): Promise<
     const grund = await hindernis(tx, accountId);
     if (grund) throw new BankError(grund);
     try {
-      await tx.update(schema.bankAccounts).set({ excludedAt: sql`now()` }).where(eq(schema.bankAccounts.id, accountId));
+      await tx.update(schema.bankAccounts).set({ excludedAt: sql`now()`, openByDefault: false }).where(eq(schema.bankAccounts.id, accountId));
     } catch (error) {
       // Eine Zuordnung, die gleichzeitig durchging, fängt der Trigger ab
       if (

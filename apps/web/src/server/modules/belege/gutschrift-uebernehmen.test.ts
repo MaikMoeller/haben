@@ -32,7 +32,7 @@ describe.skipIf(!testDatabaseUrl)("Gutschrift aus dem Beleg übernehmen (Postgre
   });
 
   beforeEach(async () => {
-    await leeren(sql)`truncate inbox_outgoing, document_amounts, documents, contacts, company cascade`;
+    await leeren(sql)`truncate inbox_outgoing, document_amounts, documents, contacts, cost_centers, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, versteuerung, kontenrahmen)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', 'ist', 'SKR03')`;
     const [contact] = await sql`insert into contacts (name, is_customer) values ('Printshop Nord GmbH', true) returning id`;
@@ -84,6 +84,74 @@ describe.skipIf(!testDatabaseUrl)("Gutschrift aus dem Beleg übernehmen (Postgre
       taxes: [{ rate: 1900, net: 902, tax: 171 }],
       art: "gutschrift",
     });
+  });
+
+  /** Vorschlag im Formular zum Übernehmen, mit den Angaben wie beim Öffnen (#3806) */
+  async function vorschlag(documentId: string) {
+    const { postfach } = (await gutschrift.einliefernGutschrift(actor, documentId)) as { postfach: string };
+    const { outgoingEntry } = await import("./inbox-ausgang.ts");
+    const angaben = await gutschrift.angabenFuerAusBeleg((await outgoingEntry(postfach))!);
+    const { foreignInvoiceProposal } = await import("../rechnungen/index.ts");
+    return foreignInvoiceProposal({ bytes: pdf, filename: "PG-2026-0815.pdf", mimeType: "application/pdf" }, angaben);
+  }
+
+  /** Je Kostenstelle eine Position am Beleg */
+  const positionen = (documentId: string, ...kost1Ids: string[]) =>
+    positionenMit(
+      documentId,
+      kost1Ids.map((kost1Id) => ({ kost1Id, kost2Id: null })),
+    );
+
+  async function positionenMit(documentId: string, zuordnungen: { kost1Id: string | null; kost2Id: string | null }[]) {
+    const { schreibePositionen } = await import("./positionen.ts");
+    const position = { category: "sonstiges" as const, ownAccountId: null, taxRate: 1900 as const, net: -451, tax: -86, originalNet: null };
+    await withActor(actor, (tx) =>
+      schreibePositionen(
+        tx,
+        documentId,
+        zuordnungen.map((zuordnung) => ({ ...position, ...zuordnung, description: "" })),
+      ),
+    );
+  }
+
+  const kostenstelle = async (code: string, dimension: "kost1" | "kost2" = "kost1") =>
+    (await import("../kostenstellen/index.ts")).createCostCenter(actor, { dimension, code, name: code });
+
+  it("schlägt die Kostenstelle vor, die alle Positionen des Belegs tragen (#3806)", async () => {
+    const id = await beleg();
+    const pv = await kostenstelle("PV_1");
+    await positionen(id, pv, pv);
+    expect(await vorschlag(id)).toMatchObject({ kost1Id: pv, kost2Id: null, warnings: expect.any(Array) });
+  });
+
+  it("schlägt auch KOST2 vor, die alle Positionen des Belegs tragen, wenn KOST1 verschieden ist (#3806)", async () => {
+    const id = await beleg();
+    const kost2Id = await kostenstelle("PROJEKT", "kost2");
+    await positionenMit(id, [
+      { kost1Id: await kostenstelle("PV_1"), kost2Id },
+      { kost1Id: await kostenstelle("BERATUNG"), kost2Id },
+    ]);
+    expect(await vorschlag(id)).toMatchObject({ kost1Id: null, kost2Id });
+  });
+
+  it("lässt das Feld leer, wenn der Beleg verschiedene Kostenstellen trägt (#3806)", async () => {
+    const id = await beleg();
+    await positionen(id, await kostenstelle("PV_1"), await kostenstelle("BERATUNG"));
+    expect(await vorschlag(id)).toMatchObject({ kost1Id: null, kost2Id: null });
+  });
+
+  it("folgt beim zweiten Klick der geänderten Zuordnung und nennt eine archivierte als Hinweis (#3806)", async () => {
+    const id = await beleg();
+    const pv = await kostenstelle("PV_1");
+    await positionen(id, pv);
+    expect(await vorschlag(id)).toMatchObject({ kost1Id: pv });
+    const beratung = await kostenstelle("BERATUNG");
+    await positionen(id, beratung);
+    expect(await vorschlag(id)).toMatchObject({ kost1Id: beratung });
+    await (await import("../kostenstellen/index.ts")).setCostCenterArchived(actor, beratung, true);
+    const archiviert = await vorschlag(id);
+    expect(archiviert.kost1Id).toBeNull();
+    expect(archiviert.warnings).toContain("Die Kostenstelle KOST1 „BERATUNG“ ist archiviert.");
   });
 
   it("füllt den Kunden auch, wenn der Beleg ihn nicht verknüpft hat, aber ein Kontakt mit dem Namen steht", async () => {

@@ -51,6 +51,7 @@ const PAGES = [
   // Geführte Einrichtung eines Zahlungsdienstleisters (#1951), Schritt 1
   "/bank/verbinden/stripe",
   "/bank/verbindungen",
+  "/bank/auszuege",
   "/kasse",
   "/darlehen",
   "/umsatzsteuer",

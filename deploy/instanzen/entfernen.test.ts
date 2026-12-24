@@ -2,7 +2,7 @@
  * entfernen <name> (#1068, Folge zu #1027/#1013): nimmt nur die Proxy-Seite einer gelöschten Instanz weg, spiegelbildlich
  * zu neu. Der Caddy baut sich dabei nie neu auf: Datei in sites/ weg, Netzliste in compose.override.yml neu, `caddy
  * reload`, `docker network disconnect`, `docker network rm`. `docker compose down -v` und das Löschen des Verzeichnisses
- * macht vorher der Mensch; das Werkzeug löscht keine Daten.
+ * erledigt vorher der Mensch oder loeschen; entfernen selbst löscht keine Daten.
  *
  * Was die Unit-Tests belegen und was nicht: Dass der Caddy-Container derselbe bleibt, zeigen hier nur der Zähler
  * caddyErzeugt der Docker-Attrappe und das Fehlen von up, restart und --force-recreate in den Aufrufen. Die Gleichheit
@@ -403,7 +403,9 @@ describe("Aufruf von entfernen", () => {
   it("steht in der Hilfe und in der Liste der Befehle bei einem unbekannten", async () => {
     expect(HILFE).toMatch(/entfernen <name>/);
     expect(HILFE).toContain("--eigener-proxy");
-    const r = await t.lauf("loeschen");
-    expect(r.stderr).toContain("Unbekannter Befehl: loeschen (neu, update, status, liste, firmen, portal, entfernen, backup-zeit)");
+    const r = await t.lauf("gibtsnicht");
+    expect(r.stderr).toContain(
+      "Unbekannter Befehl: gibtsnicht (neu, update, portal, status, liste, firmen, entfernen, backup-zeit, sperren, entsperren, export, loeschen)",
+    );
   });
 });

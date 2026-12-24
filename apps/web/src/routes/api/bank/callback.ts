@@ -1,3 +1,4 @@
+import { schreibsperre } from "../../../server/nur-lesen.ts";
 import { createFileRoute } from "@tanstack/react-router";
 import { requireUser } from "../../../server/rollen.ts";
 import { BankError } from "../../../server/modules/bank/index.ts";
@@ -10,6 +11,8 @@ export const Route = createFileRoute("/api/bank/callback")({
       GET: async ({ request }) => {
         const user = await requireUser(request, "inhaber");
         if (user instanceof Response) return user;
+        const sperre = schreibsperre();
+        if (sperre) return sperre;
         const params = new URL(request.url).searchParams;
         const state = params.get("state");
         let message: string;

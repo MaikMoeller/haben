@@ -1,8 +1,9 @@
 /**
  * Mehrere Instanzen von Haben nebeneinander: je Firma eine eigene Instanz mit eigener Datenbank, eigenen Belegen,
- * eigenen Schlüsseln und eigenem Backup, alle hinter einem gemeinsamen Caddy (docs/installation.md, „Mehrere Instanzen“).
+ * eigenen Schlüsseln und eigenem Backup, alle hinter einem gemeinsamen Caddy (docs/installation-instanzen.md, „Mehrere Instanzen“).
  * Läuft mit Bun direkt aus dem Checkout, ohne bun install: nur node:-Module und Bun.
  */
+import { exklusiv } from "./betriebszustand.ts";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
@@ -15,31 +16,41 @@ import { firmen } from "./firmen.ts";
 import { backupZeit } from "./backup-zeit.ts";
 import { abbrechen, type Kontext } from "./kontext.ts";
 import { liste } from "./liste.ts";
+import { loeschen } from "./loeschen.ts";
 import { neu } from "./neu.ts";
 import { type PortalAngaben, portal } from "./portal.ts";
 import type { NeuAngaben, SsoAngaben } from "./pruefen.ts";
+import { sperren } from "./sperren.ts";
 import { status } from "./status.ts";
 import { type UpdateAngaben, update } from "./update.ts";
 import { versionPruefen } from "./version.ts";
+import { exportieren } from "./vollexport.ts";
 
-export const HILFE = `Mehrere Instanzen von Haben nebeneinander, je Firma eine (docs/installation.md, „Mehrere Instanzen“).
+export const HILFE = `Mehrere Instanzen von Haben nebeneinander, je Firma eine (docs/installation-instanzen.md, „Mehrere Instanzen“).
 
   bun deploy/instanzen/haben-instanzen.ts neu <name> <domain> [Optionen]   Instanz anlegen und starten
-  bun deploy/instanzen/haben-instanzen.ts update [--neueste | --version x.y.z]
-                     alle nacheinander sichern, die Version fest eintragen, laden und starten, Stopp beim ersten
+  bun deploy/instanzen/haben-instanzen.ts update [<name> …] [--neueste | --version x.y.z]
+                     gewählte Instanzen (ohne Namen alle) nacheinander sichern, die Version fest eintragen, laden und starten, Stopp beim ersten
                      Fehler; ohne Schalter das neueste Release. Eine Version älter als eine laufende lehnt es ab
   bun deploy/instanzen/haben-instanzen.ts update --caddy
                      nur den gemeinsamen Caddy auf die feste Version dieses Checkouts anheben; alle Instanzen sind
                      dabei einige Sekunden nicht erreichbar
-  bun deploy/instanzen/haben-instanzen.ts status     je Instanz Version, Erreichbarkeit, ERiC, Speicher und letzte Sicherung
-  bun deploy/instanzen/haben-instanzen.ts liste      Name, Domain und Verzeichnis
+  bun deploy/instanzen/haben-instanzen.ts status [--json]  je Instanz Version, Erreichbarkeit, ERiC, Speicher und letzte Sicherung
+  bun deploy/instanzen/haben-instanzen.ts liste [--json]   Name, Domain und Verzeichnis
+                     --json für neu, status und liste: nur ein JSON-Objekt auf stdout, Meldungen auf stderr
   bun deploy/instanzen/haben-instanzen.ts firmen [<name> …]
                      Liste für „Firma wechseln“ (HABEN_FIRMEN) in alle bzw. die genannten Instanzen schreiben,
                      laufende Apps neu starten; vorher geprüft wie von der App, bei einem Fehler nichts geändert
+  bun deploy/instanzen/haben-instanzen.ts sperren <name>       Nur-Lese-Modus einschalten
+  bun deploy/instanzen/haben-instanzen.ts entsperren <name>    Schreiben wieder erlauben
+  bun deploy/instanzen/haben-instanzen.ts export <name> <verzeichnis>
+                     alle Jahresarchive schreiben und mit unzip prüfen, Ziel leer und außerhalb der Instanz
+  bun deploy/instanzen/haben-instanzen.ts loeschen <name> --ja
+                     nach sperren und geprüftem Export: Instanz samt Daten und Caddy-Eintrag löschen, Backup behalten
   bun deploy/instanzen/haben-instanzen.ts entfernen <name>
                      Proxy-Seite einer gelöschten Instanz wegnehmen: Eintrag in proxy/sites/, Netz des Caddy, ohne
                      ihn neu aufzubauen. Vorher selbst docker compose down -v und das Verzeichnis der Instanz
-                     löschen; das Werkzeug löscht keine Daten. Bei --eigener-proxy entfernt es nichts: Block und
+                     löschen; entfernen löscht keine Daten. Bei --eigener-proxy entfernt es nichts: Block und
                      Netz nimmst du aus deinem Proxy (siehe Meldung)
   bun deploy/instanzen/haben-instanzen.ts backup-zeit <name> HH:MM
                      Uhrzeit des täglichen Backups dieser Instanz ändern (BACKUP_TIME in der .env, Vorgabe 03:15) und
@@ -87,6 +98,8 @@ Optionen für neu (--oidc-… ohne --sso auch für das erste portal):
 
 const OPTIONEN = {
   basis: { type: "string" },
+  json: { type: "boolean" },
+  ja: { type: "boolean" },
   help: { type: "boolean", short: "h" },
   "hersteller-id": { type: "string" },
   "fints-produkt-id": { type: "string" },
@@ -113,6 +126,8 @@ const OPTIONEN = {
 
 /** Für welche Befehle eine Option gilt, für die Meldung bei einem anderen */
 function giltFuer(option: string): string {
+  if (option === "ja") return "loeschen";
+  if (option === "json") return "neu, status und liste";
   if (option.startsWith("oidc-")) return "neu --sso und das erste portal";
   if (option === "neueste" || option === "version") return "neu und update";
   return option === "caddy" ? "update" : "neu";
@@ -206,13 +221,13 @@ function versionAus(werte: Werte): string | undefined {
   return werte.version === undefined ? undefined : versionPruefen(werte.version);
 }
 
-/** update [--neueste | --version x.y.z] oder update --caddy; die Optionen von neu gelten hier nicht */
+/** update [<name> …] [--neueste | --version x.y.z] oder update --caddy; die Optionen von neu gelten hier nicht */
 function updateAngaben(werte: Werte, positionen: string[]): UpdateAngaben {
   const fremd = Object.keys(werte).find((o) => !["basis", "help", "neueste", "version", "caddy"].includes(o));
   if (fremd !== undefined) abbrechen(`--${fremd} gilt nur für ${giltFuer(fremd)}.`);
-  if (positionen.length > 0) abbrechen(`update nimmt keine weiteren Angaben: ${positionen.join(" ")}`);
+  if (werte.caddy && positionen.length > 0) abbrechen("--caddy gilt für den gemeinsamen Caddy, ohne Instanznamen.");
   if (werte.caddy && (werte.neueste || werte.version !== undefined)) abbrechen("--caddy hebt nur den gemeinsamen Caddy an, ohne --neueste oder --version.");
-  return { version: versionAus(werte), caddy: werte.caddy === true };
+  return { namen: positionen, version: versionAus(werte), caddy: werte.caddy === true };
 }
 
 function neuAngaben(werte: Werte, positionen: string[], a: Abhaengigkeiten): NeuAngaben {
@@ -236,9 +251,6 @@ function neuAngaben(werte: Werte, positionen: string[], a: Abhaengigkeiten): Neu
   };
 }
 
-/** Befehle, die Namen oder Angaben nach dem Befehl nehmen */
-const MIT_ANGABEN = ["firmen", "entfernen", "backup-zeit"];
-
 export type Abhaengigkeiten = Omit<Kontext, "basis"> & {
   /** Liest die Standardeingabe bis zum Ende, für --oidc-client-secret-stdin; ohne Angabe standardeingabe() */
   eingabe?: () => string;
@@ -259,7 +271,14 @@ export async function main(args: string[], a: Abhaengigkeiten): Promise<number> 
     }
     // Leer gesetzt wie nicht gesetzt (wie ${HABEN_INSTANZEN:-…}): resolve("") wäre das aktuelle Verzeichnis, also der Checkout
     const basis = werte.basis || a.shell.HABEN_INSTANZEN || resolve(a.shell.HOME || homedir(), "haben");
-    const k: Kontext = { ...a, basis: resolve(basis) };
+    if (werte.ja && befehl !== "loeschen") abbrechen("--ja gilt nur für loeschen.");
+    if (werte.json && !["neu", "status", "liste"].includes(befehl)) abbrechen(`--json gilt nur für ${giltFuer("json")}.`);
+    const k: Kontext = {
+      ...a,
+      basis: resolve(basis),
+      aus: werte.json ? a.fehler : a.aus,
+      json: werte.json ? (wert) => a.aus(JSON.stringify({ schema: 1, ...wert })) : undefined,
+    };
     if (befehl === "neu") {
       await neu(k, neuAngaben(werte, rest, a));
       return 0;
@@ -278,13 +297,18 @@ export async function main(args: string[], a: Abhaengigkeiten): Promise<number> 
       firmen,
       entfernen,
       "backup-zeit": backupZeit,
+      sperren: (k, namen) => sperren(k, namen, true),
+      entsperren: (k, namen) => sperren(k, namen, false),
+      export: exportieren,
+      loeschen: (k, namen) => loeschen(k, namen, werte.ja === true),
     };
     const ausfuehren = befehle[befehl];
-    if (!ausfuehren) abbrechen(`Unbekannter Befehl: ${befehl} (neu, update, status, liste, firmen, portal, entfernen, backup-zeit)`);
-    const nurNeu = Object.keys(werte).filter((o) => o !== "basis" && o !== "help");
+    if (!ausfuehren || !Object.hasOwn(befehle, befehl)) abbrechen(`Unbekannter Befehl: ${befehl} (neu, update, portal, ${Object.keys(befehle).join(", ")})`);
+    const nurNeu = Object.keys(werte).filter((o) => !["basis", "help", "json", "ja"].includes(o));
     if (nurNeu[0] !== undefined) abbrechen(`--${nurNeu[0]} gilt nur für ${giltFuer(nurNeu[0])}.`);
-    if (rest.length > 0 && !MIT_ANGABEN.includes(befehl)) abbrechen(`${befehl} nimmt keine weiteren Angaben: ${rest.join(" ")}`);
-    await ausfuehren(k, rest);
+    if (rest.length > 0 && ["status", "liste"].includes(befehl)) abbrechen(`${befehl} nimmt keine weiteren Angaben: ${rest.join(" ")}`);
+    if (rest[0] && ["sperren", "entsperren", "export", "loeschen"].includes(befehl)) await exklusiv(k, rest[0], () => ausfuehren(k, rest));
+    else await ausfuehren(k, rest);
     return 0;
   } catch (error) {
     a.fehler(`Fehler: ${error instanceof Error ? error.message : String(error)}`);

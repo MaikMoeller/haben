@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,12 +19,16 @@ function statusdatei(inhalt: object) {
 }
 
 /** melden, wie das Backup-Image es nach jedem Lauf aufruft, mit psql gegen die Testdatenbank */
-function melden(datei: string, art: string) {
+function melden(datei: string, art: string, optionen: NodeJS.ProcessEnv = {}) {
   const url = new URL(testDatabaseUrl!);
   return spawnSync(SCRIPT, [datei, art], {
     encoding: "utf8",
     env: {
       ...process.env,
+      BACKUP_EXPORT: undefined,
+      STORAGE_ENCRYPTION_KEY: undefined,
+      STORAGE_ENCRYPTION_KEY_FILE: undefined,
+      ...optionen,
       PGHOST: url.hostname,
       PGPORT: url.port || "5432",
       PGUSER: decodeURIComponent(url.username),
@@ -61,6 +65,32 @@ describe.skipIf(!testDatabaseUrl)("Backup-Image meldet jeden Lauf in backup_stat
     const [row] = await sql`select kind, ok, snapshot, bytes, message, target from backup_status`;
     expect(row).toMatchObject({ kind: "backup", ok: true, snapshot: "a1b2c3d4", message: "3 Dateien", target: "rest:https://backup.example:8000/haben" });
     expect(Number(row?.bytes)).toBe(1234);
+  });
+
+  it.each([
+    { fall: "nur ein Jahr", anzahl: 1, hinweis: true, optionen: {} },
+    { fall: "App gestoppt", anzahl: 0, hinweis: true, optionen: {} },
+    { fall: "beide Jahre", anzahl: 2, hinweis: false, optionen: {} },
+    { fall: "abgeschaltet", anzahl: 0, hinweis: false, optionen: { BACKUP_EXPORT: "false" } },
+    { fall: "verschlüsselt", anzahl: 0, hinweis: false, optionen: { STORAGE_ENCRYPTION_KEY: "test" } },
+    { fall: "Schlüsseldatei", anzahl: 0, hinweis: false, optionen: { STORAGE_ENCRYPTION_KEY_FILE: "/run/secrets/storage-key" } },
+  ])("Export beim erfolgreichen Backup, $fall", async ({ anzahl, hinweis, optionen }) => {
+    const datei = statusdatei({ lastRun: { ...lauf, ok: true, snapshot: "a1b2c3d4", message: "3 Dateien" } });
+    const stand = join(arbeit, "stand");
+    mkdirSync(stand);
+    try {
+      for (let i = 0; i < anzahl; i++) writeFileSync(join(stand, `Haben-${2026 - i}.zip`), "ZIP");
+      expect(melden(datei, "backup", optionen).status).toBe(0);
+      const message = hinweis ? "3 Dateien · Jahresarchive fehlen oder sind unvollständig." : "3 Dateien";
+      expect(JSON.parse(readFileSync(datei, "utf8")).lastRun).toMatchObject({ ok: true, message });
+      expect(await sql`select ok, message from backup_status`).toEqual([{ ok: true, message }]);
+      const { betriebsStatus } = await import("../../apps/web/src/server/modules/betrieb/index.ts");
+      const status = await betriebsStatus({ ericHome: null });
+      expect(status.backup.state).toBe("ok");
+      expect(status.summary.backup.includes("Jahresarchive unvollständig")).toBe(hinweis);
+    } finally {
+      rmSync(stand, { recursive: true, force: true });
+    }
   });
 
   it("trägt einen Test-Restore aus lastRestoreCheck ein, nicht das Backup", async () => {

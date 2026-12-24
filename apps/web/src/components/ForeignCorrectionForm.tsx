@@ -4,6 +4,7 @@ import { useState } from "react";
 import { formatDate } from "../lib/format.ts";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
 import { adoptForeignCorrectionFn, type readForeignInvoice } from "../server/functions/fremdrechnung.ts";
+import { ForeignBookingPreview } from "./ForeignBookingPreview.tsx";
 import { DateiAngaben, FehlerBanner, UebernahmeRueckfrage, Warnungen, FormFooter } from "./ForeignInvoiceParts.tsx";
 import { Icon } from "./Icon.tsx";
 
@@ -90,6 +91,11 @@ export function ForeignCorrectionForm({
           ]}
         />
       </div>
+      <ForeignBookingPreview
+        file={file}
+        art="korrektur"
+        angaben={{ invoiceId: korrigiert.invoiceId, number: proposal.number, issueDate: proposal.issueDate }}
+      />
       <FormFooter aktion={busy ? "Übernehme …" : "Korrektur übernehmen"} busy={busy} onClose={onClose} />
       <UebernahmeRueckfrage
         open={frage}

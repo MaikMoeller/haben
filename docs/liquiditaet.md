@@ -31,7 +31,7 @@ Ein Klick auf einen Zeitraum zeigt seine Posten mit Sicherheit und Link zur Quel
 | Aktive [Dauerbelege](belege.md#dauerbelege) mit Zahlung „Bank“ | jeder Termin ab dem nächsten, plus Zahlungsziel | erwartet |
 | Aktive [wiederkehrende Rechnungen](rechnungen.md#wiederkehrende-rechnungen) | jeder Termin ab dem nächsten, plus Zahlungsziel, mit [Zahlungsverhalten](#zahlungsverhalten) der erwartete Zahltag | erwartet |
 | Umsatzsteuer der noch nicht abgegebenen Zeiträume | [Fälligkeit](umsatzsteuer.md#fälligkeit) des Zeitraums | geschätzt |
-| Sondervorauszahlung bei Dauerfrist und monatlicher Abgabe | wie unter [Fristen](fristen.md#welche-fristen) | angemeldet fest, sonst geschätzt wie im Vorjahr |
+| Sondervorauszahlung bei Dauerfrist und monatlicher Abgabe | Termin wie unter [Fristen](fristen.md#welche-fristen), unabhängig vom eingestellten Beginn | angemeldet fest, sonst geschätzt wie im Vorjahr |
 | Vorauszahlungen zu Einkommensteuer, Soli und Kirchensteuer | wie unter [Fristen](fristen.md#welche-fristen) | wie zuletzt gezahlt erwartet |
 | Vorauszahlungen zu Körperschaftsteuer und Soli | 10. März, Juni, September, Dezember (§ 31 Abs. 1 KStG) | wie zuletzt gezahlt erwartet |
 | Gewerbesteuer-Vorauszahlung | 15. Februar, Mai, August, November (§ 19 Abs. 1 GewStG) | wie zuletzt gezahlt erwartet |
@@ -96,13 +96,14 @@ Die Beträge aus den Bescheiden kennt Haben nicht; es schreibt je Steuerart die 
 
 ## Überfällige Steuertermine
 
-Ein nicht gezahlter Termin vor heute bleibt in der Vorschau. Ob gezahlt ist, sieht Haben nur an den Bankumsätzen; deshalb zählen nur Termine nach dem ersten Bankumsatz, und Vorauszahlungen, die nur geschätzt sind, fallen nach ihrem Termin weg. Der Schalter „Überfällige Forderungen einrechnen“ betrifft Steuertermine nicht.
+Ein nicht gezahlter Termin vor heute bleibt in der Vorschau, außer bei noch nicht abgegebener Umsatzsteuer vor dem [Beginn der Fristen](fristen.md#beginn-nach-einem-umzug). Ob gezahlt ist, sieht Haben nur an den Bankumsätzen; deshalb zählen nur Termine nach dem ersten Bankumsatz, und Vorauszahlungen, die nur geschätzt sind, fallen nach ihrem Termin weg. Der Schalter „Überfällige Forderungen einrechnen“ betrifft Steuertermine nicht.
 
 ## Nachzahlung der Vorjahre
 
 Für die beiden letzten Jahre rechnet Haben, was nach den Vorauszahlungen noch offen ist, und zieht ab, was im [Bankabgleich](bank-steuern-darlehen.md#steuerzahlungen) mit Steuerart und Jahr schon zugeordnet ist. Eine Erstattung steht als Eingang.
 
-- **Umsatzsteuer:** die Abschlusszahlung der [Umsatzsteuererklärung](jahreserklaerung.md#umsatzsteuererklärung), nach einem Vermerk die erklärte Zahl; Kleinunternehmer haben ab 2024 keine (§ 18 Abs. 3 UStG). Sie ist einen Monat nach Eingang der Erklärung fällig (§ 18 Abs. 4 UStG), fest, eine Erstattung erwartet. Vor der Abgabe schätzt Haben einen Monat nach heute, frühestens zur Abgabefrist. Fehlt noch eine Voranmeldung des Jahres, steht ihre Steuer als laufende Umsatzsteuer in der Vorschau und die Abschlusszahlung erst danach.
+- **Umsatzsteuer:** die Abschlusszahlung der [Umsatzsteuererklärung](jahreserklaerung.md#umsatzsteuererklärung), nach einem Vermerk die erklärte Zahl; Kleinunternehmer haben ab 2024 keine (§ 18 Abs. 3 UStG). Sie ist einen Monat nach Eingang der Erklärung fällig (§ 18 Abs. 4 UStG), fest, eine Erstattung erwartet. Vor der Abgabe schätzt Haben einen Monat nach heute, frühestens zur Abgabefrist.
+    - Fehlt noch eine Voranmeldung des Jahres, steht ihre Steuer als laufende Umsatzsteuer in der Vorschau und die Abschlusszahlung erst danach. Liegt sie vor dem [Beginn der Fristen](fristen.md#beginn-nach-einem-umzug), steht ihre Steuer nur bis zur Fälligkeit da; die Abschlusszahlung folgt, sobald du die Abgabe der Voranmeldung vermerkst oder die Umsatzsteuererklärung abgegeben oder vermerkt ist.
 - **Körperschaftsteuer mit Soli und Gewerbesteuer (GmbH und UG):** aus der [Steuerberechnung im Abschluss](gmbh-abschluss.md#körperschaft--und-gewerbesteuer-gmbh-und-ug). Von der Bank einbehaltene Kapitalertragsteuer mit Soli zählt als gezahlt, das Finanzamt rechnet sie an (§ 31 Abs. 1 KStG, § 36 Abs. 2 Nr. 2 EStG). Fehlen für ein Jahr mit Buchungen Hebesatz und Verlustvorträge, nennt ein Hinweis das Jahr. Fällig ist die Nachzahlung einen Monat nach Bekanntgabe des Bescheids:
     - Mit dem Körperschaftsteuerbescheid im [ELSTER-Postfach](finanzamt.md) steht der Termin der Körperschaftsteuer. Der Posten ist erwartet, denn den Betrag rechnet Haben selbst.
     - Sonst schätzt Haben drei Monate nach der Abgabe, frühestens einen Monat nach heute; vor der Abgabe drei Monate nach heute, frühestens zur Abgabefrist.

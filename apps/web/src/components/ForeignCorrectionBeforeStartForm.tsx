@@ -7,6 +7,7 @@ import { adoptKorrekturVorStartFn, type readForeignInvoice } from "../server/fun
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { replaceContactChoice, savedAsChoice } from "./ContactCombobox.tsx";
 import { Abgelegt, BezahltFrage, Lage } from "./ForeignCorrectionBeforeStartParts.tsx";
+import { ForeignBookingPreview } from "./ForeignBookingPreview.tsx";
 import { CustomerSection, FormMessages, KUNDE_FEHLT, UebernahmeRueckfrage, FormFooter } from "./ForeignInvoiceParts.tsx";
 import { NewContactDialog } from "./NewContactDialog.tsx";
 
@@ -51,6 +52,8 @@ export function ForeignCorrectionBeforeStartForm({
   const [contactId, setContactId] = useState(p.contactId ?? "");
   const [newContactName, setNewContactName] = useState<string | null>(null);
   const [frage, setFrage] = useState(false);
+  /** Änderungen an Kunden über den Stift, damit „So wird gebucht“ neu rechnet */
+  const [kontaktStand, setKontaktStand] = useState(0);
   const pruefung = useSubmitCheck({
     bezahlt: bezahlt === null ? `Bitte angeben, ob die Rechnung ${vorStart.number} im alten Programm bezahlt war.` : null,
     kunde: bezahlt && !contactId ? KUNDE_FEHLT : null,
@@ -104,7 +107,20 @@ export function ForeignCorrectionBeforeStartForm({
             vomServer={kundeFehler}
             onContactId={waehleKunde}
             onNewContact={setNewContactName}
-            onContactSaved={(saved) => setCustomers((list) => replaceContactChoice(list, saved, "kunde"))}
+            onContactSaved={(saved) => {
+              setCustomers((list) => replaceContactChoice(list, saved, "kunde"));
+              setKontaktStand((n) => n + 1);
+            }}
+          />
+        )}
+        {/* Vor der Antwort gibt es nichts zu zeigen; bei „offen“ sagt der Abschnitt, dass nichts gebucht wird */}
+        {bezahlt !== null && !vorStart.problem && (
+          <ForeignBookingPreview
+            file={file}
+            art="vorstart"
+            angaben={{ contactId, number: p.number, issueDate: p.issueDate, bezahlt }}
+            stand={kontaktStand}
+            vorab={bezahlt ? undefined : "Haben bucht nichts, es legt das Original nur im Archiv ab."}
           />
         )}
         <FormFooter aktion={vorStart.problem ? null : knopf(bezahlt, art, busy)} busy={busy} onClose={onClose} />

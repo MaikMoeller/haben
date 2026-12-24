@@ -8,6 +8,20 @@ import { side, type PostingLine } from "./posting.ts";
 
 /* Buchungen ohne Rechnung oder Beleg: Bankumsätze, Zahlungen über ein privates Konto, Kassenbuchungen. Teil von posting.ts. */
 
+/** Höchstlänge der Notiz zu einer Direktbuchung (#2438), wie der Check an `allocation_notes` */
+export const NOTIZ_MAX_ZEICHEN = 200;
+
+/** Eine Notiz (#2438) gibt es nur an Zuordnungen ohne Rechnung, Beleg und Voranmeldung, nicht an Kursdifferenz und Gegenzeile */
+export function istDirektbuchung(a: {
+  kind: string;
+  invoiceId?: string | null;
+  documentId?: string | null;
+  vatReturnId?: string | null;
+  reversesId?: string | null;
+}): boolean {
+  return !a.invoiceId && !a.documentId && !a.vatReturnId && !a.reversesId && a.kind !== "kursdifferenz";
+}
+
 /** Bankumsätze ohne Rechnung oder Beleg */
 export const DIRECT_BOOKINGS = {
   privat: "Privat (Entnahme oder Einlage)",

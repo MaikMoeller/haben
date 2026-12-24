@@ -1,7 +1,7 @@
 import { formatDecimal, formatEuro, parseEuro, uebergangsgewinn } from "@haben/core";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { bilanzbeginnFehler } from "../lib/bilanzbeginn-fehler.ts";
@@ -74,6 +74,22 @@ export function BilanzbeginnEntwurf({ entwurf, onReset }: { entwurf: Entwurf; on
               {entwurf.hinweise.map((h) => (
                 <li key={h}>{h}</li>
               ))}
+              {entwurf.frueher && (
+                <li>
+                  Bestände aus {entwurf.frueher.kontenrahmen} sind nicht übernommen. Trage sie auf dem passenden Konto in {entwurf.company.kontenrahmen} ein
+                  oder zähle sie zum vorhandenen Bestand dazu, und passe die Übergangskorrekturen an. Bei Bankkonten zählt nur der Kontoauszug.
+                  <dl className="facts" style={{ gridTemplateColumns: "minmax(0, 1fr) auto", maxWidth: 520, marginTop: 4 }}>
+                    {entwurf.frueher.balances.map((r) => (
+                      <Fragment key={r.account}>
+                        <dt>
+                          {r.account} {r.name}
+                        </dt>
+                        <dd className="amount">{formatEuro(r.saldo)}</dd>
+                      </Fragment>
+                    ))}
+                  </dl>
+                </li>
+              )}
             </ul>
             <p>Kontenrahmen: {entwurf.company.kontenrahmen}</p>
             {entwurf.vorjahr && (

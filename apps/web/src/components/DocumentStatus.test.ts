@@ -48,3 +48,12 @@ describe("DocumentStatus bei Termin-Belegen aus einem Dauerbeleg (#3399)", () =>
     expect(markup).not.toContain("angelegt");
   });
 });
+
+describe("DocumentStatus ohne Auslesung (#3219)", () => {
+  it("nennt „nicht ausgelesen“, ohne den Beleg fehlgeschlagen zu nennen", () => {
+    const markup = html({ extractionStatus: "fehler" });
+    expect(markup).toContain("Prüfen");
+    expect(markup).toContain("nicht ausgelesen");
+    expect(markup).not.toContain("fehlgeschlagen");
+  });
+});

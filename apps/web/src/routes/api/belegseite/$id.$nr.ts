@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { ARCHIV_SEITENQUELLEN, BILDBREITEN, SEITEN_HOECHSTENS } from "../../../lib/belegseiten.ts";
 import { lesend } from "../../../server/lese-route.ts";
-import { belegSeitenbild } from "../../../server/modules/belege/index.ts";
+import { belegSeitenbild, seitenbildAntwort } from "../../../server/modules/belege/index.ts";
 
 const eingabe = z.object({
   id: z.uuid(),
@@ -27,16 +27,7 @@ export const Route = createFileRoute("/api/belegseite/$id/$nr")({
         if (!angaben.success) return nichtGefunden();
         const { id, nr, breite, archiv } = angaben.data;
         const bild = await belegSeitenbild(user.id, id, nr, breite, archiv ? { quelle: archiv, rolle: user.role } : undefined);
-        if (bild === "ausgelastet") return new Response("Vorschau ausgelastet", { status: 429, headers: { "Cache-Control": "no-store" } });
-        if (!bild) return nichtGefunden();
-        return new Response(new Uint8Array(bild.bytes), {
-          headers: {
-            "Content-Type": bild.typ,
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "sandbox; default-src 'none'",
-          },
-        });
+        return seitenbildAntwort(bild);
       }),
     },
   },

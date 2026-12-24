@@ -1,22 +1,19 @@
-import { kalenderjahr, kalenderjahrZeitraum, wirtschaftsjahrZu } from "@haben/core";
+import { kalenderjahr, kalenderjahrZeitraum, wirtschaftsjahrNummer } from "@haben/core";
 import { sql } from "drizzle-orm";
+import { ERSTES_JAHR, LETZTES_JAHR } from "../../../lib/jahre.ts";
 import { bankAccountArchivedSql } from "../../db/bank-open.ts";
 import { db } from "../../db/index.ts";
 import { today } from "../../today.ts";
-import { loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
+import { loadCompany } from "../stammdaten/index.ts";
 import { exportYears } from "./export.ts";
-import { assetsOfYear, vehiclesOfYear } from "./export-bookings.ts";
-
-/** Diese Jahre schreibt der Vollexport von selbst, wie der Download (routes/api/export/$jahr.ts) */
-export const ERSTES_JAHR = 2000;
-export const LETZTES_JAHR = 2100;
+import { yearsWithAssets } from "./export-bookings.ts";
 
 /** Kalenderjahre von `von` bis `bis`, beide eingeschlossen */
 const jahreVonBis = (von: number, bis: number): number[] => Array.from({ length: Math.max(0, bis - von + 1) }, (_, i) => von + i);
 
 /**
- * Alle Jahre, in deren Archiv etwas steht: Wer danach die Instanz löscht, soll nichts verlieren. Zur Auswahl beim Download
- * (exportYears) kommt, was das Archiv nach einem eigenen Datum einordnet, das dort nicht zählt. vollexport-jahre.test.ts
+ * Alle Jahre, in deren Archiv etwas steht: Wer danach die Instanz löscht, soll nichts verlieren. Zu den Jahren mit
+ * Belegen, Buchungen oder Umsätzen (exportYears) kommt, was das Archiv nach einem eigenen Datum einordnet. vollexport-jahre.test.ts
  * vergleicht die Tabellen hier mit denen, die das Archiv liest.
  *
  * Ein einzelnes Datum ergibt sein Jahr, auch ein unsinniges; vollexport() nennt es dann, statt es zu schreiben. Ein Zeitraum
@@ -42,7 +39,11 @@ export async function jahreMitDaten(now: Date): Promise<number[]> {
     union select greatest(period_from, least(period_to, ${kalenderjahrZeitraum(ERSTES_JAHR).von}::date))::text,
                  greatest(period_from, least(period_to, ${heute}::date))::text from bank_imports
       where period_from is not null and period_to is not null
-        and ${bankAccountArchivedSql("bank_account_id")}`);
+        and ${bankAccountArchivedSql("bank_account_id")}
+    -- Ein als Datei hochgeladener Kontoauszug steht ebenso in jedem Jahr seines Zeitraums, unter bank/kontoauszuege.csv (#2546)
+    union select greatest(period_from, least(period_to, ${kalenderjahrZeitraum(ERSTES_JAHR).von}::date))::text,
+                 greatest(period_from, least(period_to, ${heute}::date))::text from bank_statements
+      where ${bankAccountArchivedSql("bank_account_id")}`);
   const jahre = zeitraeume.flatMap(({ von, bis }) => jahreVonBis(kalenderjahr(von), kalenderjahr(bis)));
   return [...(await exportYears(now)), ...jahre, ...(await jahreMitAnlagen(heute))];
 }
@@ -58,12 +59,13 @@ async function jahreMitAnlagen(heute: string): Promise<number[]> {
     select coalesce(opening_date, acquisition_date)::text as tag, true as anlage from assets
     union select coalesce(opening_date, lease_start)::text, false from leased_vehicles`);
   if (beginne.length === 0) return [];
-  const einstellung = wirtschaftsjahrEinstellung(await loadCompany());
-  const jahrDes = (tag: string) => wirtschaftsjahrZu(tag, einstellung).jahr;
+  const { wirtschaftsjahrBeginn } = await loadCompany();
+  const jahrDes = (tag: string) => wirtschaftsjahrNummer(tag, wirtschaftsjahrBeginn);
   const erste = beginne.map(({ tag, anlage }) => (anlage ? jahrDes(tag) : kalenderjahr(tag)));
-  const jahre = [...erste];
-  for (const jahr of jahreVonBis(Math.max(ERSTES_JAHR, Math.min(...erste)), jahrDes(heute))) {
-    if ((await assetsOfYear(jahr)).length > 0 || (await vehiclesOfYear(jahr)).length > 0) jahre.push(jahr);
-  }
-  return jahre;
+  return [...erste, ...(await yearsWithAssets(jahreVonBis(Math.max(ERSTES_JAHR, Math.min(...erste)), jahrDes(heute))))];
+}
+
+/** Jahre zur Auswahl beim Jahresarchiv, absteigend: alle mit Inhalt, die der Download annimmt (#3803) */
+export async function archivJahre(now = new Date()): Promise<number[]> {
+  return [...new Set(await jahreMitDaten(now))].filter((jahr) => jahr >= ERSTES_JAHR && jahr <= LETZTES_JAHR).sort((a, b) => b - a);
 }

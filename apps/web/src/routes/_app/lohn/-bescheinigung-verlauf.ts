@@ -1,4 +1,4 @@
-import { type HistoryEntry, outcomeError, outcomeStatus } from "../../../components/HistoryList.tsx";
+import { type HistoryEntry, outcomeError, outcomeStatus, outcomeTicket } from "../../../components/HistoryList.tsx";
 import { ELSTER_KIND_LABEL } from "../../../lib/elster.ts";
 import { formatDate } from "../../../lib/format.ts";
 
@@ -27,7 +27,7 @@ export function lstbHistory(verlauf: readonly Versuch[]): HistoryEntry[] {
     title: ART[s.art],
     facts: [
       s.kind === "portal" ? "im ELSTER-Portal übermittelt" : ELSTER_KIND_LABEL[s.kind],
-      s.transferTicket && `Transferticket ${s.transferTicket}`,
+      s.transferTicket ? `Transferticket ${s.transferTicket}` : outcomeTicket(s),
       s.grund && `Grund: ${s.grund}`,
     ],
     error: s.kind === "portal" ? undefined : outcomeError(s),

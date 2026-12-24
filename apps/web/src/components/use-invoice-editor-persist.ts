@@ -183,6 +183,7 @@ export function draftInput(editor: InvoiceEditorFigures): DraftInput {
     contactPersonId: contactPersonId || null,
     // Bei Lastschrift gilt der Standard, auf ihn lautet das Gläubigerkonto (draftSeller)
     bankverbindungId: lastschrift ? null : bankverbindungId || null,
+    letterheadProfileId: editor.letterheadProfileId || null,
     issueDate,
     serviceFrom: serviceFrom || null,
     serviceTo: serviceTo || null,

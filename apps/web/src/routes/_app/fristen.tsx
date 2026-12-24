@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { HilfeTipp } from "../../components/EinklappKarte.tsx";
+import { formatMonthLabel } from "../../lib/month-picker.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { tabTitel } from "../../lib/tab-titel.ts";
 import { getFristen } from "../../server/functions/fristen.ts";
@@ -14,7 +15,7 @@ export const Route = createFileRoute("/_app/fristen")({
 });
 
 function FristenPage() {
-  const { today, fristen, abo, aboStatus } = Route.useLoaderData();
+  const { today, fristen, abo, aboStatus, beginn } = Route.useLoaderData();
   const kalender = useKalenderAbo({ abo, aboStatus });
   return (
     <>
@@ -30,11 +31,29 @@ function FristenPage() {
       </div>
       <div className="stack" style={{ gap: 12 }}>
         <KalenderAboHinweis kalender={kalender} />
+        <FristenBeginn {...beginn} />
         <OffeneFristen fristen={fristen} today={today} />
         <ErledigteFristen fristen={fristen} today={today} />
       </div>
       <KalenderAboDialog kalender={kalender} />
     </>
+  );
+}
+
+/** Eingestellter Beginn aus den Firmendaten (#3662), damit eine falsche Angabe nicht unbemerkt Fristen verdeckt */
+export function FristenBeginn({ ersteVoranmeldung, ersteJahreserklaerung }: { ersteVoranmeldung: string | null; ersteJahreserklaerung: number | null }) {
+  const teile = [
+    ...(ersteVoranmeldung ? [`Voranmeldungen ab ${formatMonthLabel(ersteVoranmeldung)}`] : []),
+    ...(ersteJahreserklaerung ? [`Jahreserklärungen ab ${ersteJahreserklaerung}`] : []),
+  ];
+  if (teile.length === 0) return null;
+  return (
+    <p className="small muted" style={{ margin: 0 }}>
+      {teile.join(", ")}, frühere stehen hier nicht.{" "}
+      <Link to="/einstellungen" search={{ bereich: "firma" }} hash="company-erste-meldungen">
+        Beginn ändern
+      </Link>
+    </p>
   );
 }
 

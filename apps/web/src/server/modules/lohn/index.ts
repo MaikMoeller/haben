@@ -39,6 +39,7 @@ export { lohnStand, lohnVorschau, type LohnVorschau } from "./vorschau.ts";
 export { svLohnDaten, type SvLohnDaten, type SvMitarbeiter } from "./sv-daten.ts";
 export {
   loadLstaProtocol,
+  lstaAbgabe,
   lstaAusfuelllisteFuer,
   lstaOverview,
   lstaSubmissions,
@@ -52,6 +53,7 @@ export {
   type LstaOverview,
 } from "./anmeldung.ts";
 export {
+  lstbAbgabe,
   lstbAusdruck,
   lstbJahre,
   lstbStornoSchema,

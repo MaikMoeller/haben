@@ -2,7 +2,7 @@ import { ELEKTRO_STAFFEL, elektroCumulative, MEMO_VALUE } from "./afa-methoden.t
 import { AssetError } from "./afa-sonder.ts";
 import type { ScheduleAsset, ScheduleYear } from "./afa.ts";
 import type { Cents } from "./money.ts";
-import { wirtschaftsjahr, wirtschaftsjahrZu } from "./wirtschaftsjahr.ts";
+import { wirtschaftsjahr, wirtschaftsjahrNummer } from "./wirtschaftsjahr.ts";
 
 export const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
 
@@ -14,7 +14,7 @@ export const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Numb
 type MitBeginn = { beginnMonat?: number };
 const einstellung = (asset: MitBeginn) => ({ beginnMonat: asset.beginnMonat ?? 1 });
 /** Das Wirtschaftsjahr eines Tages, benannt nach dem Kalenderjahr seines Endes */
-export const afaJahr = (date: string, asset: MitBeginn): number => wirtschaftsjahrZu(date, einstellung(asset)).jahr;
+export const afaJahr = (date: string, asset: MitBeginn): number => wirtschaftsjahrNummer(date, asset.beginnMonat ?? 1);
 /** Erster Tag des Wirtschaftsjahres `jahr` */
 export const jahresbeginn = (jahr: number, asset: MitBeginn): string => wirtschaftsjahr(jahr, einstellung(asset))!.von;
 /** Monatsindex (wie monthIndex) des ersten und des letzten Monats im Wirtschaftsjahr `jahr` */

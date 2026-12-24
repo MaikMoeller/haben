@@ -10,14 +10,12 @@ import {
   parseExchangeRate,
   PRIVATENTNAHME,
   teilleistungenProblem,
-  usesUsefulLife,
   type BasisPoints,
   type Cents,
 } from "@haben/core";
 import { parseVorsteuerAnteil, satzGesperrt } from "../../../components/VorsteuerAnteil.tsx";
 import { isEuVatId, leistungsendeFehler, teilleistungenWaehlbar } from "../../../components/WeitereAngaben.tsx";
 import { averageRateConfirmed, taxRateDate, taxRateFieldError } from "../../../lib/tax-rate-field.ts";
-import { parseUsefulLifeMonths } from "../../../lib/format.ts";
 import { mitGeltenderSteuer } from "./-beleg-entnahme-steuer.ts";
 import type { DocumentFields, DocumentRows } from "./-beleg-felder.ts";
 import { leereMitKostenstelle } from "./-beleg-kostenstelle-vorgabe.ts";
@@ -32,6 +30,7 @@ import {
   saetzeDerPositionen,
   type SteuerLautBeleg,
 } from "./-beleg-positionen.ts";
+import { anlagenFuerSpeichern } from "./-beleg-anlagen.ts";
 import { anteilFehler, privatBetragFehler } from "./-beleg-privatanteil.ts";
 import { ohnePosition, ohnePositionFehler, ohnePositionSchluessel } from "./-beleg-satz-vom-beleg.ts";
 import { RUNDUNG_MINDESTNUTZUNG, vorsteuerVorschau } from "./-beleg-vorsteuer.ts";
@@ -325,12 +324,13 @@ export function kursFuerSpeichern(f: Pick<DocumentFields, "exchangeRate" | "exch
 
 /** Was saveDocument als Beleg bekommt */
 export function documentInput(f: DocumentFields, rowState: DocumentRows, figures: DocumentFigures) {
-  const { exchangeRate, assetMethod } = f;
+  const { exchangeRate } = f;
   const { parsed, foreign, gross, belegBetrag, abrechnung, category } = figures;
   const basis = f.reverseCharge ? "netto" : rowState.basis;
   // Bei einer Abrechnung gehört die Steuer je Satz zur Differenz (#3005): Jede Position trägt die ihre (positionenDerAbrechnung)
   const positionen = abrechnung ? rowState.positionen : mitGeltenderSteuer(rowState.positionen, parsed, basis);
-  const gefuellte = positionenFuerSpeichern(positionen, basis);
+  const anlagen = category === "anlage" ? anlagenFuerSpeichern(f.anlagen, rowState.positionen, f.supplierName) : null;
+  const gefuellte = positionenFuerSpeichern(positionen, basis, anlagen?.nummern);
   // Eine Abrechnung teilt ihren Betrag nach den Positionen auf, eine leere hülfe dort nicht
   const positions = gefuellte.length > 0 || abrechnung ? gefuellte : leereMitKostenstelle(positionen);
   const gesamt = gesamtLautBeleg(rowState.gesamt);
@@ -364,15 +364,8 @@ export function documentInput(f: DocumentFields, rowState: DocumentRows, figures
     currency: figures.currencyCode,
     exchangeRate: foreign ? kursFuerSpeichern(f) : null,
     exchangeRateDate: foreign && exchangeRate.trim() && f.exchangeRateDate ? f.exchangeRateDate : null,
-    asset:
-      category === "anlage"
-        ? {
-            name: f.assetName.trim() || f.supplierName.trim() || "Anlage",
-            kind: f.assetKind,
-            method: assetMethod,
-            usefulLifeMonths: usesUsefulLife(assetMethod) ? parseUsefulLifeMonths(f.assetYears) : null,
-          }
-        : null,
+    asset: anlagen?.asset ?? null,
+    furtherAssets: anlagen?.furtherAssets ?? [],
     positions,
     statedGross: gesamtLautBeleg(rowState.gesamt) ?? null,
     // Gelesene Sätze ohne Position, die korrigiert, entfernt oder geleert sind; einer mit Position ist nicht mehr verworfen.

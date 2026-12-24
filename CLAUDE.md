@@ -23,7 +23,7 @@ the change before starting.
 | Screenshots of a change to the look | `mitwirken.md` | `pr-screenshots` |
 | Audit of the interface or review of a UI pull request (design critique, accessibility, Web Interface Guidelines) | `DESIGN.md`, `barrierefreiheit.md` | `design-pruefen` |
 | Judge a contribution (do we want it, built from the sources and correct, simplest solution, rules): own pull request as self-check, someone else's as maintainer | `mitwirken.md`: Beiträge annehmen | `beitrag-pruefen` |
-| Review and merge | `mitwirken.md`: Review | `tdd-review` for code, `doku-pruefen` for Markdown, `sicherheit-pruefen` for security-relevant changes, in parallel |
+| Which checks a pull request needs, review and merge | `mitwirken.md`: Welche Prüfungen nötig sind, Review | `tdd-review`, `doku-pruefen`, `sicherheit-pruefen`, `design-pruefen` |
 | Work through all open pull requests, ranked from easiest to merge | `mitwirken.md`: Beiträge annehmen, Review | `prs-abarbeiten` |
 | Pushing to someone else's fork (fixes, additions), above all from a cloud session | `mitwirken.md`: Review | `fork-pushen` |
 | Issues and labels | `mitwirken.md`: Issues schreiben | `issue-schreiben` |
@@ -37,7 +37,7 @@ the change before starting.
 | Question the person about a plan or larger issue before building | | `vorhaben-klaeren` |
 | Writing or changing a skill (description, `references/`) | `entwicklung.md`: Befehle, „Skills“ | |
 | Who may merge what | `mitwirken.md`: Wer mergt was | |
-| Rules a script checks | `mitwirken.md`: Automatische Prüfungen der Regeln | |
+| Rules a script checks | `regeln-skripte.md`; `mitwirken.md`: Automatische Prüfungen der Regeln | |
 
 Modules, the audit hash chain and seals: `docs/architektur.md`, tables: `docs/architektur-datenmodell.md`; the user page of the area
 (`rechnungen.md`, `bank.md`, `umsatzsteuer.md`, …) for behaviour. README links point to the site
@@ -70,7 +70,7 @@ Modules, the audit hash chain and seals: `docs/architektur.md`, tables: `docs/ar
 - Checks green before every push, skipped tests reported (`checks`); then check CI. Full Vitest suite once before the first push of a pull request, after that (fixes, review, rebase) only what the new commits touch; all E2E tests only in CI, locally just new and touched specs; fixes of a round go out in one push, also from a review (`mitwirken.md`).
 - Before a push: is the branch's pull request still open? If merged, start again from `origin/main`.
 - The pull request description becomes the squash commit message on `main`: update it with every push that changes what the PR does or how it was checked, also after review fixes and rebases.
-- An independent review by a separate subagent before the merge: `tdd-review` for code, `doku-pruefen` for Markdown, and `sicherheit-pruefen` for security-relevant changes, in parallel (`mitwirken.md`: Review).
+- Before the merge every check the table in `mitwirken.md` (Welche Prüfungen nötig sind) names for the change, by subagents that did not write it: `beitrag-pruefen` first, then the rest in parallel; one subagent may take several.
 
 ## Working style
 

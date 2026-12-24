@@ -5,6 +5,7 @@ import { ACCENT_PATTERN, contrastOnWhite, DEFAULT_ACCENT, MIN_TEXT_CONTRAST } fr
 import { useAction } from "../lib/use-action.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { saveAccent, saveLetterheadDesign } from "../server/functions/logo.ts";
+import { useMarkenprofil } from "./markenprofil-kontext.ts";
 import { Field } from "./Field.tsx";
 import { LayoutHintText, layoutHintId, type LayoutHintEntry } from "./LayoutHint.tsx";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
@@ -14,6 +15,7 @@ export function AccentColorCard({ color, fromLayout, hint }: { color: string; fr
   const router = useRouter();
   const save = useServerFn(saveAccent);
   const saveDesign = useServerFn(saveLetterheadDesign);
+  const profil = useMarkenprofil();
   const { busy, notice, run } = useAction();
   const [value, setValue] = useState(color);
   const valid = ACCENT_PATTERN.test(value);
@@ -24,7 +26,7 @@ export function AccentColorCard({ color, fromLayout, hint }: { color: string; fr
 
   const store = (next: string) =>
     run(async () => {
-      await save({ data: { color: next } });
+      await save({ data: { color: next, profil } });
       setValue(next.toUpperCase());
       await router.invalidate();
     }, "Akzentfarbe gespeichert. Sie gilt für alle Rechnungen, Angebote und Mahnungen, die ab jetzt festgeschrieben werden.");
@@ -32,7 +34,7 @@ export function AccentColorCard({ color, fromLayout, hint }: { color: string; fr
   const storeFromLayout = (next: boolean) =>
     run(
       async () => {
-        await saveDesign({ data: { accentFromLayout: next } });
+        await saveDesign({ data: { accentFromLayout: next, profil } });
         await router.invalidate();
       },
       next ? "Gespeichert. Jedes Layout setzt jetzt seine eigene Farbe." : "Gespeichert. Alle Layouts setzen jetzt diese Farbe.",

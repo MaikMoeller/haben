@@ -19,6 +19,7 @@ import { DatumFeld } from "../DatumFeld.tsx";
 import { Field } from "../Field.tsx";
 import { GewinnermittlungWahl } from "../GewinnermittlungWahl.tsx";
 import { elsterHinweis } from "./ElsterLuecken.tsx";
+import { ErsteMeldungen } from "./ErsteMeldungen.tsx";
 
 type Firma = Awaited<ReturnType<typeof loadCompany>>;
 type Sperren = Awaited<ReturnType<typeof getCompany>>["locks"];
@@ -161,6 +162,7 @@ export function Steuern({
       <GewinnUndEinkunftsart company={company} rechtsform={rechtsform} leer={elsterLeer("einkunftsart")} />
       <Versteuerung company={company} locks={locks} />
       <Umsatzsteuer company={company} locks={locks} regel={regel} error={error} />
+      <ErsteMeldungen company={company} />
     </section>
   );
 }

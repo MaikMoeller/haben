@@ -230,6 +230,8 @@ Daneben stehen Einnahmen netto, Umsatzsteuer, Ausgaben netto und Vorsteuer nach 
 
 Was weder Einnahme noch Ausgabe ist (Privates, Geldtransit, Darlehen, aus sevDesk und Papierkram die Umsatzsteuer an das Finanzamt, bei GmbH und UG Gesellschafter, Kapital und Steuern vom Einkommen), fehlt in diesen Summen und steht in einer eigenen Tabelle **Weder Einnahme noch Ausgabe**. Weicht eine Summe ab, steckt der Unterschied oft hier.
 
+Stehen danach unter **Fristen** Voranmeldungen oder Erklärungen, die schon ohne Haben abgegeben sind, führt **Beginn der Fristen festlegen** zur [Einstellung dafür](fristen.md#beginn-nach-einem-umzug).
+
 Gibt es für ein Jahr keine Belege, rechnet Haben die Summen näherungsweise aus dem DATEV-Stapel: Erlöse und Aufwand nach Kontenklassen (SKR03 8 sowie 3 und 4, SKR04 4 sowie 5 und 6), die Steuer wie im [Abschluss aus dem Stapel](#abschluss-aus-dem-datev-stapel-gmbh-und-ug) oder aus den Steuerkonten. Bei § 13b und beim innergemeinschaftlichen Erwerb zählt nur der Nettobetrag; Umbuchungen zwischen Steuerkonten zählen nicht.
 
 ### Umsatzsteuer je Monat

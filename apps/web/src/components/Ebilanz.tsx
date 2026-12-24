@@ -5,8 +5,10 @@ import type { CompanyField } from "../lib/company-fields.ts";
 import { ELSTER_KIND_LABEL, elsterNotice } from "../lib/elster.ts";
 import { useAction } from "../lib/use-action.ts";
 import { submitEbilanzFn } from "../server/functions/abschluss.ts";
+import type { UnklareUebermittlung } from "../server/modules/elster/index.ts";
 import { ElsterSubmit, type ElsterSetup } from "./ElsterSubmit.tsx";
-import { HistoryList, outcomeError, outcomeStatus } from "./HistoryList.tsx";
+import { ERST_KLAEREN, UebermittlungKlaeren } from "./UebermittlungKlaeren.tsx";
+import { HistoryList, outcomeError, outcomeStatus, outcomeTicket } from "./HistoryList.tsx";
 import { AbschlussVermerk, type AbschlussVermerkStand } from "./abschluss/AbschlussVermerk.tsx";
 import { EinklappAbschnitt } from "./firma/EinklappAbschnitt.tsx";
 import { useElsterAuftrag } from "../lib/use-elster-auftrag.ts";
@@ -48,7 +50,7 @@ export function Ebilanz({
   year: number;
   stichtag: string;
   ebilanz: EbilanzData;
-  setup: ElsterSetup;
+  setup: ElsterSetup & { unklar: UnklareUebermittlung | null };
   closed: boolean;
 }) {
   const router = useRouter();
@@ -56,8 +58,9 @@ export function Ebilanz({
   const abwarten = useElsterAuftrag();
   const { busy, notice, setNotice, run } = useAction();
   const blocking = ebilanz.issues.some((i) => i.tone === "fehler");
-  const lockedHint =
-    ebilanz.sent && !ebilanz.iabBerichtigung
+  const lockedHint = setup.unklar
+    ? ERST_KLAEREN
+    : ebilanz.sent && !ebilanz.iabBerichtigung
       ? "Schon übermittelt. Eine berichtigte E-Bilanz geht über die Steuerberatung oder das ELSTER-Portal."
       : closed
         ? undefined
@@ -95,6 +98,7 @@ export function Ebilanz({
         {ebilanz.history.length > 0 && <Verlauf history={ebilanz.history} />}
       </section>
       <div className="stack">
+        <UebermittlungKlaeren unklar={setup.unklar} />
         {!ebilanz.vermerk && (
           <ElsterSubmit
             setup={setup}
@@ -121,7 +125,7 @@ export function Ebilanz({
             }
           />
         )}
-        {!ebilanz.sent && (
+        {!ebilanz.sent && !setup.unklar && (
           <EbilanzVermerk year={year} stichtag={stichtag} vermerk={ebilanz.vermerk} closed={closed} offenAnfangs={!setup.herstellerIdConfigured} />
         )}
       </div>
@@ -190,7 +194,7 @@ function Verlauf({ history }: { history: EbilanzEntry[] }) {
       entries={history.map((entry) => ({
         id: entry.id,
         title: ELSTER_KIND_LABEL[entry.kind],
-        facts: [entry.transferTicket && `Ticket ${entry.transferTicket}`],
+        facts: [outcomeTicket(entry)],
         error: outcomeError(entry),
         protocolHref: entry.hasPdf ? `/api/protokoll/${entry.id}` : undefined,
         status: outcomeStatus(entry.ok, entry.createdAt),

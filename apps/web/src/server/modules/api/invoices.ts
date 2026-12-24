@@ -292,7 +292,9 @@ export async function updateInvoiceHandler(request: ApiRequest): Promise<ApiResu
   // Ein Ansprechpartner gehört zu genau einem Kunden (#424): Wechselt der Kunde, entfällt die Person, die jemand in Haben gewählt hat;
   // die API selbst setzt keine
   // Ebenso die Bankverbindung (#1887): Ohne Angabe gilt dann die Vorgabe des neuen Kunden (bankverbindungFuerEntwurf)
-  if ("contactId" in body && body.contactId !== invoice.contactId) Object.assign(merged, { contactPersonId: null, bankverbindungId: undefined });
+  // und das Markenprofil (#245, markenprofilFuerEntwurf)
+  if ("contactId" in body && body.contactId !== invoice.contactId)
+    Object.assign(merged, { contactPersonId: null, bankverbindungId: undefined, letterheadProfileId: undefined });
   // Das Mandat gehört zu einem Kunden: Wechselt er, gilt ohne Angabe wieder dessen einziges gültiges Mandat
   if ("contactId" in body && body.contactId !== invoice.contactId && !("sepaMandateId" in body)) merged.sepaMandateId = null;
   // Ohne Angabe passt sich das Skonto an wie beim Anlegen, damit ein Client ohne Skonto Zahlungsziel und Währung ändern

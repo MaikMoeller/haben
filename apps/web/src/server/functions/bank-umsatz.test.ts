@@ -29,6 +29,8 @@ vi.mock("../modules/bank/index.ts", () => ({
   allocateDirectDebitReturn: vi.fn(),
   allocateSplit: vi.fn(),
   allocationSchema: {},
+  noteSchema: {},
+  saveAllocationNote: vi.fn(),
   gemeldeteVoranmeldungen: vi.fn(),
   gemeldeteUstJahre: vi.fn(),
   createAccount: vi.fn(),
@@ -108,10 +110,21 @@ it("reicht einen Umsatz eines fremden Kontos nicht weiter", async () => {
   expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(null, "geschaeft", "einzelunternehmen");
 });
 
-it("zeigt ohne Kontowahl das erste Konto", async () => {
+it("zeigt ohne Kontowahl und ohne Standardkonto alle Konten (#3755)", async () => {
   mocks.transactionDetail.mockResolvedValue(eingangPrivat);
   await getBankTransaction({ data: { umsatz: eingangPrivat.transaction.id } });
-  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(null, "geschaeft", "einzelunternehmen");
+  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(eingangPrivat, "privat", "einzelunternehmen");
+});
+
+it("richtet ohne Kontowahl mit Standardkonto die Buchungsarten nach dem Konto des Umsatzes (#3755)", async () => {
+  mocks.listAccounts.mockResolvedValue([{ ...firma, openByDefault: true }, privat]);
+  mocks.transactionDetail.mockResolvedValue(eingangFirma);
+  await getBankTransaction({ data: { umsatz: eingangFirma.transaction.id } });
+  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(eingangFirma, "geschaeft", "einzelunternehmen");
+  // Ein verlinkter Umsatz eines anderen Kontos bleibt erreichbar
+  mocks.transactionDetail.mockResolvedValue(eingangPrivat);
+  await getBankTransaction({ data: { umsatz: eingangPrivat.transaction.id } });
+  expect(mocks.umsatzZuordnung).toHaveBeenLastCalledWith(eingangPrivat, "privat", "einzelunternehmen");
 });
 
 it("bezieht „alle“ bei nur einem Konto auf dieses", async () => {

@@ -1,10 +1,10 @@
 import type postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 /*
- * Ansprechpartner am Kontakt (#424): mehrere je Kontakt mit Name, E-Mail, Telefon und Funktion. Änderbar, aber nie
- * löschbar (Trigger), deaktivieren statt löschen; jede Änderung steht im Audit-Log. Wählbar am Entwurf sind nur aktive
+ * Ansprechpartner am Kontakt (#424): mehrere je Kontakt mit Name, E-Mail, Telefon und Funktion. Änderbar; löschbar nur,
+ * solange kein Angebot und keine Rechnung sie nennt (#3832), sonst deaktivieren; jede Änderung steht im Audit-Log. Wählbar am Entwurf sind nur aktive
  * Personen des eigenen Kunden, die schon gewählte bleibt auch deaktiviert erhalten. Alle Daten sind erfunden.
  */
 
@@ -73,9 +73,69 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner am Kontakt (Postgres, #424)",
     expect(await persons.listContactPersons(contactId)).toEqual([]);
   });
 
-  it("löscht nie, auch nicht an der Anwendung vorbei: DELETE und TRUNCATE lehnt die Datenbank ab", async () => {
-    const id = await persons.createContactPerson(actor, contactId, person());
-    await expect(sql`delete from contact_persons where id = ${id}`).rejects.toThrow(/nur ergänzt|darf nicht/);
+  it("löscht eine Person, die auf keinem Beleg steht, aktiv oder deaktiviert; Stand und Person stehen im Audit-Log (#3832)", async () => {
+    const mara = await persons.createContactPerson(actor, contactId, person());
+    const jonas = await persons.createContactPerson(actor, contactId, person({ name: "Jonas Muster" }));
+    await persons.setContactPersonActive(actor, jonas, false);
+    await persons.deleteContactPerson("wer-loescht", mara);
+    expect((await persons.listContactPersons(contactId)).map((p) => p.name)).toEqual(["Jonas Muster"]);
+    await persons.deleteContactPerson("wer-loescht", jonas);
+    expect(await persons.listContactPersons(contactId)).toEqual([]);
+
+    const audit = await sql`select actor, row_id, old_value->>'name' as name, new_value from audit_log
+      where table_name = 'contact_persons' and action = 'DELETE' order by id`;
+    expect(audit.map((a) => ({ ...a }))).toEqual([
+      { actor: "wer-loescht", row_id: mara, name: "Mara Beispiel", new_value: null },
+      { actor: "wer-loescht", row_id: jonas, name: "Jonas Muster", new_value: null },
+    ]);
+    await expect(persons.deleteContactPerson(actor, mara)).rejects.toThrow("Ansprechpartner nicht gefunden.");
+  });
+
+  const belegMit = (tabelle: "invoices" | "quotes", id: string) =>
+    tabelle === "invoices"
+      ? sql`insert into invoices (contact_id, contact_person_id, issue_date, due_date) values (${contactId}, ${id}, '2026-01-10', '2026-01-24')`
+      : sql`insert into quotes (contact_id, contact_person_id, issue_date, valid_until) values (${contactId}, ${id}, '2026-01-10', '2026-01-24')`;
+
+  it.each(["invoices", "quotes"] as const)(
+    "löscht keine Person, die schon ein Entwurf in %s nennt, auch nicht an der Anwendung vorbei (#3832)",
+    async (tabelle) => {
+      const mara = await persons.createContactPerson(actor, contactId, person());
+      const frei = await persons.createContactPerson(actor, contactId, person({ name: "Jonas Muster" }));
+      await belegMit(tabelle, mara);
+      expect(await persons.contactPersonsInUse([mara, frei])).toEqual(new Set([mara]));
+      await expect(persons.deleteContactPerson(actor, mara)).rejects.toThrow(/steht auf einem Angebot oder einer Rechnung.*deaktivieren/);
+      await expect(sql`delete from contact_persons where id = ${mara}`).rejects.toThrow(/foreign key/);
+      expect(await persons.listContactPersons(contactId)).toHaveLength(2);
+    },
+  );
+
+  it("wartet beim Löschen auf einen Entwurf, der die Person gerade wählt, und lehnt dann ab (#3832)", async () => {
+    const mara = await persons.createContactPerson(actor, contactId, person());
+    let loeschen: Promise<unknown> | undefined;
+    let fertig = false;
+    await sql.begin(async (tx) => {
+      await tx`insert into invoices (contact_id, contact_person_id, issue_date, due_date) values (${contactId}, ${mara}, '2026-01-10', '2026-01-24')`;
+      loeschen = persons.deleteContactPerson(actor, mara).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      void loeschen.then(() => (fertig = true));
+      await vi.waitFor(async () => {
+        const [wartend] = await sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
+        expect(wartend!.n).toBe(1);
+      });
+      expect(fertig).toBe(false);
+    });
+    expect(String(await loeschen)).toMatch(/steht auf einem Angebot oder einer Rechnung/);
+    expect(await persons.listContactPersons(contactId)).toHaveLength(1);
+  });
+
+  it("contactPersonsInUse: ohne Personen leer", async () => {
+    expect(await persons.contactPersonsInUse([])).toEqual(new Set());
+  });
+
+  it("leert die Tabelle nie: TRUNCATE lehnt die Datenbank ab", async () => {
+    await persons.createContactPerson(actor, contactId, person());
     // Auf die Tabelle zeigen Fremdschlüssel (Rechnungen, Angebote): ohne CASCADE lehnt Postgres schon vor den Triggern ab
     await expect(sql`truncate contact_persons cascade`).rejects.toThrow(/darf nicht geleert werden/);
     expect(await persons.listContactPersons(contactId)).toHaveLength(1);

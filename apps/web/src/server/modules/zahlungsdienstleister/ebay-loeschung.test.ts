@@ -73,6 +73,19 @@ describe.skipIf(!testDatabaseUrl)("eBay-Löschmeldungen (Postgres)", () => {
     ).toBe(503);
     expect((await modul.empfangeEbayLoeschung(post("x".repeat(32769)), key)).status).toBe(413);
   });
+  it("weist ungültige Meldungen auch bei gesperrter Instanz mit 404 ab und verschiebt gültige Meldungen", async () => {
+    const e = (await import("../../env.ts")).env();
+    const vorher = e.HABEN_READONLY;
+    const ladeSchluessel = vi.fn(key);
+    e.HABEN_READONLY = true;
+    try {
+      expect((await modul.empfangeEbayLoeschung(post(body, ""), ladeSchluessel)).status).toBe(404);
+      expect((await modul.empfangeEbayLoeschung(post(), ladeSchluessel)).status).toBe(503);
+      expect(ladeSchluessel).not.toHaveBeenCalled();
+    } finally {
+      e.HABEN_READONLY = vorher;
+    }
+  });
   it("weist ungültige Anfragen nach Methode und Header mit 404 ab, bevor sie die Datenbank fragen", async () => {
     const { db } = await import("../../db/index.ts");
     const select = vi.spyOn(db, "select");

@@ -1,4 +1,4 @@
-import { formatEuro, parseEuro, wirtschaftsjahrZu } from "@haben/core";
+import { formatEuro, parseEuro, wirtschaftsjahrNummer } from "@haben/core";
 import { useRouteContext } from "@tanstack/react-router";
 import { useId, useState, type FormEvent } from "react";
 import { Field } from "../../../components/Field.tsx";
@@ -19,7 +19,7 @@ export type Zuordnung = { assetId: string; zuordnung: { iabId: string; hinzurech
  * im Einzelunternehmen noch ohne gebuchte AfA
  */
 function passtZurZuordnung(anlage: Anlage, jahr: number, kapitalgesellschaft: boolean, beginnMonat: number): boolean {
-  const anschaffung = wirtschaftsjahrZu(anlage.acquisitionDate, { beginnMonat }).jahr;
+  const anschaffung = wirtschaftsjahrNummer(anlage.acquisitionDate, beginnMonat);
   return anschaffung > jahr && anschaffung <= jahr + 3 && !anlage.openingDate && (kapitalgesellschaft || !anlage.bookedYears.length);
 }
 

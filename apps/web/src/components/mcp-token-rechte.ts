@@ -228,7 +228,16 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     zeilenLabel: "Adressbuch (CardDAV)",
     hint: "Liest Kontakte und Ansprechpartner mit Telefon, E-Mail, Anschrift, Webseite, Kundennummer und Funktion fürs Handy.",
   },
-  // Belege ändern und buchen (#439): eigene Rechte statt Stufen über „Hochladen“, sonst ersetzte eine höhere Stufe belege:anlegen
+  // Belege herunterladen (#3872), ändern und buchen (#439): eigene Rechte statt Stufen über „Hochladen“, sonst ersetzte eine höhere Stufe belege:anlegen
+  {
+    scope: "belege:dateien",
+    label: "Belege herunterladen",
+    kurz: "Belege herunterladen",
+    zeilenLabel: "Belege: Herunterladen",
+    liest: "belege:lesen",
+    gruppe: "Belege",
+    hint: "Liest Belege und lädt ihre Dateien herunter, wie sie hochgeladen wurden, auch von gebuchten und stornierten; ändert nichts.",
+  },
   {
     scope: "belege:bearbeiten",
     label: "Belege ändern",
@@ -245,7 +254,7 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     zeilenLabel: "Belege: Buchen",
     liest: "belege:lesen",
     gruppe: "Belege",
-    hint: "Liest die Buchungsvorschau und bucht geprüfte Belege mit denselben Prüfungen wie in Haben; gebuchte Belege sind festgeschrieben, Storno bleibt in Haben.",
+    hint: "Liest die Buchungsvorschau und bucht Belege ohne Klick in Haben, mit denselben Prüfungen; gebuchte Belege sind festgeschrieben, Storno bleibt in Haben.",
   },
 ];
 
@@ -272,13 +281,20 @@ export function bereichStufe(selected: ReadonlySet<TokenScope>, bereich: RestBer
   return gewaehlt?.value ?? lesenDurch(selected, bereich)[0]?.liest ?? "aus";
 }
 
-/** Warum sich das Lesen eines Bereichs nicht mit „Aus“ entziehen lässt und wie es geht; null, wenn „Aus“ genügt */
+/**
+ * Warum sich das Lesen eines Bereichs nicht mit „Aus“ entziehen lässt und wie es geht; null, wenn „Aus“ genügt. Eine in der
+ * Matrix selbst gewählte Stufe bleibt ohne den Haken stehen, dann gehört auch „Aus“ dazu. Der Satz nennt den Bereich, weil
+ * der Screenreader ihn ohne die Zeile ansagt.
+ */
 export function leseHinweis(selected: ReadonlySet<TokenScope>, bereich: RestBereich): string | null {
   const durch = lesenDurch(selected, bereich);
   if (durch.length === 0) return null;
-  const namen = durch.map((recht) => `„${recht.label}“`).join(" und ");
-  const [verb, haken] = durch.length === 1 ? ["schließt", "den Haken"] : ["schließen", "beide Haken"];
-  return `${namen} ${verb} das Lesen ein. Zum Entziehen ${haken} unter „Weitere Rechte“ entfernen.`;
+  const namen = new Intl.ListFormat("de").format(durch.map((recht) => `„${recht.label}“`));
+  const verb = durch.length === 1 ? "schließt" : "schließen";
+  const haken = ["den Haken", "beide Haken"][durch.length - 1] ?? `alle ${durch.length} Haken`;
+  const gewaehlt = bereich.stufen.some((stufe) => stufe.value !== "aus" && selected.has(stufe.value));
+  const undAus = gewaehlt ? ` und „${bereich.label}“ auf „Aus“ stellen` : "";
+  return `${namen} ${verb} das Lesen unter „${bereich.label}“ ein. Zum Entziehen ${haken} unter „Weitere Rechte“ entfernen${undAus}.`;
 }
 
 /** Setzt die Stufe eines Bereichs und entfernt seine übrigen Scopes, sodass nie Lesen + Schreiben doppelt gesendet werden */

@@ -8,8 +8,9 @@ import { sniff } from "../../storage.ts";
 import { today } from "../../today.ts";
 import { UST_ZAHLUNGEN_BETRIEBE, ustZahlungenZumEinfrieren, ZEHN_TAGE_REGEL, zehnTageKennzeichen } from "../auswertungen/index.ts";
 import { MAX_DOCUMENT_SIZE } from "../belege/index.ts";
-import { underSendLock } from "../elster/index.ts";
+import { SPERRE, underSendLock } from "../elster/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
+import { FORM_LABEL } from "./abgaben.ts";
 import { annualOverview } from "./annual.ts";
 import { AnnualError } from "./fehler.ts";
 import { mitGewerbesteuer } from "./gbr-gewerbesteuer.ts";
@@ -90,13 +91,6 @@ export function vermerkProblem(data: z.infer<typeof vermerkSchema>, heute: strin
   if (sniff(data.file.bytes)?.kind !== "pdf") return "Das Übermittlungsprotokoll muss eine PDF-Datei sein.";
   return null;
 }
-
-const FORM_LABEL: Record<VermerkForm, string> = {
-  ust: "Umsatzsteuererklärung",
-  euer: "Anlage EÜR",
-  kst: "Körperschaftsteuererklärung",
-  gewst: "Gewerbesteuererklärung",
-};
 
 export interface Jahresvermerk {
   id: string;
@@ -219,7 +213,7 @@ export async function vermerkeJahresabgabe(actor: string, form: VermerkForm, yea
   const { data, gbrGewst } = await eingabePruefen(form, year, input, heute);
   const transferTicket = data.transferTicket.trim();
 
-  return underSendLock(`haben.jahreserklaerung.${form}.${year}`, "send", async () => {
+  return underSendLock(SPERRE.jahreserklaerung(form, year), "send", async () => {
     await bestandPruefen(form, year, transferTicket, gbrGewst);
     const gewst = gbrGewst ? await gbrGewstFesthalten(year) : {};
 

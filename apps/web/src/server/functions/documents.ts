@@ -37,6 +37,7 @@ import {
   resumeExtractionQueue,
   saveExtractionKey,
   storedExtractionSchema,
+  positionsvorschlaege,
   supplierCategory,
   supplierPayment,
   supplierSuggestion,
@@ -70,9 +71,8 @@ import {
   saveExtractionLimits,
   setExtractionPaused,
 } from "../modules/stammdaten/index.ts";
-import { buchungenZu } from "../modules/buchhaltung/index.ts";
-import { db, schema } from "../db/index.ts";
-import { eq } from "drizzle-orm";
+import { assetsOfDocument, buchungenZu } from "../modules/buchhaltung/index.ts";
+import { db } from "../db/index.ts";
 import { UserError } from "../errors.ts";
 import { today } from "../today.ts";
 import { detailId, textSucheSchema } from "./schemas.ts";
@@ -110,7 +110,6 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
     const company = await loadCompany();
     const { extraction, ...document } = result.document;
     const vorlage = await detailVorlage(data, result.document, extraction);
-    const [asset] = await db.select({ id: schema.assets.id }).from(schema.assets).where(eq(schema.assets.documentId, data));
     const { cancellation, reentryId } = await documentCancellation(data);
     const kursMonat = result.document.status === "wartend" ? belegKursMonat(result.document) : null;
     const betriebe = result.document.lockedAt ? null : await betriebeDerPositionen(db, result.positionen, company);
@@ -151,7 +150,8 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       today: today(),
       // Vor und zurück in der Reihenfolge der Belegliste
       navigation: await documentNavigation(data),
-      assetId: asset?.id ?? null,
+      // Beim Buchen entstandene Anlagen (#1469), je mit Link im Menü
+      anlagen: await assetsOfDocument(data),
       privateShares: company.privateShares,
       rechtsform: company.rechtsform,
       // GbR: Gesellschafter zur Wahl beim Buchen eines privat bezahlten Belegs oder Privatanteils (#2540)
@@ -180,6 +180,13 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       // Andere Belege desselben Lieferanten mit derselben Rechnungsnummer: Hinweis auf eine mögliche Dublette (#1314)
       gleicheNummer: await belegeMitGleicherNummer(result.document),
       categoryHint: result.document.lockedAt ? null : await supplierCategory(result.document),
+      // Je Beschreibung (positionsText) die Kategorie aus früheren Positionen des Lieferanten (#3636)
+      positionHints: result.document.lockedAt
+        ? {}
+        : await positionsvorschlaege(
+            result.document,
+            result.positionen.map((p) => p.description),
+          ),
       paymentHint: result.document.lockedAt ? null : await supplierPayment(result.document),
       aiAvailable: await extractionAvailable(),
       categories: categoryOptions(company.kontenrahmen),
@@ -222,10 +229,7 @@ export const checkSameInvoiceNumber = createServerFn({ method: "POST" })
 export const saveDocument = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ id: z.uuid(), document: documentInputSchema }))
-  .handler(async ({ data, context }) => {
-    await updateDocument(context.user.id, data.id, data.document);
-    return { ok: true };
-  });
+  .handler(async ({ data, context }) => ({ version: await updateDocument(context.user.id, data.id, data.document) }));
 
 /** „So wird gebucht“ (#1975): die Buchungszeilen zum Stand des Formulars, ohne zu speichern */
 export const previewDocumentBooking = createServerFn({ method: "POST" })
@@ -235,9 +239,9 @@ export const previewDocumentBooking = createServerFn({ method: "POST" })
 
 export const bookDocumentFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ id: z.uuid(), gbrPartnerNumber: gbrPartnerNumberSchema.optional() }))
+  .validator(z.object({ id: z.uuid(), version: z.iso.datetime(), gbrPartnerNumber: gbrPartnerNumberSchema.optional() }))
   .handler(async ({ data, context }) => {
-    await bookDocument(context.user.id, data.id, { gbrPartnerNumber: data.gbrPartnerNumber });
+    await bookDocument(context.user.id, data.id, { gbrPartnerNumber: data.gbrPartnerNumber, version: data.version });
     return { ok: true };
   });
 
@@ -300,7 +304,7 @@ export const reextractDocument = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** „Neu auslesen“ und „Fehlgeschlagene neu auslesen“ in der Belegliste: in der Reihenfolge der Liste beim Klick */
+/** „Neu auslesen“ und „Nicht ausgelesene erneut auslesen“ in der Belegliste: in der Reihenfolge der Liste beim Klick */
 export const reextractDocuments = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.array(z.uuid()).min(1).max(10_000))

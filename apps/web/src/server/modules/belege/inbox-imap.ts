@@ -3,6 +3,7 @@ import { type FetchMessageObject, ImapFlow, type MessageStructureObject } from "
 import type { schema } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { MAX_MAIL_SIZE } from "../../grenzen.ts";
+import { errorCause } from "../mail/index.ts";
 
 /** Der IMAP-Teil des Postfachs für Belege: Verbindung, Umschlag und Quelltext einer Mail */
 
@@ -84,6 +85,8 @@ export interface MailHead {
   uid: number;
   sender: string;
   receiptAttachment: boolean;
+  /** Kopfzeile Message-ID, wie der Server sie nennt; fehlt sie, erkennt der Abruf eine schon abgelegte Mail erst nach dem Laden */
+  messageId?: string;
 }
 
 /** Was ein Abruf braucht; im Test durch ein Postfach im Speicher ersetzt */
@@ -112,6 +115,7 @@ const toHead = (message: FetchMessageObject): MailHead => ({
   uid: message.uid,
   sender: message.envelope?.from?.[0]?.address ?? "",
   receiptAttachment: mayCarryReceipt(message.bodyStructure),
+  messageId: message.envelope?.messageId,
 });
 
 /**
@@ -131,18 +135,18 @@ function requestedRows(rows: FetchMessageObject[], uids: number[]): FetchMessage
 /**
  * Umschlag und Struktur eines Blocks in einem FETCH. Scheitert er, etwa weil der Server die Struktur einer kaputten Mail nicht
  * liefert, fragt der Abruf jede Mail einzeln; eine Mail ohne lesbare Struktur gilt wie bisher nur nach ihrem Umschlag, damit sie
- * nicht jeden weiteren Abruf aufhält.
+ * nicht jeden weiteren Abruf aufhält. `cause` macht aus dem Fehler, was davon ins Server-Log darf.
  */
-async function envelopeBatch(client: ImapFlow, uids: number[]): Promise<MailHead[]> {
+async function envelopeBatch(client: ImapFlow, uids: number[], cause: (error: unknown) => unknown): Promise<MailHead[]> {
   try {
     return requestedRows(await client.fetchAll(uids, { envelope: true, bodyStructure: true }, { uid: true }), uids).map(toHead);
   } catch (error) {
-    console.warn("Postfach für Belege: Struktur im Block nicht lesbar, jede Mail einzeln", error);
+    console.warn("Postfach für Belege: Struktur im Block nicht lesbar, jede Mail einzeln", cause(error));
   }
   const heads: MailHead[] = [];
   for (const uid of uids) {
     const message = await client.fetchOne(String(uid), { envelope: true, bodyStructure: true }, { uid: true }).catch((error: unknown) => {
-      console.warn(`Postfach für Belege: Struktur von Mail ${uid} nicht lesbar, sie wird geladen`, error);
+      console.warn(`Postfach für Belege: Struktur von Mail ${uid} nicht lesbar, sie wird geladen`, cause(error));
       return client.fetchOne(String(uid), { envelope: true }, { uid: true });
     });
     if (message) heads.push(toHead(message));
@@ -198,6 +202,8 @@ export async function imapConnect(settings: InboxSettings, password: string, fol
     await client.logout().catch(() => {});
     throw error;
   }
+  // Beim Zugang der Instanz nur Kennungen, wie bei jedem anderen Fehler des Abrufs
+  const cause = (error: unknown) => (settings.transport === "instance" ? errorCause(error) : error);
   return {
     unseen: async () => {
       const found = await client.search({ seen: false }, { uid: true });
@@ -206,7 +212,7 @@ export async function imapConnect(settings: InboxSettings, password: string, fol
     envelopes: async function* (uids) {
       for (let start = 0; start < uids.length; start += ENVELOPE_BATCH) {
         // Erst der ganze Block, dann die Mails: Solange ein FETCH läuft, nimmt imapflow keinen anderen Befehl an
-        yield* await envelopeBatch(client, uids.slice(start, start + ENVELOPE_BATCH));
+        yield* await envelopeBatch(client, uids.slice(start, start + ENVELOPE_BATCH), cause);
       }
     },
     source: async (uid) => {

@@ -4009,8 +4009,113 @@
     {
       "idx": 572,
       "version": "7",
-      "when": 1798026404854,
-      "tag": "0572_bank_ausschliessen_aufgehoben_trigger",
+      "when": 1798026171856,
+      "tag": "0572_allocation_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 573,
+      "version": "7",
+      "when": 1798026195153,
+      "tag": "0573_allocation_notes_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 574,
+      "version": "7",
+      "when": 1798032538924,
+      "tag": "0574_markenprofile",
+      "breakpoints": true
+    },
+    {
+      "idx": 575,
+      "version": "7",
+      "when": 1798032543904,
+      "tag": "0575_markenprofile_dateien",
+      "breakpoints": true
+    },
+    {
+      "idx": 576,
+      "version": "7",
+      "when": 1798041530246,
+      "tag": "0576_ansprechpartner_loeschbar",
+      "breakpoints": true
+    },
+    {
+      "idx": 577,
+      "version": "7",
+      "when": 1798061970130,
+      "tag": "0577_inbox_unveraendert",
+      "breakpoints": true
+    },
+    {
+      "idx": 578,
+      "version": "7",
+      "when": 1798063757080,
+      "tag": "0578_elster_klaerung",
+      "breakpoints": true
+    },
+    {
+      "idx": 579,
+      "version": "7",
+      "when": 1798063760181,
+      "tag": "0579_elster_klaerung_bestand",
+      "breakpoints": true
+    },
+    {
+      "idx": 580,
+      "version": "7",
+      "when": 1798065184467,
+      "tag": "0580_mail_instanz",
+      "breakpoints": true
+    },
+    {
+      "idx": 581,
+      "version": "7",
+      "when": 1798066499602,
+      "tag": "0581_bank_standardkonto",
+      "breakpoints": true
+    },
+    {
+      "idx": 582,
+      "version": "7",
+      "when": 1798070218392,
+      "tag": "0582_erste_meldungen",
+      "breakpoints": true
+    },
+    {
+      "idx": 583,
+      "version": "7",
+      "when": 1798090892347,
+      "tag": "0583_bank_kontoauszuege",
+      "breakpoints": true
+    },
+    {
+      "idx": 584,
+      "version": "7",
+      "when": 1798090900458,
+      "tag": "0584_bank_kontoauszuege_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 585,
+      "version": "7",
+      "when": 1798096868362,
+      "tag": "0585_mehrere_anlagen",
+      "breakpoints": true
+    },
+    {
+      "idx": 586,
+      "version": "7",
+      "when": 1798096878197,
+      "tag": "0586_mehrere_anlagen_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 587,
+      "version": "7",
+      "when": 1798098682994,
+      "tag": "0587_bank_ausschliessen_aufgehoben_trigger",
       "breakpoints": true
     }
   ]

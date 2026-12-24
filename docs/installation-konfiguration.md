@@ -69,6 +69,10 @@ Lass optionale Variablen ohne eigene Vorgabe weg. So bleiben im Container die Pf
 | `ERIC_WORKER_COMMAND` | nein | Befehl, der den ERiC-Worker statt der eigenen Laufzeit startet; `worker.ts` kommt als letztes Argument dazu. Mehrere Wörter durch Leerzeichen getrennt, ohne Anführungszeichen. Für ELSTER auf arm64 das Skript aus `deploy/eric-x86_64/einrichten.sh`, siehe [ELSTER auf arm64](installation-anbindungen.md#elster-auf-arm64) | `/opt/haben-x86_64/worker.sh` |
 | `ELSTER_HERSTELLER_ID` | nein | Eigene Hersteller-ID, genau fünf Ziffern. Mit ERiC nötig für Prüfen, Test- und Echtübermittlung; ohne ERiC läuft alles simuliert | `12345` |
 | `DOCUMENTS_DIR` | nein | Ablage der Belegdateien. Standard `data/belege` (relativ zum Arbeitsverzeichnis); im Image `/var/lib/haben/belege` | `/var/lib/haben/belege` |
+| `HABEN_MAIL_SMTP_…`, `HABEN_MAIL_FROM` | nein | [Versand für die ganze Instanz](#e-mail-zugang-der-instanz), auch an Kunden | siehe unten |
+| `HABEN_MAIL_IMAP_…` | nein | [Postfach für Belege](#e-mail-zugang-der-instanz), unabhängig vom Versand | siehe unten |
+| `HABEN_SYSTEM_SMTP_URL` | nein | SMTP-Zugang für den [Systemversand](#systemversand), auch als Datei | `smtps://benutzer:passwort@smtp.example.org:465` |
+| `HABEN_SYSTEM_MAIL_FROM` | mit Systemversand | Absenderadresse des Betreibers | `haben@betreiber.example` |
 | `ANTHROPIC_API_KEY` | nein | Schaltet die KI-Auslesung von Belegen mit Claude ein. Ohne sie lässt sich der Zugang in den Einstellungen eintragen (Anthropic, OpenAI, OpenRouter, Ollama oder ein eigener OpenAI-kompatibler Dienst); mit ihr (oder `EXTRACTION_BASE_URL`, `EXTRACTION_PROVIDER`) nicht | `sk-ant-…` |
 | `EXTRACTION_BASE_URL` | nein | Basis-URL eines KI-Dienstes mit OpenAI-kompatibler Schnittstelle, selbst betrieben (Ollama) oder in der Cloud (OpenRouter, OpenAI, …). Ist sie gesetzt, liest nur dieser Dienst Belege aus, auch wenn `ANTHROPIC_API_KEY` gesetzt ist ([OpenAI-kompatible Schnittstelle](installation-anbindungen.md#ki-auslesung-über-openai-kompatible-schnittstelle)) | `http://host.docker.internal:11434/v1`, `https://openrouter.ai/api/v1` |
 | `EXTRACTION_MODEL` | mit `EXTRACTION_BASE_URL` | Name des Modells beim Dienst, so wie der Dienst ihn schreibt. Fehlt er, startet die App nicht | `qwen2.5vl:7b` |
@@ -92,6 +96,8 @@ Lass optionale Variablen ohne eigene Vorgabe weg. So bleiben im Container die Pf
 | `HABEN_FIRMEN` | nein | Instanzen der eigenen Firmen für die Zeile „Firma wechseln“ in der Navigation: Name und Adresse je Firma, Format unter [Firma wechseln](installation-instanzen.md#firma-wechseln) | siehe dort |
 | `HABEN_FIRMENPORTAL_URL` | nein | Nur mit SSO: Adresse des Firmenportals, in das die Zeile „Zum Firmenportal“ führt, statt „Firma wechseln“ mit der Liste aus `HABEN_FIRMEN` (nicht beides), siehe [Firmenportal](installation-instanzen.md#firmenportal) | – |
 | `HABEN_BETREIBER_DIR` | nein | Verzeichnis im Container für die [eigene Marke](installation-instanzen.md#eigene-marke), [Links des Betreibers](installation-instanzen.md#links-des-betreibers) und [CSS-Variablen](installation-instanzen.md#farben-und-rundungen). Nur lesbar einhängen, nach Änderungen die App neu starten | `/etc/haben/betreiber` |
+| `HABEN_READONLY` | nein | Mit `true` bleibt die Buchhaltung für alle [nur lesbar](installation-instanzen.md#nur-lesen-und-exportieren). Voreinstellung ist `false` | `true` |
+| `HABEN_READONLY_HINWEIS` | nein | Zusatz zum Hinweis im Nur-Lese-Modus, bis zu 500 Zeichen. Für angemeldete Konten sichtbar. Die REST-API liefert den Hinweis bei Schreibversuchen mit dem nötigen Recht | `Die Firma zieht um.` |
 | `HABEN_BETREIBER_NAME` | nein | Nur für Instanzen, die du für andere betreibst: Name des Betreibers, höchstens 80 Zeichen. Haben zeigt unten in der Navigation und auf der Anmeldeseite „Betrieben von …“, siehe [Für andere betreiben](installation-instanzen.md#für-andere-betreiben). Ohne die Variable steht die Zeile nicht da. Mit ERiC über `ERIC_HOME` nennt auch der Hinweis unter Einstellungen › ELSTER den Betreiber | `Muster Hosting` |
 | `HABEN_BETREIBER_SUPPORT_URL`, `HABEN_BETREIBER_IMPRESSUM_URL`, `HABEN_BETREIBER_DATENSCHUTZ_URL` | nein | Links des Betreibers zu Support, Impressum und Datenschutzerklärung, neben dem Namen in Navigation und Anmeldeseite. Jede Adresse wirkt für sich und öffnet in einem neuen Tab; mit `ERIC_HOME` und Namen steht die Support-Adresse auch im ERiC-Hinweis unter Einstellungen › ELSTER. Nur `https://`-Adressen ohne Zugangsdaten; andere lassen Haben nicht starten. „Quellcode (AGPL)“ bleibt immer sichtbar. Die Vorlagen für Synology, TrueNAS und Unraid reichen sie nicht durch | `https://muster-hosting.example/impressum` |
 | `ENABLE_BANKING_APP_ID` | nein | Application ID der Enable-Banking-Anwendung. Schaltet zusammen mit dem Schlüssel den automatischen Kontoabruf ein. Einfacher: unter Einstellungen › Bank hochladen; das geht dann vor | `0b7c3f1e-…` |
@@ -122,9 +128,40 @@ Zurück geht es genauso, ohne die Zeile in `.env` bzw. `haben.env`.
 
 Bun nennt das Verfahren selbst [experimentell](https://bun.com/docs/compiler/aot) und beschreibt [Unterschiede im Verhalten](https://bun.com/docs/compiler/compatibility). Startet Haben damit nicht oder verhält sich anders als sonst, nimm die Einstellung heraus und [melde es](https://github.com/Speicherstadt/haben/issues).
 
+### E-Mail-Zugang der Instanz
+
+Du kannst den [Versand](einrichtung-email.md#zugang-der-instanz), das [Belegpostfach](belege.md#belege-per-e-mail) oder beides in `.env` bzw. `haben.env` vorgeben. Ein Zugang muss vollständig sein und jede Angabe gültig, sonst startet Haben nicht und nennt die Variable im Log. Den Zugang sieht und ändert dann niemand in den Einstellungen. Die Vorgabe hat Vorrang vor früher gespeicherten Zugangsdaten. Entfernst du sie ganz und startest Haben neu (bei Compose mit `docker compose up -d`), gelten diese wieder.
+
+```dotenv
+HABEN_MAIL_SMTP_HOST=smtp.firma.example
+HABEN_MAIL_SMTP_PORT=465
+HABEN_MAIL_SMTP_SECURE=true
+HABEN_MAIL_SMTP_USER=rechnung@firma.example
+HABEN_MAIL_SMTP_PASSWORD=<Passwort>
+HABEN_MAIL_FROM=Rechnung <rechnung@firma.example>
+
+HABEN_MAIL_IMAP_HOST=imap.firma.example
+HABEN_MAIL_IMAP_PORT=993
+HABEN_MAIL_IMAP_USER=belege@firma.example
+HABEN_MAIL_IMAP_PASSWORD=<Passwort>
+```
+
+- **Versand** braucht alle sechs Angaben. `HABEN_MAIL_SMTP_SECURE=true` bedeutet direktes TLS (meist Port 465), `false` verlangt STARTTLS (587). Für `HABEN_MAIL_FROM` reicht die Adresse, dann erscheint der Firmenname beim Empfänger.
+- **Abruf** braucht die vier IMAP-Angaben im Beispiel. Haben nutzt direktes TLS, auf Port 143 STARTTLS. Mit `HABEN_MAIL_IMAP_SECURE` wählst du wie beim Versand selbst. `HABEN_MAIL_IMAP_FOLDER` legt auf Wunsch den Eingangsordner fest. Sonst wählst du ihn in Haben, anfangs gilt `INBOX`.
+- **Passwörter** stehen bei Compose in der `.env`, mit Zeichen wie `$` oder `#` in einfachen Anführungszeichen. Mit `_FILE` am Namen liest Haben sie stattdessen aus einer eigenen Datei. Bei Podman gehören sie immer in ein Secret, nicht in `haben.env`:
+    - **Compose:** `_FILE` ist der absolute Pfad **auf dem Host**, etwa `HABEN_MAIL_SMTP_PASSWORD_FILE=/opt/haben/secrets/smtp`. Die Datei muss für UID 1000 lesbar sein, Compose bindet sie nur für die App und schreibgeschützt ein. Fehlt sie, startet der Container nicht.
+    - **Podman:** `_FILE` ist der Pfad im Container, `/run/secrets/haben-smtp` bzw. `/run/secrets/haben-imap`. Leg die [Secrets](installation.md#podman-quadlets) an und aktiviere die passenden `Secret=`-Zeilen in `haben-app.container`.
+- **Schlägt Versand oder Abruf fehl**, steht die Ursache nur im [Server-Log](installation-probleme.md#start-und-server-log), bei einer abgelehnten Anmeldung etwa `E-Mail-Zugang der Instanz: EAUTH, 535, AUTH PLAIN` oder `Belegpostfach der Instanz: Anmeldung abgelehnt, AUTHENTICATIONFAILED`. Die Antwort des Mailservers lässt Haben weg, sie kann Zugangsdaten enthalten.
+
+### Systemversand
+
+Betreibst du Haben für andere, kannst du den [Versand an den Inhaber](einrichtung-email.md#versand-über-den-betreiber) einrichten. Setze in `.env` oder `haben.env` die Absenderadresse `HABEN_SYSTEM_MAIL_FROM` und `HABEN_SYSTEM_SMTP_URL` oder den Pfad `HABEN_SYSTEM_SMTP_URL_FILE` im Container. Die Datei enthält nur die URL, etwa `smtp://name%40example.org:passwort@smtp.example.org:587`. Sonderzeichen in Benutzername und Passwort URL-kodieren. `smtp://` verlangt STARTTLS (Standardport 587), `smtps://` direktes TLS (465).
+
+Binde die Datei bei Compose als [Secret](#secrets-als-dateien) ein. Bei Podman aktiviere die Zeile für `haben-system-smtp` in `haben-app.container` und setze `HABEN_SYSTEM_SMTP_URL_FILE=/run/secrets/system-smtp`.
+
 ### Secrets als Dateien
 
-Statt des Werts darf bei diesen Variablen der Pfad zu einer Datei stehen, mit `_FILE` am Namen, etwa `BETTER_AUTH_SECRET_FILE=/run/secrets/auth-secret` für ein Docker- oder Kubernetes-Secret: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `HABEN_ENCRYPTION_KEY`, `STORAGE_ENCRYPTION_KEY`, `HABEN_SETUP_CODE`, `HABEN_METRICS_TOKEN`, `OIDC_CLIENT_SECRET`, `ANTHROPIC_API_KEY`, `EXTRACTION_API_KEY` und `EBAY_DELETION_TOKEN`.
+Statt des Werts darf bei diesen Variablen der Pfad zu einer Datei stehen, mit `_FILE` am Namen, etwa `BETTER_AUTH_SECRET_FILE=/run/secrets/auth-secret` für ein Docker- oder Kubernetes-Secret: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `HABEN_ENCRYPTION_KEY`, `STORAGE_ENCRYPTION_KEY`, `HABEN_SETUP_CODE`, `HABEN_METRICS_TOKEN`, `OIDC_CLIENT_SECRET`, `HABEN_SYSTEM_SMTP_URL`, `ANTHROPIC_API_KEY`, `EXTRACTION_API_KEY` und `EBAY_DELETION_TOKEN`. Für die beiden [Mailpasswörter](#e-mail-zugang-der-instanz) bindet Compose die Dateien schon selbst ein.
 
 - Ein Zeilenumbruch am Ende der Datei zählt nicht mit.
 - Je Variable nur eine Quelle: Stehen Variable und Datei mit verschiedenen Werten da, ist die Datei leer oder nicht lesbar, startet Haben nicht und nennt die Variable, bei der Datei auch den Pfad.

@@ -2,17 +2,19 @@ import { createServer, type Server } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import type postgres from "postgres";
 import { testClient } from "../src/server/test-db-client.ts";
+import { erwarteErklaerung, umsatzWaehlen, wegWaehlen } from "./bank-panel.ts";
 import { databaseUrlFuer, PAYPAL_PORT } from "./durchlaeufe.ts";
-import { durchlaufSeite, einrichten, kontoVerbinden } from "./einrichtung.ts";
+import { dkb, durchlaufSeite, einrichten, kontoVerbinden } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
 
 /**
  * PayPal über die Transaction Search (#1512) in eigener, leerer Datenbank (Projekt „paypal-abruf“, e2e/durchlaeufe.ts):
  * über die geführte Einrichtung (#1951) Zugang prüfen, speichern und zum ersten Mal abrufen, den Anfangsbestand eintragen
- * (#2503), erneut abrufen ohne Dubletten, entfernen. Nur der Server dieses Durchlaufs fragt
- * die nachgebaute API unten (PAYPAL_API_URL in playwright.config.ts). Sie kennt nur die Client-ID unten und liefert eine
- * Zahlung mit Gebühr und eine Abbuchung per Hand (T0403), später eine zweite Zahlung: Am Konto eingeschaltet, bucht Haben
- * dann die Gebühren ohne Klick (#3607).
+ * (#2503), erneut abrufen ohne Dubletten (an der Verbindung, im Seitenkopf der Bankseite und mit „Alle abrufen“, #2099),
+ * entfernen. Nur der Server dieses Durchlaufs fragt die nachgebaute API unten (PAYPAL_API_URL in playwright.config.ts). Sie
+ * kennt nur die Client-ID unten und liefert eine Zahlung mit Gebühr und eine Abbuchung per Hand (T0403), später eine zweite
+ * Zahlung: Am Konto eingeschaltet, bucht Haben dann die Gebühren ohne Klick (#3607). Zuletzt drei gleich hohe Einkäufe,
+ * gedeckt per Lastschrift vom Girokonto: Die Bankreferenz führt zu jeder Lastschrift ihre Bankgutschrift (#1949).
  */
 
 test.describe.configure({ mode: "serial" });
@@ -29,8 +31,35 @@ const anfragen: string[] = [];
 /** Die API liefert zusätzlich eine zweite Zahlung mit Gebühr */
 let zweiteZahlung = false;
 
+/** Die API liefert zusätzlich drei Einkäufe über 6,99 € mit ihrer Bankgutschrift; die nennt die Kennung vom Kontoauszug */
+let einkaeufe = false;
+const BANKREFERENZEN = ["1234567890121", "1234567890122", "1234567890123"] as const;
+
 /** Zeitstempel wie in der API, zwei Tage vor jetzt, damit der Tag sicher im Fenster liegt */
 const vorZweiTagen = () => `${new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 19)}+0000`;
+
+/** Zahlung an den Händler (T0003) und die Bankgutschrift dazu (T0300), wie PayPal sie bei einer Lastschrift liefert */
+const einkauf = (bankreferenz: string, zeit: string) => {
+  const zeile = (id: string, code: string, betrag: string, status: string) => ({
+    transaction_id: id,
+    transaction_event_code: code,
+    transaction_initiation_date: zeit,
+    transaction_amount: { currency_code: "EUR", value: betrag },
+    transaction_status: status,
+  });
+  const zahlung = `ZAHLUNG${bankreferenz.slice(-10)}`;
+  return [
+    { transaction_info: zeile(zahlung, "T0003", "-6.99", "S"), payer_info: { payer_name: { full_name: "Beispiel GmbH" } } },
+    {
+      transaction_info: {
+        ...zeile(`DECKUNG${bankreferenz.slice(-10)}`, "T0300", "6.99", "P"),
+        bank_reference_id: bankreferenz,
+        paypal_reference_id: zahlung,
+        paypal_reference_id_type: "TXN",
+      },
+    },
+  ];
+};
 
 function transaktionen() {
   const zeit = vorZweiTagen();
@@ -47,6 +76,7 @@ function transaktionen() {
   };
   return [
     ...(zweiteZahlung ? [zweite] : []),
+    ...(einkaeufe ? BANKREFERENZEN.flatMap((bankreferenz) => einkauf(bankreferenz, zeit)) : []),
     {
       transaction_info: {
         transaction_id: "9XY12345AB678901C",
@@ -152,6 +182,14 @@ test("Falsche Zugangsdaten: PayPal lehnt beim Prüfen ab, nichts wird gespeicher
   await expect(meldung).not.toContainText("falsches-geheimnis");
   await expect(zugang().getByRole("button", { name: "Weiter" })).toHaveCount(0);
   expect(await mitDatenbank((sql) => sql`select count(*)::int as n from psp_connections`)).toEqual([{ n: 0 }]);
+
+  // Eine andere Umgebung nimmt die Meldung weg und bleibt gewählt (#3857); mit einer Taste statt selectOption, weil Redact
+  // nur bei einer echten Eingabe zwischen input und change neu zeichnet
+  const umgebung = zugang().getByLabel("Umgebung");
+  await umgebung.press("S");
+  await expect(umgebung).toHaveValue("true");
+  await expect(meldung).toHaveCount(0);
+  await umgebung.selectOption("Live");
 });
 
 test("Zugang prüfen, speichern und erster Abruf: Zahlung, Gebühr und Abbuchung per Hand kommen ins neue Konto", async () => {
@@ -248,7 +286,46 @@ test("Jetzt abrufen an der Verbindung legt nichts doppelt an; Bearbeiten zeigt C
   await expect(dialog).toContainText(/Letzter Abruf: /);
   await expect(dialog.getByLabel("Secret (leer lassen zum Behalten)")).toHaveValue("");
   await expect(dialog.getByLabel("Client-ID (leer lassen zum Behalten)")).toHaveValue("");
+
+  // Abgelehnter Zugang: Die Meldung geht mit der nächsten Eingabe weg, auch mit einer Auswahl, und die bleibt stehen (#3857)
+  await dialog.getByLabel("Client-ID (leer lassen zum Behalten)").fill(CLIENT_ID);
+  await dialog.getByLabel("Secret (leer lassen zum Behalten)").fill("falsches-geheimnis");
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  const meldung = dialog.getByText(/PayPal nimmt die Zugangsdaten nicht an: Anmeldung abgelehnt/);
+  await expect(meldung).toBeVisible();
+  const rhythmus = dialog.getByLabel("Automatischer Abruf");
+  await rhythmus.press("W");
+  await expect(rhythmus).toHaveValue("woechentlich");
+  await expect(meldung).toHaveCount(0);
   await dialog.getByRole("button", { name: "Abbrechen" }).click();
+});
+
+/** Wie oft Haben die Transaktionen bei der nachgebauten API geholt hat */
+const abrufe = () => anfragen.filter((a) => a === "GET /v1/reporting/transactions").length;
+
+test("Jetzt abrufen im Seitenkopf der Bankseite legt nichts doppelt an (#2099)", async () => {
+  await gehe(page, "/bank?filter=alle");
+  const kopf = page.locator(".page-head");
+  const vorher = abrufe();
+  await kopf.getByRole("button", { name: "Jetzt abrufen" }).click();
+  await expect(abrufBereich().getByText("PayPal: Abruf durchgelaufen.")).toBeVisible();
+  expect(abrufe()).toBeGreaterThan(vorher);
+  expect(await umsaetze()).toEqual(ERWARTET);
+  // Der Abruf ist der Knopf; ⋯ daneben wiederholt ihn nicht und bietet neben der API keine Datei an
+  await kopf.getByRole("button", { name: "Aktionen für PayPal" }).click();
+  const punkte = page.getByRole("menu", { name: "Aktionen für PayPal" }).getByRole("menuitem");
+  await expect(punkte.filter({ hasText: "Verbindung bearbeiten" })).toBeVisible();
+  await expect(punkte.filter({ hasText: /abrufen|importieren/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+});
+
+test("„Alle abrufen“ über den Verbindungen ruft PayPal ab und legt nichts doppelt an (#2099)", async () => {
+  await gehe(page, "/einstellungen?bereich=bank");
+  const vorher = abrufe();
+  await page.getByRole("button", { name: "Alle abrufen", exact: true }).click();
+  await expect(abrufBereich().getByText("PayPal: Abruf durchgelaufen.")).toBeVisible();
+  expect(abrufe()).toBeGreaterThan(vorher);
+  expect(await umsaetze()).toEqual(ERWARTET);
 });
 
 test("PayPal-Gebühren am Konto einschalten: Der nächste Abruf bucht die offenen Gebühren ohne Klick (#3607)", async () => {
@@ -276,6 +353,65 @@ test("PayPal-Gebühren am Konto einschalten: Der nächste Abruf bucht die offene
   await gehe(page, "/einstellungen?bereich=bank");
 });
 
+test("Gleich hohe Lastschriften bekommen über die Bankreferenz je ihre eigene Bankgutschrift (#1949)", async () => {
+  einkaeufe = true;
+  await verbindung().getByRole("button", { name: "PayPal jetzt abrufen" }).click();
+  await expect(abrufBereich().getByText("PayPal: Abruf durchgelaufen.")).toBeVisible();
+  const iban = "DE12120300001234567890";
+  const [giro] = await mitDatenbank((sql) => sql<{ id: string }[]>`insert into bank_accounts (name, iban) values ('Girokonto', ${iban}) returning id`);
+  await gehe(page, `/bank?konto=${giro!.id}&filter=alle`);
+  const tag = dkb(new Date(Date.now() - 86_400_000).toISOString().slice(0, 10));
+  const zeilen = BANKREFERENZEN.map(
+    (kennung) =>
+      `"${tag}";"${tag}";"Gebucht";"Musterfirma";"PayPal Europe S.a.r.l. et Cie S.C.A";"${kennung}/PP.1234.PP/. Beispiel GmbH, Ihr Einkauf bei Beispiel GmbH EREF: ${kennung} MREF: ABCD1234";"Ausgang";"";"-6,99";"";"";""`,
+  );
+  const spalten = `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"`;
+  const csv = [`"Girokonto";"${iban}"`, '""', spalten, ...zeilen, ""].join("\n");
+  await page.locator('input[aria-label="Kontoauszugsdateien"]').setInputFiles({ name: "auszug.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+
+  const zeile = (kennung: string) => page.locator(".tx-wrap").filter({ hasText: `EREF: ${kennung}` });
+  for (const kennung of BANKREFERENZEN) await expect(zeile(kennung)).toContainText("Vorschlag: Geldtransit mit PayPal");
+
+  // Am Umsatz steht der Vorschlag gleich da, die übrigen Wege an seinem Pfeil
+  const [einzeln, mitNotiz, inDerListe] = BANKREFERENZEN;
+  await umsatzWaehlen(zeile(einzeln).locator(".tx-row"));
+  const panel = page.getByRole("complementary", { name: "Zuordnung" });
+  await erwarteErklaerung(panel, `Dieselbe Referenz wie der Umsatz auf dem Konto PayPal: ${einzeln}`);
+  await wegWaehlen(panel, "Rechnung oder Beleg wählen");
+  await expect(panel.getByRole("button", { name: "Beide Seiten als Geldtransit buchen" })).toHaveCount(0);
+  // Eine Notiz aus „Direkt buchen“ geht nicht unbemerkt mit, wenn der Vorschlag ohne ihr Feld gebucht wird (#2438)
+  await wegWaehlen(panel, "Direkt buchen");
+  await panel.getByLabel("Notiz (optional)").fill("Nur für Direkt buchen");
+  await wegWaehlen(panel, "Zurück zum Vorschlag");
+  await expect(panel.getByLabel("Notiz (optional)")).toHaveCount(0);
+  await expect(panel).toContainText("Den Beleg zum Einkauf ordnest du der Zahlung im Konto PayPal zu.");
+  await panel.getByRole("button", { name: "Beide Seiten als Geldtransit buchen" }).click();
+  await expect(zeile(einzeln)).toContainText("Zugeordnet");
+  // Danach steht der nächste offene Umsatz im Panel
+  await expect(panel).toContainText(`EREF: ${inDerListe}`);
+  const gebucht = () =>
+    mitDatenbank(
+      (sql) => sql`select t.end_to_end_id as referenz from allocations a join bank_transactions t on t.id = a.transaction_id
+        where a.kind = 'geldtransit' and t.amount > 0 order by a.created_at`,
+    );
+  expect(await gebucht()).toEqual([{ referenz: einzeln }]);
+  expect(await mitDatenbank((sql) => sql`select count(*)::int as n from allocation_notes`)).toEqual([{ n: 0 }]);
+
+  await zeile(inDerListe).getByRole("checkbox").check();
+  await page.getByRole("button", { name: "1 bestätigen" }).click();
+  await expect(page.getByText("2 Umsätze bestätigt und gebucht.")).toBeVisible();
+  expect(await gebucht()).toEqual([{ referenz: einzeln }, { referenz: inDerListe }]);
+
+  // Unter „Direkt buchen“ steht das Feld neben dem Vorschlag, und die Notiz geht mit
+  await umsatzWaehlen(zeile(mitNotiz).locator(".tx-row"));
+  await wegWaehlen(panel, "Direkt buchen");
+  await panel.getByLabel("Notiz (optional)").fill("Etui fürs Büro");
+  await panel.getByRole("button", { name: "Beide Seiten als Geldtransit buchen" }).click();
+  await expect(zeile(mitNotiz)).toContainText("Zugeordnet");
+  expect(await mitDatenbank((sql) => sql`select note from allocation_notes`)).toEqual([{ note: "Etui fürs Büro" }]);
+  await gehe(page, "/einstellungen?bereich=bank");
+});
+
 test("Verbindung entfernen löscht Client-ID und Secret, die Umsätze bleiben", async () => {
   await verbindung().getByRole("button", { name: "Weitere Aktionen für PayPal" }).click();
   await page.getByRole("menuitem", { name: "Verbindung entfernen" }).click();
@@ -284,5 +420,5 @@ test("Verbindung entfernen löscht Client-ID und Secret, die Umsätze bleiben", 
   await expect(abrufBereich().getByText("Verbindung entfernt. Übernommene Umsätze bleiben im Konto stehen.")).toBeVisible();
   await expect(verbindung().getByRole("button", { name: "PayPal jetzt abrufen" })).toHaveCount(0);
   expect(await mitDatenbank((sql) => sql`select count(*)::int as n from psp_connections`)).toEqual([{ n: 0 }]);
-  expect(await mitDatenbank((sql) => sql`select count(*)::int as n from bank_transactions`)).toEqual([{ n: 5 }]);
+  expect(await mitDatenbank((sql) => sql`select count(*)::int as n from bank_transactions`)).toEqual([{ n: 14 }]);
 });

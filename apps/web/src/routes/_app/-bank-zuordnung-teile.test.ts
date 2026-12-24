@@ -36,7 +36,9 @@ const zuordnung = (z: Partial<Allocation>) =>
   }) as Allocation;
 
 const liste = (allocations: Allocation[]) =>
-  renderToStaticMarkup(createElement(ZuordnungenListe, { allocations, gesellschaft: false, busy: false, onBeleg: () => {}, onAufheben: () => {} }));
+  renderToStaticMarkup(
+    createElement(ZuordnungenListe, { allocations, gesellschaft: false, busy: false, onBeleg: () => {}, onAufheben: () => {}, onNotiz: async () => true }),
+  );
 
 describe("„Zugeordnet“ im Bankabgleich verlinkt Rechnung oder Beleg (#2187)", () => {
   it("Aufteilung: der Teil auf den Beleg ist ein Link dorthin, der Teil Privat bleibt Text", () => {
@@ -86,5 +88,25 @@ describe("Bester Treffer: Voranmeldung (#3029)", () => {
     expect(html).toContain(
       "Bucht wie „Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“ auf die Umsatzsteuer-Vorauszahlungen, mit Bezug auf die Voranmeldung.",
     );
+  });
+});
+
+describe("Notiz unter „Zugeordnet“ (#2438)", () => {
+  const direkt = zuordnung({ kind: "gebuehren", note: "Auslandsgebühr" });
+
+  it("zeigt die Notiz einer Direktbuchung und bietet das Ändern an, ohne Notiz das Hinzufügen", () => {
+    expect(liste([direkt])).toContain("Notiz: Auslandsgebühr");
+    expect(liste([direkt])).toContain("Notiz ändern");
+    expect(liste([{ ...direkt, note: null }])).toContain("Notiz hinzufügen");
+  });
+
+  it("zeigt sie an einer aufgehobenen Zuordnung nur noch", () => {
+    const html = liste([{ ...direkt, reversed: true }]);
+    expect(html).toContain("Notiz: Auslandsgebühr");
+    expect(html).not.toContain("Notiz ändern");
+  });
+
+  it("bietet an einer Zuordnung mit Beleg keine an", () => {
+    expect(liste([zuordnung({ documentId: "b1", note: null })])).not.toContain("Notiz");
   });
 });

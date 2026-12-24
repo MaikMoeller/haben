@@ -142,7 +142,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungskorrektur nach Ausbuchung: Sonderfä
   it("Skonto zu einer Bareinnahme: Meldung verweist auf das Kassenbuch, Grenze hält", async () => {
     await firma(u, { kontenrahmen: "SKR03", versteuerung: "ist" });
     const r = await rechnung(u, [{ netto: 10_000, satz: 1900 }]);
-    await u.bank.createCashInvoiceEntry(actor, { invoiceId: r.id, date: "2026-10-12", amount: 11_500, skonto: true }, "2026-11-20");
+    await u.bank.createCashInvoiceEntry(actor, { invoiceId: r.id, date: "2026-10-12", amount: 11_500, skonto: true, restBetrag: 400 }, "2026-11-20");
     const zuViel = await korrekturEntwurf(u, r.id, [{ netto: -10_000, satz: 1900 }]);
     await expect(u.invoices.finalizeInvoice(actor, zuViel.id, kleinunternehmerStand)).rejects.toThrow(/Kassenbuch/);
     await u.invoices.deleteDraft(actor, zuViel.id);

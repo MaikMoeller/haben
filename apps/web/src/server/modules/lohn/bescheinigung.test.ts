@@ -2,6 +2,8 @@ import type { ElsterClient } from "@haben/elster";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { beimSendenBeendet } from "../elster/test-abbruch.ts";
+import { klaeren } from "../finanzamt/test-klaeren.ts";
 import { EricGeprueftClient } from "../../test-eric.ts";
 import type { EmployeeInput } from "./employees.ts";
 
@@ -260,23 +262,47 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuerbescheinigung (Postgres)", () => {
     120_000,
   );
 
+  it("eine geklärte Übermittlung steht mit Tag und Kennung da, auf die Korrektur und Storno verweisen (#2941)", async () => {
+    await firma("SKR03", "soll");
+    const id = await lohn.saveEmployee(actor, null, GGF);
+    for (let monat = 1; monat <= 12; monat++) await abrechnen(2025, monat);
+    const options = { kind: "send" as const, employeeId: id, year: 2025, herstellerId: "12345", pin: "1" };
+    const abbruch = await beimSendenBeendet(sql, (c) => lohn.submitLstb(actor, c, { ...options, heute: "2026-02-10" }));
+
+    const unklar = /\(Lohnsteuerbescheinigung 2025 für Erika Muster\) angekommen ist, ist unklar/;
+    await expect(lohn.submitLstb(actor, client(), { ...options, heute: "2026-02-11" })).rejects.toThrow(unklar);
+    await expect(lohn.stornoLstb(actor, client(), { ...options, heute: "2026-02-11", grund: "" })).rejects.toThrow(unklar);
+    const vermerk = { employeeId: id, year: 2025, art: "neu" as const, datum: "2026-02-11", transferTicket: "et1" };
+    await expect(lohn.vermerkeLstb(actor, vermerk, "2026-02-11")).rejects.toThrow(unklar);
+
+    await klaeren(abbruch.id, "angekommen");
+    const kmId = "2025-LST-86095742719-01013112-2460014512345-1-NEU-001";
+    expect(await stand("Erika Muster", 2025, "2026-02-11")).toMatchObject({ status: "uebermittelt", aktuell: { kmId, datum: "2026-02-10" } });
+    await lohn.stornoLstb(actor, client(), { ...options, heute: "2026-02-11", grund: "" });
+    expect(lastXml).toContain(`<RefKmId>${kmId}</RefKmId>`);
+  }, 120_000);
+
+  it("SKR04, Soll: Zeile 28 übernimmt für 2025 die Mindestvorsorgepauschale aus der Abrechnung", async () => {
+    await firma("SKR04", "soll");
+    const id = await lohn.saveEmployee(actor, null, {
+      ...GGF,
+      monatsgehalt: 4500_00,
+      steuerklasse: 3,
+      krankenversicherung: "privat",
+      pkvBasisbeitrag: 180_00,
+      austritt: "2025-01-31",
+    });
+    await abrechnen(2025, 1);
+    // BMF-PAP 2025, VKVLZZ bei 4.500 € Monatslohn in Klasse III ohne RV und ohne Zuschuss, siehe bmf-2025.json.
+    const r = await lohn.submitLstb(actor, client(), { kind: "validate", employeeId: id, year: 2025, heute: "2025-02-10", herstellerId: "12345", pin: "1234" });
+    expect(r.ok).toBe(true);
+    expect(lastXml).toContain("<BeitrPrKrankVers>250.00</BeitrPrKrankVers>");
+  });
+
   it("bis 2025 über ERiC: neu, Korrektur mit RefKmId, Storno; ohne Abweichung nichts zu senden", async () => {
     await firma("SKR03", "soll");
     const id = await lohn.saveEmployee(actor, null, GGF);
-    for (const m of [1, 2, 3]) await abrechnen(2026, m);
-    // Abrechnungen 2025 rechnet Haben nicht (kein PAP 2025); für die Übermittlung bis 2025 dieselben Zeilen als 2025
-    for (const m of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
-      const [run] = await sql<
-        { id: string }[]
-      >`insert into payroll_runs (year, month, zahltag) values (2025, ${m}, ${`2025-${String(m).padStart(2, "0")}-28`}) returning id`;
-      await sql`insert into payslips (run_id, employee_id, year, month, zahltag, mitarbeiter, bestandteile, brutto, steuer_brutto, sv_brutto, pauschal_brutto,
-          lohnsteuer, soli, kirchensteuer, sv_arbeitnehmer, sv_arbeitgeber, pauschsteuer, sv, netto, auszahlung, steuertage, sv_tage, stufe, gegenpruefen,
-          gegengeprueft, hinweise, pdf, sha256, locked_at)
-        select ${run!.id}, employee_id, 2025, ${m}, ${`2025-${String(m).padStart(2, "0")}-28`}, mitarbeiter, bestandteile, brutto, steuer_brutto, sv_brutto,
-          pauschal_brutto, lohnsteuer, soli, kirchensteuer, sv_arbeitnehmer, sv_arbeitgeber, pauschsteuer, sv, netto, auszahlung, steuertage, sv_tage, stufe,
-          gegenpruefen, gegengeprueft, hinweise, pdf, sha256, locked_at
-        from payslips where year = 2026 and month = 1`;
-    }
+    for (let monat = 1; monat <= 12; monat++) await abrechnen(2025, monat);
     const tag = "2026-02-10";
     const senden = (kind: "validate" | "test" | "send") =>
       lohn.submitLstb(actor, client(), { kind, employeeId: id, year: 2025, heute: tag, herstellerId: "12345", pin: "1234" });

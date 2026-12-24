@@ -18,7 +18,7 @@ export function useAfaBuchen(stand: AfaBuchenStand, { person, zuDenAnlagen = fal
   const [offen, setOffen] = useState(false);
   const { busy, notice, setNotice, run } = useAction();
   const { was, titel, facts } = afaBuchenTexte(stand);
-  const { jahr, anlagen, fahrzeuge } = stand;
+  const { jahr } = stand;
 
   const buchen = () => {
     void run(async () => {
@@ -30,6 +30,18 @@ export function useAfaBuchen(stand: AfaBuchenStand, { person, zuDenAnlagen = fal
 
   const rueckfrage: ReactNode = (
     <ConfirmDialog open={offen} title={`${titel}?`} confirmLabel={`${was} buchen`} facts={facts} onConfirm={buchen} onClose={() => setOffen(false)}>
+      <AfaFolgen stand={stand} person={person} zuDenAnlagen={zuDenAnlagen} />
+    </ConfirmDialog>
+  );
+
+  return { titel, busy, notice, oeffnen: () => setOffen(true), rueckfrage };
+}
+
+/** Die Folgen des Buchens als Absätze einer Rückfrage, auch beim Jahresabschluss, der die AfA mitbucht (#3545) */
+export function AfaFolgen({ stand, person, zuDenAnlagen }: { stand: AfaBuchenStand; person: boolean; zuDenAnlagen: boolean }) {
+  const { jahr, anlagen, fahrzeuge } = stand;
+  return (
+    <>
       {anlagen > 0 && (
         <p>
           Die Abschreibungen {person && "und die Privatnutzung "}für {jahr} werden für {anlagen} {anlagen === 1 ? "Anlage" : "Anlagen"} gebucht und
@@ -44,21 +56,19 @@ export function useAfaBuchen(stand: AfaBuchenStand, { person, zuDenAnlagen = fal
       )}
       {zuDenAnlagen && (
         <p>
-          Abgänge, Privatnutzung, Sonder-AfA und IAB-Herabsetzung prüfst du vorher{" "}
+          Abgänge, {person && "Privatnutzung, "}Sonder-AfA und IAB-Herabsetzung prüfst du vorher{" "}
           <Link to="/anlagen" search={{ jahr }}>
             unter Anlagen
           </Link>
           .
         </p>
       )}
-    </ConfirmDialog>
+    </>
   );
-
-  return { titel, busy, notice, oeffnen: () => setOffen(true), rueckfrage };
 }
 
 /** Die Meldung nach dem Buchen: „AfA 2025 für 2 Anlagen und Privatnutzung 2025 für ein Fahrzeug gebucht.“ */
-function gebuchtText(result: { booked: number; vehicles: number }, jahr: number): string {
+export function gebuchtText(result: { booked: number; vehicles: number }, jahr: number): string {
   const teile = [
     result.booked > 0 && `AfA ${jahr} für ${result.booked} ${result.booked === 1 ? "Anlage" : "Anlagen"}`,
     result.vehicles > 0 && `Privatnutzung ${jahr} für ${result.vehicles} ${result.vehicles === 1 ? "Fahrzeug" : "Fahrzeuge"}`,

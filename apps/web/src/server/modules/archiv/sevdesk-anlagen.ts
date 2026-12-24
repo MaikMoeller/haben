@@ -1,4 +1,4 @@
-import { type AssetKind, assetAccount, type Cents } from "@haben/core";
+import { type AssetKind, assetAccount, assetDateIssue, type Cents } from "@haben/core";
 import { mapSevAsset, numberedAssetKeys, type SevAnlage, sevAnlageKeys, sevAnlageNotiz, sevAnlageRow, sevKontoHinweis } from "@haben/import";
 import { sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
@@ -44,6 +44,8 @@ function checkStichtag(stichtag: string) {
   if (!/^\d{4}-01-01$/.test(stichtag)) {
     throw new SevdeskError("Anlagen aus sevDesk übernimmt Haben zum 01.01. eines Jahres: Nur dann folgt der Restbuchwert aus dem Plan des Vorjahres.");
   }
+  const late = assetDateIssue(stichtag);
+  if (late) throw new SevdeskError(`Erster Tag in Haben: ${late}`);
 }
 
 /**

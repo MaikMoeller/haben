@@ -1,7 +1,7 @@
 import { parseEuro, type BasisPoints, type SelfAssessedTax } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, type FormEvent } from "react";
+import { useEffect, useRef, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import type { ContactChoice } from "../../../components/ContactCombobox.tsx";
 import { vorsteuerAnteilWeichtAb } from "../../../components/VorsteuerAnteil.tsx";
@@ -50,8 +50,12 @@ export function useDocumentForm({ data, inhaber, onDirtyChange }: { data: Detail
   const { form, error, pruefen, mitFeldfehlern } = useFieldCheck(documentFieldErrors(fields, rowState, figures, data.today), fields.aufklappen);
   const actions = documentActions(fields, rowState, data.suppliers, Boolean(doc.abrechnung));
 
+  // Stand, den das Formular zeigt: „Buchen“ gilt nur ihm, falls ein zweiter Tab oder die REST-API den Beleg ändert. Mit
+  // eigenen Änderungen speichert „Buchen“ zuerst, was das Formular zeigt; dann gilt der neue Stand, auch wenn das Buchen
+  // danach scheitert. Mit neuen Daten baut sich das Formular neu auf
+  const version = useRef(doc.updatedAt.toISOString());
   async function persist() {
-    await save({ data: { id: doc.id, document: documentInput(fields, rowState, figures) } });
+    version.current = (await save({ data: { id: doc.id, document: documentInput(fields, rowState, figures) } })).version;
     setDirty(false);
   }
 
@@ -83,6 +87,7 @@ export function useDocumentForm({ data, inhaber, onDirtyChange }: { data: Detail
     pruefen,
     mitFeldfehlern,
     ...actions,
+    version,
     persist,
     onSave,
   };

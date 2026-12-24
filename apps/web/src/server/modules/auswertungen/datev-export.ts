@@ -3,19 +3,20 @@ import {
   ACCOUNTS,
   addDays,
   germanDay,
+  kalenderjahr,
   PERSONENKONTO_LABEL,
   personenkontenBetroffen,
   personenkontenIm,
   personenkontoProblem,
   sammelkreditorBetroffen,
   wirtschaftsjahrZu,
-  type Kontenrahmen,
 } from "@haben/core";
 import { aufSammelkreditor, buildDatevBuchungsstapel, type DatevExportEntry, personenkontenEinsetzen } from "@haben/import";
-import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ledgerRange } from "../buchhaltung/index.ts";
 import {
+  type Company,
   loadCompany,
   lockLedgerAccounts,
   personenkontoKey,
@@ -24,15 +25,15 @@ import {
   vergibPersonenkonten,
   wirtschaftsjahrEinstellung,
 } from "../stammdaten/index.ts";
-import { withActor } from "../../db/actor.ts";
+import { ReadOnlyError, withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { darf, type Rolle } from "../../../lib/rollen.ts";
 import { datevVorgaenge } from "./datev-vorgaenge.ts";
-import { datevZeilen } from "../buchhaltung/index.ts";
+import { DatevExportError, datevJournal, exportZeilen, zeilenJeBuchung } from "./datev-journal.ts";
 
 /** DATEV-Buchungsstapel eines Jahres für die Steuerberatung */
 
-export class DatevExportError extends UserError {}
+export { DatevExportError };
 
 export const datevNumbersSchema = z.object({
   beraterNr: z
@@ -86,17 +87,7 @@ export async function stornoOhneLieferantJahre(): Promise<number[]> {
     .from(j)
     .where(and(ne(j.sourceType, "eroeffnung"), sql`(${j.reversesId} is not null or exists (select 1 from journal_entries r where r.reverses_id = ${j.id}))`));
   if (entries.length === 0) return [];
-  const lines = await db
-    .select()
-    .from(schema.journalLines)
-    .where(
-      inArray(
-        schema.journalLines.entryId,
-        entries.map((e) => e.id),
-      ),
-    );
-  const byEntry = new Map<string, typeof lines>();
-  for (const line of lines) byEntry.set(line.entryId, [...(byEntry.get(line.entryId) ?? []), line]);
+  const byEntry = await zeilenJeBuchung(entries);
   const vorgaenge = await datevVorgaenge(entries);
   const jahre = new Set<number>();
   for (const e of entries) {
@@ -215,57 +206,8 @@ export async function datevExport(
 ): Promise<{ bytes: Uint8Array; filename: string; bookings: number; warnings: string[] }> {
   const company = await loadCompany();
   if (!company.datevBeraterNr || !company.datevMandantNr) throw new DatevExportError("Berater- und Mandantennummer fehlen.");
-  const einstellung = wirtschaftsjahrEinstellung(company);
-  const { from: start, to: end } = ledgerRange(einstellung, year, zeitraum);
-  // Ein Monat heißt nach seinem Kalendermonat, ein Quartal nach dem Wirtschaftsjahr, in dem es liegt
-  const key = zeitraum?.startsWith("m") ? start.slice(0, 7) : zeitraum ? `${year}-Q${zeitraum.slice(1)}` : String(year);
-  // DATEV Dok.-Nr. 1003221 (Felder 15/16): Datum vom/bis einschließlich; letzter Tag des Zeitraums ist der Vortag von `end`
-  const dateTo = addDays(end, -1);
-  const entries = await db
-    .select()
-    .from(schema.journalEntries)
-    .where(and(gte(schema.journalEntries.date, start), lt(schema.journalEntries.date, end)))
-    .orderBy(asc(schema.journalEntries.date), asc(schema.journalEntries.createdAt), asc(schema.journalEntries.id));
-  // Kontenrahmen des Jahres aus den Buchungen: Nach einem Wechsel bleibt das Vorjahr im alten Rahmen exportierbar
-  const rahmen = [...new Set(entries.map((e) => e.kontenrahmen))].sort();
-  if (rahmen.length > 1) {
-    throw new DatevExportError(`Im Jahr ${year} gibt es Buchungen in ${rahmen.join(" und ")}. Ein DATEV-Stapel hat nur einen Kontenrahmen.`);
-  }
-  const kontenrahmen = rahmen[0] ?? company.kontenrahmen;
-  const lines = entries.length
-    ? await db
-        .select()
-        .from(schema.journalLines)
-        .where(
-          inArray(
-            schema.journalLines.entryId,
-            entries.map((e) => e.id),
-          ),
-        )
-    : [];
-  const byEntry = new Map<string, typeof lines>();
-  for (const line of lines) byEntry.set(line.entryId, [...(byEntry.get(line.entryId) ?? []), line]);
-  const vorgaenge = await datevVorgaenge(entries);
-  const storniert = await stornierte(entries.map((e) => e.id));
-  const sonstigeErtraege = await sonstigeErtragsZuordnungen(entries);
-  const journal = entries.map((e) => {
-    const vorgang = vorgaenge.get(e.sourceId);
-    return {
-      id: e.id,
-      reversesId: e.reversesId,
-      storniert: storniert.has(e.id),
-      // Die Eröffnung und offene Posten, die nur in ihr stehen, bleiben auf dem Sammelkonto (#452)
-      eroeffnung: e.sourceType === "eroeffnung" || vorgang?.inEroeffnung === true,
-      date: e.date,
-      description: e.description,
-      voucher: vorgang?.voucher ?? "",
-      locked: e.lockedAt !== null,
-      sonstigerErtrag: e.sourceType === "allocation" && sonstigeErtraege.has(e.sourceId),
-      lines: exportZeilen(kontenrahmen, byEntry.get(e.id) ?? []),
-      bezug: vorgang?.bezug ?? null,
-      contactId: vorgang?.contactId ?? null,
-    };
-  });
+  const { journal, header, key } = await grundlage(company, year, now, zeitraum);
+  const { kontenrahmen } = header;
   let exportEntries: DatevExportEntry[] = journal;
   let verwendet: { rolle: "debitor" | "kreditor"; nummer: number }[] = [];
   if (personenkontenIm(company.datevPersonenkontenAb, year)) {
@@ -291,29 +233,11 @@ export async function datevExport(
     verwendet = result.verwendet;
   }
   const { bytes, rows, warnings } = buildDatevBuchungsstapel(
-    {
-      beraterNr: company.datevBeraterNr,
-      mandantNr: company.datevMandantNr,
-      // DATEV Dok.-Nr. 1003221 (Feld 13) WJ-Beginn: erster Tag des Wirtschaftsjahres, auch beim Export eines Monats
-      fiscalYearStart: ledgerRange(einstellung, year).from,
-      dateFrom: start,
-      dateTo,
-      description: `Haben ${key}`,
-      kontenrahmen,
-      createdAt: now,
-    },
+    { ...header, beraterNr: company.datevBeraterNr, mandantNr: company.datevMandantNr },
     exportEntries,
   );
   if (verwendet.length > 0) await festschreiben(exporteur, verwendet, year);
   return { bytes, filename: `EXTF_Buchungsstapel_${key}.csv`, bookings: rows.length, warnings };
-}
-
-/** Die Zeilen eines Journaleintrags für den Stapel; Steuerzeilen tragen KOST1 (#484), DATEV führt sie dort nicht */
-function exportZeilen(kontenrahmen: Kontenrahmen, zeilen: readonly (typeof schema.journalLines.$inferSelect)[]) {
-  return datevZeilen(
-    kontenrahmen,
-    zeilen.map(({ account, debit, credit, kost1, kost2, euerGruppierung }) => ({ account, debit, credit, kost1, kost2, euerGruppierung })),
-  );
 }
 
 /** Ablehnung für jemanden ohne Recht zum Vergeben: welche Kontakte noch keine Nummer haben */
@@ -333,27 +257,9 @@ async function vergibFuerExport(actor: string, fehlend: Parameters<typeof vergib
   try {
     return await vergibPersonenkonten(actor, fehlend);
   } catch (error) {
-    if (error instanceof UserError) throw new DatevExportError(error.message);
+    if (error instanceof UserError && !(error instanceof ReadOnlyError)) throw new DatevExportError(error.message);
     throw error;
   }
-}
-
-/** Zuordnungen aus „Direkt buchen“ auf sonstige betriebliche Erträge; ihre Buchung und Gegenbuchung exportieren brutto (#2347) */
-async function sonstigeErtragsZuordnungen(entries: readonly { sourceType: string; sourceId: string }[]): Promise<Set<string>> {
-  const ids = entries.filter((e) => e.sourceType === "allocation").map((e) => e.sourceId);
-  if (ids.length === 0) return new Set();
-  const rows = await db
-    .select({ id: schema.allocations.id })
-    .from(schema.allocations)
-    .where(and(inArray(schema.allocations.id, ids), eq(schema.allocations.category, "sonstigeErtraege")));
-  return new Set(rows.map((r) => r.id));
-}
-
-/** Buchungen, die eine Gegenbuchung haben, auch in einem anderen Jahr */
-async function stornierte(ids: string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set();
-  const rows = await db.select({ id: schema.journalEntries.reversesId }).from(schema.journalEntries).where(inArray(schema.journalEntries.reversesId, ids));
-  return new Set(rows.flatMap((r) => (r.id ? [r.id] : [])));
 }
 
 /**
@@ -397,4 +303,62 @@ async function festschreiben(
       .values(neu.map((n) => ({ contactId: n.contactId, rolle: n.rolle, nummer: n.nummer, jahr: year })))
       .onConflictDoNothing(),
   );
+}
+
+async function grundlage(company: Company, year: number, now: Date, zeitraum?: string) {
+  const einstellung = wirtschaftsjahrEinstellung(company);
+  const { from: start, to: end } = ledgerRange(einstellung, year, zeitraum);
+  // Ein Monat heißt nach seinem Kalendermonat, ein Quartal nach dem Wirtschaftsjahr, in dem es liegt
+  const key = zeitraum?.startsWith("m") ? start.slice(0, 7) : zeitraum ? `${year}-Q${zeitraum.slice(1)}` : String(year);
+  // DATEV Dok.-Nr. 1003221 (Felder 15/16): Datum vom/bis einschließlich; letzter Tag des Zeitraums ist der Vortag von `end`
+  const dateTo = addDays(end, -1);
+  const { kontenrahmen, journal } = await datevJournal(year, start, end, company.kontenrahmen);
+  return {
+    key,
+    journal,
+    header: {
+      // DATEV Dok.-Nr. 1003221 (Feld 13) WJ-Beginn: erster Tag des Wirtschaftsjahres, auch beim Export eines Monats
+      fiscalYearStart: ledgerRange(einstellung, year).from,
+      dateFrom: start,
+      dateTo,
+      description: `Haben ${key}`,
+      kontenrahmen,
+      createdAt: now,
+    },
+  };
+}
+
+/** Nur für das Backup. Bei einer einzigen fehlenden oder noch veränderlichen Nummer bleibt das ganze Jahr auf Sammelkonten. */
+export async function datevBackup(kalenderJahr: number, now: Date) {
+  const company = await loadCompany();
+  // Bei abweichendem Beginn braucht die Kanzlei auch den Stapel des bereits laufenden, erst nächstes Jahr endenden Wirtschaftsjahrs.
+  const heute = germanDay(now);
+  const year = wirtschaftsjahrZu(heute, wirtschaftsjahrEinstellung(company)).jahr - (kalenderjahr(heute) - kalenderJahr);
+  const { journal, header } = await grundlage(company, year, now);
+  const hinweise = [`DATEV-Buchungsstapel für das Wirtschaftsjahr vom ${header.dateFrom} bis ${header.dateTo} (Windows-1252).`];
+  if (!company.datevBeraterNr) hinweise.push("Platzhalter 1000 vor dem Import durch die Beraternummer ersetzen.");
+  if (!company.datevMandantNr) hinweise.push("Platzhalter 1 vor dem Import durch die Mandantennummer ersetzen.");
+  const personen = personenkontenIm(company.datevPersonenkontenAb, year) ? await festeKonten(journal, header.kontenrahmen) : undefined;
+  if (personen === null) hinweise.push("Es fehlen festgeschriebene Personenkonten. Für das ganze Jahr gelten die Sammelkonten.");
+  const { bytes, warnings } = buildDatevBuchungsstapel(
+    { ...header, beraterNr: company.datevBeraterNr || "1000", mandantNr: company.datevMandantNr || "1" },
+    personen ?? journal,
+  );
+  return { bytes, hinweise: [...hinweise, ...warnings] };
+}
+
+async function festeKonten(journal: Awaited<ReturnType<typeof datevJournal>>["journal"], rahmen: keyof typeof ACCOUNTS) {
+  const result = personenkontenEinsetzen(journal, ACCOUNTS[rahmen]);
+  if ("probleme" in result) return null;
+  const t = schema.datevPersonenkonten;
+  const fest = await db.select({ contactId: t.contactId, rolle: t.rolle, nummer: t.nummer }).from(t);
+  const nummern = new Map(fest.map((n) => [personenkontoKey(n.contactId, n.rolle), n.nummer]));
+  // Auch bei einem Storno-Paar darf der Backup-Stapel keine ungesicherte Nummer enthalten (#1093).
+  // DATEV-Kontenrahmen 2026, SKR03 (Art.-Nr. 11174) und SKR04 (11175), Sammelkonten S 1400/1600 bzw. S 1200/3300.
+  const { forderungen, verbindlichkeiten } = ACCOUNTS[rahmen];
+  for (const e of journal) {
+    if (e.eroeffnung || !e.lines.some((l) => l.account === forderungen || l.account === verbindlichkeiten)) continue;
+    if (!e.contactId || !e.bezug?.kontakt || nummern.get(personenkontoKey(e.contactId, e.bezug.rolle)) !== e.bezug.kontakt.nummer) return null;
+  }
+  return result.entries;
 }

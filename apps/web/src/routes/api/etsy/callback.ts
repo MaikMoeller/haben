@@ -1,3 +1,4 @@
+import { schreibsperre } from "../../../server/nur-lesen.ts";
 import { createFileRoute } from "@tanstack/react-router";
 import { requireUser } from "../../../server/rollen.ts";
 import { completeEtsyConnection, EtsyError } from "../../../server/modules/etsy/index.ts";
@@ -9,6 +10,8 @@ export const Route = createFileRoute("/api/etsy/callback")({
       GET: async ({ request }) => {
         const user = await requireUser(request, "inhaber");
         if (user instanceof Response) return user;
+        const sperre = schreibsperre();
+        if (sperre) return sperre;
         const params = new URL(request.url).searchParams;
         try {
           await completeEtsyConnection(user.id, {

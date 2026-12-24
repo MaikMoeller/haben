@@ -22,7 +22,7 @@ Bist du als Kleinunternehmer eingetragen, zeigt die Seite oben einen Hinweis: Al
 
 ## So gehst du vor
 
-1. **Umsatzsteuer** öffnen. Haben öffnet den ältesten abgelaufenen Zeitraum, der noch nicht abgegeben ist; andere wählst du über **Zeitraum**. Den laufenden Zeitraum gibst du erst nach seinem Ablauf ab (§ 18 Abs. 1 UStG). Hast du frühere Zeiträume außerhalb von Haben abgegeben, [vermerke die Abgabe](#abgabe-außerhalb-von-haben-vermerken).
+1. **Umsatzsteuer** öffnen. Haben öffnet den ältesten abgelaufenen Zeitraum, der noch nicht abgegeben ist; andere wählst du über **Zeitraum**. Den laufenden Zeitraum gibst du erst nach seinem Ablauf ab (§ 18 Abs. 1 UStG). Hast du frühere Zeiträume außerhalb von Haben abgegeben, [vermerke die Abgabe](#abgabe-außerhalb-von-haben-vermerken). Nach einem Umzug genügt der [Beginn der Fristen](fristen.md#beginn-nach-einem-umzug), wenn du auch die Umsatzsteuererklärung des Jahres nicht aus Haben abgibst.
 2. Die Hinweise oben abarbeiten (siehe [Vorprüfung](#vorprüfung)).
 3. Kennzahlen prüfen (Kz ist die Nummer des Felds im ELSTER-Formular), bei Bedarf die [Quellen](#quellen-aufklappen) aufklappen.
 4. Abgeben: **Nur prüfen**, **Prüfen und testweise senden**, dann **Prüfen und senden**, oder ohne Hersteller-ID über Mein ELSTER, siehe [Übermitteln an ELSTER](#übermitteln-an-elster).
@@ -105,7 +105,7 @@ Die Verlängerung kann verschieben, in welches EÜR-Jahr die Vorauszahlung für 
 
 ### Was sich ändert
 
-- **Fälligkeit und Fristen:** einen Monat später. Bei monatlicher Abgabe steht ab dem zweiten Jahr mit Buchungen die **Sondervorauszahlung** unter [Fristen](fristen.md#welche-fristen), bis sie für das Jahr eingetragen ist.
+- **Fälligkeit und Fristen:** einen Monat später. Bei monatlicher Abgabe steht ab dem zweiten Jahr mit Buchungen, oder ab dem [eingestellten Beginn](fristen.md#beginn-nach-einem-umzug), die **Sondervorauszahlung** unter [Fristen](fristen.md#welche-fristen), bis sie für das Jahr eingetragen ist.
 - **Kz 39:** In der letzten Voranmeldung des Jahres zieht Haben die angemeldete Sondervorauszahlung ab; Kz 83 sinkt um den Betrag und kann negativ werden. Trägst du sie erst nach dem Senden ein, legst du eine berichtigte Anmeldung an.
 - **Umsatzsteuererklärung:** Das Vorauszahlungssoll enthält die Sondervorauszahlung.
 
@@ -419,7 +419,7 @@ Die Voranmeldung ist am 10. nach Ablauf des Zeitraums fällig (§ 18 Abs. 1 UStG
 
 ## Übermitteln an ELSTER
 
-Rechts steht der Bereich **An ELSTER übermitteln** mit Zertifikat, **Zertifikats-PIN** und dem Haken **Nur Testübermittlung**. Wie du prüfst, testweise und echt sendest und was ohne ERiC (simuliert), ohne Hersteller-ID oder ohne Zertifikat geht, steht unter [Abgabe an ELSTER](elster-abgabe.md#direkt-aus-haben).
+Rechts steht der Bereich **An ELSTER übermitteln** mit Zertifikat, **Zertifikats-PIN** und dem Haken **Nur Testübermittlung**. Wie du prüfst, testweise und echt sendest und was ohne ERiC (simuliert), ohne Hersteller-ID oder ohne Zertifikat geht, steht unter [Abgabe an ELSTER](elster-abgabe.md#direkt-aus-haben). Ist eine echte Übermittlung ohne Antwort geblieben, [klärst du zuerst](elster-abgabe.md#unklare-übermittlung-klären), ob die Voranmeldung angekommen ist; ebenso bei Dauerfristverlängerung und Zusammenfassender Meldung.
 
 <a id="ohne-hersteller-id-xml-import-in-mein-elster"></a>
 <a id="simulierter-modus"></a>

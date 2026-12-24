@@ -23,7 +23,7 @@ import { bestaetigungMitPlatzhaltern } from "./beleg-platzhalter.ts";
 import { invoiceDraftLineSchema } from "./draft-line.ts";
 import { effectivePriceMode } from "./draft-schema.ts";
 import type { ExternalReference } from "./external-reference.ts";
-import { buyerFrom, lineLayoutOf, sellerFrom } from "./invoice-document.ts";
+import { buyerFrom, draftSeller, lineLayoutOf } from "./invoice-document.ts";
 import { acceptedQuote, confirmationQuoteDocument } from "./order-documents.ts";
 import { documentReferences } from "./order-references.ts";
 import { peekDocumentNumber, takeDocumentNumber } from "./number-counter.ts";
@@ -106,7 +106,8 @@ async function directContent(tx: Tx, company: Company, standard: { kopf: string;
   const priceMode = effectivePriceMode({ ...input, taxTreatment });
   const { totals, lineNets } = computeInvoice(input.lines, priceMode, input.discount);
   return {
-    seller: sellerFrom(company),
+    // Ohne Angebot mit Gestaltung und Zahlungskonto des Standardprofils (#245)
+    seller: await draftSeller(tx, company, { bankverbindungId: null }),
     buyer: buyerFrom(contact),
     language: input.language ?? contact.language,
     priceMode,
@@ -215,7 +216,7 @@ export async function createOrderConfirmationInTransaction(
   const document = bestaetigungMitPlatzhaltern({ ...content, ...(archivedQuote ? { quoteReference: archivedQuote } : {}), issueDate, number });
   const pdf = await withCustomLayout(
     "auftragsbestaetigung",
-    await loadLetterhead(tx),
+    await loadLetterhead(tx, content.seller.profil?.id),
     (letterhead) => buildNumberedConfirmationPdf({ ...document, ...letterhead }),
     tx,
   );

@@ -4,6 +4,7 @@ import { useAction } from "../lib/use-action.ts";
 import { formatDate } from "../lib/format.ts";
 import { excludeBankAccount, includeBankAccount } from "../server/functions/bank-verbindungen.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import type { ActionMenuItem } from "./MoreActionsMenu.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 
 /**
@@ -13,6 +14,19 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
  */
 
 const iban = (value: string | null) => (value ? value.replace(/(.{4})/g, "$1 ").trim() : "");
+
+export const AUSSCHLUSS_HINWEIS = "Haben aktualisiert die Konten …";
+
+/** Menüpunkt an der Zeile des Kontos; ohne `ausschliessen` gesperrt, solange ein Ausschluss noch läuft. Den Grund nennt die Zeile */
+export function ausschlussMenuePunkt(id: string, zeile: string, ausschliessen: ((id: string) => void) | null): ActionMenuItem {
+  return {
+    key: "ausschliessen",
+    label: "Konto ausschließen …",
+    disabled: !ausschliessen,
+    beschreibung: ausschliessen ? undefined : `ausschluss-grund-${zeile}`,
+    onSelect: () => ausschliessen?.(id),
+  };
+}
 
 /**
  * Rückfrage vor dem Ausschluss, aus `⋯` an der Zeile des Kontos auf der Seite Verbindungen (#1951). `run` gehört der Seite:

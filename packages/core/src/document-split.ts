@@ -171,7 +171,9 @@ export function splitIssues(lines: AllocatedSplitLine[], amounts: DocumentRateAm
   // Vorsteuer, wie früher 100 % Privatanteil am Beleg, den der Belegeditor nicht mehr kennt (#1975)
   const ganzPrivat = lines.length > 0 && lines.every((line) => line.category === PRIVATENTNAHME);
   if (lines.length < 2 && !ganzPrivat) issues.push("Eine Aufteilung braucht mindestens zwei Zeilen; für eine Kategorie wähle sie direkt");
-  if (lines.some((line) => line.category === "anlage")) issues.push("Anlagegüter lassen sich nicht aufteilen; erfasse sie als eigenen Beleg");
+  // Mehrere Anlagegüter bucht ein Beleg (#1469), neben laufenden Ausgaben nicht: Die EÜR nimmt den ganzen Beleg als Anlage
+  if (lines.some((line) => line.category === "anlage") && !lines.every((line) => line.category === "anlage"))
+    issues.push("Anlagegüter lassen sich nicht neben anderen Kategorien buchen; erfasse sie als eigenen Beleg");
   if (lines.some((line) => line.net === 0)) issues.push("Jede Zeile der Aufteilung braucht einen Nettobetrag");
   return [...issues, ...satzIssues(lines, amounts)];
 }
@@ -249,4 +251,4 @@ export function privatanteilAbspalten(positionen: readonly AbspaltbarePosition[]
   ];
 }
 
-export { documentSplitPosting } from "./document-split-posting.ts";
+export { abziehbareSteuerJeZeile, documentSplitPosting } from "./document-split-posting.ts";

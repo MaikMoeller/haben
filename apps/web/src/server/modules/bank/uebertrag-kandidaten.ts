@@ -17,6 +17,9 @@ export async function offeneUebertragsKandidaten(amounts: readonly number[], von
       bookingDate: schema.bankTransactions.bookingDate,
       amount: schema.bankTransactions.amount,
       counterpartyIban: schema.bankTransactions.counterpartyIban,
+      // Gegenpartei und Zweck braucht die Liste, um die Gegenbuchung eines Kartenausgleichs zu erkennen (#521)
+      counterpartyName: schema.bankTransactions.counterpartyName,
+      purpose: schema.bankTransactions.purpose,
       open: openAmountSql.mapWith(Number),
     })
     .from(schema.bankTransactions)

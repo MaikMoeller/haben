@@ -1,5 +1,6 @@
 /*
- * Finanzamt: Nachrichten und Bankverbindung, Postfach mit Bescheiden und Fristen mit Kalender-Abo.
+ * Finanzamt: Nachrichten und Bankverbindung, Postfach mit Bescheiden, Fristen mit Kalender-Abo und die Klärung unklarer
+ * Übermittlungen.
  *
  * Öffentliche Schnittstelle des Moduls: Andere Module, Server Functions und Routen importieren nur von hier
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
@@ -16,6 +17,7 @@ export {
   sendBankChange,
   sendMessage,
 } from "./finanzamt.ts";
+export { klaereAbgabe } from "./klaerung.ts";
 export {
   fristenToIcs,
   listFristen,

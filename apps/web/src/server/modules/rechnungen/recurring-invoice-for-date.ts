@@ -34,6 +34,8 @@ export function invoiceForDate(
     language,
     paymentMethod: recurring.paymentMethod,
     sepaMandateId,
+    // Ohne eigene Wahl das Markenprofil des Kunden (#245, markenprofilFuerEntwurf)
+    ...(recurring.letterheadProfileId ? { letterheadProfileId: recurring.letterheadProfileId } : {}),
     lines: recurring.lines.map((line) => ({
       description: fillPlaceholders(line.description, reference),
       // Vorlagen von vor dem Feld haben keinen Text

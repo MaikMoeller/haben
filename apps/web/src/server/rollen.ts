@@ -1,3 +1,4 @@
+import { schreibsperre } from "./nur-lesen.ts";
 import { isAPIError } from "better-auth/api";
 import { darf, type Rolle, type Zugriff } from "../lib/rollen.ts";
 import { sitzungMitPasskey } from "./anmeldung.ts";
@@ -70,6 +71,7 @@ export async function pruefeZugriff(request: Request, zugriff: Zugriff): Promise
   const user = await sessionUser(request.headers);
   if (!user) return new Response("Nicht angemeldet", { status: 401 });
   if (!darf(user.role, zugriff)) return new Response("Nur für den Inhaber", { status: 403 });
+  if (request.method !== "GET" && request.method !== "HEAD") return schreibsperre() ?? user;
   return user;
 }
 

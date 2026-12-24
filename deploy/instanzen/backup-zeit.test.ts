@@ -160,7 +160,8 @@ describe("backup-zeit", () => {
   });
 
   it("weicht die Prüfung der anderen Befehle nicht auf: zusätzliche Angaben bleiben ein Fehler", async () => {
-    for (const befehl of ["liste", "status", "update"]) {
+    expect((await t.lauf("update", "firma1")).stderr).toContain("Keine Instanz unter der Basis: firma1");
+    for (const befehl of ["liste", "status"]) {
       const r = await t.lauf(befehl, "firma1");
       expect(r.status, befehl).toBe(1);
       expect(r.stderr, befehl).toContain(`${befehl} nimmt keine weiteren Angaben: firma1`);

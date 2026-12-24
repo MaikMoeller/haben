@@ -18,10 +18,11 @@ import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import type { AusschuettungEmpfaenger } from "../../db/schema.ts";
+import { formatDate } from "../../../lib/format.ts";
 import { UserError } from "../../errors.ts";
 import { anteilHinweis } from "./anteil-hinweis.ts";
 import { ledgerRange, openBooks, post, saldenliste } from "../buchhaltung/index.ts";
-import { PRODUKT_VERSION, uebermitteln } from "../elster/index.ts";
+import { type Abgabeart, PRODUKT_VERSION, protokollSpalten, SPERRE, uebermitteln, underSendLock } from "../elster/index.ts";
 import { kapgErklaerungAngaben } from "../koerperschaft/index.ts";
 import { companyIssueSentences, loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung, type Company } from "../stammdaten/index.ts";
 
@@ -261,9 +262,7 @@ export async function dividendsOfYear(year: number, q: Db | Tx = db) {
 
 /** Storno per Gegenbuchung; nicht mehr, wenn die Kapitalertragsteuer schon angemeldet ist */
 export async function reverseAusschuettung(actor: string, id: string): Promise<void> {
-  await withActor(actor, async (tx) => {
-    // Dieselbe Sperre wie die Echtübermittlung (submitKapESt): kein doppeltes Storno, kein Storno während des Sendens
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`haben.kapest.${id}`}))`);
+  const stornieren = async (tx: Tx) => {
     const [d] = await tx.select().from(schema.dividends).where(eq(schema.dividends.id, id));
     if (!d) throw new AusschuettungError("Diese Ausschüttung gibt es nicht.");
     if ((await reversedEntries([d.entryId], tx)).size > 0) throw new AusschuettungError("Die Ausschüttung ist schon storniert.");
@@ -280,7 +279,10 @@ export async function reverseAusschuettung(actor: string, id: string): Promise<v
       reversesId: d.entryId,
       lines: lines.map((l) => ({ account: l.account, debit: l.credit, credit: l.debit, taxCode: null })),
     });
-  });
+  };
+  // Dieselbe Sperre wie die Echtübermittlung (submitKapESt): kein doppeltes Storno, keins während des Sendens oder solange
+  // unklar ist, ob die Anmeldung angekommen ist
+  await underSendLock(SPERRE.kapest(id), "send", () => withActor(actor, stornieren));
 }
 
 export async function kapestSubmissions(dividendId: string) {
@@ -292,6 +294,7 @@ export async function kapestSubmissions(dividendId: string) {
       code: schema.kapestSubmissions.code,
       message: schema.kapestSubmissions.message,
       transferTicket: schema.kapestSubmissions.transferTicket,
+      hasPdf: sql<boolean>`${schema.kapestSubmissions.protocolPdf} is not null`,
       createdAt: schema.kapestSubmissions.createdAt,
     })
     .from(schema.kapestSubmissions)
@@ -305,10 +308,19 @@ export interface KapEStSubmitOptions {
   herstellerId?: string;
 }
 
+export const kapestAbgabe: Abgabeart<{ dividendId: string; zufluss: string }, "kapest"> = {
+  art: "kapest",
+  titel: ({ zufluss }) => `Kapitalertragsteuer-Anmeldung zum Zufluss am ${formatDate(zufluss)}`,
+  protokollieren: async (tx, versuch) => {
+    await tx.insert(schema.kapestSubmissions).values({ dividendId: versuch.daten.dividendId, ...protokollSpalten(versuch) });
+  },
+};
+
 /** Prüft oder übermittelt die Kapitalertragsteuer-Anmeldung zu einer Ausschüttung */
 export function submitKapESt(actor: string, dividendId: string, client: ElsterClient, options: KapEStSubmitOptions): Promise<ElsterResult> {
   return uebermitteln(client, {
-    sperre: `haben.kapest.${dividendId}`,
+    actor,
+    sperre: SPERRE.kapest(dividendId),
     vorgang: options.kind,
     herstellerId: options.herstellerId,
     pin: options.pin,
@@ -341,23 +353,9 @@ export function submitKapESt(actor: string, dividendId: string, client: ElsterCl
         produktVersion: PRODUKT_VERSION,
         test,
       });
-      return { xml, daten: null };
+      return { xml, daten: { dividendId, zufluss: d.zufluss } };
     },
-    protokollieren: (result, xml) =>
-      withActor(actor, (tx) =>
-        tx.insert(schema.kapestSubmissions).values({
-          dividendId,
-          kind: options.kind,
-          ok: result.ok,
-          code: result.code,
-          message: result.message,
-          transferTicket: result.transferTicket ?? null,
-          requestXml: xml,
-          responseXml: result.responseXml,
-          serverResponseXml: result.serverResponseXml,
-          protocolPdf: result.pdf ? Buffer.from(result.pdf) : null,
-        }),
-      ),
+    abgabe: kapestAbgabe,
   });
 }
 

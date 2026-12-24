@@ -295,3 +295,19 @@ describe("WEEE-Reg.-Nr. in der Fußzeile", () => {
     expect(customFooter(["{firma}", "{steuernummer}"], values)).toEqual([["Testfirma"], ["198/113/10010"]]);
   });
 });
+
+describe("Marke und Website des Markenprofils in der Fußzeile (#245)", () => {
+  const mitMarke = footerValues({ ...seller, marke: "Testfirma Design", website: "www.testfirma-design.example" });
+
+  it("setzt {marke} und {website} ein", () => {
+    expect(fillFooterColumn("{marke}\n{firma}\n{website}", mitMarke)).toEqual(["Testfirma Design", "Testfirma", "www.testfirma-design.example"]);
+  });
+
+  it("ohne Marke und Website fallen ihre Zeilen weg", () => {
+    expect(fillFooterColumn("{marke}\n{firma}\n{website}", values)).toEqual(["Testfirma"]);
+  });
+
+  it("kennt beide Platzhalter, ohne Hinweis auf unbekannte", () => {
+    expect(footerIssues(["{marke}\n{firma}", "{website}\n{steuernummer}"])).toEqual([]);
+  });
+});

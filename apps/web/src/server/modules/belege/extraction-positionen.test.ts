@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { today } from "../../today.ts";
+import { belegzeilen } from "./extraction-positionen.ts";
 
 /*
  * Erkannte Belegzeilen werden Positionen (#1975): Die KI-Auslesung ist gemockt, geprüft wird der Weg durch
@@ -14,6 +15,30 @@ vi.mock("./extraction.ts", async (importOriginal) => {
 });
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 7, 8, 9]);
+
+describe("Belegzeilen ohne Betrag", () => {
+  const zeile = (beschreibung: string, netto: string) => ({ beschreibung, steuersatz: "19", netto });
+  const lesen = (zeilen: ReturnType<typeof zeile>[], net: number) => {
+    const warnings: string[] = [];
+    const amounts = [{ taxRate: 1900 as const, net, tax: net * 0.19 }];
+    return { zeilen: belegzeilen(zeilen, { betrag: String, vorzeichen: () => 1, amounts, abrechnung: null, warnings }), warnings };
+  };
+
+  it("eine Zeile zu 0,00 € wird keine Position, wie bei der E-Rechnung: Neben anderen Kategorien hielte sie das Buchen an (#3636)", () => {
+    expect(lesen([zeile("Verkaufsprovision", "20.00"), zeile("Anzeigengebühr", "0.00")], 2_000)).toEqual({
+      zeilen: [{ description: "Verkaufsprovision", taxRate: 1900, net: 2_000 }],
+      warnings: [],
+    });
+  });
+
+  it("nur Zeilen zu 0,00 €: Es bleibt bei den Beträgen je Satz, und ein Hinweis nennt den Unterschied zum Beleg", () => {
+    expect(lesen([zeile("Anzeigengebühr", "0.00")], 0)).toEqual({ zeilen: null, warnings: [] });
+    expect(lesen([zeile("Anzeigengebühr", "0.00")], 2_000)).toEqual({
+      zeilen: null,
+      warnings: ["Belegzeilen passen nicht zur Summe bei 19 %: Zeilen 0, Beleg 2000"],
+    });
+  });
+});
 
 describe.skipIf(!testDatabaseUrl)("Belegzeilen werden Positionen (Postgres, #1975)", () => {
   let documents: typeof import("./index.ts");

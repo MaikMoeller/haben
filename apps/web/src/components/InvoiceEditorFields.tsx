@@ -1,6 +1,6 @@
 import { formatEuro, skontoFristen } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
-import { BankverbindungField } from "./BankverbindungField.tsx";
+import { BankverbindungField, standardIbanFuer } from "./BankverbindungField.tsx";
 import { ContactCombobox } from "./ContactCombobox.tsx";
 import { ContactPersonField } from "./ContactPersonField.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
@@ -94,7 +94,31 @@ export function InvoiceCustomerFields({ editor, territoryDescription }: { editor
           )}
         </Field>
       )}
+      <MarkenprofilField editor={editor} />
     </>
+  );
+}
+
+/**
+ * Markenprofil (#245): Gestaltung, Logo, Kontaktangaben und Zahlungskonto des Belegs. Erst ab dem zweiten Profil; Vorgabe
+ * ist das Profil des Kunden. Storno, Korrektur, Mahnung und Rechnung aus dem Angebot übernehmen es.
+ */
+function MarkenprofilField({ editor }: { editor: InvoiceEditorModel }) {
+  const { editable, letterheadProfileId, markenprofile, setLetterheadProfileId, touch } = editor;
+  if (markenprofile.length < 2) return null;
+  const standard = markenprofile.find((p) => p.isDefault);
+  return (
+    <Field label="Markenprofil" hint="Gestaltung, Logo, Kontaktangaben und Zahlungskonto. Vorgabe ist das Profil des Kunden." style={{ gridColumn: "1 / -1" }}>
+      {(control) => (
+        <Select
+          {...control}
+          value={letterheadProfileId || (standard?.id ?? "")}
+          options={markenprofile.map((p) => ({ value: p.id, label: p.isDefault ? `${p.name} (Standard)` : p.name }))}
+          disabled={!editable}
+          onChange={(value) => touch(setLetterheadProfileId)(value === standard?.id ? "" : value)}
+        />
+      )}
+    </Field>
   );
 }
 
@@ -178,13 +202,25 @@ function InvoicePaymentMethod({ editor }: { editor: InvoiceEditorModel }) {
  * Firmendaten. Ohne weitere Zahlungskonten steht das Feld nicht da (BankverbindungField).
  */
 function InvoiceBankverbindungField({ editor }: { editor: InvoiceEditorModel }) {
-  const { bankverbindungen, bankverbindungId, editable, kind, paymentMethod, quote, setBankverbindungId, standardIban, touch } = editor;
+  const {
+    bankverbindungen,
+    bankverbindungId,
+    editable,
+    kind,
+    letterheadProfileId,
+    markenprofile,
+    paymentMethod,
+    quote,
+    setBankverbindungId,
+    standardIban,
+    touch,
+  } = editor;
   if (!quote && !(kind === "rechnung" && paymentMethod === "ueberweisung")) return null;
   return (
     <BankverbindungField
       label="Zahlungskonto"
       bankverbindungen={bankverbindungen}
-      standardIban={standardIban}
+      standardIban={standardIbanFuer(standardIban, bankverbindungen, markenprofile, letterheadProfileId)}
       value={bankverbindungId}
       disabled={!editable}
       hint={

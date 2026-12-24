@@ -1,0 +1,3 @@
+ALTER TABLE "bank_accounts" ADD COLUMN "open_by_default" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "bank_accounts_one_default" ON "bank_accounts" USING btree ("open_by_default") WHERE "bank_accounts"."open_by_default";--> statement-breakpoint
+ALTER TABLE "bank_accounts" ADD CONSTRAINT "bank_accounts_open_by_default" CHECK (not "bank_accounts"."open_by_default" or ("bank_accounts"."closed_on" is null and "bank_accounts"."excluded_at" is null));

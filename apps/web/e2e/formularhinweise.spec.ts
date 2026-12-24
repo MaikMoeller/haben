@@ -5,7 +5,7 @@ import { SESSION, YEAR } from "./daten.ts";
 import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { hinweisErscheint, hinweisPlatz, leerOhneAbstand } from "./hinweis-ansage.ts";
 import { pickOption } from "./pick-option.ts";
-import { gehe } from "./warten.ts";
+import { gehe, warteAufHydrierung } from "./warten.ts";
 
 // #3173: Die Hinweise ändern sich im schon vorhandenen Knoten. Ein echter Screenreader ist dafür weiterhin die Gegenprobe.
 test.use({ storageState: SESSION });
@@ -98,6 +98,37 @@ test("Der Kundensatz steht erst nach der Wahl des Kunden am Stundensatz", async 
   const kunde = formular.getByLabel("Kunde");
   await expect(satz).not.toHaveAttribute("aria-describedby");
   await hinweisErscheint(hinweisPlatz(satz), () => kunde.selectOption({ index: 1 }).then(() => undefined), /Stundensatz/, [satz]);
+});
+
+test("Eine Auswahl behält die erste Wahl nach der Meldung „fehlt“ (#3857)", async ({ page }) => {
+  await gehe(page, "/leistungen");
+  await page.locator(".page-head").getByRole("button", { name: "Neuer Eintrag" }).click();
+  const formular = page.getByRole("form", { name: "Neuer Eintrag" });
+  const kunde = formular.getByLabel("Kunde");
+  await formular.getByRole("button", { name: "Anlegen" }).click();
+  await expect(kunde).toHaveAccessibleDescription("Kunde fehlt.");
+  // Eine Taste statt selectOption: Nur bei einer echten Eingabe zeichnet Redact zwischen input und change neu
+  const erster = kunde.locator("option:not([disabled])").first();
+  await kunde.press(((await erster.textContent()) ?? "").trim().slice(0, 1));
+  await expect(kunde).not.toHaveValue("");
+  await expect(kunde).toHaveAccessibleDescription("");
+});
+
+test("Eine vor der Hydration gewählte Rolle bleibt am Kontakt, wenn danach getippt wird (#3857)", async ({ page }) => {
+  // Langsames Netz: Das Formular vom Server ist bedienbar, bevor die Skripte da sind
+  const skripte = Promise.withResolvers<void>();
+  await page.route(/\.js(\?|$)/, async (route) => {
+    await skripte.promise;
+    await route.continue();
+  });
+  await page.goto("/kontakte/neu", { waitUntil: "commit" });
+  const lieferant = page.getByLabel("Lieferant", { exact: true });
+  await lieferant.click();
+  await expect(lieferant).toBeChecked();
+  skripte.resolve();
+  await warteAufHydrierung(page);
+  await page.getByLabel("Name oder Firma").fill("Langsames Netz GmbH");
+  await expect(lieferant).toBeChecked();
 });
 
 test("Die Einstellungen verwenden aria-label nur an Elementen, die einen Namen tragen dürfen", async ({ page }) => {

@@ -10,7 +10,7 @@ import {
   steuerbescheinigungenDesJahres,
   submitKapESt,
 } from "../modules/ausschuettung/index.ts";
-import { elsterClient, elsterMode, loadActiveCertificate, starteAuftrag } from "../modules/elster/index.ts";
+import { elsterClient, elsterMode, loadActiveCertificate, SPERRE, starteAuftrag, unklareUebermittlungen } from "../modules/elster/index.ts";
 import { loadCompany } from "../modules/stammdaten/index.ts";
 import { env } from "../env.ts";
 import { authMiddleware } from "../middleware.ts";
@@ -29,10 +29,11 @@ export const getAusschuettungen = createServerFn({ method: "GET" })
       steuerbescheinigungenDesJahres(year, today()),
     ]);
     const history = Object.fromEntries(await Promise.all(list.map(async (d) => [d.id, await kapestSubmissions(d.id)] as const)));
+    const unklar = await unklareUebermittlungen(Object.fromEntries(list.map((d) => [d.id, SPERRE.kapest(d.id)])));
     return {
       year,
       rechtsform: company.rechtsform,
-      ausschuettungen: list.map((d) => ({ ...d, history: history[d.id] ?? [], bescheinigungen: bescheinigungen[d.id] ?? [] })),
+      ausschuettungen: list.map((d) => ({ ...d, unklar: unklar[d.id] ?? null, history: history[d.id] ?? [], bescheinigungen: bescheinigungen[d.id] ?? [] })),
       today: today(),
       mode: elsterMode(),
       certificate: certificate ? { filename: certificate.filename, validUntil: certificate.validUntil } : null,

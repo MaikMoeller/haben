@@ -6,7 +6,7 @@
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
  */
 export { abschlussVermerkSchema, nimmAbschlussVermerkZurueck, vermerkeAbschluss } from "./abschluss-vermerke.ts";
-export { loadAnnualProtocol } from "./abgaben.ts";
+export { jahreserklaerungAbgabe, loadAnnualProtocol } from "./abgaben.ts";
 export { annualOverview, checkAnnual, euerYear, submitAnnual } from "./annual.ts";
 export { AnnualError } from "./fehler.ts";
 export {

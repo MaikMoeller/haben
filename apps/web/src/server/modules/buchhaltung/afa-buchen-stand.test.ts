@@ -61,7 +61,14 @@ describe.skipIf(!testDatabaseUrl)("afaBuchenStand (Postgres, #2884)", () => {
     await assets.createAsset(actor, takeover);
     await assets.createAsset(actor, { ...takeover, name: "Prüfkoffer", cost: 720_000, openingBookValue: 480_000 });
 
-    expect(await auswertung.afaBuchenStand(2026, "2026-12-01")).toEqual({ jahr: 2026, anlagen: 2, summe: 720_000, fahrzeuge: [], buchbar: true });
+    expect(await auswertung.afaBuchenStand(2026, "2026-12-01")).toEqual({
+      jahr: 2026,
+      anlagen: 2,
+      summe: 720_000,
+      restbuchwert: 0,
+      fahrzeuge: [],
+      buchbar: true,
+    });
     expect((await auswertung.afaBuchenStand(2026, "2026-11-30")).buchbar).toBe(false);
   });
 

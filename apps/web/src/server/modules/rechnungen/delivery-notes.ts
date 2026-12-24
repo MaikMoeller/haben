@@ -365,7 +365,12 @@ export async function finalizeDeliveryNote(actor: string, id: string, version?: 
     const numbered = await peekDocumentNumber(tx, "lieferschein", draft.issueDate, content.buyer.kundennummer);
     const { number, numberYear, numberCounter } = numbered;
     const document = { ...content, number };
-    const pdf = await withCustomLayout("lieferschein", await loadLetterhead(tx), (letterhead) => buildDeliveryNotePdf({ ...document, ...letterhead }), tx);
+    const pdf = await withCustomLayout(
+      "lieferschein",
+      await loadLetterhead(tx, content.seller.profil?.id),
+      (letterhead) => buildDeliveryNotePdf({ ...document, ...letterhead }),
+      tx,
+    );
     const pdfSha256 = await storeGeneratedPdf(tx, pdf);
     await takeDocumentNumber(tx, "lieferschein", numbered, draft.issueDate);
     await tx.insert(finals).values({

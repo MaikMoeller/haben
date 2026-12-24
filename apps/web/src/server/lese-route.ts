@@ -1,3 +1,4 @@
+import { nurLeseHinweis } from "./nur-lesen.ts";
 import { ReadOnlyError, runReadOnly } from "./db/actor.ts";
 import { pruefeZugriff, type SessionUser } from "./rollen.ts";
 
@@ -41,7 +42,7 @@ export interface LeseAnfrage<P extends string> {
 /**
  * GET-Handler einer Route mit Zugriff „lesen“: prüft Sitzung und Rolle, dann läuft der Handler mit dem Konto. Für die
  * Steuerberatung laufen Handler und Body im Nur-Lesen-Rahmen; ein Schreibversuch im Handler ergibt 403, einer im Stream
- * bricht den Download ab. Der Inhaber läuft ohne Rahmen; der DATEV-Export schreibt Personenkonten nur für ihn fest.
+ * bricht den Download ab. Bei freier Instanz läuft der Inhaber ohne Rahmen; der DATEV-Export schreibt Personenkonten nur für ihn fest.
  * Die Namen der Pfadparameter gibt die Route an, etwa `lesend<"jahr">(…)`.
  */
 export function lesend<P extends string = never>(
@@ -50,11 +51,12 @@ export function lesend<P extends string = never>(
   return async (args) => {
     const user = await pruefeZugriff(args.request, "lesen");
     if (user instanceof Response) return user;
-    if (user.role === "inhaber") return handler(args, user);
+    const hinweis = nurLeseHinweis();
+    if (user.role === "inhaber" && !hinweis) return handler(args, user);
     try {
       return await runReadOnly(async () => imRahmen(await handler(args, user)));
     } catch (error) {
-      if (error instanceof ReadOnlyError) return new Response(error.message, { status: 403 });
+      if (error instanceof ReadOnlyError) return new Response(hinweis ?? error.message, { status: 403 });
       throw error;
     }
   };

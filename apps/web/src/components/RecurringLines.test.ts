@@ -18,6 +18,7 @@ function zeile(l: LineState, meldung: (feld: PositionsFeld) => string | undefine
     createElement(() =>
       RecurringLineRow({
         zeile: { line: l, parsed: parseLine(l, false), nummer: "1", meldung, griff: null },
+        catalog: { articles: [], onPick: () => undefined, mitRabatt: false, rabattHinweis: null },
         special: false,
         grossPrices: false,
         amountLabel: "Gesamt netto",

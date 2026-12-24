@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const pruefeZugriff = vi.hoisted(() => vi.fn());
+const config = vi.hoisted(() => ({ HABEN_READONLY: false, HABEN_READONLY_HINWEIS: "Umzug" }));
+vi.mock("./env.ts", () => ({ env: () => config }));
 vi.mock("./rollen.ts", () => ({ pruefeZugriff }));
 vi.mock("./db/index.ts", () => ({ db: {} }));
 
@@ -64,6 +66,20 @@ describe("API-Routen mit Zugriff „lesen“", () => {
     expect(await lesend(handler)(a)).toBe(abgelehnt);
     expect(pruefeZugriff).toHaveBeenCalledWith(a.request, "lesen");
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("schützt auf einer nur lesbaren Instanz auch Exporte des Inhabers bis zum letzten Byte (#947)", async () => {
+    pruefeZugriff.mockResolvedValue(inhaber);
+    config.HABEN_READONLY = true;
+    try {
+      const response = await lesend(async () => gestreamt(2))(anfrage());
+      expect(await liesSpaeter(response)).toBe("true;true;");
+      const abgelehnt = await lesend(async () => withActor("inhaber", async () => new Response()))(anfrage());
+      expect(abgelehnt.status).toBe(403);
+      expect(await abgelehnt.text()).toBe("Diese Instanz ist nur lesbar. Umzug");
+    } finally {
+      config.HABEN_READONLY = false;
+    }
   });
 
   it("die Steuerberatung: der Handler läuft im Nur-Lesen-Rahmen, ein Schreibversuch ergibt 403", async () => {

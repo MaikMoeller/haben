@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,6 +32,31 @@ vi.mock("./export.ts", async (importOriginal) => {
       throw new Error("mitten im ZIP");
     },
   };
+});
+
+/**
+ * Läuft, sobald eine neue Datei angelegt ist, zum frühesten Zeitpunkt, zu dem ein Signal ankommen kann: bei open(), bevor der
+ * Aufrufer das Ergebnis hat, bei openSync() erst nach dem laufenden Schritt, denn so lange wartet jedes Signal.
+ */
+const angelegt = vi.hoisted(() => ({ melden: null as ((pfad: string) => void) | null }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const original = await importOriginal<typeof import("node:fs/promises")>();
+  const open: typeof original.open = async (pfad, flags, modus) => {
+    const datei = await original.open(pfad, flags, modus);
+    if (flags === "wx") angelegt.melden?.(String(pfad));
+    return datei;
+  };
+  return { ...original, open, default: { ...original, open } };
+});
+vi.mock("node:fs", async (importOriginal) => {
+  const original = await importOriginal<typeof import("node:fs")>();
+  const openSync: typeof original.openSync = (pfad, flags, modus) => {
+    const fd = original.openSync(pfad, flags, modus);
+    const { melden } = angelegt;
+    if (flags === "wx" && melden) setImmediate(() => melden(String(pfad)));
+    return fd;
+  };
+  return { ...original, openSync, default: { ...original, openSync } };
 });
 
 const CLI = fileURLToPath(new URL("./vollexport-cli.ts", import.meta.url));
@@ -77,6 +102,7 @@ describe.skipIf(!testDatabaseUrl)("haben export (Postgres)", () => {
   });
   afterEach(() => {
     scheitert.clear();
+    angelegt.melden = null;
     chmodSync(ordner, 0o700);
     rmSync(ordner, { recursive: true, force: true });
   });
@@ -124,6 +150,29 @@ describe.skipIf(!testDatabaseUrl)("haben export (Postgres)", () => {
     expect((await exportieren([2026, 2024, 2026])).map((e) => e.jahr)).toEqual([2024, 2026]);
     expect(inhalt()).toEqual([name(2024), name(2026), "PRUEFSUMMEN.txt"]);
     expect(summen()).toBe(erwarteteSummen([name(2024), name(2026)]));
+  }, 60_000);
+
+  it("räumt bei einem Abbruch auch die Datei weg, die in diesem Moment entstanden ist (#3844)", async () => {
+    const beimAbbruch: { pfad: string; liegtNoch: boolean }[] = [];
+    angelegt.melden = (pfad) => {
+      modul.vorlaeufigeEntfernen();
+      beimAbbruch.push({ pfad, liegtNoch: existsSync(pfad) });
+    };
+    // In Wirklichkeit endet der Prozess mit dem Abbruch; hier läuft er weiter und meldet das Jahr als gescheitert
+    await exportieren([2024]);
+    expect(beimAbbruch[0]).toEqual({ pfad: join(realpathSync(ordner), `${name(2024)}.teil`), liegtNoch: false });
+  }, 60_000);
+
+  it("lässt bei einem Abbruch eine fremde Datei mit dem vorläufigen Namen liegen (#3844)", async () => {
+    // Sie entsteht erst während des Laufs; eine schon vorhandene lehnt er vorher ab
+    angelegt.melden = () => {
+      angelegt.melden = null;
+      writeFileSync(join(ordner, `${name(2026)}.teil`), "fremd");
+    };
+    const [, zweites] = await exportieren([2024, 2026]);
+    expect(zweites).toMatchObject({ jahr: 2026, fehler: { code: "EEXIST" } });
+    modul.vorlaeufigeEntfernen();
+    expect(readFileSync(join(ordner, `${name(2026)}.teil`), "utf8")).toBe("fremd");
   }, 60_000);
 
   it("lässt nur den Besitzer lesen", async () => {

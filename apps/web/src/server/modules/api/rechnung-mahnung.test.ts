@@ -279,7 +279,7 @@ describe.skipIf(!testDatabaseUrl)("Mahnung über die API mit Recht je Quelle (#3
 
   it("ein Dienst mahnt zwölf Rechnungen zugleich mit senden: alle Antworten kommen, je Rechnung eine Mail", () => zwoelfZugleich(false), 90_000);
 
-  it("scheitert die Transaktion der Sperre so oft, wie Versände zugleich laufen dürfen (4), geht die nächste Mail trotzdem", async () => {
+  it("scheitert die Transaktion der Sperre öfter, als Versände zugleich laufen dürfen (3), geht die nächste Mail trotzdem", async () => {
     const { db } = await import("../../db/index.ts");
     await mailZugang();
     const invoice = await rechnung({ externalSource: "abo", externalId: "7101" });

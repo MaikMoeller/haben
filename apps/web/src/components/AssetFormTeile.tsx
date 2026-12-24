@@ -16,7 +16,7 @@ import {
 import { AssetBattery, type BatteryView } from "./AssetBattery.tsx";
 import { AssetMethodOptions, euro, hasMethodHint } from "./AssetMethodOptions.tsx";
 import { AssetPrivateUsePreview } from "./AssetPrivateUsePreview.tsx";
-import { DatumFeld } from "./DatumFeld.tsx";
+import { AnlageDatumFeld } from "./AnlageDatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { KostenstelleWahl, kostenstellenEintraege, type KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
 import { type AssetErrorKey, type AssetState, rateHint } from "./asset-form-lesen.ts";
@@ -88,7 +88,9 @@ export function AssetBasics({
           {(control) => <Select {...control} value={v.kind} options={KIND_OPTIONS} onChange={(kind) => chooseKind(kind as AssetKind)} disabled={locked} />}
         </Field>
         <Field label="Anschaffungsdatum" error={error("acquisitionDate")}>
-          {(control) => <DatumFeld {...control} value={v.acquisitionDate} onChange={(wert) => set({ acquisitionDate: wert })} disabled={locked} required />}
+          {(control) => (
+            <AnlageDatumFeld {...control} value={v.acquisitionDate} onChange={(wert) => set({ acquisitionDate: wert })} disabled={locked} required />
+          )}
         </Field>
       </div>
       <Field label="Anschaffungskosten netto (€)" error={error("cost")}>
@@ -112,7 +114,7 @@ export function AssetOpening({ v, set, locked, error }: TeilProps & { locked: bo
     <>
       <div className="form-row cols-2">
         <Field label="Erster Tag in Haben" describedBy="opening-hint" error={error("openingDate")}>
-          {(control) => <DatumFeld {...control} value={v.openingDate} onChange={(wert) => set({ openingDate: wert })} disabled={locked} required />}
+          {(control) => <AnlageDatumFeld {...control} value={v.openingDate} onChange={(wert) => set({ openingDate: wert })} disabled={locked} required />}
         </Field>
         <Field label="Restbuchwert zum Vortag (€)" describedBy="opening-hint" error={error("opening")}>
           {(control) => (
@@ -144,8 +146,12 @@ export function AssetDisposal({ v, set, error, locked, withdrawalAvailable }: Te
       <h3 id="asset-disposal">Abgang</h3>
       <fieldset className="stack fieldset-plain" disabled={locked}>
         <div className="form-row cols-2">
-          <Field label="Abgang (Verkauf, Entnahme, Verschrottung)" describedBy={kindShown ? "disposal-hint" : "disposal-date-hint"}>
-            {(control) => <DatumFeld {...control} value={v.disposalDate} onChange={(wert) => set({ disposalDate: wert })} disabled={locked} />}
+          <Field
+            label="Abgang (Verkauf, Entnahme, Verschrottung)"
+            describedBy={kindShown ? "disposal-hint" : "disposal-date-hint"}
+            error={error("disposalDate")}
+          >
+            {(control) => <AnlageDatumFeld {...control} value={v.disposalDate} onChange={(wert) => set({ disposalDate: wert })} disabled={locked} />}
           </Field>
         </div>
         {kindShown && (

@@ -383,5 +383,7 @@ export async function deliveryNoteFile(id: string): Promise<{ pdf: Uint8Array; f
   const [draft] = await db.select().from(drafts).where(eq(drafts.id, id));
   if (!draft) throw new DeliveryNoteError("Lieferschein nicht gefunden.");
   const { content } = await draftContent(db, draft);
-  return withCustomLayout("lieferschein", await loadLetterhead(), (letterhead) => buildDeliveryNoteDraftPdf({ ...content, ...letterhead }));
+  return withCustomLayout("lieferschein", await loadLetterhead(db, content.seller.profil?.id), (letterhead) =>
+    buildDeliveryNoteDraftPdf({ ...content, ...letterhead }),
+  );
 }

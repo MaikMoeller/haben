@@ -13,7 +13,7 @@ Am einfachsten geht das mit [Docker Compose](installation.md#docker-compose), je
 
 ## Mit dem Werkzeug
 
-`deploy/instanzen/haben-instanzen.ts` legt Instanzen an, aktualisiert alle nacheinander und zeigt ihren Stand. Es läuft mit [Bun](https://bun.com) direkt aus einem Checkout des Repositorys, ohne `bun install`, und braucht Docker mit Compose 2.23 oder neuer:
+`deploy/instanzen/haben-instanzen.ts` verwaltet die Instanzen auf deinem Server. Es läuft mit [Bun](https://bun.com) direkt aus einem Checkout des Repositorys, ohne `bun install`, und braucht Docker mit Compose 2.23 oder neuer:
 
 ```sh
 RELEASE=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/Speicherstadt/haben/releases/latest)
@@ -43,14 +43,21 @@ Danach liegt unter `~/haben` (anders mit `--basis` oder `HABEN_INSTANZEN`):
 | Befehl | Was es tut |
 | --- | --- |
 | `neu <name> <domain>` | Legt Verzeichnis, `.env` mit eigenen Zufallswerten und den Eintrag im gemeinsamen Caddy an, startet Datenbank und App mit [getrennten Datenbankrollen](installation-konfiguration.md#getrennte-datenbankrollen) und nennt den Einrichtungscode. Die Images der Version lädt es vorher. Der Name besteht aus a–z, 0–9 und `-` |
-| `update [--neueste \| --version x.y.z]` | Je Instanz der Reihe nach: Backup, Version in `compose.override.yml` eintragen, Images laden, `up -d`, warten, bis die App gesund ist. Ohne Schalter das neueste Release wie bei `neu`. Lässt sich die Version nicht laden, steht wieder die alte in der Datei. Eine Version älter als die einer laufenden Instanz lehnt es ab, ohne etwas zu ändern, ebenso jede Version, wenn sich die laufende nicht feststellen lässt (die App nennt keine und eingetragen ist keine feste); nur bei `latest` nimmt es dann ohne Schalter das neueste Release. Beim ersten Fehler hält es an; die Instanz holst du mit dem Backup davor zurück ([Update zurücknehmen](installation-backup.md#update-zurücknehmen)) |
+| `update [<name> …] [--neueste \| --version x.y.z]` | Aktualisiert die genannten Instanzen in alphabetischer Reihenfolge, ohne Namen alle. Beispiel für eine Testinstanz mit fester Version ist `update firma1 --version 1.2.3`. Ein unbekannter Name bricht vor der ersten Änderung ab |
 | `update --caddy` | Hebt den gemeinsamen Caddy auf die feste Version dieses Checkouts an; alle Instanzen sind dabei einige Sekunden nicht erreichbar |
 | `status` | Je Instanz laufende und eingetragene Version, Erreichbarkeit, ERiC, Speicher und letzte erfolgreiche Sicherung. Nennt eine Instanz oder der gemeinsame Caddy ein Image von Haben oder Caddy ohne feste Version, etwa `latest`, warnt es; `update` bzw. `update --caddy` trägt eine ein |
 | `liste` | Name, Domain und Verzeichnis |
+| `sperren <name>`, `entsperren <name>` | Schaltet den Nur-Lese-Modus der laufenden Instanz ein oder aus. Nur die App startet neu |
+| `export <name> <verzeichnis>` | Schreibt und prüft die [Jahresarchive](exporte.md#jahresexport) aller Jahre mit Daten |
+| `loeschen <name> --ja` | Löscht die gesperrte Instanz nach dem [Export zur Übergabe](#export-zur-übergabe). Das Backup bleibt erhalten |
 | `entfernen <name>` | Räumt nach dem Löschen einer Instanz den gemeinsamen Caddy auf, siehe [Instanz löschen](#instanz-löschen) |
 | `firmen [<name> …]` | Schreibt die Liste für [Firma wechseln](#firma-wechseln) in die `.env` der Instanzen und startet laufende Apps neu |
 | `backup-zeit <name> HH:MM` | Ändert die Uhrzeit des täglichen Backups einer Instanz (`BACKUP_TIME` in der `.env`) und startet nur den Dienst `backup` neu; App und Datenbank laufen weiter. Läuft die Instanz nicht, ändert er nur die `.env`. Warum man die Zeiten verteilt, steht unter [Uhrzeit des Backups ändern](installation-backup.md#uhrzeit-des-backups-ändern) |
 | `portal [<domain> --oidc-…]` | Richtet beim ersten Aufruf das [Firmenportal](#firmenportal) ein und gleicht es danach mit den Instanzen mit SSO ab |
+
+Bei `update` folgen auf das Backup die neue Version in `compose.override.yml`, das Laden der Images und `up -d`. Das Werkzeug wartet auf eine gesunde App. Gestoppte Instanzen überspringt es. Lässt sich die Version nicht laden, steht wieder die alte in der Datei. Beim ersten Fehler hält es an ([Update zurücknehmen](installation-backup.md#update-zurücknehmen)).
+
+Eine ältere Version als die einer ausgewählten laufenden Instanz lehnt das Werkzeug vorab ab. Das gilt auch, wenn weder die App noch die Dateien eine feste Version nennen. Nur bei `latest` nimmt es dann ohne Versionsangabe das neueste Release.
 
 Alle Optionen nennt `bun deploy/instanzen/haben-instanzen.ts --help`. Die wichtigsten für `neu`:
 
@@ -73,6 +80,27 @@ Alle Optionen nennt `bun deploy/instanzen/haben-instanzen.ts --help`. Die wichti
 Jede Instanz hat ein eigenes Netz zum Proxy, damit keine App eine andere am Proxy vorbei erreicht. `neu` und `entfernen` lassen die übrigen Instanzen dabei erreichbar. Entsteht der Caddy-Container neu, etwa nach einem neuen Image oder einem Neustart von Docker, sind alle Instanzen einige Sekunden nicht erreichbar.
 
 `update`, `status` und `liste` erfassen auch Instanzen, die du [von Hand](#von-hand) angelegt hast. `update` trägt auch bei ihnen die Version in `compose.override.yml` ein und legt die Datei an, wenn sie fehlt.
+
+### Ausgabe für Programme
+
+`neu`, `status` und `liste` liefern mit `--json` ein Objekt mit `schema: 1` auf der Standardausgabe. Meldungen gehen an die Fehlerausgabe. Prüfe den Exit-Code, bei Fehlern ist er ungleich 0.
+
+- `neu` liefert `name`, `domain`, `verzeichnis`, `version`, `gestartet` und `einrichtungscode` (ohne Code `null`). Halte den Code geheim. Ist die App gestartet, aber das Startprotokoll nicht lesbar, liefert das Werkzeug `gestartet: true`, `einrichtungscode: null` und Exit-Code 1. Prüfe dann im Instanzverzeichnis `docker compose logs app`.
+- `liste` liefert unter `instanzen` je Instanz `name`, `domain` und `verzeichnis`.
+- `status` ergänzt je Instanz `zustand` (`laeuft`, `gestoppt`, `neustart` oder `fehler`), die Version `eingetragen`, `erreichbar`, `httpStatus` und unter `app` die Antwort von `haben status --json`. Ohne Antwort steht dort `null`. Scheitert eine Abfrage bei Docker, bekommst du trotzdem die übrigen Ergebnisse.
+
+### Export zur Übergabe
+
+Sichere zuerst die Schlüssel und das Backup an einem zweiten Ort. Für das Instanzen-Werkzeug müssen App und Datenbank laufen. Bei der Übergabe bleibt die App im Nur-Lese-Modus erreichbar. Wenn du stattdessen von Hand mit `haben export` arbeitest, halte die App für die Übergabe an. Die App muss den Nur-Lese-Modus in `haben status --json` bestätigen und `haben export` unterstützen. Bei älteren Instanzen brauchst du auch die aktuelle `deploy/compose.yml` für `HABEN_READONLY`. Einen Hinweis für die Nutzer kannst du vor dem Sperren mit `HABEN_READONLY_HINWEIS` in der `.env` hinterlegen.
+
+Das Werkzeug prüft die feste App-Version vor dem Neustart. Für den Export müssen die Compose-Dateien zu den laufenden Containern passen und Datenbank und Belege in den üblichen Volumes liegen. Plane während der Übergabe keine Updates oder manuellen Änderungen ein. Sperren, Entsperren, Export und Löschen schließen für dieselbe Instanz auch gleichzeitige Aufrufe von `update`, `firmen`, `backup-zeit` und den Abgleich von `portal` aus. Nach einem Abbruch prüfst du, ob noch ein Befehl läuft, bevor du ein zurückgebliebenes leeres Verzeichnis `.betrieb-firma1` unter der Basis entfernst.
+
+1. `bun deploy/instanzen/haben-instanzen.ts sperren firma1` lässt den Kunden weiter lesen. Mit `entsperren firma1` erlaubst du wieder Änderungen.
+2. `bun deploy/instanzen/haben-instanzen.ts export firma1 ~/uebergabe-firma1` braucht ein leeres Verzeichnis außerhalb der Instanz. Der Benutzer mit der ID 1000 im Container muss dort schreiben dürfen. Die Dateien haben den Modus `0600`. Starte das Werkzeug mit der ID 1000 oder als root, damit es die Archive auf dem Host lesen kann. Als root legst du das Verzeichnis vorher mit `install -d -m 700 -o 1000 <verzeichnis>` an, sonst gehört es root und der Container kann nicht schreiben. Die Archive sind **unverschlüsselt**. Das Werkzeug prüft mit `unzip` (mit ZipInfo) jedes ZIP und vergleicht die SHA-256-Prüfsummen. Fehlen Belege, nennt sie `FEHLER.txt` im Archiv.
+3. Übergib die Archive verschlüsselt. Lass das Verzeichnis bis zum Löschen unverändert. Nach dem Entsperren, einem Containerwechsel oder geänderten Einstellungen musst du erneut sperren und exportieren.
+4. Erst danach löscht `bun deploy/instanzen/haben-instanzen.ts loeschen firma1 --ja` die Container, Datenvolumes, das Instanzverzeichnis und den Eintrag im gemeinsamen Caddy. Der Befehl prüft die Archive erneut. Er ist für Instanzen aus `neu` mit der üblichen Volume-Aufteilung gedacht. Zusätzliche Dateien im Verzeichnis musst du vorher sichern und verschieben.
+
+Export und Backup-Repository bleiben erhalten. Die `.env` mit `RESTIC_PASSWORD`, `ENCRYPTION_KEY` und `STORAGE_ENCRYPTION_KEY` löscht der Befehl: Ohne deine Kopie der Schlüssel ist das Backup wertlos. Kläre vorher, wer die Daten für die [Aufbewahrung](exporte.md#aufbewahrung) behält. Das lokale Backup-Volume belegt weiter den Projektnamen. Bei eigenem Proxy entfernst du Block und Netz [von Hand](#instanz-löschen).
 
 ### Werkzeug aktualisieren
 
@@ -346,12 +374,25 @@ url = "https://hilfe.example.de"
 
 Inhaber und Steuerberatung sehen diese Links nach der Anmeldung. Trage nur Adressen ein, die beide kennen dürfen. Die Links bleiben beim Instanzwechsel auf der jeweiligen Instanz.
 
+## Nur lesen und exportieren
+
+Vor einem Umzug oder bis zur Übergabe der Daten kannst du die Buchhaltung für Änderungen sperren. Setze `HABEN_READONLY=true` und erstelle den App-Container mit der geänderten Umgebung neu. Mit `HABEN_READONLY_HINWEIS` kannst du den Grund ergänzen. Nach der Anmeldung steht der Hinweis auf jeder Seite. `haben status --json` meldet dann `"readonly": true`.
+
+Inhaber und Steuerberatung können im Rahmen ihrer Rechte weiter lesen, das Protokoll einsehen und das Jahresarchiv herunterladen. Richte DATEV vor der Sperre ein. Wenn der Stapel neue Personenkonten festschreiben müsste, ist dieser Export erst nach der Freigabe möglich.
+
+Auch die API lässt nur Lesezugriffe zu. Der Zeitplan, die Belegauslesung und das Aufräumen pausieren. Anmeldung, Sitzungen, Zugriffsprotokolle und Sicherungen laufen weiter. Die Sperre gilt in der App. Sie verhindert weder Datenbankmigrationen noch Eingriffe des Betreibers.
+
+Zum Freigeben entfernst du `HABEN_READONLY` oder setzt es auf `false` und erstellst den App-Container wieder neu.
+
 ## Für andere betreiben
+
+Bis zur Datenübergabe kannst du den [Nur-Lese-Modus](#nur-lesen-und-exportieren) einschalten.
 
 Betreibst du Haben für andere, etwa als gehostete Instanz für Kunden, übernimmst du Pflichten, die bei einer eigenen Instanz nicht anfallen. Diese Liste ist keine Rechtsberatung: Lass Vertrag, AGB und Auftragsverarbeitung von einer Anwältin oder einem Anwalt für IT- und Steuerrecht prüfen, bevor du anbietest.
 
 - **Softwarehersteller nach der ERiC-Lizenz.** Mit deiner Hersteller-ID bist du für deine Kunden Hersteller im Sinne des ERiC-Lizenzvertrags (`lizenz.pdf` im ERiC-Paket): Du leistest den Support (§ 7), hältst die Mindestversion von ERiC ein (§ 5), und jeder Nutzer bestätigt vor der ersten Nutzung die Datenschutzhinweise der Finanzverwaltung (§ 5). Bei Verstößen kann das Landesamt die ID sperren (§ 9), dann sendet keine Instanz mit dieser ID mehr, auch deine eigene nicht. Hast du Haben verändert, brauchst du eine eigene ID (§ 4). Trag dich als Betreiber ein ([`HABEN_BETREIBER_*`](installation-konfiguration.md#umgebungsvariablen)); Impressum und Datenschutzerklärung schreibst du selbst, Haben verlinkt sie nur.
 - **ERiC von dir.** Bindest du ERiC über `ERIC_HOME` ein, verweist Einstellungen › ELSTER deine Kunden auf dich statt auf die Variable, sobald `HABEN_BETREIBER_NAME` gesetzt ist.
+- **E-Mail an den Inhaber.** Bei lokaler Anmeldung kannst du Prüfwert und Fristen schon vor dem ersten eigenen Mailzugang per [Systemversand](installation-konfiguration.md#systemversand) zustellen.
 - **Auftragsverarbeiter nach DSGVO.** Wer Buchhaltungen für andere hostet, verarbeitet Namen, Anschriften, Bankverbindungen und Umsätze in deren Auftrag und braucht mit jedem Kunden einen Vertrag nach Art. 28 DSGVO mit den technischen und organisatorischen Maßnahmen (Art. 32 DSGVO). Dienste, die du dazuschaltest, etwa die [KI-Auslesung](installation-anbindungen.md#ki-auslesung-anthropic) bei einem Cloud-Anbieter, sind dann deine Unterauftragsverarbeiter.
 - **Jeder sendet mit seinem eigenen Zertifikat.** Haben übermittelt mit dem ELSTER-Zertifikat der Instanz. Sendest du für Kunden mit deinem eigenen, ist das Datenübermittlung im Auftrag nach [§ 87d AO](https://www.gesetze-im-internet.de/ao_1977/__87d.html) mit Pflichten zu Identifizierung, Aufbewahrung und Zustimmung ([Warum Lexoffice ohne dein Zertifikat sendet](einrichtung-elster.md#warum-lexoffice-ohne-dein-zertifikat-sendet)). Dafür ist Haben nicht gebaut.
 - **Aufbewahrung und Datenzugriff.** Für die Bücher bleibt der Kunde verantwortlich, auch für den Zugriff des Finanzamts bei einer Außenprüfung (§ 147 Abs. 3 und 6 AO, siehe [Aufbewahrung](exporte.md#aufbewahrung)). Regle im Vertrag, wie er an seine Daten kommt, wenn er kündigt oder du den Dienst einstellst: mindestens das [Jahresarchiv](exporte.md#jahresexport) mit dem Änderungsprotokoll, rechtzeitig vor dem Löschen. Alle Jahre auf einmal schreibt [`haben export`](#alle-jahre-exportieren).
@@ -364,7 +405,7 @@ Eine offizielle Aussage der Finanzverwaltung zum Betrieb freier Software für an
 
 ### Alle Jahre exportieren
 
-`haben export` schreibt für jedes Jahr mit Daten das [Jahresarchiv](exporte.md#jahresexport) in einen Ordner auf dem Server, mit demselben Inhalt wie der Download, dazu `PRUEFSUMMEN.txt`. Dabei ist jedes Jahr von 2000 bis 2100, in dessen Archiv etwas steht, auch wenn es nur festgeschriebene Angebote, übernommene Mahnungen oder Einträge im Änderungsprotokoll sind. Der Befehl liest nur und hinterlässt keinen Eintrag im Änderungsprotokoll.
+`haben export` schreibt für jedes Jahr mit Daten das [Jahresarchiv](exporte.md#jahresexport) in einen Ordner auf dem Server, mit demselben Inhalt wie der Download, dazu `PRUEFSUMMEN.txt`. Es sind dieselben Jahre, die auch der Download zur Auswahl stellt. Der Befehl liest nur und hinterlässt keinen Eintrag im Änderungsprotokoll.
 
 > [!WARNING]
 > Die Archive enthalten die ganze Buchhaltung **unverschlüsselt**, auch wenn die Belegdateien verschlüsselt liegen. Lesen darf sie nur ihr Besitzer. Gib sie nur verschlüsselt weiter und lösche sie danach vom Server.

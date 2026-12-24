@@ -1,6 +1,7 @@
 import {
   allowsMemoValue,
   amountError,
+  assetDateIssue,
   type AssetKind,
   type AssetMethod,
   batteryDeduction,
@@ -117,6 +118,7 @@ export type AssetErrorKey =
   | "linearFrom"
   | "openingDate"
   | "opening"
+  | "disposalDate"
   | "listPrice"
   | "batteryCapacity"
   | "firstRegistration"
@@ -256,6 +258,10 @@ function withdrawalOf(v: AssetState) {
   return value !== null && value >= 0 ? { withdrawal: { value, inputVat: v.withdrawalInputVat }, valid: true } : { withdrawal: null, valid: false };
 }
 
+/** Der erste Tag in Haben ist ein Monatserster oder der Anschaffungstag, spätestens Ende 2100 */
+const openingDateError = (v: AssetState): string | null =>
+  v.openingDate ? (assetDateIssue(v.openingDate) ?? openingDateIssue(v.openingDate, v.acquisitionDate)) : "Wähle den ersten Tag in Haben.";
+
 /**
  * Alles, was das Formular aus dem Stand braucht; `values` ist null, solange ein Feld nicht stimmt. `openingLocked`:
  * Der erste Tag in Haben ist gespeichert und gesperrt; eine alte Angabe hält dann das Speichern nicht auf.
@@ -270,23 +276,19 @@ export function readAsset(v: AssetState, showOpening: boolean, openingLocked = f
   const parsedLinearFrom = /^\d{4}$/.test(linearFrom) ? Number(linearFrom) : linearFrom ? Number.NaN : null;
   const privat = privateUseOf(v);
   const entnahme = withdrawalOf(v);
-  // Der erste Tag in Haben ist ein Monatserster oder der Anschaffungstag; gesperrt gilt, was gespeichert ist (#2714)
-  const openingValid =
-    !showOpening ||
-    openingLocked ||
-    (Boolean(v.openingDate) && parsedOpening !== null && parsedOpening >= 0 && openingDateIssue(v.openingDate, v.acquisitionDate) === null);
   // Über dem Höchstsatz (§ 7 Abs. 2 EStG) ist ein Fehler am Satz, wie der Hinweis darunter sagt
   const maxRate = v.method === "degressiv" && v.acquisitionDate && lifeMonths ? maxDegressiveRate(v.acquisitionDate, lifeMonths) : null;
   const rateAboveMax =
     parsedRate !== null && maxRate !== null && parsedRate > maxRate ? `Höchstens ${formatDegressiveRate(maxRate)}; leer lassen für den Höchstsatz.` : null;
   const errors: Record<AssetErrorKey, string | null> = {
     name: v.name.trim() === "" ? "Trag eine Bezeichnung ein." : null,
-    acquisitionDate: v.acquisitionDate ? null : "Wähle das Anschaffungsdatum.",
+    // Ein gesperrter Tag gilt, wie er gespeichert ist (#2714, #3804)
+    acquisitionDate: !v.acquisitionDate ? "Wähle das Anschaffungsdatum." : openingLocked ? null : assetDateIssue(v.acquisitionDate),
     cost: parsedCost !== null && parsedCost > 0 ? null : amountError("die Anschaffungskosten netto", 120_000),
     years: lifeValid ? null : "Trag die Nutzungsdauer in Jahren ein, etwa 3 oder 2,5.",
     rate: v.method !== "degressiv" ? null : Number.isNaN(parsedRate) ? "Trag den Satz als Zahl ein, etwa 20 oder 23,07." : rateAboveMax,
     linearFrom: v.method === "degressiv" && Number.isNaN(parsedLinearFrom) ? "Trag das Jahr vierstellig ein, etwa 2027." : null,
-    openingDate: !showOpening || openingLocked ? null : !v.openingDate ? "Wähle den ersten Tag in Haben." : openingDateIssue(v.openingDate, v.acquisitionDate),
+    openingDate: !showOpening || openingLocked ? null : openingDateError(v),
     opening: showOpening && (parsedOpening === null || parsedOpening < 0) ? amountError("den Restbuchwert", 85_000) : null,
     listPrice: privat.privateUseValid
       ? null
@@ -294,8 +296,11 @@ export function readAsset(v: AssetState, showOpening: boolean, openingLocked = f
         ? amountError("die Preisempfehlung", 408_000)
         : amountError("den Bruttolistenpreis", 4_500_000),
     ...privat.batteryErrors,
+    disposalDate: assetDateIssue(v.disposalDate),
     withdrawalValue: entnahme.valid ? null : amountError("den Entnahmewert netto", 80_000),
   };
+  const datesValid = !errors.acquisitionDate && !errors.openingDate && !errors.disposalDate;
+  const openingValid = !showOpening || openingLocked || (parsedOpening !== null && parsedOpening >= 0);
   const degressiveValid = v.method !== "degressiv" || (!Number.isNaN(parsedRate) && !Number.isNaN(parsedLinearFrom));
   const valid =
     privat.privateUseValid &&
@@ -303,7 +308,7 @@ export function readAsset(v: AssetState, showOpening: boolean, openingLocked = f
     !privat.batteryErrors.firstRegistration &&
     entnahme.valid &&
     v.name.trim() !== "" &&
-    Boolean(v.acquisitionDate) &&
+    datesValid &&
     parsedCost !== null &&
     parsedCost > 0 &&
     lifeValid &&

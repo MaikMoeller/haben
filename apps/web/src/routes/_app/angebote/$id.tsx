@@ -32,6 +32,7 @@ function QuotePage() {
           contactId: quote.contactId,
           contactPersonId: quote.contactPersonId,
           bankverbindungId: quote.bankverbindungId,
+          letterheadProfileId: quote.letterheadProfileId,
           issueDate: quote.issueDate,
           validUntil: quote.validUntil,
           serviceFrom: quote.serviceFrom,

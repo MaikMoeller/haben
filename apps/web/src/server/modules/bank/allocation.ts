@@ -46,6 +46,7 @@ import {
   returnBooking,
   type Zuordnungsziel,
 } from "./payment-booking.ts";
+import { addNote, noteSchema } from "./allocation-notes.ts";
 import { reassignmentSource } from "./allocation-reassignment.ts";
 
 /**
@@ -113,6 +114,8 @@ const allocationOptionsSchema = z.object({
   partnerNumber: gbrPartnerNumberSchema.optional(),
   kost1Id: z.uuid().nullish(),
   kost2Id: z.uuid().nullish(),
+  /** Nur an direkt gebuchten Zuordnungen (#2438) */
+  note: noteSchema.optional(),
 });
 
 const allocationTargetSchema = z.discriminatedUnion("kind", [
@@ -143,7 +146,7 @@ export const angezeigterRest = inCents(z.number().int()).optional();
 /**
  * Hat sich der offene Betrag geändert, seit die Seite ihn zeigt, bucht Haben nichts: Ein zweiter Klick oder ein zweiter Tab
  * buchte denselben Teil sonst noch einmal, solange er in den Rest passt. Erst nach lockTransaction aufrufen; beim Rest eines
- * Postens (`was`, allocateWithRest) erst unter dessen Sperre.
+ * Postens (`was`, allocateWithRest und Bareinnahme auf eine Rechnung) erst unter dessen Sperre.
  */
 export function assertAngezeigterRest(open: Cents, angezeigt: Cents | undefined, was = "Offen sind"): void {
   if (angezeigt === undefined || angezeigt === open) return;
@@ -304,6 +307,7 @@ export async function bookPart(
     gbrPartnerNumber,
     lines: onLedger(lines, company.kontenrahmen, bank),
   });
+  if (part.note?.trim()) await addNote(tx, { id: allocation!.id, kind, ...target }, part.note);
   // Zahlung vor der Ausführung (#693): Die vorausdatierte Freigabe zurücknehmen, den Rest wieder festschreiben —
   // nach der Buchung, damit der gezogene Anteil im Journal steht und der Saldo den Rest zeigt
   if (part.kind === "document") await freigabeNachziehen(tx, part.documentId, company, date);

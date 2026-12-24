@@ -1480,6 +1480,46 @@ test("Neue Revision: gleiche Nummer mit Zusatz, die bisherige Fassung ist ersetz
   await ohneAxeVerstoesse(page, ["/angebote", revisionPfad]);
 });
 
+test("Angebot ohne eigene Steuernummer und USt-IdNr.: Hinweis statt Sperre, die Rechnung bleibt gesperrt (#3831)", async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  const nummern = (steuernummer: string, ustId: string) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e', true)`;
+      await tx`update company set steuernummer = ${steuernummer}, ust_id = ${ustId} where id = 1`;
+    });
+  const [vorher] = await sql<{ steuernummer: string; ust_id: string }[]>`select steuernummer, ust_id from company where id = 1`;
+  const hinweis = page.locator("#quote-tax-number-hint");
+  try {
+    await nummern("", "");
+    await go("/rechnungen/neu");
+    await expect(page.getByText("Vor dem Festschreiben: Firmendaten: Steuernummer oder USt-IdNr. fehlt")).toBeVisible();
+    await expect(hinweis).toHaveCount(0);
+
+    await go("/angebote/neu");
+    await expect(hinweis).toContainText("In den Firmendaten fehlt Steuernummer oder USt-IdNr. Ein Angebot geht auch ohne");
+    await expect(hinweis.getByRole("link", { name: "Firmendaten ergänzen" })).toHaveAttribute("href", "/einstellungen?bereich=firma");
+    await expect(page.getByText("Vor dem Festschreiben: Firmendaten")).toHaveCount(0);
+    await kundeWaehlen(page);
+    await bezeichnungFeld(page, 1).fill("Gründungsberatung");
+    await page.getByLabel("Menge Position 1").fill("1");
+    await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("500");
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
+    await warteAufSeite(page);
+    await expect(hinweis).toBeVisible();
+    expect(await axeVerstoesse(page)).toEqual([]);
+    await page.getByRole("button", { name: "Festschreiben" }).click();
+    await bestaetigen(page, "Festschreiben");
+    await expect(page.getByRole("button", { name: "Neue Revision" })).toBeVisible({ timeout: 30_000 });
+  } finally {
+    await nummern(vorher!.steuernummer, vorher!.ust_id);
+    await sql.end();
+  }
+  await go("/angebote/neu");
+  await expect(hinweis).toHaveCount(0);
+});
+
 test("Keine Fehler im Browser", async () => {
   expect(pageErrors).toEqual([]);
 });

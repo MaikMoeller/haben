@@ -5,7 +5,7 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { today } from "../../today.ts";
-import { underSendLock } from "../elster/index.ts";
+import { SPERRE, underSendLock } from "../elster/index.ts";
 import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 
 /*
@@ -75,7 +75,7 @@ export async function vermerkeAbschluss(
   const zulaessig = art === "ebilanz" ? gewinnermittlungImJahr(firma, year) === "bilanz" : isKapitalgesellschaft(rechtsform);
   if (!zulaessig) throw new AbschlussVermerkError("Einen Jahresabschluss mit Bilanz gibt es nur für GmbH und UG.");
 
-  return underSendLock(`haben.jahreserklaerung.${art}.${year}`, "send", async () => {
+  return underSendLock(SPERRE.jahreserklaerung(art, year), "send", async () => {
     const [closed] = await db.select({ year: schema.yearClosings.year }).from(schema.yearClosings).where(eq(schema.yearClosings.year, year));
     if (!closed) throw new AbschlussVermerkError(`Das Jahr ${year} ist noch nicht abgeschlossen.`);
     if (art === "ebilanz" && (await ebilanzGesendet(year)))
@@ -93,7 +93,7 @@ export async function vermerkeAbschluss(
 
 /** Nimmt den Vermerk zurück; die Frist der E-Bilanz ist danach wieder offen, der Schritt im Ablauf wieder zu tun */
 export async function nimmAbschlussVermerkZurueck(actor: string, year: number, art: AbschlussVermerkArt): Promise<void> {
-  await underSendLock(`haben.jahreserklaerung.${art}.${year}`, "send", () =>
+  await underSendLock(SPERRE.jahreserklaerung(art, year), "send", () =>
     withActor(actor, async (tx) => {
       const v = schema.abschlussVermerke;
       const geloescht = await tx

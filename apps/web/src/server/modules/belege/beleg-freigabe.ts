@@ -3,32 +3,17 @@ import { and, eq, gt, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
-import { UserError } from "../../errors.ts";
-import { today } from "../../today.ts";
 import { loadCompany } from "../stammdaten/index.ts";
-import { betriebeDerPositionen } from "./beleg-betriebe.ts";
 import { bookDocumentIn } from "./beleg-buchen.ts";
 import { belegBeruehrtPrivatkonto } from "./beleg-gesellschafter.ts";
-import { belegOhneSphaere } from "./beleg-sphaeren.ts";
 import { eingabeAusStand } from "./beleg-stand-eingabe.ts";
-import { pageBookingIssues } from "./buchungsreife.ts";
 import { buchungsvorschau, type Buchungsvorschau } from "./buchungsvorschau.ts";
 import { getDocument, type Document } from "./documents.ts";
 import { belegeMitGleicherNummer, type GleicheNummer } from "./gleiche-nummer.ts";
-import { kursAusstehend } from "./kurs.ts";
 import { lautBelegGelesen } from "./laut-beleg.ts";
 import { loadPositionen } from "./positionen.ts";
 import { inVorlageLautKi, VORLAGE_BUCHEN_TEXT, vorlagegrundlageInTx } from "./vorlagegrundlage.ts";
-import {
-  type FreigabeHinweis,
-  type FreigabeAblehnung,
-  abgelehnt,
-  belegVersion,
-  nurImFormular,
-  versionsProblem,
-  alsAblehnung,
-  apiFeld,
-} from "./beleg-version.ts";
+import { type FreigabeHinweis, type FreigabeAblehnung, abgelehnt, belegVersion, nurImFormular, versionsProblem, alsAblehnung } from "./beleg-version.ts";
 
 /*
  * Belege ändern und buchen über die REST-API (#439, Stufe 2): dieselben Funktionen wie Speichern und Buchen in der
@@ -88,24 +73,6 @@ async function gesellschafterFehlt(tx: Tx, doc: Document, gewaehlt: number | und
 }
 
 const nochNichtBereit = (hinweise: readonly FreigabeHinweis[]) => `Noch nicht bereit: ${hinweise.map((h) => h.message).join(" ")}`;
-
-/** Was vor dem Buchen fehlt, je Feld wie auf der Belegseite, nachdem das Buchen abgelehnt hat */
-async function buchungsHinweise(id: string, error: unknown): Promise<FreigabeHinweis[]> {
-  const nichtBereit = error instanceof UserError && error.message.startsWith("Noch nicht bereit");
-  const geladen = nichtBereit ? await getDocument(id) : null;
-  if (!geladen) return [];
-  const company = await loadCompany();
-  const betriebe = await betriebeDerPositionen(db, geladen.positionen, company);
-  const ohneSphaere = await belegOhneSphaere(db, company, geladen.positionen);
-  const doc = { ...geladen.document, inVorlage: await inVorlageLautKi(id) };
-  const alle = pageBookingIssues(doc, geladen.amounts, today(), geladen.positionen, { ...company, betriebe, ohneSphaere });
-  // Auf den Kurs des Monats wartet der Beleg von selbst; er fehlt nicht (pruefeBuchungsreife mit kursAbwarten)
-  const fehlt = kursAusstehend(doc, company.tageskurs) ? alle.filter((issue) => issue.feld !== "exchangeRate") : alle;
-  return fehlt.map((issue) => ({
-    path: issue.feld ? apiFeld(issue.feld) : "",
-    message: issue.text,
-  }));
-}
 
 export type BuchenErgebnis = { ok: true; gebucht: boolean } | FreigabeAblehnung;
 type BuchenOptionen = { gbrPartnerNumber?: number; dubletteBestaetigt?: boolean };
@@ -205,7 +172,7 @@ export async function belegMitVersionBuchen(actor: string, id: string, version: 
       return { ok: true, gebucht: true };
     });
   } catch (error) {
-    return alsAblehnung(error, await buchungsHinweise(id, error));
+    return alsAblehnung(error);
   }
 }
 
@@ -222,5 +189,5 @@ export async function belegBuchungsvorschau(id: string): Promise<({ version: str
   // Bei einer Vorlagegrundlage nennt buchungsvorschau den Grund, nicht Hinweise zu Beträgen
   const hinweise = doc.abgelegtAm || (await inVorlageLautKi(id)) ? [] : await formularPruefung(db, doc);
   if (hinweise.length > 0) return { version, gleicheNummer, problem: nochNichtBereit(hinweise) };
-  return { version, gleicheNummer, ...(await buchungsvorschau(id, eingabeAusStand(doc, amounts, positionen))) };
+  return { version, gleicheNummer, ...(await buchungsvorschau(id, eingabeAusStand(doc, amounts, positionen), { amounts, positionen })) };
 }

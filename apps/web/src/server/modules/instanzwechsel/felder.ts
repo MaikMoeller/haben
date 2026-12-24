@@ -59,6 +59,8 @@ export const FELDER = {
       "kontenrahmen",
       "rechtsform",
       "wirtschaftsjahrBeginn",
+      "ersteVoranmeldung",
+      "ersteJahreserklaerung",
       "sitz",
       "registergericht",
       "registernummer",
@@ -136,13 +138,12 @@ export const FELDER = {
     },
   ),
   einrichtung: felder(schema.einrichtung, ["ausgeblendeteBereiche", "fragenAt", "offen"], { id: EINE_ZEILE, updatedAt: GEAENDERT }),
-  letterheadProfiles: felder(schema.letterheadProfiles, ["id", "name", "isDefault", "settings"], { updatedAt: GEAENDERT }),
-  companyLogo: felder(schema.companyLogo, ["format", "logo"], { id: EINE_ZEILE, sha256: "Ergibt sich aus der Datei", createdAt: ANGELEGT }),
-  letterheadBackground: felder(schema.letterheadBackground, ["format", "background"], {
-    id: EINE_ZEILE,
-    sha256: "Ergibt sich aus der Datei",
-    createdAt: ANGELEGT,
-  }),
+  // Ab Version 37 (#245) mit allen Markenprofilen, je Profil Logo und Briefpapier als Datei im ZIP
+  letterheadProfiles: felder(
+    schema.letterheadProfiles,
+    ["id", "name", "isDefault", "settings", "brand", "email", "phone", "website", "bankverbindungId", "logo", "logoFormat", "background", "backgroundFormat"],
+    { logoSha256: "Ergibt sich aus der Datei", backgroundSha256: "Ergibt sich aus der Datei", updatedAt: GEAENDERT },
+  ),
   customFonts: felder(schema.customFonts, ["filename", "font"], {
     id: "Bekommt in der neuen Instanz eine neue ID; nichts verweist darauf",
     family: "Ergibt sich aus der Datei",
@@ -184,6 +185,7 @@ export const FELDER = {
     [
       "id",
       "bankverbindungId",
+      "letterheadProfileId",
       "kundennummer",
       "isCustomer",
       "isSupplier",

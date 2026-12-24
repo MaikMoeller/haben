@@ -96,16 +96,13 @@ export function useKontoAbruf(
   }
 
   /**
-   * Alle Verbindungen nacheinander abrufen. FinTS zuletzt und nur, solange die Bank keinen Schritt verlangt; dann bleibt
-   * der Schritt offen und die übrigen warten auf „Jetzt abrufen“ an ihrer Zeile
+   * Alle Verbindungen nacheinander abrufen, FinTS zuletzt. Verlangt eine FinTS-Bank einen Schritt, endet der Durchgang:
+   * Der Schritt bleibt offen und die übrigen warten auf „Jetzt abrufen“ an ihrer Zeile
    */
   async function alleAbrufen() {
     for (const c of data.sync.connections.filter((c) => c.status === "aktiv")) await eb.abrufen(c);
     for (const v of data.zahlungsdienstleister.verbindungen) await psp.abrufen(v);
-    for (const c of data.fints.connections) {
-      if (fintsZustand.offen) break;
-      await fints.abrufen(c);
-    }
+    for (const c of data.fints.connections) if (await fints.abrufen(c)) break;
   }
 
   return {

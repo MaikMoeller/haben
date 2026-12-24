@@ -1,6 +1,9 @@
 import { ImapFlow } from "imapflow";
 import MailComposer from "nodemailer/lib/mail-composer/index.js";
+import { smtpAccess } from "./transport-smtp.ts";
 import { decrypt } from "../../crypto.ts";
+import { errorCause, logFailure } from "./error-cause.ts";
+import { MailError } from "./errors.ts";
 import type { MailSettingsRow, OutgoingMail } from "./transport.ts";
 
 /*
@@ -12,6 +15,9 @@ import type { MailSettingsRow, OutgoingMail } from "./transport.ts";
 
 /** Port 993: TLS ab Verbindungsaufbau, so kommt das Passwort nie im Klartext über die Leitung */
 export const IMAP_PORT = 993;
+
+/** Hinweis bei einem vorgegebenen Zugang, dessen Fehler nur im Server-Log stehen */
+export const CHECK_INSTANCE = "Bitte die Konfiguration der Instanz prüfen. Details stehen im Server-Log.";
 
 /** Was die Ablage braucht; im Test durch ein Postfach im Speicher ersetzt */
 export interface SentFolder {
@@ -41,11 +47,14 @@ export function imapHostFor(settings: Pick<MailSettingsRow, "imapHost" | "host">
 function imapSentFolder(settings: MailSettingsRow): SentFolder {
   return {
     append: async (folder, raw) => {
+      const access = settings.managed ? smtpAccess(settings) : null;
       const client = new ImapFlow({
-        host: imapHostFor(settings),
+        host: imapHostFor(access ? { host: access.host, imapHost: "" } : settings),
         port: IMAP_PORT,
         secure: true,
-        auth: { user: settings.username ?? "", pass: new TextDecoder().decode(decrypt(settings.ciphertext!)) },
+        auth: access
+          ? { user: access.user, pass: access.password }
+          : { user: settings.username ?? "", pass: new TextDecoder().decode(decrypt(settings.ciphertext!)) },
         logger: false,
         // wie beim SMTP-Zugang (transport-smtp.ts): ein nicht erreichbarer Server hält den Versand nicht lange auf
         connectionTimeout: 15_000,
@@ -62,7 +71,7 @@ function imapSentFolder(settings: MailSettingsRow): SentFolder {
         const vorhanden = (await client.list()).some((box) => box.path === folder || box.path === praefix + folder);
         if (!vorhanden) await client.mailboxCreate(folder);
         const ergebnis = await client.append(folder, raw, ["\\Seen"]);
-        if (!ergebnis) throw new Error(`Der Server hat die Mail nicht in „${folder}“ angenommen.`);
+        if (!ergebnis) throw new MailError(`Der Server hat die Mail nicht in „${folder}“ angenommen.`);
       } finally {
         await client.logout().catch(() => {});
       }
@@ -83,6 +92,10 @@ export async function ablegen(settings: MailSettingsRow, raw: Buffer): Promise<s
     await sentFolderFactory(settings).append(settings.sentFolder, raw);
     return null;
   } catch (error) {
+    if (settings.managed) {
+      logFailure("Ablage mit dem E-Mail-Zugang der Instanz", errorCause(error));
+      return `Nicht abgelegt. ${CHECK_INSTANCE}`;
+    }
     const grund = (error as { responseText?: string }).responseText || (error instanceof Error ? error.message : String(error));
     return `Nicht in „${settings.sentFolder}“ abgelegt: ${grund}`;
   }

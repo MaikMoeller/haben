@@ -1,12 +1,4 @@
-import {
-  amountError,
-  direktMitKostenstelle,
-  formatDecimal,
-  isKapitalgesellschaft,
-  parseEuro,
-  startwertFuerBuchungsart,
-  type ZahlungMitKorrektur,
-} from "@haben/core";
+import { amountError, formatDecimal, isKapitalgesellschaft, parseEuro, startwertFuerBuchungsart, type ZahlungMitKorrektur } from "@haben/core";
 import { getRouteApi } from "@tanstack/react-router";
 import { type RefObject, useRef, useState } from "react";
 import { BANK_ZUORDNEN_GRUPPE } from "../../lib/tastenkuerzel.ts";
@@ -19,19 +11,10 @@ import { BEZUGSJAHR_FEHLER, type SteuerOptionen, type SteuerWahl, steuerangabe, 
 import type { AufzuhebendeZuordnung } from "../../components/ZuordnungAufheben.tsx";
 import { useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { gebuehrMoeglich, gebuehrPaar, useGebuehrWahl } from "../../components/BankGebuehr.tsx";
-import {
-  type Data,
-  type Detail,
-  type DirectChoice,
-  direktKategorie,
-  itemTarget,
-  type Korrektur,
-  passendeKorrektur,
-  type RestArt,
-  restAngebot,
-} from "./-bank-daten.ts";
+import { type Data, type Detail, type DirectChoice, itemTarget, type Korrektur, passendeKorrektur, type RestArt, restAngebot } from "./-bank-daten.ts";
 import { useZuordnungsAufrufe } from "./-bank-zuordnung-aufrufe.ts";
 import { useAusfuehren } from "./-bank-zuordnung-ausfuehren.ts";
+import { zuordnung } from "./-bank-zuordnung-buchung.ts";
 import { reassignmentError, reassignmentId } from "./-bank-wiederzuordnung.tsx";
 import { gelernteKostenwahl, sichtbareKostenwahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
 
@@ -83,6 +66,8 @@ function useWahl(
   });
   const [amount, setAmount] = useState(formatDecimal(Math.abs(best?.amount ?? tx.open)));
   const [kostenwahl, setKostenwahl] = useState<BankKostenwahl>(() => gelernteKostenwahl(direct?.kost1Ids, kostenstellen));
+  /** Notiz zur Direktbuchung (#2438) */
+  const [note, setNote] = useState("");
   const parsedAmount = parseEuro(amount);
   const signedAmount = parsedAmount === null ? null : Math.sign(tx.amount) * Math.abs(parsedAmount);
   const selectedCandidate = candidates.find((c) => `${c.type}:${c.id}` === candidate);
@@ -106,6 +91,8 @@ function useWahl(
     setKategorie,
     amount,
     setAmount,
+    note,
+    setNote,
     parsedAmount,
     signedAmount,
     selectedCandidate,
@@ -115,7 +102,7 @@ function useWahl(
   };
 }
 
-type Wahl = ReturnType<typeof useWahl>;
+export type Wahl = ReturnType<typeof useWahl>;
 
 function fehler(wahl: Wahl, candidates: Detail["candidates"], buchungstag: string) {
   const { parsedAmount, signedAmount, mode, selectedCandidate, directKind, steuer, kategorie } = wahl;
@@ -141,46 +128,12 @@ function fehler(wahl: Wahl, candidates: Detail["candidates"], buchungstag: strin
 
 type Aufrufe = ReturnType<typeof useZuordnungsAufrufe>;
 
-/** Die Buchung für „Zuordnen“ bzw. „Buchen“; undefined, wenn eine Angabe fehlt */
-function zuordnung(
-  wahl: Wahl,
-  tx: Detail["transaction"],
-  amount: number,
-  { allocateFn }: Aufrufe,
-  reassignsId?: string | null,
-  partnerNumber?: number,
-): (() => Promise<unknown>) | undefined {
-  const { mode, directKind, darlehen, kategorie, steuer, best, candidate, overpaymentId } = wahl;
-  const base = { transactionId: tx.id, offen: tx.open, amount, reassignsId, partnerNumber };
-  if (mode === "direct") {
-    const kostenstellen = direktMitKostenstelle(directKind) ? wahl.kostenZumBuchen : undefined;
-    if (directKind === "darlehen") {
-      return darlehen.loanId ? () => allocateFn({ data: { ...base, kind: "darlehen", darlehen } }) : undefined;
-    }
-    if (directKind === "ueberzahlung") {
-      if (amount > 0) return () => allocateFn({ data: { ...base, kind: "ueberzahlung" } });
-      return overpaymentId ? () => allocateFn({ data: { ...base, kind: "ueberzahlung", overpaymentId } }) : undefined;
-    }
-    if (directKind === "kategorie" || directKind === "aufladung") {
-      return () =>
-        allocateFn({ data: { ...direktKategorie(directKind, tx.id, amount, kategorie), offen: tx.open, reassignsId, partnerNumber, ...kostenstellen } });
-    }
-    if (directKind !== "steuer") return () => allocateFn({ data: { ...base, kind: directKind, ...kostenstellen } });
-    const angabe = steuerangabe(steuer);
-    return angabe ? () => allocateFn({ data: { ...base, kind: "steuer", steuer: angabe } }) : undefined;
-  }
-  const choice = mode === "best" && best ? `${best.item.type}:${best.item.id}` : candidate;
-  const [type, id] = choice.split(":");
-  return id ? () => allocateFn({ data: { ...base, ...itemTarget(type, id, amount) } }) : undefined;
-}
-
 type RestBuchung = Parameters<Aufrufe["restFn"]>[0]["data"];
 
 /** Zahlung zuordnen und den Rest ausbuchen, mit dem offenen Betrag des Umsatzes und dem Rest, wie sie dastehen */
 function mitRest(tx: Detail["transaction"], { restFn }: Aufrufe, angaben: Omit<RestBuchung, "transactionId" | "offen">) {
   return () => restFn({ data: { transactionId: tx.id, offen: tx.open, ...angaben } });
 }
-
 /** Enter ordnet zu, solange der Fokus nicht in einem Eingabefeld liegt. Aufgerufen, wo der Knopf steht (`Knoepfe`): ohne ihn kein Kürzel */
 export function useEnterOrdnetZu(primaryButton: RefObject<HTMLButtonElement | null>) {
   useTastenkuerzel(BANK_ZUORDNEN_GRUPPE, {

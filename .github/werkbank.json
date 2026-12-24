@@ -3,7 +3,14 @@
   "board": { "owner": "Speicherstadt", "nummer": 3 },
   "anleitung": "https://haben.app/mitwirken.html#wenn-eine-prüfung-anschlägt",
   "uebernehmen": "https://haben.app/mitwirken.html#etwas-übernehmen",
-  "sicherheit": ["(^|/)Containerfile$"],
+  "sicherheit": [
+    "(^|/)Containerfile$",
+    "^apps/web/src/server/functions/(?!.*\\.test\\.)",
+    "^apps/web/src/routes/(api|oauth|sso|\\[\\.\\]well-known)/(?!.*\\.test\\.)",
+    "^apps/web/src/server/modules/(api|carddav|mcp|instanzwechsel)/(?!.*\\.test\\.)",
+    "^apps/firmenportal/src/(?!.*\\.test\\.)",
+    "^packages/import/src/(?!.*\\.test\\.)"
+  ],
   "code": ["^(apps/(web|firmenportal)/src|packages/[^/]+/src)/.*\\.tsx?$"],
   "grosseDateien": ".checks/large-files.txt",
   "duerfenWachsen": ["apps/web/src/server/db/schema.ts"],

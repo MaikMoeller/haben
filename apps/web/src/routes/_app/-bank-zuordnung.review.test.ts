@@ -172,13 +172,16 @@ describe("Gewählt ist schon ein anderer Umsatz, seine Details laden noch", () =
   const vonHand = { createdAt: "2026-11-02T10:00:00Z", reference: "Kontoauszug 10", storniert: false, stornoVon: null, verlauf: [] };
   const lastschrift = { kind: "ruecklastschrift", itemId: "i", invoiceId: "r", number: "2026-1", amount: 500_00, fee: 0, mandateReference: "M1", reason: null };
   // Bucht nichts: Zeile im noch nicht gebuchten Formular, Erklärung und Seitenansicht
-  const HARMLOS = ["Teil hinzufügen", "Erklärung zu Dauerbeleg", "Vorschau: Beleg M-11"];
+  const HARMLOS = ["Teil hinzufügen", "Erklärung zu Dauerbeleg", "Erklärung zu Vorschlag", "Vorschau: Beleg M-11"];
+  const counterpart = { id: "g", bookingDate: "2026-11-01", amount: 500_00, counterpartyName: "", kontoName: "PayPal", ueberReferenz: true, belegDort: true };
+  const referenz = { kind: "geldtransit", reasons: ["Dieselbe Referenz"], counterpart };
   it.each([
     ["Rechnung oder Beleg wählen", {}, undefined, "Zuordnen"],
     ["Direkt buchen", {}, "direct", "Buchen"],
     ["Aufteilen", {}, "split", "Aufteilen und buchen"],
     ["Dauerbeleg", { dauerbelege: [beleg(false)] }, undefined, "Buchen und zuordnen"],
     ["Lastschrift", { lastschrift }, undefined, "Rechnung wieder öffnen"],
+    ["Geldtransit über die Referenz", { direct: referenz }, undefined, "Beide Seiten als Geldtransit buchen"],
     ["privates Konto", { privatKonto: true }, undefined, "Zuordnen"],
     ["als privat gekennzeichnet", { privat: true, privatKonto: true }, undefined, "Kennzeichnung aufheben"],
     ["von Hand eingetragen", { vonHand }, undefined, "Umsatz stornieren"],

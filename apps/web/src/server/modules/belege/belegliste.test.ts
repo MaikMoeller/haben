@@ -43,6 +43,7 @@ describe.skipIf(!testDatabaseUrl)("Belegliste mit vielen Belegen (Postgres, #211
 
   it("schickt höchstens die Grenze, zuletzt hochgeladen zuerst, und nennt die Zahlen über alle Belege", async () => {
     const { documents, anzahl } = await liste.belegliste({}, "SKR03");
+    expect(documents[0]).not.toHaveProperty("sha256");
     expect(alle).toHaveLength(ANZAHL);
     expect(documents.map((d) => d.id)).toEqual(alle.slice(0, liste.BELEGLISTE_GRENZE).map((d) => d.id));
     // Ohne KI-Auslesung ist keiner „kein Beleg“ (#2353)

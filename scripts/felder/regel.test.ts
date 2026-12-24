@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 /*
- * Die Regeln stehen in kein-label-field.grit, keine-nackte-auswahl.grit und kein-form-ohne-novalidate.grit und laufen mit `bun run lint` (biome.jsonc, plugins).
+ * Die Regeln stehen in kein-label-field.grit, keine-nackte-auswahl.grit, kein-form-ohne-novalidate.grit und
+ * kein-form-mit-oninput.grit und laufen mit `bun run lint` (biome.jsonc, plugins).
  * Hier werden sie an kleinen Beispielen geprüft: Biome liest die Datei im Repo, weil es Plugins nur dort mit der Konfiguration lädt.
  */
 
@@ -93,6 +94,27 @@ describe("Kein Formular ohne noValidate", () => {
       "noValidate nach einer Pfeilfunktion, über mehrere Zeilen",
     ],
     ['<form method="dialog" noValidate />', "selbstschließend mit noValidate"],
+  ])("lässt %s zu (%s)", (source) => {
+    expect(findings(source)).toBe(0);
+  });
+});
+
+describe("Kein onInput am Formular (#3857)", () => {
+  it.each([
+    ["<form noValidate onInput={() => {}}><input /></form>", "am Formular"],
+    [
+      "<form\n      noValidate\n      onInput={(event) => {\n        event.preventDefault();\n      }}\n    >\n      <input />\n    </form>",
+      "über mehrere Zeilen",
+    ],
+    ["<form noValidate onInput={() => {}} />", "selbstschließend"],
+  ])("meldet %s (%s)", (source) => {
+    expect(findings(source)).toBe(1);
+  });
+
+  it.each([
+    ["<form noValidate {...beiEingabe(() => {})}><input /></form>", "über beiEingabe"],
+    ["<form noValidate {...beiEingabe(onInput)}><input /></form>", "onInput nur als Name des Handlers"],
+    ["<form noValidate><input onInput={() => {}} /></form>", "onInput nur am Feld"],
   ])("lässt %s zu (%s)", (source) => {
     expect(findings(source)).toBe(0);
   });

@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { angekommenMoeglich } from "./ausgang.ts";
 import type { EricConfig, EricRawResult, EricRequest } from "./eric.ts";
 import type { WorkerRequest, WorkerResponse } from "./protocol.ts";
 import { failure, type ElsterClient, type ElsterResult, type PostfachOptions, type PostfachResult, type SendOptions } from "./types.ts";
@@ -49,13 +51,17 @@ function spawnWorker(workerPath: string, command: readonly string[] = [process.e
 
 /** Variablen der App, die der Worker nicht braucht, weil er seine Konfiguration über den IPC-Kanal bekommt. */
 const WORKER_BLOCKED_ENV = new Set(["HABEN_SETUP_CODE", "HABEN_SETUP_CODE_FILE", "ENABLE_BANKING_KEY", "ENABLE_BANKING_KEY_FILE"]);
-/** DATABASE_URL auch mit Vorsilbe: MIGRATION_DATABASE_URL (Eigentümer), TEST_DATABASE_URL, E2E_DATABASE_URL */
-const WORKER_BLOCKED_ENV_PATTERN = /DATABASE_URL|SECRET|PASSWORD|PASSWD|TOKEN|API_KEY|ENCRYPTION_KEY|PRIVATE_KEY/i;
+/**
+ * _URL: Jede Adresse kann Benutzername und Passwort enthalten (MIGRATION_DATABASE_URL, HABEN_SYSTEM_SMTP_URL, eigene
+ * Adressen einer API), und der Worker braucht keine. EXTRACTION_ und ANTHROPIC_: Zusatzfelder und Kopfzeilen der
+ * KI-Auslesung ebenso. Was das Betriebs-Manifest als geheim kennzeichnet, prüft scripts/betrieb/manifest.test.ts.
+ */
+const WORKER_BLOCKED_ENV_PATTERN = /^(?:EXTRACTION|ANTHROPIC)_|_URL|SECRET|PASSWORD|PASSWD|TOKEN|API_KEY|ENCRYPTION_KEY|PRIVATE_KEY/i;
 
 /**
- * Die Umgebung des Workers: die der App ohne Schlüssel, Zugangsdaten und Datenbankadresse. ERiC ist Software eines
+ * Die Umgebung des Workers: die der App ohne Schlüssel, Zugangsdaten und Variablen mit `_URL`. ERiC ist Software eines
  * Dritten; ein Fehler darin soll nicht an `BETTER_AUTH_SECRET`, `HABEN_ENCRYPTION_KEY` oder `DATABASE_URL` kommen.
- * Alles andere (PATH, Sprache, ERIC_*, Variablen eines Worker-Befehls wie QEMU) bleibt unverändert.
+ * Alles andere (PATH, Sprache, ERIC_HOME, Variablen eines Worker-Befehls wie QEMU) bleibt unverändert.
  */
 export function workerEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !WORKER_BLOCKED_ENV.has(name) && !WORKER_BLOCKED_ENV_PATTERN.test(name)));
@@ -83,9 +89,12 @@ export class EricProcessClient implements ElsterClient {
 
     return this.#withCertificate(certificate, async (dir, certificatePath) => {
       const pdfPath = options.print === false ? undefined : join(dir, "protokoll.pdf");
-      const { result } = await this.#run({ op: "send", xml, datenartVersion, certificatePath, pin, ...(pdfPath ? { pdfPath } : {}) }, dir);
+      const markierung = join(dir, "gesendet");
+      const echt = options.test ? {} : { echt: { markierung, antwortfrist: this.#antwortfrist() } };
+      const { result } = await this.#run({ op: "send", xml, datenartVersion, certificatePath, pin, ...(pdfPath ? { pdfPath } : {}), ...echt }, dir);
       const pdf = pdfPath ? await readFile(pdfPath).catch(() => undefined) : undefined;
-      return pdf ? { ...result, pdf: new Uint8Array(pdf) } : result;
+      const unklar = !result.ok && existsSync(markierung) && angekommenMoeglich(result.code);
+      return { ...result, ...(pdf ? { pdf: new Uint8Array(pdf) } : {}), ...(unklar ? { unklar } : {}) };
     });
   }
 
@@ -111,13 +120,23 @@ export class EricProcessClient implements ElsterClient {
     });
   }
 
+  /**
+   * Sekunden, die ERiC beim echten Senden auf die Antwort von ELSTER wartet: drei Viertel der Zeitgrenze des Clients, damit
+   * ERiC in der Regel selbst antwortet, statt beendet zu werden. Der Verbindungsaufbau zählt extra (transfer.connect_timeout,
+   * voreingestellt 30 s, Entwicklerhandbuch 45.2.6.0, Kap. 4.1.2.1); dauert beides zu lang, greift die Zeitgrenze
+   */
+  #antwortfrist(): number {
+    return Math.max(1, Math.floor(((this.#options.timeoutMs ?? DEFAULT_TIMEOUT_MS) * 0.75) / 1000));
+  }
+
   /** Eigenes Temp-Verzeichnis je Aufruf (mkdtemp: 0700) für Zertifikat, Protokoll und Logs; wird danach gelöscht. */
   async #inTempDir<T>(run: (dir: string) => Promise<T>): Promise<T> {
     const dir = await mkdtemp(join(tmpdir(), "haben-eric-"));
     try {
       return await run(dir);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      // Ein Fehler beim Löschen darf die Antwort von ERiC nicht ersetzen: ELSTER kann die Daten schon haben
+      await rm(dir, { recursive: true, force: true }).catch((error: unknown) => console.error("ERiC: temporäres Verzeichnis nicht gelöscht", { dir, error }));
     }
   }
 
@@ -214,7 +233,9 @@ function endeMeldung(code: number | null, signal: NodeJS.Signals | null, sendefe
   // Worker-Befehl), schließt damit auch den Kanal, und sein Exit-Code sagt mehr
   if (sendefehler && signal === "SIGKILL") return failure(`Anfrage an ERiC-Prozess fehlgeschlagen: ${sendefehler.message}`);
   const grund = signal ? `Signal ${signal}` : `Exit-Code ${code}`;
-  const detail = stderr.trim() ? `: ${stderr.trim().split("\n").slice(-3).join(" ")}` : "";
+  // Steuerzeichen raus: Ein NUL aus dem abgestürzten ERiC könnte Postgres nicht speichern
+  const zeilen = stderr.trim().split("\n").slice(-3);
+  const detail = stderr.trim() ? `: ${zeilen.join(" ").replace(/\p{Cc}+/gu, "")}` : "";
   return failure(`ERiC-Prozess abgestürzt (${grund})${detail}`);
 }
 

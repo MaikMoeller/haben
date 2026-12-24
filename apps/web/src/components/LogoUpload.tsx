@@ -2,6 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { deleteLogo, getLogo, uploadLogo } from "../server/functions/logo.ts";
 import { ImageUpload } from "./ImageUpload.tsx";
+import { profilAdresse, useMarkenprofil } from "./markenprofil-kontext.ts";
 
 const TEXTS = {
   name: "Logo",
@@ -32,6 +33,7 @@ export function LogoUpload({
   const upload = useServerFn(uploadLogo);
   const remove = useServerFn(deleteLogo);
   const load = useServerFn(getLogo);
+  const profil = useMarkenprofil();
   const router = useRouter();
   // Das Logo kann das Zeichen der Navigation sein (#504): /_app neu laden, damit getAuthState die neue Adresse
   // liefert; die Seite selbst (etwa der Editor mit seinem Formular) bleibt
@@ -42,12 +44,12 @@ export function LogoUpload({
   return (
     <ImageUpload
       sha256={sha256}
-      url="/api/logo"
+      url={profilAdresse("/api/logo", profil)}
       maxBytes={1024 * 1024}
       texts={TEXTS}
-      upload={upload}
-      remove={() => remove()}
-      load={() => load()}
+      upload={({ data }) => upload({ data: { ...data, profil } })}
+      remove={() => remove({ data: { profil } })}
+      load={() => load({ data: { profil } })}
       onChanged={changed}
       disabled={disabled}
       describedBy={describedBy}

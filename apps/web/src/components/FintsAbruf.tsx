@@ -261,11 +261,12 @@ export function useFintsAbruf(fints: Fints, z: FintsZustand) {
     setMeldungen(meldungenAus(s));
   }
 
-  async function run(id: string, work: () => Promise<void>) {
+  /** Gibt zurück, was work liefert; nach einem Fehler undefined */
+  async function run<T>(id: string, work: () => Promise<T>): Promise<T | undefined> {
     setBusy(id);
     setMeldungen([]);
     try {
-      await work();
+      return await work();
     } catch (e) {
       setMeldungen([{ tone: "danger", text: errorMessage(e) }]);
     } finally {
@@ -333,7 +334,13 @@ export function useFintsAbruf(fints: Fints, z: FintsZustand) {
     grund,
     /** Knöpfe der Zeile während einer Anfrage an diese Verbindung: „Rufe ab …“, „Trenne …“ */
     laeuft: (c: Verbindung) => (busy === c.id ? "abruf" : busy === `x-${c.id}` ? "trennen" : null),
-    abrufen: (c: Verbindung) => run(c.id, async () => ergebnis(c.id, await sync({ data: c.id }))),
+    /** Ruft ab; true, wenn die Bank auf einen Schritt wartet */
+    abrufen: (c: Verbindung) =>
+      run(c.id, async () => {
+        const s = await sync({ data: c.id });
+        await ergebnis(c.id, s);
+        return s.art !== "fertig";
+      }),
     zugangAendern: (c: Verbindung) => {
       setVorlage(c);
       setVerbinden(true);

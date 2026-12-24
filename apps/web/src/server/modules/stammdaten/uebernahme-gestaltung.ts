@@ -8,21 +8,24 @@ import {
   letterheadDesignInputSchema,
   STANDARD_LAYOUT_ID,
 } from "@haben/core";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { schema, type Tx } from "../../db/index.ts";
 import { geprueft, mitBezeichnung } from "../../errors.ts";
 import { putBackground } from "./background.ts";
+import { bankverbindungProblem } from "./bankverbindungen.ts";
 import { insertImportedLayout } from "./layout-uebernahme.ts";
 import { artFor, type LayoutArt } from "./layouts.ts";
 import { putLogo } from "./logo.ts";
+import { markenprofilSchema } from "./markenprofile.ts";
 import { putFont } from "./schriften.ts";
 import { genannt, UebernahmeError } from "./uebernahme.ts";
 
 /*
- * Beleggestaltung aus der Einstellungsdatei einer anderen Instanz (#488): Logo, Briefpapier und Schriften mit den Prüfungen des
- * Hochladens, eigene Layouts mit ihrer ID und das Standardprofil mit seinen Zuordnungen. Logo und Briefpapier kommen als
- * Bytes, deren SHA-256 modules/instanzwechsel schon geprüft hat.
+ * Beleggestaltung aus der Einstellungsdatei einer anderen Instanz (#488): Schriften mit den Prüfungen des Hochladens, eigene
+ * Layouts mit ihrer ID und die Markenprofile (#245) mit ihren Zuordnungen, Logo und Briefpapier. Die Dateien kommen als
+ * Bytes, deren SHA-256 modules/instanzwechsel schon geprüft hat. Eine Datei vor Version 37 hat nur das Standardprofil und
+ * Logo und Briefpapier daneben.
  */
 
 const layoutSchema = z.object({
@@ -40,23 +43,33 @@ const refSchema = z.discriminatedUnion("kind", [
 ]);
 
 const profilSchema = z.object({
+  id: z.uuid().optional(),
   name: z.string().trim().max(60),
   isDefault: z.boolean(),
   settings: z.looseObject({ layouts: z.partialRecord(z.enum(LAYOUT_DOCUMENT_TYPES), refSchema).default({}) }),
+  // Ab Version 37 (#245); ältere Dateien haben keine Kontaktangaben am Profil
+  brand: z.string().default(""),
+  email: z.string().default(""),
+  phone: z.string().default(""),
+  website: z.string().default(""),
+  bankverbindungId: z.uuid().nullable().default(null),
 });
 
+type ProfilDatei = { logo: Uint8Array | null; background: Uint8Array | null };
+
 export interface Gestaltung {
-  profiles: readonly unknown[];
+  profiles: readonly (ProfilDatei & Record<string, unknown>)[];
+  /** Nur Dateien vor Version 37: Logo und Briefpapier des Standardprofils */
   logo: Uint8Array | null;
   background: Uint8Array | null;
   fonts: readonly { filename: string; bytes: Uint8Array }[];
   layouts: readonly unknown[];
 }
 
-export async function gestaltungUebernehmen(tx: Tx, gestaltung: Gestaltung): Promise<void> {
-  const { logo, background } = gestaltung;
-  if (logo) await mitBezeichnung("Logo", () => putLogo(tx, logo));
-  if (background) await mitBezeichnung("Briefpapier", () => putBackground(tx, background));
+/** Id eines Markenprofils der Datei → Id in dieser Instanz, für den Verweis am Kontakt */
+export type ProfilIds = ReadonlyMap<string, string>;
+
+export async function gestaltungUebernehmen(tx: Tx, gestaltung: Gestaltung): Promise<ProfilIds> {
   // Die Lizenz hat bestätigt, wer die Schrift in der anderen Instanz hochgeladen hat
   for (const { filename, bytes } of gestaltung.fonts) await mitBezeichnung(`Schrift ${filename}`, () => putFont(tx, { filename, data: bytes }));
   const arten = new Map<string, LayoutArt>();
@@ -66,13 +79,59 @@ export async function gestaltungUebernehmen(tx: Tx, gestaltung: Gestaltung): Pro
     await mitBezeichnung(bezeichnung, () => insertImportedLayout(tx, layout));
     arten.set(layout.id, layout.art);
   }
-  // Heute gibt es genau ein Profil, das Standardprofil; weitere Profile kommen mit #245 und einer neuen Formatversion
-  const standard = gestaltung.profiles.find((profil) => (profil as { isDefault?: unknown } | null)?.isDefault === true);
-  if (standard) await standardprofilUebernehmen(tx, standard, arten);
+  // Das Standardprofil zuerst: Ein weiteres Profil darf in der neuen Instanz nicht als erstes Standard werden
+  const profile = [...gestaltung.profiles].sort((a, b) => Number(b.isDefault === true) - Number(a.isDefault === true));
+  const ids = new Map<string, string>();
+  for (const raw of profile) {
+    const bezeichnung = raw.isDefault === true ? "Beleggestaltung" : `Markenprofil ${genannt(raw, "name")}`;
+    const profil = geprueft(profilSchema, raw, bezeichnung);
+    const id = await mitBezeichnung(bezeichnung, () => profilUebernehmen(tx, profil, arten));
+    if (profil.id) ids.set(profil.id, id);
+    if (raw.logo) await mitBezeichnung(`Logo: ${bezeichnung}`, () => putLogo(tx, raw.logo!, id));
+    if (raw.background) await mitBezeichnung(`Briefpapier: ${bezeichnung}`, () => putBackground(tx, raw.background!, false, id));
+  }
+  // Vor Version 37: Logo und Briefpapier gehören zum Standardprofil
+  const { logo, background } = gestaltung;
+  if (logo) await mitBezeichnung("Logo", () => putLogo(tx, logo));
+  if (background) await mitBezeichnung("Briefpapier", () => putBackground(tx, background));
+  return ids;
 }
 
-async function standardprofilUebernehmen(tx: Tx, raw: unknown, arten: ReadonlyMap<string, LayoutArt>): Promise<void> {
-  const profil = geprueft(profilSchema, raw, "Beleggestaltung");
+/**
+ * Ein Profil mit seinen Layouts: das Standardprofil ersetzt das dieser Instanz, ein weiteres das gleichen Namens (wie die
+ * übrige Gestaltung); sonst kommt es mit seiner Id dazu
+ */
+async function profilUebernehmen(tx: Tx, profil: z.infer<typeof profilSchema>, arten: ReadonlyMap<string, LayoutArt>): Promise<string> {
+  const settings = einstellungen(profil, arten);
+  const name = profil.name || "Standard";
+  const kontakt = geprueft(markenprofilSchema.omit({ name: true }), profil, `Markenprofil ${name}`);
+  if (await bankverbindungProblem(tx, kontakt.bankverbindungId)) throw new UebernahmeError("Das Zahlungskonto des Markenprofils fehlt in der Datei.");
+  const profiles = schema.letterheadProfiles;
+  if (!profil.isDefault) {
+    const [vorhanden] = await tx.select({ id: profiles.id, isDefault: profiles.isDefault }).from(profiles).where(sql`lower(${profiles.name}) = lower(${name})`);
+    if (vorhanden?.isDefault) throw new UebernahmeError(`So heißt hier schon das Standardprofil; benenne eins von beiden um.`);
+    if (vorhanden) {
+      await tx
+        .update(profiles)
+        .set({ name, settings, ...kontakt, updatedAt: new Date() })
+        .where(eq(profiles.id, vorhanden.id));
+      return vorhanden.id;
+    }
+    const [row] = await tx
+      .insert(profiles)
+      .values({ ...(profil.id ? { id: profil.id } : {}), name, isDefault: false, settings, ...kontakt })
+      .returning({ id: profiles.id });
+    return row!.id;
+  }
+  const [row] = await tx
+    .insert(profiles)
+    .values({ name, isDefault: true, settings, ...kontakt })
+    .onConflictDoUpdate({ target: profiles.isDefault, targetWhere: sql`${profiles.isDefault}`, set: { settings, ...kontakt, updatedAt: new Date() } })
+    .returning({ id: profiles.id });
+  return row!.id;
+}
+
+function einstellungen(profil: z.infer<typeof profilSchema>, arten: ReadonlyMap<string, LayoutArt>) {
   // Vor Migration 0312 (#113) gab es accentFromLayout nicht, und das eingebaute Layout hieß „klassisch“
   const vor0312 = !("accentFromLayout" in profil.settings);
   const optionen = bisherigesLayout(geprueft(letterheadDesignInputSchema, profil.settings, "Beleggestaltung"), vor0312);
@@ -91,12 +150,7 @@ async function standardprofilUebernehmen(tx: Tx, raw: unknown, arten: ReadonlyMa
     layouts[type] = ref;
   }
   const changes = optionen.accent ? { ...optionen, accent: optionen.accent.toUpperCase() } : optionen;
-  const settings = designWithDefaults({ ...changes, layouts: { ...designWithDefaults(null).layouts, ...layouts } });
-  const profiles = schema.letterheadProfiles;
-  await tx
-    .insert(profiles)
-    .values({ name: profil.name || "Standard", isDefault: true, settings })
-    .onConflictDoUpdate({ target: profiles.isDefault, targetWhere: sql`${profiles.isDefault}`, set: { settings, updatedAt: new Date() } });
+  return designWithDefaults({ ...changes, layouts: { ...designWithDefaults(null).layouts, ...layouts } });
 }
 
 /**

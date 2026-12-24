@@ -66,7 +66,6 @@ export function TokenAnlegen({ quellen, busy, onCreate }: { quellen: string[]; b
   const scopesError = fieldError("scopes");
 
   function onBereichChange(bereich: RestBereich, stufe: "aus" | TokenScope) {
-    if (bereichStufe(selected, bereich) === stufe) return;
     setSelected((aktuell) => setzeBereichStufe(aktuell, bereich, stufe));
   }
 
@@ -242,11 +241,10 @@ function RestApiMatrix({
             <div key={bereich.id} className="token-matrix-zeile" data-stufen={bereich.stufen.length}>
               <div className="token-matrix-text">
                 <span className="token-matrix-bereich">{bereich.label}</span>
-                {hinweis && (
-                  <span className="small muted" id={hinweisId}>
-                    {hinweis}
-                  </span>
-                )}
+                {/* Steht leer bereit, damit der Screenreader den Hinweis ansagt, sobald ein Haken weiter unten ihn auslöst */}
+                <div className="field-hint" id={hinweisId} aria-live="polite">
+                  {hinweis}
+                </div>
               </div>
               <Segmented
                 label={bereich.label}

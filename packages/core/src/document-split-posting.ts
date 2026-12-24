@@ -63,11 +63,48 @@ function sammleAufwandszeilen(jeSatz: boolean) {
 }
 
 /**
+ * Abziehbare Steuer eines aufgeteilten Belegs: je Satz (`abziehbar`), je betrieblicher Zeile (`deductible`, Index in
+ * `lines`) und die Sätze mit verschiedenen Anteilen (`gemischt`). Die Buchung und die Anschaffungskosten je Anlage (#1469)
+ * rechnen damit, damit Anlagenkonto und Anlagenverzeichnis auf den Cent übereinstimmen.
+ */
+export function abziehbareSteuerJeZeile(totals: InvoiceTotals, lines: readonly AllocatedSplitLine[], vorsteuerAbzug: boolean | BasisPoints) {
+  // Abziehbar ist die Steuer des betrieblichen Teils (§ 15 Abs. 1 Satz 1 Nr. 1 UStG), davon der zugeordnete Anteil
+  // (§ 15 Abs. 4 UStG): erst die Entnahme heraus, dann der Anteil, wie beim Privatanteil am Beleg und in den Nebenbüchern
+  // (betrieblichSteuer). Je Satz gerundet, danach auf die betrieblichen Zeilen verteilt: deren Summe bleibt exakt die
+  // abziehbare Steuer.
+  const entnahme = (rate: BasisPoints, feld: "net" | "tax") =>
+    sum(lines.filter((line) => line.category === PRIVATENTNAHME && line.taxRate === rate).map((line) => line[feld]));
+  // Mehrere Betriebe (#484): Hat ein Satz Zeilen mit und ohne Abzug, zieht jede Zeile ihre eigene Steuer ganz oder gar nicht ab
+  const gemischt = new Map<BasisPoints, NonNullable<ReturnType<typeof gemischterAbzug>>>();
+  for (const t of totals.taxes) {
+    const g = gemischterAbzug(lines, t.rate);
+    if (g) gemischt.set(t.rate, g);
+  }
+  const abziehbar = new Map(
+    totals.taxes.map(
+      (t) =>
+        [
+          t.rate,
+          gemischt.get(t.rate)?.abziehbar ?? abziehbareSteuer(t.tax - entnahme(t.rate, "tax"), buchungsAnteil(vorsteuerAbzug, t.vorsteuerAnteil)),
+        ] as const,
+    ),
+  );
+  const betrieb = lines.flatMap((line, i) => (line.category === PRIVATENTNAHME ? [] : [i]));
+  const betriebAbzug = verteileVorsteuer(
+    betrieb.map((i) => lines[i]!),
+    totals.taxes.filter((t) => !gemischt.has(t.rate)).map((t) => ({ taxRate: t.rate, net: t.base - entnahme(t.rate, "net"), tax: abziehbar.get(t.rate)! })),
+  );
+  const deductible = new Map(betrieb.map((i, k) => [i, gemischt.has(lines[i]!.taxRate) ? (lines[i]!.vorsteuerAnteil ? lines[i]!.tax : 0) : betriebAbzug[k]!]));
+  return { gemischt, abziehbar, deductible };
+}
+
+/**
  * Buchung eines aufgeteilten Belegs: Aufwandszeilen mit gleicher Kontierung und Kostenstellen werden zusammengefasst,
  * Vorsteuer je Satz in Höhe des Belegs, an Verbindlichkeiten, Privateinlage bzw.
  * Gesellschafter oder Kasse über den ganzen Betrag. Ohne Vorsteuerabzug (Kleinunternehmer) gehört der Steueranteil jeder
- * Zeile zu ihrem Aufwand. Gutschriften (negativ) drehen die Seiten. Privatanteil, innergemeinschaftlicher Erwerb und
- * Anlagegüter gibt es mit Aufteilung nicht (siehe bookingIssues); totals sind die Beträge des Belegs je Satz.
+ * Zeile zu ihrem Aufwand. Gutschriften (negativ) drehen die Seiten. Privatanteil und innergemeinschaftlichen Erwerb
+ * gibt es mit Aufteilung nicht (siehe bookingIssues), Anlagegüter nur unter sich, jedes mit seinem Anlagekonto als
+ * `account` (#1469); totals sind die Beträge des Belegs je Satz.
  *
  * § 13b (#508) wie in documentPosting: Der Aufwand jeder Zeile trägt RC13bEU, RC13bDrittland bzw. RC13bInland, die selbst geschuldete
  * Steuer steht je Satz einmal als Umsatzsteuer und, mit Vorsteuerabzug, im selben Betrag als Vorsteuer (VSt13b); gezahlt
@@ -109,35 +146,9 @@ export function documentSplitPosting(
   if (reverseCharge && !(reverseCharge in REVERSE_CHARGE_IN)) throw new RangeError(`${reverseCharge} mit Aufteilung wird nicht unterstützt`);
   const rcCode = reverseCharge ? REVERSE_CHARGE_IN[reverseCharge].code : null;
   if (rcCode && totals.taxes.some((t) => t.rate !== 1900 && t.rate !== 700)) throw new RangeError("§ 13b: Steuersatz muss 19 % oder 7 % sein");
-  // Abziehbar ist die Steuer des betrieblichen Teils (§ 15 Abs. 1 Satz 1 Nr. 1 UStG), davon der zugeordnete Anteil
-  // (§ 15 Abs. 4 UStG): erst die Entnahme heraus, dann der Anteil, wie beim Privatanteil am Beleg und in den Nebenbüchern
-  // (betrieblichSteuer). Je Satz gerundet, danach auf die betrieblichen Zeilen verteilt: deren Summe bleibt exakt die
-  // abziehbare Steuer.
-  const entnahme = (rate: BasisPoints, feld: "net" | "tax") =>
-    sum(lines.filter((line) => line.category === PRIVATENTNAHME && line.taxRate === rate).map((line) => line[feld]));
-  // Mehrere Betriebe (#484): Hat ein Satz Zeilen mit und ohne Abzug, zieht jede Zeile ihre eigene Steuer ganz oder gar nicht ab
-  const gemischt = new Map<BasisPoints, NonNullable<ReturnType<typeof gemischterAbzug>>>();
-  for (const t of totals.taxes) {
-    const g = gemischterAbzug(lines, t.rate);
-    if (g) gemischt.set(t.rate, g);
-  }
+  const { gemischt, abziehbar, deductible } = abziehbareSteuerJeZeile(totals, lines, vorsteuerAbzug);
   if (gemischt.size > 0 && (parken || rcCode))
     throw new RangeError("Verschiedene Vorsteueranteile gibt es nicht bei § 13b, geparkter oder erstatteter Vorsteuer; teile den Beleg auf");
-  const abziehbar = new Map(
-    totals.taxes.map(
-      (t) =>
-        [
-          t.rate,
-          gemischt.get(t.rate)?.abziehbar ?? abziehbareSteuer(t.tax - entnahme(t.rate, "tax"), buchungsAnteil(vorsteuerAbzug, t.vorsteuerAnteil)),
-        ] as const,
-    ),
-  );
-  const betrieb = lines.flatMap((line, i) => (line.category === PRIVATENTNAHME ? [] : [i]));
-  const betriebAbzug = verteileVorsteuer(
-    betrieb.map((i) => lines[i]!),
-    totals.taxes.filter((t) => !gemischt.has(t.rate)).map((t) => ({ taxRate: t.rate, net: t.base - entnahme(t.rate, "net"), tax: abziehbar.get(t.rate)! })),
-  );
-  const deductible = new Map(betrieb.map((i, k) => [i, gemischt.has(lines[i]!.taxRate) ? (lines[i]!.vorsteuerAnteil ? lines[i]!.tax : 0) : betriebAbzug[k]!]));
   // § 13b geparkt bis zur Ausführung (#2181): die Zeilen ohne Steuerschlüssel wie in documentPosting, die Bemessungsgrundlage
   // trägt erst die Umbuchung
   const zeilenCode = parken ? null : rcCode;

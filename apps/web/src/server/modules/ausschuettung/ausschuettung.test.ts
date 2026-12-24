@@ -1,6 +1,8 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { beimSendenBeendet } from "../elster/test-abbruch.ts";
+import { klaeren } from "../finanzamt/test-klaeren.ts";
 import { EricGeprueftClient } from "../../test-eric.ts";
 
 /*
@@ -140,6 +142,20 @@ describe.skipIf(!testDatabaseUrl)("Ausschüttungen (Postgres)", () => {
       },
       60_000,
     );
+
+    it("solange die Anmeldung unklar ist, kein Storno; geklärt gilt sie als angemeldet (#2941)", async () => {
+      await setup(kontenrahmen, kontenrahmen === "SKR03" ? "soll" : "ist", k);
+      await kst.saveKapgErklaerungAngaben(actor, 2026, { anteilseigner: [{ ...max, beteiligung: 2_500_000, anteil: 10_000, kirchensteuer: 0 }] });
+      const id = await a.createAusschuettung(actor, { geschaeftsjahr: 2025, beschluss: "2026-06-15", auszahlungstag: "2026-06-30", brutto: 1_000_000 }, today);
+      await sql`insert into elster_certificates (filename, ciphertext) values ('test.pfx', ${crypto.encrypt(new Uint8Array([1, 2, 3]))})`;
+      const abbruch = await beimSendenBeendet(sql, (c) => a.submitKapESt(actor, id, c, { kind: "send", pin: "1", herstellerId: "12345" }));
+      await expect(a.reverseAusschuettung(actor, id)).rejects.toThrow(
+        /\(Kapitalertragsteuer-Anmeldung zum Zufluss am 30\.06\.2026\) angekommen ist, ist unklar/,
+      );
+      await klaeren(abbruch.id, "angekommen");
+      expect((await a.dividendsOfYear(2026))[0]).toMatchObject({ angemeldet: true, storniert: false });
+      await expect(a.reverseAusschuettung(actor, id)).rejects.toThrow("schon angemeldet");
+    }, 60_000);
 
     it("nach der Beteiligung in Euro, nicht nach dem Anteil in Prozent (§ 29 Abs. 3 Satz 1 GmbHG); gebuchte bleiben, wie sie sind", async () => {
       // Gewinnvortrag 100.000 €; ausschüttbarer Gewinn 125.000 € − 25.000 € Stammkapital − 1.000,01 € Einlagekonto

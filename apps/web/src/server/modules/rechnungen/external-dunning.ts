@@ -3,9 +3,8 @@ import { and, eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
-import { mitSperrPlatz } from "../../db/sperr-platz.ts";
 import { reportInternalError, userMessage } from "../../errors.ts";
-import { underSendLock } from "../elster/index.ts";
+import { mitVersandsperre } from "../elster/index.ts";
 import { loadMailSettings } from "../mail/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { checkedInput, dunningsFor, finalInvoice, insertDunning, mahnTexte, nextLevel, type Dunning, type DunningInput } from "./dunning.ts";
@@ -119,7 +118,7 @@ async function sendUnlessSent(actor: string, dunningId: string): Promise<Versand
 /** Mail mit der Vorlage der Stufe, höchstens eine erfolgreiche je Mahnung, wie beim Festschreiben (external-finalize.ts) */
 async function sendOnce(actor: string, dunningId: string): Promise<Versand> {
   try {
-    return await mitSperrPlatz(() => underSendLock(`haben.mahnung-versand.${dunningId}`, "send", () => sendUnlessSent(actor, dunningId)));
+    return await mitVersandsperre(`haben.mahnung-versand.${dunningId}`, () => sendUnlessSent(actor, dunningId));
   } catch (error) {
     return { status: "fehlgeschlagen", fehler: userMessage(error) ?? reportInternalError("Versand einer Mahnung über die API", error) };
   }

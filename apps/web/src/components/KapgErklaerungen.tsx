@@ -5,6 +5,7 @@ import { elsterNotice, filingState } from "../lib/elster.ts";
 import { useAction } from "../lib/use-action.ts";
 import { type getAnnualReturns, submitKapgReturn } from "../server/functions/annual.ts";
 import { ElsterSubmit } from "./ElsterSubmit.tsx";
+import { ERST_KLAEREN, UebermittlungKlaeren } from "./UebermittlungKlaeren.tsx";
 import { VermerkAbschnitt } from "./jahreserklaerung/AbgabeVermerken.tsx";
 import { TaxReturnCard } from "./jahreserklaerung/TaxReturnCard.tsx";
 import { Row } from "./jahreserklaerung/Row.tsx";
@@ -33,8 +34,9 @@ function Senden({ form, data, blocked, sent }: { form: "kst" | "gewst"; data: Da
   const ohneSenden = !data.herstellerIdConfigured;
   return (
     <>
+      <UebermittlungKlaeren unklar={data.unklar[form]} />
       {!ohneSenden && senden}
-      {!sent && (
+      {!sent && !data.unklar[form] && (
         <VermerkAbschnitt
           art={form}
           year={data.year}
@@ -65,11 +67,13 @@ function SendenKarte({ form, data, blocked, sent }: { form: "kst" | "gewst"; dat
       busy={busy}
       notice={notice}
       lockedHint={
-        sent && !berichtigung
-          ? "Schon übermittelt. Eine Berichtigung geht über das ELSTER-Portal."
-          : kapg.closed
-            ? undefined
-            : `Echt senden erst, wenn ${data.year} abgeschlossen ist.`
+        data.unklar[form]
+          ? ERST_KLAEREN
+          : sent && !berichtigung
+            ? "Schon übermittelt. Eine Berichtigung geht über das ELSTER-Portal."
+            : kapg.closed
+              ? undefined
+              : `Echt senden erst, wenn ${data.year} abgeschlossen ist.`
       }
       bestaetigung={{
         titel: berichtigung ? `Berichtigung für ${data.year} verbindlich senden?` : `${name} ${data.year} verbindlich senden?`,

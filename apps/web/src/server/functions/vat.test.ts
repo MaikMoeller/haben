@@ -57,3 +57,31 @@ describe.skipIf(!testDatabaseUrl)("Übersicht: offene Belege (#3401, Postgres)",
     expect(overview.belegeOffen).toBe(anzahl.offen);
   });
 });
+
+describe.skipIf(!testDatabaseUrl)("Beginn der Fristen in Übersicht und Voranmeldung (#3662, Postgres)", () => {
+  let sql: postgres.Sql;
+  let vat: typeof import("./vat.ts");
+
+  beforeAll(async () => {
+    sql = await setupTestDb();
+    await leeren(sql)`truncate journal_lines, journal_entries, vat_returns, company cascade`;
+    await sql`insert into company (id, name, erste_voranmeldung) values (1, 'Testfirma', '2025-11')`;
+    await sql.begin(async (tx) => {
+      const [e] = await tx`insert into journal_entries (date, description, source_type, source_id, kontenrahmen)
+        values ('2025-01-15', 'Übernommen', 'import', gen_random_uuid(), 'SKR03') returning id`;
+      await tx`insert into journal_lines (entry_id, account, debit, credit) values (${e!.id}, '1400', 100, 0), (${e!.id}, '8400', 0, 100)`;
+      await tx`update journal_entries set locked_at = now() where id = ${e!.id}`;
+    });
+    vat = await import("./vat.ts");
+  });
+
+  afterAll(async () => {
+    await sql?.end();
+  });
+
+  it("beide zählen ab der ersten Voranmeldung aus Haben, nicht ab der ersten Buchung", async () => {
+    expect((await vat.getOverview()).voranmeldungenAb).toBe("2025-11");
+    const pflichtig = async (month: number) => (await vat.getVatPeriod({ data: { year: 2025, month } })).pflichtig;
+    expect([await pflichtig(10), await pflichtig(11)]).toEqual([false, true]);
+  });
+});

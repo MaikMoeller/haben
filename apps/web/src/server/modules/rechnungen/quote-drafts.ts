@@ -7,6 +7,7 @@ import { db, schema, type Tx } from "../../db/index.ts";
 import { lineLayout } from "./draft-line.ts";
 import { effectivePriceMode } from "./draft-schema.ts";
 import { bankverbindungFuerEntwurf } from "./beleg-bankverbindung.ts";
+import { markenprofilFuerEntwurf } from "./beleg-markenprofil.ts";
 import type { ExternalReference } from "./external-reference.ts";
 import { removeFiles, unusedFiles } from "./attachment-store.ts";
 import { attachStoredToQuote, quoteAttachmentFiles } from "./quote-attachments.ts";
@@ -42,13 +43,14 @@ function lineRows(quoteId: string, input: QuoteDraftInput) {
   }));
 }
 
-function draftValues(input: QuoteDraftInput, bankverbindungId: string | null) {
+function draftValues(input: QuoteDraftInput, bankverbindungId: string | null, letterheadProfileId: string | null) {
   const priceMode = effectivePriceMode(input);
   const { totals } = quoteCalculation(input.lines, priceMode, input.discount ?? null);
   return {
     contactId: input.contactId,
     contactPersonId: input.contactPersonId ?? null,
     bankverbindungId,
+    letterheadProfileId,
     issueDate: input.issueDate,
     validUntil: input.validUntil,
     serviceFrom: input.serviceFrom,
@@ -82,9 +84,10 @@ export async function insertQuoteDraft(
   const personProblem = await contactPersonProblem(tx, parsed.contactId, parsed.contactPersonId);
   if (personProblem) throw new QuoteError(personProblem);
   const bankverbindungId = await bankverbindungFuerEntwurf(tx, parsed.bankverbindungId, parsed.contactId, null, (m) => new QuoteError(m));
+  const letterheadProfileId = await markenprofilFuerEntwurf(tx, parsed.letterheadProfileId, parsed.contactId, null, (m) => new QuoteError(m));
   const [quote] = await tx
     .insert(schema.quotes)
-    .values({ ...draftValues(parsed, bankverbindungId), ...reference, ...revision })
+    .values({ ...draftValues(parsed, bankverbindungId, letterheadProfileId), ...reference, ...revision })
     .returning();
   if (parsed.lines.length > 0) await tx.insert(schema.quoteLines).values(lineRows(quote!.id, parsed));
   return quote!;
@@ -128,7 +131,12 @@ export async function updateQuoteDraft(actor: string, id: string, input: QuoteDr
     await tx.delete(schema.quoteLines).where(eq(schema.quoteLines.quoteId, id));
     if (parsed.lines.length > 0) await tx.insert(schema.quoteLines).values(lineRows(id, parsed));
     const bankverbindungId = await bankverbindungFuerEntwurf(tx, parsed.bankverbindungId, parsed.contactId, draft, (m) => new QuoteError(m));
-    const [updated] = await tx.update(schema.quotes).set(draftValues(parsed, bankverbindungId)).where(eq(schema.quotes.id, id)).returning();
+    const letterheadProfileId = await markenprofilFuerEntwurf(tx, parsed.letterheadProfileId, parsed.contactId, draft, (m) => new QuoteError(m));
+    const [updated] = await tx
+      .update(schema.quotes)
+      .set(draftValues(parsed, bankverbindungId, letterheadProfileId))
+      .where(eq(schema.quotes.id, id))
+      .returning();
     return { ...updated!, version: (await draftVersion(tx, "angebot", id))! };
   });
 }

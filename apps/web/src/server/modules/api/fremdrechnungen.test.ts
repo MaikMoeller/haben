@@ -55,7 +55,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/rechnungen/extern (Postgres)
   beforeEach(async () => {
     mcpServer.resetRateLimitForTests();
     await leeren(sql)`truncate mcp_calls, mcp_tokens, inbox_outgoing, write_offs, allocations, journal_lines, journal_entries, invoice_lines, invoices,
-      invoice_number_counters, contact_versions, contacts, company cascade`;
+      invoice_number_counters, contact_versions, contacts, cost_centers, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, telefon, steuernummer, ust_id, bundesland, iban, versteuerung, kontenrahmen,
                                    payment_term_days, skonto)
       values (1, 'Erika Mustermann', 'Lindenstraße 12', '10969', 'Berlin', 'rechnung@mustermann.example', '+49 30 1234567', '13/345/67890',
@@ -358,6 +358,38 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/rechnungen/extern (Postgres)
       }),
     });
     expect(doppelt.status).toBe(400);
+    expect(await offene()).toBe(0);
+  });
+
+  it("kost1 und kost2 in angaben (#3806): 201 mit Kennung, ein leeres Feld gilt wie keins", async () => {
+    const t = await token(["rechnungen:extern"]);
+    const kst = await import("../kostenstellen/index.ts");
+    const kost1Id = await kst.createCostCenter(actor, { dimension: "kost1", code: "PV_1", name: "Photovoltaik" });
+    const created = await einliefern(t, pdf("k1"), { angaben: angaben({ kost1: "PV_1", kost2: "" }) });
+    expect(created.status).toBe(201);
+    const [row] = await sql`select angaben from inbox_outgoing where id = ${created.json!.id as string}`;
+    const vorschlag = await rechnungen.foreignInvoiceProposal({ bytes: pdf("k1"), filename: "Rechnung.pdf", mimeType: "application/pdf" }, row!.angaben);
+    expect(vorschlag).toMatchObject({ kost1Id, kost2Id: null });
+
+    // Dieselbe Datei noch einmal: der vorhandene Eintrag, auch wenn die Kennung inzwischen archiviert ist
+    await kst.setCostCenterArchived(actor, kost1Id, true);
+    const nochmal = await einliefern(t, pdf("k1"), { angaben: angaben({ kost1: "PV_1" }) });
+    expect(nochmal).toMatchObject({ status: 200, json: { id: created.json!.id } });
+  });
+
+  it("unbekannte und archivierte Kostenstelle in angaben ergibt 422 mit Feld, nichts wird abgelegt (#3806)", async () => {
+    const t = await token(["rechnungen:extern"]);
+    const kst = await import("../kostenstellen/index.ts");
+    const id = await kst.createCostCenter(actor, { dimension: "kost1", code: "ALT", name: "Alt" });
+    await kst.setCostCenterArchived(actor, id, true);
+    for (const [kost1, grund] of [
+      ["NEU", "gibt es nicht"],
+      ["ALT", "ist archiviert"],
+    ] as const) {
+      const abgelehnt = await einliefern(t, pdf("k2"), { angaben: angaben({ kost1 }) });
+      expect(abgelehnt.status).toBe(422);
+      expect(abgelehnt.json!.error!.issues).toEqual([{ path: "angaben.kost1", message: `Die Kostenstelle KOST1 „${kost1}“ ${grund}.` }]);
+    }
     expect(await offene()).toBe(0);
   });
 

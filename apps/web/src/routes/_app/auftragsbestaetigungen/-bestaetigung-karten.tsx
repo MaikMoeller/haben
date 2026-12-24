@@ -99,7 +99,7 @@ export function ConfirmationLines({ form, direct }: { form: ConfirmationFormStat
       // Ohne Steuerausweis (Kleinunternehmer) gelten die Preise ohne Wahl
       preise={{ special: form.special, priceMode: form.special ? null : form.priceMode, setPriceMode: form.setPriceMode }}
       units={direct.units}
-      catalog={{ articles: direct.articles, language: form.allContacts.find((c) => c.id === form.contactId)?.language ?? "de" }}
+      catalog={{ articles: direct.articles, language: form.allContacts.find((c) => c.id === form.contactId)?.language ?? "de", mitRabatt: true }}
       error={form.check.error}
       texte={{
         intro: form.intro,

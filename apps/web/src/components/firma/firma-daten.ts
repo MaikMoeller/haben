@@ -74,6 +74,8 @@ export function firmaDaten({
     foundedOn: text("foundedOn") || null,
     // Nur GmbH und UG wählen ihn; jede andere Rechtsform rechnet im Kalenderjahr
     wirtschaftsjahrBeginn: gesellschaft ? Number(text("wirtschaftsjahrBeginn") || company.wirtschaftsjahrBeginn) : 1,
+    ersteVoranmeldung: text("ersteVoranmeldung") || null,
+    ersteJahreserklaerung: Number(text("ersteJahreserklaerung")) || null,
     ohneVorsteuerabzug: form.get("ohneVorsteuerabzug") === "on",
     einkunftsart: text("einkunftsart") === "gewerbe" ? "gewerbe" : text("einkunftsart") === "selbstaendig" ? "selbstaendig" : null,
     taetigkeit: text("taetigkeit"),

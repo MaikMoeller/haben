@@ -20,8 +20,9 @@ export {
 } from "./archive.ts";
 export { datevAbschluss, type DatevAbschluss, type DatevVortrag } from "./datev-abschluss.ts";
 export { archivSearchParts, searchArchive, type ArchiveHit } from "./search.ts";
-export { exportFilename, exportYear, exportYears } from "./export.ts";
+export { backupArchive, exportFilename, exportYear, exportYears } from "./export.ts";
 export { toReadableStream } from "./export-zip.ts";
+export { archivJahre } from "./vollexport-jahre.ts";
 export { openItemsOverview, openLegacyItems, takeOverAll, takeOverLegacyItem } from "./legacy-open.ts";
 export { legacyVouchersForContact } from "./kontakt-altbestand.ts";
 export { externalImportOverview, storeLegacyVoucher, storeLegacyOrder, type LegacyOriginalFile, type LegacyKnownPayment } from "./legacy-store.ts";

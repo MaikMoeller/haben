@@ -1,5 +1,6 @@
 import { installedEricVersion } from "@haben/elster";
 import pkg from "../../../../../../package.json" with { type: "json" };
+import { jahresarchiveFehlen } from "../../../lib/backup-jahresarchive.ts";
 import { formatSize } from "../../../lib/format.ts";
 import { lastFileCheck } from "../../db/file-checks.ts";
 import { env } from "../../env.ts";
@@ -16,6 +17,8 @@ import { datenbankBytes, verzeichnisBytes } from "./speicher.ts";
 export interface BetriebsStatus {
   /** Format dieser Ausgabe; steigt, wenn ein Feld entfällt oder seine Bedeutung ändert. Neue Felder zählen nicht */
   schema: 1;
+  /** Die Instanz lässt nur Lesezugriffe auf die Buchhaltung zu. */
+  readonly: boolean;
   /** Version aus der package.json im Wurzelverzeichnis */
   version: string;
   /** Commit, aus dem das Image gebaut ist (Build-Argument HABEN_COMMIT); null ohne Angabe beim Bauen */
@@ -89,14 +92,20 @@ export async function betriebsStatus(options: BetriebsStatusOptions = {}): Promi
   const speicher = { datenbankBytes: datenbank, belegeBytes: belege, verwaist };
   return {
     schema: 1,
+    readonly: env().HABEN_READONLY,
     version: pkg.version,
     commit,
     eric,
     backup,
     speicher,
-    summary: { eric: ericKurz(eric), backup: sicherungKurz(backup), speicher: speicherKurz(speicher) },
+    summary: { eric: ericKurz(eric), backup: sicherungKurz(backup) + archivHinweis(overview), speicher: speicherKurz(speicher) },
     zeichen,
   };
+}
+
+// Nur der feste Hinweis für den Betreiber, keine freien Meldungen des Backup-Programms in die Instanzenliste.
+function archivHinweis(uebersicht: BackupOverview): string {
+  return jahresarchiveFehlen(uebersicht.lastBackup) ? " (Jahresarchive unvollständig)" : "";
 }
 
 /** Speicher kurz, in KB, MB oder GB wie die Dateigrößen in der App */
@@ -143,6 +152,7 @@ export function statusAlsText(status: BetriebsStatus): string {
   const version = status.commit ? `${status.version} (${status.commit.slice(0, 7)})` : status.version;
   return [
     `Version:          ${version}`,
+    ...(status.readonly ? ["Zugriff:          nur lesbar"] : []),
     `ERiC:             ${status.summary.eric}`,
     `Letzte Sicherung: ${status.summary.backup}`,
     `Speicher:         ${status.summary.speicher}`,

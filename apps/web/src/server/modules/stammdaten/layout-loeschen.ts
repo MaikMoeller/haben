@@ -7,13 +7,19 @@ import { checkLayoutSwitch, loadDesign, lockFooter } from "./letterhead.ts";
 
 /* Löschen eines eigenen Layouts (#113, #1651): Zuordnung zurück auf das eingebaute, ohne die Fußzeile über 4 Spalten zu bringen */
 
-/** Wo das Layout zugeordnet ist, gilt nach dem Löschen das eingebaute; das darf die Fußzeile nicht über 4 Spalten bringen */
+/**
+ * Wo das Layout zugeordnet ist, gilt nach dem Löschen das eingebaute; das darf die Fußzeile keines Markenprofils (#245)
+ * über 4 Spalten bringen
+ */
 async function checkRemoval(q: Db | Tx, id: string): Promise<void> {
-  const current = await loadDesign(q);
-  const layouts = Object.fromEntries(
-    Object.entries(current.layouts).map(([type, ref]) => [type, ref.kind === "eigen" && ref.id === id ? DEFAULT_LAYOUT : ref]),
-  ) as typeof current.layouts;
-  await checkLayoutSwitch(q, current, { ...current, layouts });
+  const profile = await q.select({ id: schema.letterheadProfiles.id }).from(schema.letterheadProfiles);
+  for (const profil of profile) {
+    const current = await loadDesign(q, profil.id);
+    const layouts = Object.fromEntries(
+      Object.entries(current.layouts).map(([type, ref]) => [type, ref.kind === "eigen" && ref.id === id ? DEFAULT_LAYOUT : ref]),
+    ) as typeof current.layouts;
+    await checkLayoutSwitch(q, current, { ...current, layouts });
+  }
 }
 
 /** Löscht ein eigenes Layout in einer Transaktion und räumt danach Renderer und Paket-Cache ab; nacheinander je Layout ruft es deleteLayout */

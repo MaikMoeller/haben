@@ -12,6 +12,7 @@ import {
   readCsvTable,
   suggestMapping,
 } from "@haben/import";
+import { assetDateIssue } from "@haben/core";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
@@ -125,6 +126,9 @@ async function plan(
     return { rows, problem: null, apply: async (tx) => ({ created: await insertImportedArticles(tx, fresh(rows)) }) };
   }
   if (!options.stichtag) throw new CsvImportError("Für Anlagen fehlt der erste Tag in Haben.");
+  // Vor den Zeilen: Der Plan der degressiven AfA rechnet schon mit dem Jahr des Stichtags (#3804)
+  const late = assetDateIssue(options.stichtag);
+  if (late) throw new CsvImportError(`Erster Tag in Haben: ${late}`);
   const rows = await planAssetImport(q, table, mapping, options.stichtag);
   return {
     rows,

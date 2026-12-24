@@ -78,6 +78,12 @@ Feldvertrag Version 1. Ein Feld mit „Immer da: nein“ kann fehlen; in Typst m
 | `title` | `string` | ja | ja | Überschrift auf dem Blatt, z. B. „Rechnung“ oder „Angebot“ |
 | `reference` | `null \| string` | ja | ja | Bezugszeile unter der Überschrift, etwa auf die stornierte Rechnung |
 | `senderLine` | `string` | ja | ja | Kleine Absenderzeile über dem Anschriftfeld |
+| `sender` | `object` | ja |  | Absender mit den Angaben des Markenprofils, das der Beleg nutzt (Einstellungen › Beleggestaltung › Markenprofile) |
+| `sender.name` | `string` | ja |  | Firmenname aus den Firmendaten, wie in author |
+| `sender.brand` | `null \| string` | ja |  | Marke des Markenprofils, z. B. für einen Schriftzug im Briefkopf; null ohne |
+| `sender.email` | `string` | ja |  | E-Mail-Adresse, die des Markenprofils oder aus den Firmendaten |
+| `sender.phone` | `null \| string` | ja |  | Telefonnummer, die des Markenprofils oder aus den Firmendaten; null ohne |
+| `sender.website` | `null \| string` | ja |  | Website des Markenprofils; null ohne |
 | `recipient` | `string[]` | ja | ja | Anschrift des Empfängers, eine Zeile je Eintrag |
 | `meta` | `object[]` | ja | ja | Angaben rechts neben der Anschrift: Nummer, Datum, Leistungsdatum, Kundennummer, Referenzen |
 | `meta[].label` | `string` | ja |  | Bezeichnung, links |
@@ -287,6 +293,12 @@ Feldvertrag Version 1. Ein Feld mit „Immer da: nein“ kann fehlen; in Typst m
 | `title` | `string` | ja | ja | Überschrift auf dem Blatt, z. B. „Rechnung“ oder „Angebot“ |
 | `reference` | `null \| string` | ja |  | Bezugszeile unter der Überschrift, etwa auf die stornierte Rechnung |
 | `senderLine` | `string` | ja | ja | Kleine Absenderzeile über dem Anschriftfeld |
+| `sender` | `object` | ja |  | Absender mit den Angaben des Markenprofils, das der Beleg nutzt (Einstellungen › Beleggestaltung › Markenprofile) |
+| `sender.name` | `string` | ja |  | Firmenname aus den Firmendaten, wie in author |
+| `sender.brand` | `null \| string` | ja |  | Marke des Markenprofils, z. B. für einen Schriftzug im Briefkopf; null ohne |
+| `sender.email` | `string` | ja |  | E-Mail-Adresse, die des Markenprofils oder aus den Firmendaten |
+| `sender.phone` | `null \| string` | ja |  | Telefonnummer, die des Markenprofils oder aus den Firmendaten; null ohne |
+| `sender.website` | `null \| string` | ja |  | Website des Markenprofils; null ohne |
 | `recipient` | `string[]` | ja | ja | Anschrift des Empfängers, eine Zeile je Eintrag |
 | `meta` | `object[]` | ja | ja | Angaben rechts neben der Anschrift: Nummer, Datum, Leistungsdatum, Kundennummer, Referenzen |
 | `meta[].label` | `string` | ja |  | Bezeichnung, links |

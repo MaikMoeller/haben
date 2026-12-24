@@ -216,7 +216,6 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
       return `Nr. ${result.number} gebucht: ${cashBookingLabel(kind, data.rechtsform)} über ${formatEuro(amount)}.`;
     }
     const invoiceId = String(values.get("invoiceId") ?? "");
-    const skonto = values.get("skonto") === "on";
     const invoice = data.openInvoices.find((i) => i.id === invoiceId);
     const number = invoice?.number ?? "";
     // Mehr als offen: Rechnung voll, der Rest als weitere Einnahme mit der gewählten Steuer (#455)
@@ -231,8 +230,11 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
       const result = await createForInvoice({ data: { invoiceId, date, amount: invoice.open, text, extra } });
       return `Nr. ${result.number} gebucht: Bareinnahme Rechnung ${number} über ${formatEuro(invoice.open)}, dazu ${formatEuro(extra.amount)} als weitere Einnahme (${bareinnahmeText(extra.steuer)}).`;
     }
-    const result = await createForInvoice({ data: { invoiceId, date, amount, text, skonto } });
-    return `Nr. ${result.number} gebucht: Bareinnahme Rechnung ${number} über ${formatEuro(amount)}${skonto ? ", Rest als Skonto ausgebucht" : ""}.`;
+    // Angehakt trägt das Kästchen den Rest, den es nennt (CashInvoiceFields)
+    const rest = values.get("skonto");
+    const skonto = rest === null ? {} : { skonto: true, restBetrag: Number(rest) };
+    const result = await createForInvoice({ data: { invoiceId, date, amount, text, ...skonto } });
+    return `Nr. ${result.number} gebucht: Bareinnahme Rechnung ${number} über ${formatEuro(amount)}${rest === null ? "" : ", Rest als Skonto ausgebucht"}.`;
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {

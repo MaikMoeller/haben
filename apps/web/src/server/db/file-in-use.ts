@@ -23,6 +23,7 @@ export interface FileReference {
 export const FILE_REFERENCES: readonly FileReference[] = [
   { table: "shareholder_resolutions", column: "sha256", nameColumn: "filename", label: "Gesellschafterbeschluss-Vorlage" },
   { table: "shareholder_resolution_files", column: "sha256", nameColumn: "filename", label: "Unterschriebenes Gesellschafterprotokoll" },
+  { table: "bank_statements", column: "sha256", nameColumn: "filename", label: "Kontoauszug" },
   { table: "allocation_files", column: "sha256", nameColumn: "filename", label: "Beleg einer Direktbuchung" },
   { table: "documents", column: "sha256", nameColumn: "filename", label: "Beleg" },
   { table: "archive_files", column: "sha256", nameColumn: "filename", label: "Archivdatei" },
@@ -60,10 +61,10 @@ export const HASHES_WITHOUT_FILE: Record<string, string> = {
   "bank_imports.sha256": "Auszugsdatei wird nicht gespeichert",
   "beleg_layouts.sha256": "Typst-Quelltext steht in der Tabelle",
   "beleg_layouts.approved_sha256": "Freigabe des Quelltexts",
-  "company_logo.sha256": "Bild steht in der Tabelle (bytea)",
   "custom_fonts.sha256": "Schriftdatei steht in der Tabelle (bytea)",
   "invoices.xml_sha256": "XML steht in der Tabelle",
-  "letterhead_background.sha256": "Bild steht in der Tabelle (bytea)",
+  "letterhead_profiles.background_sha256": "Briefpapier steht in der Tabelle (bytea, #245)",
+  "letterhead_profiles.logo_sha256": "Logo steht in der Tabelle (bytea, #245)",
   "seal_contents.sha256": "Inhalt eines Siegels steht in der Tabelle (bytea, #2780)",
   "store_reports.sha256": "dieselbe Datei steht in archive_files (archive_file_id)",
 };

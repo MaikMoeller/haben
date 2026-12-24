@@ -42,12 +42,14 @@ export const recurringInputSchema = z.object({
   sendByMail: z.boolean().default(false),
   /** Überweisung oder Lastschrift (#445); fehlt = Überweisung */
   paymentMethod: z.enum(PAYMENT_METHODS).default("ueberweisung"),
+  /** Markenprofil der Rechnungen (#245); null = das des Kunden, sonst das Standardprofil. Die REST-API setzt es nicht */
+  letterheadProfileId: z.uuid().nullable().default(null),
 });
 
 export type RecurringInput = z.input<typeof recurringInputSchema>;
 
 export const recurringPatchSchema = recurringInputSchema
-  .omit({ active: true, mode: true, sendByMail: true, groupedNumbering: true })
+  .omit({ active: true, mode: true, sendByMail: true, groupedNumbering: true, letterheadProfileId: true })
   .extend({
     // Wie bisher: die REST-API hat keine Kostenzuordnungen an Positionen.
     lines: recurringLines(draftLineSchema),

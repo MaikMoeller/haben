@@ -163,6 +163,19 @@ export function layoutBeispiele(): LayoutBeispiel[] {
     ...briefkopf(),
   };
   const mahnung = musterMahnung(briefkopf(), gmbhSeller);
+  // Markenprofil (#245): Marke, Website und Kontaktangaben des Profils, in der eigenen Fußzeile über {marke} und {website}
+  const markenKopf = briefkopf({ footerColumns: ["{marke}\n{firma}\n{strasse}\n{plz} {ort}\n{website}", "{email}\n{telefon}", "Steuernummer {steuernummer}"] });
+  const markenRechnung = {
+    ...sampleDocument({}),
+    seller: {
+      ...sampleSeller,
+      marke: "Mustermann Design",
+      website: "www.mustermann-design.example",
+      email: "hallo@mustermann-design.example",
+      profil: { id: "8d0f6a4e-2c11-4c3e-9a55-3f1c2b7d9e01", name: "Design" },
+    },
+    ...markenKopf,
+  };
   const beleg = (name: string, data: object, lh: Letterhead = {}): LayoutBeispiel => ({ name, art: "beleg", data: templateInputs(data, lh) });
   const steuer = { steuer: [sampleSeller.steuernummer, sampleSeller.ustId].filter((x): x is string => Boolean(x)) };
   const rechnungBeleg = (name: string, data: object, lh: Letterhead = {}): LayoutBeispiel => ({ ...beleg(name, data, lh), ...steuer });
@@ -173,6 +186,7 @@ export function layoutBeispiele(): LayoutBeispiel[] {
     rechnungBeleg("Rechnung in Fremdwährung", pdfData(fremd)),
     rechnungBeleg("Rechnung als Kleinunternehmer", pdfData(klein)),
     rechnungBeleg("Rechnung mit Aufbewahrungshinweis", pdfData({ ...rechnung, propertyRetention: true }), kopf),
+    rechnungBeleg("Rechnung einer Marke", pdfData(markenRechnung), markenKopf),
     rechnungBeleg("Stornorechnung", pdfData(storno)),
     rechnungBeleg("Rechnung mit Überschriften, Zwischensumme und Paketpreis", pdfData(paketMitGliederung())),
     {

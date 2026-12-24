@@ -10,6 +10,7 @@ import { DauerbelegTermine, type DauerbelegState } from "./DauerbelegTeile.tsx";
 // gebraucht, geprüft werden nur die Fehler je Feld
 vi.mock("../server/functions/contacts.ts", () => ({ getContactDetail: vi.fn(), saveContact: vi.fn() }));
 vi.mock("../server/functions/bankverbindungen.ts", () => ({ getBankverbindungAuswahl: vi.fn() }));
+vi.mock("../server/functions/markenprofile.ts", () => ({ getMarkenprofilAuswahl: vi.fn() }));
 
 /*
  * Kategorie je Position (#355, #2875): Eine Fläche gibt es bei Miete und häuslichem Arbeitszimmer (`flaecheIssues` in

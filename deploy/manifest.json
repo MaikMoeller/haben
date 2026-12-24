@@ -179,6 +179,90 @@
         "type": "string",
         "format": "uri"
       },
+      "HABEN_MAIL_SMTP_HOST": {
+        "ebene": "instanz",
+        "description": "SMTP-Server für alle ausgehenden E-Mails.",
+        "type": "string",
+        "maxLength": 253,
+        "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+      },
+      "HABEN_MAIL_SMTP_PORT": { "ebene": "instanz", "description": "Port für SMTP, meist 465 oder 587.", "type": "string", "pattern": "^[0-9]{1,5}$" },
+      "HABEN_MAIL_SMTP_SECURE": {
+        "ebene": "instanz",
+        "description": "true für direktes TLS, false für verpflichtendes STARTTLS.",
+        "type": "string",
+        "enum": ["true", "false"]
+      },
+      "HABEN_MAIL_SMTP_USER": {
+        "ebene": "instanz",
+        "description": "Benutzername für SMTP.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 320,
+        "pattern": "^[^\\p{Cc}]+$"
+      },
+      "HABEN_MAIL_SMTP_PASSWORD": {
+        "ebene": "instanz",
+        "geheim": true,
+        "description": "Passwort für SMTP.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "allOf": [{ "pattern": "^[^\\p{Cc}]+$" }, { "pattern": "\\S" }]
+      },
+      "HABEN_MAIL_FROM": { "ebene": "instanz", "description": "Absenderadresse für SMTP, optional mit Name.", "type": "string", "maxLength": 524 },
+      "HABEN_MAIL_IMAP_HOST": {
+        "ebene": "instanz",
+        "description": "IMAP-Server für das Belegpostfach.",
+        "type": "string",
+        "maxLength": 253,
+        "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+      },
+      "HABEN_MAIL_IMAP_PORT": { "ebene": "instanz", "description": "Port für IMAP, meist 993 oder 143.", "type": "string", "pattern": "^[0-9]{1,5}$" },
+      "HABEN_MAIL_IMAP_SECURE": {
+        "ebene": "instanz",
+        "description": "true für direktes TLS, false für verpflichtendes STARTTLS. Ohne Angabe direktes TLS außer auf Port 143.",
+        "type": "string",
+        "enum": ["true", "false"]
+      },
+      "HABEN_MAIL_IMAP_USER": {
+        "ebene": "instanz",
+        "description": "Benutzername für IMAP.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 320,
+        "pattern": "^[^\\p{Cc}]+$"
+      },
+      "HABEN_MAIL_IMAP_PASSWORD": {
+        "ebene": "instanz",
+        "geheim": true,
+        "description": "Passwort für IMAP.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "allOf": [{ "pattern": "^[^\\p{Cc}]+$" }, { "pattern": "\\S" }]
+      },
+      "HABEN_MAIL_IMAP_FOLDER": {
+        "ebene": "instanz",
+        "description": "Fester Ordner für Eingangsrechnungen, sonst Auswahl in Haben.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "pattern": "^[^\\p{Cc}]+$"
+      },
+      "HABEN_SYSTEM_SMTP_URL": {
+        "ebene": "betreiber",
+        "geheim": true,
+        "description": "SMTP-Zugang für Mails an den Inhaber. Nur zusammen mit HABEN_SYSTEM_MAIL_FROM.",
+        "type": "string"
+      },
+      "HABEN_SYSTEM_MAIL_FROM": {
+        "ebene": "betreiber",
+        "description": "Absender des Systemversands an den Inhaber.",
+        "type": "string",
+        "format": "email",
+        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+      },
       "ANTHROPIC_API_KEY": { "ebene": "instanz", "geheim": true, "description": "Schlüssel für die KI-Auslesung von Belegen mit Claude.", "type": "string" },
       "EXTRACTION_PROVIDER": {
         "ebene": "instanz",
@@ -279,6 +363,19 @@
         "description": "HTTPS-Adresse des Firmenportals ohne Pfad. Nur mit SSO und ohne HABEN_FIRMEN.",
         "type": "string"
       },
+      "HABEN_READONLY": {
+        "ebene": "instanz",
+        "description": "Anmelden, Lesen und Exportieren erlauben, fachliche Änderungen und Hintergrundjobs anhalten.",
+        "default": "false",
+        "type": "string",
+        "enum": ["true", "false"]
+      },
+      "HABEN_READONLY_HINWEIS": {
+        "ebene": "instanz",
+        "description": "Zusatz zum Hinweis auf den Nur-Lese-Modus nach der Anmeldung.",
+        "type": "string",
+        "maxLength": 500
+      },
       "HABEN_BETREIBER_DIR": {
         "ebene": "betreiber",
         "description": "Verzeichnis im Container mit Marke, Zeichen, Schrift und Stil des Betreibers.",
@@ -327,6 +424,41 @@
           ]
         },
         "then": { "required": ["EXTRACTION_BASE_URL", "EXTRACTION_MODEL"] }
+      },
+      {
+        "if": {
+          "anyOf": [
+            { "required": ["HABEN_MAIL_SMTP_HOST"], "properties": { "HABEN_MAIL_SMTP_HOST": { "pattern": "." } } },
+            { "required": ["HABEN_MAIL_SMTP_PORT"], "properties": { "HABEN_MAIL_SMTP_PORT": { "pattern": "." } } },
+            { "required": ["HABEN_MAIL_SMTP_SECURE"], "properties": { "HABEN_MAIL_SMTP_SECURE": { "pattern": "." } } },
+            { "required": ["HABEN_MAIL_SMTP_USER"], "properties": { "HABEN_MAIL_SMTP_USER": { "pattern": "." } } },
+            { "required": ["HABEN_MAIL_SMTP_PASSWORD"], "properties": { "HABEN_MAIL_SMTP_PASSWORD": { "pattern": "." } } },
+            { "required": ["HABEN_MAIL_FROM"], "properties": { "HABEN_MAIL_FROM": { "pattern": "." } } }
+          ]
+        },
+        "then": {
+          "required": [
+            "HABEN_MAIL_SMTP_HOST",
+            "HABEN_MAIL_SMTP_PORT",
+            "HABEN_MAIL_SMTP_SECURE",
+            "HABEN_MAIL_SMTP_USER",
+            "HABEN_MAIL_SMTP_PASSWORD",
+            "HABEN_MAIL_FROM"
+          ]
+        }
+      },
+      {
+        "if": {
+          "anyOf": [
+            { "required": ["HABEN_MAIL_IMAP_HOST"], "properties": { "HABEN_MAIL_IMAP_HOST": { "pattern": "." } } },
+            { "required": ["HABEN_MAIL_IMAP_PORT"], "properties": { "HABEN_MAIL_IMAP_PORT": { "pattern": "." } } },
+            { "required": ["HABEN_MAIL_IMAP_USER"], "properties": { "HABEN_MAIL_IMAP_USER": { "pattern": "." } } },
+            { "required": ["HABEN_MAIL_IMAP_PASSWORD"], "properties": { "HABEN_MAIL_IMAP_PASSWORD": { "pattern": "." } } },
+            { "required": ["HABEN_MAIL_IMAP_FOLDER"], "properties": { "HABEN_MAIL_IMAP_FOLDER": { "pattern": "." } } },
+            { "required": ["HABEN_MAIL_IMAP_SECURE"], "properties": { "HABEN_MAIL_IMAP_SECURE": { "pattern": "." } } }
+          ]
+        },
+        "then": { "required": ["HABEN_MAIL_IMAP_HOST", "HABEN_MAIL_IMAP_PORT", "HABEN_MAIL_IMAP_USER", "HABEN_MAIL_IMAP_PASSWORD"] }
       }
     ]
   }

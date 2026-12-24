@@ -11,6 +11,8 @@ import {
   type Suggestion,
   sphaerenAktiv,
   suggestDirectBooking,
+  kartenausgleichGegenkonten,
+  findTransferCounterpart,
   suggestLohnsteuer,
   zahlungsReferenz,
 } from "@haben/core";
@@ -24,6 +26,7 @@ import { reassignmentSourcesForTransactions } from "./allocation-reassignment.ts
 import type { AllocationInput, SplitInput } from "./allocation.ts";
 import { learnedDirectSuggestions } from "./learned-suggestions.ts";
 import { openItems } from "./offene-posten.ts";
+import { referenzGegenbuchungen } from "./geldtransit-referenz.ts";
 import { gebuehrPartnerLaden, listTransactions, UMSATZ_LISTENLIMIT, type UmsatzSuche } from "./transaction-list.ts";
 import { offeneUebertragsKandidaten } from "./uebertrag-kandidaten.ts";
 import { nachStatusSortieren, type UmsatzSortierung } from "./umsatzliste.ts";
@@ -52,6 +55,11 @@ export type Bestaetigung =
   | { split: SplitInput; text: string }
   /** Geldtransit zwischen zwei eigenen Konten: beide Umsätze, die Gegenbuchung ist eindeutig (#2856) */
   | { transfer: { transactionId: string; counterpartId: string }; text: string };
+
+const geldtransitBestaetigung = (transactionId: string, counterpartId: string, gegenkonto: { name: string }): Bestaetigung => ({
+  transfer: { transactionId, counterpartId },
+  text: `Geldtransit mit ${gegenkonto.name}`,
+});
 
 type Kost1 = { id: string; code: string; name: string };
 
@@ -136,6 +144,23 @@ export function bestaetigungFuer(
 }
 
 /**
+ * Umsätze, die nur nach ihrem Text ein Kartenausgleich wären, weil die Gegenbuchung fehlt (#521): Wie in der Detailansicht
+ * gilt dann das Gelernte, etwa die Jahresgebühr zur Kreditkarte.
+ */
+async function ohneKartenausgleich(umsatze: Umsatz[], own: Awaited<ReturnType<typeof ownAccounts>>) {
+  const ids = new Set<string>();
+  for (const row of umsatze) {
+    const account = own.find((a) => a.id === row.bankAccountId);
+    if (!account || !suggestDirectBooking(row, account, own)?.kartenausgleich) continue;
+    const gegen = kartenausgleichGegenkonten(account, own);
+    const vorrat = await offeneUebertragsKandidaten([-row.amount], row.bookingDate, row.bookingDate);
+    const aufGegenkonten = vorrat.filter((c) => gegen.konten.includes(c.bankAccountId));
+    if (!findTransferCounterpart(row, null, aufGegenkonten, gegen.passt, true)) ids.add(row.id);
+  }
+  return ids;
+}
+
+/**
  * Hinweis je Umsatz; Vorschläge für direkte Buchungen hängen am Konto des Umsatzes, auch in „Alle Konten“. Wer mehrmals
  * mit denselben Posten fragt, gibt seine `verteilung` mit.
  */
@@ -148,10 +173,16 @@ export async function mitHinweisen(
 ) {
   const lohnsteuer = await lstaZahlbetraege();
   const learned = await learnedDirectSuggestions(umsatze.filter((row) => !row.duplicatePending && row.open !== 0 && row.open === row.amount));
+  // Nur mit Gelerntem kommt es darauf an, ob es die Gegenbuchung gibt
+  const gelerntStattAusgleich = await ohneKartenausgleich(
+    umsatze.filter((row) => learned.has(row.id)),
+    own,
+  );
   const company = await loadCompany();
   const { rechtsform, kontenrahmen } = company;
   const mitSphaere = sphaerenAktiv(company) ? new Map((await listCostCenters()).filter((k) => k.sphaere && !k.archivedAt).map((k) => [k.id, k])) : null;
   const zahlungsdienstleister = new Set(konten.filter((konto) => konto.purpose === "zahlungsdienstleister").map((konto) => konto.id));
+  const ueberReferenz = await referenzGegenbuchungen(umsatze, own);
   const uebertraege = new Set<string>();
   // Dieselben Umsätze, die unten einen Vorschlag bekommen können
   const posten = await verteilung(
@@ -164,12 +195,18 @@ export async function mitHinweisen(
     // Gekennzeichnete Umsätze auf privaten Konten sind erledigt, ohne gebucht zu sein (#1088): nicht „Offen"
     if (row.privat) return { ...row, suggestion: null, bestaetigung: null, hint: "privat" as const };
     if (row.open === 0) return { ...row, suggestion: null, bestaetigung: null, hint: "zugeordnet" as const };
+    // Dieselbe Referenz auf der Bank und beim Dienstleister (#1949): Ein Beleg oder eine gelernte Kategorie gehört zur Zahlung im
+    // Konto des Dienstleisters und buchte den Aufwand hier ein zweites Mal. Ein Privatkonto gegenüber bleibt in der Detailansicht
+    const gegen = ueberReferenz.get(row.id);
+    if (gegen && aufKontoAngeboten("geldtransit", gegen.konto.purpose))
+      return { ...row, suggestion: null, bestaetigung: geldtransitBestaetigung(row.id, gegen.gegenbuchung.id, gegen.konto), hint: "vorschlag" as const };
     const current = own.find((account) => account.id === row.bankAccountId);
     const konto = konten.find((k) => k.id === row.bankAccountId);
     const purpose = konto?.purpose ?? "geschaeft";
     const match = posten.get(row.id)?.[0];
     // PayPal auf dem Bankkonto braucht die Gegenbuchung, die erst die Detailansicht sucht.
     let direct = !match && row.open === row.amount && current ? suggestDirectBooking(row, current, own) : null;
+    if (gelerntStattAusgleich.has(row.id)) direct = null;
     // Wie die Detailansicht: Lastschrift des Finanzamts über den Betrag einer Lohnsteuer-Anmeldung, vor dem Gelernten
     if (!match && !direct && row.open === row.amount) direct = suggestLohnsteuer(row, lohnsteuer);
     // Gelernte Buchungsarten müssen auf diesem Konto zulässig sein (#873).
@@ -244,7 +281,7 @@ async function uebertraegeErgaenzen(
     const gegenkonto = gegen && konto(gegen.bankAccountId);
     // Nur zwischen Bankkonten: ein Zahlungsdienstleister oder Privatkonto auf der Gegenseite bleibt in der Detailansicht
     if (!gegen || !gegenkonto || gegenkonto.provider || !aufKontoAngeboten("geldtransit", gegenkonto.purpose)) continue;
-    zeile.bestaetigung = { transfer: { transactionId: zeile.id, counterpartId: gegen.id }, text: `Geldtransit mit ${gegenkonto.name}` };
+    zeile.bestaetigung = geldtransitBestaetigung(zeile.id, gegen.id, gegenkonto);
     zeile.hint = "vorschlag";
   }
 }

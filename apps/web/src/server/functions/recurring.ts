@@ -1,7 +1,7 @@
 import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { contactsLastUsed, listContacts, listTextBlocks, listUnits, loadCompany } from "../modules/stammdaten/index.ts";
+import { contactsLastUsed, editorArticles, listContacts, listMarkenprofile, listTextBlocks, listUnits, loadCompany } from "../modules/stammdaten/index.ts";
 import { authMiddleware } from "../middleware.ts";
 import {
   createRecurring,
@@ -19,16 +19,22 @@ import { today } from "../today.ts";
 import { detailId } from "./schemas.ts";
 
 async function formContext() {
-  const [company, textBlocks, units, contacts, lastUsed, kostenstellen] = await Promise.all([
+  const [company, textBlocks, units, contacts, lastUsed, kostenstellen, articles, markenprofile] = await Promise.all([
     loadCompany(),
     listTextBlocks(),
     listUnits(),
     listContacts(),
     contactsLastUsed("kunde"),
     kostenstellenZurWahl(),
+    editorArticles(),
+    listMarkenprofile(),
   ]);
   return {
+    /** Katalog wie im Rechnungseditor, mit den Rabatten je Kunde (#3826) */
+    articles,
     kostenstellen,
+    /** Markenprofile (#245); die Auswahl erst ab dem zweiten */
+    markenprofile: markenprofile.map(({ id, name, isDefault, bankverbindungId }) => ({ id, name, isDefault, bankverbindungId })),
     textBlocks: textBlocks.map(({ id, name, kind, text, contactId }) => ({ id, name, kind, text, contactId })),
     /** Eigene Einheiten (#748), ohne archivierte */
     units: units.filter((unit) => !unit.archivedAt).map((unit) => unit.label),
@@ -45,6 +51,8 @@ async function formContext() {
       taxTreatment: c.taxTreatment,
       taxExemption: c.taxExemption,
       paymentTermDays: c.paymentTermDays,
+      /** Sprache der erzeugten Rechnungen, für die Texte der Artikel */
+      language: c.language,
       lastUsed: lastUsed.get(c.id) ?? null,
     })),
     defaults: { paymentTermDays: company.paymentTermDays, format: company.defaultFormat, kleinunternehmer: company.kleinunternehmer },

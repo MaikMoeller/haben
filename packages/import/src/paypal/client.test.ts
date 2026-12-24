@@ -48,6 +48,34 @@ function api(options: { pageSize?: number; rows?: Row[]; respond?: (call: Call) 
 }
 
 describe("PayPalClient", () => {
+  it("liest die Bankreferenz (bank_reference_id) der Zeile, die PayPal damit liefert (#1949)", async () => {
+    const zeile = (id: string, bankReferenz: Record<string, unknown>) => ({
+      transaction_info: {
+        transaction_id: id,
+        transaction_event_code: "T0300",
+        transaction_initiation_date: "2026-10-06T09:14:00+0000",
+        transaction_amount: { currency_code: "EUR", value: "6.99" },
+        transaction_status: "P",
+        ...bankReferenz,
+      },
+    });
+    const { client } = api({
+      rows: [
+        zeile("A", { bank_reference_id: " 1234567890123 " }),
+        zeile("B", { bank_reference_id: "" }),
+        zeile("C", { bank_reference_id: null }),
+        zeile("D", {}),
+      ],
+    });
+    const gelesen = await client().transactions("2026-10-01", "2026-10-31");
+    expect(gelesen.map((t) => [t.id, t.bankReferenceId])).toEqual([
+      ["A", "1234567890123"],
+      ["B", undefined],
+      ["C", undefined],
+      ["D", undefined],
+    ]);
+  });
+
   it("meldet sich mit Client-ID und Secret an, nutzt das Token weiter und liefert die Kontokennung", async () => {
     const { calls, client } = api();
     const c = client();

@@ -24,7 +24,7 @@ import { accountName, herkunftVerweise } from "./journal.ts";
 import { UserError } from "../../errors.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { BOOKS, type Books, type Posting } from "./ledger-typen.ts";
-import { type LedgerRange, wirtschaftsjahrRange } from "./ledger-zeitraum.ts";
+import { bilanzBeginn, type LedgerRange, wirtschaftsjahrRange } from "./ledger-zeitraum.ts";
 
 export { type LedgerRange, ledgerPeriodSchema, ledgerRange, ledgerRangeDerFirma } from "./ledger-zeitraum.ts";
 
@@ -137,9 +137,9 @@ const yearStart = (einstellung: WirtschaftsjahrEinstellung, date: string) => wir
 const OPENING_SOURCE = "eroeffnung" as const;
 
 /**
- * Saldenvorträge aus allen Vorjahren zum Jahresbeginn, nur für GmbH und UG: Sie bilanzieren, Bestandskonten laufen weiter
- * und das Ergebnis steht als Gewinn- oder Verlustvortrag im Eigenkapital (carryForward in @haben/core). Im
- * Einzelunternehmen mit EÜR beginnt jedes Jahr bei null wie bisher. Vorgetragen wird im Kontenrahmen der Firmendaten;
+ * Saldenvorträge aus allen Vorjahren zum Jahresbeginn, nur bei Bilanzierung: Bestandskonten laufen weiter und das
+ * Ergebnis steht im Eigenkapital (GmbH und UG: carryForward, Einzelunternehmen ab `bilanzBeginn`:
+ * einzelunternehmerVortrag, beide in @haben/core). Im Einzelunternehmen mit EÜR beginnt jedes Jahr bei null wie bisher. Vorgetragen wird im Kontenrahmen der Firmendaten;
  * Vorjahre in einem anderen Kontenrahmen bleiben außen vor, ihre Kontonummern bedeuten etwas anderes.
  */
 async function openingBalances(start: string, q: Db | Tx = db): Promise<{ kontenrahmen: Kontenrahmen; balances: Map<string, Cents> }> {
@@ -148,19 +148,14 @@ async function openingBalances(start: string, q: Db | Tx = db): Promise<{ konten
   if (gewinnermittlungImJahr(company, wirtschaftsjahrZu(start, einstellung).jahr) !== "bilanz") {
     return { kontenrahmen: company.kontenrahmen, balances: new Map() };
   }
+  const beginn = bilanzBeginn(company);
   const e = schema.journalEntries;
   const l = schema.journalLines;
   const rows = await q
     .select({ account: l.account, saldo: sql<string>`sum(${l.debit} - ${l.credit})` })
     .from(l)
     .innerJoin(e, eq(l.entryId, e.id))
-    .where(
-      and(
-        lt(e.date, start),
-        eq(e.kontenrahmen, company.kontenrahmen),
-        company.bilanzAbJahr !== null ? gte(e.date, wirtschaftsjahrRange(einstellung, company.bilanzAbJahr).from) : undefined,
-      ),
-    )
+    .where(and(lt(e.date, start), eq(e.kontenrahmen, company.kontenrahmen), beginn ? gte(e.date, beginn) : undefined))
     .groupBy(l.account);
   return {
     kontenrahmen: company.kontenrahmen,

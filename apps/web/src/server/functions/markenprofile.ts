@@ -1,0 +1,51 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import {
+  listMarkenprofile,
+  markenprofilAendern,
+  markenprofilAlsStandard,
+  markenprofilAnlegen,
+  markenprofilLoeschen,
+  markenprofilSchema,
+} from "../modules/stammdaten/index.ts";
+import { authMiddleware } from "../middleware.ts";
+
+/* Markenprofile (#245) für die Einstellungen › Beleggestaltung */
+
+export const getMarkenprofile = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(() => listMarkenprofile());
+
+/** Auswahl am Kontakt und in der Serienrechnung: Name und Standard, das Standardprofil zuerst */
+export const getMarkenprofilAuswahl = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async () => (await listMarkenprofile()).map(({ id, name, isDefault, bankverbindungId }) => ({ id, name, isDefault, bankverbindungId })));
+
+export const createMarkenprofil = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(markenprofilSchema)
+  .handler(async ({ data, context }) => ({ id: await markenprofilAnlegen(context.user.id, data) }));
+
+export const updateMarkenprofil = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ id: z.uuid(), profil: markenprofilSchema }))
+  .handler(async ({ data, context }) => {
+    await markenprofilAendern(context.user.id, data.id, data.profil);
+    return { ok: true };
+  });
+
+export const setStandardMarkenprofil = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.uuid())
+  .handler(async ({ data, context }) => {
+    await markenprofilAlsStandard(context.user.id, data);
+    return { ok: true };
+  });
+
+export const deleteMarkenprofil = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.uuid())
+  .handler(async ({ data, context }) => {
+    await markenprofilLoeschen(context.user.id, data);
+    return { ok: true };
+  });

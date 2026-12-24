@@ -35,6 +35,12 @@ export function senderLine(seller: Seller): string {
   return [seller.name, ...(seller.adresszusatz ? [seller.adresszusatz] : []), seller.strasse, `${seller.plz} ${seller.ort}`].join(" · ");
 }
 
+/** Absender für eigene Layouts (Feld sender): Firmenname, Marke und Kontaktangaben des Markenprofils (#245) */
+export function senderData(seller: Seller) {
+  const oder = (wert: string | undefined) => wert?.trim() || null;
+  return { name: seller.name, brand: oder(seller.marke), email: seller.email, phone: oder(seller.telefon), website: oder(seller.website) };
+}
+
 /**
  * Empfängerblock aller Belege, eine Zeile je Eintrag: Name des Käufers, bei einem Ansprechpartner „z. Hd. …“ (#424),
  * dann die Anschrift. Die Zeile kommt als Eintrag im Feld `recipient` bei jeder Vorlage an, auch bei eigenen.

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 /** Selbstsigniertes Zertifikat mit Schlüssel für Tests, erzeugt mit openssl; null, wenn openssl fehlt. Nichts davon liegt im Repository. */
-export function makeTestCertificate(days = 30): { certificatePem: string; privateKeyPem: string } | null {
+export function makeTestCertificate(days = 30, local = false): { certificatePem: string; privateKeyPem: string } | null {
   const dir = mkdtempSync(join(tmpdir(), "haben-zertifikat-"));
   try {
     execFileSync(
@@ -23,6 +23,7 @@ export function makeTestCertificate(days = 30): { certificatePem: string; privat
         String(days),
         "-subj",
         "/CN=haben-test",
+        ...(local ? ["-addext", "subjectAltName=IP:127.0.0.1"] : []),
       ],
       {
         stdio: "ignore",

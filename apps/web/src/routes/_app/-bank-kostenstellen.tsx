@@ -45,6 +45,7 @@ export function BankKostenstellenWahl({
   onChange,
   label = "",
   kost1Pflicht = false,
+  describedBy,
 }: {
   kostenstellen: readonly KostenstellenWahlwert[];
   wert: BankKostenwahl;
@@ -53,6 +54,8 @@ export function BankKostenstellenWahl({
   label?: string;
   /** Mit eingeschalteten Sphären braucht die Buchung eine KOST1 (#3325); ob sie eine Sphäre hat, prüft der Server */
   kost1Pflicht?: boolean;
+  /** `id` eines gemeinsamen Hinweises über den Feldern */
+  describedBy?: string;
 }) {
   const wahl = sichtbareKostenwahl(wert, vorgabe);
   // Beim Abwählen einer archivierten Kostenstelle bleibt das aktive Feld bis zum Schließen des Formulars stehen.
@@ -71,7 +74,12 @@ export function BankKostenstellenWahl({
       {felder.map(({ dimension, feld, value, options }) => {
         const pflicht = kost1Pflicht && dimension === "kost1";
         return (
-          <Field key={dimension} label={`${dimension.toUpperCase()}${label}`} hint={pflicht && "Pflicht, weil Sphären eingeschaltet sind."}>
+          <Field
+            key={dimension}
+            label={`${dimension.toUpperCase()}${label}`}
+            hint={pflicht && "Pflicht, weil Sphären eingeschaltet sind."}
+            describedBy={describedBy}
+          >
             {(control) => (
               <>
                 <Select {...control} required={pflicht} options={options} value={value} onChange={(id) => onChange({ ...wert, [feld]: id || null })} />
