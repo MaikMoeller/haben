@@ -36,7 +36,7 @@ Die Umsatzrendite in EÜR-Jahren rechnet ohne Umsatzsteuer und Vorsteuer, denn d
 Darüber weist die BWA auf **Unvollständiges** im Zeitraum hin, mit einem Knopf dorthin, wo es sich beheben lässt:
 
 - offene Ausgaben und Zahlungseingänge auf dem Konto, ungebuchte Belege ohne Vorlagegrundlage (nicht abgelegt, nicht in eine Vorlage übernommen) und, nur in Bilanzjahren, Rechnungsentwürfe, gezählt wie in der [Vorprüfung der Voranmeldung](umsatzsteuer.md#vorprüfung);
-- „Umsätze vom Konto … nur bis TT.MM.“, wenn die Umsätze eines Kontos vor dem Ende des Zeitraums aufhören. Als Ende zählt der letzte Auszug oder Umsatz, bei einem Abruf von Etsy oder einem anderen [Zahlungsdienstleister](bank-zahlungsdienstleister.md) wie Stripe und PayPal auch der Tag vor dem letzten gelungenen Abruf. Google Play und App Store buchen nur am Monatsende: Bei ihnen genügt das Ende des letzten abgeschlossenen Monats; fehlt dessen Bericht noch, erscheint der Hinweis.
+- „Umsätze vom Konto … nur bis TT.MM.“, wenn die Umsätze eines Kontos vor dem Ende des Zeitraums aufhören. Als Ende zählt der letzte Auszug oder Umsatz, beim [Abruf](bank-zahlungsdienstleister.md#verbindungen-über-die-api) von Stripe, PayPal, eBay oder Etsy auch der Tag vor dem letzten gelungenen Abruf. Google Play und der App Store buchen nur einmal im Monat: Bei ihnen genügt das Ende des letzten abgeschlossenen Monats; fehlt dessen Bericht noch, erscheint der Hinweis. Einen Monat ohne Verkäufe, also ohne Bericht, sieht Haben beim App Store nach drei Monaten als erledigt an; bei Google Play bleibt dafür der Hinweis.
 
 Der Knopf **Zu den Belegen** zeigt genau die offenen Belege, die der Hinweis zählt: mit Belegdatum im Zeitraum und ohne Datum, ohne Vorlagegrundlagen.
 

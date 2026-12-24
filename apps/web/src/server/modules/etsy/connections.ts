@@ -121,6 +121,15 @@ export function etsyClientFor(
   });
 }
 
+/**
+ * Löscht einen Fehler beim neuen Zugang samt dem Zeitpunkt des gescheiterten Anlaufs, wie bei Stripe und PayPal
+ * (zahlungsdienstleister/verbindungen.ts): Ohne Fehler gilt last_sync_at als gelungener Abruf (BWA, kontoAbdeckung). Der
+ * Zeitplan ruft dann gleich ab.
+ */
+function fehlerLoeschen(row: { lastError: string | null } | undefined) {
+  return { lastError: null, ...(row?.lastError ? { lastSyncAt: null } : {}) };
+}
+
 /** Schreibt Geheimnis und Token einer Verbindung; `ciphertext` wird dabei neu gebildet */
 export async function storeEtsySecret(actor: string, secret: EtsySecret, values: Partial<typeof schema.etsyConnections.$inferInsert> = {}) {
   const start = values.fetchFrom ?? `${today().slice(0, 7)}-01`;
@@ -167,7 +176,7 @@ export async function saveEtsyConnection(actor: string, input: z.input<typeof et
     sammelzeilen: data.sammelzeilen,
     rhythmus: data.rhythmus,
     // Ein neuer Schlüssel gilt für eine andere App: Shop und Fehler gehören nicht mehr dazu
-    ...(gleicheApp ? {} : { shopId: "", shopName: "", lastError: null }),
+    ...(gleicheApp ? {} : { shopId: "", shopName: "", ...fehlerLoeschen(existing?.row) }),
   });
 }
 
@@ -218,7 +227,7 @@ export async function completeEtsyConnection(
   const secret: EtsySecret = { ...connection.secret, ...tokens };
   delete secret.pending;
   // Die Freigabe zuerst sichern: schlägt die Shop-Abfrage fehl, muss nicht neu freigegeben werden
-  await storeEtsySecret(actor, secret, { lastError: null });
+  await storeEtsySecret(actor, secret, fehlerLoeschen(connection.row));
   const client = etsyClientFor({ row: connection.row, secret });
   let shop: { shopId: string; shopName: string };
   try {
@@ -272,7 +281,7 @@ async function kontoFuerEtsy(actor: string) {
 export async function disconnectEtsyConnection(actor: string): Promise<void> {
   const connection = await loadEtsyConnection();
   if (!connection) return;
-  await storeEtsySecret(actor, { sharedSecret: connection.secret.sharedSecret }, { shopId: "", shopName: "", lastError: null });
+  await storeEtsySecret(actor, { sharedSecret: connection.secret.sharedSecret }, { shopId: "", shopName: "", ...fehlerLoeschen(connection.row) });
 }
 
 /** Entfernt den Zugang ganz; importierte Umsätze bleiben im Konto stehen */

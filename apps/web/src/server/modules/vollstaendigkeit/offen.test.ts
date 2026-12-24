@@ -271,27 +271,29 @@ describe.skipIf(!testDatabaseUrl)("Vollständigkeit: offene Vorgänge und Abdeck
     expect(await offen.kontoAbdeckung()).toEqual([{ id: etsy.id, name: "Etsy", bis: "2026-11-16", monatlich: false }]);
   }, 60_000);
 
-  it("Abdeckung mit Store-Abruf: bis vor fetch_from, nur nach einem erfolgreichen Abruf, monatlich gebucht (#2096)", async () => {
-    // Bericht für Oktober gebucht am 31.10.; November ohne Verkäufe: Der Abruf ist auf Dezember weitergezogen
-    const google = await bank.createProviderAccount(actor, { name: "Google Play", provider: "googleplay" });
-    await abrufImport(google.id, "googleplay", "2026-10-31");
+  it("Abdeckung mit Store-Abruf: App Store bis vor fetch_from nach einem erfolgreichen Abruf, Google Play nur mit Berichten (#2096)", async () => {
+    // App Store, Abruf am 10.01.2027: Bericht für August gebucht; September ohne Bericht liegt hinter der Frist von drei
+    // Monaten (APPLE_GRACE_MONTHS) und gilt als ohne Verkäufe; Oktober fehlt noch, dort beginnt der nächste Abruf
     const apple = await bank.createProviderAccount(actor, { name: "App Store", provider: "appstore" });
-    await abrufImport(apple.id, "appstore", "2026-10-31");
+    await abrufImport(apple.id, "appstore", "2026-08-31");
+    // Google Play zieht fetch_from nicht weiter (stores/sync.ts): Es zählt nur der Bericht, auch bei einem späteren ersten Monat
+    const google = await bank.createProviderAccount(actor, { name: "Google Play", provider: "googleplay" });
+    await abrufImport(google.id, "googleplay", "2026-11-30");
     await sql`insert into store_connections (store, config, ciphertext, fetch_from, last_sync_at, last_error) values
-      ('googleplay', '{"store":"googleplay"}', '\\x00', '2026-12-01', '2026-12-10T08:00:00Z', null),
-      ('appstore', '{"store":"appstore"}', '\\x00', '2026-12-01', '2026-12-10T08:00:00Z', 'Abruf fehlgeschlagen: 401')`;
+      ('googleplay', '{"store":"googleplay"}', '\\x00', '2027-01-01', '2027-01-10T08:00:00Z', null),
+      ('appstore', '{"store":"appstore"}', '\\x00', '2026-10-01', '2027-01-10T08:00:00Z', null)`;
 
     expect(await offen.kontoAbdeckung()).toEqual([
-      // Nach einem Fehler zählt nur der gebuchte Bericht
-      { id: apple.id, name: "App Store", bis: "2026-10-31", monatlich: true },
+      { id: apple.id, name: "App Store", bis: "2026-09-30", monatlich: true },
       { id: google.id, name: "Google Play", bis: "2026-11-30", monatlich: true },
     ]);
 
+    // Nach einem Fehler zählt nur der gebuchte Bericht
+    await sql`update store_connections set last_error = 'Abruf fehlgeschlagen: 401' where store = 'appstore'`;
+    expect(await offen.kontoAbdeckung()).toContainEqual({ id: apple.id, name: "App Store", bis: "2026-08-31", monatlich: true });
+
     // Eingerichtet, aber noch nie abgerufen: fetch_from ist nur der gewählte erste Monat
     await sql`update store_connections set last_sync_at = null, last_error = null`;
-    expect(await offen.kontoAbdeckung()).toEqual([
-      { id: apple.id, name: "App Store", bis: "2026-10-31", monatlich: true },
-      { id: google.id, name: "Google Play", bis: "2026-10-31", monatlich: true },
-    ]);
+    expect(await offen.kontoAbdeckung()).toContainEqual({ id: apple.id, name: "App Store", bis: "2026-08-31", monatlich: true });
   }, 60_000);
 });

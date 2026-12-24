@@ -26,7 +26,7 @@ export interface KontoAbdeckung {
   id: string;
   name: string;
   bis: string | null;
-  /** Bucht nur einmal im Monat, am Monatsende (Google Play, App Store): Stichtag nach `stichtagMonatlich` */
+  /** Bucht nur einmal im Monat, am Ende des Berichtsmonats (Google Play, App Store): Stichtag nach `stichtagMonatlich` */
   monatlich?: boolean;
 }
 
@@ -55,10 +55,11 @@ export function stichtag(zeitraum: Zeitraum, heute: string): string | null {
 }
 
 /**
- * Der Stichtag für ein Konto, das nur einmal im Monat am Monatsende bucht (#2096): das letzte Monatsende bis zum Ende des
- * Zeitraums oder bis gestern. Vorher kann nichts kommen; ob der Bericht des Monats schon da ist, zählt nicht, denn fehlt er,
- * fehlt der Monat wirklich. Ohne Bankarbeitstag, der Bericht bucht auch an einem Samstag. null, wenn im Zeitraum noch kein
- * Monat abgeschlossen ist.
+ * Der Stichtag für ein Konto, das nur einmal im Monat bucht (#2096): das letzte Monatsende bis zum Ende des Zeitraums oder
+ * bis gestern. Vorher kann nichts kommen; ob der Bericht des Monats schon da ist, zählt nicht, denn fehlt er, fehlt der Monat
+ * wirklich. Ohne Bankarbeitstag, der Bericht bucht auch an einem Samstag. Der App Store bucht am Ende von Apples Fiskalmonat,
+ * einige Tage vor oder nach dem Monatsende; bis zum Monatsende reicht er über den Abruf (kontoAbdeckung im Server), nach
+ * einem Fehler nicht. null, wenn im Zeitraum noch kein Monat abgeschlossen ist.
  */
 export function stichtagMonatlich(zeitraum: Zeitraum, heute: string): string | null {
   const grenze = [zeitraum.bis, addDays(heute, -1)].sort()[0]!;

@@ -119,7 +119,7 @@ describe("kontenNurBis", () => {
     });
 
     it("rechnen in einem vergangenen Zeitraum bis zum letzten Monatsende darin, nicht bis zum Bankarbeitstag", () => {
-      // 31.10.2026 ist ein Samstag; der Bericht bucht trotzdem am Monatsende
+      // 31.10.2026 ist ein Samstag; Google Play bucht trotzdem am Monatsletzten
       expect(kontenNurBis([store("2026-10-30")], { von: "2026-10-01", bis: "2026-10-31" }, "2026-11-28")).toHaveLength(1);
       expect(kontenNurBis([store("2026-09-30")], { von: "2026-09-01", bis: "2026-10-15" }, "2026-11-28")).toEqual([]);
       expect(kontenNurBis([store("2026-09-29")], { von: "2026-09-01", bis: "2026-10-15" }, "2026-11-28")).toHaveLength(1);

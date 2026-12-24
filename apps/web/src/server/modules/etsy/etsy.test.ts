@@ -453,4 +453,39 @@ describe.skipIf(!testDatabaseUrl)("Etsy-Zahlungsverlauf (Postgres)", () => {
       tausch.mockRestore();
     }
   });
+
+  it("verwirft beim neuen Verbinden nach einem Fehler den Stand des gescheiterten Anlaufs, wie bei Stripe und PayPal (#2096)", async () => {
+    await leeren(sql)`truncate bank_accounts, import_sources, etsy_connections cascade`;
+    const tausch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(JSON.stringify({ access_token: "gut", refresh_token: "erneuern", expires_in: 3600 })));
+    const verbinden = async () => {
+      const state = new URL(await etsy.startEtsyConnection(actor)).searchParams.get("state") ?? "";
+      return etsy.completeEtsyConnection(actor, { state, code: "code" });
+    };
+    const stand = async () => (await sql`select (last_sync_at at time zone 'UTC')::text as zuletzt, last_error as fehler from etsy_connections`)[0];
+    const abruf = async (zuletzt: string, fehler: string | null) => sql`update etsy_connections set last_sync_at = ${zuletzt}, last_error = ${fehler}`;
+    try {
+      await etsy.saveEtsyConnection(actor, { keystring: "abc", sharedSecret: "geheim", fetchFrom: "2023-06" });
+      expect(await verbinden()).toMatchObject({ ok: true });
+      // Ein gelungener Abruf bleibt stehen und zählt weiter für die BWA (kontoAbdeckung)
+      await abruf("2026-11-20 08:00+00", null);
+      expect(await verbinden()).toMatchObject({ ok: true });
+      expect(await stand()).toEqual({ zuletzt: "2026-11-20 08:00:00", fehler: null });
+      // Der Zeitplan setzt last_sync_at auch beim Fehler; ohne den Fehler sähe der Anlauf wie ein gelungener Abruf aus
+      await abruf("2026-11-21 08:00+00", "Token abgelaufen");
+      expect(await verbinden()).toMatchObject({ ok: true });
+      expect(await stand()).toEqual({ zuletzt: null, fehler: null });
+      // Ebenso ein neuer App-Schlüssel
+      await abruf("2026-11-21 08:00+00", "Token abgelaufen");
+      await etsy.saveEtsyConnection(actor, { keystring: "neu", sharedSecret: "geheim", fetchFrom: "2023-06" });
+      expect(await stand()).toEqual({ zuletzt: null, fehler: null });
+      // Und das Trennen
+      await abruf("2026-11-21 08:00+00", "Token abgelaufen");
+      await etsy.disconnectEtsyConnection(actor);
+      expect(await stand()).toEqual({ zuletzt: null, fehler: null });
+    } finally {
+      tausch.mockRestore();
+    }
+  });
 });

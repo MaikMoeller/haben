@@ -77,15 +77,17 @@ export async function ersterVorgang(q: Db | Tx = db): Promise<string | null> {
  * Wie weit die Umsätze je Konto reichen: das späteste Ende eines Imports, der letzte Umsatz oder bei einem Abruf, wenn der
  * gelungen ist, je nachdem, was später ist. Der Abruf speichert als Ende nur seinen letzten Umsatz, ohne neue Umsätze gar keinen
  * Import (#2096):
- * - Zahlungsdienstleister mit Adapter (psp_connections) und Etsy: der Tag vor dem letzten Abruf, in Berlin.
- * - Google Play und App Store: der Tag vor fetch_from, also das Ende des letzten Berichtsmonats, den der Abruf nicht mehr sucht.
- *   Sie buchen nur am Monatsende (`monatlich`), ein Monat ohne Verkäufe hat keinen Bericht.
+ * - Zahlungsdienstleister mit Adapter (psp_connections) und Etsy: der Tag vor dem letzten Abruf, in Berlin. Nach einem Fehler
+ *   setzt der Zeitplan last_sync_at trotzdem, deshalb zählt der Abruf nur ohne last_error; ein neuer Zugang danach setzt
+ *   last_sync_at zurück (speichereVerbindung, etsy/connections.ts).
+ * - App Store: der Tag vor fetch_from, also das Ende des letzten Berichtsmonats, den der Abruf nicht mehr sucht; einen Monat
+ *   ohne Bericht überspringt er erst nach APPLE_GRACE_MONTHS (stores/sync.ts). Google Play zieht fetch_from nicht weiter und
+ *   zählt nur mit seinen Berichten.
+ * - Beide Stores buchen einmal im Monat (`monatlich`), ein Monat ohne Verkäufe hat keinen Bericht.
  *
- * Nach einem Fehler setzt der Zeitplan last_sync_at trotzdem, deshalb zählt der Abruf nur ohne last_error; ein neuer Zugang
- * danach setzt last_sync_at zurück (speichereVerbindung). Ohne private und ausgeschlossene Konten, die nicht in die
- * Auswertungen fließen; Rücklagekonten zählen mit, sie buchen auf 1200/1800 und ihre Zinsen sind Betriebseinnahmen. Ohne
- * stillgelegte Konten (#2899): Nach dem letzten Tag kommt nichts mehr, und wer stilllegt, erklärt das Konto für vollständig.
- * Ob der letzte Auszug importiert ist, prüft Haben nicht.
+ * Ohne private und ausgeschlossene Konten, die nicht in die Auswertungen fließen; Rücklagekonten zählen mit, sie buchen auf
+ * 1200/1800 und ihre Zinsen sind Betriebseinnahmen. Ohne stillgelegte Konten (#2899): Nach dem letzten Tag kommt nichts mehr,
+ * und wer stilllegt, erklärt das Konto für vollständig. Ob der letzte Auszug importiert ist, prüft Haben nicht.
  */
 export async function kontoAbdeckung(q: Db | Tx = db): Promise<KontoAbdeckung[]> {
   const a = schema.bankAccounts;
@@ -102,7 +104,7 @@ export async function kontoAbdeckung(q: Db | Tx = db): Promise<KontoAbdeckung[]>
         (select (e.last_sync_at at time zone 'Europe/Berlin')::date - 1 from ${schema.etsyConnections} e
           where e.last_error is null and ${a}.id = ${aeltestesKonto(sql`'etsy'`)}),
         (select s.fetch_from - 1 from ${schema.storeConnections} s
-          where s.store = ${a}.provider and s.last_sync_at is not null and s.last_error is null and ${a}.id = ${aeltestesKonto(sql`s.store`)}))::text`,
+          where s.store = 'appstore' and s.last_sync_at is not null and s.last_error is null and ${a}.id = ${aeltestesKonto(sql`'appstore'`)}))::text`,
       monatlich: sql<boolean>`${a.provider} is not null and ${inArray(a.provider, [...schema.STORES])}`,
     })
     .from(a)
