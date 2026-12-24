@@ -127,6 +127,7 @@ describe("Was als verratener Parameter zählt", () => {
     // Auch der Betrag in Cent ist eine Hexziffernfolge
     "0f471108-8a3e-4b1d-a2f0-4f30f1c2b3a4",
     "fccf2d77-8a3e-4b1d-a2f0-4f30f1471108",
+    "471108ab-8a3e-4b1d-a2f0-4f30f1c2b3a4",
   ])("nicht die ID %s im Audit-Eintrag", (id) => {
     expect(`{"id": "${id}", "ergebnis": "fehler"}`).not.toMatch(GEHEIM);
   });
@@ -135,7 +136,7 @@ describe("Was als verratener Parameter zählt", () => {
     expect('{"beendet_am": "2026-12-24T10:00:00.471108+00:00"}').not.toMatch(GEHEIM);
   });
 
-  it.each(["-4711.08", "-4711,08", "471108", "DE89370400440532013000", "Geheimname", "params: x"])("%s aus den Testdaten", (wert) => {
+  it.each(["-4711.08", "-4711,08", "471108", "-471108", "DE89370400440532013000", "Geheimname", "params: x"])("%s aus den Testdaten", (wert) => {
     expect(`Failed query: insert into "bank_transactions" ${wert}`).toMatch(GEHEIM);
   });
 });
