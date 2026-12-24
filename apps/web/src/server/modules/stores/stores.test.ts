@@ -164,6 +164,21 @@ describe.skipIf(!testDatabaseUrl)("Finanzberichte der App-Stores (Postgres)", ()
     fake.googleFails = false;
   });
 
+  it("neues Speichern nach einem Fehler: der gescheiterte Anlauf zählt nicht als Abruf, wie bei Stripe und PayPal (#2096)", async () => {
+    // Der Zeitplan hat last_sync_at auch beim Fehler gesetzt; ohne Fehler sähe der Anlauf wie ein gelungener Abruf aus
+    const stand = async (store: string) =>
+      (await sql`select (last_sync_at at time zone 'UTC')::text as zuletzt, last_error as fehler from store_connections where store = ${store}`)[0];
+    const vorher = await stand("googleplay");
+    expect(vorher).toEqual({ zuletzt: "2026-11-12 08:00:00", fehler: expect.stringContaining("Zugriff abgelehnt") });
+    await stores.saveStoreConnection(actor, { store: "googleplay", bucket: "gs://pubsite_prod_rev_0123/", fetchFrom: "2026-09" });
+    expect(await stand("googleplay")).toEqual({ zuletzt: null, fehler: null });
+    // Ein gelungener Abruf bleibt beim Speichern stehen
+    const apple = await stand("appstore");
+    expect(apple).toEqual({ zuletzt: expect.any(String), fehler: null });
+    await stores.saveStoreConnection(actor, { store: "appstore", issuerId: ISSUER, keyId: "2X9R4HXF34", vendorNumber: "85012345", fetchFrom: "2026-06" });
+    expect(await stand("appstore")).toEqual(apple);
+  });
+
   it("protokolliert den automatischen Abruf unter system:storeabruf", async () => {
     const rows = await sql`select distinct actor from audit_log where table_name = 'store_reports'`;
     expect(rows.map((r) => r.actor).sort()).toEqual(["test-user"]);

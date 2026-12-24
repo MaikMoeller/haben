@@ -241,7 +241,9 @@ export async function completeEtsyConnection(
     await storeEtsySecret(actor, { ...connection.secret, pending: undefined });
     return fehlschlag(grund);
   }
-  await storeEtsySecret(actor, secret, { shopId: shop.shopId, shopName: shop.shopName, lastError: null });
+  // Der Abruf eines anderen Shops gilt nicht für diesen, wie bei einem anderen Konto beim Anbieter (speichereVerbindung)
+  const andererShop = shop.shopId !== connection.row.shopId ? { lastSyncAt: null } : {};
+  await storeEtsySecret(actor, secret, { shopId: shop.shopId, shopName: shop.shopName, lastError: null, ...andererShop });
   await kontoFuerEtsy(actor);
   return { ok: true, message: `Verbunden mit ${shop.shopName || "dem Shop"} (${shop.shopId}).` };
 }

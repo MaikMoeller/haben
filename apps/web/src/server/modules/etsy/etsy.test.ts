@@ -488,4 +488,28 @@ describe.skipIf(!testDatabaseUrl)("Etsy-Zahlungsverlauf (Postgres)", () => {
       tausch.mockRestore();
     }
   });
+
+  it("zählt den Abruf eines anderen Shops nicht für den neuen, wie ein anderes Stripe-Konto (#2096)", async () => {
+    await leeren(sql)`truncate bank_accounts, import_sources, etsy_connections cascade`;
+    const tausch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(JSON.stringify({ access_token: "gut", refresh_token: "erneuern", expires_in: 3600 })));
+    const verbinden = async () => {
+      const state = new URL(await etsy.startEtsyConnection(actor)).searchParams.get("state") ?? "";
+      return etsy.completeEtsyConnection(actor, { state, code: "code" });
+    };
+    try {
+      await etsy.saveEtsyConnection(actor, { keystring: "abc", sharedSecret: "geheim", fetchFrom: "2023-06" });
+      expect(await verbinden()).toMatchObject({ ok: true });
+      await sql`update etsy_connections set last_sync_at = '2026-11-20 08:00+00', last_error = null`;
+      // Dieselbe App, aber freigegeben für einen anderen Shop: Von dem ist noch nichts abgerufen
+      etsy.setEtsyClientFactory(() => ({ ...fakeClient(), shop: async () => ({ shopId: "9999", shopName: "Anderer Shop" }) }));
+      expect(await verbinden()).toMatchObject({ ok: true });
+      const [stand] = await sql`select shop_id, last_sync_at from etsy_connections`;
+      expect(stand).toEqual({ shop_id: "9999", last_sync_at: null });
+    } finally {
+      etsy.setEtsyClientFactory(() => fakeClient());
+      tausch.mockRestore();
+    }
+  });
 });

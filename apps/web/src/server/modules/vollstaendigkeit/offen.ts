@@ -77,13 +77,15 @@ export async function ersterVorgang(q: Db | Tx = db): Promise<string | null> {
  * Wie weit die Umsätze je Konto reichen: das späteste Ende eines Imports, der letzte Umsatz oder bei einem Abruf, wenn der
  * gelungen ist, je nachdem, was später ist. Der Abruf speichert als Ende nur seinen letzten Umsatz, ohne neue Umsätze gar keinen
  * Import (#2096):
- * - Zahlungsdienstleister mit Adapter (psp_connections) und Etsy: der Tag vor dem letzten Abruf, in Berlin. Nach einem Fehler
- *   setzt der Zeitplan last_sync_at trotzdem, deshalb zählt der Abruf nur ohne last_error; ein neuer Zugang danach setzt
- *   last_sync_at zurück (speichereVerbindung, etsy/connections.ts).
+ * - Zahlungsdienstleister mit Adapter (psp_connections) und Etsy: der Tag vor dem letzten Abruf, in Berlin.
  * - App Store: der Tag vor fetch_from, also das Ende des letzten Berichtsmonats, den der Abruf nicht mehr sucht; einen Monat
  *   ohne Bericht überspringt er erst nach APPLE_GRACE_MONTHS (stores/sync.ts). Google Play zieht fetch_from nicht weiter und
  *   zählt nur mit seinen Berichten.
  * - Beide Stores buchen einmal im Monat (`monatlich`), ein Monat ohne Verkäufe hat keinen Bericht.
+ *
+ * Nach einem Fehler setzt der Zeitplan last_sync_at trotzdem, deshalb zählt ein Abruf nur ohne last_error. Ein neuer Zugang
+ * danach, ein anderes Konto oder ein anderer Shop setzt last_sync_at zurück (speichereVerbindung, etsy/connections.ts,
+ * stores/connections.ts).
  *
  * Ohne private und ausgeschlossene Konten, die nicht in die Auswertungen fließen; Rücklagekonten zählen mit, sie buchen auf
  * 1200/1800 und ihre Zinsen sind Betriebseinnahmen. Ohne stillgelegte Konten (#2899): Nach dem letzten Tag kommt nichts mehr,

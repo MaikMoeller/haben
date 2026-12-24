@@ -140,6 +140,9 @@ export async function saveStoreConnection(actor: string, input: z.input<typeof s
     ciphertext: encrypt(new TextEncoder().encode(secret)),
     fetchFrom: `${data.fetchFrom}-01`,
     lastError: null,
+    // Der Zeitplan setzt last_sync_at auch beim Fehler; ohne Fehler gälte der gescheiterte Anlauf als gelungener Abruf (BWA,
+    // kontoAbdeckung), wie bei Stripe und PayPal (speichereVerbindung). Der Zeitplan ruft dann gleich ab.
+    ...(existing?.lastError ? { lastSyncAt: null } : {}),
     updatedAt: new Date(),
   };
   await withActor(actor, (tx) =>
