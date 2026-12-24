@@ -26,6 +26,8 @@ export interface KontoAbdeckung {
   id: string;
   name: string;
   bis: string | null;
+  /** Bucht nur einmal im Monat, am Monatsende (Google Play, App Store): Stichtag nach `stichtagMonatlich` */
+  monatlich?: boolean;
 }
 
 export type UnvollstaendigArt = "ausgaben" | "eingaenge" | "belege" | "rechnungsentwuerfe" | "konto";
@@ -52,6 +54,18 @@ export function stichtag(zeitraum: Zeitraum, heute: string): string | null {
   return tag < zeitraum.von ? null : tag;
 }
 
+/**
+ * Der Stichtag für ein Konto, das nur einmal im Monat am Monatsende bucht (#2096): das letzte Monatsende bis zum Ende des
+ * Zeitraums oder bis gestern. Vorher kann nichts kommen; ob der Bericht des Monats schon da ist, zählt nicht, denn fehlt er,
+ * fehlt der Monat wirklich. Ohne Bankarbeitstag, der Bericht bucht auch an einem Samstag. null, wenn im Zeitraum noch kein
+ * Monat abgeschlossen ist.
+ */
+export function stichtagMonatlich(zeitraum: Zeitraum, heute: string): string | null {
+  const grenze = [zeitraum.bis, addDays(heute, -1)].sort()[0]!;
+  const tag = addDays(`${addDays(grenze, 1).slice(0, 7)}-01`, -1);
+  return tag < zeitraum.von ? null : tag;
+}
+
 /** Ohne Umsätze so lange vor dem Zeitraum gilt ein Konto als stillgelegt */
 const STILLGELEGT_NACH_MONATEN = 3;
 
@@ -59,12 +73,16 @@ const STILLGELEGT_NACH_MONATEN = 3;
  * Konten, deren Umsätze vor dem Stichtag aufhören, auch bis 3 Monate vor dem Zeitraum. Endet die Abdeckung früher, gilt das
  * Konto als stillgelegt, auch wenn es niemand so markiert hat; ein stillgelegtes (#2899) oder ausgeschlossenes liefert der
  * Server gar nicht. Ohne Import fehlt nichts Bekanntes, also kein Hinweis. Lücken mitten im Zeitraum erkennt das nicht.
+ * Ein Konto, das nur monatlich bucht, misst sich am Monatsende (`stichtagMonatlich`).
  */
 export function kontenNurBis(konten: readonly KontoAbdeckung[], zeitraum: Zeitraum, heute: string): { id: string; name: string; bis: string }[] {
   const tag = stichtag(zeitraum, heute);
-  if (!tag) return [];
+  const tagMonatlich = stichtagMonatlich(zeitraum, heute);
   const stillgelegtVor = addMonthsAnchored(zeitraum.von, -STILLGELEGT_NACH_MONATEN, Number(zeitraum.von.slice(8, 10)));
-  return konten.flatMap((k) => (k.bis !== null && k.bis >= stillgelegtVor && k.bis < tag ? [{ id: k.id, name: k.name, bis: k.bis }] : []));
+  return konten.flatMap((k) => {
+    const bisSpaetestens = k.monatlich ? tagMonatlich : tag;
+    return bisSpaetestens && k.bis !== null && k.bis >= stillgelegtVor && k.bis < bisSpaetestens ? [{ id: k.id, name: k.name, bis: k.bis }] : [];
+  });
 }
 
 /**

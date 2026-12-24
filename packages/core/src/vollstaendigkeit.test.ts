@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kontenNurBis, stichtag, unvollstaendig, unvollstaendigText, type OffeneVorgaenge } from "./vollstaendigkeit.ts";
+import { kontenNurBis, stichtag, stichtagMonatlich, unvollstaendig, unvollstaendigText, type OffeneVorgaenge } from "./vollstaendigkeit.ts";
 
 /* Hinweis auf Unvollständiges in der BWA (#1635); Ostern 2026 ist am 5. April */
 
@@ -33,6 +33,23 @@ describe("stichtag", () => {
     // Neujahr ist kein Bankarbeitstag
     expect(stichtag({ von: "2026-01-01", bis: "2026-01-31" }, "2026-01-02")).toBeNull();
     expect(stichtag({ von: "2027-01-01", bis: "2027-12-31" }, "2026-11-28")).toBeNull();
+  });
+});
+
+describe("stichtagMonatlich", () => {
+  it("ist das letzte Monatsende bis zum Ende des Zeitraums oder bis gestern", () => {
+    expect(stichtagMonatlich(maerz, "2026-11-28")).toBe("2026-03-31");
+    expect(stichtagMonatlich({ von: "2026-01-01", bis: "2026-12-31" }, "2026-11-28")).toBe("2026-10-31");
+    // Am Monatsletzten ist der Monat noch offen, am Ersten danach abgeschlossen
+    expect(stichtagMonatlich({ von: "2026-01-01", bis: "2026-12-31" }, "2026-11-30")).toBe("2026-10-31");
+    expect(stichtagMonatlich({ von: "2026-01-01", bis: "2026-12-31" }, "2026-12-01")).toBe("2026-11-30");
+    expect(stichtagMonatlich({ von: "2026-02-01", bis: "2026-03-15" }, "2026-11-28")).toBe("2026-02-28");
+  });
+
+  it("ist null, solange im Zeitraum kein Monat abgeschlossen ist", () => {
+    expect(stichtagMonatlich({ von: "2026-11-01", bis: "2026-11-30" }, "2026-11-28")).toBeNull();
+    expect(stichtagMonatlich({ von: "2026-03-05", bis: "2026-03-31" }, "2026-03-20")).toBeNull();
+    expect(stichtagMonatlich({ von: "2026-03-05", bis: "2026-04-20" }, "2026-11-28")).toBe("2026-03-31");
   });
 });
 
@@ -73,6 +90,40 @@ describe("kontenNurBis", () => {
     expect(kontenNurBis([konto("2026-11-26")], november, "2026-11-30")).toHaveLength(1);
     // Nach Ostern reicht der Gründonnerstag
     expect(kontenNurBis([konto("2026-04-02")], april, "2026-04-07")).toEqual([]);
+  });
+
+  describe("Konten, die nur monatlich buchen (Google Play, App Store, #2096)", () => {
+    const store = (bis: string | null) => ({ id: "s", name: "Google Play", bis, monatlich: true });
+    const dezember = { von: "2026-12-01", bis: "2026-12-31" };
+
+    it("verlangen im laufenden Monat nur das Ende des Vormonats", () => {
+      const november = { von: "2026-11-01", bis: "2026-11-30" };
+      expect(kontenNurBis([store("2026-10-31")], november, "2026-11-24")).toEqual([]);
+      expect(kontenNurBis([store("2026-10-31")], { von: "2026-01-01", bis: "2026-12-31" }, "2026-11-24")).toEqual([]);
+      // Ein Girokonto mit demselben Ende fehlt weiter
+      expect(kontenNurBis([konto("2026-10-31")], { von: "2026-10-01", bis: "2026-12-31" }, "2026-11-24")).toHaveLength(1);
+    });
+
+    it("schweigen, solange im Zeitraum noch kein Monat abgeschlossen ist", () => {
+      expect(kontenNurBis([store("2026-10-31")], dezember, "2026-12-24")).toEqual([]);
+      expect(kontenNurBis([store("2026-10-31")], { von: "2026-12-02", bis: "2026-12-20" }, "2026-12-24")).toEqual([]);
+    });
+
+    it("melden einen abgeschlossenen Monat ohne Bericht: der Monat fehlt wirklich", () => {
+      expect(kontenNurBis([store("2026-10-31")], { von: "2026-11-01", bis: "2026-12-31" }, "2026-12-24")).toEqual([
+        { id: "s", name: "Google Play", bis: "2026-10-31" },
+      ]);
+      // Am 1. des Folgemonats ist der Vormonat abgeschlossen, auch wenn der Bericht erst später kommt
+      expect(kontenNurBis([store("2026-10-31")], { von: "2026-11-01", bis: "2026-11-30" }, "2026-12-01")).toHaveLength(1);
+      expect(kontenNurBis([store("2026-11-30")], { von: "2026-11-01", bis: "2026-11-30" }, "2026-12-01")).toEqual([]);
+    });
+
+    it("rechnen in einem vergangenen Zeitraum bis zum letzten Monatsende darin, nicht bis zum Bankarbeitstag", () => {
+      // 31.10.2026 ist ein Samstag; der Bericht bucht trotzdem am Monatsende
+      expect(kontenNurBis([store("2026-10-30")], { von: "2026-10-01", bis: "2026-10-31" }, "2026-11-28")).toHaveLength(1);
+      expect(kontenNurBis([store("2026-09-30")], { von: "2026-09-01", bis: "2026-10-15" }, "2026-11-28")).toEqual([]);
+      expect(kontenNurBis([store("2026-09-29")], { von: "2026-09-01", bis: "2026-10-15" }, "2026-11-28")).toHaveLength(1);
+    });
   });
 });
 

@@ -48,8 +48,8 @@ describe.skipIf(!testDatabaseUrl)("Vollständigkeit: offene Vorgänge und Abdeck
   });
 
   beforeEach(async () => {
-    await leeren(sql)`truncate psp_connections, allocations, bank_transactions, bank_imports, bank_accounts, document_amounts, documents, recurring_documents,
-      invoice_lines, invoices, invoice_number_counters, contact_versions, contacts, journal_lines, journal_entries, company cascade`;
+    await leeren(sql)`truncate psp_connections, etsy_connections, store_connections, allocations, bank_transactions, bank_imports,
+      bank_accounts, document_amounts, documents, recurring_documents, invoice_lines, invoices, invoice_number_counters, contact_versions, contacts, journal_lines, journal_entries, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, kontenrahmen, versteuerung)
       values (1, 'Nordlicht Software', 'Hafenallee 3', '28217', 'Bremen', 'rechnung@example.com', '60/145/12345', 'HB', 'SKR03', 'ist')`;
   });
@@ -167,11 +167,11 @@ describe.skipIf(!testDatabaseUrl)("Vollständigkeit: offene Vorgänge und Abdeck
     await bank.closeAccount(actor, { id: alt.id, closedOn: "2026-02-28" });
 
     expect(await offen.kontoAbdeckung()).toEqual([
-      { id: giro.accountId, name: "Girokonto", bis: "2026-03-31" },
+      { id: giro.accountId, name: "Girokonto", bis: "2026-03-31", monatlich: false },
       // Rücklagekonten buchen auf 1200/1800, ihre Zinsen sind Betriebseinnahmen
-      { id: ruecklage.accountId, name: "Rücklage", bis: "2026-03-01" },
-      { id: leer.id, name: "Tagesgeld", bis: null },
-      { id: visa.accountId, name: "Visa", bis: "2026-03-12" },
+      { id: ruecklage.accountId, name: "Rücklage", bis: "2026-03-01", monatlich: false },
+      { id: leer.id, name: "Tagesgeld", bis: null, monatlich: false },
+      { id: visa.accountId, name: "Visa", bis: "2026-03-12", monatlich: false },
     ]);
   }, 60_000);
 
@@ -190,8 +190,8 @@ describe.skipIf(!testDatabaseUrl)("Vollständigkeit: offene Vorgänge und Abdeck
       values ('paypal', 'PayPal', 'HAENDLER1', '\\x00', '2026-11-20', '2026-10-01', ${paypal.id}, '2026-11-24T10:00:00Z', 'Abruf fehlgeschlagen: 503')`;
 
     expect(await offen.kontoAbdeckung()).toEqual([
-      { id: paypal.id, name: "PayPal", bis: "2026-10-30" },
-      { id: stripe.id, name: "Stripe", bis: "2026-11-23" },
+      { id: paypal.id, name: "PayPal", bis: "2026-10-30", monatlich: false },
+      { id: stripe.id, name: "Stripe", bis: "2026-11-23", monatlich: false },
     ]);
   }, 60_000);
 
@@ -220,18 +220,78 @@ describe.skipIf(!testDatabaseUrl)("Vollständigkeit: offene Vorgänge und Abdeck
     expect((await psp.abrufen(actor, id, new Date("2026-11-20T10:00:00Z"))).error).toBeNull();
     // Ein neuer Schlüssel nach einem erfolgreichen Abruf lässt die Abdeckung stehen
     await psp.speichereVerbindung(actor, { ...eingabe, id, eingabe: { apiKey: "rk_live_altaaaaaaaaaaa" } });
-    expect(await offen.kontoAbdeckung()).toEqual([{ id: konto.id, name: "Stripe", bis: "2026-11-19" }]);
+    expect(await offen.kontoAbdeckung()).toEqual([{ id: konto.id, name: "Stripe", bis: "2026-11-19", monatlich: false }]);
     // Der Zeitplan setzt last_sync_at auch nach dem Fehler
     expect((await psp.runDuePspSyncs(new Date("2026-11-24T10:00:00Z"))).errors).toHaveLength(1);
-    expect(await offen.kontoAbdeckung()).toEqual([{ id: konto.id, name: "Stripe", bis: null }]);
+    expect(await offen.kontoAbdeckung()).toEqual([{ id: konto.id, name: "Stripe", bis: null, monatlich: false }]);
     // Der neue Schlüssel löscht den Fehler, abgerufen ist damit noch nichts
     await psp.speichereVerbindung(actor, { ...eingabe, id, eingabe: { apiKey: "rk_live_neuaaaaaaaaaaa" } });
-    expect(await offen.kontoAbdeckung()).toEqual([{ id: konto.id, name: "Stripe", bis: null }]);
+    expect(await offen.kontoAbdeckung()).toEqual([{ id: konto.id, name: "Stripe", bis: null, monatlich: false }]);
     // Ein anderes Konto beim Anbieter, auch nach einem erfolgreichen Abruf: Der war für das bisherige
     await psp.speichereVerbindung(actor, { ...eingabe, id, eingabe: { apiKey: "rk_live_gutaaaaaaaaaaa" } });
     expect((await psp.abrufen(actor, id, new Date("2026-11-22T10:00:00Z"))).error).toBeNull();
-    expect(await offen.kontoAbdeckung()).toEqual([{ id: konto.id, name: "Stripe", bis: "2026-11-21" }]);
+    expect(await offen.kontoAbdeckung()).toEqual([{ id: konto.id, name: "Stripe", bis: "2026-11-21", monatlich: false }]);
     await psp.speichereVerbindung(actor, { ...eingabe, id, eingabe: { apiKey: "rk_live_andereaaaaaaa" } });
-    expect(await offen.kontoAbdeckung()).toEqual([{ id: konto.id, name: "Stripe", bis: null }]);
+    expect(await offen.kontoAbdeckung()).toEqual([{ id: konto.id, name: "Stripe", bis: null, monatlich: false }]);
+  }, 60_000);
+
+  /** Ein Import, wie ihn ein Abruf speichert: als Ende sein letzter Umsatz */
+  async function abrufImport(bankAccountId: string, format: string, periodTo: string) {
+    await sql`insert into bank_imports (bank_account_id, filename, sha256, format, period_from, period_to, added, skipped)
+      values (${bankAccountId}, 'abruf.json', ${crypto.randomUUID()}, ${format}, '2026-10-01', ${periodTo}, 1, 0)`;
+  }
+
+  async function etsyVerbindung(lastSyncAt: string | null, lastError: string | null) {
+    await sql`insert into etsy_connections (keystring, shop_id, shop_name, ciphertext, fetch_from, abruf_start, last_sync_at, last_error)
+      values ('beispielschluessel', '4711', 'Nordlicht Shop', '\\x00', '2026-11-16', '2026-10-01', ${lastSyncAt}, ${lastError})`;
+  }
+
+  it("Abdeckung mit Etsy-Abruf: der Tag vor dem letzten erfolgreichen Abruf, nur für das Konto, in das er schreibt (#2096)", async () => {
+    // Letzter Verkauf am 16.11.; der Abruf am Abend des 23.11. (in Berlin schon der 24.) brachte nichts Neues
+    const etsy = await bank.createProviderAccount(actor, { name: "Etsy", provider: "etsy" });
+    await abrufImport(etsy.id, "etsy", "2026-11-16");
+    // Ein zweites Etsy-Konto bekommt nichts vom Abruf (providerAccount in etsy/import.ts)
+    const zweites = await bank.createProviderAccount(actor, { name: "Etsy 2", provider: "etsy" });
+    await abrufImport(zweites.id, "etsy", "2026-11-02");
+    await etsyVerbindung("2026-11-23T23:30:00Z", null);
+
+    expect(await offen.kontoAbdeckung()).toEqual([
+      { id: etsy.id, name: "Etsy", bis: "2026-11-23", monatlich: false },
+      { id: zweites.id, name: "Etsy 2", bis: "2026-11-02", monatlich: false },
+    ]);
+
+    // Nach einem Fehler setzt der Zeitplan last_sync_at trotzdem: Dann zählt nur der Import
+    await sql`update etsy_connections set last_error = 'Abruf fehlgeschlagen: 503'`;
+    expect((await offen.kontoAbdeckung())[0]).toEqual({ id: etsy.id, name: "Etsy", bis: "2026-11-16", monatlich: false });
+  }, 60_000);
+
+  it("Abdeckung eines Etsy-Kontos nur mit CSV-Import: wie bisher, ohne Verbindung zählt kein Abruf (#2096)", async () => {
+    const etsy = await bank.createProviderAccount(actor, { name: "Etsy", provider: "etsy" });
+    await abrufImport(etsy.id, "etsy-csv", "2026-11-16");
+    expect(await offen.kontoAbdeckung()).toEqual([{ id: etsy.id, name: "Etsy", bis: "2026-11-16", monatlich: false }]);
+  }, 60_000);
+
+  it("Abdeckung mit Store-Abruf: bis vor fetch_from, nur nach einem erfolgreichen Abruf, monatlich gebucht (#2096)", async () => {
+    // Bericht für Oktober gebucht am 31.10.; November ohne Verkäufe: Der Abruf ist auf Dezember weitergezogen
+    const google = await bank.createProviderAccount(actor, { name: "Google Play", provider: "googleplay" });
+    await abrufImport(google.id, "googleplay", "2026-10-31");
+    const apple = await bank.createProviderAccount(actor, { name: "App Store", provider: "appstore" });
+    await abrufImport(apple.id, "appstore", "2026-10-31");
+    await sql`insert into store_connections (store, config, ciphertext, fetch_from, last_sync_at, last_error) values
+      ('googleplay', '{"store":"googleplay"}', '\\x00', '2026-12-01', '2026-12-10T08:00:00Z', null),
+      ('appstore', '{"store":"appstore"}', '\\x00', '2026-12-01', '2026-12-10T08:00:00Z', 'Abruf fehlgeschlagen: 401')`;
+
+    expect(await offen.kontoAbdeckung()).toEqual([
+      // Nach einem Fehler zählt nur der gebuchte Bericht
+      { id: apple.id, name: "App Store", bis: "2026-10-31", monatlich: true },
+      { id: google.id, name: "Google Play", bis: "2026-11-30", monatlich: true },
+    ]);
+
+    // Eingerichtet, aber noch nie abgerufen: fetch_from ist nur der gewählte erste Monat
+    await sql`update store_connections set last_sync_at = null, last_error = null`;
+    expect(await offen.kontoAbdeckung()).toEqual([
+      { id: apple.id, name: "App Store", bis: "2026-10-31", monatlich: true },
+      { id: google.id, name: "Google Play", bis: "2026-10-31", monatlich: true },
+    ]);
   }, 60_000);
 });

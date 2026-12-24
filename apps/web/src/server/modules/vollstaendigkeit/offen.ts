@@ -1,5 +1,5 @@
 import type { KontoAbdeckung, OffeneVorgaenge } from "@haben/core";
-import { and, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, lte, ne, or, type SQL, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { bankAccountIncludedSql, bankNotPrivateMarkedSql, bankOpenAmountSql, echterImport } from "../../db/bank-open.ts";
 import { inVorlageSql } from "../../db/vorlagegrundlage.ts";
@@ -48,6 +48,10 @@ export async function offeneVorgaenge(start: string, endeAusschl: string, q: Db 
   return { ausgaben: bank?.ausgaben ?? 0, eingaenge: bank?.eingaenge ?? 0, belege: belege?.n ?? 0, rechnungsentwuerfe: entwuerfe?.n ?? 0 };
 }
 
+/** Das älteste Konto des Anbieters: In dieses schreiben die Abrufe von Etsy und den Stores (providerAccount in etsy/ und stores/) */
+const aeltestesKonto = (provider: SQL) => sql`(select b.id from ${schema.bankAccounts} b
+  where b.purpose = 'zahlungsdienstleister' and b.provider = ${provider} order by b.created_at limit 1)`;
+
 /**
  * Aktive wiederkehrende Rechnungen und Dauerbelege, deren Termin bis `bis` liegt und noch nicht angelegt ist. Der stündliche
  * Lauf legt sie an; übrig bleibt, was dabei gescheitert ist (last_error).
@@ -70,14 +74,18 @@ export async function ersterVorgang(q: Db | Tx = db): Promise<string | null> {
 }
 
 /**
- * Wie weit die Umsätze je Konto reichen: das späteste Ende eines Imports, der letzte Umsatz oder bei einem Zahlungsdienstleister
- * mit Abruf der Tag vor dem letzten Abruf (in Berlin), wenn der gelungen ist, je nachdem, was später ist. Der Abruf speichert
- * als Ende nur seinen letzten Umsatz, ohne neue Umsätze gar keinen Import. Nach einem Fehler setzt der Zeitplan last_sync_at
- * trotzdem, deshalb zählt der Abruf nur ohne last_error; ein neuer Zugang danach setzt last_sync_at zurück
- * (speichereVerbindung). Ohne private und ausgeschlossene Konten, die nicht in die Auswertungen fließen; Rücklagekonten zählen
- * mit, sie buchen auf 1200/1800 und ihre Zinsen sind Betriebseinnahmen. Ohne stillgelegte Konten (#2899): Nach dem
- * letzten Tag kommt nichts mehr, und wer stilllegt, erklärt das Konto für vollständig. Ob der letzte Auszug importiert ist,
- * prüft Haben nicht.
+ * Wie weit die Umsätze je Konto reichen: das späteste Ende eines Imports, der letzte Umsatz oder bei einem Abruf, wenn der
+ * gelungen ist, je nachdem, was später ist. Der Abruf speichert als Ende nur seinen letzten Umsatz, ohne neue Umsätze gar keinen
+ * Import (#2096):
+ * - Zahlungsdienstleister mit Adapter (psp_connections) und Etsy: der Tag vor dem letzten Abruf, in Berlin.
+ * - Google Play und App Store: der Tag vor fetch_from, also das Ende des letzten Berichtsmonats, den der Abruf nicht mehr sucht.
+ *   Sie buchen nur am Monatsende (`monatlich`), ein Monat ohne Verkäufe hat keinen Bericht.
+ *
+ * Nach einem Fehler setzt der Zeitplan last_sync_at trotzdem, deshalb zählt der Abruf nur ohne last_error; ein neuer Zugang
+ * danach setzt last_sync_at zurück (speichereVerbindung). Ohne private und ausgeschlossene Konten, die nicht in die
+ * Auswertungen fließen; Rücklagekonten zählen mit, sie buchen auf 1200/1800 und ihre Zinsen sind Betriebseinnahmen. Ohne
+ * stillgelegte Konten (#2899): Nach dem letzten Tag kommt nichts mehr, und wer stilllegt, erklärt das Konto für vollständig.
+ * Ob der letzte Auszug importiert ist, prüft Haben nicht.
  */
 export async function kontoAbdeckung(q: Db | Tx = db): Promise<KontoAbdeckung[]> {
   const a = schema.bankAccounts;
@@ -90,7 +98,12 @@ export async function kontoAbdeckung(q: Db | Tx = db): Promise<KontoAbdeckung[]>
         (select max(${schema.bankImports.periodTo}) from ${schema.bankImports} where ${schema.bankImports.bankAccountId} = ${a}.id and ${echterImport}),
         (select max(bt.booking_date) from bank_transactions bt where bt.bank_account_id = ${a}.id),
         (select max((c.last_sync_at at time zone 'Europe/Berlin')::date - 1) from psp_connections c
-          where c.bank_account_id = ${a}.id and c.last_error is null))::text`,
+          where c.bank_account_id = ${a}.id and c.last_error is null),
+        (select (e.last_sync_at at time zone 'Europe/Berlin')::date - 1 from ${schema.etsyConnections} e
+          where e.last_error is null and ${a}.id = ${aeltestesKonto(sql`'etsy'`)}),
+        (select s.fetch_from - 1 from ${schema.storeConnections} s
+          where s.store = ${a}.provider and s.last_sync_at is not null and s.last_error is null and ${a}.id = ${aeltestesKonto(sql`s.store`)}))::text`,
+      monatlich: sql<boolean>`${a.provider} is not null and ${inArray(a.provider, [...schema.STORES])}`,
     })
     .from(a)
     .where(and(isNull(a.excludedAt), isNull(a.closedOn), inArray(a.purpose, ["geschaeft", "steuer", "ruecklage", "kreditkarte", "zahlungsdienstleister"])))
