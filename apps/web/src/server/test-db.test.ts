@@ -224,5 +224,5 @@ describe.skipIf(!testDatabaseUrl)("Worker-Datenbank wiederverwenden (Postgres)",
         expect(await rechte(sql)).toBe(vorlage);
       },
     );
-  }, 240_000);
+  }, 120_000);
 });
