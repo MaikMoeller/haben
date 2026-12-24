@@ -110,15 +110,23 @@ export async function createTextBlock(actor: string, input: TextBlockInput): Pro
 
 /**
  * createTextBlock in der Transaktion des Aufrufers. `uebernommen`: aus einer anderen Instanz (#488); die Zuordnung bestand
- * dort schon und bleibt wie bei updateTextBlock, auch wenn der Kontakt inzwischen kein Kunde mehr ist
+ * dort schon und bleibt wie bei updateTextBlock, auch wenn der Kontakt inzwischen kein Kunde mehr ist. `sevdeskId`: Kennung
+ * der Vorlage in sevDesk (#3775)
  */
-export async function insertTextBlock(tx: Tx, input: TextBlockInput, { uebernommen = false }: { uebernommen?: boolean } = {}): Promise<TextBlock> {
+export async function insertTextBlock(
+  tx: Tx,
+  input: TextBlockInput,
+  { uebernommen = false, sevdeskId = null }: { uebernommen?: boolean; sevdeskId?: string | null } = {},
+): Promise<TextBlock> {
   const values = textBlockInputSchema.parse(input);
   if (!uebernommen) await checkContact(tx, values.contactId);
   else if (values.contactId && (await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.id, values.contactId))).length === 0)
     throw new TextBlockError("Kontakt nicht gefunden.");
   await standardAbloesen(tx, values, null);
-  const [row] = await tx.insert(schema.textBlocks).values(values).returning();
+  const [row] = await tx
+    .insert(schema.textBlocks)
+    .values({ ...values, sevdeskId })
+    .returning();
   return row!;
 }
 

@@ -209,5 +209,22 @@ test("sevDesk ohne API: Sicherung aus der Web-Oberfläche in allen Teilen hochla
   await card.getByRole("button", { name: "Hochladen und übernehmen" }).click();
   await expect(card.getByRole("status")).toContainText(`Alle ${teile.length} Teile sind übernommen`, { timeout: 60_000 });
   await expect(page.getByRole("region", { name: "Stand der Übernahme" })).toContainText("Fertig am");
+
+  // Kopf- und Fußtexte aus der Sicherung einzeln als Textbausteine (#3775); die E-Mail-Vorlage steht nicht zur Auswahl
+  const texte = page.getByRole("region", { name: "Kopf- und Fußtexte übernehmen" });
+  await expect(texte.getByRole("checkbox")).toHaveCount(2);
+  await expect(texte.getByText("Platzhalter von sevDesk: [%KONTAKTPERSON%]")).toBeVisible();
+  await expect(texte.getByRole("button", { name: "Als Textbausteine übernehmen" })).toBeDisabled();
+  await texte.getByRole("checkbox", { name: "Rechnung Kopf, Kopftext · Rechnung · Vorgabe in sevDesk, übernehmen" }).check();
+  await expect(texte.getByText("1 ausgewählt")).toBeVisible();
+  await texte.getByRole("button", { name: "Als Textbausteine übernehmen" }).click();
+  await expect(texte.getByText("Ein Textbaustein angelegt.")).toBeFocused();
+  await expect(texte.getByText("Übernommen", { exact: true })).toBeVisible();
+  await expect(texte.getByRole("checkbox")).toHaveCount(1);
+  await gehe(page, "/textbausteine");
+  const bausteine = page.getByRole("region", { name: "Textbausteine" });
+  await expect(bausteine).toContainText("wir berechnen:");
+  await expect(bausteine).not.toContainText("Standard für");
+  await expect(bausteine).not.toContainText("Rechnung Fuß");
   expect(pageErrors).toEqual([]);
 });

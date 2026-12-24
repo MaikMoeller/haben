@@ -81,4 +81,6 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // 43: Angabe zur Kasse für die Verfahrensdokumentation (#3378). Eine ältere Datei hat keine; die Instanz behält ihre, eine
 // neue also keine (procedureDetailsSchema in verfahrensdoku/angaben.ts, das Feld ist optional).
 // 44: Monatliche Zähler für Rechnungen, Angebote, Auftragsbestätigungen und Lieferscheine (#3632). Ältere Dateien starten sie ausgeschaltet.
-export const SETTINGS_EXPORT_VERSION = 44;
+// 45: Herkunft aus dem Umzug aus sevDesk am Textbaustein (sevdeskId, #3775). Eine ältere Datei hat keine; ihre Textbausteine
+// bekommen keine (herkunftTextbaustein in stammdaten/uebernahme.ts).
+export const SETTINGS_EXPORT_VERSION = 45;

@@ -3,7 +3,7 @@ import { json, sevdeskFakeFetch } from "../src/server/modules/archiv/test-sevdes
 
 /**
  * Eine kleine Sicherung, wie sevdesk-sicherung.js sie herunterlädt (#3629): der Plan läuft über die Aufzeichnung gegen ein
- * nachgestelltes Konto mit einem Kunden und einer bezahlten Rechnung samt PDF, in mehrere ZIP-Teile geteilt.
+ * nachgestelltes Konto mit einem Kunden, einer bezahlten Rechnung samt PDF und Textvorlagen, in mehrere ZIP-Teile geteilt.
  */
 export async function sevdeskSicherungTeile(): Promise<{ name: string; bytes: Uint8Array }[]> {
   const pdf = Buffer.from("%PDF-1.4\n% RE-WEB-1\n%%EOF\n").toString("base64");
@@ -23,11 +23,27 @@ export async function sevdeskSicherungTeile(): Promise<{ name: string; bytes: Ui
     payDate: "2024-03-20T00:00:00+01:00",
     taxType: "default",
   };
+  const vorlage = (id: string, name: string, textType: string, text: string, category = "DOCUMENT") => ({
+    id,
+    objectName: "TextTemplate",
+    name,
+    objectType: "RE",
+    textType,
+    category,
+    main: "1",
+    text,
+  });
   const seite = sevdeskFakeFetch(({ path, list }) => {
     if (path === "/Contact") return list([{ id: "9001", name: "Web-Sicherung GmbH", customerNumber: "9001" }]);
     if (path === "/Invoice") return list([rechnung]);
     if (path === "/Invoice/9101/getPositions") return list([{ id: "1", taxRate: "19", sumNet: "100", sumTax: "19" }]);
     if (path === "/Invoice/9101/getPdf") return json({ objects: { filename: "RE-WEB-1.pdf", mimeType: "application/pdf", base64encoded: true, content: pdf } });
+    if (path === "/TextTemplate")
+      return list([
+        vorlage("9201", "Rechnung Kopf", "HEAD", "<p>Guten Tag,</p><p>wir berechnen:</p>"),
+        vorlage("9202", "Rechnung Fuß", "FOOT", "<p>Fragen an [%KONTAKTPERSON%]</p>"),
+        vorlage("9203", "E-Mail zur Rechnung", "TEXT", "Anbei die Rechnung", "MAIL"),
+      ]);
     return undefined;
   });
   const speicher = speicherImArbeitsspeicher();

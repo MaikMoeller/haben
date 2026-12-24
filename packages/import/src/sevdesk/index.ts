@@ -61,7 +61,7 @@ export { mapSevStoredDocument, sevFolderPaths, type SevStoredFile } from "./date
 export { mapSevEmail, type SevEmailDocuments, type SevSentEmail } from "./emails.ts";
 export { mapSevContactDetails, SEV_EXEMPT_VAT_HINT, sevContactArchiveFields, sevFlag, type SevContactDetails } from "./kontaktfelder.ts";
 export { mapSevContactWays, SEV_WAY_TYPES, sevWaysByContact, type SevWayType } from "./kontaktwege.ts";
-export { mapSevTextTemplate, mapSevTimeTracking, type SevTextTemplateRow, type SevTimeEntry } from "./zeiten.ts";
+export { mapSevDocumentText, mapSevTextTemplate, mapSevTimeTracking, type SevDocumentText, type SevTextTemplateRow, type SevTimeEntry } from "./zeiten.ts";
 export {
   mapSevFeed,
   SEV_FEED_CONTACT_CREATED,

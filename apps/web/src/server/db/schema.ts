@@ -2990,6 +2990,8 @@ export const textBlocks = pgTable(
     standardFuer: text("standard_fuer", { enum: textBlockStandards }),
     /** Standard nur für Belege dieses Markenprofils (#245), vor dem für alle; null = für alle. Vor dem Löschen des Profils gelöst (markenprofilLoeschen) */
     letterheadProfileId: uuid("letterhead_profile_id").references(() => letterheadProfiles.id),
+    /** Herkunft aus dem Umzug aus sevDesk (GET /TextTemplate, #3775); eine weitere Übernahme legt den Baustein nicht noch einmal an */
+    sevdeskId: text("sevdesk_id").unique(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

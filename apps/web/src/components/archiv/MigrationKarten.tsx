@@ -8,6 +8,7 @@ import { Connection } from "./MigrationVerbindung.tsx";
 import { OffeneZeiten } from "./OffeneZeiten.tsx";
 import { PapierkramExportImport } from "./PapierkramExportImport.tsx";
 import { SevdeskExportImport } from "./SevdeskExportImport.tsx";
+import { SevdeskTextBlocks } from "./SevdeskTextBlocks.tsx";
 import { WebBackup } from "./WebBackup.tsx";
 import { WisoImport } from "./WisoImport.tsx";
 import { WisoAssets } from "./WisoAssets.tsx";
@@ -202,7 +203,7 @@ function sevdeskSchritte(data: MigrationData, weg: ApiWeg | null, onWeg: (weg: A
       {
         key: "abruf",
         titel: "Kontakte, Rechnungen und Belege abrufen",
-        node: <ImportCard key={sevdeskImport?.id ?? "neu"} source="sevdesk" connected={Boolean(sevdeskConnection)} initial={sevdeskImport} />,
+        node: <SevdeskAbruf data={data} />,
       },
       datevExport,
     ];
@@ -215,7 +216,7 @@ function sevdeskSchritte(data: MigrationData, weg: ApiWeg | null, onWeg: (weg: A
         node: (
           <>
             <WebBackup quelle="sevdesk" />
-            {sevdeskImport && <ImportCard key={sevdeskImport.id} source="sevdesk" connected={false} initial={sevdeskImport} sicherung />}
+            {sevdeskImport && <SevdeskAbruf data={data} sicherung />}
           </>
         ),
       },
@@ -262,6 +263,25 @@ function ZugangFrage({
         {hinweis[weg ?? "offen"]}
       </p>
     </section>
+  );
+}
+
+/** Abruf aus sevDesk oder Stand der Sicherung, darunter die Kopf- und Fußtexte daraus, die warten, solange er läuft (#3775) */
+function SevdeskAbruf({ data, sicherung = false }: { data: MigrationData; sicherung?: boolean }) {
+  const { sevdeskConnection, sevdeskImport, sevdeskTextBlocks } = data;
+  const [importing, setImporting] = useState(sevdeskImport?.status === "laeuft");
+  return (
+    <>
+      <ImportCard
+        key={sevdeskImport?.id ?? "neu"}
+        source="sevdesk"
+        connected={!sicherung && Boolean(sevdeskConnection)}
+        initial={sevdeskImport}
+        onRunning={setImporting}
+        sicherung={sicherung}
+      />
+      {sevdeskTextBlocks.length > 0 && <SevdeskTextBlocks rows={sevdeskTextBlocks} importing={importing} />}
+    </>
   );
 }
 

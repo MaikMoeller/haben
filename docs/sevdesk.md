@@ -76,7 +76,7 @@ Nur die API liefert Positionen, Steuerregel, Zahlungsstand, Angebote und Aufträ
 2. **[Artikel](#artikel).**
 3. **Rechnungen, Gutschriften und Belege** mit Positionen, dem PDF bzw. der hochgeladenen Datei und bei E-Rechnungen dem XML. Der Abruf markiert keine Rechnung als versendet. Belege aus einer Vorlage für wiederkehrende Belege bekommen deren Datei, wenn sie nach dem Hochladen entstanden sind; spätere Dateien holt jeder neue Abruf nach.
 4. **[Mahnungen](#mahnungen)** und **[übermittelte Voranmeldungen](#übermittelte-voranmeldungen)**.
-5. **[Bankumsätze](#bankumsätze)**, **[Tags, Kontaktfelder und Verlauf](#tags-kontaktfelder-und-verlauf)**, **[Dateiablage, Zeiten und Textvorlagen](#dateiablage-zeiten-und-textvorlagen)** und **[versendete E-Mails](#versendete-e-mails)**, nur ins Archiv. Die Tags der Kontakte stehen danach auch an den Kontakten.
+5. **[Bankumsätze](#bankumsätze)**, **[Tags, Kontaktfelder und Verlauf](#tags-kontaktfelder-und-verlauf)**, **[Dateiablage, Zeiten und Textvorlagen](#dateiablage-zeiten-und-textvorlagen)** und **[versendete E-Mails](#versendete-e-mails)**, nur ins Archiv. Die Tags der Kontakte stehen danach auch an den Kontakten, und Kopf- und Fußtexte kannst du als [Textbausteine übernehmen](#kopf--und-fußtexte-übernehmen).
 6. **Vorlagen** für [wiederkehrende Belege](#vorlagen-für-wiederkehrende-belege) und [Rechnungen](#wiederkehrende-rechnungen), angehalten bzw. pausiert.
 7. **[Auftragsdokumente](#angebote-auftragsbestätigungen-und-lieferscheine).**
 
@@ -242,6 +242,18 @@ Die Tags deiner Kontakte übernimmt Haben zusätzlich als [Tags am Kontakt](kont
 **Zeiten** und **Textvorlagen** stehen im Archiv und im Jahresexport (`sevdesk/zeiten.csv` je Jahr, `sevdesk/textvorlagen.csv` in jedem Jahr). Offene Zeiten werden keine Leistungen in Haben.
 
 <a id="dateistand"></a>Fehlt einem Beleg die Datei, gilt der [Dateistand](umzug.md#dateistand); als „ohne Datei“ bestätigst du nur, was du in sevDesk geprüft hast. sevDesk führt je Beleg eine Datei: Weitere, die du dort hinzufügst, hängt es als Seiten an, und Haben übernimmt die ganze Datei.
+
+### Kopf- und Fußtexte übernehmen
+
+Nach dem Abruf oder der Übernahme einer [Sicherung aus der Web-Oberfläche](#sicherung-aus-der-web-oberfläche) zeigt der Schritt darunter **Kopf- und Fußtexte übernehmen**: jede Vorlage für Belege mit Art, Belegart, Text ohne HTML und der Angabe, ob sie in sevDesk Vorgabe war. Hake an, was du brauchst, und klicke **Als Textbausteine übernehmen**; die Texte stehen danach unter [Textbausteine](rechnungen-texte.md#textbausteine).
+
+- **Kein Standard:** Haben macht keinen Text von selbst zum [Standard einer Belegart](rechnungen-texte.md#standard-je-belegart), auch keine Vorgabe aus sevDesk.
+- **Platzhalter** wie `[%KONTAKTPERSON%]` bleiben als Text stehen, und die Vorschau nennt sie. Ersetze sie im Textbaustein durch [Platzhalter von Haben](rechnungen-texte.md#platzhalter) oder festen Text.
+- **Von Hand:** Texte über 2000 Zeichen und Vorlagen ohne Text oder Bezeichnung übernimmt Haben nicht.
+- **Nur im Archiv** bleiben Vorlagen für E-Mails und Signaturen.
+- **Weitere Übernahme:** Übernommene Texte legt Haben nicht noch einmal an und lässt sie so, wie du sie geändert hast. Ein gelöschter Textbaustein steht wieder zur Auswahl.
+
+Fehlt die Liste, stammt dein Abruf aus einer Version, die Textvorlagen noch nicht geholt hat: **Erneut abrufen** oder neu sichern, solange das Konto in sevDesk besteht.
 
 ### Versendete E-Mails
 

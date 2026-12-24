@@ -264,7 +264,7 @@ export const FELDER = {
     createdBy: ANGELEGT_VON,
     createdAt: ANGELEGT,
   }),
-  textBlocks: felder(schema.textBlocks, ["id", "name", "kind", "text", "contactId", "standardFuer", "letterheadProfileId", "archivedAt"], {
+  textBlocks: felder(schema.textBlocks, ["id", "name", "kind", "text", "contactId", "standardFuer", "letterheadProfileId", "sevdeskId", "archivedAt"], {
     createdAt: ANGELEGT,
     updatedAt: GEAENDERT,
   }),

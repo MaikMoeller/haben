@@ -294,6 +294,7 @@ export {
 export {
   createTextBlock,
   deleteTextBlock,
+  insertTextBlock,
   listTextBlocks,
   setTextBlockArchived,
   mahnstufeStandard,
