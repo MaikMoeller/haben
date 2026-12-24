@@ -53,11 +53,14 @@ const zeilen = (history: Eintrag[]) =>
 describe("Verlauf der Jahreserklärung (#3926)", () => {
   it("zeigt den Vermerk als „Abgegeben“ mit dem Tag der Abgabe, die Erfassung steht bei den Angaben", () => {
     const [zeile] = zeilen([vermerk]);
-    expect(zeile).toBe("Anlage EÜR vermerkt 03.06.2026, 09:15, Ticket et7f3k9m2q8w4x1z Protokoll (öffnet in neuem Tab) Abgegeben 12.05.2026");
+    expect(zeile).toBe(
+      "Anlage EÜR außerhalb von Haben vermerkt 03.06.2026, 09:15, Ticket et7f3k9m2q8w4x1z Protokoll (öffnet in neuem Tab) Abgegeben 12.05.2026",
+    );
   });
 
-  it("zeigt den Vermerk ruhig mit dem Ton „ok“", () => {
+  it("zeigt das Merkmal „außerhalb von Haben“ und den Ton „ok“", () => {
     const html = renderToStaticMarkup(createElement(History, { data: { year: 2025, history: [vermerk] } as Data }));
+    expect(html).toContain('Anlage EÜR <span class="trait">außerhalb von Haben</span>');
     expect(html).toContain("status status-ok status-edge");
   });
 
@@ -74,7 +77,7 @@ describe("Verlauf der Jahreserklärung (#3926)", () => {
 
   it("nennt im Titel den Betrieb des Vermerks", () => {
     const [zeile] = zeilen([{ ...vermerk, betriebName: "Beratung" }]);
-    expect(zeile).toMatch(/^Anlage EÜR · Beratung vermerkt /);
+    expect(zeile).toMatch(/^Anlage EÜR · Beratung außerhalb von Haben vermerkt /);
   });
 
   it("stellt den Vermerk über neuere Versuche, auch wenn der Verlauf gekürzt ist", () => {

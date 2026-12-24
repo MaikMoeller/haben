@@ -1,7 +1,7 @@
 import { formatEuro } from "@haben/core";
 import { type ReactNode, useState } from "react";
 import type { ConfirmFact } from "../../../components/ConfirmDialog.tsx";
-import { Status } from "../../../components/Status.tsx";
+import { Status, Trait } from "../../../components/Status.tsx";
 import { useAfaBuchen } from "../../../components/AfaBuchen.tsx";
 import { NewTabLink } from "../../../components/NewTabLink.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
@@ -262,10 +262,17 @@ function historyEntries(history: Data["history"]): HistoryEntry[] {
 
 function historyEntry(entry: Data["history"][number]): HistoryEntry {
   const vermerk = entry.kind === "vermerk";
+  // Je Betrieb steht eine eigene Anlage EÜR im Verlauf: der Name sagt, welche, auch wenn die Betriebe danach ausgeschaltet sind
+  const title = [FORM_LABEL[entry.form], entry.betriebName].filter(Boolean).join(" · ");
   return {
     id: entry.id,
-    // Je Betrieb steht eine eigene Anlage EÜR im Verlauf: der Name sagt, welche, auch wenn die Betriebe danach ausgeschaltet sind
-    title: [FORM_LABEL[entry.form], entry.betriebName].filter(Boolean).join(" · "),
+    title: vermerk ? (
+      <>
+        {title} <Trait>außerhalb von Haben</Trait>
+      </>
+    ) : (
+      title
+    ),
     facts: [
       vermerk ? `vermerkt ${formatDateTime(entry.createdAt)}` : `${ELSTER_KIND_LABEL[entry.kind]}${entry.correctsId ? " (Berichtigung)" : ""}`,
       outcomeTicket(entry),
