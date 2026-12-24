@@ -759,6 +759,23 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR je Betrieb abgeben (Postgres, #48
     }
   }, 120_000);
 
+  it("eine zu lange Art des Betriebs in den Firmendaten sperrt weder die Umsatzsteuererklärung noch die Anlage EÜR je Betrieb (#3715)", async () => {
+    await reset();
+    await sql`update company set taetigkeit = ${"x".repeat(26)}`;
+    const ust = await annual.submitAnnual(actor, "ust", YEAR, new EricGeprueftClient(), { kind: "validate", today: TODAY, herstellerId: "00000" });
+    expect(ust.ok).toBe(true);
+    expect((await abgabe("validate", ber)).ok).toBe(true);
+  }, 120_000);
+
+  it("ein je Betrieb abgegebenes Jahr bekommt nach dem Ausschalten der Betriebe keinen Hinweis zur Länge (#3715)", async () => {
+    await reset();
+    await abgabe("send", ber);
+    await sql`update company set mehrere_betriebe = false, taetigkeit = ${"x".repeat(26)}`;
+    const { euer } = await annual.annualOverview(YEAR, TODAY);
+    expect(euer.betriebe).toBeNull();
+    expect(zuLang(euer.issues)).toEqual([]);
+  }, 120_000);
+
   it("ein gemeinsam abgegebenes Jahr nimmt auch mit Betrieben die Art des Betriebs aus den Firmendaten und meldet ihre Länge (#3715)", async () => {
     await reset(false);
     await vermerken(undefined, "1234567890123");
