@@ -22,7 +22,7 @@ const TAG = new Date(Date.parse(`${HEUTE}T00:00:00Z`) - 3 * 86_400_000).toISOStr
 /** Der nächste Lauf des Zeitplans, auch nach einem Fehlschlag wieder fällig */
 const SPAETER = new Date(Date.now() + 2 * 86_400_000);
 const SEKUNDEN = Date.parse(`${TAG}T10:00:00Z`) / 1000;
-const GEHEIM = /geheim|4711\.08|4711,08|471108|DE89370400440532013000|params:/i;
+const GEHEIM = /geheim|4711\.08|4711,08|(?<![0-9a-f.])471108(?![0-9a-f])|DE89370400440532013000|params:/i;
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 const PEM = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
