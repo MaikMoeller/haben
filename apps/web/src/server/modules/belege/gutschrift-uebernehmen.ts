@@ -3,12 +3,15 @@ import { eq } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { loadFile, sniff } from "../../storage.ts";
+import { type CostCenterCodes, loadCostCenterCodes } from "../kostenstellen/index.ts";
 import { belegeDerDateiAblegen } from "./ablegen.ts";
 import { DocumentError } from "./document-error.ts";
 import type { Document } from "./documents.ts";
 import { aktualisiereAusBeleg, einliefernAusBeleg, wiederOeffnen, type OutgoingRow } from "./inbox-ausgang.ts";
 import { supplierSuggestion, type SupplierSuggestion } from "./lieferantenvorschlag.ts";
+import { gemeinsameKostenstellen } from "./kostenstellen-vorgabe.ts";
 import { contactIdByName } from "./own-invoice.ts";
+import { loadPositionen } from "./positionen.ts";
 import { rechnungZurDatei } from "./rechnung-zur-datei.ts";
 import { GUTSCHRIFT_GRUND, inVorlageLautKi } from "./vorlagegrundlage.ts";
 
@@ -48,7 +51,10 @@ export async function einliefernGutschrift(actor: string, documentId: string): P
   const kunde = typ389 ?? (await supplierSuggestion(documentId)).contact;
   const aussteller = kunde.name ?? (typ389 ? "" : doc.supplierName.trim());
   const kontakt = typ389 ? await contactIdByName(aussteller) : (doc.supplierContactId ?? (await contactIdByName(aussteller)));
-  const angaben = angabenAusBeleg(doc, amounts, kontakt, kunde);
+  // Was alle Positionen des Belegs tragen, als Kennung wie über die REST-API: Archiviertes meldet der Vorschlag (#3806)
+  const zuordnung = gemeinsameKostenstellen(await loadPositionen(documentId));
+  const codes = await loadCostCenterCodes(db, zuordnung, { sperren: false, allowArchived: true });
+  const angaben = angabenAusBeleg(doc, amounts, kontakt, kunde, codes);
   const sender = aussteller || doc.filename;
   const { row } = await einliefernAusBeleg(actor, { bytes, filename: doc.filename }, { sender, angaben });
   if (row.status === "uebernommen") {
@@ -116,6 +122,7 @@ function angabenAusBeleg(
   amounts: { taxRate: number; net: number; tax: number }[],
   contactId: string | null,
   kunde: SupplierSuggestion["contact"],
+  { kost1, kost2 }: CostCenterCodes,
 ): Record<string, unknown> {
   const taxes = amounts
     .filter((a) => RATES.has(a.taxRate) && Math.abs(a.net) > 0)
@@ -130,6 +137,8 @@ function angabenAusBeleg(
     ...(doc.serviceFrom ? { serviceFrom: doc.serviceFrom } : {}),
     ...(doc.serviceTo ? { serviceTo: doc.serviceTo } : {}),
     ...(taxes.length > 0 ? { taxes } : {}),
+    ...(kost1 ? { kost1 } : {}),
+    ...(kost2 ? { kost2 } : {}),
     art: "gutschrift",
   };
 }

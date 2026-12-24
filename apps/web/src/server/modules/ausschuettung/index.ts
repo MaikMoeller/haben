@@ -17,6 +17,7 @@ export {
   kapestSubmissions,
   loadKapEStProtocol,
   reverseAusschuettung,
+  kapestAbgabe,
   submitKapESt,
   type AusschuettungInput,
 } from "./ausschuettung.ts";

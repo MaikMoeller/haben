@@ -299,8 +299,9 @@ describe.skipIf(!testDatabaseUrl)("Jahreswechsel 2026/2027: Umsatzsteuer-Vorausz
         await umsatzImMonat("2026-12-01", "15.12.26");
         const dez = await gesendet(DEZ, "2027-01-05");
         await zahlung(dez.id, "08.01.27", "-190,00");
+        const { annualXml } = await import("../jahreserklaerung/erklaerung-xml.ts");
         // Übermittelt mit dieser Regel (Kennzeichen in den gespeicherten Werten, wie annualXml sie schreibt): sie enthält die Zahlung
-        const daten = (await annual.annualXml("euer", 2026, { company: await loadCompany(), data: await annual.euerYear(2026) }, true, "00000")).daten;
+        const daten = (await annualXml("euer", 2026, { company: await loadCompany(), data: await annual.euerYear(2026) }, true, "00000")).daten;
         expect(daten[ZEHN_TAGE_REGEL]).toEqual({ herein: [expect.any(String)], hinaus: [] });
         await sql`insert into annual_submissions (form, year, kind, ok, code, message, figures, request_xml, response_xml, server_response_xml)
           values ('euer', 2026, 'send', true, 0, 'ok', ${JSON.stringify(daten)}::jsonb, '<x/>', '<x/>', '<x/>')`;

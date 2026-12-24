@@ -40,6 +40,8 @@ export type Zeile = {
   status: KartenStatus | null;
   zugang: Zugang | null;
   fehler: string | null;
+  /** Das Konto, das „Bank“ beim Öffnen zeigt */
+  standard?: boolean;
 };
 
 /** Zeit aus der leisen Zeile der Karte („FinTS · heute 06:00“ → „heute 06:00“) */
@@ -92,6 +94,7 @@ export function zeilenDerGruppe(data: Seite, gruppe: Kontokarte["gruppe"]): Zeil
         status: k.status,
         zugang: k.zugang,
         fehler: k.fehler,
+        standard: konto?.openByDefault ?? false,
       };
     });
   const ohne = (ids: (string | null)[]) => !ids.some((id) => id !== null && mitKarte.has(id));
@@ -162,6 +165,7 @@ export function zeilenMenue(
     quelleFreigeben,
     ausschliessen,
     stilllegen,
+    standard,
     kannQuelle,
     istBank,
     amazon,
@@ -171,6 +175,8 @@ export function zeilenMenue(
     quelleFreigeben: (id: string) => void;
     ausschliessen: (id: string) => void;
     stilllegen: (id: string) => void;
+    /** Standardkonto wählen oder zurücknehmen; null, solange es nur ein Konto gibt */
+    standard: ((id: string, an: boolean) => void) | null;
     kannQuelle: boolean;
     istBank: boolean;
     /** Amazon-Konten bekommen einen Menüpunkt für den SP-API-Abruf (#1947) */
@@ -186,6 +192,10 @@ export function zeilenMenue(
   const grund = (mitTrennen: boolean) => (f && abruf.fints.grund(f, mitTrennen) ? grundId(f, zeile, abruf) : undefined);
   if (id && amazon?.konten.has(id)) items.push(amazonMenuePunkt(amazon));
   if (id) items.push({ key: "name", label: "Name und Zweck …", onSelect: () => nameUndZweck(id) });
+  if (id && standard) {
+    const an = zeile.standard ?? false;
+    items.push({ key: "standard", label: "Beim Öffnen von Bank zeigen", checked: an, onSelect: () => standard(id, !an) });
+  }
   if (z?.art === "enablebanking" && abruf.finde(z).eb?.kontenwahl)
     items.push({ key: "waehlen", label: "Konten wählen …", disabled: abruf.eb.gesperrt, onSelect: () => abruf.kontenWaehlen(z) });
   // Zugang und Trennen eines Stores liegen in seinem Abschnitt, nicht an der Zeile des Kontos (#2900)
@@ -257,6 +267,7 @@ function VerbindungsZeile({
               {zeile.name}
             </button>
             <div className="verbindung-kennung">{zeile.kennung}</div>
+            {zeile.standard && <div className="verbindung-kennung">Wird beim Öffnen von Bank gezeigt</div>}
           </div>
         </div>
       </td>

@@ -2,12 +2,12 @@
 title: "Jahreserklärungen: Anlage EÜR, USt-Erklärung, Gewinn für die Einkommensteuer"
 description: >-
   Umsatzsteuererklärung, Anlage EÜR mit AVEÜR und den Gewinn für die Einkommensteuer aus den Buchungen
-  berechnen und über ERiC oder Mein ELSTER an das Finanzamt abgeben; bei GmbH und UG Körperschaft- und Gewerbesteuer.
+  berechnen und über ERiC oder Mein ELSTER an das Finanzamt abgeben; bei Gewerbebetrieb die Gewerbesteuer, bei GmbH und UG auch die Körperschaftsteuer.
 ---
 
 # Jahreserklärungen
 
-Unter **Jahreserklärung** berechnet Haben für ein abgelaufenes Jahr die **Umsatzsteuererklärung**, für Einzelunternehmen in EÜR-Jahren und GbRs die **Anlage EÜR** mit dem Anlagenverzeichnis (**Anlage AVEÜR**) und für Einzelunternehmen den Gewinn [für die Einkommensteuer](#für-die-einkommensteuer). Bei einer GmbH oder UG stehen dort Umsatzsteuer-, [Körperschaft- und Gewerbesteuererklärung](#körperschaft--und-gewerbesteuererklärung-gmbh-und-ug); Bilanz, GuV und E-Bilanz stehen unter [Jahresabschluss](gmbh-abschluss.md#e-bilanz-gmbh-und-ug).
+Unter **Jahreserklärung** berechnet Haben für ein abgelaufenes Jahr die **Umsatzsteuererklärung**, für Einzelunternehmen in EÜR-Jahren und GbRs die **Anlage EÜR** mit dem Anlagenverzeichnis (**Anlage AVEÜR**) und für Einzelunternehmen den Gewinn [für die Einkommensteuer](#für-die-einkommensteuer), mit Gewerbebetrieb auch die [Gewerbesteuer](#gewerbesteuer-im-einzelunternehmen). Bei einer GmbH oder UG stehen dort Umsatzsteuer-, [Körperschaft- und Gewerbesteuererklärung](#körperschaft--und-gewerbesteuererklärung-gmbh-und-ug); Bilanz, GuV und E-Bilanz stehen unter [Jahresabschluss](gmbh-abschluss.md#e-bilanz-gmbh-und-ug).
 
 Die Erklärungen stehen untereinander in der Reihenfolge, in der sie anstehen. Links steht der Stand: „2 Warnungen“, solange etwas die Abgabe sperrt, „1 Hinweis“, wenn nur etwas zu prüfen ist (ein Klick darauf zeigt es), sonst „Offen“, „Abgegeben“ mit dem Tag oder, bei der Umsatzsteuer eines Kleinunternehmers ab 2024, „Keine Erklärung nötig“. Darunter stehen das Ergebnis und die Abgabe, solange eine Warnung sie sperrt, ausgegraut. Rechts steht die Rechnung mit dem Ergebnis zuletzt; **Umsatzsteuer**, **Betriebseinnahmen** und **Betriebsausgaben** klappen ihre Zeilen mit Kennzahl bzw. Feldkennung auf.
 
@@ -23,7 +23,7 @@ Haben bildet [Vorabgewinne](gbr-sonderbetrieb.md#vorabgewinn) nicht ab. Das kann
 
 1. **Jahr abschließen:** Bankumsätze bis 31.12. zuordnen, Belege buchen, unter [Anlagen](anlagen.md) die AfA des Jahres buchen. Solange AfA oder Privatnutzung fehlen, lässt sich die Anlage EÜR nicht senden. Lässt sich das Jahr schon buchen ([ab dem 1. Dezember des Jahres, frühere Jahre gebucht](anlagen.md#afa-buchen)), steht im Fehler dazu der Knopf **AfA … buchen** (je nach Fall **AfA und Privatnutzung …** oder **Privatnutzung …**) mit derselben Rückfrage wie unter Anlagen; danach ist der Fehler weg.
 2. **Einstellungen:** Für die Anlage EÜR braucht Haben die **Einkunftsart** (selbständige Arbeit oder Gewerbebetrieb) und die **Art des Betriebs** (z. B. „Softwareentwicklung“). Bei [mehreren Betrieben](buchhaltung.md#mehrere-betriebe) ist je Betrieb eine eigene Anlage EÜR abzugeben; Haben erstellt sie hier noch gemeinsam aus den Firmendaten, die Zeilen je Betrieb liefern das KI-Werkzeug `euer` und die EÜR als CSV.
-3. **Abgeben:** mit eigener Hersteller-ID **Nur prüfen**, testweise und echt senden; sonst **Für ELSTER kopieren** mit der [Erweiterung](elster-mit-erweiterung.md) und danach die Abgabe vermerken. Beides steht unter [Abgabe an ELSTER](elster-abgabe.md). Vor der echten Übermittlung immer erst prüfen oder testweise senden: Die Vordrucke ändern sich jedes Jahr ein wenig.
+3. **Abgeben:** mit eigener Hersteller-ID **Nur prüfen**, testweise und echt senden; sonst **Für ELSTER kopieren** mit der [Erweiterung](elster-mit-erweiterung.md) und danach die Abgabe vermerken. Beides steht unter [Abgabe an ELSTER](elster-abgabe.md). Vor der echten Übermittlung immer erst prüfen oder testweise senden: Die Vordrucke ändern sich jedes Jahr ein wenig. Eine [unklare Übermittlung](elster-abgabe.md#unklare-übermittlung-klären) sperrt nur ihre eigene Erklärung.
 
 Je Erklärung und Jahr gibt es eine Erstübermittlung. Eine aus Haben übermittelte Anlage EÜR kannst du bei geänderten Werten zum Investitionsabzugsbetrag (IAB) berichtigen, Körperschaft- und Gewerbesteuererklärungen von GmbH und UG mit gespeichertem Vergleichsstand bei Änderungen durch IAB oder Sonder-AfA. Andere Berichtigungen reichst du über Mein ELSTER oder deine Steuerberatung ein. Fristen: [Fristen und Erinnerungen](fristen.md#welche-fristen).
 
@@ -161,6 +161,31 @@ Das Anlagenverzeichnis listet jede Anlage mit Bezeichnung, Anschaffungsdatum, An
 - ab 2025 je Kraftfahrzeug der Antrieb: Mit AfA nach § 7 Abs. 2a oder erfasstem Elektro- oder Hybridantrieb meldet Haben ein Elektrofahrzeug,
 - mit [Erinnerungswert](anlagen.md#erinnerungswert) eine abgeschriebene Anlage mit 1 €, bis sie ausscheidet.
 
+## Gewerbesteuer im Einzelunternehmen
+
+Steht unter **Einstellungen › Firma** als Einkunftsart **Gewerbebetrieb**, rechnet Haben auf der Seite des Jahres die **Gewerbesteuer**. Es ist ein Werteblatt: Die Gewerbesteuererklärung gibst du in Mein ELSTER ab, Haben sendet und vermerkt sie nicht.
+
+**Angaben:** der Hebesatz der Gemeinde, der Gewerbeverlust zum 31.12. des Vorjahres laut Bescheid und die Kürzungen nach [§ 9 GewStG](https://www.gesetze-im-internet.de/gewstg/__9.html) als Summe. Hast du Angaben für das Vorjahr gespeichert, schlägt Haben dessen Hebesatz und den daraus gerechneten Gewerbeverlust vor, ohne Kürzungen und Bescheide. Damit rechnet die Seite, bis du Angaben für das Jahr speicherst. Ohne Angaben und Vorschlag erscheint kein Werteblatt.
+
+**Rechnung:**
+
+1. **Gewinn:** laut Anlage EÜR oder der steuerliche Bilanzgewinn, wie unter [Für die Einkommensteuer](#für-die-einkommensteuer). Ein Übergangsgewinn aus dem Bilanzwechsel zählt ganz im Wechseljahr mit ([R 7.1 Abs. 3 Satz 7 GewStR](https://gewsth.bundesfinanzministerium.de/gewsth/2024/A-Gewerbesteuergesetz/II-Bemessung-der-Gewerbesteuer/Paragraf-7/paragraf-7.html)).
+2. **Hinzurechnung nach [§ 8 Nr. 1 GewStG](https://www.gesetze-im-internet.de/gewstg/__8.html):** ein Viertel der gewichteten Zinsen, Mieten, Leasingraten und Lizenzen über 200.000 €. Mit EÜR zählen die im Jahr bezahlten Ausgaben in denselben Gruppen [wie bei der GbR](gbr-gewerbesteuer.md#rechnung), mit Bilanz die Salden der Konten wie [bei GmbH und UG](gmbh-abschluss.md#körperschaft--und-gewerbesteuer-gmbh-und-ug).
+3. **Abzüge:** Kürzungen und Gewerbeverlust ([§ 10a GewStG](https://www.gesetze-im-internet.de/gewstg/__10a.html)), dann auf volle 100 € abrunden und den Freibetrag von 24.500 € für natürliche Personen abziehen ([§ 11 Abs. 1 Satz 3 Nr. 1 GewStG](https://www.gesetze-im-internet.de/gewstg/__11.html)).
+4. **Steuer:** Steuermessbetrag 3,5 %, auf volle Euro abgerundet ([R 14.1 Satz 3 GewStR](https://gewsth.bundesfinanzministerium.de/gewsth/2024/A-Gewerbesteuergesetz/IV-Steuermessbetrag/Paragraf-14/paragraf-14.html)), darauf der Hebesatz.
+
+Unter der Tabelle steht, ob du eine Gewerbesteuererklärung abgeben musst: bei einem Gewerbeertrag über 24.500 €, gerechnet vor Gewerbeverlust und Freibetrag, oder wenn zum Ende des Vorjahres ein Gewerbeverlust festgestellt ist ([§ 25 Abs. 1 Nr. 1 und 6 GewStDV](https://www.gesetze-im-internet.de/gewstdv_1955/__25.html)), sonst nur auf Verlangen des Finanzamts (Nr. 7). Für einen Verlust gibst du sie ab, damit das Finanzamt ihn feststellt ([§ 10a Satz 6 GewStG](https://www.gesetze-im-internet.de/gewstg/__10a.html)). Eine [Frist](fristen.md) führt Haben dafür nicht.
+
+**Bescheide:** Sobald sie da sind, trägst du den Steuermessbetrag und die tatsächlich zu zahlende Gewerbesteuer ein. Sie gehen für die Anlage G vor, das Werteblatt daneben bleibt, wie es ist. Ist nur der Messbescheid da, rechnet Haben die Gewerbesteuer aus dessen Messbetrag und dem Hebesatz.
+
+Nicht mitgerechnet:
+
+- **Mehrere Betriebe:** Jeder Gewerbebetrieb ist für sich zu besteuern ([R 2.4 Abs. 1 GewStR](https://gewsth.bundesfinanzministerium.de/gewsth/2024/A-Gewerbesteuergesetz/I-Allgemeines/Paragraf-2/paragraf-2.html)). Mit eingeschalteten [mehreren Betrieben](buchhaltung.md#mehrere-betriebe) steht statt des Werteblatts nur ein Hinweis. Hat die Firma selbständige Arbeit als Einkunftsart, fehlt auch er, selbst wenn ein weiterer Betrieb gewerblich ist.
+- **Was nicht zum laufenden Betrieb gehört**, etwa Ausgaben vor der Eröffnung oder der Gewinn aus Verkauf oder Aufgabe des Betriebs, zählt nicht zum Gewerbeertrag ([R 7.1 Abs. 3 GewStR](https://gewsth.bundesfinanzministerium.de/gewsth/2024/A-Gewerbesteuergesetz/II-Bemessung-der-Gewerbesteuer/Paragraf-7/paragraf-7.html)). Haben trennt es nicht ab.
+- **Verteilung des Übergangsgewinns:** Verteilt ihn das Finanzamt auf zwei oder drei Jahre, gilt das auch für die Gewerbesteuer ([R 7.1 Abs. 3 Satz 8 GewStR](https://gewsth.bundesfinanzministerium.de/gewsth/2024/A-Gewerbesteuergesetz/II-Bemessung-der-Gewerbesteuer/Paragraf-7/paragraf-7.html)). Haben verteilt nicht.
+- **Mit EÜR** fehlen Renten, dauernde Lasten und Anteile stiller Gesellschafter in der Hinzurechnung. Leasing für Elektrofahrzeuge und Fahrräder zählt wie übriges Leasing mit 20 % statt mit 10 %.
+- **Zerlegung** auf mehrere Gemeinden und die Gewerbesteuerrückstellung; mit Bilanz buchst du sie selbst.
+
 <a id="einkommensteuererklärung"></a><a id="belege-von-elster"></a>
 
 ## Für die Einkommensteuer
@@ -172,12 +197,13 @@ Die Einkommensteuererklärung gibst du in Mein ELSTER ab; Haben rechnet und send
 | Anlage | selbständige Arbeit: Anlage S, Gewerbebetrieb: Anlage G, aus der **Einkunftsart** der Firmendaten |
 | Tätigkeit | „Art des Betriebs“ aus den Firmendaten |
 | Gewinn oder Verlust | laut Anlage EÜR oder steuerlichem Bilanzgewinn des Jahres, einschließlich gesonderter Übergangskorrektur im Wechseljahr; die Erweiterung trägt ihn in vollen Euro ein |
+| Gewerbesteuer-Messbetrag und tatsächlich zu zahlende Gewerbesteuer | bei Gewerbebetrieb aus der Karte [Gewerbesteuer](#gewerbesteuer-im-einzelunternehmen); die trägst du selbst ein |
 
 Beim Bilanzwechsel zeigt Haben den enthaltenen Übergangsgewinn oder Übergangsverlust gesondert. Der Gewinn zählt vollständig im Wechseljahr; eine Verteilung auf zwei oder drei Jahre beantragst du in Mein ELSTER. Haben verteilt nichts automatisch.
 
-**Für ELSTER kopieren** gibt diese Werte der [Erweiterung](elster-mit-erweiterung.md#einkommensteuer), die sie auf deine Anlage S oder G setzt. Dafür braucht Haben Vor- und Nachname aus den [persönlichen Angaben](einrichtung.md#persönliche-angaben): Daran erkennt die Erweiterung, wessen Anlage offen ist. Gesperrt ist das Eintragen bis zum Ende des Jahres und solange Einkunftsart oder Name fehlen oder AfA, Privatnutzung oder Angaben zum Investitionsabzugsbetrag offen sind.
+**Für ELSTER kopieren** gibt Tätigkeit und Gewinn der [Erweiterung](elster-mit-erweiterung.md#einkommensteuer), die sie auf deine Anlage S oder G setzt. Dafür braucht Haben Vor- und Nachname aus den [persönlichen Angaben](einrichtung.md#persönliche-angaben): Daran erkennt die Erweiterung, wessen Anlage offen ist. Gesperrt ist das Eintragen bis zum Ende des Jahres und solange Einkunftsart oder Name fehlen oder AfA, Privatnutzung oder Angaben zum Investitionsabzugsbetrag offen sind.
 
-Bei Gewerbebetrieb fragt Anlage G für die Steuerermäßigung nach [§ 35 EStG](https://www.gesetze-im-internet.de/estg/__35.html) nach dem Gewerbesteuer-Messbetrag und der tatsächlich zu zahlenden Gewerbesteuer. Beide stehen in den Bescheiden; die trägst du in Mein ELSTER selbst ein.
+Bei Gewerbebetrieb fragt Anlage G für die Steuerermäßigung nach [§ 35 EStG](https://www.gesetze-im-internet.de/estg/__35.html) nach dem Gewerbesteuer-Messbetrag und der tatsächlich zu zahlenden Gewerbesteuer. Sind die Angaben zur [Gewerbesteuer](#gewerbesteuer-im-einzelunternehmen) da, stehen beide Werte in der Tabelle, laut Bescheid, laut Rechnung von Haben oder, solange du für das Jahr nichts gespeichert hast, laut Vorschlag. Maßgebend sind die Bescheide. In Mein ELSTER trägst du beide Werte selbst ein, auch mit der Erweiterung.
 
 Arbeitslohn, Vorsorge, Sonderausgaben, Kinder, Kapitalerträge und alle übrigen Anlagen trägst du in Mein ELSTER ein. Dort holst du auch die Belege der vorausgefüllten Steuererklärung ab. Einkommensteuererklärungen, die frühere Versionen von Haben übermittelt oder vermerkt haben, stehen weiter im **Verlauf**, mit ihrem Protokoll.
 
@@ -198,7 +224,7 @@ Ohne Angaben für das Jahr übernimmt die Seite Anteilseigner und Verträge aus 
 | Körperschaftsteuer (KSt 1 mit Anlagen GK, ZVE, WA, KSt 1 F, Verluste) | Jahresüberschuss, nicht abziehbare Steuern und Betriebsausgaben, Einkünfte aus Gewerbebetrieb, Verlustabzug mit Mindestbesteuerung, zu versteuerndes Einkommen und 15 % Körperschaftsteuer; Anteilseigner, Verträge, kein schädlicher Beteiligungserwerb nach § 8c KStG, Einlagekonto (Anlage KSt 1 F) mit den [Ausschüttungen](gmbh-abschluss.md#gewinnausschüttung-gmbh-und-ug) des Jahres, dem ausschüttbaren Gewinn und dem Teil aus dem Einlagekonto |
 | Gewerbesteuer (GewSt 1 A) | Rechtsform, Gegenstand (Einstellungen › Art des Betriebs), einzige Betriebsstätte am Sitz, Gewinn aus Gewerbebetrieb, Finanzierungsanteile nach § 8 Nr. 1 GewStG in voller Höhe, Gewinn- und Verlustanteile typisch stiller Gesellschafter, Leasing für Elektrofahrzeuge und Fahrräder und Gewerbeverlust des Vorjahres. Den Hinzurechnungsbetrag ermittelt das Finanzamt |
 
-**Nur prüfen** und die Testübermittlung gehen schon vor dem Abschluss, wenn keine [offenen Punkte](gmbh-abschluss.md#jahresabschluss-gmbh-und-ug) sperren; **echt senden** und vermerken erst, wenn das Jahr [abgeschlossen](gmbh-abschluss.md#jahresabschluss-gmbh-und-ug) ist. Die Körperschaftsteuererklärung kennt Haben für 2025, die Gewerbesteuererklärung für 2024 und 2025; für spätere Jahre kommt das Formular mit dem nächsten ERiC.
+**Nur prüfen** und die Testübermittlung gehen schon vor dem Abschluss, wenn die AfA gebucht ist und keine [offenen Punkte](gmbh-abschluss.md#jahresabschluss-gmbh-und-ug) sperren; **echt senden** und vermerken erst, wenn das Jahr [abgeschlossen](gmbh-abschluss.md#jahresabschluss-gmbh-und-ug) ist. Die Körperschaftsteuererklärung kennt Haben für 2025, die Gewerbesteuererklärung für 2024 und 2025; für spätere Jahre kommt das Formular mit dem nächsten ERiC.
 
 > [!WARNING]
 > Nicht abgedeckt sind Organschaft, Beteiligungen an anderen Gesellschaften (§ 8b KStG), verdeckte Gewinnausschüttungen, Spenden, Einlagen in das Einlagekonto, ausländische Einkünfte, mehrere Betriebsstätten, Kürzungen nach § 9 GewStG und ein schädlicher Beteiligungserwerb (§ 8c KStG). Hat die GmbH davon etwas, gibt die Steuerberatung die Erklärungen ab.

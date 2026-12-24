@@ -9,7 +9,7 @@ import {
 } from "@haben/core";
 import { and, eq } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
-import { datevKostenstellenProblem, type openBooks, post, reverseLinesIn } from "../buchhaltung/index.ts";
+import { datevKostenstellenProblem, type openBooks, post, type Posting, reverseLinesIn } from "../buchhaltung/index.ts";
 import { invoiceBookings } from "./invoice-booking-plan.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { normalReplacementId } from "./invoice-replacement.ts";
@@ -62,22 +62,29 @@ export async function postInvoice(
 ): Promise<void> {
   const replacedId = normalReplacementId(invoice);
   if (replacedId) return restorePaperCancellation(tx, company, invoice.id, replacedId, description);
+  for (const posting of await rechnungsBuchungen(tx, invoice, totals, company, corrects, description, positionen, waehrung)) await post(tx, company, posting);
+}
+
+/** Die Buchungen der Rechnung, ohne zu buchen; das Festschreiben bucht sie, die Buchungsvorschau zeigt sie (#3743) */
+export async function rechnungsBuchungen(
+  tx: Tx,
+  invoice: Invoice,
+  totals: InvoiceTotals,
+  company: Awaited<ReturnType<typeof openBooks>>,
+  corrects: Invoice | undefined,
+  description: string,
+  positionen?: readonly InvoiceRevenuePosition[],
+  waehrung?: Erloeswaehrung,
+): Promise<Posting[]> {
   const assetDisposal = await alsAnlagenverkauf(tx, invoice, corrects);
   const bookings = await invoiceBookings(tx, invoice, totals, company.kontenrahmen, assetDisposal, corrects, positionen, waehrung);
-  for (const booking of bookings) {
+  return bookings.flatMap((booking) => {
     const lines = invoice.igAdvanceOnDelivery ? booking.lines.map((line) => ({ ...line, taxCode: null })) : booking.lines;
     const problem = datevKostenstellenProblem(company, { ...booking, lines, description });
     if (problem) throw new InvoiceError(problem);
-    if (booking.lines.length)
-      await post(tx, company, {
-        date: booking.date,
-        description,
-        sourceType: "invoice",
-        sourceId: invoice.id,
-        // Die Forderung der EÜR bleibt gebucht. Kz 41 erhält ihre Basis aus dem Plan zur Schlusslieferung.
-        lines,
-      });
-  }
+    // Die Forderung der EÜR bleibt gebucht. Kz 41 erhält ihre Basis aus dem Plan zur Schlusslieferung.
+    return booking.lines.length ? [{ date: booking.date, description, sourceType: "invoice" as const, sourceId: invoice.id, lines }] : [];
+  });
 }
 
 /**

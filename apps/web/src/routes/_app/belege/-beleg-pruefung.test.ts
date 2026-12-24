@@ -16,7 +16,7 @@ describe("documentInput: Teilleistungen je Monat (#2182)", () => {
       ...{ supplierName: "Beispiel Cloud Ltd.", supplierUstId: "", supplierContactId: null, invoiceNumber: "A-1", note: "" },
       ...{ documentDate: "2026-04-05", dueDate: "", serviceFrom, serviceTo },
       ...{ payment: "bank", vorsteuerAnteil: "", erstattetBezahltes: false, reverseCharge, teilleistungen13b: true },
-      ...{ exchangeRate: "", exchangeRateGeladen: null, exchangeRateDate: "", assetMethod: "linear" },
+      ...{ exchangeRate: "", exchangeRateGeladen: null, exchangeRateDate: "" },
     }) as unknown as DocumentFields;
   const zahlen = { parsed: [], foreign: false, gross: 30_000, currencyCode: "EUR", category: "software", rest: null } as unknown as DocumentFigures;
   const zeilen = { positionen: [], steuerLautBeleg: {}, zusatzSaetze: [], verworfeneSaetze: [], vorsteuerAnteile: {}, gesamt: "" } as unknown as DocumentRows;
@@ -46,7 +46,7 @@ describe("Belegformular mit Positionen (#1975)", () => {
     ...{ supplierName: "Funknetz Mobil GmbH", supplierUstId: "", supplierContactId: null, invoiceNumber: "MF-0815", note: "" },
     ...{ documentDate: "2026-11-04", dueDate: "", serviceFrom: "", serviceTo: "", currency: "EUR", reverseCharge: null },
     ...{ payment: "bank", vorsteuerAnteil: "", erstattetBezahltes: false, teilleistungen13b: false, confirmedRate: null },
-    ...{ exchangeRate: "", exchangeRateGeladen: null, exchangeRateDate: "", assetMethod: "linear" },
+    ...{ exchangeRate: "", exchangeRateGeladen: null, exchangeRateDate: "" },
   } as unknown as DocumentFields;
   const data = { document: { vorsteuerAbzug: true }, privatanteilAmBeleg: false, kleinunternehmer: false, ohneVorsteuerabzug: false } as unknown as Detail;
   const positionen = positionenAusDetail(
@@ -198,7 +198,7 @@ describe("§ 13b: die Steuer rechnet Haben", () => {
       ...{ supplierName: "Cloud Ltd.", supplierUstId: "", supplierContactId: null, invoiceNumber: "A-1", note: "" },
       ...{ documentDate: "2026-11-04", dueDate: "", serviceFrom: "", serviceTo: "", currency, reverseCharge: "drittland" },
       ...{ payment: "bank", vorsteuerAnteil: "", erstattetBezahltes: false, teilleistungen13b: false, confirmedRate: null },
-      ...{ exchangeRate: currency === "EUR" ? "" : "1,1", exchangeRateGeladen: null, exchangeRateDate: "", assetMethod: "linear" },
+      ...{ exchangeRate: currency === "EUR" ? "" : "1,1", exchangeRateGeladen: null, exchangeRateDate: "" },
     }) as unknown as DocumentFields;
   const data = { document: { vorsteuerAbzug: true }, privatanteilAmBeleg: false, kleinunternehmer: false, ohneVorsteuerabzug: false } as unknown as Detail;
   const zeilen = (fremd: boolean) =>
@@ -237,8 +237,8 @@ describe("Kategorie des Belegs neben einer Entnahme ohne Verweis (Review #2463)"
     ...{ supplierName: "Technik GmbH", supplierUstId: "", supplierContactId: null, invoiceNumber: "R-1", note: "" },
     ...{ documentDate: "2026-11-04", dueDate: "", serviceFrom: "", serviceTo: "", currency: "EUR", reverseCharge: null },
     ...{ payment: "bank", vorsteuerAnteil: "", erstattetBezahltes: false, teilleistungen13b: false, confirmedRate: null },
-    ...{ exchangeRate: "", exchangeRateGeladen: null, exchangeRateDate: "", assetMethod: "linear", assetName: "Laptop", assetKind: "computer" },
-    ...{ assetYears: "3" },
+    ...{ exchangeRate: "", exchangeRateGeladen: null, exchangeRateDate: "" },
+    ...{ anlagen: [{ key: 1, name: "Laptop", kind: "edv", method: "linear", years: "3" }] },
   } as unknown as DocumentFields;
   const data = { document: { vorsteuerAbzug: true }, privatanteilAmBeleg: false, kleinunternehmer: false, ohneVorsteuerabzug: false } as unknown as Detail;
 
@@ -273,7 +273,7 @@ describe("Vorsteuervorschau mit Betrieben (#484)", () => {
     ...{ supplierName: "Beispiel Telekom GmbH", supplierUstId: "", supplierContactId: null, invoiceNumber: "T-1", note: "" },
     ...{ documentDate: "2026-09-15", dueDate: "", serviceFrom: "", serviceTo: "", currency: "EUR", reverseCharge: null },
     ...{ payment: "bank", vorsteuerAnteil: "", erstattetBezahltes: false, teilleistungen13b: false, confirmedRate: null },
-    ...{ exchangeRate: "", exchangeRateGeladen: null, exchangeRateDate: "", assetMethod: "linear" },
+    ...{ exchangeRate: "", exchangeRateGeladen: null, exchangeRateDate: "" },
   } as unknown as DocumentFields;
   // Photovoltaik als Rückfall mit Abzug (erbt die Firma), Lehrtätigkeit nach § 4 UStG ohne Abzug
   const data = {
@@ -352,7 +352,7 @@ describe("„Bezahlt am“ bei privat bezahlt (#3625)", () => {
       ...{ supplierName: "Beispiel Cloud Ltd.", supplierUstId: "", supplierContactId: null, invoiceNumber: "A-1", note: "" },
       ...{ documentDate, dueDate: "", serviceFrom: "", serviceTo: "" },
       ...{ payment, paidAt, vorsteuerAnteil: "", erstattetBezahltes: false, reverseCharge: null, teilleistungen13b: false },
-      ...{ exchangeRate: "", exchangeRateGeladen: null, exchangeRateDate: "", assetMethod: "linear" },
+      ...{ exchangeRate: "", exchangeRateGeladen: null, exchangeRateDate: "" },
     }) as unknown as DocumentFields;
   const zahlen = { parsed: [], foreign: false, gross: 11_900, currencyCode: "EUR", category: "software", rest: null } as unknown as DocumentFigures;
   const zeilen = { positionen: [], steuerLautBeleg: {}, zusatzSaetze: [], verworfeneSaetze: [], vorsteuerAnteile: {}, gesamt: "" } as unknown as DocumentRows;

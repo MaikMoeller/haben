@@ -11,6 +11,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("../../../lib/use-elster-auftrag.ts", () => ({ useElsterAuftrag: () => async () => undefined }));
 vi.mock("../../../lib/heute.ts", () => ({ useHeute: () => "2026-11-13" }));
+vi.mock("../../../server/functions/elster-klaerung.ts", () => ({ klaereElsterUebermittlung: {} }));
 vi.mock("../../../server/functions/annual.ts", () => ({ getMeinElsterWerte: vi.fn(), submitAnnualReturn: vi.fn(), fileAnnualElsewhere: vi.fn() }));
 // Das Menü zeichnet seine Punkte erst offen; hier zählt, welche die Seite anbietet
 vi.mock("../../../components/MoreActionsMenu.tsx", () => ({
@@ -40,6 +41,7 @@ const html = (
         rechtsform: "einzelunternehmen",
         ust: { abschluss: 100, anzeige: { abschluss: 100 } },
         euer: { gewinn: 100, iabBerichtigung: false },
+        unklar: { ust: null, euer: null, kst: null, gewst: null },
         ...setup,
         ...rest.data,
       } as unknown as Data,
@@ -87,6 +89,23 @@ describe("SubmitPanel (#2114)", () => {
       expect(markup).toContain("Vom Steuerbüro");
       expect(markup).not.toContain("<button");
     }
+  });
+
+  // Sonst läge die Erklärung am Ende doppelt beim Finanzamt (#2941)
+  it("bietet bis zur Klärung einer unklaren Übermittlung keinen zweiten Weg der Abgabe an, auch nicht Mein ELSTER", () => {
+    const ust = { id: "u", titel: "Umsatzsteuererklärung 2025", am: new Date("2026-05-04T10:00:00Z") };
+    for (const setup of [OHNE_ERIC, OHNE_ID, BEREIT]) {
+      const markup = html(setup, { data: { unklar: { ust, euer: null } } });
+      expect(markup).toContain("Übermittlung vom 04.05.2026, 12:00 Uhr unklar.");
+      expect(markup).toContain(">Klären</button>");
+      expect(markup).not.toContain("Für ELSTER kopieren");
+      expect(markup).not.toContain(">Abgabe vermerken</button>");
+      // Die andere Erklärung des Jahres ist nicht betroffen
+      expect(html(setup, { form: "euer", data: { unklar: { ust, euer: null } } })).not.toContain("unklar");
+    }
+    const bereit = html(BEREIT, { data: { unklar: { ust, euer: null } } });
+    expect(bereit).toContain("Echt senden geht erst, wenn die unklare Übermittlung geklärt ist.");
+    expect(bereit).toContain(">Nur prüfen</button>");
   });
 
   // Die Anlage EÜR der GbR gehört zur Feststellungserklärung; Haben sendet sie nicht und füllt sie nicht vor (#639)

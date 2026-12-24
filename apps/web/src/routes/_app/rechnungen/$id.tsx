@@ -77,6 +77,7 @@ function draftInitial(data: Detail, invoice: Detail["invoice"]): InvoiceEditorPr
     defaultKost2Id: invoice.defaultKost2Id,
     contactPersonId: invoice.contactPersonId,
     bankverbindungId: invoice.bankverbindungId,
+    letterheadProfileId: invoice.letterheadProfileId,
     factoring: invoice.factoring,
     issueDate: invoice.issueDate,
     serviceFrom: invoice.serviceFrom,
@@ -133,6 +134,7 @@ function draftInitial(data: Detail, invoice: Detail["invoice"]): InvoiceEditorPr
         discount: discountFromColumns(line.discountPercent, line.discountAmount),
         arbeitskosten: line.arbeitskosten,
         heading: line.heading,
+        textAfter: line.textAfter ?? "",
         subtotalAfter: line.subtotalAfter,
         hidePrice: line.hidePrice,
         // Bezug zur Auftragsbestätigung (#2828): zeigt der Editor nicht, speichert ihn aber wieder mit

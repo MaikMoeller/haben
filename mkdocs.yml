@@ -103,6 +103,7 @@ nav:
       - Anlagen und AfA: anlagen.md
   - Bank:
       - Bankimport und Abgleich: bank.md
+      - Kontoauszüge als Datei: bank-kontoauszuege.md
       - Zahlungsdienstleister:
           - Alle Anbieter: bank-zahlungsdienstleister.md
           - eBay-Kontolöschungen: bank-ebay-kontoloeschungen.md
@@ -147,6 +148,7 @@ nav:
       - REST-API: api.md
       - REST-API, Übersicht: api-uebersicht.md
       - REST-API, Belege buchen: api-buchen.md
+      - REST-API, Mahnen: api-mahnen.md
       - Webhooks: webhooks.md
       - Dokumentenarchiv: dokumentenarchiv.md
       - Eigene Seiten: eigene-seiten.md
@@ -158,6 +160,7 @@ nav:
       - Roadmap: roadmap.md
       - Releases: releases.md
       - Mitwirken: mitwirken.md
+      - Regeln, die ein Skript prüft: regeln-skripte.md
       - Agentic Engineering: agentic-engineering.md
   - Entwicklung:
       - Umgebung und Regeln: entwicklung.md

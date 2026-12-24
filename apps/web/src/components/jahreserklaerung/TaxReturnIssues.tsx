@@ -73,7 +73,11 @@ function IssueLink({ issue }: { issue: TaxReturnIssue }) {
     );
   }
   if (issue.link === "#kapg-angaben") return <a href={issue.link}>{LINK_LABEL[issue.link]}</a>;
-  return <Link to={issue.link}>{LINK_LABEL[issue.link]}</Link>;
+  return (
+    <Link to={issue.link} search={issue.link === "/bank" ? { konto: "alle" } : undefined}>
+      {LINK_LABEL[issue.link]}
+    </Link>
+  );
 }
 
 /**

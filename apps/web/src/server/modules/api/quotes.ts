@@ -72,7 +72,7 @@ function quoteOut(row: ListRow, { quote, lines, choices }: Detail, baseUrl: stri
     tax: quote.tax,
     decidedAt: quote.decidedAt?.toISOString() ?? null,
     lines: lines.map(
-      ({ position, description, detail, itemNumber, quantity, unit, unitPrice, taxRate, net, kind, arbeitskosten, heading, subtotalAfter, hidePrice }) => ({
+      ({
         position,
         description,
         detail,
@@ -85,6 +85,23 @@ function quoteOut(row: ListRow, { quote, lines, choices }: Detail, baseUrl: stri
         kind,
         arbeitskosten,
         heading,
+        textAfter,
+        subtotalAfter,
+        hidePrice,
+      }) => ({
+        position,
+        description,
+        detail,
+        itemNumber,
+        quantity,
+        unit,
+        unitPrice,
+        taxRate,
+        net,
+        kind,
+        arbeitskosten,
+        heading,
+        textAfter: textAfter ?? "",
         subtotalAfter,
         hidePrice,
       }),
@@ -187,7 +204,9 @@ export async function updateQuoteHandler(request: ApiRequest): Promise<ApiResult
   const merged = { ...quoteDraftInputOf(quote, lines), ...body };
   // Ein Ansprechpartner gehört zu genau einem Kunden (#424): Wechselt der Kunde, entfällt die Person, die jemand in Haben gewählt hat
   // Ebenso die Bankverbindung (#1887): Ohne Angabe gilt dann die Vorgabe des neuen Kunden (bankverbindungFuerEntwurf)
-  if ("contactId" in body && body.contactId !== quote.contactId) Object.assign(merged, { contactPersonId: null, bankverbindungId: undefined });
+  // und das Markenprofil (#245, markenprofilFuerEntwurf)
+  if ("contactId" in body && body.contactId !== quote.contactId)
+    Object.assign(merged, { contactPersonId: null, bankverbindungId: undefined, letterheadProfileId: undefined });
   const input = validatePatched(merged);
   if ("failure" in input) return input.failure;
   const problem = await contactProblem(input.data.contactId);

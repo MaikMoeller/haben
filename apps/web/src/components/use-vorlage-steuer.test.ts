@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { LineState } from "./RecurringLines.tsx";
+import { fixedRate } from "@haben/core";
+import { emptyLine } from "../lib/editor-lines.ts";
+import { type LineState, parseLine } from "./RecurringLines.tsx";
 
 /*
  * Kundenwechsel in einer Vorlage (#2512): Eine neue Vorlage folgt der Vorgabe des Kunden; selbst gewählt oder schon
@@ -23,7 +25,9 @@ const contacts = [
   { id: "bau", taxTreatment: "bauleistung_13b" as const, taxExemption: null },
   { id: "ohne", taxTreatment: null, taxExemption: null },
   { id: "lang", taxTreatment: null, taxExemption: null, paymentTermDays: 60 },
+  { id: "englisch", taxTreatment: null, taxExemption: null, language: "en" as const },
 ];
+const articles = [{ number: "W-100", description: "Wartung", detail: "", descriptionEn: "Maintenance", detailEn: "" }];
 
 /** Eine Vorlage mit Formular- und Positionsstand; `hook()` rendert neu, wie React nach jedem Update */
 function vorlage(gespeichert: boolean, kleinunternehmer = false) {
@@ -35,12 +39,14 @@ function vorlage(gespeichert: boolean, kleinunternehmer = false) {
     exemptionReason: "",
     paymentTermDays: gespeichert ? "21" : "14",
   } as unknown as Form;
-  let lines = [{ taxRate: 1900 }] as unknown as LineState[];
+  let lines = [{ ...emptyLine("Std.", 1900), itemNumber: "W-100", description: "Wartung", unitPrice: "100,00" }];
+  let kunden: Parameters<typeof useVorlageSteuer>[0]["contacts"] = contacts;
   const hook = () => {
     zustand.index = 0;
     return useVorlageSteuer({
       gespeichert,
-      contacts,
+      contacts: kunden,
+      articles,
       kleinunternehmer,
       firmenZahlungsziel: 14,
       v,
@@ -48,10 +54,17 @@ function vorlage(gespeichert: boolean, kleinunternehmer = false) {
       setLines: (neu) => (lines = typeof neu === "function" ? neu(lines) : neu),
     });
   };
+  // Wie im Formular: 0 % setzt erst das Lesen der Position (RecurringForm.tsx)
+  const rates = () => lines.map((line) => parseLine(line, fixedRate(v.taxTreatment) === 0).taxRate);
   return {
     hook,
+    rates,
+    setze: (taxRate: LineState["taxRate"]) => (lines = lines.map((line) => ({ ...line, taxRate }))),
+    neuGeladen: (neu: typeof kunden) => (kunden = neu),
     ziel: () => v.paymentTermDays,
-    stand: () => ({ taxTreatment: v.taxTreatment, contactId: v.contactId, rates: lines.map((l) => (l as unknown as { taxRate: number }).taxRate) }),
+    text: () => lines[0]!.description,
+    tippe: (description: string) => (lines = lines.map((l) => ({ ...l, description }))),
+    stand: () => ({ taxTreatment: v.taxTreatment, contactId: v.contactId, rates: rates() }),
   };
 }
 
@@ -65,14 +78,14 @@ describe("Vorlage: Umsatzsteuer beim Kundenwechsel (#2512)", () => {
   });
 
   it.each([
-    ["Umsatzsteuer", { taxTreatment: "steuerfrei" }, "steuerfrei"],
-    ["Vorschrift und Angaben", { taxDetails: { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: false } }, "regulaer"],
-    ["Hinweis", { exemptionReason: "Eigener Hinweis" }, "regulaer"],
-  ] as const)("selbst gewählt (%s) bleibt die Umsatzsteuer beim Kundenwechsel", (_name, patch, erwartet) => {
+    ["Umsatzsteuer", { taxTreatment: "steuerfrei" }, "steuerfrei", 0],
+    ["Vorschrift und Angaben", { taxDetails: { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: false } }, "regulaer", 1900],
+    ["Hinweis", { exemptionReason: "Eigener Hinweis" }, "regulaer", 1900],
+  ] as const)("selbst gewählt (%s) bleibt die Umsatzsteuer beim Kundenwechsel", (_name, patch, erwartet, satz) => {
     const { hook, stand } = vorlage(false);
     hook().setAbschnitte(patch as never);
     hook().chooseContact("bau");
-    expect(stand()).toEqual({ taxTreatment: erwartet, contactId: "bau", rates: [1900] });
+    expect(stand()).toEqual({ taxTreatment: erwartet, contactId: "bau", rates: [satz] });
   });
 
   it("eine gespeicherte Vorlage behält ihre Umsatzsteuer", () => {
@@ -97,6 +110,25 @@ describe("Vorlage: Umsatzsteuer beim Kundenwechsel (#2512)", () => {
     const gespeichert = vorlage(true, true).hook;
     gespeichert().chooseContact("bau");
     expect(gespeichert().vorgabeHinweis).toBeUndefined();
+  });
+});
+
+describe("Vorlage: Steuersatz eines Artikels beim Kundenwechsel (#3826)", () => {
+  it("7 % gelten nach einem Kunden mit § 13b wieder, statt auf 19 % zu springen", () => {
+    const { hook, rates, setze } = vorlage(false);
+    setze(700);
+    hook().chooseContact("bau");
+    expect(rates()).toEqual([0]);
+    hook().chooseContact("ohne");
+    expect(rates()).toEqual([700]);
+  });
+
+  it("ebenso, wenn unter „Steuer“ von Hand wieder „Regulär“ gewählt wird", () => {
+    const { hook, rates, setze } = vorlage(false);
+    setze(700);
+    hook().chooseContact("bau");
+    hook().setAbschnitte({ taxTreatment: "regulaer" });
+    expect(rates()).toEqual([700]);
   });
 });
 
@@ -129,5 +161,39 @@ describe("Vorlage: Zahlungsziel beim Kundenwechsel (#2585)", () => {
     const { hook, ziel } = vorlage(true);
     hook().chooseContact("lang");
     expect(ziel()).toBe("21");
+  });
+});
+
+describe("Vorlage: Sprache der Artikeltexte beim Kundenwechsel (#3826)", () => {
+  it.each([false, true])("eine Position aus dem Katalog folgt der Sprache des Kunden (gespeichert: %s)", (gespeichert) => {
+    const { hook, text } = vorlage(gespeichert);
+    expect(hook().language).toBe("de");
+    hook().chooseContact("englisch");
+    expect([hook().language, text()]).toEqual(["en", "Maintenance"]);
+    hook().chooseContact("lang");
+    expect([hook().language, text()]).toEqual(["de", "Wartung"]);
+  });
+
+  it("ein eigener Text bleibt", () => {
+    const { hook, text, tippe } = vorlage(false);
+    tippe("Wartung im Altbau");
+    hook().chooseContact("englisch");
+    expect(text()).toBe("Wartung im Altbau");
+  });
+
+  it("ein gerade angelegter Kunde steht noch nicht in der Liste, seine Sprache gilt trotzdem", () => {
+    const { hook, text } = vorlage(false);
+    hook().chooseContact("neu", { language: "en" });
+    expect([hook().language, text()]).toEqual(["en", "Maintenance"]);
+  });
+
+  it("folgt der Sprache, wenn der gewählte Kunde im Formular bearbeitet und neu geladen wird", () => {
+    const { hook, neuGeladen, text } = vorlage(false);
+    hook().chooseContact("lang");
+    neuGeladen(contacts.map((c) => (c.id === "lang" ? { ...c, language: "en" as const } : c)));
+    expect(hook().language).toBe("en");
+    // Die Position trägt noch den deutschen Text; der nächste englische Kunde bringt trotzdem den englischen
+    hook().chooseContact("englisch");
+    expect(text()).toBe("Maintenance");
   });
 });

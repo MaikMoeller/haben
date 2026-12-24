@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findTag, sameTag, searchTags, sortTags, TAG_NAME_MAX, tagName, tagNameProblem } from "./tags.ts";
+import { findTag, fitTagName, sameTag, searchTags, sortTags, TAG_NAME_MAX, tagName, tagNameProblem } from "./tags.ts";
 
 const tag = (name: string, id = name) => ({ id, name });
 
@@ -29,6 +29,26 @@ describe("tagNameProblem", () => {
   it("verlangt einen Namen und lehnt Kommas ab", () => {
     expect(tagNameProblem("")).toBe("Der Tag braucht einen Namen.");
     expect(tagNameProblem("Messe, Hamburg")).toMatch(/kein Komma/);
+  });
+});
+
+describe("fitTagName", () => {
+  it("lässt einen gültigen Namen, wie ihn auch das Formular speichert", () => {
+    expect(fitTagName(" #Messe  2026 ")).toBe("Messe 2026");
+  });
+
+  it("macht aus Kommas Leerzeichen und kürzt nach Zeichen, ohne Leerzeichen am Ende", () => {
+    expect(fitTagName("Messe, Köln")).toBe("Messe Köln");
+    expect(fitTagName(`${"a".repeat(39)} bcd`)).toBe("a".repeat(39));
+    expect(fitTagName("🎉".repeat(41))).toBe("🎉".repeat(40));
+  });
+
+  it("gibt null, wenn kein Name übrig bleibt", () => {
+    expect(["", " ", ",", "# ,"].map(fitTagName)).toEqual([null, null, null, null]);
+  });
+
+  it("ergibt immer einen gültigen Namen", () => {
+    for (const text of ["a,b", ",#x", "x".repeat(90), `${"ab ".repeat(20)},`]) expect(tagNameProblem(fitTagName(text)!)).toBeNull();
   });
 });
 

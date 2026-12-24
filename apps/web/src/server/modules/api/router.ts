@@ -1,3 +1,5 @@
+import { runReadOnly } from "../../db/actor.ts";
+import { nurLeseHinweis } from "../../nur-lesen.ts";
 import { env } from "../../env.ts";
 import { readBodyLimited } from "../../body-limit.ts";
 import { reportInternalError, userMessage } from "../../errors.ts";
@@ -118,21 +120,25 @@ async function authorized(route: ApiRoute, access: McpAccess, params: Record<str
   if (!hasScope(access.scopes, route.scope)) {
     return fail("forbidden", `Diesem Token fehlt das Recht „${route.scope}“. In Haben unter Einstellungen › KI-Assistenten und API ein Token damit anlegen.`);
   }
+  const hinweis = nurLeseHinweis();
+  if (hinweis && route.method !== "GET") return fail("forbidden", hinweis);
   const body = await readBody(route, request);
   if ("failure" in body) return body.failure;
-  return runHandler(route, {
-    actor: apiActor(access),
-    tokenName: access.clientName,
-    params,
-    query: firstValues(url.searchParams),
-    body: body.body,
-    baseUrl: env().BETTER_AUTH_URL.replace(/\/$/, ""),
-    today: today(),
-    finalizeSource: access.finalizeSource,
-    finalizeUnpaid: access.finalizeUnpaid,
-    tokenId: access.tokenId,
-    scopes: access.scopes,
-  });
+  const run = () =>
+    runHandler(route, {
+      actor: apiActor(access),
+      tokenName: access.clientName,
+      params,
+      query: firstValues(url.searchParams),
+      body: body.body,
+      baseUrl: env().BETTER_AUTH_URL.replace(/\/$/, ""),
+      today: today(),
+      finalizeSource: access.finalizeSource,
+      finalizeUnpaid: access.finalizeUnpaid,
+      tokenId: access.tokenId,
+      scopes: access.scopes,
+    });
+  return hinweis ? runReadOnly(run) : run();
 }
 
 async function dispatch(request: Request): Promise<ApiResult> {

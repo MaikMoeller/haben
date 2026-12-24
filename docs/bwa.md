@@ -48,6 +48,8 @@ Ein Klick auf eine Zeile mit Beträgen zeigt darunter, was darin steht: die Zahl
 
 Mit einem Vergleich steht darüber „Warum?“: die Abweichung der Zeile nach Kontakt (Kunde der Rechnung bzw. Lieferant des Belegs), bei Abschreibungen und Privatnutzung nach Anlage bzw. Fahrzeug, die fünf größten einzeln, der Rest als „übrige“. Zusammen ergeben sie genau die Abweichung der Zeile. **neu** heißt: im Vergleich keine Zahlung mit dem Kontakt, **weggefallen**: jetzt keine, sonst **gestiegen** oder **gesunken**. Die Spalte „Vorgänge“ zeigt Anzahl und Betrag je Zahlung („3 × 240,00 € statt 1 × 90,00 €“). Vorgänge ohne Kontakt stehen beim Kontakt mit gleichem Namen oder gleicher USt-IdNr., sonst unter „Ohne Kontakt“.
 
+Ein KI-Assistent liest dieselbe Auswertung samt „Warum?“ über das Werkzeug `bwa` ([KI-Assistenten](ki-assistenten.md#werkzeuge)).
+
 Grenzen:
 
 - Ein Konto ohne Import meldet die BWA nicht, ebenso wenig Lücken mitten im Zeitraum, ein [stillgelegtes Konto](bank.md#konto-stilllegen) oder ein Konto, das mehr als 3 Monate vor dem Zeitraum endet.

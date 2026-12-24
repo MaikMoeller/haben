@@ -319,3 +319,21 @@ test.describe("Handy", () => {
     await expect(kopfTags(page)).toHaveAttribute("tabindex", "0");
   });
 });
+
+test("CSV-Import: Spalte „Tags“ ist zugeordnet, ein gekürzter Tag steht als Hinweis da, die Tags stehen in der Liste", async ({ page }) => {
+  const lang = "Langer Name ".repeat(4).trim();
+  const datei = ["Firmenname;Tags", 'Brückenbau Süd GmbH;"stammkunde, Baustelle"', `Weinhaus Ahr GmbH;${lang}`].join("\r\n");
+  await gehe(page, "/csv-import?art=kontakte");
+  await page.getByLabel("CSV-Datei").setInputFiles([{ name: "kontakte.csv", mimeType: "text/csv", buffer: Buffer.from(datei) }]);
+  await page.getByRole("button", { name: "Vorschau" }).click();
+  const vorschau = page.getByRole("region", { name: "Vorschau" });
+  await expect(vorschau.getByRole("row", { name: /Weinhaus Ahr GmbH/ })).toContainText(`Auf 40 Zeichen gekürzt: Tag „${lang.slice(0, 40).trim()}“`);
+  // Mit Hinweis vor den übrigen neuen, sonst fiele er in einer langen Datei hinter die 200 gezeigten Zeilen
+  await expect(vorschau.locator("tbody tr").first()).toContainText("Weinhaus Ahr GmbH");
+  await vorschau.getByRole("button", { name: "2 Kontakte übernehmen" }).click();
+  await expect(page.getByText(/2 Kontakte übernommen/)).toBeVisible();
+
+  await gehe(page, "/kontakte");
+  const zeile = page.getByRole("region", { name: "Kontaktliste" }).getByRole("link", { name: /^Brückenbau Süd GmbH/ });
+  await expect(zeile.locator(".pill-text")).toHaveText([/baustelle/i, /stammkunde/i]);
+});

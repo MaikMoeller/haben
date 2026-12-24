@@ -1,7 +1,7 @@
 /**
  * entfernen <name> (#1068, Folge zu #1027/#1013): nimmt die Proxy-Seite einer gelöschten Instanz weg, spiegelbildlich zu
- * proxyStarten bei neu. `docker compose down -v` und das Löschen des Verzeichnisses macht vorher der Mensch; das
- * Werkzeug löscht nie Daten. Den Caddy baut es nie neu auf: Ein Neuaufbau unterbräche alle anderen Instanzen, und die
+ * proxyStarten bei neu. `docker compose down -v` und das Löschen des Verzeichnisses erledigt vorher der Mensch
+ * oder loeschen nach einem geprüften Export. Den Caddy baut es nie neu auf: Ein Neuaufbau unterbräche alle anderen Instanzen, und die
  * Netze zählen zum Config-Hash seines Dienstes.
  */
 import { existsSync } from "node:fs";
@@ -17,10 +17,10 @@ import { dienste, lauf } from "./zustand.ts";
 const AUFRUF = "Aufruf: bun deploy/instanzen/haben-instanzen.ts entfernen <name>";
 const RELOAD = "docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile";
 
-/** Bricht ab, solange es die Instanz noch gibt: ihre Daten gehen vor, das Werkzeug löscht keine */
+/** Bricht ab, solange es die Instanz noch gibt: ihre Daten gehen vor, entfernen löscht keine */
 async function pruefeGeloescht(k: Kontext, name: string): Promise<void> {
   const erst =
-    "Das Werkzeug löscht keine Daten. Vorher den Jahresexport jedes Jahres und ein Backup an einen zweiten Ort: Bücher 10 und Buchungsbelege 8 Jahre aufbewahren (§ 147 Abs. 3 AO; docs/installation.md, „Mehrere Instanzen“). Dann in ihrem Verzeichnis `docker compose down -v` (löscht Datenbank, Belege und das Backup im Volume) und das Verzeichnis löschen.";
+    "Der Befehl entfernen löscht keine Daten. Vorher den Jahresexport jedes Jahres und ein Backup an einen zweiten Ort: Bücher 10 und Buchungsbelege 8 Jahre aufbewahren (§ 147 Abs. 3 AO; docs/installation-instanzen.md, „Mehrere Instanzen“). Dann in ihrem Verzeichnis `docker compose down -v` (löscht Datenbank, Belege und das Backup im Volume) und das Verzeichnis löschen.";
   const instanz = (await instanzen(k.basis)).find((i) => i.name === name);
   if (instanz) abbrechen(`Die Instanz ${name} gibt es noch (${instanz.dir}); nichts geändert. ${erst}`);
   // Auch ein Rest ohne .env und compose.yml zählt: Ein Verzeichnis, das noch da ist, löscht der Mensch zuerst
@@ -42,7 +42,7 @@ export async function proxyEntfernen(k: Kontext, name: string): Promise<void> {
   const datei = join(dir, "sites", `${name}.caddy`);
   if (!existsSync(datei))
     abbrechen(
-      `Kein Eintrag ${name}.caddy im gemeinsamen Caddy (${datei}); nichts geändert. Mit --eigener-proxy angelegte Instanzen haben keinen: ihren Block und ihr Netz nimmst du aus der Konfiguration deines Proxys (docs/installation.md, „Mehrere Instanzen“).`,
+      `Kein Eintrag ${name}.caddy im gemeinsamen Caddy (${datei}); nichts geändert. Mit --eigener-proxy angelegte Instanzen haben keinen: ihren Block und ihr Netz nimmst du aus der Konfiguration deines Proxys (docs/installation-instanzen.md, „Mehrere Instanzen“).`,
     );
   await pruefeGeloescht(k, name);
   const caddy = lauf(await dienste(k, dir), "caddy");

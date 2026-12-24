@@ -15,6 +15,11 @@ export const bankDuplicateConfirmedSql = sql<boolean>`haben_bank_duplicate(${sch
  */
 export const bankOpenAmountSql = sql<number>`(case when ${bankNeutralizedSql} or ${bankDuplicateConfirmedSql} then 0 else ${schema.bankTransactions.amount} - coalesce((select sum(a.amount) from allocations a where a.transaction_id = ${schema.bankTransactions}.id), 0) end)`;
 
+/** Der Umsatz steht auf keinem nicht stornierten Kontoauszug (#2546) */
+export const bankOhneAuszugSql = sql<boolean>`not exists (select 1 from bank_statement_transactions v
+  where v.transaction_id = ${schema.bankTransactions}.id
+    and not exists (select 1 from bank_statement_cancellations c where c.statement_id = v.statement_id))`;
+
 /**
  * Für Abfragen auf `bank_transactions` und `bank_imports`: das Konto gehört zu dieser Firma. Ein ausgeschlossenes Konto
  * (#462) fehlt in Abgleich, Vorprüfung, Jahresauswahl und Export; seine Umsätze bleiben in der Datenbank.

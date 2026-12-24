@@ -12,7 +12,7 @@ import { Segmented } from "./Segmented.tsx";
 import { EditorLineRow } from "./InvoiceEditorLineRow.tsx";
 import { AddButton } from "./AddButton.tsx";
 import { BelegText, PLATZHALTER_HINWEIS } from "./BelegText.tsx";
-import { Belegpositionsgrenze, GroupedNumberingField } from "./LineLayout.tsx";
+import { AddTextLine, Belegpositionsgrenze, GroupedNumberingField } from "./LineLayout.tsx";
 import { RemoveButton } from "./LineHeader.tsx";
 import { LineRows } from "./LineRows.tsx";
 import { TotalsTable } from "./TotalsTable.tsx";
@@ -151,6 +151,7 @@ function PositionenAktionen({ editor, rabatt, onRabatt }: { editor: InvoiceEdito
           >
             Überschrift
           </AddButton>
+          <AddTextLine last={lines.at(-1)} update={updateLine} />
           {/* Fehlt, solange die letzte Position schon eine hat, statt gesperrt ohne Grund dazustehen (DESIGN.md, Gesperrte Knöpfe) */}
           {lines.length > 0 && lines.at(-1)?.subtotalAfter !== true && (
             <AddButton
@@ -314,6 +315,7 @@ function SortierbarePositionen({ editor }: { editor: InvoiceEditorModel }) {
       formatAmount={(cents) => formatCurrency(cents, currencyCode)}
       continuesLine={quote ? angebotsBlock : undefined}
       updateHeading={(key, heading) => updateLine(key, { heading })}
+      updateTextAfter={(key, textAfter) => updateLine(key, { textAfter })}
       removeLayout={(key, was) => updateLine(key, was === "ueberschrift" ? { heading: null } : { subtotalAfter: false })}
       renderLine={(line, index, griff) => <EditorLineRow key={line.key} editor={editor} line={line} index={index} nummer={nummern[index]!} griff={griff} />}
       // Unter der letzten Alternative einer normalen Position (#358)

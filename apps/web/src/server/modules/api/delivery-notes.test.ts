@@ -117,7 +117,18 @@ describe.skipIf(!testDatabaseUrl)("REST-API für Lieferscheine (Postgres)", () =
       paymentTermDays: 14,
       format: "zugferd",
       note: "",
-      lines: [{ description: "Bausatz Alpha", quantity: 2_000, unit: "Stk.", unitPrice: 2500, taxRate: 1900, heading: "Lieferung", subtotalAfter: true }],
+      lines: [
+        {
+          description: "Bausatz Alpha",
+          quantity: 2_000,
+          unit: "Stk.",
+          unitPrice: 2500,
+          taxRate: 1900,
+          heading: "Lieferung",
+          textAfter: "Teil 1 von 2",
+          subtotalAfter: true,
+        },
+      ],
     });
     const invoice = await rechnungen.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
     const { id } = await rechnungen.createInvoiceDeliveryNoteDraft(actor, invoice.id, "2026-10-05");
@@ -127,7 +138,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für Lieferscheine (Postgres)", () =
     const vorher = await sql`select lines from delivery_note_drafts where id = ${id}`;
     expect((await call("PATCH", `/lieferscheine/${id}`, { note: "Teillieferung" })).status).toBe(200);
     expect(await sql`select lines from delivery_note_drafts where id = ${id}`).toEqual(vorher);
-    expect(vorher[0]!.lines).toMatchObject([{ heading: "Lieferung", subtotalAfter: true }]);
+    expect(vorher[0]!.lines).toMatchObject([{ heading: "Lieferung", textAfter: "Teil 1 von 2", subtotalAfter: true }]);
     await rechnungen.finalizeDeliveryNote(actor, id);
     expect(await (await call("GET", `/lieferscheine/${id}`, undefined, reader)).json()).toMatchObject({ status: "final", ...erwartet });
   });

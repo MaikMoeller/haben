@@ -33,9 +33,9 @@ export async function listLayouts() {
   );
 }
 
-/** Eigene Layouts samt den Hinweisen für die Einstellungen der Gestaltung, die eines davon nicht verwendet */
-export async function layoutOverview() {
-  const [layouts, design] = await Promise.all([listLayouts(), loadDesign()]);
+/** Eigene Layouts samt den Hinweisen für die Einstellungen der Gestaltung eines Markenprofils, die eines davon nicht verwendet */
+export async function layoutOverview(profil?: string | null) {
+  const [layouts, design] = await Promise.all([listLayouts(), loadDesign(db, profil)]);
   const byId = new Map(layouts.map((layout) => [layout.id, layout]));
   const assigned = Object.fromEntries(
     LAYOUT_DOCUMENT_TYPES.map((type) => {

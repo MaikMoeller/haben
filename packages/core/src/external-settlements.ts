@@ -18,9 +18,13 @@ const success = (kr: Kontenrahmen, lines: ExternalSettlementJournal["lines"]) =>
 const invalid = (id: string) =>
   `Buchung ${id}: Zahlungsbezug ungültig. Eine ursprüngliche OP-Buchung derselben Quelle, passende Konten und Beträge sind erforderlich.`;
 
-/** Kasse, Postbank und Bank im DATEV-Kontenrahmen 2026 (Art. 11174/11175) sowie die Guthaben bei Zahlungsdienstleistern. */
+/**
+ * Führt das Konto Geld? Kasse, Postbank und Bank im DATEV-Kontenrahmen 2026 (Art. 11174/11175), die Verrechnungskonten der
+ * Zahlungsdienstleister und Kreditkarten und die Kreditkartenabrechnung (#3802). Der Geldtransit zählt nicht dazu.
+ */
 export function istImportGeldkonto(kr: Kontenrahmen, account: string): boolean {
   if (!/^\d{4}$/.test(account)) return false;
+  if (account === ACCOUNTS[kr].kreditkartenabrechnung) return true;
   const abstandZurKasse = Number(account) - Number(ACCOUNTS[kr].kasse);
   return (abstandZurKasse >= 0 && abstandZurKasse < 290) || (account >= paymentProviderAccount(kr, 1) && account <= paymentProviderAccount(kr, 9));
 }

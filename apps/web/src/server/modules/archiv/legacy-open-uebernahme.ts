@@ -1,28 +1,18 @@
-import { effectiveAmount, effectiveContactName, effectiveTaxes, legacyTakeoverCutoff, TakeoverError } from "../auswertungen/index.ts";
-import {
-  addDays,
-  type ExpenseCategory,
-  kleinunternehmerAm,
-  kleinunternehmerBeimBezug,
-  openingDocumentPosting,
-  openingInvoicePosting,
-  type TakeoverCutoff,
-  type TaxTreatment,
-} from "@haben/core";
+import { effectiveAmount, effectiveContactName, effectivePositions, effectiveTaxes, legacyTakeoverCutoff, TakeoverError } from "../auswertungen/index.ts";
+import { addDays, openingDocumentPosting, openingInvoicePosting, type TakeoverCutoff, type TaxTreatment } from "@haben/core";
 import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
-import { loadSevdeskAccountCategories, sevdeskExpenseCategory, sevdeskPositionAccountsOf } from "./sevdesk-kategorie.ts";
+import { sevdeskAccountCategoriesFor } from "./sevdesk-kategorie.ts";
 import { openBooks, post, stapelOpeningCovering } from "../buchhaltung/index.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { createTakenOverInvoice, invoicePostingMode, rebuildInvoiceLines } from "../rechnungen/index.ts";
 import { loadFile } from "../../storage.ts";
-import { betriebeDerPositionen, schreibePositionenAusBeleg, wirksameVorsteuer, type Belegposition } from "../belege/index.ts";
-import { kleinunternehmerStand } from "../stammdaten/index.ts";
+import { schreibePositionen } from "../belege/index.ts";
 import { importedTaxTreatment } from "./legacy-import-tax.ts";
 import { referencedInvoice } from "./legacy-gutschrift-bezug.ts";
-import { belegterLeistungszeitraum } from "./legacy-leistung.ts";
 import { sourceLabel } from "./legacy-open-gruende.ts";
-import { categoryFor } from "./legacy-kategorie.ts";
+import { takeoverPositions, type PositionedVoucher, type PositionsProblem } from "./legacy-open-positionen.ts";
+import { vorsteuerDerUebernahme, type VorsteuerMeldung } from "./legacy-open-vorsteuer.ts";
 import type { OpenLegacyItem } from "./legacy-open.ts";
 
 /*
@@ -38,6 +28,7 @@ export async function takeOver(actor: string, item: OpenLegacyItem, cutoff: Take
       ...getTableColumns(schema.lexofficeVouchers),
       contactName: effectiveContactName("lexoffice_vouchers"),
       taxes: effectiveTaxes("lexoffice_vouchers"),
+      positions: effectivePositions("lexoffice_vouchers"),
       // Gutschriften im Gutschriftverfahren (Honorar, Provision) gespeichert negativ, übernommen als Ausgabe (sevdesk-richtung.ts)
       net: effectiveAmount("lexoffice_vouchers", "net"),
       tax: effectiveAmount("lexoffice_vouchers", "tax"),
@@ -266,85 +257,28 @@ function documentNote(voucher: LegacyVoucher, meldung: VorsteuerMeldung): string
   return `${uebernommen}; ${steuer} ist dort nicht angemeldet (Kleinunternehmer am Belegdatum), ${nachtragen}.`;
 }
 
-type VorsteuerMeldung = "angemeldet" | "nachtragen" | "berichtigen" | "keine";
-
-type Vorsteuer = ReturnType<typeof wirksameVorsteuer<{ taxRate: number; tax: number }, Belegposition>>;
-
-/** Ein abziehbarer Satz mit ausgewiesener Steuer; bei 0 % gibt es nichts nachzutragen oder zu berichtigen */
-const ausgewiesen = (vorsteuer: Vorsteuer) => vorsteuer.wirksameBetraege.some((a) => a.vorsteuerAnteil !== 0 && a.tax !== 0);
-
-/**
- * Was das Altprogramm von der Vorsteuer gemeldet hat, verglichen mit dem, was Haben abzieht: Das Altprogramm nahm den
- * Kleinunternehmer-Stand am Belegdatum, Haben den am Tag der Leistung (#3124). Liegt dazwischen der Wechsel zur
- * Regelbesteuerung, fehlt die Vorsteuer dort; abziehbar ist sie, sobald Leistung und Rechnung vorliegen, bei Zahlung nach dem
- * Wechsel, aber vor der Leistung, im Monat der Zahlung (Abschn. 15.1 Abs. 5 Satz 1 Nr. 1, 15.2 Abs. 2 Satz 6, 15.3 Abs. 1 Satz 2
- * UStAE); für eine Zahlung vor dem Wechsel gilt nur § 15a UStG (Abschn. 15.3 Abs. 2 UStAE). Ebenso beim Wechsel zum
- * Kleinunternehmer mit der Leistung davor und der Rechnung danach. War die Firma am Belegdatum regelbesteuert und am Tag der
- * Leistung Kleinunternehmer, in welcher Richtung auch immer, ist sie dort angemeldet, aber nicht abziehbar (`vorsteuerDerUebernahme`).
- */
-function vorsteuerMeldung(amBelegdatum: Vorsteuer, amLeistungstag: Vorsteuer): VorsteuerMeldung {
-  if (amLeistungstag.vorsteuerAbzug) {
-    if (amBelegdatum.vorsteuerAbzug) return "angemeldet";
-    return ausgewiesen(amLeistungstag) ? "nachtragen" : "keine";
-  }
-  return ausgewiesen(amBelegdatum) ? "berichtigen" : "keine";
-}
-
-/**
- * Abziehbarer Anteil wie beim Buchen (wirksameVorsteuer): Kleinunternehmer (§ 19 Abs. 1 Satz 1 mit § 15 Abs. 2 Satz 1 Nr. 1
- * UStG) und „ohne Vorsteuerabzug“ ziehen nichts ab (#3113), nicht abziehbare Geschenke nie (§ 15 Abs. 1a UStG, #2474). Sonst
- * zählte die Zahlung die Steuer als gezahlte Vorsteuer statt brutto in der Kategorie bzw. in der Spalte „nicht abziehbar“.
- * Kleinunternehmer nach dem Stand am Tag der Leistung, nicht beim Übernehmen (kleinunternehmerBeimBezug, #3124); „ohne
- * Vorsteuerabzug“ hat keinen Verlauf und gilt wie heute.
- */
-async function vorsteuerDerUebernahme(
-  tx: Tx,
-  company: Awaited<ReturnType<typeof openBooks>>,
-  voucher: LegacyVoucher,
-  amounts: { taxRate: number; net: number; tax: number }[],
-  category: ExpenseCategory,
-) {
-  const { serviceFrom, serviceTo } = belegterLeistungszeitraum(voucher);
-  const stand = await kleinunternehmerStand(tx);
-  const positionen: Belegposition[] = amounts.map((a, i) => ({
-    position: i + 1,
-    category,
-    ownAccountId: null,
-    taxRate: a.taxRate,
-    net: a.net,
-    tax: a.tax,
-    description: "",
-    originalNet: null,
-  }));
-  // Übernommene Belege haben keine KOST1: Bei eingeschalteten Betrieben gehören sie zum Rückfall-Betrieb wie jede Zeile ohne KOST1
-  const betriebe = await betriebeDerPositionen(tx, positionen, company);
-  const vorsteuerBei = (kleinunternehmer: boolean) =>
-    wirksameVorsteuer({ ...company, kleinunternehmer }, { vorsteuerAnteil: null }, amounts, positionen, betriebe);
-  const vorsteuer = vorsteuerBei(kleinunternehmerBeimBezug(stand, { belegdatum: voucher.date, leistungVon: serviceFrom, leistungBis: serviceTo }));
-  return { ...vorsteuer, meldung: vorsteuerMeldung(vorsteuerBei(kleinunternehmerAm(stand, voucher.date)), vorsteuer) };
-}
+/** Ohne EÜR hält blockerFor einen solchen Beleg nicht an (takeoverPositions) */
+const POSITIONS_NOTES: Record<NonNullable<PositionsProblem>, string> = {
+  amounts: "Die Kategorien der Positionen passen nicht zu den Beträgen, deshalb steht alles in der Kategorie der größten Position.",
+  unsplit: "Das bisherige Programm nennt mehrere Kategorien ohne Betrag je Kategorie, deshalb steht alles in einer.",
+};
 
 async function takeOverDocument(
   actor: string,
-  voucher: LegacyVoucher,
+  voucher: LegacyVoucher & PositionedVoucher,
   files: (typeof schema.lexofficeVoucherFiles.$inferSelect)[],
   cutoff: TakeoverCutoff,
 ): Promise<{ kind: "document"; id: string }> {
   const file = files.find((f) => f.mimeType === "application/pdf") ?? files[0];
   if (!file) throw new TakeoverError("Zu diesem Beleg fehlt die Datei.");
-  // sevDesk: Kategorie aus dem Kontostamm des Buchungskontos (#472), sonst wie bisher aus dem Namen
-  const fromAccount =
-    voucher.source === "sevdesk"
-      ? sevdeskExpenseCategory(voucher.categories, sevdeskPositionAccountsOf(voucher.raw), await loadSevdeskAccountCategories())
-      : null;
-  const category = fromAccount ?? categoryFor(voucher.categories);
+  const { positions, problem } = takeoverPositions(voucher, await sevdeskAccountCategoriesFor([voucher]));
   return withActor(actor, async (tx) => {
     const covering = await lockedCovering(tx, voucher, cutoff);
     const company = await openBooks(tx);
     const [existing] = await tx.select({ id: schema.documents.id }).from(schema.documents).where(eq(schema.documents.sha256, file.sha256));
     if (existing) throw new TakeoverError("Die Datei liegt in Haben schon als Beleg; bitte dort bezahlen.");
     const amounts = voucher.taxes.map((t) => ({ taxRate: t.rate, net: t.net, tax: t.tax }));
-    const { vorsteuerAbzug, vorsteuerAnteil, wirksameBetraege, meldung } = await vorsteuerDerUebernahme(tx, company, voucher, amounts, category);
+    const { vorsteuerAbzug, vorsteuerAnteil, wirksameBetraege, anteile, meldung } = await vorsteuerDerUebernahme(tx, company, voucher, amounts, positions);
     const now = new Date();
     const [doc] = await tx
       .insert(schema.documents)
@@ -359,7 +293,7 @@ async function takeOverDocument(
         documentDate: voucher.date,
         dueDate: voucher.dueDate,
         payment: "bank",
-        note: documentNote(voucher, meldung),
+        note: problem ? `${documentNote(voucher, meldung)} ${POSITIONS_NOTES[problem]}` : documentNote(voucher, meldung),
         net: voucher.net,
         tax: voucher.tax,
         gross: voucher.gross,
@@ -370,8 +304,17 @@ async function takeOverDocument(
       .returning({ id: schema.documents.id });
     const id = doc!.id;
     await tx.insert(schema.documentAmounts).values(wirksameBetraege.map((a) => ({ documentId: id, ...a })));
-    // Die Kategorie als Position je Satz (#1975); gesperrt wird erst unten, mit der Buchung
-    await schreibePositionenAusBeleg(tx, id, { category, ownAccountId: null, privateShare: 0, fremd: false }, amounts);
+    // Gesperrt wird erst unten, mit der Buchung; davor je Position den Vorsteueranteil festhalten wie beleg-buchen.ts
+    await schreibePositionen(
+      tx,
+      id,
+      positions.map(({ position: _position, ...p }) => p),
+    );
+    for (const [{ position }, anteil] of anteile)
+      await tx
+        .update(schema.documentSplits)
+        .set({ vorsteuerAnteil: anteil })
+        .where(and(eq(schema.documentSplits.documentId, id), eq(schema.documentSplits.position, position)));
     if (!covering)
       await post(tx, company, {
         date: cutoff.bookingDate,

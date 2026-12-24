@@ -2,6 +2,7 @@ import { betriebeAktiv, bwaZeitraum, filingPeriodSchema, gewinnermittlungImJahr,
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { versteuerungForYear, loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung } from "../modules/stammdaten/index.ts";
+import { umlageAuswahl } from "../modules/buchhaltung/index.ts";
 import { readMiddleware } from "../middleware.ts";
 import {
   betriebeBericht,
@@ -93,10 +94,25 @@ export const getSphaerenBericht = createServerFn({ method: "GET" })
       seite: z.number().int().min(1).max(100_000).default(1),
     }),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     const einstellung = wirtschaftsjahrEinstellung(await loadCompany());
     const zeitraum = data.monat ? bwaZeitraum("monat", data.year, data.monat, einstellung) : bwaZeitraum("jahr", data.year, undefined, einstellung);
-    return sphaerenBericht({ ...zeitraum, gruppe: data.gruppe, seite: data.seite });
+    const bericht = await sphaerenBericht({ ...zeitraum, gruppe: data.gruppe, seite: data.seite });
+    if (!bericht) return null;
+    const heute = today();
+    const datum = [zeitraum.bis, heute].sort()[0]!;
+    const anbieten = context.user.role === "inhaber" && !data.monat && data.gruppe === "sammelposten";
+    return {
+      ...bericht,
+      ...(anbieten
+        ? {
+            umlage: await umlageAuswahl(
+              bericht.buchungen.map((b) => b.id),
+              datum,
+            ),
+          }
+        : {}),
+    };
   });
 /** Bericht je Betrieb eines Einzelunternehmers (#484): Ertrag und Aufwand je Betrieb nach Buchungsdatum */
 export const getBetriebeBericht = createServerFn({ method: "GET" })

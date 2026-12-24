@@ -46,8 +46,9 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
   });
 
   async function firma(kontenrahmen: "SKR03" | "SKR04", versteuerung: "ist" | "soll") {
-    await leeren(sql)`truncate mcp_calls, mcp_tokens, allocations, bank_transactions, bank_imports, bank_accounts, cost_centers, journal_lines,
-      journal_entries, document_splits, document_amounts, documents, exchange_rates, year_closings, gbr_shares, gbr_partners, company cascade`;
+    await leeren(sql)`truncate mcp_calls, mcp_tokens, allocations, bank_transactions, bank_imports, bank_accounts, cost_centers, assets, journal_lines,
+      journal_entries, document_splits, document_amounts, documents, exchange_rates, year_closings, vat_returns, own_accounts, gbr_shares,
+      gbr_partners, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, versteuerung, kontenrahmen)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', ${versteuerung}, ${kontenrahmen})`;
   }
@@ -103,6 +104,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
     return id;
   }
 
+  const patchen = async (t: string, id: string, felder: object) => send(t, "PATCH", `/belege/${id}`, { version: await version(t, id), ...felder });
   const version = async (t: string, id: string) => (await send(t, "GET", `/belege/${id}`)).json!.version as string;
 
   const journal = async (id: string) =>
@@ -242,23 +244,46 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
       expect((await send(t, "PATCH", `/belege/${id}`, { note: "ohne Version" })).status).toBe(400);
     });
 
+    it("bucht einen Beleg mit mehreren Anlagegütern und nennt jede entstandene Anlage (#1469)", async () => {
+      const t = await token(["belege:bearbeiten", "belege:buchen"]);
+      const id = await beleg();
+      const automat = { name: "Automat", kind: "sonstiges", method: "linear", usefulLifeMonths: 60 };
+      const leser = { name: "Akzeptor", kind: "sonstiges", method: "gwg", usefulLifeMonths: null };
+      const zeile = (net: number, assetNumber: number) => ({ category: "anlage", taxRate: 1900, net, assetNumber });
+      const geaendert = await send(t, "PATCH", `/belege/${id}`, {
+        version: await version(t, id),
+        asset: automat,
+        furtherAssets: [leser],
+        lines: [zeile(900_000, 1), zeile(20_000, 1), zeile(30_000, 2)],
+      });
+      expect(geaendert.status).toBe(200);
+      expect(geaendert.json).toMatchObject({ asset: automat, furtherAssets: [leser], issues: [], assetId: null, assetIds: [] });
+      expect((geaendert.json!.lines as { assetNumber: number }[]).map((l) => l.assetNumber)).toEqual([1, 1, 2]);
+
+      // Ohne lines und furtherAssets bleibt die Zuordnung, wie sie gespeichert ist
+      const notiz = await send(t, "PATCH", `/belege/${id}`, { version: await version(t, id), note: "Sammelrechnung" });
+      expect(notiz.json).toMatchObject({ furtherAssets: [leser], issues: [] });
+
+      const gebucht = await send(t, "POST", `/belege/${id}/buchen`, { version: await version(t, id) });
+      expect(gebucht.status).toBe(200);
+      const zeilen = await sql`select id, name, cost from assets where document_id = ${id} order by cost desc`;
+      expect(zeilen.map((a) => [a.name, a.cost])).toEqual([
+        ["Automat", 920_000],
+        ["Akzeptor", 30_000],
+      ]);
+      // Die Reihenfolge ist die von asset und furtherAssets, nicht die der Namen
+      expect(gebucht.json).toMatchObject({ assetId: zeilen[0]!.id, assetIds: zeilen.map((a) => a.id) });
+    });
+
     it("lehnt mit 422 ab, was nur das Formular in Haben kann, und rollt eine Änderung der Kontierung ohne lines zurück", async () => {
       const t = await token(["belege:bearbeiten"]);
-      const fremd = await beleg();
-      await sql`update documents set currency = 'USD' where id = ${fremd}`;
-      const abgelehnt = await send(t, "PATCH", `/belege/${fremd}`, { version: await version(t, fremd), note: "x" });
+      const durchschnittssatz = await beleg();
+      await sql`update documents set average_tax_rate_applies = true where id = ${durchschnittssatz}`;
+      const abgelehnt = await send(t, "PATCH", `/belege/${durchschnittssatz}`, { version: await version(t, durchschnittssatz), note: "x" });
       expect(abgelehnt.status).toBe(422);
-      expect(abgelehnt.json!.error!.message).toContain("Fremdwährung");
+      expect(abgelehnt.json!.error!.message).toContain("Durchschnittssatz");
 
-      // Steuer laut Rechnung 19,05 €; bei § 13b rechnete Haben 19,00 € aus dem Netto, das ginge nur mit lines
-      const id = await beleg({ amounts: [{ taxRate: 1900, net: 10_000, tax: 1_905 }] });
-      const vorher = await betraege(id);
-      const steuerwechsel = await send(t, "PATCH", `/belege/${id}`, { version: await version(t, id), reverseCharge: "eu", note: "Steuer selbst" });
-      expect(steuerwechsel.status).toBe(422);
-      expect(steuerwechsel.json!.error!.issues!.map((i) => i.path)).toEqual(["lines", "amounts"]);
-      expect(await betraege(id)).toEqual(vorher);
-      expect((await sql`select note, reverse_charge from documents where id = ${id}`)[0]).toMatchObject({ note: "", reverse_charge: null });
-
+      const id = await beleg();
       const [kostenstelle] = await sql`insert into cost_centers (dimension, code, name, created_by) values ('kost1', 'P1', 'Projekt', 'test') returning id`;
       await sql`update document_splits set kost1_id = ${kostenstelle!.id} where document_id = ${id}`;
       const mitKostenstelle = await send(t, "PATCH", `/belege/${id}`, {
@@ -274,7 +299,187 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
     });
   });
 
+  describe("Ändern ohne lines", () => {
+    it("lehnt den Wechsel zwischen mit und ohne § 13b ab, auch wenn die Steuer glatt aufgeht: Der Zahlbetrag wäre ein anderer", async () => {
+      const t = await token(["belege:bearbeiten"]);
+      const mit13b = await beleg({ reverseCharge: "eu", supplierUstId: "ATU12345675" } as Partial<Eingabe>);
+      const ohne13b = await beleg();
+      const krumm = await beleg({ amounts: [{ taxRate: 1900, net: 10_000, tax: 1_905 }] });
+      for (const [id, felder] of [
+        [mit13b, { reverseCharge: null }],
+        [ohne13b, { reverseCharge: "eu", note: "Steuer selbst" }],
+        [krumm, { reverseCharge: "eu", amounts: [] }],
+        [krumm, { reverseCharge: "eu", amounts: [{ taxRate: 1900, tax: 1_900 }] }],
+      ] as const) {
+        const vorher = (await send(t, "GET", `/belege/${id}`)).json;
+        const antwort = await patchen(t, id, felder);
+        expect(antwort.status).toBe(422);
+        expect(antwort.json!.error!.issues).toEqual([{ path: "lines", message: expect.stringContaining("Zahlbetrag") }]);
+        expect((await send(t, "GET", `/belege/${id}`)).json).toEqual(vorher);
+      }
+      // Von § 13b EU zu Drittland bleibt der Zahlbetrag, das geht ohne lines, auch mit Kostenstelle; mit lines geht der Wechsel
+      expect((await patchen(t, mit13b, { reverseCharge: "drittland" })).json).toMatchObject({ reverseCharge: "drittland", gross: 10_000 });
+      expect((await patchen(t, mit13b, { reverseCharge: "ig_erwerb" })).json).toMatchObject({ reverseCharge: "ig_erwerb", gross: 10_000 });
+      expect((await patchen(t, mit13b, { reverseCharge: "eu", note: "x" })).json).toMatchObject({ note: "x", gross: 10_000 });
+      const lines = [{ category: "software", taxRate: 1900, net: 10_000 }];
+      expect((await patchen(t, mit13b, { reverseCharge: null, lines })).json).toMatchObject({ reverseCharge: null, gross: 11_900 });
+    });
+
+    it("lehnt ab, wenn das Speichern überholte Beträge je Satz neu rechnete, auch mit leeren amounts", async () => {
+      const t = await token(["belege:bearbeiten"]);
+      const id = await beleg();
+      await sql`update document_amounts set net = 9_000 where document_id = ${id}`;
+      const vorher = await betraege(id);
+      for (const felder of [{ note: "x" }, { note: "x", amounts: [] }]) {
+        const antwort = await patchen(t, id, felder);
+        expect(antwort.status).toBe(422);
+        expect(antwort.json!.error!.issues!.map((i) => i.path)).toEqual(["lines"]);
+      }
+      expect(await betraege(id)).toEqual(vorher);
+    });
+
+    it("ändert die Notiz auch an einem Beleg mit Beträgen, aber ohne Positionen", async () => {
+      const t = await token(["belege:bearbeiten"]);
+      const id = await beleg({ amounts: [{ taxRate: 0, net: 10_000, tax: 0 }] });
+      await sql`delete from document_splits where document_id = ${id}`;
+      const vorher = await betraege(id);
+      expect((await patchen(t, id, { note: "x" })).json).toMatchObject({ note: "x", gross: 10_000 });
+      expect(await betraege(id)).toEqual(vorher);
+    });
+
+    it("lässt die Steuer je Position, wie die Auslesung sie mit Privatanteil verteilt hat", async () => {
+      const id = await beleg({ category: "telefon", amounts: [{ taxRate: 1900, net: 20_488, tax: 3_895 }] });
+      const { schreibePositionenAusZeilen } = await import("../belege/positionen.ts");
+      const { withActor } = await import("../../db/actor.ts");
+      // Wie nach der Auslesung: zwei Zeilen, 20 % privat laut Firmendaten, die Steuer weicht um 2 Cent vom Satz ab
+      const zeilen = [2_612, 17_876].map((net) => ({ description: "", taxRate: 1900, net }));
+      const kopf = { category: "telefon", ownAccountId: null, privateShare: 20, fremd: false };
+      await withActor(actor, (tx) => schreibePositionenAusZeilen(tx, id, zeilen, kopf, [{ taxRate: 1900, net: 20_488, tax: 3_895 }]));
+      const vorher = await positionen(id);
+      const t = await token(["belege:bearbeiten"]);
+      expect((await patchen(t, id, { note: "geprüft" })).json).toMatchObject({ note: "geprüft" });
+      expect(await positionen(id)).toEqual(vorher);
+      expect((await patchen(t, id, { amounts: [{ taxRate: 1900, vorsteuerAnteil: 5_000 }] })).status).toBe(200);
+      expect(await positionen(id)).toEqual(vorher);
+    });
+
+    it("verschiebt mit amounts zu einem Satz keinen Cent zwischen den Positionen eines anderen", async () => {
+      const id = await beleg({
+        amounts: [
+          { taxRate: 1900, net: 10_000, tax: 1_900 },
+          { taxRate: 700, net: 1_214, tax: 85 },
+        ],
+        positions: [
+          { category: "telefon", taxRate: 1900, net: 10_000 },
+          { category: "software", taxRate: 700, net: 607, rundungscent: 0 },
+          { category: "buero", taxRate: 700, net: 607, rundungscent: 1 },
+        ],
+      } as Partial<Eingabe>);
+      const steuern = async () => (await positionen(id)).map((p) => p.tax);
+      expect(await steuern()).toEqual([1_900, 42, 43]);
+      const t = await token(["belege:bearbeiten"]);
+      expect((await patchen(t, id, { amounts: [{ taxRate: 1900, tax: 1_901 }] })).status).toBe(200);
+      expect(await steuern()).toEqual([1_901, 42, 43]);
+      // Mit lines gilt die Steuer der neuen Positionen, auch wenn der Satz dieselbe Summe ergibt
+      const lines = [1_000, 214].map((net) => ({ category: "software", taxRate: 700, net }));
+      expect((await patchen(t, id, { lines })).status).toBe(200);
+      expect(await steuern()).toEqual([70, 15]);
+    });
+
+    it("lässt bei einer neuen Notiz alle übrigen Felder stehen", async () => {
+      const [kontakt] = await sql`insert into contacts (name, is_supplier, is_customer) values ('Beispiel Hosting GmbH', true, false) returning id`;
+      const zeitraum = { dueDate: "2026-10-01", serviceFrom: "2026-07-01", serviceTo: "2026-09-30", paidAt: "2026-10-10" };
+      const steuer = { supplierUstId: "ATU12345675", reverseCharge: "eu", teilleistungen13b: true, vorsteuerAnteil: 8_000 };
+      const id = await beleg({ supplierContactId: kontakt!.id, payment: "privat", statedGross: 10_000, ...zeitraum, ...steuer } as Partial<Eingabe>);
+      const t = await token(["belege:bearbeiten"]);
+      const ohne = ({ version: _v, updatedAt: _u, note: _n, ...rest }: Json) => rest;
+      const vorher = (await send(t, "GET", `/belege/${id}`)).json!;
+      expect(vorher).toMatchObject({ supplierContactId: kontakt!.id, payment: "privat", statedGross: 10_000, ...zeitraum, ...steuer });
+      const danach = await patchen(t, id, { note: "geprüft" });
+      expect(danach.status).toBe(200);
+      expect(ohne(danach.json!)).toEqual(ohne(vorher));
+    });
+  });
+
   describe("Ändern wie das Formular", () => {
+    it("ändert die Notiz auch an einem Beleg mit Kategorie, aber ohne Beträge", async () => {
+      const t = await token(["belege:bearbeiten"]);
+      const id = await beleg();
+      // Wie nach der Auslesung ohne lesbaren Betrag: eine Position der Kategorie zu 19 % mit 0,00 €, keine Beträge je Satz
+      const { schreibePositionenAusBeleg } = await import("../belege/positionen.ts");
+      const { withActor } = await import("../../db/actor.ts");
+      const kopf = { category: "software", ownAccountId: null, privateShare: 0, fremd: false } as const;
+      await withActor(actor, (tx) => schreibePositionenAusBeleg(tx, id, kopf, []));
+      await sql`delete from document_amounts where document_id = ${id}`;
+      await sql`update documents set net = 0, tax = 0, gross = 0 where id = ${id}`;
+      expect((await patchen(t, id, { note: "Betrag folgt" })).json).toMatchObject({ note: "Betrag folgt" });
+    });
+
+    it("rechnet überholte Beträge auch mit einem Anteil in amounts nicht still neu", async () => {
+      const t = await token(["belege:bearbeiten"]);
+      const id = await beleg({ reverseCharge: "drittland" });
+      await sql`update document_amounts set tax = 1800 where document_id = ${id}`;
+      await sql`update document_splits set tax = 1800 where document_id = ${id}`;
+      const antwort = await patchen(t, id, { amounts: [{ taxRate: 1900, vorsteuerAnteil: 5_000 }] });
+      expect([antwort.status, (await betraege(id))[0]!.tax]).toEqual([422, 1_800]);
+    });
+
+    it("verwirft bei § 13b eine Steuer in amounts nicht still", async () => {
+      const t = await token(["belege:bearbeiten"]);
+      const id = await beleg({ reverseCharge: "drittland" });
+      const lines = [{ category: "software", taxRate: 1900, net: 10_000 }];
+      for (const felder of [{}, { lines }]) {
+        const antwort = await patchen(t, id, { ...felder, amounts: [{ taxRate: 1900, tax: 1_777 }] });
+        expect(antwort.json!.error!.issues).toEqual([{ path: "amounts", message: expect.stringContaining("Lass tax weg") }]);
+        expect((await betraege(id))[0]!.tax).toBe(1_900);
+        expect((await patchen(t, id, { ...felder, amounts: [{ taxRate: 1900, tax: 1_900 }] })).status).toBe(200);
+      }
+    });
+
+    it("setzt reverseCharge an einem Entwurf ohne Positionen und Beträge", async () => {
+      const t = await token(["belege:bearbeiten"]);
+      marker++;
+      const { id } = await belege.uploadDocument(actor, { bytes: jpeg(marker), filename: `leer-${marker}.jpg` });
+      expect((await patchen(t, id, { reverseCharge: "drittland" })).json).toMatchObject({ reverseCharge: "drittland" });
+    });
+
+    it("GET nennt Anlage und eigenes Konto; lines ersetzt weder eigenes Konto noch KOST2", async () => {
+      const t = await token(["belege:bearbeiten"]);
+      const asset = { name: "Server", kind: "edv", method: "digital", usefulLifeMonths: 12 };
+      const anlage = await beleg({ category: "anlage", asset } as Partial<Eingabe>);
+      expect((await send(t, "GET", `/belege/${anlage}`)).json!.asset).toEqual(asset);
+      const [konto] =
+        await sql`insert into own_accounts (kontenrahmen, account, name, parent_category, created_by) values ('SKR03', '4965', 'Cloud', 'software', 'test') returning id`;
+      const [kost2] = await sql`insert into cost_centers (dimension, code, name, created_by) values ('kost2', 'T1', 'Träger', 'test') returning id`;
+      const mitKonto = await beleg({ ownAccountId: konto!.id } as Partial<Eingabe>);
+      const mitKost2 = await beleg({ kost2Id: kost2!.id } as Partial<Eingabe>);
+      expect((await send(t, "GET", `/belege/${mitKonto}`)).json!.lines).toMatchObject([{ ownAccountId: konto!.id }]);
+      for (const id of [mitKonto, mitKost2]) {
+        const antwort = await patchen(t, id, { lines: [{ category: "software", taxRate: 1900, net: 9_000 }] });
+        expect(antwort.status).toBe(422);
+        expect(antwort.json!.error!.issues!.map((i) => i.path)).toEqual(["lines"]);
+        // Mit lines ginge es hier auch nicht: Der Wechsel zu § 13b verweist gleich auf Haben
+        const wechsel = await patchen(t, id, { reverseCharge: "eu" });
+        expect(wechsel.status).toBe(422);
+        expect(wechsel.json!.error!.issues).toEqual([{ path: "reverseCharge", message: expect.stringMatching(/Kostenstellen.*nur in Haben/) }]);
+      }
+    });
+
+    it("nennt einen Satz ohne Position; Häkchen fallen beim Wechsel des Vorzeichens weg, „Bezahlt am“ gleich Belegdatum ebenso", async () => {
+      const t = await token(["belege:bearbeiten"]);
+      const id = await beleg();
+      const fremd = await patchen(t, id, { amounts: [{ taxRate: 1900 }, { taxRate: 700, tax: 70 }] });
+      expect(fremd.status).toBe(422);
+      expect(fremd.json!.error!.issues).toEqual([{ path: "amounts.1.taxRate", message: expect.stringContaining("keine Position") }]);
+      const lines = (net: number) => ({ lines: [{ category: "software", taxRate: 1900, net }] });
+      const gutschrift = await beleg({ amounts: [{ taxRate: 1900, net: -10_000, tax: -1_900 }], erstattetBezahltes: true } as Partial<Eingabe>);
+      expect((await patchen(t, gutschrift, lines(10_000))).json).toMatchObject({ gross: 11_900, erstattetBezahltes: false });
+      const zeitraum = { serviceFrom: "2026-07-01", serviceTo: "2026-09-30", teilleistungen13b: true };
+      const teil = await beleg({ reverseCharge: "eu", supplierUstId: "ATU12345675", ...zeitraum } as Partial<Eingabe>);
+      expect((await patchen(t, teil, lines(-10_000))).json).toMatchObject({ gross: -10_000, teilleistungen13b: false });
+      expect((await patchen(t, id, { payment: "privat", paidAt: "2026-09-15" })).json).toMatchObject({ payment: "privat", paidAt: null });
+    });
+
     it("ein anderer Lieferantenname löst die Verknüpfung zum Kontakt wie im Formular", async () => {
       const [kontakt] = await sql`insert into contacts (name, is_supplier, is_customer) values ('Beispiel Hosting GmbH', true, false) returning id`;
       const id = await beleg({ supplierContactId: kontakt!.id } as Partial<Eingabe>);
@@ -300,6 +505,10 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
       const antwort = await send(t, "PATCH", `/belege/${id}`, { version: await version(t, id), amounts: [{ taxRate: 1900, tax: 1_905 }] });
       expect(antwort.status).toBe(200);
       expect(await betraege(id)).toEqual([{ tax_rate: 1900, net: 10_000, tax: 1_905, vorsteuer_anteil: 6_000 }]);
+      expect(await positionen(id)).toMatchObject([{ net: 10_000, tax: 1_905 }]);
+      // lines gelten auch, wenn sie dieselben Beträge ergeben
+      expect((await patchen(t, id, { lines: [{ category: "buero", taxRate: 1900, net: 10_000 }], amounts: [{ taxRate: 1900, tax: 1_905 }] })).status).toBe(200);
+      expect(await positionen(id)).toMatchObject([{ category: "buero", net: 10_000, tax: 1_905 }]);
     });
 
     it("ändert keine Vorlagegrundlage und keinen Beleg mit bestätigtem Satz § 24", async () => {
@@ -376,7 +585,46 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
       const positiv = await beleg();
       const ausdruecklich = await send(t, "PATCH", `/belege/${positiv}`, { version: await version(t, positiv), erstattetBezahltes: true });
       expect(ausdruecklich.status).toBe(422);
-      expect(ausdruecklich.json!.error!.message).toContain("Gutschrift");
+      expect(ausdruecklich.json!.error!.issues).toEqual([{ path: "erstattetBezahltes", message: expect.stringContaining("Gutschrift") }]);
+
+      await sql`insert into vat_returns (year, month, status, source, sent_at, locked_at) values (2026, 9, 'sent', 'manuell', now(), now())`;
+      const negativ = await beleg({ amounts: [{ taxRate: 1900, net: -10_000, tax: -1_900 }] });
+      const gemeldet = await send(t, "PATCH", `/belege/${negativ}`, { version: await version(t, negativ), erstattetBezahltes: true });
+      expect(gemeldet.status).toBe(422);
+      expect(gemeldet.json!.error!.issues).toEqual([{ path: "erstattetBezahltes", message: expect.stringContaining("schon gemeldet") }]);
+      expect((await send(t, "GET", `/belege/${negativ}`)).json!.erstattetBezahltes).toBe(false);
+    });
+  });
+
+  describe("Beleg in Haben offen, während ein Programm ihn ändert", () => {
+    async function offenUndGeaendert() {
+      const id = await beleg();
+      const t = await token(["belege:bearbeiten"]);
+      const vorher = await version(t, id);
+      const lines = [{ category: "software", description: "", taxRate: 1900, net: 1_000_000 }];
+      expect((await send(t, "PATCH", `/belege/${id}`, { version: vorher, supplierName: "Andere GmbH", lines })).status).toBe(200);
+      return { id, t, vorher };
+    }
+
+    it("„Buchen“ bucht nur den Stand, den die Seite zeigt", async () => {
+      const { id, t, vorher } = await offenUndGeaendert();
+      await expect(belege.bookDocument(actor, id, { version: vorher })).rejects.toThrow(/zwischenzeitlich geändert.*Lade die Seite neu/);
+      expect(await journal(id)).toEqual([]);
+      // Neu geladen bucht Haben den geänderten Beleg
+      await belege.bookDocument(actor, id, { version: await version(t, id) });
+      expect(await journal(id)).toContainEqual(["4964", 1_000_000, 0]);
+    });
+
+    it("Speichern nennt den neuen Stand, zu dem „Buchen“ danach bucht, was das Formular zeigte", async () => {
+      const { id, t } = await offenUndGeaendert();
+      const eingabe = mitKontierung({
+        ...{ supplierName: "Beispiel Hosting GmbH", supplierUstId: "", invoiceNumber: "R-offen", documentDate: "2026-09-15", dueDate: null },
+        ...{ category: "software", payment: "bank", note: "", amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }] },
+      } as Eingabe);
+      const neu = await belege.updateDocument(actor, id, eingabe);
+      expect(neu).toBe(await version(t, id));
+      await belege.bookDocument(actor, id, { version: neu });
+      expect(await journal(id)).toContainEqual(["4964", 10_000, 0]);
     });
   });
 
@@ -593,6 +841,116 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
       expect((await sql`select count(*)::int as n from journal_entries where source_type = 'document' and source_id = ${id}`)[0]!.n).toBe(1);
     });
 
+    const usd = {
+      currency: "USD",
+      exchangeRate: "1,1",
+      amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }],
+    } as Partial<Eingabe>;
+
+    it("gleicht das Gesamt laut Beleg ab: netto bei § 13b, in der Belegwährung, mit dem Vorzeichen der Gutschrift", async () => {
+      const t = await token(["belege:buchen"]);
+      const buchen = async (id: string) => send(t, "POST", `/belege/${id}/buchen`, { version: await version(t, id) });
+      const mit13b = await beleg({ reverseCharge: "eu", supplierUstId: "ATU12345675", statedGross: 10_000 } as Partial<Eingabe>);
+      // Bei § 13b zählen gelesene Sätze ohne Position nicht
+      await sql`update documents set extraction = ${JSON.stringify({ lautBeleg: { gesamt: 10_000, steuer: { "0": 0 } } })}::jsonb where id = ${mit13b}`;
+      expect((await buchen(mit13b)).json).toMatchObject({ bookedNow: true });
+      expect((await buchen(await beleg({ ...usd, statedGross: 11_900 } as Partial<Eingabe>))).json).toMatchObject({ bookedNow: true });
+      const gutschrift = await beleg({ statedGross: -11_900, amounts: [{ taxRate: 1900, net: -5_000, tax: -950 }] } as Partial<Eingabe>);
+      expect((await buchen(gutschrift)).json!.error!.message).toMatch(/59,50\s€ sind noch nicht verteilt/);
+    });
+
+    it("die Vorschau nennt den Grund bei gebuchtem Beleg, Durchschnittssatz und Vorlagegrundlage", async () => {
+      const t = await token(["belege:buchen"]);
+      const vorschau = async (id: string) => (await send(t, "GET", `/belege/${id}/buchungsvorschau`)).json!;
+      const gebucht = await beleg();
+      await belege.bookDocument(actor, gebucht);
+      expect(await vorschau(gebucht)).toMatchObject({ problem: "Der Beleg ist schon gebucht.", entries: [] });
+      const durchschnittssatz = await beleg();
+      await sql`update documents set average_tax_rate_applies = true where id = ${durchschnittssatz}`;
+      expect(await vorschau(durchschnittssatz)).toMatchObject({ problem: expect.stringMatching(/Durchschnittssatz.*Die Vorschau steht dort/), entries: [] });
+      const vorlage = await beleg({ statedGross: 12_000 } as Partial<Eingabe>);
+      await belege.ablegenDocument(actor, vorlage);
+      expect((await vorschau(vorlage)).problem).toContain("Vorlagegrundlage");
+    });
+
+    it("die Vorschau rechnet mit der gespeicherten Steuer je Position, wie das Buchen (Kleinunternehmer: brutto je Konto)", async () => {
+      await sql`update company set kleinunternehmer = true`;
+      const t = await token(["belege:buchen"]);
+      const id = await beleg({
+        amounts: [{ taxRate: 1900, net: 1_678, tax: 319 }],
+        positions: [
+          { category: "software", taxRate: 1900, net: 839, rundungscent: 0 },
+          { category: "buero", taxRate: 1900, net: 839, rundungscent: 1 },
+        ],
+      } as Partial<Eingabe>);
+      const { entries } = (await send(t, "GET", `/belege/${id}/buchungsvorschau`)).json as {
+        entries: { lines: { account: string; debit: number; credit: number }[] }[];
+      };
+      expect((await send(t, "POST", `/belege/${id}/buchen`, { version: await version(t, id) })).status).toBe(200);
+      const gebucht = await journal(id);
+      expect(gebucht.map(([, soll]) => soll)).toEqual(expect.arrayContaining([998, 999]));
+      expect(sortiert(entries.flatMap((e) => e.lines.map((l) => [l.account, l.debit, l.credit])))).toEqual(sortiert(gebucht));
+    });
+
+    it("die Vorschau nennt überholte Beträge je Satz wie das Buchen, statt sie neu zu rechnen", async () => {
+      const t = await token(["belege:buchen"]);
+      const id = await beleg({ reverseCharge: "eu", supplierUstId: "ATU12345675" } as Partial<Eingabe>);
+      await sql`update document_amounts set tax = 1_800 where document_id = ${id}`;
+      const { problem } = (await send(t, "GET", `/belege/${id}/buchungsvorschau`)).json!;
+      const gebucht = await send(t, "POST", `/belege/${id}/buchen`, { version: await version(t, id) });
+      expect(gebucht.status).toBe(422);
+      expect(problem).toBe(gebucht.json!.error!.message);
+    });
+
+    it("in der GbR verlangt eine Entnahme in Fremdwährung den Gesellschafter schon, bevor es den Kurs gibt", async () => {
+      await sql`update company set rechtsform = 'gbr'`;
+      await sql`insert into gbr_partners (id, name) values (1, 'Anna Beispiel'), (2, 'Ben Beispiel')`;
+      const t = await token(["belege:buchen"]);
+      const id = await beleg({
+        ...{ documentDate: today(), currency: "USD", exchangeRate: null },
+        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet: 10_000, originalTax: 1_900 }],
+        positions: [
+          { category: "software", taxRate: 1900, net: 7_500 },
+          { category: "privatentnahme", taxRate: 1900, net: 2_500 },
+        ],
+      } as Partial<Eingabe>);
+      const ohne = await send(t, "POST", `/belege/${id}/buchen`, { version: await version(t, id) });
+      expect(ohne.status).toBe(422);
+      expect(ohne.json!.error!.issues!.map((i) => i.path)).toEqual(["gbrPartnerNumber"]);
+    });
+
+    it("in der GbR berührt eine Entnahme über 0,00 € kein Privatkonto: Der Beleg lässt sich ohne Gesellschafter buchen", async () => {
+      await sql`update company set rechtsform = 'gbr'`;
+      await sql`insert into gbr_partners (id, name) values (1, 'Anna Beispiel'), (2, 'Ben Beispiel')`;
+      const t = await token(["belege:bearbeiten", "belege:buchen"]);
+      const id = await beleg();
+      const lines = [
+        { category: "software", taxRate: 1900, net: 10_000 },
+        { category: "privatentnahme", taxRate: 1900, net: 0 },
+      ];
+      expect((await patchen(t, id, { lines })).status).toBe(200);
+      expect((await send(t, "POST", `/belege/${id}/buchen`, { version: await version(t, id) })).json).toMatchObject({ bookedNow: true });
+    });
+
+    it("in der GbR verlangt der Privatanteil einer Rechnung, die nur Steuer nachberechnet, den Gesellschafter", async () => {
+      await sql`update company set rechtsform = 'gbr'`;
+      await sql`insert into gbr_partners (id, name) values (1, 'Anna Beispiel'), (2, 'Ben Beispiel')`;
+      const { schreibePositionenAusBeleg } = await import("../belege/positionen.ts");
+      const { withActor } = await import("../../db/actor.ts");
+      const amounts = [{ taxRate: 1900, net: 0, tax: 9_500 }];
+      const id = await beleg({ amounts });
+      // Wie nach der Auslesung mit 20 % privat laut Firmendaten: die Entnahme hat 0,00 € netto und 19,00 € Steuer
+      const kopf = { category: "telefon", ownAccountId: null, privateShare: 20, fremd: false } as const;
+      await withActor(actor, (tx) => schreibePositionenAusBeleg(tx, id, kopf, amounts));
+      const t = await token(["belege:buchen"]);
+      const ohne = await send(t, "POST", `/belege/${id}/buchen`, { version: await version(t, id) });
+      expect(ohne.status).toBe(422);
+      expect(ohne.json!.error!.issues!.map((i) => i.path)).toEqual(["gbrPartnerNumber"]);
+      expect(await journal(id)).toEqual([]);
+      const mit = await send(t, "POST", `/belege/${id}/buchen`, { version: await version(t, id), gbrPartnerNumber: 2 });
+      expect(mit.json).toMatchObject({ bookedNow: true, status: "gebucht" });
+    });
+
     describe("Freigabe eines Belegs, der auf den Kurs wartet", () => {
       /** Beleg in US-Dollar, über die API freigegeben: Er wartet auf den USt-Kurs des laufenden Monats */
       async function freigegeben() {
@@ -720,6 +1078,210 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
       const abgelehnt = await send(t, "POST", `/belege/${id}/buchen`, { version: await version(t, id) });
       expect(abgelehnt.status).toBe(422);
       expect(abgelehnt.json!.error!.issues!.map((i) => i.path)).toEqual(["supplierName"]);
+    });
+
+    describe("nennt jeden Grund einzeln mit seinem Feld und bucht nichts", () => {
+      const netto = (net: number, taxRate = 1900) => ({ amounts: [{ taxRate, net, tax: (net * taxRate) / 10_000 }] });
+      const pc = { name: "PC", kind: "sonstiges", method: "linear", usefulLifeMonths: 36 };
+      const position = (category: string, net: number, felder: object = {}) => ({ category, taxRate: 1900, net, ...felder });
+      const usd = (originalNet: number, originalTax: number) => ({
+        currency: "USD",
+        exchangeRate: "1,1",
+        amounts: [{ taxRate: 1900, net: 0, tax: 0, originalNet, originalTax }],
+      });
+      const gemeldet = `insert into vat_returns (year, month, status, source, sent_at, locked_at) values (2026, 9, 'sent', 'manuell', now(), now())`;
+      const gmbh = "update company set rechtsform = 'gmbh'";
+      const klein = "update company set kleinunternehmer = true";
+      type Fall = [string, Record<string, unknown>, [string, RegExp][], { firma?: string; danach?: string }?];
+      it.each<Fall>([
+        ["Anlage ohne Angaben", { category: "anlage", ...netto(150_000) }, [["asset", /^Angaben zur Anlage fehlen$/]]],
+        [
+          "Erstattung ohne Lieferant im gemeldeten Monat",
+          { supplierName: "", erstattetBezahltes: true, ...netto(-10_000) },
+          [
+            ["supplierName", /^Lieferant fehlt$/],
+            ["erstattetBezahltes", /schon gemeldet/],
+          ],
+          { danach: gemeldet },
+        ],
+        [
+          "Lieferant, Datum, Kategorie und Beträge",
+          { supplierName: "", documentDate: null, category: null, ...netto(0) },
+          [
+            ["supplierName", /^Lieferant fehlt$/],
+            ["documentDate", /^Belegdatum fehlt$/],
+            ["lines", /^Kategorie fehlt$/],
+            ["lines", /^Beträge fehlen$/],
+          ],
+        ],
+        // Anlage
+        ["Anlage ohne Nutzungsdauer", { category: "anlage", asset: { ...pc, usefulLifeMonths: null }, ...netto(150_000) }, [["asset", /Nutzungsdauer/]]],
+        ["Anlage über der Grenze für GWG", { category: "anlage", asset: { ...pc, method: "gwg" }, ...netto(150_000) }, [["asset", /GWG/]]],
+        ["Anlage als Gutschrift", { category: "anlage", asset: pc, ...netto(-150_000) }, [["lines", /^Gutschriften zu Anlagen/]]],
+        [
+          "Anlage mit Privatanteil",
+          { asset: pc, ...netto(150_000), positions: [position("anlage", 100_000), position("privatentnahme", 50_000, { parentId: 1 })] },
+          [["lines", /Privatanteil bei Anlagegütern/]],
+        ],
+        ["Anlage mit § 13b", { category: "anlage", asset: pc, reverseCharge: "eu", ...netto(150_000) }, [["reverseCharge", /Anlagegütern/]]],
+        [
+          "Elektro-AfA in der GmbH",
+          { category: "anlage", asset: { ...pc, kind: "kfz", method: "elektro", usefulLifeMonths: null }, ...netto(3_000_000) },
+          [["asset", /./]],
+          { danach: gmbh },
+        ],
+        // Steuersätze und Beträge
+        ["Durchschnittssatz ohne Bestätigung", netto(10_000, 780), [["lines", /Durchschnittssatz/]]],
+        ["zwei eigene Sätze", { amounts: [...netto(10_000, 780).amounts, ...netto(10_000, 1000).amounts], positions: undefined }, [["lines", /eigener Satz/]]],
+        ["umgerechnet 0,00 €", { ...usd(1, 0), exchangeRate: "900" }, [["exchangeRate", /^Umgerechnet 0,00/]]],
+        [
+          "Betrag in Fremdwährung fehlt",
+          usd(10_000, 1_900),
+          [["lines", /^Beträge in USD fehlen$/]],
+          { danach: "update document_amounts set original_tax = null" },
+        ],
+        ["Geschenk mit § 13b", { category: "geschenkeNichtAbziehbar", reverseCharge: "eu" }, [["lines", /Geschenke/]]],
+        // § 13b und innergemeinschaftlicher Erwerb
+        [
+          "§ 13b mit 0 %",
+          { reverseCharge: "eu", ...netto(10_000, 0) },
+          [
+            ["lines", /^Ein eigener Satz/],
+            ["lines", /^Bei § 13b steht jede Zeile/],
+          ],
+        ],
+        [
+          "Teilleistungen ohne Leistungszeitraum",
+          { reverseCharge: "eu" },
+          [["teilleistungen13b", /Leistungszeitraum/]],
+          { danach: "update documents set teilleistungen_13b = true" },
+        ],
+        ["§ 13b am Wareneinkauf", { category: "wareneinkauf", reverseCharge: "eu" }, [["reverseCharge", /^Bei Wareneinkäufen/]]],
+        [
+          "§ 13b mit fremder Steuer",
+          { reverseCharge: "eu" },
+          [["amounts", /^Steuer § 13b passt nicht/]],
+          { danach: "update document_amounts set tax = 1901; update document_splits set tax = 1901" },
+        ],
+        [
+          "Erwerb mit 0 % ohne USt-IdNr.",
+          { category: "wareneinkauf", reverseCharge: "ig_erwerb", ...netto(10_000, 0) },
+          [
+            ["lines", /^Ein eigener Satz/],
+            ["lines", /^Beim innergemeinschaftlichen Erwerb steht/],
+            ["supplierUstId", /USt-IdNr/],
+          ],
+        ],
+        [
+          "Erwerb als Kleinunternehmer",
+          { category: "wareneinkauf", reverseCharge: "ig_erwerb", supplierUstId: "FR40303265045" },
+          [["reverseCharge", /Kleinunternehmer/]],
+          { danach: klein },
+        ],
+        // Aufteilung
+        [
+          "Aufteilung mit Wareneinkauf und § 13b",
+          { reverseCharge: "eu", positions: [position("wareneinkauf", 5_000), position("software", 5_000)] },
+          [["reverseCharge", /^Bei Wareneinkäufen/]],
+        ],
+        [
+          "Aufteilung mit Erwerb",
+          { reverseCharge: "ig_erwerb", supplierUstId: "FR40303265045", positions: [position("wareneinkauf", 5_000), position("software", 5_000)] },
+          [["lines", /Erwerb mit Aufteilung/]],
+        ],
+        [
+          "Privatanteil in der GmbH",
+          { positions: [position("software", 7_500), position("privatentnahme", 2_500, { parentId: 1 })] },
+          [["lines", /Privatanteil gibt es nur im Einzelunternehmen/]],
+          { danach: gmbh },
+        ],
+        [
+          "Aufteilung mit Privatanteil in der GmbH",
+          { positions: [position("software", 5_000), position("buero", 2_500), position("privatentnahme", 2_500, { parentId: 1 })] },
+          [["lines", /Privatanteil gibt es nur im Einzelunternehmen/]],
+          { danach: gmbh },
+        ],
+        [
+          "Aufteilung in Fremdwährung mit Privatanteil am ganzen Beleg",
+          { ...usd(10_000, 1_900), positions: [position("software", 5_000), position("buero", 5_000)] },
+          [
+            ["lines", /^Ein Privatanteil mit Aufteilung/],
+            ["lines", /^Fremdwährung mit Aufteilung/],
+          ],
+          { danach: "update documents set private_share = 20" },
+        ],
+        [
+          "Aufteilung mit Plus und Minus im selben Satz",
+          { ...netto(5_000), positions: [position("software", 7_000), position("buero", -2_000)] },
+          [["lines", /^Aufteilung 19\s%: Zeilen mit Plus und Minus/]],
+        ],
+        // Einfuhrumsatzsteuer und Erstattung
+        ["Einfuhrumsatzsteuer mit 19 %", { category: "einfuhrumsatzsteuer" }, [["lines", /Einfuhrumsatzsteuer steht/]]],
+        [
+          "Erstattung an einer Rechnung",
+          {},
+          [["erstattetBezahltes", /nur an einer Gutschrift/]],
+          { danach: "update documents set erstattet_bezahltes = true" },
+        ],
+        [
+          "Sammelbeleg des Zolls als Erstattung",
+          {
+            positions: [position("einfuhrumsatzsteuer", 38_000, { taxRate: 0 }), position("bezugsnebenkosten", 1_000)],
+            amounts: [...netto(1_000).amounts, ...netto(38_000, 0).amounts],
+          },
+          [
+            ["erstattetBezahltes", /nicht bei der Einfuhrumsatzsteuer/],
+            ["erstattetBezahltes", /nur an einer Gutschrift/],
+          ],
+          { danach: "update documents set erstattet_bezahltes = true" },
+        ],
+      ])("%s", async (_, felder, gruende, umstand = {}) => {
+        await firma("SKR03", "ist");
+        if (umstand.firma) await sql.unsafe(umstand.firma);
+        const id = await beleg(felder as Partial<Eingabe>);
+        if (umstand.danach) await sql.unsafe(umstand.danach);
+        const t = await token(["belege:buchen"]);
+        const antwort = await send(t, "POST", `/belege/${id}/buchen`, { version: await version(t, id) });
+        expect(antwort.status).toBe(422);
+        const { message, issues } = antwort.json!.error!;
+        expect(issues).toEqual(gruende.map(([path, grund]) => ({ path, message: expect.stringMatching(grund) })));
+        expect(message).toBe(`Noch nicht bereit: ${issues!.map((issue) => issue.message).join(", ")}.`);
+        expect(await journal(id)).toEqual([]);
+      });
+    });
+
+    it("nennt lines, wenn das eigene Konto oder die Kostenstellen der Positionen nicht passen", async () => {
+      const t = await token(["belege:bearbeiten", "belege:buchen"]);
+      const buchen = async (id: string) => await send(t, "POST", `/belege/${id}/buchen`, { version: await version(t, id) });
+      // Mit KOST1 A und B auf beiden Seiten passt die Buchung nicht in einen DATEV-Buchungssatz (#3325)
+      const [a, b] = await sql`insert into cost_centers (dimension, code, name, created_by)
+        values ('kost1', 'A', 'Laden', 'test'), ('kost1', 'B', 'Büro', 'test') returning id`;
+      const kostenstellen = await beleg({
+        amounts: [
+          { taxRate: 1900, net: 10_000, tax: 1_900 },
+          { taxRate: 700, net: -2_000, tax: -140 },
+        ],
+        positions: [
+          { category: "software", taxRate: 1900, net: 10_000, kost1Id: a!.id },
+          { category: "literatur", taxRate: 700, net: -2_000, kost1Id: b!.id },
+        ],
+      } as unknown as Partial<Eingabe>);
+      const datev = await buchen(kostenstellen);
+      expect(datev.status).toBe(422);
+      expect(datev.json!.error!.issues).toEqual([{ path: "lines", message: expect.stringContaining("dieselbe Kostenstelle") }]);
+      expect(await journal(kostenstellen)).toEqual([]);
+
+      const [konto] = await sql`insert into own_accounts (kontenrahmen, account, name, parent_category, created_by)
+        values ('SKR03', '4965', 'Cloud', 'software', 'test') returning id`;
+      const eigenesKonto = await beleg({ ownAccountId: konto!.id } as Partial<Eingabe>);
+      await sql`update company set kontenrahmen = 'SKR04'`;
+      const gebucht = await buchen(eigenesKonto);
+      const geaendert = await send(t, "PATCH", `/belege/${eigenesKonto}`, { version: await version(t, eigenesKonto), note: "neu" });
+      for (const antwort of [gebucht, geaendert]) {
+        expect(antwort.status).toBe(422);
+        expect(antwort.json!.error!.issues).toEqual([{ path: "lines", message: expect.stringContaining("anderen Kontenrahmen") }]);
+      }
+      expect(await journal(eigenesKonto)).toEqual([]);
     });
 
     it("lehnt ein Datum im abgeschlossenen Jahr mit 422 ab", async () => {

@@ -2,6 +2,7 @@ import { UserError } from "../../errors.ts";
 import {
   buildConfirmationPdf,
   type Buyer,
+  companyFilename,
   type DeliveryAddress,
   type DeliveryNoteDocument,
   type Letterhead,
@@ -45,6 +46,12 @@ export async function acceptedQuote(id: string, tx?: Tx) {
 
 type AcceptedQuote = Awaited<ReturnType<typeof acceptedQuote>>;
 
+/** Absender der Auftragsbestätigung; Nummern, die beim Festschreiben des Angebots noch fehlten (#3831), kommen aus den Firmendaten von heute */
+function confirmationSeller(seller: Seller, company: Company): Seller {
+  const { steuernummer, ustId } = company;
+  return { ...(steuernummer ? { steuernummer } : {}), ...(ustId ? { ustId } : {}), ...withCurrentSeller(seller, company) };
+}
+
 /**
  * Inhalt der Auftragsbestätigung zum angenommenen Angebot, auf Abruf wie festgeschrieben (#1572): nur die Positionen nach
  * der Auswahl des Kunden, auf Wunsch mit dem Zahlungsplan, Anschriften aus den aktuellen Stammdaten. Ohne Entwurf greift
@@ -55,7 +62,7 @@ export async function confirmationQuoteDocument(q: Db | Tx, { quote, lines, choi
   const texte = mitVorlage(quote);
   const mitStandard = { intro: texte.intro || standard.kopf, note: texte.note || standard.fuss };
   const buyer = await withCurrentBuyer(q, quote.buyer, quote.contactId);
-  return quoteDocumentFor({ ...quote, ...mitStandard }, lines, withCurrentSeller(quote.seller, company), buyer, quote.number, {
+  return quoteDocumentFor({ ...quote, ...mitStandard }, lines, confirmationSeller(quote.seller, company), buyer, quote.number, {
     choices,
     withPlan: quote.paymentPlanInConfirmation,
   });
@@ -69,10 +76,15 @@ export async function confirmationPdf(quoteId: string) {
   // Platzhalter mit den Werten der Bestätigung (gewählte Positionen), nicht mit denen des Angebots (#1334); unter der Summe
   // steht der eigene Satz der Bestätigung (confirmationText), nicht der Schlusssatz des Angebots (#1211)
   const doc = angebotMitPlatzhaltern(await confirmationQuoteDocument(db, accepted, company), company);
-  const pdf = await withCustomLayout("auftragsbestaetigung", await loadLetterhead(), (letterhead) =>
+  // Wie beim Festschreiben (order-confirmations.ts): Das Angebot geht ohne die Nummern, die Bestätigung nicht (#3831)
+  if (!doc.seller.steuernummer && !doc.seller.ustId) throw new OrderDocumentError("Firmendaten: Steuernummer oder USt-IdNr. fehlt.");
+  const pdf = await withCustomLayout("auftragsbestaetigung", await loadLetterhead(db, quote.seller.profil?.id), (letterhead) =>
     buildConfirmationPdf({ ...doc, ...letterhead }, today(quote.decidedAt)),
   );
-  return { pdf, filename: `${quote.language === "en" ? "Order-confirmation" : "Auftragsbestaetigung"}-${quote.number}.pdf` };
+  return {
+    pdf,
+    filename: companyFilename(`${quote.language === "en" ? "Order-confirmation" : "Auftragsbestaetigung"}-${quote.number}`, doc.seller.name, "pdf"),
+  };
 }
 
 export interface DeliverySource {
@@ -89,7 +101,16 @@ export interface DeliverySource {
   /** Gegliederte Nummern (#2259) wie im Beleg, aus dem der Lieferschein kommt */
   groupedNumbering: boolean;
   /** heading und subtotalAfter: Gliederung wie auf Rechnung und Angebot (#2084); die Zwischensumme schließt eine Gruppe (#2259) */
-  lines: { description: string; detail: string; itemNumber: string; quantity: number; unit: string; heading: string; subtotalAfter: boolean }[];
+  lines: {
+    description: string;
+    detail: string;
+    itemNumber: string;
+    quantity: number;
+    unit: string;
+    heading: string;
+    textAfter: string | null;
+    subtotalAfter: boolean;
+  }[];
   /** Bestellnummer des Kunden und eigene Auftragsnummer; die Lieferscheinnummer nennt der Lieferschein nicht noch einmal */
   references: OrderReferences;
   /** Abweichende Lieferanschrift des Belegs (#913); null = die des Kunden */
@@ -132,6 +153,7 @@ export async function deliveryNoteContent(
       ...(l.detail ? { detail: l.detail } : {}),
       ...(l.itemNumber ? { itemNumber: l.itemNumber } : {}),
       heading: l.heading,
+      ...(l.textAfter ? { textAfter: l.textAfter } : {}),
       // Ohne Preise steht keine Zwischensumme da, sie schließt aber die Gruppe der gegliederten Nummern
       subtotalAfter: l.subtotalAfter,
       quantity: l.quantity,

@@ -121,9 +121,9 @@ describe.skipIf(!testDatabaseUrl)("Bareinnahme auf eine Rechnung (Postgres)", ()
           new RegExp(`Rechnung ${invoice.number} ist nur noch über 3\\.760,00\\s€ offen; mehr lässt sich nicht bar kassieren\\.`),
         );
         await expect(cash.createCashInvoiceEntry(actor, { invoiceId: invoice.id, date: "2026-10-07", amount: 100 }, today)).rejects.toThrow(/Zukunft/);
-        await expect(cash.createCashInvoiceEntry(actor, { invoiceId: invoice.id, date: "2026-10-02", amount: 376_000, skonto: true }, today)).rejects.toThrow(
-          /kein Rest/,
-        );
+        await expect(
+          cash.createCashInvoiceEntry(actor, { invoiceId: invoice.id, date: "2026-10-02", amount: 376_000, skonto: true, restBetrag: 0 }, today),
+        ).rejects.toThrow(/kein Rest/);
 
         const rest = await cash.createCashInvoiceEntry(actor, { invoiceId: invoice.id, date: "2026-10-02", amount: 376_000, text: "Quittung 17" }, today);
         // Zuletzt bezahlt am Tag der zweiten Barzahlung
@@ -278,7 +278,11 @@ describe.skipIf(!testDatabaseUrl)("Bareinnahme auf eine Rechnung (Postgres)", ()
         expect(candidate).toMatchObject({ id: invoice.id, open: 476_000, customer: "Bäckerei Kranz" });
         expect(candidate?.skonto).toEqual([expect.objectContaining({ amount: 9_520, payable: 466_480, paidBy: "2026-10-05" })]);
 
-        const entry = await cash.createCashInvoiceEntry(actor, { invoiceId: invoice.id, date: "2026-10-02", amount: 466_480, skonto: true }, today);
+        const entry = await cash.createCashInvoiceEntry(
+          actor,
+          { invoiceId: invoice.id, date: "2026-10-02", amount: 466_480, skonto: true, restBetrag: 9_520 },
+          today,
+        );
         expect(await listed(invoice.id)).toMatchObject({ listStatus: "bezahlt", open: 0 });
         const writeOffs = await cash.listWriteOffs({ invoiceId: invoice.id });
         expect(writeOffs.map((w) => [w.kind, w.amount, w.date, w.cashEntryId])).toEqual([["skonto", 9_520, "2026-10-02", entry.id]]);
@@ -303,7 +307,11 @@ describe.skipIf(!testDatabaseUrl)("Bareinnahme auf eine Rechnung (Postgres)", ()
   it("Jahresarchiv: Skonto zu einer Bareinnahme nennt die Zeile im Kassenbuch, wie die Umsatz-ID bei der Bank", async () => {
     await company("SKR03", "ist", [{ days: 10, percent: 200 }]);
     const invoice = await finalInvoice();
-    const entry = await cash.createCashInvoiceEntry(actor, { invoiceId: invoice.id, date: "2026-10-02", amount: 466_480, skonto: true }, today);
+    const entry = await cash.createCashInvoiceEntry(
+      actor,
+      { invoiceId: invoice.id, date: "2026-10-02", amount: 466_480, skonto: true, restBetrag: 9_520 },
+      today,
+    );
     const exporter = await import("../archiv/export.ts");
     const chunks: Uint8Array[] = [];
     for await (const chunk of exporter.exportYear(2026, new Date("2026-10-06T10:00:00Z"))) chunks.push(chunk);

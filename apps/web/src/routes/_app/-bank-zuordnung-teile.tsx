@@ -1,6 +1,8 @@
-import { DIRECT_BOOKINGS, formatEuro } from "@haben/core";
-import { getRouteApi } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { DirektNotiz } from "./-bank-zuordnung-notiz.tsx";
+import { auszugName } from "../../lib/kontoauszug.ts";
+import { DIRECT_BOOKINGS, formatEuro, istDirektbuchung } from "@haben/core";
+import { Link, getRouteApi } from "@tanstack/react-router";
+import { type ReactNode, useRef, useState } from "react";
 import { vorschlagTitel } from "../../components/DirektVorschlag.ts";
 import { useGbrPartnerFeld } from "../../components/GbrPartnerSelect.tsx";
 import { FactRows, MatchSummary } from "../../components/MatchSummary.tsx";
@@ -22,7 +24,17 @@ type Direct = NonNullable<Detail["direct"]>;
 type Counterpart = NonNullable<Direct["counterpart"]>;
 
 /** Der gewählte Umsatz: in der Kopfleiste Name und Betrag, darunter seine Angaben in Zeilen; was fehlt, entfällt */
-export function UmsatzKopf({ tx, konto, vonHand = null }: { tx: Detail["transaction"]; konto?: string | undefined; vonHand?: Detail["vonHand"] | null }) {
+export function UmsatzKopf({
+  tx,
+  konto,
+  vonHand = null,
+  auszug = null,
+}: {
+  tx: Detail["transaction"];
+  konto?: string | undefined;
+  vonHand?: Detail["vonHand"] | null;
+  auszug?: Detail["auszug"] | null;
+}) {
   const storno = vonHand && (vonHand.stornoVon ? "Storno, " : vonHand.storniert ? "storniert, " : "");
   return (
     <section aria-label="Umsatzdetails" className="tx-detail">
@@ -44,6 +56,15 @@ export function UmsatzKopf({ tx, konto, vonHand = null }: { tx: Detail["transact
             ["Referenz", tx.bankReference],
             ["Von Hand", vonHand && `${storno}eingetragen ${formatDateTime(vonHand.createdAt)}`],
             ["Fundstelle", vonHand?.reference],
+            [
+              "Kontoauszug",
+              auszug && (
+                <Link to="/bank/auszuege" search={{ konto: auszug.bankAccountId }}>
+                  {auszugName(auszug)}
+                  {auszug.lockedAt ? "" : ", Entwurf"}
+                </Link>
+              ),
+            ],
             ["Noch offen", tx.open !== 0 && tx.open !== tx.amount && formatEuro(Math.abs(tx.open))],
           ]}
         />
@@ -71,12 +92,14 @@ export function ZuordnungenListe({
   busy,
   onBeleg,
   onAufheben,
+  onNotiz,
 }: {
   allocations: Allocation[];
   gesellschaft: boolean;
   busy: boolean;
   onBeleg: (id: string, file: File) => void;
   onAufheben: (a: Allocation) => void;
+  onNotiz: (id: string, note: string) => Promise<boolean>;
 }) {
   // Je Öffnen ein neuer Lauf: Wer gleich nach Escape wieder öffnet, ersetzt den hinausfahrenden Dialog (wie overlayRun)
   const [vorschau, setVorschau] = useState<(OffeneVorschau & { lauf: number }) | null>(null);
@@ -131,6 +154,7 @@ export function ZuordnungenListe({
             )}
             <VorschauKnopf a={a} titel={zuordnungText(a, gesellschaft)} onOpen={(offen) => setVorschau({ ...offen, lauf: ++lauf.current })} />
           </div>
+          {istDirektbuchung(a) && <DirektNotiz note={a.note} aenderbar={!a.reversed} busy={busy} onSave={(note) => onNotiz(a.id, note)} />}
         </div>
       ))}
       {vorschau && <ZuordnungVorschau key={vorschau.lauf} offen={vorschau} onClose={() => setVorschau((akt) => (akt?.lauf === vorschau.lauf ? null : akt))} />}
@@ -183,14 +207,17 @@ export function BesterTreffer({ best, gegenpartei }: { best: Detail["suggestions
   );
 }
 
+/** `aktion`: Der Vorschlag steht allein da, sein Knopf ist der Hauptknopf mit dem Menü der übrigen Wege */
 export function DirektVorschlagKarte({
   direct,
+  aktion,
   directKinds,
   busy,
   partners,
   onTransit,
 }: {
   direct: Direct;
+  aktion?: ((knopf: ReactNode) => ReactNode) | undefined;
   directKinds: Data["directKinds"];
   busy: boolean;
   partners: Data["gbrPartners"];
@@ -199,11 +226,20 @@ export function DirektVorschlagKarte({
   const { kontenrahmen } = appRoute.useRouteContext();
   const counterpart = direct.counterpart;
   const partner = useGbrPartnerFeld(partners);
+  const knopf = (
+    <button type="submit" className={aktion ? "btn btn-primary" : "btn"} disabled={busy}>
+      Beide Seiten als Geldtransit buchen
+    </button>
+  );
   return (
     <div className="stack" style={{ gap: 10 }}>
       <MatchSummary
         label="Vorschlag"
-        title={vorschlagTitel(direct, kontenrahmen) ?? directKinds.find((k) => k.value === direct.kind)?.label}
+        title={
+          counterpart
+            ? `Geldtransit mit ${counterpart.kontoName}`
+            : (vorschlagTitel(direct, kontenrahmen) ?? directKinds.find((k) => k.value === direct.kind)?.label)
+        }
         reasons={direct.reasons}
       />
       {counterpart && (
@@ -217,14 +253,13 @@ export function DirektVorschlagKarte({
             }}
           >
             {partner.feld}
-            <button type="submit" className="btn" disabled={busy}>
-              Beide Seiten als Geldtransit buchen
-            </button>
+            {aktion ? aktion(knopf) : knopf}
           </form>
           <span className="small muted">
             Geld zwischen deinen eigenen Konten: Gegenbuchung vom {formatDate(counterpart.bookingDate)} über {formatEuro(Math.abs(counterpart.amount))} auf dem
-            anderen Konto
+            Konto {counterpart.kontoName}
             {counterpart.payoutIds?.length ? ` (Auszahlung aus ${counterpart.payoutIds.length + 1} Teilen)` : ""}; alles wird in einem Schritt zugeordnet.
+            {counterpart.belegDort && ` Den Beleg zum Einkauf ordnest du der Zahlung im Konto ${counterpart.kontoName} zu.`}
           </span>
         </>
       )}

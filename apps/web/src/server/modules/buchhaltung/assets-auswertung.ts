@@ -1,4 +1,4 @@
-import { iabAnlagenueberleitung, nutztHandelsplan, wirtschaftsjahrZu, type EuerDepreciation, type EuerWithdrawals } from "@haben/core";
+import { iabAnlagenueberleitung, nutztHandelsplan, wirtschaftsjahrNummer, wirtschaftsjahrZu, type EuerDepreciation, type EuerWithdrawals } from "@haben/core";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { loadCompany, wirtschaftsjahrEinstellung } from "../stammdaten/index.ts";
 import { withdrawalForYear } from "./asset-entnahme.ts";
@@ -126,6 +126,7 @@ export async function afaBuchenStand(
     jahr: year,
     anlagen: offen.length,
     summe: offen.reduce((s, a) => s + (a.year?.depreciation ?? 0) + (a.year?.specialDepreciation ?? 0), 0),
+    restbuchwert: offen.reduce((s, a) => s + (a.year?.disposal ?? 0), 0),
     fahrzeuge: offeneFahrzeuge,
     buchbar: etwasOffen && canBookYear(year, today, beginnMonat) && !(await fruehereJahreOffen(year, anlagen, fahrzeuge, beginnMonat, q)),
   };
@@ -138,7 +139,7 @@ export async function afaBuchenStand(
  */
 async function fruehereJahreOffen(year: number, anlagen: Anlagen, fahrzeuge: Fahrzeuge, beginnMonat: number, q: Db | Tx): Promise<boolean> {
   // Erstes Wirtschaftsjahr einer Anlage bzw. eines Fahrzeugs (#2880)
-  const jahr = (datum: string) => wirtschaftsjahrZu(datum, { beginnMonat }).jahr;
+  const jahr = (datum: string) => wirtschaftsjahrNummer(datum, beginnMonat);
   const erstesJahr = Math.min(year, ...anlagen.map((a) => jahr(a.openingDate ?? a.acquisitionDate)), ...fahrzeuge.map((v) => jahr(v.leaseStart)));
   // Vom Vorjahr rückwärts bis zum ersten Jahr; die Abfragen nacheinander, damit das erste offene Jahr den Rest spart
   for (const y of Array.from({ length: year - erstesJahr }, (_, i) => year - 1 - i)) {

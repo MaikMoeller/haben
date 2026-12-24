@@ -238,6 +238,51 @@ test("Überfällige Fristen: gleich auf Fristen, Übersicht und Voranmeldung, ab
   await expect(page.locator(".page-head .status-label")).toHaveText("Überfällig");
 });
 
+test("Beginn der Fristen: erste Voranmeldung und Jahreserklärung aus Haben blenden frühere aus, leer zählt wieder alles (#3662)", async () => {
+  const zeilen = page.getByRole("rowgroup", { name: /^Überfällig/ }).getByRole("link");
+  const firma = async () => {
+    await page.getByRole("button", { name: "Speichern", exact: true }).first().click();
+    await expect(page.getByText("Firmendaten gespeichert.")).toBeVisible();
+  };
+  await gehe(page, "/fristen");
+  await expect(page.getByRole("link", { name: "Beginn ändern" })).toHaveCount(0);
+
+  await gehe(page, "/einstellungen?bereich=firma");
+  const monat = page.getByLabel("Erste Voranmeldung aus Haben");
+  await expect(monat).toHaveText("Ab der ersten Buchung");
+  await monat.click();
+  await page.getByRole("button", { name: "Nächstes Jahr" }).click();
+  await page.getByRole("button", { name: `Januar ${JAHR + 1}` }).click();
+  await page.getByLabel("Erste Jahreserklärung aus Haben").click();
+  await page.getByRole("option", { name: String(JAHR), exact: true }).click();
+  await firma();
+
+  await gehe(page, "/fristen");
+  await expect(page.getByText(`Voranmeldungen ab Januar ${JAHR + 1}, Jahreserklärungen ab ${JAHR}, frühere stehen hier nicht.`)).toBeVisible();
+  await expect(zeilen).toHaveCount(0);
+
+  // Der Link führt zu den Feldern, auch am Handy; dort bleibt beides im Bild
+  await page.setViewportSize(BREITEN.handy);
+  await page.getByRole("link", { name: "Beginn ändern" }).click();
+  await expect(monat).toBeInViewport({ ratio: 1 });
+  await expect(monat).toBeFocused();
+  await expect(monat).toHaveAccessibleDescription(new RegExp(`^Januar ${JAHR + 1} `));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await expect(monat).toHaveText(`Januar ${JAHR + 1}`);
+  await monat.click();
+  await page.getByRole("dialog", { name: "Monat wählen" }).getByRole("button", { name: "Ab der ersten Buchung" }).click();
+  await expect(monat).toHaveText("Ab der ersten Buchung");
+  await expect(monat).toBeFocused();
+  await page.getByLabel("Erste Jahreserklärung aus Haben").click();
+  await page.getByRole("option", { name: "Ab der ersten Buchung" }).click();
+  await firma();
+  await page.setViewportSize(BREITEN.desktop);
+
+  await gehe(page, "/fristen");
+  await expect(page.getByRole("link", { name: "Beginn ändern" })).toHaveCount(0);
+  await expect(zeilen.first()).toBeVisible();
+});
+
 /*
  * Konten (#2106): Im Einzelunternehmen trägt die Saldenliste nichts aus dem Vorjahr vor. Die Kacheln heißen deshalb nach
  * dem Konto statt „Offene Forderungen“ und „Offene Verbindlichkeiten“ und verweisen auf die offenen Posten von heute.

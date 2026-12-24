@@ -12,7 +12,7 @@ import {
   kalenderjahr,
   MONTHS,
   wirtschaftsjahr,
-  wirtschaftsjahrZu,
+  wirtschaftsjahrNummer,
 } from "@haben/core";
 import { asc, eq, inArray } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
@@ -52,7 +52,7 @@ function todoOfYear(
   const todo: { asset: Asset; plan: YearPlan }[] = [];
   for (const asset of assets) {
     const minderung = minderungen.get(asset.id) ?? 0;
-    const start = wirtschaftsjahrZu(asset.openingDate ?? asset.acquisitionDate, { beginnMonat }).jahr;
+    const start = wirtschaftsjahrNummer(asset.openingDate ?? asset.acquisitionDate, beginnMonat);
     const earlier: number[] = [];
     for (let y = start; y < year; y++)
       if (yearPlan(asset, y, beginnMonat, kleinunternehmer(y), tax, minderung).hasWork && !done.has(`${asset.id}|${y}`)) earlier.push(y);
@@ -91,7 +91,7 @@ async function bookOpening(tx: Tx, books: Books, asset: Asset): Promise<void> {
 function abschreibungsZeilen(books: Books, asset: Asset, row: ScheduleYear, year: number, minderung: number, kostenstellen: CostCenterCodes): PostingLine[] {
   const special = row.specialDepreciation ?? 0;
   const kr = books.kontenrahmen;
-  const disposalInYear = asset.disposalDate && wirtschaftsjahrZu(asset.disposalDate, { beginnMonat: books.wirtschaftsjahrBeginn }).jahr === year;
+  const disposalInYear = asset.disposalDate && wirtschaftsjahrNummer(asset.disposalDate, books.wirtschaftsjahrBeginn) === year;
   const lines: PostingLine[] = [];
   const abschreiben = (account: string, betrag: number) => {
     lines.push({ account, debit: betrag, credit: 0, taxCode: null, ...kostenstellen });
@@ -194,56 +194,70 @@ async function bookAssetYear(tx: Tx, books: Books, asset: Asset, plan: YearPlan,
  * gemieteter und geleaster Fahrzeuge. Frühere Jahre müssen zuerst gebucht sein.
  */
 export async function bookDepreciation(actor: string, year: number, today: string): Promise<{ booked: number; vehicles: number }> {
-  const beginnMonat = (await loadCompany()).wirtschaftsjahrBeginn;
+  const { booked, vehicles } = await withActor(actor, (tx) => bookDepreciationInTx(tx, year, today));
+  return { booked, vehicles };
+}
+
+/**
+ * Wie bookDepreciation, in einer laufenden Transaktion mit Audit-Akteur (#3545: zusammen mit dem Jahresabschluss).
+ * `summe` ist die gebuchte AfA samt Sonder-AfA, `restbuchwert` der ausgebuchte der Abgänge, beide gezählt wie in afaBuchenStand. Sperrt erst Anlagen und Kostenstellen, dann
+ * mit der ersten Buchung die Audit-Kette; wer die Kette selbst sperrt, tut das deshalb danach.
+ */
+export async function bookDepreciationInTx(
+  tx: Tx,
+  year: number,
+  today: string,
+): Promise<{ booked: number; vehicles: number; summe: number; restbuchwert: number }> {
+  const beginnMonat = (await loadCompany(tx)).wirtschaftsjahrBeginn;
   if (!canBookYear(year, today, beginnMonat)) {
     const ab = afaBuchbarAb(year, beginnMonat);
     throw new AssetUserError(`Die AfA für ${year} lässt sich ab dem 1. ${MONTHS[Number(ab.slice(5, 7)) - 1]} ${kalenderjahr(ab)} buchen.`);
   }
-  return withActor(actor, async (tx) => {
-    const assets = await tx.select().from(schema.assets).orderBy(asc(schema.assets.acquisitionDate)).for("update");
-    const books = await openBooks(tx);
-    const rows = assets.length
-      ? await tx
-          .select()
-          .from(schema.assetDepreciations)
-          .where(
-            inArray(
-              schema.assetDepreciations.assetId,
-              assets.map((a) => a.id),
-            ),
-          )
-      : [];
-    const done = new Set(rows.map((r) => `${r.assetId}|${r.year}`));
-    const kleinunternehmer = await kleinunternehmerByYear(tx);
-    const tax = !nutztHandelsplan(books.rechtsform);
-    const minderungen = tax
-      ? await iabHerabsetzungen(
-          assets.map((asset) => asset.id),
-          tx,
+  const assets = await tx.select().from(schema.assets).orderBy(asc(schema.assets.acquisitionDate)).for("update");
+  const books = await openBooks(tx);
+  const rows = assets.length
+    ? await tx
+        .select()
+        .from(schema.assetDepreciations)
+        .where(
+          inArray(
+            schema.assetDepreciations.assetId,
+            assets.map((a) => a.id),
+          ),
         )
-      : new Map<string, number>();
-    const { missing, todo } = todoOfYear(assets, done, year, kleinunternehmer, tax, minderungen, books.wirtschaftsjahrBeginn);
-    const vehicles = await vehiclesTodo(tx, year, kleinunternehmer(year));
-    missing.push(...vehicles.missing);
-    // Ein Fahrzeug aus der Zeit vor Haben braucht „In Haben ab“ statt früherer Jahre (#3085)
-    const vorHaben =
-      vehicles.missing.length > 0
-        ? " Lief ein Leasing schon vor deinem ersten Jahr in Haben oder hast du seine Privatnutzung bisher von Hand gebucht, trag beim Fahrzeug „In Haben ab“ ein."
-        : "";
-    // Benannt wie der Knopf: ein gemietetes oder geleastes Fahrzeug hat keine AfA
-    const was = vehicles.missing.length === 0 ? "die AfA" : vehicles.missing.length === missing.length ? "die Privatnutzung" : "AfA und Privatnutzung";
-    if (missing.length > 0) throw new AssetUserError(`Zuerst ${was} früherer Jahre buchen: ${missing.join("; ")}.${vorHaben}`);
-    if (todo.length === 0 && vehicles.todo.length === 0) throw new AssetUserError(`Für ${year} ist keine AfA (mehr) zu buchen.`);
-    // Ab der ersten Buchung sperrt diese Transaktion die Audit-Kette. Stammdatenänderungen nehmen zuerst die Kostenstelle.
-    const ids = [...new Set(todo.flatMap(({ asset }) => [asset.kost1Id, asset.kost2Id].filter((id) => id !== null)))];
-    if (ids.length > 0) {
-      const k = schema.costCenters;
-      await tx.select({ id: k.id }).from(k).where(inArray(k.id, ids)).orderBy(asc(k.id)).for("share");
-    }
-    for (const { asset, plan } of todo) await bookAssetYear(tx, books, asset, plan, year);
-    for (const { vehicle, use } of vehicles.todo) await bookVehicleYear(tx, books, vehicle, use, year);
-    return { booked: todo.length, vehicles: vehicles.todo.length };
-  });
+    : [];
+  const done = new Set(rows.map((r) => `${r.assetId}|${r.year}`));
+  const kleinunternehmer = await kleinunternehmerByYear(tx);
+  const tax = !nutztHandelsplan(books.rechtsform);
+  const minderungen = tax
+    ? await iabHerabsetzungen(
+        assets.map((asset) => asset.id),
+        tx,
+      )
+    : new Map<string, number>();
+  const { missing, todo } = todoOfYear(assets, done, year, kleinunternehmer, tax, minderungen, books.wirtschaftsjahrBeginn);
+  const vehicles = await vehiclesTodo(tx, year, kleinunternehmer(year));
+  missing.push(...vehicles.missing);
+  // Ein Fahrzeug aus der Zeit vor Haben braucht „In Haben ab“ statt früherer Jahre (#3085)
+  const vorHaben =
+    vehicles.missing.length > 0
+      ? " Lief ein Leasing schon vor deinem ersten Jahr in Haben oder hast du seine Privatnutzung bisher von Hand gebucht, trag beim Fahrzeug „In Haben ab“ ein."
+      : "";
+  // Benannt wie der Knopf: ein gemietetes oder geleastes Fahrzeug hat keine AfA
+  const was = vehicles.missing.length === 0 ? "die AfA" : vehicles.missing.length === missing.length ? "die Privatnutzung" : "AfA und Privatnutzung";
+  if (missing.length > 0) throw new AssetUserError(`Zuerst ${was} früherer Jahre buchen: ${missing.join("; ")}.${vorHaben}`);
+  if (todo.length === 0 && vehicles.todo.length === 0) throw new AssetUserError(`Für ${year} ist keine AfA (mehr) zu buchen.`);
+  // Ab der ersten Buchung sperrt diese Transaktion die Audit-Kette. Stammdatenänderungen nehmen zuerst die Kostenstelle.
+  const ids = [...new Set(todo.flatMap(({ asset }) => [asset.kost1Id, asset.kost2Id].filter((id) => id !== null)))];
+  if (ids.length > 0) {
+    const k = schema.costCenters;
+    await tx.select({ id: k.id }).from(k).where(inArray(k.id, ids)).orderBy(asc(k.id)).for("share");
+  }
+  for (const { asset, plan } of todo) await bookAssetYear(tx, books, asset, plan, year);
+  for (const { vehicle, use } of vehicles.todo) await bookVehicleYear(tx, books, vehicle, use, year);
+  const summe = todo.reduce((s, { plan }) => s + (plan.row?.depreciation ?? 0) + (plan.row?.specialDepreciation ?? 0), 0);
+  const restbuchwert = todo.reduce((s, { plan }) => s + (plan.row?.disposal ?? 0), 0);
+  return { booked: todo.length, vehicles: vehicles.todo.length, summe, restbuchwert };
 }
 
 /** Festgeschriebene AfA bleibt erhalten. Die Differenz der beiden Pläne wird im jeweiligen Wirtschaftsjahr gebucht. */

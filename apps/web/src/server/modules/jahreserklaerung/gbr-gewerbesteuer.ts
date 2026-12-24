@@ -5,23 +5,19 @@ import {
   gewinnanteile,
   gewstAnteilProzent,
   gewstErklaerungsgruende,
-  HOECHSTER_HEBESATZ,
   hinzurechnungAusEuer,
-  inCents,
-  inProzent,
-  mindestHebesatz,
   sonderbetriebszinsen,
   sonderergebnisse,
   sonderverguetungenJeGruppe,
 } from "@haben/core";
-import { z } from "zod";
+import type { z } from "zod";
 import { UserError } from "../../errors.ts";
 import { euerMitZinskonten } from "../auswertungen/index.ts";
-import { gbrGewerbesteuerGespeichert, gbrGewerbesteuerSpeichern } from "../koerperschaft/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { euerYear } from "./annual.ts";
 import { gbrReport, type GbrReport } from "./gbr.ts";
 import { listGbrSpecialItems } from "./gbr-sonderbetrieb.ts";
+import { gewerbesteuerAngabenSchema, gewstAngabenFor, gewstAngabenSpeichern, gewstGespeichert, lautBescheid } from "./gewerbesteuer-angaben.ts";
 
 /*
  * Gewerbesteuer der gewerblichen GbR (#2542): Gewinn laut EÜR und Sonderergebnis der Gesellschafter (#2541; § 7 Satz 1
@@ -34,35 +30,22 @@ import { listGbrSpecialItems } from "./gbr-sonderbetrieb.ts";
  * stehen je Jahr in corporate_tax_inputs unter „gbrGewerbesteuer“, wie die der GmbH (#2542: kein Grund für feste Spalten).
  */
 
-const cents = inCents(z.number("Betrag fehlt.").int("Betrag in ganzen Cent.").min(0, "Betrag nicht negativ.").max(100_000_000_000, "Betrag zu groß."));
-
-export const gbrGewerbesteuerAngabenSchema = z.object({
-  hebesatz: inProzent(z.number("Hebesatz fehlt.").int("Hebesatz in ganzen Prozent.").max(HOECHSTER_HEBESATZ, "Hebesatz bitte prüfen.")),
-  verlustvortrag: cents,
-  kuerzungen: cents,
-  /** Tatsächlich zu zahlende Gewerbesteuer laut Bescheid (§ 35 Abs. 2 Satz 1 EStG); null, solange keiner eingetragen ist */
-  gewstBescheid: cents.nullable().default(null),
-});
+export const gbrGewerbesteuerAngabenSchema = gewerbesteuerAngabenSchema;
 
 export type GbrGewerbesteuerAngaben = z.output<typeof gbrGewerbesteuerAngabenSchema>;
+
+const SCHLUESSEL = "gbrGewerbesteuer";
 
 async function gewerblicheGbr(): Promise<boolean> {
   const company = await loadCompany();
   return company.rechtsform === "gbr" && company.einkunftsart === "gewerbe";
 }
 
-async function gespeichert(year: number): Promise<GbrGewerbesteuerAngaben | null> {
-  const parsed = gbrGewerbesteuerAngabenSchema.safeParse(await gbrGewerbesteuerGespeichert(year));
-  return parsed.success ? parsed.data : null;
-}
+const gespeichert = (year: number) => gewstGespeichert(SCHLUESSEL, gbrGewerbesteuerAngabenSchema, year);
 
 export async function saveGbrGewerbesteuerAngaben(actor: string, year: number, input: z.input<typeof gbrGewerbesteuerAngabenSchema>): Promise<void> {
-  const parsed = gbrGewerbesteuerAngabenSchema.safeParse(input);
-  if (!parsed.success) throw new UserError(parsed.error.issues[0]?.message ?? "Eingabe ungültig.");
   if (!(await gewerblicheGbr())) throw new UserError("Die Gewerbesteuer rechnet Haben hier nur für eine gewerbliche GbR.");
-  const mindest = mindestHebesatz(year);
-  if (parsed.data.hebesatz < mindest) throw new UserError(`Der Hebesatz beträgt ${year} mindestens ${mindest} %.`);
-  await gbrGewerbesteuerSpeichern(actor, year, parsed.data);
+  await gewstAngabenSpeichern(actor, SCHLUESSEL, gbrGewerbesteuerAngabenSchema, year, input);
 }
 
 async function rechne(year: number, angaben: GbrGewerbesteuerAngaben, gewinn?: Cents) {
@@ -87,30 +70,15 @@ async function rechne(year: number, angaben: GbrGewerbesteuerAngaben, gewinn?: C
   return { gewinn: gewinnJahr, sonderergebnis, ...g, erklaerungsgruende: gewstErklaerungsgruende(g, angaben.verlustvortrag) };
 }
 
-/**
- * Angaben des Jahres: gespeichert, sonst aus dem Vorjahr fortgeschrieben (derselbe Hebesatz, mindestens der Mindesthebesatz,
- * der Verlustvortrag nach der Rechnung des Vorjahres, keine Kürzungen), sonst keine.
- */
-async function angabenFor(year: number): Promise<{ angaben: GbrGewerbesteuerAngaben | null; gespeichert: boolean }> {
-  const stored = await gespeichert(year);
-  if (stored) return { angaben: stored, gespeichert: true };
-  const vorjahr = await gespeichert(year - 1);
-  if (!vorjahr) return { angaben: null, gespeichert: false };
-  const v = await rechne(year - 1, vorjahr);
-  const hebesatz = Math.max(vorjahr.hebesatz, mindestHebesatz(year));
-  return { angaben: { hebesatz, verlustvortrag: v.verlustvortrag, kuerzungen: 0, gewstBescheid: null }, gespeichert: false };
-}
-
 /** Werteblatt der Gewerbesteuer und Anteile am Messbetrag je Gesellschafter; null, wenn das Unternehmen keine gewerbliche GbR ist */
 export async function gbrGewerbesteuerJahr(year: number, gewinn: Cents, feststellung?: GbrReport) {
   if (!(await gewerblicheGbr())) return null;
-  const { angaben, gespeichert: istGespeichert } = await angabenFor(year);
+  const { angaben, gespeichert: istGespeichert } = await gewstAngabenFor(SCHLUESSEL, gbrGewerbesteuerAngabenSchema, year, rechne);
   if (!angaben) return { angaben: null, gespeichert: false, steuer: null, tatsaechlich: null, anteile: [] };
   const steuer = await rechne(year, angaben, gewinn);
   const report = feststellung ?? (await gbrReport(year, gewinn));
   // § 35 Abs. 2 Satz 1 EStG: festgestellt wird die tatsächlich zu zahlende Gewerbesteuer; ohne Bescheid die eigene Rechnung
-  const tatsaechlich =
-    angaben.gewstBescheid === null ? { betrag: steuer.gewst, laut: "rechnung" as const } : { betrag: angaben.gewstBescheid, laut: "bescheid" as const };
+  const tatsaechlich = lautBescheid(angaben.gewstBescheid, steuer.gewst);
   return { angaben, gespeichert: istGespeichert, steuer, tatsaechlich, anteile: anteile(report, steuer.messbetrag, tatsaechlich.betrag) };
 }
 

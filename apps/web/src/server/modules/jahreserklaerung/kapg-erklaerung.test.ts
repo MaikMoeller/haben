@@ -1,6 +1,8 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { beimSendenBeendet } from "../elster/test-abbruch.ts";
+import { klaeren } from "../finanzamt/test-klaeren.ts";
 import { EricGeprueftClient } from "../../test-eric.ts";
 
 /*
@@ -308,6 +310,12 @@ describe.skipIf(!testDatabaseUrl)("Erklärungen der GmbH (Postgres)", () => {
         const send = () => erklaerung.submitKapg(actor, "kst", 2025, realClient, { kind: "send", pin: "1234", herstellerId: "12345", today });
         await expect(send()).rejects.toThrow("Das Jahr 2025 ist noch nicht abgeschlossen.");
         await abschluss.closeYear(actor, 2025, today);
+        // Eine unklare Übermittlung sperrt das Senden, bis sie geklärt ist (#2941)
+        const abbruch = await beimSendenBeendet(sql, (c) =>
+          erklaerung.submitKapg(actor, "kst", 2025, c, { kind: "send", pin: "1234", herstellerId: "12345", today }),
+        );
+        await expect(send()).rejects.toThrow("(Körperschaftsteuererklärung 2025) angekommen ist, ist unklar");
+        await klaeren(abbruch.id, "nicht-angekommen");
         expect((await send()).ok).toBe(true);
         await expect(send()).rejects.toThrow("schon übermittelt");
         // Der Stand nennt den Zeitpunkt der erfolgreichen Sendung; eine abgelehnte Sendung zählt nicht als übermittelt (#2115)

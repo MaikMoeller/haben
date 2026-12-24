@@ -153,6 +153,81 @@ test("Kommt die Liste erst nach dem Wechsel des Umsatzes an, bleiben der gewähl
   await expect(betrag).toHaveValue("12,34");
 });
 
+test("Bis die Details des gewählten Umsatzes da sind, bucht im Panel nichts den vorigen", async ({ page }) => {
+  await gehe(page, "/bank?filter=alle");
+  const voriger = page.locator(".tx-row").filter({ hasText: "Rheinpixel GmbH" });
+  const gewaehlter = page.locator(".tx-row").filter({ hasText: "Nordwerk Software GmbH" });
+  await umsatzWaehlen(voriger);
+  const buchungen: string[] = [];
+  await page.route("**/_serverFn/**", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    buchungen.push(route.request().url());
+    return route.abort();
+  });
+  const details = await serverAnhalten(page, detailabruf);
+  details.anhalten();
+  await gewaehlter.click();
+  await details.wartet();
+  // Das Panel zeigt noch den vorigen Umsatz mit seinem Vorschlag
+  await expect(voriger).toContainClass("selected");
+  const panel = page.getByRole("complementary", { name: "Zuordnung" });
+  await expect(panel.getByRole("button", { name: "Zuordnen", exact: true })).toBeDisabled();
+  // Enter ordnet sonst von überall auf der Seite zu
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Enter");
+  await abgearbeitet(page);
+  expect(buchungen).toEqual([]);
+  await details.freigeben();
+  await expect(gewaehlter).toContainClass("selected");
+  await umsatzWaehlen(voriger);
+  await expect(panel.getByRole("button", { name: "Zuordnen", exact: true })).toBeEnabled();
+});
+
+test("Kommt die Liste mit den Details des vorigen Umsatzes an, ist „Zuordnen“ gesperrt, bis die eigenen neu da sind", async ({ page }) => {
+  await gehe(page, "/bank?filter=alle");
+  const voriger = page.locator(".tx-row").filter({ hasText: "Nordwerk Software GmbH" });
+  const gewaehlter = page.locator(".tx-row").filter({ hasText: "Rheinpixel GmbH" });
+  const zuordnen = page.getByRole("complementary", { name: "Zuordnung" }).getByRole("button", { name: "Zuordnen", exact: true });
+  const liste = await serverAnhalten(page, listenabruf);
+  const details = await serverAnhalten(page, detailabruf);
+  await umsatzWaehlen(voriger);
+  // Ein zweiter Klick auf denselben Umsatz lädt die Liste neu; ihre Antwort bringt dessen Details mit
+  liste.anhalten();
+  await voriger.click();
+  await liste.wartet();
+  await umsatzWaehlen(gewaehlter);
+  await expect(zuordnen).toBeEnabled();
+  details.anhalten();
+  await liste.freigeben();
+  await details.wartet();
+  await expect(gewaehlter).toContainClass("selected");
+  await expect(zuordnen).toBeDisabled();
+  await details.freigeben();
+  await expect(zuordnen).toBeEnabled();
+});
+
+for (const bewegung of ["no-preference", "reduce"] as const) {
+  test(`Beim Wechsel des Umsatzes verblassen die Knöpfe nicht sofort (prefers-reduced-motion: ${bewegung})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: bewegung });
+    await gehe(page, "/bank?filter=alle");
+    await umsatzWaehlen(page.locator(".tx-row").filter({ hasText: "Rheinpixel GmbH" }));
+    const details = await serverAnhalten(page, detailabruf);
+    details.anhalten();
+    // Deckkraft im ersten Bild, in dem der Knopf gesperrt ist
+    const zuordnen = page.getByRole("complementary", { name: "Zuordnung" }).getByRole("button", { name: "Zuordnen", exact: true });
+    await zuordnen.evaluate((knopf) => {
+      const fenster = window as unknown as { deckkraft: Promise<string> };
+      fenster.deckkraft = new Promise((fertig) =>
+        new MutationObserver(() => requestAnimationFrame(() => fertig(getComputedStyle(knopf).opacity))).observe(knopf, { attributeFilter: ["disabled"] }),
+      );
+    });
+    await page.locator(".tx-row").filter({ hasText: "Nordwerk Software GmbH" }).click();
+    expect(await page.evaluate(() => (window as unknown as { deckkraft: Promise<string> }).deckkraft)).toBe("1");
+    await expect(zuordnen).toHaveCSS("opacity", "0.5");
+    await details.freigeben();
+  });
+}
+
 test("Lädt die Liste für den gewählten Umsatz neu, gelten ihre Details ohne weiteren Abruf", async ({ page }) => {
   await gehe(page, "/bank?filter=alle");
   const zeile = page.locator(".tx-row").filter({ hasText: "Nordwerk Software GmbH" });

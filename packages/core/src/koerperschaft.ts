@@ -3,7 +3,7 @@ import { iabGewinnkorrektur, type IabGewinnbetraege } from "./iab.ts";
 import type { BasisPoints, Cents, Prozent } from "./money.ts";
 import { EXPENSE_CATEGORIES, type Kontenrahmen } from "./posting.ts";
 import { nichtAbziehbareNebenleistungen } from "./steuerzahlung.ts";
-import { gewerbesteuer, type GewstHinzurechnung, hinzurechnungAusSalden } from "./gewerbesteuer.ts";
+import { gewerbesteuer, GEWST_MESSZAHL, type GewstHinzurechnung, hinzurechnungAusSalden } from "./gewerbesteuer.ts";
 import { abrunden, anteil, VERLUST_SOCKEL, verlustabzug } from "./steuer-rechnen.ts";
 
 /*
@@ -59,6 +59,7 @@ export interface KapgSteuern {
   verlustabzugKst: Cents;
   /** Zu versteuerndes Einkommen, volle Euro */
   zvE: Cents;
+  /** Körperschaftsteuer, volle Euro */
   kst: Cents;
   soli: Cents;
   verlustvortragKst: Cents;
@@ -77,6 +78,19 @@ export interface KapgSteuern {
   /** Noch zu buchende Rückstellung, Körperschaftsteuer mit Soli (negativ: Erstattung) */
   rueckstellung: { kst: Cents; gewst: Cents };
 }
+
+/**
+ * Steuer nach der früheren Rechnung ohne Abrunden auf volle Euro (bis #3816). Danach gebuchte Rückstellungen gelten als
+ * vollständig: Im abgeschlossenen Jahr lassen sie sich nicht mehr anpassen. Den Rest von ein paar Euro löst man nach dem
+ * Bescheid von Hand auf, wie jeden anderen (docs/bank-steuern-darlehen.md, „Steuerzahlungen“).
+ */
+function steuerAufDenCent(zvE: Cents, gewerbeertrag: Cents, hebesatz: Prozent) {
+  const kst = anteil(zvE, KST_SATZ);
+  return { kstMitSoli: kst + anteil(kst, SOLI_SATZ), gewst: Math.floor((anteil(gewerbeertrag, GEWST_MESSZAHL) * hebesatz) / 100) };
+}
+
+/** Was zur Steuer noch zu buchen ist; genau nach der früheren Rechnung gebucht gilt als vollständig */
+const fehlend = (steuer: Cents, aufDenCent: Cents, gebucht: Cents): Cents => (gebucht === aufDenCent ? 0 : steuer - gebucht);
 
 /**
  * Steuern des Jahres aus den GuV-Salden (Soll − Haben, nur das Jahr) und dem Jahresergebnis. Die schon gebuchten
@@ -125,7 +139,8 @@ export function kapgSteuern(
   // Den Rücktrag gibt es bei der Gewerbesteuer nicht (§ 10a GewStG)
   const ruecktrag = Math.min(angaben.verlustruecktrag ?? 0, Math.max(0, -einkommen), VERLUST_SOCKEL);
   const zvE = abrunden(einkommen - verlustabzugKst, 100);
-  const kst = anteil(zvE, KST_SATZ);
+  // Zugunsten der Gesellschaft auf volle Euro (§ 31 Abs. 1 Satz 2 KStG)
+  const kst = abrunden(anteil(zvE, KST_SATZ), 100);
   const soli = anteil(kst, SOLI_SATZ);
 
   // Kapitalgesellschaften haben keinen Freibetrag (§ 11 Abs. 1 Satz 3 GewStG)
@@ -136,6 +151,7 @@ export function kapgSteuern(
     0,
   );
 
+  const aufDenCent = steuerAufDenCent(zvE, g.gewerbeertrag, angaben.hebesatz);
   const gebucht = { kst: summe(k.kst), soli: summe(k.soli), gewst: summe(k.gewst) };
   return {
     jahresergebnis,
@@ -154,7 +170,10 @@ export function kapgSteuern(
     gewst: g.gewst,
     verlustvortragGewst: g.verlustvortrag,
     gebucht,
-    rueckstellung: { kst: kst + soli - gebucht.kst - gebucht.soli, gewst: g.gewst - gebucht.gewst },
+    rueckstellung: {
+      kst: fehlend(kst + soli, aufDenCent.kstMitSoli, gebucht.kst + gebucht.soli),
+      gewst: fehlend(g.gewst, aufDenCent.gewst, gebucht.gewst),
+    },
   };
 }
 

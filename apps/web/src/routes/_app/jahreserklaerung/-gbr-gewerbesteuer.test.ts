@@ -4,7 +4,9 @@ vi.mock("../../../server/functions/gbr.ts", () => ({ saveGbrGewerbesteuerFn: vi.
 vi.mock("../../../server/functions/annual.ts", () => ({ fileAnnualElsewhere: vi.fn() }));
 vi.mock("../../../server/functions/eric.ts", () => ({ getElsterAuftrag: vi.fn() }));
 
-import { erklaerungText, gewstFehler, gewstSpalte, kuerzungenHinweis } from "./-gbr-gewerbesteuer.tsx";
+import { gewstSpalte } from "./-gbr-gewerbesteuer.tsx";
+import { gewstFehler, kuerzungenHinweis } from "./-gewst-angaben.tsx";
+import { erklaerungText } from "./-gewst-werteblatt.tsx";
 
 /* Texte und Prüfungen der Gewerbesteuer der gewerblichen GbR (#2542) */
 

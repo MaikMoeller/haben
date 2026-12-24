@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { dateiBefund, dateienText, verwaisteDateienText } from "../../../lib/pruefbericht.ts";
 import { db, schema } from "../../db/index.ts";
-import { baseUrl, berlinHour, escapeHtml, loadMailSettings, MAIL_ACTOR, MailError, send } from "../mail/index.ts";
+import { baseUrl, berlinHour, escapeHtml, loadReminderSettings, MAIL_ACTOR, MailError, send } from "../mail/index.ts";
 import { chainHead, checkIntegrity, fehlerGrund, formatPruefwert, type IntegrityReport } from "./integrity.ts";
 import type { AbgleichZeile } from "./abgleich.ts";
 
@@ -85,7 +85,7 @@ let quietCheckAt = 0;
  * Tag geprüft, nach einem Fehlschlag frühestens am nächsten Tag wieder gesendet.
  */
 export async function runDuePruefwertMail(now = new Date(), zusatz?: () => Promise<AbgleichZeile[]>) {
-  const settings = await loadMailSettings();
+  const settings = await loadReminderSettings();
   if (!settings?.pruefwertMail || berlinHour(now) < 7) return null;
   const [lastOk] = await db
     .select({ createdAt: schema.mailLog.createdAt, keys: schema.mailLog.reminderKeys })
@@ -142,7 +142,8 @@ export async function runDuePruefwertMail(now = new Date(), zusatz?: () => Promi
   const aufbewahren =
     "Bitte diese Mail aufbewahren, nicht nur auf dem Server von Haben. Mit dem Prüfwert lässt sich später zeigen, dass das Änderungsprotokoll und die festgeschriebenen Daten bis zu diesem Stand nicht nachträglich verändert wurden: in Haben unter Einstellungen › Prüfung und Betrieb › Änderungsprotokoll prüfen einfügen und vergleichen.";
   const hinweis =
-    "Diese Mail kommt höchstens einmal pro Woche, wenn sich etwas geändert hat oder die Prüfung etwas findet. Abschalten in den E-Mail-Einstellungen.";
+    "Diese Mail kommt höchstens einmal pro Woche, wenn sich etwas geändert hat oder die Prüfung etwas findet. " +
+    ("system" in settings ? "Versand über deinen Betreiber." : "Abschalten in den E-Mail-Einstellungen.");
   const triggerHints = report?.triggerHints.join("; ") ?? "";
   const text = [intro, "", pruefwert, "", befund, ...(triggerHints ? ["", triggerHints] : []), "", aufbewahren, "", hinweis].join("\n");
   const html = [
@@ -154,7 +155,15 @@ export async function runDuePruefwertMail(now = new Date(), zusatz?: () => Promi
     `<p><small>${escapeHtml(hinweis)}</small></p>`,
   ].join("\n");
   const subject = mitBefund ? `Haben: Änderungsprotokoll mit Befunden (Nr. ${head.seq})` : `Haben: Prüfwert des Änderungsprotokolls (Nr. ${head.seq})`;
-  const result = await send(MAIL_ACTOR, { kind: "pruefwert", to: settings.reminderTo, subject, text, html, reminderKeys: [String(head.seq), head.hash] });
+  const result = await send(MAIL_ACTOR, {
+    kind: "pruefwert",
+    to: settings.reminderTo,
+    systemversand: "system" in settings,
+    subject,
+    text,
+    html,
+    reminderKeys: [String(head.seq), head.hash],
+  });
   if (!result.ok) throw new MailError(`Prüfwert nicht gesendet: ${result.error}`);
   return {
     seq: head.seq,

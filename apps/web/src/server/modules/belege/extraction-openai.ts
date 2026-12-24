@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { KI_NICHT_BEREIT } from "../../../lib/belegauslesung.ts";
 import type { DocumentKind } from "../../storage.ts";
 import { endpointAllowedAtFetch } from "./extraction-endpunkt.ts";
 import { publicEndpoint, type ExtractionConfig } from "./extraction-config.ts";
@@ -264,6 +265,8 @@ async function httpError(config: OpenAiConfig, response: Response): Promise<Extr
       reason,
     );
   }
+  // Auch bei Zugängen aus den Einstellungen unterscheidbar, aber ohne Status und ohne Meldung des Dienstes (#3219)
+  if (status === 429 || status === 503) return new ExtractionError(KI_NICHT_BEREIT, reason);
   // Bei Zugängen aus den Einstellungen keine Upstream-Antwort und keinen Status zurückspiegeln (Status-Orakel)
   const detail = config.kind ? null : await serverMessage(config, response);
   const statusText = config.kind ? "" : ` (HTTP ${status})`;
@@ -273,7 +276,6 @@ async function httpError(config: OpenAiConfig, response: Response): Promise<Extr
       reason,
     );
   }
-  if (status === 429) return new ExtractionError("Der KI-Dienst ist gerade ausgelastet. Bitte später erneut auslesen.", reason);
   return new ExtractionError(`Fehler des KI-Dienstes${statusText}.${detail ? ` Meldung: ${detail}` : ""}`, reason);
 }
 
@@ -358,14 +360,29 @@ function withRecipientFields(json: unknown): unknown {
 }
 
 /** 19 statt "19", 32.4 statt "32.40": JSON-Zahlen mit höchstens zwei Nachkommastellen bleiben als Text exakt */
+const alsText = (value: unknown) => (typeof value === "number" ? String(value) : value);
+
+/**
+ * Beträge und Belegzeilen mit Zahlen als Dezimaltext. Einen fehlenden Steuersatz schreiben Modelle ohne strukturierte Ausgabe
+ * als null oder gar nicht; er wird leer wie im Schema und damit ein Hinweis am Beleg, statt die Auslesung zu verwerfen (#2805).
+ */
+function zeilenAlsText(rows: unknown, felder: readonly string[]): unknown {
+  if (!Array.isArray(rows)) return rows;
+  return rows.map((row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return row;
+    const texte = Object.fromEntries(felder.filter((feld) => feld in row).map((feld) => [feld, alsText(row[feld])]));
+    return { ...row, ...texte, steuersatz: alsText(row.steuersatz ?? "") };
+  });
+}
+
 function numbersAsText(json: unknown): unknown {
   if (!json || typeof json !== "object" || Array.isArray(json)) return json;
   const record = json as Record<string, unknown>;
-  const text = (value: unknown) => (typeof value === "number" ? String(value) : value);
-  const rows = Array.isArray(record.betraege)
-    ? record.betraege.map((row) =>
-        row && typeof row === "object" ? { ...row, steuersatz: text(row.steuersatz), netto: text(row.netto), steuer: text(row.steuer) } : row,
-      )
-    : record.betraege;
-  return { ...record, betraege: rows, brutto: text(record.brutto) };
+  return {
+    ...record,
+    betraege: zeilenAlsText(record.betraege, ["netto", "steuer"]),
+    // Fehlt die Liste, setzt das Schema sie auf null
+    ...("positionen" in record ? { positionen: zeilenAlsText(record.positionen, ["netto"]) } : {}),
+    brutto: alsText(record.brutto),
+  };
 }

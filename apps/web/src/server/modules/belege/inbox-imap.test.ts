@@ -14,6 +14,9 @@ const state = {
   head: (_uid: number): object => ({}),
 };
 
+/** Wie imapflow: die Antwort des Servers steht am Fehler */
+const refused = () => Object.assign(new Error("Command failed"), { serverResponseCode: "SERVERBUG", responseText: "Antwort des Servers" });
+
 vi.mock("imapflow", () => ({
   ImapFlow: class {
     capabilities = state.capabilities;
@@ -29,12 +32,12 @@ vi.mock("imapflow", () => ({
     }
     async fetchAll(uids: number[], query: Record<string, boolean>, options: { uid?: boolean }) {
       state.calls.push(`fetchAll ${uids[0]}-${uids.at(-1)} ${Object.keys(query).join(",")}${options.uid ? " uid" : ""}`);
-      if (query.bodyStructure && uids.some((uid) => state.broken.has(uid))) throw new Error("Command failed: NO [SERVERBUG]");
+      if (query.bodyStructure && uids.some((uid) => state.broken.has(uid))) throw refused();
       return [...uids.filter((uid) => !state.gone.has(uid)).map((uid) => ({ uid, ...state.head(uid) })), ...state.extra];
     }
     async fetchOne(uid: string, query: Record<string, boolean>) {
       state.calls.push(`fetchOne ${uid} ${Object.keys(query).join(",")}`);
-      if (query.bodyStructure && state.broken.has(Number(uid))) throw new Error("Command failed: NO [SERVERBUG]");
+      if (query.bodyStructure && state.broken.has(Number(uid))) throw refused();
       if (state.gone.has(Number(uid))) return false;
       const { bodyStructure, ...rest } = state.head(Number(uid)) as { bodyStructure?: unknown };
       return { uid: Number(uid), ...rest, ...(query.bodyStructure ? { bodyStructure } : {}) };
@@ -44,7 +47,7 @@ vi.mock("imapflow", () => ({
 
 const { imapConnect, imapOptions, InboxError, mayCarryReceipt } = await import("./inbox-imap.ts");
 
-const settings = (afterFetch: "seen" | "move" | "delete") =>
+const settings = (afterFetch: "seen" | "move" | "delete" | "keep") =>
   ({ host: "imap.example.com", port: 993, secure: true, username: "u", afterFetch }) as Parameters<typeof imapConnect>[0];
 
 describe("IMAP: gezielt löschen und verschieben (RFC 4315)", () => {
@@ -68,6 +71,7 @@ describe("IMAP: gezielt löschen und verschieben (RFC 4315)", () => {
     ["move", ["MOVE"]],
     ["move", ["UIDPLUS"]],
     ["seen", []],
+    ["keep", []],
   ] as const)("lässt „%s“ bei den Fähigkeiten %j zu", async (afterFetch, caps) => {
     state.capabilities = new Map(caps.map((cap) => [cap, true]));
     const connection = await imapConnect(settings(afterFetch), "pw", "Belege");
@@ -173,8 +177,8 @@ describe("envelopes: Absender und Struktur blockweise", () => {
     state.extra = [];
   });
 
-  const read = async (uids: number[]) => {
-    const connection = await imapConnect(settings("seen"), "pw", "Belege");
+  const read = async (uids: number[], transport: "imap" | "instance" = "imap") => {
+    const connection = await imapConnect({ ...settings("seen"), transport }, "pw", "Belege");
     const heads = [];
     for await (const head of connection.envelopes(uids)) heads.push(head);
     return heads;
@@ -182,12 +186,12 @@ describe("envelopes: Absender und Struktur blockweise", () => {
 
   it("fragt je 200 Mails einmal nach Umschlag und Struktur, ohne eine Mail zu laden", async () => {
     state.head = () => ({
-      envelope: { from: [{ address: "rechnung@lieferant.example" }] },
+      envelope: { from: [{ address: "rechnung@lieferant.example" }], messageId: "<mai@lieferant.example>" },
       bodyStructure: { type: "multipart/mixed", childNodes: [{ type: "text/plain" }, { type: "application/pdf", disposition: "attachment" }] },
     });
     const heads = await read(Array.from({ length: 450 }, (_, i) => i + 1));
     expect(heads).toHaveLength(450);
-    expect(heads[449]).toEqual({ uid: 450, sender: "rechnung@lieferant.example", receiptAttachment: true });
+    expect(heads[449]).toEqual({ uid: 450, sender: "rechnung@lieferant.example", receiptAttachment: true, messageId: "<mai@lieferant.example>" });
     expect(state.calls.filter((call) => call.startsWith("fetchAll"))).toEqual([
       "fetchAll 1-200 envelope,bodyStructure uid",
       "fetchAll 201-400 envelope,bodyStructure uid",
@@ -245,6 +249,20 @@ describe("envelopes: Absender und Struktur blockweise", () => {
       "fetchOne 3 envelope,bodyStructure",
       "fetchOne 4 envelope,bodyStructure",
     ]);
+  });
+
+  it.each([
+    ["instance", "SERVERBUG"],
+    ["imap", expect.objectContaining({ responseText: "Antwort des Servers" })],
+  ] as const)("schreibt mit dem Zugang „%s“ zur unlesbaren Struktur die passende Ursache ins Log (#2758)", async (transport, cause) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    state.broken = new Set([2]);
+    await read([2], transport);
+    expect(warn.mock.calls).toEqual([
+      ["Postfach für Belege: Struktur im Block nicht lesbar, jede Mail einzeln", cause],
+      ["Postfach für Belege: Struktur von Mail 2 nicht lesbar, sie wird geladen", cause],
+    ]);
+    warn.mockRestore();
   });
 
   it("lässt Mails aus, die es nicht mehr gibt, und lädt eine Mail ohne Struktur im Zweifel", async () => {

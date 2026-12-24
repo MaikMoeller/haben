@@ -44,7 +44,7 @@ Auf der Rechnung steht als Zahlungskonto die Bankverbindung aus den [Firmendaten
 
 Sobald es ein weiteres gibt, steht in Rechnungen mit Überweisung und in Angeboten die Auswahl **Zahlungskonto**, am [Kontakt](kontakte.md) unter **Weitere Angaben** das **Bevorzugte Zahlungskonto**. Diese Auswahl gilt für eigene Konten. Bei einer Abtretung gelten die Angaben zum [abweichenden Zahlungsempfänger](#abweichender-zahlungsempfänger).
 
-- **Vorgabe:** Ein neuer Entwurf nimmt das bevorzugte Zahlungskonto des Kunden, sonst den Standard, auch bei wiederkehrenden Rechnungen, Rechnungen aus Zeiteinträgen und Entwürfen aus der [REST-API](api.md). Rechnung aus einem Angebot, Kopie, Storno und Korrektur übernehmen das Konto des Originals, solange es das Konto noch gibt.
+- **Vorgabe:** Ein neuer Entwurf nimmt das bevorzugte Zahlungskonto des Kunden. Ist am Beleg keins gewählt, gilt das Konto des [Markenprofils](beleggestaltung.md#markenprofile), sonst der Standard; die Auswahl „Standard“ zeigt dieses Konto. Das gilt auch bei wiederkehrenden Rechnungen, Rechnungen aus Zeiteinträgen und Entwürfen aus der [REST-API](api.md). Rechnung aus einem Angebot, Kopie, Storno und Korrektur übernehmen das Konto des Originals, solange es das Konto noch gibt.
 - **Auf dem Beleg:** IBAN, BIC, Bank und Kontoinhaber des Zahlungskontos stehen in Fußzeile, Zahlungsaufforderung, [GiroCode](#girocode), den Platzhaltern `{iban}` und `{bic}` und in der E-Rechnung. Mit dem Festschreiben kopiert Haben sie in den Beleg; spätere Änderungen am Zahlungskonto berühren ihn nicht, und Mahnungen nennen weiter das Konto der Rechnung.
 - **Lastschrift:** Bei [Lastschrift](#lastschrift) gibt es keine Auswahl; auf dem Beleg steht der Standard. Auf welches Konto das Geld kommt, wählst du beim Erzeugen der [Sammeldatei](#sammeldatei-für-die-bank).
 - **Löschen:** Ein Zahlungskonto lässt sich jederzeit löschen, nach einer Rückfrage. Festgeschriebene Belege behalten ihre Kopie; Entwürfe und Kontakte, die es gewählt haben, nehmen danach den Standard.
@@ -122,6 +122,8 @@ Der Knopf rechts schlägt die nächste Stufe vor:
 Läuft die Frist der letzten Mahnung noch, steht unter „Zuletzt“ „Frist läuft bis …“. Mahnen kannst du trotzdem.
 
 Bei einer aus sevDesk übernommenen Rechnung zählt die Mahnstufe aus sevDesk mit ([Mahnungen aus sevDesk](sevdesk.md#mahnungen)).
+
+Rechnungen, die ein eigener Dienst über die REST-API anlegt, kann er mit eigenem Recht auch selbst mahnen, nie aber, solange eine passende Zahlung im Bankabgleich auf ihre Zuordnung wartet ([Rechnungen mahnen](api-mahnen.md)).
 
 Gemahnt wird immer der volle offene Betrag. Bot die Rechnung [Skonto](#skonto) an, ist dessen Frist bei der Mahnung vorbei (sie endet spätestens mit dem Zahlungsziel); das Schreiben sagt deshalb unter der Zahlungsaufforderung, dass das Skonto entfallen ist.
 

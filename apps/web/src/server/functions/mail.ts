@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import {
   deleteMailSettings,
   lastMails,
+  mailPreferencesSchema,
+  saveMailPreferences,
   mailSettingsSchema,
   mailSettingsSummary,
   mailTemplatesSchema,
@@ -9,6 +11,7 @@ import {
   saveMailTemplates,
   sendTestMail,
   SMTP_PRESETS,
+  systemRecipient,
 } from "../modules/mail/index.ts";
 import { loadCompany } from "../modules/stammdaten/index.ts";
 import { authMiddleware } from "../middleware.ts";
@@ -17,6 +20,7 @@ export const getMailSettings = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => ({
     settings: await mailSettingsSummary(),
+    systemRecipient: await systemRecipient(),
     presets: SMTP_PRESETS,
     last: await lastMails(),
     /** Vorgabe für den Absendernamen, solange keiner eingetragen ist */
@@ -37,6 +41,14 @@ export const saveMail = createServerFn({ method: "POST" })
   .validator(mailSettingsSchema)
   .handler(async ({ data, context }) => {
     await saveMailSettings(context.user.id, data);
+    return { ok: true };
+  });
+
+export const saveMailPreferencesFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(mailPreferencesSchema)
+  .handler(async ({ data, context }) => {
+    await saveMailPreferences(context.user.id, data);
     return { ok: true };
   });
 

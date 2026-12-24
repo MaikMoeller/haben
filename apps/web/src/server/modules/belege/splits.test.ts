@@ -281,7 +281,7 @@ describe.skipIf(!testDatabaseUrl)("Beleg aufteilen (Postgres)", () => {
         { category: "software", taxRate: 1900, net: 2_000 },
       ],
     });
-    await expect(documents.bookDocument(actor, asset)).rejects.toThrow(/Anlagegüter lassen sich nicht aufteilen/);
+    await expect(documents.bookDocument(actor, asset)).rejects.toThrow(/Anlagegüter lassen sich nicht neben anderen Kategorien buchen/);
     expect(await sql`select count(*)::int as n from journal_entries`).toEqual([{ n: 0 }]);
   });
 

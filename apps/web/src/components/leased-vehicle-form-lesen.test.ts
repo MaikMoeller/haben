@@ -89,4 +89,11 @@ describe("readLeasedVehicle", () => {
     // Wie der Server (leasedVehicleDateIssues): Ist „In Haben ab“ falsch, meldet das Ende nichts dazu (Review #3143)
     expect(readLeasedVehicle(neu({ ...alt, openingDate: "2025-01-15", leaseEnd: "2025-01-10" })).errors.leaseEnd).toBeNull();
   });
+
+  it("meldet „Leasing ab“ nach 2100 am Feld, leer fragt es weiter nach dem Beginn (#3804)", () => {
+    const spaet = readLeasedVehicle({ ...leasedVehicleState(wagen), leaseStart: "9999-05-01" });
+    expect(spaet.errors.leaseStart).toBe("Wähle einen Tag bis zum 31.12.2100.");
+    expect(spaet.values).toBeNull();
+    expect(readLeasedVehicle({ ...leasedVehicleState(wagen), leaseStart: "" }).errors.leaseStart).toBe("Wähle den Beginn des Leasings.");
+  });
 });

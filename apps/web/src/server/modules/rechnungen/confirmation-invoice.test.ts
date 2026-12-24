@@ -39,7 +39,8 @@ describe.skipIf(!testDatabaseUrl)("Rechnung zur Auftragsbestätigung (Postgres)"
 
   beforeEach(async () => {
     await leeren(sql)`truncate delivery_notes, delivery_note_drafts, order_confirmations, quote_choices, quote_lines, quotes,
-      quote_number_counters, invoices, invoice_number_counters, journal_lines, journal_entries, contact_versions, contacts, company, order_confirmation_number_counters, delivery_note_number_counters cascade`;
+      quote_number_counters, invoices, invoice_number_counters, journal_lines, journal_entries, contact_versions, contacts, letterhead_profiles,
+      company, order_confirmation_number_counters, delivery_note_number_counters cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'DE123456789', 'BY',
               'DE89370400440532013000', 'COBADEFFXXX', 'Commerzbank')`;
@@ -205,6 +206,26 @@ describe.skipIf(!testDatabaseUrl)("Rechnung zur Auftragsbestätigung (Postgres)"
     const kopie = await rechnungen.copyInvoice(actor, erste.id, heute);
     expect(kopie.orderConfirmationId).toBeNull();
     expect((await zeilen(kopie.id)).map((z) => z[0])).toEqual([null, null]);
+  });
+
+  it("Rechnung zur Bestätigung eines Angebots nimmt dessen Markenprofil, nicht das des Kunden (#245)", async () => {
+    const { markenprofilAnlegen } = await import("../stammdaten/index.ts");
+    const studio = await markenprofilAnlegen(actor, { name: "Studio", brand: "", email: "", phone: "", website: "", bankverbindungId: null });
+    const draft = await rechnungen.createQuoteDraft(actor, {
+      contactId,
+      letterheadProfileId: studio,
+      issueDate: "2026-10-01",
+      validUntil: "2026-10-31",
+      serviceFrom: null,
+      serviceTo: null,
+      note: "",
+      lines,
+    } as never);
+    const quote = await rechnungen.finalizeQuote(actor, draft.id);
+    await rechnungen.setQuoteDecision(actor, quote.id, "angenommen");
+    await sql`update quotes set decided_at = '2026-10-01T10:00:00+02:00' where id = ${quote.id}`;
+    const { confirmation } = await confirmations.createOrderConfirmation(actor, { quoteId: quote.id }, "2026-10-02", { id: crypto.randomUUID() });
+    expect((await rechnungen.confirmationToInvoice(actor, confirmation.id, heute)).letterheadProfileId).toBe(studio);
   });
 
   it("Rechnung aus Angebot storniert: Rechnung zur Bestätigung wieder möglich", async () => {

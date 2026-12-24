@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { detailabruf, direktBuchen, listenabruf, serverAnhalten, umsatzWaehlen, wegWaehlen } from "./bank-panel.ts";
+import { buchungsabruf, detailabruf, direktBuchen, filtern, listenabruf, serverAnhalten, umsatzWaehlen, wegWaehlen } from "./bank-panel.ts";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { einrichten } from "./einrichtung.ts";
-import { gehe } from "./warten.ts";
+import { abgearbeitet, gehe, warteAufSeite } from "./warten.ts";
 import { pickOption } from "./pick-option.ts";
 import { testClient } from "../src/server/test-db-client.ts";
 
@@ -216,7 +216,143 @@ test("Umsatz von Hand eintragen, Fundstelle nachtragen und stornieren", async ({
   await test.step("Kostenstellen des Kontos im Bankabgleich je Teil ändern (#2521)", () => kostenstellenBuchen(page, kontoId));
   await test.step("Teil gebucht und gleich weitergeklickt: Das Panel zeigt den neuen Rest, nicht das alte Formular", () =>
     teilBuchenUndWechseln(page, dienstleisterId));
+  await test.step("Zweimal auf „Buchen“ geklickt, bevor die neue Liste da ist: gebucht wird einmal", () =>
+    zweimalBuchen(page, dienstleisterId, { vorher: "15,00", nachher: "12,50" }));
+  await test.step("Dazwischen denselben Umsatz noch einmal angeklickt: gebucht wird einmal", () =>
+    zweimalBuchen(page, dienstleisterId, { vorher: "12,50", nachher: "10,00", dazwischen: (umsatz) => umsatz.click() }));
+  await test.step("Dazwischen zu einem anderen Umsatz und zurück: gebucht wird einmal", () =>
+    zweimalBuchen(page, dienstleisterId, {
+      vorher: "10,00",
+      nachher: "7,50",
+      dazwischen: async (umsatz) => {
+        await page.locator(".tx-row", { hasText: "Kontogebühr Oktober" }).click();
+        await umsatz.click();
+      },
+    }));
+  await test.step("Während die Buchung läuft, zu einem anderen Umsatz und zurück: gebucht wird einmal", () => waehrendDerBuchungZurueck(page, dienstleisterId));
+  await test.step("Nach einer Teilbuchung zurück in eine schon geladene Liste: gebucht wird einmal", () => zurueckInGeladeneListe(page, dienstleisterId));
+  await test.step("In einem zweiten Tab eine Zahlung desselben Belegs aufgehoben: Der alte Rest wird nicht ausgebucht", () =>
+    restNachAufhebung(page, kontoId, dienstleisterId, posten.beleg));
 });
+
+/** Bucht einen Teil als privat */
+async function teilBuchen(panel: Locator, betrag: string) {
+  await direktBuchen(panel);
+  await panel.getByLabel("Buchen als").selectOption("privat");
+  await panel.getByLabel("Betrag", { exact: true }).fill(betrag);
+  await panel.getByRole("button", { name: "Buchen", exact: true }).click();
+}
+
+/** Das Panel zeigt den Rest von vor der Buchung und ist bedienbar: Den Teil noch einmal zu buchen, lehnt der Server ab */
+async function nochEinmalAbgelehnt(panel: Locator, betrag: string) {
+  await teilBuchen(panel, betrag);
+  await expect(panel.getByRole("alert")).toContainText("Der offene Betrag hat sich inzwischen geändert");
+}
+
+/** Das Panel entsteht beim Zurückwechseln neu und weiß nichts von der Buchung, die noch läuft */
+async function waehrendDerBuchungZurueck(page: Page, kontoId: string) {
+  await gehe(page, `/bank?konto=${kontoId}&filter=alle`);
+  const zeile = page.locator(".tx-row", { hasText: "Provision Oktober" });
+  await expect(zeile).toContainText("noch 7,50");
+  await umsatzWaehlen(zeile);
+  const panel = page.getByRole("complementary", { name: "Zuordnung" });
+  // Nur die Buchung braucht lange, die Details der anderen Umsätze kommen sofort
+  const buchung = await serverAnhalten(page, buchungsabruf);
+  const liste = await serverAnhalten(page, listenabruf);
+  buchung.anhalten();
+  await teilBuchen(panel, "2,50");
+  await buchung.wartet();
+  await umsatzWaehlen(page.locator(".tx-row", { hasText: "Kontogebühr Oktober" }));
+  await umsatzWaehlen(zeile);
+  liste.anhalten();
+  await buchung.freigeben();
+  await liste.wartet();
+  await nochEinmalAbgelehnt(panel, "2,50");
+  await liste.freigeben();
+  await gehe(page, `/bank?konto=${kontoId}&filter=alle`);
+  await expect(zeile).toContainText("noch 5,00");
+}
+
+/** Der Router zeigt beim Zurückwechseln erst die gemerkte Liste samt Details von vor der Buchung und lädt im Hintergrund neu */
+async function zurueckInGeladeneListe(page: Page, kontoId: string) {
+  await gehe(page, `/bank?konto=${kontoId}&filter=offen`);
+  const zeile = page.locator(".tx-row", { hasText: "Kontogebühr Oktober" });
+  await expect(zeile).toContainClass("selected");
+  await filtern(page, "Alle");
+  await warteAufSeite(page);
+  await umsatzWaehlen(zeile);
+  const panel = page.getByRole("complementary", { name: "Zuordnung" });
+  await teilBuchen(panel, "0,50");
+  await expect(angabe(panel, "Noch offen")).toContainText("4,00");
+  await warteAufSeite(page);
+  const liste = await serverAnhalten(page, listenabruf);
+  liste.anhalten();
+  await filtern(page, /^Offen · /);
+  await liste.wartet();
+  await nochEinmalAbgelehnt(panel, "0,50");
+  await liste.freigeben();
+  await gehe(page, `/bank?konto=${kontoId}&filter=alle`);
+  await expect(zeile).toContainText("noch 4,00");
+}
+
+/** Vom Beleg über 119,00 sind 100,00 gezahlt, die 4,00 dieses Umsatzes ließen 15,00 Rest; nach der Aufhebung wären es 115,00 */
+async function restNachAufhebung(page: Page, kontoId: string, dienstleisterId: string, beleg: string) {
+  await gehe(page, `/bank?konto=${dienstleisterId}&filter=alle`);
+  const zeile = page.locator(".tx-row", { hasText: "Kontogebühr Oktober" });
+  await umsatzWaehlen(zeile);
+  const panel = page.getByRole("complementary", { name: "Zuordnung" });
+  await panel.getByLabel("Rechnung, Beleg oder Voranmeldung").selectOption(`document:${beleg}`);
+  await wegWaehlen(panel, "Rest ausbuchen");
+  const ausbuchen = panel.getByRole("button", { name: /^Rest 15,00\s€ als erhaltenes Skonto$/ });
+  await expect(ausbuchen).toBeVisible();
+
+  const zweiterTab = await page.context().newPage();
+  await gehe(zweiterTab, `/bank?konto=${kontoId}&filter=alle`);
+  await umsatzWaehlen(zweiterTab.locator(".tx-row", { hasText: "−100,00" }));
+  await zweiterTab.getByRole("complementary", { name: "Zuordnung" }).getByRole("button", { name: "Aufheben", exact: true }).click();
+  const rueckfrage = zweiterTab.getByRole("dialog", { name: "Zuordnung aufheben?" });
+  await rueckfrage.getByRole("button", { name: "Zuordnung aufheben" }).click();
+  await expect(rueckfrage).toBeHidden();
+  await zweiterTab.close();
+
+  await ausbuchen.click();
+  await expect(panel.getByRole("alert")).toContainText(/Auszubuchen wären jetzt 115,00\s€, nicht 15,00\s€\. Gebucht wurde nichts\./);
+  await gehe(page, `/bank?konto=${dienstleisterId}&filter=alle`);
+  await expect(zeile).toContainText("noch 4,00");
+}
+
+/**
+ * Solange der alte Rest dasteht, bleibt „Buchen“ gesperrt, auch wenn man inzwischen in die Liste klickt; sonst buchte der
+ * zweite Klick den Teil (2,50) noch einmal
+ */
+async function zweimalBuchen(
+  page: Page,
+  kontoId: string,
+  { vorher, nachher, dazwischen }: { vorher: string; nachher: string; dazwischen?: (umsatz: Locator) => Promise<void> },
+) {
+  await gehe(page, `/bank?konto=${kontoId}&filter=alle`);
+  const zeile = page.locator(".tx-row", { hasText: "Provision Oktober" });
+  await expect(zeile).toContainText(`noch ${vorher}`);
+  await umsatzWaehlen(zeile);
+  const panel = page.getByRole("complementary", { name: "Zuordnung" });
+  await direktBuchen(panel);
+  await panel.getByLabel("Buchen als").selectOption("privat");
+  await panel.getByLabel("Betrag", { exact: true }).fill("2,50");
+  const buchen = panel.getByRole("button", { name: "Buchen", exact: true });
+  const abrufe = await serverAnhalten(page, (url) => listenabruf(url) || detailabruf(url));
+  abrufe.anhalten();
+  await buchen.click();
+  await abrufe.wartet();
+  await dazwischen?.(zeile);
+  await abgearbeitet(page);
+  // Mit force: Playwright wartete sonst, bis der Knopf wieder frei ist
+  await buchen.click({ force: true });
+  await abgearbeitet(page);
+  await abrufe.freigeben();
+  await expect(angabe(panel, "Noch offen")).toContainText(nachher);
+  await gehe(page, `/bank?konto=${kontoId}&filter=alle`);
+  await expect(zeile).toContainText(`noch ${nachher}`);
+}
 
 /** Kommt die Liste nach der Buchung vor den Details des nächsten Umsatzes an, stünde sonst noch der alte Betrag zum Buchen da */
 async function teilBuchenUndWechseln(page: Page, kontoId: string) {

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { geprueft } from "../../errors.ts";
 import { MAX_DOCUMENT_SIZE } from "../../grenzen.ts";
 import { MAX_INVOICE_ATTACHMENTS } from "../rechnungen/index.ts";
-import { MAX_BACKGROUND_BYTES, MAX_FONT_BYTES, MAX_FONTS } from "../stammdaten/index.ts";
+import { MAX_BACKGROUND_BYTES, MAX_FONT_BYTES, MAX_FONTS, MAX_MARKENPROFILE } from "../stammdaten/index.ts";
 import { SETTINGS_EXPORT_FORMAT, SETTINGS_EXPORT_VERSION } from "./format.ts";
 import { checksumProblem, type FileRef, referenced } from "./integritaet.ts";
 import { SETTINGS_JSON, SettingsFileError, unzipSettings, type ZipLimits } from "./zip.ts";
@@ -15,12 +15,15 @@ import { SETTINGS_JSON, SettingsFileError, unzipSettings, type ZipLimits } from 
  * Module mit den Schemas ihrer Formulare.
  */
 
-/** Logo, Briefpapier, alle Standardanhänge und eigenen Schriften an ihrer Grenze, dazu reichlich Platz für die Stammdaten */
+/** Logo und Briefpapier je Markenprofil, alle Standardanhänge und eigenen Schriften an ihrer Grenze, dazu reichlich Platz für die Stammdaten */
 export const MAX_SETTINGS_FILE_BYTES =
-  MAX_LOGO_BYTES + MAX_BACKGROUND_BYTES + MAX_INVOICE_ATTACHMENTS * MAX_DOCUMENT_SIZE + MAX_FONTS * MAX_FONT_BYTES + 50 * 1024 * 1024;
+  MAX_MARKENPROFILE * (MAX_LOGO_BYTES + MAX_BACKGROUND_BYTES) + MAX_INVOICE_ATTACHMENTS * MAX_DOCUMENT_SIZE + MAX_FONTS * MAX_FONT_BYTES + 50 * 1024 * 1024;
 
-/** Die JSON, Logo, Briefpapier, Standardanhänge und Schriften, dazu Ordner; doppelt, weil der Finder beim Packen je Eintrag einen unter __MACOSX/ anlegt */
-const ZIP_LIMITS: ZipLimits = { maxEntries: 2 * (3 + MAX_INVOICE_ATTACHMENTS + MAX_FONTS + 6), maxUnpackedBytes: MAX_SETTINGS_FILE_BYTES };
+/** Die JSON, Logo und Briefpapier je Profil, Standardanhänge und Schriften, dazu Ordner; doppelt, weil der Finder beim Packen je Eintrag einen unter __MACOSX/ anlegt */
+const ZIP_LIMITS: ZipLimits = {
+  maxEntries: 2 * (1 + 2 * MAX_MARKENPROFILE + MAX_INVOICE_ATTACHMENTS + MAX_FONTS + 6),
+  maxUnpackedBytes: MAX_SETTINGS_FILE_BYTES,
+};
 
 const objekt = z.record(z.string(), z.unknown());
 const zeilen = z.array(objekt);
@@ -34,7 +37,8 @@ const aufbauSchema = z.object({
   version: z.int().min(1).max(SETTINGS_EXPORT_VERSION),
   company: objekt.nullable(),
   einrichtung: objekt.nullable(),
-  letterheadProfiles: zeilen,
+  // Ab Version 37 (#245) mit Logo und Briefpapier je Profil; davor genau ein Profil und beides hier daneben
+  letterheadProfiles: z.array(z.looseObject({ logo: logo.nullable().optional(), background: bild.nullable().optional() })).max(MAX_MARKENPROFILE),
   logo: logo.nullable(),
   background: bild.nullable(),
   // Ab Version 12 (#1376); ältere Dateien haben keine
@@ -58,7 +62,11 @@ const aufbauSchema = z.object({
   vatFrequencies: zeilen,
 });
 
-export type SettingsFile = Omit<z.infer<typeof aufbauSchema>, "logo" | "background" | "fonts" | "quoteDefaultAttachments"> & {
+/** Ein Markenprofil der Datei mit Logo und Briefpapier als Bytes; die übrigen Werte prüft die Übernahme */
+export type ProfilAusDatei = Record<string, unknown> & { logo: Uint8Array | null; background: Uint8Array | null };
+
+export type SettingsFile = Omit<z.infer<typeof aufbauSchema>, "letterheadProfiles" | "logo" | "background" | "fonts" | "quoteDefaultAttachments"> & {
+  letterheadProfiles: ProfilAusDatei[];
   logo: Uint8Array | null;
   fonts: { filename: string; bytes: Uint8Array }[];
   background: Uint8Array | null;
@@ -92,6 +100,14 @@ export function readSettingsZip(archive: Uint8Array, limits: ZipLimits = ZIP_LIM
   };
   return {
     ...aufbau,
+    letterheadProfiles: aufbau.letterheadProfiles.map((profil) => {
+      const name = typeof profil.name === "string" ? profil.name : "";
+      return {
+        ...profil,
+        logo: profil.logo ? datei(`Logo des Markenprofils ${name}`, profil.logo) : null,
+        background: profil.background ? datei(`Briefpapier des Markenprofils ${name}`, profil.background) : null,
+      };
+    }),
     logo: aufbau.logo && datei("Logo", aufbau.logo),
     background: aufbau.background && datei("Briefpapier", aufbau.background),
     fonts: aufbau.fonts.map((schrift) => ({ filename: schrift.filename, bytes: datei(`Schrift ${schrift.filename}`, schrift) })),

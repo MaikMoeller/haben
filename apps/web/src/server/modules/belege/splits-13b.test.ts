@@ -326,6 +326,22 @@ describe.skipIf(!testDatabaseUrl)("§ 13b mit Aufteilung (Postgres)", () => {
     }, 30_000);
   }
 
+  it("vor dem Wechsel zur Bilanz bezahlt: Die EÜR baut die Aufteilung mit § 13b nach (#3629)", async () => {
+    await reset("SKR03", "soll");
+    const id = await draft({ reverseCharge: "eu", documentDate: "2026-01-10", splits: GEBUEHREN });
+    await documents.bookDocument(actor, id);
+    await payFromBank(id, "20.12.25", "-250,00");
+    await sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update company set bilanz_ab_jahr = 2026, bilanz_einstieg = 'wechsel'`;
+    });
+    const euer = await reports.euerForYear(2025);
+    expect(euer.gewinn).toBe(-25_000);
+    // § 13b: gezahlt ist nur netto, Vorsteuer fließt keine
+    expect(["geldverkehr", "fremdleistung", "sonstiges", "werbung"].map((k) => ausgabe(euer, `ausgabe:${k}`))).toEqual([12_000, 6_000, 2_000, 5_000]);
+    expect(euer.ausgaben.find((l) => l.key === "vorsteuer")?.amount ?? 0).toBe(0);
+  });
+
   it("lehnt weiter ab: innergemeinschaftlicher Erwerb und Fremdwährung mit Aufteilung, § 13b auf Wareneinkauf", async () => {
     await reset("SKR03", "soll");
     // Zwei Kategorien: Zeilen einer Kategorie sind keine Aufteilung mehr, sondern ein Beleg mit einer Kategorie (#1975)

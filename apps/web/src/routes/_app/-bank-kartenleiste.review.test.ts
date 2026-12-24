@@ -28,8 +28,10 @@ describe("Review #3666: „Umsätze importieren“ der Schnellsuche am Amazon-Ko
     const punkte = kartenAktionen(karte, {
       abruf,
       dateiFuer: () => {},
+      dateiAlle: null,
       nameUndZweck: () => {},
       vonHand: { konten: new Set(), eintragen: () => {} },
+      zuAuszuegen: () => {},
       zuVerbindungen: () => {},
       zuStore: () => {},
       hatVerbindungen: false,

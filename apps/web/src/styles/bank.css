@@ -111,6 +111,10 @@
 .tx-panel .split-btn { display: flex; margin-top: 4px; }
 .tx-panel .split-btn > .btn:first-child { flex: 1; }
 .tx-aktion { display: flex; flex-direction: column; }
+/* Lädt das Panel die Details des nächsten Umsatzes (DESIGN.md, Gesperrte Knöpfe), verblassen die Knöpfe erst nach einem Moment, sonst
+   flackern sie bei jedem Wechsel. Mit weniger Bewegung ebenso spät, aber in einem Schritt; styles.css schaltet dort alle Übergänge ab */
+.tx-panel > [aria-busy="true"] .btn:disabled { transition: opacity var(--fade) 0.3s; }
+@media (prefers-reduced-motion: reduce) { .tx-panel > [aria-busy="true"] .btn:disabled { transition: opacity 0s 0.3s !important; } }
 
 /* Schmal nimmt mit gewähltem Zeitraum die Suche die erste Zeile, Filter und Zeitraum teilen sich die zweite; ein langer rückt in die dritte */
 @container (max-width: 480px) {

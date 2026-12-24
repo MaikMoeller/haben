@@ -220,13 +220,13 @@ async function receiptAttachments({ base, all }: Client, id: string): Promise<bo
   });
 }
 
-type ListEntry = { id: string; from?: { emailAddress?: { address?: string } }; hasAttachments?: boolean };
+type ListEntry = { id: string; from?: { emailAddress?: { address?: string } }; hasAttachments?: boolean; internetMessageId?: string };
 
 /** Alle ungelesenen Mails des Ordners, älteste zuerst */
 async function unreadMessages({ base, all }: Client, folder: string): Promise<ListEntry[]> {
   // Graph verlangt, dass ein Feld in $orderby auch in $filter steht, und zwar zuerst
   const filter = encodeURIComponent("receivedDateTime ge 1900-01-01T00:00:00Z and isRead eq false");
-  const first = `${base}/mailFolders/${encodeURIComponent(folder)}/messages?$filter=${filter}&$orderby=receivedDateTime%20asc&$select=id,from,hasAttachments&$top=${PAGE_SIZE}`;
+  const first = `${base}/mailFolders/${encodeURIComponent(folder)}/messages?$filter=${filter}&$orderby=receivedDateTime%20asc&$select=id,from,hasAttachments,internetMessageId&$top=${PAGE_SIZE}`;
   return all<ListEntry>(first);
 }
 
@@ -251,7 +251,12 @@ export function graphConnector(mailbox: string, deps: GraphInboxDeps) {
           // hasAttachments zählt keine Anhänge mit isInline, auch kein PDF, das so verschickt wurde: solche Mails bleiben liegen (belege.md)
           messages.set(uid, {
             id: message.id,
-            head: { uid, sender: message.from?.emailAddress?.address ?? "", receiptAttachment: message.hasAttachments !== false },
+            head: {
+              uid,
+              sender: message.from?.emailAddress?.address ?? "",
+              receiptAttachment: message.hasAttachments !== false,
+              messageId: message.internetMessageId,
+            },
           });
         }
         return [...messages.keys()];

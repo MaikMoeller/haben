@@ -76,6 +76,37 @@ describe("workerEnvironment", () => {
     expect(env).toEqual({ PATH: "/usr/bin" });
   });
 
+  it("entfernt den Zugang des Systemversands samt Dateipfad: Die Adresse enthält Benutzername und Passwort", () => {
+    const env = workerEnvironment({
+      PATH: "/usr/bin",
+      HABEN_SYSTEM_SMTP_URL: "smtps://nutzer:geheim@smtp.example",
+      HABEN_SYSTEM_SMTP_URL_FILE: "/run/secrets/system-smtp",
+    });
+    expect(env).toEqual({ PATH: "/usr/bin" });
+  });
+
+  it("entfernt jede Adresse eines Dienstes: Sie kann Benutzername und Passwort enthalten", () => {
+    const env = workerEnvironment({
+      PATH: "/usr/bin",
+      LAYOUTS_PACKAGES_URL: "https://nutzer:geheim@pakete.example",
+      LEXOFFICE_API_URL: "https://nutzer:geheim@lexoffice.example",
+      SEVDESK_API_URL: "https://nutzer:geheim@sevdesk.example",
+    });
+    expect(env).toEqual({ PATH: "/usr/bin" });
+  });
+
+  it("entfernt die Einstellungen der KI-Auslesung: Adresse, Zusatzfelder und Kopfzeilen können Zugangsdaten enthalten", () => {
+    const env = workerEnvironment({
+      PATH: "/usr/bin",
+      EXTRACTION_BASE_URL: "https://nutzer:geheim@ki.example/v1",
+      EXTRACTION_EXTRA_BODY: '{"user":"geheim"}',
+      // Liest das SDK von Anthropic selbst
+      ANTHROPIC_BASE_URL: "https://nutzer:geheim@ki.example",
+      ANTHROPIC_CUSTOM_HEADERS: "Authorization: Basic geheim",
+    });
+    expect(env).toEqual({ PATH: "/usr/bin" });
+  });
+
   it("der gestartete Worker erbt die Schlüssel der App nicht", async () => {
     vi.stubEnv("HABEN_ENCRYPTION_KEY", "nicht-an-den-worker");
     vi.stubEnv("DATABASE_URL", "postgres://haben:geheim@db/haben");

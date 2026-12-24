@@ -145,6 +145,37 @@ describe.skipIf(!testDatabaseUrl)("Liquiditätsvorschau: Umsatzsteuer (Postgres)
     30_000,
   );
 
+  it.each([
+    ["SKR03", "ist", 19_000],
+    ["SKR04", "soll", 57_000],
+  ] as const)(
+    "erste Voranmeldung aus Haben erst Dezember (%s, %s): nur Überfälliges davor fehlt, die Zahlung für November steht bis zum 10.12. (#3662)",
+    async (kontenrahmen, versteuerung, november) => {
+      await firma(sql, { kontenrahmen, versteuerung });
+      await sql`insert into vat_frequencies (year, from_month, frequency) values (2026, 1, 'monatlich')`;
+      await rechnung(await kunde(contacts), 100_000, "2026-09-15");
+      await rechnungen();
+      const vorDezember = async (heute: string) =>
+        steuerposten(await vorschau.liquiditaetsvorschau(heute, "4w"))
+          .filter(([, , , , text]) => text !== "Umsatzsteuer Dezember 2026")
+          .map(([datum, , betrag, , text]) => [datum, betrag, text]);
+
+      await sql`update company set erste_voranmeldung = '2026-12'`;
+      expect(await vorDezember("2026-12-05")).toEqual([["2026-12-10", november, "Umsatzsteuer November 2026"]]);
+      expect(await vorDezember("2026-12-10")).toEqual([["2026-12-10", november, "Umsatzsteuer November 2026"]]);
+      expect(await vorDezember("2026-12-11")).toEqual([]);
+    },
+    30_000,
+  );
+
+  it("erste Buchung mitten im Quartal: das überfällige Quartal bleibt stehen, es zählt sein letzter Monat (#3662)", async () => {
+    await firma(sql, { kontenrahmen: "SKR04", versteuerung: "soll" });
+    await sql`insert into vat_frequencies (year, from_month, frequency) values (2026, 1, 'vierteljaehrlich')`;
+    await rechnung(await kunde(contacts), 100_000, "2026-05-15");
+    const zeilen = steuerposten(await vorschau.liquiditaetsvorschau("2026-10-05", "4w")).map(([datum, , betrag, , text]) => [datum, betrag, text]);
+    expect(zeilen).toContainEqual(["2026-10-05", 19_000, "Umsatzsteuer 2. Quartal 2026"]);
+  }, 30_000);
+
   it("vierteljährlich ohne Dauerfrist (SKR04, Soll): die Steuer ist mit der Rechnung gebucht", async () => {
     await firma(sql, { kontenrahmen: "SKR04", versteuerung: "soll" });
     await sql`insert into vat_frequencies (year, from_month, frequency) values (2026, 1, 'vierteljaehrlich')`;

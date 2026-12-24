@@ -18,6 +18,8 @@ import { EMPTY_DETAILS } from "./OutgoingTaxFields.tsx";
 import { replaceContactChoice, savedAsChoice } from "./ContactCombobox.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
+import { ForeignBookingPreview } from "./ForeignBookingPreview.tsx";
+import { ForeignInvoiceCostCenters, type ForeignCostCenters, kostenstellenText } from "./ForeignInvoiceCostCenters.tsx";
 import { CustomerSection, FormMessages, KUNDE_FEHLT, UebernahmeRueckfrage, FormFooter } from "./ForeignInvoiceParts.tsx";
 import { ForeignInvoiceReferences, type ForeignReferences } from "./ForeignInvoiceReferences.tsx";
 import { FOREIGN, nurNetto, startZeilen, TaxSection, type TaxRow } from "./ForeignInvoiceTax.tsx";
@@ -131,6 +133,37 @@ function useSteuer(read: Read) {
   };
 }
 
+type Taxes = NonNullable<ReturnType<typeof centZeilen>>;
+
+/** Die Angaben aus den Eingaben, wie der Server sie beim Übernehmen und in der Vorschau erwartet */
+function rechnungsPayload(basics: Basics, contactId: string, steuer: ReturnType<typeof useSteuer>, zuordnungen: object, taxes: Taxes) {
+  return {
+    number: basics.number,
+    issueDate: basics.issueDate,
+    dueDate: basics.dueDate || undefined,
+    art: basics.art,
+    contactId,
+    taxTreatment: steuer.treatment,
+    exemptionReason: steuer.exemptionReason,
+    taxDetails: steuerDetails(steuer.treatment, steuer.foreignPlace, steuer.assetDisposal),
+    serviceFrom: basics.serviceFrom || null,
+    serviceTo: basics.serviceTo || null,
+    taxes,
+    ...zuordnungen,
+  };
+}
+
+/** Bezüge zur Bestellung und zur Zahlung sowie die Kostenstellen, vorbelegt aus dem Vorschlag */
+function useZuordnungen(p: Read["proposal"]) {
+  const [referenzen, setReferenzen] = useState<ForeignReferences>({
+    buyerOrderReference: p.buyerOrderReference,
+    sellerOrderReference: p.sellerOrderReference,
+    paymentReference: p.paymentReference,
+  });
+  const [kosten, setKosten] = useState<ForeignCostCenters>({ kost1Id: p.kost1Id, kost2Id: p.kost2Id });
+  return { referenzen, setReferenzen, kosten, setKosten };
+}
+
 export function ForeignInvoiceForm({
   file,
   read,
@@ -152,11 +185,12 @@ export function ForeignInvoiceForm({
   /** Offener Dialog „Neuer Kunde“ mit dem vorgetragenen Namen; null = geschlossen */
   const [newContactName, setNewContactName] = useState<string | null>(null);
   const steuer = useSteuer(read);
-  const [referenzen, setReferenzen] = useState<ForeignReferences>({
-    buyerOrderReference: p.buyerOrderReference,
-    sellerOrderReference: p.sellerOrderReference,
-    paymentReference: p.paymentReference,
-  });
+  const { referenzen, setReferenzen, kosten, setKosten } = useZuordnungen(p);
+  const zuordnung = kostenstellenText(read.kostenstellen, kosten);
+  /** Änderungen an Kunden über den Stift, damit „So wird gebucht“ neu rechnet */
+  const [kontaktStand, setKontaktStand] = useState(0);
+  /** Was „Übernehmen“ schickt und woraus „So wird gebucht“ rechnet */
+  const angaben = (taxes: Taxes) => rechnungsPayload(basics, contactId, steuer, { ...referenzen, ...kosten }, taxes);
 
   const pruefung = useSubmitCheck({ kunde: contactId ? null : KUNDE_FEHLT }, { feldregeln: true });
   /** Die geprüften Angaben, solange die Rückfrage offen ist */
@@ -179,24 +213,10 @@ export function ForeignInvoiceForm({
       return;
     }
     setError(null);
-    setFrage({
-      gross: taxes.reduce((sum, t) => sum + t.net + t.tax, 0),
-      payload: {
-        number: basics.number,
-        issueDate: basics.issueDate,
-        dueDate: basics.dueDate || undefined,
-        art: basics.art,
-        contactId,
-        taxTreatment: steuer.treatment,
-        exemptionReason: steuer.exemptionReason,
-        taxDetails: steuerDetails(steuer.treatment, steuer.foreignPlace, steuer.assetDisposal),
-        serviceFrom: basics.serviceFrom || null,
-        serviceTo: basics.serviceTo || null,
-        taxes,
-        ...referenzen,
-      },
-    });
+    setFrage({ gross: taxes.reduce((sum, t) => sum + t.net + t.tax, 0), payload: angaben(taxes) });
   }
+
+  const taxes = centZeilen(steuer.rows);
 
   return (
     <>
@@ -212,10 +232,21 @@ export function ForeignInvoiceForm({
           onContactId={waehleKunde}
           onNewContact={setNewContactName}
           // Die Kunden lädt das Formular einmal; eine Änderung über den Stift kommt so ins Feld, ohne die Eingaben zu verlieren
-          onContactSaved={(saved) => setCustomers((list) => replaceContactChoice(list, saved, "kunde"))}
+          onContactSaved={(saved) => {
+            setCustomers((list) => replaceContactChoice(list, saved, "kunde"));
+            setKontaktStand((n) => n + 1);
+          }}
         />
         <TaxSection {...steuer} kleinunternehmer={read.kleinunternehmer} kleinunternehmerAmLeistungstag={kuAmLeistungstag(read, basics)} />
+        <ForeignInvoiceCostCenters kostenstellen={read.kostenstellen} value={kosten} onChange={setKosten} />
         <ForeignInvoiceReferences value={referenzen} onChange={setReferenzen} />
+        <ForeignBookingPreview
+          file={file}
+          art="rechnung"
+          angaben={taxes && angaben(taxes)}
+          stand={kontaktStand}
+          vorab={taxes ? undefined : "Trag Netto und Steuer je Satz ein, dann stehen hier die Buchungen."}
+        />
         <FormFooter aktion={busy ? "Übernehme …" : "Übernehmen"} busy={busy} onClose={onClose} />
       </form>
       {/* Neben dem Formular, nicht darin: Das Formular im Dialog schickte sonst auch dieses ab */}
@@ -237,6 +268,7 @@ export function ForeignInvoiceForm({
         facts={[
           { label: "Nummer", value: basics.number },
           { label: "Kunde", value: kunde },
+          ...(zuordnung ? [{ label: "Kostenstellen", value: zuordnung }] : []),
           { label: "Betrag", value: formatEuro(frage?.gross ?? 0), strong: true },
         ]}
         onConfirm={() => frage && void adopt(frage.payload)}

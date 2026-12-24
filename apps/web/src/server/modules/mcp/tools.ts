@@ -10,7 +10,11 @@ import { jahrDesTages, loadCompany } from "../stammdaten/index.ts";
 import { ausstehendeFreigaben, computeVatFigures, dauerfristFor, preflight, returnsForPeriod } from "../umsatzsteuer/index.ts";
 import { ustvaAusfuellliste } from "./ausfuellliste.ts";
 import { beleg, belegInput, belege, belegeInput } from "./belege.ts";
+import { BWA_TOOLS } from "./bwa.ts";
 import { konten } from "./konten.ts";
+import { LOHN_TOOLS } from "./lohn.ts";
+import { SV_MELDUNGEN_TOOLS } from "./sv-meldungen.ts";
+import { KONTAKTE_TOOLS } from "./kontakte.ts";
 import { liquiditaet, liquiditaetInput } from "./liquiditaet.ts";
 import { limitSchema, offsetSchema } from "./seite.ts";
 import { McpError } from "./tokens.ts";
@@ -142,7 +146,7 @@ export const MCP_TOOLS: McpTool[] = [
             gegenueber: t.counterpartyName,
             verwendungszweck: t.purpose,
           })),
-          link: link("/bank"),
+          link: link(`/bank?konto=${account.id}`),
         })),
       );
     },
@@ -220,6 +224,14 @@ export const MCP_TOOLS: McpTool[] = [
     input: ustidBestaetigungenInput,
     run: (args) => ustidBestaetigungen(args, link),
   }),
+
+  ...KONTAKTE_TOOLS,
+
+  ...BWA_TOOLS,
+
+  ...LOHN_TOOLS,
+
+  ...SV_MELDUNGEN_TOOLS,
 
   ...JAHRESERKLAERUNG_TOOLS,
 

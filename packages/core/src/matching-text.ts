@@ -3,6 +3,18 @@
 /** Nummer oder Text für den Abgleich mit dem Verwendungszweck: ohne Groß- und Kleinschreibung, nur Buchstaben und Ziffern */
 export const compact = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+const STOP_WORDS = new Set(["gmbh", "ag", "ug", "kg", "ohg", "mbh", "co", "und", "der", "die", "das", "ek", "se", "ltd", "inc"]);
+
+/** Wörter eines Namens ab drei Buchstaben, ohne Rechtsformen und Füllwörter */
+export function words(value: string): Set<string> {
+  return new Set(
+    value
+      .toLowerCase()
+      .split(/[^a-zäöüß0-9]+/)
+      .filter((w) => w.length > 2 && !STOP_WORDS.has(w)),
+  );
+}
+
 /** Kürzere Bestellnummern stehen zu leicht zufällig im Verwendungszweck */
 export const istLangeBestellnummer = (nummer: string) => compact(nummer).length >= 5;
 
@@ -30,7 +42,8 @@ function eigeneNummer(needle: string, { davor, danach }: { davor: string; danach
  */
 export function purposeContainsNumber(purpose: string, number: string, boundary: keyof typeof NUMMERNGRENZEN = "digits"): boolean {
   const needle = compact(number);
-  if (needle.length < 3) return false;
+  // Der billige Vergleich zuerst: Beim Verteilen der Vorschläge (matching-verteilen.ts) läuft dies je Umsatz und Posten
+  if (needle.length < 3 || !compact(purpose).includes(needle)) return false;
   return new RegExp(eigeneNummer(needle, NUMMERNGRENZEN[boundary])).test(purpose.toLowerCase());
 }
 

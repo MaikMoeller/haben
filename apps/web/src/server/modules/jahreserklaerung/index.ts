@@ -6,7 +6,9 @@
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
  */
 export { abschlussVermerkSchema, nimmAbschlussVermerkZurueck, vermerkeAbschluss } from "./abschluss-vermerke.ts";
-export { AnnualError, annualOverview, checkAnnual, euerYear, loadAnnualProtocol, submitAnnual } from "./annual.ts";
+export { jahreserklaerungAbgabe, loadAnnualProtocol } from "./abgaben.ts";
+export { annualOverview, checkAnnual, euerYear, submitAnnual } from "./annual.ts";
+export { AnnualError } from "./fehler.ts";
 export {
   type ArbeitszimmerAufstellungDatei,
   arbeitszimmerAufstellungDatei,
@@ -54,6 +56,7 @@ export {
 } from "./gbr-sonderbetrieb.ts";
 export { abgegebeneGbrGewst, aktuelleGbrGewst, gbrGewstAnsicht, type GbrGewstWerte } from "./gbr-gewst-abgabe.ts";
 export { gbrGewerbesteuerAngabenSchema, gbrGewerbesteuerJahr, gbrGewstPflicht, mitGewerbesteuer, saveGbrGewerbesteuerAngaben } from "./gbr-gewerbesteuer.ts";
+export { einzelGewerbesteuerAngabenSchema, einzelGewerbesteuerJahr, saveEinzelGewerbesteuerAngaben } from "./einzel-gewerbesteuer.ts";
 
 export { einzelBilanzgewinn } from "./bilanzgewinn.ts";
 export { submitGbrGewst, gbrGewstVersandSchema } from "./gbr-gewst-versand.ts";

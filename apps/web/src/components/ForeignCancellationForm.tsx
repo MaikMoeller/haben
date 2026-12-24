@@ -5,6 +5,7 @@ import { formatDate } from "../lib/format.ts";
 import { Icon } from "./Icon.tsx";
 import { adoptForeignCancellationFn, type readForeignInvoice } from "../server/functions/fremdrechnung.ts";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
+import { ForeignBookingPreview } from "./ForeignBookingPreview.tsx";
 import { DateiAngaben, FehlerBanner, UebernahmeRueckfrage, Warnungen, FormFooter } from "./ForeignInvoiceParts.tsx";
 
 type Proposal = Awaited<ReturnType<typeof readForeignInvoice>>["proposal"];
@@ -58,6 +59,7 @@ export function ForeignCancellationForm({
           ]}
         />
       </div>
+      <ForeignBookingPreview file={file} art="storno" angaben={{ invoiceId: cancels.invoiceId, number: proposal.number, issueDate: proposal.issueDate }} />
       <FormFooter aktion={busy ? "Übernehme …" : "Storno übernehmen"} busy={busy} onClose={onClose} />
       <UebernahmeRueckfrage
         open={frage}

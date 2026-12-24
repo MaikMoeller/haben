@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { ElsterSubmit } from "../../../components/ElsterSubmit.tsx";
+import { ERST_KLAEREN, UebermittlungKlaeren } from "../../../components/UebermittlungKlaeren.tsx";
 import { EricHinweis } from "../../../components/EricHinweis.tsx";
 import { Select } from "../../../components/Select.tsx";
 import { Field } from "../../../components/Field.tsx";
@@ -16,7 +17,18 @@ import { submitGbrGewstReturn } from "../../../server/functions/annual.ts";
 
 type Daten = NonNullable<Data["gbrGewerbesteuer"]>;
 
-export function GbrGewstAbgabe({ data, daten, ungespeichert }: { data: Data; daten: Daten; ungespeichert: boolean }) {
+type AbgabeProps = { data: Data; daten: Daten; ungespeichert: boolean };
+
+export function GbrGewstAbgabe(props: AbgabeProps) {
+  return (
+    <>
+      <UebermittlungKlaeren unklar={props.data.unklar.gewst} />
+      <Abgabe {...props} />
+    </>
+  );
+}
+
+function Abgabe({ data, daten, ungespeichert }: AbgabeProps) {
   const { year, history } = data;
   const abgegeben = history.find((h) => h.form === "gewst" && h.ok && (h.kind === "send" || h.kind === "vermerk"));
   if (abgegeben?.kind === "send")
@@ -25,7 +37,7 @@ export function GbrGewstAbgabe({ data, daten, ungespeichert }: { data: Data; dat
         Die Gewerbesteuererklärung {year} ist übermittelt. Den Nachweis findest du im Jahresarchiv. Berichtigungen gibst du in Mein ELSTER ab.
       </p>
     );
-  const vermerk = <VermerkAbschnitt art="gewst" year={year} berechnet={0} vermerkt={abgegeben ?? null} />;
+  const vermerk = !data.unklar.gewst && <VermerkAbschnitt art="gewst" year={year} berechnet={0} vermerkt={abgegeben ?? null} />;
   if (abgegeben) return vermerk;
   if (data.laufend || !daten.stand || !daten.steuer) return null;
   if (ungespeichert) return <p role="status">Speichere die Änderungen vor der Abgabe.</p>;
@@ -61,6 +73,7 @@ function Senden({ data, stand, steuer }: { data: Data; stand: string; steuer: No
       ready
       busy={busy}
       notice={notice}
+      lockedHint={data.unklar.gewst ? ERST_KLAEREN : undefined}
       pruefen={check}
       zusatzfelder={
         <>

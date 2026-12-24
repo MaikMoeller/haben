@@ -15,7 +15,6 @@ export const DAUER_AUSNAHMEN: Readonly<Record<string, number>> = {
   "belege-steuern-erklaerungen": 340,
   "belege-steuern-einstellungen": 330,
   "rechnungen-artikel": 320,
-  "belege-steuern-belege": 300,
   "mit-daten": 280,
 };
 

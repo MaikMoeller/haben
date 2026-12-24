@@ -29,6 +29,7 @@ function detail(overrides: Record<string, unknown> = {}): Detail {
       ...{ vorsteuerAnteil: null, vorsteuerAbzug: true, erstattetBezahltes: false, averageTaxRateApplies: false, teilleistungen13b: false },
       ...{ reverseCharge: "eu_leistung", currency: "EUR", exchangeRate: null, exchangeRateSource: null, exchangeRateDate: null },
       ...{ statedGross: null, extractedBy: null, abrechnung: null, gross: 10_000, status: "neu", extractionStatus: "fertig", privateShare: 0 },
+      updatedAt: new Date("2026-12-01T09:00:00Z"),
       ...overrides,
     },
     amounts: [{ taxRate: 1900, net: 10_000, tax: 1_800, vorsteuerAnteil: null, originalNet: null, originalTax: null }],

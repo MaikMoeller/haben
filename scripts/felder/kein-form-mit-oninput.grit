@@ -1,0 +1,9 @@
+language js(typescript, jsx);
+
+// Ein <form>, das auf jede Eingabe hört, nimmt `{...beiEingabe(…)}` (apps/web/src/lib/bei-eingabe.ts), kein eigenes `onInput`:
+// `input` kommt bei Auswahl und Kontrollkästchen vor `change`, und zeichnet das Formular dazwischen neu, ist die Wahl weg
+// (#3857). $props sind alle Attribute des Elements als Text.
+or { `<form $props>$children</form>`, `<form $props />` } as $formular where {
+    $props <: r"(?s).*\bonInput\s*=.*",
+    register_diagnostic(span=$formular, message="onInput am Formular: Eine Auswahl oder ein Kontrollkästchen darin kann die Wahl verlieren. {...beiEingabe(…)} aus lib/bei-eingabe.ts nehmen.", severity="error")
+}

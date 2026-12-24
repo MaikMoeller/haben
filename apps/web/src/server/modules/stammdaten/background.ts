@@ -6,9 +6,10 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { mitPdf } from "../../pdf-leser.ts";
+import { genauesProfil, profilBedingung, profilZumSchreiben } from "./markenprofil-zeile.ts";
 import { pruefeBriefpapierPdfBegrenzt } from "./briefpapier-pdf-prozess.ts";
 
-/** Briefpapier hinter den Belegen; die Datei ist deshalb enger begrenzt als ein Anhang */
+/** Briefpapier hinter den Belegen, je Markenprofil (#245); die Datei ist deshalb enger begrenzt als ein Anhang */
 
 export class BackgroundError extends UserError {}
 
@@ -16,18 +17,19 @@ const BACKGROUND_DPI = 200;
 
 export const MAX_BACKGROUND_BYTES = 2 * 1024 * 1024;
 
+const profiles = schema.letterheadProfiles;
+
 export type BackgroundFile = { data: Uint8Array; format: "png" | "jpg" | "pdf" };
 
-export async function loadBackground(q: Db | Tx = db): Promise<BackgroundFile | undefined> {
-  const table = schema.letterheadBackground;
-  const [row] = await q.select({ background: table.background, format: table.format }).from(table);
-  return row ? { data: new Uint8Array(row.background), format: row.format } : undefined;
+export async function loadBackground(q: Db | Tx = db, profil?: string | null): Promise<BackgroundFile | undefined> {
+  const [row] = await q.select({ background: profiles.background, format: profiles.backgroundFormat }).from(profiles).where(profilBedingung(profil));
+  return row?.background && row.format ? { data: new Uint8Array(row.background), format: row.format } : undefined;
 }
 
-export async function backgroundInfo(): Promise<{ format: "png" | "jpg" | "pdf"; sha256: string; createdAt: Date } | null> {
-  const table = schema.letterheadBackground;
-  const [row] = await db.select({ format: table.format, sha256: table.sha256, createdAt: table.createdAt }).from(table);
-  return row ?? null;
+/** Format und Prüfsumme des Briefpapiers eines Profils (#245); ohne Angabe das des Standardprofils */
+export async function backgroundInfo(profil?: string | null): Promise<{ format: "png" | "jpg" | "pdf"; sha256: string } | null> {
+  const [row] = await db.select({ format: profiles.backgroundFormat, sha256: profiles.backgroundSha256 }).from(profiles).where(profilBedingung(profil));
+  return row?.format && row.sha256 ? { format: row.format, sha256: row.sha256 } : null;
 }
 
 const isPdf = (data: Uint8Array): boolean => data[0] === 0x25 && data[1] === 0x50 && data[2] === 0x44 && data[3] === 0x46;
@@ -45,8 +47,8 @@ async function firstPageImage(pdf: Uint8Array): Promise<Uint8Array> {
   }
 }
 
-export async function backgroundPreview(): Promise<Logo | undefined> {
-  const saved = await loadBackground();
+export async function backgroundPreview(profil?: string | null): Promise<Logo | undefined> {
+  const saved = await loadBackground(db, profil);
   if (!saved) return undefined;
   return saved.format === "pdf" ? { data: await firstPageImage(saved.data), format: "png" } : { data: saved.data, format: saved.format };
 }
@@ -67,13 +69,13 @@ export async function inspectBackgroundUpload(upload: Uint8Array): Promise<{ fal
   return { fallbackReasons: pruefung.gruende, fallbackImage: Buffer.from(image).toString("base64") };
 }
 
-export async function saveBackground(actor: string, upload: Uint8Array, fallbackConfirmed = false): Promise<void> {
+export async function saveBackground(actor: string, upload: Uint8Array, fallbackConfirmed = false, profil?: string | null): Promise<void> {
   if (upload.length === 0) throw new BackgroundError("Die Datei ist leer.");
   if (upload.length > MAX_BACKGROUND_BYTES) throw new BackgroundError("Das Briefpapier darf höchstens 2 MB groß sein.");
   if (isPdf(upload)) {
     const pruefung = await pruefeBriefpapierPdfBegrenzt(upload);
     if (pruefung.geeignet) {
-      await withActor(actor, (tx) => putBackground(tx, upload, true));
+      await withActor(actor, (tx) => putBackground(tx, upload, true, profil));
       return;
     }
     if (!fallbackConfirmed) throw new BackgroundError("Das PDF ist nicht geeignet. Bitte zuerst die Einschränkungen bestätigen.");
@@ -81,11 +83,11 @@ export async function saveBackground(actor: string, upload: Uint8Array, fallback
   const data = isPdf(upload) ? await firstPageImage(upload) : upload;
   if (data.length > MAX_BACKGROUND_BYTES)
     throw new BackgroundError("Das Briefpapier darf höchstens 2 MB groß sein. Als Bild wird dieses PDF größer; bitte ein kleineres hochladen.");
-  await withActor(actor, (tx) => putBackground(tx, data));
+  await withActor(actor, (tx) => putBackground(tx, data, false, profil));
 }
 
 /** Briefpapier in der Transaktion des Aufrufers; ältere Bestände bleiben PNG oder JPEG. */
-export async function putBackground(tx: Tx, data: Uint8Array, pdf = false): Promise<void> {
+export async function putBackground(tx: Tx, data: Uint8Array, pdf = false, profil?: string | null): Promise<void> {
   if (data.length === 0) throw new BackgroundError("Die Datei ist leer.");
   if (data.length > MAX_BACKGROUND_BYTES) throw new BackgroundError("Das Briefpapier darf höchstens 2 MB groß sein.");
   pdf = pdf || isPdf(data);
@@ -98,16 +100,16 @@ export async function putBackground(tx: Tx, data: Uint8Array, pdf = false): Prom
   if (!pdf && !embedsInPdf({ data, format: format! }))
     throw new BackgroundError("Das Bild lässt sich nicht in ein PDF einbetten. Die Datei ist beschädigt oder im Farbraum CMYK; bitte als RGB speichern.");
   const savedFormat: "png" | "jpg" | "pdf" = pdf ? "pdf" : format!;
-  const values = {
-    background: Buffer.from(data),
-    format: savedFormat,
-    sha256: createHash("sha256").update(data).digest("hex"),
-    createdAt: new Date(),
-  };
+  const id = await profilZumSchreiben(tx, profil);
   await tx
-    .insert(schema.letterheadBackground)
-    .values({ id: 1, ...values })
-    .onConflictDoUpdate({ target: schema.letterheadBackground.id, set: values });
+    .update(profiles)
+    .set({
+      background: Buffer.from(data),
+      backgroundFormat: savedFormat,
+      backgroundSha256: createHash("sha256").update(data).digest("hex"),
+      updatedAt: new Date(),
+    })
+    .where(eq(profiles.id, id));
 }
 
 function pruefeUploadgroesse(upload: Uint8Array): void {
@@ -115,6 +117,8 @@ function pruefeUploadgroesse(upload: Uint8Array): void {
   if (upload.length > MAX_BACKGROUND_BYTES) throw new BackgroundError("Das Briefpapier darf höchstens 2 MB groß sein.");
 }
 
-export async function removeBackground(actor: string): Promise<void> {
-  await withActor(actor, (tx) => tx.delete(schema.letterheadBackground).where(eq(schema.letterheadBackground.id, 1)));
+export async function removeBackground(actor: string, profil?: string | null): Promise<void> {
+  await withActor(actor, (tx) =>
+    tx.update(profiles).set({ background: null, backgroundFormat: null, backgroundSha256: null, updatedAt: new Date() }).where(genauesProfil(profil)),
+  );
 }

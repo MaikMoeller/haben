@@ -100,7 +100,7 @@ describe("lstbAusdruckPdfData", () => {
     const d2025 = lstbAusdruckPdfData({ ...doc, werte: { ...pkv, jahr: 2025 } });
     expect(d2025.zeilen.find((z) => z.nr === "28.")).toEqual({
       nr: "28.",
-      text: "Beiträge zur privaten Kranken- und Pflege-Pflichtversicherung",
+      text: "Beiträge zur privaten Kranken- und Pflege-Pflichtversicherung oder Mindestvorsorgepauschale",
       wert: "3.900,00",
     });
   });

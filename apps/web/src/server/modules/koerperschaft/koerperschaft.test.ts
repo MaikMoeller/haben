@@ -135,8 +135,9 @@ describe.skipIf(!testDatabaseUrl)("Körperschaft- und Gewerbesteuer (Postgres)",
         expect(s.kst).toBe(739_500);
         expect(s.soli).toBe(40_672);
         expect(s.gewerbeertrag).toBe(5_930_000);
-        expect(s.gewst).toBe(830_200);
-        expect(s.rueckstellung).toEqual({ kst: 739_500 + 40_672 - 100_000, gewst: 830_200 });
+        // 59.300 € × 3,5 % = 2.075,50 €, abgerundet 2.075 € × 400 %
+        expect(s.gewst).toBe(830_000);
+        expect(s.rueckstellung).toEqual({ kst: 739_500 + 40_672 - 100_000, gewst: 830_000 });
 
         await kst.bookSteuerrueckstellungen(actor, 2026, today);
         const lines = await sql`select l.account, l.debit, l.credit from journal_lines l join journal_entries e on e.id = l.entry_id
@@ -146,8 +147,8 @@ describe.skipIf(!testDatabaseUrl)("Körperschaft- und Gewerbesteuer (Postgres)",
             [k.kst, 639_500, 0],
             [k.soli, 40_672, 0],
             [k.rKst, 0, 680_172],
-            [k.gewst, 830_200, 0],
-            [k.rGewst, 0, 830_200],
+            [k.gewst, 830_000, 0],
+            [k.rGewst, 0, 830_000],
           ].sort(),
         );
         const danach = (await kst.kapgSteuernJahr(2026))!.steuern!;
@@ -158,7 +159,7 @@ describe.skipIf(!testDatabaseUrl)("Körperschaft- und Gewerbesteuer (Postgres)",
         // Die E-Bilanz kennt Steuerkonten und Rückstellungen
         const { issues, daten } = await ebilanz.ebilanzDaten(2026, await stammdaten.loadCompany());
         expect(issues).toEqual([]);
-        expect(daten.werte).toMatchObject({ "bs.eqLiab.accruals.tax.kst": 680_172, "bs.eqLiab.accruals.tax.gewst": 830_200 });
+        expect(daten.werte).toMatchObject({ "bs.eqLiab.accruals.tax.kst": 680_172, "bs.eqLiab.accruals.tax.gewst": 830_000 });
 
         // 2027 ohne eigene Angaben: Hebesatz und Vorträge aus 2026 (Vortrag verbraucht)
         const folgejahr = await kst.kapgSteuernJahr(2027);

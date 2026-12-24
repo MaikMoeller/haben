@@ -35,6 +35,8 @@ export const quoteDraftSchema = z
     contactPersonId: z.uuid().nullable().default(null),
     /** Zahlungskonto (#1887); null = Standard, fehlt = bisheriges bzw. bevorzugtes des Kontakts (bankverbindungFuerEntwurf) */
     bankverbindungId: z.uuid().nullable().optional(),
+    /** Markenprofil (#245); null = Standardprofil, fehlt = bisheriges bzw. das des Kontakts (markenprofilFuerEntwurf) */
+    letterheadProfileId: z.uuid().nullable().optional(),
     issueDate: isoDate,
     validUntil: isoDate,
     serviceFrom: isoDate.nullable(),

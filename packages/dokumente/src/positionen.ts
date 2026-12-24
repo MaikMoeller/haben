@@ -46,6 +46,11 @@ export function headingField(line: Pick<InvoiceDocumentLine, "heading">, pos?: s
   return { heading: group ? `${group}. ${heading}` : heading };
 }
 
+/** Textzeile nach der Position (#1210), mit Auszeichnungen wie die Beschreibung; ohne Text fehlen die Felder wie bei der Überschrift */
+export function textAfterFields(line: Pick<InvoiceDocumentLine, "textAfter">): Partial<ReturnType<typeof belegText<"textAfter">>> {
+  return line.textAfter?.trim() ? belegText("textAfter", line.textAfter) : {};
+}
+
 /**
  * Positionen für die Vorlage von Rechnung, Angebot und Auftragsbestätigung. Ein ausgeblendeter Preis (#2084) lässt
  * Einzelpreis, Betrag und Rabatt leer wie auf dem Lieferschein, so blenden auch eigene Layouts ohne Änderung aus.
@@ -75,6 +80,7 @@ export function sheetLines<L extends InvoiceDocumentLine>(
       rate: TAX_TREATMENTS[treatment].showsVat ? t.rate(line.taxRate) : "–",
       net: line.hidePrice ? "" : t.money(columnAmount(line, gross)),
       discount: line.hidePrice ? null : lineDiscountText(line, t),
+      ...textAfterFields(line),
       ...(subtotal === null || subtotal === undefined ? {} : { subtotal: { label: t.subtotal, value: t.money(subtotal) } }),
     };
   });

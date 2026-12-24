@@ -19,9 +19,13 @@ const source = z.string().max(MAX_LAYOUT_BYTES);
 const name = z.string().max(80);
 
 /** Eigene Layouts und die Hinweise für Einstellungen der Gestaltung, die ein zugeordnetes Layout nicht verwendet */
+/** Markenprofil, dessen Zuordnungen die Einstellungen zeigen (#245); fehlt = Standardprofil */
+const profil = z.uuid().nullable().optional();
+
 export const getLayouts = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(() => layoutOverview());
+  .validator(z.object({ profil }).optional())
+  .handler(({ data }) => layoutOverview(data?.profil));
 
 /** Prüft und speichert ein eigenes Layout; die Prüfung setzt es mit Beispieldaten und kann einige Sekunden dauern */
 export const uploadLayout = createServerFn({ method: "POST" })
@@ -62,19 +66,19 @@ export const removeLayout = createServerFn({ method: "POST" })
 /** Ein Layout für alle Belegarten, zu denen es passt; nennt die, die es bekommen haben */
 export const assignLayoutToAllFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ ref: layoutRefSchema }))
-  .handler(async ({ data, context }) => ({ types: await assignLayoutToAll(context.user.id, data.ref) }));
+  .validator(z.object({ ref: layoutRefSchema, profil }))
+  .handler(async ({ data, context }) => ({ types: await assignLayoutToAll(context.user.id, data.ref, data.profil) }));
 
 export const assignLayoutFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ type: z.enum(LAYOUT_DOCUMENT_TYPES), ref: layoutRefSchema }))
+  .validator(z.object({ type: z.enum(LAYOUT_DOCUMENT_TYPES), ref: layoutRefSchema, profil }))
   .handler(async ({ data, context }) => {
-    await assignLayout(context.user.id, data.type, data.ref);
+    await assignLayout(context.user.id, data.type, data.ref, data.profil);
     return { ok: true };
   });
 
 /** Blatt für die Musteransicht der Layouts (#2057): Beispielrechnung im Briefkopf der Gestaltung; nichts wird gespeichert */
 export const renderLayoutMuster = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ ref: layoutRefSchema, optionen: z.record(z.string().max(64), z.string().max(64)).optional() }))
-  .handler(async ({ data }): Promise<DocumentPreview> => ({ ...(await layoutMuster(data.ref, data.optionen)), text: [] }));
+  .validator(z.object({ ref: layoutRefSchema, optionen: z.record(z.string().max(64), z.string().max(64)).optional(), profil }))
+  .handler(async ({ data }): Promise<DocumentPreview> => ({ ...(await layoutMuster(data.ref, data.optionen, undefined, data.profil)), text: [] }));

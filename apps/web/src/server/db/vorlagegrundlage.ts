@@ -27,7 +27,7 @@ const kiAuslesung = (t: string, auchLaufend: boolean) =>
   `${t}.extracted_by = 'ki' and ${auchLaufend ? `${t}.extraction_status in ('fertig', 'wartet', 'laeuft', 'fehler')` : `${t}.extraction_status = 'fertig'`} and (${t}.extraction -> 'eigeneRechnung') is null`;
 
 /**
- * Die Regel aus `belegEinordnung` als SQL: `angekuendigterAbschlag = !keinBeleg && (kuenftigeForderung || abschlagszahlung)`,
+ * Die Regel aus `belegEinordnung` als SQL: `angekuendigterAbschlag = !keinBeleg && !hatAbrechnung && (kuenftigeForderung || abschlagszahlung)`,
  * `keinBeleg = keinBeleg === true || (kuenftigeForderung && (rechnungsnummer === "" || rechnungsnummer ∈ vertragsnummern))`.
  * Verglichen wird über `nurZeichen` (Leerzeichen, Punkt, Schräge, Mittelpunkt, Bindestrich weg), die Nummer getrimmt und
  * auf 100 Zeichen gekürzt. Gilt nur für eine fertige KI-Auslesung ohne erkannte eigene Ausgangsrechnung, wie `keinBelegSql`.
@@ -39,6 +39,12 @@ function einordnungsbedingungen(t: string): { keinBeleg: string; angekuendigterA
   const kuenftig = `coalesce((${roh} ->> 'kuenftigeForderung')::boolean, false)`;
   const abschlag = `coalesce((${roh} ->> 'abschlagszahlung')::boolean, false)`;
   const flagKeinBeleg = `coalesce((${roh} ->> 'keinBeleg')::boolean, false)`;
+  // Abrechnung über einen Zeitraum (#3767): JSON-Objekt mit mindestens einem nicht-null-Wert (nicht-leere Liste),
+  // wie `hatAbrechnung` in beleg-einordnung.ts; fehlendes Feld, JSON-null und ein alles-null-Objekt zählen nicht.
+  const rohAbrechnung = `${roh} -> 'abrechnung'`;
+  const hatAbrechnung = `exists (
+    select 1 from jsonb_each(case when jsonb_typeof(${rohAbrechnung}) = 'object' then ${rohAbrechnung} else '{}'::jsonb end) as ab(k, v)
+    where jsonb_typeof(v) <> 'null' and (jsonb_typeof(v) <> 'array' or jsonb_array_length(v) > 0))`;
   // Ältere Antworten tragen eine einzelne Nummer als Zeichenkette, seit #3011 eine Liste
   const vertragsliste = `(case jsonb_typeof(${roh} -> 'vertragsnummer')
     when 'string' then jsonb_build_array(${roh} -> 'vertragsnummer')
@@ -49,7 +55,10 @@ function einordnungsbedingungen(t: string): { keinBeleg: string; angekuendigterA
     where ${nurZeichenText("vnr")} <> '' and ${nurZeichenText("vnr")} = ${rnSauber}))`;
   const ankuendigung = `(${kuenftig} and (${rn} = '' or ${nurVertragsnummer}))`;
   const keinBeleg = `(${flagKeinBeleg} or ${ankuendigung})`;
-  return { keinBeleg, angekuendigterAbschlag: `(not ${keinBeleg} and (${kuenftig} or ${abschlag}))` };
+  return {
+    keinBeleg,
+    angekuendigterAbschlag: `(not ${keinBeleg} and not ${hatAbrechnung} and (${kuenftig} or ${abschlag}))`,
+  };
 }
 
 /** Hinweis „angekündigter Abschlag“ als SQL, dieselbe Entscheidung wie `belegEinordnung`; `auchLaufend` schließt wartende, laufende und fehlgeschlagene Auslesungen ein */

@@ -32,7 +32,7 @@ export TEST_DATABASE_URL=postgres://haben:haben@localhost:5630/haben_ag<k>_test
 export E2E_DATABASE_URL=postgres://haben:haben@localhost:5630/haben_ag<k>_e2e E2E_PORT=4100
 ```
 
-`E2E_PORT` belegt bis zu 100 Ports darüber (`apps/web/e2e/durchlaeufe.ts`); parallele Agenten nehmen 4100, 4300, 4500 und so weiter. Die SSO-Specs (`playwright.sso-only.config.ts`) haben feste Ports: davon nur ein Lauf gleichzeitig. Am Ende nur die eigenen Datenbanken löschen:
+`E2E_PORT` belegt bis zu 105 Ports darüber (`apps/web/e2e/durchlaeufe.ts`); parallele Agenten nehmen 4100, 4300, 4500 und so weiter. Die SSO-Specs (`playwright.sso-only.config.ts`) haben feste Ports: davon nur ein Lauf gleichzeitig. Am Ende nur die eigenen Datenbanken löschen:
 
 ```sh
 docker exec haben-test-db-1 psql -U haben -d postgres -Atc "select format('drop database %I with (force);', datname) from pg_database where datname like 'haben\_ag<k>\_%'" | docker exec -i haben-test-db-1 psql -U haben -d postgres -q
@@ -43,7 +43,7 @@ Ohne Bun auf dem Rechner gilt der gemeinsame Server nicht: Der Dev-Container tei
 **Für einen Dev-Server** (Screenshots, Browser) und für Prüfungen ohne Bun ein eigenes Compose-Projekt, bei **jedem** Befehl dieselben Variablen:
 
 ```sh
-export COMPOSE_PROJECT_NAME=haben-<branch-kurz> HABEN_DEV_PORT=3201 HABEN_DEV_DB_PORT=5632
+export COMPOSE_PROJECT_NAME=haben-<branch-kurz> HABEN_DEV_PORT=3301 HABEN_DEV_DB_PORT=5632
 ```
 
 Ports vorher prüfen (`lsof -i :5632` oder `docker ps`). Am Ende `docker compose down -v` mit denselben Variablen, nur die eigene Instanz.

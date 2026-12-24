@@ -2,8 +2,11 @@ import { einzelBilanzgewinn } from "./bilanzgewinn.ts";
 import { estGewinnNutzdaten, meinElsterWerte as werte, NUR_AUSLESEN, type MeinElsterWerte } from "@haben/elster";
 import { gewinnermittlungImJahr, isEinzelunternehmen } from "@haben/core";
 import { loadCompany } from "../stammdaten/index.ts";
-import { annualXml, checkAnnual, estGewinnIssues, euerYear, type AnnualForm } from "./annual.ts";
+import { checkAnnual, euerYear } from "./annual.ts";
+import { annualXml } from "./erklaerung-xml.ts";
+import { estGewinnIssues } from "./est-gewinn.ts";
 import { AnnualError } from "./fehler.ts";
+import type { AnnualForm } from "./typen.ts";
 
 /**
  * Die Werte einer Jahreserklärung zum Ausfüllen in Mein ELSTER (Erweiterung apps/elster-helfer), gelesen aus dem XML,

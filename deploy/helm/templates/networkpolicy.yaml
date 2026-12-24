@@ -56,5 +56,15 @@ spec:
       ports:
         - port: 5432
           protocol: TCP
+    {{- if .Values.postgresql.unlockSecret }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "haben.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: app
+      ports:
+        - port: 5433
+          protocol: TCP
+    {{- end }}
 {{- end }}
 {{- end }}

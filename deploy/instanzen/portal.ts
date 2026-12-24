@@ -3,6 +3,7 @@
  * gemeinsamen Caddy, und gleicht es bei jedem Aufruf mit den Instanzen ab (portal-abgleich.ts; docs/installation.md,
  * „Mit dem Werkzeug“, `portal`). Eine Sperrdatei hält zwei Läufe auseinander, etwa cron und einen von Hand.
  */
+import { exklusiv } from "./betriebszustand.ts";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -147,5 +148,5 @@ export async function portal(k: Kontext, a: PortalAngaben): Promise<void> {
       );
     await einrichten(k, dir, a.domain, a.sso);
   }
-  await gesperrt(dir, () => abgleichen(k, dir, !vorhanden));
+  await gesperrt(dir, async () => exklusiv(k, await instanzen(k.basis), () => abgleichen(k, dir, !vorhanden)));
 }

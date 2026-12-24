@@ -76,7 +76,7 @@ Nur die API liefert Positionen, Steuerregel, Zahlungsstand, Angebote und Aufträ
 2. **[Artikel](#artikel).**
 3. **Rechnungen, Gutschriften und Belege** mit Positionen, dem PDF bzw. der hochgeladenen Datei und bei E-Rechnungen dem XML. Der Abruf markiert keine Rechnung als versendet. Belege aus einer Vorlage für wiederkehrende Belege bekommen deren Datei, wenn sie nach dem Hochladen entstanden sind; spätere Dateien holt jeder neue Abruf nach.
 4. **[Mahnungen](#mahnungen)** und **[übermittelte Voranmeldungen](#übermittelte-voranmeldungen)**.
-5. **[Bankumsätze](#bankumsätze)**, **[Tags, Kontaktfelder und Verlauf](#tags-kontaktfelder-und-verlauf)**, **[Dateiablage, Zeiten und Textvorlagen](#dateiablage-zeiten-und-textvorlagen)** und **[versendete E-Mails](#versendete-e-mails)**, nur ins Archiv.
+5. **[Bankumsätze](#bankumsätze)**, **[Tags, Kontaktfelder und Verlauf](#tags-kontaktfelder-und-verlauf)**, **[Dateiablage, Zeiten und Textvorlagen](#dateiablage-zeiten-und-textvorlagen)** und **[versendete E-Mails](#versendete-e-mails)**, nur ins Archiv. Die Tags der Kontakte stehen danach auch an den Kontakten.
 6. **Vorlagen** für [wiederkehrende Belege](#vorlagen-für-wiederkehrende-belege) und [Rechnungen](#wiederkehrende-rechnungen), angehalten bzw. pausiert.
 7. **[Auftragsdokumente](#angebote-auftragsbestätigungen-und-lieferscheine).**
 
@@ -144,7 +144,7 @@ Ein erneuter Abruf ergänzt, was in sevDesk neu ist. Was du in Haben geändert o
 
 | Konto | Kategorie in Haben |
 | --- | --- |
-| Konto einer Ausgabenkategorie, etwa SKR03 4930 / SKR04 6815 | diese Kategorie, hier Bürobedarf; der nicht abzugsfähige Teil einer Bewirtung (4654 / 6644) zählt zur Bewirtung. Steht ein offener Beleg ganz auf diesem Konto, [übernimmt Haben ihn bei EÜR nicht](umzug.md#was-nicht-übernommen-wird), weil es 70 % abzöge. Konten ohne passende Kategorie in Haben, etwa Zinsen oder abzugsfähige Verspätungszuschläge (4396 / 6436), als „Sonstiger Aufwand“ mit dem Namen des Kontos |
+| Konto einer Ausgabenkategorie, etwa SKR03 4930 / SKR04 6815 | diese Kategorie, hier Bürobedarf; der nicht abzugsfähige Teil einer Bewirtung (4654 / 6644) zählt zur Bewirtung. Steht bei einem offenen Beleg nur dieses Konto und nicht das der abzugsfähigen Bewirtung, oder stehen dort mehr als 30 % der Bewirtung (ohne Trinkgeld), [übernimmt Haben den Beleg bei EÜR nicht](umzug.md#was-nicht-übernommen-wird). Es zöge sonst zu viel ab. Konten ohne passende Kategorie in Haben, etwa Zinsen oder abzugsfähige Verspätungszuschläge (4396 / 6436), als „Sonstiger Aufwand“ mit dem Namen des Kontos |
 | Privat, Geldtransit, Darlehen, Umsatzsteuer, bei GmbH und UG Gesellschafter, Kapital und Steuern vom Einkommen; Anlagekonten | Name des Kontos, bei verwandten Konten ein gemeinsamer wie „Umsatzsteuerforderungen und -verbindlichkeiten“; [weder Einnahme noch Ausgabe](#weder-einnahme-noch-ausgabe) bzw. Anlage ([Schritt 4](#schritt-4-anlagen-übernehmen)) |
 | Nicht abzugsfähige Zinsen und Zuschläge zu Steuern, etwa § 233a AO (2105 / 7308) oder Verspätungszuschläge (4397 / 6437) | Name des Kontos; wie die Gewerbesteuer keine Betriebsausgabe ([Steuerzahlungen](bank-steuern-darlehen.md#steuerzahlungen)). Bei GmbH und UG weder Einnahme noch Ausgabe, im Einzelunternehmen im Abgleich Ausgabe. Offen übernimmt Haben sie nicht: die Zahlung im Bankabgleich als „Steuerzahlung“ zuordnen |
 | Erlöskonto | Erlöse |
@@ -152,7 +152,7 @@ Ein erneuter Abruf ergänzt, was in sevDesk neu ist. Was du in Haben geändert o
 
 **Eigene Kategorien** aus sevDesk haben keine Nummer nach SKR03 und SKR04, nur die Nummer im Kontenrahmen deines sevDesk-Kontos. Haben liest sie mit dem Kontenrahmen ab, den sevDesk dazu nennt. Eine eigene Kategorie „Darlehen“ auf 1705 zählt dann wie das Darlehenskonto. Eine Nummer, die der DATEV-Kontenrahmen nicht kennt (etwa 4531), bleibt „Sonstiges“, ebenso jede eigene Kategorie aus einem anderen Kontenrahmen als SKR03 und SKR04. Ein früherer Abruf hat die Nummer nicht mitgeholt: Ruf einmal erneut ab.
 
-Ein übernommener offener Ausgabebeleg bekommt die Kategorie der Position mit dem größten Nettobetrag. **Trinkgeld** führt sevDesk neben den Positionen. Haben nimmt es ohne Umsatzsteuer zur Kategorie der Position mit dem größten Nettobetrag, bei einer Bewirtung also zur Bewirtung. Das gilt auch für Belege aus einem früheren Abruf, du musst nicht erneut abrufen. Belege, die du vorher schon in Haben übernommen hast, behalten ihre Aufteilung: Dort steckt das Trinkgeld im Netto des Steuersatzes mit dem größten Nettobetrag.
+Ein übernommener offener Ausgabebeleg behält die Kategorie jeder Position. Positionen mit gleicher Kategorie und gleichem Steuersatz fasst Haben zusammen. **Trinkgeld** führt sevDesk neben den Positionen. Haben nimmt es ohne Umsatzsteuer zur Kategorie der Position mit dem größten Nettobetrag, bei einer Bewirtung also zur Bewirtung. Das gilt auch für Belege aus einem früheren Abruf, du musst nicht erneut abrufen. Belege, die du vorher schon in Haben übernommen hast, behalten ihre Aufteilung: Dort steckt das Trinkgeld im Netto des Steuersatzes mit dem größten Nettobetrag.
 
 ### Weder Einnahme noch Ausgabe
 
@@ -227,7 +227,13 @@ Zu jedem Bankkonto in Haben, das zu einem Zahlungskonto in sevDesk passt (gleich
 
 ### Tags, Kontaktfelder und Verlauf
 
-Tags, eigene Kontaktfelder und der Verlauf (Notizen und Einträge von sevDesk) kommen nur ins Archiv und in den Jahresexport (`sevdesk/kontaktfelder.csv`, `sevdesk/verlauf.csv`, Spalte „Tags“ in `belege.csv`), ohne Wirkung auf Buchung und Steuer.
+Tags, eigene Kontaktfelder und der Verlauf (Notizen und Einträge von sevDesk) kommen ins Archiv und in den Jahresexport (`sevdesk/kontaktfelder.csv`, `sevdesk/verlauf.csv`, Spalte „Tags“ in `belege.csv` und `auftraege.csv`), ohne Wirkung auf Buchung und Steuer.
+
+Die Tags deiner Kontakte übernimmt Haben zusätzlich als [Tags am Kontakt](kontakte.md#tags). Tags an Belegen und Aufträgen bleiben im Archiv, ebenso die an Ansprechpartnern, die in Haben keine eigenen Kontakte sind.
+
+- **Weiterer Abruf:** Er ergänzt neue Zuordnungen aus sevDesk, bei einem umbenannten Tag am neuen Namen. Was du in Haben entfernt, zusammengeführt oder gelöscht hast, holt er nicht zurück. Trägt in sevDesk ein weiterer Kontakt einen Tag, den es in Haben so nicht mehr gibt, steht er unter den offenen Punkten. Von Hand vergebene Tags bleiben. Das gilt nicht über einen [Umzug in eine neue Instanz](einrichtung-echtbetrieb.md) hinweg: Ein Abruf dort bringt entfernte und umbenannte Tags wieder.
+- **Andere Namen:** Ein Tag hat in Haben kein Komma und höchstens 40 Zeichen. Aus „Messe, Köln“ wird „Messe Köln“, ein längerer Name wird gekürzt. Der Abruf nennt solche Tags als Hinweis unter den offenen Punkten, übernommen sind sie trotzdem.
+- **Umzug schon fertig:** Hast du mit Version 0.17 oder neuer abgerufen, liegen die Tags im Archiv. Haben ordnet sie nach dem Update beim Start von selbst zu, auch wenn es das Konto in sevDesk nicht mehr gibt. Aus einem älteren Abruf fehlen sie. Hole sie mit **Erneut abrufen**, solange das Konto besteht.
 
 ### Dateiablage, Zeiten und Textvorlagen
 

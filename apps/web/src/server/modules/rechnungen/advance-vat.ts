@@ -12,8 +12,8 @@ import {
 } from "@haben/core";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
-import { datevKostenstellenProblem, openBooks, post } from "../buchhaltung/index.ts";
-import { loadAdvanceVatPlan, ausAltenBuechern, refundOnly } from "./advance-vat-plan.ts";
+import { datevKostenstellenProblem, openBooks, post, type Posting } from "../buchhaltung/index.ts";
+import { loadAdvanceVatPlan, ausAltenBuechern, refundOnly, type ManagedAdvancePlan } from "./advance-vat-plan.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { rechnungKost1Gewichte } from "./rechnung-kost1.ts";
 import { invoiceTaxReader, zeilenZurRechnung } from "./invoice-tax.ts";
@@ -23,7 +23,12 @@ type Invoice = typeof schema.invoices.$inferSelect;
 /** Betroffene Anzahlung oder die in einer Schlussrechnung abgezogenen neuen Anzahlungen. */
 async function affectedAdvances(tx: Tx, invoiceId: string) {
   const [invoice] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
-  if (!invoice) return [];
+  return invoice ? betroffeneAnzahlungen(tx, invoice) : [];
+}
+
+/** Wie affectedAdvances, auch für einen Beleg, den es noch nicht gibt (Buchungsvorschau, #3743) */
+export async function betroffeneAnzahlungen(tx: Tx, invoice: Invoice) {
+  const invoiceId = invoice.id;
   const original = await invoiceTaxReader(tx).original(invoice);
   // KU hat keine Anzahlungs-USt, benötigt bei GmbH/UG aber denselben Bilanzierungsanschluss.
   if (
@@ -106,6 +111,56 @@ export async function lockInvoice(tx: Tx, id: string) {
 }
 
 /**
+ * Die Umbuchungen zwischen zwei Ständen des Plans, ohne zu buchen; null, wenn sich nichts ändert. Das Festschreiben bucht
+ * sie, die Buchungsvorschau zeigt sie (#3743).
+ */
+export async function steuerUmbuchungen(
+  tx: Tx,
+  originalId: string,
+  before: Pick<ManagedAdvancePlan, "postingChanges" | "balanceChanges">,
+  after: ManagedAdvancePlan,
+  gewichte: ReadonlyMap<BasisPoints, readonly Kost1Betrag[]>,
+): Promise<{ books: Awaited<ReturnType<typeof openBooks>>; postings: Posting[] } | null> {
+  const changes = advanceVatDifference(before.postingChanges, after.postingChanges);
+  const balanceChanges = advanceBalanceDifference(before.balanceChanges, after.balanceChanges).filter(
+    (change) => !after.transitionStart || change.date >= after.transitionStart,
+  );
+  if (!changes.length && !balanceChanges.length) return null;
+  const books = await openBooks(tx);
+  const postings: Posting[] = [];
+  const stand: TaxShare[] = before.postingChanges.flatMap((change) => change.shares);
+  for (const { date, shares } of changes) {
+    const kost1 = gewichte.size > 0 ? folgeKost1(gewichte, stand, shares) : undefined;
+    stand.push(...shares);
+    const lines = advanceUsesPayments(after.original.taxTreatment)
+      ? await zeilenZurRechnung(
+          tx,
+          after.original,
+          invoicePaymentPosting(totalsFromTaxes(shares), 0, books.kontenrahmen, "ist", shares, after.original.taxTreatment, kost1),
+        )
+      : advanceReportingPosting(shares, books.kontenrahmen, after.original.taxTreatment, kost1);
+    if (!lines.length) continue;
+    postings.push({
+      date,
+      description: after.kind === "refund" ? `Umsatzsteuer bis zur Rückzahlung ${after.original.number}` : `Umsatzsteuer Anzahlung ${after.original.number}`,
+      sourceType: "invoice",
+      sourceId: originalId,
+      // Nur Steuerumbuchung, Bank/Kasse und Forderung bleiben in der normalen Zahlungsbuchung.
+      lines,
+    });
+  }
+  const { kind, variant, advanceType, number } = after.original;
+  const balanceDescription =
+    kind === "rechnung" && variant === null && advanceType === null ? `Erlösabgrenzung Rechnung ${number}` : `Bilanzierung Anzahlung ${number}`;
+  for (const { date, lines } of balanceChanges) {
+    const problem = datevKostenstellenProblem(books, { date, lines, description: balanceDescription });
+    if (problem) throw new InvoiceError(problem);
+    postings.push({ date, description: balanceDescription, sourceType: "invoice", sourceId: originalId, lines });
+  }
+  return { books, postings };
+}
+
+/**
  * Persistenz von Zahlung, Ausbuchung und Festschreibung: dieselbe Nebenbuchrechnung vor und nach der Änderung.
  * Keine Rückrechnung aus Kontenrollen und keine zweite Formel. Die Rechnungssperre hält beide Stände zusammen;
  * bei einem Fehler rollen Quelldatensatz, normale Buchung und Steuerumbuchung gemeinsam zurück.
@@ -124,49 +179,11 @@ export async function withAdvanceVatChange<T>(
   const result = await work();
   for (const [i, original] of originals.entries()) {
     const after = await loadAdvanceVatPlan(original, tx);
-    const changes = advanceVatDifference(before[i]!.postingChanges, after.postingChanges);
-    const balanceChanges = advanceBalanceDifference(before[i]!.balanceChanges, after.balanceChanges).filter(
-      (change) => !after.transitionStart || change.date >= after.transitionStart,
-    );
-    if (!changes.length && !balanceChanges.length) continue;
-    const books = await openBooks(tx);
     // KOST1 der Steuer und Meldebasis folgt den Erlösen der Rechnung (#484); bis dahin Gebuchtes ist der Stand davor
     const gewichte = erloese && erloese.size > 0 && original.id === invoiceId ? erloese : await rechnungKost1Gewichte(tx, original.id);
-    const stand: TaxShare[] = before[i]!.postingChanges.flatMap((change) => change.shares);
-    for (const { date, shares } of changes) {
-      const kost1 = gewichte.size > 0 ? folgeKost1(gewichte, stand, shares) : undefined;
-      stand.push(...shares);
-      const lines = advanceUsesPayments(after.original.taxTreatment)
-        ? await zeilenZurRechnung(
-            tx,
-            after.original,
-            invoicePaymentPosting(totalsFromTaxes(shares), 0, books.kontenrahmen, "ist", shares, after.original.taxTreatment, kost1),
-          )
-        : advanceReportingPosting(shares, books.kontenrahmen, after.original.taxTreatment, kost1);
-      if (!lines.length) continue;
-      await post(tx, books, {
-        date,
-        description: after.kind === "refund" ? `Umsatzsteuer bis zur Rückzahlung ${after.original.number}` : `Umsatzsteuer Anzahlung ${after.original.number}`,
-        sourceType: "invoice",
-        sourceId: original.id,
-        // Nur Steuerumbuchung, Bank/Kasse und Forderung bleiben in der normalen Zahlungsbuchung.
-        lines,
-      });
-    }
-    const { kind, variant, advanceType, number } = after.original;
-    const balanceDescription =
-      kind === "rechnung" && variant === null && advanceType === null ? `Erlösabgrenzung Rechnung ${number}` : `Bilanzierung Anzahlung ${number}`;
-    for (const { date, lines } of balanceChanges) {
-      const problem = datevKostenstellenProblem(books, { date, lines, description: balanceDescription });
-      if (problem) throw new InvoiceError(problem);
-      await post(tx, books, {
-        date,
-        description: balanceDescription,
-        sourceType: "invoice",
-        sourceId: original.id,
-        lines,
-      });
-    }
+    const umbuchungen = await steuerUmbuchungen(tx, original.id, before[i]!, after, gewichte);
+    if (!umbuchungen) continue;
+    for (const posting of umbuchungen.postings) await post(tx, umbuchungen.books, posting);
   }
   return result;
 }

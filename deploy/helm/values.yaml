@@ -15,8 +15,8 @@ app:
   # Geheime Umgebungsvariablen; das Chart legt daraus ein Secret an. Pflicht sind die beiden Schlüssel
   # (je `openssl rand -base64 32`, zusätzlich im Passwortmanager sichern), ohne postgresql.enabled auch DATABASE_URL,
   # für getrennte Datenbankrollen dazu MIGRATION_DATABASE_URL. Weitere geheime Werte wie ANTHROPIC_API_KEY,
-  # OIDC_CLIENT_SECRET, EXTRACTION_API_KEY, ENABLE_BANKING_KEY, HABEN_SETUP_CODE oder HABEN_METRICS_TOKEN gehören
-  # ebenfalls hierher.
+  # OIDC_CLIENT_SECRET, EXTRACTION_API_KEY, ENABLE_BANKING_KEY, HABEN_SETUP_CODE, HABEN_METRICS_TOKEN,
+  # HABEN_MAIL_SMTP_PASSWORD, HABEN_MAIL_IMAP_PASSWORD oder HABEN_SYSTEM_SMTP_URL gehören ebenfalls hierher.
   secretEnv:
     BETTER_AUTH_SECRET: ""
     HABEN_ENCRYPTION_KEY: ""
@@ -53,6 +53,9 @@ app:
 postgresql:
   # false: eigene Datenbank, etwa CloudNativePG; die Zugänge dann in app.secretEnv
   enabled: true
+  # Nur zum Prüfen der gesperrten Datenbank (#3450). Name eines vorhandenen Secrets mit tls.crt, tls.key
+  # und token. Erfordert networkPolicy.enabled und einen privilegierten Datenbank-Pod. Leer lässt alles wie bisher.
+  unlockSecret: ""
   image: docker.io/tristanteu/haben-db
   # Gilt für Datenbank und Backup, ohne Angabe image.tag. Beim Zurücknehmen eines Updates hier die neue Version
   # eintragen: haben-db hebt den Bestand auf eine neue PostgreSQL-Version an und kann nicht zurück, und das Backup

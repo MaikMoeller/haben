@@ -21,7 +21,7 @@ const finalizeRequestSchema = z
   .strict()
   .register(requestSchemas, { id: "InvoiceFinalize" });
 
-const versandSchema = z
+export const versandSchema = z
   .object({
     status: z
       .enum(["gesendet", "schon_gesendet", "nicht_verlangt", "fehlgeschlagen"])

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 /**
  * Anbindung an die ERiC-Bibliothek (libericapi.so) über koffi.
  * Wird nur im Worker-Prozess geladen: ein Absturz der nativen Bibliothek
@@ -41,6 +41,13 @@ export interface EricRequest {
   pdfPath?: string;
   /** nur bei postfach: für den Download über Otto */
   herstellerId?: string;
+  /** nur bei einer Echtübermittlung */
+  echt?: {
+    /** Diese Datei legt der Worker an, unmittelbar bevor ERiC den Sendeauftrag bekommt; fehlt sie, ist nichts gesendet */
+    markierung: string;
+    /** Nach so vielen Sekunden ohne Antwort von ELSTER meldet ERiC selbst einen Fehler (transfer.response_timeout, Entwicklerhandbuch 45.2.6.0, Kap. 4.1.2.1) */
+    antwortfrist: number;
+  };
 }
 
 /** Ein heruntergeladener Anhang; Inhalt base64, weil er per IPC als JSON reist */
@@ -86,6 +93,7 @@ interface EricApi {
   EricGetHandleToCertificate: (hToken: number[], iInfoPinSupport: number[], pathToKeystore: string) => number;
   EricCloseHandleToCertificate: (hToken: number) => number;
   EricVersion: (puffer: Puffer) => number;
+  EricEinstellungSetzen: (name: string, wert: string) => number;
   /** Bis ERiC 43, mit Transferhandle zwischen cryptoParameter und rueckgabeXmlPuffer */
   EricBearbeiteVorgang43: (
     datenpuffer: string,
@@ -145,6 +153,7 @@ async function loadEric(libraryPath: string): Promise<EricApi> {
     EricGetHandleToCertificate: lib.func("int EricGetHandleToCertificate(_Out_ uint32_t *hToken, _Out_ uint32_t *iInfoPinSupport, const char *pathToKeystore)"),
     EricCloseHandleToCertificate: lib.func("int EricCloseHandleToCertificate(uint32_t hToken)"),
     EricVersion: lib.func("int EricVersion(EricRueckgabepufferHandle rueckgabeXmlPuffer)"),
+    EricEinstellungSetzen: lib.func("int EricEinstellungSetzen(const char *name, const char *wert)"),
     EricBearbeiteVorgang43: lib.func(
       "int EricBearbeiteVorgang(const char *datenpuffer, const char *datenartVersion, uint32_t bearbeitungsFlags, " +
         "const eric_druck_parameter_t *druckParameter, const eric_verschluesselungs_parameter_t *cryptoParameter, " +
@@ -212,6 +221,11 @@ export async function runEric(config: EricConfig, request: EricRequest): Promise
     const hauptversion = ericHauptversion(eric);
     const mitTransferhandle = hauptversion !== null && hauptversion < 44;
     const datenabholung = request.datenartVersion.startsWith("Postfach");
+    if (request.echt) {
+      // Lehnt ERiC die Einstellung ab, wartet es unbegrenzt, und die Zeitgrenze des Clients greift
+      eric.EricEinstellungSetzen("transfer.response_timeout", String(request.echt.antwortfrist));
+      writeFileSync(request.echt.markierung, "");
+    }
     const first = bearbeiteVorgang(eric, request, flags, druck, crypto, mitTransferhandle, datenabholung, request.xml);
     const { code, serverResponseXml } = first;
     const result: EricRawResult = { ...first, transferTicket: parseTransferTicket(serverResponseXml) };

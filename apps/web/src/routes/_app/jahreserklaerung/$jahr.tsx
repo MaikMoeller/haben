@@ -6,6 +6,7 @@ import { EricHinweis } from "../../../components/EricHinweis.tsx";
 import { getAnnualReturns } from "../../../server/functions/annual.ts";
 import styles from "../../../styles/auswertungen.css?url";
 import { TaxYearStatus } from "../../../components/jahreserklaerung/TaxYearStatus.tsx";
+import { EinzelGewerbesteuer } from "./-einzel-gewerbesteuer.tsx";
 import { EstSection } from "./-jahr-est.tsx";
 import { GbrGewerbesteuer } from "./-gbr-gewerbesteuer.tsx";
 import { GbrSection } from "./-gbr.tsx";
@@ -73,7 +74,10 @@ function AnnualPage() {
       <div className="stack">
         <UstSection data={data} />
         {data.gewinnermittlung !== "bilanz" && <EuerSection data={data} />}
-        {data.est && <EstSection year={data.year} est={data.est} laufend={data.laufend} />}
+        {data.est && data.einzelGewerbesteuer && (
+          <EinzelGewerbesteuer key={data.year} year={data.year} gewinnermittlung={data.est.gewinnermittlung} daten={data.einzelGewerbesteuer} />
+        )}
+        {data.est && <EstSection year={data.year} est={data.est} gewst={data.einzelGewerbesteuer} laufend={data.laufend} />}
         {data.gbr && <GbrSection report={data.gbr} vermerkt={data.euer.submitted !== null} />}
         {data.gbrGewerbesteuer && <GbrGewerbesteuer key={data.year} data={data} daten={data.gbrGewerbesteuer} />}
         {data.gbrKapital && <GbrKapitalSection kapital={data.gbrKapital} />}

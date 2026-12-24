@@ -210,7 +210,7 @@ describe.skipIf(!testDatabaseUrl)("Zusätzliche Anhänge an Rechnungen (Postgres
     });
 
     const mailDraft = await invoiceMail.invoiceMailDraft(id);
-    expect(mailDraft.attachments).toEqual([`Rechnung-${final.number}.pdf`, `Rechnung-${final.number}-cii.xml`]);
+    expect(mailDraft.attachments).toEqual([`Rechnung-${final.number}-Testfirma.pdf`, `Rechnung-${final.number}-cii-Testfirma.xml`]);
     expect(mailDraft.extraAttachments.map((a) => a.filename)).toEqual(["stundenzettel.pdf", "intern.pdf"]);
 
     const result = await invoiceMail.sendInvoiceMail(actor, id, {
@@ -220,7 +220,7 @@ describe.skipIf(!testDatabaseUrl)("Zusätzliche Anhänge an Rechnungen (Postgres
       attachmentIds: [zettel.id],
     });
     expect(result.ok).toBe(true);
-    const files = [`Rechnung-${final.number}.pdf`, `Rechnung-${final.number}-cii.xml`, "stundenzettel.pdf"];
+    const files = [`Rechnung-${final.number}-Testfirma.pdf`, `Rechnung-${final.number}-cii-Testfirma.xml`, "stundenzettel.pdf"];
     expect(sent[0]!.attachments!.map((a) => a.filename)).toEqual(files);
     // Der JSON-Transport von nodemailer legt den Inhalt als Base64 ab
     expect(Buffer.from(String(sent[0]!.attachments![2]!.content), "base64").toString()).toContain("Stundenzettel");

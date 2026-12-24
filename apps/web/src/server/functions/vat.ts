@@ -25,7 +25,8 @@ import {
   dauerfristFor,
   dauerfristOverview,
   ersterBuchungsmonat,
-  ersterBuchungszeitraum,
+  ersterVoranmeldungszeitraum,
+  voranmeldungenAb,
   aeltesterOffenerZeitraum,
   frequencyOverview,
   kz39For,
@@ -48,7 +49,7 @@ import {
 import { UserError } from "../errors.ts";
 import { MAX_DOCUMENT_SIZE } from "../modules/belege/index.ts";
 import { abgleichIssues, kleinunternehmerStand, vatAbgleich } from "../modules/auswertungen/index.ts";
-import { elsterClient, elsterMode, loadActiveCertificate, starteAuftrag } from "../modules/elster/index.ts";
+import { elsterClient, elsterMode, loadActiveCertificate, SPERRE, starteAuftrag, unklareUebermittlung } from "../modules/elster/index.ts";
 import { env } from "../env.ts";
 import { authMiddleware } from "../middleware.ts";
 import { openAppealDeadlines, ueberfaelligeFristen } from "../modules/finanzamt/index.ts";
@@ -103,7 +104,9 @@ export const getVatPeriod = createServerFn({ method: "GET" })
       // Mit Dauerfristverlängerung einen Monat später (§ 46 UStDV)
       dueDate: dueDate(period, company.bundesland, dauerfrist.active),
       /** Dauerfristverlängerung und Sondervorauszahlung des Jahres */
-      dauerfrist,
+      dauerfrist: { ...dauerfrist, unklar: await unklareUebermittlung(SPERRE.dauerfrist(period.year)) },
+      /** Übermittlung des Entwurfs, deren Ausgang der Nutzer klären muss (#2941) */
+      unklar: current && (await unklareUebermittlung(SPERRE.ustva(current.id))),
       /** Abzug der Sondervorauszahlung, nur in der letzten Voranmeldung des Jahres */
       kz39: await kz39For(period),
       /** Zeiträume zur Auswahl nach der Einstellung: der laufende und die der letzten zwölf Monate */
@@ -115,8 +118,8 @@ export const getVatPeriod = createServerFn({ method: "GET" })
       kleinunternehmer,
       /** Mehrere Betriebe eingeschaltet: Die Seite verweist auf die Umsatzsteuer je Betrieb (#484) */
       betriebe: betriebeAktiv(company),
-      /** Zählt der Zeitraum wie bei den Fristen (ab dem ersten Buchungsmonat, #2103)? Nur dann wird er ohne Anmeldung überfällig */
-      pflichtig: zeitraumZaehlt(settings, await ersterBuchungszeitraum(today()), period, kleinunternehmer),
+      /** Zählt der Zeitraum wie bei den Fristen (`voranmeldungenAb`, #2103)? Nur dann wird er ohne Anmeldung überfällig */
+      pflichtig: zeitraumZaehlt(settings, await ersterVoranmeldungszeitraum(today()), period, kleinunternehmer),
       current,
       returns,
       submissions,
@@ -143,7 +146,7 @@ export const getVatPeriod = createServerFn({ method: "GET" })
   });
 
 /**
- * Zeitraum, den /umsatzsteuer öffnet: der älteste abgelaufene, der noch nicht abgegeben ist, ab dem ersten Buchungsmonat
+ * Zeitraum, den /umsatzsteuer öffnet: der älteste abgelaufene, der noch nicht abgegeben ist, ab `voranmeldungenAb`
  * wie bei den Fristen (#2103); sind alle abgegeben, der zuletzt abgelaufene. Nie der laufende (§ 18 Abs. 1 UStG).
  */
 export const getOpenFilingPeriodKey = createServerFn({ method: "GET" })
@@ -190,8 +193,8 @@ export const getOverview = createServerFn({ method: "GET" })
         .filter((p) => p.offen !== 0)
         .map((p) => ({ vatReturnId: p.vatReturnId, year: p.year, month: p.month, offen: p.offen, faellig: p.faellig, berichtigt: p.berichtigt })),
       dueDate: dueDate(period, company.bundesland, await dauerfristFor(period.year)),
-      /** Wie bei den Fristen: Was vor dem ersten Buchungsmonat endete, ist in der Übersicht nicht fällig */
-      ersterBuchungsmonat: await ersterBuchungsmonat(today(now)),
+      /** Wie bei den Fristen: Was vor der ersten Voranmeldung aus Haben endete, ist in der Übersicht nicht fällig */
+      voranmeldungenAb: voranmeldungenAb(company, await ersterBuchungsmonat(today(now))),
       /** Von der Voranmeldung befreit: keine Aufgabe zur Voranmeldung */
       exempt: ended === null || periodProblem(settings, period) !== null,
       /** Vormonat, für den Umsatz in der Übersicht */

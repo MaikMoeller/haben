@@ -32,6 +32,11 @@ test.afterAll(async () => {
 
 const go = (path: string) => gehe(page, path);
 
+/** Die Firma „Mustermann IT · Max Mustermann“ am Ende der Dateinamen (#2535) */
+const BETRIEB = "Mustermann-IT-Max-Mustermann";
+/** Anhänge des neuesten Versands im Mail-Protokoll, wenn es mehrere sind: je Name ein Eintrag */
+const anhaengeImProtokoll = () => page.getByRole("region", { name: "Per E-Mail" }).getByRole("list", { name: "Anhänge:" }).first().getByRole("listitem");
+
 test("Rechnung per E-Mail: Zugang einrichten, Vorlagen mit Auswahl beim Versand (#2501), Fehler im Protokoll", async () => {
   await go("/einstellungen?bereich=email");
   const zugang = page.getByRole("form", { name: "E-Mail-Versand" });
@@ -119,7 +124,7 @@ test("Rechnung per E-Mail: Zugang einrichten, Vorlagen mit Auswahl beim Versand 
   await bereich.getByRole("button", { name: "Rechnung senden" }).click();
   const formular = bereich.getByRole("form", { name: "Rechnung per E-Mail senden" });
   await expect(formular.getByLabel("Betreff", { exact: true })).toHaveValue(/^Rechnung \d{4}-\d{3} von Mustermann IT/);
-  await expect(formular.getByText(/Anhang: Rechnung-\d{4}-\d{3}\.pdf/)).toBeVisible();
+  await expect(formular.getByText(new RegExp(`Anhang: Rechnung-\\d{4}-\\d{3}-${BETRIEB}\\.pdf`))).toBeVisible();
   // Auswahl der Vorlage: setzt den Text mit eingesetzten Platzhaltern; nach eigenen Änderungen fragt Haben vorher
   const vorlage = formular.getByRole("combobox", { name: "Vorlage", exact: true });
   await expect(vorlage).toHaveText("Standard");
@@ -210,6 +215,9 @@ test("Anhänge an der Rechnung: PDF hochladen, entfernen, festschreiben und beim
   const download = await page.request.get((await anhaenge.getByRole("link", { name: "stundenzettel.pdf herunterladen" }).getAttribute("href"))!);
   expect(download.headers()["content-type"]).toBe("application/pdf");
   expect((await download.body()).toString()).toContain("Stundenzettel");
+  const rechnungDatei = page.waitForEvent("download");
+  await page.getByRole("link", { name: "PDF herunterladen", exact: true }).click();
+  expect((await rechnungDatei).suggestedFilename()).toBe(`Rechnung-${number}-${BETRIEB}.pdf`);
 
   // Der Zugang aus dem Test davor zeigt auf einen Port ohne Mailserver: der Versand scheitert, das Protokoll nennt die Dateien
   const bereich = page.getByRole("region", { name: "Per E-Mail" });
@@ -222,7 +230,7 @@ test("Anhänge an der Rechnung: PDF hochladen, entfernen, festschreiben und beim
   await expect(formular.getByRole("alert")).toContainText("Nicht gesendet");
   await page.reload();
   await warteAufHydrierung(page);
-  await expect(page.getByRole("region", { name: "Per E-Mail" })).toContainText(`Anhang: Rechnung-${number}.pdf, stundenzettel.pdf`);
+  await expect(anhaengeImProtokoll()).toHaveText([`Rechnung-${number}-${BETRIEB}.pdf`, "stundenzettel.pdf"]);
 
   // Abgewählt geht nur die Rechnung mit
   // Kein Versand ging durch, der Knopf heißt also weiter „Rechnung senden“
@@ -234,7 +242,7 @@ test("Anhänge an der Rechnung: PDF hochladen, entfernen, festschreiben und beim
   await expect(zweites.getByRole("alert")).toContainText("Nicht gesendet");
   await page.reload();
   await warteAufHydrierung(page);
-  await expect(page.getByRole("region", { name: "Per E-Mail" })).toContainText(new RegExp(`Anhang: Rechnung-${number}\\.pdf(?!, )`));
+  await expect(page.getByRole("region", { name: "Per E-Mail" })).toContainText(`Anhang: Rechnung-${number}-${BETRIEB}.pdf`);
 
   // Nachreichen direkt in der Karte „Anhänge“: dauerhaft gespeichert, kein Entfernen-Knopf
   await anhaenge.locator('input[type="file"]').setInputFiles([{ name: "nachtrag.pdf", mimeType: "application/pdf", buffer: attachmentPdf("Nachtrag") }]);
@@ -261,9 +269,7 @@ test("Anhänge an der Rechnung: PDF hochladen, entfernen, festschreiben und beim
   await expect(drittes.getByRole("button", { name: /vor dem Senden entfernen/ })).toHaveCount(0);
   await expect(anhaenge.getByRole("link", { name: "abnahme-neu.pdf (öffnet in neuem Tab)", exact: true })).toBeVisible();
   await expect(anhaenge.getByRole("button", { name: /entfernen/ })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Per E-Mail" })).toContainText(
-    `Anhang: Rechnung-${number}.pdf, stundenzettel.pdf, nachtrag.pdf, abnahme-neu.pdf`,
-  );
+  await expect(anhaengeImProtokoll()).toHaveText([`Rechnung-${number}-${BETRIEB}.pdf`, "stundenzettel.pdf", "nachtrag.pdf", "abnahme-neu.pdf"]);
 });
 
 test("Anhänge in die E-Rechnung: im Entwurf einschalten, beim Festschreiben stehen sie im XML (#1279)", async () => {
@@ -347,7 +353,7 @@ test("Anhänge am Angebot: PDF im Entwurf hochladen, festschreiben, beim Versand
   await expect(formular.getByRole("alert")).toContainText("Nicht gesendet");
   await page.reload();
   await warteAufHydrierung(page);
-  await expect(page.getByRole("region", { name: "Per E-Mail" })).toContainText(`Anhang: Angebot-${number}.pdf, AGB.pdf`);
+  await expect(anhaengeImProtokoll()).toHaveText([`Angebot-${number}-${BETRIEB}.pdf`, "AGB.pdf"]);
 
   // Kopieren legt einen Entwurf mit denselben Anhängen an, die sich dort wieder ändern lassen
   const original = page.url();
@@ -865,6 +871,14 @@ test("Verrechnung: Korrektur gegen die Rechnung ausgleichen, Rest sinkt, Aufhebe
   await page.getByRole("button", { name: "Festschreiben" }).click();
   await bestaetigen(page, "Festschreiben");
   await expect(page.getByText(/Festgeschrieben/).first()).toBeVisible({ timeout: 30_000 });
+
+  // Bar kassiert bei offener Korrektur: Die Kasse bucht den Rest nicht als Skonto aus, ihr Hinweis beginnt mit der Bareinnahme
+  await go(`/kasse?rechnung=${new URL(rechnungUrl).pathname.split("/").pop()}`);
+  const bar = page.getByRole("form", { name: "Kassenbuchung eintragen" });
+  await expect(bar.getByLabel("Betrag (€)")).toHaveValue("119,00");
+  await bar.getByLabel("Betrag (€)").fill("90,00");
+  await expect(bar).toContainText("Trage hier nur die Bareinnahme ein, verrechne danach an der Rechnung die Korrektur");
+  await expect(bar.getByRole("checkbox", { name: /als Skonto ausbuchen/ })).toHaveCount(0);
 
   // Zurück auf die Rechnung: der Rest steht bei 119,00 EUR, die Verrechnung fehlt noch
   await gehe(page, rechnungUrl);

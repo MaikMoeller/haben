@@ -1,13 +1,14 @@
 import { type Discount, parseEuro, parseQuantity } from "@haben/core";
 import type { ReactNode } from "react";
 import { emptyLine, type LineState, nullPosition, type PositionsFeld, type PositionsKostenstellen, toLineState } from "../lib/editor-lines.ts";
+import type { RabattHinweis } from "../lib/serien-artikel.ts";
 import { LineArbeitskosten } from "./ArbeitskostenField.tsx";
 import type { ArticleOption } from "./ArticleCombobox.tsx";
 import { Field } from "./Field.tsx";
 import { LineZahlen } from "./InvoiceEditorLineRow.tsx";
 import { LineDetailField } from "./LineDescription.tsx";
 import { ItemNumberField, LineNameField } from "./LineFields.tsx";
-import { ZeroHint } from "./LineErrors.tsx";
+import { DiscountHint, discountHintId, ZeroHint } from "./LineErrors.tsx";
 import { LineActions, LineHeader } from "./LineHeader.tsx";
 import { lineLayoutActions } from "./LineLayout.tsx";
 import type { ActionMenuItem } from "./MoreActionsMenu.tsx";
@@ -15,7 +16,7 @@ import { KindTag } from "./QuoteLines.tsx";
 
 export type { LineState } from "../lib/editor-lines.ts";
 
-// Serie und direkte Auftragsbestätigung teilen die Position. Nur im Auftrag gibt es Katalog und Rabatt.
+// Serie und direkte Auftragsbestätigung teilen die Position. Einen Positionsrabatt gibt es nur im Auftrag.
 export type Rate = 1900 | 700 | 0;
 
 export type RecurringLine = PositionsKostenstellen & {
@@ -28,8 +29,9 @@ export type RecurringLine = PositionsKostenstellen & {
   taxRate: Rate;
   /** § 35a EStG (#712); fehlt bei Vorlagen von vor dem Feld */
   arbeitskosten?: boolean;
-  /** Überschrift, Zwischensumme und ausgeblendeter Preis auf dem Blatt (#2084); fehlen bei Vorlagen von vor den Feldern */
+  /** Überschrift, Textzeile (#1210), Zwischensumme und ausgeblendeter Preis auf dem Blatt (#2084); fehlen bei Vorlagen von vor den Feldern */
   heading?: string;
+  textAfter?: string;
   subtotalAfter?: boolean;
   hidePrice?: boolean;
 };
@@ -43,6 +45,7 @@ export type ParsedLine = RecurringLine & {
   itemNumber: string;
   arbeitskosten: boolean;
   heading: string;
+  textAfter: string;
   subtotalAfter: boolean;
   hidePrice: boolean;
   discount?: Discount | null;
@@ -63,6 +66,7 @@ export function parseLine(line: LineState, special: boolean): ParsedLine {
     taxRate: special ? (0 as Rate) : line.taxRate,
     arbeitskosten: line.arbeitskosten,
     heading: line.heading?.trim() ?? "",
+    textAfter: line.textAfter?.trim() ?? "",
     subtotalAfter: line.subtotalAfter,
     hidePrice: line.hidePrice,
     ...(line.kost1Id === undefined ? {} : { kost1Id: line.kost1Id }),
@@ -70,6 +74,14 @@ export function parseLine(line: LineState, special: boolean): ParsedLine {
     valid: quantity !== null && quantity > 0 && unitPrice !== null && line.description.trim() !== "",
   };
 }
+
+export type LineCatalog = {
+  articles: ArticleOption[];
+  onPick: (article: ArticleOption) => void;
+  /** Feld für den Positionsrabatt; fehlt es, meldet `rabattHinweis` einen Rabatt je Kunde, der nicht abgezogen wird */
+  mitRabatt: boolean;
+  rabattHinweis: RabattHinweis | null;
+};
 
 type RowProps = {
   zeile: {
@@ -88,7 +100,7 @@ type RowProps = {
     remove: (() => void) | null;
     duplicateActions?: ActionMenuItem[];
   };
-  catalog?: { articles: ArticleOption[]; onPick: (article: ArticleOption) => void } | undefined;
+  catalog: LineCatalog;
   special: boolean;
   /** Einzelpreise brutto (Name über dem Preis) */
   grossPrices: boolean;
@@ -112,6 +124,7 @@ export function RecurringLineRow(props: RowProps) {
     aktionen: { update, remove, duplicateActions = [] },
     catalog,
   } = props;
+  const { rabattHinweis } = catalog;
   return (
     <div className="line-row with-discount" data-line-key={line.key}>
       <LineHeader
@@ -136,9 +149,9 @@ export function RecurringLineRow(props: RowProps) {
             lineNumber={nummer}
             value={line.description}
             error={meldung("bezeichnung")}
-            articles={catalog?.articles.length ? catalog.articles : undefined}
+            articles={catalog.articles.length > 0 ? catalog.articles : undefined}
             onInput={(description) => update({ description })}
-            onPick={(article) => catalog?.onPick(article)}
+            onPick={catalog.onPick}
           />
           {props.arbeitskosten && (
             <Field className="line-cell" label="§ 35a EStG">
@@ -162,10 +175,12 @@ export function RecurringLineRow(props: RowProps) {
         currencyCode="EUR"
         grossPrices={props.grossPrices}
         fixedRate={props.special ? 0 : null}
-        mitRabatt={!!catalog}
+        mitRabatt={catalog.mitRabatt}
+        preisHinweisId={rabattHinweis ? discountHintId(line.key) : undefined}
         update={update}
       />
       {nullPosition(parsed) && <ZeroHint lineKey={line.key} />}
+      {rabattHinweis && <DiscountHint lineKey={line.key} {...rabattHinweis} />}
     </div>
   );
 }

@@ -280,6 +280,10 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer je Betrieb (Postgres, #484)", () =>
       const kosten = await zweiBetriebe();
       const id = await gemischterBeleg(kosten, wahl);
       await expect(documents.bookDocument(actor, id)).rejects.toThrow(/teile den Beleg auf/);
+      // Die Seite und die REST-API nennen den Grund an den Positionen
+      await expect(documents.bookDocument(actor, id)).rejects.toMatchObject({
+        hinweise: expect.arrayContaining([{ text: expect.stringContaining("teile den Beleg auf"), feld: "positions" }]),
+      });
       expect((await documents.getDocument(id))!.document.status).toBe("neu");
     }
   });

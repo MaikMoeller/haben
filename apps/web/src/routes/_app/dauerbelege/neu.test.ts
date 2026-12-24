@@ -2,7 +2,7 @@ import { createElement, type ComponentType, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ data: {} as Record<string, unknown>, aufrufe: [] as unknown[] }));
+const state = vi.hoisted(() => ({ data: {} as Record<string, unknown>, aufrufe: [] as unknown[], fehler: {} as Record<string, string | null> }));
 
 // Die Seite heißt Server Functions über useServerFn und zieht Kontakte für die Lieferantensuche nach
 vi.mock("../../../server/functions/dauerbelege.ts", () => ({
@@ -16,6 +16,7 @@ vi.mock("../../../server/functions/dauerbelege.ts", () => ({
 vi.mock("../../../server/functions/contacts.ts", () => ({ getContactDetail: vi.fn(), saveContact: vi.fn() }));
 vi.mock("../../../server/functions/company.ts", () => ({ getKontaktVorgaben: vi.fn() }));
 vi.mock("../../../server/functions/bankverbindungen.ts", () => ({ getBankverbindungAuswahl: vi.fn() }));
+vi.mock("../../../server/functions/markenprofile.ts", () => ({ getMarkenprofilAuswahl: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => async () => ({ id: "vorlage-1" }) }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options, useLoaderData: () => state.data, useRouteContext: () => ({ rechtsform: "gmbh" }) }),
@@ -24,6 +25,16 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => async () => {},
   useRouter: () => ({ invalidate: async () => {} }),
 }));
+
+// Die Fehler je Feld, wie das Formular sie beim Speichern prüft
+vi.mock("../../../lib/use-submit-check.ts", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../../lib/use-submit-check.ts")>();
+  const useSubmitCheck: typeof original.useSubmitCheck = (fehler, ...rest) => {
+    state.fehler = fehler as Record<string, string | null>;
+    return original.useSubmitCheck(fehler, ...rest);
+  };
+  return { ...original, useSubmitCheck };
+});
 
 import { Route } from "./neu.tsx";
 
@@ -55,6 +66,7 @@ describe("Dauerbeleg-Formular aus einem Beleg vorbelegen (#3298)", () => {
     return {
       belegId,
       datei: { href: `/api/beleg/${belegId}?download`, name: "abschlagsplan.pdf", groesse: "2 KB" },
+      hinweis: null as string | null,
       initial: {
         name: "Abschlag Nordlicht Energie",
         supplierName: "Nordlicht Energie",
@@ -122,6 +134,28 @@ describe("Dauerbeleg-Formular aus einem Beleg vorbelegen (#3298)", () => {
     expect(markup).toContain("In Vorlage übernommen");
     // Kein Hochladen: Die Datei steht fest, und der Beleg wird danach „In Vorlage übernommen“
     expect(markup).not.toContain('type="file"');
+  });
+
+  it("nennt den Grund, wenn der Beleg einen Steuersatz hat, den Dauerbelege nicht kennen (#2805)", () => {
+    state.data = angaben({ ...vorbelegung(), hinweis: "Dauerbelege kennen nur 19, 7 und 0 %, der Beleg weist 20 % aus." });
+    expect(rendern()).toMatch(/<div class="banner"[^>]*>.*der Beleg weist 20 % aus\./);
+    state.data = angaben({ ...vorbelegung(), hinweis: null });
+    expect(rendern()).not.toContain('class="banner"');
+  });
+
+  it("verlangt dann einen Steuersatz: Mit der vorgegebenen Null entstünde eine Vorlage ohne Vorsteuer (#2805)", () => {
+    const { initial, ...rest } = vorbelegung();
+    const leer = { ...initial, amounts: [{ taxRate: 0, net: 0, tax: 0, category: "sonstiges", description: "" }] };
+    const satzfehler = () =>
+      Object.entries(state.fehler)
+        .filter(([feld, text]) => feld.startsWith("satz-") && text !== null)
+        .map(([, text]) => text);
+    state.data = angaben({ ...rest, initial: leer, hinweis: "Dauerbelege kennen nur 19, 7 und 0 %, der Beleg weist 20 % aus." });
+    rendern();
+    expect(satzfehler()).toEqual(["Wähle den Satz oder oben „Nicht ausgewiesen“."]);
+    state.data = angaben({ ...rest, initial: leer, hinweis: null });
+    rendern();
+    expect(satzfehler()).toEqual([]);
   });
 
   it("zeigt ohne passende Vorlage das leere Formular", () => {

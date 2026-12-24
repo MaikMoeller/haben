@@ -72,8 +72,7 @@ const ersteBeschreibung = (texte: readonly (string | null | undefined)[]): strin
   return (text ?? "").trim();
 };
 
-/** Die eine Art einer Abrechnung (#3577, #3616, #3725), Wasser zuerst: Jede nicht-leere Beschreibung trägt `wasser` (auch „Abwasser“, „Wasser Grundpreis“).
- * Strom: Jede trägt ein Strom-Wort aus `STROM_WORTE` und kein Gut aus `KEIN_STROM` (auch nicht in Dateiname/Lieferant); so gilt „Grundpreis“ als Strom. */
+/** Strom setzt in jeder nicht-leeren Kostenbeschreibung ein Strom-Wort voraus. Andere Versorgungsgüter schließen Strom auch im Dateinamen oder beim Lieferanten aus (#3725). */
 const STROM_WORTE = ["strom", "arbeitspreis", "grundpreis", "messstellenbetrieb", "zählerwechsel", "netzentgelt", "leistungspreis", "kwh"];
 // Brennstoffe zählen wie Gas und Heizung als anderes Gut: „Arbeitspreis Pellets“ und „Grundpreis Holz“ sind keine Strom-Abrechnung
 const KEIN_STROM = ["gas", "wasser", "heizöl", "heizung", "fernwärme", "nahwärme", "heizkosten", "dampf", "pellets", "holz", "kohle", "briketts"];
@@ -81,6 +80,8 @@ const KEIN_STROM = ["gas", "wasser", "heizöl", "heizung", "fernwärme", "nahwä
 function einzelneArt(positionen: readonly Splitzeile[], herkunft: string): readonly [string, string] | undefined {
   const texte = positionen.map((p) => p.description.trim().toLowerCase()).filter((text) => text !== "");
   if (texte.length === 0) return undefined;
+  // Nur reines Abwasser vor Wasser erkennen. „Wasser/Abwasser“ bleibt ein gemeinsamer Wasserposten (#3590, #3668).
+  if (texte.every((text) => text.includes("abwasser") && !text.replaceAll("abwasser", "").includes("wasser"))) return ["abwasser", "Abwasser"];
   const jedes = (woerter: readonly string[], text: string) => woerter.some((wort) => text.includes(wort));
   if (texte.every((text) => jedes(["wasser"], text))) return ["wasser", "Frischwasser"];
   if (texte.every((text) => jedes(STROM_WORTE, text) && !jedes(KEIN_STROM, text)) && !jedes(KEIN_STROM, herkunft)) return ["strom", "Strom"];

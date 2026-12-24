@@ -18,6 +18,7 @@ import {
 import { fontFamilyOf, fontGroups, fontOfItem, isLetterheadFontChoice } from "../lib/letterhead-font.ts";
 import { useAction } from "../lib/use-action.ts";
 import { useLoadedState } from "../lib/use-loaded-state.ts";
+import { useMarkenprofil } from "./markenprofil-kontext.ts";
 import { saveLetterheadDesign } from "../server/functions/logo.ts";
 import { AccentField } from "./AccentField.tsx";
 import { Select } from "./Select.tsx";
@@ -268,12 +269,13 @@ export function DesignPanel({
   onLogoChanged: (sha256: string | null) => void;
 }) {
   const save = useServerFn(saveLetterheadDesign);
+  const profil = useMarkenprofil();
   const { busy, notice, run } = useAction();
 
   const onSave = () =>
     run(async () => {
       const sent = draft.changes;
-      await save({ data: sent });
+      await save({ data: { ...sent, profil } });
       draft.commit(sent);
     }, "Gespeichert. Gilt für alles, was ab jetzt erzeugt wird.");
 

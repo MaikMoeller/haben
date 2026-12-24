@@ -1,9 +1,12 @@
 import { TEST_HERSTELLER_ID, type ElsterClient, type ElsterResult } from "@haben/elster";
 import { desc, eq, sql } from "drizzle-orm";
 import { decrypt } from "../../crypto.ts";
+import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
+import { sperrPlaetze } from "../../db/sperr-platz.ts";
 import { UserError } from "../../errors.ts";
 import { recordElsterSubmission } from "../../metriken.ts";
+import { type Abgabeart, nichtGespeichert, ohneBestaetigung, type Sendestand, sendestandErledigt, sendestandSpeichern, unklareAblehnen } from "./unklar.ts";
 
 /*
  * ELSTER-Gateway (#81): alles, was jede Übermittlung an die Finanzverwaltung braucht, an einer Stelle.
@@ -14,8 +17,10 @@ import { recordElsterSubmission } from "../../metriken.ts";
  * - Sendesperre: Eine Echtübermittlung desselben Vorgangs läuft nie zweimal gleichzeitig. Wo der Vorgang einen Status hat
  *   (Voranmeldung, Jahreserklärung), sieht der zweite Aufruf danach „bereits gesendet“; Nachrichten und Anträge ohne
  *   Status laufen nacheinander, gesendet werden sie dann zweimal.
- * - Protokoll: Jeder Versuch wird gespeichert; scheitert das nach erfolgter Echtübermittlung, bleibt der Nachweis im
- *   Server-Log, und der Nutzer erfährt, dass er nicht erneut senden soll.
+ * - Protokoll: Jeder Versuch wird gespeichert; scheitert das nach erfolgter Echtübermittlung, bleibt der Nachweis am Auftrag
+ *   und im Server-Log.
+ * - Unklare Übermittlungen: Endete der Server oder ERiC beim Senden ohne Antwort oder fehlt nur das Protokoll, sperrt das die
+ *   Abgabe, bis der Nutzer es klärt (unklar.ts).
  *
  * Die Bestätigung der Datenschutzhinweise prüft der Client selbst bei jedem Aufruf (elster.ts, mitDatenschutzPruefung).
  * Voranmeldung, Jahreserklärungen, Nachrichten, Bankverbindung und Postfach nutzen das Gateway.
@@ -97,11 +102,34 @@ export async function signatur(options: { pin?: string; gespeichertePin?: boolea
 
 /**
  * Echtübermittlung unter Sperre: Ein zweiter Aufruf (Doppelklick) wartet, bis der erste protokolliert ist,
- * und prüft den Status erst danach. Die Transaktion hält nur die Sperre, gearbeitet wird auf anderen Verbindungen:
- * Das Protokoll einer erfolgten Übermittlung darf nicht mit einem späteren Fehler zurückgerollt werden.
+ * und prüft den Status erst danach. Solange eine frühere Übermittlung unklar ist, lehnt er ab (#2941).
  */
 export async function underSendLock<T>(key: string, vorgang: ElsterVorgang, work: () => Promise<T>): Promise<T> {
   if (vorgang !== "send") return work();
+  return mitSendesperre(key, async () => {
+    await unklareAblehnen(key);
+    return work();
+  });
+}
+
+// Getrennt, damit ein langer ERiC-Lauf keine Rechnung oder Mahnung per Mail aufhält und ein langsamer Mailserver keine Abgabe
+const mitAbgabePlatz = sperrPlaetze(3);
+const mitVersandPlatz = sperrPlaetze(3);
+
+/**
+ * Die Sendesperre allein, für das Klären. Weil sie neben der Arbeit eine eigene Verbindung belegt, gibt es dafür nur wenige
+ * Plätze (`sperrPlaetze`); unter der Sperre keine zweite nehmen, sonst warten die Plätze aufeinander.
+ */
+export const mitSendesperre = <T>(key: string, work: () => Promise<T>): Promise<T> => mitAbgabePlatz(() => unterSperre(key, work));
+
+/** Dieselbe Sperre für den Versand einer Rechnung (#3589) oder Mahnung (#3562) per Mail, mit eigenen Plätzen */
+export const mitVersandsperre = <T>(key: string, work: () => Promise<T>): Promise<T> => mitVersandPlatz(() => unterSperre(key, work));
+
+/**
+ * Die Transaktion hält nur die Sperre, gearbeitet wird auf anderen Verbindungen: Das Protokoll einer erfolgten Übermittlung
+ * darf nicht mit einem späteren Fehler zurückgerollt werden.
+ */
+async function unterSperre<T>(key: string, work: () => Promise<T>): Promise<T> {
   let arbeit: Promise<T> | undefined;
   let sperrFehler: unknown;
   try {
@@ -120,24 +148,23 @@ export async function underSendLock<T>(key: string, vorgang: ElsterVorgang, work
   }
 }
 
-/** Protokolliert einen Versuch. Scheitert das nach erfolgter Echtübermittlung, bleibt der Nachweis wenigstens im Server-Log. */
-export async function protocolSubmission(vorgang: ElsterVorgang, result: ElsterResult, xml: string, write: () => Promise<unknown>): Promise<void> {
+/** Protokolliert einen Versuch. Scheitert das nach erfolgter Echtübermittlung, bleibt der Nachweis am Auftrag und im Server-Log. */
+export async function protocolSubmission<T>(vorgang: ElsterVorgang, result: ElsterResult, stand: Sendestand, write: () => Promise<T>): Promise<T> {
   try {
-    await write();
+    return await write();
   } catch (error) {
     if (vorgang !== "send" || !result.ok) throw error;
     // Gewollte Ausnahme von der Regel, keine Daten ins Log zu schreiben (architektur.md): der Nachweis der Übermittlung.
     // Der Filter maskiert IBANs auch hier; der Nachweis ist das Transferticket.
-    console.error("ELSTER: Echtübermittlung erfolgt, Protokoll nicht gespeichert", { transferTicket: result.transferTicket, requestXml: xml, error });
-    throw new UserError(
-      `Die Übermittlung ist erfolgt (Transferticket ${result.transferTicket ?? "unbekannt"}), ließ sich aber nicht speichern. Bitte nicht erneut senden; Transferticket und gesendete Daten stehen im Server-Log.`,
-      { cause: error },
-    );
+    console.error("ELSTER: Echtübermittlung erfolgt, Protokoll nicht gespeichert", { transferTicket: result.transferTicket, requestXml: stand.xml, error });
+    throw nichtGespeichert(result, stand, error);
   }
 }
 
 export interface Uebermittlung<T> {
-  /** Schlüssel der Sendesperre, z. B. haben.ustva.<id> */
+  /** Wer sendet, für das Audit-Log */
+  actor: string;
+  /** Schlüssel der Sendesperre (`SPERRE`) */
   sperre: string;
   vorgang: ElsterVorgang;
   herstellerId: string | undefined;
@@ -146,8 +173,8 @@ export interface Uebermittlung<T> {
   bezeichnung?: Bezeichnung;
   /** Unter der Sperre, vor dem Senden: Zustand prüfen (z. B. schon gesendet?) und das XML bauen */
   vorbereiten: (zugang: Zugang) => Promise<{ xml: string; daten: T }>;
-  /** Protokoll speichern, bei Erfolg auch den Vorgang festschreiben */
-  protokollieren: (result: ElsterResult, xml: string, daten: T, zugang: Zugang) => Promise<unknown>;
+  /** Protokoll speichern, bei Erfolg auch den Vorgang festschreiben; `daten` ist, was `vorbereiten` liefert */
+  abgabe: Abgabeart<T>;
   /** Druck des Protokoll-PDF (Standard: ja) */
   print?: boolean;
 }
@@ -165,17 +192,28 @@ async function ericAntwort(vorgang: ElsterVorgang, call: () => Promise<ElsterRes
   return result;
 }
 
-/** Ganzer Ablauf einer Übermittlung: Sperre, Zugang, XML, Prüfen oder Senden, Protokoll */
-export function uebermitteln<T>(client: ElsterClient, u: Uebermittlung<T>): Promise<ElsterResult> {
-  return underSendLock(u.sperre, u.vorgang, async () => {
-    const z = zugang(client, u.vorgang, u.herstellerId, u.bezeichnung);
+/** Ganzer Ablauf einer Übermittlung: Sperre, Zugang, XML, Prüfen oder Senden, Protokoll; `hinweis` kommt aus dem Festschreiben */
+export function uebermitteln<T>(client: ElsterClient, u: Uebermittlung<T>): Promise<ElsterResult & { hinweis: string | null }> {
+  const { actor, vorgang, abgabe } = u;
+  return underSendLock(u.sperre, vorgang, async () => {
+    const z = zugang(client, vorgang, u.herstellerId, u.bezeichnung);
     const { xml, daten } = await u.vorbereiten(z);
-    const result = await ericAntwort(u.vorgang, async () => {
-      if (u.vorgang === "validate") return client.validate(xml);
-      const { pfx, pin } = await signatur({ pin: u.pin, gespeichertePin: u.gespeichertePin });
-      return client.send(xml, pfx, pin, { test: z.test, ...(u.print === false ? { print: false } : {}) });
-    });
-    await protocolSubmission(u.vorgang, result, xml, () => u.protokollieren(result, xml, daten, z));
-    return result;
+    const unterschrift = vorgang === "validate" ? null : await signatur({ pin: u.pin, gespeichertePin: u.gespeichertePin });
+    const stand: Sendestand = { art: abgabe.art, xml, daten };
+    if (vorgang === "send") await sendestandSpeichern(actor, u.sperre, abgabe.titel(daten), stand);
+    const result = await ericAntwort(vorgang, () =>
+      unterschrift
+        ? client.send(xml, unterschrift.pfx, unterschrift.pin, { test: z.test, ...(u.print === false ? { print: false } : {}) })
+        : client.validate(xml),
+    );
+    if (vorgang === "send" && result.unklar) throw ohneBestaetigung(result, stand);
+    const hinweis = await protocolSubmission(vorgang, result, stand, () =>
+      withActor(actor, async (tx) => {
+        const ausFestschreiben = await abgabe.protokollieren(tx, { vorgang, result, xml, daten, am: new Date() });
+        if (vorgang === "send") await sendestandErledigt(tx, result);
+        return ausFestschreiben ?? null;
+      }),
+    );
+    return { ...result, hinweis };
   });
 }

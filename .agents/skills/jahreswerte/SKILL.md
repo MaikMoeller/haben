@@ -15,8 +15,8 @@ Warnt der Lauf „PAP <Jahr>: in Haben hinterlegt, aber … nicht gefunden“, h
 
 1. Das PAP-XML vom [BMF-Steuerrechner](https://www.bmf-steuerrechner.de/) laden (`/jakarta.faces.resource/daten/xmls/Lohnsteuer<Jahr>.xml.xhtml`) und unverändert als `Lohnsteuer<Jahr>.xml` neben `pap.ts` legen.
 2. Mit dem XML des Vorjahres vergleichen (`diff`). Ändern sich nur Zahlen, reicht `pap-<Jahr>.ts` nach dem Muster von `pap-2026.ts` mit Version, Stand und SHA-256 der Datei. Ändert sich der Ablauf einer Methode, die `pap.ts` überträgt (MPARA, MRE4JL, MRE4ABZ, MBERECH, MZTABFB, MLSTJAHR, UPEVP, MVSPKVPV, MVSPHB, UPMLST, MST5_6, UP5_6, UPTAB, MSOLZ, UPANTEIL), bekommt das neue Jahr eine eigene Übertragung; die alte bleibt für Korrekturen früherer Jahre.
-3. Das Jahr in `PAP_JAHRE` in `index.ts` eintragen, Test nach dem Muster von `pap-2026.test.ts`, der jeden Wert mit dem XML abgleicht.
-4. Prüffälle von der externen Schnittstelle des BMF-Steuerrechners (`/interface/<Jahr>Version1.xhtml?code=LSt<Jahr>ext`) abrufen, mindestens Steuerklassen I bis VI in allen Lohnzahlungszeiträumen, mit Kindern, privat versichert und ohne Rentenversicherungspflicht, als `packages/core/test-fixtures/lohnsteuer/bmf-<Jahr>.json`.
+3. Das Jahr in `PAP_JAHRE` in `index.ts` eintragen, in `pap-xml.test.ts` jeden Wert mit dem XML abgleichen.
+4. Prüffälle von der externen Schnittstelle des BMF-Steuerrechners (`/interface/<Jahr>Version1.xhtml`) mit dem [aktuell gültigen Code](https://www.bmf-steuerrechner.de/interface/einganginterface.xhtml) für alle Jahre abrufen, mindestens Steuerklassen I bis VI in allen Lohnzahlungszeiträumen, mit Kindern, privat versichert und ohne Rentenversicherungspflicht, als `packages/core/test-fixtures/lohnsteuer/bmf-<Jahr>.json`.
 
 ## Sozialversicherung
 
@@ -32,7 +32,7 @@ Befunde `eric`, `eric-<Version>-entfernt`.
 
 1. Pakete unter `https://download.elster.de/download/eric/eric_<Hauptversion>/ERiC-<Version>-Linux-x86_64.jar`, die Dokumentation daneben als `ERiC-<Version>-Dokumentation.zip`. Ein `.x.1` im Herbst ist BETA (Senden nur mit Testmerker).
 2. Neben dem bisherigen installieren: `ERIC_DIR=/var/tmp/eric-<Version> bun packages/elster/src/install-cli.ts --lizenz-akzeptiert <Version>`.
-3. In der Dokumentation `ERiC-Releasenotes.pdf`, `Datenartversionmatrix.ods` und die Schemas unter `Datenarten/` lesen; `include/` mit der alten Version vergleichen (`diff -r`). Entfallene Datenart-Versionen und geänderte Signaturen in `packages/elster` anpassen, neue Jahre in `KAPESTA_JAHRE`, `LSTA_JAHRE`, `GEWST_JAHRE`, `KST_JAHRE`, `EBILANZ_TAXONOMIEN`, `LSTB_SCHNITTSTELLEN`. `lstb.test.ts` prüft die Nutzdaten von ElsterLohn gegen die Schemas, wenn `ERIC_DOKU` auf `Dokumentation` des entpackten Pakets zeigt (braucht `java`).
+3. In der Dokumentation `ERiC-Releasenotes.pdf`, `Datenartversionmatrix.ods` und die Schemas unter `Datenarten/` lesen; `include/` mit der alten Version vergleichen (`diff -r`). Entfallene Datenart-Versionen und geänderte Signaturen in `packages/elster` anpassen, neue Jahre in `KAPESTA_JAHRE`, `LSTA_JAHRE`, `GEWST_JAHRE`, `KST_JAHRE`, `EBILANZ_TAXONOMIEN`, `LSTB_SCHNITTSTELLEN`. Neue Codes in `eric_fehlercodes.h`, nach denen ELSTER die Daten sicher nicht angenommen hat, in `packages/elster/src/ausgang.ts` nachtragen; ohne Eintrag wird die Übermittlung unklar. `lstb.test.ts` prüft die Nutzdaten von ElsterLohn gegen die Schemas, wenn `ERIC_DOKU` auf `Dokumentation` des entpackten Pakets zeigt (braucht `java`).
 4. Die Tests mit dem neuen ERiC laufen lassen (`docs/entwicklung.md`, „Tests mit echtem ERiC“), auch die neuen Jahre in `eric-echt.test.ts`, und mit dem alten gegenprüfen.
 5. `DEFAULT_ERIC_VERSION` in `packages/elster/src/install.ts` nur auf eine für Echtfälle freigegebene Version heben, nach einer geglückten Testübermittlung (die macht der Maintainer), und die Tabelle in `docs/einrichtung-elster.md` („Welche ERiC-Version“) nachziehen.
 

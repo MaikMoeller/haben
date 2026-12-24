@@ -39,7 +39,7 @@ function leereFelder(form: HTMLFormElement): Set<string> {
 /**
  * Welche Felder ELSTER braucht und gerade leer sind, damit sie den Hinweis „Nötig für ELSTER“ tragen, solange sie leer
  * sind. Bis zum ersten Lauf im Browser aus den gespeicherten Werten (beim e.K. steht die Einkunftsart auf Gewerbe vor),
- * danach aus dem Formular, bei jeder Eingabe neu. `pruefen` gehört an onInput und onChange des Formulars.
+ * danach aus dem Formular, bei jeder Eingabe neu. `pruefen` gehört mit `beiEingabe` ans Formular.
  */
 export function useLeereElsterFelder(form: RefObject<HTMLFormElement | null>, gespeichert: Partial<Record<string, unknown>>) {
   const [leer, setLeer] = useState(

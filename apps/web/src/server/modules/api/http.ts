@@ -41,7 +41,7 @@ export interface ApiRequest {
   baseUrl: string;
   /** Heutiges Datum in Deutschland, JJJJ-MM-TT */
   today: string;
-  /** Externe Quelle, deren Entwürfe das Token festschreiben darf (rechnungen:festschreiben), sonst null */
+  /** Externe Quelle, für deren Rechnungen das Token die Rechte aus QUELLEN_RECHTE hat (festschreiben, mahnen), sonst null */
   finalizeSource: string | null;
   /** Schalter am Token: auch Entwürfe festschreiben, die nicht „Bereits bezahlt“ sind */
   finalizeUnpaid: boolean;
@@ -105,7 +105,12 @@ export function validate<T extends z.ZodType>(schema: T, value: unknown): { data
 
 export function toResponse(result: ApiResult): Response {
   if (result instanceof Response) return result;
-  if (result.file) return fileResponse(result.file.bytes, result.file, true);
+  if (result.file) {
+    const response = fileResponse(result.file.bytes, result.file, true);
+    // fileResponse zeigt XML dem Browser als text/plain; ein Programm bekommt den Typ, den der Handler nennt
+    response.headers.set("Content-Type", result.file.mimeType);
+    return response;
+  }
   const headers = {
     "Cache-Control": "no-store",
     ...(result.body === undefined ? {} : { "Content-Type": "application/json; charset=utf-8" }),

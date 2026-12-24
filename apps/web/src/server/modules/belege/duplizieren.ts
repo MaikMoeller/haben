@@ -85,6 +85,7 @@ function duplicateFields(
     vorsteuerAnteil: anteile.beleg,
     reverseCharge: original.reverseCharge,
     asset: original.asset,
+    furtherAssets: original.furtherAssets ?? [],
     currency: original.currency,
     amounts: amounts.map((a, i) => ({
       taxRate: a.taxRate as Satz,
@@ -106,6 +107,7 @@ function duplicateFields(
         description: p.description,
         parentId: p.parentId ?? null,
         allocation: p.allocation ?? null,
+        assetNumber: p.assetNumber ?? null,
       })),
       ...rest.map(({ taxRate, net }) => ({ category: null, taxRate: taxRate as Satz, net })),
     ],

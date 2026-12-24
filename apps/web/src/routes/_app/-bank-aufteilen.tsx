@@ -8,7 +8,7 @@ import { Field } from "../../components/Field.tsx";
 import { GbrPartnerSelect } from "../../components/GbrPartnerSelect.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { type Data, type Detail, itemTarget } from "./-bank-daten.ts";
-import { SplitTargetField, ZielFelder, signed } from "./-bank-aufteilen-felder.tsx";
+import { SplitTargetField, TeilNotiz, ZielFelder, signed } from "./-bank-aufteilen-felder.tsx";
 import { ReassignmentField, reassignmentError, reassignmentId } from "./-bank-wiederzuordnung.tsx";
 import { sichtbareKostenwahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
 import { AddButton } from "../../components/AddButton.tsx";
@@ -30,7 +30,7 @@ type SplitTargetPart =
   | { kind: "kategorie"; amount: number; kategorie: KategorieWahl }
   | { kind: DirectBooking; amount: number };
 
-export type SplitPart = SplitTargetPart & BankKostenwahl & { reassignsId?: string | null; partnerNumber?: number };
+export type SplitPart = SplitTargetPart & BankKostenwahl & { reassignsId?: string | null; partnerNumber?: number; note?: string };
 
 export interface SplitRow {
   key: number;
@@ -46,6 +46,8 @@ export interface SplitRow {
   /** Nur bei "kategorie": Kategorie und Steuersatz */
   kategorie: KategorieWahl;
   kostenwahl?: BankKostenwahl;
+  /** Nur ohne Rechnung oder Beleg (#2438) */
+  note?: string;
 }
 
 export let nextSplitKey = 1;
@@ -150,6 +152,7 @@ function teilFuerBuchung(row: SplitRow, amount: number, detail: Pick<Detail, "pr
   return {
     ...toPart(row, amount, vorgabe),
     partnerNumber: privatJeTeil(detail.privatKonto, row) ? row.partnerNumber : undefined,
+    note: row.target.includes(":") ? undefined : row.note?.trim() || undefined,
     reassignsId: reassignmentId(row.reassignment, detail.reassignment, amount),
   };
 }
@@ -310,6 +313,7 @@ function SplitForm({
             error={(feld) => error(`${feld}-${row.key}`)}
             update={(patch) => update(row.key, patch)}
           />
+          <TeilNotiz row={row} index={index} update={(patch) => update(row.key, patch)} />
         </div>
       ))}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>

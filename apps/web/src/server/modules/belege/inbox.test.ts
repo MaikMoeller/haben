@@ -314,6 +314,23 @@ describe.skipIf(!testDatabaseUrl)("Belege per E-Mail (Postgres)", () => {
       expect(await sql`select 1 from documents`).toHaveLength(2);
     });
 
+    it("speichert auch den Fehler beim Verschieben in einer Zeile", async () => {
+      await inbox.saveInboxSettings(actor, { ...settings, afterFetch: "move", archiveFolder: "Archiv" });
+      await deliver(rechnung("eins"));
+      inbox.setInboxConnectorForTests(async (...args) => ({
+        ...(await memory(...args)),
+        move: async () => {
+          throw new Error("Mail 1 ließ sich nicht nach „Er\u0085le\u2028digt“ verschieben");
+        },
+      }));
+      try {
+        await inbox.fetchInbox(actor);
+      } finally {
+        inbox.setInboxConnectorForTests(memory);
+      }
+      expect((await inbox.inboxSummary()).settings?.lastError).toBe("Mail 1 ließ sich nicht nach „Er le digt“ verschieben");
+    });
+
     it("markiert eine Mail gelesen, wenn das Löschen scheitert", async () => {
       await inbox.saveInboxSettings(actor, { ...settings, afterFetch: "delete" });
       await deliver(rechnung("eins"));
@@ -671,6 +688,27 @@ describe.skipIf(!testDatabaseUrl)("Belege per E-Mail (Postgres)", () => {
       await deliver({ subject: "RE-7", messageId: "<re-7@funknetz.example>", attachments: [{ filename: "RE-7.pdf", content: pdf("RE-7") }] });
       await expect(inbox.fetchInbox(actor)).rejects.toThrow(/Ausgangsordner „Ausgang“/);
       expect(await sql`select 1 from documents`).toHaveLength(1);
+    });
+
+    it("meldet den Fehler des Mailservers in einer Zeile", async () => {
+      await inbox.saveInboxSettings(actor, settings);
+      inbox.setInboxConnectorForTests(async () => {
+        throw new Error("NO\u0085Mailbox\u2028existiert nicht");
+      });
+      try {
+        // runJob in scheduler.ts schreibt diesen Fehler ins Server-Log
+        await expect(inbox.fetchInbox(actor)).rejects.toThrow(/^Abruf fehlgeschlagen: NO Mailbox existiert nicht$/);
+      } finally {
+        inbox.setInboxConnectorForTests(memory);
+      }
+      expect((await inbox.inboxSummary()).settings?.lastError).toBe("NO Mailbox existiert nicht");
+    });
+
+    it("ruft mit einem alten Ordnernamen mit Zeilenumbruch nicht ab und nennt ihn nicht im Fehler", async () => {
+      await inbox.saveInboxSettings(actor, { ...settings, outboundFolder: "Ausgang" });
+      // So gespeichert, bevor die Einstellungen Steuerzeichen ablehnten
+      await sql`update inbox_settings set outbound_folder = ${"Aus\ngang"}`;
+      await expect(inbox.fetchInbox(actor)).rejects.toThrow(/^Abruf fehlgeschlagen: Bitte den Zugang zum Belegpostfach und die Ordner prüfen\.$/);
     });
 
     it("legt eine Mail mit derselben Message-ID im Eingangs- und im Ausgangsordner in beiden Ordnern ab", async () => {

@@ -23,7 +23,7 @@ function kontext(rechtsform: "einzelunternehmen" | "ek" | "gbr" | "gmbh"): Konte
     bis: "2027-03-01",
     start: "2025-01",
     bundesland: "BY",
-    company: { rechtsform, taxpayer: PERSON, wirtschaftsjahrBeginn: 1 } as unknown as Kontext["company"],
+    company: { rechtsform, taxpayer: PERSON, wirtschaftsjahrBeginn: 1, ersteVoranmeldung: null, ersteJahreserklaerung: null } as unknown as Kontext["company"],
     relevant: () => true,
     kleinunternehmerAm: () => false,
   };
@@ -63,6 +63,36 @@ describe("Fristen der Erklärungen je Rechtsform", () => {
     expect(ids(10).filter((id) => id.endsWith("2025"))).toEqual(["ust-2025", "kst-2025", "gewst-2025", "ebilanz-2025"]);
     expect(ids(1).filter((id) => id.endsWith("2024"))).toEqual(["ust-2024", "kst-2024", "gewst-2024", "ebilanz-2024"]);
   });
+
+  it("GmbH mit Wirtschaftsjahr ab Oktober: Ob das Jahr der ersten Erklärung aus Haben schon ein Wirtschaftsjahr hat, sagt das Gründungsdatum (#3662)", () => {
+    const c = kontext("gmbh");
+    const ids = (ersteJahreserklaerung: number, foundedOn: string | null) =>
+      erklaerungFristen({ ...c, start: "2024-10", company: { ...c.company, wirtschaftsjahrBeginn: 10, ersteJahreserklaerung, foundedOn } }, []).map(
+        (f) => f.id,
+      );
+    const alle = (jahr: number) => [`ust-${jahr}`, `kst-${jahr}`, `gewst-${jahr}`, `ebilanz-${jahr}`];
+    // Mit der ersten Buchung gegründet: Das erste Wirtschaftsjahr endet 2025
+    expect(ids(2024, "2024-10-01").filter((id) => id.endsWith("2024"))).toEqual(["ust-2024"]);
+    expect(ids(2024, "2024-10-01").filter((id) => id.endsWith("2025"))).toEqual(alle(2025));
+    // Umzug ohne Vorjahre: Das Wirtschaftsjahr bis September 2024 gab es, seine Erklärungen sind ausdrücklich gewollt
+    expect(ids(2024, "2010-05-01").filter((id) => id.endsWith("2024"))).toEqual(alle(2024));
+    expect(ids(2024, null).filter((id) => id.endsWith("2024"))).toEqual(alle(2024));
+    expect(ids(2023, null).filter((id) => id.endsWith("2023"))).toEqual(alle(2023));
+    expect(ids(2025, null)[0]).toBe("ust-2025");
+  });
+
+  it.each(["einzelunternehmen", "gbr", "gmbh"] as const)(
+    "Kosten vor dem Gründungsdatum (%s): die Angabe 2024 zeigt 2024 wie ohne Angabe (#3662)",
+    (rechtsform) => {
+      const c = kontext(rechtsform);
+      const ids = (ersteJahreserklaerung: number | null) =>
+        erklaerungFristen({ ...c, start: "2024-11", company: { ...c.company, ersteJahreserklaerung, foundedOn: "2025-01-15" } }, [])
+          .map((f) => f.id)
+          .filter((id) => id.endsWith("2024"));
+      expect(ids(null).length).toBeGreaterThan(1);
+      expect(ids(2024)).toEqual(ids(null));
+    },
+  );
 });
 
 describe("Einkommensteuer-Vorauszahlungen je Rechtsform", () => {

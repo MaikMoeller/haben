@@ -36,9 +36,11 @@ Haben übernimmt deinen Bestand aus FastBill über die API. Den Ablauf, der für
 
 | Übernommen | Nicht übernommen |
 | --- | --- |
-| Name, Adresse, Land, E-Mail, USt-IdNr., Kundennummer, Telefon, Leitweg-ID und DATEV-Debitor; die [Ansprechpartner](kontakte.md#ansprechpartner) mit Name, E-Mail, Telefon und Position als Funktion | Zahlungsziel je Kunde, Bankverbindung, Mandatsreferenz (FastBill nennt kein Datum der Unterschrift, ohne das kein gültiges SEPA-Mandat entsteht) |
+| Name, Adresse, Land, E-Mail, USt-IdNr., Kundennummer, Telefon, Leitweg-ID und DATEV-Debitor; die [Ansprechpartner](kontakte.md#ansprechpartner) mit Name, E-Mail, Telefon und Position als Funktion; [Tags](kontakte.md#tags) | Zahlungsziel je Kunde, Bankverbindung, Mandatsreferenz (FastBill nennt kein Datum der Unterschrift, ohne das kein gültiges SEPA-Mandat entsteht) |
 
-Diese Angaben füllen nur leere Felder. Einen Debitor übernimmt Haben nur, wenn er frei ist und im Bereich liegt, wie [beim sevDesk-Umzug](sevdesk.md#kontaktrollen-und-nummern-prüfen); sonst nennt der Abruf den Kunden in der Liste der fehlgeschlagenen Belege, angelegt ist er trotzdem.
+Telefon, Leitweg-ID und Debitor füllen nur leere Felder. Einen Debitor übernimmt Haben nur, wenn er frei ist und im Bereich liegt, wie [beim sevDesk-Umzug](sevdesk.md#kontaktrollen-und-nummern-prüfen); sonst nennt der Abruf den Kunden in der Liste der fehlgeschlagenen Belege, angelegt ist er trotzdem.
+
+Für Tags gelten bei einem weiteren Abruf und bei zu langen Namen dieselben Regeln wie [beim sevDesk-Umzug](sevdesk.md#tags-kontaktfelder-und-verlauf). Umzüge aus der Zeit vor den Tags brauchen **Erneut abrufen**, weil Haben die Kundendaten von FastBill nicht archiviert.
 
 ### Belege, die FastBill nur im Browser herausgibt
 

@@ -221,6 +221,15 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen für SMTP und Microsoft Graph (
       expect(await bad([wartung, { ...wartung, name: "Webdesign" }])).toMatch(/Doppelte Kennung/);
     });
 
+    it("schützt die Vorlagen nach Entfernen des einzigen Instanzzugangs vor einer verspäteten Speicherung (#2758)", async () => {
+      await sql`delete from mail_settings`;
+      await sql`insert into mail_settings (transport, from_address, reminder_to, named_templates)
+        values ('instance', '', 'max@testfirma.example', ${JSON.stringify([wartung])}::jsonb)`;
+      expect(await mail.mailSettingsSummary()).toBeNull();
+      await expect(mail.saveMailTemplates(actor, { templates: {}, namedTemplates: [] })).rejects.toThrow("E-Mail-Zugang");
+      expect((await row()).named_templates).toEqual([wartung]);
+    });
+
     it("ohne eingerichteten Zugang gibt es nichts zu speichern", async () => {
       await sql`delete from mail_settings`;
       expect(await reason(mail.saveMailTemplates(actor, { templates: {}, namedTemplates: [] }))).toMatch(/E-Mail-Zugang/);

@@ -234,7 +234,7 @@ describe.skipIf(!testDatabaseUrl)("Stornos im Folgejahr von Buchungen im alten F
       ]);
       const entry = await cashInvoice.createCashInvoiceEntry(
         actor,
-        { invoiceId: inv.id, date: "2025-12-20", amount: 160_00, skonto: true } as never,
+        { invoiceId: inv.id, date: "2025-12-20", amount: 160_00, skonto: true, restBetrag: 12_50 } as never,
         "2026-11-10",
       );
       await sql.begin(async (tx) => {

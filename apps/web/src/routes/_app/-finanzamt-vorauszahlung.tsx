@@ -112,6 +112,7 @@ function AntragForm({
   return (
     <SendPanel
       data={data}
+      thema="vorauszahlung"
       ready={ready}
       bestaetigung={{
         titel: "Antrag an das Finanzamt senden?",

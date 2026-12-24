@@ -68,6 +68,12 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
     expect(await sql`select number from order_confirmations where id = ${requestId}`).toEqual([{ number: first.confirmation.number }]);
   });
 
+  it("behält die Textzeile einer direkten Bestätigung ohne Angebot (#1210)", async () => {
+    const { confirmation } = await festschreiben(direct("2029-04-01", { lines: [{ ...line, textAfter: "Zugang über den Hausmeister" }, line] }));
+    const [row] = await sql`select document from order_confirmations where id = ${confirmation.id}`;
+    expect(row!.document.lines.map((l: { textAfter?: string }) => l.textAfter)).toEqual(["Zugang über den Hausmeister", undefined]);
+  });
+
   it("vergibt bei zwei gleichzeitigen Bestätigungen fortlaufende Nummern ohne Lücke", async () => {
     const results = await Promise.all([festschreiben(direct("2030-05-01")), festschreiben(direct("2030-05-01"))]);
     expect(results.map(({ confirmation }) => confirmation.number).sort()).toEqual(["AB-2030-001", "AB-2030-002"]);
@@ -255,7 +261,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
   it("nennt das PDF einer englischen Bestätigung auf Englisch", async () => {
     const english = await festschreiben(direct("2036-01-01", { language: "en" }));
     const german = await festschreiben(direct("2036-01-01"));
-    expect((await rechnungen.loadOrderConfirmationPdf(english.confirmation.id))?.filename).toBe("Order-confirmation-AB-2036-001.pdf");
-    expect((await rechnungen.loadOrderConfirmationPdf(german.confirmation.id))?.filename).toBe("Auftragsbestaetigung-AB-2036-002.pdf");
+    expect((await rechnungen.loadOrderConfirmationPdf(english.confirmation.id))?.filename).toBe("Order-confirmation-AB-2036-001-Belegtest-Alpha.pdf");
+    expect((await rechnungen.loadOrderConfirmationPdf(german.confirmation.id))?.filename).toBe("Auftragsbestaetigung-AB-2036-002-Belegtest-Alpha.pdf");
   });
 });

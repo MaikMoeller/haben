@@ -1,3 +1,4 @@
+import { nurLeseHinweis } from "../nur-lesen.ts";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { count } from "drizzle-orm";
@@ -56,6 +57,7 @@ export const getAuthState = createServerFn({ method: "GET" }).handler(async () =
     // Öffentlich, auch vor der Anmeldung: nur die vier Angaben des Betreibers (#949), `null` ohne HABEN_BETREIBER_*
     betreiber: betreiberAngaben(),
     initialized: init,
+    nurLeseHinweis: user ? nurLeseHinweis() : null,
     user: user
       ? {
           id: user.id,

@@ -24,6 +24,7 @@ Secret=haben-restic-password,type=env,target=RESTIC_PASSWORD
 # Volume=%h/haben/rclone:/var/lib/haben-backup/rclone
 # Environment=RCLONE_CONFIG=/var/lib/haben-backup/rclone/rclone.conf
 EnvironmentFile=%h/.config/haben/backup.env
+Volume=haben-backup-export:/run/haben-export:ro
 Volume=haben-belege.volume:/belege:ro
 Volume=haben-backups.volume:/backups
 # Zustand des Backups (Statusdatei mit dem letzten Test-Restore, Sperre): Jeder Lauf ist ein neuer Container; ohne

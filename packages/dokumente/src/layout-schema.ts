@@ -1,5 +1,6 @@
 import type { LayoutDocumentType } from "@haben/core";
 import { z } from "zod";
+import { absender, blocks, flag, row, runs, text } from "./layout-schema-text.ts";
 
 /*
  * Feldvertrag der Belegvorlagen (#113): Was eine Vorlage über sys.inputs.data bekommt, mit Beschreibung. Eigene Layouts
@@ -13,44 +14,6 @@ import { z } from "zod";
 /** Version des Feldvertrags; ein eigenes Layout merkt sich, für welche es geschrieben ist */
 export const LAYOUT_SCHEMA_VERSION = 1;
 
-const text = (beschreibung: string) => z.string().describe(beschreibung);
-const flag = (beschreibung: string) => z.boolean().describe(beschreibung);
-
-const row = z.strictObject({ label: text("Bezeichnung, links"), value: text("Wert, rechts") }).describe("Zeile aus Bezeichnung und Wert");
-
-const runs = z
-  .array(
-    z.strictObject({
-      text: text("Text des Abschnitts"),
-      bold: flag("fett"),
-      italic: flag("kursiv"),
-      underline: flag("unterstrichen"),
-    }),
-  )
-  .describe("Text mit Auszeichnungen in Abschnitten, wie im Feld eingegeben (*fett*, _kursiv_, __unterstrichen__)");
-
-/** Derselbe Text in Absätzen und Listen (#1977, parseTextBlocks); die Felder hängen an kind */
-const blocks = z
-  .array(
-    z.strictObject({
-      kind: z.enum(["paragraph", "list"]).describe("„paragraph“ für einen Absatz, „list“ für eine Liste"),
-      runs: runs.optional().describe("Absatz: Text mit Auszeichnungen, Zeilenumbrüche und Leerzeilen wie eingegeben; fehlt bei einer Liste"),
-      ordered: flag("Liste: nummeriert; false bei einer Aufzählung; fehlt beim Absatz").optional(),
-      items: z
-        .array(
-          z.strictObject({
-            marker: text("Zeichen vor dem Punkt, fertig gesetzt: „•“ oder die eingegebene Nummer mit Punkt, z. B. „10.“"),
-            runs: runs.describe("Text des Punkts mit Auszeichnungen"),
-          }),
-        )
-        .optional()
-        .describe("Liste: die Punkte; fehlt beim Absatz"),
-    }),
-  )
-  .describe(
-    "Text mit Auszeichnungen in Absätzen und Listen (- , * oder 1. am Zeilenanfang). Zwischen zwei Blöcken steht ein Zeilenumbruch; ein Punkt, der umbricht, gehört mit hängendem Einzug gesetzt",
-  );
-
 /** Was jede Vorlage bekommt, gleich ob Beleg oder Mahnung */
 const common = {
   docTitle: text("Titel des PDF-Dokuments, z. B. „Rechnung 2026-001“"),
@@ -59,6 +22,7 @@ const common = {
   title: text("Überschrift auf dem Blatt, z. B. „Rechnung“ oder „Angebot“"),
   reference: text("Bezugszeile unter der Überschrift, etwa auf die stornierte Rechnung").nullable(),
   senderLine: text("Kleine Absenderzeile über dem Anschriftfeld"),
+  sender: absender,
   recipient: z.array(z.string()).describe("Anschrift des Empfängers, eine Zeile je Eintrag"),
   meta: z
     .array(
@@ -165,6 +129,11 @@ const line = z.strictObject({
   kindLabel: text(
     "Angebot: kurze Kennzeile über der Bezeichnung, etwa „Optional“ oder „Alternative zu Pos. 1“, für Layouts, die labels.notInTotal am Betrag zeigen; fehlt wie kind bei einer regulären Position",
   ).optional(),
+  textAfter: text(
+    "Textzeile als eigene Zeile nach der Position, vor einer Zwischensumme, ohne Nummer, Menge und Preis; Text wie eingegeben, samt Auszeichnungszeichen, zum Setzen textAfterFormatted oder textAfterBlocks; fehlt ohne",
+  ).optional(),
+  textAfterFormatted: runs.optional().describe("Textzeile nach der Position mit Auszeichnungen; fehlt ohne"),
+  textAfterBlocks: blocks.optional().describe("Textzeile nach der Position in Absätzen und Listen; fehlt ohne"),
   subtotal: row
     .optional()
     .describe("Zwischensumme als eigene Zeile nach der Position: Summe der Beträge seit der vorigen, auch ausgeblendeter; fehlt ohne und auf dem Lieferschein"),

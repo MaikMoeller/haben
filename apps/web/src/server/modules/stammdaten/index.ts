@@ -107,7 +107,7 @@ export {
 } from "./contacts.ts";
 export { contactReferenceSchema, createContactForReference, findContactByReference, type ContactReference } from "./contact-reference.ts";
 export { contactsLastUsed, listContactChoices, listCustomerChoicesWithDelivery, type ContactChoice } from "./contact-choices.ts";
-export { searchContacts, type ContactHit } from "./contact-search.ts";
+export { searchContactAddresses, searchContacts, type ContactHit } from "./contact-search.ts";
 export {
   deleteExchangeRate,
   ExchangeRateFetchError,
@@ -125,6 +125,24 @@ export {
 } from "./exchange-rates.ts";
 export { AccentColorError, loadDesign, loadLetterhead, lockFooter, saveAccentColor, saveDesign } from "./letterhead.ts";
 export { loadLogo, logoInfo, MAX_LOGO_BYTES, removeLogo, saveLogo } from "./logo.ts";
+export {
+  kontaktMarkenprofil,
+  listMarkenprofile,
+  markenprofilAendern,
+  markenprofilAlsStandard,
+  markenprofilAnlegen,
+  markenprofilAusAdresse,
+  MarkenprofilError,
+  markenprofilFuerBeleg,
+  markenprofileFuerEditor,
+  markenprofilLoeschen,
+  markenprofilProblem,
+  markenprofilSchema,
+  MAX_MARKENPROFILE,
+  type Markenprofil,
+  type MarkenprofilInput,
+  type ProfilFuerBeleg,
+} from "./markenprofile.ts";
 export {
   type CustomFont,
   fontsForRender,
@@ -234,10 +252,13 @@ export {
   contactPersonInputSchema,
   contactPersonOptions,
   contactPersonProblem,
+  contactPersonsInUse,
   createContactPerson,
+  deleteContactPerson,
   insertContactPerson,
   listAllContactPersons,
   listContactPersons,
+  listDeletedContactPersonIds,
   setContactPersonActive,
   updateContactPerson,
   type ContactPerson,
@@ -273,7 +294,7 @@ export {
   textbausteineUebernehmen,
   alteStandardEinleitungen,
 } from "./uebernahme.ts";
-export { gestaltungUebernehmen } from "./uebernahme-gestaltung.ts";
+export { gestaltungUebernehmen, type ProfilIds } from "./uebernahme-gestaltung.ts";
 export {
   gbrPartnerDerBuchung,
   gbrPartnerForPosting,

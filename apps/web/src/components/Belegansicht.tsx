@@ -3,6 +3,7 @@ import { createPdfViewer, type PdfViewer, type PdfViewerSource, type ToolbarItem
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ANSICHT_TEXTE, ansichtFehler, ansichtFehlerText, geduldig, seitenInfo } from "../lib/belegansicht.ts";
+import { uebernahmeQuelle } from "../lib/uebernahme-quelle.ts";
 import { type ArchivSeitenquelle, BILDBREITEN, SEITEN_HOECHSTENS, SUCHE_HOECHSTENS, seitenbildUrl } from "../lib/belegseiten.ts";
 import { SEITENANSICHT_GRUPPE } from "../lib/tastenkuerzel.ts";
 import { useTastenkuerzel } from "../lib/use-tastenkuerzel.ts";
@@ -12,17 +13,30 @@ import { FundBoxen, FundListe, FundSchalter, type FundZeigen, useSpaltenAnsicht 
 import { Icon } from "./Icon.tsx";
 import { NewTabLink } from "./NewTabLink.tsx";
 
+/** Die Datei beim Übernehmen kommt aus dem Browser (blob:), dort hängt kein Parameter an */
+function herunterladen(quelle: Belegquelle, url: string) {
+  return quelle.art === "datei" ? { url, filename: quelle.datei.name } : { url: `${url}?download` };
+}
+
+/** Woran der Viewer erkennt, dass er neu bauen muss */
+function schluesselVon(quelle: Belegquelle): string {
+  if (quelle.art === "pdf") return `pdf:${quelle.archiv ?? "beleg"}:${quelle.belegId}`;
+  if (quelle.art === "bild") return `bild:${quelle.src}`;
+  return `datei:${quelle.datei.name}:${quelle.datei.size}:${quelle.datei.lastModified}`;
+}
+
 /** Klick auf ein Wort der Textebene: das Wort mit seiner Lage auf der Seite in Punkt, und die Seite (ab 1) */
 export type WortKlick = (wort: Word, seite: number) => void;
 
 /**
  * Was die Ansicht zeigt: die Seiten eines PDF-Belegs (Bilder, Text und Suche vom Server) oder ein Bild als eine Seite. Mit
  * `archiv` ist es eine Datei aus dem Archiv (Altbeleg oder Auftrag) statt aus der Belegablage; Seiten, Text und Suche gibt
- * der Server dann nur der Rolle Inhaber
+ * der Server dann nur der Rolle Inhaber. `datei` ist ein PDF, das noch kein Beleg ist: beim Übernehmen (#3753)
  */
 export type Belegquelle =
   | { art: "pdf"; belegId: string; archiv?: ArchivSeitenquelle }
-  | { art: "bild"; src: string /** Alternativtext des Bildes */; alt: string };
+  | { art: "bild"; src: string /** Alternativtext des Bildes */; alt: string }
+  | { art: "datei"; datei: File };
 
 type Groesse = { width: number; height: number };
 
@@ -58,6 +72,7 @@ function quelleFuer(quelle: Belegquelle, gemessen: (info: { pages: number; sizes
       imageWidths: BILDBREITEN.slice(-1),
     };
   }
+  if (quelle.art === "datei") return uebernahmeQuelle(quelle.datei, gemessen, ende, mitSuche);
   const { belegId, archiv } = quelle;
   const groessen: Groesse[] = [];
   return {
@@ -137,7 +152,7 @@ function useViewer(quelle: Belegquelle, datei: string, onWort: WortKlick | undef
   const [ebenen, setEbenen] = useState<ReadonlyMap<number, HTMLElement>>(new Map());
   const rueckruf = useRef(onWort);
   rueckruf.current = onWort;
-  const schluessel = quelle.art === "pdf" ? `pdf:${quelle.archiv ?? "beleg"}:${quelle.belegId}` : `bild:${quelle.src}`;
+  const schluessel = schluesselVon(quelle);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `schluessel` steht für die Quelle; neu gebaut wird nur für einen anderen Beleg oder eine andere Archivquelle
   useEffect(() => {
     const element = flaeche.current;
@@ -148,7 +163,7 @@ function useViewer(quelle: Belegquelle, datei: string, onWort: WortKlick | undef
     const neu = createPdfViewer(element, {
       source: quelleFuer(quelle, setInfo, ende.signal, !imSpalte(element)),
       labels: quelle.art === "bild" ? { ...ANSICHT_TEXTE, pageImage: () => quelle.alt } : ANSICHT_TEXTE,
-      download: { url: `${datei}?download` },
+      download: herunterladen(quelle, datei),
       maxPages: SEITEN_HOECHSTENS,
       toolbar: false,
       describeError: ansichtFehlerText,

@@ -1,10 +1,11 @@
 import { inCents } from "@haben/core";
 import { buildGewStXml, type ElsterClient } from "@haben/elster";
 import { z } from "zod";
+import { withActor } from "../../db/actor.ts";
 import { UserError } from "../../errors.ts";
-import { uebermitteln } from "../elster/index.ts";
+import { SPERRE, uebermitteln } from "../elster/index.ts";
 import { loadCompany, missingAnnualFields } from "../stammdaten/index.ts";
-import { protokolliereErklaerung, submissions } from "./abgaben.ts";
+import { type GesendeteErklaerung, jahreserklaerungAbgabe, submissions } from "./abgaben.ts";
 import { euerYear } from "./annual.ts";
 import { companyDataIssues, yearIssues } from "./erklaerung-hinweise.ts";
 import { gewstAufwand, jahresangaben } from "./erklaerung-xml.ts";
@@ -63,8 +64,9 @@ async function datenFuerVersand(year: number, today: string, angaben: Versand) {
 
 /** Wie beim Vermerk sperrt das Gateway nach Formular und Jahr. Unter der Sperre dasselbe XML prüfen und senden. */
 export function submitGbrGewst(actor: string, year: number, client: ElsterClient, options: Optionen) {
-  return uebermitteln<Record<string, unknown>>(client, {
-    sperre: `haben.jahreserklaerung.gewst.${year}`,
+  return uebermitteln(client, {
+    actor,
+    sperre: SPERRE.jahreserklaerung("gewst", year),
     vorgang: options.kind,
     herstellerId: options.herstellerId,
     pin: options.pin,
@@ -82,10 +84,11 @@ export function submitGbrGewst(actor: string, year: number, client: ElsterClient
         grundsteuer: blatt.kuerzungen,
         verlustvortrag: blatt.verlustVorjahr,
       });
-      const daten = { gbrGewerbesteuer: blatt, angaben };
+      const daten: GesendeteErklaerung = { form: "gewst", year, figures: { gbrGewerbesteuer: blatt, angaben }, correctsId: null };
       if (options.kind !== "validate") {
         const pruefung = await client.validate(xml);
-        await protokolliereErklaerung(actor, "gewst", year, "validate", pruefung, xml, daten);
+        const versuch = { vorgang: "validate" as const, result: pruefung, xml, daten, am: new Date() };
+        await withActor(actor, (tx) => jahreserklaerungAbgabe.protokollieren(tx, versuch));
         if (!pruefung.ok) throw new UserError(`Prüfung fehlgeschlagen. ${pruefung.message}`);
         // Die Sperre verhindert eine zweite Abgabe, aber keine Buchung während der Prüfung.
         // Vor der Signatur den Stand erneut abgleichen und nur das bereits geprüfte XML weitergeben.
@@ -93,6 +96,6 @@ export function submitGbrGewst(actor: string, year: number, client: ElsterClient
       }
       return { xml, daten };
     },
-    protokollieren: (result, xml, daten) => protokolliereErklaerung(actor, "gewst", year, options.kind, result, xml, daten),
+    abgabe: jahreserklaerungAbgabe,
   });
 }

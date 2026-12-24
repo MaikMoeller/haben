@@ -7,7 +7,7 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
  * nicht rechnen kann. Sie hängen am Vermerk und tragen denselben GoBD-Schutz wie er selbst.
  */
 describe.skipIf(!testDatabaseUrl)("Jahreserklärungen: erklärte Zeilenwerte (Postgres)", () => {
-  let annual: typeof import("./annual.ts");
+  let annual: typeof import("./index.ts");
   let jahresvermerk: typeof import("./vermerk.ts");
   let zeilen: typeof import("./zeilenwerte.ts");
   let sql: postgres.Sql;
@@ -16,7 +16,7 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen: erklärte Zeilenwerte (Po
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    annual = await import("./annual.ts");
+    annual = await import("./index.ts");
     jahresvermerk = await import("./vermerk.ts");
     zeilen = await import("./zeilenwerte.ts");
   }, 30_000);

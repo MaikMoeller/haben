@@ -3,6 +3,7 @@ import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
+import { beiEingabe } from "../../lib/bei-eingabe.ts";
 import { useAction } from "../../lib/use-action.ts";
 import { emailFehler, useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { saveCompany } from "../../server/functions/company.ts";
@@ -88,15 +89,7 @@ export function CompanyForm() {
   }
 
   return (
-    <form
-      ref={elster.ref}
-      className="card form-card"
-      onSubmit={onSubmit}
-      onInput={elster.pruefen}
-      onChange={elster.pruefen}
-      aria-labelledby="company-heading"
-      noValidate
-    >
+    <form ref={elster.ref} className="card form-card" onSubmit={onSubmit} {...beiEingabe(elster.pruefen)} aria-labelledby="company-heading" noValidate>
       <div className="form-card-head">
         <h2 id="company-heading">Firmendaten</h2>
         <ElsterLuecken missingFields={missingFields} taxNumberIssue={taxNumberIssue} />

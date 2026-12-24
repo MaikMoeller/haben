@@ -20,7 +20,7 @@ describe("Gewerbesteuer der Personengesellschaft (#2542)", () => {
   it("Freibetrag 24.500 € nach dem Abrunden, Messzahl 3,5 %, Hebesatz", () => {
     expect(GEWST_FREIBETRAG_PERSONENGESELLSCHAFT).toBe(2_450_000);
     const g = gbr(5_000_099);
-    expect(g).toMatchObject({ freibetrag: 2_450_000, gewerbeertrag: 2_550_000, messbetrag: 89_250, gewst: 357_000 });
+    expect(g).toMatchObject({ freibetrag: 2_450_000, gewerbeertrag: 2_550_000, messbetrag: 89_200, gewst: 356_800 });
   });
 
   it("Freibetrag höchstens in Höhe des abgerundeten Gewerbeertrags", () => {
@@ -67,8 +67,9 @@ describe("Gewerbesteuer der Personengesellschaft (#2542)", () => {
       verlustabzug: 220_000_000,
       freibetrag: 2_450_000,
       gewerbeertrag: 77_550_000,
-      messbetrag: 2_714_250,
-      gewst: 10_857_000,
+      // 27.142,50 € auf volle Euro abgerundet (R 14.1 Satz 3 GewStR), der Hebesatz rechnet davon
+      messbetrag: 2_714_200,
+      gewst: 10_856_800,
       verlustvortrag: 280_000_000,
     });
   });

@@ -12,6 +12,7 @@ import { contactsLastUsed } from "./contact-choices.ts";
 import { kleinunternehmerStand } from "./kleinunternehmer-verlauf.ts";
 import { loadDesign } from "./letterhead.ts";
 import { logoInfo } from "./logo.ts";
+import { markenprofileFuerEditor } from "./markenprofile.ts";
 import { mandateOptions } from "./sepa-mandate.ts";
 import { listTextBlocks } from "./text-blocks.ts";
 import { listUnits, type Unit } from "./units.ts";
@@ -37,24 +38,40 @@ export const activeUnitLabels = (units: Unit[]) => units.filter((unit) => !unit.
 
 /** Gemeinsame Daten für den Rechnungs- und den Angebotseditor, mit der letzten vergebenen Nummer je Jahr */
 export async function editorContext(kind: "rechnung" | "angebot", status: "draft" | "final") {
-  const [company, counters, contacts, lastUsed, articles, textBlocks, logo, background, design, mandates, contactPersons, units, bankverbindungen, kuStand] =
-    await Promise.all([
-      loadCompany(),
-      kind === "rechnung" ? db.select().from(schema.invoiceNumberCounters) : db.select().from(schema.quoteNumberCounters),
-      listContacts(),
-      contactsLastUsed("kunde"),
-      // Die Leseansicht zeigt die festgeschriebenen Positionen und braucht keine aktuellen Kundenrabatte.
-      status === "draft" ? editorArticles() : [],
-      listTextBlocks(),
-      logoInfo(),
-      backgroundInfo(),
-      loadDesign(),
-      kind === "rechnung" ? mandateOptions(today()) : Promise.resolve([]),
-      contactPersonOptions(),
-      listUnits(),
-      listBankverbindungen(),
-      kind === "rechnung" ? kleinunternehmerStand() : Promise.resolve(undefined),
-    ]);
+  const [
+    company,
+    counters,
+    contacts,
+    lastUsed,
+    articles,
+    textBlocks,
+    logo,
+    background,
+    design,
+    mandates,
+    contactPersons,
+    units,
+    bankverbindungen,
+    kuStand,
+    markenprofile,
+  ] = await Promise.all([
+    loadCompany(),
+    kind === "rechnung" ? db.select().from(schema.invoiceNumberCounters) : db.select().from(schema.quoteNumberCounters),
+    listContacts(),
+    contactsLastUsed("kunde"),
+    // Die Leseansicht zeigt die festgeschriebenen Positionen und braucht keine aktuellen Kundenrabatte.
+    status === "draft" ? editorArticles() : [],
+    listTextBlocks(),
+    logoInfo(),
+    backgroundInfo(),
+    loadDesign(),
+    kind === "rechnung" ? mandateOptions(today()) : Promise.resolve([]),
+    contactPersonOptions(),
+    listUnits(),
+    listBankverbindungen(),
+    kind === "rechnung" ? kleinunternehmerStand() : Promise.resolve(undefined),
+    markenprofileFuerEditor(),
+  ]);
   const { name, strasse, plz, ort, email, telefon, steuernummer, ustId, iban, bic, bank, kontoinhaber } = company;
   return {
     /** Mit dem Zeitpunkt der letzten Rechnung oder des letzten Angebots für „Zuletzt verwendet“ in der Kundenauswahl */
@@ -66,6 +83,8 @@ export async function editorContext(kind: "rechnung" | "angebot", status: "draft
     /** Weitere Zahlungskonten (#1887) und die IBAN des Standards */
     bankverbindungen: bankverbindungen.map(({ id, bezeichnung, iban: kontoIban }) => ({ id, bezeichnung, iban: kontoIban })),
     standardIban: iban,
+    /** Markenprofile (#245); die Auswahl im Editor erst ab dem zweiten */
+    markenprofile,
     articles,
     textBlocks: textBlocks.map(({ id, name, kind, text, contactId }) => ({ id, name, kind, text, contactId })),
     /** Eigene Einheiten (#748) für die Auswahl in den Positionen, ohne archivierte */
@@ -89,7 +108,7 @@ export async function editorContext(kind: "rechnung" | "angebot", status: "draft
       design,
       legal: legalLine(legalInfo(company)),
     },
-    sellerIssues: sellerIssues(company),
+    sellerIssues: sellerIssues(company, true, kind !== "angebot"),
     letterIssues: letterIssues(company),
     bundesland: company.bundesland,
     kleinunternehmer: company.kleinunternehmer,

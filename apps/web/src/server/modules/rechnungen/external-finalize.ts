@@ -1,8 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
-import { mitSperrPlatz } from "../../db/sperr-platz.ts";
 import { reportInternalError, userMessage } from "../../errors.ts";
-import { underSendLock } from "../elster/index.ts";
+import { mitVersandsperre } from "../elster/index.ts";
 import { loadMailSettings } from "../mail/index.ts";
 import { DRAFT_CHANGED, withDraftVersion } from "./draft-version.ts";
 import { InvoiceError } from "./invoice-error.ts";
@@ -73,7 +72,7 @@ async function sendUnlessSent(actor: string, id: string): Promise<Versand> {
  */
 async function sendOnce(actor: string, id: string): Promise<Versand> {
   try {
-    return await mitSperrPlatz(() => underSendLock(`haben.rechnung-versand.${id}`, "send", () => sendUnlessSent(actor, id)));
+    return await mitVersandsperre(`haben.rechnung-versand.${id}`, () => sendUnlessSent(actor, id));
   } catch (error) {
     return { status: "fehlgeschlagen", fehler: userMessage(error) ?? reportInternalError("Versand nach dem Festschreiben über die API", error) };
   }

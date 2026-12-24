@@ -22,7 +22,7 @@ Den Menüpunkt **Artikel** blendest du unter [Einstellungen › Bereiche](einric
 - **Einstellungen › Import** übernimmt Artikel aus einer Datei (**Was importieren?** „Artikel“), etwa aus Lexware Office ([CSV-Import](csv-import.md#artikel)).
 - Änderungen am Katalog wirken nur auf neue Positionen. Nicht mehr gebrauchte Artikel archivierst du. Über der Liste suchst du nach Bezeichnung, Nummer oder Text. **Archiviert** zeigt die abgelegten Artikel.
 
-Wiederkehrende Rechnungen nutzen den Katalog nicht; die Artikelnummer trägst du dort je Position ein.
+In der Vorlage einer [wiederkehrenden Rechnung](rechnungen.md#wiederkehrende-rechnungen) wählst du Artikel genauso. Neue Artikel legst du dort nicht an.
 
 ### Rabatte je Kunde
 
@@ -31,6 +31,8 @@ Wiederkehrende Rechnungen nutzen den Katalog nicht; die Artikelnummer trägst du
 Beim Einfügen in eine Rechnung, ein Angebot oder eine direkte Auftragsbestätigung übernimmt Haben den [Positionsrabatt](rechnungen.md#rabatte) für den gewählten Kunden. Ein fester Rabatt gilt je Einheit, netto oder brutto wie der Artikel. Er darf den Einzelpreis auch nach einer Preissenkung nicht übersteigen. Für drei Stunden mit 5 € Rabatt je Stunde stehen bei gleicher Preisart 15 € an der Position. Änderst du die Menge, passt Haben den Betrag an, bis du den Rabatt überschreibst oder löschst. Öffnest du einen gespeicherten Entwurf erneut, gilt der gespeicherte Betrag für die ganze Position.
 
 Wechselst du im Entwurf den Kunden, behalten eingefügte Positionen ihren Rabatt.
+
+Wiederkehrende Rechnungen haben keinen Positionsrabatt. Gilt für den Kunden ein Rabatt, steht in der Vorlage der volle Einzelpreis, und ein Hinweis unter der Position nennt den Rabatt und den Einzelpreis danach. Soll er gelten, trag diesen Preis ein.
 
 ## Eigene Einheiten
 
@@ -44,7 +46,7 @@ Unter **Einstellungen › Stammdaten › Einheiten** legst du weitere Einheiten 
 
 ## Fett, kursiv, unterstrichen und Listen
 
-Im Kopftext, im Text zu einer Position und im Fußtext, ebenso bei Artikeln, Textbausteinen und in Einleitung und Schluss einer Mahnung, gibt es einfache Auszeichnungen:
+Im Kopftext, im Text zu einer Position, in einer [Textzeile](rechnungen.md#überschriften-textzeilen-zwischensummen-und-paketpreise) und im Fußtext, ebenso bei Artikeln, Textbausteinen und in Einleitung und Schluss einer Mahnung, gibt es einfache Auszeichnungen:
 
 | Eingabe | Darstellung |
 | --- | --- |

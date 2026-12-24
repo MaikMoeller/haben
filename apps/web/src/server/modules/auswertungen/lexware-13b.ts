@@ -42,3 +42,9 @@ export function lexware13bTaxes(alias: string): string {
 export function effectiveCategories(alias: string): SQL<LegacyCategoryRow[]> {
   return sql.raw(`case when ${lexware13b(alias)} then ${lexware13bCategories(alias)} else ${alias}.categories end`) as SQL<LegacyCategoryRow[]>;
 }
+
+/** Wie effectiveCategories, aber § 13b und Erwerb beim Satz 0, wie sie in lexware13bTaxes stehen */
+export function lexware13bPositions(alias: string): string {
+  return `(select jsonb_agg(case when ${isReverseCharge} then category || '{"rate": 0}'::jsonb else category end order by position)
+    from jsonb_array_elements(${lexware13bCategories(alias)}) with ordinality as c(category, position))`;
+}

@@ -30,6 +30,7 @@ describe("Gründe gegen die Übernahme", () => {
       effectiveGross: 100,
       accountingTypeUnclear: false,
       nonDeductible: null,
+      positionsProblem: null,
       gewinnermittlung: "euer",
     }) as never;
 
@@ -50,9 +51,21 @@ describe("Gründe gegen die Übernahme", () => {
     const stand = (gewinnermittlung: string, nonDeductible = "ganz") => ({ ...(input([null]) as object), nonDeductible, gewinnermittlung }) as never;
     expect(blockerFor(beleg, stand("euer"))).toMatch(/^Ganz nicht abzugsfähige Bewirtung/);
     expect(blockerFor(beleg, stand("euer", "unklar"))).toMatch(/^Bewirtung unklar/);
+    expect(blockerFor(beleg, stand("euer", "anteil"))).toMatch(/^Mehr als 30 % der Bewirtung/);
     expect(blockerFor(beleg, stand("bilanz"))).toBeNull();
     expect(blockerFor(beleg, stand("bilanz", "unklar"))).toBeNull();
     // Nach dem Stichtag gehört der Beleg ohnehin in die Bücher von Haben; dieser Weg geht vor
     expect(blockerFor({ ...(beleg as object), date: "2026-01-05" } as never, stand("euer"))).toMatch(/^nach dem Stichtag ausgestellt/);
+  });
+
+  it("sperrt Kategorien, die nicht zu den Beträgen passen, bei EÜR, nicht bei Bilanz (#3629)", () => {
+    const beleg = { ...(voucher(0) as object), type: "purchaseinvoice" } as never;
+    const stand = (gewinnermittlung: string, positionsProblem = "amounts") => ({ ...(input([null]) as object), positionsProblem, gewinnermittlung }) as never;
+    expect(blockerFor(beleg, stand("euer"))).toBe(
+      "Kategorien der Positionen passen nicht zu Netto und Steuersatz des Belegs – in sevDesk prüfen und von Hand erfassen",
+    );
+    expect(blockerFor(beleg, stand("euer", "unsplit"))).toMatch(/^Mehrere Kategorien ohne Betrag je Kategorie/);
+    expect(blockerFor(beleg, stand("bilanz"))).toBeNull();
+    expect(blockerFor(beleg, stand("bilanz", "unsplit"))).toBeNull();
   });
 });

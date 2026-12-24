@@ -11,13 +11,15 @@ import { BELEG_POSITIONEN_MAX } from "./belegpositionsgrenze.ts";
 /** Was eine Position zur Gliederung trägt, wie im Eingabestand: null = keine Überschrift, "" = Feld offen und leer */
 export interface GliederungsStand {
   heading: string | null;
+  /** Textzeile nach der Position (#1210); sie gehört zu ihr und wandert mit, deshalb ist sie keine eigene Zeile */
+  textAfter?: string | null;
   subtotalAfter: boolean;
   /** Art im Angebot: Die Überschrift einer Alternative beginnt keine Gruppe (wie lineSubtotals und die Nummer 2.1a) */
   kind?: QuoteLineKind | null;
 }
 
 /**
- * Eine Hauptposition kommt hinter ihre Alternativen, damit diese beim Original bleiben. Überschriften und
+ * Eine Hauptposition kommt hinter ihre Alternativen, damit diese beim Original bleiben. Überschriften, Textzeilen und
  * Zwischensummen bleiben an ihren Positionen, auch wenn man die Kopie später wieder entfernt.
  */
 export function duplizierePosition<L extends GliederungsStand & { key: number; confirmationPosition?: number | null }>(
@@ -39,6 +41,7 @@ export function duplizierePosition<L extends GliederungsStand & { key: number; c
         )
       : index + 1;
   const kopie = { ...original, key: neuerKey, heading: null, subtotalAfter: false };
+  if (kopie.textAfter != null) kopie.textAfter = null;
   if (kopie.confirmationPosition != null) kopie.confirmationPosition = null;
   return [...lines.slice(0, stelle), kopie, ...lines.slice(stelle)];
 }

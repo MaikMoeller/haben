@@ -101,8 +101,9 @@ export function keepLayout<L extends LineLayout>(lines: readonly L[], kept: (lin
 
 /**
  * Positionen des Auftrags nach der Auswahl des Kunden im Angebot, mit ihrer Gliederung: Eine gewählte Alternative tritt
- * mit Überschrift und Zwischensumme an die Stelle ihrer Hauptposition; für die übrigen nicht gewählten Positionen gilt
- * keepLayout. Überall, wo Positionen nach der Auswahl wegfallen (Auftragsbestätigung, Lieferschein, Rechnung).
+ * mit Überschrift und Zwischensumme an die Stelle ihrer Hauptposition, deren Textzeile (#1210) entfällt; für die übrigen
+ * nicht gewählten Positionen gilt keepLayout. Überall, wo Positionen nach der Auswahl wegfallen (Auftragsbestätigung,
+ * Lieferschein, Rechnung).
  */
 export function chosenWithLayout<L extends LineLayout & { position: number; kind: QuoteLineKind | null }>(lines: L[], choices: number[]): L[] {
   const chosen = new Set(chosenLines(lines, choices).map((line) => line.position));

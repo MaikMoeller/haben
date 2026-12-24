@@ -20,6 +20,18 @@ const mitGebuehr = [zeile("1360", 11_800, 0), zeile("4970", 100, 0, "B"), zeile(
 const buchung = (lines: typeof mitGebuehr) => ({ date: "2026-10-15", description: "Stripe", lines });
 
 describe("datevZeilen", () => {
+  it.each([
+    ["SKR03", "4900", "1590"],
+    ["SKR04", "6300", "1370"],
+  ] as const)("exportiert die Umlage je KOST1 über ein ausgeglichenes Verrechnungskonto (%s)", (rahmen, konto, zwischen) => {
+    const lines = [zeile(konto, 0, 20000, "POOL", "P"), zeile(konto, 14000, 0, "1", "P"), zeile(konto, 6000, 0, "3", "P")];
+    const saetze = splitEntry({ ...buchung(lines), voucher: "", locked: true }, rahmen);
+    expect(saetze.map((z) => [z.account, z.contraAccount, z.amount, z.kost1, z.kost2])).toEqual([
+      [zwischen, konto, 20000, "POOL", "P"],
+      [konto, zwischen, 14000, "1", "P"],
+      [konto, zwischen, 6000, "3", "P"],
+    ]);
+  });
   it("lässt KOST1 und KOST2 an Steuerkonten weg, alles andere bleibt", () => {
     expect(datevZeilen("SKR03", mitGebuehr)).toEqual([
       zeile("1360", 11_800, 0),

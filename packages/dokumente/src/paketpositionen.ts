@@ -19,8 +19,7 @@ export type EInvoiceLine = InvoiceDocumentLine & { lineId: string; plainDetail?:
 export function eInvoiceLines(lines: readonly InvoiceDocumentLine[], t: Texts, grouped?: boolean): EInvoiceLine[] {
   // Nummern wie auf dem Blatt (#2259); eine Pauschale trägt die ihrer ersten Position
   const numbers = lineNumbers(lines, grouped);
-  // Ein Abzug der Schlussrechnung zählt nicht zum Paket; er steht immer mit Betrag im XML
-  const bundles = priceBundles(lines, (line) => Boolean(line.hidePrice) && !line.deductionOf);
+  const bundles = bundlesOf(lines);
   const bundleAt = new Map(bundles.map((bundle) => [bundle.lines[0]!, bundle]));
   const bundled = new Set(bundles.flatMap((bundle) => bundle.lines));
   // Überschrift des Abschnitts je Position: die letzte bis zu ihr
@@ -31,6 +30,23 @@ export function eInvoiceLines(lines: readonly InvoiceDocumentLine[], t: Texts, g
     if (!bundle) return bundled.has(i) ? [] : [{ ...line, lineId: numbers[i]! }];
     const members = bundle.lines.map((j) => lines[j]!);
     return [{ ...bundleLine(members, sections[i]!, bundle.sharesBlock, t), lineId: numbers[i]! }];
+  });
+}
+
+/** Pauschalen der Positionen ohne Preis. Ein Abzug der Schlussrechnung zählt nicht dazu; er steht immer mit Betrag im XML */
+const bundlesOf = (lines: readonly InvoiceDocumentLine[]) => priceBundles(lines, (line) => Boolean(line.hidePrice) && !line.deductionOf);
+
+/**
+ * Textzeilen zwischen den Positionen (#1210) als Hinweise der E-Rechnung (BT-22): Eine Position nach EN 16931 braucht Menge,
+ * Einzelpreis und Betrag (BR-22, BR-26, BR-24), ein Text ohne sie ist keine. Davor steht die Nummer der Position (BT-126),
+ * nach der er auf dem Blatt kommt; in einer Pauschale deren Nummer.
+ */
+export function textLineNotes(lines: readonly InvoiceDocumentLine[], t: Texts, grouped?: boolean): string[] {
+  const numbers = lineNumbers(lines, grouped);
+  const bundleStart = new Map(bundlesOf(lines).flatMap((bundle) => bundle.lines.map((i) => [i, bundle.lines[0]!] as const)));
+  return lines.flatMap((line, i) => {
+    const text = plainFormattedText(line.textAfter?.trim() ?? "");
+    return text ? [t.afterLine(numbers[bundleStart.get(i) ?? i]!, text)] : [];
   });
 }
 

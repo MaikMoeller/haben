@@ -100,7 +100,7 @@ describe.skipIf(!testDatabaseUrl)("E-Mail mit dem PDF aus dem Dokumentenspeicher
     const prepared = await invoiceMail.quoteMailDraft(quote.id);
     expect((await invoiceMail.sendQuoteMail(actor, quote.id, { to: prepared.to, subject: prepared.subject, body: prepared.body })).ok).toBe(true);
     const [anhang] = sent[0]!.attachments!;
-    expect(anhang!.filename).toBe("Angebot-AN-2026-001.pdf");
+    expect(anhang!.filename).toBe("Angebot-AN-2026-001-Testfirma.pdf");
     expect(inhalt(anhang!.content).equals(await storage.loadFile(quote.pdfSha256!))).toBe(true);
   });
 
@@ -126,7 +126,7 @@ describe.skipIf(!testDatabaseUrl)("E-Mail mit dem PDF aus dem Dokumentenspeicher
     const prepared = await invoiceMail.dunningMailDraft(created.id);
     expect((await invoiceMail.sendDunningMail(actor, created.id, { to: prepared.to, subject: prepared.subject, body: prepared.body })).ok).toBe(true);
     const [anhang] = sent[0]!.attachments!;
-    expect(anhang!.filename).toBe("Zahlungserinnerung-2026-001.pdf");
+    expect(anhang!.filename).toBe("Zahlungserinnerung-2026-001-Testfirma.pdf");
     expect(inhalt(anhang!.content).equals(await storage.loadFile(row!.pdf_sha256))).toBe(true);
   });
 });

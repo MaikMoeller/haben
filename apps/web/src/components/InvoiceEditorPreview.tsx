@@ -44,6 +44,7 @@ export function InvoiceEditorPreview({
       deductionOf,
       arbeitskosten,
       heading,
+      textAfter,
       subtotalAfter,
       hidePrice,
     }) => ({
@@ -58,6 +59,7 @@ export function InvoiceEditorPreview({
       kind: quote ? (kind ?? null) : null,
       arbeitskosten: arbeitskosten ?? false,
       heading: heading ?? "",
+      textAfter: textAfter ?? "",
       subtotalAfter: subtotalAfter ?? false,
       hidePrice: hidePrice ?? false,
       ...(deductionOf ? { deductionOf } : {}),

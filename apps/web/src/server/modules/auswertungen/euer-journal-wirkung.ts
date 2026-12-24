@@ -17,7 +17,7 @@ import {
 import type { Db, Tx } from "../../db/index.ts";
 import type { Verrechnung as RechnungsVerrechnung } from "./euer-journal-ausgleiche.ts";
 import { type Buchung, offenerPosten, ohneVorgetrageneUst, type Zeile, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
-import { belegTeilzahlung, uebernommeneZeilen, type BelegNebenbuch } from "./euer-journal-nebenbuch.ts";
+import { belegTeilzahlung, nachbauHinweis, uebernommeneZeilen, type BelegNebenbuch } from "./euer-journal-nebenbuch.ts";
 import { offenerSaldo as offen, rechnungsAnteile, type Rechnungskosten } from "./euer-journal-anteile.ts";
 import type { importAnteile } from "./euer-import.ts";
 import { kleinunternehmerForMonth } from "../stammdaten/index.ts";
@@ -74,6 +74,8 @@ interface Ursprung {
   kosten?: Rechnungskosten;
   beleg?: BelegNebenbuch;
   belegKosten?: ReturnType<typeof belegKostenwirkungen>;
+  /** Übernommen und nicht nachzubauen: steht statt der fehlenden Wirkung in der EÜR (nachbauHinweis) */
+  hinweis?: string;
 }
 
 /** Was euerAusJournal für ein Jahr geladen hat, und was die Wirkungen dabei zählen */
@@ -173,6 +175,7 @@ async function ursprungVon(l: EuerLauf, typ: "invoice" | "document", id: string,
       ? { anteile: rechnungsAnteile(kontenrahmen, zeilen, gesamt, l.ausgleicheVon.get(id) ?? [], l.verrechnungenVon.get(id) ?? [], kosten), kosten }
       : {}),
     ...(typ === "document" ? { beleg: l.nebenbuchVon.get(id) } : {}),
+    ...(istUebernommen && !ersatz ? { hinweis: await nachbauHinweis(l.q, typ, id) } : {}),
   };
   if (typ === "document" && !ohneStorno && gesamt !== 0 && zeilen.some((z) => z.kostenanteile)) {
     u.belegKosten = await vorherigeBelegkosten(l, u, id);
@@ -181,10 +184,16 @@ async function ursprungVon(l: EuerLauf, typ: "invoice" | "document", id: string,
   return u;
 }
 
+/** Hinweis eines nicht nachzubauenden Postens wie der an Importkonten (importHinweise) */
+function mitHinweis(summe: EuerAusJournal, u: Ursprung, key: "sonstigeEinnahmen" | "sonstigeAusgaben"): EuerAusJournal {
+  if (u.hinweis) summe.importHinweise = new Map(summe.importHinweise).set(u.hinweis, key);
+  return summe;
+}
+
 /** Was eine Verrechnung zweier Belege bewirkt: wie eine Zahlung von `-betrag` auf den Beleg, ohne eigene Buchung */
 export async function wirkungVerrechnung(l: EuerLauf, v: Verrechnung, belegKontenrahmen: Kontenrahmen): Promise<EuerAusJournal> {
   const u = await ursprungVon(l, "document", v.dokumentId, belegKontenrahmen);
-  if (u.gesamt === 0) return leereEuerAusJournal(l.mitKonten);
+  if (u.hinweis || u.gesamt === 0) return mitHinweis(leereEuerAusJournal(l.mitKonten), u, "sonstigeAusgaben");
   // betrag trägt das Vorzeichen des offenen Postens wie eine Buchung, ausgeglichen ist das Umgekehrte
   const kleinunternehmer = l.kuMonate[Number(v.date.slice(5, 7)) - 1];
   return kostenDesZahlungsereignisses(u, v.id, beitragZurBelegzahlung(u, l.year, -v.betrag, v.id, kleinunternehmer, l.mitKonten));
@@ -320,6 +329,7 @@ export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> 
   const zielId = ziel?.invoiceId ?? ziel?.documentId;
   if (!typ || !zielId) return summe;
   const u = await ursprungVon(l, typ, zielId, kr, b.sourceType === "belegzahlung");
+  if (u.hinweis) return mitHinweis(summe, u, typ === "invoice" ? "sonstigeEinnahmen" : "sonstigeAusgaben");
   // Storniert: nichts mehr offen, Zahlung und Gegenbuchung heben sich auf
   if (u.gesamt === 0) return summe;
   if (typ === "document") {

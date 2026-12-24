@@ -15,7 +15,7 @@ import { Field } from "../../components/Field.tsx";
 import { CsvExistingArticleMode, type ExistingArticleMode } from "../../components/CsvExistingArticleMode.tsx";
 import { type Choice, type Choices, NameChoice } from "../../components/CsvNameChoice.tsx";
 import { Status, type StatusLook } from "../../components/Status.tsx";
-import { DatumFeld } from "../../components/DatumFeld.tsx";
+import { AnlageDatumFeld } from "../../components/AnlageDatumFeld.tsx";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 type Kind = "kontakte" | "artikel" | "anlagen";
@@ -62,7 +62,7 @@ const STATUS: Record<Preview["rows"][number]["status"], StatusLook> = {
   fehler: { text: "Fehler", tone: "danger", emphasis: "urgent" },
 };
 
-/** So viele Zeilen zeigt die Vorschau; Fehler und Dubletten stehen vorn, damit keiner im Rest untergeht */
+/** So viele Zeilen zeigt die Vorschau; Fehler, Dubletten und neue Zeilen mit Hinweis stehen vorn, damit keine im Rest untergeht */
 const SHOWN_ROWS = 200;
 
 function CsvImportPage() {
@@ -215,7 +215,7 @@ function CsvImport({ kind, fastbill, initialCutoff }: { kind: Kind; fastbill: bo
           </Field>
           {kind === "anlagen" && (
             <Field label="Erster Tag in Haben" hint="Ein Monatserster, in der Regel der 01.01. des ersten Jahres in Haben; Restbuchwert zum Vortag.">
-              {(control) => <DatumFeld {...control} value={settings.stichtag} required onChange={(wert) => changeSettings({ stichtag: wert })} />}
+              {(control) => <AnlageDatumFeld {...control} value={settings.stichtag} required onChange={(wert) => changeSettings({ stichtag: wert })} />}
             </Field>
           )}
           {kind === "artikel" && (
@@ -309,7 +309,7 @@ function PreviewCard({
     onChoose(next);
   };
   const order = { fehler: 0, zuordnen: 1, dublette: 2, geaendert: 3, unveraendert: 4, neu: 5 } as const;
-  const rows = [...preview.rows].sort((a, b) => order[a.status] - order[b.status] || a.line - b.line);
+  const rows = [...preview.rows].sort((a, b) => order[a.status] - order[b.status] || Number(!a.message) - Number(!b.message) || a.line - b.line);
   // Vorschläge stehen alle in der Liste, sonst ließe sich einer jenseits der Grenze nicht bestätigen; die Grenze gilt für den Rest
   const limited = new Set(rows.filter((r) => r.status !== "zuordnen").slice(0, SHOWN_ROWS));
   const shown = rows.filter((r) => r.status === "zuordnen" || limited.has(r));

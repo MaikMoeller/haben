@@ -6,6 +6,7 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 const KUNDE = "0b6a1c1e-5d7e-4f0a-9a43-1f2d3c4b5a60";
 const LAYOUT = "4f1e2d3c-6b5a-4978-8a1b-2c3d4e5f6a70";
+const MARKE = "6c2d1e0f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
 const FONT = Uint8Array.from([0x4f, 0x54, 0x54, 0x4f, 0, 1, 2, 3]);
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const JPG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 4, 5, 6]);
@@ -31,7 +32,7 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
 
   beforeEach(async () => {
     await leeren(sql)`truncate company, einrichtung, mail_settings, bankverbindungen, contacts, contact_persons, text_blocks, articles, units, own_accounts,
-      beleg_layouts, letterhead_profiles, company_logo, letterhead_background, custom_fonts, quote_default_attachments, custom_pages, procedure_details cascade`;
+      beleg_layouts, letterhead_profiles, custom_fonts, quote_default_attachments, custom_pages, procedure_details cascade`;
   });
 
   /** Eine Testinstanz mit allem, was mitgehen soll, und Zugängen und Bestätigungen, die nicht mitgehen dürfen */
@@ -46,7 +47,10 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
     await sql`insert into mail_settings(id, transport, host, port, secure, username, ciphertext, from_address, from_name, reply_to, reminder_to, templates)
       values (1, 'smtp', 'smtp.example.org', 587, false, 'versand@example.org', ${Buffer.from("geheimes-passwort")}, 'rechnung@example.org',
         'Muster Design', 'antworten@example.org', 'erika@example.org', ${JSON.stringify({ rechnung: { betreff: "Rechnung {nummer}", text: "Hallo {name}" } })}::jsonb)`;
-    await sql`insert into contacts(id, kundennummer, name, ort, email, debitor_nr, lexoffice_id) values (${KUNDE}, 'K-0041', 'Nordwerk GmbH', 'Hamburg', 'buchhaltung@nordwerk.example', 10041, 'lx-41')`;
+    await sql`insert into letterhead_profiles(id, name, is_default, settings, brand, email, logo, logo_format, logo_sha256)
+      values (${MARKE}, 'Zweite Marke', false, '{}', 'Muster Studio', 'hallo@studio.example', ${Buffer.from(PNG)}, 'png', 'm')`;
+    await sql`insert into contacts(id, kundennummer, name, ort, email, debitor_nr, lexoffice_id, letterhead_profile_id)
+      values (${KUNDE}, 'K-0041', 'Nordwerk GmbH', 'Hamburg', 'buchhaltung@nordwerk.example', 10041, 'lx-41', ${MARKE})`;
     await sql`insert into contact_persons(contact_id, name, funktion, anrede, created_by) values (${KUNDE}, 'Jana Peters', 'Einkauf', 'Sehr geehrte Frau Peters', 'test-user')`;
     await sql`insert into text_blocks(name, kind, text, contact_id) values ('Rahmenvertrag', 'kopf', 'Gemäß Rahmenvertrag RV-17 berechnen wir:', ${KUNDE})`;
     await sql`insert into bankverbindungen(bezeichnung, iban) values ('Objekt Nord', 'DE02120300000000202051')`;
@@ -55,10 +59,9 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
     await sql`insert into own_accounts(kontenrahmen, account, name, parent_category, created_by) values ('SKR04', '6837', 'Software-Abos', 'software', 'test-user')`;
     await sql`insert into beleg_layouts(id, name, art, source, sha256, schema_version, packages, approved_sha256)
       values (${LAYOUT}, 'Mein Layout', 'beleg', '#import "@preview/cetz:0.3.4"', 'abc', 1, ${JSON.stringify([{ name: "@preview/cetz", version: "0.3.4" }])}::jsonb, 'abc')`;
-    await sql`insert into letterhead_profiles(name, is_default, settings)
-      values ('Standard', true, ${JSON.stringify({ accent: "#1F6FEB", layouts: { rechnung: { kind: "eigen", id: LAYOUT } } })}::jsonb)`;
-    await sql`insert into company_logo(id, logo, format, sha256) values (1, ${Buffer.from(PNG)}, 'png', 'x')`;
-    await sql`insert into letterhead_background(id, background, format, sha256) values (1, ${Buffer.from(JPG)}, 'jpg', 'y')`;
+    await sql`insert into letterhead_profiles(name, is_default, settings, logo, logo_format, logo_sha256, background, background_format, background_sha256)
+      values ('Standard', true, ${JSON.stringify({ accent: "#1F6FEB", layouts: { rechnung: { kind: "eigen", id: LAYOUT } } })}::jsonb,
+        ${Buffer.from(PNG)}, 'png', 'x', ${Buffer.from(JPG)}, 'jpg', 'y')`;
     await sql`insert into custom_fonts(family, style, filename, font, sha256, embedding_restricted) values ('Haus', 'Bold', 'Haus Bold.otf', ${Buffer.from(FONT)}, 'z', true)`;
     const sha256 = await storage.storeFile(PDF);
     await sql`insert into quote_default_attachments(filename, mime_type, sha256, size) values ('AGB.pdf', 'application/pdf', ${sha256}, ${PDF.length})`;
@@ -76,7 +79,7 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
     await testinstanz();
     const export_ = await datei();
 
-    expect(export_).toMatchObject({ format: "haben-einstellungen", version: 37, exportedAt: "2026-12-20T10:00:00.000Z" });
+    expect(export_).toMatchObject({ format: "haben-einstellungen", version: 39, exportedAt: "2026-12-20T10:00:00.000Z" });
     expect(export_.company).toMatchObject({
       name: "Muster Design",
       steuernummer: "231/815/08150",
@@ -108,7 +111,15 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
 
     expect(export_.contacts).toHaveLength(1);
     // Tags als Namen am Kontakt (#2377), ohne Tag hat er eine leere Liste
-    expect(export_.contacts[0]).toMatchObject({ id: KUNDE, kundennummer: "K-0041", name: "Nordwerk GmbH", debitorNr: 10041, lexofficeId: "lx-41", tags: [] });
+    expect(export_.contacts[0]).toMatchObject({
+      id: KUNDE,
+      kundennummer: "K-0041",
+      name: "Nordwerk GmbH",
+      debitorNr: 10041,
+      lexofficeId: "lx-41",
+      letterheadProfileId: MARKE,
+      tags: [],
+    });
     expect(export_.contacts[0]).not.toHaveProperty("version");
     expect(export_.contactPersons).toEqual([
       expect.objectContaining({ contactId: KUNDE, name: "Jana Peters", funktion: "Einkauf", anrede: "Sehr geehrte Frau Peters", deactivatedAt: null }),
@@ -135,14 +146,22 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
       Object.keys(zip)
         .filter((name) => !name.endsWith("/"))
         .sort(),
-    ).toEqual(["briefpapier.jpg", "einstellungen.json", "logo.png", "schriften/1-Haus_Bold.otf", "standardanhaenge/1-AGB.pdf"]);
+    ).toEqual([
+      "einstellungen.json",
+      "profil-1-briefpapier.jpg",
+      "profil-1-logo.png",
+      "profil-2-logo.png",
+      "schriften/1-Haus_Bold.otf",
+      "standardanhaenge/1-AGB.pdf",
+    ]);
     // Familie, Schnitt und Einbettungsverbot liest der Import wieder aus der Datei
     expect(export_.fonts).toEqual([{ filename: "Haus Bold.otf", file: "schriften/1-Haus_Bold.otf", sha256: sha256(FONT) }]);
     expect(zip["schriften/1-Haus_Bold.otf"]).toEqual(FONT);
-    expect(export_.logo).toEqual({ format: "png", file: "logo.png", sha256: sha256(PNG) });
-    expect(zip["logo.png"]).toEqual(PNG);
-    expect(export_.background).toEqual({ format: "jpg", file: "briefpapier.jpg", sha256: sha256(JPG) });
-    expect(zip["briefpapier.jpg"]).toEqual(JPG);
+    // Ab Version 37 je Markenprofil (#245); daneben nur in älteren Dateien
+    expect(export_.logo).toBeNull();
+    expect(export_.background).toBeNull();
+    expect(zip["profil-1-logo.png"]).toEqual(PNG);
+    expect(zip["profil-1-briefpapier.jpg"]).toEqual(JPG);
     expect(export_.quoteDefaultAttachments).toEqual([
       { filename: "AGB.pdf", mimeType: "application/pdf", file: "standardanhaenge/1-AGB.pdf", sha256: sha256(PDF) },
     ]);
@@ -163,8 +182,21 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
         name: "Standard",
         isDefault: true,
         settings: expect.objectContaining({ layouts: { rechnung: { kind: "eigen", id: LAYOUT } } }),
+        logo: { format: "png", file: "profil-1-logo.png", sha256: sha256(PNG) },
+        background: { format: "jpg", file: "profil-1-briefpapier.jpg", sha256: sha256(JPG) },
+      }),
+      expect.objectContaining({
+        id: MARKE,
+        name: "Zweite Marke",
+        isDefault: false,
+        brand: "Muster Studio",
+        email: "hallo@studio.example",
+        bankverbindungId: null,
+        logo: { format: "png", file: "profil-2-logo.png", sha256: sha256(PNG) },
+        background: null,
       }),
     ]);
+    expect(export_.letterheadProfiles[0]).not.toHaveProperty("logoFormat");
   });
 
   it("enthält keine Zugangsdaten zum E-Mail-Versand", async () => {

@@ -30,6 +30,7 @@ import { abzugEinspielen } from "./abzug.ts";
 import { eingabeNachAktion, fokusNachFehlschlag } from "./felder-sperre.ts";
 import { TAX_TREATMENTS } from "@haben/core";
 import { footerAction, pickOption } from "./pick-option.ts";
+import { hinweisErscheint, leerOhneAbstand } from "./hinweis-ansage.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 
 /**
@@ -1306,6 +1307,37 @@ test("REST-API: Token mit Rechten anlegen, Rechnungsentwurf mit Bestellnummer un
   const mcp = rechte.getByRole("group", { name: "KI-Assistent (MCP)" });
   await expect(mcp.getByRole("button", { name: "Lesen" })).toHaveAttribute("aria-pressed", "true");
   await mcp.getByRole("button", { name: "Aus" }).click();
+
+  // Ein Haken unter „Weitere Rechte“ schließt Lesen ein (#439): Die Zeile „Belege“ sagt es an, der Fokus bleibt am Haken
+  const belege = rechte.getByRole("group", { name: "Belege" });
+  const stufe = (name: string) => belege.getByRole("button", { name });
+  const folge = rechte
+    .locator(".token-matrix-zeile")
+    .filter({ has: page.getByRole("group", { name: "Belege" }) })
+    .locator(".field-hint[aria-live]");
+  await leerOhneAbstand(folge);
+  await rechte.getByText("Weitere Rechte").click();
+  const buchen = rechte.getByRole("checkbox", { name: /belege:buchen/ });
+  await buchen.focus();
+  await hinweisErscheint(folge, () => page.keyboard.press("Space"), /^„Belege buchen“ schließt das Lesen unter „Belege“ ein\. .* entfernen\.$/, [belege]);
+  await expect(buchen).toBeFocused();
+  await expect(stufe("Lesen")).toHaveAttribute("aria-pressed", "true");
+  // Eine eigene Auswahl in der Zeile bleibt ohne den Haken stehen, auch „Lesen“, das schon gedrückt aussah; der Hinweis nennt dann „Aus“ dazu
+  for (const eigene of ["Lesen", "Hochladen"]) {
+    await stufe(eigene).click();
+    await expect(folge).toHaveText(/entfernen und „Belege“ auf „Aus“ stellen\.$/);
+    await buchen.focus();
+    await page.keyboard.press("Space");
+    await expect(buchen).not.toBeChecked();
+    await expect(folge).toHaveText("");
+    await expect(stufe(eigene)).toHaveAttribute("aria-pressed", "true");
+    await stufe("Aus").click();
+    await expect(stufe("Aus")).toHaveAttribute("aria-pressed", "true");
+    await buchen.check();
+  }
+  await buchen.uncheck();
+  await expect(stufe("Aus")).toHaveAttribute("aria-pressed", "true");
+
   await rechte.getByRole("group", { name: "Kontakte" }).getByRole("button", { name: "Lesen" }).click();
   await rechte.getByRole("group", { name: "Rechnungen" }).getByRole("button", { name: "Entwürfe" }).click();
   await rechte.getByRole("group", { name: "Belege" }).getByRole("button", { name: "Hochladen" }).click();
@@ -1373,7 +1405,7 @@ test("REST-API: Token mit Rechten anlegen, Rechnungsentwurf mit Bestellnummer un
   await expect(calls.getByText("POST /belege").first()).toBeVisible();
 });
 
-test("REST-API: Recht zum Festschreiben nur mit Quelle (#1918)", async () => {
+test("REST-API: Rechte zum Festschreiben und Mahnen nur mit Quelle (#1918, #3562)", async () => {
   await go("/einstellungen?bereich=ki");
   const zugang = page.getByLabel("Zugang für KI-Assistenten und API einschalten");
   if (!(await zugang.isChecked())) await zugang.click();
@@ -1406,11 +1438,11 @@ test("REST-API: Recht zum Festschreiben nur mit Quelle (#1918)", async () => {
   await rechte.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
   await rechte.getByText("Weitere Rechte").click();
   await rechte.getByRole("checkbox", { name: /rechnungen:festschreiben/ }).check();
-  await form.getByLabel("Quelle zum Festschreiben").click();
+  await form.getByLabel("Quelle des Dienstes").click();
   await page.getByRole("option", { name: "e2eshop", exact: true }).click();
   await form.getByRole("button", { name: "Token anlegen" }).click();
   const festschreiben = { Authorization: `Bearer ${await page.getByLabel(/Token für „Shop-Festschreiben“/).inputValue()}` };
-  await expect(page.getByText(/Festschreiben nur für die Quelle e2eshop, nur „Bereits bezahlt“/)).toBeVisible();
+  await expect(page.getByText(/Nur für Rechnungen der Quelle e2eshop, nur „Bereits bezahlt“/)).toBeVisible();
 
   // Unbezahlte Entwürfe nur mit dem Haken, den es erst mit dem Recht zum Festschreiben gibt und der aus ist (#3558)
   await go("/einstellungen?bereich=ki");
@@ -1428,17 +1460,42 @@ test("REST-API: Recht zum Festschreiben nur mit Quelle (#1918)", async () => {
   await rechte.getByRole("checkbox", { name: /rechnungen:festschreiben/ }).check();
   await expect(unbezahlt).not.toBeChecked();
   await unbezahlt.check();
-  await form.getByLabel("Quelle zum Festschreiben").click();
+  await form.getByLabel("Quelle des Dienstes").click();
   await page.getByRole("option", { name: "e2eshop", exact: true }).click();
   await form.getByRole("button", { name: "Token anlegen" }).click();
   await expect(page.getByLabel(/Token für „Shop-Abo“/)).toBeVisible();
-  await expect(page.getByText(/Festschreiben nur für die Quelle e2eshop, auch unbezahlte Entwürfe/)).toBeVisible();
-  await expect(page.getByText(/Festschreiben nur für die Quelle e2eshop, nur „Bereits bezahlt“/)).toBeVisible();
+  await expect(page.getByText(/Nur für Rechnungen der Quelle e2eshop, auch unbezahlte Entwürfe/)).toBeVisible();
+  await expect(page.getByText(/Nur für Rechnungen der Quelle e2eshop, nur „Bereits bezahlt“/)).toBeVisible();
 
   // Ohne „Bereits bezahlt“ bleibt der Entwurf stehen; so ändert der Test keine Nummern und keine Buchungen
   const abgelehnt = await page.request.post(`/api/v1/rechnungen/${invoice.id}/festschreiben`, { headers: festschreiben, data: {} });
   expect(abgelehnt.status()).toBe(422);
   expect(((await abgelehnt.json()) as { error: { message: string } }).error.message).toMatch(/Bereits bezahlt/);
+
+  // Mahnen gilt für dieselbe Quelle, ohne den Haken für unbezahlte Entwürfe (#3562)
+  await go("/einstellungen?bereich=ki");
+  await form.getByLabel("Name").fill("Shop-Mahnen");
+  await rechte.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
+  await rechte.getByText("Weitere Rechte").click();
+  await rechte.getByRole("checkbox", { name: /rechnungen:mahnen/ }).check();
+  await expect(unbezahlt).toHaveCount(0);
+  // Mit beiden Rechten eine Quelle für beide, unter dem Festschreiben samt Haken; ohne Festschreiben wandert sie zum Mahnen
+  await rechte.getByRole("checkbox", { name: /rechnungen:festschreiben/ }).check();
+  await expect(form.getByLabel("Quelle des Dienstes")).toHaveCount(1);
+  await expect(unbezahlt).toHaveCount(1);
+  await rechte.getByRole("checkbox", { name: /rechnungen:festschreiben/ }).uncheck();
+  await expect(form.getByLabel("Quelle des Dienstes")).toHaveCount(1);
+  await expect(unbezahlt).toHaveCount(0);
+  await form.getByLabel("Quelle des Dienstes").click();
+  await page.getByRole("option", { name: "e2eshop", exact: true }).click();
+  await form.getByRole("button", { name: "Token anlegen" }).click();
+  const mahnen = { Authorization: `Bearer ${await page.getByLabel(/Token für „Shop-Mahnen“/).inputValue()}` };
+  await expect(page.getByText(/^Nur für Rechnungen der Quelle e2eshop$/)).toBeVisible();
+  // Einen Entwurf mahnt das Token nicht, den Mahnstand liest es mit
+  const mahnung = await page.request.post(`/api/v1/rechnungen/${invoice.id}/mahnungen`, { headers: mahnen, data: { level: 1 } });
+  expect(mahnung.status()).toBe(422);
+  expect(((await mahnung.json()) as { error: { message: string } }).error.message).toMatch(/Entwurf/);
+  expect((await page.request.get(`/api/v1/rechnungen/${invoice.id}/mahnungen`, { headers: mahnen })).status()).toBe(404);
   expect((await page.request.delete(`/api/v1/rechnungen/${invoice.id}`, { headers: auth })).status()).toBe(204);
 });
 
@@ -1997,6 +2054,53 @@ test("Lieferanschriften am Kontakt: anlegen mit Vorgabe, im Entwurf wählen, als
   }
   await expect(karte).toContainText("Noch keine Lieferanschrift.");
   await page.setViewportSize(desktop);
+});
+
+test("Ansprechpartner löschen: mit Rückfrage und nur ohne Angebot und Rechnung, sonst bleibt Deaktivieren (#3832)", async () => {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  let kontakt = "";
+  let max = "";
+  const rechnungFuer = (tx: postgres.TransactionSql, person: string) =>
+    tx`insert into invoices (contact_id, contact_person_id, issue_date, due_date) values (${kontakt}, ${person}, ${`${YEAR}-01-10`}, ${`${YEAR}-01-24`})`;
+  try {
+    await alsE2e(sql, async (tx) => {
+      kontakt = (await tx`insert into contacts (name, is_customer) values ('Löschkunde GmbH', true) returning id`)[0]!.id;
+      const personen = await tx`insert into contact_persons (contact_id, name, created_by)
+        values (${kontakt}, 'Erika Muster', 'e2e'), (${kontakt}, 'Max Beispiel', 'e2e'), (${kontakt}, 'Tippfehler', 'e2e') returning id`;
+      max = personen[1]!.id;
+      await rechnungFuer(tx, personen[0]!.id);
+    });
+    await go(`/kontakte/${kontakt}`);
+    const karte = page.getByRole("region", { name: "Ansprechpartner" });
+    // Erika steht auf einem Entwurf: nur deaktivieren
+    await expect(karte.getByRole("button", { name: "Erika Muster deaktivieren" })).toBeVisible();
+    await expect(karte.getByRole("button", { name: "Erika Muster löschen" })).toHaveCount(0);
+
+    await karte.getByRole("button", { name: "Tippfehler löschen" }).click();
+    const dialog = page.getByRole("dialog", { name: "Ansprechpartner „Tippfehler“ löschen?" });
+    await dialog.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(karte.getByText("Tippfehler", { exact: true })).toBeVisible();
+    await karte.getByRole("button", { name: "Tippfehler löschen" }).click();
+    await bestaetigen(page, "Löschen");
+    await expect(karte.getByRole("status")).toContainText("Ansprechpartner „Tippfehler“ gelöscht.");
+    await expect(karte.getByText("Tippfehler", { exact: true })).toHaveCount(0);
+    await expect(karte.getByRole("button", { name: "Ansprechpartner hinzufügen" })).toBeFocused();
+
+    // Kommt Max auf einen Beleg, während die Seite offen ist, sagt die Meldung, warum es nicht geht
+    await alsE2e(sql, (tx) => rechnungFuer(tx, max));
+    await karte.getByRole("button", { name: "Max Beispiel löschen" }).click();
+    await bestaetigen(page, "Löschen");
+    await expect(karte).toContainText("Max Beispiel steht auf einem Angebot oder einer Rechnung und lässt sich nur deaktivieren.");
+    await expect(karte.getByText("Max Beispiel", { exact: true })).toBeVisible();
+    await expect(karte.getByRole("button", { name: "Max Beispiel löschen" })).toHaveCount(0);
+    await expect(karte.getByRole("button", { name: "Ansprechpartner hinzufügen" })).toBeFocused();
+  } finally {
+    await alsE2e(sql, async (tx) => {
+      await tx`delete from invoices where contact_id = ${kontakt}`;
+      await tx`update contacts set archived_at = now() where id = ${kontakt}`;
+    });
+    await sql.end();
+  }
 });
 
 test("Sammelkontakt: im Kontaktformular setzen, bleibt nach dem Speichern, gilt nur für Kunden (#3442)", async () => {

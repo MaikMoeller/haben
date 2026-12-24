@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { externalSettlementProblem, isExternalSettlementPayment, type ExternalSettlementJournal } from "./external-settlements.ts";
+import { externalSettlementProblem, isExternalSettlementPayment, istImportGeldkonto, type ExternalSettlementJournal } from "./external-settlements.ts";
 import {
   ACCOUNTS,
   documentPaymentPosting,
@@ -30,6 +30,14 @@ for (const kr of ["SKR03", "SKR04"] as const)
         expect(isExternalSettlementPayment(kr, lines)).toBe(true);
       },
     );
+
+    it("erkennt Zahlungen über die Kreditkartenabrechnung (#3802)", () => {
+      const lines = invoicePaymentPosting(totals, 119000, kr, "ist").map((line) =>
+        line.account === ACCOUNTS[kr].bank ? { ...line, account: ACCOUNTS[kr].kreditkartenabrechnung } : line,
+      );
+      expect(istImportGeldkonto(kr, ACCOUNTS[kr].kreditkartenabrechnung)).toBe(true);
+      expect(isExternalSettlementPayment(kr, lines)).toBe(true);
+    });
 
     it.each([true, false])("hält eine Anlagenrechnung nicht für eine Zahlung (Vorsteuerabzug: %s)", (vorsteuerAbzug) => {
       expect(isExternalSettlementPayment(kr, documentPosting(totals, "anlage", kr, "einzelunternehmen", "bank", vorsteuerAbzug))).toBe(false);

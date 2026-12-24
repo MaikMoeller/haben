@@ -1,4 +1,4 @@
-import { instanzen } from "./instanzen.ts";
+import { type Instanz, instanzen } from "./instanzen.ts";
 import type { Kontext } from "./kontext.ts";
 
 /** Spalten mit fester Breite wie printf '%-20s %-32s …' */
@@ -12,7 +12,14 @@ export function tabelle(zeilen: string[][]): string[] {
   return zeilen.map((z) => spalten(z, breiten));
 }
 
+/** Nur die öffentlichen Angaben, nie die .env mit den Schlüsseln. */
+export function eintrag(i: Instanz) {
+  return { name: i.name, domain: i.env.get("DOMAIN") ?? "", verzeichnis: i.dir };
+}
+
 /** liste: Name, Domain und Verzeichnis */
 export async function liste(k: Kontext): Promise<void> {
-  for (const i of await instanzen(k.basis)) k.aus(spalten([i.name, i.env.get("DOMAIN") ?? "", i.dir], [20, 32]));
+  const liste = (await instanzen(k.basis)).map(eintrag);
+  if (k.json) return k.json({ instanzen: liste });
+  for (const i of liste) k.aus(spalten([i.name, i.domain, i.verzeichnis], [20, 32]));
 }

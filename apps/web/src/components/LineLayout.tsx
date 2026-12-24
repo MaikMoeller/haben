@@ -1,21 +1,29 @@
 import { BELEG_POSITIONEN_MAX } from "../lib/belegpositionsgrenze.ts";
-import { formatEuro, LINE_DESCRIPTION_MAX } from "@haben/core";
+import { formatEuro, LINE_DESCRIPTION_MAX, LINE_DETAIL_MAX } from "@haben/core";
 import { useId } from "react";
+import { AddButton } from "./AddButton.tsx";
+import { Field } from "./Field.tsx";
+import { FormattedTextarea } from "./FormattedTextarea.tsx";
 import type { ActionMenuItem } from "./MoreActionsMenu.tsx";
 
-// Gliederung einer Position (#2084): Überschrift davor, Zwischensumme danach, Preis ausgeblendet. Beträge und Steuer
+// Gliederung einer Position (#2084): Überschrift davor, Textzeile (#1210) und Zwischensumme danach, Preis ausgeblendet. Beträge und Steuer
 // bleiben gleich; die E-Rechnung bündelt Positionen ohne Preis zu einer Pauschale (paketpositionen.ts in packages/dokumente).
 
 /** Gliederung im Eingabestand einer Position, in Rechnung, Angebot und wiederkehrender Rechnung gleich */
 export interface LineLayoutState {
   /** null = keine Überschrift, "" = Feld offen und noch leer */
   heading: string | null;
+  /** Textzeile nach der Position (#1210), sonst wie `heading` */
+  textAfter: string | null;
   subtotalAfter: boolean;
   hidePrice: boolean;
 }
 
 /** Feld der Überschrift über der Position `key`, um nach „Überschrift darüber einfügen“ hineinzuspringen */
 const ueberschriftFeld = (key: number) => document.querySelector<HTMLInputElement>(`[data-heading-key="${key}"]`);
+
+/** Feld der Textzeile nach der Position `key`, um nach dem Einfügen hineinzuspringen */
+const textzeileFeld = (key: number) => document.querySelector<HTMLTextAreaElement>(`[data-text-key="${key}"]`);
 
 /**
  * Punkte im Menü `⋯` der Position; jeder nennt, was er tut, mit dem Verb am Ende („Zeile oberhalb einfügen“ wie in
@@ -31,7 +39,7 @@ export function lineLayoutActions(
   { ueberschrift = true }: { ueberschrift?: boolean } = {},
 ): ActionMenuItem[] {
   return [
-    // Entfernen steht an der Überschrift und an der Zwischensumme selbst (LineRows)
+    // Entfernen steht an Überschrift, Textzeile und Zwischensumme selbst (LineRows)
     ...(line.heading === null && ueberschrift
       ? [
           {
@@ -41,6 +49,18 @@ export function lineLayoutActions(
               change({ heading: "" });
               // Das Menü gibt den Fokus an ⋯ zurück; das neue Feld steht erst nach dem Zeichnen da
               requestAnimationFrame(() => ueberschriftFeld(line.key)?.focus());
+            },
+          },
+        ]
+      : []),
+    ...(line.textAfter === null
+      ? [
+          {
+            key: "textzeile",
+            label: "Textzeile darunter einfügen",
+            onSelect: () => {
+              change({ textAfter: "" });
+              requestAnimationFrame(() => textzeileFeld(line.key)?.focus());
             },
           },
         ]
@@ -69,6 +89,44 @@ export function LineHeading({ nummer, lineKey, value, onChange }: { nummer: stri
       autoComplete="off"
       onChange={(e) => onChange(e.target.value)}
     />
+  );
+}
+
+/**
+ * Textzeile nach der Position (#1210): mehrzeilig und formatierbar wie die Beschreibung; leer gelassen steht keine auf dem
+ * Blatt. Der Name steht darüber, sonst sähe sie wie eine zweite Beschreibung aus
+ */
+export function LineText({ nummer, lineKey, value, onChange }: { nummer: string; lineKey: number; value: string; onChange: (text: string) => void }) {
+  return (
+    <Field label="Textzeile">
+      {(control) => (
+        <FormattedTextarea
+          {...control}
+          className="line-detail"
+          data-text-key={lineKey}
+          rows={Math.min(6, value.split("\n").length)}
+          aria-label={`Textzeile nach Position ${nummer}`}
+          placeholder="Ohne Menge und Preis"
+          value={value}
+          maxLength={LINE_DETAIL_MAX}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+    </Field>
+  );
+}
+
+/** Knopf „Textzeile“ unter den Positionen; fehlt, solange die letzte Position eine hat (DESIGN.md, Gesperrte Knöpfe) */
+export function AddTextLine(props: {
+  last: { key: number; textAfter: string | null } | undefined;
+  update: (key: number, patch: { textAfter: string }) => void;
+}) {
+  const { last, update } = props;
+  if (!last || last.textAfter !== null) return null;
+  return (
+    <AddButton name="Textzeile nach der letzten Position hinzufügen" onClick={() => update(last.key, { textAfter: "" })} fokus={() => textzeileFeld(last.key)}>
+      Textzeile
+    </AddButton>
   );
 }
 

@@ -9,12 +9,15 @@ import { parseArgs } from "node:util";
  *   haben dateien-aufraeumen    verwaiste Dateien anzeigen oder löschen (#2834)
  *   haben dateien-umstellen     Belegdateien nach STORAGE_ENCRYPTION_KEY ver- oder entschlüsseln, Schlüssel wechseln (#3434)
  *   haben eric pruefen          ERiC ohne Zertifikat, Sendung und Datenbank prüfen (#3204); --json für Skripte
+ *   haben export                alle Jahresarchive in ein Verzeichnis (#948); hier nur in der Hilfe, deploy/haben.sh startet
+ *                               dafür archiv/vollexport-cli.ts
  */
 const HILFE = `Aufruf: haben status [--json]
         haben kennzeichen > logo.png
         haben dateien-aufraeumen [--loeschen]
         haben dateien-umstellen       Belegdateien nach STORAGE_ENCRYPTION_KEY umstellen, bei angehaltener App
-        haben eric pruefen [--json]   ERiC, Plugin und Hersteller-ID prüfen, ohne Zertifikat und ohne Sendung`;
+        haben eric pruefen [--json]   ERiC, Plugin und Hersteller-ID prüfen, ohne Zertifikat und ohne Sendung
+        haben export <verzeichnis> [--jahr JJJJ]   Jahresarchive aller oder einzelner Jahre schreiben`;
 
 /** Befehle aus einem oder mehr Wörtern; ob sie --json kennen */
 const BEFEHLE: Record<string, { json: boolean }> = {

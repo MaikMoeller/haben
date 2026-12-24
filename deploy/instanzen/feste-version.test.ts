@@ -202,6 +202,21 @@ describe("update", () => {
     },
   );
 
+  it.each([0, 1])("bricht ohne bekannte Version und ohne App-Image vor dem ersten Backup ab (config mit Exit %i)", async (code) => {
+    await zwei();
+    t.docker.z.statusFehler.set("firma2", { code: 1 });
+    t.release({ tag_name: "v1.4.2" });
+    const docker = t.docker.ausfuehren;
+    t.docker.ausfuehren = async (befehl, optionen) => {
+      if (optionen.cwd === dir("firma2") && befehl.includes("--images")) return { code, stdout: "", stderr: "" };
+      return docker(befehl, optionen);
+    };
+    const r = await t.lauf("update", "firma1", "firma2");
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("kein Image");
+    expect(t.docker.aufrufe.filter((a) => /backup\.sh| pull| up -d/.test(a))).toEqual([]);
+  });
+
   it("nimmt ohne --version das neueste Release, wenn die App ihre Version nicht nennt und latest eingetragen ist", async () => {
     await zwei();
     writeFileSync(join(dir("firma2"), "compose.override.yml"), override("firma2").replaceAll(":1.2.3", ":latest"));

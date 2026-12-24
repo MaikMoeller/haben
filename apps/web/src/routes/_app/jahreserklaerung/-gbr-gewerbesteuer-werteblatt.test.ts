@@ -1,12 +1,8 @@
 import { formatEuro } from "@haben/core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
-import { Werteblatt } from "./-gbr-gewerbesteuer.tsx";
-
-vi.mock("../../../server/functions/gbr.ts", () => ({ saveGbrGewerbesteuerFn: vi.fn(), getGbrGewstCsv: vi.fn() }));
-vi.mock("../../../server/functions/annual.ts", () => ({ fileAnnualElsewhere: vi.fn() }));
-vi.mock("../../../server/functions/eric.ts", () => ({ getElsterAuftrag: vi.fn() }));
+import { describe, expect, it } from "vitest";
+import { Werteblatt } from "./-gewst-werteblatt.tsx";
 
 /* Werteblatt der Gewerbesteuer der GbR (#2542): Das Sonderergebnis der Gesellschafter steht als eigene Zeile, wenn es eines gibt */
 

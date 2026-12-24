@@ -10,6 +10,7 @@ import { Segmented } from "./Segmented.tsx";
 import { ImageUpload } from "./ImageUpload.tsx";
 import { layoutHint, LayoutHintText, layoutHintId, type LayoutHints } from "./LayoutHint.tsx";
 import { LogoUpload } from "./LogoUpload.tsx";
+import { profilAdresse, useMarkenprofil } from "./markenprofil-kontext.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { FieldGroup } from "./FieldGroup.tsx";
 
@@ -18,12 +19,13 @@ export function LetterheadOptionsCard({ design, logo, hints }: { design: Letterh
   const draft = useDesignDraft(design);
   const router = useRouter();
   const save = useServerFn(saveLetterheadDesign);
+  const profil = useMarkenprofil();
   const { busy, notice, run } = useAction();
 
   const onSave = () =>
     run(async () => {
       const sent = draft.changes;
-      await save({ data: sent });
+      await save({ data: { ...sent, profil } });
       draft.commit(sent);
       await router.invalidate();
     }, "Gespeichert. Gilt für alles, was ab jetzt erzeugt wird.");
@@ -96,12 +98,13 @@ export function LetterheadBackgroundCard({
   const inspect = useServerFn(inspectBackground);
   const remove = useServerFn(deleteBackground);
   const load = useServerFn(getBackground);
+  const profil = useMarkenprofil();
   const { busy, notice, run } = useAction();
 
   const onSave = () =>
     run(async () => {
       const sent = draft.changes;
-      await save({ data: sent });
+      await save({ data: { ...sent, profil } });
       draft.commit(sent);
       await router.invalidate();
     }, "Gespeichert. Gilt für alles, was ab jetzt erzeugt wird.");
@@ -116,13 +119,13 @@ export function LetterheadBackgroundCard({
       </p>
       <ImageUpload
         sha256={background}
-        url="/api/briefpapier"
+        url={profilAdresse("/api/briefpapier", profil)}
         maxBytes={2 * 1024 * 1024}
         texts={BACKGROUND_TEXTS}
-        upload={upload}
+        upload={({ data }) => upload({ data: { ...data, profil } })}
         prepareUpload={inspect}
-        remove={() => remove()}
-        load={() => load()}
+        remove={() => remove({ data: { profil } })}
+        load={() => load({ data: { profil } })}
         accept="image/png,image/jpeg,application/pdf"
         disabled={backgroundHint?.aus}
         describedBy={layoutHintId("background", backgroundHint)}
@@ -130,7 +133,7 @@ export function LetterheadBackgroundCard({
           // Ohne Briefpapier gilt der Fuß wieder; ein neues Bild soll ihn nicht unbemerkt abschalten
           if (sha256 === null) {
             draft.set({ footerHidden: false });
-            if (design.footerHidden) await save({ data: { footerHidden: false } });
+            if (design.footerHidden) await save({ data: { footerHidden: false, profil } });
           }
           await router.invalidate();
         }}

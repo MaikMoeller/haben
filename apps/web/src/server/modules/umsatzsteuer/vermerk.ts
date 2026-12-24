@@ -6,7 +6,7 @@ import { lockFileUse } from "../../db/file-in-use.ts";
 import { db, schema } from "../../db/index.ts";
 import { loadFile, sha256Of, storeFile } from "../../storage.ts";
 import { today } from "../../today.ts";
-import { underSendLock } from "../elster/index.ts";
+import { SPERRE, underSendLock } from "../elster/index.ts";
 import { berechnet, saveDraft, VatError, type VatReturn } from "./vat.ts";
 import { abgabetagProblem, protocolFilename, protokollProblem } from "./vermerk-protokoll.ts";
 import { loadFrequencies, periodProblem } from "./zeitraum.ts";
@@ -51,7 +51,7 @@ function vermerkProblem(input: VermerkInput, period: VatPeriod, heute: string): 
  * Der Zahlungsstatus wird mit dem Vermerk festgeschrieben.
  */
 export function vermerkeAbgabe(actor: string, returnId: string, input: VermerkInput, heute = today()): Promise<VatReturn> {
-  return underSendLock(`haben.ustva.${returnId}`, "send", async () => {
+  return underSendLock(SPERRE.ustva(returnId), "send", async () => {
     let [vatReturn] = await db.select().from(schema.vatReturns).where(eq(schema.vatReturns.id, returnId));
     if (!vatReturn) throw new VatError("Anmeldung nicht gefunden.");
     const sendProblem = vatReturnSendProblem(vatReturn);

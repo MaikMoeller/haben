@@ -23,7 +23,7 @@ describe.skipIf(!testDatabaseUrl)("Zeichen in der Navigation (Postgres)", () => 
   });
 
   beforeEach(async () => {
-    await leeren(sql)`truncate company_logo, letterhead_profiles, company cascade`;
+    await leeren(sql)`truncate letterhead_profiles, company cascade`;
   });
 
   it("ab Werk gilt das „H“ des Themes", async () => {

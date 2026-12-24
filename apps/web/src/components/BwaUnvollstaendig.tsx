@@ -1,29 +1,10 @@
 import { unvollstaendigText, type UnvollstaendigHinweis, type Zeitraum } from "@haben/core";
 import { Link } from "@tanstack/react-router";
+import { ziel, type Ziel } from "../lib/bwa-unvollstaendig.ts";
 import { siehtSeite } from "../lib/rollen.ts";
 import { Icon } from "./Icon.tsx";
 
 const ZIEL = { "/bank": "Zur Bank", "/belege": "Zu den Belegen", "/rechnungen": "Zu den Rechnungen" } as const;
-
-export type Ziel =
-  | { to: "/bank"; search: { konto: string } }
-  | { to: "/belege"; search: { status: "unvollstaendig"; von: string; bis: string } }
-  | { to: "/rechnungen"; search: undefined };
-
-/**
- * Wohin der Link eines Hinweises führt: offene Umsätze zählen über alle Konten, also zu allen (ohne `konto` zeigte die Bank nur
- * das erste); ein Konto, das zu früh aufhört, zu ihm; Belege zu den offenen des Zeitraums, die der Hinweis zählt (#3400).
- */
-export function ziel(h: UnvollstaendigHinweis, zeitraum: Zeitraum): Ziel {
-  switch (h.link) {
-    case "/bank":
-      return { to: "/bank", search: { konto: h.konten?.length === 1 ? h.konten[0]!.id : "alle" } };
-    case "/belege":
-      return { to: "/belege", search: { status: "unvollstaendig", von: zeitraum.von, bis: zeitraum.bis } };
-    case "/rechnungen":
-      return { to: "/rechnungen", search: undefined };
-  }
-}
 
 /**
  * Die Links im gebündelten Hinweis: je Ziel nur einer, am ersten Hinweis dorthin. Zeigen mehrere auf die Bank, führt er zu

@@ -240,11 +240,18 @@ export function umsatzZaehler(
 }
 
 /** Weitere Filter der Adresse neben dem Zeitraum (#2589): nur Zugänge oder Abgänge, nur Duplikatsverdacht */
-export type WeitereFilter = ListenZeitraum & { bewegung?: string | undefined; dublette?: boolean | undefined };
+export type WeitereFilter = ListenZeitraum & { bewegung?: string | undefined; dublette?: boolean | undefined; ohneauszug?: boolean | undefined };
 
 /** Weicht die Liste vom Start der Seite ab (Filter „Offen“, keine Suche, kein Zeitraum, keine Richtung, kein Duplikatsverdacht)? Dann bietet die leere Liste „Filter zurücksetzen“ */
 export function filterGesetzt(filter: string | undefined, suche: string | undefined, weitere: WeitereFilter = {}): boolean {
-  return (filter ?? "offen") !== "offen" || Boolean(suche) || zeitraumGesetzt(weitere) || weitere.bewegung !== undefined || weitere.dublette === true;
+  return (
+    (filter ?? "offen") !== "offen" ||
+    Boolean(suche) ||
+    zeitraumGesetzt(weitere) ||
+    weitere.bewegung !== undefined ||
+    weitere.dublette === true ||
+    weitere.ohneauszug === true
+  );
 }
 
 /** Zähler über der Umsatzliste (#1253); die Zahl ist die am Filter „Offen“ */
@@ -270,7 +277,16 @@ export function nextOpenAfter(
 export function naechstenOffenenZiel(naechsteId: string | undefined, filter: string | undefined, suche: string | undefined, weitere: WeitereFilter = {}) {
   if (naechsteId) return { umsatz: naechsteId };
   if (!filterGesetzt(filter, suche, weitere)) return null;
-  return { filter: "offen" as const, suche: undefined, von: undefined, bis: undefined, bewegung: undefined, dublette: undefined, umsatz: undefined };
+  return {
+    filter: "offen" as const,
+    suche: undefined,
+    von: undefined,
+    bis: undefined,
+    bewegung: undefined,
+    dublette: undefined,
+    ohneauszug: undefined,
+    umsatz: undefined,
+  };
 }
 
 /** Zähler solange etwas offen ist; „Alles zugeordnet.“ mit nächsten Schritten nur, wenn es Umsätze gibt (sonst gibt es nichts zuzuordnen) */

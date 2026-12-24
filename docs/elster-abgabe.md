@@ -59,7 +59,7 @@ Nach einer echten Übermittlung:
 
 - Die Voranmeldung bzw. Erklärung ist festgeschrieben und ändert sich nicht mehr.
 - Die [Frist](fristen.md) ist erledigt.
-- Im **Verlauf** steht jeder Versuch, auch ein fehlgeschlagener, mit Ergebnis, Transfer-Ticket, gesendetem XML und Protokoll-PDF. Die Einträge lassen sich nur ergänzen, nicht ändern oder löschen; im [Jahresexport](exporte.md#jahresexport) liegen die Protokolle bei.
+- Im **Verlauf** steht jeder Versuch, auch ein fehlgeschlagener, ein [unklarer](#unklare-übermittlung-klären) erst nach der Klärung, mit Ergebnis, Transfer-Ticket, gesendetem XML und Protokoll-PDF. Die Einträge lassen sich nur ergänzen, nicht ändern oder löschen; im [Jahresexport](exporte.md#jahresexport) liegen die Protokolle bei.
 - Eine Korrektur der Voranmeldung ist eine [berichtigte Anmeldung](umsatzsteuer.md#berichtigte-anmeldung) aus Haben; eine berichtigte Jahreserklärung gibst du meist in Mein ELSTER ab (Ausnahmen unter [Jahreserklärungen](jahreserklaerung.md#ablauf)).
 
 Nur dieser Weg kann außerdem Bescheide aus dem [ELSTER-Postfach](finanzamt.md#bescheide-aus-dem-elster-postfach) holen, dem Finanzamt [Nachrichten](finanzamt.md#freie-nachricht) schicken, die [Vorauszahlungen herabsetzen](finanzamt.md#vorauszahlungen-herabsetzen) und die [Bankverbindung ändern](finanzamt.md#bankverbindung-ändern).
@@ -83,6 +83,27 @@ Ohne eingerichtetes ERiC zeigen alle Seiten, die an ELSTER senden, den Hinweis �
 
 Eine echte Übermittlung lehnt Haben ab, solange kein ERiC eingerichtet ist; der Haken **Nur Testübermittlung** bleibt gesetzt. So wird nichts als gesendet festgeschrieben, das nie beim Finanzamt war.
 
+### Unklare Übermittlung klären
+
+Endet der Server oder ERiC beim echten Senden ohne Antwort von ELSTER, weiß Haben nicht, ob die Daten angekommen sind. Abfragen lässt sich das bei ELSTER nicht. An der Abgabe steht dann „Übermittlung vom … unklar“ mit dem Grund. Hat ELSTER die Daten angenommen und Haben konnte das nicht speichern, etwa weil die Datenbank kurz weg war, steht dort „Übermittlung vom … nicht gespeichert“. Bis du das klärst:
+
+- Echt senden und [vermerken](#abgabe-außerhalb-von-haben-vermerken) geht für diese Abgabe nicht, ebenso das Storno einer Ausschüttung.
+- Die Wege über Mein ELSTER (**XML für Mein ELSTER**, **Für ELSTER kopieren**, Ausfüllliste) fehlen, damit die Abgabe nicht doppelt ankommt.
+- **Nur prüfen** und die Testübermittlung gehen weiter.
+
+So klärst du es. Ist sie nur **nicht gespeichert**, entfällt die Nachfrage: Im Dialog steht das Transferticket schon als Nachweis, du klickst nur noch **Als übermittelt vermerken**. Wieder freigeben lässt sie sich nicht, sonst ginge sie doppelt hinaus.
+
+1. Beim Finanzamt nachfragen, ob die Abgabe angekommen ist, bei der Zusammenfassenden Meldung beim Bundeszentralamt für Steuern.
+2. **Klären** öffnen und das Ergebnis wählen:
+    - **… angekommen**, etwa „Beim Finanzamt angekommen“: Haben schreibt die Abgabe mit den damals gesendeten Werten fest, auch wenn sich die Buchungen seitdem geändert haben, und sendet nichts. Als Tag der Abgabe gilt der des Sendens. Im Verlauf stehen Transferticket und Protokoll-PDF, wenn Haben sie noch bekam, sonst dein Nachweis.
+    - **Nicht angekommen:** Das Senden ist wieder frei. Lag die Abgabe doch schon vor, ist sie danach doppelt. Der abgebrochene Versuch steht mit deinem Nachweis als Fehler im Verlauf.
+3. Als **Nachweis** eintragen, wer es wann bestätigt hat, etwa „Telefonat mit dem Finanzamt am 23.12.2026“.
+4. **Als übermittelt vermerken** oder **Senden wieder freigeben** klicken.
+
+Kann Haben den gesendeten Stand nicht mehr entschlüsseln, etwa nach einem Wechsel des Schlüssels, lässt er sich nicht nachtragen, und der Dialog fragt nach dem Ergebnis. Wähle dann auch für eine angekommene Abgabe **Nicht angekommen**, nenne im Nachweis das Transferticket oder den bestätigten Eingang und vermerke sie danach als außerhalb von Haben abgegeben. Sende sie nicht erneut, sonst ist sie doppelt.
+
+Ergebnis, Nachweis, Name und Zeit stehen im [Änderungsprotokoll](buchhaltung.md#änderungsprotokoll).
+
 ### Wenn etwas schiefgeht
 
 | Meldung | Was du tust |
@@ -91,7 +112,11 @@ Eine echte Übermittlung lehnt Haben ab, solange kein ERiC eingerichtet ist; der
 | **Fehler** mit Code im Verlauf, „Antwort des ELSTER-Servers: …“ | Hinter dem Text von ERiC steht, was der Server bemängelt. Daten korrigieren, erneut **Nur prüfen**. |
 | Code 610001002 mit dem Grund, etwa „Feld „Steuernummer“: Sie haben eine ungültige Steuernummer angegeben.“ | Die Prüfung von ERiC hat die Daten abgelehnt. Die genannte Angabe korrigieren, die Steuernummer etwa unter **Einstellungen › Firmendaten**, dann erneut **Nur prüfen**. „E8122110“ und Ähnliches ist die Kennung des Felds bei ELSTER; in Klammern steht, welcher von mehreren Einträgen gemeint ist („Einzel 2“) und wo die Angabe im amtlichen Formular steht („Zeile 12 im Vordruck“). |
 | Code 610001002, aber der Grund passt nicht zu deinen Angaben | Die Vordrucke ändern sich jedes Jahr ein wenig. Die Meldung aus dem Verlauf [als Issue melden](https://github.com/Speicherstadt/haben/issues); bis dahin über Mein ELSTER abgeben. |
-| „Der Server wurde während der Übermittlung neu gestartet …“ oder „Die Übermittlung vom … brach mit einem Neustart des Servers ab …“ | Haben wiederholt eine abgebrochene Übermittlung nie von selbst: ERiC kann die Daten schon an ELSTER gegeben haben. Frag beim Finanzamt nach, ob sie angekommen ist. Wenn nicht, sende erneut; der erste Versuch danach zeigt nur diesen Hinweis, erst der nächste sendet. Im Änderungsprotokoll steht, wer den Hinweis beim Sendeversuch erhalten hat. Prüfen, Testübermittlung und Postfachabruf kannst du einfach wiederholen. |
+| „Übermittlung vom … unklar“, „Der Server wurde während der **Übermittlung** neu gestartet …“, „Eine Bestätigung von ELSTER fehlt …“ oder „Ob die Übermittlung vom … angekommen ist, ist unklar …“ | ELSTER kann die Daten schon haben. Seite neu laden und [klären](#unklare-übermittlung-klären). |
+| „Übermittlung vom … nicht gespeichert“, „ELSTER hat die Daten angenommen …“ oder „ELSTER hat die Übermittlung vom … angenommen …“ | Nicht erneut senden. Seite neu laden und [nachtragen](#unklare-übermittlung-klären). |
+| „Die Übermittlung vom … brach mit einem Neustart des Servers ab …“ | Sie stammt von vor dem Update und lässt sich in Haben nicht klären. Beim Finanzamt nachfragen und nur erneut senden, wenn sie nicht angekommen ist: Der Hinweis kommt einmal, der nächste Klick sendet. |
+| „ERiC-Prozess … abgebrochen“ oder „ERiC-Prozess abgestürzt“, ohne dass eine Übermittlung unklar ist | Echt gesendet ist nichts. Den Vorgang wiederholen. Ausnahme: Stand eine echte Übermittlung schon vor dem Update so im **Verlauf**, kann ELSTER sie haben. Dann erst beim Finanzamt nachfragen und nur erneut senden, wenn sie nicht angekommen ist. |
+| „Der Server wurde während des Vorgangs neu gestartet. Bitte erneut versuchen.“ | Echt gesendet ist nichts. Den Vorgang wiederholen. |
 | Zertifikat abgelaufen | Neues Zertifikat unter **Einstellungen › ELSTER** hochladen ([ELSTER einrichten](einrichtung-elster.md#schritte)). |
 
 ## Über Mein ELSTER
@@ -157,6 +182,7 @@ Der Vermerk lässt sich nur ergänzen, nicht ändern oder löschen. Er steht im 
 Grenzen:
 
 - Je Voranmeldung bzw. Erklärung und Jahr gibt es einen Vermerk; zu einer schon über ERiC gesendeten lässt er sich nicht anlegen.
+- Solange eine Übermittlung [unklar](#unklare-übermittlung-klären) ist, nimmt Haben für diese Abgabe keinen Vermerk an.
 - Jahreserklärungen vermerkst du nach Ablauf des Jahres. Die Anlage EÜR vermerkst du vor dem Jahresabschluss, die Umsatzsteuererklärung auch danach. Die [Gewerbesteuer der gewerblichen GbR](gbr-gewerbesteuer.md#abgabe) kannst du ohne Abschluss vermerken. Bei der GmbH und UG vermerkst du die Körperschaft- und Gewerbesteuererklärung erst, wenn das Jahr [abgeschlossen](gmbh-abschluss.md#jahresabschluss-gmbh-und-ug) ist. Die E-Bilanz vermerkst du auf der Seite [Jahresabschluss](gmbh-abschluss.md#e-bilanz-außerhalb-von-haben-übermittelt).
 
 ## Offen

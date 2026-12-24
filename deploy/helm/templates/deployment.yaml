@@ -96,6 +96,10 @@ spec:
               mountPath: /tmp
             - name: belege
               mountPath: /var/lib/haben/belege
+            {{- if .Values.backup.enabled }}
+            - name: backup-export
+              mountPath: /run/haben-export
+            {{- end }}
             - name: eric
               mountPath: /var/lib/haben/eric
             # Nur zur Fehlersuche bei einer Übermittlung, nicht im Backup
@@ -125,6 +129,9 @@ spec:
             - name: belege
               mountPath: /belege
               readOnly: true
+            - name: backup-export
+              mountPath: /run/haben-export
+              readOnly: true
             {{- include "haben.backupVolumeMounts" . | trim | nindent 12 }}
         {{- end }}
       volumes:
@@ -145,6 +152,8 @@ spec:
         - name: eric-log
           emptyDir: {}
         {{- if .Values.backup.enabled }}
+        - name: backup-export
+          emptyDir: {}
         {{- include "haben.backupVolumes" . | trim | nindent 8 }}
         {{- end }}
         {{- with .Values.extraVolumes }}

@@ -94,6 +94,25 @@ describe.skipIf(!testDatabaseUrl)("GbR: Gewerbesteuer der gewerblichen GbR (Post
     expect(text(archiv!.content)).toBe(text(vor.bytes));
   }, 60_000);
 
+  it("ein Vermerk mit Messbetrag auf den Cent (vor #3816) weicht nicht ab, das Archiv behält seine Zahlen", async () => {
+    await gbr("SKR03", "ist");
+    // 58.500 € − 100 € − 24.500 € = 33.900 €, × 3,5 % = 1.186,50 €; bis #3816 mal 400 % = 4.746 €, jetzt 1.186 € und 4.744 €
+    await jahreserklaerung.saveGbrGewerbesteuerAngaben(actor, 2025, { hebesatz: 400, verlustvortrag: 0, kuerzungen: 10_000 });
+    const heute = await jahreserklaerung.aktuelleGbrGewst(2025);
+    expect(heute).toMatchObject({ gewerbeertrag: 3_390_000, messbetrag: 118_600, gewst: 474_400 });
+    const gbrGewerbesteuer = { ...heute, messbetrag: 118_650, gewst: 474_600 };
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', ${actor}, true)`;
+      await tx`insert into annual_submissions (form, year, kind, ok, code, message, transfer_ticket, filed_on, note, figures, request_xml, response_xml, server_response_xml)
+        values ('gewst', 2025, 'vermerk', true, 0, 'Außerhalb von Haben abgegeben', 'GBR123456789', '2026-01-10', 'Älterer Vermerk.', ${JSON.stringify({ gbrGewerbesteuer })}::jsonb, '', '', '')`;
+    });
+    expect((await jahreserklaerung.gbrGewstAnsicht(2025, 5_850_000))?.abweichung).toBe(false);
+    const { gewerbesteuerArchiv } = await import("../archiv/gbr-gewst-csv.ts");
+    const archiv = new TextDecoder().decode((await gewerbesteuerArchiv(2025))!.content);
+    expect(archiv).toContain("2025;Steuermessbetrag;1186,50;");
+    expect(archiv).toContain("2025;Gewerbesteuer;4746,00;");
+  }, 60_000);
+
   it("die Feststellung enthält die Anteile laut Bescheid und bewahrt sie beim Vermerk", async () => {
     await gbr("SKR03", "ist");
     const { feststellungCsv } = await import("../archiv/index.ts");

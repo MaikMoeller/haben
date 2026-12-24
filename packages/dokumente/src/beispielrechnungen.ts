@@ -7,6 +7,7 @@ import { LIEFERANSCHRIFTEN } from "./beispielrechnungen-lieferanschrift.ts";
 import { NAMENSZUSAETZE } from "./beispielrechnungen-namenszusatz.ts";
 import { NULLPOSITIONEN } from "./beispielrechnungen-nullposition.ts";
 import { PAKETPREISE } from "./beispielrechnungen-paketpreis.ts";
+import { POSITIONSTEXTE } from "./beispielrechnungen-positionstexte.ts";
 import {
   discountLines,
   euBuyer,
@@ -48,14 +49,6 @@ export const BEISPIELRECHNUNGEN: Record<string, InvoiceDocument> = {
         { ...sampleDocument({ format }), paidPayment: { paidVia, paidOn: "2026-10-01" } },
       ]),
     ),
-  ),
-  // Beschreibung der Position (BT-154) unter der Bezeichnung
-  ...Object.fromEntries(
-    (["zugferd", "xrechnung-cii", "xrechnung-ubl"] as const).map((format) => {
-      const doc = sampleDocument({ format });
-      doc.lines[0]!.detail = "Konzeption und Umsetzung\nlaut Rahmenvertrag RV-2026-17";
-      return [`positionstext-${format}`, doc];
-    }),
   ),
   "gemischt-19-7-zugferd": sampleDocument({ lines: mixedRateLines }),
   "gemischt-19-7-xr-cii": sampleDocument({ format: "xrechnung-cii", lines: mixedRateLines }),
@@ -365,6 +358,7 @@ export const BEISPIELRECHNUNGEN: Record<string, InvoiceDocument> = {
   ),
   ...PAKETPREISE,
   ...NULLPOSITIONEN,
+  ...POSITIONSTEXTE,
   ...KLEINBETRAG,
 };
 

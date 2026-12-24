@@ -140,6 +140,22 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
   });
 
   describe("Anmeldung und Rechte", () => {
+    it("lässt auf einer nur lesbaren Instanz trotz Schreibrecht nur das Lesen zu (#947)", async () => {
+      const t = await token(["kontakte:lesen", "kontakte:schreiben"]);
+      const config = (await import("../../env.ts")).env();
+      const vorher = config.HABEN_READONLY;
+      config.HABEN_READONLY = true;
+      try {
+        expect((await call(t, "GET", "/kontakte")).status).toBe(200);
+        const antwort = await call(t, "POST", "/kontakte", kunde);
+        expect(antwort.status).toBe(403);
+        expect(antwort.json?.error?.message).toContain("Diese Instanz ist nur lesbar.");
+        expect(await sql`select id from contacts`).toHaveLength(0);
+      } finally {
+        config.HABEN_READONLY = vorher;
+      }
+    });
+
     it("lehnt fehlende, falsche, widerrufene Tokens und ausgeschalteten Zugang mit 401 im JSON-Format ab", async () => {
       const t = await token(["kontakte:lesen"]);
       const missing = await call(null, "GET", "/kontakte");
@@ -563,6 +579,16 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       });
     });
 
+    it("liest und schreibt die Textzeile nach einer Position (#1210)", async () => {
+      const t = await token(["rechnungen:entwuerfe"]);
+      const wartung = { description: "Wartung", quantity: 1000, unit: "Psch.", unitPrice: 8_000, taxRate: 1900 };
+      const lines = [{ ...wartung, textAfter: "Termin nach Absprache" }, wartung];
+      const invoice = schemas.invoiceSchema.parse((await call(t, "POST", "/rechnungen", draft({ lines }))).json);
+      expect(invoice.lines.map((line) => line.textAfter)).toEqual(["Termin nach Absprache", ""]);
+      const patched = schemas.invoiceSchema.parse((await call(t, "PATCH", `/rechnungen/${invoice.id}`, { note: "Danke" })).json);
+      expect(patched.lines[0]!.textAfter).toBe("Termin nach Absprache");
+    });
+
     it("liest und schreibt Überschrift, Zwischensumme und ausgeblendeten Preis je Position (#2084)", async () => {
       const t = await token(["rechnungen:entwuerfe"]);
       const paket = {
@@ -945,6 +971,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/belege/{id}",
         "/belege/{id}/buchen",
         "/belege/{id}/buchungsvorschau",
+        "/belege/{id}/datei",
         "/kontakte",
         "/kontakte/{id}",
         "/kontakte/{id}/mandate",
@@ -965,6 +992,8 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/rechnungen/{id}/anhaenge",
         "/rechnungen/{id}/anhaenge/{anhangId}",
         "/rechnungen/{id}/festschreiben",
+        "/rechnungen/{id}/mahnungen",
+        "/rechnungen/{id}/mahnungen/{mahnungId}/pdf",
         "/rechnungen/{id}/pdf",
         "/tags",
         "/uebersicht",

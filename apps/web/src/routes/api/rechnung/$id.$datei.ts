@@ -26,6 +26,7 @@ export const Route = createFileRoute("/api/rechnung/$id/$datei")({
             sha256: schema.invoices.pdfSha256,
             xml: schema.invoices.xml,
             format: schema.invoices.format,
+            seller: schema.invoices.seller,
           })
           .from(schema.invoices)
           .where(eq(schema.invoices.id, id.data));

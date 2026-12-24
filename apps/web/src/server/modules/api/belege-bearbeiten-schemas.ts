@@ -1,6 +1,7 @@
 import {
   ASSET_KIND_KEYS,
   ASSET_METHOD_KEYS,
+  CURRENCY_CODE,
   CUSTOM_RATE_MAX,
   EXPENSE_CATEGORY_KEYS,
   MAX_BELEG_POSITIONEN,
@@ -31,7 +32,25 @@ const zeile = z
     category: z.enum(EXPENSE_CATEGORY_KEYS).nullable().describe("Kategorie, z. B. software; null, solange nicht zugeordnet (dann nicht buchbar)"),
     description: z.string().trim().max(200).default("").describe("Freie Beschreibung der Position"),
     taxRate: satz,
-    net: betrag.describe(`Netto in Euro; ${CENTS}`),
+    net: betrag.describe(`Netto in der Währung des Belegs, bei Fremdwährung also nicht in Euro (dann mit currency); ${CENTS}`),
+    assetNumber: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_BELEG_POSITIONEN)
+      .nullable()
+      .optional()
+      .describe("Nur bei der Kategorie anlage: Anlage, zu der die Position gehört, 1 = asset, ab 2 furtherAssets; ohne Angabe die erste"),
+  })
+  .strict();
+
+/** Angaben zu einer Anlage, die beim Buchen entsteht */
+const anlage = z
+  .object({
+    name: z.string().trim().min(1, "Bezeichnung der Anlage fehlt").max(200),
+    kind: z.enum(ASSET_KIND_KEYS),
+    method: z.enum(ASSET_METHOD_KEYS),
+    usefulLifeMonths: z.number().int().min(1).max(600).nullable(),
   })
   .strict();
 
@@ -42,7 +61,7 @@ const satzangabe = z
     tax: betrag
       .optional()
       .describe(
-        `Steuer laut Rechnung für den Satz; ohne Angabe rechnet Haben sie mit lines aus dem Netto der Positionen, ohne lines bleibt die gespeicherte; ${CENTS}`,
+        `Steuer laut Rechnung für den Satz in der Währung des Belegs (bei Fremdwährung mit currency); ohne Angabe rechnet Haben sie mit lines aus dem Netto der Positionen, ohne lines bleibt die gespeicherte. Mit reverseCharge rechnet Haben sie immer selbst und lehnt eine andere ab; ${CENTS}`,
       ),
     vorsteuerAnteil: anteil.nullable().optional().describe("Abziehbarer Anteil des Satzes; null erbt den Anteil des Belegs"),
   })
@@ -70,7 +89,18 @@ export const documentPatchSchema = z
       .enum(SELF_ASSESSED_TAX_KEYS)
       .nullable()
       .optional()
-      .describe("Steuer schuldest du selbst (§ 13b UStG: eu, drittland, bau; ig_erwerb); null ohne. Ändert die Steuer je Satz, also nur zusammen mit lines"),
+      .describe(
+        "Steuer schuldest du selbst (§ 13b UStG: eu, drittland, bau; ig_erwerb); null ohne. Der Wechsel zwischen mit und ohne ändert den Zahlbetrag und geht nur zusammen mit lines",
+      ),
+    currency: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(CURRENCY_CODE, "Währung als dreistelliger Code, z. B. USD")
+      .optional()
+      .describe(
+        "Währung des Belegs. An einem Beleg in Fremdwährung Pflicht neben lines oder einer Steuer in amounts, denn diese Beträge gelten darin. Ein Wechsel geht nur zusammen mit lines, außer der Beleg hat noch keine Beträge. Den Kurs ermittelt Haben: USt-Umrechnungskurs des Monats; ein in Haben eingetragener eigener bleibt, außer beim Wechsel",
+      ),
     vorsteuerAnteil: anteil.nullable().optional().describe("Abziehbarer Anteil am ganzen Beleg in Basispunkten; null = Vorgabe aus den Firmendaten"),
     erstattetBezahltes: z
       .boolean()
@@ -82,21 +112,21 @@ export const documentPatchSchema = z
       .boolean()
       .optional()
       .describe(
-        "Nur bei reverseCharge eu mit Leistungszeitraum über mehrere Monate: Teilleistungen je Monat. Ohne Angabe bleibt der Wert, solange er gilt, sonst fällt er weg wie im Formular",
+        "Nur in Euro und bei reverseCharge eu mit Leistungszeitraum über mehrere Monate: Teilleistungen je Monat. Ohne Angabe bleibt der Wert, solange er gilt, sonst fällt er weg wie im Formular",
       ),
     note: z.string().max(2000).optional(),
-    statedGross: betrag.nullable().optional().describe(`Gesamt laut Beleg, nur zum Abgleich mit den Positionen vor dem Buchen; null ohne; ${CENTS}`),
-    asset: z
-      .object({
-        name: z.string().trim().min(1, "Bezeichnung der Anlage fehlt").max(200),
-        kind: z.enum(ASSET_KIND_KEYS),
-        method: z.enum(ASSET_METHOD_KEYS),
-        usefulLifeMonths: z.number().int().min(1).max(600).nullable(),
-      })
-      .strict()
+    statedGross: betrag
       .nullable()
       .optional()
-      .describe("Nur bei der Kategorie anlage: Bezeichnung, Art, Abschreibung und Nutzungsdauer"),
+      .describe(`Gesamt laut Beleg in der Währung des Belegs, nur zum Abgleich mit den Positionen vor dem Buchen; null ohne; ${CENTS}`),
+    asset: anlage.nullable().optional().describe("Nur bei der Kategorie anlage: Bezeichnung, Art, Abschreibung und Nutzungsdauer"),
+    furtherAssets: z
+      .array(anlage)
+      .max(MAX_BELEG_POSITIONEN - 1)
+      .optional()
+      .describe(
+        "Weitere Anlagen desselben Belegs, Nummer 2 aufwärts; assetNumber in lines ordnet ihnen Positionen zu, zum Buchen braucht jede mindestens eine",
+      ),
     lines: z
       .array(zeile)
       .min(1)
@@ -153,7 +183,7 @@ export const documentBookingPreviewSchema = z
       .string()
       .nullable()
       .describe(
-        "Warum es keine Vorschau gibt; dann ist entries leer: Der Beleg lässt sich so nicht buchen, oder er ist in Fremdwährung oder mit Durchschnittssatz § 24 und die Vorschau steht nur in Haben",
+        "Warum es keine Vorschau gibt; dann ist entries leer: Der Beleg lässt sich so nicht buchen, der Kurs einer Fremdwährung fehlt noch, oder er hat einen Durchschnittssatz § 24 und die Vorschau steht nur in Haben",
       ),
     chartOfAccounts: z.enum(["SKR03", "SKR04"]).nullable().describe("Kontenrahmen der Konten in entries"),
     entries: z.array(

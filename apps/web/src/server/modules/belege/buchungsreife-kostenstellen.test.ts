@@ -121,7 +121,7 @@ describe("bookingIssues mit verschiedenen Kostenstellen derselben Kategorie (#31
       pos(1, { category: "anlage", kost1Id: KOST_A, net: 6_000, tax: 1_140 }),
       pos(2, { category: "anlage", kost1Id: KOST_B, net: 4_000, tax: 760 }),
     ];
-    expect(bookingIssues(doc, [amount()], "2026-06-20", positionen)).toContain("Anlagegüter lassen sich nicht aufteilen; erfasse sie als eigenen Beleg");
+    expect(bookingIssues(doc, [amount()], "2026-06-20", positionen)).toContain("„PKW“: Alle Positionen brauchen dieselbe Kostenstelle");
   });
 
   it("lässt dieselbe Kostenstelle über mehrere Steuersätze in Fremdwährung zu", () => {

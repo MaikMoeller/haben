@@ -88,6 +88,22 @@ describe.skipIf(!testDatabaseUrl)("IAB im Anlagenverzeichnis (Postgres)", () => 
     ).rejects.toThrow(/Bestandsgrenze/);
   });
 
+  it("rechnet die Investitionsfrist nach dem abweichenden Wirtschaftsjahr", async () => {
+    await sql`update company set rechtsform = 'gmbh', wirtschaftsjahr_beginn = 7`;
+    try {
+      const abzug = await iab.iabErfassen("test-user", { jahr: 2023, betrag: 100_000, art: "altbestand" });
+      const anlagen = await sql<{ id: string }[]>`insert into assets (name, kind, method, account, acquisition_date, cost, useful_life_months)
+        values ('Juni', 'sonstiges', 'linear', '0490', '2026-06-01', 300000, 120),
+               ('August', 'sonstiges', 'linear', '0490', '2026-08-01', 300000, 120) returning id`;
+      const zuordnen = (id: string) =>
+        iab.iabZuordnen("test-user", id, { iabId: abzug.id, hinzurechnung: 50_000, herabsetzung: 50_000, nutzungBestaetigt: true });
+      await expect(zuordnen(anlagen[1]!.id)).rejects.toThrow("außerhalb der Investitionsfrist");
+      expect(await zuordnen(anlagen[0]!.id)).toMatchObject({ hinzurechnung: 50_000 });
+    } finally {
+      await sql`update company set rechtsform = 'einzelunternehmen', wirtschaftsjahr_beginn = 1`;
+    }
+  });
+
   it("weist eine nachträgliche IAB-Herabsetzung mit zu niedrigem Buchwert für die Sonder-AfA zurück", async () => {
     const { updateAsset } = await import("./assets.ts");
     const abzug = await iab.iabErfassen("test-user", { jahr: 2024, betrag: 500_000, art: "altbestand" });

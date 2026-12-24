@@ -191,4 +191,167 @@ describe("Vertragsbestätigung und Vertragsnummer (#3007, #3011)", () => {
     });
     expect(einordnung).toEqual({ keinBeleg: true, rechnungsnummer: "", angekuendigterAbschlag: false });
   });
+
+  it("eine Zeitraum-Abrechnung trägt den Hinweis nicht, auch wenn die KI eine Abschlagszahlung meldet (#3767)", () => {
+    // Jahres-/Verbrauchsabrechnung: Die Auslesung setzt `abrechnung` und meldet zusätzlich den künftigen Abschlag.
+    // Der Beleg rechnet den Zeitraum ab; der Hinweis „keine abgerechnete Leistung“ wäre dort falsch.
+    const einordnung = belegEinordnung({
+      keinBeleg: false,
+      kuenftigeForderung: false,
+      abschlagszahlung: true,
+      rechnungsnummer: "2026-0815",
+      vertragsnummer: ["731 908 244"],
+      abrechnung: { aufwand: "119.00", zahlungen: ["100.00"], saldo: "19.00" },
+    });
+    expect(einordnung).toEqual({
+      keinBeleg: false,
+      rechnungsnummer: "2026-0815",
+      angekuendigterAbschlag: false,
+    });
+  });
+
+  it("eine Zeitraum-Abrechnung trägt den Hinweis auch bei gemeldeter künftiger Forderung nicht (#3767)", () => {
+    const einordnung = belegEinordnung({
+      keinBeleg: false,
+      kuenftigeForderung: true,
+      rechnungsnummer: "2026-0816",
+      vertragsnummer: ["731 908 244"],
+      abrechnung: { aufwand: "119.00", zahlungen: ["100.00"], saldo: "19.00" },
+    });
+    expect(einordnung).toEqual({
+      keinBeleg: false,
+      rechnungsnummer: "2026-0816",
+      angekuendigterAbschlag: false,
+    });
+  });
+
+  it("ein alles-null-Objekt in abrechnung zählt nicht: der Abschlagsplan behält den Hinweis (#3767)", () => {
+    const einordnung = belegEinordnung({
+      keinBeleg: false,
+      kuenftigeForderung: false,
+      abschlagszahlung: true,
+      rechnungsnummer: "2026-0817",
+      abrechnung: { aufwand: null, zahlungen: null, saldo: null },
+    });
+    expect(einordnung).toEqual({
+      keinBeleg: false,
+      rechnungsnummer: "2026-0817",
+      angekuendigterAbschlag: true,
+    });
+  });
+
+  it("eine leere Zahlungsliste in abrechnung zählt nicht: der Abschlagsplan behält den Hinweis (#3767)", () => {
+    const einordnung = belegEinordnung({
+      keinBeleg: false,
+      kuenftigeForderung: false,
+      abschlagszahlung: true,
+      rechnungsnummer: "2026-0818",
+      abrechnung: { aufwand: null, zahlungen: [], saldo: null },
+    });
+    expect(einordnung).toEqual({
+      keinBeleg: false,
+      rechnungsnummer: "2026-0818",
+      angekuendigterAbschlag: true,
+    });
+  });
+
+  it("ein leerer Text in abrechnung zählt wie in SQL als Wert (#3767)", () => {
+    // JS (`!== null`) und SQL (`jsonb_typeof(v) <> 'null'`) zählen auch „“ als Wert; der Rechenweg bildet daraus
+    // keinen Betrag, aber die Grenze ist „mindestens ein nicht-null-Wert“ und nicht „ein lesbarer Betrag“.
+    const einordnung = belegEinordnung({
+      keinBeleg: false,
+      kuenftigeForderung: false,
+      abschlagszahlung: true,
+      rechnungsnummer: "2026-0822",
+      abrechnung: { aufwand: "", zahlungen: null, saldo: null },
+    });
+    expect(einordnung).toEqual({
+      keinBeleg: false,
+      rechnungsnummer: "2026-0822",
+      angekuendigterAbschlag: false,
+    });
+  });
+
+  it("ein einzelner Wert in abrechnung zählt als Zeitraum-Abrechnung (#3767)", () => {
+    // Die Grenze ist „mindestens ein nicht-null-Wert“, nicht ein vollständiges Objekt: auch nur der Saldo genügt.
+    const einordnung = belegEinordnung({
+      keinBeleg: false,
+      kuenftigeForderung: false,
+      abschlagszahlung: true,
+      rechnungsnummer: "2026-0819",
+      abrechnung: { aufwand: null, zahlungen: null, saldo: "0.00" },
+    });
+    expect(einordnung).toEqual({
+      keinBeleg: false,
+      rechnungsnummer: "2026-0819",
+      angekuendigterAbschlag: false,
+    });
+  });
+
+  it("auch eine einzelne Zahlung in abrechnung zählt als Zeitraum-Abrechnung (#3767)", () => {
+    // Die Grenze ist „mindestens ein nicht-null-Wert“ (docs/belege.md:288): eine nichtleere Zahlungsliste genügt,
+    // auch wenn der Rechenweg ohne Aufwand keinen Betrag bildet.
+    const einordnung = belegEinordnung({
+      keinBeleg: false,
+      kuenftigeForderung: false,
+      abschlagszahlung: true,
+      rechnungsnummer: "2026-0821",
+      abrechnung: { aufwand: null, zahlungen: ["100.00"], saldo: null },
+    });
+    expect(einordnung).toEqual({
+      keinBeleg: false,
+      rechnungsnummer: "2026-0821",
+      angekuendigterAbschlag: false,
+    });
+  });
+
+  it("ein Nicht-Objekt in abrechnung zählt nicht: der Abschlagsplan behält den Hinweis (#3767)", () => {
+    const einordnung = belegEinordnung({
+      keinBeleg: false,
+      kuenftigeForderung: false,
+      abschlagszahlung: true,
+      rechnungsnummer: "2026-0820",
+      abrechnung: "119.00",
+    });
+    expect(einordnung).toEqual({
+      keinBeleg: false,
+      rechnungsnummer: "2026-0820",
+      angekuendigterAbschlag: true,
+    });
+  });
+
+  it("eine Zeitraum-Abrechnung ohne eigene Rechnungsnummer bleibt kein Beleg (#3767)", () => {
+    // Der Kein-Beleg-Pfad bleibt von der Ausnahme unberührt (docs/belege.md:294): Mit künftiger Forderung ist ein
+    // Schreiben ohne eigene Nummer kein Beleg, auch wenn es einen Zeitraum abrechnet — und ebenso mit der
+    // Vertragsnummer im Feld Rechnungsnummer.
+    const ohneNummer = belegEinordnung({
+      keinBeleg: false,
+      kuenftigeForderung: true,
+      rechnungsnummer: "",
+      abrechnung: { aufwand: "119.00", zahlungen: ["100.00"], saldo: "19.00" },
+    });
+    expect(ohneNummer).toEqual({ keinBeleg: true, rechnungsnummer: "", angekuendigterAbschlag: false });
+
+    const alsVertragsnummer = belegEinordnung({
+      keinBeleg: false,
+      kuenftigeForderung: true,
+      rechnungsnummer: "731 908 244",
+      vertragsnummer: ["731 908 244"],
+      abrechnung: { aufwand: "119.00", zahlungen: ["100.00"], saldo: "19.00" },
+    });
+    expect(alsVertragsnummer).toEqual({ keinBeleg: true, rechnungsnummer: "", angekuendigterAbschlag: false });
+  });
+
+  it("eine Zeitraum-Abrechnung mit eigenem Kein-Beleg-Flag bleibt kein Beleg, auch mit eigener Rechnungsnummer (#3767)", () => {
+    // Widersprüchliche KI-Antwort: gefüllte Abrechnung, aber das Dokument als Kein-Beleg eingestuft. Das Flag gilt
+    // unabhängig von der Rechnungsnummer (docs/belege.md:294); der Hinweis bleibt aus, weil das kein Beleg ist.
+    const einordnung = belegEinordnung({
+      keinBeleg: true,
+      kuenftigeForderung: false,
+      abschlagszahlung: true,
+      rechnungsnummer: "2026-0823",
+      abrechnung: { aufwand: "119.00", zahlungen: ["100.00"], saldo: "19.00" },
+    });
+    expect(einordnung).toEqual({ keinBeleg: true, rechnungsnummer: "2026-0823", angekuendigterAbschlag: false });
+  });
 });

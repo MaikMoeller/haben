@@ -13,7 +13,7 @@
   <Category>Productivity: Tools:</Category>
   <TemplateURL>https://raw.githubusercontent.com/Speicherstadt/haben/main/deploy/unraid/haben.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/Speicherstadt/haben/main/apps/web/public/icon-512.png</Icon>
-  <ExtraParams>--restart unless-stopped --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true</ExtraParams>
+  <ExtraParams>--restart unless-stopped -v haben-backup-export:/run/haben-export --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true</ExtraParams>
   <Requires>haben-db, Netzwerk haben, Ordner mit Eigentümer 1000 und ein Reverse Proxy mit HTTPS: https://haben.app/unraid.html</Requires>
   <Config Name="Port" Target="3000" Default="3000" Mode="tcp" Description="Für den Reverse Proxy; nicht ins Internet freigeben" Type="Port" Display="always" Required="true" Mask="false">3000</Config>
   <Config Name="Adresse" Target="BETTER_AUTH_URL" Default="https://haben.example.de" Mode="" Description="Öffentliche Adresse mit https://, wie sie im Browser steht. Passkeys hängen daran, später nicht mehr ändern." Type="Variable" Display="always" Required="true" Mask="false">https://haben.example.de</Config>

@@ -167,7 +167,7 @@ async function* voucherArchiveFiles(year: number, problems: string[], usedPaths:
     : [];
   const filesByVoucher = groupBy(files, (f) => f.voucherId);
   const fileStates = await latestFileStates(vouchers.map((v) => v.id));
-  // Tags aus sevDesk (#2377), nur Archiv; Haben hat noch keine eigenen
+  // Tags aus sevDesk (#2377); an Belegen und Aufträgen gibt es sie nur im Archiv
   const tags = vouchers.some((v) => v.source === "sevdesk") ? await legacyTagsByObject() : new Map<string, string[]>();
   const rows: CsvValue[][] = [];
   for (const voucher of vouchers) {

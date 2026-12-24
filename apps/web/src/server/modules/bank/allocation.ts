@@ -46,6 +46,7 @@ import {
   returnBooking,
   type Zuordnungsziel,
 } from "./payment-booking.ts";
+import { addNote, noteSchema } from "./allocation-notes.ts";
 import { reassignmentSource } from "./allocation-reassignment.ts";
 
 /**
@@ -113,6 +114,8 @@ const allocationOptionsSchema = z.object({
   partnerNumber: gbrPartnerNumberSchema.optional(),
   kost1Id: z.uuid().nullish(),
   kost2Id: z.uuid().nullish(),
+  /** Nur an direkt gebuchten Zuordnungen (#2438) */
+  note: noteSchema.optional(),
 });
 
 const allocationTargetSchema = z.discriminatedUnion("kind", [
@@ -137,7 +140,24 @@ const allocationTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ueberzahlung"), transactionId: z.uuid(), amount: inCents(z.number().int()), overpaymentId: z.uuid().nullish() }),
 ]);
 
-export const allocationSchema = allocationTargetSchema.and(allocationOptionsSchema);
+/** Offener Betrag, den die Person beim Buchen vor sich hatte; ohne Angabe wird er nicht verglichen */
+export const angezeigterRest = inCents(z.number().int()).optional();
+
+/**
+ * Hat sich der offene Betrag geändert, seit die Seite ihn zeigt, bucht Haben nichts: Ein zweiter Klick oder ein zweiter Tab
+ * buchte denselben Teil sonst noch einmal, solange er in den Rest passt. Erst nach lockTransaction aufrufen; beim Rest eines
+ * Postens (`was`, allocateWithRest und Bareinnahme auf eine Rechnung) erst unter dessen Sperre.
+ */
+export function assertAngezeigterRest(open: Cents, angezeigt: Cents | undefined, was = "Offen sind"): void {
+  if (angezeigt === undefined || angezeigt === open) return;
+  // Vorzeichen nur, wenn es wechselt (Kursdifferenz: zu wenig wird zu viel gezahlt), sonst stünde zweimal derselbe Betrag da
+  const euro = (betrag: Cents) => formatEuro(open * angezeigt < 0 ? betrag : Math.abs(betrag));
+  throw new BankError(
+    `Der offene Betrag hat sich inzwischen geändert: ${was} jetzt ${euro(open)}, nicht ${euro(angezeigt)}. Gebucht wurde nichts. Lade die Seite neu und prüfe den Betrag.`,
+  );
+}
+
+export const allocationSchema = allocationTargetSchema.and(allocationOptionsSchema.extend({ offen: angezeigterRest }));
 export type AllocationInput = z.infer<typeof allocationSchema>;
 
 /** Ein Teil einer Aufteilung: Ziel und Betrag, Vorzeichen wie auf dem Konto (Gebühr in einer Auszahlung also negativ) */
@@ -287,6 +307,7 @@ export async function bookPart(
     gbrPartnerNumber,
     lines: onLedger(lines, company.kontenrahmen, bank),
   });
+  if (part.note?.trim()) await addNote(tx, { id: allocation!.id, kind, ...target }, part.note);
   // Zahlung vor der Ausführung (#693): Die vorausdatierte Freigabe zurücknehmen, den Rest wieder festschreiben —
   // nach der Buchung, damit der gezogene Anteil im Journal steht und der Saldo den Rest zeigt
   if (part.kind === "document") await freigabeNachziehen(tx, part.documentId, company, date);
@@ -301,14 +322,15 @@ export async function allocate(actor: string, input: AllocationInput): Promise<v
 /** Wie allocate, in einer laufenden Transaktion; etwa zusammen mit dem Buchen des Belegs (Dauerbelege) */
 export async function allocateIn(tx: Tx, input: AllocationInput, optionen: Buchungsoptionen = {}): Promise<void> {
   const company = await openBooks(tx);
-  const bank = await lockTransaction(tx, input.transactionId);
+  const { transactionId, offen, ...part } = input;
+  const bank = await lockTransaction(tx, transactionId);
+  assertAngezeigterRest(bank.open, offen);
   if (input.amount === 0 || Math.sign(input.amount) !== Math.sign(bank.amount)) {
     throw new BankError("Der Betrag muss das Vorzeichen des Umsatzes haben.");
   }
   if (Math.abs(input.amount) > Math.abs(bank.open)) {
     throw new BankError("Der Betrag ist größer als der noch offene Teil des Umsatzes.");
   }
-  const { transactionId: _transactionId, ...part } = input;
   await bookPart(tx, company, bank, part, null, optionen);
 }
 

@@ -42,7 +42,7 @@ export const INVOICE_PDF_ROUTES: ApiRoute[] = [
     summary: "PDF einer festgeschriebenen Rechnung",
     description:
       "Das PDF, das Haben beim Festschreiben gespeichert hat, bei ZUGFeRD mit eingebettetem XML; auch Storno und Korrektur. " +
-      "Als Download mit dem Dateinamen wie im Anhang der E-Mail (in der Sprache der Rechnung, etwa Rechnung-<Nummer>.pdf oder Invoice-<Nummer>.pdf).",
+      "Als Download mit dem Dateinamen wie im Anhang der E-Mail (in der Sprache der Rechnung und mit dem Betrieb, etwa Rechnung-<Nummer>-<Betrieb>.pdf oder Invoice-<Nummer>-<Betrieb>.pdf).",
     responses: { 200: { schema: null, mediaType: PDF, description: "Das PDF" } },
     errors: { 409: "Die Rechnung ist ein Entwurf" },
     handler: invoicePdfHandler,
@@ -56,7 +56,7 @@ export const QUOTE_PDF_ROUTES: ApiRoute[] = [
     scope: "angebote:lesen",
     tag: "Angebote",
     summary: "PDF eines festgeschriebenen Angebots",
-    description: "Das PDF, das Haben beim Festschreiben gespeichert hat, als Download (Angebot-<Nummer>.pdf).",
+    description: "Das PDF, das Haben beim Festschreiben gespeichert hat, als Download (Angebot-<Nummer>-<Betrieb>.pdf).",
     responses: { 200: { schema: null, mediaType: PDF, description: "Das PDF" } },
     errors: { 409: "Das Angebot ist ein Entwurf" },
     handler: quotePdfHandler,

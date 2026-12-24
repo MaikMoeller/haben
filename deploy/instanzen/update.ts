@@ -1,13 +1,14 @@
 /**
- * update: alle Instanzen der Reihe nach sichern, die Version fest eintragen, laden, neu starten und warten, bis die
+ * update: gewählte Instanzen der Reihe nach sichern, die Version fest eintragen, laden, neu starten und warten, bis die
  * App gesund ist. Stopp beim ersten Fehler; die folgenden Instanzen bleiben, wie sie sind. Die neue Version kommt erst
  * nach dem Backup in die Datei (#3206): Ein `up -d` von Hand dazwischen startete sonst ihre Migrationen ohne Backup.
  */
+import { exklusiv } from "./betriebszustand.ts";
 import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compose } from "./ausfuehren.ts";
-import { type Instanz, instanzen } from "./instanzen.ts";
+import { auswaehlen, type Instanz, instanzen } from "./instanzen.ts";
 import { abbrechen, type Kontext } from "./kontext.ts";
 import { caddyAnheben } from "./proxy.ts";
 import { alleAuf, bilder, eingetrageneVersion, imagesSetzen, istVersion, laufendeVersion, neuesteVersion, vergleichen } from "./version.ts";
@@ -18,6 +19,7 @@ export interface UpdateAngaben {
   version?: string;
   /** Nur den gemeinsamen Caddy anheben */
   caddy: boolean;
+  namen: string[];
 }
 
 /**
@@ -36,7 +38,7 @@ async function aeltereAblehnen(k: Kontext, liste: Instanz[], ziel: string, neues
     laufend.set(name, version);
     if (version !== undefined && istVersion(version)) {
       if (vergleichen(ziel, version) < 0) neuer.push(`${name} (${version})`);
-    } else if (!(neueste && (version === undefined || version === "latest"))) unbekannt.push(`${name} (${version ?? "kein Image"})`);
+    } else if (!(neueste && version === "latest")) unbekannt.push(`${name} (${version ?? "kein Image"})`);
   }
   if (neuer.length > 0)
     abbrechen(
@@ -107,9 +109,13 @@ async function aktualisieren(k: Kontext, instanz: Instanz, ziel: string, laufend
 
 export async function update(k: Kontext, a: UpdateAngaben): Promise<void> {
   if (a.caddy) return caddyAnheben(k);
+  const liste = auswaehlen(await instanzen(k.basis), a.namen);
   const ziel = a.version ?? (await neuesteVersion(k));
-  const liste = await instanzen(k.basis);
-  const laufend = await aeltereAblehnen(k, liste, ziel, a.version === undefined);
+  return exklusiv(k, liste, () => auswahlAktualisieren(k, liste, ziel, a.version === undefined));
+}
+
+async function auswahlAktualisieren(k: Kontext, liste: Instanz[], ziel: string, neueste: boolean): Promise<void> {
+  const laufend = await aeltereAblehnen(k, liste, ziel, neueste);
   const uebersprungen: string[] = [];
   for (const instanz of liste) {
     k.aus(`== ${instanz.name}`);

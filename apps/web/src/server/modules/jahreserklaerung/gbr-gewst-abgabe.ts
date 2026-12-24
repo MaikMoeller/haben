@@ -70,12 +70,21 @@ export async function abgegebeneGbrGewst(year: number) {
   return blatt === undefined ? null : werte.parse(blatt);
 }
 
+/**
+ * Weicht das Werteblatt vom Stand bei der Abgabe ab? Messbetrag und Gewerbesteuer folgen aus Gewerbeertrag und Hebesatz und
+ * gehen nicht ans Finanzamt; bis #3816 waren sie nicht auf volle Euro gerundet und bleiben deshalb außen vor.
+ */
+export function gewstWeichtAb(abgegeben: GbrGewstWerte | null, heute: GbrGewstWerte | null): boolean {
+  // Beide Seiten haben nach der Schema-Prüfung dieselbe Feldreihenfolge, auch nach dem Lesen aus jsonb
+  const vergleich = (w: GbrGewstWerte | null) => JSON.stringify(w && { ...w, messbetrag: 0, gewst: 0 });
+  return abgegeben !== null && vergleich(abgegeben) !== vergleich(heute);
+}
+
 export async function gbrGewstAnsicht(year: number, gewinn: number) {
   const jahr = await gbrGewerbesteuerJahr(year, gewinn);
   if (!jahr) return null;
   const vorher = await abgegebeneGbrGewst(year);
-  // Beide Seiten haben nach der Schema-Prüfung dieselbe Feldreihenfolge, auch nach dem Lesen aus jsonb.
   const blatt = werteblatt(jahr);
   const stand = blatt && jahr.gespeichert ? gewstStand(year, await loadCompany(), blatt) : null;
-  return { ...jahr, stand, jahre: GEWST_JAHRE, abweichung: vorher !== null && JSON.stringify(vorher) !== JSON.stringify(blatt) };
+  return { ...jahr, stand, jahre: GEWST_JAHRE, abweichung: gewstWeichtAb(vorher, blatt) };
 }

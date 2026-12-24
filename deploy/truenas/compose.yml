@@ -22,6 +22,7 @@ x-backup: &backup
     RESTIC_PASSWORD_FILE: /run/haben/backup-passwort
     BACKUP_HOST: haben
     BACKUP_TIME: "03:15"
+    BACKUP_EXPORT: "true"
     RESTORE_CHECK_DAYS: "7"
     # Zugangsdaten für ein Repository auf S3, sonst leer
     AWS_ACCESS_KEY_ID: ""
@@ -140,6 +141,7 @@ services:
       - schluessel:/run/haben:ro
       # Belegdateien: gehören ins Backup; Aufbewahrung: Bücher und Aufzeichnungen 10 Jahre, Buchungsbelege 8 Jahre (§ 147 Abs. 3 AO)
       - belege:/var/lib/haben/belege
+      - backup-export:/run/haben-export
       - eric-log:/var/lib/haben/eric-log
       - eric:/var/lib/haben/eric
 
@@ -152,6 +154,7 @@ services:
       # Schreibbar für restore.sh (docker exec haben-backup restore.sh latest bei gestoppter App)
       - belege:/belege
       - schluessel:/run/haben:ro
+      - backup-export:/run/haben-export:ro
       - backups:/backups
     healthcheck:
       # Ungesund, wenn der letzte Lauf fehlschlug oder seit zwei Tagen keiner durchlief; vor dem ersten Lauf gesund
@@ -161,6 +164,7 @@ services:
 volumes:
   db:
   belege:
+  backup-export:
   eric-log:
   eric:
   schluessel:

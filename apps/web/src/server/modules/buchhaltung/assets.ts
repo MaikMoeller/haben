@@ -3,6 +3,7 @@ import { UserError } from "../../errors.ts";
 import {
   germanDay,
   wirtschaftsjahr,
+  wirtschaftsjahrNummer,
   wirtschaftsjahrZu,
   assetAccount,
   assetIssues,
@@ -116,7 +117,7 @@ export function yearPlan(
   tax = false,
   herabsetzung = 0,
 ) {
-  const minderung = tax && wirtschaftsjahrZu(asset.acquisitionDate, { beginnMonat }).jahr === year ? herabsetzung : 0;
+  const minderung = tax && wirtschaftsjahrNummer(asset.acquisitionDate, beginnMonat) === year ? herabsetzung : 0;
   const row = scheduleOf(asset, year, { beginnMonat, tax, herabsetzung }).find((r) => r.year === year) ?? null;
   const privateUse = privateUseForYear(asset, year, kleinunternehmer);
   const withdrawal = withdrawalForYear(asset, year, kleinunternehmer);
@@ -167,7 +168,7 @@ export async function listAssets(year: number, q: Db | Tx = db, ansatz: "standar
     const minderung = minderungen.get(asset.id) ?? 0;
     const schedule = scheduleOf(asset, year, { beginnMonat, tax, herabsetzung: minderung });
     const row = schedule.find((r) => r.year === year) ?? null;
-    const first = schedule[0]?.year ?? wirtschaftsjahrZu(asset.acquisitionDate, { beginnMonat }).jahr;
+    const first = schedule[0]?.year ?? wirtschaftsjahrNummer(asset.acquisitionDate, beginnMonat);
     // Nach dem Plan: Buchwert 0 bzw. vor Beginn kein Eintrag; zur Anzeige den Stand am Jahresende
     const closing = row?.closing ?? (year < first ? null : 0);
     const years = booked.get(asset.id) ?? [];
@@ -201,15 +202,15 @@ export async function getAsset(id: string) {
     }),
     bookedYears: booked.sort((a, b) => a - b),
     privateUseDate: asset.documentId && asset.kind === "kfz" ? await privateUseAcquisitionDate(db, asset) : null,
-    documentInputVat: asset.documentId ? await documentInputVat(asset.documentId) : null,
+    documentInputVat: asset.documentId ? await documentInputVat(asset.documentId, asset.documentAssetNumber) : null,
     kleinunternehmer: asset.privateUse ? await kleinunternehmerLastUseMonth(asset.disposalDate) : false,
   };
 }
 
-/** Die Anlage, die beim Buchen aus dem Beleg entstanden ist (document_id ist eindeutig), sonst null */
-export async function assetIdOfDocument(documentId: string): Promise<string | null> {
-  const [row] = await db.select({ id: schema.assets.id }).from(schema.assets).where(eq(schema.assets.documentId, documentId));
-  return row?.id ?? null;
+/** Die Anlagen, die beim Buchen aus dem Beleg entstanden sind (#1469), in der Reihenfolge ihrer Nummern am Beleg; leer ohne */
+export async function assetsOfDocument(documentId: string): Promise<{ id: string; name: string }[]> {
+  const a = schema.assets;
+  return db.select({ id: a.id, name: a.name }).from(a).where(eq(a.documentId, documentId)).orderBy(asc(a.documentAssetNumber));
 }
 
 /** Übernimmt eine Anlage mit Restbuchwert zum Vortag des ersten Tages in Haben. */

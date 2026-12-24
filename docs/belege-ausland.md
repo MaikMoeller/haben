@@ -224,4 +224,4 @@ Ein eigener Kurs bleibt; ein übernommener USt-Kurs wechselt mit, wenn sich der 
     - Erwerbe als Kleinunternehmer oder mit nur steuerfreien Umsätzen (Erwerbsschwelle, § 1a Abs. 3 UStG),
     - Erwerbe einer Anlage ohne vollständigen Vorsteuerabzug,
     - Dreiecksgeschäfte als letzter Abnehmer (§ 25b UStG),
-    - Aufteilung auf mehrere Kategorien und erhaltenes Skonto.
+    - Aufteilung auf mehrere Kategorien oder [mehrere Anlagegüter](anlagen.md#mehrere-anlagegüter-auf-einer-rechnung) und erhaltenes Skonto.

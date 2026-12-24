@@ -3,6 +3,7 @@ import { Link, useNavigate, useRouter, getRouteApi } from "@tanstack/react-route
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { DeliveryNotesCard } from "../../../components/DeliveryNotesCard.tsx";
+import { AttachmentNames } from "../../../components/AttachmentNames.tsx";
 import { InvoiceAttachments } from "../../../components/InvoiceAttachments.tsx";
 import { RechnungVerrechnung } from "../../../components/RechnungVerrechnung.tsx";
 import { SendMailForm } from "../../../components/SendMail.tsx";
@@ -141,7 +142,7 @@ function MailKarte({
       {data.mails.length > 0 ? (
         data.mails.map((m) => (
           <div key={m.id} className="history-row">
-            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+            <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
               {m.kind === "mahnung" ? "Mahnung" : titleOf(invoice)} an {m.recipient}
               <span className="small muted" style={{ display: "block" }}>
                 {formatDateTime(m.createdAt)}
@@ -149,12 +150,8 @@ function MailKarte({
                 {m.ok && m.sentFolder && ` · abgelegt in „${m.sentFolder}“`}
                 {m.ok && m.sentFolderError && ` · ${m.sentFolderError}`}
               </span>
-              {m.attachments.length > 0 && (
-                <span className="small muted" style={{ display: "block" }}>
-                  Anhang: {m.attachments.join(", ")}
-                </span>
-              )}
-            </span>
+              <AttachmentNames names={m.attachments} />
+            </div>
             <OutcomeStatus ok={m.ok}>{m.ok ? "Gesendet" : "Fehlgeschlagen"}</OutcomeStatus>
           </div>
         ))

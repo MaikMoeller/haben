@@ -5,7 +5,7 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { today } from "../../today.ts";
 import { deductedElsewhere } from "./advance-deductions.ts";
 import { correctionBasis } from "./invoice-taxes.ts";
-import { listInvoices, type Invoice } from "./invoices.ts";
+import { listInvoices, type Invoice, type InvoiceLine } from "./invoices.ts";
 import { korrekturAusGesamtstand } from "./korrektur-gesamtstand.ts";
 import { invoiceEntgeltWrittenOff } from "./zahlungsstand.ts";
 
@@ -43,9 +43,9 @@ export async function originalProblem(original: Invoice, q: Db | Tx = db, of?: I
  * wird brutto in Euro je Steuersatz, den die Korrektur mindert, mit den Anteilen der Ausbuchung, und über alle Sätze
  * mit dem ausgebuchten Betrag. Eine Kursdifferenz mindert kein Entgelt und zählt nicht.
  */
-export async function reductionProblem(invoice: Invoice, original: Invoice, q: Db | Tx = db): Promise<string | null> {
+export async function reductionProblem(invoice: Invoice, original: Invoice, q: Db | Tx = db, neueZeilen?: InvoiceLine[]): Promise<string | null> {
   if (invoice.kind !== "korrektur") return null;
-  const rest = await gesamtstand(invoice, q);
+  const rest = await gesamtstand(invoice, q, neueZeilen);
   if (rest.netto < 0) return "Die Korrekturen mindern die Rechnung unter 0";
   if (original.variant === "schluss" && rest.problem) return rest.problem;
   // Heute und an jedem Tag ab dem Datum der Korrektur, an dem sich der Stand ändert, je mit Korrekturen und Ausbuchungen
@@ -123,8 +123,12 @@ export async function aufgehobenProblem(original: Invoice, q: Db | Tx): Promise<
  */
 type Gesamtstand = { jeSatz: Map<number, { base: number; tax: number }>; mindert: Set<number> };
 
-async function gesamtstand(invoice: Invoice, q: Db | Tx): Promise<Gesamtstand & { eigene: TaxBreakdown[]; netto: number; problem: string | null }> {
-  const { basis, taxes, calculation } = await korrekturAusGesamtstand(q, invoice);
+async function gesamtstand(
+  invoice: Invoice,
+  q: Db | Tx,
+  zeilen?: InvoiceLine[],
+): Promise<Gesamtstand & { eigene: TaxBreakdown[]; netto: number; problem: string | null }> {
+  const { basis, taxes, calculation } = await korrekturAusGesamtstand(q, invoice, zeilen);
   const { net, problem } = correctionBalance(basis.document, calculation.totals, invoice.currency);
   const mindert = new Set(taxes.filter((t) => t.base < 0 || t.tax < 0).map((t) => t.rate));
   return { netto: net, problem, jeSatz: jeSatzAus([...basis.euro, ...taxes]), mindert, eigene: taxes };

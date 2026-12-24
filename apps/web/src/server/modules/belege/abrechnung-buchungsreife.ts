@@ -24,6 +24,7 @@ export function abrechnungKontierung(
   amounts: readonly { taxRate: BasisPoints; net: Cents; tax: Cents }[],
   positionen: readonly Belegposition[],
   rechtsform?: Rechtsform,
+  weitereAnlagen: Document["furtherAssets"] = null,
 ): string[] {
   // Ein Privatanteil ist im Einzelunternehmen eine Entnahme; in GmbH und UG wäre er Arbeitslohn oder verdeckte
   // Gewinnausschüttung (privatZulaessig, wie in der Buchung)
@@ -34,6 +35,7 @@ export function abrechnungKontierung(
     return [
       "Bei einer Abrechnung bucht die Differenz auf eine Kontierung (Kategorie, eigenes Konto, Kostenstelle); die Positionen tragen mehrere. Lege für jede Kontierung einen Beleg an",
     ];
+  if (weitereAnlagen?.length) return ["Bei einer Abrechnung bucht die Differenz auf ein Konto, deshalb geht nur ein Anlagegut. Entferne die übrigen"];
   if (abrechnungPrivatteil(amounts, positionen).verschieden) return [ABRECHNUNG_VERSCHIEDENE_ANTEILE];
   // Die Positionen tragen die Kosten, die Beträge die Differenz: satzIssues vergliche beides und meldete jeden Beleg als Fehler
   return [];

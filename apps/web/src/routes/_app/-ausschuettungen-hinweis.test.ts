@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ data: {} as Record<string, unknown> }));
+vi.mock("../../server/functions/elster-klaerung.ts", () => ({ klaereElsterUebermittlung: {} }));
 vi.mock("../../server/functions/eric.ts", () => ({ getElsterAuftrag: {} }));
 vi.mock("../../server/functions/ausschuettung.ts", () => ({
   getAusschuettungen: {},
@@ -32,6 +33,7 @@ const hinweis = renderToStaticMarkup(createElement(EricHinweis));
 type Daten = Awaited<ReturnType<typeof getAusschuettungen>>;
 const ausschuettung = (id: string, beschlussDate: string): Daten["ausschuettungen"][number] => ({
   id,
+  unklar: null,
   beschlussDate,
   auszahlungstag: "2026-07-01",
   geschaeftsjahr: 2025,

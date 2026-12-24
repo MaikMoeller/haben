@@ -25,7 +25,7 @@ export async function deliveryNotePreview(input: z.input<typeof deliveryNotePrev
   if (!row) throw new DeliveryNoteError("Lieferschein nicht gefunden.");
   const unsaved = row.orderConfirmationId ? { ...row, ...deliveryNoteDraftSchema.parse(input.draft) } : await freeDraft(row, input.draft);
   const { content } = await draftContent(db, unsaved);
-  const letterhead = await loadLetterhead();
+  const letterhead = await loadLetterhead(db, content.seller.profil?.id);
   const t = texts(content.language);
   const { draft: _noMark, ...sheet } = asDraft(deliveryNotePdfData({ ...content, ...letterhead, number: t.draft.mark }), t);
   return renderPreview("lieferschein", "rechnung.typ", sheet, letterhead, () => sheetText(sheet as unknown as SheetData));

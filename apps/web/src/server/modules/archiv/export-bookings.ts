@@ -2,7 +2,7 @@ import { ASSET_KINDS, ASSET_METHODS, CAR_DRIVES, formatDegressiveRate, PAUSCHALE
 import { and, asc, between, getTableColumns, gte, inArray, lte } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { cashBookFiles } from "../bank/index.ts";
-import { accountName, listAssets, listLeasedVehicles, openingCash } from "../buchhaltung/index.ts";
+import { accountName, listAssets, listLeasedVehicles, openingCash, privateUseForYear, vehicleUseForYear } from "../buchhaltung/index.ts";
 import { gbrPartnerDerBuchung } from "../stammdaten/index.ts";
 import { csv, type CsvValue, iso, money } from "./csv.ts";
 import { today } from "../../today.ts";
@@ -137,11 +137,14 @@ async function journalFile(year: number, gbr: boolean): Promise<ArchiveFile> {
   };
 }
 
+/** Hat die Anlage im Jahr eine Zeile im Anlagenverzeichnis? Auch ein voll abgeschriebenes Fahrzeug, das noch privat genutzt wird */
+const inAssetsFile = (asset: Awaited<ReturnType<typeof listAssets>>[number], year: number) =>
+  asset.schedule.some((row) => row.year === year) || (privateUseForYear(asset, year)?.months.length ?? 0) > 0;
+
 /** anlagen/anlagenverzeichnis.csv */
 async function assetsFile(year: number): Promise<ArchiveFile> {
   const assetRows: CsvValue[][] = (await listAssets(year))
-    // auch voll abgeschriebene Fahrzeuge, die noch privat genutzt werden
-    .filter((a) => a.year !== null || (a.privateUseYear?.months.length ?? 0) > 0)
+    .filter((a) => inAssetsFile(a, year))
     .map((a) => [
       a.name,
       ASSET_KINDS[a.kind].label,
@@ -209,9 +212,25 @@ async function assetsFile(year: number): Promise<ArchiveFile> {
   };
 }
 
+/** Hat das gemietete oder geleaste Fahrzeug im Jahr eine Zeile, also Privatnutzung oder eine Buchung? */
+const inVehiclesFile = (vehicle: Awaited<ReturnType<typeof listLeasedVehicles>>[number], year: number) =>
+  vehicleUseForYear(vehicle, year).months.length > 0 || vehicle.bookedYears.includes(year);
+
+/**
+ * Welche der Jahre im Anlagenverzeichnis oder bei den geleasten Fahrzeugen eine Zeile haben, nach derselben Regel wie die
+ * Dateien. Der Bestand wird einmal geladen, mit den Plänen bis zum letzten Jahr: je Jahr dauerte es bei 1.000 Anlagen Sekunden
+ */
+export async function yearsWithAssets(years: readonly number[]): Promise<number[]> {
+  if (years.length === 0) return [];
+  const last = Math.max(...years);
+  const assets = await listAssets(last);
+  const vehicles = await listLeasedVehicles(last);
+  return years.filter((year) => assets.some((a) => inAssetsFile(a, year)) || vehicles.some((v) => inVehiclesFile(v, year)));
+}
+
 /** anlagen/fahrzeuge.csv: Privatnutzung gemieteter und geleaster Fahrzeuge (#3085); null ohne Nutzung im Jahr */
 async function vehiclesFile(year: number): Promise<ArchiveFile | null> {
-  const vehicles = (await listLeasedVehicles(year)).filter((v) => v.privateUseYear.months.length > 0 || v.bookedYears.includes(year));
+  const vehicles = (await listLeasedVehicles(year)).filter((v) => inVehiclesFile(v, year));
   if (vehicles.length === 0) return null;
   return {
     path: "anlagen/fahrzeuge.csv",

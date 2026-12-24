@@ -7,7 +7,7 @@ import {
   direktKategorienFuerKonto,
   kategorienMitKonto,
 } from "@haben/core";
-import { klaerungView, neutralizationView, type transactionDetail, vonHand } from "../modules/bank/index.ts";
+import { auszugZumUmsatz, klaerungView, neutralizationView, type transactionDetail, vonHand } from "../modules/bank/index.ts";
 import { ownAccountsOverview } from "../modules/eigene-konten/index.ts";
 import { loadCompany } from "../modules/stammdaten/index.ts";
 import { storePayoutView } from "../modules/stores/index.ts";
@@ -36,6 +36,8 @@ export async function umsatzZuordnung(detail: Awaited<ReturnType<typeof transact
           klaerung: await klaerungView(detail.transaction.id),
           /** Von Hand eingetragen (#1867): Fundstelle und Storno */
           vonHand: await vonHand(detail.transaction.id),
+          /** Kontoauszug als Datei, auf dem der Umsatz steht (#2546) */
+          auszug: await auszugZumUmsatz(detail.transaction.id),
         }
       : null,
     // Auf einem privaten Konto entfallen vier Angebote (#873)

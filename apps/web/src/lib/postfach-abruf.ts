@@ -22,5 +22,5 @@ export function abrufText(r: {
     r.duplicates ? `${r.duplicates} schon vorhanden` : "",
     r.skipped ? `${r.skipped} übersprungen` : "",
   ];
-  return `${mails(r.messages)} gelesen: ${teile.filter(Boolean).join(", ")}.${ungelesen}`;
+  return `${mails(r.messages)} abgerufen: ${teile.filter(Boolean).join(", ")}.${ungelesen}`;
 }

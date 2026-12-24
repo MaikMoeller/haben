@@ -96,12 +96,25 @@ Auszahlungen sind Geldtransit:
 
 - **Im Konto des Dienstleisters** schlägt Haben bei einer Auszahlung „Geldtransit“ vor und sucht auf den Bankkonten den Eingang über denselben Betrag (± 5 Tage), dessen Gegenpartei der Dienstleister ist. **Beide Seiten als Geldtransit buchen** ordnet beide zu.
 - **Auf der Bank** erkennt Haben einen Umsatz von „PayPal …“ nur mit Gegenstück im PayPal-Konto als Geldtransit: einen Eingang mit der Auszahlung, eine Lastschrift mit der Bankgutschrift. Ohne Gegenstück ist eine mit PayPal bezahlte Rechnung kein Geldtransit.
+- **PayPal über die Referenz:** Tragen beide Seiten [dieselbe Kennung](#abgleich-über-die-referenz), schlägt Haben genau dieses Paar vor, noch vor Betrag und Datum.
 - **Gegenbuchung selbst wählen:** Ein Konto „Anderer Zahlungsdienstleister“ hat kein Muster für die Gegenpartei, Haben schlägt dort keine Gegenbuchung vor. Wie du sie selbst wählst, steht unter [Vorschläge ohne Rechnung und Geldtransit](bank.md#vorschläge-ohne-rechnung-und-geldtransit).
 - **Shopify Payments:** Haben verbindet den Eingang auf der Bank mit allen Teilen derselben Auszahlungs-ID, wenn sie zusammen genau den Eingang ergeben. Fehlt ein Teil noch, etwa weil der Export des Vormonats fehlt, gibt es keinen Vorschlag.
 
 Liegt der Eingang auf einem Privatkonto, bucht Haben ihn als Privatentnahme ([Privates Konto](bank.md#privates-konto-geschäftsvorfälle-gegen-entnahme-und-einlage)); im Konto des Dienstleisters bleibt es beim Geldtransit.
 
 In der **Übersicht** erscheint auch ein Geldtransit ohne Gegenseite: Bleibt auf dem Geldtransitkonto ein Saldo stehen, fehlt zu einem Übertrag oder einer Auszahlung die andere Seite.
+
+### Abgleich über die Referenz
+
+PayPal nennt beim [Abruf über die API](#paypal-umsätze-über-die-api) zu einer Bankgutschrift die Kennung, unter der deine Bank die Lastschrift führt. Auf dem Kontoauszug steht sie als EndToEndId, als Kundenreferenz oder im Verwendungszweck hinter `EREF:`. Nennen beide Umsätze dieselbe Kennung, schlägt Haben genau dieses Paar vor. So bekommt von mehreren gleich hohen Lastschriften jede ihr eigenes Gegenstück, auch mehr als fünf Tage auseinander und auch, wenn auf der Bank der Händler steht.
+
+- **Bedingungen:** Gegenbetrag und Währung stimmen, beide Umsätze sind ganz offen und ohne offenen [Dublettenverdacht](bank.md#dubletten), und auf jeder Seite passt nur einer. Nennen zwei Bankumsätze dieselbe Kennung, entscheidet die Referenz nichts.
+- **Wo der Vorschlag steht:** gleich am Umsatz und in der Liste, im Bankkonto als „Geldtransit mit PayPal“, im PayPal-Konto mit dem Namen des Bankkontos. Mehrere [bestätigst du gemeinsam](bank.md#vorschläge-bestätigen). Liegt der Bankumsatz auf einem Privatkonto, steht der Vorschlag nur am Umsatz im PayPal-Konto.
+- **Beleg zum Einkauf:** Den ordnest du der Zahlung im PayPal-Konto zu; dort schlägt Haben ihn vor, auch wenn sein Datum besser zur Lastschrift passt. Am Bankumsatz schlägt Haben weder Beleg noch Dauerbeleg oder eine gelernte Kategorie vor, sonst zählte der Aufwand doppelt; von Hand bleiben sie wählbar.
+- **Ohne gemeinsame Kennung** bleibt es beim Vorschlag über Betrag und Datum. Ein Gegenstück, das nach seiner Kennung zu einem anderen offenen Umsatz gehört, lässt er aus.
+- **Ohne Kennung sind** Umsätze aus dem Aktivitätenexport, der sie nicht nennt, und solche, die Haben abgerufen hat, bevor es die Kennung speicherte. Einen Transaktionscode hinter `TXID` im Verwendungszweck wertet Haben nicht aus.
+
+Geprüft ist das an einer Lastschrift auf einem Konto einer Bank. Bei Auszahlungen aufs Bankkonto hat die Kennung auf beiden Seiten dieselbe Form; einzeln verglichen ist sie noch nicht.
 
 ## Saldo und Anfangsbestand
 

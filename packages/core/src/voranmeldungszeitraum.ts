@@ -92,8 +92,8 @@ export function standardPeriodImJahr(settings: readonly VatFrequencySetting[], y
 const periodNumber = (period: VatPeriod) => period.year * 100 + period.month;
 
 /**
- * Zählt der Zeitraum für Voranmeldung und Fristen (#2103)? Ab dem ersten Buchungsmonat (`start`), denn davor war nichts
- * in Haben; ein Zeitraum zählt mit seinem letzten Monat. Nur nach der Einstellung des Monats (nicht befreit, Monat bzw.
+ * Zählt der Zeitraum für Voranmeldung und Fristen (#2103)? Ab `start`, der ersten Voranmeldung aus Haben oder dem
+ * ersten Buchungsmonat (#3662); ein Zeitraum zählt mit seinem letzten Monat. Nur nach der Einstellung des Monats (nicht befreit, Monat bzw.
  * Quartal wie eingestellt) und nicht, wenn am Ende des Zeitraums Kleinunternehmer (Stand im Monat, nicht heute: Wer zum
  * Jahreswechsel umstellt, schuldet die Voranmeldung für Dezember noch). Dieselbe Regel für Fristen, Übersicht und
  * /umsatzsteuer.
@@ -122,8 +122,8 @@ export function zaehlendeZeitraeume(
 }
 
 /**
- * Der Zeitraum, den /umsatzsteuer öffnet: der älteste abgelaufene, der weder gesendet noch vermerkt ist, ab dem ersten
- * Buchungsmonat wie bei den Fristen (#2103, vorher ab der ersten Abgabe in Haben, #1102), ohne festes Fenster: Ein
+ * Der Zeitraum, den /umsatzsteuer öffnet: der älteste abgelaufene, der weder gesendet noch vermerkt ist, ab `start`
+ * wie bei den Fristen (#2103, vorher ab der ersten Abgabe in Haben, #1102), ohne festes Fenster: Ein
  * Rückstand verjährt nicht nach einem Jahr (§ 18 Abs. 1 UStG). null, wenn alle abgelaufenen abgegeben sind. Nie der
  * laufende Zeitraum, denn eine Voranmeldung ist erst nach Ablauf abzugeben (§ 18 Abs. 1 UStG).
  */

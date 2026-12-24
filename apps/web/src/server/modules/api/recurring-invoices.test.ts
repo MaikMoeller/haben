@@ -244,12 +244,23 @@ describe.skipIf(!testDatabaseUrl)("REST-API für wiederkehrende Vorlagen (#1899,
     expect(await (await call(readToken, "GET", path(id))).json()).toMatchObject({ status: "pausiert", endDate: "2026-06-30" });
   });
 
+  it("schreibt und liest die Textzeile einer Position, ein PATCH anderer Felder lässt sie stehen (#1210)", async () => {
+    const base = newTemplate();
+    const id = await create({ lines: [{ ...base.lines[0], textAfter: "Turnus {monat}" }] });
+    const text = async () => (await (await call(readToken, "GET", path(id))).json()).lines[0].textAfter;
+    expect(await text()).toBe("Turnus {monat}");
+    expect((await call(editToken, "PATCH", path(id), { name: "Neuer Name" })).status).toBe(200);
+    expect(await text()).toBe("Turnus {monat}");
+  });
+
   it("liest Positionen älterer Vorlagen ohne die später eingeführten Felder", async () => {
     const id = await create();
     const legacy = [{ description: "Alt", quantity: 2000, unit: "Std.", unitPrice: 7000, taxRate: 700 }];
     await sql`update recurring_invoices set lines = ${JSON.stringify(legacy)}::jsonb where id = ${id}`;
     const response = await (await call(readToken, "GET", path(id))).json();
-    expect(response.lines).toEqual([{ ...legacy[0], detail: "", itemNumber: "", arbeitskosten: false, heading: "", subtotalAfter: false, hidePrice: false }]);
+    expect(response.lines).toEqual([
+      { ...legacy[0], detail: "", itemNumber: "", arbeitskosten: false, heading: "", textAfter: "", subtotalAfter: false, hidePrice: false },
+    ]);
   });
 
   it("filtert auch mit UUIDs in Großbuchstaben", async () => {

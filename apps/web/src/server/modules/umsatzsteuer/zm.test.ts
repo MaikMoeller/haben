@@ -2,6 +2,8 @@ import type { ElsterClient } from "@haben/elster";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { beimSendenBeendet } from "../elster/test-abbruch.ts";
+import { klaeren } from "../finanzamt/test-klaeren.ts";
 import { EricGeprueftClient } from "../../test-eric.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
@@ -185,6 +187,23 @@ describe.skipIf(!testDatabaseUrl)("Zusammenfassende Meldung (Postgres)", () => {
     60_000,
   );
 
+  it("eine geklärte Übermittlung meldet die gesendeten Zeilen; was danach dazukam, geht als Berichtigung (#2941)", async () => {
+    await setCompany("SKR03", "soll");
+    kunden.clear();
+    await rechnung("2026-07-10", 100_000);
+    const options = { kind: "send" as const, period: q3, pin: "1", herstellerId: "12345" };
+    const { id } = await beimSendenBeendet(sql, (client) => zm.submitZm(actor, client, options));
+    await rechnung("2026-08-10", 50_000);
+    await expect(senden()).rejects.toThrow(/\(Zusammenfassende Meldung 3\. Quartal 2026\) angekommen ist, ist unklar/);
+    await klaeren(id, "angekommen");
+    expect(await zm.zmOverview(q3)).toMatchObject({
+      sent: true,
+      naechste: { berichtigt: true, zeilen: [{ ustId: "ATU12345678", art: "S", betrag: 150_000 }] },
+    });
+    const [gemeldet] = await zm.zmSubmissions(q3);
+    expect(gemeldet).toMatchObject({ berichtigt: false, zeilen: [{ ustId: "ATU12345678", art: "S", betrag: 100_000 }] });
+  }, 60_000);
+
   it("Storno vor der vereinbarten Lieferung meldet in keinem Quartal eine Lieferung", async () => {
     await setCompany("SKR03", "soll");
     kunden.clear();
@@ -203,7 +222,7 @@ describe.skipIf(!testDatabaseUrl)("Zusammenfassende Meldung (Postgres)", () => {
     await setCompany(rahmen, modus);
     kunden.clear();
     const beleg = await rechnung("2026-02-13", 40_000, { treatment: "ig_lieferung", serviceFrom: "2026-04-20" });
-    await bank.createCashInvoiceEntry(actor, { invoiceId: beleg.id, date: "2026-02-20", amount: 39_200, skonto: true }, "2026-02-20");
+    await bank.createCashInvoiceEntry(actor, { invoiceId: beleg.id, date: "2026-02-20", amount: 39_200, skonto: true, restBetrag: 800 }, "2026-02-20");
     expect((await figures.computeVatFigures({ year: 2026, month: 41 })).kz41).toBe(0);
     expect((await zm.zmOverview({ year: 2026, month: 41 })).zeilen).toEqual([]);
     expect((await figures.computeVatFigures({ year: 2026, month: 42 })).kz41).toBe(39_200);

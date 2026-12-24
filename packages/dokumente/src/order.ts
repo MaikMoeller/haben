@@ -1,6 +1,6 @@
 import type { OutgoingTaxDetails } from "@haben/core";
 import { texts, type Language } from "./i18n.ts";
-import { authorData, deliveryAddressData, recipientLines, senderLine } from "./anschrift.ts";
+import { authorData, deliveryAddressData, recipientLines, senderData, senderLine } from "./anschrift.ts";
 import {
   asDraft,
   belegText,
@@ -13,7 +13,7 @@ import {
   showsGrossPrices,
   templateLabels,
 } from "./pdf.ts";
-import { headingField, lineNumbers } from "./positionen.ts";
+import { headingField, lineNumbers, textAfterFields } from "./positionen.ts";
 import { pricedOrderPdfData, quoteDetails, type PricedOrderDocument, type QuoteDocument } from "./quote.ts";
 import { type MetaZeile, referenceMeta } from "./format.ts";
 import type { Buyer, DeliveryAddress, InvoiceDocumentLine, Letterhead, OrderReferences, Seller } from "./types.ts";
@@ -78,7 +78,7 @@ export interface DeliveryNoteDocument extends Letterhead {
   seller: Seller;
   buyer: Buyer;
   /** heading: Überschrift wie auf Rechnung und Angebot; Zwischensummen gibt es ohne Preise nicht (#2084) */
-  lines: Pick<InvoiceDocumentLine, "position" | "itemNumber" | "description" | "detail" | "quantity" | "unit" | "heading" | "subtotalAfter">[];
+  lines: Pick<InvoiceDocumentLine, "position" | "itemNumber" | "description" | "detail" | "quantity" | "unit" | "heading" | "textAfter" | "subtotalAfter">[];
   /** Nummern wie auf Angebot bzw. Rechnung (#2259); fehlt = durchgehend */
   groupedNumbering?: boolean;
   note?: string;
@@ -127,6 +127,7 @@ export function deliveryNotePdfData(doc: DeliveryNoteDocument) {
     labels: templateLabels(t),
     reference: null,
     senderLine: senderLine(seller),
+    sender: senderData(seller),
     recipient: recipientLines(buyer, seller.land, t),
     deliveryAddress: delivery.deliveryAddress,
     meta,
@@ -143,6 +144,7 @@ export function deliveryNotePdfData(doc: DeliveryNoteDocument) {
       unitPrice: "",
       rate: "",
       net: "",
+      ...textAfterFields(line),
     })),
     totals: null,
     payment: null,

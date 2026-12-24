@@ -52,6 +52,24 @@ export function SichtcheckRueckfrage({
   );
 }
 
+/** Was die Seite über die Vorlage weiß */
+export interface VorlageAngaben {
+  isNew: boolean;
+  /** Übernommene Vorlage ohne Datei: Die Datei ist vor dem Fortsetzen nötig */
+  withoutFile?: boolean;
+  /** Die hinterlegte Datei einer gespeicherten Vorlage, am Feld verlinkt */
+  vertrag?: { href: string; name: string; groesse: string } | null;
+  /** Die Datei eines Belegs (#3298): Sie steht fest und wird nicht hochgeladen; die Vorlage hängt danach an derselben Datei */
+  datei?: { href: string; name: string; groesse: string } | null;
+  /**
+   * Ob die Vorlage aktiv ist. Pausiert oder beendet entsteht am nächsten Termin kein Beleg, Fortsetzen macht beim ersten
+   * Termin ab heute weiter: Die Karte „Nächster Beleg“ fehlt dann, statt einen Termin zu nennen, an dem nichts entsteht
+   */
+  laeuft?: boolean;
+  /** Der Beleg weist Umsatzsteuer aus, sein Satz passt aber nicht (#2805): Die leere Position steht auf 0 %, bis einer gewählt ist */
+  satzOffen?: boolean;
+}
+
 /**
  * Formular für einen Dauerbeleg wie die Serie (DESIGN.md, Beleg-Editoren): Vorlagedaten, Termine, Positionen, das Seltene
  * eingeklappt; daneben der nächste Beleg und `seite`. Beim Anlegen ist der Vertrag Pflicht, beim Ändern ersetzt eine neue
@@ -60,7 +78,7 @@ export function SichtcheckRueckfrage({
 export function DauerbelegForm({
   initial,
   stammdaten: { suppliers, categories, kostenstellen, kleinunternehmer, rechtsform },
-  vorlage: { isNew, withoutFile = false, vertrag = null, datei = null, laeuft = true },
+  vorlage: { isNew, withoutFile = false, vertrag = null, datei = null, laeuft = true, satzOffen = false },
   busy,
   run,
   erfolg,
@@ -77,20 +95,7 @@ export function DauerbelegForm({
     kleinunternehmer: boolean;
     rechtsform: Rechtsform;
   };
-  vorlage: {
-    isNew: boolean;
-    /** Übernommene Vorlage ohne Datei: Die Datei ist vor dem Fortsetzen nötig */
-    withoutFile?: boolean;
-    /** Die hinterlegte Datei einer gespeicherten Vorlage, am Feld verlinkt */
-    vertrag?: { href: string; name: string; groesse: string } | null;
-    /** Die Datei eines Belegs (#3298): Sie steht fest und wird nicht hochgeladen; die Vorlage hängt danach an derselben Datei */
-    datei?: { href: string; name: string; groesse: string } | null;
-    /**
-     * Ob die Vorlage aktiv ist. Pausiert oder beendet entsteht am nächsten Termin kein Beleg, Fortsetzen macht beim ersten
-     * Termin ab heute weiter: Die Karte „Nächster Beleg“ fehlt dann, statt einen Termin zu nennen, an dem nichts entsteht
-     */
-    laeuft?: boolean;
-  };
+  vorlage: VorlageAngaben;
   busy: boolean;
   run: Aktion;
   /** Meldung nach dem Speichern */
@@ -126,7 +131,8 @@ export function DauerbelegForm({
   // Eine Fläche an der Entnahme teilt ihren Betrag (#2812): die Entnahme folgt dem Satz, die Position behält den Rest
   const sums = dauerbelegSummen(flaechenBetraege(parsed, amounts).betraege);
   const ungueltig = parsed.some((a, i) => amounts[i]!.flaeche === undefined && !a.valid);
-  const fehler = dauerbelegErrors(v, amounts, nachweis, ungueltig, sums.gross, isNew && !hasFile && !datei);
+  const ohneSatzwahl = dauerbelegErrors(v, amounts, nachweis, ungueltig, sums.gross, isNew && !hasFile && !datei);
+  const fehler = satzOffen ? mitSatzWahl(ohneSatzwahl, amounts, nachweis, sums.tax) : ohneSatzwahl;
   const { form, error, check } = useSubmitCheck(fehler);
   const abschnitte = useAbschnitte({ ids: DAUERBELEG_ABSCHNITT_ID, felder: DAUERBELEG_FELDER, formId: DAUERBELEG_FORM_ID, busy, runAction: run });
   // Rückfrage vor dem Sperren (#3386): offene Originale, die mit dem Speichern neu „In Vorlage übernommen“ würden
@@ -309,6 +315,13 @@ export function dauerbelegErrors(
     due: gueltigesZahlungsziel(v.dueDays) ? null : "Trag ganze Tage von 0 bis 120 ein.",
     file: fileMissing ? "Wähle den Vertrag oder die Dauerrechnung." : null,
   };
+}
+
+/** Weist der Beleg Umsatzsteuer aus, entsteht ohne sie keine Vorlage (#2805): Der Hinweis steht am Satz der ersten Position */
+export function mitSatzWahl<F extends Record<string, string | null>>(fehler: F, amounts: readonly Betragszeile[], nachweis: SteuerNachweis, tax: number) {
+  const [erste] = amounts;
+  if (!erste || nachweis === "keine" || tax !== 0) return fehler;
+  return { ...fehler, [`satz-${erste.key}`]: "Wähle den Satz oder oben „Nicht ausgewiesen“." };
 }
 
 /** Ankertag: ganze Zahl von 1 bis 31 (#3390) */

@@ -89,6 +89,7 @@ function contactRow(rows: DatevGpRow[]): ContactRow {
     isSupplier: Boolean(kreditor),
     debitorNr: debitor?.nr ?? null,
     kreditorNr: kreditor?.nr ?? null,
+    tags: [],
   };
 }
 

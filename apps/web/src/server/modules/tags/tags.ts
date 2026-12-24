@@ -43,21 +43,34 @@ function checkedTagName(text: string): string {
 const exists = (name: string) => new TagError(`Einen Tag „${name}“ gibt es schon. Führe die beiden zusammen, wenn sie dasselbe meinen.`, { felder: ["name"] });
 
 /**
+ * Je Name sein Schlüssel im eindeutigen Index, in der Reihenfolge der Namen. Klein schreibt Postgres: Bei „İ“ oder
+ * Schluss-Sigma weicht JavaScripts toLowerCase ab.
+ */
+export async function withKeys(tx: Tx, names: readonly string[]): Promise<{ name: string; key: string }[]> {
+  if (names.length === 0) return [];
+  return tx.execute<{ name: string; key: string }>(
+    sql`select n as name, lower(n) as key from unnest(array[${sql.join(
+      names.map((name) => sql`${name}`),
+      sql`, `,
+    )}]::text[]) with ordinality as u(n, i) order by i`,
+  );
+}
+
+/** Je Schlüssel der erste Name: Bei „Messe“ und „messe“ nebeneinander gilt die erste Schreibweise */
+export function firstByKey(names: readonly { name: string; key: string }[]): Map<string, string> {
+  const byKey = new Map<string, string>();
+  for (const { name, key } of names) if (!byKey.has(key)) byKey.set(key, name);
+  return byKey;
+}
+
+/**
  * Die Tags zu den Namen, fehlende neu angelegt, in der Reihenfolge der Namen und ohne Doppelte. Ein Name, den es in anderer
  * Schreibweise schon gibt („messe“ zu „Messe“), nimmt den vorhandenen Tag.
  */
 export async function ensureTags(tx: Tx, names: readonly string[]): Promise<TagRef[]> {
   const checked = names.map(checkedTagName);
   if (checked.length === 0) return [];
-  // Klein geschrieben wie im Index, von Postgres: Bei „İ“ oder Schluss-Sigma weicht JavaScripts toLowerCase ab
-  const lowered = await tx.execute<{ name: string; key: string }>(
-    sql`select n as name, lower(n) as key from unnest(array[${sql.join(
-      checked.map((name) => sql`${name}`),
-      sql`, `,
-    )}]::text[]) with ordinality as u(n, i) order by i`,
-  );
-  const wanted = new Map<string, string>();
-  for (const { name, key } of lowered) if (!wanted.has(key)) wanted.set(key, name);
+  const wanted = firstByKey(await withKeys(tx, checked));
   const keys = [...wanted.keys()];
   const find = () =>
     tx

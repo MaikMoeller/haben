@@ -714,6 +714,38 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
       expect(verweisIssues(ergebnis)).toEqual([]);
     });
 
+    it("Zeilen mit eigener Kategorie tragen deren Privatanteil, die übrigen den des Belegs (#3636)", () => {
+      const ergebnis = positionenModul.positionenAusZeilen(
+        [
+          { description: "Telefon", taxRate: 1900 as const, net: 1000, kontierung: { category: "telefon" as const, privateShare: 20 } },
+          { description: "Anzeige", taxRate: 1900 as const, net: 1000, kontierung: { category: "werbung" as const, privateShare: 0 } },
+          { description: "Bildband", taxRate: 1900 as const, net: 1000, kontierung: { category: "buero" as const, privateShare: 100 } },
+          { description: "Server", taxRate: 1900 as const, net: 1000 },
+        ],
+        altbeleg(50),
+        [{ taxRate: 1900 as const, net: 4000, tax: 760 }],
+      );
+      // Brutto je Zeile 11,90 €: Telefon 20 % = 2,38 €, Server 50 % = 5,95 €; der Bildband ist ganz privat
+      expect(ergebnis.map((p) => [p.category, p.description, p.net, p.tax, p.parentId ?? null])).toEqual([
+        ["telefon", "Telefon", 800, 152, null],
+        ["werbung", "Anzeige", 1000, 190, null],
+        ["privatentnahme", "Bildband", 1000, 190, null],
+        ["edv", "Server", 500, 95, null],
+        ["privatentnahme", "", 200, 38, 1],
+        ["privatentnahme", "", 500, 95, 4],
+      ]);
+      expect(verweisIssues(ergebnis)).toEqual([]);
+    });
+
+    it("eine Zeile mit eigener Kategorie übernimmt nicht das eigene Konto der Belegkategorie (#3636)", () => {
+      const [zeile] = positionenModul.positionenAusZeilen(
+        [{ description: "Anzeige", taxRate: 1900 as const, net: 12000, kontierung: { category: "werbung" as const, privateShare: 0 } }],
+        { ...altbeleg(), ownAccountId: "00000000-0000-4000-8000-000000000001" },
+        saetze,
+      );
+      expect(zeile).toMatchObject({ category: "werbung", ownAccountId: null });
+    });
+
     it("100 % Vorgabe: jede Zeile wird eine Position Privatentnahme, ohne betriebliche Zeile zu 0,00 €", () => {
       const ergebnis = positionenModul.positionenAusZeilen(
         [

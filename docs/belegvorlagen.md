@@ -60,7 +60,7 @@ Ein Layout ist Code, den Haben auf dem Server ausführt; hochladen kann nur, wer
 
 ## Abwärtskompatibilität
 
-Ein eigenes Layout soll mit jeder neuen Version von Haben weiter funktionieren. Jedes Layout gehört zu einer Version des Feldvertrags (heute Version 1). Neue Felder kommen nur dazu; ein Feld fällt nicht weg, wird nicht umbenannt und wechselt nicht den Typ. Lässt sich ein Bruch nicht vermeiden, gibt es eine neue Version, und Layouts der alten bekommen ihre Daten weiter im alten Format.
+Ein eigenes Layout soll mit jeder neuen Version von Haben weiter funktionieren. Jedes Layout gehört zu einer Version des Feldvertrags (heute Version 1). Neue Felder kommen nur dazu; ein Feld fällt nicht weg, wird nicht umbenannt und wechselt nicht den Typ. Was ein neues Feld enthält, zeigt ein eigenes Layout erst, wenn du es dort einbaust: Eine [Textzeile](rechnungen.md#überschriften-textzeilen-zwischensummen-und-paketpreise) etwa fehlt ohne `textAfterBlocks` im PDF, in der E-Rechnung steht sie trotzdem. Lässt sich ein Bruch nicht vermeiden, gibt es eine neue Version, und Layouts der alten bekommen ihre Daten weiter im alten Format.
 
 ## Felder
 
@@ -78,6 +78,12 @@ Feldvertrag Version 1. Ein Feld mit „Immer da: nein“ kann fehlen; in Typst m
 | `title` | `string` | ja | ja | Überschrift auf dem Blatt, z. B. „Rechnung“ oder „Angebot“ |
 | `reference` | `null \| string` | ja | ja | Bezugszeile unter der Überschrift, etwa auf die stornierte Rechnung |
 | `senderLine` | `string` | ja | ja | Kleine Absenderzeile über dem Anschriftfeld |
+| `sender` | `object` | ja |  | Absender mit den Angaben des Markenprofils, das der Beleg nutzt (Einstellungen › Beleggestaltung › Markenprofile) |
+| `sender.name` | `string` | ja |  | Firmenname aus den Firmendaten, wie in author |
+| `sender.brand` | `null \| string` | ja |  | Marke des Markenprofils, z. B. für einen Schriftzug im Briefkopf; null ohne |
+| `sender.email` | `string` | ja |  | E-Mail-Adresse, die des Markenprofils oder aus den Firmendaten |
+| `sender.phone` | `null \| string` | ja |  | Telefonnummer, die des Markenprofils oder aus den Firmendaten; null ohne |
+| `sender.website` | `null \| string` | ja |  | Website des Markenprofils; null ohne |
 | `recipient` | `string[]` | ja | ja | Anschrift des Empfängers, eine Zeile je Eintrag |
 | `meta` | `object[]` | ja | ja | Angaben rechts neben der Anschrift: Nummer, Datum, Leistungsdatum, Kundennummer, Referenzen |
 | `meta[].label` | `string` | ja |  | Bezeichnung, links |
@@ -176,6 +182,27 @@ Feldvertrag Version 1. Ein Feld mit „Immer da: nein“ kann fehlen; in Typst m
 | `lines[].tag` | `string` | nein |  | Angebot: Kennzeichen über der Bezeichnung mit dem Hinweis, etwa „Optional, nicht in der Angebotssumme“ oder „Alternative zu Pos. 1, nicht in der Angebotssumme“ |
 | `lines[].kind` | `"optional" \| "alternative"` | nein |  | Angebot: Art der Position; fehlt bei einer regulären Position, die zur Summe zählt. Eine Alternative steht unter ihrer Hauptposition, `pos` trägt deren Nummer mit Buchstaben (1a) |
 | `lines[].kindLabel` | `string` | nein |  | Angebot: kurze Kennzeile über der Bezeichnung, etwa „Optional“ oder „Alternative zu Pos. 1“, für Layouts, die labels.notInTotal am Betrag zeigen; fehlt wie kind bei einer regulären Position |
+| `lines[].textAfter` | `string` | nein |  | Textzeile als eigene Zeile nach der Position, vor einer Zwischensumme, ohne Nummer, Menge und Preis; Text wie eingegeben, samt Auszeichnungszeichen, zum Setzen textAfterFormatted oder textAfterBlocks; fehlt ohne |
+| `lines[].textAfterFormatted` | `object[]` | nein |  | Textzeile nach der Position mit Auszeichnungen; fehlt ohne |
+| `lines[].textAfterFormatted[].text` | `string` | ja |  | Text des Abschnitts |
+| `lines[].textAfterFormatted[].bold` | `boolean` | ja |  | fett |
+| `lines[].textAfterFormatted[].italic` | `boolean` | ja |  | kursiv |
+| `lines[].textAfterFormatted[].underline` | `boolean` | ja |  | unterstrichen |
+| `lines[].textAfterBlocks` | `object[]` | nein |  | Textzeile nach der Position in Absätzen und Listen; fehlt ohne |
+| `lines[].textAfterBlocks[].kind` | `"paragraph" \| "list"` | ja |  | „paragraph“ für einen Absatz, „list“ für eine Liste |
+| `lines[].textAfterBlocks[].runs` | `object[]` | nein |  | Absatz: Text mit Auszeichnungen, Zeilenumbrüche und Leerzeilen wie eingegeben; fehlt bei einer Liste |
+| `lines[].textAfterBlocks[].runs[].text` | `string` | ja |  | Text des Abschnitts |
+| `lines[].textAfterBlocks[].runs[].bold` | `boolean` | ja |  | fett |
+| `lines[].textAfterBlocks[].runs[].italic` | `boolean` | ja |  | kursiv |
+| `lines[].textAfterBlocks[].runs[].underline` | `boolean` | ja |  | unterstrichen |
+| `lines[].textAfterBlocks[].ordered` | `boolean` | nein |  | Liste: nummeriert; false bei einer Aufzählung; fehlt beim Absatz |
+| `lines[].textAfterBlocks[].items` | `object[]` | nein |  | Liste: die Punkte; fehlt beim Absatz |
+| `lines[].textAfterBlocks[].items[].marker` | `string` | ja |  | Zeichen vor dem Punkt, fertig gesetzt: „•“ oder die eingegebene Nummer mit Punkt, z. B. „10.“ |
+| `lines[].textAfterBlocks[].items[].runs` | `object[]` | ja |  | Text des Punkts mit Auszeichnungen |
+| `lines[].textAfterBlocks[].items[].runs[].text` | `string` | ja |  | Text des Abschnitts |
+| `lines[].textAfterBlocks[].items[].runs[].bold` | `boolean` | ja |  | fett |
+| `lines[].textAfterBlocks[].items[].runs[].italic` | `boolean` | ja |  | kursiv |
+| `lines[].textAfterBlocks[].items[].runs[].underline` | `boolean` | ja |  | unterstrichen |
 | `lines[].subtotal` | `object` | nein |  | Zwischensumme als eigene Zeile nach der Position: Summe der Beträge seit der vorigen, auch ausgeblendeter; fehlt ohne und auf dem Lieferschein |
 | `lines[].subtotal.label` | `string` | ja |  | Bezeichnung, links |
 | `lines[].subtotal.value` | `string` | ja |  | Wert, rechts |
@@ -266,6 +293,12 @@ Feldvertrag Version 1. Ein Feld mit „Immer da: nein“ kann fehlen; in Typst m
 | `title` | `string` | ja | ja | Überschrift auf dem Blatt, z. B. „Rechnung“ oder „Angebot“ |
 | `reference` | `null \| string` | ja |  | Bezugszeile unter der Überschrift, etwa auf die stornierte Rechnung |
 | `senderLine` | `string` | ja | ja | Kleine Absenderzeile über dem Anschriftfeld |
+| `sender` | `object` | ja |  | Absender mit den Angaben des Markenprofils, das der Beleg nutzt (Einstellungen › Beleggestaltung › Markenprofile) |
+| `sender.name` | `string` | ja |  | Firmenname aus den Firmendaten, wie in author |
+| `sender.brand` | `null \| string` | ja |  | Marke des Markenprofils, z. B. für einen Schriftzug im Briefkopf; null ohne |
+| `sender.email` | `string` | ja |  | E-Mail-Adresse, die des Markenprofils oder aus den Firmendaten |
+| `sender.phone` | `null \| string` | ja |  | Telefonnummer, die des Markenprofils oder aus den Firmendaten; null ohne |
+| `sender.website` | `null \| string` | ja |  | Website des Markenprofils; null ohne |
 | `recipient` | `string[]` | ja | ja | Anschrift des Empfängers, eine Zeile je Eintrag |
 | `meta` | `object[]` | ja | ja | Angaben rechts neben der Anschrift: Nummer, Datum, Leistungsdatum, Kundennummer, Referenzen |
 | `meta[].label` | `string` | ja |  | Bezeichnung, links |

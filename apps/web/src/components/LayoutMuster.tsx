@@ -16,6 +16,7 @@ import { fehlendeSchriftenText } from "../lib/schriften-meldungen.ts";
 import { type LoadedSheet, type SheetRenderer, useRenderedSheet } from "../lib/use-rendered-sheet.ts";
 import { assignLayoutToAllFn, renderLayoutMuster } from "../server/functions/layouts.ts";
 import { saveLetterheadDesign } from "../server/functions/logo.ts";
+import { useMarkenprofil } from "./markenprofil-kontext.ts";
 import { GESPEICHERT, LayoutZuordnung } from "./LayoutZuordnung.tsx";
 import { LayoutOptionFields } from "./LayoutOptionFields.tsx";
 import type { LayoutRow } from "./LayoutsCard.tsx";
@@ -79,6 +80,7 @@ export function LayoutMusterWahl({
   const router = useRouter();
   const assignAll = useServerFn(assignLayoutToAllFn);
   const save = useServerFn(saveLetterheadDesign);
+  const profil = useMarkenprofil();
   const { busy, notice, setNotice, run } = useAction();
   const muster: Muster[] = [
     ...BUILTIN_LAYOUTS.map(({ kind, id, name }) => ({ ref: { kind, id }, name })),
@@ -86,7 +88,7 @@ export function LayoutMusterWahl({
   ];
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null);
   // Das Blatt soll neu gesetzt werden, wenn die Gestaltung, das Logo, das Briefpapier oder ein eigenes Layout sich ändert
-  const revision = JSON.stringify([logo, background, design, layouts.map(({ id, updatedAt }) => [id, String(updatedAt)])]);
+  const revision = JSON.stringify([profil, logo, background, design, layouts.map(({ id, updatedAt }) => [id, String(updatedAt)])]);
   // Welche Kachel „Aktuell“ trägt: ein Layout kann für mehrere Belegarten gelten
   const zugeordnet = new Map<string, LayoutDocumentType[]>();
   for (const type of LAYOUT_DOCUMENT_TYPES) {
@@ -107,10 +109,10 @@ export function LayoutMusterWahl({
     let ohne: string[] = [];
     const ok = await run(async () => {
       if (entwurf.ref) {
-        const { types } = await assignAll({ data: { ref: entwurf.ref } });
+        const { types } = await assignAll({ data: { ref: entwurf.ref, profil } });
         ohne = LAYOUT_DOCUMENT_TYPES.filter((type) => !types.includes(type)).map((type) => LAYOUT_DOCUMENT_LABELS[type]);
       }
-      await save({ data: { layoutOptions: entwurf.optionen } });
+      await save({ data: { layoutOptions: entwurf.optionen, profil } });
       await router.invalidate();
       setEntwurf(null);
     });
@@ -177,7 +179,7 @@ function MusterKachel({
   onWaehlen,
   busy,
 }: {
-  render: SheetRenderer<{ ref: LayoutRef; optionen: Record<string, string> | undefined }>;
+  render: SheetRenderer<{ ref: LayoutRef; optionen: Record<string, string> | undefined; profil: string | null }>;
   muster: Muster;
   revision: string;
   optionen: Record<string, string> | undefined;
@@ -186,7 +188,8 @@ function MusterKachel({
   onWaehlen: () => void;
   busy: boolean;
 }) {
-  const { sheet, failure, refresh } = useRenderedSheet(render, { ref: muster.ref, optionen }, revision, true);
+  const profil = useMarkenprofil();
+  const { sheet, failure, refresh } = useRenderedSheet(render, { ref: muster.ref, optionen, profil }, revision, true);
   const [gross, setGross] = useState(false);
   const fehlt = sheet && sheet.missingFonts.length > 0 ? fehlendeSchriftenText(sheet.missingFonts) : null;
   return (

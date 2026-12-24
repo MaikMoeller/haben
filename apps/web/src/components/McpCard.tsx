@@ -156,8 +156,9 @@ function McpIntro() {
         Über die REST-API legen eigene Werkzeuge und Automationen Kontakte und Rechnungsentwürfe an, etwa aus Bestellungen bei Etsy oder eBay, und liefern
         Belege, etwa aus einem Dokumentenarchiv; sie landen unter Belege als „Zu prüfen“. Gebucht und festgeschrieben wird nur mit eigenen Rechten: Ein Token
         mit dem Recht <span className="mono">rechnungen:festschreiben</span> schreibt bereits bezahlte Entwürfe der Quelle, die du beim Anlegen wählst, fest
-        (samt Buchung) und versendet sie auf Wunsch per E-Mail, unbezahlte nur mit dem Haken dafür; eines mit <span className="mono">belege:buchen</span> bucht
-        geprüfte Belege. <NewTabLink href={API_DOCS}>Anleitung zur API</NewTabLink>
+        (samt Buchung) und versendet sie auf Wunsch per E-Mail, unbezahlte nur mit dem Haken dafür; eines mit <span className="mono">rechnungen:mahnen</span>{" "}
+        mahnt überfällige Rechnungen dieser Quelle, ohne zu buchen; eines mit <span className="mono">belege:buchen</span> bucht Belege ohne Klick in Haben.{" "}
+        <NewTabLink href={API_DOCS}>Anleitung zur API</NewTabLink>
       </p>
       <div className="banner banner-info" style={{ maxWidth: 760 }}>
         Was der Assistent liest, geht an den Anbieter des Modells, bei Claude also an die Server von Anthropic, auch wenn Haben nur im Heimnetz läuft. Ganz
@@ -271,8 +272,8 @@ function TokenZeile({
         <span className="small muted">Rechte: {token.scopes.map(label).join(" · ")}</span>
         {token.finalizeSource && (
           <span className="small muted">
-            Festschreiben nur für die Quelle <span className="mono">{token.finalizeSource}</span>
-            {token.finalizeUnpaid ? ", auch unbezahlte Entwürfe" : ", nur „Bereits bezahlt“"}
+            Nur für Rechnungen der Quelle <span className="mono">{token.finalizeSource}</span>
+            {token.scopes.includes("rechnungen:festschreiben") && (token.finalizeUnpaid ? ", auch unbezahlte Entwürfe" : ", nur „Bereits bezahlt“")}
           </span>
         )}
       </div>

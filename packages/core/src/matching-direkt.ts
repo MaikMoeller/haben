@@ -1,4 +1,5 @@
 import { aufladungFehler, kategorieFehler, type KategorieAngabe } from "./direkt-kategorie.ts";
+import { istKartenausgleichSeite } from "./geldtransit.ts";
 import { amazonAusgleichMarktplatz } from "./matching-amazon.ts";
 import { daysBetween, OTHER_TAX_PURPOSE, SVZ_PURPOSE, TAX_OFFICE, VAT_PURPOSE, type MatchTransaction } from "./matching.ts";
 import type { Cents } from "./money.ts";
@@ -84,7 +85,7 @@ const PAYOUT_PURPOSE = /auszahlung|abbuchung|payout|withdrawal|transfer to bank|
 const APP_STORE_PAYOUT_PURPOSE = /developer\s+proceeds\W+apple/i;
 
 /** Prüft an einem Umsatz auf der Bank, ob er vom Dienstleister kommt */
-export type ProviderMatcher = (bank: { counterpartyName?: string | null; purpose?: string | null }) => boolean;
+export type ProviderMatcher = (bank: { counterpartyName?: string | null; purpose?: string | null; counterpartyIban?: string | null }) => boolean;
 
 /** Erkennt den Dienstleister eines Kontos auf der Bank: an der Gegenpartei, den App Store auch am Verwendungszweck; null bei „sonstige“ */
 export function providerMatcher(account: Pick<OwnAccount, "provider">): ProviderMatcher | null {
@@ -119,6 +120,8 @@ export interface DirectSuggestion {
    * Geldtransit ist es erst, wenn im Konto des Dienstleisters die passende Auszahlung steht.
    */
   requiresCounterpart?: boolean;
+  /** Ausgleich der Kreditkartenabrechnung: Die Gegenbuchung sucht `kartenausgleichGegenkonten` (#521) */
+  kartenausgleich?: boolean;
   /** Bei Geldtransit: das eigene Konto auf der Gegenseite */
   counterAccountId?: string;
 }
@@ -126,6 +129,7 @@ export interface DirectSuggestion {
 /**
  * Vorschlag für einen Umsatz ohne Rechnung aus dem Zweck der Konten:
  * - Gegenkonto ist ein eigenes Konto: Geldtransit, bei einem Privatkonto Privatentnahme bzw. -einlage
+ * - Ausgleich der Kreditkartenabrechnung, auf der Karte oder auf dem Bankkonto: Geldtransit mit Gegenbuchung
  * - Steuerkonto und Gegenpartei ist das Finanzamt: Umsatzsteuer-Zahlung bzw. Erstattung
  */
 export function suggestDirectBooking(tx: MatchTransaction, account: OwnAccount, ownAccounts: OwnAccount[]): DirectSuggestion | null {
@@ -162,6 +166,8 @@ export function suggestDirectBooking(tx: MatchTransaction, account: OwnAccount, 
     if (own.purpose === "privat") return { kind: "privat", reasons: [`Gegenkonto ist dein Privatkonto ${own.name}`] };
     return { kind: "geldtransit", reasons: [`Gegenkonto ist dein Konto ${own.name}`], counterAccountId: own.id };
   }
+  const kartenausgleich = suggestKartenausgleich(tx, account, ownAccounts);
+  if (kartenausgleich) return kartenausgleich;
   // Nur bei erkennbarer Umsatzsteuer: auf dem Steuerkonto liegt oft auch die Rücklage für die Einkommensteuer
   if (account.purpose === "steuer" && TAX_OFFICE.test(tx.counterpartyName) && VAT_PURPOSE.test(tx.purpose) && !OTHER_TAX_PURPOSE.test(tx.purpose)) {
     // Die Sondervorauszahlung gehört auf ihr eigenes Konto (SKR03 1781, SKR04 3830), nicht auf die laufende Vorauszahlung
@@ -174,6 +180,12 @@ export function suggestDirectBooking(tx: MatchTransaction, account: OwnAccount, 
     };
   }
   return null;
+}
+
+/** Nur mit Gegenbuchung: Ohne sie kann der Text auch eine Gebühr zur Karte sein. Ohne eigene Karte nie (#521). */
+function suggestKartenausgleich(tx: MatchTransaction, account: OwnAccount, ownAccounts: OwnAccount[]): DirectSuggestion | null {
+  if (!ownAccounts.some((a) => a.purpose === "kreditkarte") || !istKartenausgleichSeite(account.purpose, tx.amount, tx)) return null;
+  return { kind: "geldtransit", reasons: ["Ausgleich der Kreditkartenabrechnung vom Bankkonto"], requiresCounterpart: true, kartenausgleich: true };
 }
 
 /**
@@ -286,31 +298,6 @@ export function eindeutigeGegenbuchung<T extends UebertragsKandidat>(
   ];
   if (seiten.some(([von, an]) => von.counterpartyIban && !nennt(von, an))) return null;
   return seiten.some(([von, an]) => von.counterpartyIban && nennt(von, an)) ? gegen : null;
-}
-
-/** Umsatz auf einem eigenen Konto als Seite eines frei gewählten Geldtransits (#2094) */
-export interface FreieSeite {
-  bankAccountId: string;
-  bookingDate: string;
-  amount: Cents;
-  open: Cents;
-  /** Das Konto ist ein Zahlungsdienstleister (auch „Anderer Zahlungsdienstleister“) */
-  dienstleister: boolean;
-}
-
-/**
- * Warum zwei Umsätze kein frei gewählter Geldtransit sind, sonst `null`. Wählt die Person die Gegenbuchung selbst, entfällt
- * die Prüfung der Gegenpartei (`providerMatcher`), die ein Konto „sonstige“ nie erfüllt; Betrag mit umgekehrtem Vorzeichen,
- * höchstens fünf Tage und „ganz offen“ gelten weiter. Bleiben muss mindestens ein Dienstleister: Zwischen zwei Bankkonten
- * entscheidet weiter die Gegen-IBAN.
- */
-export function freieGegenbuchungFehler(a: FreieSeite, b: FreieSeite): string | null {
-  if (a.bankAccountId === b.bankAccountId) return "Ein Geldtransit verbindet zwei verschiedene Konten.";
-  if (a.amount === 0 || a.amount !== -b.amount) return "Die beiden Umsätze haben nicht denselben Betrag mit umgekehrtem Vorzeichen.";
-  if (a.open !== a.amount || b.open !== b.amount) return "Beide Umsätze müssen noch ganz offen sein.";
-  if (daysBetween(a.bookingDate, b.bookingDate) > 5) return "Die beiden Umsätze liegen mehr als fünf Tage auseinander.";
-  if (!a.dienstleister && !b.dienstleister) return "Die freie Wahl gilt nur mit einem Zahlungsdienstleister; zwischen Bankkonten entscheidet das Gegenkonto.";
-  return null;
 }
 
 /**

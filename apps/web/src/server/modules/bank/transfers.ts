@@ -1,16 +1,20 @@
 // Geldtransit zwischen eigenen Konten und Auszahlungen der Zahlungsdienstleister
 import { gbrPartnerForPosting, gbrPartnerNumberSchema } from "../stammdaten/index.ts";
 import { insertAllocation } from "./settlement-store.ts";
+import { addNote, noteSchema } from "./allocation-notes.ts";
 import { reassignmentSource } from "./allocation-reassignment.ts";
 import { BankError } from "./bank-error.ts";
 import {
+  type AccountPurpose,
   amazonAusgleichMarktplatz,
+  gemeinsameReferenz,
   providerMatcher,
   type ProviderMatcher,
   directPosting,
   directBookingText,
   findTransferCounterpart,
   freieGegenbuchungFehler,
+  istKartenausgleich,
   type PaymentProvider,
   payoutKey,
   aufKontoAngeboten,
@@ -34,7 +38,8 @@ export async function transferCounterpart(
   sourceIban: string | null,
   accountIds: string[],
   fromProvider: ProviderMatcher | null,
-  strictProvider = false,
+  /** `vergeben`: Umsätze, die nach ihrer Referenz zu einem anderen gehören (geldtransit-referenz.ts) */
+  { strictProvider = false, vergeben }: { strictProvider?: boolean; vergeben?: ReadonlySet<string> | undefined } = {},
 ) {
   if (accountIds.length === 0) return null;
   const rows = await db
@@ -47,6 +52,7 @@ export async function transferCounterpart(
       purpose: schema.bankTransactions.purpose,
       open: openAmountSql.mapWith(Number),
       kontoZweck: schema.bankAccounts.purpose,
+      kontoName: schema.bankAccounts.name,
     })
     .from(schema.bankTransactions)
     .innerJoin(schema.bankAccounts, eq(schema.bankTransactions.bankAccountId, schema.bankAccounts.id))
@@ -58,19 +64,34 @@ export async function transferCounterpart(
         bankDuplicateProposalEligibleSql,
       ),
     );
-  const match = findTransferCounterpart(tx, sourceIban, rows, fromProvider, strictProvider);
+  const frei = rows.filter((row) => !vergeben?.has(row.id));
+  const match = findTransferCounterpart(tx, sourceIban, frei, fromProvider, strictProvider);
   return match
     ? {
         id: match.id,
         bookingDate: match.bookingDate,
         amount: match.amount,
         counterpartyName: match.counterpartyName,
+        kontoName: match.kontoName,
         ...(match.kontoZweck === "privat" && { privat: true }),
       }
     : null;
 }
 
-export type TransferCounterpart = { id: string; bookingDate: string; amount: number; counterpartyName: string; payoutIds?: string[]; privat?: boolean };
+export type TransferCounterpart = {
+  id: string;
+  bookingDate: string;
+  amount: number;
+  counterpartyName: string;
+  /** Name des Kontos, auf dem die Gegenbuchung steht */
+  kontoName: string;
+  payoutIds?: string[];
+  privat?: boolean;
+  /** Beide Seiten nennen dieselbe Referenz (geldtransit-referenz.ts) */
+  ueberReferenz?: true;
+  /** Lastschrift auf der Bank: Der Beleg zum Einkauf gehört zur Zahlung im Konto des Dienstleisters */
+  belegDort?: true;
+};
 
 /** Teile von Auszahlungen (Referenz „payout-…|“) in den Konten der Dienstleister, ± 10 Tage um den Eingang */
 export async function payoutCandidates(accountIds: string[], bookingDate: string) {
@@ -107,7 +128,7 @@ export type FreieGegenbuchung = {
 /**
  * Umsätze auf anderen eigenen Konten, die die Person selbst als Gegenbuchung eines Geldtransits wählen kann (#2094): gleicher
  * Betrag mit umgekehrtem Vorzeichen, höchstens fünf Tage, beide ganz offen und ein Zahlungsdienstleister auf einer Seite
- * (`freieGegenbuchungFehler`). Die zeitlich nächsten zuerst. Leer, wenn der Umsatz selbst nicht ganz offen ist.
+ * oder ein Kartenausgleich vom Bankkonto (`freieGegenbuchungFehler`). Die zeitlich nächsten zuerst. Leer, wenn der Umsatz selbst nicht ganz offen ist.
  */
 export async function freieGegenbuchungen(transactionId: string): Promise<FreieGegenbuchung[]> {
   const [self] = await db
@@ -117,6 +138,7 @@ export async function freieGegenbuchungen(transactionId: string): Promise<FreieG
       amount: schema.bankTransactions.amount,
       open: openAmountSql.mapWith(Number),
       provider: schema.bankAccounts.provider,
+      kontoZweck: schema.bankAccounts.purpose,
     })
     .from(schema.bankTransactions)
     .innerJoin(schema.bankAccounts, eq(schema.bankTransactions.bankAccountId, schema.bankAccounts.id))
@@ -163,12 +185,20 @@ export async function freieGegenbuchungen(transactionId: string): Promise<FreieG
     }));
 }
 
-const freieSeite = (row: { bankAccountId: string; bookingDate: string; amount: number; open: number; provider: string | null }) => ({
+const freieSeite = (row: {
+  bankAccountId: string;
+  bookingDate: string;
+  amount: number;
+  open: number;
+  provider: string | null;
+  kontoZweck: AccountPurpose;
+}) => ({
   bankAccountId: row.bankAccountId,
   bookingDate: row.bookingDate,
   amount: row.amount,
   open: row.open,
   dienstleister: !!row.provider,
+  kontoZweck: row.kontoZweck,
 });
 
 export const transferSchema = z.object({
@@ -179,9 +209,11 @@ export const transferSchema = z.object({
   payoutIds: z.array(z.uuid()).max(1000).optional(),
   /**
    * Die Person hat die Gegenbuchung selbst gewählt (#2094): Die Prüfung der Gegenpartei entfällt, nötig ist ein
-   * Zahlungsdienstleister auf einer Seite. Betrag, fünf Tage und „ganz offen“ gelten weiter.
+   * Zahlungsdienstleister auf einer Seite oder ein Kartenausgleich vom Bankkonto (#521). Betrag, fünf Tage und „ganz offen“ gelten weiter.
    */
   freeChoice: z.boolean().optional(),
+  /** Notiz (#2438) an der Zuordnung des gewählten Umsatzes */
+  note: noteSchema.optional(),
 });
 
 /**
@@ -192,25 +224,32 @@ export async function allocateTransfer(actor: string, input: z.infer<typeof tran
   await withActor(actor, (tx) => allocateTransferIn(tx, input));
 }
 
-type TransferSeite = Parameters<typeof freieSeite>[0] & {
+type TransferSeite = Omit<Parameters<typeof freieSeite>[0], "kontoZweck"> & {
+  /** Zweck des Kontos */
+  purpose: AccountPurpose;
   provider: PaymentProvider | null;
   marketplace: string | null;
   counterpartyName: string;
   counterpartyIban: string | null;
   text: string;
+  currency: string;
+  bankReference: string | null;
+  endToEndId: string | null;
   accountIban: string | null;
 };
 
 /**
  * Passen die beiden Seiten zueinander? Mit freier Wahl (#2094) prüft nur `freieGegenbuchungFehler`; bei einem Ausgleich
  * zwischen zwei Amazon-Marktplätzen (#3659) verweisen beide Seiten auf den jeweiligen Gegenmarktplatz; sonst muss bei einem
- * Zahlungsdienstleister die Bankseite ihn nennen, zwischen Bankkonten das Gegenkonto das andere Konto.
+ * Zahlungsdienstleister die Bankseite ihn nennen oder dieselbe Referenz tragen (#1949), zwischen Bankkonten das Gegenkonto
+ * das andere Konto. Beim Ausgleich einer Kreditkarte vom Bankkonto genügt der Text beider Seiten (#521).
  */
 function gegenseitePruefen(first: TransferSeite, second: TransferSeite, umsaetze: number, freeChoice: boolean) {
+  const seite = (r: TransferSeite) => ({ ...freieSeite({ ...r, kontoZweck: r.purpose }), counterpartyName: r.counterpartyName, text: r.text });
   if (freeChoice) {
     // Teile einer Auszahlung kommen nur aus dem Vorschlag; die freie Wahl verbindet genau zwei Umsätze
     if (umsaetze !== 2) throw new BankError("Die freie Wahl verbindet genau zwei Umsätze, keine Teile einer Auszahlung.");
-    const fehler = freieGegenbuchungFehler(freieSeite(first), freieSeite(second));
+    const fehler = freieGegenbuchungFehler(seite(first), seite(second));
     if (fehler) throw new BankError(fehler);
     return;
   }
@@ -224,6 +263,8 @@ function gegenseitePruefen(first: TransferSeite, second: TransferSeite, umsaetze
   }
   const provider = [first, second].find((r) => r.provider);
   if (provider) {
+    // Dieselbe Referenz auf beiden Seiten genügt, auch mit dem Händler als Gegenpartei
+    if (gemeinsameReferenz({ ...first, purpose: first.text }, { ...second, purpose: second.text })) return;
     // Zahlungsdienstleister ohne IBAN: die Bankseite muss ihn nennen (Auszahlung von PayPal), als Gegenpartei oder,
     // beim App Store, im Verwendungszweck
     const bankSide = provider === first ? second : first;
@@ -232,6 +273,7 @@ function gegenseitePruefen(first: TransferSeite, second: TransferSeite, umsaetze
     }
     return;
   }
+  if (istKartenausgleich(seite(first), seite(second))) return;
   // Nennt eine Seite ein Gegenkonto, muss es das andere eigene Konto sein, und mindestens eine muss es nennen;
   // sonst ist es eine fremde Zahlung über denselben Betrag (Erstattung, Kunde)
   const pointsTo = (a: TransferSeite, b: TransferSeite) => a.counterpartyIban === b.accountIban;
@@ -257,7 +299,9 @@ export async function allocateTransferIn(tx: Tx, input: z.infer<typeof transferS
         counterpartyName: schema.bankTransactions.counterpartyName,
         counterpartyIban: schema.bankTransactions.counterpartyIban,
         text: schema.bankTransactions.purpose,
+        currency: schema.bankTransactions.currency,
         bankReference: schema.bankTransactions.bankReference,
+        endToEndId: schema.bankTransactions.endToEndId,
         accountIban: schema.bankAccounts.iban,
         provider: schema.bankAccounts.provider,
         marketplace: schema.bankAccounts.marketplace,
@@ -304,6 +348,7 @@ export async function allocateTransferIn(tx: Tx, input: z.infer<typeof transferS
         date: source?.date,
         reassignsId: source?.id,
       });
+      if (bank.id === input.transactionId && input.note) await addNote(tx, { id: allocation!.id, kind: "geldtransit" }, input.note);
       const lines = directPosting("geldtransit", bank.amount, company.kontenrahmen, company.rechtsform);
       await post(tx, company, {
         date: source?.date ?? bank.bookingDate,

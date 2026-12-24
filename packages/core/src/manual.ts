@@ -281,10 +281,9 @@ export function manualPosting(lines: readonly ManualLine[]): PostingLine[] {
 /** Gegenbuchung: Soll und Haben getauscht, Steuerschlüssel bleibt, die Bemessungsgrundlage dreht ihr Vorzeichen (#542) */
 export function reverseManualPosting(lines: readonly PostingLine[]): PostingLine[] {
   return lines.map((l) => ({
-    account: l.account,
+    ...l,
     debit: l.credit,
     credit: l.debit,
-    taxCode: l.taxCode,
     ...(l.basis != null ? { basis: -l.basis } : {}),
   }));
 }

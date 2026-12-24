@@ -358,12 +358,16 @@
 
 // Überschrift als eigene Zeile über die ganze Breite, Zwischensumme als eigene Zeile mit dem Betrag in der letzten Spalte
 // (#2084); ohne die Felder bleibt eine Position eine Zeile. Über der Überschrift steht mehr Luft und unter ihr keine Linie,
-// damit sie ihre Gruppe beginnt und nicht wie eine weitere Position wirkt (#2259)
+// damit sie ihre Gruppe beginnt und nicht wie eine weitere Position wirkt (#2259). Eine Textzeile (#1210) steht zwischen ihrer
+// Position und der Zwischensumme und beginnt wie diese in der Spalte nach „Pos.“, mit Artikelnummern also unter „Art.-Nr.“
 #let ueberschrift-zelle(n, inhalt) = table.cell(colspan: n, stroke: (bottom: none), pad(top: 3mm, inhalt))
 #let gegliedert(l, zeile, n, ueber: medium, summe: medium, vor: ()) = {
   let ueberschrift = l.at("heading", default: none)
   let zwischen = l.at("subtotal", default: none)
+  let textzeile = l.at("textAfterBlocks", default: none)
   (if ueberschrift != none { (ueberschrift-zelle(n, ueber(zellentext(ueberschrift))),) } else { () }) + zeile + (
+    if textzeile != none { vor + (table.cell(colspan: n - vor.len(), align: left, zellenbloecke(textzeile, footer-wrap, run-style)),) } else { () }
+  ) + (
     if zwischen != none { vor + (table.cell(colspan: n - 1 - vor.len(), summe(zwischen.label)), summe(zwischen.value)) } else { () }
   )
 }

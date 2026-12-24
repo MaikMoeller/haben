@@ -16,7 +16,7 @@ describe("abrufText: Meldung von „Jetzt abrufen“ beim Postfach für Belege",
 
   it("hängt die ungelesen gelassenen Mails an das Ergebnis der gelesenen an", () => {
     expect(abrufText({ ...leer, messages: 3, documents: 2, duplicates: 1, outgoing: 1, withoutReceipt: 4 })).toBe(
-      "3 Mails gelesen: 2 neue Belege, 1 Ausgangsrechnungen zum Übernehmen, 1 schon vorhanden. 4 Mails ohne möglichen Beleg ungelesen gelassen.",
+      "3 Mails abgerufen: 2 neue Belege, 1 Ausgangsrechnungen zum Übernehmen, 1 schon vorhanden. 4 Mails ohne möglichen Beleg ungelesen gelassen.",
     );
   });
 });

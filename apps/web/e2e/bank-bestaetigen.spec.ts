@@ -361,10 +361,14 @@ test("Vorschläge markieren (Klick, Leertaste) und gemeinsam bestätigen", async
     await panel.getByRole("button", { name: "Beide Seiten als Geldtransit buchen" }).click();
     await expect(panel.getByText(/fehlt/)).toBeVisible();
     await expect(seiten.first()).not.toContainText("Zugeordnet");
+    // Die Notiz aus „Direkt buchen“ geht mit (#2438)
+    await wegWaehlen(panel, "Direkt buchen");
+    await panel.getByLabel("Notiz (optional)").fill("Auszahlung Oktober");
     await panel.getByLabel("Gegenbuchung auf einem anderen Konto").selectOption({ index: 1 });
     await panel.getByRole("button", { name: "Beide Seiten als Geldtransit buchen" }).click();
     await expect(seiten.first()).toContainText("Zugeordnet");
     await expect(seiten.last()).toContainText("Zugeordnet");
+    await expect(panel.getByText("Notiz: Auszahlung Oktober")).toBeVisible();
   });
 
   await test.step("Kundenzahlung beim Zahlungsdienstleister ohne Klick zuordnen, die Gebühr bleibt offen (#3714)", async () => {

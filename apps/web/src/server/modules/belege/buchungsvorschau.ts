@@ -1,9 +1,9 @@
-import { belegZahlungPosting, wirtschaftsjahrZu, zeilenFuersJournal, type Cents, type Kontenrahmen, type PostingLine } from "@haben/core";
+import { belegZahlungPosting, type Kontenrahmen } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { userMessage } from "../../errors.ts";
 import { kassenbestandProblem } from "../bank/index.ts";
-import { datevKostenstellenProblem, accountName, datumGesperrt, openBooks } from "../buchhaltung/index.ts";
+import { datevKostenstellenProblem, datumGesperrt, openBooks, vorschauZeilen, type VorschauZeile } from "../buchhaltung/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { ABRECHNUNG_NUR_EURO, abrechnungAmounts, betraegeDerEingabe, positionenDerAbrechnung, positionenDerEingabe } from "./beleg-eingabe.ts";
 import { euroAmounts } from "./belegbetraege.ts";
@@ -13,7 +13,8 @@ import { betriebeDerPositionen } from "./beleg-betriebe.ts";
 import { pruefeBuchungsreife } from "./buchungsreife.ts";
 import { documentInputSchema, type DocumentInput } from "./beleg-schema.ts";
 import { resolveRate } from "./kurs.ts";
-import { belegKategorie } from "./positionen.ts";
+import type { Document, DocumentAmount } from "./documents.ts";
+import { type Belegposition, belegKategorie } from "./positionen.ts";
 import { VORLAGE_BUCHEN_TEXT, vorlagegrundlageInTx } from "./vorlagegrundlage.ts";
 
 /*
@@ -22,13 +23,6 @@ import { VORLAGE_BUCHEN_TEXT, vorlagegrundlageInTx } from "./vorlagegrundlage.ts
  * post() und dem Kassenbuch), mit den Konten des Buchungsjahrs; lässt sich so nicht buchen, kommt der Grund statt der
  * Zeilen. Die Transaktion liest nur: Sie sperrt nichts und schreibt nichts.
  */
-
-export interface VorschauZeile {
-  account: string;
-  name: string;
-  debit: Cents;
-  credit: Cents;
-}
 
 export interface VorschauBuchung {
   /** Buchungstag, ISO */
@@ -47,9 +41,13 @@ export type Buchungsvorschau =
     }
   | { problem: string };
 
-type Firma = Awaited<ReturnType<typeof openBooks>>;
+/** Beträge und Positionen eines gespeicherten Belegs, mit denen das Buchen rechnet */
+type Gespeichert = { amounts: DocumentAmount[]; positionen: Belegposition[] };
 
-export async function buchungsvorschau(id: string, input: DocumentInput): Promise<Buchungsvorschau> {
+const kursAmBeleg = ({ exchangeRate, exchangeRateSource, exchangeRateDate }: Document) => ({ exchangeRate, exchangeRateSource, exchangeRateDate });
+
+/** Mit `gespeichert` (REST-API) zum gespeicherten Beleg statt zum Formular, das Haben beim Speichern neu auf den Cent verteilt */
+export async function buchungsvorschau(id: string, input: DocumentInput, gespeichert?: Gespeichert): Promise<Buchungsvorschau> {
   const parsed = documentInputSchema.safeParse(input);
   if (!parsed.success) return { problem: parsed.error.issues[0]?.message ?? "Die Angaben lassen sich so nicht buchen." };
   try {
@@ -63,13 +61,15 @@ export async function buchungsvorschau(id: string, input: DocumentInput): Promis
           amounts: _amounts,
           positions: _positions,
           asset,
+          furtherAssets,
           averageTaxRate: _satz,
           lautBelegVerworfen: _verworfen,
           statedGross: _gesamt,
           abrechnung: _abrechnungEingabe,
           ...fields
         } = parsed.data;
-        const rate = await resolveRate(tx, parsed.data, previous, (await loadCompany(tx)).tageskurs);
+        // Zum gespeicherten Beleg gehört der Kurs, mit dem seine Beträge gerechnet sind; mit ihm bucht auch bookDocumentIn
+        const rate = gespeichert ? kursAmBeleg(previous) : await resolveRate(tx, parsed.data, previous, (await loadCompany(tx)).tageskurs);
         // Abrechnung über einen Zeitraum (#3005): Die Positionen sind die Aufstellung der Kosten des Zeitraums, gebucht
         // wird die Differenz aus Aufwand und Zahlungen — dieselbe Rechnung wie beim Speichern (beleg-speichern.ts). Aus
         // den Positionen gerechnet zeigte die Vorschau die Kostensumme, mit den schon bezahlten Abschlägen doppelt.
@@ -84,14 +84,15 @@ export async function buchungsvorschau(id: string, input: DocumentInput): Promis
             : parsed.data.amounts;
         const amounts = abrechnung
           ? abrechnungAmounts(kosten ?? [], abrechnung, gegebeneBetraege, Boolean(fields.reverseCharge))
-          : euroAmounts({ ...parsed.data, amounts: betraegeDerEingabe(parsed.data), exchangeRate: rate.exchangeRate });
-        const positionen = (kosten ?? positionenDerEingabe(parsed.data, amounts)).map((p, i) => ({ ...p, position: i + 1 }));
+          : (gespeichert?.amounts ?? euroAmounts({ ...parsed.data, amounts: betraegeDerEingabe(parsed.data), exchangeRate: rate.exchangeRate }));
+        const positionen = gespeichert?.positionen ?? (kosten ?? positionenDerEingabe(parsed.data, amounts)).map((p, i) => ({ ...p, position: i + 1 }));
         const doc = {
           ...previous,
           ...fields,
           ...rate,
           abrechnung,
           asset: belegKategorie(positionen) === "anlage" ? (asset ?? null) : null,
+          furtherAssets,
           ...totalsOf(amounts, fields.reverseCharge),
         };
         const firma = await openBooks(tx);
@@ -105,7 +106,7 @@ export async function buchungsvorschau(id: string, input: DocumentInput): Promis
         const { lines, wieBank } = await belegbuchungPlanen(tx, doc, amounts, positionen, firma, buchungstag, { sperren: false, betriebe });
         const problem = (await datumGesperrt(tx, firma, buchungstag)) ?? datevKostenstellenProblem(firma, { date: buchungstag, description: "", lines });
         if (problem) return { problem };
-        const buchungen: VorschauBuchung[] = [{ datum: buchungstag, art: "beleg", zeilen: vorschauZeilen(firma, buchungstag, "document", lines) }];
+        const buchungen: VorschauBuchung[] = [{ datum: buchungstag, art: "beleg", zeilen: await vorschauZeilen(tx, firma, buchungstag, "document", lines) }];
         // Bar oder privat bezahlt und früher gebucht, oder privat mit „Bezahlt am“: die Zahlung als eigene Buchung zum
         // Tag der Zahlung (#2147, #3625)
         if (zahlungGetrennt(doc, buchungstag)) {
@@ -113,7 +114,7 @@ export async function buchungsvorschau(id: string, input: DocumentInput): Promis
           const gesperrt = await datumGesperrt(tx, firma, datum);
           if (gesperrt) return { problem: gesperrt };
           const zahlung = belegZahlungPosting(doc.gross, doc.payment, firma.kontenrahmen, firma.rechtsform);
-          buchungen.push({ datum, art: "zahlung", zeilen: vorschauZeilen(firma, datum, "belegzahlung", zahlung) });
+          buchungen.push({ datum, art: "zahlung", zeilen: await vorschauZeilen(tx, firma, datum, "belegzahlung", zahlung) });
         }
         if (doc.payment === "kasse") {
           const kasse = await kassenbestandProblem(tx, doc.documentDate!, -doc.gross);
@@ -135,13 +136,4 @@ export async function buchungsvorschau(id: string, input: DocumentInput): Promis
     if (problem === undefined) throw error;
     return { problem };
   }
-}
-
-/** Die Zeilen mit den Konten des Buchungsjahrs, wie post() sie ins Journal schreibt (ohne Zeilen ohne Betrag) */
-function vorschauZeilen(firma: Firma, datum: string, herkunft: "document" | "belegzahlung", lines: PostingLine[]): VorschauZeile[] {
-  // Buchungsjahr wie in ledger.post: das Wirtschaftsjahr des Tages (#2880)
-  const jahr = wirtschaftsjahrZu(datum, { beginnMonat: firma.wirtschaftsjahrBeginn }).jahr;
-  return zeilenFuersJournal(firma.kontenrahmen, { jahr, herkunft, ursprungsjahr: null, zeilen: lines })
-    .filter((l) => l.debit !== 0 || l.credit !== 0)
-    .map((l) => ({ account: l.account, name: accountName(firma.kontenrahmen, l.account), debit: l.debit, credit: l.credit }));
 }

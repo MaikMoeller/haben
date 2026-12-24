@@ -36,7 +36,7 @@ describe.skipIf(!testDatabaseUrl)("haben status (Postgres)", () => {
   beforeEach(async () => {
     await sql`delete from backup_status`;
     await sql`delete from file_checks`;
-    await leeren(sql)`truncate company_logo, company cascade`;
+    await leeren(sql)`truncate letterhead_profiles, company cascade`;
   });
 
   async function run(kind: "backup" | "restore_check", ok: boolean, at: string) {
@@ -53,6 +53,7 @@ describe.skipIf(!testDatabaseUrl)("haben status (Postgres)", () => {
     const s = await status.betriebsStatus({ now, ericHome: null, ericFromEnv: false, commit: null, belegeVerzeichnis: belege });
     expect(s).toEqual({
       schema: 1,
+      readonly: false,
       version: VERSION,
       commit: null,
       eric: { source: null, version: null },
@@ -61,6 +62,16 @@ describe.skipIf(!testDatabaseUrl)("haben status (Postgres)", () => {
       summary: { eric: "fehlt", backup: "keine", speicher: expect.stringMatching(/^Datenbank .+, Belege 0 B$/) },
       zeichen: { farbe: null, logo: null },
     });
+  });
+
+  it("meldet den eingeschalteten Nur-Lese-Modus in JSON und Text (#947)", () => {
+    const env = { ...process.env, HABEN_READONLY: "true" };
+    const json = spawnSync(process.execPath, [CLI, "status", "--json"], { encoding: "utf8", timeout: 20_000, env });
+    expect(json.status, json.stderr).toBe(0);
+    expect(JSON.parse(json.stdout).readonly).toBe(true);
+    const text = spawnSync(process.execPath, [CLI, "status"], { encoding: "utf8", timeout: 20_000, env });
+    expect(text.status, text.stderr).toBe(0);
+    expect(text.stdout).toMatch(/Zugriff: +nur lesbar/);
   });
 
   it("nennt den Speicher der Datenbank wie pg_database_size", async () => {

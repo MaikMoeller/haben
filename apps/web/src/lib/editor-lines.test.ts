@@ -35,7 +35,7 @@ it("rechnet den Betrag je Einheit in die Preisart des Belegs um und lässt einen
 
 it("behält beim Einfügen aus dem Katalog die Gliederung der leeren Position und hängt bei eigenen Eingaben an", () => {
   const artikel = zeile(gueltig);
-  const gliederung = { heading: "Montagekosten", subtotalAfter: true, hidePrice: true };
+  const gliederung = { heading: "Montagekosten", textAfter: "inkl. Anfahrt", subtotalAfter: true, hidePrice: true };
   expect(insertCatalogLine([zeile({})], artikel)).toEqual([artikel]);
   expect(insertCatalogLine([zeile(gliederung)], artikel)).toEqual([{ ...artikel, ...gliederung }]);
   for (const eingabe of [{ quantity: "3" }, { detail: "Anfahrt" }, { itemNumber: "A1" }, { discount: "5 %" }]) {
@@ -48,6 +48,12 @@ it("behält beim Katalogeinfügen zugeordnete und bewusst abgewählte Kostenstel
   const artikel = zeile(gueltig);
   const zuordnung = { kost1Id: "projekt", kost2Id: null };
   expect(insertCatalogLine([zeile(zuordnung)], artikel)).toEqual([{ ...artikel, ...zuordnung }]);
+});
+
+it("liest eine gespeicherte Textzeile ins Formular und gibt sie beim Speichern zurück, leer steht kein Feld (#1210)", () => {
+  const gespeichert = { ...parseLine(zeile(gueltig)), textAfter: "Termin nach Absprache" };
+  expect(parseLine(toLineState(gespeichert)).textAfter).toBe("Termin nach Absprache");
+  expect(toLineState({ ...gespeichert, textAfter: "" }).textAfter).toBeNull();
 });
 
 describe("positionsFehler", () => {

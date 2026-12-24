@@ -16,6 +16,14 @@ describe("Skripte im Laufzeit-Image (laufzeit.ts)", () => {
     expect(SKRIPTE).toEqual(expect.arrayContaining(pfade));
   });
 
+  it("enthält jedes Skript, das der Befehl haben startet, unter seinem Pfad aus dem Repository", () => {
+    const pfade = [...lesen("deploy/haben.sh").matchAll(/\bbun (\S+\.(?:ts|js))\b/g)].map(([, p]) => imRepo(p!));
+    expect(pfade).toContain("apps/web/.output/haben-cli.js");
+    const skripte = pfade.filter((pfad) => pfad.endsWith(".ts"));
+    expect(skripte.length).toBeGreaterThan(0);
+    expect(SKRIPTE).toEqual(expect.arrayContaining(skripte));
+  });
+
   it("enthält den ERiC-Worker und den Render-Worker aus den Pfaden im Containerfile", () => {
     const containerfile = lesen("Containerfile");
     const env = (name: string) => containerfile.match(new RegExp(`${name}=(\\S+)`))?.[1];

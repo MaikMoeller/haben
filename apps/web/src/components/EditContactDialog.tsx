@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { getBankverbindungAuswahl } from "../server/functions/bankverbindungen.ts";
 import { getKontaktVorgaben } from "../server/functions/company.ts";
 import { getContactDetail } from "../server/functions/contacts.ts";
+import { getMarkenprofilAuswahl } from "../server/functions/markenprofile.ts";
 import { ContactForm, type SavedContact } from "./ContactForm.tsx";
 import { FormDialog } from "./FormDialog.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
@@ -12,6 +13,7 @@ type Loaded =
   | {
       contact: Awaited<ReturnType<typeof getContactDetail>>["contact"];
       bankverbindungen: Awaited<ReturnType<typeof getBankverbindungAuswahl>>;
+      markenprofile: Awaited<ReturnType<typeof getMarkenprofilAuswahl>>;
       firmenZahlungsziel: number;
     }
   | { error: string };
@@ -39,6 +41,7 @@ export function EditContactDialog({
   const router = useRouter();
   const load = useServerFn(getContactDetail);
   const loadAccounts = useServerFn(getBankverbindungAuswahl);
+  const loadProfiles = useServerFn(getMarkenprofilAuswahl);
   const loadVorgaben = useServerFn(getKontaktVorgaben);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   /** Zählt die Versuche; „Noch einmal versuchen“ lädt neu, ohne die Seite und den Entwurf darunter neu zu laden */
@@ -57,14 +60,15 @@ export function EditContactDialog({
       setLoaded(result);
       reportLoading.current?.(false);
     };
-    Promise.all([load({ data: contactId }), loadAccounts(), loadVorgaben()]).then(
-      ([detail, bankverbindungen, { firmenZahlungsziel }]) => done({ contact: detail.contact, bankverbindungen, firmenZahlungsziel }),
+    Promise.all([load({ data: contactId }), loadAccounts(), loadProfiles(), loadVorgaben()]).then(
+      ([detail, bankverbindungen, markenprofile, { firmenZahlungsziel }]) =>
+        done({ contact: detail.contact, bankverbindungen, markenprofile, firmenZahlungsziel }),
       () => done({ error: "Der Kontakt ließ sich nicht laden. Versuche es noch einmal; deine Eingaben im Formular bleiben stehen." }),
     );
     return () => {
       current = false;
     };
-  }, [contactId, load, loadAccounts, loadVorgaben, attempt]);
+  }, [contactId, load, loadAccounts, loadProfiles, loadVorgaben, attempt]);
 
   return (
     <FormDialog open={contactId !== null && loaded !== null} title="Kontakt bearbeiten" onClose={onClose}>
@@ -85,6 +89,7 @@ export function EditContactDialog({
           <ContactForm
             contact={loaded.contact}
             bankverbindungen={loaded.bankverbindungen}
+            markenprofile={loaded.markenprofile}
             firmenZahlungsziel={loaded.firmenZahlungsziel}
             onSaved={(saved) => {
               onSaved?.(saved);

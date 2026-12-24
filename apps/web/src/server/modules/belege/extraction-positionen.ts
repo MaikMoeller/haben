@@ -1,6 +1,8 @@
 import { taxOf, type BasisPoints, type Cents } from "@haben/core";
 import { decimalToCentsGerundet } from "./betrag-lesen.ts";
 import type { Betragszeile } from "./extraction-abrechnung.ts";
+import { mitVorzeichen } from "./extraction-betraege.ts";
+import { satzAusText, satzProblem, satzText } from "./steuersatz-lesen.ts";
 
 /*
  * Belegzeilen aus der Auslesung (#1975) und ihre Gegenprobe (#3005): Jede Zeile muss lesbar sein, und die Zeilen müssen zu
@@ -9,7 +11,7 @@ import type { Betragszeile } from "./extraction-abrechnung.ts";
  * dann steht die Summe der Zeilen gegen den Aufwand, nicht gegen den Betrag.
  */
 
-/** Eine Belegzeile, wie das Modell sie liefert: Netto als Dezimaltext, Satz als „19“, „7“ oder „0“ */
+/** Eine Belegzeile, wie das Modell sie liefert: Netto und Satz als Dezimaltext, der Satz wie in den Beträgen (#2805) */
 export interface GeleseneZeile {
   beschreibung: string;
   steuersatz: string;
@@ -61,12 +63,18 @@ export function belegzeilen(gelesen: readonly GeleseneZeile[] | null | undefined
       return null;
     }
     if (net.gerundet) warnings.push(`Belegzeile ${beschreibung} mit mehr als zwei Nachkommastellen, auf ${betrag(net.cents)} gerundet`);
-    const taxRate = (Number(zeile.steuersatz) * 100) as 1900 | 700 | 0;
+    // Trägt nichts bei und hielte neben Zeilen mit anderer Kategorie das Buchen an (splitIssues); wie bei der E-Rechnung
+    if (net.cents === 0) continue;
+    const taxRate = satzAusText(zeile.steuersatz);
+    if (taxRate === null) {
+      warnings.push(`Belegzeile „${beschreibung.slice(0, 60)}“: ${satzProblem(zeile.steuersatz)}`);
+      return null;
+    }
     zeilen.push({ description: beschreibung, taxRate, net: mitVorzeichen(net.cents, abrechnung ? abrechnung.kostenSign : vorzeichen(taxRate)) });
   }
-  // Eine Abrechnung ohne gelesene Kostenzeile hat keine Aufstellung; sie bleibt bei den Beträgen je Satz
-  if (abrechnung) return kostenzeilen(zeilen, abrechnung, betrag, warnings) ? zeilen : null;
-  return satzweisen(zeilen, amounts, betrag, warnings) ? zeilen : null;
+  const passt = abrechnung ? kostenzeilen(zeilen, abrechnung, betrag, warnings) : satzweisen(zeilen, amounts, betrag, warnings);
+  // Ohne Zeile mit Betrag gibt es keine Aufstellung; der Beleg bleibt bei den Beträgen je Satz
+  return passt && zeilen.length > 0 ? zeilen : null;
 }
 
 /**
@@ -85,7 +93,6 @@ function kostenzeilen(
   betrag: (cents: Cents) => string,
   warnings: string[],
 ): boolean {
-  if (zeilen.length === 0) return false;
   const summe = Math.abs(zeilen.reduce<Cents>((total, zeile) => total + (netto ? zeile.net : brutto(zeile)), 0));
   const abweichung = Math.abs(summe - aufwand);
   if (abweichung <= Math.max(1, Math.ceil((zeilen.length + 1) / 2))) return true;
@@ -104,16 +111,11 @@ function satzweisen(zeilen: readonly Belegzeile[], amounts: readonly Betragszeil
   for (const zeile of zeilen) jeSatz.set(zeile.taxRate, (jeSatz.get(zeile.taxRate) ?? 0) + zeile.net);
   const passtNicht = amounts
     .filter((a) => (jeSatz.get(a.taxRate) ?? 0) !== a.net)
-    .map((a) => `Belegzeilen passen nicht zur Summe bei ${a.taxRate / 100} %: Zeilen ${betrag(jeSatz.get(a.taxRate) ?? 0)}, Beleg ${betrag(a.net)}`);
+    .map((a) => `Belegzeilen passen nicht zur Summe bei ${satzText(a.taxRate)}: Zeilen ${betrag(jeSatz.get(a.taxRate) ?? 0)}, Beleg ${betrag(a.net)}`);
   const ausgewiesen = new Set(amounts.map((a) => a.taxRate));
   const ohneSatz = zeilen
     .filter((zeile) => !ausgewiesen.has(zeile.taxRate))
-    .map((zeile) => `Belegzeile „${zeile.description}“ zu ${zeile.taxRate / 100} % gehört zu keinem ausgewiesenen Steuersatz`);
+    .map((zeile) => `Belegzeile „${zeile.description}“ zu ${satzText(zeile.taxRate)} gehört zu keinem ausgewiesenen Steuersatz`);
   warnings.push(...passtNicht, ...ohneSatz);
   return passtNicht.length === 0 && ohneSatz.length === 0;
-}
-
-/** `mitVorzeichen` aus extraction-schema.ts: 0 bleibt 0, nie −0 */
-function mitVorzeichen(cents: Cents, sign: number): Cents {
-  return cents === 0 ? 0 : Math.abs(cents) * Math.sign(sign);
 }

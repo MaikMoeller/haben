@@ -109,6 +109,8 @@ export const draftSchema = z
     contactPersonId: z.uuid().nullable().default(null),
     /** Zahlungskonto (#1887); null = Standard, fehlt = bisheriges bzw. bevorzugtes des Kontakts (bankverbindungFuerEntwurf) */
     bankverbindungId: z.uuid().nullable().optional(),
+    /** Markenprofil (#245); null = Standardprofil, fehlt = bisheriges bzw. das des Kontakts (markenprofilFuerEntwurf) */
+    letterheadProfileId: z.uuid().nullable().optional(),
   })
   .refine((d) => !d.serviceFrom || !d.serviceTo || d.serviceFrom <= d.serviceTo, {
     message: "Leistungszeitraum endet vor seinem Beginn",

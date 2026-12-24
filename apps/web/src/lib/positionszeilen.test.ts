@@ -27,6 +27,27 @@ function nach(lines: L[], from: number, to: number): string[] | null {
   return neu?.flatMap((l) => [...(l.heading !== null ? [`#${l.heading}`] : []), l.name, ...(l.subtotalAfter ? ["="] : [])]) ?? null;
 }
 
+it("nimmt die Textzeile beim Verschieben mit ihrer Position mit (#1210)", () => {
+  const lines = [
+    { ...pos("Wartung"), textAfter: "zu Wartung" },
+    { ...pos("Anfahrt"), textAfter: null },
+  ];
+  const zeilen = zeilenAus(lines);
+  const neu = linesAusZeilen(
+    lines,
+    verschiebeZeilen(
+      zeilen,
+      listBlocks(zeilen.length, () => false),
+      0,
+      1,
+    ),
+  );
+  expect(neu?.map(({ name, textAfter }) => [name, textAfter])).toEqual([
+    ["Anfahrt", null],
+    ["Wartung", "zu Wartung"],
+  ]);
+});
+
 describe("Zeilen des Editors (#2259)", () => {
   it("kennt Anfang, Mitte und Ende jeder Gruppe für ihren Rahmen (#2343)", () => {
     const zeilen = zeilenAus(beispiel);
@@ -234,6 +255,11 @@ describe("Position duplizieren", () => {
     ]);
     expect(lines[0]?.subtotalAfter).toBe(true);
     expect(duplizierePosition(lines, 9, 3)).toBe(lines);
+  });
+
+  it("lässt auch die Textzeile am Original (#1210)", () => {
+    const original = { ...pos("Wartung"), key: 1, textAfter: "Termin nach Absprache" };
+    expect(duplizierePosition([original], 1, 2)).toEqual([original, { ...original, key: 2, textAfter: null }]);
   });
 
   it("fügt die Kopie in eine offene Gruppe ein und nummeriert die folgenden Positionen neu", () => {

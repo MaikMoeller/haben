@@ -60,7 +60,25 @@ open = "frame"
     server = starteEigenenServer(command!, {
       port: FIRMEN_VIELE_PORT,
       datenbank: appDatabaseUrlFuer("firmen", "firmen-viele"),
-      umgebung: { HABEN_BETREIBER_DIR: ordner, HABEN_FIRMEN: habenFirmen(adresse, viele) },
+      umgebung: {
+        HABEN_BETREIBER_DIR: ordner,
+        HABEN_FIRMEN: habenFirmen(adresse, viele),
+        // E-Mail-Zugänge der Instanz, nur gegen den geschlossenen lokalen Port
+        HABEN_MAIL_SMTP_HOST: "127.0.0.1",
+        HABEN_MAIL_SMTP_PORT: "1",
+        HABEN_MAIL_SMTP_SECURE: "true",
+        HABEN_MAIL_SMTP_USER: "nutzer-smtp-2758",
+        HABEN_MAIL_SMTP_PASSWORD: "smtp-test-2758",
+        HABEN_MAIL_SMTP_PASSWORD_FILE: "",
+        HABEN_MAIL_FROM: "Haben <ausgang@beispiel.example>",
+        HABEN_MAIL_IMAP_HOST: "127.0.0.1",
+        HABEN_MAIL_IMAP_PORT: "1",
+        HABEN_MAIL_IMAP_SECURE: "true",
+        HABEN_MAIL_IMAP_USER: "nutzer-imap-2758",
+        HABEN_MAIL_IMAP_PASSWORD: "imap-test-2758",
+        HABEN_MAIL_IMAP_PASSWORD_FILE: "",
+        HABEN_MAIL_IMAP_FOLDER: "Eingang-2758",
+      },
     });
     await warteAufServer(server, `${adresse}/login`);
   });

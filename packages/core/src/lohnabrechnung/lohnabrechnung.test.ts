@@ -58,6 +58,12 @@ function rechne(e: LohnabrechnungEingabe) {
 }
 
 describe("Stufe A: Gesellschafter-Geschäftsführer ohne SV-Pflicht", () => {
+  it("2025: Geschäftsführergehalt ohne Rentenversicherung nach dem BMF-Prüffall für 6.000 € und 2,9 % Zusatzbeitrag", () => {
+    // https://www.bmf-steuerrechner.de/interface/2025Version1.xhtml, siehe bmf-2025.json
+    const r = rechne(eingabe({ ...GGF, konfession: null }, { jahr: 2025, monat: 1 }));
+    expect(r).toMatchObject({ lohnsteuer: 1318_66, soli: 0, kirchensteuer: 0, netto: 4681_34 });
+  });
+
   it("rechnet Lohnsteuer ohne Renten- und Arbeitslosenversicherung und Kirchensteuer zu 9 %", () => {
     // BMF: LZZ 2, RE4 6.000 €, StKl I, KRV 1, ALV 1, KVZ 2,9 %, PVZ 1, R 1 → LSt 1.289,33 €, Soli 0, BK 1.289,33 €
     const r = rechne(eingabe(GGF));

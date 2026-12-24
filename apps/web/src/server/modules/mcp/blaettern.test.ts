@@ -27,6 +27,14 @@ describe.skipIf(!testDatabaseUrl)("MCP-Listen mit offset weiterblättern (Postgr
     await sql`insert into documents (filename, sha256, mime_type, size, status, payment, supplier_name, invoice_number, category, document_date, due_date, net, tax, gross)
       select 'beleg.pdf', 'sha-' || g, 'application/pdf', 1, 'gebucht', 'bank', 'Nordlicht Technik GmbH', 'R1', 'telefon', '2026-03-01', '2026-03-31',
              20000 + g, 0, 20000 + g from generate_series(1, 120) g`;
+    // Alle mit demselben Namen: Nur die ID ordnet sie
+    await sql`insert into contacts (name, kundennummer) select 'Filiale Nord GmbH', 'F-' || g from generate_series(1, 120) g`;
+    // 120 Mitarbeiter mit demselben Namen; die 59 Minijobs ergeben im Oktober einen Beitragsnachweis, 59 An- und
+    // Sofortmeldungen und eine Abmeldung, zusammen 120 Einträge
+    await sql`insert into employees (personalnummer, vorname, nachname, geburtsdatum, art, monatsgehalt, eintritt, austritt)
+      select g, 'Mia', 'Aushilfe', '2000-01-01', case when g <= 59 then 'minijob' else 'ggf' end, 50000, '2026-10-01',
+             case when g = 1 then date '2026-10-31' end from generate_series(1, 120) g`;
+    await sql`insert into payroll_runs (year, month, zahltag) values (2026, 10, '2026-10-28')`;
 
     for (const [name, iban] of [
       ["Girokonto", "DE89370400440532013000"],
@@ -137,6 +145,58 @@ describe.skipIf(!testDatabaseUrl)("MCP-Listen mit offset weiterblättern (Postgr
     expect(new Set([...erste, ...rest].map((p) => p.brutto)).size).toBe(120);
   });
 
+  it("kontakte: feste Reihenfolge bei gleichem Namen, auch wenn Postgres die Zeilen anders liefert", async () => {
+    const args = { suche: "Filiale Nord" };
+    await blaettern(
+      "kontakte",
+      args,
+      (a) => [{ total: (a as Antwort).total, eintraege: (a as { kontakte: Antwort[] }).kontakte }],
+      (e) => e.link,
+    );
+    // CLUSTER legt die Zeilen zwischen zwei Seiten in eine andere Reihenfolge, wie oben bei den Verbindlichkeiten
+    const lesen = async (offset: number) => ((await run("kontakte", { ...args, limit: 50, offset })) as { kontakte: Antwort[] }).kontakte;
+    const erste = await lesen(0);
+    await sql`create index kontakte_andersherum on contacts (kundennummer desc)`;
+    await sql`cluster contacts using kontakte_andersherum`;
+    await sql`drop index kontakte_andersherum`;
+    const rest = [...(await lesen(50)), ...(await lesen(100))];
+    expect(new Set([...erste, ...rest].map((k) => k.link)).size).toBe(120);
+    expect(await run("kontakte", { ...args, limit: 50, offset: 120 })).toEqual({ total: 120, limit: 50, offset: 120, kontakte: [] });
+  });
+
+  it("lohn: nach Personalnummer, die Werte der Firma auf jeder Seite", async () => {
+    await blaettern(
+      "lohn",
+      { monat: "2026-10" },
+      (a) => [{ total: (a as Antwort).total, eintraege: (a as { mitarbeiter: Antwort[] }).mitarbeiter }],
+      (e) => e.personalnummer,
+    );
+    expect(await run("lohn", { monat: "2026-10", limit: 50, offset: 100 })).toMatchObject({
+      limit: 50,
+      offset: 100,
+      lohnsteuerAnmeldungen: [{ zeitraum: "2026-10" }],
+      offeneLohnverbindlichkeiten: { summe: 0 },
+    });
+  });
+
+  it("sv_meldungen: alle Einträge eines Monats, jeder einmal", async () => {
+    type Liste = { total: number; meldungen: { art: string }[] };
+    const seiten: Liste[] = [];
+    for (const offset of [0, 50, 100]) seiten.push((await run("sv_meldungen", { zeitraum: "2026-10", limit: 50, offset })) as Liste);
+    expect(seiten.map((s) => [s.total, s.meldungen.length])).toEqual([
+      [120, 50],
+      [120, 50],
+      [120, 20],
+    ]);
+    const arten = seiten.flatMap((s) => s.meldungen.map((m) => m.art));
+    expect([...new Set(arten)].map((art) => [art, arten.filter((a) => a === art).length])).toEqual([
+      ["beitragsnachweis", 1],
+      ["anmeldung", 59],
+      ["sofortmeldung", 59],
+      ["abmeldung", 1],
+    ]);
+  });
+
   it("bankumsaetze_ohne_zuordnung: ein offset für alle Konten, total je Konto", async () => {
     type Konto = { konto: string; anzahl: number; total: number; limit: number; offset: number; umsaetze: Antwort[] };
     await blaettern(
@@ -150,6 +210,13 @@ describe.skipIf(!testDatabaseUrl)("MCP-Listen mit offset weiterblättern (Postgr
       ["Girokonto", 120, 50, 100],
       ["Tagesgeld", 120, 50, 100],
     ]);
+  });
+
+  it("bankumsaetze_ohne_zuordnung: jedes Konto verlinkt auf sich, nicht auf das Standardkonto (#3755)", async () => {
+    const konten = (await run("bankumsaetze_ohne_zuordnung", { limit: 1, offset: 0 })) as { konto: string; link: string }[];
+    const ids = new Map((await sql`select name, id from bank_accounts`).map((a) => [a.name as string, a.id as string]));
+    expect(konten.length).toBeGreaterThan(1);
+    expect(konten.map((k) => new URL(k.link).search)).toEqual(konten.map((k) => `?konto=${ids.get(k.konto)}`));
   });
 
   it("bankumsaetze_ohne_zuordnung: total zählt beim Zahlungsdienstleister die gelieferten Zeilen, anzahl Zahlung und Gebühr als eine", async () => {

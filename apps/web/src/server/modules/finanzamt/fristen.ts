@@ -39,8 +39,8 @@ const shift = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:0
 
 /**
  * Alle Fristen der letzten 60 Tage bis in einem Jahr, dazu alles Offene aus der Vergangenheit, ab dem ersten
- * Buchungsmonat. Erledigt ist eine Voranmeldung, Erklärung oder E-Bilanz, sobald sie echt übermittelt oder außerhalb von
- * Haben abgegeben und hier vermerkt ist.
+ * Buchungsmonat oder der ersten Voranmeldung und Erklärung aus Haben laut Firmendaten (#3662). Erledigt ist eine
+ * Voranmeldung, Erklärung oder E-Bilanz, sobald sie echt übermittelt oder außerhalb von Haben abgegeben und hier vermerkt ist.
  */
 export async function listFristen(today: string): Promise<Frist[]> {
   const [company, certificate, appeals, start, sentReturns, sentAnnual, ebilanzVermerkt] = await Promise.all([

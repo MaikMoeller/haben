@@ -65,12 +65,13 @@ export function readLeasedVehicle(v: LeasedVehicleState) {
   });
   const rate = v.rateTouched ? v.rate : suggestion;
   const use: CarPrivateUse | null = listPrice !== null && listPrice > 0 ? { listPrice, drive: v.drive, rate, vat: v.vat } : null;
+  // Dieselbe Prüfung wie auf dem Server (leased-vehicle-schema.ts)
+  const dates = leasedVehicleDateIssues({ leaseStart: v.leaseStart, openingDate: v.openingDate, leaseEnd: v.leaseEnd });
   const errors: Record<LeasedVehicleErrorKey, string | null> = {
     name: v.name.trim() === "" ? "Trag eine Bezeichnung ein." : null,
     listPrice: use ? null : amountError("den Bruttolistenpreis", 4_500_000),
-    leaseStart: v.leaseStart ? null : "Wähle den Beginn des Leasings.",
-    // Dieselbe Prüfung wie auf dem Server (leased-vehicle-schema.ts)
-    ...leasedVehicleDateIssues({ leaseStart: v.leaseStart, openingDate: v.openingDate, leaseEnd: v.leaseEnd }),
+    ...dates,
+    leaseStart: v.leaseStart ? dates.leaseStart : "Wähle den Beginn des Leasings.",
   };
   const valid = Object.values(errors).every((e) => e === null);
   const values: LeasedVehicleValues | null =

@@ -34,7 +34,7 @@ describe.skipIf(!testDatabaseUrl)("Eindeutige Fremdrechnung mit Sammelkontakt (P
 
   beforeEach(async () => {
     await leeren(sql)`truncate write_offs, allocations, cash_entries, journal_lines, journal_entries, invoice_lines, invoices,
-      invoice_number_counters, contact_versions, contacts, vat_return_submissions, vat_returns, einrichtung, company, seals, audit_log,
+      invoice_number_counters, contact_versions, contacts, vat_return_submissions, vat_returns, einrichtung, company, cost_centers, seals, audit_log,
       audit_chain cascade`;
   });
 
@@ -161,6 +161,53 @@ describe.skipIf(!testDatabaseUrl)("Eindeutige Fremdrechnung mit Sammelkontakt (P
     expect(await invoices.eindeutigeFremdrechnung(await datei("SHOP-1008", { name: "Erika Beispiel" }), { contactId: sammel.id })).toMatchObject({
       eindeutig: false,
       grund: "Zu „Erika Beispiel“ gibt es eigene Kontakte; wähle den Kunden im Formular statt des Sammelkontakts „Webshop-Kunden“.",
+    });
+  });
+
+  it("Kostenstellen aus den Angaben: eindeutig, und die Rückfrage nennt sie mit Kennung und Name (#3806)", async () => {
+    await firma();
+    const kunde = await kontakt("Erika Beispiel");
+    const kst = await import("../kostenstellen/index.ts");
+    const kost1Id = await kst.createCostCenter(actor, { dimension: "kost1", code: "PV_1", name: "Photovoltaik" });
+    const kost2Id = await kst.createCostCenter(actor, { dimension: "kost2", code: "PROJEKT", name: "Projekt" });
+    const ergebnis = await invoices.eindeutigeFremdrechnung(await datei("SHOP-1009", { name: "Erika Beispiel" }), {
+      contactId: kunde.id,
+      kost1: "PV_1",
+      kost2: "PROJEKT",
+    });
+    expect(ergebnis).toMatchObject({ eindeutig: true, kostenstellen: ["PV_1 Photovoltaik", "PROJEKT Projekt"], angaben: { kost1Id, kost2Id } });
+  });
+
+  it("Kostenstellen angelegt, aber keine genannt: eindeutig, und die Rückfrage sagt „ohne Kostenstelle“ (#3806)", async () => {
+    await firma();
+    const kunde = await kontakt("Erika Beispiel");
+    const kst = await import("../kostenstellen/index.ts");
+    const id = await kst.createCostCenter(actor, { dimension: "kost1", code: "PV_1", name: "Photovoltaik" });
+    const pruefe = async () => invoices.eindeutigeFremdrechnung(await datei("SHOP-1012", { name: "Erika Beispiel" }), { contactId: kunde.id });
+    expect(await pruefe()).toMatchObject({ eindeutig: true, kostenstellen: ["ohne Kostenstelle"] });
+    await kst.setCostCenterArchived(actor, id, true);
+    expect(await pruefe()).toMatchObject({ eindeutig: true, kostenstellen: [] });
+  });
+
+  it("archivierte Kostenstelle in den Angaben: bleibt mit diesem Grund stehen (#3806)", async () => {
+    await firma();
+    const kunde = await kontakt("Erika Beispiel");
+    const kst = await import("../kostenstellen/index.ts");
+    const id = await kst.createCostCenter(actor, { dimension: "kost1", code: "PV_1", name: "Photovoltaik" });
+    await kst.setCostCenterArchived(actor, id, true);
+    expect(await invoices.eindeutigeFremdrechnung(await datei("SHOP-1010", { name: "Erika Beispiel" }), { contactId: kunde.id, kost1: "PV_1" })).toMatchObject({
+      eindeutig: false,
+      grund: "Die Kostenstelle KOST1 „PV_1“ ist archiviert.",
+    });
+  });
+
+  it("mit Sphären ohne KOST1: bleibt mit diesem Grund stehen (#3806)", async () => {
+    await firma("SKR03", "soll");
+    await sql`update company set rechtsform = 'gmbh', sphaeren = true`;
+    const kunde = await kontakt("Erika Beispiel");
+    expect(await invoices.eindeutigeFremdrechnung(await datei("SHOP-1011", { name: "Erika Beispiel" }), { contactId: kunde.id })).toMatchObject({
+      eindeutig: false,
+      grund: expect.stringMatching(/^Rechnung ohne Sphäre; wähle im Formular unter „Kostenstellen“/),
     });
   });
 

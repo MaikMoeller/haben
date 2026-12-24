@@ -154,7 +154,16 @@ describe("splitIssues", () => {
     ]);
   });
 
-  it("verlangt zwei Zeilen, Netto in jeder Zeile, kein Anlagegut und keine gemischten Vorzeichen", () => {
+  it("lässt mehrere Anlagegüter auf einem Beleg zu (#1469)", () => {
+    const amounts = [{ taxRate: 1900, net: 10_000, tax: 1_900 }];
+    const lines: DocumentSplitLine[] = [
+      { category: "anlage", account: "0490", taxRate: 1900, net: 9_000 },
+      { category: "anlage", account: "0480", taxRate: 1900, net: 1_000 },
+    ];
+    expect(splitIssues(allocateSplitTax(lines, amounts), amounts)).toEqual([]);
+  });
+
+  it("verlangt zwei Zeilen, Netto in jeder Zeile, kein Anlagegut neben anderen Kategorien und keine gemischten Vorzeichen", () => {
     const amounts = [{ taxRate: 1900, net: 10_000, tax: 1_900 }];
     expect(splitIssues(allocateSplitTax([{ category: "software", taxRate: 1900, net: 10_000 }], amounts), amounts)).toEqual([
       "Eine Aufteilung braucht mindestens zwei Zeilen; für eine Kategorie wähle sie direkt",
@@ -165,7 +174,7 @@ describe("splitIssues", () => {
       { category: "buero", taxRate: 1900, net: 0 },
     ];
     expect(splitIssues(allocateSplitTax(withAsset, amounts), amounts)).toEqual([
-      "Anlagegüter lassen sich nicht aufteilen; erfasse sie als eigenen Beleg",
+      "Anlagegüter lassen sich nicht neben anderen Kategorien buchen; erfasse sie als eigenen Beleg",
       "Jede Zeile der Aufteilung braucht einen Nettobetrag",
     ]);
     const mixed: DocumentSplitLine[] = [

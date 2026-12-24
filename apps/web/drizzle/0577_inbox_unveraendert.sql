@@ -1,0 +1,2 @@
+ALTER TABLE "inbox_settings" DROP CONSTRAINT "inbox_settings_after_fetch";--> statement-breakpoint
+ALTER TABLE "inbox_settings" ADD CONSTRAINT "inbox_settings_after_fetch" CHECK ("inbox_settings"."after_fetch" in ('seen', 'move', 'delete', 'keep'));

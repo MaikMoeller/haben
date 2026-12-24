@@ -3,6 +3,13 @@ import type { SelectOption } from "./Select.tsx";
 
 export const MCP_SCOPE: TokenScope = "haben:lesen";
 export const FESTSCHREIBEN_SCOPE: TokenScope = "rechnungen:festschreiben";
+/**
+ * Rechte der Quelle: gelten nur für Rechnungen der einen externen Quelle, die beim Anlegen gewählt wird (#1918, #3562).
+ * Gleich QUELLEN_RECHTE in server/modules/mcp/tokens.ts; McpTokenAnlegen.test.ts hält beide gleich.
+ */
+export const QUELLEN_SCOPES: readonly TokenScope[] = ["rechnungen:festschreiben", "rechnungen:mahnen"];
+
+export const istQuellenScope = (scope: TokenScope) => QUELLEN_SCOPES.includes(scope);
 
 export const GUELTIGKEIT_OPTIONEN: SelectOption[] = [
   { value: "30", label: "30 Tage" },
@@ -172,6 +179,14 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     hint: "Schreibt bereits bezahlte Entwürfe einer gewählten Quelle samt Buchung fest, unbezahlte nur mit dem Haken dafür, und versendet sie auf Wunsch per E-Mail; Storno und Korrektur bleiben in Haben.",
   },
   {
+    scope: "rechnungen:mahnen",
+    label: "Rechnungen mahnen",
+    kurz: "Mahnen",
+    zeilenLabel: "Rechnungen: Mahnen",
+    liest: "rechnungen:lesen",
+    hint: "Mahnt überfällige Rechnungen der gewählten Quelle wie unter Mahnwesen und versendet die Mahnung auf Wunsch per E-Mail; bucht nichts. Liegt im Bankabgleich ein passender Eingang, mahnt Haben nicht.",
+  },
+  {
     scope: "rechnungen:extern",
     label: "Fremdrechnungen einliefern",
     kurz: "Fremdrechnungen",
@@ -213,7 +228,16 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     zeilenLabel: "Adressbuch (CardDAV)",
     hint: "Liest Kontakte und Ansprechpartner mit Telefon, E-Mail, Anschrift, Webseite, Kundennummer und Funktion fürs Handy.",
   },
-  // Belege ändern und buchen (#439): eigene Rechte statt Stufen über „Hochladen“, sonst ersetzte eine höhere Stufe belege:anlegen
+  // Belege herunterladen (#3872), ändern und buchen (#439): eigene Rechte statt Stufen über „Hochladen“, sonst ersetzte eine höhere Stufe belege:anlegen
+  {
+    scope: "belege:dateien",
+    label: "Belege herunterladen",
+    kurz: "Belege herunterladen",
+    zeilenLabel: "Belege: Herunterladen",
+    liest: "belege:lesen",
+    gruppe: "Belege",
+    hint: "Liest Belege und lädt ihre Dateien herunter, wie sie hochgeladen wurden, auch von gebuchten und stornierten; ändert nichts.",
+  },
   {
     scope: "belege:bearbeiten",
     label: "Belege ändern",
@@ -230,11 +254,11 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     zeilenLabel: "Belege: Buchen",
     liest: "belege:lesen",
     gruppe: "Belege",
-    hint: "Liest die Buchungsvorschau und bucht geprüfte Belege mit denselben Prüfungen wie in Haben; gebuchte Belege sind festgeschrieben, Storno bleibt in Haben.",
+    hint: "Liest die Buchungsvorschau und bucht Belege ohne Klick in Haben, mit denselben Prüfungen; gebuchte Belege sind festgeschrieben, Storno bleibt in Haben.",
   },
 ];
 
-const WEITERE_RECHTE_UEBERSICHT = "Festschreiben, Fremdrechnungen, Vorlagen, Bank-Import, Webhooks, Adressbuch, Belege";
+const WEITERE_RECHTE_UEBERSICHT = "Festschreiben, Mahnen, Fremdrechnungen, Vorlagen, Bank-Import, Webhooks, Adressbuch, Belege";
 
 /** Alle in der Oberfläche abgebildeten Scopes (mit etwaigen Doppelten, damit der Vollständigkeitstest sie findet) */
 export function alleAbgebildetenScopes(): TokenScope[] {
@@ -257,13 +281,20 @@ export function bereichStufe(selected: ReadonlySet<TokenScope>, bereich: RestBer
   return gewaehlt?.value ?? lesenDurch(selected, bereich)[0]?.liest ?? "aus";
 }
 
-/** Warum sich das Lesen eines Bereichs nicht mit „Aus“ entziehen lässt und wie es geht; null, wenn „Aus“ genügt */
+/**
+ * Warum sich das Lesen eines Bereichs nicht mit „Aus“ entziehen lässt und wie es geht; null, wenn „Aus“ genügt. Eine in der
+ * Matrix selbst gewählte Stufe bleibt ohne den Haken stehen, dann gehört auch „Aus“ dazu. Der Satz nennt den Bereich, weil
+ * der Screenreader ihn ohne die Zeile ansagt.
+ */
 export function leseHinweis(selected: ReadonlySet<TokenScope>, bereich: RestBereich): string | null {
   const durch = lesenDurch(selected, bereich);
   if (durch.length === 0) return null;
-  const namen = durch.map((recht) => `„${recht.label}“`).join(" und ");
-  const [verb, haken] = durch.length === 1 ? ["schließt", "den Haken"] : ["schließen", "beide Haken"];
-  return `${namen} ${verb} das Lesen ein. Zum Entziehen ${haken} unter „Weitere Rechte“ entfernen.`;
+  const namen = new Intl.ListFormat("de").format(durch.map((recht) => `„${recht.label}“`));
+  const verb = durch.length === 1 ? "schließt" : "schließen";
+  const haken = ["den Haken", "beide Haken"][durch.length - 1] ?? `alle ${durch.length} Haken`;
+  const gewaehlt = bereich.stufen.some((stufe) => stufe.value !== "aus" && selected.has(stufe.value));
+  const undAus = gewaehlt ? ` und „${bereich.label}“ auf „Aus“ stellen` : "";
+  return `${namen} ${verb} das Lesen unter „${bereich.label}“ ein. Zum Entziehen ${haken} unter „Weitere Rechte“ entfernen${undAus}.`;
 }
 
 /** Setzt die Stufe eines Bereichs und entfernt seine übrigen Scopes, sodass nie Lesen + Schreiben doppelt gesendet werden */

@@ -5,6 +5,7 @@ import {
   istBankSachkonto,
   EXPENSE_CATEGORIES,
   LOHN_KONTO_NAMEN,
+  mitGeldkontoName,
   pauschaleKontoNamen,
   PRIVATE_USE_ACCOUNT_NAMES,
   SACHENTNAHME_KONTO_NAMEN,
@@ -18,6 +19,9 @@ import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "../../db/index.ts";
 import { ownAccountName, ownAccountNames, refreshOwnAccountNames } from "../eigene-konten/index.ts";
+import { loadCompany } from "../stammdaten/index.ts";
+import { loadGeldkontoNamen } from "./geldkonto-namen.ts";
+import { bilanzBeginn } from "./ledger-zeitraum.ts";
 
 /** Die Privatentnahme hat als Kategorie die Einzahl, ihr Konto heißt weiter „Privatentnahmen“ (#1975) */
 const KATEGORIEN_MIT_KONTONAME = Object.entries(EXPENSE_CATEGORIES)
@@ -81,6 +85,26 @@ export function accountName(kontenrahmen: Kontenrahmen, account: string): string
 /** Alle Konten mit Namen, die Haben kennt, z. B. als Hilfe beim Erfassen einer manuellen Buchung */
 export function knownAccounts(kontenrahmen: Kontenrahmen): Record<string, string> {
   return { ...ownAccountNames(kontenrahmen), ...EXTRA_NAMES[kontenrahmen], ...ACCOUNT_NAMES[kontenrahmen] };
+}
+
+/**
+ * Konten zur Auswahl bei der manuellen Buchung und in der Suche: knownAccounts und die Geldkonten aus „Bank“ mit ihrem
+ * Namen (#3761), auch die eigenen Bank-Sachkonten
+ */
+export async function kontenZurAuswahl(kontenrahmen: Kontenrahmen): Promise<Record<string, string>> {
+  return kontenMitGeldkonten(kontenrahmen, (await loadGeldkontoNamen())[kontenrahmen]);
+}
+
+/** Wie kontenZurAuswahl, mit schon gelesenen Namen */
+export function kontenMitGeldkonten(kontenrahmen: Kontenrahmen, geldkonten: ReadonlyMap<string, string>): Record<string, string> {
+  const benannt = [...geldkonten].map(([account, name]) => [account, mitGeldkontoName(accountName(kontenrahmen, account), name)] as const);
+  return { ...knownAccounts(kontenrahmen), ...Object.fromEntries(benannt) };
+}
+
+/** Bezeichnung eines Geldkontos mit dem Namen aus „Bank“, für das Kontenblatt auch ohne Buchung (#3761) */
+export async function geldkontoBezeichnung(kontenrahmen: Kontenrahmen, account: string): Promise<string | undefined> {
+  const name = (await loadGeldkontoNamen())[kontenrahmen].get(account);
+  return name === undefined ? undefined : mitGeldkontoName(accountName(kontenrahmen, account), name);
 }
 
 /**
@@ -236,7 +260,7 @@ export async function loadJournal(year: number, month: number) {
         ).map((r) => r.id),
       )
     : new Set<string | null>();
-  const herkunft = await herkunftVerweise(entries);
+  const [herkunft, geldkonten] = await Promise.all([herkunftVerweise(entries), loadGeldkontoNamen()]);
   return entries.map((entry) => ({
     id: entry.id,
     date: entry.date,
@@ -247,22 +271,29 @@ export async function loadJournal(year: number, month: number) {
     ...herkunft(entry),
     reversal: entry.reversesId !== null,
     reversed: reversedIds.has(entry.id),
-    lines: lines.filter((l) => l.entryId === entry.id).map((l) => ({ ...l, name: accountName(entry.kontenrahmen, l.account) })),
+    lines: lines
+      .filter((l) => l.entryId === entry.id)
+      .map((l) => ({ ...l, name: mitGeldkontoName(accountName(entry.kontenrahmen, l.account), geldkonten[entry.kontenrahmen].get(l.account)) })),
   }));
 }
 
 /**
- * Saldo des Geldtransitkontos (1360 bzw. 1460) über alle Jahre, Soll − Haben. Ungleich 0 heißt: zu einem Übertrag
- * zwischen eigenen Konten (oder zur Auszahlung eines Zahlungsdienstleisters) fehlt die Gegenseite.
+ * Saldo des Geldtransitkontos (1360 bzw. 1460), Soll − Haben: über alle Jahre, nach dem Wechsel von der EÜR zur Bilanz ab
+ * deren erstem Tag (#3663). Ungleich 0 heißt: zu einem Übertrag zwischen eigenen Konten (oder zur Auszahlung eines
+ * Zahlungsdienstleisters) fehlt die Gegenseite.
  */
 export async function transitBalance(): Promise<number> {
+  const beginn = bilanzBeginn(await loadCompany());
   const [row] = await db
     .select({ saldo: sql<string>`coalesce(sum(${schema.journalLines.debit} - ${schema.journalLines.credit}), 0)` })
     .from(schema.journalLines)
     .innerJoin(schema.journalEntries, eq(schema.journalEntries.id, schema.journalLines.entryId))
     .where(
-      sql`(${schema.journalEntries.kontenrahmen} = 'SKR03' and ${schema.journalLines.account} = ${ACCOUNTS.SKR03.geldtransit})
-        or (${schema.journalEntries.kontenrahmen} = 'SKR04' and ${schema.journalLines.account} = ${ACCOUNTS.SKR04.geldtransit})`,
+      and(
+        sql`((${schema.journalEntries.kontenrahmen} = 'SKR03' and ${schema.journalLines.account} = ${ACCOUNTS.SKR03.geldtransit})
+          or (${schema.journalEntries.kontenrahmen} = 'SKR04' and ${schema.journalLines.account} = ${ACCOUNTS.SKR04.geldtransit}))`,
+        beginn ? gte(schema.journalEntries.date, beginn) : undefined,
+      ),
     );
   return Number(row?.saldo ?? 0);
 }

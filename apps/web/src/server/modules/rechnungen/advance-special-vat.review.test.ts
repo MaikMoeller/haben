@@ -70,7 +70,11 @@ describe.skipIf(!testDatabaseUrl)("Review #813: Anzahlungsanteil einer EU-Leistu
       kleinunternehmerStand,
     );
     expect(request.advanceAccounting).toBe(bilanz ? "deferred" : null);
-    await bank.createCashInvoiceEntry(actor, { invoiceId: request.id, date: "2026-12-12", amount: skonto ? 29_400 : 30_000, skonto }, "2026-12-12");
+    await bank.createCashInvoiceEntry(
+      actor,
+      { invoiceId: request.id, date: "2026-12-12", amount: skonto ? 29_400 : 30_000, skonto, restBetrag: 600 },
+      "2026-12-12",
+    );
     return request;
   }
 

@@ -83,10 +83,12 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung und Lieferschein (Postgr
     );
     await expect(docs.confirmationPdf(quote.id)).rejects.toThrow(/nicht als angenommen/);
     await invoices.setQuoteDecision(actor, quote.id, "angenommen");
+    // Auf Abruf mit der Firma aus dem aktuellen Stand, im PDF wie im Dateinamen (#2535)
+    await sql`update company set name = 'Testfirma Neu' where id = 1`;
     const confirmation = await docs.confirmationPdf(quote.id);
-    expect(confirmation.filename).toBe("Auftragsbestaetigung-AN-2026-001.pdf");
+    expect(confirmation.filename).toBe("Auftragsbestaetigung-AN-2026-001-Testfirma-Neu.pdf");
     expect(Buffer.from(confirmation.pdf.subarray(0, 5)).toString()).toBe("%PDF-");
-    expect((await lieferscheinZumAngebot(quote.id)).filename).toBe("Lieferschein-LS-2026-001.pdf");
+    expect((await lieferscheinZumAngebot(quote.id)).filename).toBe("Lieferschein-LS-2026-001-Testfirma-Neu.pdf");
     // Nichts gebucht
     expect(await sql`select 1 from journal_entries`).toHaveLength(0);
   });
@@ -109,7 +111,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung und Lieferschein (Postgr
       kleinunternehmerStand,
     );
     const note = await lieferscheinZurRechnung(invoice.id);
-    expect(note.filename).toBe("Lieferschein-LS-2026-001.pdf");
+    expect(note.filename).toBe("Lieferschein-LS-2026-001-Testfirma.pdf");
     const storno = await invoices.cancelInvoice(actor, invoice.id, "2026-10-03");
     await expect(lieferscheinZurRechnung(storno.id)).rejects.toThrow(/nur zu festgeschriebenen Rechnungen/);
   });

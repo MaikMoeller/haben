@@ -63,6 +63,8 @@ export async function bestandJeArt(sql: postgres.Sql, kontenrahmen: Kontenrahmen
   const [zuordnung] = await sql`insert into allocations (transaction_id, kind, invoice_id, amount)
     values (${umsatz!.id}, 'invoice', ${rechnung!.id}, 11900) returning id`;
 
+  const auszug = await kontoauszug(sql, konto!.id, umsatz!.id);
+
   const [pauschale] = await sql`insert into pauschalen (art, date, description, details, amount, journal_entry_id)
     values ('fahrt', '2026-03-03', 'Fahrt zum Kunden', '{"km": 20}'::jsonb, 600, ${buchung}) returning id`;
 
@@ -110,6 +112,7 @@ export async function bestandJeArt(sql: postgres.Sql, kontenrahmen: Kontenrahmen
     payslips: lohn!.id,
     payslip_cancellations: lohnstorno!.id,
     quotes: angebot!.id,
+    ...auszug,
   };
 }
 
@@ -122,4 +125,17 @@ async function gebuchtesFahrzeug(sql: postgres.Sql, buchung: string): Promise<st
   const [jahr] = await sql`insert into leased_vehicle_years (vehicle_id, year, private_use, private_use_vat, entry_id)
     values (${fahrzeug!.id}, 2026, 200000, 121600, ${buchung}) returning id`;
   return jahr!.id as string;
+}
+
+/** Festgeschriebener und stornierter Kontoauszug (#2546, ab der Migration bank_kontoauszuege_trigger) */
+async function kontoauszug(sql: postgres.Sql, konto: string, umsatz: string): Promise<Record<string, string>> {
+  const [tabelle] = await sql<{ da: boolean }[]>`select to_regclass('bank_statements') is not null as da`;
+  if (!tabelle!.da) return {};
+  const [auszug] = await sql`insert into bank_statements (bank_account_id, filename, sha256, mime_type, period_from, period_to, number,
+      opening_balance, closing_balance, created_by)
+    values (${konto}, 'auszug.pdf', ${"9".repeat(64)}, 'application/pdf', '2026-03-01', '2026-03-31', '3/2026', 0, 11900, 'test') returning id`;
+  await sql`insert into bank_statement_transactions (statement_id, transaction_id) values (${auszug!.id}, ${umsatz})`;
+  await sql`update bank_statements set locked_at = now() where id = ${auszug!.id}`;
+  const [storno] = await sql`insert into bank_statement_cancellations (statement_id, created_by) values (${auszug!.id}, 'test') returning id`;
+  return { bank_statements: auszug!.id as string, bank_statement_cancellations: storno!.id as string };
 }

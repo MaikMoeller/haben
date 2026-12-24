@@ -50,7 +50,7 @@ Bei einem ausgelesenen Beleg (E-Rechnung oder KI) steht an Rechnungsnummer, Bele
     - Darunter klappst du Seltenes auf: Unter **Steuer und Währung** liegen **USt-IdNr. des Lieferanten**, **Teilleistungen je Monat** (§ 13b), **Währung** und der [abziehbare Anteil der Vorsteuer](#anteiliger-vorsteuerabzug). Der Abschnitt klappt von selbst auf, wenn eines davon gebraucht wird. Unter **Notiz** steht dein eigener Text zum Beleg.
 5. **Buchen**, dann im Dialog **Buchen und weiter** oder **Buchen** (siehe [Belege nacheinander prüfen](#belege-nacheinander-prüfen)). Ungespeicherte Änderungen werden vorher gespeichert. Danach steht am Beleg „Gebucht …“ mit Links auf seine Buchungen im [Journal](buchhaltung.md#die-seite-buchungen).
 
-**Speichern** und **Buchen** stehen im Seitenkopf, am Handy in der Leiste unten. Mit **Speichern** sicherst du Zwischenstände, ohne zu buchen. Fehlt vor dem Buchen etwas, springt Haben zum ersten Feld, das es braucht. Das Menü **⋯** hinter **Buchen** bietet **Zur Anlage**, **Original herunterladen**, **Beleg duplizieren**, **Mit KI neu auslesen** und **Löschen**.
+**Speichern** und **Buchen** stehen im Seitenkopf, am Handy in der Leiste unten. Mit **Speichern** sicherst du Zwischenstände, ohne zu buchen. Fehlt vor dem Buchen etwas, springt Haben zum ersten Feld, das es braucht. Hat ein anderer Tab oder ein Programm über die API den Beleg inzwischen geändert und hat dein Formular keine ungespeicherten Änderungen, bucht Haben nicht und bittet dich, die Seite neu zu laden. Das Menü **⋯** hinter **Buchen** bietet **Zur Anlage** (bei [mehreren Anlagegütern](anlagen.md#mehrere-anlagegüter-auf-einer-rechnung) je eines mit Namen), **Original herunterladen**, **Beleg duplizieren**, **Mit KI neu auslesen** und **Löschen**.
 
 Den **Lieferanten** wählst du so:
 
@@ -74,7 +74,7 @@ Kann Haben die gespeicherten Lieferantenangaben nicht lesen, kannst du den neuen
 | E-Mail | Anhänge aus einem eigenen Postfach, siehe [Belege per E-Mail](#belege-per-e-mail). |
 | REST-API | Eigene Werkzeuge, Dokumentenarchive und Skripte schicken Belege mit einem API-Token, siehe [Belege aus der REST-API](#belege-aus-der-rest-api). |
 
-Erlaubt sind PDF, JPEG, PNG, WebP, HEIC und E-Rechnungs-XML bis 20 MB je Datei. Nach dem Hochladen meldet Haben je Datei „abgelegt“, „liegt schon in Haben, nicht doppelt abgelegt“ oder den Grund der Ablehnung. Dieselbe Datei legt Haben nie zweimal ab, auf welchem Weg sie auch kommt; du landest beim vorhandenen Beleg.
+Erlaubt sind PDF, JPEG, PNG, WebP, HEIC und E-Rechnungs-XML bis 20 MB je Datei. Nach dem Hochladen meldet Haben je Datei „abgelegt“, „liegt schon in Haben, nicht doppelt abgelegt“ oder den Grund der Ablehnung. Dieselbe Datei legt Haben nie zweimal ab, auf welchem Weg sie auch kommt; du landest beim vorhandenen Beleg. Nur den Vertrag eines [Dauerbelegs](#dauerbelege) kannst du zusätzlich als eigenen Beleg hochladen.
 
 Danach liest Haben eine [E-Rechnung](#e-rechnungen) selbst aus. Andere PDFs und Fotos liest die [KI](#ki-auslesung) im Hintergrund, wenn sie eingerichtet ist; der Beleg zeigt solange „Wartet auf Auslesung“, dann „Wird ausgelesen“. Ohne E-Rechnung und ohne KI füllst du die Felder von Hand aus. Bei jedem Weg prüft Haben auch, ob es eine [eigene Ausgangsrechnung oder eine erhaltene Gutschrift](#eigene-ausgangsrechnung-erkennen) ist.
 
@@ -82,13 +82,15 @@ Danach liest Haben eine [E-Rechnung](#e-rechnungen) selbst aus. Andere PDFs und 
 
 Unter **Einstellungen › E-Mail › Belege per E-Mail** trägst du ein Postfach ein, aus dem Haben Rechnungen abholt: über IMAP mit Server, Port, Verschlüsselung, Benutzername und Passwort oder aus [Microsoft 365](#postfach-in-microsoft-365), dazu den Ordner für Eingangsrechnungen. Am besten nimmst du eine eigene Adresse wie `belege@…` oder einen Ordner mit Filterregel, in den du Rechnungen weiterleitest.
 
+Ist der [IMAP-Zugang in der Instanz vorgegeben](installation-konfiguration.md#e-mail-zugang-der-instanz), hat er Vorrang vor dem gespeicherten Zugang. Du kannst direkt **Jetzt abrufen** und die Abrufregeln ändern. Den Eingangsordner wählst du selbst, sofern der Betreiber ihn nicht festgelegt hat.
+
 - **Anbieter:** Für Gmail, GMX, web.de, Posteo und mailbox.org sind Server und Port vorbelegt; Gmail, GMX und web.de brauchen ein App-Passwort bzw. freigeschaltetes IMAP.
-- **Sicherheit:** Das Passwort speichert Haben verschlüsselt, die Verbindung ist immer verschlüsselt (TLS oder STARTTLS).
+- **Sicherheit:** Ein hier eingegebenes Passwort speichert Haben verschlüsselt. Bei einem vorgegebenen Zugang liest Haben das Passwort aus der Umgebung oder einer Datei. Die Verbindung ist immer verschlüsselt (TLS oder STARTTLS).
 - **Abruf:** stündlich, solange **Stündlich abrufen** an ist, oder sofort mit **Jetzt abrufen**, je Lauf höchstens 50 Mails je Ordner. Haben holt jede ungelesene Mail mit möglichem Beleg und legt ihre Anhänge wie beim Hochladen als Belege ab, mit Absender und Betreff als Notiz. Eingebettete Bilder wie Logos lässt es aus; Dateien wie Word oder ZIP und Mails über 60 MB überspringt es mit Grund im Abrufprotokoll.
 - **Mails ohne möglichen Beleg** bleiben ungelesen und unverändert im Postfach, auch von freigegebenen Absendern: Mails ohne Anhang oder nur mit eingebetteten Bildern, Office-Dokumenten, Archiven wie ZIP, Kalendereinträgen oder Signaturen. Haben erkennt das am Aufbau der Mail, ohne sie zu laden, und nennt ihre Zahl nur in der Meldung von **Jetzt abrufen**; sie zählen nicht zu den 50 je Lauf. Jeder andere Anhang gilt als möglicher Beleg, auch einer mit unbekanntem Typ.
 - **Freigegebene Absender** (optional): Adressen oder Domains. Mails anderer Absender bleiben ungelesen im Postfach, Haben zählt sie nur. So lässt sich auch ein Hauptpostfach anbinden. Bei Weiterleitungen trägst du im Zweifel beide Adressen ein.
 - **Ordner für Ausgangsrechnungen** (optional, ein anderer Ordner): PDFs von Rechnungen, Stornos, Rechnungskorrekturen und Gutschriften (Typ 389), die ein Fremdsystem wie ein Shop schickt. Sie werden nie Belege, sondern warten unter **Rechnungen › Zu übernehmen** ([Rechnungen aus einem Fremdsystem](rechnungen.md#rechnungen-aus-einem-fremdsystem)).
-- **Nach dem Abruf:** **Als gelesen markieren** (Standard), **In einen Ordner verschieben** (der Zielordner muss es schon geben) oder **Löschen**. Gelöscht wird eine Mail nur, wenn jeder Anhang in Haben liegt, sonst bleibt sie als gelesen im Ordner, ebenso eine Mail, deren Verarbeitung scheitert.
+- **Nach dem Abruf:** **Als gelesen markieren** (Standard), **In einen Ordner verschieben** (der Zielordner muss es schon geben), **Löschen** oder [**Unverändert lassen**](#mails-unverändert-lassen). Gelöscht wird eine Mail nur, wenn jeder Anhang in Haben liegt, sonst bleibt sie als gelesen im Ordner. Eine Mail, deren Verarbeitung scheitert, wird als gelesen markiert, außer mit **Unverändert lassen**.
 
 Ein Hauptpostfach geht auch ohne Absenderliste. Dann holt Haben jede Mail mit möglichem Beleg, auch von neuen Lieferanten, aber ebenso Bewerbungen oder private Fotos, beim ersten Abruf auch alte ungelesene Mails. Ihre Anhänge werden Belege und gehen mit eingerichteter [KI-Auslesung](#ki-auslesung) an deren Anbieter; Absender und Betreff bleiben im Abrufprotokoll, auch wenn du den Beleg löschst. Was laut KI kein Beleg ist, zeigt die Liste unter [„Kein Beleg?“](#anhänge-die-kein-beleg-sind).
 
@@ -97,7 +99,17 @@ Haben prüft nicht, ob ein Absender echt ist (SPF, DKIM): Die Freigabe hält Fre
 > [!WARNING]
 > Mit **Löschen** sind Mailtext und Original weg. Stehen im Mailtext ergänzende Angaben, etwa abweichende Zahlungskonditionen, musst du die Mail aufbewahren ([BMF-Schreiben vom 28.11.2019](https://www.lfst.bayern.de/fileadmin/RESSOURCEN/INFORMATIONEN/Steuerinfos/Weitere_Themen/Aussenpruefung/2019-11-28-GoBD-1.pdf), Rz. 121). Wähle für solche Mails **In einen Ordner verschieben**.
 
-Eine abgeholte Mail legt Haben kein zweites Mal ab, auch wenn du sie wieder als ungelesen markierst. Eine Mail, deren Verarbeitung gescheitert ist, holt es nach, wenn du sie auf ungelesen setzt. Schlägt der ganze Abruf fehl, etwa wegen eines falschen Passworts, steht der Fehler in den Einstellungen und auf der Belegseite.
+Eine abgeholte Mail legt Haben kein zweites Mal ab, auch wenn du sie wieder als ungelesen markierst. Eine Mail, deren Verarbeitung gescheitert ist, holt es nach, wenn du sie auf ungelesen setzt. Schlägt der ganze Abruf fehl, etwa wegen eines falschen Passworts, steht der Fehler in den Einstellungen und auf der Belegseite. Bei einem vorgegebenen Zugang steht dort nur ein Hinweis, die Ursache im [Server-Log](installation-konfiguration.md#e-mail-zugang-der-instanz).
+
+### Mails unverändert lassen
+
+Mit **Unverändert lassen** bleibt jede Mail ungelesen in ihrem Ordner. Das passt, wenn du dasselbe Postfach auch am Handy oder im Mailprogramm liest und neue Mails dort weiter als neu sehen willst.
+
+- **Nur ungelesene Mails:** Liest du eine Mail, bevor Haben sie abgeholt hat, fehlt ihr Beleg. Setz sie dann wieder auf ungelesen.
+- **Abgeholte Mails** erkennt Haben beim nächsten Abruf an ihrer Kennung (Message-ID) und holt sie nicht noch einmal. Sie zählen nicht zu den 50 je Lauf. Die seltenen Mails ohne Kennung lädt Haben jedes Mal neu, um sie zu erkennen; angelegt wird nichts doppelt.
+- **Gescheiterte Mails** versucht Haben bei jedem Abruf erneut, solange sie ungelesen sind, aber erst nach den neuen.
+
+Wählst du später etwas anderes, gilt das auch für die Mails, die noch ungelesen im Ordner liegen: Mit **Löschen** löscht Haben dann auch früher abgeholte.
 
 ### Postfach in Microsoft 365
 
@@ -109,11 +121,11 @@ Microsoft 365 nimmt keine Anmeldung per IMAP mit Passwort mehr an ([Microsoft](h
 - **Löschen** legt die Mail in „Gelöschte Elemente“.
 - **Mails ohne möglichen Beleg:** Haben prüft die Typen der Anhänge wie bei IMAP. Ein PDF, das nur „inline“ an der Mail hängt (manche Mailprogramme schicken es so), zählt Microsoft 365 nicht als Anhang; solche Mails bleiben ungelesen liegen.
 
-Sonst gilt alles wie oben. Stellst du den Versand später auf SMTP um, bricht der Abruf mit einer Meldung ab, bis du das Postfach wieder auf IMAP stellst oder den Versand zurück.
+Sonst gilt alles wie oben. Ein vorgegebener SMTP-Zugang lässt die gespeicherte Microsoft-Anmeldung für den Abruf bestehen. Stellst du den Versand in der Oberfläche auf SMTP um, bricht der Abruf mit einer Meldung ab, bis du das Postfach wieder auf IMAP stellst oder den Versand zurück.
 
 ## Belege aus der REST-API
 
-Liegen deine Belege schon in einem anderen System, etwa einem Dokumentenarchiv wie [Paperless-ngx](api.md#paperless-ngx), oder holt ein Werkzeug wie [Abgeholt](https://github.com/Speicherstadt/abgeholt) sie aus Kundenportalen, liefert es sie mit einem API-Token über die REST-API. Sie landen als „Zu prüfen“ in der Liste, ausgelesen wie beim Hochladen; gebucht wird nichts. Einrichtung und Beispiele stehen unter [REST-API › Belege](api.md#belege). Ein Token mit eigenen Rechten kann ungebuchte Belege auch ändern und buchen, mit denselben Prüfungen wie hier ([Belege ändern und buchen](api-buchen.md)).
+Liegen deine Belege schon in einem anderen System, etwa einem Dokumentenarchiv wie [Paperless-ngx](api.md#paperless-ngx), oder holt ein Werkzeug wie [Abgeholt](https://github.com/Speicherstadt/abgeholt) sie aus Kundenportalen, liefert es sie mit einem API-Token über die REST-API. Sie landen als „Zu prüfen“ in der Liste, ausgelesen wie beim Hochladen; gebucht wird nichts. Einrichtung und Beispiele stehen unter [REST-API › Belege](api.md#belege). Ein Token mit eigenen Rechten kann ungebuchte Belege auch ändern und buchen, mit denselben Prüfungen wie hier ([Belege ändern und buchen](api-buchen.md)), eines mit dem Recht `belege:dateien` die Dateien aller Belege [herunterladen](api.md#datei-herunterladen).
 
 ## Dauerbelege
 
@@ -210,7 +222,7 @@ Haben liest diese Formate:
 - Lieferant und seine USt-IdNr., Rechnungsnummer, Rechnungsdatum, Leistungszeitraum, Fälligkeit und Währung,
 - die Beträge je Steuersatz und der Gesamtbetrag als Gesamt laut Beleg; Gutschriften mit Minus,
 - die Rechnungszeilen als Positionen mit Beschreibung, solange sie je Steuersatz zum Netto passen und nicht Plus und Minus mischen; sonst bleibt es bei einer Position je Steuersatz, und ein Hinweis am Beleg nennt den Grund (etwa einen Gesamtrabatt auf keiner Zeile),
-- ein [eigener Satz](#eigener-steuersatz) bis 25 % mit seinem Betrag; ein Hinweis bittet, ihn zu prüfen und zu bestätigen,
+- ein [eigener Satz](#eigener-steuersatz) bis 25 % mit seinem Betrag; ein Hinweis sagt, was dann gilt,
 - Fremdwährung als Originalbeträge, umgerechnet mit dem Umsatzsteuer-Umrechnungskurs des Monats ([Fremdwährung](belege-ausland.md#fremdwährung)).
 
 Lässt sich eine hochgeladene XML-Datei nicht als E-Rechnung lesen, steht der Fehler am Beleg. Bei einem PDF, dessen eingebettetes XML nicht lesbar ist, geht Haben weiter zur KI-Auslesung. Eine E-Rechnung bringt keine Kategorie mit; Kategorie und Bezahlung kommen aus den [Vorschlägen aus früheren Belegen](#vorschläge-aus-früheren-belegen).
@@ -227,7 +239,11 @@ Die KI liefert die Belegfelder, die Zeilen, einen IBAN-Vorschlag und, wenn der B
 
 Haben prüft Summen, Vorzeichen, Rundung und Währung und schreibt Auffälligkeiten als Hinweis an den Beleg, dazu den Hinweis der KI zu unklaren Stellen. Hat Haben einen Betrag auf Cent gerundet, ist er gerechnet und nicht abgelesen: Prüfe ihn am Beleg.
 
-Die erkannten Zeilen werden **Positionen** mit ihrer Beschreibung; lässt der Beleg keine erkennen, gibt es eine Position je Steuersatz. Einen Abschlagsplan mit gleich hohen Raten liest die KI als eine Zeile je Rate; die Summe der Raten ist der Betrag am Beleg. Ein [Privatanteil](#privatanteil) aus den Firmendaten gilt gleich für jede Zeile.
+Den Steuersatz übernimmt Haben so, wie der Beleg ihn ausweist, bis 25 %, etwa 16 % aus dem zweiten Halbjahr 2020, 7,8 % eines Landwirts oder 20 % aus Österreich. War der Satz am Tag der Leistung keine Vorgabe, ist er ein [eigener Satz](#eigener-steuersatz), und ein Hinweis sagt, was dann gilt.
+
+Fehlt der Satz eines Betrags oder ist er unleserlich, ergänzt du die Position von Hand. Auch einen Betrag mit einem Satz über 25 % übernimmt Haben nicht; ist es ausländische Umsatzsteuer, ergänzt du ihn mit dem Bruttobetrag zu 0 %. Von selbst setzt Haben in keinem der Fälle 0 %. Hat die KI kein Gesamt gelesen, rechnet Haben es aus allen gelesenen Beträgen, damit **Buchen** am fehlenden Betrag anhält; ein Hinweis sagt es.
+
+Die erkannten Zeilen werden **Positionen** mit ihrer Beschreibung; lässt der Beleg keine erkennen, gibt es eine Position je Steuersatz. Zeilen ohne Betrag lässt Haben weg. Einen Abschlagsplan mit gleich hohen Raten liest die KI als eine Zeile je Rate; die Summe der Raten ist der Betrag am Beleg. Ein [Privatanteil](#privatanteil) aus den Firmendaten gilt gleich für jede Zeile dieser Kategorie.
 
 Die KI bucht nie selbst. Ein ausgelesener Beleg bleibt „Zu prüfen“, bis du ihn mit **Buchen** bestätigst; eine [Vorlagegrundlage](#anhänge-die-kein-beleg-sind) steht „In Vorlage übernommen“ oder „Abgelegt“ und wird nie gebucht.
 
@@ -237,32 +253,44 @@ Die KI bucht nie selbst. Ein ausgelesener Beleg bleibt „Zu prüfen“, bis du 
 
 Haben liest höchstens so viele Belege gleichzeitig aus, wie unter **Parallele Anfragen** eingestellt ist (Vorgabe 4). Neu Hochgeladene, auch per E-Mail und REST-API, und **Mit KI neu auslesen** kommen vor allen Wartenden dran.
 
-Über der Liste steht, wie viele Belege warten, ausgelesen werden und fehlgeschlagen sind, und wann der nächste Versuch kommt:
+Über der Liste steht, wie viele Belege warten, ausgelesen werden und nicht ausgelesen sind, und wann der nächste Versuch kommt:
 
 - **Anhalten** und **Fortsetzen:** Laufende Belege werden noch fertig, die übrigen warten, auch über einen Neustart hinweg.
-- **Neu auslesen** für die markierten ungebuchten Belege und **Fehlgeschlagene neu auslesen** für die angezeigten. Ein zweiter Lauf hilft auch ohne Fehler, denn ein Modell liefert nicht immer dasselbe.
+- **Neu auslesen** für die markierten ungebuchten Belege und **Nicht ausgelesene erneut auslesen** für die angezeigten. Ein zweiter Lauf hilft auch ohne Fehler, denn ein Modell liefert nicht immer dasselbe.
 
 Unter **Einstellungen › KI-Assistenten und API › Grenzen der Belegauslesung** stellst du die parallelen Anfragen und das Kontingent deines Anbieters ein: Tokens je Anfrage, Anfragen pro Minute und Tokens pro Minute, je optional.
 
-Haben schickt eine Anfrage erst, wenn sie alle gesetzten Grenzen einhält; eine, die allein schon darüber liegt, schickt es nicht und nennt den Grund am Beleg. Meldet der Dienst trotzdem „ausgelastet“, steht der Fehler am Beleg. Sofort fragt Haben nie erneut, denn das verlängerte die Überlastung nur.
+Haben schickt eine Anfrage erst, wenn sie alle gesetzten Grenzen einhält; eine, die allein schon darüber liegt, schickt es nicht und nennt den Grund am Beleg. Ist der Dienst trotzdem ausgelastet oder startet er noch (HTTP 429 oder 503, bei Anthropic auch 529), steht am Beleg der Hinweis „KI-Dienst gerade nicht bereit“ statt eines Fehlers. Sofort fragt Haben nie erneut, denn das verlängerte die Überlastung nur.
 
 **Erneut auslesen nach** und **Versuche höchstens** in derselben Karte lassen Haben nach einem vorübergehenden Fehler selbst erneut auslesen: nach der Wartezeit in Minuten, höchstens so oft wie eingestellt, den ersten Versuch mitgezählt. Beide Felder leer heißt nie.
 
-- **Vorübergehend** sind „ausgelastet“, eine Zeitüberschreitung, ein nicht erreichbarer Dienst, ein ausgelasteter PDF-Leser und ein Fehler des Dienstes selbst (HTTP 5xx). Ein abgelehnter Schlüssel, ein unbekanntes Modell, ein unlesbares PDF oder eine überschrittene Grenze je Anfrage wiederholt Haben nicht.
-- Der Beleg nennt den nächsten Versuch, etwa „Haben liest den Beleg um 14:35 Uhr erneut aus (Versuch 2 von 3)“. Dann reiht Haben ihn hinten in die Warteschlange. Nach dem letzten Versuch bleibt der Fehler stehen.
-- **Anhalten** hält auch die Wiederholung an, über einen Neustart hinweg. Neu auslesen von Hand (**Mit KI neu auslesen**, **Neu auslesen**, **Fehlgeschlagene neu auslesen**, auch für Belege mit ausstehendem Versuch) liest sofort aus und zählt die Versuche von vorn. Speicherst du den Beleg von Hand, entfällt der nächste Versuch.
+- **Vorübergehend** sind ein Dienst, der gerade nicht bereit ist, eine Zeitüberschreitung, ein nicht erreichbarer Dienst, ein ausgelasteter PDF-Leser und ein Fehler des Dienstes selbst (HTTP 5xx). Ein abgelehnter Schlüssel, ein unbekanntes Modell, ein unlesbares PDF oder eine überschrittene Grenze je Anfrage wiederholt Haben nicht.
+- Der Beleg nennt den nächsten Versuch, etwa „Haben liest den Beleg um 14:35 Uhr erneut aus (Versuch 2 von 3)“. Dann reiht Haben ihn hinten in die Warteschlange. Nach dem letzten Versuch bleibt die Meldung stehen.
+- **Anhalten** hält auch die Wiederholung an, über einen Neustart hinweg. Neu auslesen von Hand (**Mit KI neu auslesen**, **Neu auslesen**, **Nicht ausgelesene erneut auslesen**, auch für Belege mit ausstehendem Versuch) liest sofort aus und zählt die Versuche von vorn. Speicherst du den Beleg von Hand, entfällt der nächste Versuch.
 
 ## Vorschläge aus früheren Belegen
 
 Kategorie und Bezahlung schlägt Haben aus allen gebuchten Belegen desselben Lieferanten vor, ohne KI-Modell. Erkannt wird der Lieferant am gewählten Kontakt, an der USt-IdNr. oder am Namen. Stornierte Belege zählen nicht. Bei der Kategorie haben diese Vorschläge Vorrang vor dem der KI.
 
-- **Kategorie:** die häufigste, bei Gleichstand die zuletzt gebuchte, bei mehreren Zeilen für jede Zeile.
+- **Kategorie je Position:** Hast du bei diesem Lieferanten schon Positionen mit derselben Beschreibung gebucht, die häufigste Kategorie dieser Positionen. Auf der Rechnung eines Marktplatzes bleibt so die „Anzeigengebühr“ Werbung und die „Verkaufsprovision“ eine Fremdleistung.
+- **Kategorie der übrigen Positionen:** die häufigste aller Belege des Lieferanten.
 - **Bezahlung:** nur wenn sie mindestens zweimal und bei mehr als der Hälfte der Belege so gebucht wurde.
 
-Über den Positionen bzw. unter **Bezahlung** steht, wie oft und wann zuletzt, etwa „Bisher 7 von 9 Belegen als Software und Lizenzen (6837) gebucht, zuletzt am 03.11.2026“.
+Bei Gleichstand gilt die zuletzt gebuchte Kategorie. Von der Beschreibung zählen nur die Buchstaben, groß wie klein: „Anzeigengebühr 11/2026“ und „Anzeigengebühr 12/2026“ sind gleich. Ein ausgeschriebener Monat zählt mit: „Gebühr November“ und „Gebühr Dezember“ sind verschieden.
 
-- Mit **für Positionen ohne Kategorie übernehmen** setzt du die Kategorie dort, wo noch keine steht; die Bezahlung übernimmst du mit **übernehmen**.
-- Liest Haben einen Beleg aus einer E-Rechnung oder mit der KI aus, trägt es beides gleich ein.
+Diese Fälle weichen ab:
+
+- **Nur eine Kategorie:** Bei [Fremdwährung](belege-ausland.md#fremdwährung), [innergemeinschaftlichem Erwerb](belege-ausland.md#innergemeinschaftlicher-erwerb--1a-ustg) und einer [Abrechnung über einen Zeitraum](#abrechnung-über-einen-zeitraum) schlägt Haben eine Kategorie für den ganzen Beleg vor, denn mehrere lassen sich dort nicht buchen. Wählst du den Erwerb erst danach, gib allen Positionen dieselbe Kategorie.
+- **Anlagegüter:** War eine Position bisher ein Anlagegut, bleibt sie im Vorschlag eines. Stehen andere Positionen daneben, erfasst du sie als eigenen Beleg.
+- **Eigene Konten:** Haben schlägt nur die Kategorie vor. Das [eigene Konto](buchhaltung.md#eigene-konten) wählst du selbst.
+- **Privatentnahme** schlägt Haben nie vor. Eine private Position stellst du jedes Mal selbst um.
+
+Die Begründung nennt, wie oft und wann zuletzt so gebucht wurde:
+
+- **Über den Positionen** und unter **Bezahlung**, etwa „Bisher 7 von 9 Belegen als Software und Lizenzen (6837) gebucht, zuletzt am 03.11.2026“.
+- **Unter der Position**, etwa „Gleiche Beschreibung bisher 5× als Werbung (6600) gebucht, zuletzt am 03.11.2026“.
+
+Liest Haben einen Beleg aus einer E-Rechnung oder mit der KI aus, trägt es Kategorien und Bezahlung gleich ein. Sonst steht der Vorschlag nach dem **Speichern** da, und du setzt ihn mit **übernehmen**; **für Positionen ohne Kategorie übernehmen** lässt Positionen mit eigener Begründung aus.
 
 Für Bankumsätze ohne Beleg lernt der [Bankabgleich](bank.md#vorschläge-ohne-rechnung-und-geldtransit) auf dieselbe Weise.
 
@@ -287,11 +315,13 @@ Das gilt auch für ein Anschreiben, das nur eine künftige Zahlung ankündigt �
 
 Ein Abschlagsplan mit Entgelt und ausgewiesener Steuer kann dagegen die Rechnung über die Abschläge sein (§ 14 Abs. 4 UStG mit § 31 Abs. 1 UStDV): Er bleibt dann ein Beleg, auch ohne eigene Rechnungsnummer, und seine Beträge sind eine Ausgabe. Nennt er ein Entgelt, weist aber keine Steuer aus (etwa als Kleinunternehmer), entscheidet die eigene Rechnungsnummer: mit eigener Nummer ist er ein Beleg, ohne sie ein Anschreiben. Eine Abschlagsrechnung bleibt ebenfalls ein Beleg: mit eigener Rechnungsnummer immer, mit der Vertrags- oder Kundennummer als Rechnungsnummer nur, solange die KI den Betrag nicht als künftige Forderung meldet.
 
-Trägt ein solches Anschreiben doch eine eigene Rechnungsnummer, bleibt es ein Beleg; am Beleg steht dann „Angekündigter Abschlag, keine abgerechnete Leistung“. Denselben Hinweis trägt der Abschlagsplan mit ausgewiesener Steuer und ebenso das Anschreiben zum ersten Abschlag, auch wenn die KI es als Beleg erfasst und seine Beträge vorschlägt: Der Hinweis sagt, dass darin keine Leistung abgerechnet ist, und ändert an der Einordnung nichts.
+Trägt ein solches Anschreiben doch eine eigene Rechnungsnummer, bleibt es ein Beleg; am Beleg steht dann „Angekündigter Abschlag, keine abgerechnete Leistung“. Denselben Hinweis trägt der Abschlagsplan mit ausgewiesener Steuer und ebenso das Anschreiben zum ersten Abschlag, auch wenn die KI es als Beleg erfasst und seine Beträge vorschlägt: Der Hinweis sagt, dass darin keine Leistung abgerechnet ist, und ändert an der Einordnung nichts. Eine Jahres-/Verbrauchsabrechnung (Zeitraum-Abrechnung) trägt den Hinweis nicht, auch wenn sie den künftigen Abschlag nennt; die Ausnahme gilt, sobald die KI eine Abrechnung mit mindestens einem nicht-null-Wert (Aufwand, Zahlung oder Saldo) erkannt hat.
 
 Hat ein Beleg den Hinweis „Laut KI kein Beleg“ und beginnt sein Dateiname mit einem gültigen Datum `JJJJ-MM-TT` (etwa `2022-07-06 Mietvertrag.pdf`), steht es als Belegdatum am Beleg, damit ein Vertrag ohne Datum im Text gleich eines hat. Bei einem gewöhnlichen Beleg zählt nur das gelesene Datum, nie der Dateiname.
 
 Ein Beleg mit dem Hinweis „Angekündigter Abschlag, keine abgerechnete Leistung“ **oder** „Laut KI kein Beleg“ (etwa ein Vertrag, ein AGB-Heft oder ein Anschreiben) ist eine **Vorlagegrundlage**, sobald ein [Dauerbeleg](#dauerbelege) mit derselben Datei besteht: Dann gilt er als **In Vorlage übernommen**, wird nie gebucht und zeigt „Abschlag laut Schreiben“ statt Positionen, sofern ein positiver Betrag gelesen wurde; ein negativer steht unter „Betrag laut Schreiben“ mit dem Hinweis, dass das eine Gutschrift oder ein Lesefehler sein kann; gebucht wird über den Dauerbeleg.
+
+Eine Jahres-/Verbrauchsabrechnung (Zeitraum-Abrechnung), bei der die KI eine Abrechnung mit mindestens einem nicht-null-Wert (Aufwand, Zahlung oder Saldo) erkannt hat, ist deshalb auch an einem Dauerbeleg mit derselben Datei nicht in Vorlage. Bei der Kein-Beleg-Regel oben (etwa Vertrag oder Anschreiben) bleibt es nur dann, wenn die KI eine künftige Forderung ohne eigene Rechnungsnummer meldet oder das Dokument als Kein-Beleg einstuft; das Kein-Beleg-Flag der KI gilt auch mit eigener Rechnungsnummer.
 
 Die Zeilen für den Abschlag sind die gespeicherten Positionen des Belegs; ein Privatanteil als Unterzeile („davon privat“, nach Fläche oder Prozentsatz) zählt dabei zur Position — die Rate ist betrieblicher Anteil plus Privatanteil. Nur wenn der Beleg keine einzige gespeicherte Position hat — Altbestand aus der Zeit vor den Positionen oder die Positionen in **Belegangaben korrigieren** geleert und gespeichert — stammen sie aus der rohen KI-Auslesung. Sind es gleich hohe positive Raten und ergeben sie den Betrag, steht die Anzahl daneben, etwa „(12 × 119,00 €)“. Einen **Buchen**-Knopf gibt es dort nicht.
 
@@ -306,7 +336,8 @@ Eine echte Rechnung bleibt „Zu prüfen“, auch wenn ihre Datei an einem Dauer
 Solange ein Beleg mit dem Hinweis „Angekündigter Abschlag, keine abgerechnete Leistung“ oder „Laut KI kein Beleg“ offen ist und an keiner Vorlage mit derselben Datei hängt, steht bei [eingeblendeten](einrichtung.md#bereiche-ausblenden) Dauerbelegen im Menü **⋯ › Als Vorlage anlegen**: Haben öffnet das Formular eines Dauerbelegs, vorbelegt aus der Auslesung. Nach dem Speichern ist der Beleg **In Vorlage übernommen**.
 
 - **Vorbelegt:** Lieferant, Beträge samt Steuersatz, Kategorie und Beschreibung. Die Datei bleibt die des Belegs, ein zweiter Upload entfällt.
-- **Fremdwährung:** Die Beträge stehen auf Euro umgerechnet im Formular, nicht die Zeilen der Auslesung in der Belegwährung; ohne lesbare Beträge bleibt die Zeile leer.
+- **Anderer Steuersatz:** Dauerbelege kennen nur 19, 7 und 0 %. Weist der Beleg einen anderen Satz aus oder ist einer unleserlich, bleiben alle Beträge leer, und ein Hinweis nennt den Grund. Du trägst Satz und Beträge selbst ein, ausländische Umsatzsteuer mit dem Bruttobetrag und **Nicht ausgewiesen**.
+- **Fremdwährung:** Die Beträge stehen auf Euro umgerechnet im Formular, nicht die Zeilen der Auslesung in der Belegwährung. Den Satz leitet Haben dort aus Netto und Steuer ab; passt keiner, etwa bei gemischten Sätzen, bleibt die Zeile leer, ebenso ohne lesbare Beträge.
 
 Gelöscht oder gebucht wird nichts von selbst: Du [löschst](#löschen) den Beleg oder legst ihn ab. Trägst du bei „Laut KI kein Beleg“ Beträge ein und speicherst, fällt nur dieser Hinweis weg; danach gilt er als Beleg, solange die KI keine künftige Forderung und keinen Abschlag gemeldet hat. Sonst bleiben Hinweis und Einordnung stehen; an einem Dauerbeleg mit derselben Datei bleibt er „In Vorlage übernommen“ und wird über den Dauerbeleg gebucht.
 
@@ -385,7 +416,7 @@ Der Zoll zählt in Anlage EÜR und BWA wie die Bezugsnebenkosten. Bei Waren zum 
 - Teurere buchst du mit der Kategorie **Geschenke an Geschäftspartner (über 50 € je Empfänger und Jahr, nicht abziehbar)**: brutto, ohne Vorsteuer ([§ 15 Abs. 1a UStG](https://www.gesetze-im-internet.de/ustg_1980/__15.html)). Sie mindern den Gewinn nicht ([§ 4 Abs. 5 Satz 1 Nr. 1 EStG](https://www.gesetze-im-internet.de/estg/__4.html)); die Anlage EÜR führt sie nur in der Spalte „nicht abziehbar“ ([Anleitung zur Anlage EÜR 2025](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2025), [Jahreserklärung](jahreserklaerung.md#anlage-eür)). Was dabei nicht geht, steht unter [Grenzen](#grenzen).
 - Früher als Privatentnahme gebuchte Geschenke bleiben so: Der Gewinn ist derselbe.
 
-Mit **Anlagegut** wird der Beleg nicht zum Aufwand, sondern legt beim Buchen eine Anlage im Verzeichnis an, die über die Nutzungsdauer abgeschrieben wird. Das Formular fragt dann nach Bezeichnung, Art, Abschreibung und Nutzungsdauer. Mehr unter [Anlagen und AfA](anlagen.md).
+Mit **Anlagegut** wird der Beleg nicht zum Aufwand, sondern legt beim Buchen eine Anlage im Verzeichnis an, die über die Nutzungsdauer abgeschrieben wird. Das Formular fragt dann nach Bezeichnung, Art, Abschreibung und Nutzungsdauer. Stehen mehrere Geräte auf der Rechnung, [teilst du sie auf](anlagen.md#mehrere-anlagegüter-auf-einer-rechnung), dann entsteht je Gerät eine Anlage. Mehr unter [Anlagen und AfA](anlagen.md).
 
 > [!IMPORTANT]
 > Kategorien und Konten sind ein Vorschlag für typische Freiberufler-Ausgaben. Gleiche sie vor dem Echtbetrieb mit deiner Steuerberatung ab, besonders Hardware (GWG-Grenze) und Reisekosten.
@@ -428,7 +459,7 @@ Wer bei einem Land- oder Forstwirt einkauft, der nach Durchschnittssätzen verst
 
 Bestätige nur den Satz, der für den Umsatz gilt: Weist der Land- oder Forstwirt mehr aus, schuldet er den Mehrbetrag nach § 14c UStG, und abziehbar ist der nicht ([UStAE 24.9](https://usth.bundesfinanzministerium.de/usth/2024/A-Umsatzsteuergesetz/VI-Sonderregelungen/Paragraf-24/inhalt.html) Satz 3, [UStAE 15.2](https://usth.bundesfinanzministerium.de/usth/2024/A-Umsatzsteuergesetz/IV-Steuer-und-Vorsteuer/Paragraf-15/inhalt.html) Abs. 1 Satz 2). Die Vorsteuer geht auf **Abziehbare Vorsteuer** (SKR03 1570, SKR04 1400) und zählt in Kz 66. Ohne Vorsteuerabzug braucht es den Haken nicht.
 
-Ausländische Umsatzsteuer, etwa 20 % aus Österreich, ist keine Vorsteuer (UStAE 15.2 Abs. 1 Satz 3): Dort wählst du 0 % und lässt die Steuer im Aufwand; erstatten lässt sie sich höchstens im Vergütungsverfahren ([§ 18 Abs. 9 UStG](https://www.gesetze-im-internet.de/ustg_1980/__18.html)).
+Ausländische Umsatzsteuer, etwa 20 % aus Österreich, ist keine Vorsteuer (UStAE 15.2 Abs. 1 Satz 3): Dort stellst du **Beträge** auf **Brutto**, wählst 0 % und lässt die Steuer so im Aufwand. Bei einem ausgelesenen Beleg entfernst du danach in den Summen die Zeile mit dem gelesenen Satz. Erstatten lässt sie sich höchstens im Vergütungsverfahren ([§ 18 Abs. 9 UStG](https://www.gesetze-im-internet.de/ustg_1980/__18.html)).
 
 <a id="auf-mehrere-kategorien-aufteilen"></a>
 ## Mehrere Kategorien auf einem Beleg
@@ -520,7 +551,7 @@ Nebenkosten-, Betriebskosten- und Abschlagsabrechnungen stellen die Kosten eines
 
 Die Kostenzeilen bleiben trotzdem stehen. Sie sind die Aufstellung der Kosten des Zeitraums und tragen Kostenart, Steuersatz und Privatanteil; gebucht wird die Differenz, und nur sie steht in der Buchhaltung und in der EÜR. Trägt die Aufstellung einen Privatanteil, ist die Entnahme der gemeinsame Anteil an der Differenz, je Steuersatz einmal gerundet, und mindert den Aufwand; bei einem Guthaben wird sie negativ.
 
-Bei mehreren Steuersätzen teilt Haben die Differenz im Verhältnis ihrer Nettokosten. Eine Minus-Position, etwa eine Gutschrift neben den Kosten, mindert dabei die Kosten ihres Satzes. Gehen Vorauszahlungen ab und sind die Kosten eines Satzes zusammen im Minus, die eines anderen im Plus, gibt es kein solches Verhältnis:
+Bei mehreren Steuersätzen teilt Haben die Differenz im Verhältnis ihrer Nettokosten. Eine Minus-Position, etwa eine Gutschrift neben den Kosten, mindert dabei die Kosten ihres Satzes. Fehlt der KI-Auslesung ein Satz, teilt Haben nicht auf, und du trägst die Differenz je Steuersatz ein. Gehen Vorauszahlungen ab und sind die Kosten eines Satzes zusammen im Minus, die eines anderen im Plus, gibt es kein solches Verhältnis:
 
 | Meldung | Was du tust |
 | --- | --- |
@@ -571,7 +602,9 @@ Wie ein abweichendes **Bezahlt am** bei „Privat bezahlt (Privateinlage)“ geb
 
 Die Vorsteuer zählt in der Voranmeldung im Monat des **Belegdatums**, auch bei Ist-Versteuerung; Ausnahmen stehen unter [Vorsteuer (Kz 66)](umsatzsteuer.md#vorsteuer-kz-66). Ungebuchte Belege zählen nicht, die [Vorprüfung](umsatzsteuer.md#vorprüfung) weist darauf hin; abgelegte und in eine Vorlage übernommene Belege (Vorlagegrundlagen) sind nie buchbar und zählen nicht zu den offenen Vorgängen.
 
-**So wird gebucht:** Unter den Positionen klappst du **So wird gebucht** auf und siehst die Zeilen, mit denen Haben den Beleg buchen würde: Konto, Bezeichnung, Soll und Haben. Sie folgen dem Stand des Formulars, ohne zu speichern, und ändern sich mit jeder Eingabe. Der Abschnitt bleibt offen, auch nach dem Speichern, solange du auf dem Beleg bleibst. Bucht Haben die Zahlung getrennt (bar oder privat bezahlt, mit § 13b oder einem abweichenden „Bezahlt am“), steht sie als zweite Buchung mit ihrem Tag darunter. Lässt sich so nicht buchen, steht dort der Grund, etwa ein abgeschlossenes Jahr oder eine leere Kasse.
+**So wird gebucht:** Unter den Positionen klappst du **So wird gebucht** auf und siehst die Zeilen, mit denen Haben den Beleg buchen würde: Konto, Bezeichnung, Soll und Haben. Sie folgen dem Stand des Formulars, ohne zu speichern, und ändern sich mit jeder Eingabe. An Geldkonten steht wie im Journal der Name des Kontos aus **Bank** dabei. Der Abschnitt bleibt offen, auch nach dem Speichern, solange du auf dem Beleg bleibst.
+
+Bucht Haben die Zahlung getrennt (bar oder privat bezahlt, mit § 13b oder einem abweichenden „Bezahlt am“), steht sie als zweite Buchung mit ihrem Tag darunter. Lässt sich so nicht buchen, steht dort der Grund, etwa ein abgeschlossenes Jahr oder eine leere Kasse.
 
 <a id="als-kleinunternehmer"></a>
 ### Ohne Vorsteuerabzug
@@ -664,7 +697,7 @@ Nicht stornieren lassen sich:
 | Fall | Was stattdessen |
 | --- | --- |
 | Es bleibt eine separate Ausbuchung ohne zugehörige Bankzuordnung offen | Erst die Ausbuchung im [Bankabgleich](bank.md) aufheben, dann stornieren. |
-| Anlagegut | Die Anlage bliebe im Verzeichnis und würde weiter abgeschrieben. Erfasse den Abgang im [Anlagenverzeichnis](anlagen.md). |
+| Anlagegut | Die Anlage bliebe im Verzeichnis und würde weiter abgeschrieben, bei mehreren jede. Erfasse den Abgang im [Anlagenverzeichnis](anlagen.md). |
 | Beim Umzug als offener Posten übernommen (aus Lexware Office, sevDesk, FastBill, BuchhaltungsButler, Accountable oder über den [JSON-Eingang](belegimport.md)) | Er ist im bisherigen Programm gebucht, mit Vorsteuerabzug auch angemeldet; korrigiere den Beleg dort. |
 | Das Jahr des Stornos oder der Zahlung ist abgeschlossen (GmbH, UG) | In ein abgeschlossenes Jahr bucht Haben nichts mehr. Korrigiere den Vorgang mit einer Buchung im offenen Jahr, etwa einer Direktbuchung auf die betroffene Kategorie. |
 | Der Kontenrahmen wurde seit dem Buchen gewechselt | Die Kontonummern bedeuten im neuen Rahmen etwas anderes. |
@@ -695,9 +728,9 @@ Filter, Suche, Zeitraum und Sortierung stehen in der Adresse; ein Link zeigt die
 | Wird ausgelesen | Die KI liest den Beleg gerade. Das Formular ist solange gesperrt. |
 | Zu prüfen | Bereit zur Prüfung, noch nicht gebucht. |
 | Kein Beleg? | Laut KI kein Beleg, noch nicht gebucht, weder abgelegt noch in einer Vorlage. Siehe [Anhänge, die kein Beleg sind](#anhänge-die-kein-beleg-sind). |
-| In Vorlage übernommen | Angekündigter Abschlag oder „Kein Beleg?“ (Vertrag) an einem Dauerbeleg mit derselben Datei; nicht buchbar, „Abschlag laut Schreiben“ (bei negativem Betrag „Betrag laut Schreiben“) statt Positionen, wenn ein Betrag gelesen wurde. |
+| In Vorlage übernommen | Angekündigter Abschlag (nicht bei einer Zeitraum-Abrechnung mit mindestens einem erkannten nicht-null-Wert (Aufwand, Zahlung oder Saldo), auch wenn sie einen künftigen Abschlag nennt) oder „Kein Beleg?“ (Vertrag) an einem Dauerbeleg mit derselben Datei; nicht buchbar, „Abschlag laut Schreiben“ (bei negativem Betrag „Betrag laut Schreiben“) statt Positionen, wenn ein Betrag gelesen wurde. |
 | Abgelegt | Als kein Buchungsbeleg abgelegt oder dieselbe Datei als Ausgangsrechnung übernommen („als Gutschrift“, „als Ausgangsrechnung“); nicht buchbar. Rückgängig zu machen, bei einer Ausgangsrechnung aus derselben Datei erst nach deren Storno. |
-| Prüfen | Die Auslesung ist fehlgeschlagen; der Grund steht am Beleg. |
+| Prüfen | Der Beleg ist nicht ausgelesen; der Grund steht am Beleg. |
 | Gebucht | Festgeschrieben, bar oder privat bezahlt (mit dem Buchen erledigt). Im Kopf der Belegseite, in der Schnellsuche und am Kontakt heißt jeder gebuchte, nicht stornierte Beleg so. |
 | Wartend | Zum Buchen freigegeben, wartet auf den USt-Umrechnungskurs des Monats. Haben versucht die Buchung, sobald der Kurs da ist ([Fremdwährung](belege-ausland.md#fremdwährung)). |
 | Offen | Gebucht, über das Geschäftskonto zu bezahlen, noch keine Zahlung zugeordnet; dahinter „fällig …“, wenn der Beleg eine Fälligkeit hat. |
@@ -711,7 +744,7 @@ Mit **Original herunterladen** im Menü **⋯** bekommst du die Datei so zurück
 
 - § 13b, innergemeinschaftlicher Erwerb und Fremdwährung haben eigene Grenzen, siehe [Belege aus dem Ausland › Grenzen](belege-ausland.md#grenzen).
 - Höchstens ein [eigener Steuersatz](#eigener-steuersatz) je Beleg, bis 25 %, nicht bei § 13b, Erwerb, Fremdwährung oder Einfuhrumsatzsteuer. Ausgangsrechnungen, Kassenbuch, Direktbuchung und Dauerbelege bleiben bei 19, 7 und 0 %; vor dem 1. Juli 2020 bietet Haben nur diese an.
-- Mehrere Kategorien auf einem Beleg nur auf die festen Kategorien, nicht auf frei gewählte Sachkonten, und nur in Euro mit deutscher Umsatzsteuer oder § 13b: nicht mit innergemeinschaftlichem Erwerb, Fremdwährung oder Anlagegut. Solche Teile erfasst du als eigenen Beleg. Die Steuerbehandlung gilt für den ganzen Beleg, nicht je Position.
+- Mehrere Kategorien auf einem Beleg nur auf die festen Kategorien, nicht auf frei gewählte Sachkonten, und nur in Euro mit deutscher Umsatzsteuer oder § 13b: nicht mit innergemeinschaftlichem Erwerb oder Fremdwährung und kein Anlagegut neben anderen Kategorien. Solche Teile erfasst du als eigenen Beleg. Mehrere Anlagegüter auf einem Beleg [gehen](anlagen.md#mehrere-anlagegüter-auf-einer-rechnung). Die Steuerbehandlung gilt für den ganzen Beleg, nicht je Position.
 - Nicht abziehbare Geschenke: auf demselben Beleg zum selben Steuersatz über 0 % keine andere Position mit Vorsteuerabzug außer einer Privatentnahme; kein § 13b oder innergemeinschaftlicher Erwerb, keine Pauschalsteuer nach [§ 37b EStG](https://www.gesetze-im-internet.de/estg/__37b.html).
 - Die Kategorie Hardware ist für geringwertige Wirtschaftsgüter gedacht; was über mehrere Jahre abgeschrieben wird, buchst du als **Anlagegut** (siehe [Anlagen und AfA](anlagen.md)).
 - HEIC-Fotos werden abgelegt, aber weder in der Vorschau angezeigt noch von der KI gelesen.

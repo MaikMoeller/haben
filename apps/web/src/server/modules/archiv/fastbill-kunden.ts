@@ -1,24 +1,28 @@
-import { type FastbillClient, mapFbContactPerson, mapFbCustomer, mapFbCustomerDetails } from "@haben/import";
+import { type FastbillClient, mapFbContactPerson, mapFbCustomer, mapFbCustomerDetails, mapFbCustomerTags } from "@haben/import";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import type { LexofficeImportProgress } from "../../db/schema.ts";
 import { contactPersonInputSchema, insertContactPerson, lockLedgerAccounts, personenkontoBelegtVon } from "../stammdaten/index.ts";
 import type { Save } from "./umzug-lauf.ts";
+import { importLegacyContactTags } from "./umzug-tags.ts";
 
 /*
  * Kunden aus FastBill beim Abruf (fastbill.ts): neu anlegen, über den Namen verknüpfen oder die Rolle ergänzen. Telefon,
  * Leitweg-ID und DATEV-Debitor (#1939) füllen nur leere Felder, damit Werte aus Haben bleiben. Was nicht passt, nennt
  * der Abruf in der Liste der fehlgeschlagenen Belege, solange das Feld in Haben leer ist; ist es dort gefüllt, gibt es
- * nichts mehr zu tun, und die Liste kann leer werden. Der Kunde kommt in jedem Fall. Danach die Ansprechpartner.
+ * nichts mehr zu tun, und die Liste kann leer werden. Der Kunde kommt in jedem Fall. Danach die Tags (#2377) und die
+ * Ansprechpartner.
  */
 
 type Details = ReturnType<typeof mapFbCustomerDetails>;
 
 /** 1. Kunden; FastBill führt keine Lieferanten als Kontakte */
 export async function importFastbillCustomers(actor: string, client: FastbillClient, progress: LexofficeImportProgress, save: Save) {
+  const tags = new Map<string, string[] | null>();
   for await (const raw of client.customers()) {
     const contact = mapFbCustomer(raw);
+    tags.set(contact.fastbillId, mapFbCustomerTags(raw));
     const details = mapFbCustomerDetails(raw);
     let problems: string[] = [];
     await withActor(actor, async (tx) => {
@@ -60,7 +64,21 @@ export async function importFastbillCustomers(actor: string, client: FastbillCli
       });
     await save();
   }
+  await importFastbillTags(actor, tags, progress);
   await importFastbillContactPersons(actor, client, save);
+}
+
+/** Tags aller Kunden in einem Schritt; `null` steht für Tags in einer Form, die Haben nicht kennt */
+async function importFastbillTags(actor: string, tags: ReadonlyMap<string, string[] | null>, progress: LexofficeImportProgress) {
+  const known = new Map([...tags].flatMap(([id, names]) => (names?.length ? [[id, names] as const] : [])));
+  await importLegacyContactTags(actor, "fastbill", async () => known, progress);
+  const unknown = [...tags.values()].filter((names) => names === null).length;
+  if (unknown > 0)
+    progress.failed.push({
+      lexofficeId: "fastbill/tags/form",
+      number: "Tags der Kunden",
+      message: `bei ${unknown} ${unknown === 1 ? "Kunde" : "Kunden"} nicht übernommen. FastBill liefert sie in einer Form, die Haben nicht kennt.`,
+    });
 }
 
 /**

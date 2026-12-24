@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapFbContactPerson, mapFbCustomerDetails } from "./kunden.ts";
+import { mapFbContactPerson, mapFbCustomerDetails, mapFbCustomerTags } from "./kunden.ts";
 
 /*
  * Weitere Angaben der Kunden aus customer.get und ihre Ansprechpartner aus contact.get (#1939). Feldnamen nach der
@@ -49,6 +49,27 @@ describe("mapFbCustomerDetails", () => {
 
   it("ein Debitor als Zahl wie im echten Konto", () => {
     expect(mapFbCustomerDetails({ CUSTOMER_ID: "8", CUSTOMER_ACCOUNT: 69_999 }).debitorNr).toBe(69_999);
+  });
+});
+
+describe("mapFbCustomerTags", () => {
+  const tags = (TAGS?: unknown) => mapFbCustomerTags({ CUSTOMER_ID: "11", TAGS });
+
+  it("trennt den Text an Kommas, ohne Leere und Doppelte", () => {
+    expect(tags("Messe, Stammkunde,, Messe ")).toEqual(["Messe", "Stammkunde"]);
+    expect(tags(2026)).toEqual(["2026"]);
+  });
+
+  it("nimmt auch eine Liste", () => {
+    expect(tags(["Messe", "Nord, Süd"])).toEqual(["Messe", "Nord", "Süd"]);
+  });
+
+  it("findet ohne Angabe keine Tags", () => {
+    expect([tags(), tags(null), tags(""), tags([])]).toEqual([[], [], [], []]);
+  });
+
+  it("gibt null bei einer Form, die Haben nicht kennt", () => {
+    expect([tags({ TAG: "Messe" }), tags([{ NAME: "Messe" }]), tags([null])]).toEqual([null, null, null]);
   });
 });
 

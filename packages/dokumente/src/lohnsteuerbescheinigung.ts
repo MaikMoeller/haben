@@ -6,8 +6,9 @@ import { renderLohnPdf } from "./pdf.ts";
  * Ausdruck der elektronischen Lohnsteuerbescheinigung für den Arbeitnehmer (§ 41b Abs. 1 Satz 3 EStG) nach dem amtlichen
  * Muster: BMF-Schreiben vom 29.8.2025, „Ausdruck der elektronischen Lohnsteuerbescheinigung für 2026“
  * (https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Lohnsteuer/2025-08-29-ausdruck-elektr-lstbesch-2026.html).
- * Zeilen und Texte wie im Muster; leer bleibt, was Haben nicht abrechnet. Bis 2025 stand in Zeile 28 der Beitrag zur privaten
- * Kranken- und Pflege-Pflichtversicherung (lstb202501.xsd), ab 2026 steht er links bei den Lohnsteuerabzugsmerkmalen.
+ * Zeilen und Texte wie im Muster; leer bleibt, was Haben nicht abrechnet. Das Muster 2025 nennt in Zeile 28 den Beitrag zur privaten
+ * Kranken- und Pflege-Pflichtversicherung oder die Mindestvorsorgepauschale (BMF-Schreiben vom 20.2.2025).
+ * Ab 2026 steht der Beitrag links bei den Lohnsteuerabzugsmerkmalen.
  * Vor der Übermittlung entsteht nur ein Entwurf: Der Ausdruck bescheinigt maschinell übermittelte Daten mit Transferticket.
  */
 
@@ -21,6 +22,8 @@ export interface LstbAusdruckDocument {
   uebermittlung: { datum: string; transferTicket: string; korrektur: boolean; storniert: boolean } | null;
   heute: string;
 }
+
+const ZEILE_28_BIS_2025 = "Beiträge zur privaten Kranken- und Pflege-Pflichtversicherung oder Mindestvorsorgepauschale";
 
 const betrag = (cents: number) => (cents === 0 ? "" : formatDecimal(cents));
 const zahl = (tausendstel: number) => (tausendstel / 1000).toLocaleString("de-DE", { maximumFractionDigits: 3 });
@@ -112,9 +115,7 @@ export function lstbAusdruckPdfData({ werte: w, angaben: { arbeitnehmer: n, arbe
       zeile("25.", "Arbeitnehmerbeiträge zur gesetzlichen Krankenversicherung", betrag(w.kvArbeitnehmer)),
       zeile("26.", "Arbeitnehmerbeiträge zur sozialen Pflegeversicherung", betrag(w.pvArbeitnehmer)),
       zeile("27.", "Arbeitnehmerbeiträge zur Arbeitslosenversicherung", betrag(w.avArbeitnehmer)),
-      ab2026
-        ? zeile("28.", "unbesetzt")
-        : zeile("28.", "Beiträge zur privaten Kranken- und Pflege-Pflichtversicherung", w.pkvBasis ? betrag(w.pkvBasis.jahr) : leer),
+      ab2026 ? zeile("28.", "unbesetzt") : zeile("28.", ZEILE_28_BIS_2025, w.pkvBasis ? betrag(w.pkvBasis.jahr) : leer),
       zeile("29.", "Bemessungsgrundlage für den Versorgungsfreibetrag zu 8."),
       zeile("30.", "Maßgebendes Kalenderjahr des Versorgungsbeginns zu 8. und/oder 9."),
       zeile("31.", "Zu 8. bei unterjähriger Zahlung: Erster und letzter Monat, für den Versorgungsbezüge gezahlt wurden"),

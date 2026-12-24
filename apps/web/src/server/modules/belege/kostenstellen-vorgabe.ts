@@ -9,6 +9,7 @@ import {
   schreibePositionenAusZeilen,
   sperreKostenstellen,
   type Belegposition,
+  type Belegzeile,
   type NeuePosition,
 } from "./positionen.ts";
 
@@ -59,7 +60,7 @@ type Betrag = { taxRate: BasisPoints; net: Cents; tax: Cents; originalNet?: Cent
 
 /**
  * Positionen nach der Auslesung mit der Vorgabe: Erkannte Belegzeilen gehen vor, sie ergeben eine Position je Zeile statt
- * einer je Steuersatz (#1975). Ohne Beträge bleibt nur die leere Position, damit die Vorgabe nicht verloren geht.
+ * einer je Steuersatz (#1975); eine Zeile mit eigener Kategorie (#3636) nimmt die Vorgabe nach dieser. Ohne Beträge bleibt nur die leere Position, damit die Vorgabe nicht verloren geht.
  */
 export async function schreibePositionenMitVorgabe(
   tx: Tx,
@@ -67,10 +68,12 @@ export async function schreibePositionenMitVorgabe(
   vorgabe: Vorgabe,
   kontierung: Kontierung,
   amounts: readonly Betrag[],
-  zeilen: readonly { description: string; taxRate: BasisPoints; net: Cents }[] = [],
+  zeilen: readonly Belegzeile[] = [],
 ): Promise<void> {
-  const beleg = { ...kontierung, ownAccountId: null, ...(ohneKostenstelle(kontierung.category) ? OHNE_VORGABE : vorgabe) };
-  if (zeilen.length > 0) await schreibePositionenAusZeilen(tx, documentId, zeilen, beleg, amounts);
+  const mitVorgabe = <K extends Pick<Belegposition, "category">>(k: K) => ({ ...k, ...(ohneKostenstelle(k.category) ? OHNE_VORGABE : vorgabe) });
+  const beleg = { ...mitVorgabe(kontierung), ownAccountId: null };
+  const eigene = zeilen.map((zeile) => (zeile.kontierung ? { ...zeile, kontierung: mitVorgabe(zeile.kontierung) } : zeile));
+  if (eigene.length > 0) await schreibePositionenAusZeilen(tx, documentId, eigene, beleg, amounts);
   else if (amounts.length > 0) await schreibePositionenAusBeleg(tx, documentId, beleg, amounts);
   else await schreibePositionen(tx, documentId, vorgabePosition(vorgabe, kontierung.fremd));
 }

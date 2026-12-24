@@ -20,7 +20,7 @@ import type { Kontext } from "./kontext.ts";
  * Soli und Gewerbesteuer aus der Steuerberechnung des Abschlusses (kapgSteuernJahr). Abgezogen wird, was im Bankabgleich
  * mit Steuerart und Bezugsjahr zugeordnet ist (Vorauszahlungen, Teilzahlungen, einbehaltene Kapitalertragsteuer); die Vorauszahlungen der Vorschau
  * betreffen nur das laufende Jahr. Solange eine Voranmeldung des Jahres fehlt, steht ihre Steuer als laufende Umsatzsteuer
- * in der Vorschau (umsatzsteuer.ts) und die Abschlusszahlung noch nicht.
+ * in der Vorschau (umsatzsteuer.ts, ohne Überfälliges vor dem Beginn der Fristen) und die Abschlusszahlung noch nicht.
  */
 
 /** Jahre, deren Nachzahlung die Vorschau zeigt: die beiden letzten vor dem laufenden */

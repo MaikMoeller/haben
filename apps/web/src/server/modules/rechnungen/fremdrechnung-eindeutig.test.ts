@@ -19,6 +19,8 @@ const vorschlag = (over: Partial<ForeignInvoiceProposal> = {}): ForeignInvoicePr
   serviceFrom: "2026-11-28",
   serviceTo: "2026-11-28",
   taxTreatment: "regulaer",
+  kost1Id: null,
+  kost2Id: null,
   taxes: [{ rate: 1900, net: 2_513, tax: 477 }],
   assetDisposal: false,
   contactId: KUNDE,
@@ -58,6 +60,8 @@ describe("Eindeutige Ausgangsrechnung aus dem Fremdsystem", () => {
         buyerOrderReference: "",
         sellerOrderReference: "",
         paymentReference: "PAYPAL-TEST-0001",
+        kost1Id: null,
+        kost2Id: null,
       },
     });
   });

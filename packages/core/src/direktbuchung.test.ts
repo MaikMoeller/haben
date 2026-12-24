@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { DARLEHEN_KONTEN } from "./darlehen.ts";
-import { DIRECT_BOOKING_TEXT, DIRECT_BOOKINGS, directBookingLabel, directBookingsFor, directBookingText, directPosting } from "./direktbuchung.ts";
+import {
+  DIRECT_BOOKING_TEXT,
+  DIRECT_BOOKINGS,
+  directBookingLabel,
+  directBookingsFor,
+  directBookingText,
+  directPosting,
+  istDirektbuchung,
+} from "./direktbuchung.ts";
 import { ACCOUNTS, EXPENSE_CATEGORIES } from "./kontenplan.ts";
 
 describe("Buchungstext einer Buchung ohne Beleg", () => {
@@ -113,5 +121,21 @@ describe("Mahngebühren und Verzugszinsen an Lieferanten (#610)", () => {
     ]);
     expect(directPosting("mahnerloes", 500, "SKR04", "einzelunternehmen").map((l) => l.account)).toEqual(["1800", "7100"]);
     expect(DIRECT_BOOKING_TEXT.mahnerloes).toBe("Mahngebühren und Zinsen");
+  });
+});
+
+describe("Notiz nur an Direktbuchungen (#2438)", () => {
+  it.each([
+    ["Rechnung", { kind: "invoice", invoiceId: "r1" }],
+    ["Beleg", { kind: "document", documentId: "b1" }],
+    ["Voranmeldung", { kind: "ustVorauszahlung", vatReturnId: "v1" }],
+    ["Gegenzeile", { kind: "gebuehren", reversesId: "z1" }],
+    ["Kursdifferenz", { kind: "kursdifferenz" }],
+  ])("keine Notiz an: %s", (_name, zuordnung) => {
+    expect(istDirektbuchung(zuordnung)).toBe(false);
+  });
+
+  it("aber an der USt-Vorauszahlung ohne Bezug auf eine Voranmeldung", () => {
+    expect(istDirektbuchung({ kind: "ustVorauszahlung", vatReturnId: null })).toBe(true);
   });
 });

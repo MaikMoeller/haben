@@ -19,13 +19,15 @@ export interface RowCandidate<T> {
   title: string;
   value: T | null;
   errors: string[];
+  /** Was die Vorschau an einer neuen Zeile nennt, die übernommen wird, etwa ein gekürzter Tag */
+  hint?: string | null;
   keys: DuplicateKey[];
   /** Schlüssel, unter denen eine neue Zeile in derselben Datei wiedergefunden werden kann. Standard: keys. */
   rememberKeys?: DuplicateKey[];
 }
 
 export type PlannedRow<T> =
-  | { line: number; title: string; status: "neu"; value: T; message: null }
+  | { line: number; title: string; status: "neu"; value: T; message: string | null }
   | { line: number; title: string; status: "dublette"; value: null; message: string }
   | { line: number; title: string; status: "fehler"; value: null; message: string };
 
@@ -50,7 +52,7 @@ export function planRows<T>(candidates: readonly RowCandidate<T>[], existing: re
       const identifier = id(key);
       if (!inFile.has(identifier)) inFile.set(identifier, row.line);
     }
-    return { ...base, status: "neu", value: row.value, message: null };
+    return { ...base, status: "neu", value: row.value, message: row.hint ?? null };
   });
 }
 

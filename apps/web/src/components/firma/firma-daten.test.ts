@@ -52,6 +52,9 @@ function frueher({ form, company, rechtsform, skonto, fees, privatanteile }: Ein
     foundedOn: text("foundedOn") || null,
     // Nach der Teilung dazugekommen: Beginn des Wirtschaftsjahres (#2881), Test unten
     wirtschaftsjahrBeginn: gesellschaft ? Number(text("wirtschaftsjahrBeginn") || company.wirtschaftsjahrBeginn) : 1,
+    // Nach der Teilung dazugekommen: erste Voranmeldung und Jahreserklärung aus Haben (#3662)
+    ersteVoranmeldung: text("ersteVoranmeldung") || null,
+    ersteJahreserklaerung: Number(text("ersteJahreserklaerung")) || null,
     ohneVorsteuerabzug: form.get("ohneVorsteuerabzug") === "on",
     einkunftsart: text("einkunftsart") === "gewerbe" ? "gewerbe" : text("einkunftsart") === "selbstaendig" ? "selbstaendig" : null,
     taetigkeit: text("taetigkeit"),

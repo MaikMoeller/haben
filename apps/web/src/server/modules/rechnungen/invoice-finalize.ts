@@ -256,6 +256,8 @@ export async function finalizeDraft(tx: Tx, id: string, umsatzStand: UmsatzStand
           seller,
           // Ab hier gilt die Kopie des Zahlungskontos im Verkäufer; ohne Verweis lässt sich das Konto löschen (#1887)
           bankverbindungId: null,
+          // Ebenso das Markenprofil (#245): Mahnung, Storno und Kopie finden es über seller.profil
+          letterheadProfileId: null,
           buyer,
           net: totals.net,
           tax: totals.tax,

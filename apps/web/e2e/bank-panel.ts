@@ -63,6 +63,8 @@ const nennt = (url: URL, feld: string) => serverfunktion(url) && Boolean(url.sea
 export const listenabruf = (url: URL) => nennt(url, "sort");
 /** Der Abruf der Details eines Umsatzes beim Wechsel */
 export const detailabruf = (url: URL) => nennt(url, "umsatz") && !listenabruf(url);
+/** Eine Buchung: Ihre Angaben stehen im Rumpf der Anfrage, nicht in der Adresse */
+export const buchungsabruf = (url: URL) => serverfunktion(url) && !url.searchParams.has("payload");
 
 /** Hält die Serverfunktionen an (`welche`, sonst alle), bis `freigeben` sie weiterlaufen lässt: So steht ein Wechsel, bis seine Antwort kommt */
 export async function serverAnhalten(page: Page, welche = serverfunktion) {

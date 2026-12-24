@@ -47,6 +47,20 @@ export function mapFbCustomerDetails(c: FbCustomer): FbCustomerDetails {
   return { telefon: phone.telefon, leitwegId, debitorNr: debitor.ok ? debitor.value : null, problems };
 }
 
+/**
+ * Tags des Kunden aus `TAGS` (customer.get, https://apidocs.fastbill.com/fastbill/de/customer.html; Hilfe „Tags in
+ * Kundenprofilen“, https://support.fastbill.com/hc/de/articles/201791387). Die Doku nennt keine Form. Die Clients für die API
+ * führen das Feld als Text (fastbill-php-sdk von FastBill, Airbyte), einer beschreibt ihn als mit Komma getrennt
+ * (fabienbutz/fastbill-mcp). Eine Liste aus Texten geht deshalb auch; null: eine andere Form, die der Abruf meldet.
+ */
+export function mapFbCustomerTags(c: FbCustomer): string[] | null {
+  const raw = c.TAGS ?? "";
+  const parts = Array.isArray(raw) ? raw : [raw];
+  if (!parts.every((part) => typeof part === "string" || typeof part === "number")) return null;
+  const names = parts.flatMap((part) => String(part).split(",")).map((name) => name.trim());
+  return [...new Set(names.filter(Boolean))];
+}
+
 export interface FbContactPersonMapped {
   /** CUSTOMER_ID des Kunden, an dem die Person hängt */
   customerId: string;

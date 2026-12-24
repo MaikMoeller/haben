@@ -29,6 +29,8 @@ interface SheetLine {
   unitPrice: string;
   rate: string;
   net: string;
+  /** Textzeile nach der Position (#1210) */
+  textAfterFormatted?: FormattedTextRun[] | null;
   /** Zwischensumme nach der Position (#2084) */
   subtotal?: Row;
 }
@@ -75,7 +77,13 @@ export function sheetText(data: SheetData): SheetTextPart[] {
           data.hideVatColumn ? null : line.rate,
           line.net,
         ]).join(" "),
-        ...filled([line.kindLabel ?? line.tag, line.kind ? data.labels?.notInTotal : null, plain(line.detailFormatted), line.discount]),
+        ...filled([
+          line.kindLabel ?? line.tag,
+          line.kind ? data.labels?.notInTotal : null,
+          plain(line.detailFormatted),
+          line.discount,
+          plain(line.textAfterFormatted),
+        ]),
         ...(line.subtotal ? [row(line.subtotal)] : []),
       ]),
     },

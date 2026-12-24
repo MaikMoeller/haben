@@ -18,7 +18,7 @@ import { hasRecurringCostCenter, pruefeVorlagenKostenstellen } from "./recurring
 import { invoiceForDate } from "./recurring-invoice-for-date.ts";
 import { planRecurringRun } from "./recurring-schedule.ts";
 import { recurringInputSchema, type recurringPatchSchema, type RecurringInput } from "./recurring-schema.ts";
-import { contactRoleProblem, loadCompany, validMandateOn, type Company } from "../stammdaten/index.ts";
+import { contactRoleProblem, loadCompany, markenprofilProblem, validMandateOn, type Company } from "../stammdaten/index.ts";
 import { effectivePriceMode } from "./draft-schema.ts";
 import { createDraft } from "./invoice-drafts.ts";
 import { finalizeInvoice } from "./invoice-finalize.ts";
@@ -108,10 +108,17 @@ async function checkCustomer(tx: Tx, contactId: string) {
   if (problem) throw new RecurringError(problem);
 }
 
+/** Ein gewähltes Markenprofil muss es geben (#245) */
+async function checkProfil(tx: Tx, profil: string | null | undefined) {
+  const problem = await markenprofilProblem(tx, profil);
+  if (problem) throw new RecurringError(problem, { felder: ["letterheadProfileId"] });
+}
+
 export async function createRecurring(actor: string, input: RecurringInput): Promise<RecurringInvoice> {
   return withActor(actor, async (tx) => {
     const row = values(input);
     await checkCustomer(tx, row.contactId);
+    await checkProfil(tx, row.letterheadProfileId);
     await pruefeVorlagenKostenstellen(tx, row.lines);
     const [created] = await tx.insert(schema.recurringInvoices).values(row).returning();
     return created!;
@@ -155,6 +162,7 @@ async function saveRecurringUpdate(actor: string, id: string, changes: (previous
     if (Object.keys(row).length === 0) return previous;
     // Nur ein neuer Kunde wird geprüft: ein Kontakt, der inzwischen kein Kunde mehr ist, bleibt an der Vorlage
     if (row.contactId !== undefined && row.contactId !== previous.contactId) await checkCustomer(tx, row.contactId);
+    if (row.letterheadProfileId && row.letterheadProfileId !== previous.letterheadProfileId) await checkProfil(tx, row.letterheadProfileId);
     if (row.lines) await pruefeVorlagenKostenstellen(tx, row.lines, previous.lines);
     // Unveränderter Termin: Ankertag behalten, sonst würde aus dem Monatsletzten nach dem Speichern am 30.11. der 30.
     // Nur bei Monaten: Wochenläufe schieben den Termin, nicht den Ankertag

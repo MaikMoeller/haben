@@ -1,5 +1,5 @@
 import { ACCENT_PATTERN } from "@haben/core";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import type { Logo } from "@haben/dokumente";
@@ -51,7 +51,13 @@ export async function saveNavMark(actor: string, input: NavMarkInput): Promise<v
         : { navLogo: true };
   await loadCompany();
   await withActor(actor, async (tx) => {
-    if (choice.art === "logo" && (await tx.select({ id: schema.companyLogo.id }).from(schema.companyLogo)).length === 0) {
+    // Die Navigation zeigt das Logo des Standardprofils (#245)
+    const profiles = schema.letterheadProfiles;
+    const mitLogo = await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(and(eq(profiles.isDefault, true), isNotNull(profiles.logo)));
+    if (choice.art === "logo" && mitLogo.length === 0) {
       throw new NavMarkError("Es gibt noch kein Logo. Lade es unter Einstellungen › Beleggestaltung hoch.");
     }
     await tx

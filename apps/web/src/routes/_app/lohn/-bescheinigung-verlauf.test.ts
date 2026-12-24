@@ -30,4 +30,10 @@ describe("lstbHistory", () => {
     expect(fehler?.status.label).toBe("Fehler");
     expect(lstbHistory([versuch(0, "portal")])[0]?.error).toBeUndefined();
   });
+
+  it("nennt nach der Klärung einer unklaren Übermittlung den Nachweis des Eingangs (#2941)", () => {
+    const nachweis = "Eingang bestätigt: Telefonat mit dem Finanzamt am 23.12.2026";
+    expect(lstbHistory([{ ...versuch(0, "send"), message: nachweis }])[0]?.facts).toContain(nachweis);
+    expect(lstbHistory([{ ...versuch(0, "send"), transferTicket: "et9f3k2m7q1x" }])[0]?.facts).toContain("Transferticket et9f3k2m7q1x");
+  });
 });

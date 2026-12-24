@@ -1,5 +1,5 @@
 import { userMessage } from "../../errors.ts";
-import { ACCOUNTS, periodRange, type VatPeriod, type OwnInvoiceVerdict } from "@haben/core";
+import { abziehbarerAnteil, ACCOUNTS, periodRange, type VatPeriod, type OwnInvoiceVerdict } from "@haben/core";
 import { readEInvoice } from "@haben/dokumente";
 import { and, desc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { loadCompany } from "../stammdaten/index.ts";
@@ -30,13 +30,14 @@ import { documentFileProblem } from "./belegdatei.ts";
 import { belegHinweis, detectBeleg, partiesOfEInvoice, partiesOfExtraction } from "./own-invoice.ts";
 import { pdfTextLines } from "./pdf-text.ts";
 import { textebeneNachUpload } from "../textebene/index.ts";
-import { vorschlaege } from "./vorschlaege.ts";
+import { mitPositionsvorschlag, vorschlaege } from "./vorschlaege.ts";
 import { euroAmounts } from "./belegbetraege.ts";
 import { totalsOf } from "./belegbuchung.ts";
 import { confirmationOnSave } from "./average-rate-confirmation-save.ts";
 import { ladeVorgabe, schreibePositionenMitVorgabe } from "./kostenstellen-vorgabe.ts";
 import { loadPositionen } from "./positionen.ts";
 import { resolveRate } from "./kurs.ts";
+import { hinweiseAmBeleg } from "./steuersatz-lesen.ts";
 import { LAUT_BELEG, lautBelegAus } from "./laut-beleg.ts";
 import { DocumentError } from "./document-error.ts";
 import { type DocumentInput, gueltigesBezahltAm } from "./beleg-schema.ts";
@@ -78,7 +79,7 @@ async function applyFields(
   const fields = keinBeleg ? ohneBelegdaten(ausgelesen) : ausgelesen;
   const keineAusgabe = Boolean(hint) || keinBeleg;
   const company = await loadCompany();
-  const { category, payment, privateShare } = await vorschlaege(fields, categoryKnown, keineAusgabe, company.privateShares);
+  const { category, payment, privateShare, positionen } = await vorschlaege(fields, categoryKnown, keineAusgabe, company.privateShares);
   await withActor(actor, async (tx) => {
     const [doc] = await tx.select().from(schema.documents).where(eq(schema.documents.id, id)).for("update");
     if (!doc || doc.lockedAt) return;
@@ -109,8 +110,8 @@ async function applyFields(
       null,
       company.tageskurs,
     );
-    // Mit dem Kurs des Monats ist der Hinweis auf den fehlenden Kurs erledigt
-    const rateWarnings = rate.exchangeRate ? fields.warnings.filter((w) => !w.startsWith(`Währung ${fields.currency}`)) : fields.warnings;
+    // Mit dem Kurs des Monats ist der Hinweis auf den fehlenden Kurs erledigt, ohne Vorsteuerabzug der auf den Haken § 24
+    const rateWarnings = hinweiseAmBeleg(fields, Boolean(rate.exchangeRate), abziehbarerAnteil(company, doc.vorsteuerAnteil) > 0);
     const warnings = hint ? [hint, ...rateWarnings.filter((w) => !w.startsWith(KEIN_BELEG_HINWEIS))] : rateWarnings;
     // Der Beleg weist bei § 13b 0 % aus; gebucht wird mit dem Satz, den der Leistungsempfänger schuldet (§ 12 Abs. 1
     // UStG, 19 %; einen ermäßigten Satz stellt der Nutzer von Hand ein). Die Zeilen ziehen mit, sonst passten sie nicht
@@ -130,7 +131,8 @@ async function applyFields(
     // Neu ausgelesen gilt die ausgelesene Kategorie als Position je Satz, der Privatanteil der Firmendaten gleich
     // abgespalten (#1975); frühere Positionen passten zu den alten Beträgen, nur ihre Kostenstelle bleibt (#3501)
     const kontierung = { category, privateShare, fremd: fields.currency !== "EUR" };
-    await schreibePositionenMitVorgabe(tx, id, vorgabe, kontierung, amounts, (fields.positionen ?? []).map(mitSatz));
+    const zeilen = mitPositionsvorschlag((fields.positionen ?? []).map(mitSatz), positionen, { ...fields, reverseCharge }, company.privateShares);
+    await schreibePositionenMitVorgabe(tx, id, vorgabe, kontierung, amounts, zeilen);
     await tx
       .update(schema.documents)
       .set({
@@ -336,8 +338,8 @@ export async function uploadDocument(actor: string, file: { bytes: Uint8Array; f
   return { id, duplicate: false };
 }
 
-export async function updateDocument(actor: string, id: string, input: DocumentInput): Promise<void> {
-  await withActor(actor, (tx) => updateDocumentIn(tx, id, input));
+export async function updateDocument(actor: string, id: string, input: DocumentInput): Promise<string> {
+  return withActor(actor, (tx) => updateDocumentIn(tx, id, input));
 }
 
 export async function getDocument(id: string) {

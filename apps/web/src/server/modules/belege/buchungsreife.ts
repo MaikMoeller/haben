@@ -10,7 +10,10 @@ import {
   elektroAvailable,
   isCustomRate,
   VOLLER_ABZUG,
+  assetDateIssue,
   assetIssues,
+  datumDeutsch,
+  LETZTES_ANLAGEDATUM,
   maxDegressiveRate,
   privatZulaessig,
   satzIssues,
@@ -45,6 +48,7 @@ import type { Document, DocumentAmount } from "./documents.ts";
 type DocumentMitZustand = Document & { inVorlage?: boolean };
 import { abrechnungBetragIssues, abrechnungKontierung } from "./abrechnung-buchungsreife.ts";
 import { einfuhrumsatzsteuerProbleme } from "./buchungsreife-einfuhr.ts";
+import { anlageDerKontierung, anlagenDesBelegs, anlagenZuordnungIssues } from "./anlagen-des-belegs.ts";
 import { type Belegposition, belegKategorie, ganzPrivat, istEntnahme } from "./positionen.ts";
 import { splitBookingIssues, splitLines } from "./splits.ts";
 import { VORLAGE_BUCHEN_TEXT, vorlagegrundlageInTx } from "./vorlagegrundlage.ts";
@@ -106,16 +110,19 @@ export function bookingIssues(
  * Entnahmen oder nur Entnahmen (ganzPrivat) brauchen nur Positionen, die je Satz die Beträge ergeben; mehrere prüft
  * splitBookingIssues wie eine Aufteilung.
  */
-function kontierungIssues(doc: Document, amounts: DocumentAmount[], positionen: readonly Belegposition[], rechtsform?: Rechtsform): string[] {
-  if (positionen.length === 0 || positionen.some((p) => p.category === null)) return ["Kategorie fehlt"];
-  if (doc.abrechnung) return abrechnungKontierung(amounts, positionen, rechtsform);
-  const eine = einzigeKontierung(positionen, (p) => JSON.stringify([p.category, p.ownAccountId, p.kost1Id ?? null, p.kost2Id ?? null]));
+function kontierungIssues(doc: Document, amounts: DocumentAmount[], positionen: readonly Belegposition[], rechtsform?: Rechtsform): BookingIssue[] {
+  const anPositionen = (texts: string[]) => texts.map((text): BookingIssue => ({ text, feld: "positions" }));
+  if (positionen.length === 0 || positionen.some((p) => p.category === null)) return anPositionen(["Kategorie fehlt"]);
+  if (doc.abrechnung) return anPositionen(abrechnungKontierung(amounts, positionen, rechtsform, doc.furtherAssets));
+  const eine = einzigeKontierung(positionen, (p) =>
+    JSON.stringify([p.category, p.ownAccountId, p.kost1Id ?? null, p.kost2Id ?? null, anlageDerKontierung(doc, p)]),
+  );
   if (!eine && !ganzPrivat(positionen)) return splitBookingIssues(doc, amounts, positionen, rechtsform);
   const issues: string[] = [];
   // Eine Entnahme gibt es nur im Einzelunternehmen; in GmbH und UG ist privat Genutztes Arbeitslohn oder verdeckte
   // Gewinnausschüttung (privatZulaessig, wie in der Buchung)
   if (rechtsform && !privatZulaessig(rechtsform) && positionen.some(istEntnahme)) issues.push("Einen Privatanteil gibt es nur im Einzelunternehmen");
-  return [...issues, ...satzIssues(splitLines(positionen), amounts)];
+  return anPositionen([...issues, ...satzIssues(splitLines(positionen), amounts)]);
 }
 
 /**
@@ -142,7 +149,7 @@ export function pageBookingIssues(
   return [
     ...bookingIssueList(doc, amounts, todayDate, positionen, company.rechtsform, undefined, deductible, company.tageskurs, anteil),
     ...betriebeVorsteuerHinweise(doc, amounts, vorgaben && wirksameAnteile(vorgaben, ohneAbzug), leistungNochNichtAusgefuehrt(doc, positionen)),
-    ...(company.ohneSphaere ? [{ text: company.ohneSphaere, feld: "positions" as const }] : []),
+    ...(company.ohneSphaere ? [{ text: company.ohneSphaere }] : []),
   ];
 }
 
@@ -190,7 +197,6 @@ export function bookingIssueList(
   // Vorlagegrundlage (#3298): abgelegt oder in eine Vorlage übernommen, nie buchen; kein Betrag, keine Ausgabe
   if (doc.abgelegtAm || doc.inVorlage) return [{ text: VORLAGE_BUCHEN_TEXT }];
   const issues: BookingIssue[] = [];
-  const add = (...texts: string[]) => issues.push(...texts.map((text) => ({ text })));
   const amFeld = (feld: keyof DocumentInput, ...texts: string[]) => issues.push(...texts.map((text) => ({ text, feld })));
   const category = belegKategorie(positionen);
   // Die Vorgaben richten sich nach dem Tag der Leistung (§ 27 Abs. 1 UStG); ohne Belegdatum nach heute
@@ -207,27 +213,27 @@ export function bookingIssueList(
   };
   const rateProblem = customRateProblem(rateCheck);
   // Am Haken § 24 steht nur die Bitte um Bestätigung: Mit Haken wäre sie weg. Andere Gründe (Einfuhrumsatzsteuer,
-  // Fremdwährung, zwei eigene Sätze) bleiben auch mit Haken und stehen ohne Feld
+  // Fremdwährung, zwei eigene Sätze) bleiben auch mit Haken und liegen am Satz der Positionen
   const onlyConfirmation = customRateProblem({ ...rateCheck, averageTaxRateApplies: true }) === null;
-  if (rateProblem) issues.push({ text: rateProblem.replace(/\.$/, ""), ...(onlyConfirmation ? { feld: "averageTaxRateApplies" as const } : {}) });
+  if (rateProblem) amFeld(onlyConfirmation ? "averageTaxRateApplies" : "positions", rateProblem.replace(/\.$/, ""));
   if (!doc.supplierName) amFeld("supplierName", "Lieferant fehlt");
   if (!doc.documentDate) amFeld("documentDate", "Belegdatum fehlt");
   // „Bezahlt am“ (#3625): nur bei privat bezahlt, nie vor dem Belegdatum und nicht in der Zukunft; ein Entwurf verstößt nicht dagegen (Schema)
-  if (doc.paidAt != null && doc.payment !== "privat") add("„Bezahlt am“ gibt es nur bei „Privat bezahlt (Privateinlage)“");
+  if (doc.paidAt != null && doc.payment !== "privat") issues.push({ text: "„Bezahlt am“ gibt es nur bei „Privat bezahlt (Privateinlage)“" });
   else if (doc.paidAt != null && doc.documentDate !== null && doc.paidAt < doc.documentDate)
     issues.push({ text: "„Bezahlt am“ darf nicht vor dem Belegdatum liegen", feld: "paidAt" });
   else if (doc.paidAt != null && doc.paidAt > todayDate) issues.push({ text: "„Bezahlt am“ darf nicht in der Zukunft liegen", feld: "paidAt" });
-  amFeld("positions", ...kontierungIssues(doc, amounts, positionen, rechtsform));
+  issues.push(...kontierungIssues(doc, amounts, positionen, rechtsform));
   // Die Betragsprobe gegen den Saldo gilt auch auf dem Server (#3212): Die Maske nennt denselben Satz, ein Entwurf mit
   // falschem Vorzeichen im Feld ließe sich aber speichern, und die Richtung steht im Merker (`saldo`), nicht im Betrag.
   issues.push(...abrechnungBetragIssues(doc, amounts, positionen));
   // Nicht abziehbare Geschenke (#2474): ohne Vorsteuer zu ihrem Satz, nicht mit § 13b oder Erwerb
   const ohneAbzug = vorsteuerabzugProblem(positionen, doc.reverseCharge, anteil);
-  if (ohneAbzug) add(ohneAbzug);
+  if (ohneAbzug) amFeld("positions", ohneAbzug);
   const foreign = doc.currency !== "EUR";
   const kurs = foreign ? kursHinweis(doc, todayDate, tageskurs) : null;
   if (kurs) issues.push({ text: kurs, feld: "exchangeRate" });
-  if (foreign && amounts.some((a) => a.originalNet === null || a.originalTax === null)) add(`Beträge in ${doc.currency} fehlen`);
+  if (foreign && amounts.some((a) => a.originalNet === null || a.originalTax === null)) amFeld("positions", `Beträge in ${doc.currency} fehlen`);
   // Bei Fremdwährung zählen die Beträge laut Beleg; ohne Kurs stehen die Euro-Beträge noch auf 0
   const values = foreign ? amounts.map((a) => ({ net: a.originalNet ?? 0, tax: a.originalTax ?? 0 })) : amounts;
   if (values.length === 0 || values.every((a) => a.net === 0 && a.tax === 0)) amFeld("positions", "Beträge fehlen");
@@ -235,28 +241,49 @@ export function bookingIssueList(
   else if (foreign && doc.exchangeRate && amounts.every((a) => a.net === 0 && a.tax === 0)) amFeld("exchangeRate", "Umgerechnet 0,00 €, bitte den Kurs prüfen");
   // Vor #331 ließ sich die selbst geschuldete Steuer von Hand ändern; solche Entwürfe erst neu speichern
   if (doc.reverseCharge && !foreign && amounts.some((a) => a.tax !== taxOf(a.net, a.taxRate))) {
-    add(`${doc.reverseCharge === "ig_erwerb" ? "Erwerbsteuer" : "Steuer § 13b"} passt nicht zu Netto und Satz; öffne den Beleg und speichere ihn`);
+    amFeld(
+      "amounts",
+      `${doc.reverseCharge === "ig_erwerb" ? "Erwerbsteuer" : "Steuer § 13b"} passt nicht zu Netto und Satz; öffne den Beleg und speichere ihn`,
+    );
   }
   if (doc.reverseCharge === "ig_erwerb") issues.push(...igErwerbIssues(doc, amounts));
   else if (doc.reverseCharge) {
-    if (amounts.some((a) => a.taxRate === 0)) add("Bei § 13b steht jede Zeile auf 19 % oder 7 %");
-    if (category === "anlage") add("Bei Anlagegütern wird § 13b nicht unterstützt");
+    if (amounts.some((a) => a.taxRate === 0)) amFeld("positions", "Bei § 13b steht jede Zeile auf 19 % oder 7 %");
+    if (category === "anlage") amFeld("reverseCharge", "Bei Anlagegütern wird § 13b nicht unterstützt");
     // § 13b Abs. 1, Abs. 2 Nr. 1 und Nr. 4 UStG: nur sonstige Leistungen und Werklieferungen; Waren sind innergemeinschaftlicher Erwerb (§ 1a UStG) oder Einfuhr
-    if (category === "wareneinkauf") add("Bei Wareneinkäufen gilt § 13b nicht");
+    if (category === "wareneinkauf") amFeld("reverseCharge", "Bei Wareneinkäufen gilt § 13b nicht");
   }
   const teilleistungen = teilleistungenIssue(doc, foreign);
   if (teilleistungen) issues.push({ text: teilleistungen, feld: "teilleistungen13b" });
   if (category === "anlage") {
     const net = amounts.reduce((s, a) => s + a.net, 0);
-    if (!doc.asset) add("Angaben zur Anlage fehlen");
-    else if (doc.privateShare > 0 || positionen.some(istEntnahme)) add("Ein Privatanteil bei Anlagegütern wird nicht unterstützt");
+    if (!doc.asset) amFeld("asset", "Angaben zur Anlage fehlen");
+    else if (doc.privateShare > 0 || positionen.some(istEntnahme)) amFeld("positions", "Ein Privatanteil bei Anlagegütern wird nicht unterstützt");
     // In Fremdwährung ohne Kurs stehen die Euro-Beträge noch auf 0: Betrag und AfA prüft erst die Buchung mit Kurs
     else if (foreign && !doc.exchangeRate) return issues;
-    else if (net <= 0) add("Gutschriften zu Anlagen werden nicht unterstützt");
-    // Am Tag, an dem Haben die Anlage anschafft: beim Erwerb mit später Rechnung nicht das Belegdatum (#2139)
-    else if (doc.documentDate) add(...assetIssues(documentScheduleAsset(doc.asset, buchungstag ?? belegBuchungstag(doc), net)));
+    else if (net <= 0) amFeld("positions", "Gutschriften zu Anlagen werden nicht unterstützt");
+    else {
+      amFeld("positions", ...anlagenZuordnungIssues(doc, positionen));
+      if (!doc.documentDate) return issues;
+      // Am Tag, an dem Haben die Anlage anschafft: beim Erwerb mit später Rechnung nicht das Belegdatum (#2139)
+      const tag = buchungstag ?? belegBuchungstag(doc);
+      if (assetDateIssue(tag))
+        amFeld("documentDate", `Die Anlage käme am ${datumDeutsch(tag)} ins Verzeichnis, möglich ist es bis zum ${datumDeutsch(LETZTES_ANLAGEDATUM)}`);
+      else amFeld("asset", ...anlagenIssues(doc, positionen, net, tag));
+    }
   }
   return issues;
+}
+
+/** Je Anlage, was gegen ihre Abschreibung spricht (GWG-Grenze, Nutzungsdauer); mit mehreren steht der Name davor (#1469) */
+function anlagenIssues(doc: Document, positionen: readonly Belegposition[], belegNetto: Cents, tag: string): string[] {
+  const anlagen = anlagenDesBelegs(doc, positionen).filter((a) => a.positionen.length > 0);
+  return anlagen.flatMap(({ asset, positionen: eigene }) => {
+    // Eine Abrechnung über einen Zeitraum bucht die Differenz, nicht ihre Positionen (#3005)
+    const net = doc.abrechnung ? belegNetto : eigene.reduce((s, p) => s + p.net, 0);
+    const issues = assetIssues(documentScheduleAsset(asset, tag, net));
+    return doc.furtherAssets?.length ? issues.map((issue) => `„${asset.name}“: ${issue}`) : issues;
+  });
 }
 
 /**
@@ -323,29 +350,32 @@ export async function pruefeBuchungsreife(
     ),
     ...betriebeVorsteuerHinweise(doc, amounts, vorgaben && wirksameAnteile(vorgaben, ohneAbzug), leistungNochNichtAusgefuehrt(doc, positionen)),
   ];
-  const vorab = kursAbwarten ? alle.filter((issue) => issue.feld !== "exchangeRate") : alle;
-  const issues = vorab.map((issue) => issue.text);
+  const issues: BookingIssue[] = kursAbwarten ? alle.filter((issue) => issue.feld !== "exchangeRate") : alle;
+  const amFeld = (feld: keyof DocumentInput, ...texts: string[]) => issues.push(...texts.map((text) => ({ text, feld })));
   const category = belegKategorie(positionen);
   const vollerAbzug = wirksameBetraege.every((a) => a.vorsteuerAnteil === VOLLER_ABZUG);
-  if (category === "anlage" && doc.asset?.method === "elektro" && !elektroAvailable(company.rechtsform)) issues.push(ELEKTRO_NUR_EINZELUNTERNEHMEN);
-  issues.push(...igErwerbFirmaIssues(doc, category, company, vollerAbzug));
+  if (anlagenDesBelegs(doc, positionen).some((a) => a.asset.method === "elektro") && !elektroAvailable(company.rechtsform))
+    amFeld("asset", ELEKTRO_NUR_EINZELUNTERNEHMEN);
+  amFeld("reverseCharge", ...igErwerbFirmaIssues(doc, category, company, vollerAbzug));
   issues.push(...einfuhrumsatzsteuerProbleme(doc, amounts, positionen, vollerAbzug));
   // Gutschrift, die bereits Bezahltes erstattet (#786): nur an einer Gutschrift und nur im noch nicht gemeldeten Zeitraum
   if (doc.erstattetBezahltes) {
     const problem = erstattetBezahltesProblem(totalsOf(amounts, doc.reverseCharge), doc.reverseCharge, doc.payment, category);
-    if (problem) issues.push(problem);
+    if (problem) amFeld("erstattetBezahltes", problem);
     else if (doc.documentDate && (await periodReported(tx, doc.documentDate))) {
-      issues.push("Der Belegmonat ist schon gemeldet; die Vorsteuerminderung nach § 17 Abs. 1 Satz 2 UStG lässt sich nicht mehr in ihm ziehen");
+      amFeld(
+        "erstattetBezahltes",
+        "Der Belegmonat ist schon gemeldet; die Vorsteuerminderung nach § 17 Abs. 1 Satz 2 UStG lässt sich nicht mehr in ihm ziehen",
+      );
     }
   }
   // Eigene Sachkonten (#270): Kontenrahmen oder Kategorie können sich seit dem Speichern geändert haben; das Konto selbst
   // darf archiviert sein. Die Konten stehen in den Positionen
   const gespeichert = positionen.map((p) => p.ownAccountId);
   const konten = await documentOwnAccountProblems(tx, positionen, gespeichert);
-  issues.push(...konten.map((p) => p.replace(/.$/, "")));
+  amFeld("positions", ...konten.map((p) => p.replace(/.$/, "")));
   const sphaeren = await belegOhneSphaere(tx, company, positionen);
-  if (sphaeren) issues.push(sphaeren);
-  // Mit den Feldern der Hinweise, damit die Seite sie zeigen kann
-  const felder = vorab.flatMap((issue) => (issue.feld ? [issue.feld] : []));
-  if (issues.length > 0) throw new DocumentError(`Noch nicht bereit: ${issues.join(", ")}.`, { felder });
+  if (sphaeren) amFeld("positions", sphaeren);
+  // Jeder Grund mit seinem Feld, damit die Seite es zeigen und die REST-API die Gründe einzeln nennen kann
+  if (issues.length > 0) throw new DocumentError(`Noch nicht bereit: ${issues.map((issue) => issue.text).join(", ")}.`, { hinweise: issues });
 }

@@ -12,6 +12,9 @@ import {
   gbrKapitalkonten,
   gbrOhneZuordnung,
   gbrGewstAnsicht,
+  einzelGewerbesteuerAngabenSchema,
+  einzelGewerbesteuerJahr,
+  saveEinzelGewerbesteuerAngaben,
   kapgErklaerungen,
   meinElsterWerte,
   submitAnnual,
@@ -27,7 +30,7 @@ import {
 } from "../modules/jahreserklaerung/index.ts";
 import { zeilenForm } from "../../lib/zeilenwerte.ts";
 import { loadCompany } from "../modules/stammdaten/index.ts";
-import { elsterClient, elsterMode, loadActiveCertificate, starteAuftrag } from "../modules/elster/index.ts";
+import { elsterClient, elsterMode, loadActiveCertificate, SPERRE, starteAuftrag, unklareUebermittlungen } from "../modules/elster/index.ts";
 import { env } from "../env.ts";
 import { kapgErklaerungSchema, saveKapgErklaerungAngaben } from "../modules/koerperschaft/index.ts";
 import { authMiddleware } from "../middleware.ts";
@@ -53,8 +56,11 @@ export const getAnnualReturns = createServerFn({ method: "GET" })
     ]);
     // Kalenderjahr: Veranlagungszeitraum der Jahreserklärung
     const current = kalenderjahr(now);
+    const sperre = (form: string) => SPERRE.jahreserklaerung(form, year);
     return {
       ...overview,
+      /** Übermittlungen je Formular, deren Ausgang der Nutzer klären muss (#2941) */
+      unklar: await unklareUebermittlungen({ ust: sperre("ust"), euer: sperre("euer"), kst: sperre("kst"), gewst: sperre("gewst") }),
       /** Das Jahr läuft noch: Abgeben geht erst danach */
       laufend: year >= current,
       kapg,
@@ -67,6 +73,7 @@ export const getAnnualReturns = createServerFn({ method: "GET" })
       // Ziel steht im Journal und damit auf dem Blatt, in figures.arbeitszimmer erst mit der Zahlung (§ 11 EStG)
       arbeitszimmerAufstellung: await arbeitszimmerAufstellungVorhanden(year),
       gbrGewerbesteuer: gbr ? await gbrGewstAnsicht(year, overview.euer.gewinn) : null,
+      einzelGewerbesteuer: overview.est ? await einzelGewerbesteuerJahr(year, overview.est.gewinn) : null,
       // Zeilen der Anlage EÜR aus derselben Fassung, die übermittelt wird: Der Ausschluss der Tagespauschale fällt
       // aus der Zeile und nicht nur aus der Summe (#3151)
       euerRows: euerZeilenFuerListe(overview.euer),
@@ -177,6 +184,12 @@ export const saveAnnualFigures = createServerFn({ method: "POST" })
       throw error;
     }
   });
+
+/** Angaben zur Gewerbesteuer eines gewerblichen Einzelunternehmens (#3638) */
+export const saveEinzelGewerbesteuerFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ year: yearSchema, angaben: einzelGewerbesteuerAngabenSchema }))
+  .handler(({ context, data }) => saveEinzelGewerbesteuerAngaben(context.user.id, data.year, data.angaben));
 
 /** Werte einer Jahreserklärung für die Erweiterung, die Mein ELSTER ausfüllt */
 export const getMeinElsterWerte = createServerFn({ method: "GET" })

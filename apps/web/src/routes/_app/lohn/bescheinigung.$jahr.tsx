@@ -4,6 +4,7 @@ import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tansta
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent } from "react";
 import { ElsterSubmit } from "../../../components/ElsterSubmit.tsx";
+import { ERST_KLAEREN, UebermittlungKlaeren } from "../../../components/UebermittlungKlaeren.tsx";
 import { EricHinweis } from "../../../components/EricHinweis.tsx";
 import { HistoryList } from "../../../components/HistoryList.tsx";
 import { Icon } from "../../../components/Icon.tsx";
@@ -142,12 +143,13 @@ function MitarbeiterKarte({ data, m }: { data: Data; m: Mitarbeiter }) {
           </a>
         </p>
       )}
+      <UebermittlungKlaeren unklar={m.unklar} beim="bei der Finanzverwaltung" />
       {!data.ohneSchnittstelle && m.naechste && <EricSenden data={data} m={m} />}
       {!data.ohneSchnittstelle && !offen && m.aktuell?.kind !== "portal" && <EricStorno data={data} m={m} />}
-      {(m.naechste || (offen && m.ergebnis.status === "nicht-unterstuetzt")) && (
+      {!m.unklar && (m.naechste || (offen && m.ergebnis.status === "nicht-unterstuetzt")) && (
         <Vermerk data={data} m={m} art={m.naechste === "korrektur" ? "korrektur" : "neu"} />
       )}
-      {!offen && <Vermerk data={data} m={m} art="storno" />}
+      {!m.unklar && !offen && <Vermerk data={data} m={m} art="storno" />}
       {m.verlauf.length > 0 && (
         <div>
           <h3 style={{ margin: "0 0 4px" }}>Verlauf</h3>
@@ -175,7 +177,7 @@ function Werte({ werte: w, name }: { werte: LstbWerte; name: string }) {
       ? ([
           w.jahr >= 2026
             ? ["Private Basiskranken- und Pflege-Pflichtversicherung im Monat", formatEuro(w.pkvBasis.letzterMonat)]
-            : ["28. Private Kranken- und Pflege-Pflichtversicherung", formatEuro(w.pkvBasis.jahr)],
+            : ["28. Private Kranken- und Pflege-Pflichtversicherung oder Mindestvorsorgepauschale", formatEuro(w.pkvBasis.jahr)],
         ] as [string, string][])
       : []),
     ...w.merkmale.map((x): [string, string] => [
@@ -230,6 +232,7 @@ function EricSenden({ data, m }: { data: Data; m: Mitarbeiter }) {
       ready={data.firmenfehler.length === 0}
       busy={action.busy}
       notice={action.notice}
+      lockedHint={m.unklar ? ERST_KLAEREN : undefined}
       bestaetigung={{
         titel: `${korrektur ? "Korrektur der " : ""}Lohnsteuerbescheinigung ${data.year} für ${m.name} verbindlich senden?`,
         text: `Die ${korrektur ? "Korrektur der " : ""}Lohnsteuerbescheinigung ${data.year} von ${m.name} geht verbindlich an die Finanzverwaltung.`,
@@ -260,6 +263,7 @@ function EricStorno({ data, m }: { data: Data; m: Mitarbeiter }) {
       ready
       busy={action.busy}
       notice={action.notice}
+      lockedHint={m.unklar ? ERST_KLAEREN : undefined}
       bestaetigung={{
         titel: `Lohnsteuerbescheinigung ${data.year} von ${m.name} stornieren?`,
         text: `Die Lohnsteuerbescheinigung ${data.year} von ${m.name} wird bei der Finanzverwaltung storniert.`,

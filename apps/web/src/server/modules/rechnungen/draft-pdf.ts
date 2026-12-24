@@ -62,7 +62,7 @@ export async function invoiceDraftPdf(id: string): Promise<DraftPdf | null> {
     ),
     company,
   );
-  return withCustomLayout("rechnung", await loadLetterhead(), (letterhead) => renderInvoiceDraftPdf({ ...doc, ...letterhead }));
+  return withCustomLayout("rechnung", await loadLetterhead(db, invoice.letterheadProfileId), (letterhead) => renderInvoiceDraftPdf({ ...doc, ...letterhead }));
 }
 
 /**
@@ -78,7 +78,7 @@ export async function timesheetDraftPdf(id: string): Promise<DraftPdf | null> {
   const buyer = await draftBuyer(data);
   const seller = await draftSeller(db, await loadCompany(), invoice);
   const { issueDate, currency, language } = invoice;
-  const letterhead = await loadLetterhead();
+  const letterhead = await loadLetterhead(db, invoice.letterheadProfileId);
   const draft = buildTimesheetDraftPdf({ ...letterhead, issueDate, currency, ...(language ? { language } : {}), seller, buyer, entries });
   return draft;
 }
@@ -99,5 +99,5 @@ export async function quoteDraftPdf(id: string): Promise<DraftPdf | null> {
     ),
     company,
   );
-  return withCustomLayout("angebot", await loadLetterhead(), (letterhead) => buildQuoteDraftPdf({ ...doc, ...letterhead }));
+  return withCustomLayout("angebot", await loadLetterhead(db, data.quote.letterheadProfileId), (letterhead) => buildQuoteDraftPdf({ ...doc, ...letterhead }));
 }

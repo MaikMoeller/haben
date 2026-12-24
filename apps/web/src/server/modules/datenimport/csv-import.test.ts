@@ -23,7 +23,7 @@ describe.skipIf(!testDatabaseUrl)("CSV-Import (Postgres)", () => {
   async function company(kontenrahmen: "SKR03" | "SKR04", versteuerung: "ist" | "soll" = "ist") {
     await leeren(
       sql,
-    )`truncate asset_depreciations, assets, journal_lines, journal_entries, year_closings, reserved_ledger_accounts, contacts, articles, company cascade`;
+    )`truncate asset_depreciations, assets, journal_lines, journal_entries, year_closings, reserved_ledger_accounts, contact_tags, tags, contacts, articles, company cascade`;
     await sql`insert into company (id, name, versteuerung, kontenrahmen, bundesland, customer_number_format, customer_number_next)
       values (1, 'Testfirma', ${versteuerung}, ${kontenrahmen}, 'BY', 'K-{n}', 1)`;
   }
@@ -98,6 +98,27 @@ describe.skipIf(!testDatabaseUrl)("CSV-Import (Postgres)", () => {
       { name: "Mit Nummer GmbH", kundennummer: "K-1" },
       { name: "Ohne Nummer GmbH", kundennummer: "K-2" },
     ]);
+  });
+
+  it("Kontakte: übernimmt Tags neuer Kontakte mit Hinweis auf gekürzte; ein vorhandener Kontakt behält seine (#2377)", async () => {
+    await csv.runCsvImport(actor, bytes("Firmenname;Tags\nBestand KG;Messe\n"), options("kontakte"));
+    const datei = ["Firmenname;Tags", 'Nordwerk GmbH;"messe, Stammkunde"', "Bestand KG;Stammkunde", `Lang AG;${"x".repeat(41)}`, "Ohne GmbH;"].join("\r\n");
+    const preview = await csv.previewCsvImport(bytes(datei), options("kontakte"));
+    expect(preview.rows.map((r) => [r.line, r.status, r.message])).toEqual([
+      [2, "neu", null],
+      [3, "dublette", "Gibt es schon (Name bestand kg)"],
+      [4, "neu", `Auf 40 Zeichen gekürzt: Tag „${"x".repeat(40)}“`],
+      [5, "neu", null],
+    ]);
+    expect(await csv.runCsvImport(actor, bytes(datei), options("kontakte"))).toEqual({ created: 3, duplicates: 1, failed: 0 });
+    const rows = await sql`select c.name, array_agg(t.name order by t.name) as tags from contacts c
+      join contact_tags ct on ct.contact_id = c.id join tags t on t.id = ct.tag_id group by c.name order by c.name`;
+    expect(rows.map((r) => ({ ...r }))).toEqual([
+      { name: "Bestand KG", tags: ["Messe"] },
+      { name: "Lang AG", tags: ["x".repeat(40)] },
+      { name: "Nordwerk GmbH", tags: ["Messe", "Stammkunde"] },
+    ]);
+    expect((await sql`select distinct actor from audit_log where table_name in ('tags', 'contact_tags')`).map((r) => r.actor)).toEqual([actor]);
   });
 
   it("legt alle Zeilen in einer Transaktion an: scheitert eine in der Datenbank, bleibt keine", async () => {

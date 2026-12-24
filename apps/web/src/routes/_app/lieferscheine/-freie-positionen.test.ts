@@ -45,6 +45,14 @@ describe("Gliederung aus der Rechnung", () => {
     ]);
   });
 
+  it("zeigt und speichert die Textzeile; eine leere fällt weg (#1210)", () => {
+    const mit = freeLine({ description: "Rohbau", quantity: 1000, textAfter: "Lieferung in zwei Teilen" });
+    const ohne = freeLine({ description: "Dach", quantity: 1000 });
+    expect([mit.textAfter, ohne.textAfter]).toEqual(["Lieferung in zwei Teilen", null]);
+    const gespeichert = freeLinesInput([mit, ohne, { ...ohne, textAfter: " " }]);
+    expect(gespeichert.map((line) => ("textAfter" in line ? line.textAfter : null))).toEqual(["Lieferung in zwei Teilen", null, null]);
+  });
+
   it("endet die Gruppe an der Zwischensumme aus der Rechnung: die Position danach wandert nicht mit (Review #3189)", () => {
     const lines = [
       freeLine({ description: "Rohbau", quantity: 1000, heading: "Bauabschnitt 1", subtotalAfter: true }),

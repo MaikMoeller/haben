@@ -1,5 +1,7 @@
+import { z } from "zod";
 import { describe, expect, it } from "vitest";
-import { EXTRACTION_INSTRUCTIONS } from "./extraction-schema.ts";
+import { abrechnungSchema } from "./extraction-abrechnung.ts";
+import { EXTRACTION_INSTRUCTIONS, extractionSchema } from "./extraction-schema.ts";
 
 /*
  * Der Auftrag an die Auslesung für die Nummer eines Anschreibens (#3007, #3011). Ein Versorger druckt in einem
@@ -56,6 +58,17 @@ describe("Anweisung an die Auslesung: Nummer eines Anschreibens (#3007)", () => 
       "Setze abschlagszahlung auf true, wenn das Dokument einen Abschlag oder eine Vorauszahlung auf eine noch nicht erbrachte Leistung nennt oder ankündigt",
     );
     expect(EXTRACTION_INSTRUCTIONS).toContain("abschlagszahlung trägt nur den Hinweis am Beleg und ändert die Einordnung nicht");
+    // Die Ausnahme betrifft nur den Hinweis, nicht die Einordnung; „der Beleg“ statt des mehrdeutigen „Sie“ (#3767)
+    expect(EXTRACTION_INSTRUCTIONS).toContain("ausgenommen ist nur der Hinweis: Bei einer Zeitraum-Abrechnung (abrechnung) trägt der Beleg den Hinweis nicht");
+  });
+
+  it("die Beschreibung von abrechnung verlangt sie bei jeder Zeitraum-Abrechnung, auch ohne Vorauszahlungen (#3767)", () => {
+    // Die Feldbeschreibung sagte früher „mit Vorauszahlungen oder Abschlägen“; dann durfte die Auslesung bei einer
+    // Jahresabrechnung ohne bisherige Vorauszahlungen `abrechnung` auf null lassen und die Ausnahme vom Hinweis griffe nicht.
+    expect(abrechnungSchema.description).toContain("auch ohne Vorauszahlungen");
+    // Ans Modell geht das JSON-Schema der Auslesung; die Beschreibung muss dort am Feld `abrechnung` stehen bleiben.
+    const schema = z.toJSONSchema(extractionSchema) as { properties?: Record<string, { description?: string }> };
+    expect(schema.properties?.abrechnung?.description).toContain("auch ohne Vorauszahlungen");
   });
 });
 
@@ -67,5 +80,17 @@ describe("Anweisung an die Auslesung: Abschlagsplan mit gleich hohen Raten (#338
     expect(EXTRACTION_INSTRUCTIONS).toContain("trage jede Rate als eigene Zeile in positionen ein");
     expect(EXTRACTION_INSTRUCTIONS).toContain("die Zeilen ergeben zusammen die Jahressumme");
     expect(EXTRACTION_INSTRUCTIONS).toContain("Nenne in betraege das Netto der Jahressumme und in brutto die Summe aller Raten, nicht die einzelne Rate");
+  });
+});
+
+describe("Anweisung an die Auslesung: ausgewiesener Steuersatz (#2805)", () => {
+  it("verlangt den gedruckten Satz statt einer festen Auswahl und keine steuerliche Einordnung", () => {
+    expect(EXTRACTION_INSTRUCTIONS).not.toContain("19, 7 oder 0 %");
+    expect(EXTRACTION_INSTRUCTIONS).toContain("ersetze ihn nie durch einen anderen Satz und beurteile nicht, ob er zulässig ist");
+  });
+
+  it("trennt „keine Umsatzsteuer“ (0) von einem fehlenden oder unleserlichen Satz (leerer Text)", () => {
+    expect(EXTRACTION_INSTRUCTIONS).toContain("Weist der Beleg für einen Betrag keine Umsatzsteuer aus, ist steuersatz 0.");
+    expect(EXTRACTION_INSTRUCTIONS).toContain("setze steuersatz auf einen leeren Text, nicht auf 0");
   });
 });

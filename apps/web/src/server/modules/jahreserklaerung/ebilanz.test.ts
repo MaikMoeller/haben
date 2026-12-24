@@ -2,6 +2,8 @@ import { ebilanzPruefen } from "@haben/elster";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { beimSendenBeendet } from "../elster/test-abbruch.ts";
+import { klaeren } from "../finanzamt/test-klaeren.ts";
 import { EricGeprueftClient, ericKennt } from "../../test-eric.ts";
 import { mitKontierung } from "../belege/test-kontierung.ts";
 
@@ -333,6 +335,11 @@ describe.skipIf(!testDatabaseUrl)("E-Bilanz (Postgres)", () => {
         expect((await ebilanz.ebilanzOverview(2026, today))?.vermerk).toMatchObject({ datum: today });
         await expect(send()).rejects.toThrow("außerhalb von Haben übermittelt");
         await vermerke.nimmAbschlussVermerkZurueck(actor, 2026, "ebilanz");
+        // Eine unklare Übermittlung sperrt Senden und Vermerken, bis sie geklärt ist (#2941)
+        const abbruch = await beimSendenBeendet(sql, (c) => ebilanz.submitEbilanz(actor, 2026, c, { kind: "send", pin: "1234", herstellerId: "12345", today }));
+        await expect(send()).rejects.toThrow("(E-Bilanz 2026) angekommen ist, ist unklar");
+        await expect(vermerke.vermerkeAbschluss(actor, 2026, "ebilanz", { datum: today }, today)).rejects.toThrow("ist unklar");
+        await klaeren(abbruch.id, "nicht-angekommen");
         expect((await send()).ok).toBe(true);
         await expect(send()).rejects.toThrow("schon übermittelt");
         expect((await ebilanz.ebilanzOverview(2026, today))?.sent).toMatchObject({ kind: "send", ok: true });

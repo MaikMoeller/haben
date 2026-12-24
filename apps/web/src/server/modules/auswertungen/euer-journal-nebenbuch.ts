@@ -1,10 +1,12 @@
 import {
   computeEuer,
   documentPosting,
+  documentSplitPosting,
   EXPENSE_CATEGORIES,
   gemischterAbzug,
   gespeicherterAnteil,
   hatPrivatanteil,
+  istReverseChargeIn,
   invoicePosting,
   leereEuerAusJournal,
   totalsFromTaxes,
@@ -20,7 +22,7 @@ import {
 } from "@haben/core";
 import { eq, inArray } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
-import { abrechnungPrivatteil, auswertungsKontierung, belegKategorie, loadPositionen, positionenJeBeleg } from "../belege/index.ts";
+import { abrechnungPrivatteil, auswertungsKontierung, belegKategorie, loadPositionen, positionenJeBeleg, splitLines } from "../belege/index.ts";
 import { loadOwnAccountNumbers } from "../eigene-konten/index.ts";
 import { documentsMitEntnahme } from "../umsatzsteuer/index.ts";
 import { invoiceTotalsById } from "../rechnungen/index.ts";
@@ -142,6 +144,17 @@ export function belegTeilzahlung(
   return summe;
 }
 
+/** Übernommener Posten, dessen Buchung sich nicht nachbauen lässt (uebernommeneZeilen): Seine Zahlung fehlt in der EÜR */
+export async function nachbauHinweis(q: Db | Tx, typ: "invoice" | "document", id: string): Promise<string> {
+  if (typ === "invoice") {
+    const [invoice] = await q.select({ number: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.id, id));
+    return `Übernommene Rechnung ${invoice?.number ?? id}: Die Summen lassen sich nicht lesen, ihre Zahlung fehlt in der EÜR.`;
+  }
+  const d = schema.documents;
+  const [doc] = await q.select({ number: d.invoiceNumber, supplier: d.supplierName }).from(d).where(eq(d.id, id));
+  return `Übernommener Beleg ${doc?.number || doc?.supplier || id}: Eine Position hat keine Kategorie, seine Zahlung fehlt in der EÜR.`;
+}
+
 /**
  * Zeilen, die Haben für eine aus Lexoffice übernommene Rechnung bzw. einen übernommenen Beleg buchen würde: Deren Buchung
  * steht gegen den Saldenvortrag (Erlös bzw. Aufwand stehen in den alten Büchern), in Haben fließt aber erst die Zahlung.
@@ -173,15 +186,27 @@ export async function uebernommeneZeilen(
     })
     .from(d)
     .where(eq(d.id, id));
-  // Übernommene Belege tragen eine Kategorie (legacy-open.ts); ohne eine lässt sich die Buchung nicht nachbauen
-  const category = belegKategorie(await loadPositionen(id, q));
-  if (!doc || !category || !(category in EXPENSE_CATEGORIES)) return null;
+  // Ohne Kategorie an jeder Position lässt sich die Buchung nicht nachbauen
+  const positionen = await loadPositionen(id, q);
+  if (!doc || positionen.length === 0 || positionen.some((p) => !p.category || !(p.category in EXPENSE_CATEGORIES))) return null;
   const amounts = await q.select().from(schema.documentAmounts).where(eq(schema.documentAmounts.documentId, id));
   const totals = totalsFromTaxes(
     amounts.map((a) => ({ rate: a.taxRate, base: a.net, tax: a.tax, vorsteuerAnteil: gespeicherterAnteil(doc, a.vorsteuerAnteil) })),
   );
   // § 13b und Erwerb: gezahlt ist nur netto (documentPosting)
   const gezahlt = doc.reverseCharge ? { ...totals, gross: totals.net } : totals;
-  const lines = documentPosting(gezahlt, category, kr, "einzelunternehmen", "bank", gespeicherterAnteil(doc), undefined, doc.privateShare, doc.reverseCharge);
+  const category = belegKategorie(positionen);
+  // Eine Kategorie je Position (legacy-open-positionen.ts, #3629) bucht wie ein aufgeteilter Beleg; den Erwerb gibt es dort nicht (splitBookingIssues)
+  const lines = category
+    ? documentPosting(gezahlt, category, kr, "einzelunternehmen", "bank", gespeicherterAnteil(doc), undefined, doc.privateShare, doc.reverseCharge)
+    : documentSplitPosting(
+        gezahlt,
+        splitLines(positionen),
+        kr,
+        "einzelunternehmen",
+        "bank",
+        gespeicherterAnteil(doc),
+        istReverseChargeIn(doc.reverseCharge) ? doc.reverseCharge : null,
+      );
   return { zeilen: lines.filter((z) => !offenerPosten(kr, z)), gesamt: lines.filter((z) => offenerPosten(kr, z)).reduce((s, z) => s + z.debit - z.credit, 0) };
 }

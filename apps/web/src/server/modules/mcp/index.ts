@@ -22,6 +22,7 @@ export {
   revokeMcpToken,
   reactivateMcpToken,
   setMcpEnabled,
+  QUELLEN_RECHTE,
   TOKEN_SCOPE_LABELS,
   TOKEN_SCOPES,
   type McpAccess,

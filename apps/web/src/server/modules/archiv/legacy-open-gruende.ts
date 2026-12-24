@@ -13,6 +13,7 @@ import type { LegacyFileState } from "../../db/schema.ts";
 import type { schema } from "../../db/index.ts";
 import { takeoverFileIssue } from "./dateistand.ts";
 import { VAT_REASON, vatPaymentBlocker } from "./legacy-open-ust.ts";
+import type { PositionsProblem } from "./legacy-open-positionen.ts";
 import type { NonDeductible } from "./sevdesk-kategorie.ts";
 
 type LegacyVoucher = typeof schema.lexofficeVouchers.$inferSelect;
@@ -91,15 +92,23 @@ function neutralBlocker(voucher: LegacyVoucher, accountKinds: AccountKinds, rech
 }
 
 /*
- * Ein übernommener Beleg ist sofort gebucht, und Haben zieht von der Kategorie Bewirtung immer 70 % ab. Steht der ganze
- * Beleg auf dem Konto der nicht abziehbaren Bewirtung (etwa unangemessen hoch oder ohne Nachweis, § 4 Abs. 5 Satz 1 Nr. 2
- * EStG), wäre das zu viel; eine Kategorie ganz ohne Abzug hat Haben nicht. Nur bei EÜR: Mit Bilanz bucht die Übernahme
+ * Ein übernommener Beleg ist sofort gebucht, und Haben zieht von der Kategorie Bewirtung immer 70 % ab. Steht eine
+ * Position ohne abziehbare daneben auf dem Konto der nicht abziehbaren Bewirtung (etwa unangemessen hoch oder ohne Nachweis,
+ * § 4 Abs. 5 Satz 1 Nr. 2 EStG), wäre das zu viel; eine Kategorie ganz ohne Abzug hat Haben nicht. Nur bei EÜR: Mit Bilanz bucht die Übernahme
  * Saldenvortrag an Verbindlichkeiten, der Aufwand steht in den alten Büchern (openingDocumentPosting).
  */
 const NON_DEDUCTIBLE_REASONS: Record<NonNullable<NonDeductible>, string> = {
   ganz: "Ganz nicht abzugsfähige Bewirtung – Haben zöge 70 % als Betriebsausgabe ab; das Konto in sevDesk prüfen und die Buchung mit der Steuerberatung klären",
+  anteil:
+    "Mehr als 30 % der Bewirtung stehen auf dem Konto der nicht abzugsfähigen – Haben zöge 70 % der ganzen Bewirtung ab; in sevDesk prüfen und von Hand erfassen, sonst mit der Steuerberatung klären",
   unklar:
     "Bewirtung unklar – sevDesk nennt zum Konto die Nummern für abziehbare und für nicht abzugsfähige Bewirtung; in sevDesk prüfen, abziehbare von Hand erfassen, sonst mit der Steuerberatung klären",
+};
+
+/** Mehrere Kategorien, die sich nicht aufteilen lassen (takeoverPositions): Eine für alles stünde nach dem Übernehmen gesperrt in der EÜR */
+const POSITIONS_REASONS: Record<NonNullable<PositionsProblem>, string> = {
+  amounts: "Kategorien der Positionen passen nicht zu Netto und Steuersatz des Belegs",
+  unsplit: "Mehrere Kategorien ohne Betrag je Kategorie",
 };
 
 /**
@@ -126,15 +135,29 @@ export interface BlockerInput {
   effectiveGross: number;
   /** sevDesk-Gutschrift auf ein Buchungskonto ohne erkannte Art (altbestand-kontoart.ts) */
   accountingTypeUnclear: boolean;
-  /** sevDesk-Beleg ganz auf dem Konto der nicht abziehbaren Bewirtung (nonDeductibleLookup) */
+  /** Nicht abziehbare Bewirtung aus sevDesk ohne abziehbare daneben (nonDeductible in sevdesk-kategorie.ts) */
   nonDeductible: NonDeductible;
+  /** Kategorien der Positionen eines Ausgabebelegs lassen sich nicht übernehmen (takeoverPositions) */
+  positionsProblem: PositionsProblem;
   /** Am Tag nach dem Stichtag, an dem Haben die Übernahme bucht */
   gewinnermittlung: Gewinnermittlungsart;
 }
 
 /** Warum sich ein Posten nicht übernehmen lässt; null = übernehmbar */
 export function blockerFor(voucher: LegacyVoucher, input: BlockerInput): string | null {
-  const { state, cutoff, hasPdf, fileState, accountKinds, rechtsform, effectiveGross, accountingTypeUnclear, nonDeductible, gewinnermittlung } = input;
+  const {
+    state,
+    cutoff,
+    hasPdf,
+    fileState,
+    accountKinds,
+    rechtsform,
+    effectiveGross,
+    accountingTypeUnclear,
+    nonDeductible,
+    positionsProblem,
+    gewinnermittlung,
+  } = input;
   const vat = vatPaymentBlocker(voucher, accountKinds);
   if (vat) return vat;
   const neutral = neutralBlocker(voucher, accountKinds, rechtsform) ?? ownerTaxBlocker(voucher, accountKinds, rechtsform);
@@ -142,6 +165,8 @@ export function blockerFor(voucher: LegacyVoucher, input: BlockerInput): string 
   if (voucher.currency !== "EUR") return "Fremdwährung";
   if (voucher.date > cutoff) return "nach dem Stichtag ausgestellt – gehört in die Bücher von Haben; dort als Rechnung bzw. Beleg erfassen";
   if (nonDeductible && gewinnermittlung === "euer") return NON_DEDUCTIBLE_REASONS[nonDeductible];
+  if (positionsProblem && gewinnermittlung === "euer")
+    return `${POSITIONS_REASONS[positionsProblem]} – in ${sourceLabel(voucher.source)} prüfen und von Hand erfassen`;
   const type = typeBlocker(voucher.type, accountingTypeUnclear);
   if (type) return type;
   if (state.issue) return `Stand am Stichtag unklar (${state.issue}) – in ${sourceLabel(voucher.source)} prüfen und von Hand erfassen`;

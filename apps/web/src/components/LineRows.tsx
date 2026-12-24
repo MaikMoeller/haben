@@ -1,5 +1,5 @@
 import { groupNumber } from "@haben/core";
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import {
   alternativenImBlock,
   einheitenAus,
@@ -14,7 +14,7 @@ import {
 } from "../lib/positionszeilen.ts";
 import { SortableBlock, SortableList, type SortableListBlock, useSortableList } from "../lib/use-sortable-list.tsx";
 import { LineHeader, RemoveButton } from "./LineHeader.tsx";
-import { LineHeading, LineSubtotal } from "./LineLayout.tsx";
+import { LineHeading, LineSubtotal, LineText } from "./LineLayout.tsx";
 import { LineHandle } from "./LineHandle.tsx";
 
 /*
@@ -39,6 +39,8 @@ export function LineRows<L extends Position>(props: {
   /** Position i gehört zum Block davor (im Angebot Alternativen unter ihrer Hauptposition) */
   continuesLine?: (lines: L[], index: number) => boolean;
   updateHeading: (key: number, heading: string) => void;
+  /** Textzeile nach einer Position ändern (#1210); null entfernt sie */
+  updateTextAfter: (key: number, text: string | null) => void;
   /** Überschrift oder Zwischensumme einer Position entfernen; der Knopf steht am Ende ihrer Zeile */
   removeLayout: (key: number, was: "ueberschrift" | "zwischensumme") => void;
   /** Eine Position, `griff` vorn in der Zeile */
@@ -84,7 +86,10 @@ export function LineRows<L extends Position>(props: {
             const { vorne, alternativen, danach } = alternativenImBlock(zeilen.slice(block.start, block.start + block.length));
             const zeigen = (zeile: Zeile, griffKnopf: ReactNode) =>
               zeile.art === "position" ? (
-                props.renderLine(lines[zeile.line]!, zeile.line, griffKnopf)
+                <Fragment key={`position${lines[zeile.line]!.key}`}>
+                  {props.renderLine(lines[zeile.line]!, zeile.line, griffKnopf)}
+                  <TextRow line={lines[zeile.line]!} nummer={nummern[zeile.line]!} update={props.updateTextAfter} />
+                </Fragment>
               ) : (
                 <OutlineRow
                   key={`${zeile.art}${lines[zeile.line]!.key}`}
@@ -175,6 +180,17 @@ function Alternativen<L extends Position>(props: {
         );
       })}
     </SortableList>
+  );
+}
+
+/** Textzeile unter ihrer Position (#1210): Teil der Position, wandert mit ihr und rückt mit einer Alternative ein */
+function TextRow({ line, nummer, update }: { line: Position; nummer: string; update: (key: number, text: string | null) => void }) {
+  if (line.textAfter == null) return null;
+  return (
+    <div className={line.kind === "alternative" ? "line-row line-text-row line-alternative" : "line-row line-text-row"}>
+      <LineText nummer={nummer} lineKey={line.key} value={line.textAfter} onChange={(text) => update(line.key, text)} />
+      <RemoveButton name={`Textzeile nach Position ${nummer} entfernen`} tip="Textzeile entfernen" onClick={() => update(line.key, null)} />
+    </div>
   );
 }
 

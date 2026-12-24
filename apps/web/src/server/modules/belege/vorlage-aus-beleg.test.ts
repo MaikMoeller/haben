@@ -195,6 +195,94 @@ describe.skipIf(!testDatabaseUrl)("Vorlage aus einem Beleg (Postgres, #3298)", (
     expect(ohneEuro.amounts).toEqual([{ taxRate: 0, net: 0, tax: 0, category: "sonstiges", description: "" }]);
   });
 
+  describe("Steuersatz, den ein Dauerbeleg nicht kennt (#2805)", () => {
+    const doc = { supplierName: "Nordlicht", supplierUstId: "", supplierContactId: null, payment: "bank" as const, currency: "EUR", net: 12000, tax: 2400 };
+    const LEER = [{ taxRate: 0, net: 0, tax: 0, category: "", description: "" }];
+    const amounts = (extraction: Record<string, unknown> | null, beleg = doc) => vorlageAusBeleg.vorlageWerteAusBeleg(beleg, extraction, "2026-12-16").amounts;
+    const zeile = (steuersatz: string, netto: string, steuer: string) => ({ steuersatz, netto, steuer, vorzeichen: "plus" });
+
+    it.each([
+      ["20", "24.00"],
+      ["7.8", "9.36"],
+      ["", "24.00"],
+      ["27", "32.40"],
+    ])("lässt die Beträge bei „%s“ leer, statt 19 oder 0 % zu setzen", (satz, steuer) => {
+      expect(amounts({ betraege: [zeile(satz, "120.00", steuer)] })).toEqual(LEER);
+    });
+
+    it("lässt sie auch leer, wenn daneben 19 % stehen: Sonst fehlte ein Teil des Betrags", () => {
+      expect(amounts({ betraege: [zeile("19", "100.00", "19.00"), zeile("20", "20.00", "4.00")] }, { ...doc, tax: 2300 })).toEqual(LEER);
+    });
+
+    it("ohne Beträge in der Auslesung und in Fremdwährung zählt der Satz nur, wenn er zu Netto und Steuer passt", () => {
+      expect(amounts(null)).toEqual(LEER);
+      expect(amounts({ betraege: [zeile("8.1", "120.00", "9.72")] }, { ...doc, currency: "CHF", net: 12800, tax: 1037 })).toEqual(LEER);
+      expect(amounts(null, { ...doc, tax: 840 })).toEqual([{ taxRate: 700, net: 12000, tax: 840, category: "", description: "" }]);
+      // Bei kleinen Beträgen liegt das Verhältnis durch die Rundung daneben: 0,30 € zu 19 % sind 0,06 € Steuer
+      expect(amounts(null, { ...doc, net: 30, tax: 6 })).toEqual([{ taxRate: 1900, net: 30, tax: 6, category: "", description: "" }]);
+    });
+
+    it("lässt sie in Fremdwährung leer, wenn ein Satz fehlt oder 19 und 7 % gemischt sind, und ohne Netto auch", () => {
+      const usd = { ...doc, currency: "USD", net: 20_000 };
+      expect(amounts({ betraege: [zeile("", "220.00", "0.00")] }, { ...usd, tax: 0 })).toEqual(LEER);
+      // 100,00 € zu 19 % und 100,00 € zu 7 %: 26,00 € Steuer auf 200,00 € passen zu keinem Satz
+      expect(amounts({ betraege: [zeile("19", "110.00", "20.90"), zeile("7", "110.00", "7.70")] }, { ...usd, tax: 2600 })).toEqual(LEER);
+      expect(amounts(null, { ...doc, net: 0, tax: 1900 })).toEqual(LEER);
+    });
+
+    const werte = (extraction: Record<string, unknown> | null, beleg = doc) => vorlageAusBeleg.vorlageWerteAusBeleg(beleg, extraction, "2026-12-16");
+    const hinweis = (extraction: Record<string, unknown> | null, beleg = doc) => vorlageAusBeleg.vorlageHinweis(beleg, extraction);
+    const LEER_WEIL =
+      "Deshalb sind die Beträge leer, trag Satz und Beträge selbst ein. Bei ausländischer Umsatzsteuer: „Nicht ausgewiesen“ und der Bruttobetrag.";
+
+    it("weist der Beleg Steuer aus, steht nicht „Nicht ausgewiesen“ da, und der Hinweis nennt den Grund", () => {
+      const zwanzig = { betraege: [zeile("20", "120.00", "24.00")] };
+      expect(werte(zwanzig).taxShown).toBe(true);
+      expect(hinweis(zwanzig)).toBe(`Dauerbelege kennen nur 19, 7 und 0 %, der Beleg weist 20\u00a0% aus. ${LEER_WEIL}`);
+      const gemischt = { betraege: [zeile("19", "100.00", "19.00"), zeile("7.8", "20.00", "1.56"), zeile("20", "20.00", "4.00")] };
+      expect(hinweis(gemischt)).toContain("der Beleg weist 7,8\u00a0% und 20\u00a0% aus");
+      // Unleserlich oder über 25 %: Beträge hat der Beleg dann keine, die Steuer steht nur in der Auslesung
+      const ohneBetraege = { ...doc, net: 0, tax: 0 };
+      for (const satz of ["", "27"]) {
+        expect(werte({ betraege: [zeile(satz, "120.00", "22.80")] }, ohneBetraege).taxShown).toBe(true);
+        expect(hinweis({ betraege: [zeile(satz, "120.00", "22.80")] }, ohneBetraege)).toBe(
+          `Ein Steuersatz des Belegs ist nicht lesbar oder liegt über 25 %. ${LEER_WEIL}`,
+        );
+      }
+      expect(hinweis(null)).toBe(`Netto und Steuer des Belegs passen weder zu 19 noch zu 7 %. ${LEER_WEIL}`);
+    });
+
+    it("ist neben dem Satz auch die Steuer unleserlich, gilt sie als ausgewiesen: Sonst entstünde still eine Vorlage ohne Vorsteuer", () => {
+      const ohneBetraege = { ...doc, net: 0, tax: 0 };
+      for (const steuer of ["x", ""]) expect(werte({ betraege: [zeile("", "120.00", steuer)] }, ohneBetraege).taxShown).toBe(true);
+      // Eine Zeile zu 0 % weist keine aus, auch ohne lesbare Steuer daneben
+      expect(werte({ betraege: [zeile("0", "120.00", ""), zeile("", "10.00", "0.00")] }, ohneBetraege).taxShown).toBe(false);
+    });
+
+    it("weist er keine Steuer aus, bleibt „Nicht ausgewiesen“", () => {
+      expect(werte({ betraege: [zeile("", "120.00", "0.00")] }, { ...doc, net: 0, tax: 0 }).taxShown).toBe(false);
+    });
+
+    it("ohne Hinweis, wenn die Beträge übernommen sind oder der Beleg keine hat", () => {
+      expect(hinweis({ betraege: [zeile("19", "100.00", "19.00")] }, { ...doc, net: 10_000, tax: 1900 })).toBeNull();
+      expect(hinweis(null, { ...doc, net: 0, tax: 0 })).toBeNull();
+      expect(hinweis(null, { ...doc, net: -10_000, tax: -1900 })).toBeNull();
+      expect(hinweis(null, { ...doc, currency: "USD", net: 10_000, tax: 700 })).toBeNull();
+    });
+
+    it("die Seite bekommt den Hinweis mit der Vorbelegung", async () => {
+      const b = await beleg({ extraction: { ...AUSLESUNG, betraege: [zeile("20", "120.00", "24.00")] }, net: 12_000, tax: 2400 });
+      const ergebnis = await vorlageAusBeleg.vorlageAusBeleg(b.id, "2026-12-16");
+      expect(ergebnis!.hinweis).toContain("der Beleg weist 20\u00a0% aus");
+      expect((await vorlageAusBeleg.vorlageAusBeleg((await beleg()).id, "2026-12-16"))!.hinweis).toBeNull();
+    });
+
+    it("liest „19 %“ und „19,0“ weiter als 19 %", () => {
+      for (const satz of ["19 %", "19,0", "19.00"])
+        expect(amounts({ betraege: [zeile(satz, "10.00", "1.90")] })[0]).toMatchObject({ taxRate: 1900, net: 1000 });
+    });
+  });
+
   it("gibt bei ungültiger oder unbekannter id null zurück", async () => {
     expect(await vorlageAusBeleg.vorlageAusBeleg("keine-uuid", "2026-12-16")).toBeNull();
     expect(await vorlageAusBeleg.vorlageAusBeleg("123456", "2026-12-16")).toBeNull();

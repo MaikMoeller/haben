@@ -171,6 +171,18 @@ test("Kontaktformular: ohne Eingaben keine Rückfrage, mit Eingaben Abbrechen un
   await page.waitForURL(/\/rechnungen$/);
 });
 
+test("Kontaktformular: Eine Auswahl als erste Änderung bleibt stehen und zählt (#3857)", async () => {
+  await go("/kontakte/neu");
+  await weitereAngabenOeffnen(page);
+  // Mit einer Taste statt selectOption: Nur bei einer echten Eingabe zeichnet Redact zwischen input und change neu
+  const format = page.getByLabel("Standardformat für Rechnungen");
+  await format.press("X");
+  await expect(format).toHaveValue("xrechnung-cii");
+  await navigation("Rechnungen").click();
+  await bestaetigen(page, "Ohne Speichern verlassen");
+  await page.waitForURL(/\/rechnungen$/);
+});
+
 test("Kontaktformular: Land und Skontostufen zählen als Änderung, Anlegen und Speichern nicht", async () => {
   await go("/kontakte/neu");
   await landWaehlen(page, "AT");

@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ComponentProps } from "react";
 import { formatDateTime } from "../lib/format.ts";
 import { abrufText } from "../lib/postfach-abruf.ts";
 import { useAction, type Notice } from "../lib/use-action.ts";
@@ -15,7 +15,7 @@ import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Data = Awaited<ReturnType<typeof getInbox>>;
 type Settings = Data["settings"];
-type AfterFetch = "seen" | "move" | "delete";
+type AfterFetch = "seen" | "move" | "delete" | "keep";
 
 /** Absenderfreigabe aus dem Textfeld: Einträge durch Komma, Semikolon oder Leerraum getrennt */
 const absender = (text: string) => text.split(/[\s,;]+/).filter(Boolean);
@@ -44,14 +44,6 @@ export function InboxCard({ data }: { data: Data }) {
       await router.invalidate();
     });
 
-  function preset(key: string) {
-    const p = data.presets[key as keyof typeof data.presets];
-    if (!p) return;
-    setHost(p.host);
-    setPort(String(p.port));
-    setSecure(p.secure);
-  }
-
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // Löschen lässt sich nicht zurückholen: beim Umstellen erst fragen
@@ -65,9 +57,13 @@ export function InboxCard({ data }: { data: Data }) {
     void run(async () => {
       await save({
         data: {
-          transport,
-          ...(transport === "imap" ? { host, port: Number(port), secure, password: text("password") || undefined } : {}),
-          username: text("username"),
+          ...(s?.managed
+            ? { transport: "instance" as const, username: "" }
+            : {
+                transport,
+                username: text("username"),
+                ...(transport === "imap" ? { host, port: Number(port), secure, password: text("password") || undefined } : {}),
+              }),
           folder: text("folder") || "INBOX",
           outboundFolder: text("outboundFolder") || null,
           allowedSenders: absender(text("allowedSenders")),
@@ -106,42 +102,15 @@ export function InboxCard({ data }: { data: Data }) {
           </p>
           {s?.lastError && <ErrorBanner title="Letzter Abruf" detail={s.lastError} />}
         </div>
-        <section className="form-section" aria-labelledby="inbox-zugang">
-          <h3 id="inbox-zugang">Zugang zum Postfach</h3>
-          <InboxZugang
-            data={data}
-            transport={transport}
-            setTransport={setTransport}
-            server={{ host, setHost, port, setPort, secure, setSecure }}
-            preset={preset}
-          />
-        </section>
-        <section className="form-section" aria-labelledby="inbox-ordner">
-          <h3 id="inbox-ordner">Ordner</h3>
-          <OrdnerFelder settings={s} transport={transport} />
-        </section>
-        <section className="form-section" aria-labelledby="inbox-danach">
-          <h3 id="inbox-danach">Nach dem Abruf</h3>
-          <NachAbrufFelder settings={s} transport={transport} afterFetch={afterFetch} setAfterFetch={setAfterFetch} />
-        </section>
-        <section className="form-section" aria-labelledby="inbox-absender">
-          <h3 id="inbox-absender">Absender</h3>
-          <AbsenderFeld settings={s} />
-        </section>
-        <section className="form-section" aria-labelledby="inbox-abruf">
-          <h3 id="inbox-abruf">Abruf</h3>
-          <label className="checkbox">
-            <input type="checkbox" name="enabled" defaultChecked={s?.enabled ?? true} />
-            Stündlich abrufen
-          </label>
-          {s?.lastRunAt && (
-            <p className="small muted">
-              Zuletzt abgerufen {formatDateTime(s.lastRunAt)}
-              {s.lastRejected > 0 && `, ${s.lastRejected} ${s.lastRejected === 1 ? "Mail" : "Mails"} nicht freigegebener Absender ungelesen gelassen`}
-            </p>
-          )}
-          <NoticeBanner notice={notice} />
-        </section>
+        <InboxSections
+          data={data}
+          transport={transport}
+          setTransport={setTransport}
+          server={{ host, setHost, port, setPort, secure, setSecure }}
+          afterFetch={afterFetch}
+          setAfterFetch={setAfterFetch}
+          notice={notice}
+        />
         <ConfirmDialog
           open={removing}
           title="Postfach entfernen?"
@@ -163,9 +132,11 @@ export function InboxCard({ data }: { data: Data }) {
         <div className="actions form-footer">
           {s && (
             <>
-              <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setRemoving(true)}>
-                Entfernen
-              </button>
+              {!s.managed && (
+                <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setRemoving(true)}>
+                  Entfernen
+                </button>
+              )}
               <button type="button" className="btn" disabled={busy} onClick={() => void run(async () => ({ tone: "ok", text: abrufText(await fetchNow()) }))}>
                 Jetzt abrufen
               </button>
@@ -181,6 +152,61 @@ export function InboxCard({ data }: { data: Data }) {
   );
 }
 
+type SectionsProps = Omit<ComponentProps<typeof InboxZugang>, "preset"> & {
+  afterFetch: AfterFetch;
+  setAfterFetch: (value: AfterFetch) => void;
+  notice: Notice | null;
+};
+function InboxSections({ data, transport, setTransport, server, afterFetch, setAfterFetch, notice }: SectionsProps) {
+  const s = data.settings;
+  function preset(key: string) {
+    const p = data.presets[key as keyof typeof data.presets];
+    if (!p) return;
+    server.setHost(p.host);
+    server.setPort(String(p.port));
+    server.setSecure(p.secure);
+  }
+
+  return (
+    <>
+      <section className="form-section" aria-labelledby="inbox-zugang">
+        <h3 id="inbox-zugang">Zugang zum Postfach</h3>
+        {s?.managed ? (
+          <p className="small muted">Der Zugang zum Belegpostfach steht in der Konfiguration der Instanz.</p>
+        ) : (
+          <InboxZugang data={data} transport={transport} setTransport={setTransport} server={server} preset={preset} />
+        )}
+      </section>
+      <section className="form-section" aria-labelledby="inbox-ordner">
+        <h3 id="inbox-ordner">Ordner</h3>
+        <OrdnerFelder settings={s} transport={transport} />
+      </section>
+      <section className="form-section" aria-labelledby="inbox-danach">
+        <h3 id="inbox-danach">Nach dem Abruf</h3>
+        <NachAbrufFelder settings={s} transport={transport} afterFetch={afterFetch} setAfterFetch={setAfterFetch} />
+      </section>
+      <section className="form-section" aria-labelledby="inbox-absender">
+        <h3 id="inbox-absender">Absender</h3>
+        <AbsenderFeld settings={s} />
+      </section>
+      <section className="form-section" aria-labelledby="inbox-abruf">
+        <h3 id="inbox-abruf">Abruf</h3>
+        <label className="checkbox">
+          <input type="checkbox" name="enabled" defaultChecked={s?.enabled ?? true} />
+          Stündlich abrufen
+        </label>
+        {s?.lastRunAt && (
+          <p className="small muted">
+            Zuletzt abgerufen {formatDateTime(s.lastRunAt)}
+            {s.lastRejected > 0 && `, ${s.lastRejected} ${s.lastRejected === 1 ? "Mail" : "Mails"} nicht freigegebener Absender ungelesen gelassen`}
+          </p>
+        )}
+        <NoticeBanner notice={notice} />
+      </section>
+    </>
+  );
+}
+
 /** Eingangs- und Ausgangsordner desselben Postfachs nebeneinander */
 function OrdnerFelder({ settings, transport }: { settings: Settings; transport: InboxTransport }) {
   return (
@@ -190,9 +216,13 @@ function OrdnerFelder({ settings, transport }: { settings: Settings; transport: 
         {transport === "graph" && " Unterordner trennst du mit „/“, etwa „Posteingang/Rechnungen“."}
       </p>
       <div className="form-row cols-2">
-        <Field label="Ordner für Eingangsrechnungen" hint="Anhänge werden Belege; was danach mit der Mail geschieht, steht unter „Nach dem Abruf“.">
-          {(control) => <input {...control} name="folder" defaultValue={settings?.folder ?? "INBOX"} placeholder="INBOX" />}
-        </Field>
+        {settings?.fixedFolder ? (
+          <p className="small muted">Der Eingangsordner ist in der Instanz vorgegeben.</p>
+        ) : (
+          <Field label="Ordner für Eingangsrechnungen" hint="Anhänge werden Belege; was danach mit der Mail geschieht, steht unter „Nach dem Abruf“.">
+            {(control) => <input {...control} name="folder" defaultValue={settings?.folder ?? "INBOX"} placeholder="INBOX" />}
+          </Field>
+        )}
         <Field
           label="Ordner für Ausgangsrechnungen (optional)"
           hint={
@@ -209,7 +239,7 @@ function OrdnerFelder({ settings, transport }: { settings: Settings; transport: 
   );
 }
 
-/** Was mit einer abgelegten Mail im Postfach geschieht: gelesen, in einen Ordner verschoben oder gelöscht */
+/** Was mit einer abgelegten Mail im Postfach geschieht: gelesen, in einen Ordner verschoben, gelöscht oder unverändert */
 function NachAbrufFelder({
   settings,
   transport,
@@ -232,6 +262,7 @@ function NachAbrufFelder({
             <option value="seen">Als gelesen markieren</option>
             <option value="move">In einen Ordner verschieben</option>
             <option value="delete">Löschen</option>
+            <option value="keep">Unverändert lassen</option>
           </select>
         )}
       </Field>
@@ -239,6 +270,12 @@ function NachAbrufFelder({
         <Field label="Zielordner" hint="Muss im Postfach schon bestehen und ein anderer sein als die Ordner oben.">
           {(control) => <input {...control} name="archiveFolder" defaultValue={settings?.archiveFolder ?? ""} placeholder="Belege/Abgeholt" required />}
         </Field>
+      )}
+      {afterFetch === "keep" && (
+        <p className="small muted">
+          Die Mail bleibt ungelesen im selben Ordner, Haben holt sie nicht noch einmal. Es holt nur ungelesene Mails: Liest du eine vor dem Abruf, setz sie
+          wieder auf ungelesen. Stellst du später um, gilt die neue Auswahl auch für die Mails, die noch ungelesen im Ordner liegen.
+        </p>
       )}
       {afterFetch === "delete" && (
         <p className="small muted">

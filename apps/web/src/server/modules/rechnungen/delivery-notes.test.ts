@@ -177,7 +177,9 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
       /nicht gefunden|festgeschrieben/,
     );
     expect(await notes.getDeliveryNote(crypto.randomUUID())).toBeNull();
-    expect((await notes.deliveryNoteFile(first.id)).filename).toBe("Lieferschein-LS-2026-001.pdf");
+    // Der Name vom Festschreiben, auch nach einer Umbenennung (#2535)
+    await sql`update company set name = 'Neuer Name GmbH' where id = 1`;
+    expect((await notes.deliveryNoteFile(first.id)).filename).toBe("Lieferschein-LS-2026-001-Testfirma.pdf");
 
     // Bezug zur Bestätigung, eigene Nummer und die Lieferanschrift aus dem Angebot im PDF
     expect(seen.notes.at(-1)).toMatchObject({
@@ -398,7 +400,7 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
       replacedBy: null,
     });
     // Das PDF bleibt, die Stornozeile ist nur anhängbar
-    expect((await notes.deliveryNoteFile(first.id)).filename).toBe("Lieferschein-LS-2026-001.pdf");
+    expect((await notes.deliveryNoteFile(first.id)).filename).toBe("Lieferschein-LS-2026-001-Testfirma.pdf");
     await expect(sql`update delivery_note_cancellations set date = '2026-10-12'`).rejects.toThrow();
     await expect(sql`delete from delivery_note_cancellations`).rejects.toThrow();
 

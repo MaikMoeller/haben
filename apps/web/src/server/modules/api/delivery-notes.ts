@@ -219,6 +219,7 @@ async function updateFree(request: ApiRequest, current: Note, patch: z.output<ty
           ...(line.detail ? { detail: line.detail } : {}),
           ...(line.itemNumber ? { itemNumber: line.itemNumber } : {}),
           ...("heading" in line && line.heading ? { heading: line.heading } : {}),
+          ...("textAfter" in line && line.textAfter ? { textAfter: line.textAfter } : {}),
           ...("subtotalAfter" in line && line.subtotalAfter ? { subtotalAfter: true } : {}),
         })),
     });

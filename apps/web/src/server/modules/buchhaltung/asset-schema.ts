@@ -1,7 +1,12 @@
-import { ASSET_KIND_KEYS, ASSET_METHOD_KEYS, CAR_DRIVE_KEYS, inBasisPoints, inCents, inMillis } from "@haben/core";
+import { assetDateIssue, ASSET_KIND_KEYS, ASSET_METHOD_KEYS, CAR_DRIVE_KEYS, inBasisPoints, inCents, inMillis } from "@haben/core";
 import { z } from "zod";
 
 const isoDate = z.iso.date();
+/** Tag bis Ende 2100 wie im Formular (#3804) */
+const assetDate = isoDate.superRefine((date, ctx) => {
+  const message = assetDateIssue(date);
+  if (message) ctx.addIssue({ code: "custom", message });
+});
 
 /** Entnahmewert netto und ob beim Kauf Vorsteuer gezogen wurde (AssetWithdrawal in @haben/core) */
 const withdrawalSchema = z.object({
@@ -40,7 +45,7 @@ export const assetInputSchema = z.object({
   name: z.string().trim().min(1, "Bezeichnung fehlt").max(200),
   kind: z.enum(ASSET_KIND_KEYS),
   method: z.enum(ASSET_METHOD_KEYS),
-  acquisitionDate: isoDate,
+  acquisitionDate: assetDate,
   cost: inCents(z.number().int().min(1).max(100_000_000_00)),
   usefulLifeMonths: z.number().int().min(1).max(600).nullable(),
   /** Nur bei degressiv: Satz in Basispunkten; ohne Angabe der Höchstsatz */
@@ -49,11 +54,11 @@ export const assetInputSchema = z.object({
   linearFromYear: z.number().int().min(2000).max(2200).nullable().default(null),
   /** Erinnerungswert von 1 € bis zum Abgang */
   memoValue: z.boolean().default(false),
-  openingDate: isoDate,
+  openingDate: assetDate,
   openingBookValue: inCents(z.number().int().min(0).max(100_000_000_00)),
   kost1Id: z.uuid().nullable().optional(),
   kost2Id: z.uuid().nullable().optional(),
-  disposalDate: isoDate.nullable(),
+  disposalDate: assetDate.nullable(),
   /** Abgang als Entnahme ins Privatvermögen (#1970), nur mit Abgangsdatum und im Einzelunternehmen */
   disposalWithdrawal: withdrawalSchema.nullable().default(null),
   /** Private Nutzung: bei Fahrzeugen nach der Listenpreismethode, bei Fahrrädern unter „Sonstige Transportmittel“ nur Umsatzsteuer */
@@ -66,6 +71,9 @@ export type AssetInput = z.input<typeof assetInputSchema>;
 /** Was sich nach dem Anlegen noch ändern lässt */
 export const assetUpdateSchema = assetInputSchema.partial().extend({
   name: z.string().trim().min(1).max(200),
+  // Das Formular schickt auch gesperrte Tage mit; die Grenze prüft validateUpdatedAsset, wo sie sich noch ändern lassen (#3804)
+  acquisitionDate: isoDate.optional(),
+  openingDate: isoDate.optional(),
   // Ohne Vorgabe, damit eine Änderung ohne diese Felder sie nicht zurücksetzt
   degressiveRate: inBasisPoints(z.number().int().min(1).max(3000)).nullable().optional(),
   linearFromYear: z.number().int().min(2000).max(2200).nullable().optional(),

@@ -282,9 +282,8 @@ describe.skipIf(!testDatabaseUrl)("Kategorien aus dem Buchungskonto von sevDesk 
       expect(await names("B-8")).toEqual(["Sonstiges (Buchungskonto widerspruch nicht erkannt)"]);
     });
 
-    it("übernimmt einen offenen Ausgabebeleg mit der Kategorie seines Buchungskontos, nicht Erkanntes als Sonstiges", async () => {
+    it("übernimmt einen offenen Ausgabebeleg mit der Kategorie des Buchungskontos je Position, nicht Erkanntes als Sonstiges", async () => {
       await setup("einzelunternehmen", "SKR03", "ist");
-      // Die größere Position bestimmt die Kategorie
       const tanken = await voucher({
         number: "B-20",
         accounts: ["buero", "tanken"],
@@ -297,15 +296,15 @@ describe.skipIf(!testDatabaseUrl)("Kategorien aus dem Buchungskonto von sevDesk 
       });
       const unklar = await voucher({ number: "B-21", accounts: ["widerspruch"], net: 5_000, tax: 950, date: "2025-12-02", open: true, file: true });
       await legacy.takeOverAll("test-user", "2025-12-31");
-      // Die Kategorie steht in der Position je Satz (#1975)
-      const category = async (id: string) =>
+      const categories = async (id: string) =>
         (
-          (await sql`select s.category from document_splits s join documents d on d.id = s.document_id where d.lexoffice_voucher_id = ${id}`)[0] as {
-            category: string;
-          }
-        ).category;
-      expect(await category(tanken)).toBe("kfzBetrieb");
-      expect(await category(unklar)).toBe("sonstiges");
+          await sql`select s.category, s.net from document_splits s join documents d on d.id = s.document_id where d.lexoffice_voucher_id = ${id} order by s.position`
+        ).map((s) => [s.category, Number(s.net)]);
+      expect(await categories(tanken)).toEqual([
+        ["buero", 1_000],
+        ["kfzBetrieb", 8_000],
+      ]);
+      expect(await categories(unklar)).toEqual([["sonstiges", 5_000]]);
     });
   });
 

@@ -13,6 +13,9 @@ export interface RebuiltInvoice {
     unitPrice: number;
     taxRate: 1900 | 700 | 0;
     net: number;
+    /** Kostenstellen aus dem Formular oder von der Rechnung, die Storno und Korrektur mindern (#3806) */
+    kost1Id?: string | null;
+    kost2Id?: string | null;
   }[];
 }
 

@@ -4,6 +4,7 @@ import {
   closeAccount,
   closeAccountSchema,
   closeState,
+  defaultAccountSchema,
   excludeAccount,
   excludeBlocker,
   includeAccount,
@@ -11,6 +12,7 @@ import {
   listClosedAccounts,
   listExcludedAccounts,
   reopenAccount,
+  setDefaultAccount,
 } from "../modules/bank/index.ts";
 import { authMiddleware } from "../middleware.ts";
 import { today } from "../today.ts";
@@ -67,5 +69,13 @@ export const reopenBankAccount = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.uuid() }))
   .handler(async ({ data, context }) => {
     await reopenAccount(context.user.id, data.id);
+    return { ok: true };
+  });
+
+export const setDefaultBankAccount = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(defaultAccountSchema)
+  .handler(async ({ data, context }) => {
+    await setDefaultAccount(context.user.id, data);
     return { ok: true };
   });

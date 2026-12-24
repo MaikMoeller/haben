@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { extractWithAnthropic } from "./extraction-anthropic.ts";
+import { describeAnthropicError, extractWithAnthropic } from "./extraction-anthropic.ts";
 import { limitGate, type SentRequest } from "./extraction-limits.ts";
-import { EXTRACTION_INSTRUCTIONS, extractionSchema } from "./extraction-schema.ts";
+import { EXTRACTION_INSTRUCTIONS, extractionSchema, toFields } from "./extraction-schema.ts";
 import { startTestService, type Reply, type TestService } from "./test-ki-dienst.ts";
 
 /*
@@ -46,6 +46,18 @@ describe("Anthropic: „ausgelastet“ (HTTP 429)", () => {
     expect(sent).toHaveLength(1);
     expect(service.requests).toHaveLength(vorher + 1);
   }, 20_000);
+
+  it.each([
+    [429, "KI-Dienst gerade nicht bereit. Bitte später erneut auslesen."],
+    [503, "KI-Dienst gerade nicht bereit. Bitte später erneut auslesen."],
+    // „overloaded“: So meldet Anthropic Überlastung der ganzen API
+    [529, "KI-Dienst gerade nicht bereit. Bitte später erneut auslesen."],
+    [500, "Fehler der KI-Schnittstelle (500)."],
+  ])("HTTP %i: „%s“ (#3219)", async (status, meldung) => {
+    service.reply(() => ({ status, body: { type: "error", error: { type: "api_error", message: "intern" } } }));
+    const error = await extractWithAnthropic(CONFIG, JPEG, "jpeg").catch((e: unknown) => e);
+    expect(describeAnthropicError(error)).toBe(meldung);
+  });
 });
 
 /** Antwort der Messages-API mit `extraction` als strukturierter Ausgabe */
@@ -188,6 +200,31 @@ describe("Anthropic: Schema der strukturierten Ausgabe (#3687)", () => {
     expect(extraction.rechnungsnummer).toBeNull();
   });
 
+  it("fragt den Steuersatz in Beträgen und Belegzeilen als Text ohne feste Auswahl ab (#2805)", async () => {
+    const felder = alleFelder((await gesendet()).output_config.format.schema).filter(({ pfad }) => pfad.endsWith(".steuersatz"));
+    expect(pfade(felder)).toEqual([".betraege[].steuersatz", ".positionen[].steuersatz"]);
+    for (const { schema, pflicht } of felder) {
+      expect(schema).toMatchObject({ type: "string", description: expect.stringContaining("leerer Text") });
+      expect(schema).not.toHaveProperty("enum");
+      expect(pflicht).toBe(true);
+    }
+  });
+
+  it.each([
+    ["4.9", 490],
+    ["20", 2000],
+    ["", null],
+  ])("liest den Steuersatz „%s“ aus der Antwort (#2805)", async (steuersatz, taxRate) => {
+    const { extraction } = await auslesen({
+      ...TELEFONRECHNUNG,
+      betraege: [{ steuersatz, netto: "10.00", steuer: "1.00", vorzeichen: "plus" }],
+      positionen: [{ beschreibung: "Ware", steuersatz, netto: "10.00" }],
+    });
+    const felder = toFields(extraction);
+    expect(felder.amounts.map((a) => a.taxRate)).toEqual(taxRate === null ? [] : [taxRate]);
+    expect(felder.positionen?.map((p) => p.taxRate)).toEqual(taxRate === null ? undefined : [taxRate]);
+  });
+
   it("lässt Pflichttexte, wie sie sind", async () => {
     const betraege = [{ steuersatz: "19", netto: "", steuer: "1.90", vorzeichen: null }];
     const { extraction } = await auslesen({ ...TELEFONRECHNUNG, waehrung: "", betraege });
@@ -196,7 +233,7 @@ describe("Anthropic: Schema der strukturierten Ausgabe (#3687)", () => {
 
   it.each([
     ["eine unbekannte Kategorie", { kategorie: "erfunden" }],
-    ["einen unbekannten Steuersatz", { betraege: [{ steuersatz: "16", netto: "1.00", steuer: "0.16", vorzeichen: null }] }],
+    ["einen Steuersatz als Zahl", { betraege: [{ steuersatz: 16, netto: "1.00", steuer: "0.16", vorzeichen: null }] }],
     ["ein fehlendes Feld", { rechnungsnummer: undefined }],
     ["eine Zahl statt Text", { brutto: 11.9 }],
   ])("weist %s weiter ab", async (_, fehler) => {

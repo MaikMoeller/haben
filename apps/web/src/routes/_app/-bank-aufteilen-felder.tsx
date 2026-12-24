@@ -1,4 +1,4 @@
-import { direktMitKostenstelle, formatDecimal } from "@haben/core";
+import { direktMitKostenstelle, formatDecimal, NOTIZ_MAX_ZEICHEN } from "@haben/core";
 import { DarlehenFelder, type DarlehenOptionen } from "../../components/DarlehenFelder.tsx";
 import { Field } from "../../components/Field.tsx";
 import { KategorieFelder, type KategorieOptionen } from "../../components/KategorieFelder.tsx";
@@ -57,6 +57,26 @@ export function SplitTargetField({
         </select>
       )}
     </Field>
+  );
+}
+
+/** Notiz zu einem Teil ohne Rechnung oder Beleg (#2438); über die ganze Breite der Zeile */
+export function TeilNotiz({ row, index, update }: { row: SplitRow; index: number; update: (patch: Partial<SplitRow>) => void }) {
+  if (!row.target || row.target.includes(":")) return null;
+  return (
+    <div style={{ gridColumn: "1 / -1" }}>
+      <Field label="Notiz (optional)">
+        {(control) => (
+          <input
+            {...control}
+            aria-label={`Notiz (optional) für Teil ${index + 1}`}
+            maxLength={NOTIZ_MAX_ZEICHEN}
+            value={row.note ?? ""}
+            onChange={(e) => update({ note: e.target.value })}
+          />
+        )}
+      </Field>
+    </div>
   );
 }
 

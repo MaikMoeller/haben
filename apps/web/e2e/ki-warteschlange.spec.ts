@@ -149,7 +149,7 @@ test("Hochgeladen warten die Belege, der neueste oben; Fortsetzen liest sie von 
   await expect(zeilen.nth(0)).toContainText("Lieferant 3");
   await expect(zeilen.nth(1)).toContainText("beleg-2.jpg");
   await expect(zeilen.nth(2)).toContainText("Lieferant 1");
-  await expect(leiste()).toContainText("KI-Auslesung · 1 fehlgeschlagen");
+  await expect(leiste()).toContainText("KI-Auslesung · 1 nicht ausgelesen");
 
   // Am Handy steht „Prüfen“ ganz da, ohne „…“: Die Spalte des Status ist so breit wie das Wort mit seiner Fläche
   await page.setViewportSize({ width: 375, height: 812 });
@@ -159,9 +159,9 @@ test("Hochgeladen warten die Belege, der neueste oben; Fortsetzen liest sie von 
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 
-test("Fehlgeschlagene neu auslesen: nur der fehlgeschlagene Beleg, kein zweiter Versuch von selbst", async () => {
+test("Nicht ausgelesene erneut auslesen: nur der eine Beleg, kein zweiter Versuch von selbst", async () => {
   ausgelastet.clear();
-  await leiste().getByRole("button", { name: "Fehlgeschlagene neu auslesen" }).click();
+  await leiste().getByRole("button", { name: "Nicht ausgelesene erneut auslesen" }).click();
   await expect(zeile("Lieferant 2")).toContainText("Zu prüfen");
   expect(anfragen).toEqual([3, 2, 1, 2]);
   await expect(leiste()).toHaveCount(0);
@@ -248,13 +248,13 @@ test("Erneut auslesen nach einer Wartezeit (#3627): Einstellung in der Karte, n�
   await page.locator("input[type=file][multiple]").setInputFiles([foto(5)]);
   await expect(zeile("beleg-5.jpg")).toContainText("Prüfen");
   await expect(leiste()).toContainText(/nächster Versuch um \d\d:\d\d Uhr für 1 Beleg/);
-  await expect(leiste()).not.toContainText("fehlgeschlagen");
+  await expect(leiste()).not.toContainText("nicht ausgelesen");
   expect(await axeVerstoesse(page), "Belegliste mit ausstehendem Versuch").toEqual([]);
 
   await zeile("beleg-5.jpg").click();
-  await expect(page.getByRole("status").filter({ hasText: "ausgelastet" })).toContainText(
-    /Haben liest den Beleg um \d\d:\d\d Uhr erneut aus \(Versuch 2 von 3\)\./,
-  );
+  const hinweis = page.getByRole("status").filter({ hasText: "KI-Dienst gerade nicht bereit" });
+  await expect(hinweis).toContainText(/Haben liest den Beleg um \d\d:\d\d Uhr erneut aus \(Versuch 2 von 3\)\./);
+  await expect(hinweis).toHaveClass("banner banner-info");
   expect(await axeVerstoesse(page), "Beleg mit ausstehendem Versuch").toEqual([]);
   ausgelastet.clear();
 });

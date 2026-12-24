@@ -147,6 +147,12 @@ describe.skipIf(!testDatabaseUrl)("DATEV-Export: Sammelkreditor für Belege ohne
       for (const zeile of liste) expect(saldo.get(zeile.account === SAMMELKONTO[kr] ? "70000" : zeile.account) ?? 0, zeile.account).toBe(zeile.saldo);
       expect(liste.find((z) => z.account === SAMMELKONTO[kr])?.saldo).toBe(-23_80);
 
+      // Der Sammelkreditor 70000 ist keine festgeschriebene Nummer eines Kontakts (#1093).
+      const backup = await datev.datevBackup(2026, HERBST_2026);
+      const gesichert = salden(backup.bytes);
+      expect(gesichert.has("70000")).toBe(false);
+      for (const zeile of liste) expect(gesichert.get(zeile.account) ?? 0, zeile.account).toBe(zeile.saldo);
+
       // Kein Kontakt trägt ihn: nichts festgeschrieben, die Steuerberatung lädt denselben Stapel ohne Export des Inhabers
       expect(await sql`select count(*)::int as n from datev_personenkonten`).toEqual([{ n: 0 }]);
       const vonDerSteuerberatung = await datev.datevExport(2026, HERBST_2026, steuerberatung);

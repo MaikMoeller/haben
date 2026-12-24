@@ -29,6 +29,8 @@ export interface AbschlussHinweis {
   /** fehler: hindert den Abschluss; hinweis: zu klären, hindert ihn nicht */
   tone: "fehler" | "hinweis";
   text: string;
+  /** Fehlende AfA oder Privatnutzung: Der Abschluss kann sie unter Umständen mitbuchen (AbschlussAfaStand, #3545) */
+  afa?: true;
 }
 
 export interface JahresabschlussStatus {
@@ -55,8 +57,10 @@ async function openWork(year: number, wj: Wirtschaftsjahr, q: Db | Tx, land: Bun
     );
   const unbooked = documents?.n ?? 0;
   const issues: AbschlussHinweis[] = [];
-  if (pendingAssets > 0) issues.push({ tone: "fehler", text: `AfA ${year} fehlt für ${pendingAssets === 1 ? "eine Anlage" : `${pendingAssets} Anlagen`}.` });
-  if (fahrzeuge > 0) issues.push({ tone: "fehler", text: `Privatnutzung ${year} fehlt für ${fahrzeuge === 1 ? "ein Fahrzeug" : `${fahrzeuge} Fahrzeuge`}.` });
+  if (pendingAssets > 0)
+    issues.push({ tone: "fehler", text: `AfA ${year} fehlt für ${pendingAssets === 1 ? "eine Anlage" : `${pendingAssets} Anlagen`}.`, afa: true });
+  if (fahrzeuge > 0)
+    issues.push({ tone: "fehler", text: `Privatnutzung ${year} fehlt für ${fahrzeuge === 1 ? "ein Fahrzeug" : `${fahrzeuge} Fahrzeuge`}.`, afa: true });
   if (unbooked > 0) {
     issues.push({
       tone: "fehler",
@@ -119,7 +123,7 @@ export async function jahresabschluss(year: number, today: string, q: Db | Tx = 
   const status = await closingStatus(year, q);
   const wj = wirtschaftsjahrDerFirma(company, year);
   const yearOver = wj.bis < today;
-  const issues = [
+  const issues: AbschlussHinweis[] = [
     ...(yearOver ? [] : [{ tone: "fehler" as const, text: `Das Jahr ${year} ist noch nicht vorbei.`, laufend: true as const }]),
     ...(status ? [] : await openWork(year, wj, q, company.bundesland)),
     ...reportIssues(report, company.kontenrahmen),
@@ -140,9 +144,14 @@ export async function jahresabschluss(year: number, today: string, q: Db | Tx = 
   };
 }
 
-/** Schließt das Jahr ab: danach nimmt die Datenbank keine Buchung mit Datum darin mehr an. Nicht umkehrbar. */
-export async function closeYear(actor: string, year: number, today: string): Promise<JahresabschlussStatus> {
+/**
+ * Schließt das Jahr ab: danach nimmt die Datenbank keine Buchung mit Datum darin mehr an. Nicht umkehrbar.
+ * `vorher` bucht in derselben Transaktion, was mit dem Abschluss bestätigt wurde (closeYearMitAfa, #3545). Es läuft vor der
+ * Sperre der Audit-Kette, weil Buchungen erst Anlagen und Kostenstellen sperren und dann die Kette.
+ */
+export async function closeYear(actor: string, year: number, today: string, vorher?: (tx: Tx) => Promise<void>): Promise<JahresabschlussStatus> {
   return withActor(actor, async (tx) => {
+    await vorher?.(tx);
     // Dieselbe Sperre wie Buchungen und der Abschluss-Trigger: Nach der Prüfung darf kein Betrag mehr dazwischenkommen.
     await tx.execute(sql`select haben_lock_audit_chain()`);
     const company = await loadCompany(tx);

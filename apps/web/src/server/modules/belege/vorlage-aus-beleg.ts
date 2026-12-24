@@ -1,4 +1,4 @@
-import { type Cents, kategorienMit, taxOf } from "@haben/core";
+import { type Cents, formatTaxRate, kategorienMit, taxOf } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { type DauerbelegValues, naechsterMonatserster } from "../../../lib/dauerbeleg-werte.ts";
@@ -8,6 +8,7 @@ import { angekuendigterAbschlagSql, inVorlageSql, keinBelegSql } from "../../db/
 import { loadFile } from "../../storage.ts";
 import { decimalToCentsGerundet } from "./betrag-lesen.ts";
 import { createDauerbeleg, type Dauerbeleg, DauerbelegError, type DauerbelegFile, type DauerbelegInput } from "./dauerbelege.ts";
+import { satzAusText } from "./steuersatz-lesen.ts";
 
 /*
  * „Als Vorlage anlegen“ (#3298): Ein Beleg mit dem Hinweis „angekündigter Abschlag“ oder „Laut KI kein Beleg“ (etwa ein
@@ -21,6 +22,8 @@ export interface VorlageAusBeleg {
   belegId: string;
   /** Die Datei des Belegs, am Formular verlinkt; geladen wird sie beim Speichern über ihren SHA-256 */
   datei: { href: string; name: string; groesse: string };
+  /** Warum die Beträge leer bleiben, obwohl der Beleg welche hat (#2805); sonst null. Der Satz ist dann erst zu wählen */
+  hinweis: string | null;
   /** Anfangswerte des Dauerbeleg-Formulars */
   initial: DauerbelegValues;
 }
@@ -72,10 +75,14 @@ function darfVorlageWerden(row: BelegZeile): boolean {
   return row.status === "neu" && row.recurringDocumentId === null && row.abgelegtAm === null && (row.angekuendigterAbschlag || row.keinBeleg) && !row.inVorlage;
 }
 
-/** „19" → 1900; was keine Dauerbeleg-Satzart ist, wird übersprungen */
-function satzAus(text: string): 1900 | 700 | 0 | null {
-  const prozent = Number(text.replace("%", "").trim().replace(",", "."));
-  return prozent === 19 ? 1900 : prozent === 7 ? 700 : prozent === 0 ? 0 : null;
+/** Die Sätze eines Dauerbelegs; andere gibt es dort nicht (#2171) */
+const DAUERBELEG_SAETZE = [1900, 700, 0] as const;
+type DauerbelegSatz = (typeof DAUERBELEG_SAETZE)[number];
+
+/** „19" → 1900; null, wenn der Satz fehlt, nicht lesbar ist oder ein Dauerbeleg ihn nicht kennt (#2805) */
+function satzAus(text: string): DauerbelegSatz | null {
+  const satz = satzAusText(text);
+  return DAUERBELEG_SAETZE.find((s) => s === satz) ?? null;
 }
 
 function centsAus(wert: string | null | undefined): Cents | null {
@@ -93,12 +100,15 @@ function betragAus(wert: string | null | undefined, vorzeichen?: string | null):
   return negativ ? -abs : abs;
 }
 
-/** Satz aus Netto und Steuer, wenn die Auslesung keine Beträge liefert: 1900, 700 oder 0 */
-function satzAusBetrag(net: Cents, tax: Cents): 1900 | 700 | 0 {
+/**
+ * Satz aus Netto und Steuer, wenn die Auslesung keine Beträge liefert; null, wenn keiner passt, etwa bei 20 % (#2805). Bei
+ * kleinen Beträgen rundet das Verhältnis daneben, dort zählt die gerechnete Steuer: 0,06 € auf 0,30 € sind 19 %.
+ */
+function satzAusBetrag(net: Cents, tax: Cents): DauerbelegSatz | null {
   if (tax === 0) return 0;
-  if (net <= 0) return 1900;
+  if (net <= 0) return null;
   const prozent = Math.round((tax / net) * 100);
-  return prozent === 7 ? 700 : prozent === 0 ? 0 : 1900;
+  return DAUERBELEG_SAETZE.find((satz) => satz === prozent * 100 || taxOf(net, satz) === tax) ?? null;
 }
 
 /** Kategorie aus der Auslesung, wenn sie sich als Dauerbeleg erfassen lässt; sonst leer, der Nutzer wählt sie */
@@ -108,7 +118,7 @@ function kategorieAus(roh: string | null | undefined): string {
 }
 
 /** Beschreibung je Satz aus den Belegzeilen der Auslesung, etwa „Abschlag Wasser, Abschlag Abwasser“ */
-function beschreibungZu(positionen: { beschreibung?: string | null; steuersatz?: string | null }[], taxRate: 1900 | 700 | 0): string {
+function beschreibungZu(positionen: { beschreibung?: string | null; steuersatz?: string | null }[], taxRate: DauerbelegSatz): string {
   const texte = [
     ...new Set(
       positionen
@@ -126,7 +136,7 @@ function beschreibungZu(positionen: { beschreibung?: string | null; steuersatz?:
  * danach negativ bleibt, wird nicht ins Formular übernommen.
  */
 function betraegeJeSatz(zeilen: { steuersatz: string; netto: string; steuer?: string | null; vorzeichen?: string | null }[], doc: { net: Cents; tax: Cents }) {
-  const jeSatz = new Map<1900 | 700 | 0, { net: Cents; tax: Cents }>();
+  const jeSatz = new Map<DauerbelegSatz, { net: Cents; tax: Cents }>();
   for (const zeile of zeilen) {
     const taxRate = satzAus(zeile.steuersatz);
     const net = betragAus(zeile.netto, zeile.vorzeichen);
@@ -141,8 +151,53 @@ function betraegeJeSatz(zeilen: { steuersatz: string; netto: string; steuer?: st
   // aus dem Verhältnis von Steuer zu Netto. Ein negativer Beleg (Gutschrift) ergibt keine Ausgabenvorlage
   if (doc.net < 0 || doc.tax < 0) return [];
   if (doc.net === 0 && doc.tax === 0) return [];
-  return [{ taxRate: satzAusBetrag(doc.net, doc.tax), net: doc.net, tax: doc.tax }];
+  const taxRate = satzAusBetrag(doc.net, doc.tax);
+  return taxRate === null ? [] : [{ taxRate, net: doc.net, tax: doc.tax }];
 }
+
+type Belegbetraege = { currency: string; net: Cents; tax: Cents };
+
+const auslesungAus = (extraction: Record<string, unknown> | null) => {
+  const gelesen = auslesungRoh.safeParse(extraction ?? {});
+  return gelesen.success ? gelesen.data : {};
+};
+
+/**
+ * Hinweis am Dauerbeleg-Formular, wenn die Beträge am Steuersatz scheitern (#2805): Er ist nicht lesbar, ein Dauerbeleg kennt
+ * ihn nicht, oder Netto und Steuer des Belegs passen zu keinem. Dann bleiben alle Beträge leer; nur der Rest zu 19, 7 oder 0 %
+ * sähe vollständig aus. null, wenn sie übernommen sind oder der Beleg keine hat.
+ */
+export function vorlageHinweis(doc: Belegbetraege, extraction: Record<string, unknown> | null): string | null {
+  const texte = (auslesungAus(extraction).betraege ?? []).map((b) => b.steuersatz);
+  const fremd = [...new Set(texte.filter((text) => satzAus(text) === null).map(satzAusText))];
+  const grund = fremd.includes(null)
+    ? "Ein Steuersatz des Belegs ist nicht lesbar oder liegt über 25 %"
+    : fremd.length > 0
+      ? `Dauerbelege kennen nur 19, 7 und 0 %, der Beleg weist ${fremd.map((satz) => formatTaxRate(satz!)).join(" und ")} aus`
+      : vorlageBetraege(doc, extraction).length === 0 && doc.net >= 0 && doc.tax > 0
+        ? "Netto und Steuer des Belegs passen weder zu 19 noch zu 7 %"
+        : null;
+  return (
+    grund &&
+    `${grund}. Deshalb sind die Beträge leer, trag Satz und Beträge selbst ein. Bei ausländischer Umsatzsteuer: „Nicht ausgewiesen“ und der Bruttobetrag.`
+  );
+}
+
+/** Die Beträge je Steuersatz, die ein Dauerbeleg übernimmt; leer, wenn der Beleg keine hat oder ein Satz nicht passt (`vorlageHinweis`) */
+function vorlageBetraege(doc: Belegbetraege, extraction: Record<string, unknown> | null) {
+  const betraege = auslesungAus(extraction).betraege ?? [];
+  if (betraege.some((b) => satzAus(b.steuersatz) === null)) return [];
+  // Die Beträge der Auslesung stehen in der Belegwährung; ein Dauerbeleg rechnet in Euro. Bei Fremdwährung zählen
+  // deshalb die bereits umgerechneten Werte des Belegs (`documents.net`/`tax`), nicht die Zeilen der Auslesung
+  return betraegeJeSatz(doc.currency === "EUR" ? betraege : [], doc);
+}
+
+/**
+ * Weist der Beleg Umsatzsteuer aus? Auch die Steuer einer Zeile ohne lesbaren Satz zählt, der Beleg selbst trägt sie nicht.
+ * Ist sie unleserlich, gilt sie als ausgewiesen, wie beim Vorschlag § 13b (`steuerbehandlungVorschlag`), außer zu 0 %.
+ */
+const steuerAusgewiesen = (doc: Belegbetraege, extraction: Record<string, unknown> | null) =>
+  doc.tax !== 0 || (auslesungAus(extraction).betraege ?? []).some((b) => (centsAus(b.steuer) ?? (satzAus(b.steuersatz) === 0 ? 0 : null)) !== 0);
 
 /**
  * Anfangswerte des Dauerbeleg-Formulars aus einem Beleg (#3298): Lieferant, Bezahlung und Beträge aus der Auslesung, je
@@ -162,14 +217,10 @@ export function vorlageWerteAusBeleg(
   extraction: Record<string, unknown> | null,
   heute: string,
 ): DauerbelegValues {
-  const gelesen = auslesungRoh.safeParse(extraction ?? {});
-  const roh = gelesen.success ? gelesen.data : {};
+  const roh = auslesungAus(extraction);
   const kategorie = kategorieAus(roh.kategorie);
   const positionen = roh.positionen ?? [];
-  // Die Beträge der Auslesung stehen in der Belegwährung; ein Dauerbeleg rechnet in Euro. Bei Fremdwährung zählen
-  // deshalb die bereits umgerechneten Werte des Belegs (`documents.net`/`tax`), nicht die Zeilen der Auslesung
-  const auslesungBetraege = doc.currency === "EUR" ? (roh.betraege ?? []) : [];
-  const amounts = betraegeJeSatz(auslesungBetraege, doc).map((a) => ({
+  const amounts = vorlageBetraege(doc, extraction).map((a) => ({
     ...a,
     category: kategorie,
     description: beschreibungZu(positionen, a.taxRate),
@@ -185,7 +236,8 @@ export function vorlageWerteAusBeleg(
     reference: "",
     payment: doc.payment,
     amounts: zeilen,
-    taxShown: zeilen.some((a) => a.tax !== 0),
+    // Bleiben die Beträge am Satz hängen, stünde sonst „Nicht ausgewiesen“ da, obwohl der Beleg Steuer ausweist (#2805)
+    taxShown: zeilen.some((a) => a.tax !== 0) || (vorlageHinweis(doc, extraction) !== null && steuerAusgewiesen(doc, extraction)),
     kleinbetrag: false,
     note: "",
     recurrence: "P1M",
@@ -206,6 +258,7 @@ export async function vorlageAusBeleg(id: string, heute: string): Promise<Vorlag
   return {
     belegId: row.id,
     datei: { href: `/api/beleg/${row.id}?download`, name: row.filename, groesse: formatSize(row.size) },
+    hinweis: vorlageHinweis(row, row.extraction),
     initial: vorlageWerteAusBeleg(row, row.extraction, heute),
   };
 }

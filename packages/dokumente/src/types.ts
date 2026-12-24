@@ -36,8 +36,18 @@ export interface Seller extends Address {
   name: string;
   /** Namenszusatz, etwa „Inh. Max Mustermann“ (#1361): eigene Zeile unter dem Namen, in BT-27 dahinter; fehlt = keiner und auf älteren Rechnungen */
   namenszusatz?: string;
+  /** Marke des Markenprofils (#245), etwa für die Fußzeile ({marke}); fehlt = keine */
+  marke?: string;
+  /** E-Mail-Adresse, die des Markenprofils oder aus den Firmendaten */
   email: string;
   telefon?: string;
+  /** Website des Markenprofils (#245); fehlt = keine */
+  website?: string;
+  /**
+   * Markenprofil, aus dem Gestaltung und Kontaktangaben stammen (#245), als Momentaufnahme beim Festschreiben; Folgebelege
+   * wie Mahnung und Storno nehmen dasselbe Profil. Fehlt auf älteren Belegen und ohne weiteres Profil: dann das Standardprofil.
+   */
+  profil?: { id: string; name: string };
   steuernummer?: string;
   ustId?: string;
   /** WEEE-Reg.-Nr. (§ 6 ElektroG), alle Rechtsformen; fehlt = keine und auf älteren Rechnungen */
@@ -128,6 +138,8 @@ export interface InvoiceDocumentLine {
   arbeitskosten?: boolean;
   /** Überschrift über der Position (#2084), im XML der Name einer Pauschale; fehlt oder leer = keine */
   heading?: string;
+  /** Textzeile nach der Position, ohne Nummer, Menge und Preis (#1210), im XML ein Hinweis (BT-22); fehlt oder leer = keine */
+  textAfter?: string;
   /** Zwischensumme nach der Position: Beträge seit der vorigen (#2084), im XML das Ende einer Pauschale; fehlt = nein */
   subtotalAfter?: boolean;
   /**
@@ -171,6 +183,11 @@ export interface Letterhead {
    * kommen nur über legal, ihre Platzhalter in der Fußzeile bleiben leer (#1651).
    */
   legalFieldOnly?: boolean;
+  /**
+   * Markenprofil, aus dem der Briefkopf stammt (#245). Für das Setzen ohne Bedeutung; der Server wählt damit das Layout
+   * der Belegart aus demselben Profil (withCustomLayout in apps/web).
+   */
+  profil?: string;
 }
 
 /** Was eine Vorlage zum Setzen bekommt; data ist schon mit dem Briefkopf ergänzt (templateInputs) */

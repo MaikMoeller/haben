@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Icon } from "./Icon.tsx";
-import { FINALIZE_HINT, FINALIZE_HINT_ID, vorFestschreibenText } from "./InvoiceEditorHinweise.tsx";
+import { FINALIZE_HINT, FINALIZE_HINT_ID, quoteTaxNumberHint, vorFestschreibenText } from "./InvoiceEditorHinweise.tsx";
 import { entwurfMenue } from "./InvoiceEditorActions.tsx";
 import { InvoiceReplacementNotice } from "./InvoiceReplacementNotice.tsx";
 import { MoreActionsMenu } from "./MoreActionsMenu.tsx";
@@ -27,7 +27,9 @@ export function InvoiceEditorHead({ editor, preview, onCopy }: { editor: Invoice
     numberLengthIssue,
     onFinalize,
     quote,
+    seller,
     sellerIssues,
+    taxTreatment,
     title,
   } = editor;
   const currentSellerIssues = alreadyPaid || (!quote && kind !== "rechnung") ? sellerIssues.filter((i) => i !== "IBAN fehlt") : sellerIssues;
@@ -80,20 +82,43 @@ export function InvoiceEditorHead({ editor, preview, onCopy }: { editor: Invoice
           </span>
         </div>
       )}
-      {letterIssues.length > 0 && (
-        <div className="banner" role="status" id="letter-issues">
-          <Icon name="alert" />
-          <span>
-            Pflichtangaben für Geschäftsbriefe unvollständig (§ 35a GmbHG): {letterIssues.join(", ")}. Festschreiben geht trotzdem, der Fuß nennt dann nur, was
-            eingetragen ist.{" "}
-            <Link to="/einstellungen" search={{ bereich: "firma" }} hash="company-register">
-              Firmendaten ergänzen
-            </Link>
-          </span>
-        </div>
-      )}
+      {quote && <QuoteTaxNumberBanner hint={quoteTaxNumberHint(seller, taxTreatment)} />}
+      <LetterIssuesBanner issues={letterIssues} />
       <NoticeBanner notice={notice} />
       {replaces && <InvoiceReplacementNotice reference={replaces} />}
     </>
+  );
+}
+
+/** Hinweis im Angebot, keine Sperre (#3831): Die eigene Nummer verlangt erst die Rechnung */
+function QuoteTaxNumberBanner({ hint }: { hint: string | null }) {
+  if (!hint) return null;
+  return (
+    <div className="banner" role="status" id="quote-tax-number-hint">
+      <Icon name="alert" />
+      <span>
+        {hint} Ist sie beantragt, schreib in den Fußtext etwa „USt-IdNr. ist beantragt und wird nachgereicht“.{" "}
+        <Link to="/einstellungen" search={{ bereich: "firma" }}>
+          Firmendaten ergänzen
+        </Link>
+      </span>
+    </div>
+  );
+}
+
+/** Hinweis bei GmbH und UG, keine Sperre: fehlende Pflichtangaben für Geschäftsbriefe */
+function LetterIssuesBanner({ issues }: { issues: string[] }) {
+  if (issues.length === 0) return null;
+  return (
+    <div className="banner" role="status" id="letter-issues">
+      <Icon name="alert" />
+      <span>
+        Pflichtangaben für Geschäftsbriefe unvollständig (§ 35a GmbHG): {issues.join(", ")}. Festschreiben geht trotzdem, der Fuß nennt dann nur, was
+        eingetragen ist.{" "}
+        <Link to="/einstellungen" search={{ bereich: "firma" }} hash="company-register">
+          Firmendaten ergänzen
+        </Link>
+      </span>
+    </div>
   );
 }

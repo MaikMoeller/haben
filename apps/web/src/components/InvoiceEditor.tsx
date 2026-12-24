@@ -5,6 +5,7 @@ import { DesignPanel, useDesignDraft } from "./DesignPanel.tsx";
 import { PreviewLayout, useDocumentPreview } from "./DocumentPreview.tsx";
 import { FINALIZE_HINT, FINALIZE_HINT_ID } from "./InvoiceEditorHinweise.tsx";
 import { InvoiceEditorPreview } from "./InvoiceEditorPreview.tsx";
+import { MarkenprofilKontext } from "./markenprofil-kontext.ts";
 import { useInvoiceCopy } from "./InvoiceCopyButton.tsx";
 import { InvoiceEditorActions } from "./InvoiceEditorActions.tsx";
 import { previewInput } from "./invoice-editor-preview-input.ts";
@@ -36,8 +37,10 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
   const { abschnitt, alreadyPaid, attachments, busy, copySource, form, format, kind, onSave, parsed, prepareCopy, quote, run, schluss, seller } = editor;
   const onCopy = useInvoiceCopy(copySource, { busy, run }, prepareCopy);
   const preview = useDocumentPreview();
-  const designDraft = useDesignDraft(seller.design);
-  const [logo, setLogo] = useLoadedState(seller.logo ?? null);
+  // Gestaltung und Logo des gewählten Markenprofils (#245), sonst des Standardprofils
+  const profil = editor.markenprofile.find((p) => p.id === editor.letterheadProfileId);
+  const designDraft = useDesignDraft(profil?.design ?? seller.design);
+  const [logo, setLogo] = useLoadedState(profil ? profil.logo : (seller.logo ?? null));
 
   return (
     <>
@@ -48,7 +51,11 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
       <PreviewLayout
         preview={preview}
         design={{
-          panel: <EditorDesignPanel draft={designDraft} kind={kind} lines={parsed} logo={logo} onLogoChanged={setLogo} />,
+          panel: (
+            <MarkenprofilKontext.Provider value={profil?.id ?? null}>
+              <EditorDesignPanel draft={designDraft} kind={kind} lines={parsed} logo={logo} onLogoChanged={setLogo} />
+            </MarkenprofilKontext.Provider>
+          ),
           onClosed: designDraft.discard,
         }}
         label="Vorschau"

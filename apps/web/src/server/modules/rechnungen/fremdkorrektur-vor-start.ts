@@ -17,7 +17,7 @@ import { InvoiceError } from "./invoice-error.ts";
 import { postInvoice } from "./invoice-replacement-posting.ts";
 import { kleinunternehmerAmLeistungstag } from "./kleinunternehmer-leistung.ts";
 import { rebuildInvoiceLines } from "./positionen-nachbilden.ts";
-import { postForeignInvoice, createTakenOverInvoice } from "./rechnung-uebernehmen.ts";
+import { postForeignInvoice, createTakenOverInvoice, type TakenOverInvoice } from "./rechnung-uebernehmen.ts";
 import { versteuerungIssues } from "./versteuerung-pruefung.ts";
 
 /*
@@ -107,10 +107,60 @@ export async function korrekturVorStartVorschlag(xml: IncomingInvoice, company: 
   };
 }
 
-/**
- * Übernimmt die Korrektur als festgeschriebenen Beleg und bucht sie. Ohne lesbare E-Rechnung lehnt Haben ab: Nur sie belegt
- * Bezug (BT-25, BT-26), Steuerkategorie und Beträge.
- */
+/** Die E-Rechnung; ohne lesbare lehnt Haben ab: Nur sie belegt Bezug (BT-25, BT-26), Steuerkategorie und Beträge */
+export async function leseKorrekturVorStart(file: { bytes: Uint8Array; filename: string; mimeType: string }) {
+  if (!looksLikePdf(file.bytes)) throw new InvoiceError("Das Original muss ein PDF sein.");
+  const read = await readEInvoice(file).catch(() => null);
+  if (!read)
+    throw new InvoiceError("Ein Storno oder eine Korrektur zu einer Rechnung vor dem Start übernimmt Haben nur aus einer E-Rechnung (ZUGFeRD) im PDF.");
+  return read;
+}
+
+/** Prüft und stellt die Korrektur zusammen, ohne zu schreiben: fürs Übernehmen und für die Buchungsvorschau (#3743) */
+export async function bereiteKorrekturVorStartVor(
+  tx: Tx,
+  input: z.output<typeof korrekturVorStartSchema>,
+  read: Awaited<ReturnType<typeof leseKorrekturVorStart>>,
+  pdf: Uint8Array,
+  startInHaben: StartInHaben,
+) {
+  const xml = read.invoice;
+  const company = await openBooks(tx);
+  const problem = korrekturVorStartProblem(xml, await startInHaben(tx), input);
+  if (problem) throw new InvoiceError(problem);
+  const rechnung = rechnungDerKorrektur(xml)!;
+  const konflikt = await korrekturVorStartKonflikt(tx, input.number, rechnung.number);
+  if (konflikt) throw new InvoiceError(konflikt);
+  const behandlung = behandlungDerKorrektur(xml)!;
+  const leistung = leistungDerRechnung(xml, rechnung.issueDate);
+  const issues = await steuerProbleme(company, behandlung, leistung.leistungstag, input.issueDate, tx);
+  if (issues.length > 0) throw new InvoiceError(`Noch nicht bereit: ${issues.join(", ")}.`);
+  const [contact] = await tx.select().from(schema.contacts).where(eq(schema.contacts.id, input.contactId));
+  if (!contact) throw new InvoiceError("Der Kunde fehlt.", { felder: ["contactId"] });
+  const beleg: TakenOverInvoice = {
+    company,
+    contact,
+    number: input.number,
+    issueDate: input.issueDate,
+    dueDate: input.issueDate,
+    paymentTermDays: 0,
+    serviceFrom: leistung.serviceFrom,
+    serviceTo: leistung.serviceTo,
+    serviceDate: leistung.leistungstag,
+    taxTreatment: behandlung,
+    note: `Korrektur der Rechnung ${rechnung.number} vom ${formatDate(rechnung.issueDate)} aus den alten Büchern, aus dem Fremdsystem übernommen; das PDF ist das Original.`,
+    // Die Erstattung beim Zahlungsdienstleister nennt die Bestellung; der Verwendungszweck gehört zur Zahlung der Rechnung (#2554)
+    referenzen: { ...referenzenDerDatei(xml), paymentReference: "" },
+    ...rebuild(xml, input.number),
+    pdf,
+    xml: read.xml,
+    origin: { externalSource: schema.FREMDSYSTEM, externalId: input.number },
+    korrektur: { correctsId: null },
+  };
+  return { beleg, description: `Korrektur ${input.number} zu Rechnung ${rechnung.number} aus dem Fremdsystem · ${contact.name}` };
+}
+
+/** Übernimmt die Korrektur als festgeschriebenen Beleg und bucht sie */
 export async function adoptKorrekturVorStartFile(
   actor: string,
   raw: KorrekturVorStartInput,
@@ -119,57 +169,15 @@ export async function adoptKorrekturVorStartFile(
   danach?: NachDemBuchen,
 ): Promise<{ id: string }> {
   const input = korrekturVorStartSchema.parse(raw);
-  if (!looksLikePdf(file.bytes)) throw new InvoiceError("Das Original muss ein PDF sein.");
-  const read = await readEInvoice(file).catch(() => null);
-  if (!read)
-    throw new InvoiceError("Ein Storno oder eine Korrektur zu einer Rechnung vor dem Start übernimmt Haben nur aus einer E-Rechnung (ZUGFeRD) im PDF.");
-  const xml = read.invoice;
+  const read = await leseKorrekturVorStart(file);
   try {
     return await postForeignInvoice(actor, file.bytes, async (tx) => {
-      const company = await openBooks(tx);
-      const problem = korrekturVorStartProblem(xml, await startInHaben(tx), input);
-      if (problem) throw new InvoiceError(problem);
-      const rechnung = rechnungDerKorrektur(xml)!;
-      const konflikt = await korrekturVorStartKonflikt(tx, input.number, rechnung.number);
-      if (konflikt) throw new InvoiceError(konflikt);
-      const behandlung = behandlungDerKorrektur(xml)!;
-      const leistung = leistungDerRechnung(xml, rechnung.issueDate);
-      const issues = await steuerProbleme(company, behandlung, leistung.leistungstag, input.issueDate, tx);
-      if (issues.length > 0) throw new InvoiceError(`Noch nicht bereit: ${issues.join(", ")}.`);
-      const [contact] = await tx.select().from(schema.contacts).where(eq(schema.contacts.id, input.contactId));
-      if (!contact) throw new InvoiceError("Der Kunde fehlt.", { felder: ["contactId"] });
-      const rebuilt = rebuild(xml, input.number);
+      const { beleg, description } = await bereiteKorrekturVorStartVor(tx, input, read, file.bytes, startInHaben);
       // Vor dem ersten Schreiben: erst der Nummernkreis, dann die Hash-Kette (#2569)
       const numbering = await raiseCounterForForeignNumber(tx, input.number, input.issueDate);
-      const korrektur = await createTakenOverInvoice(tx, {
-        company,
-        contact,
-        number: input.number,
-        issueDate: input.issueDate,
-        dueDate: input.issueDate,
-        paymentTermDays: 0,
-        serviceFrom: leistung.serviceFrom,
-        serviceTo: leistung.serviceTo,
-        serviceDate: leistung.leistungstag,
-        taxTreatment: behandlung,
-        note: `Korrektur der Rechnung ${rechnung.number} vom ${formatDate(rechnung.issueDate)} aus den alten Büchern, aus dem Fremdsystem übernommen; das PDF ist das Original.`,
-        // Die Erstattung beim Zahlungsdienstleister nennt die Bestellung; der Verwendungszweck gehört zur Zahlung der Rechnung (#2554)
-        referenzen: { ...referenzenDerDatei(xml), paymentReference: "" },
-        ...rebuilt,
-        pdf: file.bytes,
-        xml: read.xml,
-        origin: { externalSource: schema.FREMDSYSTEM, externalId: input.number },
-        korrektur: { correctsId: null },
-      });
+      const korrektur = await createTakenOverInvoice(tx, beleg);
       await assertForeignNumberingCurrent(tx, numbering);
-      await postInvoice(
-        tx,
-        korrektur,
-        rebuilt.totals,
-        company,
-        undefined,
-        `Korrektur ${input.number} zu Rechnung ${rechnung.number} aus dem Fremdsystem · ${contact.name}`,
-      );
+      await postInvoice(tx, korrektur, beleg.totals, beleg.company, undefined, description);
       await danach?.(tx, korrektur.id);
       return { id: korrektur.id };
     });

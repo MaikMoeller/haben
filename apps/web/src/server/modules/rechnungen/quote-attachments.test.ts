@@ -220,12 +220,12 @@ describe.skipIf(!testDatabaseUrl)("Zusätzliche Anhänge an Angeboten (Postgres,
     await mailSettings();
 
     const mailDraft = await invoiceMail.quoteMailDraft(id);
-    expect(mailDraft.attachments).toEqual([`Angebot-${final.number}.pdf`]);
+    expect(mailDraft.attachments).toEqual([`Angebot-${final.number}-Testfirma.pdf`]);
     expect(mailDraft.extraAttachments.map((a) => a.filename)).toEqual(["agb.pdf", "intern.pdf"]);
 
     const result = await invoiceMail.sendQuoteMail(actor, id, { to: "einkauf@nordwerk.example", subject: "Angebot", body: "Anbei.", attachmentIds: [agb.id] });
     expect(result.ok).toBe(true);
-    const files = [`Angebot-${final.number}.pdf`, "agb.pdf"];
+    const files = [`Angebot-${final.number}-Testfirma.pdf`, "agb.pdf"];
     expect(sent[0]!.attachments!.map((a) => a.filename)).toEqual(files);
     expect(Buffer.from(String(sent[0]!.attachments![1]!.content), "base64").toString()).toContain("AGB");
     const [log] = await invoiceMail.mailsForQuote(id);

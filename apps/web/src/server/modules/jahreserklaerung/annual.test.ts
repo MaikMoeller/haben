@@ -3,6 +3,8 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { protokollEintragen } from "../../db/test-protokoll.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { beimSendenBeendet } from "../elster/test-abbruch.ts";
+import { klaeren } from "../finanzamt/test-klaeren.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import { mitKontierung } from "../belege/test-kontierung.ts";
 
@@ -31,7 +33,8 @@ const row = (date: string, party: string, purpose: string, amount: string) => [
 const TODAY = "2026-10-02";
 
 describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
-  let annual: typeof import("./annual.ts");
+  let annual: typeof import("./index.ts");
+  let erklaerungXml: typeof import("./erklaerung-xml.ts");
   let ustErklaerung: typeof import("./ust-erklaerung.ts");
   let euerHinweise: typeof import("./euer-hinweise.ts");
   let erklaerungHinweise: typeof import("./erklaerung-hinweise.ts");
@@ -50,7 +53,8 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    annual = await import("./annual.ts");
+    annual = await import("./index.ts");
+    erklaerungXml = await import("./erklaerung-xml.ts");
     ustErklaerung = await import("./ust-erklaerung.ts");
     euerHinweise = await import("./euer-hinweise.ts");
     erklaerungHinweise = await import("./erklaerung-hinweise.ts");
@@ -793,7 +797,7 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
     expect(euer.ausgaben).not.toBe(elster.euerTotals(euer.figures).ausgaben);
 
     // Und die Übermittlung trägt den verbliebenen März, nicht die gebuchten 132 € und nicht 0
-    const { xml } = await annual.annualXml("euer", 2025, { company: await loadCompany(), data: euer }, true, "00000");
+    const { xml } = await erklaerungXml.annualXml("euer", 2025, { company: await loadCompany(), data: euer }, true, "00000");
     expect(xml).toMatch(/<Tagespauschale_1>\s*<E6006405>60,00<\/E6006405>/);
     expect(xml).toMatch(/<Arbeitszimmer>\s*<Sum>\s*<E6003101>630,00<\/E6003101>/);
   });
@@ -832,7 +836,7 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
       expect(issues.map((i) => i.tone)).toEqual(["hinweis"]);
       expect(issues[0]?.text).toContain("Prüfe, ob sich die Zeiträume decken");
 
-      const { xml } = await annual.annualXml("euer", 2025, { company, data: euer }, true, "00000");
+      const { xml } = await erklaerungXml.annualXml("euer", 2025, { company, data: euer }, true, "00000");
       expect(xml).toMatch(/<Arbeitszimmer>\s*<Sum>\s*<E6003101>300,00<\/E6003101>/);
       expect(xml).toMatch(/<Tagespauschale_1>\s*<E6006405>60,00<\/E6006405>/);
     },
@@ -933,6 +937,29 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
     );
     await expect(sql`update annual_submissions set ok = false`).rejects.toThrow();
   });
+
+  it("eine geklärte Übermittlung hält die gesendeten Werte fest und sperrt eine zweite Abgabe (#2941)", async () => {
+    await year2025();
+    await assets.bookDepreciation(actor, 2025, TODAY);
+    await sql`insert into elster_certificates (filename, ciphertext) values ('test.pfx', ${crypto.encrypt(new Uint8Array([1, 2, 3]))})`;
+    const options = { kind: "send" as const, pin: "1", herstellerId: "12345", today: TODAY };
+    const { figures } = await annual.euerYear(2025);
+    const { id, xml } = await beimSendenBeendet(sql, (c) => annual.submitAnnual(actor, "euer", 2025, c, options));
+    const fake = new EricGeprueftClient();
+    const client = { validate: fake.validate.bind(fake), send: fake.send.bind(fake), fetchPostfach: fake.fetchPostfach.bind(fake) };
+    await expect(annual.submitAnnual(actor, "euer", 2025, client, options)).rejects.toThrow(/\(Anlage EÜR 2025\) angekommen ist, ist unklar/);
+    // Die Umsatzsteuererklärung desselben Jahres ist davon unabhängig
+    expect((await annual.submitAnnual(actor, "ust", 2025, client, options)).ok).toBe(true);
+    const gesendetAm = new Date("2026-05-29T10:15:00Z");
+    await sql`update elster_jobs set handed_over_at = ${gesendetAm.toISOString()} where id = ${id}`;
+    await klaeren(id, "angekommen");
+    // „Abgegeben am“ ist der Tag des Sendens, nicht der Klärung
+    expect((await annual.annualOverview(2025, TODAY)).euer.sent?.createdAt).toEqual(gesendetAm);
+    const [abgabe] = await sql`select figures, request_xml from annual_submissions where form = 'euer' and kind = 'send'`;
+    expect(abgabe!.request_xml).toBe(xml);
+    expect(abgabe!.figures).toMatchObject(JSON.parse(JSON.stringify(figures)));
+    await expect(annual.submitAnnual(actor, "euer", 2025, client, options)).rejects.toThrow("schon übermittelt");
+  }, 30_000);
 
   it("prüft eine IAB-Berichtigung erst nach einer erfolgreichen EÜR-Abgabe", async () => {
     await year2025();

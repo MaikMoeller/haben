@@ -6,6 +6,7 @@ import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import { bestaetigen, durchlaufSeite, ohneAxeVerstoesse, axeVerstoesse, belegLoeschen } from "./einrichtung.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { receiptJpeg } from "./belegbild.ts";
+import { kategorieFeld, nettoEintragen, positionHinzufuegen } from "./beleg-positionen.ts";
 import { eingabeNachAktion, fokusNachFehlschlag, kurzNacheinanderSpeichern } from "./felder-sperre.ts";
 import { pickOption } from "./pick-option.ts";
 import { aufgeklappt, gehe, mitServerAufrufen, warteAufHydrierung, warteAufSeite } from "./warten.ts";
@@ -420,6 +421,59 @@ test("Beleg als Anlagegut: Wechsel von Fahrzeug zu Sonstige Transportmittel läs
   await expect(page.getByLabel("Nutzungsdauer in Jahren")).toHaveValue("6");
   await page.getByRole("combobox", { name: "Art", exact: true }).selectOption({ label: "Sonstige Transportmittel (z. B. Anhänger, Lastenrad, Boot)" });
   await expect(page.getByLabel("Nutzungsdauer in Jahren")).toHaveValue("");
+  // Nicht buchen: der Beleg würde die folgenden Auswertungen verändern
+  await belegLoeschen(page);
+  await page.waitForURL(/\/belege(\?.*)?$/);
+});
+
+test("Beleg mit zwei Notebooks und Zubehör: auf mehrere Anlagegüter aufteilen, Position zuordnen, gespeichert (#1469)", async ({ browser }) => {
+  await go("/belege");
+  await page
+    .locator("input[type=file][multiple]")
+    .setInputFiles([{ name: "notebooks.jpg", mimeType: "image/jpeg", buffer: await receiptJpeg(browser, "Rechnerhaus Beispiel GmbH") }]);
+  await expect(page.getByText("notebooks.jpg: abgelegt.")).toBeVisible();
+  await page
+    .getByRole("link", { name: /notebooks\.jpg/ })
+    .first()
+    .click();
+  await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  await waehleKategorie(kategorieFeld(page, 1), "anlage");
+  await page.getByRole("combobox", { name: "Art", exact: true }).selectOption({ label: "Computer, Hardware und Software" });
+  for (const [i, [text, netto]] of [
+    ["Notebook A", "1.200,00"],
+    ["Arbeitsspeicher", "100,00"],
+    ["Notebook B", "1.200,00"],
+  ].entries()) {
+    if (i > 0) await positionHinzufuegen(page);
+    await page.getByLabel(`Beschreibung Position ${i + 1}`).fill(text!);
+    await nettoEintragen(page, netto!, i + 1);
+  }
+
+  // Jede Position wird ein Anlagegut mit den bisherigen Angaben; der Fokus geht zur ersten Bezeichnung
+  await page.getByRole("button", { name: "Auf mehrere Anlagegüter aufteilen" }).click();
+  const gueter = page.getByRole("group", { name: /^Anlagegut \d$/ });
+  await expect(gueter).toHaveCount(3);
+  await expect(gueter.nth(0).getByLabel("Bezeichnung")).toBeFocused();
+
+  // Der Arbeitsspeicher gehört zum ersten Notebook, sein eigenes Anlagegut bleibt leer und wird entfernt
+  await pickOption(page.getByRole("combobox", { name: "Gehört zu, Position 2" }), "Anlagegut 1: Notebook A");
+  await expect(gueter.nth(0)).toContainText(/Positionen 1, 2 · 1\.300,00\s€ netto/);
+  await expect(gueter.nth(1)).toContainText("Noch keine Position.");
+  await page.getByRole("button", { name: "Anlagegut 2 entfernen" }).click();
+  await expect(gueter).toHaveCount(2);
+  await gueter.nth(1).getByLabel("Bezeichnung").fill("Notebook B, SN 4711");
+  expect(await axeVerstoesse(page)).toEqual([]);
+
+  const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
+  await page.locator(".page-head").getByRole("button", { name: "Speichern" }).click();
+  expect(await (await gespeichert).finished()).toBeNull();
+  await page.reload();
+  await warteAufSeite(page);
+  await expect(gueter).toHaveCount(2);
+  await expect(gueter.nth(0)).toContainText(/Positionen 1, 2 · 1\.300,00\s€ netto/);
+  await expect(gueter.nth(1)).toContainText(/Position 3 · 1\.200,00\s€ netto/);
+  await expect(gueter.nth(1).getByLabel("Bezeichnung")).toHaveValue("Notebook B, SN 4711");
   // Nicht buchen: der Beleg würde die folgenden Auswertungen verändern
   await belegLoeschen(page);
   await page.waitForURL(/\/belege(\?.*)?$/);

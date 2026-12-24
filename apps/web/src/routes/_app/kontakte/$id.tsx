@@ -20,6 +20,7 @@ import { useAction } from "../../../lib/use-action.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import { getArticleDiscounts } from "../../../server/functions/articles.ts";
 import { getBankverbindungAuswahl } from "../../../server/functions/bankverbindungen.ts";
+import { getMarkenprofilAuswahl } from "../../../server/functions/markenprofile.ts";
 import { getKontaktVorgaben } from "../../../server/functions/company.ts";
 import { archiveContact, getContactDetail, getContactHistory } from "../../../server/functions/contacts.ts";
 import { getContactPersons } from "../../../server/functions/contact-persons.ts";
@@ -39,7 +40,7 @@ export const Route = createFileRoute("/_app/kontakte/$id")({
   }),
   loaderDeps: ({ search }) => ({ jahr: search.jahr }),
   loader: async ({ params, deps }) => {
-    const [detail, mandates, personen, history, ustid, kreise, service, bankverbindungen, rabatte, vorgaben] = await Promise.all([
+    const [detail, mandates, personen, history, ustid, kreise, service, bankverbindungen, rabatte, vorgaben, markenprofile] = await Promise.all([
       getContactDetail({ data: params.id }),
       getMandates({ data: params.id }),
       getContactPersons({ data: params.id }),
@@ -50,8 +51,9 @@ export const Route = createFileRoute("/_app/kontakte/$id")({
       getBankverbindungAuswahl(),
       getArticleDiscounts({ data: params.id }),
       getKontaktVorgaben(),
+      getMarkenprofilAuswahl(),
     ]);
-    return { ...detail, ...mandates, ...personen, history, ustid, kreise, service, bankverbindungen, rabatte, ...vorgaben };
+    return { ...detail, ...mandates, ...personen, history, ustid, kreise, service, bankverbindungen, rabatte, ...vorgaben, markenprofile };
   },
   head: ({ loaderData }) => ({
     meta: [{ title: tabTitel(loaderData?.contact.name ?? "Kontakt") }],
@@ -65,7 +67,7 @@ export const Route = createFileRoute("/_app/kontakte/$id")({
 });
 
 function ContactPage() {
-  const { contact, tags, allTags, history, service, bankverbindungen, kleinunternehmer, firmenZahlungsziel } = Route.useLoaderData();
+  const { contact, tags, allTags, history, service, bankverbindungen, markenprofile, kleinunternehmer, firmenZahlungsziel } = Route.useLoaderData();
   const { bestaetigen } = Route.useSearch();
   const router = useRouter();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -130,6 +132,7 @@ function ContactPage() {
           contact={contact}
           saved={saved}
           bankverbindungen={bankverbindungen}
+          markenprofile={markenprofile}
           kleinunternehmer={kleinunternehmer}
           firmenZahlungsziel={firmenZahlungsziel}
           tags={{ options: allTags, initial: tags.map((tag) => tag.name) }}

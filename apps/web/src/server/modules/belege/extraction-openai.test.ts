@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import type { ExtractionConfig } from "./extraction-config.ts";
 import { extractWithOpenAiCompatible, parseExtraction } from "./extraction-openai.ts";
 import { openGate } from "./extraction-limits.ts";
-import type { Extraction } from "./extraction-schema.ts";
+import { toFields, type Extraction } from "./extraction-schema.ts";
 import type { PdfToImages } from "./pdf-pages.ts";
 import { pdfPageTexts, type PdfToPageTexts } from "./pdf-seitentext.ts";
 import { schliesseBelegseiten } from "./pdf-dienst.ts";
@@ -335,6 +335,39 @@ describe("OpenAI-kompatibler Dienst", () => {
     expect(service.requests[1]!.body.response_format).toBeUndefined();
   });
 
+  it.each([true, false])("liest weitere Steuersätze (#2805), strukturierte Ausgabe: %s", async (strukturiert) => {
+    // Ohne strukturierte Ausgabe schreiben Modelle Zahlen statt Text
+    const zahl = (text: string) => (strukturiert ? text : Number(text));
+    const saetze = [
+      ["20", "20.00"],
+      ["10", "10.00"],
+      ["13", "13.00"],
+      ["4.9", "4.90"],
+    ] as const;
+    const antwort = {
+      ...ANSWER,
+      betraege: saetze.map(([satz, steuer]) => ({ steuersatz: zahl(satz), netto: zahl("100.00"), steuer: zahl(steuer), vorzeichen: "plus" })),
+      positionen: saetze.map(([satz]) => ({ beschreibung: `Ware zu ${satz}`, steuersatz: zahl(satz), netto: zahl("100.00") })),
+      brutto: zahl("447.90"),
+    };
+    service.reply((_, index) =>
+      !strukturiert && index === 0
+        ? { status: 400, body: { error: { message: "response_format is not supported" } } }
+        : { body: completion(JSON.stringify(antwort)) },
+    );
+    const { extraction } = await extract();
+    expect(service.requests).toHaveLength(strukturiert ? 1 : 2);
+    const felder = toFields(extraction);
+    expect(felder.amounts.map((a) => [a.taxRate, a.net, a.tax])).toEqual([
+      [2000, 10_000, 2000],
+      [1000, 10_000, 1000],
+      [1300, 10_000, 1300],
+      [490, 10_000, 490],
+    ]);
+    expect(felder.positionen?.map((p) => p.taxRate)).toEqual([2000, 1000, 1300, 490]);
+    expect(felder.statedGross).toBe(44_790);
+  });
+
   it("schaltet Buns eigene Leerlauf-Frist ab, damit nur EXTRACTION_TIMEOUT_SECONDS gilt, auch bei der Wiederholung (#2510)", async () => {
     // Bun bricht fetch sonst nach 5 Minuten Stille ab (bun-types, globals.d.ts: BunFetchRequestInit.timeout)
     const inits: Array<RequestInit & { timeout?: unknown }> = [];
@@ -399,6 +432,11 @@ describe("OpenAI-kompatibler Dienst", () => {
     await expect(extract()).rejects.toThrow(/HTTP 500/);
   });
 
+  it.each([429, 503])("HTTP %i: „gerade nicht bereit“ statt eines Fehlers, ohne Meldung des Dienstes (#3219)", async (status) => {
+    service.reply(() => ({ status, body: { error: { message: "intern: Modell lädt" } } }));
+    await expect(extract()).rejects.toMatchObject({ reason: `http-${status}`, message: "KI-Dienst gerade nicht bereit. Bitte später erneut auslesen." });
+  });
+
   it("sperrt bei Zugängen aus den Einstellungen lokale Adressen vor dem Abruf", async () => {
     await expect(extract({ kind: "ollama", endpoint: "http://127.0.0.1:11434/v1/chat/completions" })).rejects.toMatchObject({ reason: "endpunkt-intern" });
   });
@@ -422,6 +460,8 @@ describe("OpenAI-kompatibler Dienst", () => {
     const kaputt = await lauf(500, "kaputt-geheim");
     expect(String((kaputt as Error).message)).not.toContain("kaputt-geheim");
     expect(String((kaputt as Error).message)).not.toContain("HTTP 500");
+    // 503: nur die feste Meldung (#3219)
+    expect(await lauf(503, "kaputt-geheim")).toMatchObject({ message: "KI-Dienst gerade nicht bereit. Bitte später erneut auslesen." });
   });
 });
 
@@ -515,8 +555,32 @@ describe("Antwort ohne strukturierte Ausgabe lesen", () => {
     expect(parsed.brutto).toBe("38.56");
   });
 
-  it("lehnt einen unbekannten Steuersatz ab", () => {
-    expect(() => parseExtraction(JSON.stringify({ ...ANSWER, betraege: [{ steuersatz: 16, netto: "1", steuer: "0.16" }] }))).toThrow(/Belegschema/);
+  it("nimmt Zahlen als Dezimaltext auch in den Belegzeilen an (#2805)", () => {
+    const parsed = parseExtraction(
+      JSON.stringify({
+        ...ANSWER,
+        betraege: [{ steuersatz: 4.9, netto: 100, steuer: 4.9 }],
+        positionen: [{ beschreibung: "Brot", steuersatz: 4.9, netto: 100 }],
+      }),
+    );
+    expect(parsed.betraege).toEqual([{ steuersatz: "4.9", netto: "100", steuer: "4.9", vorzeichen: null }]);
+    expect(parsed.positionen).toEqual([{ beschreibung: "Brot", steuersatz: "4.9", netto: "100" }]);
+  });
+
+  it("ein Steuersatz null oder ohne Feld wird ein Hinweis am Beleg, nicht 0 % (#2805)", () => {
+    const parsed = parseExtraction(
+      JSON.stringify({ ...ANSWER, betraege: [{ steuersatz: null, netto: "32.40", steuer: "6.16" }], positionen: [{ beschreibung: "Server", netto: "32.40" }] }),
+    );
+    expect(parsed.betraege[0]).toMatchObject({ steuersatz: "" });
+    expect(parsed.positionen).toEqual([{ beschreibung: "Server", steuersatz: "", netto: "32.40" }]);
+    const felder = toFields(parsed);
+    expect(felder.amounts).toEqual([]);
+    expect(felder.warnings[0]).toMatch(/^Steuersatz nicht lesbar/);
+  });
+
+  it("lässt eine Liste mit fremden Einträgen am Schema scheitern", () => {
+    expect(() => parseExtraction(JSON.stringify({ ...ANSWER, positionen: ["Server", null] }))).toThrow(/Belegschema/);
+    expect(() => parseExtraction(JSON.stringify({ ...ANSWER, positionen: "Server" }))).toThrow(/Belegschema/);
   });
 
   // #3007: Eine Antwort, die vor der Beleg-Einordnung gültig war, bleibt gültig und gilt als Beleg

@@ -116,12 +116,13 @@ describe.skipIf(!testDatabaseUrl)("Migration: Lohn Stufe C im Bestand (Postgres)
   it("erhält PDF, Lohnkonto, Buchung, Entwurf, Siegel und Audit-Kette ohne Befund", async () => {
     expect(vorher.buchungen).toHaveLength(1);
     expect(vorher.siegel.map((s) => s.table_name)).toEqual(expect.arrayContaining(["payslips", "journal_entries"]));
-    // 0519, 0531, 0535, 0541, 0542, 0543, 0554 und 0556 protokollieren jeweils ein neues Siegelformat.
+    // 0519, 0531, 0535, 0541, 0542, 0543, 0554 und 0556 protokollieren jeweils ein neues Siegelformat, 0571, 0574 und 0585
+    // je zwei (invoices und quotes, zuletzt documents und assets), 0584 zwei für die Kontoauszüge.
     // Bestand und bisherige Audit-Kette bleiben gleich.
     const nachher = await stand();
     expect(nachher.kette.slice(0, vorher.kette.length)).toEqual(vorher.kette);
     const nachgetragen = await sql`select actor, table_name, action, new_value from audit_log where seq > ${Number(vorher.kette.at(-1)?.seq)} order by seq`;
-    expect(nachgetragen).toHaveLength(8);
+    expect(nachgetragen).toHaveLength(16);
     expect(nachgetragen).toMatchObject([
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "documents", format: 3 } },
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "invoices", format: 4 } },
@@ -131,6 +132,14 @@ describe.skipIf(!testDatabaseUrl)("Migration: Lohn Stufe C im Bestand (Postgres)
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "quotes", format: 2 } },
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "documents", format: 5 } },
       { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "documents", format: 6 } },
+      { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "invoices", format: 6 } },
+      { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "quotes", format: 3 } },
+      { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "invoices", format: 7 } },
+      { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "quotes", format: 4 } },
+      { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "bank_statements", format: 1 } },
+      { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "bank_statement_cancellations", format: 1 } },
+      { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "documents", format: 7 } },
+      { actor: "system:migration", table_name: "seal_formats", action: "INSERT", new_value: { table_name: "assets", format: 2 } },
     ]);
     expect({ ...nachher, kette: vorher.kette, letzte: vorher.letzte }).toEqual(vorher);
     expect(await sql`select * from haben_integrity_problems(100)`).toEqual([]);

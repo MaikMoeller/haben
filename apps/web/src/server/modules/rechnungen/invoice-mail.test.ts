@@ -118,7 +118,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Mahnungen per E-Mail (Postgres
     expect(draft).toMatchObject({
       to: "buchhaltung@nordwerk.example",
       subject: "Rechnung 2026-001 von Testfirma",
-      attachments: ["Rechnung-2026-001.pdf"],
+      attachments: ["Rechnung-2026-001-Testfirma.pdf"],
       configured: true,
     });
     expect(draft.body).toMatch(/unsere Rechnung 2026-001 vom 01\.09\.2026 über 1\.190,00\s€, zahlbar bis zum 15\.09\.2026\./);
@@ -136,14 +136,14 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Mahnungen per E-Mail (Postgres
       replyTo: "antworten@testfirma.example",
       subject: "Rechnung 2026-001 von Testfirma",
     });
-    expect(sent[0]!.attachments!.map((a) => [a.filename, a.contentType])).toEqual([["Rechnung-2026-001.pdf", "application/pdf"]]);
+    expect(sent[0]!.attachments!.map((a) => [a.filename, a.contentType])).toEqual([["Rechnung-2026-001-Testfirma.pdf", "application/pdf"]]);
     expect(sent[0]!.html).toContain("<p>Guten Tag,</p>");
 
     const history = await invoiceMail.mailsForInvoice(invoiceId);
     expect(history).toEqual([expect.objectContaining({ kind: "rechnung", recipient: "buchhaltung@nordwerk.example, chef@nordwerk.example", ok: true })]);
     expect(await invoiceMail.invoicesSentByMail()).toEqual(new Set([invoiceId]));
     const [log] = await sql`select attachments from mail_log`;
-    expect(log!.attachments).toEqual(["Rechnung-2026-001.pdf"]);
+    expect(log!.attachments).toEqual(["Rechnung-2026-001-Testfirma.pdf"]);
   });
 
   it("hält Kontakte aus einem Umzug, die nur email und telefon tragen, versendbar (#912)", async () => {
@@ -324,7 +324,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Mahnungen per E-Mail (Postgres
     const draft = await invoiceMail.invoiceMailDraft(xr);
     expect(draft.subject).toBe("Rechnung 2026-002 für Nordwerk Software GmbH");
     expect(draft.body).toBe("Hallo,\n\nanbei 2026-002, zahlbar bis zum 15.09.2026.\n\nTestfirma");
-    expect(draft.attachments).toEqual(["Rechnung-2026-002.pdf", "Rechnung-2026-002-cii.xml"]);
+    expect(draft.attachments).toEqual(["Rechnung-2026-002-Testfirma.pdf", "Rechnung-2026-002-cii-Testfirma.xml"]);
 
     await expect(invoiceMail.sendInvoiceMail(actor, xr, { to: "keine-adresse", subject: "s", body: "b" })).rejects.toThrow(/gültige E-Mail/);
     const entwurf = await invoices.createDraft(actor, {
@@ -373,7 +373,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Mahnungen per E-Mail (Postgres
     expect(prepared).toMatchObject({
       to: "buchhaltung@nordwerk.example",
       subject: "Angebot AN-2026-001 von Testfirma",
-      attachments: ["Angebot-AN-2026-001.pdf"],
+      attachments: ["Angebot-AN-2026-001-Testfirma.pdf"],
     });
     expect(prepared.body).toMatch(/unser Angebot AN-2026-001 vom 01\.09\.2026 über 1\.190,00\s€\. Es gilt bis zum 30\.09\.2026\./);
     expect(await invoiceMail.sendQuoteMail(actor, quote.id, { to: prepared.to, subject: prepared.subject, body: prepared.body })).toEqual({
@@ -381,7 +381,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Mahnungen per E-Mail (Postgres
       error: null,
       sentFolderError: null,
     });
-    expect(sent[0]!.attachments!.map((a) => a.filename)).toEqual(["Angebot-AN-2026-001.pdf"]);
+    expect(sent[0]!.attachments!.map((a) => a.filename)).toEqual(["Angebot-AN-2026-001-Testfirma.pdf"]);
     expect(sent[0]!.replyTo).toBe("antworten@testfirma.example");
     expect(await invoiceMail.mailsForQuote(quote.id)).toEqual([expect.objectContaining({ recipient: "buchhaltung@nordwerk.example", ok: true })]);
     expect(await invoiceMail.quotesSentByMail()).toEqual(new Set([quote.id]));
@@ -443,7 +443,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Mahnungen per E-Mail (Postgres
     expect(invoiceDraft.subject).toBe("Invoice 2026-002 from Testfirma");
     expect(invoiceDraft.body).toContain("please find attached Invoice 2026-002 dated 10 Sept 2026 for €1,000.00, payable by 24 Sept 2026.");
     // Der Anhang heißt in der Sprache der Rechnung (#2400)
-    expect(invoiceDraft.attachments).toEqual(["Invoice-2026-002.pdf"]);
+    expect(invoiceDraft.attachments).toEqual(["Invoice-2026-002-Testfirma.pdf"]);
 
     const storno = await invoices.cancelInvoice(actor, invoice.id, "2026-09-11");
     expect(storno.language).toBe("en");
@@ -451,7 +451,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Mahnungen per E-Mail (Postgres
     expect(await invoiceMail.invoiceMailDraft(storno.id, "Jan Muster")).toMatchObject({
       subject: "Cancelled: 2026-003",
       body: "Dear Harbour Labs Ltd, please disregard invoice 2026-003.\nJan Muster",
-      attachments: ["Cancellation-invoice-2026-003.pdf"],
+      attachments: ["Cancellation-invoice-2026-003-Testfirma.pdf"],
     });
     // Abschlagsrechnung auf Englisch: Belegart in Betreff und Anhang aus der Variante, nicht „Invoice“ (#2400)
     const partial = await invoices.finalizeInvoice(
@@ -475,7 +475,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Mahnungen per E-Mail (Postgres
     );
     expect(await invoiceMail.invoiceMailDraft(partial.id)).toMatchObject({
       subject: `Partial invoice ${partial.number} from Testfirma`,
-      attachments: [`Partial-invoice-${partial.number}.pdf`],
+      attachments: [`Partial-invoice-${partial.number}-Testfirma.pdf`],
     });
     // Deutsche Rechnungen nutzen weiter die eigene Vorlage
     expect((await invoiceMail.invoiceMailDraft(invoiceId)).subject).toBe("Rechnung 2026-001 für Nordwerk Software GmbH");
@@ -551,6 +551,31 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Mahnungen per E-Mail (Postgres
     expect((await invoiceMail.dunningMailDraft(created.id)).subject).toBe("Mahnung für Nordwerk Software AG");
   });
 
+  it("nennt im Anhang den Betrieb vom Beleg und lässt ältere Einträge im Protokoll, wie sie sind (#2535)", async () => {
+    // Eigene Kette: Das Leeren zwischen den Testfällen lässt sonst Einträge ohne Zeile zurück
+    await leeren(sql)`truncate mail_log, audit_log, audit_chain cascade`;
+    await mail.saveMailSettings(actor, settings);
+    // Versand aus der Zeit vor #2535: Die Zeile ist nur anhängbar und steht in der Hash-Kette
+    await sql`insert into mail_log (kind, recipient, subject, ok, invoice_id, attachments, created_at)
+      values ('rechnung', 'alt@nordwerk.example', 'Rechnung', true, ${invoiceId}, array['Rechnung-2026-001.pdf'], '2026-09-01')`;
+    const audit = () => sql`select seq, encode(row_hash, 'hex') as hash, new_value -> 'attachments' as attachments from audit_log
+      where table_name = 'mail_log' and new_value ->> 'recipient' = 'alt@nordwerk.example'`;
+    const eintrag = await audit();
+    expect(eintrag.map((e) => e.attachments)).toEqual([["Rechnung-2026-001.pdf"]]);
+
+    // Umfirmiert nach dem Festschreiben: Der Anhang heißt wie die Rechnung, die er enthält
+    await sql`update company set name = 'Neuer Name GmbH' where id = 1`;
+    await invoiceMail.sendInvoiceMail(actor, invoiceId, { to: "neu@nordwerk.example", subject: "Rechnung", body: "Anbei." });
+    expect((await invoiceMail.mailsForInvoice(invoiceId)).map((m) => [m.recipient, m.attachments])).toEqual([
+      ["neu@nordwerk.example", ["Rechnung-2026-001-Testfirma.pdf"]],
+      ["alt@nordwerk.example", ["Rechnung-2026-001.pdf"]],
+    ]);
+
+    expect(await audit()).toEqual(eintrag);
+    const { checkIntegrity } = await import("../auswertungen/index.ts");
+    expect((await checkIntegrity("2026-12-31")).problems.filter((p) => ["kette", "kopf"].includes(p.art) || p.tabelle === "mail_log")).toEqual([]);
+  });
+
   it("schickt Mahnungen mit eigenem PDF", async () => {
     await mail.saveMailSettings(actor, { ...settings, replyTo: "antworten@testfirma.example" });
     const created = await dunning.createDunning(
@@ -562,9 +587,9 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Mahnungen per E-Mail (Postgres
     expect(draft.subject).toBe("Zahlungserinnerung zur Rechnung 2026-001");
     expect(draft.body).toContain("Betrag von 1.190,00");
     expect(draft.body).toContain("bis zum 25.10.2026");
-    expect(draft.attachments).toEqual(["Zahlungserinnerung-2026-001.pdf"]);
+    expect(draft.attachments).toEqual(["Zahlungserinnerung-2026-001-Testfirma.pdf"]);
     expect((await invoiceMail.sendDunningMail(actor, created.id, { to: draft.to, subject: draft.subject, body: draft.body })).ok).toBe(true);
-    expect(sent[0]!.attachments![0]!.filename).toBe("Zahlungserinnerung-2026-001.pdf");
+    expect(sent[0]!.attachments![0]!.filename).toBe("Zahlungserinnerung-2026-001-Testfirma.pdf");
     expect(sent[0]!.replyTo).toBe("antworten@testfirma.example");
     expect((await invoiceMail.mailsForInvoice(invoiceId))[0]).toMatchObject({ kind: "mahnung", dunningId: created.id });
   });

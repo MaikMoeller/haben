@@ -11,7 +11,7 @@ import type { Document, DocumentAmount } from "./documents.ts";
  */
 export function igErwerbIssues(doc: Document, amounts: DocumentAmount[]): BookingIssue[] {
   const issues: BookingIssue[] = [];
-  if (amounts.some((a) => a.taxRate === 0)) issues.push({ text: "Beim innergemeinschaftlichen Erwerb steht jede Zeile auf 19 % oder 7 %" });
+  if (amounts.some((a) => a.taxRate === 0)) issues.push({ text: "Beim innergemeinschaftlichen Erwerb steht jede Zeile auf 19 % oder 7 %", feld: "positions" });
   // Geprüft wie die USt-IdNr. einer Lieferung in der Zusammenfassenden Meldung, dazu der Aufbau je Mitgliedstaat (#1413)
   const ustId = normalizeUstId(doc.supplierUstId ?? "");
   const feld = "supplierUstId";

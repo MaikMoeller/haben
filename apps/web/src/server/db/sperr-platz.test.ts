@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { mitSperrPlatz } from "./sperr-platz.ts";
+import { sperrPlaetze } from "./sperr-platz.ts";
 
-describe("mitSperrPlatz (#3589)", () => {
+describe("sperrPlaetze (#3589)", () => {
+  const mitSperrPlatz = sperrPlaetze(4);
+
   it("lässt höchstens vier zugleich laufen, die übrigen in der Reihenfolge der Aufrufe, auch nach einem Fehler", async () => {
     const gestartet: number[] = [];
     let laufend = 0;

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { freieGegenbuchungFehler } from "./geldtransit.ts";
 import {
   amazonAusgleichMarktplatz,
   amazonAusgleichMatcher,
   eindeutigeGegenbuchung,
   findTransferCounterpart,
-  freieGegenbuchungFehler,
   providerMatcher,
   suggestDirectBooking,
   type OwnAccount,

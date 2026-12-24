@@ -6,6 +6,7 @@ import {
   parseExchangeRate,
   SELF_ASSESSED_TAX_KEYS,
   VOLLER_ABZUG,
+  MAX_BELEG_POSITIONEN,
   inBasisPoints,
   inCents,
   teilleistungenProblem,
@@ -18,6 +19,14 @@ const isoDate = z.iso.date();
 const cents = inCents(z.number().int().min(-100_000_000_00).max(100_000_000_00));
 
 const ENTFALLEN = { error: "Kategorie, eigenes Konto, Kostenstellen und Privatanteil stehen in den Positionen. Lade die Seite neu und speichere noch einmal." };
+
+/** Angaben zu einer Anlage, die beim Buchen entsteht */
+const documentAssetSchema = z.object({
+  name: z.string().trim().min(1, "Bezeichnung der Anlage fehlt").max(200),
+  kind: z.enum(ASSET_KIND_KEYS),
+  method: z.enum(ASSET_METHOD_KEYS),
+  usefulLifeMonths: z.number().int().min(1).max(600).nullable(),
+});
 
 const documentFields = z.object({
   supplierName: z.string().trim().max(200),
@@ -70,13 +79,11 @@ const documentFields = z.object({
   /** § 13b oder innergemeinschaftlicher Erwerb: Steuer schuldest du selbst; die Beträge tragen die selbst berechnete Steuer */
   reverseCharge: z.enum(SELF_ASSESSED_TAX_KEYS).nullable().default(null),
   /** Nur bei Kategorie „anlage“ */
-  asset: z
-    .object({
-      name: z.string().trim().min(1, "Bezeichnung der Anlage fehlt").max(200),
-      kind: z.enum(ASSET_KIND_KEYS),
-      method: z.enum(ASSET_METHOD_KEYS),
-      usefulLifeMonths: z.number().int().min(1).max(600).nullable(),
-    })
+  asset: documentAssetSchema.nullable().default(null),
+  /** Weitere Anlagen desselben Belegs (#1469); die Positionen nennen ihre mit `assetNumber` */
+  furtherAssets: z
+    .array(documentAssetSchema)
+    .max(MAX_BELEG_POSITIONEN - 1)
     .nullable()
     .default(null),
   /** Währung des Belegs; bei Fremdwährung tragen die Zeilen die Originalbeträge, Euro rechnet Haben mit dem Kurs aus */

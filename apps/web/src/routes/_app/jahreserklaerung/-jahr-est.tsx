@@ -13,18 +13,39 @@ import { cardIssues, sperrgrund } from "../../../components/jahreserklaerung/Tax
 const ANLAGE = { gewerbe: "Anlage G", selbstaendig: "Anlage S" } as const;
 const EINKUNFTSART = { gewerbe: "Gewerbebetrieb", selbstaendig: "Selbständige Arbeit" } as const;
 
+const HERKUNFT = { bescheid: "laut Bescheid", rechnung: "laut Rechnung von Haben", vorschlag: "laut Vorschlag" } as const;
+
 /**
  * Im Einzelunternehmen: was Haben zur Einkommensteuererklärung beiträgt, der steuerliche Gewinn für Anlage S bzw. G
- * mit Einkunftsart und Tätigkeit (#2739). Die Erklärung selbst gibt man in Mein ELSTER ab; die Erweiterung „Haben für
- * Mein ELSTER“ trägt die Werte dort ein, auch mit eigener Hersteller-ID, weil Haben die Erklärung nicht sendet.
+ * mit Einkunftsart und Tätigkeit (#2739), bei Gewerbebetrieb auch Messbetrag und Gewerbesteuer (#3638). Die Erklärung selbst
+ * gibt man in Mein ELSTER ab; die Erweiterung „Haben für Mein ELSTER“ trägt den Gewinn dort ein, auch mit eigener
+ * Hersteller-ID, weil Haben die Erklärung nicht sendet. Messbetrag und Gewerbesteuer trägt man selbst ein.
  */
-export function EstSection({ year, est, laufend }: { year: number; est: NonNullable<Data["est"]>; laufend: boolean }) {
+export function EstSection({
+  year,
+  est,
+  gewst,
+  laufend,
+}: {
+  year: number;
+  est: NonNullable<Data["est"]>;
+  /** Messbetrag und Gewerbesteuer aus dem Werteblatt oder den Bescheiden (#3638) */
+  gewst: Data["einzelGewerbesteuer"];
+  laufend: boolean;
+}) {
   const loadWerte = useServerFn(getMeinElsterWerte);
   const bilanz = est.gewinnermittlung === "bilanz";
+  const anlageG = gewst?.anlageG;
+  const herkunft = (laut: "bescheid" | "rechnung") => HERKUNFT[laut === "rechnung" && !gewst?.gespeichert ? "vorschlag" : laut];
+  // Bei mehreren Betrieben gibt es die Felder für die Bescheide nicht
+  const felder = gewst !== null && !gewst.mehrereBetriebe;
   const anlage = est.einkunftsart ? ANLAGE[est.einkunftsart] : "Anlage S oder G";
+  const gewinn = bilanz ? "steuerlichen Bilanzgewinn" : "Gewinn";
   const contribution = {
     tone: "hinweis" as const,
-    text: `Haben liefert nur den ${bilanz ? "steuerlichen Bilanzgewinn" : "Gewinn"} für ${anlage}, alles andere trägst du in Mein ELSTER ein.`,
+    text: anlageG
+      ? `Haben liefert für ${anlage} den ${gewinn}, den Messbetrag und die Gewerbesteuer, alles andere kommt aus deinen Unterlagen.`
+      : `Haben liefert nur den ${gewinn} für ${anlage}, alles andere trägst du in Mein ELSTER ein.`,
   };
   return (
     <TaxReturnCard
@@ -53,6 +74,12 @@ export function EstSection({ year, est, laufend }: { year: number; est: NonNulla
                   value={formatEuro(Math.abs(est.uebergang))}
                 />
               )}
+              {anlageG && (
+                <>
+                  <Row label={`Gewerbesteuer-Messbetrag ${herkunft(anlageG.messbetrag.laut)}`} value={formatEuro(anlageG.messbetrag.betrag)} />
+                  <Row label={`Tatsächlich zu zahlende Gewerbesteuer ${herkunft(anlageG.gewst.laut)}`} value={formatEuro(anlageG.gewst.betrag)} />
+                </>
+              )}
             </tbody>
           </ScrollTable>
           {bilanz && est.uebergang > 0 && (
@@ -63,8 +90,8 @@ export function EstSection({ year, est, laufend }: { year: number; est: NonNulla
           )}
           {est.einkunftsart === "gewerbe" && (
             <p className="small muted">
-              Für die Steuerermäßigung nach § 35 EStG fragt Anlage G nach dem Gewerbesteuer-Messbetrag und der tatsächlich zu zahlenden Gewerbesteuer. Beide
-              stehen in den Bescheiden über den Messbetrag und die Gewerbesteuer; die trägst du in Mein ELSTER selbst ein.
+              Für die Steuerermäßigung nach § 35 EStG fragt Anlage G nach dem Gewerbesteuer-Messbetrag und der tatsächlich zu zahlenden Gewerbesteuer. Maßgebend
+              sind die Bescheide{felder && "; trag sie oben unter Gewerbesteuer ein, sobald sie da sind"}. In Mein ELSTER trägst du beide Werte selbst ein.
             </p>
           )}
         </>

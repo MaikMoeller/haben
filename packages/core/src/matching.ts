@@ -1,17 +1,20 @@
 import {
   GRUND_BETRAG_EXAKT,
+  GRUND_DATUM,
   GRUND_KORREKTURNUMMER,
   GRUND_RECHNUNGSNUMMER,
   GRUND_VERWENDUNGSZWECK,
   GRUND_ZEITRAUM,
   grundBestellnummer,
   grundReferenz,
+  PUNKTE_DATUM,
 } from "./matching-gruende.ts";
 import { formatEuro, type Cents } from "./money.ts";
 import type { VatPeriod } from "./period.ts";
 import { formatPercent, skontoGezogen, type SkontoZahlfrist } from "./skonto.ts";
 import { purposeNamesPeriod, saeumnisMonate, saeumniszuschlag } from "./ustva-posten.ts";
-import { compact, istLangeBestellnummer, purposeContainsNumber } from "./matching-text.ts";
+import { compact, istLangeBestellnummer, purposeContainsNumber, words } from "./matching-text.ts";
+import { trefferRang, vergleicheRang } from "./matching-verteilen.ts";
 
 export interface MatchTransaction {
   bookingDate: string;
@@ -162,15 +165,13 @@ function skontoTaken(tx: Pick<MatchTransaction, "amount" | "bookingDate">, item:
   return skontoGezogen(item.skonto, tx.bookingDate, tx.amount);
 }
 
-const STOP_WORDS = new Set(["gmbh", "ag", "ug", "kg", "ohg", "mbh", "co", "und", "der", "die", "das", "ek", "se", "ltd", "inc"]);
+const postenWoerter = new WeakMap<OpenItem, string[]>();
 
-function words(value: string): Set<string> {
-  return new Set(
-    value
-      .toLowerCase()
-      .split(/[^a-zäöüß0-9]+/)
-      .filter((w) => w.length > 2 && !STOP_WORDS.has(w)),
-  );
+/** Wörter im Namen des Kunden oder Lieferanten, je Posten einmal zerlegt: suggestMatches läuft über viele Umsätze */
+function woerterDesPostens(item: OpenItem): string[] {
+  const woerter = postenWoerter.get(item) ?? [...words(item.partyName)];
+  postenWoerter.set(item, woerter);
+  return woerter;
 }
 
 export function daysBetween(a: string, b: string): number {
@@ -265,8 +266,8 @@ function nummerHinweis(tx: MatchTransaction, item: OpenItem, korrektur: ZahlungM
 }
 
 /**
- * Die Hinweise außer Betrag und Konto der Rechnung, in der Reihenfolge der Begründung: Überweisung aus Haben, Nummer,
- * Bestellnummer, IBAN, Name und bei Belegen das Datum
+ * Die Hinweise außer Betrag, Datum und Konto der Rechnung, in der Reihenfolge der Begründung: Überweisung aus Haben, Nummer,
+ * Bestellnummer, IBAN und Name; das Datum bei Belegen folgt in datumHinweis
  */
 function weitereHinweise(
   tx: MatchTransaction,
@@ -286,20 +287,21 @@ function weitereHinweise(
   // dieselbe Bestellnummer, gehören aber nicht zur Rechnung (Teilzahlungen gibt es bei Plattformen nicht, der Verkauf kommt in voller Höhe).
   const order = exact ? item.orderReferences?.find((r) => istLangeBestellnummer(r) && purposeContainsNumber(tx.purpose, r, "alphanumeric")) : undefined;
   const ibanBekannt = iban && item.partyIbans.some((i) => i.replace(/\s/g, "").toUpperCase() === iban);
-  const datumPasst = item.type === "document" && [item.date, item.dueDate].some((d) => d && daysBetween(d, tx.bookingDate) <= 5);
   return [
     ...wenn(reference, 60, grundReferenz(reference ?? "")),
     ...nummerHinweis(tx, item, korrektur, verwendungszwecke),
     ...wenn(order, 60, grundBestellnummer(order ?? "")),
     ...wenn(ibanBekannt, 30, item.type === "document" ? "IBAN des Lieferanten" : "IBAN bekannt vom Kontakt"),
     ...wenn(
-      [...words(item.partyName)].some((w) => txWords.has(w)),
+      woerterDesPostens(item).some((w) => txWords.has(w)),
       15,
       "Name passt",
     ),
-    ...wenn(datumPasst, 10, "Datum passt (± 5 Tage)"),
   ];
 }
+
+const datumHinweis = (tx: MatchTransaction, { type, date, dueDate }: OpenItem): Hinweis[] =>
+  wenn(type === "document" && [date, dueDate].some((d) => d && daysBetween(d, tx.bookingDate) <= 5), PUNKTE_DATUM, GRUND_DATUM);
 
 /**
  * Vorschläge für einen Bankumsatz mit Begründung: Betrag, Rechnungsnummer im Verwendungszweck,
@@ -319,7 +321,10 @@ export function suggestMatches(tx: MatchTransaction, items: OpenItem[], limit = 
       continue;
     }
     const { hinweise: betrag, exact, nearRate, skonto, korrektur } = betragsPunkte(tx, item);
-    const hinweise = [...betrag, ...weitereHinweise(tx, item, { exact, korrektur, iban, txWords, verwendungszwecke })];
+    const ohneDatum = [...betrag, ...weitereHinweise(tx, item, { exact, korrektur, iban, txWords, verwendungszwecke })];
+    // Das Datum bringt nur 10 der nötigen 40 Punkte; für die meisten Posten fällt der Vergleich so weg
+    if (punkte(ohneDatum) < 30) continue;
+    const hinweise = [...ohneDatum, ...datumHinweis(tx, item)];
     // Ohne passenden Betrag nur mit starkem weiteren Hinweis vorschlagen
     if (punkte(hinweise) < 40) continue;
     // Das Konto der Rechnung ordnet nur unter den Vorschlägen; einen Vorschlag macht es nicht (Schwelle oben, #1887)
@@ -338,7 +343,11 @@ export function suggestMatches(tx: MatchTransaction, items: OpenItem[], limit = 
     });
   }
 
-  return suggestions.sort((a, b) => b.score - a.score || a.item.date.localeCompare(b.item.date)).slice(0, limit);
+  return suggestions
+    .map((vorschlag) => ({ vorschlag, rang: trefferRang(tx, vorschlag) }))
+    .sort((a, b) => vergleicheRang(a.rang, b.rang))
+    .slice(0, limit)
+    .map(({ vorschlag }) => vorschlag);
 }
 
 /**
@@ -387,4 +396,5 @@ export * from "./matching-direkt.ts";
 export * from "./matching-eindeutig.ts";
 export * from "./matching-gruende.ts";
 export * from "./matching-rueckbuchung.ts";
+export { fuegeNachRangEin, verteileVorschlaege } from "./matching-verteilen.ts";
 export { purposeContainsNumber } from "./matching-text.ts";

@@ -14,6 +14,7 @@ import {
   type BelegZustand,
 } from "../../../lib/belegliste.ts";
 import { decimalToCentsGerundet } from "./betrag-lesen.ts";
+import { satzAusText } from "./steuersatz-lesen.ts";
 import { keinBelegSql as keinBelegFlagSql } from "./kein-beleg.ts";
 import { istVorgabePosition } from "./kostenstellen-vorgabe.ts";
 import { hatGespeichertePositionen, loadPositionen } from "./positionen.ts";
@@ -212,10 +213,10 @@ export function abschlagZeilenAus(extraction: Record<string, unknown> | null): A
     if (!eintrag || typeof eintrag !== "object") continue;
     const e = eintrag as Record<string, unknown>;
     const beschreibung = typeof e.beschreibung === "string" ? e.beschreibung.trim().slice(0, 200) : "";
-    const satzRoh = typeof e.steuersatz === "string" ? Number(e.steuersatz) : Number.NaN;
+    const satz = typeof e.steuersatz === "string" ? satzAusText(e.steuersatz) : null;
     const netto = typeof e.netto === "string" ? decimalToCentsGerundet(e.netto) : null;
-    if (!beschreibung || !Number.isFinite(satzRoh) || !netto) continue;
-    zeilen.push({ beschreibung, satz: Math.round(satzRoh * 100), netto: netto.cents });
+    if (!beschreibung || satz === null || !netto) continue;
+    zeilen.push({ beschreibung, satz, netto: netto.cents });
   }
   return zeilen;
 }

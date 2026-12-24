@@ -10,8 +10,22 @@ export interface BankverbindungOption {
 }
 
 /**
- * Auswahl des eigenen Zahlungskontos; steht nur da, wenn es weitere gibt (Einstellungen › Firma). Leer = Standard aus
- * den Firmendaten. Der Name sagt „Zahlungskonto“, nicht „Bankverbindung“: Am Kontakt steht schon die IBAN des Kunden.
+ * IBAN, für die „Standard“ steht (#245): Ohne Wahl am Beleg gilt das Zahlungskonto des Markenprofils, sonst das aus den
+ * Firmendaten (draftSeller in invoice-document.ts). Ohne gewähltes Profil das Standardprofil.
+ */
+export function standardIbanFuer(
+  standardIban: string,
+  bankverbindungen: readonly BankverbindungOption[],
+  markenprofile: readonly { id: string; isDefault: boolean; bankverbindungId: string | null }[],
+  profilId: string,
+): string {
+  const profil = markenprofile.find((p) => p.id === profilId) ?? markenprofile.find((p) => p.isDefault);
+  return bankverbindungen.find((b) => b.id === profil?.bankverbindungId)?.iban ?? standardIban;
+}
+
+/**
+ * Auswahl des eigenen Zahlungskontos; steht nur da, wenn es weitere gibt (Einstellungen › Firma). Leer = Standard, das
+ * Konto aus standardIbanFuer. Der Name sagt „Zahlungskonto“, nicht „Bankverbindung“: Am Kontakt steht schon die IBAN des Kunden.
  */
 export function BankverbindungField({
   label,

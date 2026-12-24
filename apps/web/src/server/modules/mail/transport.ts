@@ -1,3 +1,4 @@
+import type { MailAccess } from "@speicherstadt/mail";
 import type { schema } from "../../db/index.ts";
 import { graphTransport } from "./transport-graph.ts";
 import { smtpTransport } from "./transport-smtp.ts";
@@ -8,7 +9,10 @@ import { smtpTransport } from "./transport-smtp.ts";
  * unverändert bleibt.
  */
 
-export type MailSettingsRow = typeof schema.mailSettings.$inferSelect;
+/** Wirksamer Zugang. Eine reine Einstellungszeile der Instanz gilt nur mit vorgegebenem SMTP. */
+export type MailSettingsRow = Omit<typeof schema.mailSettings.$inferSelect, "transport"> & { transport: "smtp" | "graph"; managed?: boolean };
+
+export type Sender = MailSettingsRow | { system: MailAccess; transport: "smtp"; fromAddress: string; fromName: string; replyTo: "" };
 
 export interface OutgoingMail {
   from: { name: string; address: string };
@@ -36,13 +40,13 @@ export interface MailTransport {
 export type MailTransportKind = MailSettingsRow["transport"];
 
 /** Austauschbar für Tests */
-let transportFactory = (settings: MailSettingsRow): MailTransport => (settings.transport === "graph" ? graphTransport(settings) : smtpTransport(settings));
+let transportFactory = (settings: Sender): MailTransport => (settings.transport === "graph" ? graphTransport(settings) : smtpTransport(settings));
 
 export function setMailTransportForTests(factory: typeof transportFactory): void {
   transportFactory = factory;
 }
 
-/** Der Transport für die gespeicherten Einstellungen */
-export function transportFor(settings: MailSettingsRow): MailTransport {
+/** Der Transport für diesen Versand */
+export function transportFor(settings: Sender): MailTransport {
   return transportFactory(settings);
 }

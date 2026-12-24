@@ -1,8 +1,8 @@
 import { SEV_HEAD_RATES, SEV_TEMPORARY_HEAD_RATES } from "@haben/import";
 import { sql, type SQL } from "drizzle-orm";
-import type { LegacyTaxRow } from "../../db/schema.ts";
+import type { LegacyCategoryRow, LegacyTaxRow } from "../../db/schema.ts";
 import { accountingTypeExpense } from "./altbestand-kontoart.ts";
-import { lexware13b, lexware13bTax, lexware13bTaxes } from "./lexware-13b.ts";
+import { lexware13b, lexware13bPositions, lexware13bTax, lexware13bTaxes } from "./lexware-13b.ts";
 
 /*
  * Richtung und Belegart von sevDesk-Belegen, zur Laufzeit aus der gespeicherten API-Antwort. Frühere Abrufe haben C als
@@ -111,4 +111,19 @@ export function effectiveTaxes(alias: string): SQL<LegacyTaxRow[]> {
   const tip = tipOutsideCategories(alias);
   return sql.raw(`case when ${expenseCreditNote(alias)} then ${mirrored} when ${lexware13b(alias)} then ${lexware13bTaxes(alias)}
     when ${tip} <> 0 then ${taxesWithTip(alias, tip)} else ${taxes} end`) as SQL<LegacyTaxRow[]>;
+}
+
+/**
+ * Kategorien je Position so, dass sie zu effectiveTaxes gehören: mit dessen Vorzeichen, § 13b aus Lexware Office beim Satz 0 und
+ * dem Trinkgeld früherer Abrufe als weiterer Kategorie auf dem Konto der größten Position, wie tipCategory in @haben/import.
+ */
+export function effectivePositions(alias: string): SQL<LegacyCategoryRow[]> {
+  const categories = `${alias}.categories`;
+  const elements = `jsonb_array_elements(${categories}) with ordinality as c(category, position)`;
+  const mirrored = `(select coalesce(jsonb_agg(category || jsonb_build_object('net', -(category->>'net')::bigint, 'tax', -(category->>'tax')::bigint) order by position), '[]'::jsonb) from ${elements})`;
+  const main = `(select category->>'categoryId' from ${elements} order by abs((category->>'net')::bigint) desc, position limit 1)`;
+  const tip = tipOutsideCategories(alias);
+  return sql.raw(`case when ${expenseCreditNote(alias)} then ${mirrored} when ${lexware13b(alias)} then ${lexware13bPositions(alias)}
+    when ${tip} <> 0 then ${categories} || jsonb_build_object('categoryId', ${main}, 'name', '', 'rate', 0, 'net', ${tip}, 'tax', 0)
+    else ${categories} end`) as SQL<LegacyCategoryRow[]>;
 }

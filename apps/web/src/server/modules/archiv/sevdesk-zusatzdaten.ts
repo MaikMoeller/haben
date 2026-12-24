@@ -32,8 +32,8 @@ import { progressMessage } from "./umzug-gemeinsam.ts";
 
 /*
  * Tags, eigene Kontaktfelder und Verlauf aus sevDesk ins Archiv (#2377, #2378), dazu weitere Kontaktfelder, Ordner der
- * Dateiablage, Zeiten und Textvorlagen (#3629). Haben hat dafür noch keine eigene Funktion;
- * die Antworten bleiben unverändert, damit ein späteres Feature sie über die Kennung in sevDesk nachziehen kann. Ohne
+ * Dateiablage, Zeiten und Textvorlagen (#3629). Die Antworten bleiben unverändert, damit ein Feature sie über die Kennung
+ * in sevDesk nachziehen kann, wie die Tags an Kontakten (sevdesk-tags.ts). Ohne
  * Buchungs- oder Steuerwirkung. Jeder Teil scheitert für sich: Ein Fehler steht im Fortschritt, der Umzug läuft weiter;
  * kennt sevDesk einen Endpunkt nicht (404), fehlt der Teil still wie bei den Bankumsätzen.
  */

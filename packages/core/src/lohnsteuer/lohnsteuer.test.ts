@@ -5,17 +5,18 @@ const MONAT: LohnsteuerEingabe = { LZZ: 2, RE4: 5000_00, STKL: 1 };
 
 describe("lohnsteuer, Jahressperre", () => {
   it("rechnet nur Jahre mit hinterlegtem PAP, nie mit den Werten des Vorjahres", () => {
-    expect(LOHNSTEUER_JAHRE).toEqual([2026]);
+    expect(LOHNSTEUER_JAHRE).toEqual([2025, 2026]);
     expect(lohnsteuer(2026, MONAT).ok).toBe(true);
     expect(lohnsteuer(2027, MONAT)).toEqual({ ok: false, grund: "nicht-hinterlegt", meldung: "Lohnsteuer 2027 ist noch nicht hinterlegt." });
-    expect(lohnsteuer(2025, MONAT)).toEqual({ ok: false, grund: "nicht-hinterlegt", meldung: "Lohnsteuer 2025 ist noch nicht hinterlegt." });
+    expect(lohnsteuer(2024, MONAT)).toEqual({ ok: false, grund: "nicht-hinterlegt", meldung: "Lohnsteuer 2024 ist noch nicht hinterlegt." });
   });
 
   it("verlangt den PAP des laufenden Jahres, den des Folgejahres erst ab 1. Januar", () => {
     expect(fehlendeLohnsteuerJahre(new Date("2026-01-01T12:00:00Z"))).toEqual([]);
     expect(fehlendeLohnsteuerJahre(new Date("2026-12-31T12:00:00Z"))).toEqual([]);
     expect(fehlendeLohnsteuerJahre(new Date("2027-01-02T12:00:00Z"))).toEqual([2027]);
-    expect(fehlendeLohnsteuerJahre(new Date("2025-12-31T12:00:00Z"))).toEqual([2025]);
+    expect(fehlendeLohnsteuerJahre(new Date("2025-12-31T12:00:00Z"))).toEqual([]);
+    expect(fehlendeLohnsteuerJahre(new Date("2024-12-31T12:00:00Z"))).toEqual([2024]);
   });
 
   // Liest als einziger Test das echte Datum: Ab 1. Januar schlägt er fehl, bis der PAP des Jahres hinterlegt ist

@@ -20,8 +20,9 @@ const DESCRIPTION = [
   "Rechnungs-, Angebots- und Lieferscheinentwürfe und Katalogartikel und legt Auftragsbestätigungen an. Eingangsbelege landen in Haben",
   "als „Zu prüfen“. Gebucht wird nur mit eigenen Rechten: Ein Token mit rechnungen:festschreiben schreibt bereits bezahlte",
   "Entwürfe der einen Quelle fest, die in Haben beim Anlegen gewählt wurde (samt Buchung), und versendet sie auf Wunsch;",
-  "unbezahlte nur, wenn am Token zusätzlich „Auch unbezahlte Entwürfe“ gewählt ist. Ein Token mit belege:buchen bucht geprüfte",
-  "Belege mit denselben Prüfungen wie in Haben und nur in der Version, die das Programm gelesen hat.",
+  "unbezahlte nur, wenn am Token zusätzlich „Auch unbezahlte Entwürfe“ gewählt ist. Ein Token mit belege:buchen bucht Belege",
+  "ohne Klick in Haben, mit denselben Prüfungen und nur in der Version, die das Programm gelesen hat. Ein Token mit",
+  "rechnungen:mahnen mahnt überfällige Rechnungen derselben Quelle, ohne zu buchen.",
   "Storno, Korrektur und ELSTER bleiben ein Klick in Haben.",
   "",
   "Anmeldung mit einem API-Token aus Einstellungen › KI-Assistenten und API als `Authorization: Bearer hb_…`. Jeder",
@@ -62,17 +63,18 @@ function errorResponses(route: ApiRoute): Record<string, unknown> {
         415: errorResponse(`Body nicht als multipart/form-data, oder die Datei ist kein ${route.multipart.formats}`),
       }
     : { 413: errorResponse("Body größer als 1 MB"), 415: errorResponse("Body nicht als application/json") };
+  const verboten = route.errors?.[403] ?? `Dem Token fehlt das Recht ${route.scope}`;
   const invalid = multipart ? "kein gültiges multipart/form-data (invalid_multipart)" : "kein JSON (invalid_json)";
   return {
     ...(withBody || route.query ? { 400: errorResponse(`Ungültige Eingabe (validation_failed) oder ${invalid}`) } : {}),
     401: errorResponse("Kein gültiges Token, oder der Zugang ist in Haben ausgeschaltet"),
-    403: errorResponse(`Dem Token fehlt das Recht ${route.scope}`),
     ...(route.path.includes("{id}") ? { 404: errorResponse("Nicht gefunden") } : {}),
     ...(withBody ? bodyErrors : {}),
     ...(route.method !== "GET" ? { 422: errorResponse("Fachlich abgelehnt, z. B. unbekannter Kontakt") } : {}),
     429: errorResponse("Mehr als 120 Anfragen je Minute und Token"),
     500: errorResponse("Interner Fehler, Details im Server-Log"),
     ...Object.fromEntries(Object.entries(route.errors ?? {}).map(([status, description]) => [status, errorResponse(description)])),
+    403: errorResponse(route.method === "GET" ? verboten : `${verboten}. Auch im Nur-Lese-Modus der Instanz sind Änderungen gesperrt.`),
   };
 }
 
@@ -101,9 +103,9 @@ function operation(route: ApiRoute) {
       status,
       schema
         ? { description, content: { "application/json": { schema: { $ref: REF(schema) } } } }
-        : // Eine Datei als Body: der Medientyp ohne Schema, wie die Beispiele zu Dateien im Media Type Object von OpenAPI 3.1
+        : // Eine Datei als Body: die Medientypen ohne Schema, wie die Beispiele zu Dateien im Media Type Object von OpenAPI 3.1
           mediaType
-          ? { description, content: { [mediaType]: {} } }
+          ? { description, content: Object.fromEntries([mediaType].flat().map((type) => [type, {}])) }
           : { description },
     ]),
   );
@@ -137,7 +139,7 @@ function buildDocument() {
       {
         name: "Rechnungen",
         description:
-          "Alle Rechnungen lesen, festgeschriebene auch als PDF, Entwürfe anlegen, ändern und löschen, PDFs an Entwürfe anhängen, Entwürfe einer Quelle festschreiben und versenden",
+          "Alle Rechnungen und ihren Mahnstand lesen, festgeschriebene auch als PDF, Entwürfe anlegen, ändern und löschen, PDFs an Entwürfe anhängen; Rechnungen einer Quelle festschreiben, versenden und mahnen",
       },
       {
         name: "Angebote",
@@ -148,7 +150,8 @@ function buildDocument() {
       { name: "Lieferscheine", description: "Lieferscheine zu Auftragsbestätigungen lesen, Entwürfe anlegen, ändern und löschen" },
       {
         name: "Belege",
-        description: "Eingangsbelege hochladen und ihren Stand lesen; mit eigenen Rechten ungebuchte Belege ändern und buchen, Storno bleibt in Haben",
+        description:
+          "Eingangsbelege hochladen und ihren Stand lesen; mit eigenen Rechten ihre Dateien herunterladen, ungebuchte Belege ändern und buchen, Storno bleibt in Haben",
       },
       { name: "Anlagen", description: "Anlagenverzeichnis mit AfA, Restbuchwert und Beleg lesen; angelegt und abgeschrieben wird in Haben" },
       { name: "Artikel", description: "Katalogartikel lesen, anlegen und ändern" },

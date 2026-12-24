@@ -33,6 +33,8 @@ export interface GespeichertePosition {
   vorsteuerAnteil?: BasisPoints | null;
   /** Nur an einer Entnahme (#2721): wie ihr Betrag entstand, heute die Fläche */
   allocation?: Allocation | null;
+  /** Nur bei „anlage“ (#1469): Nummer ihrer Anlage */
+  assetNumber?: number | null;
 }
 
 /** Gespeicherte Beträge je Satz, in Euro und in Belegwährung */
@@ -99,6 +101,7 @@ export function positionenAusDetail(
       kost1Id: p.kost1Id ?? "",
       kost2Id: p.kost2Id ?? "",
       description: p.description,
+      anlage: p.assetNumber ?? undefined,
       taxRate: p.taxRate,
       betrag: nurKostenstelle(p) ? "" : formatDecimal(basis === "brutto" ? p.net + p.tax : p.net),
       net: p.net,

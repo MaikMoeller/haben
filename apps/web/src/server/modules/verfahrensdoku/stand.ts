@@ -5,7 +5,8 @@ import { env } from "../../env.ts";
 import { ssoOnly } from "../../sso-policy.ts";
 import { chainHead } from "../auswertungen/index.ts";
 import { backupOverview, listAppVersions, type AppVersionEntry, type BackupOverview } from "../betrieb/index.ts";
-import { loadMailSettings } from "../mail/index.ts";
+import { loadInboxSettings } from "../belege/index.ts";
+import { loadReminderSettings } from "../mail/index.ts";
 import { listAccounts, listSsoAccounts } from "../zugang/index.ts";
 import { storageKeyId } from "../../storage.ts";
 
@@ -118,7 +119,7 @@ async function zugaenge(): Promise<Zugang[]> {
   return accounts.map((a) => ({ name: a.name, email: a.email, role: a.role, createdAt: a.createdAt, lockedAt: a.lockedAt, lastLoginAt: a.lastLoginAt }));
 }
 
-/** Nur gültige Tokens: Name, Rechte samt Quelle zum Festschreiben und Ablauf, nie Hash oder Anfang des Tokens */
+/** Nur gültige Tokens: Name, Rechte samt Quelle des Dienstes (QUELLEN_RECHTE) und Ablauf, nie Hash oder Anfang des Tokens */
 async function tokens(now: Date) {
   const t = schema.mcpTokens;
   const rows = await db
@@ -130,13 +131,12 @@ async function tokens(now: Date) {
 }
 
 async function postfach() {
-  const i = schema.inboxSettings;
-  const [row] = await db
-    .select({ username: i.username, host: i.host, folder: i.folder, outboundFolder: i.outboundFolder })
-    .from(i)
-    .where(and(eq(i.id, 1), eq(i.enabled, true)));
-  // Microsoft 365 hat keinen Server in den Einstellungen; der Text nennt dann den Dienst
-  return row ? { ...row, host: row.host ?? "Microsoft 365 (Graph)" } : null;
+  const settings = await loadInboxSettings();
+  if (!settings?.enabled) return null;
+  const { username, host, folder, outboundFolder, transport } = settings;
+  if (transport === "instance")
+    return { username: "der Instanz", host: "IMAP", folder: env().HABEN_MAIL_IMAP_FOLDER ? "in der Instanz vorgegeben" : folder, outboundFolder };
+  return { username, host: host ?? "Microsoft 365 (Graph)", folder, outboundFolder };
 }
 
 async function ablage() {
@@ -242,7 +242,7 @@ export async function readInstanzStand(now = new Date()): Promise<InstanzStand> 
     listAppVersions(),
     chainHead(),
     siegelUmstellung(),
-    loadMailSettings(),
+    loadReminderSettings(),
     postfach(),
     ablage(),
     elster(),

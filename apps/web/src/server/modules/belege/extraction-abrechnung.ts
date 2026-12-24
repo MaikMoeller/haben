@@ -56,7 +56,9 @@ export const abrechnungSchema = z
   })
   .nullable()
   .default(null)
-  .describe("Nur bei einer Abrechnung über einen Zeitraum mit Vorauszahlungen oder Abschlägen, sonst null");
+  .describe(
+    "Nur bei einer Abrechnung über einen Zeitraum (Jahres-, Betriebskosten-, Nebenkosten- oder Abschlagsabrechnung), auch ohne Vorauszahlungen, sonst null",
+  );
 
 export type Abrechnung = z.input<typeof abrechnungSchema>;
 
@@ -72,6 +74,8 @@ export interface Gelesen {
   amounts: readonly Betragszeile[];
   /** § 13b oder Erwerb: Der Beleg weist keine Steuer aus, seine Beträge sind netto (`alsBetraege`) */
   netto: boolean;
+  /** Eine Betragszeile hat keinen lesbaren Satz und fehlt in `amounts` (#2805) */
+  satzFehlt?: boolean;
 }
 
 /**
@@ -340,17 +344,18 @@ export function abrechnungLesen(abrechnung: Abrechnung, gelesen: Gelesen, betrag
   // „Gutschrift oder Rechnungskorrektur zu unseren Gunsten“, und genau das ist ein Guthaben — mit dem Haken würde daraus
   // still ein Beleg (#3005).
   const gross = storno ? -differenz : differenz;
-  const aufteilung = alsBetraege(gelesen.amounts, { betrag: gross, zahlungen }, aufwand, gelesen.netto);
+  // Fehlt ein Satz, fiele die ganze Differenz auf die Sätze, die lesbar sind (#2805)
+  const aufteilung = gelesen.satzFehlt ? null : alsBetraege(gelesen.amounts, { betrag: gross, zahlungen }, aufwand, gelesen.netto);
   if (aufteilung === null) {
     // Sind die Betragszeilen die Kosten, dürfen sie nicht als Betrag stehen bleiben: Der Beleg bucht sonst die
     // Vorauszahlungen ein zweites Mal. Er trägt dann nur die Differenz als Gesamt, und Buchen hält an, bis die Beträge je
     // Satz eingetragen sind
     const kosten = saetzeGegenlaeufig(gelesen.amounts) && Math.abs(bruttosumme(gelesen.amounts)) === aufwand;
-    const grund = kosten
-      ? "bei einem Satz sind die Kosten im Minus, bei einem anderen im Plus. Trag die Differenz je Steuersatz ein"
-      : "bitte Netto und Steuer prüfen";
+    const ohneBetraege = gelesen.satzFehlt || kosten;
+    const ursache = gelesen.satzFehlt ? "ein Steuersatz fehlt" : "bei einem Satz sind die Kosten im Minus, bei einem anderen im Plus";
+    const grund = ohneBetraege ? `${ursache}. Trag die Differenz je Steuersatz ein` : "bitte Netto und Steuer prüfen";
     warnings.push(`Abrechnung: die Differenz von ${betrag(Math.abs(gross))} lässt sich nicht auf die Steuersätze des Belegs aufteilen — ${grund}`);
-    return kosten ? { amounts: [], gross, richtung: gross < 0 ? -1 : 1, merker: null } : null;
+    return ohneBetraege ? { amounts: [], gross, richtung: gross < 0 ? -1 : 1, merker: null } : null;
   }
   // Die Betragszeilen waren die Kosten, nicht der Saldo: Der Betrag bleibt der Rechenweg, und der Hinweis sagt, worauf die
   // Aufteilung sich bezieht — sonst stünde die Kostensumme als Betrag da, und die Maske meldete „zu viel verteilt" (#3062)

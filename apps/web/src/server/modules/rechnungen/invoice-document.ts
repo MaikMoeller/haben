@@ -14,7 +14,7 @@ import { land } from "../../../lib/land.ts";
 import type { Buyer, DirectDebit, InvoiceDocument, InvoiceFormat, Seller } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
-import { loadBankverbindung, type Company, type Contact } from "../stammdaten/index.ts";
+import { loadBankverbindung, markenprofilFuerBeleg, type Company, type Contact, type ProfilFuerBeleg } from "../stammdaten/index.ts";
 import type { Invoice, InvoiceLine } from "./invoices.ts";
 import { paidPaymentOf } from "./lastschrift.ts";
 import { documentReferences } from "./order-references.ts";
@@ -70,12 +70,37 @@ export function sellerFrom(company: Company, bank: SellerBank | null = null): Se
 }
 
 /**
- * Verkäufer eines Entwurfs mit dessen Zahlungskonto (#1887). Eine Lastschrift zieht Haben immer auf das Konto aus den
- * Firmendaten ein (Gläubigerkonto der SEPA-Datei); dann steht auch auf dem Beleg der Standard.
+ * Verkäufer eines Entwurfs mit dessen Zahlungskonto (#1887) und Markenprofil (#245), auch für Vorschauen und freie Belege
+ * ohne eigene Wahl (`bankverbindungId: null`). Das Konto: das am Beleg gewählte, sonst das des Profils, sonst der Standard
+ * aus den Firmendaten. Eine Lastschrift zieht Haben immer auf das Konto aus den Firmendaten ein (Gläubigerkonto der
+ * SEPA-Datei); dann steht auch auf dem Beleg der Standard.
  */
-export async function draftSeller(q: Db | Tx, company: Company, draft: { bankverbindungId: string | null; paymentMethod?: string }): Promise<Seller> {
-  const bank = draft.paymentMethod === "lastschrift" ? null : await loadBankverbindung(q, draft.bankverbindungId);
-  return sellerFrom(company, bank);
+export async function draftSeller(
+  q: Db | Tx,
+  company: Company,
+  draft: { bankverbindungId: string | null; paymentMethod?: string; letterheadProfileId?: string | null },
+): Promise<Seller> {
+  const profil = await markenprofilFuerBeleg(q, draft.letterheadProfileId);
+  const konto = draft.bankverbindungId ?? profil?.bankverbindungId ?? null;
+  const bank = draft.paymentMethod === "lastschrift" ? null : await loadBankverbindung(q, konto);
+  return mitProfil(sellerFrom(company, bank), profil);
+}
+
+/**
+ * Kontaktangaben des Markenprofils statt der Firmendaten (#245): E-Mail und Telefon (auch in der E-Rechnung, BT-34, BT-42
+ * und BT-43), dazu Marke und Website für Layout und Fußzeile. Name, Anschrift und Steuerdaten bleiben die der Firma: Auf
+ * der Rechnung steht der vollständige Name des leistenden Unternehmers (§ 14 Abs. 4 Nr. 1 UStG), die Marke kommt nur dazu.
+ */
+function mitProfil(seller: Seller, profil: ProfilFuerBeleg | null): Seller {
+  if (!profil) return seller;
+  return {
+    ...seller,
+    ...(profil.email ? { email: profil.email } : {}),
+    ...(profil.phone ? { telefon: profil.phone } : {}),
+    ...(profil.brand ? { marke: profil.brand } : {}),
+    ...(profil.website ? { website: profil.website } : {}),
+    profil: { id: profil.id, name: profil.name },
+  };
 }
 
 /** Name und Namenszusatz (#1361) für die Belege; ohne Zusatz fehlt das Feld */
@@ -227,10 +252,11 @@ export function lineDiscountOf(line: { discountPercent: number | null; discountA
   return discount ? { discount } : {};
 }
 
-/** Überschrift, Zwischensumme und ausgeblendeter Preis (#2084); ohne sie fehlen die Felder, PDF und XML bleiben wie bisher */
-export function lineLayoutOf(line: { heading?: string; subtotalAfter?: boolean; hidePrice?: boolean }) {
+/** Überschrift, Textzeile (#1210), Zwischensumme und ausgeblendeter Preis (#2084); ohne sie fehlen die Felder, PDF und XML bleiben wie bisher */
+export function lineLayoutOf(line: { heading?: string; textAfter?: string | null; subtotalAfter?: boolean; hidePrice?: boolean }) {
   return {
     ...(line.heading?.trim() ? { heading: line.heading.trim() } : {}),
+    ...(line.textAfter?.trim() ? { textAfter: line.textAfter.trim() } : {}),
     ...(line.subtotalAfter ? { subtotalAfter: true } : {}),
     ...(line.hidePrice ? { hidePrice: true } : {}),
   };

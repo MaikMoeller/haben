@@ -1,5 +1,5 @@
 import { getRouteApi } from "@tanstack/react-router";
-import { direktMitKostenstelle, formatDecimal, wirtschaftsjahrZu } from "@haben/core";
+import { direktMitKostenstelle, formatDecimal, NOTIZ_MAX_ZEICHEN, wirtschaftsjahrZu } from "@haben/core";
 import { BankDuplicateNotice } from "../../components/BankDuplicateNotice.tsx";
 import { GebuehrWahl, zuordnenText } from "../../components/BankGebuehr.tsx";
 import { BuchungsVorschlag } from "../../components/BuchungsVorschlag.tsx";
@@ -37,11 +37,18 @@ export function AllocationPanel({
   nextOpenId,
   gebuehr,
   naechster,
+  laedt,
   ...optionen
-}: Omit<Optionen, "kostenstellen" | "kostenVorgabe"> & { detail: Detail; nextOpenId: string | undefined; gebuehr: Gebuehr; naechster: (() => void) | null }) {
+}: Omit<Optionen, "kostenstellen" | "kostenVorgabe"> & {
+  detail: Detail;
+  nextOpenId: string | undefined;
+  gebuehr: Gebuehr;
+  naechster: (() => void) | null;
+  laedt: boolean;
+}) {
   const { accounts, kostenstellen, allAccounts } = bankRoute.useLoaderData();
   const konto = accounts.find((a) => a.id === detail.transaction.bankAccountId);
-  const z = useZuordnung(detail, { ...optionen, kostenstellen, kostenVorgabe: aktiveKontovorgabe(kostenstellen, konto) }, nextOpenId, gebuehr);
+  const z = useZuordnung(detail, { ...optionen, kostenstellen, kostenVorgabe: aktiveKontovorgabe(kostenstellen, konto) }, nextOpenId, gebuehr, laedt);
   const { tx, busy, notice, run, aufrufe } = z;
   // Ist ein Konto gewählt, nennt es schon die Kachel
   const kontoName = allAccounts ? konto?.name : undefined;
@@ -49,17 +56,18 @@ export function AllocationPanel({
     <BankDuplicateNotice tx={tx} reviews={detail.duplicateReviews} busy={busy} onDecision={(data) => void run(() => aufrufe.decideDuplicateFn({ data }))} />
   );
   const fokusNach = useFokusImPanel();
-  const vonHand = useVonHandAktionen(detail, fokusNach);
+  const vonHand = useVonHandAktionen(z, fokusNach);
+  const ueberReferenz = detail.direct?.counterpart?.ueberReferenz === true;
   // Ein Vorschlag mit eigenem Knopf steht allein da; die übrigen Wege stehen an dessen Pfeil
-  const vorschlag = Boolean(detail.lastschrift || detail.dauerbelege.some((d) => !d.selfAssessed));
+  const vorschlag = Boolean(detail.lastschrift || detail.dauerbelege.some((d) => !d.selfAssessed) || ueberReferenz);
   const wege = useWege(z, vorschlag, fokusNach);
   // Auf einem privaten Konto ohne Buchungsart bleibt nur die Kennzeichnung: „Zuordnen", „Direkt buchen" und „Aufteilen"
   // wären beim selben Umsatz eine zweite Aussage zum selben Vorgang — sie gelten erst, wenn die Kennzeichnung aufgehoben
   // ist (#1088)
   if (detail.privat)
     return (
-      <aside ref={z.panel} className="card" aria-label="Umsatz">
-        <UmsatzKopf tx={tx} konto={kontoName} />
+      <aside ref={z.panel} className="card" aria-label="Umsatz" aria-busy={laedt || undefined}>
+        <UmsatzKopf tx={tx} konto={kontoName} auszug={detail.auszug} />
         <div className="tx-handeln">
           <PrivatUmsatz busy={busy} notice={notice} onAufheben={() => void run(() => aufrufe.unmarkPrivatFn({ data: { transactionId: tx.id } }))} />
           {duplicateNotice}
@@ -72,14 +80,16 @@ export function AllocationPanel({
   // Ein Formular mit eigenem Hauptknopf steht allein da
   const zuordnen = tx.open !== 0 && !wege.allein && !vonHand.offen;
   const beleg = linkedDocument(z, wege.nurVorschlag);
+  // Der Geldtransit über die Referenz braucht keinen Beleg, also auch keinen leeren Platz dafür
+  const belegPlatz = tx.open !== 0 && mode === "other" && !(wege.nurVorschlag && ueberReferenz);
   const punkte = [
     ...wege.punkte,
     ...(naechster ? [{ key: "naechster", icon: "chevron-right" as const, label: "Nächsten offenen", trenner: true, onSelect: naechster }] : []),
     ...vonHand.punkte,
   ];
   return (
-    <aside ref={z.panel} className="card" aria-label="Zuordnung">
-      <UmsatzKopf tx={tx} konto={kontoName} vonHand={detail.vonHand} />
+    <aside ref={z.panel} className="card" aria-label="Zuordnung" aria-busy={laedt || undefined}>
+      <UmsatzKopf tx={tx} konto={kontoName} vonHand={detail.vonHand} auszug={detail.auszug} />
       <div className="tx-handeln">
         {duplicateNotice}
         <Stand z={z} />
@@ -109,7 +119,7 @@ export function AllocationPanel({
         )}
         {vonHand.bereich}
       </div>
-      {(beleg || (tx.open !== 0 && mode === "other")) && <DocumentThumbnail key={beleg?.ziel.id} preview={beleg} />}
+      {(beleg || belegPlatz) && <DocumentThumbnail key={beleg?.ziel.id} preview={beleg} />}
     </aside>
   );
 }
@@ -138,6 +148,7 @@ function Stand({ z }: { z: Zuordnung }) {
           data.set("file", file);
           void run(() => aufrufe.uploadFileFn({ data }));
         }}
+        onNotiz={(id, note) => run(() => aufrufe.saveNoteFn({ data: { id, note } }))}
         onAufheben={(a) => z.setReversing(zuAufhebendeZuordnung(a, allocations, gesellschaft, tx.bookingDate, z.gemeldeteMonate))}
       />
       {detail.storePayout && tx.open === tx.amount && (
@@ -171,14 +182,16 @@ function Stand({ z }: { z: Zuordnung }) {
 }
 
 /**
- * Lastschrift, Dauerbelege und der beste Treffer oder der Vorschlag ohne Rechnung. `mitKnopf`: Vorschläge mit eigenem Knopf
- * (Lastschrift, Dauerbeleg) weichen, sobald jemand anders zuordnet; alles andere bleibt stehen.
+ * Lastschrift, Dauerbelege, Geldtransit über die Referenz und der beste Treffer oder der Vorschlag ohne Rechnung. `mitKnopf`:
+ * Vorschläge mit eigenem Knopf (die ersten drei) weichen, sobald jemand anders zuordnet; alles andere bleibt stehen.
  */
 function Vorschlaege({ z, punkte, mitKnopf }: { z: Zuordnung; punkte: ActionMenuItem[]; mitKnopf: boolean }) {
   const { tx, busy, aufrufe, runAndAdvance, wahl } = z;
   const { direct } = z.detail;
   const lastschrift = mitKnopf ? z.detail.lastschrift : null;
   const dauerbelege = mitKnopf ? z.detail.dauerbelege : [];
+  const ueberReferenz = direct?.counterpart?.ueberReferenz === true;
+  const transitAllein = mitKnopf && ueberReferenz;
   return (
     <>
       <LastschriftVorschlag
@@ -208,15 +221,27 @@ function Vorschlaege({ z, punkte, mitKnopf }: { z: Zuordnung; punkte: ActionMenu
         }
       />
       {wahl.mode === "best" && wahl.best && <BesterTreffer best={wahl.best} gegenpartei={tx.counterpartyName} />}
-      {wahl.mode === "direct" && direct && (
+      {direct && (wahl.mode === "direct" || transitAllein) && (
         <DirektVorschlagKarte
           direct={direct}
+          aktion={transitAllein ? (knopf) => <HauptAktion punkte={punkte}>{knopf}</HauptAktion> : undefined}
           directKinds={z.optionen.directKinds}
           busy={busy}
           partners={direct.counterpart && (z.detail.privatKonto || direct.counterpart.privat) ? z.gbrPartners : null}
           onTransit={(counterpart, partnerNumber) =>
-            void z.run(() =>
-              aufrufe.transferFn({ data: { transactionId: tx.id, counterpartId: counterpart.id, payoutIds: counterpart.payoutIds, partnerNumber } }),
+            void runAndAdvance(
+              () =>
+                aufrufe.transferFn({
+                  data: {
+                    transactionId: tx.id,
+                    counterpartId: counterpart.id,
+                    payoutIds: counterpart.payoutIds,
+                    partnerNumber,
+                    // Nur „Direkt buchen“ zeigt das Feld; was dort stand, bucht der Vorschlag daneben nicht unbemerkt mit
+                    note: wahl.mode === "direct" ? wahl.note : undefined,
+                  },
+                }),
+              ueberReferenz,
             )
           }
         />
@@ -294,6 +319,11 @@ function Auswahl({ z }: { z: Zuordnung }) {
       )}
       {mode === "direct" && direktMitKostenstelle(directKind) && (
         <BankKostenstellenWahl kostenstellen={optionen.kostenstellen} vorgabe={optionen.kostenVorgabe} wert={wahl.kostenwahl} onChange={wahl.setKostenwahl} />
+      )}
+      {mode === "direct" && (
+        <Field label="Notiz (optional)">
+          {(control) => <input {...control} maxLength={NOTIZ_MAX_ZEICHEN} value={wahl.note} onChange={(e) => wahl.setNote(e.target.value)} />}
+        </Field>
       )}
       {mode === "direct" && directKind === "kategorie" && (
         <BuchungsVorschlag

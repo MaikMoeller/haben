@@ -3,7 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "../../db/index.ts";
 import { addInvoiceAttachment } from "./attachments.ts";
 import { cancellationsAndReplacements } from "./delivery-notes-list.ts";
-import { deliveryNoteFile } from "./delivery-notes-read.ts";
+import { deliveryNoteFile, deliveryNoteStem } from "./delivery-notes-read.ts";
 import { InvoiceError } from "./invoice-error.ts";
 
 /*
@@ -60,7 +60,10 @@ export async function attachDeliveryNoteToInvoice(
   deliveryNoteId: string,
   basis?: string,
 ): Promise<{ id: string; duplicate: boolean; version?: string | null; number: string; filename: string }> {
-  const [note] = await db.select({ number: finals.number, contactId: finals.contactId }).from(finals).where(eq(finals.id, deliveryNoteId));
+  const [note] = await db
+    .select({ number: finals.number, contactId: finals.contactId, language: sql<string>`${finals.document} ->> 'language'` })
+    .from(finals)
+    .where(eq(finals.id, deliveryNoteId));
   if (!note) throw new InvoiceError("Lieferschein nicht gefunden. Anhängen lassen sich nur festgeschriebene Lieferscheine.");
   // Gegen den gespeicherten Kunden der Rechnung, nicht nur über die Liste: ein fremder Lieferschein gehört nicht an sie
   const [invoice] = await db.select({ contactId: schema.invoices.contactId }).from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
@@ -71,8 +74,10 @@ export async function attachDeliveryNoteToInvoice(
   if (cancelled(deliveryNoteId)) throw new InvoiceError(`Lieferschein ${note.number} ist storniert.`);
   const successor = replacedBy(deliveryNoteId);
   if (successor) throw new InvoiceError(`Lieferschein ${note.number} ist durch ${successor.number} ersetzt.`);
-  // PDF und Dateiname wie beim Herunterladen; note ist festgeschrieben, also nie das Bild eines Entwurfs
-  const { pdf: bytes, filename } = await deliveryNoteFile(deliveryNoteId);
+  // PDF wie beim Herunterladen; note ist festgeschrieben, also nie das Bild eines Entwurfs
+  const { pdf: bytes } = await deliveryNoteFile(deliveryNoteId);
+  // Ohne den Betrieb (#2535): Der Name geht beim Festschreiben ins Siegel der Rechnung und als BT-122 und BT-125 ins XML
+  const filename = `${deliveryNoteStem(note)}.pdf`;
   const added = await addInvoiceAttachment(actor, invoiceId, { bytes, filename }, basis);
   return { ...added, number: note.number, filename };
 }

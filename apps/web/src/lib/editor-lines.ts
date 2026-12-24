@@ -44,6 +44,8 @@ export interface LineState extends PositionsKostenstellen {
   arbeitskosten: boolean;
   /** Überschrift über der Position (#2084); null = keine, "" = Feld offen und noch leer */
   heading: string | null;
+  /** Textzeile nach der Position (#1210); null = keine, "" = Feld offen und noch leer */
+  textAfter: string | null;
   /** Zwischensumme nach der Position (#2084) */
   subtotalAfter: boolean;
   /** Einzelpreis, Betrag und Rabatt auf dem Blatt leer (#2084) */
@@ -101,11 +103,12 @@ export function insertCatalogLine(lines: LineState[], line: LineState): LineStat
   if (lines.length !== 1 || !first) return [...lines, line];
   const hasText = [first.description, first.detail, first.itemNumber, first.unitPrice, first.discount].some((value) => value.trim());
   if (hasText || first.quantity !== "1" || first.arbeitskosten || first.kind) return [...lines, line];
-  const { heading, subtotalAfter, hidePrice, kost1Id, kost2Id } = first;
+  const { heading, textAfter, subtotalAfter, hidePrice, kost1Id, kost2Id } = first;
   return [
     {
       ...line,
       heading,
+      textAfter,
       subtotalAfter,
       hidePrice,
       ...(kost1Id === undefined ? {} : { kost1Id }),
@@ -195,6 +198,7 @@ export function toLineState(line: EditorLine): LineState {
     kind: line.kind ?? null,
     arbeitskosten: line.arbeitskosten ?? false,
     heading: line.heading ? line.heading : null,
+    textAfter: line.textAfter ? line.textAfter : null,
     subtotalAfter: line.subtotalAfter ?? false,
     hidePrice: line.hidePrice ?? false,
     confirmationPosition: line.confirmationPosition ?? null,
@@ -215,6 +219,7 @@ export const emptyLine = (unit: string, taxRate: 1900 | 700 | 0): LineState => (
   kind: null,
   arbeitskosten: false,
   heading: null,
+  textAfter: null,
   subtotalAfter: false,
   hidePrice: false,
 });
@@ -227,6 +232,7 @@ export type ParsedLine = InvoiceLineInput &
     kind: QuoteLineKind | null;
     arbeitskosten: boolean;
     heading: string;
+    textAfter: string;
     subtotalAfter: boolean;
     hidePrice: boolean;
     confirmationPosition?: number | null;
@@ -258,6 +264,7 @@ export function parseLine(line: LineState): ParsedLine {
     kind: line.kind,
     arbeitskosten: line.arbeitskosten,
     heading: line.heading?.trim() ?? "",
+    textAfter: line.textAfter?.trim() ?? "",
     subtotalAfter: line.subtotalAfter,
     hidePrice: line.hidePrice,
     confirmationPosition: line.confirmationPosition ?? null,

@@ -75,7 +75,7 @@ podman build -t haben -f Containerfile --build-arg HABEN_COMMIT="$(git rev-parse
 
 `HABEN_COMMIT` setzt den Commit, den `haben status` hinter der Version zeigt. Zum Bauen braucht der Rechner Zugriff auf `packages.wolfi.dev` und `cgr.dev`. Ein eigener Build hat keine Registrierungsnummer für FinTS; die [eigene](installation-anbindungen.md#eigene-nummer) trägst du als `FINTS_PRODUKT_ID` ein.
 
-Die App läuft als Nutzer `bun` (ID 1000) in einem schreibgeschützten Container; beschreibbar sind nur die Volumes unter `/var/lib/haben` und `/tmp`. Schreibt etwas Eigenes außerhalb davon, hängst du dafür ein Volume ein, statt den Schreibschutz abzuschalten. Ob die App bereit ist, meldet [`/api/health`](installation-ueberwachung.md#health).
+Die App läuft als Nutzer `bun` (ID 1000) in einem schreibgeschützten Container; beschreibbar sind nur `/tmp` und die Volumes unter `/var/lib/haben` und `/run/haben-export`. Schreibt etwas Eigenes außerhalb davon, hängst du dafür ein Volume ein, statt den Schreibschutz abzuschalten. Ob die App bereit ist, meldet [`/api/health`](installation-ueberwachung.md#health).
 
 ## Docker Compose
 
@@ -186,6 +186,9 @@ openssl rand -base64 32 | tr -d '\n' | podman secret create haben-restic-passwor
 | `haben-encryption-key` | `HABEN_ENCRYPTION_KEY` | Schlüssel für ELSTER-Zertifikat und die API-Schlüssel für Lexoffice und sevDesk |
 | `haben-restic-password` | `RESTIC_PASSWORD` (in `haben-backup`) | Verschlüsselt das Backup |
 | `haben-storage-key` (optional) | `STORAGE_ENCRYPTION_KEY` | Verschlüsselt die Belegdateien, siehe [Belegdateien verschlüsseln](installation-konfiguration.md#belegdateien-verschlüsseln) |
+| `haben-smtp` (optional) | `HABEN_MAIL_SMTP_PASSWORD_FILE` | Passwort für den [Versand der Instanz](installation-konfiguration.md#e-mail-zugang-der-instanz) |
+| `haben-imap` (optional) | `HABEN_MAIL_IMAP_PASSWORD_FILE` | Passwort für das [Belegpostfach der Instanz](installation-konfiguration.md#e-mail-zugang-der-instanz) |
+| `haben-system-smtp` (optional) | `HABEN_SYSTEM_SMTP_URL_FILE` | [Systemversand](installation-konfiguration.md#systemversand) für Prüfwert, Fristen und Test-Mail an den Inhaber. Dazu `HABEN_SYSTEM_MAIL_FROM` in `haben.env` setzen |
 | `haben-anthropic-key` (optional) | `ANTHROPIC_API_KEY` | Für die KI-Auslesung, siehe [KI-Auslesung (Anthropic)](installation-anbindungen.md#ki-auslesung-anthropic) |
 | `haben-extraction-key` (optional) | `EXTRACTION_API_KEY` | Schlüssel eines eigenen KI-Dienstes, falls er einen verlangt, siehe [OpenAI-kompatible Schnittstelle](installation-anbindungen.md#ki-auslesung-über-openai-kompatible-schnittstelle) |
 | `haben-oidc-client-secret` (optional) | `OIDC_CLIENT_SECRET` | Clientsecret für den SSO-Modus, siehe [Single Sign-on](installation-sso.md) |
@@ -244,7 +247,7 @@ Port 3000 der App gehört nicht ins Internet: Dort gäbe es kein HTTPS, und wer 
 Haben begrenzt Anmeldeversuche je Client-Adresse; ohne den Header zählen alle Anfragen als eine Adresse.
 
 - Ohne `HABEN_TRUSTED_PROXIES` glaubt Haben den Header nur einem Proxy aus Loopback oder einem privaten Netz (`127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) und nimmt den letzten Eintrag, den er angehängt hat. Was ein Client davor mitschickt, zählt nicht.
-- Läuft dein Proxy auf einem anderen Rechner mit öffentlicher Adresse, oder stehen zwei Proxys hintereinander (etwa ein CDN vor nginx), trag alle Proxys, auch den inneren (im Container-Netz etwa `172.16.0.0/12`), in [`HABEN_TRUSTED_PROXIES`](installation-konfiguration.md#umgebungsvariablen) ein; Haben überspringt sie alle. Die Variable ersetzt die Vorgabe. Sonst teilen sich alle Nutzer einen Zähler.
+- Läuft dein Proxy auf einem anderen Rechner mit öffentlicher Adresse, oder stehen zwei Proxys hintereinander (etwa ein CDN vor nginx; für Cloudflare gilt stattdessen [dieser Abschnitt](#cloudflare)), trag alle Proxys, auch den inneren (im Container-Netz etwa `172.16.0.0/12`), in [`HABEN_TRUSTED_PROXIES`](installation-konfiguration.md#umgebungsvariablen) ein; Haben überspringt sie alle. Die Variable ersetzt die Vorgabe. Sonst teilen sich alle Nutzer einen Zähler.
 
 ### Compose
 
@@ -393,6 +396,63 @@ frontend haben
 backend haben-app
     server app haben-app:3000 resolvers docker init-addr none
 ```
+
+### Cloudflare
+
+Haben läuft hinter dem Proxy von Cloudflare (orangene Wolke) und hinter einem Cloudflare Tunnel. Cloudflare entschlüsselt dabei den gesamten Verkehr, also auch Passwörter, Belege und Bankdaten. Willst du das nicht, nutz Cloudflare nur für DNS (Eintrag auf „DNS only“, ohne Tunnel).
+
+**Einstellungen bei Cloudflare**, für Proxy und Tunnel:
+
+- [„Email Address Obfuscation“](https://developers.cloudflare.com/waf/tools/scrape-shield/email-address-obfuscation/) und [„Rocket Loader“](https://developers.cloudflare.com/speed/optimization/content/rocket-loader/) für die Domain ausschalten. Beide schreiben das HTML um, danach passt die Seite nicht mehr zu den Skripten von Haben. „Email Address Obfuscation“ ist bei Cloudflare von Anfang an eingeschaltet. Soll sie für andere Subdomains anbleiben, schaltest du sie mit einer Configuration Rule nur für Haben aus.
+- Keine Cache Rule für die Domain von Haben anlegen, die HTML oder `/_serverFn` cacht oder den `Cache-Control` von Haben ignoriert. Sonst kann Cloudflare Daten eines Nutzers an andere ausliefern.
+- Das Managed Transform „Remove visitor IP headers“ ausgeschaltet lassen. Haben braucht die Client-Adresse, um Anmeldeversuche zu begrenzen.
+
+**Grenzen:**
+
+- [100 MB je Anfrage](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/#upload-limits) in Free und Pro. Haben bleibt darunter, weil es große Dateien in Teilen sendet.
+- [125 Sekunden](https://developers.cloudflare.com/fundamentals/reference/connection-limits/) bis zum Beginn einer Antwort. Braucht Haben länger, zeigt Cloudflare den Fehler 524. Ändern lässt sich das nur mit Enterprise; ruf Haben für so eine Aktion ohne Cloudflare auf, etwa mit einem DNS-Eintrag im eigenen Netz, der die Domain direkt auf deinen Proxy zeigt. Eine andere Adresse als `BETTER_AUTH_URL` nimmt Haben nicht an; mit einem Tunnel ohne eigenen Proxy geht das nicht.
+
+**Proxy vor Caddy:** Ohne weitere Einstellung sieht Caddy nur die Adressen von Cloudflare, und viele Nutzer teilen sich die Begrenzung der Anmeldeversuche. Ergänze im globalen Block des Caddyfile die beiden Zeilen unter `0rtt off` und ersetze am Ende die Zeile `reverse_proxy`. Für den Platzhalter trägst du alle Netze von [cloudflare.com/ips](https://www.cloudflare.com/ips/) ein, mit Leerzeichen getrennt:
+
+```caddy
+{
+	servers {
+		0rtt off
+		trusted_proxies static <NETZE_VON_CLOUDFLARE>
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+haben.example.de {
+	# … übrige Zeilen unverändert
+	reverse_proxy haben-app:3000 {
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+```
+
+Haben sieht dann die Adresse des Nutzers; `HABEN_TRUSTED_PROXIES` brauchst du dafür nicht.
+
+**Proxy vor nginx:** Mit dem [Beispiel für nginx](#beispiele) reichen im `server`-Block diese Zeilen, `set_real_ip_from` einmal je Netz von Cloudflare. `$remote_addr` ist danach die Adresse des Nutzers:
+
+```nginx
+set_real_ip_from <NETZ_VON_CLOUDFLARE>;
+real_ip_header CF-Connecting-IP;
+```
+
+Bei einem anderen Proxy gilt dasselbe: Er übernimmt `CF-Connecting-IP`, aber nur von den Netzen von Cloudflare, und gibt genau diese Adresse als `X-Forwarded-For` weiter.
+
+**Verbindung zum Server**, bei jedem Proxy:
+
+- Unter SSL/TLS „Full (strict)“ einstellen. Mit „Flexible“ leitet Caddy endlos auf HTTPS um.
+- Port 80 und 443 (TCP und UDP) nur für die Netze von Cloudflare öffnen, sonst ist Haben an Cloudflare vorbei erreichbar. Nimm dafür die Firewall des Anbieters: Ports, die Docker veröffentlicht, laufen an ufw vorbei.
+- Diese Netze teilen sich alle Kunden von Cloudflare. Ob eine Anfrage wirklich über deine Domain kam, belegen erst [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) mit eigenem Zertifikat, und nur, wenn dein Proxy dieses Client-Zertifikat auch verlangt. Bei Cloudflare allein eingeschaltet, prüfen sie nichts. Mit einem Tunnel brauchst du weder sie noch offene Ports.
+
+**Tunnel:** `cloudflared` ersetzt den Reverse Proxy, Caddy brauchst du nicht. Häng den Container von `cloudflared` wie unter [Compose](#compose) oder [Quadlets](#quadlets) in ein Netz mit der App und trag im Tunnel als Dienst `http://haben-app:3000` ein.
+
+- Die Client-Adresse stimmt ohne weitere Einstellung: Cloudflare [hängt sie an `X-Forwarded-For` an](https://developers.cloudflare.com/fundamentals/reference/http-headers/#x-forwarded-for), und Haben nimmt den letzten Eintrag.
+- Auf HTTPS leitet sonst Caddy um. Schalte dafür bei Cloudflare unter SSL/TLS [„Always Use HTTPS“](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/) ein, sonst gehen Passwörter über `http://` unverschlüsselt bis zu Cloudflare. Auch das gilt für die ganze Domain.
+- Die Sicherheits-Header setzt sonst Caddy. Schalte dafür bei Cloudflare das Managed Transform „Add security headers“ und unter SSL/TLS „HTTP Strict Transport Security (HSTS)“ ein. Beides gilt für die ganze Domain, nicht nur für Haben.
 
 ## Öffentlich betreiben
 

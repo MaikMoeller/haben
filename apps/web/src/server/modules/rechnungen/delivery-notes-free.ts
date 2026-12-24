@@ -16,7 +16,7 @@ import { schema, type Db, type Tx } from "../../db/index.ts";
 import type { DeliveryNoteLineRef } from "../../db/schema.ts";
 import { assertKnownUnit, deliveryAddressSchema, loadCompany, standardTexte, UnitError } from "../stammdaten/index.ts";
 import { DeliveryNoteError } from "./delivery-note-error.ts";
-import { buyerFrom, sellerFrom } from "./invoice-document.ts";
+import { buyerFrom, draftSeller } from "./invoice-document.ts";
 import { deliveryNoteContent, orderReferencesOf } from "./order-documents.ts";
 
 /*
@@ -44,6 +44,7 @@ const freeLineSchema = z.strictObject({
   unit: invoiceLineInputSchema.shape.unit,
   /** Gliederung aus der Rechnung; die Oberfläche reicht sie unverändert durch */
   heading: z.string().trim().max(LINE_DESCRIPTION_MAX).optional(),
+  textAfter: z.string().trim().max(LINE_DETAIL_MAX, `Textzeile höchstens ${LINE_DETAIL_MAX} Zeichen`).optional(),
   subtotalAfter: z.boolean().optional(),
 });
 
@@ -88,6 +89,7 @@ export function freeLine(line: {
   quantity: number;
   unit: string;
   heading?: string;
+  textAfter?: string | null;
   subtotalAfter?: boolean;
 }) {
   return {
@@ -98,6 +100,7 @@ export function freeLine(line: {
     ...(line.detail ? { detail: line.detail } : {}),
     ...(line.itemNumber ? { itemNumber: line.itemNumber } : {}),
     ...(line.heading ? { heading: line.heading } : {}),
+    ...(line.textAfter ? { textAfter: line.textAfter } : {}),
     ...(line.subtotalAfter ? { subtotalAfter: true } : {}),
   } satisfies DeliveryNoteLineRef;
 }
@@ -174,7 +177,8 @@ export async function freeDraftContent(q: Db | Tx, draft: Draft) {
       deliveryDate: draft.deliveryDate,
       serviceFrom: invoice?.serviceFrom ?? null,
       // Aus der Rechnung wie auf ihr, nur Name und Anschrift von heute (deliveryNoteContent)
-      seller: invoice?.seller ?? sellerFrom(await loadCompany(q)),
+      // Ohne Rechnung mit Gestaltung und Zahlungskonto des Standardprofils (#245)
+      seller: invoice?.seller ?? (await draftSeller(q, await loadCompany(q), { bankverbindungId: null })),
       // Beim Kunden der Rechnung ihr Käufer mit Ansprechpartner (#424), Name und Anschrift von heute (deliveryNoteContent)
       buyer: draft.contactId && invoice?.contactId === draft.contactId ? invoice.buyer : recipient.buyer,
       contactId: draft.contactId,
@@ -189,6 +193,7 @@ export async function freeDraftContent(q: Db | Tx, draft: Draft) {
         quantity: line.quantity,
         unit: line.unit ?? "",
         heading: line.heading ?? "",
+        textAfter: line.textAfter ?? "",
         subtotalAfter: line.subtotalAfter ?? false,
       })),
     },

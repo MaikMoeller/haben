@@ -12,7 +12,8 @@ export {
   abgegebeneZeitraeume,
   aeltesterOffenerZeitraum,
   ersterBuchungsmonat,
-  ersterBuchungszeitraum,
+  ersterVoranmeldungszeitraum,
+  voranmeldungenAb,
   frequencyOverview,
   loadFrequencies,
   periodProblem,
@@ -21,9 +22,10 @@ export {
   voranmeldungDesTags,
   type FrequencyOverview,
 } from "./zeitraum.ts";
-export { computedValues, createCorrection, recentSentReturns, returnsForPeriod, saveDraft, submissionsFor, submitReturn } from "./vat.ts";
+export { computedValues, createCorrection, recentSentReturns, returnsForPeriod, saveDraft, submissionsFor, submitReturn, ustvaAbgabe } from "./vat.ts";
 export { meinElsterUpload, meinElsterUstvaWerte } from "./mein-elster.ts";
 export {
+  dauerfristAbgabe,
   dauerfristFor,
   dauerfristOverview,
   kz39For,
@@ -33,7 +35,7 @@ export {
   submitDauerfrist,
   type DauerfristOverview,
 } from "./dauerfrist.ts";
-export { loadZmProtocol, submitZm, zmOverview, zmQuartale, zmSubmissions, type ZmOverview } from "./zm.ts";
+export { loadZmProtocol, submitZm, zmAbgabe, zmOverview, zmQuartale, zmSubmissions, type ZmOverview } from "./zm.ts";
 export { VatError } from "./vat.ts";
 export { uebernommeneJahre } from "./uebernommen.ts";
 export { filingsFor, loadFilingProtocol, vermerkeAbgabe, type VatReturnFiling, type VermerkInput } from "./vermerk.ts";

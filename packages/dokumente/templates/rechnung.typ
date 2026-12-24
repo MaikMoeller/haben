@@ -235,12 +235,15 @@
     }
     let zeile = angebots-zeile(l, withItem(if noPrices { (l.pos, desc, l.quantity) } else if hideVat { (l.pos, desc, l.quantity, l.unitPrice, l.net) } else { (l.pos, desc, l.quantity, l.unitPrice, l.rate, l.net) }, nummernfeld(l.at("itemNumber", default: ""), 25mm)), muted, d.labels.at("notInTotal", default: none), beschreibung: if itemNumbers { 2 } else { 1 }, betrag: if noPrices { none } else { auto })
     // Überschrift als eigene Zeile über die ganze Breite, Zwischensumme als eigene Zeile unter der Beschreibung mit dem
-    // Betrag in der letzten Spalte (#2084); ohne die Felder bleibt eine Position eine Zeile
+    // Betrag in der letzten Spalte (#2084), dazwischen die Textzeile (#1210); ohne die Felder bleibt eine Position eine Zeile
     let n = zeile.len()
     let ueberschrift = l.at("heading", default: none)
     let zwischen = l.at("subtotal", default: none)
+    let textzeile = l.at("textAfterBlocks", default: none)
     // Mehr Luft darüber und keine Linie darunter: Die Überschrift beginnt ihre Gruppe (#2259)
     (if ueberschrift != none { (table.cell(colspan: n, stroke: (bottom: none), pad(top: 3mm, medium(zellentext(ueberschrift)))),) } else { () }) + zeile + (
+      if textzeile != none { ("", table.cell(colspan: n - 1, align: left, zellenbloecke(textzeile, footer-wrap, run-style))) } else { () }
+    ) + (
       if zwischen != none { ("", table.cell(colspan: n - 2, medium(zwischen.label)), medium(zwischen.value)) } else { () }
     )
   }).flatten()

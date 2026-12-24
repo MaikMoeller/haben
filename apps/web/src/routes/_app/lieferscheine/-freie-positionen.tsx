@@ -6,7 +6,7 @@ import { EINZEILIG_AB, usePositionenBreite } from "../../../components/InvoiceEd
 import { LineDetailField } from "../../../components/LineDescription.tsx";
 import { AddLineButton, ItemNumberField, LineNameField, QuantityUnitField } from "../../../components/LineFields.tsx";
 import { LineActions, LineHeader } from "../../../components/LineHeader.tsx";
-import { duplizierenAktionen, lineLayoutActions } from "../../../components/LineLayout.tsx";
+import { AddTextLine, duplizierenAktionen, lineLayoutActions } from "../../../components/LineLayout.tsx";
 import { LineRows } from "../../../components/LineRows.tsx";
 import { bezeichnungFehler, mengeFehler, newLineKey } from "../../../lib/editor-lines.ts";
 import { duplizierePosition } from "../../../lib/positionszeilen.ts";
@@ -28,6 +28,8 @@ export interface FreeLine {
   unit: string;
   /** Überschrift über der Position; null ohne */
   heading: string | null;
+  /** Textzeile nach der Position (#1210); null ohne */
+  textAfter: string | null;
   /**
    * Zwischensumme aus der Rechnung: Sie endet die Gruppe auch im Editor, damit beim Verschieben keine Position über sie
    * hinweg mitwandert, steht aber ohne Preise nicht da (styles.css, `.positionen-lieferschein`) und wird unverändert gespeichert
@@ -42,6 +44,7 @@ export const freeLine = (line?: {
   quantity: number;
   unit?: string;
   heading?: string;
+  textAfter?: string;
   subtotalAfter?: boolean;
 }): FreeLine => ({
   key: newLineKey(),
@@ -51,6 +54,7 @@ export const freeLine = (line?: {
   quantity: formatQuantity(line?.quantity ?? 1_000),
   unit: line?.unit || "Stk.",
   heading: line?.heading ? line.heading : null,
+  textAfter: line?.textAfter ? line.textAfter : null,
   subtotalAfter: line?.subtotalAfter ?? false,
 });
 
@@ -70,7 +74,7 @@ export function freeLineErrors(lines: FreeLine[]) {
   ) as Record<`b${number}` | `m${number}`, string | null>;
 }
 
-/** Was der Entwurf speichert; eine leere Überschrift fällt weg wie in der Rechnung */
+/** Was der Entwurf speichert; eine leere Überschrift oder Textzeile fällt weg wie in der Rechnung */
 export const freeLinesInput = (lines: FreeLine[]) =>
   lines.map((line) => ({
     description: line.description.trim(),
@@ -79,6 +83,7 @@ export const freeLinesInput = (lines: FreeLine[]) =>
     quantity: parseQuantity(line.quantity) ?? 0,
     unit: line.unit,
     ...(line.heading?.trim() ? { heading: line.heading.trim() } : {}),
+    ...(line.textAfter?.trim() ? { textAfter: line.textAfter.trim() } : {}),
     ...(line.subtotalAfter ? { subtotalAfter: true } : {}),
   }));
 
@@ -104,6 +109,7 @@ export function FreeLines(props: Props) {
         grouped={false}
         subtotals={[]}
         updateHeading={(key, heading) => update(key, { heading })}
+        updateTextAfter={(key, textAfter) => update(key, { textAfter })}
         removeLayout={(key, was) => update(key, was === "ueberschrift" ? { heading: null } : { subtotalAfter: false })}
         renderLine={(line, index, handle) => (
           <FreeLineRow
@@ -134,6 +140,7 @@ export function FreeLines(props: Props) {
           >
             Überschrift
           </AddButton>
+          <AddTextLine last={lines.at(-1)} update={update} />
         </div>
       )}
     </div>
@@ -153,10 +160,10 @@ function FreeLineRow(
 ) {
   const { line, index, update, units, articles, error } = props;
   const number = String(index + 1);
-  // Nur „Duplizieren“ und „Überschrift darüber einfügen“: Zwischensumme und Preis gibt es auf dem Lieferschein nicht
+  // Nur „Duplizieren“, „Überschrift darüber einfügen“ und „Textzeile darunter einfügen“: Zwischensumme und Preis gibt es auf dem Lieferschein nicht
   const menu = [
     ...duplizierenAktionen(props.anzahl, props.duplicate, MAX_LINES),
-    ...lineLayoutActions({ ...line, hidePrice: false }, update).filter((item) => item.key === "ueberschrift"),
+    ...lineLayoutActions({ ...line, hidePrice: false }, update).filter((item) => item.key === "ueberschrift" || item.key === "textzeile"),
   ];
   return (
     <div className="line-row with-discount" data-line-key={line.key}>

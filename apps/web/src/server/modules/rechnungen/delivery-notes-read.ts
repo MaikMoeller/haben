@@ -1,5 +1,5 @@
 import { deliveryRemainder, overDeliveries } from "@haben/core";
-import { buildDeliveryNoteDraftPdf } from "@haben/dokumente";
+import { buildDeliveryNoteDraftPdf, companyFilename } from "@haben/dokumente";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { loadLetterhead, withCustomLayout } from "../stammdaten/index.ts";
@@ -44,6 +44,7 @@ function freeDraftNote(draft: DraftRow, customer: string, replaces: NoteRef | nu
     baseDetail: "",
     detail: line.detail ?? "",
     heading: line.heading ?? "",
+    textAfter: line.textAfter ?? "",
     subtotalAfter: line.subtotalAfter ?? false,
   }));
   return {
@@ -363,16 +364,26 @@ export async function confirmationDeliveryState(confirmationId: string) {
   };
 }
 
+/** Anfang des Dateinamens eines festgeschriebenen Lieferscheins, ohne Betrieb: „Lieferschein-LS-2026-001“ */
+export const deliveryNoteStem = (note: { number: string; language: string }) => `${note.language === "en" ? "Delivery-note" : "Lieferschein"}-${note.number}`;
+
 /** PDF: gespeichert, beim Entwurf frisch gesetzt mit „ENTWURF“ */
 export async function deliveryNoteFile(id: string): Promise<{ pdf: Uint8Array; filename: string }> {
   const [row] = await db
-    .select({ pdf: finals.pdf, sha256: finals.pdfSha256, number: finals.number, language: sql<string>`${finals.document} ->> 'language'` })
+    .select({
+      pdf: finals.pdf,
+      sha256: finals.pdfSha256,
+      number: finals.number,
+      language: sql<string>`${finals.document} ->> 'language'`,
+      company: sql<string | null>`${finals.document} #>> '{seller,name}'`,
+    })
     .from(finals)
     .where(eq(finals.id, id));
-  if (row)
-    return { pdf: (await generatedPdf(row.pdf, row.sha256))!, filename: `${row.language === "en" ? "Delivery-note" : "Lieferschein"}-${row.number}.pdf` };
+  if (row) return { pdf: (await generatedPdf(row.pdf, row.sha256))!, filename: companyFilename(deliveryNoteStem(row), row.company, "pdf") };
   const [draft] = await db.select().from(drafts).where(eq(drafts.id, id));
   if (!draft) throw new DeliveryNoteError("Lieferschein nicht gefunden.");
   const { content } = await draftContent(db, draft);
-  return withCustomLayout("lieferschein", await loadLetterhead(), (letterhead) => buildDeliveryNoteDraftPdf({ ...content, ...letterhead }));
+  return withCustomLayout("lieferschein", await loadLetterhead(db, content.seller.profil?.id), (letterhead) =>
+    buildDeliveryNoteDraftPdf({ ...content, ...letterhead }),
+  );
 }

@@ -40,7 +40,14 @@ export function paypalStatement(entries: PayPalEntry[]): ParsedStatement {
       e.tx.subject ?? e.tx.itemTitle ?? "",
     ]),
   ];
-  return { ...parsePayPal(rows, 0), format: "paypal-api" };
+  const parsed = parsePayPal(rows, 0);
+  // Der Export kennt die Bankreferenz nicht (#1949): Sie kommt am Hauptbetrag dazu, nicht in Zweck und Dubletten-Hash
+  const bankreferenzen = new Map(entries.flatMap((e) => (e.tx.bankReferenceId ? [[e.eventId, e.tx.bankReferenceId] as const] : [])));
+  const transactions = parsed.transactions.map((t) => {
+    const endToEndId = bankreferenzen.get(t.bankReference ?? "");
+    return endToEndId ? { ...t, endToEndId } : t;
+  });
+  return { ...parsed, transactions, format: "paypal-api" };
 }
 
 /** Bankreferenz der Gebührenzeile, wie `parsePayPal` sie vergibt */

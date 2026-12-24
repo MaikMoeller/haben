@@ -1,12 +1,14 @@
 /**
- * Gründe eines Vorschlags, an denen mehr hängt als die Anzeige: `eindeutigeRechnungszahlung` (matching-eindeutig.ts)
- * liest an ihnen ab, ob ein Vorschlag den Posten beim Namen nennt. Die Texte stehen so in der Begründung der Bankliste.
+ * Gründe eines Vorschlags, an denen mehr hängt als die Anzeige: `eindeutigeRechnungszahlung` (matching-eindeutig.ts) und
+ * `verteileVorschlaege` (matching-verteilen.ts) lesen an ihnen ab, ob ein Vorschlag den Posten beim Namen nennt. Die Texte stehen so in der Begründung der Bankliste.
  */
 export const GRUND_BETRAG_EXAKT = "Betrag stimmt exakt";
 export const GRUND_RECHNUNGSNUMMER = "Rechnungsnummer im Verwendungszweck";
 export const GRUND_KORREKTURNUMMER = "Nummer der Korrektur im Verwendungszweck";
 export const GRUND_VERWENDUNGSZWECK = "Verwendungszweck der Rechnung";
 export const GRUND_ZEITRAUM = "Zeitraum im Verwendungszweck";
+export const GRUND_DATUM = "Datum passt (± 5 Tage)";
+export const PUNKTE_DATUM = 10;
 /** Referenz einer Überweisung oder Lastschrift aus Haben im Umsatz */
 export const grundReferenz = (referenz: string) => `Überweisung aus Haben (${referenz})`;
 export const grundBestellnummer = (nummer: string) => `Bestellnummer im Verwendungszweck (${nummer})`;

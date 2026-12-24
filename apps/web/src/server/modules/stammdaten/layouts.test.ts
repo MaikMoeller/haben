@@ -421,6 +421,21 @@ describe.skipIf(!testDatabaseUrl)("Eigene Belegvorlagen (Postgres)", () => {
     expect((await liste.listLayouts()).some((l) => l.id === id)).toBe(true);
   });
 
+  it("Löschen wird auch abgelehnt, wenn es in einem weiteren Markenprofil die Pflichtangaben zur fünften Spalte machte (#245)", async () => {
+    await sql`insert into company (id, name, rechtsform) values (1, 'Testfirma GmbH', 'gmbh') on conflict (id) do update set rechtsform = 'gmbh'`;
+    const { markenprofilAnlegen } = await import("./markenprofile.ts");
+    const studio = await markenprofilAnlegen(actor, { name: "Studio", brand: "", email: "", phone: "", website: "", bankverbindungId: null });
+    await layouts.assignLayoutToAll(actor, { kind: "eingebaut", id: "elegant" }, studio);
+    await letterhead.saveDesign(
+      actor,
+      { layoutOptions: { elegant: { fuss: "rechts" } }, footerColumns: ["{firma}", "{iban}", "{steuernummer}", "{email}"] },
+      studio,
+    );
+    const { id } = await anlegen({ name: "Eigenes", art: "beleg", source: eigene("beleg") });
+    await layouts.assignLayout(actor, "rechnung", { kind: "eigen", id }, studio);
+    await expect(layouts.deleteLayout(actor, id)).rejects.toThrow("Kürze auf 3 Spalten");
+  });
+
   it("eine Löschung, die nach einer gleichzeitigen Änderung der Fußzeile abgelehnt wird, lässt die Pakete stehen (#1651)", async () => {
     await sql`insert into company (id, name, rechtsform) values (1, 'Testfirma GmbH', 'gmbh') on conflict (id) do update set rechtsform = 'gmbh'`;
     await layouts.assignLayoutToAll(actor, { kind: "eingebaut", id: "elegant" });

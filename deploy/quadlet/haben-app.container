@@ -22,6 +22,7 @@ NoNewPrivileges=true
 # Belegdateien: gehören ins Backup; Aufbewahrung: Bücher und Aufzeichnungen 10 Jahre, Buchungsbelege 8 Jahre (§ 147 Abs. 3 AO)
 # Mit HABEN_BETREIBER_DIR=/etc/haben/betreiber in haben.env
 # Volume=%h/haben/betreiber:/etc/haben/betreiber:ro,Z
+Volume=haben-backup-export:/run/haben-export
 Volume=haben-belege.volume:/var/lib/haben/belege
 # Protokolle von ERiC (eric.log), zur Fehlersuche bei der Übermittlung
 Volume=haben-eric-log.volume:/var/lib/haben/eric-log
@@ -38,6 +39,12 @@ Secret=haben-encryption-key,type=env,target=HABEN_ENCRYPTION_KEY
 # Secret=haben-storage-key,type=env,target=STORAGE_ENCRYPTION_KEY
 # Optional: SSO-Modus (OIDC_ONLY=true); übrige OIDC-Werte und Gruppen stehen in haben.env
 # Secret=haben-oidc-client-secret,type=env,target=OIDC_CLIENT_SECRET
+# Eigener Zugang über HABEN_MAIL_* in haben.env. Für Passwörter als Datei dort
+# HABEN_MAIL_SMTP_PASSWORD_FILE=/run/secrets/haben-smtp bzw. HABEN_MAIL_IMAP_PASSWORD_FILE=/run/secrets/haben-imap setzen.
+# Secret=haben-smtp,type=mount,target=haben-smtp,uid=1000,mode=0400
+# Secret=haben-imap,type=mount,target=haben-imap,uid=1000,mode=0400
+# Systemversand an den Inhaber. In haben.env HABEN_SYSTEM_MAIL_FROM und HABEN_SYSTEM_SMTP_URL_FILE=/run/secrets/system-smtp setzen
+# Secret=haben-system-smtp,type=mount,target=system-smtp,uid=1000,mode=0400
 # Optional: KI-Auslesung von Belegen
 # Secret=haben-anthropic-key,type=env,target=ANTHROPIC_API_KEY
 # Optional: Schlüssel eines selbst betriebenen KI-Dienstes, falls er einen verlangt

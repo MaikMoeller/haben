@@ -5,6 +5,7 @@ Backup für [Haben](https://github.com/Speicherstadt/haben), die selbst gehostet
 | Skript | |
 | --- | --- |
 | `ablegen` | `pg_dump` in der Version, in der die Datenbank läuft, damit sich der Dump in dieselbe Datenbank wieder einspielen lässt |
+| `jahresarchive` | Zwei Jahresarchive mit DATEV-Stapel von der App über das gemeinsame Volume `/run/haben-export` (im Backup nur lesend). Entfällt mit `BACKUP_EXPORT=false` oder verschlüsselten Belegen. [Anleitung zur Wiederherstellung](https://haben.app/installation-backup.html#jahresarchive-ohne-haben-lesen) |
 | `einspielen` | Datenbank und Belege ersetzen, nur ohne offene Verbindung zur Datenbank; verschlüsselte Belege nur mit ihrem `STORAGE_ENCRYPTION_KEY` |
 | `pruefen` | Test-Restore: Dump in eine Wegwerf-Datenbank, Hash-Kette und Siegel, Kopf der Kette gegen die laufende Datenbank, Stichprobe der Belege; verschlüsselte Belege mit demselben `STORAGE_ENCRYPTION_KEY` (oder `STORAGE_ENCRYPTION_KEY_FILE`) wie die App |
 | `melden` | Jeden Lauf in die Tabelle `backup_status` der App eintragen (Einstellungen › Prüfung und Betrieb, Hinweis in der Übersicht) |

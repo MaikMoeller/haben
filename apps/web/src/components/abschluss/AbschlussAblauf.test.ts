@@ -113,6 +113,7 @@ const daten: AbschlussDaten = {
   year: 2025,
   status: { closedAt: "2026-03-01T10:00:00Z" },
   issues: [],
+  afaBuchen: null,
   steuern: steuern(0, 0),
   ebilanz: { sent: { createdAt: "2026-04-01T10:00:00Z" }, vermerk: null },
   hinterlegung: { frist: "2026-12-31", fristAbgelaufen: false, hinterlegt: null },
@@ -144,6 +145,12 @@ describe("Stand aus den geladenen Daten (#2115)", () => {
     const issues = [{ tone: "fehler" }, { tone: "hinweis" }, { tone: "fehler" }];
     expect(abschlussLage({ ...daten, issues }).fehler).toBe(2);
     expect(abschlussLage({ ...daten, issues: [{ tone: "hinweis" }] }).fehler).toBe(0);
+  });
+
+  it("zählt fehlende AfA nicht, wenn der Abschluss sie mitbucht (#3545)", () => {
+    const issues = [{ tone: "fehler", afa: true as const }];
+    expect(abschlussLage({ ...daten, issues, afaBuchen: { mitAbschluss: true } }).fehler).toBe(0);
+    expect(abschlussLage({ ...daten, issues, afaBuchen: { mitAbschluss: false } }).fehler).toBe(1);
   });
 
   it("sieht eine Rückstellung als offen, solange Körperschaft- oder Gewerbesteuer zu buchen ist, eine Erstattung nicht", () => {

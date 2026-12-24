@@ -137,31 +137,30 @@ export async function setCostCenterArchived(actor: string, id: string, archived:
  * Eine unbekannte oder archivierte lehnt sie ab und nennt je Feld den Grund.
  */
 export async function costCentersByCode(tx: Tx, codes: Partial<CostCenterCodes>): Promise<CostCenterAssignment> {
+  const { assignment, issues } = await findCostCenters(tx, codes, true);
+  if (issues.length > 0) throw new CostCenterCodeError(issues);
+  return assignment;
+}
+
+/** Wie costCentersByCode, ohne abzulehnen: Was es nicht gibt oder archiviert ist, bleibt leer und steht mit Grund in `issues` */
+export async function findCostCenters(q: Db | Tx, codes: Partial<CostCenterCodes>, sperren = false) {
   const gesucht = COST_CENTER_DIMENSIONS.flatMap((dimension) => (codes[dimension] ? [{ dimension, code: codes[dimension] }] : []));
   // Was keine Kennung sein kann, geht nicht in die Abfrage: Postgres bricht etwa bei einem Nullzeichen ab
   const bedingungen = gesucht.filter(({ code }) => KENNUNG.test(code)).map(({ dimension, code }) => and(eq(t.dimension, dimension), eq(t.code, code)));
-  const centers =
-    bedingungen.length > 0
-      ? await tx
-          .select(columns)
-          .from(t)
-          .where(or(...bedingungen))
-          .orderBy(asc(t.id))
-          .for("share")
-      : [];
+  const auswahl = q
+    .select(columns)
+    .from(t)
+    .where(or(...bedingungen))
+    .orderBy(asc(t.id));
+  const centers = bedingungen.length > 0 ? await (sperren ? auswahl.for("share") : auswahl) : [];
   const gefunden = gesucht.map((stelle) => ({ ...stelle, center: centers.find((c) => c.dimension === stelle.dimension && c.code === stelle.code) }));
-  const abgelehnt = gefunden.filter(({ center }) => !center || center.archivedAt !== null);
-  if (abgelehnt.length > 0) {
-    const grund = (center: CostCenter | undefined) => (center ? "ist archiviert" : "gibt es nicht");
-    throw new CostCenterCodeError(
-      abgelehnt.map(({ dimension, code, center }) => ({
-        path: dimension,
-        message: `Die Kostenstelle ${dimension.toUpperCase()} „${code}“ ${grund(center)}.`,
-      })),
-    );
-  }
-  const idVon = (dimension: CostCenterDimension) => gefunden.find((stelle) => stelle.dimension === dimension)?.center?.id ?? null;
-  return { kost1Id: idVon("kost1"), kost2Id: idVon("kost2") };
+  const issues = gefunden.flatMap(({ dimension, code, center }) =>
+    center && center.archivedAt === null
+      ? []
+      : [{ path: dimension, message: `Die Kostenstelle ${dimension.toUpperCase()} „${code}“ ${center ? "ist archiviert" : "gibt es nicht"}.` }],
+  );
+  const idVon = (dimension: CostCenterDimension) => gefunden.find((s) => s.dimension === dimension && s.center?.archivedAt === null)?.center?.id ?? null;
+  return { assignment: { kost1Id: idVon("kost1"), kost2Id: idVon("kost2") }, issues };
 }
 
 type CostCenterLookup = { allowArchived?: boolean; previous?: CostCenterAssignment };

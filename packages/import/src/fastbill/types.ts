@@ -53,6 +53,8 @@ export const fbCustomerSchema = z.looseObject({
   BUYER_REFERENCE: str,
   /** DATEV-Debitorenkonto (#1939) */
   CUSTOMER_ACCOUNT: numeric,
+  /** Tags des Kunden (#2377); die API-Doku nennt nur das Feld, nicht seine Form, deshalb prüft `mapFbCustomerTags` */
+  TAGS: z.unknown().optional(),
   CURRENCY_CODE: str,
   CREATED: str,
   LASTUPDATE: str,

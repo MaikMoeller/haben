@@ -72,12 +72,14 @@ describe("Kacheln der Konten", () => {
 });
 
 describe("Aktionen des gewählten Kontos im Seitenkopf", () => {
-  const punkte = (k: Kontokarte | "alle", a: KontoAbruf, hatVerbindungen: boolean) =>
+  const punkte = (k: Kontokarte | "alle", a: KontoAbruf, hatVerbindungen: boolean, dateiAlle: (() => void) | null = null) =>
     kartenAktionen(k, {
       abruf: a,
       dateiFuer: () => {},
+      dateiAlle,
       nameUndZweck: () => {},
       vonHand: { konten: new Set(["giro"]), eintragen: () => {} },
+      zuAuszuegen: () => {},
       zuVerbindungen: () => {},
       zuStore: () => {},
       hatVerbindungen,
@@ -91,6 +93,15 @@ describe("Aktionen des gewählten Kontos im Seitenkopf", () => {
     expect(html).toContain("FinTS · heute 06:00");
     expect(html).toContain("Jetzt abrufen");
     expect(html).toContain('aria-label="Aktionen für Girokonto"');
+  });
+
+  it("„Alle Konten“: „Datei importieren …“ im Menü nach „Alle abrufen“, ohne Verbindung als Knopf (#3755)", () => {
+    const wahl = () => {};
+    expect(punkte("alle", abruf(), true, wahl).map((p) => p.label)).toEqual(["Alle abrufen", "Datei importieren …", "Alle Verbindungen"]);
+    const html = renderToStaticMarkup(createElement(KontoAktionen, { karte: null, abruf: abruf(), punkte: punkte("alle", abruf(), false, wahl) }));
+    expect(html).toContain('id="bank-datei-import"');
+    expect(html).toContain("Datei importieren …");
+    expect(punkte("alle", abruf(), false).map((p) => p.label)).toEqual(["Alle Verbindungen"]);
   });
 
   it("ohne Verbindung: „Datei importieren“ mit dem Anker der Schnellsuche", () => {

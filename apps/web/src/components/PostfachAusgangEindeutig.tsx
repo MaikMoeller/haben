@@ -26,7 +26,8 @@ export function EindeutigeRueckfrage({ geprueft, onConfirm, onClose }: { gepruef
       <ul className="banner-list">
         {eindeutig.map((g) => (
           <li key={g.id}>
-            <span className="mono">{g.nummer}</span> · {g.kunde} · {g.steuer} · <span className="num">{formatEuro(g.brutto)}</span>
+            <span className="mono">{g.nummer}</span> · {g.kunde} · {[g.steuer, ...g.kostenstellen].join(" · ")} ·{" "}
+            <span className="num">{formatEuro(g.brutto)}</span>
           </li>
         ))}
       </ul>

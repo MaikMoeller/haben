@@ -295,6 +295,8 @@ test("Abruf über die Karte auf der Bankseite; an einer anderen Karte steht der 
   );
   berichte.push({ reportId: "R-KARTE", text: bericht("10000000100", "302-4") });
   await gehe(page, "/bank");
+  // Ab zwei Konten zeigt „Bank“ beim Öffnen alle (#3755); der Abruf steht an der Karte des Amazon-Kontos
+  await page.getByRole("navigation", { name: "Konten" }).getByRole("link").filter({ hasText: "Amazon.de" }).click();
   tor = new Promise<void>((resolve) => (freigeben = resolve));
   try {
     await page.locator(".page-head").getByRole("button", { name: "Amazon Datenabruf" }).click();

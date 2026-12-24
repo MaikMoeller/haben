@@ -15,9 +15,12 @@ RUN set -eux; \
     # (16.16 schreibt die Spaltenoption pg_attver, die erst 18.7 kennt; pg_upgrade scheitert sonst daran)
     pkgs="postgresql-$PG_MAJOR"; \
     for v in $old; do pkgs="$pkgs postgresql-$v"; done; \
-    apt-get install -y --no-install-recommends $pkgs; \
+    apt-get install -y --no-install-recommends $pkgs cryptsetup-bin dmsetup e2fsprogs util-linux openssl; \
     rm -rf /var/lib/apt/lists/*; \
     for v in $old; do test -x "/usr/lib/postgresql/$v/bin/pg_ctl"; done
+COPY --from=docker.io/oven/bun:1.5.0-slim /usr/local/bin/bun /usr/local/bin/bun
+COPY sperre.ts volume.ts /opt/haben-db/
+COPY bereit.sh /usr/local/bin/haben-db-bereit
 COPY entrypoint.sh /usr/local/bin/haben-db-entrypoint
 ENTRYPOINT ["haben-db-entrypoint"]
 CMD ["postgres"]

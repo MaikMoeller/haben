@@ -25,8 +25,35 @@ export interface SvJahreswerte {
 export type SvJahr = { jahr: number; werte: SvJahreswerte; quellen: Record<keyof SvJahreswerte, string> };
 
 const GII = "https://www.gesetze-im-internet.de";
+const MINIJOB_ZENTRALE_2025 = "Minijob-Zentrale, Abgabentabelle für gewerbliche Minijobs 2025 (https://magazin.minijob-zentrale.de/minijob-abgaben-2025/)";
 const MINIJOB_ZENTRALE_2026 =
   "Minijob-Zentrale, „Der gewerbliche Minijob: Beiträge, Umlagen und Steuern“, Tabelle „Alle Abgaben in der Übersicht“ (https://www.minijob-zentrale.de/DE/fuer-gewerbetreibende/abgaben-und-steuern/abgaben-und-steuern_node.html)";
+
+export const SV_2025: SvJahr = {
+  jahr: 2025,
+  werte: {
+    rv: 1860,
+    insolvenzgeld: 15,
+    geringfuegigkeitsgrenze: 556_00,
+    minijobKv: 1300,
+    minijobRvAg: 1500,
+    minijobRvMindestbemessung: 175_00,
+    minijobPauschsteuer: 200,
+    minijobU1: 110,
+    minijobU2: 22,
+  },
+  quellen: {
+    rv: `RVBeitrSBek 2025 vom 19.11.2024, BGBl. 2024 I Nr. 368, allgemeine Rentenversicherung 18,6 % (${GII}/rvbeitrsbek_2025/)`,
+    insolvenzgeld: `§ 360 SGB III (${GII}/sgb_3/__360.html), nach Ende der Absenkung wieder 0,15 %. ${MINIJOB_ZENTRALE_2025}`,
+    geringfuegigkeitsgrenze: `BMAS vom 30.11.2023, BAnz AT 07.12.2023 B1, ab 01.01.2025 556 € nach § 8 Abs. 1a SGB IV (${GII}/sgb_4/__8.html)`,
+    minijobKv: `§ 249b Satz 1 SGB V (${GII}/sgb_5/__249b.html), 13 %. ${MINIJOB_ZENTRALE_2025}`,
+    minijobRvAg: `§ 168 Abs. 1 Nr. 1b und § 172 Abs. 3 SGB VI (${GII}/sgb_6/__168.html, ${GII}/sgb_6/__172.html), 15 %. ${MINIJOB_ZENTRALE_2025}`,
+    minijobRvMindestbemessung: `§ 163 Abs. 8 SGB VI (${GII}/sgb_6/__163.html), mindestens 175 €`,
+    minijobPauschsteuer: `§ 40a Abs. 2 EStG (${GII}/estg/__40a.html), einheitliche Pauschsteuer 2 %`,
+    minijobU1: `${MINIJOB_ZENTRALE_2025}, Umlage U1 1,10 %`,
+    minijobU2: `${MINIJOB_ZENTRALE_2025}, Umlage U2 0,22 %`,
+  },
+};
 
 /**
  * Werte 2026. Jede Zahl ist mit Quelle belegt; die Sekundärquellen (Kassen, Minijob-Zentrale) stimmen mit den

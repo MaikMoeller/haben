@@ -1,8 +1,8 @@
 import type { SevContactCustomField, SevContactCustomFieldSetting, SevFeed, SevTag, SevTagRelation } from "./types-zusatzdaten.ts";
 
 /*
- * Tags, eigene Kontaktfelder und Verlauf aus sevDesk (#2377, #2378). Haben hat dafür noch keine eigene Funktion; die
- * Antworten kommen unverändert ins Archiv, und diese Funktionen lesen sie für Jahresexport und Belegansicht. Zugeordnet wird
+ * Tags, eigene Kontaktfelder und Verlauf aus sevDesk (#2377, #2378). Die Antworten kommen unverändert
+ * ins Archiv, und diese Funktionen lesen sie für Jahresexport, Belegansicht und die Tags an Kontakten. Zugeordnet wird
  * über die Kennung in sevDesk: `objectName/id` wie in `object` von TagRelation und Feed.
  */
 

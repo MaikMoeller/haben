@@ -156,7 +156,14 @@ const kontaktZusatzSchema = z.object({
 });
 
 /** Kontakte mit ihrer ID aus der Datei, damit Ansprechpartner und Textbausteine sie finden; danach die Ansprechpartner */
-export async function kontakteUebernehmen(tx: Tx, actor: string, contacts: readonly unknown[], persons: readonly unknown[]): Promise<void> {
+/** `profile`: Ids der Markenprofile aus der Datei in dieser Instanz (gestaltungUebernehmen); ein unbekanntes wird zum Standardprofil */
+export async function kontakteUebernehmen(
+  tx: Tx,
+  actor: string,
+  contacts: readonly unknown[],
+  persons: readonly unknown[],
+  profile: ReadonlyMap<string, string> = new Map(),
+): Promise<void> {
   for (const raw of contacts) {
     const bezeichnung = `Kontakt ${genannt(raw, "name")}`;
     const zusatz = geprueft(kontaktZusatzSchema, raw, bezeichnung);
@@ -168,6 +175,7 @@ export async function kontakteUebernehmen(tx: Tx, actor: string, contacts: reado
         lieferantennummer: zusatz.lieferantennummer ?? "",
         // Eine Vorgabe, die vor der Sperre über die API gespeichert werden konnte, fällt weg, statt die Übernahme abzubrechen (#2512)
         taxTreatment: keineKontaktVorgabe((raw as { taxTreatment?: unknown }).taxTreatment) ? null : (raw as { taxTreatment?: unknown }).taxTreatment,
+        letterheadProfileId: profile.get(String((raw as { letterheadProfileId?: unknown }).letterheadProfileId)) ?? null,
       },
       bezeichnung,
     );

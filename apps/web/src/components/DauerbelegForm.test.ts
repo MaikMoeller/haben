@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { betragszeileAus } from "../lib/betragszeile.ts";
-import { dauerbelegErrors, formularWerte, SichtcheckRueckfrage } from "./DauerbelegForm.tsx";
+import { dauerbelegErrors, mitSatzWahl, formularWerte, SichtcheckRueckfrage } from "./DauerbelegForm.tsx";
 import { sichtcheckVorSpeichern } from "./use-sichtcheck-speichern.ts";
 import { DauerbelegTermine, type DauerbelegState } from "./DauerbelegTeile.tsx";
 
@@ -10,6 +10,7 @@ import { DauerbelegTermine, type DauerbelegState } from "./DauerbelegTeile.tsx";
 // gebraucht, geprüft werden nur die Fehler je Feld
 vi.mock("../server/functions/contacts.ts", () => ({ getContactDetail: vi.fn(), saveContact: vi.fn() }));
 vi.mock("../server/functions/bankverbindungen.ts", () => ({ getBankverbindungAuswahl: vi.fn() }));
+vi.mock("../server/functions/markenprofile.ts", () => ({ getMarkenprofilAuswahl: vi.fn() }));
 
 /*
  * Kategorie je Position (#355, #2875): Eine Fläche gibt es bei Miete und häuslichem Arbeitszimmer (`flaecheIssues` in
@@ -249,5 +250,22 @@ describe("Sichtcheck-Rückfrage (#3386)", () => {
     expect(onSpeichern).toHaveBeenCalledTimes(1);
     props.onClose();
     expect(onAbbrechen).toHaveBeenCalledTimes(1);
+  });
+});
+
+// „Als Vorlage anlegen“ (#2805): Passt der Satz des Belegs nicht, steht die leere Position auf 0 %. Trüge man nur den Betrag
+// ein, entstünde still eine Vorlage ohne Vorsteuer, obwohl der Beleg Umsatzsteuer ausweist
+describe("Steuersatz noch zu wählen, wenn der Beleg Umsatzsteuer ausweist (#2805)", () => {
+  const fehler = { "satz-1": null, "netto-1": null };
+  const amounts = [betragszeileAus(1, 0, 10_000, 0, false, false)];
+  it("hält am Satz der ersten Position an, solange keine Steuer eingetragen ist", () => {
+    expect(mitSatzWahl(fehler, amounts, "ausweis", 0)).toEqual({
+      ...fehler,
+      "satz-1": "Wähle den Satz oder oben „Nicht ausgewiesen“.",
+    });
+  });
+  it("nicht mehr mit Steuer oder mit „Nicht ausgewiesen“", () => {
+    expect(mitSatzWahl(fehler, amounts, "ausweis", 1900)).toBe(fehler);
+    expect(mitSatzWahl(fehler, amounts, "keine", 0)).toBe(fehler);
   });
 });

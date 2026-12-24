@@ -2,7 +2,12 @@ import { useState } from "react";
 import { errorMessage } from "./format.ts";
 import { SsoErneuerungAusnahme } from "./sso-vorab.ts";
 
-export type Notice = { tone: "ok" | "danger" | "info"; text: string } | null;
+export type Notice = {
+  tone: "ok" | "danger" | "info";
+  text: string;
+  /** Die Aktion hat ihren Auslöser entfernt: Der Fokus geht auf die Meldung statt an den Anfang der Seite */
+  fokus?: true;
+} | null;
 
 /**
  * Zustand einer Aktion: `busy` sperrt die Knöpfe gegen Doppelklick, Fehler landen als Meldung statt still im Nichts.

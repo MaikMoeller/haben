@@ -31,6 +31,7 @@ const TODAY = "2026-10-02";
 
 describe.skipIf(!testDatabaseUrl)("Anlage EÜR ohne Betriebe: feste Werte (Postgres, #484)", () => {
   let annual: typeof import("./annual.ts");
+  let erklaerungXml: typeof import("./erklaerung-xml.ts");
   let assets: typeof import("../buchhaltung/assets.ts");
   let iab: typeof import("../buchhaltung/iab.ts");
   let pauschalen: typeof import("../buchhaltung/pauschalen.ts");
@@ -49,6 +50,7 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR ohne Betriebe: feste Werte (Postg
   beforeAll(async () => {
     sql = await setupTestDb();
     annual = await import("./annual.ts");
+    erklaerungXml = await import("./erklaerung-xml.ts");
     assets = await import("../buchhaltung/assets.ts");
     iab = await import("../buchhaltung/iab.ts");
     pauschalen = await import("../buchhaltung/pauschalen.ts");
@@ -261,7 +263,7 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR ohne Betriebe: feste Werte (Postg
 
     const euer = await annual.euerYear(2025);
     const company = await stammdaten.loadCompany();
-    const { xml } = await annual.annualXml("euer", 2025, { company, data: euer }, true, "00000");
+    const { xml } = await erklaerungXml.annualXml("euer", 2025, { company, data: euer }, true, "00000");
     // Eine Testübermittlung speichert die Werte wie jede Abgabe; der Fake-Client sendet nichts
     const client = new EricGeprueftClient();
     await annual.submitAnnual(actor, "euer", 2025, client, { kind: "test", pin: "1234", today: TODAY });

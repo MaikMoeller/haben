@@ -121,13 +121,14 @@ export function CashInvoiceFields({
       )}
       {rest > 0 && parsed !== null && parsed > 0 && invoice.offeneKorrektur && (
         <p className="small muted" style={{ gridColumn: "1 / -1", margin: 0 }}>
-          Eine offene Korrektur mindert den Rest; als Skonto ausbuchen geht er hier nicht. Verrechne an der Rechnung die Korrektur und buche dort aus, was
-          danach noch offen ist.
+          Eine offene Korrektur mindert den Rest; als Skonto ausbuchen geht er hier nicht. Trage hier nur die Bareinnahme ein, verrechne danach an der Rechnung
+          die Korrektur und buche dort den Rest als „Skonto gewährt“ aus.
         </p>
       )}
       {rest > 0 && parsed !== null && parsed > 0 && !invoice.offeneKorrektur && (
         <label className="checkbox" style={{ gridColumn: "1 / -1" }}>
-          <input type="checkbox" name="skonto" checked={skonto} onChange={(e) => setSkontoChoice(e.target.checked)} />
+          {/* Der Wert ist der genannte Rest: Der Server bucht nur ihn aus */}
+          <input type="checkbox" name="skonto" value={rest} checked={skonto} onChange={(e) => setSkontoChoice(e.target.checked)} />
           <span>Rest von {formatEuro(rest)} als Skonto ausbuchen</span>
         </label>
       )}

@@ -35,7 +35,13 @@ describe("haben: Argumente der Befehle", () => {
   it("--help zeigt alle Befehle mit Exit-Code 0", () => {
     const r = haben(["--help"]);
     expect(r.status).toBe(0);
-    for (const befehl of ["haben status [--json]", "haben kennzeichen", "haben dateien-aufraeumen [--loeschen]", "haben eric pruefen [--json]"]) {
+    for (const befehl of [
+      "haben status [--json]",
+      "haben kennzeichen",
+      "haben dateien-aufraeumen [--loeschen]",
+      "haben eric pruefen [--json]",
+      "haben export <verzeichnis> [--jahr JJJJ]",
+    ]) {
       expect(r.stdout).toContain(befehl);
     }
   });

@@ -1,8 +1,8 @@
 import {
   ACCOUNTS,
   heutigesKonto,
-  istBankSachkonto,
   istForderungskonto,
+  istImportGeldkonto,
   settlementTaxShares,
   type InvoiceTotals,
   type Kontenrahmen,
@@ -150,8 +150,7 @@ async function settlementItems(year: number, q: Db | Tx, entries: Journal[]) {
 }
 
 function monetaryAccount(account: string, kr: Kontenrahmen) {
-  const own = ACCOUNTS[kr];
-  return istBankSachkonto(kr, account) || [own.kasse, own.geldtransit].some((value) => value === account);
+  return istImportGeldkonto(kr, account) || account === ACCOUNTS[kr].geldtransit;
 }
 
 /**

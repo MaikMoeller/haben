@@ -1,4 +1,4 @@
-import { fileSafe } from "@haben/dokumente";
+import { companyFilename, type Seller } from "@haben/dokumente";
 import { and, asc, eq, gte, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
@@ -36,24 +36,35 @@ type Kandidat = {
   pdfSha256: string | null;
   xml: string | null;
   xmlSha256: string | null;
+  /** Verkäufer, wie er auf der Rechnung steht */
+  seller: Pick<Seller, "name"> | null;
+  /** Datei des letzten Fehlversuchs an diese Adresse */
+  previous: { filename: string; sha256: string } | null;
 };
 
 /** Fehlertext an der Rechnung, wenn ihr PDF nicht lesbar ist; die Meldung des Speichers nennt Pfade des Servers */
 const PDF_UNLESBAR = "PDF fehlt im Dokumentenspeicher oder ist beschädigt";
 
-// Bleibt „Rechnung-“ in jeder Sprache: Regeln im Archiv können am Namen hängen (#2400)
-const dateiname = (invoice: Kandidat) => `Rechnung-${fileSafe(invoice.number)}`;
+/**
+ * Bleibt „Rechnung-“ in jeder Sprache: Regeln im Archiv können am Namen hängen (#2400). Dieselbe Datei behält nach einem
+ * Fehlversuch ihren Namen: Ging nur die Antwort verloren, hat das Archiv sie schon und erkennt sie am Namen wieder (#2535).
+ */
+function dateiname(invoice: Kandidat, sha256: string | null, extension: "pdf" | "xml"): string {
+  if (invoice.previous?.sha256 === sha256) return invoice.previous.filename;
+  const syntax = invoice.format === "xrechnung-ubl" ? "ubl" : "cii";
+  return companyFilename(`Rechnung-${invoice.number}${extension === "xml" ? `-${syntax}` : ""}`, invoice.seller?.name, extension);
+}
 
 /** Datei, die an das Archiv geht: die E-Rechnung wie festgeschrieben oder auf Wunsch immer das PDF */
 export async function fileFor(invoice: Kandidat, choice: ArchiveTarget["file"]) {
-  const name = dateiname(invoice);
   const xmlOriginal = invoice.format !== "zugferd" && choice === "original";
   if (xmlOriginal && invoice.xml && invoice.xmlSha256) {
-    const suffix = invoice.format === "xrechnung-ubl" ? "ubl" : "cii";
-    return { bytes: new TextEncoder().encode(invoice.xml), filename: `${name}-${suffix}.xml`, mimeType: "application/xml", sha256: invoice.xmlSha256 };
+    const filename = dateiname(invoice, invoice.xmlSha256, "xml");
+    return { bytes: new TextEncoder().encode(invoice.xml), filename, mimeType: "application/xml", sha256: invoice.xmlSha256 };
   }
   const pdf = await generatedPdf(invoice.pdf, invoice.pdfSha256);
-  if (pdf && invoice.pdfSha256) return { bytes: new Uint8Array(pdf), filename: `${name}.pdf`, mimeType: "application/pdf", sha256: invoice.pdfSha256 };
+  if (pdf && invoice.pdfSha256)
+    return { bytes: new Uint8Array(pdf), filename: dateiname(invoice, invoice.pdfSha256, "pdf"), mimeType: "application/pdf", sha256: invoice.pdfSha256 };
   return null;
 }
 
@@ -76,6 +87,8 @@ async function kandidaten(target: ArchiveTarget, alle: boolean): Promise<Kandida
       pdfSha256: i.pdfSha256,
       xml: i.xml,
       xmlSha256: i.xmlSha256,
+      seller: i.seller,
+      previous: { filename: d.filename, sha256: d.sha256 },
     })
     .from(i)
     .leftJoin(d, and(eq(d.invoiceId, i.id), eq(d.url, target.url)))
@@ -136,7 +149,7 @@ async function lauf(actor: string, alle: boolean): Promise<AblageErgebnis> {
     // Speicher, und den liest generatedPdf nur mit pdfSha256.
     const file = await fileFor(invoice, target.file).catch(async (error: unknown) => {
       console.error(`Ablage im Archiv: Datei der Rechnung ${invoice.number} nicht lesbar`, error);
-      const pdf = { filename: `${dateiname(invoice)}.pdf`, sha256: invoice.pdfSha256! };
+      const pdf = { filename: dateiname(invoice, invoice.pdfSha256, "pdf"), sha256: invoice.pdfSha256! };
       await speichern(actor, target, invoice, pdf, { ok: false, httpStatus: null, error: PDF_UNLESBAR });
       ergebnis.fehler++;
       return null;

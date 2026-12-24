@@ -80,9 +80,10 @@ export const DOCUMENT_EDIT_ROUTES: ApiRoute[] = [
     tag: "Belege",
     summary: "Beleg ändern",
     description:
-      "Nur ungebuchte Belege in Euro, mit der version aus GET /belege/{id}. Nur die genannten Felder ändern sich; gespeichert wird wie in Haben. " +
+      "Nur ungebuchte Belege, mit der version aus GET /belege/{id}. Nur die genannten Felder ändern sich; gespeichert wird wie in Haben. " +
       "lines ersetzt alle Positionen, amounts setzt je Satz Steuer laut Rechnung und abziehbaren Anteil. Ohne lines und amounts bleiben Positionen " +
-      "und Beträge je Satz, wie sie sind; ergäbe die Änderung andere (etwa eine andere Steuerbehandlung), lehnt Haben mit 422 ab. Fremdwährung, " +
+      "und Beträge je Satz, wie sie sind; der Wechsel zwischen mit und ohne reverseCharge verlangt deshalb lines, sonst kommt 422. In " +
+      "Fremdwährung gelten net und tax in der Währung des Belegs, currency gehört dann dazu; Euro und Kurs rechnet Haben. " +
       "Abrechnung über einen Zeitraum, Durchschnittssatz § 24 und Vorlagegrundlagen ändert nur Haben.",
     requestBody: "DocumentPatch",
     responses: { 200: { schema: "Document", description: "Der geänderte Beleg mit neuer version" } },
@@ -113,14 +114,14 @@ export const DOCUMENT_EDIT_ROUTES: ApiRoute[] = [
     summary: "Beleg buchen",
     description:
       "Bucht wie „Buchen“ in Haben, mit denselben Prüfungen: Aufwand und Vorsteuer gegen Verbindlichkeiten (oder Kasse, Privat), danach ist der " +
-      "Beleg festgeschrieben. Nur mit der version, die das Programm geprüft hat. Fehlt der USt-Kurs des Monats, wartet der Beleg (status wartend). " +
+      "Beleg festgeschrieben. Nur mit der version, die das Programm geprüft hat. Fehlt der USt-Kurs des Monats, wartet der Beleg (status wartend), mit gestattetem Tageskurs kommt 422. " +
       "Gibt es vom selben Lieferanten einen Beleg mit derselben Rechnungsnummer, nur mit duplicateConfirmed: true. Idempotent: Ist der Beleg mit " +
       "diesem Stand schon gebucht oder freigegeben, kommt er mit bookedNow: false zurück, ohne zweite Buchung. Storno und Neuerfassung bleiben in Haben.",
     requestBody: "DocumentBook",
     responses: { 200: { schema: "DocumentBooked", description: "Gebucht (oder schon gebucht)" } },
     errors: {
       409: "Der Beleg wird gerade ausgelesen, hat sich seit dem Lesen geändert oder ist mit einem anderen Stand gebucht (version), oder mögliche Dublette ohne duplicateConfirmed",
-      422: "Noch nicht bereit (issues nennt je Feld, was fehlt, wie auf der Seite des Belegs), gesperrter Zeitraum, Vorlagegrundlage oder eine Abrechnung über einen Zeitraum; nichts gebucht",
+      422: "Noch nicht bereit (issues nennt die Gründe einzeln mit ihrem Feld), gesperrter Zeitraum, Vorlagegrundlage oder eine Abrechnung über einen Zeitraum; nichts gebucht",
     },
     handler: bookDocumentHandler,
   },

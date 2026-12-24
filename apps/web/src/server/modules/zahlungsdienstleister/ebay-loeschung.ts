@@ -91,6 +91,7 @@ export async function empfangeEbayLoeschung(request: Request, key?: (kid: string
   if (e.EBAY_DELETION_SETUP || request.method !== "POST" || !json || !signature || signature.length > 4096) return antwort(null, 404);
   const verbindung = await empfangsverbindungOderStatus();
   if (typeof verbindung === "number") return antwort(null, verbindung);
+  if (e.HABEN_READONLY) return antwort(null, 503);
   const bytes = await readBodyLimited(request, 32_768);
   if (!bytes) return antwort(null, 413);
   try {

@@ -19,6 +19,10 @@ export const documentTaxShape = {
         taxRate: inBasisPoints(z.number().int()).describe("Basispunkte"),
         net: inCents(z.number().int()),
         tax: inCents(z.number().int()),
+        originalNet: inCents(z.number().int()).nullable().describe("Netto laut Beleg in currency; null bei Belegen in Euro"),
+        originalTax: inCents(z.number().int())
+          .nullable()
+          .describe("Steuer laut Beleg in currency; mit reverseCharge zählt nur tax, die Haben aus dem Netto in Euro rechnet; null bei Belegen in Euro"),
         vorsteuerAnteil: inBasisPoints(z.number().int().min(0).max(10_000))
           .nullable()
           .describe(
@@ -26,5 +30,5 @@ export const documentTaxShape = {
           ),
       }),
     )
-    .describe("Beträge je Steuersatz in Euro-Cent"),
+    .describe("Beträge je Steuersatz in Euro-Cent; bei Fremdwährung 0, solange exchangeRate fehlt, und daneben die laut Beleg"),
 };

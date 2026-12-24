@@ -12,15 +12,16 @@ ARG PG_MAJOR=19
 # Test-Restore die Stichprobe verschlüsselter Belegdateien (belegschluessel); es kommt schon mit ca-certificates
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends postgresql-common openssl; \
+    apt-get install -y --no-install-recommends postgresql-common openssl curl unzip; \
     /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y; \
     pkgs=""; \
     for v in $(seq "$UPGRADE_FROM" "$PG_MAJOR"); do pkgs="$pkgs postgresql-client-$v"; done; \
     apt-get install -y --no-install-recommends $pkgs; \
     rm -rf /var/lib/apt/lists/*; \
     for v in $(seq "$UPGRADE_FROM" "$PG_MAJOR"); do test -x "/usr/lib/postgresql/$v/bin/pg_dump"; done; \
-    for p in openssl dd od base64; do command -v "$p"; done
-COPY ablegen einspielen pruefen melden belegschluessel /opt/haben-backup/
+    mkdir -m 700 /run/haben-export; chown 1000:1000 /run/haben-export; \
+    for p in openssl dd od base64 curl unzip; do command -v "$p"; done
+COPY ablegen jahresarchive einspielen pruefen melden belegschluessel /opt/haben-backup/
 # Datenbank wie in compose.yml (Dienst db); die Quadlets setzen PGHOST=haben-db. Das Passwort kommt als
 # PGPASSWORD oder über PGPASSFILE, das restic-Passwort als RESTIC_PASSWORD oder RESTIC_PASSWORD_FILE. Ohne eigenes
 # RESTIC_REPOSITORY liegt das Backup im Volume unter /backups. Liegen die Belege verschlüsselt, brauchen Test-Restore

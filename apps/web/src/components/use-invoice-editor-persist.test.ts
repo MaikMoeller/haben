@@ -31,6 +31,7 @@ const zeile = (description: string, layout: Partial<ParsedLine> = {}): ParsedLin
   kind: null,
   arbeitskosten: false,
   heading: "",
+  textAfter: "",
   subtotalAfter: false,
   hidePrice: false,
   valid: true,
@@ -65,6 +66,11 @@ describe("Gliederung beim Speichern im Editor (#2084)", () => {
     { description: "Gestaltung", heading: "Paket Website", subtotalAfter: true },
     { description: "Schulung", heading: "Zusätzlich", subtotalAfter: false },
   ];
+
+  it("speichert die Textzeile an ihrer Position (#1210)", () => {
+    const mitText = editor([zeile("Wartung", { textAfter: "Termin nach Absprache" }), zeile("Anfahrt")], "rechnung");
+    expect(draftInput(mitText).lines.map((line) => line.textAfter)).toEqual(["Termin nach Absprache", ""]);
+  });
 
   it("gibt in der Rechnung die Überschrift einer unvollständigen Position an die nächste ihres Abschnitts", () => {
     expect(gliederung(draftInput(editor(parsed, "rechnung")).lines)).toEqual(erwartet);

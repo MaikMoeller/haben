@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { BUILTIN_LAYOUTS, LAYOUT_DOCUMENT_LABELS, LAYOUT_DOCUMENT_TYPES, type LayoutDocumentType, type LayoutRef, type LetterheadDesign } from "@haben/core";
 import { useAction } from "../lib/use-action.ts";
 import { assignLayoutFn } from "../server/functions/layouts.ts";
+import { useMarkenprofil } from "./markenprofil-kontext.ts";
 import { Field } from "./Field.tsx";
 import type { LayoutRow } from "./LayoutsCard.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
@@ -23,11 +24,12 @@ export const GESPEICHERT = "Gespeichert. Gilt für alles, was ab jetzt erzeugt w
 export function LayoutZuordnung({ design, layouts }: { design: LetterheadDesign; layouts: LayoutRow[] }) {
   const router = useRouter();
   const assign = useServerFn(assignLayoutFn);
+  const profil = useMarkenprofil();
   const { busy, notice, run } = useAction();
 
   const onAssign = (type: LayoutDocumentType, value: string) =>
     run(async () => {
-      await assign({ data: { type, ref: parseRef(value) } });
+      await assign({ data: { type, ref: parseRef(value), profil } });
       await router.invalidate();
     }, GESPEICHERT);
 

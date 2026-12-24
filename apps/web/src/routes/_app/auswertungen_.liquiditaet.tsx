@@ -14,12 +14,13 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { BalanceChart } from "../../components/BalanceChart.tsx";
 import { Field } from "../../components/Field.tsx";
+import { LiquiditaetHinweise } from "../../components/LiquiditaetHinweise.tsx";
 import { LiquiditaetVerlauf } from "../../components/LiquiditaetVerlauf.tsx";
 import { LohnVorschauKarte } from "../../components/LohnVorschauKarte.tsx";
 import { ZahlungsverhaltenKarte } from "../../components/ZahlungsverhaltenKarte.tsx";
 import { MindestbestandKarte } from "../../components/MindestbestandKarte.tsx";
 import { formatDate } from "../../lib/format.ts";
-import { darf, siehtSeite } from "../../lib/rollen.ts";
+import { darf } from "../../lib/rollen.ts";
 import { getLiquiditaet } from "../../server/functions/liquiditaet.ts";
 import type { Kontostaende } from "../../server/modules/liquiditaet/index.ts";
 import styles from "../../styles/auswertungen.css?url";
@@ -92,7 +93,7 @@ function LiquiditaetPage() {
         </div>
       </div>
 
-      <Hinweise konten={konten} weitere={hinweise} rolle={user.role} />
+      <LiquiditaetHinweise konten={konten} weitere={hinweise} rolle={user.role} />
       {mindestbestand !== null && konten.bekannt && <MindestbestandHinweis vorschau={vorschau} mindestbestand={mindestbestand} />}
       <Kennzahlen vorschau={vorschau} konten={konten} />
 
@@ -180,51 +181,6 @@ function MindestbestandHinweis({ vorschau, mindestbestand }: { vorschau: Vorscha
   return (
     <div className="banner" role="note">
       {titel}. {detail}.
-    </div>
-  );
-}
-
-/**
- * Was den Startwert unsicher macht (fehlende oder alte Kontostände, Dienstleister ohne Anfangsbestand, noch nicht zugeordnete Umsätze) und was in der Vorschau
- * fehlt (`weitere`, etwa ein Darlehen ohne zugeordnete Rate oder der Lohn eines Teilmonats)
- */
-function Hinweise({ konten, weitere, rolle }: { konten: Kontostaende; weitere: string[]; rolle: string }) {
-  const ohne = konten.konten.filter((k) => k.stand === null);
-  const alt = konten.konten.filter((k) => k.alt && k.datum);
-  const offen = konten.konten.reduce((s, k) => s + k.offeneUmsaetze, 0);
-  const hinweise = [
-    // Eine Rücklage zählt nie zum Startwert, ohne Stand fehlt sie in der Kennzahl Rücklage
-    ...ohne.map((k) => `Für ${k.name} kennt Haben keinen Kontostand; er fehlt ${k.zweck === "ruecklage" ? "in der Rücklage" : "im Startwert"}.`),
-    ...alt.map((k) => `Der Kontostand von ${k.name} ist vom ${formatDate(k.datum!)}.`),
-    // Ohne Anfangsbestand fehlt, was vor dem ersten Umsatz schon beim Dienstleister lag (#2503)
-    ...konten.konten
-      .filter((k) => k.seit)
-      .map(
-        (k) => `Für ${k.name} zählt nur die Summe der Umsätze seit ${formatDate(k.seit!)}; den Anfangsbestand trägst du unter Bank bei „Name und Zweck“ ein.`,
-      ),
-    ...(offen > 0
-      ? [`${offen} ${offen === 1 ? "Umsatz ist" : "Umsätze sind"} noch nicht zugeordnet; die Rechnung oder der Beleg dazu kann hier noch als offen zählen.`]
-      : []),
-    ...weitere,
-  ];
-  if (hinweise.length === 0) return null;
-  return (
-    <div className="banner banner-info" role="note">
-      {hinweise.length === 1 ? (
-        hinweise[0]
-      ) : (
-        <ul className="liq-hinweise">
-          {hinweise.map((h) => (
-            <li key={h}>{h}</li>
-          ))}
-        </ul>
-      )}
-      {siehtSeite(rolle, "/bank") && (
-        <>
-          {" "}
-          <Link to="/bank">Zur Bank</Link>
-        </>
-      )}
     </div>
   );
 }

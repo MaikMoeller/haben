@@ -203,7 +203,7 @@ describe("splitPrivateShare", () => {
 
 describe("leasedVehicleDateIssues (#3085, Review #3143)", () => {
   const wagen = { leaseStart: "2023-05-15", openingDate: null, leaseEnd: null };
-  const ok = { openingDate: null, leaseEnd: null };
+  const ok = { leaseStart: null, openingDate: null, leaseEnd: null };
 
   it("„In Haben ab“ leer oder ein Monatserster nach „Leasing ab“", () => {
     expect(leasedVehicleDateIssues(wagen)).toEqual(ok);
@@ -213,6 +213,14 @@ describe("leasedVehicleDateIssues (#3085, Review #3143)", () => {
       ...ok,
       openingDate: "„In Haben ab“ liegt nach „Leasing ab“; sonst lass das Feld leer.",
     });
+  });
+
+  it("jeder Tag bis Ende 2100 (#3804)", () => {
+    const bis = "Wähle einen Tag bis zum 31.12.2100.";
+    expect(leasedVehicleDateIssues({ leaseStart: "2100-05-01", openingDate: "2100-12-01", leaseEnd: "2100-12-31" })).toEqual(ok);
+    expect(leasedVehicleDateIssues({ ...wagen, leaseStart: "9999-05-01" })).toEqual({ ...ok, leaseStart: bis });
+    expect(leasedVehicleDateIssues({ ...wagen, openingDate: "9999-05-01" })).toEqual({ ...ok, openingDate: bis });
+    expect(leasedVehicleDateIssues({ ...wagen, leaseEnd: "2101-01-01" })).toEqual({ ...ok, leaseEnd: bis });
   });
 
   it("Ende vor dem Beginn, sonst vor einem gültigen „In Haben ab“; ohne Beginn (leeres Formular) nur das zweite", () => {

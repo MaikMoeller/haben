@@ -2,6 +2,7 @@ import { batchSchema } from "@haben/import";
 import { z } from "zod";
 import { externalSources, importExternalBatch } from "../bank/index.ts";
 import { fail, ok, type ApiRequest, type ApiResult } from "./http.ts";
+import type { ApiRoute } from "./routes.ts";
 import { CENTS, isoDate, requestSchemas, responseSchemas, timestamp } from "./schemas.ts";
 
 /*
@@ -38,7 +39,7 @@ const bankSourceSchema = z.object({
 
 export const bankSourceListSchema = z.object({ data: z.array(bankSourceSchema) }).register(responseSchemas, { id: "BankSourceList" });
 
-export async function listBankSourcesHandler(): Promise<ApiResult> {
+async function listBankSourcesHandler(): Promise<ApiResult> {
   const sources = await externalSources();
   return ok({
     data: sources.map((s) => ({
@@ -55,7 +56,7 @@ export async function listBankSourcesHandler(): Promise<ApiResult> {
   });
 }
 
-export async function createBankImportHandler(request: ApiRequest): Promise<ApiResult> {
+async function createBankImportHandler(request: ApiRequest): Promise<ApiResult> {
   const r = await importExternalBatch(request.actor, request.body);
   switch (r.status) {
     case "ok":
@@ -87,8 +88,41 @@ export async function createBankImportHandler(request: ApiRequest): Promise<ApiR
   }
 }
 
-export const BANK_IMPORT_DESCRIPTION =
+const BANK_IMPORT_DESCRIPTION =
   "Liefert Bewegungen nach dem Importvertrag (#306) in eine Quelle, die in Haben am Konto freigegeben ist (Bank › Konto › Externe Quelle hinzufügen). " +
   `Beträge in ganzen Cent (${CENTS}), Eingang positiv, Ausgang negativ; nur EUR. Höchstens 1.000 Bewegungen je Lieferung, mehr über mehrere Teile (part). ` +
   "Dieselbe Lieferung (gleicher idempotencyKey, gleicher Inhalt) noch einmal gibt das bisherige Ergebnis mit 200 zurück. " +
   "Haben legt Umsätze an, ordnet nichts zu und bucht nichts.";
+
+export const BANK_ROUTES: ApiRoute[] = [
+  {
+    method: "GET",
+    path: "/bankquellen",
+    scope: "bank:importieren",
+    tag: "Bank",
+    summary: "Freigegebene Quellen auflisten",
+    description: "Die am Konto freigegebenen externen Quellen mit Stichtag, Abrufstand und offenen Konflikten; daraus plant ein Dienst sein nächstes Fenster.",
+    responses: { 200: { schema: "BankSourceList", description: "Alle freigegebenen Quellen" } },
+    handler: listBankSourcesHandler,
+  },
+  {
+    method: "POST",
+    path: "/bankimporte",
+    scope: "bank:importieren",
+    tag: "Bank",
+    summary: "Bankumsätze liefern",
+    description: BANK_IMPORT_DESCRIPTION,
+    requestBody: "BankImport",
+    responses: {
+      201: { schema: "BankImportResult", description: "Angenommen; Umsätze angelegt" },
+      200: { schema: "BankImportResult", description: "Dieselbe Lieferung kam schon; nichts neu angelegt" },
+    },
+    errors: {
+      404: "Die Quelle (provider, externalAccountId) ist in Haben nicht freigegeben",
+      409: "Konflikt: eine schon übernommene Bewegung kommt mit anderem Betrag, Tag oder anderer Art, die Quelle hat noch einen offenen Konflikt, oder derselbe idempotencyKey kam mit anderem Inhalt. Klären in Haben unter Bank.",
+      413: "Mehr als 1.000 Bewegungen in einer Lieferung",
+      422: "Verstoß gegen den Importvertrag (Version, Feld, Fenster, Kontoart); eine Bewegung in anderer Währung oder vor dem Stichtag nimmt Haben nicht an und nennt sie in warnings",
+    },
+    handler: createBankImportHandler,
+  },
+];

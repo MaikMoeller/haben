@@ -55,7 +55,12 @@ function exchange(options: { pageSize?: number; failFirst?: { status: number; re
       const all = mails.filter((m) => m.folder === messageList[1] && !m.isRead);
       const skip = Number(new URL(url).searchParams.get("$skip") ?? 0);
       const size = options.pageSize ?? 100;
-      const value = all.slice(skip, skip + size).map((m) => ({ id: m.id, from: { emailAddress: { address: m.from } }, hasAttachments: m.hasAttachments }));
+      const value = all.slice(skip, skip + size).map((m) => {
+        const mail = { id: m.id, from: { emailAddress: { address: m.from } }, hasAttachments: m.hasAttachments, internetMessageId: `<${m.id}@firma.example>` };
+        // Graph liefert nur, was $select nennt
+        const felder = new URL(url).searchParams.get("$select")!.split(",");
+        return Object.fromEntries(Object.entries(mail).filter(([feld]) => felder.includes(feld)));
+      });
       const next = skip + size < all.length ? `${url.replace(/&\$skip=\d+/, "")}&$skip=${skip + size}` : undefined;
       return Response.json({ value, ...(next ? { "@odata.nextLink": next } : {}) });
     }
@@ -115,8 +120,8 @@ describe("Belege per E-Mail über Microsoft Graph", () => {
     const heads = [];
     for await (const head of connection.envelopes(uids)) heads.push(head);
     expect(heads).toEqual([
-      { uid: 1, sender: "stb@kanzlei.example", receiptAttachment: true },
-      { uid: 2, sender: "news@shop.example", receiptAttachment: false },
+      { uid: 1, sender: "stb@kanzlei.example", receiptAttachment: true, messageId: "<m/1@firma.example>" },
+      { uid: 2, sender: "news@shop.example", receiptAttachment: false, messageId: "<m2@firma.example>" },
     ]);
     // Die Kennung „m/1“ geht kodiert in den Pfad
     expect(await connection.source(1)).toEqual({ bytes: Buffer.from("Subject: Rechnung\r\n\r\nPDF"), tooLarge: false });

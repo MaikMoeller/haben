@@ -34,7 +34,7 @@ Abziehbare [Zinsen auf betriebliche Steuerschulden](https://amtliche-handbuecher
 
 Kreditprovisionen und Verwaltungskostenbeiträge eines Darlehens (SKR03 2141, SKR04 7355) stehen in der EÜR bei den Schuldzinsen, zählen hier aber wie bei der GmbH nicht als Zinsen: Geldbeschaffungs- und laufende Verwaltungskosten sind keine Entgelte für Schulden ([R 8.1 Abs. 1 Satz 9 GewStR](https://gewsth.bundesfinanzministerium.de/gewsth/2024/A-Gewerbesteuergesetz/II-Bemessung-der-Gewerbesteuer/Paragraf-8/paragraf-8.html)). Laufende Provisionen, die die Bank neben den Zinsen verlangt, gehören nach derselben Richtlinie in der Regel dazu; das Konto trennt beides nicht, solche Provisionen rechnest du selbst hinzu.
 
-Vom Ergebnis nach Kürzungen zieht Haben den Gewerbeverlust ab ([§ 10a GewStG](https://www.gesetze-im-internet.de/gewstg/__10a.html)), bis 1 Mio. € voll, darüber zu 60 %. Dann rundet Haben auf volle 100 € ab und zieht den Freibetrag von 24.500 € für Personengesellschaften ab ([§ 11 Abs. 1 Satz 3 Nr. 1 GewStG](https://www.gesetze-im-internet.de/gewstg/__11.html)). Steuermessbetrag 3,5 %, darauf der Hebesatz.
+Vom Ergebnis nach Kürzungen zieht Haben den Gewerbeverlust ab ([§ 10a GewStG](https://www.gesetze-im-internet.de/gewstg/__10a.html)), bis 1 Mio. € voll, darüber zu 60 %. Dann rundet Haben auf volle 100 € ab und zieht den Freibetrag von 24.500 € für Personengesellschaften ab ([§ 11 Abs. 1 Satz 3 Nr. 1 GewStG](https://www.gesetze-im-internet.de/gewstg/__11.html)). Der Steuermessbetrag sind 3,5 % davon, auf volle Euro abgerundet ([R 14.1 Satz 3 GewStR](https://gewsth.bundesfinanzministerium.de/gewsth/2024/A-Gewerbesteuergesetz/IV-Steuermessbetrag/Paragraf-14/paragraf-14.html)), darauf der Hebesatz.
 
 Die Gewerbesteuererklärung ist abzugeben, wenn der Gewerbeertrag 24.500 € übersteigt ([§ 25 Abs. 1 Nr. 1 GewStDV](https://www.gesetze-im-internet.de/gewstdv_1955/__25.html)) oder wenn zum Schluss des Vorjahres ein Gewerbeverlust festgestellt ist (Nr. 6). Bei einem festgestellten Verlustvortrag gilt das auch in einem Jahr ohne Einnahmen und Ausgaben. Sonst gibst du die Erklärung nur auf Aufforderung des Finanzamts ab (Nr. 7). Haben misst den Gewerbeertrag dafür nach § 7 GewStG, also vor Gewerbeverlust und Freibetrag, und nennt ihn im Satz unter der Tabelle. Für einen Verlust gibst du die Erklärung ab, damit das Finanzamt ihn feststellt (§ 10a Satz 6 GewStG).
 
@@ -66,7 +66,7 @@ Nach der Übermittlung findest du das Transferticket im Verlauf und den [Nachwei
 
 Unter **Schon anders abgegeben?** kannst du [die Abgabe vermerken](elster-abgabe.md#abgabe-außerhalb-von-haben-vermerken). Gib den Tag, das Transferticket und eine Begründung mit mindestens zehn Zeichen an. Das sperrt den Versand aus Haben für dieses Jahr.
 
-**Gewerbesteuer als CSV herunterladen** liefert die aktuellen Werte. Das Jahresarchiv enthält unter `steuer/gewerbesteuer.csv` nach Übermittlung oder Vermerk den damaligen Stand. Ändert sich das Werteblatt danach, weist Haben auf die Abweichung hin. Ein später eingetragener Bescheid ändert allein die Anteile für die Feststellung.
+**Gewerbesteuer als CSV herunterladen** liefert die aktuellen Werte. Das Jahresarchiv enthält unter `steuer/gewerbesteuer.csv` nach Übermittlung oder Vermerk den damaligen Stand. Ändert sich das Werteblatt danach, weist Haben auf die Abweichung hin, nicht aber, wenn allein Messbetrag und Gewerbesteuer anders gerundet sind. Ein später eingetragener Bescheid ändert allein die Anteile für die Feststellung.
 
 ## Grenzen
 

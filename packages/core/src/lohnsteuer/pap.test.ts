@@ -57,13 +57,28 @@ describe("lohnsteuer 2026 gegen den BMF-Steuerrechner", () => {
  * Wochen- und Tageslohn. Die Eingaben stehen hier in den Einheiten von Haben (KVZ in Basispunkten, ZKF in Tausendsteln);
  * die Ausgaben sind die Antworten des BMF.
  */
-const BMF_ABRUF: { eingabe: LohnsteuerEingabe; LSTLZZ: number; SOLZLZZ: number; BK: number }[] = JSON.parse(
-  readFileSync(new URL("../../test-fixtures/lohnsteuer/bmf-2026-abruf.json", import.meta.url), "utf8"),
-);
+type Abruf = { eingabe: LohnsteuerEingabe; LSTLZZ: number; SOLZLZZ: number; BK: number };
+const BMF_ABRUF: Abruf[] = JSON.parse(readFileSync(new URL("../../test-fixtures/lohnsteuer/bmf-2026-abruf.json", import.meta.url), "utf8"));
 
-describe("lohnsteuer 2026 gegen den BMF-Steuerrechner, Geschäftsführer, PKV mit Zuschuss und Kirchensteuer", () => {
-  it.each(BMF_ABRUF.map((fall) => [JSON.stringify(fall.eingabe), fall] as const))("%s", (_, { eingabe, LSTLZZ, SOLZLZZ, BK }) => {
-    expect(lohnsteuer(2026, eingabe)).toEqual({ ok: true, LSTLZZ, SOLZLZZ, BK });
+/**
+ * BMF-Prüffälle vom 23.12.2026, https://www.bmf-steuerrechner.de/interface/2025Version1.xhtml?code=LSt2026ext
+ * Der BMF-Zugang gilt für beide Jahre. Alle Antworten tragen jahr="2025". Eingaben in Haben-Einheiten wie oben.
+ * Im PAP 2025 entfällt ALV, bei privater Versicherung mit Zuschuss geht PKV = 2 anstelle des Betrags PKPVAGZ an das BMF.
+ */
+const BMF_2025: Abruf[] = JSON.parse(readFileSync(new URL("../../test-fixtures/lohnsteuer/bmf-2025.json", import.meta.url), "utf8"));
+
+describe("BMF-Prüffälle 2025", () => {
+  it.each([1, 2, 3, 4, 5, 6])("Steuerklasse %i in allen vier Lohnzahlungszeiträumen", (stkl) => {
+    expect(new Set(BMF_2025.filter((f) => f.eingabe.STKL === stkl).map((f) => f.eingabe.LZZ))).toEqual(new Set([1, 2, 3, 4]));
+  });
+});
+
+describe.each([
+  [2025, BMF_2025],
+  [2026, BMF_ABRUF],
+] as const)("lohnsteuer %i gegen den BMF-Steuerrechner, Geschäftsführer, PKV und Kirchensteuer", (jahr, faelle) => {
+  it.each(faelle.map((fall) => [JSON.stringify(fall.eingabe), fall] as const))("%s", (_, { eingabe, LSTLZZ, SOLZLZZ, BK }) => {
+    expect(lohnsteuer(jahr, eingabe)).toEqual({ ok: true, LSTLZZ, SOLZLZZ, BK });
   });
 });
 

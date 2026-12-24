@@ -2,7 +2,8 @@ import { advanceVatDifference, type AdvanceBalanceEvent, type AdvanceVatChange, 
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { abzugNettoInEuro, anzahlungZurLeistung } from "./advance-deductions.ts";
-import { family, heldUntilRefund, negate, paymentEvents } from "./advance-vat-plan.ts";
+import { family } from "./advance-vat-kette.ts";
+import { heldUntilRefund, negate, paymentEvents } from "./advance-vat-plan.ts";
 import { invoiceTaxReader } from "./invoice-tax.ts";
 import { invoiceTotalsById } from "./invoice-taxes.ts";
 

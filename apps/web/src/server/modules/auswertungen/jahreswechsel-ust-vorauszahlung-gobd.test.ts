@@ -134,8 +134,9 @@ describe.skipIf(!testDatabaseUrl)("Jahreswechsel 2026/2027: übermittelte EÜR b
 
   /** Die Werte, die Haben mit einer Übermittlung der Anlage EÜR jetzt speichert (annualXml) */
   async function wieUebermittelt(year: number) {
+    const { annualXml } = await import("../jahreserklaerung/erklaerung-xml.ts");
     const company = await stammdaten.loadCompany();
-    return (await annual.annualXml("euer", year, { company, data: await annual.euerYear(year) }, true, "00000")).daten;
+    return (await annualXml("euer", year, { company, data: await annual.euerYear(year) }, true, "00000")).daten;
   }
 
   async function uebermittelt(year: number, figures: Record<string, unknown>) {

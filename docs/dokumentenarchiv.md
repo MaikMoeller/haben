@@ -20,7 +20,7 @@ Unter **Einstellungen › Export › Ablage im Dokumentenarchiv**:
 | Adresse | Die Adresse, an die das Archiv neue Dokumente annimmt, mit `https://` (oder `http://` im eigenen Netz) |
 | Feld für die Datei | Name des Formularfelds mit der Datei, wie ihn das Archiv erwartet |
 | Kopfzeile, Wert der Kopfzeile | Die Anmeldung, meist `Authorization` mit einem Token. Leer gelassen bleibt der gespeicherte Wert ([Sicherheit](#sicherheit)) |
-| Zusatzfelder | Bis zu 10 feste Felder, die mitgehen, etwa ein Titel. Im Wert ersetzt Haben `{nummer}`, `{art}` (Rechnung, Stornorechnung, …), `{datum}` (Rechnungsdatum als JJJJ-MM-TT), `{kunde}` und `{dateiname}` |
+| Zusatzfelder | Bis zu 10 feste Felder, die mitgehen, etwa ein Titel. Im Wert ersetzt Haben `{nummer}`, `{art}` (Rechnung, Stornorechnung, …), `{datum}` (Rechnungsdatum als JJJJ-MM-TT), `{kunde}` und `{dateiname}` (`Rechnung-<Nummer>-<Betrieb>.pdf`, bei XML `Rechnung-<Nummer>-cii-<Betrieb>.xml` bzw. mit `-ubl-`) |
 | Datei | **E-Rechnung im Original**: das ZUGFeRD-PDF bzw. bei XRechnung das XML. **Immer das PDF**: für Archive, die kein XML annehmen |
 | Link zum Dokument | Optional. Antwortet das Archiv mit JSON und einer `id`, setzt Haben sie für `{id}` ein und zeigt an der Rechnung **Im Archiv öffnen** |
 
@@ -55,7 +55,7 @@ Belegt antwortet mit dem neuen Dokument samt `id`, an der Rechnung steht dann de
 
 ## Wann und wie oft
 
-Haben überträgt gleich nach dem Festschreiben oder Stornieren im Hintergrund und danach stündlich, was noch fehlt, auch wiederkehrende Rechnungen. Erfolg ist jede Antwort mit einem Status 2xx; danach geht die Rechnung nicht noch einmal an dieselbe Adresse. Schlägt es fehl, versucht Haben es stündlich erneut, bis zu 24 Versuche insgesamt; **Jetzt übertragen** versucht es sofort, auch darüber hinaus, und **Speichern** setzt die Zählung zurück, etwa nach einem neuen Token.
+Haben überträgt gleich nach dem Festschreiben oder Stornieren im Hintergrund und danach stündlich, was noch fehlt, auch wiederkehrende Rechnungen. Erfolg ist jede Antwort mit einem Status 2xx; danach geht die Rechnung nicht noch einmal an dieselbe Adresse. Schlägt es fehl, versucht Haben es stündlich erneut, bis zu 24 Versuche insgesamt, dieselbe Datei unter demselben Namen; **Jetzt übertragen** versucht es sofort, auch darüber hinaus, und **Speichern** setzt die Zählung zurück, etwa nach einem neuen Token.
 
 Den Stand zeigt jede Rechnung unter **Archiv** ([Festgeschriebene Rechnung](rechnungen.md#festgeschriebene-rechnung)), die letzten Fehlschläge stehen auch in den Einstellungen.
 

@@ -15,15 +15,18 @@ export const draftLineSchema = z.object({
   arbeitskosten: z.boolean().default(false),
   /** Überschrift über der Position (#2084); leer = keine */
   heading: z.string().trim().max(LINE_DESCRIPTION_MAX, `Überschrift höchstens ${LINE_DESCRIPTION_MAX} Zeichen`).default(""),
+  /** Textzeile nach der Position (#1210); leer = keine */
+  textAfter: z.string().trim().max(LINE_DETAIL_MAX, `Textzeile höchstens ${LINE_DETAIL_MAX} Zeichen`).default(""),
   /** Zwischensumme nach der Position (#2084) */
   subtotalAfter: z.boolean().default(false),
   /** Einzelpreis, Betrag und Rabatt auf dem Blatt leer; die E-Rechnung nennt die Position in einer Pauschale (#2084) */
   hidePrice: z.boolean().default(false),
 });
 
-/** Überschrift, Zwischensumme und ausgeblendeter Preis einer Position für einen neuen Entwurf (#2084); alte Vorlagen haben sie nicht */
-export const lineLayout = (line: { heading?: string; subtotalAfter?: boolean; hidePrice?: boolean }) => ({
+/** Überschrift, Textzeile (#1210), Zwischensumme und ausgeblendeter Preis einer Position für einen neuen Entwurf (#2084); alte Vorlagen haben sie nicht */
+export const lineLayout = (line: { heading?: string; textAfter?: string | null; subtotalAfter?: boolean; hidePrice?: boolean }) => ({
   heading: line.heading ?? "",
+  textAfter: line.textAfter ?? "",
   subtotalAfter: line.subtotalAfter ?? false,
   hidePrice: line.hidePrice ?? false,
 });

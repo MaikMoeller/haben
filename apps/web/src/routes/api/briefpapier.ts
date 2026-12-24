@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { fileResponse } from "../../server/file-response.ts";
-import { backgroundPreview } from "../../server/modules/stammdaten/index.ts";
+import { backgroundPreview, markenprofilAusAdresse } from "../../server/modules/stammdaten/index.ts";
 import { requireUser } from "../../server/rollen.ts";
 
 /** Briefpapier für Vorschau und Einstellungen */
@@ -10,7 +10,7 @@ export const Route = createFileRoute("/api/briefpapier")({
       GET: async ({ request }) => {
         const user = await requireUser(request, "inhaber");
         if (user instanceof Response) return user;
-        const background = await backgroundPreview();
+        const background = await backgroundPreview(markenprofilAusAdresse(request));
         if (!background) return new Response("Kein Briefpapier", { status: 404 });
         return fileResponse(
           background.data,

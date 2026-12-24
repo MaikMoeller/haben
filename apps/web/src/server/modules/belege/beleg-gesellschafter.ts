@@ -7,6 +7,8 @@ import type { Belegposition } from "./positionen.ts";
 /** Wie gebucht wird: in der GbR der Gesellschafter einer Privateinlage oder eines Privatanteils (#2540) */
 export interface BelegBuchenOptionen {
   gbrPartnerNumber?: number;
+  /** Stand, den die Seite des Belegs zeigt (lockOpen); ohne ihn gilt der gespeicherte, etwa bei Dauerbelegen */
+  version?: string;
 }
 
 /**
@@ -19,7 +21,10 @@ export function belegBeruehrtPrivatkonto(
   positionen: readonly Belegposition[],
 ): boolean {
   if (company.rechtsform !== "gbr") return false;
-  return doc.payment === "privat" || doc.privateShare !== 0 || positionen.some((p) => p.category !== null && istPrivatentnahme(p.category));
+  // Eine Entnahme über 0,00 € ergibt keine Buchungszeile; das Formular schickt sie gar nicht. Berechnet eine Rechnung nur
+  // Steuer nach, hat ihr Privatanteil kein Netto, aber Steuer
+  const entnahme = (p: Belegposition) => p.category !== null && istPrivatentnahme(p.category) && (p.net !== 0 || p.tax !== 0 || Boolean(p.originalNet));
+  return doc.payment === "privat" || doc.privateShare !== 0 || positionen.some(entnahme);
 }
 
 /**

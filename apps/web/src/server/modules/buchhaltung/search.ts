@@ -5,7 +5,8 @@ import { db, schema } from "../../db/index.ts";
 import { firstHits, partsFor, runSearchParts, searchPart } from "../../db/search-parts.ts";
 import { suchformIlike, suchformMuster } from "../../db/volltext.ts";
 import { refreshOwnAccountNames } from "../eigene-konten/index.ts";
-import { knownAccounts } from "./journal.ts";
+import { kontenrahmenMitGeldkontoNamen } from "./geldkonto-namen.ts";
+import { kontenMitGeldkonten } from "./journal.ts";
 
 function normalizeForMatch(value: string): string {
   return value
@@ -14,9 +15,10 @@ function normalizeForMatch(value: string): string {
     .toLowerCase();
 }
 
-async function companyKontenrahmen(): Promise<"SKR03" | "SKR04"> {
-  const [row] = await db.select({ kontenrahmen: schema.company.kontenrahmen }).from(schema.company).limit(1);
-  return row?.kontenrahmen ?? "SKR03";
+/** Kontenrahmen und Konten zur Auswahl; die eigenen Konten werden davor gelesen */
+async function sachkonten(): Promise<{ frame: Kontenrahmen; konten: Record<string, string> }> {
+  const [, { kontenrahmen, namen }] = await Promise.all([refreshOwnAccountNames(), kontenrahmenMitGeldkontoNamen()]);
+  return { frame: kontenrahmen, konten: kontenMitGeldkonten(kontenrahmen, namen) };
 }
 
 /** Konten der selbst geschuldeten Umsatzsteuer und der Vorsteuer daraus (§ 13b UStG, § 1a UStG) */
@@ -44,18 +46,18 @@ export interface BookingHit {
 const je = schema.journalEntries;
 const bookingFields = { id: je.id, date: je.date, description: je.description, sourceType: je.sourceType, sourceId: je.sourceId };
 
-/** Konten aus dem Kontenrahmen samt eigenen Konten, deren Nummer oder Name die Eingabe enthält */
-function accountsMatching(query: string, frame: Kontenrahmen) {
+/** Konten aus kontenZurAuswahl, deren Nummer oder Name die Eingabe enthält */
+function accountsMatching(query: string, konten: Record<string, string>) {
   const needle = normalizeForMatch(query.trim());
   return {
     needle,
-    matches: Object.entries(knownAccounts(frame)).filter(([nr, name]) => nr.toLowerCase().includes(needle) || normalizeForMatch(name).includes(needle)),
+    matches: Object.entries(konten).filter(([nr, name]) => nr.toLowerCase().includes(needle) || normalizeForMatch(name).includes(needle)),
   };
 }
 
 /** Abfrage der Buchungen zur Schnellsuche; `refreshOwnAccountNames` muss vorher gelaufen sein */
-function bookingEntriesSelect(query: string, limit: number, frame: Kontenrahmen, fields = bookingFields) {
-  const matchingAccounts = accountsMatching(query, frame)
+function bookingEntriesSelect(query: string, limit: number, konten: Record<string, string>, fields = bookingFields) {
+  const matchingAccounts = accountsMatching(query, konten)
     .matches.map(([nr]) => nr)
     .slice(0, 50);
 
@@ -121,16 +123,15 @@ function bookingEntriesSelect(query: string, limit: number, frame: Kontenrahmen,
  * In ein Objekt verpackt, weil ein `await` die Abfrage sonst gleich ausführen würde.
  */
 export async function bookingEntriesQuery(query: string, limit: number) {
-  await refreshOwnAccountNames();
-  return { select: bookingEntriesSelect(query, limit, await companyKontenrahmen()) };
+  return { select: bookingEntriesSelect(query, limit, (await sachkonten()).konten) };
 }
 
 /** Buchungen für die Befehlspalette (#617): Buchungstext, Konto, Betrag und Datum; auch für Steuerberatung */
-function bookingsPart(query: string, limit: number, frame: Kontenrahmen) {
+function bookingsPart(query: string, limit: number, konten: Record<string, string>) {
   const jl = schema.journalLines;
   return searchPart(
     bookingFields,
-    (fields) => bookingEntriesSelect(query, limit, frame, fields),
+    (fields) => bookingEntriesSelect(query, limit, konten, fields),
     async (entries): Promise<{ hits: BookingHit[]; more: boolean }> => {
       const top = entries.slice(0, limit);
       const ids = top.map((e) => e.id);
@@ -161,8 +162,8 @@ export interface AccountHit {
 }
 
 /** Sachkonten (SKR03/04 und eigene Konten) für die Befehlspalette (#617); auch für Steuerberatung, ohne eigene Abfrage */
-function accountsFor(query: string, frame: Kontenrahmen, limit: number): { hits: AccountHit[]; more: boolean } {
-  const { needle, matches } = accountsMatching(query, frame);
+function accountsFor(query: string, frame: Kontenrahmen, konten: Record<string, string>, limit: number): { hits: AccountHit[]; more: boolean } {
+  const { needle, matches } = accountsMatching(query, konten);
   const rank = (nr: string) => (nr.toLowerCase() === needle ? 0 : nr.toLowerCase().startsWith(needle) ? 1 : 2);
   const sorted = matches.sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
   return {
@@ -252,14 +253,13 @@ function pauschalenPart(query: string, limit: number) {
  * Die Sachkonten kommen aus dem Kontenrahmen und den eigenen Konten, die vorher einmal gelesen werden.
  */
 export async function searchBuchhaltung(query: string, groups: readonly string[], limit = 5) {
-  const frame =
-    groups.includes("bookings") || groups.includes("accounts") ? (await Promise.all([refreshOwnAccountNames(), companyKontenrahmen()]))[1] : ("SKR03" as const);
+  const { frame, konten } = groups.includes("bookings") || groups.includes("accounts") ? await sachkonten() : { frame: "SKR03" as const, konten: {} };
   const found = await runSearchParts(
     partsFor(groups, {
-      bookings: () => bookingsPart(query, limit, frame),
+      bookings: () => bookingsPart(query, limit, konten),
       assets: () => assetsPart(query, limit),
       pauschalen: () => pauschalenPart(query, limit),
     }),
   );
-  return { ...found, ...(groups.includes("accounts") ? { accounts: accountsFor(query, frame, limit) } : {}) };
+  return { ...found, ...(groups.includes("accounts") ? { accounts: accountsFor(query, frame, konten, limit) } : {}) };
 }

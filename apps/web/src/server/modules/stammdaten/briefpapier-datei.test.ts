@@ -31,7 +31,7 @@ describe.skipIf(!testDatabaseUrl)("Briefpapier: nur Dateien annehmen, aus denen 
   });
 
   beforeEach(async () => {
-    await leeren(sql)`truncate letterhead_profiles, letterhead_background, company_logo, company cascade`;
+    await leeren(sql)`truncate letterhead_profiles, company cascade`;
     await sql`insert into company (id, name) values (1, 'Testfirma')`;
   });
 

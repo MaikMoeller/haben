@@ -87,6 +87,8 @@ export const TEXTS = {
     grossColumn: "Brutto",
     totalNet: "Summe netto",
     subtotal: "Zwischensumme",
+    /** Textzeile nach einer Position im XML (#1210) */
+    afterLine: (number: string, text: string) => `Nach Pos. ${number}: ${text}`,
     /** Name einer Paketposition der E-Rechnung ohne Überschrift (#2084) */
     bundle: "Paket",
     documentDiscount: (label: string | null) => (label ? `Gesamtrabatt ${label}` : "Gesamtrabatt"),
@@ -216,6 +218,7 @@ export const TEXTS = {
     grossColumn: "Gross",
     totalNet: "Total net",
     subtotal: "Subtotal",
+    afterLine: (number: string, text: string) => `After item ${number}: ${text}`,
     bundle: "Package",
     documentDiscount: (label: string | null) => (label ? `Discount ${label}` : "Discount"),
     lineDiscount: (label: string, amount: string | null) => `less ${label} discount${amount ? ` (${amount})` : ""}`,

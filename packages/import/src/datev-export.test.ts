@@ -437,3 +437,38 @@ describe("Automatikkonten und frühere Konten", () => {
     },
   );
 });
+
+describe("Notiz im Buchungstext (#2438)", () => {
+  const buchung = (description: string, note?: string): DatevExportEntry => ({
+    date: "2026-10-07",
+    description,
+    note,
+    voucher: "",
+    locked: false,
+    lines: [
+      { account: "1200", debit: 0, credit: 9_000 },
+      { account: "4970", debit: 9_000, credit: 0 },
+    ],
+  });
+  const text = (entry: DatevExportEntry) => parseDatevBuchungsstapel(buildDatevBuchungsstapel(header, [entry]).bytes).bookings[0]!.text;
+
+  it("hängt die Notiz mit „ · “ an", () => {
+    expect(text(buchung("Bankgebühren · Hausbank", "Auslandsgebühr"))).toBe("Bankgebühren · Hausbank · Auslandsgebühr");
+  });
+
+  it("kürzt zuerst den Buchungstext, damit die Notiz ganz bleibt", () => {
+    const lang = "Aufladung Guthaben: Sonstiger Aufwand · Beispiel Mobilfunk Nordlicht";
+    expect(text(buchung(lang, "Kampagne Herbst"))).toBe(`${lang.slice(0, 42)} · Kampagne Herbst`);
+  });
+
+  it("behält vom Buchungstext mindestens 30 Zeichen, auch bei langer Notiz", () => {
+    const lang = "Aufladung Guthaben: Sonstiger Aufwand · Beispiel Mobilfunk Nordlicht";
+    const note = "Werbebudget für die Kampagne im Herbst und Winter";
+    expect(text(buchung(lang, note))).toBe(`${lang.slice(0, 30)} · ${note.slice(0, 27)}`);
+  });
+
+  it("gibt der Notiz den Platz, den ein kurzer Buchungstext übrig lässt", () => {
+    const note = "x".repeat(80);
+    expect(text(buchung("Privat", note))).toBe(`Privat · ${"x".repeat(51)}`);
+  });
+});

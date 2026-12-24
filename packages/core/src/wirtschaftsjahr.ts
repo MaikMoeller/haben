@@ -93,6 +93,17 @@ export function wirtschaftsjahrZu(datum: string, einstellung: WirtschaftsjahrEin
   return { von, bis, jahr: kalenderjahr(bis), bezeichnung: bezeichnung(von, bis), rumpf: von !== regulaerVon };
 }
 
+/**
+ * Nur das Jahr des Wirtschaftsjahres, wie `wirtschaftsjahrZu(…).jahr` ohne Gründungstag, aber ohne dessen letzten Tag zu
+ * bilden: Der ist im Jahr 9999 kein ISO-Datum mehr, und eine Anlage mit vertipptem Jahr hielte alle Verzeichnisse auf (#3804).
+ */
+export function wirtschaftsjahrNummer(datum: string, beginnMonat: number): number {
+  pruefeMonat(beginnMonat);
+  if (!istDatum(datum)) throw new RangeError(`${datum} ist kein Datum.`);
+  const [j, m] = teile(datum);
+  return beginnMonat > 1 && m >= beginnMonat ? j + 1 : j;
+}
+
 /** Das Wirtschaftsjahr „jahr“ (Kalenderjahr seines Endes); null, wenn darin keines endet (Gründung nach dem Ende) */
 export function wirtschaftsjahr(jahr: number, einstellung: WirtschaftsjahrEinstellung): Wirtschaftsjahr | null {
   pruefeWirtschaftsjahrEinstellung(einstellung);

@@ -13,6 +13,7 @@ import { fundstelleSetzenFn, umsatzEintragenFn, umsatzStornierenFn } from "../..
 import { useHeute } from "../../lib/heute.ts";
 import type { Data, Detail } from "./-bank-daten.ts";
 import type { VonHandAktion } from "./-bank-kartenleiste.tsx";
+import type { Zuordnung } from "./-bank-zuordnung-zustand.ts";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
 import { type VonHandTexte, vonHandTexte, vorgewaehltesKonto } from "../../lib/von-hand.ts";
@@ -278,32 +279,24 @@ function FundstelleFormular({
  * Herkunft „von Hand“ am gewählten Umsatz: Fundstelle mit Ändern (eine neue Zeile, die frühere bleibt im Verlauf) und, solange nicht
  * storniert, Stornieren
  */
-export function useVonHandAktionen(detail: Detail, fokusNach: (ziel: "pfeil") => void): { punkte: ActionMenuItem[]; bereich: ReactNode; offen: boolean } {
-  const router = useRouter();
+export function useVonHandAktionen(
+  { detail, busy, run }: Pick<Zuordnung, "detail" | "busy" | "run">,
+  fokusNach: (ziel: "pfeil") => void,
+): { punkte: ActionMenuItem[]; bereich: ReactNode; offen: boolean } {
   const stornieren = useServerFn(umsatzStornierenFn);
   const fundstelleSetzen = useServerFn(fundstelleSetzenFn);
   const [fragen, setFragen] = useState(false);
   const [aendern, setAendern] = useState(false);
-  const [fehler, setFehler] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const angaben = detail.vonHand;
   if (!angaben) return { punkte: [], bereich: null, offen: false };
   const tx = detail.transaction;
 
-  async function ausfuehren(aktion: () => Promise<unknown>) {
-    setBusy(true);
-    setFehler(null);
-    try {
+  const ausfuehren = (aktion: () => Promise<unknown>) =>
+    void run(async () => {
       await aktion();
       fokusNach("pfeil");
       setAendern(false);
-      await router.invalidate();
-    } catch (error) {
-      setFehler(errorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  }
+    });
 
   const punkte: ActionMenuItem[] = angaben.stornoVon
     ? []
@@ -336,17 +329,12 @@ export function useVonHandAktionen(detail: Detail, fokusNach: (ziel: "pfeil") =>
           fundstelle={angaben.reference}
           label={vonHandTexte(angaben.kontoZweck).fundstelle}
           busy={busy}
-          onSave={(reference) => void ausfuehren(() => fundstelleSetzen({ data: { transactionId: tx.id, reference } }))}
+          onSave={(reference) => ausfuehren(() => fundstelleSetzen({ data: { transactionId: tx.id, reference } }))}
           onCancel={() => {
             fokusNach("pfeil");
             setAendern(false);
           }}
         />
-      )}
-      {fehler && (
-        <p className="error" role="alert" style={{ margin: 0 }}>
-          {fehler}
-        </p>
       )}
       <ConfirmDialog
         open={fragen}
@@ -358,7 +346,7 @@ export function useVonHandAktionen(detail: Detail, fokusNach: (ziel: "pfeil") =>
           { label: "Gegenpartei", value: tx.counterpartyName || "–" },
           { label: "Betrag", value: betragText(tx.amount) },
         ]}
-        onConfirm={() => void ausfuehren(() => stornieren({ data: { transactionId: tx.id } }))}
+        onConfirm={() => ausfuehren(() => stornieren({ data: { transactionId: tx.id } }))}
         onClose={() => setFragen(false)}
       >
         <p>

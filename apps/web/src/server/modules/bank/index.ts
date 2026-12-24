@@ -24,6 +24,16 @@ export { runDueVividSyncs, vividAbrufen } from "./vivid-abruf.ts";
 export { type FintsSchritt, vorgangFortsetzen as fintsFortsetzen, vorgangVerwerfen as fintsVerwerfen } from "./fints-vorgang.ts";
 export { BankError, KontoWaehlenError } from "./bank-error.ts";
 export {
+  auszugAendern,
+  auszugAendernSchema,
+  auszugAnlegen,
+  auszugAnlegenSchema,
+  auszugFestschreiben,
+  auszugLoeschen,
+  auszugStornieren,
+} from "./kontoauszug.ts";
+export { type Auszug, auszugDatei, auszugKandidaten, auszugListe, auszugZumUmsatz } from "./kontoauszug-lesen.ts";
+export {
   accountSchema,
   accountSettingsSchema,
   createAccount,
@@ -35,6 +45,7 @@ export {
   updateAccount,
 } from "./accounts.ts";
 export { sachkontoAuswahl } from "./sachkonto.ts";
+export { setDefaultAccount, defaultAccountSchema } from "./standardkonto.ts";
 export { importStatement, type ImportResult, storeStatement, UnbekannteCsvError } from "./statement-import.ts";
 export { abrufNachStilllegungAblehnen } from "./datei-stilllegung.ts";
 export {
@@ -48,9 +59,11 @@ export {
 } from "./amazon-protokoll.ts";
 export { countOpenTransactions, listTransactions, listenGrenze, UMSATZ_LISTENLIMIT } from "./transaction-list.ts";
 export { addAllocationFile, allocationFile } from "./allocation-files.ts";
+export { allocationNotes, noteSchema, saveAllocationNote } from "./allocation-notes.ts";
 export { gemeldeteUstJahre } from "./direkt-kategorie.ts";
 export { transactionDetail } from "./transaction-detail.ts";
 export { openItems } from "./offene-posten.ts";
+export { eingangZurRechnungOffen } from "./eingang-zur-rechnung.ts";
 export { learnedDirectSuggestions } from "./learned-suggestions.ts";
 export { allocateTransfer, allocateTransferIn, freieGegenbuchungen, transferSchema, type FreieGegenbuchung } from "./transfers.ts";
 export { allocate, allocateExchangeDifferenceIn, allocateIn, allocateSplit, allocationSchema, splitSchema } from "./allocation.ts";

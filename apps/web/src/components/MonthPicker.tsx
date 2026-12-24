@@ -1,5 +1,5 @@
 import { MONTHS } from "@haben/core";
-import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { formatMonthLabel, formatMonthValue, initialViewYear, isMonthDisabled, yearBounds } from "../lib/month-picker.ts";
 import { Icon } from "./Icon.tsx";
 
@@ -12,6 +12,8 @@ export interface MonthPickerProps {
   max?: string;
   disabled?: boolean;
   placeholder?: string;
+  /** Freiwilliges Feld: Beschriftung des Knopfs unter den Monaten, der die Wahl zurücknimmt */
+  leeren?: string;
   ariaLabel?: string;
   /** Von `Field`: Hinweis und Fehler gehören an den Auslöser */
   "aria-describedby"?: string | undefined;
@@ -31,6 +33,7 @@ export function MonthPicker({
   max,
   disabled = false,
   placeholder = "Monat wählen",
+  leeren,
   ariaLabel,
   "aria-describedby": describedBy,
   "aria-invalid": invalid,
@@ -40,6 +43,9 @@ export function MonthPicker({
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const label = formatMonthLabel(value);
+  const valueId = useId();
+  // Das <label> aus `Field` ersetzt den Knopftext als Namen; so hört man auch den gewählten Monat oder was ohne Wahl gilt
+  const beschreibung = [(label || leeren) && valueId, describedBy].filter(Boolean).join(" ") || undefined;
 
   useEffect(() => {
     if (!open) return;
@@ -89,14 +95,16 @@ export function MonthPicker({
         className="month-picker-trigger"
         disabled={disabled}
         aria-label={ariaLabel}
-        aria-describedby={describedBy}
+        aria-describedby={beschreibung}
         aria-invalid={invalid}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => (open ? closePopup() : openPopup())}
         onKeyDown={onTriggerKeyDown}
       >
-        <span className={label ? undefined : "month-picker-placeholder"}>{label || placeholder}</span>
+        <span id={valueId} className={label ? undefined : "month-picker-placeholder"}>
+          {label || placeholder}
+        </span>
         <Icon name="calendar" size={16} />
       </button>
       {open && (
@@ -105,6 +113,7 @@ export function MonthPicker({
           viewYear={viewYear}
           min={min}
           max={max}
+          leeren={leeren}
           onYearChange={setViewYear}
           onPick={(ym) => {
             onChange(ym);
@@ -119,12 +128,14 @@ export function MonthPicker({
 
 function MonthPopup({
   onClose,
+  leeren,
   ...raster
 }: {
   value: string;
   viewYear: number;
   min?: string;
   max?: string;
+  leeren?: string;
   onYearChange: (year: number) => void;
   onPick: (ym: string) => void;
   onClose: () => void;
@@ -142,6 +153,11 @@ function MonthPopup({
       }}
     >
       <MonthGrid {...raster} />
+      {leeren && raster.value && (
+        <button type="button" className="btn btn-ghost" onClick={() => raster.onPick("")}>
+          {leeren}
+        </button>
+      )}
     </div>
   );
 }

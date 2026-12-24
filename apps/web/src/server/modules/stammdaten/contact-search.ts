@@ -48,6 +48,45 @@ export async function searchContacts(query: string | { id: string }, limit = 5):
   return (await runSearchParts({ contacts: contactsPart(query, limit) })).contacts;
 }
 
+/** Name, Nummern, Anschrift, USt-IdNr. und Rolle eines Kontakts, ohne Kontaktwege und Bankverbindung */
+const ADRESSFELDER = {
+  id: schema.contacts.id,
+  name: schema.contacts.name,
+  kundennummer: schema.contacts.kundennummer,
+  lieferantennummer: schema.contacts.lieferantennummer,
+  adresszusatz: schema.contacts.adresszusatz,
+  strasse: schema.contacts.strasse,
+  plz: schema.contacts.plz,
+  ort: schema.contacts.ort,
+  land: schema.contacts.land,
+  ustId: schema.contacts.ustId,
+  isCustomer: schema.contacts.isCustomer,
+  isSupplier: schema.contacts.isSupplier,
+};
+
+export type ContactAddress = Pick<typeof schema.contacts.$inferSelect, keyof typeof ADRESSFELDER>;
+
+/**
+ * Kontakte für den KI-Assistenten (#1517), ohne archivierte: Suche über Name, Kunden- und Lieferantennummer und USt-IdNr.
+ * Bei gleichem Namen ordnet die ID, damit beim Blättern keiner fehlt oder doppelt kommt.
+ */
+export async function searchContactAddresses(query: string): Promise<ContactAddress[]> {
+  const { contacts } = schema;
+  const text = feldsuche(query);
+  return db
+    .select(ADRESSFELDER)
+    .from(contacts)
+    .where(and(isNull(contacts.archivedAt), or(text(contacts.name), text(contacts.kundennummer), text(contacts.lieferantennummer), text(contacts.ustId))))
+    .orderBy(asc(contacts.name), asc(contacts.id));
+}
+
+/** Vergleich eines Textfelds mit der Eingabe: in der Vergleichsform, bei Datum, Betrag und reinen Satzzeichen wörtlich */
+function feldsuche(query: string) {
+  const pattern = likePattern(query);
+  const muster = suchformMuster(query);
+  return (spalte: AnyColumn) => (muster !== null ? suchformIlike(spalte, muster) : unaccentIlike(spalte, pattern));
+}
+
 /**
  * Suche über Name, Nummern, E-Mail, Ort, USt-IdNr. und Ansprechpartner; listFields nimmt für die Kontaktliste Telefon und
  * PLZ dazu. Die Ansprechpartner als eigene Abfrage von Ids (`inEinerVon`), damit die Felder des Kontakts ihre
@@ -58,8 +97,7 @@ export function contactSearchFilter(query: string, listFields = false) {
   const contacts = schema.contacts;
   const persons = schema.contactPersons;
   const pattern = likePattern(query);
-  const muster = suchformMuster(query);
-  const text = (spalte: AnyColumn) => (muster !== null ? suchformIlike(spalte, muster) : unaccentIlike(spalte, pattern));
+  const text = feldsuche(query);
   const eigene = or(
     text(contacts.name),
     text(contacts.kundennummer),

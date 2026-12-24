@@ -2,6 +2,7 @@ import { UserError } from "../../errors.ts";
 import {
   computeUstva,
   kz83WieGebucht,
+  periodLabel,
   toElsterSteuernummer,
   toWholeEuros,
   type Cents,
@@ -12,7 +13,7 @@ import {
 import { buildUstvaXml, type ElsterClient, type ElsterResult } from "@haben/elster";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { companyIssueSentences, loadCompany } from "../stammdaten/index.ts";
-import { PRODUKT_VERSION, uebermitteln, type ElsterVorgang } from "../elster/index.ts";
+import { type Abgabeart, PRODUKT_VERSION, protokollSpalten, SPERRE, uebermitteln, type ElsterVorgang } from "../elster/index.ts";
 import { computeVatFigures } from "./vat-figures.ts";
 import { loadFrequencies, periodProblem } from "./zeitraum.ts";
 import { kz39For } from "./dauerfrist.ts";
@@ -300,13 +301,38 @@ async function sendestand(actor: string, returnId: string, kind: SubmitOptions["
   });
 }
 
+/** Die Anmeldung, wie sie gesendet wurde: Kennzahlen und ihre Herkunft, ohne Stand und Zeitpunkte */
+function gesendeterStand({ status, transferTicket, sentAt, lockedAt, createdAt, updatedAt, ...gesendet }: VatReturn) {
+  return gesendet;
+}
+
+/**
+ * Festgeschrieben werden die gesendeten Werte, auch wenn jemand den Entwurf seitdem geändert hat: Beim Finanzamt liegen sie.
+ */
+export const ustvaAbgabe: Abgabeart<ReturnType<typeof gesendeterStand>, "ustva"> = {
+  art: "ustva",
+  titel: (gesendet) => `Umsatzsteuer-Voranmeldung ${periodLabel(gesendet)}`,
+  protokollieren: async (tx, versuch) => {
+    const { vorgang, result, am } = versuch;
+    const { id, ...werte } = versuch.daten;
+    await tx.insert(schema.vatReturnSubmissions).values({ vatReturnId: id, ...protokollSpalten(versuch) });
+    if (!result.ok || vorgang !== "send") return;
+    const now = new Date();
+    await tx
+      .update(schema.vatReturns)
+      .set({ ...werte, status: "sent", transferTicket: result.transferTicket ?? null, sentAt: am, lockedAt: now, updatedAt: now })
+      .where(eq(schema.vatReturns.id, id));
+  },
+};
+
 /**
  * Prüft oder übermittelt den Entwurf über das ELSTER-Gateway. Jeder Versuch landet in vat_return_submissions;
  * eine erfolgreiche Echtübermittlung schreibt die Anmeldung fest.
  */
 export function submitReturn(actor: string, returnId: string, client: ElsterClient, options: SubmitOptions): Promise<ElsterResult> {
   return uebermitteln(client, {
-    sperre: `haben.ustva.${returnId}`,
+    actor,
+    sperre: SPERRE.ustva(returnId),
     vorgang: options.kind,
     herstellerId: options.herstellerId,
     pin: options.pin,
@@ -333,30 +359,9 @@ export function submitReturn(actor: string, returnId: string, client: ElsterClie
         berichtigt: vatReturn.berichtigt,
         erstellungsdatum: options.now,
       });
-      return { xml, daten: vatReturn };
+      return { xml, daten: gesendeterStand(vatReturn) };
     },
-    protokollieren: (result, xml, vatReturn) =>
-      withActor(actor, async (tx) => {
-        await tx.insert(schema.vatReturnSubmissions).values({
-          vatReturnId: vatReturn.id,
-          kind: options.kind,
-          ok: result.ok,
-          code: result.code,
-          message: result.message,
-          transferTicket: result.transferTicket ?? null,
-          requestXml: xml,
-          responseXml: result.responseXml,
-          serverResponseXml: result.serverResponseXml,
-          protocolPdf: result.pdf ? Buffer.from(result.pdf) : null,
-        });
-        if (result.ok && options.kind === "send") {
-          const now = new Date();
-          await tx
-            .update(schema.vatReturns)
-            .set({ status: "sent", transferTicket: result.transferTicket ?? null, sentAt: now, lockedAt: now, updatedAt: now })
-            .where(eq(schema.vatReturns.id, vatReturn.id));
-        }
-      }),
+    abgabe: ustvaAbgabe,
   });
 }
 

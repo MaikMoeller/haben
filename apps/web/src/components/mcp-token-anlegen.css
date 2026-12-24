@@ -20,7 +20,7 @@
 .token-matrix .segmented .btn { min-height: 32px; padding-inline: 12px; font-size: 13px; justify-content: center; }
 .token-erweitert-liste { display: flex; flex-direction: column; gap: 12px; }
 .token-erweitert-liste > [data-gesperrt] > .checkbox { color: var(--muted); cursor: not-allowed; }
-.token-festschreiben-quelle { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding-left: 36px; max-width: 440px; }
+.token-dienst-quelle { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding-left: 36px; max-width: 440px; }
 .token-fuss { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
 .token-zaehler { margin: 0; }
 
@@ -33,5 +33,5 @@
   .token-matrix .segmented,
   .token-matrix-zeile[data-stufen="2"] .segmented { display: flex; width: 100%; }
   .token-matrix .segmented .btn { flex: 1 1 auto; padding-inline: 8px; }
-  .token-festschreiben-quelle { padding-left: 0; }
+  .token-dienst-quelle { padding-left: 0; }
 }

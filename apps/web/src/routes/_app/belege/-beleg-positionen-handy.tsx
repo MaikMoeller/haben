@@ -6,6 +6,7 @@ import { SheetGrip } from "../../../components/SheetGrip.tsx";
 import { scrollleisteMerken } from "../../../lib/seitensperre.ts";
 import { useKeyboardInset } from "../../../lib/use-keyboard-inset.ts";
 import { useSwipeToClose } from "../../../lib/use-swipe-to-close.ts";
+import { anlageDerPosition } from "./-beleg-anlagen.ts";
 import { istAnteil, type PositionState } from "./-beleg-positionen.ts";
 import { mitWaehrung } from "./-beleg-positionen-zellen.tsx";
 import { entnahmeVon, nettoSteuer, prozentAnzeige, wieGespeichert } from "./-beleg-privatanteil.ts";
@@ -66,6 +67,8 @@ export function knopfInhalt(f: DocumentFormState, data: Detail, p: PositionState
     betrag: summe ? mitWaehrung(f, basis === "brutto" ? summe.net + summe.tax : summe.net) : null,
     satz: formatTaxRate(p.taxRate),
     kost,
+    // Bei mehreren Anlagegütern (#1469), zu welchem die Position gehört
+    anlagegut: f.category === "anlage" && f.anlagen.length > 1 ? `Anlagegut ${f.anlagen.indexOf(anlageDerPosition(p, f.anlagen)!) + 1}` : null,
     privat: anteil ? `davon privat${anteil.flaeche ? " nach Fläche" : ""}${prozent ? ` ${prozent} %` : ""}` : null,
     privatBetrag: eingegeben !== null ? mitWaehrung(f, eingegeben) : privat ? mitWaehrung(f, basis === "brutto" ? privat.net + privat.tax : privat.net) : null,
   };
@@ -89,7 +92,9 @@ function Inhalt({ inhalt, betragKopf }: { inhalt: ReturnType<typeof knopfInhalt>
         <span className="visually-hidden">{betragKopf} </span>
         {inhalt.betrag ?? "kein Betrag"}
       </span>
-      {(inhalt.beschreibung || inhalt.kost) && <span className="knopf-text small muted">{[inhalt.beschreibung, inhalt.kost].filter(Boolean).join(", ")}</span>}
+      {(inhalt.beschreibung || inhalt.kost || inhalt.anlagegut) && (
+        <span className="knopf-text small muted">{[inhalt.beschreibung, inhalt.kost, inhalt.anlagegut].filter(Boolean).join(", ")}</span>
+      )}
       <span className="knopf-satz small muted">{inhalt.satz}</span>
       {inhalt.privat && (
         <>

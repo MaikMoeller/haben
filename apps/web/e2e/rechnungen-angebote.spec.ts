@@ -504,8 +504,8 @@ test("Freier Lieferschein: gespeicherte Lieferanschrift bleibt, wenn der Kunde k
   await kundeWaehlen(page, "Bodenseewerft Bregenz GmbH · Bregenz");
   await bezeichnungUndMenge(entwurf, "Rettungsinsel (Leihe)", "1");
   // „Position hinzufügen“ behält den Fokus, die neue Position bekommt ihre Linie (docs/barrierefreiheit.md)
-  await entwurf.getByRole("button", { name: "Position hinzufügen" }).click();
-  await expect(entwurf.getByRole("button", { name: "Position hinzufügen" })).toBeFocused();
+  await entwurf.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
+  await expect(entwurf.getByRole("button", { name: "Position hinzufügen", exact: true })).toBeFocused();
   await entwurf.getByRole("combobox", { name: "Bezeichnung Position 2" }).fill("Schwimmwesten");
   await page.getByRole("button", { name: "Entwurf speichern" }).click();
   await expect(page.getByText("Entwurf gespeichert.")).toBeVisible();
@@ -598,7 +598,7 @@ test("Freier Lieferschein: eine leere Position gegen eine andere leere getauscht
   await page.waitForURL(/lieferscheine\/[0-9a-f-]{36}$/);
   const entwurf = page.getByRole("form", { name: "Lieferscheinentwurf" });
   const speichern = page.getByRole("button", { name: "Entwurf speichern" });
-  await entwurf.getByRole("button", { name: "Position hinzufügen" }).click();
+  await entwurf.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
   await expect(speichern).toBeEnabled();
   await entwurf.getByRole("button", { name: "Position 1 entfernen" }).click();
   await expect(speichern).toBeDisabled();
@@ -674,7 +674,7 @@ test("Freier Lieferschein: Positionen mit Griff und Tastatur verschieben, Übers
   await entwurf.getByLabel("PLZ", { exact: true }).fill("24103");
   await entwurf.getByLabel("Ort", { exact: true }).fill("Kiel");
   await bezeichnungUndMenge(entwurf, "Rettungsinsel", "1");
-  await entwurf.getByRole("button", { name: "Position hinzufügen" }).click();
+  await entwurf.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
   await entwurf.getByRole("combobox", { name: "Bezeichnung Position 2" }).fill("Schwimmwesten");
   const reihenfolge = () =>
     entwurf.locator("[data-line-key] input[aria-label^='Bezeichnung Position']").evaluateAll((felder) => felder.map((f) => (f as HTMLInputElement).value));
@@ -700,11 +700,17 @@ test("Freier Lieferschein: Positionen mit Griff und Tastatur verschieben, Übers
   await entwurf.getByRole("button", { name: "Mehr zu Position 1" }).click();
   await page.getByRole("menuitem", { name: "Überschrift darüber einfügen" }).click();
   await entwurf.getByRole("textbox", { name: /Überschrift/ }).fill("Ausrüstung");
+  // Ebenso eine Textzeile darunter (#1210)
+  await entwurf.getByRole("button", { name: "Mehr zu Position 1" }).click();
+  await page.getByRole("menuitem", { name: "Textzeile darunter einfügen" }).click();
+  const textzeile = entwurf.getByRole("textbox", { name: "Textzeile nach Position 1", exact: true });
+  await textzeile.fill("Größen nach Absprache");
   await page.getByRole("button", { name: "Entwurf speichern" }).click();
   await expect(page.getByText("Entwurf gespeichert.")).toBeVisible();
   await gehe(page, new URL(page.url()).pathname);
   expect(await reihenfolge()).toEqual(["Schwimmwesten", "Rettungsinsel"]);
   await expect(entwurf.getByRole("textbox", { name: /Überschrift/ })).toHaveValue("Ausrüstung");
+  await expect(textzeile).toHaveValue("Größen nach Absprache");
   await ohneAxeVerstoesse(page, [new URL(page.url()).pathname]);
   await editorMenue(page, "Entwurf löschen");
   await bestaetigen(page, "Entwurf löschen");
@@ -895,6 +901,13 @@ test("Fokus nach Entfernen und Hinzufügen bleibt in der Liste statt auf der Sei
   // „Überschrift“ legt den Fokus ins neue Feld, „Zwischensumme“ auf den Mülleimer der neuen, weil der Knopf danach fehlt
   await page.getByRole("button", { name: "Position mit Überschrift hinzufügen" }).click();
   await expect(page.locator("input.line-heading").last()).toBeFocused();
+  // „Textzeile“ (#1210) legt ihn wie „Überschrift“ ins neue Feld; der Knopf fehlt, solange die letzte Position eine hat
+  const textzeile = page.getByRole("button", { name: "Textzeile nach der letzten Position hinzufügen" });
+  await textzeile.click();
+  await expect(page.getByRole("textbox", { name: "Textzeile nach Position 3", exact: true })).toBeFocused();
+  await expect(textzeile).toHaveCount(0);
+  await page.getByRole("button", { name: "Textzeile nach Position 3 entfernen" }).click();
+  await expect(page.getByRole("button", { name: "Position 3 entfernen", exact: true })).toBeFocused();
   await page.getByRole("button", { name: "Zwischensumme nach der letzten Position hinzufügen" }).click();
   await expect(page.getByRole("button", { name: "Zwischensumme nach Position 3 entfernen" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -902,6 +915,29 @@ test("Fokus nach Entfernen und Hinzufügen bleibt in der Liste statt auf der Sei
   await expect(page.getByRole("button", { name: "Position 3 entfernen", exact: true })).toBeFocused();
   await page.getByRole("button", { name: "Position 2 entfernen", exact: true }).click();
   await expect(page.getByRole("button", { name: "Position 1 entfernen", exact: true })).toBeFocused();
+});
+
+test("Textzeile zwischen den Positionen bleibt nach dem Speichern in Rechnung und Angebot (#1210)", async () => {
+  for (const pfad of ["rechnungen", "angebote"]) {
+    await go(`/${pfad}/neu`);
+    await kundeWaehlen(page);
+    await bezeichnungFeld(page, 1).fill("Wartung");
+    await page.getByLabel("Einzelpreis netto Position 1 in Euro", { exact: true }).fill("80");
+    await page.getByRole("button", { name: "Mehr zu Position 1" }).click();
+    await page.getByRole("menuitem", { name: "Textzeile darunter einfügen" }).click();
+    const textzeile = page.getByRole("textbox", { name: "Textzeile nach Position 1", exact: true });
+    await expect(textzeile).toBeFocused();
+    await textzeile.fill("Zugang über den Hausmeister\n- Keller\n- Dachboden");
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await page.waitForURL(new RegExp(`/${pfad}/[0-9a-f-]{36}$`));
+    await page.reload();
+    await warteAufHydrierung(page);
+    await expect(textzeile).toHaveValue("Zugang über den Hausmeister\n- Keller\n- Dachboden");
+    await ohneAxeVerstoesse(page, [new URL(page.url()).pathname]);
+    await editorMenue(page, "Entwurf löschen");
+    await bestaetigen(page, "Entwurf löschen");
+    await page.waitForURL(new RegExp(`/${pfad}(?:\\?.*)?$`));
+  }
 });
 
 test("Angebot: Alternative und optionale Position anlegen, umstellen und Hauptposition löschen (#358)", async () => {
@@ -1442,6 +1478,46 @@ test("Neue Revision: gleiche Nummer mit Zusatz, die bisherige Fassung ist ersetz
   const untereinander = nr.bottom <= st.top + 1 || st.bottom <= nr.top + 1;
   expect(nebeneinander || untereinander, "Nummer und Status überlappen nicht").toBe(true);
   await ohneAxeVerstoesse(page, ["/angebote", revisionPfad]);
+});
+
+test("Angebot ohne eigene Steuernummer und USt-IdNr.: Hinweis statt Sperre, die Rechnung bleibt gesperrt (#3831)", async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  const nummern = (steuernummer: string, ustId: string) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e', true)`;
+      await tx`update company set steuernummer = ${steuernummer}, ust_id = ${ustId} where id = 1`;
+    });
+  const [vorher] = await sql<{ steuernummer: string; ust_id: string }[]>`select steuernummer, ust_id from company where id = 1`;
+  const hinweis = page.locator("#quote-tax-number-hint");
+  try {
+    await nummern("", "");
+    await go("/rechnungen/neu");
+    await expect(page.getByText("Vor dem Festschreiben: Firmendaten: Steuernummer oder USt-IdNr. fehlt")).toBeVisible();
+    await expect(hinweis).toHaveCount(0);
+
+    await go("/angebote/neu");
+    await expect(hinweis).toContainText("In den Firmendaten fehlt Steuernummer oder USt-IdNr. Ein Angebot geht auch ohne");
+    await expect(hinweis.getByRole("link", { name: "Firmendaten ergänzen" })).toHaveAttribute("href", "/einstellungen?bereich=firma");
+    await expect(page.getByText("Vor dem Festschreiben: Firmendaten")).toHaveCount(0);
+    await kundeWaehlen(page);
+    await bezeichnungFeld(page, 1).fill("Gründungsberatung");
+    await page.getByLabel("Menge Position 1").fill("1");
+    await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("500");
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
+    await warteAufSeite(page);
+    await expect(hinweis).toBeVisible();
+    expect(await axeVerstoesse(page)).toEqual([]);
+    await page.getByRole("button", { name: "Festschreiben" }).click();
+    await bestaetigen(page, "Festschreiben");
+    await expect(page.getByRole("button", { name: "Neue Revision" })).toBeVisible({ timeout: 30_000 });
+  } finally {
+    await nummern(vorher!.steuernummer, vorher!.ust_id);
+    await sql.end();
+  }
+  await go("/angebote/neu");
+  await expect(hinweis).toHaveCount(0);
 });
 
 test("Keine Fehler im Browser", async () => {

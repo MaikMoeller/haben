@@ -15,11 +15,11 @@ Unter **Einstellungen › Export › DATEV-Export** lädst du die Buchungen eine
 
 - **Format:** EXTF, Formatkategorie 21, Version 13, Windows-1252, Dateiname `EXTF_Buchungsstapel_<Jahr>.csv` (für ein Quartal `…-Q1.csv`, für einen Monat `…-03.csv`).
 - **Kopfdaten:** Berater- und Mandantennummer (von der Kanzlei), WJ-Beginn ist der erste Tag des Wirtschaftsjahres aus den Firmendaten, Sachkontenlänge 4, Kontenrahmen SKR03 bzw. SKR04 wie in Haben. Die Konten stehen wie im Journal, mit dem Konto ihres Buchungsjahres ([Neue Ausgabe des Kontenrahmens](buchhaltung.md#neue-ausgabe-des-kontenrahmens)).
-- **Buchungssätze:** Jede Buchung aus dem Journal wird in Buchungssätze „Konto an Gegenkonto“ zerlegt. Die Summe je Konto ist genau die aus der [Saldenliste](buchhaltung.md#die-seite-konten), außer bei der Bruttozeile unter „Umsatzsteuer“.
+- **Buchungssätze:** Jede Buchung aus dem Journal wird in Buchungssätze „Konto an Gegenkonto“ zerlegt. Die Summe je Konto ist genau die aus der [Saldenliste](buchhaltung.md#die-seite-konten), außer bei der Bruttozeile unter „Umsatzsteuer“. Beim Verrechnungskonto einer [Umlage](#umlage-des-sammelpostens) und bei einer nach KOST1 geteilten Steuer mit gegenläufigen Teilen stimmt nur der Saldo überein.
 - **Umsatzsteuer:** Haben bucht die Steuer als eigene Zeile, bei Ist-Versteuerung zuerst auf „Umsatzsteuer nicht fällig“. Damit DATEV sie nicht ein zweites Mal aus den Erlösen herausrechnet, tragen Buchungen auf Automatikkonten den BU-Schlüssel 40 (Aufhebung der Automatik), siehe unten. Ausnahme: Direkt gebuchte [sonstige betriebliche Erträge](bank.md#auf-eine-kategorie-buchen) gehen als eine Bruttozeile mit Steuerschlüssel in den Stapel, und DATEV bucht daraus Ertrag und Steuer selbst. Errechnet DATEV daraus nicht centgenau die Steuer des Journals, bleiben es getrennte Zeilen.
 - **Belegfeld 1:** die Rechnungs- bzw. Belegnummer, bei Zahlungen die der bezahlten Rechnung bzw. des Belegs; darüber gleicht DATEV offene Posten aus. DATEV erlaubt dort nur Ziffern, Buchstaben und `$ & % * + - /`, höchstens 36 Zeichen ([ASCII-Import: Feldbeschreibungen](https://apps.datev.de/help-center/documents/1003221), Dok.-Nr. 1003221, Feld 11). Haben macht aus dem Punkt `-` (`RE.2026.001` wird `RE-2026-001`), lässt andere Zeichen weg und kürzt; ergeben zwei Nummern dasselbe Belegfeld, nennt die Seite beide.
-- **Buchungstext:** wie im Journal, auf 60 Zeichen gekürzt. **Festschreibung:** gesetzt, wie in Haben.
-- **Kostenstellen:** `KOST1` und `KOST2` aus dem Journal ([Kostenstellen](buchhaltung.md#kostenstellen)), nicht an Zeilen auf Umsatz- und Vorsteuerkonten; eine nach KOST1 geteilte Steuer geht als eine Zeile hinaus.
+- **Buchungstext:** wie im Journal, auf 60 Zeichen gekürzt. Hat eine Direktbuchung eine [Notiz](bank.md#direkt-buchen), folgt sie nach „ · “; reicht der Platz nicht, weicht zuerst das Ende des Journaltexts, bis noch 30 Zeichen davon stehen, dann das Ende der Notiz. **Festschreibung:** gesetzt, wie in Haben.
+- **Kostenstellen:** `KOST1` und `KOST2` aus dem Journal ([Kostenstellen](buchhaltung.md#kostenstellen)), nicht an Zeilen auf Umsatz- und Vorsteuerkonten; eine nach KOST1 geteilte Steuer geht als eine Zeile hinaus. Eine [Umlage des Sammelpostens](#umlage-des-sammelpostens) läuft über das Verrechnungskonto.
 - **GbR:** Einlagen und Entnahmen stehen auf den Sammelkonten Privateinlagen und Privatentnahmen; die Beteiligtennummer steht nur im Journal des Jahresarchivs und in der [Feststellung](gbr-kapitalkonten.md#feststellung-für-die-gbr).
 
 Konten und BU-Schlüssel (DATEV-Kontenrahmen SKR03 und SKR04, gültig für 2026):
@@ -37,6 +37,20 @@ Konten und BU-Schlüssel (DATEV-Kontenrahmen SKR03 und SKR04, gültig für 2026)
 | Steuer- und Bestandskonten: Umsatzsteuer nicht fällig, Zwischenkonto Vorsteuer, Umsatzsteuer in Folgeperiode fällig | 1766, 1761, 1548, 1725 | 3816, 3811, 1434, 3865 | keiner (sie tragen die gebuchte Steuer selbst) |
 
 Ein Verkauf zu 7 %, steuerfrei nach § 4 Nr. 2 bis 7 und Nr. 8 ff., nach § 13b, ins Drittland oder nicht steuerbar geht auf das normale Erlöskonto, damit DATEV die Kennzahl zuordnet.
+
+### Umlage des Sammelpostens
+
+Eine [Umlage](buchhaltung.md#kosten-des-sammelpostens-umlegen) bucht im Journal nur zwischen Kostenstellen um, das Aufwandskonto bleibt dasselbe. Ein DATEV-Buchungssatz hat aber nur ein Feld für KOST1 ([Buchungsstapel](https://developer.datev.de/de/file-formats/details/datev-format/format-description/booking-batch), Feld 37) und kann nicht zugleich den Sammelposten entlasten und eine Sphäre belasten. Im Stapel stehen deshalb je umgelegter Aufwandszeile mindestens zwei Sätze gegen das Verrechnungskonto (SKR03 1590, SKR04 1370): einer für den Sammelposten und einer je Zielkostenstelle.
+
+Beispiel im SKR03: 200 € vom Sammelposten `9`, davon 70 % auf Kostenstelle `1` und 30 % auf `3`:
+
+| Soll | Haben | Betrag | KOST1 |
+| --- | --- | --- | --- |
+| 1590 | 4900 | 200 € | 9 |
+| 4900 | 1590 | 140 € | 1 |
+| 4900 | 1590 | 60 € | 3 |
+
+Das Verrechnungskonto ist danach wieder ausgeglichen, und der Aufwand auf 4900 bleibt insgesamt gleich. Stimm diese Abbildung vor der ersten Übergabe mit deiner Steuerberatung ab.
 
 ### Personenkonten
 
@@ -65,7 +79,9 @@ Namen und Anschriften der Debitoren und Kreditoren schreibt der Buchungsstapel n
 
 ## Jahresexport
 
-Unter **Einstellungen › Export › Jahresarchiv** wählst du ein Jahr und lädst mit „ZIP herunterladen“ alles herunter, was Haben zu diesem Jahr gespeichert hat. Die Datei heißt `Haben-<Jahr>-<Datum>.zip`. Ein guter Zeitpunkt ist, wenn das Jahr abgeschlossen ist: alle Umsätze zugeordnet, alle Belege gebucht, die Dezember-Voranmeldung abgegeben. Du kannst den Export jederzeit wiederholen; spätere Änderungen, etwa eine berichtigte Voranmeldung, stehen dann im neuen ZIP.
+Unter **Einstellungen › Export › Jahresarchiv** wählst du ein Jahr und lädst mit „ZIP herunterladen“ alles herunter, was Haben zu diesem Jahr gespeichert hat. Die Datei heißt `Haben-<Jahr>-<Datum>.zip`. Ein guter Zeitpunkt ist, wenn das Jahr abgeschlossen ist: alle Umsätze zugeordnet, alle Belege gebucht, die Dezember-Voranmeldung abgegeben. Du kannst den Export jederzeit wiederholen; spätere Änderungen, etwa eine berichtigte Voranmeldung, stehen dann im neuen ZIP. Wer Haben selbst betreibt, schreibt mit [`haben export`](installation-instanzen.md#alle-jahre-exportieren) alle Jahre auf einmal in einen Ordner.
+
+Zur Auswahl steht jedes Jahr von 2000 bis 2100, in dessen Archiv etwas steht, auch wenn es nur ein festgeschriebenes Angebot, eine übernommene Mahnung oder ein Eintrag im Änderungsprotokoll ist. Anlagen und geleaste Fahrzeuge zählen bis zum laufenden Jahr, solange sie im Archiv eine Zeile haben, auch ohne gebuchte Abschreibung. Das laufende und das vorige Jahr sind immer dabei.
 
 ### Inhalt
 
@@ -89,11 +105,13 @@ Zugeordnet wird nach Datum: Rechnungen nach Rechnungsdatum, Belege nach Belegdat
 | `steuer/gewerbesteuer/` | Nach erfolgreicher Übermittlung aus Haben die GewSt 1 A der GbR als `erklaerung.xml`, Zeitpunkt und Transferticket in `nachweis.json`, soweit vorhanden auch die Serverantwort `antwort.xml` und das Übertragungsprotokoll `protokoll.pdf` |
 | `steuer/feststellung.csv` | Nur bei einer GbR mit gespeichertem Verteilungsschlüssel: Gewinn- oder Verlustanteil, [Sonderbetrieb](gbr-sonderbetrieb.md), Gesamtanteil, gegebenenfalls Anteile am Gewerbesteuer-Messbetrag und an der Gewerbesteuer, Einlagen und Entnahmen je Gesellschafter, nach dem Vermerk der Anlage EÜR im abgegebenen Stand ([Feststellung](gbr-kapitalkonten.md#feststellung-für-die-gbr)) |
 | `bank/<IBAN>/umsaetze.csv` | Importierte Umsätze je Konto mit Originalbetrag, zugeordnetem und offenem Betrag sowie den Kennzeichnungen `Verrechnet` und `Dublette`. Bestätigte Dubletten haben einen offenen Betrag von 0 € |
-| `bank/zuordnungen.csv` | Zuordnungen zu Rechnungen, Belegen und Direktbuchungen, aufgehobene als Gegenzeile |
+| `bank/zuordnungen.csv` | Zuordnungen zu Rechnungen, Belegen und Direktbuchungen mit ihrer [Notiz](bank.md#direkt-buchen), aufgehobene als Gegenzeile |
 | `bank/belege/<Zuordnungs-ID>/` | Externe PDFs zu steuerfreien Direktbuchungen im Zahlungsjahr. Die ID steht in `bank/zuordnungen.csv`. |
 | `bank/verrechnungen.csv` | Nur wenn vorhanden: miteinander verrechnete gegenläufige Umsätze mit Notiz, ohne Buchung ([Bank](bank.md#gegenläufige-umsätze-verrechnen)); aufgehobene als Gegenzeile |
 | `bank/ausbuchungen.csv` | Nur wenn vorhanden: ausgebuchte Reste (Skonto gewährt und erhalten, Forderungsausfall); aufgehobene als Gegenzeile; bei Skonto zu einer Bareinnahme die Nummer im Kassenbuch |
 | `bank/importe.csv` | Importierte Auszugsdateien und Kontoabrufe mit SHA-256, Zeitraum, Salden und Hinweisen (die Dateien selbst speichert der Bankimport nicht) |
+| `bank/kontoauszuege.csv`, `bank/kontoauszuege/<Auszug-ID>/` | Nur wenn vorhanden: [als Datei hochgeladene Kontoauszüge](bank-kontoauszuege.md), deren Zeitraum das Jahr berührt, mit Salden, Festschreibung und Storno, dazu die Dateien |
+| `bank/kontoauszug-umsaetze.csv` | Die Umsätze je Kontoauszug; die Umsatz-ID steht in `bank/<IBAN>/umsaetze.csv` im Archiv des Jahres, in dem der Umsatz gebucht ist |
 | `bank/quellen.csv` | Nur wenn vorhanden: Herkunft der abgerufenen Umsätze je Ereignis (Bankabruf, Etsy, PayPal, Stripe, eBay oder REST-Import) mit [Stichtag](bank.md#welche-umsätze-abgerufen-werden), Abruf, Umsatz und den gelieferten Referenzen |
 | `bank/klaerungen.csv` | Nur wenn vorhanden: je [geklärtem Konflikt](bank.md#welche-umsätze-abgerufen-werden) im Abruf der bisherige und der gelieferte Umsatz, die Entscheidung und wer wann geklärt hat |
 | `bank/von-hand.csv` | Nur wenn vorhanden: [von Hand eingetragene](bank-von-hand.md) Umsätze mit der letzten Fundstelle auf dem Kontoauszug oder in der Kontoübersicht des Anbieters, wer sie wann eingetragen hat und welchen Umsatz ein Storno aufhebt; in `bank/importe.csv` hat jeder einen Import im Format `hand` |

@@ -193,7 +193,7 @@
     stroke: (x, y) => if y == 0 { (bottom: 0.6pt + ink) } else { (bottom: 0.4pt + rule) },
     inset: (x: 1.2mm, y: 0.9mm),
     table.header(
-      text(size: 8pt, fill: muted, [Datum]),
+      text(size: 8pt, fill: muted, [Zahlungsdatum]),
       text(size: 8pt, fill: muted, [ID]),
       text(size: 8pt, fill: muted, [Buchung]),
       text(size: 8pt, fill: muted, [Betr. netto]),
@@ -240,7 +240,7 @@
     stroke: (x, y) => if y == 0 { (bottom: 0.6pt + ink) } else { (bottom: 0.4pt + rule) },
     inset: (x: 1.2mm, y: 0.9mm),
     table.header(
-      text(size: 8pt, fill: muted, [Datum]),
+      text(size: 8pt, fill: muted, [Zahlungsdatum]),
       text(size: 8pt, fill: muted, [ID]),
       text(size: 8pt, fill: muted, [Buchung]),
       text(size: 8pt, fill: muted, [Betr. netto]),
@@ -273,7 +273,7 @@
     stroke: (x, y) => if y == 0 { (bottom: 0.6pt + ink) } else { (bottom: 0.4pt + rule) },
     inset: (x: 1.2mm, y: 0.9mm),
     table.header(
-      text(size: 8pt, fill: muted, [Datum]),
+      text(size: 8pt, fill: muted, [Zahlungsdatum]),
       text(size: 8pt, fill: muted, [ID]),
       text(size: 8pt, fill: muted, [Buchung]),
       text(size: 8pt, fill: muted, [Betr. netto]),

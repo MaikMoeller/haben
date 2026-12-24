@@ -7,6 +7,7 @@ import {
   iabAbzug,
   iabAnlagenbasis,
   nutztHandelsplan,
+  wirtschaftsjahrNummer,
   wirtschaftsjahrZu,
 } from "@haben/core";
 import { and, asc, eq, getTableColumns, gte, inArray, lte, sql, sum } from "drizzle-orm";
@@ -210,7 +211,7 @@ export async function iabZuordnen(actor: string, assetId: string, input: z.input
     const kapitalgesellschaft = nutztHandelsplan(company.rechtsform);
     const asset = await iabAnlage(tx, assetId, kapitalgesellschaft);
     // Investitionsjahr ist das Wirtschaftsjahr der Anschaffung (§ 7g Abs. 2 EStG, #2880)
-    const investitionsjahr = wirtschaftsjahrZu(asset.acquisitionDate, { beginnMonat }).jahr;
+    const investitionsjahr = wirtschaftsjahrNummer(asset.acquisitionDate, beginnMonat);
     await iabOffenesJahr(tx, investitionsjahr);
     if (iabAbgangZuFrueh(asset.acquisitionDate, asset.disposalDate, beginnMonat)) {
       throw new IabError("Die Anlage ist vor Ablauf der IAB-Nutzungsfrist abgegangen.");

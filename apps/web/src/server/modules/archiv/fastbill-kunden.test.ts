@@ -136,4 +136,30 @@ describe.skipIf(!testDatabaseUrl)("Kunden aus FastBill mit Telefon, Leitweg-ID, 
       expect.stringContaining("DATEV-Debitor 10750 gehört in Haben schon zu dem gelöschten Kontakt „Alte Firma KG“ aus sevDesk (freigehalten)"),
     ]);
   });
+
+  it("übernimmt die Tags der Kunden, holt entfernte nicht zurück und meldet eine unbekannte Form (#2377)", async () => {
+    const tagged = () =>
+      sql<{ line: string }[]>`select c.fastbill_id || ' ' || t.name as line from contact_tags ct
+        join contacts c on c.id = ct.contact_id join tags t on t.id = ct.tag_id order by 1`.then((rows) => rows.map((r) => r.line));
+    const [first, second, third] = CUSTOMERS as (Record<string, unknown> & (typeof CUSTOMERS)[number])[];
+    first!.TAGS = "Messe, Stammkunde";
+    second!.TAGS = "messe";
+    third!.TAGS = { TAG: "Messe" };
+    await fastbill.startFastbillImport(actor, { wait: true });
+    expect(await tagged()).toEqual(["701 Messe", "701 Stammkunde", "702 Messe"]);
+    const progress = (await fastbill.latestFastbillImport())!.progress;
+    expect(progress.contactTags).toBe(3);
+    expect(progress.failed).toEqual([
+      {
+        lexofficeId: "fastbill/tags/form",
+        number: "Tags der Kunden",
+        message: "bei 1 Kunde nicht übernommen. FastBill liefert sie in einer Form, die Haben nicht kennt.",
+      },
+    ]);
+
+    await sql`delete from contact_tags where contact_id = (select id from contacts where fastbill_id = '702')`;
+    third!.TAGS = "Messe";
+    await fastbill.startFastbillImport(actor, { wait: true });
+    expect(await tagged()).toEqual(["701 Messe", "701 Stammkunde", "703 Messe"]);
+  });
 });

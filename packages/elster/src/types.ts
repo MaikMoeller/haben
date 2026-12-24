@@ -13,6 +13,11 @@ export interface ElsterResult {
   transferTicket?: string;
   /** Übertragungsprotokoll als PDF */
   pdf?: Uint8Array;
+  /**
+   * Nur bei einer fehlgeschlagenen Echtübermittlung: ELSTER kann die Daten trotzdem haben, weil ERiC beim Senden ohne Antwort
+   * endete oder einen Fehler meldet, der das offenlässt (ausgang.ts). Fehlt es, hat ELSTER sicher nichts angenommen.
+   */
+  unklar?: true;
 }
 
 export interface SendOptions {

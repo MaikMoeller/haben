@@ -16,7 +16,7 @@ import type { ForeignInvoiceInput, ForeignInvoiceProposal, ForeignRead } from ".
 
 /** Ob die Datei ohne Formular übernommen werden kann, und wenn nicht, warum */
 export type Eindeutig =
-  | { eindeutig: true; angaben: ForeignInvoiceInput; nummer: string; kunde: string; steuer: string; brutto: number }
+  | { eindeutig: true; angaben: ForeignInvoiceInput; nummer: string; kunde: string; steuer: string; kostenstellen: string[]; brutto: number }
   | { eindeutig: false; nummer: string | null; grund: string };
 
 const REGULAERE_SAETZE = new Set([700, 1900]);
@@ -87,6 +87,8 @@ export function eindeutigeAngaben(
       buyerOrderReference: proposal.buyerOrderReference,
       sellerOrderReference: proposal.sellerOrderReference,
       paymentReference: proposal.paymentReference,
+      kost1Id: proposal.kost1Id,
+      kost2Id: proposal.kost2Id,
     },
   };
 }

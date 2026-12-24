@@ -5,6 +5,7 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { contactPersonProblem, loadCompany, standardTexte } from "../stammdaten/index.ts";
 import { uebernommeneBankverbindung } from "./beleg-bankverbindung.ts";
+import { uebernommenesMarkenprofil } from "./beleg-markenprofil.ts";
 import { mitVorlage } from "./beleg-platzhalter.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
 import { deliveriesOfConfirmation, orderState, withDetail } from "./delivery-notes.ts";
@@ -228,6 +229,8 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
       contactId: confirmation.contactId,
       contactPersonId,
       ...(quote ? { bankverbindungId: await uebernommeneBankverbindung(tx, quote) } : {}),
+      // Das Markenprofil des Angebots, ohne Angebot das der Bestätigung (#245)
+      letterheadProfileId: await uebernommenesMarkenprofil(tx, quote ?? { letterheadProfileId: null, seller: doc.seller }),
       issueDate: today,
       ...servicePeriod(doc, invoiced, chosen, deliveries),
       ...zahlungsVorgabe(company, contact),
@@ -259,6 +262,7 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
         discount: line.discount ?? null,
         arbeitskosten: line.arbeitskosten ?? false,
         heading: line.heading ?? "",
+        textAfter: line.textAfter ?? "",
         subtotalAfter: line.subtotalAfter ?? false,
         hidePrice: line.hidePrice ?? false,
         confirmationPosition: line.position,

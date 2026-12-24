@@ -30,6 +30,7 @@ import {
 import { placeholderGroups } from "../lib/placeholders.ts";
 import { useAction } from "../lib/use-action.ts";
 import { saveLetterheadDesign } from "../server/functions/logo.ts";
+import { useMarkenprofil } from "./markenprofil-kontext.ts";
 import { Segmented } from "./Segmented.tsx";
 import { FooterAlignField, FooterAlignValuesField, LegalPositionField } from "./FooterLayoutFields.tsx";
 import { FormattedRuns } from "./FormattedText.tsx";
@@ -82,6 +83,7 @@ export function FooterCard({
   hints?: LayoutHints | undefined;
 }) {
   const save = useServerFn(saveLetterheadDesign);
+  const profil = useMarkenprofil();
   const router = useRouter();
   const { busy, notice, run } = useAction();
   const { own, setOwn, shown, edit, setCount, position, setPosition, align, setAlign, alignValues, setAlignValues } = useFooterDraft(design);
@@ -107,6 +109,7 @@ export function FooterCard({
           footerAlign: align,
           ...(own ? { footerColumns: shown, footerAlignValues: alignValues } : {}),
           ...(info ? { legalPosition: position } : {}),
+          profil,
         },
       });
       // Erst mit dem neuen Stand melden: Ohne sync lädt der Router im Hintergrund nach, und dieser Stand überschriebe

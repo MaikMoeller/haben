@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ data: {} as Record<string, unknown> }));
+vi.mock("../../server/functions/elster-klaerung.ts", () => ({ klaereElsterUebermittlung: {} }));
 vi.mock("../../server/functions/eric.ts", () => ({ getElsterAuftrag: {} }));
 vi.mock("../../server/functions/finanzamt.ts", () => ({
   disablePostfachAutoFetch: {},
@@ -38,6 +39,7 @@ function fixture(konten: Konto[], taxAccount: { name: string; iban: string } | n
     person: { vorname: "Max", name: "Mustermann" },
     issues: [],
     bankIssues: [],
+    unklar: { nachricht: null, vorauszahlung: null, bankverbindung: null },
     documents: [],
     lastFetch: null,
     pendingConfirmations: { test: 0, live: 0 },

@@ -96,6 +96,13 @@ function UmsatzStand({ offen, treffer }: { offen: number; treffer: number }) {
       aktiv: Boolean(search.dublette),
       waehlen: () => setze({ dublette: search.dublette ? undefined : true }),
     },
+    {
+      wert: "ohneauszug",
+      label: "Ohne Auszug",
+      icon: "journal" as const,
+      aktiv: Boolean(search.ohneauszug),
+      waehlen: () => setze({ ohneauszug: search.ohneauszug ? undefined : true }),
+    },
   ];
   const gilt = punkte.filter((p) => p.aktiv).map((p) => p.label);
   return (

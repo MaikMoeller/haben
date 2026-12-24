@@ -11,6 +11,7 @@ import {
   wirtschaftsjahrBis,
   wirtschaftsjahrZu,
   type WirtschaftsjahrEinstellung,
+  wirtschaftsjahrNummer,
 } from "./wirtschaftsjahr.ts";
 
 // Wie die Firmendaten: Beginnmonat (company.wirtschaftsjahr_beginn), Gründungstag (company.founded_on)
@@ -151,5 +152,27 @@ describe("Abschlussstichtag ein Jahr früher oder später: Monatsende desselben 
     ["2028-02-29", 1, "2029-02-28"],
   ] as const)("%s um %i Jahr: %s", (stichtag, jahre, erwartet) => {
     expect(stichtagVerschoben(stichtag, jahre)).toBe(erwartet);
+  });
+});
+
+describe("wirtschaftsjahrNummer: nur das Jahr, ohne den letzten Tag (#3804)", () => {
+  it.each([1, 7, 10, 12])("wie wirtschaftsjahrZu, Beginnmonat %i", (beginnMonat) => {
+    for (let monat = 1; monat <= 12; monat++) {
+      for (const tag of ["01", "28"]) {
+        const datum = `2026-${String(monat).padStart(2, "0")}-${tag}`;
+        expect(wirtschaftsjahrNummer(datum, beginnMonat), datum).toBe(wirtschaftsjahrZu(datum, { beginnMonat }).jahr);
+      }
+    }
+  });
+
+  it("nennt auch das Jahr, dessen letzter Tag kein Datum mehr ist", () => {
+    expect(wirtschaftsjahrNummer("9999-05-01", 1)).toBe(9999);
+    expect(wirtschaftsjahrNummer("9999-06-30", 7)).toBe(9999);
+    expect(wirtschaftsjahrNummer("9999-07-01", 7)).toBe(10_000);
+  });
+
+  it("lehnt ab, was kein Datum oder kein Monat ist", () => {
+    expect(() => wirtschaftsjahrNummer("2026-02-30", 1)).toThrow("kein Datum");
+    expect(() => wirtschaftsjahrNummer("2026-02-28", 13)).toThrow("zwischen 1 und 12");
   });
 });

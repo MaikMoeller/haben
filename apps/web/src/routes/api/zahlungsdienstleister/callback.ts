@@ -1,3 +1,4 @@
+import { schreibsperre } from "../../../server/nur-lesen.ts";
 import { createFileRoute } from "@tanstack/react-router";
 import { requireUser } from "../../../server/rollen.ts";
 import { beendeOAuth } from "../../../server/modules/zahlungsdienstleister/index.ts";
@@ -10,6 +11,8 @@ export const Route = createFileRoute("/api/zahlungsdienstleister/callback")({
       GET: async ({ request }) => {
         const user = await requireUser(request, "inhaber");
         if (user instanceof Response) return user;
+        const sperre = schreibsperre();
+        if (sperre) return sperre;
         const params = new URL(request.url).searchParams;
         if (params.get("error")) return new Response("Die Anmeldung wurde beim Anbieter abgebrochen. Bitte in Haben erneut verbinden.", { status: 400 });
         const state = params.get("state") ?? "";

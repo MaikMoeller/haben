@@ -1,7 +1,9 @@
 import {
   ACCOUNTS,
-  monthsOfPeriod,
+  lastMonthOfPeriod,
   offeneUstZeitraeume,
+  parsePeriodKey,
+  periodKey,
   sondervorauszahlungsPosten,
   umsatzsteuerPosten,
   type Cents,
@@ -12,7 +14,14 @@ import {
 } from "@haben/core";
 import { sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
-import { abgegebeneZeitraeume, aeltesterOffenerZeitraum, computedValues, loadDauerfrist, loadFrequencies } from "../umsatzsteuer/index.ts";
+import {
+  abgegebeneZeitraeume,
+  computedValues,
+  ersterBuchungsmonat,
+  ersterVoranmeldungszeitraum,
+  loadDauerfrist,
+  loadFrequencies,
+} from "../umsatzsteuer/index.ts";
 import type { Kontext } from "./kontext.ts";
 
 /*
@@ -21,17 +30,24 @@ import type { Kontext } from "./kontext.ts";
  * Abgegebene Voranmeldungen kommen als offene Posten (offene-posten.ts). Kleinunternehmer geben keine ab.
  */
 
-/** Zeiträume ab dem ältesten noch nicht abgegebenen (wie /umsatzsteuer und die Fristen, `aeltesterOffenerZeitraum`), sonst ab dem laufenden */
+/**
+ * Noch nicht abgegebene Zeiträume ab dem ersten Buchungsmonat oder einem früheren Beginn, spätestens ab dem laufenden.
+ * Der Beginn der Fristen (`voranmeldungenAb`, #3662) nimmt nur überfällige davor heraus: Was noch fällig wird, geht vom
+ * Konto ab, wer auch meldet.
+ */
 async function zeitraeume(k: Kontext): Promise<(UstZeitraum & { gebucht: Cents })[]> {
-  const [frequencies, dauerfrist, abgegeben, offen] = await Promise.all([
+  const [frequencies, dauerfrist, abgegeben, buchungsmonat, erster] = await Promise.all([
     loadFrequencies(),
     loadDauerfrist(),
     abgegebeneZeitraeume(),
-    aeltesterOffenerZeitraum(k.heute),
+    ersterBuchungsmonat(k.heute),
+    ersterVoranmeldungszeitraum(k.heute),
   ]);
-  const heute = { year: kalenderjahr(k.heute), month: Number(k.heute.slice(5, 7)) };
-  const ab = offen ? monthsOfPeriod(offen)[0]! : heute;
-  const liste = offeneUstZeitraeume({ ab, bis: k.bis, frequencies, dauerfrist, abgegeben, bundesland: k.bundesland }).filter((z) => !k.kleinunternehmer(z.von));
+  const beginn = periodKey(erster);
+  const ab = parsePeriodKey([beginn, buchungsmonat, k.heute.slice(0, 7)].sort()[0]!)!;
+  const liste = offeneUstZeitraeume({ ab, bis: k.bis, frequencies, dauerfrist, abgegeben, bundesland: k.bundesland }).filter(
+    (z) => !k.kleinunternehmer(z.von) && (z.faellig >= k.heute || periodKey(lastMonthOfPeriod(z.zeitraum)) >= beginn),
+  );
   const ergebnis: (UstZeitraum & { gebucht: Cents })[] = [];
   // Nacheinander: jede Rechnung liest das ganze Journal des Zeitraums
   for (const z of liste) {

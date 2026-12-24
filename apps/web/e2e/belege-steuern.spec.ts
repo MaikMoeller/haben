@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { TEST_PIN, testZertifikatsdatei } from "../src/test-fixtures/elster-zertifikat.ts";
 import { YEAR } from "./daten.ts";
-import { durchlaufSeite, einrichten } from "./einrichtung.ts";
+import { durchlaufSeite, einrichten, ohneAxeVerstoesse } from "./einrichtung.ts";
 import { abzugSichern } from "./abzug.ts";
 import { gehe } from "./warten.ts";
 
@@ -88,10 +88,22 @@ test("Für die Einkommensteuer: Gewinn, Einkunftsart und der Hinweis auf § 35 E
   await expect(est.getByRole("row", { name: /^Anlage/ })).toContainText("Anlage G");
   await expect(est.getByRole("row", { name: /^Einkunftsart/ })).toContainText("Gewerbebetrieb");
   await expect(est.getByRole("row", { name: /laut EÜR/ })).toContainText("€");
-  // Messbetrag und Gewerbesteuer stehen in den Bescheiden, nicht in der Buchhaltung: nur ein Hinweis, kein Feld
   await expect(est.getByText(/Steuerermäßigung nach § 35 EStG/)).toBeVisible();
   await expect(est.getByRole("textbox")).toHaveCount(0);
   await expect(est.getByRole("region", { name: `Anlage G ${YEAR - 1} in Mein ELSTER` })).toBeVisible();
   // Abgeben lässt sich die Einkommensteuererklärung nur in Mein ELSTER: keine Karte zum Senden oder Vermerken
   await expect(page.getByRole("button", { name: /Einkommensteuererklärung/ })).toHaveCount(0);
+
+  // Gewerbesteuer (#3638): Angaben speichern, dann stehen Messbetrag und Gewerbesteuer für Anlage G da, der Bescheid geht vor
+  const gewst = page.getByRole("region", { name: `Gewerbesteuer ${YEAR - 1}`, exact: true });
+  await expect(gewst.getByRole("table")).toHaveCount(0);
+  await expect(est.getByRole("row", { name: /^Gewerbesteuer-Messbetrag/ })).toHaveCount(0);
+  await gewst.getByLabel("Hebesatz der Gemeinde (%)").fill("400");
+  await gewst.getByLabel("Steuermessbetrag laut Bescheid").fill("1.190,00");
+  await gewst.getByRole("button", { name: "Angaben speichern" }).click();
+  await expect(gewst.getByText("Angaben gespeichert.")).toBeVisible();
+  await expect(gewst.getByRole("row", { name: /^Gewerbesteuer \(Hebesatz 400 %\)/ })).toBeVisible();
+  await expect(est.getByRole("row", { name: /^Gewerbesteuer-Messbetrag laut Bescheid/ })).toContainText("1.190,00");
+  await expect(est.getByRole("row", { name: /^Tatsächlich zu zahlende Gewerbesteuer laut Rechnung von Haben/ })).toContainText("€");
+  await ohneAxeVerstoesse(page, [`/jahreserklaerung/${YEAR - 1}`]);
 });

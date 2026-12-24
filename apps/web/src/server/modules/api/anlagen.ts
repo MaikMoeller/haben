@@ -1,4 +1,13 @@
-import { ASSET_KIND_KEYS, ASSET_METHOD_KEYS, inBasisPoints, inCents, sichtbareAnlagen, wirtschaftsjahrZu, type ScheduleYear } from "@haben/core";
+import {
+  ASSET_KIND_KEYS,
+  ASSET_METHOD_KEYS,
+  inBasisPoints,
+  inCents,
+  sichtbareAnlagen,
+  wirtschaftsjahrNummer,
+  wirtschaftsjahrZu,
+  type ScheduleYear,
+} from "@haben/core";
 import { z } from "zod";
 import { ERSTES_JAHR, LETZTES_JAHR } from "../../../lib/jahre.ts";
 import { getAsset, listAssets, type Asset } from "../buchhaltung/index.ts";
@@ -119,7 +128,7 @@ async function listAssetsHandler(request: ApiRequest): Promise<ApiResult> {
   const { limit, offset } = query.data;
   const { wirtschaftsjahrBeginn: beginnMonat } = await loadCompany();
   const year = query.data.year ?? wirtschaftsjahrZu(request.today, { beginnMonat }).jahr;
-  const disposed = (asset: Asset) => asset.disposalDate !== null && wirtschaftsjahrZu(asset.disposalDate, { beginnMonat }).jahr <= year;
+  const disposed = (asset: Asset) => asset.disposalDate !== null && wirtschaftsjahrNummer(asset.disposalDate, beginnMonat) <= year;
   const matching = sichtbareAnlagen(await listAssets(year), year).filter(
     (asset) => !query.data.status || (query.data.status === "disposed") === disposed(asset),
   );

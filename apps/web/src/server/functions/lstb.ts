@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { elsterClient, elsterMode, loadActiveCertificate, starteAuftrag } from "../modules/elster/index.ts";
+import { elsterClient, elsterMode, loadActiveCertificate, SPERRE, starteAuftrag, unklareUebermittlungen } from "../modules/elster/index.ts";
 import { lstbStornoSchema, lstbSubmitSchema, lstbUebersicht, lstbVermerkSchema, stornoLstb, submitLstb, vermerkeLstb } from "../modules/lohn/index.ts";
 import { env } from "../env.ts";
 import { authMiddleware } from "../middleware.ts";
@@ -13,10 +13,12 @@ export const getLstb = createServerFn({ method: "GET" })
   .handler(async ({ data: year }) => {
     const heute = today();
     const [uebersicht, certificate] = await Promise.all([lstbUebersicht(year, heute), loadActiveCertificate()]);
+    const unklar = await unklareUebermittlungen(Object.fromEntries(uebersicht.mitarbeiter.map((m) => [m.id, SPERRE.lstb(m.id, year)])));
     return {
       ...uebersicht,
       mitarbeiter: uebersicht.mitarbeiter.map((m) => ({
         ...m,
+        unklar: unklar[m.id] ?? null,
         // Ohne XML, Protokoll und Angaben: Die Seite zeigt nur, was wann übermittelt wurde
         verlauf: m.verlauf.map((s) => ({
           id: s.id,

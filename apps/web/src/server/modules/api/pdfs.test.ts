@@ -107,16 +107,15 @@ describe.skipIf(!testDatabaseUrl)("REST-API GET /rechnungen/{id}/pdf und /angebo
     return bytes;
   }
 
-  it("liefert das beim Festschreiben gespeicherte PDF der Rechnung, mit dem Namen wie im Anhang der E-Mail", async () => {
+  it("liefert das beim Festschreiben gespeicherte PDF der Rechnung, mit dem Betrieb im Dateinamen", async () => {
     const invoice = await finalInvoice();
-    const bytes = await expectPdf(await get(await token(["rechnungen:lesen"]), `/rechnungen/${invoice.id}/pdf`), `Rechnung-${invoice.number}.pdf`);
+    const bytes = await expectPdf(await get(await token(["rechnungen:lesen"]), `/rechnungen/${invoice.id}/pdf`), `Rechnung-${invoice.number}-Testfirma.pdf`);
     const [stored] = await sql<{ pdf: Uint8Array | null; pdfSha256: string }[]>`select pdf, pdf_sha256 as "pdfSha256" from invoices where id = ${invoice.id}`;
     expect(Buffer.from(bytes).equals(await pdfOf(stored!))).toBe(true);
     // Das Recht für Entwürfe schließt Lesen ein
     expect((await get(await token(["rechnungen:entwuerfe"]), `/rechnungen/${invoice.id}/pdf`)).status).toBe(200);
-    // Englische Rechnung nutzt invoiceFilename() wie der E-Mail-Anhang
     const enInvoice = await finalInvoice("en", "A-2");
-    await expectPdf(await get(await token(["rechnungen:lesen"]), `/rechnungen/${enInvoice.id}/pdf`), `Invoice-${enInvoice.number}.pdf`);
+    await expectPdf(await get(await token(["rechnungen:lesen"]), `/rechnungen/${enInvoice.id}/pdf`), `Invoice-${enInvoice.number}-Testfirma.pdf`);
   });
 
   it("Entwurf 409, unbekannte Rechnung 404, ohne Recht 403", async () => {
@@ -143,7 +142,9 @@ describe.skipIf(!testDatabaseUrl)("REST-API GET /rechnungen/{id}/pdf und /angebo
     expect((await get(lesen, `/angebote/${created.id}/pdf`)).status).toBe(409);
 
     const final = await rechnungen.finalizeQuote(actor, created.id);
-    await expectPdf(await get(lesen, `/angebote/${final.id}/pdf`), `Angebot-${final.number}.pdf`);
+    // Der Name vom Festschreiben, auch nach einer Umbenennung (#2535)
+    await sql`update company set name = 'Neuer Name GmbH' where id = 1`;
+    await expectPdf(await get(lesen, `/angebote/${final.id}/pdf`), `Angebot-${final.number}-Testfirma.pdf`);
     expect((await get(await token(["rechnungen:lesen"]), `/angebote/${final.id}/pdf`)).status).toBe(403);
     expect((await get(lesen, "/angebote/00000000-0000-4000-8000-000000000000/pdf")).status).toBe(404);
   });

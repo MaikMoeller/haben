@@ -95,7 +95,7 @@ export function DocumentStatus({
   // Ohne Auslesung bleibt der Beleg liegen, bis jemand die Angaben von Hand einträgt
   if (extractionStatus === "fehler")
     return (
-      <Status tone="warn" emphasis="urgent" detail="Auslesen fehlgeschlagen">
+      <Status tone="warn" emphasis="urgent" detail="nicht ausgelesen">
         {text}
       </Status>
     );

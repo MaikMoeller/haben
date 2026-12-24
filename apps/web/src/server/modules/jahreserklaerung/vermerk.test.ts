@@ -8,7 +8,7 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
  * (WISO, Accountable). Der Vermerk hält Tag, Transferticket, Betrag und Protokoll fest, damit die Frist erledigt ist.
  */
 describe.skipIf(!testDatabaseUrl)("Jahreserklärungen: Abgabe vermerken (Postgres)", () => {
-  let annual: typeof import("./annual.ts");
+  let annual: typeof import("./index.ts");
   let ustErklaerung: typeof import("./ust-erklaerung.ts");
   let jahresvermerk: typeof import("./vermerk.ts");
   let sql: postgres.Sql;
@@ -18,7 +18,7 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen: Abgabe vermerken (Postgre
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    annual = await import("./annual.ts");
+    annual = await import("./index.ts");
     ustErklaerung = await import("./ust-erklaerung.ts");
     jahresvermerk = await import("./vermerk.ts");
   }, 30_000);

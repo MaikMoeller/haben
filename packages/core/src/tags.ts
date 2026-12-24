@@ -33,6 +33,17 @@ export function tagNameProblem(name: string): string | null {
 }
 
 /**
+ * Ein Name aus einem anderen Programm oder einer Datei, so angeglichen, dass er gilt: Kommas werden zu Leerzeichen, was
+ * über 40 Zeichen steht, fällt weg. null: Es bleibt kein Name übrig. Im Formular gilt das nicht, dort meldet
+ * `tagNameProblem` den Fehler und die Person entscheidet.
+ */
+export function fitTagName(text: string): string | null {
+  const name = tagName(text.replaceAll(",", " "));
+  // Abgeschnitten wird nach Zeichen wie in der Prüfung; steht dort ein Leerzeichen, endet der Name davor
+  return [...name].slice(0, TAG_NAME_MAX).join("").trim() || null;
+}
+
+/**
  * Schlüssel für die Eindeutigkeit, wie `lower(name)` im Index `tags_name_key`: „Messe“ und „messe“ sind derselbe Tag. Bei
  * wenigen Zeichen („İ“, Schluss-Sigma) schreibt Postgres anders klein als JavaScript; maßgeblich ist dort die Datenbank
  * (`ensureTags`), hier nur die Auswahl im Feld.

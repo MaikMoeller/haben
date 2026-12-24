@@ -25,6 +25,7 @@ import { KostenstellenAnsicht } from "./-auswertungen-kostenstellen.tsx";
 import { BetriebeAnsicht } from "./-auswertungen-betriebe.tsx";
 import { BetriebeUstAnsicht } from "./-auswertungen-betriebe-ust.tsx";
 import { BetriebeUstJahrAnsicht } from "./-auswertungen-betriebe-ust-jahr.tsx";
+import { SphaerenUmlage } from "./-sphaeren-umlage.tsx";
 import { SphaerenAnsicht } from "./-auswertungen-sphaeren.tsx";
 
 export const Route = createFileRoute("/_app/auswertungen")({
@@ -92,7 +93,13 @@ function ReportsPage() {
   const jahrOderLaufendes = jahr ?? laufendesJahr(wirtschaftsjahrBeginn);
   if (kostenstellen)
     return <KostenstellenAnsicht data={kostenstellen} jahr={jahrOderLaufendes} wj={wirtschaftsjahr} monat={monat} kost={kost} seite={seite ?? 1} />;
-  if (sphaeren) return <SphaerenAnsicht data={sphaeren} jahr={jahrOderLaufendes} wj={wirtschaftsjahr} monat={monat} gruppe={gruppe} seite={seite ?? 1} />;
+  if (sphaeren)
+    return (
+      <>
+        <SphaerenAnsicht data={sphaeren} jahr={jahrOderLaufendes} wj={wirtschaftsjahr} monat={monat} gruppe={gruppe} seite={seite ?? 1} />
+        {sphaeren.umlage && <SphaerenUmlage key={`${jahrOderLaufendes}-${seite}`} daten={sphaeren.umlage} />}
+      </>
+    );
   // Betriebe gibt es nur im Einzelunternehmen, das immer im Kalenderjahr rechnet; die Umsatzsteuer ohnehin (§ 16 Abs. 1 Satz 2 UStG)
   if (betriebeUstJahr) return <BetriebeUstJahrAnsicht data={betriebeUstJahr} jahr={jahrOderLaufendes} />;
   if (betriebeUst) return <BetriebeUstAnsicht data={betriebeUst} jahr={jahrOderLaufendes} />;

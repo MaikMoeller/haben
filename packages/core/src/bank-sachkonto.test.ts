@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankSachkonto, bankSachkontoIndex, bankSachkonten, geldkonto, istBankSachkonto } from "./bank-sachkonto.ts";
+import { bankSachkonto, bankSachkontoIndex, bankSachkonten, geldkonto, geldkontoNamen, istBankSachkonto, mitGeldkontoName } from "./bank-sachkonto.ts";
 import { ebilanzPosition } from "./ebilanz.ts";
 import { kontoImKontenrahmen } from "./kontenrahmen-wechsel.ts";
 import { kontenkennzahlen } from "./ledger.ts";
@@ -118,5 +118,38 @@ describe("Bank-Sachkonten in den Regeln der Buchhaltung", () => {
       saldo: soll - haben,
     });
     expect(kontenkennzahlen([row("1200", 10_000, 0), row("1201", 2_500, 500), row("1290", 1_000, 0)], 0).bank).toBe(12_000);
+  });
+});
+
+/*
+ * Name des Kontos aus „Bank“ an seinem Geldkonto (#3761): nur, wo genau ein Konto darauf bucht. Auf der Bank 1200 bzw. 1800
+ * buchen alle Konten ohne eigenes Sachkonto, sie bleibt auch bei nur einem ohne Namen.
+ */
+describe("Namen der Geldkonten", () => {
+  const konto = (name: string, teil: Partial<Parameters<typeof geldkonto>[1]> = {}) => ({
+    name,
+    ledgerIndex: null,
+    bankLedgerIndex: null,
+    cardClearingAccount: false,
+    ...teil,
+  });
+  const konten = [
+    konto("Geschäftskonto"),
+    konto("Rücklage", { bankLedgerIndex: 1 }),
+    konto("PayPal", { ledgerIndex: 1 }),
+    konto("Firmenkarte", { ledgerIndex: 2 }),
+    konto("Reisekarte", { cardClearingAccount: true }),
+  ];
+
+  it.each([
+    ["SKR03", { "1201": "Rücklage", "1361": "PayPal", "1362": "Firmenkarte", "1730": "Reisekarte" }],
+    ["SKR04", { "1801": "Rücklage", "1461": "PayPal", "1462": "Firmenkarte", "3610": "Reisekarte" }],
+  ] as const)("%s: je Geldkonto der Name, die Bank ohne", (kontenrahmen, namen) => {
+    expect(Object.fromEntries(geldkontoNamen(kontenrahmen, konten))).toEqual(namen);
+  });
+
+  it("setzt den Namen in Klammern hinter die Bezeichnung", () => {
+    expect(mitGeldkontoName("Bank", "Rücklage")).toBe("Bank (Rücklage)");
+    expect(mitGeldkontoName("Bank", undefined)).toBe("Bank");
   });
 });

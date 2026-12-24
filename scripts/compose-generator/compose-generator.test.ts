@@ -60,7 +60,9 @@ describe(".env", () => {
     ["Standard", standard],
     ["alle Optionen", { ...standard, ericAutoInstall: true, arm64: true, aiMode: "openai", backupMode: "s3", oidcOnly: true } satisfies Config],
   ])("enthält jede Variable aus deploy/compose.env.example (%s)", (_, cfg) => {
-    expect(Object.keys(variablen(envFile(cfg))).sort()).toEqual([...new Set(vorlage)].sort());
+    const env = variablen(envFile(cfg));
+    expect(Object.keys(env).sort()).toEqual([...new Set(vorlage)].sort());
+    expect(env.BACKUP_EXPORT).toBe("");
   });
 
   test("Datenbank-URLs wie in der Vorlage, mit dem App-Passwort", () => {

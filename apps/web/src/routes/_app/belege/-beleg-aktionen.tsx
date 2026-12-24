@@ -16,7 +16,7 @@ import { eintragenWort, type WortZiel } from "./-beleg-wort.ts";
 
 /** Rückfragen und Abläufe zu Buchen, Löschen und neu Auslesen */
 export function useBelegAktionen(f: DocumentFormState, data: Detail) {
-  const { readOnly, running, dirty, busy, run, pruefen, mitFeldfehlern, persist } = f;
+  const { readOnly, running, dirty, busy, run, pruefen, mitFeldfehlern, version, persist } = f;
   const { document: doc, navigation } = data;
   const router = useRouter();
   const navigate = useNavigate();
@@ -49,7 +49,7 @@ export function useBelegAktionen(f: DocumentFormState, data: Detail) {
     void run(async () => {
       await mitFeldfehlern(async () => {
         if (dirty) await persist();
-        await book({ data: { id: doc.id, gbrPartnerNumber: gesellschafterNoetig ? partnerNumber : undefined } });
+        await book({ data: { id: doc.id, version: version.current, gbrPartnerNumber: gesellschafterNoetig ? partnerNumber : undefined } });
       });
       // Weiter zum nächsten Beleg „Zu prüfen“; der gebuchte rückt in der Liste zu den gebuchten nach hinten
       if (weiter && navigation.nextOpenId) {

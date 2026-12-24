@@ -13,15 +13,15 @@ import { TaxRateField } from "../../../components/TaxRateField.tsx";
 import { taxRateDate } from "../../../lib/tax-rate-field.ts";
 import { SortableBlock, SortableList, useSortableList } from "../../../lib/use-sortable-list.tsx";
 import { useWidthStep } from "../../../lib/use-width-step.ts";
-import { AnlageFelder } from "./-beleg-anlage.tsx";
+import { AnlageFelder, AnlagegutWahl } from "./-beleg-anlage.tsx";
 import { BelegSummen } from "./-beleg-summen.tsx";
 import { type Basis, istAnteil, type PositionState } from "./-beleg-positionen.ts";
 import { entfernenUndFokus, PositionAktionen, positionHinzufuegen } from "./-beleg-positionen-aktionen.tsx";
-import { AnteilZeile, PrivatVorschlag, vorgabe } from "./-beleg-davon-privat.tsx";
+import { AnteilZeile, PrivatVorschlag } from "./-beleg-davon-privat.tsx";
 import { FlaecheZeile } from "./-beleg-flaeche-zeile.tsx";
 import type { Detail } from "./-beleg-vorschau.tsx";
 import type { DocumentFormState } from "./-beleg-zustand.ts";
-import { KategorieHinweis } from "./-beleg-kategorie-hinweis.tsx";
+import { eineKategorieText, KategorieHinweis, kategorieGewaehlt, PositionsHinweis } from "./-beleg-kategorie-hinweis.tsx";
 import {
   istHandy,
   PositionBlatt,
@@ -31,7 +31,7 @@ import {
   useHandy,
   usePositionBlatt,
 } from "./-beleg-positionen-handy.tsx";
-import { betragKopf, betragName, KostenstelleZelle, ohneKostenstelle, positionsNummern, verschobenAnsage } from "./-beleg-positionen-zellen.tsx";
+import { betragKopf, betragName, KostenstelleZelle, positionsNummern, verschobenAnsage } from "./-beleg-positionen-zellen.tsx";
 
 /*
  * Karte „Positionen“ (#1975, #355): je Position eine Linie mit Griff, Nummer, ⋯ und Mülleimer, darunter Kategorie,
@@ -91,7 +91,7 @@ export function Positionen({ f, data }: { f: DocumentFormState; data: Detail }) 
                   type="button"
                   className="btn positionen-neu"
                   onClick={() => positionHinzufuegen(f, blatt)}
-                  aria-describedby={nurEineKategorie(f) ? "nur-eine-kategorie" : undefined}
+                  aria-describedby={eineKategorieText(f) ? "nur-eine-kategorie" : undefined}
                 >
                   <Icon name="plus" size={16} />
                   Position hinzufügen
@@ -102,9 +102,7 @@ export function Positionen({ f, data }: { f: DocumentFormState; data: Detail }) 
                 </p>
               )}
               <span className="small muted">
-                {nurEineKategorie(f) && (
-                  <span id="nur-eine-kategorie">Mit {nurEineKategorie(f)} bucht Haben alle Positionen auf eine Kategorie. Mehrere gehen noch nicht. </span>
-                )}
+                {eineKategorieText(f) && <span id="nur-eine-kategorie">{eineKategorieText(f)} </span>}
                 Gutschriften gibst du mit Minus ein.
               </span>
             </div>
@@ -116,10 +114,6 @@ export function Positionen({ f, data }: { f: DocumentFormState; data: Detail }) 
     </fieldset>
   );
 }
-
-/** Innergemeinschaftlicher Erwerb und Fremdwährung buchen mit einer Kategorie (splitBookingIssues); null, wenn mehrere gehen */
-const nurEineKategorie = (f: DocumentFormState): string | null =>
-  f.reverseCharge === "ig_erwerb" ? "innergemeinschaftlichem Erwerb" : f.foreign ? "Fremdwährung" : null;
 
 /** Ein Privatanteil gehört zum Block der Position davor */
 const anteilFolgt = (list: PositionState[], i: number) => istAnteil(list[i]!);
@@ -310,14 +304,7 @@ function PositionsZeile({
               value={wahlWert(p.category, p.ownAccountId)}
               onChoose={(next) => {
                 const { category, ownAccountId } = ausWahl(next, data.ownAccounts);
-                updatePosition(p.key, {
-                  category: category as PositionState["category"],
-                  ownAccountId,
-                  // Einfuhrumsatzsteuer ist kein Aufwand, eine Entnahme keiner des Betriebs: ohne Kostenstelle (#313)
-                  ...(ohneKostenstelle(category) ? { kost1Id: "", kost2Id: "" } : {}),
-                  // Eine neu gewählte Kategorie mit Vorgabe der Firmendaten schlägt den Privatanteil vor (#2274), still gesetzt wird er nicht
-                  vorschlag: category !== p.category ? vorgabe(data, category) !== null : p.vorschlag,
-                });
+                updatePosition(p.key, kategorieGewaehlt(data, p, category as PositionState["category"], ownAccountId));
               }}
             />
           )}
@@ -373,9 +360,11 @@ function PositionsZeile({
           extra={eigeneSaetze}
         />
       </div>
+      <AnlagegutWahl f={f} p={p} nummer={nummer} />
       {p.category === PRIVATENTNAHME && (
         <p className="small muted position-hinweis">Privat: keine Betriebsausgabe, keine Vorsteuer. Gebucht wird brutto als Entnahme.</p>
       )}
+      <PositionsHinweis f={f} data={data} p={p} nummer={nummer} />
       <PrivatVorschlag f={f} data={data} p={p} />
     </div>
   );

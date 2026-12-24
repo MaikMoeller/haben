@@ -21,10 +21,12 @@ export interface AusgelesenLautBeleg {
 export function lautBelegAus(felder: {
   amounts: readonly { taxRate: BasisPoints; tax: Cents }[];
   statedGross?: Cents | null;
+  gesamtGerechnet?: boolean;
   positionen?: readonly unknown[];
 }): AusgelesenLautBeleg {
   return {
-    gesamt: felder.statedGross ?? null,
+    // Ein gerechnetes Gesamt steht nicht auf dem Beleg, also nicht als „so ausgelesen“ markieren (#2805)
+    gesamt: felder.gesamtGerechnet ? null : (felder.statedGross ?? null),
     steuer: Object.fromEntries(felder.amounts.map((a) => [a.taxRate, a.tax])),
     zeilen: (felder.positionen?.length ?? 0) > 0,
   };

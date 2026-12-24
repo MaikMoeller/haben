@@ -25,6 +25,25 @@ if grep -q ' /var/lib/postgresql/data ' /proc/self/mountinfo; then
 else
   base=/var/lib/postgresql
 fi
+# Das äußere Volume darf bei verlorener Konfiguration nie als leere, unverschlüsselte Datenbank starten.
+case "${HABEN_DB_LOCK:-false}" in
+  true)
+    ulimit -c 0
+    flock --no-fork --nonblock "$base" bun /opt/haben-db/sperre.ts "$base"
+    base="$base/.haben-luks/daten"
+    if ! mountpoint -q "$base"; then
+      log "Verschlüsseltes Datenverzeichnis fehlt."
+      exit 1
+    fi
+    ;;
+  false)
+    if [ -e "$base/.haben-luks" ] || [ -L "$base/.haben-luks" ]; then
+      log "Verschlüsseltes Volume braucht HABEN_DB_LOCK=true."
+      exit 1
+    fi
+    ;;
+  *) log "HABEN_DB_LOCK muss true oder false sein."; exit 1 ;;
+esac
 export PGDATA="$base/$PG_MAJOR/docker"
 
 # Neuester Bestand einer älteren Version: direkt im Volume (alte Anordnung) oder in <Version>/docker

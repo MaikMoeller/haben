@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Fragment, useState, type ReactNode } from "react";
 import type { ConfirmFact } from "../../components/ConfirmDialog.tsx";
 import { ElsterSubmit, type SendeBestaetigung } from "../../components/ElsterSubmit.tsx";
+import { ERST_KLAEREN, UebermittlungKlaeren } from "../../components/UebermittlungKlaeren.tsx";
 import { elsterNotice, finanzamtFakten, type ElsterKind } from "../../lib/elster.ts";
 import { PURPOSE_SHORT } from "../../lib/kontozweck.ts";
 import { useAction } from "../../lib/use-action.ts";
@@ -23,6 +24,7 @@ export function MessageForm({ data }: { data: Data }) {
   return (
     <SendPanel
       data={data}
+      thema="nachricht"
       ready={ready}
       bestaetigung={{
         titel: "Nachricht an das Finanzamt senden?",
@@ -78,6 +80,7 @@ export function BankChangeForm({ data }: { data: Data }) {
   return (
     <SendPanel
       data={data}
+      thema="bankverbindung"
       ready={ready}
       bestaetigung={{
         titel: "Bankverbindung an das Finanzamt senden?",
@@ -189,6 +192,7 @@ export function BankChangeForm({ data }: { data: Data }) {
 /** Links der Inhalt, rechts Prüfen, Testen und Senden */
 export function SendPanel({
   data,
+  thema,
   ready,
   bestaetigung,
   footer,
@@ -196,6 +200,8 @@ export function SendPanel({
   children,
 }: {
   data: Data;
+  /** Unklar ist eine Übermittlung je Thema; eine Nachricht hält den Antrag nicht auf */
+  thema: keyof Data["unklar"];
   ready: boolean;
   bestaetigung: SendeBestaetigung & { fakten: readonly ConfirmFact[] };
   footer: string;
@@ -204,24 +210,29 @@ export function SendPanel({
 }) {
   const router = useRouter();
   const { busy, notice, setNotice, run } = useAction();
+  const unklar = data.unklar[thema];
   return (
     <div className="grid-main">
       {children}
-      <ElsterSubmit
-        setup={data}
-        title="Über ELSTER senden"
-        ready={ready}
-        busy={busy}
-        notice={notice}
-        bestaetigung={bestaetigung}
-        footer={footer}
-        onSubmit={(kind, pin) =>
-          run(async () => {
-            setNotice(elsterNotice(kind, await send(kind, pin), "An das Finanzamt gesendet."));
-            await router.invalidate();
-          })
-        }
-      />
+      <div className="stack">
+        <UebermittlungKlaeren unklar={unklar} />
+        <ElsterSubmit
+          setup={data}
+          title="Über ELSTER senden"
+          ready={ready}
+          busy={busy}
+          notice={notice}
+          lockedHint={unklar ? ERST_KLAEREN : undefined}
+          bestaetigung={bestaetigung}
+          footer={footer}
+          onSubmit={(kind, pin) =>
+            run(async () => {
+              setNotice(elsterNotice(kind, await send(kind, pin), "An das Finanzamt gesendet."));
+              await router.invalidate();
+            })
+          }
+        />
+      </div>
     </div>
   );
 }

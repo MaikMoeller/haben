@@ -16,30 +16,12 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { advancePayments } from "./advance-payments.ts";
-import { invoiceTotalsById } from "./invoice-taxes.ts";
 import { nettoErloesPositionen, schlussAbschlagKostenstellen } from "./rechnungs-kostenstellen.ts";
+import { kette, type NeuerBeleg } from "./advance-vat-kette.ts";
 import { invoiceTaxReader, korrekturVorStart } from "./invoice-tax.ts";
 import { UserError } from "../../errors.ts";
 
 type Invoice = typeof schema.invoices.$inferSelect;
-
-/** Festgeschriebene Korrektur- und Stornokette, ohne irgendeinen alten Beleg zu verändern. */
-export async function family(originalId: string, q: Db | Tx): Promise<Invoice[]> {
-  const ids = await q.execute<{ id: string }>(sql`with recursive chain as (
-    select id from invoices where id = ${originalId}
-    union select i.id from invoices i join chain c on i.corrects_id = c.id or (i.variant is null and i.replaces_invoice_id = c.id)
-      where i.status = 'final'
-  ) select id from chain`);
-  return q
-    .select()
-    .from(schema.invoices)
-    .where(
-      inArray(
-        schema.invoices.id,
-        [...ids].map((r) => r.id),
-      ),
-    );
-}
 
 export const negate = (shares: readonly TaxShare[]) => shares.map((share) => ({ ...share, base: -share.base, tax: -share.tax }));
 
@@ -255,18 +237,15 @@ export async function loadAdvanceVatPlan(
   q: Db | Tx = db,
   taxes = invoiceTaxReader(q),
   previewYear?: number,
+  neu?: NeuerBeleg,
 ): Promise<ManagedAdvancePlan> {
   // Die Festschreibung kann den Verfahrensmarker gerade erst gesetzt haben; der Vorher-Lader hält noch den Entwurf.
-  const [original] = await q.select().from(schema.invoices).where(eq(schema.invoices.id, reference.id));
+  const [original] = neu?.invoice.id === reference.id ? [neu.invoice] : await q.select().from(schema.invoices).where(eq(schema.invoices.id, reference.id));
   if (!original) throw new UserError("Die ursprüngliche Anzahlungsrechnung fehlt.");
   if (ausAltenBuechern(original)) return { original, kind: "refund", invoiceIds: new Set(), changes: [], postingChanges: [], balanceChanges: [] };
-  const invoices = await family(original.id, q);
+  const { invoices, totals } = await kette(original.id, q, neu);
   const replaced = new Set(invoices.flatMap((invoice) => (invoice.variant === null && invoice.replacesInvoiceId ? [invoice.replacesInvoiceId] : [])));
   const corrections = invoices.filter((invoice) => !(invoice.kind === "storno" && invoice.correctsId && replaced.has(invoice.correctsId)));
-  const totals = await invoiceTotalsById(
-    invoices.map((i) => i.id),
-    q,
-  );
   const events = await paymentEvents(invoices, q);
   const total = totals.get(original.id)!.taxes;
   if (refundOnly(original)) return refundPlan(original, corrections, totals, events, taxes);
@@ -281,8 +260,9 @@ export async function loadAdvanceVatPlan(
   const normal = original.variant === null && original.advanceAccounting === "deferred";
   const performance = await planPerformance(original, invoices, corrections, q, taxes, transition, bilanz);
   const correctionsById = new Map(corrections.map((invoice) => [invoice.id, invoice]));
+  const erloese = (invoice: Invoice) => nettoErloesPositionen(q, invoice, totals.get(invoice.id)!, neu?.invoice.id === invoice.id ? neu.lines : undefined);
   for (const { invoiceId, ...event } of correctionEvents(original, corrections, totals)) {
-    const erloesPositionen = bilanz && normal ? await nettoErloesPositionen(q, correctionsById.get(invoiceId)!, totals.get(invoiceId)!) : undefined;
+    const erloesPositionen = bilanz && normal ? await erloese(correctionsById.get(invoiceId)!) : undefined;
     events.push({ ...event, erloesPositionen });
   }
   const special = sonderumsatzNachLeistung(original);
@@ -325,7 +305,7 @@ export async function loadAdvanceVatPlan(
             company!.kontenrahmen,
             original.taxTreatment,
             original.taxDetails?.assetDisposal ?? false,
-            normal ? await nettoErloesPositionen(q, original, totals.get(original.id)!) : undefined,
+            normal ? await erloese(original) : undefined,
           )
         : [],
   };

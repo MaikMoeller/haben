@@ -15,7 +15,15 @@ vi.mock("@tanstack/react-router", async (original) => ({
  * Hinweis, dieselbe Rückfrage wie unter Anlagen mit Zahl der Anlagen und Summe der AfA.
  */
 
-const stand = (teil: Partial<AfaBuchenStand> = {}): AfaBuchenStand => ({ jahr: 2025, anlagen: 2, summe: 720_000, fahrzeuge: [], buchbar: true, ...teil });
+const stand = (teil: Partial<AfaBuchenStand> = {}): AfaBuchenStand => ({
+  jahr: 2025,
+  anlagen: 2,
+  summe: 720_000,
+  restbuchwert: 0,
+  fahrzeuge: [],
+  buchbar: true,
+  ...teil,
+});
 
 describe("afaBuchenTexte (#2884)", () => {
   it("benennt Knopf und Rückfrage nach dem, was gebucht wird, und nennt Zahl und Summe", () => {
