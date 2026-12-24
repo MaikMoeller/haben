@@ -56,6 +56,16 @@ describe("Verlauf der Jahreserklärung (#3926)", () => {
     expect(zeile).toBe("Anlage EÜR vermerkt 03.06.2026, 09:15, Ticket et7f3k9m2q8w4x1z Protokoll (öffnet in neuem Tab) Abgegeben 12.05.2026");
   });
 
+  it("zeigt den Vermerk ruhig mit dem Ton „ok“", () => {
+    const html = renderToStaticMarkup(createElement(History, { data: { year: 2025, history: [vermerk] } as Data }));
+    expect(html).toContain("status status-ok status-edge");
+  });
+
+  it("kennzeichnet eine Berichtigung aus Haben als solche", () => {
+    const [zeile] = zeilen([eintrag({ id: "b", kind: "send", correctsId: "a", createdAt: new Date("2026-06-05T08:30:00Z") })]);
+    expect(zeile).toContain("Übermittlung (Berichtigung)");
+  });
+
   // Die Spalte darf leer sein (die Karte der Erklärung sagt dann „Tag der Abgabe nicht vermerkt“): kein erfundenes Datum
   it("nennt ohne gespeicherten Tag keinen", () => {
     const [zeile] = zeilen([{ ...vermerk, filedOn: null }]);
