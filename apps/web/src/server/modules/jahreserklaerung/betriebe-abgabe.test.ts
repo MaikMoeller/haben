@@ -731,6 +731,16 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR je Betrieb abgeben (Postgres, #48
     expect(tag(zeile!.request_xml, "E6000017")).toBe("Beratung für Übersetzer A");
   }, 120_000);
 
+  it("auch annualXml selbst weist einen Betriebsnamen zurück, der durch „…“ auf 27 Zeichen wächst (#3715)", async () => {
+    await reset();
+    await sql`update betriebe set name = 'Handel und Beratung usw.…' where id = ${ber}`;
+    const { annualXml } = await import("./erklaerung-xml.ts");
+    const { listBetriebe } = await import("../kostenstellen/index.ts");
+    const betrieb = (await listBetriebe()).find((b) => b.id === ber)!;
+    const checked = { company: await stammdaten.loadCompany(), data: await annual.euerYear(YEAR, ber), betrieb };
+    await expect(annualXml("euer", YEAR, checked, true, "00000")).rejects.toThrow(/mehr als 25 Zeichen/);
+  }, 120_000);
+
   it("ohne Anlage EÜR aus den Firmendaten gibt es keinen Hinweis zur Länge: mit Betrieben, im Bilanzjahr, bei GmbH und UG (#3715)", async () => {
     await reset();
     await sql`update company set taetigkeit = ${"x".repeat(26)}`;
