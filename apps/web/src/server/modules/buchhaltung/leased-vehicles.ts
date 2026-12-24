@@ -155,13 +155,20 @@ export async function deleteLeasedVehicle(actor: string, id: string): Promise<vo
   });
 }
 
-/** Privatnutzung der Fahrzeuge in einem Monat für die Voranmeldung (Kz 81), je Fahrzeug */
+/** Privatnutzung der Fahrzeuge für die Voranmeldung (Kz 81), je Fahrzeug; liest das Jahr einmal, danach je Monat */
+export async function vehiclePrivateUseByMonth(year: number, q: Db | Tx = db) {
+  const vehicles = await listLeasedVehicles(year, q);
+  return (month: number) =>
+    vehicles.flatMap((vehicle) => {
+      const index = vehicle.privateUseYear.months.indexOf(month);
+      const used = index >= 0 ? vehicle.privateUseYear.byMonth[index]! : null;
+      return used && used.vatBase !== 0 ? [{ vehicleId: vehicle.id, name: vehicle.name, base: used.vatBase, tax: used.vat }] : [];
+    });
+}
+
+/** Privatnutzung der Fahrzeuge in einem Monat (vehiclePrivateUseByMonth) */
 export async function vehiclePrivateUseForMonth(year: number, month: number, q: Db | Tx = db) {
-  return (await listLeasedVehicles(year, q)).flatMap((vehicle) => {
-    const index = vehicle.privateUseYear.months.indexOf(month);
-    const used = index >= 0 ? vehicle.privateUseYear.byMonth[index]! : null;
-    return used && used.vatBase !== 0 ? [{ vehicleId: vehicle.id, name: vehicle.name, base: used.vatBase, tax: used.vat }] : [];
-  });
+  return (await vehiclePrivateUseByMonth(year, q))(month);
 }
 
 /** Privatnutzung der Fahrzeuge im Jahr für die EÜR: Entnahme und Umsatzsteuer darauf */
