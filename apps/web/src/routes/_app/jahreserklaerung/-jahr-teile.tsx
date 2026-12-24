@@ -6,10 +6,10 @@ import { useAfaBuchen } from "../../../components/AfaBuchen.tsx";
 import { NewTabLink } from "../../../components/NewTabLink.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { ELSTER_KIND_LABEL, filingState, jahresergebnisFakt } from "../../../lib/elster.ts";
-import { formatDate } from "../../../lib/format.ts";
+import { formatDate, formatDateTime } from "../../../lib/format.ts";
 import { ohneAfa } from "../../../lib/offene-afa.ts";
 import { ScrollTable } from "../../../components/ScrollTable.tsx";
-import { HistoryList, outcomeError, outcomeStatus, outcomeTicket } from "../../../components/HistoryList.tsx";
+import { type HistoryEntry, HistoryList, outcomeError, outcomeStatus, outcomeTicket } from "../../../components/HistoryList.tsx";
 import { issuesCount, TaxReturnCard } from "../../../components/jahreserklaerung/TaxReturnCard.tsx";
 import { cardIssues, sperrgrund } from "../../../components/jahreserklaerung/TaxReturnIssues.tsx";
 import { ErklaerteZeilen } from "../../../components/jahreserklaerung/ErklaerteZeilen.tsx";
@@ -249,18 +249,30 @@ export function History({ data }: { data: Data }) {
           Noch nichts geprüft oder gesendet.
         </p>
       ) : (
-        <HistoryList
-          entries={data.history.map((entry) => ({
-            id: entry.id,
-            // Je Betrieb steht eine eigene Anlage EÜR im Verlauf: der Name sagt, welche, auch wenn die Betriebe danach ausgeschaltet sind
-            title: [FORM_LABEL[entry.form], entry.betriebName].filter(Boolean).join(" · "),
-            facts: [`${ELSTER_KIND_LABEL[entry.kind]}${entry.correctsId ? " (Berichtigung)" : ""}`, outcomeTicket(entry)],
-            error: outcomeError(entry),
-            protocolHref: entry.hasPdf ? `/api/protokoll/${entry.id}` : undefined,
-            status: outcomeStatus(entry.ok, entry.createdAt),
-          }))}
-        />
+        <HistoryList entries={historyEntries(data.history)} />
       )}
     </section>
   );
+}
+
+/** Vermerke außerhalb von Haben zuerst, damit sie beim Kürzen sichtbar bleiben (DESIGN.md, Verlauf), danach die Versuche aus Haben */
+function historyEntries(history: Data["history"]): HistoryEntry[] {
+  return history.toSorted((a, b) => Number(b.kind === "vermerk") - Number(a.kind === "vermerk")).map(historyEntry);
+}
+
+function historyEntry(entry: Data["history"][number]): HistoryEntry {
+  const vermerk = entry.kind === "vermerk";
+  return {
+    id: entry.id,
+    // Je Betrieb steht eine eigene Anlage EÜR im Verlauf: der Name sagt, welche, auch wenn die Betriebe danach ausgeschaltet sind
+    title: [FORM_LABEL[entry.form], entry.betriebName].filter(Boolean).join(" · "),
+    facts: [
+      vermerk ? `vermerkt ${formatDateTime(entry.createdAt)}` : `${ELSTER_KIND_LABEL[entry.kind]}${entry.correctsId ? " (Berichtigung)" : ""}`,
+      outcomeTicket(entry),
+    ],
+    error: outcomeError(entry),
+    protocolHref: entry.hasPdf ? `/api/protokoll/${entry.id}` : undefined,
+    // Beim Vermerk zählt der Tag laut Protokoll, nicht der der Erfassung
+    status: vermerk ? { label: "Abgegeben", tone: "ok", detail: entry.filedOn ? formatDate(entry.filedOn) : "" } : outcomeStatus(entry.ok, entry.createdAt),
+  };
 }
