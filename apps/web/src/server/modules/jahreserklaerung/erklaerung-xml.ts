@@ -4,6 +4,7 @@ import { ZEHN_TAGE_REGEL } from "../auswertungen/index.ts";
 import { PRODUKT_VERSION } from "../elster/index.ts";
 import type { Betrieb } from "../kostenstellen/index.ts";
 import { type loadCompany, versteuerungForYear } from "../stammdaten/index.ts";
+import { artDesBetriebsLaenge } from "./erklaerung-hinweise.ts";
 import type { AnnualForm, EuerYear } from "./typen.ts";
 import type { UstYear } from "./ust-erklaerung.ts";
 
@@ -65,7 +66,7 @@ export async function annualXml(form: AnnualForm, year: number, { company, data,
  */
 function betriebAllgemein(company: Checked["company"], betrieb: Betrieb) {
   // E6000017 ist im Schema E77 auf 25 Zeichen begrenzt; ERiC lehnt mehr ab. Die Tätigkeit der Firma ohne Betriebe prüft checkAnnual (taetigkeitIssues).
-  if ([...betrieb.name].length > ART_DES_BETRIEBS_MAX)
+  if (artDesBetriebsLaenge(betrieb.name) > ART_DES_BETRIEBS_MAX)
     throw new ElsterEingabeError(`Die Art des Betriebs „${betrieb.name}“ hat mehr als ${ART_DES_BETRIEBS_MAX} Zeichen.`);
   return {
     artDesBetriebs: betrieb.name,

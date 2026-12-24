@@ -1,6 +1,7 @@
 export * from "./types.ts";
 export * from "./ticket.ts";
 export * from "./xml.ts";
+export { zeichenErsetzen } from "./zeichensatz.ts";
 export * from "./dauerfrist.ts";
 export * from "./zm.ts";
 export * from "./erklaerung.ts";

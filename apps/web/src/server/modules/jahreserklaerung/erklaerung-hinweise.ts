@@ -1,5 +1,5 @@
 import { ART_DES_BETRIEBS_MAX, formatEuro, kalenderjahr } from "@haben/core";
-import { ERSTES_ERKLAERUNGSJAHR } from "@haben/elster";
+import { ERSTES_ERKLAERUNGSJAHR, zeichenErsetzen } from "@haben/elster";
 import type { Betrieb } from "../kostenstellen/index.ts";
 import { companyIssuesWithField, type Company, type CompanyField } from "../stammdaten/index.ts";
 import type { Issue } from "./typen.ts";
@@ -12,12 +12,12 @@ export function companyDataIssues(company: Company, weitere: CompanyField[] = []
   return companyIssuesWithField(company, weitere).map(({ text, feld }) => ({ tone: "fehler", text, link: "/einstellungen", bereich: "firma", feld }));
 }
 
-/** Länge der Art des Betriebs in Zeichen, wie sie in die Anlage EÜR geht (E6000017) */
-const artDesBetriebsLaenge = (text: string): number => [...text.trim()].length;
+/** Länge der Art des Betriebs, wie sie in die Anlage EÜR geht (E6000017): nach dem Ersetzen, aus „…“ werden dabei drei Zeichen */
+export const artDesBetriebsLaenge = (text: string): number => [...zeichenErsetzen(text.trim())].length;
 
 /**
  * Ist die Art des Betriebs aus den Firmendaten zu lang für die Anlage EÜR (#3715)? In den Firmendaten darf sie 100 Zeichen haben, weil auch
- * andere Erklärungen sie nehmen. Mit eingeschalteten Betrieben zählt stattdessen der Name des Betriebs (betriebIssues).
+ * andere Erklärungen sie nehmen. Geht die Anlage EÜR je Betrieb raus, zählt stattdessen der Name des Betriebs (betriebIssues).
  */
 export function taetigkeitIssues(company: Company): Issue[] {
   const laenge = artDesBetriebsLaenge(company.taetigkeit);

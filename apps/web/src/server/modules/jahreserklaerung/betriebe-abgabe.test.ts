@@ -708,6 +708,29 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR je Betrieb abgeben (Postgres, #48
     expect(tag(zeile!.request_xml, "E6000017")).toBe(genau);
   }, 120_000);
 
+  // ELSTER bekommt den Text nach zeichenErsetzen: „…“ wird zu drei Zeichen, ein zerlegter Umlaut (macOS) zu einem
+  it("zählt die Art des Betriebs so, wie sie an ELSTER geht, in den Firmendaten und am Betrieb (#3715)", async () => {
+    const laenger = "Handel und Beratung usw.…";
+    const kuerzer = "Beratung für Übersetzer A".normalize("NFD");
+    expect([[...laenger].length, [...kuerzer].length]).toEqual([25, 27]);
+
+    await reset(false);
+    await sql`update company set taetigkeit = ${laenger}`;
+    expect(zuLang((await annual.annualOverview(YEAR, TODAY)).euer.issues).map((i) => i.text)).toEqual([expect.stringContaining("(27 von 25 Zeichen)")]);
+    expect(await nurPruefen(YEAR)).toEqual({ ergebnis: expect.stringMatching(ZU_LANG), aufrufe: 0 });
+    await sql`update company set taetigkeit = ${kuerzer}`;
+    expect(zuLang((await annual.annualOverview(YEAR, TODAY)).euer.issues)).toEqual([]);
+    expect(await nurPruefen(YEAR)).toEqual({ ergebnis: "ok", aufrufe: 1 });
+
+    await reset();
+    await sql`update betriebe set name = ${laenger} where id = ${ber}`;
+    await expect(abgabe("validate", ber)).rejects.toThrow(/zu lang \(27 von 25 Zeichen\)/);
+    await sql`update betriebe set name = ${kuerzer} where id = ${ber}`;
+    expect((await abgabe("validate", ber)).ok).toBe(true);
+    const [zeile] = await sql<{ request_xml: string }[]>`select request_xml from annual_submissions where form = 'euer'`;
+    expect(tag(zeile!.request_xml, "E6000017")).toBe("Beratung für Übersetzer A");
+  }, 120_000);
+
   it("ohne Anlage EÜR aus den Firmendaten gibt es keinen Hinweis zur Länge: mit Betrieben, im Bilanzjahr, bei GmbH und UG (#3715)", async () => {
     await reset();
     await sql`update company set taetigkeit = ${"x".repeat(26)}`;
@@ -729,9 +752,18 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR je Betrieb abgeben (Postgres, #48
       await firma(rechtsform, null);
       expect(await hinweise(), rechtsform).toEqual([]);
     }
-    // Gegenprobe: dieselbe Firma mit Anlage EÜR bekommt ihn
-    await firma("einzelunternehmen", null);
-    expect(await hinweise()).toHaveLength(1);
+    // Gegenprobe: dieselbe Firma mit Anlage EÜR bekommt ihn, auch als GbR
+    for (const rechtsform of ["einzelunternehmen", "gbr"]) {
+      await firma(rechtsform, null);
+      expect(await hinweise(), rechtsform).toHaveLength(1);
+    }
+  }, 120_000);
+
+  it("ein gemeinsam abgegebenes Jahr nimmt auch mit Betrieben die Art des Betriebs aus den Firmendaten und meldet ihre Länge (#3715)", async () => {
+    await reset(false);
+    await vermerken(undefined, "1234567890123");
+    await sql`update company set taetigkeit = ${"x".repeat(26)}, mehrere_betriebe = true`;
+    expect(zuLang((await annual.annualOverview(YEAR, TODAY)).euer.issues)).toHaveLength(1);
   }, 120_000);
 
   /*
