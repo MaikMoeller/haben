@@ -527,7 +527,7 @@ Gegenbuchungen, etwa nach der Aufhebung einer Zuordnung oder dem Storno eines Be
 
 Gebucht wird über Rechnungen, Belege, Bank, Kasse, Anlagen, Pauschalen, Ausbuchungen und Lohnabrechnungen; mit [manuellen Buchungen](#manuelle-und-freie-buchungen); in einer GmbH oder UG zusätzlich mit der [Eröffnung](gmbh-abschluss.md#saldenvortrag-und-eröffnung-gmbh-und-ug) und [Ausschüttungen](gmbh-abschluss.md#gewinnausschüttung-gmbh-und-ug). Ein Klick auf eine Kontonummer öffnet das Kontenblatt des Monats.
 
-Hat ein Konto aus **Bank** ein eigenes [Sachkonto](bank.md#sachkonto), ein Verrechnungskonto oder die [Kreditkartenabrechnung](bank.md#kreditkarte), steht sein Name hinter der Bezeichnung, etwa „1201 Bank (Rücklage)“: in Buchungen, Saldenliste, Kontenblatt, bei der manuellen Buchung und in der Schnellsuche, nach dem Umbenennen auch an alten Buchungen. Die Bank 1200 bzw. 1800, CSV und DATEV-Export bleiben ohne Namen.
+Hat ein Konto aus **Bank** ein eigenes [Sachkonto](bank.md#sachkonto), ein Verrechnungskonto oder die [Kreditkartenabrechnung](bank.md#kreditkarte), steht sein Name hinter der Bezeichnung, etwa „1201 Bank (Rücklage)“: in Buchungen, Saldenliste, Kontenblatt, bei der manuellen Buchung und in der Schnellsuche, nach dem Umbenennen auch an alten Buchungen. Die Bank 1200 bzw. 1800, CSV und DATEV-Export bleiben ohne Namen. Ein [ausgeschlossenes Konto](bank.md#fremdes-konto-ausschließen) behält seinen Namen, wenn aufgehobene Buchungen von ihm im Journal stehen.
 
 ## Manuelle und freie Buchungen
 

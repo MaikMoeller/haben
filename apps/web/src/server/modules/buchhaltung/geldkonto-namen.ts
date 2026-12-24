@@ -1,5 +1,6 @@
 import { geldkontoNamen, mitGeldkontoName, type Kontenrahmen } from "@haben/core";
-import { eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { bankAccountArchivedSql } from "../../db/bank-open.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 
 /*
@@ -10,9 +11,12 @@ import { db, schema, type Tx } from "../../db/index.ts";
 const a = schema.bankAccounts;
 const spalten = { name: a.name, ledgerIndex: a.ledgerIndex, bankLedgerIndex: a.bankLedgerIndex, cardClearingAccount: a.cardClearingAccount };
 
-/** Je Kontenrahmen Nummer → Name; ein ausgeschlossenes Konto (#462) gehört nicht zur Firma */
+/** Ein ausgeschlossenes Konto (#462) gehört nicht zur Firma; seinen Namen behält es nur, wenn aufgehobene Buchungen im Journal stehen (#580) */
+const benannt = bankAccountArchivedSql("bank_accounts.id");
+
+/** Je Kontenrahmen Nummer → Name */
 export async function loadGeldkontoNamen(executor: Tx | typeof db = db): Promise<Record<Kontenrahmen, Map<string, string>>> {
-  const konten = await executor.select(spalten).from(a).where(isNull(a.excludedAt));
+  const konten = await executor.select(spalten).from(a).where(benannt);
   return { SKR03: geldkontoNamen("SKR03", konten), SKR04: geldkontoNamen("SKR04", konten) };
 }
 
@@ -21,7 +25,7 @@ export async function kontenrahmenMitGeldkontoNamen(): Promise<{ kontenrahmen: K
   const rows = await db
     .select({ kontenrahmen: schema.company.kontenrahmen, konto: spalten })
     .from(schema.company)
-    .leftJoin(a, isNull(a.excludedAt))
+    .leftJoin(a, benannt)
     .where(eq(schema.company.id, 1));
   const kontenrahmen = rows[0]?.kontenrahmen ?? "SKR03";
   const konten = rows.flatMap((row) => (row.konto === null ? [] : [row.konto]));
