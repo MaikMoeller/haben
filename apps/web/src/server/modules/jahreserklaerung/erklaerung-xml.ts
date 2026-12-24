@@ -64,7 +64,7 @@ export async function annualXml(form: AnnualForm, year: number, { company, data,
  * die der Firma als Leitsteuernummer daneben, die W-IdNr, wo bekannt (beide nimmt `buildEuerXml` erst ab EUER_BETRIEBSANGABEN_AB auf; der Vorsatz trägt die eigene Steuernummer in jedem Jahr).
  */
 function betriebAllgemein(company: Checked["company"], betrieb: Betrieb) {
-  // E6000017 ist im Schema E77 auf 25 Zeichen begrenzt; ERiC lehnt mehr ab. Die Tätigkeit der Firma ohne Betriebe bleibt wie sie war.
+  // E6000017 ist im Schema E77 auf 25 Zeichen begrenzt; ERiC lehnt mehr ab. Die Tätigkeit der Firma ohne Betriebe prüft checkAnnual (taetigkeitIssues).
   if ([...betrieb.name].length > ART_DES_BETRIEBS_MAX)
     throw new ElsterEingabeError(`Die Art des Betriebs „${betrieb.name}“ hat mehr als ${ART_DES_BETRIEBS_MAX} Zeichen.`);
   return {

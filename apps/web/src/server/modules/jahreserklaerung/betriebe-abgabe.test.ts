@@ -665,20 +665,75 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR je Betrieb abgeben (Postgres, #48
     expect(meldung).not.toMatch(/später angelegt/);
   }, 120_000);
 
-  // Runde 2 (3-5): buildEuerXml lehnt seit dem Fix zu Befund 3 jede Art des Betriebs über 25 Zeichen ab, auch die Tätigkeit der Firma ohne
-  // Betriebe (company.taetigkeit darf 100 Zeichen haben). Die Übersicht meldet das nur am Betrieb; ohne Betriebe zeigt die Karte keinen
-  // Fehler, „Für ELSTER kopieren“ scheitert erst beim Klick (vorher kopierte es die Werte).
-  it("Runde 2 3-5: ohne Betriebe steht eine zu lange Tätigkeit als Fehler an der Karte, bevor „Für ELSTER kopieren“ sie ablehnt", async () => {
-    await reset(false);
-    await sql`update company set taetigkeit = 'Softwareentwicklung und Beratung'`;
-    const kopieren = await meinElster.meinElsterWerte("euer", YEAR, TODAY, new Date("2026-10-02T10:00:00Z")).then(
-      () => null,
+  // Ohne Betriebe geht die Art des Betriebs aus den Firmendaten in die Anlage EÜR (E6000017): bis 100 Zeichen in den Firmendaten, 25 im Schema (#3715)
+  const ZU_LANG = /Art des Betriebs .*zu lang/;
+  const zuLang = (issues: { text: string }[]) => issues.filter((i) => ZU_LANG.test(i.text));
+  const nurPruefen = async (year: number) => {
+    const client = new EricGeprueftClient();
+    const validate = vi.spyOn(client, "validate");
+    const ergebnis = await annual.submitAnnual(actor, "euer", year, client, { kind: "validate", today: TODAY, herstellerId: "00000" }).then(
+      (result) => (result.ok ? "ok" : result.message),
       (error: Error) => error.message,
     );
-    const fehler = (await annual.annualOverview(YEAR, TODAY)).euer.issues.filter((i) => i.tone === "fehler").map((i) => i.text);
-    // Was das Kopieren ablehnt, steht vorher als Fehler an der Karte und sperrt den Knopf (sperrgrund), wie am Betrieb
-    if (kopieren !== null) expect(fehler.join(" ")).toMatch(/25 Zeichen/);
+    return { ergebnis, aufrufe: validate.mock.calls.length };
+  };
+
+  it("ohne Betriebe sperren 26 Zeichen Art des Betriebs die Anlage EÜR, mit Link ins Feld der Firmendaten (#3715)", async () => {
+    await reset(false);
+    await sql`update company set taetigkeit = ${"x".repeat(26)}`;
+    const { euer, ust } = await annual.annualOverview(YEAR, TODAY);
+    expect(zuLang(euer.issues)).toEqual([
+      {
+        tone: "fehler",
+        text: "Die Art des Betriebs in den Firmendaten ist für die Anlage EÜR zu lang (26 von 25 Zeichen); kürze sie.",
+        link: "/einstellungen",
+        bereich: "firma",
+        feld: "taetigkeit",
+      },
+    ]);
+    expect(zuLang(ust.issues)).toEqual([]);
+    // Prüfen, Senden und „Für ELSTER kopieren“ brechen vor ERiC ab
+    expect(await nurPruefen(YEAR)).toEqual({ ergebnis: expect.stringMatching(ZU_LANG), aufrufe: 0 });
+    await expect(meinElster.meinElsterWerte("euer", YEAR, TODAY)).rejects.toThrow(ZU_LANG);
   }, 120_000);
+
+  it("genau 25 Zeichen Art des Betriebs gehen in die Anlage EÜR, Leerzeichen am Rand zählen nicht (#3715)", async () => {
+    await reset(false);
+    const genau = "Beratung für Übersetzer A";
+    expect([...genau]).toHaveLength(25);
+    await sql`update company set taetigkeit = ${` ${genau} `}`;
+    expect((await annual.annualOverview(YEAR, TODAY)).euer.issues.filter((i) => i.tone === "fehler")).toEqual([]);
+    expect(await nurPruefen(YEAR)).toEqual({ ergebnis: "ok", aufrufe: 1 });
+    const [zeile] = await sql<{ request_xml: string }[]>`select request_xml from annual_submissions where form = 'euer'`;
+    expect(tag(zeile!.request_xml, "E6000017")).toBe(genau);
+  }, 120_000);
+
+  it("ohne Anlage EÜR aus den Firmendaten gibt es keinen Hinweis zur Länge: mit Betrieben, im Bilanzjahr, bei GmbH und UG (#3715)", async () => {
+    await reset();
+    await sql`update company set taetigkeit = ${"x".repeat(26)}`;
+    const hinweise = async () => {
+      const { euer, ust } = await annual.annualOverview(YEAR, TODAY);
+      return zuLang([...euer.issues, ...(euer.betriebe?.flatMap((b) => b.issues) ?? []), ...ust.issues]);
+    };
+    expect(await hinweise()).toEqual([]);
+    // Rechtsform und Bilanzwechsel sperren Trigger, sobald gebucht ist; hier zählt nur, was die Übersicht daraus macht
+    const firma = (rechtsform: string, bilanzAbJahr: number | null) =>
+      sql.begin(async (tx) => {
+        await tx`set local session_replication_role = replica`;
+        await tx`update company set mehrere_betriebe = false, rechtsform = ${rechtsform}, bilanz_ab_jahr = ${bilanzAbJahr},
+          bilanz_einstieg = ${bilanzAbJahr && "direkt"}`;
+      });
+    await firma("einzelunternehmen", YEAR);
+    expect(await hinweise()).toEqual([]);
+    for (const rechtsform of ["gmbh", "ug"]) {
+      await firma(rechtsform, null);
+      expect(await hinweise(), rechtsform).toEqual([]);
+    }
+    // Gegenprobe: dieselbe Firma mit Anlage EÜR bekommt ihn
+    await firma("einzelunternehmen", null);
+    expect(await hinweise()).toHaveLength(1);
+  }, 120_000);
+
   /*
    * Maintainer-Befund (3-5): Was Haben einem Betrieb ohne eigene KOST1-Zeile im Jahr zurechnet, gehört in die Betriebe des Jahres. Maßstab ist
    * dieselbe Rechnung wie in euerIssues (euerJeBetrieb: Einnahmen oder Ausgaben ≠ 0, IAB), nicht eine Näherung über Buchungszeilen.

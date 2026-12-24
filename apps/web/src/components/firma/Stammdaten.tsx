@@ -1,4 +1,4 @@
-import { BUNDESLAENDER, type Bundesland } from "@haben/core";
+import { ART_DES_BETRIEBS_MAX, BUNDESLAENDER, type Bundesland } from "@haben/core";
 import { land } from "../../lib/land.ts";
 import type { ChangeEvent } from "react";
 import type { loadCompany } from "../../server/modules/stammdaten/index.ts";
@@ -8,6 +8,8 @@ import { EinklappAbschnitt } from "./EinklappAbschnitt.tsx";
 import { elsterHinweis } from "./ElsterLuecken.tsx";
 
 type Firma = Awaited<ReturnType<typeof loadCompany>>;
+
+const TAETIGKEIT_HINWEIS = `Für die Anlage EÜR, dort höchstens ${ART_DES_BETRIEBS_MAX} Zeichen; bei GmbH und UG der Gegenstand des Unternehmens`;
 
 export function Unternehmen({
   company,
@@ -38,7 +40,7 @@ export function Unternehmen({
         >
           {(control) => <input {...control} name="name" defaultValue={company.name} autoComplete="organization" />}
         </Field>
-        <Field label="Art des Betriebs" hint={elsterHinweis(elsterLeer("taetigkeit"), "Für die Anlage EÜR, bei GmbH und UG der Gegenstand des Unternehmens")}>
+        <Field label="Art des Betriebs" hint={elsterHinweis(elsterLeer("taetigkeit"), TAETIGKEIT_HINWEIS)}>
           {(control) => <input {...control} name="taetigkeit" defaultValue={company.taetigkeit} placeholder="z. B. Softwareentwicklung" maxLength={100} />}
         </Field>
       </div>

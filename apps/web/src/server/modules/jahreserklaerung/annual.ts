@@ -30,7 +30,7 @@ import { euerBetriebeStand } from "./euer-betriebe-stand.ts";
 import { privateMovements } from "./entnahmen-einlagen.ts";
 import { aveuerAnlagen, euerFigures } from "./euer-figuren.ts";
 import { euerYearJeBetrieb } from "./euer-betriebe.ts";
-import { abweichungHinweis, betriebIssues, companyDataIssues, einkunftsartIssues, yearIssues } from "./erklaerung-hinweise.ts";
+import { abweichungHinweis, betriebIssues, companyDataIssues, einkunftsartIssues, taetigkeitIssues, yearIssues } from "./erklaerung-hinweise.ts";
 import { annualXml, type Checked } from "./erklaerung-xml.ts";
 import { estGewinnIssues, type EstGewinn } from "./est-gewinn.ts";
 import { euerIssues } from "./euer-hinweise.ts";
@@ -154,6 +154,8 @@ export async function annualOverview(year: number, today: string) {
       ...euer,
       issues: [
         ...base(betriebe ? [] : missingAnnualFields(company)),
+        // Nur wenn die Firmendaten in eine Anlage EÜR gehen: nicht je Betrieb und nicht im Bilanzjahr
+        ...(bilanz || modus.jeBetrieb ? [] : taetigkeitIssues(company)),
         ...betriebeAusIssues,
         ...euerIssues(euer, { vermerkt: euerVermerk !== null }),
         ...abweichungHinweis("euer", euerZeilen, euerVermerk),
@@ -256,7 +258,8 @@ export async function checkAnnual(form: AnnualForm, year: number, today: string,
   const data = form === "ust" ? await ustYear(year) : await euerYear(year, betrieb?.id);
   const formIssues = form === "ust" ? ustIssues(await kleinunternehmerForYear(year), data as UstYear, year) : euerIssues(data as EuerYear);
   // Einkunftsart und Art des Betriebs stehen mit Betrieben am Betrieb, nicht in den Firmendaten
-  const firma = companyDataIssues(company, form === "euer" && !betrieb ? missingAnnualFields(company) : []);
+  const ausFirmendaten = form === "euer" && !betrieb;
+  const firma = [...companyDataIssues(company, ausFirmendaten ? missingAnnualFields(company) : []), ...(ausFirmendaten ? taetigkeitIssues(company) : [])];
   const issues = [...yearIssues(year, today), ...firma, ...(betrieb ? betriebIssues(betrieb) : []), ...formIssues].filter((i) => i.tone === "fehler");
   if (issues.length > 0) throw new AnnualError(issues.map((i) => i.text).join(" "));
   return { company, data, betrieb };

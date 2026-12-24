@@ -5,6 +5,7 @@ import { privatanteilKurz } from "../PrivatanteilVorgaben.tsx";
 import { abschnittAusAnker } from "./EinklappAbschnitt.tsx";
 import { ElsterLuecken } from "./ElsterLuecken.tsx";
 import { handelsregisterKurz, mahnwesenKurz } from "./kurzwerte.ts";
+import { Unternehmen } from "./Stammdaten.tsx";
 
 describe("Kurzwerte der einklappbaren Abschnitte der Firmendaten (#1253)", () => {
   it("Mahnwesen nennt Zinssatz und Gebühren, sonst was fehlt", () => {
@@ -38,5 +39,14 @@ describe("ElsterLuecken", () => {
     expect(html).toContain("Einkunftsart");
     expect(html).toContain("Art des Betriebs");
     expect(html).not.toContain('role="status"');
+  });
+});
+
+describe("Art des Betriebs (#3715)", () => {
+  it("nennt die 25 Zeichen der Anlage EÜR und nimmt weiter bis zu 100 an", () => {
+    const company = { name: "Muster", taetigkeit: "Softwareentwicklung" } as Parameters<typeof Unternehmen>[0]["company"];
+    const html = renderToStaticMarkup(createElement(Unternehmen, { company, email: "", onEmail: () => {}, error: () => undefined, elsterLeer: () => false }));
+    expect(html).toContain("Für die Anlage EÜR, dort höchstens 25 Zeichen; bei GmbH und UG der Gegenstand des Unternehmens");
+    expect(/<input[^>]*name="taetigkeit"[^>]*>/.exec(html)?.[0]).toMatch(/maxlength="100"/i);
   });
 });
