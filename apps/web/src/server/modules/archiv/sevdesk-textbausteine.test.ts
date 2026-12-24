@@ -131,12 +131,12 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Kopf- und Fußtexte als Textbaustein
     expect(await texts.takeOverSevdeskTextBlocks(actor, ["1"])).toEqual({ created: 0 });
   });
 
-  it("legt bei zwei gleichzeitigen Übernahmen jeden Baustein einmal an", async () => {
+  it("legt bei gleichzeitigen Übernahmen jeden Baustein einmal an, auch wenn sie alle Verbindungen des Pools belegen", async () => {
     await perToken();
-    const results = await Promise.all([texts.takeOverSevdeskTextBlocks(actor, ["1", "2"]), texts.takeOverSevdeskTextBlocks(actor, ["1", "2"])]);
-    expect(results.map((r) => r.created).sort()).toEqual([0, 2]);
+    const results = await Promise.all(Array.from({ length: 12 }, () => texts.takeOverSevdeskTextBlocks(actor, ["1", "2"])));
+    expect(results.map((r) => r.created).sort()).toEqual([...Array(11).fill(0), 2]);
     expect(await bausteine()).toHaveLength(2);
-  });
+  }, 20_000);
 
   it("lehnt E-Mail-Vorlagen, Signaturen, Unbekanntes und Unvollständiges ab und legt dann nichts an", async () => {
     await perToken();

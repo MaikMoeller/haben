@@ -12,7 +12,7 @@ import { SevdeskError } from "./sevdesk-zugang.ts";
  * Kennung aus sevDesk am Baustein verhindert, dass eine weitere Übernahme ihn verdoppelt oder überschreibt.
  */
 
-export interface SevdeskTextBlockRow extends SevDocumentText {
+interface SevdeskTextBlockRow extends SevDocumentText {
   /** vorhanden: schon übernommen, auch wenn in Haben geändert oder archiviert; ausgeschlossen: passt nicht in einen Baustein */
   status: "neu" | "vorhanden" | "ausgeschlossen";
   grund: string | null;
@@ -28,7 +28,7 @@ function blockProblem({ name, kind, text }: SevDocumentText): string | null {
 }
 
 async function plan(q: Db | Tx): Promise<SevdeskTextBlockRow[]> {
-  const texts = (await latestList<SevTextTemplate>("TextTemplate")).flatMap((raw) => mapSevDocumentText(raw) ?? []);
+  const texts = (await latestList<SevTextTemplate>("TextTemplate", q)).flatMap((raw) => mapSevDocumentText(raw) ?? []);
   if (texts.length === 0) return [];
   const taken = await q.select({ sevdeskId: schema.textBlocks.sevdeskId }).from(schema.textBlocks).where(isNotNull(schema.textBlocks.sevdeskId));
   const known = new Set(taken.map((b) => b.sevdeskId));

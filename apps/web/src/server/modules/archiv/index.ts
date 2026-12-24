@@ -45,7 +45,7 @@ export { fastbillRecurringOrigin } from "./fastbill-vorlagen.ts";
 export { mocoRecurringOrigin } from "./moco-vorlagen.ts";
 export { decideAccountingType } from "./sevdesk-kontoart-hand.ts";
 export { previewSevdeskAssets, takeOverSevdeskAssets, type SevdeskAssetPreview } from "./sevdesk-anlagen.ts";
-export { previewSevdeskTextBlocks, takeOverSevdeskTextBlocks, type SevdeskTextBlockRow } from "./sevdesk-textbausteine.ts";
+export { previewSevdeskTextBlocks, takeOverSevdeskTextBlocks } from "./sevdesk-textbausteine.ts";
 export {
   cancelFastbillImport,
   FASTBILL_PLANS,

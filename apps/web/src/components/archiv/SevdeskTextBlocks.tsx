@@ -59,6 +59,11 @@ export function SevdeskTextBlocks({ rows, importing }: { rows: Row[]; importing:
         ))}
       </div>
       <NoticeBanner notice={action.notice} />
+      {importing && open.length > 0 && (
+        <p className="small" role="status" style={{ margin: 0 }}>
+          Die Texte lassen sich übernehmen, sobald der Import aus sevDesk fertig ist.
+        </p>
+      )}
       {open.length > 0 && (
         <div className="actions" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
           <div className="actions" style={{ alignItems: "center" }}>

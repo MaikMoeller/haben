@@ -253,7 +253,7 @@ Nach dem Abruf oder der Übernahme einer [Sicherung aus der Web-Oberfläche](#si
 - **Nur im Archiv** bleiben Vorlagen für E-Mails und Signaturen.
 - **Weitere Übernahme:** Übernommene Texte legt Haben nicht noch einmal an und lässt sie so, wie du sie geändert hast. Ein gelöschter Textbaustein steht wieder zur Auswahl.
 
-Fehlt die Liste, stammt dein Abruf aus einer Version, die Textvorlagen noch nicht geholt hat: **Erneut abrufen** oder neu sichern, solange das Konto in sevDesk besteht.
+Fehlt die Liste, hat sevDesk keine Vorlagen für Belege, oder sie fehlen im Archiv, weil ihr Abruf fehlgeschlagen ist oder aus einer Version stammt, die sie noch nicht geholt hat. Dann hilft **Erneut abrufen** oder neu sichern, solange das Konto in sevDesk besteht.
 
 ### Versendete E-Mails
 
