@@ -128,7 +128,8 @@ steuer/feststellung.csv  Bei einer GbR mit gespeichertem Verteilungsschlüssel: 
                          Sonderbetrieb, Gesamtanteil, Einlagen und Entnahmen je Gesellschafter, nach dem
                          Vermerk der Anlage EÜR so, wie sie abgegeben wurden.
 stammdaten/              Kontakte (aktueller Stand und alle Versionen), Bankkonten und
-                         Firmendaten, bei mehreren Betrieben mit deren Einkunftsart. Das ELSTER-Zertifikat ist absichtlich nicht enthalten.
+                         Firmendaten, bei mehreren Betrieben mit deren Einkunftsart.
+                         Das ELSTER-Zertifikat ist absichtlich nicht enthalten.
                          Nur wenn vorhanden: Bestätigungen von USt-IdNrn. beim BZSt im
                          Jahr (ustid-bestaetigungen.csv) mit der Antwort als Nachweis.
 stammdaten/kostenstellen.csv
@@ -140,15 +141,24 @@ stammdaten/kostenstellen.csv
                          - Quelle „Anlage“ (AfA, Privatnutzung, Abgang): dem Betrieb der
                            KOST1 in anlagen/anlagenverzeichnis.csv; die Quell-ID ist dort
                            die ID.
-                         - Entnahmen und Einlagen ohne KOST1: dem Betrieb der übrigen
-                           Zeilen ihrer Buchung, wenn es einer ist; Steuerzeilen und
-                           Zeilen wie Bank oder Verbindlichkeiten zählen dabei nicht.
+                         - Zahlungen auf Rechnungen und Belege: dem Betrieb der KOST1 an
+                           den Erlös- oder Aufwandszeilen der Rechnung oder des Belegs,
+                           bei mehreren anteilig. Bei Quelle „Zahlung“ ist die Quell-ID
+                           die Zuordnungs-ID in bank/zuordnungen.csv; dort stehen
+                           Rechnungs-ID und Beleg-ID. Gebucht sein kann die Rechnung im
+                           Archiv eines früheren Jahres.
+                         - Entnahmen und Einlagen ohne KOST1: dem Betrieb, auf den die
+                           KOST1 der übrigen Zeilen ihrer Buchung zeigt, wenn es einer
+                           ist. Übrige Zeilen ohne KOST1, auch Gewerbesteuer, zählen zum
+                           Betrieb für Buchungen ohne KOST1; Steuerzeilen und Zeilen wie
+                           Bank oder Verbindlichkeiten zählen nicht.
                          - Gewerbesteuer mit Zinsen und Zuschlägen: dem Betrieb mit
                            Einkunftsart „gewerbe“ in stammdaten/firma.json (betriebe),
                            wenn es genau einen gibt.
-                         - Gezahlte und erstattete Umsatzsteuer, abziehbare Zinsen und
-                           Zuschläge dazu: nicht einem Betrieb; Haben teilt sie nach
-                           der Zahllast der Betriebe auf.
+                         - Gezahlte und erstattete Umsatzsteuer: nicht einem Betrieb;
+                           Haben teilt sie nach der Zahllast der Betriebe auf,
+                           abziehbare Zinsen und Zuschläge dazu nach den Anteilen an der
+                           gezahlten Umsatzsteuer.
 lexoffice/               Nur bei übernommenem Altbestand: Rechnungen und Belege aus
                          Lexware Office, sevDesk, FastBill, MOCO oder BuchhaltungsButler (Spalte
                          Quelle; in Lexoffice-ID steht bei sevDesk Art und ID, z. B. invoice/123,

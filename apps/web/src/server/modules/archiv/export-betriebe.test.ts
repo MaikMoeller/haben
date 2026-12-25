@@ -1,11 +1,14 @@
+import { ACCOUNTS } from "@haben/core";
 import { unzipSync } from "fflate";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import { dkbCsv } from "../bank/test-kontoauszug.ts";
+import type { DraftInput } from "../rechnungen/draft-schema.ts";
 
 /*
- * Journalzeilen, die nicht der KOST1 folgen (#3924): Anlagen, Gewerbesteuer und Umsatzsteuer. Der Test ordnet sie nur mit den Dateien
+ * Journalzeilen, die nicht der KOST1 folgen (#3924): Anlagen, Steuern, Zahlungen, Entnahmen und Einlagen. Der Test ordnet sie nur mit den Dateien
  * des Archivs und der Regel aus dem Liesmich zu und vergleicht mit der EÜR je Betrieb (euer-betriebe.ts in @haben/core).
  */
 
@@ -73,15 +76,49 @@ describe.skipIf(!testDatabaseUrl)("Betriebe im Jahresarchiv: Zeilen, die nicht d
     await bookDepreciation(actor, YEAR, "2026-10-02");
 
     const bank = await import("../bank/index.ts");
-    const steuer = async (tag: string, betrag: number, art: "gewst" | "ust", posten: "steuer" | "saeumnis") => {
-      const zweck = `${art} ${posten}`;
-      await bank.importStatement(actor, dkbCsv([[tag, "Finanzamt", zweck, (betrag / 100).toFixed(2).replace(".", ",")]]), null);
-      const [umsatz] = await sql<{ id: string }[]>`select id from bank_transactions where purpose = ${zweck}`;
-      await bank.allocate(actor, { kind: "steuer", transactionId: umsatz!.id, amount: betrag, steuer: { art, jahr: 2024, posten } } as never);
+    const umsatz = async (tag: string, betrag: number, zweck: string, iban?: string) => {
+      await bank.importStatement(actor, dkbCsv([[tag, "Partner", zweck, (betrag / 100).toFixed(2).replace(".", ",")]], iban), null);
+      return (await sql<{ id: string }[]>`select id from bank_transactions where purpose = ${zweck}`)[0]!.id;
+    };
+    const steuer = async (tag: string, betrag: number, art: "gewst" | "ust", posten: "steuer" | "saeumnis", iban?: string) => {
+      const transactionId = await umsatz(tag, betrag, `${art} ${posten} ${betrag}`, iban);
+      await bank.allocate(actor, { kind: "steuer", transactionId, amount: betrag, steuer: { art, jahr: 2024, posten } } as never);
     };
     await steuer("10.11.25", -30_000, "gewst", "steuer");
     await steuer("20.12.25", -19_000, "ust", "steuer");
     await steuer("21.12.25", -1_000, "ust", "saeumnis");
+    // Gewerbesteuer vom privaten Konto: eine Einlage, deren einzige übrige Zeile keine KOST1 trägt
+    await sql`insert into bank_accounts (name, iban, purpose) values ('Privatkonto', 'DE44500105175407324931', 'privat')`;
+    await steuer("12.11.25", -50_000, "gewst", "steuer", "DE44500105175407324931");
+
+    const { createContact } = await import("../stammdaten/index.ts");
+    const kontakt = await createContact(actor, {
+      kundennummer: "",
+      name: "Nordwerk Software GmbH",
+      strasse: "Hafenstraße 5",
+      plz: "20457",
+      ort: "Hamburg",
+      land: "DE",
+      email: "rechnung@nordwerk.example",
+      ustId: "",
+      iban: "",
+      leitwegId: "",
+      defaultFormat: null,
+    });
+    const { createDraft, finalizeInvoice } = await import("../rechnungen/index.ts");
+    const entwurf = await createDraft(actor, {
+      contactId: kontakt.id,
+      issueDate: "2025-12-05",
+      serviceFrom: "2025-12-05",
+      serviceTo: null,
+      paymentTermDays: 14,
+      format: "zugferd",
+      note: "",
+      lines: [{ description: "Leistung", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900, kost1Id }],
+    } as DraftInput);
+    const rechnung = await finalizeInvoice(actor, entwurf.id, kleinunternehmerStand);
+    const transactionId = await umsatz("19.12.25", 119_000, "Rechnung bezahlt");
+    await bank.allocate(actor, { kind: "invoice", transactionId, invoiceId: rechnung.id, amount: 119_000 });
 
     const { exportYear } = await import("./export.ts");
     const chunks: Uint8Array[] = [];
@@ -122,9 +159,45 @@ describe.skipIf(!testDatabaseUrl)("Betriebe im Jahresarchiv: Zeilen, die nicht d
       { name: "Lehre", einkunftsart: "selbstaendig" },
     ]);
     const gewerbesteuer = zeilen(files["buchungen/journal.csv"]).filter((z) => z.Kontoname!.startsWith("Gewerbesteuer"));
-    expect(gewerbesteuer.map((z) => [cent(z.Soll!), z.KOST1])).toEqual([[30_000, ""]]);
+    expect(gewerbesteuer.map((z) => [cent(z.Soll!), z.KOST1])).toEqual([
+      [30_000, ""],
+      [50_000, ""],
+    ]);
     const { euerJeBetrieb } = await import("../auswertungen/index.ts");
-    expect((await euerJeBetrieb(YEAR))!.je.get(photovoltaik)!.euer.gewerbesteuerNichtAbziehbar).toBe(30_000);
+    expect((await euerJeBetrieb(YEAR))!.je.get(photovoltaik)!.euer.gewerbesteuerNichtAbziehbar).toBe(80_000);
+  });
+
+  it("Zahlung einer Rechnung: über die Zuordnungs-ID zur Rechnung und deren KOST1", () => {
+    const journal = zeilen(files["buchungen/journal.csv"]);
+    const [zuordnung] = zeilen(files["bank/zuordnungen.csv"]).filter((z) => z["Rechnungs-ID"]);
+    const zahlung = journal.filter((z) => z.Quelle === "Zahlung" && z["Quell-ID"] === zuordnung!["Zuordnungs-ID"]);
+    // Bank und Forderung tragen keine KOST1
+    expect(zahlung.filter((z) => z.KOST1 === "").length).toBeGreaterThanOrEqual(2);
+    const erloese = journal.filter((z) => z.Quelle === "Rechnung" && z["Quell-ID"] === zuordnung!["Rechnungs-ID"] && z.Konto === ACCOUNTS.SKR03.erloese[1900]);
+    expect(erloese.map((z) => betriebDerKennung(z.KOST1!))).toEqual(["Photovoltaik"]);
+  });
+
+  it("Entnahmen und Einlagen: nach der Regel im Liesmich dieselben Summen je Betrieb wie in Haben", async () => {
+    const { privatentnahmen, privateinlagen } = ACCOUNTS.SKR03;
+    const journal = zeilen(files["buchungen/journal.csv"]);
+    const anlagen = new Map(zeilen(files["anlagen/anlagenverzeichnis.csv"]).map((z) => [z.ID!, z.KOST1!]));
+    const jeBetrieb: Record<string, { entnahmen: number; einlagen: number }> = {};
+    for (const z of journal.filter((z) => z.Konto === privatentnahmen || z.Konto === privateinlagen)) {
+      // Außer der Privatzeile hat hier jede Buchung nur Zeilen, die zählen
+      const uebrige = new Set(journal.filter((a) => a["Buchungs-ID"] === z["Buchungs-ID"] && a !== z).map((a) => betriebDerKennung(a.KOST1!)));
+      const betrieb = z.Quelle === "Anlage" ? betriebDerKennung(anlagen.get(z["Quell-ID"]!)!) : uebrige.size === 1 ? [...uebrige][0]! : betriebDerKennung("");
+      const summe = (jeBetrieb[betrieb!] ??= { entnahmen: 0, einlagen: 0 });
+      if (z.Konto === privatentnahmen) summe.entnahmen += cent(z.Soll!) - cent(z.Haben!);
+      else summe.einlagen += cent(z.Haben!) - cent(z.Soll!);
+    }
+    const { betriebeZuordnung } = await import("../auswertungen/index.ts");
+    const { privateMovementsJeBetrieb } = await import("../jahreserklaerung/entnahmen-einlagen.ts");
+    const zuordnung = (await betriebeZuordnung())!;
+    const namen = new Map(zuordnung.betriebe.map((b) => [b.id, b.name]));
+    const haben = Object.fromEntries([...(await privateMovementsJeBetrieb(YEAR, zuordnung))].map(([id, summen]) => [namen.get(id), summen]));
+    expect(jeBetrieb).toEqual(haben);
+    expect(jeBetrieb.Beratung).toEqual({ entnahmen: 0, einlagen: 50_000 });
+    expect(jeBetrieb.Photovoltaik!.entnahmen).toBeGreaterThan(0);
   });
 
   it("das Liesmich nennt jede Regel, die von der KOST1 abweicht", () => {
@@ -133,10 +206,13 @@ describe.skipIf(!testDatabaseUrl)("Betriebe im Jahresarchiv: Zeilen, die nicht d
     for (const regel of [
       "Quelle „Anlage“",
       "KOST1 in anlagen/anlagenverzeichnis.csv",
-      "Entnahmen und Einlagen",
+      "Zahlungen auf Rechnungen und Belege",
+      "Zuordnungs-ID in bank/zuordnungen.csv",
+      "Entnahmen und Einlagen ohne KOST1: dem Betrieb, auf den die KOST1 der übrigen Zeilen ihrer Buchung zeigt",
       "Gewerbesteuer",
       "stammdaten/firma.json",
-      "Gezahlte und erstattete Umsatzsteuer",
+      "Gezahlte und erstattete Umsatzsteuer: nicht einem Betrieb; Haben teilt sie nach der Zahllast der Betriebe auf",
+      "nach den Anteilen an der gezahlten Umsatzsteuer",
     ])
       expect(abschnitt).toContain(regel);
   });

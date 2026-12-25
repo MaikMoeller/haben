@@ -21,7 +21,16 @@ const ID2 = "00000000-0000-4000-8000-000000000002";
  * Tabelle, gehört sie in jahreMitDaten (vollexport-jahre.ts) oder mit Grund hierher.
  */
 const OHNE_EIGENES_JAHR = {
-  "Stand beim Export, in jedem Archiv gleich": ["contacts", "contact_tags", "contact_versions", "gbr_partners", "own_accounts", "tags"],
+  "Stand beim Export, in jedem Archiv gleich": [
+    "betriebe",
+    "contacts",
+    "contact_tags",
+    "contact_versions",
+    "cost_centers",
+    "gbr_partners",
+    "own_accounts",
+    "tags",
+  ],
   "nur für die Verfahrensdokumentation": [
     "archive_target",
     "backup_status",
