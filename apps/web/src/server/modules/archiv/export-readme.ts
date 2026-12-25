@@ -55,7 +55,8 @@ belege/verrechnungen.csv Nur wenn vorhanden: Verrechnungen zweier Eingangsbelege
                          aufgehobene als Gegenzeile.
 buchungen/journal.csv    Journal, eine Zeile je Buchungszeile (Konto, Soll, Haben,
                          Steuerschlüssel, Bemessungsgrundlage bei Ist-Versteuerung an
-                         der Zahlung); Stornos verweisen auf die Ursprungsbuchung.
+                         der Zahlung, KOST1 und KOST2, auch an Steuerzeilen); Stornos
+                         verweisen auf die Ursprungsbuchung.
 anlagen/anlagenverzeichnis.csv
                          Anlagenverzeichnis des Jahres: Anschaffung, Buchwert am
                          Jahresanfang, Zugang, AfA, Abgang und Buchwert am Jahresende.
@@ -65,7 +66,8 @@ anlagen/fahrzeuge.csv    Nur wenn vorhanden: gemietete und geleaste Fahrzeuge mi
 pauschalen/pauschalen.csv
                          Nur wenn vorhanden: Pauschalen ohne Beleg (Homeoffice-Tage,
                          Fahrten, Verpflegungsmehraufwand, Wege zur Betriebsstätte) mit
-                         ihren Angaben als Eigenbeleg; Stornos als Gegenzeile.
+                         ihren Angaben als Eigenbeleg und ihrer KOST1; Stornos als
+                         Gegenzeile.
 kasse/kassenbuch.csv     Nur wenn vorhanden: Kassenbuch des Jahres mit fortlaufender
                          Nummer, Anfangsbestand und Bestand nach jeder Zeile; bei
                          Bareinnahmen auf Rechnungen die Rechnungsnummer, dazu die im
@@ -128,6 +130,14 @@ stammdaten/              Kontakte (aktueller Stand und alle Versionen), Bankkont
                          Firmendaten. Das ELSTER-Zertifikat ist absichtlich nicht enthalten.
                          Nur wenn vorhanden: Bestätigungen von USt-IdNrn. beim BZSt im
                          Jahr (ustid-bestaetigungen.csv) mit der Antwort als Nachweis.
+stammdaten/kostenstellen.csv
+                         Die Kostenstellen zu KOST1 und KOST2, auch archivierte: Feld,
+                         Kennung, Name und Betrieb oder Sphäre. Bei mehreren Betrieben
+                         nennt die Zeile ohne Kennung den Betrieb für Buchungen ohne
+                         KOST1; zu ihm gehören auch Buchungen mit einer KOST1 ohne
+                         Betrieb. Die EÜR ordnet einzelne Zeilen ohne KOST1 anders zu:
+                         Entnahmen und Einlagen dem einen Betrieb der übrigen Zeilen
+                         ihrer Buchung, Gewerbesteuer dem einzigen Gewerbebetrieb.
 lexoffice/               Nur bei übernommenem Altbestand: Rechnungen und Belege aus
                          Lexware Office, sevDesk, FastBill, MOCO oder BuchhaltungsButler (Spalte
                          Quelle; in Lexoffice-ID steht bei sevDesk Art und ID, z. B. invoice/123,
