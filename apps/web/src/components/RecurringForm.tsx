@@ -219,16 +219,7 @@ export function RecurringForm({
           </fieldset>
         </form>
         <div className="stack">
-          {termin && (
-            <RecurringPreview
-              nextDate={v.nextDate}
-              period={termin.period}
-              amountLabel={grossPrices ? "Brutto" : "Netto"}
-              parsed={parsed}
-              taxTreatment={v.taxTreatment}
-              taxNote={taxNote}
-            />
-          )}
+          <NaechsterTermin v={v} termin={termin} grossPrices={grossPrices} parsed={parsed} taxNote={taxNote} />
           {seite}
         </div>
         <NewContactDialog
@@ -240,6 +231,23 @@ export function RecurringForm({
         />
       </div>
     </PreviewLayout>
+  );
+}
+
+type Stand = ReturnType<typeof vorlageStand>;
+
+/** Zeitraum und Beträge der nächsten Rechnung, neben dem Formular */
+function NaechsterTermin({ v, termin, grossPrices, parsed, taxNote }: { v: FormState } & Pick<Stand, "termin" | "grossPrices" | "parsed" | "taxNote">) {
+  if (!termin) return null;
+  return (
+    <RecurringPreview
+      nextDate={v.nextDate}
+      period={termin.period}
+      amountLabel={grossPrices ? "Brutto" : "Netto"}
+      parsed={parsed}
+      taxTreatment={v.taxTreatment}
+      taxNote={taxNote}
+    />
   );
 }
 

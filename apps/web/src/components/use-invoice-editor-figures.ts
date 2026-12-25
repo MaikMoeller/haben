@@ -70,7 +70,21 @@ export function useInvoiceEditorFigures(state: InvoiceEditorState) {
   const { kleinunternehmerAmLeistungstag, leistungstag } = payment;
   const euKunde = kind === "rechnung" ? euFrage({ treatment, details, kunde: contact, kleinunternehmer, kleinunternehmerAmLeistungstag, leistungstag }) : null;
 
-  return { contact, contactChoices, vorgabeHinweis, euKunde, ...lineFigures, ...number, ...payment, form, error, pruefe, pruefeEntwurf, pruefePosition, ...choices };
+  return {
+    contact,
+    contactChoices,
+    vorgabeHinweis,
+    euKunde,
+    ...lineFigures,
+    ...number,
+    ...payment,
+    form,
+    error,
+    pruefe,
+    pruefeEntwurf,
+    pruefePosition,
+    ...choices,
+  };
 }
 
 export type InvoiceEditorFigures = InvoiceEditorState & ReturnType<typeof useInvoiceEditorFigures>;
