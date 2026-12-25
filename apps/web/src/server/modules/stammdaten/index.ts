@@ -108,7 +108,13 @@ export {
   type UstIdMatch,
 } from "./contacts.ts";
 export { contactReferenceSchema, createContactForReference, findContactByReference, type ContactReference } from "./contact-reference.ts";
-export { contactsLastUsed, listContactChoices, listCustomerChoicesWithDelivery, type ContactChoice } from "./contact-choices.ts";
+export {
+  contactsLastUsed,
+  listContactChoices,
+  listCustomerChoicesWithCountry,
+  listCustomerChoicesWithDelivery,
+  type ContactChoice,
+} from "./contact-choices.ts";
 export { searchContactAddresses, searchContacts, type ContactHit } from "./contact-search.ts";
 export {
   deleteExchangeRate,

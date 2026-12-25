@@ -100,6 +100,7 @@ function useOffen(over: { dirty?: boolean; anhang?: Promise<boolean>; deducted?:
   const stand = { current: "geladen" as string | null };
   const setNotice = vi.fn();
   const reload = vi.fn();
+  const fragen = { setUmsatzwarnung: vi.fn(), setNullsatzfrage: vi.fn(), setEuSchwellenfrage: vi.fn() };
   const persist = useInvoiceEditorPersist({
     ...(editor([zeile("Beratung")], "rechnung") as object),
     id: "r1",
@@ -110,11 +111,12 @@ function useOffen(over: { dirty?: boolean; anhang?: Promise<boolean>; deducted?:
     reload,
     setDirty: vi.fn(),
     setNotice,
+    ...fragen,
     shownVersion: stand,
     anhangLaeuft: { current: over.anhang ?? null },
     run: (work: () => Promise<unknown>) => arbeiten.push(work()),
   } as never);
-  return { persist, reload, stand, setNotice, fertig: () => Promise.all(arbeiten) };
+  return { persist, reload, stand, setNotice, fragen, fertig: () => Promise.all(arbeiten) };
 }
 
 describe("Festschreiben mit dem Stand, den der Editor zeigt (draft-version.ts)", () => {
@@ -165,6 +167,20 @@ describe("Festschreiben mit dem Stand, den der Editor zeigt (draft-version.ts)",
     expect(stand.current).toBe("gespeichert");
     expect(reload).not.toHaveBeenCalled();
     expect(saveInvoiceDraft).toHaveBeenCalledWith({ data: expect.objectContaining({ gezeigt: rates }) });
+  });
+
+  it("gibt die Rückfrage zur EU-Schwelle mit allen früheren Bestätigungen weiter, sonst käme die frühere wieder (#3656)", async () => {
+    const { persist, fragen } = useOffen();
+    finalizeInvoiceDraft.mockResolvedValue({ status: "euSchwelle", id: "r1", jahr: 2026, vorjahr: 0, laufend: 824_000, rechnung: 249_000 });
+    await persist.finalizeSaved("r1", "geladen", { nullsatz: true });
+    expect(finalizeInvoiceDraft).toHaveBeenCalledWith({ data: { id: "r1", version: "geladen", bestaetigt: { nullsatz: true } } });
+    expect(fragen.setEuSchwellenfrage).toHaveBeenCalledWith({
+      id: "r1",
+      version: "geladen",
+      jahr: 2026,
+      stand: { vorjahr: 0, laufend: 824_000, rechnung: 249_000 },
+      bestaetigt: { nullsatz: true },
+    });
   });
 
   it("wartet auf einen laufenden Anhang und nimmt dessen Stand", async () => {

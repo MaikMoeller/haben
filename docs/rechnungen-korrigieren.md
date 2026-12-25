@@ -63,6 +63,8 @@ Ein Storno nimmt jeden Beleg genau mit den Beträgen zurück, die auf ihm stehen
 
 Ist auf dem Storno schon etwas erstattet oder verrechnet, lehnt Haben den Austausch ab, ebenso wenn die Leistung seit dem Storno über die [Auftragsbestätigung](angebote.md#ersatzrechnung-zur-auftragsbestätigung) oder aus einem [Lieferschein](angebote.md#rechnung-aus-lieferscheinen) neu berechnet ist oder ihr Lieferschein nicht mehr gilt.
 
+Ob der Kunde [Privatkunde in einem anderen EU-Land](rechnungen-umsatzsteuer.md#privatkunden-in-anderen-eu-ländern) ist, darfst du an der Ersatzrechnung nachholen.
+
 Der neue Beleg verweist auf den Vorgänger; die Umsatzsteuer wird einmal erfasst, und bisherige Zahlungen zählen auf den offenen Betrag der Ersatzrechnung. Das Storno begründet dann keine Erstattung. Den Austausch eines Stornos aus einem abgeschlossenen Jahr klärst du im Abschluss dieses Jahres.
 
 ### Bereits bezahlte Rechnung

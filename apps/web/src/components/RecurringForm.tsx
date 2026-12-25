@@ -41,7 +41,7 @@ import type { KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
 import type { TextBlockOption } from "./TextBlockField.tsx";
 import type { MarkenprofilOption } from "./ContactWeitereAngaben.tsx";
 import { useAbschnitte } from "./use-abschnitte.ts";
-import { useVorlageSteuer, type VorlageVorgaben } from "./use-vorlage-steuer.ts";
+import { useVorlageSteuer, vorlageZuTun, type VorlageVorgaben } from "./use-vorlage-steuer.ts";
 
 export type RecurringValues = {
   name: string;
@@ -106,6 +106,8 @@ type RecurringFormProps = {
   onSubmit: (values: RecurringValues) => Promise<unknown>;
 };
 
+const ABSCHNITTE = { ids: RECURRING_ABSCHNITT_ID, felder: RECURRING_FELDER, formId: RECURRING_FORM_ID };
+
 /**
  * Formular für eine Vorlage wie der Rechnungseditor (DESIGN.md, Beleg-Editoren): Vorlagedaten, Positionen, das Seltene
  * eingeklappt; daneben die nächste Rechnung und `seite`. Platzhalter wie {monat} werden in der Vorschau ersetzt
@@ -134,7 +136,8 @@ export function RecurringForm({
   const [lines, setLines] = useState<LineState[]>(() => initial.lines.map(lineState));
   // § 35a EStG (#712), dieselbe Regel wie im Rechnungseditor
   const [arbeitskosten, setArbeitskosten] = useArbeitskostenSchalter(lines, setLines);
-  const { setAbschnitte, chooseContact, vorgabeHinweis, language } = useVorlageSteuer({
+  const abschnitte = useAbschnitte({ ...ABSCHNITTE, busy, runAction: run, zuTun: vorlageZuTun(contacts, initial, kleinunternehmer) });
+  const { setAbschnitte, chooseContact, vorgabeHinweis, language, euKunde } = useVorlageSteuer({
     gespeichert: initial.contactId !== "",
     contacts,
     contactPersons,
@@ -142,11 +145,11 @@ export function RecurringForm({
     kleinunternehmer,
     // Eine neue Vorlage beginnt mit dem Ziel aus den Firmendaten; an einer gespeicherten bleibt es ohnehin
     firmenZahlungsziel: initial.paymentTermDays,
+    steuerAufklappen: () => abschnitte.abschnitt("steuer").onOffen(true),
     v,
     set,
     setLines,
   });
-  const abschnitte = useAbschnitte({ ids: RECURRING_ABSCHNITT_ID, felder: RECURRING_FELDER, formId: RECURRING_FORM_ID, busy, runAction: run });
 
   const { zeroRateOnly, grossPrices, parsed, taxNote, fehler, valid, werte, termin, beendetAm } = vorlageStand(v, lines, kleinunternehmer);
   const vorgabe = kostenstellenDesProfils(markenprofile, v.letterheadProfileId || contacts.find((c) => c.id === v.contactId)?.letterheadProfileId);
@@ -202,7 +205,7 @@ export function RecurringForm({
               v={v}
               set={setAbschnitte}
               error={error}
-              kleinunternehmer={kleinunternehmer}
+              steuer={{ kleinunternehmer, euKunde }}
               abschnitt={abschnitte.abschnitt}
               arbeitskosten={arbeitskosten}
               setArbeitskosten={setArbeitskosten}

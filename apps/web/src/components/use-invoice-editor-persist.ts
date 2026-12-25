@@ -95,7 +95,7 @@ export function useInvoiceEditorPersist(editor: InvoiceEditorFigures) {
 const gezeigterAbzug = (editor: InvoiceEditorFigures): GezeigterAbzug[] => editor.deducted.flatMap((a) => a.rates);
 
 /**
- * Festschreiben, bei Rechnungen mit den Rückfragen zur Kleinunternehmergrenze und zu 0 % auf „Regulär“. Festgeschrieben wird nur der Stand, den das
+ * Festschreiben, bei Rechnungen mit den Rückfragen zur Kleinunternehmergrenze, zu 0 % auf „Regulär“ und zur EU-Schwelle. Festgeschrieben wird nur der Stand, den das
  * Formular zeigt; hat ihn inzwischen ein anderer Tab geändert, lehnt der Server ab (draft-version.ts)
  */
 function useInvoiceEditorFinalize(
@@ -113,6 +113,7 @@ function useInvoiceEditorFinalize(
     reload,
     run,
     setConfirming,
+    setEuSchwellenfrage,
     setNeuerEntwurf,
     setNotice,
     setNullsatzfrage,
@@ -150,14 +151,20 @@ function useInvoiceEditorFinalize(
     });
   };
 
+  /** `bestaetigt` sammelt alle Antworten: Fehlte eine frühere, käme ihre Rückfrage nach der nächsten wieder */
   async function finalizeSaved(savedId: string, version: string, bestaetigt?: FestschreibBestaetigung) {
     const result = await finalize({ data: { id: savedId, version, bestaetigt } });
     if (result.status === "umsatzgrenze") {
-      setUmsatzwarnung({ ...result, version });
+      setUmsatzwarnung({ ...result, version, bestaetigt: bestaetigt ?? {} });
       return;
     }
     if (result.status === "nullsatz") {
-      setNullsatzfrage({ id: result.id, netto: result.netto, version });
+      setNullsatzfrage({ id: result.id, netto: result.netto, version, bestaetigt: bestaetigt ?? {} });
+      return;
+    }
+    if (result.status === "euSchwelle") {
+      const { jahr, vorjahr, laufend, rechnung } = result;
+      setEuSchwellenfrage({ id: result.id, jahr, stand: { vorjahr, laufend, rechnung }, version, bestaetigt: bestaetigt ?? {} });
       return;
     }
     if (initialId === null) await openSaved(result.id);

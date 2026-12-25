@@ -3,7 +3,7 @@ import { testClient } from "../src/server/test-db-client.ts";
 import { currentDay, day } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import { bestaetigen, durchlaufSeite, editorMenue, kundeWaehlen, rechnungFestschreiben, ueberSchnellsuche, ohneAxeVerstoesse } from "./einrichtung.ts";
-import { gesamtrabattEintragen, gesamtrabattFeld } from "./editor-abschnitte.ts";
+import { editorAbschnittOeffnen, gesamtrabattEintragen, gesamtrabattFeld } from "./editor-abschnitte.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { pickOption } from "./pick-option.ts";
@@ -639,6 +639,56 @@ test("0 % auf „Regulär“: Rückfrage vor dem Festschreiben, Abbrechen lässt
   await rueckfrage.getByRole("button", { name: "Trotzdem festschreiben" }).press("Enter");
   await expect(page.getByText(/Festgeschrieben/).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("1.310,00 €").first()).toBeVisible();
+});
+
+test("Privatkunde im EU-Ausland: Rückfrage über der Schwelle, danach Ergebnis auf der Seite Umsatzsteuer und in der Übersicht (#3656)", async () => {
+  await go("/kontakte/neu");
+  await page.getByLabel("Name oder Firma").fill("Leopold Beispiel");
+  await page.getByLabel("Straße und Hausnummer").fill("Musterring 4");
+  const land = page.getByRole("combobox", { name: "Land", exact: true });
+  await land.fill("Österreich");
+  await land.press("Enter");
+  await page.getByLabel("PLZ").fill("1010");
+  await page.getByLabel("Ort").fill("Wien");
+  await page.getByRole("button", { name: "Kontakt anlegen" }).click();
+  await expect(page.getByRole("heading", { name: "Versionen" })).toBeVisible();
+
+  await go("/rechnungen/neu");
+  await kundeWaehlen(page, "Leopold Beispiel · Wien");
+  await bezeichnungFeld(page, 1).fill("Onlinekurs als Aufzeichnung");
+  await page.getByLabel("Menge Position 1").fill("1");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("10000,01");
+  const steuer = await editorAbschnittOeffnen(page, "Steuer und Währung");
+  await pickOption(steuer.getByRole("combobox", { name: "Kunde in Österreich" }), "Privatkunde");
+  await pickOption(steuer.getByRole("combobox", { name: "Art der Leistung" }), "Digital oder Versand");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.waitForURL(/\/rechnungen\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+
+  const festschreiben = page.locator(".main > .page-head").getByRole("button", { name: "Festschreiben" });
+  const rueckfrage = page.getByRole("dialog", { name: "Rechnung über der EU-Schwelle festschreiben?" });
+  await festschreiben.click();
+  await bestaetigen(page, "Festschreiben");
+  await expect(rueckfrage).toContainText("10.000,01 €");
+  await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(rueckfrage).toHaveCount(0);
+  await expect(page.getByText(/Festgeschrieben/)).toHaveCount(0);
+
+  await festschreiben.click();
+  await bestaetigen(page, "Festschreiben");
+  await rueckfrage.getByRole("button", { name: "Trotzdem festschreiben" }).click();
+  await expect(page.getByText(/Festgeschrieben/).first()).toBeVisible({ timeout: 30_000 });
+
+  await go("/");
+  const hinweis = page.getByRole("region", { name: "Privatkunden in anderen EU-Ländern" });
+  await expect(hinweis).toContainText("Nächster Schritt");
+  await expect(hinweis.getByRole("link", { name: /One-Stop-Shop beim BZSt/ })).toBeVisible();
+  await hinweis.getByRole("link", { name: "Summen und Rechnungen ansehen" }).click();
+  await page.waitForURL(/\/umsatzsteuer\/.+#eu-schwelle$/);
+  await warteAufSeite(page);
+  await expect(page.getByText(/Schwelle mit Rechnung .+ überschritten/)).toBeVisible();
+  await expect(page.getByRole("row", { name: /Österreich.*10\.000,01/ }).first()).toBeVisible();
+  await ohneAxeVerstoesse(page, ["/", new URL(page.url()).pathname]);
 });
 
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
