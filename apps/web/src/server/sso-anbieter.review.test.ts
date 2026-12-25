@@ -217,6 +217,7 @@ describe.skipIf(!testDatabaseUrl)("Review: SSO mit anderen Anbietern als Autheli
     expect(decideRole({ groups: ["/haben-inhaber"] }, { claim: "groups", inhaber: "/haben-inhaber", steuerberatung: "/haben-steuerberatung" })).toEqual({
       ok: true,
       role: "inhaber",
+      groups: ["/haben-inhaber"],
     });
   });
 

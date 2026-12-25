@@ -9,6 +9,7 @@ import { uebernommenesMarkenprofil } from "./beleg-markenprofil.ts";
 import { mitVorlage } from "./beleg-platzhalter.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
 import { invoicedByPosition } from "./confirmation-invoiced.ts";
+import { billsConfirmation, lockConfirmationBilling } from "./delivery-note-billed.ts";
 import { deliveriesOfConfirmation, orderState, withDetail } from "./delivery-notes.ts";
 import type { DraftInput } from "./draft-schema.ts";
 import type { ExternalReference } from "./external-reference.ts";
@@ -22,8 +23,8 @@ import { LineDetailError } from "./quote-line-details.ts";
  * Rechnung zur Auftragsbestätigung (#2828): ein Entwurf mit den Positionen der Bestätigung und der Menge, die noch nicht
  * berechnet ist, wahlweise nur der gelieferten. Einzelpreis, Rabatt und Steuersatz bleiben, der Betrag folgt der Menge.
  * Mehrere Rechnungen je Bestätigung sind möglich; je Zeile hält invoice_lines.confirmation_position die Position fest.
- * Berechnet ist, was auf Rechnungen zur Bestätigung steht, die nicht festgeschrieben storniert sind, abzüglich der Mengen,
- * die ihre festgeschriebenen Korrekturen zurücknehmen (#3845). Mehr als bestätigt ist ein Hinweis, keine Sperre, wie beim
+ * Berechnet ist, was auf Rechnungen zur Bestätigung oder zu ihren Lieferscheinen (#3546) steht, die nicht festgeschrieben
+ * storniert sind, abzüglich der Mengen, die ihre festgeschriebenen Korrekturen zurücknehmen (#3845). Mehr als bestätigt ist ein Hinweis, keine Sperre, wie beim
  * Lieferschein; neben anderen Bestätigungen des Angebots zählt die berechnete Menge dann mit (confirmation-selection.ts).
  */
 
@@ -37,7 +38,7 @@ export async function invoicesOfConfirmation(confirmationId: string, quoteId: st
     .from(inv)
     .where(
       and(
-        or(eq(inv.orderConfirmationId, confirmationId), quoteId ? eq(inv.quoteId, quoteId) : undefined),
+        or(billsConfirmation(sql`${confirmationId}`), quoteId ? eq(inv.quoteId, quoteId) : undefined),
         sql`${inv.kind} <> 'storno'`,
         sql`not exists (select 1 from invoices s where s.corrects_id = ${inv.id} and s.kind = 'storno' and s.status = 'final')`,
       ),
@@ -186,7 +187,7 @@ async function lockedQuote(tx: Tx, quoteId: string | null, confirmationId: strin
 export async function confirmationToInvoice(actor: string, confirmationId: string, today: string, options: ConfirmationInvoiceOptions = {}): Promise<Invoice> {
   return withActor(actor, async (tx) => {
     // ponytail: eine Sperre für alle Bestätigungen, Rechnungen dazu entstehen selten gleichzeitig
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('haben.auftragsbestaetigung-rechnung'))`);
+    await lockConfirmationBilling(tx);
     const { confirmation, order } = await orderState(tx, confirmationId);
     const quote = await lockedQuote(tx, confirmation.quoteId, confirmationId);
     const invoiced = await invoicedByPosition(tx, confirmationId);
@@ -252,6 +253,7 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
         taxRate: line.taxRate as 1900 | 700 | 0,
         discount: line.discount ?? null,
         arbeitskosten: line.arbeitskosten ?? false,
+        arbeitsanteil: line.arbeitsanteil ?? null,
         heading: line.heading ?? "",
         textAfter: line.textAfter ?? "",
         subtotalAfter: line.subtotalAfter ?? false,

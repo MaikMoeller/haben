@@ -56,6 +56,54 @@ describe("BackupCard: Jahresarchive (#1093)", () => {
   });
 });
 
+describe("BackupCard: ältere Stände weichen ab (#858)", () => {
+  const gescheitert = (message: string) =>
+    render({ ...ok, state: "fehler", failed: [{ kind: "restore_check", run: { at, ok: false, snapshot: "4f2a9c1e", bytes: null, message } }] });
+  const anleitung = 'href="https://haben.app/installation-backup.html#wenn-der-vergleich-abweicht"';
+
+  it("verlinkt bei einer Abweichung, was zu tun ist", () => {
+    const html = gescheitert("Die laufende Hash-Kette passt nicht zu 1 von 9 älteren Ständen: 7c1f0b3e vom 20.12.2026 (Eintrag Nr. 4655 fehlt).");
+    expect(html).toContain("Eintrag Nr. 4655 fehlt");
+    expect(html).toContain(anleitung);
+  });
+
+  it("verlinkt die Anleitung auch, wenn ein Prüfwert oder die Prüfung der Kette fehlt", () => {
+    for (const message of [
+      "Ohne Prüfwert, obwohl ältere Stände einen haben: 7c1f0b3e vom 20.12.2026, 4f2a9c1e (geprüfter Stand).",
+      "Dem Dump fehlt die Prüfung der Hash-Kette, ältere Stände haben einen Prüfwert.",
+    ])
+      expect(gescheitert(message), message).toContain(anleitung);
+  });
+
+  it("erkennt den Fall auch, wenn das Backup-Image andere Zeilen davor und dahinter meldet", () => {
+    const davor = "HINT: Rebuild all objects in this database that use the default collation.";
+    const danach = "Stand prüfen hat einen Fehler gemeldet (Snapshot 4f2a9c1e).";
+    for (const message of [
+      "Die laufende Hash-Kette passt nicht zu 1 von 9 älteren Ständen: 7c1f0b3e vom 20.12.2026 (Eintrag Nr. 4655 fehlt).",
+      "Ohne Prüfwert, obwohl ältere Stände einen haben: 4f2a9c1e (geprüfter Stand).",
+    ])
+      expect(gescheitert(`${davor} ${message} ${danach}`), message).toContain(anleitung);
+  });
+
+  // DESIGN.md, Hinweis mit Aktion: neben dem Text, damit sie auch bei mehreren Kennungen sofort zu finden ist
+  it("stellt die Anleitung als neutralen Knopf neben die Meldung", () => {
+    const html = gescheitert("Die laufende Hash-Kette passt nicht zu 1 von 9 älteren Ständen: 7c1f0b3e vom 20.12.2026 (Eintrag Nr. 4655 fehlt).");
+    expect(html).toContain('class="banner banner-danger banner-aktion" role="alert"');
+    expect(html).toMatch(new RegExp(`Eintrag Nr\\. 4655 fehlt\\)\\.</span><a [^>]*${anleitung}`));
+    expect(html).toMatch(/<a [^>]*class="btn btn-sm"[^>]*>Anleitung</);
+  });
+
+  it("grenzt den letzten Erfolg vom Fehlschlag darüber ab", () => {
+    expect(render(ok)).toContain("Letztes erfolgreiches Backup");
+    expect(render(ok)).toContain("Letzter erfolgreicher Test-Restore");
+  });
+
+  it("ohne Abweichung steht der Link nicht da", () => {
+    expect(gescheitert("Der Dump aus Snapshot 4f2a9c1e ließ sich nicht einspielen.")).not.toContain(anleitung);
+    expect(render(ok)).not.toContain(anleitung);
+  });
+});
+
 /*
  * #1513, kleinere Stufe: die Seite erklärt die rclone-Konfiguration des Backup-Containers und sagt, ob das Ziel aus
  * dieser Datei kommt. Abschnitt und Wege selbst prüft backup-ziel.test.ts gegen deploy/backup/Containerfile; hier

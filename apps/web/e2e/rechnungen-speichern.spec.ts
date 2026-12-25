@@ -3,8 +3,9 @@ import { testClient } from "../src/server/test-db-client.ts";
 import { currentDay, day } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import { bestaetigen, durchlaufSeite, editorMenue, kundeWaehlen, rechnungFestschreiben, ueberSchnellsuche, ohneAxeVerstoesse } from "./einrichtung.ts";
-import { gesamtrabattEintragen, gesamtrabattFeld } from "./editor-abschnitte.ts";
+import { editorAbschnittOeffnen, gesamtrabattEintragen, gesamtrabattFeld } from "./editor-abschnitte.ts";
 import { abzugEinspielen } from "./abzug.ts";
+import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { pickOption } from "./pick-option.ts";
 import { eingabeNachAktion, fokusNachFehlschlag, kurzNacheinanderSpeichern } from "./felder-sperre.ts";
 import { bezeichnungFeld } from "./positionen.ts";
@@ -366,6 +367,7 @@ test("Artikel-API: Token, Anlegen, Suchen und Ändern im Katalog (#297)", async 
     await scopes.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
     const stufe = scope === "artikel:lesen" ? "Lesen" : "Schreiben";
     await scopes.getByRole("group", { name: "Artikel" }).getByRole("button", { name: stufe }).click();
+    await sitzungAuffrischen(DURCHLAUF);
     await form.getByRole("button", { name: "Token anlegen" }).click();
     const token = await tokens.getByLabel(new RegExp(`Token für „${name}“`)).inputValue();
     expect(token).toMatch(/^hb_/);
@@ -426,7 +428,7 @@ test("Lieferschein aus der Rechnung: ein Lieferdatum in einem anderen Monat ist 
     lines: [["Netzteil mit Lieferung", "1", "80,00"]],
     gross: "95,20",
   });
-  await page.getByRole("region", { name: "Lieferscheine" }).getByRole("button", { name: "Lieferschein anlegen" }).click();
+  await (await editorAbschnittOeffnen(page, "Lieferscheine")).getByRole("button", { name: "Lieferschein anlegen" }).click();
   await page.waitForURL(/lieferscheine\/[0-9a-f-]{36}$/);
   const lieferdatum = page.getByLabel("Lieferdatum", { exact: true });
   const rechnungstag = day(-4).split("-").reverse().join(".");

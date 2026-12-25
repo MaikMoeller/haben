@@ -22,6 +22,12 @@ const NAME_LENGTH = 70;
 const REMITTANCE_LENGTH = 140;
 const MAX_AMOUNT: Cents = 99_999_999_999;
 
+/**
+ * Lastschriften, die Haben höchstens in eine Datei legt. Die Spezifikation begrenzt die Anzahl praktisch nicht (DK,
+ * Anlage 3 V3.9, Kap. 2.1), Banken aber schon, etwa die Deutsche Bank über HBCI/FinTS auf 500 Posten.
+ */
+export const DIRECT_DEBITS_PER_FILE = 500;
+
 export type SepaSequence = "FRST" | "RCUR";
 
 export interface SepaDirectDebitTransaction {

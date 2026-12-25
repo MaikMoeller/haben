@@ -1,6 +1,6 @@
 import { parseAppStoreFinanceDetail, parseGooglePlayEarnings, StatementParseError, type ParsedStoreReport, type StoreSettlement } from "@haben/import";
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { abrufNachStilllegungAblehnen, BankError, letzterEintragVonHand, storeStatement } from "../bank/index.ts";
+import { abrufbaresKonto, abrufNachStilllegungAblehnen, BankError, letzterEintragVonHand, storeStatement } from "../bank/index.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
@@ -32,7 +32,7 @@ async function providerAccount(store: Store) {
   const [account] = await db
     .select({ id: schema.bankAccounts.id, name: schema.bankAccounts.name })
     .from(schema.bankAccounts)
-    .where(and(eq(schema.bankAccounts.purpose, "zahlungsdienstleister"), eq(schema.bankAccounts.provider, store)))
+    .where(abrufbaresKonto(store))
     .orderBy(asc(schema.bankAccounts.createdAt))
     .limit(1);
   return account ?? null;

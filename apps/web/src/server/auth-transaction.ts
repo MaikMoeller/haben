@@ -13,6 +13,8 @@ export interface SsoProof {
   checkedAt: Date;
   role?: Rolle;
   expiresAt?: Date;
+  /** Adressen der Firmen aus HABEN_FIRMEN, in deren Gruppe die Person ist (#3918); nur beim Inhaber */
+  companies?: string[];
   rejection?: GroupRejection | "profil";
 }
 

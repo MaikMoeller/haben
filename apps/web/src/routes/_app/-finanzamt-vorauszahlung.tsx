@@ -1,9 +1,9 @@
-import { formatEuro } from "@haben/core";
+import { formatDecimal, formatEuro } from "@haben/core";
 import { naechsterTermin, vorauszahlungJahre, type VorauszahlungQuartal } from "@haben/elster/vorauszahlung-zeitraum";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { finanzamtFakten } from "../../lib/elster.ts";
-import { formatZeitraumAbJahresanfang } from "../../lib/format.ts";
+import { formatDate, formatZeitraumAbJahresanfang } from "../../lib/format.ts";
 import { ScrollTable } from "../../components/ScrollTable.tsx";
 import { sendFinanzamtMessage } from "../../server/functions/finanzamt.ts";
 import { Field } from "../../components/Field.tsx";
@@ -13,7 +13,8 @@ import { AnFinanzamt, SendPanel } from "./-finanzamt-nachrichten.tsx";
 import { useElsterAuftrag } from "../../lib/use-elster-auftrag.ts";
 
 export function PrepaymentForm({ data, basis: b }: { data: Data; basis: Basis }) {
-  const [current, setCurrent] = useState("");
+  const { letzteVorauszahlung } = data;
+  const [current, setCurrent] = useState(letzteVorauszahlung ? formatDecimal(letzteVorauszahlung.betrag) : "");
   const [wanted, setWanted] = useState("");
   const [reason, setReason] = useState("");
   const vorschlag = naechsterTermin(b.until);
@@ -51,7 +52,16 @@ export function PrepaymentForm({ data, basis: b }: { data: Data; basis: Basis })
           </tbody>
         </ScrollTable>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-          <Field label="Bisherige Vorauszahlung je Quartal (€)" style={{ flex: "1 1 200px" }} error={bisher.fehler ?? undefined}>
+          <Field
+            label="Bisherige Vorauszahlung je Quartal (€)"
+            hint={
+              letzteVorauszahlung
+                ? `Zuletzt zugeordnet: ${formatEuro(letzteVorauszahlung.betrag)} am ${formatDate(letzteVorauszahlung.datum)}. Es gilt der Betrag aus dem Bescheid.`
+                : undefined
+            }
+            style={{ flex: "1 1 200px" }}
+            error={bisher.fehler ?? undefined}
+          >
             {(control) => (
               <input {...control} inputMode="decimal" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder="laut letztem Bescheid" />
             )}

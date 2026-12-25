@@ -171,6 +171,17 @@ export function leeren(sql: postgres.Sql) {
 }
 
 /**
+ * Stellt einen Zustand her, den die Trigger sonst verhindern, etwa eine Instanz ohne aktiven Inhaber wie im SSO-Modus
+ * (#3937). Nur diese eine Transaktion läuft ohne Trigger, auch ohne Audit-Log.
+ */
+export async function ohneTrigger(sql: postgres.Sql, work: (tx: postgres.TransactionSql) => Promise<unknown>): Promise<void> {
+  await sql.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`;
+    await work(tx);
+  });
+}
+
+/**
  * Dokument des Siegels einer Zeile (#2780): die Spalten der Zeile, Kindzeilen als Liste unter ihrer Tabelle; Binärdaten als
  * SHA-256. null, wenn die Zeile kein Siegel hat.
  */

@@ -102,12 +102,30 @@ describe.skipIf(!testDatabaseUrl)("Fremdes Bankkonto ausschließen (Postgres, #4
     expect(n?.n).toBe(2);
   });
 
-  it("lehnt einen Zahlungsdienstleister und ein unbekanntes Konto ab", async () => {
-    await sql`insert into bank_accounts (id, name, purpose, provider, ledger_index) values ('11111111-1111-4111-8111-111111111111', 'PayPal', 'zahlungsdienstleister', 'paypal', 1)`;
-    await expect(bank.excludeAccount(actor, "11111111-1111-4111-8111-111111111111")).rejects.toThrow(/Zahlungsdienstleister/);
+  it("lehnt ein unbekanntes Konto ab", async () => {
     await expect(bank.excludeAccount(actor, "00000000-0000-4000-8000-000000000000")).rejects.toThrow(/nicht gefunden/);
-    // Auch die Datenbank lehnt es ab, wenn jemand am Server vorbei schreibt
-    await expect(sql`update bank_accounts set excluded_at = now() where id = '11111111-1111-4111-8111-111111111111'`).rejects.toThrow(/Zahlungsdienstleister/);
+  });
+
+  it("schließt das versehentlich angelegte Konto eines Zahlungsdienstleisters aus und nimmt es wieder auf (#2864)", async () => {
+    const falsch = await bank.createProviderAccount(actor, { name: "PayPal doppelt", provider: "paypal" });
+    expect(await bank.excludeBlocker(falsch.id)).toBeNull();
+    await bank.excludeAccount(actor, falsch.id);
+    expect(await bank.listAccounts()).toEqual([]);
+    expect(await bank.listExcludedAccounts()).toMatchObject([{ id: falsch.id, name: "PayPal doppelt", iban: null, transactionCount: 0 }]);
+    // Die Nummer seines Verrechnungskontos bleibt vergeben, damit beide nach dem Aufnehmen nicht auf dasselbe Konto buchen
+    expect((await bank.createProviderAccount(actor, { name: "PayPal", provider: "paypal" })).ledgerIndex).toBe(2);
+
+    await bank.includeAccount(actor, falsch.id);
+    expect((await bank.listAccounts()).map((a) => a.name)).toEqual(["PayPal", "PayPal doppelt"]);
+  });
+
+  it("lehnt den Ausschluss eines Zahlungsdienstleisters mit gebuchtem Umsatz ab, auch in der Datenbank (#2864)", async () => {
+    const paypal = await bank.createProviderAccount(actor, { name: "PayPal", provider: "paypal" });
+    const datei = "Date,Name,Type,Status,Currency,Gross,Fee,Net,Transaction ID\n2026-10-01,Kundin A,Website Payment,Completed,EUR,5.00,-0.35,4.65,ZAHLUNG-1";
+    await bank.importStatement(actor, { bytes: new TextEncoder().encode(datei), filename: "paypal.csv" }, paypal.id);
+    await bank.allocate(actor, { kind: "gebuehren", transactionId: await umsatz(-35, paypal.id), amount: -35 });
+    await expect(bank.excludeAccount(actor, paypal.id)).rejects.toThrow(/zugeordnet/);
+    await expect(sql`update bank_accounts set excluded_at = now() where id = ${paypal.id}`).rejects.toThrow(/Umsatz des Kontos/);
   });
 
   it("nimmt auf einem ausgeschlossenen Konto keinen Import an, weder über die IBAN noch mit gewähltem Konto", async () => {

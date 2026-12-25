@@ -107,6 +107,7 @@ export interface DirectSuggestion {
     | "mahngebuehrGezahlt"
     | "verzugszinsGezahlt"
     | "lohnsteuer"
+    | "sozialversicherung"
     | "zinsertrag"
     | "kategorie"
     | "aufladung";
@@ -128,7 +129,8 @@ export interface DirectSuggestion {
 
 /**
  * Vorschlag für einen Umsatz ohne Rechnung aus dem Zweck der Konten:
- * - Gegenkonto ist ein eigenes Konto: Geldtransit, bei einem Privatkonto Privatentnahme bzw. -einlage
+ * - Gegenkonto ist ein eigenes Konto: Geldtransit, bei einem Privatkonto Privatentnahme bzw. -einlage; beim
+ *   Zahlungsdienstleister erkennt es der Name
  * - Ausgleich der Kreditkartenabrechnung, auf der Karte oder auf dem Bankkonto: Geldtransit mit Gegenbuchung
  * - Steuerkonto und Gegenpartei ist das Finanzamt: Umsatzsteuer-Zahlung bzw. Erstattung
  */
@@ -166,6 +168,9 @@ export function suggestDirectBooking(tx: MatchTransaction, account: OwnAccount, 
     if (own.purpose === "privat") return { kind: "privat", reasons: [`Gegenkonto ist dein Privatkonto ${own.name}`] };
     return { kind: "geldtransit", reasons: [`Gegenkonto ist dein Konto ${own.name}`], counterAccountId: own.id };
   }
+  // Privatkonto beim Zahlungsdienstleister (#2864), ohne IBAN: Die Gegenbuchung dort sucht erst die Detailansicht, mit eigenem Grund
+  const privat = account.purpose === "privat" ? undefined : ownAccounts.find((a) => a.purpose === "privat" && providerMatcher(a)?.(tx));
+  if (privat) return { kind: "privat", reasons: [`Gegenpartei ist dein Privatkonto ${privat.name}`], requiresCounterpart: true };
   const kartenausgleich = suggestKartenausgleich(tx, account, ownAccounts);
   if (kartenausgleich) return kartenausgleich;
   // Nur bei erkennbarer Umsatzsteuer: auf dem Steuerkonto liegt oft auch die Rücklage für die Einkommensteuer
@@ -200,6 +205,18 @@ export function suggestLohnsteuer(
   const passend = anmeldungen.filter((a) => a.betrag === -tx.amount);
   if (passend.length !== 1) return null;
   return { kind: "lohnsteuer", reasons: [`Gesamtbetrag (Kz 83) der Lohnsteuer-Anmeldung ${passend[0]!.label}`] };
+}
+
+const MINIJOB_ZENTRALE = /knappschaft|minijob/i;
+
+/**
+ * Abbuchung der Minijob-Zentrale (Deutsche Rentenversicherung Knappschaft-Bahn-See), höchstens so hoch wie die offenen
+ * SV-Beiträge: mehr ließe sich nicht zuordnen. Sie ist Einzugsstelle für Minijobs (§ 28i SGB IV) und darf die
+ * Pauschsteuer mit einziehen (§ 40a Abs. 6 EStG).
+ */
+export function suggestSozialversicherung(tx: Pick<MatchTransaction, "amount" | "counterpartyName">, offen: Cents): DirectSuggestion | null {
+  if (tx.amount >= 0 || -tx.amount > offen || !MINIJOB_ZENTRALE.test(tx.counterpartyName)) return null;
+  return { kind: "sozialversicherung", reasons: ["Abbuchung der Minijob-Zentrale zu den offenen SV-Beiträgen"] };
 }
 
 /** Auszahlungs-ID aus der Referenz einer Teilauszahlung („payout-98765|…“, Shopify Payments) */

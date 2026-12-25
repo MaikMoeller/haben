@@ -17,7 +17,7 @@ import {
   exchangeDifferenceBankPosting,
   directBookingText,
   isLohnZahlung,
-  aufKontoAngeboten,
+  aufKontoBuchbar,
   aufRechtsformAngeboten,
   type DirectBooking,
   type PostingLine,
@@ -189,7 +189,7 @@ export type Part =
   | { kind: "document"; documentId: string; amount: number; sammel: true };
 
 export const PRIVAT_NICHT_BUCHBAR =
-  "Auf einem privaten Konto ergeben Kontoführung, Zinserträge, Privat, Geldtransit und Überzahlung keinen Geschäftsvorfall; diese Buchung ist dort nicht möglich.";
+  "Auf einem privaten Konto ergeben Zinserträge, Privat, Geldtransit und Überzahlung keinen Geschäftsvorfall, bei einem Bankkonto auch die Kontoführung nicht; diese Buchung ist dort nicht möglich.";
 
 /** Eine Aufladung gibt es nur im Einzelunternehmen (#1356); in GmbH und UG ist die Zahlung eine Forderung, kein Aufwand */
 const AUFLADUNG_NICHT_BUCHBAR =
@@ -235,8 +235,9 @@ export async function bookPart(
   optionen: Buchungsoptionen = {},
   teil?: number,
 ) {
-  // Gebühren, Zinserträge, Privat und Geldtransit ergeben auf einem privaten Konto keinen Geschäftsvorfall (#873)
-  if (!aufKontoAngeboten(part.kind, bank.purpose)) throw new BankError(PRIVAT_NICHT_BUCHBAR);
+  // Zinserträge, Privat und Geldtransit ergeben auf einem privaten Konto keinen Geschäftsvorfall, Gebühren nur beim
+  // Zahlungsdienstleister (#873, #2864)
+  if (!aufKontoBuchbar(part.kind, bank)) throw new BankError(PRIVAT_NICHT_BUCHBAR);
   // Eine Aufladung gibt es nur im Einzelunternehmen (#1356): Eine Gesellschaft mit Bilanz weist den Betrag bis zur
   // Rechnung als Forderung aus (§ 246 Abs. 1 HGB), nicht als Aufwand; die Auswahl bietet sie dort auch nicht an
   if (!aufRechtsformAngeboten(part.kind, company.rechtsform)) throw new BankError(AUFLADUNG_NICHT_BUCHBAR);
@@ -286,9 +287,9 @@ export async function bookPart(
   }
   // Privates Konto (#873): Die Richtung des Zahlungskontos gilt für jede Buchungsart — ein Eingang ist eine
   // Privatentnahme, ein Ausgang eine Privateinlage, in GmbH und UG das Gesellschafter-Verrechnungskonto. Die
-  // Entscheidung fällt hier einmal für alle Zweige (privatKontoPosting). Nicht hierher gehören Kontoführung,
-  // Bankgebühren und Zinsen: Die sind auf einem privaten Konto privat, kein Betriebsvorfall (§ 12 Nr. 1 EStG,
-  // § 20 EStG); der Abgleich bietet sie dort nicht an und lehnt sie oben ab (konto-angebot.ts).
+  // Entscheidung fällt hier einmal für alle Zweige (privatKontoPosting). Zinsen und die Gebühren
+  // eines privaten Bankkontos kommen hier nicht an: Sie sind privat (§ 12 Nr. 1 EStG, § 20 EStG) und oben abgelehnt.
+  // Gebühren beim Zahlungsdienstleister sind betrieblich, wenn es die Zahlung ist (§ 4 Abs. 4 EStG, konto-angebot.ts).
   if (bank.purpose === "privat") lines = privatKontoPosting(lines, part.amount, company.kontenrahmen, company.rechtsform);
 
   const kind = part.kind === "ustva" ? "ustVorauszahlung" : part.kind === "ruecklastschrift" ? "invoice" : part.kind;

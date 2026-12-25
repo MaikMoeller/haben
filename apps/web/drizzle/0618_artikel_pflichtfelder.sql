@@ -1,0 +1,1 @@
+ALTER TABLE "articles" ADD COLUMN "required_fields" text[] DEFAULT '{}'::text[] NOT NULL;

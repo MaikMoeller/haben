@@ -150,11 +150,17 @@ export function kartenStatus(zugang: KontoZugang | undefined, konflikte: number,
   return null;
 }
 
-/** Eine Teilsumme sähe wie der ganze Bestand aus, darum nur mit dem vollständigen Saldo jedes Kontos, auch stillgelegt */
-const summeSalden = (karten: readonly Kontokarte[], accounts: readonly KontoEingabe[]): number | null =>
-  karten.some((k) => k.saldo === null) || accounts.some((a) => a.purpose === "zahlungsdienstleister" && a.providerBalanceSince)
+/**
+ * Eine Teilsumme sähe wie der ganze Bestand aus, darum nur mit dem vollständigen Saldo jedes Kontos, auch stillgelegt. Ein
+ * Privatkonto bei einem Zahlungsdienstleister führt keinen Saldo (#2864) und lässt die Summe der übrigen stehen
+ */
+const summeSalden = (alle: readonly Kontokarte[], accounts: readonly KontoEingabe[]): number | null => {
+  const ohneSaldo = new Set(accounts.filter((a) => a.purpose === "privat" && a.provider).map((a) => a.id));
+  const karten = alle.filter((k) => !ohneSaldo.has(k.id));
+  return karten.length === 0 || karten.some((k) => k.saldo === null) || accounts.some((a) => a.purpose === "zahlungsdienstleister" && a.providerBalanceSince)
     ? null
     : karten.reduce((summe, k) => summe + (k.saldo ?? 0), 0);
+};
 
 /**
  * Der Anbieter, dessen Abruf sich an diesem Konto noch einrichten lässt: nur Google Play und App Store, solange keine
@@ -193,15 +199,16 @@ export function kontenkarten(input: {
     const konflikte = input.konflikte.filter((k) => k.bankAccountId === account.id).length;
     const stand = spaeter(zugang?.lastSyncAt, account.lastImport?.createdAt);
     const weg = zugang?.weg ?? (account.lastImport ? importWeg(account.lastImport.format) : null);
+    // Auch ein Privatkonto beim Anbieter (#2864) steht in dessen Gruppe; Saldo und „Summe seit“ gibt es nur beim betrieblichen
     const zahlungsdienstleister = account.purpose === "zahlungsdienstleister";
+    const anbieter = account.provider ?? null;
     // Stillgelegt nennt die leise Zeile den Tag (quelle); „Summe seit“ verdrängte ihn auf der Karte
     const saldoSeit = zahlungsdienstleister && !account.closedOn ? account.providerBalanceSince : null;
-    const anbieter = zahlungsdienstleister ? (account.provider ?? null) : null;
     const externeQuelle = input.externe?.includes(account.id) ?? false;
     return {
       id: account.id,
       name: account.name,
-      gruppe: zahlungsdienstleister ? "zahlungsdienstleister" : "banken",
+      gruppe: anbieter ? "zahlungsdienstleister" : "banken",
       saldo: zahlungsdienstleister ? account.providerBalance : bankkontoStand(account),
       saldoSeit,
       offen: account.openCount,

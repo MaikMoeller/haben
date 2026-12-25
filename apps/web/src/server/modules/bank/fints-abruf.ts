@@ -1,5 +1,5 @@
 import { type FintsClient, type FintsKonto, fintsClient, fintsStatement, fintsUmsaetze } from "@haben/import";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { kontenOhneAbruf } from "./konto-stilllegen.ts";
 import { zuordnenNachImport } from "./auto-zuordnung.ts";
 import { BankError } from "./bank-error.ts";
@@ -8,7 +8,7 @@ import { AUTO_SYNC_INTERVAL_MS, BANK_SYNC_ACTOR } from "./bank-sync.ts";
 import { syncStart } from "./abruf-beginn.ts";
 import { fintsGeheimnisLesen, fintsGeheimnisVerschluesseln } from "./fints-geheim.ts";
 import { fintsConfigured, fintsProduktOderFehler } from "./fints-produkt.ts";
-import { type FintsSchritt, mitTan } from "./fints-vorgang.ts";
+import { type FintsSchritt, imDialog, mitTan } from "./fints-vorgang.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import type { BankConnectionAccount } from "../../db/schema.ts";
@@ -30,6 +30,8 @@ export interface Abruf {
   client: FintsClient;
   /** Geht mit den Bankdaten wieder verschlüsselt in die Zeile */
   pin: string;
+  /** Kundensystem-ID zu Beginn; beim Verbinden fordert lib-fints bei der Bank eine neue an (HKSYN) */
+  kundensystem: string;
   today: string;
   /** Auf Knopfdruck: eine TAN fragt der Browser ab */
   interaktiv: boolean;
@@ -50,23 +52,44 @@ export interface Abruf {
 }
 
 /**
+ * Der gespeicherte Zugang, wenn er noch der vom Beginn des Abrufs ist, sonst null. Die Kundensystem-ID zeigt „Zugang ändern“
+ * auch bei gleicher PIN. Ist die Verbindung getrennt, gibt es keine Zeile mehr.
+ */
+async function zugangVomBeginn(a: Abruf): Promise<Buffer | null> {
+  const { ciphertext, id } = schema.fintsConnections;
+  const [row] = await db.select({ ciphertext }).from(schema.fintsConnections).where(eq(id, a.id));
+  if (!row) return null;
+  const { pin, bankdaten } = fintsGeheimnisLesen(row.ciphertext);
+  return pin === a.pin && bankdaten.systemId === a.kundensystem ? row.ciphertext : null;
+}
+
+/** Schreibt nur, solange der Zugang der vom Beginn ist */
+async function zeileSchreiben(a: Abruf, werte: Partial<typeof schema.fintsConnections.$inferInsert>): Promise<void> {
+  const zugang = await zugangVomBeginn(a);
+  if (!zugang) return;
+  const { ciphertext, id } = schema.fintsConnections;
+  // ciphertext: „Zugang ändern“ kann zwischen Lesen und Schreiben fertig werden. FOR UPDATE beim Lesen verklemmte sich mit ihm
+  const unveraendert = and(eq(id, a.id), eq(ciphertext, zugang));
+  const geschrieben = await withActor(a.actor, (tx) => tx.update(schema.fintsConnections).set(werte).where(unveraendert).returning({ id }));
+  // Keine Zeile getroffen: Auch ein anderer Abruf desselben Zugangs verschlüsselt ihn neu, dann gilt das Ergebnis trotzdem
+  if (geschrieben.length === 0) await zeileSchreiben(a, werte);
+}
+
+/**
  * Hält Abrufstand, Bankdaten (BPD, UPD und Kundensystem-ID kann jede Antwort der Bank ändern; verschlüsselt mit der PIN,
  * fints-geheim.ts) und das Ergebnis fest.
  * status null: bleibt, wie er ist (Netzfehler); „Zuletzt abgerufen“ zählt nur ein gelungener Abruf.
+ * Hat jemand den Zugang während des Abrufs geändert, schreibt er nichts in die Zeile (#4045): Sonst stünde wieder die alte PIN
+ * darin, und nach wenigen Versuchen mit ihr sperrt die Bank den Zugang.
  */
 async function abschliessen(a: Abruf, fehler: string | null, status: "aktiv" | "tan" | "fehler" | null): Promise<FintsSchritt> {
-  await withActor(a.actor, (tx) =>
-    tx
-      .update(schema.fintsConnections)
-      .set({
-        accounts: a.accounts,
-        ciphertext: fintsGeheimnisVerschluesseln({ pin: a.pin, bankdaten: a.client.config.bankingInformation }),
-        lastError: fehler,
-        ...(fehler === null ? { lastSyncAt: new Date() } : {}),
-        ...(status ? { status } : {}),
-      })
-      .where(eq(schema.fintsConnections.id, a.id)),
-  );
+  await zeileSchreiben(a, {
+    accounts: a.accounts,
+    ciphertext: fintsGeheimnisVerschluesseln({ pin: a.pin, bankdaten: a.client.config.bankingInformation }),
+    lastError: fehler,
+    ...(fehler === null ? { lastSyncAt: new Date() } : {}),
+    ...(status ? { status } : {}),
+  });
   const neu = a.neu ?? 0;
   a.protokolliert = true;
   await schreibeAbrufLauf(a.actor, {
@@ -220,6 +243,7 @@ async function abrufStarten(actor: string, id: string, today: string, interaktiv
     id,
     client,
     pin: start.pin,
+    kundensystem: start.bankdaten.systemId,
     today,
     interaktiv,
     bankName: c.bankName,
@@ -233,7 +257,14 @@ async function abrufStarten(actor: string, id: string, today: string, interaktiv
 
 /** „Jetzt abrufen“: verlangt die Bank eine TAN, fragt der Browser sie ab */
 export function fintsAbrufen(actor: string, id: string, today = todayInGermany(), ausloeser: AbrufAusloeser = "hand"): Promise<FintsSchritt> {
-  return abrufStarten(actor, id, today, true, ausloeser);
+  return imDialog(() => abrufStarten(actor, id, today, true, ausloeser));
+}
+
+/** Abruf auf Wunsch, aber ohne jemanden vor dem Browser (KI-Assistent, #3886): eine nötige TAN endet wie im Hintergrund mit dem Status „tan“ */
+export async function fintsAbrufenOhneTan(actor: string, id: string, today = todayInGermany()): Promise<Extract<FintsSchritt, { art: "fertig" }>> {
+  const schritt = await imDialog(() => abrufStarten(actor, id, today, false, "hand"));
+  if (schritt.art !== "fertig") throw new Error("Der Abruf ohne TAN endete mit einer Rückfrage der Bank");
+  return schritt;
 }
 
 /**
@@ -250,7 +281,7 @@ export async function runDueFintsSyncs(now = new Date()): Promise<{ synced: numb
   for (const row of rows) {
     if (row.lastSyncAt && now.getTime() - row.lastSyncAt.getTime() < AUTO_SYNC_INTERVAL_MS) continue;
     try {
-      const result = await abrufStarten(BANK_SYNC_ACTOR, row.id, todayInGermany(now), false, "zeitplan");
+      const result = await imDialog(() => abrufStarten(BANK_SYNC_ACTOR, row.id, todayInGermany(now), false, "zeitplan"));
       summary.synced++;
       if (result.art !== "fertig") continue;
       summary.added += result.neu;

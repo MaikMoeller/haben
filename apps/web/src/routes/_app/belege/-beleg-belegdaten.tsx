@@ -70,8 +70,38 @@ export function Belegdaten({ f, data, onZuordnen }: { f: DocumentFormState; data
         <Bezahlung f={f} data={data} />
         <BelegUmsaetze f={f} data={data} onZuordnen={onZuordnen} />
         <BelegUmsatzsteuer value={f.reverseCharge} onChange={f.chooseReverseCharge} looksLikeReverseCharge={f.looksLikeReverseCharge} />
+        <Referenzen referenzen={data.referenzen} />
       </EditorHeaderGrid>
     </fieldset>
+  );
+}
+
+/** Links wie die Werte in den Feldern darüber; eine lange Nummer bricht um, mehrere Leerzeichen bleiben auch beim Kopieren */
+const WERT_LINKS = { textAlign: "left", overflowWrap: "anywhere", whiteSpace: "pre-wrap" } as const;
+
+/** Bestell- und Lieferscheinnummer der E-Rechnung (#3498): nur zum Lesen, deshalb Name und Wert statt gesperrter Felder; was fehlt, steht nicht da */
+function Referenzen({ referenzen }: { referenzen: Detail["referenzen"] }) {
+  const { buyerOrderReference, despatchAdviceReference } = referenzen;
+  if (!buyerOrderReference && !despatchAdviceReference) return null;
+  return (
+    <dl className="facts">
+      {buyerOrderReference && (
+        <>
+          <dt>Bestellnummer</dt>
+          <dd translate="no" style={WERT_LINKS}>
+            {buyerOrderReference}
+          </dd>
+        </>
+      )}
+      {despatchAdviceReference && (
+        <>
+          <dt>Lieferscheinnummer</dt>
+          <dd translate="no" style={WERT_LINKS}>
+            {despatchAdviceReference}
+          </dd>
+        </>
+      )}
+    </dl>
   );
 }
 

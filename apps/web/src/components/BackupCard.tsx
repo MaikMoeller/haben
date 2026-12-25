@@ -1,4 +1,5 @@
 import { jahresarchiveFehlen } from "../lib/backup-jahresarchive.ts";
+import { vergleichWeichtAb } from "../lib/backup-vergleich.ts";
 import { RCLONE_CONFIG, zielHerkunft } from "../lib/backup-ziel.ts";
 import { formatDateTime, formatSize } from "../lib/format.ts";
 import type { getBackupStatus } from "../server/functions/backup.ts";
@@ -9,6 +10,8 @@ type Status = Awaited<ReturnType<typeof getBackupStatus>>;
 export const BACKUP_DOCS = "https://haben.app/installation-backup.html#backup-und-wiederherstellen";
 const ZWEITES_SYSTEM_DOCS = "https://haben.app/installation-backup.html#repository-auf-einem-zweiten-system";
 const JAHRESARCHIVE_DOCS = "https://haben.app/installation-backup.html#jahresarchive-ohne-haben-lesen";
+
+const VERGLEICH_DOCS = "https://haben.app/installation-backup.html#wenn-der-vergleich-abweicht";
 
 const ART = { backup: "Backup", restore_check: "Test-Restore" } as const;
 
@@ -48,7 +51,8 @@ export function BackupCard({ status }: { status: Status }) {
       <h2 id="backup-heading">Backup</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Der Backup-Container sichert Datenbank und Belege täglich mit restic und spielt einmal pro Woche das letzte Backup probeweise in eine Wegwerf-Datenbank
-        ein: Hash-Kette und Siegel werden geprüft, einige Belege mit ihrer Prüfsumme verglichen. Hier steht das Ergebnis.
+        ein: Hash-Kette und Siegel werden geprüft, die Prüfwerte älterer Backups mit der laufenden Datenbank und einige Belege mit ihrer Prüfsumme verglichen.
+        Hier steht das Ergebnis.
       </p>
       {state === "keins" && (
         <div className="banner banner-info">
@@ -64,8 +68,15 @@ export function BackupCard({ status }: { status: Status }) {
         </div>
       )}
       {failed.map(({ kind, run }) => (
-        <div key={kind} className="banner banner-danger" role="alert" style={{ overflowWrap: "anywhere" }}>
-          {ART[kind]} am {formatDateTime(run.at)} fehlgeschlagen{run.message ? `: ${run.message}` : "."}
+        <div key={kind} className="banner banner-danger banner-aktion" role="alert" style={{ overflowWrap: "anywhere" }}>
+          <span>
+            {ART[kind]} am {formatDateTime(run.at)} fehlgeschlagen{run.message ? `: ${run.message}` : "."}
+          </span>
+          {vergleichWeichtAb(run) && (
+            <NewTabLink className="btn btn-sm" href={VERGLEICH_DOCS}>
+              Anleitung
+            </NewTabLink>
+          )}
         </div>
       ))}
       {jahresarchiveFehlen(lastBackup) && (
@@ -77,7 +88,7 @@ export function BackupCard({ status }: { status: Status }) {
         </div>
       )}
       {state !== "keins" && (
-        <dl className="small" style={{ margin: 0, display: "grid", gridTemplateColumns: "max-content 1fr", gap: "4px 16px" }}>
+        <dl className="small" style={{ margin: 0, display: "grid", gridTemplateColumns: "fit-content(40%) minmax(0, 1fr)", gap: "4px 16px" }}>
           <dt className="muted">Speicherort</dt>
           <dd style={{ margin: 0, overflowWrap: "anywhere" }}>
             {target ? (
@@ -96,7 +107,7 @@ export function BackupCard({ status }: { status: Status }) {
           </dd>
           <dt className="muted">Herkunft des Ziels</dt>
           <dd style={{ margin: 0, overflowWrap: "anywhere" }}>{herkunftText(target)}</dd>
-          <dt className="muted">Letztes Backup</dt>
+          <dt className="muted">Letztes erfolgreiches Backup</dt>
           <dd style={{ margin: 0 }}>
             {lastBackup ? (
               <>
@@ -108,7 +119,7 @@ export function BackupCard({ status }: { status: Status }) {
               "–"
             )}
           </dd>
-          <dt className="muted">Letzter Test-Restore</dt>
+          <dt className="muted">Letzter erfolgreicher Test-Restore</dt>
           <dd style={{ margin: 0, overflowWrap: "anywhere" }}>
             {lastCheck ? `${formatDateTime(lastCheck.at)} · ${lastCheck.message}` : "Noch keiner, läuft einmal pro Woche nach dem Backup"}
           </dd>

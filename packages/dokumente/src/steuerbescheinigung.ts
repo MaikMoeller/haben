@@ -62,6 +62,7 @@ export function steuerbescheinigungPdfData({ bescheinigung: b, legalInfo }: Steu
   };
 }
 
-export function buildSteuerbescheinigungPdf(doc: SteuerbescheinigungDocument): Uint8Array {
+export function buildSteuerbescheinigungPdf({ background: _bild, ...doc }: SteuerbescheinigungDocument): Uint8Array {
+  // Unter dem Blatt liegt nur Briefpapier als PDF; neben einem Bild blieben die eigenen Ränder leer (#665)
   return renderSteuerbescheinigungPdf(steuerbescheinigungPdfData(doc), doc.bescheinigung.ausstellungstag, doc);
 }

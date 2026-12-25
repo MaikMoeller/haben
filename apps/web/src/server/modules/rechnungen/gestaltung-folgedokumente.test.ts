@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -68,5 +69,22 @@ describe.skipIf(!testDatabaseUrl)("Gestaltung und festgeschriebene Belege (Postg
 
     expect(same(await pdf(), before)).toBe(true);
     expect(same((await dunning.dunningDraftPdf(input, "2026-10-15")).pdf, dunningBefore.pdf)).toBe(false);
+  });
+
+  it("neue Ränder neben dem Briefpapier lassen das festgeschriebene PDF, wie es ist, und gelten für die nächste Mahnung (#665)", async () => {
+    const { saveBackground } = await import("../stammdaten/background.ts");
+    const papier = new Uint8Array(await readFile(new URL("../stammdaten/test-fixtures/briefpapier-a4.pdf", import.meta.url)));
+    const input = { invoiceId, level: 1 as const, dueDate: "2026-10-25", fee: 0, flatFee: false, interest: null, intro: "Bitte zahlen.", closing: "" };
+    const pdf = async () => loadFile((await sql`select pdf_sha256 from invoices where id = ${invoiceId}`)[0]!.pdf_sha256);
+    const before = await pdf();
+    expect((await dunning.dunningDraft(invoiceId, "2026-10-15"))?.background).toBeNull();
+    await saveBackground(actor, papier);
+    const dunningBefore = await dunning.dunningDraftPdf(input, "2026-10-15");
+
+    await stammdaten.saveDesign(actor, { backgroundMarginRight: 55 });
+
+    expect(same(await pdf(), before)).toBe(true);
+    expect(same((await dunning.dunningDraftPdf(input, "2026-10-15")).pdf, dunningBefore.pdf)).toBe(false);
+    expect((await dunning.dunningDraft(invoiceId, "2026-10-15"))?.background).toMatch(/^[0-9a-f]{64}$/);
   });
 });

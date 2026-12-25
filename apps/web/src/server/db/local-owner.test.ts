@@ -10,9 +10,11 @@ describe.skipIf(!testDatabaseUrl)("Offline-Rückweg aus SSO (Postgres)", () => {
   beforeAll(async () => {
     vi.stubEnv("OIDC_ONLY", "false");
     database = await setupTestDb();
+    // Vorab laden: Unter Last dauert der erste Import länger als die 5 Sekunden eines Tests
+    await import("../auth.ts");
   }, 60_000);
   beforeEach(async () => {
-    await leeren(database)`truncate "user" cascade`;
+    await leeren(database)`truncate "user", invitations cascade`;
     await database`insert into "user"(id,name,email,role) values('sso','SSO','sso@example.de',null),('other','Andere','other@example.de',null)`;
     await database`insert into account(id,account_id,provider_id,user_id) values('identity','["https://offline.invalid","subject"]','oidc','sso')`;
   });
@@ -22,7 +24,7 @@ describe.skipIf(!testDatabaseUrl)("Offline-Rückweg aus SSO (Postgres)", () => {
     vi.unstubAllEnvs();
   });
   it("prüft ohne Änderungen und ohne erreichbaren IdP", async () => {
-    expect(await prepareLocalOwner(database, { userId: "sso", apply: false })).toEqual({ applied: false, passwordRequired: true });
+    expect(await prepareLocalOwner(database, { userId: "sso", apply: false })).toEqual({ applied: false, passwordRequired: true, others: [] });
     expect((await database`select role from "user" where id='sso'`)[0]!.role).toBeNull();
     expect(await database`select id from account where provider_id='credential'`).toHaveLength(0);
   });
@@ -52,6 +54,49 @@ describe.skipIf(!testDatabaseUrl)("Offline-Rückweg aus SSO (Postgres)", () => {
   it("ersetzt keinen anderen lokalen Inhaber", async () => {
     await database`insert into "user"(id,name,email,role) values('local','Lokal','local@example.de','inhaber')`;
     await expect(prepareLocalOwner(database, { userId: "sso", apply: true, password })).rejects.toThrow(/anderen lokalen Inhaber/);
+  });
+  it("stellt einen von mehreren Inhabern wieder her, auch gesperrt; der andere bleibt (#3937)", async () => {
+    await database`insert into "user"(id,name,email,role) values('erste','Erste','erste@example.de','inhaber')`;
+    await database`insert into invitations(token_hash,role,label,created_by,expires_at,accepted_at,accepted_email)
+      values('zweite','inhaber','Zweite','erste',now() + interval '1 day',now(),'zweite@example.de')`;
+    await database`insert into "user"(id,name,email,role) values('zweite','Zweite','zweite@example.de','inhaber')`;
+    await database`update "user" set locked_at=now() where id='zweite'`;
+    await prepareLocalOwner(database, { userId: "zweite", apply: true, password });
+    expect(await database`select id, role, locked_at from "user" where role='inhaber' order by id`).toEqual([
+      { id: "erste", role: "inhaber", locked_at: null },
+      { id: "zweite", role: "inhaber", locked_at: null },
+    ]);
+    // Ein reines SSO-Konto wird daneben auch jetzt keiner, weder per Skript noch am Skript vorbei
+    await expect(prepareLocalOwner(database, { userId: "sso", apply: true, password })).rejects.toThrow(/anderen lokalen Inhaber/);
+    await expect(
+      database.begin(async (tx) => {
+        await tx`select set_config('haben.actor', 'system:local-owner-recovery', true)`;
+        await tx`select haben_prepare_local_owner('sso')`;
+      }),
+    ).rejects.toThrow(/nicht ersetzen/);
+  });
+  it("nennt die anderen aktiven Inhaber und sperrt sie auf Wunsch, auch wem der Anbieter die Rolle entzogen hat (#3937)", async () => {
+    await database`insert into "user"(id,name,email,role) values('erste','Erste','erste@example.de','inhaber')`;
+    await database`insert into invitations(token_hash,role,label,created_by,expires_at,accepted_at,accepted_email)
+      values('zweite','inhaber','Zweite','erste',now() + interval '1 day',now(),'zweite@example.de')`;
+    await database`insert into "user"(id,name,email,role) values('zweite','Zweite','zweite@example.de','inhaber')`;
+    const { hashPassword } = await import("better-auth/crypto");
+    await database`insert into account(id,account_id,provider_id,user_id,password) values('zugang','zweite','credential','zweite',${await hashPassword("das-alte-lokale-passwort")})`;
+    // Die Anmeldung über den Anbieter wurde abgewiesen, das lokale Passwort gibt es noch (sso-callback.ts)
+    await database`insert into sso_roles(user_id,issuer,role) values('zweite','https://offline.invalid',null)`;
+    const others = [{ id: "zweite", name: "Zweite", entzogen: true }];
+    expect(await prepareLocalOwner(database, { userId: "erste", apply: false, lockOthers: true })).toMatchObject({ applied: false, others });
+    const gesperrt = async () => (await database`select id from "user" where locked_at is not null`).map((r) => r.id);
+    expect(await prepareLocalOwner(database, { userId: "erste", apply: true, password })).toMatchObject({ applied: true, others });
+    expect(await gesperrt()).toEqual([]);
+
+    await prepareLocalOwner(database, { userId: "erste", apply: true, lockOthers: true });
+    expect(await gesperrt()).toEqual(["zweite"]);
+    const { auth } = await import("../auth.ts");
+    const anmelden = (email: string, mit: string) =>
+      auth().api.signInEmail({ body: { email, password: mit }, headers: new Headers({ origin: "http://localhost:3000" }) });
+    await expect(anmelden("zweite@example.de", "das-alte-lokale-passwort")).rejects.toThrow();
+    expect((await anmelden("erste@example.de", password)).user.id).toBe("erste");
   });
   it("verlangt Passwort für reine SSO-Konten und lässt gewöhnliche Rollenänderungen gesperrt", async () => {
     await expect(prepareLocalOwner(database, { userId: "sso", apply: true })).rejects.toThrow(/Passwort/);

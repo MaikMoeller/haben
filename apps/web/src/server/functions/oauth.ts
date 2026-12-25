@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { checkAuthorizeRequest, decideAuthorization, freshLogin, oauthAvailable } from "../modules/mcp/index.ts";
+import { checkAuthorizeRequest, decideAuthorization, OAUTH_EXTRA_SCOPES, oauthAvailable } from "../modules/mcp/index.ts";
+import { freshLogin } from "../frische-anmeldung.ts";
 import { authMiddleware } from "../middleware.ts";
 
 /** Parameter der Autorisierungsanfrage (RFC 6749 4.1.1, PKCE, RFC 8707), wie sie in der Adresse der Zustimmungsseite stehen */
@@ -28,11 +29,12 @@ export const getOAuthConsent = createServerFn({ method: "GET" })
     return { kind: "ok" as const, clientName: check.client.name, redirectHost: new URL(check.redirectUri).host, fresh: freshLogin(context.user.signedInAt) };
   });
 
-/** Zustimmen oder ablehnen; die Antwort ist die Adresse, zu der der Browser zurück zum Client geht */
+/** Zustimmen oder ablehnen, mit den Rechten, die der Inhaber dazu angehakt hat; die Antwort ist die Adresse, zu der der Browser zurück zum Client geht */
 export const decideOAuthConsent = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(authorizeParamsSchema.extend({ approve: z.boolean() }))
+  .validator(authorizeParamsSchema.extend({ approve: z.boolean(), extra: z.array(z.enum(OAUTH_EXTRA_SCOPES)).default([]) }))
   .handler(async ({ data, context }) => {
-    const { approve, ...params } = data;
-    return { url: await decideAuthorization(params, { id: context.user.id, signedInAt: context.user.signedInAt }, approve) };
+    const { approve, extra, ...params } = data;
+    const owner = { id: context.user.id, signedInAt: context.user.signedInAt };
+    return { url: await decideAuthorization(params, owner, approve, extra) };
   });

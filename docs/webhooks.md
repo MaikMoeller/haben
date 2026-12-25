@@ -7,7 +7,7 @@ description: >-
 
 # Webhooks
 
-Ein Webhook meldet Ereignisse an eine Adresse, sobald sie in Haben passieren, etwa an n8n: Ein Workflow startet dann, wenn eine Rechnung bezahlt ist, statt die API regelmäßig abzufragen. Webhooks legst du unter **Einstellungen → KI-Assistenten und API → Webhooks** an oder ein Werkzeug über die API. Die Karte **Webhooks** erscheint, sobald der Zugang für KI-Assistenten und API eingeschaltet ist.
+Ein Webhook meldet Ereignisse an eine Adresse, sobald sie in Haben passieren, etwa an n8n: Ein Workflow startet dann, wenn eine Rechnung bezahlt ist, statt die API regelmäßig abzufragen. Webhooks legst du unter **Einstellungen → KI-Assistenten und API → Webhooks** an oder ein Werkzeug über die API. Die Karte **Webhooks** erscheint, sobald der Zugang für KI-Assistenten und API eingeschaltet ist. In den Einstellungen legst du einen Webhook nur in den ersten fünf Minuten nach der Anmeldung an; danach meldest du dich ab und wieder an. Pausieren, Fortsetzen und Löschen gehen immer.
 
 | Ereignis | Wann | Lesen mit |
 | --- | --- | --- |

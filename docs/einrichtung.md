@@ -50,6 +50,7 @@ Auf der Anmeldeseite wählst du „Mit Passkey anmelden“. Über „Passwort ve
 
 Passkeys verwaltest du unter **Einstellungen › Sicherheit › Passkeys**: weitere hinzufügen (z. B. für Handy und Laptop), umbenennen oder alte nach einer Rückfrage entfernen.
 
+- **Hinzufügen** geht nur in den ersten fünf Minuten nach der Anmeldung. Sonst melde dich ab und wieder an.
 - **Name:** Beim Hinzufügen fragt Haben nach einem Namen mit höchstens 60 Zeichen und schlägt Browser und Gerät vor; ältere Passkeys heißen „Haben“, bis du sie umbenennst. Der Name gilt nur in Haben: Im Schlüsselbund deines Systems (etwa iCloud oder Google Passwortmanager) steht beim Passkey die E-Mail deines Zugangs.
 - **Domain:** Passkeys hängen an der Domain aus `BETTER_AUTH_URL`; bei einem Domainwechsel musst du sie neu anlegen und die alten entfernen.
 
@@ -129,7 +130,7 @@ Unter **Einstellungen › Bereiche** stehen die Menüpunkte in denselben Gruppen
     | Menüpunkt | Fällt auch weg |
     | --- | --- |
     | Auftragsbestätigungen | die Knöpfe zur Auftragsbestätigung am Angebot |
-    | Lieferscheine | „Lieferschein anlegen“ an Auftragsbestätigung und Rechnung, und solange es noch keinen Lieferschein gibt, die Karte „Lieferscheine“ an Auftragsbestätigung, Rechnung und Angebot |
+    | Lieferscheine | „Lieferschein anlegen“ an Auftragsbestätigung und Rechnung, und solange es noch keinen Lieferschein gibt, „Lieferscheine“ an Auftragsbestätigung, Rechnung und Angebot |
     | Artikel | die Rabatte auf Artikel am Kontakt |
     | Zeiteinträge | der Knopf „Zeiteinträge“ am Kontakt |
     | Textbausteine | der Link in den Firmendaten |
@@ -272,7 +273,7 @@ Die Rechtsform bestimmt, wohin Geld zwischen dem Unternehmen und dir gebucht wir
 | [Pauschalen](pauschalen.md), Spende | ja | nein | nein |
 | Anlage EÜR | bis zum Bilanzbeginn | ja, Abgabe in Mein ELSTER | nein |
 | [Feststellung](jahreserklaerung.md#feststellung-für-die-gbr): Gewinnanteile je Gesellschafter | nein | ja | nein |
-| [Gewinn für die Einkommensteuer](jahreserklaerung.md#für-die-einkommensteuer), [Herabsetzung der Einkommensteuer-Vorauszahlungen](finanzamt.md#vorauszahlungen-herabsetzen) | ja | nein | nein |
+| [Gewinn für die Einkommensteuer](jahreserklaerung.md#für-die-einkommensteuer), [Herabsetzung der Einkommensteuer-Vorauszahlungen](finanzamt.md#vorauszahlungen-herabsetzen), [Steuer-Rücklage](liquiditaet.md#steuer-rücklage) | ja | nein | nein |
 | [Gesellschafter-Geschäftsführer](lohn.md#was-haben-abrechnet) im Lohn | nein | nein | ja |
 | Voranmeldung, Umsatzsteuererklärung, DATEV-Export | ja | ja | ja |
 | [Manuelle und freie Buchungen](buchhaltung.md#manuelle-und-freie-buchungen) | ja | ja | ja |

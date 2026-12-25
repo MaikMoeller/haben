@@ -58,16 +58,38 @@ function creditedInTime(tx: DirectDebitTransaction, item: CollectedDirectDebit):
 /** Sammler der Lastschrift und alle Sammler ihres Einzugstags derselben Datei; die MsgId ist der Teil der PmtInfId vor dem letzten Bindestrich (sepa-lastschriften.ts) */
 const batchKeys = (i: CollectedDirectDebit) => [`pmtinf|${i.paymentInfoId}`, `tag|${i.paymentInfoId.replace(/-\d+$/, "")}|${i.collectionDate}`] as const;
 
-/** Lastschriften der Gutschrift: ein Sammler oder alle Sammler eines Einzugstags derselben Datei; null ohne Treffer */
+/**
+ * PmtInfIds, die der Umsatz nennen kann, die längste zuerst. Die Bank fügt Abstände in Referenzen ein; „…-1“ steckt auch
+ * in „…-10“, deshalb darf keine Ziffer folgen. Nach einem Abstand kann sie zur Kennung gehören („…-1 0“) oder nicht
+ * („…-1 2 Posten“): Dann bleiben beide, und der Betrag entscheidet.
+ */
+function namedBatches(tx: DirectDebitTransaction, items: CollectedDirectDebit[]): string[] {
+  const fields = [tx.endToEndId, tx.bankReference, tx.purpose];
+  return [...new Set(items.map((i) => i.paymentInfoId))]
+    .filter((id) => {
+      const pattern = new RegExp(`${[...compact(id)].join("\\s*")}(?!\\d)`, "i");
+      return fields.some((field) => pattern.test(field ?? ""));
+    })
+    .sort((a, b) => b.length - a.length);
+}
+
+const sumOf = (group: CollectedDirectDebit[]) => group.reduce((sum, i) => sum + i.amount, 0);
+const contains = (group: CollectedDirectDebit[], paymentInfoId: string) => group.some((i) => i.paymentInfoId === paymentInfoId);
+
+/**
+ * Lastschriften der Gutschrift: ein Sammler oder alle Sammler eines Einzugstags derselben Datei; null ohne Treffer. Auf
+ * mehrere Dateien verteilt haben Sammler oft dieselbe Summe (#2636): Nennt der Umsatz eine PmtInfId, kommt nur eine
+ * Gruppe mit diesem Sammler in Frage, passt keine, gibt es keinen Treffer.
+ */
 export function findDirectDebitBatch(tx: DirectDebitTransaction, items: CollectedDirectDebit[]): CollectedDirectDebit[] | null {
   if (tx.amount <= 0) return null;
   const open = items.filter((i) => i.state === "eingereicht" && creditedInTime(tx, i));
   const groups = new Map<string, CollectedDirectDebit[]>();
   for (const i of open) for (const key of batchKeys(i)) groups.set(key, [...(groups.get(key) ?? []), i]);
-  for (const group of groups.values()) {
-    if (group.length > 1 && group.reduce((sum, i) => sum + i.amount, 0) === tx.amount) return group;
-  }
-  return null;
+  const fits = [...groups.values()].filter((group) => group.length > 1 && sumOf(group) === tx.amount);
+  const named = namedBatches(tx, items);
+  if (named.length === 0) return fits[0] ?? null;
+  return named.flatMap((id) => fits.filter((group) => contains(group, id)))[0] ?? null;
 }
 
 /**
@@ -143,7 +165,11 @@ export function isDirectDebitCredit(tx: DirectDebitTransaction, item: CollectedD
   if (tx.amount <= 0) return false;
   if (carriesDirectDebitReference(tx, item)) return true;
   if (!creditedInTime(tx, item)) return false;
-  return batchKeys(item).some((key) => items.filter((i) => batchKeys(i).includes(key)).reduce((sum, i) => sum + i.amount, 0) === tx.amount);
+  const named = namedBatches(tx, items);
+  return batchKeys(item).some((key) => {
+    const group = items.filter((i) => batchKeys(i).includes(key));
+    return sumOf(group) === tx.amount && (named.length === 0 || named.some((id) => contains(group, id)));
+  });
 }
 
 /**

@@ -16,6 +16,7 @@ import {
   zahlungsdienstleisterKontoSchritt,
   umzugSchritt,
 } from "./einrichtung.ts";
+import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { abgearbeitet, gehe, mitServerAufrufen, serverAufrufe, warteAufSeite } from "./warten.ts";
 
 /**
@@ -648,6 +649,12 @@ test("MCP-Token widerrufen fragt nach", async () => {
   await page.getByRole("checkbox", { name: "Zugang für KI-Assistenten und API einschalten" }).click();
   const tokens = page.getByRole("region", { name: "API-Tokens" });
   await tokens.getByLabel("Name", { exact: true }).fill("Claude am Laptop");
+  // Mit alter Sitzung steht die Meldung sichtbar am Formular, und die Eingaben bleiben
+  await sql`update session set created_at = now() - interval '10 minutes'`;
+  await tokens.getByRole("button", { name: "Token anlegen" }).click();
+  await expect(tokens.getByRole("alert").filter({ hasText: "ersten fünf Minuten" })).toBeInViewport();
+  await expect(tokens.getByLabel("Name", { exact: true })).toHaveValue("Claude am Laptop");
+  await sitzungAuffrischen("rueckfragen");
   await tokens.getByRole("button", { name: "Token anlegen" }).click();
   const widerrufen = tokens.getByRole("button", { name: "Widerrufen" });
   await expect(widerrufen).toBeVisible();
@@ -749,6 +756,7 @@ test("E-Mail-Versand: Tab aus dem letzten Feld und Enter entfernt den Zugang nic
   await karte.getByLabel("Passwort", { exact: true }).fill("geheim");
   await karte.getByLabel("Absender", { exact: true }).fill("rechnung@nordlicht.example");
   await karte.getByLabel("Erinnerungen an", { exact: true }).fill("max@nordlicht.example");
+  await sitzungAuffrischen("rueckfragen");
   await karte.getByRole("button", { name: "Speichern" }).click();
   await expect(karte.getByRole("status")).toHaveText("E-Mail-Zugang gespeichert.");
   await go("/einstellungen?bereich=email");

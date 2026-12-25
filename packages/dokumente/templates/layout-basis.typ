@@ -5,8 +5,9 @@
 #import "entwurf.typ": entwurf-vermerk, girocode-feld
 #import "footer-format.typ": footer-wrap, fussspalten, umbrechbar, zellentext, nummernfeld
 #import "text-bloecke.typ": zellenbloecke
-#import "angebot-zeile.typ": angebots-zeile
+#import "angebot-zeile.typ": angebots-zeile, plan-tabelle
 #import "barrierefreiheit.typ": logo-bild, titel-h1
+#import "raender.typ": satzspiegel, schluss-zusammen
 
 #let d = json(bytes(sys.inputs.data))
 #let legal = d.at("legal", default: none)
@@ -44,11 +45,14 @@
   if zusatz == none { name } else { stack(spacing: 3mm, name, box(width: breite, text(size: 8.5pt, fill: muted, zusatz))) }
 }
 
-// Satzspiegel: 25 mm links, 20 mm rechts, Anschriftfeld und Infoblock nach DIN 5008 Form B
-#let links = 25mm
-#let rechts = 20mm
+// Satzspiegel: 25 mm links, 20 mm rechts oder eigene Ränder neben dem Briefpapier (raender.typ), Anschriftfeld und
+// Infoblock nach DIN 5008 Form B
+#let spiegel = satzspiegel(look)
+#let links = spiegel.links
+#let rechts = spiegel.rechts
 #let oben = 20mm
-#let satzbreite = 210mm - links - rechts
+#let satzbreite = spiegel.breite
+#let ueberstand = spiegel.ueberstand
 
 // Unter den Spalten nur noch, wenn ein Layout es so will (legal-unten); die Basis setzt die Zeile im Fuß selbst (legal-zeile)
 #let legal-foot = none
@@ -127,12 +131,12 @@
 }
 
 // Logo oben im Briefkopf, Stelle und größte Maße aus dem Profil; dy verschiebt es etwa unter eine Kopffläche. „mitte“
-// steht mittig auf dem Blatt, nicht im Satzspiegel; rand ist der rechte Rand der Seite, wo er vom üblichen abweicht.
+// steht mittig auf dem Blatt, mit eigenen Rändern mittig dazwischen; rand ist der rechte Rand der Seite, wo er vom üblichen abweicht.
 // Mit unten steht die Unterkante des Logos so weit unter dy, bei jeder Größe; das Logo wächst dann nach oben
 #let logo-stelle = look.at("logoPosition", default: if look.logoLeft { "links" } else { "rechts" })
 #let logo(dy: 0mm, rand: rechts, unten: none) = if d.at("logo", default: none) != none {
   let ecke = if logo-stelle == "links" { left } else if logo-stelle == "mitte" { center } else { right }
-  let dx = if logo-stelle == "mitte" { 105mm - (links + (210mm - links - rand) / 2) } else { 0mm }
+  let dx = if logo-stelle == "mitte" and not spiegel.eigen { 105mm - (links + (210mm - links - rand) / 2) } else { 0mm }
   place(top + ecke, dx: dx, dy: dy, context {
     let bild = logo-bild(d.logo, d.author, look.logoHeight * 1mm, look.logoWidth * 1mm)
     if unten == none { bild } else { move(dy: unten - measure(bild).height, bild) }
@@ -141,7 +145,7 @@
 
 // Anschriftfeld 45 mm von oben, 85 × 45 mm ab 20 mm von links (DIN 5008 Form B); der Text steht wie Betreff und Tabelle
 // auf der Fluchtlinie 25 mm, im Fenster bleibt links 5 mm Luft
-#let anschrift(absender-farbe: muted, absender-linie: false) = place(top + left, dx: 0mm, dy: 45mm - oben, box(width: 80mm, height: 45mm, {
+#let anschrift(absender-farbe: muted, absender-linie: false) = place(top + left, dx: spiegel.anschrift, dy: 45mm - oben, box(width: 80mm, height: 45mm, {
   set block(spacing: 0pt)
   box(height: 17.7mm, width: 80mm, align(bottom, pad(bottom: 2mm, {
     text(size: 7pt, fill: absender-farbe, d.senderLine)
@@ -154,14 +158,14 @@
 // Infoblock: Kerndaten rechts neben der Anschrift (ab 125 mm, Oberkante info-oben), Bezüge zweispaltig über die volle Breite unter
 // dem Anschriftfeld. So verträgt jedes Layout jede Länge, auch alle Referenzen nach EN 16931.
 // Kerndaten rechts, weitere Referenzen (group „referenz“: Auftrag, Lieferschein, Leitweg-ID …) darunter. Ohne Gruppen (ältere Daten)
-// die ersten sechs rechts, der Rest darunter.
+// die ersten sechs rechts, der Rest darunter. Lassen eigene Ränder rechts keinen Platz, stehen alle darunter (info-unten).
 #let rechts-max = 6
 // Oberkante des Infoblocks: auf Höhe der Absenderzeile im Anschriftfeld (DIN 5008 Form B sähe 50 mm vor, darüber
 // stünde er höher als die Anschrift). Bis zum Betreff bei 98,46 mm bleibt Platz für etwa neun Zeilen
 #let info-oben = 58mm
 #let mit-gruppen = d.meta.any(m => m.at("group", default: none) != none)
-#let info-rechts = if mit-gruppen { d.meta.filter(m => m.at("group", default: none) != "referenz") } else { d.meta.slice(0, calc.min(rechts-max, d.meta.len())) }
-#let info-rest = if mit-gruppen { d.meta.filter(m => m.at("group", default: none) == "referenz") } else { d.meta.slice(calc.min(rechts-max, d.meta.len())) }
+#let info-rechts = if spiegel.info-unten { () } else if mit-gruppen { d.meta.filter(m => m.at("group", default: none) != "referenz") } else { d.meta.slice(0, calc.min(rechts-max, d.meta.len())) }
+#let info-rest = if spiegel.info-unten { d.meta } else if mit-gruppen { d.meta.filter(m => m.at("group", default: none) == "referenz") } else { d.meta.slice(calc.min(rechts-max, d.meta.len())) }
 
 // Ein Zeitraum („01.09.2026 – 30.09.2026“) bricht nicht um; der Wert bekommt seine volle Breite, die Beschriftung den Rest
 // Eine Zeile, die nicht in die Breite passt (etwa die IBAN in einer schmalen Randspalte), etwas kleiner statt umbrochen
@@ -216,20 +220,17 @@
 })
 
 // Rechter Block an seiner Stelle, rechtsbündig mit Tabelle und Logo (bis 190 mm); rahmen umgibt ihn wahlweise (etwa ein Kasten oder eine Linie links)
-#let infoblock(groesse: 8.5pt, label-farbe: muted, wert-gewicht: "regular", rahmen: none, dy: 0mm, breite: 210mm - rechts - 125mm) = place(
-  top + left,
-  dx: 125mm - links,
-  dy: info-oben - oben + dy,
-  box(width: breite, {
+#let infoblock(groesse: 8.5pt, label-farbe: muted, wert-gewicht: "regular", rahmen: none, dy: 0mm, breite: spiegel.info-breite) = if not spiegel.info-unten {
+  place(top + left, dx: spiegel.info-links - links, dy: info-oben - oben + dy, box(width: breite, {
     set text(size: groesse)
     let inhalt = info-zeilen(info-rechts, label-farbe: label-farbe, wert-gewicht: wert-gewicht)
     if rahmen == none { inhalt } else { rahmen(inhalt) }
-  }),
-)
+  }))
+}
 
 // Kerndaten zweispaltig, je Angabe Beschriftung über dem Wert; ein Wert, der nicht in die halbe Breite passt (etwa ein
 // Leistungszeitraum), bekommt die ganze Breite. angabe(m) setzt eine Angabe, breite ist die Breite des Blocks.
-#let info-zweispaltig(zeilen, angabe, breite: 210mm - rechts - 125mm, column-gutter: 5mm, row-gutter: 3.4mm) = context {
+#let info-zweispaltig(zeilen, angabe, breite: spiegel.info-breite, column-gutter: 5mm, row-gutter: 3.4mm) = context {
   let halb = (breite - column-gutter) / 2
   let zellen = ()
   let spalte = 0
@@ -274,11 +275,16 @@
 
 // Angaben als Tabelle mit Gitter, Beschriftungen auf leichter Fläche (Strukturiert); paare: 2 setzt zwei Paare nebeneinander
 #let info-tabelle(zeilen, paare: 1, stroke: 0.4pt + rule, flaeche: accent.lighten(94%), inset: (x: 1.8mm, y: 1.4mm)) = {
-  let paar(m) = if m == none { ([], []) } else { (text(fill: muted, m.label), align(right, zellentext(zusammen(m.value)))) }
+  // Ein Zeitraum, der nicht in die Zelle passt, bricht am Strich um statt im Datum
+  let wert(m) = layout(platz => {
+    let ganz = zusammen(m.value)
+    umbrechbar(if measure(text(ganz)).width <= platz.width { ganz } else { m.value }, platz.width)
+  })
+  let paar(m) = if m == none { ([], []) } else { (text(fill: muted, m.label), align(right, wert(m))) }
   let haelfte = calc.ceil(zeilen.len() / paare)
   let zellen = range(haelfte).map(i => range(paare).map(p => paar(zeilen.at(p * haelfte + i, default: none))).flatten()).flatten()
   // Text auf der Fluchtlinie, das Gitter steht wie bei den Positionen um inset.x davor
-  pad(left: -inset.x, right: -inset.x, table(
+  pad(x: -ueberstand(inset.x), table(
     columns: range(paare).map(_ => (auto, 1fr)).flatten(),
     stroke: stroke,
     inset: inset,
@@ -316,7 +322,8 @@
 #let noPrices = d.at("noPrices", default: false)
 #let itemNumbers = d.at("itemNumbers", default: false)
 #let hideVat = d.at("hideVatColumn", default: false)
-#let withItem(cells, item) = if itemNumbers { (cells.at(0), item) + cells.slice(1) } else { cells }
+#let item-spalte = itemNumbers and not spiegel.schmal
+#let withItem(cells, item) = if item-spalte { (cells.at(0), item) + cells.slice(1) } else { cells }
 
 // Tabellen bündig mit dem Text: Ohne Flächen hat die erste Spalte links und die letzte rechts keinen Innenabstand, so stehen
 // „Pos.“ und die Beträge genau an den Kanten der Überschrift. Mit Flächen (Kopf als Fläche, Streifen, Gitter) bleibt der Text
@@ -324,7 +331,7 @@
 #let satz-tabelle(columns: (), inset: (x: 1.6mm, y: 2.2mm), haengend: false, ..args) = {
   let n = columns.len()
   if haengend {
-    pad(left: -inset.x, right: -inset.x, table(columns: columns, inset: inset, ..args))
+    pad(x: -ueberstand(inset.x), table(columns: columns, inset: inset, ..args))
   } else {
     table(columns: columns, inset: (x, y) => (left: if x == 0 { 0pt } else { inset.x }, right: if x == n - 1 { 0pt } else { inset.x }, top: inset.y, bottom: inset.y), ..args)
   }
@@ -376,15 +383,17 @@
       let detail = l.at("detail", default: none)
       let tag = l.at("kindLabel", default: none)
       let discount = l.at("discount", default: none)
-      let desc = if detail == none and tag == none and discount == none { zellentext(l.description) } else {
+      let item = if itemNumbers and not item-spalte { l.at("itemNumber", default: "") } else { "" }
+      let desc = if detail == none and tag == none and discount == none and item == "" { zellentext(l.description) } else {
         let parts = ()
+        if item != "" { parts.push(text(size: 8pt, fill: muted, zellentext(cols.at("itemNumber", default: "Art.-Nr.") + " " + item))) }
         if tag != none { parts.push(medium(text(size: 8pt, fill: muted, zellentext(tag)))) }
         parts.push(if detail == none and tag == none { zellentext(l.description) } else { medium(zellentext(l.description)) })
         if detail != none { parts.push(text(size: 0.9em, fill: muted, zellenbloecke(l.detailBlocks, footer-wrap, run-style))) }
         if discount != none { parts.push(text(size: 0.9em, fill: muted, zellentext(discount))) }
         stack(spacing: 1.4mm, ..parts)
       }
-      let zeile = angebots-zeile(l, withItem(if noPrices { (l.pos, desc, l.quantity) } else if hideVat { (l.pos, desc, l.quantity, l.unitPrice, l.net) } else { (l.pos, desc, l.quantity, l.unitPrice, l.rate, l.net) }, nummernfeld(l.at("itemNumber", default: ""), 25mm)), muted, d.labels.at("notInTotal", default: none), beschreibung: if itemNumbers { 2 } else { 1 }, betrag: if noPrices { none } else { auto })
+      let zeile = angebots-zeile(l, withItem(if noPrices { (l.pos, desc, l.quantity) } else if hideVat { (l.pos, desc, l.quantity, l.unitPrice, l.net) } else { (l.pos, desc, l.quantity, l.unitPrice, l.rate, l.net) }, nummernfeld(l.at("itemNumber", default: ""), 25mm)), muted, d.labels.at("notInTotal", default: none), beschreibung: if item-spalte { 2 } else { 1 }, betrag: if noPrices { none } else { auto })
       // Die Zwischensumme beginnt unter der Beschreibung, die Spalte Pos. bleibt frei
       gegliedert(l, zeile, spalten.len(), vor: ("",))
     }).flatten()
@@ -399,17 +408,21 @@
   ..zeilen.map(r => (text(fill: label-farbe, r.label), text(fill: wert-farbe, r.value))).flatten()
 )
 
+// Ragt der Kasten um den Gesamtbetrag nicht in den Rand, rücken alle Zeilen der Summen so weit ein
+#let kasten-einzug(stil) = if stil == "kasten" { 2mm - ueberstand(2mm) } else { 0mm }
+
 // Summenblock rechts, mindestens 80 mm, sonst so breit wie die längste Zeile. stil: "linie" (Linie über dem Gesamtbetrag),
 // "kasten" (Gesamtbetrag auf einer Fläche) oder "doppellinie"
 #let summen(stil: "linie", farbe: accent, flaeche: accent-soft, kasten-text: ink, gesamt-groesse: 1em) = if d.totals != none { context {
   let zeilen = (..d.totals.rows, d.totals.gross)
   let breitest(werte) = calc.max(0pt, ..werte.map(wert => measure(text(wert)).width))
-  let inhalt = breitest(zeilen.map(zeile => zeile.label)) + breitest(zeilen.map(zeile => zeile.value)) * (gesamt-groesse / 1em) + 8mm
+  let einzug = kasten-einzug(stil)
+  let inhalt = breitest(zeilen.map(zeile => zeile.label)) + breitest(zeilen.map(zeile => zeile.value)) * (gesamt-groesse / 1em) + 8mm + 2 * einzug
   let breite = calc.min(satzbreite.to-absolute(), calc.max(80mm.to-absolute(), inhalt.to-absolute()))
   align(right, block(width: breite, breakable: false, {
     set block(spacing: 0pt)
     if d.totals.rows.len() > 0 {
-      zeilen-grid(d.totals.rows)
+      pad(x: einzug, zeilen-grid(d.totals.rows))
       v(2.2mm)
     }
     let gesamt = grid(
@@ -419,8 +432,8 @@
       semibold(text(size: gesamt-groesse, fill: if stil == "kasten" { kasten-text } else { ink }, d.totals.gross.value)),
     )
     if stil == "kasten" {
-      // Die Fläche ragt in den Rand, der Text bleibt bündig mit den Zeilen darüber
-      block(width: 100%, fill: flaeche, inset: (y: 2.6mm), outset: (x: 2mm), gesamt)
+      // Der Text bleibt bündig mit den Zeilen darüber
+      block(width: 100%, fill: flaeche, inset: (x: einzug, y: 2.6mm), outset: (x: 2mm - einzug), gesamt)
     } else if stil == "doppellinie" {
       // Wie in der Buchhaltung: Linie über der Summe, nur der Betrag doppelt unterstrichen
       line(length: 100%, stroke: 0.6pt + farbe)
@@ -465,14 +478,7 @@
     block(breakable: false, {
       semibold(plan.title)
       v(1mm)
-      satz-tabelle(
-        columns: (auto, 1fr, auto, auto),
-        align: (left, left, right, right),
-        stroke: stroke,
-        inset: (x: 1.6mm, y: 1.8mm),
-        table.header(kopf(plan.columns.label), kopf(plan.columns.due), kopf(plan.columns.share), kopf(plan.columns.amount)),
-        ..plan.rows.map(r => (r.label, r.due, r.share, r.amount)).flatten()
-      )
+      plan-tabelle(plan, kopf, zellentext, satz-tabelle, innen: 6 * 1.6mm, stroke: stroke)
     })
     v(4mm)
   }
@@ -529,11 +535,12 @@
   v(3mm)
   align(right, block(width: 95mm, breakable: false, {
     set block(spacing: 0pt)
-    zeilen-grid(d.rows)
+    let einzug = kasten-einzug(summen-stil)
+    pad(x: einzug, zeilen-grid(d.rows))
     v(2.2mm)
     let gesamt = grid(columns: (1fr, auto), align: (left, right), semibold(d.total.label), semibold(d.total.value))
     if summen-stil == "kasten" {
-      block(width: 100%, fill: accent-soft, inset: (y: 2.6mm), outset: (x: 2mm), gesamt)
+      block(width: 100%, fill: accent-soft, inset: (x: einzug, y: 2.6mm), outset: (x: 2mm - einzug), gesamt)
     } else {
       line(length: 100%, stroke: 0.6pt + accent)
       v(2.2mm)
@@ -548,7 +555,10 @@
     block(breakable: false, semibold(zellentext(d.payment)))
   }
   v(2mm)
-  zellenbloecke(d.closingBlocks, footer-wrap, run-style)
-  v(4mm)
-  d.greeting.split("\n").join(linebreak())
+  let schluss = {
+    zellenbloecke(d.closingBlocks, footer-wrap, run-style)
+    v(4mm)
+    d.greeting.split("\n").join(linebreak())
+  }
+  schluss-zusammen(spiegel, schluss)
 }

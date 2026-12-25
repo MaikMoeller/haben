@@ -247,13 +247,14 @@ export const envSchema = z
     AMAZON_LWA_TOKEN_URL: testAdresse,
     HABEN_FIRMEN: z.string().optional().meta({
       ebene: "instanz",
-      description: "Eigene Firmen für den Wechsel in der Navigation. Einträge im Format Name|https://adresse mit Semikolon trennen.",
+      description:
+        "Eigene Firmen für den Wechsel in der Navigation. Einträge im Format Name|https://adresse mit Semikolon trennen; mit SSO dahinter wahlweise |Gruppe|Farbe, dann sieht die Firma nur, wer in ihrer Inhaber-Gruppe ist.",
     }),
     HABEN_FIRMENPORTAL_URL: z
       .string()
       .optional()
       .transform((value) => (value?.trim() ? (parseOrigin(value.trim()) ?? value) : undefined))
-      .meta({ ebene: "instanz", benoetigt: SSO, description: "HTTPS-Adresse des Firmenportals ohne Pfad. Nur mit SSO und ohne HABEN_FIRMEN." }),
+      .meta({ ebene: "instanz", benoetigt: SSO, description: "HTTPS-Adresse des Firmenportals ohne Pfad. Nur mit SSO." }),
     HABEN_READONLY: schalter.meta({
       ebene: "instanz",
       description: "Anmelden, Lesen und Exportieren erlauben, fachliche Änderungen und Hintergrundjobs anhalten.",
@@ -308,6 +309,9 @@ export const envSchema = z
     if (value.HABEN_FIRMEN) {
       const firmen = parseFirmen(value.HABEN_FIRMEN);
       if ("fehler" in firmen) ctx.addIssue({ code: "custom", path: ["HABEN_FIRMEN"], message: firmen.fehler });
+      // Ohne SSO kennt Haben keine Gruppen; der Eintrag bliebe für alle unsichtbar, ohne dass es jemand merkt
+      else if (!value.OIDC_ONLY && firmen.firmen.some((firma) => firma.gruppe !== undefined))
+        ctx.addIssue({ code: "custom", path: ["HABEN_FIRMEN"], message: "Gruppen nur mit SSO (OIDC_ONLY=true)" });
     }
     if (value.HABEN_FIRMENPORTAL_URL) {
       // Ungültige Adressen lässt transform unverändert durch, damit sie hier mit der Variable gemeldet werden
@@ -320,13 +324,6 @@ export const envSchema = z
       }
       // Das Firmenportal meldet nur per SSO an; ohne SSO führte die Zeile in ein Firmenportal, das diese Instanz nicht kennt
       if (!value.OIDC_ONLY) ctx.addIssue({ code: "custom", path: ["HABEN_FIRMENPORTAL_URL"], message: "nur mit SSO (OIDC_ONLY=true)" });
-      if (value.HABEN_FIRMEN?.trim()) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["HABEN_FIRMENPORTAL_URL"],
-          message: "nicht zusammen mit HABEN_FIRMEN; mit Firmenportal kommt die Liste aus dem Firmenportal",
-        });
-      }
     }
     if (Boolean(value.HABEN_SYSTEM_SMTP_URL) !== Boolean(value.HABEN_SYSTEM_MAIL_FROM)) {
       ctx.addIssue({

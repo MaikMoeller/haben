@@ -70,6 +70,7 @@ export async function journalBuchungen(from: string, to: string, q: Db | Tx = db
     .where(and(gte(e.date, from), lt(e.date, to), ne(e.sourceType, "eroeffnung")));
   const byEntry = new Map<string, JournalBuchung>();
   const taxes = invoiceTaxReader(q);
+  await taxes.preload(rows.map((r) => r.invoiceId));
   for (const r of rows) {
     let buchung = byEntry.get(r.id);
     if (!buchung) {

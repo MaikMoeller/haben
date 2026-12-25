@@ -105,7 +105,7 @@ export function KalenderAboHinweis({ kalender }: { kalender: KalenderAbo }) {
           </h2>
           <p role="status" style={{ margin: 0 }}>
             {aboStatus.disabledAt
-              ? `Kalender-Abo deaktiviert: ${aboStatus.disabledReason === "inhaberrolle-entzogen" ? "Inhaberrolle entzogen" : "Verantwortung noch nicht zugeordnet"}.`
+              ? `Kalender-Abo deaktiviert: ${aboStatus.disabledReason === "inhaberrolle-entzogen" ? "Inhaberrolle entzogen oder Zugang gesperrt" : "Verantwortung noch nicht zugeordnet"}.`
               : "Kalender-Abo unbestätigt: Der Verantwortliche hat seine Inhaberrolle seit über 30 Tagen nicht bestätigt."}
           </p>
           <p className="small muted" style={{ margin: 0 }}>

@@ -12,28 +12,26 @@ import {
   periodRange,
   VAT_FREQUENCIES,
   zeitraumZaehlt,
-  type VatPeriod,
   inCents,
   KENNZAHL_GRENZE,
 } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { companyIssueSentences, kleinunternehmerForMonth, loadCompany } from "../modules/stammdaten/index.ts";
+import { hatSteuerkonto } from "../modules/bank/index.ts";
 import { countDocuments, inputTaxForPeriod } from "../modules/belege/index.ts";
 import {
   computeVatFigures,
   dauerfristFor,
   dauerfristOverview,
-  ersterBuchungsmonat,
   ersterVoranmeldungszeitraum,
-  voranmeldungenAb,
   aeltesterOffenerZeitraum,
+  ladeZahllast,
   frequencyOverview,
   kz39For,
   loadFrequencies,
   meinElsterUstvaWerte,
   periodProblem,
-  preflight,
   saveDauerfrist,
   saveFrequency,
   submitDauerfrist,
@@ -41,14 +39,13 @@ import {
   freigabenVorDerVoranmeldung,
   kuenftigeFreigaben,
   ungueltigeUstIdNrn,
-  ustvaPosten,
   ustvaPostenForPeriod,
   VatError,
   vermerkeAbgabe,
 } from "../modules/umsatzsteuer/index.ts";
 import { UserError } from "../errors.ts";
 import { MAX_DOCUMENT_SIZE } from "../modules/belege/index.ts";
-import { abgleichIssues, kleinunternehmerStand, vatAbgleich } from "../modules/auswertungen/index.ts";
+import { kleinunternehmerStand, vorpruefung } from "../modules/auswertungen/index.ts";
 import { elsterClient, elsterMode, loadActiveCertificate, SPERRE, starteAuftrag, unklareUebermittlung } from "../modules/elster/index.ts";
 import { env } from "../env.ts";
 import { authMiddleware } from "../middleware.ts";
@@ -56,7 +53,6 @@ import { openAppealDeadlines, ueberfaelligeFristen } from "../modules/finanzamt/
 import { pendingDepreciation } from "../modules/buchhaltung/index.ts";
 import { today } from "../today.ts";
 import {
-  computedValues,
   createCorrection,
   recentSentReturns,
   returnsForPeriod,
@@ -141,7 +137,7 @@ export const getVatPeriod = createServerFn({ method: "GET" })
       /** Aus den Buchungen berechnete Kennzahlen mit ihren Quellen */
       figures,
       // Offenes im Zeitraum und der Abgleich mit dem Journal
-      preflight: [...freigaben, ...kuenftig, ...(await preflight(period, figures)), ...abgleichIssues(await vatAbgleich(period))],
+      preflight: [...freigaben, ...kuenftig, ...(await vorpruefung(period, figures))],
     };
   });
 
@@ -161,42 +157,25 @@ export const getOverview = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => {
     const now = new Date();
-    const settings = await loadFrequencies();
-    // Der zuletzt abgelaufene Zeitraum; befreit (keine Voranmeldung) bleibt es beim Vormonat, ohne Aufgabe
-    const ended = latestEndedPeriod(settings, currentMonth(now));
-    const period: VatPeriod = ended ?? currentFilingPeriod(now);
+    const { period, current, computedKz83, angemeldet, posten, vatPaid, fruehere, voranmeldungenAb, exempt } = await ladeZahllast(today(now), {
+      // Nur die Deckung des Steuerkontos braucht sie
+      mitFrueheren: await hatSteuerkonto(),
+    });
     const last = lastMonthOfPeriod(period);
-    const [returns, company, certificate, recent, computed] = await Promise.all([
-      returnsForPeriod(period),
-      loadCompany(),
-      loadActiveCertificate(),
-      recentSentReturns(3),
-      computedValues(period),
-    ]);
-    const current = returns.find((r) => r.status === "draft") ?? returns[0] ?? null;
-    const { posten, ohneBezug } = await ustvaPosten();
-    const periodEnd = new Date(Date.UTC(last.year, last.month, 0)).toISOString().slice(0, 10);
+    const [company, certificate, recent] = await Promise.all([loadCompany(), loadActiveCertificate(), recentSentReturns(3)]);
     return {
       period,
-      /** Zahllast aus den Buchungen, solange keine Anmeldung gespeichert ist */
-      computedKz83: computed.kz83,
+      computedKz83,
       kleinunternehmerStand: company.kleinunternehmer ? await kleinunternehmerStand(today(now), company.foundedOn) : null,
       /** Geldtransit ohne Gegenseite (Saldo von 1360 bzw. 1460) */
       transit: await transitBalance(),
-      /**
-       * Nach Ende des Zeitraums schon an das Finanzamt gezahlt, ohne Bezug auf eine Voranmeldung und ohne passenden
-       * Posten: zählt für den noch nicht abgegebenen Zeitraum
-       */
-      vatPaid: ohneBezug.filter((z) => z.bookingDate > periodEnd).reduce((s, z) => s - z.amount, 0),
-      /** Offene Zahllast und Erstattungen abgegebener Voranmeldungen (offene Posten) */
-      vatOpen: posten
-        .filter((p) => p.offen !== 0)
-        .map((p) => ({ vatReturnId: p.vatReturnId, year: p.year, month: p.month, offen: p.offen, faellig: p.faellig, berichtigt: p.berichtigt })),
+      vatPaid,
+      vatAngemeldet: angemeldet,
+      vatFruehere: fruehere,
+      vatOpen: posten.map((p) => ({ vatReturnId: p.vatReturnId, year: p.year, month: p.month, offen: p.offen, faellig: p.faellig, berichtigt: p.berichtigt })),
       dueDate: dueDate(period, company.bundesland, await dauerfristFor(period.year)),
-      /** Wie bei den Fristen: Was vor der ersten Voranmeldung aus Haben endete, ist in der Übersicht nicht fällig */
-      voranmeldungenAb: voranmeldungenAb(company, await ersterBuchungsmonat(today(now))),
-      /** Von der Voranmeldung befreit: keine Aufgabe zur Voranmeldung */
-      exempt: ended === null || periodProblem(settings, period) !== null,
+      voranmeldungenAb,
+      exempt,
       /** Vormonat, für den Umsatz in der Übersicht */
       previousMonth: currentFilingPeriod(now),
       // Stand am Ende des Zeitraums: nach der Umstellung zum Jahreswechsel ist der Dezember noch fällig

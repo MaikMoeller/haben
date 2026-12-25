@@ -76,6 +76,18 @@ export function adressen(liste: string): string[] {
   });
 }
 
+/** Trägt jeder Eintrag eine Inhaber-Gruppe (#3918)? So eine Liste ist von Hand geschrieben, das Werkzeug schreibt keine Gruppen */
+export function nurMitGruppen(liste: string): boolean {
+  const eintraege = liste.split(";").filter((e) => e.trim());
+  return eintraege.length > 0 && eintraege.every((e) => Boolean(e.split("|")[2]?.trim()));
+}
+
+/** Bricht ab, wenn eine gewählte Instanz Gruppen nennt: Die neue Liste hätte keine, und jeder Inhaber sähe alle Firmen */
+export function pruefeOhneGruppen(gewaehlt: Instanz[]): void {
+  const mit = gewaehlt.find((i) => (i.env.get("HABEN_FIRMEN") ?? "").split(";").some((e) => e.split("|").length > 2));
+  if (mit) abbrechen(`${mit.name} nennt in HABEN_FIRMEN Gruppen für SSO; firmen schreibt eine Liste ohne Gruppen, die jeder Inhaber sieht. Nichts geändert.`);
+}
+
 /** Nicht gewählte Instanzen, deren Liste noch gewählte nennt, mit deren Namen; sie bleiben, wie sie sind */
 export function veraltet(alle: Instanz[], gewaehlt: Instanz[], urls: string[]): [string, string[]][] {
   return alle
@@ -110,11 +122,12 @@ export async function firmen(k: Kontext, namen: string[]): Promise<void> {
 
 async function firmenAbgleichen(k: Kontext, alle: Instanz[], gewaehlt: Instanz[]): Promise<void> {
   const liste = firmenListe(gewaehlt.map((i) => ({ instanz: i.name, name: firmenname(i), domain: i.env.get("DOMAIN") ?? "" })));
+  pruefeOhneGruppen(gewaehlt);
 
   const laufend: Instanz[] = [];
   const gestoppt: string[] = [];
   for (const i of gewaehlt) {
-    // Mit Firmenportal lehnt die App HABEN_FIRMEN ab (apps/web/src/server/env.ts); die Liste schreibt dann portal
+    // Neben dem Firmenportal sähe jeder Inhaber eine Liste ohne Gruppen, portal leerte sie beim nächsten Abgleich wieder
     if (i.env.get("HABEN_FIRMENPORTAL_URL"))
       abbrechen(`${i.name} nutzt das Firmenportal (HABEN_FIRMENPORTAL_URL); dessen Liste gleicht portal ab. Nichts geändert.`);
     if (!(await reichtDurch(i)))

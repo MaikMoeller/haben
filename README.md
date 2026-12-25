@@ -207,17 +207,17 @@ Ja, mit einem [eigenen Zugang](https://haben.app/steuerberatung.html), der nur l
 <details>
 <summary><b>Können mehrere Personen Haben nutzen?</b></summary>
 
-Haben ist für dich und deine eigene Firma gedacht: Im Standardmodus gibt es genau einen Inhaber mit allen Rechten. Dazu kannst du deine
-Steuerberatung per Einladungslink mit einem [Zugang, der nur lesen kann](https://haben.app/steuerberatung.html), dazuholen.
-Mit [Single Sign-on](https://haben.app/installation-sso.html) sind auch mehrere Inhaber
-möglich; die Rolle kommt dann bei jeder Anmeldung aus der Gruppe im Anmeldedienst.
+Ja. Haben ist für dich und deine eigene Firma gedacht; führt ihr sie zu zweit, bekommt jeder per Einladungslink einen eigenen Zugang
+als [Inhaber mit allen Rechten](https://haben.app/steuerberatung.html#weitere-inhaber). Deine Steuerberatung holst du genauso mit einem
+[Zugang, der nur lesen kann](https://haben.app/steuerberatung.html), dazu.
+Mit [Single Sign-on](https://haben.app/installation-sso.html) kommt die Rolle bei jeder Anmeldung aus der Gruppe im Anmeldedienst.
 </details>
 
 <details>
 <summary><b>Kann ich Claude oder andere Agenten mit meiner Buchhaltung nutzen?</b></summary>
 
-Ja, über MCP, und nur lesend: „Welche Rechnungen sind überfällig?“ Buchen und Senden an ELSTER
-machst du weiter selbst. Siehe [KI-Assistenten (MCP)](https://haben.app/ki-assistenten.html). Für
+Ja, über MCP: „Welche Rechnungen sind überfällig?“ Auf Wunsch legt der Assistent auch Entwürfe für Rechnungen
+und Angebote an und ruft Bankumsätze ab. Festschreiben, Buchen und Senden an ELSTER machst du weiter selbst. Siehe [KI-Assistenten (MCP)](https://haben.app/ki-assistenten.html). Für
 eigene Werkzeuge und Automationen gibt es die [REST-API](https://haben.app/api.html).
 </details>
 

@@ -17,6 +17,7 @@ export {
 export { applyDatevContactImport, planDatevContactImport, type DatevContactImportPlan } from "./datev-kontakte-import.ts";
 export { assertKnownUnit, createUnit, listUnits, loadUnitCodes, setUnitArchived, UnitError, type Unit } from "./units.ts";
 export {
+  activeArticlesByNumber,
   articleInputSchema,
   customerDiscountsSchema,
   discountsForContact,
@@ -65,6 +66,7 @@ export {
   type Company,
   type CompanyInput,
 } from "./company.ts";
+export { loadFrequencies } from "./voranmeldungszeitraum.ts";
 export {
   kleinunternehmerForMonth,
   kleinunternehmerForYear,
@@ -75,7 +77,7 @@ export {
 export { setContactIbanIfEmpty } from "./contact-iban.ts";
 export { kommunikationSchema } from "./kommunikation.ts";
 export { extractionLimitsSchema, saveExtractionLimits, setExtractionPaused, type ExtractionLimitsInput } from "./ki-grenzen.ts";
-export { activeUnitLabels, articleOptions, editorArticles, editorContext, kontaktFuerRolle } from "./editor-context.ts";
+export { activeUnitLabels, articleOptions, editorArticles, editorContext, gestaltungFuerEditor, kontaktFuerRolle } from "./editor-context.ts";
 export {
   bankverbindungAuswahl,
   bankverbindungNachIban,
@@ -107,7 +109,14 @@ export {
   type UstIdMatch,
 } from "./contacts.ts";
 export { contactReferenceSchema, createContactForReference, findContactByReference, type ContactReference } from "./contact-reference.ts";
-export { contactsLastUsed, listContactChoices, listCustomerChoicesWithDelivery, type ContactChoice } from "./contact-choices.ts";
+export {
+  contactsLastUsed,
+  eInvoiceSupplier,
+  listContactChoices,
+  listCustomerChoicesWithDelivery,
+  listSupplierChoicesWithEInvoice,
+  type ContactChoice,
+} from "./contact-choices.ts";
 export { searchContactAddresses, searchContacts, type ContactHit } from "./contact-search.ts";
 export {
   deleteExchangeRate,
@@ -225,6 +234,7 @@ export {
   addMandateFile,
   createMandate,
   findMandate,
+  findMandates,
   lastCollections,
   listMandates,
   MandateError,
@@ -276,12 +286,22 @@ export {
   type ContactPersonInput,
 } from "./contact-persons.ts";
 export {
+  contactNoteTextSchema,
+  createContactNote,
+  deleteContactNote,
+  importLegacyContactNotes,
+  listContactNotes,
+  updateContactNote,
+  type ContactNote,
+  type LegacyContactNote,
+} from "./contact-notes.ts";
+export {
   deliveryAddressSchema,
   lieferanschriftenSchema,
   setLieferanschriften,
   type Lieferanschrift,
 } from "./lieferanschriften.ts";
-export { saveTaxpayer, taxpayerSchema } from "./taxpayer.ts";
+export { ruecklageSatzSchema, saveTaxpayer, setRuecklageSatz, taxpayerSchema } from "./taxpayer.ts";
 export {
   belegtextSchema,
   belegtexteSchema,
@@ -310,6 +330,7 @@ export {
   einrichtungUebernehmen,
   firmaErgaenzen,
   kontakteUebernehmen,
+  notizenUebernehmen,
   textbausteineUebernehmen,
   alteStandardEinleitungen,
 } from "./uebernahme.ts";

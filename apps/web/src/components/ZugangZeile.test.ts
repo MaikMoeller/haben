@@ -22,11 +22,13 @@ const render = (props: Partial<Props>) =>
   renderToStaticMarkup(
     createElement(ZugangZeile, {
       account: kanzlei,
+      eigener: false,
       link: undefined,
       gueltigStunden: 72,
       busy: false,
       run: async () => true,
       act: () => {},
+      onLock: () => {},
       onRemove: () => {},
       ...props,
     }),
@@ -49,12 +51,13 @@ const punkte = (account: Partial<Props["account"]>, link?: string, busy = false)
   }));
 
 describe("Link für ein neues Passwort unter Zugänge (#2300)", () => {
-  it("die Zeile der Steuerberatung hat nur das Menü ⋯ mit dem Namen des Zugangs, der Inhaber keins", () => {
+  it("jede Zeile hat nur das Menü ⋯ mit dem Namen des Zugangs, der eigene Zugang keins", () => {
     const html = render({});
     expect(knoepfe(html)).toEqual([""]);
     expect(html).toContain('aria-label="Aktionen für Kanzlei Muster"');
     expect(html).toContain('aria-haspopup="menu"');
-    expect(knoepfe(render({ account: { ...kanzlei, role: "inhaber" } }))).toEqual([]);
+    expect(knoepfe(render({ account: { ...kanzlei, role: "inhaber" } }))).toEqual([""]);
+    expect(knoepfe(render({ account: { ...kanzlei, role: "inhaber" }, eigener: true }))).toEqual([]);
   });
 
   it("Punkte des Menüs je Zustand: Link nur ungesperrt, bei „nur Passkey“ zuerst Passwort zulassen, Entfernen nach einer Linie", () => {
@@ -70,6 +73,13 @@ describe("Link für ein neues Passwort unter Zugänge (#2300)", () => {
     // Entfernen ist rot im Menü (DESIGN.md, Menüknopf)
     expect(punkte({}).find((p) => p.key === "entfernen")?.danger).toBe(true);
     expect(punkte({}, undefined, true).every((p) => p.disabled)).toBe(true);
+  });
+
+  it("ein anderer Inhaber lässt sich nur sperren und entfernen: sein Passwort setzt nur der Betreiber zurück (#3937)", () => {
+    const inhaber = { role: "inhaber" as const };
+    expect(punkte(inhaber).map((p) => p.label)).toEqual(["Sperren", "Entfernen"]);
+    expect(punkte({ ...inhaber, passwordLoginDisabledAt: new Date() }).map((p) => p.label)).toEqual(["Sperren", "Entfernen"]);
+    expect(punkte({ ...inhaber, lockedAt: new Date() }).map((p) => p.label)).toEqual(["Freigeben", "Entfernen"]);
   });
 
   it("die Punkte zeigen auf die Sätze: wann welcher der beiden hilft, und dass ein neuer Link den offenen ersetzt", () => {

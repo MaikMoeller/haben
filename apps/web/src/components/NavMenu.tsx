@@ -19,7 +19,7 @@ import { releaseNotesUrl } from "../lib/release-notes.ts";
 import { ROLLEN_LABEL, STEUERBERATUNG_START } from "../lib/rollen.ts";
 import { BetreiberAngaben } from "./BetreiberAngaben.tsx";
 import { EigeneSeiteLink } from "./EigeneSeiteLink.tsx";
-import { FirmaListe, FirmaWechsler, ZumFirmenportal } from "./FirmaWechsler.tsx";
+import { FirmaListe, FirmaWechsler, portalLink, ZumFirmenportal } from "./FirmaWechsler.tsx";
 import { Icon } from "./Icon.tsx";
 import { Kuerzel } from "./Kuerzel.tsx";
 import { type FlyoutWeg, NavFlyout, weiter } from "./NavFlyout.tsx";
@@ -203,17 +203,17 @@ function NavRailBody({ collapsed, onToggleCollapse, sichtbareGruppen, openFlyout
   });
   return (
     <>
-      {firmenportal ? (
-        // Kein Flyout: Der Link führt aus Haben hinaus, die Liste der Firmen kennt nur das Ziel
-        <a href={`${firmenportal}/?von=haben`} className="nav-link nav-rail-link nav-tip-anker" aria-label="Zum Firmenportal">
-          <Icon name="company" />
-          <NavTip>Zum Firmenportal</NavTip>
-        </a>
+      {firmen.length > 0 ? (
+        <NavFlyout label="Firma wechseln" icon="company" zusatz={firma} {...flyout("firma")}>
+          <FirmaListe key={openFlyout?.key === "firma" ? "open" : "closed"} andere={firmen} firmenportal={firmenportal} />
+        </NavFlyout>
       ) : (
-        firmen.length > 0 && (
-          <NavFlyout label="Firma wechseln" icon="company" zusatz={firma} {...flyout("firma")}>
-            <FirmaListe key={openFlyout?.key === "firma" ? "open" : "closed"} andere={firmen} />
-          </NavFlyout>
+        firmenportal && (
+          // Kein Flyout: Der Link führt aus Haben hinaus, die Liste der Firmen kennt nur das Ziel
+          <a href={portalLink(firmenportal)} className="nav-link nav-rail-link nav-tip-anker" aria-label="Zum Firmenportal">
+            <Icon name="company" />
+            <NavTip>Zum Firmenportal</NavTip>
+          </a>
         )
       )}
       <EigeneSeiten seiten={eigeneSeiten} position="before" leiste={{ pathname, ...flyout("eigene-seiten-davor") }} />
@@ -262,8 +262,8 @@ function NavExpandedBody({ collapsed, onToggleCollapse, sichtbareGruppen, onSign
   const inhaber = user.role === "inhaber";
   return (
     <>
-      {/* Firma wechseln (#504), mit HABEN_FIRMENPORTAL_URL stattdessen der Link „Zum Firmenportal“; sonst nur mit anderen Firmen. Als Erstes im rollenden Menü */}
-      {firmenportal ? <ZumFirmenportal url={firmenportal} /> : firmen.length > 0 && <FirmaWechsler andere={firmen} />}
+      {/* Firma wechseln (#504) als Erstes im rollenden Menü, nur am Handy; am Desktop steht es an der Marke (NavMarke). Ohne andere Firmen, aber mit Firmenportal der Link dorthin */}
+      {firmen.length > 0 ? <FirmaWechsler andere={firmen} firmenportal={firmenportal} /> : firmenportal && <ZumFirmenportal url={firmenportal} />}
       <EigeneSeiten seiten={eigeneSeiten} position="before" />
       {user.role !== "vertrieb" && (
         <Link to={inhaber ? "/" : STEUERBERATUNG_START} className="nav-link" activeOptions={{ exact: true }}>

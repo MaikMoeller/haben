@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { JOURNAL_SOURCE, VorgangLink, vorgangZumBeleg } from "../../components/Ledger.tsx";
+import { VorgangLink, vorgangZumBeleg } from "../../components/Ledger.tsx";
+import { JOURNAL_SOURCE } from "../../lib/journal-herkunft.ts";
 import { siehtSeite } from "../../lib/rollen.ts";
 import type { BwaVorgang } from "../../server/modules/auswertungen/index.ts";
 

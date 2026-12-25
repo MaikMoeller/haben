@@ -38,7 +38,7 @@ Jede Zeile des Exports wird zu bis zu zwei Umsätzen: dem Bruttobetrag (Kundenza
 - **PayPal per Lastschrift:** Die „Bankgutschrift auf PayPal-Konto“ übernimmt Haben, obwohl PayPal sie als ausstehend führt: Sie ist das Gegenstück der Lastschrift auf dem Bankkonto ([Auszahlungen](#auszahlungen)). Ebenso die „Allgemeine Abbuchung“ mit Wirkung „Soll“, mit der PayPal eine Erstattung aufs Bankkonto zurücküberweist, und die „Von Nutzer eingeleitete Abbuchung“ mit Wirkung „Soll“, die Sofortabbuchung aufs Bankkonto, die dauerhaft auf „Wird bearbeitet“ steht. Die Sofortabbuchung erkennt Haben im englischen Export noch nicht.
 - **Shopify** nennt Auszahlungen nicht als eigene Zeile: Haben bildet je ausgezahlter Transaktion einen Auszahlungsteil am Auszahlungstag, mit der Auszahlungs-ID im Verwendungszweck; jeder Teil kommt genau einmal an.
 - **Etsy-Monatsabrechnung:** Ein Verkauf wird zum Bruttobetrag; Gebühren, Etsy Ads und Offsite Ads werden je eigene Umsätze, die du der monatlichen [Sammelrechnung](#sammelrechnung-der-gebühren) zuordnest. Steuer, die Etsy für den Käufer abführt (etwa Sales Tax), verrechnet Haben mit dem Verkauf derselben Bestellung am selben Tag, sodass er mit dem Betrag der Rechnung ankommt. Findet Haben keinen solchen Verkauf, bleibt die Steuer als eigener Umsatz „Umsatzsteuer“ mit Hinweis stehen; wie sie zu buchen ist, klärst du mit deiner Steuerberatung.
-- **Amazon-Abrechnung (Settlement Report):** Ein Amazon-Konto gehört zu genau einem Marktplatz; beim Anlegen ist er Pflicht, und eine Abrechnung eines anderen Marktplatzes lehnt Haben ab. Übernommen werden die Euro-Marktplätze (Amazon.de, .fr, .it, .es, .nl, .com.be, .ie) und, umgerechnet, Amazon.co.uk, .pl und .se (unten). Je Bestellung entstehen der Erlös brutto und die einbehaltene Gebühr. Steht die Bestellnummer als [Bestellnummer oder eigene Auftragsnummer](rechnungen.md#bestellnummer-auftrag-und-lieferschein) an der Rechnung, schlägt der Bankabgleich sie vor. Wie der Erlös zu kontieren ist (Marktplatz, Lieferland, OSS), klärst du mit deiner Steuerberatung.
+- **Amazon-Abrechnung (Settlement Report):** Ein Amazon-Konto gehört zu genau einem Marktplatz; beim Anlegen ist er Pflicht, und eine Abrechnung eines anderen Marktplatzes lehnt Haben ab. Ohne gewähltes Konto nimmt Haben das Konto des Marktplatzes, auch ein [privat genutztes](#privat-genutztes-konto); gibt es mehrere, wählst du eines. Übernommen werden die Euro-Marktplätze (Amazon.de, .fr, .it, .es, .nl, .com.be, .ie) und, umgerechnet, Amazon.co.uk, .pl und .se (unten). Je Bestellung entstehen der Erlös brutto und die einbehaltene Gebühr. Steht die Bestellnummer als [Bestellnummer oder eigene Auftragsnummer](rechnungen.md#bestellnummer-auftrag-und-lieferschein) an der Rechnung, schlägt der Bankabgleich sie vor. Wie der Erlös zu kontieren ist (Marktplatz, Lieferland, OSS), klärst du mit deiner Steuerberatung.
 - **eBay-Transaktionsbericht:** Eine Bestellung oder Rückerstattung wird zum Transaktionsbetrag und zu den einbehaltenen Gebühren. Steuer, die eBay selbst abführt (Spalte „Von eBay eingezogene Steuer“), zählt weder zum Erlös noch zu den Gebühren. Welche Spalten der Bericht enthält, stellst du bei eBay ein; Haben braucht mindestens Datum, Typ, Nettobetrag und Auszahlung Nr., für die Trennung der Gebühren den Transaktionsbetrag (inkl. Kosten).
 
 > [!WARNING]
@@ -55,7 +55,7 @@ Jede Zeile des Exports wird zu bis zu zwei Umsätzen: dem Bruttobetrag (Kundenza
 
 Zahlungen ordnest du wie auf der Bank den Rechnungen zu, mit dem vollen Bruttobetrag. Der Erlös und bei Ist-Versteuerung die Umsatzsteuer zählen damit am Tag der Zahlung beim Dienstleister, nicht erst bei der Auszahlung.
 
-**Zahlung und Gebühr stehen in der Liste in einer Zeile** (PayPal, Stripe, Shopify Payments, eBay, Amazon), solange beide ganz offen sind; bei Etsy stehen sie immer einzeln.
+**Zahlung und Gebühr stehen in der Liste in einer Zeile** (PayPal, Stripe, Shopify Payments, eBay, Amazon), solange beide ganz offen sind; bei Etsy und auf einem [privat genutzten Konto](#privat-genutztes-konto) stehen sie immer einzeln.
 
 - Ordnest du die Zahlung einer Rechnung oder einem Beleg zu, bleibt die Gebühr offen und erscheint danach als eigene Zeile. Das Kästchen **Gebühr mitbuchen** ist aus, weil die Gebühren von Stripe und Shopify meist unter § 13b fallen und einen Beleg brauchen; ohne ihn fehlte die Steuer in der Voranmeldung.
 - Setzt du das Häkchen, ordnet **Zuordnen und Gebühr buchen** beides zu: die Zahlung brutto, die Gebühr als Nebenkosten des Geldverkehrs ohne Steuer. Das passt bei steuerfreien Gebühren wie denen von PayPal. Für Vorsteuer oder § 13b wählst du unter **Steuer der Gebühr** den gebuchten Beleg der Gebühr.
@@ -92,7 +92,7 @@ Buchst du die Gebühren auf eine [Sammelrechnung](#sammelrechnung-der-gebühren)
 
 ## Auszahlungen
 
-Auszahlungen sind Geldtransit:
+Auszahlungen sind Geldtransit, außer bei einem [privat genutzten Konto](#privat-genutztes-konto):
 
 - **Im Konto des Dienstleisters** schlägt Haben bei einer Auszahlung „Geldtransit“ vor und sucht auf den Bankkonten den Eingang über denselben Betrag (± 5 Tage), dessen Gegenpartei der Dienstleister ist. **Beide Seiten als Geldtransit buchen** ordnet beide zu.
 - **Auf der Bank** erkennt Haben einen Umsatz von „PayPal …“ nur mit Gegenstück im PayPal-Konto als Geldtransit: einen Eingang mit der Auszahlung, eine Lastschrift mit der Bankgutschrift. Ohne Gegenstück ist eine mit PayPal bezahlte Rechnung kein Geldtransit.
@@ -123,6 +123,38 @@ Ein Dienstleister nennt beim Import keinen Kontostand. Ohne Anfangsbestand ist d
 Unter **⋯ › Name und Zweck …** trägst du den **Anfangsbestand** ein: den Stand beim Anbieter am Ende des **Stichtags**, etwa aus seinem Kontoauszug. Vorgeschlagen ist der Tag vor dem ersten Umsatz. Der Saldo ist dann dieser Stand plus die Umsätze danach, auf der Kachel des Kontos und in der [Liquiditätsvorschau](liquiditaet.md). Ein beim [Umzug aus sevDesk](sevdesk.md#anfangsbestand-der-bankkonten) bestätigter Anfangsbestand gilt ebenso.
 
 Haben bucht dabei nichts: Für die EÜR braucht es keine Buchung. Bei GmbH und UG gehört das Guthaben in die [Eröffnung](gmbh-abschluss.md#saldenvortrag-und-eröffnung-gmbh-und-ug); den Anfangsbestand aus sevDesk schlägt Haben dort vor, einen von Hand eingetragenen buchst du selbst.
+
+## Privat genutztes Konto
+
+Zahlst du über dasselbe PayPal-Konto privat und für den Betrieb, wähle unter **⋯ › Name und Zweck …** den Zweck **Privatkonto**. Ändern lässt er sich in beide Richtungen, solange kein Umsatz des Kontos je zugeordnet war und es keinen Anfangsbestand hat. Ob das Guthaben zum Betrieb gehört, klärst du im Zweifel mit deiner Steuerberatung.
+
+Haben führt dann kein Verrechnungskonto und keinen Saldo, und das Konto fehlt in der [Liquiditätsvorschau](liquiditaet.md). Zahlungen und Gebühren bucht es dort nicht von selbst.
+
+Den Abruf über die API gibt es dort bei PayPal, Stripe und eBay. Die übrigen füllst du mit Exportdateien oder [von Hand](bank-von-hand.md); Google Play und App Store bleiben betrieblich.
+
+| Umsatz im PayPal-Konto | Was du tust |
+| --- | --- |
+| Zahlung eines Kunden, Einkauf für den Betrieb | wie sonst der Rechnung oder dem Beleg zuordnen; statt des Verrechnungskontos steht [Entnahme oder Einlage](bank.md#privates-konto-geschäftsvorfälle-gegen-entnahme-und-einlage) |
+| Gebühr zu einer betrieblichen Zahlung | als **Kontoführung und Bankgebühren** buchen oder einzeln dem Beleg des Anbieters zuordnen; sie ist Betriebsausgabe ([§ 4 Abs. 4 EStG](https://www.gesetze-im-internet.de/estg/__4.html)). Haben schlägt sie nicht vor, weil es private und betriebliche Gebühren nicht unterscheiden kann |
+| privater Einkauf samt Gebühr | [**Privat, kein Betriebsvorgang**](bank.md#privates-konto-umsätze-ohne-buchungsart) |
+| Bankgutschrift oder Abbuchung zwischen PayPal und deinem Bankkonto | **Privat, kein Betriebsvorgang** |
+
+**Auf dem Geschäftskonto** ist die Lastschrift von PayPal oder die Auszahlung dorthin kein Geldtransit, sondern **Privat** (Entnahme bzw. Einlage). Haben schlägt das am gewählten Umsatz vor, wenn er PayPal nennt und der Gegenbetrag höchstens fünf Tage entfernt im privaten PayPal-Konto steht.
+
+Beispiel: Du zahlst das Hosting für 23,80 € mit PayPal, PayPal zieht den Betrag vom Geschäftskonto ein. Den Beleg ordnest du der Zahlung im PayPal-Konto zu (Aufwand gegen Privateinlage 23,80 €), die Lastschrift auf dem Geschäftskonto buchst du als **Privat** (Privatentnahme 23,80 €). Der Aufwand zählt einmal, Einlage und Entnahme gleichen sich aus. Ordne den Beleg nicht zusätzlich der Lastschrift zu, auch wenn Haben ihn dort vorschlägt.
+
+Import und Abruf bringen auch die privaten Umsätze in Haben; löschen lassen sie sich nicht mehr.
+
+### Schon als Zahlungsdienstleister gebucht
+
+Der Zweck ist dann fest. So stellst du um:
+
+1. Alle [Zuordnungen](bank.md#zuordnung-aufheben), Verrechnungen und Ausbuchungen des Kontos aufheben und eine Verbindung zum Anbieter entfernen.
+2. Das Konto unter **Verbindungen** mit **⋯ › Konto ausschließen …** [ausschließen](bank.md#fremdes-konto-ausschließen).
+3. Ein neues Konto beim selben Anbieter [anlegen](#konto-anlegen-und-importieren) (**Nur Konto anlegen, Datei später**) und vor der ersten Buchung auf **Privatkonto** stellen.
+4. Dieselben Exportdateien dort importieren und die Umsätze neu zuordnen.
+
+Hat das alte Konto schon Umsätze über die API bekommen, bleibt der Abruf an dieses Konto gebunden; das neue füllst du mit Exportdateien.
 
 ## Sammelrechnung der Gebühren
 
@@ -189,7 +221,7 @@ PayPal, Stripe und eBay ruft Haben über deren Schnittstelle ab. Verbunden wird 
 
 Danach steht die Verbindung als Zeile unter **Einstellungen › Bank**: der Pfeil (**Jetzt abrufen**) holt die Umsätze sofort, **⋯ › Bearbeiten …** ändert Zugang und Einstellungen, **⋯ › Verbindung entfernen** löscht den Zugang. Übernommene Umsätze bleiben im Konto stehen. Schlägt ein Abruf fehl, steht **Zugang ändern** an der Zeile und im Hinweis unter den Kacheln.
 
-Jeder Abruf – nach Zeitplan oder mit **Jetzt abrufen** – steht danach im [Abrufprotokoll](bank.md#verbindungen), auch wenn er nichts Neues fand.
+Jeder Abruf steht danach im [Abrufprotokoll](bank.md#verbindungen), auch wenn er nichts Neues fand.
 
 Zugangsdaten aller Anbieter liegen verschlüsselt in der Datenbank. Schon Übernommenes erkennt Haben bei jedem Abruf wieder.
 
@@ -198,9 +230,9 @@ Liefert ein Anbieter eine übernommene Bewegung mit anderem Betrag, Tag oder and
 Welches Konto in Haben eine Verbindung füllt:
 
 - Mehrere Verbindungen beim selben Anbieter gehen, etwa zwei Stripe-Konten; jede schreibt in ihr eigenes Konto.
-- Steht unter **Konto in Haben** „Automatisch“, nimmt Haben das älteste freie, nicht [stillgelegte](bank.md#konto-stilllegen) Konto des Anbieters oder legt eines mit dem Namen der Verbindung an.
+- Steht unter **Konto in Haben** „Automatisch“, nimmt Haben das älteste freie, nicht [stillgelegte](bank.md#konto-stilllegen) Konto des Anbieters oder legt eines mit dem Namen der Verbindung an. Ein [privat genutztes Konto](#privat-genutztes-konto) wählst du selbst aus.
 - Nach dem ersten Abruf schreibt dasselbe Konto beim Anbieter immer in dasselbe Konto in Haben, auch nach Entfernen und neu Verbinden.
-- Haben sieht neun Verrechnungskonten für Zahlungsdienstleister vor, über alle Anbieter zusammen; sind alle vergeben, lehnt Haben eine Verbindung ab, die ein neues Konto braucht.
+- Haben sieht neun Verrechnungskonten für Zahlungsdienstleister vor, über alle Anbieter zusammen; sind alle vergeben, lehnt Haben eine Verbindung ab, die ein neues Konto braucht. Ein ausgeschlossenes Konto behält seines, ein privates braucht keines.
 
 Die Abrechnungen von Amazon holt Haben getrennt davon ([Amazon-Abrechnungen über die SP-API](#amazon-abrechnungen-über-die-sp-api)).
 
@@ -258,6 +290,8 @@ Statt der Monatsabrechnung kann Haben den Zahlungsverlauf von Etsy Payments selb
 3. **Verbinden** wählen und bei Etsy freigeben.
 
 Danach steht in der Karte „Verbunden mit“ und der Name des Shops. Gibt es noch kein Etsy-Konto, legt Haben eines mit dem Namen „Etsy“ an.
+
+Nach dem ersten Abruf schreibt ein Shop immer in dasselbe Konto. Ist es beim neuen Verbinden [ausgeschlossen](bank.md#fremdes-konto-ausschließen), nimmst du es zuerst wieder auf; ist es ein [Privatkonto](#privat-genutztes-konto), stellst du den Zweck zuerst auf „Zahlungsdienstleister“.
 
 Zwischen zwei Abrufen meldet die Kachel des Kontos [auf der Bankseite](bank.md#konten-und-verbindungen) kein „Veraltet“: Der Stand ist der letzte Abruf ohne Fehler, und die Frist ist der gewählte Rhythmus plus sieben Tage (stündlich und täglich 8, wöchentlich 14, monatlich 38 Tage). Schlägt der Abruf fehl, steht dort „Fehlgeschlagen“, und **Zur Verbindung** führt zur Karte **Etsy Payments** unter **Einstellungen › Bank**.
 

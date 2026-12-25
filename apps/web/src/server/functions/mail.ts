@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requireFreshLogin } from "../frische-anmeldung.ts";
 import {
   deleteMailSettings,
   lastMails,
@@ -8,6 +9,7 @@ import {
   mailSettingsSchema,
   mailSettingsSummary,
   mailTemplatesSchema,
+  mailTargetChanged,
   saveMailSettings,
   saveMailTemplates,
   sendTestMail,
@@ -41,6 +43,7 @@ export const saveMail = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(mailSettingsSchema)
   .handler(async ({ data, context }) => {
+    if (await mailTargetChanged(data)) requireFreshLogin(context.user.signedInAt, "Den E-Mail-Zugang änderst du");
     await saveMailSettings(context.user.id, data);
     return { ok: true };
   });

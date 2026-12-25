@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
  */
 const SRC = new URL("../", import.meta.url);
 const DATEIEN = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".css"));
-const NAVIGATION = /\.(?:nav|brand|firma-(?:wechsler|liste|suche|leer)|theme-(?:picker|sheet))(?![a-z0-9])/;
+const NAVIGATION = /\.(?:nav|brand|firma-(?:dropdown|kachel|leer|liste|portal|suche|wechsler)|theme-(?:picker|sheet))(?![a-z0-9])/;
 /** Die Schriftfarbe und die Variablen, über die das Blatt „Darstellung“ am Handy sie an seine Bauteile gibt */
 const SCHRIFT = /(?:^|;)\s*(color|--(?:ink|ink-2|muted|accent-ink))\s*:([^;]+)/gi;
 /** Erlaubt sind Variablen ohne Rückfallwert, vererbte Werte und Mischungen daraus; was übrig bleibt, ist eine feste Farbe */
@@ -28,7 +28,7 @@ function festeSchriftfarben(datei: string, css: string): string[] {
 
 describe("Schriftfarben der Navigation", () => {
   it("stehen in keiner Regel fest, sondern kommen aus Variablen", () => {
-    expect(DATEIEN).toEqual(expect.arrayContaining(["styles.css", "styles/bank.css", "components/two-factor.css"]));
+    expect(DATEIEN).toEqual(expect.arrayContaining(["styles.css", "styles/firma-wechseln.css", "components/two-factor.css"]));
     expect(DATEIEN.flatMap((datei) => festeSchriftfarben(datei, readFileSync(new URL(datei, SRC), "utf8")))).toEqual([]);
   });
 
@@ -40,6 +40,7 @@ describe("Schriftfarben der Navigation", () => {
     [".nav { color: color-mix(in srgb, white 80%, transparent); }", "a.css: .nav { color: color-mix(in srgb, white 80%, transparent) }"],
     [".nav-link { COLOR: #fff; }", "a.css: .nav-link { COLOR: #fff }"],
     [".firma-leer { color : #000; }", "a.css: .firma-leer { color: #000 }"],
+    [".firma-dropdown-knopf:hover { color: #fff; }", "a.css: .firma-dropdown-knopf:hover { color: #fff }"],
     [".theme-sheet-row { color: #fff; }", "a.css: .theme-sheet-row { color: #fff }"],
     [".option-sheet.nav-tone { --ink: #fff; --muted: var(--nav-ink); }", "a.css: .option-sheet.nav-tone { --ink: #fff }"],
   ])("der Wächter meldet Datei und Selektor: %s", (css, fund) => {

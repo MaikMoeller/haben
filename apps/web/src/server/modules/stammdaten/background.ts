@@ -1,6 +1,7 @@
+import { OHNE_BRIEFPAPIER } from "@haben/core";
 import { embedsInPdf, logoFormat, type Logo } from "@haben/dokumente";
 import { isPdfError } from "@speicherstadt/pdf";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
@@ -117,8 +118,10 @@ function pruefeUploadgroesse(upload: Uint8Array): void {
   if (upload.length > MAX_BACKGROUND_BYTES) throw new BackgroundError("Das Briefpapier darf höchstens 2 MB groß sein.");
 }
 
+/** Entfernt das Briefpapier und mit ihm, was nur daneben gilt: Fuß und Ränder sind danach wieder wie im Layout (#665) */
 export async function removeBackground(actor: string, profil?: string | null): Promise<void> {
+  const settings = sql`${profiles.settings} || ${JSON.stringify(OHNE_BRIEFPAPIER)}::jsonb`;
   await withActor(actor, (tx) =>
-    tx.update(profiles).set({ background: null, backgroundFormat: null, backgroundSha256: null, updatedAt: new Date() }).where(genauesProfil(profil)),
+    tx.update(profiles).set({ background: null, backgroundFormat: null, backgroundSha256: null, settings, updatedAt: new Date() }).where(genauesProfil(profil)),
   );
 }

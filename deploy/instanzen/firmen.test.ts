@@ -182,6 +182,16 @@ describe("firmen", () => {
     expect(env("haben-f1").get("HABEN_FIRMEN")).toBeUndefined();
   });
 
+  it("überschreibt keine Liste mit Gruppen (#3918): ohne Gruppen sähe jeder Inhaber alle Firmen", async () => {
+    await anlegen("firma1", "firma2");
+    anhaengen("firma2", "HABEN_FIRMEN='firma2|https://firma2.example.de|haben-firma2-inhaber'");
+    const vorher = alle("firma1", "firma2");
+    const r = await t.lauf("firmen");
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain("firma2 nennt in HABEN_FIRMEN Gruppen für SSO");
+    expect(alle("firma1", "firma2")).toEqual(vorher);
+  });
+
   it("schreibt nichts, wenn die compose.yml einer Instanz HABEN_FIRMEN nicht an die App weitergibt", async () => {
     // Die Vorlage reicht die Variable erst seit #905 durch; eine ältere compose.yml bliebe beim Anlegen stehen
     await anlegen("firma1");

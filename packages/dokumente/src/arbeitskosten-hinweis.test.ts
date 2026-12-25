@@ -108,6 +108,18 @@ describe("Anteil der Arbeits-, Maschinen- und Fahrtkosten (#712)", () => {
     });
   });
 
+  it("nennt bei einem Arbeitsanteil nur den Teil der Position, in PDF und XML (#3620)", async () => {
+    const doc = mitFahrt(sampleDocument({ format: "xrechnung-cii" }));
+    const teils = {
+      ...doc,
+      lines: doc.lines.map((line) => (line.arbeitskosten ? { ...line, arbeitsanteil: { kind: "prozent" as const, value: 5000 } } : line)),
+    };
+    // Die Hälfte von 189,90 € netto sind 94,95 €, mit 19 % 112,99 €
+    const satz = "Darin sind Arbeits-, Maschinen- und Fahrtkosten von 112,99 € inkl. USt enthalten (§ 35a EStG).";
+    expect(lesbar(pdfData(teils).taxNote)).toBe(satz);
+    expect(lesbar((await buildEInvoice(teils)).xml)).toContain(satz);
+  });
+
   it("im Angebot ohne optionale Positionen", () => {
     const { seller, buyer, lines, totals } = mitFahrt(sampleDocument());
     const optional = { ...lines[1]!, position: 3, description: "Zweite Anreise", kind: "optional" as const };

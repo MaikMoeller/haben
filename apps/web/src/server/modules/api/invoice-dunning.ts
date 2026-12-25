@@ -63,7 +63,10 @@ const statusSchema = z
     overdue: z.boolean().describe("Überfällig wie unter Mahnwesen: festgeschrieben, nicht storniert, offener Betrag, Fälligkeit vorbei"),
     open: inCents(z.number().int()).describe("Offen abzüglich offener Korrekturen, so viel wird gemahnt; Cent"),
     dueDate: isoDate.describe("Fälligkeit der Rechnung"),
-    nextLevel: LEVEL.nullable().describe("Nächste Stufe; null, solange die Rechnung nicht überfällig ist"),
+    holdUntil: isoDate
+      .nullable()
+      .describe("Vom Mahnen ausgenommen bis einschließlich dieses Datums, bis dahin lehnt eine Mahnung mit 422 ab; null = nicht ausgenommen"),
+    nextLevel: LEVEL.nullable().describe("Nächste Stufe; null, solange die Rechnung nicht überfällig oder vom Mahnen ausgenommen ist"),
     waiting: z.boolean().describe("Die Frist der letzten Mahnung läuft noch"),
     data: z.array(dunningSchema).describe("Mahnungen aus Haben, neueste zuerst"),
   })
@@ -97,6 +100,7 @@ async function statusHandler(request: ApiRequest): Promise<ApiResult> {
     overdue: status.overdue,
     open: status.invoice.open,
     dueDate: status.invoice.dueDate,
+    holdUntil: status.holdUntil,
     nextLevel: status.nextLevel,
     waiting: status.waiting,
     data: status.dunnings.map((d) => dunningOut(d, request.baseUrl)),
@@ -157,7 +161,7 @@ export const INVOICE_DUNNING_ROUTES: ApiRoute[] = [
     },
     errors: {
       403: "Dem Token fehlt das Recht rechnungen:mahnen, oder die Rechnung kommt aus einer anderen Quelle",
-      422: "Rückfrage wie in Haben: eine in Haben angelegte Rechnung, nicht fällig, nichts offen, eine frühere Stufe als die nächste, Fremdwährung, Zinsen ohne Basiszinssatz, senden ohne E-Mail-Zugang oder Adresse, senden einer vorhandenen Stufe nach ihrer Frist oder neben einer höheren, oder ein passender Eingang im Bankabgleich ist noch nicht zugeordnet; nichts wird erstellt oder gesendet",
+      422: "Rückfrage wie in Haben: eine in Haben angelegte Rechnung, vom Mahnen ausgenommen, nicht fällig, nichts offen, eine frühere Stufe als die nächste, Fremdwährung, Zinsen ohne Basiszinssatz, senden ohne E-Mail-Zugang oder Adresse, senden einer vorhandenen Stufe nach ihrer Frist oder neben einer höheren, oder ein passender Eingang im Bankabgleich ist noch nicht zugeordnet; nichts wird erstellt oder gesendet",
     },
     handler: createHandler,
   },

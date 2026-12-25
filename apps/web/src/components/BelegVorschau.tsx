@@ -5,7 +5,7 @@ import { NewTabLink } from "./NewTabLink.tsx";
 /**
  * Vorschau eines Belegs: PDF und Bild in der Belegansicht (#2155), sonst (XML, HEIC) der Weg zur Datei. Auf der Belegseite
  * neben dem Formular, im Fenster der Belegliste und auf der Bankseite in der Vorschau unter „Zugeordnet“ (#2187).
- * `onWort` meldet ein angeklicktes Wort eines PDF mit Textebene samt Lage und Seite; `wahl` steht über den Seiten (#2289).
+ * `onWort` meldet ein angeklicktes oder mit Enter gewähltes Wort eines PDF mit Textebene samt Lage und Seite; `wahl` steht über den Seiten (#2289).
  */
 export function BelegVorschau({ beleg, onWort, wahl }: { beleg: { id: string; mimeType: string; filename: string }; onWort?: WortKlick; wahl?: ReactNode }) {
   const datei = `/api/beleg/${beleg.id}`;

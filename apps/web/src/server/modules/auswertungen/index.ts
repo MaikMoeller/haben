@@ -5,7 +5,8 @@
  * Öffentliche Schnittstelle des Moduls: Andere Module, Server Functions und Routen importieren nur von hier
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
  */
-export { abgleichIssues, abgleichJahr, abweichungen, befundText, euerAbgleich, ohneUebernommeneZeilen, vatAbgleich, type AbgleichZeile } from "./abgleich.ts";
+export { abgleichJahr, abweichungen, befundText, euerAbgleich, ohneUebernommeneZeilen, vatAbgleich, type AbgleichZeile } from "./abgleich.ts";
+export { freigabenHinweise, monatsVorpruefung, vorpruefung, type MonatsVorpruefung } from "./vorpruefung.ts";
 export { datevBackup, datevExport, DatevExportError, datevNumbers, datevNumbersSchema, gebuchteJahre, saveDatevNumbers } from "./datev-export.ts";
 export { chainHead, checkIntegrity, checkPruefwert, formatPruefwert, parsePruefwert, type IntegrityReport, type PruefwertResult } from "./integrity.ts";
 export { runDueFileCheck, runFileCheck, type FileCheck, type FileProblem } from "./file-integrity.ts";
@@ -73,7 +74,8 @@ export { betriebeUmsatzsteuer, betriebeUstStandardzeitraum } from "./betriebe-um
 export { UST_ZAHLUNGEN_BETRIEBE } from "./betriebe-ust-einfrieren.ts";
 export { betriebeUstZahlungen, ustZahlungenZumEinfrieren, type BetriebeUstZahlungen } from "./betriebe-ust-zahlungen.ts";
 export { sphaerenBericht } from "./sphaeren-bericht.ts";
-export { kundenBericht, zahlungsdauern, type KundenBericht, type KundenZeile } from "./kunden.ts";
+export { kundenBericht, kundenRechnungen, zahlungsdauern, type KundenBericht, type KundenRechnung, type KundenZeile } from "./kunden.ts";
+export { kundenDatei } from "./kunden-export.ts";
 export { vertragsBericht, type VertragsBericht } from "./vertraege.ts";
 export { belegZahlungsHistorie, type BelegZahlungsEreignis } from "./euer-belegzahlungen.ts";
 export { euerAusJournal, type EuerJournal } from "./euer-journal.ts";

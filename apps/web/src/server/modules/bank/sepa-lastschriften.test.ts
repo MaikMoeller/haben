@@ -131,9 +131,9 @@ describe.skipIf(!testDatabaseUrl)("Lastschriftdatei pain.008 aus fälligen Rechn
     const alt = await mandate(alpenblick, "AB-2023-07", { signedOn: "2023-04-03", firstSequence: "RCUR", lastCollectionBefore: "2026-10-16" });
     const a = await invoice(nordwerk, neu, "2026-11-02");
     const b = await invoice(alpenblick, alt, "2026-11-02", 10_000);
-    const file = await bank.createDirectDebitFile(actor, { bankAccountId: accountId, invoiceIds: [a.id, b.id] }, now);
-    expect(file.filename).toMatch(/^HABEN-[0-9A-F]{16}\.xml$/);
-    const { xml } = (await bank.directDebitFile(file.id))!;
+    const [file] = await bank.createDirectDebitFile(actor, { bankAccountId: accountId, invoiceIds: [a.id, b.id] }, now);
+    expect(file!.filename).toMatch(/^HABEN-[0-9A-F]{16}\.xml$/);
+    const { xml } = (await bank.directDebitFile(file!.id))!;
     expect(xml).toContain("<NbOfTxs>2</NbOfTxs><CtrlSum>416.50</CtrlSum>");
     expect(xml).toContain("<SeqTp>FRST</SeqTp>");
     expect(xml).toContain("<SeqTp>RCUR</SeqTp>");
@@ -172,6 +172,34 @@ describe.skipIf(!testDatabaseUrl)("Lastschriftdatei pain.008 aus fälligen Rechn
     );
   });
 
+  it("prüft das Mandat je Rechnung an ihrem eigenen Einzugstag", async () => {
+    const nordwerk = await customer("Nordwerk Software GmbH");
+    const m = await mandate(nordwerk, "KD-1042-01");
+    await invoice(nordwerk, m, "2026-11-02");
+    const spaeter = await invoice(nordwerk, m, "2026-11-06");
+    await mandates.revokeMandate(actor, m, { revokedOn: "2026-11-18", reason: "" });
+    const candidates = await bank.directDebitCandidates(today);
+    expect(candidates.map((c) => [c.collectionDate, c.problem])).toEqual([
+      ["2026-11-16", null],
+      ["2026-11-20", "Mandat KD-1042-01 ist am 20.11.2026 widerrufen"],
+    ]);
+    await expect(bank.createDirectDebitFile(actor, { bankAccountId: accountId, invoiceIds: [spaeter.id] }, now)).rejects.toThrow("widerrufen");
+  });
+
+  it("nennt die BIC der Firmendaten nur für das Konto, zu dem sie gehört", async () => {
+    const nordwerk = await customer("Nordwerk Software GmbH");
+    const m = await mandate(nordwerk, "KD-1042-01");
+    const a = await invoice(nordwerk, m, "2026-11-02");
+    const b = await invoice(nordwerk, m, "2026-11-02");
+    const zweites = (await bank.createAccount(actor, { name: "Zweitkonto", iban: "DE02120300000000202051" })).id;
+    const glaeubigerbank = async (bankAccountId: string, invoiceId: string) => {
+      const [file] = await bank.createDirectDebitFile(actor, { bankAccountId, invoiceIds: [invoiceId] }, now);
+      return /<CdtrAgt>(.*?)<\/CdtrAgt>/.exec((await bank.directDebitFile(file!.id))!.xml)![1];
+    };
+    expect(await glaeubigerbank(accountId, a.id)).toBe("<FinInstnId><BICFI>COBADEFFXXX</BICFI></FinInstnId>");
+    expect(await glaeubigerbank(zweites, b.id)).toBe("<FinInstnId><Othr><Id>NOTPROVIDED</Id></Othr></FinInstnId>");
+  });
+
   it("reicht eine Rechnung bei zwei gleichzeitigen Aufrufen nur einmal ein", async () => {
     const nordwerk = await customer("Nordwerk Software GmbH");
     const a = await invoice(nordwerk, await mandate(nordwerk, "KD-1042-01"), "2026-11-02");
@@ -187,16 +215,27 @@ describe.skipIf(!testDatabaseUrl)("Lastschriftdatei pain.008 aus fälligen Rechn
     const m = await mandate(nordwerk, "KD-1042-01");
     await invoice(nordwerk, m, "2026-11-02");
     const b = await invoice(nordwerk, m, "2026-11-03");
-    const file = await bank.createDirectDebitFile(actor, { bankAccountId: accountId, invoiceIds: [b.id] }, now);
-    const { xml } = (await bank.directDebitFile(file.id))!;
+    const [file] = await bank.createDirectDebitFile(actor, { bankAccountId: accountId, invoiceIds: [b.id] }, now);
+    const { xml } = (await bank.directDebitFile(file!.id))!;
     expect(xml).toContain("<SeqTp>FRST</SeqTp>");
   });
 
   it("Datei und Lastschriften sind nur anhängbar", async () => {
     const nordwerk = await customer("Nordwerk Software GmbH");
     const a = await invoice(nordwerk, await mandate(nordwerk, "KD-1042-01"), "2026-11-02");
-    const file = await bank.createDirectDebitFile(actor, { bankAccountId: accountId, invoiceIds: [a.id] }, now);
-    await expect(sql`update sepa_direct_debits set xml = '' where id = ${file.id}`).rejects.toThrow();
+    const [file] = await bank.createDirectDebitFile(actor, { bankAccountId: accountId, invoiceIds: [a.id] }, now);
+    await expect(sql`update sepa_direct_debits set xml = '' where id = ${file!.id}`).rejects.toThrow();
     await expect(sql`delete from sepa_direct_debit_items`).rejects.toThrow();
+  });
+
+  it("Stornierte Rechnung steht nicht mehr zum Einzug und kommt in keine Datei", async () => {
+    const contactId = await customer("Nordwerk Software GmbH");
+    const storniert = await invoice(contactId, await mandate(contactId, "KD-1042-01"), "2026-11-02");
+    const faellig = async () => (await bank.directDebitCandidates(today)).map((c) => c.invoiceId);
+    expect(await faellig()).toEqual([storniert.id]);
+    await invoices.cancelInvoice(actor, storniert.id, today);
+    expect(await faellig()).toEqual([]);
+    await expect(bank.createDirectDebitFile(actor, { bankAccountId: accountId, invoiceIds: [storniert.id] }, now)).rejects.toThrow();
+    expect(await sql`select 1 from sepa_direct_debits`).toHaveLength(0);
   });
 });

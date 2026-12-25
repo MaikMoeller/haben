@@ -9,10 +9,11 @@ import { ownAccounts } from "./accounts.ts";
 import { gebuehrenBuchen } from "./auto-gebuehren.ts";
 import { type AutoLauf, type Meldung, zeitraumGemeldet } from "./auto-meldungen.ts";
 import { ruecklastschriftenBuchen } from "./auto-ruecklastschrift.ts";
-import { ausExternerQuelle, unter, zugeordnet } from "./auto-umsaetze.ts";
+import { unter, zugeordnet } from "./auto-umsaetze.ts";
 import { AUTO_ZUORDNUNG_ACTOR } from "./auto-zuordnung-kennzeichen.ts";
 import { ohneZurueckgeholte, type ZahlungZurRechnung, zahlungenZu } from "./auto-zuordnung-rueckbuchung.ts";
 import { bestaetigeVorschlaege, type NurWenn } from "./bestaetigen.ts";
+import { externeHerkunft } from "./externe-herkunft.ts";
 import { openItems } from "./offene-posten.ts";
 import { listenGrenze, listTransactions, UMSATZ_LISTENLIMIT } from "./transaction-list.ts";
 import { mitHinweisen } from "./umsatzauswahl.ts";
@@ -92,8 +93,10 @@ async function alleOffenenEingaenge(kontoIds: readonly string[]) {
 }
 
 /**
- * Offene Eingänge dieser Konten, die nie zugeordnet waren und nicht über die REST-API kamen. Wer eine Zuordnung aufhebt,
- * hat entschieden: Die Automatik bucht denselben Umsatz nicht wieder.
+ * Offene Eingänge dieser Konten, die nie zugeordnet waren und nicht über die REST-API kamen (externeHerkunft). Das Recht
+ * `bank:importieren` liefert nur und bucht nichts; bucht die Automatik solche Umsätze, setzte jedes Token mit Nummer und
+ * Betrag einer Rechnung sie auf bezahlt. Auch wer nach einem Konflikt einen weiteren Umsatz übernimmt, bestätigt damit
+ * keine Zuordnung. Wer eine Zuordnung aufhebt, hat entschieden: Die Automatik bucht denselben Umsatz nicht wieder.
  */
 async function offeneEingaenge(kontoIds: readonly string[]) {
   const umsaetze = await alleOffenenEingaenge(kontoIds);
@@ -102,7 +105,7 @@ async function offeneEingaenge(kontoIds: readonly string[]) {
   const ids = umsaetze.map((umsatz) => umsatz.id);
   const [beruehrt, extern] = await Promise.all([
     db.selectDistinct({ id: schema.allocations.transactionId }).from(schema.allocations).where(unter(schema.allocations.transactionId, ids)),
-    ausExternerQuelle(ids),
+    externeHerkunft(ids),
   ]);
   const schonZugeordnet = new Set(beruehrt.map((row) => row.id));
   return umsaetze.filter((umsatz) => !schonZugeordnet.has(umsatz.id) && !extern.has(umsatz.id));

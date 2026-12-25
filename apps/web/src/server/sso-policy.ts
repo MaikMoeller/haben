@@ -48,6 +48,7 @@ export interface SessionProof {
   oidcIssuer?: string | null;
   ssoRole?: string | null;
   ssoExpiresAt?: Date | string | null;
+  ssoCompanies?: string[] | null;
   twoFactorVerified?: boolean;
 }
 

@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requireFreshLogin } from "../frische-anmeldung.ts";
 import {
   calendarTokenActive,
   calendarTokenStatus,
@@ -27,7 +28,10 @@ export const getFristen = createServerFn({ method: "GET" })
 /** Neuer Abo-Link; das Token kommt nur in dieser Antwort vor */
 export const createFristenAbo = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => ({ token: await createCalendarToken(context.user.id) }));
+  .handler(async ({ context }) => {
+    requireFreshLogin(context.user.signedInAt, "Einen neuen Abo-Link erzeugst du");
+    return { token: await createCalendarToken(context.user.id) };
+  });
 
 export const revokeFristenAbo = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -39,6 +43,7 @@ export const revokeFristenAbo = createServerFn({ method: "POST" })
 export const reactivateFristenAbo = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
+    requireFreshLogin(context.user.signedInAt, "Das Kalender-Abo reaktivierst du");
     await reactivateCalendarToken(context.user.id);
     return { ok: true };
   });

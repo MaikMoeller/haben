@@ -265,6 +265,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Angebotsentwürfe anlegen, ändern 
 
   it("PATCH lässt jedes ungenannte Feld des Entwurfs stehen, auch die, die nur Haben setzt (quoteDraftInputOf)", async () => {
     const mara = await stammdaten.createContactPerson(actor, contactId, { name: "Mara Beispiel" });
+    const arbeitsanteil = { kind: "betrag", value: 6_000 };
     const created = await rechnungen.createQuoteDraft(
       actor,
       draft({
@@ -285,13 +286,18 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Angebotsentwürfe anlegen, ändern 
           { label: "Rest", share: { kind: "rest" }, due: "Abnahme" },
         ],
         paymentPlanInConfirmation: true,
-        lines: [line({ detail: "Vor Ort beim Kunden", itemNumber: "WS-8", arbeitskosten: true, discount: { kind: "prozent", value: 1000 } }), optional],
+        lines: [
+          line({ detail: "Vor Ort beim Kunden", itemNumber: "WS-8", arbeitskosten: true, arbeitsanteil, discount: { kind: "prozent", value: 1000 } }),
+          optional,
+        ],
       }) as never,
     );
     const before = (await rechnungen.getQuote(created.id))!;
     const t = await token(["angebote:entwuerfe"]);
 
-    expect((await call(t, "PATCH", `/angebote/${created.id}`, { intro: "Wie am Telefon besprochen:" })).status).toBe(200);
+    const patched = await call(t, "PATCH", `/angebote/${created.id}`, { intro: "Wie am Telefon besprochen:" });
+    expect(patched.status).toBe(200);
+    expect(patched.json).toMatchObject({ lines: [{ arbeitskosten: true, arbeitsanteil }, { arbeitsanteil: null }] });
     const after = (await rechnungen.getQuote(created.id))!;
     const { updatedAt: _updatedAt, ...kept } = before.quote;
     expect(after.quote).toEqual({ ...kept, intro: "Wie am Telefon besprochen:", updatedAt: expect.any(Date) });
@@ -302,6 +308,16 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Angebotsentwürfe anlegen, ändern 
     const input = rechnungen.quoteDraftInputOf(after.quote, after.lines);
     expect(Object.keys(input).sort()).toEqual(Object.keys(rechnungen.quoteDraftSchema.shape).sort());
     expect(Object.keys(input.lines[0]!).sort()).toEqual(Object.keys(rechnungen.quoteDraftSchema.shape.lines.element.shape).sort());
+  });
+
+  it("nimmt den Arbeitsanteil einer Position an und lehnt einen unpassenden ab (#3620)", async () => {
+    const t = await token(["angebote:entwuerfe"]);
+    const teils = line({ arbeitskosten: true, arbeitsanteil: { kind: "prozent", value: 6_000 } });
+    const created = await call(t, "POST", "/angebote", draft({ lines: [teils] }));
+    expect(created.status, JSON.stringify(created.json)).toBe(201);
+    expect(created.json).toMatchObject({ lines: [{ arbeitsanteil: { kind: "prozent", value: 6_000 } }] });
+    expect((await call(t, "POST", "/angebote", draft({ lines: [{ ...teils, arbeitskosten: false }] }))).status).toBe(400);
+    expect((await call(t, "POST", "/angebote", draft({ lines: [{ ...teils, arbeitsanteil: { kind: "betrag", value: 9_501 } }] }))).status).toBe(400);
   });
 
   it("passen Gesamtrabatt oder Zahlungsplan aus Haben nicht zu den neuen Positionen, antwortet PATCH mit 409 und der Entwurf bleibt", async () => {
@@ -399,6 +415,8 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Angebotsentwürfe anlegen, ändern 
     await rejected({ contactId, lines: [line({ discount: { kind: "prozent", value: 1000 } })] });
     await rejected({ contactId, lines: [] });
     await rejected({ contactId, lines: [line({ kind: "bonus" })] });
+    // Pflichtfelder des Artikels fragt erst die Rechnung ab (#1142)
+    await rejected({ contactId, lines: [line({ customFields: { Seriennummer: "A1" } })] });
     expect(await rejected({ contactId, issueDate: "2027-03-01", validUntil: "2027-02-28", lines: [line()] })).toEqual(["validUntil"]);
     // Eine Alternative braucht ihre Hauptposition direkt darüber, und eine Position muss zur Summe zählen
     expect(await rejected({ contactId, lines: [line({ kind: "alternative" })] })).toEqual(["lines"]);

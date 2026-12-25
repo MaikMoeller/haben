@@ -22,8 +22,8 @@ Haben lässt sich vollständig mit der Tastatur bedienen und erfüllt nach den a
 | `Strg+K` / `⌘+K`, `/` | [Schnellsuche](suche.md) öffnen (`/` nur außerhalb von Eingabefeldern, am Handy auch über die Lupe neben **Menü**); darin `Pfeil hoch`/`runter`, `Home`/`End` und `Enter` zum Öffnen |
 | `Strg+B` / `⌘+B` | Seitenleiste am Desktop ein- und ausklappen (nicht in Eingabefeldern) |
 | `?` | Übersicht der Tastenkürzel öffnen. Sie zeigt nur, was auf der aktuellen Seite wirkt: zuerst die Kürzel der Seite, zuletzt unter **Global** die, die überall gelten (nur außerhalb von Eingabefeldern; ohne Tastatur über **Tastenkürzel anzeigen** in der [Schnellsuche](suche.md#aktionen)) |
-| `Pfeil hoch`/`runter`, `Pfeil rechts`/`links` | In der eingeklappten Seitenleiste von Symbol zu Symbol, Marke und Schnellsuche eingeschlossen; `Pfeil rechts` öffnet das Flyout einer Gruppe, darin von Link zu Link, `Pfeil links` schließt es wieder |
-| `Esc` | Schließt ein Gruppen-Flyout der eingeklappten Seitenleiste, das Menü auf dem Handy, die Befehlspalette oder die Übersicht der Tastenkürzel und gibt den Fokus an den Auslöser zurück; blendet den Namen eines Symbols der eingeklappten Leiste aus |
+| `Pfeil hoch`/`runter`, `Pfeil rechts`/`links` | In der eingeklappten Seitenleiste von Symbol zu Symbol, Marke und Schnellsuche eingeschlossen; `Pfeil rechts` öffnet das Flyout einer Gruppe, darin von Link zu Link, `Pfeil links` schließt es wieder. `Pfeil hoch`/`runter` gehen auch in der offenen Liste **Firma wechseln** von Firma zu Firma |
+| `Esc` | Schließt ein Gruppen-Flyout der eingeklappten Seitenleiste, die Liste **Firma wechseln**, das Menü auf dem Handy, die Befehlspalette oder die Übersicht der Tastenkürzel und gibt den Fokus an den Auslöser zurück; blendet den Namen eines Symbols der eingeklappten Leiste aus |
 
 - **Zum Inhalt springen:** Der erste `Tab` auf jeder Seite zeigt den Link **Zum Inhalt springen**. Mit `Enter` überspringst du die Navigation.
 - **Nach einem Seitenwechsel** steht der Fokus am Anfang des Inhalts, nicht mehr in der Navigation. Der nächste `Tab` führt zum ersten Element der neuen Seite. Filter und Suche ändern nur die Liste, der Fokus bleibt, wo er ist. Nach den Aktionen **Beleg hochladen** und **Umsätze importieren** der [Schnellsuche](suche.md#aktionen) steht er auf dem Knopf für die Dateiauswahl.
@@ -62,10 +62,10 @@ Tastenkürzel einzelner Seiten und der Textfelder, wie sie auch die Übersicht m
 | --- | --- |
 | [Bankabgleich](bank.md#zuordnen) | `Enter` ordnet zu, `J` nächster, `K` voriger Umsatz, `Enter` auf der Zeile des gewählten Umsatzes bestätigt seinen Vorschlag (den beim Öffnen vorausgewählten wählst du damit erst aus), `Leertaste` markiert einen Umsatz mit bestätigbarem Vorschlag zum gemeinsamen Bestätigen |
 | [Beleg prüfen](belege.md#belege-nacheinander-prüfen) | `J`/`→` nächster, `K`/`←` voriger Beleg, `Strg+Enter` / `⌘+Enter` bucht, `Esc` zurück zur Liste |
-| [Seitenansicht eines Belegs](belege.md) mit dem Fokus in den Seiten | `Strg++` / `⌘++` heranzoomen, `Strg+-` / `⌘+-` herauszoomen, `Strg+0` / `⌘+0` auf Breite einpassen |
+| [Seitenansicht eines Belegs](belege.md) mit dem Fokus in den Seiten | `Strg++` / `⌘++` heranzoomen, `Strg+-` / `⌘+-` herauszoomen, `Strg+0` / `⌘+0` auf Breite einpassen; auf einem Wort `←` voriges, `→` nächstes Wort, `↑` und `↓` zur Zeile darüber und darunter, `Enter` übernimmt es in das gewählte Feld |
 | [Belegtexte](rechnungen-texte.md#fett-kursiv-unterstrichen-und-listen) und andere Textfelder mit den Knöpfen **F**, **K**, **U** | `Strg+B` / `⌘+B` fett, `Strg+I` / `⌘+I` kursiv, `Strg+U` / `⌘+U` unterstrichen |
 
-Die Kürzel der Seiten wirken nicht, solange der Fokus in einem Eingabefeld steht; nur `Strg+Enter` bucht einen Beleg auch aus einem Eingabefeld. Steht der Fokus in einem Bereich, der seitlich rollt (ein herangezoomter Beleg, eine breite Tabelle), rollen `←` und `→` den Bereich, statt den Beleg zu wechseln. Haben zeigt die Kürzel so, wie sie auf deiner Tastatur stehen: am Mac, iPhone und iPad mit `⌘`, sonst mit `Strg`.
+Die Kürzel der Seiten wirken nicht, solange der Fokus in einem Eingabefeld steht; nur `Strg+Enter` bucht einen Beleg auch aus einem Eingabefeld. Steht der Fokus in einem Bereich, der seitlich rollt (ein herangezoomter Beleg, eine breite Tabelle), rollen `←` und `→` den Bereich, statt den Beleg zu wechseln. Auf einem Wort der Seitenansicht gehen sie von Wort zu Wort und wechseln auch am ersten und letzten nicht den Beleg. Haben zeigt die Kürzel so, wie sie auf deiner Tastatur stehen: am Mac, iPhone und iPad mit `⌘`, sonst mit `Strg`.
 
 ## Darstellung
 

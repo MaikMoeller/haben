@@ -281,6 +281,21 @@
 @media (max-width: 720px) {
   .bwa-details td a { display: inline-flex; }
 }
+/* Kunden (#3181): elf Spalten; die Köpfe brechen um, damit der Status ab 1280 px ohne Scrollen zu sehen ist. Alles steht
+   oben, auch neben Namen und Status über mehrere Zeilen */
+.kunden-tabelle, .kunden-tabelle .num { font-size: 13px; }
+.kunden-tabelle :is(th, td) { padding-inline: 4px; vertical-align: top; }
+.kunden-tabelle thead th { vertical-align: bottom; }
+.kunden-tabelle thead .num { white-space: normal; }
+/* 12 px mehr Abstand vor dem Status (DESIGN.md › Status), sein Datum bleibt in einer Zeile */
+.kunden-tabelle :is(th, td):last-child { padding-left: 16px; }
+.kunden-tabelle .status-detail { white-space: nowrap; }
+.kunden-tabelle td:has(> [aria-expanded="true"]) { background: var(--accent-tint); outline: 1px solid var(--accent); outline-offset: -1px; }
+/* Links in Tabellen sind am Handy 24 px hoch (styles.css); Zahlen ohne Link stehen so auf derselben Zeile */
+@media (max-width: 720px) {
+  .kunden-tabelle :is(th, td) { line-height: 24px; }
+  .kunden-tabelle td.num a { min-width: 24px; }
+}
 /* Konten und Anlagen der Form 01 (BwaForm01.tsx) gleich breit: mindestens die Karte, sonst so breit wie die breitere Tabelle */
 .bwa-konten-tabellen { display: inline-block; min-width: 100%; vertical-align: top; }
 .bwa-konten-tabellen > table + table { margin-top: 12px; }

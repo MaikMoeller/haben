@@ -120,7 +120,10 @@ export interface ParsedTransaction {
   providerTransactionId?: string;
   /** Position im Enable-Banking-Abruf vor der Sortierung des Auszugs. */
   providerRowIndex?: number;
-  /** Kennung des Auftraggebers (CAMT Refs/EndToEndId), auch wenn bankReference die Referenz der Bank trägt */
+  /**
+   * Kennung des Auftraggebers (CAMT Refs/EndToEndId), auch wenn bankReference die Referenz der Bank trägt; bei einer
+   * Sammelgutschrift ohne Einzelangaben die des eingereichten Sammlers (CAMT Btch/PmtInfId, #4079)
+   */
   endToEndId?: string;
   /** SEPA-Lastschrift: Gläubiger-ID und Mandatsreferenz, falls die Datei sie nennt */
   creditorId?: string;

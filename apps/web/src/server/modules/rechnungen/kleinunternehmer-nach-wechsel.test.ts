@@ -91,6 +91,17 @@ describe.skipIf(!testDatabaseUrl)("§ 19 UStG nach dem Wechsel zur Regelbesteuer
     return id;
   }
 
+  it.each(["ist", "soll"] as const)("%s: Lieferscheine von vor und nach dem Wechsel gehen nicht auf eine Rechnung (#3546)", async (versteuerung) => {
+    const contactId = await nachDemWechsel("SKR03", versteuerung);
+    const geliefert = async (deliveryDate: string) => {
+      const lines = [{ description: "Leihgerät", quantity: 1000, unit: "Stk." }];
+      const { id } = await invoices.createFreeDeliveryNoteDraft(actor, today, { contactId, deliveryDate, lines } as never);
+      return (await invoices.finalizeDeliveryNote(actor, id)).id;
+    };
+    const ids = [await geliefert(dezember), await geliefert(wechsel)];
+    await expect(invoices.deliveryNotesToInvoice(actor, ids, today)).rejects.toThrow("nur teilweise unter § 19 UStG");
+  });
+
   async function entwurf(contactId: string, leistung: { serviceFrom: string | null; serviceTo: string | null }, netto = 1_500_00) {
     return invoices.createDraft(actor, {
       contactId,

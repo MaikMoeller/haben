@@ -4,6 +4,7 @@ import { firmenServer, PRODUKTNAME } from "./firmen-server.ts";
 import { freierPort, starteEigenenServer, warteAufServer } from "./eigener-server.ts";
 import { ANONYMOUS, USER, YEAR } from "./daten.ts";
 import { ANDERE_FIRMEN, BETREIBER, appDatabaseUrlFuer } from "./durchlaeufe.ts";
+import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { axeVerstoesse, durchlaufSeite, einrichten, CUSTOMERS, kontaktAnlegen, kundeWaehlen } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
@@ -11,9 +12,10 @@ import { gehe } from "./warten.ts";
 /**
  * Firma wechseln (#504) in eigener, leerer Datenbank (Projekt „firmen“, e2e/durchlaeufe.ts). Der Server hat
  * HABEN_FIRMEN mit sich selbst als „Studio Nord“ und zwei anderen Instanzen (playwright.config.ts). Der Inhaber
- * klappt in der Navigation die Zeile „Firma wechseln“ auf und wechselt über einen Link; die eigene Firma steht nicht
- * in der Liste, die Steuerberatung hat die Zeile nicht. Der Name unter „Haben“ kommt aus den Firmendaten
- * (firmenname.spec.ts, dort auch: ohne HABEN_FIRMEN keine Zeile), nicht aus HABEN_FIRMEN.
+ * klappt am Desktop den Firmennamen unter „Haben“ auf (#3918), am Handy die Zeile „Firma wechseln“, und wechselt über
+ * einen Link; die eigene Firma steht nicht in der Liste, die Steuerberatung hat beides nicht. Der Name unter „Haben“
+ * kommt aus den Firmendaten (firmenname.spec.ts, dort auch: ohne HABEN_FIRMEN kein Dropdown), nicht aus HABEN_FIRMEN.
+ * Mit SSO und Gruppen: sso-firmen.spec.ts.
  * Dieser Durchlauf ist auch der einer gehosteten Instanz: Er hat HABEN_BETREIBER_* (#949), Name und Links stehen in
  * Navigation und Anmeldeseite. Ohne die Variablen steht nichts davon da (nav-einfahrbar.spec.ts, anmelden.spec.ts).
  */
@@ -42,29 +44,35 @@ const [SUED, LANG] = ANDERE_FIRMEN as [(typeof ANDERE_FIRMEN)[number], (typeof A
 const nav = (seite = page) => seite.getByRole("navigation", { name: "Hauptnavigation" });
 const knopf = (seite = page) => nav(seite).getByRole("button", { name: "Firma wechseln" });
 const auswahl = (seite = page) => nav(seite).getByRole("group", { name: "Firma wechseln" });
+/** Namen der Links in der offenen Liste, ohne die Kachel mit dem Anfangsbuchstaben (aria-hidden) */
+async function firmenSind(namen: string[]): Promise<void> {
+  const links = auswahl().getByRole("link");
+  await expect(links).toHaveCount(namen.length);
+  for (const [i, name] of namen.entries()) await expect(links.nth(i)).toHaveAccessibleName(name);
+}
 
-test("Inhaber klappt die Zeile auf und sieht nur die anderen Firmen", async () => {
+test("Inhaber klappt den Firmennamen auf und sieht nur die anderen Firmen", async () => {
   await einrichten(page);
   await gehe(page, "/");
-  await expect(nav().getByRole("link", { name: `Haben ${FIRMA}` })).toBeVisible();
+  // Zeichen und „Haben“ führen weiter zur Übersicht, der Name darunter ist der Knopf (#3918)
+  await expect(nav().getByRole("link", { name: "Haben", exact: true })).toHaveAttribute("href", "/");
+  await expect(knopf()).toHaveAccessibleName(`Firma wechseln: ${FIRMA}`);
   await expect(knopf()).toHaveAttribute("aria-expanded", "false");
   await expect(auswahl()).toHaveCount(0);
-  // Das Gebäude steht vor dem Text, der Text bündig mit „Übersicht“ und den Menüpunkten (#1006)
-  const links = (ort: ReturnType<typeof nav>) => ort.evaluate((el) => Math.round(el.getBoundingClientRect().left));
-  expect(await links(knopf().locator(".firma-wechsler-text"))).toBe(await links(nav().getByRole("link", { name: "Übersicht" }).locator(".nav-collapse-label")));
-  // Die Schnellsuche liegt vor dem rollenden Menü, „Firma wechseln“ ist dessen erster Tab-Stopp.
+  // Am Desktop gibt es die Zeile im Menü nicht mehr
+  await expect(nav().locator(".firma-wechsler")).toBeHidden();
+  // Der Name steht unter „Haben“ und beginnt an derselben Kante
+  const links = (ort: Locator) => ort.evaluate((el) => Math.round(el.getBoundingClientRect().left));
+  expect(await links(knopf().locator(".firma-dropdown-name"))).toBe(await links(nav().locator(".produktname")));
+  // Nach dem Sprunglink und der Marke ist der Firmenname der nächste Tab-Stopp, vor der Schnellsuche
   for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
-  await expect(nav().getByRole("button", { name: "Suche", exact: true })).toBeFocused();
-  await page.keyboard.press("Tab");
   await expect(knopf()).toBeFocused();
 
   await page.keyboard.press("Enter");
   await expect(knopf()).toHaveAttribute("aria-expanded", "true");
-  // Beim Aufklappen dreht sich nur der Pfeil, nicht das Gebäude davor
-  await expect(knopf().locator("svg").first()).toHaveCSS("transform", "none");
-  await expect(knopf().locator("svg").last()).not.toHaveCSS("transform", "none");
+  await expect(knopf().locator("svg")).not.toHaveCSS("transform", "none");
   expect(await auswahl().getAttribute("id")).toBe(await knopf().getAttribute("aria-controls"));
-  await expect(auswahl().getByRole("link")).toHaveText([SUED.name, LANG.name]);
+  await firmenSind([SUED.name, LANG.name]);
   await expect(auswahl().getByRole("link", { name: SUED.name })).toHaveAttribute("href", SUED.url);
   await expect(auswahl().getByRole("link", { name: SUED.name })).not.toHaveAttribute("target");
   // Die eigene Firma steht schon unter „Haben“: weder ihr Name aus HABEN_FIRMEN noch der aus den Firmendaten in der Liste
@@ -73,6 +81,119 @@ test("Inhaber klappt die Zeile auf und sieht nur die anderen Firmen", async () =
   // Bei wenigen Firmen kein Suchfeld, der Fokus steht auf der ersten Firma
   await expect(auswahl().getByRole("searchbox")).toHaveCount(0);
   await expect(auswahl().getByRole("link", { name: SUED.name })).toBeFocused();
+  // ↑/↓ wandern im Kreis wie im Flyout
+  await page.keyboard.press("ArrowDown");
+  await expect(auswahl().getByRole("link", { name: LANG.name })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(auswahl().getByRole("link", { name: SUED.name })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(auswahl().getByRole("link", { name: LANG.name })).toBeFocused();
+});
+
+const LANGER_NAME = "Garten- und Landschaftsbau Müller und Söhne GmbH & Co. KG";
+const eigenerName = () => knopf().locator(".firma-dropdown-name");
+const eigenenNamenSetzen = (name: string) =>
+  eigenerName().evaluate((el, text) => {
+    el.textContent = text;
+  }, name);
+
+test("die Liste liegt über den Menüpunkten und verschiebt nichts, auch bei langem eigenem Namen", async () => {
+  await gehe(page, "/");
+  const suche = nav().getByRole("button", { name: "Suche", exact: true });
+  for (const name of [LANGER_NAME, FIRMA]) {
+    await eigenenNamenSetzen(name);
+    const vorher = await Promise.all([knopf().boundingBox(), suche.boundingBox()]);
+    await knopf().click();
+    await expect(auswahl()).toBeVisible();
+    expect(await Promise.all([knopf().boundingBox(), suche.boundingBox()]), name).toEqual(vorher);
+    if (name !== FIRMA) await page.keyboard.press("Escape");
+  }
+  // Ganz innerhalb der Navigation, die nichts über ihren Rand hinaus zeigt, und obenauf
+  const [liste, leiste] = await Promise.all([auswahl().boundingBox(), nav().boundingBox()]);
+  expect(liste!.x).toBeGreaterThanOrEqual(leiste!.x);
+  expect(liste!.x + liste!.width).toBeLessThanOrEqual(leiste!.x + leiste!.width);
+  const oben = await auswahl()
+    .getByRole("link", { name: LANG.name })
+    .evaluate((link) => {
+      const { left, top, width, height } = link.getBoundingClientRect();
+      return link.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    });
+  expect(oben).toBe(true);
+  await page.keyboard.press("Escape");
+});
+
+// Wie der Name in der Marke (firmenname.spec.ts): gekürzt nach zwei Zeilen, ganz beim Überfahren und mit Fokus
+test("ein langer eigener Name klappt beim Überfahren ganz auf, und der erste Klick öffnet die Liste", async () => {
+  await gehe(page, "/");
+  await eigenenNamenSetzen(LANGER_NAME);
+  expect(await eigenerName().evaluate((el) => el.scrollHeight > el.clientHeight + 1)).toBe(true);
+  await knopf().hover();
+  const voll = knopf().locator(".brand-firma-voll");
+  await expect(voll).toHaveText(LANGER_NAME);
+  // Der ganze Name bricht um wie der gekürzte und lässt den Pfeil frei
+  const textbreite = (ort: Locator) =>
+    ort.evaluate((el) => el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) - parseFloat(getComputedStyle(el).paddingRight));
+  expect(await textbreite(voll)).toBe(await textbreite(eigenerName()));
+  const pfeilObenauf = await knopf()
+    .locator("svg")
+    .evaluate((svg) => {
+      const { left, top, width, height } = svg.getBoundingClientRect();
+      return svg.contains(document.elementFromPoint(left + width / 2, top + height / 2 + 1));
+    });
+  expect(pfeilObenauf).toBe(true);
+
+  // Der Klick trifft den aufgeklappten Namen, der dabei verschwindet: kein Klick daneben
+  await voll.click();
+  await expect(knopf()).toHaveAttribute("aria-expanded", "true");
+  await expect(voll).toHaveCount(0);
+  await firmenSind([SUED.name, LANG.name]);
+  await page.keyboard.press("Escape");
+});
+
+// Das Dropdown steht außerhalb der beiden Fassungen der Leiste und verschwindet mit dem Einklappen und am Handy
+test("Einklappen und Verkleinern schließen die Liste, der Fokus bleibt in der Leiste", async () => {
+  await gehe(page, "/");
+  for (const oeffnen of [false, true]) {
+    await knopf().focus();
+    if (oeffnen) await page.keyboard.press("Enter");
+    await page.keyboard.press("Control+b");
+    await expect(nav().getByRole("button", { name: "Seitenleiste ausklappen" })).toBeFocused();
+    await page.keyboard.press("Control+b");
+    await expect(nav().getByRole("button", { name: "Seitenleiste einklappen" })).toBeFocused();
+    await expect(knopf()).toHaveAttribute("aria-expanded", "false");
+  }
+  // Auch ohne Fokus in der Liste, dessen Wandern sie sonst schon schlösse
+  await knopf().click();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await expect(auswahl()).toBeVisible();
+  await page.keyboard.press("Control+b");
+  await page.keyboard.press("Control+b");
+  await expect(knopf()).toHaveAttribute("aria-expanded", "false");
+  await knopf().click();
+  await expect(auswahl()).toBeVisible();
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.setViewportSize(DESKTOP);
+  await expect(knopf()).toHaveAttribute("aria-expanded", "false");
+});
+
+test("auf dem Tablet sind Knopf und Firmen 44px hoch, auch eingeklappt", async ({ browser }) => {
+  const context = await browser.newContext({
+    storageState: await page.context().storageState(),
+    viewport: { width: 1024, height: 768 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const tablet = await context.newPage();
+  await gehe(tablet, "/");
+  expect(await tablet.evaluate(() => matchMedia("(pointer: coarse)").matches), "Touch-Gerät").toBe(true);
+  expect((await knopf(tablet).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const firma = auswahl(tablet).getByRole("link", { name: SUED.name });
+  await knopf(tablet).tap();
+  expect((await firma.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await nav(tablet).getByRole("button", { name: "Seitenleiste einklappen" }).tap();
+  await knopf(tablet).tap();
+  expect((await firma.boundingBox())!.height, "im Flyout").toBeGreaterThanOrEqual(44);
+  await context.close();
 });
 
 test("Systemversand prüft den Zugang des Betreibers ohne eigene Zugangsdaten", async () => {
@@ -109,14 +230,14 @@ test("schließt mit Klick, Escape, Tab aus der Liste und Klick daneben", async (
   await expect(auswahl()).toHaveCount(0);
   await expect(knopf()).toBeFocused();
 
-  // Zurück auf die Zeile bleibt die Liste offen, hinter der letzten Firma schließt sie
+  // Zurück auf den Knopf bleibt die Liste offen, hinter der letzten Firma schließt sie
   await page.keyboard.press("Enter");
   await expect(auswahl().getByRole("link", { name: SUED.name })).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(knopf()).toBeFocused();
   await expect(auswahl()).toBeVisible();
   for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
-  await expect(nav().getByRole("link", { name: "Übersicht" })).toBeFocused();
+  await expect(nav().getByRole("button", { name: "Suche", exact: true })).toBeFocused();
   await expect(auswahl()).toHaveCount(0);
 
   await knopf().click();
@@ -124,8 +245,8 @@ test("schließt mit Klick, Escape, Tab aus der Liste und Klick daneben", async (
   await expect(auswahl()).toHaveCount(0);
 });
 
-// Review: Die Liste klappt im Fluss auf und schiebt die Menüpunkte nach unten. Schließt sie schon beim Drücken der
-// Maustaste, rutschen die Menüpunkte unter dem Zeiger weg, bevor die Taste losgelassen ist, und der Klick geht verloren
+// Review: Am Handy klappt die Liste im Fluss auf und schiebt die Menüpunkte nach unten. Schließt sie schon beim Drücken,
+// rutschen die Menüpunkte unter dem Finger weg, bevor er sich hebt, und das Tippen geht verloren
 test("ein Klick auf einen Menüpunkt unter der offenen Liste führt dorthin und schließt sie", async ({ browser }) => {
   await gehe(page, "/");
   await expect(page).toHaveTitle("Übersicht · Haben");
@@ -187,7 +308,8 @@ test("ein langer Firmenname bricht um, ohne waagrechtes Scrollen", async () => {
 test("am Handy im Menü: Escape schließt erst die Liste, dann das Menü", async () => {
   await page.setViewportSize({ width: 375, height: 812 });
   await gehe(page, "/");
-  await expect(nav().getByText(FIRMA)).toBeVisible();
+  await expect(nav().locator(".brand-firma")).toBeVisible();
+  await expect(nav().getByRole("link", { name: `Haben ${FIRMA}` })).toBeVisible();
   const menue = nav().getByRole("button", { name: "Menü" });
   await expect(knopf()).toBeHidden();
   await menue.click();
@@ -210,9 +332,10 @@ test("am Handy im Menü: Escape schließt erst die Liste, dann das Menü", async
   await page.setViewportSize(DESKTOP);
 });
 
-test("Steuerberatung sieht den Namen der Firma, aber keine Zeile zum Wechseln", async ({ browser }) => {
+test("Steuerberatung sieht den Namen der Firma, aber kein Dropdown zum Wechseln", async ({ browser }) => {
   await gehe(page, "/einstellungen?bereich=sicherheit");
   await page.getByLabel("Bezeichnung").fill(KANZLEI.name);
+  await sitzungAuffrischen("firmen");
   await page.getByRole("button", { name: "Einladungslink erzeugen" }).click();
   const feld = page.getByRole("textbox", { name: /Einladungslink für/ });
   await expect(feld).toHaveValue(/\/einladung\//);
@@ -593,7 +716,7 @@ test.describe("mit 20 anderen Firmen", () => {
     expect(await axeVerstoesse(page)).toEqual([]);
 
     await page.keyboard.type("WERK");
-    await expect(auswahl().getByRole("link")).toHaveText([SUED.name]);
+    await firmenSind([SUED.name]);
     await suche.fill("Filiale 1");
     // Filiale 1 und 10 bis 19
     await expect(auswahl().getByRole("link")).toHaveCount(11);
@@ -612,6 +735,13 @@ test.describe("mit 20 anderen Firmen", () => {
       .getByRole("list")
       .evaluate((liste) => ({ rollt: liste.scrollHeight > liste.clientHeight, breiter: liste.scrollWidth - liste.clientWidth }));
     expect(gemessen).toEqual({ rollt: true, breiter: 0 });
+    // Auch in einem niedrigen Fenster rollt nur die Liste, Suchfeld und Firmenportal bleiben stehen
+    await page.setViewportSize({ width: DESKTOP.width, height: 400 });
+    expect(await auswahl().evaluate((menue) => menue.scrollHeight - menue.clientHeight)).toBe(0);
+    const [menue, liste] = await Promise.all([auswahl().boundingBox(), auswahl().getByRole("list").boundingBox()]);
+    expect(menue!.y + menue!.height).toBeLessThanOrEqual(400);
+    expect(liste!.y + liste!.height).toBeLessThanOrEqual(menue!.y + menue!.height);
+    await page.setViewportSize(DESKTOP);
   });
 
   test("begrenzt im eingeklappten Flyout die Liste auf sechseinhalb Zeilen und leert die Suche beim Wiederöffnen", async () => {
@@ -633,7 +763,7 @@ test.describe("mit 20 anderen Firmen", () => {
     expect(gemessen).toEqual({ maxHeight: "234px", rollt: true });
 
     await suche.fill("WERK");
-    await expect(gruppe.getByRole("link")).toHaveText([SUED.name]);
+    await firmenSind([SUED.name]);
 
     await page.keyboard.press("Escape");
     await expect(knopf()).toBeFocused();

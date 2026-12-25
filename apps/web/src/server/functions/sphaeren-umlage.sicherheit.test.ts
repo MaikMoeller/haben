@@ -1,37 +1,23 @@
 /*
  * Angriffstests zur Umlage des Sammelpostens (#3681), aus der unabhängigen Sicherheitsprüfung.
  *
- * Es laufen die echten Server Functions mit der echten Kette von TanStack Start (`__executeServer`: globale
- * Funktions-Middleware aus start.ts, authMiddleware/readMiddleware, Validator, Handler) und echten Sitzungen von Better
- * Auth (Einrichtung, Einladung, Cookie). Ersetzt ist nur, was sonst der Compiler von TanStack Start erledigt: Er übergibt
- * `handler` den Rumpf als zweites Argument. HTTP-Hülle (Seroval, CSRF, Auflösung der Funktions-ID) läuft hier nicht mit.
+ * Es laufen die echten Server Functions (test-server-fn.ts) mit echten Sitzungen von Better Auth (Einrichtung, Einladung,
+ * Cookie).
  */
 import type postgres from "postgres";
-import type { AsyncLocalStorage } from "node:async_hooks";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cookieOf } from "../sso-test-provider.ts";
-import { leeren, setupTestDb, testDatabaseUrl } from "../test-db.ts";
+import { leeren, ohneTrigger, setupTestDb, testDatabaseUrl } from "../test-db.ts";
+import { mitRumpf, type ServerFn, serverFnAufrufen } from "../test-server-fn.ts";
 
-type Kette = Record<"middleware" | "validator" | "handler", (...args: unknown[]) => unknown>;
 vi.mock("@tanstack/react-start", async (original) => {
   const echt = await original<typeof import("@tanstack/react-start")>();
-  const kompiliert = (kette: Kette): Kette => ({
-    middleware: (m) => kompiliert(kette.middleware(m) as Kette),
-    validator: (v) => kompiliert(kette.validator(v) as Kette),
-    handler: (rumpf) =>
-      kette.handler(async () => {
-        throw new Error("Aufruf wie im Browser, nicht im Test");
-      }, rumpf),
-  });
-  return { ...echt, createServerFn: (options: never) => kompiliert(echt.createServerFn(options) as unknown as Kette) };
+  return { ...echt, createServerFn: mitRumpf(echt.createServerFn) };
 });
 const uhr = vi.hoisted(() => ({ heute: "2026-08-10" }));
 vi.mock("../today.ts", () => ({ today: () => uhr.heute }));
 
-type Antwort = { result?: unknown; error?: Error };
-type ServerFn = { __executeServer: (options: { data?: unknown; context?: unknown; method: string }) => Promise<Antwort> };
 type Bericht = { gruppen: unknown[]; buchungen: { id: string }[]; umlage?: { datum: string; kosten: { id: string }[]; ziele: { code: string }[] } | null };
-const speicher = (name: string) => (globalThis as unknown as Record<symbol, AsyncLocalStorage<unknown>>)[Symbol.for(`tanstack-start:${name}`)]!;
 
 describe.skipIf(!testDatabaseUrl)("Angriffe auf die Umlage des Sammelpostens (#3681)", () => {
   let sql: postgres.Sql;
@@ -48,16 +34,8 @@ describe.skipIf(!testDatabaseUrl)("Angriffe auf die Umlage des Sammelpostens (#3
     { code: "3", punkte: 3000 },
   ];
 
-  async function anfrage(fn: ServerFn, method: "GET" | "POST", kopf: Record<string, string>, data?: unknown, context?: unknown) {
-    const request = new Request("http://localhost:3000/_serverFn/test", { method, headers: kopf });
-    const event = { request, requestUrl: new URL(request.url), responseState: undefined as { status?: number } | undefined };
-    const antwort = await speicher("event-storage").run(event, () =>
-      speicher("start-storage-context").run({ request, startOptions, contextAfterGlobalMiddlewares: {}, handlerType: "serverFn" }, () =>
-        fn.__executeServer({ data, context, method }),
-      ),
-    );
-    return { ...antwort, status: event.responseState?.status ?? 200 };
-  }
+  const anfrage = (fn: ServerFn, method: "GET" | "POST", headers: Record<string, string>, data?: unknown, context?: unknown) =>
+    serverFnAufrufen(fn, { method, headers, data, context, startOptions });
   const buchen = (cookie: string, data: unknown, context?: unknown) => anfrage(fns.bucheUmlageFn, "POST", { cookie }, data, context);
   const bericht = async (cookie: string, context?: unknown) => {
     const antwort = await anfrage(fns.getSphaerenBericht, "GET", { cookie }, { year: 2026, gruppe: "sammelposten", seite: 1 }, context);
@@ -194,7 +172,7 @@ describe.skipIf(!testDatabaseUrl)("Angriffe auf die Umlage des Sammelpostens (#3
       const alt = await anmelden();
       const daten = { ids: [id], datum, ziele };
       await expect(sql`update "user" set role='inhaber' where id=${kanzlei.id}`).rejects.toThrow("Die Rolle eines Kontos lässt sich nicht ändern");
-      await sql`update "user" set locked_at=now() where id=${inhaber.id}`;
+      await ohneTrigger(sql, (tx) => tx`update "user" set locked_at=now() where id=${inhaber.id}`);
       try {
         expect((await buchen(alt.cookie, daten)).status).toBe(401);
       } finally {

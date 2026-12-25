@@ -21,7 +21,7 @@ import { invoiceTotalsById } from "./invoice-taxes.ts";
 import { verrechnetJeGegenrechnung, verrechnungsZeilen } from "./verrechnung-steuermix.ts";
 
 /** Satz zum Steuerschlüssel einer Erlöszeile; was keinen Satz hat, zählt als 0 % */
-const satzZumErloesSchluessel = (taxCode: string): BasisPoints => (taxCode === "USt19" ? 1900 : taxCode === "USt7" ? 700 : 0);
+export const satzZumErloesSchluessel = (taxCode: string): BasisPoints => (taxCode === "USt19" ? 1900 : taxCode === "USt7" ? 700 : 0);
 
 /**
  * Die Erlöse der Rechnung je Satz und KOST1, wie ihre eigene Buchung sie trägt: Zeilen auf Erlös- und Anlagenabgangskonten
@@ -71,22 +71,54 @@ export async function rechnungKost1Gewichte(
     const brutto = gegen.get(id)?.gross;
     if (!brutto) continue;
     for (const [rate, teile] of await buchungsErloese(q, id)) {
-      if (gewichte.has(rate)) gewichte.get(rate)!.push(...teile.map((t) => ({ kost1: t.kost1, betrag: -Math.round((t.betrag * betrag) / brutto) })));
+      // Auch ein Satz, den erst die Korrektur einführt (#3862): Seine Erlöse stehen nur in ihrer Buchung
+      const abgang = teile.map((t) => ({ kost1: t.kost1, betrag: -Math.round((t.betrag * betrag) / brutto) }));
+      gewichte.set(rate, [...(gewichte.get(rate) ?? []), ...abgang]);
     }
   }
   return auchOhneKost1 || [...gewichte.values()].some((g) => g.some(({ kost1 }) => kost1)) ? gewichte : new Map();
 }
 
+type Gewichte = Map<BasisPoints, Kost1Betrag[]>;
+
+/** Bemessungsgrundlage und Steuer je Satz und KOST1, wie die Zahlungen auf eine Rechnung sie bei Ist gebucht haben (istZahlungsanteil) */
+async function zahlungsKost1Gewichte(q: Db | Tx, invoiceId: string): Promise<{ entgelt: Gewichte; steuer: Gewichte }> {
+  const gruppe = await invoicePaymentGroup(invoiceId, q);
+  const rows = await q.execute<{ tax_code: string; kost1: string | null; entgelt: string; steuer: string }>(sql`
+    select l.tax_code, l.kost1, sum(l.basis)::bigint as entgelt, sum(l.credit - l.debit)::bigint as steuer
+      from journal_lines l
+      join journal_entries e on e.id = l.entry_id
+     where l.tax_code is not null and l.basis is not null
+       and ((e.source_type = 'allocation' and e.source_id in (select id from allocations where invoice_id in ${gruppe}))
+         or (e.source_type = 'kasse' and e.source_id in (select id from cash_entries where invoice_id in ${gruppe})))
+     group by l.tax_code, l.kost1`);
+  const jeSatz = (feld: "entgelt" | "steuer"): Gewichte => {
+    const gewichte: Gewichte = new Map();
+    for (const r of rows) {
+      const rate = satzZumErloesSchluessel(r.tax_code);
+      gewichte.set(rate, [...(gewichte.get(rate) ?? []), { kost1: r.kost1, betrag: Number(r[feld]) }]);
+    }
+    return gewichte;
+  };
+  return { entgelt: jeSatz("entgelt"), steuer: jeSatz("steuer") };
+}
+
 /**
  * Die KOST1-Teile einer Zahlung oder Ausbuchung auf die Rechnung: `anteile` sind ihre Anteile je Satz, `vorher` die bis
  * dahin erfassten (invoiceTaxSharesWithRecorded). Ohne KOST1 an den Erlösen `undefined`, die Buchung bleibt dann wie bisher.
+ * `stornierte`: Die Erstattung auf ein Storno nimmt zurück, was die Zahlungen auf diese Rechnung gebucht haben (zuErstatten).
  */
 export async function rechnungKost1(
   q: Db | Tx,
   invoiceId: string,
   vorher: readonly TaxShare[],
   anteile: readonly TaxShare[],
+  stornierte?: string,
 ): Promise<Kost1JeSatz | undefined> {
+  if (stornierte) {
+    const { entgelt, steuer } = await zahlungsKost1Gewichte(q, stornierte);
+    return entgelt.size === 0 ? undefined : folgeKost1(entgelt, vorher, anteile, steuer);
+  }
   const gewichte = await rechnungKost1Gewichte(q, invoiceId);
   return gewichte.size === 0 ? undefined : folgeKost1(gewichte, vorher, anteile);
 }

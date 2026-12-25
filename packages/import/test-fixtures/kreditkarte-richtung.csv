@@ -1,0 +1,5 @@
+TxDt;BookgDt;Name;Purpose;Amt;Ccy;CdtDbtInd
+2025-12-30;2026-01-02;Papierhaus Muster GmbH;Druckerpapier;119.00;EUR;DBIT
+2026-01-05;2026-01-07;Reisebüro Beispiel GmbH;Erstattung Bahnfahrt;40.00;EUR;CRDT
+2026-01-08;2026-01-09;Hosting Beispiel GmbH;Server Januar;29.90;EUR;DBIT
+2026-01-12;2026-01-13;Beispiel Café;Bewirtung;18.40;EUR;

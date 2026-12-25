@@ -45,7 +45,7 @@ export function takeoverProblem(owners: Set<string>, actor: string, responsibleI
   return null;
 }
 
-/** Derselbe Lock bei Rollenentzug, Tokenanlage und Übernahme; immer vor Token-Zeilensperren. */
+/** Derselbe Lock bei Rollenentzug, Sperren und Entfernen eines Inhabers, Tokenanlage und Übernahme; immer vor Token-Zeilensperren. */
 export async function lockTokenResponsibility(tx: Tx, userId: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`haben:token-owner:${userId}`}, 0))`);
 }
@@ -79,15 +79,17 @@ export async function tokenEvent(
   await tx.insert(schema.tokenEvents).values({ actor, kind, tokenId, action, responsibleId, previousResponsibleId });
 }
 
-/** Innerhalb derselben Transaktion wie die geprüfte negative Rollenentscheidung. Geheimnisse bleiben erhalten. */
-export async function disableResponsibleTokens(tx: Tx, userId: string) {
+/**
+ * Innerhalb derselben Transaktion wie der Entzug der Rechte: im SSO-Modus die geprüfte negative Rollenentscheidung (Akteur
+ * system:oidc), im Standardmodus Sperren oder Entfernen durch einen anderen Inhaber. Geheimnisse bleiben erhalten.
+ */
+export async function disableResponsibleTokens(tx: Tx, userId: string, actor: string) {
   await lockTokenResponsibility(tx, userId);
   const tokens = await tx
     .update(schema.mcpTokens)
     .set({ disabledAt: new Date(), disabledReason: "inhaberrolle-entzogen" })
     .where(and(eq(schema.mcpTokens.responsibleId, userId), isNull(schema.mcpTokens.disabledAt), isNull(schema.mcpTokens.revokedAt)))
     .returning({ id: schema.mcpTokens.id });
-  for (const token of tokens) await tokenEvent(tx, "system:oidc", "api", token.id, "deaktiviert", userId);
   const calendars = await tx
     .update(schema.company)
     .set({ calendarTokenDisabledAt: new Date(), calendarTokenDisabledReason: "inhaberrolle-entzogen" })
@@ -99,5 +101,6 @@ export async function disableResponsibleTokens(tx: Tx, userId: string) {
       ),
     )
     .returning({ id: schema.company.id });
-  for (const calendar of calendars) await tokenEvent(tx, "system:oidc", "kalender", String(calendar.id), "deaktiviert", userId);
+  for (const token of tokens) await tokenEvent(tx, actor, "api", token.id, "deaktiviert", userId);
+  for (const calendar of calendars) await tokenEvent(tx, actor, "kalender", String(calendar.id), "deaktiviert", userId);
 }

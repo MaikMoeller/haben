@@ -1,7 +1,6 @@
 import { hashPassword } from "better-auth/crypto";
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { EINLADBARE_ROLLEN } from "../lib/rollen.ts";
 import { invitationHash } from "./anmeldung.ts";
 import { withActor } from "./db/actor.ts";
 import { db, schema, type Db, type Tx } from "./db/index.ts";
@@ -9,8 +8,8 @@ import { ssoOnly } from "./sso-policy.ts";
 import { PASSWORT_LINK_UNGUELTIG, PASSWORT_MAX, PASSWORT_MIN } from "../lib/passwort.ts";
 
 /*
- * Neues Passwort für einen Zugang der Steuerberatung über einen einmaligen Link des Inhabers (#2300). Ein eigener Pfad wie
- * die Einladung, nicht das Zurücksetzen von Better Auth: dessen /request-password-reset und /reset-password sind für den
+ * Neues Passwort für einen eingeladenen Zugang über einen einmaligen Link eines Inhabers (#2300), nie für einen Inhaber.
+ * Ein eigener Pfad wie die Einladung, nicht das Zurücksetzen von Better Auth: dessen /request-password-reset und /reset-password sind für den
  * Versand per E-Mail gebaut und öffneten ein „Passwort vergessen“ für jedes Konto. Erzeugen und Zurückziehen macht das
  * Modul zugang; Einlösen steht hier, weil es wie der Passwortwechsel (change-password.ts) neben Better Auth läuft.
  */
@@ -23,14 +22,15 @@ const body = z.object({
     .max(PASSWORT_MAX, `Das Passwort darf höchstens ${PASSWORT_MAX} Zeichen lang sein.`),
 });
 
-/** Noch einlösbar: nicht eingelöst, nicht zurückgezogen, nicht abgelaufen, für einen ungesperrten Zugang der Steuerberatung */
+/** Noch einlösbar: nicht eingelöst, nicht zurückgezogen, nicht abgelaufen, für einen ungesperrten Zugang, der kein Inhaber ist */
 const usable = (token: string) =>
   and(
     eq(schema.passwordResetLinks.tokenHash, invitationHash(token)),
     isNull(schema.passwordResetLinks.redeemedAt),
     isNull(schema.passwordResetLinks.revokedAt),
     gt(schema.passwordResetLinks.expiresAt, sql`now()`),
-    inArray(schema.user.role, [...EINLADBARE_ROLLEN]),
+    // Schließt auch reine SSO-Konten aus: Ohne lokale Rolle (NULL) ist der Vergleich nicht wahr
+    ne(schema.user.role, "inhaber"),
     isNull(schema.user.lockedAt),
   );
 
@@ -48,7 +48,8 @@ export async function openPasswordLink(token: string, q: Db | Tx = db) {
 /**
  * Löst den Link ein und setzt das Passwort; false, wenn er nicht (mehr) gilt. In einer Transaktion: Link einlösen, Passwort
  * setzen, „Nur mit Passkey“ aus, alle Sitzungen beenden, Ereignis in password_changes. Passkeys und Authenticator bleiben.
- * Die Zeile des Kontos ist gesperrt, damit gleichzeitiges Sperren oder ein zweites Einlösen nacheinander zählen.
+ * Die Zeile des Kontos ist gesperrt, damit gleichzeitiges Sperren oder ein zweites Einlösen nacheinander zählen. Wird
+ * gerade der Ersteller gesperrt, zieht das nur den Link zurück; deshalb zählt dessen Stand beim Einlösen noch einmal.
  */
 export async function redeemPasswordLink(token: string, password: string): Promise<boolean> {
   if (ssoOnly()) return false;
@@ -59,7 +60,12 @@ export async function redeemPasswordLink(token: string, password: string): Promi
   return withActor(link.userId, async (tx) => {
     await tx.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.id, link.userId)).for("update");
     if (!(await openPasswordLink(token, tx))) return false;
-    await tx.update(schema.passwordResetLinks).set({ redeemedAt: sql`now()` }).where(eq(schema.passwordResetLinks.id, link.id));
+    const redeemed = await tx
+      .update(schema.passwordResetLinks)
+      .set({ redeemedAt: sql`now()` })
+      .where(and(eq(schema.passwordResetLinks.id, link.id), isNull(schema.passwordResetLinks.revokedAt)))
+      .returning({ id: schema.passwordResetLinks.id });
+    if (redeemed.length === 0) return false;
     await setCredentialPassword(tx, link.userId, hash);
     await tx.update(schema.user).set({ passwordLoginDisabledAt: null }).where(eq(schema.user.id, link.userId));
     await tx.delete(schema.session).where(eq(schema.session.userId, link.userId));

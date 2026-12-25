@@ -5,8 +5,8 @@ import { db, type Db, schema, type Tx } from "../../db/index.ts";
 import { ContactError } from "./contact-feldpruefung.ts";
 
 /*
- * Kontakte löschen (#3830): nur, solange nichts auf den Kontakt verweist, sonst bleibt das Archivieren. Ansprechpartner
- * und Tags gehen mit. Stehen bleiben die Versionen (contact_versions) und die Antworten des BZSt (ustid_bestaetigungen):
+ * Kontakte löschen (#3830): nur, solange nichts auf den Kontakt verweist, sonst bleibt das Archivieren. Ansprechpartner,
+ * Notizen und Tags gehen mit. Stehen bleiben die Versionen (contact_versions) und die Antworten des BZSt (ustid_bestaetigungen):
  * Beide Tabellen sind nur anhängbar und haben deshalb keinen Fremdschlüssel auf contacts (Migration 0594).
  */
 
@@ -63,6 +63,7 @@ export async function deleteContact(actor: string, id: string): Promise<void> {
     const usage = await contactUsage(id, tx);
     if (usage.length > 0) throw new ContactError(`„${contact.name}“ lässt sich nur archivieren, denn darauf verweisen: ${usage.join(", ")}.`);
     await tx.delete(schema.contactPersons).where(eq(schema.contactPersons.contactId, id));
+    await tx.delete(schema.contactNotes).where(eq(schema.contactNotes.contactId, id));
     await tx.delete(schema.contacts).where(eq(schema.contacts.id, id));
   });
 }

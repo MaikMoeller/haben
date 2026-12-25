@@ -4,11 +4,9 @@ import { FilterLeiste, FilterSuche, useTextInAdresse } from "../../components/Li
 import { MoreActionsMenu } from "../../components/MoreActionsMenu.tsx";
 import { ZeitraumPicker } from "../../components/ZeitraumPicker.tsx";
 import { bankStand, type Data, gezeigteKonten, umsatzZaehler } from "./-bank-daten.ts";
+import { UMSATZ_SUCHE_MAX } from "./-bank-suche.ts";
 
 const bankRoute = getRouteApi("/_app/bank");
-
-/** Längste Suche, die `getBankOverview` annimmt; länger zeigte die Seite einen Fehler */
-export const UMSATZ_SUCHE_MAX = 100;
 
 const STAND = [
   { wert: "offen", label: "Offen", icon: "clock" },

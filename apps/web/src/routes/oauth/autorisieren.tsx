@@ -1,10 +1,11 @@
 import { tabTitel } from "../../lib/tab-titel.ts";
 import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { AuthKarte } from "../../components/AuthKarte.tsx";
 import { errorMessage } from "../../lib/format.ts";
 import { decideOAuthConsent, getOAuthAvailable, getOAuthConsent } from "../../server/functions/oauth.ts";
 import { getAuthState } from "../../server/functions/setup.ts";
+import type { OAuthExtraScope } from "../../server/modules/mcp/index.ts";
 import { NEVER_FRAMED_HEADERS } from "../../server/security-headers.ts";
 
 type Anfrage = Record<string, string>;
@@ -39,6 +40,8 @@ function ZustimmungsSeite() {
   const [ansicht, setAnsicht] = useState<Ansicht | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Immer erst aus, auch wenn der Client das Recht in scope nennt: Er bekommt nur, was hier angehakt ist
+  const [zusatz, setZusatz] = useState<readonly OAuthExtraScope[]>([]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: nur einmal beim Öffnen prüfen
   useEffect(() => {
@@ -73,7 +76,7 @@ function ZustimmungsSeite() {
     setBusy(true);
     setError(null);
     try {
-      const { url } = await decideOAuthConsent({ data: { ...anfrage, approve } });
+      const { url } = await decideOAuthConsent({ data: { ...anfrage, approve, extra: [...zusatz] } });
       window.location.assign(url);
     } catch (e) {
       setError(errorMessage(e));
@@ -93,11 +96,15 @@ function ZustimmungsSeite() {
           <p>
             <strong>Nur zulassen, wenn du diese Verbindung gerade selbst eingerichtet hast.</strong>
           </p>
+          {/* Die Wahl überlebt die erneute Anmeldung nicht, deshalb erst mit dem Knopf „Zulassen“ */}
+          {ansicht.fresh && <ZusatzRechte gewaehlt={zusatz} busy={busy} onChange={setZusatz} />}
           <ul className="muted small">
-            <li>Nur lesen: Buchen, Festschreiben und Senden an ELSTER bleiben bei dir in Haben.</li>
+            <li>Buchen, Festschreiben, Versenden und Senden an ELSTER bleiben bei dir in Haben.</li>
             <li>Jeder Aufruf steht unter Einstellungen › KI-Assistenten und API; dort kannst du die Verbindung jederzeit widerrufen.</li>
           </ul>
-          {!ansicht.fresh && <p>Zum Zulassen melde dich bitte erneut an; danach kommst du hierher zurück.</p>}
+          {!ansicht.fresh && (
+            <p>Zum Zulassen melde dich bitte erneut an; danach kommst du hierher zurück und kannst auch Entwürfe und den Bankabruf erlauben.</p>
+          )}
           <div className="actions">
             <button type="button" className="btn" onClick={() => void entscheiden(false)} disabled={busy}>
               Ablehnen
@@ -129,5 +136,51 @@ function ZustimmungsSeite() {
         </div>
       )}
     </AuthKarte>
+  );
+}
+
+const ZUSATZRECHTE: readonly { scope: OAuthExtraScope; label: string; hint: string }[] = [
+  { scope: "haben:entwuerfe", label: "Entwürfe für Rechnungen und Angebote anlegen", hint: "Ändern kann er nur Entwürfe, die er selbst angelegt hat." },
+  {
+    scope: "haben:bankabruf",
+    label: "Bankabruf starten",
+    hint: "Holt neue Umsätze wie „Jetzt abrufen“ unter Bank. TANs gibst du nur in Haben ein. Umsätze, die schon in Haben stehen, liest er auch ohne diesen Haken.",
+  },
+];
+
+/** Was die Verbindung über das Lesen hinaus darf, jedes Recht einzeln */
+function ZusatzRechte({
+  gewaehlt,
+  busy,
+  onChange,
+}: {
+  gewaehlt: readonly OAuthExtraScope[];
+  busy: boolean;
+  onChange: (rechte: readonly OAuthExtraScope[]) => void;
+}) {
+  const basisId = useId();
+  return (
+    <fieldset className="fieldset-plain">
+      <legend className="legende-leise">Zusätzlich erlauben</legend>
+      <div className="stack" style={{ gap: 12 }}>
+        {ZUSATZRECHTE.map(({ scope, label, hint }) => (
+          <div className="checkbox-hinted" key={scope}>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={gewaehlt.includes(scope)}
+                disabled={busy}
+                onChange={(event) => onChange(event.target.checked ? [...gewaehlt, scope] : gewaehlt.filter((g) => g !== scope))}
+                aria-describedby={`${basisId}-${scope}`}
+              />
+              {label}
+            </label>
+            <span className="field-hint" id={`${basisId}-${scope}`}>
+              {hint}
+            </span>
+          </div>
+        ))}
+      </div>
+    </fieldset>
   );
 }

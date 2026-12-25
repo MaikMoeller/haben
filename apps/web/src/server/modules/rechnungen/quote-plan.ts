@@ -18,6 +18,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { today as germanToday } from "../../today.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
+import { billsConfirmation } from "./delivery-note-billed.ts";
 import { listInvoices, type Invoice } from "./invoices.ts";
 import { calcLines, orderCalculation, orderLines } from "./quote-calculation.ts";
 import type { Quote, QuoteLine } from "./quote-draft-schema.ts";
@@ -193,7 +194,7 @@ export async function acceptedQuotePlans(today: string) {
         eq(q.decision, "angenommen"),
         isNull(q.invoiceId),
         sql`jsonb_array_length(${q.paymentPlan}) > 0`,
-        sql`not exists (select 1 from invoices i join order_confirmations oc on oc.id = i.order_confirmation_id
+        sql`not exists (select 1 from invoices i join order_confirmations oc on ${billsConfirmation(sql`oc.id`, "i")}
           where oc.quote_id = ${q.id} and i.kind = 'rechnung' and i.id not in (${cancelledIds}))`,
       ),
     )

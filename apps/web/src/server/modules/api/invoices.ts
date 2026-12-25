@@ -1,4 +1,4 @@
-import { discountFromColumns, invoiceDueDate, mitFestemSatz, zahlungsVorgabe } from "@haben/core";
+import { arbeitskostenFelder, discountFromColumns, invoiceDueDate, mitFestemSatz, zahlungsVorgabe } from "@haben/core";
 import type { z } from "zod";
 import {
   activeInvoiceByReference,
@@ -24,7 +24,7 @@ import {
 import { getContact, listMandates, loadCompany, type Contact } from "../stammdaten/index.ts";
 import { repeatWhenDraftChanged } from "./draft-changed.ts";
 import { fail, issuesOnlyAt, noContent, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
-import { deductsWithoutSchluss, missingDeducts, returnedDeduction, withFieldIssues, withLowerCaseIds } from "./invoice-variant.ts";
+import { deductsWithoutSchluss, missingDeducts, replacedWithReference, returnedDeduction, withFieldIssues, withLowerCaseIds } from "./invoice-variant.ts";
 import { kundenSteuer } from "./kontakt-steuer.ts";
 import { repeatWhenCancelled } from "./reference-answer.ts";
 import { deliveryAddressOf, draftCreateSchema, draftPatchSchema, invoiceQuerySchema, type invoiceSchema, type invoiceSummarySchema } from "./schemas.ts";
@@ -111,12 +111,12 @@ function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], paymen
         unitPrice,
         taxRate,
         net,
-        arbeitskosten,
         heading,
         textAfter,
         subtotalAfter,
         hidePrice,
         deductionOf,
+        ...kosten
       }) => ({
         position,
         description,
@@ -127,7 +127,7 @@ function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], paymen
         unitPrice,
         taxRate,
         net,
-        arbeitskosten,
+        ...arbeitskostenFelder(kosten),
         heading,
         textAfter: textAfter ?? "",
         subtotalAfter,
@@ -180,7 +180,8 @@ export async function respondToReference(id: string, request: ApiRequest): Promi
 /** Unbekannter Kontakt als 422; ob er Kunde ist, prüft das Modul beim Schreiben */
 export async function contactProblem(contactId: string | null | undefined): Promise<ApiResult | null> {
   if (!contactId || (await getContact(contactId))) return null;
-  return fail("unprocessable", "Kontakt nicht gefunden. Erst über /kontakte anlegen.");
+  const message = "Kontakt nicht gefunden. Erst über /kontakte anlegen.";
+  return fail("unprocessable", message, { issues: [{ path: "contactId", message }] });
 }
 
 /**
@@ -286,6 +287,7 @@ async function createInvoice(request: ApiRequest): Promise<ApiResult | null> {
     ...zahlung,
     ...steuer,
     ...fields,
+    lines: shape.data.lines,
   };
   // Vor der Prüfung: Der Gesamtrabatt rechnet je Steuersatz
   if (steuer) merged.lines = mitFestemSatz(shape.data.lines, steuer.taxTreatment);
@@ -294,12 +296,14 @@ async function createInvoice(request: ApiRequest): Promise<ApiResult | null> {
   const deductsProblem = deductsWithoutSchluss(input.data);
   if (deductsProblem) return deductsProblem;
   const reference =
-    shape.data.externalSource && shape.data.externalId ? { externalSource: shape.data.externalSource, externalId: shape.data.externalId } : null;
+    request.reference ??
+    (shape.data.externalSource && shape.data.externalId ? { externalSource: shape.data.externalSource, externalId: shape.data.externalId } : null);
   const existing = reference && (await activeInvoiceByReference(reference));
   if (existing) return respondToReference(existing.id, request);
   // Erst nach der Referenz: Eine Wiederholung nennt Abschläge, die ihre Schlussrechnung inzwischen abzieht
   const missing = input.data.variant === "schluss" && !("deducts" in fields) ? await missingDeducts(input.data.contactId) : null;
-  const problemBeforeWrite = missing ?? (await returnedDeduction(input.data)) ?? (await lastschriftProblem(input.data));
+  const problemBeforeWrite =
+    missing ?? (await replacedWithReference(input.data.replacesInvoiceId)) ?? (await returnedDeduction(input.data)) ?? (await lastschriftProblem(input.data));
   if (problemBeforeWrite) return problemBeforeWrite;
   const saved = await withFieldIssues(async () =>
     reference
@@ -321,14 +325,15 @@ async function updateInvoice(request: ApiRequest): Promise<ApiResult | null> {
   if (!found || !version) return notFound(INVOICE_NOT_FOUND);
   const { invoice, lines } = found;
   if (invoice.status !== "draft") return fail("conflict", LOCKED);
-  if (invoice.kind !== "rechnung" || (invoice.quoteId && !invoice.replacesInvoiceId) || invoice.orderConfirmationId) {
-    return fail("conflict", "Storno, Korrektur sowie Rechnungen zu einem Angebot oder einer Auftragsbestätigung bitte in Haben bearbeiten.");
+  const mitLieferschein = lines.some((line) => line.deliveryNoteId !== null);
+  if (invoice.kind !== "rechnung" || (invoice.quoteId && !invoice.replacesInvoiceId) || invoice.orderConfirmationId || mitLieferschein) {
+    return fail("conflict", "Storno, Korrektur sowie Rechnungen zu einem Angebot, einer Auftragsbestätigung oder Lieferscheinen bitte in Haben bearbeiten.");
   }
   const body = withLowerCaseIds(request.body as Record<string, unknown>);
   const neuerKunde = "contactId" in body && body.contactId !== invoice.contactId;
   // Mit dem Markenprofil des neuen Kunden kommen dessen Standardtexte (#245), wie im Editor
   const texte = neuerKunde ? await texteNachKundenwechsel("rechnung", invoice, body.contactId as string | null) : {};
-  const merged = { ...draftInputOf(invoice, lines), ...texte, ...body, factoring: invoice.factoring };
+  const merged = { ...draftInputOf(invoice, lines), ...texte, ...body, ...(shape.data.lines ? { lines: shape.data.lines } : {}), factoring: invoice.factoring };
   // Wird aus der Schlussrechnung etwas anderes, entfallen ihre Abzüge
   if (!("deducts" in body) && merged.variant !== "schluss") merged.deducts = [];
   // Ein Ansprechpartner gehört zu genau einem Kunden (#424): Wechselt der Kunde, entfällt die Person, die jemand in Haben gewählt hat;
@@ -353,6 +358,7 @@ async function updateInvoice(request: ApiRequest): Promise<ApiResult | null> {
     deductsWithoutSchluss(input.data) ??
     (await contactProblem(contactId)) ??
     (undecided && !("deducts" in body) ? await missingDeducts(contactId) : null) ??
+    (body.replacesInvoiceId ? await replacedWithReference(input.data.replacesInvoiceId) : null) ??
     (await returnedDeduction(input.data, lines)) ??
     (await lastschriftProblem(input.data));
   if (problem) return problem;

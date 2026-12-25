@@ -4,6 +4,7 @@ import { createGraphTransport } from "./graph/send.ts";
 import { type TokenProvider, tokenProviderFor } from "./graph/token.ts";
 import type { MailSettingsRow, MailTransport } from "./transport.ts";
 
+export { graphSizeProblem } from "./graph/message.ts";
 export type { TokenProvider };
 
 /**

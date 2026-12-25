@@ -327,8 +327,9 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
     });
 
     /*
-     * Die Zahlung einer Rechnung, die nur als Saldenvortrag im Journal steht, zählt nicht. Hat die Kanzlei den Erlös netto nachgebucht, kommt
-     * die Steuer erst mit der Umbuchung in die EÜR. Bei jeder anderen Rechnung steht sie dort schon mit der Zahlung.
+     * Nennt der Vortrag einer Rechnung ihre Steuer in derselben Buchung und die Zahlung den Vortrag, zählt beides mit der Zahlung, der
+     * nachgebuchte Erlös und die Umbuchung nicht noch einmal. Sonst zählt die Zahlung nicht; nachgebucht kommt der Erlös mit der
+     * Nachbuchung in die EÜR, die Steuer mit der Umbuchung.
      */
     describe("Rechnung aus dem Saldenvortrag", () => {
       const vortrag = buchung("vortrag", "2026-01-01", [
@@ -343,18 +344,14 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
       it.each(["einzelunternehmen", "gmbh"])("bezahlt, Erlös nachgebucht, Steuer umgebucht (%s): 119,00 €", async (rechtsform) => {
         await reset(kr, mode, rechtsform);
         await importieren(kr, [vortrag, bezahlt, buchung("erloes", "2026-02-02", erloes), buchung("steuer", "2026-02-28", steuer)]);
-        expect(await mitGegenprobe(2026)).toEqual({
-          gewinn: 11_900,
-          ustJeMonat: [[2, 1_900]],
-          abweichungen: rechtsform === "gmbh" ? [] : abweichung(10_000, 11_900),
-        });
+        expect(await jahr(2026)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
       });
 
       /* Jedes Jahr gegen 9000 abgeschlossen und neu eröffnet: Die Steuer ist danach dieselbe wie vorher. */
       const steuerAbgeschlossen = buchung("abschluss-steuer", "2026-12-31", satz(nichtFaellig, "9000", 1_900));
       const steuerEroeffnet = buchung("eroeffnung-steuer", "2027-01-01", satz("9000", nichtFaellig, 1_900));
 
-      it("im Dezember bezahlt, abgeschlossen, neu eröffnet und im Januar umgebucht: Der Abgleich meldet die Steuer", async () => {
+      it("im Dezember bezahlt, abgeschlossen, neu eröffnet und im Januar umgebucht: Die Steuer zählt im Jahr der Zahlung", async () => {
         await reset(kr, mode);
         await importieren(kr, [
           vortrag,
@@ -364,10 +361,11 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           steuerEroeffnet,
           buchung("steuer", "2027-01-31", steuer),
         ]);
-        expect(await mitGegenprobe(2027)).toEqual({ gewinn: 1_900, ustJeMonat: [[1, 1_900]], abweichungen: abweichung(0, 1_900) });
+        expect(await jahr(2026)).toEqual({ gewinn: 11_900, ustJeMonat: [[12, 1_900]] });
+        expect(await jahr(2027)).toEqual({ gewinn: 0, ustJeMonat: [] });
       });
 
-      it("je Konto vorgetragen, abgeschlossen, neu eröffnet und erst dann bezahlt: 119,00 €, der Abgleich meldet es", async () => {
+      it("je Konto vorgetragen, abgeschlossen, neu eröffnet und erst dann bezahlt: 119,00 €", async () => {
         await reset(kr, mode);
         await importieren(kr, [
           buchung("vortrag-2026", "2026-01-01", satz(a.forderungen, "9000", 11_900)),
@@ -380,10 +378,28 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           buchung("erloes", "2027-02-02", erloes),
           buchung("steuer", "2027-02-28", steuer),
         ]);
-        expect(await mitGegenprobe(2027)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]], abweichungen: abweichung(10_000, 11_900) });
+        expect(await jahr(2027)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
       });
 
-      it("in einer Buchung abgeschlossen und neu eröffnet, ohne Zahlungsbezug bezahlt: 119,00 €, der Abgleich meldet es", async () => {
+      it.each([
+        ["abgeschlossen und", [buchung("abschluss", "2026-12-31", [...satz("9000", a.forderungen, 11_900), ...satz(nichtFaellig, "9000", 1_900)])]],
+        ["ohne Abschluss", []],
+      ])("je Konto vorgetragen, %s in einer Buchung neu eröffnet und erst dann bezahlt: 119,00 €", async (_, abschluss) => {
+        await reset(kr, mode);
+        await importieren(kr, [
+          buchung("vortrag-2026", "2026-01-01", satz(a.forderungen, "9000", 11_900)),
+          buchung("vortrag-steuer", "2026-01-01", satz("9000", nichtFaellig, 1_900)),
+          ...abschluss,
+          { ...vortrag, date: "2027-01-01" },
+          { ...bezahlt, date: "2027-02-02" },
+          buchung("erloes", "2027-02-02", erloes),
+          buchung("steuer", "2027-02-28", steuer),
+        ]);
+        expect(await jahr(2026)).toEqual({ gewinn: 0, ustJeMonat: [] });
+        expect(await jahr(2027)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
+      });
+
+      it("in einer Buchung abgeschlossen und neu eröffnet, ohne Zahlungsbezug bezahlt: 119,00 €", async () => {
         await reset(kr, mode);
         const { settles: _bezug, ...ohneBezug } = bezahlt;
         await importieren(kr, [
@@ -394,10 +410,10 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           buchung("erloes", "2027-02-02", erloes),
           buchung("steuer", "2027-02-28", steuer),
         ]);
-        expect(await mitGegenprobe(2027)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]], abweichungen: abweichung(10_000, 11_900) });
+        expect(await jahr(2027)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
       });
 
-      it("Journal beginnt ohne Eröffnung, je Konto erst im zweiten Jahr vorgetragen: 119,00 €, der Abgleich meldet es", async () => {
+      it("Journal beginnt ohne Eröffnung, je Konto erst im zweiten Jahr vorgetragen: 119,00 €", async () => {
         await reset(kr, mode);
         await importieren(kr, [
           buchung("verkauf", "2026-11-02", satz(a.bank, a.erloese[0], 1_000)),
@@ -407,10 +423,10 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           buchung("erloes", "2027-02-02", erloes),
           buchung("steuer", "2027-02-28", steuer),
         ]);
-        expect(await mitGegenprobe(2027)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]], abweichungen: abweichung(10_000, 11_900) });
+        expect(await jahr(2027)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
       });
 
-      it("Journal beginnt ohne Eröffnung mit einer umgebuchten Rechnung, im zweiten Jahr je Konto vorgetragen: 119,00 €, der Abgleich meldet es", async () => {
+      it("Journal beginnt ohne Eröffnung mit einer umgebuchten Rechnung, im zweiten Jahr je Konto vorgetragen: 119,00 €", async () => {
         await reset(kr, mode);
         await importieren(kr, [
           rechnungMitSteuerAuf(nichtFaellig),
@@ -423,7 +439,7 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           buchung("erloes", "2027-02-02", erloes),
           buchung("steuer", "2027-02-28", steuer),
         ]);
-        expect(await mitGegenprobe(2027)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]], abweichungen: abweichung(10_000, 11_900) });
+        expect(await jahr(2027)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
       });
 
       /* Der zweite Vortrag ist die ältere Rechnung, der erste wiederholt, was schon im Journal steht. */
@@ -441,7 +457,7 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
         expect(await mitGegenprobe(2027)).toMatchObject({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
       });
 
-      it("Rechnung aus dem Journal im zweiten Jahr wiederholt und umgebucht, im dritten eine ältere vorgetragen: Die ältere meldet der Abgleich", async () => {
+      it("Rechnung aus dem Journal im zweiten Jahr wiederholt und umgebucht, im dritten eine ältere vorgetragen: Nur die ältere zählt", async () => {
         await reset(kr, mode);
         await importieren(kr, [
           rechnungMitSteuerAuf(nichtFaellig),
@@ -456,13 +472,13 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           buchung("steuer", "2028-02-28", steuer),
         ]);
         expect((await jahr(2027)).gewinn).toBe(0);
-        expect(await mitGegenprobe(2028)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]], abweichungen: abweichung(10_000, 11_900) });
+        expect(await jahr(2028)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
       });
 
       it.each([
         ["mit Zahlungsbezug", "vortrag"],
         ["ohne Zahlungsbezug", undefined],
-      ])("Gutschrift erst im zweiten Jahr vorgetragen, %s: −119,00 €, der Abgleich meldet es", async (_, bezug) => {
+      ])("Gutschrift erst im zweiten Jahr vorgetragen, %s: −119,00 €", async (_, bezug) => {
         await reset(kr, mode);
         await importieren(kr, [
           rechnungMitSteuerAuf(nichtFaellig),
@@ -474,7 +490,7 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           buchung("erloes", "2027-02-02", satz(a.erloese[1900], "9000", 10_000)),
           buchung("steuer", "2027-02-28", satz(a.ust[1900], nichtFaellig, 1_900)),
         ]);
-        expect(await mitGegenprobe(2027)).toEqual({ gewinn: -11_900, ustJeMonat: [[2, -1_900]], abweichungen: abweichung(-10_000, -11_900) });
+        expect(await jahr(2027)).toEqual({ gewinn: -11_900, ustJeMonat: [[2, -1_900]] });
       });
 
       it("Gutschrift vorgetragen, vor ihrer Umbuchung eine andere Rechnung umgebucht: Deren Steuer zählt nicht noch einmal", async () => {
@@ -491,8 +507,8 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
         expect(await mitGegenprobe(2026)).toMatchObject({
           gewinn: -5_950,
           ustJeMonat: [
+            [2, -1_900],
             [11, 950],
-            [12, -1_900],
           ],
         });
       });
@@ -507,10 +523,16 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           rate("zahlung", "2026-11-02"),
           buchung("umbuchung", "2026-11-30", satz(nichtFaellig, a.ust[1900], 2_850)),
         ]);
-        expect(await mitGegenprobe(2026)).toMatchObject({ gewinn: 17_850, ustJeMonat: [[11, 2_850]] });
+        expect(await mitGegenprobe(2026)).toMatchObject({
+          gewinn: 17_850,
+          ustJeMonat: [
+            [2, 1_900],
+            [11, 950],
+          ],
+        });
       });
 
-      it("Eröffnung erst nach einer anderen Buchung auf das Steuerkonto gebucht: 119,00 €, der Abgleich meldet es", async () => {
+      it("Eröffnung erst nach einer anderen Buchung auf das Steuerkonto gebucht: Jede Steuer zählt einmal", async () => {
         await reset(kr, mode);
         await importieren(kr, [
           buchung("verkauf", "2026-01-05", [
@@ -525,13 +547,13 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           buchung("erloes", "2026-02-02", erloes),
           buchung("steuer", "2026-02-28", steuer),
         ]);
-        expect(await mitGegenprobe(2026)).toMatchObject({ gewinn: 23_800, abweichungen: abweichung(21_900, 23_800) });
+        expect((await jahr(2026)).gewinn).toBe(23_800);
       });
 
       it.each([
         ["Rechnung", 1, 11_900],
         ["Gutschrift", -1, -11_900],
-      ] as const)("Rechnung und Gutschrift vorgetragen, die %s erst 2027 beglichen: Der Abgleich meldet die Steuer", async (_name, spaeter, gewinn) => {
+      ] as const)("Rechnung und Gutschrift vorgetragen, die %s erst 2027 beglichen: Jede zählt in ihrem Jahr", async (_name, spaeter, gewinn) => {
         await reset(kr, mode);
         const gedreht = (zeilen: ExternalJournal["lines"]) => zeilen.map((z) => ({ ...z, debit: z.credit, credit: z.debit }));
         const satzJe = (seite: number, zeilen: ExternalJournal["lines"]) => (seite === 1 ? zeilen : gedreht(zeilen));
@@ -548,11 +570,11 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           buchung("eroeffnung-steuer", "2027-01-01", satzJe(spaeter, satz("9000", nichtFaellig, 1_900))),
           buchung("eroeffnung-ust", "2027-01-01", satzJe(spaeter, satz(a.ust[1900], "9000", 1_900))),
         ]);
-        expect((await mitGegenprobe(2026)).gewinn).toBe(-gewinn);
-        expect(await mitGegenprobe(2027)).toMatchObject({ gewinn, abweichungen: abweichung((gewinn / 119) * 100, gewinn) });
+        expect((await jahr(2026)).gewinn).toBe(-gewinn);
+        expect((await jahr(2027)).gewinn).toBe(gewinn);
       });
 
-      it("Gutschrift, je Konto einzeln vorgetragen: −119,00 €, der Abgleich meldet es", async () => {
+      it("Gutschrift, je Konto einzeln vorgetragen: −119,00 €", async () => {
         await reset(kr, mode);
         await importieren(kr, [
           buchung("vortrag", "2026-01-01", satz("9000", a.forderungen, 11_900)),
@@ -561,13 +583,13 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           buchung("erloes", "2026-02-02", satz(a.erloese[1900], "9000", 10_000)),
           buchung("steuer", "2026-02-28", satz(a.ust[1900], nichtFaellig, 1_900)),
         ]);
-        expect(await mitGegenprobe(2026)).toEqual({ gewinn: -11_900, ustJeMonat: [[2, -1_900]], abweichungen: abweichung(-10_000, -11_900) });
+        expect(await jahr(2026)).toEqual({ gewinn: -11_900, ustJeMonat: [[2, -1_900]] });
       });
 
-      it("Erlös und Steuer in einer Buchung nachgebucht: 119,00 €, der Abgleich meldet es", async () => {
+      it("Erlös und Steuer in einer Buchung nachgebucht: 119,00 €", async () => {
         await reset(kr, mode);
         await importieren(kr, [vortrag, bezahlt, buchung("nachbuchung", "2026-02-02", [...erloes, ...steuer])]);
-        expect(await mitGegenprobe(2026)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]], abweichungen: abweichung(10_000, 11_900) });
+        expect(await jahr(2026)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
       });
 
       it("je Konto einzeln vorgetragen, neben einer anderen Rechnung: Der Vortrag zählt mit der Umbuchung, die andere Rechnung einmal", async () => {
@@ -582,13 +604,12 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           rate("zahlung", "2026-11-02"),
           umbuchung("umbuchung", "2026-11-30"),
         ]);
-        expect(await mitGegenprobe(2026)).toEqual({
+        expect(await jahr(2026)).toEqual({
           gewinn: 17_850,
           ustJeMonat: [
             [2, 1_900],
             [11, 950],
           ],
-          abweichungen: abweichung(15_950, 17_850),
         });
       });
 
@@ -602,11 +623,7 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           buchung("zurueck", "2026-03-31", satz(a.ust[1900], nichtFaellig, 1_900)),
           buchung("noch-einmal", "2026-04-30", steuer),
         ]);
-        expect(await mitGegenprobe(2026)).toEqual({
-          gewinn: 11_900,
-          ustJeMonat: [[2, 1_900]],
-          abweichungen: abweichung(10_000, 11_900),
-        });
+        expect(await jahr(2026)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
       });
 
       it("daneben eine Rechnung bezahlt, erstattet und ihre Steuer zurückgebucht: Die Steuer aus dem Vortrag bleibt gezählt", async () => {
@@ -627,22 +644,24 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           ]),
           buchung("rueckbuchung", "2026-12-31", satz(a.ust[1900], nichtFaellig, 1_900)),
         ]);
-        expect(await mitGegenprobe(2026)).toMatchObject({ gewinn: 11_900, abweichungen: abweichung(10_000, 11_900) });
+        expect((await jahr(2026)).gewinn).toBe(11_900);
       });
 
       /* Eine Eröffnungsbuchung mit Forderungen und Verbindlichkeiten lässt kein `settles` zu (externalSettlementProblem). */
       it.each([
-        ["Forderung und Steuer", vortrag.lines, []],
+        ["Forderung und Steuer", vortrag.lines, [], []],
         [
           "alle Konten in einer Buchung",
           [...vortrag.lines, ...satz(a.bank, "9000", 50_000), ...satz("9000", a.verbindlichkeiten, 5_000)],
           [buchung("lieferant", "2026-02-02", satz(a.verbindlichkeiten, a.bank, 5_000))],
+          // Die Zahlung an den Lieferanten zählt nicht, weil der Vortrag den Aufwand nicht nennt
+          abweichung(6_900, 11_900),
         ],
-      ])("Zahlung ohne Zahlungsbezug (Vortrag: %s): 119,00 €, der Abgleich meldet es", async (_, lines, weitere) => {
+      ])("Zahlung ohne Zahlungsbezug (Vortrag: %s): 119,00 €, der Abgleich meldet nur eine nicht gezählte Ausgabe", async (_, lines, weitere, abweichungen) => {
         await reset(kr, mode);
         const { settles: _bezug, ...ohneBezug } = bezahlt;
         await importieren(kr, [{ ...vortrag, lines }, ohneBezug, ...weitere, buchung("erloes", "2026-02-02", erloes), buchung("steuer", "2026-02-28", steuer)]);
-        expect(await mitGegenprobe(2026)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]], abweichungen: abweichung(10_000, 11_900) });
+        expect(await mitGegenprobe(2026)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]], abweichungen });
       });
 
       it("noch nicht bezahlt, nur ein Lieferant ohne Zahlungsbezug: Die Umbuchung einer anderen Rechnung zählt nicht noch einmal", async () => {
@@ -657,7 +676,7 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
         expect(await mitGegenprobe(2026)).toMatchObject({ gewinn: 5_950, ustJeMonat: [[11, 950]] });
       });
 
-      it("Rechnung aus dem Vorjahr im Journal, dann noch einmal vorgetragen und bezahlt: Der Abgleich meldet die Steuer", async () => {
+      it("Rechnung aus dem Vorjahr im Journal, dann noch einmal vorgetragen und bezahlt: Sie zählt einmal", async () => {
         await reset(kr, mode);
         await importieren(kr, [
           rechnungMitSteuerAuf(nichtFaellig),
@@ -665,7 +684,7 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           { ...bezahlt, date: "2027-02-02" },
           buchung("steuer", "2027-02-28", steuer),
         ]);
-        expect(await mitGegenprobe(2027)).toEqual({ gewinn: 1_900, ustJeMonat: [[2, 1_900]], abweichungen: abweichung(0, 1_900) });
+        expect(await jahr(2027)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
       });
 
       it("zwei Rechnungen vorgetragen, eine ohne Zahlungsbezug bezahlt: Die offene zählt nicht als bezahlt", async () => {
@@ -725,7 +744,7 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
         expect(await mitGegenprobe(2026)).toMatchObject({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
       });
 
-      it("daneben eine Zahlung mit Umbuchung in derselben Buchung: Ihre Steuer zählt nicht noch einmal", async () => {
+      it("daneben eine Zahlung mit Umbuchung in derselben Buchung: Jede Steuer zählt einmal, auch ohne Umbuchung", async () => {
         await reset(kr, mode);
         const { lines } = rate("zahlung", "2026-11-02");
         await importieren(kr, [
@@ -735,7 +754,13 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           rechnungMitSteuerAuf(nichtFaellig),
           buchung("zahlung", "2026-11-02", [...lines, ...satz(nichtFaellig, a.ust[1900], 950)], "rechnung"),
         ]);
-        expect(await jahr(2026)).toEqual({ gewinn: 15_950, ustJeMonat: [[11, 950]] });
+        expect(await jahr(2026)).toEqual({
+          gewinn: 17_850,
+          ustJeMonat: [
+            [2, 1_900],
+            [11, 950],
+          ],
+        });
       });
 
       it("Zahllast des Vorjahres vorgetragen und privat ans Finanzamt gezahlt: 19,00 € Ausgabe", async () => {
@@ -755,10 +780,10 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           bezahlt,
           buchung("umbuchung", "2026-12-31", satz(a.ust[1900], kr === "SKR03" ? "1770" : "3800", 1_900)),
         ]);
-        expect(await jahr(2026)).toEqual({ gewinn: 0, ustJeMonat: [] });
+        expect(await jahr(2026)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
       });
 
-      it("Gutschrift aus dem Saldenvortrag ausgezahlt und nachgebucht: −119,00 €, der Abgleich meldet es", async () => {
+      it("Gutschrift aus dem Saldenvortrag ausgezahlt und nachgebucht: −119,00 €", async () => {
         await reset(kr, mode);
         const umgekehrt = (id: string, date: string, lines: typeof steuer, settles?: string) =>
           buchung(
@@ -773,18 +798,17 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           umgekehrt("erloes", "2026-02-02", erloes),
           umgekehrt("steuer", "2026-02-28", steuer),
         ]);
-        expect(await mitGegenprobe(2026)).toEqual({ gewinn: -11_900, ustJeMonat: [[2, -1_900]], abweichungen: abweichung(-10_000, -11_900) });
+        expect(await jahr(2026)).toEqual({ gewinn: -11_900, ustJeMonat: [[2, -1_900]] });
       });
 
-      it("Steuer erst im Folgejahr umgebucht: Der Abgleich meldet es dort", async () => {
+      it("Steuer erst im Folgejahr umgebucht: Sie zählt im Jahr der Zahlung", async () => {
         await reset(kr, mode);
         await importieren(kr, [vortrag, bezahlt, buchung("erloes", "2026-02-02", erloes), buchung("steuer", "2027-01-31", steuer)]);
-        expect(await jahr(2026)).toEqual({ gewinn: 10_000, ustJeMonat: [] });
-        expect(await mitGegenprobe(2027)).toEqual({ gewinn: 1_900, ustJeMonat: [[1, 1_900]], abweichungen: abweichung(0, 1_900) });
-        expect(await jahr(2028)).toEqual({ gewinn: 0, ustJeMonat: [] });
+        expect(await jahr(2026)).toEqual({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
+        expect(await jahr(2027)).toEqual({ gewinn: 0, ustJeMonat: [] });
       });
 
-      it("daneben eine andere Rechnung: Nur die Steuer aus dem Vortrag zählt mit der Umbuchung", async () => {
+      it("daneben eine andere Rechnung: Jede Steuer zählt einmal, mit der Zahlung", async () => {
         await reset(kr, mode);
         await importieren(kr, [
           vortrag,
@@ -797,13 +821,12 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           rate("zahlung-2", "2027-01-15"),
           umbuchung("umbuchung-2", "2027-01-31"),
         ]);
-        expect(await mitGegenprobe(2026)).toEqual({
+        expect(await jahr(2026)).toEqual({
           gewinn: 17_850,
           ustJeMonat: [
             [2, 1_900],
             [11, 950],
           ],
-          abweichungen: abweichung(15_950, 17_850),
         });
         expect(await jahr(2027)).toEqual({ gewinn: 5_950, ustJeMonat: [[1, 950]] });
       });
@@ -819,9 +842,8 @@ describe.skipIf(!testDatabaseUrl)("Umbuchungen auf Steuerkonten im importierten 
           buchung("erloes", "2027-01-15", erloes),
           buchung("steuer", "2027-02-28", steuer),
         ]);
-        // Solange der Vortrag offen ist, weicht die DATEV-Formel ohnehin ab; hier geht es nur um die EÜR
-        expect(await mitGegenprobe(2026)).toMatchObject({ gewinn: 5_950, ustJeMonat: [[11, 950]] });
-        expect(await mitGegenprobe(2027)).toMatchObject({ gewinn: 11_900, ustJeMonat: [[2, 1_900]] });
+        expect(await jahr(2026)).toEqual({ gewinn: 5_950, ustJeMonat: [[11, 950]] });
+        expect(await jahr(2027)).toEqual({ gewinn: 11_900, ustJeMonat: [[1, 1_900]] });
       });
 
       it("mit Erlös in der Eröffnungsbuchung: Die Steuer zählt mit der Zahlung, nicht noch einmal mit der Umbuchung", async () => {

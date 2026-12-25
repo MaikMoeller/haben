@@ -15,11 +15,13 @@ import { PASSWORD_LOGIN_PATH, passkeyMinimumResponse, passwordLoginRequest } fro
 import { passwordLinkRequest } from "./passwort-link.ts";
 import { schema } from "./db/index.ts";
 import { env } from "./env.ts";
+import { freshLogin } from "./frische-anmeldung.ts";
 import { oidcProvider } from "./oidc.ts";
 import { checkSetupCode } from "./setup-code.ts";
 import { requireGrantedProof, revokeRejectedIdentity } from "./sso-callback.ts";
 import { modeStartupProblem } from "./sso-mode.ts";
 import { enforceMode, LOCAL_AUTH_PATHS, ssoOnly } from "./sso-policy.ts";
+import { SESSION_NOT_FRESH } from "../lib/auth-fehler.ts";
 import { passkeyNameError } from "../lib/passkey-name.ts";
 import { PASSWORT_LINK_PFAD, PASSWORT_MAX, PASSWORT_MIN } from "../lib/passwort.ts";
 import { sessionHooks } from "./auth-session.ts";
@@ -63,6 +65,7 @@ function createAuth() {
           ssoRole: { type: "string", input: false, required: false },
           ssoCheckedAt: { type: "date", input: false, required: false },
           ssoExpiresAt: { type: "date", input: false, required: false },
+          ssoCompanies: { type: "string[]", input: false, required: false },
           loginMethod: { type: "string", input: false, required: false },
           twoFactorVerified: { type: "boolean", input: false, required: false, defaultValue: false },
         },
@@ -127,6 +130,20 @@ function checkPasskeyName(ctx: GenericEndpointContext) {
 }
 
 /**
+ * Ein neuer Passkey ist ein dauerhafter Zugang, deshalb nur kurz nach der Anmeldung; Better Auth selbst reicht eine Sitzung
+ * unter 24 Stunden. `createSession` gäbe dabei eine neue Sitzung ohne Anmeldung, Haben braucht es nicht
+ * (@better-auth/passkey 1.7.20). Ohne Sitzung lehnt Better Auth ab.
+ */
+const PASSKEY_ADD_PATHS = new Set(["/passkey/generate-register-options", "/passkey/verify-registration"]);
+
+async function checkPasskeyAdd(ctx: GenericEndpointContext) {
+  if (!PASSKEY_ADD_PATHS.has(ctx.path)) return;
+  if (ctx.body?.createSession) throw forbidden("Ein neuer Passkey eröffnet keine Sitzung.");
+  const current = await getSessionFromCtx(ctx, { disableCookieCache: true, disableRefresh: true });
+  if (current && !freshLogin(new Date(current.session.createdAt))) throw new APIError("FORBIDDEN", { code: "SESSION_NOT_FRESH", message: SESSION_NOT_FRESH });
+}
+
+/**
  * Im Schlüsselbund des Systems (iCloud, Google Passwortmanager) steht beim Passkey die E-Mail des Zugangs, in Haben der
  * gewählte Name (Entscheidung von Thomas, #2301). generate-register-options nähme sonst die Query `name`, die der Client
  * von Better Auth mit dem Namen für Haben füllt, als WebAuthn-`userName` (@better-auth/passkey 1.7.20). Ohne Sitzung
@@ -148,6 +165,7 @@ function authHooks(sso: boolean): Pick<BetterAuthOptions, "hooks" | "databaseHoo
         await prepareTwoFactor(ctx);
         if (ctx.path === "/change-password") checkPasswordChange(ctx);
         checkPasskeyName(ctx);
+        await checkPasskeyAdd(ctx);
         if (ctx.path === "/sign-up/email") await checkSignUp(ctx);
         return passkeyUserName(ctx);
       }),

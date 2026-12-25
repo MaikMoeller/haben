@@ -1,7 +1,6 @@
 /**
  * Ereignisarten der Webhooks (#3186). Jede Art gehört zu einem Bereich der REST-API, in dem der Empfänger das Objekt
- * liest, und zu dessen Leserecht: Nur ein Token mit diesem Recht darf die Art abonnieren. Bankumsätze fehlen, weil die
- * API sie nicht lesen lässt.
+ * liest, und zu dessen Leserecht: Nur ein Token mit diesem Recht darf die Art abonnieren. Für Bankumsätze gibt es keine.
  */
 
 /** Art, Bezeichnung für die Oberfläche und Pfad der REST-API, unter dem der Empfänger das Objekt liest */

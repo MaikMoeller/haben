@@ -386,6 +386,14 @@ describe("Übersicht: Kennzahl „USt-Zahllast“ vor dem ersten Buchungsmonat",
     expect(aufgabe(render(), "Steuerkonto Rücklage deckt die Zahllast nicht")?.detail).toBe("Es fehlen 19,00\u00a0€ für offene Voranmeldungen");
   });
 
+  it("bei einer Berichtigung im Entwurf fehlt nur, was zur abgegebenen Voranmeldung dazukommt (#1629)", () => {
+    mitZahlen("2026-09");
+    data.current = { status: "draft", kz83: 0, berichtigt: true } as unknown as typeof data.current;
+    Object.assign(data, { computedKz83: 20_900, vatAngemeldet: 19_000 });
+    data.invoices.bank = [konto({ id: "s1", name: "Rücklage", purpose: "steuer", balance: 0 })];
+    expect(aufgabe(render(), "Steuerkonto Rücklage deckt die Zahllast nicht")?.detail).toMatch(/^Es fehlen 19,00\u00a0€/);
+  });
+
   it("allein eine Zahllast vor dem Start hält die Kennzahlenreihe nicht", () => {
     data.period = { year: 2026, month: 43 };
     data.voranmeldungenAb = "2026-11";

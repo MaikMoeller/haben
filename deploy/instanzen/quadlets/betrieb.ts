@@ -2,7 +2,7 @@
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { exklusiv } from "../betriebszustand.ts";
-import { adressen, firmenListe, firmenname, veraltet } from "../firmen.ts";
+import { adressen, firmenListe, firmenname, pruefeOhneGruppen, veraltet } from "../firmen.ts";
 import { auswaehlen, type Instanz } from "../instanzen.ts";
 import { abbrechen, type Kontext } from "../kontext.ts";
 import { tabelle } from "../liste.ts";
@@ -97,6 +97,7 @@ export async function firmen(k: Kontext, namen: string[]): Promise<void> {
     const liste = firmenListe(gewaehlt.map((i) => ({ instanz: i.name, name: firmenname(i), domain: i.env.get("DOMAIN") ?? "" })));
     const portal = gewaehlt.find((i) => i.env.get("HABEN_FIRMENPORTAL_URL"));
     if (portal) abbrechen(`${portal.name} nutzt das Firmenportal (HABEN_FIRMENPORTAL_URL); nichts geändert.`);
+    pruefeOhneGruppen(gewaehlt);
     const laufend: Instanz[] = [];
     for (const i of gewaehlt) if (await laeuft(k, i.name, "Nichts geändert.")) laufend.push(i);
     for (const i of gewaehlt) await envAendern(i, { HABEN_FIRMEN: liste });

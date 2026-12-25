@@ -19,7 +19,7 @@ curl -s "$HABEN/offene-posten?limit=50" -H "Authorization: Bearer $TOKEN"
 - **`GET /uebersicht`** nennt den Stand von heute, mit denselben Zahlen wie die Übersicht in Haben:
     - `invoices`: Summe und Anzahl der offenen Rechnungen, davon überfällig, Entwürfe, Umsatz netto im laufenden Monat und im Vormonat (Erlöskonten nach Buchungsdatum).
     - `documentsToReview`: Belege mit dem Stand „Zu prüfen“.
-    - `unmatchedBankTransactions`: Bankumsätze ohne Zuordnung als Anzahl je Konto. Einzelne Umsätze liest die API nicht.
+    - `unmatchedBankTransactions`: Bankumsätze ohne Zuordnung als Anzahl je Konto. Einzelne Umsätze liest [`GET /bankumsaetze`](api-bankumsaetze.md) mit `bank:lesen`.
     - `vatReturn`: die aktuelle Umsatzsteuer-Voranmeldung mit Fälligkeit, Stand (`sent`, `draft`, `missing`) und Zahllast; `null` bei Kleinunternehmern. `vatPeriod` nennt den Zeitraum immer.
     - `pendingDepreciation`, `appealDeadlines`, `elsterCertificateValidUntil` und `nextDeadlines` (die nächsten fünf offenen Fristen, mit `url` zur Seite in Haben).
     - `companyIssues`: Sätze zu fehlenden Firmendaten, leer, wenn alles da ist.

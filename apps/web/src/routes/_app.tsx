@@ -1,7 +1,7 @@
-import { NavSchriftzug, NavZeichen } from "../components/Schriftzug.tsx";
-import { Link, Outlet, type ParsedLocation, createFileRoute, redirect, useRouter, useRouterState } from "@tanstack/react-router";
-import { type PointerEvent, type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Outlet, type ParsedLocation, createFileRoute, redirect, useRouter, useRouterState } from "@tanstack/react-router";
+import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../components/Icon.tsx";
+import { NavMarke } from "../components/NavMarke.tsx";
 import { NavTip, NavVarianten, symbolWechseln } from "../components/NavMenu.tsx";
 import type { FlyoutWeg } from "../components/NavFlyout.tsx";
 import { getAuthState } from "../server/functions/setup.ts";
@@ -93,35 +93,6 @@ function useAngezeigtenStandMerken(pfad: string) {
   const stand = Route.useRouteContext();
   useEffect(() => angezeigterStand.merken(pfad, stand), [pfad, stand]);
   useEffect(() => angezeigterStand.vergessen, []);
-}
-
-function useFirmaBrand() {
-  const firmaRef = useRef<HTMLSpanElement>(null);
-  const [firmaVoll, setFirmaVoll] = useState<string | null>(null);
-  // Den vollen Namen nur zeigen, wenn die Marke ihn kürzt (zwei Zeilen am Desktop); am Handy gibt es kein Aufklappen
-  function firmaAufklappen() {
-    const name = firmaRef.current;
-    if (name && window.matchMedia(DESKTOP_MEDIA).matches && name.scrollHeight > name.clientHeight + 1) setFirmaVoll(name.textContent);
-  }
-  const firmaZuklappen = () => setFirmaVoll(null);
-  // Der Zeiger schließt den Namen nicht, solange „Haben“ per Tastatur fokussiert ist (WCAG 1.4.13, „persistent“); nach einem Mausklick hat der Link Fokus ohne :focus-visible, dann schließt das Verlassen ihn
-  const firmaZeigerWeg = (event: PointerEvent<HTMLAnchorElement>) => {
-    if (!event.currentTarget.matches(":focus-visible")) setFirmaVoll(null);
-  };
-  // Escape schließt den aufgeklappten Namen auch dann, wenn nur der Zeiger darauf steht und der Fokus woanders ist (WCAG 1.4.13)
-  useEffect(() => {
-    if (firmaVoll === null) return;
-    function zu(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      // Vor den Tasten der Seite (Esc in der Belegansicht geht sonst zurück zur Liste)
-      event.preventDefault();
-      event.stopPropagation();
-      setFirmaVoll(null);
-    }
-    window.addEventListener("keydown", zu, true);
-    return () => window.removeEventListener("keydown", zu, true);
-  }, [firmaVoll]);
-  return { firmaRef, firmaVoll, firmaAufklappen, firmaZuklappen, firmaZeigerWeg };
 }
 
 /**
@@ -283,7 +254,7 @@ function AppLayout() {
           Zum Inhalt springen
         </a>
         <nav className={`nav${menuOpen ? " open" : ""}`} aria-label="Hauptnavigation" onKeyDown={symbolWechseln}>
-          <NavBrand start={startseite(user.role)} />
+          <NavMarke />
           {suche && <NavSearch onOpen={() => setPaletteOpen(true)} />}
           <button
             ref={toggle}
@@ -331,38 +302,6 @@ function AppLayout() {
         <TastenkuerzelDialog />
       </div>
     </VertriebContext>
-  );
-}
-
-function NavBrand({ start }: { start: string }) {
-  const { firma, zeichen } = Route.useRouteContext();
-  const { firmaRef, firmaVoll, firmaAufklappen, firmaZuklappen, firmaZeigerWeg } = useFirmaBrand();
-  return (
-    <Link
-      to={start}
-      className="brand nav-tip-anker"
-      onPointerEnter={firmaAufklappen}
-      onFocus={firmaAufklappen}
-      onPointerLeave={firmaZeigerWeg}
-      onBlur={firmaZuklappen}
-    >
-      <NavZeichen firma={zeichen} />
-      <NavSchriftzug>
-        {/* Mehrere Firmen (#504): Der Name unter der Marke zeigt, in welcher Instanz man gerade arbeitet. Ist er länger
-                als zwei Zeilen, klappt er beim Überfahren und mit Fokus nach unten ganz auf (nur am Desktop); das
-                Element dafür ist für Hilfstechnik verborgen, der Name steht schon in der Marke */}
-        {firma && (
-          <span className="brand-firma" ref={firmaRef}>
-            {firma}
-          </span>
-        )}
-        {firmaVoll !== null && (
-          <span className="brand-firma-voll" aria-hidden="true">
-            {firmaVoll}
-          </span>
-        )}
-      </NavSchriftzug>
-    </Link>
   );
 }
 

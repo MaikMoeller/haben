@@ -22,6 +22,7 @@ import {
   documentNavigation,
   dauerbelegName,
   extractedAt,
+  dateiAngaben,
   belegErkennung,
   belegMitUmsatzSchema,
   extractionAvailable,
@@ -34,6 +35,7 @@ import {
   plannedCancellationDate,
   queueExtraction,
   queueOverview,
+  rechnungsReferenzen,
   reenterDocument,
   reextractQueued,
   resumeExtractionQueue,
@@ -66,9 +68,10 @@ import { ownAccountsOverview } from "../modules/eigene-konten/index.ts";
 import { listBetriebe, kostenstellenZurWahl } from "../modules/kostenstellen/index.ts";
 import {
   extractionLimitsSchema,
+  eInvoiceSupplier,
   gbrPartnerNumberSchema,
-  listContactChoices,
   listGbrPartners,
+  listSupplierChoicesWithEInvoice,
   loadCompany,
   saveExtractionLimits,
   setExtractionPaused,
@@ -124,10 +127,14 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       privatanteilAmBeleg: result.document.privateShare !== 0,
       // Nur der Zeitpunkt der Auslesung, für den Hinweis neben den Belegdaten
       extractedAt: extractedAt(extraction),
+      // Für den Hinweis, dass eine E-Rechnung nötig sein kann (#4058)
+      ...(await dateiAngaben(result.document)),
       // Nach einem vorübergehenden Fehler: wann Haben erneut ausliest (#3627)
       naechsterVersuch: await nextExtractionAttempt(data),
       // Was die Auslesung als Gesamt und Steuer je Satz gelesen hat: Das Formular markiert diese Werte (#1975)
       lautBeleg: lautBelegGelesen(extraction),
+      // Bestell- und Lieferscheinnummer der E-Rechnung, nur zum Lesen (#3498)
+      referenzen: await rechnungsReferenzen(data),
       cancellation,
       reentryId,
       // Buchung des Belegs, Freigabe der Vorsteuer (#693) und Storno im Journal (#1855)
@@ -201,7 +208,8 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       betriebe: betriebeAktiv(company) ? await listBetriebe() : null,
       // Vorschlag für „Neuen Lieferanten anlegen“ aus E-Rechnung oder Auslesung; die IBAN nur zum ausdrücklichen Übernehmen (#329)
       supplierSuggestion: result.document.lockedAt ? null : await supplierSuggestion(data),
-      suppliers: await listContactChoices("lieferant"),
+      suppliers: await listSupplierChoicesWithEInvoice(),
+      belegLieferant: result.document.lockedAt ? null : await eInvoiceSupplier(result.document.supplierContactId),
       // Aus einem Dauerbeleg angelegt: Name der Vorlage für den Verweis
       dauerbeleg: result.document.recurringDocumentId
         ? { id: result.document.recurringDocumentId, name: await dauerbelegName(result.document.recurringDocumentId) }

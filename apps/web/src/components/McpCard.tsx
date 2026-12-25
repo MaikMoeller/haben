@@ -7,7 +7,7 @@ import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { createMcpTokenFn, reactivateMcpTokenFn, revokeMcpTokenFn, setMcpEnabledFn, type getMcpSettings } from "../server/functions/mcp.ts";
 import { Field } from "./Field.tsx";
-import { kurzLabelFuerScope } from "./mcp-token-rechte.ts";
+import { rechteZeile } from "./mcp-token-rechte.ts";
 import { TokenAnlegen, type NeuesTokenEingabe } from "./McpTokenAnlegen.tsx";
 import { Status, type StatusLook } from "./Status.tsx";
 import { NewTabLink } from "./NewTabLink.tsx";
@@ -34,7 +34,10 @@ export function McpCard({ data }: { data: Data }) {
   const revoke = useServerFn(revokeMcpTokenFn);
   const reactivate = useServerFn(reactivateMcpTokenFn);
   const [takingOver, setTakingOver] = useState<Data["tokens"][number] | null>(null);
-  const { busy, notice, run } = useAction();
+  const { busy: kartenAktion, notice, run } = useAction();
+  // Eigene Meldung am Formular: Die der Karte steht weit darüber
+  const anlegen = useAction();
+  const busy = kartenAktion || anlegen.busy;
   const [created, setCreated] = useState<{ name: string; token: string; scopes: string[] } | null>(null);
   const [copied, setCopied] = useState(false);
   const [revoking, setRevoking] = useState<Data["tokens"][number] | null>(null);
@@ -45,7 +48,7 @@ export function McpCard({ data }: { data: Data }) {
   const apiBase = `${origin}/api/v1`;
 
   async function onCreate(eingabe: NeuesTokenEingabe): Promise<boolean> {
-    return run(async () => {
+    return anlegen.run(async () => {
       const { token } = await create({ data: eingabe });
       setCopied(false);
       setCreated({ name: eingabe.name, token, scopes: eingabe.scopes });
@@ -124,17 +127,11 @@ export function McpCard({ data }: { data: Data }) {
             </p>
           ) : (
             data.tokens.map((token) => (
-              <TokenZeile
-                key={token.id}
-                token={token}
-                label={kurzLabelFuerScope}
-                busy={busy}
-                onTakeOver={() => setTakingOver(token)}
-                onRevoke={() => setRevoking(token)}
-              />
+              <TokenZeile key={token.id} token={token} busy={busy} onTakeOver={() => setTakingOver(token)} onRevoke={() => setRevoking(token)} />
             ))
           )}
           <TokenAnlegen quellen={data.quellen} busy={busy} onCreate={onCreate} />
+          <NoticeBanner notice={anlegen.notice} />
         </section>
       )}
 
@@ -149,8 +146,9 @@ function McpIntro() {
     <>
       <p className="small muted" style={{ margin: 0, maxWidth: 760 }}>
         Mit dem Model Context Protocol fragt ein KI-Assistent wie Claude Code, Claude Desktop oder ein lokales Modell deine Buchhaltung im Gespräch ab, etwa
-        „Welche Rechnungen sind überfällig?“ oder „Wie viel Umsatzsteuer zahle ich im Oktober?“. Der Zugang kann nur lesen: Buchen, Festschreiben und Senden an
-        ELSTER machst du weiter selbst in Haben.
+        „Welche Rechnungen sind überfällig?“ oder „Wie viel Umsatzsteuer zahle ich im Oktober?“. Ab Werk liest er nur. Mit dem Recht „Entwürfe“ legt er auch
+        Rechnungen und Angebote als Entwurf an, mit „Bankabruf starten“ holt er neue Umsätze. Festschreiben, Versenden, Buchen und Senden an ELSTER machst du
+        weiter selbst in Haben.
       </p>
       <p className="small muted" style={{ margin: 0, maxWidth: 760 }}>
         Über die REST-API legen eigene Werkzeuge und Automationen Kontakte und Rechnungsentwürfe an, etwa aus Bestellungen bei Etsy oder eBay, und liefern
@@ -200,7 +198,7 @@ function NeuesToken({
       <Field label={<>Token für „{created.name}“ (wird nur jetzt angezeigt)</>}>
         {(control) => <input {...control} readOnly className="mono" value={created.token} onFocus={(e) => e.currentTarget.select()} />}
       </Field>
-      {created.scopes.includes("haben:lesen") && (
+      {created.scopes.some((scope) => scope.startsWith("haben:")) && (
         <>
           <Field label="In Claude Code eintragen">
             {(control) => <textarea {...control} readOnly className="mono" rows={3} value={command} onFocus={(e) => e.currentTarget.select()} />}
@@ -212,7 +210,7 @@ function NeuesToken({
           </div>
         </>
       )}
-      {created.scopes.some((scope) => scope !== "haben:lesen" && scope !== "adressbuch:lesen") && (
+      {created.scopes.some((scope) => !scope.startsWith("haben:") && scope !== "adressbuch:lesen") && (
         <p className="small muted" style={{ margin: 0 }}>
           Für die REST-API: Adresse <span className="mono">{apiBase}</span>, Header{" "}
           <span className="mono">Authorization: Bearer {created.token.slice(0, 7)}…</span>.
@@ -248,19 +246,7 @@ function festschreibenZusatz(scopes: readonly string[], auchUnbezahlt: boolean) 
   return auchLieferscheine ? ", Rechnungen nur „Bereits bezahlt“" : ", nur „Bereits bezahlt“";
 }
 
-function TokenZeile({
-  token,
-  label,
-  busy,
-  onTakeOver,
-  onRevoke,
-}: {
-  token: Token;
-  label: (scope: string) => string;
-  busy: boolean;
-  onTakeOver: () => void;
-  onRevoke: () => void;
-}) {
+function TokenZeile({ token, busy, onTakeOver, onRevoke }: { token: Token; busy: boolean; onTakeOver: () => void; onRevoke: () => void }) {
   return (
     <div className="history-row">
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -278,13 +264,14 @@ function TokenZeile({
         <span className="small muted">Verantwortlich: {token.responsibleName ?? token.responsibleId ?? "Noch nicht zugeordnet"}</span>
         {token.disabledAt && (
           <span className="small muted">
-            Deaktiviert: {token.disabledReason === "inhaberrolle-entzogen" ? "Inhaberrolle entzogen" : "Verantwortung noch nicht zugeordnet"}
+            Deaktiviert:{" "}
+            {token.disabledReason === "inhaberrolle-entzogen" ? "Inhaberrolle entzogen oder Zugang gesperrt" : "Verantwortung noch nicht zugeordnet"}
           </span>
         )}
         {token.status === "unbestaetigt" && (
           <span className="small muted">Gilt erst wieder, wenn der Verantwortliche sich angemeldet hat oder jemand den Token übernimmt.</span>
         )}
-        <span className="small muted">Rechte: {token.scopes.map(label).join(" · ")}</span>
+        <span className="small muted">Rechte: {rechteZeile(token.scopes)}</span>
         {token.finalizeSource && (
           <span className="small muted">
             Nur für {quellenBelege(token.scopes)} der Quelle <span className="mono">{token.finalizeSource}</span>
@@ -308,12 +295,17 @@ function TokenZeile({
 
 /** Protokoll der letzten Aufrufe ohne Inhalte */
 function LetzteAufrufe({ tools, calls }: { tools: Data["tools"]; calls: Data["calls"] }) {
+  const titel = (nurLesen: boolean) =>
+    tools
+      .filter((t) => t.nurLesen === nurLesen)
+      .map((t) => t.title)
+      .join(", ");
   return (
     <section className="card" aria-labelledby="mcp-log-heading">
       <h2 id="mcp-log-heading">Letzte Aufrufe</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Welcher Zugang wann welches Werkzeug oder welchen Endpunkt der API benutzt hat, ohne Inhalte; Haben hebt das 90 Tage auf. KI-Assistenten werden
-        angeboten: {tools.map((t) => t.title).join(", ")}.
+        angeboten: {titel(true)}. Nur mit eigenem Recht: {titel(false)}.
       </p>
       {calls.length === 0 ? (
         <p className="small muted" style={{ margin: 0 }}>

@@ -1,8 +1,10 @@
 import { kostenstellenZurWahl } from "../modules/kostenstellen/index.ts";
+import { assistantName } from "../modules/mcp/index.ts";
 import { previousMonthKey } from "@haben/core";
 import { notFound } from "@tanstack/react-router";
 import {
   confirmationFrame,
+  deliveryNoteRefs,
   correctionDetails,
   correctionSelectionSchema,
   invoiceIdsByText,
@@ -52,7 +54,7 @@ import {
   updateDraft,
 } from "../modules/rechnungen/index.ts";
 import { db, schema } from "../db/index.ts";
-import { dunningsFor, invoiceEditorQuotes, invoiceWithVersion, quoteOfInvoice } from "../modules/rechnungen/index.ts";
+import { dunningHoldsFor, dunningsFor, invoiceEditorQuotes, invoiceWithVersion, quoteOfInvoice } from "../modules/rechnungen/index.ts";
 import { today } from "../today.ts";
 import { detailId, draftVersionSchema, gezeigterAbzugSchema, textSucheSchema } from "./schemas.ts";
 
@@ -219,12 +221,14 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
       version,
       invoice: withoutFiles(result.invoice),
       ...(await replacementReferences(result)),
+      assistant: await assistantName(result.invoice),
       issues,
       abzugVeraltet: await abzugVeraltet(result.invoice, result.lines),
       ...(context.user.role === "inhaber" ? await correctionDetails(result.invoice) : { correctionBasis: null, correctionRemainder: null }),
       leistungsmonat,
       attachments: attachments.map(({ id, filename, size }) => ({ id, filename, size })),
       dunnings: await dunningsFor([data]),
+      dunningHold: (await dunningHoldsFor([data], today())).get(data) ?? null,
       // Lieferscheine aus der festgeschriebenen Rechnung (#2995); nur für den Inhaber, die Steuerberatung sieht keine Lieferscheine
       deliveryNotes:
         context.user.role === "inhaber" && result.invoice.status === "final" && result.invoice.kind === "rechnung"
@@ -264,6 +268,8 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
       ...(await abschlagLinks(data)),
       kontext: await invoiceEditorContext(context.user.role, result.invoice.status),
       confirmationFrame: await confirmationFrame(data),
+      // Lieferscheine an den Positionen (#3546); „vertrieb“ sieht keine Lieferscheine
+      deliveryNoteRefs: context.user.role === "vertrieb" ? [] : [...(await deliveryNoteRefs(db, result.lines))].map(([id, ref]) => ({ id, ...ref })),
     };
   });
 

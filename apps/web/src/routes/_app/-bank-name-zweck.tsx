@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { AMAZON_MARKETPLACES, compactIban, ibanProblem } from "@haben/core";
+import { alsPrivatkontoMoeglich, AMAZON_MARKETPLACES, compactIban, ibanProblem, PAYMENT_PROVIDERS } from "@haben/core";
 import { type FormEvent, useState } from "react";
 import { IbanInput } from "../../components/IbanInput.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
@@ -43,7 +43,9 @@ export function NameUndZweckDialog({
   const [autoAllocationEnabled, setAutoAllocationEnabled] = useState(account.autoAllocationEnabled);
   const [abrechnung, setAbrechnung] = useState(account.cardClearingAccount);
   const [ziffern, setZiffern] = useState(account.cardLast4 ?? "");
-  const dienstleister = account.purpose === "zahlungsdienstleister";
+  // Ein Konto bei einem Anbieter ist betrieblich oder ein Privatkonto (#2864); Verrechnungskonto und Saldo hat nur das betriebliche
+  const beimAnbieter = account.provider !== null;
+  const dienstleister = purpose === "zahlungsdienstleister";
   const karte = purpose === "kreditkarte";
   // Ohne IBAN wird aus der Karte kein Bankkonto (#2615)
   const zweckFest = account.purpose === "kreditkarte" && !account.iban;
@@ -71,7 +73,7 @@ export function NameUndZweckDialog({
         data: {
           id: account.id,
           name,
-          purpose: purpose === "zahlungsdienstleister" ? undefined : purpose,
+          purpose,
           marketplace: account.provider === "amazon" ? marketplace : undefined,
           iban: zweckFest ? compactIban(iban) : undefined,
           // Nach der ersten Buchung fest; ein privates Konto hat keins (der Server setzt es dann zurück), eine Karte auch nicht
@@ -98,7 +100,10 @@ export function NameUndZweckDialog({
         <Field label="Name des Kontos" error={error("name")}>
           {(control) => <input {...control} value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} />}
         </Field>
-        {!dienstleister && !zweckFest && <ZweckFeld wert={purpose} purposes={purposes} onChange={setPurpose} />}
+        {account.provider && alsPrivatkontoMoeglich(account.provider) && (
+          <ZweckBeimAnbieterFeld wert={purpose} onChange={setPurpose} fest={account.geldkontoFest} />
+        )}
+        {!beimAnbieter && !zweckFest && <ZweckFeld wert={purpose} purposes={purposes} onChange={setPurpose} />}
         {zweckFest && <IbanNachtragenFeld wert={iban} onChange={setIban} error={error("iban")} />}
         {karte && (
           <KartenFelder
@@ -135,7 +140,7 @@ export function NameUndZweckDialog({
         {mitAnfangsbestand && <AnfangsbestandFelder a={anfangsbestand} dienstleister={dienstleister} karte={karte} error={error} />}
         {mitAutomatik && <AutomatikFeld dienstleister={dienstleister} checked={autoAllocationEnabled} onChange={setAutoAllocationEnabled} />}
         {mitGebuehrenautomatik && <GebuehrenFeld checked={autoFeeBookingEnabled} onChange={setAutoFeeBookingEnabled} />}
-        {!dienstleister && <ZweckHinweis />}
+        {!beimAnbieter && <ZweckHinweis />}
         <NoticeBanner notice={notice} />
         <div className="actions">
           <button type="button" className="btn" onClick={onClose} disabled={busy}>
@@ -150,20 +155,37 @@ export function NameUndZweckDialog({
   );
 }
 
-/** Zweck eines Bankkontos */
-function ZweckFeld({
-  wert,
-  purposes,
-  onChange,
-}: {
+type Zweckwahl = {
   wert: Data["accounts"][number]["purpose"];
-  purposes: Data["purposes"];
+  purposes: readonly { value: string; label: string }[];
   onChange: (purpose: Data["accounts"][number]["purpose"]) => void;
-}) {
+};
+
+/** Zweck eines Kontos bei einem Zahlungsdienstleister (#2864): betrieblich oder Privatkonto, fest ab der ersten Buchung */
+function ZweckBeimAnbieterFeld({ fest, ...wahl }: Omit<Zweckwahl, "purposes"> & { fest: boolean }) {
   return (
-    <Field label="Zweck">
+    <ZweckFeld
+      {...wahl}
+      purposes={[
+        { value: "zahlungsdienstleister", label: "Zahlungsdienstleister" },
+        { value: "privat", label: "Privatkonto" },
+      ]}
+      fest={fest}
+      hint={
+        fest
+          ? "Fest, weil schon einmal ein Umsatz des Kontos zugeordnet war oder es einen Anfangsbestand hat."
+          : "Nutzt du das Konto auch privat, wähle Privatkonto: Haben führt dann kein Guthaben und bucht nichts von selbst. Fest ab der ersten Zuordnung oder mit Anfangsbestand."
+      }
+    />
+  );
+}
+
+/** Zweck eines Bankkontos */
+function ZweckFeld({ wert, purposes, onChange, fest = false, hint }: Zweckwahl & { fest?: boolean; hint?: string | undefined }) {
+  return (
+    <Field label="Zweck" hint={hint}>
       {(control) => (
-        <select {...control} value={wert} onChange={(e) => onChange(e.target.value as typeof wert)}>
+        <select {...control} value={wert} disabled={fest} onChange={(e) => onChange(e.target.value as typeof wert)}>
           {purposes.map((p) => (
             <option key={p.value} value={p.value}>
               {p.label}
@@ -208,9 +230,12 @@ function MarktplatzFeld({ wert, onChange, fest }: { wert: string; onChange: (wer
   );
 }
 
-/** Zweck und IBAN bzw. Konto im Kontenrahmen, bei einer Kreditkarte mit den letzten Ziffern */
+/** Zweck und IBAN bzw. Konto im Kontenrahmen, bei einem Privatkonto ohne IBAN der Anbieter, bei einer Kreditkarte mit den letzten Ziffern */
 function KontoKopf({ account, ledger }: { account: Data["accounts"][number]; ledger: string | undefined }) {
-  const konto = `${account.ledgerIndex !== null ? "Verrechnungskonto" : "Sachkonto"} ${ledger ?? ""}`;
+  const konto =
+    account.purpose === "privat" && account.provider
+      ? PAYMENT_PROVIDERS[account.provider].label
+      : `${account.ledgerIndex !== null ? "Verrechnungskonto" : "Sachkonto"} ${ledger ?? ""}`;
   return (
     <p className="small muted" style={{ margin: 0 }}>
       {PURPOSE_SHORT[account.purpose]} · {account.iban ? account.iban.replace(/(.{4})/g, "$1 ").trim() : konto}

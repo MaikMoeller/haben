@@ -1,5 +1,6 @@
 import {
   arbeitskostenAnteilGesamt,
+  arbeitskostenFelder,
   discountFromColumns,
   outgoingTaxDetailConflict,
   type PriceMode,
@@ -304,6 +305,8 @@ export async function deductedRefs(lines: readonly { deductionOf?: string | null
       discountPercent: l.discountPercent,
       discountAmount: l.discountAmount,
       arbeitskosten: l.arbeitskosten,
+      arbeitsanteilProzent: l.arbeitsanteilProzent,
+      arbeitsanteilBetrag: l.arbeitsanteilBetrag,
       deductionOf: l.deductionOf,
     })
     .from(l)
@@ -314,7 +317,9 @@ export async function deductedRefs(lines: readonly { deductionOf?: string | null
       ),
     );
   const beleg = (r: (typeof belege)[number]) => ({
-    lines: positionen.filter((p) => p.invoiceId === r.id).map((p) => ({ ...p, discount: discountFromColumns(p.discountPercent, p.discountAmount) })),
+    lines: positionen
+      .filter((p) => p.invoiceId === r.id)
+      .map((p) => ({ ...p, ...arbeitskostenFelder(p), discount: discountFromColumns(p.discountPercent, p.discountAmount) })),
     priceMode: r.priceMode,
     discount: discountFromColumns(r.discountPercent, r.discountAmount),
   });

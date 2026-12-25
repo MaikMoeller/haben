@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { warteAufHydrierung } from "./warten.ts";
 import { belegTextFeld } from "./editor-abschnitte.ts";
-import { pdfMitFormularfeld, einstellungen, vorschauKnopf, blatt, svg, fuss, briefbogenPng, gestaltungEinrichten } from "./gestaltung.ts";
+import { pdfMitFormularfeld, einstellungen, vorschauKnopf, blatt, svg, gesetzt, panel, fuss, briefbogenPng, gestaltungEinrichten } from "./gestaltung.ts";
 
 /**
  * Gestaltung der Belege (#113), Briefpapier: hochladen, Seiten, Fußzeile weglassen und die Vorschau auf einem langen Blatt. Eigener Durchlauf mit eigener Firma (e2e/gestaltung.ts).
@@ -134,6 +134,61 @@ test("Entfernen des Briefpapiers nimmt auch ein noch nicht gespeichertes „Fuß
   await page.getByRole("dialog", { name: "Briefpapier entfernen?" }).getByRole("button", { name: "Entfernen" }).click();
   await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
   await expect(schalter).not.toBeChecked();
+  await page.context().close();
+});
+
+test("Ränder neben dem Briefpapier: prüfen, speichern, in der Vorschau ändern, mit dem Briefpapier entfernen (#665)", async ({ browser }) => {
+  const page = await einstellungen(browser);
+  const karte = page.getByRole("region", { name: "Briefpapier" });
+  const links = karte.getByLabel("Rand links (mm)");
+  const rechts = karte.getByLabel("Rand rechts (mm)");
+  const speichern = karte.getByRole("button", { name: "Speichern" });
+  // Ohne Briefpapier gibt es nichts, neben dem der Inhalt stehen müsste
+  await expect(rechts).toHaveCount(0);
+  await karte.getByLabel("Datei für das Briefpapier").setInputFiles("public/icon-192.png");
+  await expect(karte.getByRole("img", { name: "Aktuelles Briefpapier" })).toBeVisible();
+
+  // Zu schmal und zusammen zu breit: Die Meldung steht am Feld, das den Fokus bekommt
+  await rechts.fill("5 mm");
+  await expect(rechts).toHaveValue("5");
+  await speichern.click();
+  await expect(rechts).toBeFocused();
+  await expect(rechts).toHaveAccessibleDescription(/Zu klein: mindestens 10\smm/);
+  await rechts.fill("55");
+  await links.fill("70");
+  await expect(links, "zu breit steht schon beim Tippen da").toHaveAccessibleDescription(/höchstens 30\smm/);
+  await speichern.click();
+  await expect(links).toBeFocused();
+  await links.fill("");
+  await speichern.click();
+  await expect(karte.getByRole("status").last()).toContainText("Gespeichert");
+
+  await page.goto("/rechnungen/neu");
+  await warteAufHydrierung(page);
+  await vorschauKnopf(page).click();
+  await page.getByRole("dialog", { name: "Vorschau" }).getByRole("button", { name: "Gestaltung" }).click();
+  const imPanel = panel(page).getByLabel("Rand rechts (mm)");
+  await expect(imPanel).toHaveValue("55");
+  await expect.poll(() => svg(page)).toContain("<image");
+  const schmal = await gesetzt(page);
+  await imPanel.fill("");
+  await expect.poll(() => gesetzt(page)).not.toBe(schmal);
+  await panel(page).getByRole("button", { name: "Verwerfen" }).click();
+  await expect(imPanel).toHaveValue("55");
+  await expect.poll(() => gesetzt(page)).toBe(schmal);
+
+  await page.goto("/einstellungen?bereich=gestaltung");
+  await warteAufHydrierung(page);
+  await expect(rechts).toHaveValue("55");
+  await karte.getByRole("button", { name: "Entfernen" }).click();
+  await page.getByRole("dialog", { name: "Briefpapier entfernen?" }).getByRole("button", { name: "Entfernen" }).click();
+  await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
+  await expect(rechts).toHaveCount(0);
+  // Auch ein neues Briefpapier beginnt mit den üblichen Rändern
+  await page.reload();
+  await warteAufHydrierung(page);
+  await karte.getByLabel("Datei für das Briefpapier").setInputFiles("public/icon-192.png");
+  await expect(rechts).toHaveValue("");
   await page.context().close();
 });
 

@@ -1,13 +1,15 @@
 import { expect, type Page, test } from "@playwright/test";
+import { umsatzWaehlen } from "./bank-panel.ts";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { axeVerstoesse, durchlaufSeite, einrichten } from "./einrichtung.ts";
 import { pickOption } from "./pick-option.ts";
-import { gehe, mitServerAufrufen } from "./warten.ts";
+import { gehe, mitServerAufrufen, warteAufSeite } from "./warten.ts";
 
 /**
  * Standardkonto der Bankseite (#3755): Ohne Wahl zeigt „Bank“ alle Konten, mit Wahl unter Einstellungen › Bank das gewählte;
  * die Adresse geht vor. Stilllegen und Ausschließen nehmen die Wahl zurück. „Umsätze importieren“ der Schnellsuche führt
- * auch unter „Alle Konten“ zum Dateiimport.
+ * auch unter „Alle Konten“ zum Dateiimport. Zuletzt dasselbe PayPal-Konto privat geführt, ausgeschlossen und wieder
+ * aufgenommen (#2864).
  */
 
 const DURCHLAUF = "bank-standardkonto";
@@ -157,5 +159,60 @@ test("nach dem Ausschließen des Standardkontos zeigt „Bank“ wieder alle Kon
   await expect(dialog).toBeHidden();
   await gehe(page, "/bank");
   await gewaehlt("Alle Konten");
+  expect(pageErrors).toEqual([]);
+});
+
+/** Aktivitäten eines privat genutzten PayPal-Kontos: ein privater Einkauf, wie PayPal ihn als CSV schreibt */
+const PAYPAL_CSV = [
+  '"Datum","Uhrzeit","Zeitzone","Name","Typ","Status","Währung","Brutto","Gebühr","Netto","Transaktionscode","Auswirkung auf Guthaben"',
+  '"01.12.2026","10:00:00","Europe/Berlin","Blumen Beispiel","PayPal Express-Zahlung","Abgeschlossen","EUR","-34,90","0,00","-34,90","1AA00000AA0000001","Soll"',
+].join("\n");
+
+test("ein PayPal-Konto als Privatkonto: ohne Saldo, private Umsätze lassen sich kennzeichnen (#2864)", async () => {
+  await zeilenAktion("PayPal", "Name und Zweck …");
+  const dialog = page.getByRole("dialog", { name: "Name und Zweck" });
+  await expect(dialog).toContainText("Zahlungsdienstleister · Verrechnungskonto 1361");
+  await dialog.getByLabel("Zweck", { exact: true }).selectOption("privat");
+  // Ein privates Konto hat kein Sachkonto und keinen Anfangsbestand, Haben bucht dort nichts von selbst
+  await expect(dialog.getByLabel("Sachkonto")).toHaveCount(0);
+  await expect(dialog.getByLabel("Anfangsbestand")).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await mitServerAufrufen(page, () => dialog.getByRole("button", { name: "Speichern" }).click());
+  await expect(dialog).toBeHidden();
+
+  await gehe(page, "/bank");
+  await kachel("PayPal").click();
+  await gewaehlt("PayPal");
+  // Die Kachel ist schon markiert, bevor das Konto geladen ist; so lange fragt „Datei importieren“ noch nach dem Konto
+  await warteAufSeite(page);
+  await page.getByRole("button", { name: "Datei importieren" }).click();
+  const importDialog = page.getByRole("dialog", { name: "Datei importieren: PayPal" });
+  await importDialog.locator("input[type=file]").setInputFiles({ name: "paypal.csv", mimeType: "text/csv", buffer: Buffer.from(PAYPAL_CSV) });
+  await expect(importDialog).toBeHidden();
+  const einkauf = page.locator(".tx-wrap").filter({ hasText: "Blumen Beispiel" });
+  await umsatzWaehlen(einkauf.locator(".tx-row"));
+  await expect(kachel("PayPal")).not.toContainText("€");
+  // Ohne Warten bräche das Neuladen das Kennzeichnen ab
+  const kennzeichnen = page.getByRole("complementary", { name: "Zuordnung" }).getByRole("button", { name: "Privat, kein Betriebsvorgang" });
+  await mitServerAufrufen(page, () => kennzeichnen.click());
+  await gehe(page, "/bank?filter=alle");
+  await expect(einkauf).toContainText("kein Betriebsvorgang");
+  await expect(kachel("PayPal")).not.toContainText("offen");
+});
+
+test("ein PayPal-Konto ohne Buchungen lässt sich ausschließen und wieder aufnehmen (#2864)", async () => {
+  await zeilenAktion("PayPal", "Konto ausschließen …");
+  const dialog = page.getByRole("dialog");
+  await mitServerAufrufen(page, () => dialog.getByRole("button", { name: /ausschließen/i }).click());
+  await expect(dialog).toBeHidden();
+  await gehe(page, "/bank");
+  await expect(kachel("PayPal")).toHaveCount(0);
+
+  await gehe(page, "/einstellungen?bereich=bank");
+  const ausgeschlossen = page.getByRole("region", { name: "Ausgeschlossene Konten" }).getByRole("listitem").filter({ hasText: "PayPal" });
+  await expect(ausgeschlossen).toContainText("1 Umsatz");
+  await mitServerAufrufen(page, () => ausgeschlossen.getByRole("button", { name: "PayPal wieder aufnehmen" }).click());
+  await gehe(page, "/bank");
+  await expect(kachel("PayPal")).toBeVisible();
   expect(pageErrors).toEqual([]);
 });

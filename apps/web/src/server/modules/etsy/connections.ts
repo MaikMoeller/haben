@@ -1,5 +1,5 @@
 import { authorizationUrl, createEtsyClient, createPkce, exchangeCode, type EtsyClient, type EtsyClientOptions } from "@haben/import";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { decrypt, encrypt } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
@@ -7,7 +7,7 @@ import { db, schema } from "../../db/index.ts";
 import { env } from "../../env.ts";
 import { UserError } from "../../errors.ts";
 import { today } from "../../today.ts";
-import { keineExterneQuelleFuerAbruf, openConflicts, providerKontoAnlegen } from "../bank/index.ts";
+import { abrufbaresKonto, keineExterneQuelleFuerAbruf, openConflicts, providerKontoAnlegen } from "../bank/index.ts";
 import { ETSY_RHYTHMEN, type EtsyRhythmus } from "./abruf-regeln.ts";
 
 /*
@@ -226,9 +226,35 @@ export async function completeEtsyConnection(
   } catch (error) {
     return fehlschlag(`Freigegeben, aber der Shop ließ sich nicht ermitteln: ${message(error)}`);
   }
+  const grund = await shopOhneSeinKonto(shop.shopId);
+  if (grund) {
+    // Eine bestehende Verbindung zu einem anderen Shop behält ihre Token
+    await storeEtsySecret(actor, { ...connection.secret, pending: undefined });
+    return fehlschlag(grund);
+  }
   await storeEtsySecret(actor, secret, { shopId: shop.shopId, shopName: shop.shopName, lastError: null });
   await kontoFuerEtsy(actor);
   return { ok: true, message: `Verbunden mit ${shop.shopName || "dem Shop"} (${shop.shopId}).` };
+}
+
+/**
+ * Warum sich ein Shop gerade nicht verbinden lässt (#2864), sonst null: Er gehört zu dem Konto, in das sein Abruf zuerst schrieb
+ * (import_sources). Nähme der Abruf jetzt ein anderes, lehnte ihn storeBatch jedes Mal ab.
+ */
+async function shopOhneSeinKonto(shopId: string): Promise<string | null> {
+  const a = schema.bankAccounts;
+  const q = schema.importSources;
+  const [seins] = await db
+    .select({ id: a.id, name: a.name, purpose: a.purpose, excludedAt: a.excludedAt })
+    .from(q)
+    .innerJoin(a, eq(a.id, q.bankAccountId))
+    .where(and(eq(q.provider, "etsy"), eq(q.externalAccountId, shopId)));
+  if (!seins) return null;
+  if (seins.excludedAt) return `Dieser Etsy-Shop schreibt in das ausgeschlossene Konto ${seins.name}; nimm es zuerst wieder auf.`;
+  if (seins.purpose === "privat") return `Dieser Etsy-Shop schreibt in das private Konto ${seins.name}; stell seinen Zweck zuerst auf „Zahlungsdienstleister“.`;
+  const [ziel] = await db.select({ id: a.id, name: a.name }).from(a).where(abrufbaresKonto("etsy")).orderBy(asc(a.createdAt)).limit(1);
+  if (!ziel || ziel.id === seins.id) return null;
+  return `Dieser Etsy-Shop schreibt in das Konto ${seins.name}, der Abruf nähme aber das ältere Konto ${ziel.name}. Schließ zuerst ${ziel.name} aus.`;
 }
 
 /**
@@ -237,10 +263,7 @@ export async function completeEtsyConnection(
  */
 async function kontoFuerEtsy(actor: string) {
   await withActor(actor, async (tx) => {
-    const [da] = await tx
-      .select({ id: schema.bankAccounts.id })
-      .from(schema.bankAccounts)
-      .where(and(eq(schema.bankAccounts.purpose, "zahlungsdienstleister"), eq(schema.bankAccounts.provider, "etsy")));
+    const [da] = await tx.select({ id: schema.bankAccounts.id }).from(schema.bankAccounts).where(abrufbaresKonto("etsy"));
     if (!da) await providerKontoAnlegen(tx, { name: "Etsy", provider: "etsy" });
   });
 }

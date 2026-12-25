@@ -64,6 +64,7 @@ export {
   kontenZurAuswahl,
   loadJournal,
   transitBalance,
+  transitOffenAm,
   type BuchungVerweis,
 } from "./journal.ts";
 export {

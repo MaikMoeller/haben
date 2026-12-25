@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type PortalZeile, portalFirmenFuer } from "@haben/core";
+import { type PortalZeile, portalFirmenFuer, ssoEinstieg } from "@haben/core";
 import type { PortalConfig } from "./env.ts";
 import { type Begrenzer, begrenzer, clientAdresse } from "./grenze.ts";
 import type { LogoDatei } from "./logos.ts";
@@ -48,12 +48,6 @@ const antwort = (body: string, status = 200, extra: Record<string, string> = {},
 };
 
 const weiter = (ziel: string, cookies: string[] = []) => antwort("", 303, { location: ziel }, cookies);
-
-/**
- * Der Einstieg in eine Instanz: Haben startet mit ?anmelden=sso die SSO-Anmeldung selbst (SsoSignIn), ohne Klick auf
- * der Login-Seite. Ist man dort schon angemeldet, leitet /login auf die Übersicht.
- */
-const einstieg = (url: string) => `${url}/login?anmelden=sso`;
 
 /**
  * Die Firmen einer gültigen Sitzung und wer angemeldet ist, sonst null (abgelaufen, manipuliert oder andere Liste). Farbe
@@ -121,7 +115,7 @@ async function callback(config: PortalConfig, request: Request, jetzt: number): 
   cookies.push(abmeldung.length <= 3_500 ? cookieSetzen(ABMELDE_COOKIE, abmeldung, SITZUNG_MS) : cookieLoeschen(ABMELDE_COOKIE));
   // Mit genau einer Firma gibt es nichts zu wählen, außer man kommt aus Haben: Dann führte das zurück in dieselbe Instanz
   const direkt = firmen.length === 1 && !gespeichert.liste;
-  return weiter(direkt ? einstieg(config.firmen[firmen[0]!]!.url) : "/", cookies);
+  return weiter(direkt ? ssoEinstieg(config.firmen[firmen[0]!]!.url) : "/", cookies);
 }
 
 async function abmelden(config: PortalConfig, request: Request, jetzt: number): Promise<Response> {
@@ -205,7 +199,7 @@ async function route(config: PortalConfig, zeichen: Zeichen, request: Request, j
     const meta = await entdecken(config, jetzt).catch(() => null);
     const abmeldeZiel = meta?.endSessionEndpoint ? [new URL(meta.endSessionEndpoint).origin] : [];
     const kacheln = sitzung.firmen.map((firma) => kachelFuer(zeichen, firma));
-    const seite = firmenSeite(kacheln, url.searchParams.get("suche") ?? "", sitzung.anzeige, einstieg, farbenAdresse(sitzung.firmen));
+    const seite = firmenSeite(kacheln, url.searchParams.get("suche") ?? "", sitzung.anzeige, ssoEinstieg, farbenAdresse(sitzung.firmen));
     return antwort(seite, 200, { "content-security-policy": csp(abmeldeZiel) });
   }
   if (request.method === "GET" && pathname === "/anmelden") return anmelden(config, url, jetzt);

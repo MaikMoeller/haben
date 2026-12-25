@@ -6,7 +6,8 @@ import { ErrorBanner } from "../../../components/ErrorBanner.tsx";
 import { Status } from "../../../components/Status.tsx";
 import { DocumentUpload } from "../../../components/DocumentUpload.tsx";
 import { BelegFilterChips, BelegeLeer, belegZaehler, filterName } from "../../../components/BelegeFilter.tsx";
-import { FilterLeiste, FilterSuche, grenzeText, textInAdresse, useTextInAdresse } from "../../../components/ListenFilter.tsx";
+import { FilterLeiste, FilterSuche, grenzeText, useTextInAdresse } from "../../../components/ListenFilter.tsx";
+import { textInAdresse } from "../../../lib/text-in-adresse.ts";
 import { ZeitraumPicker } from "../../../components/ZeitraumPicker.tsx";
 import { isoDatum, zeitraumGesetzt } from "../../../lib/listen-zeitraum.ts";
 import { BELEG_FILTER, BELEG_SPALTEN, BELEG_SUCHE_HOECHSTENS, RICHTUNGEN, sucheBelege } from "../../../lib/belegliste.ts";
@@ -180,7 +181,7 @@ function DocumentsPage() {
       <p className="muted small" style={{ margin: 0, maxWidth: 760 }}>
         Hier stehen Eingangsrechnungen und Quittungen, von der Prüfung bis zur Buchung.
       </p>
-      {inhaber && <DocumentUpload aiAvailable={aiAvailable} knopfRef={hochladen} />}
+      {inhaber && <DocumentUpload aiAvailable={aiAvailable} kompakt={anzahl.alle > 0} knopfRef={hochladen} />}
       <PostfachHinweise inbox={inbox} inhaber={inhaber} leer={anzahl.alle === 0} />
       {anzahl.alle > 0 && (
         <FilterLeiste label="Belege filtern" zaehler={belegZaehler(imBrowser ? shown.length : anzahl.treffer, anzahl.alle, Boolean(sort))}>

@@ -12,6 +12,7 @@
   "scripts": {
     "dev": "bun run --cwd apps/web dev",
     "dev:daten": "bun run --cwd apps/web dev:daten",
+    "dev:lasttest": "bun run --cwd apps/web dev:lasttest",
     "build": "bun run --cwd apps/web build",
     "typecheck": "bun run --workspaces typecheck && bun check --no-script -p deploy && bun check --no-script -p scripts",
     "typecheck:tsc": "for projekt in apps/* apps/web/e2e packages/* deploy scripts; do bun --bun tsc -p $projekt || exit 1; done",

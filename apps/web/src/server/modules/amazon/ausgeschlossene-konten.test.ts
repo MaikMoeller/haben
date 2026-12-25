@@ -22,11 +22,7 @@ describe.skipIf(!testDatabaseUrl)("Ausgeschlossene Amazon-Konten (Postgres)", ()
 
   async function ausgeschlossenesKonto() {
     const konto = await bank.createProviderAccount(actor, { name: "Amazon alt", provider: "amazon", marketplace: marktplatz });
-    // Der Abruf kennt diesen Bestandszustand. Die öffentliche Aktion zum Ausschließen ist auf Bankkonten beschränkt.
-    await sql.begin(async (tx) => {
-      await tx`set local session_replication_role = replica`;
-      await tx`update bank_accounts set excluded_at = now() where id = ${konto.id}`;
-    });
+    await bank.excludeAccount(actor, konto.id);
     return konto;
   }
 
@@ -42,6 +38,21 @@ describe.skipIf(!testDatabaseUrl)("Ausgeschlossene Amazon-Konten (Postgres)", ()
     await ausgeschlossenesKonto();
     await expect(bank.importStatement(actor, datei, null)).rejects.toThrow(/kein Amazon-Konto für Amazon\.de/);
     expect(await sql`select id from bank_transactions`).toEqual([]);
+  });
+
+  it("nimmt den Dateiimport ohne Kontowahl in das private Amazon-Konto des Marktplatzes, wenn es das einzige ist (#2864)", async () => {
+    const privat = await bank.createProviderAccount(actor, { name: "Amazon privat", provider: "amazon", marketplace: marktplatz });
+    await bank.updateAccount(actor, { id: privat.id, name: "Amazon privat", purpose: "privat" });
+    await expect(bank.importStatement(actor, datei, null)).resolves.toMatchObject({ accountId: privat.id, added: 3 });
+    expect(await sql`select id from allocations`).toEqual([]);
+  });
+
+  it("fragt nach dem Konto, wenn es zum Marktplatz ein betriebliches und ein privates gibt (#2864)", async () => {
+    const privat = await bank.createProviderAccount(actor, { name: "Amazon privat", provider: "amazon", marketplace: marktplatz });
+    await bank.updateAccount(actor, { id: privat.id, name: "Amazon privat", purpose: "privat" });
+    const betrieb = await bank.createProviderAccount(actor, { name: "Amazon Shop", provider: "amazon", marketplace: marktplatz });
+    await expect(bank.importStatement(actor, datei, null)).rejects.toThrow("Zu Amazon.de gibt es 2 Amazon-Konten. Wähle das richtige.");
+    await expect(bank.importStatement(actor, datei, betrieb.id)).resolves.toMatchObject({ accountId: betrieb.id, added: 3 });
   });
 
   it("zählt in der Übersicht nur aktive Amazon-Konten", async () => {

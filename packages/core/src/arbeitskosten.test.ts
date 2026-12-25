@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { arbeitskostenAnteil, arbeitskostenAnteilGesamt, arbeitskostenJeSatz, arbeitskostenTeil, type ArbeitskostenLine } from "./arbeitskosten.ts";
+import {
+  arbeitsanteilColumns,
+  arbeitsanteilProblem,
+  arbeitsanteilSchema,
+  arbeitskostenAnteil,
+  arbeitskostenAnteilGesamt,
+  arbeitskostenFelder,
+  arbeitskostenImBeleg,
+  arbeitskostenJeSatz,
+  arbeitskostenTeil,
+  type ArbeitskostenLine,
+} from "./arbeitskosten.ts";
 import { computeInvoice } from "./invoice.ts";
 
 // Beispiel aus #712: 3 Rauchwarnmelder je 31,00 € (Material), Montage 3 × 8,00 €, Anfahrt 35,00 € → Arbeit und Fahrt 59,00 €
@@ -105,5 +116,107 @@ describe("Anteil je Steuersatz und Teil eines Abschlags (#1667)", () => {
     expect(arbeitskostenTeil(12_345, { anteil: 500, summe: 500 })).toBe(12_345);
     expect(arbeitskostenTeil(12_345, { anteil: 0, summe: 500 })).toBe(0);
     expect(arbeitskostenTeil(12_345, { anteil: 0, summe: 0 })).toBe(0);
+  });
+});
+
+describe("Teil einer Position (#3620)", () => {
+  const prozent = (value: number) => ({ kind: "prozent" as const, value });
+  const betrag = (value: number) => ({ kind: "betrag" as const, value });
+  // 3 Rauchwarnmelder mit Montage je 40,00 €, davon 60 % bzw. 24,00 € je Stück Arbeit
+  const melderMitMontage: ArbeitskostenLine = { quantity: 3000, unitPrice: 4000, taxRate: 0, arbeitskosten: true };
+
+  it("zählt nur den Anteil in Prozent oder als Betrag je Einheit, ohne Anteil die ganze Position", () => {
+    expect(arbeitskostenAnteil([melderMitMontage], "netto")).toBe(12_000);
+    expect(arbeitskostenAnteil([{ ...melderMitMontage, arbeitsanteil: null }], "netto")).toBe(12_000);
+    expect(arbeitskostenAnteil([{ ...melderMitMontage, arbeitsanteil: prozent(6000) }], "netto")).toBe(7200);
+    expect(arbeitskostenAnteil([{ ...melderMitMontage, arbeitsanteil: betrag(2400) }], "netto")).toBe(7200);
+    expect(arbeitskostenAnteil([{ ...melderMitMontage, arbeitsanteil: prozent(10_000) }], "netto")).toBe(12_000);
+    expect(arbeitskostenAnteil([{ ...melderMitMontage, arbeitsanteil: betrag(4000) }], "netto")).toBe(12_000);
+  });
+
+  it("zählt mit ganz gekennzeichneten Positionen zusammen und lässt Material draußen", () => {
+    const lines: ArbeitskostenLine[] = [
+      { ...melderMitMontage, arbeitsanteil: betrag(2400) },
+      { quantity: 1000, unitPrice: 3500, taxRate: 0, arbeitskosten: true },
+      { quantity: 1000, unitPrice: 900, taxRate: 0 },
+    ];
+    expect(arbeitskostenAnteil(lines, "netto")).toBe(7200 + 3500);
+  });
+
+  it("rechnet die Steuer bei Nettopreisen dazu; bei Bruttopreisen ist der Betrag brutto", () => {
+    const line = { ...melderMitMontage, taxRate: 1900, arbeitsanteil: betrag(2400) };
+    expect(arbeitskostenAnteil([line], "netto")).toBe(8568);
+    expect(arbeitskostenAnteil([line], "brutto")).toBe(7200);
+  });
+
+  it("mindert den Anteil mit Positionsrabatt und Gesamtrabatt im selben Verhältnis wie die Position", () => {
+    for (const arbeitsanteil of [prozent(6000), betrag(2400)]) {
+      expect(arbeitskostenAnteil([{ ...melderMitMontage, arbeitsanteil, discount: prozent(1000) }], "netto")).toBe(6480);
+      // 30,00 € auf 120,00 € sind ein Viertel
+      expect(arbeitskostenAnteil([{ ...melderMitMontage, arbeitsanteil, discount: betrag(3000) }], "netto")).toBe(5400);
+      expect(arbeitskostenAnteil([{ ...melderMitMontage, arbeitsanteil }], "netto", prozent(1000))).toBe(6480);
+      expect(arbeitskostenAnteil([{ ...melderMitMontage, arbeitsanteil, discount: prozent(1000) }], "netto", prozent(1000))).toBe(5832);
+    }
+  });
+
+  it("rundet kaufmännisch und kommt mit Bruchteilen der Menge zurecht", () => {
+    // 33,33 € × 50 % = 16,665 €
+    expect(arbeitskostenAnteil([{ quantity: 1000, unitPrice: 3333, taxRate: 0, arbeitskosten: true, arbeitsanteil: prozent(5000) }], "netto")).toBe(1667);
+    expect(arbeitskostenAnteil([{ quantity: 1500, unitPrice: 4000, taxRate: 0, arbeitskosten: true, arbeitsanteil: betrag(2400) }], "netto")).toBe(3600);
+  });
+
+  it("folgt bei Storno dem Vorzeichen der Position; der gespeicherte Betrag bleibt positiv", () => {
+    for (const arbeitsanteil of [prozent(6000), betrag(2400)]) {
+      const line = { ...melderMitMontage, taxRate: 1900, arbeitsanteil };
+      const summe = arbeitskostenAnteil([line], "netto")!;
+      expect(arbeitskostenAnteil([{ ...line, unitPrice: -4000 }], "netto")).toBe(-summe);
+    }
+  });
+
+  it("ergibt ohne Einzelpreis keinen Anteil statt eines Rechenfehlers", () => {
+    expect(arbeitskostenAnteil([{ ...melderMitMontage, unitPrice: 0, arbeitsanteil: betrag(2400) }], "netto")).toBe(0);
+    expect(arbeitskostenAnteil([{ ...melderMitMontage, unitPrice: 0, arbeitsanteil: prozent(6000) }], "netto")).toBe(0);
+  });
+
+  it("gibt den Anteil je Steuersatz an den Zahlungsplan weiter", () => {
+    const anteile = arbeitskostenJeSatz([{ ...melderMitMontage, arbeitsanteil: betrag(2400) }]);
+    expect(anteile.get(0)).toEqual({ anteil: 7200, summe: 12_000 });
+    expect(arbeitskostenTeil(5000, anteile.get(0)!)).toBe(3000);
+  });
+
+  it("lehnt einen Anteil ohne Kennzeichen und einen Betrag über dem Einzelpreis ab", () => {
+    const line = { unitPrice: 4000, arbeitskosten: true };
+    expect(arbeitsanteilProblem(line)).toBeNull();
+    expect(arbeitsanteilProblem({ ...line, arbeitsanteil: betrag(4000) })).toBeNull();
+    expect(arbeitsanteilProblem({ ...line, arbeitsanteil: betrag(4001) })).toBe("Der Arbeitsanteil ist höher als der Einzelpreis");
+    expect(arbeitsanteilProblem({ ...line, unitPrice: -4000, arbeitsanteil: betrag(4000) })).toBeNull();
+    expect(arbeitsanteilProblem({ ...line, unitPrice: 0, arbeitsanteil: betrag(1) })).toBe("Der Arbeitsanteil ist höher als der Einzelpreis");
+    expect(arbeitsanteilProblem({ ...line, arbeitsanteil: prozent(10_000) })).toBeNull();
+    expect(arbeitsanteilProblem({ unitPrice: 4000, arbeitskosten: false, arbeitsanteil: null })).toBeNull();
+    for (const arbeitskosten of [false, undefined]) {
+      expect(arbeitsanteilProblem({ unitPrice: 4000, arbeitskosten, arbeitsanteil: prozent(6000) })).toBe(
+        "Ein Arbeitsanteil braucht das Kennzeichen für Arbeit, Maschinen und Fahrt",
+      );
+    }
+  });
+
+  it("nimmt Prozent bis 100 und positive Beträge an", () => {
+    for (const gueltig of [prozent(1), prozent(10_000), betrag(1)]) expect(arbeitsanteilSchema.safeParse(gueltig).success).toBe(true);
+    for (const falsch of [prozent(0), prozent(10_001), prozent(50.5), betrag(0), betrag(-2400), betrag(1.5), { kind: "anteil", value: 1 }]) {
+      expect(arbeitsanteilSchema.safeParse(falsch).success).toBe(false);
+    }
+  });
+
+  it("übersetzt zwischen Spalten, Eingabe und Beleg; im Beleg fehlt, was nicht gesetzt ist", () => {
+    expect(arbeitsanteilColumns(prozent(6000))).toEqual({ arbeitsanteilProzent: 6000, arbeitsanteilBetrag: null });
+    expect(arbeitsanteilColumns(betrag(2400))).toEqual({ arbeitsanteilProzent: null, arbeitsanteilBetrag: 2400 });
+    expect(arbeitsanteilColumns(undefined)).toEqual({ arbeitsanteilProzent: null, arbeitsanteilBetrag: null });
+    for (const arbeitsanteil of [prozent(6000), betrag(2400), null]) {
+      const felder = arbeitskostenFelder({ arbeitskosten: true, ...arbeitsanteilColumns(arbeitsanteil) });
+      expect(felder).toEqual({ arbeitskosten: true, arbeitsanteil });
+      expect(arbeitskostenImBeleg(felder)).toEqual({ arbeitskosten: true, ...(arbeitsanteil ? { arbeitsanteil } : {}) });
+    }
+    expect(arbeitskostenImBeleg({ arbeitskosten: false, arbeitsanteil: null })).toEqual({});
+    expect(arbeitskostenImBeleg({})).toEqual({});
   });
 });

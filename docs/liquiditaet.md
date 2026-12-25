@@ -1,8 +1,8 @@
 ---
 title: "Liquiditätsvorschau: Kontostand der nächsten Wochen und Monate"
 description: >-
-  Erwarteter Kontostand aus offenen Posten, Abschlägen, Dauerbelegen, Steuern, Darlehen und Löhnen, mit Tiefpunkt,
-  Sicherheit je Posten, Skonto-Schalter und Szenario „Kunde zahlt später“.
+  Erwarteter Kontostand aus offenen Posten, Dauerbelegen, Steuern, Darlehen und Löhnen, mit Tiefpunkt, Szenario „Kunde
+  zahlt später“, Steuer-Rücklage und Rückblick.
 ---
 
 # Liquiditätsvorschau
@@ -156,6 +156,35 @@ Lohnsteuer und Beiträge folgen demselben Schalter und denselben Beträgen wie d
 - Liegt der Termin vor heute, steht nur der offene Teil gebuchter Abrechnungen, überfällig und nur nach dem ersten Bankumsatz, wie bei den Löhnen; sonst fällt er weg.
 - Der Posten verlinkt in die Lohnsteuer-Anmeldung des Zeitraums bzw. den Monat im SV-Meldeportal; die Steuerberatung sieht nur den Text.
 
+## Steuer-Rücklage
+
+Im Einzelunternehmen sagt die Karte **Steuer-Rücklage** unter dem Verlauf, wie viel du für Einkommensteuer und Umsatzsteuer ungefähr zurücklegen solltest und ob deine Steuer- und Rücklagekonten dafür reichen. Trag dazu deinen **Anteil vom Gewinn** in Prozent ein, etwa die Steuer aus dem letzten Bescheid geteilt durch den Gewinn jenes Jahres, wenn du keine anderen Einkünfte hattest. Ändern kann ihn nur der Inhaber.
+
+| Zeile | Woher | Beispiel |
+| --- | --- | --- |
+| Gewinn | EÜR bzw. steuerlicher Bilanzgewinn des laufenden Jahres bis heute | 40.000 € |
+| Davon 30 % | dein Anteil vom Gewinn, bei Verlust 0 € | 12.000 € |
+| Gezahlte Vorauszahlungen | Einkommensteuer, Soli und Kirchensteuer für das laufende Jahr, im Bankabgleich als [Steuerzahlung](bank-steuern-darlehen.md#steuerzahlungen) zugeordnet | −6.000 € |
+| Noch für die Einkommensteuer | Anteil abzüglich Vorauszahlungen, mindestens 0 € | 6.000 € |
+| Offene Umsatzsteuer | wie beim [Steuerkonto](bank.md#name-und-zweck) in der Übersicht: was von abgegebenen Voranmeldungen offen ist, dazu abgelaufene Zeiträume ohne Voranmeldung nach deinen Buchungen und was eine Berichtigung im Entwurf für den letzten Zeitraum dazubringt | 1.900 € |
+| USt-Sondervorauszahlung | nur, wenn sie für die [Dauerfristverlängerung](umsatzsteuer.md#dauerfristverlängerung) angemeldet und noch nicht gezahlt ist | – |
+| **Zurückzulegen** | | **7.900 €** |
+| Vorhanden | Konten mit dem [Zweck](bank.md#name-und-zweck) „Steuerkonto“ oder „Rücklagen“, je mit Datum des Kontostands | 7.000 € |
+| **Es fehlen** | steht über der Rechnung, sonst „Gedeckt“ | **900 €** |
+
+Die Karte ist eine Schätzung; die Einkommensteuer berechnet Haben nicht. Dabei gilt:
+
+- Zahlungen von einem Privatkonto fehlen, auch wenn es in Haben steht ([Steuerzahlungen](bank-steuern-darlehen.md#steuerzahlungen), „Privates Konto“). Zinsen und Säumniszuschläge zählen nicht als Vorauszahlung.
+- In der EÜR zählt eingenommene Umsatzsteuer zum Gewinn, bis sie ans Finanzamt gezahlt ist ([Bruttomethode](auswertungen.md#bruttomethode)). Die Karte schätzt deshalb eher zu hoch.
+- Hast du mehr vorausgezahlt als deinen Anteil, mindert das die Umsatzsteuer nicht.
+- Frühere Zeiträume ohne Voranmeldung nennt die Karte, etwa mit Dauerfristverlängerung Anfang November den September. Hast du sie außerhalb von Haben abgegeben und bezahlt, vermerke beides ([Schon außerhalb von Haben bezahlt](umsatzsteuer.md#schon-außerhalb-von-haben-bezahlt)), sonst ist der Betrag zu hoch. Was vor deiner [ersten Voranmeldung aus Haben](fristen.md#beginn-nach-einem-umzug) lag, zählt nicht.
+- Eine Zahlung ohne [Bezug auf eine Voranmeldung](umsatzsteuer.md#zahlung-an-das-finanzamt) mindert zuerst den ältesten Zeitraum ohne Voranmeldung (wie [§ 225 Abs. 2 AO](https://www.gesetze-im-internet.de/ao_1977/__225.html)), sofern er bei der Zahlung schon abgelaufen war. Eine abgegebene Voranmeldung gleicht sie nur aus, wenn der Betrag genau passt.
+- Eine Erstattung, die noch aussteht, mindert den Betrag nicht. Eine zurückgegebene Lastschrift zählt wieder als offen.
+- Die Umsatzsteuer des laufenden Zeitraums ist nicht eingerechnet.
+- Bist oder warst du dieses Jahr von der Voranmeldung [befreit](umsatzsteuer.md#voranmeldungszeitraum), kommt die Umsatzsteuer dieser Monate erst mit der Jahreserklärung und fehlt hier.
+- Gewerbesteuer rechnet die Karte nicht. Liegt dein Gewerbeertrag über dem [Freibetrag](jahreserklaerung.md#gewerbesteuer-im-einzelunternehmen), leg auch dafür zurück.
+- Nachzahlungen für das Vorjahr rechnet die Karte nicht ein. Stehen der Steuerbescheid oder die Umsatzsteuer-Jahreserklärung noch aus, leg auch dafür zurück.
+
 ## Mindestbestand
 
 Unten auf der Seite trägst du ein, wie viel mindestens auf den Konten bleiben soll; leer heißt keine Warnung, 0 € warnt vor einem Minus. Ändern kann ihn nur der Inhaber.
@@ -167,13 +196,36 @@ Unten auf der Seite trägst du ein, wie viel mindestens auf den Konten bleiben s
 
 Ein KI-Assistent liest dieselbe Vorschau samt Warnung über das Werkzeug `liquiditaet` ([KI-Assistenten](ki-assistenten.md#werkzeuge)).
 
+## Rückblick
+
+Unter **Rückblick** im Kopf der Seite siehst du, wie gut eine frühere Vorschau lag. Du wählst eine [Momentaufnahme](#momentaufnahmen); ohne Wahl steht dort die jüngste, die mindestens vier Wochen alt ist, sonst die älteste. Kurve und Tabelle vergleichen den vorhergesagten mit dem tatsächlichen Kontostand, je Woche oder Monat zum letzten Tag; noch nicht bekannte Zeiträume klappst du unter der Tabelle auf. Ein Minus heißt: weniger Geld als vorhergesagt.
+
+- Verglichen werden dieselben Konten wie in der Aufnahme. Der tatsächliche Stand ist der letzte bekannte minus die Umsätze danach.
+- Der Vergleich endet gestern oder dort, wo die Umsätze eines Kontos enden; ein Hinweis nennt das Konto. Er nennt auch Kontoauszüge seit der Aufnahme, die nicht aneinander anschließen, stillgelegte Konten, auf denen noch Geld steht, und Konten ohne Umsätze.
+- Ist ein Konto der Aufnahme inzwischen ausgeschlossen oder ohne Kontostand, bleibt nur die Vorhersage stehen.
+
+**Woher die Abweichung kommt** steht unter der Kurve für alle ganz bekannten Wochen, die größte Abweichung zuerst. Was tatsächlich floss, nimmt Haben aus dem [Bankabgleich](bank.md):
+
+| Gruppe | Was dazu zählt |
+| --- | --- |
+| Rechnungen | auch wiederkehrende, Abschläge und Überzahlungen |
+| Belege | auch Dauerbelege |
+| Steuern | Umsatzsteuer, Vorauszahlungen und Nachzahlungen |
+| Lohn und Beiträge | Löhne, Lohnsteuer und Sozialversicherung |
+| Darlehen | Raten; eine Auszahlung kennt die Vorschau nicht |
+| Nicht in der Vorschau | etwa Privatentnahmen, Gebühren, Direktbuchungen, Übertrag auf ein anderes Konto und Umsätze eines seitdem privaten Kontos |
+| Noch nicht zugeordnet | Umsätze ohne Zuordnung |
+| Startstand | Der Stand vor der Aufnahme hat sich nachträglich geändert, etwa durch später importierte Umsätze oder einen Anfangsbestand |
+
+Ob eine Zahlung nur später kommt oder ausbleibt, zeigt erst die Zeit danach. Ansehen ändert nichts; die Steuerberatung sieht den Rückblick auch.
+
 ## Momentaufnahmen
 
-Einmal je Woche, ab Montag, speichert Haben, was die Vorschau für die nächsten 13 Wochen erwartet: Kontostand am Start, Stand je Tag und die Summe je Quelle und Woche, ohne Namen und Einzelposten. Eine Ansicht dazu gibt es noch nicht; die Aufnahmen sind die Grundlage für einen Vergleich der Vorschau mit den Kontoständen.
+Einmal je Woche, ab Montag, speichert Haben, was die Vorschau für die nächsten 13 Wochen erwartet: Kontostand am Start, Stand je Tag und die Summe je Quelle und Woche, ohne Namen und Einzelposten. Daraus entsteht der [Rückblick](#rückblick).
 
 - Die erste entsteht kurz nach dem Update. Lief Haben am Montag nicht, holt es die Aufnahme in derselben Woche nach, eine ganz verpasste Woche nicht.
 - Ohne Kontostand gibt es keine Aufnahme; einer nur für Kreditkarten oder Rücklagen genügt nicht.
-- Ohne Zeitplaner ([`HABEN_SCHEDULER=off`](installation-konfiguration.md#umgebungsvariablen)) entstehen keine Aufnahmen, einen Rückblick auf diese Zeit gibt es dann nicht.
+- Ohne Zeitplaner ([`HABEN_SCHEDULER=off`](installation-konfiguration.md#umgebungsvariablen)) entstehen keine Aufnahmen und damit kein Rückblick.
 - Nach zwei Jahren löscht Haben sie; das [Änderungsprotokoll](architektur.md#unveränderbarkeit-und-manipulationserkennung) behält ihren Inhalt.
 
 ## Grenzen

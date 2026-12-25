@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { istPauschale, JOURNAL_SOURCE, VorgangLink, vorgangZurHerkunft } from "../../../components/Ledger.tsx";
+import { istPauschale, VorgangLink, vorgangZurHerkunft } from "../../../components/Ledger.tsx";
+import { JOURNAL_SOURCE } from "../../../lib/journal-herkunft.ts";
 import type { getKontenblatt } from "../../../server/functions/ledger.ts";
 import { kalenderjahr } from "@haben/core";
 

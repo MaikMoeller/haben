@@ -16,10 +16,10 @@ import {
 } from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
 import type { Verrechnung as RechnungsVerrechnung } from "./euer-journal-ausgleiche.ts";
-import { type Buchung, offenerPosten, ohneVorgetrageneUst, type Zeile, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
+import { type Buchung, imKontenrahmen, offenerPosten, ohneVorgetrageneUst, type Zeile, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
 import { belegTeilzahlung, nachbauHinweis, uebernommeneZeilen, type BelegNebenbuch } from "./euer-journal-nebenbuch.ts";
-import { offenerSaldo as offen, rechnungsAnteile, type Rechnungskosten } from "./euer-journal-anteile.ts";
-import type { importAnteile } from "./euer-import.ts";
+import { mitNeuenSaetzen, offenerSaldo as offen, rechnungsAnteile, type Rechnungskosten, unbezahlterTeil } from "./euer-journal-anteile.ts";
+import type { ImportAnteil } from "./euer-import.ts";
 import { belegKostenwirkungen } from "./euer-beleg-kosten.ts";
 import type { BelegZahlungsEreignis } from "./euer-belegzahlungen.ts";
 import { jedesSteuerkontoZaehlt } from "./euer-import-steuer.ts";
@@ -83,7 +83,7 @@ export interface EuerLauf {
   year: number;
   q: Db | Tx;
   kuMonate: boolean[];
-  importiert: Awaited<ReturnType<typeof importAnteile>>;
+  importiert: ReadonlyMap<string, ImportAnteil>;
   zielVon: Map<string, Ziel>;
   anlageDarlehen: Set<string>;
   /** Umbuchungen, mit denen Steuer aus dem Saldenvortrag erst zählt (umgebuchteVortragssteuer) */
@@ -91,6 +91,8 @@ export interface EuerLauf {
   gebuchtVon: { invoice: Map<string, Buchung[]>; document: Map<string, Buchung[]> };
   ausgleicheVon: Map<string, Buchung[]>;
   verrechnungenVon: Map<string, RechnungsVerrechnung[]>;
+  /** Je Storno, dessen Rechnung verrechnet war, diese Rechnung (stornosNachVerrechnung) */
+  stornierteVon: Map<string, string>;
   nebenbuchVon: Map<string, BelegNebenbuch>;
   anlagen: Set<string>;
   /** Rechnungen mit „Verkauf aus dem Anlagevermögen“ (#2022) */
@@ -133,6 +135,7 @@ export function dazu(nach: EuerAusJournal, von: EuerAusJournal, vorzeichen: 1 | 
   for (const [key, betrag] of Object.entries(von.zeilen) as [keyof EuerAusJournal["zeilen"], number][])
     nach.zeilen[key] = (nach.zeilen[key] ?? 0) + vorzeichen * betrag;
   if (von.anlagenverkauf) nach.anlagenverkauf = (nach.anlagenverkauf ?? 0) + vorzeichen * von.anlagenverkauf;
+  for (const key of ["importOhneGegenprobe", "importVomVortragstag"] as const) if (von[key]) nach[key] = (nach[key] ?? 0) + vorzeichen * von[key];
   if (von.importEuUst) nach.importEuUst = (nach.importEuUst ?? 0) + vorzeichen * von.importEuUst;
   if (von.importKuAbzuege) nach.importKuAbzuege = (nach.importKuAbzuege ?? 0) + vorzeichen * von.importKuAbzuege;
   nach.bewirtungNichtAbziehbar += vorzeichen * von.bewirtungNichtAbziehbar;
@@ -159,11 +162,15 @@ async function ursprungVon(l: EuerLauf, typ: "invoice" | "document", id: string,
   if (vorhanden) return vorhanden;
   const gebucht = (l.gebuchtVon[typ].get(id) ?? []).filter((b) => !ohneStorno || b.reversesId === null);
   const kontenrahmen = gebucht[0]?.kontenrahmen ?? kr;
-  const alle = gebucht.flatMap((b) => b.zeilen);
+  const alle = gebucht.flatMap((b) => imKontenrahmen(kontenrahmen, b).zeilen);
   const istUebernommen = gebucht.length === 0 || alle.some((z) => z.account === ACCOUNTS[kontenrahmen].saldenvortrag);
   // Aus Lexoffice übernommen: verteilt wird auf die Zeilen, die Haben gebucht hätte
   const ersatz = istUebernommen ? await uebernommeneZeilen(l.q, typ, id, kontenrahmen) : null;
-  const zeilen = ersatz?.zeilen ?? zwischenkontoAlsVorsteuer(kontenrahmen, alle);
+  const verrechnungen = ((typ === "invoice" && l.verrechnungenVon.get(id)) || []).map((v) => imKontenrahmen(kontenrahmen, v));
+  const stornierte = typ === "invoice" ? l.stornierteVon.get(id) : undefined;
+  const rechnung = stornierte ? await ursprungVon(l, typ, stornierte, kontenrahmen) : undefined;
+  const unbezahlt = rechnung?.anteile?.size ? imKontenrahmen(kontenrahmen, unbezahlterTeil(rechnung, rechnung.anteile)) : undefined;
+  const zeilen = mitNeuenSaetzen(kontenrahmen, ersatz?.zeilen ?? zwischenkontoAlsVorsteuer(kontenrahmen, alle), unbezahlt ? [unbezahlt] : verrechnungen);
   const gesamt = ersatz ? ersatz.gesamt : alle.filter((z) => offenerPosten(kontenrahmen, z)).reduce((s, z) => s + z.debit - z.credit, 0);
   const herkunft: EuerHerkunft =
     typ === "document" && l.anlagen.has(id) ? "anlage" : typ === "invoice" && l.anlagenverkaeufe.has(id) ? "anlagenverkauf" : "sonst";
@@ -174,7 +181,7 @@ async function ursprungVon(l: EuerLauf, typ: "invoice" | "document", id: string,
     gesamt,
     herkunft,
     ...(typ === "invoice" && gesamt !== 0
-      ? { anteile: rechnungsAnteile(kontenrahmen, zeilen, gesamt, l.ausgleicheVon.get(id) ?? [], l.verrechnungenVon.get(id) ?? [], kosten), kosten }
+      ? { anteile: rechnungsAnteile(kontenrahmen, zeilen, gesamt, l.ausgleicheVon.get(id) ?? [], verrechnungen, kosten, unbezahlt), kosten }
       : {}),
     ...(typ === "document" ? { beleg: l.nebenbuchVon.get(id) } : {}),
     ...(istUebernommen && !ersatz ? { hinweis: await nachbauHinweis(l.q, typ, id) } : {}),
@@ -267,6 +274,15 @@ function zahlungsWirkungen(l: EuerLauf, u: Ursprung, historie: readonly BelegZah
 /** Eine Zahlung auf einen Beleg; außerhalb der Historie (Kasse, Zahltag eines privat bezahlten Belegs, #2147) steht sie für sich */
 const belegzahlung = (l: EuerLauf, u: Ursprung, id: string, paid: number): EuerAusJournal => u.zahlungen?.get(id) ?? belegStand(l, u, paid);
 
+/** Zahlung auf einen offenen Posten aus dem Import: anteilig dessen Zeilen, dazu der Hinweis, wenn der Posten keine erkennen lässt */
+function importZahlung(l: EuerLauf, summe: EuerAusJournal, a: ImportAnteil, herkunft: EuerHerkunft, kleinunternehmer: boolean | undefined): EuerAusJournal {
+  if (a.hinweis) summe.importHinweise = new Map(summe.importHinweise).set(a.hinweis.text, a.hinweis.zeile);
+  if (a.ohneGegenprobe) summe.importOhneGegenprobe = (summe.importOhneGegenprobe ?? 0) + a.ohneGegenprobe;
+  if (a.vomVortragstag) summe.importVomVortragstag = (summe.importVomVortragstag ?? 0) + a.vomVortragstag;
+  const zeilen = alsZeilen(a.zeilen, a.anteil, a.kosten);
+  return euerAusZeilen(a.kontenrahmen, zeilen, herkunft, summe, kleinunternehmer, l.nachKontoart, a.kosten !== undefined);
+}
+
 /** Was eine Buchung in der EÜR bewirkt */
 export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> {
   const summe = leereEuerAusJournal(l.mitKonten);
@@ -309,18 +325,7 @@ export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> 
     ),
     umkehr ? -1 : 1,
   );
-  if (importAnteil) {
-    euerAusZeilen(
-      importAnteil.kontenrahmen,
-      alsZeilen(importAnteil.zeilen, importAnteil.anteil, importAnteil.kosten),
-      herkunft,
-      summe,
-      kleinunternehmer,
-      l.nachKontoart,
-      importAnteil.kosten !== undefined,
-    );
-    return summe;
-  }
+  if (importAnteil) return importZahlung(l, summe, importAnteil, herkunft, kleinunternehmer);
   if (!hatOffenenPosten || ausgeglichen === 0) return summe;
   const typ = ziel?.invoiceId ? "invoice" : ziel?.documentId ? "document" : null;
   const zielId = ziel?.invoiceId ?? ziel?.documentId;

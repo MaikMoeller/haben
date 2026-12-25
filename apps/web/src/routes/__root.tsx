@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from "react";
 import { syncThemeColor, THEME_SCRIPT } from "../lib/theme.ts";
 import { NAV_SCRIPT } from "../lib/nav-rail.ts";
 import pdfViewerStyles from "@speicherstadt/pdf/viewer.css?url";
+import firmaStile from "../styles/firma-wechseln.css?url";
 import markenStile from "../styles/marke.css?url";
 import styles from "../styles.css?url";
 
@@ -28,6 +29,8 @@ export const Route = createRootRoute({
         // Der Viewer der Belegansicht (#2155) vor den eigenen Regeln: styles.css färbt ihn ein
         { rel: "stylesheet", href: pdfViewerStyles },
         { rel: "stylesheet", href: styles },
+        // Nach styles.css, damit das Suchfeld der Firmen vor `.field input` gilt; das CSS des Betreibers bleibt das letzte
+        { rel: "stylesheet", href: firmaStile },
         { rel: "stylesheet", href: markenStile },
         ...(css ? [{ rel: "stylesheet", href: css }] : []),
       ],

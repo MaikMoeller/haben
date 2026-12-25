@@ -97,7 +97,7 @@ function TargetInputs({ target: t }: { target: Target }) {
       <div className="form-row cols-3">
         <Field label="Feld für die Datei">{(control) => <input {...control} name="fileField" defaultValue={t?.fileField ?? "datei"} required />}</Field>
         <Field label="Kopfzeile">
-          {(control) => <input {...control} name="headerName" defaultValue={t?.headerName ?? "Authorization"} autoComplete="off" />}
+          {(control) => <input {...control} name="headerName" defaultValue={t ? (t.headerName ?? "") : "Authorization"} autoComplete="off" />}
         </Field>
         <Field label="Wert der Kopfzeile">
           {(control) => (

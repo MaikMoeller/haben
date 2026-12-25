@@ -96,6 +96,11 @@ describe("Einmaliges", () => {
     ]);
   });
 
+  it("kürzt einen langen Namen aus dem Kontoauszug auf das, was der Plan speichert", () => {
+    const einmal = kurz([...jedenMonat("werbeReise", 25_000), ist("werbeReise", "2026-05-04", 200_000, "Messe ".repeat(50))])[1]!;
+    expect(einmal[1]).toHaveLength(200);
+  });
+
   it("derselbe Betrag in zwei Monaten oder ohne Partner bleibt im Rest", () => {
     const laufend = jedenMonat("werbeReise", 10_000);
     expect(kurz([...laufend, ist("werbeReise", "2026-05-04", 50_000, "Messe"), ist("werbeReise", "2026-06-04", 50_000, "Messe")])).toHaveLength(1);

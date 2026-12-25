@@ -167,6 +167,9 @@ describe("Filter des Jobs changes in ci.yml", () => {
     ["SSO-Lib", { schreiben: { "apps/web/src/lib/sso-erneuerung.ts": "neu\n" } }, "true", "false"],
     ["Anmeldung", { schreiben: { "apps/web/src/server/auth-session.ts": "neu\n" } }, "true", "false"],
     ["SSO-Spec", { schreiben: { "apps/web/e2e/sso-only.spec.ts": "neu\n" } }, "true", "false"],
+    // Firma wechseln mit Gruppen (#3918): prüft nur e2e/sso-firmen.spec.ts im SSO-Durchlauf
+    ["Dropdown am Firmennamen", { schreiben: { "apps/web/src/components/NavMarke.tsx": "neu\n" } }, "true", "false"],
+    ["Firmen je Gruppe", { schreiben: { "apps/web/src/lib/firmen.ts": "neu\n" } }, "true", "false"],
     ["OptionSheet", { schreiben: { "apps/web/src/components/OptionSheet.tsx": "neu\n" } }, "false", "true"],
     ["Combobox", { schreiben: { "apps/web/src/components/Combobox.tsx": "neu\n" } }, "false", "true"],
     ["sheet-inset", { schreiben: { "apps/web/src/lib/sheet-inset.ts": "neu\n" } }, "false", "true"],

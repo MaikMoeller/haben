@@ -7,7 +7,7 @@ description: >-
 
 # Mehrere Instanzen
 
-Haben führt genau eine Buchhaltung: ein Unternehmen, im Standardmodus ein Inhaber (im [SSO-Modus](installation-sso.md) auch mehrere), auf Wunsch mit einem [Zugang für die Steuerberatung](steuerberatung.md). Für ein zweites Gewerbe, für Partner oder Familie betreibst du je eine eigene Instanz mit eigener Datenbank, eigenen Belegen, eigenen Schlüsseln und eigenem ELSTER-Zertifikat; sichern, umziehen und löschen lässt sich jede für sich. Eine Instanz mit mehreren Mandanten gibt es bewusst nicht: Ein Fehler in der Mandantentrennung legte fremde Buchhaltungsdaten offen.
+Haben führt genau eine Buchhaltung: ein Unternehmen mit einem oder [mehreren Inhabern](steuerberatung.md#weitere-inhaber), auf Wunsch mit einem [Zugang für die Steuerberatung](steuerberatung.md). Für ein zweites Gewerbe, für die eigene Firma von Partner oder Familie betreibst du je eine eigene Instanz mit eigener Datenbank, eigenen Belegen, eigenen Schlüsseln und eigenem ELSTER-Zertifikat; sichern, umziehen und löschen lässt sich jede für sich. Eine Instanz mit mehreren Mandanten gibt es bewusst nicht: Ein Fehler in der Mandantentrennung legte fremde Buchhaltungsdaten offen.
 
 Am einfachsten geht das mit [Docker Compose](installation.md#docker-compose), je Instanz ein Verzeichnis, alle hinter einem gemeinsamen Reverse Proxy. Mit dem Werkzeug geht es auch mit [Podman Quadlets](#mit-podman-quadlets); die Dateien für eine [einzelne Installation](installation.md#podman-quadlets) haben feste Namen wie `haben-app` und taugen nur für eine Instanz. Gib jeder Instanz ein eigenes [Zeichen in der Navigation](einrichtung.md#zeichen-in-der-navigation), etwa eine eigene Farbe, damit du sie auseinanderhältst.
 
@@ -252,7 +252,7 @@ Starten, aktualisieren und sichern machst du im Verzeichnis der jeweiligen Insta
 
 ## Firma wechseln
 
-Mit `HABEN_FIRMEN` kennt jede Instanz die übrigen: In der Navigation steht unter der Marke die Zeile **Firma wechseln**. Ein Klick öffnet die andere Instanz unter ihrer eigenen Adresse; Daten wandern dabei nicht, jede Instanz hat ihre eigene Anmeldung (mit [SSO](installation-sso.md) meist ohne erneute Eingabe). Die Zeile sieht nur der Inhaber, die Steuerberatung erfährt nicht, welche anderen Firmen es gibt.
+Mit `HABEN_FIRMEN` kennt jede Instanz die übrigen: Ein Klick auf den Firmennamen oben links klappt die anderen Firmen auf, am Handy die Zeile **Firma wechseln** im Menü. Ein Klick auf eine Firma öffnet ihre Instanz unter der eigenen Adresse; Daten wandern dabei nicht, jede Instanz hat ihre eigene Anmeldung. Das Dropdown sieht nur der Inhaber; andere [Rollen](steuerberatung.md) erfahren nicht, welche anderen Firmen es gibt.
 
 ```dotenv
 HABEN_FIRMEN='Studio Nord|https://nord.example.de;Werkstatt Süd|https://werkstatt.example.de'
@@ -261,11 +261,25 @@ HABEN_FIRMEN='Studio Nord|https://nord.example.de;Werkstatt Süd|https://werksta
 - **Format:** je Firma `Name|Adresse`, getrennt durch `;`, in jeder Instanz dieselbe Liste samt ihr selbst.
 - **Anführungszeichen** um die Liste nur in der `.env` von Compose. In `haben.env` der Quadlets und in den Feldern von Synology, TrueNAS, Unraid oder Coolify ohne, sonst lehnt die App die Liste ab.
 - **Grenzen:** nur `https://` mit Domain ohne Pfad, Namen bis 60 Zeichen, jede Adresse und jeder Name einmal, höchstens 50 Firmen; sonst startet die App nicht und nennt den Fehler im Log.
-- **Nach einer Änderung** startest du die App jeder Instanz neu (`docker compose up -d`). Mit dem Werkzeug erledigt `firmen` beides.
+- **Nach einer Änderung** startest du die App jeder Instanz neu (`docker compose up -d`). Mit dem Werkzeug erledigt `firmen` beides, aber nur ohne Gruppen und ohne Firmenportal; sonst bricht es ab und ändert nichts.
+
+### Mit SSO je Person
+
+Mit [SSO](installation-sso.md) kann hinter der Adresse die Inhaber-Gruppe der Firma stehen. Dann sieht jede Person nur die Firmen, in deren Gruppe sie beim Anmeldedienst ist, und ein Klick meldet sie dort an, mit bestehender Sitzung beim Anmeldedienst meist ohne Rückfrage:
+
+```dotenv
+HABEN_FIRMEN='Studio Nord|https://nord.example.de|haben-nord-inhaber|#1D4ED8;Werkstatt Süd|https://werkstatt.example.de|haben-werkstatt-inhaber'
+```
+
+- **Gruppe:** `OIDC_GROUP_INHABER` der jeweiligen Instanz, ohne Leerzeichen und jede nur einmal. Gruppen brauchen `OIDC_ONLY=true`, sonst startet die App nicht. Einträge ohne Gruppe sieht jeder Inhaber.
+- **Alle Gruppen:** Der Anmeldedienst muss jeder Instanz auch die Gruppen der anderen Firmen nennen. Bei Microsoft Entra ID mit App-Rollen legst du dafür in jeder App-Registrierung die Inhaber-Rollen aller Firmen an und weist sie dort den Inhabern der jeweiligen Firma zu ([Einrichtung der Rollen](installation-sso.md#scopes-und-andere-anbieter)).
+- **Farbe (optional):** `#RRGGBB` für die Kachel vor dem Namen. Hilft, wenn Firmen mit demselben Buchstaben anfangen.
+- **Änderungen** an Gruppen und neue Firmen in der Liste wirken bei der nächsten Anmeldung sofort, sonst mit der nächsten Prüfung nach 15 Minuten ([Höchstens 15 Minuten alte Berechtigungen](installation-sso.md#höchstens-15-minuten-alte-berechtigungen)).
+- **Datenschutz:** An der Sitzung stehen nur die Adressen der eigenen Firmen, keine Gruppen; die übrigen Firmen schickt der Server nicht an den Browser.
 
 ## Firmenportal
 
-Mit [SSO](installation-sso.md) geht es auch ohne Liste in jeder Instanz: Das Firmenportal (Image `tristanteu/haben-firmenportal`) läuft unter einer eigenen Adresse. Wer sich dort anmeldet, sieht die Firmen, in deren Inhaber-Gruppe er beim Anmeldedienst ist, und wechselt mit einem Klick dorthin; die Instanz meldet beim selben Anmeldedienst meist ohne Rückfrage an. In Haben steht dann statt **Firma wechseln** die Zeile **Zum Firmenportal**. Ob jemand eine Firma sieht, entscheiden die Gruppen beim Anmeldedienst, ohne Neustart der Instanzen.
+Mit [SSO](installation-sso.md) geht es auch ohne Liste in jeder Instanz: Das Firmenportal (Image `tristanteu/haben-firmenportal`) läuft unter einer eigenen Adresse. Wer sich dort anmeldet, sieht die Firmen, in deren Inhaber-Gruppe er beim Anmeldedienst ist, und wechselt mit einem Klick dorthin; die Instanz meldet beim selben Anmeldedienst meist ohne Rückfrage an. In Haben steht dann in der Navigation die Zeile **Zum Firmenportal**. Nennt `HABEN_FIRMEN` andere Firmen, die die Person sehen darf, ist sie stattdessen der letzte Eintrag im [Dropdown](#firma-wechseln). Ob jemand eine Firma sieht, entscheiden die Gruppen beim Anmeldedienst, ohne Neustart der Instanzen.
 
 Das Firmenportal hat keine Datenbank und hält keine Buchhaltungsdaten. Es kennt nur Namen, Adressen, Gruppen, Farbe und Logo der Firmen und für 15 Minuten die Sitzung der angemeldeten Person; danach fragt es den Anmeldedienst erneut. **Abmelden** meldet auch beim Anmeldedienst ab, wenn er das anbietet (Keycloak ja, Authelia nicht). Die Grenze für Anmeldeversuche zählt wie in Haben je Client-Adresse aus `X-Forwarded-For` ([Eigener Reverse Proxy](installation.md#eigener-reverse-proxy)).
 
@@ -273,7 +287,7 @@ Einrichten:
 
 1. **Client beim Anmeldedienst:** ein eigener vertraulicher Client wie für eine Instanz ([Authelia konfigurieren](installation-sso.md#authelia-konfigurieren)), mit `client_id: haben-firmenportal` und `redirect_uris: [https://firmenportal.example.de/callback]`. Bietet der Anmeldedienst eine Abmeldung an, trägst du zusätzlich `https://firmenportal.example.de/?abgemeldet=dienst` als Rückweg nach dem Abmelden ein (Keycloak: „Valid post logout redirect URIs“).
 2. **Firmenportal starten:** Mit dem [Werkzeug](#mit-dem-werkzeug) übernimmt `portal firmenportal.example.de --oidc-issuer … --oidc-client-id haben-firmenportal --oidc-client-secret-stdin` diesen und den nächsten Schritt; danach genügt `portal` ohne Angaben. Von Hand kopierst du `deploy/firmenportal/compose.yml` und `deploy/firmenportal/firmenportal.env.example` (als `.env`) in ein eigenes Verzeichnis, legst daneben ein Verzeichnis `logos/` an (auch ohne Logos), trägst die Werte ein und startest mit `docker compose up -d`. Es lauscht auf `127.0.0.1:3010`; dein Reverse Proxy leitet die Adresse des Firmenportals dorthin.
-3. **In jeder Instanz:** `HABEN_FIRMENPORTAL_URL=https://firmenportal.example.de` in die `.env` und die App neu starten. `HABEN_FIRMEN` bleibt dort leer; beides zusammen und `HABEN_FIRMENPORTAL_URL` ohne `OIDC_ONLY=true` lehnt Haben beim Start ab.
+3. **In jeder Instanz:** `HABEN_FIRMENPORTAL_URL=https://firmenportal.example.de` in die `.env` und die App neu starten. Ohne `OIDC_ONLY=true` lehnt Haben das beim Start ab. `HABEN_FIRMEN` darf daneben stehen, am besten [mit Gruppen](#mit-sso-je-person); eine Firma ohne Gruppe sähe jeder Inhaber, deshalb leert `portal` jede Liste, in der ein Eintrag keine Gruppe hat.
 
 ```dotenv
 PORTAL_FIRMEN='Studio Nord|https://nord.example.de|haben-nord-inhaber|#1D4ED8|nord.png;Werkstatt Süd|https://werkstatt.example.de|haben-werkstatt-inhaber'

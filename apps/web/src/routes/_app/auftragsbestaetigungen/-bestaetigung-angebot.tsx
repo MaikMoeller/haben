@@ -15,7 +15,7 @@ import { FixedValue } from "../../../components/FixedValue.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { EINZEILIG_AB, usePositionenBreite } from "../../../components/InvoiceEditorLines.tsx";
 import { LineHeader } from "../../../components/LineHeader.tsx";
-import type { NewConfirmation } from "./neu.tsx";
+import type { NewConfirmation } from "./-bestaetigung-zustand.ts";
 
 /* Positionen und Teilmengen der Auftragsbestätigung aus einem Angebot (#3182) */
 

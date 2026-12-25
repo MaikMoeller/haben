@@ -1,5 +1,5 @@
 import {
-  type AccountPurpose,
+  type KontoArt,
   type Rechtsform,
   aufKontoAngeboten,
   direktBuchungenFuerKonto,
@@ -16,16 +16,16 @@ import { storePayoutView } from "../modules/stores/index.ts";
  * Auswahl für den Zuordnungsdialog im Bankabgleich: die Kategorien, die ohne Beleg gehen (#324), mit der Nummer
  * ihres Sachkontos, und die eigenen Aufwandskonten der Firma (#270). Gefiltert wird am Feld, nicht hier.
  */
-export async function zuordnungAuswahl(zweck: AccountPurpose | null) {
+export async function zuordnungAuswahl(konto: KontoArt | null) {
   const { kontenrahmen } = await loadCompany();
   return {
-    kategorien: kategorienMitKonto(direktKategorienFuerKonto(zweck), kontenrahmen),
+    kategorien: kategorienMitKonto(direktKategorienFuerKonto(konto), kontenrahmen),
     ownAccounts: (await ownAccountsOverview()).accounts,
   };
 }
 
 /** Dieselben Details und kontobezogenen Buchungsarten beim ersten Laden und beim Wechsel des Umsatzes. */
-export async function umsatzZuordnung(detail: Awaited<ReturnType<typeof transactionDetail>>, zweck: AccountPurpose, rechtsform: Rechtsform) {
+export async function umsatzZuordnung(detail: Awaited<ReturnType<typeof transactionDetail>>, konto: KontoArt, rechtsform: Rechtsform) {
   return {
     detail: detail
       ? {
@@ -40,9 +40,9 @@ export async function umsatzZuordnung(detail: Awaited<ReturnType<typeof transact
           auszug: await auszugZumUmsatz(detail.transaction.id),
         }
       : null,
-    // Auf einem privaten Konto entfallen vier Angebote (#873)
-    directKinds: direktBuchungenFuerKonto(rechtsform, zweck).map((value) => ({ value, label: directBookingLabel(value, rechtsform) })),
-    ueberzahlungAngeboten: aufKontoAngeboten("ueberzahlung", zweck),
-    ...(await zuordnungAuswahl(zweck)),
+    // Auf einem privaten Konto entfallen Angebote (#873), bei einem Zahlungsdienstleister bleiben die Gebühren (#2864)
+    directKinds: direktBuchungenFuerKonto(rechtsform, konto).map((value) => ({ value, label: directBookingLabel(value, rechtsform) })),
+    ueberzahlungAngeboten: aufKontoAngeboten("ueberzahlung", konto.purpose),
+    ...(await zuordnungAuswahl(konto)),
   };
 }

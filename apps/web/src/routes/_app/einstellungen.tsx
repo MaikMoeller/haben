@@ -70,12 +70,14 @@ import { NavMarkCard } from "../../components/NavMarkCard.tsx";
 import { getOwnAccounts } from "../../server/functions/eigene-konten.ts";
 import { getBetriebe, getCostCenters } from "../../server/functions/kostenstellen.ts";
 import { SettingsHead, SettingsNav } from "../../components/SettingsNav.tsx";
-import { loadStammdaten, StammdatenBereich } from "./-stammdaten-bereich.tsx";
+import { StammdatenBereich } from "./-stammdaten-bereich.tsx";
+import { loadStammdaten } from "./-stammdaten-daten.ts";
 import { getBankverbindungen } from "../../server/functions/bankverbindungen.ts";
 import { TaxpayerForm } from "./-einstellungen-steuerpflichtige.tsx";
 import { CertificateForm, EricCard } from "./-einstellungen-elster.tsx";
 import { ElsterMeldungenCard } from "../../components/ElsterMeldungenCard.tsx";
-import { ladeVerbindungen, VerbindungenBereich, verbindungenStyles, type VerbindungenSuche } from "./-verbindungen-bereich.tsx";
+import { VerbindungenBereich } from "./-verbindungen-bereich.tsx";
+import { ladeVerbindungen, verbindungenStyles, type VerbindungenSuche } from "./-verbindungen-daten.ts";
 import { loadGestaltung } from "./-einstellungen-gestaltung.ts";
 import { GestaltungBereich } from "./-einstellungen-gestaltung-bereich.tsx";
 

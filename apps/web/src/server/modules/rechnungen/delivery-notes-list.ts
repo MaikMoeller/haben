@@ -1,7 +1,7 @@
 import { kalenderjahrZeitraum } from "@haben/core";
 import { and, between, count, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { db, schema } from "../../db/index.ts";
+import { db, schema, type Db, type Tx } from "../../db/index.ts";
 
 /*
  * Alle Lieferscheine für die Liste unter Verkauf (#2927), dazu Storno und Ersatz festgeschriebener Lieferscheine (#2711),
@@ -19,15 +19,15 @@ const predecessors = alias(finals, "predecessor");
  * Storno und Ersatz dieser festgeschriebenen Lieferscheine: Datum des Stornos, Nummer des Lieferscheins, der sie ersetzt.
  * In eigenen Abfragen, weil Drizzle in einer Unterabfrage die äußere id nicht qualifiziert.
  */
-export async function cancellationsAndReplacements(ids: string[]) {
+export async function cancellationsAndReplacements(ids: string[], q: Db | Tx = db) {
   const [cancellationRows, replacementRows] = await Promise.all([
     ids.length
-      ? db
+      ? q
           .select({ deliveryNoteId: schema.deliveryNoteCancellations.deliveryNoteId, date: schema.deliveryNoteCancellations.date })
           .from(schema.deliveryNoteCancellations)
           .where(inArray(schema.deliveryNoteCancellations.deliveryNoteId, ids))
       : [],
-    ids.length ? db.select({ id: finals.id, replacesId: finals.replacesId, number: finals.number }).from(finals).where(inArray(finals.replacesId, ids)) : [],
+    ids.length ? q.select({ id: finals.id, replacesId: finals.replacesId, number: finals.number }).from(finals).where(inArray(finals.replacesId, ids)) : [],
   ]);
   const cancelledOn = new Map(cancellationRows.map((row) => [row.deliveryNoteId, row.date]));
   const replacementOf = new Map(replacementRows.map((row) => [row.replacesId!, { id: row.id, number: row.number }]));

@@ -1,11 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
-import { archiveTargetSchema, deleteArchiveTarget, deliverInvoices, saveArchiveTarget } from "../modules/ablage/index.ts";
+import { requireFreshLogin } from "../frische-anmeldung.ts";
+import { archiveTargetChanged, archiveTargetSchema, deleteArchiveTarget, deliverInvoices, saveArchiveTarget } from "../modules/ablage/index.ts";
 import { authMiddleware } from "../middleware.ts";
 
 export const saveArchiveTargetFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(archiveTargetSchema)
   .handler(async ({ data, context }) => {
+    if (await archiveTargetChanged(data)) requireFreshLogin(context.user.signedInAt, "Adresse, Kopfzeile und Zusatzfelder der Ablage änderst du");
     await saveArchiveTarget(context.user.id, data);
     return { ok: true };
   });

@@ -17,6 +17,8 @@ export function useGebuehrZeilen<T extends { id: string; bankAccountId: string; 
   return { zeilen, sichtbar, index: sichtbar.findIndex((t) => t.id === selectedId) };
 }
 
+export type GebuehrZeilen<T extends Parameters<typeof useGebuehrZeilen>[0][number]> = ReturnType<typeof useGebuehrZeilen<T>>;
+
 /** Betrag des Umsatzes mit Vorzeichen, bei einer Zahlung mit Gebühr darunter die Gebühr */
 export function UmsatzBetrag({ betrag, gebuehr }: { betrag: number; gebuehr: number | null }) {
   return (

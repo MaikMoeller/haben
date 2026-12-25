@@ -1,7 +1,7 @@
 import { formatEuro, formatRateMonth, providerMatcher } from "@haben/core";
 import { and, asc, eq, inArray, like, or } from "drizzle-orm";
 import { z } from "zod";
-import { allocateExchangeDifferenceIn, allocateTransferIn, BankError, storeStatement } from "../bank/index.ts";
+import { abrufbaresKonto, allocateExchangeDifferenceIn, allocateTransferIn, BankError, storeStatement } from "../bank/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { bankDuplicateProposalEligibleSql, bankOpenAmountSql } from "../../db/bank-open.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
@@ -39,7 +39,7 @@ async function storeAccount(q: typeof db | Tx, store: Store) {
   const [account] = await q
     .select({ id: schema.bankAccounts.id, name: schema.bankAccounts.name })
     .from(schema.bankAccounts)
-    .where(and(eq(schema.bankAccounts.purpose, "zahlungsdienstleister"), eq(schema.bankAccounts.provider, store)))
+    .where(abrufbaresKonto(store))
     .orderBy(asc(schema.bankAccounts.createdAt))
     .limit(1);
   return account ?? null;

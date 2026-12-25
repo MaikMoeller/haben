@@ -1,4 +1,4 @@
-import { SEV_FEED_NOTE, sevFeedTypeLabel } from "@haben/import";
+import { sevFeedTypeLabel } from "@haben/import";
 import { and, asc, between, eq, inArray, isNotNull } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { listDeletedSevdeskContacts } from "../stammdaten/index.ts";
@@ -6,6 +6,7 @@ import { csv } from "./csv.ts";
 import type { ArchiveFile } from "./export-zip.ts";
 import { groupBy } from "./group-by.ts";
 import { yearEnd, yearStart } from "./jahr.ts";
+import { createOf, latestContactNotes } from "./sevdesk-notizen.ts";
 import { legacyContactFields } from "./sevdesk-zusatzdaten.ts";
 
 /*
@@ -81,8 +82,6 @@ export async function contactsBySevdeskId(ids: string[]) {
   return [...deleted, ...contacts];
 }
 
-const createOf = (e: Entry) => (typeof e.raw.create === "string" ? e.raw.create : "");
-
 /** Zeitpunkt aus sevDesk („…+01:00“) in UTC wie die übrigen Zeitpunkte im Archiv; Unlesbares unverändert */
 export const utc = (value: string) => {
   const time = Date.parse(value);
@@ -139,14 +138,9 @@ export async function* sevdeskHistoryFiles(year: number): AsyncGenerator<Archive
 
 /** Notizen an Kontakten als Text, je Kontakt; von einer bearbeiteten Notiz die jüngste Fassung, die früheren in verlauf.csv */
 function contactNotes(entries: Entry[], refs: Map<string, string>): string | null {
-  const latest = new Map<string, Entry>();
-  for (const e of entries) {
-    if (e.objectName !== "Contact" || e.typeId !== SEV_FEED_NOTE) continue;
-    const known = latest.get(e.externalId);
-    if (!known || Date.parse(e.sourceUpdated) > Date.parse(known.sourceUpdated)) latest.set(e.externalId, e);
-  }
-  if (latest.size === 0) return null;
-  const blocks = [...groupBy([...latest.values()], (e) => e.objectId)].map(([contactId, notes]) => {
+  const latest = latestContactNotes(entries);
+  if (latest.length === 0) return null;
+  const blocks = [...groupBy(latest, (e) => e.objectId)].map(([contactId, notes]) => {
     const head = `${refs.get(`Contact/${contactId}`) ?? "Kontakt ohne Gegenstück in Haben"} (sevDesk-Kontakt ${contactId})`;
     const lines = notes
       .sort((a, b) => createOf(a).localeCompare(createOf(b)))

@@ -14,7 +14,7 @@ import type { InvoiceEditorFigures } from "./use-invoice-editor-figures.ts";
 // Speichern, Festschreiben, Entwurf als PDF, Kopieren und Löschen
 
 export function useInvoiceEditorPersist(editor: InvoiceEditorFigures) {
-  const { anhangLaeuft, dirty, id, initialId, kind, pruefe, quote, reload, run, setDirty, setNotice, shownVersion, variant } = editor;
+  const { anhangLaeuft, dirty, id, initialId, kind, pruefeEntwurf, quote, reload, run, setDirty, setNotice, shownVersion, variant } = editor;
   const navigate = useNavigate();
   const save = useServerFn(saveInvoiceDraft);
   const remove = useServerFn(removeInvoiceDraft);
@@ -47,7 +47,7 @@ export function useInvoiceEditorPersist(editor: InvoiceEditorFigures) {
 
   const onSave = (event: FormEvent) => {
     event.preventDefault();
-    if (!pruefe(["contact"])) return;
+    if (!pruefeEntwurf(["contact"])) return;
     void run(async () => {
       const savedId = await persist();
       if (initialId === null) {
@@ -63,7 +63,7 @@ export function useInvoiceEditorPersist(editor: InvoiceEditorFigures) {
 
   // Entwurf als PDF aus dem gespeicherten Stand: Ungespeichertes erst speichern, damit das PDF zeigt, was im Formular steht
   const onDraftPdf = () => {
-    if (!pruefe()) return;
+    if (!pruefeEntwurf()) return;
     void run(async () => {
       const saving = dirty || id === null;
       const savedId = saving ? await persist(undefined, gezeigterAbzug(editor)) : id;
@@ -80,7 +80,7 @@ export function useInvoiceEditorPersist(editor: InvoiceEditorFigures) {
   // Kopieren aus dem gespeicherten Stand wie beim PDF: Ungespeichertes erst speichern, damit die Kopie zeigt, was im Formular steht
   // Nur ein gespeicherter Entwurf; ob die Art sich kopieren lässt, entscheidet useInvoiceCopy
   const copySource = initialId ? { id: initialId, kind, variant } : null;
-  const prepareCopy = { pruefe, speichern: async () => (dirty ? persist() : initialId) };
+  const prepareCopy = { pruefe: () => pruefeEntwurf(), speichern: async () => (dirty ? persist() : initialId) };
 
   const deleteNow = () => {
     void run(async () => {

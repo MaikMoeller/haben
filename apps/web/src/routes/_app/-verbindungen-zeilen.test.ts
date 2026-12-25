@@ -77,6 +77,21 @@ describe("Verbindungen: Zustimmung für ein stillgelegtes Konto (#2899)", () => 
   });
 });
 
+describe("Verbindungen: Konto bei einem Zahlungsdienstleister als Privatkonto (#2864)", () => {
+  it.each([
+    ["zahlungsdienstleister", "PayPal · Datei"],
+    ["privat", "PayPal · Datei · Privatkonto"],
+  ] as const)("Zweck %s: Unterzeile „%s“", (purpose, kennung) => {
+    const karte = { id: "pp", name: "PayPal", gruppe: "zahlungsdienstleister", quelle: "", offen: 0, status: null, zugang: null, fehler: null };
+    const data = {
+      ...seite("aktiv"),
+      accounts: [{ id: "pp", iban: null, provider: "paypal", purpose, openByDefault: false }],
+      karten: { karten: [karte] },
+    } as unknown as Seite;
+    expect(zeilenDerGruppe(data, "zahlungsdienstleister").map((z) => z.kennung)).toEqual([kennung]);
+  });
+});
+
 describe("Verbindungen ohne Kontostand und Dateiimport", () => {
   it.each([null, { text: "Veraltet", tone: "warn", emphasis: "notice", detail: null }] as const)("zeigt auch bei Status %j keinen Importknopf", (status) => {
     const html = renderToStaticMarkup(

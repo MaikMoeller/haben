@@ -3,14 +3,14 @@
  * (Navigation, Umleitung) nehmen dieselben Regeln.
  */
 
-/** Der Inhaber (genau einer, alle Rechte), die Steuerberatung (nur lesen) und „vertrieb“ (Angebote und Rechnungsentwürfe, #607) */
+/** Inhaber (alle Rechte, mindestens einer), die Steuerberatung (nur lesen) und „vertrieb“ (Angebote und Rechnungsentwürfe, #607) */
 export const ROLLEN = ["inhaber", "steuerberatung", "vertrieb"] as const;
 export type Rolle = (typeof ROLLEN)[number];
 
 export const ROLLEN_LABEL: Record<Rolle, string> = { inhaber: "Inhaber", steuerberatung: "Steuerberatung", vertrieb: "Angebote und Rechnungen" };
 
-/** Rollen, die nur über eine Einladung entstehen */
-export const EINLADBARE_ROLLEN = ["steuerberatung", "vertrieb"] as const;
+/** Rollen für eine Einladung. Der erste Inhaber entsteht bei der Einrichtung, weitere so (#3937) */
+export const EINLADBARE_ROLLEN = ["steuerberatung", "vertrieb", "inhaber"] as const;
 export type EinladbareRolle = (typeof EINLADBARE_ROLLEN)[number];
 
 /**
@@ -42,8 +42,9 @@ const STEUERBERATUNG_SEITEN = [
   /^\/auswertungen$/,
   /^\/auswertungen\/bwa$/,
   /^\/auswertungen\/kunden$/,
-  /^\/auswertungen\/liquiditaet$/,
+  /^\/auswertungen\/liquiditaet(\/rueckblick)?$/,
   /^\/auswertungen\/vertraege$/,
+  /^\/auswertungen\/vorpruefung$/,
   /^\/buchungen$/,
   /^\/konten$/,
   /^\/konten\/\d{4,8}$/,
@@ -69,7 +70,7 @@ const VERTRIEB_SEITEN = [
 /** Startseite je Rolle, die nicht Inhaber ist */
 export const STEUERBERATUNG_START = "/steuerberatung" as const;
 export const VERTRIEB_START = "/angebote" as const;
-export const startseite = (role: string) => (role === "vertrieb" ? VERTRIEB_START : role === "steuerberatung" ? STEUERBERATUNG_START : "/");
+export const startseite = (role: string) => (role === "vertrieb" ? VERTRIEB_START : role === "steuerberatung" ? STEUERBERATUNG_START : ("/" as const));
 
 const passt = (seiten: RegExp[], pathname: string) => {
   const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;

@@ -2,13 +2,15 @@ import {
   computeUstva,
   filingPeriodOfMonth,
   frequencyAt,
+  kleinunternehmerAm,
   monthOfDate,
   monthsOfPeriod,
-  openFilingPeriod,
+  openFilingPeriods,
   parsePeriodKey,
   periodLabel,
   periodMatchesFrequency,
   suggestFrequency,
+  wechseltZurRegelbesteuerung,
   type Cents,
   type FrequencySuggestion,
   type VatFrequency,
@@ -19,7 +21,7 @@ import {
 import { and, eq, gte } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { beginnDerBuecher } from "../buchhaltung/index.ts";
-import { type Company, kleinunternehmerHistory, lastDayOfMonth, loadCompany } from "../stammdaten/index.ts";
+import { type Company, kleinunternehmerHistory, kleinunternehmerStand, lastDayOfMonth, loadCompany, loadFrequencies } from "../stammdaten/index.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { computeVatFigures } from "./vat-figures.ts";
 import { VatError } from "./vat.ts";
@@ -30,6 +32,8 @@ import { VatError } from "./vat.ts";
  * Einstellung, zu der eine gesendete nicht mehr passt, lehnt Haben ab.
  */
 
+export { loadFrequencies };
+
 /**
  * Der Voranmeldungszeitraum, zu dem ein Tag gehört, nach der Einstellung benannt („Januar 2026“, „1. Quartal 2026“); null,
  * wenn für den Monat keine Voranmeldung abzugeben ist
@@ -38,13 +42,6 @@ export async function voranmeldungDesTags(datum: string, q: Db | Tx = db): Promi
   const monat = monthOfDate(datum);
   const zeitraum = filingPeriodOfMonth(monat, frequencyAt(await loadFrequencies(q), monat));
   return zeitraum ? periodLabel(zeitraum) : null;
-}
-
-export async function loadFrequencies(q: Db | Tx = db): Promise<VatFrequencySetting[]> {
-  return q
-    .select({ year: schema.vatFrequencies.year, fromMonth: schema.vatFrequencies.fromMonth, frequency: schema.vatFrequencies.frequency })
-    .from(schema.vatFrequencies)
-    .orderBy(schema.vatFrequencies.year, schema.vatFrequencies.fromMonth);
 }
 
 /**
@@ -70,17 +67,22 @@ export async function ersterVoranmeldungszeitraum(today: string, q: Db | Tx = db
 }
 
 /**
- * Der älteste abgelaufene Zeitraum ohne Abgabe ab `voranmeldungenAb`, wie bei den Fristen (#2103); null, wenn alle
- * abgegeben sind. Für /umsatzsteuer; `today` als JJJJ-MM-TT.
+ * Die abgelaufenen Zeiträume ohne Abgabe ab `voranmeldungenAb`, älteste zuerst, wie bei den Fristen (#2103); leer, wenn alle
+ * abgegeben sind. `today` als JJJJ-MM-TT.
  */
-export async function aeltesterOffenerZeitraum(today: string): Promise<VatPeriod | null> {
+export async function offeneZeitraeume(today: string): Promise<VatPeriod[]> {
   const [settings, start, abgegeben, kleinunternehmerAm] = await Promise.all([
     loadFrequencies(),
     ersterVoranmeldungszeitraum(today),
     abgegebeneZeitraeume(),
     kleinunternehmerHistory(),
   ]);
-  return openFilingPeriod(settings, parsePeriodKey(today.slice(0, 7))!, abgegeben, start, (m) => kleinunternehmerAm(lastDayOfMonth(m.year, m.month)));
+  return openFilingPeriods(settings, parsePeriodKey(today.slice(0, 7))!, abgegeben, start, (m) => kleinunternehmerAm(lastDayOfMonth(m.year, m.month)));
+}
+
+/** Der älteste abgelaufene Zeitraum ohne Abgabe, für /umsatzsteuer; null, wenn alle abgegeben sind */
+export async function aeltesterOffenerZeitraum(today: string): Promise<VatPeriod | null> {
+  return (await offeneZeitraeume(today))[0] ?? null;
 }
 
 export interface FrequencyInput {
@@ -144,6 +146,8 @@ export interface FrequencyOverview {
   previousYearTax: Cents | null;
   /** Jahr, in dem die Tätigkeit beginnt; null = unbekannt, ein älterer Betrieb */
   taetigkeitAb: number | null;
+  /** Kleinunternehmer in diesem Jahr laut Firmendaten: Die Regel für Neugründungen gilt dann nicht (#4038) */
+  kleinunternehmer: boolean;
   suggestion: FrequencySuggestion | null;
 }
 
@@ -159,6 +163,9 @@ export async function frequencyOverview(year: number, foundedOn: string | null, 
   const hasPreviousYear = firstEntry !== null && kalenderjahr(firstEntry) < year;
   const firstActivity = foundedOn?.slice(0, 7) ?? (beginn.eroeffnung ? null : firstEntry);
   const previousYearTax = hasPreviousYear ? await yearTax(year - 1) : null;
+  const stand = await kleinunternehmerStand();
+  const kleinunternehmer = kleinunternehmerAm(stand, lastDayOfMonth(year, 12));
+  const wechselVomKleinunternehmer = wechseltZurRegelbesteuerung(stand, year);
   return {
     year,
     own: all.filter((s) => s.year === year),
@@ -166,7 +173,8 @@ export async function frequencyOverview(year: number, foundedOn: string | null, 
     inherited: !all.some((s) => s.year === year) && all.some((s) => s.year < year),
     previousYearTax,
     taetigkeitAb: firstActivity === null ? null : kalenderjahr(firstActivity),
-    suggestion: suggestFrequency({ year, previousYearTax, firstActivity, firstEntry }),
+    kleinunternehmer,
+    suggestion: suggestFrequency({ year, previousYearTax, firstActivity, firstEntry, kleinunternehmer, wechselVomKleinunternehmer }),
   };
 }
 

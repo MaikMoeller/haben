@@ -25,6 +25,8 @@ export interface SessionUser {
   mitPasskey: boolean;
   /** Feste SSO-Berechtigungsfrist in Millisekunden seit Epoch; im Standardmodus null */
   ssoExpiresAt: number | null;
+  /** Adressen der Firmen aus HABEN_FIRMEN, die die letzte SSO-Prüfung freigegeben hat (#3918); im Standardmodus leer */
+  ssoCompanies: readonly string[];
 }
 
 /**
@@ -59,6 +61,7 @@ export async function sessionUser(headers: Headers): Promise<SessionUser | null>
     nurPasskey,
     mitPasskey,
     ssoExpiresAt: ssoOnly() && proof.ssoExpiresAt ? new Date(proof.ssoExpiresAt).getTime() : null,
+    ssoCompanies: (ssoOnly() && proof.ssoCompanies) || [],
   };
 }
 

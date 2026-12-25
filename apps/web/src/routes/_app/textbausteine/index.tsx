@@ -10,7 +10,8 @@ import { archiveTextBlock, getTextBlocks, removeTextBlock } from "../../../serve
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { neuParam, useNeuAusAdresse } from "../../../lib/use-neu-aus-adresse.ts";
-import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
+import { FilterLeiste, FilterSuche, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
+import { textInAdresse } from "../../../lib/text-in-adresse.ts";
 import { z } from "zod/mini";
 import { type Block, STANDARD_LABEL, TextBlockForm } from "./-formular.tsx";
 

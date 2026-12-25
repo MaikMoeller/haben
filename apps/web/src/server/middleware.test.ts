@@ -46,6 +46,7 @@ const konto = (id: string, role: SessionUser["role"]): SessionUser => ({
   nurPasskey: false,
   mitPasskey: false,
   ssoExpiresAt: Date.now() + 60_000,
+  ssoCompanies: [],
 });
 const inhaber = konto("inhaber", "inhaber");
 const steuerberatung = konto("stb", "steuerberatung");

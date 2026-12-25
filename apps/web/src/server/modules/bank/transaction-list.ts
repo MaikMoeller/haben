@@ -1,8 +1,8 @@
 // Umsatzliste eines oder mehrerer Konten mit Filter, Suche und Sortierung
 
 import { ganzOffen, gebuehrReferenzen, zahlungsReferenz } from "@haben/core";
-import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import { db, schema } from "../../db/index.ts";
+import { and, asc, gte, inArray, isNull, lte, or, type SQL, sql } from "drizzle-orm";
+import { db, schema, type Tx } from "../../db/index.ts";
 import {
   bankDuplicateConfirmedSql,
   bankDuplicatePendingSql,
@@ -16,7 +16,7 @@ import { bankTransactionMatch } from "./search.ts";
 import { automatischZugeordnetSql } from "./auto-zuordnung-kennzeichen.ts";
 import { nichtPrivat, privat } from "./privat-kennzeichnung.ts";
 
-type TransactionFilter = "offen" | "zugeordnet" | "alle";
+export type TransactionFilter = "offen" | "zugeordnet" | "alle";
 
 /** Suchtext der Liste, auf der Bankseite mit Zeitraum nach Buchungsdatum (#2330), beide Tage eingeschlossen */
 export type UmsatzSuche = string | UmsatzSucheFelder;
@@ -41,18 +41,25 @@ const offen = () => [sql`${openAmountSql} <> 0`, nichtPrivat()];
  * Zahl der offenen Umsätze eines Kontos, Zeile für Zeile wie `listTransactions` mit „offen“. `openCount` aus
  * `listAccounts` zählt beim Zahlungsdienstleister Zahlung und Gebühr als eine Zeile und passt deshalb nicht zum Blättern.
  */
-export async function countOpenTransactions(accountId: string): Promise<number> {
-  const [row] = await db
+export const countOpenTransactions = (accountId: string): Promise<number> => zaehleUmsaetze(bedingungen(accountId, "offen", ""));
+
+export async function zaehleUmsaetze(conditions: SQL[], q: Tx | typeof db = db): Promise<number> {
+  const [row] = await q
     .select({ n: sql<number>`count(*)::int` })
     .from(schema.bankTransactions)
-    .where(and(eq(schema.bankTransactions.bankAccountId, accountId), ...offen()));
+    .where(and(...conditions));
   return row?.n ?? 0;
 }
 
-/** Filter und Suche der Umsatzliste; mehrere Konten in „Alle Konten“ der Bankseite, wohin „Alle anzeigen“ der Schnellsuche führt (#617) */
-function bedingungen(accountIds: string | readonly string[], filter: TransactionFilter, suche: UmsatzSuche) {
+/** Mehrere Konten in „Alle Konten“ der Bankseite, wohin „Alle anzeigen“ der Schnellsuche führt (#617) */
+function bedingungen(accountIds: string | readonly string[], filter: TransactionFilter, suche: UmsatzSuche): SQL[] {
+  return [inArray(schema.bankTransactions.bankAccountId, typeof accountIds === "string" ? [accountIds] : [...accountIds]), ...umsatzFilter(filter, suche)];
+}
+
+/** Filter und Suche der Umsatzliste, ohne das Konto */
+export function umsatzFilter(filter: TransactionFilter, suche: UmsatzSuche): SQL[] {
   const { text: search, von, bis, richtung, dublette, ohneAuszug }: UmsatzSucheFelder = typeof suche === "string" ? { text: suche } : suche;
-  const conditions = [inArray(schema.bankTransactions.bankAccountId, typeof accountIds === "string" ? [accountIds] : [...accountIds])];
+  const conditions: SQL[] = [];
   if (filter === "offen") conditions.push(...offen());
   if (filter === "zugeordnet") conditions.push(sql`${openAmountSql} = 0`);
   if (von) conditions.push(gte(schema.bankTransactions.bookingDate, von));
@@ -86,11 +93,7 @@ export async function listenGrenze(
   if (geladen < UMSATZ_LISTENLIMIT) return null;
   const partner = geladen > UMSATZ_LISTENLIMIT;
   if (filter === "vorschlag") return { treffer: null, partner };
-  const [row] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(schema.bankTransactions)
-    .where(and(...bedingungen(accountIds, filter, search)));
-  const umsaetze = row?.n ?? 0;
+  const umsaetze = await zaehleUmsaetze(bedingungen(accountIds, filter, search));
   return umsaetze > geladen ? { treffer: umsaetze, partner } : null;
 }
 

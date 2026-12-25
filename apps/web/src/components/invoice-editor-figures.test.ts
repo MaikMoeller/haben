@@ -1,7 +1,7 @@
 import { discountInput } from "@haben/core";
 import { describe, expect, it } from "vitest";
 import { parseLine, positionsFehler, toLineState } from "../lib/editor-lines.ts";
-import { editorFieldErrors, editorNumber, editorPayment, previewTotalsOf } from "./invoice-editor-figures.ts";
+import { editorFieldErrors, editorNumber, editorPayment, pflichtfelderZumFestschreiben, previewTotalsOf } from "./invoice-editor-figures.ts";
 
 describe("Feste Rabatte der Korrekturauswahl im Editor (#3229)", () => {
   const position = { description: "Beratung", quantity: 1000, unit: "Std.", unitPrice: -12000, taxRate: 1900 as const };
@@ -29,6 +29,18 @@ describe("Feste Rabatte der Korrekturauswahl im Editor (#3229)", () => {
     const state = { kind, discountText: discountInput(discount), skontoRows: [], planRows: [], issueDate: "2026-11-12" };
     const lines = { parsed: [parseLine(toLineState({ ...position, unitPrice }))], deductionPreview: [], grossPrices: false, foreign: false };
     expect(editorPayment(state as never, lines as never, 0, true)).toMatchObject({ discountIssue: null, discount, previewNet, previewGross });
+  });
+});
+
+describe("Pflichtfelder der Artikel (#1142)", () => {
+  it.each([
+    ["rechnung", ["Seriennummer fehlt."]],
+    ["angebot", []],
+    ["korrektur", []],
+  ] as const)("%s verlangt zum Festschreiben %j", (kind, fehler) => {
+    const lines = [toLineState({ description: "Notebook", itemNumber: "NB-14", quantity: 1000, unit: "Stk.", unitPrice: 100, taxRate: 1900 })];
+    const articles = [{ number: "NB-14", description: "Notebook", descriptionEn: "", requiredFields: ["Seriennummer"] }];
+    expect(Object.values(pflichtfelderZumFestschreiben({ articles, kind, lines } as never))).toEqual(fehler);
   });
 });
 

@@ -4,8 +4,9 @@ import { type OwnAccount, suggestDirectBooking } from "./matching-direkt.ts";
 
 /*
  * Ausgleich der Kreditkartenabrechnung als Geldtransit (#521): Keine Seite nennt eine Gegen-IBAN. Die Texte stammen aus
- * den Beispielen im Issue #521 (DKB-VISA: „Ausgleich Kreditkarte gem…“) und in #554 (American Express:
- * „ZAHLUNG/ÜBERWEISUNG ERHALTEN BESTEN DANK“).
+ * den Beispielen im Issue #521 (DKB-VISA: „Ausgleich Kreditkarte gem…“, auf dem Bankkonto „KREDITKARTENABRECHNUNG VISA
+ * -ABR. …“; Grenke Bank: „MASTERCARD Abrechnung …“) und in #554 (American Express: „ZAHLUNG/ÜBERWEISUNG ERHALTEN BESTEN
+ * DANK“).
  */
 
 const konto = (id: string, purpose: OwnAccount["purpose"], iban: string | null = null): OwnAccount => ({ id, name: id, iban, purpose });
@@ -38,6 +39,67 @@ describe("Vorschlag zum Kartenausgleich (#521)", () => {
     for (const zweck of ["Ausgleich Kreditkarte gem. Abrechnung", "Kreditkartenabrechnung Dezember"]) {
       expect(suggestDirectBooking(tx(-119_00, zweck), giro, konten)).toMatchObject({ kind: "geldtransit", requiresCounterpart: true, kartenausgleich: true });
     }
+  });
+
+  it.each([
+    "KREDITKARTENABRECHNUNG VISA -ABR. 499898XXXXXX1234",
+    "MASTERCARD Abrechnung ERIKA BEISPIEL",
+    "Mastercard-Abrechnung 12/2026",
+    "mastercard  abrechnung",
+    "VISA ABRECHNUNG ERIKA BEISPIEL",
+    "  MASTERCARD Abrechnung MAX BEISPIEL",
+    "American Express Abrechnung ERIKA BEISPIEL",
+    "AMERICAN EXPRESS  ABRECHNUNG 12/2026",
+    "American  Express Abrechnung 12/2026",
+    "Amex-Abrechnung 12/2026",
+  ])("Abbuchung „%s“ gleicht die Karte aus", (zweck) => {
+    expect(suggestDirectBooking(tx(-119_00, zweck), giro, konten)).toMatchObject({ kind: "geldtransit", requiresCounterpart: true, kartenausgleich: true });
+    expect(suggestDirectBooking(tx(-119_00, zweck, { counterpartyName: "Beispielbank AG" }), giro, konten)).toMatchObject({ kartenausgleich: true });
+    // Von der Karte aus sucht Haben die Abbuchung mit demselben Muster
+    expect(kartenausgleichGegenkonten(karte, konten).passt({ purpose: zweck })).toBe(true);
+    // Der Text kann auch in der Gegenpartei stehen
+    expect(suggestDirectBooking(tx(-119_00, "", { counterpartyName: zweck }), giro, konten)).toMatchObject({ kartenausgleich: true });
+  });
+
+  it.each([
+    ["Kartenzahlung im Laden", "MASTERCARD Supermarkt Beispiel Musterstadt 04.01. 12:31"],
+    ["Kartenzahlung im Laden", "VISA Tankstelle Beispiel EUR 119,00"],
+    ["Kartenzahlung im Laden", "Restaurant Beispiel AMEX 04.01. 19:12"],
+    ["Kartenzahlung im Laden", "AMEX Restaurant Beispiel Musterstadt"],
+    ["Jahresgebühr", "American Express Mitgliedsbeitrag 2026"],
+    ["Gebühr je Abrechnung", "American Express Abrechnungsgebühr"],
+    ["Marke mit Zusatz im Wort", "Amexco Abrechnung 4711"],
+    ["Marke unvollständig", "American Abrechnung 4711"],
+    ["Marke erst im Text", "Reisekosten American Express Abrechnung folgt"],
+    ["Kauf mit der Debitkarte", "NR XXXX 4453 KAUFUMSATZ 27.11. Musterstadt DEEUR 119,00"],
+    ["Abrechnung des Stromanbieters", "Abrechnung Strom 2026 Vertrag 4711"],
+    ["Abrechnung, Kartenmarke weiter hinten", "Abrechnung 4711, zahlbar auch mit Mastercard oder VISA"],
+    ["Kartenmarke, Abrechnung weiter hinten", "MASTERCARD Jahresgebühr laut Abrechnung"],
+    ["Gebühr je Abrechnung", "VISA Abrechnungsgebühr"],
+    ["Wort endet auf Visa", "Reisevisa Abrechnung 4711"],
+    ["Visum", "E-Visa Abrechnung 4711"],
+    ["Visum", "Indien-Visa Abrechnung"],
+    ["Marke erst im Text", "Ihr Einkauf Visa Abrechnung folgt per Post"],
+    ["Marke erst im Text", "Händlerentgelt MASTERCARD Abrechnung 11/2026"],
+    ["Lastschrift", "Kundennummer 4711 Rechnung Oktober"],
+    ["Gehalt", "Lohn/Gehalt Dezember 2026 Abrechnung 12/2026"],
+    ["Finanzamt", "St.-Nr. 123/456/78901 UStVA 11/2026"],
+    ["PayPal", "PayPal Europe S.a.r.l. Ihr Einkauf bei Beispielshop"],
+    ["Kontoführung", "Abschluss per 31.12.2026"],
+  ])("%s ist kein Kartenausgleich: „%s“", (_fall, zweck) => {
+    expect(suggestDirectBooking(tx(-119_00, zweck), giro, konten)?.kartenausgleich).toBeUndefined();
+    expect(kartenausgleichGegenkonten(karte, konten).passt({ purpose: zweck })).toBe(false);
+  });
+
+  it("Kartenmarke am Ende der Gegenpartei und „Abrechnung“ am Anfang des Zwecks gehören nicht zusammen", () => {
+    expect(suggestDirectBooking(tx(-119_00, "Abrechnung 4711", { counterpartyName: "Beratung Visa" }), giro, konten)).toBeNull();
+  });
+
+  it("die Kartenmarke auf dem Bankkonto zählt nur bei einem Ausgang und nur mit eigener Karte", () => {
+    expect(suggestDirectBooking(tx(119_00, "MASTERCARD Abrechnung ERIKA BEISPIEL"), giro, konten)).toBeNull();
+    expect(suggestDirectBooking(tx(-119_00, "MASTERCARD Abrechnung ERIKA BEISPIEL"), giro, [giro, spar])).toBeNull();
+    // Auf der Karte selbst ist es kein Eingang aus dem Ausgleich
+    expect(suggestDirectBooking(tx(119_00, "MASTERCARD Abrechnung ERIKA BEISPIEL"), karte, konten)).toBeNull();
   });
 
   it("schlägt nichts vor bei Gutschrift eines Händlers, Ausgabe mit der Karte, Bankumsatz ohne Bezug oder ohne Karte", () => {

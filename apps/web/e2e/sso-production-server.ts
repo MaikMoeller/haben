@@ -4,13 +4,18 @@ import { request } from "node:http";
 import { createServer } from "node:https";
 import { mitVorab } from "./vorab.ts";
 
-/** TLS vor dem unveränderten Produktionsbuild, wie im Betrieb der Reverse Proxy. Nur im isolierten E2E-Lauf. */
+/**
+ * TLS vor dem unveränderten Produktionsbuild, wie im Betrieb der Reverse Proxy. Nur im isolierten E2E-Lauf. Die zweite Firma
+ * (playwright.sso-only.config.ts, #3918) nennt eigene Ports
+ */
+const AUSSEN = Number(process.env.SSO_E2E_PORT ?? 3218);
+const INNEN = Number(process.env.SSO_E2E_UPSTREAM_PORT ?? 3219);
 const befehl = process.env.SSO_E2E_SERVER_COMMAND!;
 // exec: kill() trifft den Server selbst, nicht nur die Shell
-const child = spawn("sh", ["-c", `exec ${befehl}`], { env: mitVorab(befehl, { ...process.env, PORT: "3219" }), stdio: "inherit" });
+const child = spawn("sh", ["-c", `exec ${befehl}`], { env: mitVorab(befehl, { ...process.env, PORT: String(INNEN) }), stdio: "inherit" });
 const proxy = createServer({ cert: readFileSync(process.env.SSO_E2E_TLS_CERT!), key: readFileSync(process.env.SSO_E2E_TLS_KEY!) }, (req, res) => {
   const upstream = request(
-    { hostname: "127.0.0.1", port: 3219, path: req.url, method: req.method, headers: { ...req.headers, "x-forwarded-proto": "https" } },
+    { hostname: "127.0.0.1", port: INNEN, path: req.url, method: req.method, headers: { ...req.headers, "x-forwarded-proto": "https" } },
     (response) => {
       res.writeHead(response.statusCode ?? 502, response.headers);
       response.pipe(res);
@@ -22,7 +27,7 @@ const proxy = createServer({ cert: readFileSync(process.env.SSO_E2E_TLS_CERT!), 
   });
   req.pipe(upstream);
 });
-proxy.listen(3218, "127.0.0.1");
+proxy.listen(AUSSEN, "127.0.0.1");
 child.on("exit", (code) => {
   proxy.close();
   process.exit(code ?? 1);

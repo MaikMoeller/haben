@@ -119,13 +119,13 @@ describe.skipIf(!testDatabaseUrl)("Zugang der Steuerberatung (Postgres)", () => 
     await expect(sql`update invitations set label = 'anders' where id = ${id}`).rejects.toThrow(/eingelöst oder zurückgezogen/);
   });
 
-  it("die Datenbank hält genau einen Inhaber und ändert keine Rolle", async () => {
-    await expect(sql`insert into "user" (id, name, email, role) values ('x', 'X', 'x@example.de', 'inhaber')`).rejects.toThrow(/user_inhaber_single/);
+  it("die Datenbank lässt weitere Inhaber nur über eine Einladung zu und ändert keine Rolle", async () => {
+    await expect(sql`insert into "user" (id, name, email, role) values ('x', 'X', 'x@example.de', 'inhaber')`).rejects.toThrow(/nur über eine Einladung/);
     await expect(sql`insert into "user" (id, name, email, role) values ('y', 'Y', 'y@example.de', 'admin')`).rejects.toThrow(/user_role/);
     await expect(sql`update "user" set role = 'steuerberatung' where id = ${ownerId}`).rejects.toThrow(/Rolle eines Kontos/);
-    await expect(
-      sql`insert into invitations (token_hash, role, label, created_by, expires_at) values ('h', 'inhaber', 'x', ${ownerId}, now())`,
-    ).rejects.toThrow(/invitations_role/);
+    await expect(sql`insert into invitations (token_hash, role, label, created_by, expires_at) values ('h', 'admin', 'x', ${ownerId}, now())`).rejects.toThrow(
+      /invitations_role/,
+    );
   });
 
   it("die Middleware schreibt einen unerwarteten Fehler mit seiner Fehler-ID unter server ins Log (#1860)", async () => {
@@ -201,7 +201,7 @@ describe.skipIf(!testDatabaseUrl)("Zugang der Steuerberatung (Postgres)", () => 
     expect((await route("export/$jahr", "", { jahr: "2026" })).status).toBe(401);
   }, 30_000);
 
-  it("Sperren beendet die Sitzungen und verhindert die Anmeldung; den Inhaber kann man weder sperren noch entfernen", async () => {
+  it("Sperren beendet die Sitzungen und verhindert die Anmeldung; der einzige Inhaber sperrt oder entfernt sich nicht selbst", async () => {
     const { token } = await invite();
     const stb = await signUp("gesperrt@example.de", { "x-haben-einladung": token });
     expect(await call(middleware.readMiddleware, stb.cookie, async () => "ok")).toMatchObject({ ok: true });
@@ -219,8 +219,8 @@ describe.skipIf(!testDatabaseUrl)("Zugang der Steuerberatung (Postgres)", () => 
     expect(await sql`select count(*)::int as n from "user" where id = ${stb.id}`).toEqual([{ n: 0 }]);
     expect(await call(middleware.readMiddleware, again, async () => "ok")).toMatchObject({ ok: false, status: 401 });
 
-    await expect(zugang.lockAccount(ownerId, ownerId)).rejects.toThrow(/Inhabers/);
-    await expect(zugang.removeAccount(ownerId, ownerId)).rejects.toThrow(/Inhabers/);
+    await expect(zugang.lockAccount(ownerId, ownerId)).rejects.toThrow(/anderer Inhaber/);
+    await expect(zugang.removeAccount(ownerId, ownerId)).rejects.toThrow(/anderer Inhaber/);
   });
 
   it("„vertrieb“ entsteht per Einladung, schreibt im Verkauf und erreicht weder Inhaber- noch Lesefunktionen (#607)", async () => {

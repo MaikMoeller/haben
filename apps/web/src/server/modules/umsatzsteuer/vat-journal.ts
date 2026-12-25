@@ -120,7 +120,7 @@ async function buchungenImZeitraum(period: VatPeriod, versteuerung: Versteuerung
   const rows = await buchungszeilenImZeitraum(q, start, end);
   const buchungen = new Map<string, Buchung>();
   const taxes = invoiceTaxReader(q);
-  const kette = kettenLeser(taxes, q);
+  await taxes.preload(rows.flatMap((r) => [r.invoiceId, r.zahlungFuer]));
   for (const r of rows) {
     let b = buchungen.get(r.id);
     if (!b) {
@@ -138,7 +138,7 @@ async function buchungenImZeitraum(period: VatPeriod, versteuerung: Versteuerung
           }
         : null;
       const mode = rechnung ? await taxes.postingMode(rechnung) : versteuerung;
-      const anfang = rechnung ? await taxes.original(rechnung) : r.zahlungFuer ? await kette(r.zahlungFuer) : null;
+      const anfang = rechnung ? await taxes.original(rechnung) : r.zahlungFuer ? await taxes.originalById(r.zahlungFuer) : null;
       const steuerfrei = !!anfang?.taxTreatment && STEUERFREI_NACH_LEISTUNG.includes(anfang.taxTreatment);
       b = {
         id: r.id,
@@ -270,21 +270,4 @@ function summeDerBuchungen<K>(
         for (const feld of IST_NACH_LEISTUNG) teil(anzahlungsanteil, g)[feld] += k[feld];
     }
   return { kennzahlenJeGruppe, zahlungsanteil, anzahlungsanteil, zahlungOhneAnzahlung };
-}
-
-/** Anfang der Kette einer Rechnung, an der eine Zahlung hängt, je Leser einmal geladen */
-function kettenLeser(taxes: ReturnType<typeof invoiceTaxReader>, q: Db | Tx) {
-  const geladen = new Map<string, ReturnType<typeof taxes.original>>();
-  return (id: string) => {
-    let anfang = geladen.get(id);
-    if (!anfang) {
-      anfang = q
-        .select({ id: schema.invoices.id, issueDate: schema.invoices.issueDate, correctsId: schema.invoices.correctsId })
-        .from(schema.invoices)
-        .where(eq(schema.invoices.id, id))
-        .then(([rechnung]) => taxes.original(rechnung!));
-      geladen.set(id, anfang);
-    }
-    return anfang;
-  };
 }

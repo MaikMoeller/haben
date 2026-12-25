@@ -6,6 +6,7 @@ import { linkSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { DEFAULT_OPTIONS } from "@haben/core";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { BEISPIELRECHNUNGEN } from "../src/beispielrechnungen.ts";
 import { buildEInvoice } from "../src/xml.ts";
@@ -62,7 +63,9 @@ for (const [name, doc] of Object.entries(BEISPIELRECHNUNGEN)) {
     const briefpapier = renderInvoicePdf(sampleDocument());
     const pruefung = await pruefeBriefpapierPdf(briefpapier);
     if (!pruefung.geeignet) throw new Error(`Das Test-Briefpapier ist ungeeignet: ${pruefung.gruende.join(" ")}`);
-    const hinterlegt = await briefpapierUnterlegen(pdf, briefpapier);
+    // Mit eigenem Rand neben dem Briefpapier (#665)
+    const { pdf: schmal } = await buildEInvoice({ ...doc, backgroundPdf: briefpapier, options: { ...DEFAULT_OPTIONS, backgroundMarginRight: 55 } });
+    const hinterlegt = await briefpapierUnterlegen(schmal, briefpapier);
     const briefpapierDatei = join(outDir, `${name}-briefpapier.pdf`);
     writeFileSync(briefpapierDatei, hinterlegt);
     files.push({ name: `${name}-briefpapier`, file: briefpapierDatei });

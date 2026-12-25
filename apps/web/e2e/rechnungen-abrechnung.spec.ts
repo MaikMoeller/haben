@@ -1,16 +1,18 @@
 import { expect, type Page, test } from "@playwright/test";
 import { currentDay, day, firstLink, YEAR } from "./daten.ts";
 import type { Durchlauf } from "./durchlaeufe.ts";
-import { axeVerstoesse, bestaetigen, durchlaufSeite, kundeWaehlen, ohneAxeVerstoesse, rechnungFestschreiben } from "./einrichtung.ts";
-import { editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
+import { axeVerstoesse, bestaetigen, durchlaufSeite, editorMenue, kundeWaehlen, ohneAxeVerstoesse, rechnungFestschreiben } from "./einrichtung.ts";
+import { editorAbschnittKopf, editorAbschnittOeffnen, editorAbschnittOffen } from "./editor-abschnitte.ts";
 import { abzugEinspielen } from "./abzug.ts";
+import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { optionList, pickOption } from "./pick-option.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { gehe, mitServerAufrufen, warteAufHydrierung, warteAufSeite } from "./warten.ts";
 
 /**
  * Abschnitt von rechnungen (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
- * Versand per E-Mail mit Anhängen, Abschlags- und Schlussrechnung, Leistungen und ihre Abrechnung, Verrechnung.
+ * Versand per E-Mail mit Anhängen, Abschlags- und Schlussrechnung, Lieferscheine, Verrechnung. Zeiteinträge und ihre Abrechnung
+ * prüft rechnungen-positionen.spec.ts.
  * Beginnt mit dem Abzug nach der Einrichtung mit drei Kunden und einer festgeschriebenen Rechnung in rechnungen.spec.ts
  * (e2e/abzug.ts).
  */
@@ -72,6 +74,7 @@ test("Rechnung per E-Mail: Zugang einrichten, Vorlagen mit Auswahl beim Versand 
   // Die Tage vor einer Frist sind Kontrollkästchen in einer Gruppe mit Feldnamen, keine Chips (#2112)
   const tage = zugang.getByRole("group", { name: "Tage vorher" });
   await tage.getByRole("checkbox", { name: "3 Tage vorher" }).check();
+  await sitzungAuffrischen(DURCHLAUF);
   await zugang.getByRole("button", { name: "Speichern" }).click();
   await expect(zugang.getByRole("status")).toHaveText("E-Mail-Zugang gespeichert.");
   await expect(zugang.getByLabel("Absendername")).toHaveValue("Max Mustermann IT");
@@ -327,7 +330,8 @@ test("Anhänge an der Rechnung: PDF hochladen, entfernen, festschreiben und beim
   await warteAufHydrierung(page);
   await expect(page.getByRole("region", { name: "Per E-Mail" })).toContainText(`Anhang: Rechnung-${number}-${BETRIEB}.pdf`);
 
-  // Nachreichen direkt in der Karte „Anhänge“: dauerhaft gespeichert, kein Entfernen-Knopf
+  // Nachreichen direkt im Abschnitt „Anhänge“, der mit einer Datei offen steht: dauerhaft gespeichert, kein Entfernen-Knopf
+  await editorAbschnittOffen(page, "Anhänge", true);
   await anhaenge.locator('input[type="file"]').setInputFiles([{ name: "nachtrag.pdf", mimeType: "application/pdf", buffer: attachmentPdf("Nachtrag") }]);
   await expect(anhaenge.getByText("nachtrag.pdf: angehängt.")).toBeVisible();
   await expect(anhaenge.getByRole("link", { name: "nachtrag.pdf (öffnet in neuem Tab)", exact: true })).toBeVisible();
@@ -484,6 +488,73 @@ test("Standardanhänge: AGB in den Einstellungen, jedes neue Angebot hat sie, im
   await expect(standard).toContainText("Keine Standardanhänge.");
 });
 
+test("Wiederkehrende Rechnung: Anhänge für jede und für die nächste Rechnung kommen am Termin an die Rechnung (#2165)", async () => {
+  await go("/rechnungen/wiederkehrend/neu");
+  await page.getByLabel("Name der Vorlage", { exact: true }).fill("Wartung mit Anhängen");
+  await kundeWaehlen(page, "Alpenblick Media AG · München");
+  await page.getByLabel("Nächste Rechnung am").fill(day(0));
+  await bezeichnungFeld(page, 1).fill("Wartung {monat}");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("80,00");
+  // Erst an der gespeicherten Vorlage, wie am Entwurf
+  await expect(page.getByRole("region", { name: "Anhänge an jeder Rechnung" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Vorlage anlegen" }).click();
+  await page.waitForURL(/\/rechnungen\/wiederkehrend\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  const vorlage = page.url();
+
+  // Hochladen baut das Formular nicht neu auf: Getipptes bleibt stehen
+  const name = page.getByLabel("Name der Vorlage", { exact: true });
+  await name.fill("Wartung mit zwei Anhängen");
+  const jede = await editorAbschnittOeffnen(page, "Anhänge an jeder Rechnung");
+  await jede.getByLabel("PDF-Anhänge auswählen").setInputFiles([{ name: "AGB.pdf", mimeType: "application/pdf", buffer: attachmentPdf("AGB Serie") }]);
+  await expect(jede.getByText("AGB.pdf: angehängt.")).toBeVisible();
+  const naechste = await editorAbschnittOeffnen(page, "Anhänge an der nächsten Rechnung");
+  const auswahl = naechste.getByLabel("PDF-Anhänge auswählen");
+  await auswahl.setInputFiles([
+    { name: "Nachweis.pdf", mimeType: "application/pdf", buffer: attachmentPdf("Nachweis Serie") },
+    { name: "falsch.pdf", mimeType: "application/pdf", buffer: attachmentPdf("Falsch Serie") },
+  ]);
+  await expect(editorAbschnittKopf(page, "Anhänge an der nächsten Rechnung")).toContainText("2 Dateien");
+  await auswahl.setInputFiles([{ name: "AGB-Kopie.pdf", mimeType: "application/pdf", buffer: attachmentPdf("AGB Serie") }]);
+  await expect(naechste.getByText("AGB-Kopie.pdf: hängt schon an dieser Vorlage.")).toBeVisible();
+  await naechste.getByRole("button", { name: "falsch.pdf entfernen" }).click();
+  await bestaetigen(page, "Entfernen");
+  await expect(naechste.getByText("falsch.pdf: entfernt.")).toBeVisible();
+  await expect(name).toHaveValue("Wartung mit zwei Anhängen");
+  expect(await axeVerstoesse(page)).toEqual([]);
+  const datei = await page.request.get((await jede.getByRole("link", { name: "AGB.pdf herunterladen" }).getAttribute("href"))!);
+  expect((await datei.body()).toString()).toContain("AGB Serie");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page.getByText("Gespeichert.", { exact: true })).toBeVisible();
+
+  await go("/rechnungen/wiederkehrend");
+  await page.getByRole("button", { name: "1 fällige jetzt anlegen" }).click();
+  await expect(page.getByRole("button", { name: /fällige jetzt anlegen/ })).toHaveCount(0);
+
+  // An der Vorlage bleibt nur, was jede Rechnung bekommt
+  await go(vorlage);
+  await expect(editorAbschnittKopf(page, "Anhänge an jeder Rechnung")).toContainText("1 Datei");
+  await expect(editorAbschnittKopf(page, "Anhänge an der nächsten Rechnung")).not.toContainText("Datei");
+  await page
+    .getByRole("region", { name: "Erzeugte Rechnungen" })
+    .getByRole("link", { name: /Entwurf/ })
+    .click();
+  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  const entwurf = await editorAbschnittOeffnen(page, "Anhänge");
+  for (const anhang of ["AGB.pdf", "Nachweis.pdf"]) await expect(entwurf.getByRole("button", { name: `${anhang} entfernen` })).toBeVisible();
+
+  // Aufräumen, damit die folgenden Tests weder Entwurf noch Vorlage finden
+  await editorMenue(page, "Entwurf löschen");
+  await bestaetigen(page, "Entwurf löschen");
+  await page.waitForURL(/\/rechnungen(?:\?.*)?$/);
+  await go(vorlage);
+  await editorMenue(page, "Vorlage löschen");
+  await bestaetigen(page, "Vorlage löschen");
+  await page.waitForURL(/\/rechnungen\/wiederkehrend(?:\?.*)?$/);
+  expect(pageErrors).toEqual([]);
+});
+
 test("Abschlagsrechnung festschreiben und Schlussrechnung vorbereiten", async () => {
   await go("/rechnungen/neu");
   await editorAbschnittOeffnen(page, "Rechnungsart, E-Rechnung und Sprache");
@@ -502,14 +573,22 @@ test("Abschlagsrechnung festschreiben und Schlussrechnung vorbereiten", async ()
   const number = (await page.getByRole("heading", { level: 1 }).textContent())!.replace("Abschlagsrechnung ", "").trim();
   // Lieferschein aus der Rechnung (#390): Entwurf mit ihren Positionen ohne Preise, festgeschrieben mit eigener Nummer
   const rechnungUrl = page.url();
-  // Die Karte „Lieferscheine“ an der Rechnung (#2995): noch keiner, der Knopf steht in ihr statt im Kopf
-  const lieferscheine = page.getByRole("region", { name: "Lieferscheine" });
+  // Der Abschnitt „Lieferscheine“ an der Rechnung (#2995): noch keiner, also zu; der Knopf steht darin statt im Kopf
+  await editorAbschnittOffen(page, "Lieferscheine", false);
+  await editorAbschnittOffen(page, "Anhänge", false);
+  const lieferscheine = await editorAbschnittOeffnen(page, "Lieferscheine");
   await expect(lieferscheine).toContainText("Noch kein Lieferschein. Ein neuer übernimmt die Positionen der Rechnung ohne Preise.");
   await expect(page.locator(".page-head").getByRole("button", { name: "Lieferschein anlegen" })).toHaveCount(0);
   await lieferscheine.getByRole("button", { name: "Lieferschein anlegen" }).click();
   await page.waitForURL(/lieferscheine\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1, name: "Lieferscheinentwurf" })).toBeVisible();
   await expect(page.getByRole("link", { name: `Rechnung ${number}` })).toBeVisible();
+  // Zurück im Verlauf zeigt der Router zuerst die alten Daten: Der Abschnitt geht auf, sobald der Lieferschein geladen ist
+  await page.goBack();
+  await expect(editorAbschnittKopf(page, "Lieferscheine")).toContainText("1 erfasst");
+  await editorAbschnittOffen(page, "Lieferscheine", true);
+  await lieferscheine.getByRole("link", { name: "Lieferschein ohne Nummer" }).click();
+  await page.waitForURL(/lieferscheine\/[0-9a-f-]{36}$/);
   const ausRechnung = page.getByRole("form", { name: "Lieferscheinentwurf" });
   await expect(ausRechnung.getByRole("combobox", { name: "Bezeichnung Position 1" })).toHaveValue("1. Abschlag Relaunch Website");
   await page.getByRole("button", { name: "Festschreiben" }).click();
@@ -594,341 +673,69 @@ test("Lieferschein anhängen: festgeschriebenen Lieferschein des Kunden wählen,
   expect(xml).toContain(`filename="Lieferschein-${nummer}.pdf"`);
 });
 
-test("Leistungen: Eintrag mit eigenem Stundensatz anlegen, ändern, nach Kunde filtern und löschen (#417)", async () => {
-  await go("/leistungen");
-  // Die Seite heißt Zeiteinträge, die Adresse bleibt /leistungen (#1253)
-  await expect(page.getByRole("heading", { level: 1, name: "Zeiteinträge" })).toBeVisible();
-  await expect(page).toHaveTitle("Zeiteinträge · Haben");
-  await expect(page.getByText("Hier stehen deine Zeiteinträge je Kunde.")).toBeVisible();
-  await page.locator(".page-head").getByRole("button", { name: "Neuer Eintrag" }).click();
-  const neu = page.getByRole("form", { name: "Neuer Eintrag" });
-  await neu.getByLabel("Kunde").selectOption({ label: "Rheinpixel GmbH" });
-  await neu.getByLabel("Dauer", { exact: true }).fill("1:30");
-  await neu.getByLabel(/Stundensatz/).fill("95");
-  await neu.getByLabel(/Tätigkeit/).fill("Konzept Datenmodell");
-  await neu.getByLabel(/Projekt/).fill("Relaunch Shop");
-  await neu.getByLabel(/Abrechenbare Dauer/).fill("1:00");
-  await neu.getByRole("button", { name: "Anlegen" }).click();
-  await expect(page.getByText("Eintrag angelegt.")).toBeVisible();
-
-  const liste = page.getByRole("region", { name: "Leistungsliste" });
-  await expect(liste).toContainText("Rheinpixel GmbH");
-  await expect(liste).toContainText("Konzept Datenmodell");
-  await expect(liste).toContainText("1:30 Std.");
-  await expect(liste).toContainText("Relaunch Shop");
-  // Berechnet wird die abrechenbare Stunde, nicht die erfassten 90 Minuten
-  await expect(liste).toContainText("abr. 1:00");
-  await expect(liste.getByTitle("abrechenbar")).toHaveText("abr.");
-  await expect(liste).toContainText("95,00");
-  await expect(liste).not.toContainText("142,50");
-  // Kopf und Zeilen teilen das Raster: „Betrag“ steht rechtsbündig über dem Betrag, nicht über den Knöpfen (#1547)
-  const kopfBetrag = await liste.locator(".table-row.head > div", { hasText: "Betrag" }).boundingBox();
-  const zelleBetrag = await liste.locator(".table-row:not(.head) > .num").nth(2).boundingBox();
-  expect(Math.round(kopfBetrag!.x + kopfBetrag!.width)).toBe(Math.round(zelleBetrag!.x + zelleBetrag!.width));
-  // Mit Eintrag: keine axe-Verstöße, am Handy nicht breiter als der Bildschirm
-  await ohneAxeVerstoesse(page, ["/leistungen"]);
-  await page.setViewportSize({ width: 1440, height: 900 });
-
-  // Dauer unlesbar: Meldung, nichts gespeichert
-  await liste.getByRole("button", { name: /bearbeiten/ }).click();
-  const aendern = page.getByRole("form", { name: "Eintrag ändern" });
-  await aendern.getByLabel("Dauer", { exact: true }).fill("abc");
-  await aendern.getByRole("button", { name: "Speichern" }).click();
-  await expect(aendern.getByLabel("Dauer", { exact: true })).toHaveAccessibleDescription(/Die Dauer ist nicht lesbar/);
-  await aendern.getByLabel("Dauer", { exact: true }).fill("2");
-  await aendern.getByLabel(/Abrechenbare Dauer/).fill("");
-  await aendern.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByText("Eintrag gespeichert.")).toBeVisible();
-  await expect(liste).toContainText("2:00 Std.");
-  await expect(liste).toContainText("190,00");
-
-  const filter = page.getByRole("search", { name: "Zeiteinträge filtern" });
-  await expect(filter.getByLabel("Kunde").getByRole("option", { name: "Nordwerk Software GmbH" })).toHaveCount(0);
-  const stand = filter.getByRole("group", { name: "Stand" });
-  const alle = stand.getByRole("link", { name: "Alle", exact: true });
-  await expect(alle).toHaveAttribute("aria-current", "page");
-  const jetzt = Date.now();
-  await page.clock.install({ time: jetzt });
-  await page.clock.pauseAt(jetzt + 1000);
-  await filter.getByLabel("Projekt").fill("Shop");
-  await expect(alle).toHaveAttribute("aria-current", "page");
-  await expect(alle).toHaveClass(/\bactive\b/);
-  const abgerechnet = stand.getByRole("link", { name: "Abgerechnet", exact: true });
-  const neuerTab = page.context().waitForEvent("page");
-  await abgerechnet.click({ modifiers: ["ControlOrMeta"] });
-  const ziel = await neuerTab;
-  await page.clock.runFor(350);
-  await expect(ziel).toHaveURL(
-    (url) => url.pathname === "/leistungen" && url.searchParams.get("projekt") === "Shop" && url.searchParams.get("stand") === "abgerechnet",
-  );
-  await expect(page).toHaveURL((url) => url.searchParams.get("projekt") === "Shop" && !url.searchParams.has("stand"));
-  await ziel.close();
-  await expect(filter.getByRole("status")).toHaveText("1 Zeiteintrag");
-  await expect(liste).toContainText("Konzept Datenmodell");
-  await filter.getByLabel("Tätigkeit").fill("Konzept");
-  await abgerechnet.click();
-  await page.clock.runFor(350);
-  await page.clock.resume();
-  await expect(page).toHaveURL(
-    (url) => url.searchParams.get("projekt") === "Shop" && url.searchParams.get("taetigkeit") === "Konzept" && url.searchParams.get("stand") === "abgerechnet",
-  );
-  await expect(abgerechnet).toHaveAttribute("aria-current", "page");
-  await expect(stand.locator("[aria-current]")).toHaveCount(1);
-  await expect(filter.getByRole("status")).toHaveText("0 von 1 Zeiteintrag");
-  await expect(liste).toContainText("Keine Einträge für diesen Filter.");
-  await liste.getByRole("link", { name: "Filter zurücksetzen" }).click();
-  await expect(liste).toContainText("Konzept Datenmodell");
-
-  // Nicht abrechenbar: erfasst, aber ohne Betrag
-  await liste.getByRole("button", { name: /bearbeiten/ }).click();
-  await page
-    .getByRole("form", { name: "Eintrag ändern" })
-    .getByLabel(/Nicht abrechenbar/)
-    .check();
-  await page.getByRole("form", { name: "Eintrag ändern" }).getByRole("button", { name: "Speichern" }).click();
-  await expect(liste).toContainText("nicht abrechenbar");
-  await expect(liste).toContainText("davon abrechenbar 0:00 Std. mit 0,00");
-
-  // Löschen fragt vorher nach; Abbrechen löscht nichts
-  await liste.getByRole("button", { name: /löschen/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Eintrag löschen?" });
-  await expect(dialog).toContainText("Rheinpixel GmbH");
-  await dialog.getByRole("button", { name: "Abbrechen" }).click();
-  await expect(liste).toContainText("Konzept Datenmodell");
-  await liste.getByRole("button", { name: /löschen/ }).click();
-  await page.getByRole("dialog", { name: "Eintrag löschen?" }).getByRole("button", { name: "Löschen" }).click();
-  await expect(page.getByText("Eintrag gelöscht.")).toBeVisible();
-  await expect(page.getByText("Hier stehen deine Zeiteinträge je Kunde.")).toBeVisible();
-});
-
-test("Leistungen mit Von und Bis: anlegen, Meldung über Mitternacht, ändern, zurück auf Dauer (#2572)", async () => {
-  await go("/leistungen");
-  await page.locator(".page-head").getByRole("button", { name: "Neuer Eintrag" }).click();
-  const neu = page.getByRole("form", { name: "Neuer Eintrag" });
-  await neu.getByLabel("Kunde").selectOption({ label: "Rheinpixel GmbH" });
-  await neu.getByRole("radio", { name: "Von/Bis" }).check();
-  await expect(neu.getByLabel("Dauer", { exact: true })).toHaveCount(0);
-  await neu.getByLabel("Von", { exact: true }).fill("22:00");
-  await neu.getByLabel("Bis", { exact: true }).fill("1:00");
-  await neu.getByRole("button", { name: "Anlegen" }).click();
-  const bisFeld = neu.getByLabel("Bis", { exact: true });
-  await expect(bisFeld).toHaveAccessibleDescription(/zwei Einträge/);
-  await expect(bisFeld).toBeFocused();
-  await neu.getByLabel("Von", { exact: true }).fill("9:00");
-  await neu.getByLabel("Bis", { exact: true }).fill("10:30");
-  await expect(neu).toContainText("Dauer: 1:30 Std.");
-  await neu.getByRole("button", { name: "Anlegen" }).click();
-  await expect(page.getByText("Eintrag angelegt.")).toBeVisible();
-
-  const liste = page.getByRole("region", { name: "Leistungsliste" });
-  await expect(liste).toContainText("9:00–10:30");
-  await expect(liste).toContainText("1:30 Std.");
-  await ohneAxeVerstoesse(page, ["/leistungen"]);
-  await page.setViewportSize({ width: 1440, height: 900 });
-
-  await liste.getByRole("button", { name: /bearbeiten/ }).click();
-  const aendern = page.getByRole("form", { name: "Eintrag ändern" });
-  await expect(aendern.getByLabel("Von", { exact: true })).toHaveValue("9:00");
-  await aendern.getByLabel("Bis", { exact: true }).fill("11:00");
-  await aendern.getByRole("button", { name: "Speichern" }).click();
-  await expect(liste).toContainText("9:00–11:00");
-  await expect(liste.getByRole("button", { name: /9:00–11:00 bearbeiten/ })).toBeVisible();
-
-  await liste.getByRole("button", { name: /bearbeiten/ }).click();
-  await aendern.getByRole("radio", { name: "Nur Dauer" }).check();
-  // Die Dauer folgt Von und Bis, nicht dem zuletzt gespeicherten Stand
-  await expect(aendern.getByLabel("Dauer", { exact: true })).toHaveValue("2:00");
-  await aendern.getByRole("button", { name: "Speichern" }).click();
-  await expect(liste).toContainText("2:00 Std.");
-  await expect(liste).not.toContainText("9:00–11:00");
-
-  // Aufräumen: Die folgenden Tests beginnen ohne Einträge
-  await liste.getByRole("button", { name: /löschen/ }).click();
-  await page.getByRole("dialog", { name: "Eintrag löschen?" }).getByRole("button", { name: "Löschen" }).click();
-  await expect(page.getByText("Eintrag gelöscht.")).toBeVisible();
-});
-
-test("Leistungen abrechnen: Filter und Kästchen, Vorschau, Rechnungsentwurf nur mit den gewählten Einträgen, nicht zweimal abrechenbar, Stundennachweis im Entwurf ansehen und als Anhang (#417, #1933, #2397)", async () => {
-  await go("/leistungen");
-  const eintraege: [string, string, string, boolean][] = [
-    ["1:30", "Konzept Datenmodell", "Relaunch Shop", false],
-    ["2:00", "Entwicklung Warenkorb", "Relaunch Shop", false],
-    ["1:00", "Rufbereitschaft", "Wartung", false],
-    ["0:45", "Interne Abstimmung", "", true],
-  ];
-  for (const [dauer, text, projekt, intern] of eintraege) {
-    await page.locator(".page-head").getByRole("button", { name: "Neuer Eintrag" }).click();
-    const neu = page.getByRole("form", { name: "Neuer Eintrag" });
-    await neu.getByLabel("Kunde").selectOption({ label: "Rheinpixel GmbH" });
-    await neu.getByLabel("Dauer", { exact: true }).fill(dauer);
-    await neu.getByLabel(/Stundensatz/).fill("95");
-    await neu.getByLabel(/Tätigkeit/).fill(text);
-    if (projekt) await neu.getByLabel(/Projekt/).fill(projekt);
-    if (intern) await neu.getByLabel(/Nicht abrechenbar/).check();
-    await neu.getByRole("button", { name: "Anlegen" }).click();
-    await expect(page.getByText("Eintrag angelegt.")).toBeVisible();
+test("Rechnung aus Lieferscheinen: zwei Lieferscheine eines Kunden, jede Position nennt ihren, danach sind beide abgerechnet (#3546)", async () => {
+  const nummern: string[] = [];
+  for (const [bezeichnung, menge] of [
+    ["Messgerät", "1"],
+    ["Prüfkoffer", "2"],
+  ] as const) {
+    await go("/lieferscheine");
+    await page.getByRole("button", { name: "Neuer Lieferschein" }).first().click();
+    await page.waitForURL(/lieferscheine\/[0-9a-f-]{36}$/);
+    await warteAufSeite(page);
+    await kundeWaehlen(page, "Alpenblick Media AG · München");
+    const entwurf = page.getByRole("form", { name: "Lieferscheinentwurf" });
+    await entwurf.getByRole("combobox", { name: "Bezeichnung Position 1" }).fill(bezeichnung);
+    await entwurf.getByLabel("Menge Position 1").fill(menge);
+    await page.getByRole("button", { name: "Festschreiben" }).click();
+    await bestaetigen(page, "Festschreiben");
+    const titel = page.getByRole("heading", { level: 1, name: /^Lieferschein LS-\d{4}-\d{3}$/ });
+    await expect(titel).toBeVisible({ timeout: 30_000 });
+    nummern.push((await titel.textContent())!.replace("Lieferschein ", "").trim());
   }
 
-  const liste = page.getByRole("region", { name: "Leistungsliste" });
-  const filter = page.getByRole("search", { name: "Zeiteinträge filtern" });
-  const zeile = (text: string) => liste.locator(".table-row").filter({ hasText: text });
+  // Am Lieferschein ist er selbst schon angehakt
+  await page.getByRole("button", { name: "Rechnung erstellen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rechnung aus Lieferscheinen" });
+  await expect(dialog.getByRole("checkbox", { name: nummern[1]! })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: nummern[0]! })).not.toBeChecked();
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
 
-  // Projekt und Tätigkeit filtern ohne Rücksicht auf Groß- und Kleinschreibung und stehen in der Adresse
-  await filter.getByLabel("Projekt").fill("WARTUNG");
-  await expect(liste).toContainText("Rufbereitschaft");
-  await expect(liste).not.toContainText("Konzept Datenmodell");
-  await expect(page).toHaveURL(/projekt=WARTUNG/);
-  await filter.getByLabel("Projekt").fill("");
-  await filter.getByLabel("Tätigkeit").fill("warenkorb");
-  await expect(liste).not.toContainText("Rufbereitschaft");
-  await expect(liste).toContainText("Entwicklung Warenkorb");
-  await filter.getByLabel("Tätigkeit").fill("");
-  await expect(liste).toContainText("Rufbereitschaft");
-
-  // Abrechnen ohne Kunden zeigt je Kunde die offene, abrechenbare Zeit (#2552); der Stand ist fest „offen“
-  await page.getByRole("button", { name: "Abrechnen", exact: true }).click();
-  const abrechnen = page.getByRole("form", { name: "Leistungen abrechnen" });
-  await expect(abrechnen.locator(".table-row").filter({ hasText: "Rheinpixel GmbH" })).toContainText(/3 Einträge.*4:30 Std\..*427,50/);
-  await expect(filter.getByRole("button", { name: "Offen" })).toHaveAttribute("aria-pressed", "true");
-  await expect(filter.getByRole("button", { name: "Abgerechnet" })).toBeDisabled();
-  // „Filter zurücksetzen“ im neuen Tab lässt die laufende Abrechnung im ursprünglichen Tab offen.
-  await filter.getByLabel("Tätigkeit").fill("Kein solcher Eintrag");
-  await expect(filter.getByRole("status")).toHaveText("0 von 4 Zeiteinträgen");
-  const ruecksetzen = liste.getByRole("link", { name: "Filter zurücksetzen" });
-  const neuerTab = page.context().waitForEvent("page");
-  await ruecksetzen.click({ modifiers: ["ControlOrMeta"] });
-  const ziel = await neuerTab;
-  await expect(ziel).toHaveURL(/\/leistungen$/);
-  await ziel.close();
-  await expect(abrechnen).toBeVisible();
-  await expect(filter.getByLabel("Tätigkeit")).toHaveValue("Kein solcher Eintrag");
-  await ruecksetzen.click();
-  await expect(abrechnen).toHaveCount(0);
-  await expect(filter.getByRole("status")).toHaveText("4 Zeiteinträge");
-  await page.getByRole("button", { name: "Abrechnen", exact: true }).click();
-  // Einzelne Einträge wählt man mit dem Kunden im Filter
-  await filter.getByLabel("Kunde").selectOption({ label: "Rheinpixel GmbH" });
-  // Die offenen, abrechenbaren Einträge sind gewählt, der interne fehlt: 4,5 Std. zu 95,00 € = 427,50 €
-  await expect(liste.getByRole("checkbox", { name: /Eintrag vom .* abrechnen/ })).toHaveCount(3);
-  await expect(liste.getByText("Interne Abstimmung")).toHaveCount(0);
-  await expect(abrechnen).toContainText("3 Einträge gewählt, 4:30 Std., zusammen 427,50");
-
-  // Der Filter grenzt ein und wählt wieder alle; ein abgehaktes Kästchen nimmt den Eintrag heraus
-  await filter.getByLabel("Projekt").fill("shop");
-  await expect(liste.getByRole("checkbox", { name: /Eintrag vom .* abrechnen/ })).toHaveCount(2);
-  await expect(abrechnen).toContainText("2 Einträge gewählt, 3:30 Std., zusammen 332,50");
-  await zeile("Entwicklung Warenkorb")
-    .getByRole("checkbox", { name: /abrechnen/ })
-    .uncheck();
-  await expect(abrechnen).toContainText("1 Eintrag gewählt, 1:30 Std., zusammen 142,50");
-  await abrechnen.getByRole("button", { name: "Rechnungsentwurf anlegen" }).click();
-
-  // Der Entwurf zeigt, aus welchen Einträgen er entstanden ist: nur aus dem gewählten
-  await expect(page).toHaveURL(/\/rechnungen\/[0-9a-f-]{36}/);
-  const nachweis = page.getByRole("region", { name: "Enthaltene Leistungen" });
-  await expect(nachweis).toContainText("Konzept Datenmodell");
-  await expect(nachweis).not.toContainText("Entwicklung Warenkorb");
-  await expect(nachweis).not.toContainText("Rufbereitschaft");
-  await expect(nachweis).not.toContainText("Interne Abstimmung");
-  // Den Stundennachweis gibt es schon im Entwurf zum Ansehen, in einem eigenen Tab, ohne Nummer (#2397); Inhalt und
-  // Entwurfsvermerk prüfen stundennachweis.test.ts hier und in packages/dokumente
-  const ansehen = nachweis.getByRole("link", { name: "Stundennachweis ansehen" });
-  await expect(ansehen).toHaveAttribute("target", "_blank");
-  const entwurfsNachweis = await page.request.get((await ansehen.getAttribute("href"))!);
-  expect(entwurfsNachweis.headers()["content-type"]).toBe("application/pdf");
-  expect(entwurfsNachweis.headers()["content-disposition"]).toMatch(/^inline; filename\*=UTF-8''Stundennachweis-Entwurf-\d{4}-\d{2}-\d{2}\.pdf$/);
-  // Die Position nennt den Stundennachweis schon im Entwurf als Anlage (#2398)
-  await expect(bezeichnungFeld(page, 1)).toHaveValue("Leistungen");
-  await expect(page.getByLabel("Beschreibung zu Position 1 (optional)")).toHaveValue(
-    "Projekt: Relaunch Shop\nEinzelaufstellung im Stundennachweis zu dieser Rechnung (Anlage)",
-  );
-
-  // Zurück in der Liste: der abgerechnete Eintrag ist verknüpft und nicht mehr änderbar, die übrigen bleiben offen
-  await go("/leistungen");
-  await expect(liste.getByRole("link", { name: "Rechnungsentwurf" })).toHaveCount(1);
-  // Statt gesperrter Knöpfe ohne sichtbaren Grund fehlen sie; die Zeile sagt, was zu tun ist (#2110)
-  await expect(zeile("Konzept Datenmodell").getByRole("button", { name: /bearbeiten|löschen/ })).toHaveCount(0);
-  await expect(zeile("Konzept Datenmodell")).toContainText("Rechnungsentwurf: zum Ändern den Entwurf löschen");
-  await expect(zeile("Entwicklung Warenkorb").getByRole("button", { name: /bearbeiten/ })).toBeEnabled();
-  await expect(zeile("Interne Abstimmung").getByRole("button", { name: /bearbeiten/ })).toBeEnabled();
-  await filter.getByRole("link", { name: "Abgerechnet" }).click();
-  await expect(liste).toContainText("Konzept Datenmodell");
-  await expect(liste).not.toContainText("Interne Abstimmung");
-
-  // Das zweite Abrechnen bietet nur noch die offenen an; danach findet ein drittes nichts mehr
-  await page.getByRole("button", { name: "Abrechnen", exact: true }).click();
-  await filter.getByLabel("Kunde").selectOption({ label: "Rheinpixel GmbH" });
-  const zweites = page.getByRole("form", { name: "Leistungen abrechnen" });
-  await expect(liste.getByRole("checkbox", { name: /abrechnen/ })).toHaveCount(2);
-  await expect(zweites).toContainText("2 Einträge gewählt, 3:00 Std., zusammen 285,00");
-  await zweites.getByRole("button", { name: "Rechnungsentwurf anlegen" }).click();
-  await expect(page).toHaveURL(/\/rechnungen\/[0-9a-f-]{36}/);
-
-  // Festgeschrieben hängt der Stundennachweis als PDF an, gesperrt wie die Rechnung (#417); die Wahl beim Versand prüft
-  // der Test „Anhänge an der Rechnung“, den Nachweis darin stundennachweis.test.ts
+  await go("/lieferscheine");
+  await page.getByRole("button", { name: "Rechnung aus Lieferscheinen" }).click();
+  if (!(await dialog.getByRole("checkbox", { name: nummern[0]! }).isVisible())) {
+    await dialog.getByRole("combobox", { name: "Kunde" }).click();
+    await page.getByRole("option", { name: /^Alpenblick Media AG/ }).click();
+  }
+  const anlegen = dialog.getByRole("button", { name: "Rechnungsentwurf anlegen" });
+  await anlegen.click();
+  await expect(dialog.getByRole("alert")).toHaveText("Wähle mindestens einen Lieferschein.");
+  for (const nummer of nummern) await dialog.getByRole("checkbox", { name: nummer }).check();
+  await anlegen.click();
+  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  for (const nummer of nummern) await expect(page.getByRole("link", { name: `Lieferschein ${nummer}` })).toBeVisible();
+  // Ohne Auftragsbestätigung und Artikel fehlt der Preis; Speichern hält den Lieferschein an der Position
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("250");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 2/).fill("80");
   await page.getByRole("button", { name: "Festschreiben" }).click();
   await bestaetigen(page, "Festschreiben");
   await expect(page.getByText(/Festgeschrieben/).first()).toBeVisible({ timeout: 30_000 });
-  const nummer = (await page.getByRole("heading", { level: 1 }).textContent())!.replace("Rechnung ", "").trim();
-  const datei = `Stundennachweis-${nummer.replace(/[\\/:*?"<>|\s]+/g, "-")}.pdf`;
-  const anhaenge = page.getByRole("region", { name: "Anhänge" });
-  await expect(anhaenge.getByRole("link", { name: `${datei} (öffnet in neuem Tab)`, exact: true })).toBeVisible();
-  await expect(anhaenge.getByRole("button", { name: /entfernen/ })).toHaveCount(0);
-  // Festgeschrieben ist der Nachweis ein Anhang; die Aktion des Entwurfs fällt weg
-  await expect(page.getByRole("region", { name: "Enthaltene Leistungen" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Stundennachweis ansehen" })).toHaveCount(0);
-  const pdf = await page.request.get((await anhaenge.getByRole("link", { name: `${datei} herunterladen` }).getAttribute("href"))!);
-  expect(pdf.headers()["content-type"]).toBe("application/pdf");
-  await go("/leistungen");
-  await page.getByRole("button", { name: "Abrechnen", exact: true }).click();
-  await filter.getByLabel("Kunde").selectOption({ label: "Rheinpixel GmbH" });
-  const noch = page.getByRole("form", { name: "Leistungen abrechnen" });
-  await expect(noch).toContainText("keine offenen, abrechenbaren Einträge");
-  await expect(liste.getByRole("checkbox")).toHaveCount(0);
-  await expect(noch.getByRole("button", { name: "Rechnungsentwurf anlegen" })).toBeDisabled();
-});
+  const pfad = new URL(page.url()).pathname;
+  const xml = (await (await page.request.get(`/api/rechnung/${pfad.split("/").at(-1)}/xml`)).body()).toString();
+  for (const nummer of nummern) expect(xml).toContain(`Lieferschein ${nummer}, geliefert am`);
+  expect(xml).not.toContain("DespatchAdviceReferencedDocument");
 
-test("Mehrere Kunden in einem Durchgang abrechnen: je Kunde ein Entwurf, ohne Satz mit Grund im Ergebnis (#2552)", async () => {
-  await go("/leistungen");
-  for (const [kunde, satz] of [
-    ["Rheinpixel GmbH", "95"],
-    ["Alpenblick Media AG", "120"],
-    ["Nordwerk Software GmbH", ""],
-  ] as const) {
-    await page.locator(".page-head").getByRole("button", { name: "Neuer Eintrag" }).click();
-    const neu = page.getByRole("form", { name: "Neuer Eintrag" });
-    await neu.getByLabel("Kunde").selectOption({ label: kunde });
-    await neu.getByLabel("Dauer", { exact: true }).fill("2:00");
-    if (satz) await neu.getByLabel(/Stundensatz/).fill(satz);
-    await neu.getByLabel(/Tätigkeit/).fill("Monatsbetreuung");
-    await neu.getByRole("button", { name: "Anlegen" }).click();
-    await expect(page.getByText("Eintrag angelegt.")).toBeVisible();
-  }
-  await page.getByRole("button", { name: "Abrechnen", exact: true }).click();
-  const abrechnen = page.getByRole("form", { name: "Leistungen abrechnen" });
-  const zeile = (kunde: string) => abrechnen.locator(".table-row").filter({ hasText: kunde });
-  await expect(zeile("Alpenblick Media AG")).toContainText(/1 Eintrag.*2:00 Std\..*240,00/);
-  await expect(zeile("Nordwerk Software GmbH")).toContainText("fehlt der Stundensatz");
-  await abrechnen.getByRole("button", { name: "Entwürfe anlegen" }).click();
-
-  const ergebnis = abrechnen.getByRole("region", { name: "Ergebnis" });
-  await expect(ergebnis).toContainText("2 von 3 Entwürfen angelegt");
-  await expect(ergebnis.getByRole("link", { name: "Rechnungsentwurf öffnen" })).toHaveCount(2);
-  await expect(ergebnis.getByRole("listitem").filter({ hasText: "Nordwerk Software GmbH" })).toContainText("fehlt der Stundensatz");
-  // Abgerechnete Kunden verschwinden aus der Übersicht, der ohne Satz bleibt
-  await expect(zeile("Rheinpixel GmbH")).toHaveCount(0);
-  await expect(zeile("Nordwerk Software GmbH")).toBeVisible();
-  // Der Test „Kontaktseite“ weiter unten erwartet Nordwerk ohne offene Einträge
+  // Von der Karte an der Rechnung zum Lieferschein: Er nennt sie und lässt sich weder erneut abrechnen noch stornieren
   await page
-    .getByRole("region", { name: "Leistungsliste" })
-    .locator(".table-row")
-    .filter({ hasText: "Nordwerk Software GmbH" })
-    .getByRole("button", { name: /löschen/ })
+    .getByRole("region", { name: "Lieferscheine" })
+    .getByRole("link", { name: `Lieferschein ${nummern[0]}` })
     .click();
-  await page.getByRole("dialog", { name: "Eintrag löschen?" }).getByRole("button", { name: "Löschen" }).click();
-  await expect(page.getByText("Eintrag gelöscht.")).toBeVisible();
-  await ergebnis.getByRole("listitem").filter({ hasText: "Alpenblick Media AG" }).getByRole("link").click();
-  await expect(page.getByRole("region", { name: "Enthaltene Leistungen" })).toContainText("Monatsbetreuung");
+  await expect(page.getByRole("heading", { level: 1, name: `Lieferschein ${nummern[0]}` })).toBeVisible();
+  await expect(page.locator(`a[href="${pfad}"]`).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Rechnung erstellen" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Stornieren" })).toHaveCount(0);
 });
 
 test("Verrechnung: Korrektur gegen die Rechnung ausgleichen, Rest sinkt, Aufheben stellt ihn her", async () => {
@@ -1056,22 +863,4 @@ test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
 
 test("Keine Fehler im Browser", async () => {
   expect(pageErrors).toEqual([]);
-});
-
-test("Leistungen: Eine alte Meldung des Formulars bleibt nicht neben der Meldung am Feld stehen (#2572)", async () => {
-  await go("/leistungen");
-  await page.locator(".page-head").getByRole("button", { name: "Neuer Eintrag" }).click();
-  const neu = page.getByRole("form", { name: "Neuer Eintrag" });
-  await neu.getByLabel("Kunde").selectOption({ label: "Rheinpixel GmbH" });
-  await neu.getByLabel("Dauer", { exact: true }).fill("1:30");
-  await neu.getByLabel(/Stundensatz/).fill("abc");
-  await neu.getByRole("button", { name: "Anlegen" }).click();
-  await expect(neu.getByRole("alert")).toBeVisible();
-  await neu.getByLabel(/Stundensatz/).fill("");
-  await neu.getByRole("radio", { name: "Von/Bis" }).check();
-  await neu.getByLabel("Von", { exact: true }).fill("22:00");
-  await neu.getByLabel("Bis", { exact: true }).fill("1:00");
-  await neu.getByRole("button", { name: "Anlegen" }).click();
-  await expect(neu.getByLabel("Bis", { exact: true })).toHaveAccessibleDescription(/zwei Einträge/);
-  await expect(neu.getByRole("alert")).toHaveCount(0);
 });

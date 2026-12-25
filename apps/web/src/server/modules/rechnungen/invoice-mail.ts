@@ -6,7 +6,7 @@ import type { Company } from "../stammdaten/index.ts";
 import { db, schema } from "../../db/index.ts";
 import { MAX_INVOICE_ATTACHMENTS } from "./attachment-limit.ts";
 import { dunningFilename } from "./dunning.ts";
-import { attachmentsForMail, listInvoiceAttachments } from "./attachments.ts";
+import { attachmentsForMail, listDraftAttachments, listInvoiceAttachments } from "./attachments.ts";
 import { listQuoteAttachments, quoteAttachmentsForMail } from "./quote-attachments.ts";
 import { withCurrentBuyer } from "./invoice-document.ts";
 import { copyAddress, escapeHtml, MailError, send } from "../mail/index.ts";
@@ -17,6 +17,8 @@ import { replacedByNumber } from "./quote-revision.ts";
 import { quoteFilename } from "./quotes.ts";
 import { ansprechpartnerEmailOf, empfaengerMitQuelle } from "./mail-empfaenger.ts";
 import { generatedPdf, generatedPdfAttachment } from "../../erzeugtes-pdf.ts";
+import { assertNotHeld } from "./dunning-hold.ts";
+import { today as serverToday } from "../../today.ts";
 
 /**
  * Rechnungen, Angebote und Mahnungen per E-Mail: Empfänger aus der Rechnung bzw. dem Kontakt, Betreff und Text aus
@@ -161,12 +163,12 @@ export async function sendInvoiceMail(actor: string, invoiceId: string, input: I
   });
 }
 
-/** Für wiederkehrende Rechnungen: mit der Vorlage an die Adresse des Kunden, ohne Formular und ohne Zusatzanhänge */
-export async function sendInvoiceMailWithTemplate(actor: string, invoiceId: string) {
-  const draft = await invoiceMailDraft(invoiceId);
-  if (!draft.configured) throw new MailError("Es ist kein E-Mail-Zugang eingerichtet.");
-  if (!draft.to) throw new MailError("Der Kunde hat keine E-Mail-Adresse.");
-  return sendInvoiceMail(actor, invoiceId, { to: draft.to, subject: draft.subject, body: draft.body });
+/** Für wiederkehrende Rechnungen: mit der Vorlage an die Adresse des Kunden, ohne Formular; auch für `senden` der REST-API. `anhaenge`: mit denen aus dem Entwurf (#2165), nie mit nachgereichten */
+export async function sendInvoiceMailWithTemplate(actor: string, invoiceId: string, anhaenge = false) {
+  const { configured, to, subject, body } = await invoiceMailDraft(invoiceId);
+  if (!configured) throw new MailError("Es ist kein E-Mail-Zugang eingerichtet.");
+  if (!to) throw new MailError("Der Kunde hat keine E-Mail-Adresse.");
+  return sendInvoiceMail(actor, invoiceId, { to, subject, body, attachmentIds: anhaenge ? (await listDraftAttachments(invoiceId)).map((a) => a.id) : [] });
 }
 
 async function loadDunning(id: string) {
@@ -200,9 +202,11 @@ export async function dunningMailDraft(dunningId: string, senderName = "") {
   };
 }
 
-export async function sendDunningMail(actor: string, dunningId: string, input: OutgoingMail) {
+export async function sendDunningMail(actor: string, dunningId: string, input: OutgoingMail, today = serverToday()) {
   const mail = outgoingMailSchema.parse(input);
   const { dunning, invoice } = await loadDunning(dunningId);
+  // Eine frühere Mahnung erneut zu senden, mahnt auch
+  await assertNotHeld(invoice, today);
   const { settings, company, marke } = await belegVersand(invoice);
   if (!settings) throw new MailError("Es ist kein E-Mail-Zugang eingerichtet (Einstellungen › E-Mail-Versand).");
   return send(actor, {

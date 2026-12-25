@@ -2,6 +2,7 @@ import { formatEuro, kalenderjahr, saldoAnzeige, saldoSeite, type Kontenrahmen }
 import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactNode } from "react";
 import { formatDate } from "../lib/format.ts";
+import { JOURNAL_SOURCE, type JournalSource } from "../lib/journal-herkunft.ts";
 import { siehtSeite } from "../lib/rollen.ts";
 import { monateImJahr } from "../lib/jahre.ts";
 
@@ -31,30 +32,6 @@ export function SaldoBetrag({ kontenrahmen, account, saldo }: { kontenrahmen: Ko
     </span>
   );
 }
-
-/** Herkunft einer Journalbuchung */
-export const JOURNAL_SOURCE = {
-  // Eigene Buchung neben dem Beleg, wenn dessen Leistung beim Buchen noch nicht ausgeführt war (#693)
-  freigabe: "Vorsteuerfreigabe",
-  // Zahlung eines bar oder privat bezahlten Belegs, der früher gebucht ist (#2147)
-  belegzahlung: "Zahlung zum Beleg",
-  invoice: "Rechnung",
-  document: "Beleg",
-  allocation: "Bank",
-  asset: "Anlage",
-  fahrzeug: "Fahrzeug",
-  pauschale: "Pauschale",
-  pauschaleArbeitszimmer: "Arbeitszimmer",
-  kasse: "Kasse",
-  ausbuchung: "Ausbuchung",
-  manuell: "Manuell",
-  eroeffnung: "Eröffnung",
-  ausschuettung: "Ausschüttung",
-  lohn: "Lohn",
-  import: "Import",
-  verrechnung: "Verrechnung",
-} as const;
-export type JournalSource = keyof typeof JOURNAL_SOURCE;
 
 /**
  * Detailseite des Vorgangs hinter einer Buchung; bei einer Bankzuordnung ihr Umsatz im Bankabgleich (#1855), bei einer

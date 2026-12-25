@@ -35,9 +35,16 @@ describe.skipIf(!testDatabaseUrl)("Review #2360 Runde 2: offener Teil einer Korr
     60_000,
   );
 
-  it.each([["soll"], ["ist"]] as const)(
-    "%s: Teilzahlung, danach Korrektur teilweise erstattet, zwei Sätze: der Forderungsausfall trifft je Satz Entgelt minus Erhaltenes",
-    async (versteuerung) => {
+  it.each([
+    // Bei Soll nur der Anteil am Rest nach der offenen Korrektur (#3906): 86,50 € von 186,50 €, davon 79,50 € zu 19 % und
+    // 107,00 € zu 7 %; die erstatteten 20,00 € zählen wie beim Verrechnen noch zur Rechnung
+    { versteuerung: "soll", zu19: { base: 3_099, tax: 588 }, zu7: { base: 4_638, tax: 325 } },
+    // Bei Ist räumt der Ausfall des ganzen Rests „Umsatzsteuer nicht fällig“, also je Satz Entgelt minus Erhaltenes.
+    // 19 %: Entgelt 59,50 €, erhalten 52,65 − 20,00 = 32,65 €, Ausfall 26,85 €; 7 %: 107,00 − 47,35 = 59,65 €
+    { versteuerung: "ist", zu19: { base: 2_256, tax: 429 }, zu7: { base: 5_575, tax: 390 } },
+  ] as const)(
+    "$versteuerung: Teilzahlung, danach Korrektur teilweise erstattet, zwei Sätze: Anteile des Forderungsausfalls je Satz",
+    async ({ versteuerung, zu19, zu7 }) => {
       await firma(u, { kontenrahmen: "SKR03", versteuerung });
       const r = await rechnung(u, [
         { netto: 10_000, satz: 1900 },
@@ -52,9 +59,8 @@ describe.skipIf(!testDatabaseUrl)("Review #2360 Runde 2: offener Teil einer Korr
       await u.bank.writeOff(actor, { kind: "forderungsausfall", invoiceId: r.id, date: "2026-10-15" });
       const { amount, shares } = await gebuchteAnteile(u, r.id);
       expect(amount).toBe(8_650);
-      // 19 %: Entgelt 59,50 €, erhalten 52,65 − 20,00 = 32,65 €, Ausfall 26,85 €; 7 %: 107,00 − 47,35 = 59,65 €
-      expect(shares.get(1900)).toEqual({ base: 2_256, tax: 429 });
-      expect(shares.get(700)).toEqual({ base: 5_575, tax: 390 });
+      expect(shares.get(1900)).toEqual(zu19);
+      expect(shares.get(700)).toEqual(zu7);
       await pruefeInvarianten(u, r.id);
     },
     60_000,

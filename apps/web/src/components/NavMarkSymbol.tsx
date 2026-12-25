@@ -7,7 +7,11 @@ import type { NavMark } from "../lib/navigation.ts";
 export function NavMarkSymbol({ mark }: { mark: NavMark }) {
   if (mark && "logo" in mark) return <img className="brand-logo" src={mark.logo} alt="" width={40} height={40} />;
   return (
-    <span className={mark?.kante ? "brand-mark brand-mark-kante" : "brand-mark"} style={mark ? { background: mark.background, color: mark.ink } : undefined}>
+    <span
+      className={mark?.kante ? "brand-mark brand-mark-kante" : "brand-mark"}
+      style={mark ? { background: mark.background, color: mark.ink } : undefined}
+      aria-hidden="true"
+    >
       H
     </span>
   );

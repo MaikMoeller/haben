@@ -93,8 +93,9 @@ export const getAuthState = createServerFn({ method: "GET" }).handler(async () =
     hatMitarbeiter,
     // Bereiche ohne Menüpunkt und Erinnerung an die Fragen zur Einrichtung (#266); die Steuerberatung hat ihre eigene Navigation
     ...einrichtungFuerNavigation(inhaber ? company : null, einrichtung),
-    // Firma wechseln (#504): die Instanzen der anderen Firmen, nur für den Inhaber
-    firmen: user ? andereFirmen(env().HABEN_FIRMEN, env().BETTER_AUTH_URL, user.role) : [],
+    // Firma wechseln (#504): die Instanzen der anderen Firmen, nur für den Inhaber; die übrigen Einträge aus HABEN_FIRMEN
+    // verlassen den Server nicht (#3918)
+    firmen: user ? andereFirmen(env().HABEN_FIRMEN, env().BETTER_AUTH_URL, user.role, user.ssoCompanies) : [],
     // Mit Firmenportal (#504, Stufe 2) führt „Zum Firmenportal“ dorthin, ebenfalls nur für den Inhaber
     firmenportal: inhaber ? (env().HABEN_FIRMENPORTAL_URL ?? null) : null,
     // Heutiger Tag in Deutschland, für Vorgaben und Grenzen von Datumsfeldern (`lib/heute.ts`); vom Server, damit Server und Browser denselben Tag rendern

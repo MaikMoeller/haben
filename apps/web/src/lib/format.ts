@@ -51,6 +51,9 @@ export function relativeDays(days: number): string {
   return `in ${days} Tagen`;
 }
 
+/** IBAN in Vierergruppen, wie sie auf Rechnungen steht */
+export const groupedIban = (iban: string) => iban.replace(/(.{4})/g, "$1 ").trim();
+
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Unbekannter Fehler";
 }

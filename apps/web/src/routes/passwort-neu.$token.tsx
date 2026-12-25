@@ -8,7 +8,7 @@ import { PASSWORT_LINK_PFAD, PASSWORT_LINK_UNGUELTIG, PASSWORT_MAX, PASSWORT_MIN
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { checkPasswordLink } from "../server/functions/zugang.ts";
 
-/** Link des Inhabers einlösen (#2300): Die Steuerberatung setzt ein neues Passwort und meldet sich danach an */
+/** Link eines Inhabers einlösen (#2300): Die Steuerberatung oder „vertrieb“ setzt ein neues Passwort und meldet sich danach an */
 export const Route = createFileRoute("/passwort-neu/$token")({
   beforeLoad: async ({ params }) => ({ link: await checkPasswordLink({ data: params.token }) }),
   head: () => ({ meta: [{ title: tabTitel("Neues Passwort") }] }),

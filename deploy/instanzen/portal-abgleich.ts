@@ -11,7 +11,7 @@ import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/
 import { join } from "node:path";
 import { compose, ZEITLIMIT } from "./ausfuehren.ts";
 import { envSchreiben, envSetzen, envWerte } from "./env-datei.ts";
-import { adresse, pruefeFirmenname } from "./firmen.ts";
+import { adresse, nurMitGruppen, pruefeFirmenname } from "./firmen.ts";
 import { type Instanz, instanzen } from "./instanzen.ts";
 import { abbrechen, type Kontext } from "./kontext.ts";
 import { tabelle } from "./liste.ts";
@@ -206,9 +206,9 @@ async function schreiben(dateien: Datei[]): Promise<void> {
 }
 
 /**
- * Die geänderten .env-Dateien der Instanzen: mit SSO die Adresse des Firmenportals und HABEN_FIRMEN leer (die App
- * lehnt beides zusammen ab); ohne SSO die Adresse wieder heraus, die das Werkzeug gesetzt hat (die App lehnt sie
- * ohne OIDC_ONLY ab)
+ * Die geänderten .env-Dateien der Instanzen: mit SSO die Adresse des Firmenportals und HABEN_FIRMEN leer, außer jeder
+ * Eintrag nennt eine Gruppe (#3918; ohne Gruppe sähe jeder Inhaber die Firma, anders als im Firmenportal); ohne SSO die
+ * Adresse wieder heraus, die das Werkzeug gesetzt hat (die App lehnt sie ohne OIDC_ONLY ab)
  */
 async function instanzDateien(liste: Eintrag[], ohneSso: Instanz[], portalUrl: string, geleert: string[]): Promise<{ i: Instanz; datei: Datei }[]> {
   const dateien: { i: Instanz; datei: Datei }[] = [];
@@ -220,7 +220,8 @@ async function instanzDateien(liste: Eintrag[], ohneSso: Instanz[], portalUrl: s
   for (const { instanz: i } of liste)
     await pruefen(i, (alt) => {
       const neu = envSetzen(alt, "HABEN_FIRMENPORTAL_URL", portalUrl);
-      if (!envWerte(neu).get("HABEN_FIRMEN")) return neu;
+      const firmen = envWerte(neu).get("HABEN_FIRMEN");
+      if (!firmen || nurMitGruppen(firmen)) return neu;
       geleert.push(i.name);
       return envSetzen(neu, "HABEN_FIRMEN", "", true);
     });

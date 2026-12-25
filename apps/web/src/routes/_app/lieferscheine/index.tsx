@@ -3,9 +3,11 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod/mini";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
-import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
+import { FilterLeiste, FilterSuche, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
+import { textInAdresse } from "../../../lib/text-in-adresse.ts";
 import { BillingStatus } from "../../../components/QuoteStatus.tsx";
 import { EntwurfLoeschenDialog, entwurfLoeschenPunkt, useEntwurfLoeschen, ZeilenAktionen } from "../../../components/ZeilenAktionen.tsx";
+import { LieferscheineAbrechnenKnopf } from "../../../components/LieferscheineAbrechnen.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { useAction } from "../../../lib/use-action.ts";
@@ -53,7 +55,10 @@ function DeliveryNotesPage() {
           <div className="eyebrow">{menueGruppe("/lieferscheine")}</div>
           <h1>Lieferscheine</h1>
         </div>
-        <div className="actions">{neuKnopf}</div>
+        <div className="actions">
+          {alle > 0 && <LieferscheineAbrechnenKnopf />}
+          {neuKnopf}
+        </div>
       </div>
       <NoticeBanner notice={notice} />
       {alle > 0 && (

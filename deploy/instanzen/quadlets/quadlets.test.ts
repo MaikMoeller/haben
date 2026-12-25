@@ -265,6 +265,18 @@ describe("Betrieb", () => {
     }
   });
 
+  it("überschreibt keine Liste mit Gruppen (#3918) und startet keine App neu", async () => {
+    const datei = join(t.basis, "firma2", "haben.env");
+    const vorher = `${readFileSync(datei, "utf8")}HABEN_FIRMEN=Studio Nord|https://nord.example.de|haben-nord-inhaber\n`;
+    writeFileSync(datei, vorher);
+    const r = await t.lauf("firmen");
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("firma2 nennt in HABEN_FIRMEN Gruppen für SSO");
+    expect(readFileSync(datei, "utf8")).toBe(vorher);
+    expect(rohWerte(t.env("firma1")).get("HABEN_FIRMEN")).toBeUndefined();
+    expect(t.aufrufe.filter((a) => a.includes("restart"))).toEqual([]);
+  });
+
   it("ändert die Uhrzeit des Backups nur im Timer", async () => {
     expect((await t.lauf("backup-zeit", "firma1", "02:40")).status).toBe(0);
     expect(readFileSync(join(t.dir, ".config/systemd/user/haben-firma1-backup.timer"), "utf8")).toContain("OnCalendar=*-*-* 02:40:00");

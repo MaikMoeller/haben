@@ -70,7 +70,15 @@ function NewDunningPage() {
           panel: (
             // Gestaltung und Logo gehören zum Markenprofil der Rechnung (#245)
             <MarkenprofilKontext.Provider value={draft.profil}>
-              <DesignPanel draft={designDraft} vatRates={0} positions={false} logo={logo} onLogoChanged={setLogo} layoutType="mahnung" />
+              <DesignPanel
+                draft={designDraft}
+                vatRates={0}
+                positions={false}
+                logo={logo}
+                background={draft.background}
+                onLogoChanged={setLogo}
+                layoutType="mahnung"
+              />
             </MarkenprofilKontext.Provider>
           ),
           onClosed: designDraft.discard,

@@ -4,8 +4,9 @@
 #
 #  1. Der Dump wird in eine Wegwerf-Datenbank <PGDATABASE>_restore_check_<Zeit>_<Zufall> eingespielt.
 #  2. Darin: Hash-Kette und Siegel prüfen (haben_integrity_problems, dieselbe Prüfung wie in der App), der Kopf der
-#     Kette muss als Eintrag in der laufenden Datenbank stehen, und RESTORE_CHECK_FILES (Standard 20) zufällige
-#     Dateien, auf die ein Datensatz verweist, kommen aus dem Snapshot und müssen ihre Prüfsumme haben.
+#     Kette und die Prüfwerte aller älteren Stände (aeltere-staende) müssen als Eintrag in der laufenden Datenbank
+#     stehen, und RESTORE_CHECK_FILES (Standard 20) zufällige Dateien, auf die ein Datensatz verweist, kommen aus dem
+#     Snapshot und müssen ihre Prüfsumme haben.
 #  3. Die Wegwerf-Datenbank wird gelöscht; die letzte Zeile auf stdout ist die Zusammenfassung im Status.
 #
 # Platzbedarf: kurzzeitig eine zweite Kopie der Datenbank auf dem Datenbankserver und der gepackte Dump hier.
@@ -28,6 +29,9 @@ q() { psql -X -At -v ON_ERROR_STOP=1 "$@"; }
 # Verschlüsselte Belegdateien (STORAGE_ENCRYPTION_KEY): pruefsumme_im_snapshot
 # shellcheck source=belegschluessel
 . "${BASH_SOURCE[0]%/*}/belegschluessel"
+# Prüfwerte älterer Stände: hash_im_protokoll, vergleiche_aeltere_staende
+# shellcheck source=aeltere-staende
+. "${BASH_SOURCE[0]%/*}/aeltere-staende"
 if [ -n "$belegschluessel" ]; then
   datei_fehlt="fehlt im Snapshot $BACKUP_SNAPSHOT oder lässt sich mit STORAGE_ENCRYPTION_KEY nicht entschlüsseln."
 else
@@ -53,10 +57,15 @@ if [ "$(q -d "$check_db" -c "SELECT to_regprocedure('haben_integrity_problems(in
   read -r seq hash <<< "$(q -d "$check_db" -F ' ' -c "SELECT seq, encode(hash, 'hex') FROM audit_chain")"
   [ -n "${seq:-}" ] || fail "Im Backup fehlt der Kopf der Kette (audit_chain)."
   # Der Stand im Backup muss ein Anfang der laufenden Kette sein: derselbe Eintrag mit demselben Hash
-  live_hash="$(q -d "$live" -v seq="$seq" <<< "SELECT encode(row_hash, 'hex') FROM audit_log WHERE seq = :'seq'")"
+  live_hash="$(hash_im_protokoll "$seq")"
   [ -n "$live_hash" ] || fail "Eintrag Nr. $seq aus dem Backup fehlt in der laufenden Datenbank."
   [ "$live_hash" = "$hash" ] || fail "Eintrag Nr. $seq hat im Backup einen anderen Hash als in der laufenden Datenbank."
-  summary="$summary, Kette bis Nr. $seq geprüft und gleich der laufenden Datenbank"
+  vergleiche_aeltere_staende "$1"
+  summary="$summary, Kette bis Nr. $seq geprüft und gleich der laufenden Datenbank$staende_text"
+else
+  # Prüfwerte gibt es erst seit nach der Kette: Hat ein älterer Stand einen, wurde die Prüfung aus dem Dump entfernt
+  vergleiche_aeltere_staende "$1"
+  [ "$verglichen" = 0 ] || fail "Dem Dump fehlt die Prüfung der Hash-Kette, ältere Stände haben einen Prüfwert."
 fi
 
 # Stichprobe der Dateien: liegen unter /belege/<ersten zwei Zeichen>/<SHA-256>, verschlüsselt unter /belege/enc/…
@@ -64,7 +73,7 @@ fi
 # Datei, wie FILE_REFERENCES in apps/web/src/server/db/file-in-use.ts (pruefen.test.ts vergleicht beide); ältere
 # Backups haben noch nicht alle Tabellen und Spalten. Ein dritter Teil nennt die Spalte, in der das PDF bei Zeilen aus
 # der Zeit vor der Ablage im Speicher steht (#2835): Ist sie gefüllt, gehört zum SHA-256 keine Datei
-refs="shareholder_resolutions:sha256 shareholder_resolution_files:sha256 bank_statements:sha256 allocation_files:sha256 cash_entry_files:sha256 documents:sha256 archive_files:sha256 lexoffice_voucher_files:sha256 legacy_order_files:sha256 legacy_dunning_files:sha256 legacy_vat_report_files:sha256 postfach_documents:sha256 invoice_attachments:sha256 invoice_post_attachments:sha256 quote_attachments:sha256 quote_default_attachments:sha256 vat_return_filings:sha256 zm_filings:sha256 sv_portal_filings:protokoll_sha256 recurring_documents:sha256 sepa_mandate_files:sha256 fastbill_receipts:sha256 inbox_outgoing:sha256 invoices:pdf_sha256:pdf quotes:pdf_sha256:pdf order_confirmations:pdf_sha256:pdf delivery_notes:pdf_sha256:pdf dunnings:pdf_sha256:pdf payslips:sha256:pdf"
+refs="shareholder_resolutions:sha256 shareholder_resolution_files:sha256 bank_statements:sha256 allocation_files:sha256 cash_entry_files:sha256 documents:sha256 archive_files:sha256 lexoffice_voucher_files:sha256 legacy_order_files:sha256 legacy_dunning_files:sha256 legacy_vat_report_files:sha256 postfach_documents:sha256 invoice_attachments:sha256 invoice_post_attachments:sha256 quote_attachments:sha256 quote_default_attachments:sha256 recurring_invoice_attachments:sha256 vat_return_filings:sha256 zm_filings:sha256 sv_portal_filings:protokoll_sha256 recurring_documents:sha256 sepa_mandate_files:sha256 fastbill_receipts:sha256 inbox_outgoing:sha256 invoices:pdf_sha256:pdf quotes:pdf_sha256:pdf order_confirmations:pdf_sha256:pdf delivery_notes:pdf_sha256:pdf dunnings:pdf_sha256:pdf payslips:sha256:pdf"
 sources=()
 for ref in $refs; do
   IFS=: read -r table column inline <<< "$ref"

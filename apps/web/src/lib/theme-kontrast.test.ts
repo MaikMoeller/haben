@@ -298,7 +298,7 @@ describe("Nicht-Text-Kontrast der Themes (WCAG 1.4.11)", () => {
       });
   it("die Regeln der Rollleisten nehmen die Schriftfarbe mit 55 % Deckkraft", () => {
     expect(block('.combobox-popup [role="listbox"]')["scrollbar-color"]).toBe("color-mix(in srgb, var(--ink) 55%, transparent) transparent");
-    expect(block(".nav-body, .firma-liste")["scrollbar-color"]).toBe("color-mix(in srgb, var(--nav-ink) 55%, transparent) transparent");
+    expect(block(".nav-body, .firma-liste, .firma-dropdown-menue")["scrollbar-color"]).toBe("color-mix(in srgb, var(--nav-ink) 55%, transparent) transparent");
   });
 
   it("die Regeln der getönten Flächen mischen mit denselben Anteilen wie der Test", () => {
@@ -329,7 +329,6 @@ describe("Nicht-Text-Kontrast der Themes (WCAG 1.4.11)", () => {
     [".chip", "border", "--control-border"],
     [".search-box", "border", "--control-border"],
     [".nav-theme-button", "border", "--nav-control-border"],
-    [".firma-wechsler .firma-suche input,\n.nav-flyout .firma-suche input", "border-color", "--nav-control-border"],
   ];
   it.each(RAHMEN)("%s: Rahmen (%s) aus %s", (selektor, eigenschaft, token) => {
     expect(block(selektor)[eigenschaft]).toMatch(new RegExp(`var\\(${token}\\)$`));
@@ -338,6 +337,11 @@ describe("Nicht-Text-Kontrast der Themes (WCAG 1.4.11)", () => {
   it("Eingaben in Tabellen der Auswertungen (auswertungen.css) haben den Rahmen aus --control-border", () => {
     const auswertungen = readFileSync(new URL("../styles/auswertungen.css", import.meta.url), "utf8");
     expect(auswertungen).toMatch(/\.report-table td select \{[^}]*border: 1px solid var\(--control-border\);/);
+  });
+
+  it("Suche in „Firma wechseln“ (firma-wechseln.css) hat den Rahmen aus --nav-control-border", () => {
+    const firma = readFileSync(new URL("../styles/firma-wechseln.css", import.meta.url), "utf8");
+    expect(firma).toMatch(/\n\.firma-suche input \{[^}]*border-color: var\(--nav-control-border\);/);
   });
 
   it("gesperrte Felder bleiben blasser (1.4.11 nimmt sie aus)", () => {

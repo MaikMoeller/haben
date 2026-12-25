@@ -1,4 +1,5 @@
 import {
+  arbeitskostenFelder,
   addDays,
   countsInTotal,
   discountFromColumns,
@@ -226,7 +227,7 @@ const positionAus = (line: Omit<QuoteLine, "net">) => ({
   unitPrice: line.unitPrice,
   taxRate: line.taxRate as 1900 | 700 | 0,
   ...lineDiscountOf(line),
-  arbeitskosten: line.arbeitskosten,
+  ...arbeitskostenFelder(line),
   ...lineLayout(line),
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACCOUNTS } from "./kontenplan.ts";
 import { istSteuerkonto } from "./steuerkonten.ts";
-import { kost1Zuwachs, nachKost1, steuerzeilen, summeJeKost1, type Kost1Betrag } from "./steuer-kost1.ts";
+import { folgeKost1, kost1Zuwachs, nachKost1, steuerzeilen, summeJeKost1, type Kost1Betrag } from "./steuer-kost1.ts";
 
 const summe = (teile: readonly Kost1Betrag[]) => teile.reduce((s, t) => s + t.betrag, 0);
 
@@ -160,5 +160,41 @@ describe("istSteuerkonto", () => {
   it("die Nummern in SKR03 und SKR04 gehören nur zu ihrem Rahmen", () => {
     expect([istSteuerkonto("SKR03", "1576"), istSteuerkonto("SKR04", "1576")]).toEqual([true, false]);
     expect([istSteuerkonto("SKR04", "1406"), istSteuerkonto("SKR03", "1406")]).toEqual([true, false]);
+  });
+});
+
+describe("folgeKost1", () => {
+  const anteil = { rate: 1900, base: -200, tax: -38 } as const;
+  const entgelt = new Map([
+    [
+      1900,
+      [
+        { kost1: "A", betrag: 100 },
+        { kost1: "B", betrag: 100 },
+      ],
+    ],
+  ] as const);
+
+  it("teilt die Steuer wie das Entgelt", () => {
+    expect(folgeKost1(entgelt, [], [anteil]).get(1900)).toEqual([
+      { kost1: "A", base: -100, tax: -19 },
+      { kost1: "B", base: -100, tax: -19 },
+    ]);
+  });
+
+  it("nimmt schon gebuchte Steuer je KOST1 auf den Cent zurück (#3862)", () => {
+    const steuer = new Map([
+      [
+        1900,
+        [
+          { kost1: "A", betrag: 20 },
+          { kost1: "B", betrag: 18 },
+        ],
+      ],
+    ] as const);
+    expect(folgeKost1(entgelt, [], [anteil], steuer).get(1900)).toEqual([
+      { kost1: "A", base: -100, tax: -20 },
+      { kost1: "B", base: -100, tax: -18 },
+    ]);
   });
 });

@@ -236,6 +236,11 @@ describe("Position duplizieren", () => {
     expect(duplizierePosition([original], 1, 2)).toEqual([original, { ...original, key: 2, confirmationPosition: null }]);
   });
 
+  it("löst die Kopie vom Lieferschein: Er lässt sich nur einmal abrechnen (#3546)", () => {
+    const original = { ...pos("Wartung"), key: 1, deliveryNoteId: "00000000-0000-4000-8000-000000000001" };
+    expect(duplizierePosition([original], 1, 2)).toEqual([original, { ...original, key: 2, deliveryNoteId: null }]);
+  });
+
   it("erlaubt die 200. Position und hält danach die bestehende Grenze ein", () => {
     const lines = Array.from({ length: 199 }, (_, i) => ({ ...pos("Wartung"), key: i }));
     const voll = duplizierePosition(lines, 0, 199);

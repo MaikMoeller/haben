@@ -1,4 +1,4 @@
-import { TAX_TREATMENT_KEYS, inCents, section4ProvisionSchema } from "@haben/core";
+import { E_INVOICE_EXEMPTIONS, TAX_TREATMENT_KEYS, inCents, section4ProvisionSchema } from "@haben/core";
 import { z } from "zod";
 import { land } from "../../../lib/land.ts";
 import { contactReferenceSchema, contactSchema as contactInputSchema } from "../stammdaten/index.ts";
@@ -104,6 +104,12 @@ export const contactSchema = z
       .nullable()
       .describe("Umsatzsteuer-Behandlung für neue Rechnungen, Angebote und Vorlagen an diesen Kunden (#2512); null: wie in den Firmendaten"),
     taxExemption: section4ProvisionSchema.nullable().describe('Vorschrift nach § 4 UStG zu taxTreatment steuerfrei, z. B. {number: "21"}; sonst null'),
+    eInvoiceExemption: z
+      .enum(E_INVOICE_EXEMPTIONS)
+      .nullable()
+      .describe(
+        "Warum dieser Lieferant Rechnungen ohne E-Rechnung schicken darf (#4058): uebergang_2027 (nur 2027) oder kleinunternehmer; null: nichts vermerkt",
+      ),
     lieferanschriften: z
       .array(
         z.object({

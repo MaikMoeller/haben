@@ -153,9 +153,9 @@ describe.skipIf(!testDatabaseUrl)("Sperren und Eindeutigkeit in der Datenbank (P
     expect(pruefung!.new_value).not.toHaveProperty("server_response_xml");
   });
 
-  it("höchstens ein Inhaber und ein festgeschriebenes Storno je Rechnung", async () => {
+  it("höchstens ein festgeschriebenes Storno je Rechnung, ein weiterer Inhaber nur über eine Einladung", async () => {
     await sql`insert into "user" (id, name, email, role) values ('u1', 'A', 'a@example.de', 'inhaber')`;
-    await expect(sql`insert into "user" (id, name, email, role) values ('u2', 'B', 'b@example.de', 'inhaber')`).rejects.toThrow(/user_inhaber_single/);
+    await expect(sql`insert into "user" (id, name, email, role) values ('u2', 'B', 'b@example.de', 'inhaber')`).rejects.toThrow(/nur über eine Einladung/);
     // Weitere Konten nur mit der Rolle Steuerberatung, die auch die Vorgabe ist
     await sql`insert into "user" (id, name, email) values ('u3', 'C', 'c@example.de')`;
     expect(await sql`select role from "user" where id = 'u3'`).toEqual([{ role: "steuerberatung" }]);

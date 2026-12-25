@@ -1,4 +1,6 @@
 import {
+  arbeitsanteilSchema,
+  arbeitskostenImBeleg,
   computeInvoice,
   correctionCalculation,
   DEFAULT_OPTIONS,
@@ -59,6 +61,7 @@ import {
   typstMeldung,
 } from "../stammdaten/index.ts";
 import { deductedRefs } from "./advance-deductions.ts";
+import { withDeliveryNoteText } from "./delivery-note-text.ts";
 import { buyerFrom, draftSeller, lineLayoutOf } from "./invoice-document.ts";
 import { directDebitFor } from "./lastschrift.ts";
 import { documentDeliveryAddress } from "./delivery-address.ts";
@@ -116,6 +119,8 @@ export const documentPreviewSchema = z.object({
         kind: z.enum(QUOTE_LINE_KINDS).nullable().default(null),
         /** Arbeits-, Maschinen- und Fahrtkosten (§ 35a EStG, #712) */
         arbeitskosten: z.boolean().default(false),
+        /** Nur dieser Teil der Position (#3620) */
+        arbeitsanteil: z.nullable(arbeitsanteilSchema).default(null),
         /** Überschrift, Zwischensumme und ausgeblendeter Preis auf dem Blatt (#2084) */
         heading: z.string().max(LINE_DESCRIPTION_MAX).default(""),
         textAfter: z.string().max(LINE_DETAIL_MAX).default(""),
@@ -123,6 +128,8 @@ export const documentPreviewSchema = z.object({
         hidePrice: z.boolean().default(false),
         /** Abzug einer Abschlagsrechnung: zählt nicht zur Grundlage des Gesamtrabatts (discountBasis) */
         deductionOf: z.string().max(100).optional(),
+        /** Lieferschein, den die Position abrechnet (#3546) */
+        deliveryNoteId: z.uuid().nullable().optional(),
       }),
     )
     .max(500),
@@ -229,7 +236,7 @@ function invoiceDocument(
       net: lineNets[index]!,
       ...(line.discount ? { discount: line.discount } : {}),
       ...(line.deductionOf ? { deductionOf: line.deductionOf } : {}),
-      ...(line.arbeitskosten ? { arbeitskosten: true } : {}),
+      ...arbeitskostenImBeleg(line),
       ...lineLayoutOf(line),
     })),
     totals,
@@ -279,7 +286,7 @@ function quoteDocument(input: Input, seller: Seller, buyer: Buyer, letterhead: L
       net: calc.lineNets[index]!,
       ...(line.discount ? { discount: line.discount } : {}),
       ...(line.kind ? { kind: line.kind } : {}),
-      ...(line.arbeitskosten ? { arbeitskosten: true } : {}),
+      ...arbeitskostenImBeleg(line),
       ...lineLayoutOf(line),
     })),
     totals: calc.totals,
@@ -332,10 +339,12 @@ export async function documentPreview(input: Input, { vertrieb = false } = {}): 
   const deducted = input.kind === "rechnung" ? await deductedRefs(input.lines.filter((line) => z.uuid().safeParse(line.deductionOf).success)) : [];
   const saetze = await belegSaetze(db, company, { seller });
   const t = texts(input.language, input.currency);
+  // Lieferscheine führt der Inhaber; „vertrieb“ (#607) bekommt über eine geratene id auch keine Nummer
+  const mitLieferscheinen = vertrieb ? input : { ...input, lines: await withDeliveryNoteText(db, input.lines, input.language) };
   const data =
     input.kind === "angebot"
       ? quotePdfData(angebotMitPlatzhaltern(quoteDocument(input, seller, buyer, letterhead), saetze))
-      : pdfData(rechnungMitPlatzhaltern(invoiceDocument(input, seller, buyer, letterhead, directDebit, deducted), saetze));
+      : pdfData(rechnungMitPlatzhaltern(invoiceDocument(mitLieferscheinen, seller, buyer, letterhead, directDebit, deducted), saetze));
   const { draft: _noMark, ...sheet } = asDraft(data, t);
   return renderPreview(
     input.kind === "angebot" ? "angebot" : "rechnung",

@@ -1,11 +1,20 @@
 import { randomBytes } from "node:crypto";
-import { addDays, collectionDateFor, invoiceOpen, pain008, type Cents, type SepaDirectDebitBatch, type SepaSequence } from "@haben/core";
+import {
+  addDays,
+  collectionDateFor,
+  DIRECT_DEBITS_PER_FILE,
+  invoiceOpen,
+  pain008,
+  type Cents,
+  type SepaDirectDebitBatch,
+  type SepaSequence,
+} from "@haben/core";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
-import { findMandate, lastCollections, loadCompany, type Mandate } from "../stammdaten/index.ts";
-import { invoicePayments } from "../rechnungen/index.ts";
+import { findMandates, lastCollections, loadCompany, type Mandate } from "../stammdaten/index.ts";
+import { cancelledIds, invoicePayments } from "../rechnungen/index.ts";
 import { BankError } from "./bank-error.ts";
 import { invoicesWithPendingDirectDebit } from "./lastschrift-abgleich.ts";
 
@@ -16,12 +25,18 @@ import { invoicesWithPendingDirectDebit } from "./lastschrift-abgleich.ts";
  * steht in sepa_direct_debit_items und zählt für den Verfall des Mandats nach 36 Monaten (Rulebook Kap. 4.2: ab dem
  * letzten eingereichten Einzug).
  *
+ * Eine Auswahl verteilt sich auf mehrere Dateien: je Verfahren eigene (die DK verbietet CORE und B2B in einer Nachricht)
+ * und höchstens DIRECT_DEBITS_PER_FILE Lastschriften.
+ *
  * Eingereicht wird frühestens 14 Kalendertage vor Fälligkeit (SDD Core Rulebook v1.2, Kap. 4.3.4); die Fälligkeit der
  * Lastschrift ist die der Rechnung, frühestens der zweite TARGET-Tag nach heute (collectionDateFor).
  */
 
 /** Wie viele Kalendertage vor Fälligkeit eine Lastschrift höchstens eingereicht wird (Rulebook Kap. 4.3.4) */
 const EARLIEST_DAYS = 14;
+
+/** Rechnungen je Aufruf, gegen beliebig große Anfragen */
+const MAX_PER_CALL = 10_000;
 
 export interface DirectDebitCandidate {
   invoiceId: string;
@@ -59,6 +74,21 @@ function candidateProblem(mandate: Mandate | null, reference: string, collection
 
 /** Offene Rechnungen mit Zahlungsart Lastschrift, die noch nicht eingereicht sind; früheste Fälligkeit zuerst */
 export async function directDebitCandidates(today: string, q: Db | Tx = db): Promise<DirectDebitCandidate[]> {
+  return (await candidatesWithMandates(today, q)).map((c) => c.candidate);
+}
+
+type Candidate = { candidate: DirectDebitCandidate; mandate: Mandate | null };
+
+/** Mandate mit dem Status am jeweiligen Einzugstag, je Tag in einem Zug geladen */
+async function mandatesByDay(rows: { mandateId: string; collectionDate: string }[], q: Db | Tx): Promise<Map<string, Map<string, Mandate>>> {
+  const byDay = new Map<string, Set<string>>();
+  for (const r of rows) byDay.set(r.collectionDate, (byDay.get(r.collectionDate) ?? new Set()).add(r.mandateId));
+  const mandates = new Map<string, Map<string, Mandate>>();
+  for (const [day, ids] of byDay) mandates.set(day, await findMandates([...ids], day, q));
+  return mandates;
+}
+
+async function candidatesWithMandates(today: string, q: Db | Tx): Promise<Candidate[]> {
   const invoices = await q
     .select({
       id: schema.invoices.id,
@@ -69,7 +99,7 @@ export async function directDebitCandidates(today: string, q: Db | Tx = db): Pro
       dueDate: schema.invoices.dueDate,
       buyer: schema.invoices.buyer,
       mandateId: schema.invoices.sepaMandateId,
-      cancelled: sql<boolean>`exists (select 1 from invoices s where s.kind = 'storno' and s.status = 'final' and s.corrects_id = ${schema.invoices.id})`,
+      cancelled: sql<boolean>`${schema.invoices.id} in (${cancelledIds})`,
     })
     .from(schema.invoices)
     .where(and(eq(schema.invoices.status, "final"), eq(schema.invoices.paymentMethod, "lastschrift")))
@@ -89,17 +119,21 @@ export async function directDebitCandidates(today: string, q: Db | Tx = db): Pro
       )
     ).keys(),
   );
-  const candidates: DirectDebitCandidate[] = [];
-  for (const inv of invoices) {
+  const due = invoices.flatMap((inv) => {
     const open = invoiceOpen({ status: "final", kind: inv.kind, gross: inv.gross, paid: paid.get(inv.id) ?? 0, cancelled: inv.cancelled });
-    if (open <= 0 || !inv.mandateId || pending.has(inv.id)) continue;
-    const collectionDate = collectionDateFor(inv.dueDate, today);
-    const mandate = await findMandate(inv.mandateId, collectionDate, q);
+    if (open <= 0 || !inv.mandateId || pending.has(inv.id)) return [];
+    return [{ ...inv, open, mandateId: inv.mandateId, collectionDate: collectionDateFor(inv.dueDate, today) }];
+  });
+  const mandates = await mandatesByDay(due, q);
+  const candidates: Candidate[] = [];
+  for (const inv of due) {
+    const { open, collectionDate } = inv;
+    const mandate = mandates.get(collectionDate)!.get(inv.mandateId) ?? null;
     const reference = mandate?.reference ?? "";
     const sequence = mandate ? sequenceFor(mandate, collected) : "RCUR";
     // Weitere Rechnungen auf dasselbe neue Mandat in derselben Datei sind Folgelastschriften
     if (mandate) collected.add(mandate.id);
-    candidates.push({
+    const candidate: DirectDebitCandidate = {
       invoiceId: inv.id,
       number: inv.number!,
       customerName: inv.buyer?.name ?? "",
@@ -112,9 +146,10 @@ export async function directDebitCandidates(today: string, q: Db | Tx = db): Pro
       scheme: mandate?.scheme ?? "CORE",
       sequence,
       problem: candidateProblem(mandate, reference, collectionDate, inv.dueDate, today),
-    });
+    };
+    candidates.push({ candidate, mandate });
   }
-  return candidates.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.number.localeCompare(b.number));
+  return candidates.sort(({ candidate: a }, { candidate: b }) => a.dueDate.localeCompare(b.dueDate) || a.number.localeCompare(b.number));
 }
 
 export const directDebitFileSchema = z.object({
@@ -122,7 +157,7 @@ export const directDebitFileSchema = z.object({
   invoiceIds: z
     .array(z.uuid())
     .min(1, "Keine Rechnung ausgewählt")
-    .max(500)
+    .max(MAX_PER_CALL, `Höchstens ${MAX_PER_CALL.toLocaleString("de-DE")} Rechnungen auf einmal`)
     .refine((ids) => new Set(ids).size === ids.length, "Eine Rechnung ist doppelt ausgewählt"),
 });
 
@@ -182,8 +217,61 @@ function batchesOf(planned: Planned[], messageId: string): (SepaDirectDebitBatch
   }));
 }
 
-/** Erzeugt die pain.008-Datei für die gewählten Rechnungen und hält sie fest (sepa_direct_debits, sepa_direct_debit_items) */
-export async function createDirectDebitFile(actor: string, input: DirectDebitFileInput, now = new Date()): Promise<{ id: string; filename: string }> {
+/** Auf Dateien verteilt: CORE und B2B getrennt, je höchstens DIRECT_DEBITS_PER_FILE, in der Reihenfolge der Auswahl */
+function filesOf(planned: Planned[]): Planned[][] {
+  return (["CORE", "B2B"] as const).flatMap((scheme) => {
+    const items = planned.filter((p) => p.candidate.scheme === scheme);
+    return Array.from({ length: Math.ceil(items.length / DIRECT_DEBITS_PER_FILE) }, (_, i) =>
+      items.slice(i * DIRECT_DEBITS_PER_FILE, (i + 1) * DIRECT_DEBITS_PER_FILE),
+    );
+  });
+}
+
+type Creditor = { accountId: string; name: string; iban: string; bic: string | null; id: string };
+
+/** Eine Datei samt ihren Lastschriften festhalten */
+async function writeFile(tx: Tx, creditor: Creditor, planned: Planned[], now: Date): Promise<{ id: string; filename: string }> {
+  const messageId = newId();
+  const batches = batchesOf(planned, messageId);
+  const result = pain008({
+    messageId,
+    createdAt: berlinTime.format(now).replace(" ", "T"),
+    creditor: { name: creditor.name, iban: creditor.iban, ...(creditor.bic ? { bic: creditor.bic } : {}) },
+    creditorId: creditor.id,
+    batches,
+  });
+  if (!result.ok) throw new BankError(result.problems.join("; "));
+
+  const [file] = await tx
+    .insert(schema.sepaDirectDebits)
+    .values({ bankAccountId: creditor.accountId, messageId, numberOfTransactions: result.numberOfTransactions, controlSum: result.controlSum, xml: result.xml })
+    .returning({ id: schema.sepaDirectDebits.id });
+  await tx.insert(schema.sepaDirectDebitItems).values(
+    batches.flatMap((batch) =>
+      batch.items.map((p) => ({
+        directDebitId: file!.id,
+        invoiceId: p.candidate.invoiceId,
+        mandateId: p.mandate.id,
+        paymentInfoId: batch.paymentInfoId,
+        endToEndId: p.endToEndId,
+        scheme: batch.scheme,
+        sequence: batch.sequence,
+        collectionDate: batch.collectionDate,
+        amount: p.candidate.open,
+        debtorName: p.mandate.debtorName,
+        debtorIban: p.mandate.debtorIban,
+        remittance: p.remittance,
+      })),
+    ),
+  );
+  return { id: file!.id, filename: `${messageId}.xml` };
+}
+
+/**
+ * Erzeugt die pain.008-Dateien für die gewählten Rechnungen und hält sie fest (sepa_direct_debits,
+ * sepa_direct_debit_items), alle oder keine
+ */
+export async function createDirectDebitFile(actor: string, input: DirectDebitFileInput, now = new Date()): Promise<{ id: string; filename: string }[]> {
   const today = berlinTime.format(now).slice(0, 10);
   const [account] = await db.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, input.bankAccountId));
   if (!account?.iban || account.purpose === "zahlungsdienstleister" || account.purpose === "kreditkarte")
@@ -199,64 +287,35 @@ export async function createDirectDebitFile(actor: string, input: DirectDebitFil
   return withActor(actor, async (tx) => {
     // Gleichzeitige Aufrufe nacheinander: sonst sehen beide dieselbe Rechnung als offen und ziehen sie doppelt ein
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('haben.lastschriftdatei'))`);
-    const candidates = new Map((await directDebitCandidates(today, tx)).map((c) => [c.invoiceId, c]));
-    const problems: string[] = [];
+    const candidates = new Map((await candidatesWithMandates(today, tx)).map((c) => [c.candidate.invoiceId, c]));
+    const problems = new Set<string>();
     const chosen: Omit<Planned, "sequence">[] = [];
     for (const id of input.invoiceIds) {
-      const candidate = candidates.get(id);
-      if (!candidate) {
-        problems.push("Eine gewählte Rechnung ist nicht mehr offen oder schon eingereicht.");
+      const found = candidates.get(id);
+      if (!found) {
+        problems.add("Eine gewählte Rechnung ist nicht mehr offen oder schon eingereicht.");
         continue;
       }
-      const mandate = await findMandate(candidate.mandateId, candidate.collectionDate, tx);
+      const { candidate, mandate } = found;
       if (candidate.problem || !mandate) {
-        problems.push(`${candidate.customerName}: ${candidate.problem}`);
+        problems.add(`${candidate.customerName}: ${candidate.problem}`);
         continue;
       }
       chosen.push({ candidate, mandate, endToEndId: newId(), remittance: `Rechnung ${candidate.number}` });
     }
-    if (problems.length > 0) throw new BankError(problems.join(" "));
-    const planned = await withSequences(chosen, tx);
+    if (problems.size > 0) throw new BankError([...problems].join(" "));
 
-    const messageId = newId();
-    const batches = batchesOf(planned, messageId);
-    const result = pain008({
-      messageId,
-      createdAt: berlinTime.format(now).replace(" ", "T"),
+    const creditor = {
+      accountId: account.id,
+      name: creditorName,
+      iban: creditorIban,
       // BIC nur, wenn sie in den Firmendaten zu genau diesem Konto steht; sonst NOTPROVIDED
-      creditor: {
-        name: creditorName,
-        iban: creditorIban,
-        ...(company.iban.replace(/\s+/g, "").toUpperCase() === creditorIban && company.bic ? { bic: company.bic } : {}),
-      },
-      creditorId: company.glaeubigerId,
-      batches,
-    });
-    if (!result.ok) throw new BankError(result.problems.join("; "));
-
-    const [file] = await tx
-      .insert(schema.sepaDirectDebits)
-      .values({ bankAccountId: account.id, messageId, numberOfTransactions: result.numberOfTransactions, controlSum: result.controlSum, xml: result.xml })
-      .returning({ id: schema.sepaDirectDebits.id });
-    await tx.insert(schema.sepaDirectDebitItems).values(
-      batches.flatMap((batch) =>
-        batch.items.map((p) => ({
-          directDebitId: file!.id,
-          invoiceId: p.candidate.invoiceId,
-          mandateId: p.mandate.id,
-          paymentInfoId: batch.paymentInfoId,
-          endToEndId: p.endToEndId,
-          scheme: batch.scheme,
-          sequence: batch.sequence,
-          collectionDate: batch.collectionDate,
-          amount: p.candidate.open,
-          debtorName: p.mandate.debtorName,
-          debtorIban: p.mandate.debtorIban,
-          remittance: p.remittance,
-        })),
-      ),
-    );
-    return { id: file!.id, filename: `${messageId}.xml` };
+      bic: company.iban.replace(/\s+/g, "").toUpperCase() === creditorIban ? company.bic : null,
+      id: company.glaeubigerId!,
+    };
+    const files: { id: string; filename: string }[] = [];
+    for (const part of filesOf(await withSequences(chosen, tx))) files.push(await writeFile(tx, creditor, part, now));
+    return files;
   });
 }
 
@@ -271,10 +330,12 @@ export async function listDirectDebitFiles(limit = 50) {
       createdAt: schema.sepaDirectDebits.createdAt,
       accountName: schema.bankAccounts.name,
       collectionDate: sql<string>`(select min(collection_date) from sepa_direct_debit_items i where i.direct_debit_id = ${schema.sepaDirectDebits.id})`,
+      // Eine Datei hat nur ein Verfahren
+      scheme: sql<string>`(select min(scheme) from sepa_direct_debit_items i where i.direct_debit_id = ${schema.sepaDirectDebits.id})`,
     })
     .from(schema.sepaDirectDebits)
     .innerJoin(schema.bankAccounts, eq(schema.bankAccounts.id, schema.sepaDirectDebits.bankAccountId))
-    .orderBy(desc(schema.sepaDirectDebits.createdAt))
+    .orderBy(desc(schema.sepaDirectDebits.createdAt), asc(schema.sepaDirectDebits.messageId))
     .limit(limit);
 }
 

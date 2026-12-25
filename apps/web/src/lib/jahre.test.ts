@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   artZuCode,
   codeZuArt,
+  freierZeitraumFehler,
   ERSTES_JAHR,
   jahreAufzaehlung,
   jahrSchritt,
@@ -144,5 +145,22 @@ describe("Rumpfwirtschaftsjahr ab der Gründung (#2881)", () => {
   it("ändert beim Kalenderjahr nichts", () => {
     expect(jahrText(2026, { beginnMonat: 1, gruendung: "2026-03-15" })).toBe("2026");
     expect(stichtagText(2026, { beginnMonat: 1, gruendung: "2026-03-15" })).toBe("31.12.2026");
+  });
+});
+
+describe("freierZeitraumFehler", () => {
+  it("Bis vor Von und mehr als drei Kalenderjahre gehen nicht", () => {
+    expect(freierZeitraumFehler({ von: "2026-05-02", bis: "2026-05-01" })).toBe("Bis liegt vor Von.");
+    expect(freierZeitraumFehler({ von: "2024-12-31", bis: "2027-01-01" }, 3)).toBe("Höchstens 3 Kalenderjahre.");
+  });
+
+  it("ein Tag und drei volle Kalenderjahre gehen; ein leeres Feld meldet das Feld selbst", () => {
+    expect(freierZeitraumFehler({ von: "2026-05-01", bis: "2026-05-01" }, 3)).toBeNull();
+    expect(freierZeitraumFehler({ von: "2024-01-01", bis: "2026-12-31" }, 3)).toBeNull();
+    expect(freierZeitraumFehler({ von: "", bis: "2026-12-31" }, 3)).toBeNull();
+  });
+
+  it("ohne Grenze gehen beliebig viele Jahre, wie bei den Kostenstellen", () => {
+    expect(freierZeitraumFehler({ von: "2000-01-01", bis: "2100-12-31" })).toBeNull();
   });
 });

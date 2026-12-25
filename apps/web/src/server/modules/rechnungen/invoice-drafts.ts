@@ -1,4 +1,5 @@
 import {
+  arbeitskostenFelder,
   computeInvoice,
   discountColumns,
   discountFromColumns,
@@ -39,10 +40,12 @@ import { InvoiceError } from "./invoice-error.ts";
 import { replacementQuote } from "./invoice-replacement.ts";
 import { correctionBasis, correctionTaxes, euroTaxes, storeInvoiceTaxes, type CorrectionBasis } from "./invoice-taxes.ts";
 import type { Invoice, InvoiceLine } from "./invoices.ts";
+import { assertDeliveryNotes, lockForNotes, referenceAfterRelease } from "./delivery-note-check.ts";
 import { draftMandateProblem, paymentColumns } from "./lastschrift.ts";
 import { kostenstellenNachApiAenderung, mitMarkenKostenstellen, pruefeApiPositionen } from "./marken-kostenstellen.ts";
 import { customerChangeProblem } from "./leistungen-kunde.ts";
 import { lineLayout } from "./draft-line.ts";
+import { lineRows } from "./draft-line-rows.ts";
 import { deliveryAddressColumn } from "./delivery-address.ts";
 import { referenceColumns } from "./order-references.ts";
 import { assertQuotesLocked, checkQuote, lockQuotes, quotesTouching, syncQuoteBilling } from "./quote-billing.ts";
@@ -50,29 +53,6 @@ import { positionenMitVorgabe, pruefeKostenstellenDesEntwurfs } from "./rechnung
 import { outgoingTaxColumns } from "./tax-details.ts";
 
 /* Rechnungsentwürfe anlegen, ändern und löschen, samt Positionen, Summen und Steuerzeilen */
-
-function lineRows(invoiceId: string, lines: LineInput[], lineNets: number[], withConfirmation: boolean) {
-  return lines.map((line, index) => ({
-    invoiceId,
-    position: index + 1,
-    description: line.description,
-    detail: line.detail?.trim() ?? "",
-    itemNumber: line.itemNumber?.trim() ?? "",
-    quantity: line.quantity,
-    unit: line.unit,
-    unitPrice: line.unitPrice,
-    taxRate: line.taxRate,
-    net: lineNets[index]!,
-    deductionOf: line.deductionOf ?? null,
-    kost1Id: line.kost1Id ?? null,
-    kost2Id: line.kost2Id ?? null,
-    ...discountColumns(line.discount),
-    arbeitskosten: line.arbeitskosten ?? false,
-    ...lineLayout(line),
-    // Den Bezug behalten die Rechnung zur Bestätigung und eine Korrektur, die ihn mindert (#3845); Kopie und Storno nicht
-    confirmationPosition: withConfirmation ? (line.confirmationPosition ?? null) : null,
-  }));
-}
 
 /**
  * Abzüge aus älteren Korrekturentwürfen einer Schlussrechnung: Der Editor zeigt sie nur an, Haben behält sie beim
@@ -95,9 +75,10 @@ export const lineInputOf = (line: InvoiceLine): LineInput => ({
   kost1Id: line.kost1Id,
   kost2Id: line.kost2Id,
   discount: discountFromColumns(line.discountPercent, line.discountAmount),
-  arbeitskosten: line.arbeitskosten,
+  ...arbeitskostenFelder(line),
   ...lineLayout(line),
   confirmationPosition: line.confirmationPosition,
+  deliveryNoteId: line.deliveryNoteId,
 });
 
 /** Positionen und Steuerzeilen eines Entwurfs speichern, wie sie draftValues berechnet hat */
@@ -110,8 +91,7 @@ async function storeLines(
 ) {
   const invoiceId = invoice.id;
   await tx.delete(schema.invoiceLines).where(eq(schema.invoiceLines.invoiceId, invoiceId));
-  if (lines.length > 0)
-    await tx.insert(schema.invoiceLines).values(lineRows(invoiceId, lines, lineNets, invoice.kind === "korrektur" || invoice.orderConfirmationId !== null));
+  if (lines.length > 0) await tx.insert(schema.invoiceLines).values(lineRows(invoice, lines, lineNets));
   await storeInvoiceTaxes(tx, invoiceId, taxes);
 }
 
@@ -235,13 +215,17 @@ async function lockDraftReferences(tx: Tx, input: DraftInput, draftId: string | 
 
 /** Legt einen Entwurf in einer laufenden Transaktion an, z. B. zusammen mit dem Festschreiben (Storno) */
 export async function insertDraft(tx: Tx, draft: DraftInput, extra: DraftExtra = {}, options: DeductionOptions = {}): Promise<Invoice> {
+  const kind = extra.kind ?? "rechnung";
+  // Storno und Korrektur belegen keinen Lieferschein; der Storno hält hier schon die Rechnung und wartete sonst verkehrt herum
+  if (kind === "rechnung") await lockForNotes(tx, null, draft.lines);
   await lockQuotes(tx, await quotesTouching(tx, [draft.replacesInvoiceId], [draft.quoteId]));
-  const quoteId = await lockDraftReferences(tx, draft, null, extra.kind ?? "rechnung", extra.correctsId);
+  const quoteId = await lockDraftReferences(tx, draft, null, kind, extra.correctsId);
   const letterheadProfileId = await rechnungsentwurfMarkenprofil(tx, draft, draft.letterheadProfileId, null, extra.correctsId);
   const input = await mitMarkenKostenstellen(tx, { ...draft, quoteId }, letterheadProfileId, extra.correctsId);
   const { bundesland } = await loadCompany(tx);
   await checkQuote(tx, input.quoteId);
   const lines = await allLines(tx, null, input, options.gezeigt);
+  await assertDeliveryNotes(tx, { id: null, kind, contactId: input.contactId, correctsId: extra.correctsId ?? null }, lines);
   const basis = extra.kind === "korrektur" && extra.correctsId ? await correctionBasis(tx, extra.correctsId) : undefined;
   const rate = await draftRate(tx, input, extra.correctsId ?? null, null);
   const { values, calculation, taxes } = draftValues(input, bundesland, lines, rate, extra.kind, basis);
@@ -283,6 +267,7 @@ type ApiPositionen = "ersetzen" | "beibehalten";
  */
 export async function updateDraft(actor: string, id: string, proposed: DraftInput, basis?: string, api?: ApiPositionen, gezeigt?: GezeigterAbzug[]) {
   return withActor(actor, async (tx) => {
+    await lockForNotes(tx, id, proposed.lines);
     const quoteIds = await lockQuotes(tx, await quotesTouching(tx, [id, proposed.replacesInvoiceId], [proposed.quoteId]));
     // Bisherige und neue Abschläge gemeinsam, sonst warten zwei Entwürfe mit denselben Abschlägen aufeinander
     await lockInvoices(tx, [id, ...(proposed.deducts ?? [])]);
@@ -309,6 +294,7 @@ export async function updateDraft(actor: string, id: string, proposed: DraftInpu
       lines: positionen?.filter((line) => !line.deductionOf).map(lineInputOf) ?? proposed.lines,
     };
     const input = apiAenderung ? await kostenstellenNachApiAenderung(tx, eingabe, draft, letterheadProfileId) : eingabe;
+    input.despatchAdviceReference = await referenceAfterRelease(tx, id, input);
     // Die API hat den Gesamtrabatt an Positionen geprüft, die sie vor der Sperre gelesen hat
     const discountProblem = positionen && documentDiscountProblem(input.lines, input.discount);
     if (discountProblem) throw new InvoiceError(`${discountProblem}.`, { felder: ["discount"] });
@@ -322,6 +308,7 @@ export async function updateDraft(actor: string, id: string, proposed: DraftInpu
     if (draft.kind === "rechnung") await checkQuote(tx, input.quoteId);
     const lines =
       draft.kind === "rechnung" ? await allLines(tx, id, input, gezeigt) : [...(await positionenMitVorgabe(tx, input)), ...(await keptDeductions(tx, id))];
+    await assertDeliveryNotes(tx, { ...draft, contactId: input.contactId }, lines);
     if (input.variant && draft.kind !== "rechnung") throw new InvoiceError("Storno und Korrektur sind keine Abschlags- oder Schlussrechnung.");
     // Eine Korrektur rechnet wie die ursprüngliche Rechnung, netto oder brutto
     const rate = await draftRate(tx, input, draft.correctsId, draft);

@@ -3,8 +3,9 @@ import { mostFrequent } from "./matching.ts";
 
 /*
  * Vorschläge für einen Beleg aus den gebuchten Belegen desselben Lieferanten (#295), ohne KI-Modell: Die Kategorie
- * nimmt Haben von dort (die häufigste, vorschlaege.ts supplierCategory), je Position aus Positionen mit derselben
- * Beschreibung (#3636), dazu die Bezahlung. Haben bucht nie von selbst, der Beleg bleibt „Zu prüfen“, bis er bestätigt ist.
+ * nimmt Haben von dort (die häufigste; vor der einer Auslesung nur, wenn sie eindeutig ist, vorschlaege.ts, #2832), je
+ * Position aus Positionen mit derselben Beschreibung (#3636), dazu die Bezahlung. Haben bucht nie von selbst, der Beleg
+ * bleibt „Zu prüfen“, bis er bestätigt ist.
  */
 
 export type Zahlweg = "bank" | "privat" | "kasse";

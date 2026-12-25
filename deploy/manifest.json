@@ -360,13 +360,13 @@
       },
       "HABEN_FIRMEN": {
         "ebene": "instanz",
-        "description": "Eigene Firmen für den Wechsel in der Navigation. Einträge im Format Name|https://adresse mit Semikolon trennen.",
+        "description": "Eigene Firmen für den Wechsel in der Navigation. Einträge im Format Name|https://adresse mit Semikolon trennen; mit SSO dahinter wahlweise |Gruppe|Farbe, dann sieht die Firma nur, wer in ihrer Inhaber-Gruppe ist.",
         "type": "string"
       },
       "HABEN_FIRMENPORTAL_URL": {
         "ebene": "instanz",
         "benoetigt": { "OIDC_ONLY": "true" },
-        "description": "HTTPS-Adresse des Firmenportals ohne Pfad. Nur mit SSO und ohne HABEN_FIRMEN.",
+        "description": "HTTPS-Adresse des Firmenportals ohne Pfad. Nur mit SSO.",
         "type": "string"
       },
       "HABEN_READONLY": {
@@ -416,11 +416,7 @@
       },
       {
         "if": { "required": ["HABEN_FIRMENPORTAL_URL"], "properties": { "HABEN_FIRMENPORTAL_URL": { "pattern": "\\S" } } },
-        "then": {
-          "required": ["OIDC_ONLY"],
-          "properties": { "OIDC_ONLY": { "const": "true" } },
-          "not": { "required": ["HABEN_FIRMEN"], "properties": { "HABEN_FIRMEN": { "pattern": "\\S" } } }
-        }
+        "then": { "required": ["OIDC_ONLY"], "properties": { "OIDC_ONLY": { "const": "true" } } }
       },
       {
         "if": {

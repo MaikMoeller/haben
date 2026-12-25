@@ -3,6 +3,7 @@ import { de } from "zod/locales";
 import { fileResponse } from "../../file-response.ts";
 import { MAX_DOCUMENT_SIZE, type FileProblem } from "../../grenzen.ts";
 import type { TokenScope } from "../mcp/index.ts";
+import type { ExternalReference } from "../rechnungen/index.ts";
 import type { ErrorCode } from "./schemas.ts";
 
 /*
@@ -27,7 +28,7 @@ export interface Issue {
 
 /** Was ein Handler von der Anfrage sieht; Anmeldung und Recht sind schon geprüft */
 export interface ApiRequest {
-  /** Akteur im Audit-Log: api:<Token-ID>:<Name des Tokens>, siehe apiActor in router.ts */
+  /** Akteur im Audit-Log: api:<Token-ID>:<Name des Tokens>, siehe tokenActor in mcp/tokens.ts */
   actor: string;
   /** Pfadparameter, z. B. id */
   params: Record<string, string>;
@@ -48,6 +49,8 @@ export interface ApiRequest {
   /** Das Token selbst: Webhooks gehören dem Token, das sie anlegt, und abonnieren nur, was seine Rechte lesen */
   tokenId: string;
   scopes: TokenScope[];
+  /** Externe Referenz mit reservierter Quelle, die kein Body nennen darf; setzen nur die Werkzeuge für KI-Assistenten (#3885) */
+  reference?: ExternalReference;
 }
 
 export type Handler = (request: ApiRequest) => Promise<ApiResult>;

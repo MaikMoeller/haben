@@ -115,8 +115,10 @@ async function zahlungen(q: Db | Tx): Promise<Zahlung[]> {
         and(eq(a.kind, "steuer"), eq(a.taxType, "ust"), eq(a.taxItem, "steuer"), sql`${a.taxYear} is not null`),
       ),
     );
-  // Zahlung ohne Bezug, die einen Posten genau trifft, gehört zu dessen Zeitraum (vatPostenStand)
-  const ohneBezug = new Map((await ustvaPosten(q)).posten.flatMap((p) => p.zahlungen.filter((z) => z.ohneBezug).map((z) => [z.id, p] as const)));
+  // Zahlung ohne Bezug, die einen Posten genau trifft, gehört zu dessen Zeitraum (vatPostenStand), auch wenn sie danach zurückging:
+  // Sonst trüge die neue Zahlung die Anteile des Zeitraums ein zweites Mal
+  const { posten: alle, zurueckgegeben } = await ustvaPosten(q);
+  const ohneBezug = new Map([...zurueckgegeben, ...alle.flatMap((p) => p.zahlungen.filter((z) => z.ohneBezug).map((z) => [z.id, p] as const))]);
   const konto = (r: (typeof rows)[number]): Zahlung["konto"] => {
     if (r.kind === "sondervorauszahlung") return { art: "b", jahr: kalenderjahr(r.datum), monat: 0 };
     if (r.kind === "steuer") return { art: "c", jahr: r.taxYear!, monat: 0 };

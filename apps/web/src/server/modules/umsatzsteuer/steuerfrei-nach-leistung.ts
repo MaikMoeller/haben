@@ -129,6 +129,7 @@ async function kettenNachLeistung(revenue: readonly RevenueSource[], q: Db | Tx)
   const i = schema.invoices;
   const rechnungen = await q.select({ id: i.id, issueDate: i.issueDate, correctsId: i.correctsId }).from(i).where(inArray(i.id, ids));
   const taxes = invoiceTaxReader(q);
+  await taxes.preload(ids);
   const result = new Map<string, { anzahlung: boolean }>();
   for (const r of rechnungen) {
     const anfang = await taxes.original(r);

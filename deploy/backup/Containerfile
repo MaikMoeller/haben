@@ -21,7 +21,7 @@ RUN set -eux; \
     for v in $(seq "$UPGRADE_FROM" "$PG_MAJOR"); do test -x "/usr/lib/postgresql/$v/bin/pg_dump"; done; \
     mkdir -m 700 /run/haben-export; chown 1000:1000 /run/haben-export; \
     for p in openssl dd od base64 curl unzip; do command -v "$p"; done
-COPY ablegen jahresarchive einspielen pruefen melden belegschluessel /opt/haben-backup/
+COPY ablegen jahresarchive einspielen pruefen aeltere-staende melden belegschluessel /opt/haben-backup/
 # Datenbank wie in compose.yml (Dienst db); die Quadlets setzen PGHOST=haben-db. Das Passwort kommt als
 # PGPASSWORD oder über PGPASSFILE, das restic-Passwort als RESTIC_PASSWORD oder RESTIC_PASSWORD_FILE. Ohne eigenes
 # RESTIC_REPOSITORY liegt das Backup im Volume unter /backups. Liegen die Belege verschlüsselt, brauchen Test-Restore

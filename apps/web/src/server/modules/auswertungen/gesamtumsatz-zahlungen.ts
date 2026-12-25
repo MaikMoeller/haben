@@ -10,7 +10,7 @@ import {
 import { and, eq, gte, inArray, lt, ne, or } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { bankAccountIncludedSql, bankNotPrivateMarkedSql, bankOpenAmountSql } from "../../db/bank-open.ts";
-import { invoiceTotalsById } from "../rechnungen/index.ts";
+import { invoiceTotalsById, mixNachVerrechnungen } from "../rechnungen/index.ts";
 import { turnoverRange, unknownTurnover, type GesamtumsatzItem } from "./gesamtumsatz-quellen.ts";
 import { takenOverClassifications } from "./gesamtumsatz-altbestand.ts";
 import { paymentBases } from "./gesamtumsatz-zahlungsanteile.ts";
@@ -239,6 +239,7 @@ export async function nativeTurnoverItems(year: number, q: Db | Tx): Promise<Ges
       ...cash.filter((row) => row.invoiceId).map((row) => ({ ...row, source: "cash" as const })),
     ],
     invoices.totals,
+    await mixNachVerrechnungen(invoices.totals, q),
   );
   const data = { ...invoices, bases };
   const allocations = new Map(bank.map((row) => [row.allocation.id, row.allocation]));

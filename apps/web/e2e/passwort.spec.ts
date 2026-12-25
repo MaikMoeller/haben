@@ -3,7 +3,7 @@ import { USER } from "./daten.ts";
 import { suggestPasskeyName } from "../src/lib/passkey-name.ts";
 import { authenticatorPruefen, passkeyHinzufuegen } from "./authenticator.ts";
 import { axeVerstoesse, einrichten } from "./einrichtung.ts";
-import { gehe } from "./warten.ts";
+import { gehe, warteAufHydrierung } from "./warten.ts";
 
 // Der zweite Test baut auf dem neuen Passwort des ersten auf
 test.describe.configure({ mode: "serial" });
@@ -36,6 +36,8 @@ async function anmelden(page: Page, password: string) {
 }
 
 async function mitPasskeyAnmelden(page: Page) {
+  // Nach dem Abmelden lädt die Anmeldeseite neu; ein Klick vor der Hydrierung ginge verloren
+  await warteAufHydrierung(page);
   await page.getByRole("button", { name: "Mit Passkey anmelden" }).click();
   await expect(page).not.toHaveURL(/\/login/);
 }
@@ -217,9 +219,11 @@ test("Link für neues Passwort: der Inhaber erzeugt ihn, die Steuerberatung setz
     // Per Tastatur: Enter auf „⋯“ öffnet das Menü mit dem Fokus auf dem ersten Punkt, Enter darauf erzeugt den Link, danach
     // hat das Feld mit dem Link den Fokus
     await gehe(owner, "/einstellungen?bereich=sicherheit");
-    const zeile = owner.locator(".history-row", { hasText: kanzlei.email }).filter({ hasText: "Steuerberatung" });
+    // Die Zeile des Kontos, nicht die der eingelösten Einladung darunter: Nur sie hat das Menü
+    const menue = owner.getByRole("button", { name: `Aktionen für ${kanzlei.name}` });
+    const zeile = owner.locator(".history-row", { hasText: kanzlei.email }).filter({ has: menue });
+    await expect(zeile).toContainText("Steuerberatung");
     await expect(owner.locator(".history-row", { hasText: USER.email }).getByRole("button", { name: /Aktionen für/ })).toHaveCount(0);
-    const menue = zeile.getByRole("button", { name: `Aktionen für ${kanzlei.name}` });
     const neuerLink = zeile.getByRole("menuitem", { name: "Link für neues Passwort" });
     await menue.focus();
     await owner.keyboard.press("Enter");
@@ -265,6 +269,7 @@ test("Link für neues Passwort: der Inhaber erzeugt ihn, die Steuerberatung setz
     await neuerLink.click();
     const dritter = await feld.inputValue();
     await owner.reload();
+    await warteAufHydrierung(owner);
     await expect(zeile).toContainText("Link für neues Passwort offen");
     await menue.click();
     await expect(neuerLink).toHaveAccessibleDescription(/^gültig bis .*; ein neuer Link ersetzt ihn\.$/);
@@ -321,8 +326,9 @@ test("Link für neues Passwort: der Inhaber erzeugt ihn, die Steuerberatung setz
     });
     const ohnePage = await ohne.newPage();
     await gehe(ohnePage, "/einstellungen?bereich=sicherheit");
-    const ohneZeile = ohnePage.locator(".history-row", { hasText: kanzlei.email }).filter({ hasText: "Steuerberatung" });
-    await ohneZeile.getByRole("button", { name: `Aktionen für ${kanzlei.name}` }).click();
+    const ohneMenue = ohnePage.getByRole("button", { name: `Aktionen für ${kanzlei.name}` });
+    const ohneZeile = ohnePage.locator(".history-row", { hasText: kanzlei.email }).filter({ has: ohneMenue });
+    await ohneMenue.click();
     await ohneZeile.getByRole("menuitem", { name: "Link für neues Passwort" }).click();
     await ohneZeile.getByRole("button", { name: "Link kopieren" }).click();
     await expect(ohneZeile.getByRole("status")).toHaveText(

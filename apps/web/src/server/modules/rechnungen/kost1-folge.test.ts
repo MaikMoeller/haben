@@ -180,4 +180,72 @@ describe.skipIf(!testDatabaseUrl)("Folgebuchungen mit KOST1 bei Ist (Postgres, #
     expect((await saldoJeKost1([unf])).reduce((s, z) => s + Number(z.split("|")[2]), 0)).toBe(0);
     expect(await saldoJeKost1([unf])).toEqual([]);
   });
+
+  /** Rechnung über 1.000,00 € (A) und 100,00 € (B) zu 19 %, die verrechnete Korrektur stellt B auf 7 % um: offen sind 1.297,00 € */
+  async function aufSiebenProzent() {
+    const { a, b } = await kostenstellen();
+    const festgeschrieben = async (issueDate: string, zeilen: { netto: number; satz: 1900 | 700; kost1Id: string }[], correctsId?: string) => {
+      const lines = zeilen.map((z) => ({ description: "Leistung", quantity: 1000, unit: "Psch.", unitPrice: z.netto, taxRate: z.satz, kost1Id: z.kost1Id }));
+      const input = { contactId, issueDate, serviceFrom: null, serviceTo: null, paymentTermDays: 14, format: "zugferd", note: "", lines } as DraftInput;
+      const draft = await invoices.createDraft(actor, input, correctsId ? { kind: "korrektur", correctsId } : {});
+      return invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
+    };
+    const rechnung = await festgeschrieben("2026-10-05", [
+      { netto: 100_000, satz: 1900, kost1Id: a },
+      { netto: 10_000, satz: 1900, kost1Id: b },
+    ]);
+    const korrektur = await festgeschrieben(
+      "2026-10-10",
+      [
+        { netto: -10_000, satz: 1900, kost1Id: b },
+        { netto: 10_000, satz: 700, kost1Id: b },
+      ],
+      rechnung.id,
+    );
+    const { ids } = await invoices.settleInvoices(actor, {
+      invoiceId: rechnung.id,
+      counterInvoiceId: korrektur.id,
+      amount: 1_200,
+      date: "2026-10-12",
+      note: "Steuersatz berichtigt",
+    });
+    return { rechnung, verrechnung: ids[0]! };
+  }
+
+  it("Korrektur stellt B auf 7 % um, verrechnet, Rest bezahlt: beide „Umsatzsteuer nicht fällig“ je KOST1 auf 0 (#3862)", async () => {
+    const { rechnung } = await aufSiebenProzent();
+    await bank.createCashInvoiceEntry(actor, { invoiceId: rechnung.id, date: "2026-11-02", amount: 129_700 }, "2026-11-02");
+    const { ust, ustNichtFaellig } = ACCOUNTS.SKR03;
+    expect(await saldoJeKost1([ustNichtFaellig[1900], ustNichtFaellig[700]])).toEqual([]);
+    // Fällig sind 190,00 € aus A und 7,00 € aus B
+    expect(await saldoJeKost1([ust[1900], ust[700]])).toEqual([`${ust[700]}|KOST_B|-700`, `${ust[1900]}|KOST_A|-19000`]);
+  });
+
+  /** Einnahmen der EÜR 2026 je Kostenstelle, nur Beträge ungleich 0 */
+  async function ertragJeKost1() {
+    const { kostenstellenBericht } = await import("../auswertungen/index.ts");
+    const { gruppen } = await kostenstellenBericht({ von: "2026-01-01", bis: "2026-12-31", seite: 1, modus: "euer" });
+    return gruppen.filter((g) => g.ertrag !== 0).map((g) => `${g.kost1}|${g.ertrag}`);
+  }
+
+  it("Danach storniert und erstattet: Umsatzsteuer, „nicht fällig“ und EÜR stehen auch je KOST1 auf 0 (#3862)", async () => {
+    const { rechnung, verrechnung } = await aufSiebenProzent();
+    await bank.createCashInvoiceEntry(actor, { invoiceId: rechnung.id, date: "2026-11-02", amount: 64_850 }, "2026-11-02");
+    // Die Hälfte des Rests brutto: 500,00 € und 95,00 € aus A, 50,00 € und 3,50 € aus B
+    expect(await ertragJeKost1()).toEqual(["KOST_A|59500", "KOST_B|5350"]);
+    await invoices.reverseInvoiceSettlement(actor, verrechnung, "2026-11-05");
+    const storno = await invoices.cancelInvoice(actor, rechnung.id, "2026-11-05");
+    const [konto] = await sql<
+      { id: string }[]
+    >`insert into bank_accounts (name, iban, purpose) values ('Konto', 'DE89370400440532013000', 'geschaeft') returning id`;
+    const [auszug] = await sql<{ id: string }[]>`insert into bank_imports (bank_account_id, filename, sha256, format, added, skipped)
+      values (${konto!.id}, 'erstattung.csv', ${"a".repeat(64)}, 'swan', 1, 0) returning id`;
+    const [umsatz] = await sql<{ id: string }[]>`insert into bank_transactions (bank_account_id, import_id, booking_date, amount, counterparty_name, dedup_hash)
+      values (${konto!.id}, ${auszug!.id}, '2026-11-10', -64850, 'Nordwerk Software GmbH', 'erstattung') returning id`;
+    await bank.allocate(actor, { kind: "invoice", transactionId: umsatz!.id, invoiceId: storno.id, amount: -64_850 });
+    const { ust, ustNichtFaellig } = ACCOUNTS.SKR03;
+    expect(await saldoJeKost1([ust[1900], ust[700]])).toEqual([]);
+    expect(await saldoJeKost1([ustNichtFaellig[1900], ustNichtFaellig[700]])).toEqual([]);
+    expect(await ertragJeKost1()).toEqual([]);
+  });
 });

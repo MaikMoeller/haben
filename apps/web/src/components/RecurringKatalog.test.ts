@@ -12,6 +12,7 @@ vi.mock("../server/functions/contacts.ts", () => ({ getContactDetail: vi.fn(), s
 vi.mock("../server/functions/bankverbindungen.ts", () => ({ getBankverbindungAuswahl: vi.fn() }));
 vi.mock("../server/functions/company.ts", () => ({ getKontaktVorgaben: vi.fn() }));
 vi.mock("../server/functions/markenprofile.ts", () => ({ getMarkenprofilAuswahl: vi.fn() }));
+vi.mock("./InvoiceAttachments.tsx", () => ({ InvoiceAttachments: () => null }));
 vi.mock("../server/functions/recurring.ts", () => ({ renderRecurringPreview: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@tanstack/react-router", () => ({
@@ -73,6 +74,8 @@ const artikel: ArticleOption = {
   taxRate: 1900,
   priceIncludesTax: false,
   arbeitskosten: true,
+  requiredFields: [],
+  arbeitsanteil: { kind: "prozent", value: 6000 },
   discounts: [{ contactId: KUNDE, discount: { kind: "prozent", value: 1000 } }],
 };
 const kunde = { id: KUNDE, name: "Nordwerk GmbH", ort: "Hamburg", nummer: null, ustId: "", isCustomer: true, isSupplier: false, lastUsed: null };
@@ -130,6 +133,12 @@ describe("Formular der Vorlage", () => {
     const html = formular(vorlage(), []);
     expect(html).not.toContain("data-katalog");
     expect(html).toContain('aria-label="Bezeichnung Position 1"');
+  });
+
+  it("fragt die Pflichtfelder des Artikels an der Position ab (#1142)", () => {
+    const mitArtikel = vorlage({ lines: [{ ...position, itemNumber: "W-100", description: "Wartung", detail: "Anlage: Halle 3" }] });
+    expect(formular(mitArtikel, [{ ...artikel, requiredFields: ["Anlage"] }])).toMatch(/<input[^>]*aria-label="Anlage zu Position 1"[^>]*value="Halle 3"/);
+    expect(formular(mitArtikel, [artikel])).not.toContain("Anlage zu Position 1");
   });
 
   it.each(["de", "en"] as const)("fügt Artikel in der Sprache des Kunden ein (%s)", (language) => {
@@ -219,6 +228,10 @@ describe("Artikel in die Karte „Positionen“ übernehmen", () => {
     expect(vorlage).toHaveLength(1);
     expect(vorlage[0]).toMatchObject({ ...werte, quantity: "1", discount: "" });
     expect(waehlen(ort, { mitRabatt: true })[0]).toMatchObject({ ...werte, discount: "10 %" });
+  });
+
+  it.each([false, true])("übernimmt den Arbeitsanteil des Artikels (mit Rabatt: %s, #3620)", (mitRabatt) => {
+    expect(waehlen("position", { mitRabatt })[0]!.arbeitsanteil?.replace(/\s/g, " ")).toBe("60 %");
   });
 
   it("füllt nur die gewählte Position", () => {

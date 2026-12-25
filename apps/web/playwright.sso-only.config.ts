@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
 import { testLogos } from "../firmenportal/src/test-logos.ts";
 import { appDatabaseUrlFuer } from "./e2e/durchlaeufe.ts";
+import { BASE as baseURL, ISSUER as issuer, PORTAL, ZWEITE } from "./e2e/sso-helfer.ts";
 import { ssoTestTls } from "./e2e/sso-tls.ts";
 
 /**
@@ -19,14 +20,33 @@ const database = process.env.E2E_DATABASE_URL;
 if (!database || !new URL(database).pathname.endsWith("e2e")) throw new Error("Für SSO-E2E eine eigene E2E_DATABASE_URL mit Namen auf e2e setzen.");
 const production = !!process.env.E2E_SERVER_COMMAND;
 const tls = production ? ssoTestTls() : undefined;
-const baseURL = `${production ? "https" : "http"}://localhost:3218`;
-const issuer = `${production ? "https" : "http"}://127.0.0.1:3216`;
 const tlsEnv: Record<string, string> = tls ? { SSO_E2E_TLS_CERT: tls.cert, SSO_E2E_TLS_KEY: tls.key, NODE_EXTRA_CA_CERTS: tls.cert } : {};
-/**
- * Firmenportal (#504, Stufe 2) für e2e/sso-firmenportal.spec.ts. Im Produktionslauf wie Haben hinter TLS
- * (e2e/sso-firmenportal-server.ts); über HTTP speichert nur Chromium die Secure-Cookies auf localhost, Safari und WebKit nicht
- */
-const PORTAL = `${production ? "https" : "http"}://localhost:3217`;
+/** Umgebung beider Haben-Instanzen; jede hat eigene Adresse, Datenbank und Inhaber-Gruppe */
+const haben = {
+  ...process.env,
+  ...tlsEnv,
+  // Der Server hinter dem Proxy: der gebaute oder der vorab übersetzte
+  SSO_E2E_SERVER_COMMAND: process.env.E2E_SERVER_COMMAND ?? "",
+  BETTER_AUTH_SECRET: "e2e-oidc-secret-mindestens-32-zeichen",
+  HABEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
+  HABEN_SCHEDULER: "off",
+  HABEN_UPDATE_CHECK: "off",
+  // Keine Bestätigung von USt-IdNrn. beim BZSt aus den SSO-Tests (#1385)
+  HABEN_EVATR: "off",
+  OIDC_ONLY: "true",
+  OIDC_ISSUER: issuer,
+  OIDC_CLIENT_ID: "haben",
+  OIDC_CLIENT_SECRET: "secret",
+  OIDC_DISPLAY_NAME: "Test-SSO",
+  // „Firma wechseln“ mit Gruppen (#3918, e2e/sso-firmen.spec.ts), in jeder Instanz dieselbe Liste. Atelier West muss es nicht geben
+  HABEN_FIRMEN: [
+    `Studio Nord|${baseURL}|haben-inhaber`,
+    `Werkstatt Süd|${ZWEITE}|haben-sued-inhaber|#B45309`,
+    "Atelier West|https://west.example.de|haben-west-inhaber",
+  ].join(";"),
+};
+/** Datenbank der zweiten Instanz: haben_sso_e2e → haben_sso_zwei_e2e */
+const zweiteDatenbank = (url: string) => url.replace(/e2e(\?.*)?$/i, "zwei_e2e$1");
 export default defineConfig({
   testDir: "e2e",
   workers: 1,
@@ -37,6 +57,7 @@ export default defineConfig({
     { name: "sso-only", testMatch: "sso-only.spec.ts" },
     { name: "sso-formular", testMatch: ["sso-formular.spec.ts", "sso-status.spec.ts"], dependencies: ["sso-only"] },
     { name: "firmenportal", testMatch: ["sso-firmenportal.spec.ts", "sso-firmenportal-abmelden.spec.ts"], dependencies: ["sso-formular"] },
+    { name: "firmen", testMatch: "sso-firmen.spec.ts", dependencies: ["firmenportal"] },
   ],
   timeout: 60_000,
   use: {
@@ -68,34 +89,50 @@ export default defineConfig({
       timeout: 180_000,
       reuseExistingServer: false,
       env: {
-        ...process.env,
-        ...tlsEnv,
+        ...haben,
         DATABASE_URL: appDatabaseUrlFuer(undefined, "sso"),
         MIGRATION_DATABASE_URL: process.env.E2E_APP_DATABASE_URL ? database : "",
         E2E_SERVER_COMMAND: production ? "bun e2e/sso-production-server.ts" : "bun --preload ./e2e/oidc-preload.ts --bun vite dev --port 3218",
-        // Der Server hinter dem Proxy: der gebaute oder der vorab übersetzte
-        SSO_E2E_SERVER_COMMAND: process.env.E2E_SERVER_COMMAND ?? "",
         E2E_DATABASE_URL: database,
         BETTER_AUTH_URL: baseURL,
-        BETTER_AUTH_SECRET: "e2e-oidc-secret-mindestens-32-zeichen",
-        HABEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
-        HABEN_SCHEDULER: "off",
-        HABEN_UPDATE_CHECK: "off",
-        // Keine Bestätigung von USt-IdNrn. beim BZSt aus den SSO-Tests (#1385)
-        HABEN_EVATR: "off",
         PORT: "3218",
-        OIDC_ONLY: "true",
-        OIDC_ISSUER: issuer,
-        OIDC_CLIENT_ID: "haben",
-        OIDC_CLIENT_SECRET: "secret",
-        OIDC_DISPLAY_NAME: "Test-SSO",
         OIDC_GROUP_INHABER: "haben-inhaber",
         OIDC_GROUP_STEUERBERATUNG: "haben-steuerberatung",
         DOCUMENTS_DIR: "test-results/oidc-belege",
         HABEN_FIRMENPORTAL_URL: PORTAL,
       },
     },
+    // Zweite Firma, zu der „Firma wechseln“ führt (#3918), ohne Firmenportal. Nur im Produktionslauf: Zwei Dev-Server im
+    // selben Ordner teilen sich den Cache von Vite
+    ...(production
+      ? [
+          {
+            command: "bun e2e/reset-db.ts && bun run db:migrate && bun e2e/start-server.ts",
+            url: `${ZWEITE}/login`,
+            ignoreHTTPSErrors: true,
+            timeout: 180_000,
+            reuseExistingServer: false,
+            env: {
+              ...haben,
+              DATABASE_URL: zweiteDatenbank(appDatabaseUrlFuer(undefined, "sso-zwei")),
+              MIGRATION_DATABASE_URL: process.env.E2E_APP_DATABASE_URL ? zweiteDatenbank(database) : "",
+              E2E_DATABASE_URL: zweiteDatenbank(database),
+              E2E_APP_DATABASE_URL: process.env.E2E_APP_DATABASE_URL ? zweiteDatenbank(process.env.E2E_APP_DATABASE_URL) : "",
+              E2E_SERVER_COMMAND: "bun e2e/sso-production-server.ts",
+              SSO_E2E_PORT: "3222",
+              SSO_E2E_UPSTREAM_PORT: "3223",
+              BETTER_AUTH_URL: ZWEITE,
+              PORT: "3223",
+              OIDC_GROUP_INHABER: "haben-sued-inhaber",
+              OIDC_GROUP_STEUERBERATUNG: "haben-sued-steuerberatung",
+              DOCUMENTS_DIR: "test-results/oidc-belege-zwei",
+            },
+          },
+        ]
+      : []),
     {
+      // Firmenportal (#504, Stufe 2) für e2e/sso-firmenportal.spec.ts. Im Produktionslauf wie Haben hinter TLS
+      // (e2e/sso-firmenportal-server.ts); über HTTP speichert nur Chromium die Secure-Cookies auf localhost, Safari und WebKit nicht
       command: production ? "bun e2e/sso-firmenportal-server.ts" : "bun ../firmenportal/src/main.ts",
       url: `${PORTAL}/gesund`,
       ignoreHTTPSErrors: production,

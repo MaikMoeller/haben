@@ -1,4 +1,4 @@
-import { discountFromColumns, type UnitLabel } from "@haben/core";
+import { arbeitskostenFelder, discountFromColumns, type UnitLabel } from "@haben/core";
 import { lineLayout } from "./draft-line.ts";
 import type { Quote, QuoteDraftInput, QuoteLine } from "./quote-draft-schema.ts";
 
@@ -43,7 +43,7 @@ export function quoteDraftInputOf(quote: Quote, lines: QuoteLine[]): QuoteDraftI
       taxRate: line.taxRate as 1900 | 700 | 0,
       discount: discountFromColumns(line.discountPercent, line.discountAmount),
       kind: line.kind,
-      arbeitskosten: line.arbeitskosten,
+      ...arbeitskostenFelder(line),
       ...lineLayout(line),
     })),
   };

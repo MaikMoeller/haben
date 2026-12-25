@@ -59,7 +59,9 @@ Ein Storno nimmt jeden Beleg genau mit den Beträgen zurück, die auf ihm stehen
 
 ### Rechnung für dieselbe Leistung austauschen
 
-Ändert sich nur der Beleg, nicht die Leistung oder das Entgelt, stornierst du die Rechnung und wählst auf ihrer Seite **Ersatzrechnung erstellen**. Kunde, Leistungszeitraum, Währung, Steuerbehandlung und Beträge je Steuersatz müssen gleich bleiben. Bei zugeordneten Positionen prüft Haben die Erlöse auch je Steuersatz und Kombination aus KOST1 und KOST2. Eine Entgeltänderung ist eine Rechnungskorrektur. Ist auf dem Storno schon etwas erstattet oder verrechnet, lehnt Haben den Austausch ab.
+Ändert sich nur der Beleg, nicht die Leistung oder das Entgelt, stornierst du die Rechnung und wählst auf ihrer Seite **Ersatzrechnung erstellen**. Kunde, Leistungszeitraum, Währung, Steuerbehandlung und Beträge je Steuersatz müssen gleich bleiben, bei einer Rechnung zur Auftragsbestätigung oder aus Lieferscheinen auch deren Positionen und Mengen. Bei zugeordneten Positionen prüft Haben die Erlöse auch je Steuersatz und Kombination aus KOST1 und KOST2. Eine Entgeltänderung ist eine Rechnungskorrektur.
+
+Ist auf dem Storno schon etwas erstattet oder verrechnet, lehnt Haben den Austausch ab, ebenso wenn die Leistung seit dem Storno über die [Auftragsbestätigung](angebote.md#ersatzrechnung-zur-auftragsbestätigung) oder aus einem [Lieferschein](angebote.md#rechnung-aus-lieferscheinen) neu berechnet ist oder ihr Lieferschein nicht mehr gilt.
 
 Der neue Beleg verweist auf den Vorgänger; die Umsatzsteuer wird einmal erfasst, und bisherige Zahlungen zählen auf den offenen Betrag der Ersatzrechnung. Das Storno begründet dann keine Erstattung. Den Austausch eines Stornos aus einem abgeschlossenen Jahr klärst du im Abschluss dieses Jahres.
 
@@ -91,6 +93,12 @@ Ist eine festgeschriebene Rechnung noch offen, steht auf ihrer Seite **Rest ausb
 
 **Offene Korrektur:** Steht eine festgeschriebene Korrektur noch offen (nicht erstattet, nicht verrechnet), lässt sich höchstens der offene Betrag abzüglich der Korrektur ausbuchen, denn die Korrektur hat das Entgelt schon gemindert (§ 17 Abs. 1 und Abs. 2 Nr. 1 UStG). Beispiel: Rechnung 119,00 €, offene Korrektur −11,90 €, ausbuchbar 107,10 €; **Rest ausbuchen** zeigt dann „Nach Korrekturen“. Danach verrechnest du Rechnung und Korrektur. Gleicht die Korrektur den Rest ganz aus, verrechnest du nur. Den Fall im Bankabgleich beschreibt [Rest ausbuchen im Bankabgleich](bank.md#rest-ausbuchen-skonto-und-forderungsausfall).
 
+Bei mehreren Steuersätzen verteilt sich die Ausbuchung nach den Entgelten, die nach der Korrektur übrig sind, auch wenn der Kunde schon einen Teil bezahlt hat. Beispiel: Rechnung über 1.000,00 € zu 19 % und 100,00 € zu 7 % netto, 595,00 € bezahlt, danach eine Korrektur von −50,00 € netto zu 7 %. 2 % Skonto auf 1.243,50 € sind 24,87 €: 20,00 € und 3,80 € Umsatzsteuer zu 19 %, 1,00 € und 0,07 € Umsatzsteuer zu 7 %.
+
+Bei Ist steht die Teilzahlung in der Voranmeldung noch nach der vollen Rechnung aufgeteilt. Das gleicht erst die nächste Zahlung nach der Verrechnung aus: Verrechne die Korrektur also, bevor du die Restzahlung zuordnest. Buchst du den ganzen Rest aus, bleibt es bei der alten Aufteilung.
+
+Ältere Versionen haben eine Ausbuchung nach einer Korrektur oft falsch auf die Steuersätze verteilt, vor allem nach einer Teilzahlung oder wenn erst die Korrektur einen Steuersatz einführt. Haben ändert sie nicht von selbst. Der [Abgleich im Journal](buchhaltung.md#abgleich-im-journal) nennt sie als „(Ausbuchung nach der Korrektur): Entgelt zu …“. Bei Ist meldet erst die nächste Zahlung die Umsatzsteuer falsch; danach nennt er stattdessen die Zahlungen des Jahres als „(Zahlung nach der Ausbuchung): Entgelt zu …“. Zum Berichtigen hebst du die Ausbuchung und alle Zahlungen danach auf und buchst sie in derselben Reihenfolge neu ([So hebst du auf und buchst neu](#verrechnen-ohne-zahlung)).
+
 ## Verrechnen ohne Zahlung
 
 Eine offene Rechnung und eine offene Korrektur zu ihr gleichst du ohne Geldfluss gegeneinander aus: im Abschnitt **Verrechnung** mit **Mit der Korrektur verrechnen**, mit Korrektur, Datum, Betrag und Grund. Offen ist danach nur der Rest der Rechnung, die Korrektur ist erledigt.
@@ -106,4 +114,22 @@ Gebucht wird je Seite eine Buchung über das Verrechnungskonto, das danach auf n
 | Rechnung | 1590 Verrechnungskonto (SKR04 1370) | 1400 Forderungen (SKR04 1200) |
 | Korrektur | 1400 Forderungen (SKR04 1200) | 1590 Verrechnungskonto (SKR04 1370) |
 
-Die Verrechnung trägt keine eigene Umsatzsteuer: Die Minderung hängt an der Korrektur (§ 17 Abs. 1 UStG). In der EÜR ist sie kein Zufluss (§ 11 EStG); in offenen Posten und Mahnwesen zählt sie wie eine Zahlung. Aufgehoben wird im selben Abschnitt mit Datum und Grund, gebucht am Tag der Aufhebung.
+Die Verrechnung trägt keine eigene Umsatzsteuer: Die Minderung hängt an der Korrektur (§ 17 Abs. 1 UStG). Hast du bei Soll vorher Skonto oder einen Forderungsausfall ausgebucht, verteilt Haben dessen Umsatzsteuer mit der Verrechnung neu auf die verbliebenen Steuersätze: am Tag der Ausbuchung, in einem abgeschlossenen Jahr am Tag der Verrechnung. Das alte Jahr nennt der Abgleich dann weiter (siehe unten); verrechne deshalb möglichst vor dem Jahresabschluss. In der EÜR ist die Verrechnung kein Zufluss (§ 11 EStG); in offenen Posten und Mahnwesen zählt sie wie eine Zahlung. Aufgehoben wird im selben Abschnitt mit Datum und Grund, gebucht am Tag der Aufhebung.
+
+**Zahlung nach der Verrechnung:** Haben teilt sie nach den Steuersätzen auf, die nach der Korrektur gelten, auch nach einem Satz, den erst die Korrektur einführt. Beispiel bei Ist: Rechnung über 1.000,00 € und 100,00 € netto zu 19 %, die Korrektur stellt die zweite Position auf 7 % um. Die Restzahlung von 1.297,00 € meldet 1.000,00 € zu 19 % und 100,00 € zu 7 % (§ 13 Abs. 1 Nr. 1 Buchst. b, § 14c Abs. 1 Satz 2 mit § 17 Abs. 1 UStG, UStAE 14c.1 Abs. 5).
+
+**Ältere Zahlungen und Ausbuchungen nach einer Verrechnung:** Frühere Versionen verteilten sie auch auf einen Steuersatz, den die Korrektur schon ganz zurückgenommen hatte, und ließen einen Satz weg, den erst die Korrektur einführt. Der [Abgleich im Journal](buchhaltung.md#abgleich-im-journal) nennt solche Rechnungen mit dem gebuchten und dem richtigen Betrag. Von selbst bucht Haben nichts um. Nennt er für eine Rechnung beide Einträge, gilt der zweite:
+
+- **„Umsatzsteuer … aus der Steuerumbuchung“:** Die nächste Änderung an der Rechnung berichtigt die Umsatzsteuer am Tag der alten Zahlung oder Ausbuchung mit, etwa eine Zahlung, eine Ausbuchung, eine Korrektur oder die Schlussrechnung. Steht keine an, hebst du die alte Zahlung oder Ausbuchung auf und buchst sie neu. War die Voranmeldung für den alten Monat schon gesendet, gibst du sie [berichtigt](umsatzsteuer.md#berichtigte-anmeldung) ab.
+- **„(Zahlung nach der Verrechnung): Entgelt zu …“**, bei Soll „(Ausbuchung nach der Korrektur)“: Die Beträge gelten für alle Zahlungen bzw. Ausbuchungen der Rechnung in diesem Jahr, der Monat für die letzte falsche. Du hebst alle seit der Verrechnung auf und buchst sie in derselben Reihenfolge neu. Eine weitere Zahlung, bei Soll eine weitere Ausbuchung, gleicht den Fehler nur in der Summe aus, der alte Monat bleibt falsch.
+
+So hebst du auf und buchst neu:
+
+- **Zahlung über die Bank:** [Zuordnung aufheben](bank.md#zuordnung-aufheben) mit dem Tag der Zahlung und neu zuordnen. Ändert sich dadurch eine schon gesendete Voranmeldung, gibst du sie berichtigt ab.
+- **Bareinnahme oder einzelne Ausbuchung:** im [Kassenbuch](kasse.md) stornieren bzw. unter **Ausbuchungen** aufheben und mit dem heutigen Datum neu buchen. Haben bucht die Rücknahme heute; mit dem alten Datum stünde der Betrag im alten Monat doppelt.
+
+**Alte Zahlung in einem abgeschlossenen Jahr:** Eine Zahlung über die Bank lässt sich dort nicht mehr aufheben. Was den Fehler sonst berichtigt oder ausgleicht, bucht Haben ins offene Jahr, auch eine Bareinnahme oder Ausbuchung, die du heute zurücknimmst und neu buchst. Der Abgleich nennt die Rechnung im alten Jahr trotzdem weiter: Die Umsatzsteuer gehört ins Jahr der Zahlung ([§ 16 Abs. 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__16.html)), die Umsatzsteuererklärung des alten Jahres bleibt also falsch.
+
+Ob du diese Erklärung berichtigst ([§ 153 Abs. 1 AO](https://www.gesetze-im-internet.de/ao_1977/__153.html)), klärst du vor der Änderung mit deiner Steuerberatung. Berichtigst du sie, darf der Betrag nicht zusätzlich in der neuen Voranmeldung bleiben.
+
+**Storno nach der Verrechnung:** Hebst du die Verrechnung auf, stornierst die Rechnung und erstattest das Geld, nimmt die Erstattung dieselben Sätze zurück, die die Zahlung hatte (§ 17 Abs. 2 Nr. 3 UStG).

@@ -1,6 +1,7 @@
 import { APIError, authorizationCodeRequest, getOAuth2Tokens, type BetterAuthPlugin, type GenericEndpointContext } from "better-auth";
 import { addOAuthServerContext, createAuthMiddleware, getOAuthState, isAPIError } from "better-auth/api";
 import { genericOAuth } from "better-auth/plugins";
+import { firmenAusGruppen } from "../lib/firmen.ts";
 import { eigenesZiel } from "../lib/weiter.ts";
 import { beginCallbackWrites, rejectCallback, setCallbackProof } from "./auth-transaction.ts";
 import { env } from "./env.ts";
@@ -150,8 +151,10 @@ async function verifiedUserInfo(tokens: OidcTokens) {
     rejectCallback(decision.reason === "beide" ? "gruppen-doppelt" : "gruppe");
     return null;
   }
+  // Von den Gruppen bleibt nur, zu welchen Firmen aus HABEN_FIRMEN sie gehören (#3918); andere Rollen als der Inhaber erfahren keine
+  const companies = decision.role === "inhaber" ? firmenAusGruppen(config.HABEN_FIRMEN, decision.groups) : undefined;
   // Die Frist hängt am Prüfzeitpunkt, nicht an Tokens, die Haben nach dem Callback verwirft
-  setCallbackProof({ ...base, role: decision.role, expiresAt: new Date(checkedAt + SSO_PROOF_MS) });
+  setCallbackProof({ ...base, role: decision.role, expiresAt: new Date(checkedAt + SSO_PROOF_MS), companies });
   const email = profile.email ?? claims.email;
   const emailVerified = profile.email_verified ?? claims.email_verified;
   if (!validEmail(email)) {

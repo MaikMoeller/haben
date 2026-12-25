@@ -9,8 +9,11 @@ import { UploadButton } from "./UploadButton.tsx";
 /** Dateien, die Haben als Beleg annimmt (documentFileProblem); auch für „Beleg duplizieren“ */
 export const BELEG_DATEITYPEN = "application/pdf,image/jpeg,image/png,image/webp,image/heic,.xml,application/xml,text/xml";
 
-/** Ablagefläche für Belege: Ziehen und Ablegen, Dateiauswahl oder Kamera (Handy). `knopfRef` zeigt auf „Dateien auswählen“. */
-export function DocumentUpload({ aiAvailable, knopfRef }: { aiAvailable: boolean; knopfRef?: Ref<HTMLButtonElement> }) {
+/**
+ * Ablagefläche für Belege: Ziehen und Ablegen, Dateiauswahl oder Kamera (Handy). `kompakt`: über einer
+ * gefüllten Liste am Desktop eine niedrige Zeile, damit die Belege weiter oben stehen. `knopfRef` zeigt auf „Dateien auswählen“.
+ */
+export function DocumentUpload({ aiAvailable, kompakt, knopfRef }: { aiAvailable: boolean; kompakt: boolean; knopfRef?: Ref<HTMLButtonElement> }) {
   const router = useRouter();
   const upload = useServerFn(uploadDocuments);
   const hintId = useId();
@@ -52,7 +55,7 @@ export function DocumentUpload({ aiAvailable, knopfRef }: { aiAvailable: boolean
   return (
     <section className="card" aria-label="Belege hochladen">
       <div
-        className={`dropzone${dragging ? " dragging" : ""}`}
+        className={`dropzone${kompakt ? " dropzone-kompakt" : ""}${dragging ? " dragging" : ""}`}
         onDragOver={(event) => {
           event.preventDefault();
           setDragging(true);
@@ -61,7 +64,7 @@ export function DocumentUpload({ aiAvailable, knopfRef }: { aiAvailable: boolean
         onDrop={onDrop}
       >
         <Icon name="upload" size={28} />
-        <div style={{ fontWeight: 500 }}>
+        <div className="dropzone-titel">
           {busy ? (
             "Wird abgelegt …"
           ) : (
@@ -71,11 +74,11 @@ export function DocumentUpload({ aiAvailable, knopfRef }: { aiAvailable: boolean
             </>
           )}
         </div>
-        <p id={hintId} className="small muted" style={{ margin: 0, textAlign: "center" }}>
+        <p id={hintId} className="small muted dropzone-hinweis">
           PDF, Foto oder E-Rechnung (XRechnung, ZUGFeRD), bis 20 MB. <span className="nowrap">E-Rechnungen</span> liest Haben direkt aus
           {aiAvailable ? ", andere Belege liest die KI vor; du bestätigst immer selbst." : "; andere Belege füllst du von Hand aus."}
         </p>
-        <div className="actions" style={{ justifyContent: "center" }}>
+        <div className="actions">
           <UploadButton className="btn camera-only" accept="image/*" capture="environment" disabled={busy} inputLabel="Foto aufnehmen" onFiles={send}>
             Foto aufnehmen
           </UploadButton>

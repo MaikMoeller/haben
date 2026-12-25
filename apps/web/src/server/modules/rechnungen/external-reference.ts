@@ -18,6 +18,12 @@ import type { Invoice, InvoiceLine } from "./invoices.ts";
  * storniert, entsteht mit derselben Referenz eine neue (external-sequence.ts).
  */
 
+/**
+ * Quelle der Entwürfe, die ein KI-Assistent über MCP anlegt (#3885). Der führende Unterstrich ist in der REST-API unzulässig
+ * (externalReferenceSchema): Ein Programm gäbe seinen Entwurf sonst als den eines Assistenten aus, und dieser dürfte ihn ändern.
+ */
+export const KI_ASSISTENT_QUELLE = "_haben-ki-assistent";
+
 export const externalReferenceSchema = z.object({
   /** Plattform in Kleinbuchstaben, z. B. etsy, ebay, shopify */
   externalSource: z
@@ -37,14 +43,17 @@ export const externalReferenceSchema = z.object({
 
 export type ExternalReference = z.infer<typeof externalReferenceSchema>;
 
-/** Alle Quellen, aus denen schon Rechnungen oder Lieferscheine kommen, für die Wahl bei den Rechten je Quelle (#1918, #3646) */
+/**
+ * Alle Quellen, aus denen schon Rechnungen oder Lieferscheine kommen, für die Wahl bei den Rechten je Quelle (#1918, #3646).
+ * Die Entwürfe des KI-Assistenten fehlen: Kein Token schreibt sie fest oder mahnt sie, das bleibt ein Klick in Haben.
+ */
 export async function externalDocumentSources(): Promise<string[]> {
   const rows = await Promise.all(
     [schema.invoices, schema.deliveryNoteDrafts, schema.deliveryNotes].map((table) =>
       db.selectDistinct({ source: table.externalSource }).from(table).where(isNotNull(table.externalSource)),
     ),
   );
-  return [...new Set(rows.flat().flatMap((row) => (row.source ? [row.source] : [])))].sort();
+  return [...new Set(rows.flat().flatMap((row) => (row.source && row.source !== KI_ASSISTENT_QUELLE ? [row.source] : [])))].sort();
 }
 
 /**

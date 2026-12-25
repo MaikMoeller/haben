@@ -17,8 +17,13 @@ import { invoiceSchema, requestSchemas, responseSchemas } from "./schemas.ts";
 const finalizeRequestSchema = z
   .object({
     senden: z.boolean().default(false).describe("Nach dem Festschreiben mit der Vorlage an die E-Mail-Adresse des Kunden senden"),
+    anhaenge: z
+      .boolean()
+      .default(false)
+      .describe("Nur zusammen mit senden: alle Anhänge des Entwurfs als eigene Dateien mitschicken, ohne nach dem Festschreiben nachgereichte"),
   })
   .strict()
+  .refine((body) => body.senden || !body.anhaenge, { path: ["anhaenge"], message: "Anhänge gehen nur mit der E-Mail: zusammen mit senden angeben." })
   .register(requestSchemas, { id: "InvoiceFinalize" });
 
 export const versandSchema = z
@@ -47,6 +52,7 @@ async function finalizeInvoiceHandler(request: ApiRequest): Promise<ApiResult> {
   const result = await finalizeExternalDraft(request.actor, request.params.id!, {
     source: request.finalizeSource,
     senden: parsed.data.senden,
+    anhaenge: parsed.data.anhaenge,
     umsatzStand: kleinunternehmerStand,
     auchUnbezahlt: request.finalizeUnpaid,
   });
@@ -70,7 +76,7 @@ export const INVOICE_FINALIZE_ROUTES: ApiRoute[] = [
       "Nur Entwürfe mit externer Referenz aus der Quelle, für die das Token in Haben freigegeben ist, mit der Zahlungsart „Bereits bezahlt“; " +
       "andere Zahlungsarten (Überweisung, Lastschrift) nur mit einem Token, an dem in Haben „Auch unbezahlte Entwürfe“ gewählt ist. " +
       "Haben schreibt fest wie bei „Sofort festschreiben“ der wiederkehrenden Rechnungen: Nummer, PDF, E-Rechnung und Buchung. " +
-      "Mit senden geht die Rechnung danach mit der Vorlage an die E-Mail-Adresse des Kunden. Idempotent: Eine festgeschriebene " +
+      "Mit senden geht die Rechnung danach mit der Vorlage an die E-Mail-Adresse des Kunden, mit anhaenge samt den Anhängen des Entwurfs. Idempotent: Eine festgeschriebene " +
       "Rechnung kommt unverändert zurück, eine Mail geht nur, solange noch keine erfolgreich gegangen ist. Storno und Korrektur gibt es nur in Haben, ebenso das Festschreiben und Versenden von Abschlags- und Schlussrechnungen.",
     requestBody: "InvoiceFinalize",
     responses: {
@@ -78,7 +84,7 @@ export const INVOICE_FINALIZE_ROUTES: ApiRoute[] = [
     },
     errors: {
       403: "Dem Token fehlt das Recht rechnungen:festschreiben, oder die Rechnung kommt aus einer anderen Quelle",
-      422: "Nicht bereit (Hinweise wie im Editor in issues, auch die Rückfragen zur Kleinunternehmergrenze und zu 0 % auf „Regulär“), nicht „Bereits bezahlt“ und das Token ohne „Auch unbezahlte Entwürfe“, ohne externe Referenz, eine Abschlags- oder Schlussrechnung, mit senden ohne E-Mail-Adresse oder E-Mail-Zugang, mit senden für eine stornierte Rechnung, oder während des Festschreibens dreimal in Folge geändert; der Entwurf bleibt unverändert",
+      422: "Nicht bereit (Hinweise wie im Editor in issues, auch die Rückfragen zur Kleinunternehmergrenze und zu 0 % auf „Regulär“), nicht „Bereits bezahlt“ und das Token ohne „Auch unbezahlte Entwürfe“, ohne externe Referenz, eine Abschlags- oder Schlussrechnung, mit senden ohne E-Mail-Adresse oder E-Mail-Zugang oder mit anhaenge und Dateien, die für Microsoft 365 zu groß sind, mit senden für eine stornierte Rechnung, oder während des Festschreibens dreimal in Folge geändert; der Entwurf bleibt unverändert",
     },
     handler: finalizeInvoiceHandler,
   },

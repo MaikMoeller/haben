@@ -4,6 +4,7 @@ import { z } from "zod";
 import { versteuerungForYear, loadCompany, wirtschaftsjahrDerFirma, wirtschaftsjahrEinstellung } from "../modules/stammdaten/index.ts";
 import { umlageAuswahl } from "../modules/buchhaltung/index.ts";
 import { kostenstellenSuche } from "../../lib/kostenstellen-auswahl.ts";
+import { KUNDEN_ZAHLEN, OHNE_KONTAKT } from "../../lib/kunden-auswahl.ts";
 import { readMiddleware } from "../middleware.ts";
 import {
   betriebeBericht,
@@ -14,13 +15,14 @@ import {
   gesamtumsatzForYear,
   kostenstellenAnsicht,
   kundenBericht,
+  kundenRechnungen,
   openPositions,
   reportYears,
   sphaerenBericht,
   vertragsBericht,
 } from "../modules/auswertungen/index.ts";
 import { today } from "../today.ts";
-import { yearSchema, zeitraumSchema } from "./schemas.ts";
+import { schwelleSchema, yearSchema, zeitraumSchema } from "./schemas.ts";
 
 /** EÜR, Monatswerte und offene Posten für die Seite „Auswertungen“ */
 export const getReports = createServerFn({ method: "GET" })
@@ -129,11 +131,17 @@ export const getBetriebeUstStandardzeitraum = createServerFn({ method: "GET" })
   .validator(yearSchema)
   .handler(async ({ data }) => (await betriebeUstStandardzeitraum(data)).month);
 
-/** Rangliste, Abhängigkeit und Zahlungsdauer je Kunde für „Auswertungen › Kunden“ */
+/** Rangliste mit Status, Abhängigkeit und Zahlungsdauer je Kunde für „Auswertungen › Kunden“ */
 export const getKundenBericht = createServerFn({ method: "GET" })
   .middleware([readMiddleware])
-  .validator(z.object({ zeitraum: zeitraumSchema }))
-  .handler(({ data }) => kundenBericht(data.zeitraum, today()));
+  .validator(z.object({ zeitraum: zeitraumSchema, schwelle: schwelleSchema }))
+  .handler(({ data }) => kundenBericht(data.zeitraum, today(), data.schwelle));
+
+/** Die Rechnungen hinter einer Zahl der Rangliste (#3181) */
+export const getKundenRechnungen = createServerFn({ method: "GET" })
+  .middleware([readMiddleware])
+  .validator(z.object({ zeitraum: zeitraumSchema, kunde: z.union([z.uuid(), z.literal(OHNE_KONTAKT)]), zahl: z.enum(KUNDEN_ZAHLEN) }))
+  .handler(({ data }) => kundenRechnungen(data.zeitraum, today(), data.kunde, data.zahl));
 
 /** Feste Einnahmen und Ausgaben je Monat aus wiederkehrenden Rechnungen und Dauerbelegen für „Auswertungen › Verträge“ */
 export const getVertragsBericht = createServerFn({ method: "GET" })

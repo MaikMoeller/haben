@@ -98,7 +98,7 @@ export function advanceReportingPosting(shares: readonly TaxShare[], frame: Kont
 
 type BalanceAccount = Pick<PostingLine, "account" | "kost1" | "kost2"> & { amount: Cents };
 
-/** Datierte Differenz zweier eigener Abgrenzungspläne, ohne Rücklesen des Journals. */
+/** Datierte Differenz zweier Stände der Abgrenzung: aus dem Plan oder, bei Rechnungen mit Verrechnung, davor aus dem Journal. */
 export function advanceBalanceDifference(before: readonly AdvanceBalanceChange[], after: readonly AdvanceBalanceChange[]): AdvanceBalanceChange[] {
   const days = new Map<string, Map<string, BalanceAccount>>();
   for (const [changes, sign] of [

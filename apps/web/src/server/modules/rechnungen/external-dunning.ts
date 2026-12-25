@@ -7,12 +7,14 @@ import { reportInternalError, userMessage } from "../../errors.ts";
 import { mitVersandsperre } from "../elster/index.ts";
 import { loadMailSettings } from "../mail/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
-import { checkedInput, dunningsFor, finalInvoice, insertDunning, mahnTexte, nextLevel, profilDerRechnung, type Dunning, type DunningInput } from "./dunning.ts";
+import { checkedInput, dunningsFor, finalInvoice, insertDunning, nextLevel, profilDerRechnung, type Dunning, type DunningInput } from "./dunning.ts";
+import { dunningHoldMessage, dunningHoldsFor } from "./dunning-hold.ts";
 import type { Versand } from "./external-finalize.ts";
 import { dunningMailDraft, sendDunningMail } from "./invoice-mail.ts";
 import { getInvoice, type Invoice } from "./invoices.ts";
 import { customerEmail } from "./mail-empfaenger.ts";
 import { importedDunnings } from "./mahnung-altbestand.ts";
+import { mahnTexte } from "./mahnung-texte.ts";
 
 /*
  * Mahnung über die REST-API (#3562) für überfällige Rechnungen der Quelle des Tokens: die gewählte Stufe mit Frist,
@@ -102,23 +104,18 @@ async function schonGesendet(dunningId: string): Promise<boolean> {
   return Boolean(sent);
 }
 
-async function sendUnlessSent(actor: string, dunningId: string): Promise<Versand> {
+async function sendUnlessSent(actor: string, dunningId: string, today: string): Promise<Versand> {
   if (await schonGesendet(dunningId)) return { status: "schon_gesendet" };
   const draft = await dunningMailDraft(dunningId);
-  const result = await sendDunningMail(actor, dunningId, {
-    to: draft.to,
-    subject: draft.subject,
-    body: draft.body,
-    copyToMe: false,
-    ansprechpartnerCopy: false,
-  });
+  const mail = { to: draft.to, subject: draft.subject, body: draft.body, copyToMe: false, ansprechpartnerCopy: false };
+  const result = await sendDunningMail(actor, dunningId, mail, today);
   return result.ok ? { status: "gesendet" } : { status: "fehlgeschlagen", fehler: result.error ?? "unbekannter Fehler" };
 }
 
 /** Mail mit der Vorlage der Stufe, höchstens eine erfolgreiche je Mahnung, wie beim Festschreiben (external-finalize.ts) */
-async function sendOnce(actor: string, dunningId: string): Promise<Versand> {
+async function sendOnce(actor: string, dunningId: string, today: string): Promise<Versand> {
   try {
-    return await mitVersandsperre(`haben.mahnung-versand.${dunningId}`, () => sendUnlessSent(actor, dunningId));
+    return await mitVersandsperre(`haben.mahnung-versand.${dunningId}`, () => sendUnlessSent(actor, dunningId, today));
   } catch (error) {
     return { status: "fehlgeschlagen", fehler: userMessage(error) ?? reportInternalError("Versand einer Mahnung über die API", error) };
   }
@@ -132,7 +129,10 @@ export async function dunExternalInvoice(
 ): Promise<{ ok: true; dunning: Dunning; created: boolean; versand: Versand } | Ablehnung> {
   const checked = await rechnungDerQuelle(id, input.source);
   if (!checked.ok) return checked;
-  const versenden = async (dunning: Dunning) => (input.senden ? await sendOnce(actor, dunning.id) : { status: "nicht_verlangt" as const });
+  // Ausgenommen lehnt auch die Wiederholung ab: Der Dienst soll das Datum erfahren, statt die alte Mahnung zu verschicken
+  const hold = (await dunningHoldsFor([id], input.today)).get(id);
+  if (hold) return abgelehnt("unprocessable", dunningHoldMessage(checked.invoice.documentType, hold.until));
+  const versenden = async (dunning: Dunning) => (input.senden ? await sendOnce(actor, dunning.id, input.today) : { status: "nicht_verlangt" as const });
   const before = await dunningOfLevel(db, id, input.level);
   // Eine vorhandene Stufe ohne neue Mail ist nur eine Antwort; alles andere mahnt und fragt vorher Zahlung und Bankabgleich
   if (before && (!input.senden || (await schonGesendet(before.id)))) return { ok: true, dunning: before, created: false, versand: await versenden(before) };
@@ -170,15 +170,17 @@ async function nichtMehrZuSenden(dunning: Dunning, today: string, wort: string):
 export async function dunningStatus(id: string, today: string) {
   const invoice = await finalInvoice(id, today);
   if (!invoice) return null;
-  const [dunnings, imported] = await Promise.all([dunningsFor([id]), importedDunnings([id])]);
+  const [dunnings, imported, holds] = await Promise.all([dunningsFor([id]), importedDunnings([id]), dunningHoldsFor([id], today)]);
   const [last] = dunnings;
+  const holdUntil = holds.get(id)?.until ?? null;
   const before = imported.get(id);
   const overdue = invoice.kind === "rechnung" && invoice.listStatus === "ueberfaellig" && invoice.open > 0;
   return {
     invoice,
     dunnings,
     overdue,
-    nextLevel: overdue ? nextLevel(last, before) : null,
+    holdUntil,
+    nextLevel: overdue && !holdUntil ? nextLevel(last, before) : null,
     waiting: Boolean(last ? last.dueDate >= today : before?.dueDate && before.dueDate >= today),
   };
 }

@@ -17,7 +17,7 @@ import { JahrAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
 import { Gesamtumsatz } from "../../components/Gesamtumsatz.tsx";
 import { ERSTES_JAHR, jahrText, KALENDERJAHR, laufendesJahr, LETZTES_JAHR, stichtagText } from "../../lib/jahre.ts";
 import { kennung, kostenstellenSucheFelder } from "../../lib/kostenstellen-auswahl.ts";
-import { textInAdresse } from "../../components/ListenFilter.tsx";
+import { textInAdresse } from "../../lib/text-in-adresse.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { StandHinweis, StandSchalter } from "../../components/StandSchalter.tsx";
 import { AdvanceOpenTables, OpenTable } from "./-auswertungen-offen.tsx";
@@ -142,6 +142,9 @@ function AnsichtenLinks({ year, sphaeren, betriebe }: { year: number; sphaeren: 
       </Link>
       <Link className="btn" to="/auswertungen/vertraege">
         Verträge
+      </Link>
+      <Link className="btn" to="/auswertungen/vorpruefung">
+        Vorprüfung
       </Link>
     </div>
   );

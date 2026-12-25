@@ -4,6 +4,7 @@ import {
   amazonAusgleichMatcher,
   type DirectSuggestion,
   findPayoutGroup,
+  gemeinsameReferenz,
   kartenausgleichGegenkonten,
   mitReferenzabgleich,
   type OwnAccount,
@@ -11,7 +12,7 @@ import {
   providerMatcher,
   suggestDirectBooking,
 } from "@haben/core";
-import { anderswoVergeben, referenzGegenbuchungen, ueberReferenzVergeben } from "./geldtransit-referenz.ts";
+import { anderswoVergeben, gegenbetraegePrivat, referenzGegenbuchungen, ueberReferenzVergeben } from "./geldtransit-referenz.ts";
 import { payoutCandidates, transferCounterpart, type TransferCounterpart } from "./transfers.ts";
 
 type Umsatz = Parameters<typeof suggestDirectBooking>[0] & Parameters<typeof anderswoVergeben>[0];
@@ -63,8 +64,9 @@ async function teileZumEingang(tx: Umsatz, konto: OwnAccount): Promise<TransferC
 /** Gegenbuchung über Betrag und Datum */
 async function gegenbuchung(tx: Umsatz, direct: DirectSuggestion, account: OwnAccount, accounts: OwnAccount[]): Promise<TransferCounterpart | null> {
   const { counterAccountId } = direct;
-  // Auszahlung vom Dienstleister: Gegenbuchung auf einem Bankkonto, dort mit dem Namen des Dienstleisters
-  const targets = counterAccountId ? [counterAccountId] : accounts.filter((a) => a.purpose !== "zahlungsdienstleister").map((a) => a.id);
+  // Auszahlung vom Dienstleister: Gegenbuchung auf einem Bankkonto, dort mit dem Namen des Dienstleisters. Ein Privatkonto bei
+  // einem anderen (#2864) ist keins: Seine Umsätze nennen keine IBAN, jeder mit dem Gegenbetrag passte sonst
+  const targets = counterAccountId ? [counterAccountId] : accounts.filter((a) => !a.provider).map((a) => a.id);
   const key = account.purpose === "zahlungsdienstleister" ? payoutKey(tx.bankReference) : null;
   if (key) return eingangZurTeilauszahlung(tx, key, account, targets);
   if (direct.kartenausgleich) {
@@ -84,11 +86,27 @@ async function gegenbuchung(tx: Umsatz, direct: DirectSuggestion, account: OwnAc
   return teileZumEingang(tx, targetAccount);
 }
 
+/**
+ * Das Bankkonto füllt oder leert ein Privatkonto bei einem Zahlungsdienstleister (#2864), etwa die Abbuchung für einen Einkauf
+ * mit dem privaten PayPal-Konto: Entnahme oder Einlage, kein Geldtransit. Nur mit dem Gegenbetrag auf dem Privatkonto, denn auch
+ * eine Zahlung über ein anderes PayPal-Konto nennt PayPal; ob er dort schon als privat gekennzeichnet ist, spielt keine Rolle.
+ */
+async function privatBeimDienstleister(tx: Umsatz, account: OwnAccount, accounts: OwnAccount[]): Promise<DirectSuggestion | null> {
+  const konten = account.provider || account.purpose === "privat" ? [] : accounts.filter((a) => a.purpose === "privat" && a.provider);
+  if (konten.length === 0) return null;
+  const gegen = await gegenbetraegePrivat(tx, konten);
+  const konto = konten.find((a) =>
+    gegen.some((g) => g.bankAccountId === a.id && (providerMatcher(a)?.(tx) || gemeinsameReferenz({ ...tx, provider: null }, g))),
+  );
+  return konto ? { kind: "privat", reasons: [`Gegenbuchung auf deinem Privatkonto ${konto.name}`] } : null;
+}
+
 /** Vorschlag für einen ganz offenen Umsatz; ohne die nötige Gegenbuchung (Einkauf mit PayPal) keiner */
 export async function geldtransitVorschlag(tx: Umsatz, account: OwnAccount, accounts: OwnAccount[]): Promise<Vorschlag> {
   const treffer = await ueberReferenz(tx, account, accounts);
   if (treffer) return treffer;
   const direct = suggestDirectBooking(tx, account, accounts);
   const counterpart = direct?.kind === "geldtransit" ? await gegenbuchung(tx, direct, account, accounts) : null;
-  return { direct: direct?.requiresCounterpart && !counterpart ? null : direct, counterpart };
+  if (direct && (counterpart || !direct.requiresCounterpart)) return { direct, counterpart };
+  return { direct: await privatBeimDienstleister(tx, account, accounts), counterpart: null };
 }

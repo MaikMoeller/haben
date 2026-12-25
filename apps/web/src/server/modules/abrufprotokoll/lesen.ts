@@ -1,4 +1,4 @@
-import { and, count, desc, eq, lt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import type { AbrufAnbieter, AbrufErgebnis } from "../../../lib/abrufprotokoll.ts";
 import { ohneSqlParameter } from "../../fehlertext.ts";
@@ -26,6 +26,15 @@ export interface AbrufprotokollSeite {
 }
 
 const HOECHSTENS = 500;
+
+/** Beginn der Läufe einer Verbindung seit einem Zeitpunkt, auch der gescheiterten: `lastSyncAt` nennt nur den letzten gelungenen */
+export async function anlaeufeSeit(verbindungId: string, seit: Date): Promise<Date[]> {
+  const zeilen = await db
+    .select({ gestartetAm: schema.abrufLaeufe.gestartetAm })
+    .from(schema.abrufLaeufe)
+    .where(and(eq(schema.abrufLaeufe.verbindungId, verbindungId), gte(schema.abrufLaeufe.gestartetAm, seit)));
+  return zeilen.map((zeile) => zeile.gestartetAm);
+}
 
 /** Läufe für das Protokoll, neueste zuerst; `before` lädt bei „Mehr anzeigen“ ältere nach */
 export async function listAbrufLaeufe(filter: AbrufprotokollFilter = {}): Promise<AbrufprotokollSeite> {

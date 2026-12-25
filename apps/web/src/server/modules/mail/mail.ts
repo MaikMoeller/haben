@@ -20,6 +20,7 @@ export {
   mailSettingsSummary,
   mailTemplatesSchema,
   putMailTemplates,
+  mailTargetChanged,
   saveMailSettings,
   saveMailTemplates,
   SMTP_PRESETS,

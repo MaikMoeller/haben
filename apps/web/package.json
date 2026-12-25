@@ -13,6 +13,7 @@
     "db:migrate": "bun src/server/db/migrate.ts",
     "db:umstellung": "bun src/server/modules/umstellung/cli.ts",
     "dev:daten": "bun src/server/testdaten/cli.ts",
+    "dev:lasttest": "bun src/server/testdaten/lasttest.ts",
     "e2e": "bun --bun playwright test"
   },
   "dependencies": {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import nodemailer from "nodemailer";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { ohneTrigger, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { envSchema } from "../../env.ts";
 import { setMailTransportForTests, type OutgoingMail } from "./transport.ts";
 
@@ -145,7 +145,7 @@ describe.skipIf(!testDatabaseUrl)("Systemversand an den Inhaber (Postgres)", () 
     expect(JSON.stringify(await sql`select * from mail_log`)).not.toContain("beispiel");
   });
   it("nimmt keinen gesperrten Inhaber als Empfänger des Systemversands (#950)", async () => {
-    await sql`update "user" set locked_at = now() where id = ${actor}`;
+    await ohneTrigger(sql, (tx) => tx`update "user" set locked_at = now() where id = ${actor}`);
     try {
       expect(await mail.systemRecipient()).toBeNull();
       await expect(mail.sendTestMail(actor)).rejects.toThrow("kein E-Mail-Zugang");

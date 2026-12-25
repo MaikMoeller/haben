@@ -12,6 +12,8 @@ vi.mock("../middleware.ts", () => ({ authMiddleware: {} }));
 vi.mock("../modules/rechnungen/index.ts", () => ({
   getDeliveryNote: vi.fn(),
   getOrderConfirmation: vi.fn(),
+  invoicesOfNotes: vi.fn(async () => new Map()),
+  billingState: vi.fn(async () => null),
   deliveryNoteNumberNeedsCustomer: vi.fn(async () => false),
   deliveryNoteDraftSchema: {},
   freeDeliveryNoteDraftSchema: {},

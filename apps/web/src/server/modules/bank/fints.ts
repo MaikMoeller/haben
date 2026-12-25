@@ -7,7 +7,7 @@ import { zustimmungenBeenden } from "./eb-verbindungen.ts";
 import { kontenAbrufen } from "./fints-abruf.ts";
 import { fintsGeheimnisVerschluesseln } from "./fints-geheim.ts";
 import { fintsProduktOderFehler } from "./fints-produkt.ts";
-import { type FintsSchritt, mitTan, vorgangMerken } from "./fints-vorgang.ts";
+import { type FintsSchritt, imDialog, mitTan, vorgangMerken } from "./fints-vorgang.ts";
 import { kontenOhneAbruf } from "./konto-stilllegen.ts";
 import { accountFetchFrom, fremdwaehrung, kontenUebernehmen, neuAngelegt, nichtMehrAbgerufen } from "./konto-uebernahme.ts";
 import { withActor } from "../../db/actor.ts";
@@ -76,7 +76,7 @@ export async function fintsVerbinden(actor: string, input: z.input<typeof fintsV
   if (data.fetchFrom && data.fetchFrom > today) throw new BankError("Der Abruf kann nicht in der Zukunft beginnen.");
   const zugang: FintsZugang = { url: data.url, blz: data.blz, benutzer: data.benutzer, kundenId: data.kundenId || null, pin: data.pin };
   const v: Verbindung = { actor, client: fintsClient(produkt, zugang), zugang, fetchFrom: data.fetchFrom ?? null, today };
-  return synchronisieren(v, () => verfahrenWaehlen(v));
+  return imDialog(() => synchronisieren(v, () => verfahrenWaehlen(v)));
 }
 
 async function verfahrenWaehlen(v: Verbindung): Promise<FintsSchritt> {
@@ -247,6 +247,7 @@ async function speichern(v: Verbindung, { fremdwaehrung, ohneIban }: ReturnType<
     id,
     client: v.client,
     pin: v.zugang.pin,
+    kundensystem: info.systemId,
     today: v.today,
     interaktiv: true,
     bankName,

@@ -9,7 +9,7 @@ import { unzipSync } from "fflate";
 import type postgres from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { belegVerschluesselung, speicherSchluessel } from "../../storage-verschluesselung.ts";
-import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { ohneTrigger, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import type { JahresErgebnis } from "./vollexport.ts";
 
 /** Jahre, deren Export mitten im ZIP scheitert, wie bei einer abgerissenen Verbindung oder mehr als 4 GB */
@@ -69,13 +69,6 @@ describe.skipIf(!testDatabaseUrl)("haben export (Postgres)", () => {
   let modul: typeof import("./vollexport.ts");
   let ordner: string;
 
-  /** Zeilen ohne Trigger anlegen oder ändern: festgeschriebene Angebote und Zeitpunkte im Änderungsprotokoll */
-  const ohneTrigger = (work: (tx: postgres.TransactionSql) => Promise<unknown>) =>
-    sql.begin(async (tx) => {
-      await tx`set local session_replication_role = replica`;
-      await work(tx);
-    });
-
   beforeAll(async () => {
     sql = await setupTestDb({ echtePdf: true });
     modul = await import("./vollexport.ts");
@@ -86,7 +79,7 @@ describe.skipIf(!testDatabaseUrl)("haben export (Postgres)", () => {
     await sql`insert into documents (sha256, filename, mime_type, size, supplier_name, document_date)
       values (${await storeFile(JPEG)}, 'quittung.jpg', 'image/jpeg', ${JPEG.length}, 'Müller', '2024-05-01')`;
     await cash.createCashEntry("test", { kind: "einlage", date: "2026-10-01", amount: 15_000, text: "Wechselgeld" }, "2026-10-02");
-    await ohneTrigger(async (tx) => {
+    await ohneTrigger(sql, async (tx) => {
       // Alles bisher im Protokoll gehört zu 2026, egal wann der Test läuft
       await tx`update audit_log set at = '2026-10-01T10:00:00Z'`;
       // 00:30 Uhr am 01.01.2020 in deutscher Zeit
@@ -195,7 +188,7 @@ describe.skipIf(!testDatabaseUrl)("haben export (Postgres)", () => {
 
   it("legt fehlende Firmendaten nicht an, sondern nennt sie", async () => {
     await sql`create table firma_beiseite as select * from company`;
-    await ohneTrigger((tx) => tx`delete from company`);
+    await ohneTrigger(sql, (tx) => tx`delete from company`);
     const vorher = await protokoll();
     try {
       await expect(exportieren([2024])).rejects.toThrow("noch keine Firmendaten");
@@ -203,7 +196,7 @@ describe.skipIf(!testDatabaseUrl)("haben export (Postgres)", () => {
       expect(await protokoll()).toEqual(vorher);
       expect(inhalt()).toEqual([]);
     } finally {
-      await ohneTrigger((tx) => tx`insert into company select * from firma_beiseite`);
+      await ohneTrigger(sql, (tx) => tx`insert into company select * from firma_beiseite`);
       await sql`drop table firma_beiseite`;
     }
   });
@@ -283,7 +276,7 @@ describe.skipIf(!testDatabaseUrl)("haben export (Postgres)", () => {
   }, 60_000);
 
   it("schreibt ein Jahr außerhalb von 2000 bis 2100 nicht von selbst, nennt es aber; mit --jahr geht es", async () => {
-    await ohneTrigger((tx) => tx`update documents set document_date = '0202-05-01' where document_date = '2024-05-01'`);
+    await ohneTrigger(sql, (tx) => tx`update documents set document_date = '0202-05-01' where document_date = '2024-05-01'`);
     try {
       const ergebnisse = await exportieren();
       const [erstes, ...weitere] = ergebnisse;
@@ -296,7 +289,7 @@ describe.skipIf(!testDatabaseUrl)("haben export (Postgres)", () => {
       expect(await exportieren([202])).toMatchObject([{ jahr: 202, bytes: expect.any(Number) }]);
       expect(Object.keys(unzipSync(readFileSync(join(ordner, name(202)))))).toContainEqual(expect.stringMatching(/^belege\/0202-05-01_.*\.jpg$/));
     } finally {
-      await ohneTrigger((tx) => tx`update documents set document_date = '2024-05-01' where document_date = '0202-05-01'`);
+      await ohneTrigger(sql, (tx) => tx`update documents set document_date = '2024-05-01' where document_date = '0202-05-01'`);
     }
   }, 60_000);
 
@@ -317,7 +310,7 @@ describe.skipIf(!testDatabaseUrl)("haben export (Postgres)", () => {
       // --jahr nimmt höchstens 9998
       expect(genannt.get(9999)).not.toContain("--jahr 9999");
     } finally {
-      await ohneTrigger((tx) => tx`delete from documents where filename = 'grenze.pdf'`);
+      await ohneTrigger(sql, (tx) => tx`delete from documents where filename = 'grenze.pdf'`);
     }
   }, 60_000);
 
@@ -362,7 +355,7 @@ describe.skipIf(!testDatabaseUrl)("haben export (Postgres)", () => {
         const zip = unzipSync(readFileSync(join(ordner, inhalt()[0]!)));
         expect(Buffer.from(zip["FEHLER.txt"]!).toString()).toContain("Datei nicht lesbar");
       } finally {
-        await ohneTrigger((tx) => tx`delete from documents where sha256 = ${"0".repeat(64)}`);
+        await ohneTrigger(sql, (tx) => tx`delete from documents where sha256 = ${"0".repeat(64)}`);
       }
     }, 60_000);
 
@@ -375,7 +368,7 @@ describe.skipIf(!testDatabaseUrl)("haben export (Postgres)", () => {
         expect(lauf.stderr.match(/^ {2}Beleg /gm)).toHaveLength(20);
         expect(lauf.stderr).toContain("  … und 2 weitere");
       } finally {
-        await ohneTrigger((tx) => tx`delete from documents where document_date = '2022-01-01'`);
+        await ohneTrigger(sql, (tx) => tx`delete from documents where document_date = '2022-01-01'`);
       }
     }, 60_000);
 

@@ -2,7 +2,7 @@ import { tabTitel } from "../../lib/tab-titel.ts";
 import { Link, createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod/mini";
-import { UmsatzBetrag, useGebuehrZeilen } from "../../components/BankGebuehr.tsx";
+import { type GebuehrZeilen, UmsatzBetrag, useGebuehrZeilen } from "../../components/BankGebuehr.tsx";
 import { formatDate } from "../../lib/format.ts";
 import { getBankOverview, getBankTransaction } from "../../server/functions/bank.ts";
 import { BANK_WECHSEL_GRUPPE } from "../../lib/tastenkuerzel.ts";
@@ -26,8 +26,9 @@ import { abrufZugang } from "../../lib/kontenkarten-store.ts";
 import { useDateiImport } from "./-bank-konto.tsx";
 import { useImportAusAdresse } from "./-bank-datei-konto.tsx";
 import { NameUndZweckDialog } from "./-bank-name-zweck.tsx";
-import { UMSATZ_SUCHE_MAX, UmsatzFilter } from "./-bank-filter.tsx";
-import { textInAdresse } from "../../components/ListenFilter.tsx";
+import { UmsatzFilter } from "./-bank-filter.tsx";
+import { UMSATZ_SUCHE_MAX } from "./-bank-suche.ts";
+import { textInAdresse } from "../../lib/text-in-adresse.ts";
 import { isoDatum } from "../../lib/listen-zeitraum.ts";
 import { AmazonAbrufStatus, useAmazonAbruf } from "../../components/AmazonAbruf.tsx";
 import { amazonSpEingerichtetFn } from "../../server/functions/amazon.ts";
@@ -307,7 +308,7 @@ function useZumPanel(selectedId: string | undefined) {
   return { panel, setGewaehlt };
 }
 
-type Zeilen = ReturnType<typeof useGebuehrZeilen<Data["transactions"][number]>>;
+type Zeilen = GebuehrZeilen<Data["transactions"][number]>;
 
 /** Umsätze links, der gewählte mit seiner Zuordnung im Panel rechts */
 function UmsatzListe({

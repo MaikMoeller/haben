@@ -27,8 +27,8 @@ export function useEinklappKuerzel() {
     {
       einklappen: () => {
         const collapsed = !readNavCollapsed();
-        // Verschwindet die Fassung mit dem Fokus, geht er auf den Knopf der sichtbaren (WCAG 2.4.3)
-        const fokusInFassung = document.activeElement?.closest(".nav-variante");
+        // Verschwindet die Fassung oder das Dropdown an der Marke mit dem Fokus, geht er auf den Knopf der sichtbaren (WCAG 2.4.3)
+        const fokusInFassung = document.activeElement?.closest(".nav-variante, .firma-dropdown");
         saveNavCollapsed(collapsed);
         if (fokusInFassung) document.querySelector<HTMLElement>(`.nav-variante-${collapsed ? "rail" : "voll"} .nav-collapse-btn`)?.focus();
       },

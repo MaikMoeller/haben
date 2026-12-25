@@ -50,6 +50,9 @@ export async function listInvoiceAttachments(invoiceId: string, q: Db | Tx = db)
   return [...draftRows, ...postRows].sort(byCreatedAt);
 }
 
+/** Nur die Anhänge aus dem Entwurf, die mit der Rechnung festgeschrieben werden, ohne nachgereichte */
+export const listDraftAttachments = store.list;
+
 export const addInvoiceAttachment = store.add;
 
 async function anEntwurf(attachmentId: string): Promise<boolean> {

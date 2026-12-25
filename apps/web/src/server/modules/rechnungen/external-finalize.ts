@@ -2,7 +2,8 @@ import { and, eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { reportInternalError, userMessage } from "../../errors.ts";
 import { mitVersandsperre } from "../elster/index.ts";
-import { loadMailSettings } from "../mail/index.ts";
+import { graphSizeProblem, loadMailSettings } from "../mail/index.ts";
+import { listDraftAttachments } from "./attachments.ts";
 import { DRAFT_CHANGED, withDraftVersion } from "./draft-version.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { finalizeInvoice, finalizeIssues } from "./invoice-finalize.ts";
@@ -42,10 +43,13 @@ const refused = (code: "not_found" | "forbidden" | "unprocessable", message: str
 });
 
 /** Warum die Mail mit der Vorlage nicht gehen könnte (wie in sendInvoiceMailWithTemplate), schon am Entwurf; sonst null */
-export async function mailProblem(invoice: Invoice): Promise<string | null> {
-  if (!(await loadMailSettings())) return "Es ist kein E-Mail-Zugang eingerichtet (Einstellungen › E-Mail-Versand).";
+export async function mailProblem(invoice: Invoice, anhaenge = false): Promise<string | null> {
+  const settings = await loadMailSettings();
+  if (!settings) return "Es ist kein E-Mail-Zugang eingerichtet (Einstellungen › E-Mail-Versand).";
   if (!(await customerEmail(invoice))) return "Der Kunde hat keine E-Mail-Adresse.";
-  return null;
+  if (!anhaenge || settings.transport !== "graph") return null;
+  // Das PDF der Rechnung kommt noch dazu; seine Größe steht erst nach dem Festschreiben fest
+  return graphSizeProblem((await listDraftAttachments(invoice.id)).reduce((sum, a) => sum + a.size, 0));
 }
 
 async function sentByMail(id: string): Promise<boolean> {
@@ -57,12 +61,12 @@ async function sentByMail(id: string): Promise<boolean> {
   return !!row;
 }
 
-async function sendUnlessSent(actor: string, id: string): Promise<Versand> {
+async function sendUnlessSent(actor: string, id: string, anhaenge: boolean): Promise<Versand> {
   if (await sentByMail(id)) return { status: "schon_gesendet" };
   // Während des Wartens kann jemand die Rechnung in Haben storniert haben
   const now = await getInvoice(id);
   if (now && storniert(now.correctedBy)) return { status: "fehlgeschlagen", fehler: "Die Rechnung wurde inzwischen storniert. Keine Mail gesendet." };
-  const sent = await sendInvoiceMailWithTemplate(actor, id);
+  const sent = await sendInvoiceMailWithTemplate(actor, id, anhaenge);
   return sent.ok ? { status: "gesendet" } : { status: "fehlgeschlagen", fehler: sent.error ?? "unbekannter Fehler" };
 }
 
@@ -71,22 +75,22 @@ async function sendUnlessSent(actor: string, id: string): Promise<Versand> {
  * der Versand des ersten in mail_log steht, und sieht dann, ob er noch nötig ist. Ein Fehler macht das Festschreiben nicht
  * rückgängig und steht in der Antwort.
  */
-export async function sendOnce(actor: string, id: string): Promise<Versand> {
+export async function sendOnce(actor: string, id: string, anhaenge = false): Promise<Versand> {
   try {
-    return await mitVersandsperre(`haben.rechnung-versand.${id}`, () => sendUnlessSent(actor, id));
+    return await mitVersandsperre(`haben.rechnung-versand.${id}`, () => sendUnlessSent(actor, id, anhaenge));
   } catch (error) {
     return { status: "fehlgeschlagen", fehler: userMessage(error) ?? reportInternalError("Versand nach dem Festschreiben", error) };
   }
 }
 
 /** Was gegen das Festschreiben spricht, bevor etwas geschrieben wird; null, wenn es losgehen kann */
-async function draftProblem(invoice: Invoice, senden: boolean, auchUnbezahlt: boolean): Promise<ExternalFinalizeResult | null> {
+async function draftProblem(invoice: Invoice, { senden, anhaenge = false, auchUnbezahlt = false }: Optionen): Promise<ExternalFinalizeResult | null> {
   if (!auchUnbezahlt && invoice.paymentMethod !== "bereits_bezahlt") {
     return refused("unprocessable", "Über die API werden nur Entwürfe mit der Zahlungsart „Bereits bezahlt“ festgeschrieben.");
   }
   const issues = await finalizeIssues(invoice.id);
   if (issues.length > 0) return refused("unprocessable", `Noch nicht bereit: ${issues.join(", ")}.`, issues);
-  const problem = senden ? await mailProblem(invoice) : null;
+  const problem = senden ? await mailProblem(invoice, anhaenge) : null;
   return problem ? refused("unprocessable", `${problem} Nichts festgeschrieben.`) : null;
 }
 
@@ -115,7 +119,8 @@ export async function finalizeChecked(
 /** Ein Storno nimmt die ganze Rechnung zurück; eine Zahlungsaufforderung danach wäre falsch */
 const storniert = (correctedBy: { kind: string; status: string }[]) => correctedBy.some((c) => c.kind === "storno" && c.status === "final");
 
-type Optionen = { source: string; senden: boolean; umsatzStand: UmsatzStand; auchUnbezahlt?: boolean };
+/** `anhaenge`: mit der Mail auch die Anhänge aus dem Entwurf (#2165) */
+type Optionen = { source: string; senden: boolean; anhaenge?: boolean; umsatzStand: UmsatzStand; auchUnbezahlt?: boolean };
 
 /**
  * Schreibt den Entwurf fest und versendet ihn auf Wunsch. Idempotent: Eine schon festgeschriebene Rechnung kommt
@@ -126,7 +131,7 @@ export async function finalizeExternalDraft(actor: string, id: string, optionen:
 }
 
 async function attempt(actor: string, id: string, optionen: Optionen, versuch: number): Promise<ExternalFinalizeResult> {
-  const { source, senden, umsatzStand, auchUnbezahlt = false } = optionen;
+  const { source, senden, anhaenge = false, umsatzStand, auchUnbezahlt = false } = optionen;
   const { version, result: found } = await withDraftVersion("rechnung", id, () => getInvoice(id));
   if (!found || !version) return refused("not_found", "Rechnung nicht gefunden.");
   const { invoice } = found;
@@ -147,9 +152,9 @@ async function attempt(actor: string, id: string, optionen: Optionen, versuch: n
     if (senden && storniert(found.correctedBy)) {
       return refused("unprocessable", "Die Rechnung ist storniert. Über die API werden keine stornierten Rechnungen versendet.");
     }
-    return { ok: true, invoice, finalized: false, versand: senden ? await sendOnce(actor, id) : { status: "nicht_verlangt" } };
+    return { ok: true, invoice, finalized: false, versand: senden ? await sendOnce(actor, id, anhaenge) : { status: "nicht_verlangt" } };
   }
-  const problem = await draftProblem(invoice, senden, auchUnbezahlt);
+  const problem = await draftProblem(invoice, optionen);
   if (problem) return problem;
   const result = await finalizeChecked(actor, id, umsatzStand, version);
   // Ohne Zähler: Festgeschrieben bleibt festgeschrieben, der nächste Durchlauf endet oben mit den Sperren für den Versand
@@ -158,5 +163,5 @@ async function attempt(actor: string, id: string, optionen: Optionen, versuch: n
     if (versuch < 3) return attempt(actor, id, optionen, versuch + 1);
     return refused("unprocessable", "Der Entwurf wurde während des Festschreibens mehrmals geändert. Nichts festgeschrieben.");
   }
-  return { ok: true, invoice: result, finalized: true, versand: senden ? await sendOnce(actor, id) : { status: "nicht_verlangt" } };
+  return { ok: true, invoice: result, finalized: true, versand: senden ? await sendOnce(actor, id, anhaenge) : { status: "nicht_verlangt" } };
 }

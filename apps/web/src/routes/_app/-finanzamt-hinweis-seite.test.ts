@@ -38,7 +38,7 @@ const basis: Basis = {
   einkunftsart: "gewerbe",
 };
 
-function fixture(keineVorauszahlungen: boolean) {
+function fixture(keineVorauszahlungen: boolean, letzteVorauszahlung: { betrag: number; datum: string } | null = null) {
   return {
     company: { name: "Mustermann IT", finanzamt: "Finanzamt Regensburg", steuernummer: "198/113/10010", iban: "DE89370400440532013000" },
     taxAccount: null,
@@ -52,6 +52,7 @@ function fixture(keineVorauszahlungen: boolean) {
     pendingConfirmations: { test: 0, live: 0 },
     autoFetch: { enabled: false, lastRun: null, lastError: null },
     basis,
+    letzteVorauszahlung,
     keineVorauszahlungen,
     messages: [],
     certificate: null,
@@ -81,5 +82,24 @@ describe("Finanzamt: Hinweis bei gesetztem Haken (#1287)", () => {
 
   it("zeigt ohne Haken keinen Hinweis", () => {
     expect(render()).not.toContain("gegenstandslos");
+  });
+});
+
+describe("Finanzamt: bisherige Vorauszahlung vorbelegt (#1629)", () => {
+  const FELD = /<input[^>]*placeholder="laut letztem Bescheid"[^>]*>/;
+
+  it("mit der letzten zugeordneten Zahlung, im Feld und im Antrag", () => {
+    state.data = fixture(false, { betrag: 150_000, datum: "2026-09-10" });
+    const html = render();
+    expect(html.match(FELD)?.[0]).toContain('value="1.500,00"');
+    expect(html).toContain("Zuletzt zugeordnet: 1.500,00\u00a0€ am 10.09.2026. Es gilt der Betrag aus dem Bescheid.");
+    expect(html).toContain("1.500,00\u00a0€");
+  });
+
+  it("ohne Zahlung bleibt das Feld leer", () => {
+    state.data = fixture(false);
+    const html = render();
+    expect(html.match(FELD)?.[0]).toContain('value=""');
+    expect(html).not.toContain("Zuletzt zugeordnet");
   });
 });

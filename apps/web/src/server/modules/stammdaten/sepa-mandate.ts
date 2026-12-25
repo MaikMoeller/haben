@@ -169,6 +169,13 @@ export async function findMandate(id: string, day: string, q: Db | Tx = db): Pro
   return mandate ?? null;
 }
 
+/** Mehrere Mandate in einem Zug, mit Status am Stichtag, nach ID; für Lastschriftläufe (#2636) */
+export async function findMandates(ids: string[], day: string, q: Db | Tx = db): Promise<Map<string, Mandate>> {
+  if (ids.length === 0) return new Map();
+  const mandates = await loadMandates(inArray(schema.sepaMandates.id, ids), day, q);
+  return new Map(mandates.map((m) => [m.id, m]));
+}
+
 /** Das jüngste Mandat des Kunden, das am Stichtag gilt; für Vorlagen wiederkehrender Rechnungen */
 export async function validMandateOn(contactId: string, day: string, q: Db | Tx = db): Promise<Mandate | null> {
   return (await listMandates(contactId, day, q)).find((m) => m.status.art === "gueltig") ?? null;

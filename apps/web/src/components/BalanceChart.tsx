@@ -1,4 +1,4 @@
-import { MONTHS, formatEuro } from "@haben/core";
+import { MONTHS, addDays, formatEuro } from "@haben/core";
 import { useState, type PointerEvent } from "react";
 import { euroAxis, niceTicks, useChartWidth } from "../lib/chart.ts";
 import { formatDate } from "../lib/format.ts";
@@ -31,6 +31,16 @@ export function monthTicks(from: string, to: string): { iso: string; label: stri
   }
 
   return ticks;
+}
+
+/** Beschriftung der Zeitachse: die Monatsanfänge; beginnt im Zeitraum kein Monat, je Woche das Datum */
+export function zeitTicks(from: string, to: string): { iso: string; label: string }[] {
+  const monate = monthTicks(from, to);
+  if (monate.length > 0) return monate;
+  return Array.from({ length: Math.ceil((day(to) - day(from)) / 7) }, (_, i) => {
+    const iso = addDays(from, i * 7);
+    return { iso, label: formatDate(iso).slice(0, 6) };
+  });
 }
 
 interface Ecke {
@@ -157,7 +167,7 @@ export function BalanceChart({
         aria-label={`${title}: Saldo von ${formatEuro(start)} auf ${ende(points)}${vergleich ? `, ${vergleich.name} auf ${ende(vergleich.points)}` : ""}${grenze ? `, ${grenze.label} ${formatEuro(grenze.value)}` : ""}`}
         onPointerMove={onMove}
       >
-        <Achsen ticks={ticks} months={monthTicks(from, to)} flaeche={flaeche} />
+        <Achsen ticks={ticks} months={zeitTicks(from, to)} flaeche={flaeche} />
         {/* Die Linie liegt unter der Kurve, die Beschriftung darüber ohne Rand: Überlappen sich Text und Kurve, bleiben beide sichtbar */}
         {grenze && <line x1={M.left} x2={W - M.right} y1={y(grenze.value)} y2={y(grenze.value)} className="grenze" aria-hidden="true" />}
         {zweite && <path d={pfad(zweite)} className="line-vergleich" />}

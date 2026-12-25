@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { darlehenRhythmus, darlehensPosten, type DarlehenVerlauf, type DarlehenZahlung } from "./liquiditaet-darlehen.ts";
+import { darlehenRhythmus, darlehensPosten, darlehensZinsen, type DarlehenVerlauf, type DarlehenZahlung } from "./liquiditaet-darlehen.ts";
 
 const HEUTE = "2026-11-20";
 /** Ende des Horizonts „6 Monate“ ab heute */
@@ -295,5 +295,70 @@ describe("Darlehensraten fortschreiben", () => {
     expect(posten(darlehen([]))).toEqual({ posten: [], hinweis: "Für das Darlehen „Hausbank“ ist noch keine Rate zugeordnet; sie fehlt in der Vorschau." });
     expect(posten(darlehen([{ datum: "2026-10-01", teil: "gebuehr", betrag: -50_00 }])).hinweis).not.toBeNull();
     expect(posten(darlehen([], 0))).toEqual({ posten: [], hinweis: null });
+  });
+});
+
+describe("Darlehenszinsen im Planjahr (#1611)", () => {
+  const JAHR = { von: "2027-01-01", bis: "2027-12-31" };
+  const zinsen = (d: DarlehenVerlauf, heute = "2027-02-10") => darlehensZinsen({ darlehen: d, heute, jahr: JAHR, bundesland: "BY" });
+
+  it("gezahlte Zinsen des Jahres mit ihrem Betrag, danach wie zuletzt gezahlt; Tilgung und Vorjahr zählen nicht", () => {
+    const d = darlehen([...rate("2026-11-30", 500_00, 90_00), ...rate("2026-12-30", 500_00, 80_00), ...rate("2027-02-01", 500_00, 80_00)], 90_000_00);
+    const { posten: liste, getilgt } = zinsen(d);
+    expect(getilgt).toBe(false);
+    expect(liste.slice(0, 3)).toEqual([
+      { datum: "2027-02-01", betrag: 80_00 },
+      { datum: "2027-03-01", betrag: 80_00 },
+      { datum: "2027-03-30", betrag: 80_00 },
+    ]);
+    expect(liste).toHaveLength(12);
+  });
+
+  it("endet mit der Tilgung; vor dem Jahr getilgt oder ohne Bestand kommt nichts mehr", () => {
+    const raten = [...rate("2026-10-30", 500_00, 80_00), ...rate("2026-11-30", 500_00, 80_00)];
+    expect(zinsen(darlehen(raten, 1_500_00), "2026-12-01").posten.map((z) => z.datum)).toEqual(["2027-02-01", "2027-03-01"]);
+    expect(zinsen(darlehen(raten, 1_500_00), "2026-12-01").getilgt).toBe(false);
+    expect(zinsen(darlehen(raten, 400_00), "2026-12-01")).toEqual({ posten: [], getilgt: true });
+    expect(zinsen(darlehen(raten, 0))).toEqual({ posten: [], getilgt: true });
+    // Im Jahr getilgt: Was gezahlt ist, bleibt
+    expect(zinsen(darlehen([...raten, ...rate("2027-01-04", 500_00, 70_00)], 0))).toEqual({ posten: [{ datum: "2027-01-04", betrag: 70_00 }], getilgt: true });
+  });
+
+  it("eine Rate vor heute, die noch nicht zugeordnet ist, zählt mit", () => {
+    const d = darlehen([...rate("2026-11-30", 500_00, 80_00), ...rate("2026-12-30", 500_00, 80_00)], 90_000_00);
+    expect(zinsen(d, "2027-03-15").posten[0]).toEqual({ datum: "2027-02-01", betrag: 80_00 });
+    expect(zinsen(d, "2027-03-15").posten).toHaveLength(12);
+  });
+
+  it("ohne Zinszahlung weiß Haben nichts: kein Betrag, aber auch nicht getilgt", () => {
+    expect(zinsen(darlehen([]))).toEqual({ posten: [], getilgt: false });
+  });
+
+  it("ruht der Zins im Jahr bei offenem Bestand, ist nichts bekannt; das Jahr zählt dabei höchstens bis zu seinem Ende", () => {
+    const raten = ["2026-10-15", "2026-11-16", "2026-12-15", "2027-01-15"].flatMap((tag) => rate(tag, 500_00, 80_00));
+    const d = darlehen(raten, 90_000_00);
+    expect(zinsen(d, "2027-03-20").posten).toHaveLength(12);
+    expect(zinsen(d, "2027-08-01")).toEqual({ posten: [], getilgt: false });
+    // Im Jahr darauf betrachtet: Bis zum Jahresende gezahlt ist nicht ruhend, auch wenn danach nichts mehr kam
+    const ganz = Array.from({ length: 13 }, (_, i) => (i === 0 ? "2026-12-15" : `2027-${String(i).padStart(2, "0")}-15`)).flatMap((tag) =>
+      rate(tag, 500_00, 80_00),
+    );
+    expect(zinsen(darlehen(ganz, 90_000_00), "2028-08-01").posten).toHaveLength(12);
+    expect(zinsen(d, "2028-02-01")).toEqual({ posten: [], getilgt: false });
+  });
+
+  it("Jahresrate: gezahlt und bis zum Jahresende kein Termin mehr, sie zählt", () => {
+    const d = darlehen([...rate("2026-01-15", 500_00, 300_00), ...rate("2027-01-15", 500_00, 280_00)], 90_000_00);
+    expect(zinsen(d, "2027-12-20").posten).toEqual([{ datum: "2027-01-15", betrag: 280_00 }]);
+  });
+
+  it("die erste Zinszahlung überhaupt liegt im Jahr und ruht: Ohne Vorjahr zählt, was gezahlt ist", () => {
+    const d = darlehen(rate("2027-01-15", 500_00, 80_00), 90_000_00);
+    expect(zinsen(d, "2027-08-01").posten).toEqual([{ datum: "2027-01-15", betrag: 80_00 }]);
+  });
+
+  it("ruht der Zins, endet aber die Tilgung vor dem Jahr, ist das Darlehen getilgt", () => {
+    const d = darlehen(Array.from({ length: 10 }, (_, i) => rate(`2026-${String(i + 1).padStart(2, "0")}-15`, 500_00, i < 6 ? 10_00 : 0)).flat(), 1_000_00);
+    expect(zinsen(d, "2026-11-01")).toEqual({ posten: [], getilgt: true });
   });
 });

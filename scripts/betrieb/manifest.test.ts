@@ -89,11 +89,8 @@ test("SSO, Firmenportal und KI-Auslesung haben bedingte Pflichtfelder", () => {
   expect(sso?.then.required).toEqual(["OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_GROUP_INHABER", "OIDC_GROUP_STEUERBERATUNG"]);
   // Compose gibt beide Schlüssel auch leer weiter. Nur nichtleere Werte zählen (deploy/compose.yml).
   expect(portal?.if).toEqual({ required: ["HABEN_FIRMENPORTAL_URL"], properties: { HABEN_FIRMENPORTAL_URL: { pattern: "\\S" } } });
-  expect(portal?.then).toEqual({
-    required: ["OIDC_ONLY"],
-    properties: { OIDC_ONLY: { const: "true" } },
-    not: { required: ["HABEN_FIRMEN"], properties: { HABEN_FIRMEN: { pattern: "\\S" } } },
-  });
+  // HABEN_FIRMEN darf daneben stehen (#3918)
+  expect(portal?.then).toEqual({ required: ["OIDC_ONLY"], properties: { OIDC_ONLY: { const: "true" } } });
   expect(ki?.if).toEqual({
     anyOf: [
       { required: ["EXTRACTION_PROVIDER"], properties: { EXTRACTION_PROVIDER: { const: "openai-compatible" } } },

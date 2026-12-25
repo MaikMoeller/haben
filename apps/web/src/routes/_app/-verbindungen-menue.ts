@@ -17,7 +17,6 @@ export function zeilenMenue(
     stilllegen,
     standard,
     kannQuelle,
-    istBank,
     amazon,
     einrichten,
   }: {
@@ -29,7 +28,6 @@ export function zeilenMenue(
     /** Standardkonto wählen oder zurücknehmen; null, solange es nur ein Konto gibt */
     standard: ((id: string, an: boolean) => void) | null;
     kannQuelle: boolean;
-    istBank: boolean;
     /** Zum Abschnitt, in dem der Abruf eines Stores eingerichtet wird (#3940) */
     einrichten: (anbieter: string) => void;
     /** Amazon-Konten bekommen einen Menüpunkt für den SP-API-Abruf (#1947) */
@@ -60,7 +58,7 @@ export function zeilenMenue(
   }
   if (id && kannQuelle) items.push({ key: "quelle", label: "Externe Quelle hinzufügen …", onSelect: () => quelleFreigeben(id) });
   if (id) items.push({ key: "stilllegen", label: "Konto stilllegen …", onSelect: () => stilllegen(id) });
-  if (id && istBank) items.push(ausschlussMenuePunkt(id, zeile.key, ausschliessen));
+  if (id) items.push(ausschlussMenuePunkt(id, zeile.key, ausschliessen));
   if (z && z.art !== "store") {
     const trennt = (f && abruf.fints.laeuft(f) === "trennen") || false;
     const label = z.art === "psp" ? "Verbindung entfernen" : trennt ? "Trenne …" : "Trennen";

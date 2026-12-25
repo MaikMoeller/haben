@@ -7,7 +7,21 @@ import { Icon } from "./Icon.tsx";
 // sie hinter „Beschreibung ergänzen“, mit Inhalt oder nach dem Klick als Feld
 
 /** Mehrzeilige Beschreibung unter der Bezeichnung; `fokus` nur nach „Beschreibung ergänzen“, das Feld erscheint dann erst */
-export function LineDescription({ nummer, value, fokus, onChange }: { nummer: string; value: string; fokus: boolean; onChange: (value: string) => void }) {
+export function LineDescription({
+  nummer,
+  value,
+  fokus,
+  maxLength = LINE_DETAIL_MAX,
+  onBlur,
+  onChange,
+}: {
+  nummer: string;
+  value: string;
+  fokus: boolean;
+  maxLength?: number | undefined;
+  onBlur?: (() => void) | undefined;
+  onChange: (value: string) => void;
+}) {
   return (
     <FormattedTextarea
       className="line-detail"
@@ -15,7 +29,8 @@ export function LineDescription({ nummer, value, fokus, onChange }: { nummer: st
       placeholder={`Beschreibung zu Position ${nummer}`}
       aria-label={`Beschreibung zu Position ${nummer} (optional)`}
       value={value}
-      maxLength={LINE_DETAIL_MAX}
+      maxLength={maxLength}
+      onBlur={onBlur}
       autoFocus={fokus}
       onChange={(e) => onChange(e.target.value)}
     />
@@ -25,9 +40,17 @@ export function LineDescription({ nummer, value, fokus, onChange }: { nummer: st
 /**
  * Beschreibung samt Knopf, wie in allen Editoren (#358): Leer steht „Beschreibung ergänzen“ da. Einmal gezeigt, bleibt das
  * Feld, auch wieder geleert: Jede Eingabe hält es offen, sonst verschwände ein vorbelegtes Feld (Artikel, gespeicherter
- * Entwurf) unter dem Fokus. `editable` false (festgeschrieben): kein Knopf, eine vorhandene Beschreibung bleibt sichtbar
+ * Entwurf) unter dem Fokus. `editable` false (festgeschrieben): kein Knopf, eine vorhandene Beschreibung bleibt sichtbar.
+ * `maxLength` und `onBlur` nur neben den Pflichtfeldern des Artikels (LineDetailWithRequired.tsx)
  */
-export function LineDetailField(props: { lineNumber: string; value: string; editable?: boolean; onChange: (value: string) => void }) {
+export function LineDetailField(props: {
+  lineNumber: string;
+  value: string;
+  editable?: boolean;
+  maxLength?: number;
+  onBlur?: () => void;
+  onChange: (value: string) => void;
+}) {
   const { lineNumber, value, editable = true } = props;
   const [open, setOpen] = useState(false);
   if (value !== "" || open)
@@ -36,6 +59,8 @@ export function LineDetailField(props: { lineNumber: string; value: string; edit
         nummer={lineNumber}
         value={value}
         fokus={open && value === ""}
+        maxLength={props.maxLength}
+        onBlur={props.onBlur}
         onChange={(detail) => {
           setOpen(true);
           props.onChange(detail);

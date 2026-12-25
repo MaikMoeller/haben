@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requireFreshLogin } from "../frische-anmeldung.ts";
 import {
   createWebhook,
   deleteWebhook,
@@ -36,6 +37,7 @@ export const createWebhookFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(webhookSchema)
   .handler(async ({ data, context }) => {
+    requireFreshLogin(context.user.signedInAt, "Neue Webhooks erstellst du");
     const { webhook, secret } = await createWebhook(context.user.id, data);
     return { url: webhook.url, secret };
   });

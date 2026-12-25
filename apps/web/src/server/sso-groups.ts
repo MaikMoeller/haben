@@ -17,7 +17,7 @@ export interface GroupConfig {
 /** fehlt: kein Claim; ungueltig: kein Array aus Zeichenketten; keine: keine passende Gruppe; beide: mehr als eine Haben-Gruppe */
 export type GroupRejection = "fehlt" | "ungueltig" | "keine" | "beide";
 
-export type GroupDecision = { ok: true; role: Rolle } | { ok: false; reason: GroupRejection };
+export type GroupDecision = { ok: true; role: Rolle; groups: readonly string[] } | { ok: false; reason: GroupRejection };
 
 /**
  * Rolle aus den Gruppen der UserInfo-Antwort: exakt und groß-/kleinschreibungssensitiv, fremde Gruppen zählen nicht.
@@ -30,7 +30,7 @@ export function decideRole(profile: Record<string, unknown>, config: GroupConfig
   const groups = ergebnis.gruppen;
   const rollen = (["inhaber", "steuerberatung", "vertrieb"] as const).filter((rolle) => config[rolle] && groups.includes(config[rolle]));
   if (rollen.length > 1) return { ok: false, reason: "beide" };
-  return rollen[0] ? { ok: true, role: rollen[0] } : { ok: false, reason: "keine" };
+  return rollen[0] ? { ok: true, role: rollen[0], groups } : { ok: false, reason: "keine" };
 }
 
 /** Höchstens 15 Minuten gilt eine Haben-Berechtigung, ohne Verlängerung durch Aktivität */

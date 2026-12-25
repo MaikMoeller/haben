@@ -66,7 +66,7 @@ function UmsatzEintragenDialog({
   onClose,
 }: {
   partners?: Data["gbrPartners"];
-  konten: readonly Pick<Data["accounts"][number], "id" | "name" | "purpose">[];
+  konten: readonly Pick<Data["accounts"][number], "id" | "name" | "purpose" | "provider">[];
   kontoId: string;
   vorlage: Vorlage | null;
   onClose: () => void;
@@ -79,7 +79,7 @@ function UmsatzEintragenDialog({
   const [kontoWahl, setKontoWahl] = useState(kontoId);
   const konto = konten.find((a) => a.id === kontoWahl) ?? konten[0]!;
   const partner = useGbrPartnerFeld(vorlage && konto.purpose === "privat" ? partners : null, { feldregeln: true });
-  const texte = vonHandTexte(konto.purpose);
+  const texte = vonHandTexte(konto);
   const [richtung, setRichtung] = useState<Richtung>(vorlage && vorlage.amount > 0 ? "eingang" : "ausgang");
   const [fehler, setFehler] = useState<{ betrag?: string; server?: string }>({});
   const [busy, setBusy] = useState(false);
@@ -327,7 +327,7 @@ export function useVonHandAktionen(
       {aendern && (
         <FundstelleFormular
           fundstelle={angaben.reference}
-          label={vonHandTexte(angaben.kontoZweck).fundstelle}
+          label={vonHandTexte(angaben).fundstelle}
           busy={busy}
           onSave={(reference) => ausfuehren(() => fundstelleSetzen({ data: { transactionId: tx.id, reference } }))}
           onCancel={() => {

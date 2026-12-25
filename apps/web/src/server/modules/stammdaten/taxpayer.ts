@@ -1,3 +1,4 @@
+import { type BasisPoints, inBasisPoints, RUECKLAGE_SATZ_MAX } from "@haben/core";
 import { isValidIdnr } from "@haben/elster";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -28,13 +29,35 @@ export const taxpayerSchema = z.object({
 
 export type TaxpayerInput = z.input<typeof taxpayerSchema>;
 
+export const ruecklageSatzSchema = inBasisPoints(z.number().int().min(0).max(RUECKLAGE_SATZ_MAX));
+
+/** Alles aus einer Einstellungsdatei, auch was nicht im Formular „Persönliche Angaben“ steht */
+export const taxpayerUebernahmeSchema = taxpayerSchema.extend({
+  // Fehlt in Dateien vor Version 45
+  ruecklageSatz: ruecklageSatzSchema.optional(),
+});
+
 export async function loadTaxpayer(): Promise<TaxpayerData> {
   return (await loadCompany()).taxpayer;
 }
 
+async function aendern(actor: string, neu: (alt: TaxpayerData) => TaxpayerData): Promise<TaxpayerData> {
+  await loadCompany();
+  return withActor(actor, async (tx) => {
+    const [firma] = await tx.select({ taxpayer: schema.company.taxpayer }).from(schema.company).where(eq(schema.company.id, 1)).for("update");
+    const taxpayer = neu(firma!.taxpayer);
+    await tx.update(schema.company).set({ taxpayer, updatedAt: new Date() }).where(eq(schema.company.id, 1));
+    return taxpayer;
+  });
+}
+
+/** Persönliche Angaben aus den Einstellungen; der Satz der Steuer-Rücklage hat sein eigenes Feld und bleibt stehen */
 export async function saveTaxpayer(actor: string, input: TaxpayerInput): Promise<TaxpayerData> {
   const data = taxpayerSchema.parse(input);
-  await loadCompany();
-  await withActor(actor, (tx) => tx.update(schema.company).set({ taxpayer: data, updatedAt: new Date() }).where(eq(schema.company.id, 1)));
-  return data;
+  return aendern(actor, ({ ruecklageSatz }) => ({ ...data, ...(ruecklageSatz === undefined ? {} : { ruecklageSatz }) }));
+}
+
+/** Eigener Prozentsatz vom Gewinn für die Steuer-Rücklage (#1629) in Basispunkten; null = keiner */
+export async function setRuecklageSatz(actor: string, satz: BasisPoints | null): Promise<void> {
+  await aendern(actor, ({ ruecklageSatz: _, ...rest }) => (satz === null ? rest : { ...rest, ruecklageSatz: satz }));
 }

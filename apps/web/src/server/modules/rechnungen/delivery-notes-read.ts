@@ -1,6 +1,6 @@
 import { deliveryRemainder, overDeliveries } from "@haben/core";
 import { buildDeliveryNoteDraftPdf, companyFilename } from "@haben/dokumente";
-import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { loadLetterhead, withCustomLayout } from "../stammdaten/index.ts";
 import { byReference } from "./delivery-note-reference.ts";
@@ -220,7 +220,11 @@ export async function getDeliveryNote(id: string) {
 export async function listDeliveryNotes(filter: { confirmationId: string } | { quoteId: string } | { invoiceId: string }) {
   const of = (table: typeof drafts | typeof finals) =>
     "invoiceId" in filter
-      ? eq(table.invoiceId, filter.invoiceId)
+      ? or(
+          eq(table.invoiceId, filter.invoiceId),
+          // Auch die, die sie abrechnet (#3546)
+          sql`${table.id} in (select l.delivery_note_id from invoice_lines l where l.invoice_id = ${filter.invoiceId})`,
+        )
       : "confirmationId" in filter
         ? eq(table.orderConfirmationId, filter.confirmationId)
         : sql`${table.orderConfirmationId} in (select ${confirmations.id} from ${confirmations} where ${confirmations.quoteId} = ${filter.quoteId})`;

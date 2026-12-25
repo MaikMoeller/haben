@@ -5,20 +5,23 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import {
   DeliveryAddressFields,
+  type DeliveryErrors,
   type DeliveryValues,
   deliveryAddressInput,
   deliveryErrors,
   deliveryValues,
 } from "../../../components/DeliveryAddressFields.tsx";
 import { Icon } from "../../../components/Icon.tsx";
+import { LieferscheineAbrechnenKnopf } from "../../../components/LieferscheineAbrechnen.tsx";
 import { PdfVorschau } from "../../../components/PdfVorschau.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { getDeliveryNoteDetail, saveDeliveryNote } from "../../../server/functions/delivery-notes.ts";
-import { DeliveryNoteHead, DraftFrame, deliveryNoteTitle, PREVIEW_INCOMPLETE, useDraftHeader } from "./-entwurf-rahmen.tsx";
+import { DeliveryNoteHead, DraftFrame, PREVIEW_INCOMPLETE, useDraftHeader } from "./-entwurf-rahmen.tsx";
 import { FreeDraft } from "./-freier-entwurf.tsx";
-import { LieferscheinKorrigieren } from "./-lieferschein-korrigieren.tsx";
+import { type FinalDeliveryNote, LieferscheinKorrigieren } from "./-lieferschein-korrigieren.tsx";
 import { ConfirmedLines, MehrAlsOffen, mehrAlsOffen, zusatzFehler } from "./-mengen.tsx";
+import { deliveryNoteTitle } from "./-titel.ts";
 
 /**
  * Lieferschein zur Auftragsbestätigung (#2479): Entwurf mit Mengen je Position, festgeschrieben mit eigener Nummer. Ohne
@@ -54,9 +57,12 @@ function DeliveryNotePage() {
       <DeliveryNoteHead
         data={data}
         actions={
-          <a className="btn" href={`/api/dokument/lieferschein/${data.id}?download`}>
-            PDF herunterladen
-          </a>
+          <>
+            <a className="btn" href={`/api/dokument/lieferschein/${data.id}?download`}>
+              PDF herunterladen
+            </a>
+            {data.billing?.billable && data.contactId && <LieferscheineAbrechnenKnopf vorauswahl={{ id: data.id, contactId: data.contactId }} />}
+          </>
         }
       />
       <div className="grid-main">
@@ -83,35 +89,7 @@ function DeliveryNotePage() {
               </span>
             </div>
           )}
-          <section className="card" aria-labelledby="facts-heading">
-            <h2 id="facts-heading">Angaben</h2>
-            <dl className="facts">
-              {/* Ohne Bestätigung und Kontakt eingetippt (#390) */}
-              <dt>{data.confirmation || data.contactId ? "Kunde" : "Empfänger"}</dt>
-              <dd>{data.customer}</dd>
-              <dt>Datum</dt>
-              <dd>{formatDate(data.issueDate)}</dd>
-              <dt>Lieferdatum</dt>
-              <dd>{formatDate(data.deliveryDate)}</dd>
-              {data.replaces && (
-                <>
-                  <dt>Korrektur zu</dt>
-                  <dd>
-                    <Link to="/lieferscheine/$id" params={{ id: data.replaces.id }}>
-                      Lieferschein {data.replaces.number}
-                    </Link>
-                  </dd>
-                </>
-              )}
-            </dl>
-            <p className="small muted" style={{ margin: 0 }}>
-              {!data.confirmation
-                ? "Festgeschrieben: Das PDF bleibt unverändert."
-                : data.cancelled || data.replacedBy
-                  ? "Das PDF bleibt unverändert. Seine Mengen zählen bei der Auftragsbestätigung nicht mehr als geliefert."
-                  : "Festgeschrieben: Das PDF bleibt unverändert. Die Mengen zählen bei der Auftragsbestätigung als geliefert."}
-            </p>
-          </section>
+          <Angaben data={data} />
           {!data.cancelled && !data.replacedBy && <LieferscheinKorrigieren data={data} />}
         </div>
       </div>
@@ -119,7 +97,57 @@ function DeliveryNotePage() {
   );
 }
 
-type FieldKey = "issueDate" | "deliveryDate" | `q${number}` | `z${number}` | keyof ReturnType<typeof deliveryErrors>;
+/** Karte „Angaben“ am festgeschriebenen Lieferschein */
+function Angaben({ data }: { data: FinalDeliveryNote }) {
+  return (
+    <section className="card" aria-labelledby="facts-heading">
+      <h2 id="facts-heading">Angaben</h2>
+      <dl className="facts">
+        {/* Ohne Bestätigung und Kontakt eingetippt (#390) */}
+        <dt>{data.confirmation || data.contactId ? "Kunde" : "Empfänger"}</dt>
+        <dd>{data.customer}</dd>
+        <dt>Datum</dt>
+        <dd>{formatDate(data.issueDate)}</dd>
+        <dt>Lieferdatum</dt>
+        <dd>{formatDate(data.deliveryDate)}</dd>
+        {data.billedOn && (
+          <>
+            <dt>Rechnung</dt>
+            <dd>
+              <Link to="/rechnungen/$id" params={{ id: data.billedOn.id }}>
+                {data.billedOn.number ?? "Entwurf"}
+              </Link>
+            </dd>
+          </>
+        )}
+        {data.replaces && (
+          <>
+            <dt>Korrektur zu</dt>
+            <dd>
+              <Link to="/lieferscheine/$id" params={{ id: data.replaces.id }}>
+                Lieferschein {data.replaces.number}
+              </Link>
+            </dd>
+          </>
+        )}
+      </dl>
+      {data.billing?.reason && !data.billedOn && !data.invoice && !data.cancelled && !data.replacedBy && (
+        <p className="small muted" style={{ margin: 0 }}>
+          {data.billing.reason}
+        </p>
+      )}
+      <p className="small muted" style={{ margin: 0 }}>
+        {!data.confirmation
+          ? "Festgeschrieben: Das PDF bleibt unverändert."
+          : data.cancelled || data.replacedBy
+            ? "Das PDF bleibt unverändert. Seine Mengen zählen bei der Auftragsbestätigung nicht mehr als geliefert."
+            : "Festgeschrieben: Das PDF bleibt unverändert. Die Mengen zählen bei der Auftragsbestätigung als geliefert."}
+      </p>
+    </section>
+  );
+}
+
+type FieldKey = "issueDate" | "deliveryDate" | `q${number}` | `z${number}` | keyof DeliveryErrors;
 
 /** Menge je Position wie der Server (deliveryNoteDraftSchema): eine Zahl, 0 erlaubt, höchstens LINE_QUANTITY_MAX */
 const quantityError = (q: number | null) =>

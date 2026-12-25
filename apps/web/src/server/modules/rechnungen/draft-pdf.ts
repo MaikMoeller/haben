@@ -1,3 +1,4 @@
+import { withDeliveryNoteText } from "./delivery-note-text.ts";
 import { buildQuoteDraftPdf, buildTimesheetDraftPdf, renderInvoiceDraftPdf, type Buyer, type DraftPdf } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
@@ -51,7 +52,8 @@ export async function invoiceDraftPdf(id: string, optionen: { ibanGekuerzt?: boo
   const { number: _none, ...doc } = rechnungMitPlatzhaltern(
     documentFor(
       invoice,
-      lines,
+      // Auch für „vertrieb“ (#3546): Fußtext und Zeitraum des Entwurfs nennen dasselbe, und das Blatt soll wie festgeschrieben aussehen
+      await withDeliveryNoteText(db, lines, invoice.language),
       await invoiceDocumentTotals(id),
       (await invoiceTotalsById([id])).get(id)!,
       await draftSeller(db, company, invoice),

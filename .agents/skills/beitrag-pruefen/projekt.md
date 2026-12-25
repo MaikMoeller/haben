@@ -26,7 +26,7 @@
     - Spalten in `apps/web/src/server/db/schema.ts` und `auth-schema.ts`
     - Werte in `pgEnum(`, `enum: [`, `check(… in (…))` und `z.enum([`, dazu die Konstante hinter `enum: KONSTANTE` oder `z.enum(KONSTANTE)` (etwa `PRICE_MODES` in `packages/core`): Ein neuer Wert dort ändert Schema und REST-API, ohne dass diese Dateien im Diff stehen
     - REST-API unter `apps/web/src/server/modules/api/`
-    - MCP-Werkzeuge in `apps/web/src/server/modules/mcp/` (`MCP_TOOLS` in `tools.ts`)
+    - MCP-Werkzeuge in `apps/web/src/server/modules/mcp/` (`MCP_TOOLS` in `tools.ts`), die schreibenden in `modules/api/ki-entwuerfe.ts` (`ENTWURF_TOOLS`) und `modules/mcp/bankabruf.ts` (`BANKABRUF_TOOLS`)
     - Feldvertrag in `packages/dokumente/src/layout-schema.ts`
 
   Schema, REST-API, MCP und Feldvertrag sind in Haben die Schnittstellen nach `references/regeln.md`, „Namen“. MCP hat anders als die REST-API keine Version: Ein umbenanntes Werkzeug bricht bestehende Aufrufe, der alte Name bliebe nur als zweiter Name.

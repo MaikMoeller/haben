@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import type { BackgroundPages, LetterheadDesign } from "@haben/core";
+import { type BackgroundPages, type LetterheadDesign, OHNE_BRIEFPAPIER } from "@haben/core";
 import { useAction } from "../lib/use-action.ts";
 import { deleteBackground, getBackground, inspectBackground, saveLetterheadDesign, uploadBackground } from "../server/functions/logo.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
@@ -13,6 +13,7 @@ import { LogoUpload } from "./LogoUpload.tsx";
 import { profilAdresse, useMarkenprofil } from "./markenprofil-kontext.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { FieldGroup } from "./FieldGroup.tsx";
+import { RandFelder, useRaenderPruefung } from "./RandFelder.tsx";
 
 /** Größe und Stelle des Logos und die Schalter, auch ohne einen Beleg geöffnet zu haben */
 export function LetterheadOptionsCard({ design, logo, hints }: { design: LetterheadDesign; logo: string | null; hints?: LayoutHints | undefined }) {
@@ -69,7 +70,7 @@ const BACKGROUND_TEXTS = {
   saved: "Briefpapier gespeichert. Es gilt für alles, was ab jetzt erzeugt wird.",
   removed: "Briefpapier entfernt.",
   removeConsequence:
-    "Was ab jetzt erzeugt wird, steht auf weißem Papier, und die Fußzeile ist wieder zu sehen; schon festgeschriebene Belege behalten ihr PDF. Zurück kommt es nur, indem du es neu hochlädst.",
+    "Was ab jetzt erzeugt wird, steht auf weißem Papier, mit Fußzeile und den üblichen Rändern; schon festgeschriebene Belege behalten ihr PDF. Zurück kommt es nur, indem du es neu hochlädst.",
   tooBig: "Das Briefpapier darf höchstens 2 MB groß sein.",
 };
 
@@ -99,18 +100,21 @@ export function LetterheadBackgroundCard({
   const remove = useServerFn(deleteBackground);
   const load = useServerFn(getBackground);
   const profil = useMarkenprofil();
-  const { busy, notice, run } = useAction();
+  const { busy, notice, setNotice, run } = useAction();
+  const raender = useRaenderPruefung(draft.design, background);
 
-  const onSave = () =>
-    run(async () => {
+  const onSave = () => {
+    if (!raender.check()) return setNotice(null);
+    void run(async () => {
       const sent = draft.changes;
       await save({ data: { ...sent, profil } });
       draft.commit(sent);
       await router.invalidate();
     }, "Gespeichert. Gilt für alles, was ab jetzt erzeugt wird.");
+  };
 
   return (
-    <section className="card design-card" aria-labelledby="briefpapier-heading">
+    <section ref={raender.form} className="card design-card" aria-labelledby="briefpapier-heading">
       <h2 id="briefpapier-heading">Briefpapier</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Briefpapier im Format A4 hochkant (mindestens 1240 × 1754 Pixel), als PNG, JPEG oder PDF bis 2 MB. Geeignete PDF-Dateien behalten Text, Links und
@@ -130,11 +134,7 @@ export function LetterheadBackgroundCard({
         disabled={backgroundHint?.aus}
         describedBy={layoutHintId("background", backgroundHint)}
         onChanged={async (sha256) => {
-          // Ohne Briefpapier gilt der Fuß wieder; ein neues Bild soll ihn nicht unbemerkt abschalten
-          if (sha256 === null) {
-            draft.set({ footerHidden: false });
-            if (design.footerHidden) await save({ data: { footerHidden: false, profil } });
-          }
+          if (sha256 === null) draft.set(OHNE_BRIEFPAPIER);
           await router.invalidate();
         }}
       />
@@ -150,6 +150,7 @@ export function LetterheadBackgroundCard({
         />
       </FieldGroup>
       <LayoutHintText option="backgroundPages" hint={pagesHint} />
+      {background && <RandFelder design={draft.design} onChange={draft.set} error={raender.error} hints={hints} disabled={busy} />}
       <label className="checkbox">
         <input
           type="checkbox"
@@ -160,7 +161,7 @@ export function LetterheadBackgroundCard({
         Fußzeile steht auf dem Briefpapier
       </label>
       <div className="actions">
-        <button type="button" className="btn" disabled={busy || !draft.dirty} onClick={() => void onSave()}>
+        <button type="button" className="btn" disabled={busy || !draft.dirty} onClick={onSave}>
           Speichern
         </button>
       </div>

@@ -14,7 +14,7 @@ import {
 } from "@haben/core";
 import { z } from "zod";
 import type { schema } from "../../db/index.ts";
-import { quoteDraftLineSchema } from "./draft-line.ts";
+import { arbeitsanteilIssues, quoteDraftLineSchema } from "./draft-line.ts";
 import { currencyFieldSchema, effectivePriceMode } from "./draft-schema.ts";
 import { quotePlanCurrencyIssue } from "./quote-currency.ts";
 import { referenceFieldsSchema } from "./order-references.ts";
@@ -59,7 +59,7 @@ export const quoteDraftSchema = z
     language: z.enum(["de", "en"]).default("de"),
     /** Währung des Angebots (#2063): Beträge und Zahlungsplan in dieser Währung, ohne Kurs; die Rechnung daraus bekommt ihn */
     currency: currencyFieldSchema,
-    lines: z.array(quoteDraftLineSchema).max(BELEG_POSITIONEN_MAX),
+    lines: z.array(quoteDraftLineSchema).max(BELEG_POSITIONEN_MAX).superRefine(arbeitsanteilIssues),
     /** Gesamtrabatt auf die Positionen, die zählen; null = keiner */
     discount: z.nullable(discountSchema).default(null),
     /** Zahlungsplan: Prozent, fester Betrag im Preismodus oder Rest je Zeile; leer = keiner */

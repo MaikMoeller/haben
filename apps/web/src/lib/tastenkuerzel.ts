@@ -116,6 +116,17 @@ export const SEITENANSICHT_GRUPPE = {
   },
 } as const satisfies KuerzelGruppe;
 
+/** Ein Wort des Belegs mit der Tastatur wählen (#2289): `WortHalt` wertet die Tasten selbst aus, solange der Fokus auf einem Wort steht */
+export const WORT_GRUPPE = {
+  titel: SEITENANSICHT_GRUPPE.titel,
+  doku: SEITENANSICHT_GRUPPE.doku,
+  kuerzel: {
+    wort: { tasten: [["←"], ["→"]], text: "voriges oder nächstes Wort, mit dem Fokus auf einem Wort", nurAnzeigen: true },
+    zeile: { tasten: [["↑"], ["↓"]], text: "Wort in der Zeile darüber oder darunter, mit dem Fokus auf einem Wort", nurAnzeigen: true },
+    uebernehmen: { tasten: [["Enter"]], text: "gewähltes Wort in das Feld übernehmen", nurAnzeigen: true },
+  },
+} as const satisfies KuerzelGruppe;
+
 export const SUCHE_GRUPPE = {
   titel: GLOBAL,
   kuerzel: { oeffnen: { tasten: [PALETTE_KUERZEL, PALETTE_ALT_KUERZEL], text: "Suche öffnen", imFeld: true, imDialog: true } },
@@ -144,6 +155,7 @@ export const KUERZEL_GRUPPEN: readonly KuerzelGruppe[] = [
   BELEG_BUCHEN_GRUPPE,
   TEXTFELD_GRUPPE,
   SEITENANSICHT_GRUPPE,
+  WORT_GRUPPE,
   SUCHE_GRUPPE,
   SEITENLEISTE_GRUPPE,
   UEBERSICHT_GRUPPE,
@@ -205,7 +217,7 @@ export const angemeldeteKuerzel = {
 type Tastendruck = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">;
 
 /** `event.key` zu den Namen, unter denen die Übersicht eine Taste zeigt */
-const TASTEN_NAMEN: Readonly<Record<string, string>> = { Esc: "Escape", Leertaste: " ", "→": "ArrowRight", "←": "ArrowLeft" };
+const TASTEN_NAMEN: Readonly<Record<string, string>> = { Esc: "Escape", Leertaste: " ", "→": "ArrowRight", "←": "ArrowLeft", "↑": "ArrowUp", "↓": "ArrowDown" };
 
 /**
  * Ob ein Tastendruck eine Variante trifft. `mod` gilt mit Strg und mit ⌘; ohne `mod` darf keine der beiden und kein Alt

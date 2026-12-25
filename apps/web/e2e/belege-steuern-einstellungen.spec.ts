@@ -21,6 +21,7 @@ import {
 } from "./einrichtung.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { andererWeg, offenePunkte, vermerkDialog, vermerkKarte } from "./elster-senden.ts";
+import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { aufgeklappt, gehe, warteAufHydrierung } from "./warten.ts";
 
 /**
@@ -497,6 +498,7 @@ test("Fristen und Kalender-Abo", async () => {
   const einrichten = page.getByRole("button", { name: "Kalender-Abo einrichten" });
   const verwalten = page.getByRole("button", { name: "Kalender-Abo", exact: true });
   const abo = page.getByRole("dialog", { name: "Erinnerungen im Kalender" });
+  await sitzungAuffrischen(DURCHLAUF);
   await einrichten.click();
   await expect(abo.getByLabel("Abo-Link")).toBeFocused();
   expect(await axeVerstoesse(page), "Kalender-Abo mit neuem Link").toEqual([]);

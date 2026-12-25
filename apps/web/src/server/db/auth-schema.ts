@@ -15,12 +15,12 @@ export const user = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     /**
-     * Lokale Rolle des Zugangs (Standardmodus). Vorgabe ist die mit den wenigsten Rechten: Inhaber wird nur das erste
-     * Konto der Einrichtung (Hook in server/auth.ts), jedes weitere kommt mit der Rolle seiner Einladung. Konten, die nur
-     * per SSO entstehen, legt der Hook ausdrücklich ohne lokale Rolle an; ihre Rolle steht in sso_roles.
+     * Lokale Rolle des Zugangs (Standardmodus). Vorgabe ist die mit den wenigsten Rechten: Inhaber wird das erste Konto
+     * der Einrichtung (Hook in server/auth.ts), jedes weitere kommt mit der Rolle seiner Einladung. Konten, die nur per
+     * SSO entstehen, legt der Hook ausdrücklich ohne lokale Rolle an; ihre Rolle steht in sso_roles.
      */
     role: text("role", { enum: ROLLEN }).default("steuerberatung"),
-    /** Gesperrt vom Inhaber: keine neue Sitzung, laufende sind gelöscht */
+    /** Gesperrt von einem Inhaber: keine neue Sitzung, laufende sind gelöscht */
     lockedAt: timestamp("locked_at", { withTimezone: true }),
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
     /**
@@ -29,11 +29,8 @@ export const user = pgTable(
      */
     passwordLoginDisabledAt: timestamp("password_login_disabled_at", { withTimezone: true }),
   },
-  // Genau ein Inhaber, auch bei zwei gleichzeitigen Einrichtungen
-  (t) => [
-    uniqueIndex("user_inhaber_single").on(t.role).where(sql`${t.role} = 'inhaber'`),
-    check("user_role", sql`${t.role} in ('inhaber', 'steuerberatung', 'vertrieb')`),
-  ],
+  // Trigger halten immer einen aktiven Inhaber und lassen weitere nur über eine Einladung zu (#3937)
+  (t) => [check("user_role", sql`${t.role} in ('inhaber', 'steuerberatung', 'vertrieb')`)],
 );
 
 export const session = pgTable(
@@ -49,6 +46,8 @@ export const session = pgTable(
     ssoRole: text("sso_role", { enum: ROLLEN }),
     ssoCheckedAt: timestamp("sso_checked_at", { withTimezone: true }),
     ssoExpiresAt: timestamp("sso_expires_at", { withTimezone: true }),
+    /** SSO-Modus: Adressen der Firmen aus HABEN_FIRMEN, in deren Gruppe der Inhaber bei dieser Prüfung war (#3918); keine Gruppen, keine übrigen Firmen */
+    ssoCompanies: text("sso_companies").array(),
     /** Standardmodus: Art der Anmeldung dieser Sitzung (`loginMethod` in server/anmeldung.ts); „Nur mit Passkey anmelden“ schaltet nur eine per Passkey eröffnete ein (#2280) */
     loginMethod: text("login_method"),
     /** Bestätigte Anmeldung durch Passkey oder Passwort mit zweitem Faktor, niemals aus der Anfrage. */
@@ -133,8 +132,8 @@ export const passkey = pgTable(
 );
 
 /**
- * Einladungen für weitere Zugänge (Steuerberatung, Verkauf). Der Link enthält ein zufälliges Token, gespeichert ist nur sein
- * SHA-256; einmal einlösbar und nur bis expires_at. Audit-Log per Trigger.
+ * Einladungen für weitere Zugänge, auch für weitere Inhaber (#3937). Der Link enthält ein zufälliges Token, gespeichert ist
+ * nur sein SHA-256; einmal einlösbar und nur bis expires_at. Audit-Log per Trigger.
  */
 export const invitations = pgTable(
   "invitations",
@@ -153,12 +152,11 @@ export const invitations = pgTable(
     userId: text("user_id"),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
-  // Über eine Einladung entsteht nie ein zweiter Inhaber
-  (t) => [check("invitations_role", sql`${t.role} in ('steuerberatung', 'vertrieb')`)],
+  (t) => [check("invitations_role", sql`${t.role} in ('inhaber', 'steuerberatung', 'vertrieb')`)],
 );
 
 /**
- * Einmalige Links des Inhabers, mit denen ein Zugang der Steuerberatung ein neues Passwort setzt (#2300). Wie bei der
+ * Einmalige Links eines Inhabers, mit denen ein eingeladener Zugang ein neues Passwort setzt (#2300). Wie bei der
  * Einladung ist nur der SHA-256 des Tokens gespeichert. Eine Zeile wird nur eingelöst oder zurückgezogen, nie gelöscht
  * (Trigger); je Zugang ist höchstens ein Link offen. Audit-Log per Trigger.
  */

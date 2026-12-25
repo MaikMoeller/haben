@@ -1,5 +1,6 @@
 import { compactIban, geltendeIban, type IbanEntscheidung } from "@haben/core";
 import { eq, inArray, sql } from "drizzle-orm";
+import { zugangName } from "../../zugang-name.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 
 /** Woher Haben das Konto eines Lieferanten kennt */
@@ -70,7 +71,7 @@ export async function ibanDecisions(ids: string[], q: Db | Tx = db): Promise<Map
       wahl: schema.documentIbanDecisions.wahl,
       am: schema.documentIbanDecisions.createdAt,
       decidedBy: schema.documentIbanDecisions.decidedBy,
-      name: schema.user.name,
+      name: zugangName(schema.documentIbanDecisions.decidedBy),
     })
     .from(schema.documentIbanDecisions)
     .leftJoin(schema.user, eq(schema.user.id, schema.documentIbanDecisions.decidedBy))

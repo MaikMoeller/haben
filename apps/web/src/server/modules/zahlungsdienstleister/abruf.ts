@@ -9,7 +9,8 @@ import type { Lieferung } from "./adapter.ts";
 import { erneuereZugang } from "./zugang-erneuern.ts";
 import { bereinigeOAuth } from "./oauth.ts";
 import { abrufFaellig, type Rhythmus } from "./regeln.ts";
-import { alleVerbindungen, kontoDerVerbindung, ladeVerbindung, type Verbindung, ZahlungsdienstleisterError } from "./verbindungen.ts";
+import { alleVerbindungen, kontoDerVerbindung, ladeVerbindung, type Verbindung } from "./verbindungen.ts";
+import { ZahlungsdienstleisterError } from "./psp-error.ts";
 
 /*
  * Gemeinsamer Abruf der Zahlungsdienstleister (#1729): holt über den Adapter die Bewegungen seit dem letzten Anlauf und übernimmt

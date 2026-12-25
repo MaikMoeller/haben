@@ -87,4 +87,6 @@ if [ "$(id -u)" = 0 ]; then
 fi
 
 echo "App starten, anmelden und Stichproben prüfen (letzte Rechnung, letzter Beleg, Bankumsätze)."
+echo "War das nicht der neueste Stand: den jüngeren einen anderen Tag geben, sonst weicht der nächste Test-Restore von ihnen ab:"
+echo "https://haben.app/installation-backup.html#wenn-der-vergleich-abweicht"
 echo "Lässt sich das ELSTER-Zertifikat nicht mehr öffnen, läuft die App mit einem anderen HABEN_ENCRYPTION_KEY als beim Backup."

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { aufRechtsformAngeboten, direktBuchungenFuerKonto, direktKategorienFuerKonto, startwertFuerBuchungsart } from "./konto-angebot.ts";
+import {
+  aufKontoAngeboten,
+  aufKontoBuchbar,
+  aufRechtsformAngeboten,
+  direktBuchungenFuerKonto,
+  direktKategorienFuerKonto,
+  startwertFuerBuchungsart,
+} from "./konto-angebot.ts";
 import { directBookingLabel } from "./posting.ts";
 import type { Rechtsform } from "./rechtsform.ts";
 
@@ -10,10 +17,11 @@ import type { Rechtsform } from "./rechtsform.ts";
  */
 
 /** Wie der Server-Loader (apps/web/src/server/functions/bank.ts) die Optionen des Abgleichs zusammenstellt */
-function angebot(rechtsform: Rechtsform, zweck: "geschaeft" | "privat") {
+function angebot(rechtsform: Rechtsform, purpose: "geschaeft" | "privat", provider: string | null = null) {
+  const konto = { purpose, provider };
   return {
-    directKinds: direktBuchungenFuerKonto(rechtsform, zweck).map((value) => ({ value, label: directBookingLabel(value, rechtsform) })),
-    kategorien: direktKategorienFuerKonto(zweck),
+    directKinds: direktBuchungenFuerKonto(rechtsform, konto).map((value) => ({ value, label: directBookingLabel(value, rechtsform) })),
+    kategorien: direktKategorienFuerKonto(konto),
   };
 }
 
@@ -66,6 +74,17 @@ describe("Angebot im Bankabgleich je Kontozweck", () => {
     expect(privat.map((k) => k.value)).toContain("erloese");
     // Bankgebühren gibt es schon als Buchungsart, nicht noch einmal als Kategorie
     expect(privat.map((k) => k.value)).not.toContain("geldverkehr");
+  });
+
+  it("Privatkonto bei einem Zahlungsdienstleister (#2864) bietet dazu die Gebühr je Zahlung an, sonst nichts", () => {
+    const [privat, paypal] = [angebot("einzelunternehmen", "privat"), angebot("einzelunternehmen", "privat", "paypal")];
+    const dazu = paypal.directKinds.map((k) => k.value).filter((kind) => !privat.directKinds.some((k) => k.value === kind));
+    expect(dazu).toEqual(["gebuehren"]);
+    expect(paypal.kategorien).toEqual(privat.kategorien);
+    // Von Hand buchbar, aber nie ein Vorschlag: Welche Zahlung betrieblich war, weiß nur die Person
+    expect(aufKontoBuchbar("gebuehren", { purpose: "privat", provider: "paypal" })).toBe(true);
+    expect(aufKontoBuchbar("gebuehren", { purpose: "privat", provider: null })).toBe(false);
+    expect(aufKontoAngeboten("gebuehren", "privat")).toBe(false);
   });
 
   it("Loader: ein privates Konto bekommt die eingeschränkten Listen, ein Geschäftskonto die vollen", () => {

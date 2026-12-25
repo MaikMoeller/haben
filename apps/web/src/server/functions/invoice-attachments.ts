@@ -7,7 +7,9 @@ import { draftVersionSchema } from "./schemas.ts";
 import { MAX_DOCUMENT_SIZE } from "../modules/belege/index.ts";
 import {
   addInvoiceAttachment,
+  addNextInvoiceAttachment,
   addQuoteAttachment,
+  addRecurringAttachment,
   attachDeliveryNoteToInvoice,
   deliveryNotesForInvoice,
   addQuoteDefaultAttachment,
@@ -15,15 +17,20 @@ import {
   InvoiceError,
   MAX_INVOICE_ATTACHMENTS,
   QuoteError,
+  RecurringError,
   removeInvoiceAttachment,
   removeQuoteAttachment,
   removeQuoteDefaultAttachment,
+  removeRecurringAttachment,
   uploadInvoiceAttachment,
   nurEntwurf,
 } from "../modules/rechnungen/index.ts";
 
-/** Zusätzliche Anhänge an Rechnung (#272) oder Angebot (#415), dazu die Standardanhänge für Angebote in den Einstellungen */
-const attachmentKind = z.enum(["rechnung", "angebot", "standard"]);
+/**
+ * Zusätzliche Anhänge an Rechnung (#272) oder Angebot (#415), dazu die Standardanhänge für Angebote in den Einstellungen und
+ * die Anhänge einer wiederkehrenden Rechnung (#2165), für jede oder nur für die nächste Rechnung
+ */
+const attachmentKind = z.enum(["rechnung", "angebot", "standard", "vorlage", "vorlage-naechste"]);
 export type AttachmentKind = z.infer<typeof attachmentKind>;
 
 type UploadedFile = { bytes: Uint8Array; filename: string };
@@ -40,6 +47,8 @@ type Actions = {
 const ACTIONS: Record<AttachmentKind, Actions> = {
   rechnung: { add: uploadInvoiceAttachment, remove: removeInvoiceAttachment, owned: true, noun: "Rechnung", perOwner: "je Rechnung" },
   angebot: { add: addQuoteAttachment, remove: removeQuoteAttachment, owned: true, noun: "Angebot", perOwner: "je Angebot" },
+  vorlage: { add: addRecurringAttachment, remove: removeRecurringAttachment, owned: true, noun: "Vorlage", perOwner: "je Vorlage" },
+  "vorlage-naechste": { add: addNextInvoiceAttachment, remove: removeRecurringAttachment, owned: true, noun: "Vorlage", perOwner: "je Vorlage" },
   standard: {
     add: (actor, _ownerId, file) => addQuoteDefaultAttachment(actor, file),
     remove: async (actor, _ownerId, id) => {
@@ -52,10 +61,11 @@ const ACTIONS: Record<AttachmentKind, Actions> = {
   },
 };
 
-/** „vertrieb“ (#607): Anhänge an Angeboten und Rechnungsentwürfen; Standardanhänge sind eine Einstellung */
+/** „vertrieb“ (#607): Anhänge an Angeboten und Rechnungsentwürfen; Standardanhänge sind eine Einstellung, Vorlagen ändert der Inhaber */
 async function pruefeAnhang(role: string, kind: AttachmentKind, ownerId: string) {
   if (role !== "vertrieb") return;
   if (kind === "standard") throw new UserError("Standardanhänge ändert der Inhaber.");
+  if (kind === "vorlage" || kind === "vorlage-naechste") throw new UserError("Anhänge an Vorlagen ändert der Inhaber.");
   if (kind === "rechnung") await nurEntwurf(ownerId);
 }
 
@@ -100,7 +110,7 @@ export const uploadInvoiceAttachments = createServerFn({ method: "POST" })
         if (version !== undefined) version = next ?? null;
         results.push({ filename: file.name, ...added });
       } catch (error) {
-        if (!(error instanceof InvoiceError || error instanceof QuoteError)) throw error;
+        if (!(error instanceof InvoiceError || error instanceof QuoteError || error instanceof RecurringError)) throw error;
         results.push({ filename: file.name, error: error.message });
       }
     }

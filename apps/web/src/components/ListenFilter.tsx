@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { z } from "zod/mini";
 import { offenerEntwurf, suchziel, type Textfilter } from "../lib/suchziel.ts";
 import { Field } from "./Field.tsx";
 
@@ -42,12 +41,6 @@ export function FilterSuche({
     </Field>
   );
 }
-
-/**
- * Text eines Filters in der Adresse (`suche`, `konto`): Der Router liest `?konto=1200` als Zahl, wenn jemand die
- * Adresse von Hand schreibt oder ein Link sie so baut; sie gilt dann als Text, statt die Seite scheitern zu lassen.
- */
-export const textInAdresse = (pruefung: z.ZodMiniString<string>) => z.pipe(z.pipe(z.union([z.string(), z.number()]), z.transform(String)), pruefung);
 
 /** „9 Buchungen“, gefiltert „3 von 9 Buchungen“; nach „von“ der Dativ, wo er anders lautet („3 von 9 Belegen“) */
 export function zaehlerText(gezeigt: number, gesamt: number, [einzahl, mehrzahl, mehrzahlDativ = mehrzahl]: readonly [string, string, string?]): string {

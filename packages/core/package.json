@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./laufzeit-vergleich": "./src/laufzeit-vergleich.ts",

@@ -21,8 +21,9 @@ import { LiquiditaetVerlauf } from "../../components/LiquiditaetVerlauf.tsx";
 import { LohnVorschauKarte } from "../../components/LohnVorschauKarte.tsx";
 import { ZahlungsverhaltenKarte } from "../../components/ZahlungsverhaltenKarte.tsx";
 import { MindestbestandKarte } from "../../components/MindestbestandKarte.tsx";
+import { SteuerRuecklageKarte } from "../../components/SteuerRuecklageKarte.tsx";
 import { darf } from "../../lib/rollen.ts";
-import { getLiquiditaet } from "../../server/functions/liquiditaet.ts";
+import { getLiquiditaet, getSteuerRuecklage } from "../../server/functions/liquiditaet.ts";
 import styles from "../../styles/auswertungen.css?url";
 import liquiditaetStyles from "../../styles/liquiditaet.css?url";
 
@@ -49,14 +50,19 @@ type Suche = z.infer<typeof search>;
 export const Route = createFileRoute("/_app/auswertungen_/liquiditaet")({
   validateSearch: search,
   loaderDeps: ({ search: { zeitraum: _, ...ansicht } }) => ansicht,
-  loader: ({ deps: { horizont = STANDARD_HORIZONT, ueberfaellige = true, skonto = false, szenario, tage = SZENARIO_TAGE_STANDARD } }) =>
-    getLiquiditaet({ data: { horizont, ueberfaellige, skonto, szenario: szenario ? { kunde: szenario, tage } : undefined } }),
+  loader: async ({ deps: { horizont = STANDARD_HORIZONT, ueberfaellige = true, skonto = false, szenario, tage = SZENARIO_TAGE_STANDARD } }) => {
+    const [liquiditaet, ruecklage] = await Promise.all([
+      getLiquiditaet({ data: { horizont, ueberfaellige, skonto, szenario: szenario ? { kunde: szenario, tage } : undefined } }),
+      getSteuerRuecklage(),
+    ]);
+    return { ...liquiditaet, ruecklage };
+  },
   head: () => ({ meta: [{ title: tabTitel("Liquiditätsvorschau") }], links: [styles, liquiditaetStyles].map((href) => ({ rel: "stylesheet", href })) }),
   component: LiquiditaetPage,
 });
 
 function LiquiditaetPage() {
-  const { vorschau, szenario, kunden, konten, mindestbestand, hinweise, lohn, zahlungsverhalten } = Route.useLoaderData();
+  const { vorschau, szenario, kunden, konten, mindestbestand, hinweise, lohn, zahlungsverhalten, ruecklage } = Route.useLoaderData();
   // Ohne bekannten Kontostand startet die Vorschau bei 0 €; dann warnt sie nicht (wie berichtUnterschreitung am Server)
   const warnenUnter = konten.bekannt ? mindestbestand : null;
   const { user } = Route.useRouteContext();
@@ -98,6 +104,9 @@ function LiquiditaetPage() {
             <input type="checkbox" checked={skonto} onChange={(e) => neu({ skonto: e.target.checked ? true : undefined })} />
             Verbindlichkeiten zum Skonto-Termin
           </label>
+          <Link className="btn" to="/auswertungen/liquiditaet/rueckblick">
+            Rückblick
+          </Link>
         </div>
       </div>
 
@@ -142,6 +151,7 @@ function LiquiditaetPage() {
         />
       </section>
 
+      {ruecklage && <SteuerRuecklageKarte bericht={ruecklage} heute={vorschau.heute} rolle={user.role} />}
       {/* Neu je Ansicht: Die Meldung nach dem Speichern gilt für den Horizont, in dem gespeichert wurde */}
       <MindestbestandKarte
         key={`${horizont}:${ueberfaellige}:${skonto}`}

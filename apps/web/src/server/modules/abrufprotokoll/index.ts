@@ -19,5 +19,5 @@ export {
   bereinigeMeldung,
   MELDUNG_MAX,
 } from "./bewerten.ts";
-export { type AbrufLauf, type AbrufprotokollFilter, type AbrufprotokollSeite, listAbrufLaeufe } from "./lesen.ts";
+export { type AbrufLauf, type AbrufprotokollFilter, type AbrufprotokollSeite, anlaeufeSeit, listAbrufLaeufe } from "./lesen.ts";
 export { type AbrufLaufEintrag, mitAbrufprotokoll, schreibeAbrufLauf } from "./schreiben.ts";

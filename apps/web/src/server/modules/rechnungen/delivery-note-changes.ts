@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
+import { invoicesOfNotes, lockDeliveryNotes, onInvoice } from "./delivery-note-billed.ts";
 import { DeliveryNoteError } from "./delivery-note-error.ts";
 import { recipientFrom, freeLine } from "./delivery-notes-free.ts";
 
@@ -28,6 +29,12 @@ export async function changeableNote(tx: Tx, id: string) {
   if (cancelled) throw new DeliveryNoteError(`Lieferschein ${note.number} ist schon storniert.`);
   const [replacement] = await tx.select({ number: finals.number }).from(finals).where(eq(finals.replacesId, id));
   if (replacement) throw new DeliveryNoteError(`Lieferschein ${note.number} wurde durch Lieferschein ${replacement.number} ersetzt; ändere den neueren.`);
+  // Abgerechnet bleibt er, wie er ist (#3546): Seine Nummer und Mengen stehen auf der Rechnung
+  const invoice = (await invoicesOfNotes(tx, [note.id])).get(note.id);
+  if (invoice) {
+    const step = invoice.number ? "Storniere zuerst die Rechnung" : "Lösche zuerst den Entwurf oder entferne dort die Positionen des Lieferscheins";
+    throw new DeliveryNoteError(`Lieferschein ${note.number} steht auf ${onInvoice(invoice)}. ${step}.`);
+  }
   return note;
 }
 
@@ -37,7 +44,7 @@ export async function changeableNote(tx: Tx, id: string) {
  */
 export async function cancelDeliveryNote(actor: string, id: string, today: string): Promise<{ date: string }> {
   return withActor(actor, async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('haben.lieferscheine'))`);
+    await lockDeliveryNotes(tx);
     await changeableNote(tx, id);
     const [draft] = await tx.select({ id: drafts.id }).from(drafts).where(eq(drafts.replacesId, id));
     if (draft) throw new DeliveryNoteError("Für den Lieferschein gibt es einen Korrekturentwurf. Schreibe ihn fest oder lösche ihn zuerst.");
@@ -52,7 +59,7 @@ export async function cancelDeliveryNote(actor: string, id: string, today: strin
  */
 export async function correctDeliveryNote(actor: string, id: string, today: string): Promise<{ id: string }> {
   return withActor(actor, async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('haben.lieferscheine'))`);
+    await lockDeliveryNotes(tx);
     const note = await changeableNote(tx, id);
     const [existing] = await tx.select({ id: drafts.id }).from(drafts).where(eq(drafts.replacesId, id));
     if (existing) return existing;

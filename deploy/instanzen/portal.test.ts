@@ -354,7 +354,22 @@ describe("portal: Abgleich", () => {
     });
   });
 
-  it("leert HABEN_FIRMEN, das die App neben dem Firmenportal ablehnte, und sagt es", async () => {
+  it("lässt eine Liste mit Gruppen in HABEN_FIRMEN stehen (#3918), leert aber eine, in der auch nur eine Gruppe fehlt", async () => {
+    const mit = "Nord|https://nord.example.de|haben-nord-inhaber;Süd|https://sued.example.de|haben-sued-inhaber|#B45309";
+    const gemischt = "Nord|https://nord.example.de|haben-nord-inhaber;Süd|https://sued.example.de";
+    for (const [name, liste] of [
+      ["nord", mit],
+      ["sued", gemischt],
+    ] as const)
+      writeFileSync(join(t.basis, name, ".env"), `${roh(name).replace(/^HABEN_FIRMEN=.*$/m, "")}\nHABEN_FIRMEN='${liste}'\n`);
+    const r = await einrichten();
+    expect(r.status).toBe(0);
+    expect(env("nord").get("HABEN_FIRMEN")).toBe(mit);
+    expect(env("sued").get("HABEN_FIRMEN")).toBe("");
+    expect(r.stdout).toMatch(/HABEN_FIRMEN geleert .*: sued$/m);
+  });
+
+  it("leert HABEN_FIRMEN ohne Gruppen, das jeder Inhaber neben dem Firmenportal sähe, und sagt es", async () => {
     expect((await t.lauf("firmen", "nord", "sued")).status).toBe(0);
     const r = await einrichten();
     expect(env("nord").get("HABEN_FIRMEN")).toBe("");

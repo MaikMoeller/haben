@@ -22,6 +22,7 @@ import { useFokusNachSperre } from "../../../lib/use-fokus-nach-sperre.ts";
 import { datumFehler } from "../../../lib/use-submit-check.ts";
 import { finalizeDeliveryNoteDraft, getDeliveryNoteDetail, removeDeliveryNote, renderDeliveryNotePreview } from "../../../server/functions/delivery-notes.ts";
 import { KorrekturHinweis } from "./-lieferschein-korrigieren.tsx";
+import { deliveryNoteTitle } from "./-titel.ts";
 import { useUnsaved } from "./-ungespeichert.ts";
 
 /*
@@ -55,9 +56,6 @@ export function useDraftHeader(data: Detail) {
 }
 
 export type DraftHeader = ReturnType<typeof useDraftHeader>;
-
-export const deliveryNoteTitle = (data: Detail) =>
-  data.number ? `Lieferschein ${data.number}` : data.replaces ? "Lieferscheinkorrektur" : "Lieferscheinentwurf";
 
 /**
  * Nach dem Festschreiben ersetzt die Seite den Entwurf samt Kopf; die neue Überschrift mit der Nummer nimmt dann den Fokus.

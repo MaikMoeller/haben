@@ -1584,6 +1584,63 @@ test("Trefferliste ist barrierefrei, hell und dunkel, am Desktop und am Handy (#
   await page.setViewportSize(desktop);
 });
 
+test("Pflichtfelder: am Artikel anlegen, an jeder Position ausfüllen, ohne Angabe kein Festschreiben (#1142)", async () => {
+  await go("/artikel");
+  await page.locator(".page-head").getByRole("button", { name: "Neuer Artikel" }).click();
+  const form = page.getByRole("form", { name: "Neuer Artikel" });
+  await form.getByLabel("Bezeichnung").fill("Messgerät ZZ");
+  await form.getByLabel("Preis (€)").fill("240,00");
+  await form.getByText("Pflichtfelder", { exact: true }).click();
+  await form.getByRole("button", { name: "Pflichtfeld hinzufügen" }).click();
+  await expect(form.getByLabel("Pflichtfeld 1", { exact: true })).toBeFocused();
+  await page.keyboard.type("Seriennummer");
+  // Die Rechnung findet die Pflichtfelder über die Artikelnummer
+  await form.getByRole("button", { name: "Anlegen" }).click();
+  await expect(form.getByLabel(/^Artikelnummer/)).toBeFocused();
+  await page.keyboard.type("MG-ZZ");
+  await form.getByRole("button", { name: "Anlegen" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Artikel angelegt." })).toBeVisible();
+
+  await go("/rechnungen/neu");
+  await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
+  await artikelInPosition(page, 1, "Messgerät ZZ");
+  const nummer = (position: number) => page.getByLabel(`Seriennummer zu Position ${position}`, { exact: true });
+  await nummer(1).fill("SN-0001");
+  // Das zweite Gerät hat eine eigene Nummer
+  await page.getByRole("button", { name: "Mehr zu Position 1", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Duplizieren", exact: true }).click();
+  await expect(nummer(1)).toHaveValue("SN-0001");
+  await expect(nummer(2)).toHaveValue("");
+
+  // Speichern geht ohne die Angabe, Festschreiben nicht
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.waitForURL(/\/rechnungen\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Position 2 („Messgerät ZZ“): Seriennummer fehlt.")).toBeVisible();
+  await page.getByRole("button", { name: "Festschreiben", exact: true }).click();
+  await expect(nummer(2)).toBeFocused();
+  await expect(nummer(2)).toHaveAccessibleDescription("Seriennummer fehlt.");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await axeVerstoesse(page)).toEqual([]);
+
+  // In der Beschreibung getippt, wandert die Zeile erst beim Verlassen in ihr Feld
+  await page.getByRole("button", { name: "Beschreibung ergänzen" }).last().click();
+  await page.keyboard.type("Gebraucht\nSeriennummer: SN-0002");
+  const beschreibung = page.getByLabel("Beschreibung zu Position 2 (optional)");
+  await expect(beschreibung).toHaveValue("Gebraucht\nSeriennummer: SN-0002");
+  await nummer(2).focus();
+  await expect(beschreibung).toHaveValue("Gebraucht");
+  await expect(nummer(2)).toHaveValue("SN-0002");
+
+  await page.getByRole("button", { name: "Festschreiben", exact: true }).click();
+  await bestaetigen(page, "Festschreiben");
+  await expect(page.getByRole("button", { name: "Festschreiben", exact: true })).toHaveCount(0);
+  // Die festgeschriebene Rechnung zeigt nur noch das PDF; in der E-Rechnung steht jede Nummer an ihrer Position (BT-154)
+  const adresse = await page.getByRole("link", { name: "XML herunterladen", exact: true }).getAttribute("href");
+  const xml = await (await page.request.get(adresse!)).text();
+  const nummern = [...xml.matchAll(/<ram:Description>[^<]*(Seriennummer: [^<]*)<\/ram:Description>/g)].map((treffer) => treffer[1]);
+  expect(nummern).toEqual(["Seriennummer: SN-0001", "Seriennummer: SN-0002"]);
+});
+
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
   await ohneAxeVerstoesse(page, ["/artikel", "/textbausteine"]);
 });

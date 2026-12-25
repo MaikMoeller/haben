@@ -158,7 +158,10 @@ function buildDocument() {
       { name: "Anlagen", description: "Anlagenverzeichnis mit AfA, Restbuchwert und Beleg lesen; angelegt und abgeschrieben wird in Haben" },
       { name: "Artikel", description: "Katalogartikel lesen, anlegen und ändern" },
       { name: "Leistungen", description: "Zeiteinträge je Kunde, auch aus Zeiterfassungsprogrammen wie Kimai; abgerechnet wird in Haben" },
-      { name: "Bank", description: "Bankumsätze nach dem Importvertrag in freigegebene Quellen liefern; zugeordnet und gebucht wird in Haben" },
+      {
+        name: "Bank",
+        description: "Bankumsätze mit ihren Zuordnungen lesen und nach dem Importvertrag in freigegebene Quellen liefern; zugeordnet und gebucht wird in Haben",
+      },
       { name: "Übersicht", description: "Stand auf einen Blick und offene Posten lesen, für die Anzeige in eigenen Programmen" },
       {
         name: "Webhooks",
@@ -172,7 +175,7 @@ function buildDocument() {
         token: {
           type: "http",
           scheme: "bearer",
-          description: `API-Token aus Haben (hb_…). Rechte: ${TOKEN_SCOPES.filter((s) => s !== "haben:lesen" && s !== "adressbuch:lesen")
+          description: `API-Token aus Haben (hb_…). Rechte: ${TOKEN_SCOPES.filter((s) => !s.startsWith("haben:") && s !== "adressbuch:lesen")
             .map((s) => `${s} (${TOKEN_SCOPE_LABELS[s]})`)
             .join(", ")}.`,
         },

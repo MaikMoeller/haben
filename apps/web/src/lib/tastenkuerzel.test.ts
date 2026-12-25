@@ -124,6 +124,8 @@ describe("Tastenkürzel an einer Stelle (#2453)", () => {
     expect(passtTaste(druck(" "), ["Leertaste"])).toBe(true);
     expect(passtTaste(druck("ArrowRight"), ["→"])).toBe(true);
     expect(passtTaste(druck("ArrowLeft"), ["←"])).toBe(true);
+    expect(passtTaste(druck("ArrowUp"), ["↑"])).toBe(true);
+    expect(passtTaste(druck("ArrowDown"), ["↓"])).toBe(true);
     expect(passtTaste(druck("Enter", { metaKey: true }), BUCHEN_KUERZEL)).toBe(true);
     expect(passtTaste(druck("Enter"), BUCHEN_KUERZEL)).toBe(false);
     // Umschalt+ß auf ISO-DE, Umschalt+/ auf US: Ausgewertet wird das Zeichen
@@ -199,6 +201,7 @@ describe("Tastenkürzel an einer Stelle (#2453)", () => {
       "components/NavFlyout.tsx",
       "components/StatusPopover.tsx",
       "lib/use-tastenkuerzel.ts",
+      "lib/use-voller-name.ts",
       "routes/_app.tsx",
     ];
     const mitKeydown = quelldateien()

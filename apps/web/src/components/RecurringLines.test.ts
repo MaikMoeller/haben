@@ -51,6 +51,23 @@ describe("RecurringLineRow", () => {
     expect(eingabe(html, "Rabatt Position 1, Prozent oder Betrag")).toBe("");
   });
 
+  it("behält den Arbeitsanteil einer Vorlage; unlesbar zählt die Position nicht (#3620)", () => {
+    const arbeitsanteil = { kind: "betrag" as const, value: 2400 };
+    const teils = lineState({
+      description: "Wartung",
+      detail: "",
+      quantity: 3000,
+      unit: "Stk.",
+      unitPrice: 4000,
+      taxRate: 1900,
+      arbeitskosten: true,
+      arbeitsanteil,
+    });
+    expect(teils.arbeitsanteil).toBe("24,00");
+    expect(parseLine(teils, false)).toMatchObject({ valid: true, arbeitskosten: true, arbeitsanteil });
+    expect(parseLine({ ...teils, arbeitsanteil: "" }, false).valid).toBe(false);
+  });
+
   it("markiert vor dem ersten Speichern nichts", () => {
     const html = render(false);
     expect(html).not.toContain("aria-invalid");

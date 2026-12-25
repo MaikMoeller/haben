@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitEinerVerbindung } from "../../test-db-verbindung.ts";
 import { kuerzeKorrektur } from "./test-korrektur.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import { pdfOf } from "../../test-erzeugtes-pdf.ts";
@@ -284,28 +285,6 @@ describe.skipIf(!testDatabaseUrl)("Festschreiben: PDF und XML vor der Sperre der
     await sql`update beleg_layouts set source = ${startvorlage("beleg")} where id = ${created.id}`;
     expect((await invoices.finalizeInvoice(actor, entwurf.id, kleinunternehmerStand)).number).toBe(`${year}-001`);
   }, 60_000);
-
-  /** Ergebnis von `vorgang`, während neun der zehn Verbindungen des Pools belegt sind; „haengt“, wenn er auf eine zweite wartet */
-  async function mitEinerVerbindung<T>(vorgang: () => Promise<T>): Promise<T | "haengt"> {
-    const { db } = await import("../../db/index.ts");
-    let freigeben!: () => void;
-    const freigabe = new Promise<void>((r) => (freigeben = r));
-    let belegt = 0;
-    const halter = Array.from({ length: 9 }, () =>
-      db.transaction(async (tx) => {
-        await tx.execute("select 1");
-        belegt++;
-        await freigabe;
-      }),
-    );
-    try {
-      await expect.poll(() => belegt).toBe(9);
-      return await Promise.race([vorgang(), new Promise<"haengt">((r) => setTimeout(() => r("haengt"), 10_000))]);
-    } finally {
-      freigeben();
-      await Promise.all(halter);
-    }
-  }
 
   // Holte es sich eine zweite aus dem Pool (10), warteten zehn gleichzeitige Aufrufe für immer aufeinander (#3589)
   it.each(["eingebaut", "eigen", "eigen mit neuer Schrift"] as const)(

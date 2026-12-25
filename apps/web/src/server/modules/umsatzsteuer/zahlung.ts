@@ -9,10 +9,11 @@ import {
   type Cents,
   type OpenItem,
   type VatPayment,
+  type VatPosten,
   type VatPostenStand,
   vatPosten,
   vatPostenLabel,
-  vatPostenStand,
+  vatPostenOhneRueckgaben,
 } from "@haben/core";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
@@ -32,6 +33,8 @@ export interface UstvaPostenUebersicht {
   posten: VatPostenStand[];
   /** Zahlungen an das bzw. vom Finanzamt ohne Bezug, die keinen Posten genau ausgleichen */
   ohneBezug: VatPayment[];
+  /** Zahlungen, deren Lastschrift zurückging, mit dem Posten, den sie ausgeglichen hatten */
+  zurueckgegeben: Map<string, VatPosten>;
 }
 
 /** Letzter Tag des Voranmeldungszeitraums: `periodRange` endet am Tag danach, Quartale über ihre drei Monate. */
@@ -104,7 +107,8 @@ async function altbestand(q: Db | Tx, returns: { id: string; sentAt: Date | null
 
 /**
  * Stand aller Posten: Betrag, Fälligkeit, Zahlungen und was offen ist. Altbestand ohne Zahlung mit Bezug fehlt
- * (ohneAltbestand); `mitAltbestand` nimmt ihn für eine ausdrückliche Zuordnung mit Bezug dazu.
+ * (ohneAltbestand); `mitAltbestand` nimmt ihn für eine ausdrückliche Zuordnung mit Bezug dazu. Ging eine
+ * Lastschrift zurück, ist ihr Posten wieder offen (`vatPostenOhneRueckgaben`).
  */
 export async function ustvaPosten(
   q: Db | Tx = db,
@@ -121,7 +125,7 @@ export async function ustvaPosten(
   // ihr den Bezug nicht (#1323)
   const mitBezug = bis ? await vatPayments(q, bis, { auchNachStichtag: true }) : payments;
   const posten = mitAltbestand ? alle : ohneAltbestand(alle, await altbestand(q, returns), mitBezug);
-  return vatPostenStand(posten, payments);
+  return vatPostenOhneRueckgaben(posten, payments);
 }
 
 /** Posten eines Zeitraums, für die Seite der Voranmeldung */

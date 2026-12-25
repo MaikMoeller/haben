@@ -1,4 +1,4 @@
-import { designWithDefaults } from "@haben/core";
+import { designWithDefaults, OHNE_BRIEFPAPIER } from "@haben/core";
 import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
@@ -111,6 +111,7 @@ export async function markenprofileFuerEditor(q: Db | Tx = db) {
       isDefault: profiles.isDefault,
       settings: profiles.settings,
       logo: profiles.logoSha256,
+      background: profiles.backgroundSha256,
       bankverbindungId: profiles.bankverbindungId,
       ...PROFIL_KOSTENSTELLEN,
     })
@@ -203,7 +204,7 @@ async function pruefen(tx: Tx, input: unknown, id: string | null): Promise<Marke
 
 /**
  * Legt ein Profil an. Die Gestaltung kommt vom Standardprofil, damit die neue Marke mit denselben Layouts und derselben
- * Fußzeile beginnt; Logo und Briefpapier lädt man für sie selbst hoch.
+ * Fußzeile beginnt; Logo und Briefpapier lädt man für sie selbst hoch, darum auch ohne die Einstellungen dazu (#665).
  */
 export async function markenprofilAnlegen(actor: string, input: unknown): Promise<string> {
   return withActor(actor, async (tx) => {
@@ -214,7 +215,7 @@ export async function markenprofilAnlegen(actor: string, input: unknown): Promis
     const [vorlage] = await tx.select({ settings: profiles.settings }).from(profiles).where(eq(profiles.id, standard));
     const [row] = await tx
       .insert(profiles)
-      .values({ ...daten, isDefault: false, settings: vorlage?.settings ?? designWithDefaults(null) })
+      .values({ ...daten, isDefault: false, settings: { ...(vorlage?.settings ?? designWithDefaults(null)), ...OHNE_BRIEFPAPIER } })
       .returning({ id: profiles.id });
     return row!.id;
   });

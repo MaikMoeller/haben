@@ -40,9 +40,12 @@ function transactionOf(input: StoreBatchInput, movement: ImportMovement): Parsed
  * Ein Abruf, den `storeBatch` abgelehnt hat (Konflikt, ungültige Lieferung), im Importprotokoll des Kontos: ohne Umsätze,
  * ohne Zeitraum und Salden, damit er weder eine Lücke schließt noch einen Kontostand setzt; nur die Meldung. Ein Konflikt
  * mit einer schon übernommenen Bewegung (`MovementConflictError` aus `storeBatch`) kommt dazu nach `import_conflicts`,
- * derselbe gelieferte Kern nur einmal; jeder andere Grund ergibt keinen.
+ * derselbe gelieferte Kern nur einmal; jeder andere Grund ergibt keinen. Ein ausgeschlossenes Konto nimmt auch diesen Eintrag
+ * nicht an (Trigger); der Aufrufer meldet den Grund.
  */
 export async function recordRefusedBatch(tx: Tx, accountId: string, input: StoreBatchInput, error: BankError) {
+  const [konto] = await tx.select({ excludedAt: schema.bankAccounts.excludedAt }).from(schema.bankAccounts).where(eq(schema.bankAccounts.id, accountId));
+  if (konto?.excludedAt) return;
   const { format, currency, accountIban, accountName } = input.statement;
   const empty: ParsedStatement = { format, currency, accountIban, accountName, transactions: [], warnings: [error.message] };
   const { importId } = await insertStatement(tx, accountId, empty, input.source, [], 0);

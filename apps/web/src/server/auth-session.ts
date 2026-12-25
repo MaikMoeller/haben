@@ -30,7 +30,16 @@ export function sessionHooks(sso: boolean): SessionHooks {
           ctx?.path === "/passkey/verify-authentication" || ctx?.path === "/two-factor/verify-totp" || ctx?.path === "/two-factor/verify-backup-code";
         // Art der Anmeldung (#2280): „Nur mit Passkey anmelden“ schaltet nur eine per Passkey eröffnete Sitzung ein
         return {
-          data: { ...session, oidcIssuer: null, ssoRole: null, ssoCheckedAt: null, ssoExpiresAt: null, twoFactorVerified, loginMethod: loginMethod(ctx?.path) },
+          data: {
+            ...session,
+            oidcIssuer: null,
+            ssoRole: null,
+            ssoCheckedAt: null,
+            ssoExpiresAt: null,
+            ssoCompanies: null,
+            twoFactorVerified,
+            loginMethod: loginMethod(ctx?.path),
+          },
         };
       },
       // Jede Anmeldung steht im Audit-Log, mit der wirksamen Rolle und Art

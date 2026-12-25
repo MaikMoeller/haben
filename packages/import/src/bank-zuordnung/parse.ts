@@ -6,6 +6,7 @@ import { normalizeText, parseDate, parseDotAmount, parseGermanAmount } from "../
 import type { ParsedStatement } from "../types.ts";
 import { BANK_CSV_FIELDS, type BankCsvField, type BankCsvMapping } from "./felder.ts";
 import { headerOf, sameHeader } from "./lesen.ts";
+import { directionOf } from "./richtung.ts";
 
 export interface MappedRow {
   /** Zeile in der Datei, die erste ist 1 */
@@ -28,6 +29,10 @@ export function bankMappingProblem(mapping: BankCsvMapping): string | null {
   if (!set("bookingDate")) return "Ordne den Buchungstag einer Spalte zu.";
   if (set("amount") && (set("debit") || set("credit"))) return "Ordne entweder den Betrag oder Soll und Haben zu, nicht beides.";
   if (!set("amount") && !(set("debit") && set("credit"))) return "Ordne den Betrag zu oder Soll und Haben.";
+  if (!set("amount") && set("direction")) return "Die Richtung gehört zum Betrag; bei Soll und Haben steht sie schon in der Spalte.";
+  if (mapping.invertSign && (!set("amount") || set("direction"))) {
+    return "„Vorzeichen umkehren“ geht nur mit einem Betrag, dessen Vorzeichen zählt, nicht mit Richtung oder Soll und Haben.";
+  }
   return mappingProblem(columns, header, BANK_CSV_FIELDS) ?? extraPurposeProblem(mapping);
 }
 
@@ -52,6 +57,26 @@ function extraPurposeProblem({ columns, header, extraPurposeColumns = [] }: Bank
 function purposeOf(row: CsvRow, mapping: BankCsvMapping): string {
   const indexes = [mapping.columns.purpose, ...(mapping.extraPurposeColumns ?? [])];
   return normalizeText(indexes.map((index) => (index === null || index === undefined ? "" : (row.cells[index] ?? ""))).join(""));
+}
+
+/**
+ * Betrag neben einer Richtung (#521). Er steht in der Datei ohne Vorzeichen. Trägt er doch eins, ist offen, ob es die
+ * Richtung wiederholt oder ein Storno meint („-5,00“ mit „S“): ein Fehler, nie geraten.
+ */
+function directedAmount(cents: Cents | null, direction: string, rawAmount: string, errors: string[]): Cents | null {
+  const richtung = directionOf(direction);
+  if (!richtung) {
+    errors.push(
+      direction === "" ? "Die Richtung fehlt." : `Richtung „${direction}“ ist weder Ausgang (etwa DBIT, S, Soll) noch Eingang (etwa CRDT, H, Haben).`,
+    );
+    return null;
+  }
+  if (cents === null) return null;
+  if (cents < 0 || rawAmount.includes("+")) {
+    errors.push(`Der Betrag „${rawAmount}“ hat ein Vorzeichen, obwohl eine Richtung zugeordnet ist (Doku: Richtung und Vorzeichen).`);
+    return null;
+  }
+  return richtung === "ausgang" ? -cents : cents;
 }
 
 function readMappedRow(row: CsvRow, mapping: BankCsvMapping): MappedRow {
@@ -81,6 +106,11 @@ function readMappedRow(row: CsvRow, mapping: BankCsvMapping): MappedRow {
   if (mapping.columns.amount !== null && mapping.columns.amount !== undefined) {
     amount = amountOf("amount", "Betrag");
     if (raw("amount") === "") errors.push("Der Betrag fehlt.");
+    if (mapping.columns.direction !== null && mapping.columns.direction !== undefined) {
+      amount = directedAmount(amount, raw("direction"), raw("amount"), errors);
+    } else if (mapping.invertSign && amount !== null) {
+      amount = -amount;
+    }
   } else {
     // Soll ist ein Ausgang, Haben ein Eingang, egal ob die Bank ein Minus davorschreibt
     const debit = amountOf("debit", "Soll");

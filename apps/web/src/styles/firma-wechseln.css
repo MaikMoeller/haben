@@ -1,0 +1,78 @@
+/* Firma wechseln (#504): am ausgeklappten Desktop ein Dropdown am Firmennamen (FirmaDropdown, #3918), eingeklappt im Flyout,
+   am Handy eine Zeile im Menü, unter der die Liste im Fluss aufklappt (FirmaWechsler). Nur mit Firmenportal steht dort die
+   Zeile „Zum Firmenportal“. Zeilen und Firmen sind .nav-link, am Desktop so hoch wie die Punkte der Gruppen, am Handy und auf Touch-Geräten 44px */
+.firma-wechsler,
+.firma-dropdown,
+.nav-flyout { --firma-zeile: 36px; }
+/* Eingeklappt und am Handy ist die Marke allein ein Kind der Navigation, wie ohne andere Firmen */
+.brand-rahmen { display: contents; }
+.firma-dropdown { display: none; }
+.firma-wechsler { padding-bottom: 4px; margin-bottom: 4px; border-bottom: 1px solid var(--nav-active); }
+/* Ohne Fläche, sonst sähe die offene Zeile aus wie der aktive Menüpunkt */
+.firma-wechsler-knopf { justify-content: flex-start; width: 100%; min-height: var(--firma-zeile); border: 0; background: none; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.firma-wechsler-knopf[aria-expanded="true"] { color: var(--nav-ink-strong); }
+/* Gebäude, Text, Pfeil: der Text füllt die Zeile, nur der Pfeil (letztes Symbol) dreht sich beim Aufklappen */
+.firma-wechsler-text { flex: 1; min-width: 0; }
+.firma-wechsler-knopf > svg { flex-shrink: 0; }
+.firma-wechsler-knopf > svg:last-child { transition: transform var(--fade); }
+.firma-wechsler-knopf[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+/* Sechseinhalb Zeilen: die angeschnittene zeigt, dass die Liste weiterrollt */
+.firma-liste { max-height: calc(6.5 * var(--firma-zeile)); margin: 0; padding: 0; list-style: none; overflow-y: auto; }
+/* Lange Namen brechen um. Die erste Spalte ist so breit wie ein Symbol, damit die Namen bündig mit den Menüpunkten stehen;
+   die Kachel ragt mittig darüber hinaus. Der Fokusring liegt innen, weil die rollende Liste ihn außen abschnitte */
+.firma-liste .nav-link { display: grid; grid-template-columns: 18px minmax(0, 1fr); min-height: var(--firma-zeile); padding-block: 4px; line-height: 20px; }
+.firma-liste .nav-link:focus-visible { outline-offset: -2px; }
+/* Kachel vor dem Namen: Anfangsbuchstabe in der Farbe der Firma, sonst in der Fläche der Navigation */
+.firma-kachel { justify-self: center; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: calc(var(--small-radius) * 1.5); background: var(--nav-active); color: var(--nav-ink-strong); font-size: 13px; font-weight: 600; line-height: 1; }
+/* „Zum Firmenportal“ unter den Firmen bleibt stehen, wenn die Liste rollt */
+.firma-portal { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--nav-active); }
+.firma-portal .nav-link { min-height: var(--firma-zeile); }
+.firma-suche { padding: 4px 12px 8px; }
+.firma-suche input { border-color: var(--nav-control-border); background-color: var(--nav-active); color: var(--nav-ink-strong); color-scheme: dark; }
+.firma-suche input:focus-visible { outline-color: var(--brand); border-color: var(--brand); }
+.firma-suche input::placeholder { color: var(--nav-ink); }
+.firma-leer { margin: 0; padding: 0 12px; color: var(--nav-ink); font-size: 13px; }
+.firma-leer:not(:empty) { padding-bottom: 12px; }
+@media not all and (max-width: 860px) {
+  .firma-wechsler-handy { display: none; }
+  /* Die Zeile „Zum Firmenportal“ rückt an die Marke: 8px statt der 28px, die sonst vor der Schnellsuche stehen */
+  .nav:has(.firma-wechsler:not(.firma-wechsler-handy)) .brand { padding-bottom: 8px; }
+  /* Zeichen über beide Zeilen, rechts oben „Haben“, darunter der Knopf mit dem Firmennamen. Der Link füllt den ganzen Rahmen
+     und teilt dessen Raster, der Knopf liegt als eigenes Element über ihm (kein Knopf im Link). Über den Menüpunkten, damit
+     das Menü sie verdeckt */
+  :root:not([data-nav="collapsed"]) .brand-rahmen { position: relative; z-index: 5; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; margin-bottom: 24px; padding: 4px 0 0 var(--nav-zeile-links); }
+  :root:not([data-nav="collapsed"]) .brand-rahmen > .brand { grid-area: 1 / 1 / 3 / 3; display: grid; grid-template: subgrid / subgrid; padding: 0; }
+  :root:not([data-nav="collapsed"]) .brand-rahmen > .brand > :first-child { grid-row: 1 / 3; align-self: center; }
+  :root:not([data-nav="collapsed"]) .brand-rahmen .brand-firma { display: none; }
+  :root:not([data-nav="collapsed"]) .firma-dropdown { display: contents; }
+  /* Die Fläche ragt 4px nach links, damit der Name unter „Haben“ steht und das Zeichen frei bleibt; rechts endet der Pfeil wie die Kürzel */
+  .firma-dropdown-knopf { grid-area: 2 / 2; position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 24px; margin: -4px 0 0 -4px; padding: 4px var(--nav-zeile-rechts) 4px 4px; border: 0; border-radius: var(--control-radius); background: none; color: var(--nav-ink); font: inherit; font-size: 13px; font-weight: 500; line-height: 16px; text-align: left; cursor: pointer; }
+  .firma-dropdown-knopf:hover, .firma-dropdown-knopf[aria-expanded="true"] { background: var(--nav-active); color: var(--nav-ink-strong); }
+  /* Silben trennen wie im Firmenportal: Der Pfeil nimmt dem Namen Breite */
+  .firma-dropdown-name { flex: 1; min-width: 0; hyphens: auto; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  /* Der Pfeil bleibt über dem aufgeklappten Namen sichtbar */
+  .firma-dropdown-knopf > svg { position: relative; z-index: 6; flex-shrink: 0; transition: transform var(--fade); }
+  .firma-dropdown-knopf[aria-expanded="true"] > svg { transform: rotate(180deg); }
+  /* Der ganze Name liegt genau über dem gekürzten, rechts mit Platz für den Pfeil (Abstand 4px, Symbol 16px), und bricht deshalb
+     gleich um. Den Fokusring trägt er selbst, sonst verdeckte er den des Knopfs */
+  .firma-dropdown-knopf > .brand-firma-voll { left: 0; right: 0; top: 0; padding: 4px calc(var(--nav-zeile-rechts) + 20px) 4px 4px; hyphens: auto; }
+  .firma-dropdown-knopf:focus-visible:has(> .brand-firma-voll) { outline: none; }
+  .firma-dropdown-knopf:focus-visible > .brand-firma-voll { outline: 2px solid var(--brand); outline-offset: 2px; }
+  /* Wie .nav-flyout, so breit wie die Zeilen der Navigation; in einem niedrigen Fenster wird die Liste kürzer, Suchfeld und
+     „Zum Firmenportal“ bleiben stehen */
+  .firma-dropdown-menue { position: absolute; top: calc(100% + 4px); left: 0; right: 0; display: flex; flex-direction: column; max-height: calc(100dvh - 160px); overflow-y: auto; padding: 4px; border: 1px solid var(--nav-control-border); border-radius: var(--control-radius); background: var(--nav); box-shadow: 0 8px 24px rgb(0 0 0 / 0.45); }
+  .firma-dropdown-menue[hidden] { display: none; }
+  .firma-dropdown-menue > * { flex-shrink: 0; }
+  .firma-dropdown-menue > .firma-liste { flex-shrink: 1; }
+  .firma-dropdown-menue > .firma-liste:not(:empty) { min-height: var(--firma-zeile); }
+  .firma-dropdown-menue .nav-link { padding-left: 8px; }
+}
+@media (max-width: 860px) {
+  .firma-wechsler { --firma-zeile: 44px; }
+}
+@media (pointer: coarse) {
+  .firma-wechsler,
+  .firma-dropdown,
+  .nav-flyout { --firma-zeile: 44px; }
+  .firma-dropdown-knopf { min-height: 44px; }
+}

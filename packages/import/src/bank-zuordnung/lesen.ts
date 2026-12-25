@@ -3,6 +3,7 @@ import { type ColumnMapping, suggestMapping } from "../csv-import/mapping.ts";
 import { CSV_DELIMITERS, type CsvDelimiter, type CsvEncoding, type CsvRow, decodeCsvBytes } from "../csv-import/read.ts";
 import { parseDate, parseDotAmount, parseGermanAmount } from "../text.ts";
 import { type AmountFormat, BANK_CSV_FIELDS, type BankCsvMapping } from "./felder.ts";
+import { suggestsDirection } from "./richtung.ts";
 import { templateMapping } from "./vorlagen.ts";
 
 /** Bis hierhin sucht Haben die Kopfzeile, wie die Erkennung der bekannten Banken (findHeaderRow) */
@@ -103,7 +104,7 @@ export function guessAmountFormat(values: string[]): AmountFormat {
 /**
  * Zuordnung aus der Vorlage für eine bekannte Kopfzeile (vorlagen.ts), sonst nach den Spaltennamen. Manche Banken
  * haben eine Spalte „Betrag“ und daneben „Soll“ und „Haben“, von denen nur eine Seite gefüllt ist; dann gilt die Seite
- * mit Werten.
+ * mit Werten. Die Richtung gehört zum Betrag (#521); wann sie gilt, sagt suggestsDirection.
  */
 export function suggestBankMapping(records: CsvRow[], headerRow: number): BankCsvMapping {
   const header = headerOf(records[headerRow]?.cells ?? []);
@@ -120,7 +121,17 @@ export function suggestBankMapping(records: CsvRow[], headerRow: number): BankCs
     }
   }
   const amounts = ["amount", "debit", "credit"].flatMap((key) => sampleCells(records, headerRow, columns[key]));
-  return { header, columns, amountFormat: guessAmountFormat(amounts) };
+  const amountFormat = guessAmountFormat(amounts);
+  const { amount, direction } = columns;
+  if (typeof direction === "number") {
+    const read = amountFormat === "en" ? parseDotAmount : parseGermanAmount;
+    const rows = records.slice(headerRow + 1).map(({ cells }) => {
+      const betrag = cells[amount ?? -1] ?? "";
+      return { cents: read(betrag), plus: betrag.includes("+"), value: cells[direction] ?? "" };
+    });
+    if (amount === null || !suggestsDirection(header[direction] ?? "", rows)) columns.direction = null;
+  }
+  return { header, columns, amountFormat };
 }
 
 /**
