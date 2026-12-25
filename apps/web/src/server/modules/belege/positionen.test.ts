@@ -155,8 +155,7 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
     await bank.allocate(actor, { kind: "document", transactionId: umsatz!.id, documentId: id, amount: -5_950 });
     const { kostenstellenBericht } = await import("../auswertungen/kostenstellen-bericht.ts");
     const bericht = await kostenstellenBericht({ von: "2026-09-01", bis: "2026-09-30", seite: 1 });
-    expect(bericht.gruppen.map((g) => [g.code, g.betrag])).toEqual([
-      [null, 0],
+    expect(bericht.gruppen.map((g) => [g.kost1, g.betrag])).toEqual([
       ["KFZ_A", 6_000],
       ["KFZ_B", 4_000],
     ]);

@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { istAnzahlung } from "../lib/marken-kostenstellen.ts";
 import { positionNumbers } from "./QuoteLines.tsx";
 import { EinklappAbschnitt } from "./firma/EinklappAbschnitt.tsx";
 import { Field } from "./Field.tsx";
 import { kostenstellenEintraege, type KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
-import { Select } from "./Select.tsx";
+import { Select, type SelectOption } from "./Select.tsx";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
 
 const felder = [
@@ -14,7 +15,7 @@ const felder = [
 export function InvoiceEditorKostenstellen({ editor }: { editor: InvoiceEditorModel }) {
   const [abschnitt, setAbschnitt] = useState<"unbenutzt" | "offen" | "geschlossen">("unbenutzt");
   const { quote, kind, variant, advanceType, replaces, lines, kostenstellen, kostenvorgabe, setKostenvorgabe, groupedNumbering } = editor;
-  const anzahlung = kind === "rechnung" && variant === "abschlag" && advanceType !== "teilleistung";
+  const anzahlung = kind === "rechnung" && istAnzahlung({ variant, advanceType });
   const setzbar = !anzahlung && !replaces;
   const positionMitZuordnung = lines.some((line) => line.kost1Id || line.kost2Id);
   const hatVorgabe = Boolean(kostenvorgabe.defaultKost1Id || kostenvorgabe.defaultKost2Id);
@@ -95,6 +96,7 @@ export function Rechnungskostenstelle({
   dimension,
   label,
   value,
+  zuerst = [],
   disabled,
   onChange,
 }: {
@@ -102,11 +104,13 @@ export function Rechnungskostenstelle({
   dimension: KostenstellenWahlwert["dimension"];
   label: string;
   value: string;
+  /** Einträge vor den Kostenstellen */
+  zuerst?: readonly SelectOption[];
   disabled?: boolean;
   onChange: (id: string) => void;
 }) {
   const [geleert, setGeleert] = useState(false);
-  const options = kostenstellenEintraege(kostenstellen, value, dimension);
+  const options = [...zuerst, ...kostenstellenEintraege(kostenstellen, value, dimension)];
   if (options.length === 1 && !geleert) return null;
   return (
     <Field label={label}>

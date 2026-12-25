@@ -1,12 +1,13 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { type Dispatch, type FormEvent, type SetStateAction, useState } from "react";
+import { type Dispatch, type FormEvent, type SetStateAction, useId, useState } from "react";
 import { useAction } from "../lib/use-action.ts";
 import { emailFehler, useSubmitCheck } from "../lib/use-submit-check.ts";
 import { createMarkenprofil, deleteMarkenprofil, setStandardMarkenprofil, updateMarkenprofil } from "../server/functions/markenprofile.ts";
 import { AddButton } from "./AddButton.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { Field } from "./Field.tsx";
+import { kostenstellenEintraege, type KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { ScrollTable } from "./ScrollTable.tsx";
 import { Select } from "./Select.tsx";
@@ -21,28 +22,42 @@ export interface MarkenprofilZeile {
   phone: string;
   website: string;
   bankverbindungId: string | null;
+  defaultKost1Id: string | null;
+  defaultKost2Id: string | null;
 }
 
 type Eingabe = Omit<MarkenprofilZeile, "id" | "isDefault">;
 
-const LEER: Eingabe = { name: "", brand: "", email: "", phone: "", website: "", bankverbindungId: null };
+const LEER: Eingabe = {
+  name: "",
+  brand: "",
+  email: "",
+  phone: "",
+  website: "",
+  bankverbindungId: null,
+  defaultKost1Id: null,
+  defaultKost2Id: null,
+};
 
 /** Höchstens so viele Profile; die Grenze prüft der Server (MAX_MARKENPROFILE) */
 const MAXIMUM = 10;
 
 /**
  * Markenprofile (#245): Ein Unternehmen mit mehreren Marken hat je Marke Gestaltung, Logo, Briefpapier, Kontaktangaben und
- * Zahlungskonto, dazu Absender und Texte (MarkenAbsenderCard, MailTemplatesCard, BelegtexteCard, Textbausteine). Mit nur dem Standardprofil bleibt alles wie bisher; die Wahl an Beleg, Kontakt und Serienrechnung kommt
- * erst mit dem zweiten Profil.
+ * Zahlungskonto, dazu Absender und Texte (MarkenAbsenderCard, MailTemplatesCard, BelegtexteCard, Textbausteine) und
+ * Kostenstellen für den Umsatz je Marke. Mit nur dem Standardprofil bleibt alles wie bisher; die Wahl an Beleg, Kontakt und
+ * Serienrechnung kommt erst mit dem zweiten Profil.
  */
 export function MarkenprofileCard({
   profile,
   bankverbindungen,
+  kostenstellen,
   gewaehlt,
   onWaehlen,
 }: {
   profile: MarkenprofilZeile[];
   bankverbindungen: { id: string; bezeichnung: string }[];
+  kostenstellen: readonly KostenstellenWahlwert[];
   /** Profil, dessen Gestaltung die Karten darunter zeigen */
   gewaehlt: string | null;
   onWaehlen: (profil: string | null) => void;
@@ -65,9 +80,10 @@ export function MarkenprofileCard({
   const aktuell = profile.find((p) => p.id === gewaehlt) ?? standard;
 
   function oeffnen(row: MarkenprofilZeile | null) {
-    setEingabe(
-      row ? { name: row.name, brand: row.brand, email: row.email, phone: row.phone, website: row.website, bankverbindungId: row.bankverbindungId } : LEER,
-    );
+    if (row) {
+      const { name, brand, email, phone, website, bankverbindungId, defaultKost1Id, defaultKost2Id } = row;
+      setEingabe({ name, brand, email, phone, website, bankverbindungId, defaultKost1Id, defaultKost2Id });
+    } else setEingabe(LEER);
     setOffen(row?.id ?? "neu");
   }
 
@@ -96,25 +112,7 @@ export function MarkenprofileCard({
   return (
     <section className="card stack" aria-labelledby="markenprofile-heading">
       <h2 id="markenprofile-heading">Markenprofile</h2>
-      <p className="small muted" style={{ margin: 0 }}>
-        Für mehrere Marken unter einem Unternehmen: Jedes Profil hat eigene Gestaltung, eigenes Logo und Briefpapier, eigene Kontaktangaben und ein eigenes
-        Zahlungskonto. Name, Anschrift, Steuernummer und Nummernkreise bleiben die aus den Firmendaten. Ab dem zweiten Profil wählst du es an Rechnung, Angebot,
-        Kontakt und Serienrechnung.
-        {profile.length > 1 && (
-          <>
-            {" "}
-            Absender und Vorlagen der E-Mails stellst du unter{" "}
-            <Link to="/einstellungen" search={{ bereich: "email" }}>
-              E-Mail
-            </Link>{" "}
-            ein, eigene Texte unter{" "}
-            <Link to="/einstellungen" search={{ bereich: "belegtexte" }}>
-              Belegtexte
-            </Link>{" "}
-            und <Link to="/textbausteine">Textbausteine</Link>.
-          </>
-        )}
-      </p>
+      <Einleitung mehrere={profile.length > 1} />
       {profile.length > 1 && (
         <Field label="Gestaltung bearbeiten für" hint="Logo, Briefpapier, Farbe, Fußzeile und Layouts darunter gehören zu diesem Profil">
           {(control) => (
@@ -173,7 +171,7 @@ export function MarkenprofileCard({
         )
       ) : (
         <form ref={form} onSubmit={onSubmit} className="stack" aria-label={offen === "neu" ? "Neues Markenprofil" : "Markenprofil bearbeiten"} noValidate>
-          <ProfilFelder eingabe={eingabe} setEingabe={setEingabe} error={error} bankverbindungen={bankverbindungen} />
+          <ProfilFelder eingabe={eingabe} setEingabe={setEingabe} error={error} bankverbindungen={bankverbindungen} kostenstellen={kostenstellen} />
           <div className="actions">
             <button type="button" className="btn" onClick={() => setOffen(null)} disabled={busy}>
               Abbrechen
@@ -186,6 +184,31 @@ export function MarkenprofileCard({
       )}
       <NoticeBanner notice={notice} />
     </section>
+  );
+}
+
+/** Wofür Markenprofile da sind; ab dem zweiten auch, wo Absender und Texte stehen */
+function Einleitung({ mehrere }: { mehrere: boolean }) {
+  return (
+    <p className="small muted" style={{ margin: 0 }}>
+      Für mehrere Marken unter einem Unternehmen: Jedes Profil hat eigene Gestaltung, eigenes Logo und Briefpapier, eigene Kontaktangaben und ein eigenes
+      Zahlungskonto. Name, Anschrift, Steuernummer und Nummernkreise bleiben die aus den Firmendaten. Ab dem zweiten Profil wählst du es an Rechnung, Angebot,
+      Kontakt und Serienrechnung.
+      {mehrere && (
+        <>
+          {" "}
+          Absender und Vorlagen der E-Mails stellst du unter{" "}
+          <Link to="/einstellungen" search={{ bereich: "email" }}>
+            E-Mail
+          </Link>{" "}
+          ein, eigene Texte unter{" "}
+          <Link to="/einstellungen" search={{ bereich: "belegtexte" }}>
+            Belegtexte
+          </Link>{" "}
+          und <Link to="/textbausteine">Textbausteine</Link>.
+        </>
+      )}
+    </p>
   );
 }
 
@@ -247,17 +270,19 @@ function ProfilTabelle({
   );
 }
 
-/** Name, Marke, Kontaktangaben und Zahlungskonto eines Profils */
+/** Name, Marke, Kontaktangaben, Zahlungskonto und Kostenstellen eines Profils */
 function ProfilFelder({
   eingabe,
   setEingabe,
   error,
   bankverbindungen,
+  kostenstellen,
 }: {
   eingabe: Eingabe;
   setEingabe: Dispatch<SetStateAction<Eingabe>>;
   error: (feld: "name" | "email") => string | undefined;
   bankverbindungen: { id: string; bezeichnung: string }[];
+  kostenstellen: readonly KostenstellenWahlwert[];
 }) {
   const setze = (feld: keyof Eingabe) => (value: string) => setEingabe((e) => ({ ...e, [feld]: value }));
   return (
@@ -295,6 +320,46 @@ function ProfilFelder({
           )}
         </Field>
       </div>
+      <ProfilKostenstellen eingabe={eingabe} setEingabe={setEingabe} kostenstellen={kostenstellen} />
     </>
+  );
+}
+
+const KOSTENFELDER = [
+  { dimension: "kost1", feld: "defaultKost1Id" },
+  { dimension: "kost2", feld: "defaultKost2Id" },
+] as const;
+
+/** KOST1 und KOST2 des Profils, beide freiwillig; ein Feld steht da, sobald es dafür eine Kostenstelle gibt */
+function ProfilKostenstellen({
+  eingabe,
+  setEingabe,
+  kostenstellen,
+}: {
+  eingabe: Eingabe;
+  setEingabe: Dispatch<SetStateAction<Eingabe>>;
+  kostenstellen: readonly KostenstellenWahlwert[];
+}) {
+  const hinweis = useId();
+  const felder = KOSTENFELDER.map(({ dimension, feld }) => {
+    const value = eingabe[feld] ?? "";
+    return { dimension, feld, value, options: kostenstellenEintraege(kostenstellen, value, dimension) };
+  }).filter(({ options }) => options.length > 1);
+  if (felder.length === 0) return null;
+  const archiviert = felder.some(({ value }) => kostenstellen.some((k) => k.id === value && k.archivedAt));
+  return (
+    <div className="field-group">
+      <div className="form-row cols-2">
+        {felder.map(({ dimension, feld, value, options }) => (
+          <Field key={feld} label={`Kostenstelle (${dimension.toUpperCase()})`} describedBy={hinweis}>
+            {(control) => <Select {...control} value={value} options={options} onChange={(id) => setEingabe((alt) => ({ ...alt, [feld]: id || null }))} />}
+          </Field>
+        ))}
+      </div>
+      <p id={hinweis} className="field-hint">
+        Vorgabe für neue Rechnungspositionen. Den Umsatz der Marke zeigt Auswertungen › Kostenstellen.
+        {archiviert && " Eine archivierte Kostenstelle wird nicht mehr vorgegeben."}
+      </p>
+    </div>
   );
 }

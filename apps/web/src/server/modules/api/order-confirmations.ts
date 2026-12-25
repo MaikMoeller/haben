@@ -56,6 +56,7 @@ const confirmationDetailSchema = confirmationSchema
       .array(
         z.object({
           position: z.number().int().describe("Nummer der Position; Lieferscheine beziehen sich darauf"),
+          quotePosition: z.number().int().nullable().describe("Position im Angebot; null ohne Angebot und bei älteren Bestätigungen"),
           description: z.string(),
           itemNumber: z.string().describe("Artikelnummer (BT-155); leer = keine"),
           unit: z.string(),

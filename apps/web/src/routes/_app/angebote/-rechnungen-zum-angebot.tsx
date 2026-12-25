@@ -4,7 +4,7 @@ import { formatDate } from "../../../lib/format.ts";
 import { RechnungLink } from "../../../lib/use-rolle.tsx";
 import type { Detail } from "./-finales-angebot.tsx";
 
-/** Rechnungen, die zu dem Angebot gehören, mit der Summe der Abschläge */
+/** Rechnungen, die zu dem Angebot gehören, mit der Summe der Abschläge nach ihren Korrekturen */
 export function BillingCard({ billing, gross, currency }: { billing: Detail["billing"]; gross: number; currency: string }) {
   const finalAbschlaege = abschlaegeOf(billing);
   return (
@@ -18,6 +18,12 @@ export function BillingCard({ billing, gross, currency }: { billing: Detail["bil
             </RechnungLink>
             <span className="small muted" style={{ display: "block" }}>
               {formatDate(b.issueDate)} · <span className="amount">{formatCurrency(b.gross, currency)}</span>
+              {b.status === "final" && !b.cancelled && b.rest !== b.gross && (
+                <>
+                  {" "}
+                  · nach Korrektur <span className="amount">{formatCurrency(b.rest, currency)}</span>
+                </>
+              )}
             </span>
           </span>
           <BillingStatus cancelled={b.cancelled} final={b.status === "final"} />
@@ -27,7 +33,7 @@ export function BillingCard({ billing, gross, currency }: { billing: Detail["bil
         <p className="small muted" style={{ margin: 0 }}>
           Abgerechnet in Abschlägen:{" "}
           {formatCurrency(
-            finalAbschlaege.reduce((s, b) => s + b.gross, 0),
+            finalAbschlaege.reduce((s, b) => s + b.rest, 0),
             currency,
           )}{" "}
           von {formatCurrency(gross, currency)}

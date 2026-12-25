@@ -54,6 +54,12 @@ Die Grenzen gelten ab 2025 (Viertes Bürokratieentlastungsgesetz); für Jahre bi
 
 Neugründungen: Ab 2027 ist im Jahr der Gründung und im Folgejahr der Monat der Voranmeldungszeitraum (§ 18 Abs. 2 Satz 4 UStG), Haben schlägt dann monatlich vor. Für 2021 bis 2026 ist das ausgesetzt (§ 18 Abs. 2 Satz 6 UStG); dann rechnet Haben eine Tätigkeit im Vorjahr auf ein Jahr hoch, im Gründungsjahr gibt es keinen Vorschlag.
 
+Die Tätigkeit beginnt mit dem **Gründungsdatum** aus den [Firmendaten](einrichtung.md#firmendaten), ohne Gründungsdatum mit der ersten Buchung, auch der eines übernommenen [offenen Postens](umzug.md#schritt-3-offene-posten-übernehmen):
+
+- **Älterer Betrieb:** Beginnen deine Buchungen mit einer [Eröffnungsbuchung](gmbh-abschluss.md#saldenvortrag-und-eröffnung-gmbh-und-ug) und fehlt das Gründungsdatum, gilt der Betrieb nicht als Neugründung. Eine stornierte Eröffnung zählt nicht, auch nicht als erste Buchung.
+- **Wechsel zur Bilanz:** Die Eröffnungsbilanz beim [Wechsel von der EÜR](einrichtung.md#gewinnermittlung-eür-oder-bilanz) ändert am Beginn nichts.
+- **Unvollständig:** Beginnen die Buchungen erst im Lauf des Vorjahres und zeigt das Gründungsdatum oder eine Eröffnungsbuchung, dass der Betrieb älter ist, kennt Haben nur einen Teil der Steuer. Unter dem Vorschlag steht dann der erste Monat mit Buchungen; Steuer von davor rechnest du hinzu. Ohne Gründungsdatum und ohne Eröffnung hält Haben die erste Buchung für den Beginn, und der Hinweis fehlt.
+
 Ein Jahr ohne eigene Einstellung übernimmt die des Vorjahres. Die Einstellung bestimmt, ob die Auswahl **Zeitraum** Monate oder Quartale zeigt, wann die Voranmeldung [fällig](fristen.md#welche-fristen) ist (der 10. nach Ablauf des Zeitraums, § 18 Abs. 1 UStG) und welche Monate die Umsatzsteuererklärung als fehlend meldet. **Befreit** heißt: keine Voranmeldung und keine Frist dafür.
 
 ### Wechsel des Zeitraums
@@ -93,7 +99,7 @@ Haben schlägt die Sondervorauszahlung aus den gesendeten Voranmeldungen des Vor
 
 Beispiel: 39.000 € Vorauszahlungen und 5.000 € im Dezember abgezogen ergeben 44.000 €, davon ein Elftel 4.000 €.
 
-Die Tätigkeit beginnt mit dem **Gründungsdatum** aus den Firmendaten. Ohne Gründungsdatum zählt die erste Buchung, auch die eines übernommenen [offenen Postens](umzug.md#schritt-3-offene-posten-übernehmen); beginnen deine Buchungen mit der [Eröffnungsbuchung](gmbh-abschluss.md#saldenvortrag-und-eröffnung-gmbh-und-ug) einer Bilanz, zählt das ganze Vorjahr. Eine stornierte Eröffnung zählt nicht. Eine Voranmeldung für einen früheren Zeitraum zieht den Beginn vor, eine Nullmeldung aber nicht vor das Gründungsdatum.
+Wann die Tätigkeit beginnt, bestimmt Haben wie beim [Voranmeldungszeitraum](#voranmeldungszeitraum); bei einem älteren Betrieb zählt das ganze Vorjahr. Eine Voranmeldung für einen früheren Zeitraum zieht den Beginn vor, eine Nullmeldung aber nicht vor das Gründungsdatum.
 
 Fehlen Voranmeldungen ab diesem Beginn, nennt Haben die Zeiträume. Der Vorschlag ist unvollständig; fehlen alle, entfällt er:
 

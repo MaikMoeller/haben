@@ -64,6 +64,11 @@ describe.skipIf(!testDatabaseUrl)("REST-API für festgeschriebene Auftragsbestä
     });
   });
 
+  it("nennt quotePosition auch im veröffentlichten Schema", async () => {
+    const doc = await (await call("GET", "/openapi.json")).json();
+    expect(Object.keys(doc.components.schemas.OrderConfirmationDetail.properties.lines.items.properties)).toContain("quotePosition");
+  });
+
   it.each(["1999-12-31", "2126-10-08"])("weist Belegdatum %s außerhalb des Jahresarchivs ab", async (issueDate) => {
     const external = { externalSource: "testshop", externalId: issueDate };
     expect((await call("POST", path, { ...external, issueDate, contactId, lines })).status).toBe(400);
@@ -203,6 +208,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für festgeschriebene Auftragsbestä
       lines: [
         {
           position: 1,
+          quotePosition: null,
           description: "Bausatz Alpha",
           itemNumber: "ART-1",
           unit: "Stk.",
@@ -220,6 +226,35 @@ describe.skipIf(!testDatabaseUrl)("REST-API für festgeschriebene Auftragsbestä
     const missing = crypto.randomUUID();
     expect((await call("GET", `${path}/${missing}`, undefined, reader)).status).toBe(404);
     expect((await call("GET", `${path}/${missing}/pdf`, undefined, reader)).status).toBe(404);
+  });
+
+  it("bestätigt Teilmengen eines Angebots und nennt, was je Position schon bestätigt ist (#3182)", async () => {
+    const draft = await rechnungen.createQuoteDraft(actor, {
+      contactId,
+      issueDate: "2029-06-01",
+      validUntil: "2029-06-30",
+      serviceFrom: null,
+      serviceTo: null,
+      note: "",
+      lines: [{ ...lines[0]!, quantity: 20_000 }],
+    });
+    const quote = await rechnungen.finalizeQuote(actor, draft.id);
+    await annehmen(quote.id, "2029-06-01T09:00:00+02:00");
+    const input = { externalSource: "testshop", externalId: "TEIL-1", quoteId: quote.id, issueDate: "2029-06-02" };
+    expect((await call("POST", path, { ...input, lines: [] })).status).toBe(400);
+    const unknown = await call("POST", path, { ...input, lines: [{ position: 9, quantity: 1000 }] });
+    expect(unknown.status).toBe(422);
+    const created = await call("POST", path, { ...input, lines: [{ position: 1, quantity: 5000 }], buyerOrderReference: "PO-5" });
+    expect(created.status).toBe(201);
+    const confirmation = await created.json();
+    expect(confirmation).toMatchObject({ net: 12_500 });
+    expect(await (await call("GET", `${path}/${confirmation.id}`, undefined, reader)).json()).toMatchObject({
+      buyerOrderReference: "PO-5",
+      lines: [{ position: 1, quotePosition: 1, confirmed: 5000 }],
+    });
+    expect(await (await call("GET", `/angebote/${quote.id}`, undefined, unrelated)).json()).toMatchObject({
+      lines: [{ position: 1, quantity: 20_000, confirmed: 5000 }],
+    });
   });
 
   it("übernimmt Lieferanschrift (#913) und gegliederte Nummern (#2259) des Angebots", async () => {

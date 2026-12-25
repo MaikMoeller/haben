@@ -29,3 +29,5 @@ export const textSucheSchema = z.object({ suche: z.string().max(200) });
 
 /** Stand eines Entwurfs beim Festschreiben und beim Speichern davor (draft-version.ts) */
 export const draftVersionSchema = z.string().regex(/^[0-9a-f]{32}$/);
+/** Abzüge einer Schlussrechnung, wie das Formular sie zeigt (advance-deductions.ts): höchstens 50 Abschläge mit je drei Sätzen */
+export const gezeigterAbzugSchema = z.array(z.object({ rate: z.number().int(), base: z.number().int(), tax: z.number().int() })).max(150);

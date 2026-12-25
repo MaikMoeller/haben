@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
+import { euerFigurenFuerXml } from "@haben/elster";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -10,8 +11,7 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 /*
  * Die Jahresaufstellung des Arbeitszimmers aus Journal und Belegen (#2934, #3538), gegen Postgres: Bezugsbasis ist das
  * wirksame Zahlungsdatum (§ 11 Abs. 2 EStG), die Zeilen stehen in zwei Halbjahren mit Monatssummen, Belege tragen Kennungen
- * und ein Verzeichnis, das PDF entsteht. Der gemischte Fall — Pauschale und Belege im selben Jahr — ist gesperrt
- * (`arbeitszimmerIssues`) und wird hier nicht gebucht. Alle Beträge, Flächen und Belege sind erfunden und rund.
+ * und ein Verzeichnis, das PDF entsteht. Mit Pauschale und Belegen im selben Jahr stehen die Belege in E6005102 (#2944). Alle Beträge, Flächen und Belege sind erfunden und rund.
  */
 
 function pdfText(pdf: Uint8Array): string {
@@ -500,24 +500,24 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer (Postgres)", 
     });
     expect(a.pauschale).toMatchObject({ betrag: 70_000 });
     expect(a.hinweise.filter((h) => h.startsWith("Abgleich mit der Anlage EÜR"))).toEqual([
-      "Abgleich mit der Anlage EÜR: Die Zeilen dieses Blattes ergeben 0,00\u00a0€, die Zeile E6003101 ohne Jahrespauschale 0,00\u00a0€. " +
+      "Abgleich mit der Anlage EÜR: Die Zeilen dieses Blattes ergeben 0,00\u00a0€, die Kennzahl E6005102 0,00\u00a0€. " +
         "Die Jahrespauschale dieses Blattes beträgt 700,00\u00a0€, die Anlage EÜR rechnet mit 630,00\u00a0€.",
     ]);
   });
 
-  it("druckt in der E6003101-Zeile bei gebuchter Jahrespauschale nur die tatsächlichen Aufwendungen mit dem Zusatz „ohne Jahrespauschale“ (#3624)", async () => {
+  it("nennt bei gebuchter Jahrespauschale die tatsächlichen Aufwendungen mit E6005102 als nicht abziehbar (#3624, #2944)", async () => {
     await arbeitszimmerBeleg("2025-02-10", 33_340, "privat");
     await pauschalen.createPauschale(actor, { art: "arbeitszimmer", jahr: 2025, monate: [1, 2, 3, 4, 5, 6] }, TODAY);
     const euer = await annual.euerYear(2025);
-    // figures.arbeitszimmer trägt Belege und Pauschale: 333,40 + 630,00 = 963,40; die tatsächlichen Aufwendungen bleiben 333,40
-    expect(euer.figures.arbeitszimmer ?? 0).toBe(96_340);
-    expect(euer.jahrespauschale).toBe(63_000);
+    expect(euer.figures).toMatchObject({ arbeitszimmer: 63_000, arbeitszimmerNichtAbziehbar: 33_340 });
     const a = (await aufstellung.arbeitszimmerAufstellungJahr(2025))!;
-    expect(a.e6003101).toBe(33_340);
+    expect(a.euerAufwendungen).toBe(33_340);
+    expect(a.hinweise.filter((h) => h.startsWith("Abgleich mit der Anlage EÜR"))).toEqual([]);
     const datei = (await aufstellung.arbeitszimmerAufstellungDatei(2025, "2025-12-31"))!;
     const blatt = pdfText(datei.pdf).replace(/\s+/g, " ");
-    expect(blatt).toContain("In Anlage EÜR, Kennzahl E6003101, berücksichtigte tatsächliche Aufwendungen (ohne Jahrespauschale): 333,40 €");
-    expect(blatt).not.toContain("In Anlage EÜR, Kennzahl E6003101, berücksichtigte tatsächliche Aufwendungen: 963,40 €");
+    expect(blatt).toContain("In Anlage EÜR, Kennzahl E6005102, als nicht abziehbar ausgewiesene tatsächliche Aufwendungen: 333,40 €");
+    expect(blatt).toContain("/ Anlage EÜR E6005102");
+    expect(blatt).not.toContain("berücksichtigte tatsächliche Aufwendungen");
   });
 
   it("faltet für 2023 die verbleibende Tagespauschale in die E6003101-Zeile wie die Anlage EÜR (#3624)", async () => {
@@ -531,7 +531,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer (Postgres)", 
     expect(euer.figures.tagespauschale).toBe(6_000);
     expect(euer.tagespauschaleAusschluss).toEqual({ betrag: 0, monate: [] });
     const a = (await aufstellung.arbeitszimmerAufstellungJahr(2023))!;
-    expect(a.e6003101).toBe(39_340);
+    expect(a.euerAufwendungen).toBe(39_340);
     expect(a.hinweise.filter((h) => h.startsWith("Abgleich mit der Anlage EÜR"))).toEqual([
       "Abgleich mit der Anlage EÜR: Die Zeilen dieses Blattes ergeben 333,40\u00a0€, die Zeile E6003101 ohne Jahrespauschale 393,40\u00a0€. " +
         "Darin steckt die verbleibende Tagespauschale von 60,00\u00a0€: Für 2023 führt die Anlage EÜR sie in derselben Zeile E6003101, weil es dafür noch kein eigenes Feld gab.",
@@ -541,25 +541,20 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer (Postgres)", 
     expect(blatt).toContain("In Anlage EÜR, Kennzahl E6003101, berücksichtigte tatsächliche Aufwendungen: 393,40 €");
   });
 
-  it("nennt für 2023 die verbleibende Tagespauschale neben der gebuchten Jahrespauschale (#3624)", async () => {
+  it("lässt für 2023 die verbleibende Tagespauschale bei der Jahrespauschale in E6003101, nicht bei den Belegen (#3624, #2944)", async () => {
     // Die Arbeitszimmer-Pauschale nur für März (105,00 €) sperrt die Tagespauschale im selben Monat (Nr. 6c Satz 3); die
-    // zehn Homeoffice-Tage im April bleiben mit 60,00 € in E6003101. Der Beleg vom Februar steht daneben.
+    // zehn Homeoffice-Tage im April bleiben mit 60,00 € in E6003101. Der Beleg vom Februar steht in E6005102.
     await arbeitszimmerBeleg("2023-02-10", 33_340, "privat");
     await pauschalen.createPauschale(actor, { art: "homeoffice", month: "2023-03", tage: 10 }, TODAY);
     await pauschalen.createPauschale(actor, { art: "homeoffice", month: "2023-04", tage: 10 }, TODAY);
     await pauschalen.createPauschale(actor, { art: "arbeitszimmer", jahr: 2023, monate: [3] }, TODAY);
     const euer = await annual.euerYear(2023);
     expect(euer.tagespauschaleAusschluss).toEqual({ betrag: 6_000, monate: [3] });
-    expect(euer.figures.arbeitszimmer).toBe(43_840);
-    expect(euer.jahrespauschale).toBe(10_500);
+    expect(euer.figures).toMatchObject({ arbeitszimmer: 10_500, arbeitszimmerNichtAbziehbar: 33_340 });
+    // E6003101: 105,00 € Pauschale und 60,00 € Tagespauschale aus dem April
+    expect(euerFigurenFuerXml(euer.figures, euer.tagespauschaleAusschluss.betrag, 2023).arbeitszimmer).toBe(16_500);
     const a = (await aufstellung.arbeitszimmerAufstellungJahr(2023))!;
-    expect(a.e6003101).toBe(39_340);
-    expect(a.hinweise.filter((h) => h.startsWith("Abgleich mit der Anlage EÜR"))).toEqual([
-      "Abgleich mit der Anlage EÜR: Die Zeilen dieses Blattes ergeben 333,40\u00a0€, die Zeile E6003101 ohne Jahrespauschale 393,40\u00a0€. " +
-        "Darin steckt die verbleibende Tagespauschale von 60,00\u00a0€: Für 2023 führt die Anlage EÜR sie in derselben Zeile E6003101, weil es dafür noch kein eigenes Feld gab.",
-    ]);
-    const datei = (await aufstellung.arbeitszimmerAufstellungDatei(2023, "2023-12-31"))!;
-    const blatt = pdfText(datei.pdf).replace(/\s+/g, " ");
-    expect(blatt).toContain("In Anlage EÜR, Kennzahl E6003101, berücksichtigte tatsächliche Aufwendungen (ohne Jahrespauschale): 393,40 €");
+    expect(a.euerAufwendungen).toBe(33_340);
+    expect(a.hinweise.filter((h) => h.startsWith("Abgleich mit der Anlage EÜR"))).toEqual([]);
   });
 });

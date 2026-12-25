@@ -142,6 +142,8 @@ export async function prepare(tx: Tx, input: z.output<typeof pauschaleInputSchem
       };
     }
     case "entfernung": {
+      // Nur neue Einträge: Storno und Liste gehen nicht über prepare (#3957)
+      if (!land.entfernungspauschale) throw new PauschaleError("Für Wege zur Betriebsstätte gibt es hier keine eigene Pauschale.");
       const year = kalenderjahr(input.month);
       if (input.month > today.slice(0, 7)) throw new PauschaleError("Der Monat liegt in der Zukunft.");
       const imMonat = await tageEinerArt(tx, "entfernung", `${input.month}-01`, `${nextMonth(input.month)}-01`);

@@ -112,7 +112,7 @@ export const getVatPeriod = createServerFn({ method: "GET" })
       /** Zeiträume zur Auswahl nach der Einstellung: der laufende und die der letzten zwölf Monate */
       periods: recentFilingPeriods(settings, currentMonth(new Date())),
       /** Voranmeldungszeitraum des Jahres und Vorschlag aus der Steuer des Vorjahres */
-      frequency: await frequencyOverview(period.year, settings),
+      frequency: await frequencyOverview(period.year, company.foundedOn, settings),
       /** Passt der Zeitraum nicht zur Einstellung, die Meldung dazu; gesendete Anmeldungen bleiben trotzdem sichtbar */
       periodProblem: periodProblem(settings, period),
       kleinunternehmer,

@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../test-db.ts";
+import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 const sha256 = (inhalt: Buffer) => createHash("sha256").update(inhalt).digest("hex");
@@ -37,7 +38,7 @@ describe.skipIf(!testDatabaseUrl)("Migration: erzeugte Dokumente im Dokumentensp
     await admin`create database ${admin(name)}`;
     await admin.end();
     const vorherFolder = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
-    cpSync(MIGRATIONS, vorherFolder, { recursive: true });
+    kopiereMigrationen(MIGRATIONS, vorherFolder);
     const full = JSON.parse(readFileSync(join(MIGRATIONS, "meta", "_journal.json"), "utf8"));
     const idx = full.entries.findIndex((e: { tag: string }) => e.tag.endsWith("_erzeugte_dokumente_im_speicher"));
     if (idx < 0) throw new Error("Migration erzeugte_dokumente_im_speicher fehlt im Journal.");

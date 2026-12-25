@@ -210,6 +210,48 @@ test("Einrichtung: Konto, Firmendaten und Rechnungsnummer", async () => {
   await expect(logoZeichen).toHaveCount(0);
 });
 
+test("alle Belegzähler monatlich neu starten: nur mit Monat und Jahr auswählbar (#3632)", async () => {
+  await go("/");
+  if (new URL(page.url()).pathname === "/setup") await einrichten(page);
+  await go("/einstellungen?bereich=rechnungen");
+  const format = page.getByRole("form", { name: "Nummernformat" });
+  const belege = [
+    { name: "Rechnungen", format: "RE-{JJ}{MM}-{NNNN}", ohneMonat: "RE-{JJJJ}-{NNNN}", ohneJahr: "RE-{MM}-{NNNN}" },
+    { name: "Angebote", format: "AN-{JJ}{MM}-{NNNN}", ohneMonat: "AN-{JJJJ}-{NNNN}", ohneJahr: "AN-{MM}-{NNNN}" },
+    { name: "Auftragsbestätigungen", format: "AB-{JJ}{MM}-{NNNN}", ohneMonat: "AB-{JJJJ}-{NNNN}", ohneJahr: "AB-{MM}-{NNNN}" },
+    { name: "Lieferscheine", format: "LS-{JJ}{MM}-{NNNN}", ohneMonat: "LS-{JJJJ}-{NNNN}", ohneJahr: "LS-{MM}-{NNNN}" },
+  ];
+  for (const beleg of belege) {
+    const gruppe = format.getByRole("group", { name: beleg.name });
+    const zaehler = gruppe.getByLabel("Zähler", { exact: true });
+    const monatlich = zaehler.locator('option[value="monatlich"]');
+    await gruppe.getByLabel("Format").fill(beleg.format);
+    await expect(monatlich).toBeEnabled();
+    await zaehler.selectOption("monatlich");
+  }
+  await format.getByRole("button", { name: "Format speichern" }).click();
+  await expect(format.getByRole("status")).toContainText("Nummernformat gespeichert.");
+  await page.reload();
+  for (const beleg of belege) {
+    const gruppe = format.getByRole("group", { name: beleg.name });
+    const zaehler = gruppe.getByLabel("Zähler", { exact: true });
+    const monatlich = zaehler.locator('option[value="monatlich"]');
+    await expect(zaehler).toHaveValue("monatlich");
+
+    // Ohne Monat oder Jahr darf die Einstellung nicht bestehen bleiben.
+    await gruppe.getByLabel("Format").fill(beleg.ohneMonat);
+    await expect(monatlich).toBeDisabled();
+    await expect(zaehler).toHaveValue("jaehrlich");
+    await gruppe.getByLabel("Format").fill(beleg.ohneJahr);
+    await expect(monatlich).toBeDisabled();
+    await expect(zaehler).toHaveValue("jaehrlich");
+  }
+
+  await format.getByRole("button", { name: "Auf Standard zurücksetzen" }).click();
+  await expect(format.getByRole("group", { name: "Rechnungen" }).getByLabel("Format")).toHaveValue("{JJJJ}-{NNN}");
+  for (const beleg of belege) await expect(format.getByRole("group", { name: beleg.name }).getByLabel("Zähler", { exact: true })).toHaveValue("jaehrlich");
+});
+
 test("Belegtexte: Platzhalter vollständig speichern und je Sprache zurücksetzen (#3630)", async () => {
   await go("/einstellungen?bereich=belegtexte");
   const karte = page.getByRole("region", { name: "Belegtexte" });

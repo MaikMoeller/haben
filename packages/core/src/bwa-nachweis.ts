@@ -7,11 +7,11 @@ import type { Kontenrahmen } from "./posting.ts";
 /*
  * Kontennachweis der BWA (#1635) für den Export: je Zeile, was darin steht, nur für den gewählten Zeitraum. Form 43 rechnet
  * aus den Zeilen der EÜR; der Nachweis steht je Konto der Buchungszeilen, aus denen die Beträge kommen (Erlöse, Umsatzsteuer,
- * Vorsteuer und Kosten gleich), bei einer Zahlung anteilig aus den Zeilen der Rechnung bzw. des Belegs. Ein Konto mit nicht
- * abziehbarem Teil (Bewirtung, Gewerbesteuer) steht bei der Kostenart mit dem vollen Betrag wie im Kontenblatt und dem Vermerk
- * „davon … nicht abziehbar“, in der Überleitung mit dem nicht abziehbaren Teil. Ohne Konto bleibt die AfA aus dem
- * Anlagenverzeichnis je Anlage mit dem Vermerk, wie die BWA sie verteilt. Form 01 bildet der Server aus den Salden
- * (bwa-form01.ts) im selben Format.
+ * Vorsteuer und Kosten gleich), bei einer Zahlung anteilig aus den Zeilen der Rechnung bzw. des Belegs. Vereinnahmte
+ * Umsatzsteuer steht dabei auf dem Konto der fälligen Steuer (mitFaelligerUst). Ein Konto mit nicht abziehbarem Teil
+ * (Bewirtung, Gewerbesteuer) steht bei der Kostenart mit dem vollen Betrag wie im Kontenblatt und dem Vermerk „davon … nicht
+ * abziehbar“, in der Überleitung mit dem nicht abziehbaren Teil. Ohne Konto bleibt die AfA aus dem Anlagenverzeichnis je
+ * Anlage mit dem Vermerk, wie die BWA sie verteilt. Form 01 bildet der Server aus den Salden (bwa-form01.ts) im selben Format.
  */
 
 /** Was ein Betrag der AfA ohne eigene Buchung im Nachweis und im Drilldown heißt */

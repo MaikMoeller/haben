@@ -24,11 +24,23 @@ export interface ArbeitskostenLine extends DiscountableLine {
  * verlangt das Schreiben nicht.
  */
 export function arbeitskostenAnteil(lines: ArbeitskostenLine[], priceMode: PriceMode, discount: Discount | null = null): Cents | null {
-  if (!lines.some((line) => line.arbeitskosten && !line.deductionOf)) return null;
-  return [...arbeitskostenJeSatz(lines, discount)].reduce(
-    (total, [rate, { anteil }]) => total + (priceMode === "netto" ? anteil + taxOf(anteil, rate) : anteil),
-    0,
+  return arbeitskostenAnteilGesamt([{ lines, priceMode, discount }]);
+}
+
+/**
+ * Derselbe Anteil über mehrere Belege, etwa eine Rechnung mit ihren Korrekturen: Je Satz kommt die Steuer einmal auf die
+ * Summe, wie bei der Korrektur selbst (correctionCalculation). Je Beleg gerundet wiche der Anteil vom Rechnungsbetrag ab (#3861)
+ */
+export function arbeitskostenAnteilGesamt(belege: { lines: ArbeitskostenLine[]; priceMode: PriceMode; discount?: Discount | null }[]): Cents | null {
+  if (!belege.some(({ lines }) => lines.some((line) => line.arbeitskosten && !line.deductionOf))) return null;
+  const anteile = belege.flatMap(({ lines, priceMode, discount }) =>
+    [...arbeitskostenJeSatz(lines, discount)].map(([rate, { anteil }]) => ({ rate, priceMode, anteil })),
   );
+  const summe = (modus: PriceMode, rate: BasisPoints) => anteile.filter((a) => a.priceMode === modus && a.rate === rate).reduce((s, a) => s + a.anteil, 0);
+  return [...new Set(anteile.map((a) => a.rate))].reduce((total, rate) => {
+    const netto = summe("netto", rate);
+    return total + netto + taxOf(netto, rate) + summe("brutto", rate);
+  }, 0);
 }
 
 /**

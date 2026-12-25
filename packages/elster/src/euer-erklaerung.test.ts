@@ -432,6 +432,30 @@ describe("Anlage EÜR (E77) mit AVEÜR", () => {
     expect(tag(erstattet, "E6004301")).toBe("-200,00");
   });
 
+  // E77-2023.xsd bis E77-2025.xsd: …/Nicht_abziehbar/Arbeitszimmer/Sum/E6005102, Kz 162, „Minusvorzeichen erlaubt“; Regel
+  // 600614 zählt das Feld nicht zur Summe der Betriebsausgaben E6005301
+  it.each([2023, 2024, 2025, 2026])(
+    "übermittelt Aufwendungen des Arbeitszimmers neben der Jahrespauschale nur nachrichtlich, Anlage EÜR %i (#2944)",
+    (year) => {
+      const kosten = {
+        uebrige: 5_00,
+        arbeitszimmer: 1_260_00,
+        arbeitszimmerNichtAbziehbar: 300_00,
+        bewirtungNichtAbziehbar: 30_00,
+        gewerbesteuerNichtAbziehbar: 40_00,
+      };
+      const xml = buildEuerXml({ ...base, year, allgemein, figures: kosten, anlagen: [] });
+      expect(checkXml(xml)).toBeUndefined();
+      expect(xml).toMatch(/<\/Bewirtung>\s*<Arbeitszimmer>\s*<Sum>\s*<E6005102>300,00<\/E6005102>\s*<\/Sum>\s*<\/Arbeitszimmer>\s*<Sonst>/);
+      expect(xml).toMatch(/<Abziehbar>\s*<Arbeitszimmer>\s*<Sum>\s*<E6003101>1260,00<\/E6003101>/);
+      expect(tag(xml, "E6005301")).toBe("1265,00");
+      // Eine Erstattung steht negativ da, auch als einziger nicht abziehbarer Betrag
+      const erstattet = buildEuerXml({ ...base, year, allgemein, figures: { ...figures, arbeitszimmerNichtAbziehbar: -126_05 }, anlagen: [] });
+      expect(tag(erstattet, "E6005102")).toBe("-126,05");
+      expect(euerTotals({ ...figures, arbeitszimmerNichtAbziehbar: 300_00 })).toEqual(euerTotals(figures));
+    },
+  );
+
   it.each([2023, 2024, 2025, 2026])("übermittelt Verpackung und Transport in Kz 227 der Anlage EÜR %i (#2971)", (year) => {
     const kosten = { arbeitsmittel: 10_00, verpackungTransport: 123_45, werbung: 20_00, uebrige: 5_00 };
     const xml = buildEuerXml({ ...base, year, allgemein, figures: kosten, anlagen: [] });

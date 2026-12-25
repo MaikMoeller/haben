@@ -269,6 +269,7 @@ function BankPage() {
             data={data}
             abruf={abruf}
             dateiFuer={datei.oeffnenFuer}
+            vonHand={vonHand}
             zuVerbindungen={zuVerbindungen}
           />
           {bereich}

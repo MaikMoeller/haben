@@ -126,7 +126,12 @@ export const getBankOverview = createServerFn({ method: "GET" })
       steuerPosten: STEUER_POSTEN_KEYS.map((value) => ({ value, label: STEUER_POSTEN[value] })),
       ...(({ kleinunternehmer, kontenrahmen }) => ({ kleinunternehmer, kontenrahmen }))(company),
       /** Darlehen mit Bestand und die Teile einer Rate */
-      loans: (await listLoans()).map((l) => ({ value: l.id, label: `${l.name} · Bestand ${formatEuro(l.balance)}` })),
+      loans: (await listLoans()).map((l) => ({
+        value: l.id,
+        label: `${l.name} · Bestand ${formatEuro(l.balance)}`,
+        defaultKost1Id: l.defaultKost1Id,
+        defaultKost2Id: l.defaultKost2Id,
+      })),
       loanParts: DARLEHEN_TEIL_KEYS.map((value) => ({ value, label: DARLEHEN_TEILE[value] })),
       /** Überzahlungen von Kunden mit offenem Rest, für die Rückzahlung (#2333) */
       ueberzahlungen: await offeneUeberzahlungen(),

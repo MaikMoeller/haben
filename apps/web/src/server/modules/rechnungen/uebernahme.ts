@@ -19,13 +19,17 @@ const formateSchema = z.object({
   invoiceNumberFormat: z.string().max(100),
   quoteNumberFormat: z.string().max(100),
   invoiceCounterRunning: z.boolean(),
+  invoiceCounterMonthly: z.boolean().optional(),
   quoteCounterRunning: z.boolean(),
+  quoteCounterMonthly: z.boolean().optional(),
   // Ab Version 18 (#2479); eine ältere Datei hat keines, dann bleibt das gespeicherte
   deliveryNoteNumberFormat: z.string().max(100).optional(),
   // Ab Version 31 (#3610); eine ältere Datei hat sie nicht, dann bleibt das Gespeicherte
   orderConfirmationNumberFormat: z.string().max(100).optional(),
   orderConfirmationCounterRunning: z.boolean().optional(),
+  orderConfirmationCounterMonthly: z.boolean().optional(),
   deliveryNoteCounterRunning: z.boolean().optional(),
+  deliveryNoteCounterMonthly: z.boolean().optional(),
 });
 
 export async function nummernformateUebernehmen(tx: Tx, company: unknown): Promise<void> {
@@ -35,13 +39,17 @@ export async function nummernformateUebernehmen(tx: Tx, company: unknown): Promi
       invoiceNumberFormat: schema.company.invoiceNumberFormat,
       quoteNumberFormat: schema.company.quoteNumberFormat,
       invoiceCounterRunning: schema.company.invoiceCounterRunning,
+      invoiceCounterMonthly: schema.company.invoiceCounterMonthly,
       quoteCounterRunning: schema.company.quoteCounterRunning,
+      quoteCounterMonthly: schema.company.quoteCounterMonthly,
       invoiceCounterPerCustomer: schema.company.invoiceCounterPerCustomer,
       quoteCounterPerCustomer: schema.company.quoteCounterPerCustomer,
       orderConfirmationNumberFormat: schema.company.orderConfirmationNumberFormat,
       orderConfirmationCounterRunning: schema.company.orderConfirmationCounterRunning,
+      orderConfirmationCounterMonthly: schema.company.orderConfirmationCounterMonthly,
       deliveryNoteNumberFormat: schema.company.deliveryNoteNumberFormat,
       deliveryNoteCounterRunning: schema.company.deliveryNoteCounterRunning,
+      deliveryNoteCounterMonthly: schema.company.deliveryNoteCounterMonthly,
     })
     .from(schema.company)
     .where(eq(schema.company.id, 1));
@@ -52,23 +60,31 @@ export async function nummernformateUebernehmen(tx: Tx, company: unknown): Promi
       invoice: formate.invoiceNumberFormat,
       quote: formate.quoteNumberFormat,
       invoiceRunning: formate.invoiceCounterRunning,
+      invoiceMonthly: formate.invoiceCounterMonthly ?? false,
       quoteRunning: formate.quoteCounterRunning,
+      quoteMonthly: formate.quoteCounterMonthly ?? false,
       deliveryNote: formate.deliveryNoteNumberFormat,
       deliveryNoteRunning: formate.deliveryNoteCounterRunning,
+      deliveryNoteMonthly: formate.deliveryNoteCounterMonthly ?? false,
       orderConfirmation: formate.orderConfirmationNumberFormat,
       orderConfirmationRunning: formate.orderConfirmationCounterRunning,
+      orderConfirmationMonthly: formate.orderConfirmationCounterMonthly ?? false,
     },
     current ?? {
       invoiceNumberFormat: "",
       quoteNumberFormat: "",
       invoiceCounterRunning: false,
+      invoiceCounterMonthly: false,
       quoteCounterRunning: false,
+      quoteCounterMonthly: false,
       invoiceCounterPerCustomer: false,
       quoteCounterPerCustomer: false,
       orderConfirmationNumberFormat: DEFAULT_ORDER_CONFIRMATION_NUMBER_FORMAT,
       orderConfirmationCounterRunning: false,
+      orderConfirmationCounterMonthly: false,
       deliveryNoteNumberFormat: DEFAULT_DELIVERY_NOTE_NUMBER_FORMAT,
       deliveryNoteCounterRunning: false,
+      deliveryNoteCounterMonthly: false,
     },
   );
 }

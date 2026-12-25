@@ -1,5 +1,5 @@
-import { zeitraumImDateinamen } from "./bwa-export.ts";
 import type { Zeitraum } from "./bwa-zeitraum.ts";
+import { CASH_BOOKINGS } from "./direktbuchung.ts";
 import { formatRate } from "./invoice.ts";
 import { ACCOUNTS, type Kontenrahmen } from "./kontenplan.ts";
 import type { BasisPoints, Cents } from "./money.ts";
@@ -36,6 +36,8 @@ export interface CashBookReportEntry {
   taxNote: string;
   /** Gegenkonten der Buchung (cashBookContraAccounts) */
   contraAccounts: readonly string[];
+  /** Beleg, Rechnung oder Datei liegt in Haben (#3377); null: ohne Aussage (cashBookEvidence) */
+  evidence: boolean | null;
   /** Durch eine Gegenzeile aufgehoben */
   reversed: boolean;
   /** Gesellschafter einer Einlage oder Entnahme bei der GbR, leer ohne */
@@ -60,6 +62,16 @@ export interface CashBookTotals {
 
 /** „19 %“, ein eigener Satz mit Komma: „5,5 %“ */
 export const cashBookRateText = (rate: BasisPoints): string => formatRate(rate).replace(".", ",");
+
+/**
+ * Ob sich an die Zeile ein Beleg hängen lässt und Haben einen Eigenbeleg dazu erstellt (#3377): Einlage, Entnahme, Abhebung
+ * und Einzahlung. Ein Storno bewegt kein Bargeld; an der stornierten Zeile und der Gegenzeile geht es nicht.
+ */
+export const takesCashFiles = (e: { kind: string; reversesId: string | null; reversed: boolean }): boolean =>
+  Object.hasOwn(CASH_BOOKINGS, e.kind) && !e.reversesId && !e.reversed;
+
+/** Ob in Haben ein Beleg liegt; „nein“ nur, wo sich einer anhängen lässt, sonst ohne Aussage (Bareinnahme ohne Rechnung, Übernahme, Storno) */
+export const cashBookEvidence = (e: { takesFiles: boolean; hasEvidence: boolean }): boolean | null => e.hasEvidence || (e.takesFiles ? false : null);
 
 /** Summe der Einnahmen und der Ausgaben, beide ohne Vorzeichen; ein Storno zählt auf der Seite seiner Gegenzeile */
 export function cashBookTotals(entries: readonly { amount: Cents }[]): CashBookTotals {
@@ -88,9 +100,4 @@ export function cashBookContraAccounts(
   const other = lines.filter((l) => l.account !== kasse && balance(l) * cash < 0).map((l) => l.account);
   const withoutTax = other.filter((account) => withTax || !istDatevSteuerkonto(kontenrahmen, account));
   return [...new Set(withoutTax.length > 0 ? withoutTax : other)].sort();
-}
-
-/** „Kassenbuch-2026-03-Muster-GmbH.pdf“, nach demselben Schema wie die BWA (bwaDateiname) */
-export function cashBookFilename(zeitraum: Zeitraum, extension: "csv" | "pdf", firma: string): string {
-  return `Kassenbuch-${zeitraumImDateinamen(zeitraum)}${firma ? `-${firma}` : ""}.${extension}`;
 }

@@ -95,6 +95,17 @@ function transactionType(node: unknown): string | undefined {
   return (family ? families[family] : undefined) ?? proprietary;
 }
 
+/**
+ * Buchungsart eines Abgangs, den die Bank als Rückgabe ausweist, mit ihrem Grund (RtrInf, etwa AM04). Die Familie des
+ * Umsatzes sagt es nicht, sie heißt bei einer Rücklastschrift ebenso „Lastschrift“.
+ */
+function rueckgabeType(node: unknown, freitext: string, type: string | undefined): string | undefined {
+  if (child(node, "RtrInf") !== undefined) return ["Rückgabe", text(node, "RtrInf", "Rsn", "Cd")].filter(Boolean).join(" ");
+  // Nur bei einer Lastschrift und am Anfang: Der Freitext mancher Banken wiederholt den Zweck, und den schreibt nicht die Bank
+  if (type !== families.IDDT) return undefined;
+  return /^(SEPA[- ]?)?(Lastschrift[- ]?r(ü|ue)ckgabe|R(ü|ue)ck(lastschrift|belastung))\b/i.exec(freitext)?.[0];
+}
+
 function familyCode(node: unknown): string | undefined {
   const domain = text(node, "BkTxCd", "Domn", "Cd");
   const family = text(node, "BkTxCd", "Domn", "Fmly", "Cd");
@@ -158,6 +169,7 @@ function transaktion(d: unknown, amount: Cents, purposeFallback: string, inBatch
   const purpose = purposeOf(d);
   // Der Text des Eintrags gilt in einer Sammelbuchung nicht für den einzelnen Posten
   const freitext = text(d, "AddtlTxInf") ?? (inBatch ? "" : additional);
+  const eigeneArt = transactionType(d) ?? type;
   const ausFreitext = child(d, "RltdPties") === undefined ? gegenparteiAusFreitext(freitext, purpose, credit) : undefined;
   return {
     bookingDate,
@@ -167,7 +179,7 @@ function transaktion(d: unknown, amount: Cents, purposeFallback: string, inBatch
     counterpartyName: ausFreitext?.name ?? normalizeText(partyName(party) ?? partyName(ultimate)),
     counterpartyIban: ausFreitext ? ausFreitext.iban : normalizeIban(text(account, "Id", "IBAN")),
     purpose: purpose !== "" ? purpose : purposeFallback,
-    type: transactionType(d) ?? type,
+    type: (credit ? undefined : rueckgabeType(d, freitext, eigeneArt)) ?? eigeneArt,
     // In Sammelbuchungen teilen sich alle Posten die Referenz des Eintrags
     bankReference: optionalReference(text(d, "Refs", "AcctSvcrRef")) ?? (inBatch ? (endToEnd ?? entryRef) : (entryRef ?? endToEnd)),
     endToEndId: endToEnd,

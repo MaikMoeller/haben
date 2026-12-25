@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { validateXML } from "xmllint-wasm";
 import { collectionDateFor, isTargetDay, pain008, sepaDirectDebitProblems, type SepaDirectDebitOrder } from "./sepa-lastschrift.ts";
+import { loadVerifiedSchema } from "./sepa-test-schema.ts";
 
 /*
  * Schemas für die Prüfung der Lastschriftdatei:
@@ -21,13 +21,7 @@ const DK_XSD_SHA256 = "f0d9429a114f496d78644a0b734452aa0e33ad4ae082fcbf806923fe1
 let dkXsd: string | null = null;
 
 beforeAll(async () => {
-  try {
-    const response = await fetch(DK_XSD_URL, { signal: AbortSignal.timeout(20_000) });
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (response.ok && createHash("sha256").update(bytes).digest("hex") === DK_XSD_SHA256) dkXsd = new TextDecoder().decode(bytes);
-  } catch {
-    dkXsd = null;
-  }
+  dkXsd = await loadVerifiedSchema(DK_XSD_URL, DK_XSD_SHA256);
   // In der CI muss das Schema der DK da sein; lokal ohne Netz wird die Prüfung übersprungen
   if (!dkXsd && process.env.CI) throw new Error(`Schema der DK nicht geladen: ${DK_XSD_URL}`);
 }, 30_000);

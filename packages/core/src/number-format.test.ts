@@ -12,6 +12,7 @@ import {
   DEFAULT_ORDER_CONFIRMATION_NUMBER_FORMAT,
   DEFAULT_QUOTE_NUMBER_FORMAT,
   formatDocumentNumber,
+  monthlyCounterCircle,
   numberFormatError,
   parseDocumentNumber,
   usesCustomerNumber,
@@ -44,6 +45,13 @@ describe("formatDocumentNumber", () => {
 
   it("schneidet nie ab, wenn die laufende Nummer mehr Stellen hat", () => {
     expect(formatDocumentNumber("{JJJJ}-{NN}", "2026-01-15", 1234)).toBe("2026-1234");
+  });
+});
+
+describe("monthlyCounterCircle (#3632)", () => {
+  it("separates months and years using the document date", () => {
+    expect(monthlyCounterCircle("2026-11-30")).not.toBe(monthlyCounterCircle("2026-12-01"));
+    expect(monthlyCounterCircle("2026-12-31")).not.toBe(monthlyCounterCircle("2027-01-01"));
   });
 });
 
@@ -249,6 +257,21 @@ describe("issueDateBeforeLastFinalized", () => {
     const withRunning = { ...byCircle, 0: { number: "RE-0006", issueDate: "2027-02-01" } };
     expect(issueDateBeforeLastFinalized(withRunning, true, "2027-01-15")).toEqual(withRunning[0]);
     expect(issueDateBeforeLastFinalized(withRunning, true, "2027-02-01")).toBeNull();
+  });
+
+  it("nimmt beim Wechsel vom Monats- zum laufenden Zähler den Beleg mit dem spätesten Datum", () => {
+    const nachMonatszaehlerUndJahreszaehler = {
+      [monthlyCounterCircle("2026-10-12")]: { number: "RE-2610-0002", issueDate: "2026-10-12" },
+      2027: { number: "RE-2027-0001", issueDate: "2027-03-05" },
+    };
+
+    expect(issueDateBeforeLastFinalized(nachMonatszaehlerUndJahreszaehler, true, "2027-01-10")).toEqual(nachMonatszaehlerUndJahreszaehler[2027]);
+  });
+
+  it("prüft beim monatlichen Zähler nur das Datum im selben Monat", () => {
+    const monthly = { [monthlyCounterCircle("2026-11-30")]: { number: "RE-2611-0042", issueDate: "2026-11-30" } };
+    expect(issueDateBeforeLastFinalized(monthly, false, "2026-11-15", null, true)).toEqual(monthly[monthlyCounterCircle("2026-11-30")]);
+    expect(issueDateBeforeLastFinalized(monthly, false, "2026-12-01", null, true)).toBeNull();
   });
 
   it("trennt die Kreise je Kontakt; der gemeinsame Kreis bleibt ohne Kontakt (#1426)", () => {

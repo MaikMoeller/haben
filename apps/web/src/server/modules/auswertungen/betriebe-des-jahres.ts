@@ -4,9 +4,12 @@ import { EUER_IAB_KORREKTUREN } from "@haben/elster";
 import { iabEuerWerte } from "../buchhaltung/index.ts";
 import { euerJeBetrieb, type JeBetrieb } from "./betriebe-euer.ts";
 
-/** Ob die Anlage EÜR Werte hat: Einnahmen oder Ausgaben oder eine IAB-Korrektur; ohne sie lässt sie sich nicht abgeben (euerIssues, betriebeDesJahres) */
-export const euerHatWerte = (data: { einnahmen: number; ausgaben: number; figures: Partial<Record<(typeof EUER_IAB_KORREKTUREN)[number], number>> }) =>
-  data.einnahmen !== 0 || data.ausgaben !== 0 || EUER_IAB_KORREKTUREN.some((feld) => data.figures[feld]);
+/** Angaben der Anlage EÜR, die auch ohne Einnahmen und Ausgaben zählen; Belege neben der Jahrespauschale stehen nur nachrichtlich darin (#2944) */
+const WERTE_OHNE_SUMME = [...EUER_IAB_KORREKTUREN, "arbeitszimmerNichtAbziehbar"] as const;
+
+/** Ob die Anlage EÜR Werte hat: Einnahmen, Ausgaben oder WERTE_OHNE_SUMME; ohne sie lässt sie sich nicht abgeben (euerIssues, betriebeDesJahres) */
+export const euerHatWerte = (data: { einnahmen: number; ausgaben: number; figures: Partial<Record<(typeof WERTE_OHNE_SUMME)[number], number>> }) =>
+  data.einnahmen !== 0 || data.ausgaben !== 0 || WERTE_OHNE_SUMME.some((feld) => data.figures[feld]);
 
 /** Ob ein Betrieb für das Jahr eine Anlage EÜR braucht: Werte, oder offene IAB-Prüfungen bzw. -Reste, die `euerIssues` als Fehler meldet */
 export const euerBraucht = (data: Parameters<typeof euerHatWerte>[0] & { offeneIabPruefungen: number; offeneIabReste: number }) =>

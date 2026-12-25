@@ -4,10 +4,10 @@ import type { SelectOption } from "./Select.tsx";
 export const MCP_SCOPE: TokenScope = "haben:lesen";
 export const FESTSCHREIBEN_SCOPE: TokenScope = "rechnungen:festschreiben";
 /**
- * Rechte der Quelle: gelten nur für Rechnungen der einen externen Quelle, die beim Anlegen gewählt wird (#1918, #3562).
+ * Rechte der Quelle: gelten nur für Belege der einen externen Quelle, die beim Anlegen gewählt wird (#1918, #3562).
  * Gleich QUELLEN_RECHTE in server/modules/mcp/tokens.ts; McpTokenAnlegen.test.ts hält beide gleich.
  */
-export const QUELLEN_SCOPES: readonly TokenScope[] = ["rechnungen:festschreiben", "rechnungen:mahnen"];
+export const QUELLEN_SCOPES: readonly TokenScope[] = ["rechnungen:festschreiben", "rechnungen:mahnen", "lieferscheine:festschreiben"];
 
 export const istQuellenScope = (scope: TokenScope) => QUELLEN_SCOPES.includes(scope);
 
@@ -187,6 +187,14 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     hint: "Mahnt überfällige Rechnungen der gewählten Quelle wie unter Mahnwesen und versendet die Mahnung auf Wunsch per E-Mail; bucht nichts. Liegt im Bankabgleich ein passender Eingang, mahnt Haben nicht.",
   },
   {
+    scope: "lieferscheine:festschreiben",
+    label: "Lieferscheine festschreiben",
+    kurz: "Lieferscheine",
+    zeilenLabel: "Lieferscheine: Festschreiben",
+    liest: "lieferscheine:lesen",
+    hint: "Schreibt Lieferschein-Entwürfe der gewählten Quelle, die zu einer Rechnung gehören, mit Nummer und PDF fest; bucht nichts. Storno und Korrektur sowie Lieferscheine zu stornierten Rechnungen bleiben in Haben.",
+  },
+  {
     scope: "rechnungen:extern",
     label: "Fremdrechnungen einliefern",
     kurz: "Fremdrechnungen",
@@ -258,7 +266,7 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
   },
 ];
 
-const WEITERE_RECHTE_UEBERSICHT = "Festschreiben, Mahnen, Fremdrechnungen, Vorlagen, Bank-Import, Webhooks, Adressbuch, Belege";
+const WEITERE_RECHTE_UEBERSICHT = "Festschreiben, Mahnen, Lieferscheine, Fremdrechnungen, Vorlagen, Bank-Import, Webhooks, Adressbuch, Belege";
 
 /** Alle in der Oberfläche abgebildeten Scopes (mit etwaigen Doppelten, damit der Vollständigkeitstest sie findet) */
 export function alleAbgebildetenScopes(): TokenScope[] {

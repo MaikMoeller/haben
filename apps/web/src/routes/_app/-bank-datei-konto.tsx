@@ -9,12 +9,15 @@ import { useNeuAusAdresse } from "../../lib/use-neu-aus-adresse.ts";
 import type { Data } from "./-bank-daten.ts";
 
 /*
- * „Datei importieren“ ohne gewähltes Konto (#3755): unter „Alle Konten“ und wenn das gezeigte Konto selbst abruft, fragt die
- * Seite zuerst nach dem Konto.
+ * „Datei importieren“ ohne gewähltes Konto (#3755): unter „Alle Konten“ und wenn das gezeigte Konto selbst abruft oder keine
+ * Datei annimmt, fragt die Seite zuerst nach dem Konto.
  */
 
-/** Konten, an denen die Bankseite eine Datei annimmt: wie im Menü ihrer Karte alle ohne eigenen Abruf am Konto */
-export const dateiKonten = (karten: readonly Kontokarte[]): Kontokarte[] => karten.filter((k) => !abrufZugang(k.zugang));
+/** Ob das Menü der Karte „Datei importieren“ hat: ohne eigenen Abruf am Konto und mit Dateiimport (#3940) */
+const nimmtDatei = (k: Kontokarte) => !abrufZugang(k.zugang) && !k.ohneDatei;
+
+/** Konten, an denen die Bankseite eine Datei annimmt */
+export const dateiKonten = (karten: readonly Kontokarte[]): Kontokarte[] => karten.filter(nimmtDatei);
 
 function KontoWahlDialog({ konten, onWahl, onClose }: { konten: readonly Kontokarte[]; onWahl: (id: string) => void; onClose: () => void }) {
   const [id, setId] = useState(konten[0]!.id);
@@ -48,7 +51,8 @@ function KontoWahlDialog({ konten, onWahl, onClose }: { konten: readonly Kontoka
 
 /**
  * Dialog mit der Kontowahl und „Umsätze importieren“ aus der Schnellsuche: am gewählten Konto der Fokus auf seinen Import,
- * unter „Alle Konten“ oder bei einem Konto mit eigenem Abruf die Kontowahl
+ * unter „Alle Konten“ oder bei einem Konto ohne „Datei importieren“ die Kontowahl. Nimmt kein Konto Dateien an, der Fokus
+ * auf den ersten Knopf im Seitenkopf (#3940)
  */
 export function useImportAusAdresse(
   data: Pick<Data, "karten" | "allAccounts">,
@@ -59,8 +63,8 @@ export function useImportAusAdresse(
   const konten = dateiKonten(data.karten.karten);
   const oeffnen = konten.length > 0 ? () => setOffen(true) : null;
   useNeuAusAdresse(() => {
-    if (oeffnen && (data.allAccounts || (karte && abrufZugang(karte.zugang)))) oeffnen();
-    else document.getElementById("bank-datei-import")?.focus();
+    if (oeffnen && (data.allAccounts || (karte && !nimmtDatei(karte)))) oeffnen();
+    else (document.getElementById("bank-datei-import") ?? document.querySelector<HTMLElement>(".konto-aktionen button"))?.focus();
   }, offen);
   return {
     oeffnen,

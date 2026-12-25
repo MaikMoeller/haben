@@ -1,10 +1,11 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../test-db.ts";
+import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 
@@ -25,7 +26,7 @@ describe.skipIf(!testDatabaseUrl)("Migration elster_klaerung_bestand: laufende E
     await admin`create database ${admin(name)}`;
     await admin.end();
     const vorherFolder = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
-    cpSync(MIGRATIONS, vorherFolder, { recursive: true });
+    kopiereMigrationen(MIGRATIONS, vorherFolder);
     const full = JSON.parse(readFileSync(join(MIGRATIONS, "meta", "_journal.json"), "utf8"));
     const idx = full.entries.findIndex((e: { tag: string }) => e.tag.endsWith("_elster_klaerung"));
     expect(idx).toBeGreaterThan(0);

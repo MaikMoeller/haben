@@ -4,6 +4,7 @@ import { ACCOUNTS, PAUSCHALE_KONTEN, type Kontenrahmen } from "@haben/core";
 import { parseDatevBuchungsstapel } from "@haben/import";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { datevKostenstellenProblem } from "./datev-kostenstellen.ts";
+import { land } from "../../../lib/land.ts";
 
 describe.skipIf(!testDatabaseUrl)("Pauschalen (Postgres)", () => {
   let pauschalen: typeof import("./pauschalen.ts");
@@ -482,6 +483,39 @@ describe.skipIf(!testDatabaseUrl)("Pauschalen (Postgres)", () => {
     ]);
     expect((await pauschalen.listPauschalen(2026)).totals.entfernung).toBe(0);
     await pauschalen.createPauschale(actor, wege("2026-05", 31, 12), today);
+  });
+
+  /** Ein Land ohne eigene Pauschale für Wege zur Betriebsstätte (#3957), nur für die Dauer des Aufrufs */
+  async function ohneEntfernungspauschale(pruefe: () => Promise<void>) {
+    land.entfernungspauschale = false;
+    try {
+      await pruefe();
+    } finally {
+      land.entfernungspauschale = true;
+    }
+  }
+
+  it("bucht in einem Land ohne Entfernungspauschale keine Wege zur Betriebsstätte (#3957)", async () => {
+    await ohneEntfernungspauschale(async () => {
+      await expect(pauschalen.createPauschale(actor, wege("2026-03", 15, 12), today)).rejects.toThrow(/keine eigene Pauschale/);
+    });
+    expect((await pauschalen.listPauschalen(2026)).entries).toHaveLength(0);
+    expect(await sql`select 1 from journal_entries`).toHaveLength(0);
+  });
+
+  it("lässt dort eine vorhandene Entfernungspauschale in der Liste und storniert sie, SKR04 und Soll (#3957)", async () => {
+    await sql`update company set kontenrahmen = 'SKR04', versteuerung = 'soll' where id = 1`;
+    const row = await pauschalen.createPauschale(actor, wege("2026-03", 15, 12), today);
+    await ohneEntfernungspauschale(async () => {
+      expect((await pauschalen.listPauschalen(2026)).entries).toMatchObject([{ id: row.id, storniert: false }]);
+      await pauschalen.reversePauschale(actor, row.id);
+      expect((await pauschalen.listPauschalen(2026)).entries).toMatchObject([{ id: row.id, storniert: true }]);
+    });
+    const [storno] = await sql`select journal_entry_id from pauschalen where reverses_id = ${row.id}`;
+    expect(await linesOf(storno!.journal_entry_id)).toEqual([
+      { date: "2026-03-31", locked: true, account: "2180", debit: 6840, credit: 0 },
+      { date: "2026-03-31", locked: true, account: "6688", debit: 0, credit: 6840 },
+    ]);
   });
 
   it("weist die Entfernungspauschale in eigener Zeile der Anlage EÜR aus, nicht als Nutzungseinlage der Fahrten", async () => {

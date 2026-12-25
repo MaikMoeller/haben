@@ -24,6 +24,7 @@ import {
   sellerIssues,
   withCustomLayout,
   type Company,
+  kontaktMarkenprofil,
 } from "../stammdaten/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
@@ -50,6 +51,7 @@ import { InvoiceError } from "./invoice-error.ts";
 import { withLineDetails } from "./quote-line-details.ts";
 import { quoteCurrencyIssues } from "./quote-currency.ts";
 import type { Invoice } from "./invoices.ts";
+import { markenKostenstellenSperren } from "./marken-kostenstellen.ts";
 import { copyQuoteAttachments } from "./quote-attachments.ts";
 import { storeQuoteChoices } from "./quote-choices.ts";
 import { confirmationInvoiceOfQuote } from "./quote-billing.ts";
@@ -214,6 +216,20 @@ function abschlagPosition(
   };
 }
 
+/** Position des Angebots als Eingabe für Rechnung oder neues Angebot, mit Rabatt und Gliederung */
+const positionAus = (line: Omit<QuoteLine, "net">) => ({
+  description: line.description,
+  detail: line.detail,
+  itemNumber: line.itemNumber,
+  quantity: line.quantity,
+  unit: line.unit as UnitLabel,
+  unitPrice: line.unitPrice,
+  taxRate: line.taxRate as 1900 | 700 | 0,
+  ...lineDiscountOf(line),
+  arbeitskosten: line.arbeitskosten,
+  ...lineLayout(line),
+});
+
 /**
  * Rechnungsentwurf aus dem Angebot: Kunde, Positionen, Leistungszeitraum und Umsatzsteuer übernommen,
  * Datum heute, Zahlungsziel, Skonto und Format wie bei neuen Rechnungen. Das Angebot gilt damit als angenommen.
@@ -250,8 +266,13 @@ export async function quoteToInvoice(
     if (variant === null && finalAbschlaege(await quoteBilling(id, null, tx)).length > 0) {
       throw new QuoteError("Zum Angebot gibt es Abschlagsrechnungen; die Schlussrechnung bitte in Haben erstellen.");
     }
+    const uebernommen = await uebernommenesMarkenprofil(tx, locked);
+    const letterheadProfileId = uebernommen === undefined ? await kontaktMarkenprofil(tx, locked.contactId) : uebernommen;
     // Auswahl des Kunden zuerst festhalten: Rechnung, Abschläge und Auftragsbestätigung beruhen auf ihr
-    if (options.choices) await storeQuoteChoices(tx, id, options.choices);
+    if (options.choices) {
+      await markenKostenstellenSperren(tx, letterheadProfileId);
+      await storeQuoteChoices(tx, id, options.choices);
+    }
     const { lines: allLines, contact, choices } = (await getQuote(id, tx))!;
     const lines = withLineDetails(orderLines(allLines, choices), options.lineDetails ?? []);
     const company = await loadCompany(tx);
@@ -269,21 +290,7 @@ export async function quoteToInvoice(
     // Die Person des Angebots geht in die Rechnung über, solange sie noch aktiv ist; sonst wählt man in der Rechnung neu
     const contactPersonId =
       locked.contactPersonId && (await contactPersonProblem(tx, locked.contactId, locked.contactPersonId)) === null ? locked.contactPersonId : null;
-    const invoiceLines: DraftInput["lines"] = [
-      ...lines.map((line) => ({
-        description: line.description,
-        detail: line.detail,
-        itemNumber: line.itemNumber,
-        quantity: line.quantity,
-        unit: line.unit as UnitLabel,
-        unitPrice: line.unitPrice,
-        taxRate: line.taxRate as 1900 | 700 | 0,
-        ...lineDiscountOf(line),
-        arbeitskosten: line.arbeitskosten,
-        ...lineLayout(line),
-      })),
-      ...(options.extraLines ?? []),
-    ];
+    const invoiceLines: DraftInput["lines"] = [...lines.map(positionAus), ...(options.extraLines ?? [])];
     // Zusatzzeilen der API (#2432) wie draftSchema prüfen (höchstens 200 Positionen, Gesamtrabatt); ohne sie hat finalizeQuote schon geprüft
     if (options.extraLines?.length && variant !== "abschlag") {
       if (invoiceLines.length > 200) throw new InvoiceError("Höchstens 200 Positionen je Rechnung, mit den Positionen des Angebots.");
@@ -296,7 +303,7 @@ export async function quoteToInvoice(
         contactId: locked.contactId,
         contactPersonId,
         bankverbindungId: await uebernommeneBankverbindung(tx, locked),
-        letterheadProfileId: await uebernommenesMarkenprofil(tx, locked),
+        letterheadProfileId,
         issueDate: today,
         serviceFrom: newFinal ? today : locked.serviceFrom,
         serviceTo: newFinal ? null : locked.serviceTo,
@@ -366,19 +373,7 @@ export async function copyQuote(actor: string, id: string, today: string, revisi
     discount: discountFromColumns(quote.discountPercent, quote.discountAmount),
     paymentPlan: quote.paymentPlan,
     paymentPlanInConfirmation: quote.paymentPlanInConfirmation,
-    lines: lines.map((line) => ({
-      description: line.description,
-      detail: line.detail,
-      itemNumber: line.itemNumber,
-      quantity: line.quantity,
-      unit: line.unit as UnitLabel,
-      unitPrice: line.unitPrice,
-      taxRate: line.taxRate as 1900 | 700 | 0,
-      kind: line.kind,
-      ...lineDiscountOf(line),
-      arbeitskosten: line.arbeitskosten,
-      ...lineLayout(line),
-    })),
+    lines: lines.map((line) => ({ ...positionAus(line), kind: line.kind })),
   };
   const parsed = quoteDraftSchema.parse(input);
   return withActor(actor, async (tx) => {

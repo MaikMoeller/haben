@@ -1,11 +1,11 @@
 import { TAX_TREATMENTS } from "@haben/core";
 import { expect, type Page, test } from "@playwright/test";
 import { day, SESSION } from "./daten.ts";
-import { kopfAktion } from "./dauerbeleg.ts";
 import { editorAbschnittKopf, editorAbschnittOeffnen, editorAbschnittOffen, editorAbschnittZuklappen } from "./editor-abschnitte.ts";
-import { bestaetigen, kundeWaehlen } from "./einrichtung.ts";
+import { kundeWaehlen } from "./einrichtung.ts";
 import { pickOption } from "./pick-option.ts";
 import { bezeichnungFeld } from "./positionen.ts";
+import { vorlageLoeschen } from "./serie.ts";
 import { gehe } from "./warten.ts";
 
 /*
@@ -30,13 +30,6 @@ async function vorlageAusfuellen(page: Page, name: string): Promise<void> {
   await kundeWaehlen(page);
   await bezeichnungFeld(page, 1).fill("Wartung Serienabschnitte");
   await page.getByLabel("Einzelpreis netto Position 1 in Euro").fill("100,00");
-}
-
-async function vorlageLoeschen(page: Page, url: string): Promise<void> {
-  await gehe(page, url);
-  await kopfAktion(page, "Vorlage löschen");
-  await bestaetigen(page, "Vorlage löschen");
-  await page.waitForURL(/\/rechnungen\/wiederkehrend$/);
 }
 
 test("Serie: was eine Vorgabe hat, steht eingeklappt unter den Positionen, die Überschriften nennen das Gesetzte (#3054, #2457)", async ({ page }) => {

@@ -196,20 +196,26 @@ function sonstigeUnbeschraenkt(f: EuerFigures): XmlNode {
   ];
 }
 
+/**
+ * Spalte „nicht abziehbar“, nur nachrichtlich, oder null ohne Betrag. Geschenke und Bewirtung müssen positiv sein (E6004001,
+ * E6004101 ohne Vorzeichen); Arbeitszimmer und Gewerbesteuer sind nach Erstattungen auch negativ möglich.
+ */
+function nichtAbziehbar(f: EuerFigures): XmlNode | null {
+  const positiv = (cents = 0) => Math.max(cents, 0);
+  const zeilen = [
+    sumNode("Geschenke", EUER_FIELDS.geschenkeNichtAbziehbar.kz, positiv(f.geschenkeNichtAbziehbar)),
+    sumNode("Bewirtung", EUER_FIELDS.bewirtungNichtAbziehbar.kz, positiv(f.bewirtungNichtAbziehbar)),
+    sumNode("Arbeitszimmer", EUER_FIELDS.arbeitszimmerNichtAbziehbar.kz, f.arbeitszimmerNichtAbziehbar),
+    sumNode("Sonst", EUER_FIELDS.gewerbesteuerNichtAbziehbar.kz, f.gewerbesteuerNichtAbziehbar),
+  ];
+  return zeilen.some(Boolean) ? ["Nicht_abziehbar", zeilen] : null;
+}
+
 function beschraenktAbziehbar(f: EuerFigures): XmlNode {
   return [
     "Beschr_abziehbar",
     [
-      // Nicht abziehbare Beträge stehen nur nachrichtlich in der Anlage: Geschenke und Bewirtung müssen positiv sein
-      // (E6004001, E6004101 ohne Vorzeichen), die Gewerbesteuer ist nach Erstattungen auch negativ möglich
-      ((f.geschenkeNichtAbziehbar ?? 0) > 0 || (f.bewirtungNichtAbziehbar ?? 0) > 0 || (f.gewerbesteuerNichtAbziehbar ?? 0) !== 0) && [
-        "Nicht_abziehbar",
-        [
-          (f.geschenkeNichtAbziehbar ?? 0) > 0 ? sumNode("Geschenke", EUER_FIELDS.geschenkeNichtAbziehbar.kz, f.geschenkeNichtAbziehbar) : null,
-          (f.bewirtungNichtAbziehbar ?? 0) > 0 ? sumNode("Bewirtung", EUER_FIELDS.bewirtungNichtAbziehbar.kz, f.bewirtungNichtAbziehbar) : null,
-          sumNode("Sonst", EUER_FIELDS.gewerbesteuerNichtAbziehbar.kz, f.gewerbesteuerNichtAbziehbar),
-        ],
-      ],
+      nichtAbziehbar(f),
       [
         "Abziehbar",
         [

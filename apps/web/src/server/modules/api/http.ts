@@ -41,7 +41,7 @@ export interface ApiRequest {
   baseUrl: string;
   /** Heutiges Datum in Deutschland, JJJJ-MM-TT */
   today: string;
-  /** Externe Quelle, für deren Rechnungen das Token die Rechte aus QUELLEN_RECHTE hat (festschreiben, mahnen), sonst null */
+  /** Externe Quelle, für deren Belege das Token die Rechte aus QUELLEN_RECHTE hat (festschreiben, mahnen), sonst null */
   finalizeSource: string | null;
   /** Schalter am Token: auch Entwürfe festschreiben, die nicht „Bereits bezahlt“ sind */
   finalizeUnpaid: boolean;

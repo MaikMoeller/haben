@@ -41,6 +41,7 @@ import {
   numbering,
   contactNumbering,
   abschlagLinks,
+  abzugVeraltet,
   openAbschlaege,
   invoiceSettlementReversalSchema,
   invoiceSettlementSchema,
@@ -53,7 +54,7 @@ import {
 import { db, schema } from "../db/index.ts";
 import { dunningsFor, invoiceEditorQuotes, invoiceWithVersion, quoteOfInvoice } from "../modules/rechnungen/index.ts";
 import { today } from "../today.ts";
-import { detailId, draftVersionSchema, textSucheSchema } from "./schemas.ts";
+import { detailId, draftVersionSchema, gezeigterAbzugSchema, textSucheSchema } from "./schemas.ts";
 
 /** Ohne PDF und XML, die gehen über die Download-Routen; das PDF liegt in der Spalte oder im Dokumentenspeicher (#2835) */
 function withoutFiles<T extends { pdf: unknown; pdfSha256: string | null; xml: unknown }>({ pdf, xml, ...rest }: T) {
@@ -219,6 +220,7 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
       invoice: withoutFiles(result.invoice),
       ...(await replacementReferences(result)),
       issues,
+      abzugVeraltet: await abzugVeraltet(result.invoice, result.lines),
       ...(context.user.role === "inhaber" ? await correctionDetails(result.invoice) : { correctionBasis: null, correctionRemainder: null }),
       leistungsmonat,
       attachments: attachments.map(({ id, filename, size }) => ({ id, filename, size })),
@@ -289,12 +291,13 @@ export const reverseInvoiceSettlementFn = createServerFn({ method: "POST" })
 
 export const saveInvoiceDraft = createServerFn({ method: "POST" })
   .middleware([verkaufMiddleware])
-  // basis: nur beim Speichern direkt vor dem Festschreiben (draft-version.ts)
-  .validator(z.object({ id: z.uuid().nullable(), draft: draftSchema, basis: draftVersionSchema.optional() }))
+  // basis: nur beim Speichern direkt vor dem Festschreiben (draft-version.ts); gezeigt auch vor der Entwurfs-PDF (advance-deductions.ts)
+  .validator(z.object({ id: z.uuid().nullable(), draft: draftSchema, basis: draftVersionSchema.optional(), gezeigt: gezeigterAbzugSchema.optional() }))
   .handler(async ({ data, context }) => {
+    const { basis, gezeigt, id } = data;
     // Wohin der Kunde zahlt, legt allein der Inhaber fest (#607): ohne die Angabe bleibt, was am Entwurf steht
     const draft = context.user.role === "vertrieb" ? { ...data.draft, factoring: undefined } : data.draft;
-    const saved = data.id ? await updateDraft(context.user.id, data.id, draft, data.basis) : await createDraft(context.user.id, draft);
+    const saved = id ? await updateDraft(context.user.id, id, draft, basis, undefined, gezeigt) : await createDraft(context.user.id, draft, {}, { gezeigt });
     return { id: saved.id, version: saved.version };
   });
 

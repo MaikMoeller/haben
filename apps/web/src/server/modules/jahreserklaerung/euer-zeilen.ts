@@ -50,7 +50,13 @@ export function euerZeilenFuerListe(quelle: EuerZeilenQuelle): EuerZeilenListe {
     ausgaben: euerZeilen(quelle, EUER_AUSGABEN),
     korrekturen: euerZeilen(quelle, EUER_IAB_KORREKTUREN),
     privat: [
-      ...euerZeilen(quelle, ["kleinunternehmerAbzuege", "geschenkeNichtAbziehbar", "bewirtungNichtAbziehbar", "gewerbesteuerNichtAbziehbar"]),
+      ...euerZeilen(quelle, [
+        "kleinunternehmerAbzuege",
+        "geschenkeNichtAbziehbar",
+        "bewirtungNichtAbziehbar",
+        "arbeitszimmerNichtAbziehbar",
+        "gewerbesteuerNichtAbziehbar",
+      ]),
       ...(["entnahmen", "einlagen"] as const).map((key) => ({ key, ...EUER_FIELDS[key], amount: figures[key] ?? 0 })),
     ],
   };

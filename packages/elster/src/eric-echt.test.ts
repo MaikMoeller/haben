@@ -226,6 +226,9 @@ const alleEuerFelder: EuerFigures = {
   bewirtung: 21_000,
   bewirtungNichtAbziehbar: 9_000,
   geschenkeNichtAbziehbar: 11_900,
+  // Tatsächliche Aufwendungen neben der Jahrespauschale, Spalte „nicht abziehbar“ (#2944)
+  arbeitszimmer: 126_000,
+  arbeitszimmerNichtAbziehbar: 30_000,
   // Gewerbesteuer samt Nebenleistungen, Spalte „nicht abziehbar“ (§ 4 Abs. 5b EStG)
   gewerbesteuerNichtAbziehbar: 154_300,
   verpflegung: 4_200,

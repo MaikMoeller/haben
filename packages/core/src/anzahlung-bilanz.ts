@@ -190,7 +190,8 @@ export function advanceBalancePlan(
       "ist",
       treatment,
       assetDisposal,
-      performed ? [...erloesBasis, ...korrekturPositionen] : undefined,
+      // Einen Satz, den erst eine spätere Korrektur einführt, kennt der Stand dieses Tages noch nicht (#3861)
+      performed ? [...erloesBasis, ...korrekturPositionen].filter((position) => amount.has(position.taxRate)) : undefined,
     ).map((line) => ({
       ...side(!performed && revenueAccounts.has(line.account) ? accounts.erhalteneAnzahlungen : line.account, line.debit - line.credit, true, null),
       // Die KOST1 an der Steuer gehört zur Entstehung (2a-1); die Abgrenzung der Steuer auf 1766 bleibt je Konto ohne KOST.

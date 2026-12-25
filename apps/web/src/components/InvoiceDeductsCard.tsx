@@ -28,7 +28,7 @@ export function InvoiceDeductsCard({ editor }: { editor: InvoiceEditorModel }) {
       )}
       <p className="small muted" style={{ margin: 0 }}>
         Unter Positionen steht die gesamte Leistung. Die Abzüge erscheinen auf der Rechnung als eigene Positionen mit Netto und Umsatzsteuer der
-        Abschlagsrechnung (§ 14 Abs. 5 UStG).
+        Abschlagsrechnung nach ihren Korrekturen (§ 14 Abs. 5 UStG).
       </p>
     </section>
   );

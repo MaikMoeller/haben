@@ -22,7 +22,7 @@ import {
 import { TokenAnlegen } from "./McpTokenAnlegen.tsx";
 
 /** Kurzstatus des zugeklappten Abschnitts „Weitere Rechte“ ohne aktives Recht */
-const UEBERSICHT = "Festschreiben, Mahnen, Fremdrechnungen, Vorlagen, Bank-Import, Webhooks, Adressbuch, Belege";
+const UEBERSICHT = "Festschreiben, Mahnen, Lieferscheine, Fremdrechnungen, Vorlagen, Bank-Import, Webhooks, Adressbuch, Belege";
 
 describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
   test("jeder Scope aus TOKEN_SCOPES ist genau einmal in der Oberfläche abgebildet", () => {
@@ -119,6 +119,7 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
       "belege:bearbeiten",
       "belege:buchen",
       "belege:dateien",
+      "lieferscheine:festschreiben",
       "rechnungen:festschreiben",
       "rechnungen:mahnen",
     ]);

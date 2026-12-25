@@ -24,6 +24,7 @@ import {
   iabZuordnungZuruecknehmen,
   updateAsset,
 } from "../modules/buchhaltung/index.ts";
+import { sammelpostenMischungImJahr } from "../modules/jahreserklaerung/index.ts";
 import { loadCompany } from "../modules/stammdaten/index.ts";
 import { authMiddleware } from "../middleware.ts";
 import { today } from "../today.ts";
@@ -33,11 +34,11 @@ export const getAssets = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator(yearSchema)
   .handler(async ({ data: year }) => {
-    const [assets, vehicles] = await Promise.all([listAssets(year), listLeasedVehicles(year)]);
+    const [assets, vehicles, sammelpostenMischung] = await Promise.all([listAssets(year), listLeasedVehicles(year), sammelpostenMischungImJahr(year)]);
     // Zahl und Summe für die Rückfrage, dieselben wie am Fehler der Anlage EÜR (#2884); Fahrzeuge (#3085) im selben Lauf
     const afa = await afaBuchenStand(year, today(), undefined, { anlagen: assets, fahrzeuge: vehicles });
     const { wirtschaftsjahrBeginn } = await loadCompany();
-    return { year, assets, vehicles, canBook: canBookYear(year, today(), wirtschaftsjahrBeginn), afa };
+    return { year, assets, vehicles, sammelpostenMischung, canBook: canBookYear(year, today(), wirtschaftsjahrBeginn), afa };
   });
 
 export const getAssetDetail = createServerFn({ method: "GET" })

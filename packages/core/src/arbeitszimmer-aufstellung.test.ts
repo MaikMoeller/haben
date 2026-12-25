@@ -112,6 +112,11 @@ describe("Jahresaufstellung Arbeitszimmer (#3538)", () => {
     expect(a.kopf.zeitraum).toBe("Februar bis Dezember 2026");
   });
 
+  it("nennt für Zahlungen außerhalb des Jahres neben der Jahrespauschale E6005102 (#2944)", () => {
+    const a = bauen([zeile({ datum: "2026-02-10" }), zeile({ datum: "2027-01-05" })], { pauschale: pauschale630 });
+    expect(a.hinweise.find((h) => h.includes("außerhalb des Jahres"))).toContain("In die Zeile E6005102 gehören nur Aufwendungen des Jahres");
+  });
+
   it("ein leeres Halbjahr bleibt mit leerer Monatsliste und Summe 0 stehen", () => {
     const a = bauen([zeile({ datum: "2026-03-10" })]);
     expect(a.halbjahre[0]!.monate).toHaveLength(1);
@@ -334,7 +339,7 @@ describe("Jahresaufstellung Arbeitszimmer (#3538)", () => {
       "Gewählte Abzugsmethode für 2026: Tatsächliche Aufwendungen gemäß § 4 Abs. 5 Satz 1 Nr. 6b EStG. Die Jahrespauschale wird nicht in Anspruch genommen.",
     );
     expect(nurKosten.hinweise.join(" ")).not.toContain("zeigt beide getrennt");
-    expect(nurKosten.hinweise.join(" ")).not.toContain("nur eines von beidem");
+    expect(nurKosten.hinweise.join(" ")).not.toContain("stehen anstelle voneinander");
     // Keine Gesamtsumme über beide Wege: die Zusammenfassung zählt nur die Zeilen, der Pauschalenblock steht daneben
     expect(nurKosten.pauschale).toBeNull();
     expect(nurKosten.zusammenfassung.gesamt).toBe(39_675 + 66_660);
@@ -350,11 +355,11 @@ describe("Jahresaufstellung Arbeitszimmer (#3538)", () => {
     expect(nurPauschale.kopf.zeitraum).toBeNull();
     expect(nurPauschale.hinweise.join(" ")).toContain("keine Aufwendungen");
 
-    // Sind Pauschale und tatsächliche Kosten zugleich gebucht (gesperrter Fehlerfall), trägt der Trenn-Satz die Einordnung
+    // Sind Pauschale und tatsächliche Kosten zugleich gebucht, trägt der Trenn-Satz die Einordnung
     const beide = bauen([zeile({ datum: "2026-02-10" })], { pauschale: pauschale630 });
     expect(beide.hinweise[0]).toContain("stehen anstelle voneinander");
-    expect(beide.hinweise[0]).toContain("nur eines von beidem");
-    expect(beide.hinweise[0]).toContain("gebucht sind hier beide Wege zugleich");
+    expect(beide.hinweise[0]).toContain("mindert nur die Jahrespauschale den Gewinn (E6003101)");
+    expect(beide.hinweise[0]).toContain("soweit im Jahr bezahlt, als nicht abziehbar in E6005102");
     expect(beide.hinweise[0]).not.toContain("zeigt beide getrennt");
     expect(beide.hinweise.some((h) => h.startsWith("Gewählte Abzugsmethode"))).toBe(false);
 

@@ -5,6 +5,17 @@ import type { schema } from "../../db/index.ts";
 
 export const HABEN_VERSION: string = pkg.version;
 
+/** Abschnitt der Ordnerliste zu kasse/ */
+const KASSE = `kasse/kassenbuch.csv     Nur wenn vorhanden: Kassenbuch des Jahres mit fortlaufender
+                         Nummer, Anfangsbestand und Bestand nach jeder Zeile; bei
+                         Bareinnahmen auf Rechnungen die Rechnungsnummer, dazu die im
+                         Betrag enthaltene Umsatzsteuer, das Gegenkonto, der Tag
+                         der Erfassung und ob in Haben ein Beleg liegt
+                         („nein“: keine Datei, Papier ist möglich).
+kasse/kassenbuch.pdf     Dasselbe Kassenbuch als Bericht mit Summen und Endbestand.
+kasse/belege/<Nr.>/      Nur wenn vorhanden: Dateien zu Einlagen, Entnahmen und Geld von
+                         oder zur Bank, je Nummer im Kassenbuch ein Ordner.`;
+
 export function readme(year: number, now: Date, company: typeof schema.company.$inferSelect | undefined): string {
   const created = new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeStyle: "medium", timeZone: "Europe/Berlin" }).format(now);
   return `Haben – Jahresarchiv ${year}
@@ -69,12 +80,7 @@ pauschalen/pauschalen.csv
                          Fahrten, Verpflegungsmehraufwand, Wege zur Betriebsstätte) mit
                          ihren Angaben als Eigenbeleg und ihrer KOST1; Stornos als
                          Gegenzeile.
-kasse/kassenbuch.csv     Nur wenn vorhanden: Kassenbuch des Jahres mit fortlaufender
-                         Nummer, Anfangsbestand und Bestand nach jeder Zeile; bei
-                         Bareinnahmen auf Rechnungen die Rechnungsnummer, dazu die im
-                         Betrag enthaltene Umsatzsteuer, das Gegenkonto und der
-                         Tag der Erfassung.
-kasse/kassenbuch.pdf     Dasselbe Kassenbuch als Bericht mit Summen und Endbestand.
+${KASSE}
 bank/<IBAN>/umsaetze.csv Importierte Kontoumsätze je Konto (Zahlungsdienstleister unter ihrem Namen).
                          Bestätigte Dubletten behalten ihren Betrag und ihre Importdatei,
                          stehen als Dublette in der Liste und haben einen offenen Betrag von 0.

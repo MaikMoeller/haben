@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,6 +6,7 @@ import nodemailer from "nodemailer";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { testDatabaseUrl, workerDocumentsDir } from "../../test-db.ts";
+import { kopiereMigrationen } from "../../db/test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../../drizzle", import.meta.url));
 const VORANMELDUNG = "00000000-0000-4000-8000-0000000000f1";
@@ -38,7 +39,7 @@ describe.skipIf(!testDatabaseUrl)("Abgebrochene Prüfung von Kette und Siegeln (
     await admin.end();
     const full = JSON.parse(readFileSync(join(MIGRATIONS, "meta", "_journal.json"), "utf8"));
     const ordner = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
-    cpSync(MIGRATIONS, ordner, { recursive: true });
+    kopiereMigrationen(MIGRATIONS, ordner);
     const idx = full.entries.findIndex((e: { tag: string }) => e.tag === "0065_hauptbuch_sperren");
     writeFileSync(join(ordner, "meta", "_journal.json"), JSON.stringify({ ...full, entries: full.entries.slice(0, idx) }));
     sql = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });

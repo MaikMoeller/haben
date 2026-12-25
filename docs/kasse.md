@@ -25,6 +25,16 @@ In einer GmbH oder UG heißen Einlage und Entnahme „Vom Gesellschafter“ und 
 
 Bei Abhebung und Einzahlung ordnest du den Umsatz auf dem Bankkonto im [Bankabgleich](bank.md) als **Geldtransit** zu; dann ist das Geldtransitkonto wieder ausgeglichen.
 
+## Belege zu Einlage, Entnahme und Geldtransit
+
+Auch diese vier Arten brauchen einen Beleg. Gibt es keinen fremden wie den Zettel des Geldautomaten, erstellst du einen Eigenbeleg ([GoBD](https://www.lfst.bayern.de/fileadmin/RESSOURCEN/INFORMATIONEN/Steuerinfos/Weitere_Themen/Aussenpruefung/2019-11-28-GoBD-1.pdf), Rz. 61):
+
+- **Beleg** wählst du gleich beim Eintragen oder später über **⋯** und **Beleg anhängen** an der Zeile: PDF, JPG oder PNG bis 20 MB, auch mehrere. Die gebuchte Zeile ändert sich dabei nicht. Ein angehängter Beleg lässt sich nicht ersetzen oder löschen; war es der falsche, hängst du den richtigen dazu.
+- **Eigenbeleg herunterladen (PDF)** unter **⋯** erstellt ein Blatt mit Nummer im Kassenbuch, Datum, Betrag, Art, Anlass und Platz für Ort, Name und Unterschrift. Haben speichert es nicht: Unterschreibe es und hänge es als Scan oder Foto an die Zeile. Ob du das Papier danach aufhebst, regelst du in der [Verfahrensdokumentation](verfahrensdokumentation.md#angaben-zum-betrieb).
+- **Anlass** fragt Haben bei Einlage und Entnahme, etwa „Wechselgeld“. Er ist freiwillig, lässt sich nach dem Buchen aber nicht nachtragen; ohne ihn bleibt auf dem Eigenbeleg Platz zum Ausfüllen. Bei Abhebung und Einzahlung steht dort, was du unter **Text** einträgst.
+
+An einer stornierten Zeile und ihrer Gegenzeile geht beides nicht; schon angehängte Dateien bleiben sichtbar.
+
 ## Rechnung bar bezahlt
 
 Bezahlt ein Kunde eine Rechnung bar, wählst du unter **Eintragen** die Art **Rechnung bar bezahlt**, dann die Rechnung, das Datum und den Betrag. Zur Auswahl stehen festgeschriebene Rechnungen in Euro mit offenem Betrag; der Betrag ist mit dem offenen vorbelegt. Auf der Seite einer offenen Rechnung führt **Barzahlung in der Kasse erfassen** unter **Zahlungen** direkt hierher, mit der Rechnung schon gewählt, solange die Kasse [eingeblendet](einrichtung.md#bereiche-ausblenden) ist.
@@ -87,11 +97,16 @@ Wer die Kasse führt, wie oft du zählst und was bei einer Differenz geschieht, 
 - In der [Anlage EÜR](jahreserklaerung.md) zählt ein bar bezahlter Beleg am Belegdatum, eine bar bezahlte Rechnung und eine Bareinnahme ohne Rechnung am Tag der Bareinnahme. Einlagen, Entnahmen und Geldtransit sind keine Einnahmen oder Ausgaben.
 - **Zeitraum:** Oben auf der Seite wählst du das ganze Jahr, ein Quartal oder einen Monat. Liste, Summen und Downloads gelten für diesen Zeitraum. Der Endbestand eines Monats ist der Anfangsbestand des nächsten. Nur eine Eröffnung zum 1. Januar kann den Bestand zum Jahreswechsel ändern.
 - **PDF** ist der Bericht zum Ablegen oder für die Steuerberatung: Anfangsbestand, Summe der Einnahmen und Ausgaben, Endbestand, alle Zeilen und die Summen je Art. Vor dem Ende des Zeitraums trägt er den Vermerk „Vorläufig“.
-- **CSV** enthält dieselben Zeilen für eine Tabelle.
+- **CSV** enthält dieselben Zeilen für eine Tabelle. Beide Dateien heißen nach Zeitraum und Betrieb, etwa `Kassenbuch-2026-Q1-Muster-GmbH.pdf`.
 - **Erfasst am** (in der CSV „Erfasst“) nennt den Tag, an dem die Zeile eingetragen und festgeschrieben wurde, bei übernommenen Kassenbewegungen den Tag der Übernahme. PDF und CSV zeigen ihn immer, die Liste nur, wenn er vom Datum abweicht. Kasseneinnahmen und Kassenausgaben sind täglich festzuhalten (§ 146 Abs. 1 Satz 2 AO), ein späterer Eintrag bleibt so erkennbar ([GoBD](https://www.lfst.bayern.de/fileadmin/RESSOURCEN/INFORMATIONEN/Steuerinfos/Weitere_Themen/Aussenpruefung/2019-11-28-GoBD-1.pdf), Rz. 85).
 - **Umsatzsteuer** steht in beiden Dateien so, wie sie im Betrag der Zeile enthalten ist, im PDF je Steuersatz. Bei einem Beleg sagt sie nicht, ob du sie als Vorsteuer abziehen kannst. Steuer nach § 13b UStG oder aus einem Erwerb ist nicht enthalten, weil du sie nicht an den Lieferanten zahlst.
 - **Gegenkonto** steht in beiden Dateien so, wie es im Journal gebucht ist. Steuerkonten fehlen dort, ihr Betrag steht unter Umsatzsteuer. Bei übernommenen Kassenbewegungen und beim Bescheid über Einfuhrumsatzsteuer ist es umgekehrt: Das Steuerkonto steht beim Gegenkonto, und Umsatzsteuer bleibt leer. Bareinnahmen auf Rechnungen nennen das Sammelkonto der Forderungen, auch wenn der DATEV-Export [Personenkonten](exporte.md#personenkonten) einsetzt. Das Konto der Kasse steht im Kopf des PDF.
-- Im [Jahresarchiv](exporte.md#jahresexport) liegen `kasse/kassenbuch.csv` und `kasse/kassenbuch.pdf`.
+- **Beleg in Haben** in der CSV:
+    - „ja“: Beleg oder Rechnung in Haben oder eine angehängte Datei.
+    - „nein“: An der Einlage, Entnahme, Abhebung oder Einzahlung hängt keine Datei; ein Beleg auf Papier kann trotzdem vorliegen.
+    - leer: Bareinnahme ohne Rechnung und übernommene Kassenbewegung, dazu ohne Datei jede stornierte Einlage, Entnahme, Abhebung und Einzahlung samt Gegenzeile.
+- **Beleg oder Rechnung** im PDF nennt dasselbe, bei Belegen und Rechnungen deren Nummer.
+- Im [Jahresarchiv](exporte.md#jahresexport) liegen `kasse/kassenbuch.csv` und `kasse/kassenbuch.pdf`, die [angehängten Belege](#belege-zu-einlage-entnahme-und-geldtransit) unter `kasse/belege/` je Nummer im Kassenbuch.
 - Im DATEV-Export trägt die Buchung einer Bareinnahme die Rechnungsnummer als Belegfeld.
 
 ## Grenzen

@@ -25,10 +25,18 @@ const taxLines = (e: CashBookReportEntry): string[] => {
   return e.taxNote ? [e.taxNote] : [];
 };
 
+/** Nummer von Beleg oder Rechnung, sonst ob in Haben ein Beleg liegt (#3377); einen Beleg auf Papier kennt Haben nicht */
+const referenceText = (e: CashBookReportEntry): string => {
+  if (e.reference) return printableText(e.reference);
+  if (e.evidence === null) return "";
+  return e.evidence ? "Beleg in Haben" : "kein Beleg in Haben";
+};
+
 const NOTES = [
   "Sortiert nach Datum. Die Nummer folgt der Reihenfolge, in der die Zeilen erfasst wurden. Mit dem Erfassen ist eine Zeile festgeschrieben. „Erfasst am“ ist bei übernommenen Kassenbewegungen der Tag der Übernahme.",
   "Einnahmen und Ausgaben sind alle Bewegungen von Bargeld, auch Einlagen, Entnahmen und Geld von oder zur Bank. Ein Storno steht als Gegenzeile auf der anderen Seite.",
   "Umsatzsteuer ist die im Betrag enthaltene Steuer. Ob sie bei einer Ausgabe als Vorsteuer abziehbar ist, steht am Beleg.",
+  "„Kein Beleg in Haben“ heißt: An der Zeile hängt keine Datei. Ein Beleg auf Papier kann trotzdem vorliegen.",
 ];
 
 /** Druckfertige Texte für templates/kassenbuch.typ */
@@ -58,7 +66,7 @@ export function cashBookPdfData(report: CashBookReport) {
       recordedOn: formatDate(e.recordedOn),
       label: e.label,
       text: [printableText(e.text), ...(e.partner ? [printableText(e.partner)] : []), ...(e.reversed ? ["storniert"] : [])],
-      reference: printableText(e.reference),
+      reference: referenceText(e),
       contraAccounts: [...e.contraAccounts],
       taxes: taxLines(e),
       income: e.amount > 0 ? amountText(e.amount) : "",

@@ -36,12 +36,13 @@ import { abgabeImVerlauf, gesendeteEuerWerte, iabBerichtigungNoetig, jahreserkla
 import { abgabeBetrieb, euerAbgabeModus, imBetrieb } from "./euer-abgabe-betrieb.ts";
 import { euerBetriebeStand } from "./euer-betriebe-stand.ts";
 import { privateMovements } from "./entnahmen-einlagen.ts";
-import { aveuerAnlagen, euerFigures } from "./euer-figuren.ts";
+import { arbeitszimmerNebenPauschale, aveuerAnlagen, euerFigures } from "./euer-figuren.ts";
 import { euerYearJeBetrieb } from "./euer-betriebe.ts";
 import { abweichungHinweis, betriebIssues, companyDataIssues, einkunftsartIssues, taetigkeitIssues, yearIssues } from "./erklaerung-hinweise.ts";
 import { annualXml, type Checked } from "./erklaerung-xml.ts";
 import { estGewinnIssues, type EstGewinn } from "./est-gewinn.ts";
 import { euerIssues } from "./euer-hinweise.ts";
+import { sammelpostenHinweise, sammelpostenMischungImJahr } from "./sammelposten-mischung.ts";
 import type { AnnualForm, AnnualSubmitOptions, EuerYear, Issue } from "./typen.ts";
 import { ustIssues, ustYear, type UstYear } from "./ust-erklaerung.ts";
 
@@ -61,10 +62,10 @@ export async function euerYear(year: number, betrieb?: string): Promise<EuerYear
     iabEuerWerte(year),
     tagespauschaleAusschluss(year),
   ]);
-  // figures.arbeitszimmer trägt die Belege UND die Pauschale; der Betrag der Pauschale trennt beide für den Hinweis
+  // Die EÜR trägt Belege UND Pauschale auf dem Arbeitszimmer; der Betrag der Pauschale trennt beide
   const pauschaleArbeitszimmer = await jahrespauschaleBetrag(year);
   // Negative Umsatzsteuer zwischen Zahlung und Erstattung umgliedern, damit Anzeige und Übermittlung gleich sind (#933)
-  const roheFiguren: EuerFigures = { ...euerFigures(euer), ...movements, ...iab.figures };
+  const roheFiguren: EuerFigures = { ...arbeitszimmerNebenPauschale(euerFigures(euer), pauschaleArbeitszimmer), ...movements, ...iab.figures };
   const kuAbzuege = await kleinunternehmerAbzuege(year, euer.importKuAbzuege);
   if (kuAbzuege !== undefined) roheFiguren.kleinunternehmerAbzuege = kuAbzuege;
   const { figures, umgliederungen: ustUmgliederung } = euerUstUmgliedern(roheFiguren, year);
@@ -97,7 +98,7 @@ export async function euerYear(year: number, betrieb?: string): Promise<EuerYear
 
 export async function annualOverview(year: number, today: string) {
   const company = await loadCompany();
-  const [ust, history] = await Promise.all([ustYear(year), submissions(year)]);
+  const [ust, history, mischungen] = await Promise.all([ustYear(year), submissions(year), sammelpostenMischungImJahr(year)]);
   // Mit eingeschalteten Betrieben geht die Anlage EÜR je Betrieb; ein Jahr mit gemeinsamer Abgabe bleibt gemeinsam (euer-abgabe-betrieb.ts)
   const modus = await euerAbgabeModus(year);
   const bilanz = gewinnermittlungImJahr(company, year) === "bilanz";
@@ -146,7 +147,7 @@ export async function annualOverview(year: number, today: string) {
     ausVermerk: { vorauszahlungen: ustZeilen.vorauszahlungen !== undefined, abschluss: ustZeilen.abschluss !== undefined },
   };
   // Je Betrieb trägt die Gesamtzeile keine Abgabe: Übermittlung und Vermerk gehören zu den Betrieben
-  const betriebe = jeBetrieb ? await euerBetriebeStand(year, today, jeBetrieb, history, base()) : null;
+  const betriebe = jeBetrieb ? await euerBetriebeStand(year, today, jeBetrieb, history, base(), mischungen) : null;
   return {
     year,
     ust: {
@@ -167,6 +168,7 @@ export async function annualOverview(year: number, today: string) {
         ...(bilanz || modus.jeBetrieb ? [] : taetigkeitIssues(company)),
         ...betriebeAusIssues,
         ...euerIssues(euer, { vermerkt: euerVermerk !== null }),
+        ...sammelpostenHinweise(mischungen, year),
         ...abweichungHinweis("euer", euerZeilen, euerVermerk),
       ],
       sent: euerStand.sent,
@@ -188,6 +190,8 @@ export async function annualOverview(year: number, today: string) {
           betriebe: betriebe?.map((b) => ({ name: b.betrieb.name, einkunftsart: b.betrieb.einkunftsart, gewinn: b.gewinn })) ?? null,
           issues: [
             ...estGewinnIssues(company, steuergewinn, year, today, betriebe !== null),
+            // Ohne Anlage EÜR steht der Hinweis hier
+            ...(bilanz ? sammelpostenHinweise(mischungen, year) : []),
             ...(jeBetrieb?.zuordnung.betriebe.filter((b) => betriebe?.some((s) => s.betrieb.id === b.id)).flatMap(einkunftsartIssues) ?? []),
           ],
         } satisfies EstGewinn)

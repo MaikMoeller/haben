@@ -23,7 +23,7 @@ Seiten erscheinen sofort, Daten ab zwei Zeichen. Je Bereich stehen bis zu fünf 
 
 | Gruppe | Gesucht wird in |
 | --- | --- |
-| Seiten | Name der Seite und ihrer Gruppe, auch die Bereiche der Einstellungen (mit Untertext und Fachwörtern wie ERiC, DATEV, MCP oder Handelsregister), die Seiten unter Auswertungen (BWA, Kunden, Liquidität, auch über „Mindestbestand“ oder „Kontostand“) und [eigene Seiten](eigene-seiten.md), ohne [ausgeblendete Menüpunkte](einrichtung.md#bereiche-ausblenden) |
+| Seiten | Name der Seite und ihrer Gruppe, auch die Bereiche der Einstellungen (mit Untertext und Fachwörtern wie ERiC, DATEV, MCP oder Handelsregister), die Seiten unter Auswertungen (BWA, Kunden, Liquidität, Verträge, auch über „Mindestbestand“ oder „Fixkosten“) und [eigene Seiten](eigene-seiten.md), ohne [ausgeblendete Menüpunkte](einrichtung.md#bereiche-ausblenden) |
 | Kontakte, ohne archivierte | Name, Kunden- und Lieferantennummer, E-Mail, Ort, USt-IdNr. und Name und E-Mail der Ansprechpartner (in der Vergleichsform, siehe unten), DATEV-Debitor und -Kreditor, Ende der IBAN ab vier Ziffern |
 | Rechnungen | Nummer, Kunde, Bestellnummer, eigene Auftragsnummer, Betrag, Datum; Positionen (Bezeichnung, Beschreibung, Artikelnummer), Einleitung, Hinweis, Lieferscheinnummer, Text im Original-PDF bei [Fremdrechnungen](rechnungen.md#rechnungen-aus-einem-fremdsystem) und [Rechnungen aus dem Umzug](umzug.md#schritt-3-offene-posten-übernehmen) |
 | Angebote | Nummer, Kunde, Betrag, Datum; Positionen, Einleitung, Hinweis |
@@ -66,7 +66,7 @@ Eine Aktion öffnet nur das Formular, gespeichert oder gesendet wird nichts:
 
 - **Neue Rechnung**, **Neue wiederkehrende Rechnung**, **Neues Angebot**, **Neuer Kontakt**, **Neuer Dauerbeleg**, **Buchung erfassen**, **Anlage übernehmen** und **Mitarbeiter anlegen** öffnen ihre Seite zum Anlegen.
 - **Neuer Artikel**, **Neuer Textbaustein** und **Neuer Zeiteintrag** öffnen das Formular über ihrer Liste.
-- **Beleg hochladen** und **Umsätze importieren** setzen den Fokus auf **Dateien auswählen** bzw. **Datei importieren**. Die Datei wählst du dann selbst, mit `Enter` oder einem Klick. Zeigt **Bank** dabei alle Konten oder ein Konto mit **Jetzt abrufen**, fragt ein Dialog zuerst nach dem Konto.
+- **Beleg hochladen** und **Umsätze importieren** setzen den Fokus auf **Dateien auswählen** bzw. **Datei importieren**. Die Datei wählst du dann selbst, mit `Enter` oder einem Klick. Zeigt **Bank** dabei alle Konten oder ein Konto ohne **Datei importieren**, fragt ein Dialog zuerst nach dem Konto. Nimmt kein Konto eine Datei an, liegt der Fokus auf dem ersten Knopf im Seitenkopf.
 
 **Tastenkürzel anzeigen** öffnet die [Übersicht der Tastenkürzel](barrierefreiheit.md#mit-der-tastatur-bedienen), am Handy der einzige Weg dorthin.
 

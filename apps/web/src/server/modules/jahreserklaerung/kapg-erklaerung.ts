@@ -21,6 +21,7 @@ import { jahresabschluss } from "../jahresabschluss/index.ts";
 import { SPERRE, uebermitteln } from "../elster/index.ts";
 import { companyIssuesWithField, loadCompany, missingAnnualFields, type Company, type CompanyField } from "../stammdaten/index.ts";
 import { kapgErklaerungAngaben, kapgSteuernJahr, KoerperschaftError, type KapgErklaerungAngaben } from "../koerperschaft/index.ts";
+import { sammelpostenHinweise, sammelpostenMischungImJahr } from "./sammelposten-mischung.ts";
 import { jahresvermerke } from "./vermerk.ts";
 
 /*
@@ -35,11 +36,13 @@ export type KapgForm = "kst" | "gewst";
 export interface KapgHinweis {
   tone: "fehler" | "hinweis";
   text: string;
-  link?: "/einstellungen" | "/abschluss" | "#kapg-angaben";
+  link?: "/einstellungen" | "/anlagen" | "/abschluss" | "#kapg-angaben";
   /** Bereich der Einstellungen für den Link; am Handy zeigt /einstellungen ohne Bereich nur die Liste */
   bereich?: "firma";
   /** Feld der Firmendaten, in das der Link springt */
   feld?: CompanyField;
+  /** Jahr für den Link zu den Anlagen (`Issue.jahr`) */
+  jahr?: number;
   /** Sperrt nur, weil das Jahr noch läuft (`Issue.laufend`) */
   laufend?: true;
 }
@@ -54,6 +57,8 @@ interface Grundlagen {
   erklaerung: KapgErklaerungAngaben;
   closed: boolean;
   iabOffen: boolean;
+  /** Sammelposten und andere Abschreibung im selben Wirtschaftsjahr (#3923) */
+  sammelpostenMischung: Awaited<ReturnType<typeof sammelpostenMischungImJahr>>;
   iab: Awaited<ReturnType<typeof iabEuerWerte>>["figures"];
   anlagenkorrektur: number;
   /**
@@ -69,13 +74,14 @@ interface Grundlagen {
 async function grundlagen(year: number, today: string): Promise<Grundlagen | null> {
   const company = await loadCompany();
   if (!isKapitalgesellschaft(company.rechtsform)) return null;
-  const [jahr, { angaben }, abschluss, einlagekonto, iab, anlagenkorrektur] = await Promise.all([
+  const [jahr, { angaben }, abschluss, einlagekonto, iab, anlagenkorrektur, sammelpostenMischung] = await Promise.all([
     kapgSteuernJahr(year),
     kapgErklaerungAngaben(year),
     jahresabschluss(year, today),
     einlagekontoJahr(company, year),
     iabEuerWerte(year),
     iabAnlagenGewinn(year),
+    sammelpostenMischungImJahr(year),
   ]);
   return {
     company,
@@ -89,6 +95,7 @@ async function grundlagen(year: number, today: string): Promise<Grundlagen | nul
     einlagekonto,
     iab: iab.figures,
     anlagenkorrektur,
+    sammelpostenMischung,
     iabOffen: iab.offeneIabPruefungen > 0 || iab.offeneIabReste > 0,
   };
 }
@@ -108,9 +115,10 @@ function issuesFor(form: KapgForm, year: number, g: Grundlagen): KapgHinweis[] {
     })),
     ...g.abschlussFehler.map((fehler) => ({ ...fehler, tone: g.closed ? ("hinweis" as const) : ("fehler" as const), link: "/abschluss" as const })),
   ];
-  if (g.iabOffen) issues.push({ tone: "fehler", text: "Offene IAB-Pr\u00fcfungen oder abgelaufene Restbetr\u00e4ge sind zu kl\u00e4ren." });
+  if (g.iabOffen) issues.push({ tone: "fehler", text: "Offene IAB-Prüfungen oder abgelaufene Restbeträge sind zu klären." });
   if (!g.steuern) issues.push({ tone: "fehler", text: "Hebesatz und Verlustvorträge fehlen; sie stehen beim Jahresabschluss.", link: "/abschluss" });
   if (form === "kst" && g.erklaerung.anteilseigner.length === 0) issues.push({ tone: "fehler", text: "Die Anteilseigner fehlen.", link: "#kapg-angaben" });
+  if (form === "kst") issues.push(...sammelpostenHinweise(g.sammelpostenMischung, year));
   if (!g.closed) issues.push({ tone: "hinweis", text: `Echt senden lässt sich die Erklärung erst, wenn ${year} abgeschlossen ist.`, link: "/abschluss" });
   return issues;
 }

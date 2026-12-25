@@ -10,7 +10,8 @@ import { angezeigterRest, assertAngezeigterRest } from "./allocation.ts";
 import { openItems } from "./offene-posten.ts";
 import { invoiceTaxSharesWithKost1, settledOn } from "./settled-amounts.ts";
 import { bookWriteOff } from "./write-offs.ts";
-import { CashError, lockCash, nextNumber, type CashEntry } from "./cash.ts";
+import { CashError, nextNumber, type CashEntry } from "./cash.ts";
+import { lockCash } from "./cash-lock.ts";
 import { bareinnahmeKostenSchema, bareinnahmeKostenstellen, bareinnahmeSteuerSchema, bookCashIncome } from "./cash-income.ts";
 
 /*

@@ -7,8 +7,9 @@ import {
   kalenderjahrZeitraum,
   kalenderjahr,
 } from "@haben/core";
-import { and, asc, eq, isNotNull, isNull, min, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { beginnDerBuecher } from "../buchhaltung/index.ts";
 
 /*
  * Anmeldungszeitraum der Lohnsteuer-Anmeldung je Jahr (§ 41a Abs. 2 EStG): Vorschlag aus der Lohnsteuer des Vorjahres
@@ -27,17 +28,15 @@ async function lohnsteuerFuer(year: number, month: number | null, q: Db | Tx): P
 }
 
 /**
- * Grundlage des Vorschlags: Eröffnung der Betriebsstätte ist die erste Buchung in Haben, wenn es keine Eröffnungsbuchung
- * gibt (sonst bestand der Betrieb schon vorher). Die Lohnsteuer des Vorjahres kennt Haben nur, wenn es das ganze Vorjahr
- * bzw. den Betrieb ab der Eröffnung führt.
+ * Grundlage des Vorschlags: Eröffnung der Betriebsstätte ist die erste Buchung in Haben, außer die Bücher beginnen mit
+ * einer Eröffnungsbuchung (dann bestand der Betrieb schon vorher). Das Gründungsdatum zählt nicht: § 41a Abs. 2 EStG stellt
+ * auf die Betriebsstätte ab, nicht auf das Unternehmen (#3892). Die Lohnsteuer des Vorjahres kennt Haben nur, wenn es das
+ * ganze Vorjahr bzw. den Betrieb ab der Eröffnung führt.
  */
 async function turnusVorschlag(year: number, q: Db | Tx): Promise<LstaTurnusVorschlag | null> {
-  const e = schema.journalEntries;
-  const [first] = await q.select({ date: min(e.date), eroeffnung: sql<boolean>`bool_or(${e.sourceType} = 'eroeffnung')` }).from(e);
-  const start = first?.date ?? null;
+  const { date: start, eroeffnung } = await beginnDerBuecher(q);
   if (!start) return null;
-  const bekannt = !first?.eroeffnung;
-  if (!bekannt) {
+  if (eroeffnung) {
     // Ein älterer Betrieb: das Vorjahr nur, wenn Haben es ganz führt
     if (start > kalenderjahrZeitraum(year - 1).von) return null;
     return lstaTurnusVorschlag({ year, vorjahr: { lohnsteuer: await lohnsteuerFuer(year - 1, null, q), monate: 12 }, ersterVollerMonat: null });

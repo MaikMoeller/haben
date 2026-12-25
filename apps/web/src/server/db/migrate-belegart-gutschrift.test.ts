@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,6 +6,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { problems, rolledBack, tamper } from "../modules/auswertungen/test-anhaengbar.ts";
 import { testDatabaseUrl } from "../test-db.ts";
+import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 const TAG = "_belegart_gutschrift";
@@ -31,7 +32,7 @@ describe.skipIf(!testDatabaseUrl)("Migration: Belegart an festgeschriebenen Rech
     await admin.end();
     const previous = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
     try {
-      cpSync(MIGRATIONS, previous, { recursive: true });
+      kopiereMigrationen(MIGRATIONS, previous);
       const full = JSON.parse(readFileSync(join(MIGRATIONS, "meta", "_journal.json"), "utf8"));
       const idx = full.entries.findIndex((e: { tag: string }) => e.tag.endsWith(TAG));
       expect(idx).toBeGreaterThan(0);

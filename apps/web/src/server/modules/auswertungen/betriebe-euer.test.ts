@@ -568,6 +568,53 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR je Betrieb (Postgres, #484)", { t
     expect(pv.gewinn + lehre.gewinn + (await annual.euerYear(2025, betriebe.BER)).gewinn).toBe(gemeinsam.gewinn);
   });
 
+  // BMF v. 15.8.2023, Rn. 1: Die Jahrespauschale gilt die Aufwendungen „für die gesamte betriebliche und berufliche Betätigung“ ab
+  it("Jahrespauschale (Lehre) macht Belege des Arbeitszimmers in Photovoltaik nicht abziehbar (#2944)", async () => {
+    await reset("SKR04", "soll");
+    await beleg("2025-04-10", [["PV", 30_000]], "privat", "arbeitszimmer");
+    expect((await annual.euerYear(2025, betriebe.PV)).figures).toMatchObject({ arbeitszimmer: 30_000 });
+    await pauschalen.createPauschale(actor, { art: "arbeitszimmer", jahr: 2025, monate: [1, 2, 3, 4, 5, 6], kost1Id: kost.LEHRE }, TODAY);
+    const pv = await annual.euerYear(2025, betriebe.PV);
+    const lehre = await annual.euerYear(2025, betriebe.LEHRE);
+    const gemeinsam = await annual.euerYear(2025);
+    expect(pv.figures.arbeitszimmer).toBeUndefined();
+    expect(pv.figures.arbeitszimmerNichtAbziehbar).toBe(30_000);
+    expect(lehre.figures.arbeitszimmer).toBe(63_000);
+    expect(lehre.figures.arbeitszimmerNichtAbziehbar).toBeUndefined();
+    expect(gemeinsam.figures).toMatchObject({ arbeitszimmer: 63_000, arbeitszimmerNichtAbziehbar: 30_000 });
+    expect(pv.gewinn + lehre.gewinn + (await annual.euerYear(2025, betriebe.BER)).gewinn).toBe(gemeinsam.gewinn);
+  });
+
+  it("Betrieb nur mit steuerfreier Miete fürs Arbeitszimmer sperrt das Jahr neben der Jahrespauschale eines anderen Betriebs nicht (#2944)", async () => {
+    await reset("SKR04", "soll");
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 1, 2, 3]);
+    const { id } = await documents.uploadDocument(actor, { bytes, filename: "miete.jpg" });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Vermieter Beispiel",
+        supplierUstId: "",
+        invoiceNumber: "M-1",
+        documentDate: "2025-04-10",
+        dueDate: null,
+        category: "arbeitszimmer",
+        payment: "privat",
+        note: "",
+        amounts: [{ taxRate: 0, net: 30_000, tax: 0 }],
+        positions: [{ category: "arbeitszimmer", taxRate: 0, net: 30_000, kost1Id: kost.PV }],
+        asset: null,
+      } as never),
+    );
+    await documents.bookDocument(actor, id);
+    await pauschalen.createPauschale(actor, { art: "arbeitszimmer", jahr: 2025, monate: [1, 2, 3, 4, 5, 6], kost1Id: kost.LEHRE }, TODAY);
+    expect((await annual.euerYear(2025, betriebe.PV)).figures.arbeitszimmerNichtAbziehbar).toBe(30_000);
+    const stand = (await annual.annualOverview(2025, TODAY)).euer.betriebe!;
+    // Ein Betrieb, der für das Jahr zählt, muss sich auch abgeben lassen (betriebe-des-jahres.ts)
+    const pv = stand.find((b) => b.betrieb.id === betriebe.PV);
+    expect(pv?.issues.filter((i) => i.tone === "fehler")).toEqual([]);
+  });
+
   it("IAB: Abzug und Hinzurechnung je Betrieb, die Summe ist der gemeinsame Wert", async () => {
     await reset("SKR03", "ist");
     await iab.iabErfassen(actor, {
@@ -675,7 +722,30 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR je Betrieb (Postgres, #484)", { t
       };
     };
 
-    it("90 Belege, 40 Rechnungen mit Teilzahlungen und 6 Anlagen: die Invariante hält; Laufzeit je Betrieb gegen die gemeinsame EÜR", async () => {
+    /** Ergebnis, Zahl der Datenbankabfragen und Dauer (nur für die Ausgabe: Sie hängt an der Last des Rechners, #3988) */
+    async function gezaehlt<T>(f: () => Promise<T>) {
+      const { db } = await import("../../db/index.ts");
+      const abfrage = vi.spyOn(db.$client, "unsafe");
+      try {
+        const von = performance.now();
+        const wert = await f();
+        return { wert, abfragen: abfrage.mock.calls.length, ms: Math.round(performance.now() - von) };
+      } finally {
+        abfrage.mockRestore();
+      }
+    }
+
+    /** Der Durchlauf aller Betriebe ohne die Abfragen für die Zahlungen ans Finanzamt; deren Zahl wächst mit den Belegen (#3925) */
+    async function durchlauf() {
+      const { betriebeUstZahlungen } = await import("./betriebe-ust-zahlungen.ts");
+      const alles = await gezaehlt(() => jeBetrieb(2025));
+      const zahlungen = await gezaehlt(() => betriebeUstZahlungen(2025));
+      expect(zahlungen.abfragen).toBeGreaterThan(0);
+      expect(alles.abfragen).toBeGreaterThan(zahlungen.abfragen);
+      return { abfragen: alles.abfragen - zahlungen.abfragen, ms: alles.ms, zahlungenMs: zahlungen.ms };
+    }
+
+    it("90 Belege, 40 Rechnungen mit Teilzahlungen und 6 Anlagen: die Invariante hält; mehr Belege, Rechnungen und Betriebe kosten keine Abfrage mehr", async () => {
       await reset("SKR04", "ist");
       const r = zufall(484);
       const ziehe = <T>(liste: readonly T[]) => liste[Math.floor(r() * liste.length)]!;
@@ -715,26 +785,32 @@ describe.skipIf(!testDatabaseUrl)("Anlage EÜR je Betrieb (Postgres, #484)", { t
           kost1Id: ziehe([kost.BER, kost.PV, kost.LEHRE, undefined]),
         } as never);
       }
-      // Der schnellste von drei Läufen: Ein einzelner Ausreißer (Last, GC auf dem CI-Runner) sagt nichts über den Durchlauf
-      const messen = async <T>(f: () => Promise<T>, anzahl = 3) => {
-        const laeufe: { wert: T; ms: number }[] = [];
-        while (laeufe.length < anzahl) {
-          const von = performance.now();
-          const wert = await f();
-          laeufe.push({ wert, ms: Math.round(performance.now() - von) });
-        }
-        return laeufe.sort((a, b) => a.ms - b.ms)[0]!;
-      };
-      const gemeinsam = await messen(() => annual.euerYear(2025));
-      const proBetrieb = await messen(() => annual.euerYear(2025, betriebe.PV));
-      const zahlungen = await messen(async () => (await import("./betriebe-ust-zahlungen.ts")).betriebeUstZahlungen(2025));
-      const ganz = await messen(() => pruefeInvariante(2025), 1); // nur für die Ausgabe
-      console.log(
-        `Laufzeit EÜR 2025 (90 Belege, 40 Rechnungen, 6 Anlagen): gemeinsam ${gemeinsam.ms} ms, ein Betrieb (Durchlauf aller Betriebe) ${proBetrieb.ms} ms, davon Zahlungen ans Finanzamt (Stufe 2b) ${zahlungen.ms} ms, Invariante samt gemeinsamer EÜR ${ganz.ms} ms`,
-      );
+      const gemeinsam = await gezaehlt(() => annual.euerYear(2025));
       expect(gemeinsam.wert.gewinn).not.toBe(0);
-      // Die Zahlungen ans Finanzamt (höchstens 24 Voranmeldungszeiträume) kosten schon seit 2b; der Durchlauf je Betrieb selbst bleibt unter dem Dreifachen
-      expect(proBetrieb.ms - zahlungen.ms).toBeLessThan(gemeinsam.ms * 3 + 300);
+      const vorher = await durchlauf();
+      await pruefeInvariante(2025);
+      console.log(
+        `Laufzeit EÜR 2025 (90 Belege, 40 Rechnungen, 6 Anlagen): gemeinsam ${gemeinsam.ms} ms, Durchlauf aller Betriebe ${vorher.ms} ms, davon Zahlungen ans Finanzamt (Stufe 2b) ${vorher.zahlungenMs} ms`,
+      );
+
+      for (let i = 0; i < 3; i++) {
+        await beleg(
+          "2025-05-12",
+          [
+            ["PV", 10_000],
+            ["LEHRE", 5_000],
+          ],
+          "privat",
+        );
+        await rechnung("2025-06-05", 50_000, "PV", [["2025-07-01", 59_500]]);
+      }
+      expect((await durchlauf()).abfragen, "mehr Belege und Rechnungen").toBe(vorher.abfragen);
+
+      // Solange die AfA offen ist, rechnet Haben den Plan der Anlagen je Betrieb (planDerAnlagen); gebucht liest es ihn nicht mehr
+      await assets.bookDepreciation(actor, 2025, TODAY);
+      const gebucht = await durchlauf();
+      await sql`insert into betriebe (name, einkunftsart, is_fallback, created_by) values ('Verlag', 'selbstaendig', false, 'test')`;
+      expect((await durchlauf()).abfragen, "ein Betrieb mehr").toBe(gebucht.abfragen);
     }, 300_000);
   });
 

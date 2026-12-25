@@ -181,4 +181,36 @@ describe.skipIf(!testDatabaseUrl)("Markenprofile (Postgres, #245)", () => {
       "Das gewählte Markenprofil gibt es nicht mehr.",
     );
   });
+
+  it("Kostenstellen: je Feld nur eine aktive; eine gewählte bleibt nach dem Archivieren, gibt aber nichts mehr vor", async () => {
+    const { createCostCenter, setCostCenterArchived } = await import("../kostenstellen/index.ts");
+    await leeren(sql)`truncate cost_centers cascade`;
+    const kost1 = await createCostCenter(actor, { dimension: "kost1", code: "STUDIO", name: "Marke Studio" });
+    const kost2 = await createCostCenter(actor, { dimension: "kost2", code: "NORD", name: "Standort Nord" });
+    const beide = { defaultKost1Id: kost1, defaultKost2Id: kost2 };
+    const keine = { defaultKost1Id: null, defaultKost2Id: null };
+    await expect(markenprofile.markenprofilAnlegen(actor, profil({ defaultKost1Id: kost2 }))).rejects.toThrow("gehört zu KOST2");
+    await expect(markenprofile.markenprofilAnlegen(actor, profil({ defaultKost2Id: kost1 }))).rejects.toThrow("gehört zu KOST1");
+    await expect(markenprofile.markenprofilAnlegen(actor, profil({ defaultKost2Id: crypto.randomUUID() }))).rejects.toThrow("nicht gefunden");
+    const id = await markenprofile.markenprofilAnlegen(actor, profil(beide));
+    const gespeichert = async () => (await markenprofile.listMarkenprofile()).find((p) => p.id === id);
+    const imEditor = async () => (await markenprofile.markenprofileFuerEditor()).find((p) => p.id === id);
+    expect(await gespeichert()).toMatchObject(beide);
+    expect(await imEditor()).toMatchObject(beide);
+    expect(await markenprofile.markenprofilKostenstellen(db, id)).toEqual({ ...beide, gewaehlteKost1Id: kost1, gewaehlteKost2Id: kost2 });
+    expect(await markenprofile.markenprofilKostenstellen(db, null)).toEqual({ ...keine, gewaehlteKost1Id: null, gewaehlteKost2Id: null });
+
+    await setCostCenterArchived(actor, kost2, true);
+    await markenprofile.markenprofilAendern(actor, id, profil({ ...beide, phone: "" }));
+    expect(await gespeichert()).toMatchObject(beide);
+    const archiviert = { defaultKost1Id: kost1, defaultKost2Id: null, gewaehlteKost1Id: kost1, gewaehlteKost2Id: kost2 };
+    expect(await imEditor()).toMatchObject(archiviert);
+    expect(await markenprofile.markenprofilKostenstellen(db, id)).toEqual(archiviert);
+    // Ein Formular von vor den Feldern nennt sie nicht und ändert sie nicht
+    await markenprofile.markenprofilAendern(actor, id, profil());
+    expect(await gespeichert()).toMatchObject(beide);
+    await markenprofile.markenprofilAendern(actor, id, profil(keine));
+    expect(await gespeichert()).toMatchObject(keine);
+    await expect(markenprofile.markenprofilAendern(actor, id, profil({ defaultKost2Id: kost2 }))).rejects.toThrow("archiviert");
+  });
 });

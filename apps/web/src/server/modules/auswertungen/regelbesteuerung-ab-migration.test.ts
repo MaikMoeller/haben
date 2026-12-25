@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import postgres from "postgres";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import * as schema from "../../db/schema.ts";
+import { kopiereMigrationen } from "../../db/test-migrationen-kopie.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../../drizzle", import.meta.url));
 
@@ -24,7 +25,7 @@ describe.skipIf(!testDatabaseUrl)("Regelbesteuerung ab aus dem bisherigen Protok
     const initial = await setupTestDb();
     await initial.end();
     previous = mkdtempSync(join(tmpdir(), "haben-kleinunternehmer-"));
-    cpSync(migrationsFolder, previous, { recursive: true });
+    kopiereMigrationen(migrationsFolder, previous);
     const journal = join(previous, "meta", "_journal.json");
     const full = JSON.parse(readFileSync(journal, "utf8"));
     const idx = full.entries.findIndex((e: { tag: string }) => e.tag.endsWith("_kleinunternehmer_changes"));

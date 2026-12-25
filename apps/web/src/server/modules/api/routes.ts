@@ -11,6 +11,7 @@ import { createDocumentHandler, getDocumentHandler, listDocumentsHandler } from 
 import { createInvoiceHandler, deleteInvoiceHandler, getInvoiceHandler, listInvoicesHandler, updateInvoiceHandler } from "./invoices.ts";
 import { INVOICE_ATTACHMENT_ROUTES } from "./invoice-attachments.ts";
 import { INVOICE_FINALIZE_ROUTES } from "./invoice-finalize.ts";
+import { DELIVERY_NOTE_FINALIZE_ROUTES } from "./delivery-note-finalize.ts";
 import { INVOICE_DUNNING_ROUTES } from "./invoice-dunning.ts";
 import { MANDATE_ROUTES } from "./mandate.ts";
 import { NUMBERING_ROUTES } from "./nummernkreise.ts";
@@ -177,6 +178,7 @@ export const API_ROUTES: ApiRoute[] = [
   ...ORDER_CONFIRMATION_ROUTES,
   ...CONFIRMATION_INVOICE_ROUTES,
   ...DELIVERY_NOTE_ROUTES,
+  ...DELIVERY_NOTE_FINALIZE_ROUTES,
   {
     method: "GET",
     path: "/rechnungen/{id}",
@@ -194,12 +196,12 @@ export const API_ROUTES: ApiRoute[] = [
     tag: "Rechnungen",
     summary: "Rechnungsentwurf ändern",
     description:
-      "Nur solange Entwurf. Nur die genannten Felder ändern sich. lines ersetzt alle Positionen, sofern Rechnung und Positionen keine Kostenstellenzuordnung haben. Ohne lines bleiben die Zuordnungen erhalten. Die externe Referenz bleibt.",
+      "Nur solange Entwurf. Nur die genannten Felder ändern sich. lines ersetzt alle Positionen und gibt ihnen die Kostenstellen, die der Entwurf vorgibt; hat eine Position andere oder eine archivierte, geht das nur in Haben. Eine Ersatzrechnung (replacesInvoiceId) hat immer die der ersetzten. Ohne lines bleiben die Zuordnungen, außer das Markenprofil, variant oder replacesInvoiceId wechselt. Die externe Referenz bleibt.",
     requestBody: "InvoiceDraftPatch",
     responses: { 200: { schema: "Invoice", description: "Der geänderte Entwurf" } },
     errors: {
       409: "Die Rechnung ist festgeschrieben, ein Storno, eine Korrektur oder gehört zu einem Angebot oder einer Auftragsbestätigung, oder der Entwurf wurde während des Aufrufs mehrmals geändert",
-      422: "Fachlich abgelehnt, z. B. unbekannter Kontakt, lines bei einem Entwurf mit Kostenstellen oder ein Gesamtrabatt über der Summe der Positionen, auch wenn nur lines kleiner wird (issues nennt discount); ebenso Abschläge, die sich nicht abziehen lassen oder bei schluss fehlen (deducts)",
+      422: "Fachlich abgelehnt, z. B. unbekannter Kontakt, lines bei Positionen mit eigenen oder archivierten Kostenstellen oder ein Gesamtrabatt über der Summe der Positionen, auch wenn nur lines kleiner wird (issues nennt discount); ebenso Abschläge, die sich nicht abziehen lassen oder bei schluss fehlen (deducts)",
     },
     handler: updateInvoiceHandler,
   },

@@ -2,12 +2,33 @@ import { fillPlaceholders, invoiceServicePeriod, type ServicePeriodMode, type Sk
 import { lineLayout } from "./draft-line.ts";
 import type { RecurringInvoice } from "./recurring.ts";
 
+/** Was die Rechnung aus der Vorlage übernimmt; in der Vorschau aus dem Formular, solange auch ohne Kunden (#3829) */
+export type RechnungsVorlage = Pick<
+  RecurringInvoice,
+  | "contactPersonId"
+  | "paymentTermDays"
+  | "format"
+  | "intro"
+  | "note"
+  | "propertyRetention"
+  | "groupedNumbering"
+  | "taxTreatment"
+  | "exemptionReason"
+  | "taxDetails"
+  | "priceMode"
+  | "paymentMethod"
+  | "letterheadProfileId"
+  | "lines"
+  | "recurrence"
+  | "servicePeriod"
+> & { contactId: string | null };
+
 /**
  * Rechnung zu einem Termin: Leistungszeitraum und Platzhalter aus der Vorlage. Sprache und Skonto kommen wie beim
  * Anlegen im Editor aus Kunde und Firmendaten, zum Zeitpunkt der Rechnung.
  */
 export function invoiceForDate(
-  recurring: RecurringInvoice,
+  recurring: RechnungsVorlage,
   date: string,
   language: "de" | "en" = "de",
   skonto: SkontoStufe[] = [],

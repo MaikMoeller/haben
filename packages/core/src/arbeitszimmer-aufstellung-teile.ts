@@ -45,8 +45,7 @@ export interface AufstellungBelegQuelle {
 /**
  * Eine Zeile auf dem Blatt: Belegkennung und Referenz aus dem Verzeichnis, das wirksame Zahlungsdatum (null im Block „Ohne
  * Zahlung“), die Spalten Betr. netto / USt betr. / Betr. brutto / Privat brutto und daneben `betrieblich` als Betrag der
- * Zeile; ihre Summe steht ohne EÜR-Figur für E6003101 ein, und die Zeile E6003101 unter der Jahresübersicht trägt die
- * Figur aus der Anlage EÜR (#3624).
+ * Zeile; ihre Summe steht ohne EÜR-Figur für `euerAufwendungen` ein (#3624).
  */
 export interface AufstellungKostenzeile {
   belegId: string;
@@ -59,12 +58,12 @@ export interface AufstellungKostenzeile {
   steuer: Cents;
   /** Betr. brutto: netto + steuer; bei einer Zeile ohne Position aus der Buchung (ohnePosition) 0 */
   brutto: Cents;
-  /** Betrag der Zeile; ihre Summe ist der Rückfall für `e6003101`, wenn keine EÜR-Figur vorliegt; negativ bei einem Storno */
+  /** Betrag der Zeile; ihre Summe ist der Rückfall für `euerAufwendungen`, wenn keine EÜR-Figur vorliegt; negativ bei einem Storno */
   betrieblich: Cents;
   /** Anteil, der als Entnahme gebucht ist; Privat brutto */
   privat: Cents;
   konto: string;
-  /** Kennzahl der Anlage EÜR, heute immer E6003101 */
+  /** Kennzahl der Kategorie in der Anlage EÜR, heute immer E6003101; neben der Jahrespauschale gilt `aufwendungenKennzahl` */
   zeile: string;
   flaeche: AufstellungFlaeche | null;
 }
@@ -129,13 +128,10 @@ export interface AufstellungEingabe {
    */
   geschaeftsraummiete?: boolean;
   /**
-   * Betrag, den die Anlage EÜR in E6003101 führt, einschließlich einer gebuchten Jahrespauschale (#3624): ab 2024
-   * `figures.arbeitszimmer`, für 2023 die Fassung aus `euerFigurenFuerXml` mit der verbleibenden Tagespauschale.
-   * Fehlt er, gilt die Summe von `betrieblich` der Zeilen des Jahres.
+   * Betrag, den die Anlage EÜR für die tatsächlichen Aufwendungen führt, ohne die Jahrespauschale (#3624, #2944), in der
+   * Kennzahl aus `aufwendungenKennzahl`. Fehlt er, gilt die Summe von `betrieblich` der Zeilen des Jahres.
    */
-  euerArbeitszimmer?: Cents;
-  /** Betrag der gebuchten Jahrespauschale laut EÜR (`EuerYear.jahrespauschale`), in `euerArbeitszimmer` enthalten */
-  euerJahrespauschale?: Cents;
+  euerAufwendungen?: Cents;
 }
 
 export interface ArbeitszimmerAufstellung {
@@ -165,11 +161,10 @@ export interface ArbeitszimmerAufstellung {
   jahresuebersicht: { buchung: string; summe: AufstellungSummen }[];
   belege: AufstellungBeleg[];
   /**
-   * Betrag der Zeile E6003101 der Anlage EÜR (#3624): `euerArbeitszimmer` ohne die darin enthaltene Jahrespauschale;
-   * ohne EÜR-Figur die Summe von `betrieblich`. Ab 2024 die tatsächlichen Aufwendungen, für 2023 dazu die verbleibende
-   * Tagespauschale (dort kein eigenes Feld).
+   * Tatsächliche Aufwendungen laut Anlage EÜR (#3624), ohne EÜR-Figur die Summe von `betrieblich`. In E6003101 kommt für 2023
+   * die verbleibende Tagespauschale dazu (dort kein eigenes Feld); neben der Jahrespauschale stehen sie allein in E6005102.
    */
-  e6003101: Cents;
+  euerAufwendungen: Cents;
   pauschale: (AufstellungPauschale & { satz: string }) | null;
   hinweise: string[];
 }
@@ -181,12 +176,19 @@ export const PAUSCHALE_SATZ =
   "Die Jahrespauschale beträgt 1.260 € im Jahr und ermäßigt sich um 105 € für jeden vollen Kalendermonat, in dem das Arbeitszimmer nicht der Mittelpunkt der gesamten betrieblichen Tätigkeit war (§ 4 Abs. 5 Satz 1 Nr. 6b Sätze 3 und 4 EStG).";
 
 /**
- * Der Trenn-Satz für den gesperrten Fehlerfall (#3523, #3573): Pauschale und tatsächliche Kosten sind zugleich gebucht.
- * Sonst steht er nicht auf dem Blatt — die Jahrespauschale wird erst gezeigt, wenn sie gebucht ist, und dann trägt sie
- * der Pauschale-Block. Er steht vor den Blöcken, nicht als Summe darunter.
+ * Kennzahl der Anlage EÜR für die tatsächlichen Aufwendungen: abziehbar in E6003101, neben einer gebuchten Jahrespauschale nur
+ * nachrichtlich in E6005102, Spalte „nicht abziehbar“ (§ 4 Abs. 5 Satz 1 Nr. 6b Satz 3 EStG, #2944).
+ */
+export const aufwendungenKennzahl = (pauschale: { betrag: Cents } | null): "E6003101" | "E6005102" =>
+  pauschale !== null && pauschale.betrag > 0 ? "E6005102" : "E6003101";
+
+/**
+ * Der Trenn-Satz, wenn Pauschale und tatsächliche Kosten zugleich gebucht sind (#3523, #3573, #2944). Sonst steht er nicht auf dem
+ * Blatt: Die Jahrespauschale wird erst gezeigt, wenn sie gebucht ist, und dann trägt sie der Pauschale-Block. Er steht vor den
+ * Blöcken, nicht als Summe darunter.
  */
 export const TRENNSATZ =
-  "Jahrespauschale und tatsächliche Kosten stehen anstelle voneinander (§ 4 Abs. 5 Satz 1 Nr. 6b Satz 3 EStG), das Wahlrecht gilt für das Jahr (BMF v. 15.8.2023, Rn. 1). In die Zeile E6003101 gehört nur eines von beidem; gebucht sind hier beide Wege zugleich, die Jahrespauschale steht als eigener Block daneben und wird nicht zu den tatsächlichen Kosten addiert.";
+  "Jahrespauschale und tatsächliche Kosten stehen anstelle voneinander (§ 4 Abs. 5 Satz 1 Nr. 6b Satz 3 EStG), das Wahlrecht gilt für das Jahr (BMF v. 15.8.2023, Rn. 1). Gebucht ist hier beides: In der Anlage EÜR mindert nur die Jahrespauschale den Gewinn (E6003101), die tatsächlichen Kosten stehen, soweit im Jahr bezahlt, als nicht abziehbar in E6005102. Die Jahrespauschale steht als eigener Block daneben und wird nicht zu den tatsächlichen Kosten addiert.";
 
 export const NULLSUMME: AufstellungSummen = { netto: 0, steuer: 0, brutto: 0, privat: 0, gesamt: 0 };
 

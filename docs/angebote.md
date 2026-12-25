@@ -68,7 +68,7 @@ Bei größeren Aufträgen legst du im Abschnitt **Zahlungsplan** fest, in welche
 - Die letzte Zahlung ist immer der **Rest**; ihn rechnet die Schlussrechnung ab. Höchstens 12 Zahlungen.
 - Die **Fälligkeit** ist Text, etwa „Lieferung“.
 - **Vorlage übernehmen** setzt einen Plan aus den [Vorlagen](einrichtung.md#vorlagen-für-den-zahlungsplan) ein, ab Werk 30/40/30 und 50/50.
-- Der Plan steht im Angebots-PDF unter den Summen; mit **Zahlungsplan auch in der Auftragsbestätigung** auch dort.
+- Der Plan steht im Angebots-PDF unter den Summen; mit **Zahlungsplan auch in der Auftragsbestätigung** auch dort. Auf einer [Bestätigung über eine Teilmenge](#positionen-und-teilmengen-bestätigen) fehlt er, wenn er feste Beträge hat.
 
 Bei mehreren Steuersätzen teilt sich jede Zahlung anteilig auf: Bei 7.000 € zu 19 % und 3.000 € zu 7 % ergeben 30 % also 2.100 € und 900 €.
 
@@ -165,14 +165,29 @@ In den Listen haben Auftragsbestätigungen und festgeschriebene Lieferscheine **
 Eine **festgeschriebene Auftragsbestätigung** hat eine eigene Nummer, ab Werk `AB-2026-001` ([Nummernformat](einrichtung.md#nummernformat)), und ein gespeichertes PDF. Sie bucht nichts und erzeugt keine Rechnung. Du legst sie an:
 
 - **direkt** unter **Verkauf › Auftragsbestätigungen** mit Kunde, Belegdatum und Positionen wie im Rechnungseditor. Wähle Artikel aus dem Katalog oder gib sie von Hand ein. [Rabatte je Kunde](rechnungen-texte.md#rabatte-je-kunde) gelten auch hier. Die Bestellnummer des Kunden steht eingeklappt unter **Bestellung**.
-- **aus einem angenommenen Angebot** mit **Bestätigung festschreiben** unter **Antwort des Kunden**: mit der Auswahl des Kunden, Preisen, Rabatten und Lieferanschrift, auf Wunsch mit Zahlungsplan; das Belegdatum liegt frühestens am Tag der Annahme. Zu einem Angebot kann es mehrere geben.
+- **aus einem angenommenen Angebot** mit **Bestätigung festschreiben** unter **Antwort des Kunden**: mit der Auswahl des Kunden, Preisen, Rabatten und Lieferanschrift, auf Wunsch mit Zahlungsplan; das Belegdatum liegt frühestens am Tag der Annahme. Zu einem Angebot kann es mehrere geben, auch über [einzelne Positionen und Teilmengen](#positionen-und-teilmengen-bestätigen).
 - über die [REST-API](api.md#auftragsbestätigungen).
 
 Außerdem gibt es bei einem angenommenen Angebot die **Auftragsbestätigung (PDF)** auf Abruf, mit den Positionen nach der Auswahl des Kunden, datiert auf den Tag der Annahme. Sie entsteht bei jedem Abruf neu, bucht nichts und nimmt Firma und Kunde aus dem aktuellen Stand ([Pflichtangaben](rechnungen.md#pflichtangaben-einer-gmbh-oder-ug)).
 
+### Positionen und Teilmengen bestätigen
+
+Bestellt der Kunde in mehreren Schritten, etwa erst 5 und später 15 von 20 Lizenzen, legst du je Bestellung eine Bestätigung an. Im Formular steht je angenommener Position die angebotene Menge, die schon bestätigte und **Diese Bestätigung**:
+
+- Vorgeschlagen ist, was noch nicht bestätigt ist. Ist alles bestätigt, stehen dort wieder die Mengen des Angebots, für eine neue Fassung.
+- Mit Menge 0 kommt eine Position nicht auf die Bestätigung. Überschrift und Zwischensumme gehen auf die übrigen über.
+- Der Einzelpreis bleibt, der Betrag folgt der Menge; ein prozentualer Rabatt auch.
+- Mehr als angeboten geht, mit einem Hinweis.
+- Eine Position mit festem Rabattbetrag lässt sich nur mit der ganzen Menge bestätigen, ein Angebot mit festem Gesamtrabatt nur mit allen Positionen und Mengen.
+- Die Bestellnummer unter **Bestellung** ist mit der des Angebots vorbelegt; je Bestätigung änderst du sie.
+
+Lieferschein und Rechnung zur Bestätigung rechnen mit ihren Mengen.
+
+Eine festgeschriebene Bestätigung lässt sich nicht ändern. Ersetzt eine neue eine frühere, etwa 8 statt 5 Lizenzen, rechne nur die neue ab: Haben erkennt das nicht, solange beide zusammen im Angebot bleiben.
+
 ### Lieferscheine
 
-Lieferscheine legst du an einer festgeschriebenen Auftragsbestätigung an, beliebig viele, etwa für Teillieferungen, an einer festgeschriebenen Rechnung oder ohne beides (unten). Entwürfe zu einer Bestätigung und ohne sie legt auch eine Integration über die [REST-API](api.md#lieferscheine) an:
+Lieferscheine legst du an einer festgeschriebenen Auftragsbestätigung an, beliebig viele, etwa für Teillieferungen, an einer festgeschriebenen Rechnung oder ohne beides (unten). Entwürfe legt auch eine Integration über die [REST-API](api.md#lieferscheine) an; die zu einer Rechnung schreibt sie mit eigenem Recht auch [fest](api.md#lieferschein-zur-rechnung):
 
 - **Entwurf:** Er übernimmt die Positionen mit der noch offenen Menge und als Fußtext den [Standard-Textbaustein](rechnungen-texte.md#standard-je-belegart). Überschriften und Textzeilen der Bestätigung kommen mit; du siehst sie in der Vorschau und änderst sie hier nicht. Datum, Lieferdatum, Lieferanschrift (ab Werk die der Bestätigung), Mengen, je Position mit **Beschreibung ergänzen** etwa Seriennummern und den Fußtext änderst du bis zum Festschreiben; eine Position mit Menge 0 steht nicht darauf. Mehr als offen geht, mit einem Hinweis.
 - **Entwurf speichern** und **Festschreiben** stehen im Seitenkopf, am Handy in der Leiste unten, **Entwurf löschen** im Menü **⋯** daneben. **Vorschau** zeigt den Lieferschein, wie du ihn gerade eingibst, angeheftet oder als Überblendung wie bei der [Rechnung](rechnungen.md#vorschau), ohne Gestaltung. **Entwurf speichern** geht erst mit Änderungen. Bei [ungespeicherten Änderungen](rechnungen.md#ungespeicherte-änderungen) fragt Haben vor dem Verlassen nach.
@@ -210,7 +225,7 @@ Unter **Rechnungen** an der festgeschriebenen Auftragsbestätigung legt **Rechnu
 - Eine festgeschriebene [Rechnungskorrektur](rechnungen-korrigieren.md#storno-und-rechnungskorrektur) mindert das Berechnete um die Menge ihrer übernommenen Position, wenn diese je Einheit denselben Betrag nach Positions- und Gesamtrabatt zurücknimmt, den die Rechnung berechnet hat. Jeder andere Betrag ist eine Preiskorrektur und nimmt keine Menge zurück. Nimmst du eine Position zurück und legst sie in derselben Korrektur mit gleicher Bezeichnung und Einheit neu an, zählt nur die nicht neu berechnete Menge als zurückgenommen. Korrigierst du eine Teilmenge, passe auch einen festen Rabattbetrag an. Korrekturen, die mit einer älteren Version von Haben angelegt wurden, zählen nicht.
 - Beim Anlegen nimmt Haben eine Position mit festem Rabattbetrag nur mit der ganzen Menge, eine Bestätigung mit festem Gesamtrabatt nur auf einmal über alles. Änderst du danach im Entwurf die Menge, passe den Rabatt mit an.
 - Ist das Angebot der Bestätigung schon am Angebot abgerechnet (Rechnung aus dem Angebot, Abschlag oder Schlussrechnung), fehlt der Knopf, und die Karte nennt den Grund. Umgekehrt fehlen am Angebot die Knöpfe zur Rechnung, sobald es eine Rechnung zur Bestätigung gibt. Beim Festschreiben prüft Haben das noch einmal, auch für eine Ersatzrechnung nach Storno und einen Abschlag von Hand: Ist das Angebot auf dem anderen Weg schon festgeschrieben abgerechnet, lässt sich die Rechnung nicht festschreiben.
-- Gibt es zu einem Angebot mehrere Bestätigungen, gelten sie als Fassungen derselben Bestellung: Abgerechnet wird über eine von ihnen. Hat eine schon eine Rechnung, auch einen Entwurf, fehlt an den anderen der Knopf, und die Karte nennt die Bestätigung, an der du weiter abrechnest. Nach dem Storno ihrer Rechnungen geht es über eine andere.
+- Mehrere Bestätigungen zu einem Angebot rechnest du einzeln ab, solange die schon abgerechneten, auch als Entwurf, zusammen mit der nächsten an keiner Position mehr umfassen als das Angebot, wie bei [Teilaufträgen](#positionen-und-teilmengen-bestätigen). Je Position zählt die bestätigte Menge, die berechnete, wenn sie höher ist; eine Alternative zählt wie ihre Hauptposition. Was darüber hinausginge, gilt als neue Fassung derselben Bestellung: An den überschneidenden Bestätigungen fehlt der Knopf, und die Karte nennt die Bestätigung, an der du weiter abrechnest. Nach dem Storno ihrer Rechnungen geht es über eine andere. Eine ältere Bestätigung, die sich wegen gleichlautender Positionen nicht eindeutig zuordnen lässt, gilt als überschneidend.
 
 ## Aufbewahrung
 

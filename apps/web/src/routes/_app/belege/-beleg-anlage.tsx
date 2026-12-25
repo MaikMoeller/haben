@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useId } from "react";
 import { Field } from "../../../components/Field.tsx";
 import { RemoveButton } from "../../../components/LineHeader.tsx";
+import { Nutzungsdauer } from "../../../components/Nutzungsdauer.tsx";
 import { Select } from "../../../components/Select.tsx";
 import {
   type AnlageAngabe,
@@ -164,11 +165,7 @@ function Angaben({
           </select>
         )}
       </Field>
-      {usesUsefulLife(anlage.method) && (
-        <Field label="Nutzungsdauer in Jahren">
-          {(control) => <input {...control} inputMode="decimal" value={anlage.years} onChange={(e) => aendern({ years: e.target.value })} />}
-        </Field>
-      )}
+      {usesUsefulLife(anlage.method) && <Nutzungsdauer kind={anlage.kind} years={anlage.years} onYears={(years) => aendern({ years })} disabled={f.readOnly} />}
     </>
   );
 }

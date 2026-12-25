@@ -6,8 +6,8 @@ import { aufgeklappt, gehe, warteAufSeite } from "./warten.ts";
 /**
  * Konto eines verbundenen App Stores oder von Google Play (#2900), von Etsy Payments oder Amazon (#3138): Zwischen zwei Abrufen
  * steht es nicht auf „Veraltet“, solange der Abruf ohne Fehler lief. Schlägt er fehl, führen Status, Hinweis und Knopf zur
- * Verbindung unter Einstellungen › Bank. Ein Zahlungsdienstleister-Konto ohne Verbindung bleibt bei „Veraltet“ und
- * „Datei importieren“.
+ * Verbindung unter Einstellungen › Bank. Google Play, App Store und SumUp bieten nie „Datei importieren“ an (#3940):
+ * Ohne Zugang führen die Stores zur Einrichtung des Abrufs, bei SumUp werden Umsätze von Hand eingetragen.
  */
 
 const DURCHLAUF = "bank-store";
@@ -38,9 +38,9 @@ test.afterAll(async () => {
   if (verbunden) await (await verbunden).closeDatabase();
 });
 
-/** Drei Zahlungsdienstleister-Konten, deren letzter Bericht vor acht Tagen kam: App Store (Abruf vor zwei Tagen gelungen), Google Play (Abruf fehlgeschlagen) und SumUp (nur Dateien) */
+/** Drei Zahlungsdienstleister-Konten ohne Zugang, deren letzter Bericht vor acht Tagen kam: App Store, Google Play und SumUp */
 async function kontenAnlegen(): Promise<{ appstore: string; googleplay: string; sumup: string }> {
-  const { schema, withActor, encrypt } = await datenbank();
+  const { schema, withActor } = await datenbank();
   return await withActor("system:bank-store-e2e", async (tx) => {
     const konten = await tx
       .insert(schema.bankAccounts)
@@ -62,6 +62,15 @@ async function kontenAnlegen(): Promise<{ appstore: string; googleplay: string; 
         skipped: 0,
         createdAt: vor(8),
       });
+    const id = (name: string) => konten.find((k) => k.name === name)!.id;
+    return { appstore: id("App Store"), googleplay: id("Google Play"), sumup: id("SumUp") };
+  });
+}
+
+/** Zugänge der Stores: App Store mit gelungenem Abruf vor zwei Tagen, Google Play fehlgeschlagen */
+async function storesVerbinden() {
+  const { schema, withActor, encrypt } = await datenbank();
+  await withActor("system:bank-store-e2e", async (tx) => {
     // Platzhalter statt eines Schlüssels: Der Server ruft hier nichts ab (HABEN_SCHEDULER=off)
     const ciphertext = encrypt(new TextEncoder().encode("platzhalter"));
     await tx.insert(schema.storeConnections).values([
@@ -81,8 +90,6 @@ async function kontenAnlegen(): Promise<{ appstore: string; googleplay: string; 
         lastError: FEHLER,
       },
     ]);
-    const id = (name: string) => konten.find((k) => k.name === name)!.id;
-    return { appstore: id("App Store"), googleplay: id("Google Play"), sumup: id("SumUp") };
   });
 }
 
@@ -154,6 +161,66 @@ test("Store-, Etsy- und Amazon-Konto: kein „Veraltet“ nach gelungenem Abruf,
   const konten = await kontenAnlegen();
   const hinweis = page.locator(".konto-hinweis");
 
+  const zeile = (name: string) => page.locator(".verbindungen-gruppe tr").filter({ hasText: name });
+  const stand = page.locator(".page-head");
+  const dateiKnopf = page.getByRole("button", { name: "Datei importieren" });
+
+  for (const [konto, name] of [
+    [konten.appstore, "App Store"],
+    [konten.googleplay, "Google Play"],
+  ] as const)
+    await test.step(`${name} ohne Zugang: keine Datei, „Abruf einrichten“ führt zum Abschnitt`, async () => {
+      await gehe(page, `/bank?konto=${konto}`);
+      await expect(dateiKnopf).toHaveCount(0);
+      await expect(hinweis).toContainText("Richte den Abruf ein.");
+      await hinweis.getByRole("button", { name: "Abruf einrichten" }).click();
+      await expect(page).toHaveURL(/bereich=bank.*#stores$/);
+      await gehe(page, `/bank?konto=${konto}`);
+      await stand.getByRole("button", { name: "Abruf einrichten" }).click();
+      await expect(page).toHaveURL(/bereich=bank.*#stores$/);
+    });
+
+  await test.step("Ohne Konto mit Dateiimport fehlt „Datei importieren …“ auch unter „Alle Konten“", async () => {
+    await gehe(page, "/bank?konto=alle");
+    await stand.getByRole("button", { name: "Aktionen für alle Konten" }).click();
+    await expect(page.getByRole("menuitem", { name: "Alle Verbindungen" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /Datei importieren/ })).toHaveCount(0);
+  });
+
+  await test.step("Verbindungen ohne Zugang: nicht „Datei“, der Name führt zur Einrichtung", async () => {
+    await gehe(page, "/einstellungen?bereich=bank");
+    for (const name of ["App Store", "Google Play"]) await expect(zeile(name)).toContainText(`${name} · Abruf nicht eingerichtet`);
+    // Nur die Unterzeile: Die Spalte „Abruf“ nennt, woher der letzte Import kam
+    await expect(zeile("SumUp").locator(".verbindung-kennung")).toHaveText("SumUp");
+    await zeile("Google Play").getByRole("button", { name: "Google Play", exact: true }).click();
+    await expect(page).toHaveURL(/bereich=bank.*#stores$/);
+    await expect(page.getByRole("region", { name: "Google Play und App Store" })).toBeVisible();
+  });
+
+  await test.step("Von Hand zugeklappt: Name und „⋯ › Abruf einrichten“ öffnen den Abschnitt wieder, die Eingaben bleiben", async () => {
+    await aufgeklappt(details);
+    await details.getByLabel("Cloud-Storage-URI").fill("gs://entwurf");
+    const zuklappen = async () => {
+      await details.locator("summary").click();
+      await expect(details).toHaveJSProperty("open", false);
+    };
+    await zuklappen();
+    await zeile("Google Play").getByRole("button", { name: "Google Play", exact: true }).click();
+    await aufgeklappt(details);
+    await zuklappen();
+    await zeile("App Store").getByRole("button", { name: "Weitere Aktionen für App Store" }).click();
+    await page.getByRole("menuitem", { name: "Abruf einrichten" }).click();
+    await aufgeklappt(details);
+    await expect(details.getByLabel("Cloud-Storage-URI")).toHaveValue("gs://entwurf");
+  });
+
+  await test.step("„Umsätze importieren“ ohne Konto mit Dateiimport: Fokus auf dem Knopf im Seitenkopf", async () => {
+    await gehe(page, `/bank?konto=${konten.appstore}&neu=1`);
+    await expect(stand.getByRole("button", { name: "Abruf einrichten" })).toBeFocused();
+  });
+
+  await storesVerbinden();
+
   await test.step("Alle Konten: nur Google Play und SumUp brauchen die Person, App Store nicht", async () => {
     await gehe(page, "/bank?konto=alle");
     await expect(hinweis).toContainText("2 Konten brauchen dich: Google Play (Fehlgeschlagen) und SumUp (Veraltet).");
@@ -162,11 +229,11 @@ test("Store-, Etsy- und Amazon-Konto: kein „Veraltet“ nach gelungenem Abruf,
   await test.step("App Store: Abruf vor zwei Tagen, Bericht vor acht: kein Status, kein Hinweis, kein „Jetzt abrufen“ am Konto", async () => {
     await gehe(page, `/bank?konto=${konten.appstore}`);
     await expect(hinweis).toHaveCount(0);
-    const stand = page.locator(".page-head");
     await expect(stand).toContainText(/App Store · \d\d\.\d\d\./);
     await expect(stand.getByRole("button", { name: "Jetzt abrufen" })).toHaveCount(0);
-    // Dateien bleiben möglich: Ein Store-Konto kann zusätzlich Berichte von Hand bekommen
-    await expect(stand.getByRole("button", { name: "Datei importieren" })).toBeVisible();
+    // Die Berichte kommen nur über den Abruf (#3940)
+    await expect(dateiKnopf).toHaveCount(0);
+    await expect(stand.getByRole("button", { name: "Verbindung bearbeiten" })).toBeVisible();
   });
 
   await test.step("Google Play: „Fehlgeschlagen“, der Knopf im Hinweis führt zur Store-Verbindung", async () => {
@@ -181,14 +248,18 @@ test("Store-, Etsy- und Amazon-Konto: kein „Veraltet“ nach gelungenem Abruf,
     await expect(details.getByText(FEHLER)).toBeVisible();
   });
 
-  await test.step("SumUp ohne Verbindung: „Veraltet“ mit Datei wie bisher", async () => {
+  await test.step("SumUp: „Veraltet“, neue Umsätze von Hand statt aus einer Datei", async () => {
     await gehe(page, `/bank?konto=${konten.sumup}`);
     await expect(hinweis).toContainText("SumUp: Der letzte Stand ist vom");
-    await expect(hinweis).toContainText("Importiere eine neuere Datei oder verbinde das Konto.");
-    await expect(hinweis.getByRole("button", { name: "Datei importieren" })).toBeVisible();
+    await expect(hinweis).toContainText("Trag neue Umsätze von Hand ein.");
+    await expect(dateiKnopf).toHaveCount(0);
+    await expect(stand.getByRole("button", { name: "Umsatz eintragen …" })).toBeVisible();
+    await hinweis.getByRole("button", { name: "Umsatz eintragen …" }).click();
+    const dialog = page.getByRole("dialog", { name: "Umsatz eintragen" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Abbrechen" }).click();
   });
 
-  const zeile = (name: string) => page.locator(".verbindungen-gruppe tr").filter({ hasText: name });
   await test.step("Verbindungen: Store-Konten ohne Abruf am Konto, Google Play mit dem Knopf zur Store-Verbindung", async () => {
     await gehe(page, "/einstellungen?bereich=bank");
     await expect(zeile("Google Play")).toContainText("Fehlgeschlagen");
@@ -197,6 +268,17 @@ test("Store-, Etsy- und Amazon-Konto: kein „Veraltet“ nach gelungenem Abruf,
     await expect(zeile("App Store")).not.toContainText("Veraltet");
     for (const store of ["App Store", "Google Play"]) await expect(page.getByRole("button", { name: `${store} jetzt abrufen` })).toHaveCount(0);
     await expect(zeile("SumUp")).toContainText("Veraltet");
+  });
+
+  await test.step("SumUp mit externer Quelle: weder von Hand noch Datei, der Hinweis nennt die Quelle", async () => {
+    const { schema, withActor } = await datenbank();
+    await withActor("system:bank-store-e2e", async (tx) => {
+      await tx.insert(schema.importSources).values({ bankAccountId: konten.sumup, provider: "e2e-dienst", externalAccountId: "e2e", accountKind: "psp" });
+    });
+    await gehe(page, `/bank?konto=${konten.sumup}`);
+    await expect(hinweis).toContainText("Die Umsätze liefert eine externe Quelle. Prüfe den Dienst.");
+    await expect(hinweis.getByRole("button")).toHaveCount(0);
+    await gehe(page, "/einstellungen?bereich=bank");
   });
 
   await test.step("Auch nach dem Zuklappen öffnet die Schaltfläche die Store-Verbindung wieder", async () => {
@@ -235,7 +317,6 @@ test("Store-, Etsy- und Amazon-Konto: kein „Veraltet“ nach gelungenem Abruf,
   await test.step("Etsy Payments: Abruf vor zwei Tagen, letzter Import vor 20, Frist 14 Tage: kein Status, kein „Jetzt abrufen“ am Konto", async () => {
     await gehe(page, `/bank?konto=${markt.etsy}`);
     await expect(hinweis).toHaveCount(0);
-    const stand = page.locator(".page-head");
     await expect(stand).toContainText(/Etsy · \d\d\.\d\d\./);
     await expect(stand.getByRole("button", { name: "Jetzt abrufen" })).toHaveCount(0);
     await expect(stand.getByRole("button", { name: "Datei importieren" })).toBeVisible();

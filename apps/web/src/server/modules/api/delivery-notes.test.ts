@@ -279,6 +279,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für Lieferscheine (Postgres)", () =
     expect((await stand(ab.id)).lines).toEqual([
       {
         position: 1,
+        quotePosition: null,
         description: "Bausatz Alpha",
         itemNumber: "",
         unit: "Stk.",
@@ -292,6 +293,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für Lieferscheine (Postgres)", () =
       },
       {
         position: 2,
+        quotePosition: null,
         description: "Handbuch",
         itemNumber: "",
         unit: "Stk.",

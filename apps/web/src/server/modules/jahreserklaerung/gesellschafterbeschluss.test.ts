@@ -126,6 +126,7 @@ describe.skipIf(!testDatabaseUrl)("Gesellschafterprotokoll (Postgres)", () => {
     const v = (await mod.beschlussStand(2025)).vorlagen[0]!;
     expect(v.snapshot).toMatchObject({ year: 2025, ergebnisvortrag: -250000, jahresergebnis: -100000, neuerVortrag: -350000, bilanzsumme: 2250000 });
     const original = await mod.beschlussDatei(id, "vorlage");
+    expect(original!.filename).toBe("Gesellschafterbeschluss-2025.pdf");
     expect(original!.bytes.subarray(0, 5).toString()).toBe(Buffer.from("%PDF-").toString());
     await sql`update company set name='Neuer Firmenname' where id=1`;
     expect((await mod.beschlussStand(2025)).vorlagen[0]!.snapshot.firma.name).toBe("Nordlicht GmbH");

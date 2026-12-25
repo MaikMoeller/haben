@@ -1,5 +1,5 @@
 import { discountFromColumns, formatExchangeRate, istTabellenkurs } from "@haben/core";
-import { asc, isNotNull } from "drizzle-orm";
+import { isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
@@ -37,14 +37,14 @@ export const externalReferenceSchema = z.object({
 
 export type ExternalReference = z.infer<typeof externalReferenceSchema>;
 
-/** Alle Quellen, aus denen schon Rechnungen kommen, für die Wahl beim Recht rechnungen:festschreiben (#1918) */
-export async function externalInvoiceSources(): Promise<string[]> {
-  const rows = await db
-    .selectDistinct({ source: schema.invoices.externalSource })
-    .from(schema.invoices)
-    .where(isNotNull(schema.invoices.externalSource))
-    .orderBy(asc(schema.invoices.externalSource));
-  return rows.flatMap((row) => (row.source ? [row.source] : []));
+/** Alle Quellen, aus denen schon Rechnungen oder Lieferscheine kommen, für die Wahl bei den Rechten je Quelle (#1918, #3646) */
+export async function externalDocumentSources(): Promise<string[]> {
+  const rows = await Promise.all(
+    [schema.invoices, schema.deliveryNoteDrafts, schema.deliveryNotes].map((table) =>
+      db.selectDistinct({ source: table.externalSource }).from(table).where(isNotNull(table.externalSource)),
+    ),
+  );
+  return [...new Set(rows.flat().flatMap((row) => (row.source ? [row.source] : [])))].sort();
 }
 
 /**

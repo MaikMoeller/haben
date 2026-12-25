@@ -116,7 +116,10 @@ async function profilUebernehmen(
 ): Promise<string> {
   const settings = einstellungen(profil, arten);
   const name = profil.name || "Standard";
-  const angaben = { ...geprueft(markenprofilSchema.omit({ name: true }), profil, `Markenprofil ${name}`), ...versand };
+  const angaben = {
+    ...geprueft(markenprofilSchema.omit({ name: true, defaultKost1Id: true, defaultKost2Id: true }), profil, `Markenprofil ${name}`),
+    ...versand,
+  };
   if (await bankverbindungProblem(tx, angaben.bankverbindungId)) throw new UebernahmeError("Das Zahlungskonto des Markenprofils fehlt in der Datei.");
   const profiles = schema.letterheadProfiles;
   if (!profil.isDefault) {

@@ -1,6 +1,5 @@
-import { reportInternalError, isUniqueViolation, UserError, userMessage } from "../../errors.ts";
+import { reportInternalError, isUniqueViolation, userMessage } from "../../errors.ts";
 import {
-  invoiceDueDate,
   invoiceRecurrenceDueDate,
   invoiceRecurrenceSchedule,
   RECURRING_CALENDAR_ERROR,
@@ -8,17 +7,17 @@ import {
   RECURRENCE_KEYS,
   type Recurrence,
   recurrenceParts,
-  zahlungsVorgabe,
 } from "@haben/core";
 import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
-import { hasRecurringCostCenter, pruefeVorlagenKostenstellen } from "./recurring-cost-centers.ts";
-import { invoiceForDate } from "./recurring-invoice-for-date.ts";
+import { hatKostenstellenwahl, pruefeVorlagenKostenstellen } from "./recurring-cost-centers.ts";
+import { RecurringError } from "./recurring-error.ts";
 import { planRecurringRun } from "./recurring-schedule.ts";
 import { recurringInputSchema, type recurringPatchSchema, type RecurringInput } from "./recurring-schema.ts";
-import { contactPersonProblem, contactRoleProblem, loadCompany, markenprofilProblem, validMandateOn, type Company } from "../stammdaten/index.ts";
+import { rechnungenZurVorlage } from "./recurring-termin.ts";
+import { contactPersonProblem, contactRoleProblem, loadCompany, markenprofilProblem } from "../stammdaten/index.ts";
 import { effectivePriceMode } from "./draft-schema.ts";
 import { createDraft } from "./invoice-drafts.ts";
 import { finalizeInvoice } from "./invoice-finalize.ts";
@@ -31,8 +30,6 @@ export { invoiceForDate } from "./recurring-invoice-for-date.ts";
 export { recurringInputSchema, type RecurringInput } from "./recurring-schema.ts";
 
 export type RecurringInvoice = typeof schema.recurringInvoices.$inferSelect;
-
-export class RecurringError extends UserError {}
 
 export class RecurringConflict extends RecurringError {}
 
@@ -73,11 +70,11 @@ function values(raw: RecurringInput) {
   };
 }
 
-/** Vorlagen mit dem Namen des Kunden; mit `id` nur diese. Bei gleichem Termin nach Namen und id, sonst hinge die Reihenfolge an der Tabelle */
+/** Vorlagen mit Name und Markenprofil des Kunden; mit `id` nur diese. Bei gleichem Termin nach Namen und id, sonst hinge die Reihenfolge an der Tabelle */
 export async function listRecurring(id?: string) {
   const r = schema.recurringInvoices;
   return db
-    .select({ recurring: r, contactName: schema.contacts.name })
+    .select({ recurring: r, contactName: schema.contacts.name, contactLetterheadProfileId: schema.contacts.letterheadProfileId })
     .from(r)
     .innerJoin(schema.contacts, eq(schema.contacts.id, r.contactId))
     .where(id ? eq(r.id, id) : undefined)
@@ -142,7 +139,7 @@ export async function updateRecurring(actor: string, id: string, input: Recurrin
 export function patchPausedRecurring(actor: string, id: string, input: z.output<typeof recurringPatchSchema>) {
   return saveRecurringUpdate(actor, id, (previous) => {
     if (previous.active) throw new RecurringConflict("Aktivierte Vorlagen lassen sich nur in Haben ändern.");
-    if (input.lines && hasRecurringCostCenter(previous.lines)) {
+    if (input.lines && hatKostenstellenwahl(previous.lines)) {
       throw new RecurringError("Die REST-API überträgt keine Kostenstellen. Bearbeite die Positionen dieser Vorlage in Haben.");
     }
     if (input.nextDate !== undefined || input.endDate !== undefined) {
@@ -248,29 +245,6 @@ export async function deleteRecurring(actor: string, id: string): Promise<boolea
   });
 }
 
-/**
- * Mandat für die Rechnung eines Termins: das jüngste, das am Einzugstag (Fälligkeit) gilt. Ohne gültiges Mandat entsteht
- * keine Rechnung; der Fehler steht an der Vorlage und der Termin wird beim nächsten Lauf nachgeholt. Liegt der Einzugstag
- * eines nachgeholten Termins schon zurück, zählt das am Tag des Laufs gültige Mandat; sonst bliebe die Vorlage mit einem
- * nach diesem Tag unterschriebenen Mandat für immer stehen. Den Einzugstag prüft dann das Festschreiben.
- */
-async function mandateForRun(recurring: RecurringInvoice, date: string, today: string, bundesland: Company["bundesland"]): Promise<string> {
-  const dueDate = invoiceDueDate(date, recurring.paymentTermDays, bundesland);
-  const mandate = (await validMandateOn(recurring.contactId, dueDate)) ?? (dueDate < today ? await validMandateOn(recurring.contactId, today) : null);
-  if (mandate) return mandate.id;
-  const [contact] = await db.select({ name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, recurring.contactId));
-  throw new RecurringError(`Kein gültiges Lastschriftmandat für ${contact?.name ?? "den Kunden"} am ${dueDate.split("-").reverse().join(".")}`);
-}
-
-/**
- * Vorlage für die Rechnungen eines Laufs: ohne den Ansprechpartner, wenn er inzwischen deaktiviert ist, wie beim Kopieren
- * einer Rechnung. An der Vorlage bleibt er stehen und gilt wieder, sobald er aktiv ist (#3465).
- */
-async function mitAktivemAnsprechpartner(recurring: RecurringInvoice): Promise<RecurringInvoice> {
-  const problem = await contactPersonProblem(db, recurring.contactId, recurring.contactPersonId);
-  return problem ? { ...recurring, contactPersonId: null } : recurring;
-}
-
 export interface RunResult {
   created: number;
   finalized: number;
@@ -287,29 +261,19 @@ function describe(error: unknown): string {
 
 async function runOne(recurring: RecurringInvoice, today: string, umsatzStand: UmsatzStand, result: RunResult): Promise<void> {
   let lastError: string | null = null;
-  // Sprache und Skonto aus dem Kontakt, wie beim Anlegen im Editor
-  const [contact] = await db
-    .select({ language: schema.contacts.language, skonto: schema.contacts.skonto })
-    .from(schema.contacts)
-    .where(eq(schema.contacts.id, recurring.contactId));
   const company = await loadCompany();
   const { dates, nextDate, active, calendarError } = planRecurringRun(recurring, today, company.bundesland);
-  // Bei Lastschrift kein Skonto: eingezogen wird der volle Betrag
-  const skonto = recurring.paymentMethod === "lastschrift" ? [] : zahlungsVorgabe(company, contact, recurring.paymentTermDays).skonto;
-  const vorlage = await mitAktivemAnsprechpartner(recurring);
+  const rechnungAm = await rechnungenZurVorlage(recurring, company, today);
   for (const date of dates) {
     const [existing] = await db
       .select({ id: schema.invoices.id })
       .from(schema.invoices)
       .where(and(eq(schema.invoices.recurringId, recurring.id), eq(schema.invoices.recurringDate, date)));
     if (existing) continue;
-    const mandateId = recurring.paymentMethod === "lastschrift" ? await mandateForRun(recurring, date, today, company.bundesland) : null;
+    const rechnung = await rechnungAm(date);
     let draftId: string;
     try {
-      const draft = await createDraft(RECURRING_ACTOR, invoiceForDate(vorlage, date, contact?.language, skonto, mandateId), {
-        recurringId: recurring.id,
-        recurringDate: date,
-      });
+      const draft = await createDraft(RECURRING_ACTOR, rechnung, { recurringId: recurring.id, recurringDate: date });
       draftId = draft.id;
       result.created++;
     } catch (error) {

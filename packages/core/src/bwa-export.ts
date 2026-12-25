@@ -118,15 +118,9 @@ export function bwaSpalten(e: BwaExport): { zeitraum: string; vergleich: string 
 export const bwaExportZeilen = (e: BwaExport): BwaExportZeile[] => sichtbareZeilen(e.zeilen, e.leer);
 
 /**
- * Dateiname nach dem Schema aus #2535, der Betrieb hinten: „BWA-2026-03-Muster-GmbH“, „BWA-2026-Q1-…“, „BWA-2026-…“, ein freier
- * Zeitraum mit beiden Tagen „BWA-2026-01-15-bis-2026-02-10-…“; der Vergleich steht nicht darin. `firma` ist der Name aus den
- * Firmendaten, schon dateisicher (fileSafe aus @haben/dokumente); leer fehlt er.
+ * Zeitraum in Dateinamen nach dem Schema aus #2535, für BWA, Kassenbuch, Saldenliste und Kontenblatt: „2026“, „2026-03“ oder
+ * „2026-Q1“, wenn er genau ein Kalenderjahr, ein Monat oder ein Quartal ist, sonst beide Tage: „2026-01-15-bis-2026-02-10“
  */
-export function bwaDateiname(z: Zeitraum, endung: "csv" | "pdf", firma: string): string {
-  return `BWA-${zeitraumImDateinamen(z)}${firma ? `-${firma}` : ""}.${endung}`;
-}
-
-/** Jahr, Monat oder Quartal, wenn der Zeitraum genau eins davon ist, sonst beide Tage */
 export function zeitraumImDateinamen(z: Zeitraum): string {
   const [vj, vm, vt] = z.von.split("-").map(Number) as [number, number, number];
   const [bj, bm, bt] = z.bis.split("-").map(Number) as [number, number, number];

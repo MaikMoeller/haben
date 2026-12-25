@@ -26,6 +26,9 @@ const karte = (k: Partial<Kontokarte> = {}): Kontokarte => ({
   status: null,
   zugang: null,
   fehler: null,
+  ohneDatei: false,
+  einrichten: null,
+  externeQuelle: false,
   ...k,
 });
 const abruf = (a: Partial<KontoAbruf> = {}) =>
@@ -110,6 +113,43 @@ describe("Aktionen des gewählten Kontos im Seitenkopf", () => {
     const html = kopf(karte());
     expect(html).toContain('id="bank-datei-import"');
     expect(html).toContain("Datei importieren");
+  });
+
+  it.each(["googleplay", "appstore"])("%s ohne Zugang: „Abruf einrichten“ statt „Datei importieren“ (#3940)", (einrichten) => {
+    const k = karte({ ohneDatei: true, einrichten });
+    expect(punkte(k, abruf(), false).map((p) => p.label)).toEqual([
+      "Abruf einrichten",
+      "Umsatz eintragen …",
+      "Kontoauszüge",
+      "Name und Zweck …",
+      "Alle Verbindungen",
+    ]);
+    const html = kopf(k);
+    expect(html).toContain("Abruf einrichten");
+    expect(html).not.toContain("Datei importieren");
+    expect(html).not.toContain('id="bank-datei-import"');
+  });
+
+  it("Store mit Zugang: „Verbindung bearbeiten“ als Knopf, einmal, ohne Datei (#3940)", () => {
+    const k = karte({ ohneDatei: true, zugang: { art: "store", verbindungId: "appstore" } });
+    expect(punkte(k, abruf(), false).map((p) => p.label)).toEqual([
+      "Verbindung bearbeiten",
+      "Umsatz eintragen …",
+      "Kontoauszüge",
+      "Name und Zweck …",
+      "Alle Verbindungen",
+    ]);
+  });
+
+  it("SumUp: „Umsatz eintragen …“ als Knopf statt „Datei importieren“ (#3940)", () => {
+    const html = kopf(karte({ ohneDatei: true }));
+    expect(html).toContain("Umsatz eintragen …");
+    expect(html).not.toContain("Datei importieren");
+  });
+
+  it("ohne Datei und ohne Eintragen von Hand: kein Knopf, nur das Menü (#3940)", () => {
+    // Stillgelegtes Konto, das von Hand nichts mehr annimmt
+    expect(kopf(karte({ id: "zu", ohneDatei: true })).match(/<button/g)).toHaveLength(1);
   });
 
   it("gesperrter Abruf nennt seinen Grund am Knopf", () => {

@@ -9,8 +9,10 @@ import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 export interface Numbering {
   kind: "rechnung" | "angebot" | "auftragsbestaetigung" | "lieferschein";
+  date: string;
   year: number;
   running: boolean;
+  monthly: boolean;
   last: number;
   next: string;
 }
@@ -27,10 +29,10 @@ export function NumberingCard({ numbering, contactId }: { numbering: Numbering; 
   const router = useRouter();
   const save = useServerFn(saveNextNumber);
   const { busy, notice, run } = useAction();
-  const stand = numbering.running ? "Zähler läuft weiter" : numbering.year;
+  const stand = numbering.running ? "Zähler läuft weiter" : numbering.monthly ? numbering.date.slice(0, 7) : numbering.year;
   const title = contactId
     ? `${TITLE[numbering.kind]} dieses Kunden (${stand})`
-    : `${TITLE[numbering.kind]} ${numbering.running ? "(Zähler läuft weiter)" : numbering.year}`;
+    : `${TITLE[numbering.kind]} ${numbering.running ? "(Zähler läuft weiter)" : numbering.monthly ? `(${stand})` : numbering.year}`;
   const id = `numbering-${numbering.kind}${contactId ? `-${contactId}` : ""}`;
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {

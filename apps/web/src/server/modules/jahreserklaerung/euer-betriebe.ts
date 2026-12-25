@@ -11,7 +11,7 @@ import {
 import { db } from "../../db/index.ts";
 import { privateMovementsJeBetrieb } from "./entnahmen-einlagen.ts";
 import { kleinunternehmerAbzuege } from "./euer-ku.ts";
-import { aveuerAnlagen, euerFigures } from "./euer-figuren.ts";
+import { arbeitszimmerNebenPauschale, aveuerAnlagen, euerFigures } from "./euer-figuren.ts";
 import { AnnualError } from "./fehler.ts";
 import type { EuerYear } from "./typen.ts";
 
@@ -46,7 +46,8 @@ export async function euerYearJeBetrieb(year: number, betrieb: string, vorab?: J
       rueckfall ? pendingLeasedVehicles(year) : 0,
     ]);
   const eigene = assets.filter((a) => imBetrieb(a.id));
-  const roheFiguren: EuerFigures = { ...euerFigures(euer), ...(bewegungen.get(betrieb) ?? {}), ...iab.figures };
+  const eigeneFiguren = arbeitszimmerNebenPauschale(euerFigures(euer), jahrespauschale, await jahrespauschaleBetrag(year));
+  const roheFiguren: EuerFigures = { ...eigeneFiguren, ...(bewegungen.get(betrieb) ?? {}), ...iab.figures };
   const kuAbzuege = rueckfall ? await kleinunternehmerAbzuege(year, euer.importKuAbzuege) : undefined;
   if (kuAbzuege !== undefined) roheFiguren.kleinunternehmerAbzuege = kuAbzuege;
   const { figures, umgliederungen } = euerUstUmgliedern(roheFiguren, year);

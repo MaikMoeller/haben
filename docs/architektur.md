@@ -72,7 +72,8 @@ Dazu aus [bausteine](entwicklung.md#pakete-aus-bausteine): `@speicherstadt/auth-
 
 - `inland`: Ländercode der Installation ([ISO 3166-1](https://www.iso.org/iso-3166-country-codes.html)). Mit ihm vergleichen die Prüfungen der Ausgangsbelege Kundenland und Leistungsort (`treatmentIssues`, `outgoingTaxIssues` verlangen ihn), die Shop-Anbindung das Land der Store-Gesellschaft. Er ist die Vorgabe für neue Kontakte (Formular, REST) und Lieferanschriften und das Ausstellerland (BT-40) neuer Belege; die E-Rechnung prüft gegen dieses Ausstellerland, und eine Anschrift dort bekommt keine Länderzeile. Festgeschriebene Belege behalten ihr Land. CSV- und DATEV-Import und der SQL-Default von `contacts.land` bleiben bei `DE`.
 - `firmenPlz` und `eigeneUstId`: Format der PLZ beider Firmenanschriften und der eigenen USt-IdNr. für Formular und Server ([Firmendaten](einrichtung.md#firmendaten)).
-- `kilometergeld`: Vorgaben für Fahrten ([#2359](https://github.com/Speicherstadt/haben/issues/2359)).
+- `kilometergeld`: Vorgaben für Fahrten ([#2359](https://github.com/Speicherstadt/haben/issues/2359)), samt Kurztext der Kachel „Fahrten“.
+- `entfernungspauschale`: ob es unter **Pauschalen** die Wege zur Betriebsstätte gibt. Ohne sie bietet Haben die Art nicht an und bucht sie nicht; vorhandene Einträge bleiben sichtbar und stornierbar.
 
 Die Regeln zur USt-IdNr. des Kunden, zu § 19 und § 13b UStG gehören nicht zu `Land`.
 
@@ -335,6 +336,7 @@ Haben hat keine Job-Queue. Ein Nitro-Plugin (`server/plugins/scheduler.ts`) star
 | Dauerbelege als Beleg „Zu prüfen“ (`belege/dauerbelege-lauf.ts`), gebucht wird nichts | stündlich | `system:dauerbelege` |
 | Kontoabruf über Enable Banking und FinTS (`bank/bank-sync.ts`, `fints-abruf.ts`); verlangt FinTS eine TAN, wartet die Verbindung | je Verbindung höchstens alle 20 Stunden, auch nach einem Fehler (PSD2 erlaubt nur wenige Zugriffe ohne den Nutzer) | `system:bankabruf` |
 | Eindeutige Zahlungseingänge auf ihre Ausgangsrechnung buchen (`bank/auto-zuordnung.ts`), nur für Konten mit eingeschalteter [Automatik](bank.md#eindeutige-zahlungseingänge-automatisch-zuordnen), über denselben Weg wie „Bestätigen“ | stündlich und nach jedem Abruf oder Import, nicht nach einer Lieferung über die REST-API | `system:bank-zuordnung` |
+| Eindeutige Rücklastschriften buchen (`bank/auto-ruecklastschrift.ts`), an denselben [Bankkonten](bank.md#rücklastschrift-automatisch-zuordnen), über denselben Weg wie „Rechnung wieder öffnen“ | stündlich und nach jedem Abruf oder Import, nicht nach einer Lieferung über die REST-API | `system:bank-zuordnung` |
 | PayPal-Gebühren auf die Nebenkosten des Geldverkehrs buchen (`bank/auto-gebuehren.ts`), nur für PayPal-Konten mit eingeschalteter [Automatik](bank-zahlungsdienstleister.md#paypal-gebühren-automatisch-buchen) | stündlich und nach jedem Abruf oder Import | `system:bank-zuordnung` |
 | Umrechnungskurse des BMF, Umrechnung offener Belege und Entwürfe, danach Buchen der wartenden Belege | stündlich | `system:kurse` |
 | Bestätigung der USt-IdNrn. beim BZSt (`runDueUstIdPruefung`) | höchstens einmal am Tag | `system:ustid` |

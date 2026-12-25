@@ -37,6 +37,10 @@ describe("Prüfung des Mitarbeiterformulars", () => {
     });
   });
 
+  it("nimmt kein Geburtsdatum nach heute an, auch kein schon gespeichertes (#3972)", () => {
+    expect(fehlerVon({ geburtsdatum: "2099-04-01" })).toEqual({ geburtsdatum: expect.stringMatching(/^Wähle einen Tag bis zum \d\d\.\d\d\.\d{4}\.$/) });
+  });
+
   it("meldet einen ungültigen Betrag wie jedes Betragsfeld (#1242)", () => {
     expect(pruefen({}, { monatsgehalt: "viel" }).fehler.monatsgehalt).toBe("Trag den Betrag ein, etwa 1.234,56.");
     expect(pruefen({}, { monatsgehalt: "3.000 Euro" }).fehler.monatsgehalt).toBe("Trag den Betrag ein, etwa 1.234,56.");

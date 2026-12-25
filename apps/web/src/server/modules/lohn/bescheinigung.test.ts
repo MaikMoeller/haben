@@ -1,11 +1,18 @@
 import type { ElsterClient } from "@haben/elster";
 import type postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { LeseAnfrage } from "../../lese-route.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { beimSendenBeendet } from "../elster/test-abbruch.ts";
 import { klaeren } from "../finanzamt/test-klaeren.ts";
 import { EricGeprueftClient } from "../../test-eric.ts";
 import type { EmployeeInput } from "./employees.ts";
+
+// Die Tests zum Dateinamen rufen die Route als Inhaber auf
+vi.mock("../../rollen.ts", async (original) => ({
+  ...(await original<typeof import("../../rollen.ts")>()),
+  requireUser: async () => ({ id: "test-user", name: "Inhaber", email: "inhaber@example.de", role: "inhaber" }),
+}));
 
 /*
  * Lohnsteuerbescheinigung mit Postgres (docs/lohn-plan.md, PR 7): Werte aus den festgeschriebenen Abrechnungen, Vermerk
@@ -190,7 +197,7 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuerbescheinigung (Postgres)", () => {
 
     // Der Ausdruck nennt das Transferticket
     const pdf = await lohn.lstbAusdruck(id, 2026, heute);
-    expect(pdf?.filename).toBe("Lohnsteuerbescheinigung-2026-Erika-Muster.pdf");
+    expect(pdf?.filename).toBe("Lohnsteuerbescheinigung-2026-Erika-Muster-Nordlicht-Software-GmbH.pdf");
     expect(Buffer.from(pdf!.pdf).subarray(0, 5).toString("latin1")).toBe("%PDF-");
 
     // Historie nur anhängbar, mit Audit-Log
@@ -227,6 +234,55 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuerbescheinigung (Postgres)", () => {
       ["korrektur", "portal", null],
       ["storno", "portal", null],
     ]);
+  }, 120_000);
+
+  it("Dateiname des Ausdrucks: Entwurf ohne Betrieb, übermittelt mit dem Namen aus der Übermittlung (#2535)", async () => {
+    await firma("SKR04", "ist");
+    await sql`update company set name = ${'Müller · "Bau"\r\n& Söhne; ../GmbH & Co. KG.'}`;
+    const id = await lohn.saveEmployee(actor, null, { ...GGF, vorname: "„Erika“", nachname: "Groß (jun.)" });
+    const zweiter = await lohn.saveEmployee(actor, null, ZWEITER_GGF);
+    for (const m of [1, 2, 3]) await abrechnen(2026, m);
+    const { Route } = await import("../../../routes/api/lohn/bescheinigung.$id.$jahr.ts");
+    const { handlers } = Route.options.server as { handlers: { GET: (args: LeseAnfrage<"id" | "jahr">) => Promise<Response> } };
+    const ausdruck = async (wer = id) => {
+      const antwort = await handlers.GET({ request: new Request(`http://localhost/api/lohn/bescheinigung/${wer}/2026`), params: { id: wer, jahr: "2026" } });
+      expect(antwort.status).toBe(200);
+      const header = antwort.headers.get("Content-Disposition")!;
+      expect(header).toMatch(/^attachment; filename\*=UTF-8''[A-Za-z0-9\-._~!%]+$/);
+      return { pdf: Buffer.from(await antwort.arrayBuffer()), filename: decodeURIComponent(header.split("''")[1]!) };
+    };
+    expect((await ausdruck()).filename).toBe("Lohnsteuerbescheinigung-2026-Erika-Groß-jun-Entwurf.pdf");
+
+    await lohn.vermerkeLstb(actor, { employeeId: id, year: 2026, art: "neu", datum: heute, transferTicket: "et1" }, heute);
+    const vorher = await ausdruck();
+    expect(vorher.filename).toBe("Lohnsteuerbescheinigung-2026-Erika-Groß-jun-Müller-Bau-&-Söhne;-..-GmbH-&-Co.-KG.pdf");
+
+    // Nach einer Umfirmierung bleiben Dateiname und Ausdruck beim Namen, mit dem übermittelt wurde, auch nach dem Storno
+    await sql`update company set name = 'Neue Firma GmbH'`;
+    const nachher = await ausdruck();
+    expect(nachher.filename).toBe(vorher.filename);
+    expect(nachher.pdf.equals(vorher.pdf)).toBe(true);
+    await lohn.vermerkeLstb(actor, { employeeId: id, year: 2026, art: "storno", datum: heute, transferTicket: "et2", grund: "Test" }, heute);
+    expect((await ausdruck()).filename).toBe(vorher.filename);
+
+    // Ein sehr langer Betrieb wird gekürzt, Jahr und Mitarbeiter bleiben ganz: 200 Byte − 41 − „-“ − „.pdf“ = 77 Umlaute
+    await sql`update company set name = ${"ü".repeat(200)}`;
+    await lohn.vermerkeLstb(actor, { employeeId: zweiter, year: 2026, art: "neu", datum: heute, transferTicket: "et3" }, heute);
+    expect((await ausdruck(zweiter)).filename).toBe(`Lohnsteuerbescheinigung-2026-Max-Beispiel-${"ü".repeat(77)}.pdf`);
+  }, 120_000);
+
+  it("Dateiname mit ungewöhnlichem Namen des Mitarbeiters: im Entwurf und übermittelt sauber, übermittelt höchstens 200 Byte (#2535)", async () => {
+    await firma("SKR03", "ist");
+    const id = await lohn.saveEmployee(actor, null, { ...GGF, vorname: 'Max"; filename="../x.exe', nachname: "Muster\r\nSet-Cookie: a=1" });
+    const langer = await lohn.saveEmployee(actor, null, { ...ZWEITER_GGF, vorname: "ü".repeat(100), nachname: "ü".repeat(100) });
+    for (const m of [1, 2, 3]) await abrechnen(2026, m);
+    const dateiname = async (wer = id) => (await lohn.lstbAusdruck(wer, 2026, heute))!.filename;
+    expect(await dateiname()).toBe("Lohnsteuerbescheinigung-2026-Max-filename-x-exe-Muster-Set-Cookie-a-1-Entwurf.pdf");
+    await lohn.vermerkeLstb(actor, { employeeId: id, year: 2026, art: "neu", datum: heute, transferTicket: "et1" }, heute);
+    expect(await dateiname()).toBe("Lohnsteuerbescheinigung-2026-Max-filename-x-exe-Muster-Set-Cookie-a-1-Nordlicht-Software-GmbH.pdf");
+    // Füllt der Name die 200 Byte, fällt der Betrieb weg: 200 − 29 − „.pdf“ = 83 Umlaute
+    await lohn.vermerkeLstb(actor, { employeeId: langer, year: 2026, art: "neu", datum: heute, transferTicket: "et2" }, heute);
+    expect(await dateiname(langer)).toBe(`Lohnsteuerbescheinigung-2026-${"ü".repeat(83)}.pdf`);
   }, 120_000);
 
   it("ohne Finanzamt in den Firmendaten kein Vermerk; nicht unterstützte Fälle ohne Werte vermerkbar", async () => {
@@ -316,6 +372,11 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuerbescheinigung (Postgres)", () => {
     expect(lastXml).not.toContain("<Testmerker>");
     expect((await stand("Erika Muster", 2025, tag)).status).toBe("uebermittelt");
     await expect(senden("send")).rejects.toThrow(/nichts zu korrigieren/);
+    // Der Ausdruck heißt nach dem bescheinigten Jahr und dem Betrieb der zuletzt übermittelten Bescheinigung (#2535)
+    const dateiname = async () => (await lohn.lstbAusdruck(id, 2025, tag))!.filename;
+    expect(await dateiname()).toBe("Lohnsteuerbescheinigung-2025-Erika-Muster-Nordlicht-Software-GmbH.pdf");
+    await sql`update company set name = 'Neue Firma GmbH'`;
+    expect(await dateiname()).toBe("Lohnsteuerbescheinigung-2025-Erika-Muster-Nordlicht-Software-GmbH.pdf");
 
     // Eine Abrechnung 2025 storniert und neu: Korrektur der zuletzt übermittelten, Grund erst ab 1. März des Folgejahres
     const [dez] = await sql<{ id: string }[]>`select id from payslips where year = 2025 and month = 12`;
@@ -332,11 +393,15 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuerbescheinigung (Postgres)", () => {
     expect(lastXml).toContain(
       `<Anweisung art="Korrektur"><KmId>2025-LST-86095742719-01013112-2460014512345-1-KOR-002</KmId><RefKmId>2025-LST-86095742719-01013112-2460014512345-1-NEU-001</RefKmId></Anweisung>`,
     );
+    // Die Korrektur ist unter dem neuen Namen übermittelt, dabei bleibt es auch nach der nächsten Umfirmierung und dem Storno
+    await sql`update company set name = 'Dritte Firma GmbH'`;
+    expect(await dateiname()).toBe("Lohnsteuerbescheinigung-2025-Erika-Muster-Neue-Firma-GmbH.pdf");
 
     await lohn.stornoLstb(actor, client(), { kind: "send", employeeId: id, year: 2025, heute: "2026-03-02", herstellerId: "12345", pin: "1234", grund: "" });
     expect(lastXml).toContain(`<RefKmId>2025-LST-86095742719-01013112-2460014512345-1-KOR-002</RefKmId></Anweisung><Zuflussjahr>2025</Zuflussjahr>`);
     const m = await stand("Erika Muster", 2025, "2026-03-02");
     expect([m.status, m.naechste]).toEqual(["storniert", "neu"]);
+    expect(await dateiname()).toBe("Lohnsteuerbescheinigung-2025-Erika-Muster-Neue-Firma-GmbH.pdf");
     // Nach dem Storno wieder neu; nach dem 1. März mit eigener KmId
     await lohn.submitLstb(actor, client(), { kind: "send", employeeId: id, year: 2025, heute: "2026-03-02", herstellerId: "12345", pin: "1234" });
     expect(lastXml).toContain("-1-NEU-004</KmId>");

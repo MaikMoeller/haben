@@ -35,6 +35,20 @@ describe("Zeilen der Anlage EÜR für die Anzeige", () => {
     ]);
   });
 
+  it("führt Aufwendungen neben der Jahrespauschale nach dem Gewinn, nicht bei den Betriebsausgaben (#2944)", () => {
+    const zeilen = euerZeilenFuerListe(
+      quelle({ arbeitszimmer: 126_000, arbeitszimmerNichtAbziehbar: 30_000, bewirtungNichtAbziehbar: 3_000, gewerbesteuerNichtAbziehbar: 4_000 }, 0),
+    );
+    expect(kz(zeilen.ausgaben)).toEqual(["E6003101"]);
+    expect(zeilen.privat.map((z) => [z.kz, z.amount])).toEqual([
+      ["E6004101", 3_000],
+      ["E6005102", 30_000],
+      ["E6004301", 4_000],
+      ["E6006601", 0],
+      ["E6006701", 0],
+    ]);
+  });
+
   it("lässt die Figuren roh, damit der Hinweis beide Beträge nennen kann (#2391)", () => {
     const figuren = { arbeitszimmer: 63_000, tagespauschale: 14_400 };
     euerZeilenFuerListe(quelle(figuren, 7_200, 2025));

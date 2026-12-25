@@ -17,13 +17,16 @@ describe.skipIf(!testDatabaseUrl)("Gebuchte Kosten je Kostenstelle (Postgres)", 
     await sql?.end();
   });
 
-  async function buchen(datum: string, text: string, zeilen: readonly { konto: string; saldo: number; kost?: string }[]) {
+  const summe = (gruppen: { kost1: string | null; betrag: number; ertrag: number }[], kost1: string | null, feld: "betrag" | "ertrag") =>
+    gruppen.filter((g) => g.kost1 === kost1).reduce((s, g) => s + g[feld], 0);
+
+  async function buchen(datum: string, text: string, zeilen: readonly { konto: string; saldo: number; kost?: string; kost2?: string }[]) {
     return sql.begin(async (tx) => {
       const [e] = await tx<{ id: string }[]>`insert into journal_entries (date, description, source_type, source_id, kontenrahmen)
         values (${datum}, ${text}, 'manuell', gen_random_uuid(), 'SKR03') returning id`;
       for (const z of zeilen) {
-        await tx`insert into journal_lines (entry_id, account, debit, credit, kost1) values
-          (${e!.id}, ${z.konto}, ${Math.max(z.saldo, 0)}, ${Math.max(-z.saldo, 0)}, ${z.kost ?? null})`;
+        await tx`insert into journal_lines (entry_id, account, debit, credit, kost1, kost2) values
+          (${e!.id}, ${z.konto}, ${Math.max(z.saldo, 0)}, ${Math.max(-z.saldo, 0)}, ${z.kost ?? null}, ${z.kost2 ?? null})`;
       }
       await tx`update journal_entries set locked_at = now() where id = ${e!.id}`;
       return e!.id;
@@ -63,14 +66,15 @@ describe.skipIf(!testDatabaseUrl)("Gebuchte Kosten je Kostenstelle (Postgres)", 
 
     const januar = { von: "2026-01-01", bis: "2026-01-31", seite: 1 };
     const dezember = { von: "2025-12-01", bis: "2025-12-31", seite: 1 };
-    expect((await bericht({ ...dezember, kostenstelle: "ZAHLUNG" })).gruppen).toContainEqual(expect.objectContaining({ code: "ZAHLUNG", betrag: 10_000 }));
-    expect((await bericht({ ...dezember, modus: "euer" })).gruppen).toContainEqual(expect.objectContaining({ code: "ZAHLUNG", betrag: 0 }));
-    const zahlung = await bericht({ ...januar, kostenstelle: "NORD", dimension: "kost2", modus: "euer" });
-    expect(zahlung.gruppen).toEqual([
-      { code: null, name: "Ohne Kostenstelle", betrag: 950, ertrag: 0 },
-      { code: "NORD", name: "Nord", betrag: 5_000, ertrag: 0 },
+    expect((await bericht({ ...dezember, kost1: "ZAHLUNG" })).gruppen).toEqual([{ kost1: "ZAHLUNG", kost2: "NORD", betrag: 10_000, ertrag: 0 }]);
+    expect((await bericht({ ...dezember, kost1: "ZAHLUNG", modus: "euer" })).gruppen).toEqual([]);
+    // Die Vorsteuer trägt nur die KOST1 (#484), unter KOST2 steht sie bei „Ohne“
+    expect((await bericht({ ...januar, modus: "euer" })).gruppen).toEqual([
+      { kost1: "ZAHLUNG", kost2: null, betrag: 950, ertrag: 0 },
+      { kost1: "ZAHLUNG", kost2: "NORD", betrag: 5_000, ertrag: 0 },
     ]);
-    expect(zahlung.buchungen).toMatchObject([{ datum: "2026-01-20", soll: 5_000 }]);
+    const zahlung = await bericht({ ...januar, kost2: "NORD", modus: "euer" });
+    expect(zahlung.buchungen).toMatchObject([{ datum: "2026-01-20", kost1: "ZAHLUNG", kost2: "NORD", betrag: 5_000, ertrag: 0 }]);
     await buchen("2026-01-28", "Direkte Betriebseinnahme", [
       { konto: "1200", saldo: 11_900 },
       { konto: "8400", saldo: -10_000, kost: "ZAHLUNG" },
@@ -80,12 +84,12 @@ describe.skipIf(!testDatabaseUrl)("Gebuchte Kosten je Kostenstelle (Postgres)", 
     const jahresbericht = await bericht({ ...januar, bis: "2026-12-31", modus: "euer" });
     expect(jahresbericht.gruppen.reduce((s, z) => s + z.betrag, 0)).toBe(amtlich.ausgaben.reduce((s, z) => s + z.amount, 0));
     expect(jahresbericht.gruppen.reduce((s, z) => s + z.ertrag, 0)).toBe(amtlich.einnahmen.reduce((s, z) => s + z.amount, 0));
-    expect(jahresbericht.gruppen.find((g) => g.code === "ZAHLUNG")?.ertrag).toBe(10_000);
+    expect(summe(jahresbericht.gruppen, "ZAHLUNG", "ertrag")).toBe(10_000);
     const [allocation] = await sql<{ id: string }[]>`select id from allocations where transaction_id = ${transactionId}`;
     await bank.reverseAllocation("test", allocation!.id, "2026-02-20");
     const februar = await bericht({ von: "2026-02-01", bis: "2026-02-28", seite: 1, modus: "euer" });
     // Die Vorsteuer der Teilzahlung gehört zur KOST1 des Belegs (#484): 5 000 netto und 950 Vorsteuer wandern zurück
-    expect(februar.gruppen.find((g) => g.code === "ZAHLUNG")?.betrag).toBe(-5_950);
+    expect(summe(februar.gruppen, "ZAHLUNG", "betrag")).toBe(-5_950);
     await leeren(sql)`truncate journal_lines, journal_entries, allocations, bank_transactions, bank_imports, bank_accounts, documents, cost_centers cascade`;
   });
 
@@ -129,17 +133,17 @@ describe.skipIf(!testDatabaseUrl)("Gebuchte Kosten je Kostenstelle (Postgres)", 
     }
     // Nach Buchungsdatum steht nur die GuV: Vorsteuer ist Bilanz und fehlt, wie ohne KOST1 an der Steuer
     const gebucht = await bericht({ von: "2026-03-01", bis: "2026-03-31", seite: 1 });
-    expect(gebucht.gruppen.filter((g) => g.code?.startsWith("VST_")).map((g) => [g.code, g.betrag])).toEqual([
+    expect(gebucht.gruppen.filter((g) => g.kost1?.startsWith("VST_")).map((g) => [g.kost1, g.betrag])).toEqual([
       ["VST_A", 6_000],
       ["VST_B", 4_000],
     ]);
     // Nach EÜR-Datum gehört die Vorsteuer der Zahlungen zur KOST1 ihrer Position; die Summe bleibt die der EÜR
     const euer = await bericht({ von: "2026-03-01", bis: "2026-03-31", seite: 1, modus: "euer" });
-    expect(euer.gruppen.filter((g) => g.code?.startsWith("VST_")).map((g) => [g.code, g.betrag])).toEqual([
+    expect(euer.gruppen.filter((g) => g.kost1?.startsWith("VST_")).map((g) => [g.kost1, g.betrag])).toEqual([
       ["VST_A", 7_140],
       ["VST_B", 4_760],
     ]);
-    expect(euer.gruppen.find((g) => g.code === null)?.betrag).toBe(0);
+    expect(summe(euer.gruppen, null, "betrag")).toBe(0);
     const amtlich = await euerAusDemJournal(2026, db);
     expect(euer.gruppen.reduce((s, g) => s + g.betrag, 0)).toBe(amtlich.ausgaben.reduce((s, z) => s + z.amount, 0));
     await leeren(sql)`truncate journal_lines, journal_entries, allocations, bank_transactions, bank_imports, bank_accounts, documents, cost_centers cascade`;
@@ -179,12 +183,15 @@ describe.skipIf(!testDatabaseUrl)("Gebuchte Kosten je Kostenstelle (Postgres)", 
       await bank.allocate("test", { kind: "document", transactionId, documentId: id, amount: -1 });
     }
     const januar = { von: "2026-01-01", bis: "2026-01-31", seite: 1, modus: "euer" as const };
-    const kostenImJanuar = async () => (await bericht(januar)).gruppen.filter((g) => g.code?.startsWith("CENT")).map((g) => g.betrag);
-    expect(await kostenImJanuar()).toEqual([0, 1]);
+    const kostenImJanuar = async () => (await bericht(januar)).gruppen.map((g) => [g.kost1, g.betrag]);
+    expect(await kostenImJanuar()).toEqual([["CENT2", 1]]);
     const [allocation] = await sql<{ id: string }[]>`
       select a.id from allocations a join bank_transactions b on b.id = a.transaction_id where b.booking_date = '2025-12-03'`;
     await bank.reverseAllocation("test", allocation!.id, "2026-01-04");
-    expect(await kostenImJanuar()).toEqual([-1, 1]);
+    expect(await kostenImJanuar()).toEqual([
+      ["CENT1", -1],
+      ["CENT2", 1],
+    ]);
     await leeren(sql)`truncate journal_lines, journal_entries, allocations, bank_transactions, bank_imports, bank_accounts, documents, cost_centers cascade`;
   });
 
@@ -203,13 +210,10 @@ describe.skipIf(!testDatabaseUrl)("Gebuchte Kosten je Kostenstelle (Postgres)", 
       { konto: "1776", saldo: 190 },
       { konto: "1200", saldo: -1_190 },
     ]);
-    const { gruppen, buchungen } = await bericht({ von: "2026-02-01", bis: "2026-02-28", kostenstelle: "AUFTRAG", seite: 1 });
-    expect(gruppen).toEqual([
-      { code: null, name: "Ohne Kostenstelle", betrag: 0, ertrag: 0 },
-      { code: "AUFTRAG", name: "AUFTRAG", betrag: 500, ertrag: 9_000 },
-    ]);
+    const { gruppen, buchungen } = await bericht({ von: "2026-02-01", bis: "2026-02-28", kost1: "AUFTRAG", seite: 1 });
+    expect(gruppen).toEqual([{ kost1: "AUFTRAG", kost2: null, betrag: 500, ertrag: 9_000 }]);
     expect(buchungen.map((b) => b.konto)).toEqual(["8400", "4970", "8400"]);
-    expect(buchungen.at(-1)).toMatchObject({ buchungId: erloes, konto: "8400", haben: 10_000 });
+    expect(buchungen.at(-1)).toMatchObject({ buchungId: erloes, konto: "8400", ertrag: 10_000, betrag: 0 });
   });
 
   it("trennt Fahrzeugkosten und unzugeordnete Kosten; Teilzahlung zählt nicht doppelt", async () => {
@@ -248,16 +252,18 @@ describe.skipIf(!testDatabaseUrl)("Gebuchte Kosten je Kostenstelle (Postgres)", 
     ]);
 
     const maerz = { von: "2026-03-01", bis: "2026-03-31", seite: 1 };
-    const { gruppen, buchungen } = await bericht({ ...maerz, kostenstelle: "A" });
-    expect(gruppen.map(({ code, betrag }) => [code, betrag])).toEqual([
+    expect((await bericht(maerz)).buchungen).toEqual([]);
+    const { gruppen } = await bericht(maerz);
+    const { buchungen } = await bericht({ ...maerz, kost1: "A" });
+    expect(gruppen.map(({ kost1, betrag }) => [kost1, betrag])).toEqual([
       [null, 2_500],
       ["A", 6_000],
       ["B", 20_000],
     ]);
-    expect(buchungen).toMatchObject([{ buchungId: beleg, text: "Tankrechnung", konto: "4530", soll: 6_000, haben: 0 }]);
-    expect((await bericht({ ...maerz, kostenstelle: "" })).buchungen).toMatchObject([{ text: "Nicht zugeordnet" }]);
-    expect((await bericht({ ...maerz, kostenstelle: "B" })).buchungen.map((b) => b.konto)).toEqual(["4581", "4510", "4530"]);
-    expect((await bericht({ ...maerz, bis: "2026-04-30" })).gruppen.find((g) => g.code === "A")?.betrag).toBe(0);
+    expect(buchungen).toMatchObject([{ buchungId: beleg, text: "Tankrechnung", konto: "4530", betrag: 6_000, ertrag: 0 }]);
+    expect((await bericht({ ...maerz, kost1: "" })).buchungen).toMatchObject([{ text: "Nicht zugeordnet" }]);
+    expect((await bericht({ ...maerz, kost1: "B" })).buchungen.map((b) => b.konto)).toEqual(["4581", "4510", "4530"]);
+    expect(summe((await bericht({ ...maerz, bis: "2026-04-30" })).gruppen, "A", "betrag")).toBe(0);
   });
 
   it.each([
@@ -304,17 +310,83 @@ describe.skipIf(!testDatabaseUrl)("Gebuchte Kosten je Kostenstelle (Postgres)", 
         await tx`update journal_entries set locked_at = now() where id = ${e4!.id}`;
       });
 
-      const { gruppen, buchungen } = await bericht({ von: "2026-05-01", bis: "2026-05-31", kostenstelle: "A", seite: 1 });
+      const { gruppen, buchungen } = await bericht({ von: "2026-05-01", bis: "2026-05-31", kost1: "A", seite: 1 });
       // 500 € Hardware-GWG + 600 € AfA GWG + 120 € Kfz-Steuer = 1.220 € (ohne 600 € Anlagenzugang auf 0480/0670)
-      expect(gruppen).toEqual([
-        { code: null, name: "Ohne Kostenstelle", betrag: 0, ertrag: 0 },
-        { code: "A", name: "Fahrzeug A", betrag: 122_000, ertrag: 0 },
-      ]);
-      expect(buchungen.map((b) => [b.konto, b.soll - b.haben])).toEqual([
+      expect(gruppen).toEqual([{ kost1: "A", kost2: null, betrag: 122_000, ertrag: 0 }]);
+      expect(buchungen.map((b) => [b.konto, b.betrag])).toEqual([
         [kfzSteuer, 12_000],
         [afaGwg, 60_000],
         [hardware, 50_000],
       ]);
     },
   );
+
+  describe("Filter und Zeitraum (#3669)", () => {
+    const aufwand = (datum: string, text: string, betrag: number, kost?: string, kost2?: string) =>
+      buchen(datum, text, [
+        { konto: "4970", saldo: betrag, ...(kost ? { kost } : {}), ...(kost2 ? { kost2 } : {}) },
+        { konto: "1200", saldo: -betrag },
+      ]);
+
+    beforeAll(async () => {
+      await leeren(sql)`truncate journal_lines, journal_entries, document_splits, document_amounts, documents, assets, cost_centers, company cascade`;
+      await sql`insert into company (id, name, kontenrahmen) values (1, 'Musterwerkstatt', 'SKR03')`;
+      await sql`insert into cost_centers (dimension, code, name, created_by) values
+        ('kost1', 'W', 'Werkstatt', 'test'), ('kost2', 'P1', 'Projekt Nord', 'test')`;
+      await aufwand("2025-11-03", "Material Vorjahr", 100, "W", "P1");
+      await aufwand("2026-02-03", "Material", 200, "W", "P1");
+      await aufwand("2026-02-04", "Werkstatt allgemein", 400, "W");
+      await aufwand("2026-02-05", "Projekt ohne Bereich", 800, undefined, "P1");
+      await aufwand("2026-02-06", "Ohne alles", 1_600);
+    });
+
+    const jahr2026 = { von: "2026-01-01", bis: "2026-12-31", seite: 1 };
+
+    it.each([
+      [{ kost1: "W", kost2: "P1" }, ["Material"]],
+      [{ kost1: "W", kost2: "" }, ["Werkstatt allgemein"]],
+      [{ kost1: "", kost2: "P1" }, ["Projekt ohne Bereich"]],
+      [{ kost1: "", kost2: "" }, ["Ohne alles"]],
+      [{ kost1: "W" }, ["Werkstatt allgemein", "Material"]],
+      [{ kost2: "P1" }, ["Projekt ohne Bereich", "Material"]],
+    ])("verknüpft %o mit Und, Summen und Buchungen gleich", async (filter, texte) => {
+      const { gruppen, buchungen } = await bericht({ ...jahr2026, ...filter });
+      expect(buchungen.map((b) => b.text)).toEqual(texte);
+      expect(gruppen.reduce((s, g) => s + g.betrag, 0)).toBe(buchungen.reduce((s, b) => s + b.betrag, 0));
+    });
+
+    it("rechnet ohne Grenzen über alle Jahre und bietet alle Kostenstellen zur Wahl", async () => {
+      const alle = await bericht({ seite: 1, kost2: "P1" });
+      expect(alle.buchungen.map((b) => b.text)).toEqual(["Projekt ohne Bereich", "Material", "Material Vorjahr"]);
+      expect(alle.auswahl.kost1).toEqual([{ code: "W", name: "Werkstatt", archiviert: false }]);
+    });
+
+    it("liefert mit seite „alle“ jede Buchung, auch ohne Filter und über die Seitengröße hinaus", async () => {
+      for (let i = 0; i < 51; i++) await aufwand("2024-03-01", `Kleinteil ${i}`, 1);
+      const zeitraum = { von: "2024-01-01", bis: "2024-12-31" };
+      expect((await bericht({ ...zeitraum, seite: "alle" })).buchungen).toHaveLength(51);
+      const erste = await bericht({ ...zeitraum, kost1: "", seite: 1 });
+      expect([erste.buchungen.length, erste.weitere]).toEqual([50, true]);
+    });
+
+    it("setzt nach EÜR-Datum die Jahre zusammen, mit den Jahreswerten je Jahr", async () => {
+      const { createAsset } = await import("../buchhaltung/assets.ts");
+      const { euerAusDemJournal } = await import("./euer-quelle.ts");
+      const { db } = await import("../../db/index.ts");
+      await createAsset("test", {
+        name: "Kamera",
+        kind: "sonstiges",
+        method: "linear",
+        acquisitionDate: "2025-01-10",
+        cost: 240_000,
+        usefulLifeMonths: 48,
+        disposalDate: null,
+        note: "",
+      } as Parameters<typeof createAsset>[1]);
+      const bericht2 = await bericht({ von: "2025-01-01", bis: "2026-12-31", seite: "alle", modus: "euer" });
+      const amtlich = await Promise.all([euerAusDemJournal(2025, db), euerAusDemJournal(2026, db)]);
+      expect(bericht2.gruppen.reduce((s, g) => s + g.betrag, 0)).toBe(amtlich.flatMap((e) => e.ausgaben).reduce((s, z) => s + z.amount, 0));
+      expect(bericht2.buchungen.filter((b) => b.datum === null).map((b) => b.text)).toEqual(["EÜR-Jahreswert 2026", "EÜR-Jahreswert 2025"]);
+    });
+  });
 });

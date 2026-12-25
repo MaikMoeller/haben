@@ -16,12 +16,12 @@ const route = getRouteApi("/_app/einstellungen");
 export function GestaltungBereich() {
   const navigate = useNavigate();
   const profil = route.useSearch().profil ?? null;
-  const { company, logo, background, design, layouts, layoutHints, fonts, footerPreview, markenprofile, bankverbindungen } = route.useLoaderData();
+  const { company, logo, background, design, layouts, layoutHints, fonts, footerPreview, markenprofile, bankverbindungen, costCenters } = route.useLoaderData();
   const waehlen = (neu: string | null) =>
     void navigate({ to: "/einstellungen", search: { bereich: "gestaltung", ...(neu ? { profil: neu } : {}) }, replace: true });
   return (
     <MarkenprofilKontext.Provider value={profil}>
-      <MarkenprofileCard profile={markenprofile} bankverbindungen={bankverbindungen} gewaehlt={profil} onWaehlen={waehlen} />
+      <MarkenprofileCard profile={markenprofile} bankverbindungen={bankverbindungen} kostenstellen={costCenters} gewaehlt={profil} onWaehlen={waehlen} />
       <Fragment key={profil ?? ""}>
         <LetterheadOptionsCard design={design} logo={logo?.sha256 ?? null} hints={layoutHints} />
         <LetterheadBackgroundCard design={design} background={background?.sha256 ?? null} hints={layoutHints} />

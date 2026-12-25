@@ -16,6 +16,8 @@ import styles from "../../styles/auswertungen.css?url";
 import { JahrAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
 import { Gesamtumsatz } from "../../components/Gesamtumsatz.tsx";
 import { ERSTES_JAHR, jahrText, KALENDERJAHR, laufendesJahr, LETZTES_JAHR, stichtagText } from "../../lib/jahre.ts";
+import { kennung, kostenstellenSucheFelder } from "../../lib/kostenstellen-auswahl.ts";
+import { textInAdresse } from "../../components/ListenFilter.tsx";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { StandHinweis, StandSchalter } from "../../components/StandSchalter.tsx";
 import { AdvanceOpenTables, OpenTable } from "./-auswertungen-offen.tsx";
@@ -35,10 +37,14 @@ export const Route = createFileRoute("/_app/auswertungen")({
     jahr: z.optional(z.int().check(z.minimum(ERSTES_JAHR), z.maximum(LETZTES_JAHR))),
     stichtag: z.optional(z.literal("31.12.")),
     kostenstellen: z.optional(z.literal("ja")),
-    monat: z.optional(z.int().check(z.minimum(1), z.maximum(12))),
-    kost: z.optional(z.string().check(z.maxLength(36))),
-    dimension: z.optional(z.enum(["kost1", "kost2"])),
-    modus: z.optional(z.enum(["buchung", "euer"])),
+    // Auswahl der Kostenstellen (#3669, lib/kostenstellen-auswahl.ts); `monat` gilt auch für Sphären und Betriebe
+    monat: kostenstellenSucheFelder.monat,
+    zeitraum: kostenstellenSucheFelder.zeitraum,
+    von: kostenstellenSucheFelder.von,
+    bis: kostenstellenSucheFelder.bis,
+    kost1: z.optional(textInAdresse(kennung)),
+    kost2: z.optional(textInAdresse(kennung)),
+    modus: kostenstellenSucheFelder.modus,
     // Sphärenbericht einer steuerbegünstigten GmbH oder UG (#497)
     sphaeren: z.optional(z.literal("ja")),
     gruppe: z.optional(z.enum(SPHAEREN_GRUPPEN)),
@@ -54,8 +60,9 @@ export const Route = createFileRoute("/_app/auswertungen")({
   loader: async ({ deps, context }) => {
     const year = deps.jahr ?? laufendesJahr(context.wirtschaftsjahrBeginn);
     if (deps.kostenstellen) {
+      const { monat, zeitraum, von, bis, kost1, kost2, modus } = deps;
       const data = await getKostenstellenBericht({
-        data: { year, monat: deps.monat, kost: deps.kost, seite: deps.seite ?? 1, dimension: deps.dimension, modus: deps.modus },
+        data: { suche: { jahr: year, monat, zeitraum, von, bis, kost1, kost2, modus }, seite: deps.seite ?? 1 },
       });
       return { kostenstellen: data, sphaeren: null, betriebe: null, betriebeUst: null, betriebeUstJahr: null, bericht: null };
     }
@@ -88,11 +95,11 @@ export const Route = createFileRoute("/_app/auswertungen")({
 
 function ReportsPage() {
   const { bericht, kostenstellen, sphaeren, betriebe, betriebeUst, betriebeUstJahr } = Route.useLoaderData();
-  const { jahr, monat, kost, gruppe, betrieb, seite } = Route.useSearch();
+  const suche = Route.useSearch();
+  const { jahr, monat, gruppe, betrieb, seite } = suche;
   const { wirtschaftsjahrBeginn, wirtschaftsjahr } = Route.useRouteContext();
   const jahrOderLaufendes = jahr ?? laufendesJahr(wirtschaftsjahrBeginn);
-  if (kostenstellen)
-    return <KostenstellenAnsicht data={kostenstellen} jahr={jahrOderLaufendes} wj={wirtschaftsjahr} monat={monat} kost={kost} seite={seite ?? 1} />;
+  if (kostenstellen) return <KostenstellenAnsicht data={kostenstellen} suche={{ ...suche, jahr: jahrOderLaufendes }} wj={wirtschaftsjahr} seite={seite ?? 1} />;
   if (sphaeren)
     return (
       <>
@@ -132,6 +139,9 @@ function AnsichtenLinks({ year, sphaeren, betriebe }: { year: number; sphaeren: 
       </Link>
       <Link className="btn" to="/auswertungen/liquiditaet">
         Liquidität
+      </Link>
+      <Link className="btn" to="/auswertungen/vertraege">
+        Verträge
       </Link>
     </div>
   );

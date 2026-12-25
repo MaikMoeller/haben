@@ -16,11 +16,14 @@ describe("erklärte Zeilen (#997)", () => {
   });
 
   // Der Vordruck druckt die Schlusszeile ohne Richtung, die Vermerke führen Erstattungen negativ (#1072, #1076)
-  it("führt Zeile 65 der Anlage EÜR, obwohl sie kein Feld in EUER_FIELDS hat (#1072)", () => {
+  it("führt beide Spalten der Zeile 65 der Anlage EÜR (#1072, #2944)", () => {
     // Im Protokoll steht "Aufwendungen für ein häusliches Arbeitszimmer" mit einem Betrag; ohne eigene Zeile fehlt
     // er in der Aufstellung und die Einzelzeilen ergeben weniger als die Summe der Betriebsausgaben
     const zeile = ERKLAERTE_ZEILEN.euer.find((z) => z.field === "arbeitszimmer");
     expect(zeile?.text).toBe("Aufwendungen für ein häusliches Arbeitszimmer (abziehbar)");
+    expect(ERKLAERTE_ZEILEN.euer.find((z) => z.field === "arbeitszimmerNichtAbziehbar")?.text).toBe(
+      "Aufwendungen für ein häusliches Arbeitszimmer (nicht abziehbar)",
+    );
     expect(zeilenFelder("euer")).toContain("arbeitszimmer");
   });
 

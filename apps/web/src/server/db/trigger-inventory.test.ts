@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../test-db.ts";
+import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 
@@ -86,7 +87,7 @@ describe.skipIf(!testDatabaseUrl)("Sollbestand der Sperrtrigger (Postgres, #764)
 
   it("bleibt nach einem Update von 0191 auf den aktuellen Stand befundfrei", async () => {
     const previous = mkdtempSync(join(tmpdir(), "haben-trigger-update-"));
-    cpSync(migrationsFolder, previous, { recursive: true });
+    kopiereMigrationen(migrationsFolder, previous);
     const journalPath = join(previous, "meta/_journal.json");
     const journal = JSON.parse(readFileSync(journalPath, "utf8"));
     writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.filter((e: { idx: number }) => e.idx < 192) }));

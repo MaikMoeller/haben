@@ -42,7 +42,11 @@ export interface InstanzStand {
     orderConfirmationCounterRunning: boolean;
     deliveryNoteCounterRunning: boolean;
     invoiceCounterRunning: boolean;
+    invoiceCounterMonthly: boolean;
     quoteCounterRunning: boolean;
+    quoteCounterMonthly: boolean;
+    orderConfirmationCounterMonthly: boolean;
+    deliveryNoteCounterMonthly: boolean;
     invoiceCounterPerCustomer: boolean;
     quoteCounterPerCustomer: boolean;
     customerNumberFormat: string;
@@ -65,7 +69,7 @@ export interface InstanzStand {
   ablage: { origin: string; since: Date } | null;
   elster: { validUntil: string | null } | null;
   voranmeldungenGesendet: number;
-  /** Ohne Klick: Zahlungseingänge (autoAllocationEnabled) und PayPal-Gebühren (autoFeeBookingEnabled), außer am stillgelegten Konto */
+  /** Ohne Klick: Zahlungseingänge und Rücklastschriften (autoAllocationEnabled) und PayPal-Gebühren (autoFeeBookingEnabled), außer am stillgelegten Konto */
   bankkonten: { name: string; purpose: string; autoAllocationEnabled: boolean; autoFeeBookingEnabled: boolean; closedOn: string | null }[];
   /** Kassenbuch (#3363), null ohne Zeilen; uebernommen: mit Zeilen aus einem Umzug, deren Erfassung der Tag der Übernahme ist */
   kasse: { uebernommen: boolean } | null;
@@ -97,7 +101,11 @@ async function company(): Promise<InstanzStand["company"]> {
       orderConfirmationCounterRunning: c.orderConfirmationCounterRunning,
       deliveryNoteCounterRunning: c.deliveryNoteCounterRunning,
       invoiceCounterRunning: c.invoiceCounterRunning,
+      invoiceCounterMonthly: c.invoiceCounterMonthly,
       quoteCounterRunning: c.quoteCounterRunning,
+      quoteCounterMonthly: c.quoteCounterMonthly,
+      orderConfirmationCounterMonthly: c.orderConfirmationCounterMonthly,
+      deliveryNoteCounterMonthly: c.deliveryNoteCounterMonthly,
       invoiceCounterPerCustomer: c.invoiceCounterPerCustomer,
       quoteCounterPerCustomer: c.quoteCounterPerCustomer,
       customerNumberFormat: c.customerNumberFormat,

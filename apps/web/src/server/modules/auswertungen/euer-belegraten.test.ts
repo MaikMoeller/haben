@@ -177,7 +177,7 @@ describe.skipIf(!testDatabaseUrl)("EÜR: Belege in Raten (Postgres, #3437)", () 
       await zahle(id, 5_001, "2026-01-10");
       await zahle(id, 14_999, "2026-02-10");
       const { gruppen } = await u.reports.kostenstellenBericht({ von: "2026-01-01", bis: "2026-12-31", seite: 1, modus: "euer" });
-      expect(Object.fromEntries(gruppen.filter((g) => g.betrag !== 0).map((g) => [g.code, g.betrag]))).toEqual({ A: 10_000, B: 10_000 });
+      expect(Object.fromEntries(gruppen.filter((g) => g.betrag !== 0).map((g) => [g.kost1, g.betrag]))).toEqual({ A: 10_000, B: 10_000 });
     }, 60_000);
   });
 });

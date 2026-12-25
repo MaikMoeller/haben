@@ -1,10 +1,11 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../test-db.ts";
+import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 
@@ -33,7 +34,7 @@ describe.skipIf(!testDatabaseUrl)("Migration: Einkommensteuer ausgebaut (Postgre
     sql = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
     const previous = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
     try {
-      cpSync(MIGRATIONS, previous, { recursive: true });
+      kopiereMigrationen(MIGRATIONS, previous);
       const full = JSON.parse(readFileSync(join(MIGRATIONS, "meta", "_journal.json"), "utf8"));
       const idx = full.entries.findIndex((e: { tag: string }) => e.tag.endsWith("_einkommensteuer_ausbauen"));
       expect(idx).toBeGreaterThan(0);

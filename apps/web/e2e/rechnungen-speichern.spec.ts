@@ -342,7 +342,7 @@ test("Wiederkehrende Rechnung: Leistungszeitraum bis zum Rechnungsmonat, die Vor
   const zeitraum = page.getByLabel("Leistungszeitraum", { exact: true });
   await pickOption(zeitraum, "Bis zum Rechnungsmonat");
   await bezeichnungFeld(page, 1).fill("Wartung {quartal} {jahr}");
-  const vorschau = page.getByRole("region", { name: "Vorschau" });
+  const vorschau = page.getByRole("region", { name: "Nächste Rechnung" });
   await expect(vorschau).toContainText("Am 31.12.2026, Leistungszeitraum 01.10.2026 – 31.12.2026");
   await expect(vorschau.getByRole("listitem").first()).toHaveText("Wartung Q4 2026");
   // Bei Wochen heißt derselbe Modus nach dem Rechnungsdatum und endet an ihm

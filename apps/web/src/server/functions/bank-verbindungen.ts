@@ -26,7 +26,8 @@ import { abrufUndKarten, kontenAngaben } from "./bank-karten.ts";
 export const getBankVerbindungen = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => {
-    const accounts = (await listAccounts()).filter((a) => !a.closedOn);
+    const alleKonten = await listAccounts();
+    const accounts = alleKonten.filter((a) => !a.closedOn);
     const blocker = await Promise.all(accounts.map(async (a) => [a.id, a.purpose === "zahlungsdienstleister" ? null : await excludeBlocker(a.id)] as const));
     return {
       accounts,
@@ -36,7 +37,7 @@ export const getBankVerbindungen = createServerFn({ method: "GET" })
       closedAccounts: await listClosedAccounts(),
       heute: today(),
       ...(await kontenAngaben(accounts)),
-      ...(await abrufUndKarten(accounts)),
+      ...(await abrufUndKarten(accounts, alleKonten)),
     };
   });
 

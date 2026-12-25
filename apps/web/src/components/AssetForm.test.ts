@@ -148,6 +148,9 @@ describe("Sperre von Art und Abschreibung als Select (#3148)", () => {
         }),
       );
     expect(comboboxes(depreciation(true, false))).toEqual([true]);
+    // Mit gesperrter Nutzungsdauer fehlt die Suche in der AfA-Tabelle (#2162)
+    expect(depreciation(true, false)).not.toContain("Eintrag in der AfA-Tabelle");
+    expect(depreciation(true, true)).toContain("Eintrag in der AfA-Tabelle");
     expect(comboboxes(depreciation(true, true))).toEqual([false]);
     expect(comboboxes(depreciation(false, true))).toEqual([false]);
   });

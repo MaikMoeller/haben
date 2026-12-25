@@ -11,7 +11,8 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
  *
  * Der Stand ist ein Hash aus `xmin` der Zeile, also der Transaktion, die sie zuletzt geschrieben hat (wie bei der
  * Umsatzsteuer-Voranmeldung, vat.ts), und den Anhängen: Die stehen in eigenen Tabellen, ohne die Zeile zu schreiben.
- * Positionen schreibt nur das Speichern, und das schreibt immer auch die Zeile.
+ * Positionen schreibt nur das Speichern, und das schreibt immer auch die Zeile. Bei einer Schlussrechnung zählen dazu die
+ * festgeschriebenen Korrekturen der abgezogenen Abschläge: Sie ändern den Abzug, ohne den Entwurf zu schreiben (#3861).
  */
 
 export type DraftKind = "rechnung" | "angebot" | "lieferschein";
@@ -21,7 +22,9 @@ function versionSql(kind: DraftKind, id: string) {
     case "rechnung": {
       const a = schema.invoiceAttachments;
       return sql`select md5(${schema.invoices}.xmin::text || ':' || coalesce((select string_agg(${a.id}::text, ',' order by ${a.id})
-        from ${a} where ${eq(a.invoiceId, schema.invoices.id)}), '')) as version from ${schema.invoices} where ${eq(schema.invoices.id, id)}`;
+        from ${a} where ${eq(a.invoiceId, schema.invoices.id)}), '') || coalesce((select ':' || string_agg(distinct k.id::text, ',' order by k.id::text)
+        from invoice_lines l join invoices k on k.corrects_id = l.deduction_of and k.kind = 'korrektur' and k.status = 'final'
+        where l.invoice_id = ${schema.invoices}.id), '')) as version from ${schema.invoices} where ${eq(schema.invoices.id, id)}`;
     }
     case "angebot": {
       const a = schema.quoteAttachments;

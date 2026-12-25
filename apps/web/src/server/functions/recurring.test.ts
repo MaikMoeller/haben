@@ -26,6 +26,8 @@ vi.mock("../modules/rechnungen/index.ts", () => ({
   getRecurring: async () => ({ recurring: { id: "vorlage-1" }, invoices: [] }),
   listRecurring: vi.fn(),
   recurringInputSchema: z.unknown(),
+  recurringPreview: vi.fn(),
+  recurringPreviewSchema: z.unknown(),
   runDueRecurring: vi.fn(),
   updateRecurring: vi.fn(),
 }));
@@ -33,21 +35,26 @@ vi.mock("../modules/stammdaten/index.ts", () => ({
   contactPersonOptions: async () => personen,
   contactsLastUsed: async () => new Map(),
   editorArticles: async () => artikel,
-  listMarkenprofile: async () => [],
-  listContacts: async () => [{ id: "kunde-1", name: "Harbour Labs Ltd", language: "en" }],
+  listContacts: async () => [{ id: "kunde-1", name: "Harbour Labs Ltd", language: "en", letterheadProfileId: "profil-1" }],
   listTextBlocks: async () => [],
   listUnits: async () => [],
   loadCompany: async () => ({ paymentTermDays: 14, defaultFormat: "zugferd", kleinunternehmer: false }),
+  markenprofileFuerEditor: async () => [
+    { id: "profil-1", name: "Studio", isDefault: true, bankverbindungId: null, defaultKost1Id: "kost-1", defaultKost2Id: "kost-2" },
+  ],
 }));
 
 describe("Daten für das Formular der Vorlage (#3826)", () => {
   it.each([
     ["neu", () => getRecurringForm()],
     ["gespeichert", () => getRecurringDetail({ data: "vorlage-1" })],
-  ])("enthalten Artikel mit Rabatten je Kunde und die Sprache des Kunden (%s)", async (_fall, laden) => {
+  ])("enthalten Artikel mit Rabatten je Kunde, die Sprache des Kunden und die Kostenstellen seines Markenprofils (%s)", async (_fall, laden) => {
     const daten = await laden();
     expect(daten.articles).toEqual(artikel);
-    expect(daten.contacts[0]).toMatchObject({ id: "kunde-1", language: "en" });
+    expect(daten.contacts[0]).toMatchObject({ id: "kunde-1", language: "en", letterheadProfileId: "profil-1" });
+    expect(daten.markenprofile).toEqual([
+      { id: "profil-1", name: "Studio", isDefault: true, bankverbindungId: null, defaultKost1Id: "kost-1", defaultKost2Id: "kost-2" },
+    ]);
   });
 
   it.each([

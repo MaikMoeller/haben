@@ -92,7 +92,7 @@ describe.skipIf(!testDatabaseUrl)("EÜR unabhängig von der Reihenfolge der Jour
     const { gruppen } = await u.reports.kostenstellenBericht({ von: `${jahr}-01-01`, bis: `${jahr}-12-31`, seite: 1, modus: "euer" });
     return {
       zeilen: Object.fromEntries([...euer.einnahmen, ...euer.ausgaben].filter((z) => z.amount !== 0).map((z) => [z.key, z.amount])),
-      kost1: Object.fromEntries(gruppen.filter((g) => g.ertrag !== g.betrag).map((g) => [g.code ?? "ohne", g.ertrag - g.betrag])),
+      kost1: Object.fromEntries(gruppen.filter((g) => g.ertrag !== g.betrag).map((g) => [g.kost1 ?? "ohne", g.ertrag - g.betrag])),
     };
   }
 

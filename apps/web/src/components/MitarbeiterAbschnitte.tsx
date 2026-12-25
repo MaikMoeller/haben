@@ -1,4 +1,4 @@
-import { BESCHAEFTIGUNGSARTEN, KONFESSIONEN, type Beschaeftigungsart, type Konfession } from "@haben/core";
+import { BESCHAEFTIGUNGSARTEN, germanDay, KONFESSIONEN, type Beschaeftigungsart, type Konfession } from "@haben/core";
 import { type ReactNode, useId } from "react";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
@@ -48,7 +48,7 @@ export function Person({ w, set, feld, error }: AbschnittProps) {
         <Field label="PLZ">{(control) => <input {...control} {...feld("plz")} inputMode="numeric" maxLength={10} autoComplete="off" />}</Field>
         <Field label="Ort">{(control) => <input {...control} {...feld("ort")} maxLength={100} autoComplete="off" />}</Field>
         <Field label="Geburtsdatum" error={error("geburtsdatum")}>
-          {(control) => <DatumFeld {...control} value={w.geburtsdatum} onChange={(wert) => set("geburtsdatum", wert)} required />}
+          {(control) => <DatumFeld {...control} value={w.geburtsdatum} max={germanDay(new Date())} onChange={(wert) => set("geburtsdatum", wert)} required />}
         </Field>
       </div>
       <Field label="IBAN für die Auszahlung" error={error("iban")}>

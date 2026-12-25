@@ -19,7 +19,7 @@ Deine Steuerberatung kann mit einem eigenen Zugang direkt in Haben nachsehen, st
 
 Die Steuerberatung sieht:
 
-- **Auswertungen** (EÜR, BWA, Kunden, Liquiditätsvorschau, Kostenstellen, Sphären, Betriebe, offene Posten, Monatsverlauf) sowie die CSV-Dateien von EÜR und BWA
+- **Auswertungen** (EÜR, BWA, Kunden, Liquiditätsvorschau, Kostenstellen, Sphären, Betriebe, offene Posten, Monatsverlauf, Verträge) sowie die CSV-Dateien von EÜR, BWA und Kostenstellen
 - **Buchungen** (Journal) und **Konten** (Saldenliste, Kontenblätter) mit CSV
 - **Belege** mit Originaldatei
 - **Rechnungen**, nur festgeschriebene, mit PDF, XML und Anhängen, dazu ihre Mahnungen
@@ -39,7 +39,7 @@ Die Namen der Konten aus **Bank** sieht sie trotzdem, hinter der Kontobezeichnun
 Für Mitarbeiter, die Projekte eigenständig bearbeiten und die Abrechnung vorbereiten. Eingeladen wird wie die Steuerberatung ([Einladen](#einladen)), mit der Rolle **Angebote und Rechnungen**.
 
 - **Angebote** anlegen, ändern, festschreiben, per E-Mail versenden, als angenommen oder abgelehnt markieren.
-- **Rechnungen** nur als Entwurf: neu, aus Angebot oder Zeiteinträgen, ändern, löschen, auch Entwürfe anderer. Festschreiben und versenden kann nur der Inhaber; festgeschriebene Rechnungen öffnet die Rolle nicht, am Angebot stehen von ihnen nur Nummer, Datum, Betrag und Stand.
+- **Rechnungen** nur als Entwurf: neu, aus Angebot oder Zeiteinträgen, ändern, löschen, auch Entwürfe anderer. Festschreiben und versenden kann nur der Inhaber; festgeschriebene Rechnungen öffnet die Rolle nicht, am Angebot stehen von ihnen nur Nummer, Datum, Betrag (auch der nach Korrekturen) und Stand.
 - **Zeiteinträge** sehen und abrechnen, nicht anlegen oder ändern.
 - Kunden, Ansprechpartner und Artikel sind in den Formularen wählbar, aber nicht anzulegen oder zu ändern.
 - **Passkeys und Authenticator** verwaltet der Zugang unter **Mein Zugang**.

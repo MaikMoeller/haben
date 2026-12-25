@@ -49,9 +49,6 @@
 .report-table td input:not([type="checkbox"]):not([type="radio"])[aria-invalid="true"], .report-table td select[aria-invalid="true"] { border-color: var(--danger-ink); }
 .report-table td input:focus-visible, .report-table td select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .report-table tfoot th, .report-table tfoot td { border-top: 2px solid var(--ink); font-weight: 600; }
-@media (max-width: 720px) {
-  .kostenstellen-summen th, .kostenstellen-summen td { padding-inline: 4px; }
-}
 
 .euer-table .euer-section th { padding-top: 20px; font-weight: 600; font-size: 14px; color: var(--ink); border-top: 0; }
 .euer-table .euer-label { padding-left: 16px; }

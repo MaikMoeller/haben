@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../test-db.ts";
+import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 
@@ -28,7 +29,7 @@ describe.skipIf(!testDatabaseUrl)("EU-Anzahlungen nach Einführung der Auftragsb
     const bis = (ende: number) => writeFileSync(join(previous, "meta/_journal.json"), JSON.stringify({ ...full, entries: full.entries.slice(0, ende) }));
     const sql = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
     try {
-      cpSync(MIGRATIONS, previous, { recursive: true });
+      kopiereMigrationen(MIGRATIONS, previous);
       bis(idx);
       await migrate(drizzle(sql), { migrationsFolder: previous });
       const [ab] = await sql<{ id: string }[]>`insert into order_confirmations (number, number_year, number_counter, issue_date, document, pdf)

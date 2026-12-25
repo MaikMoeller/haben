@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { validateXML } from "xmllint-wasm";
 import { pain001, sepaAmount, sepaTransferProblems, type SepaTransferOrder } from "./sepa.ts";
+import { loadVerifiedSchema } from "./sepa-test-schema.ts";
 import { ibanProblem, isEwrIban, isValidBic, isValidIban, sepaText } from "./sepa-text.ts";
 
 /*
@@ -21,13 +21,7 @@ const DK_XSD_SHA256 = "d64da6e1553cf8dd38f98818fe3234fb79daec792d0a69483a1ab8e90
 let dkXsd: string | null = null;
 
 beforeAll(async () => {
-  try {
-    const response = await fetch(DK_XSD_URL, { signal: AbortSignal.timeout(20_000) });
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (response.ok && createHash("sha256").update(bytes).digest("hex") === DK_XSD_SHA256) dkXsd = new TextDecoder().decode(bytes);
-  } catch {
-    dkXsd = null;
-  }
+  dkXsd = await loadVerifiedSchema(DK_XSD_URL, DK_XSD_SHA256);
   // In der CI muss das Schema der DK da sein; lokal ohne Netz wird die Prüfung übersprungen
   if (!dkXsd && process.env.CI) throw new Error(`Schema der DK nicht geladen: ${DK_XSD_URL}`);
 }, 30_000);

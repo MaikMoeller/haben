@@ -16,6 +16,8 @@ import { schema, type Db, type Tx } from "../../db/index.ts";
 import type { DeliveryNoteLineRef } from "../../db/schema.ts";
 import { assertKnownUnit, deliveryAddressSchema, loadCompany, standardTexte, UnitError } from "../stammdaten/index.ts";
 import { DeliveryNoteError } from "./delivery-note-error.ts";
+import { vorhandenZurReferenz } from "./delivery-note-reference.ts";
+import type { ExternalReference } from "./external-reference.ts";
 import { buyerFrom, draftSeller } from "./invoice-document.ts";
 import { deliveryNoteContent, orderReferencesOf } from "./order-documents.ts";
 
@@ -67,7 +69,7 @@ export const freeDeliveryNoteDraftSchema = z
 export type FreeDeliveryNoteDraftInput = z.input<typeof freeDeliveryNoteDraftSchema>;
 
 /** Positionen in der Form des Entwurfs, `position` laufend ab 1; eine unbekannte Einheit lehnt sie mit ihren Feldern ab */
-export async function freeLines(q: Db | Tx, lines: z.output<typeof freeLineSchema>[]): Promise<DeliveryNoteLineRef[]> {
+export async function freeLines(q: Db | Tx, lines: Omit<Parameters<typeof freeLine>[0], "position">[]): Promise<DeliveryNoteLineRef[]> {
   for (const unit of new Set(lines.map((line) => line.unit))) {
     try {
       await assertKnownUnit(unit, q);
@@ -119,33 +121,57 @@ export const recipientFrom = (buyer: Buyer): DeliveryAddress => ({
 async function finalInvoiceOf(q: Db | Tx, id: string) {
   const [invoice] = await q.select().from(schema.invoices).where(eq(schema.invoices.id, id));
   if (invoice?.status !== "final" || invoice.kind !== "rechnung" || !invoice.number || !invoice.buyer || !invoice.seller) {
-    throw new DeliveryNoteError("Lieferscheine gibt es nur zu festgeschriebenen Rechnungen.");
+    throw new DeliveryNoteError("Lieferscheine gibt es nur zu festgeschriebenen Rechnungen.", { felder: ["invoiceId"] });
   }
   return { ...invoice, number: invoice.number, buyer: invoice.buyer, seller: invoice.seller };
 }
 
+/** Angaben statt derer der Rechnung (REST-API, #3646); fehlt eine, gilt die der Rechnung */
+export interface NewInvoiceDeliveryNote {
+  issueDate?: string;
+  deliveryDate?: string;
+  note?: string;
+  /** fehlt = die der Rechnung, null = die des Kunden */
+  deliveryAddress?: z.output<typeof deliveryAddressSchema> | null;
+  lines?: z.output<typeof freeLineSchema>[];
+}
+
 /**
  * Entwurf aus der Rechnung: ihre Positionen ohne Abzüge einer Schlussrechnung, ihr Kunde (sonst der Käufer als
- * eingetippter Empfänger), ihre Lieferanschrift, geliefert am Ende ihres Leistungszeitraums (#1865)
+ * eingetippter Empfänger), ihre Lieferanschrift, geliefert am Ende ihres Leistungszeitraums (#1865). Mit externer
+ * Referenz (REST-API) liefert ein zweiter Aufruf den vorhandenen Lieferschein.
  */
-export async function createInvoiceDeliveryNoteDraft(actor: string, invoiceId: string, today: string): Promise<{ id: string }> {
+export async function createInvoiceDeliveryNoteDraft(
+  actor: string,
+  invoiceId: string,
+  today: string,
+  input: NewInvoiceDeliveryNote = {},
+  reference?: ExternalReference,
+): Promise<{ id: string; created: boolean }> {
   return withActor(actor, async (tx) => {
+    const existing = await vorhandenZurReferenz(tx, reference);
+    if (existing) return { id: existing, created: false };
     const invoice = await finalInvoiceOf(tx, invoiceId);
-    const lines = await tx.select().from(schema.invoiceLines).where(eq(schema.invoiceLines.invoiceId, invoiceId)).orderBy(asc(schema.invoiceLines.position));
+    const lines =
+      input.lines ??
+      (await tx.select().from(schema.invoiceLines).where(eq(schema.invoiceLines.invoiceId, invoiceId)).orderBy(asc(schema.invoiceLines.position))).filter(
+        (line) => !line.deductionOf,
+      );
     const { fuss } = await standardTexte("lieferschein", invoice.seller.profil?.id, tx);
     const [row] = await tx
       .insert(schema.deliveryNoteDrafts)
       .values({
         invoiceId,
         ...(invoice.contactId ? { contactId: invoice.contactId } : { recipient: recipientFrom(invoice.buyer) }),
-        issueDate: today,
-        deliveryDate: invoice.serviceTo ?? invoice.serviceFrom ?? invoice.issueDate,
-        note: fuss,
-        deliveryAddress: invoice.deliveryAddress,
-        lines: lines.filter((line) => !line.deductionOf).map((line, i) => freeLine({ ...line, position: i + 1 })),
+        issueDate: input.issueDate ?? today,
+        deliveryDate: input.deliveryDate ?? invoice.serviceTo ?? invoice.serviceFrom ?? invoice.issueDate,
+        note: input.note ?? fuss,
+        deliveryAddress: input.deliveryAddress === undefined ? invoice.deliveryAddress : input.deliveryAddress,
+        lines: await freeLines(tx, lines),
+        ...(reference ?? {}),
       })
       .returning({ id: schema.deliveryNoteDrafts.id });
-    return row!;
+    return { id: row!.id, created: true };
   });
 }
 

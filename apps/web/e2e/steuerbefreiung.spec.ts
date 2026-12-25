@@ -24,9 +24,9 @@ test.describe.configure({ mode: "serial" });
 const databaseUrl = process.env.STEUERBEFREIUNG_DATABASE_URL ?? databaseUrlFuer("steuerbefreiung");
 const sql = testClient(databaseUrl, { max: 1, onnotice: () => {} });
 const editors = [
-  { kind: "Rechnung", route: "/rechnungen/neu", table: "invoices" },
-  { kind: "Angebot", route: "/angebote/neu", table: "quotes" },
-  { kind: "Serie", route: "/rechnungen/wiederkehrend/neu", table: "recurring_invoices" },
+  { kind: "Rechnung", route: "/rechnungen/neu", table: "invoices", blatt: "Vorschau der Rechnung" },
+  { kind: "Angebot", route: "/angebote/neu", table: "quotes", blatt: "Vorschau des Angebots" },
+  { kind: "Serie", route: "/rechnungen/wiederkehrend/neu", table: "recurring_invoices", blatt: "Vorschau der nächsten Rechnung" },
 ] as const;
 type Editor = (typeof editors)[number];
 const token = crypto.randomUUID().slice(0, 8);
@@ -123,12 +123,10 @@ async function saveAndReopen(editor: Editor) {
 }
 
 async function preview(editor: Editor, note: string) {
-  const sheet = page.getByLabel(editor.kind === "Serie" ? "Vorschau" : editor.kind === "Angebot" ? "Vorschau des Angebots" : "Vorschau der Rechnung", {
-    exact: true,
-  });
-  if (editor.kind !== "Serie" && !(await sheet.isVisible())) await page.getByRole("button", { name: "Vorschau", exact: true }).click();
+  const sheet = page.getByLabel(editor.blatt, { exact: true });
+  if (!(await sheet.isVisible())) await page.getByRole("button", { name: "Vorschau", exact: true }).click();
   await expect(sheet).toContainText(note, { timeout: 30_000 });
-  if (editor.kind !== "Serie") await expect(sheet.getByRole("img").first()).toBeVisible();
+  await expect(sheet.getByRole("img").first()).toBeVisible();
 }
 
 // Nr. 21 mit Speichern, Neuladen und Vorschau je Editor prüft der Handy-Test unten
@@ -215,7 +213,7 @@ test("Handy: neue Steuerfelder per Tastatur, Speichern und Vorschau ohne horizon
         await expect(page.getByLabel("Befreiungsvorschrift", { exact: true })).toContainText("Unterricht und Bildung");
         await preview(editor, "§ 4 Nr. 21 UStG");
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-        if (editor.kind !== "Serie") await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
       });
     }
   } finally {

@@ -1524,6 +1524,56 @@ test("Angebot ohne eigene Steuernummer und USt-IdNr.: Hinweis statt Sperre, die 
   await expect(hinweis).toHaveCount(0);
 });
 
+test("Auftragsbestätigung mit Teilmengen: 5 und dann 15 von 20 (#3182)", async () => {
+  await go("/angebote/neu");
+  await kundeWaehlen(page);
+  await bezeichnungFeld(page, 1).fill("Softwarelizenz");
+  await page.getByLabel("Menge Position 1").fill("20");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("120");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  await page.getByRole("button", { name: "Festschreiben" }).click();
+  await bestaetigen(page, "Festschreiben");
+  await page.getByRole("button", { name: "Angenommen", exact: true }).click();
+  const link = page.getByRole("link", { name: "Bestätigung festschreiben" });
+  await expect(link).toBeVisible({ timeout: 30_000 });
+  const angebotUrl = page.url();
+
+  const menge = page.getByLabel(/^Diese Bestätigung Position 1 /);
+  const festschreiben = page.getByRole("button", { name: "Festschreiben" });
+  await link.click();
+  await expect(menge).toHaveValue("20");
+  await menge.fill("0");
+  await festschreiben.click();
+  await expect(page.getByText("Mindestens eine Position mit Menge über 0 eintragen.")).toBeVisible();
+  await menge.fill("5");
+  await editorAbschnittOeffnen(page, "Bestellung");
+  await page.getByLabel("Bestellnummer (optional)").fill("TEIL-1");
+  await festschreiben.click();
+  // 5 × 120 € netto, 19 % USt
+  await expect(page.getByRole("dialog")).toContainText("714,00\u00a0€");
+  await bestaetigen(page, "Festschreiben");
+  await page.waitForURL(/\/auftragsbestaetigungen(?:\?|$)/);
+
+  await gehe(page, angebotUrl);
+  await link.click();
+  await expect(menge).toHaveValue("15");
+  const positionen = page.getByRole("list", { name: "Mengen je Position" });
+  await expect(positionen).toContainText("Bestätigt5 Std.");
+  await menge.fill("16");
+  await expect(page.getByRole("status").filter({ hasText: "Mehr als im Angebot offen" })).toContainText(
+    "Position 1: 16\u00a0Std. eingetragen, offen sind 15\u00a0Std.",
+  );
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await menge.fill("15");
+  await festschreiben.click();
+  await bestaetigen(page, "Festschreiben");
+  await page.waitForURL(/\/auftragsbestaetigungen(?:\?|$)/);
+  await gehe(page, angebotUrl);
+  await expect(page.getByRole("region", { name: "Auftragsbestätigungen zu diesem Angebot" }).getByRole("link")).toHaveCount(2);
+});
+
 test("Keine Fehler im Browser", async () => {
   expect(pageErrors).toEqual([]);
 });

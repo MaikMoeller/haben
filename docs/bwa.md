@@ -57,7 +57,7 @@ Grenzen:
 
 ## Export
 
-**CSV** und **PDF** (A4 quer) im Kopf laden genau die gezeigte Auswertung herunter, auch für die Steuerberatung: Kopf mit Firma, Versteuerung (oder „Kleinunternehmer“), Zeitraum, Vergleich und Stand, Kennzahlen und Tabelle, den Kontennachweis je Zeile mit Konten und Beträgen (was aus dem Anlagenverzeichnis kommt, je Anlage) und am Ende die Hinweise. Die Zahlen sind vorläufig; was später gebucht wird, ändert sie.
+**CSV** und **PDF** (A4 quer) im Kopf laden genau die gezeigte Auswertung herunter, auch für die Steuerberatung: Kopf mit Firma, Versteuerung (oder „Kleinunternehmer“), Zeitraum, Vergleich und Stand, Kennzahlen und Tabelle, den Kontennachweis je Zeile mit Konten und Beträgen (vereinnahmte Umsatzsteuer aus Rechnungen von Haben auf „Umsatzsteuer“ statt auf „Umsatzsteuer nicht fällig“; was aus dem Anlagenverzeichnis kommt, je Anlage) und am Ende die Hinweise. Die Zahlen sind vorläufig; was später gebucht wird, ändert sie.
 
 Die CSV hat das [CSV-Format der Exporte](exporte.md#csv-format), Prozente stehen als Zahl mit zwei Nachkommastellen. Die Datei heißt nach Zeitraum und Betrieb, etwa `BWA-2026-Q1-Muster-GmbH.csv`.
 

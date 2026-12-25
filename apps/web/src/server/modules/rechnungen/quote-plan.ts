@@ -131,7 +131,8 @@ export async function quotePlanOverview(quoteId: string, today: string, { ohneZa
       invoice: current ? { id: current.id, number: current.number, gross: current.gross } : null,
     };
   });
-  const billed = live.filter((b) => b.status === "final").reduce((s, b) => s + b.gross, 0);
+  // Vom Abschlag zählt, was nach den Korrekturen übrig ist: Nur das zieht die Schlussrechnung ab (#3861)
+  const billed = live.filter((b) => b.status === "final").reduce((s, b) => s + (b.variant === "abschlag" ? b.rest : b.gross), 0);
   return { rows, progress: planProgress(billed, schedule.gross), problem: planProblem(quote.paymentPlan, schedule.total) };
 }
 

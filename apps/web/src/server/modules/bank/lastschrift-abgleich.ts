@@ -160,11 +160,13 @@ export async function allocateDirectDebitBatch(actor: string, transactionId: str
 
 /**
  * Ordnet eine Rücklastschrift ihrer Lastschrift zu: die Rechnung wieder offen, das Entgelt der Bank als Kontoführung und
- * Bankgebühren (SKR03 4970, SKR04 6855). Beide Teile bilden eine Aufteilung und werden nur zusammen aufgehoben.
+ * Bankgebühren (SKR03 4970, SKR04 6855). Beide Teile bilden eine Aufteilung und werden nur zusammen aufgehoben. Mit
+ * `geprueftItemId` wird nur gebucht, wenn noch diese Lastschrift passt: Die Automatik hat ihre Bedingungen an ihr geprüft.
  */
-export async function allocateDirectDebitReturn(actor: string, transactionId: string, partnerNumber?: number): Promise<void> {
+export async function allocateDirectDebitReturn(actor: string, transactionId: string, partnerNumber?: number, geprueftItemId?: string): Promise<void> {
   const match = await directDebitMatch(await transactionFor(transactionId));
   if (match?.kind !== "ruecklastschrift") throw new BankError("Zu diesem Umsatz passt keine zurückgegebene Lastschrift.");
+  if (geprueftItemId && match.itemId !== geprueftItemId) throw new BankError("Zu diesem Umsatz passt jetzt eine andere Lastschrift.");
   await withActor(actor, async (tx) => {
     const company = await openBooks(tx);
     const bank = await lockTransaction(tx, transactionId);

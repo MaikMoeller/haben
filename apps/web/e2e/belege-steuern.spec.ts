@@ -37,7 +37,14 @@ test("Steuerdaten hinterlegen und das Postfach testweise abrufen", async () => {
   await taxpayer.getByLabel("Steuer-ID").fill("65929970489");
   await taxpayer.getByLabel("Vorname").fill("Max");
   await taxpayer.getByLabel("Nachname").fill("Mustermann");
-  await taxpayer.getByLabel("Geburtsdatum").fill("1985-04-12");
+  // „41“ heißt 2041, höchstens 20 Jahre voraus: Das Feld meldet den Tag, statt ihn still zu speichern (#3972)
+  const geburtsdatum = taxpayer.getByLabel("Geburtsdatum");
+  await geburtsdatum.fill("1.4.41");
+  await taxpayer.getByRole("button", { name: "Speichern" }).click();
+  await expect(geburtsdatum).toBeFocused();
+  await expect(geburtsdatum).toHaveValue("01.04.2041");
+  await expect(geburtsdatum).toHaveAccessibleDescription(/^Wähle einen Tag bis zum \d\d\.\d\d\.\d{4}\.$/);
+  await geburtsdatum.fill("1985-04-12");
   await taxpayer.getByRole("button", { name: "Speichern" }).click();
   await expect(taxpayer.getByRole("status")).toBeVisible();
   await go("/einstellungen?bereich=elster");

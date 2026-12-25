@@ -1,6 +1,14 @@
 import type postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { LeseAnfrage } from "../../lese-route.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { pdfText } from "../rechnungen/test-pdf-text.ts";
+
+// Die Tests zum Dateinamen rufen die Route als Inhaber auf
+vi.mock("../../rollen.ts", async (original) => ({
+  ...(await original<typeof import("../../rollen.ts")>()),
+  requireUser: async () => ({ id: "test-user", name: "Inhaber", email: "inhaber@example.de", role: "inhaber" }),
+}));
 
 /*
  * Steuerbescheinigungen nach § 45a Abs. 2 EStG zu einer gebuchten Ausschüttung: je Gesellschafter mit Anschrift und
@@ -88,7 +96,7 @@ describe.skipIf(!testDatabaseUrl)("Steuerbescheinigungen (Postgres)", () => {
         ]);
 
         const pdf = await s.loadSteuerbescheinigungPdf(id, 0, today);
-        expect(pdf!.filename).toBe("Steuerbescheinigung-2026-04-10-Erika.pdf");
+        expect(pdf!.filename).toBe("Steuerbescheinigung-2026-04-10-Erika-Nordlicht-GmbH.pdf");
         expect(Buffer.from(pdf!.pdf.subarray(0, 5)).toString("latin1")).toBe("%PDF-");
         await expect(s.loadSteuerbescheinigungPdf(id, 1, today)).rejects.toThrow("Identifikationsnummer von Max fehlt");
         expect(await s.loadSteuerbescheinigungPdf(id, 2, today)).toBeNull();
@@ -118,6 +126,54 @@ describe.skipIf(!testDatabaseUrl)("Steuerbescheinigungen (Postgres)", () => {
     expect((await s.steuerbescheinigungenDesJahres(2026, "2026-08-03"))[id]).toBeUndefined();
     await expect(s.loadSteuerbescheinigungPdf(id, 0, "2026-08-03")).rejects.toThrow("storniert");
   }, 30_000);
+
+  it("Dateiname: Gesellschafter, dann der heutige Name der GmbH, den auch das PDF nennt (#2535)", async () => {
+    await setup("SKR04", "ist", { bank: "1800", kapital: "2900", vortrag: "2970" });
+    await kst.saveKapgErklaerungAngaben(actor, 2026, { anteilseigner: [{ ...erika, name: "„Erika“ Groß (jun.)", anteil: 10_000 }] });
+    const id = await a.createAusschuettung(actor, { geschaeftsjahr: 2025, beschluss: "2026-03-01", brutto: 100_000 }, today);
+    const { Route } = await import("../../../routes/api/steuerbescheinigung/$id.$nr.ts");
+    const { handlers } = Route.options.server as { handlers: { GET: (args: LeseAnfrage<"id" | "nr">) => Promise<Response> } };
+    const dateiname = async (firma: string) => {
+      await sql`update company set name = ${firma} where id = 1`;
+      const antwort = await handlers.GET({ request: new Request(`http://localhost/api/steuerbescheinigung/${id}/0`), params: { id, nr: "0" } });
+      expect(antwort.status).toBe(200);
+      // Ohne pdftotext (null) nur der Dateiname
+      if (firma.endsWith(" GmbH")) expect(pdfText(new Uint8Array(await antwort.arrayBuffer())) ?? firma).toContain(firma);
+      const header = antwort.headers.get("Content-Disposition")!;
+      expect(header).toMatch(/^attachment; filename\*=UTF-8''[A-Za-z0-9\-._~!%]+$/);
+      return decodeURIComponent(header.split("''")[1]!);
+    };
+    // Haben speichert die Bescheinigung nicht: Nach einer Umfirmierung nennen PDF und Dateiname den neuen Namen
+    expect(await dateiname("Neue Firma GmbH")).toBe("Steuerbescheinigung-2026-03-02-Erika-Groß-jun-Neue-Firma-GmbH.pdf");
+    expect(await dateiname("Müller & Söhne · Bau GmbH")).toBe("Steuerbescheinigung-2026-03-02-Erika-Groß-jun-Müller-&-Söhne-Bau-GmbH.pdf");
+    expect(await dateiname('Evil"\r\nBcc: x@example.com; filename="../x.exe')).toBe(
+      "Steuerbescheinigung-2026-03-02-Erika-Groß-jun-Evil-Bcc-x@example.com;-filename=-..-x.exe.pdf",
+    );
+    expect(new TextEncoder().encode(await dateiname("ü".repeat(200))).length).toBeLessThanOrEqual(200);
+  }, 30_000);
+
+  it("Dateiname: jeder Gesellschafter mit seinem eigenen Namen (#2535)", async () => {
+    await setup("SKR03", "soll", { bank: "1200", kapital: "0800", vortrag: "0860" });
+    await kst.saveKapgErklaerungAngaben(actor, 2026, { anteilseigner: [erika, { ...max, name: "Max Muster", idnr: "47291830467" }] });
+    const id = await a.createAusschuettung(actor, { geschaeftsjahr: 2025, beschluss: "2026-03-01", brutto: 100_000 }, today);
+    expect((await s.loadSteuerbescheinigungPdf(id, 0, today))!.filename).toBe("Steuerbescheinigung-2026-03-02-Erika-Nordlicht-GmbH.pdf");
+    expect((await s.loadSteuerbescheinigungPdf(id, 1, today))!.filename).toBe("Steuerbescheinigung-2026-03-02-Max-Muster-Nordlicht-GmbH.pdf");
+  }, 30_000);
+
+  it.each([
+    ["Header und Pfad", 'Max"; filename="../x.exe\r\nSet-Cookie: a=1', "Max-filename-x-exe-Set-Cookie-a-1-Nordlicht-GmbH"],
+    // Füllt der Name die 200 Byte, fällt der Betrieb weg: 200 − 31 − „.pdf“ = 82 Umlaute
+    ["sehr langer Name", "ü".repeat(100), "ü".repeat(82)],
+  ])(
+    "Dateiname mit ungewöhnlichem Namen des Gesellschafters (#2535): %s",
+    async (_, name, ende) => {
+      await setup("SKR04", "ist", { bank: "1800", kapital: "2900", vortrag: "2970" });
+      await kst.saveKapgErklaerungAngaben(actor, 2026, { anteilseigner: [{ ...erika, name, anteil: 10_000 }] });
+      const id = await a.createAusschuettung(actor, { geschaeftsjahr: 2025, beschluss: "2026-03-01", brutto: 100_000 }, today);
+      expect((await s.loadSteuerbescheinigungPdf(id, 0, today))!.filename).toBe(`Steuerbescheinigung-2026-03-02-${ende}.pdf`);
+    },
+    30_000,
+  );
 
   it("zwei Gesellschafter mit gleichem Namen: jeder mit seinen eigenen Angaben", async () => {
     await setup("SKR04", "soll", { bank: "1800", kapital: "2900", vortrag: "2970" });

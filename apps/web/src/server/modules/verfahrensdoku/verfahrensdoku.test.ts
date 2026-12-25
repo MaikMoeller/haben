@@ -74,6 +74,8 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
       values ('Abo', ${`${GEHEIMNISSE.tokenHash}-3`}, ${GEHEIMNISSE.tokenPrefix}, ${["rechnungen:festschreiben"]}, 'abo', true, '2027-06-01T00:00:00Z')`;
     await sql`insert into mcp_tokens (name, token_hash, prefix, scopes, finalize_source, expires_at)
       values ('Mahnlauf', ${`${GEHEIMNISSE.tokenHash}-4`}, ${GEHEIMNISSE.tokenPrefix}, ${["rechnungen:lesen", "rechnungen:mahnen"]}, 'abo', '2027-06-01T00:00:00Z')`;
+    await sql`insert into mcp_tokens (name, token_hash, prefix, scopes, finalize_source, expires_at)
+      values ('Versand', ${`${GEHEIMNISSE.tokenHash}-5`}, ${GEHEIMNISSE.tokenPrefix}, ${["lieferscheine:festschreiben"]}, 'wawi', '2027-06-01T00:00:00Z')`;
     await sql`delete from elster_certificates`;
     await sql`insert into elster_certificates (filename, ciphertext, valid_until, pin_ciphertext)
       values ('zertifikat.pfx', ${Buffer.from(GEHEIMNISSE.zertifikat)}, '2028-03-31', ${Buffer.from(GEHEIMNISSE.zertifikat)})`;
@@ -116,6 +118,13 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
       expect.stringMatching(/^API-Token „Mahnlauf“: rechnungen:lesen, rechnungen:mahnen \(nur Rechnungen der Quelle „abo“\), gültig bis/),
     );
     expect(zugaenge.absaetze.join("\n")).toMatch(/Mahnen über die API: .*seiner einen Quelle.*bucht nichts.*Bankabgleich/);
+    // Lieferscheine festschreiben (#3646) gilt auch nur für die Quelle
+    expect(zugaenge.liste).toContainEqual(
+      expect.stringMatching(
+        /^API-Token „Versand“: lieferscheine:festschreiben \(nur Lieferscheine der Quelle „wawi“, die zu einer Rechnung gehören, ohne Buchung\), gültig bis/,
+      ),
+    );
+    expect(zugaenge.absaetze.join("\n")).toMatch(/Lieferscheine über die API festschreiben: .*seiner einen Quelle.*nicht stornierten Rechnung.*bucht nichts/);
     const stand = await doku.readInstanzStand(now);
     const ohneFestschreiben = { ...stand, tokens: stand.tokens.filter((t) => !t.scopes.includes("rechnungen:festschreiben")) };
     const ohne = doku.buildProcedureDocument(ohneFestschreiben, { ...DETAILS }, now).abschnitte.find((a) => a.titel.includes("Zugänge"))!;
@@ -215,6 +224,17 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
     expect(text).toMatch(/ohne Klick.*zählt nicht, wenn sie dort zu etwas anderem gehört.*„AN-2026-001“/);
   });
 
+  it("beschreibt das Buchen der Rücklastschriften ohne Klick mit seinen Bedingungen, nicht beim Zahlungsdienstleister (#3603)", async () => {
+    const text = await erfassungMitAutomatik();
+    expect(text).toMatch(
+      /Rücklastschriften bucht Haben.*„Geschäftskonto“.*ohne Klick.*Referenz.*ganzen Rechnungsnummer.*20,00\s€.*gemeldeten Zeitraum.*„system:bank-zuordnung“.*aufheben/,
+    );
+    await sql`delete from bank_accounts`;
+    await sql`insert into bank_accounts (name, purpose, provider, auto_allocation_enabled) values ('PayPal', 'zahlungsdienstleister', 'paypal', true)`;
+    const beimDienstleister = doku.buildProcedureDocument(await doku.readInstanzStand(now), { ...DETAILS }, now);
+    expect(JSON.stringify(beimDienstleister)).not.toContain("Rücklastschriften bucht Haben");
+  });
+
   it("zählt zum gemeldeten Zeitraum der Zuordnung ohne Klick auch eine vermerkte Jahreserklärung", async () => {
     // periodReported (buchhaltung/gemeldet.ts) zählt Jahreserklärungen, die gesendet oder vermerkt sind
     expect(await erfassungMitAutomatik()).toMatch(/ohne Klick.*gesendete oder vermerkte Jahreserklärung/);
@@ -286,6 +306,16 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
       "jeder Kunde hat einen eigenen Zähler; Storno und Korrektur zählen im Kreis, den die Einstellung beim Festschreiben ergibt",
     );
     expect(liste.find((e) => e.startsWith("Angebotsnummern"))).not.toContain("eigenen Zähler");
+  });
+
+  it("nennt monatliche Zähler in der Verfahrensdokumentation (#3632)", async () => {
+    await seed();
+    await sql`update company set invoice_counter_monthly = true, quote_counter_monthly = true,
+      order_confirmation_counter_monthly = true, delivery_note_counter_monthly = true`;
+    const text = doku.buildProcedureDocument(await doku.readInstanzStand(now), { ...DETAILS }, now);
+    const liste = text.abschnitte.find((a) => a.titel.startsWith("2."))!.liste!;
+    for (const art of ["Rechnungsnummern", "Angebotsnummern", "Nummern der Auftragsbestätigungen", "Lieferscheinnummern"])
+      expect(liste.find((e) => e.startsWith(art))).toContain("der Zähler beginnt jeden Monat neu");
   });
 
   it("enthält keine Geheimnisse, weder im Datenmodell noch im Markdown", async () => {

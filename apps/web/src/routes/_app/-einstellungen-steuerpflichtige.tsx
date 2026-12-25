@@ -1,4 +1,4 @@
-import { isEinzelunternehmen } from "@haben/core";
+import { germanDay, isEinzelunternehmen } from "@haben/core";
 import { useRouter, getRouteApi } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import type { FormEvent } from "react";
@@ -44,7 +44,9 @@ function PersonFields({ person }: { person: TaxpayerPerson | undefined }) {
         <Field label="Nachname">{(control) => <input {...control} name={id("name")} defaultValue={person?.name ?? ""} />}</Field>
       </div>
       <div className="form-row cols-2">
-        <Field label="Geburtsdatum">{(control) => <DatumFeld {...control} name={id("geburtsdatum")} defaultValue={person?.geburtsdatum ?? ""} />}</Field>
+        <Field label="Geburtsdatum">
+          {(control) => <DatumFeld {...control} name={id("geburtsdatum")} max={germanDay(new Date())} defaultValue={person?.geburtsdatum ?? ""} />}
+        </Field>
       </div>
     </>
   );

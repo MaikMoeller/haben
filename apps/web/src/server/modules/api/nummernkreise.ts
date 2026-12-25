@@ -33,8 +33,14 @@ export const invoiceNumberingSchema = z
     date: isoDate.describe("Rechnungsdatum, für das die Angaben gelten"),
     format: z.string().describe("Nummernformat aus den Einstellungen, etwa RE-{JJJJ}-{NNNN}"),
     running: z.boolean().describe("true: Der Zähler läuft über den Jahreswechsel weiter; false: Er beginnt jedes Jahr neu"),
+    monthly: z.boolean().describe("true: Der Zähler beginnt jeden Monat neu; false: jährlich oder durchlaufend gemäß running"),
     perCustomer: z.boolean().describe("true: Jeder Kunde hat einen eigenen Zähler; seinen Kreis liefert contactId"),
-    circle: z.number().int().describe("Kennung des Nummernkreises: das Kalenderjahr von date, 0 bei durchlaufendem Zähler"),
+    circle: z
+      .number()
+      .int()
+      .describe(
+        "Kennung des Nummernkreises: 0 bei durchlaufendem Zähler, Kalenderjahr bei jährlichem Zähler, Kalenderjahr × 12 + Monat bei monatlichem Zähler",
+      ),
     last: z
       .number()
       .int()
@@ -78,9 +84,9 @@ async function invoiceNumberingHandler(request: ApiRequest): Promise<ApiResult> 
   if (problem) return problem;
   // Vor dem Zähler gelesen: Wird dazwischen eine Rechnung festgeschrieben, liegt lastInvoice nie über last
   const lastByCircle = await lastFinalizedByCircle();
-  const { format, running, perCustomer, circle, last, next } = await numbering(date, "rechnung", contactId);
+  const { format, running, monthly, perCustomer, circle, last, next } = await numbering(date, "rechnung", contactId);
   const lastInvoice = lastByCircle[circleKey(circle, contactId)] ?? null;
-  return ok({ date, format, running, perCustomer, circle, last, next, lastInvoice } satisfies z.input<typeof invoiceNumberingSchema>);
+  return ok({ date, format, running, monthly, perCustomer, circle, last, next, lastInvoice } satisfies z.input<typeof invoiceNumberingSchema>);
 }
 
 async function customerNumberingHandler(request: ApiRequest): Promise<ApiResult> {

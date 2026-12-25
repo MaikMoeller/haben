@@ -17,6 +17,7 @@ const testanbieter: KilometergeldAnbieter = {
     return datum < "2025-07-01" ? { satz: 50, stand: "test-1" } : { satz: 25, stand: "test-2" };
   },
   hinweis: "Testland",
+  kurz: "0,50 je km mit dem Pkw",
 };
 
 describe("Kilometergeld (#2359)", () => {

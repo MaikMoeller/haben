@@ -17,6 +17,7 @@ import { useFokusNachSperre } from "../../../lib/use-fokus-nach-sperre.ts";
 import { datumFehler, useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { finalizeOrderConfirmation, getNewOrderConfirmation } from "../../../server/functions/order-confirmations.ts";
 import { ERSTES_DATUM, LETZTES_DATUM } from "../../../lib/jahre.ts";
+import { formKey, QuotePositions, useQuoteSelection } from "./-bestaetigung-angebot.tsx";
 import {
   CONFIRMATION_ABSCHNITT_ID,
   CONFIRMATION_FELDER,
@@ -24,7 +25,6 @@ import {
   ConfirmationAbschnitte,
   ConfirmationDetails,
   ConfirmationLines,
-  QuotePositions,
 } from "./-bestaetigung-karten.tsx";
 
 export const Route = createFileRoute("/_app/auftragsbestaetigungen/neu")({
@@ -39,7 +39,7 @@ export type NewConfirmation = Awaited<ReturnType<typeof getNewOrderConfirmation>
 
 function OrderConfirmationPage() {
   const data = Route.useLoaderData();
-  return <ConfirmationForm key={data.quote?.id ?? "direkt"} data={data} />;
+  return <ConfirmationForm key={data.quote ? formKey(data.quote) : "direkt"} data={data} />;
 }
 
 /** Je geöffnetem Formular ein Schlüssel; getRandomValues funktioniert auch auf lokalen HTTP-Installationen. */
@@ -119,6 +119,7 @@ function useConfirmation(data: NewConfirmation) {
   // Nach dem Neuladen der Kundenauswahl bleibt der Schlüssel für einen erneuten Schreibversuch gleich.
   const requestId = useRef<string | null>(null);
   const fields = useDirectFields(direct);
+  const selection = useQuoteSelection(quote);
   const [issueDate, setIssueDate] = useState(data.issueDate);
   const [confirming, setConfirming] = useState(false);
   // Aus dem Angebot frühestens am Tag der Annahme, wie der Server prüft
@@ -128,7 +129,7 @@ function useConfirmation(data: NewConfirmation) {
     contact: direct && !contactId ? "Kunde fehlt." : null,
     date: datumFehler(issueDate, minDate, LETZTES_DATUM),
     serviceTo: serviceFrom && serviceTo && serviceFrom > serviceTo ? "Leistung bis darf nicht vor Leistung von liegen." : null,
-    ...(direct ? positionenFehler(lines) : {}),
+    ...(direct ? positionenFehler(lines) : selection.errors),
   };
   const check = useSubmitCheck<string>(fehler);
 
@@ -140,7 +141,7 @@ function useConfirmation(data: NewConfirmation) {
   }
 
   function save() {
-    const input = quote ? { quoteId: quote.id, issueDate } : directInput(fields, issueDate);
+    const input = quote ? { quoteId: quote.id, issueDate, ...selection.input() } : directInput(fields, issueDate);
     void abschnitte.run(async () => {
       requestId.current ??= newRequestId();
       const confirmation = await finalize({ data: { requestId: requestId.current, input, selection: quote?.selection } });
@@ -150,6 +151,7 @@ function useConfirmation(data: NewConfirmation) {
 
   return {
     ...fields,
+    selection,
     busy,
     notice,
     direct,
@@ -173,7 +175,7 @@ function ConfirmationForm({ data }: { data: NewConfirmation }) {
   const { busy, quote, direct, check, notice } = form;
   useFokusNachSperre(busy);
   const buyer = quote?.customer ?? form.allContacts.find((contact) => contact.id === form.contactId)?.name ?? "";
-  const total = quote?.gross ?? computeInvoiceTotals(form.parsed, form.priceMode).gross;
+  const total = quote ? (form.selection.gross ?? 0) : computeInvoiceTotals(form.parsed, form.priceMode).gross;
   return (
     <>
       <div className="page-head">
@@ -201,9 +203,9 @@ function ConfirmationForm({ data }: { data: NewConfirmation }) {
       <form ref={check.form} id={CONFIRMATION_FORM_ID} className="stack" onSubmit={form.submit} noValidate>
         <fieldset className="stack fieldset-plain" disabled={busy}>
           <ConfirmationDetails form={form} />
-          {quote && <QuotePositions quote={quote} />}
+          {quote && <QuotePositions quote={quote} selection={form.selection} error={check.error} />}
           {direct && <ConfirmationLines form={form} direct={direct} />}
-          {direct && <ConfirmationAbschnitte form={form} />}
+          <ConfirmationAbschnitte form={form} />
         </fieldset>
       </form>
       <ConfirmDialog
@@ -220,7 +222,8 @@ function ConfirmationForm({ data }: { data: NewConfirmation }) {
         {quote && quote.existing.length > 0 && (
           <div className="banner banner-warn" role="status">
             Zu diesem Angebot gibt es schon die Auftragsbestätigung{quote.existing.length > 1 ? "en" : ""}{" "}
-            {quote.existing.map((confirmation) => confirmation.number).join(", ")}. Festschreiben legt eine weitere an.
+            {quote.existing.map((confirmation) => confirmation.number).join(", ")}. Festschreiben legt eine weitere an. Ersetzt sie eine frühere, rechne nur
+            eine von beiden ab.
           </div>
         )}
         <p>Haben vergibt eine Bestätigungsnummer und speichert das PDF dauerhaft.</p>

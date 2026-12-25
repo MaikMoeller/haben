@@ -1,4 +1,5 @@
 import {
+  ACCOUNTS,
   DARLEHEN_LAUFZEIT_KEYS,
   DARLEHEN_TEIL_KEYS,
   DARLEHEN_ZWECK_KEYS,
@@ -19,6 +20,7 @@ import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
+import { listCostCenters, loadCostCenterCodes, type CostCenterAssignment, type CostCenterCodes } from "../kostenstellen/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 
 /*
@@ -37,7 +39,11 @@ export const loanSchema = z.object({
   /** Restschuld eines laufenden Darlehens am Stichtag; 0 bei einem neuen, das im Bankabgleich ausgezahlt wird */
   openingBalance: inCents(z.number().int().min(0)),
   openingDate: z.iso.date().nullable(),
+  defaultKost1Id: z.uuid().nullish(),
+  defaultKost2Id: z.uuid().nullish(),
 });
+
+export const loanCostCentersSchema = z.object({ id: z.uuid(), defaultKost1Id: z.uuid().nullable(), defaultKost2Id: z.uuid().nullable() });
 
 export const loanPartSchema = z.object({ loanId: z.uuid(), part: z.enum(DARLEHEN_TEIL_KEYS) });
 
@@ -45,8 +51,23 @@ export async function createLoan(actor: string, input: z.input<typeof loanSchema
   const data = loanSchema.parse(input);
   if (data.openingBalance > 0 && !data.openingDate) throw new DarlehenError("Zur Restschuld gehört der Stichtag.");
   if (data.openingBalance === 0 && data.openingDate) throw new DarlehenError("Ein Stichtag gehört nur zu einer Restschuld.");
-  const [row] = await withActor(actor, (tx) => tx.insert(schema.loans).values(data).returning({ id: schema.loans.id }));
-  return row!.id;
+  return withActor(actor, async (tx) => {
+    await loadCostCenterCodes(tx, { kost1Id: data.defaultKost1Id, kost2Id: data.defaultKost2Id });
+    const [row] = await tx.insert(schema.loans).values(data).returning({ id: schema.loans.id });
+    return row!.id;
+  });
+}
+
+/** Vorgabe der Kostenstellen ändern (#3672); eine inzwischen archivierte darf stehen bleiben */
+export async function updateLoanCostCenters(actor: string, input: z.infer<typeof loanCostCentersSchema>): Promise<void> {
+  const { id, defaultKost1Id, defaultKost2Id } = loanCostCentersSchema.parse(input);
+  await withActor(actor, async (tx) => {
+    const [loan] = await tx.select().from(schema.loans).where(eq(schema.loans.id, id)).for("update");
+    if (!loan) throw new DarlehenError("Darlehen nicht gefunden.");
+    const previous = { kost1Id: loan.defaultKost1Id, kost2Id: loan.defaultKost2Id };
+    await loadCostCenterCodes(tx, { kost1Id: defaultKost1Id, kost2Id: defaultKost2Id }, { previous });
+    await tx.update(schema.loans).set({ defaultKost1Id, defaultKost2Id }).where(eq(schema.loans.id, id));
+  });
 }
 
 /** Bestand je Darlehen: Restschuld beim Anlegen plus Auszahlungen, minus Tilgungen (Vorzeichen wie auf dem Konto) */
@@ -102,6 +123,7 @@ export async function darlehenBuchung(
   loanId: string,
   teil: DarlehenTeil,
   amount: Cents,
+  wahl: CostCenterAssignment = {},
 ): Promise<{ lines: PostingLine[]; description: string; target: { loanId: string; loanPart: DarlehenTeil } }> {
   const [loan] = await tx.select().from(schema.loans).where(eq(schema.loans.id, loanId)).for("update");
   if (!loan) throw new DarlehenError("Darlehen nicht gefunden.");
@@ -111,10 +133,27 @@ export async function darlehenBuchung(
   const fehler = darlehenTeilFehler(teil, amount, bestand);
   if (fehler) throw new DarlehenError(fehler);
   const darlehen = { geber: loan.lender, laufzeit: loan.term, zweck: loan.purpose };
+  const kostenstellen = await darlehenKostenstellen(tx, loan, wahl);
+  const bankkonto = ACCOUNTS[kontenrahmen].bank;
   return {
-    lines: darlehenPosting(darlehen, teil, amount, kontenrahmen),
+    lines: darlehenPosting(darlehen, teil, amount, kontenrahmen).map((line) => (line.account === bankkonto ? line : { ...line, ...kostenstellen })),
     description: `${darlehenText(loan.name, teil)} · ${bank.counterpartyName || "Bankumsatz"}`,
     target: { loanId: loan.id, loanPart: teil },
+  };
+}
+
+/**
+ * Kennungen für alle Zeilen außer dem Geldkonto (#3672): die Wahl beim Buchen, ohne Angabe die Vorgabe am Darlehen; `null`
+ * heißt ohne Kostenstelle. Eine archivierte Vorgabe zählt nicht. Gesperrt wird nur die Wahl; die Vorgabe wird wie die des
+ * Bankkontos nur gelesen, sonst käme in einer Aufteilung eine Sperre nach dem ersten Journaleintrag (allocation.ts).
+ */
+async function darlehenKostenstellen(tx: Tx, loan: typeof schema.loans.$inferSelect, wahl: CostCenterAssignment): Promise<CostCenterCodes> {
+  const gewaehlt = await loadCostCenterCodes(tx, wahl);
+  const stellen = await listCostCenters(tx);
+  const vorgabe = (id: string | null) => stellen.find((k) => k.id === id && !k.archivedAt)?.code ?? null;
+  return {
+    kost1: wahl.kost1Id === undefined ? vorgabe(loan.defaultKost1Id) : gewaehlt.kost1,
+    kost2: wahl.kost2Id === undefined ? vorgabe(loan.defaultKost2Id) : gewaehlt.kost2,
   };
 }
 

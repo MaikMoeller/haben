@@ -583,6 +583,8 @@ test("Textbausteine: Löschen fragt nach, Abbrechen behält den Baustein, Lösch
 
   // Archiviert steht er schon nicht mehr zur Auswahl: kein Rat zum Archivieren, löschen geht trotzdem
   await liste.getByRole("button", { name: "Probetext zum Löschen archivieren" }).click();
+  // Erst gespeichert verschwindet er aus den aktiven; das Neuladen unten bräche die Anfrage sonst ab
+  await expect(liste).not.toContainText("Probetext zum Löschen");
   await page.getByRole("search", { name: "Textbausteine filtern" }).getByRole("link", { name: "Archiviert" }).click();
   await expect(page).toHaveURL(/archiv=true/);
   await page.reload();
@@ -731,7 +733,7 @@ test("Wiederkehrende Rechnung: Beschreibung über den Knopf, die Vorschau zeigt 
   await page.getByRole("button", { name: "Fett", exact: true }).click();
   await expect(text).toHaveValue("*Wartung*");
 
-  const vorschau = page.getByRole("region", { name: "Vorschau" });
+  const vorschau = page.getByRole("region", { name: "Nächste Rechnung" });
   await expect(vorschau).toContainText("Wartung");
   await expect(vorschau).not.toContainText("*Wartung*");
 });

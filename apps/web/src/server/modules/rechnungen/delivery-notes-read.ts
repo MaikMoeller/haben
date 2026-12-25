@@ -3,11 +3,13 @@ import { buildDeliveryNoteDraftPdf, companyFilename } from "@haben/dokumente";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { loadLetterhead, withCustomLayout } from "../stammdaten/index.ts";
-import { byReference, deliveredByConfirmation, draftContent, orderState, withDetail } from "./delivery-notes.ts";
+import { byReference } from "./delivery-note-reference.ts";
+import { deliveredByConfirmation, draftContent, orderState, withDetail } from "./delivery-notes.ts";
 import { DeliveryNoteError } from "./delivery-note-error.ts";
 import { type InvoiceRef, invoiceRefs } from "./delivery-note-invoice.ts";
 import { cancellationsAndReplacements } from "./delivery-notes-list.ts";
-import { invoicedByPosition, invoicesOfConfirmation } from "./confirmation-invoice.ts";
+import { invoicesOfConfirmation } from "./confirmation-invoice.ts";
+import { invoicedByPosition } from "./confirmation-invoiced.ts";
 import type { ExternalReference } from "./external-reference.ts";
 import { generatedPdf } from "../../erzeugtes-pdf.ts";
 
@@ -347,6 +349,7 @@ export async function confirmationDeliveryState(confirmationId: string) {
     },
     lines: order.map((line) => ({
       position: line.position,
+      quotePosition: line.quotePosition ?? null,
       description: line.description,
       itemNumber: line.itemNumber ?? "",
       unit: line.unit,

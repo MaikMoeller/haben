@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../test-db.ts";
+import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const migrations = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 
@@ -24,7 +25,7 @@ describe.skipIf(!testDatabaseUrl)("Zähler neben der externen Referenz (#1315, P
     const vorher = mkdtempSync(join(tmpdir(), "haben-migration-externe-referenz-"));
     const sql = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
     try {
-      cpSync(migrations, vorher, { recursive: true });
+      kopiereMigrationen(migrations, vorher);
       const schritt = journal.entries.findIndex((entry: { tag: string }) => entry.tag.endsWith("_externe_referenz_zaehler"));
       expect(schritt).toBeGreaterThan(0);
       const bis = (ende: number) => writeFileSync(join(vorher, "meta/_journal.json"), JSON.stringify({ ...journal, entries: journal.entries.slice(0, ende) }));

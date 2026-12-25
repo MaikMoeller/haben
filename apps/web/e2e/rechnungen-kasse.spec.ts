@@ -68,7 +68,7 @@ test("Kassenbuch: Einlage, Entnahme über Bestand abgelehnt, Storno", async () =
   await go("/kasse");
   const form = page.getByRole("form", { name: "Kassenbuchung eintragen" });
   await form.getByLabel("Betrag (€)").fill("50");
-  await form.getByLabel("Text (optional)").fill("Wechselgeld");
+  await form.getByLabel("Anlass (optional)").fill("Wechselgeld");
   await form.getByRole("button", { name: "Buchen" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Nr. 1 gebucht" })).toBeVisible();
   await pickOption(form.getByRole("combobox", { name: "Art" }), "Entnahme");
@@ -85,6 +85,53 @@ test("Kassenbuch: Einlage, Entnahme über Bestand abgelehnt, Storno", async () =
   await expect(liste).toContainText("Storno Nr. 1: Wechselgeld");
   // Nur ein nachgetragener Eintrag nennt den Tag der Erfassung (#3363); diese beiden sind von heute
   await expect(liste).not.toContainText("erfasst am");
+});
+
+test("Kassenbuch: Beleg beim Eintragen und danach, Eigenbeleg als PDF, nach dem Storno keins von beiden (#3377)", async () => {
+  const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${name}`) });
+  await go("/kasse");
+  const form = page.getByRole("form", { name: "Kassenbuchung eintragen" });
+  const liste = page.getByRole("region", { name: "Kassenbuch" });
+  await form.getByLabel("Betrag (€)").fill("30");
+  await form.getByLabel("Anlass (optional)").fill("Münzen für den Automaten");
+  await form.getByLabel("Beleg (optional)").setInputFiles(pdf("Bankquittung.pdf"));
+  await form.getByRole("button", { name: "Buchen" }).click();
+  const zeile = liste.locator(".table-row").filter({ hasText: "Münzen für den Automaten" });
+  await expect(zeile.getByRole("link", { name: "Bankquittung.pdf" })).toBeVisible();
+  await expect(form.getByText("Keine Datei gewählt")).toBeVisible();
+
+  const menue = zeile.getByRole("button", { name: /^Aktionen für Nr\. \d+$/ });
+  await menue.click();
+  await page.getByRole("menuitem", { name: "Beleg anhängen" }).click();
+  const dialog = page.getByRole("dialog", { name: /^Beleg anhängen: Nr\. / });
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(menue).toBeFocused();
+  await menue.click();
+  await page.getByRole("menuitem", { name: "Beleg anhängen" }).click();
+  await dialog.getByRole("button", { name: "Anhängen" }).click();
+  await expect(dialog.getByText("Wähle eine Datei.")).toBeVisible();
+  expect(await axeVerstoesse(page, undefined, "dialog[open]")).toEqual([]);
+  await dialog.getByLabel("Datei").setInputFiles(pdf("Bankquittung.pdf"));
+  await dialog.getByRole("button", { name: "Anhängen" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("hängt schon an der Kassenzeile");
+  await dialog.getByLabel("Datei").setInputFiles(pdf("Eigenbeleg-unterschrieben.pdf"));
+  await dialog.getByRole("button", { name: "Anhängen" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(menue).toBeFocused();
+  const datei = zeile.getByRole("link", { name: "Eigenbeleg-unterschrieben.pdf" });
+  const antwort = await page.request.get((await datei.getAttribute("href"))!);
+  expect(await antwort.text()).toBe("%PDF-1.4 Eigenbeleg-unterschrieben.pdf");
+
+  await menue.click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Eigenbeleg herunterladen (PDF)" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^Eigenbeleg-Kasse-\d+-.*\.pdf$/);
+
+  await zeile.getByRole("button", { name: /stornieren$/ }).click();
+  await bestaetigen(page, "Stornieren");
+  await expect(page.getByRole("status").filter({ hasText: "Storniert mit" })).toBeVisible();
+  await expect(liste.getByRole("button", { name: /^Aktionen für Nr/ })).toHaveCount(0);
+  await expect(datei).toBeVisible();
 });
 
 test("Kasse: nennt bar bezahlte Belege, die noch nicht gebucht sind, und führt zu ihnen (#3363)", async () => {
@@ -118,11 +165,11 @@ test("Kassenbuch je Monat: Auswahl, Blättern, Datum im Formular, Download als P
   await zeitraum.getByRole("combobox", { name: "Zeitraum" }).selectOption("q4");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kassenbuch 4. Quartal 2025");
   for (const [name, datei] of [
-    ["PDF", /^Kassenbuch-2025-Q4.*\.pdf$/],
-    ["CSV", /^Kassenbuch-2025-Q4.*\.csv$/],
+    ["PDF", "Kassenbuch-2025-Q4-Mustermann-IT-Max-Mustermann.pdf"],
+    ["CSV", "Kassenbuch-2025-Q4-Mustermann-IT-Max-Mustermann.csv"],
   ] as const) {
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name, exact: true }).click()]);
-    expect(download.suggestedFilename()).toMatch(datei);
+    expect(download.suggestedFilename()).toBe(datei);
   }
 });
 
@@ -404,7 +451,7 @@ test("Doppelklick auf Stornieren im Kassenbuch: Liegt der rote Knopf des Dialogs
   await go("/kasse");
   const form = page.getByRole("form", { name: "Kassenbuchung eintragen" });
   await form.getByLabel("Betrag (€)").fill("20");
-  await form.getByLabel("Text (optional)").fill("Doppelklick");
+  await form.getByLabel("Anlass (optional)").fill("Doppelklick");
   await form.getByRole("button", { name: "Buchen" }).click();
   const eintrag = page.getByRole("region", { name: "Kassenbuch" }).locator(".table-row").filter({ hasText: "Doppelklick" });
   await expect(eintrag).toBeVisible();

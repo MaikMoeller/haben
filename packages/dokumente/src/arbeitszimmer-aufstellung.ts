@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type ArbeitszimmerAufstellung, type AufstellungKostenzeile, formatHundredths, TRENNSATZ, zeitraumText } from "@haben/core";
+import { type ArbeitszimmerAufstellung, type AufstellungKostenzeile, aufwendungenKennzahl, formatHundredths, TRENNSATZ, zeitraumText } from "@haben/core";
 import { formatDate } from "./format.ts";
 import { compileWith, getCompiler, PACKAGE_DIR } from "./typst-compiler.ts";
 
@@ -69,7 +69,7 @@ function kopfzeileText(a: ArbeitszimmerAufstellung): string {
  * USt-Hinweis unter der Jahresübersicht (#3538, #3574, #3581, #3624): „USt betr.“ ist die Umsatzsteuer auf den
  * betrieblichen Anteil. Ob sie abziehbar ist, richtet sich nach § 15 UStG; weder die Buchung noch das Blatt entscheidet
  * darüber. Die Kontrollsumme der gebuchten Vorsteuerzeilen samt Klammer zum Mischbeleg ist mit #3624 entfallen; an
- * ihrer Stelle steht die Zeile zu E6003101 (siehe `e6003101ZeileText`). Die Spalte gibt es nur mit Zeilen, ein Jahr nur
+ * ihrer Stelle steht die Zeile zur Anlage EÜR (siehe `euerZeileText`). Die Spalte gibt es nur mit Zeilen, ein Jahr nur
  * mit Pauschale hat keinen Hinweis dazu (N1).
  */
 function ustHinweisText(a: ArbeitszimmerAufstellung): string {
@@ -78,18 +78,17 @@ function ustHinweisText(a: ArbeitszimmerAufstellung): string {
 }
 
 /**
- * Die Zeile unter der Jahresübersicht (#3624): der Betrag, den die Anlage EÜR in Kennzahl E6003101 führt
- * (`ArbeitszimmerAufstellung.e6003101`, ohne die Jahrespauschale): ab 2024 die tatsächlichen Aufwendungen, für 2023 samt
- * der verbleibenden Tagespauschale, die dort kein eigenes Feld hatte. Ist zusätzlich die Jahrespauschale gebucht
- * (gesperrter Fehlerfall), trägt die Zeile nur die tatsächlichen Aufwendungen und sagt das mit „ohne Jahrespauschale“;
- * die Pauschale steht in ihrem eigenen Block. Ohne Vorsteuerabzug ist der Betrag brutto (§ 9b Abs. 1 EStG), bei selbst
- * geschuldeter Steuer (§ 13b UStG, Erwerb) netto wie in der Anlage EÜR. Ein Jahr ohne datierte Zeilen hat keine
- * Jahresübersicht und damit auch diese Zeile nicht.
+ * Die Zeile unter der Jahresübersicht (#3624): der Betrag, den die Anlage EÜR für die tatsächlichen Aufwendungen führt
+ * (`ArbeitszimmerAufstellung.euerAufwendungen`), in E6003101 für 2023 samt der verbleibenden Tagespauschale, die dort kein
+ * eigenes Feld hatte. Neben der Jahrespauschale stehen sie als nicht abziehbar in E6005102 (#2944); die Pauschale hat ihren
+ * eigenen Block. Ohne Vorsteuerabzug ist der Betrag brutto (§ 9b Abs. 1 EStG), bei selbst geschuldeter Steuer (§ 13b UStG,
+ * Erwerb) netto wie in der Anlage EÜR. Ein Jahr ohne datierte Zeilen hat keine Jahresübersicht und damit auch diese Zeile nicht.
  */
-function e6003101ZeileText(a: ArbeitszimmerAufstellung): string {
+function euerZeileText(a: ArbeitszimmerAufstellung): string {
   if (a.kopf.zeilen === 0) return "";
-  const ohnePauschale = a.pauschale ? " (ohne Jahrespauschale)" : "";
-  return `In Anlage EÜR, Kennzahl E6003101, berücksichtigte tatsächliche Aufwendungen${ohnePauschale}: ${formatHundredths(a.e6003101)} €`;
+  const kennzahl = aufwendungenKennzahl(a.pauschale);
+  const art = kennzahl === "E6005102" ? "als nicht abziehbar ausgewiesene" : "berücksichtigte";
+  return `In Anlage EÜR, Kennzahl ${kennzahl}, ${art} tatsächliche Aufwendungen: ${formatHundredths(a.euerAufwendungen)} €`;
 }
 
 /** Eine Zeile der Tabellen mit fertig formatierten Beträgen */
@@ -129,11 +128,9 @@ export function arbeitszimmerAufstellungPdfData(a: ArbeitszimmerAufstellung, fir
   // Abzugsmethode (#3523): eigener Satz, wenn vorhanden; sind beide Wege gebucht, trägt der Trenn-Satz die Einordnung
   const abzugsmethode = a.hinweise.find((h) => h.startsWith("Gewählte Abzugsmethode")) ?? "";
   const kontoZeile =
-    a.konten.length === 1
-      ? `Konto ${a.konten[0]} / Anlage EÜR E6003101`
-      : a.konten.length > 1
-        ? `Konten ${a.konten.join(", ")} / Anlage EÜR E6003101`
-        : "Anlage EÜR E6003101";
+    a.konten.length === 0
+      ? "Anlage EÜR E6003101"
+      : `${a.konten.length === 1 ? "Konto" : "Konten"} ${a.konten.join(", ")} / Anlage EÜR ${aufwendungenKennzahl(a.pauschale)}`;
   const objektzeile = kopfzeileText(a);
   const ustHinweis = ustHinweisText(a);
 
@@ -159,7 +156,7 @@ export function arbeitszimmerAufstellungPdfData(a: ArbeitszimmerAufstellung, fir
     anschriftDesBetriebs,
     objektzeile,
     firma: firma.name,
-    // #3573: Der Trenn-Satz steht nur im gesperrten Fehlerfall über den Blöcken; die Jahrespauschale wird erst gezeigt,
+    // #3573: Der Trenn-Satz steht nur über den Blöcken, wenn beides gebucht ist; die Jahrespauschale wird erst gezeigt,
     // wenn sie gebucht ist, und dann trägt der Pauschale-Block sie
     leitung: a.hinweise.includes(TRENNSATZ) ? TRENNSATZ : "",
     betrieblicherAnteil: hatZeilen
@@ -178,7 +175,7 @@ export function arbeitszimmerAufstellungPdfData(a: ArbeitszimmerAufstellung, fir
           summe: { kostenart: "Summe in Euro", ...summenZeile(a.zusammenfassung) },
         }
       : null,
-    e6003101Zeile: e6003101ZeileText(a),
+    euerZeile: euerZeileText(a),
     ustHinweis,
     belegverzeichnis: {
       titel: "Belegverzeichnis",

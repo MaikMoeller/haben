@@ -439,6 +439,26 @@ describe.skipIf(!testDatabaseUrl)("Export der BWA (Postgres, #1635)", () => {
     }, 60_000);
 
     it.each([
+      ["Trenner und Punkt am Ende", "Mustermann IT · Max Mustermann e.K.", "-Mustermann-IT-Max-Mustermann-e.K"],
+      ["Sonderzeichen am Rand", '"Bau" – Nord?', "-Bau-Nord"],
+      ["Strich mit nur einem Leerzeichen", "Müller -Söhne", "-Müller-Söhne"],
+      ["Header und Pfad", 'Evil"\r\nBcc: x@example.com; filename="../x.exe', "-Evil-Bcc-x@example.com;-filename=-..-x.exe"],
+      ["sehr langer Name", "ü".repeat(200), `-${"ü".repeat(92)}`],
+      ["nur Sonderzeichen", "///", ""],
+      ["ohne Namen", "", ""],
+    ])(
+      "Dateiname wie bei allen anderen Dateien (#2535): %s",
+      async (_, name, ende) => {
+        await reset("ist", "SKR03", "einzelunternehmen");
+        await sql`update company set name = ${name} where id = 1`;
+        const header = (await abrufen("csv", "jahr=2026&zeitraum=q1&vergleich=keiner")).headers.get("Content-Disposition")!;
+        expect(header).toMatch(/^attachment; filename\*=UTF-8''[A-Za-z0-9\-._~!%]+$/);
+        expect(decodeURIComponent(header.split("''")[1]!)).toBe(`BWA-2026-Q1${ende}.csv`);
+      },
+      60_000,
+    );
+
+    it.each([
       ["xlsx", "jahr=2026&zeitraum=m3", 404],
       ["csv", "jahr=2026&zeitraum=woche", 404],
       ["csv", "jahr=2026&zeitraum=frei&von=2026-03-10&bis=2026-03-01", 400],

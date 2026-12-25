@@ -42,20 +42,21 @@ export function freigegebeneKonten(accounts: EbAccount[]): { konten: BankConnect
 export const kontoname = (bank: string, konto: BankConnectionReleasedAccount) =>
   `${bank}${konto.label ? ` ${konto.label}` : ""} …${konto.iban.slice(-4)}`.slice(0, 100);
 
-/** Andere Zustimmungen bei derselben Bank: gleicher Name, gleiches Land und gleiche Art (privat oder geschäftlich) */
+/** Zustimmungen bei derselben Bank, auch `z` selbst: gleicher Name, gleiches Land und gleiche Art (privat oder geschäftlich) */
+const dieselbeBank = (z: Zustimmung, status: readonly Zustimmung["status"][]) =>
+  and(
+    eq(schema.bankConnections.aspspName, z.aspspName),
+    eq(schema.bankConnections.aspspCountry, z.aspspCountry),
+    eq(schema.bankConnections.psuType, z.psuType),
+    inArray(schema.bankConnections.status, [...status]),
+  );
+
+/** Andere Zustimmungen bei derselben Bank */
 function beiDerselbenBank(tx: Tx | Db, z: Zustimmung, status: readonly Zustimmung["status"][]) {
   return tx
     .select()
     .from(schema.bankConnections)
-    .where(
-      and(
-        eq(schema.bankConnections.aspspName, z.aspspName),
-        eq(schema.bankConnections.aspspCountry, z.aspspCountry),
-        eq(schema.bankConnections.psuType, z.psuType),
-        inArray(schema.bankConnections.status, [...status]),
-        ne(schema.bankConnections.id, z.id),
-      ),
-    );
+    .where(and(dieselbeBank(z, status), ne(schema.bankConnections.id, z.id)));
 }
 
 export type Kontowahl = { uid: string; iban: string; bezeichnung: string; gewaehlt: boolean; gesperrt: string | null };
@@ -110,14 +111,34 @@ export async function kontenwahlLaden(id: string) {
   return { id: z.id, aspspName: z.aspspName, konten: await kontenZurWahl(db, z) };
 }
 
+/** Sitzung einer Zustimmung; keine, wenn sie mit einem früheren HABEN_ENCRYPTION_KEY verschlüsselt ist: Dann läuft sie einfach aus */
+function sitzungVon({ ciphertext }: Zustimmung): string[] {
+  try {
+    return ciphertext ? [decrypt(ciphertext).toString("utf8")] : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
- * Ein neuer Versuch bei derselben Bank ersetzt eine offene Wahl. Gibt ihre Sitzungen zurück, damit der Aufrufer sie nach
- * der Transaktion auch bei Enable Banking beendet.
+ * Das Ergebnis eines Versuchs ersetzt frühere ohne Konto bei derselben Bank: Hat die Bank freigegeben, eine offene Wahl und
+ * fehlgeschlagene Freigaben, sonst nur die fehlgeschlagenen (#3964). Vor der ersten Änderung in der Transaktion aufrufen, die
+ * das Ergebnis speichert: Scheitert sie, bleibt der bisherige Grund stehen. Gibt die Sitzungen der ersetzten zurück, damit der
+ * Aufrufer sie nach der Transaktion auch bei Enable Banking beendet.
  */
-export async function offeneWahlErsetzen(tx: Tx, z: Zustimmung): Promise<string[]> {
-  const offen = await beiDerselbenBank(tx, z, ["wahl"]);
-  for (const o of offen) await tx.delete(schema.bankConnections).where(eq(schema.bankConnections.id, o.id));
-  return offen.flatMap((o) => (o.ciphertext ? [decrypt(o.ciphertext).toString("utf8")] : []));
+export async function fruehereVersucheErsetzen(tx: Tx, z: Zustimmung, ersetzte: readonly Zustimmung["status"][]): Promise<string[]> {
+  // Auch laufende Versuche sperren, nach `id` wie startConnection: Enden zwei gleichzeitig, wartet der zweite hier und sieht dann das Ergebnis des ersten
+  const versuche = await tx
+    .select()
+    .from(schema.bankConnections)
+    .where(dieselbeBank(z, ["wartet", "wahl", "fehler"]))
+    .orderBy(schema.bankConnections.id)
+    .for("update");
+  // Hat ein neuerer Versuch diesen schon verworfen (startConnection), steht `z` nicht mehr da und ersetzt deshalb auch nichts
+  if (!versuche.some((v) => v.id === z.id)) return [];
+  const frueher = versuche.filter((v) => v.id !== z.id && ersetzte.includes(v.status) && v.accounts.length === 0);
+  for (const v of frueher) await tx.delete(schema.bankConnections).where(eq(schema.bankConnections.id, v.id));
+  return frueher.flatMap(sitzungVon);
 }
 
 export type Gespeichert = {

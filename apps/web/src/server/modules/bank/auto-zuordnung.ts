@@ -1,15 +1,15 @@
-// Ohne Klick zuordnen, je Konto einschaltbar: eindeutige Zahlungseingänge zu Ausgangsrechnungen, PayPal-Gebühren (auto-gebuehren.ts)
+// Ohne Klick zuordnen, je Konto einschaltbar: eindeutige Zahlungseingänge zu Ausgangsrechnungen, Rücklastschriften (auto-ruecklastschrift.ts),
+// PayPal-Gebühren (auto-gebuehren.ts)
 
 import { AMAZON_FREMDWAEHRUNGEN, eindeutigeRechnungszahlung, type OpenItem, suggestMatches } from "@haben/core";
-import { INTERNAL_PROVIDERS } from "@haben/import";
-import { and, eq, isNull, notInArray, type SQL, sql } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { formatDate } from "../../../lib/format.ts";
+import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { periodReported } from "../buchhaltung/index.ts";
 import { ownAccounts } from "./accounts.ts";
 import { gebuehrenBuchen } from "./auto-gebuehren.ts";
-import type { AutoLauf, Meldung } from "./auto-meldungen.ts";
+import { type AutoLauf, type Meldung, zeitraumGemeldet } from "./auto-meldungen.ts";
+import { ruecklastschriftenBuchen } from "./auto-ruecklastschrift.ts";
+import { ausExternerQuelle, unter, zugeordnet } from "./auto-umsaetze.ts";
 import { AUTO_ZUORDNUNG_ACTOR } from "./auto-zuordnung-kennzeichen.ts";
 import { ohneZurueckgeholte, type ZahlungZurRechnung, zahlungenZu } from "./auto-zuordnung-rueckbuchung.ts";
 import { bestaetigeVorschlaege, type NurWenn } from "./bestaetigen.ts";
@@ -18,12 +18,6 @@ import { listenGrenze, listTransactions, UMSATZ_LISTENLIMIT } from "./transactio
 import { mitHinweisen } from "./umsatzauswahl.ts";
 
 export { AUTO_ZUORDNUNG_ACTOR };
-
-/**
- * Die IDs als ein Array-Parameter statt als Liste: Alle offenen Eingänge können mehr sein, als der Treiber Parameter je
- * Abfrage nimmt (65 533), wie in rechnungen/zahlungsstand.ts
- */
-const unter = (spalte: AnyPgColumn, ids: readonly string[]): SQL => sql`${spalte} = any(${sql.param([...ids])}::uuid[])`;
 
 /** Was die Prüfung vom Umsatz und seinem Konto braucht, die Liste der Umsätze aber nicht führt; es ändert sich nie */
 interface Merkmale {
@@ -85,35 +79,6 @@ async function kontenMitAutomatik(): Promise<string[]> {
 }
 
 /**
- * Welche dieser Umsätze aus einer externen Quelle der REST-API kamen (externe-quellen.ts). Das Recht `bank:importieren`
- * liefert nur und bucht nichts; bucht die Automatik solche Umsätze, setzte jedes Token mit Nummer und Betrag einer Rechnung
- * sie auf bezahlt. Dazu zählt ein Umsatz, den eine Person nach einem Konflikt als weiteren übernommen hat
- * (import-konflikt.ts): Die Klärung legt ihn an, bestätigt aber keine Zuordnung. Die eigenen Abrufe von Haben
- * (`INTERNAL_PROVIDERS`) zählen nicht dazu. Eine Quelle liefert nur auf ihr eigenes Konto, das Konto steckt also im Umsatz.
- */
-async function ausExternerQuelle(umsatzIds: readonly string[]): Promise<Set<string>> {
-  const m = schema.importMovements;
-  const q = schema.importSources;
-  const r = schema.importResolutions;
-  const extern = notInArray(q.provider, [...INTERNAL_PROVIDERS]);
-  const [geliefert, uebernommen] = await Promise.all([
-    db
-      .selectDistinct({ id: m.transactionId })
-      .from(m)
-      .innerJoin(q, eq(q.id, m.sourceId))
-      .where(and(unter(m.transactionId, umsatzIds), extern)),
-    db
-      .selectDistinct({ id: r.transactionId })
-      .from(r)
-      .innerJoin(schema.importConflicts, eq(schema.importConflicts.id, r.conflictId))
-      .innerJoin(m, eq(m.id, schema.importConflicts.movementId))
-      .innerJoin(q, eq(q.id, m.sourceId))
-      .where(and(unter(r.transactionId, umsatzIds), extern)),
-  ]);
-  return new Set([...geliefert, ...uebernommen].flatMap((row) => (row.id ? [row.id] : [])));
-}
-
-/**
  * Alle offenen Eingänge dieser Konten aus der Umsatzliste, die je Abfrage höchstens eine Seite liefert: die erste Seite,
  * und steht sie an der Grenze, die übrigen Seiten nach der Zahl der Treffer.
  */
@@ -141,12 +106,6 @@ async function offeneEingaenge(kontoIds: readonly string[]) {
   ]);
   const schonZugeordnet = new Set(beruehrt.map((row) => row.id));
   return umsaetze.filter((umsatz) => !schonZugeordnet.has(umsatz.id) && !extern.has(umsatz.id));
-}
-
-/** Ob der Umsatz eine Zuordnung hat, etwa aus einem gleichzeitigen Lauf (Import und stündlicher Lauf) oder von Hand */
-async function zugeordnet(transactionId: string): Promise<boolean> {
-  const [zeile] = await db.select({ id: schema.allocations.id }).from(schema.allocations).where(eq(schema.allocations.transactionId, transactionId)).limit(1);
-  return zeile !== undefined;
 }
 
 /**
@@ -189,10 +148,9 @@ async function kandidatenVon(eingaenge: Awaited<ReturnType<typeof offeneEingaeng
  * beim Zahlungsdienstleister brutto, seine Gebühr bleibt ein eigener Umsatz (auto-gebuehren.ts bucht sie bei PayPal auf Wunsch).
  * Jeder Umsatz in seiner eigenen Transaktion: Scheitert einer, bleiben die anderen gebucht, und zwei Eingänge zur selben
  * Rechnung buchen nur den ersten, weil der zweite danach keinen Vorschlag mehr hat. Bleibt der erste liegen, auch
- * weil ihn nur eine Person zuordnen darf, bleibt es auch der zweite. Ohne eingeschaltetes Konto kostet der Lauf eine Abfrage.
+ * weil ihn nur eine Person zuordnen darf, bleibt es auch der zweite.
  */
-async function rechnungenZuordnen(): Promise<AutoLauf> {
-  const kontoIds = await kontenMitAutomatik();
+async function rechnungenZuordnen(kontoIds: readonly string[]): Promise<AutoLauf> {
   const eingaenge = kontoIds.length > 0 ? await offeneEingaenge(kontoIds) : [];
   const auswahl = eingaenge.length > 0 ? await kandidatenVon(eingaenge) : null;
   if (!auswahl) return { gebucht: 0, meldungen: [] };
@@ -200,7 +158,7 @@ async function rechnungenZuordnen(): Promise<AutoLauf> {
   const meldungen: Meldung[] = [];
   const liegengeblieben = new Set<string>();
   for (const { eingang, item } of auswahl.zahlungen) {
-    const { id, bookingDate, counterpartyName } = eingang;
+    const { id, bookingDate } = eingang;
     if (liegengeblieben.has(item.id)) continue;
     if (!auswahl.eindeutig.has(id)) {
       liegengeblieben.add(item.id);
@@ -209,12 +167,8 @@ async function rechnungenZuordnen(): Promise<AutoLauf> {
     // Von Hand bucht Haben auch in einen gemeldeten Monat, und der Abgleich im Journal verlangt danach eine berichtigte
     // Meldung; ohne Klick sähe das niemand. Ein abgeschlossenes Jahr ließe die Buchung ohnehin scheitern
     if (await periodReported(db, bookingDate)) {
-      const umsatz = `${counterpartyName || "ohne Gegenpartei"} vom ${formatDate(bookingDate)}`;
       liegengeblieben.add(item.id);
-      meldungen.push({
-        umsatzId: id,
-        text: `Automatische Zuordnung: Der Umsatz ${umsatz} bleibt ein Vorschlag, sein Zeitraum ist schon gemeldet (Voranmeldung, Jahreserklärung oder abgeschlossenes Jahr). Ordne ihn von Hand zu, wenn er dorthin gehört.`,
-      });
+      meldungen.push(zeitraumGemeldet(eingang));
       continue;
     }
     try {
@@ -230,17 +184,20 @@ async function rechnungenZuordnen(): Promise<AutoLauf> {
 }
 
 /**
- * Ein Lauf der Automatik mit seinen Meldungen. `einmalMelden` (stündlicher Lauf, scheduler.ts) lässt Meldungen weg, die
+ * Ein Lauf der Automatik mit seinen Meldungen. Die Rücklastschriften zuerst: Sie öffnen ihre Rechnung wieder, und eine neue
+ * Zahlung aus demselben Auszug findet sie dann. `einmalMelden` (stündlicher Lauf, scheduler.ts) lässt Meldungen weg, die
  * schon im vorigen Lauf zum selben Umsatz kamen; nach einem Import stehen alle im Log.
  */
 export async function automatischZuordnen({ einmalMelden = false }: { einmalMelden?: boolean } = {}): Promise<{
   gebucht: number;
   fehler: string[];
 }> {
-  const rechnungen = await rechnungenZuordnen();
+  const kontoIds = await kontenMitAutomatik();
+  const ruecklastschriften = await ruecklastschriftenBuchen(kontoIds);
+  const rechnungen = await rechnungenZuordnen(kontoIds);
   const gebuehren = await gebuehrenBuchen();
-  const gebucht = rechnungen.gebucht + gebuehren.gebucht;
-  const meldungen = [...rechnungen.meldungen, ...gebuehren.meldungen];
+  const gebucht = ruecklastschriften.gebucht + rechnungen.gebucht + gebuehren.gebucht;
+  const meldungen = [...ruecklastschriften.meldungen, ...rechnungen.meldungen, ...gebuehren.meldungen];
   if (!einmalMelden) return { gebucht, fehler: meldungen.map((m) => m.text) };
   const neu = meldungen.filter((m) => gemeldet.get(m.umsatzId) !== m.text);
   gemeldet.clear();

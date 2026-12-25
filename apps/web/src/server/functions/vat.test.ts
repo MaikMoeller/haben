@@ -85,3 +85,31 @@ describe.skipIf(!testDatabaseUrl)("Beginn der Fristen in Übersicht und Voranmel
     expect([await pflichtig(10), await pflichtig(11)]).toEqual([false, true]);
   });
 });
+
+describe.skipIf(!testDatabaseUrl)("Vorschlag für den Voranmeldungszeitraum auf der Seite der Voranmeldung (#3892, Postgres)", () => {
+  let sql: postgres.Sql;
+  let vat: typeof import("./vat.ts");
+
+  beforeAll(async () => {
+    sql = await setupTestDb();
+    await leeren(sql)`truncate journal_lines, journal_entries, vat_returns, vat_frequencies, company cascade`;
+    await sql`insert into company (id, name, founded_on, kontenrahmen) values (1, 'Testfirma', '2019-04-01', 'SKR03')`;
+    await sql.begin(async (tx) => {
+      const [e] = await tx`insert into journal_entries (date, description, source_type, source_id, kontenrahmen)
+        values ('2026-07-10', 'Erlös', 'manuell', gen_random_uuid(), 'SKR03') returning id`;
+      await tx`insert into journal_lines (entry_id, account, debit, credit, tax_code) values (${e!.id}, '1200', 2380000, 0, null),
+        (${e!.id}, '8400', 0, 2000000, 'USt19'), (${e!.id}, '1776', 0, 380000, 'USt19')`;
+      await tx`update journal_entries set locked_at = now() where id = ${e!.id}`;
+    });
+    vat = await import("./vat.ts");
+  });
+
+  afterAll(async () => {
+    await sql?.end();
+  });
+
+  it("folgt dem Gründungsdatum der Firmendaten, nicht der ersten Buchung", async () => {
+    const { frequency } = await vat.getVatPeriod({ data: { year: 2027, month: 1 } });
+    expect(frequency).toMatchObject({ previousYearTax: 380_000, taetigkeitAb: 2019, suggestion: { frequency: "vierteljaehrlich" } });
+  });
+});

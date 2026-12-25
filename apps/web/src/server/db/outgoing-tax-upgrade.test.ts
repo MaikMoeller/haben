@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../test-db.ts";
+import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 const TABLES = ["invoices", "quotes", "recurring_invoices"];
@@ -142,7 +143,7 @@ describe.skipIf(!testDatabaseUrl)("Migration der Ausgangszuordnung und unveränd
         await admin.end();
       }
       const previous = mkdtempSync(join(tmpdir(), "haben-migration-outgoing-tax-"));
-      cpSync(MIGRATIONS, previous, { recursive: true });
+      kopiereMigrationen(MIGRATIONS, previous);
       const full = JSON.parse(readFileSync(join(MIGRATIONS, "meta/_journal.json"), "utf8")) as {
         entries: { idx: number; tag: string; when: number }[];
       };
@@ -151,7 +152,7 @@ describe.skipIf(!testDatabaseUrl)("Migration der Ausgangszuordnung und unveränd
       const older = full.entries.filter((entry) => entry.idx < addition.idx);
       writeFileSync(join(previous, "meta/_journal.json"), JSON.stringify({ ...full, entries: older }));
       const bis = mkdtempSync(join(tmpdir(), "haben-migration-outgoing-tax-bis-"));
-      cpSync(MIGRATIONS, bis, { recursive: true });
+      kopiereMigrationen(MIGRATIONS, bis);
       writeFileSync(join(bis, "meta/_journal.json"), JSON.stringify({ ...full, entries: [...older, addition] }));
       const sql = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
       try {

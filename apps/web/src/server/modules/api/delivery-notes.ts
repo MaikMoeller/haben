@@ -4,6 +4,7 @@ import { fileResponse } from "../../file-response.ts";
 import {
   createDeliveryNoteDraft,
   createFreeDeliveryNoteDraft,
+  createInvoiceDeliveryNoteDraft,
   deleteDeliveryNoteDraft,
   DeliveryNoteError,
   DeliveryNoteLockedError,
@@ -25,7 +26,8 @@ import { deliveryAddressOf } from "./schemas.ts";
 
 /*
  * Lieferscheine über die REST-API (#2433): lesen, Entwürfe zu einer festgeschriebenen Auftragsbestätigung anlegen, ändern
- * und löschen. Festgeschrieben wird in Haben. Eine Übermenge sperrt nichts (#1572), die Antwort nennt sie unter warnings.
+ * und löschen. Festgeschrieben wird in Haben, zur Rechnung (#3646) auch über die API (delivery-note-finalize.ts). Eine
+ * Übermenge sperrt nichts (#1572), die Antwort nennt sie unter warnings.
  * Ohne Auftragsbestätigung (#390) geht der Entwurf an einen Kontakt oder einen eingetippten Empfänger, mit eigenen Positionen.
  */
 
@@ -75,9 +77,14 @@ function body(note: Note, baseUrl: string): z.output<typeof deliveryNoteSchema> 
   };
 }
 
-async function respondWith(id: string, request: ApiRequest, status = 200, headers: Record<string, string> = {}): Promise<ApiResult> {
+export async function deliveryNoteBody(id: string, request: ApiRequest) {
   const note = await getDeliveryNote(id);
-  return note ? ok(body(note, request.baseUrl), status, headers) : notFound(NOT_FOUND);
+  return note && body(note, request.baseUrl);
+}
+
+async function respondWith(id: string, request: ApiRequest, status = 200, headers: Record<string, string> = {}): Promise<ApiResult> {
+  const note = await deliveryNoteBody(id, request);
+  return note ? ok(note, status, headers) : notFound(NOT_FOUND);
 }
 
 const created = (id: string, request: ApiRequest, status: 200 | 201) => respondWith(id, request, status, { Location: `/api/v1${path}/${id}` });
@@ -109,8 +116,9 @@ const nurOhneBestaetigung = (felder: string[]) =>
 async function create(request: ApiRequest): Promise<ApiResult> {
   const parsed = validate(createSchema, request.body);
   if ("failure" in parsed) return parsed.failure;
-  const { orderConfirmationId, contactId, recipient, externalSource, externalId, lines, ...input } = parsed.data;
+  const { orderConfirmationId, invoiceId, contactId, recipient, externalSource, externalId, lines, ...input } = parsed.data;
   const reference = externalSource !== undefined && externalId !== undefined ? { externalSource, externalId } : undefined;
+  if (invoiceId !== undefined) return createFromInvoice(request, invoiceId, { orderConfirmationId, contactId, recipient, lines, ...input }, reference);
   if (orderConfirmationId === undefined) return createFree(request, { contactId, recipient, lines, ...input }, reference);
   const fremd = [...(contactId === undefined ? [] : ["contactId"]), ...(recipient === undefined ? [] : ["recipient"])];
   if (fremd.length) return nurOhneBestaetigung(fremd);
@@ -134,7 +142,34 @@ async function create(request: ApiRequest): Promise<ApiResult> {
   });
 }
 
-type CreateInput = Omit<z.output<typeof createSchema>, "orderConfirmationId" | "externalSource" | "externalId">;
+type CreateInput = Omit<z.output<typeof createSchema>, "orderConfirmationId" | "invoiceId" | "externalSource" | "externalId">;
+
+/** Zur Rechnung (#3646): Kunde und ohne lines die Positionen kommen von ihr, eigene Positionen wie ohne Bestätigung (#390) */
+async function createFromInvoice(
+  request: ApiRequest,
+  invoiceId: string,
+  { orderConfirmationId, contactId, recipient, lines, ...input }: CreateInput & { orderConfirmationId?: string },
+  reference: { externalSource: string; externalId: string } | undefined,
+) {
+  const fremd = Object.entries({ orderConfirmationId, contactId, recipient }).flatMap(([feld, wert]) => (wert === undefined ? [] : [feld]));
+  if (fremd.length) {
+    return fail("unprocessable", `${fremd.join(" und ")} passt nicht zu invoiceId: Alles kommt aus der Rechnung.`, {
+      issues: fremd.map((path) => ({ path, message: `${path} gibt es nicht zusammen mit invoiceId.` })),
+    });
+  }
+  const zeilen = lines && freieZeilen(lines);
+  if (zeilen && "failure" in zeilen) return zeilen.failure;
+  return abfangen(async () => {
+    const draft = await createInvoiceDeliveryNoteDraft(
+      request.actor,
+      invoiceId,
+      request.today,
+      { ...input, ...(zeilen ? { lines: zeilen.data } : {}) },
+      reference,
+    );
+    return created(draft.id, request, draft.created ? 201 : 200);
+  });
+}
 
 /** Ohne Bestätigung (#390): Kontakt oder Empfänger und Positionen sind Pflicht */
 async function createFree(request: ApiRequest, input: CreateInput, reference: { externalSource: string; externalId: string } | undefined) {
@@ -295,7 +330,7 @@ export const DELIVERY_NOTE_ROUTES: ApiRoute[] = [
     scope: scopes.write,
     summary: "Lieferscheinentwurf anlegen",
     description:
-      "Entwurf zu einer festgeschriebenen Auftragsbestätigung oder ohne sie an contactId oder recipient mit eigenen Positionen; festgeschrieben wird in Haben. Als geliefert zählen nur festgeschriebene Lieferscheine, die weder storniert noch ersetzt sind. " +
+      "Entwurf zu einer festgeschriebenen Auftragsbestätigung (orderConfirmationId), zu einer festgeschriebenen Rechnung (invoiceId) oder ohne beide an contactId oder recipient mit eigenen Positionen. Festgeschrieben wird in Haben, zur Rechnung auch über POST /lieferscheine/{id}/festschreiben. Als geliefert zählen nur festgeschriebene Lieferscheine, die weder storniert noch ersetzt sind. " +
       "Mehr als offen ist erlaubt: Die Antwort nennt es unter warnings. Dieselbe externe Referenz liefert den vorhandenen Lieferschein, auch festgeschrieben.",
     requestBody: "DeliveryNoteCreate",
     responses: {
@@ -303,7 +338,7 @@ export const DELIVERY_NOTE_ROUTES: ApiRoute[] = [
       200: { schema: "DeliveryNote", description: "Lieferschein zur externen Referenz vorhanden, unverändert" },
     },
     errors: {
-      422: "Die Auftragsbestätigung oder der Kontakt fehlt oder ist unbekannt, eine Position gehört nicht zur Bestätigung, steht doppelt, ihr Text würde zu lang, ihre Einheit ist unbekannt oder Felder beider Arten sind gemischt (issues nennt das Feld)",
+      422: "Die Auftragsbestätigung, die Rechnung oder der Kontakt fehlt oder ist unbekannt (eine Rechnung muss festgeschrieben sein), eine Position gehört nicht zur Bestätigung, steht doppelt, ihr Text würde zu lang, ihre Einheit ist unbekannt oder Felder beider Arten sind gemischt (issues nennt das Feld)",
     },
     handler: create,
   },

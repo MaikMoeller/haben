@@ -21,6 +21,7 @@ export function InvoiceEditorHead({ editor, preview, onCopy }: { editor: Invoice
     busy,
     customerNumberIssue,
     dirty,
+    geaendert,
     issues,
     kind,
     letterIssues,
@@ -41,7 +42,7 @@ export function InvoiceEditorHead({ editor, preview, onCopy }: { editor: Invoice
     ...new Set([
       ...(customerNumberIssue ? [customerNumberIssue.replace(/\.$/, "")] : []),
       ...(numberLengthIssue ? [numberLengthIssue.replace(/\.$/, "")] : []),
-      ...(dirty ? [] : issues.filter((i) => !i.startsWith("Firmendaten"))),
+      ...(geaendert ? [] : issues.filter((i) => !i.startsWith("Firmendaten"))),
     ]),
   ];
   const blocking = currentSellerIssues.length + weitere.length > 0;
@@ -117,7 +118,7 @@ function QuoteTaxNumberBanner({ hint }: { hint: string | null }) {
 }
 
 /** Hinweis bei GmbH und UG, keine Sperre: fehlende Pflichtangaben für Geschäftsbriefe */
-function LetterIssuesBanner({ issues }: { issues: string[] }) {
+export function LetterIssuesBanner({ issues }: { issues: string[] }) {
   if (issues.length === 0) return null;
   return (
     <div className="banner" role="status" id="letter-issues">

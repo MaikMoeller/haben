@@ -11,6 +11,7 @@ import { abzugEinspielen } from "./abzug.ts";
 import { receiptJpeg } from "./belegbild.ts";
 import { pickTaxRate } from "./pick-tax-rate.ts";
 import { beschreibungFeld, bezahlungFeld, bezahlungWaehlen, kategorieFeld, nettoEintragen, positionHinzufuegen, positionsKarte } from "./beleg-positionen.ts";
+import { pickOption } from "./pick-option.ts";
 import { gehe, mitServerAufrufen, warteAufHydrierung, warteAufSeite } from "./warten.ts";
 
 /**
@@ -294,6 +295,67 @@ test("Darlehen: anlegen, Auszahlung zuordnen, Rate in Tilgung und Zinsen aufteil
   await expect(rate).toBeVisible();
   await rate.click();
   await expect(page).toHaveURL(/\/darlehen$/);
+});
+
+test("Darlehen: Kostenstelle als Vorgabe am Darlehen, beim Direktbuchen vorbelegt und in der Buchung (#3672)", async () => {
+  await go("/einstellungen?bereich=konten");
+  const karte = page.getByRole("region", { name: "Kostenstellen", exact: true });
+  const neu = karte.getByRole("form", { name: "Neue Kostenstelle" });
+  await neu.getByLabel("Kennung").fill("KREDIT");
+  await neu.getByLabel("Name", { exact: true }).fill("Finanzierung");
+  await neu.getByRole("button", { name: "Kostenstelle anlegen" }).click();
+  await expect(karte.getByText("KOST1 · KREDIT", { exact: true })).toBeVisible();
+
+  await go("/darlehen");
+  await page.getByRole("button", { name: "Ändern: Kostenstellen von Hausbank Investitionskredit" }).click();
+  const dialog = page.getByRole("dialog", { name: "Kostenstellen: Hausbank Investitionskredit" });
+  await pickOption(dialog.getByRole("combobox", { name: "KOST1 (Vorgabe)" }), "KREDIT Finanzierung");
+  await mitServerAufrufen(page, () => dialog.getByRole("button", { name: "Speichern" }).click());
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Ändern: Kostenstellen von Hausbank Investitionskredit" })).toBeFocused();
+  await expect(page.getByRole("row", { name: /Hausbank Investitionskredit/ })).toContainText("KREDIT");
+
+  const csv =
+    "\ufeff" +
+    `"Girokonto";"DE45 1203 0000 1234 5678 90"\n""\n` +
+    `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n` +
+    [
+      dkb(day(0)),
+      dkb(day(0)),
+      "Gebucht",
+      "Max Mustermann",
+      "Hausbank Regensburg",
+      "Zins Darlehen 4711",
+      "Ausgang",
+      "DE27750500000000654321",
+      "-12,00",
+      "",
+      "",
+      "",
+    ]
+      .map((v) => `"${v}"`)
+      .join(";") +
+    "\n";
+  await go("/bank");
+  await page
+    .locator('input[type=file][aria-label="Kontoauszugsdateien"]')
+    .setInputFiles([{ name: "zins.csv", mimeType: "text/csv", buffer: Buffer.from(csv) }]);
+  await expect(page.getByText(/1 neue Umsätze/)).toBeVisible({ timeout: 30_000 });
+  await umsatzWaehlen(page.getByRole("link", { name: /Zins Darlehen 4711/ }).first());
+  const panel = page.getByRole("complementary", { name: "Zuordnung" });
+  await direktBuchen(panel);
+  await panel.getByLabel("Buchen als").selectOption("darlehen");
+  await panel.getByLabel("Teil der Rate").selectOption("zins");
+  await expect(panel.getByRole("combobox", { name: "KOST1" })).toHaveText("KREDIT Finanzierung");
+  await mitServerAufrufen(page, () => panel.getByRole("button", { name: "Buchen", exact: true }).click());
+  await erwarteOffen(page, 0);
+
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    expect(await sql`select debit from journal_lines where kost1 = 'KREDIT'`).toEqual([{ debit: 12_00 }]);
+  } finally {
+    await sql.end();
+  }
 });
 
 test("Beleg: Kategorie und Bezahlung aus früheren Belegen des Lieferanten, mit Begründung, übernehmen auf Klick (#295)", async ({ browser }) => {

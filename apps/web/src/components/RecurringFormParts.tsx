@@ -253,7 +253,7 @@ export function RecurringPreview(props: {
   const sum = props.parsed.reduce((s, l) => s + (l.valid ? lineAmount(l.quantity, l.unitPrice) : 0), 0);
   const taxNote = treatmentNote(props.taxTreatment, props.taxNote);
   return (
-    <section className="card stack" aria-label="Vorschau">
+    <section className="card stack" aria-label="Nächste Rechnung">
       <h2>Nächste Rechnung</h2>
       <p className="small" style={{ margin: 0 }}>
         Am {formatDate(props.nextDate)}

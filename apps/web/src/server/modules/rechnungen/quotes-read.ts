@@ -1,10 +1,10 @@
-import { quoteStatus as coreQuoteStatus, type QuoteListStatus } from "@haben/core";
+import { quoteStatus as coreQuoteStatus, type QuoteListStatus, totalsFromTaxes } from "@haben/core";
 import { and, asc, desc, eq, or, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { angebotSuchbetraege } from "../../db/suchbetraege.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
 import type { ExternalReference } from "./external-reference.ts";
-import { invoiceDocumentTotalsById } from "./invoice-taxes.ts";
+import { correctionBases, invoiceDocumentTotalsById } from "./invoice-taxes.ts";
 import { quoteChoices } from "./quote-choices.ts";
 import type { Quote } from "./quote-draft-schema.ts";
 
@@ -65,7 +65,7 @@ export async function getQuote(id: string, q: Db | Tx = db) {
 
 /**
  * Rechnungen zu einem Angebot: Abschläge, Schlussrechnung und die Rechnung aus dem Angebot (auch ältere, die nur über
- * quotes.invoice_id verknüpft sind), mit Stornostatus
+ * quotes.invoice_id verknüpft sind), mit Stornostatus; `rest` ist der festgeschriebene Betrag nach den Korrekturen, bei Entwürfen 0
  */
 export async function quoteBilling(quoteId: string, invoiceId: string | null, q: Db | Tx = db) {
   const rows = await q
@@ -89,11 +89,10 @@ export async function quoteBilling(quoteId: string, invoiceId: string | null, q:
     )
     .orderBy(asc(schema.invoices.issueDate), asc(schema.invoices.createdAt));
   // Beträge in der Währung des Angebots: Die Rechnungen daraus stehen in derselben Währung (#516)
-  const totals = await invoiceDocumentTotalsById(
-    rows.map((r) => r.id),
-    q,
-  );
-  return rows.map((r) => ({ ...r, gross: totals.get(r.id)?.gross ?? r.gross }));
+  const ids = rows.map((r) => r.id);
+  const totals = await invoiceDocumentTotalsById(ids, q);
+  const staende = await correctionBases(q, ids);
+  return rows.map((r) => ({ ...r, gross: totals.get(r.id)?.gross ?? r.gross, rest: totalsFromTaxes(staende.get(r.id)!.document).gross }));
 }
 
 /** Status für die Liste; Regeln in @haben/core (lebenszyklus.ts) */

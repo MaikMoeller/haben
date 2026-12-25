@@ -6,6 +6,7 @@ import {
   monatVon,
   PAUSCHALE_SATZ,
   summenVon,
+  aufwendungenKennzahl,
   TRENNSATZ,
   verzeichnis,
   zeitraumText,
@@ -32,9 +33,8 @@ import {
  * Das Blatt hat drei Teile (#3538): Seite 1 mit Kopf, betriebenem Anteil, Abzugsmethode, Jahresübersicht nach Kostenart,
  * Belegverzeichnis und Umfang; danach je ein Halbjahr (Januar bis Juni, Juli bis Dezember) mit Monatssummen. Die Spalten je
  * Zeile sind Betr. netto, USt betr., Betr. brutto, Privat brutto und Gesamt; `betrieblich` bleibt der Betrag der Zeile,
- * dessen Summe die tatsächlichen Aufwendungen ergibt und ohne EÜR-Figur den Wert von `e6003101` bildet. `e6003101`
- * trägt die Zeile E6003101 der Anlage EÜR (ohne Jahrespauschale) für die Zeile unter der Jahresübersicht: ab 2024 die
- * tatsächlichen Aufwendungen, für 2023 samt der verbleibenden Tagespauschale, die dort mitgezählt wird (#3624).
+ * dessen Summe die tatsächlichen Aufwendungen ergibt. `euerAufwendungen` trägt dieselben Aufwendungen laut Anlage EÜR für die
+ * Zeile unter der Jahresübersicht (#3624), neben der Jahrespauschale als nicht abziehbar (#2944).
  * Bezugsbasis der Zeilen ist das wirksame Zahlungsdatum (§ 11 Abs. 2 EStG); Belege ohne Zahlung stehen ohne Datum im
  * Block „Ohne Zahlung“ und zählen in keine Summe.
  */
@@ -52,7 +52,7 @@ export type {
   AufstellungZeile,
   ArbeitszimmerAufstellung,
 } from "./arbeitszimmer-aufstellung-teile.ts";
-export { belegKennung, belegKurztext, belegReferenz, flaecheWorte, TRENNSATZ, zeitraumText } from "./arbeitszimmer-aufstellung-teile.ts";
+export { aufwendungenKennzahl, belegKennung, belegKurztext, belegReferenz, flaecheWorte, TRENNSATZ, zeitraumText } from "./arbeitszimmer-aufstellung-teile.ts";
 
 /** Monate eines Halbjahres mit ihren Zeilen und Summen; Monate ohne Zeile fehlen, das leere Halbjahr bleibt leer */
 function halbjahr(vonMonat: number, bisMonat: number, zeilen: readonly AufstellungKostenzeile[]): AufstellungHalbjahr {
@@ -165,7 +165,7 @@ function uebersichtAus(zeilen: readonly AufstellungKostenzeile[]): { buchung: st
 /**
  * #3523, #3573 Abzugsmethode: Ein Kasten, der tatsächliche Kosten und Jahrespauschale nebeneinander behauptet, steht nicht
  * mehr über den Blöcken — die Pauschale wird erst gezeigt, wenn sie gebucht ist, und dann trägt der Pauschale-Block sie.
- * Vor 2023 trägt der Hinweis unten den Grund. Sind beide gebucht (gesperrter Fehlerfall), steht hier der Trenn-Satz.
+ * Vor 2023 trägt der Hinweis unten den Grund. Sind beide gebucht, steht hier der Trenn-Satz.
  */
 function abzugsmethodeHinweis(jahr: number, gebuchtePauschale: AufstellungPauschale | null, hatKosten: boolean): string | null {
   if (gebuchtePauschale && hatKosten) return TRENNSATZ;
@@ -180,12 +180,12 @@ function abzugsmethodeHinweis(jahr: number, gebuchtePauschale: AufstellungPausch
 }
 
 /** Hinweis auf Zeilen mit Zahlungsdatum außerhalb des Jahres, sonst null */
-function ausserhalbHinweis(jahr: number, ausserhalb: readonly AufstellungKostenzeile[]): string | null {
+function ausserhalbHinweis(jahr: number, ausserhalb: readonly AufstellungKostenzeile[], pauschale: AufstellungPauschale | null): string | null {
   if (ausserhalb.length === 0) return null;
   const jahre = [...new Set(ausserhalb.map((z) => jahrVon(z.datum!)))].sort((a, b) => a - b);
   return (
     `Aufwendungen mit Zahlungsdatum in ${jahre.join(", ")} stehen in einem eigenen Block: Sie liegen außerhalb des Jahres ${jahr} und gehören nicht in dessen Halbjahre. ` +
-    "In die Zeile E6003101 gehören nur Aufwendungen des Jahres; Zahlungsdatum und Jahr prüfen."
+    `In die Zeile ${aufwendungenKennzahl(pauschale)} gehören nur Aufwendungen des Jahres; Zahlungsdatum und Jahr prüfen.`
   );
 }
 
@@ -227,7 +227,7 @@ function hinweiseSammeln(
   // Die Jahrespauschale gibt es erst ab 2023; ohne den Satz sucht man in einem älteren Jahr vergeblich nach ihr
   if (jahr < 2023 && pauschale === null)
     hinweise.push(`Die Jahrespauschale gibt es erst ab 2023. Für ${jahr} zeigt das Blatt deshalb nur die tatsächlichen Aufwendungen.`);
-  const ausHinweis = ausserhalbHinweis(jahr, ausserhalb);
+  const ausHinweis = ausserhalbHinweis(jahr, ausserhalb, gebuchtePauschale);
   if (ausHinweis) hinweise.push(ausHinweis);
   // Eine Pauschale über 0,00 € ist keine: Sie stünde als Zeile über null Euro mit dem vollen Gesetzestext auf dem Blatt.
   if (pauschale !== null && gebuchtePauschale === null)
@@ -286,10 +286,7 @@ export function arbeitszimmerAufstellung(eingabe: AufstellungEingabe): Arbeitszi
   const flaechen = flaechenAus(imJahrSortiert);
   const zeilenOhneFlaeche = imJahrSortiert.filter((z) => z.flaeche === null).length;
   const jahresuebersicht = uebersichtAus(imJahrSortiert);
-  // #3624: Die Zeile unter der Jahresübersicht nennt die Zeile E6003101 der Anlage EÜR (ohne Jahrespauschale; der Server
-  // reicht `euerFigurenFuerXml` durch, für 2023 samt verbleibender Tagespauschale); ohne EÜR-Figur die Summe `betrieblich`
   const tatsaechlichSumme = imJahrSortiert.reduce((summe, z) => summe + z.betrieblich, 0);
-  const e6003101 = eingabe.euerArbeitszimmer === undefined ? tatsaechlichSumme : eingabe.euerArbeitszimmer - (eingabe.euerJahrespauschale ?? 0);
   const gebuchtePauschale = pauschale && pauschale.betrag > 0 ? pauschale : null;
   const hatKosten = imJahr.length + ohneZahlung.length > 0;
   const hinweise = hinweiseSammeln(jahr, pauschale, gebuchtePauschale, hatKosten, ohneZahlung, ausserhalb, eingabe.geschaeftsraummiete === true);
@@ -318,7 +315,7 @@ export function arbeitszimmerAufstellung(eingabe: AufstellungEingabe): Arbeitszi
     ohneZahlung,
     jahresuebersicht,
     belege,
-    e6003101,
+    euerAufwendungen: eingabe.euerAufwendungen ?? tatsaechlichSumme,
     pauschale: gebuchtePauschale ? { ...gebuchtePauschale, satz: PAUSCHALE_SATZ } : null,
     hinweise,
   };

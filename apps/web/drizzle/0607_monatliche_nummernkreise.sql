@@ -1,0 +1,8 @@
+ALTER TABLE "delivery_notes" DROP CONSTRAINT "delivery_notes_number_circle";--> statement-breakpoint
+ALTER TABLE "order_confirmations" DROP CONSTRAINT "order_confirmations_number_circle";--> statement-breakpoint
+ALTER TABLE "company" ADD COLUMN "invoice_counter_monthly" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "company" ADD COLUMN "quote_counter_monthly" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "company" ADD COLUMN "order_confirmation_counter_monthly" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "company" ADD COLUMN "delivery_note_counter_monthly" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "delivery_notes" ADD CONSTRAINT "delivery_notes_number_circle" CHECK (("delivery_notes"."number_year" = 0 or "delivery_notes"."number_year" = extract(year from "delivery_notes"."issue_date") or "delivery_notes"."number_year" = extract(year from "delivery_notes"."issue_date") * 12 + extract(month from "delivery_notes"."issue_date")) and "delivery_notes"."number_counter" > 0);--> statement-breakpoint
+ALTER TABLE "order_confirmations" ADD CONSTRAINT "order_confirmations_number_circle" CHECK (("order_confirmations"."number_year" = 0 or "order_confirmations"."number_year" = extract(year from "order_confirmations"."issue_date") or "order_confirmations"."number_year" = extract(year from "order_confirmations"."issue_date") * 12 + extract(month from "order_confirmations"."issue_date")) and "order_confirmations"."number_counter" > 0);

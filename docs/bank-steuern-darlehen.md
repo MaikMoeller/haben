@@ -81,11 +81,12 @@ Ein aufgenommenes Darlehen legst du unter **Geld › Darlehen** an:
 - **Felder:** Name, **Darlehensgeber** (Kreditinstitut oder anderer Darlehensgeber; Darlehen von Gesellschaftern laufen weiter über das Gesellschafter-Verrechnungskonto), **Restlaufzeit** und **Verwendung** (laufender Betrieb oder Finanzierung von Anlagevermögen).
 - **Restschuld:** Ein laufendes Darlehen bringt seine Restschuld zum Stichtag mit, etwa beim Umzug in Haben; ein neues beginnt bei null und bekommt seinen Bestand mit der Auszahlung.
 - **Stichtag:** Die Restschuld gilt nach Tagesabschluss. Einen Bankumsatz von diesem Tag oder früher lehnt Haben deshalb als Auszahlung oder Tilgung ab; Zinsen und Gebühren aus dieser Zeit gehen.
-- **Nach der ersten Zuordnung** sind Geber, Restlaufzeit, Verwendung und Restschuld fest, weil sie die Konten bestimmen; der Name bleibt änderbar.
+- **Kostenstellen:** Als Vorgabe gibst du [KOST1 und KOST2](buchhaltung.md#kostenstellen) an, etwa bei [mehreren Betrieben](buchhaltung.md#mehrere-betriebe) die KOST1 des Betriebs, zu dem die Zinsen gehören. Ändern kannst du sie in der Liste mit **Ändern**; schon Gebuchtes bleibt.
+- **Nach der ersten Zuordnung** sind Geber, Restlaufzeit, Verwendung und Restschuld fest, weil sie die Konten bestimmen; die Kostenstellen bleiben änderbar.
 
 Die Seite zeigt je Darlehen das Konto und den **Bestand**: Restschuld beim Anlegen plus Auszahlungen minus Tilgungen aus dem Bankabgleich.
 
-Im Bankabgleich ordnest du unter **Direkt buchen** bzw. mit **Aufteilen** „Darlehen“ zu, mit dem Darlehen und dem Teil:
+Im Bankabgleich ordnest du unter **Direkt buchen** bzw. mit **Aufteilen** „Darlehen“ zu, mit dem Darlehen und dem Teil. KOST1 und KOST2 sind mit der Vorgabe des Darlehens vorbelegt (nicht mit der des Bankkontos) und lassen sich ändern oder auf **Ohne Kostenstelle** setzen; sie stehen an allen Zeilen der Buchung außer dem Geldkonto.
 
 | Teil | Buchung | EÜR (Einzelunternehmen) |
 | --- | --- | --- |

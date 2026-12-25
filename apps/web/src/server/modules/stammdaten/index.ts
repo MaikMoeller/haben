@@ -136,6 +136,7 @@ export {
   MarkenprofilError,
   markenprofilFuerBeleg,
   markenprofileFuerEditor,
+  markenprofilKostenstellen,
   markenprofilLoeschen,
   markenprofilProblem,
   markenprofilSchema,

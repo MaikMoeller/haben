@@ -1,6 +1,7 @@
-import { formatQuantity, formatQuantityWithUnit, LINE_DETAIL_MAX, overDeliveries } from "@haben/core";
+import { formatQuantityWithUnit, LINE_DETAIL_MAX, overDeliveries } from "@haben/core";
 import { useState } from "react";
 import { Field } from "../../../components/Field.tsx";
+import { FixedValue } from "../../../components/FixedValue.tsx";
 import { FormattedText } from "../../../components/FormattedText.tsx";
 import { FormattedTextarea } from "../../../components/FormattedTextarea.tsx";
 import { Icon } from "../../../components/Icon.tsx";
@@ -82,22 +83,6 @@ export function ConfirmedLines({
           </div>
         </div>
       ))}
-    </div>
-  );
-}
-
-/**
- * Eine Menge aus der Bestätigung oder den festgeschriebenen Lieferscheinen, mit Namen wie die Felder daneben. Zahl und
- * Einheit getrennt, damit eine lange Einheit („Kilogramm“) in der schmalen Spalte unter die Zahl bricht, statt in die
- * Spalte daneben zu laufen
- */
-function FixedValue({ label, quantity, unit }: { label: string; quantity: number; unit: string }) {
-  return (
-    <div className="line-cell line-fest-wert">
-      <span className="line-cell-label">{label}</span>
-      <span className="line-fest-zahl">
-        <span>{formatQuantity(quantity)}</span> <span>{unit}</span>
-      </span>
     </div>
   );
 }

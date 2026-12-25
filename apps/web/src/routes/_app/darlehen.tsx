@@ -2,7 +2,8 @@ import { tabTitel } from "../../lib/tab-titel.ts";
 import { formatEuro, parseEuro, type DarlehenLaufzeit, type DarlehenZweck, type Darlehensgeber } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { ScrollTable } from "../../components/ScrollTable.tsx";
@@ -10,6 +11,8 @@ import { formatDate } from "../../lib/format.ts";
 import { useAction } from "../../lib/use-action.ts";
 import { useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { darlehenFehler } from "./-darlehen-pruefung.ts";
+import { BankKostenstellenWahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
+import { KostenstellenDialog, kostenstellenText } from "./-darlehen-kostenstellen.tsx";
 import { createLoanFn, getLoans } from "../../server/functions/darlehen.ts";
 import styles from "../../styles/auswertungen.css?url";
 import { Field } from "../../components/Field.tsx";
@@ -37,14 +40,25 @@ function DarlehenPage() {
         Aufgenommene Darlehen mit Restschuld.
       </p>
       <div className="stack" style={{ gap: 16 }}>
-        <Liste loans={data.loans} />
+        <Liste loans={data.loans} kostenstellen={data.kostenstellen} />
         <NeuesDarlehen data={data} />
       </div>
     </>
   );
 }
 
-function Liste({ loans }: { loans: Data["loans"] }) {
+function Liste({ loans, kostenstellen }: { loans: Data["loans"]; kostenstellen: Data["kostenstellen"] }) {
+  const [aendern, setAendern] = useState<Data["loans"][number] | null>(null);
+  // Ohne aktive Kostenstelle gibt es nur noch eine gesetzte Vorgabe zu zeigen oder zu leeren
+  const waehlbar = kostenstellen.some((k) => !k.archivedAt);
+  const hatVorgabe = (l: Data["loans"][number]) => Boolean(l.defaultKost1Id || l.defaultKost2Id);
+  const mitKostenstellen = waehlbar || loans.some(hatVorgabe);
+  const ausloeser = useRef<HTMLButtonElement | null>(null);
+  // Der Dialog verschwindet ohne close() aus dem Dokument: Den Fokus gibt dann niemand an „Ändern“ zurück
+  function schliessen() {
+    flushSync(() => setAendern(null));
+    ausloeser.current?.focus();
+  }
   return (
     <section className="card" aria-labelledby="darlehen-heading">
       <h2 id="darlehen-heading" style={{ margin: 0, fontSize: 16 }}>
@@ -71,6 +85,12 @@ function Liste({ loans }: { loans: Data["loans"] }) {
               <th scope="col" className="num">
                 Bestand
               </th>
+              {mitKostenstellen && <th scope="col">Kostenstellen</th>}
+              {mitKostenstellen && (
+                <th scope="col">
+                  <span className="visually-hidden">Aktionen</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -87,11 +107,30 @@ function Liste({ loans }: { loans: Data["loans"] }) {
                   {l.openingDate ? ` am ${formatDate(l.openingDate)}` : ""}
                 </td>
                 <td className="num">{formatEuro(l.balance)}</td>
+                {mitKostenstellen && <td>{kostenstellenText(kostenstellen, l)}</td>}
+                {mitKostenstellen && (
+                  <td>
+                    {(waehlbar || hatVorgabe(l)) && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        aria-label={`Ändern: Kostenstellen von ${l.name}`}
+                        onClick={(e) => {
+                          ausloeser.current = e.currentTarget;
+                          setAendern(l);
+                        }}
+                      >
+                        Ändern
+                      </button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         </ScrollTable>
       )}
+      {aendern && <KostenstellenDialog loan={aendern} kostenstellen={kostenstellen} onClose={schliessen} />}
     </section>
   );
 }
@@ -103,6 +142,7 @@ function NeuesDarlehen({ data }: { data: Data }) {
   const [name, setName] = useState("");
   const [restschuld, setRestschuld] = useState("");
   const [stichtag, setStichtag] = useState("");
+  const [kosten, setKosten] = useState<BankKostenwahl>({});
   const pruefung = useSubmitCheck(darlehenFehler({ name, restschuld, stichtag }));
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -120,12 +160,15 @@ function NeuesDarlehen({ data }: { data: Data }) {
           purpose: values.get("purpose") as DarlehenZweck,
           openingBalance,
           openingDate: openingBalance > 0 ? stichtag : null,
+          defaultKost1Id: kosten.kost1Id ?? null,
+          defaultKost2Id: kosten.kost2Id ?? null,
         },
       });
       form.reset();
       setName("");
       setRestschuld("");
       setStichtag("");
+      setKosten({});
       await router.invalidate();
     }, "Darlehen angelegt.");
   }
@@ -149,41 +192,7 @@ function NeuesDarlehen({ data }: { data: Data }) {
             />
           )}
         </Field>
-        <div className="form-row cols-3">
-          <Field label="Darlehensgeber">
-            {(control) => (
-              <select {...control} name="lender" defaultValue="bank">
-                {data.lenders.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <Field label="Restlaufzeit">
-            {(control) => (
-              <select {...control} name="term" defaultValue="ohne">
-                {data.terms.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <Field label="Verwendung">
-            {(control) => (
-              <select {...control} name="purpose" defaultValue="betrieb">
-                {data.purposes.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        </div>
+        <EinordnungFelder data={data} />
         <div className="form-row cols-2">
           <Field label="Restschuld bei Übernahme (€, leer bei einem neuen Darlehen)" error={pruefung.error("restschuld")}>
             {(control) => <input {...control} className="amount" inputMode="decimal" value={restschuld} onChange={(e) => setRestschuld(e.target.value)} />}
@@ -194,8 +203,10 @@ function NeuesDarlehen({ data }: { data: Data }) {
         </div>
         <p className="small muted" style={{ margin: 0 }}>
           Geber und Restlaufzeit bestimmen das Konto (Verbindlichkeiten gegenüber Kreditinstituten bzw. Darlehen), die Verwendung das Zinskonto und die Zeile
-          der Anlage EÜR. Ohne Angabe der Restlaufzeit bestätigt eine GmbH sie im Jahresabschluss. Nach der ersten Zuordnung sind die Angaben fest.
+          der Anlage EÜR. Ohne Angabe der Restlaufzeit bestätigt eine GmbH sie im Jahresabschluss. Nach der ersten Zuordnung sind diese Angaben fest.
+          {data.kostenstellen.some((k) => !k.archivedAt) && " Die Kostenstellen bleiben änderbar."}
         </p>
+        <BankKostenstellenWahl kostenstellen={data.kostenstellen} wert={kosten} onChange={setKosten} label=" (Vorgabe)" />
         <div className="actions">
           <button type="submit" className="btn btn-primary" disabled={action.busy}>
             Darlehen anlegen
@@ -204,5 +215,46 @@ function NeuesDarlehen({ data }: { data: Data }) {
         <NoticeBanner notice={action.notice} />
       </form>
     </section>
+  );
+}
+
+/** Geber, Restlaufzeit und Verwendung; sie bestimmen die Konten */
+function EinordnungFelder({ data }: { data: Data }) {
+  return (
+    <div className="form-row cols-3">
+      <Field label="Darlehensgeber">
+        {(control) => (
+          <select {...control} name="lender" defaultValue="bank">
+            {data.lenders.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label="Restlaufzeit">
+        {(control) => (
+          <select {...control} name="term" defaultValue="ohne">
+            {data.terms.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label="Verwendung">
+        {(control) => (
+          <select {...control} name="purpose" defaultValue="betrieb">
+            {data.purposes.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+    </div>
   );
 }

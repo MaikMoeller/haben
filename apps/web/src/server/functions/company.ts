@@ -116,13 +116,17 @@ export const saveNumberFormatSettings = createServerFn({ method: "POST" })
       invoice: z.string().max(100),
       quote: z.string().max(100),
       invoiceRunning: z.boolean().optional(),
+      invoiceMonthly: z.boolean().optional(),
+      quoteMonthly: z.boolean().optional(),
       quoteRunning: z.boolean().optional(),
       invoicePerCustomer: z.boolean().optional(),
       quotePerCustomer: z.boolean().optional(),
       deliveryNote: z.string().max(100).optional(),
       deliveryNoteRunning: z.boolean().optional(),
+      deliveryNoteMonthly: z.boolean().optional(),
       orderConfirmation: z.string().max(100).optional(),
       orderConfirmationRunning: z.boolean().optional(),
+      orderConfirmationMonthly: z.boolean().optional(),
     }),
   )
   .handler(async ({ data, context }) => {

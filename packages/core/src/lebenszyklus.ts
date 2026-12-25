@@ -175,9 +175,12 @@ export function quoteBaseNumber(number: string, revision: number | null): string
   return number.slice(0, number.length - revisionSuffix(revision).length);
 }
 
-/** Festgeschriebene, nicht stornierte Abschläge eines Angebots: Gibt es sie, rechnet nur noch die Schlussrechnung ab */
-export function finalAbschlaege<T extends { variant: string | null; status: string; cancelled: boolean }>(billing: T[]): T[] {
-  return billing.filter((b) => b.variant === "abschlag" && b.status === "final" && !b.cancelled);
+/**
+ * Festgeschriebene, nicht stornierte Abschläge eines Angebots: Gibt es sie, rechnet nur noch die Schlussrechnung ab. Einen
+ * durch Korrekturen ganz zurückgenommenen zieht sie nicht ab, er zählt deshalb nicht mit (#3861)
+ */
+export function finalAbschlaege<T extends { variant: string | null; status: string; cancelled: boolean; rest: number }>(billing: T[]): T[] {
+  return billing.filter((b) => b.variant === "abschlag" && b.status === "final" && !b.cancelled && b.rest !== 0);
 }
 
 // Voranmeldungen -----------------------------------------------------------------------------------------------

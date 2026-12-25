@@ -7,7 +7,7 @@ description: >-
 
 # Bankimport und Abgleich
 
-Unter **Bank** holst du die Umsätze automatisch über Enable Banking oder FinTS ab oder importierst Kontoauszüge als Datei, und ordnest jeden Umsatz einer Rechnung, einem Beleg oder einer direkten Buchung zu, eindeutige Zahlungseingänge auf Wunsch auch [automatisch](#eindeutige-zahlungseingänge-automatisch-zuordnen). Haben schlägt passende offene Posten mit Begründung vor. Jede Zuordnung erzeugt sofort eine festgeschriebene Buchung. Die Zugänge zu Banken und Zahlungsdienstleistern verwaltest du unter **Einstellungen › Bank** (siehe [Verbindungen](#verbindungen)).
+Unter **Bank** holst du die Umsätze automatisch über Enable Banking oder FinTS ab oder importierst Kontoauszüge als Datei, und ordnest jeden Umsatz einer Rechnung, einem Beleg oder einer direkten Buchung zu, eindeutige Zahlungseingänge und Rücklastschriften auf Wunsch auch [automatisch](#eindeutige-zahlungseingänge-automatisch-zuordnen). Haben schlägt passende offene Posten mit Begründung vor. Jede Zuordnung erzeugt sofort eine festgeschriebene Buchung. Die Zugänge zu Banken und Zahlungsdienstleistern verwaltest du unter **Einstellungen › Bank** (siehe [Verbindungen](#verbindungen)).
 
 Wählst du einen Umsatz aus, zeigt das Feld rechts Name und Betrag, Datum, Verwendungszweck und IBAN. Wertstellung (an einem anderen Tag), Bankreferenz und der offene Rest erscheinen, wenn es sie gibt. Die importierten Angaben lassen sich nicht ändern. Unten steht die erste Seite des Belegs; ein Klick öffnet ihn groß. Auf schmalen Bildschirmen steht das Feld unter der Liste; beim Antippen eines Umsatzes scrollt die Seite dorthin.
 
@@ -19,7 +19,7 @@ Oben stehen alle Konten als Kacheln mit Name, Zeitpunkt des letzten Stands, Sald
 
 - **Beim Öffnen:** Ab zwei Konten zeigt **Bank** alle. Soll stattdessen immer ein Konto ausgewählt sein, wähle unter **Einstellungen › Bank** an seiner Zeile **⋯ › Beim Öffnen von Bank zeigen**; derselbe Punkt nimmt die Wahl zurück. Die Wahl gilt für alle Benutzer. Ein Link auf ein Konto oder auf **Alle Konten** geht vor; ein Link auf einen Umsatz eines anderen Kontos zeigt **Alle Konten**. Stilllegen oder Ausschließen nimmt die Wahl zurück.
 
-- **Seitenkopf:** Rechts steht zum gewählten Konto, woher der Stand kommt („FinTS · heute 06:00“), daneben **Jetzt abrufen** oder **Datei importieren** und unter **⋯** alles Weitere.
+- **Seitenkopf:** Rechts steht zum gewählten Konto, woher der Stand kommt („FinTS · heute 06:00“), daneben **Jetzt abrufen** oder **Datei importieren** und unter **⋯** alles Weitere. Wo Haben keine Datei annimmt, steht dort bei Google Play und App Store **Abruf einrichten** bzw. **Verbindung bearbeiten**, bei SumUp **Umsatz eintragen …**.
 - **Ohne vollständigen Saldo:** Ein Zahlungsdienstleister ohne [Anfangsbestand](bank-zahlungsdienstleister.md) zeigt auf der Kachel „Summe seit …“. Ein Bankkonto ohne Salden im Auszug hat erst mit [Anfangsbestand](bank-von-hand.md#anfangsbestand) einen Saldo.
 - **Problem:** Die Kachel zeigt den Status, und darunter steht, was du tun kannst. Bei Google Play, App Store, Etsy oder Amazon führt **Zur Store-Verbindung** bzw. **Zur Verbindung** direkt zu den Einstellungen. Ein [stillgelegtes Konto](#konto-stilllegen) zeigt nie einen Status, sondern „Stillgelegt seit …“.
 
@@ -46,7 +46,7 @@ Das **Abrufprotokoll** führt je Lauf Zeitpunkt, Anbieter, Auslöser, Ergebnis u
 
 ## Automatischer Abruf
 
-Unter **Verbindungen** öffnet **Konten hinzufügen** ein Menü: **Bank hinzufügen**, **Zahlungsdienstleister hinzufügen** ([geführte Einrichtung](bank-zahlungsdienstleister.md), für jeden Anbieter, mit API oder Exportdatei) und **Konto ohne Abruf anlegen** (ein Bankkonto mit IBAN oder eine [Kreditkarte](#kreditkarte)). **Datei importieren** findest du am ausgewählten Konto ohne automatischen Abruf, auch bei verbundenem App Store, Google Play, Etsy oder Amazon, und unter **Alle Konten**, sobald es ein solches Konto gibt. **Bank hinzufügen** fragt **Wie verbinden?**:
+Unter **Verbindungen** öffnet **Konten hinzufügen** ein Menü: **Bank hinzufügen**, **Zahlungsdienstleister hinzufügen** ([geführte Einrichtung](bank-zahlungsdienstleister.md), für jeden Anbieter, mit API oder Exportdatei) und **Konto ohne Abruf anlegen** (ein Bankkonto mit IBAN oder eine [Kreditkarte](#kreditkarte)). **Datei importieren** findest du am ausgewählten Konto ohne automatischen Abruf, auch bei verbundenem Etsy oder Amazon, und unter **Alle Konten**, sobald es ein solches Konto gibt. Für Google Play, App Store und SumUp nimmt Haben [keine Datei](bank-zahlungsdienstleister.md) an. **Bank hinzufügen** fragt **Wie verbinden?**:
 
 - **Online-Banking über Enable Banking (PSD2):** für die meisten Banken in Europa; braucht den Zugang zu Enable Banking unter **Einstellungen › Bank** ([Anbindungen](installation-anbindungen.md#kontoabruf-enable-banking)).
 - **FinTS (PIN/TAN):** vor allem für Sparkassen, Volks- und Raiffeisenbanken; im offiziellen Image ohne Einrichtung, siehe [FinTS und Vivid](#fints-und-vivid).
@@ -108,6 +108,7 @@ Danach übernimmt der nächste Abruf das Konto wieder.
 | Fehler an der Verbindung, nur ein Konto steht | Die Bank lehnt den Zeitraum für dieses Konto ab, etwa weil er zu lang ist. Fehlende Tage als Datei importieren und in der Meldung **Trotzdem übernehmen** wählen ([Datei nach dem Stichtag](#datei-und-abruf-mischen)); der nächste Abruf beginnt nach dem letzten Umsatz der Datei. |
 | Meldung nach dem Abruf, Bank nicht erreichbar | Nichts: Der nächste planmäßige Abruf versucht es wieder. |
 | **Abgelaufen** | Zustimmung abgelaufen oder widerrufen: **Neu anmelden**. |
+| **Fehlgeschlagen** an einer Zeile „kein Konto in Haben“ | Das Verbinden hat nicht geklappt, der Grund steht dabei: **Neu anmelden**. Hattest du unter **Umsätze abrufen ab** einen anderen Tag gewählt, verbinde stattdessen über **Bank hinzufügen** und trage ihn wieder ein. Die Zeile verschwindet, sobald ein neuer Versuch bei derselben Bank mit derselben Kontoart gelingt; scheitert er wieder, ersetzt er sie. |
 
 ### FinTS und Vivid
 
@@ -142,6 +143,7 @@ Ein Konto hat höchstens eine Quelle: Mit Bank-, Etsy-, PayPal- oder Stripe-Abru
 Bank und Format erkennt Haben am Inhalt, nicht am Dateinamen. Beim Lesen gilt außerdem:
 
 - Vorgemerkte Umsätze überspringt Haben und meldet ihre Anzahl.
+- Weist eine CAMT-Datei einen Abgang als Rückgabe aus, steht das als Buchungsart am Umsatz, mit dem Grund der Bank (etwa „Rückgabe AM04“).
 - CAMT-Sammelbuchungen mit eigenen Einzelbeträgen werden in einzelne Umsätze aufgeteilt.
 - Sagt eine CAMT-Datei bei einem Umsatz oder Saldo nicht eindeutig, ob er im Plus oder im Minus ist, lehnt Haben sie ab. Importiere dann den CSV-Export der Bank.
 - Eine Datei mit Umsätzen mehrerer Konten lehnt Haben ab; exportiere je Konto bzw. Pocket eine Datei.
@@ -367,7 +369,7 @@ In der Detailansicht bleiben: keine oder mehrere passende Gegenbuchungen (etwa z
 
 ### Eindeutige Zahlungseingänge automatisch zuordnen
 
-Unter [**Name und Zweck …**](#name-und-zweck) schaltest du an einem Bankkonto oder [Zahlungsdienstleister](bank-zahlungsdienstleister.md#zahlungen-automatisch-zuordnen) **Eindeutige Zahlungseingänge automatisch zuordnen** ein; ohne den Haken bucht Haben nichts von selbst. Am Privatkonto und an der Kreditkarte gibt es ihn nicht, auf einem [stillgelegten Konto](#konto-stilllegen) wirkt er nicht mehr. Haben bestätigt dann nach jedem Abruf oder Import und einmal je Stunde die Vorschläge, bei denen nichts zu entscheiden ist, auf demselben Weg wie [**… bestätigen**](#vorschläge-bestätigen), mit derselben Buchung und denselben Sperren. Dafür muss alles zutreffen:
+Unter [**Name und Zweck …**](#name-und-zweck) schaltest du an einem Bankkonto **Eindeutige Zahlungseingänge und Rücklastschriften automatisch zuordnen** ein; an einem [Zahlungsdienstleister](bank-zahlungsdienstleister.md#zahlungen-automatisch-zuordnen) heißt der Haken **Eindeutige Zahlungseingänge automatisch zuordnen**. Ohne ihn bucht Haben so nichts von selbst. Am Privatkonto und an der Kreditkarte gibt es ihn nicht, auf einem [stillgelegten Konto](#konto-stilllegen) wirkt er nicht mehr. Haben bestätigt dann nach jedem Abruf oder Import und einmal je Stunde die Vorschläge, bei denen nichts zu entscheiden ist, auf demselben Weg wie [**… bestätigen**](#vorschläge-bestätigen), mit derselben Buchung und denselben Sperren. Dafür muss alles zutreffen:
 
 - ein Zahlungseingang in Euro, noch ganz offen und nie zugeordnet gewesen, nicht von einer [externen Quelle](#externe-quelle) über die REST-API geliefert;
 - sein Betrag ist genau der offene Betrag einer festgeschriebenen Ausgangsrechnung in Euro, ohne Skonto, Kursdifferenz, Teilzahlung oder offene Korrektur;
@@ -380,6 +382,8 @@ Unter [**Name und Zweck …**](#name-und-zweck) schaltest du an einem Bankkonto 
 - sein Buchungstag liegt in keinem schon gemeldeten Zeitraum: keine gesendete oder [vermerkte](umsatzsteuer.md#abgabe-außerhalb-von-haben-vermerken) Voranmeldung für den Monat oder das Quartal, keine gesendete oder [vermerkte](jahreserklaerung.md#abgabe-außerhalb-von-haben-vermerken) Jahreserklärung, kein abgeschlossenes Jahr. Von Hand kannst du dorthin buchen, außer in ein abgeschlossenes Jahr, brauchst dann aber eine [berichtigte Anmeldung](umsatzsteuer.md#berichtigte-anmeldung); ohne Klick bleibt der Umsatz ein Vorschlag, und die [Überwachung](installation-ueberwachung.md) meldet ihn einmal.
 
 Von zwei offenen Zahlungen derselben Rechnung zählt die ältere, auch auf einem anderen Konto; darf nur eine Person sie zuordnen, etwa weil dort der Haken fehlt, bleiben beide Vorschläge. Ging eine der beiden als Erstattung zurück, zählt die erste, nach einer Rücklastschrift keine.
+
+An einem Bankkonto bucht derselbe Haken auch eindeutige [Rücklastschriften](#rücklastschrift-automatisch-zuordnen).
 
 Alles andere bleibt ein Vorschlag für dich, auch Belege, [Dauerbelege](#dauerbelege-noch-zu-prüfen) und Buchungen ohne Rechnung. Die IBAN des Zahlers hinterlegt Haben dabei nicht am Kontakt: Sonst änderte jeder, der Nummer und Betrag einer Rechnung kennt, die Stammdaten des Kunden.
 
@@ -456,6 +460,20 @@ Für Rechnungen mit Zahlungsart [Lastschrift](rechnungen-zahlung.md#lastschrift)
 Bei **Ist-Versteuerung** geht die Umsatzsteuer zurück auf „nicht fällig“ (SKR03 1776 an 1766, SKR04 3806 an 3816, hier 47,50 €) und wird mit der erneuten Zahlung wieder fällig; bei Soll bleibt sie. Es gilt das Verfahren des Rechnungsjahres ([Wechsel zwischen Ist und Soll](buchhaltung.md#ist--und-soll-versteuerung)). Eine tatsächliche Uneinbringlichkeit ist ein Forderungsausfall ([§ 17 UStG](https://www.gesetze-im-internet.de/ustg_1980/__17.html)).
 
 Die Sammelgutschrift davor hebst du erst auf, wenn die Rücklastschrift aufgehoben ist; sonst stünde die Rechnung doppelt offen. Die Rechnung steht danach unter **Lastschriften** zum erneuten Einzug, solange das Mandat gilt. Ob du das Entgelt beim Kunden einforderst, entscheidest du; dafür gibt es die [Mahnung](rechnungen-zahlung.md#mahnwesen) mit Gebühr.
+
+#### Rücklastschrift automatisch zuordnen
+
+Ist am Bankkonto [**Eindeutige Zahlungseingänge und Rücklastschriften automatisch zuordnen**](#eindeutige-zahlungseingänge-automatisch-zuordnen) eingeschaltet, bucht Haben eine Rücklastschrift nach dem Abruf oder Import und im stündlichen Lauf ohne Klick, genau wie **Rechnung wieder öffnen**. Dafür muss alles zutreffen:
+
+- Die Bank nennt den Abgang eine Rückgabe: im Buchungstext, mit einem Grund wie `AM04` oder im Verwendungszweck mit „Rücklastschrift“, „Rückbelastung“, „Return“ oder „Reject“ neben der Referenz. Ein solches Wort allein im Verwendungszweck reicht nicht, weil auch eigene Erstattungen so heißen. Nennt der Buchungstext eine Überweisung, bucht Haben den Abgang nicht.
+- Er nennt genau eine Lastschrift aus Haben, mit ihrer Referenz (`HABEN-…`) oder, steht auch im Verwendungszweck eine Rückgabe, mit „Rechnung“ und der ganzen Nummer, und ist nicht vor ihrem Einzug gebucht. Eine zweite Referenz, etwa aus einem anderen Programm, schließt ihn aus. Die Mandatsreferenz allein reicht nicht, weil jede Lastschrift des Mandats sie trägt.
+- Als Gegenkonto steht das Konto des Kunden aus dem Mandat, ein eigenes oder keines da. Eine fremde IBAN kann eine Abbuchung mit nachgeahmtem Text sein. Fehlt die IBAN, erkennt Haben das nicht; sieh dir automatisch zugeordnete Rücklastschriften deshalb an.
+- Die Gutschrift der Lastschrift ist der Rechnung schon zugeordnet: als aufgeteilte Sammelgutschrift oder als einzelner Eingang mit der Referenz. Eine Sammelgutschrift teilst du also vorher auf. Hat der Kunde selbst überwiesen oder kann noch ein anderer Eingang die Gutschrift sein, der nicht auf Rechnungen gebucht ist, bucht Haben die Rückgabe nicht.
+- Über die Lastschrift hinaus gehen höchstens 20,00 € ab. Bei mehr bucht Haben auch die Rückgabe nicht.
+- Kein zweiter offener Abgang auf deinen Bankkonten kann dieselbe Lastschrift meinen, und es besteht kein [Dublettenverdacht](#dubletten).
+- Für Währung, externe Quelle, stillgelegtes Konto, schon gemeldeten Zeitraum und aufgehobene Zuordnungen gilt dasselbe wie bei den Zahlungseingängen.
+
+Sonst bucht Haben nichts ohne Klick. Kennzeichen, Änderungsprotokoll und Aufheben sind wie bei den Zahlungseingängen; an angebundene Dienste meldet Haben [`rechnung.zahlung`](webhooks.md).
 
 ## Zuordnen
 
@@ -569,6 +587,8 @@ Für Umsätze ohne Rechnung oder Beleg klickst du **Direkt buchen**, wählst unt
 Bei Direktbuchungen auf eine Kategorie sowie bei Bank- und Mahngebühren, Verzugszinsen und Zinserträgen kannst du [KOST1 und KOST2](buchhaltung.md#kostenstellen) wählen. Unter **Name und Zweck** legst du die Vorbelegung je Bank- oder Zahlungsdienstleisterkonto fest, etwa für einen Stripe-Shop. Du kannst sie beim Buchen und je Teil einer Aufteilung ändern oder **Ohne Kostenstelle** wählen. Die Erlös- oder Aufwandszeile erhält die Kennung, die Umsatzsteuer einer Einnahme nur die KOST1 ([Kostenstellen](buchhaltung.md#kostenstellen)). Zahlungen auf bereits gebuchte Rechnungen und Belege übernehmen keine eigene Kontovorgabe; wie ihre Steuer, Skonti und Ausbuchungen die KOST1 der Rechnung oder des Belegs übernehmen, steht unter [Kostenstellen](buchhaltung.md#kostenstellen).
 
 Bei eingeschalteten [Sphären](buchhaltung.md#sphären) braucht jede dieser Buchungen eine KOST1 mit Sphäre. Schritte, in denen Haben die Gebühr selbst bucht, bieten keine Auswahl: **Zuordnen und Gebühr buchen**, **Rest … als Gebühr**, die Rücklastschriftgebühr und die [automatisch gebuchten PayPal-Gebühren](bank-zahlungsdienstleister.md#paypal-gebühren-automatisch-buchen). Sie nehmen die Vorbelegung des Kontos. Hinterlege dort eine KOST1 mit Sphäre, auch neu, wenn du die bisherige archivierst.
+
+Auch beim [Darlehen](bank-steuern-darlehen.md#darlehen) wählst du KOST1 und KOST2, vorbelegt aus dem Darlehen statt aus dem Konto; eine Sphäre verlangt Haben dort nicht.
 
 - **Privat (Entnahme oder Einlage)**, in der GbR mit Auswahl des Gesellschafters; in GmbH und UG stattdessen **Gesellschafter (Verrechnungskonto)**.
 - **Spende (privat, Sonderausgabe)**, nur im Einzelunternehmen, siehe unten.

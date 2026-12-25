@@ -9,7 +9,8 @@ export interface DarlehenWahl {
 }
 
 export interface DarlehenOptionen {
-  loans: { value: string; label: string }[];
+  /** Mit der Vorgabe der Kostenstellen am Darlehen (#3672) */
+  loans: { value: string; label: string; defaultKost1Id: string | null; defaultKost2Id: string | null }[];
   loanParts: { value: DarlehenTeil; label: string }[];
 }
 

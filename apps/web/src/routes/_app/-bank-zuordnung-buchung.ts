@@ -1,6 +1,6 @@
-import { direktMitKostenstelle } from "@haben/core";
 import { steuerangabe } from "../../components/SteuerFelder.tsx";
 import { type Detail, direktKategorie, itemTarget } from "./-bank-daten.ts";
+import { mitKostenstellenWahl } from "./-bank-kostenstellen.tsx";
 import type { useZuordnungsAufrufe } from "./-bank-zuordnung-aufrufe.ts";
 import type { Wahl } from "./-bank-zuordnung-zustand.ts";
 
@@ -19,9 +19,9 @@ export function zuordnung(
   const base = { transactionId: tx.id, offen: tx.open, amount, reassignsId, partnerNumber };
   if (mode === "direct") {
     const direkt = { ...base, note: wahl.note.trim() || undefined };
-    const kostenstellen = direktMitKostenstelle(directKind) ? wahl.kostenZumBuchen : undefined;
+    const kostenstellen = mitKostenstellenWahl(directKind) ? wahl.kostenZumBuchen : undefined;
     if (directKind === "darlehen") {
-      return darlehen.loanId ? () => allocateFn({ data: { ...direkt, kind: "darlehen", darlehen } }) : undefined;
+      return darlehen.loanId ? () => allocateFn({ data: { ...direkt, kind: "darlehen", darlehen, ...kostenstellen } }) : undefined;
     }
     if (directKind === "ueberzahlung") {
       if (amount > 0) return () => allocateFn({ data: { ...direkt, kind: "ueberzahlung" } });

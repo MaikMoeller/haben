@@ -25,6 +25,11 @@ export type DocumentPreview = {
   config: PreviewConfig;
   /** An den Container aus Formular und Vorschau: Seine Breite entscheidet, ob Anheften geht */
   layoutRef: RefObject<HTMLDivElement | null>;
+  /**
+   * Breite des Containers. `PreviewLayout` misst sie selbst: In der Serie baut Speichern das Formular samt Container neu auf,
+   * der Seitenkopf mit dem Knopf bleibt stehen (#3829); an den alten Container gebunden hieße die Breite dann 0
+   */
+  onWidth: (px: number) => void;
   /** Hauptknopf „Vorschau“: Dorthin kehrt der Fokus zurück, wenn die angeheftete Vorschau verschwindet */
   triggerRef: RefObject<HTMLButtonElement | null>;
   canPin: boolean;
@@ -74,17 +79,10 @@ export function useDocumentPreview(config: PreviewConfig = INVOICE_PREVIEW, erne
     if (pinFocus > 0 && document.activeElement === document.body) paneFocusRef.current?.focus({ preventScroll: true });
   }, [pinFocus]);
 
-  // Erst im Browser: localStorage und die Breite gibt es auf dem Server nicht
+  // Erst im Browser: localStorage gibt es auf dem Server nicht, ebenso die Breite (PreviewLayout)
   // Im Layout-Effekt: Sonst stünde die Spalte nach altem Stand ein Bild lang da
   // biome-ignore lint/correctness/useExhaustiveDependencies: `erneutLesen` ist nur der Anlass, neu zu lesen
   useLayoutEffect(() => setStored(readPreviewMode(browserStorage(), config.key)), [config.key, erneutLesen]);
-  useEffect(() => {
-    const layout = layoutRef.current;
-    if (!layout) return;
-    const resize = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? layout.clientWidth));
-    resize.observe(layout);
-    return () => resize.disconnect();
-  }, []);
 
   const { canPin, pinned } = previewLayout(stored, width, config);
 
@@ -117,6 +115,7 @@ export function useDocumentPreview(config: PreviewConfig = INVOICE_PREVIEW, erne
   return {
     config,
     layoutRef,
+    onWidth: setWidth,
     triggerRef,
     paneFocusRef,
     canPin,
@@ -199,6 +198,14 @@ export function PreviewLayout({
   design?: { panel: ReactNode; onClosed: () => void };
   children: ReactNode;
 }) {
+  const { layoutRef, onWidth } = preview;
+  useEffect(() => {
+    const layout = layoutRef.current;
+    if (!layout) return;
+    const resize = new ResizeObserver(([entry]) => onWidth(entry?.contentRect.width ?? layout.clientWidth));
+    resize.observe(layout);
+    return () => resize.disconnect();
+  }, [layoutRef, onWidth]);
   // Hinausfahrend bleibt die Spalte bis zum Schluss: So springt das Formular einmal auf volle Breite, statt mitzufließen
   const leaving = preview.paneMotion === "out";
   // Ohne Blatt (noch keine Datei gewählt, #3753) keine leere Spalte und keine Überblendung

@@ -36,10 +36,10 @@ export const draftFields = {
     .array(deliveryNoteLineIn)
     .max(500)
     .describe(
-      "Positionen dieser Lieferung. Zur Auftragsbestätigung: nicht genannte stehen nicht darauf (Menge 0), beim Anlegen ohne lines jede mit ihrer offenen Menge. Ohne Bestätigung: Pflicht beim Anlegen",
+      "Positionen dieser Lieferung. Zur Auftragsbestätigung: nicht genannte stehen nicht darauf (Menge 0), beim Anlegen ohne lines jede mit ihrer offenen Menge. Zur Rechnung: ohne lines ihre Positionen. Ohne beides: Pflicht beim Anlegen",
     ),
   deliveryDate: deliveryNoteDraftSchema.shape.deliveryDate.describe(
-    "Lieferdatum; fehlt beim Anlegen = Ende des Leistungszeitraums der Bestätigung (ohne Zeitraum heute), ohne Bestätigung das Datum des Lieferscheins",
+    "Lieferdatum; fehlt beim Anlegen = Ende des Leistungszeitraums der Bestätigung (ohne Zeitraum heute), zur Rechnung das Ende ihres Leistungszeitraums (sonst Leistungsbeginn oder Rechnungsdatum), ohne beides das Datum des Lieferscheins",
   ),
   issueDate: deliveryNoteDraftSchema.shape.issueDate.describe("Datum des Lieferscheins; fehlt beim Anlegen = heute"),
   note: deliveryNoteDraftSchema.shape.note.describe("Fußtext des Lieferscheins; fehlt beim Anlegen = der Standard-Textbaustein"),
@@ -47,14 +47,21 @@ export const draftFields = {
 
 export const createSchema = z
   .strictObject({
-    orderConfirmationId: z.uuid().optional().describe("Festgeschriebene Auftragsbestätigung; fehlt = Lieferschein ohne Bestätigung, etwa für ein Leihgerät"),
-    contactId: z.uuid().optional().describe("Nur ohne Auftragsbestätigung: Kunde aus den Kontakten; sonst recipient"),
-    recipient: deliveryAddressSchema.optional().describe("Nur ohne Auftragsbestätigung: Empfänger nur für diesen Lieferschein, statt contactId"),
+    orderConfirmationId: z
+      .uuid()
+      .optional()
+      .describe("Festgeschriebene Auftragsbestätigung; fehlt = Lieferschein ohne Bestätigung, etwa zur Rechnung oder für ein Leihgerät"),
+    invoiceId: z
+      .uuid()
+      .optional()
+      .describe("Festgeschriebene Rechnung statt einer Auftragsbestätigung: ihr Kunde, ihre Lieferanschrift und ohne lines ihre Positionen"),
+    contactId: z.uuid().optional().describe("Nur ohne Auftragsbestätigung und Rechnung: Kunde aus den Kontakten; sonst recipient"),
+    recipient: deliveryAddressSchema.optional().describe("Nur ohne Auftragsbestätigung und Rechnung: Empfänger nur für diesen Lieferschein, statt contactId"),
     lines: draftFields.lines.optional(),
     deliveryDate: draftFields.deliveryDate.optional(),
     issueDate: draftFields.issueDate.optional(),
     note: draftFields.note.optional(),
-    deliveryAddress: deliveryAddressIn.describe("fehlt = die der Auftragsbestätigung, ohne Bestätigung die des Empfängers; null = die des Kunden"),
+    deliveryAddress: deliveryAddressIn.describe("fehlt = die der Auftragsbestätigung oder Rechnung, sonst die des Empfängers; null = die des Kunden"),
     externalSource: externalSource.optional().describe("Quellsystem; nur zusammen mit externalId"),
     externalId: externalId
       .optional()

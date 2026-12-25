@@ -13,12 +13,24 @@ const GRUPPEN: Record<Filter, readonly InvoiceListStatus[]> = {
   erledigt: ["bezahlt", "ausgebucht", "storniert"],
 };
 
-/** Die Suche ist schon angewendet. Der Chip zählt im Zeitraum unabhängig von der gewählten Gruppe. */
-export function filterRechnungen<T extends { issueDate: string; listStatus: InvoiceListStatus }>(
+type Profil = { id: string; isDefault: boolean };
+
+/** Eine Rechnung ohne Markenprofil (#245), etwa von vor den Profilen, gehört zum Standardprofil */
+const vomProfil = (rechnung: { markenprofil: string | null }, profil: Profil) =>
+  rechnung.markenprofil === profil.id || (profil.isDefault && rechnung.markenprofil === null);
+
+/** Profile für den Filter: nur die mit Rechnungen, das gewählte bleibt (DESIGN.md, Filter über Listen) */
+export const profileMitRechnungen = <P extends Profil>(profile: readonly P[], liste: readonly { markenprofil: string | null }[], gewaehlt?: string): P[] =>
+  profile.filter((p) => p.id === gewaehlt || liste.some((r) => vomProfil(r, p)));
+
+/**
+ * Die Suche ist schon angewendet. Der Chip zählt im Zeitraum und Markenprofil unabhängig von der gewählten Gruppe.
+ */
+export function filterRechnungen<T extends { issueDate: string; listStatus: InvoiceListStatus; markenprofil: string | null }>(
   liste: T[],
-  { status, von, bis }: ListenZeitraum & { status?: Filter | undefined },
+  { status, von, bis, profil }: ListenZeitraum & { status?: Filter | undefined; profil?: Profil | undefined },
 ) {
-  const zeitraum = liste.filter((r) => imZeitraum(r.issueDate, { von, bis }));
+  const zeitraum = liste.filter((r) => imZeitraum(r.issueDate, { von, bis }) && (!profil || vomProfil(r, profil)));
   return {
     treffer: status ? zeitraum.filter((r) => GRUPPEN[status].includes(r.listStatus)) : zeitraum,
     ueberfaellig: zeitraum.filter((r) => r.listStatus === "ueberfaellig").length,

@@ -103,6 +103,20 @@ describe.skipIf(!testDatabaseUrl)("Fremdrechnung im eigenen Nummernkreis (Postgr
     expect(await sql`select 1 from audit_log where table_name = 'invoices' and row_id = ${id} and action <> 'INSERT' and at > ${rechnung!.at}`).toEqual([]);
   });
 
+  it("übernimmt eine Fremdrechnung beim Wechsel zu jährlich", async () => {
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJ}{MM}-{NNNN}", quote: "AN-{JJJJ}-{NNN}", invoiceMonthly: true });
+    await fremde("RE-2611-0050", "2026-11-15");
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: "AN-{JJJJ}-{NNN}", invoiceMonthly: false });
+    expect(await invoices.numbering("2026-12-01")).toMatchObject({ monthly: false, last: 50, next: "RE-2026-0051" });
+  });
+
+  it("übernimmt manuell gesetzte nächste Monatsnummern beim Wechsel zu jährlich", async () => {
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJ}{MM}-{NNNN}", quote: "AN-{JJJJ}-{NNN}", invoiceMonthly: true });
+    await invoices.setNextNumber(actor, "2026-12-01", 75);
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNNN}", quote: "AN-{JJJJ}-{NNN}", invoiceMonthly: false });
+    expect(await invoices.numbering("2026-12-01")).toMatchObject({ monthly: false, last: 74, next: "RE-2026-0075" });
+  });
+
   it("lässt den Zähler bei niedrigerer Nummer und fremdem Format; ein anderes Jahr ändert nur seinen Kreis", async () => {
     await formats.saveNumberFormats(actor, { invoice: "RE-{JJJJ}-{NNN}", quote: "AN-{JJJJ}-{NNN}" });
     await invoices.setNextNumber(actor, "2026-01-01", 42);
@@ -158,6 +172,13 @@ describe.skipIf(!testDatabaseUrl)("Fremdrechnung im eigenen Nummernkreis (Postgr
     const numbers = (await sql`select number from invoices where status = 'final'`).map((r) => r.number);
     expect(new Set(numbers).size).toBe(numbers.length);
   }, 60_000);
+
+  it("überspringt übergroße Fremdnummern beim Einschalten des Monatszählers", async () => {
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJ}{MM}-{NNNN}", quote: "AN-{JJJJ}-{NNN}" });
+    await fremde("RE-2611-3000000000", "2026-11-15");
+    await formats.saveNumberFormats(actor, { invoice: "RE-{JJ}{MM}-{NNNN}", quote: "AN-{JJJJ}-{NNN}", invoiceMonthly: true });
+    expect(await invoices.numbering("2026-11-15")).toMatchObject({ monthly: true, last: 0, next: "RE-2611-0001" });
+  });
 
   it("übernimmt eine Nummer im eigenen Format, deren laufende Nummer der eigene Zähler nie erreicht, ohne den Kreis zu berühren", async () => {
     // Die Spalte last ist integer: 3.000.000.000 und 2.147.483.647 (danach käme keine eigene Nummer mehr) erreicht der

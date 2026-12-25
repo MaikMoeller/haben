@@ -1,19 +1,24 @@
 import {
   discountFromColumns,
   documentDiscountShare,
+  foreignToEuro,
+  netOf,
   schlussErloesPositionen,
   type DocumentDiscountShare,
   type Erloeswaehrung,
   type InvoiceRevenuePosition,
   type InvoiceTotals,
+  type PriceMode,
+  type TaxBreakdown,
 } from "@haben/core";
-import { and, asc, eq, inArray, isNotNull, or } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
+import { istAnzahlung } from "../../../lib/marken-kostenstellen.ts";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { prepareCostCenterCodes, type CostCenterAssignment } from "../kostenstellen/index.ts";
 import type { DraftInput, LineInput } from "./draft-schema.ts";
 import { erloesKennung, erloesPositionen, fruehereVerteilung, gebuchteErloese, stornoWieGebucht } from "./erloese-wie-gebucht.ts";
 import { InvoiceError } from "./invoice-error.ts";
-import { invoiceDocumentTotals, invoiceDocumentTotalsById, invoiceTotalsById } from "./invoice-taxes.ts";
+import { invoiceDocumentTotals, invoiceTotalsById } from "./invoice-taxes.ts";
 import type { CorrectionRecalculation } from "./korrektur-neuberechnung.ts";
 import type { Invoice, InvoiceLine } from "./invoices.ts";
 
@@ -68,49 +73,67 @@ export async function kostenstellenFuerBuchung(
   const storniert = invoice.kind === "storno" ? corrects : undefined;
   const schluss = (storniert ?? invoice).variant === "schluss" && invoice.kind !== "korrektur";
   // Verteile die Abschläge mit dem Vorzeichen der ursprünglichen Schlussrechnung. Erst den Rest wieder negieren.
-  const gebucht = async (teile: InvoiceRevenuePosition[]) =>
-    schluss ? schlussrest(tx, teile, waehrung?.original ?? totals.taxes, storniert ? -1 : 1, Boolean(waehrung)) : teile;
-  const heute = await gebucht(positionen);
+  const vorzeichen = storniert ? -1 : 1;
+  const abzuege = abzuegeDerPositionen(
+    lines.map((line) => ({ ...line, unitPrice: vorzeichen * line.unitPrice })),
+    invoice.priceMode,
+  );
+  const gebucht = (teile: InvoiceRevenuePosition[]) => (schluss ? schlussrest(teile, waehrung?.original ?? totals.taxes, abzuege, vorzeichen) : teile);
+  const heute = gebucht(positionen);
   if (!storniert || !rabatt) return { positionen: heute, waehrung };
-  const frueher = await gebucht(fruehereVerteilung(positionen));
+  const frueher = gebucht(fruehereVerteilung(positionen));
   return { positionen: await stornoWieGebucht(tx, storniert.id, { heute, frueher }, totals.taxes, waehrung), waehrung };
 }
 
-async function schlussrest(tx: Tx, positionen: InvoiceRevenuePosition[], steuern: InvoiceTotals["taxes"], vorzeichen: 1 | -1, fremdwaehrung: boolean) {
+function schlussrest(positionen: InvoiceRevenuePosition[], steuern: readonly TaxBreakdown[], abzuege: Map<string, TaxBreakdown[]>, vorzeichen: 1 | -1) {
   const ursprungspositionen = positionen.map((line) => ({ ...line, net: vorzeichen * line.net }));
   const taxes = steuern.map((tax) => ({ ...tax, base: vorzeichen * tax.base, tax: vorzeichen * tax.tax }));
-  const rest = (await schlussKostenstellen(tx, ursprungspositionen, { taxes }, fremdwaehrung)).get(null)!;
+  const rest = schlussErloesPositionen(ursprungspositionen, taxes, abzuege).get(null)!;
   return rest.map((line) => ({ ...line, net: vorzeichen * line.net }));
 }
 
-export async function schlussKostenstellen(
-  q: Db | Tx,
-  positionen: readonly InvoiceRevenuePosition[],
-  summen: Pick<InvoiceTotals, "taxes">,
-  fremdwaehrung = false,
-) {
-  const ids = [...new Set(positionen.flatMap((zeile) => (zeile.deductionOf ? [zeile.deductionOf] : [])))];
-  const abgeschlagen = fremdwaehrung ? await invoiceDocumentTotalsById(ids, q) : await invoiceTotalsById(ids, q);
-  const abzuege = new Map(ids.map((id) => [id, abgeschlagen.get(id)!.taxes] as const));
-  return schlussErloesPositionen(positionen, summen.taxes, abzuege);
+/**
+ * Abgezogenes Netto je Abschlagsrechnung und Satz, wie es auf der Schlussrechnung steht, in deren Währung. Der heutige
+ * Stand der Abschlagsrechnung taugt dafür nicht: Eine Korrektur nach dem Storno der Schlussrechnung änderte sonst die
+ * Aufteilung, die schon gebucht ist (#3861).
+ */
+export function abzuegeDerPositionen(
+  lines: readonly Pick<InvoiceLine, "deductionOf" | "taxRate" | "unitPrice">[],
+  priceMode: PriceMode,
+): Map<string, TaxBreakdown[]> {
+  const abzuege = new Map<string, TaxBreakdown[]>();
+  for (const { deductionOf, taxRate, unitPrice } of lines) {
+    if (!deductionOf) continue;
+    abzuege.set(deductionOf, [...(abzuege.get(deductionOf) ?? []), { rate: taxRate, base: -netOf(unitPrice, taxRate, priceMode), tax: 0 }]);
+  }
+  return abzuege;
 }
 
 /**
  * Kostenstellenanteile einer abgezogenen Anzahlung aus ihrer Schlussrechnung, immer in EUR für die Bilanzauflösung.
  * Bei Fremdwährung wird erst in der Belegwährung aufgeteilt (ohne die Kursdifferenz als Rabatt zu verzerren) und
- * danach über die Euro-Summen der Anzahlung umgerechnet.
+ * danach mit dem Kurs der Anzahlung umgerechnet.
+ *
+ * Zusammen ergeben die Anteile den ursprünglichen Betrag der Anzahlung, denn ihre Korrekturen zieht der Plan selbst ab,
+ * ohne Kostenstelle (advanceBalancePlan). Was die Schlussrechnung ihretwegen weniger abzieht, steht deshalb ohne
+ * Kostenstelle dabei (#3861).
  */
 export async function schlussAbschlagKostenstellen(q: Db | Tx, schlussrechnung: Invoice, abschlag: Invoice): Promise<InvoiceRevenuePosition[] | undefined> {
-  const summen = (await invoiceTotalsById([schlussrechnung.id], q)).get(schlussrechnung.id)!;
-  const daten = await rechnungskostenstellenAusBestand(q, schlussrechnung, summen);
+  const summen = await invoiceTotalsById([schlussrechnung.id, abschlag.id], q);
+  const daten = await rechnungskostenstellenAusBestand(q, schlussrechnung, summen.get(schlussrechnung.id)!);
   if (!daten) return;
-  const abzug = (
-    await schlussKostenstellen(q, daten.positionen, daten.waehrung ? { taxes: daten.waehrung.original } : daten.summen, Boolean(daten.waehrung))
-  ).get(abschlag.id);
-  if (!abzug || !daten.waehrung) return abzug;
-  const abschlagEur = (await invoiceTotalsById([abschlag.id], q)).get(abschlag.id)!;
-  const abschlagOriginal = await invoiceDocumentTotals(abschlag.id, q);
-  return erloesPositionen(abzug, abschlagEur.taxes, { kurs: abschlag.exchangeRate ?? daten.waehrung.kurs, original: abschlagOriginal.taxes });
+  const { positionen, lines, waehrung } = daten;
+  const abzuege = abzuegeDerPositionen(lines, schlussrechnung.priceMode);
+  const abzug = abzuege.get(abschlag.id) ?? [];
+  const anteile = schlussErloesPositionen(positionen, waehrung?.original ?? daten.summen.taxes, abzuege).get(abschlag.id) ?? [];
+  const kurs = waehrung && (abschlag.exchangeRate ?? waehrung.kurs);
+  const abzugEur = kurs ? abzug.map((t) => ({ ...t, base: foreignToEuro(t.base, kurs) })) : abzug;
+  const berichtigt = new Map(summen.get(abschlag.id)!.taxes.map((t) => [t.rate, t.base]));
+  for (const { rate, base } of abzugEur) berichtigt.set(rate, (berichtigt.get(rate) ?? 0) - base);
+  return [
+    ...(kurs ? erloesPositionen(anteile, abzugEur, { kurs, original: abzug }) : anteile),
+    ...[...berichtigt].flatMap(([taxRate, net]) => (net === 0 ? [] : [{ taxRate, net }])),
+  ];
 }
 
 /** `neu`: Positionen eines Belegs, der noch nicht gespeichert ist (Buchungsvorschau, #3743) */
@@ -122,7 +145,7 @@ export async function rechnungskostenstellenAusBestand(q: Db | Tx, rechnung: Inv
     rechnung.currency !== "EUR" && rechnung.exchangeRate
       ? { kurs: rechnung.exchangeRate, original: (await invoiceDocumentTotals(rechnung.id, q)).taxes }
       : undefined;
-  return { positionen: zugeordnet, summen, waehrung };
+  return { positionen: zugeordnet, lines: positionen, summen, waehrung };
 }
 
 export async function nettoErloesPositionen(
@@ -182,15 +205,6 @@ export async function kettenErloese(
   return ergebnis;
 }
 
-export async function hatRechnungskostenstellen(tx: Tx, rechnungId: string): Promise<boolean> {
-  const [zuordnung] = await tx
-    .select({ id: zeilen.id })
-    .from(zeilen)
-    .where(and(eq(zeilen.invoiceId, rechnungId), or(isNotNull(zeilen.kost1Id), isNotNull(zeilen.kost2Id))))
-    .limit(1);
-  return Boolean(zuordnung);
-}
-
 /** Die Buchung eines reinen Belegaustauschs stellt den aufgehobenen Erlös wieder her. */
 export async function pruefeErsatzKostenstellen(
   tx: Tx,
@@ -208,7 +222,9 @@ export async function pruefeErsatzKostenstellen(
       ? { kurs: original.exchangeRate, original: (await invoiceDocumentTotals(original.id, tx)).taxes }
       : undefined;
   if (zugeordneteErloese(altePositionen, originalSummen, altWaehrung) !== zugeordneteErloese(positionen, summen, waehrung)) {
-    throw new InvoiceError("Die Erlöse je Kostenstelle müssen beim Rechnungsaustausch unverändert bleiben.");
+    // In einer Ersatzrechnung stehen sie fest; eine neue Schlussrechnung findet die vorige erst beim Festschreiben
+    const tun = original.variant === "schluss" ? ` Ordne die Positionen denselben Kostenstellen zu wie in ${original.number}.` : "";
+    throw new InvoiceError(`Die Erlöse je Kostenstelle müssen beim Rechnungsaustausch unverändert bleiben.${tun}`);
   }
 }
 
@@ -270,9 +286,8 @@ export async function positionenMitVorgabe(tx: Tx, { lines, defaultKost1Id, defa
 }
 
 export async function pruefeKostenstellenDesEntwurfs(tx: Tx, input: DraftInput, lines: LineInput[], bisher: string | null) {
-  const { defaultKost1Id, defaultKost2Id, variant, advanceType } = input;
-  const vorgabe = { kost1Id: defaultKost1Id, kost2Id: defaultKost2Id };
-  if (variant === "abschlag" && advanceType !== "teilleistung" && [...lines, vorgabe].some(({ kost1Id, kost2Id }) => kost1Id || kost2Id)) {
+  const vorgabe = { kost1Id: input.defaultKost1Id, kost2Id: input.defaultKost2Id };
+  if (istAnzahlung(input) && [...lines, vorgabe].some(({ kost1Id, kost2Id }) => kost1Id || kost2Id)) {
     throw new InvoiceError("Kostenstellen für eine Anzahlung ordnest du den Leistungspositionen der Schlussrechnung zu.");
   }
   await pruefeRechnungskostenstellen(tx, lines, vorgabe, bisher);

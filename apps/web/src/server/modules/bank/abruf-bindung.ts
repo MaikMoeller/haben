@@ -58,8 +58,8 @@ export async function gebundeneKonten(tx: Tx | Db, { fuerDatei = false }: { fuer
 
 /**
  * Konten, in die ein Store seine Berichte schreibt (#2900): je eingerichteter Store-Verbindung das älteste Konto des Stores
- * (providerAccount in stores/). Sie bleiben neben dem Abruf für Dateien offen und stehen deshalb nicht in `gebundeneKonten`;
- * Umsätze von Hand bekommen sie nicht (#2914), sonst stünde der Monat aus dem Bericht ein zweites Mal da.
+ * (providerAccount in stores/). Sie stehen nicht in `gebundeneKonten`; „Datei importieren“ bietet die Bankseite an ihnen
+ * trotzdem nicht an (#3940). Umsätze von Hand bekommen sie nicht (#2914), sonst stünde der Monat aus dem Bericht ein zweites Mal da.
  */
 export async function storeKonten(tx: Tx | Db): Promise<{ id: string; provider: string }[]> {
   const rows = await tx.execute<{ id: string; provider: string }>(sql`select distinct on (b.provider) b.id, b.provider from ${schema.bankAccounts} b

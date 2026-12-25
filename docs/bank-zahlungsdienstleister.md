@@ -16,7 +16,7 @@ PayPal, Stripe, Shopify Payments, eBay, Etsy, Amazon, SumUp, Google Play oder de
 | eBay | Transaktionsbericht im Verkäufer-Cockpit Pro | [über die API](#ebay-umsätze-über-die-api) |
 | Etsy | Monatliche Abrechnungen | [Zahlungsverlauf über die API](#etsy-zahlungsverlauf-über-die-api) |
 | Amazon | Settlement Report im Format V2 im Seller Central | [über die SP-API](#amazon-abrechnungen-über-die-sp-api) |
-| Google Play, App Store | – | [Finanzberichte](#google-play-und-app-store) |
+| Google Play, App Store | kein Import | [Finanzberichte](#google-play-und-app-store) |
 | SumUp, **Anderer Zahlungsdienstleister** | kein Import, die Einrichtung legt nur das Konto an; Umsätze [von Hand](bank-von-hand.md) | – |
 
 ## Konto anlegen und importieren
@@ -26,7 +26,7 @@ PayPal, Stripe, Shopify Payments, eBay, Etsy, Amazon, SumUp, Google Play oder de
     - Das Konto hat keine IBAN, aber ein eigenes Verrechnungskonto: SKR03 1361 bis 1369, SKR04 1461 bis 1469, je Dienstleister eine Nummer.
     - Im Feld **Sachkonto** wählst du stattdessen ein Bank-Sachkonto (SKR03 1201 bis 1288, SKR04 1801 bis 1888), wenn deine Steuerberatung das Guthaben wie ein Bankkonto führt; ob das passt, klärst du mit ihr. Wie bei Bankkonten lässt es sich unter **Name und Zweck** bis zur ersten Buchung ändern ([Sachkonto](bank.md#sachkonto)).
 3. **Datei:** Der Schritt sagt, wo der Export beim Anbieter liegt (siehe Tabelle oben). Haben legt das Konto an und importiert die gewählten Dateien; **Nur Konto anlegen, Datei später** legt es ohne Datei an.
-4. Neue Exporte importierst du unter **Bank** beim gewählten Konto über **Datei importieren**. Ohne Export und ohne Abruf trägst du die Umsätze über **⋯ › Umsatz eintragen …** [von Hand](bank-von-hand.md) ein.
+4. Neue Exporte importierst du unter **Bank** beim gewählten Konto über **Datei importieren**; bei Google Play, App Store und SumUp fehlt der Punkt. Ohne Export und ohne Abruf trägst du die Umsätze über **⋯ › Umsatz eintragen …** [von Hand](bank-von-hand.md) ein.
 
 Ein Export geht nur in das Konto desselben Anbieters, nicht in ein Bankkonto und nicht in ein Konto, das Haben über die API abruft; Amazon nimmt beides an. Ein Konto „Anderer Zahlungsdienstleister“ nimmt jeden Export an, außer einer Amazon-Abrechnung.
 
@@ -139,7 +139,7 @@ Das ordnet die offenen Gebühren des Monats dem Beleg zu, bis er erledigt ist; V
 Google und Apple verkaufen deine Apps im eigenen Namen (als Kommissionär, § 3 Abs. 11a UStG) und rechnen monatlich mit dir ab: Dein Entgelt ist, was nach Provision und Steuer übrig bleibt. Haben holt die Finanzberichte dafür selbst ab, legt sie unverändert unter **Archiv** ab (Art „Finanzbericht eines App-Stores“) und übernimmt je Monat diesen Auszahlungsanspruch als Umsatz in das Zahlungsdienstleister-Konto des Stores.
 
 1. Unter **Verbindungen › Konten hinzufügen › Zahlungsdienstleister hinzufügen**, **Google Play** bzw. **App Store** wählen: Die Einrichtung legt das Konto an (oder nimmt ein vorhandenes) und führt zum Abschnitt unter **Einstellungen › Bank**.
-2. Unter **Einstellungen › Bank › Stores und Marktplätze › Google Play und App Store** den Zugang eintragen. Haben prüft ihn beim Speichern mit einem Abruf.
+2. Unter **Einstellungen › Bank › Stores und Marktplätze › Google Play und App Store** den Zugang eintragen; solange er fehlt, führt **Abruf einrichten** am Konto dorthin. Haben prüft ihn beim Speichern mit einem Abruf. Die Berichte nimmt Haben nur über den Abruf an, nicht als Datei.
     - **Google Play:** Lege in der Google Cloud ein Servicekonto mit JSON-Schlüssel an und lade seine E-Mail-Adresse in der Play Console unter Nutzer und Berechtigungen mit „Finanzdaten ansehen“ für alle Apps ein; Rollen am Bucket der Berichte gibt es nicht.
     - **App Store:** In App Store Connect unter Benutzer und Zugriff › Integrationen einen **Team-Schlüssel** mit der Rolle Finanzen anlegen (persönliche Schlüssel sehen keine Finanzberichte) und Issuer ID, Key ID, die Datei `AuthKey_….p8` und die Vendor-Nummer (Zahlungen und Finanzberichte) eintragen.
 3. Haben ruft die Berichte etwa täglich ab. Mit **Jetzt abrufen** startest du den Abruf sofort. Auch ohne neuen Monatsbericht hält ein erfolgreicher Abruf das Konto [auf der Bankseite](bank.md#konten-und-verbindungen) aktuell. „Berichte ab Monat“ ist der erste Berichtsmonat, den Haben holt.

@@ -1,4 +1,4 @@
-import { amountError, direktMitKostenstelle, formatDecimal, parseEuro, type DirectBooking } from "@haben/core";
+import { amountError, formatDecimal, parseEuro, type DirectBooking } from "@haben/core";
 import { useState } from "react";
 import { BEZUGSJAHR_FEHLER, steuerangabe, steuerWahlFuer, type SteuerOptionen, type SteuerWahl } from "../../components/SteuerFelder.tsx";
 import { darlehenWahlFuer, type DarlehenOptionen, type DarlehenWahl } from "../../components/DarlehenFelder.tsx";
@@ -10,7 +10,7 @@ import { Icon } from "../../components/Icon.tsx";
 import { type Data, type Detail, itemTarget } from "./-bank-daten.ts";
 import { SplitTargetField, TeilNotiz, ZielFelder, signed } from "./-bank-aufteilen-felder.tsx";
 import { ReassignmentField, reassignmentError, reassignmentId } from "./-bank-wiederzuordnung.tsx";
-import { sichtbareKostenwahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
+import { darlehenVorgabe, mitKostenstellenWahl, sichtbareKostenwahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
 import { AddButton } from "../../components/AddButton.tsx";
 import type { Zuordnung } from "./-bank-zuordnung-zustand.ts";
 
@@ -142,8 +142,8 @@ function toPart(row: SplitRow, amount: number, vorgabe: BankKostenwahl): SplitPa
   if (id) return itemTarget(type, id, amount);
   const angabe = steuerangabe(row.steuer);
   if (row.target === "steuer" && angabe) return { kind: "steuer", amount, steuer: angabe };
-  if (row.target === "darlehen") return { kind: "darlehen", amount, darlehen: row.darlehen };
-  const kostenwahl = direktMitKostenstelle(row.target) ? sichtbareKostenwahl(row.kostenwahl ?? {}, vorgabe) : undefined;
+  const kostenwahl = mitKostenstellenWahl(row.target) ? sichtbareKostenwahl(row.kostenwahl ?? {}, vorgabe) : undefined;
+  if (row.target === "darlehen") return { kind: "darlehen", amount, darlehen: row.darlehen, ...kostenwahl };
   if (row.target === "kategorie") return { kind: "kategorie", amount, kategorie: row.kategorie, ...kostenwahl };
   return { kind: row.target as DirectBooking, amount, ...kostenwahl };
 }
@@ -155,6 +155,21 @@ function teilFuerBuchung(row: SplitRow, amount: number, detail: Pick<Detail, "pr
     note: row.target.includes(":") ? undefined : row.note?.trim() || undefined,
     reassignsId: reassignmentId(row.reassignment, detail.reassignment, amount),
   };
+}
+
+/**
+ * Zeile nach einer Änderung. Die Wahl der Kostenstellen gehört beim Darlehen zu diesem Darlehen (#3672): Ein Wechsel zum
+ * oder vom Darlehen oder zu einem anderen beginnt wieder mit der Vorgabe.
+ */
+export function zeileGeaendert(row: SplitRow, patch: Partial<SplitRow>): SplitRow {
+  const zielart = patch.target !== undefined && (patch.target === "darlehen") !== (row.target === "darlehen");
+  const anderes = patch.darlehen !== undefined && patch.darlehen.loanId !== row.darlehen.loanId;
+  return { ...row, ...patch, ...((zielart || anderes) && { kostenwahl: {} }) };
+}
+
+/** Vorbelegung einer Zeile: beim Darlehen die des Darlehens, sonst die des Kontos */
+function vorgabeZu(row: SplitRow, kostenstellen: Data["kostenstellen"], darlehen: DarlehenOptionen, kostenVorgabe: BankKostenwahl) {
+  return row.target === "darlehen" ? darlehenVorgabe(kostenstellen, darlehen.loans, row.darlehen.loanId) : kostenVorgabe;
 }
 
 export function Aufteilen({ z }: { z: Zuordnung }) {
@@ -228,7 +243,7 @@ function SplitForm({
   );
 
   function update(key: number, patch: Partial<SplitRow>) {
-    setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+    setRows((prev) => prev.map((r) => (r.key === key ? zeileGeaendert(r, patch) : r)));
   }
 
   return (
@@ -241,7 +256,7 @@ function SplitForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!check()) return;
-        onSubmit(rows.map((row, i) => teilFuerBuchung(row, parsed[i]!, reassignmentDetail, kostenVorgabe)));
+        onSubmit(rows.map((row, i) => teilFuerBuchung(row, parsed[i]!, reassignmentDetail, vorgabeZu(row, kostenstellen, darlehenOptionen, kostenVorgabe))));
       }}
     >
       <div className="section-label">Aufteilen</div>

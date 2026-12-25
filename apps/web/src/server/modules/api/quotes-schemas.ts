@@ -1,4 +1,4 @@
-import { inCents, QUOTE_LINE_KINDS, QUOTE_VALID_DAYS, type QuoteListStatus } from "@haben/core";
+import { inCents, inMillis, QUOTE_LINE_KINDS, QUOTE_VALID_DAYS, type QuoteListStatus } from "@haben/core";
 import { z } from "zod";
 import { externalReferenceSchema, quoteDraftSchema } from "../rechnungen/index.ts";
 import {
@@ -136,6 +136,9 @@ export const quoteListSchema = page(quoteSummarySchema).register(responseSchemas
 const quoteLineSchema = lineSchema.extend({
   kind: z.enum(QUOTE_LINE_KINDS).nullable().describe("optional oder alternative zur Hauptposition davor: zählt nicht zur Summe; null = normale Position"),
 });
+const answeredLineSchema = quoteLineSchema.extend({
+  confirmed: inMillis(z.number().int()).describe("Menge in Tausendsteln, die Auftragsbestätigungen zum Angebot schon bestätigen; kann über quantity liegen"),
+});
 
 export const quoteSchema = z
   .object({
@@ -157,7 +160,7 @@ export const quoteSchema = z
     priceMode: invoiceFields.priceMode,
     tax: inCents(z.number().int()).describe(CENTS),
     decidedAt: timestamp.nullable().describe("Zeitpunkt, zu dem die Antwort des Kunden eingetragen wurde"),
-    lines: z.array(quoteLineSchema),
+    lines: z.array(answeredLineSchema),
     choices: z
       .array(z.number().int())
       .describe("Vom Kunden gewählte optionale und alternative Positionen (position); Rechnung und Abschläge übernehmen nur diese"),

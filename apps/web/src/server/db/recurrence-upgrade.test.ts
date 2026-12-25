@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../test-db.ts";
+import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 
@@ -16,7 +17,7 @@ function migrationsUntil(tag: string, inclusive: boolean): string {
   const target = full.entries.find((entry) => entry.tag === tag);
   if (!target) throw new Error(`Migration ${tag} fehlt.`);
   const dir = mkdtempSync(join(tmpdir(), "haben-migration-recurrence-"));
-  cpSync(MIGRATIONS, dir, { recursive: true });
+  kopiereMigrationen(MIGRATIONS, dir);
   const entries = full.entries.filter((entry) => (inclusive ? entry.idx <= target.idx : entry.idx < target.idx));
   writeFileSync(join(dir, "meta/_journal.json"), JSON.stringify({ ...full, entries }));
   return dir;

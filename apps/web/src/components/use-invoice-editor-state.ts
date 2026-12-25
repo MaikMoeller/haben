@@ -1,6 +1,6 @@
 import { type Cents, discountInput, type InvoicePaymentMethod, type OutgoingTaxDetails, type PriceMode, type TaxTreatment } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAction } from "../lib/use-action.ts";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import type { UmsatzgrenzeBestaetigung } from "../lib/kleinunternehmer.ts";
@@ -21,8 +21,7 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
   const initialId = entwurf?.id ?? null;
   const [neuerEntwurf, setNeuerEntwurf] = useState<string | null>(null);
   const id = initialId ?? neuerEntwurf;
-  /** Stand des Entwurfs, den das Formular zeigt: beim Öffnen geladen, danach von jedem Speichern hier (draft-version.ts) */
-  const shownVersion = useRef(entwurf?.version ?? null);
+  const { shownVersion, dirty, geaendert, setDirty } = useSpeicherstand(entwurf, id === null);
   const anhangLaeuft = useRef<Promise<boolean> | null>(null);
   const router = useRouter();
   /**
@@ -37,13 +36,6 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
   const steuer = useSteuerFelder(initial, initialId !== null);
   const zahlung = useZahlungFelder(initial);
   const { setLines } = zahlung;
-  const [dirty, setDirtyState] = useState(id === null);
-  /** Seit dem Öffnen geändert (#2550): `dirty` ist bei einem neuen Entwurf schon beim Öffnen wahr, damit „Speichern“ aktiv ist */
-  const [geaendert, setGeaendert] = useState(false);
-  const setDirty = useCallback((value: boolean) => {
-    setDirtyState(value);
-    setGeaendert(value);
-  }, []);
   const [attempted, setAttempted] = useState(false);
   const ownAction = useAction();
   const { busy, notice, setNotice, run: runAction } = sharedAction ?? ownAction;
@@ -123,6 +115,32 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
     setGroupedNumbering,
     ...abschnitte,
   };
+}
+
+/** Welchen Stand des Entwurfs das Formular zeigt, ob „Speichern“ aktiv ist und ob jemand etwas geändert hat */
+function useSpeicherstand(entwurf: InvoiceEditorProps["entwurf"], neu: boolean) {
+  /** Stand des Entwurfs, den das Formular zeigt: beim Öffnen geladen, danach von jedem Speichern hier (draft-version.ts) */
+  const shownVersion = useRef(entwurf?.version ?? null);
+  /** Stand, dessen gespeicherte Abzüge nicht mehr stimmen (#3861) */
+  const veraltet = entwurf?.abzugVeraltet ? entwurf.version : null;
+  const [dirty, setDirtyState] = useState(neu || veraltet !== null);
+  /**
+   * Seit dem Öffnen geändert (#2550): `dirty` ist bei einem neuen Entwurf schon beim Öffnen wahr, damit „Speichern“ aktiv
+   * ist, ebenso wenn die gespeicherten Abzüge nicht mehr stimmen
+   */
+  const [geaendert, setGeaendert] = useState(false);
+  const setDirty = useCallback((value: boolean) => {
+    setDirtyState(value);
+    setGeaendert(value);
+  }, []);
+  // Beim Öffnen zeigt der Router erst den zwischengespeicherten Stand und lädt nach. Eine Korrektur am Abschlag ändert den
+  // Entwurf selbst nicht, der Editor bleibt also stehen: Er zeigt dann den verbliebenen Betrag und führt dessen Stand
+  useEffect(() => {
+    if (veraltet === null) return;
+    shownVersion.current = veraltet;
+    setDirtyState(true);
+  }, [veraltet]);
+  return { shownVersion, dirty, geaendert, setDirty };
 }
 
 export type InvoiceEditorState = ReturnType<typeof useInvoiceEditorState>;

@@ -251,7 +251,8 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
   .verbindungen-tabelle .spalte-status:empty { display: none; }
   .verbindungen-tabelle .spalte-offen { display: none; }
   .verbindungen-tabelle .spalte-aktionen, .verbindung-aktionen { display: contents; }
-  .verbindung-symbole { grid-area: symbole; align-self: center; margin: -8px -8px -8px 0; }
+  .verbindung-symbole { grid-area: symbole; align-self: center; justify-self: end; margin: -8px -8px -8px 0; }
+  .verbindung-kennung { white-space: normal; }
   .verbindung-aktionen > .btn:not(.btn-icon) { grid-area: knopf; align-self: center; margin: 0; }
 }
 

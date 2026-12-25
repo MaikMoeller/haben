@@ -2,7 +2,7 @@ import { formatEuro } from "@haben/core";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useLayoutEffect, useRef } from "react";
 import { amazonMenuePunkt } from "../../components/AmazonAbruf.tsx";
-import { Icon } from "../../components/Icon.tsx";
+import { Icon, type IconName } from "../../components/Icon.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "../../components/MoreActionsMenu.tsx";
 import { Status } from "../../components/Status.tsx";
 import type { Kontokarte } from "../../lib/kontenkarten.ts";
@@ -144,10 +144,13 @@ export function KontenKacheln({ data, filter }: Props) {
   );
 }
 
+const NUR_IM_MENUE = ["auszuege", "name", "verbindungen"];
+const SYMBOLE: Record<string, IconName> = { datei: "upload", einrichten: "link", zugang: "link", "von-hand": "plus" };
+
 /** Im Seitenkopf: Weg und Stand des gewählten Kontos, seine erste Aktion als Knopf, die übrigen hinter `⋯` */
 export function KontoAktionen({ karte, abruf, punkte }: { karte: Kontokarte | null; abruf: KontoAbruf; punkte: ActionMenuItem[] }) {
-  // „Alle Verbindungen“ ist nie der Knopf: Ohne Abruf bleibt nur das Menü
-  const erste = punkte[0]?.key === "verbindungen" ? undefined : punkte[0];
+  // Nachschlagen und Umbenennen sind nie der Knopf, ebenso „Alle Verbindungen“: Dann bleibt nur das Menü
+  const erste = NUR_IM_MENUE.includes(punkte[0]?.key ?? "") ? undefined : punkte[0];
   const weitere = erste ? punkte.slice(1) : punkte;
   const z = karte ? abrufZugang(karte.zugang) : null;
   const grund = z ? abruf.abrufbar(z).grund : erste?.key === "abrufen" ? abruf.alleGrund : null;
@@ -171,7 +174,7 @@ export function KontoAktionen({ karte, abruf, punkte }: { karte: Kontokarte | nu
           aria-describedby={grund?.id}
           onClick={erste.onSelect}
         >
-          <Icon name={erste.key === "datei" ? "upload" : "refresh"} size={16} />
+          <Icon name={SYMBOLE[erste.key] ?? "refresh"} size={16} />
           {z && erste.key === "abrufen" && abruf.laeuft(z) ? "Rufe ab …" : erste.label}
         </button>
       )}
@@ -190,7 +193,10 @@ export function KontoAktionen({ karte, abruf, punkte }: { karte: Kontokarte | nu
 /** Konten, an denen sich Umsätze von Hand eintragen lassen, und das Öffnen des Dialogs (#1867) */
 export type VonHandAktion = { konten: Set<string>; eintragen: (id: string) => void };
 
-/** Punkte im Menü `⋯` einer Karte (#1951): Abruf oder Datei, Name und Zweck, die Verbindung, zuletzt alle Verbindungen */
+/**
+ * Punkte im Menü `⋯` einer Karte (#1951): Abruf oder Datei, Name und Zweck, die Verbindung, zuletzt alle Verbindungen. Wo
+ * Haben keine Datei annimmt (#3940), steht vorn die Einrichtung bzw. die Verbindung des Stores, sonst das Eintragen von Hand
+ */
 export function kartenAktionen(
   karte: Kontokarte | "alle",
   {
@@ -228,15 +234,22 @@ export function kartenAktionen(
       ...(dateiAlle ? [{ key: "datei", label: "Datei importieren …", onSelect: dateiAlle }] : []),
       { ...alle, trenner: hatVerbindungen || dateiAlle !== null },
     ];
-  // Ein Store, Etsy und Amazon rufen selbst ab: am Konto nur Dateien, die Verbindung steht in den Einstellungen
+  // Ein Store, Etsy und Amazon rufen selbst ab: am Konto kein Abruf, die Verbindung steht in den Einstellungen
   const z = abrufZugang(karte.zugang);
   const store = karte.zugang?.art === "store" ? karte.zugang : null;
   const amazonKarte = amazon?.konten.has(karte.id) ?? false;
+  const verbindung: ActionMenuItem | null = store ? { key: "zugang", label: "Verbindung bearbeiten", onSelect: () => zuStore(store.verbindungId) } : null;
+  const einrichten = karte.einrichten;
+  const zuerst: ActionMenuItem | null = z
+    ? { key: "abrufen", label: "Jetzt abrufen", disabled: !abruf.abrufbar(z).geht, onSelect: () => void abruf.abrufen(z) }
+    : !karte.ohneDatei
+      ? { key: "datei", label: "Datei importieren", onSelect: () => dateiFuer(karte.id) }
+      : einrichten
+        ? { key: "einrichten", label: "Abruf einrichten", onSelect: () => zuStore(einrichten) }
+        : verbindung;
   return [
     ...(amazonKarte && amazon ? [amazonMenuePunkt(amazon)] : []),
-    z
-      ? { key: "abrufen", label: "Jetzt abrufen", disabled: !abruf.abrufbar(z).geht, onSelect: () => void abruf.abrufen(z) }
-      : { key: "datei", label: "Datei importieren", onSelect: () => dateiFuer(karte.id) },
+    ...(zuerst ? [zuerst] : []),
     ...(vonHand.konten.has(karte.id) ? [{ key: "von-hand", label: "Umsatz eintragen …", onSelect: () => vonHand.eintragen(karte.id) }] : []),
     { key: "auszuege", label: "Kontoauszüge", onSelect: () => zuAuszuegen(karte.id) },
     { key: "name", label: "Name und Zweck …", onSelect: () => nameUndZweck(karte.id) },
@@ -251,7 +264,7 @@ export function kartenAktionen(
           },
         ]
       : []),
-    ...(store ? [{ key: "zugang", label: "Verbindung bearbeiten", onSelect: () => zuStore(store.verbindungId) }] : []),
+    ...(verbindung && verbindung !== zuerst ? [verbindung] : []),
     alle,
   ];
 }

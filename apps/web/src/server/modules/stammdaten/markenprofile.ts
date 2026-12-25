@@ -1,6 +1,8 @@
 import { designWithDefaults } from "@haben/core";
-import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
+import { OHNE_KOSTENSTELLEN, type ProfilKostenstellen } from "../../../lib/marken-kostenstellen.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { bankverbindungProblem } from "./bankverbindungen.ts";
@@ -10,9 +12,10 @@ import { MarkenprofilError, profilBedingung, profilZumSchreiben } from "./marken
 
 /*
  * Markenprofile (#245): Ein Unternehmen mit mehreren Marken hat je Marke Gestaltung, Logo, Briefpapier, Kontaktangaben
- * und Zahlungskonto, dazu Absender und Vorlagen der E-Mails (markenprofil-versand.ts), Belegtexte (belegtexte.ts) und
- * Standard-Textbausteine (text-blocks.ts). Name, Anschrift, Steuerdaten und Nummernkreise bleiben in den Firmendaten. Die Auswahl an Beleg,
- * Kontakt und Serienrechnung erscheint erst ab dem zweiten Profil.
+ * und Zahlungskonto, dazu Absender und Vorlagen der E-Mails (markenprofil-versand.ts), Belegtexte (belegtexte.ts),
+ * Standard-Textbausteine (text-blocks.ts) und Kostenstellen für den Umsatz je Marke (rechnungen/marken-kostenstellen.ts).
+ * Name, Anschrift, Steuerdaten und Nummernkreise bleiben in den Firmendaten. Die Auswahl an Beleg, Kontakt und
+ * Serienrechnung erscheint erst ab dem zweiten Profil.
  */
 
 export { MarkenprofilError };
@@ -41,12 +44,17 @@ export const markenprofilSchema = z.object({
   phone: z.string().trim().max(40),
   website: z.string().trim().max(200),
   bankverbindungId: z.uuid().nullable(),
+  /** Für neue Rechnungspositionen; null = keine, fehlt = bisherige */
+  defaultKost1Id: z.uuid().nullable().optional(),
+  defaultKost2Id: z.uuid().nullable().optional(),
 });
 export type MarkenprofilInput = z.infer<typeof markenprofilSchema>;
 
 /** Ein Profil für Auswahl und Einstellungen; logo und background sind die Prüfsummen der Dateien */
 export interface Markenprofil extends MarkenprofilInput, MarkenVersand {
   id: string;
+  defaultKost1Id: string | null;
+  defaultKost2Id: string | null;
   belegtexte: Belegtexte;
   isDefault: boolean;
   logo: string | null;
@@ -72,6 +80,8 @@ export async function listMarkenprofile(q: Db | Tx = db): Promise<Markenprofil[]
       mailReplyTo: profiles.mailReplyTo,
       mailTemplates: profiles.mailTemplates,
       belegtexte: profiles.belegtexte,
+      defaultKost1Id: profiles.defaultKost1Id,
+      defaultKost2Id: profiles.defaultKost2Id,
       logo: profiles.logoSha256,
       background: profiles.backgroundSha256,
     })
@@ -80,7 +90,19 @@ export async function listMarkenprofile(q: Db | Tx = db): Promise<Markenprofil[]
   return rows.map(({ settings, ...row }) => ({ ...row, accent: designWithDefaults(settings).accent }));
 }
 
-/** Profile für den Editor von Rechnung und Angebot: Auswahl, Gestaltung des Panels und Logo; das Standardprofil zuerst */
+/** Kostenstellen eines Profils, die neue Positionen bekommen können: Eine archivierte ist keine Vorgabe mehr */
+const kost1 = alias(schema.costCenters, "profil_kost1");
+const kost2 = alias(schema.costCenters, "profil_kost2");
+const vorgabeKost1 = and(eq(kost1.id, profiles.defaultKost1Id), isNull(kost1.archivedAt));
+const vorgabeKost2 = and(eq(kost2.id, profiles.defaultKost2Id), isNull(kost2.archivedAt));
+const PROFIL_KOSTENSTELLEN = {
+  defaultKost1Id: kost1.id,
+  defaultKost2Id: kost2.id,
+  gewaehlteKost1Id: profiles.defaultKost1Id,
+  gewaehlteKost2Id: profiles.defaultKost2Id,
+};
+
+/** Profile für den Editor von Rechnung und Angebot: Auswahl, Gestaltung des Panels, Logo und Kostenstellen; das Standardprofil zuerst */
 export async function markenprofileFuerEditor(q: Db | Tx = db) {
   const rows = await q
     .select({
@@ -90,10 +112,19 @@ export async function markenprofileFuerEditor(q: Db | Tx = db) {
       settings: profiles.settings,
       logo: profiles.logoSha256,
       bankverbindungId: profiles.bankverbindungId,
+      ...PROFIL_KOSTENSTELLEN,
     })
     .from(profiles)
+    .leftJoin(kost1, vorgabeKost1)
+    .leftJoin(kost2, vorgabeKost2)
     .orderBy(desc(profiles.isDefault), asc(profiles.name));
   return rows.map(({ settings, ...row }) => ({ ...row, design: designWithDefaults(settings) }));
+}
+
+/** Kostenstellen, die das Markenprofil neuen Rechnungspositionen vorgibt; ohne Angabe die des Standardprofils */
+export async function markenprofilKostenstellen(q: Db | Tx, profil: string | null | undefined): Promise<ProfilKostenstellen> {
+  const [row] = await q.select(PROFIL_KOSTENSTELLEN).from(profiles).leftJoin(kost1, vorgabeKost1).leftJoin(kost2, vorgabeKost2).where(profilBedingung(profil));
+  return row ?? OHNE_KOSTENSTELLEN;
 }
 
 /** Was ein Beleg aus dem Profil übernimmt; null, solange es kein Profil gibt (dann gelten die Firmendaten) */
@@ -136,12 +167,32 @@ export async function kontaktMarkenprofil(q: Db | Tx, contactId: string | null |
   return row?.id ?? null;
 }
 
+const KOSTENFELDER = { defaultKost1Id: "kost1", defaultKost2Id: "kost2" } as const;
+
+/**
+ * Nur aktive Kostenstellen des Felds lassen sich wählen; eine schon gewählte bleibt, auch wenn sie inzwischen archiviert ist.
+ * Wie loadCostCenterCodes, das hier fehlt: Das Modul kostenstellen baut auf stammdaten auf, nicht umgekehrt.
+ */
+async function kostenstellePruefen(tx: Tx, feld: keyof typeof KOSTENFELDER, kostId: string | null | undefined, id: string | null) {
+  if (!kostId) return;
+  const problem = (text: string) => new MarkenprofilError(text, { felder: [feld] });
+  const t = schema.costCenters;
+  const [stelle] = await tx.select({ dimension: t.dimension, code: t.code, archivedAt: t.archivedAt }).from(t).where(eq(t.id, kostId)).for("share");
+  if (!stelle) throw problem("Kostenstelle nicht gefunden.");
+  if (stelle.dimension !== KOSTENFELDER[feld]) throw problem(`Die Kostenstelle gehört zu ${stelle.dimension.toUpperCase()}.`);
+  if (stelle.archivedAt === null) return;
+  const [bisher] = id ? await tx.select({ kostId: profiles[feld] }).from(profiles).where(eq(profiles.id, id)) : [];
+  if (bisher?.kostId !== kostId) throw problem(`Die Kostenstelle „${stelle.code}“ ist archiviert.`);
+}
+
 async function pruefen(tx: Tx, input: unknown, id: string | null): Promise<MarkenprofilInput> {
   const parsed = markenprofilSchema.safeParse(input);
   if (!parsed.success) throw new MarkenprofilError(parsed.error.issues[0]?.message ?? "Die Angaben sind ungültig.");
   const daten = parsed.data;
   const konto = await bankverbindungProblem(tx, daten.bankverbindungId);
   if (konto) throw new MarkenprofilError(konto, { felder: ["bankverbindungId"] });
+  await kostenstellePruefen(tx, "defaultKost1Id", daten.defaultKost1Id, id);
+  await kostenstellePruefen(tx, "defaultKost2Id", daten.defaultKost2Id, id);
   const gleich = await tx
     .select({ id: profiles.id })
     .from(profiles)

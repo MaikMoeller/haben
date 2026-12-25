@@ -17,6 +17,7 @@ import { MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
 import { GeleasteFahrzeuge } from "./-fahrzeuge.tsx";
 import { IabAnlagen } from "./-iab.tsx";
 import { offenGrund, privatnutzungText } from "./-liste.ts";
+import { SammelpostenHinweis } from "./-sammelposten-hinweis.tsx";
 
 export const Route = createFileRoute("/_app/anlagen/")({
   validateSearch: z.object({ jahr: z.optional(z.int().check(z.minimum(ERSTES_JAHR), z.maximum(LETZTES_JAHR))) }),
@@ -93,6 +94,7 @@ function AssetsPage() {
           </span>
         </div>
       )}
+      <SammelpostenHinweis mischungen={data.sammelpostenMischung} />
       <NoticeBanner notice={afa.notice} />
 
       <IabAnlagen daten={data.iab} anlagen={assets} jahr={year} kapitalgesellschaft={handelsplan} wj={wirtschaftsjahr} />

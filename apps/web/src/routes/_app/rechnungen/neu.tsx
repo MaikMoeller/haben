@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { InvoiceEditor } from "../../../components/InvoiceEditor.tsx";
 import { customerDraft } from "../../../lib/invoice.ts";
+import { kostenstellenDesProfils } from "../../../lib/marken-kostenstellen.ts";
 import { texteImProfil } from "../../../lib/standard-texte.ts";
 import { getNewInvoice } from "../../../server/functions/invoices.ts";
 
@@ -33,7 +34,7 @@ function NewInvoicePage() {
   const withContact = fuerKunde && { ...fuerKunde, ...texteImProfil(fuerKunde, kontext, "rechnung", null, fuerKunde.letterheadProfileId) };
   // Von einer Abschlagsrechnung aus: dazu Steuer, Preismodus und Angebot; abgezogen werden die offenen
   // Abschläge dieses Angebots, ohne Angebot alle offenen Abschläge des Kunden
-  const initial =
+  const start =
     abschlag && withContact
       ? {
           ...withContact,
@@ -52,5 +53,7 @@ function NewInvoicePage() {
             .map((a) => a.id),
         }
       : (withContact ?? draft);
+  const { defaultKost1Id, defaultKost2Id } = kostenstellenDesProfils(kontext.markenprofile, withContact?.letterheadProfileId);
+  const initial = { ...start, defaultKost1Id, defaultKost2Id };
   return <InvoiceEditor key={abschlag ? abschlag.id : (withContact?.contactId ?? "neu")} kontext={kontext} kind="rechnung" initial={initial} />;
 }

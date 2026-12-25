@@ -1,10 +1,11 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../test-db.ts";
+import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 
@@ -36,7 +37,7 @@ describe.skipIf(!testDatabaseUrl)("Migrationen 0490 und 0491: Wirtschaftsjahr (P
     const idx = full.entries.findIndex((e: { tag: string }) => e.tag === "0490_wirtschaftsjahr_beginn");
     const ersteMigrationen = (anzahl: number) => {
       const ordner = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
-      cpSync(MIGRATIONS, ordner, { recursive: true });
+      kopiereMigrationen(MIGRATIONS, ordner);
       writeFileSync(join(ordner, "meta", "_journal.json"), JSON.stringify({ ...full, entries: full.entries.slice(0, anzahl) }));
       return ordner;
     };

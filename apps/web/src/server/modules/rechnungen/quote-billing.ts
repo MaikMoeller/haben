@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
+import { overlappingConfirmations } from "./confirmation-selection.ts";
 import { InvoiceError } from "./invoice-error.ts";
 
 /* Bezug einer Rechnung zum Angebot: Sperren der Angebote und welche Rechnung ein Angebot abrechnet (quotes.invoice_id) */
@@ -99,12 +100,12 @@ export async function syncQuoteBilling(tx: Tx, quoteIds: (string | null | undefi
 
 /**
  * Rechnungen zu den Bestätigungen eines Angebots, ohne festgeschrieben stornierte; „Rechnung aus Angebot“ rechnete sonst doppelt,
- * ebenso eine Rechnung zu einer anderen Bestätigung desselben Angebots (ohne `exceptConfirmationId`)
+ * ebenso eine Rechnung zu einer anderen Bestätigung desselben Angebots, die sich mit `exceptConfirmationId` überschneidet
  */
 export async function confirmationInvoiceOfQuote(quoteId: string, q: Db | Tx = db, exceptConfirmationId?: string): Promise<string | null> {
   const inv = schema.invoices;
-  const [row] = await q
-    .select({ number: inv.number, confirmation: schema.orderConfirmations.number })
+  const rows = await q
+    .select({ id: schema.orderConfirmations.id, number: inv.number, confirmation: schema.orderConfirmations.number })
     .from(inv)
     .innerJoin(schema.orderConfirmations, eq(schema.orderConfirmations.id, inv.orderConfirmationId))
     .where(
@@ -114,8 +115,12 @@ export async function confirmationInvoiceOfQuote(quoteId: string, q: Db | Tx = d
         eq(inv.kind, "rechnung"),
         sql`${inv.id} not in (${cancelledIds})`,
       ),
-    )
-    .limit(1);
+    );
+  // Ohne eigene Bestätigung (Rechnung am Angebot) sperrt jede; neben einer anderen nur, was sich mit ihr überschneidet (#3182)
+  const blocking = exceptConfirmationId
+    ? await overlappingConfirmations(quoteId, exceptConfirmationId, [...new Set(rows.map((r) => r.id))], { finalOnly: false }, q)
+    : null;
+  const row = rows.find((r) => !blocking || blocking.includes(r.id));
   return row
     ? `Zur Auftragsbestätigung ${row.confirmation} gibt es schon ${row.number ? `Rechnung ${row.number}` : "einen Rechnungsentwurf"}; weitere Rechnungen bitte an der Auftragsbestätigung erstellen.`
     : null;
@@ -143,9 +148,9 @@ export async function otherBillingPathIssues(
       .where(and(eq(oc.id, invoice.orderConfirmationId), fest))
       .limit(1);
     if (row) return [`Das Angebot zur Auftragsbestätigung ist schon am Angebot abgerechnet (Rechnung ${row.number})`];
-    // Eine andere Bestätigung desselben Angebots ist eine neue Fassung derselben Bestellung, nicht ein zweiter Auftrag
-    const [other] = await q
-      .select({ number: inv.number, confirmation: oc.number })
+    // Eine andere Bestätigung desselben Angebots, die sich mit dieser überschneidet, ist eine neue Fassung derselben Bestellung
+    const others = await q
+      .select({ id: oc.id, quoteId: oc.quoteId, number: inv.number, confirmation: oc.number })
       .from(inv)
       .innerJoin(oc, eq(oc.id, inv.orderConfirmationId))
       .where(
@@ -154,9 +159,19 @@ export async function otherBillingPathIssues(
           sql`${oc.quoteId} = (select quote_id from order_confirmations where id = ${invoice.orderConfirmationId})`,
           fest,
         ),
-      )
-      .limit(1);
-    if (other) return [`Das Angebot ist schon über die Auftragsbestätigung ${other.confirmation} abgerechnet (Rechnung ${other.number})`];
+      );
+    const quoteId = others[0]?.quoteId;
+    if (quoteId) {
+      const blocking = await overlappingConfirmations(
+        quoteId,
+        invoice.orderConfirmationId,
+        [...new Set(others.map((o) => o.id))],
+        { finalOnly: true, invoiceId: invoice.id },
+        q,
+      );
+      const other = others.find((o) => blocking.includes(o.id));
+      if (other) return [`Das Angebot ist schon über die Auftragsbestätigung ${other.confirmation} abgerechnet (Rechnung ${other.number})`];
+    }
   }
   if (invoice.quoteId) {
     const [row] = await q

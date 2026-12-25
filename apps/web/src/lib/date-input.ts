@@ -44,15 +44,43 @@ export function formatDateInput(value: string): string {
 /**
  * Liest, was getippt ist: „3.11.2026“, „03.11.2026“, auch mit Komma, Schrägstrich, Strich oder Leerzeichen statt Punkt
  * (Zifferntastatur am Handy), „03112026“ ohne Trenner und ISO („2026-11-03“, wie Playwright `fill` und Einfügen aus
- * anderen Programmen). Leer gibt "", alles, was kein Kalendertag mit vierstelligem Jahr ist, null.
+ * anderen Programmen). Auch ein zweistelliges Jahr gilt (`shortDateInput`), außer es kann der Anfang eines vierstelligen
+ * sein. Leer gibt "", alles, was kein Kalendertag ist, null.
  */
-export function parseDateInput(text: string): string | null {
+export function parseDateInput(text: string, today: string): string | null {
   const trimmed = text.trim();
   if (trimmed === "") return "";
   const teile = dateShape(trimmed);
-  if (!teile) return null;
+  if (!teile) return STARTS_FULL_YEAR.test(trimmed) ? null : shortDateInput(trimmed, today);
   const { year, month, day } = teile;
   return isCalendarDate(year, month, day) ? isoDate(year, month, day) : null;
+}
+
+/**
+ * So fangen die Jahre 1800 bis 2099 an: „1.7.20“ steht auch auf dem Weg zu „1.7.2026“ im Feld. Gälte es sofort, rechnete das
+ * Formular kurz mit 2020. Ein solches Jahr gilt deshalb erst, wenn das Feld fertig ist (Verlassen, Enter).
+ */
+const STARTS_FULL_YEAR = /(?:18|19|20)$/;
+
+/** So weit darf ein zweistelliges Jahr in der Zukunft liegen, sonst meint es das vorige Jahrhundert (Geburtstag, alte Anschaffung) */
+const SHORT_YEAR_AHEAD = 20;
+
+/**
+ * Liest ein Datum mit zweistelligem Jahr (#3972): „1.7.26“ und „010726“, Trenner wie bei `parseDateInput`. Alles
+ * andere, auch ein vierstelliges Jahr, gibt null.
+ */
+export function shortDateInput(text: string, today: string): string | null {
+  const teile = shortDateShape(text.trim(), today);
+  return teile && isCalendarDate(teile.year, teile.month, teile.day) ? isoDate(teile.year, teile.month, teile.day) : null;
+}
+
+/** Wie `dateShape` für die Formen von `shortDateInput`, das Jahr schon mit Jahrhundert */
+function shortDateShape(text: string, today: string): { year: number; month: number; day: number } | null {
+  const match = /^(\d{1,2})[.,/\- ](\d{1,2})[.,/\- ](\d{2})$/.exec(text) ?? /^(\d{2})(\d{2})(\d{2})$/.exec(text);
+  const now = parseIso(today);
+  if (!match || !now) return null;
+  const latest = now.year + SHORT_YEAR_AHEAD;
+  return { year: latest - ((latest - Number(match[3])) % 100), month: Number(match[2]), day: Number(match[1]) };
 }
 
 /** Tag, Monat und Jahr aus einem Text in einer der Formen von `parseDateInput`, ob es den Tag gibt oder nicht; sonst null */
@@ -67,8 +95,8 @@ function dateShape(text: string): { year: number; month: number; day: number } |
  * Meldung für einen Text in der Form eines Datums, den es nicht gibt („31.04.2026“), mit dem Grund, wo es einen kurzen
  * gibt; null für ein Datum, das es gibt, und für Text in anderer Form.
  */
-function nonexistentDate(text: string): string | null {
-  const teile = dateShape(text.trim());
+function nonexistentDate(text: string, today: string): string | null {
+  const teile = dateShape(text.trim()) ?? shortDateShape(text.trim(), today);
   if (!teile) return null;
   const { year, month, day } = teile;
   if (isCalendarDate(year, month, day)) return null;
@@ -97,8 +125,8 @@ export function boundsError(value: string, min?: string, max?: string): string |
  * mit dem Grund), sonst ein Wert außerhalb der Grenzen; `today` steht als Beispiel in der Meldung.
  */
 export function inputError(draft: string | null, value: string, min: string | undefined, max: string | undefined, today: string): string | null {
-  if (draft !== null && parseDateInput(draft) === null)
-    return nonexistentDate(draft) ?? `Trag ein gültiges Datum als TT.MM.JJJJ ein, etwa ${formatDateInput(today)}.`;
+  if (draft !== null && parseDateInput(draft, today) === null)
+    return nonexistentDate(draft, today) ?? `Trag ein gültiges Datum als TT.MM.JJJJ ein, etwa ${formatDateInput(today)}.`;
   return boundsError(value, min, max);
 }
 
@@ -157,8 +185,8 @@ export function monthWeeks(year: number, month: number): (string | null)[][] {
 }
 
 /** Ergänzt für den Kalender den fehlenden Tag. Der Text im Feld bleibt bis zur Wahl eines Tages erhalten. */
-function calendarDateShape(text: string) {
-  const full = dateShape(text);
+function calendarDateShape(text: string, today: string) {
+  const full = dateShape(text) ?? shortDateShape(text, today);
   if (full) return full;
   const iso = /^(\d{4,6})-(\d{1,2})(?:-(\d{0,2}))?$/.exec(text);
   if (iso) return { year: Number(iso[1]), month: Number(iso[2]), day: Number(iso[3]) || 1 };
@@ -171,7 +199,7 @@ function calendarDateShape(text: string) {
  * (ein Kalender, der auf einem gesperrten Tag öffnet, böte nichts zum Wählen).
  */
 export function initialDay(value: string, today: string, min?: string, max?: string, draft?: string | null): string {
-  const parts = draft ? calendarDateShape(draft.trim()) : null;
+  const parts = draft ? calendarDateShape(draft.trim(), today) : null;
   const fallback = parseIso(value) ? value : today;
   const start =
     parts && isCalendarDate(parts.year, parts.month, 1)

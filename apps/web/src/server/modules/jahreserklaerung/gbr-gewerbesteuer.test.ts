@@ -120,7 +120,9 @@ describe.skipIf(!testDatabaseUrl)("GbR: Gewerbesteuer der gewerblichen GbR (Post
     expect(await jahreserklaerung.gbrGewstPflicht(2025)).toBeNull();
     await jahreserklaerung.saveGbrGewerbesteuerAngaben(actor, 2025, angaben);
     expect(await jahreserklaerung.gbrGewstPflicht(2025)).toBe(true);
-    const csv = new TextDecoder().decode((await feststellungCsv(2025)).bytes);
+    const datei = await feststellungCsv(2025);
+    expect(datei.filename).toBe("Feststellung-2025.csv");
+    const csv = new TextDecoder().decode(datei.bytes);
     expect(csv).toContain("Anteil am Messbetrag Prozent");
     expect(csv).toContain(";1190,00;50,00;595,00;4000,00;2000,00;Bescheid");
     await jahreserklaerung.vermerkeJahresabgabe(actor, "euer", 2025, { ...vermerk, amount: 5_850_000 }, HEUTE);

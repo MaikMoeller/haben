@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { BWA_AFA_ANTEILIG, bwaDateiname, bwaHinweise, bwaKopf, bwaSpalten, bwaToCsv, type BwaExport, type BwaExportZeile } from "./bwa-export.ts";
+import { BWA_AFA_ANTEILIG, bwaHinweise, bwaKopf, bwaSpalten, bwaToCsv, type BwaExport, type BwaExportZeile, zeitraumImDateinamen } from "./bwa-export.ts";
 import { bwaKumuliertText, bwaZeitraumText } from "./bwa-zeitraum.ts";
 
-/* Export der BWA (#1635): Dateiname, Kopf, CSV. Alle Daten sind erfunden. */
+/* Export der BWA (#1635): Zeitraum im Dateinamen, Kopf, CSV. Alle Daten sind erfunden. */
 
 const zeile = (key: string, label: string, art: BwaExportZeile["art"], betrag: number, vergleich: number | null, extra: Partial<BwaExportZeile> = {}) => ({
   key,
@@ -60,29 +60,28 @@ const beispiel: BwaExport = {
   ],
 };
 
-describe("Dateiname der BWA", () => {
+describe("Zeitraum im Dateinamen (#2535)", () => {
   it.each([
-    [{ von: "2026-03-01", bis: "2026-03-31" }, "BWA-2026-03.pdf"],
-    [{ von: "2026-01-01", bis: "2026-03-31" }, "BWA-2026-Q1.pdf"],
-    [{ von: "2026-10-01", bis: "2026-12-31" }, "BWA-2026-Q4.pdf"],
-    [{ von: "2026-01-01", bis: "2026-12-31" }, "BWA-2026.pdf"],
-    [{ von: "2026-01-15", bis: "2026-02-10" }, "BWA-2026-01-15-bis-2026-02-10.pdf"],
+    [{ von: "2026-03-01", bis: "2026-03-31" }, "2026-03"],
+    [{ von: "2026-01-01", bis: "2026-03-31" }, "2026-Q1"],
+    [{ von: "2026-04-01", bis: "2026-06-30" }, "2026-Q2"],
+    [{ von: "2026-10-01", bis: "2026-12-31" }, "2026-Q4"],
+    [{ von: "2026-01-01", bis: "2026-12-31" }, "2026"],
+    [{ von: "2026-01-15", bis: "2026-02-10" }, "2026-01-15-bis-2026-02-10"],
     // Ganze Monate, aber weder Monat, Quartal noch Jahr; ein Quartal über den Jahreswechsel gibt es nicht
-    [{ von: "2026-02-01", bis: "2026-04-30" }, "BWA-2026-02-01-bis-2026-04-30.pdf"],
-    [{ von: "2025-11-01", bis: "2026-01-31" }, "BWA-2025-11-01-bis-2026-01-31.pdf"],
+    [{ von: "2026-02-01", bis: "2026-04-30" }, "2026-02-01-bis-2026-04-30"],
+    [{ von: "2025-11-01", bis: "2026-01-31" }, "2025-11-01-bis-2026-01-31"],
     // Über mehr als ein Jahr ist weder Jahr noch Monat
-    [{ von: "2025-01-01", bis: "2026-12-31" }, "BWA-2025-01-01-bis-2026-12-31.pdf"],
-    [{ von: "2025-03-01", bis: "2026-03-31" }, "BWA-2025-03-01-bis-2026-03-31.pdf"],
-    [{ von: "2024-02-01", bis: "2024-02-29" }, "BWA-2024-02.pdf"],
-    [{ von: "2026-02-01", bis: "2026-02-27" }, "BWA-2026-02-01-bis-2026-02-27.pdf"],
+    [{ von: "2025-01-01", bis: "2026-12-31" }, "2025-01-01-bis-2026-12-31"],
+    [{ von: "2025-03-01", bis: "2026-03-31" }, "2025-03-01-bis-2026-03-31"],
+    [{ von: "2024-02-01", bis: "2024-02-29" }, "2024-02"],
+    [{ von: "2026-02-01", bis: "2026-02-27" }, "2026-02-01-bis-2026-02-27"],
+    // Nur das Ende fällt auf den Monats-, Quartals- oder Jahresschluss
+    [{ von: "2026-03-15", bis: "2026-03-31" }, "2026-03-15-bis-2026-03-31"],
+    [{ von: "2026-01-02", bis: "2026-03-31" }, "2026-01-02-bis-2026-03-31"],
+    [{ von: "2026-01-02", bis: "2026-12-31" }, "2026-01-02-bis-2026-12-31"],
   ])("%o → %s", (zeitraum, name) => {
-    expect(bwaDateiname(zeitraum, "pdf", "")).toBe(name);
-  });
-
-  it("die Endung folgt dem Format; der Betrieb steht hinten (#2535)", () => {
-    expect(bwaDateiname({ von: "2026-01-01", bis: "2026-03-31" }, "csv", "")).toBe("BWA-2026-Q1.csv");
-    expect(bwaDateiname({ von: "2026-03-01", bis: "2026-03-31" }, "pdf", "Muster-GmbH")).toBe("BWA-2026-03-Muster-GmbH.pdf");
-    expect(bwaDateiname({ von: "2026-01-15", bis: "2026-02-10" }, "csv", "Muster-GmbH")).toBe("BWA-2026-01-15-bis-2026-02-10-Muster-GmbH.csv");
+    expect(zeitraumImDateinamen(zeitraum)).toBe(name);
   });
 });
 

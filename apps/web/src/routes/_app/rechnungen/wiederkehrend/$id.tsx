@@ -4,6 +4,8 @@ import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-r
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { MoreActionsMenu } from "../../../../components/MoreActionsMenu.tsx";
+import { useDocumentPreview } from "../../../../components/DocumentPreview.tsx";
+import { PreviewButton } from "../../../../components/PreviewButton.tsx";
 import { RECURRING_FORM_ID, RecurringForm } from "../../../../components/RecurringForm.tsx";
 import { RecurringInvoiceStatus } from "../../../../components/RecurringStatus.tsx";
 import { formatDate, formatDateTime } from "../../../../lib/format.ts";
@@ -26,6 +28,7 @@ function RecurringDetailPage() {
   const save = useServerFn(saveRecurring);
   const remove = useServerFn(removeRecurring);
   const { busy, notice, run } = useAction();
+  const preview = useDocumentPreview();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   return (
@@ -43,6 +46,7 @@ function RecurringDetailPage() {
         {/* Wie im Rechnungseditor: Speichern oben, Löschen im ⋯ (DESIGN.md, Beleg-Editoren); löschen lässt sich nur eine
             Vorlage, aus der noch keine Rechnung entstanden ist, und nicht, solange sie speichert */}
         <div className="actions editor-actions">
+          <PreviewButton preview={preview} />
           <button type="submit" form={RECURRING_FORM_ID} className="btn btn-primary" disabled={busy}>
             Speichern
           </button>
@@ -110,6 +114,7 @@ function RecurringDetailPage() {
         kleinunternehmer={defaults.kleinunternehmer}
         busy={busy}
         run={run}
+        preview={preview}
         erfolg="Gespeichert."
         onSubmit={async (values) => {
           await save({ data: { id: recurring.id, recurring: values } });

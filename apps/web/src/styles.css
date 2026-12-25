@@ -1105,6 +1105,7 @@ section.elster-zu { gap: 4px; }
 /* Ein Raster für die Felder jedes Formulars (DESIGN.md, Seitenbreite): so viele Spalten zu mindestens 220px, wie passen, aber höchstens
    drei, damit Felder auf breiten Bildschirmen nicht schmal werden; ein langes Feld mit gridColumn 1 / -1 über alle */
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(220px, calc((100% - 32px) / 3)), 1fr)); gap: 16px; }
+.nummernformat-grid { grid-template-columns: repeat(auto-fit, minmax(max(220px, calc((100% - 16px) / 2)), 1fr)); }
 .checkbox { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; }
 .checkbox input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--accent); }
 /* Browser zeichnen die gesperrte Auswahl zu blass (#3172). Im Druck können Hintergrundfarben und damit die Zeichen entfallen. */
@@ -1416,6 +1417,7 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
 /* Lange Wörter ohne Trennstelle (Kundenname, externe Referenz) brechen in ihrer Spalte um, statt in die nächste oder über die Karte zu laufen */
 .invoice-cols > * { min-width: 0; overflow-wrap: anywhere; }
 .cash-cols { grid-template-columns: 48px 96px minmax(0, 1fr) 120px 120px 150px; padding-top: 8px; padding-bottom: 8px; }
+.cash-nr { display: none; }
 .article-cols { grid-template-columns: minmax(0, 1fr) 160px 60px auto; }
 .service-cols { grid-template-columns: 90px minmax(0, 1fr) 90px 90px 100px 184px; }
 /* Abrechnen (#1933): vorn die Spalte für das Kästchen, wie bei den Überweisungen */
@@ -1498,6 +1500,7 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
   .table-row.head.invoice-cols > :nth-child(5) { display: none; }
   .cash-cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
   .cash-cols > :nth-child(1), .cash-cols > :nth-child(5) { display: none; }
+  .cash-nr { display: inline; }
   .cash-cols > :nth-child(2) { grid-column: 1; grid-row: 1; }
   .cash-cols > :nth-child(3) { grid-column: 1; grid-row: 2; }
   .cash-cols > :nth-child(4) { grid-column: 2; grid-row: 1; }
@@ -1608,6 +1611,8 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
 @media (min-width: 1033px) { :where([data-nav="collapsed"]) .editor-grid.serie-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (min-width: 1440px) { :where([data-nav="collapsed"]) .editor-grid.serie-grid { grid-template-columns: minmax(0, 1fr) 320px; } }
 @media (min-width: 1600px) { .editor-grid.serie-grid { grid-template-columns: minmax(0, 1fr) 320px; } }
+/* Neben der angehefteten Vorschau (#3829) ist für die dritte Spalte kein Platz: Sie steht dann unter dem Formular */
+.preview-layout[data-pinned] > .editor-grid.serie-grid { grid-template-columns: minmax(0, 1fr); }
 /* Vorschau der Belegeditoren (#357): angeheftet als zweite Spalte, sonst hat das Formular die volle Breite. Die
    Mindestbreiten sind FORM_MIN_WIDTH und PREVIEW_MIN_WIDTH aus lib/vorschau.ts; darunter bietet der Editor kein Anheften an */
 /* clip statt hidden: kein Scrollbereich, die Vorschau bleibt sticky; die Fahrt von rechts zieht die Seite nicht in die Breite */
@@ -2533,6 +2538,8 @@ fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; 
   .filter-leiste > .field:not(.filter-suche) { flex: 1 1 0; min-width: 0; }
   .filter-leiste > .chip-row { flex-basis: calc(100% + 8px); }
   .filter-leiste > .zeitraum-picker { flex-basis: 100%; width: auto; }
+  /* Kostenstellen (#3669): je eine Zeile, sonst ist der gewählte Name abgeschnitten */
+  .filter-leiste > .field.filter-kost { flex-basis: 100%; }
   .filter-zaehler { flex-basis: 100%; text-align: right; white-space: normal; }
 }
 .search-box { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--control-border); border-radius: var(--control-radius); font-size: 13px; color: var(--muted); min-width: 200px; }
@@ -2637,7 +2644,11 @@ fieldset.card > legend + * { clear: both; }
   .doc-nav > .btn:last-child { justify-self: end; }
   /* Beleg-Editoren ohne Aktionsleiste (neue Auftragsbestätigung, Serie): höchstens zwei gleich breite Knöpfe je Zeile (#357) */
   .page-head .editor-actions { flex-wrap: wrap; overflow: visible; }
-  .page-head .editor-actions > .btn { flex: 1 1 calc(50% - 4px); min-width: 0; padding: 4px 8px; white-space: normal; text-align: center; line-height: 1.2; }
+  .page-head .editor-actions > .btn,
+  .page-head .editor-actions > .split-btn-solo > .btn { flex: 1 1 calc(50% - 4px); min-width: 0; padding: 4px 8px; white-space: normal; text-align: center; line-height: 1.2; }
+  /* Gespeicherte Serie: Vorschau, Speichern und ⋯ passen auch bei 320 px in eine Zeile, statt ⋯ allein darunter (#3829) */
+  .page-head .editor-actions:has(> .split-btn-solo):has(> .more-actions-menu) > .btn,
+  .page-head .editor-actions:has(> .more-actions-menu) > .split-btn-solo > .btn { flex-basis: 0; }
   /* Kacheln: zwei Spalten, kleinere Zahlen, letzte allein über die volle Breite */
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .kpi-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }

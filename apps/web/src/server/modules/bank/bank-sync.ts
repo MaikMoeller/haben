@@ -8,7 +8,7 @@ import { storeBatch } from "./import-batch.ts";
 import { recordRefusedBatch } from "./import-konflikt.ts";
 import { kontenOhneAbruf } from "./konto-stilllegen.ts";
 import { fremdwaehrung, neuAngelegt, nichtMehrAbgerufen } from "./konto-uebernahme.ts";
-import { freigegebeneKonten, type Gespeichert, kontenSpeichern, kontenZurWahl, offeneWahlErsetzen, wahlPruefen } from "./eb-kontenwahl.ts";
+import { freigegebeneKonten, fruehereVersucheErsetzen, type Gespeichert, kontenSpeichern, kontenZurWahl, wahlPruefen } from "./eb-kontenwahl.ts";
 import { kontokennung } from "./kontokennung.ts";
 import { ABGELAUFEN, abgelaufen, abrufstandSchreiben } from "./eb-abrufstand.ts";
 import { DAY, syncStart } from "./abruf-beginn.ts";
@@ -84,13 +84,37 @@ export async function startConnection(
     throw new BankError(`Die Verbindung konnte nicht gestartet werden: ${fehlertext(error)}`);
   }
   await withActor(actor, async (tx) => {
-    // Abgebrochene Versuche aufräumen
-    await tx.delete(schema.bankConnections).where(eq(schema.bankConnections.status, "wartet"));
+    // Abgebrochene Versuche aufräumen, gesperrt nach `id` wie in fruehereVersucheErsetzen: Kommt einer davon gerade zurück, wartet eine Seite auf die andere
+    const { id, status } = schema.bankConnections;
+    const wartend = await tx.select({ id }).from(schema.bankConnections).where(eq(status, "wartet")).orderBy(id).for("update");
+    for (const w of wartend) await tx.delete(schema.bankConnections).where(eq(id, w.id));
     await tx
       .insert(schema.bankConnections)
       .values({ aspspName: bank.name, aspspCountry: bank.country, psuType, state, validUntil, fetchFrom: input.fetchFrom ?? null });
   });
   return { url };
+}
+
+/**
+ * Gescheiterter Versuch: Der Grund bleibt an der Verbindung stehen, bis eine Freigabe bei derselben Bank gelingt, und ersetzt
+ * den eines früheren Versuchs (#3964). `sitzung`, wenn die Bank freigegeben hat, aber kein Konto, das Haben abrufen kann.
+ */
+async function fehlgeschlagen(
+  actor: string,
+  connection: typeof schema.bankConnections.$inferSelect,
+  message: string,
+  sitzung: { ciphertext?: Buffer; validUntil?: Date | null } = {},
+) {
+  const ersetzt = await withActor(actor, async (tx) => {
+    const sitzungen = await fruehereVersucheErsetzen(tx, connection, ["fehler"]);
+    await tx
+      .update(schema.bankConnections)
+      .set({ ...sitzung, status: "fehler", lastError: message })
+      .where(eq(schema.bankConnections.id, connection.id));
+    return sitzungen;
+  });
+  await zustimmungenBeenden(ersetzt);
+  return { connectionId: connection.id, ok: false, wahl: false, message };
 }
 
 /**
@@ -117,20 +141,13 @@ export async function completeConnection(
       .returning(),
   );
   if (!connection) throw new BankError("Unbekannte, abgelaufene oder schon verwendete Freigabe. Bitte erneut verbinden.");
-  const fehlgeschlagen = async (message: string) => {
-    await withActor(actor, (tx) =>
-      tx.update(schema.bankConnections).set({ status: "fehler", lastError: message }).where(eq(schema.bankConnections.id, connection.id)),
-    );
-    return { connectionId: connection.id, ok: false, wahl: false, message };
-  };
-
-  if (!input.code) return fehlgeschlagen(input.errorDescription || input.error || "Die Bank hat die Freigabe nicht erteilt.");
+  if (!input.code) return fehlgeschlagen(actor, connection, input.errorDescription || input.error || "Die Bank hat die Freigabe nicht erteilt.");
 
   let session;
   try {
     session = await (await client()).createSession(input.code);
   } catch (error) {
-    return fehlgeschlagen(`Die Bank hat die Freigabe nicht bestätigt: ${fehlertext(error)}`);
+    return fehlgeschlagen(actor, connection, `Die Bank hat die Freigabe nicht bestätigt: ${fehlertext(error)}`);
   }
 
   const { konten, fremd, ohneIban } = freigegebeneKonten(session.accounts);
@@ -142,13 +159,7 @@ export async function completeConnection(
   };
   if (konten.length === 0) {
     const message = foreignNote ? `Die Bank hat kein Euro-Konto freigegeben. ${foreignNote}` : "Die Bank hat kein Konto mit IBAN freigegeben.";
-    await withActor(actor, (tx) =>
-      tx
-        .update(schema.bankConnections)
-        .set({ ...sitzung, status: "fehler", lastError: message })
-        .where(eq(schema.bankConnections.id, connection.id)),
-    );
-    return { connectionId: connection.id, ok: false, wahl: false, message };
+    return fehlgeschlagen(actor, connection, message, sitzung);
   }
 
   const wahl = await kontenZurWahl(db, { ...connection, status: "wahl", releasedAccounts: konten });
@@ -159,7 +170,7 @@ export async function completeConnection(
     throw new BankError(wahl[0]!.gesperrt!);
   }
   const ergebnis = await withActor(actor, async (tx) => {
-    const ersetzt = await offeneWahlErsetzen(tx, connection);
+    const ersetzt = await fruehereVersucheErsetzen(tx, connection, ["wahl", "fehler"]);
     const [zeile] = await tx
       .update(schema.bankConnections)
       .set({ ...sitzung, status: "wahl", releasedAccounts: konten, lastError: null })

@@ -213,6 +213,28 @@ describe.skipIf(!testDatabaseUrl)("Fristen, Kalender-Abo und Erinnerungen per E-
     },
   );
 
+  // Erste geltende Buchung ist der 15.07.2026; Eröffnung zum 01.01.2025 und Gegenbuchung zählen nicht (#3892)
+  it("stornierte Eröffnung: Voranmeldungen, Sondervorauszahlung, Jahreserklärungen und E-Bilanz erst ab der ersten übrigen Buchung (GmbH)", async () => {
+    await alsKapitalgesellschaft("gmbh");
+    await sql`insert into vat_extensions (year, active) values (2025, true), (2026, true), (2027, true)`;
+    const eroeffnung = (reverses: string | null) =>
+      sql.begin(async (tx) => {
+        const [e] = await tx<{ id: string }[]>`insert into journal_entries (date, description, source_type, source_id, kontenrahmen, reverses_id)
+          values ('2025-01-01', 'Eröffnung', 'eroeffnung', gen_random_uuid(), 'SKR03', ${reverses}) returning id`;
+        const betrag = reverses ? [0, 100] : [100, 0];
+        await tx`insert into journal_lines (entry_id, account, debit, credit) values (${e!.id}, '1200', ${betrag[0]!}, ${betrag[1]!}),
+          (${e!.id}, '9000', ${betrag[1]!}, ${betrag[0]!})`;
+        await tx`update journal_entries set locked_at = now() where id = ${e!.id}`;
+        return e!.id;
+      });
+    await eroeffnung(await eroeffnung(null));
+    const ids = (await fristen.listFristen("2026-10-03")).map((f) => f.id);
+    const jahre = (form: string) => ids.filter((id) => id.startsWith(`${form}-`)).sort();
+    expect(jahre("ustva")[0]).toBe("ustva-2026-07");
+    for (const form of ["ust", "kst", "gewst", "ebilanz"]) expect(jahre(form)).toEqual([`${form}-2026`]);
+    expect(jahre("svz")).toEqual(["svz-2027"]);
+  });
+
   it("überfällig für die Übersicht: wie auf der Seite Fristen, ohne die Voranmeldung des Zeitraums, Einsprüche und das Zertifikat (#2103)", async () => {
     await sql`insert into elster_certificates (filename, ciphertext, valid_until) values ('max.pfx', ${crypto.encrypt(new Uint8Array([1]))}, '2026-11-01')`;
     const heute = "2026-11-29";

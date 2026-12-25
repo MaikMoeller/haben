@@ -6,18 +6,21 @@ import type { KartenStatus, Kontokarte } from "./kontenkarten.ts";
  * Kartenleiste. Dieselbe Stelle für die Bankseite und die Seite Verbindungen, damit beide dasselbe anbieten.
  */
 
-type Karte = Pick<Kontokarte, "name" | "status" | "zugang" | "fehler">;
+type Karte = Pick<Kontokarte, "name" | "status" | "zugang" | "fehler"> & Partial<Pick<Kontokarte, "ohneDatei" | "einrichten" | "externeQuelle">>;
 
 /**
  * Was der Knopf zum Status tut: Konflikt klären, Zustimmung erneuern, Zugang ändern, abrufen, eine Datei importieren, die
- * Konten einer Zustimmung wählen (#2168) oder zur Verbindung eines Stores, von Etsy oder Amazon gehen (#2900, #3138)
+ * Konten einer Zustimmung wählen (#2168), zur Verbindung eines Stores, von Etsy oder Amazon gehen (#2900, #3138), den
+ * Abruf eines Stores einrichten oder einen Umsatz von Hand eintragen (#3940)
  */
-export type Loesung = { art: "klaeren" | "erneuern" | "zugang" | "abrufen" | "datei" | "waehlen" | "store"; label: string };
+export type Loesung = { art: "klaeren" | "erneuern" | "zugang" | "abrufen" | "datei" | "waehlen" | "store" | "einrichten" | "von-hand"; label: string };
 
 const ERNEUERN: Loesung = { art: "erneuern", label: "Neu anmelden" };
 const ZUGANG: Loesung = { art: "zugang", label: "Zugang ändern" };
 const ABRUFEN: Loesung = { art: "abrufen", label: "Jetzt abrufen" };
 const DATEI: Loesung = { art: "datei", label: "Datei importieren" };
+const EINRICHTEN: Loesung = { art: "einrichten", label: "Abruf einrichten" };
+const VON_HAND: Loesung = { art: "von-hand", label: "Umsatz eintragen …" };
 const WAEHLEN: Loesung = { art: "waehlen", label: "Konten wählen" };
 /**
  * App Store, Google Play, Etsy Payments und Amazon rufen selbst ab; am Konto gibt es nichts zu tun, die Verbindung steht unter
@@ -50,9 +53,11 @@ export function statusOhneKonto(status: string): KartenStatus | null {
 /**
  * Knopf zum Status, null ohne Status. Bei Enable Banking erneuert eine neue Anmeldung bei der Bank die Zustimmung; bei
  * FinTS und den Zahlungsdienstleistern steht der Zugang in Haben und wird dort geändert; bei einem Store, Etsy oder Amazon
- * (#2900, #3138) führt der Knopf zu dessen Verbindung, einen Abruf am Konto gibt es nicht
+ * (#2900, #3138) führt der Knopf zu dessen Verbindung, einen Abruf am Konto gibt es nicht. „Datei importieren“ gibt es nur,
+ * wo Haben eine Datei annimmt; sonst führt der Knopf zur Einrichtung des Stores oder zum Eintragen von Hand. Liefert eine
+ * externe Quelle die Umsätze, gibt es am Konto nichts zu tun (#3940)
  */
-export function loesungFuer(karte: Pick<Karte, "status" | "zugang">): Loesung | null {
+export function loesungFuer(karte: Pick<Karte, "status" | "zugang" | "ohneDatei" | "einrichten" | "externeQuelle">): Loesung | null {
   const { status, zugang } = karte;
   if (!status) return null;
   const bank = zugang?.art === "enablebanking";
@@ -65,7 +70,11 @@ export function loesungFuer(karte: Pick<Karte, "status" | "zugang">): Loesung | 
     case WAHL_OFFEN:
       return WAEHLEN;
     case "Veraltet":
-      return store ?? (zugang ? ABRUFEN : DATEI);
+      if (store) return store;
+      if (zugang) return ABRUFEN;
+      if (karte.externeQuelle) return null;
+      if (karte.einrichten) return EINRICHTEN;
+      return karte.ohneDatei ? VON_HAND : DATEI;
     default:
       // Fehlgeschlagen, Abgelaufen, Läuft ab
       return store ?? (bank ? ERNEUERN : ZUGANG);
@@ -80,6 +89,14 @@ const mitStore = (karte: Pick<Karte, "name">, store: string, praeposition: "bei"
 
 /** Hängt einen Punkt an, wenn der Satz keinen Schlusspunkt hat */
 const mitPunkt = (satz: string) => (/[.!?]$/.test(satz) ? satz : `${satz}.`);
+
+/** Was bei „Veraltet“ zu tun ist, wenn keine Store-Verbindung besteht */
+function wasTun(karte: Karte): string {
+  if (karte.zugang) return "Ruf das Konto neu ab.";
+  if (karte.externeQuelle) return "Die Umsätze liefert eine externe Quelle. Prüfe den Dienst.";
+  if (karte.einrichten) return "Richte den Abruf ein.";
+  return karte.ohneDatei ? "Trag neue Umsätze von Hand ein." : "Importiere eine neuere Datei oder verbinde das Konto.";
+}
 
 /** Satz im Hinweis zum gewählten Konto, ohne den Namen des Kontos davor */
 export function hinweisText(karte: Karte): string {
@@ -111,9 +128,7 @@ export function hinweisText(karte: Karte): string {
     case "Veraltet":
       // Das Datum endet mit einem Punkt („13.11.“), der zugleich den Satz beendet
       if (store) return `Der letzte Stand ist vom ${status.detail} Haben hat seitdem nichts${mitStore(karte, store, "von")} abgerufen. ${pruefen}`;
-      return zugang
-        ? `Der letzte Stand ist vom ${status.detail} Ruf das Konto neu ab.`
-        : `Der letzte Stand ist vom ${status.detail} Importiere eine neuere Datei oder verbinde das Konto.`;
+      return `Der letzte Stand ist vom ${status.detail} ${wasTun(karte)}`;
     default:
       return status.detail ? `${status.text}: ${status.detail}` : status.text;
   }

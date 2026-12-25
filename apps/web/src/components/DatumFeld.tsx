@@ -1,6 +1,6 @@
 import { germanDay } from "@haben/core";
 import { type FocusEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
-import { formatDateInput, inputError, parseDateInput } from "../lib/date-input.ts";
+import { formatDateInput, inputError, parseDateInput, shortDateInput } from "../lib/date-input.ts";
 import { useTopLayer } from "../lib/use-top-layer.ts";
 import { FieldEnd, FieldIcon, fieldEndStyle } from "./FieldEnd.tsx";
 import { Icon } from "./Icon.tsx";
@@ -30,7 +30,8 @@ type FeldEigenschaften = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" 
  *
  * Ein Textfeld mit TT.MM.JJJJ („3.11.2026“ und „03112026“ gehen auch), rechts darin der Knopf „Kalender öffnen“ nach
  * WAI-ARIA APG „Date Picker Dialog“: am Desktop ein Popover am Feld (`useTopLayer` wie die Auswahllisten), am Handy ein
- * Blatt von unten (`OptionSheet`). Gilt ein getippter Text als Datum, übernimmt das Feld ihn sofort. Ist er beim Verlassen
+ * Blatt von unten (`OptionSheet`). Gilt ein getippter Text als Datum, übernimmt das Feld ihn sofort, auch „1.7.26“. Nur ein
+ * kurzes Jahr, mit dem ein volles anfangen kann („1.7.20“), gilt erst beim Verlassen oder mit Enter. Ist er beim Verlassen
  * kein Tag oder liegt der Tag außerhalb von `min` und `max`, bleibt der Text stehen, und das Feld meldet den Fehler selbst:
  * Text darunter, `aria-invalid` und `setCustomValidity`, damit `useSubmitCheck` (und ohne `noValidate` der Browser) das
  * Absenden aufhält. Mit `name` geht der Wert in einem versteckten Feld mit dem Formular.
@@ -80,6 +81,13 @@ export function DatumFeld({
     onChange?.(neu);
   }
 
+  /** Das Feld ist fertig (Verlassen, Enter): Jedes Datum mit zweistelligem Jahr gilt jetzt und steht ausgeschrieben da */
+  function kurzesUebernehmen() {
+    if (eingabe.kurz === null) return;
+    eingabe.setEntwurf(null);
+    if (eingabe.kurz !== wert) setze(eingabe.kurz);
+  }
+
   /** Ein Wert aus Kalender oder × ersetzt, was getippt war, samt Fehler */
   function waehle(neu: string) {
     eingabe.verwerfen();
@@ -114,8 +122,11 @@ export function DatumFeld({
           wert={wert}
           entwurf={eingabe.entwurf}
           setEntwurf={eingabe.setEntwurf}
+          kurzesUebernehmen={kurzesUebernehmen}
           verlassen={eingabe.verlassen}
           onInvalid={(event) => {
+            // Abgeschickt, ohne das Feld zu verlassen: „1.7.20“ sperrt noch, der nächste Versuch geht durch
+            kurzesUebernehmen();
             eingabe.verlassen();
             feld.onInvalid?.(event);
           }}
@@ -216,8 +227,11 @@ function useEigenerFehler(
   const [getippt, setGetippt] = useState(false);
   const [zeigen, setZeigen] = useState(false);
   const fehlerId = useId();
-  const eigener = getippt ? inputError(entwurf, wert, min, max, germanDay(new Date())) : null;
-  const fehler = zeigen && eigener && (entwurf !== null || !formularMeldet || formularMeldet === "false") ? eigener : null;
+  const heute = germanDay(new Date());
+  const kurz = entwurf === null ? null : shortDateInput(entwurf, heute);
+  // „1.7.20“ hält als Entwurf das Absenden noch auf, ist aber kein Fehler zum Zeigen
+  const eigener = getippt ? inputError(entwurf, wert, min, max, heute) : null;
+  const fehler = zeigen && eigener && kurz === null && (entwurf !== null || !formularMeldet || formularMeldet === "false") ? eigener : null;
 
   // Hält das Absenden schon vor dem Verlassen auf: Enter im Feld schickt ab, ohne es zu verlassen
   useEffect(() => {
@@ -231,6 +245,8 @@ function useEigenerFehler(
       setEntwurf(text);
       setGetippt(true);
     },
+    /** Der getippte Text als Datum, wenn sein Jahr zweistellig ist, sonst null */
+    kurz,
     fehler,
     fehlerId,
     /**
@@ -287,6 +303,7 @@ function DatumText({
   wert,
   entwurf,
   setEntwurf,
+  kurzesUebernehmen,
   verlassen,
   setze,
   oeffnen,
@@ -296,6 +313,7 @@ function DatumText({
   wert: string;
   entwurf: string | null;
   setEntwurf: (text: string | null) => void;
+  kurzesUebernehmen: () => void;
   verlassen: (ziel: EventTarget | null) => void;
   setze: (wert: string) => void;
   oeffnen: () => void;
@@ -313,14 +331,19 @@ function DatumText({
       onChange={(event) => {
         const text = event.target.value;
         setEntwurf(text);
-        const gelesen = parseDateInput(text);
+        const gelesen = parseDateInput(text, germanDay(new Date()));
         if (gelesen !== null && gelesen !== wert) setze(gelesen);
       }}
       onBlur={(event) => {
+        // Beim Wechsel ins andere Fenster behält das Feld den Fokus der Seite: Es ist nicht fertig, „1.7.20“ kann noch 2026 werden
+        if (document.activeElement === event.currentTarget) return;
+        kurzesUebernehmen();
         verlassen(event.relatedTarget);
-        if (entwurf !== null && parseDateInput(entwurf) !== null) setEntwurf(null);
+        if (entwurf !== null && parseDateInput(entwurf, germanDay(new Date())) !== null) setEntwurf(null);
       }}
       onKeyDown={(event) => {
+        // Vor dem Absenden: Enter schickt das Formular ab, ohne das Feld zu verlassen
+        if (event.key === "Enter") kurzesUebernehmen();
         if (event.key === "ArrowDown" && event.altKey && !feld.disabled && !feld.readOnly) {
           event.preventDefault();
           oeffnen();

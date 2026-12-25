@@ -18,4 +18,39 @@ describe("inPaketen", () => {
     expect(await inPaketen([], async () => [++aufrufe])).toEqual([]);
     expect(aufrufe).toBe(0);
   });
+
+  const tausend = Array.from({ length: 1000 }, (_, i) => i);
+
+  it("hält nach dem laufenden Paket an, wenn `nachPaket` false liefert, und gibt zurück, was fertig ist (#2638)", async () => {
+    const aufrufe: number[] = [];
+    const nummern = await inPaketen(
+      tausend,
+      async (teil) => {
+        aufrufe.push(teil.length);
+        return teil;
+      },
+      5,
+      () => aufrufe.length < 3,
+    );
+    expect(aufrufe).toEqual([5, 5, 5]);
+    expect(nummern).toEqual(tausend.slice(0, 15));
+  });
+
+  it("meldet jedes fertige Paket, auch wenn ein späteres scheitert (#2638)", async () => {
+    const fertig: number[] = [];
+    const lauf = inPaketen(
+      tausend,
+      async (teil) => {
+        if (teil[0] === 500) throw new Error("Verbindung weg");
+        return teil;
+      },
+      100,
+      (teil) => {
+        fertig.push(...teil);
+        return true;
+      },
+    );
+    await expect(lauf).rejects.toThrow("Verbindung weg");
+    expect(fertig).toEqual(tausend.slice(0, 500));
+  });
 });

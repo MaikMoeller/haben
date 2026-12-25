@@ -188,7 +188,11 @@ describe.skipIf(!testDatabaseUrl)("Rechnungsaustausch: Bezug und Festschreibung 
     const original = await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
     await setCostCenterArchived(actor, projekt, true);
     await invoices.cancelInvoice(actor, original.id, "2026-10-12");
-    const abweichend = await invoices.createDraft(actor, { ...input("2026-10-13"), replacesInvoiceId: original.id });
+    const abweichend = await invoices.createDraft(actor, {
+      ...input("2026-10-13"),
+      lines: [{ ...position, kost1Id: null }],
+      replacesInvoiceId: original.id,
+    });
     await expect(invoices.finalizeInvoice(actor, abweichend.id, kleinunternehmerStand)).rejects.toThrow(/Erlöse je Kostenstelle/);
     const ersatz = await invoices.copyInvoice(actor, original.id, "2026-10-13", { replacement: true });
     expect((await invoices.getInvoice(ersatz.id))?.lines).toMatchObject([{ kost1Id: projekt }]);

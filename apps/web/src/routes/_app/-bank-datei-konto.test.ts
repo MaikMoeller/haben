@@ -17,13 +17,14 @@ vi.mock("../../lib/use-neu-aus-adresse.ts", () => ({
 }));
 
 const karte = (id: string, zugang: Kontokarte["zugang"] = null) => ({ id, name: id, zugang }) as Kontokarte;
+const store = { ...karte("appstore"), ohneDatei: true };
 const bank = karte("fints", { art: "fints", verbindungId: "v" });
 const datei = karte("datei");
-const karten = { karten: [bank, datei] } as Parameters<typeof useImportAusAdresse>[0]["karten"];
+const karten = { karten: [bank, datei, store] } as Parameters<typeof useImportAusAdresse>[0]["karten"];
 
 /** Nur der Hook, wie ihn die Bankseite ohne „Alle Konten“ aufruft */
-function Seite({ gezeigt }: { gezeigt: Kontokarte }) {
-  useImportAusAdresse({ karten, allAccounts: false }, gezeigt, () => {});
+function Seite({ gezeigt, konten }: { gezeigt: Kontokarte; konten?: Kontokarte[] }) {
+  useImportAusAdresse({ karten: konten ? { ...karten, karten: konten } : karten, allAccounts: false }, gezeigt, () => {});
   return null;
 }
 
@@ -35,6 +36,7 @@ function fokussiert(gezeigt: Kontokarte): string[] {
       ids.push(id);
       return null;
     },
+    querySelector: () => null,
   });
   renderToStaticMarkup(createElement(Seite, { gezeigt }));
   aus.oeffnen();
@@ -47,7 +49,19 @@ describe("Datei importieren mit Kontowahl", () => {
   });
 
   it("bietet kein Konto mit eigenem Abruf an", () => {
-    expect(dateiKonten([bank, datei]).map((k) => k.id)).toEqual(["datei"]);
+    expect(dateiKonten([bank, datei, store]).map((k) => k.id)).toEqual(["datei"]);
+  });
+
+  it("fragt an einem Konto ohne Dateiimport nach dem Konto (#3940)", () => {
+    expect(fokussiert(store)).toEqual([]);
+  });
+
+  it("fokussiert ohne jedes Konto mit Dateiimport den ersten Knopf im Seitenkopf (#3940)", () => {
+    const focus = vi.fn();
+    vi.stubGlobal("document", { getElementById: () => null, querySelector: (s: string) => (s === ".konto-aktionen button" ? { focus } : null) });
+    renderToStaticMarkup(createElement(Seite, { gezeigt: store, konten: [store] }));
+    aus.oeffnen();
+    expect(focus).toHaveBeenCalledOnce();
   });
 
   it("fokussiert am Konto ohne Abruf seinen Import", () => {

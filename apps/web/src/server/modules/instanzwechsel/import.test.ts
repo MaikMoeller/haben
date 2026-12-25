@@ -118,11 +118,11 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
   /** Die Testinstanz, aus der exportiert wird; alle Werte so, wie die Formulare sie annehmen */
   async function testinstanz() {
     await sql`insert into company(id, name, strasse, plz, ort, postanschrift_adresszusatz, postanschrift_strasse, postanschrift_plz, postanschrift_ort, email, steuernummer, ust_id, iban, bic, kontenrahmen, versteuerung, payment_term_days,
-        invoice_number_format, quote_number_format, delivery_note_number_format, invoice_counter_running, customer_number_format, customer_number_next, datev_berater_nr, datev_mandant_nr,
+        invoice_number_format, quote_number_format, delivery_note_number_format, invoice_counter_running, invoice_counter_monthly, customer_number_format, customer_number_next, datev_berater_nr, datev_mandant_nr,
         taxpayer, belegtexte, nav_color, archive_search, mcp_enabled, firmendaten_gespeichert_at, mindestbestand, zahlungssatz, schlusssatz_angebot, liquiditaet_lohn,
         order_confirmation_number_format, order_confirmation_counter_running)
       values (1, 'Muster Design', 'Lindenstraße 4', '04109', 'Leipzig', 'c/o Musterbüro#12', 'Brühl 1', '04109', 'Leipzig', 'rechnung@muster.example', '231/815/08150', 'DE123456789', 'DE89370400440532013000',
-        'COBADEFFXXX', 'SKR04', 'soll', 21, 'RE-{NNNN}', 'AN-{JJJJ}-{NNN}', 'LI-{JJ}-{NNNN}', true, 'K-{NNNN}', 42, '12345', '678',
+        'COBADEFFXXX', 'SKR04', 'soll', 21, 'RE-{JJ}{MM}-{NNNN}', 'AN-{JJJJ}-{NNN}', 'LI-{JJ}-{NNNN}', false, true, 'K-{NNNN}', 42, '12345', '678',
         ${JSON.stringify({ a: ERIKA })}::jsonb, ${JSON.stringify({ "rechnung.zahlung.ueberweisung": { de: "Bitte {betrag} zahlen." }, "rechnung.storno": { de: "Diese Rechnung wird aufgehoben.", en: "This invoice is cancelled." } })}::jsonb,
         '#1D4ED8', false, true, now(), 500000, 'Bitte zahle bis {faellig}.', 'Gilt bis {gueltig}.', false,
         'AB{NNNN}', true)`;
@@ -191,14 +191,15 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
       kontenrahmen: "SKR04",
       versteuerung: "soll",
       payment_term_days: 21,
-      invoice_number_format: "RE-{NNNN}",
+      invoice_number_format: "RE-{JJ}{MM}-{NNNN}",
       // Nummernformat der Lieferscheine (#2479)
       delivery_note_number_format: "LI-{JJ}-{NNNN}",
       delivery_note_counter_running: false,
       // Auftragsbestätigungen (#3610)
       order_confirmation_number_format: "AB{NNNN}",
       order_confirmation_counter_running: true,
-      invoice_counter_running: true,
+      invoice_counter_running: false,
+      invoice_counter_monthly: true,
       customer_number_format: "K-{NNNN}",
       customer_number_next: 42,
       datev_berater_nr: "12345",
@@ -275,6 +276,29 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
       { name: "Wiki", url: "https://wiki.example.org/", position: "before", open_mode: "same_tab" },
     ]);
     expect((await sql`select verantwortlich from procedure_details`)[0]!.verantwortlich).toBe("Erika Mustermann");
+  });
+
+  it("liest Einstellungen der Version 33 ohne monatliche Zähler weiter", async () => {
+    await testinstanz();
+    const zip = await exportierenUndNeu();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    const {
+      invoiceCounterMonthly: _invoiceMonthly,
+      quoteCounterMonthly: _quoteMonthly,
+      orderConfirmationCounterMonthly: _orderConfirmationMonthly,
+      deliveryNoteCounterMonthly: _deliveryNoteMonthly,
+      ...company
+    } = inhalt.company;
+    const alt = withChecksum({ ...inhalt, version: 33, company });
+    await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
+    const [firma] =
+      await sql`select invoice_counter_monthly, quote_counter_monthly, order_confirmation_counter_monthly, delivery_note_counter_monthly from company`;
+    expect(firma).toEqual({
+      invoice_counter_monthly: false,
+      quote_counter_monthly: false,
+      order_confirmation_counter_monthly: false,
+      delivery_note_counter_monthly: false,
+    });
   });
 
   it("übernimmt einen Kontakt, an dem schon Schadensersatz als Vorgabe gespeichert ist, ohne diese Vorgabe (#2512)", async () => {

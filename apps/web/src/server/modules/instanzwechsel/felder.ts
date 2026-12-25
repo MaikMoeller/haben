@@ -29,6 +29,7 @@ const felder = <T extends Table, const K extends Spalte<T>>(
 
 const ANGELEGT = "Zeitpunkt der Anlage in dieser Instanz";
 const GEAENDERT = "Zeitpunkt der letzten Änderung in dieser Instanz";
+const MARKEN_KOSTENSTELLE = "Gehört zu den Kostenstellen, die der Export nicht mitnimmt; in der neuen Instanz mit ihnen am Profil wählen";
 const ANGELEGT_VON = "Person aus dieser Instanz";
 const EINE_ZEILE = "Tabelle mit genau einer Zeile";
 
@@ -86,9 +87,13 @@ export const FELDER = {
       "deliveryNoteNumberFormat",
       "orderConfirmationNumberFormat",
       "invoiceCounterRunning",
+      "invoiceCounterMonthly",
       "quoteCounterRunning",
+      "quoteCounterMonthly",
       "orderConfirmationCounterRunning",
+      "orderConfirmationCounterMonthly",
       "deliveryNoteCounterRunning",
+      "deliveryNoteCounterMonthly",
       "customerNumberFormat",
       // Die Kontakte behalten ihre Kundennummern, der Zähler muss dahinter weiterlaufen
       "customerNumberNext",
@@ -161,7 +166,13 @@ export const FELDER = {
       "background",
       "backgroundFormat",
     ],
-    { logoSha256: "Ergibt sich aus der Datei", backgroundSha256: "Ergibt sich aus der Datei", updatedAt: GEAENDERT },
+    {
+      defaultKost1Id: MARKEN_KOSTENSTELLE,
+      defaultKost2Id: MARKEN_KOSTENSTELLE,
+      logoSha256: "Ergibt sich aus der Datei",
+      backgroundSha256: "Ergibt sich aus der Datei",
+      updatedAt: GEAENDERT,
+    },
   ),
   customFonts: felder(schema.customFonts, ["filename", "font"], {
     id: "Bekommt in der neuen Instanz eine neue ID; nichts verweist darauf",

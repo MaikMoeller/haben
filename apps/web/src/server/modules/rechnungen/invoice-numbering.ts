@@ -29,11 +29,11 @@ function assertContactCircle(perCustomer: boolean, kind: NumberKind, contactId: 
  * beim Zähler je Kunde (#1426).
  */
 export async function numbering(date: string, kind: NumberKind = "rechnung", contactId: string | null = null) {
-  const { format, running, perCustomer, circle, last } = await db.transaction(async (tx) => {
-    const { format, running, perCustomer } = await numberSettings(tx, kind);
+  const { format, running, monthly, perCustomer, circle, last } = await db.transaction(async (tx) => {
+    const { format, running, monthly, perCustomer } = await numberSettings(tx, kind);
     assertContactCircle(perCustomer, kind, contactId);
-    const circle = running ? 0 : kalenderjahr(date);
-    return { format, running, perCustomer, circle, last: await lastNumber(tx, kind, circle, contactId) };
+    const circle = await circleFor(tx, kind, date);
+    return { format, running, monthly, perCustomer, circle, last: await lastNumber(tx, kind, circle, contactId) };
   });
   const [contact] = contactId
     ? await db.select({ kundennummer: schema.contacts.kundennummer }).from(schema.contacts).where(eq(schema.contacts.id, contactId))
@@ -45,6 +45,7 @@ export async function numbering(date: string, kind: NumberKind = "rechnung", con
     format,
     running,
     perCustomer,
+    monthly,
     circle,
     last,
     next: formatDocumentNumber(format, date, last + 1, contact?.kundennummer ?? undefined),

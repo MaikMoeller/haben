@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LineState } from "../lib/editor-lines.ts";
+import { INVOICE_PREVIEW } from "../lib/vorschau.ts";
 import type { ArticleOption } from "./ArticleCombobox.tsx";
 
 type Auswahl = { articles: ArticleOption[]; onPick: (article: ArticleOption) => void };
@@ -11,6 +12,7 @@ vi.mock("../server/functions/contacts.ts", () => ({ getContactDetail: vi.fn(), s
 vi.mock("../server/functions/bankverbindungen.ts", () => ({ getBankverbindungAuswahl: vi.fn() }));
 vi.mock("../server/functions/company.ts", () => ({ getKontaktVorgaben: vi.fn() }));
 vi.mock("../server/functions/markenprofile.ts", () => ({ getMarkenprofilAuswahl: vi.fn() }));
+vi.mock("../server/functions/recurring.ts", () => ({ renderRecurringPreview: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ invalidate: async () => {} }),
@@ -51,6 +53,7 @@ vi.mock("./ArticleCombobox.tsx", () => ({
   },
 }));
 
+import type { DocumentPreview } from "./DocumentPreview.tsx";
 import { LinesCard } from "./LinesCard.tsx";
 import { RecurringForm, type RecurringValues } from "./RecurringForm.tsx";
 import { lineState, parseLine } from "./RecurringLines.tsx";
@@ -83,6 +86,15 @@ const vorlage = (patch: Partial<RecurringValues> = {}): RecurringValues => ({
   ...patch,
 });
 
+/** Ausgeblendet: Das Blatt prüft RecurringVorschau.test.ts */
+const vorschauAus = {
+  config: INVOICE_PREVIEW,
+  layoutRef: { current: null },
+  pinned: false,
+  overlayOpen: false,
+  paneMotion: null,
+} as unknown as DocumentPreview;
+
 const formular = (initial: RecurringValues, articles: ArticleOption[], language: "de" | "en" = "de") =>
   renderToStaticMarkup(
     createElement(RecurringForm, {
@@ -94,6 +106,7 @@ const formular = (initial: RecurringValues, articles: ArticleOption[], language:
       kleinunternehmer: false,
       busy: false,
       run: async () => true,
+      preview: vorschauAus,
       onSubmit: async () => undefined,
     }),
   );

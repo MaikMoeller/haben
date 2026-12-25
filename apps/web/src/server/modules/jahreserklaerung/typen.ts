@@ -26,6 +26,8 @@ export interface Issue {
   laufend?: true;
   /** Zeitraum der Umsatzsteuer für den Link („2025-Q4“); ohne Angabe leitet /umsatzsteuer auf den laufenden Zeitraum um */
   zeitraum?: string;
+  /** Jahr für den Link zu den Anlagen; ohne Angabe öffnet /anlagen das laufende */
+  jahr?: number;
 }
 
 export interface IssueOptions {
@@ -67,7 +69,10 @@ export interface EuerYear {
    * Übermittlung gekürzt werden.
    */
   tagespauschaleAusschluss: { betrag: Cents; monate: number[] };
-  /** Betrag der gebuchten Jahrespauschale des Jahres; `figures.arbeitszimmer` enthält sie zusammen mit den Belegen */
+  /**
+   * Betrag der gebuchten Jahrespauschale des Jahres. Mit ihr trägt `figures.arbeitszimmer` nur die Pauschale; die Belege
+   * stehen in `figures.arbeitszimmerNichtAbziehbar` (#2944).
+   */
   jahrespauschale: Cents;
 }
 

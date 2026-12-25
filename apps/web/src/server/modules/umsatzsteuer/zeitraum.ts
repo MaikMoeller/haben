@@ -16,8 +16,9 @@ import {
   type VatPeriod,
   kalenderjahr,
 } from "@haben/core";
-import { and, eq, gte, min, sql } from "drizzle-orm";
+import { and, eq, gte } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
+import { beginnDerBuecher } from "../buchhaltung/index.ts";
 import { type Company, kleinunternehmerHistory, lastDayOfMonth, loadCompany } from "../stammdaten/index.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { computeVatFigures } from "./vat-figures.ts";
@@ -46,10 +47,13 @@ export async function loadFrequencies(q: Db | Tx = db): Promise<VatFrequencySett
     .orderBy(schema.vatFrequencies.year, schema.vatFrequencies.fromMonth);
 }
 
-/** Erster Buchungsmonat (JJJJ-MM): davor war noch nichts in Haben; ohne Buchung der Monat von `today` (JJJJ-MM-TT) */
+/**
+ * Erster Buchungsmonat (JJJJ-MM): davor war noch nichts in Haben, eine stornierte Eröffnung zählt nicht (#3892); ohne
+ * Buchung der Monat von `today` (JJJJ-MM-TT)
+ */
 export async function ersterBuchungsmonat(today: string, q: Db | Tx = db): Promise<string> {
-  const first = await ersteBuchung(q);
-  return (first.date ?? today).slice(0, 7);
+  const { date } = await beginnDerBuecher(q);
+  return (date ?? today).slice(0, 7);
 }
 
 /**
@@ -138,26 +142,22 @@ export interface FrequencyOverview {
   inherited: boolean;
   /** Steuer des Vorjahres aus den Buchungen; null ohne Buchungen im Vorjahr */
   previousYearTax: Cents | null;
+  /** Jahr, in dem die Tätigkeit beginnt; null = unbekannt, ein älterer Betrieb */
+  taetigkeitAb: number | null;
   suggestion: FrequencySuggestion | null;
 }
 
 /**
- * Tag der ersten Buchung und ob es eine Eröffnungsbuchung gibt: Sie übernimmt Bestände eines älteren Betriebs, dann gibt
- * es kein Gründungsjahr in Haben. Die Sondervorauszahlung zählt anders (`beginnDerBuecher`).
+ * Einstellung und Vorschlag für ein Jahr, für die Seite der Voranmeldung. Beginn der Tätigkeit ist das Gründungsdatum der
+ * Firmendaten, Buchungen davor ändern ihn nicht (#3879); sonst die erste Buchung. Beginnen die Bücher mit einer Eröffnung,
+ * ist er unbekannt.
  */
-async function ersteBuchung(q: Db | Tx = db): Promise<{ date: string | null; eroeffnung: boolean }> {
-  const e = schema.journalEntries;
-  const [first] = await q.select({ date: min(e.date), eroeffnung: sql<boolean | null>`bool_or(${e.sourceType} = 'eroeffnung')` }).from(e);
-  return { date: first?.date ?? null, eroeffnung: Boolean(first?.eroeffnung) };
-}
-
-/** Einstellung und Vorschlag für ein Jahr, für die Seite der Voranmeldung */
-export async function frequencyOverview(year: number, settings?: VatFrequencySetting[]): Promise<FrequencyOverview> {
+export async function frequencyOverview(year: number, foundedOn: string | null, settings?: VatFrequencySetting[]): Promise<FrequencyOverview> {
   const all = settings ?? (await loadFrequencies());
-  const first = await ersteBuchung();
-  const firstEntry = first.date?.slice(0, 7) ?? null;
+  const beginn = await beginnDerBuecher();
+  const firstEntry = beginn.date?.slice(0, 7) ?? null;
   const hasPreviousYear = firstEntry !== null && kalenderjahr(firstEntry) < year;
-  const firstActivity = first.eroeffnung ? null : firstEntry;
+  const firstActivity = foundedOn?.slice(0, 7) ?? (beginn.eroeffnung ? null : firstEntry);
   const previousYearTax = hasPreviousYear ? await yearTax(year - 1) : null;
   return {
     year,
@@ -165,7 +165,8 @@ export async function frequencyOverview(year: number, settings?: VatFrequencySet
     frequency: frequencyAt(all, { year, month: 1 }),
     inherited: !all.some((s) => s.year === year) && all.some((s) => s.year < year),
     previousYearTax,
-    suggestion: suggestFrequency({ year, previousYearTax, firstActivity }),
+    taetigkeitAb: firstActivity === null ? null : kalenderjahr(firstActivity),
+    suggestion: suggestFrequency({ year, previousYearTax, firstActivity, firstEntry }),
   };
 }
 

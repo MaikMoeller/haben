@@ -196,6 +196,8 @@ const AUFLADUNG_NICHT_BUCHBAR =
   "In GmbH und UG ist eine Aufladung kein Aufwand, sondern eine Forderung an den Anbieter; die Zuordnungsart ist dort nicht möglich.";
 
 async function buchungsKostenstellen(tx: Tx, bank: LockedTransaction, { kind, kost1Id, kost2Id }: Part & z.infer<typeof allocationOptionsSchema>) {
+  // Beim Darlehen gilt die Vorgabe des Darlehens statt der des Kontos (darlehenBuchung, #3672)
+  if (kind === "darlehen") return undefined;
   if (!direktMitKostenstelle(kind)) {
     if (kost1Id || kost2Id) throw new BankError("Kostenstellen sind hier nur für direkt gebuchte Einnahmen und Ausgaben möglich.");
     return undefined;
@@ -261,7 +263,7 @@ export async function bookPart(
     description = `${label} · ${bank.counterpartyName || "Finanzamt"}`;
     target = { vatReturnId: part.vatReturnId };
   } else if (part.kind === "darlehen") {
-    ({ lines, description, target } = await darlehenBuchung(tx, company.kontenrahmen, bank, part.darlehen.loanId, part.darlehen.part, part.amount));
+    ({ lines, description, target } = await darlehenBuchung(tx, company.kontenrahmen, bank, part.darlehen.loanId, part.darlehen.part, part.amount, part));
   } else if (part.kind === "steuer") {
     ({ lines, description, target } = await steuerbuchung(tx, company, bank, part.steuer, part.amount));
   } else if (part.kind === "kategorie") {

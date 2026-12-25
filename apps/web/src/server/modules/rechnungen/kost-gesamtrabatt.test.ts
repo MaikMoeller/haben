@@ -306,6 +306,24 @@ describe.skipIf(!testDatabaseUrl)("Gesamtrabatt je Kostenstelle bei gegenläufig
     expect(await erloese()).toEqual({});
   });
 
+  it("Schlussrechnung in Fremdwährung: gegenläufige Kostenstellen im Satz des Abzugs, aufgeteilt in der Belegwährung", async () => {
+    await firma(u, { kontenrahmen: "SKR03", versteuerung: "soll" });
+    const art: Belegart = { currency: "CHF", exchangeRate: "0.8" };
+    const a = await beleg([{ netto: 45_000, satz: 1900 }], { ...art, discount: null, variant: "abschlag", advanceType: "teilleistung" });
+    const vorher = await erloese();
+    const schluss = await beleg(
+      [
+        { netto: -100_000, satz: 1900 },
+        { netto: 300_000, satz: 1900, kost1: "LEHRE" },
+      ],
+      { ...art, datum: "2026-10-05", variant: "schluss", deducts: [a.id] },
+    );
+    // Nach Rabatt −900 und 2.700 CHF, vom Abzug über 450 CHF −225 und 675: Rest −675 und 2.025 CHF zu 0,8
+    expect(await erloese()).toEqual({ "19 % LEHRE": 253_125, "19 % ohne": vorher["19 % ohne"]! - 84_375 });
+    await u.invoices.cancelInvoice(actor, schluss.id, "2026-10-12");
+    expect(await erloese()).toEqual(vorher);
+  });
+
   it("Rechnungsaustausch: Ein Ersatz mit Positionsrabatt statt Gesamtrabatt trüge andere Beträge als eine frühere Buchung", async () => {
     const original = await beleg(gegenlaeufig);
     await wieFrueherGebucht([[90_000, 100_000]]);

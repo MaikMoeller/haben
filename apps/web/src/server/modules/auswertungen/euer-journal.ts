@@ -8,6 +8,7 @@ import { bloecke, buchungen, type EuerBeitraege, buchungenJe, melden, meldenVerr
 import { belegNebenbuecher } from "./euer-journal-nebenbuch.ts";
 import { belegZahlungsHistorie } from "./euer-belegzahlungen.ts";
 import { importAnteile } from "./euer-import.ts";
+import { umgebuchteVortragssteuer } from "./euer-import-steuer.ts";
 import { dazu, type EuerLauf, type Verrechnung, wirkung, wirkungVerrechnung, type Ziel } from "./euer-journal-wirkung.ts";
 import { belegKategorieSql } from "../../db/beleg-kategorie.ts";
 import { rechnungenVorWechsel } from "./regel-vor-wechsel.ts";
@@ -167,6 +168,7 @@ export async function euerAusJournal(
     q,
     kuMonate,
     importiert,
+    vortragssteuer: await umgebuchteVortragssteuer(q, year),
     zielVon,
     anlageDarlehen,
     gebuchtVon,

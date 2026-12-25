@@ -1,3 +1,4 @@
+import { ggt, rundeBruch, summeBruch, type Bruch } from "./bruch.ts";
 import { anteilInCent, roundHalfAwayFromZero, splitPrivateShare, type BasisPoints, type Cents, type Prozent } from "./money.ts";
 import { PRIVATENTNAHME } from "./kontenplan.ts";
 import type { TaxShare } from "./steueranteile.ts";
@@ -52,19 +53,7 @@ export function bruttoAnteile(betrag: NettoSteuer, privateShare: Prozent): { bus
 /** Der private Anteil einer Position: ein Prozentsatz oder ein Anteil an einem Betrag (B2), noch ungerundet (#3035) */
 export type Privatanteil = { prozent: Prozent } | { teil: Cents; gesamt: Cents };
 
-/** Ein genauer Anteil als Bruch; das Vorzeichen steht im Zähler */
-interface Bruch {
-  zaehler: bigint;
-  nenner: bigint;
-}
-
 const betragsGanz = (n: number) => BigInt(Math.abs(n));
-
-/** Kaufmännisch gerundet: halbe Cent vom Null weg */
-const rundeBruch = ({ zaehler, nenner }: Bruch): Cents =>
-  Number((zaehler < 0n ? -1n : 1n) * ((2n * (zaehler < 0n ? -zaehler : zaehler) + nenner) / (2n * nenner)));
-
-const ggt = (a: bigint, b: bigint): bigint => (b === 0n ? a : ggt(b, a % b));
 
 /**
  * Der genaue Anteil eines Betrags (#3035). Beim Verhältnis zählt der Betrag ohne Vorzeichen (bruttoAnteileNachBetrag);
@@ -78,12 +67,6 @@ function bruchVon(anteil: Privatanteil, cents: Cents): Bruch {
 
 /** Der gerundete Anteil eines Betrags, wie ihn eine einzelne Position trägt */
 const anteilVon = (anteil: Privatanteil, cents: Cents): Cents => rundeBruch(bruchVon(anteil, cents));
-
-/** Die Summe genauer Anteile, auf einen gemeinsamen Nenner gebracht */
-function summeBruch(bruche: readonly Bruch[]): Bruch {
-  const nenner = bruche.reduce((d, b) => (d / ggt(d, b.nenner)) * b.nenner, 1n);
-  return { zaehler: bruche.reduce((summe, b) => summe + b.zaehler * (nenner / b.nenner), 0n), nenner };
-}
 
 /** Eine Zeile einer Rundungsgruppe: ihr genauer Anteil, ihr Betrag (entscheidet den Gleichstand) und ihr Bereich */
 interface Restzeile {

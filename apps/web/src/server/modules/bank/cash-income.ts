@@ -16,7 +16,8 @@ import type { Tx } from "../../db/index.ts";
 import { openBooks, post } from "../buchhaltung/index.ts";
 import { loadCostCenterCodes, ohneSphaere, SPHAERE_ANLEGEN, type CostCenterCodes } from "../kostenstellen/index.ts";
 import { kleinunternehmerForMonth } from "../stammdaten/index.ts";
-import { CashError, lockCash, nextNumber, type CashEntry } from "./cash.ts";
+import { CashError, nextNumber, type CashEntry } from "./cash.ts";
+import { lockCash } from "./cash-lock.ts";
 
 /*
  * Bareinnahme ohne Rechnung im Kassenbuch (#276), etwa die Tagessumme eines Marktstands: Kasse an Erlöse mit der

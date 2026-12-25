@@ -1,0 +1,63 @@
+/* Seite „Entwürfe freigeben“ (#2638) */
+/* Die Raster richten sich nach der Breite der Tabelle, nicht des Fensters (DESIGN.md, „Listen aus Zeilen im Raster“) */
+.freigabe-tabelle {
+  container-type: inline-size;
+}
+/* Volle Tabelle ab 780 px: feste Spalten 538 px, Abstände und Innenrand rund 80 px, bleiben für den Kunden mindestens 160 px */
+.freigabe-zeile {
+  grid-template-columns: 28px minmax(160px, 1fr) 170px 110px 110px 120px;
+}
+.freigabe-zeile > *,
+.freigabe-grund > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.freigabe-grund {
+  grid-template-columns: minmax(160px, 1fr) minmax(0, 2fr);
+  padding-block: 8px;
+}
+/* Ohne Netto und Steuer, die Summen stehen darüber */
+@container (max-width: 779px) {
+  .freigabe-zeile {
+    grid-template-columns: 28px minmax(160px, 1fr) 150px 110px;
+  }
+  .freigabe-zeile > :nth-child(4),
+  .freigabe-zeile > :nth-child(5) {
+    display: none;
+  }
+}
+@container (max-width: 519px) {
+  .freigabe-zeile {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    padding-block: 8px;
+  }
+  .freigabe-zeile > :nth-child(3) {
+    display: none;
+  }
+  .freigabe-grund {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .freigabe-grund.head > :last-child {
+    display: none;
+  }
+}
+.freigabe-fortschritt progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent);
+}
+.freigabe-summe {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.freigabe-summe dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.freigabe-summe dd {
+  margin: 0;
+  font-weight: 500;
+}

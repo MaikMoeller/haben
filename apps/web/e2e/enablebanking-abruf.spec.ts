@@ -13,8 +13,9 @@ import { gehe, mitServerAufrufen } from "./warten.ts";
  * Kontoabruf über Enable Banking (#2099) in eigener, leerer Datenbank (Projekt „enablebanking-abruf“, e2e/durchlaeufe.ts):
  * Zugang speichern, bei der Bank ablehnen und freigeben, danach „Jetzt abrufen“ an der Zeile unter Verbindungen und im
  * Seitenkopf der Bankseite sowie „Alle abrufen“ an beiden Orten, ohne dass etwas doppelt ankommt (den Knopf am Status
- * „Veraltet“ prüfen die Tests nicht); ein Konto mit Umsätzen aus einer Datei, eine widerrufene Zustimmung und Trennen. Die API
- * baut enablebanking-attrappe.ts nach. Die Wahl unter mehreren Konten prüft eb-kontenwahl.spec.ts.
+ * „Veraltet“ prüfen die Tests nicht); ein Konto mit Umsätzen aus einer Datei, eine widerrufene Zustimmung, Trennen und eine
+ * gelungene Freigabe nach abgelehnten (#3964). Die API baut enablebanking-attrappe.ts nach. Die Wahl unter mehreren Konten
+ * prüft eb-kontenwahl.spec.ts.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -358,4 +359,51 @@ test("Trennen beendet die Zustimmung bei Enable Banking, die Umsätze bleiben un
   expect(api.anfragen).toEqual(["DELETE /sessions Testbank"]);
   expect(api.sitzungen().map((s) => s.bank)).toEqual(["Zweitbank"]);
   expect(await umsaetzeInHaben(GIRO)).toEqual(vorher);
+});
+
+test("Nach abgelehnter Freigabe steht je Bank höchstens eine Zeile mit dem Grund da, nach gelungener nur noch die Verbindung (#3964)", async () => {
+  const fehlgeschlagen = zeile("kein Konto in Haben");
+  const konto = zeile("Testbank Girokonto …9890");
+  /** An der fehlgeschlagenen Zeile, wie im Issue */
+  async function neuAnmelden(wahl: "Freigeben" | "Ablehnen", ergebnis: "ok" | "fehler") {
+    await fehlgeschlagen.getByRole("button", { name: "Neu anmelden" }).click();
+    await beiDerBank(wahl, ergebnis);
+    await zuVerbindungen();
+  }
+  async function nurDieVerbindung() {
+    await expect(konto.locator(".verbindung-kennung")).toHaveText("Testbank · Abruf · DE12 …9890");
+    await expect(konto.locator(".spalte-status")).toHaveText("Aktiv");
+    await expect(zeile("Testbank")).toHaveCount(1);
+    await expect(fehlgeschlagen).toHaveCount(0);
+    expect(
+      api
+        .sitzungen()
+        .map((s) => s.bank)
+        .sort(),
+    ).toEqual(["Testbank", "Zweitbank"]);
+  }
+
+  // „Neu anmelden“ an der fehlgeschlagenen Zeile: erst noch einmal abgelehnt, dann freigegeben
+  await zuVerbindungen();
+  await zurBank("Testbank");
+  await beiDerBank("Ablehnen", "fehler");
+  await zuVerbindungen();
+  await expect(fehlgeschlagen).toHaveCount(1);
+  await neuAnmelden("Ablehnen", "fehler");
+  await expect(fehlgeschlagen).toHaveCount(1);
+  await expect(fehlgeschlagen.locator(".spalte-status")).toContainText("Die Freigabe wurde bei der Bank abgelehnt.");
+  await neuAnmelden("Freigeben", "ok");
+  await nurDieVerbindung();
+
+  // Erneuern abgelehnt: Die bisherige Verbindung bleibt daneben aktiv, bis „Bank hinzufügen“ gelingt
+  await konto.getByRole("button", { name: "Weitere Aktionen für Testbank Girokonto …9890" }).click();
+  await page.getByRole("menuitem", { name: "Neu anmelden" }).click();
+  await beiDerBank("Ablehnen", "fehler");
+  await zuVerbindungen();
+  await expect(fehlgeschlagen).toHaveCount(1);
+  await expect(konto.locator(".spalte-status")).toHaveText("Aktiv");
+  await zurBank("Testbank");
+  await beiDerBank("Freigeben", "ok");
+  await zuVerbindungen();
+  await nurDieVerbindung();
 });

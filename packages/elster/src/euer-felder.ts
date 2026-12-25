@@ -66,6 +66,8 @@ export interface EuerFigures {
   verpflegung?: Cents;
   /** Aufwendungen für ein häusliches Arbeitszimmer, abziehbarer Anteil (E6003101) */
   arbeitszimmer?: Cents;
+  /** Tatsächliche Aufwendungen neben der Jahrespauschale (E6005102); nur zur Information, nicht in den Betriebsausgaben (#2944) */
+  arbeitszimmerNichtAbziehbar?: Cents;
   tagespauschale?: Cents;
   kfzLeasing?: Cents;
   kfzSteuerVersicherung?: Cents;
@@ -145,6 +147,7 @@ export const EUER_FIELDS: Record<
   | "kleinunternehmerAbzuege"
   | "bewirtungNichtAbziehbar"
   | "geschenkeNichtAbziehbar"
+  | "arbeitszimmerNichtAbziehbar"
   | "gewerbesteuerNichtAbziehbar"
   | "entnahmen"
   | "einlagen",
@@ -219,6 +222,9 @@ export const EUER_FIELDS: Record<
   // Schema E77-2023 bis E77-2026 im Dokumentationspaket von ERiC 45.2.6.0: /EUER/BAus/Beschr_abziehbar/Nicht_abziehbar/
   // Geschenke/Sum/E6004001, Kz 164, Zeile 62, ohne Vorzeichen; Plausibilitätsregel 600614 zählt es nicht zur Summe (#2474)
   geschenkeNichtAbziehbar: { kz: "E6004001", label: "Geschenke (nicht abziehbar)" },
+  // Schema E77-2023 bis E77-2025: /EUER/BAus/Beschr_abziehbar/Nicht_abziehbar/Arbeitszimmer/Sum/E6005102, Kz 162, darf negativ sein;
+  // Zeile 63 (2023), 65 (2024, 2025), 66 (2026). Plausibilitätsregel 600614 zählt es nicht zur Summe (#2944)
+  arbeitszimmerNichtAbziehbar: { kz: "E6005102", label: "Aufwendungen für ein häusliches Arbeitszimmer (nicht abziehbar)" },
   // Schema E77-2023 bis E77-2026: /EUER/BAus/Beschr_abziehbar/Nicht_abziehbar/Sonst/Sum/E6004301, darf negativ sein
   gewerbesteuerNichtAbziehbar: {
     kz: "E6004301",

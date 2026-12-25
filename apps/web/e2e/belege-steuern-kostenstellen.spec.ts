@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { text } from "node:stream/consumers";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
 import { abzugEinspielen } from "./abzug.ts";
@@ -816,8 +817,65 @@ test("Dauerbeleg: Eigenes Konto je Position wählen, der gleiche Satz neben der 
   }
 });
 
+test("Kostenstellen auswerten: KOST1 und KOST2 gemeinsam filtern, alle Zeiträume, CSV (#3669)", async () => {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-kost-auswertung', true)`;
+      await tx`insert into cost_centers (dimension, code, name, created_by)
+        values ('kost1', 'AUSW1', 'Werkstatt', 'e2e-kost-auswertung'), ('kost2', 'AUSW2', 'Projekt Nord', 'e2e-kost-auswertung')`;
+      const [firma] = await tx<{ kontenrahmen: "SKR03" | "SKR04" }[]>`select kontenrahmen from company`;
+      const [aufwand, bank] = firma!.kontenrahmen === "SKR03" ? ["4970", "1200"] : ["6855", "1800"];
+      for (const [datum, text, kost2] of [
+        ["2024-05-02", "Projektmaterial 2024", "AUSW2"],
+        ["2024-06-03", "Werkstattbedarf 2024", null],
+      ] as const) {
+        const [buchung] = await tx<{ id: string }[]>`insert into journal_entries (date, description, source_type, source_id, kontenrahmen)
+          values (${datum}, ${text}, 'manuell', gen_random_uuid(), ${firma!.kontenrahmen}) returning id`;
+        await tx`insert into journal_lines (entry_id, account, debit, credit, kost1, kost2) values
+          (${buchung!.id}, ${aufwand!}, 5000, 0, 'AUSW1', ${kost2}), (${buchung!.id}, ${bank!}, 0, 5000, null, null)`;
+        await tx`update journal_entries set locked_at = now() where id = ${buchung!.id}`;
+      }
+    });
+  } finally {
+    await sql.end();
+  }
+
+  await go("/auswertungen?kostenstellen=ja");
+  await page.getByLabel("Zeitraum", { exact: true }).selectOption("alle");
+  await expect(page.getByRole("heading", { name: "Kostenstellen Alle Zeiträume" })).toBeVisible();
+  await expect(page.getByLabel("Jahr", { exact: true })).toBeDisabled();
+  await pickOption(page.getByLabel("KOST1", { exact: true }), "AUSW1 · Werkstatt");
+  const buchungen = page.getByRole("region", { name: "Buchungen" });
+  await expect(buchungen.getByRole("row")).toHaveCount(3);
+  await pickOption(page.getByLabel("KOST2", { exact: true }), "Ohne Kostenstelle");
+  await expect(buchungen.getByRole("row")).toHaveCount(2);
+  await expect(buchungen.getByRole("row").nth(1)).toContainText("Werkstattbedarf 2024");
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "CSV", exact: true }).click();
+  const csv = await text(await (await download).createReadStream());
+  expect(csv).toContain("KOST1;AUSW1 · Werkstatt");
+  expect(csv).toContain("2024-06-03;Werkstattbedarf 2024");
+  expect(csv).not.toContain("Projektmaterial 2024");
+
+  await pickOption(page.getByLabel("KOST1", { exact: true }), "Alle KOST1");
+  await pickOption(page.getByLabel("KOST2", { exact: true }), "Alle KOST2");
+  await page.getByLabel("Zeitraum", { exact: true }).selectOption("frei");
+  const frei = page.getByRole("form", { name: "Freier Zeitraum" });
+  await frei.getByLabel("Von", { exact: true }).fill("01.06.2024");
+  await frei.getByLabel("Bis", { exact: true }).fill("31.05.2024");
+  await frei.getByRole("button", { name: "Anzeigen" }).click();
+  await expect(frei.getByRole("alert")).toHaveText("Bis liegt vor Von.");
+  await frei.getByLabel("Von", { exact: true }).fill("01.05.2024");
+  await frei.getByLabel("Bis", { exact: true }).fill("31.05.2024");
+  await frei.getByRole("button", { name: "Anzeigen" }).click();
+  await expect(page.getByRole("row", { name: /AUSW2 · Projekt Nord/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /^AUSW1 · Werkstatt Ohne Kostenstelle/ })).toHaveCount(0);
+});
+
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
-  await ohneAxeVerstoesse(page, ["/belege", "/einstellungen?bereich=konten"]);
+  await ohneAxeVerstoesse(page, ["/belege", "/einstellungen?bereich=konten", "/auswertungen?kostenstellen=ja&zeitraum=alle&kost1=AUSW1"]);
 });
 
 test("Keine Fehler im Browser", async () => {

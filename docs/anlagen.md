@@ -26,14 +26,25 @@ Im Abschnitt **Anlage** kannst du eingerichtete Kostenstellen für KOST1 und KOS
 | Fahrzeug | linear, 6 Jahre | 0320 / 0520 | 4832 / 6222 |
 | Computer, Hardware und Software | Nutzungsdauer 1 Jahr | 0420 / 0650 | 4830 / 6220 |
 | Büromöbel und Büroeinrichtung | linear, 13 Jahre | 0420 / 0650 | 4830 / 6220 |
-| Sonstige Betriebs- und Geschäftsausstattung | linear, Nutzungsdauer selbst eintragen | 0490 / 0690 | 4830 / 6220 |
-| Sonstige Transportmittel (z. B. Anhänger, Lastenrad, Boot) | linear, Nutzungsdauer selbst eintragen | 0380 / 0560 | 4832 / 6222 |
+| Sonstige Betriebs- und Geschäftsausstattung | linear, Nutzungsdauer aus der Tabelle suchen oder eintragen | 0490 / 0690 | 4830 / 6220 |
+| Sonstige Transportmittel (z. B. Anhänger, Lastenrad, Boot) | linear, Nutzungsdauer aus der Tabelle suchen oder eintragen | 0380 / 0560 | 4832 / 6222 |
 
-Die Vorschläge folgen der amtlichen AfA-Tabelle. Du kannst Abschreibung und Nutzungsdauer ändern.
+Die Vorschläge für Fahrzeuge und Büromöbel stehen so in der amtlichen AfA-Tabelle; für Computer gilt sie [seit 2021 nicht mehr](#nutzungsdauer-aus-der-afa-tabelle). Du kannst Abschreibung und Nutzungsdauer ändern.
+
+### Nutzungsdauer aus der AfA-Tabelle
+
+Unter **Nutzungsdauer in Jahren** kannst du in der Anlage und im Beleg die amtliche Tabelle durchsuchen: Tipp bei **Eintrag in der AfA-Tabelle** das Wirtschaftsgut ein, etwa „Regal“ oder „Anhänger“, und wähle einen Treffer.
+
+- **Leeres Feld oder Vorschlag:** Haben trägt die Jahre der Tabelle ein. Du kannst sie ändern.
+- **Eigener Wert:** bleibt stehen, wenn du ihn eingetippt hast. Unter der Suche steht, was die Tabelle sagt; mit **übernehmen** trägst du es ein.
+- **Computer und Zubehör:** Die 3 Jahre der Tabelle gelten nur für Wirtschaftsjahre bis 2020 ([BMF-Schreiben vom 22.02.2022](https://betriebs-berater.ruw.de/news/media/2/BMF-22.2.22-15571.pdf), Rz. 8). Haben trägt sie nicht ein und nimmt einen Vorschlag, der noch im Feld steht, heraus. Nimm die Abschreibung **Computer und Software (Nutzungsdauer 1 Jahr)**; eine längere Nutzungsdauer trägst du selbst ein.
+- **Mehrere Treffer:** Ein Wort wie „Regal“ steht nicht in der Tabelle, Haben ordnet es passenden Einträgen zu. Wähle den, der zum Einsatz passt: Büro, Laden oder Lager.
+
+Quelle ist die [AfA-Tabelle für die allgemein verwendbaren Anlagegüter](https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Steuern/Weitere_Steuerthemen/Betriebspruefung/AfA-Tabellen/Ergaenzende-AfA-Tabellen/AfA-Tabelle_AV.pdf?__blob=publicationFile) (BMF-Schreiben vom 15.12.2000, BStBl I 2000, 1532; für Anschaffungen ab 2001, Stand Dezember 2026). Sie ist in Haben enthalten, die Suche fragt nichts im Internet ab. Es fehlen die Abschnitte 1 und 2 mit Gebäuden und Grundstückseinrichtungen. Wirtschaftsgüter daraus, etwa Bierzelte oder Zäune, schlägst du in der verlinkten Tabelle nach. Steht dein Wirtschaftsgut auch in der AfA-Tabelle deiner Branche, gilt deren Wert; diese Tabellen kennt Haben nicht.
 
 **Sonstige Transportmittel** sind bewegliche Transportmittel, die kein Pkw oder Lkw sind, etwa Anhänger, Lastenräder, Boote oder Gabelstapler:
 
-- **Nutzungsdauer:** trägst du für das einzelne Wirtschaftsgut nach der AfA-Tabelle ein (Anhänger etwa 11 Jahre, Fahrräder 7 Jahre); die sechs Jahre für Pkw schlägt Haben hier nicht vor.
+- **Nutzungsdauer:** suchst du für das einzelne Wirtschaftsgut [in der AfA-Tabelle](#nutzungsdauer-aus-der-afa-tabelle) (Anhänger 11 Jahre, Fahrräder 7 Jahre); die sechs Jahre für Pkw schlägt Haben hier nicht vor.
 - **Nur für die Art Fahrzeug** gibt es die Privatnutzung nach der Listenpreismethode und die AfA für Elektrofahrzeuge (§ 7 Abs. 2a EStG). Für Fahrräder und E-Bikes gibt es die [Umsatzsteuer auf die Privatnutzung](#private-nutzung-von-fahrrädern-und-e-bikes).
 - **Sonst wie jede Anlage:** Zugang, AfA, Abgang und Verkauf; in der Anlage AVEÜR stehen sie bei den übrigen beweglichen Wirtschaftsgütern, in der E-Bilanz unter „sonstige Transportmittel“.
 
@@ -53,6 +64,16 @@ GWG und Sammelposten prüft Haben gegen die Grenzen, wenn die Anlage entsteht. M
 - **Investitionsabzugsbetrag:** Die Herabsetzung mindert auch den Betrag für die Grenzen (§ 7g Abs. 2 Satz 3 EStG); geprüft wird beim Zuordnen.
 
 Kleine Anschaffungen bis 800 € netto kannst du weiter mit der Kategorie **Hardware (GWG bis 800 € netto)** als Ausgabe buchen, ohne Eintrag im Anlagenverzeichnis.
+
+### Sammelposten: eine Wahl für das ganze Jahr
+
+Bildest du einen Sammelposten, gehört alles hinein, was du im selben Wirtschaftsjahr für über 250 € bis 1.000 € netto angeschafft hast und was man allein nutzen kann ([§ 6 Abs. 2a Satz 5 EStG](https://www.gesetze-im-internet.de/estg/__6.html)). Bis 250 € netto darfst du daneben sofort absetzen. Ist etwas in diesem Rahmen anders abgeschrieben, nennt Haben die betroffenen Anschaffungen unter **Anlagen** und in der [Jahreserklärung](jahreserklaerung.md). Der Hinweis sperrt nichts: Ob man etwas allein nutzen kann, weiß Haben nicht.
+
+- **Computer und Software** zählen trotz der Nutzungsdauer von einem Jahr mit, denn die Nutzungsdauer spielt beim Sammelposten keine Rolle ([BMF-Schreiben vom 30.09.2010](https://esth.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-16/IX/anhang-16-IX.html), Rn. 11 und 15). Nicht hinein gehören Software über 800 € netto ([R 5.5 Abs. 1 EStR](https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/3-Gewinn-4-7i/Paragraf-5/r-5-5.html)) und Geräte, die nur am Computer laufen, etwa ein reiner Drucker. Haben kann beides nicht unterscheiden: mit Steuerberatung abstimmen.
+- **Kategorie Hardware:** Auch gebuchte Belege zählen, je Position über 250 € netto. Stehen mehrere Geräte in einer Position, sieht Haben die einzelnen Preise nicht; eine Gutschrift hebt den Kauf im Vergleich nicht auf.
+- **Mehrere Betriebe:** Haben vergleicht je Betrieb, weil das BMF-Schreiben den Sammelposten je Bilanz bzw. EÜR vorsieht (Rn. 9). Für mehrere Betriebe einer Person steht das dort nicht ausdrücklich: mit Steuerberatung abstimmen.
+- **Nicht verglichen** werden Anlagen, die du erst nach dem Jahr der Anschaffung aus einem anderen Programm übernommen hast, stornierte Belege und was im Jahr der Anschaffung schon wieder abging (Rn. 10). Auch Belege, die im alten Programm schon bezahlt waren, vergleicht Haben nicht: Als Beleg übernimmt es nur [offene Posten](umzug.md#schritt-3-offene-posten-übernehmen).
+- **Ohne Vorsteuerabzug und ohne Beleg** rechnet Haben für den Vergleich 19 % Umsatzsteuer aus den Anschaffungskosten heraus. Bei 7 % oder ohne Umsatzsteuer kann der Hinweis deshalb fehlen oder zu viel nennen.
 
 ## Degressive AfA
 

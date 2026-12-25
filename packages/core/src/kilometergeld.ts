@@ -13,6 +13,8 @@ export interface KilometergeldAnbieter {
   satz(datum: string, fahrzeug: string): { satz: Cents; stand: string } | null;
   /** Hinweis über dem Formular für Fahrten */
   hinweis: string;
+  /** Kurztext unter der Kachel „Fahrten“ */
+  kurz: string;
 }
 
 /**
@@ -34,6 +36,7 @@ export const kilometergeldDE: KilometergeldAnbieter = {
     `Fahrten zu Kunden, Terminen und auf Geschäftsreisen mit deinem privaten Fahrzeug: ${formatEuro(KM_SATZ_DE.pkw ?? 0)} je gefahrenem Kilometer mit dem Auto, ` +
     `${formatEuro(KM_SATZ_DE.andere ?? 0)} mit Motorrad oder Roller. Arbeitest du dauerhaft beim selben Kunden, kann dort eine Betriebsstätte entstehen; dann zählen ` +
     "die Wege dorthin als „Wege zur Betriebsstätte“ mit der Entfernungspauschale, nicht mit dem Kilometersatz.",
+  kurz: `${formatEuro(KM_SATZ_DE.pkw ?? 0)} je km mit dem Auto`,
 };
 
 export function fahrzeugLabel(anbieter: KilometergeldAnbieter, id: string): string {

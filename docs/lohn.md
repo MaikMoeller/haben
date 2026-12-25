@@ -148,6 +148,7 @@ Der Zeitraum richtet sich nach der Lohnsteuer des Vorjahres (§ 41a Abs. 2 EStG)
 Die Pauschsteuer im Minijob zählt dabei nicht mit; sie geht an die Minijob-Zentrale.
 
 - **Vorschlag:** Haben schlägt den Zeitraum vor und nennt den Grund. Bestand der Betrieb nicht das ganze Vorjahr, rechnet es die Lohnsteuer auf ein Jahr um (§ 41a Abs. 2 Satz 3 und 4 EStG); ohne Grundlage gilt der Kalendermonat (§ 41a Abs. 2 Satz 1 EStG).
+- **Beginn des Betriebs:** die erste Buchung in Haben. Beginnen deine Buchungen mit einer [Eröffnungsbuchung](gmbh-abschluss.md#saldenvortrag-und-eröffnung-gmbh-und-ug), bestand er schon vorher. Eine stornierte Eröffnung und die Eröffnungsbilanz beim [Wechsel von der EÜR zur Bilanz](einrichtung.md#gewinnermittlung-eür-oder-bilanz) zählen nicht. Das Gründungsdatum zählt hier auch nicht, denn das Gesetz stellt auf die Betriebsstätte ab, nicht auf das Unternehmen (§ 41a Abs. 2 Satz 3 und 4 EStG).
 - **Festlegen:** Maßgeblich ist, was das Finanzamt festlegt: Unter **Anmeldungszeitraum** stellst du ihn je Jahr ein. Passt eine schon gesendete Anmeldung nicht zum neuen Zeitraum, lehnt Haben die Änderung ab.
 
 ### Was in die Anmeldung geht
@@ -340,6 +341,8 @@ Für 2025 übermittelst du die Bescheinigung in Haben über ERiC. Ab 2026 gibst 
 ### Ausdruck
 
 **Entwurf des Ausdrucks (PDF)** zeigt die Werte vor der Übermittlung, quer mit „Entwurf“ beschriftet. Nach der Übermittlung oder dem Vermerk gibst du dem Arbeitnehmer den **Ausdruck für den Arbeitnehmer** mit Tag der Übermittlung und Transferticket (§ 41b Abs. 1 Satz 3 EStG).
+
+Die Datei heißt `Lohnsteuerbescheinigung-<Jahr>-<Vorname>-<Nachname>-<Firma>.pdf`, mit dem Firmennamen, der auch im Ausdruck steht; ein Entwurf endet auf `-Entwurf.pdf`, ohne die Firma.
 
 ### Korrektur und Storno
 

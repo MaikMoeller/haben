@@ -13,12 +13,13 @@ export interface KostenstellenEuerZeile extends EuerSummenzeile {
   buchungsdatum: string | null;
   text: string;
   konto: string | null;
-  code: string | null;
+  kost1: string | null;
+  kost2: string | null;
   belegId: string | null;
 }
 
 /** Verwendet die gerundeten Beträge der EÜR. Nur der Kontennachweis gibt eine belegte KOST-Zuordnung vor. */
-function beitragJeKostenstelle(quelle: Quelle, beitrag: EuerAusJournal, dimension: "kost1" | "kost2", zeilen: KostenstellenEuerZeile[]) {
+function beitragJeKostenstelle(quelle: Quelle, beitrag: EuerAusJournal, zeilen: KostenstellenEuerZeile[]) {
   const grundlage = {
     buchungId: quelle.sourceType === "verrechnung" ? null : quelle.id,
     datum: quelle.date,
@@ -27,7 +28,7 @@ function beitragJeKostenstelle(quelle: Quelle, beitrag: EuerAusJournal, dimensio
     belegId: quelle.sourceType === "verrechnung" ? quelle.documentId : null,
   };
   for (const teil of beitragsTeile(beitrag)) {
-    zeilen.push({ ...grundlage, key: teil.key, art: euerZeilenart(teil.key), betrag: teil.betrag, konto: teil.konto, code: teil[dimension] });
+    zeilen.push({ ...grundlage, key: teil.key, art: euerZeilenart(teil.key), betrag: teil.betrag, konto: teil.konto, kost1: teil.kost1, kost2: teil.kost2 });
   }
 }
 
@@ -35,7 +36,7 @@ function beitragJeKostenstelle(quelle: Quelle, beitrag: EuerAusJournal, dimensio
  * Das wirksame Datum kommt aus derselben EÜR wie die Beträge (§ 11 EStG, https://www.gesetze-im-internet.de/estg/__11.html).
  * Der Jahresabgleich ergänzt nur EÜR-Beträge ohne den einzelnen Zahlungsbezug.
  */
-export async function kostenstellenEuer(von: string, bis: string, dimension: "kost1" | "kost2", q: Db | Tx) {
+export async function kostenstellenEuer(von: string, bis: string, q: Db | Tx) {
   const jahr = kalenderjahr(von);
   const zeilen: KostenstellenEuerZeile[] = [];
   const journal = await euerAusJournal(
@@ -43,7 +44,7 @@ export async function kostenstellenEuer(von: string, bis: string, dimension: "ko
     q,
     false,
     (quelle, beitrag) => {
-      if (quelle.date >= von && quelle.date <= bis) beitragJeKostenstelle(quelle, beitrag, dimension, zeilen);
+      if (quelle.date >= von && quelle.date <= bis) beitragJeKostenstelle(quelle, beitrag, zeilen);
     },
     true,
   );
@@ -52,7 +53,17 @@ export async function kostenstellenEuer(von: string, bis: string, dimension: "ko
   if (von === ganzesJahr.von && bis === ganzesJahr.bis) {
     const ergebnis = await euerAusDemJournal(jahr, q, { journal });
     for (const zeile of euerAbschlussDifferenzen(euerBeitragszeilen(journal.summe), ergebnis)) {
-      zeilen.push({ ...zeile, buchungId: null, datum: null, buchungsdatum: null, text: "EÜR-Jahreswert", konto: null, code: null, belegId: null });
+      zeilen.push({
+        ...zeile,
+        buchungId: null,
+        datum: null,
+        buchungsdatum: null,
+        text: "EÜR-Jahreswert",
+        konto: null,
+        kost1: null,
+        kost2: null,
+        belegId: null,
+      });
     }
   }
   return zeilen;

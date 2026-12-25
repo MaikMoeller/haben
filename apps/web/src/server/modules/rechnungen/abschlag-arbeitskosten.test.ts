@@ -158,6 +158,21 @@ describe.skipIf(!testDatabaseUrl)("§ 35a EStG auf Abschlägen aus dem Zahlungsp
     expect(ohneNbsp(storno.xml)).not.toContain("Davon entfallen");
   }, 60_000);
 
+  it("mindert den Anteil des Abschlags um den seiner festgeschriebenen Korrektur (#3861)", async () => {
+    const quote = await angebot();
+    const abschlag = await invoices.finalizeInvoice(actor, (await plan.abschlagFromPlan(actor, quote.id, "2026-10-10", 0, null)).id, kleinunternehmerStand);
+    // Die Arbeit zu 7 % nimmt die Korrektur zurück: 270 € + 7 % = 288,90 €, es bleiben 1.927,80 €
+    const { lines } = (await invoices.getInvoice(abschlag.id))!;
+    const korrektur = await invoices.createCorrection(actor, abschlag.id, "2026-10-20", {
+      kind: "positionen",
+      lineIds: lines.filter((l) => l.taxRate === 700 && l.arbeitskosten).map((l) => l.id),
+    });
+    await invoices.finalizeInvoice(actor, korrektur.id, kleinunternehmerStand);
+    const schluss = await quotes.quoteToInvoice(actor, quote.id, "2026-12-01", "schluss");
+    const fest = await invoices.finalizeInvoice(actor, schluss.id, kleinunternehmerStand);
+    expect(ohneNbsp(fest.xml)).toContain("Davon entfallen 1.927,80 € auf die Abschlagsrechnungen und 5.461,20 € auf diese Rechnung.");
+  }, 60_000);
+
   it("die Vorschau im Editor nennt in der Schlussrechnung den Anteil der Abschläge wie das PDF", async () => {
     const preview = await import("./document-preview.ts");
     const quote = await angebot();

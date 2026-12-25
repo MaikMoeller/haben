@@ -31,7 +31,7 @@
     "klar.slice(0, 4)": 1
   },
   "apps/web/src/server/db/schema.ts": {
-    "extract(year from ${t.issueDate})": 2
+    "extract(year from ${t.issueDate})": 4
   },
   "apps/web/src/server/modules/archiv/accountable.ts": {
     "exp.stack.header.dateFrom.slice(0, 4)": 1
@@ -89,7 +89,7 @@
     "extract(year from e.date)": 1
   },
   "apps/web/src/server/modules/rechnungen/number-counter.ts": {
-    "extract(year from ${numbered.issueDate})": 1
+    "extract(year from ${numbered.issueDate})": 2
   },
   "apps/web/src/server/modules/umstellung/pruefung.ts": {
     "extract(year from ${e.date})": 2

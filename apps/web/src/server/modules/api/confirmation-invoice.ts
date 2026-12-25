@@ -113,7 +113,7 @@ export const CONFIRMATION_INVOICE_ROUTES: ApiRoute[] = [
       200: { schema: "Invoice", description: "Mit derselben externen Referenz gibt es schon eine nicht stornierte Rechnung; sie kommt unverändert zurück" },
     },
     errors: {
-      409: "Nichts mehr zu berechnen, das Angebot der Bestätigung wird schon am Angebot (Rechnung aus Angebot, Abschlag, Schlussrechnung) oder über eine andere Auftragsbestätigung desselben Angebots abgerechnet, oder ein fester Rabatt passt nicht zu einer Teilmenge",
+      409: "Nichts mehr zu berechnen, das Angebot der Bestätigung wird schon am Angebot (Rechnung aus Angebot, Abschlag, Schlussrechnung) oder über eine sich überschneidende Auftragsbestätigung desselben Angebots abgerechnet, oder ein fester Rabatt passt nicht zu einer Teilmenge",
       422: "quantities oder lineDetails nennt eine Position außerhalb der Bestätigung bzw. dieser Rechnung, eine Position zweimal oder macht ihren Text zu lang (issues nennt das Feld)",
     },
     handler: repeatWhenCancelled(create),

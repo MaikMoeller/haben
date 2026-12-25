@@ -17,6 +17,7 @@ import { withCurrentBuyer, withCurrentSeller } from "./invoice-document.ts";
 import { quoteChoices } from "./quote-choices.ts";
 import { documentDeliveryAddress } from "./delivery-address.ts";
 import { documentReferences, type ReferenceColumns } from "./order-references.ts";
+import type { SelectedQuantity } from "./confirmation-selection.ts";
 import { quoteDocumentFor } from "./quote-document.ts";
 import { today } from "../../today.ts";
 import { belegSaetze } from "./beleg-markenprofil.ts";
@@ -58,7 +59,7 @@ function confirmationSeller(seller: Seller, company: Company): Seller {
  * der Auswahl des Kunden, auf Wunsch mit dem Zahlungsplan, Anschriften aus den aktuellen Stammdaten. Ohne Entwurf greift
  * der Standardtext beim Erzeugen (#1494), aber nur, wo das Angebot keinen eigenen Text hat
  */
-export async function confirmationQuoteDocument(q: Db | Tx, { quote, lines, choices }: AcceptedQuote, company: Company) {
+export async function confirmationQuoteDocument(q: Db | Tx, { quote, lines, choices }: AcceptedQuote, company: Company, selection?: SelectedQuantity[]) {
   const standard = await standardTexte("auftragsbestaetigung", quote.seller.profil?.id, q);
   const texte = mitVorlage(quote);
   const mitStandard = { intro: texte.intro || standard.kopf, note: texte.note || standard.fuss };
@@ -66,6 +67,7 @@ export async function confirmationQuoteDocument(q: Db | Tx, { quote, lines, choi
   return quoteDocumentFor({ ...quote, ...mitStandard }, lines, confirmationSeller(quote.seller, company), buyer, quote.number, {
     choices,
     withPlan: quote.paymentPlanInConfirmation,
+    selection,
   });
 }
 

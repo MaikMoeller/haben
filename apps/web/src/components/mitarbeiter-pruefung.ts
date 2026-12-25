@@ -5,11 +5,13 @@ import {
   type Cents,
   formatDecimal,
   formatHundredths,
+  germanDay,
   isValidIban,
   type Konfession,
   parseEuro,
   parsePercent,
 } from "@haben/core";
+import { boundsError } from "../lib/date-input.ts";
 import type { FieldErrors } from "../lib/use-submit-check.ts";
 
 /*
@@ -215,7 +217,7 @@ function angabenPruefen(w: MitarbeiterWerte, kinderUnter25: number): FieldErrors
   return {
     vorname: w.vorname.trim() ? null : "Trag den Vornamen ein.",
     nachname: w.nachname.trim() ? null : "Trag den Nachnamen ein.",
-    geburtsdatum: w.geburtsdatum ? null : "Wähle das Geburtsdatum.",
+    geburtsdatum: w.geburtsdatum ? boundsError(w.geburtsdatum, undefined, germanDay(new Date())) : "Wähle das Geburtsdatum.",
     iban: w.iban.trim() === "" || isValidIban(w.iban) ? null : "Trag eine gültige IBAN ein, oder lass das Feld leer.",
     eintritt: w.eintritt ? null : "Wähle den Tag des Eintritts.",
     austritt: w.austritt && w.eintritt && w.austritt < w.eintritt ? "Wähle einen Tag ab dem Eintritt." : null,

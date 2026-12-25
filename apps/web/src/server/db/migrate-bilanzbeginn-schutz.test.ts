@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../test-db.ts";
+import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 type Befund = { art: string; tabelle: string; zeile: string | null; seq: string | null; befund: string };
@@ -30,7 +31,7 @@ describe.skipIf(!testDatabaseUrl)("Bilanzbeginn-Schutzmigration mit vorhandenen 
     expect(idx).toBeGreaterThan(0);
     tag = full.entries[idx].tag;
     const folder = mkdtempSync(join(tmpdir(), "haben-bilanzbeginn-vorher-"));
-    cpSync(MIGRATIONS, folder, { recursive: true });
+    kopiereMigrationen(MIGRATIONS, folder);
     writeFileSync(join(folder, "meta", "_journal.json"), JSON.stringify({ ...full, entries: full.entries.slice(0, idx) }));
 
     const name = decodeURIComponent(new URL(testDatabaseUrl!).pathname.slice(1));
@@ -89,7 +90,7 @@ describe.skipIf(!testDatabaseUrl)("Bilanzbeginn-Schutzmigration mit vorhandenen 
     "bricht die tatsächliche Migration bei einem %s hinzugekommenen Zustand ab",
     async (art) => {
       const folder = mkdtempSync(join(tmpdir(), "haben-bilanzbeginn-gegenprobe-"));
-      cpSync(MIGRATIONS, folder, { recursive: true });
+      kopiereMigrationen(MIGRATIONS, folder);
       const path = join(folder, `${tag}.sql`);
       const original = readFileSync(path, "utf8");
       const check = "SELECT haben_migration_check();";

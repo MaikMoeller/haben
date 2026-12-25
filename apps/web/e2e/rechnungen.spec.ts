@@ -140,7 +140,7 @@ test("Freie Intervalle eingeben, in der Vorschau prüfen und nach dem Speichern 
   await bezeichnungFeld(page, 1).fill("Wartung {zeitraum}");
   await page.getByLabel("Einzelpreis netto Position 1 in Euro").fill("450,00");
   const interval = page.getByLabel("Intervall", { exact: true });
-  const preview = page.getByRole("region", { name: "Vorschau" });
+  const preview = page.getByRole("region", { name: "Nächste Rechnung" });
   await interval.click();
   await expect((await optionList(interval)).getByRole("option")).toHaveCount(10);
   await page.keyboard.press("Escape");

@@ -254,10 +254,10 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer: Abnahme und 
     // E6003101-Zeile = Summe betrieblich; kein Abgleich, weil beide gleich sind; Summe in Euro trägt dasselbe Netto
     const summeBetrieblich = rows.reduce((summe, z) => summe + z.betrieblich, 0);
     expect(summeBetrieblich).toBe(12_150);
-    expect(a.e6003101).toBe(12_150);
+    expect(a.euerAufwendungen).toBe(12_150);
     expect(await annual.euerYear(2025).then((e) => e.figures.arbeitszimmer)).toBe(12_150);
     expect(a.zusammenfassung).toEqual({ netto: 12_150, steuer: 4_525, brutto: 16_675, privat: 32_725, gesamt: 49_400, vorsteuerAbziehbar: 4_525 });
-    expect(a.zusammenfassung.netto).toBe(a.e6003101);
+    expect(a.zusammenfassung.netto).toBe(a.euerAufwendungen);
     expect(a.hinweise.filter((h) => h.startsWith("Abgleich mit der Anlage EÜR"))).toEqual([]);
     expect(a.belege.map((b) => b.id)).toEqual(["A", "B", "C"]);
 

@@ -106,7 +106,7 @@ const RECHNUNGSARTEN = [
 ];
 
 export function InvoiceVariantFields({ editor }: { editor: InvoiceEditorModel }) {
-  const { advanceType, chooseVariant, editable, kind, setAdvanceType, taxTreatment, touch, variant } = editor;
+  const { advanceType, chooseAdvanceType, chooseVariant, editable, kind, taxTreatment, variant } = editor;
   return (
     <>
       {kind === "rechnung" && (
@@ -139,7 +139,7 @@ export function InvoiceVariantFields({ editor }: { editor: InvoiceEditorModel })
               checked={advanceType === "teilleistung"}
               disabled={!editable}
               aria-describedby="invoice-advance-hint"
-              onChange={(e) => touch(setAdvanceType)(e.target.checked ? "teilleistung" : "anzahlung")}
+              onChange={(e) => chooseAdvanceType(e.target.checked ? "teilleistung" : "anzahlung")}
             />
             Teilleistung bereits erbracht
           </label>

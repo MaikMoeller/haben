@@ -113,6 +113,32 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Abschlags- und Schlussrechnung (Pos
     expect(await finalize(schluss.id)).toMatchObject({ status: "final", net: 150_000 });
   }, 30_000);
 
+  it("zieht nach einer Korrektur nur den verbliebenen Betrag ab, und nichts mehr, wenn keiner bleibt (#3861)", async () => {
+    // Bezahlt: Sonst verlangt Haben für die volle Minderung ein Storno
+    const { id, number } = await abschlag({ paymentMethod: "bereits_bezahlt", paidVia: "eBay", paidOn: today });
+    const berichtige = async (minderung: ReturnType<typeof line>) => {
+      const input = rechnungen.draftSchema.parse({ ...(await rechnungen.newDraftDefaults(today)), ...draft({ lines: [minderung] }) });
+      await finalize((await rechnungen.createDraft(actor, input, { kind: "korrektur", correctsId: id })).id);
+    };
+    // 3.149,70 − (1.000,00 + 50,00 − 25,00)
+    await berichtige(line(-2_500, 700));
+    const schluss = await created({ variant: "schluss", deducts: [id] });
+    expect(schluss.lines.filter((l) => l.deductionOf).map((l) => [l.taxRate, l.net])).toEqual([
+      [1900, -100_000],
+      [700, -2_500],
+    ]);
+    expect(schluss.net).toBe(212_470);
+
+    // PATCH rechnet den Abzug eines Entwurfs von vor der Korrektur neu
+    await berichtige(line(-100_000));
+    const url = `/rechnungen/${schluss.id}`;
+    expect((await call("PATCH", url, { note: "Danke" })).json).toMatchObject({ deducts: [id], net: 312_470 });
+    await berichtige(line(-2_500, 700));
+    abgelehnt(await call("PATCH", url, { note: "Neu" }), new RegExp(`${number} ist vollständig berichtigt`));
+    // Eine ganz berichtigte ist nicht mehr offen, deducts darf fehlen
+    expect(await created({ variant: "schluss" })).toMatchObject({ deducts: [], net: 314_970 });
+  }, 30_000);
+
   describe("Schlussrechnung mit zwei Steuersätzen und Gesamtrabatt, von Hand gerechnet", () => {
     it.each([
       // 2.850,00 − 1.000,00 und 142,21 − 50,00

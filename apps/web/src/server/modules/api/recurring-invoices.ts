@@ -252,12 +252,12 @@ export const RECURRING_INVOICE_ROUTES: ApiRoute[] = [
     tag: "Rechnungen",
     summary: "Pausierte Vorlage für wiederkehrende Rechnungen ändern",
     description:
-      "Ändert die angegebenen Felder. lines ersetzt alle Positionen einer Vorlage ohne Kostenstellenzuordnung. Je nach Steuerbehandlung leitet Haben Preisart und Befreiungshinweis ab. Aktivierung, Ablaufmodus und E-Mail-Versand bleiben unverändert, der Ansprechpartner nur beim selben Kunden: Ein anderer contactId entfernt ihn.",
+      "Ändert die angegebenen Felder. lines ersetzt alle Positionen einer Vorlage ohne eigene Kostenstellenwahl. Je nach Steuerbehandlung leitet Haben Preisart und Befreiungshinweis ab. Aktivierung, Ablaufmodus und E-Mail-Versand bleiben unverändert, der Ansprechpartner nur beim selben Kunden: Ein anderer contactId entfernt ihn.",
     requestBody: "RecurringInvoicePatch",
     responses: { 200: { schema: "RecurringInvoiceUpdated", description: "Vorlage geändert; url führt zur Vorlage in Haben" } },
     errors: {
       409: "Die Vorlage ist aktiv",
-      422: "Das Enddatum liegt vor dem nächsten Termin, ein Datum liegt außerhalb des Kalenders oder Positionen mit Kostenstellen würden ersetzt",
+      422: "Das Enddatum liegt vor dem nächsten Termin, ein Datum liegt außerhalb des Kalenders oder Positionen mit eigenen Kostenstellen oder „Ohne Kostenstelle“ würden ersetzt",
     },
     handler: updateRecurringInvoiceHandler,
   },

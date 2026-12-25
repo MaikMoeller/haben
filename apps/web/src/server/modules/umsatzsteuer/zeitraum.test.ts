@@ -270,7 +270,7 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldungszeitraum (Postgres)", () => {
       }),
     );
     await invoice(100_000, "2026-03-01");
-    const overview = await zeitraum.frequencyOverview(2027);
+    const overview = await zeitraum.frequencyOverview(2027, null);
     expect(overview.suggestion?.reason ?? "").not.toMatch(/aufgenommen/);
     expect(overview.previousYearTax).toBe(19_000);
   }, 30_000);
@@ -278,7 +278,7 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldungszeitraum (Postgres)", () => {
   it("Vorschlag aus der Steuer des Vorjahres", async () => {
     await invoice(5_000_000, "2025-03-01");
     await invoice(100_000, "2026-03-01");
-    const overview = await zeitraum.frequencyOverview(2026);
+    const overview = await zeitraum.frequencyOverview(2026, null);
     expect(overview.previousYearTax).toBe(950_000);
     expect(overview.suggestion?.frequency).toBe("monatlich");
     expect(overview).toMatchObject({ frequency: "monatlich", own: [], inherited: false });

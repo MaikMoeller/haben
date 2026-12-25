@@ -6,6 +6,7 @@ import { quelleZuAnbieter } from "../../lib/import-quelle.ts";
 import type { Kontokarte } from "../../lib/kontenkarten.ts";
 import { hinweisText, type Loesung, loesungFuer, sammelHinweis, verbindungsAnker } from "../../lib/verbindungen.ts";
 import type { Data } from "./-bank-daten.ts";
+import type { VonHandAktion } from "./-bank-kartenleiste.tsx";
 import { useEnableBankingAbruf } from "./-bank-verbindung.tsx";
 
 /*
@@ -159,27 +160,30 @@ export function konflikteVon(data: Pick<Data, "sync">, kontoId: string) {
 
 /**
  * Knopf, der den Status eines Kontos löst; null ohne Status. „Klären“ öffnet den Dialog des Konflikts, „Datei importieren“
- * die Dateiauswahl für dieses Konto, „Zur Store-Verbindung“ bzw. „Zur Verbindung“ die von App Store, Google Play, Etsy oder Amazon (#2900, #3138)
+ * die Dateiauswahl für dieses Konto, „Zur Store-Verbindung“ bzw. „Zur Verbindung“ die von App Store, Google Play, Etsy oder Amazon (#2900, #3138),
+ * „Abruf einrichten“ den Abschnitt des Stores, „Umsatz eintragen …“ den Dialog, wo das Konto Umsätze von Hand nimmt (#3940)
  */
 export function LoesungKnopf({
   karte,
   data,
   abruf,
   dateiFuer,
+  vonHand,
   klein = false,
   beschreibung,
 }: {
-  karte: Pick<Kontokarte, "id" | "name" | "status" | "zugang">;
+  karte: Pick<Kontokarte, "id" | "name" | "status" | "zugang" | "ohneDatei" | "einrichten" | "externeQuelle">;
   data: AbrufDaten;
   abruf: KontoAbruf;
   dateiFuer?: (kontoId: string) => void;
+  vonHand?: VonHandAktion;
   klein?: boolean;
   /** ID des Grundes, wenn der Knopf gesperrt ist und die Seite den Grund zeigt */
   beschreibung?: string;
 }) {
   const navigate = useNavigate();
   const loesung: Loesung | null = loesungFuer(karte);
-  if (!loesung || (loesung.art === "datei" && !dateiFuer)) return null;
+  if (!loesung || (loesung.art === "datei" && !dateiFuer) || (loesung.art === "von-hand" && !vonHand?.konten.has(karte.id))) return null;
   // Neutral, auch bei einem Fehlschlag: Die Dringlichkeit zeigt der Status bzw. die Fläche des Hinweises, und die
   // Hauptaktion der Seite steht im Kopf (DESIGN.md, Knöpfe in Zeilen und Hinweisen)
   const klasse = `btn${klein ? " btn-sm" : ""}`;
@@ -189,7 +193,9 @@ export function LoesungKnopf({
   }
   const z = karte.zugang;
   const onClick = () => {
-    if (loesung.art === "store" && z) void navigate(verbindungsZiel(z.verbindungId));
+    if (loesung.art === "einrichten" && karte.einrichten) void navigate(verbindungsZiel(karte.einrichten));
+    else if (loesung.art === "von-hand") vonHand?.eintragen(karte.id);
+    else if (loesung.art === "store" && z) void navigate(verbindungsZiel(z.verbindungId));
     else if (loesung.art === "datei" || !z) dateiFuer?.(karte.id);
     else if (loesung.art === "abrufen") void abruf.abrufen(z);
     else if (loesung.art === "waehlen") abruf.kontenWaehlen(z);
@@ -213,6 +219,7 @@ export function KontoHinweis({
   data,
   abruf,
   dateiFuer,
+  vonHand,
   zuVerbindungen,
 }: {
   karte: Kontokarte | null;
@@ -220,6 +227,7 @@ export function KontoHinweis({
   data: AbrufDaten;
   abruf: KontoAbruf;
   dateiFuer: (kontoId: string) => void;
+  vonHand: VonHandAktion;
   zuVerbindungen: () => void;
 }) {
   if (alle) {
@@ -242,7 +250,7 @@ export function KontoHinweis({
       <span>
         <strong>{karte.name}:</strong> {hinweisText(karte)}
       </span>
-      <LoesungKnopf karte={karte} data={data} abruf={abruf} dateiFuer={dateiFuer} klein beschreibung={grund?.id} />
+      <LoesungKnopf karte={karte} data={data} abruf={abruf} dateiFuer={dateiFuer} vonHand={vonHand} klein beschreibung={grund?.id} />
     </div>
   );
 }

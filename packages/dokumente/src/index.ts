@@ -12,7 +12,7 @@ export {
   type BelegtextSlug,
   type BelegtextSprache,
 } from "./belegtexte.ts";
-export { companyFilename, fileSafe, invoiceFilename, type InvoiceFileFacts } from "./dateiname.ts";
+export { companyFilename, invoiceFilename, type InvoiceFileFacts } from "./dateiname.ts";
 export { embedsInPdf } from "./typst-compiler.ts";
 export { briefpapierUnterlegen, pruefeBriefpapierPdf, type BriefpapierPruefung } from "./briefpapier-pdf.ts";
 export {
@@ -63,6 +63,7 @@ export { buildLohnabrechnungPdf, lohnabrechnungPdfData, type LohnabrechnungDocum
 export { buildLohnkontoPdf, lohnkontoPdfData, type LohnkontoDocument } from "./lohnkonto.ts";
 export { arbeitszimmerAufstellungPdfData, buildArbeitszimmerAufstellungPdf } from "./arbeitszimmer-aufstellung.ts";
 export { buildBwaPdf, bwaPdfData } from "./bwa.ts";
+export { buildCashVoucherPdf, type CashVoucher } from "./cash-voucher.ts";
 export { buildCashBookPdf, cashBookPdfData } from "./cash-book.ts";
 export { buildLstbAusdruckPdf, lstbAusdruckPdfData, type LstbAusdruckDocument } from "./lohnsteuerbescheinigung.ts";
 export { buildDunningDraftPdf, buildDunningPdf, dunningDraftPdfData, dunningPdfData, type DunningDocument } from "./dunning.ts";

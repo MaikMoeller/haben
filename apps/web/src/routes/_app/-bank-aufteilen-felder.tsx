@@ -5,7 +5,7 @@ import { KategorieFelder, type KategorieOptionen } from "../../components/Katego
 import { SteuerFelder, type SteuerOptionen } from "../../components/SteuerFelder.tsx";
 import { DARLEHEN_OPTION, type Data, KATEGORIE_OPTION, STEUER_OPTION, itemLabel } from "./-bank-daten.ts";
 import type { SplitRow, SplitTarget } from "./-bank-aufteilen.tsx";
-import { BankKostenstellenWahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
+import { BankKostenstellenWahl, darlehenVorgabe, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
 
 export const signed = (cents: number) => `${cents < 0 ? "-" : ""}${formatDecimal(Math.abs(cents))}`;
 
@@ -110,9 +110,20 @@ export function ZielFelder({
     );
   if (row.target === "darlehen")
     return (
-      <div style={{ gridColumn: "1 / -1" }}>
-        <DarlehenFelder options={optionen.darlehen} value={row.darlehen} onChange={(darlehen) => update({ darlehen })} />
-      </div>
+      <>
+        <div style={{ gridColumn: "1 / -1" }}>
+          <DarlehenFelder options={optionen.darlehen} value={row.darlehen} onChange={(darlehen) => update({ darlehen })} />
+        </div>
+        {row.darlehen.loanId && (
+          <BankKostenstellenWahl
+            key={row.darlehen.loanId}
+            kostenstellen={optionen.kostenstellen}
+            vorgabe={darlehenVorgabe(optionen.kostenstellen, optionen.darlehen.loans, row.darlehen.loanId)}
+            wert={row.kostenwahl ?? {}}
+            onChange={(kostenwahl) => update({ kostenwahl })}
+          />
+        )}
+      </>
     );
   return (
     <>

@@ -53,6 +53,7 @@ describe("Fälligkeit im Rechnungseditor (#2849)", () => {
       numberCounters: {},
       numberFormat: "RE-{JJJJ}-{NR}",
       numberRunning: false,
+      numberMonthly: false,
       numberPerCustomer: false,
       paymentTermDays,
       quote: false,

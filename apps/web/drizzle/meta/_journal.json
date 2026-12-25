@@ -4229,6 +4229,41 @@
       "when": 1798157264807,
       "tag": "0603_belegart_gutschrift",
       "breakpoints": true
+    },
+    {
+      "idx": 604,
+      "version": "7",
+      "when": 1798162691982,
+      "tag": "0604_darlehen_kostenstellen",
+      "breakpoints": true
+    },
+    {
+      "idx": 605,
+      "version": "7",
+      "when": 1798187447234,
+      "tag": "0605_kasse_belege",
+      "breakpoints": true
+    },
+    {
+      "idx": 606,
+      "version": "7",
+      "when": 1798187459748,
+      "tag": "0606_kasse_belege_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 607,
+      "version": "7",
+      "when": 1798190447428,
+      "tag": "0607_monatliche_nummernkreise",
+      "breakpoints": true
+    },
+    {
+      "idx": 608,
+      "version": "7",
+      "when": 1798197492409,
+      "tag": "0608_markenprofil_kostenstellen",
+      "breakpoints": true
     }
   ]
 }

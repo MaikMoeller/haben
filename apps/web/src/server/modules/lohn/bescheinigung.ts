@@ -1,5 +1,5 @@
 import { lstbKmId, toElsterSteuernummer, type LstbWerte, kalenderjahrZeitraum } from "@haben/core";
-import { buildLstbAusdruckPdf } from "@haben/dokumente";
+import { buildLstbAusdruckPdf, companyFilename } from "@haben/dokumente";
 import { buildLStBStornoXml, buildLStBXml, lstbOhneSchnittstelle, type ElsterClient, type ElsterResult, type LStBAnweisung } from "@haben/elster";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -279,12 +279,16 @@ export async function vermerkeLstb(actor: string, input: z.input<typeof lstbVerm
 
 const dateiname = (name: string) => name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
 
-/** Ausdruck für den Arbeitnehmer nach amtlichem Muster (§ 41b Abs. 1 Satz 3 EStG) als PDF, oder sein Entwurf */
+/**
+ * Ausdruck für den Arbeitnehmer nach amtlichem Muster (§ 41b Abs. 1 Satz 3 EStG) als PDF, oder sein Entwurf. Den Betrieb
+ * nennt nur der Dateiname der übermittelten Bescheinigung (#2535), mit dem Namen, der bei ihr gespeichert ist.
+ */
 export async function lstbAusdruck(employeeId: string, year: number, heute: string): Promise<{ pdf: Uint8Array; filename: string } | null> {
   const m = (await lstbMitarbeiter(year, heute)).find((x) => x.id === employeeId);
   const quelle = m && ausdruckQuelle(m);
   if (!m || !quelle) return null;
   const doc = { ...quelle, angaben: quelle.angaben ?? (await angaben(employeeId, year, db)), heute };
-  const filename = `Lohnsteuerbescheinigung-${year}-${dateiname(m.name)}${doc.uebermittlung ? "" : "-Entwurf"}.pdf`;
+  const stem = `Lohnsteuerbescheinigung-${year}-${dateiname(m.name)}`;
+  const filename = doc.uebermittlung ? companyFilename(stem, doc.angaben.arbeitgeber.name, "pdf") : `${stem}-Entwurf.pdf`;
   return { pdf: buildLstbAusdruckPdf(doc), filename };
 }

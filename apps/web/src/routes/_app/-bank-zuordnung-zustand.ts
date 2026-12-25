@@ -16,7 +16,7 @@ import { useZuordnungsAufrufe } from "./-bank-zuordnung-aufrufe.ts";
 import { useAusfuehren } from "./-bank-zuordnung-ausfuehren.ts";
 import { zuordnung } from "./-bank-zuordnung-buchung.ts";
 import { reassignmentError, reassignmentId } from "./-bank-wiederzuordnung.tsx";
-import { gelernteKostenwahl, sichtbareKostenwahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
+import { darlehenVorgabe, gelernteKostenwahl, sichtbareKostenwahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
 
 /*
  * Zustand und Abläufe der Zuordnung eines Bankumsatzes (AllocationPanel in -bank-zuordnung.tsx): was gewählt ist, was
@@ -54,7 +54,13 @@ function useWahl(
   const [directKind, setDirectKind] = useState<DirectChoice>(() => startwertFuerBuchungsart(direct?.kind, angeboteneArten) as DirectChoice);
   const [partnerNumber, setPartnerNumber] = useState<number>();
   const [steuer, setSteuer] = useState<SteuerWahl>(() => steuerWahlFuer(steuerOptionen, tx.bookingDate));
-  const [darlehen, setDarlehen] = useState<DarlehenWahl>(() => darlehenWahlFuer(darlehenOptionen, tx.amount));
+  const [darlehen, setDarlehenWahl] = useState<DarlehenWahl>(() => darlehenWahlFuer(darlehenOptionen, tx.amount));
+  // Eigene Wahl: Aus früheren Direktbuchungen Gelerntes überschreibt die Vorgabe des Darlehens nicht (#3672)
+  const [darlehenKosten, setDarlehenKosten] = useState<BankKostenwahl>({});
+  function setDarlehen(wert: DarlehenWahl) {
+    if (wert.loanId !== darlehen.loanId) setDarlehenKosten({});
+    setDarlehenWahl(wert);
+  }
   const [overpaymentId, setOverpaymentId] = useState(() => ueberzahlungFuer(ueberzahlungOptionen.offen, tx));
   // Aus früheren Direktbuchungen derselben Gegenpartei gelernt (#295), sonst nach Richtung
   // Ein gelernter Vorschlag bringt sein eigenes Aufwandskonto aufgelöst mit (#270); die Wahl führt es als ID
@@ -71,6 +77,10 @@ function useWahl(
   const parsedAmount = parseEuro(amount);
   const signedAmount = parsedAmount === null ? null : Math.sign(tx.amount) * Math.abs(parsedAmount);
   const selectedCandidate = candidates.find((c) => `${c.type}:${c.id}` === candidate);
+  const kosten =
+    directKind === "darlehen"
+      ? { wert: darlehenKosten, vorgabe: darlehenVorgabe(kostenstellen, darlehenOptionen.loans, darlehen.loanId), onChange: setDarlehenKosten }
+      : { wert: kostenwahl, vorgabe: kostenVorgabe, onChange: setKostenwahl };
   return {
     best,
     mode,
@@ -96,9 +106,8 @@ function useWahl(
     parsedAmount,
     signedAmount,
     selectedCandidate,
-    kostenwahl,
-    setKostenwahl,
-    kostenZumBuchen: sichtbareKostenwahl(kostenwahl, kostenVorgabe),
+    kosten,
+    kostenZumBuchen: sichtbareKostenwahl(kosten.wert, kosten.vorgabe),
   };
 }
 

@@ -1,7 +1,7 @@
 import { detailabruf, direktBuchen, filterKnopf, filtern, listenabruf, serverAnhalten, umsatzWaehlen } from "./bank-panel.ts";
 import { expect, type Page, test } from "@playwright/test";
 import { SESSION } from "./daten.ts";
-import { abgearbeitet, gehe, mitServerAufrufen, warteAufSeite } from "./warten.ts";
+import { abgearbeitet, bilder, gehe, mitServerAufrufen, warteAufSeite } from "./warten.ts";
 
 /**
  * Umsatzliste im Bankabgleich: Spalten sortieren (#681) und Vorschläge filtern (#932).
@@ -302,7 +302,13 @@ test("Schmale Umsatzliste scrollt nach Auswahl zu den Details, die Desktopliste 
     if (breite <= 1100) {
       // Auch ein erneuter Klick auf denselben Umsatz führt wieder zu den Details.
       for (const erneut of [false, true]) {
-        if (erneut) await zeile.click();
+        if (erneut) {
+          // Erst nach oben rollen und zwei Bilder abwarten: Rollte erst der Klick zur Zeile, stieße das sanfte Rollen der Seite
+          // im selben Bild an, und Chromium ließe es gelegentlich fallen
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await bilder(page);
+          await zeile.click();
+        }
         await expect
           .poll(() =>
             details.evaluate((element) => {

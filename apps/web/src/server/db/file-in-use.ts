@@ -25,6 +25,7 @@ export const FILE_REFERENCES: readonly FileReference[] = [
   { table: "shareholder_resolution_files", column: "sha256", nameColumn: "filename", label: "Unterschriebenes Gesellschafterprotokoll" },
   { table: "bank_statements", column: "sha256", nameColumn: "filename", label: "Kontoauszug" },
   { table: "allocation_files", column: "sha256", nameColumn: "filename", label: "Beleg einer Direktbuchung" },
+  { table: "cash_entry_files", column: "sha256", nameColumn: "filename", label: "Beleg einer Kassenzeile" },
   { table: "documents", column: "sha256", nameColumn: "filename", label: "Beleg" },
   { table: "archive_files", column: "sha256", nameColumn: "filename", label: "Archivdatei" },
   { table: "lexoffice_voucher_files", column: "sha256", nameColumn: "filename", label: "Datei aus dem Umzug" },

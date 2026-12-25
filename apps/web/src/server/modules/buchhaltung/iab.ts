@@ -9,7 +9,6 @@ import {
   nutztHandelsplan,
   wirtschaftsjahrNummer,
   wirtschaftsjahrZu,
-  wertgrenzenIssues,
 } from "@haben/core";
 import { and, asc, eq, getTableColumns, gte, inArray, lte, sql, sum } from "drizzle-orm";
 import { z } from "zod";
@@ -18,7 +17,7 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { euerAbgegeben, listBetriebe, loadCostCenterCodes, type Betrieb } from "../kostenstellen/index.ts";
 import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
-import { belegNetto, wertgrenzenDerAnlage } from "./asset-wertgrenzen.ts";
+import { wertgrenzenNachMinderung } from "./asset-wertgrenzen.ts";
 
 export class IabError extends UserError {}
 
@@ -234,10 +233,7 @@ export async function iabZuordnen(actor: string, assetId: string, input: z.input
       ]);
       depreciationSchedule({ ...asset, beginnMonat, cost: steuerbasis });
       // § 7g Abs. 2 Satz 3 EStG: Die Herabsetzung mindert auch die Kosten im Sinne von § 6 Abs. 2 und 2a
-      // Mit Beleg zählt sein Netto, anteilig zum geminderten Betrag
-      const grenzen = asset.documentId
-        ? wertgrenzenIssues(asset.method, Math.round((steuerbasis * (await belegNetto(tx, asset.documentId, asset.documentAssetNumber ?? 1))) / asset.cost))
-        : await wertgrenzenDerAnlage(tx, company, asset, steuerbasis);
+      const grenzen = await wertgrenzenNachMinderung(tx, company, asset, steuerbasis);
       if (grenzen.length > 0) throw new IabError(grenzen.join(", "));
     } catch (error) {
       if (error instanceof AssetError || error instanceof RangeError) throw new IabError(error.message);

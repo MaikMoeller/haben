@@ -9,7 +9,9 @@ export function AutomatikFeld({ dienstleister, checked, onChange }: { dienstleis
     <div className="checkbox-hinted">
       <label className="checkbox">
         <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-describedby="auto-zuordnung-hinweis" />
-        <span>Eindeutige Zahlungseingänge automatisch zuordnen</span>
+        <span>
+          {dienstleister ? "Eindeutige Zahlungseingänge automatisch zuordnen" : "Eindeutige Zahlungseingänge und Rücklastschriften automatisch zuordnen"}
+        </span>
       </label>
       <span id="auto-zuordnung-hinweis" className="field-hint">
         {dienstleister ? (
@@ -24,8 +26,13 @@ export function AutomatikFeld({ dienstleister, checked, onChange }: { dienstleis
           <>
             Haben bucht einen Eingang in Euro ohne Klick auf seine Rechnung, wenn der Betrag genau dem offenen Betrag entspricht, der Verwendungszweck die
             vollständige Rechnungsnummer oder den Verwendungszweck der Rechnung nennt, keine andere Rechnung in Frage kommt und sein Zeitraum noch nicht
-            gemeldet ist. Alles andere bleibt ein Vorschlag, ebenso Umsätze aus einer externen Quelle der REST-API und alles nach dem Stilllegen des Kontos. Die
-            IBAN des Zahlers hinterlegt Haben dabei nicht am Kontakt.
+            gemeldet ist.
+            <span style={{ display: "block" }}>
+              Gibt die Bank eine Lastschrift aus Haben eindeutig zurück und ist deren Gutschrift schon zugeordnet, bucht Haben auch das ohne Klick: Die Rechnung
+              ist danach wieder offen, das Entgelt der Bank ist mitgebucht. Bei mehr als 20 € Entgelt bleibt es ein Vorschlag.
+            </span>
+            Alles andere bleibt ein Vorschlag, ebenso Umsätze aus einer externen Quelle der REST-API und alles nach dem Stilllegen des Kontos. Die IBAN des
+            Zahlers hinterlegt Haben dabei nicht am Kontakt.
           </>
         )}{" "}
         Jede Zuordnung steht im Änderungsprotokoll und lässt sich aufheben.

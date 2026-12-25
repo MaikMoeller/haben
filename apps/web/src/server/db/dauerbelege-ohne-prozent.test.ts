@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../test-db.ts";
+import { kopiereMigrationen } from "./test-migrationen-kopie.ts";
 
 const TAG = "0458_dauerbelege_ohne_prozent";
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
@@ -66,13 +67,13 @@ describe.skipIf(!testDatabaseUrl)("Migration 0458 auf einem Bestand mit Dauerbel
     await admin`create database ${admin(name)}`;
     await admin.end();
     vorher = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
-    cpSync(MIGRATIONS, vorher, { recursive: true });
+    kopiereMigrationen(MIGRATIONS, vorher);
     const journal = JSON.parse(readFileSync(join(MIGRATIONS, "meta", "_journal.json"), "utf8"));
     const idx = journal.entries.findIndex((e: { tag: string }) => e.tag === TAG);
     expect(idx).toBeGreaterThan(0);
     writeFileSync(join(vorher, "meta", "_journal.json"), JSON.stringify({ ...journal, entries: journal.entries.slice(0, idx) }));
     bis = mkdtempSync(join(tmpdir(), "haben-migrationen-"));
-    cpSync(MIGRATIONS, bis, { recursive: true });
+    kopiereMigrationen(MIGRATIONS, bis);
     writeFileSync(join(bis, "meta", "_journal.json"), JSON.stringify({ ...journal, entries: journal.entries.slice(0, idx + 1) }));
     sql = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
     await migrate(drizzle(sql), { migrationsFolder: vorher });

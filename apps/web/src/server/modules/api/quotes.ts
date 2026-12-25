@@ -1,6 +1,7 @@
 import { mitFestemSatz } from "@haben/core";
 import type { z } from "zod";
 import {
+  confirmedQuantities,
   createQuoteDraft,
   deleteQuoteDraft,
   draftChangedSince,
@@ -54,7 +55,7 @@ function summaryOut(row: ListRow, baseUrl: string): z.output<typeof quoteSummary
   };
 }
 
-function quoteOut(row: ListRow, { quote, lines, choices }: Detail, baseUrl: string): z.output<typeof quoteSchema> {
+function quoteOut(row: ListRow, { quote, lines, choices }: Detail, confirmed: Map<number, number>, baseUrl: string): z.output<typeof quoteSchema> {
   return {
     ...summaryOut(row, baseUrl),
     externalSource: quote.externalSource,
@@ -108,6 +109,7 @@ function quoteOut(row: ListRow, { quote, lines, choices }: Detail, baseUrl: stri
         textAfter: textAfter ?? "",
         subtotalAfter,
         hidePrice,
+        confirmed: confirmed.get(position) ?? 0,
       }),
     ),
     choices,
@@ -120,7 +122,7 @@ function quoteOut(row: ListRow, { quote, lines, choices }: Detail, baseUrl: stri
 async function respondWith(id: string, request: ApiRequest, status = 200, headers: Record<string, string> = {}): Promise<ApiResult> {
   const [detail, [row]] = await Promise.all([getQuote(id), listQuotes(request.today, id)]);
   if (!detail || !row) return notFound(QUOTE_NOT_FOUND);
-  return ok(quoteOut(row, detail, request.baseUrl), status, headers);
+  return ok(quoteOut(row, detail, await confirmedQuantities(id), request.baseUrl), status, headers);
 }
 
 export async function listQuotesHandler(request: ApiRequest): Promise<ApiResult> {

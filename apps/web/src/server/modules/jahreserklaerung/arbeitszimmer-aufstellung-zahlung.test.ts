@@ -327,10 +327,10 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer: Zahlungsdatu
     expect(zeilen(b).map((z) => [z.datum, z.betrieblich])).toEqual([["2026-01-15", 166_666]]);
     const firma = { name: "Testfirma", strasse: "Musterstraße 1", plz: "93047", ort: "Regensburg" };
     // #3624: Die E6003101-Zeile trägt die EÜR-Figur (ohne Jahrespauschale)
-    expect(arbeitszimmerAufstellungPdfData(a, firma, "2025-12-31").e6003101Zeile).toBe(
+    expect(arbeitszimmerAufstellungPdfData(a, firma, "2025-12-31").euerZeile).toBe(
       "In Anlage EÜR, Kennzahl E6003101, berücksichtigte tatsächliche Aufwendungen: 1.666,67 €",
     );
-    expect(arbeitszimmerAufstellungPdfData(b, firma, "2026-12-31").e6003101Zeile).toBe(
+    expect(arbeitszimmerAufstellungPdfData(b, firma, "2026-12-31").euerZeile).toBe(
       "In Anlage EÜR, Kennzahl E6003101, berücksichtigte tatsächliche Aufwendungen: 1.666,66 €",
     );
     expect(b.hinweise.filter((h) => h.startsWith("Abgleich mit der Anlage EÜR"))).toEqual([]);
@@ -394,7 +394,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer: Zahlungsdatu
     expect(euer.figures.arbeitszimmer).toBe(166_666);
     const a = (await aufstellung.arbeitszimmerAufstellungJahr(2023))!;
     expect(zeilen(a).map((z) => [z.datum, z.betrieblich])).toEqual([["2023-01-15", 166_666]]);
-    expect(a.e6003101).toBe(172_666);
+    expect(a.euerAufwendungen).toBe(172_666);
     expect(a.hinweise.filter((h) => h.startsWith("Abgleich mit der Anlage EÜR"))).toEqual([
       "Abgleich mit der Anlage EÜR: Die Zeilen dieses Blattes ergeben 1.666,66\u00a0€, die Zeile E6003101 ohne Jahrespauschale 1.726,66\u00a0€. " +
         "Darin steckt die verbleibende Tagespauschale von 60,00\u00a0€: Für 2023 führt die Anlage EÜR sie in derselben Zeile E6003101, weil es dafür noch kein eigenes Feld gab.",

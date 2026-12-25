@@ -8,6 +8,7 @@
 export { abschlussVermerkSchema, nimmAbschlussVermerkZurueck, vermerkeAbschluss } from "./abschluss-vermerke.ts";
 export { jahreserklaerungAbgabe, loadAnnualProtocol } from "./abgaben.ts";
 export { annualOverview, checkAnnual, euerYear, submitAnnual } from "./annual.ts";
+export { sammelpostenMischungImJahr } from "./sammelposten-mischung.ts";
 export { AnnualError } from "./fehler.ts";
 export {
   type ArbeitszimmerAufstellungDatei,

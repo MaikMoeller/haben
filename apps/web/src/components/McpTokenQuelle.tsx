@@ -27,7 +27,7 @@ export function DienstQuelle({
     <div className="token-dienst-quelle">
       <Field
         label="Quelle des Dienstes"
-        hint="Alle gewählten Rechte der Quelle gelten nur für Rechnungen dieser Quelle (externalSource), für keine anderen."
+        hint="Alle gewählten Rechte der Quelle gelten nur für Rechnungen und Lieferscheine dieser Quelle (externalSource), für keine anderen."
         error={finalizeSourceError}
       >
         {(control) => (

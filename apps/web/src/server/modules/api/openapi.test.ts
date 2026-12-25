@@ -420,7 +420,7 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
       const name = op.responses[200]!.content["application/json"]!.schema.$ref.split("/").pop()!;
       return Object.keys((doc.components.schemas as Record<string, { properties: object }>)[name]!.properties);
     };
-    expect(felder(invoices)).toEqual(["date", "format", "running", "perCustomer", "circle", "last", "next", "lastInvoice"]);
+    expect(felder(invoices)).toEqual(["date", "format", "running", "monthly", "perCustomer", "circle", "last", "next", "lastInvoice"]);
     expect(felder(contacts)).toEqual(["format", "next", "preview", "highest"]);
   });
 

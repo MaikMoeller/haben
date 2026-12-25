@@ -21,6 +21,7 @@ import { Field } from "./Field.tsx";
 import { KostenstelleWahl, kostenstellenEintraege, type KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
 import { type AssetErrorKey, type AssetState, rateHint } from "./asset-form-lesen.ts";
 import { FieldGroup } from "./FieldGroup.tsx";
+import { Nutzungsdauer } from "./Nutzungsdauer.tsx";
 import { Select, type SelectOption } from "./Select.tsx";
 
 /* Abschnitte des Formulars für eine Anlage (AssetForm.tsx) */
@@ -366,18 +367,9 @@ export function AssetDepreciation({
           )}
         </Field>
         {usesUsefulLife(v.method) && (
-          <Field label="Nutzungsdauer in Jahren" describedBy="life-hint" error={error("years")}>
-            {(control) => (
-              <input {...control} inputMode="decimal" value={v.years} onChange={(e) => set({ years: e.target.value })} disabled={locked && !lifeEditable} />
-            )}
-          </Field>
+          <Nutzungsdauer kind={v.kind} years={v.years} onYears={(years) => set({ years })} error={error("years")} disabled={locked && !lifeEditable} />
         )}
       </div>
-      {usesUsefulLife(v.method) && (
-        <p id="life-hint" className="field-hint">
-          Laut AfA-Tabelle z. B. Pkw 6, Büromöbel 13 Jahre.
-        </p>
-      )}
       <AssetMethodOptions
         method={v.method}
         acquisitionDate={v.acquisitionDate}

@@ -11,7 +11,7 @@ import { today } from "../../today.ts";
 import { openBooks } from "../buchhaltung/index.ts";
 import { ansprechpartnerSnapshot, type Company, type Contact, loadCompany, loadUnitCodes, sellerIssues } from "../stammdaten/index.ts";
 import { advanceCurrencyIssue } from "./advance-currency.ts";
-import { deductedRefs, deductionExcess, deductionIds, deductionProblems } from "./advance-deductions.ts";
+import { deductedRefs, deductionExcess, deductionIds, storedDeductionProblems } from "./advance-deductions.ts";
 import { advanceProcedure } from "./advance-procedure.ts";
 import { withAdvanceVatChange } from "./advance-vat.ts";
 import { originalProblem, reductionProblem } from "./correction-checks.ts";
@@ -93,17 +93,8 @@ export async function finalizeIssues(id: string, q: Db | Tx = db): Promise<strin
     if (problem) issues.push(problem);
   }
   if (invoice.variant === "schluss") {
-    const deducts = deductionIds(lines);
-    if (deducts.length === 0) issues.push("Keine Abschlagsrechnung abgezogen");
-    issues.push(
-      ...(
-        await deductionProblems(
-          id,
-          { contactId: invoice.contactId, deducts, taxTreatment: invoice.taxTreatment, taxDetails: invoice.taxDetails, currency: invoice.currency },
-          q,
-        )
-      ).problems,
-    );
+    if (deductionIds(lines).length === 0) issues.push("Keine Abschlagsrechnung abgezogen");
+    issues.push(...(await storedDeductionProblems(invoice, lines, q)));
     const excess = deductionExcess(invoice);
     if (excess) issues.push(excess);
   } else if (invoice.kind === "rechnung" && invoice.gross <= 0) issues.push("Gesamtbetrag muss positiv sein");
@@ -338,11 +329,7 @@ async function prepareReferences(tx: Tx, invoice: Invoice, lines: InvoiceLine[],
     if (problem) throw new InvoiceError(`${problem}.`);
   }
   if (invoice.kind === "rechnung" && deducts.length > 0) {
-    const { problems } = await deductionProblems(
-      invoice.id,
-      { contactId: invoice.contactId, deducts, taxTreatment: invoice.taxTreatment, taxDetails: invoice.taxDetails, currency: invoice.currency },
-      tx,
-    );
+    const problems = await storedDeductionProblems(invoice, lines, tx);
     if (problems.length > 0) throw new InvoiceError(`${problems.join(", ")}.`);
   }
   const replacement = await loadReplacement(invoice, tx);

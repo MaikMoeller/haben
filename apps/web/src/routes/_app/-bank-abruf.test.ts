@@ -320,7 +320,17 @@ describe("Sperren rund um „Alle abrufen“ (#3863)", () => {
     const status = { text: "Fehlgeschlagen", tone: "danger", emphasis: "urgent", detail: null };
     const karte = { id: "k", name: "Testbank Girokonto", status, zugang: testbank, fehler: null } as never;
     const html = () =>
-      renderToStaticMarkup(createElement(KontoHinweis, { karte, alle: null, data: daten() as never, abruf, dateiFuer: () => {}, zuVerbindungen: () => {} }));
+      renderToStaticMarkup(
+        createElement(KontoHinweis, {
+          karte,
+          alle: null,
+          data: daten() as never,
+          abruf,
+          dateiFuer: () => {},
+          vonHand: { konten: new Set<string>(), eintragen: () => {} },
+          zuVerbindungen: () => {},
+        }),
+      );
     expect(html()).not.toContain("disabled");
     await act(async () => zustand.setAlleLaeuft(true));
     const id = abruf.abrufbar(testbank).grund?.id;

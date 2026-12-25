@@ -2,7 +2,6 @@ import {
   ACCOUNTS,
   euerAusZeilen,
   isExternalSettlementPayment,
-  istImportGeldkonto,
   istAusbuchung,
   istUstAufrechnung,
   istUstVerrechnung,
@@ -23,6 +22,7 @@ import { offenerSaldo as offen, rechnungsAnteile, type Rechnungskosten } from ".
 import type { importAnteile } from "./euer-import.ts";
 import { belegKostenwirkungen } from "./euer-beleg-kosten.ts";
 import type { BelegZahlungsEreignis } from "./euer-belegzahlungen.ts";
+import { jedesSteuerkontoZaehlt } from "./euer-import-steuer.ts";
 
 /*
  * Was eine Buchung bzw. eine Verrechnung in der EÜR aus dem Journal bewirkt (euerAusJournal in euer-journal.ts), mit den
@@ -41,8 +41,7 @@ export interface Ziel {
  * bezahlt; sein GWG-Konto ist Anlagevermögen, #1397), Zahlung auf ein Darlehen für Anlagevermögen oder sonst
  */
 const herkunftVon = (b: Buchung, ziel: Ziel | undefined, anlageDarlehen: ReadonlySet<string>, anlagen: ReadonlySet<string>): EuerHerkunft => {
-  if (b.sourceType === "import" && b.zeilen.reduce((saldo, z) => saldo + (istImportGeldkonto(b.kontenrahmen, z.account) ? z.debit - z.credit : 0), 0) !== 0)
-    return "importZahlung";
+  if (b.sourceType === "import" && jedesSteuerkontoZaehlt(b)) return "importZahlung";
   if (b.sourceType === "allocation" && (ziel?.kategorie === "kartenCashback" || ziel?.kategorie === "sonstigeErtraege")) return ziel.kategorie;
   if (b.sourceType === "pauschaleArbeitszimmer" || b.sourceType === "pauschale") return b.sourceType;
   if (b.sourceType === "asset" || b.sourceType === "fahrzeug") return "asset";
@@ -87,6 +86,8 @@ export interface EuerLauf {
   importiert: Awaited<ReturnType<typeof importAnteile>>;
   zielVon: Map<string, Ziel>;
   anlageDarlehen: Set<string>;
+  /** Umbuchungen, mit denen Steuer aus dem Saldenvortrag erst zählt (umgebuchteVortragssteuer) */
+  vortragssteuer: ReadonlyMap<string, readonly Zeile[]>;
   gebuchtVon: { invoice: Map<string, Buchung[]>; document: Map<string, Buchung[]> };
   ausgleicheVon: Map<string, Buchung[]>;
   verrechnungenVon: Map<string, RechnungsVerrechnung[]>;
@@ -291,7 +292,7 @@ export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> 
   // Der bestätigte Zahlungsbezug gilt auch über Geldtransit oder ein Privatkonto für beide Seiten der Steuerumbuchung.
   const herkunft = importAnteil ? "importZahlung" : herkunftVon(b, ziel, l.anlageDarlehen, l.anlagen);
   // Eigene Zeilen der Buchung (Kursdifferenz, Umbuchung der Umsatzsteuer, die sich aufhebt) nach ihren Konten
-  const eigene = zwischenkontoAlsVorsteuer(kr, ohneVorgetrageneUst(b));
+  const eigene = zwischenkontoAlsVorsteuer(kr, [...ohneVorgetrageneUst(b), ...(l.vortragssteuer.get(b.id) ?? [])]);
   const umkehr = b.sourceType === "allocation" && b.reversesId !== null;
   // Rücknahme in derselben EÜR-Zeile: Eine aufgehobene Zahlung ist keine echte Finanzamtserstattung und umgekehrt.
   // Amtliche Anleitung EÜR 2025, Zeilen 18 und 58: https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2025

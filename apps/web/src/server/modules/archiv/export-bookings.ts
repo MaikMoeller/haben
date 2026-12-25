@@ -1,12 +1,14 @@
 import { ASSET_KINDS, ASSET_METHODS, CAR_DRIVES, formatDegressiveRate, PAUSCHALE_LABEL } from "@haben/core";
 import { and, asc, between, getTableColumns, gte, inArray, lte } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
-import { cashBookFiles } from "../bank/index.ts";
+import { cashBookFiles, cashEntryFiles } from "../bank/index.ts";
 import { accountName, kost1DerPauschale, listAssets, listLeasedVehicles, openingCash, privateUseForYear, vehicleUseForYear } from "../buchhaltung/index.ts";
 import { listCostCenters } from "../kostenstellen/index.ts";
 import { gbrPartnerDerBuchung } from "../stammdaten/index.ts";
 import { csv, type CsvValue, iso, money } from "./csv.ts";
 import { today } from "../../today.ts";
+import { loadFile } from "../../storage.ts";
+import { EXTENSIONS, safeName, uniquePath } from "./export-paths.ts";
 import type { ArchiveFile } from "./export-zip.ts";
 import { groupBy } from "./group-by.ts";
 import { yearEnd, yearStart } from "./jahr.ts";
@@ -64,6 +66,30 @@ export async function* bookingFiles(year: number, gbr: boolean, problems: string
       yield { path: "kasse/kassenbuch.pdf", content: pdf(), compress: false };
     } catch (error) {
       problems.push(`Kassenbuch ${year}: PDF nicht erstellt – ${error instanceof Error ? error.message : String(error)}`);
+    }
+    yield* cashEntryFilesOfYear(year, problems);
+  }
+}
+
+/** kasse/belege/<Nr.>/: Dateien zu Einlage, Entnahme und Geldtransit (#3377), je laufender Nummer im Kassenbuch ein Ordner */
+async function* cashEntryFilesOfYear(year: number, problems: string[]): AsyncGenerator<ArchiveFile> {
+  const e = schema.cashEntries;
+  const entries = await db
+    .select({ id: e.id, number: e.number })
+    .from(e)
+    .where(and(gte(e.date, yearStart(year)), lte(e.date, yearEnd(year))))
+    .orderBy(asc(e.number));
+  const files = groupBy(await cashEntryFiles(entries.map((entry) => entry.id)), (file) => file.cashEntryId);
+  const used = new Set<string>();
+  for (const { id, number } of entries) {
+    for (const file of files.get(id) ?? []) {
+      const name = safeName(file.filename.replace(/\.(pdf|jpe?g|png)$/i, ""), 100, "Beleg");
+      const path = uniquePath(used, `kasse/belege/${number}/${name}.${EXTENSIONS[file.mimeType] ?? "bin"}`);
+      try {
+        yield { path, content: new Uint8Array(await loadFile(file.sha256)), compress: false };
+      } catch {
+        problems.push(`Kasse Nr. ${number}: Datei ${file.filename} nicht lesbar.`);
+      }
     }
   }
 }

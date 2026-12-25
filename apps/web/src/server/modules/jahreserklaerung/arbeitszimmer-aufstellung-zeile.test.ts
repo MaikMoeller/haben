@@ -370,6 +370,16 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer je Journalzei
     expect(hinweis[0]).not.toContain("steht nicht fest");
   });
 
+  it("nennt in den Zeilen-Hinweisen neben der Jahrespauschale E6005102 (#2944)", async () => {
+    const pauschalen = await import("../buchhaltung/pauschalen.ts");
+    await pauschalen.createPauschale("test", { art: "arbeitszimmer", jahr: 2025, monate: [1, 2, 3] }, "2026-10-02");
+    await beleg("2025-02-10", [betrieblich(1900, 10_000, null)], 5_000);
+    const a = (await aufstellung.arbeitszimmerAufstellungJahr(2025))!;
+    expect(a.euerAufwendungen).toBe(10_950);
+    const [hinweis] = a.hinweise.filter((h) => h.includes("keiner Position des Belegs"));
+    expect(hinweis).toContain("der gebuchte Betrag steht nur in der Zeile E6005102.");
+  });
+
   it("setzt im Zeilen-Hinweis den Tausenderpunkt", async () => {
     await beleg("2025-02-10", [betrieblich(1900, 1_200_000, null)], 5_000);
     const a = (await aufstellung.arbeitszimmerAufstellungJahr(2025))!;

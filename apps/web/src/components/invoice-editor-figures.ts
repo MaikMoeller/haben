@@ -3,6 +3,7 @@ import {
   correctionCalculation,
   circleKey,
   counterCircle,
+  monthlyCounterCircle,
   documentDiscountProblem,
   customerNumberProblem,
   documentNumberLengthProblem,
@@ -64,17 +65,15 @@ export function editorLines(state: InvoiceEditorState) {
   // Vorschau: je Abschlagsrechnung und Steuersatz eine negative Position, wie beim Speichern
   const deductionPreview = [
     ...deducted.flatMap((a) =>
-      a.rates
-        .filter((r) => r.base !== 0)
-        .map((r) => ({
-          description: `Abzüglich Abschlagsrechnung ${a.number} vom ${formatDate(a.issueDate)}`,
-          quantity: 1000,
-          unit: "Psch." as UnitLabel,
-          unitPrice: -(grossPrices ? r.base + r.tax : r.base),
-          taxRate: r.rate as 1900 | 700 | 0,
-          valid: true,
-          deductionOf: a.id,
-        })),
+      a.rates.map((r) => ({
+        description: `Abzüglich Abschlagsrechnung ${a.number} vom ${formatDate(a.issueDate)}`,
+        quantity: 1000,
+        unit: "Psch." as UnitLabel,
+        unitPrice: -(grossPrices ? r.base + r.tax : r.base),
+        taxRate: r.rate as 1900 | 700 | 0,
+        valid: true,
+        deductionOf: a.id,
+      })),
     ),
     ...keptDeductions.map((line) => ({ ...line, valid: true })),
   ];
@@ -107,6 +106,7 @@ export function editorNumber(state: InvoiceEditorState, contact: ContactOption |
     lastFinalized,
     numberCounters,
     numberFormat,
+    numberMonthly,
     numberRunning,
     numberPerCustomer,
     paymentTermDays,
@@ -120,7 +120,7 @@ export function editorNumber(state: InvoiceEditorState, contact: ContactOption |
   const dueDate = termValid ? invoiceDueDate(issueDate || initial.issueDate, term, bundesland) : "";
   // Wie beim Festschreiben: Jahr und Monat aus dem Rechnungsdatum, nicht aus dem heutigen Tag
   const numberDate = issueDate || initial.issueDate;
-  const circle = counterCircle(numberRunning, numberDate);
+  const circle = numberMonthly ? monthlyCounterCircle(numberDate) : counterCircle(numberRunning, numberDate);
   // Der Kreis der Vorschau wie beim Festschreiben: beim Zähler je Kunde der Kreis des gewählten Kunden — auch für
   // Storno und Korrektur, die wie eine neue Rechnung im Kreis nach heutiger Einstellung nummerieren (#1426)
   const kundenkreis = Boolean(numberPerCustomer && contactId);
@@ -130,7 +130,7 @@ export function editorNumber(state: InvoiceEditorState, contact: ContactOption |
   const customerNumberIssue = usesCustomerNumber(numberFormat) ? customerNumberProblem(previewCustomerNumber(contact, corrects, kundenkreis)) : null;
   // Zu lang für DATEV (Belegfeld 1, 36 Zeichen): dasselbe hält das Festschreiben auf, Angebote exportiert DATEV nicht
   const numberLengthIssue = quote ? null : documentNumberLengthProblem(nextNumber);
-  const earlierThanLast = !quote ? issueDateBeforeLastFinalized(lastFinalized, numberRunning, numberDate, circleContactId) : null;
+  const earlierThanLast = !quote ? issueDateBeforeLastFinalized(lastFinalized, numberRunning, numberDate, circleContactId, numberMonthly) : null;
   // Vor dem Festschreiben die USt-IdNr. beim BZSt bestätigen (#1385)
   const ustIdPruefen =
     kind === "rechnung" && (taxTreatment === "reverse_charge" || taxTreatment === "ig_lieferung") ? { contactId, behandlung: taxTreatment } : null;

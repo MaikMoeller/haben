@@ -1,5 +1,6 @@
 import {
   arbeitszimmerAufstellung,
+  aufwendungenKennzahl,
   belegReferenz,
   formatEuro,
   type ArbeitszimmerAufstellung,
@@ -30,7 +31,7 @@ import type { EuerYear } from "./typen.ts";
  * aus den gebuchten Vorsteuerzeilen derselben Buchungen (Blocker 3). Die Fläche steht an der Entnahme (`allocation`), je Beleg
  * eine; die Bezeichnung je Zeile kommt aus der Positionsbeschreibung der Gruppe, sonst Dauerbeleg, sonst Lieferant, sonst
  * fester Ersatztext (#3519). Nachgerechnet wird nichts: Die Zeilen sind die gebuchten Beträge, die Pauschale ist die
- * gebuchte, und der Abgleich gegen die Zeile E6003101 der Anlage EÜR (`euerFigurenFuerXml`) steht als Hinweis auf dem
+ * gebuchte, und der Abgleich gegen die Anlage EÜR (`euerAufwendungen`) steht als Hinweis auf dem
  * Blatt, wenn er nicht aufgeht.
  */
 
@@ -55,19 +56,20 @@ function zeilenStellen(
 /**
  * Hinweis auf dem Blatt, wenn der Betrag einer Zeile zu keiner Position eindeutig gehört (#3000): Ohne Satz im Schlüssel
  * tragen dort zwei Positionen denselben Betrag. Betr. netto und USt betr. stehen dann mit 0,00 € in der Zeile; Betr. brutto
- * trägt den gebuchten Betrag, der betriebliche Anteil steht unverändert in der Zeile E6003101.
+ * trägt den gebuchten Betrag, der betriebliche Anteil steht unverändert in der Zeile der Anlage EÜR.
  */
 function offeneZeilenHinweis(
   zeilen: readonly AufstellungZeile[],
   quellen: ReadonlyMap<string, AufstellungBelegQuelle>,
   ersteDaten: ReadonlyMap<string, string | null>,
+  kennzahl: string,
 ): string | null {
   if (zeilen.length === 0) return null;
   const stellen = zeilenStellen(zeilen, quellen, ersteDaten);
   return (
     `Bei ${zeilen.length === 1 ? "einer Zeile" : `${zeilen.length} Zeilen`} dieses Blattes steht nicht fest, welche Position des Belegs den Betrag trägt (${stellen.join(", ")}): ` +
     "Ohne Steuersatz im Schlüssel (keineVSt) ergeben dort mehrere Positionen denselben Betrag, und die Buchungszeile allein belegt keine davon. " +
-    "Betr. netto und USt betr. stehen in diesen Zeilen mit 0,00 €, der Betrag unter Betr. brutto; der betriebliche Anteil steht unverändert in der Zeile E6003101. " +
+    `Betr. netto und USt betr. stehen in diesen Zeilen mit 0,00 €, der Betrag unter Betr. brutto; der betriebliche Anteil steht unverändert in der Zeile ${kennzahl}. ` +
     "Die Summe privat auf diesem Blatt kann deshalb zu niedrig sein, denn diese Zeilen tragen keinen Privatanteil."
   );
 }
@@ -75,29 +77,31 @@ function offeneZeilenHinweis(
 /**
  * Hinweis, wenn eine Buchungszeile gar keinen Betrag einer Position trägt (#3000, #3538): Unter keineVSt bucht das Journal
  * Beträge, die kein Netto einer Position sind — bei teilweisem Vorsteuerabzug die nicht abziehbare Vorsteuer (§ 15 Abs. 4
- * UStG). Betr. netto, USt betr. und Betr. brutto stehen mit 0,00 €, der gebuchte Betrag nur in der Zeile E6003101; so bleibt
+ * UStG). Betr. netto, USt betr. und Betr. brutto stehen mit 0,00 €, der gebuchte Betrag nur in der Zeile der Anlage EÜR; so bleibt
  * er aus den Positionen heraus und zählt nicht doppelt in Betr. brutto/Gesamt.
  */
 function ohnePositionHinweis(
   zeilen: readonly AufstellungZeile[],
   quellen: ReadonlyMap<string, AufstellungBelegQuelle>,
   ersteDaten: ReadonlyMap<string, string | null>,
+  kennzahl: string,
 ): string | null {
   if (zeilen.length === 0) return null;
   return (
     `Bei ${zeilen.length === 1 ? "einer Zeile" : `${zeilen.length} Zeilen`} dieses Blattes stammt der Betrag aus keiner Position des Belegs (${zeilenStellen(zeilen, quellen, ersteDaten).join(", ")}): ` +
     "Ohne Steuersatz im Schlüssel (keineVSt) bucht das Journal Beträge, die kein Netto einer Position sind — bei teilweisem " +
     "Vorsteuerabzug die nicht abziehbare Vorsteuer (§ 15 Abs. 4 UStG). " +
-    "Betr. netto, USt betr. und Betr. brutto stehen in diesen Zeilen mit 0,00 €; der gebuchte Betrag steht nur in der Zeile E6003101. " +
+    `Betr. netto, USt betr. und Betr. brutto stehen in diesen Zeilen mit 0,00 €; der gebuchte Betrag steht nur in der Zeile ${kennzahl}. ` +
     "Die Summe privat auf diesem Blatt kann deshalb zu niedrig sein, denn diese Zeilen tragen keinen Privatanteil."
   );
 }
 
 /**
- * Der Betrag, den die Anlage EÜR in E6003101 führt: ab 2024 `figures.arbeitszimmer`, für 2023 samt der verbleibenden
- * Tagespauschale, weil es dafür noch kein eigenes Feld gab (`euerFigurenFuerXml`).
+ * Die tatsächlichen Aufwendungen laut Anlage EÜR: neben der Jahrespauschale `arbeitszimmerNichtAbziehbar` (E6005102, #2944), sonst
+ * E6003101, für 2023 samt der verbleibenden Tagespauschale, weil es dafür noch kein eigenes Feld gab (`euerFigurenFuerXml`).
  */
-function e6003101Figur(euer: EuerYear): Cents {
+function euerAufwendungen(euer: EuerYear): Cents {
+  if (euer.jahrespauschale > 0) return euer.figures.arbeitszimmerNichtAbziehbar ?? 0;
   return euerFigurenFuerXml(euer.figures, euer.tagespauschaleAusschluss.betrag, euer.year).arbeitszimmer ?? 0;
 }
 
@@ -109,17 +113,16 @@ function e6003101Figur(euer: EuerYear): Cents {
  */
 function abgleichHinweis(euer: EuerYear, kosten: readonly AufstellungZeile[], pauschale: AufstellungPauschale | null): string | null {
   const kostenSumme = kosten.reduce((summe, z) => summe + z.betrieblich, 0);
-  // Die Zeile E6003101 trägt die Belege UND die Jahrespauschale (annual.ts); erst ohne die Pauschale ist sie der Vergleich
-  const e6003101 = e6003101Figur(euer);
-  const erwartet = e6003101 - euer.jahrespauschale;
-  // Für 2023 faltet `euerFigurenFuerXml` die verbleibende Tagespauschale in E6003101; die Differenz zur rohen Figur ist sie
-  const tagesRest = e6003101 - (euer.figures.arbeitszimmer ?? 0);
+  const erwartet = euerAufwendungen(euer);
+  // Für 2023 faltet `euerFigurenFuerXml` die verbleibende Tagespauschale in E6003101; die Differenz zur rohen Figur ist sie.
+  // Neben der Jahrespauschale steht sie bei der Pauschale und nicht bei den Aufwendungen dieses Blattes.
+  const tagesRest = euer.jahrespauschale > 0 ? 0 : erwartet - (euer.figures.arbeitszimmer ?? 0);
   const pauschaleBetrag = pauschale?.betrag ?? 0;
   const kostenWeichenAb = kostenSumme !== erwartet;
   if (!kostenWeichenAb && pauschaleBetrag === euer.jahrespauschale) return null;
   const text = (cents: number) => formatEuro(cents);
   const teile = [
-    `Abgleich mit der Anlage EÜR: Die Zeilen dieses Blattes ergeben ${text(kostenSumme)}, die Zeile E6003101 ohne Jahrespauschale ${text(erwartet)}.`,
+    `Abgleich mit der Anlage EÜR: Die Zeilen dieses Blattes ergeben ${text(kostenSumme)}, die ${euer.jahrespauschale > 0 ? "Kennzahl E6005102" : "Zeile E6003101 ohne Jahrespauschale"} ${text(erwartet)}.`,
   ];
   if (kostenWeichenAb) {
     if (tagesRest > 0)
@@ -180,14 +183,14 @@ export async function arbeitszimmerAufstellungJahr(year: number, q: Db | Tx = db
     pauschale,
     vorsteuerAbziehbar,
     geschaeftsraummiete: (euer.figures.miete ?? 0) !== 0,
-    euerArbeitszimmer: e6003101Figur(euer),
-    euerJahrespauschale: euer.jahrespauschale,
+    euerAufwendungen: euerAufwendungen(euer),
   });
+  const kennzahl = aufwendungenKennzahl(pauschale);
   const quellenVon = new Map(quellen.map((quelle) => [quelle.id, quelle]));
   const ersteDaten = ersteDatenJeBeleg(kosten, ohneZahlung);
-  const offenHinweis = offeneZeilenHinweis(offen, quellenVon, ersteDaten);
+  const offenHinweis = offeneZeilenHinweis(offen, quellenVon, ersteDaten, kennzahl);
   if (offenHinweis) aufstellung.hinweise.push(offenHinweis);
-  const ohneHinweis = ohnePositionHinweis(ohnePosition, quellenVon, ersteDaten);
+  const ohneHinweis = ohnePositionHinweis(ohnePosition, quellenVon, ersteDaten, kennzahl);
   if (ohneHinweis) aufstellung.hinweise.push(ohneHinweis);
   const hinweis = abgleichHinweis(euer, kosten, pauschale);
   if (hinweis) aufstellung.hinweise.push(hinweis);

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 const { zustand, aufrufe } = vi.hoisted(() => ({
   zustand: { index: 0, zellen: [] as unknown[] },
-  aufrufe: { allocateFn: vi.fn(), restFn: vi.fn() },
+  aufrufe: { allocateFn: vi.fn(), restFn: vi.fn(), splitFn: vi.fn() },
 }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
@@ -26,6 +26,9 @@ vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ invalidate: vi.fn() }),
 }));
 vi.mock("./-bank-zuordnung-aufrufe.ts", () => ({ useZuordnungsAufrufe: () => aufrufe }));
+import type { ReactElement } from "react";
+import { Aufteilen } from "./-bank-aufteilen.tsx";
+import { SplitTargetField, ZielFelder } from "./-bank-aufteilen-felder.tsx";
 import type { Detail } from "./-bank-daten.ts";
 import { type Optionen, useZuordnung, type Zuordnung } from "./-bank-zuordnung-zustand.ts";
 
@@ -40,12 +43,15 @@ const optionen = {
 } as unknown as Optionen;
 const transaction = { id: "t", bookingDate: "2026-10-05", amount: 10_000, open: 9_000 };
 
-function panel(angaben: object, mode?: "direct", umsatz: object = transaction): Zuordnung {
+function hook(angaben: object, umsatz: object, angebot: Optionen) {
   const detail = { transaction: umsatz, reassignment: [], suggestions: [], candidates: [], direct: null, ...angaben } as unknown as Detail;
-  const rendern = () => {
+  return () => {
     zustand.index = 0;
-    return useZuordnung(detail, optionen, undefined, null, false);
+    return useZuordnung(detail, angebot, undefined, null, false);
   };
+}
+function panel(angaben: object, mode?: "direct", umsatz: object = transaction): Zuordnung {
+  const rendern = hook(angaben, umsatz, optionen);
   const z = rendern();
   if (mode) z.wahl.setMode(mode);
   return rendern();
@@ -107,5 +113,86 @@ describe("Jede Buchung aus dem Panel schickt den offenen Betrag mit, den es zeig
     expect(aufrufe.restFn).toHaveBeenCalledExactlyOnceWith({
       data: expect.objectContaining({ target, rest: "skontoErhalten", offen: -9_000, restBetrag: -2_900 }),
     });
+  });
+});
+
+describe("Kostenstellen beim Darlehen: Gebucht wird, was im Panel steht (#3672)", () => {
+  const stelle = (id: string, dimension: "kost1" | "kost2", archivedAt: Date | null = null) => ({ id, code: id, name: id, dimension, archivedAt });
+  const darlehen = (value: string, defaultKost1Id: string, defaultKost2Id: string | null) => ({ value, label: value, defaultKost1Id, defaultKost2Id });
+  const mitDarlehen = {
+    ...optionen,
+    darlehenOptionen: { loans: [darlehen("haus", "k1", "p1"), darlehen("auto", "k2", null), darlehen("alt", "archiv", "p1")], loanParts: [] },
+    kostenstellen: [...["k1", "k2", "k3", "konto"].map((id) => stelle(id, "kost1")), stelle("archiv", "kost1", new Date("2026-01-01")), stelle("p1", "kost2")],
+    kostenVorgabe: { kost1Id: "konto", kost2Id: null },
+  } as unknown as Optionen;
+  const ausgang = { ...transaction, amount: -1_000, open: -1_000 };
+  const rate = (loanId: string) => ({ loanId, part: "zins" as const });
+
+  type Schritt = (wahl: Zuordnung["wahl"]) => void;
+  it.each<[string, Schritt[], object]>([
+    ["Vorgabe des Darlehens, nicht des Kontos", [], { kost1Id: "k1", kost2Id: "p1" }],
+    ["eine archivierte Vorgabe zählt nicht", [(w) => w.setDarlehen(rate("alt"))], { kost1Id: null, kost2Id: "p1" }],
+    ["geändert und geleert", [(w) => w.kosten.onChange({ kost1Id: "k3", kost2Id: null })], { kost1Id: "k3", kost2Id: null }],
+    [
+      "nach dem Wechsel des Darlehens wieder dessen Vorgabe",
+      [(w) => w.kosten.onChange({ kost1Id: "k3" }), (w) => w.setDarlehen(rate("auto"))],
+      { kost1Id: "k2", kost2Id: null },
+    ],
+    [
+      "nach dem Wechsel des Teils weiter die Wahl",
+      [(w) => w.kosten.onChange({ kost1Id: "k3" }), (w) => w.setDarlehen(rate("haus"))],
+      { kost1Id: "k3", kost2Id: "p1" },
+    ],
+  ])("Direkt buchen: %s", async (_, schritte, erwartet) => {
+    const rendern = hook({}, ausgang, mitDarlehen);
+    rendern().wahl.setMode("direct");
+    rendern().wahl.setDirectKind("darlehen");
+    for (const schritt of schritte) schritt(rendern().wahl);
+    await rendern().submitAllocation();
+    expect(aufrufe.allocateFn).toHaveBeenCalledExactlyOnceWith({ data: expect.objectContaining({ kind: "darlehen", ...erwartet }) });
+  });
+
+  type Element = ReactElement<Record<string, unknown>>;
+  /** Alle Elemente unter `knoten`, ohne die Bauteile darin zu rendern */
+  const elemente = (knoten: unknown): Element[] => {
+    if (Array.isArray(knoten)) return knoten.flatMap(elemente);
+    if (typeof knoten !== "object" || knoten === null || !("props" in knoten)) return [];
+    const element = knoten as Element;
+    return [element, ...elemente(element.props.children)];
+  };
+
+  it("Aufteilen: Jeder Teil schickt seine Wahl, ohne eigene die Vorgabe seines Darlehens, die Gebühr die des Kontos", () => {
+    const parts: object[] = [];
+    const z = {
+      ...hook({ splitCandidates: [] }, ausgang, { ...mitDarlehen, directKinds: [{ value: "gebuehren", label: "Gebühren" }] })(),
+      splitKorrekturen: [],
+      run: (work: () => unknown) => work(),
+    } as unknown as Zuordnung;
+    aufrufe.splitFn.mockImplementation(({ data }: { data: { parts: object[] } }) => parts.push(...data.parts));
+    const formular = Aufteilen({ z }) as Element;
+    zustand.zellen.length = 0;
+    const rendern = () => {
+      zustand.index = 0;
+      return elemente((formular.type as (props: object) => unknown)(formular.props));
+    };
+    const zeile = (bauteil: unknown, i: number) => rendern().filter((e) => e.type === bauteil)[i]!.props;
+    const ziel = (i: number, target: string) => (zeile(SplitTargetField, i).onChange as (target: string) => void)(target);
+    const aendern = (i: number, patch: object) => (zeile(ZielFelder, i).update as (patch: object) => void)(patch);
+    const hinzufuegen = () => (rendern().find((e) => e.props.children === "Teil hinzufügen")!.props.onClick as () => void)();
+
+    hinzufuegen();
+    ziel(0, "darlehen");
+    aendern(0, { darlehen: rate("haus"), amount: "-7,00", kostenwahl: { kost1Id: "k3" } });
+    aendern(1, { amount: "-1,00" });
+    ziel(2, "darlehen");
+    aendern(2, { kostenwahl: { kost1Id: "k3" } });
+    aendern(2, { darlehen: rate("auto"), amount: "-2,00" });
+    (rendern()[0]!.props.onSubmit as (event: object) => void)({ preventDefault: () => {} });
+
+    expect(parts).toEqual([
+      expect.objectContaining({ kind: "darlehen", amount: -700, kost1Id: "k3", kost2Id: "p1" }),
+      expect.objectContaining({ kind: "gebuehren", amount: -100, kost1Id: "konto", kost2Id: null }),
+      expect.objectContaining({ kind: "darlehen", amount: -200, kost1Id: "k2", kost2Id: null }),
+    ]);
   });
 });

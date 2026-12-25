@@ -157,7 +157,8 @@ function McpIntro() {
         Belege, etwa aus einem Dokumentenarchiv; sie landen unter Belege als „Zu prüfen“. Gebucht und festgeschrieben wird nur mit eigenen Rechten: Ein Token
         mit dem Recht <span className="mono">rechnungen:festschreiben</span> schreibt bereits bezahlte Entwürfe der Quelle, die du beim Anlegen wählst, fest
         (samt Buchung) und versendet sie auf Wunsch per E-Mail, unbezahlte nur mit dem Haken dafür; eines mit <span className="mono">rechnungen:mahnen</span>{" "}
-        mahnt überfällige Rechnungen dieser Quelle, ohne zu buchen; eines mit <span className="mono">belege:buchen</span> bucht Belege ohne Klick in Haben.{" "}
+        mahnt überfällige Rechnungen dieser Quelle, ohne zu buchen; eines mit <span className="mono">lieferscheine:festschreiben</span> schreibt Lieferscheine
+        dieser Quelle fest, die zu einer Rechnung gehören; eines mit <span className="mono">belege:buchen</span> bucht Belege ohne Klick in Haben.{" "}
         <NewTabLink href={API_DOCS}>Anleitung zur API</NewTabLink>
       </p>
       <div className="banner banner-info" style={{ maxWidth: 760 }}>
@@ -233,6 +234,20 @@ function NeuesToken({
 
 type Token = Data["tokens"][number];
 
+/** Wofür die Quelle eines Tokens gilt, nach seinen Rechten (QUELLEN_SCOPES) */
+function quellenBelege(scopes: readonly string[]) {
+  const lieferscheine = scopes.includes("lieferscheine:festschreiben");
+  const rechnungen = scopes.includes("rechnungen:festschreiben") || scopes.includes("rechnungen:mahnen");
+  return lieferscheine ? (rechnungen ? "Rechnungen und Lieferscheine" : "Lieferscheine") : "Rechnungen";
+}
+
+/** Welche Rechnungsentwürfe das Token festschreibt; neben Lieferscheinen ausdrücklich nur zu den Rechnungen */
+function festschreibenZusatz(scopes: readonly string[], auchUnbezahlt: boolean) {
+  const auchLieferscheine = scopes.includes("lieferscheine:festschreiben");
+  if (auchUnbezahlt) return auchLieferscheine ? ", auch unbezahlte Rechnungsentwürfe" : ", auch unbezahlte Entwürfe";
+  return auchLieferscheine ? ", Rechnungen nur „Bereits bezahlt“" : ", nur „Bereits bezahlt“";
+}
+
 function TokenZeile({
   token,
   label,
@@ -272,8 +287,8 @@ function TokenZeile({
         <span className="small muted">Rechte: {token.scopes.map(label).join(" · ")}</span>
         {token.finalizeSource && (
           <span className="small muted">
-            Nur für Rechnungen der Quelle <span className="mono">{token.finalizeSource}</span>
-            {token.scopes.includes("rechnungen:festschreiben") && (token.finalizeUnpaid ? ", auch unbezahlte Entwürfe" : ", nur „Bereits bezahlt“")}
+            Nur für {quellenBelege(token.scopes)} der Quelle <span className="mono">{token.finalizeSource}</span>
+            {token.scopes.includes("rechnungen:festschreiben") && festschreibenZusatz(token.scopes, token.finalizeUnpaid)}
           </span>
         )}
       </div>

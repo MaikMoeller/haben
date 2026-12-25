@@ -170,7 +170,7 @@ for (const s of STORES) {
     await konto.getByRole("button", { name: "Konto anlegen" }).click();
     await page.waitForURL("**/einstellungen?bereich=bank#stores");
     await aufgeklappt(abschnitt());
-    await expect(zeile(name).locator(".verbindung-kennung")).toHaveText(`${name} · Datei`);
+    await expect(zeile(name).locator(".verbindung-kennung")).toHaveText(`${name} · Abruf nicht eingerichtet`);
 
     const form = formular(name);
     await zugangEintragen(s, s.fremderSchluessel);
@@ -218,13 +218,16 @@ for (const s of STORES) {
       .getByRole("link", { name: new RegExp(`^${name}`) })
       .click();
     const kopf = page.locator(".page-head");
-    await expect(kopf.getByRole("button", { name: "Datei importieren", exact: true })).toBeVisible();
+    // Die Berichte kommen nur über den Abruf: keine Datei (#3940)
+    const verbindung = kopf.getByRole("button", { name: "Verbindung bearbeiten" });
+    await expect(verbindung).toBeVisible();
     await expect(kopf.getByRole("button", { name: "Jetzt abrufen" })).toHaveCount(0);
     await page.getByRole("button", { name: `Aktionen für ${name}` }).click();
     const menue = page.getByRole("menu", { name: `Aktionen für ${name}` });
-    await expect(menue.getByRole("menuitem", { name: "Verbindung bearbeiten" })).toBeVisible();
-    await expect(menue.getByRole("menuitem", { name: /abrufen/ })).toHaveCount(0);
-    await menue.getByRole("menuitem", { name: "Verbindung bearbeiten" }).click();
+    await expect(menue.getByRole("menuitem", { name: "Kontoauszüge" })).toBeVisible();
+    await expect(menue.getByRole("menuitem", { name: /abrufen|Datei importieren/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await verbindung.click();
     await page.waitForURL("**/einstellungen?bereich=bank#stores");
     await aufgeklappt(abschnitt());
 
@@ -267,7 +270,7 @@ test("App Store: Zugang entfernen und ab demselben Monat neu eintragen legt nich
     .getByRole("button", { name: "Entfernen" })
     .click();
   await expect(formular(name).getByText("Zugang entfernt.")).toBeVisible();
-  await expect(zeile(name).locator(".verbindung-kennung")).toHaveText(`${name} · Datei`);
+  await expect(zeile(name).locator(".verbindung-kennung")).toHaveText(`${name} · Abruf nicht eingerichtet`);
   await expect(zeile("Google Play").locator(".verbindung-kennung")).toHaveText("Google Play · Abruf");
   expect(await mitDatenbank(async (sql) => [...(await sql`select store from store_connections`)])).toEqual([{ store: "googleplay" }]);
   expect(await umsaetze(store)).toEqual([erster, zweiter]);

@@ -374,7 +374,7 @@ test("Lohnsteuerbescheinigung: Austritt im Vormonat, Werte, Entwurf und Ausdruck
   await expect(page.getByText(/Firmendaten: /)).toHaveCount(0);
 
   const entwurf = await page.request.get((await karte.getByRole("link", { name: /Ausdruck/ }).getAttribute("href"))!);
-  expect(entwurf.headers()["content-disposition"]).toContain("Entwurf");
+  expect(entwurf.headers()["content-disposition"]).toContain(`Lohnsteuerbescheinigung-${lohnJahr}-Max-Kurzzeit-Entwurf.pdf`);
   expect((await entwurf.body()).subarray(0, 5).toString("latin1")).toBe("%PDF-");
 
   // Im ELSTER-Portal übermittelt: Tag und Transferticket vermerken
@@ -384,7 +384,7 @@ test("Lohnsteuerbescheinigung: Austritt im Vormonat, Werte, Entwurf und Ausdruck
   await expect(karte.getByText("Nr. 2 · übermittelt")).toBeVisible();
   await expect(karte.getByRole("group", { name: "Verlauf Max Kurzzeit" })).toContainText("Transferticket et9f3k2m7q1x");
   const ausdruck = await page.request.get((await karte.getByRole("link", { name: /Ausdruck/ }).getAttribute("href"))!);
-  expect(ausdruck.headers()["content-disposition"]).not.toContain("Entwurf");
+  expect(ausdruck.headers()["content-disposition"]).toContain(`Lohnsteuerbescheinigung-${lohnJahr}-Max-Kurzzeit-Nordlicht-Software-GmbH.pdf`);
   expect((await ausdruck.body()).subarray(0, 5).toString("latin1")).toBe("%PDF-");
   expect(await axe(), `/lohn/bescheinigung/${lohnJahr} übermittelt`).toEqual([]);
 

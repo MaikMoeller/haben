@@ -18,10 +18,10 @@ import {
   kalenderjahrZeitraum,
 } from "@haben/core";
 import { buildDauerfristXml, type ElsterClient, type ElsterResult } from "@haben/elster";
-import { and, desc, eq, min, ne, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
-import { activeOpenings } from "../buchhaltung/index.ts";
+import { beginnDerBuecher } from "../buchhaltung/index.ts";
 import { type Abgabeart, PRODUKT_VERSION, protokollSpalten, SPERRE, uebermitteln, underSendLock, type ElsterVorgang } from "../elster/index.ts";
 import { companyIssueSentences, kleinunternehmerHistory, lastDayOfMonth, loadCompany } from "../stammdaten/index.ts";
 import { VatError } from "./vat.ts";
@@ -137,25 +137,6 @@ export interface SondervorauszahlungVorschlag {
   periods: number;
   /** Zeiträume des Vorjahres ab dem Beginn der Tätigkeit ohne Voranmeldung in Haben; dann ist die Summe unvollständig */
   fehlend: VatPeriod[];
-}
-
-/**
- * Tag, an dem die Bücher beginnen, und ob mit einer Eröffnung. Nur dann übernimmt sie einen älteren Betrieb: nicht die
- * Eröffnungsbilanz beim Wechsel von der EÜR zur Bilanz, sie steht nach den Buchungen, die Haben schon führt. Eine
- * stornierte Eröffnung zählt nicht, auch nicht ihr Tag; ihre Gegenbuchung trägt dieselbe Herkunft (Review #3879).
- */
-async function beginnDerBuecher(): Promise<{ date: string | null; eroeffnung: boolean }> {
-  const e = schema.journalEntries;
-  const [[andere], [eroeffnung]] = await Promise.all([
-    db
-      .select({ date: min(e.date) })
-      .from(e)
-      .where(ne(e.sourceType, "eroeffnung")),
-    activeOpenings(),
-  ]);
-  const ersteAndere = andere?.date ?? null;
-  if (eroeffnung && (ersteAndere === null || eroeffnung.date <= ersteAndere)) return { date: eroeffnung.date, eroeffnung: true };
-  return { date: ersteAndere, eroeffnung: false };
 }
 
 /**

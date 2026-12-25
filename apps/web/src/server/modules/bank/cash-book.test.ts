@@ -1,7 +1,14 @@
 import type postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LeseAnfrage } from "../../lese-route.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { mitKontierung } from "../belege/test-kontierung.ts";
+
+// Die Tests zum Dateinamen rufen die Route als Inhaber auf
+vi.mock("../../rollen.ts", async (original) => ({
+  ...(await original<typeof import("../../rollen.ts")>()),
+  requireUser: async () => ({ id: "test-user", name: "Inhaber", email: "inhaber@example.de", role: "inhaber" }),
+}));
 
 /** Kassenbuch je Monat, Quartal oder Jahr (#3363): Bestände, enthaltene Umsatzsteuer und Dateien */
 describe.skipIf(!testDatabaseUrl)("Kassenbuch als Bericht (Postgres)", () => {
@@ -58,8 +65,8 @@ describe.skipIf(!testDatabaseUrl)("Kassenbuch als Bericht (Postgres)", () => {
       .trim()
       .split("\r\n")
       .slice(2)
-      // Der Tag der Erfassung ist der Tag des Testlaufs, er hat einen eigenen Test
-      .map((row) => row.replace(/;"\d{4}-\d{2}-\d{2}"$/, ""));
+      // Der Tag der Erfassung ist der Tag des Testlaufs; er und die Angabe zum Beleg dahinter haben eigene Tests
+      .map((row) => row.replace(/;"\d{4}-\d{2}-\d{2}";"(ja|nein)?"$/, ""));
 
   it("der Endbestand eines Monats ist der Anfangsbestand des nächsten, auch über einen Monat ohne Bewegung", async () => {
     await cash.createCashEntry(actor, { kind: "einlage", date: "2026-08-31", amount: 10_000 }, today);
@@ -74,7 +81,7 @@ describe.skipIf(!testDatabaseUrl)("Kassenbuch als Bericht (Postgres)", () => {
     // Bestand heute gilt unabhängig vom gezeigten Zeitraum
     expect(books.map((b) => b.current)).toEqual([7_500, 7_500, 7_500]);
     expect(await cash.cashBook({ von: "2026-07-01", bis: "2026-09-30" })).toMatchObject({ opening: 0, closing: 10_000 });
-    expect((await cash.cashBookCsv(month("10", 31))).split("\r\n")[1]).toBe('"";"2026-10-01";"Anfangsbestand";"";;;100,00;"";"";"";"";"";;"";""');
+    expect((await cash.cashBookCsv(month("10", 31))).split("\r\n")[1]).toBe('"";"2026-10-01";"Anfangsbestand";"";;;100,00;"";"";"";"";"";;"";"";""');
   });
 
   it("Beleg mit zwei Steuersätzen: Nummer, Sätze und Steuer an der Zeile und mit umgekehrtem Vorzeichen an der Gegenzeile", async () => {
@@ -114,7 +121,7 @@ describe.skipIf(!testDatabaseUrl)("Kassenbuch als Bericht (Postgres)", () => {
     await cash.createCashIncome(actor, { date: "2025-03-02", amount: 11_900, text: "Markt", steuer: { behandlung: "regulaer", steuersatz: 1900 } }, today);
     await sql`update company set kontenrahmen = ${after}`;
     const rows = (await cash.cashBookCsv(2025)).trim().split("\r\n").slice(2);
-    expect(rows.map((r) => r.split(";").at(-2))).toEqual([`"${privat}"`, `"${erloese}"`]);
+    expect(rows.map((r) => r.split(";").at(-3))).toEqual([`"${privat}"`, `"${erloese}"`]);
     // Auch ein Monat ohne Bewegung gehört zum Kontenrahmen seines Jahres, ein neues Jahr zum heutigen
     expect((await cash.cashBook({ von: "2025-05-01", bis: "2025-05-31" })).kontenrahmen).toBe(before);
     expect((await cash.cashBook(2026)).kontenrahmen).toBe(after);
@@ -128,14 +135,34 @@ describe.skipIf(!testDatabaseUrl)("Kassenbuch als Bericht (Postgres)", () => {
       await tx`update cash_entries set created_at = '2026-03-31T23:30:00Z'`;
     });
     expect((await cash.cashBook(month("03", 31))).entries).toMatchObject([{ date: "2026-03-02", recordedOn: "2026-04-01" }]);
-    expect((await cash.cashBookCsv(month("03", 31))).trim()).toMatch(/;"1890";"2026-04-01"$/);
+    expect((await cash.cashBookCsv(month("03", 31))).trim()).toMatch(/;"1890";"2026-04-01";"nein"$/);
   });
 
   it("Dateien für den gewählten Zeitraum: CSV und PDF mit dem Betrieb im Namen, auch ohne Bewegung", async () => {
     const csv = await cash.cashBookFile(month("09", 30), "csv", today);
-    expect(csv.filename).toMatch(/^Kassenbuch-2026-09-Testfirma.*\.csv$/);
+    expect(csv.filename).toBe("Kassenbuch-2026-09-Testfirma-GmbH-&-Co.csv");
     const pdf = await cash.cashBookFile({ von: "2026-07-01", bis: "2026-09-30" }, "pdf", today);
-    expect(pdf.filename).toMatch(/^Kassenbuch-2026-Q3-Testfirma.*\.pdf$/);
+    expect(pdf.filename).toBe("Kassenbuch-2026-Q3-Testfirma-GmbH-&-Co.pdf");
     expect(pdf.format === "pdf" && Buffer.from(pdf.pdf.slice(0, 5)).toString()).toBe("%PDF-");
+  });
+
+  it.each([
+    ["Trenner und Punkt am Ende", "Mustermann IT · Max Mustermann e.K.", "-Mustermann-IT-Max-Mustermann-e.K"],
+    ["Sonderzeichen am Rand", '"Bau" – Nord?', "-Bau-Nord"],
+    ["Header und Pfad", 'Evil"\r\nBcc: x@example.com; filename="../x.exe', "-Evil-Bcc-x@example.com;-filename=-..-x.exe"],
+    ["sehr langer Name", "ü".repeat(200), `-${"ü".repeat(88)}`],
+    ["nur Sonderzeichen", "///", ""],
+    ["ohne Namen", "", ""],
+  ])("Dateiname wie bei allen anderen Dateien (#2535): %s", async (_, name, ende) => {
+    await sql`update company set name = ${name} where id = 1`;
+    const { Route } = await import("../../../routes/api/kasse/$format.ts");
+    const { handlers } = Route.options.server as { handlers: { GET: (args: LeseAnfrage<"format">) => Promise<Response> } };
+    for (const format of ["csv", "pdf"]) {
+      const antwort = await handlers.GET({ request: new Request(`http://localhost/api/kasse/${format}?jahr=2026&zeitraum=m9`), params: { format } });
+      expect(antwort.status).toBe(200);
+      const header = antwort.headers.get("Content-Disposition")!;
+      expect(header).toMatch(/^attachment; filename\*=UTF-8''[A-Za-z0-9\-._~!%]+$/);
+      expect(decodeURIComponent(header.split("''")[1]!)).toBe(`Kassenbuch-2026-09${ende}.${format}`);
+    }
   });
 });

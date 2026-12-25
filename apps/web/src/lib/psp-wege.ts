@@ -90,6 +90,14 @@ export function dateiWeg(provider: string): DateiWeg | null {
 }
 
 /**
+ * Anbieter, für die Haben keine Datei annimmt: Google Play und App Store (Berichte nur über den Abruf) und SumUp (kein
+ * Import). „Anderer Zahlungsdienstleister“ hat keinen eigenen Export, nimmt aber den jedes Anbieters an (#3940)
+ */
+export function ohneDateiImport(provider: string): boolean {
+  return provider !== "sonstige" && dateiWeg(provider) === null;
+}
+
+/**
  * Anbieter ohne Adapter, die trotzdem über eine Schnittstelle abrufen (#1947): Amazon holt die Abrechnungen über die
  * SP-API, die Konten entstehen dabei mit der Exportdatei. Die Reihenfolge ist der Vorschlag im Schritt „Weg“.
  */

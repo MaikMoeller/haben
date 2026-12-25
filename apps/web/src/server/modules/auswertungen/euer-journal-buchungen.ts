@@ -4,6 +4,7 @@ import {
   isSaldenvortrag,
   istDatevSteuerkonto,
   istOffenerPostenKonto,
+  mitFaelligerUst,
   ustVerrechnungskonten,
   type EuerAusJournal,
   type EuerJournalZeile,
@@ -48,14 +49,20 @@ export type EuerBeitraege = (
   beitrag: EuerAusJournal,
 ) => void;
 
-/** Meldet die Wirkung einer Buchung dem Sammler der BWA, falls es einen gibt, mit ihrem Ausgleich; gibt sie unverändert zurück */
+/**
+ * Meldet die Wirkung einer Buchung dem Sammler der BWA, falls es einen gibt, mit ihrem Ausgleich und der Umsatzsteuer auf dem Konto der
+ * fälligen Steuer (mitFaelligerUst); gibt sie unverändert zurück
+ */
 export function melden(
   beitraege: EuerBeitraege | undefined,
   b: Buchung,
   ziel: { invoiceId: string | null; documentId: string | null } | undefined,
   beitrag: EuerAusJournal,
 ): EuerAusJournal {
-  beitraege?.({ ...b, invoiceId: ziel?.invoiceId ?? null, documentId: ziel?.documentId ?? null }, beitrag);
+  beitraege?.(
+    { ...b, invoiceId: ziel?.invoiceId ?? null, documentId: ziel?.documentId ?? null },
+    beitrag.konten ? { ...beitrag, konten: mitFaelligerUst(beitrag.konten) } : beitrag,
+  );
   return beitrag;
 }
 

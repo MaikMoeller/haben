@@ -5,10 +5,10 @@ import { removeFiles } from "../../datei-entfernen.ts";
 import { withActor } from "../../db/actor.ts";
 import { fileInUse, lockFileUse } from "../../db/file-in-use.ts";
 import { schema, type Tx } from "../../db/index.ts";
-import { MAX_DOCUMENT_SIZE } from "../../grenzen.ts";
-import { sha256Of, sniff, storeFile } from "../../storage.ts";
+import { storeFile } from "../../storage.ts";
 import { today } from "../../today.ts";
 import { BankError } from "./bank-error.ts";
+import { type BankDatei, dateiPruefen } from "./datei-pruefen.ts";
 
 /*
  * Kontoauszug als Datei mit seinen Umsätzen (#2546): als Entwurf anlegen, ändern oder löschen, festschreiben und
@@ -35,19 +35,6 @@ export const auszugAendernSchema = z.object({ id: z.uuid(), ...angaben }).refine
 
 export type AuszugAnlegenInput = z.input<typeof auszugAnlegenSchema>;
 export type AuszugAendernInput = z.input<typeof auszugAendernSchema>;
-export type AuszugDatei = { bytes: Uint8Array; filename: string };
-
-const ERLAUBT = new Set(["pdf", "jpeg", "png"]);
-
-function geprueft(file: AuszugDatei): { sha256: string; mimeType: string; filename: string } {
-  if (file.bytes.byteLength === 0) throw new BankError(`${file.filename}: Die Datei ist leer.`);
-  if (file.bytes.byteLength > MAX_DOCUMENT_SIZE) throw new BankError(`${file.filename}: größer als 20 MB.`);
-  const typ = sniff(file.bytes);
-  if (!typ || !ERLAUBT.has(typ.kind)) throw new BankError(`${file.filename}: Als Kontoauszug sind PDF, JPEG und PNG erlaubt.`);
-  const name = (file.filename.split(/[\\/]/).pop() ?? "").replace(/\p{Cc}/gu, "").trim();
-  return { sha256: sha256Of(file.bytes), mimeType: typ.mimeType, filename: name.slice(-200) || "Kontoauszug" };
-}
-
 /** Konto sperren, wie beim Ausschließen: beide reihen sich dahinter ein */
 async function kontoSperren(tx: Tx, accountId: string) {
   const [konto] = await tx.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, accountId)).for("update");
@@ -94,10 +81,10 @@ async function umsaetzeZuordnen(
 }
 
 /** Datei ablegen und den Auszug als Entwurf anlegen; dieselbe Datei nur einmal, solange der Auszug nicht storniert ist */
-export async function auszugAnlegen(actor: string, input: AuszugAnlegenInput, file: AuszugDatei): Promise<{ id: string }> {
+export async function auszugAnlegen(actor: string, input: AuszugAnlegenInput, file: BankDatei): Promise<{ id: string }> {
   const { transactionIds, ...data } = auszugAnlegenSchema.parse(input);
   if (data.periodTo > today()) throw new BankError("Der Zeitraum endet in der Zukunft.");
-  const datei = geprueft(file);
+  const datei = dateiPruefen(file, "Kontoauszug");
   return withActor(actor, async (tx) => {
     await kontoSperren(tx, data.bankAccountId);
     await lockFileUse(tx, datei.sha256);

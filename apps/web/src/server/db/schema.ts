@@ -224,9 +224,14 @@ export const company = pgTable(
     orderConfirmationNumberFormat: text("order_confirmation_number_format").notNull().default("AB-{JJJJ}-{NNN}"),
     /** Zähler je Kreis: false = beginnt jedes Jahr bei 1, true = läuft über den Jahreswechsel weiter (#328) */
     invoiceCounterRunning: boolean("invoice_counter_running").notNull().default(false),
+    /** Rechnungszähler beginnt je Monat neu; erfordert {JJ}/{JJJJ} und {MM} (#3632) */
+    invoiceCounterMonthly: boolean("invoice_counter_monthly").notNull().default(false),
     quoteCounterRunning: boolean("quote_counter_running").notNull().default(false),
     orderConfirmationCounterRunning: boolean("order_confirmation_counter_running").notNull().default(false),
     deliveryNoteCounterRunning: boolean("delivery_note_counter_running").notNull().default(false),
+    quoteCounterMonthly: boolean("quote_counter_monthly").notNull().default(false),
+    orderConfirmationCounterMonthly: boolean("order_confirmation_counter_monthly").notNull().default(false),
+    deliveryNoteCounterMonthly: boolean("delivery_note_counter_monthly").notNull().default(false),
     /** Zähler je Kunde: eigener Nummernkreis pro Kontakt statt gemeinsamem Kreis; {KUNDENNR} wird im Format Pflicht (#1426) */
     invoiceCounterPerCustomer: boolean("invoice_counter_per_customer").notNull().default(false),
     quoteCounterPerCustomer: boolean("quote_counter_per_customer").notNull().default(false),
@@ -1327,6 +1332,23 @@ export const cashEntries = pgTable(
   ],
 );
 
+/** Datei zu einer Einlage, Entnahme, Abhebung oder Einzahlung (#3377), etwa der unterschriebene Eigenbeleg. Nur anhängen; die Kassenzeile bleibt unberührt. */
+export const cashEntryFiles = pgTable(
+  "cash_entry_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cashEntryId: uuid("cash_entry_id")
+      .notNull()
+      .references(() => cashEntries.id),
+    filename: text("filename").notNull(),
+    sha256: text("sha256").notNull(),
+    mimeType: text("mime_type").notNull(),
+    size: integer("size").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("cash_entry_files_unique").on(t.cashEntryId, t.sha256), index("cash_entry_files_sha256").on(t.sha256)],
+);
+
 /**
  * Jede Änderung mit altem und neuem Wert, per Trigger befüllt, nur anhängen. Jeder Eintrag ist mit seinem
  * Vorgänger verkettet: row_hash = SHA-256(prev_hash || Inhalt), berechnet vom Trigger in der Datenbank.
@@ -1980,7 +2002,7 @@ export const invoices = pgTable(
     /** Vorbelegung neuer Rechnungspositionen. Die Buchung liest die tatsächliche Zuordnung an der Position. */
     defaultKost1Id: uuid("default_kost1_id").references(() => costCenters.id),
     defaultKost2Id: uuid("default_kost2_id").references(() => costCenters.id),
-    /** Kreis des Zählers: Jahr des Belegdatums, 0 = durchlaufender Zähler (counterCircle) */
+    /** Kreis des Zählers: Kalenderjahr, Jahr mal zwölf plus Monat oder 0 = durchlaufend */
     numberYear: smallint("number_year"),
     numberCounter: integer("number_counter"),
     /** Kontakt des Kundenkreises, in dem die Nummer vergeben wurde; NULL = gemeinsamer Kreis (#1426) */
@@ -2472,6 +2494,11 @@ export const quotes = pgTable(
   ],
 );
 
+/** Gespeicherte Bestätigung; `quotePosition` je Zeile aus dem Angebot (#3182), fehlt ohne Angebot und bei älteren */
+export type StoredConfirmation = Omit<NumberedConfirmationDocument, "lines"> & {
+  lines: (NumberedConfirmationDocument["lines"][number] & { quotePosition?: number })[];
+};
+
 /**
  * Festgeschriebene Auftragsbestätigung (#1572): eigene Nummer im Nummernkreis (#3610), das PDF und der Stand der Daten, aus dem es
  * erzeugt wurde. Nur anhängbar; externe Referenz für Wiederholungen aus der REST-API.
@@ -2488,7 +2515,7 @@ export const orderConfirmations = pgTable(
     quoteId: uuid("quote_id").references(() => quotes.id),
     externalSource: text("external_source"),
     externalId: text("external_id"),
-    document: jsonb("document").$type<NumberedConfirmationDocument>().notNull(),
+    document: jsonb("document").$type<StoredConfirmation>().notNull(),
     /** Nur bei Zeilen aus der Zeit vor #2835; seither liegt das PDF im Dokumentenspeicher unter `pdfSha256` */
     pdf: bytea("pdf"),
     pdfSha256: text("pdf_sha256"),
@@ -2499,8 +2526,12 @@ export const orderConfirmations = pgTable(
     uniqueIndex("order_confirmations_external_ref").on(t.externalSource, t.externalId),
     check("order_confirmations_external_ref_pair", sql`(${t.externalSource} is null) = (${t.externalId} is null)`),
     check("order_confirmations_has_pdf", sql`${t.pdf} is not null or ${t.pdfSha256} is not null`),
-    // Kalenderjahr: Nummernkreis des Belegs (SQL), 0 = durchlaufender Zähler (#3610)
-    check("order_confirmations_number_circle", sql`(${t.numberYear} = 0 or ${t.numberYear} = extract(year from ${t.issueDate})) and ${t.numberCounter} > 0`),
+    // Kalenderjahr: Nummernkreis des Belegs, zusätzlich Monatskreis aus Belegjahr und Monat (#3610, #3632)
+    check(
+      "order_confirmations_number_circle",
+      // Kalenderjahr: Monatskreis aus Belegjahr und Monat wird in der Prüfbedingung gespeichert (#3632)
+      sql`(${t.numberYear} = 0 or ${t.numberYear} = extract(year from ${t.issueDate}) or ${t.numberYear} = extract(year from ${t.issueDate}) * 12 + extract(month from ${t.issueDate})) and ${t.numberCounter} > 0`,
+    ),
   ],
 );
 
@@ -2618,8 +2649,12 @@ export const deliveryNotes = pgTable(
     index("delivery_notes_number_trgm_idx").using("gin", sql`haben_unaccent(${t.number}) gin_trgm_ops`),
     index("delivery_notes_customer_trgm_idx").using("gin", sql`haben_unaccent(${t.document} #>> '{buyer,name}') gin_trgm_ops`),
     check("delivery_notes_has_pdf", sql`${t.pdf} is not null or ${t.pdfSha256} is not null`),
-    // Kalenderjahr: Nummernkreis des Belegs (SQL), 0 = durchlaufender Zähler (#3610)
-    check("delivery_notes_number_circle", sql`(${t.numberYear} = 0 or ${t.numberYear} = extract(year from ${t.issueDate})) and ${t.numberCounter} > 0`),
+    // Kalenderjahr: Nummernkreis des Belegs, zusätzlich Monatskreis aus Belegjahr und Monat (#3610, #3632)
+    check(
+      "delivery_notes_number_circle",
+      // Kalenderjahr: Monatskreis aus Belegjahr und Monat wird in der Prüfbedingung gespeichert (#3632)
+      sql`(${t.numberYear} = 0 or ${t.numberYear} = extract(year from ${t.issueDate}) or ${t.numberYear} = extract(year from ${t.issueDate}) * 12 + extract(month from ${t.issueDate})) and ${t.numberCounter} > 0`,
+    ),
   ],
 );
 
@@ -2798,6 +2833,9 @@ export const letterheadProfiles = pgTable(
     mailTemplates: jsonb("mail_templates").$type<MailTemplates>().notNull().default({}),
     /** Belegtexte wie company.belegtexte (#3630); was fehlt, kommt aus den Firmendaten */
     belegtexte: jsonb("belegtexte").$type<Record<string, Partial<Record<"de" | "en", string>>>>().notNull().default({}),
+    /** KOST1 und KOST2 für neue Rechnungspositionen der Marke, für den Umsatz je Marke; null = keine Vorgabe */
+    defaultKost1Id: uuid("default_kost1_id").references(() => costCenters.id),
+    defaultKost2Id: uuid("default_kost2_id").references(() => costCenters.id),
     /** Logo, PNG oder JPEG; bleibt wie alle Binärdaten aus dem Änderungsprotokoll */
     logo: bytea("logo"),
     logoFormat: text("logo_format", { enum: ["png", "jpg"] }),
@@ -3794,8 +3832,9 @@ export const bankAccounts = pgTable(
     defaultKost1Id: uuid("default_kost1_id").references(() => costCenters.id),
     defaultKost2Id: uuid("default_kost2_id").references(() => costCenters.id),
     /**
-     * Eindeutige Zahlungseingänge zu Ausgangsrechnungen ohne Klick zuordnen (auto-zuordnung.ts); aus, solange niemand es
-     * am Konto einschaltet. Bankkonten und Zahlungsdienstleister (#3714), nie ein Privatkonto (Check unten)
+     * Eindeutige Zahlungseingänge zu Ausgangsrechnungen ohne Klick zuordnen (auto-zuordnung.ts), am Bankkonto auch
+     * Rücklastschriften (auto-ruecklastschrift.ts); aus, solange niemand es am Konto einschaltet. Bankkonten und
+     * Zahlungsdienstleister (#3714), nie ein Privatkonto (Check unten)
      */
     autoAllocationEnabled: boolean("auto_allocation_enabled").notNull().default(false),
     /** Gebühren ohne Klick auf die Nebenkosten des Geldverkehrs buchen (auto-gebuehren.ts); nur am PayPal-Konto (Check unten) */
@@ -4516,7 +4555,7 @@ export const allocationKindEnum = pgEnum("allocation_kind", [
 /**
  * Darlehen, die das Unternehmen aufgenommen hat (packages/core/src/darlehen.ts): Geber und Restlaufzeit bestimmen das
  * Konto, der Zweck das Zinskonto. Ein laufendes Darlehen bringt seine Restschuld zum Stichtag mit. Nach der ersten
- * Zuordnung sind die Grundlagen fest (Trigger), nur der Name bleibt änderbar.
+ * Zuordnung sind die Grundlagen fest (Trigger); Name und Kostenstellen bleiben änderbar.
  */
 export const loans = pgTable(
   "loans",
@@ -4529,6 +4568,9 @@ export const loans = pgTable(
     /** Restschuld eines übernommenen Darlehens am Stichtag; 0 bei einem neuen */
     openingBalance: bigint("opening_balance", { mode: "number" }).$type<Cents>().notNull().default(0),
     openingDate: date("opening_date", { mode: "string" }),
+    /** Vorgabe beim Direktbuchen (#3672); wie beim Namen auch nach Zahlungen änderbar */
+    defaultKost1Id: uuid("default_kost1_id").references(() => costCenters.id),
+    defaultKost2Id: uuid("default_kost2_id").references(() => costCenters.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("loans_name_trgm_idx").using("gin", sql`haben_unaccent(${t.name}) gin_trgm_ops`)],
@@ -6642,7 +6684,7 @@ export const mcpTokens = pgTable("mcp_tokens", {
   prefix: text("prefix").notNull(),
   /** Rechte des Tokens, TOKEN_SCOPES in modules/mcp/tokens.ts: haben:lesen für MCP, kontakte:…, rechnungen:… und belege:… für die REST-API */
   scopes: text("scopes").array().notNull(),
-  /** Mit rechnungen:festschreiben: die externe Quelle (invoices.external_source), deren Entwürfe das Token festschreiben darf (#1918) */
+  /** Für die Rechte aus QUELLEN_RECHTE: die externe Quelle (external_source), für deren Belege sie gelten (#1918, #3646) */
   finalizeSource: text("finalize_source"),
   /** Schalter zu finalize_source: Das Token schreibt auch Entwürfe fest, die nicht „Bereits bezahlt“ sind (Überweisung, Lastschrift) */
   finalizeUnpaid: boolean("finalize_unpaid").notNull().default(false),

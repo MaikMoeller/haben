@@ -10,7 +10,7 @@ import {
   markenprofilLoeschen,
   markenprofilSchema,
 } from "../modules/stammdaten/index.ts";
-import { authMiddleware } from "../middleware.ts";
+import { authMiddleware, verkaufLesenMiddleware } from "../middleware.ts";
 
 /* Markenprofile (#245) für die Einstellungen › Beleggestaltung, ihr Absender unter Einstellungen › E-Mail */
 
@@ -22,6 +22,11 @@ export const getMarkenprofile = createServerFn({ method: "GET" })
 export const getMarkenprofilAuswahl = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => (await listMarkenprofile()).map(({ id, name, isDefault, bankverbindungId }) => ({ id, name, isDefault, bankverbindungId })));
+
+/** Filter der Rechnungsliste, die auch die Steuerberatung und „vertrieb“ lesen */
+export const getMarkenprofilNamen = createServerFn({ method: "GET" })
+  .middleware([verkaufLesenMiddleware])
+  .handler(async () => (await listMarkenprofile()).map(({ id, name, isDefault }) => ({ id, name, isDefault })));
 
 export const createMarkenprofil = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

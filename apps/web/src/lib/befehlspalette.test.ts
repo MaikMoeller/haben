@@ -110,8 +110,10 @@ describe("Befehlspalette-Ergebnisse (#617)", () => {
       for (const suche of ["Liquidität", "liquid", "Mindestbestand", "Kontostand"]) expect(ziele(suche), suche).toEqual(["/auswertungen/liquiditaet"]);
       for (const suche of ["BWA", "betriebswirtschaftliche"]) expect(ziele(suche), suche).toEqual(["/auswertungen/bwa"]);
       expect(ziele("Umsatz je Kunde")).toEqual(["/auswertungen/kunden"]);
+      for (const suche of ["Verträge", "Vertrag", "Fixkosten", "feste Einnahmen"]) expect(ziele(suche), suche).toEqual(["/auswertungen/vertraege"]);
       // Die Seite des Menüs bleibt vorn
-      expect(ziele("Auswertungen")).toEqual(["/auswertungen", "/auswertungen/bwa", "/auswertungen/kunden", "/auswertungen/liquiditaet"]);
+      const auswertungen = ["/auswertungen", "/auswertungen/bwa", "/auswertungen/kunden", "/auswertungen/liquiditaet", "/auswertungen/vertraege"];
+      expect(ziele("Auswertungen")).toEqual(auswertungen);
     }
     expect(buildPageSection(sichtbareNavSeiten({ ...rolle, inhaber: true, ausgeblendet: ["/auswertungen"] }), "Liquidität")).toBeNull();
   });

@@ -122,7 +122,7 @@ export function RechnungAngaben({ data, cancelled }: { data: Detail; cancelled: 
                     {d.number ?? "Entwurf"}
                   </Link>
                 ))
-              ) : cancelled || !schreiben ? (
+              ) : cancelled || !schreiben || !data.abziehbar ? (
                 "–"
               ) : (
                 <Link to="/rechnungen/neu" search={{ schluss: invoice.id }}>

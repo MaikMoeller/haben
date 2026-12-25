@@ -679,95 +679,38 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
     expect(fehler(euer)).toHaveLength(0);
   });
 
-  // § 4 Abs. 5 Satz 1 Nr. 6c Satz 3 EStG: Beide Beträge dürfen gebucht sein, abgezogen wird nur einer. Ohne den
-  // Satz wundert man sich über die Differenz zwischen gebuchter Tagespauschale und Summe (#2391).
-  it("Anlage EÜR: Arbeitszimmer neben der Tagespauschale wird als Hinweis erklärt (#2391)", async () => {
-    await year2025();
-    const euer = await annual.euerYear(2025);
-    const hinweise = (data: typeof euer) => euerHinweise.euerIssues(data).filter((i) => i.tone === "hinweis" && /Tagespauschale/.test(i.text));
-    expect(hinweise(euer)).toHaveLength(0);
-    // Der Betrag auf dem Arbeitszimmer kommt hier aus Belegen: keine Pauschale gebucht, also kein Monatsvergleich
-    const [belege] = hinweise({ ...euer, figures: { ...euer.figures, arbeitszimmer: 60_000, tagespauschale: 126_000 } });
-    expect(belege?.text).toContain("600,00");
-    expect(belege?.text).toContain("1.260,00");
-    expect(belege?.text).toContain("Nr. 6c Satz 3");
-    expect(belege?.text).toContain("aus Belegen");
-    expect(belege?.text).toContain("lässt sich aus ihnen nicht ablesen");
-    expect(belege?.link).toBe("/pauschalen");
-    // Mit gebuchter Jahrespauschale und ohne Überschneidung steht jede Pauschale für sich
-    const [pauschale] = hinweise({
-      ...euer,
-      jahrespauschale: 126_000,
-      tagespauschaleAusschluss: { betrag: 0, monate: [] },
-      figures: { ...euer.figures, arbeitszimmer: 126_000, tagespauschale: 72_000 },
-    });
-    expect(pauschale?.text).toContain("in verschiedenen Monaten");
-    expect(pauschale?.text).toContain("jede der beiden Pauschalen");
-    // Mit Überschneidung nennt er die Monate und den Betrag
-    const [treffer] = hinweise({
-      ...euer,
-      jahrespauschale: 126_000,
-      tagespauschaleAusschluss: { betrag: 7_200, monate: [9] },
-      figures: { ...euer.figures, arbeitszimmer: 126_000, tagespauschale: 72_000 },
-    });
-    expect(treffer?.text).toContain("Betroffen sind September");
-    expect(treffer?.text).toContain("72,00");
-    // Einzeln gebucht gibt es nichts zu erklären
-    expect(hinweise({ ...euer, figures: { ...euer.figures, arbeitszimmer: 60_000 } })).toHaveLength(0);
-    expect(hinweise({ ...euer, figures: { ...euer.figures, tagespauschale: 126_000 } })).toHaveLength(0);
-  });
-
-  // Nr. 6b Satz 3: Die Jahrespauschale tritt „anstelle der Aufwendungen“. Die Anleitung zur Anlage EÜR 2025, Zeile 65,
-  // verlangt die tatsächlichen Aufwendungen dann als nicht abziehbar; Haben übermittelt sie als abziehbar und sperrt
-  // deshalb, bis eine der beiden Buchungen aufgehoben ist (#2391).
-  it("Anlage EÜR: Belege auf dem Arbeitszimmer neben der Jahrespauschale sperren die Übermittlung (#2391)", async () => {
-    await year2025();
-    const euer = await annual.euerYear(2025);
-    const doppelt = (data: typeof euer) => euerHinweise.euerIssues(data).filter((i) => /anstelle der tatsächlichen Aufwendungen/.test(i.text));
-    const [fehler] = doppelt({ ...euer, jahrespauschale: 126_000, figures: { ...euer.figures, arbeitszimmer: 186_000 } });
-    expect(fehler?.tone).toBe("fehler");
-    expect(fehler?.text).toContain("600,00");
-    expect(fehler?.text).toContain("1.260,00");
-    expect(fehler?.text).toContain("Anlage EÜR 2025 (Zeile 65)");
-    // 2023 stand E6003101 in Zeile 63; Zeile 65 war dort der Leasing-Anteil. Die Meldung nennt deshalb das Jahr.
-    const [alt] = doppelt({ ...euer, year: 2023, jahrespauschale: 126_000, figures: { ...euer.figures, arbeitszimmer: 186_000 } });
-    expect(alt?.text).toContain("Anlage EÜR 2023 (Zeile 63)");
-    expect(fehler?.text).toContain("Hebe eine der beiden Buchungen auf");
-    // Nur die Pauschale oder nur Belege: nichts zu sperren
-    expect(doppelt({ ...euer, jahrespauschale: 126_000, figures: { ...euer.figures, arbeitszimmer: 126_000 } })).toHaveLength(0);
-    expect(doppelt({ ...euer, jahrespauschale: 0, figures: { ...euer.figures, arbeitszimmer: 60_000 } })).toHaveLength(0);
-  });
-
-  // Entscheidung des Maintainers zu #2391: Belege auf dem Arbeitszimmer und die Jahrespauschale im selben Jahr sperren die
-  // Übermittlung. Auch eine Erstattung (Gutschrift über Nebenkosten) ist ein Beleg auf dem Arbeitszimmer: Neben der
-  // Pauschale ist sie so wenig abziehbar wie eine Rechnung (Nr. 6b Satz 3 „anstelle der Aufwendungen“), sonst minderte sie
-  // still die Pauschale in E6003101. Gerechnet: 1.260,00 € Pauschale − 150,00 € Erstattung = 1.110,00 € in E6003101.
+  // Nr. 6b Satz 3 EStG gibt die Pauschale nur „anstelle der Aufwendungen“. Die Anleitung zur Anlage EÜR 2025, Zeile 65, will die
+  // tatsächlichen Aufwendungen dann in der Spalte „nicht abziehbar“: E6005102 statt E6003101 und nicht in der Summe. Eine
+  // Erstattung (Gutschrift über Nebenkosten) mindert dort, nicht die Pauschale. Von Hand: E6003101 trägt immer 1.260,00 €.
   it.each([
-    ["SKR03", "ist"],
-    ["SKR04", "soll"],
-  ] as const)("%s, %s: eine Erstattung auf dem Arbeitszimmer neben der Jahrespauschale sperrt ebenso (#2391)", async (kontenrahmen, versteuerung) => {
-    await sql`update company set kontenrahmen = ${kontenrahmen}, versteuerung = ${versteuerung}`;
-    await year2025();
-    const pauschalen = await import("../buchhaltung/pauschalen.ts");
-    await pauschalen.createPauschale(actor, { art: "arbeitszimmer", jahr: 2025, monate: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }, TODAY);
-    await bookedDocument(41, {
-      supplierName: "Stadtwerke",
-      documentDate: "2025-06-10",
-      category: "arbeitszimmer",
-      payment: "privat",
-      net: -12_605,
-      tax: -2_395,
-    });
-    const euer = await annual.euerYear(2025);
-    expect(euer.jahrespauschale).toBe(126_000);
-    expect(euer.figures.arbeitszimmer).toBe(126_000 - 12_605);
-    const fehler = euerHinweise.euerIssues(euer).filter((i) => i.tone === "fehler" && /Jahrespauschale/.test(i.text));
-    expect(fehler).toHaveLength(1);
-    // Die Meldung nennt die Erstattung als solche, nicht als negativen Betrag „aus Belegen“
-    expect(fehler[0]?.text).toMatch(
-      /^Auf dem Arbeitszimmer liegt eine Erstattung von 126,05\u00a0€ aus Belegen und zusätzlich die Jahrespauschale von 1.260,00\u00a0€\./,
-    );
-  });
+    ["SKR03", "ist", 30_000, 5_700, "300,00"],
+    ["SKR04", "soll", 30_000, 5_700, "300,00"],
+    ["SKR03", "soll", -12_605, -2_395, "-126,05"],
+  ] as const)(
+    "%s, %s: Belege von %i Cent neben der Jahrespauschale stehen als nicht abziehbar und sperren nicht (#2944)",
+    async (kontenrahmen, versteuerung, net, tax, imXml) => {
+      await sql`update company set kontenrahmen = ${kontenrahmen}, versteuerung = ${versteuerung}`;
+      await year2025();
+      const pauschalen = await import("../buchhaltung/pauschalen.ts");
+      const { loadCompany } = await import("../stammdaten/index.ts");
+      await pauschalen.createPauschale(actor, { art: "arbeitszimmer", jahr: 2025, monate: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }, TODAY);
+      const nurPauschale = await annual.euerYear(2025);
+      await bookedDocument(41, { supplierName: "Stadtwerke", documentDate: "2025-06-10", category: "arbeitszimmer", payment: "privat", net, tax });
+      const euer = await annual.euerYear(2025);
+      expect(euer.jahrespauschale).toBe(126_000);
+      expect(euer.figures).toMatchObject({ arbeitszimmer: 126_000, arbeitszimmerNichtAbziehbar: net });
+      // Der Beleg ändert den Gewinn nur um seine Vorsteuer (§ 15 Abs. 1a UStG nimmt Nr. 6b nicht aus)
+      expect(euer.gewinn).toBe(nurPauschale.gewinn - tax);
+      const hinweise = euerHinweise.euerIssues(euer).filter((i) => /Jahrespauschale/.test(i.text));
+      expect(hinweise.map((i) => i.tone)).toEqual(["hinweis"]);
+      const { xml } = await erklaerungXml.annualXml("euer", 2025, { company: await loadCompany(), data: euer }, true, "00000");
+      expect(xml).toMatch(/<E6003101>1260,00<\/E6003101>/);
+      expect(xml).toContain(`<E6005102>${imXml}</E6005102>`);
+      const summe = /<E6005301>([^<]*)</.exec(xml)?.[1];
+      expect(summe).toBe(elster.elsterDecimal(euer.ausgaben));
+    },
+    30_000,
+  );
 
   // Der Hinweis allein reicht nicht: Der Ausschluss muss auch in die Summe und in die Übermittlung gehen.
   // Ohne diesen Test bliebe `euerTotals(figures, ausschluss.betrag)` in annual.ts und der durchgereichte Betrag
@@ -786,9 +729,8 @@ describe.skipIf(!testDatabaseUrl)("Jahreserklärungen (Postgres)", () => {
     expect(euer.tagespauschaleAusschluss).toMatchObject({ betrag: 7_200, monate: [9] });
     expect(euer.figures.tagespauschale).toBe(13_200);
     expect(euer.figures.arbeitszimmer).toBe(63_000);
-    // jahrespauschaleBetrag() liest die gebuchten Zeilen und rechnet das Storno heraus. Ohne diesen Wert bliebe die
-    // Sperre in euerIssues (data.jahrespauschale > 0 und ein Beleganteil > 0) ungetestet: Die Fälle dort setzen ihn
-    // als Literal, und keine Zusicherung las bisher, was die Datenbank liefert.
+    // jahrespauschaleBetrag() liest die gebuchten Zeilen und rechnet das Storno heraus. Die Fälle in
+    // arbeitszimmer-hinweise.test.ts setzen den Wert als Literal; hier steht, was die Datenbank liefert.
     expect(euer.jahrespauschale).toBe(63_000);
     // Ein Jahr ohne gebuchte Jahrespauschale trägt 0, nicht den Betrag des Nachbarjahres
     expect((await annual.euerYear(2024)).jahrespauschale).toBe(0);
