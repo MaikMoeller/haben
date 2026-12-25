@@ -1,7 +1,7 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { useAction } from "../../lib/use-action.ts";
+import { type Notice, useAction } from "../../lib/use-action.ts";
 import { useFokusNachSperre } from "../../lib/use-fokus-nach-sperre.ts";
 import { takeOverSevdeskTextBlockList } from "../../server/functions/sevdesk-textbausteine.ts";
 import { FormattedText } from "../FormattedText.tsx";
@@ -12,6 +12,12 @@ import type { MigrationData } from "./migration-quellen.ts";
 type Row = MigrationData["sevdeskTextBlocks"][number];
 
 const KIND_LABEL = { kopf: "Kopftext", fuss: "Fußtext" } as const;
+
+/** Nichts angelegt heißt: Alles Gewählte war schon übernommen, etwa in einem anderen Fenster */
+export function resultNotice(created: number): NonNullable<Notice> {
+  if (created === 0) return { tone: "info", text: "Schon übernommen, nichts Neues angelegt.", fokus: true };
+  return { tone: "ok", text: `${created === 1 ? "Ein Textbaustein" : `${created} Textbausteine`} angelegt.`, fokus: true };
+}
 
 /** „Kopftext · Rechnung · Vorgabe in sevDesk“ */
 const angaben = (row: Row) =>
@@ -37,8 +43,7 @@ export function SevdeskTextBlocks({ rows, importing, sicherung }: { rows: Row[];
       const { created } = await takeOver({ data: { sevIds: chosen.map((row) => row.externalId) } });
       setPicked(new Set());
       await router.invalidate({ sync: true });
-      if (created === 0) return action.setNotice({ tone: "info", text: "Schon übernommen, nichts Neues angelegt.", fokus: true });
-      action.setNotice({ tone: "ok", text: `${created === 1 ? "Ein Textbaustein" : `${created} Textbausteine`} angelegt.`, fokus: true });
+      action.setNotice(resultNotice(created));
     });
 
   return (

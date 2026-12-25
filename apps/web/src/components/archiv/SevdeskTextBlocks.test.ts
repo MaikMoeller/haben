@@ -9,7 +9,7 @@ vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ invalidate: () => Promise.resolve() }),
 }));
 
-import { SevdeskTextBlocks } from "./SevdeskTextBlocks.tsx";
+import { resultNotice, SevdeskTextBlocks } from "./SevdeskTextBlocks.tsx";
 
 type Props = Parameters<typeof SevdeskTextBlocks>[0];
 type Row = Props["rows"][number];
@@ -45,5 +45,13 @@ describe("Kopf- und Fußtexte aus sevDesk (#3775)", () => {
     expect(text({ importing: true })).toContain("sobald der Abruf aus sevDesk fertig ist");
     expect(text({ importing: true, sicherung: true })).toContain("sobald die Übernahme aus sevDesk fertig ist");
     expect(text({})).not.toContain("sobald");
+  });
+
+  it("meldet als Hinweis, dass nichts Neues entstand, wenn alles schon übernommen war", () => {
+    expect([0, 1, 2].map((created) => resultNotice(created))).toEqual([
+      { tone: "info", text: "Schon übernommen, nichts Neues angelegt.", fokus: true },
+      { tone: "ok", text: "Ein Textbaustein angelegt.", fokus: true },
+      { tone: "ok", text: "2 Textbausteine angelegt.", fokus: true },
+    ]);
   });
 });
