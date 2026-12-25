@@ -8,6 +8,7 @@
 export { ANBIETER, adapterFuer } from "./anbieter.ts";
 export { abrufen, type AbrufErgebnis, runDuePspSyncs, syncActor, type Zeitplanergebnis } from "./abruf.ts";
 export { PayPalError, setPayPalClientFactory } from "./paypal.ts";
+export { ZahlungsdienstleisterError } from "./psp-error.ts";
 export { RHYTHMEN, type Rhythmus } from "./regeln.ts";
 export { setStripeClientFactory, StripeError } from "./stripe.ts";
 export {
@@ -17,7 +18,6 @@ export {
   speichereVerbindung,
   verbindungenUebersicht,
   verbindungSchema,
-  ZahlungsdienstleisterError,
   zugangPruefen,
 } from "./verbindungen.ts";
 export { starteOAuth, beendeOAuth, oauthStand } from "./oauth.ts";

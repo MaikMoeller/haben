@@ -28,16 +28,19 @@ const buchung = (sourceType: string) =>
     voucherId: null,
     reversal: false,
     reversed: false,
+    betrag: 126_000,
     lines: [
       { id: "l1", account: "4288", name: "Häusliches Arbeitszimmer", debit: 126_000, credit: 0, taxCode: null, kost1: null, kost2: null },
       { id: "l2", account: "1890", name: "Privateinlagen", debit: 0, credit: 126_000, taxCode: null, kost1: null, kost2: null },
     ],
   }) as never;
 
-const zeichne = (sourceType: string) =>
+const zeichne = (sourceType: string) => zeichneBuchungen([buchung(sourceType)]);
+
+const zeichneBuchungen = (entries: never[]) =>
   renderToStaticMarkup(
     createElement(JournalTabelle, {
-      entries: [buchung(sourceType)],
+      entries,
       period: { year: 2025, month: 12 } as never,
       rolle: "inhaber",
       aktion: { busy: false, run: async () => {} } as never,
@@ -52,5 +55,36 @@ describe("Journal: Herkunft einer Pauschale", () => {
     const html = zeichne(sourceType);
     expect(html).toMatch(/<a href="\/pauschalen\?jahr=2025" class="journal-source">/);
     expect(html).not.toContain('href="/bank"');
+  });
+});
+
+describe("Journal: Betrag", () => {
+  it("Zeile und Summe zeigen den Betrag der Buchung, nicht die Sollseite mit der umgebuchten Umsatzsteuer", () => {
+    const zeile = (id: string, account: string, debit: number, credit: number) => ({
+      id,
+      account,
+      name: account,
+      debit,
+      credit,
+      taxCode: null,
+      kost1: null,
+      kost2: null,
+    });
+    const zahlung = (id: string) =>
+      ({
+        ...(buchung("allocation") as object),
+        id,
+        betrag: 172_550,
+        lines: [
+          zeile(`${id}1`, "1200", 172_550, 0),
+          zeile(`${id}2`, "1400", 0, 172_550),
+          zeile(`${id}3`, "1766", 27_550, 0),
+          zeile(`${id}4`, "1776", 0, 27_550),
+        ],
+      }) as never;
+    const html = zeichneBuchungen([zahlung("a"), zahlung("b")]);
+    expect(html.split("1.725,50").length - 1).toBeGreaterThanOrEqual(2);
+    expect(html).toContain("3.451,00");
+    expect(html).not.toContain("2.001,00");
   });
 });

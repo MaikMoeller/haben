@@ -16,9 +16,9 @@ import {
 } from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
 import type { Verrechnung as RechnungsVerrechnung } from "./euer-journal-ausgleiche.ts";
-import { type Buchung, offenerPosten, ohneVorgetrageneUst, type Zeile, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
+import { type Buchung, imKontenrahmen, offenerPosten, ohneVorgetrageneUst, type Zeile, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
 import { belegTeilzahlung, nachbauHinweis, uebernommeneZeilen, type BelegNebenbuch } from "./euer-journal-nebenbuch.ts";
-import { offenerSaldo as offen, rechnungsAnteile, type Rechnungskosten } from "./euer-journal-anteile.ts";
+import { mitNeuenSaetzen, offenerSaldo as offen, rechnungsAnteile, type Rechnungskosten, unbezahlterTeil } from "./euer-journal-anteile.ts";
 import type { ImportAnteil } from "./euer-import.ts";
 import { belegKostenwirkungen } from "./euer-beleg-kosten.ts";
 import type { BelegZahlungsEreignis } from "./euer-belegzahlungen.ts";
@@ -91,6 +91,8 @@ export interface EuerLauf {
   gebuchtVon: { invoice: Map<string, Buchung[]>; document: Map<string, Buchung[]> };
   ausgleicheVon: Map<string, Buchung[]>;
   verrechnungenVon: Map<string, RechnungsVerrechnung[]>;
+  /** Je Storno, dessen Rechnung verrechnet war, diese Rechnung (stornosNachVerrechnung) */
+  stornierteVon: Map<string, string>;
   nebenbuchVon: Map<string, BelegNebenbuch>;
   anlagen: Set<string>;
   /** Rechnungen mit „Verkauf aus dem Anlagevermögen“ (#2022) */
@@ -160,11 +162,15 @@ async function ursprungVon(l: EuerLauf, typ: "invoice" | "document", id: string,
   if (vorhanden) return vorhanden;
   const gebucht = (l.gebuchtVon[typ].get(id) ?? []).filter((b) => !ohneStorno || b.reversesId === null);
   const kontenrahmen = gebucht[0]?.kontenrahmen ?? kr;
-  const alle = gebucht.flatMap((b) => b.zeilen);
+  const alle = gebucht.flatMap((b) => imKontenrahmen(kontenrahmen, b).zeilen);
   const istUebernommen = gebucht.length === 0 || alle.some((z) => z.account === ACCOUNTS[kontenrahmen].saldenvortrag);
   // Aus Lexoffice übernommen: verteilt wird auf die Zeilen, die Haben gebucht hätte
   const ersatz = istUebernommen ? await uebernommeneZeilen(l.q, typ, id, kontenrahmen) : null;
-  const zeilen = ersatz?.zeilen ?? zwischenkontoAlsVorsteuer(kontenrahmen, alle);
+  const verrechnungen = ((typ === "invoice" && l.verrechnungenVon.get(id)) || []).map((v) => imKontenrahmen(kontenrahmen, v));
+  const stornierte = typ === "invoice" ? l.stornierteVon.get(id) : undefined;
+  const rechnung = stornierte ? await ursprungVon(l, typ, stornierte, kontenrahmen) : undefined;
+  const unbezahlt = rechnung?.anteile?.size ? imKontenrahmen(kontenrahmen, unbezahlterTeil(rechnung, rechnung.anteile)) : undefined;
+  const zeilen = mitNeuenSaetzen(kontenrahmen, ersatz?.zeilen ?? zwischenkontoAlsVorsteuer(kontenrahmen, alle), unbezahlt ? [unbezahlt] : verrechnungen);
   const gesamt = ersatz ? ersatz.gesamt : alle.filter((z) => offenerPosten(kontenrahmen, z)).reduce((s, z) => s + z.debit - z.credit, 0);
   const herkunft: EuerHerkunft =
     typ === "document" && l.anlagen.has(id) ? "anlage" : typ === "invoice" && l.anlagenverkaeufe.has(id) ? "anlagenverkauf" : "sonst";
@@ -175,7 +181,7 @@ async function ursprungVon(l: EuerLauf, typ: "invoice" | "document", id: string,
     gesamt,
     herkunft,
     ...(typ === "invoice" && gesamt !== 0
-      ? { anteile: rechnungsAnteile(kontenrahmen, zeilen, gesamt, l.ausgleicheVon.get(id) ?? [], l.verrechnungenVon.get(id) ?? [], kosten), kosten }
+      ? { anteile: rechnungsAnteile(kontenrahmen, zeilen, gesamt, l.ausgleicheVon.get(id) ?? [], verrechnungen, kosten, unbezahlt), kosten }
       : {}),
     ...(typ === "document" ? { beleg: l.nebenbuchVon.get(id) } : {}),
     ...(istUebernommen && !ersatz ? { hinweis: await nachbauHinweis(l.q, typ, id) } : {}),

@@ -1,8 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import { currentDay, day, firstLink, YEAR } from "./daten.ts";
 import type { Durchlauf } from "./durchlaeufe.ts";
-import { axeVerstoesse, bestaetigen, durchlaufSeite, kundeWaehlen, ohneAxeVerstoesse, rechnungFestschreiben } from "./einrichtung.ts";
-import { editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
+import { axeVerstoesse, bestaetigen, durchlaufSeite, editorMenue, kundeWaehlen, ohneAxeVerstoesse, rechnungFestschreiben } from "./einrichtung.ts";
+import { editorAbschnittKopf, editorAbschnittOeffnen, editorAbschnittOffen } from "./editor-abschnitte.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { optionList, pickOption } from "./pick-option.ts";
@@ -330,7 +330,8 @@ test("Anhänge an der Rechnung: PDF hochladen, entfernen, festschreiben und beim
   await warteAufHydrierung(page);
   await expect(page.getByRole("region", { name: "Per E-Mail" })).toContainText(`Anhang: Rechnung-${number}-${BETRIEB}.pdf`);
 
-  // Nachreichen direkt in der Karte „Anhänge“: dauerhaft gespeichert, kein Entfernen-Knopf
+  // Nachreichen direkt im Abschnitt „Anhänge“, der mit einer Datei offen steht: dauerhaft gespeichert, kein Entfernen-Knopf
+  await editorAbschnittOffen(page, "Anhänge", true);
   await anhaenge.locator('input[type="file"]').setInputFiles([{ name: "nachtrag.pdf", mimeType: "application/pdf", buffer: attachmentPdf("Nachtrag") }]);
   await expect(anhaenge.getByText("nachtrag.pdf: angehängt.")).toBeVisible();
   await expect(anhaenge.getByRole("link", { name: "nachtrag.pdf (öffnet in neuem Tab)", exact: true })).toBeVisible();
@@ -487,6 +488,73 @@ test("Standardanhänge: AGB in den Einstellungen, jedes neue Angebot hat sie, im
   await expect(standard).toContainText("Keine Standardanhänge.");
 });
 
+test("Wiederkehrende Rechnung: Anhänge für jede und für die nächste Rechnung kommen am Termin an die Rechnung (#2165)", async () => {
+  await go("/rechnungen/wiederkehrend/neu");
+  await page.getByLabel("Name der Vorlage", { exact: true }).fill("Wartung mit Anhängen");
+  await kundeWaehlen(page, "Alpenblick Media AG · München");
+  await page.getByLabel("Nächste Rechnung am").fill(day(0));
+  await bezeichnungFeld(page, 1).fill("Wartung {monat}");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("80,00");
+  // Erst an der gespeicherten Vorlage, wie am Entwurf
+  await expect(page.getByRole("region", { name: "Anhänge an jeder Rechnung" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Vorlage anlegen" }).click();
+  await page.waitForURL(/\/rechnungen\/wiederkehrend\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  const vorlage = page.url();
+
+  // Hochladen baut das Formular nicht neu auf: Getipptes bleibt stehen
+  const name = page.getByLabel("Name der Vorlage", { exact: true });
+  await name.fill("Wartung mit zwei Anhängen");
+  const jede = await editorAbschnittOeffnen(page, "Anhänge an jeder Rechnung");
+  await jede.getByLabel("PDF-Anhänge auswählen").setInputFiles([{ name: "AGB.pdf", mimeType: "application/pdf", buffer: attachmentPdf("AGB Serie") }]);
+  await expect(jede.getByText("AGB.pdf: angehängt.")).toBeVisible();
+  const naechste = await editorAbschnittOeffnen(page, "Anhänge an der nächsten Rechnung");
+  const auswahl = naechste.getByLabel("PDF-Anhänge auswählen");
+  await auswahl.setInputFiles([
+    { name: "Nachweis.pdf", mimeType: "application/pdf", buffer: attachmentPdf("Nachweis Serie") },
+    { name: "falsch.pdf", mimeType: "application/pdf", buffer: attachmentPdf("Falsch Serie") },
+  ]);
+  await expect(editorAbschnittKopf(page, "Anhänge an der nächsten Rechnung")).toContainText("2 Dateien");
+  await auswahl.setInputFiles([{ name: "AGB-Kopie.pdf", mimeType: "application/pdf", buffer: attachmentPdf("AGB Serie") }]);
+  await expect(naechste.getByText("AGB-Kopie.pdf: hängt schon an dieser Vorlage.")).toBeVisible();
+  await naechste.getByRole("button", { name: "falsch.pdf entfernen" }).click();
+  await bestaetigen(page, "Entfernen");
+  await expect(naechste.getByText("falsch.pdf: entfernt.")).toBeVisible();
+  await expect(name).toHaveValue("Wartung mit zwei Anhängen");
+  expect(await axeVerstoesse(page)).toEqual([]);
+  const datei = await page.request.get((await jede.getByRole("link", { name: "AGB.pdf herunterladen" }).getAttribute("href"))!);
+  expect((await datei.body()).toString()).toContain("AGB Serie");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page.getByText("Gespeichert.", { exact: true })).toBeVisible();
+
+  await go("/rechnungen/wiederkehrend");
+  await page.getByRole("button", { name: "1 fällige jetzt anlegen" }).click();
+  await expect(page.getByRole("button", { name: /fällige jetzt anlegen/ })).toHaveCount(0);
+
+  // An der Vorlage bleibt nur, was jede Rechnung bekommt
+  await go(vorlage);
+  await expect(editorAbschnittKopf(page, "Anhänge an jeder Rechnung")).toContainText("1 Datei");
+  await expect(editorAbschnittKopf(page, "Anhänge an der nächsten Rechnung")).not.toContainText("Datei");
+  await page
+    .getByRole("region", { name: "Erzeugte Rechnungen" })
+    .getByRole("link", { name: /Entwurf/ })
+    .click();
+  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  const entwurf = await editorAbschnittOeffnen(page, "Anhänge");
+  for (const anhang of ["AGB.pdf", "Nachweis.pdf"]) await expect(entwurf.getByRole("button", { name: `${anhang} entfernen` })).toBeVisible();
+
+  // Aufräumen, damit die folgenden Tests weder Entwurf noch Vorlage finden
+  await editorMenue(page, "Entwurf löschen");
+  await bestaetigen(page, "Entwurf löschen");
+  await page.waitForURL(/\/rechnungen(?:\?.*)?$/);
+  await go(vorlage);
+  await editorMenue(page, "Vorlage löschen");
+  await bestaetigen(page, "Vorlage löschen");
+  await page.waitForURL(/\/rechnungen\/wiederkehrend(?:\?.*)?$/);
+  expect(pageErrors).toEqual([]);
+});
+
 test("Abschlagsrechnung festschreiben und Schlussrechnung vorbereiten", async () => {
   await go("/rechnungen/neu");
   await editorAbschnittOeffnen(page, "Rechnungsart, E-Rechnung und Sprache");
@@ -505,14 +573,22 @@ test("Abschlagsrechnung festschreiben und Schlussrechnung vorbereiten", async ()
   const number = (await page.getByRole("heading", { level: 1 }).textContent())!.replace("Abschlagsrechnung ", "").trim();
   // Lieferschein aus der Rechnung (#390): Entwurf mit ihren Positionen ohne Preise, festgeschrieben mit eigener Nummer
   const rechnungUrl = page.url();
-  // Die Karte „Lieferscheine“ an der Rechnung (#2995): noch keiner, der Knopf steht in ihr statt im Kopf
-  const lieferscheine = page.getByRole("region", { name: "Lieferscheine" });
+  // Der Abschnitt „Lieferscheine“ an der Rechnung (#2995): noch keiner, also zu; der Knopf steht darin statt im Kopf
+  await editorAbschnittOffen(page, "Lieferscheine", false);
+  await editorAbschnittOffen(page, "Anhänge", false);
+  const lieferscheine = await editorAbschnittOeffnen(page, "Lieferscheine");
   await expect(lieferscheine).toContainText("Noch kein Lieferschein. Ein neuer übernimmt die Positionen der Rechnung ohne Preise.");
   await expect(page.locator(".page-head").getByRole("button", { name: "Lieferschein anlegen" })).toHaveCount(0);
   await lieferscheine.getByRole("button", { name: "Lieferschein anlegen" }).click();
   await page.waitForURL(/lieferscheine\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1, name: "Lieferscheinentwurf" })).toBeVisible();
   await expect(page.getByRole("link", { name: `Rechnung ${number}` })).toBeVisible();
+  // Zurück im Verlauf zeigt der Router zuerst die alten Daten: Der Abschnitt geht auf, sobald der Lieferschein geladen ist
+  await page.goBack();
+  await expect(editorAbschnittKopf(page, "Lieferscheine")).toContainText("1 erfasst");
+  await editorAbschnittOffen(page, "Lieferscheine", true);
+  await lieferscheine.getByRole("link", { name: "Lieferschein ohne Nummer" }).click();
+  await page.waitForURL(/lieferscheine\/[0-9a-f-]{36}$/);
   const ausRechnung = page.getByRole("form", { name: "Lieferscheinentwurf" });
   await expect(ausRechnung.getByRole("combobox", { name: "Bezeichnung Position 1" })).toHaveValue("1. Abschlag Relaunch Website");
   await page.getByRole("button", { name: "Festschreiben" }).click();

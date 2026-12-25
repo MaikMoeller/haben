@@ -17,6 +17,7 @@ import {
   deleteRecurring,
   getRecurring,
   listRecurring,
+  listRecurringAttachments,
   recurringInputSchema,
   recurringPreview,
   recurringPreviewSchema,
@@ -46,7 +47,7 @@ async function formContext() {
     articles,
     kostenstellen,
     /** Markenprofile (#245); die Auswahl erst ab dem zweiten */
-    markenprofile: markenprofile.map(({ design: _design, logo: _logo, ...profil }) => profil),
+    markenprofile: markenprofile.map(({ design: _design, logo: _logo, background: _background, ...profil }) => profil),
     /** Ansprechpartner aller Kunden (#3465); das Formular filtert nach dem gewählten */
     contactPersons,
     textBlocks: textBlocks.map(({ id, name, kind, text, contactId }) => ({ id, name, kind, text, contactId })),
@@ -96,6 +97,7 @@ export const getRecurringDetail = createServerFn({ method: "GET" })
     if (!result) throw notFound();
     return {
       ...result,
+      attachments: (await listRecurringAttachments(data)).map(({ id, filename, size, nextOnly }) => ({ id, filename, size, nextOnly })),
       sevdesk: await sevdeskRecurringOrigin(result.recurring.id),
       fastbill: await fastbillRecurringOrigin(result.recurring.id),
       moco: await mocoRecurringOrigin(result.recurring.id),

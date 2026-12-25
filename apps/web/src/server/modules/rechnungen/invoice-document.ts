@@ -1,4 +1,6 @@
 import {
+  arbeitskostenFelder,
+  arbeitskostenImBeleg,
   customerNumberProblem,
   describeExchangeRate,
   discountFromColumns,
@@ -233,7 +235,7 @@ export function documentFor(
       net: line.net,
       ...lineDiscountOf(line),
       ...(line.deductionOf ? { deductionOf: line.deductionOf } : {}),
-      ...(line.arbeitskosten ? { arbeitskosten: true } : {}),
+      ...arbeitskostenImBeleg(arbeitskostenFelder(line)),
       ...lineLayoutOf(line),
     })),
     totals,

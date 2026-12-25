@@ -1,7 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
-import { auszugImportieren, auszugZeile, lastschriftFirma } from "../auswertungen/test-lastschriften.ts";
+import { auszugImportieren, auszugZeile, lastschriftFirma, sammelgutschriftImportieren } from "../auswertungen/test-lastschriften.ts";
 
 /** Konten je Kontenrahmen: Bank, Forderungen, Umsatzsteuer 19 %, Nebenkosten des Geldverkehrs */
 const ACCOUNTS = {
@@ -200,6 +200,24 @@ describe.skipIf(!testDatabaseUrl)("Lastschriften im Bankabgleich: Sammelgutschri
       ["2026-11-16", b.id],
       ["2026-11-18", a.id],
     ]);
+  });
+
+  it("ordnet eine CAMT-Sammelgutschrift dem Sammler zu, den Btch/PmtInfId nennt, ohne Angabe dem ersten mit der Summe (#4079)", async () => {
+    const { a, b, accountId, invoice } = await lastschriftFirma(sql, "SKR03", "ist");
+    const c = await invoice(25_000);
+    const d = await invoice(10_000);
+    await bank.createDirectDebitFile(actor, { bankAccountId: accountId, invoiceIds: [c.id, d.id] }, new Date("2026-11-09T08:00:00Z"));
+    const zweiter = (await bank.collectedDirectDebits()).find((i) => i.invoiceId === c.id)!.paymentInfoId;
+    await sammelgutschriftImportieren("2026-11-16", "416.50");
+    await sammelgutschriftImportieren("2026-11-17", "416.50", zweiter);
+    const rechnungen = async (date: string) => {
+      const match = (await bank.transactionDetail(await transactionOn(date)))?.lastschrift;
+      return match?.kind === "sammler" ? match.parts.map((p) => p.invoiceId) : match;
+    };
+    expect(await rechnungen("2026-11-16")).toEqual([a.id, b.id]);
+    expect(await rechnungen("2026-11-17")).toEqual([c.id, d.id]);
+    await bank.allocateDirectDebitBatch(actor, await transactionOn("2026-11-17"));
+    expect(await Promise.all([a, b, c, d].map((r) => open(r.id)))).toEqual([29_750, 11_900, 0, 0]);
   });
 
   it("lehnt eine Rücklastschrift ab, die nicht zum Umsatz passt", async () => {

@@ -186,19 +186,19 @@ describe("suggestFrequency (§ 18 Abs. 2 UStG)", () => {
       [2020, "2019-06"],
       [2027, "2026-11"],
       [2028, "2027-01"],
-    ])("Jahr %s, Gründung %s, 0 € Steuer: Befreiung möglich statt monatlich", (year, firstActivity) => {
+    ])("Jahr %s, Gründung %s, 0 € Steuer: vierteljährlich statt monatlich", (year, firstActivity) => {
       expect(suggestFrequency({ ...ku, kleinunternehmer: false, year, firstActivity })?.frequency).toBe("monatlich");
       const vorschlag = suggestFrequency({ ...ku, year, firstActivity })!;
-      expect(vorschlag.frequency).toBe("keine");
-      expect(vorschlag.reason).toContain("§ 18 Abs. 2 Satz 3 UStG");
+      expect(vorschlag.frequency).toBe("vierteljaehrlich");
+      expect(vorschlag.reason).toContain("§ 18 Abs. 4a UStG");
       expect(vorschlag.reason).toContain("Abschn. 18.7 Abs. 1 Satz 4 UStAE");
     });
     it("es zählen die Beträge des Vorjahres ohne Hochrechnung, denn Satz 6 gilt nur 2021 bis 2026", () => {
       // 1.500 € in vier Monaten: hochgerechnet wären es 4.500 €
       const vorschlag = (previousYearTax: number) => suggestFrequency({ ...ku, year: 2027, firstActivity: "2026-09", previousYearTax });
-      expect(vorschlag(150_000)?.frequency).toBe("keine");
+      expect(vorschlag(150_000)?.reason).toContain("§ 18 Abs. 4a UStG");
       expect(vorschlag(150_000)?.reason).toContain("Steuer 2026: 1.500 €");
-      expect(vorschlag(200_001)?.frequency).toBe("vierteljaehrlich");
+      expect(vorschlag(200_001)?.reason).toContain("§ 18 Abs. 2 Satz 1 UStG");
       expect(vorschlag(900_001)?.frequency).toBe("monatlich");
       expect(vorschlag(900_001)?.reason).toContain("§ 18 Abs. 2 Satz 2 UStG");
     });
@@ -214,13 +214,63 @@ describe("suggestFrequency (§ 18 Abs. 2 UStG)", () => {
       expect(suggestFrequency({ ...ku, year: 2027, firstActivity: "2027-02" })).toBeNull();
       expect(suggestFrequency({ ...ku, year: 2027, firstActivity: "2026-02", previousYearTax: null })).toBeNull();
     });
-    it("älterer Betrieb: derselbe Vorschlag wie ohne Kleinunternehmer", () => {
-      const basis = { ...ku, year: 2027, firstActivity: "2020-01" };
+    // Befreit nähme Haben die Voranmeldung nicht an, die für Steuer nach § 13b UStG trotzdem nötig ist
+    it.each([
+      [2027, "2020-01"],
+      [2026, "2020-01"],
+      [2024, null],
+    ])("älterer Betrieb, Jahr %s, Beginn %s: vierteljährlich statt befreit", (year, firstActivity) => {
+      const basis = { ...ku, year, firstActivity };
+      expect(suggestFrequency({ ...basis, kleinunternehmer: false })?.frequency).toBe("keine");
+      expect(suggestFrequency(basis)?.frequency).toBe("vierteljaehrlich");
+      expect(suggestFrequency(basis)?.reason).not.toContain("Abschn. 18.7");
+    });
+    it.each([200_001, 900_001])("älterer Betrieb mit %s Cent Steuer: derselbe Vorschlag wie ohne Kleinunternehmer", (previousYearTax) => {
+      const basis = { ...ku, year: 2027, firstActivity: "2020-01", previousYearTax };
       expect(suggestFrequency(basis)).toEqual(suggestFrequency({ ...basis, kleinunternehmer: false }));
     });
     it("Buchungen erst nach der Gründung: als unvollständig gekennzeichnet, ohne Hochrechnung", () => {
       const vorschlag = suggestFrequency({ ...ku, year: 2027, firstActivity: "2026-03", firstEntry: "2026-07" });
-      expect(vorschlag?.unvollstaendig).toContain("Fiel davor Steuer an, rechne sie hinzu; über 2.000 €");
+      expect(vorschlag?.unvollstaendig).toContain("Fiel davor Steuer an, rechne sie hinzu.");
+    });
+  });
+  describe("Jahr des Wechsels vom Kleinunternehmer zur Regelbesteuerung (#4093): keine Befreiung (Abschn. 18.2 Abs. 2 Satz 3 UStAE)", () => {
+    const wechsel = { previousYearTax: 0, firstActivity: "2020-01", wechselVomKleinunternehmer: true };
+    it.each([
+      [2025, 0],
+      [2026, 200_000],
+      [2027, 0],
+    ])("Jahr %s, %s Cent Steuer: vierteljährlich statt befreit, mit Quelle", (year, previousYearTax) => {
+      const basis = { ...wechsel, year, previousYearTax };
+      expect(suggestFrequency({ ...basis, wechselVomKleinunternehmer: false })?.frequency).toBe("keine");
+      expect(suggestFrequency(basis)?.frequency).toBe("vierteljaehrlich");
+      expect(suggestFrequency(basis)?.reason).toContain("Abschn. 18.2 Abs. 2 Satz 3 UStAE");
+    });
+    it("Beginn unbekannt: ebenso vierteljährlich", () => {
+      expect(suggestFrequency({ ...wechsel, year: 2026, firstActivity: null })?.frequency).toBe("vierteljaehrlich");
+    });
+    it.each([200_001, 900_000, 900_001])("mit %s Cent Steuer: derselbe Vorschlag wie ohne Wechsel", (previousYearTax) => {
+      const basis = { ...wechsel, year: 2026, previousYearTax };
+      expect(suggestFrequency(basis)).toEqual(suggestFrequency({ ...basis, wechselVomKleinunternehmer: false }));
+    });
+    it("Überschuss über 9.000 €: monatlich bleibt wählbar", () => {
+      expect(suggestFrequency({ ...wechsel, year: 2026, previousYearTax: -900_001 })?.reason).toContain("§ 18 Abs. 2a UStG");
+      expect(suggestFrequency({ ...wechsel, year: 2026, previousYearTax: -900_000 })?.reason).not.toContain("§ 18 Abs. 2a UStG");
+    });
+    it("unvollständige Bücher: Die Grenze, ab der monatlich gilt, steht im Hinweis; die für die Befreiung zählt nicht", () => {
+      const basis = { ...wechsel, year: 2026, firstEntry: "2025-07" };
+      expect(suggestFrequency(basis)?.unvollstaendig).toContain("rechne sie hinzu; über 9.000 € im Jahr gilt monatlich.");
+      expect(suggestFrequency({ ...basis, wechselVomKleinunternehmer: false })?.unvollstaendig).toContain("über 2.000 € im Jahr gilt vierteljährlich");
+    });
+    it("bis 2024 stand der Fall nicht im Erlass: Befreiung wie bisher möglich", () => {
+      expect(suggestFrequency({ ...wechsel, year: 2024 })?.frequency).toBe("keine");
+    });
+    it.each([
+      [2026, "2025-03"],
+      [2027, "2026-03"],
+    ])("Jahr %s, Gründung %s: Die Regel für Neugründungen geht vor", (year, firstActivity) => {
+      const basis = { ...wechsel, year, firstActivity };
+      expect(suggestFrequency(basis)).toEqual(suggestFrequency({ ...basis, wechselVomKleinunternehmer: false }));
     });
   });
   it("Beginn erst nach dem Jahr: kein Vorschlag", () => {

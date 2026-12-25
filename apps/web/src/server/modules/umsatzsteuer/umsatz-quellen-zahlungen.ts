@@ -145,6 +145,7 @@ export async function zahlungsQuellenBeiIst(
   // Nach einer Verrechnung trägt die Zahlung nur noch die Sätze, die die Rechnung nach der Korrektur hat (#877, Befund 2).
   // Sonst rechnet die Voranmeldung aus den Nebenbüchern den zurückgenommenen Satz wieder mit.
   const mix = await mixNachVerrechnungen(totals, q);
+  await context.taxes.preload(payments.map((p) => p.invoiceId));
   for (const p of payments) {
     if (advanceIds.has(p.invoiceId)) continue;
     if ((await rechnungsModus(context, p)) !== "ist") continue;

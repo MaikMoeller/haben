@@ -183,6 +183,8 @@ export interface FrequencyBasis {
   firstEntry?: string | null;
   /** Kleinunternehmer (§ 19 UStG) in `year`: Dann gilt die Regel für Neugründungen nicht (#4038) */
   kleinunternehmer?: boolean;
+  /** `year` ist das Jahr des Wechsels vom Kleinunternehmer zur Regelbesteuerung: Dann gibt es keine Befreiung (#4093) */
+  wechselVomKleinunternehmer?: boolean;
 }
 
 const euro = (cents: Cents) => `${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 }).format(Math.trunc(cents / 100))} €`;
@@ -200,16 +202,48 @@ function limitsFor(year: number): { monthlyAbove: Cents; exemptUpTo: Cents } {
   return year <= 2024 ? { monthlyAbove: MONTHLY_ABOVE_BIS_2024, exemptUpTo: EXEMPT_UP_TO_BIS_2024 } : { monthlyAbove: MONTHLY_ABOVE, exemptUpTo: EXEMPT_UP_TO };
 }
 
-/** `ohneBefreiung`: im Jahr nach der Aufnahme der Tätigkeit bis 2026 (Abschn. 18.7 Abs. 5 Satz 3 UStAE) */
-function byAmount(tax: Cents, what: string, year: number, ohneBefreiung: boolean): Omit<FrequencySuggestion, "unvollstaendig"> {
+/**
+ * Statt einer Befreiung für Kleinunternehmer: Sie melden nur an, wenn sie selbst Steuer schulden (§ 18 Abs. 4a UStG), und
+ * befreit lehnte Haben auch das ab (`periodProblem`). Fristen haben sie bei keiner Einstellung.
+ */
+const nurBeiEigenerSteuer = (tax: string): Omit<FrequencySuggestion, "unvollstaendig"> => ({
+  frequency: "vierteljaehrlich",
+  reason: `${tax}: vierteljährlich. Abgeben musst du als Kleinunternehmer nur für Zeiträume, in denen du selbst Umsatzsteuer schuldest, etwa nach § 13b UStG (§ 18 Abs. 4a UStG). Bei „befreit“ nimmt Haben auch diese Voranmeldung nicht an.`,
+});
+
+/** Warum Haben bei niedriger Steuer keine Befreiung vorschlägt */
+type OhneBefreiung = "neugruendung" | "kleinunternehmer" | "wechsel";
+
+/** Gründe, aus denen das Finanzamt nicht befreit, mit Vorschrift */
+const KEINE_BEFREIUNG: Record<Exclude<OhneBefreiung, "kleinunternehmer">, string> = {
+  neugruendung: "denn im Jahr nach der Aufnahme der Tätigkeit gibt es keine Befreiung (Abschn. 18.7 Abs. 5 UStAE)",
+  wechsel: "denn im Jahr des Wechsels vom Kleinunternehmer zur Regelbesteuerung gibt es keine Befreiung (Abschn. 18.2 Abs. 2 Satz 3 UStAE)",
+};
+
+/**
+ * Der Wechsel vom Kleinunternehmer steht erst seit dem BMF-Schreiben vom 18.03.2025 (Nr. 31, anzuwenden ab 2025) in Abschn. 18.2
+ * Abs. 2 Satz 3 UStAE. Haben wendet das auch nach einem Verzicht (§ 19 Abs. 3 UStG) an: Der Erlass nennt den Wechsel zwar
+ * „gesetzlich“, verweist dafür aber auch auf Abschn. 19.3 Abs. 1 Satz 1 bis 3, den Verzicht. Den Grund des Wechsels kennt
+ * Haben nicht.
+ */
+const wechselOhneBefreiung = ({ year, wechselVomKleinunternehmer }: FrequencyBasis): boolean => year >= 2025 && wechselVomKleinunternehmer === true;
+
+function ohneBefreiungWegen(basis: FrequencyBasis, nachSatz6: boolean): OhneBefreiung | null {
+  if (nachSatz6) return "neugruendung";
+  if (basis.kleinunternehmer) return "kleinunternehmer";
+  return wechselOhneBefreiung(basis) ? "wechsel" : null;
+}
+
+function byAmount(tax: Cents, what: string, year: number, ohneBefreiung: OhneBefreiung | null): Omit<FrequencySuggestion, "unvollstaendig"> {
   const { monthlyAbove, exemptUpTo } = limitsFor(year);
   const monthly = euro(monthlyAbove);
   const exempt = euro(exemptUpTo);
   if (tax > monthlyAbove) return { frequency: "monatlich", reason: `${what} ${euro(tax)}, mehr als ${monthly}: monatlich (§ 18 Abs. 2 Satz 2 UStG).` };
   if (tax <= exemptUpTo) {
     const ueberschuss = tax < -monthlyAbove ? ` Bei einem Überschuss über ${monthly} kannst du auch monatlich wählen (§ 18 Abs. 2a UStG).` : "";
+    if (ohneBefreiung === "kleinunternehmer") return nurBeiEigenerSteuer(`${what} ${euro(tax)}, höchstens ${exempt}`);
     if (ohneBefreiung) {
-      const reason = `${what} ${euro(tax)}, höchstens ${exempt}: vierteljährlich, denn im Jahr nach der Aufnahme der Tätigkeit gibt es keine Befreiung (Abschn. 18.7 Abs. 5 UStAE).${ueberschuss}`;
+      const reason = `${what} ${euro(tax)}, höchstens ${exempt}: vierteljährlich, ${KEINE_BEFREIUNG[ohneBefreiung]}.${ueberschuss}`;
       return { frequency: "vierteljaehrlich", reason };
     }
     return {
@@ -223,14 +257,21 @@ function byAmount(tax: Cents, what: string, year: number, ohneBefreiung: boolean
 /**
  * Hinweis, wenn die Buchungen im Vorjahr erst nach dem Beginn der Tätigkeit anfangen, etwa beim Umzug zu Haben im Lauf des
  * Jahres: Dann ist die Steuer des Vorjahres unvollständig (#3892). Steuer davor zählt mit, bevor hochgerechnet wird; wäre
- * Befreiung möglich, nennt er die Grenzen, ab denen sie entfällt.
+ * Befreiung möglich, nennt er die Grenzen, ab denen sie entfällt; im Jahr des Wechsels vom Kleinunternehmer (#4093) bleibt davon
+ * die für monatlich.
  */
-function unvollstaendigHinweis({ year, firstActivity, firstEntry }: FrequencyBasis, hochgerechnet: boolean, frequency: VatFrequency): string | null {
+function unvollstaendigHinweis(
+  { year, firstActivity, firstEntry }: FrequencyBasis,
+  hochgerechnet: boolean,
+  frequency: VatFrequency,
+  ohneBefreiung: OhneBefreiung | null,
+): string | null {
   const januar = `${year - 1}-01`;
   const beginn = firstActivity !== null && firstActivity > januar ? firstActivity : januar;
   if (!firstEntry || firstEntry <= beginn) return null;
   const { monthlyAbove, exemptUpTo } = limitsFor(year);
-  const grenzen = frequency === "keine" ? `; über ${euro(exemptUpTo)} im Jahr gilt vierteljährlich, über ${euro(monthlyAbove)} monatlich` : "";
+  const nurMonatlich = ohneBefreiung === "wechsel" && frequency === "vierteljaehrlich" ? `; über ${euro(monthlyAbove)} im Jahr gilt monatlich` : "";
+  const grenzen = frequency === "keine" ? `; über ${euro(exemptUpTo)} im Jahr gilt vierteljährlich, über ${euro(monthlyAbove)} monatlich` : nurMonatlich;
   const hinzu = hochgerechnet ? "vor der Hochrechnung auf das Jahr hinzu" : "hinzu";
   return `Unvollständig: In Haben stehen Buchungen erst ab ${periodLabel(parsePeriodKey(firstEntry)!)}. Fiel davor Steuer an, rechne sie ${hinzu}${grenzen}.`;
 }
@@ -252,7 +293,8 @@ export const KLEINUNTERNEHMER_OHNE_SATZ_4 =
  * zählt die auf ein Jahr hochgerechnete Steuer des Vorjahres, im Gründungsjahr die voraussichtliche, die Haben nicht kennt.
  * Eine Befreiung gibt es in diesen beiden Jahren dann nicht (Abschn. 18.7 Abs. 5 Satz 3 UStAE). Für Kleinunternehmer gilt
  * Satz 4 nicht (Abschn. 18.7 Abs. 1 Satz 4 UStAE): Außerhalb von 2021 bis 2026 zählt wie beim älteren Betrieb die Steuer des
- * Vorjahres, ohne Hochrechnung.
+ * Vorjahres, ohne Hochrechnung. Eine Befreiung schlägt Haben ihnen nicht vor (`nurBeiEigenerSteuer`), ebenso im Jahr des
+ * Wechsels zur Regelbesteuerung (`wechselOhneBefreiung`).
  */
 export function suggestFrequency(basis: FrequencyBasis): FrequencySuggestion | null {
   const { year, previousYearTax, firstActivity } = basis;
@@ -269,10 +311,11 @@ export function suggestFrequency(basis: FrequencyBasis): FrequencySuggestion | n
   if (previousYearTax === null) return null;
   // Nur einen Teil des Vorjahres tätig: auf ein Jahr hochrechnen, angefangene Monate voll (§ 18 Abs. 2 Satz 6 UStG)
   const months = nachSatz6 && firstActivity ? 13 - Number(firstActivity.slice(5, 7)) : 12;
+  const ohneBefreiung = ohneBefreiungWegen(basis, nachSatz6);
   const vorschlag =
     months < 12
-      ? byAmount(Math.trunc((previousYearTax * 12) / months), `Steuer ${year - 1} auf ein Jahr hochgerechnet (${months} Monate):`, year, nachSatz6)
-      : byAmount(previousYearTax, `Steuer ${year - 1}:`, year, nachSatz6);
+      ? byAmount(Math.trunc((previousYearTax * 12) / months), `Steuer ${year - 1} auf ein Jahr hochgerechnet (${months} Monate):`, year, ohneBefreiung)
+      : byAmount(previousYearTax, `Steuer ${year - 1}:`, year, ohneBefreiung);
   const reason = nachSatz4 ? `${vorschlag.reason} ${KLEINUNTERNEHMER_OHNE_SATZ_4}` : vorschlag.reason;
-  return { ...vorschlag, reason, unvollstaendig: unvollstaendigHinweis(basis, months < 12, vorschlag.frequency) };
+  return { ...vorschlag, reason, unvollstaendig: unvollstaendigHinweis(basis, months < 12, vorschlag.frequency, ohneBefreiung) };
 }

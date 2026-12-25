@@ -17,6 +17,7 @@ import {
   firmaErgaenzen,
   gestaltungUebernehmen,
   kontakteUebernehmen,
+  notizenUebernehmen,
   lockFooter,
   textbausteineUebernehmen,
   alteStandardEinleitungen,
@@ -116,6 +117,7 @@ async function uebernehmen(tx: Tx, actor: string, datei: SettingsFile, today: st
   await einheitenUebernehmen(tx, datei.units);
   await artikelUebernehmen(tx, datei.articles);
   await kontakteUebernehmen(tx, actor, datei.contacts, datei.contactPersons, profile);
+  await notizenUebernehmen(tx, actor, datei.contactNotes);
   await textbausteineUebernehmen(tx, datei.textBlocks, datei.version, profile);
   if (datei.company) await alteStandardEinleitungen(tx, datei.company);
   for (const raw of datei.ownAccounts) {

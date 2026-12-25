@@ -130,7 +130,7 @@ Unter **Einstellungen › Bereiche** stehen die Menüpunkte in denselben Gruppen
     | Menüpunkt | Fällt auch weg |
     | --- | --- |
     | Auftragsbestätigungen | die Knöpfe zur Auftragsbestätigung am Angebot |
-    | Lieferscheine | „Lieferschein anlegen“ an Auftragsbestätigung und Rechnung, und solange es noch keinen Lieferschein gibt, die Karte „Lieferscheine“ an Auftragsbestätigung, Rechnung und Angebot |
+    | Lieferscheine | „Lieferschein anlegen“ an Auftragsbestätigung und Rechnung, und solange es noch keinen Lieferschein gibt, „Lieferscheine“ an Auftragsbestätigung, Rechnung und Angebot |
     | Artikel | die Rabatte auf Artikel am Kontakt |
     | Zeiteinträge | der Knopf „Zeiteinträge“ am Kontakt |
     | Textbausteine | der Link in den Firmendaten |

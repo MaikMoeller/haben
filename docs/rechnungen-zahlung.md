@@ -147,8 +147,17 @@ Die Karte **Forderung** zeigt den Gesamtbetrag. Oben rechts im Kopf, am Handy in
 
 Eine erstellte Mahnung ist wie ein verschicktes Schreiben unveränderlich; eine falsche ersetzt du durch eine neue.
 
-Auf der Seite der Rechnung stehen alle Mahnungen mit Link zum PDF, bei überfälligen Rechnungen auch der Knopf für die nächste Stufe.
+Auf der Seite der Rechnung stehen alle Mahnungen mit Link zum PDF, bei überfälligen, nicht [ausgenommenen](#vom-mahnen-ausnehmen) Rechnungen auch der Knopf für die nächste Stufe.
 
 **Gebühren und Zinsen buchen:** Sie sind keine Rechnung und erhöhen nicht die Forderung. Zahlt der Kunde mehr als die Rechnung, ordnest du im Bankabgleich die Rechnung und den Rest als **Mahngebühren und Verzugszinsen** zu. Gebucht wird Bank an 2650 bzw. 7100 „Sonstige Zinsen und ähnliche Erträge“, ohne Umsatzsteuer (Schadensersatz, kein Entgelt). Zur Zuordnung in der EÜR siehe [Bruttomethode](auswertungen.md#bruttomethode). Hat der Kunde nur zu viel überwiesen und bekommt es zurück, ist der Rest eine [Überzahlung](bank.md#überzahlung-eines-kunden).
 
 Jede Mahnung lässt sich auf der Seite der Rechnung **per E-Mail** schicken, mit dem PDF der Mahnung im Anhang (siehe [Per E-Mail versenden](rechnungen.md#per-e-mail-versenden)).
+
+### Vom Mahnen ausnehmen
+
+Beanstandet der Kunde eine Rechnung oder hat er die Zahlung zugesagt, nimmst du sie vom Mahnen aus: in der Liste im Menü **⋯** der Zeile oder auf der Seite der überfälligen Rechnung mit **Nicht mahnen bis …**, mit Datum und kurzem Grund.
+
+- Die Rechnung bleibt offen und überfällig und zählt überall weiter mit. Gebucht wird nichts, die Voranmeldung ändert sich nicht.
+- Bis einschließlich des Datums steht sie im Mahnwesen unter **Vom Mahnen ausgenommen**, mit Datum und Grund statt der letzten Mahnung. Es entsteht keine Mahnung, auch nicht als Entwurf oder über die [REST-API](api-mahnen.md), und eine vorhandene geht nicht per E-Mail hinaus.
+- Am Tag danach ist sie von selbst wieder dabei. **Aufheben** geht jederzeit.
+- Der Grund ist nur intern und steht auf keinem Schreiben. Setzen und Aufheben stehen im Änderungsprotokoll.

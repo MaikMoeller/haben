@@ -185,7 +185,7 @@ describe.skipIf(!testDatabaseUrl)("Vorschlag für den Voranmeldungszeitraum (Pos
     ["SKR03", "ist"],
     ["SKR04", "soll"],
   ] as const)(
-    "Kleinunternehmer laut Firmendaten, Gründung 2026: 2027 Befreiung möglich statt monatlich, 2026 kein Vorschlag (#4038; %s, %s)",
+    "Kleinunternehmer laut Firmendaten, Gründung 2026: 2027 vierteljährlich statt monatlich, 2026 kein Vorschlag (#4038; %s, %s)",
     async (kontenrahmen, versteuerung) => {
       await firma(kontenrahmen, versteuerung);
       await kleinunternehmerBis(null);
@@ -193,7 +193,7 @@ describe.skipIf(!testDatabaseUrl)("Vorschlag für den Voranmeldungszeitraum (Pos
       expect(await zeitraum.frequencyOverview(2027, null)).toMatchObject({
         kleinunternehmer: true,
         previousYearTax: 0,
-        suggestion: { frequency: "keine", reason: expect.stringContaining("Abschn. 18.7 Abs. 1 Satz 4 UStAE") },
+        suggestion: { frequency: "vierteljaehrlich", reason: expect.stringContaining("Abschn. 18.7 Abs. 1 Satz 4 UStAE") },
       });
       expect(await vorschlag(2026)).toBeNull();
     },
@@ -211,4 +211,45 @@ describe.skipIf(!testDatabaseUrl)("Vorschlag für den Voranmeldungszeitraum (Pos
     },
     30_000,
   );
+
+  it.each([
+    ["SKR03", "ist", "2027-01-01"],
+    ["SKR04", "soll", "2027-07-15"],
+  ] as const)(
+    "älterer Betrieb, Kleinunternehmer bis zum Wechsel: nur in dessen Jahr vierteljährlich statt befreit (#4093; %s, %s, regelbesteuert ab %s)",
+    async (kontenrahmen, versteuerung, ab) => {
+      await firma(kontenrahmen, versteuerung);
+      await kleinunternehmerBis(ab);
+      await erloesKleinunternehmer(kontenrahmen, "2026-09-10");
+      expect(await zeitraum.frequencyOverview(2027, "2020-01-01")).toMatchObject({
+        kleinunternehmer: false,
+        previousYearTax: 0,
+        suggestion: { frequency: "vierteljaehrlich", reason: expect.stringContaining("Abschn. 18.2 Abs. 2 Satz 3 UStAE") },
+      });
+      expect(await vorschlag(2028, "2020-01-01")).toMatchObject({ frequency: "keine" });
+    },
+    30_000,
+  );
+
+  it("Kleinunternehmer erst seit Januar, im Juli über der Grenze: auch das ist das Jahr des Wechsels (#4093; SKR04, Ist)", async () => {
+    await firma("SKR04", "ist");
+    await erloes("SKR04", "2026-09-10", 100_000);
+    await kleinunternehmerBis("2027-07-15");
+    await sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update kleinunternehmer_changes set effective_date = '2027-01-02' where id = 1`;
+      await tx`insert into kleinunternehmer_changes (id, effective_date, kleinunternehmer, explicit_date, source)
+        values (0, '2020-01-01', false, false, 'setting')`;
+    });
+    expect(await vorschlag(2027, "2020-01-01")).toMatchObject({
+      frequency: "vierteljaehrlich",
+      reason: expect.stringContaining("Abschn. 18.2 Abs. 2 Satz 3 UStAE"),
+    });
+  }, 30_000);
+
+  it("nie Kleinunternehmer: Befreiung wie bisher möglich (#4093; SKR03, Soll)", async () => {
+    await firma("SKR03", "soll");
+    await erloes("SKR03", "2026-09-10", 100_000);
+    expect(await vorschlag(2027, "2020-01-01")).toMatchObject({ frequency: "keine" });
+  }, 30_000);
 });

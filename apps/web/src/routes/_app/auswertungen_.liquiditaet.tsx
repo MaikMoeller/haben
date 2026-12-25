@@ -104,6 +104,9 @@ function LiquiditaetPage() {
             <input type="checkbox" checked={skonto} onChange={(e) => neu({ skonto: e.target.checked ? true : undefined })} />
             Verbindlichkeiten zum Skonto-Termin
           </label>
+          <Link className="btn" to="/auswertungen/liquiditaet/rueckblick">
+            Rückblick
+          </Link>
         </div>
       </div>
 

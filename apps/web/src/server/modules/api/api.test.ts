@@ -593,6 +593,35 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       });
     });
 
+    it("liest und schreibt den Arbeitsanteil je Position und am Artikel und lehnt einen unpassenden ab (#3620)", async () => {
+      const t = await token(["rechnungen:entwuerfe", "artikel:schreiben"]);
+      const anteil = { kind: "betrag", value: 2_400 };
+      const teils = {
+        description: "Rauchwarnmelder",
+        quantity: 3000,
+        unit: "Stk.",
+        unitPrice: 4_000,
+        taxRate: 1900,
+        arbeitskosten: true,
+        arbeitsanteil: anteil,
+      };
+      const lines = [teils, { ...teils, arbeitsanteil: undefined }];
+      const invoice = schemas.invoiceSchema.parse((await call(t, "POST", "/rechnungen", draft({ lines }))).json);
+      expect(invoice.lines.map((l) => l.arbeitsanteil)).toEqual([anteil, null]);
+      const patched = schemas.invoiceSchema.parse((await call(t, "PATCH", `/rechnungen/${invoice.id}`, { note: "Danke" })).json);
+      expect(patched.lines.map((l) => l.arbeitsanteil)).toEqual([anteil, null]);
+      expect((await call(t, "POST", "/rechnungen", draft({ lines: [{ ...teils, unitPrice: 2_399 }] }))).status).toBe(400);
+      expect((await call(t, "POST", "/rechnungen", draft({ lines: [{ ...teils, arbeitskosten: false }] }))).status).toBe(400);
+
+      const artikel = { description: "Rauchwarnmelder", unit: "Stk.", unitPrice: 4_000, taxRate: 1900, arbeitskosten: true, arbeitsanteil: anteil };
+      const angelegt = await call(t, "POST", "/artikel", artikel);
+      expect(angelegt.json).toMatchObject({ arbeitskosten: true, arbeitsanteil: anteil });
+      const pfad = `/artikel/${(angelegt.json as { id: string }).id}`;
+      expect((await call(t, "PATCH", pfad, { unitPrice: 2_399 })).status).toBe(422);
+      expect((await call(t, "PATCH", pfad, { arbeitsanteil: null })).json).toMatchObject({ arbeitskosten: true, arbeitsanteil: null });
+      expect((await call(t, "POST", "/artikel", { ...artikel, arbeitskosten: false })).status).toBe(422);
+    });
+
     it("liest und schreibt die Textzeile nach einer Position (#1210)", async () => {
       const t = await token(["rechnungen:entwuerfe"]);
       const wartung = { description: "Wartung", quantity: 1000, unit: "Psch.", unitPrice: 8_000, taxRate: 1900 };

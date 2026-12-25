@@ -4,6 +4,7 @@ import { gewinnImJahr } from "../finanzamt/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { offeneUmsatzsteuer, type OffeneUmsatzsteuer } from "../umsatzsteuer/index.ts";
 import { kontostaende, type Kontostand } from "./konten.ts";
+import { angemeldeteSondervorauszahlungen } from "./umsatzsteuer.ts";
 
 /*
  * Steuer-Rücklage (#1629): was ein Einzelunternehmer für Einkommensteuer und Umsatzsteuer zurücklegen sollte und ob Steuer-
@@ -27,6 +28,8 @@ export interface SteuerRuecklageBericht {
   /** Gewerbebetrieb: Gewerbesteuer kommt dazu, sie steht nicht in der Rechnung */
   gewerbe: boolean;
   umsatzsteuer: OffeneUmsatzsteuer;
+  /** Angemeldet, noch nicht gezahlt; in der Zahllast der Übersicht steht sie nicht */
+  sondervorauszahlungen: { jahr: number; betrag: Cents }[];
   /** Steuer- und Rücklagekonten */
   konten: Pick<Kontostand, "id" | "name" | "stand" | "datum">[];
   /** Summe ihrer bekannten Stände; null, wenn keiner bekannt ist */
@@ -40,10 +43,11 @@ export async function steuerRuecklageBericht(heute: string): Promise<SteuerRueck
   const company = await loadCompany();
   if (!isEinzelunternehmen(company.rechtsform)) return null;
   const jahr = kalenderjahr(heute);
-  const [{ gewinn }, zahlungen, umsatzsteuer, staende] = await Promise.all([
+  const [{ gewinn }, zahlungen, umsatzsteuer, sondervorauszahlungen, staende] = await Promise.all([
     gewinnImJahr(company, jahr),
     gezahlteSteuern(PERSON_STEUERN, [jahr]),
     offeneUmsatzsteuer(heute),
+    angemeldeteSondervorauszahlungen(heute),
     kontostaende(heute),
   ]);
   // Vorauszahlungen mindern die Steuer des Jahres, für das sie festgesetzt sind (§ 37 Abs. 1, § 36 Abs. 2 Nr. 1 EStG)
@@ -52,6 +56,7 @@ export async function steuerRuecklageBericht(heute: string): Promise<SteuerRueck
   const bekannt = konten.flatMap((k) => (k.stand === null ? [] : [k.stand]));
   const vorhanden = bekannt.length === 0 ? null : bekannt.reduce((summe, stand) => summe + stand, 0);
   const satz = company.taxpayer.ruecklageSatz ?? null;
+  const ust = sondervorauszahlungen.reduce((summe, s) => summe + s.betrag, umsatzsteuer.betrag);
   return {
     jahr,
     satz,
@@ -60,8 +65,9 @@ export async function steuerRuecklageBericht(heute: string): Promise<SteuerRueck
     keineVorauszahlungen: company.taxpayer.keineVorauszahlungen ?? false,
     gewerbe: company.einkunftsart === "gewerbe",
     umsatzsteuer,
+    sondervorauszahlungen,
     konten: konten.map(({ id, name, stand, datum }) => ({ id, name, stand, datum })),
     vorhanden,
-    ergebnis: satz === null ? null : steuerRuecklage({ gewinn, satz, gezahlt, umsatzsteuer: umsatzsteuer.betrag, vorhanden }),
+    ergebnis: satz === null ? null : steuerRuecklage({ gewinn, satz, gezahlt, umsatzsteuer: ust, vorhanden }),
   };
 }

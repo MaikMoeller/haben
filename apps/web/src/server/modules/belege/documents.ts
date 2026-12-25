@@ -39,6 +39,7 @@ import { loadPositionen } from "./positionen.ts";
 import { resolveRate } from "./kurs.ts";
 import { hinweiseAmBeleg } from "./steuersatz-lesen.ts";
 import { LAUT_BELEG, lautBelegAus } from "./laut-beleg.ts";
+import { E_RECHNUNG, EXTRACTED_AT, istERechnung, merkeERechnung } from "./auslesung-merker.ts";
 import { DocumentError } from "./document-error.ts";
 import { type DocumentInput, gueltigesBezahltAm } from "./beleg-schema.ts";
 import { applyBelegHinweis } from "./own-invoice-hint.ts";
@@ -47,15 +48,6 @@ import { lockOpen, updateDocumentIn } from "./beleg-speichern.ts";
 import { bookDocumentIn } from "./beleg-buchen.ts";
 import { pruefeLoeschbar } from "./ablegen.ts";
 import { VORLAGE_NEU_AUSLESEN_TEXT, vorlagegrundlageInTx, vorlagegrundlageLautKi } from "./vorlagegrundlage.ts";
-
-/** Schlüssel in `documents.extraction` für den Zeitpunkt der Auslesung (ISO 8601); ältere Auslesungen haben ihn nicht */
-export const EXTRACTED_AT = "extractedAt";
-
-/** Zeitpunkt der letzten Auslesung aus `documents.extraction`, null ohne Angabe */
-export function extractedAt(extraction: Record<string, unknown> | null): string | null {
-  const value = extraction?.[EXTRACTED_AT];
-  return typeof value === "string" ? value : null;
-}
 
 export type Document = typeof schema.documents.$inferSelect;
 export type DocumentAmount = typeof schema.documentAmounts.$inferSelect;
@@ -175,6 +167,8 @@ async function applyFields(
           ...record,
           // Werte „laut Beleg“ für die Markierung im Formular, nicht bei einer Beilage ohne Belegdaten
           ...(keinBeleg ? {} : { [LAUT_BELEG]: lautBelegAus(fields) }),
+          // Die KI überschreibt die Quelle einer E-Rechnung; dass die Datei eine ist, bleibt (#4058)
+          ...(istERechnung(doc) ? { [E_RECHNUNG]: true } : {}),
           [EXTRACTED_AT]: new Date().toISOString(),
         },
         updatedAt: new Date(),
@@ -287,7 +281,10 @@ export async function uploadDocument(actor: string, file: { bytes: Uint8Array; f
     if (options.background) options.background(text);
     else await text;
   }
-  if (options.fields) return { id, duplicate: false };
+  if (options.fields) {
+    await merkeERechnung(actor, id, { ...file, mimeType: type.mimeType });
+    return { id, duplicate: false };
+  }
 
   if (type.kind === "pdf" || type.kind === "xml") {
     try {

@@ -8,15 +8,18 @@ import {
   planTemplateSchema,
   withDunningSalutation,
   keineKontaktVorgabe,
+  discountFromColumns,
 } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { AUSBLENDBAR, ausblendungLesen } from "../../../lib/bereiche.ts";
 import { schema, type Tx } from "../../db/index.ts";
+import { LEGACY_SOURCES } from "../../db/schema.ts";
 import { geprueft, mitBezeichnung, UserError } from "../../errors.ts";
 import { articleInputSchema, insertArticle } from "./articles.ts";
 import { bankverbindungSchema } from "./bankverbindungen.ts";
 import { setEinrichtung } from "./company.ts";
+import { insertContactNote } from "./contact-notes.ts";
 import { contactPersonInputSchema, insertContactPerson } from "./contact-persons.ts";
 import { contactReferenceSchema } from "./contact-reference.ts";
 import { contactSchema, insertContact } from "./contacts.ts";
@@ -112,13 +115,18 @@ export async function einheitenUebernehmen(tx: Tx, units: readonly unknown[]): P
   }
 }
 
+/** Die Datei führt den Arbeitsanteil (#3620) in seinen zwei Spalten; Dateien vor Version 48 haben sie nicht */
+const arbeitsanteilAusDatei = z
+  .object({ arbeitsanteilProzent: z.number().nullable().default(null), arbeitsanteilBetrag: z.number().nullable().default(null) })
+  .transform(({ arbeitsanteilProzent, arbeitsanteilBetrag }) => discountFromColumns(arbeitsanteilProzent, arbeitsanteilBetrag));
+
 // lexofficeId erst ab Formatversion 39 (#1910)
 const herkunftArtikel = z.object({ sevdeskId: z.string().max(100).nullable(), lexofficeId: z.string().max(100).nullable().default(null) });
 
 export async function artikelUebernehmen(tx: Tx, articles: readonly unknown[]): Promise<void> {
   for (const raw of articles) {
     const bezeichnung = `Artikel ${genannt(raw, "description")}`;
-    const input = geprueft(articleInputSchema, raw, bezeichnung);
+    const input = geprueft(articleInputSchema, { ...(raw as object), arbeitsanteil: geprueft(arbeitsanteilAusDatei, raw, bezeichnung) }, bezeichnung);
     const { sevdeskId, lexofficeId, archivedAt } = geprueft(herkunftArtikel.extend(archiviert.shape), raw, bezeichnung);
     const created = await mitBezeichnung(bezeichnung, () => insertArticle(tx, input));
     if (sevdeskId || lexofficeId || archivedAt) {
@@ -200,6 +208,23 @@ export async function kontakteUebernehmen(
     const isDefault = input.isDefault && !deactivatedAt;
     const id = await mitBezeichnung(bezeichnung, () => insertContactPerson(tx, actor, contactId, { ...input, isDefault }));
     if (deactivatedAt) await tx.update(schema.contactPersons).set({ deactivatedAt: new Date() }).where(eq(schema.contactPersons.id, id));
+  }
+}
+
+const notizSchema = z.object({
+  contactId: z.uuid(),
+  text: z.string().trim().min(1),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date().nullable(),
+  source: z.enum(LEGACY_SOURCES).nullable(),
+  externalId: z.string().min(1).nullable(),
+});
+
+/** Notizen am Kontakt (#2378), nach den Kontakten: Ihre Zeit bleibt, denn sie sagt, wann etwas galt; Autor ist, wer sie übernimmt */
+export async function notizenUebernehmen(tx: Tx, actor: string, notes: readonly unknown[]): Promise<void> {
+  for (const raw of notes) {
+    const { contactId, ...note } = geprueft(notizSchema, raw, "Notiz am Kontakt");
+    await mitBezeichnung("Notiz am Kontakt", () => insertContactNote(tx, actor, contactId, note));
   }
 }
 

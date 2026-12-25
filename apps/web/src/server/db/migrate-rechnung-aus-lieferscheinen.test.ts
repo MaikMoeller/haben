@@ -61,7 +61,9 @@ describe.skipIf(!testDatabaseUrl)("Migration: Lieferschein an Rechnungspositione
 
   it("lässt Zeilen, Siegel und Kette des Bestands unverändert und versiegelt den Lieferschein neuer Positionen", async () => {
     const alt = await rechnung("RE-2026-11");
-    const zeile = () => sql`select to_jsonb(l) - 'delivery_note_id' as inhalt from invoice_lines l where invoice_id = ${alt}`;
+    // Arbeitsanteil: leere Spalten aus 0617 (#3620)
+    const zeile = () =>
+      sql`select to_jsonb(l) - 'delivery_note_id' - 'arbeitsanteil_prozent' - 'arbeitsanteil_betrag' as inhalt from invoice_lines l where invoice_id = ${alt}`;
     const siegel = () => sql`select * from seals where table_name = 'invoices' and row_id = ${alt} order by id`;
     const kette = (bis: string) => sql`select seq, prev_hash, row_hash from audit_log where seq <= ${bis} order by seq`;
     const [kopf] = await sql`select seq from audit_chain`;

@@ -65,6 +65,12 @@ DATABASE_URL=postgres://haben:haben@localhost:5432/haben_testdaten bun run dev
 
 Belegdateien landen ohne weitere Angabe in `apps/web/data/belege` (`DOCUMENTS_DIR`, von Git ignoriert).
 
+#### Lasttest
+
+`bun run dev:daten --last` legt dazu einen großen Bestand an: gut 5.000 Rechnungen, ebenso viele Belege und 20.000 Umsätze über drei Jahre, das meiste bezahlt und zugeordnet. Die Kopien entstehen in der Datenbank ohne Siegel und Änderungsprotokoll, taugen also nur zum Messen. Der Benutzer der Datenbank braucht dafür Superuser-Rechte (`session_replication_role`).
+
+`bun run dev:lasttest` meldet sich dann an der laufenden App an (Adresse als Argument, sonst `http://localhost:3000`) und nennt je Seite die Zeit und die Größe der Antwort. Gemessen wird mit der gebauten App (`bun run build`, dann `bun apps/web/.output/server/index.mjs`) und PostgreSQL 19 wie im Betrieb: Ältere Versionen haben JIT eingeschaltet und brauchen für manche Abfragen Sekunden länger. Eine feste Grenze gibt es nicht, weil die Zeiten vom Rechner abhängen; verglichen wird mit dem Stand vor der Änderung auf demselben Rechner.
+
 ## Mit Docker Compose
 
 Ohne Bun und PostgreSQL auf dem eigenen Rechner startet `compose.yml` im Hauptordner die ganze Entwicklungsumgebung:

@@ -1,4 +1,5 @@
 import type {
+  Arbeitsanteil,
   BasisPoints,
   Cents,
   Discount,
@@ -139,6 +140,8 @@ export interface InvoiceDocumentLine {
   deductionOf?: string;
   /** Arbeits-, Maschinen- und Fahrtkosten (§ 35a EStG, #712); ihr Anteil steht unter den Summen, fehlt = nein */
   arbeitskosten?: boolean;
+  /** Nur dieser Teil der Position ist Arbeit (#3620): Prozent oder Betrag je Einheit, immer positiv; fehlt = die ganze */
+  arbeitsanteil?: Arbeitsanteil;
   /** Überschrift über der Position (#2084), im XML der Name einer Pauschale; fehlt oder leer = keine */
   heading?: string;
   /** Textzeile nach der Position, ohne Nummer, Menge und Preis (#1210), im XML ein Hinweis (BT-22); fehlt oder leer = keine */

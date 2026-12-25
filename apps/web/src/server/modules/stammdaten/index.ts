@@ -17,6 +17,7 @@ export {
 export { applyDatevContactImport, planDatevContactImport, type DatevContactImportPlan } from "./datev-kontakte-import.ts";
 export { assertKnownUnit, createUnit, listUnits, loadUnitCodes, setUnitArchived, UnitError, type Unit } from "./units.ts";
 export {
+  activeArticlesByNumber,
   articleInputSchema,
   customerDiscountsSchema,
   discountsForContact,
@@ -76,7 +77,7 @@ export {
 export { setContactIbanIfEmpty } from "./contact-iban.ts";
 export { kommunikationSchema } from "./kommunikation.ts";
 export { extractionLimitsSchema, saveExtractionLimits, setExtractionPaused, type ExtractionLimitsInput } from "./ki-grenzen.ts";
-export { activeUnitLabels, articleOptions, editorArticles, editorContext, kontaktFuerRolle } from "./editor-context.ts";
+export { activeUnitLabels, articleOptions, editorArticles, editorContext, gestaltungFuerEditor, kontaktFuerRolle } from "./editor-context.ts";
 export {
   bankverbindungAuswahl,
   bankverbindungNachIban,
@@ -110,9 +111,11 @@ export {
 export { contactReferenceSchema, createContactForReference, findContactByReference, type ContactReference } from "./contact-reference.ts";
 export {
   contactsLastUsed,
+  eInvoiceSupplier,
   listContactChoices,
   listCustomerChoicesWithCountry,
   listCustomerChoicesWithDelivery,
+  listSupplierChoicesWithEInvoice,
   type ContactChoice,
 } from "./contact-choices.ts";
 export { searchContactAddresses, searchContacts, type ContactHit } from "./contact-search.ts";
@@ -284,6 +287,16 @@ export {
   type ContactPersonInput,
 } from "./contact-persons.ts";
 export {
+  contactNoteTextSchema,
+  createContactNote,
+  deleteContactNote,
+  importLegacyContactNotes,
+  listContactNotes,
+  updateContactNote,
+  type ContactNote,
+  type LegacyContactNote,
+} from "./contact-notes.ts";
+export {
   deliveryAddressSchema,
   lieferanschriftenSchema,
   setLieferanschriften,
@@ -318,6 +331,7 @@ export {
   einrichtungUebernehmen,
   firmaErgaenzen,
   kontakteUebernehmen,
+  notizenUebernehmen,
   textbausteineUebernehmen,
   alteStandardEinleitungen,
 } from "./uebernahme.ts";

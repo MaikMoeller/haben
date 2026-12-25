@@ -135,6 +135,26 @@ describe.skipIf(!testDatabaseUrl)("REST-API POST /angebote/{id}/rechnung (Postgr
     expect(await rechnungen.finalizeIssues(body.id)).toEqual([]);
   });
 
+  it("nimmt an Zusatzzeilen customFields und setzt sie in die Beschreibung (#1142)", async () => {
+    const quote = await finalQuote();
+    const response = await call(entwuerfe, `/angebote/${quote.id}/rechnung`, { lines: [line({ customFields: { Seriennummer: "A-0001" } })] });
+    expect(response.status).toBe(201);
+    expect((await response.json()).lines.at(-1)).toMatchObject({ description: "Messgerät", detail: "Seriennummer: A-0001" });
+  });
+
+  it("prüft den Arbeitsanteil einer Zusatzzeile wie im Entwurf (#3620)", async () => {
+    const quote = await finalQuote();
+    const zusatz = (arbeitsanteil: number, arbeitskosten = true) => ({
+      lines: [line({ description: "Montage", unitPrice: 4_000, arbeitskosten, arbeitsanteil: { kind: "betrag", value: arbeitsanteil } })],
+    });
+    expect((await call(entwuerfe, `/angebote/${quote.id}/rechnung`, zusatz(4_001))).status).toBe(400);
+    expect((await call(entwuerfe, `/angebote/${quote.id}/rechnung`, zusatz(2_400, false))).status).toBe(400);
+    const response = await call(entwuerfe, `/angebote/${quote.id}/rechnung`, zusatz(2_400));
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as { lines: { arbeitsanteil: unknown }[] };
+    expect(body.lines.map((l) => l.arbeitsanteil)).toEqual([null, null, { kind: "betrag", value: 2_400 }]);
+  });
+
   it("hängt lineDetails an den Text der Position an, und die Rechnung lässt sich festschreiben (#2473)", async () => {
     const created = await rechnungen.createQuoteDraft(actor, {
       contactId,

@@ -2,6 +2,7 @@ import { recordedTaxShares, type TaxShare } from "@haben/core";
 import { sql, type SQL } from "drizzle-orm";
 import type { Db, Tx } from "../../db/index.ts";
 import { invoiceTotalsById } from "./invoice-taxes.ts";
+import { mixNachVerrechnungen } from "./verrechnung-steuermix.ts";
 
 /**
  * Zahlungsanteile für Anzahlungsplan, Rückgewähr und offene Posten. Kursänderungen zwischen Leistung und Zahlung
@@ -34,11 +35,13 @@ export async function advancePayments(ids: string[], q: Db | Tx, mode: "plan" | 
       case when kind = 'kursdifferenz' then 'payment' else kind end
       from write_offs where invoice_id in ${ids}${until(sql`date`)}
     ${settlements}`);
+  // Nach einer Verrechnung trägt die Zahlung nur die verbliebenen Sätze, wie in Voranmeldung und EÜR (#3820)
+  const mixe = await mixNachVerrechnungen(totals, q);
   return [...rows].map((row) => {
     // bigint kommt als Text aus dem Treiber, recordedTaxShares vergleicht Zahlen (#2587).
     const amount = Number(row.amount);
     const stored = row.tax_shares_invoice_id === row.invoice_id ? row.tax_shares : null;
-    const shares = recordedTaxShares(totals.get(row.invoice_id)!, amount, stored);
+    const shares = recordedTaxShares(totals.get(row.invoice_id)!, amount, stored, mixe.get(row.invoice_id));
     return { invoiceId: row.invoice_id, date: row.date, kind: row.kind, amount, shares };
   });
 }

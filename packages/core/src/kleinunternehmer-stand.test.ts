@@ -12,6 +12,7 @@ import {
   type KleinunternehmerStand,
   regelbesteuertVorWechsel,
   regelbesteuerungAbNach,
+  wechseltZurRegelbesteuerung,
 } from "./kleinunternehmer-stand.ts";
 
 describe("Kleinunternehmer-Stand aus dem Protokoll (#276)", () => {
@@ -398,5 +399,63 @@ describe("Kleinunternehmer beim Bezug einer Eingangsleistung (#3124)", () => {
   it("ohne Verlauf der heutige Stand", () => {
     expect(kleinunternehmerBeimBezug({ aenderungen: [], aktuell: true }, { belegdatum: "2026-05-01", leistungBis: "2026-04-30" })).toBe(true);
     expect(kleinunternehmerBeimBezug({ aenderungen: [], aktuell: false }, { belegdatum: "2026-05-01" })).toBe(false);
+  });
+});
+
+describe("wechseltZurRegelbesteuerung (#4093)", () => {
+  const jahre = (aenderungen: KleinunternehmerStand["aenderungen"], aktuell = false) =>
+    [2025, 2026, 2027, 2028].filter((year) => wechseltZurRegelbesteuerung({ aenderungen, aktuell }, year));
+  it.each([
+    [
+      "zum 1. Januar",
+      [
+        { date: "2024-03-01", value: true },
+        { date: "2026-01-01", value: false, ab: true },
+      ],
+      [2026],
+    ],
+    [
+      "am 31. Dezember",
+      [
+        { date: "2024-03-01", value: true },
+        { date: "2026-12-31", value: false },
+      ],
+      [2026],
+    ],
+    ["vor Haben Kleinunternehmer, Tag nachgetragen", [{ date: "2027-01-01", value: false, ab: true }], [2027]],
+    [
+      "im selben Jahr erst Kleinunternehmer, dann regelbesteuert",
+      [
+        { date: "2024-03-01", value: false },
+        { date: "2026-01-02", value: true },
+        { date: "2026-07-15", value: false, ab: true },
+      ],
+      [2026],
+    ],
+    [
+      "Tag später berichtigt: Das Jahr wandert mit",
+      [
+        { date: "2024-03-01", value: true },
+        { date: "2027-02-10", value: false },
+        { date: "2026-12-01", value: false, ab: true },
+      ],
+      [2026],
+    ],
+    ["nie Kleinunternehmer", [{ date: "2026-03-01", value: false }], []],
+    ["weiter Kleinunternehmer", [{ date: "2026-01-02", value: true }], []],
+    [
+      "erst regelbesteuert, dann Kleinunternehmer",
+      [
+        { date: "2024-03-01", value: false },
+        { date: "2026-01-02", value: true },
+      ],
+      [],
+    ],
+  ])("%s", (_fall, aenderungen, erwartet) => {
+    expect(jahre(aenderungen)).toEqual(erwartet);
+  });
+  it("ohne gespeicherten Wechsel: kein Jahr", () => {
+    expect(jahre([], true)).toEqual([]);
+    expect(jahre([])).toEqual([]);
   });
 });

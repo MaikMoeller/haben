@@ -253,6 +253,7 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
         taxRate: line.taxRate as 1900 | 700 | 0,
         discount: line.discount ?? null,
         arbeitskosten: line.arbeitskosten ?? false,
+        arbeitsanteil: line.arbeitsanteil ?? null,
         heading: line.heading ?? "",
         textAfter: line.textAfter ?? "",
         subtotalAfter: line.subtotalAfter ?? false,

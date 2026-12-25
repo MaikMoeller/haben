@@ -120,7 +120,7 @@ export const getBankOverview = createServerFn({ method: "GET" })
         suche,
         transactions.length,
       ),
-      ...(await umsatzZuordnung(detail, account?.purpose ?? "geschaeft", company.rechtsform)),
+      ...(await umsatzZuordnung(detail, account ?? { purpose: "geschaeft" }, company.rechtsform)),
       /** Steuerzahlung: Steuerarten der Rechtsform und Teile (Steuer, Zinsen, Zuschläge) */
       steuerarten: steuerartenFor(company.rechtsform).map((value) => ({ value, label: STEUERARTEN[value] })),
       steuerPosten: STEUER_POSTEN_KEYS.map((value) => ({ value, label: STEUER_POSTEN[value] })),
@@ -151,7 +151,7 @@ export const getBankTransaction = createServerFn({ method: "GET" })
     const { shown, allAccounts } = kontowahl(accounts, data.konto, found?.transaction.bankAccountId);
     const detail = found && shown.some((a) => a.id === found.transaction.bankAccountId) ? found : null;
     const account = allAccounts ? accounts.find((a) => a.id === detail?.transaction.bankAccountId) : shown[0];
-    return umsatzZuordnung(detail, account?.purpose ?? "geschaeft", company.rechtsform);
+    return umsatzZuordnung(detail, account ?? { purpose: "geschaeft" }, company.rechtsform);
   });
 
 export const addBankAccount = createServerFn({ method: "POST" })

@@ -15,6 +15,7 @@ const routesApi = fileURLToPath(new URL("../routes/api", import.meta.url));
 
 /** Lesende Server Functions, die auch die Steuerberatung aufrufen darf. Nur GET, nur Lesen, keine Geheimnisse. */
 const STEUERBERATUNG_LIEST = [
+  "vorpruefung.ts:getMonatsVorpruefung",
   "bwa.ts:getBwa",
   "bwa.ts:getBwaKonten",
   "bwa.ts:getBwaWarum",
@@ -38,6 +39,7 @@ const STEUERBERATUNG_LIEST = [
   "ledger.ts:getKontenblatt",
   "ledger.ts:getSaldenliste",
   "liquiditaet.ts:getLiquiditaet",
+  "liquiditaet.ts:getLiquiditaetsRueckblick",
   "liquiditaet.ts:getSteuerRuecklage",
   "reports.ts:getReports",
   "reports.ts:getKostenstellenBericht",
@@ -184,6 +186,7 @@ describe("Rechte der Rollen", () => {
       "/auswertungen",
       "/auswertungen/bwa",
       "/auswertungen/liquiditaet",
+      "/auswertungen/liquiditaet/rueckblick",
       "/auswertungen/vertraege",
       "/buchungen",
       "/konten",

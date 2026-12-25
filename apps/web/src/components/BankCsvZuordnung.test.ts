@@ -1,6 +1,9 @@
 import type { BankCsvMapping } from "@haben/import/bank-zuordnung";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { kontoNachladen, zuordnungNachladen } from "./bank-csv-zuordnung-start.ts";
+import { VorzeichenFeld } from "./BankCsvVorzeichen.tsx";
+import { kontoNachladen, mitSpalte, richtungenText, spalteWaehlen, vorzeichenZaehlt, zuordnungNachladen } from "./bank-csv-zuordnung-start.ts";
 
 const RECORDS = [
   { line: 1, cells: ["Buchungstag", "Gegenpartei", "Text", "Betrag"] },
@@ -56,6 +59,82 @@ describe("zuordnungNachladen", () => {
     const danach = zuordnungNachladen(alt, RECORDS, aktualisiert, false);
     expect(danach.saved).toBe(true);
     expect(danach.mapping.columns.purpose).toBeNull();
+  });
+});
+
+describe("Vorzeichen umkehren im Dialog (#521)", () => {
+  const umgekehrt: BankCsvMapping = { ...STORED, invertSign: true };
+
+  it("steht nur zur Wahl, solange weder Richtung noch Soll oder Haben zugeordnet sind", () => {
+    expect(vorzeichenZaehlt(STORED)).toBe(true);
+    for (const key of ["direction", "debit", "credit"] as const) {
+      expect(vorzeichenZaehlt({ ...STORED, columns: { ...STORED.columns, [key]: 2 } })).toBe(false);
+    }
+  });
+
+  it("fällt weg, sobald eine Spalte dazukommt, mit der es sich ausschließt, und kommt nicht unbemerkt zurück", () => {
+    for (const key of ["direction", "debit", "credit"] as const) {
+      const mitSpalteDazu = mitSpalte(umgekehrt, key, 2);
+      expect(mitSpalteDazu).toMatchObject({ columns: { [key]: 2 }, invertSign: false });
+      expect(mitSpalte(mitSpalteDazu, key, null).invertSign).toBe(false);
+    }
+  });
+
+  it("bleibt bei jeder anderen Änderung stehen, auch wenn der Betrag kurz ohne Spalte ist", () => {
+    expect(mitSpalte(umgekehrt, "purpose", null)).toEqual({ ...umgekehrt, columns: { ...umgekehrt.columns, purpose: null } });
+    expect(mitSpalte(mitSpalte(umgekehrt, "amount", null), "amount", 3)).toEqual(umgekehrt);
+  });
+});
+
+describe("Ansagen zum Vorzeichen im Dialog (#521)", () => {
+  const start = { headerRow: 0, mapping: { ...STORED, invertSign: true }, saved: true };
+
+  it("merkt sich, dass ein gesetzter Haken mit der neuen Spalte entfällt, bis das Vorzeichen wieder zählt", () => {
+    const mitRichtung = spalteWaehlen(start, "direction", 2);
+    expect(mitRichtung).toMatchObject({ saved: false, umkehrenEntfallen: true, mapping: { invertSign: false, columns: { direction: 2 } } });
+    // Weitere Änderungen lassen den Hinweis stehen
+    expect(spalteWaehlen(mitRichtung, "purpose", null).umkehrenEntfallen).toBe(true);
+    expect(spalteWaehlen(mitRichtung, "direction", null).umkehrenEntfallen).toBe(false);
+  });
+
+  it("sagt nichts, wenn kein Haken gesetzt war oder er bleibt", () => {
+    expect(spalteWaehlen({ ...start, mapping: STORED }, "direction", 2).umkehrenEntfallen).toBe(false);
+    expect(spalteWaehlen(start, "purpose", null)).toMatchObject({ umkehrenEntfallen: false, mapping: { invertSign: true } });
+  });
+
+  it("nennt Ausgänge und Eingänge, damit ein umgekehrtes Vorzeichen auch ohne Blick auf die Beträge auffällt", () => {
+    expect(richtungenText([-100, 200, -300])).toBe("2 Ausgänge, 1 Eingang");
+    expect(richtungenText([100, -200, 300])).toBe("1 Ausgang, 2 Eingänge");
+    expect(richtungenText([100])).toBe("0 Ausgänge, 1 Eingang");
+  });
+});
+
+describe("Hinweise unter „Vorzeichen umkehren“ (#521)", () => {
+  const html = (props: { geaendert?: boolean; entfallen?: boolean; mapping?: BankCsvMapping }) =>
+    renderToStaticMarkup(createElement(VorzeichenFeld, { mapping: STORED, geaendert: false, entfallen: false, onInvertSign: () => {}, ...props }));
+
+  it("hält die Live-Region leer bereit, damit der Screenreader einen neuen Hinweis ansagt", () => {
+    expect(html({})).toContain('aria-live="polite"></div>');
+    expect(html({})).toContain("Vorzeichen umkehren");
+  });
+
+  it("zeigt den Haken so, wie er in der Zuordnung steht", () => {
+    expect(html({})).not.toMatch(/<input[^>]* checked/);
+    expect(html({ mapping: { ...STORED, invertSign: true } })).toMatch(/<input[^>]* checked/);
+  });
+
+  it("warnt im Warnton, ohne den früheren Import falsch zu nennen, und führt zur Doku", () => {
+    const warnung = html({ geaendert: true });
+    expect(warnung).toMatch(/aria-live="polite"><div class="banner">/);
+    expect(warnung).toContain("Schon importierte Umsätze ändert Haben nicht");
+    expect(warnung).toContain("stell die Einstellung wieder zurück");
+    expect(warnung).toContain('href="https://haben.app/bank-spaltenzuordnung.html#mit-falschem-vorzeichen-importiert"');
+  });
+
+  it("sagt mit Richtung, dass der Haken entfällt, und zeigt ihn nicht mehr", () => {
+    const mitRichtung = html({ entfallen: true, mapping: { ...STORED, columns: { ...STORED.columns, direction: 2 } } });
+    expect(mitRichtung).not.toContain("checkbox");
+    expect(mitRichtung).toContain("„Vorzeichen umkehren“ entfällt");
   });
 });
 

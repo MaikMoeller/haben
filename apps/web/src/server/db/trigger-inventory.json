@@ -501,7 +501,7 @@
       "table": "public.bank_accounts",
       "name": "bank_accounts_geldkonto_fest",
       "enabled": "O",
-      "definition": "CREATE TRIGGER bank_accounts_geldkonto_fest BEFORE UPDATE OF ledger_index, bank_ledger_index, card_clearing_account ON public.bank_accounts FOR EACH ROW EXECUTE FUNCTION public.haben_check_bank_account_ledger()",
+      "definition": "CREATE TRIGGER bank_accounts_geldkonto_fest BEFORE UPDATE OF ledger_index, bank_ledger_index, card_clearing_account, purpose ON public.bank_accounts FOR EACH ROW EXECUTE FUNCTION public.haben_check_bank_account_ledger()",
       "function": "public.haben_check_bank_account_ledger()"
     },
     {
@@ -1121,6 +1121,20 @@
       "function": "public.haben_check_company_wirtschaftsjahr()"
     },
     {
+      "table": "public.contact_notes",
+      "name": "contact_notes_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER contact_notes_audit AFTER INSERT OR DELETE OR UPDATE ON public.contact_notes FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.contact_notes",
+      "name": "contact_notes_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER contact_notes_no_truncate BEFORE TRUNCATE ON public.contact_notes FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.contact_persons",
       "name": "contact_persons_audit",
       "enabled": "O",
@@ -1574,6 +1588,20 @@
       "enabled": "O",
       "definition": "CREATE TRIGGER documents_seal_insert AFTER INSERT ON public.documents FOR EACH ROW WHEN ((new.locked_at IS NOT NULL)) EXECUTE FUNCTION public.haben_seal('documents')",
       "function": "public.haben_seal()"
+    },
+    {
+      "table": "public.dunning_holds",
+      "name": "dunning_holds_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER dunning_holds_audit AFTER INSERT OR DELETE OR UPDATE ON public.dunning_holds FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.dunning_holds",
+      "name": "dunning_holds_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER dunning_holds_no_truncate BEFORE TRUNCATE ON public.dunning_holds FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
     },
     {
       "table": "public.dunnings",
@@ -3634,6 +3662,20 @@
       "function": "public.haben_reject_truncate()"
     },
     {
+      "table": "public.recurring_invoice_attachments",
+      "name": "recurring_invoice_attachments_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER recurring_invoice_attachments_audit AFTER INSERT OR DELETE OR UPDATE ON public.recurring_invoice_attachments FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.recurring_invoice_attachments",
+      "name": "recurring_invoice_attachments_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER recurring_invoice_attachments_no_truncate BEFORE TRUNCATE ON public.recurring_invoice_attachments FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.recurring_invoices",
       "name": "recurring_invoices_audit",
       "enabled": "O",
@@ -4957,16 +4999,16 @@
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
       "securityDefiner": false,
-      "sourceHash": "805161df3a450046912b48bfeb876f277976ca4057081bbd1a0fd2e79b0f1b22",
-      "definitionHash": "2f02d7d9feca309219d57cb99a4c96ac7cf1332ba36a70f948aef65218bfcec4"
+      "sourceHash": "30c573411e20448f89f9d4b63eb4957a318de00b0bd9c1357b252009d402b5a6",
+      "definitionHash": "dbb8a5eac6bfd611a8dbd55c4ee5fe3132ca11dcb09f5b78f4e8d5c2a3769b25"
     },
     {
       "name": "public.haben_check_bank_account_ledger()",
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
       "securityDefiner": false,
-      "sourceHash": "dc45819b9b5bd35136385628e83693cc4d421371d8f0d4b36fb2ea4fbc80b7b8",
-      "definitionHash": "cbcda35f462dc5ced0246ec9f98b801c25ce63702b32c8b82599ac521f194fa2"
+      "sourceHash": "9ae2ba053d8bc2dd86b0a4542b5d041bb69b90d35f1c4141cbcd022c4dce1367",
+      "definitionHash": "3aca03e8cd0c9a67fffb0dfdd42e69e10fb6473eed20bcf64aa88a0bff880292"
     },
     {
       "name": "public.haben_check_bank_duplicate_decision()",
@@ -5473,6 +5515,14 @@
       "definitionHash": "5777cba2a106bb01b82b1aa6525ad2fc570a0de8d83c6a48d4c979be65f2614a"
     },
     {
+      "name": "public.haben_doc_invoices_11(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "0502ca4f348ef11e94accbe9373dbee2072e9072e05f839477a7823b2bbb4c5b"
+    },
+    {
       "name": "public.haben_doc_invoices_2(rid uuid)",
       "config": [],
       "language": "sql",
@@ -5655,6 +5705,14 @@
       "securityDefiner": false,
       "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "definitionHash": "5dab7245a39b883977ec0ce8c3c5f8b62151730caa1f75a01560b7f6239accd8"
+    },
+    {
+      "name": "public.haben_doc_quotes_5(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "4e58b5f9567b580417cb032ae6ddeff1bc6658400c875430b303f6260d570276"
     },
     {
       "name": "public.haben_doc_vat_returns_0(rid uuid)",

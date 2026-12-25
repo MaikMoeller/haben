@@ -84,6 +84,13 @@ describe.skipIf(!testDatabaseUrl)("Beginn der Fristen in Übersicht und Voranmel
     const pflichtig = async (month: number) => (await vat.getVatPeriod({ data: { year: 2025, month } })).pflichtig;
     expect([await pflichtig(10), await pflichtig(11)]).toEqual([false, true]);
   });
+
+  it("die Übersicht rechnet frühere Zeiträume ohne Voranmeldung nur mit einem Steuerkonto (#1629)", async () => {
+    await leeren(sql)`truncate bank_accounts cascade`;
+    expect((await vat.getOverview()).vatFruehere).toEqual([]);
+    await sql`insert into bank_accounts (name, iban, purpose) values ('Steuern', 'DE12500105170648489890', 'steuer')`;
+    expect((await vat.getOverview()).vatFruehere[0]).toEqual({ year: 2025, month: 11, faellig: "2025-12-10", berechnet: 0, gezahlt: 0 });
+  });
 });
 
 describe.skipIf(!testDatabaseUrl)("Link der Übersicht zu den Privatkunden im EU-Ausland (#3656, Postgres)", () => {

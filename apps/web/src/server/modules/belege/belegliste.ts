@@ -4,6 +4,7 @@ import { belegAufteilungSql, belegKategorieSql, belegKontoSql } from "../../db/b
 import { db, schema } from "../../db/index.ts";
 import { belegSuchbetraege } from "../../db/suchbetraege.ts";
 import { belegeImZeitraum, filterBelege, offeneBelegeImZeitraum, sortiere, sucheBelege, type BelegAuswahl } from "../../../lib/belegliste.ts";
+import { rechnungsReferenzSql } from "./e-rechnung-referenzen.ts";
 import { moeglicheDubletten } from "./gleiche-nummer.ts";
 import { keinBelegSql } from "./kein-beleg.ts";
 import { belegKursMonat } from "./kurs.ts";
@@ -21,9 +22,12 @@ export interface DocumentListFilter {
   payment?: "kasse";
   externalSource?: string;
   externalId?: string;
+  /** Bestellnummer (BT-13) und Lieferscheinnummer (BT-16), nur an E-Rechnungen (#3498) */
+  buyerOrderReference?: string;
+  despatchAdviceReference?: string;
 }
 
-const listFilter = ({ status, payment, externalSource, externalId }: DocumentListFilter) =>
+const listFilter = ({ status, payment, externalSource, externalId, buyerOrderReference, despatchAdviceReference }: DocumentListFilter) =>
   and(
     // Unter `neu` („Zu prüfen“) stehen keine Vorlagegrundlagen: abgelegt oder in Vorlage übernommen (#3298)
     status
@@ -35,6 +39,8 @@ const listFilter = ({ status, payment, externalSource, externalId }: DocumentLis
     payment ? eq(schema.documents.payment, payment) : undefined,
     externalSource ? eq(schema.documents.externalSource, externalSource) : undefined,
     externalId ? eq(schema.documents.externalId, externalId) : undefined,
+    buyerOrderReference ? eq(rechnungsReferenzSql("buyerOrderReference"), buyerOrderReference) : undefined,
+    despatchAdviceReference ? eq(rechnungsReferenzSql("despatchAdviceReference"), despatchAdviceReference) : undefined,
   );
 
 /** Belege in der Reihenfolge der Liste, auf Wunsch nur eine Seite davon (REST-API, KI-Assistent: `limit` und `offset` in SQL) */

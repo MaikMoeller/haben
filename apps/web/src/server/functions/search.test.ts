@@ -522,6 +522,17 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
     expect((await search.runCommandPaletteSearch("0,00", "inhaber")).bookings.hits).toEqual([]);
   });
 
+  it("zeigt eine Zahlung bei Ist mit demselben Betrag wie das Journal, ohne die fällig werdende Umsatzsteuer", async () => {
+    await sql.begin(async (t) => {
+      const [e] = await t`insert into journal_entries (date, description, source_type, source_id, kontenrahmen)
+        values ('2026-11-20', 'Zahlungseingang Istbetrag', 'manuell', gen_random_uuid(), 'SKR03') returning id`;
+      await t`insert into journal_lines (entry_id, account, debit, credit) values
+        (${e!.id}, '1200', 172550, 0), (${e!.id}, '1400', 0, 172550), (${e!.id}, '1766', 27550, 0), (${e!.id}, '1776', 0, 27550)`;
+      await t`update journal_entries set locked_at = now() where id = ${e!.id}`;
+    });
+    expect((await search.runCommandPaletteSearch("Istbetrag", "inhaber")).bookings.hits.map((b) => b.amount)).toEqual([172_550]);
+  });
+
   it("zeigt bei Darlehen die aktuelle Restschuld wie die Seite Darlehen", async () => {
     const bank = await import("../modules/bank/index.ts");
     const [loan] = await sql`insert into loans (name, lender, term, purpose, opening_balance)

@@ -1,4 +1,4 @@
-import { discountFromColumns, invoiceDueDate, mitFestemSatz, zahlungsVorgabe } from "@haben/core";
+import { arbeitskostenFelder, discountFromColumns, invoiceDueDate, mitFestemSatz, zahlungsVorgabe } from "@haben/core";
 import type { z } from "zod";
 import { ohneEuKunde } from "../../../lib/eu-kunde.ts";
 import {
@@ -112,12 +112,12 @@ function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], paymen
         unitPrice,
         taxRate,
         net,
-        arbeitskosten,
         heading,
         textAfter,
         subtotalAfter,
         hidePrice,
         deductionOf,
+        ...kosten
       }) => ({
         position,
         description,
@@ -128,7 +128,7 @@ function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], paymen
         unitPrice,
         taxRate,
         net,
-        arbeitskosten,
+        ...arbeitskostenFelder(kosten),
         heading,
         textAfter: textAfter ?? "",
         subtotalAfter,
@@ -288,6 +288,7 @@ async function createInvoice(request: ApiRequest): Promise<ApiResult | null> {
     ...zahlung,
     ...steuer,
     ...fields,
+    lines: shape.data.lines,
   };
   // Vor der Prüfung: Der Gesamtrabatt rechnet je Steuersatz
   if (steuer) merged.lines = mitFestemSatz(shape.data.lines, steuer.taxTreatment);
@@ -333,7 +334,7 @@ async function updateInvoice(request: ApiRequest): Promise<ApiResult | null> {
   const neuerKunde = "contactId" in body && body.contactId !== invoice.contactId;
   // Mit dem Markenprofil des neuen Kunden kommen dessen Standardtexte (#245), wie im Editor
   const texte = neuerKunde ? await texteNachKundenwechsel("rechnung", invoice, body.contactId as string | null) : {};
-  const merged = { ...draftInputOf(invoice, lines), ...texte, ...body, factoring: invoice.factoring };
+  const merged = { ...draftInputOf(invoice, lines), ...texte, ...body, ...(shape.data.lines ? { lines: shape.data.lines } : {}), factoring: invoice.factoring };
   // Wird aus der Schlussrechnung etwas anderes, entfallen ihre Abzüge
   if (!("deducts" in body) && merged.variant !== "schluss") merged.deducts = [];
   // Ein Ansprechpartner gehört zu genau einem Kunden (#424): Wechselt der Kunde, entfällt die Person, die jemand in Haben gewählt hat;

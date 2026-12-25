@@ -21,6 +21,7 @@ import { land } from "../lib/land.ts";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { positionenFehler } from "../lib/editor-lines.ts";
 import { formatDate } from "../lib/format.ts";
+import { pflichtfelderDerVorlage } from "../lib/pflichtfelder-editor.ts";
 import { kostenstellenDesProfils, type ProfilKostenstellen } from "../lib/marken-kostenstellen.ts";
 import { gueltigesZahlungsziel, type InvoiceFormat, ZAHLUNGSZIEL_FEHLER } from "../lib/invoice.ts";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
@@ -30,7 +31,7 @@ import type { ContactChoice } from "./ContactCombobox.tsx";
 import type { ContactPersonOption } from "./ContactPersonField.tsx";
 import { type DocumentPreview, PreviewLayout } from "./DocumentPreview.tsx";
 import { NewContactDialog } from "./NewContactDialog.tsx";
-import { RecurringAbschnitte, RECURRING_ABSCHNITT_ID, RECURRING_FELDER } from "./RecurringAbschnitte.tsx";
+import { type RecurringAnhaenge, RecurringAbschnitte, RECURRING_ABSCHNITT_ID, RECURRING_FELDER } from "./RecurringAbschnitte.tsx";
 import { type FormState, RecurringDetails, RecurringPreview, RecurringSchedule } from "./RecurringFormParts.tsx";
 import { type LineState, lineState, type ParsedLine, parseLine, type RecurringLine } from "./RecurringLines.tsx";
 import { useArbeitskostenSchalter } from "./ArbeitskostenField.tsx";
@@ -103,6 +104,8 @@ type RecurringFormProps = {
   erfolg?: string;
   /** In der Spalte neben dem Formular, unter der nächsten Rechnung: erzeugte Rechnungen, Herkunft aus dem Umzug */
   seite?: ReactNode;
+  /** Anhänge der gespeicherten Vorlage; an einer neuen gibt es sie noch nicht */
+  anhaenge?: RecurringAnhaenge;
   onSubmit: (values: RecurringValues) => Promise<unknown>;
 };
 
@@ -127,6 +130,7 @@ export function RecurringForm({
   preview,
   erfolg,
   seite,
+  anhaenge,
   onSubmit,
 }: RecurringFormProps) {
   const [v, setV] = useState<FormState>(() => formState(initial));
@@ -151,7 +155,7 @@ export function RecurringForm({
     setLines,
   });
 
-  const { zeroRateOnly, grossPrices, parsed, taxNote, fehler, valid, werte, termin, beendetAm } = vorlageStand(v, lines, kleinunternehmer);
+  const { zeroRateOnly, grossPrices, parsed, taxNote, fehler, valid, werte, termin, beendetAm } = vorlageStand(v, lines, articles, kleinunternehmer);
   const vorgabe = kostenstellenDesProfils(markenprofile, v.letterheadProfileId || contacts.find((c) => c.id === v.contactId)?.letterheadProfileId);
   const { form, error, check } = useSubmitCheck(fehler);
   // Nach einem Fehler beim Speichern steht der Fokus wieder im gesperrten Feld
@@ -209,6 +213,7 @@ export function RecurringForm({
               abschnitt={abschnitte.abschnitt}
               arbeitskosten={arbeitskosten}
               setArbeitskosten={setArbeitskosten}
+              anhaenge={anhaenge}
               kostenstellen={<SerienKostenstellen v={v} kostenstellen={kostenstellen} lines={lines} setLines={setLines} vorgabe={vorgabe} />}
             />
           </fieldset>
@@ -239,14 +244,15 @@ export function RecurringForm({
 }
 
 /** Was sich aus den Eingaben ergibt: gelesene Positionen, Steuer, Feldfehler, die Werte zum Speichern und der nächste Termin */
-function vorlageStand(v: FormState, lines: LineState[], kleinunternehmer: boolean) {
+function vorlageStand(v: FormState, lines: LineState[], articles: ArticleOption[], kleinunternehmer: boolean) {
   /** Nur 0 % je Position, ohne Auswahl */
   const zeroRateOnly = fixedRate(v.taxTreatment) === 0;
   /** Bruttopreise nur mit Steuerausweis */
   const grossPrices = TAX_TREATMENTS[v.taxTreatment].showsVat && v.priceMode === "brutto";
   const parsed = lines.map((line) => parseLine(line, zeroRateOnly));
   const taxNote = v.taxTreatment === "steuerfrei" ? (section4Note(v.taxDetails?.exemption) ?? v.exemptionReason) : v.exemptionReason;
-  const { recurrence, schedule, fehler } = recurringScheduleState(v, lines, kleinunternehmer, taxNote);
+  const { recurrence, schedule, fehler: feldFehler } = recurringScheduleState(v, lines, kleinunternehmer, taxNote);
+  const fehler = { ...feldFehler, ...pflichtfelderDerVorlage(v, lines, articles) };
   const valid = parsed.length > 0 && parsed.every((l) => l.valid) && Object.values(fehler).every((e) => e === null);
   const werte = recurrence === null ? null : vorlageWerte(v, { recurrence, parsed, taxNote, grossPrices });
   // Steht erst mit Termin, Intervall und Zahlungsziel: Daraus entstehen Datum, Leistungszeitraum und Fälligkeit. Nach

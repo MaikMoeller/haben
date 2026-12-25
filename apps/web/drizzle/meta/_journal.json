@@ -4292,6 +4292,83 @@
       "when": 1798207294846,
       "tag": "0612_mehrere_inhaber_schutz",
       "breakpoints": true
+    },
+    {
+      "idx": 613,
+      "version": "7",
+      "when": 1798209542099,
+      "tag": "0613_kontakt_notizen",
+      "breakpoints": true
+    },
+    {
+      "idx": 614,
+      "version": "7",
+      "when": 1798209567427,
+      "tag": "0614_kontakt_notizen_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 615,
+      "version": "7",
+      "when": 1798219756188,
+      "tag": "0615_wiederkehrend_anhaenge",
+      "breakpoints": true
+    },
+    {
+      "idx": 616,
+      "version": "7",
+      "when": 1798219767243,
+      "tag": "0616_wiederkehrend_anhaenge_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 617,
+      "version": "7",
+      "when": 1798222237288,
+      "tag": "0617_arbeitsanteil",
+      "breakpoints": true
+    },
+    {
+      "idx": 618,
+      "version": "7",
+      "when": 1798226754340,
+      "tag": "0618_artikel_pflichtfelder",
+      "breakpoints": true
+    },
+    {
+      "idx": 619,
+      "version": "7",
+      "when": 1798228746645,
+      "tag": "0619_mahnsperre",
+      "breakpoints": true
+    },
+    {
+      "idx": 620,
+      "version": "7",
+      "when": 1798228752626,
+      "tag": "0620_mahnsperre_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 621,
+      "version": "7",
+      "when": 1798229912341,
+      "tag": "0621_kontakt_e_rechnung",
+      "breakpoints": true
+    },
+    {
+      "idx": 622,
+      "version": "7",
+      "when": 1798231057360,
+      "tag": "0622_bank_privatkonto_dienstleister",
+      "breakpoints": true
+    },
+    {
+      "idx": 623,
+      "version": "7",
+      "when": 1798231063155,
+      "tag": "0623_bank_dienstleister_ausschliessen_trigger",
+      "breakpoints": true
     }
   ]
 }

@@ -13,8 +13,10 @@ import {
   inVorlageLautKi,
   kostenstellenDerPositionen,
   listDocuments,
+  rechnungsReferenzen,
   uploadDocument,
   type DocumentReference,
+  type RechnungsReferenzen,
 } from "../belege/index.ts";
 import { type DocumentKind, sniff } from "../../storage.ts";
 import { assetsOfDocument } from "../buchhaltung/index.ts";
@@ -42,6 +44,7 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof getDocument>>> &
   Awaited<ReturnType<typeof documentCancellation>> & {
     company: Pick<Company, "rechtsform" | "kleinunternehmer" | "ohneVorsteuerabzug">;
     inVorlage: boolean;
+    referenzen: RechnungsReferenzen;
     assets: { id: string }[];
     betriebe: Awaited<ReturnType<typeof betriebeDerPositionen>>;
     ohneSphaere: string | null;
@@ -92,7 +95,7 @@ function summaryOut(row: ListRow, baseUrl: string): z.output<typeof documentSumm
 }
 
 function documentOut(
-  { document, amounts, positionen, cancellation, reentryId, company, inVorlage, betriebe, ohneSphaere, assets, kostenstellen }: Loaded,
+  { document, amounts, positionen, cancellation, reentryId, company, inVorlage, referenzen, betriebe, ohneSphaere, assets, kostenstellen }: Loaded,
   request: ApiRequest,
 ): z.output<typeof documentSchema> {
   // Vorlagegrundlagen (#3298) haben keine Buchungspositionen: Kategorie und Zeilen bleiben leer, die Splits nur gespeichert
@@ -107,6 +110,7 @@ function documentOut(
     extractionError: document.extractionError,
     supplierUstId: document.supplierUstId,
     supplierContactId: document.supplierContactId,
+    ...referenzen,
     dueDate: document.dueDate,
     serviceFrom: document.serviceFrom,
     serviceTo: document.serviceTo,
@@ -168,6 +172,7 @@ async function load(id: string): Promise<Loaded | null> {
     ...(await documentCancellation(id)),
     company,
     inVorlage: await inVorlageLautKi(id),
+    referenzen: await rechnungsReferenzen(id),
     betriebe: await betriebeDerPositionen(db, loaded.positionen, company),
     ohneSphaere: await belegOhneSphaere(db, company, loaded.positionen),
     kostenstellen: await kostenstellenDerPositionen(db, loaded.positionen, false),

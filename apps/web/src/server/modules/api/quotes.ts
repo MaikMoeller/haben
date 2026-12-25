@@ -1,5 +1,5 @@
 import { ohneEuKunde } from "../../../lib/eu-kunde.ts";
-import { mitFestemSatz } from "@haben/core";
+import { arbeitskostenFelder, mitFestemSatz } from "@haben/core";
 import type { z } from "zod";
 import {
   confirmedQuantities,
@@ -89,11 +89,11 @@ function quoteOut(row: ListRow, { quote, lines, choices }: Detail, confirmed: Ma
         taxRate,
         net,
         kind,
-        arbeitskosten,
         heading,
         textAfter,
         subtotalAfter,
         hidePrice,
+        ...kosten
       }) => ({
         position,
         description,
@@ -105,7 +105,7 @@ function quoteOut(row: ListRow, { quote, lines, choices }: Detail, confirmed: Ma
         taxRate,
         net,
         kind,
-        arbeitskosten,
+        ...arbeitskostenFelder(kosten),
         heading,
         textAfter: textAfter ?? "",
         subtotalAfter,

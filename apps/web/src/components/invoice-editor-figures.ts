@@ -32,6 +32,7 @@ import { land } from "../lib/land.ts";
 import { deliveryErrors } from "./DeliveryAddressFields.tsx";
 import { formatDate } from "../lib/format.ts";
 import { parseEditorDiscount, parseLine, positionenFehler } from "../lib/editor-lines.ts";
+import { pflichtfeldFehler } from "../lib/pflichtfelder-editor.ts";
 import { gueltigesZahlungsziel, invoiceTitle } from "../lib/invoice.ts";
 import type { ContactOption } from "./invoice-editor-types.ts";
 import { parsePlanRows } from "./PaymentPlanFields.tsx";
@@ -242,6 +243,7 @@ export function editorFieldErrors(
   const { alreadyPaid, skontoIssue, discountIssue, kindIssue, planIssue, taxIssues, taxNote } = payment;
   return {
     ...positionenFehler(lines),
+    ...pflichtfelderZumFestschreiben(state),
     issueDate: issueDate ? null : "Wähle das Datum.",
     // Ohne Kunden lässt sich ein Entwurf speichern, aber nicht festschreiben und nicht als PDF ausgeben
     contact: contactId ? null : "Wähle den Kunden.",
@@ -264,6 +266,9 @@ export function editorFieldErrors(
     ...factoringFieldErrors(state),
   };
 }
+
+/** Fehlende Pflichtfelder der Artikel (#1142): Speichern, Kopieren und Entwurfs-PDF gehen ohne sie, Festschreiben nicht */
+export const pflichtfelderZumFestschreiben = ({ articles, kind, lines }: InvoiceEditorState) => (kind === "rechnung" ? pflichtfeldFehler(lines, articles) : {});
 
 /** In der Vorschau sind unvollständige Angaben zulässig, beim Speichern und Festschreiben müssen sie gültig sein. */
 function factoringFieldErrors({ factoring, kind, paymentMethod }: InvoiceEditorState): Record<string, string | null> {

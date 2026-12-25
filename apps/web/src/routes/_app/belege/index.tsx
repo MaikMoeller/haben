@@ -181,7 +181,7 @@ function DocumentsPage() {
       <p className="muted small" style={{ margin: 0, maxWidth: 760 }}>
         Hier stehen Eingangsrechnungen und Quittungen, von der Prüfung bis zur Buchung.
       </p>
-      {inhaber && <DocumentUpload aiAvailable={aiAvailable} knopfRef={hochladen} />}
+      {inhaber && <DocumentUpload aiAvailable={aiAvailable} kompakt={anzahl.alle > 0} knopfRef={hochladen} />}
       <PostfachHinweise inbox={inbox} inhaber={inhaber} leer={anzahl.alle === 0} />
       {anzahl.alle > 0 && (
         <FilterLeiste label="Belege filtern" zaehler={belegZaehler(imBrowser ? shown.length : anzahl.treffer, anzahl.alle, Boolean(sort))}>

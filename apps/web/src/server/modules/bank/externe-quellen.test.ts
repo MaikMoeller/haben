@@ -220,4 +220,14 @@ describe.skipIf(!testDatabaseUrl)("Externe Quellen und REST-Import (Postgres)", 
     // Mit „Gebühr“ vorn erkennt die Sammelzuordnung sie, wie die Gebühr aus der ersten Lieferung
     expect(weiterer).toEqual({ amount: -1106, purpose: "Gebühr · Gebühren zu Bestellung 01-1", bank_reference: "SALE-1#fee" });
   });
+
+  it("meldet bei einem ausgeschlossenen Konto den Grund und legt dort nichts an", async () => {
+    const bank = await import("./index.ts");
+    const { id } = await bank.createProviderAccount("test", { name: "Marktplatz doppelt", provider: "sonstige" });
+    await quellen.addExternalSource("test", { accountId: id, provider: "zweiter-dienst", externalAccountId: "verkaeufer-2", cutoverDate: "2026-10-01" });
+    await bank.excludeAccount("test", id);
+    const r = await quellen.importExternalBatch("api:t:Dienst", lieferung({ provider: "zweiter-dienst", konto: "verkaeufer-2" }));
+    expect(r).toMatchObject({ status: "invalid", message: expect.stringMatching(/ausgeschlossen/) });
+    expect(await sql`select id from bank_imports where bank_account_id = ${id}`).toEqual([]);
+  });
 });

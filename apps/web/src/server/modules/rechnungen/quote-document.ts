@@ -1,4 +1,4 @@
-import { discountFromColumns, orderRateAmounts, planSchedule, type UnitLabel } from "@haben/core";
+import { arbeitskostenFelder, arbeitskostenImBeleg, discountFromColumns, orderRateAmounts, planSchedule, type UnitLabel } from "@haben/core";
 import type { QuoteDocument, QuoteDocumentLine } from "@haben/dokumente";
 import { lineDiscountOf, lineLayoutOf } from "./invoice-document.ts";
 import { documentReferences } from "./order-references.ts";
@@ -50,7 +50,7 @@ export function quoteDocumentFor(
         net: calc.lineNets[i]!,
         ...lineDiscountOf(line),
         ...(line.kind ? { kind: line.kind } : {}),
-        ...(line.arbeitskosten ? { arbeitskosten: true } : {}),
+        ...arbeitskostenImBeleg(arbeitskostenFelder(line)),
         ...lineLayoutOf(line),
       }),
     ),

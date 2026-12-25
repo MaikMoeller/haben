@@ -11,7 +11,9 @@ export const RECHNUNGEN_TOOLS: McpTool[] = [
   tool({
     name: "ueberfaellige_rechnungen",
     title: "Überfällige Rechnungen",
-    description: "Überfällige Ausgangsrechnungen mit offenem Betrag, letzter Mahnstufe und ob die Frist der letzten Mahnung noch läuft.",
+    description:
+      "Überfällige Ausgangsrechnungen mit offenem Betrag, letzter Mahnstufe, ob die Frist der letzten Mahnung noch läuft und " +
+      "bis wann die Rechnung vom Mahnen ausgenommen ist.",
     scope: "haben:lesen",
     input: {},
     run: async (_args, { today }) =>
@@ -23,8 +25,9 @@ export const RECHNUNGEN_TOOLS: McpTool[] = [
         offen: euro(i.open),
         letzteMahnstufe: i.lastDunning?.level ?? 0,
         mahnfristLaeuft: i.waiting,
-        naechsteStufe: i.abgetreten ? null : i.nextLevel,
-        link: link(i.abgetreten ? `/rechnungen/${i.id}` : `/rechnungen/mahnwesen/${i.id}`),
+        nichtMahnenBis: i.hold?.until ?? null,
+        naechsteStufe: i.abgetreten || i.hold ? null : i.nextLevel,
+        link: link(i.abgetreten || i.hold ? `/rechnungen/${i.id}` : `/rechnungen/mahnwesen/${i.id}`),
       })),
   }),
 

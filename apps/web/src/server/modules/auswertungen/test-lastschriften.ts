@@ -33,7 +33,7 @@ export const auszugZeile = (date: string, purpose: string, amount: string, incom
   "",
 ];
 
-/** Firma, Mandat, zwei Rechnungen (297,50 € und 119,00 €) und ihre Lastschriftdateien */
+/** Firma, Mandat, zwei Rechnungen (297,50 € und 119,00 €) und ihre Lastschriftdateien; `invoice` legt weitere an (netto in Cent) */
 export async function lastschriftFirma(
   sql: postgres.Sql,
   kontenrahmen: "SKR03" | "SKR04",
@@ -105,10 +105,18 @@ export async function lastschriftFirma(
   for (const invoiceIds of dateien(a.id, b.id)) {
     await bank.createDirectDebitFile(ACTOR, { bankAccountId: accountId, invoiceIds }, new Date("2026-11-09T08:00:00Z"));
   }
-  return { a, b, mandateId, accountId };
+  return { a, b, mandateId, accountId, invoice };
 }
 
 export async function auszugImportieren(rows: string[][]) {
   const bank = await import("../bank/index.ts");
   await bank.importStatement(ACTOR, { bytes: lastschriftCsv(rows), filename: `${Math.random()}.csv` }, null);
+}
+
+/** Eine Sammelgutschrift ohne Einzelangaben als CAMT.053; `paymentInfoId` ist der Sammler, den die Bank in Btch nennt */
+export async function sammelgutschriftImportieren(date: string, amount: string, paymentInfoId?: string) {
+  const bank = await import("../bank/index.ts");
+  const batch = paymentInfoId ? `<Btch><PmtInfId>${paymentInfoId}</PmtInfId></Btch>` : "";
+  const xml = `<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><BkToCstmrStmt><Stmt><Id>1</Id><Acct><Id><IBAN>${ACCOUNT_IBAN}</IBAN></Id><Ccy>EUR</Ccy></Acct><Ntry><Amt Ccy="EUR">${amount}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>${date}</Dt></BookgDt><NtryDtls>${batch}<TxDtls><Amt Ccy="EUR">${amount}</Amt><CdtDbtInd>CRDT</CdtDbtInd><BkTxCd><Prtry><Cd>NDDT+192+9999</Cd></Prtry></BkTxCd></TxDtls></NtryDtls></Ntry></Stmt></BkToCstmrStmt></Document>`;
+  await bank.importStatement(ACTOR, { bytes: new TextEncoder().encode(xml), filename: `${date}.xml` }, null);
 }

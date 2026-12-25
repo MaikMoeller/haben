@@ -611,7 +611,7 @@ describe.skipIf(!testDatabaseUrl)("Abgleich im Journal (Postgres)", () => {
         expect(jahr.hinweise.join()).toMatch(/§ 15 Abs\. 1 Satz 1 Nr\. 1 UStG/);
         expect(jahr.hinweise.join()).not.toMatch(/§ 14c/);
         const februar = await abgleich.vatAbgleich({ year: 2026, month: 2 });
-        expect(abgleich.abgleichIssues(februar)).toEqual([{ tone: "info", text: hinweis, link: "/konten" }]);
+        expect(abgleich.abgleichIssues(februar)).toEqual([{ tone: "info", text: hinweis, link: "/konten", kenntnis: true }]);
       }, 60_000);
 
   // #274: Eine Verrechnung zweier Belege wirkt in der EÜR wie eine Zahlung; der Gewinn nach der DATEV-Formel sieht dasselbe
@@ -657,7 +657,7 @@ describe.skipIf(!testDatabaseUrl)("Abgleich im Journal (Postgres)", () => {
         text: `Im Journal passt etwas nicht: Vorsteuer 19 % zur Bemessungsgrundlage 32,40 €, gebucht ${formatEuro(600)}, aus der Bemessungsgrundlage ${formatEuro(616)}. Bitte vor dem Senden klären.`,
         link: "/konten",
       },
-      { tone: "info", text: "Hinweis", link: "/konten" },
+      { tone: "info", text: "Hinweis", link: "/konten", kenntnis: true },
     ]);
   });
 });

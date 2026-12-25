@@ -1,5 +1,13 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
-import { belegartWorte, describeExchangeRate, discountFromColumns, formatExchangeRate, istTabellenkurs, type UnitLabel } from "@haben/core";
+import {
+  arbeitskostenFelder,
+  belegartWorte,
+  describeExchangeRate,
+  discountFromColumns,
+  formatExchangeRate,
+  istTabellenkurs,
+  type UnitLabel,
+} from "@haben/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { InvoiceAttachments } from "../../../components/InvoiceAttachments.tsx";
 import { InvoiceEditor } from "../../../components/InvoiceEditor.tsx";
@@ -142,7 +150,7 @@ function draftInitial(data: Detail, invoice: Detail["invoice"]): InvoiceEditorPr
         kost1Id: line.kost1Id,
         kost2Id: line.kost2Id,
         discount: discountFromColumns(line.discountPercent, line.discountAmount),
-        arbeitskosten: line.arbeitskosten,
+        ...arbeitskostenFelder(line),
         heading: line.heading,
         textAfter: line.textAfter ?? "",
         subtotalAfter: line.subtotalAfter,

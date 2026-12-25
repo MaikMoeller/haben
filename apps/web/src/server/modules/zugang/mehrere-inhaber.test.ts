@@ -233,6 +233,20 @@ describe.skipIf(!testDatabaseUrl)("Mehrere Inhaber (Postgres)", () => {
     expect(await namen()).toEqual(["Max", "Max"]);
   });
 
+  it("Notizen am Kontakt nennen einen entfernten Inhaber weiter als Autor und Bearbeiter", async () => {
+    const notizen = await import("../stammdaten/contact-notes.ts");
+    const kontakt = await withActor(erika.id, async (tx) => {
+      const { schema } = await import("../../db/index.ts");
+      return (await tx.insert(schema.contacts).values({ name: "Muster GmbH" }).returning({ id: schema.contacts.id }))[0]!.id;
+    });
+    const id = await notizen.createContactNote(max.id, kontakt, "Rückruf vereinbart");
+    await notizen.updateContactNote(max.id, id, "Rückruf am Montag vereinbart");
+    const namen = async () => (await notizen.listContactNotes(kontakt)).map((n) => [n.createdByName, n.updatedByName]);
+    expect(await namen()).toEqual([["Max", "Max"]]);
+    await zugang.removeAccount(erika.id, max.id);
+    expect(await namen()).toEqual([["Max", "Max"]]);
+  });
+
   it.each([
     ["Sperren", "lockAccount"],
     ["Entfernen", "removeAccount"],

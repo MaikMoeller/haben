@@ -75,6 +75,11 @@ const common = {
       logoPosition: z.enum(["links", "mitte", "rechts"]).describe("Stelle des Logos im Briefkopf"),
       foldMarks: flag("Falz- und Lochmarken drucken"),
       backgroundPages: z.enum(["erste", "alle"]).describe("Briefpapier nur auf der ersten oder auf allen Seiten"),
+      marginLeft: z
+        .number()
+        .optional()
+        .describe("Linker Rand des Inhalts in mm von der Blattkante, wenn neben dem Briefpapier eigene Ränder gelten; fehlt sonst (üblich sind 25)"),
+      marginRight: z.number().optional().describe("Rechter Rand des Inhalts in mm von der Blattkante, wie look.marginLeft; fehlt sonst (üblich sind 20)"),
       legalPosition: z
         .enum(["layout", "spalte", "zeile"])
         .optional()
@@ -365,6 +370,7 @@ export const LAYOUT_GESTALTUNG = {
   vatColumn: { label: "Spalte USt je Position", felder: "hideVatColumn", belege: ["rechnung", "angebot", "auftragsbestaetigung"] },
   background: { label: "Briefpapier", felder: "background", belege: ALLE_BELEGE },
   backgroundPages: { label: "Seiten mit Briefpapier", felder: "look.backgroundPages", belege: ALLE_BELEGE },
+  backgroundMargins: { label: "Rand links und rechts", felder: "look.marginLeft|look.marginRight", belege: ALLE_BELEGE },
   legalPosition: { label: "Registerangaben", felder: "look.legalPosition", belege: ALLE_BELEGE },
   footerAlign: { label: "Spalten ausrichten", felder: "look.footerAlign", belege: ALLE_BELEGE },
   footerAlignValues: { label: "Werte bündig", felder: "footerRows", belege: ALLE_BELEGE },

@@ -5,18 +5,34 @@ import { PACKAGE_DIR } from "./typst-compiler.ts";
 
 /*
  * Startvorlage für eigene Layouts: die eingebaute Vorlage als eine Datei. Ein eigenes Layout liest nichts außerhalb seines
- * Ordners, darum stehen die Hilfen für Entwurf, Fußzeile, Textblöcke, Angebotszeilen und Barrierefreiheit mit darin statt
- * als Imports.
+ * Ordners, darum stehen die Hilfen für Entwurf, Fußzeile, Textblöcke, Angebotszeilen, Barrierefreiheit und Ränder mit darin
+ * statt als Imports.
  */
 
-const HELPERS = /^#import "(entwurf|footer-format|text-bloecke|angebot-zeile|barrierefreiheit)\.typ": [^\n]+\n/gm;
+const HELPERS = /^#import "(entwurf|footer-format|text-bloecke|angebot-zeile|barrierefreiheit|raender)\.typ": [^\n]+\n/gm;
 
 const BASIS = /^#import "layout-basis\.typ": \*\n/m;
 
+/** Ein Layout mit Randspalte füllt das Blatt bis zum rechten Rand: Auch als Datei behält es seinen Satzspiegel (#665) */
+const MIT_RANDSPALTE = /-rechts(-mahnung)?\.typ$/;
+
+/** raender.typ ohne eigene Ränder. Die Datei nennt deren Felder nicht, so meldet die Gestaltung, dass sie dort nicht wirken */
+function festerSatzspiegel(raender: string): string {
+  const fest = raender
+    .replace(/^(\/\/[^\n]*\n)+/, "// Fester Satzspiegel: Die Randspalte füllt das Blatt bis zum rechten Rand\n")
+    .replace(/look\.at\("margin(?:Left|Right)", default: (\d+)\)/g, "$1")
+    .replace('"marginLeft" in look or "marginRight" in look', "false");
+  if (/margin(Left|Right)/.test(fest)) throw new Error("raender.typ liest die eigenen Ränder nicht mehr wie erwartet.");
+  return fest;
+}
+
 const lesen = (datei: string) => readFileSync(join(PACKAGE_DIR, "templates", datei), "utf8");
 
-function inlineHelpers(vorlage: string): string {
-  return vorlage.replace(HELPERS, (_import, name: string) => `// Aus ${name}.typ\n${lesen(`${name}.typ`).trim()}\n`);
+function inlineHelpers(vorlage: string, mitRandspalte: boolean): string {
+  return vorlage.replace(HELPERS, (_import, name: string) => {
+    const inhalt = lesen(`${name}.typ`);
+    return `// Aus ${name}.typ\n${(mitRandspalte && name === "raender" ? festerSatzspiegel(inhalt) : inhalt).trim()}\n`;
+  });
 }
 
 /**
@@ -24,8 +40,8 @@ function inlineHelpers(vorlage: string): string {
  * seine Hilfen stehen darin. So taugt jedes eingebaute Layout als Grundlage für ein eigenes.
  */
 export function vorlageAlsDatei(datei: string): string {
-  const vorlage = lesen(datei);
-  return inlineHelpers(vorlage.replace(BASIS, () => `// Aus layout-basis.typ: gemeinsamer Unterbau der eingebauten Layouts\n${lesen("layout-basis.typ")}`));
+  const vorlage = lesen(datei).replace(BASIS, () => `// Aus layout-basis.typ: gemeinsamer Unterbau der eingebauten Layouts\n${lesen("layout-basis.typ")}`);
+  return inlineHelpers(vorlage, MIT_RANDSPALTE.test(datei));
 }
 
 /** Klar in der Fassung „Klassisch“ (rechnung.typ, mahnung.typ) als Startvorlage; bleibt für die Beispiele der Prüfung und für bestehende Links */

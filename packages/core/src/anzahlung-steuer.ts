@@ -29,7 +29,7 @@ export interface AdvanceVatChange {
   shares: TaxShare[];
 }
 
-/** Differenz zweier mit advanceVatPlan berechneter Stände, ohne Rückrechnung aus Kontonummern. */
+/** Differenz zweier Stände: aus advanceVatPlan oder, bei Rechnungen mit Verrechnung, davor aus den gebuchten Umbuchungen. */
 export function advanceVatDifference(before: readonly AdvanceVatChange[], after: readonly AdvanceVatChange[]): AdvanceVatChange[] {
   const days = new Map<string, Map<number, TaxShare>>();
   for (const [changes, sign] of [

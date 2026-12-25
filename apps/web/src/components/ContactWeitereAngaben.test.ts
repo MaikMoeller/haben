@@ -273,3 +273,31 @@ describe("Zahlungsziel am Kontakt (#2585)", () => {
     }
   });
 });
+
+describe("Vermerk zur E-Rechnung am Lieferanten (#4058)", () => {
+  const lieferant = { ...initial, isCustomer: false, isSupplier: true } as ContactInput;
+
+  it("steht nur bei Lieferanten, mit dem gespeicherten Wert, und in der Überschrift", () => {
+    expect(render(true)).not.toContain('name="eInvoiceExemption"');
+    expect(render(true, { initial: { ...initial, eInvoiceExemption: "kleinunternehmer" } })).not.toContain("Lieferant ist Kleinunternehmer");
+    expect(render(true, { initial: lieferant })).toContain('name="eInvoiceExemption"');
+    const html = render(true, { initial: { ...lieferant, eInvoiceExemption: "uebergang_2027" } });
+    expect(html).toMatch(/<option value="uebergang_2027" selected="">darf 2027 noch Papier oder einfaches PDF schicken/);
+    expect(html).toContain("2027 noch ohne E-Rechnung");
+    // Der Hinweis am Beleg schickt hierher: Der zugeklappte Bereich nennt das Feld
+    expect(kontaktWeitereKurz({ ...leer, eRechnung: "" })).toMatch(/Rechnungsformat, E-Rechnung$/);
+    expect(kontaktWeitereKurz(leer)).toMatch(/Rechnungsformat$/);
+  });
+
+  it("das Formular schickt den Wert, leer als „nichts vermerkt“, und ohne das Feld nichts", () => {
+    const eingaben = (vermerk?: string) => {
+      const form = new FormData();
+      form.set("isSupplier", "on");
+      if (vermerk !== undefined) form.set("eInvoiceExemption", vermerk);
+      return kontaktEingaben(form, false, [], []);
+    };
+    expect(eingaben("kleinunternehmer")).toMatchObject({ eInvoiceExemption: "kleinunternehmer" });
+    expect(eingaben("")).toMatchObject({ eInvoiceExemption: null });
+    expect(eingaben()).not.toHaveProperty("eInvoiceExemption");
+  });
+});

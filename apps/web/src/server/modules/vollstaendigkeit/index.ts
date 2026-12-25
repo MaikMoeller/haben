@@ -5,4 +5,4 @@
  * Öffentliche Schnittstelle des Moduls: Andere Module, Server Functions und Routen importieren nur von hier
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
  */
-export { kontoAbdeckung, offeneVorgaenge } from "./offen.ts";
+export { ersterVorgang, faelligeVorlagen, kontoAbdeckung, offeneVorgaenge } from "./offen.ts";

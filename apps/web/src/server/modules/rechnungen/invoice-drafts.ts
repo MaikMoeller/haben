@@ -1,4 +1,5 @@
 import {
+  arbeitskostenFelder,
   computeInvoice,
   discountColumns,
   discountFromColumns,
@@ -74,7 +75,7 @@ export const lineInputOf = (line: InvoiceLine): LineInput => ({
   kost1Id: line.kost1Id,
   kost2Id: line.kost2Id,
   discount: discountFromColumns(line.discountPercent, line.discountAmount),
-  arbeitskosten: line.arbeitskosten,
+  ...arbeitskostenFelder(line),
   ...lineLayout(line),
   confirmationPosition: line.confirmationPosition,
   deliveryNoteId: line.deliveryNoteId,

@@ -12,6 +12,7 @@ type Knoten = {
   "Relation Name"?: string;
   "Index Name"?: string;
   Filter?: string;
+  "Total Cost": number;
   "Actual Rows"?: number;
   "Actual Loops"?: number;
   Plans?: Knoten[];
@@ -127,5 +128,26 @@ describe.skipIf(!testDatabaseUrl)("Pläne der Schnellsuche (#1051, Postgres)", (
     expect(teureScans(alle, ["documents"])).toEqual([]);
     // Mit materialisierter CTE läuft der Suchform-Kurzfilter genau einmal statt viermal (je Text-Teilabfrage erneut)
     expect(alle.filter((k) => k["Index Name"] === "documents_supplier_name_suchform_trgm_idx")).toHaveLength(1);
+  }, 60_000);
+
+  it("bleibt bei einem Betrag, den 2.000 Zahlungen bei Ist tragen, unter der Grenze für JIT und liest keine ganze Tabelle", async () => {
+    await sql.begin(async (t) => {
+      await t`insert into journal_entries (id, date, description, source_type, source_id, kontenrahmen)
+        select ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid, date '2024-01-01' + (i % 700), 'Zahlung ' || i, 'manuell', gen_random_uuid(), 'SKR03'
+        from generate_series(1, 2000) i`;
+      await t`insert into journal_lines (entry_id, account, debit, credit)
+        select ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid, z.account, z.soll, z.haben
+        from generate_series(1, 2000) i,
+          (values ('1200', 119000, 0), ('1400', 0, 119000), ('1766', 19000, 0), ('1776', 0, 19000)) z(account, soll, haben)`;
+      await t`update journal_entries set locked_at = now() where locked_at is null`;
+    });
+    for (const tabelle of ["journal_entries", "journal_lines"]) await sql.unsafe(`vacuum analyze ${tabelle}`);
+    const { bookingEntriesQuery } = await import("../modules/buchhaltung/search.ts");
+    const [grenze] = await sql`select current_setting('jit_above_cost')::float as wert`;
+    for (const betrag of ["1190", "190"]) {
+      const alle = await plan((await bookingEntriesQuery(betrag, 5)).select.toSQL());
+      expect(alle[0]!["Total Cost"], betrag).toBeLessThan(grenze!.wert);
+      expect(teureScans(alle, ["journal_entries", "journal_lines"]), betrag).toEqual([]);
+    }
   }, 60_000);
 });

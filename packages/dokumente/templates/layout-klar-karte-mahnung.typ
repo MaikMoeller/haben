@@ -9,8 +9,9 @@
 // Logo rechtsbündig mit Infoblock und Tabelle
 #logo()
 #anschrift()
-#infoblock(label-farbe: accent, wert-gewicht: "medium", dy: 0mm, rahmen: inhalt => block(width: 100%, fill: accent.lighten(90%), outset: 3.5mm, radius: 1.6mm, inhalt))
+#let karte(inhalt) = block(width: 100%, fill: accent.lighten(90%), inset: 3.5mm - ueberstand(3.5mm), outset: ueberstand(3.5mm), radius: 1.6mm, inhalt)
+#infoblock(label-farbe: accent, wert-gewicht: "medium", dy: 0mm, rahmen: karte)
 #bis-betreff()
-#info-ueberlauf(label-farbe: accent, rahmen: inhalt => block(width: 100%, fill: accent.lighten(90%), outset: 3.5mm, radius: 1.6mm, inhalt))
+#info-ueberlauf(label-farbe: accent, rahmen: karte)
 #titel(groesse: 18pt)
 #mahnung-inhalt()

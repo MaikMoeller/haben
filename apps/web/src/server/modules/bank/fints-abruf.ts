@@ -1,5 +1,5 @@
 import { type FintsClient, type FintsKonto, fintsClient, fintsStatement, fintsUmsaetze } from "@haben/import";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { kontenOhneAbruf } from "./konto-stilllegen.ts";
 import { zuordnenNachImport } from "./auto-zuordnung.ts";
 import { BankError } from "./bank-error.ts";
@@ -30,6 +30,8 @@ export interface Abruf {
   client: FintsClient;
   /** Geht mit den Bankdaten wieder verschlüsselt in die Zeile */
   pin: string;
+  /** Kundensystem-ID zu Beginn; beim Verbinden fordert lib-fints bei der Bank eine neue an (HKSYN) */
+  kundensystem: string;
   today: string;
   /** Auf Knopfdruck: eine TAN fragt der Browser ab */
   interaktiv: boolean;
@@ -50,23 +52,44 @@ export interface Abruf {
 }
 
 /**
+ * Der gespeicherte Zugang, wenn er noch der vom Beginn des Abrufs ist, sonst null. Die Kundensystem-ID zeigt „Zugang ändern“
+ * auch bei gleicher PIN. Ist die Verbindung getrennt, gibt es keine Zeile mehr.
+ */
+async function zugangVomBeginn(a: Abruf): Promise<Buffer | null> {
+  const { ciphertext, id } = schema.fintsConnections;
+  const [row] = await db.select({ ciphertext }).from(schema.fintsConnections).where(eq(id, a.id));
+  if (!row) return null;
+  const { pin, bankdaten } = fintsGeheimnisLesen(row.ciphertext);
+  return pin === a.pin && bankdaten.systemId === a.kundensystem ? row.ciphertext : null;
+}
+
+/** Schreibt nur, solange der Zugang der vom Beginn ist */
+async function zeileSchreiben(a: Abruf, werte: Partial<typeof schema.fintsConnections.$inferInsert>): Promise<void> {
+  const zugang = await zugangVomBeginn(a);
+  if (!zugang) return;
+  const { ciphertext, id } = schema.fintsConnections;
+  // ciphertext: „Zugang ändern“ kann zwischen Lesen und Schreiben fertig werden. FOR UPDATE beim Lesen verklemmte sich mit ihm
+  const unveraendert = and(eq(id, a.id), eq(ciphertext, zugang));
+  const geschrieben = await withActor(a.actor, (tx) => tx.update(schema.fintsConnections).set(werte).where(unveraendert).returning({ id }));
+  // Keine Zeile getroffen: Auch ein anderer Abruf desselben Zugangs verschlüsselt ihn neu, dann gilt das Ergebnis trotzdem
+  if (geschrieben.length === 0) await zeileSchreiben(a, werte);
+}
+
+/**
  * Hält Abrufstand, Bankdaten (BPD, UPD und Kundensystem-ID kann jede Antwort der Bank ändern; verschlüsselt mit der PIN,
  * fints-geheim.ts) und das Ergebnis fest.
  * status null: bleibt, wie er ist (Netzfehler); „Zuletzt abgerufen“ zählt nur ein gelungener Abruf.
+ * Hat jemand den Zugang während des Abrufs geändert, schreibt er nichts in die Zeile (#4045): Sonst stünde wieder die alte PIN
+ * darin, und nach wenigen Versuchen mit ihr sperrt die Bank den Zugang.
  */
 async function abschliessen(a: Abruf, fehler: string | null, status: "aktiv" | "tan" | "fehler" | null): Promise<FintsSchritt> {
-  await withActor(a.actor, (tx) =>
-    tx
-      .update(schema.fintsConnections)
-      .set({
-        accounts: a.accounts,
-        ciphertext: fintsGeheimnisVerschluesseln({ pin: a.pin, bankdaten: a.client.config.bankingInformation }),
-        lastError: fehler,
-        ...(fehler === null ? { lastSyncAt: new Date() } : {}),
-        ...(status ? { status } : {}),
-      })
-      .where(eq(schema.fintsConnections.id, a.id)),
-  );
+  await zeileSchreiben(a, {
+    accounts: a.accounts,
+    ciphertext: fintsGeheimnisVerschluesseln({ pin: a.pin, bankdaten: a.client.config.bankingInformation }),
+    lastError: fehler,
+    ...(fehler === null ? { lastSyncAt: new Date() } : {}),
+    ...(status ? { status } : {}),
+  });
   const neu = a.neu ?? 0;
   a.protokolliert = true;
   await schreibeAbrufLauf(a.actor, {
@@ -220,6 +243,7 @@ async function abrufStarten(actor: string, id: string, today: string, interaktiv
     id,
     client,
     pin: start.pin,
+    kundensystem: start.bankdaten.systemId,
     today,
     interaktiv,
     bankName: c.bankName,

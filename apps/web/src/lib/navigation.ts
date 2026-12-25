@@ -188,18 +188,20 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 
 /**
  * Seiten unter einem Menüpunkt, die nicht im Menü stehen: Die Schnellsuche findet sie nach Namen und Fachwörtern, solange
- * ihr Menüpunkt sichtbar ist
+ * ihr Menüpunkt sichtbar ist; `keywordsEinzelunternehmen` für Karten, die es nur dort gibt
  */
-const UNTERSEITEN: readonly { unter: string; to: string; label: string; keywords: string }[] = [
+const UNTERSEITEN: readonly { unter: string; to: string; label: string; keywords: string; keywordsEinzelunternehmen?: string }[] = [
   { unter: "/auswertungen", to: "/auswertungen/bwa", label: "BWA", keywords: "Betriebswirtschaftliche Auswertung Kostenarten Betriebsergebnis" },
   { unter: "/auswertungen", to: "/auswertungen/kunden", label: "Kunden", keywords: "Umsatz je Kunde" },
   {
     unter: "/auswertungen",
     to: "/auswertungen/liquiditaet",
     label: "Liquidität",
-    keywords: "Liquiditätsvorschau Kontostand Mindestbestand Szenario Steuer-Rücklage Steuerrücklage Steuern zurücklegen",
+    keywords: "Liquiditätsvorschau Kontostand Mindestbestand Szenario Rückblick",
+    keywordsEinzelunternehmen: "Steuer-Rücklage Steuerrücklage Steuern zurücklegen",
   },
   { unter: "/auswertungen", to: "/auswertungen/vertraege", label: "Verträge", keywords: "Vertrag Fixkosten feste Einnahmen Ausgaben" },
+  { unter: "/auswertungen", to: "/auswertungen/vorpruefung", label: "Vorprüfung", keywords: "Monatscheck Monat vollständig fehlt offen" },
 ];
 
 /** Navigation der Steuerberatung: nur lesen */
@@ -298,9 +300,10 @@ export function sichtbareNavSeiten({
     }
   }
   // Nach den Menüpunkten: Ohne Eingabe zeigt die Suche nur die ersten
-  for (const { unter, ...unterseite } of UNTERSEITEN) {
+  for (const { unter, keywordsEinzelunternehmen, keywords, ...unterseite } of UNTERSEITEN) {
     const menuepunkt = seiten.find((s) => s.to === unter);
-    if (menuepunkt) seiten.push({ ...unterseite, key: unterseite.to, group: menuepunkt.label, icon: menuepunkt.icon });
+    const fachwoerter = keywordsEinzelunternehmen && !gesellschaft && !gbr ? `${keywords} ${keywordsEinzelunternehmen}` : keywords;
+    if (menuepunkt) seiten.push({ ...unterseite, keywords: fachwoerter, key: unterseite.to, group: menuepunkt.label, icon: menuepunkt.icon });
   }
   for (const seite of eigeneSeiten) {
     if (inhaber || vomBetreiber(seite)) seiten.push({ key: `seite-${seite.id}`, label: seite.name, group: "Eigene Seiten", ...eigeneSeiteZiel(seite, modus) });

@@ -82,6 +82,15 @@ export function kleinunternehmerAm(stand: KleinunternehmerStand, date: string): 
 }
 
 /**
+ * Ist `year` das Jahr des Wechsels vom Kleinunternehmer zur Regelbesteuerung (#4093)? Es zählt der Tag des Wechsels, nicht der
+ * Stand am Ende des Vorjahres: Wer erst im Januar Kleinunternehmer wird, kann die Grenze im selben Jahr überschreiten.
+ */
+export function wechseltZurRegelbesteuerung(stand: KleinunternehmerStand, year: number): boolean {
+  const gewechselt = kleinunternehmerVerlauf(stand).some((a) => !a.value && a.von !== null && Number(a.von.slice(0, 4)) === year);
+  return gewechselt && !kleinunternehmerAm(stand, `${year}-12-31`);
+}
+
+/**
  * Fällt eine Leistung vom `leistungstag` unter § 19 UStG? Es zählt der Stand am Ende ihres Kalenderjahres:
  *
  * - Umsätze vor dem Übergang zur Regelbesteuerung bleiben nach § 19 (Abschn. 19.7 Abs. 1 Satz 1 UStAE, #2014), aber nur

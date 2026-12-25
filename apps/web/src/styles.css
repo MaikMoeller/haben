@@ -1259,15 +1259,26 @@ section.elster-zu { gap: 4px; }
 .todo-zeile { display: flex; align-items: center; gap: 4px; }
 .todo-zeile .todo { flex-grow: 1; min-width: 0; }
 .todo-zeile .btn { flex-shrink: 0; }
+.vorpruefung-erledigt { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; color: var(--muted); }
+.vorpruefung-liste { list-style: none; margin: 0; padding: 0; }
+.vorpruefung-liste svg { flex: none; color: var(--info-ink); }
+.vorpruefung-liste .ist-warnung svg { color: var(--warn-dot); }
+.vorpruefung-liste .todo-action { flex: none; white-space: nowrap; }
+.vorpruefung-erledigt li { display: flex; align-items: center; gap: 8px; }
+.vorpruefung-erledigt svg { flex: none; color: var(--accent-ink); }
 .todo-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
 .todo-body { display: flex; flex-direction: column; gap: 2px; flex-grow: 1; }
 .todo-title { font-weight: 500; }
-.todo-action { font-size: 13px; color: var(--link); font-weight: 500; }
+.todo-action { font-size: 13px; color: var(--link); font-weight: 500; white-space: nowrap; }
 /* Am Handy steht der Punkt an der Innenkante der Karte wie ihr Titel, „n weitere“ und „Alle n …“ darunter ebenso; die Fläche beim
    Überfahren reicht 8px in den Innenabstand */
 @media (max-width: 640px) {
   .todo { margin-inline: -8px; padding-inline: 8px; }
   .todo-zeile .todo { margin-right: 0; }
+  /* Die Aktion steht unter dem Text, an seiner Kante (Symbol 20px, Abstand 12px) */
+  .vorpruefung-liste .todo { flex-wrap: wrap; row-gap: 4px; }
+  .vorpruefung-liste .todo-body { flex: 1 1 calc(100% - 32px); min-width: 0; }
+  .vorpruefung-liste .todo-action { margin-left: 32px; }
   .card:has(.todo) .trimmed-more { width: calc(100% + 16px); margin-inline: -8px; padding-inline: 8px; }
   .card:has(.todo) .trimmed-all { margin-inline: 0; }
 }
@@ -1287,7 +1298,7 @@ section.elster-zu { gap: 4px; }
 
 /* Kennzahlentabelle */
 .kz-table { display: flex; flex-direction: column; }
-.kz-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) 160px 120px; gap: 12px; align-items: center; min-height: 64px; padding: 0 4px; border-top: 1px solid var(--line-soft); }
+.kz-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 128px 112px; gap: 12px; align-items: center; min-height: 64px; padding: 0 4px; border-top: 1px solid var(--line-soft); }
 .kz-row.head { min-height: 32px; border-top: 0; font-size: 13px; color: var(--muted); }
 .kz-row.total { border-top: 2px solid var(--ink); font-weight: 600; }
 .kz-num { font-family: var(--mono); font-size: 13px; color: var(--muted); }
@@ -1424,9 +1435,13 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
 .belegtext-vorschau { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .belegtext-bearbeiten { grid-column: 2; grid-row: 2; align-self: center; white-space: nowrap; }
 .plan-cols { grid-template-columns: 60px repeat(5, minmax(100px, 1fr)) 80px; }
-.dunning-cols { grid-template-columns: 100px minmax(0, 1.4fr) 110px 120px minmax(0, 1.4fr) 170px; }
+.dunning-cols { grid-template-columns: 100px minmax(0, 1.4fr) 110px 120px minmax(0, 1.4fr) 196px; }
 /* Am Laptop sagt der Kopf der Spalte „Überfällig“ */
 .dunning-cols .overdue-word { display: none; }
+.dunning-cols .dunning-until { display: none; }
+/* Lange Wörter in Kunde, Zuletzt und Grund brechen um, statt in die Nachbarspalte zu ragen */
+.dunning-cols > :is(:nth-child(2), :nth-child(5)) { overflow-wrap: anywhere; hyphens: auto; }
+.dunning-actions { display: flex; justify-content: flex-end; align-items: center; gap: 4px; text-align: right; }
 .recurring-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) 120px 110px 120px; }
 .recurring-history-cols { grid-template-columns: 110px minmax(0, 1fr) 120px; }
 .asset-cols { grid-template-columns: minmax(0, 2fr) 110px repeat(5, minmax(0, 1fr)) 140px; }
@@ -1534,22 +1549,31 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
   .fahrzeug-cols .status-detail { display: none; }
   .table-row.head.fahrzeug-cols > :nth-child(6) { display: none; }
   .recurring-cols { grid-template-columns: minmax(0, 1fr) 110px; }
+  .recurring-cols > :nth-child(2), .recurring-cols > :nth-child(3), .recurring-cols > :nth-child(5) { display: none; }
+  .asset-cols > :nth-child(n + 2):not(:nth-child(5), :nth-child(8)), .table-row.head.asset-cols > :nth-child(8) { display: none; }
+}
+
+/* Mahnwesen: Neben der Seitenleiste reicht der Platz erst ab 1201 px für sechs Spalten. Medien- statt Containerabfrage, weil
+   ein Size-Container je nach Browser das fest schwebende Menü ⋯ der Zeile verschiebt */
+@media (max-width: 1200px) {
   /* Oben die Nummer als Link über beide Spalten (neben dem Knopf bräche sie bei 320 px um), darunter der Kunde mit dem
      Betrag rechts und „34 Tage überfällig“; unten Zuletzt samt „Frist läuft bis …“ (der Knopf sagt das nicht mehr, #2108)
      und der Knopf (#2185). Umgestellt über Flächen statt im Markup, so folgen Tab und Screenreader weiter der
      Spaltenfolge. Ohne Kopf sagt „überfällig“, was die Tage zählen; das Fälligkeitsdatum entfällt */
-  .dunning-cols { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nummer nummer" "kunde offen" "tage tage" "zuletzt knopf"; row-gap: 4px; padding-top: 8px; padding-bottom: 8px; }
+  /* Drei Spalten, damit die Knöpfe nicht die Breite des Betrags bestimmen und der Kundenname Platz behält */
+  .dunning-cols { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "nummer nummer nummer" "kunde kunde offen" "tage tage tage" "zuletzt knopf knopf"; row-gap: 4px; padding-top: 8px; padding-bottom: 8px; }
   .dunning-cols > :nth-child(1) { grid-area: nummer; }
   .dunning-cols > :nth-child(2) { grid-area: kunde; align-self: first baseline; }
   .dunning-cols > :nth-child(3) { grid-area: tage; }
-  .dunning-cols > :nth-child(4) { grid-area: offen; align-self: first baseline; }
+  .dunning-cols > :nth-child(4) { grid-area: offen; align-self: first baseline; justify-self: end; }
   .dunning-cols > :nth-child(5) { grid-area: zuletzt; }
   .dunning-cols > :nth-child(6) { grid-area: knopf; }
-  .dunning-cols .overdue-word { display: inline; }
+  .dunning-cols .overdue-word,
+  .dunning-cols .dunning-until { display: inline; }
   .dunning-cols > :nth-child(3) > .muted, .table-row.head.dunning-cols { display: none; }
-  .recurring-cols > :nth-child(2), .recurring-cols > :nth-child(3), .recurring-cols > :nth-child(5) { display: none; }
-  .asset-cols > :nth-child(n + 2):not(:nth-child(5), :nth-child(8)), .table-row.head.asset-cols > :nth-child(8) { display: none; }
 }
+/* Neben Knopf und ⋯ blieben für „Zuletzt“ bei 320 px nur 42 px: Die Knöpfe stehen dort in einer eigenen Zeile */
+@media (max-width: 340px) { .dunning-cols { grid-template-areas: "nummer nummer nummer" "kunde kunde offen" "tage tage tage" "zuletzt zuletzt zuletzt" "knopf knopf knopf"; } }
 
 .recurring-invoice-list { container: recurring-invoice-list / inline-size; }
 .recurring-invoice-cols > :first-child { min-width: 0; overflow-wrap: anywhere; }
@@ -1794,7 +1818,10 @@ html:has(.preview-dialog) body { padding-right: var(--page-scrollbar, 0px); }
 .line-zahlen { display: grid; grid-template-columns: minmax(132px, 1.3fr) minmax(96px, 1fr) minmax(84px, 0.7fr) minmax(80px, 0.8fr) minmax(96px, 1fr); gap: 8px; align-items: center; }
 /* Zwei Felder in einem Rahmen (ComboField), etwa Menge und Einheit: Die innere Kante teilen sie, das Feld mit Fokus liegt oben */
 .combo-field { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-.combo-field > :first-child { border-radius: var(--control-radius) 0 0 var(--control-radius); }
+.combo-field > :first-child, .combo-field > .select:first-child > .select-button { border-radius: var(--control-radius) 0 0 var(--control-radius); }
+/* § 35a EStG „Teils Arbeit“ (#3620) am Handy: vorn die Auswahl, hinten der Anteil. Breit und mittel gilt die Regel für die
+   Einheit unten; dort bleibt der Auswahl genug für ihr Wort */
+.combo-field.combo-anteil { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 /* Einheit als `Select`: Rahmen und Fokus trägt sein Knopf (#355) */
 .combo-field > :last-child, .combo-field > .select:last-child > .select-button { border-left-width: 0; border-radius: 0 var(--control-radius) var(--control-radius) 0; }
 .combo-field > .select:has(> .select-button:focus-visible) { z-index: 1; }
@@ -1924,6 +1951,10 @@ html:has(.preview-dialog) body { padding-right: var(--page-scrollbar, 0px); }
 .line-row .line-title.with-kind > .line-unter-name { grid-column: -3 / -1; }
 .positionen-beleg-rahmen[data-breite="handy"] .line-row.with-discount .line-title > .line-unter-name { grid-column: -2 / -1; }
 .line-row .line-title > .line-unter-name:empty { display: none; }
+/* Pflichtfelder des Artikels (#1142) über der Beschreibung, nebeneinander, solange jedes Platz für eine Seriennummer hat */
+.line-pflichtfelder { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px; align-items: start; }
+.line-pflichtfelder > .field { min-width: 0; }
+.line-pflichtfelder .field-label { overflow-wrap: anywhere; }
 .line-unter-name > .line-add { margin-left: -8px; }
 .line-number { align-self: center; font-size: 14px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Kopfzeile einer Gruppe (#2259): Griff, Nummer und Überschrift in einer Reihe; die Zwischensumme als letzte Zeile der Gruppe */
@@ -2067,6 +2098,17 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 /* Belege */
 .dropzone { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 16px; border: 2px dashed var(--line-strong); border-radius: var(--card-radius); color: var(--ink-2); background: var(--ground); }
 .dropzone.dragging { border-color: var(--accent); background: var(--accent-tint); }
+.dropzone-titel { font-weight: 500; }
+.dropzone-hinweis { margin: 0; text-align: center; }
+.dropzone > .actions { justify-content: center; }
+/* Über der gefüllten Belegliste: Text links, Knopf rechts, damit die Liste weiter oben beginnt */
+@media (min-width: 861px) and (pointer: fine) {
+  .dropzone-kompakt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 16px; padding: 12px 16px; }
+  .dropzone-kompakt > :is(svg, .actions) { grid-row: 1 / 3; }
+  .dropzone-kompakt > .dropzone-titel { grid-area: 1 / 2; align-self: end; }
+  .dropzone-kompakt > .dropzone-hinweis { grid-area: 2 / 2; align-self: start; text-align: left; }
+  .dropzone-kompakt > .actions { grid-column: 3; }
+}
 /* Am Handy zieht niemand Dateien hinein: ohne gestrichelte Fläche in der Karte, der Text nimmt deren ganze Breite */
 @media (max-width: 640px) and (pointer: coarse) { .dropzone { padding: 4px 0 0; border: 0; background: none; } }
 .upload-messages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -2567,7 +2609,7 @@ fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; 
 .kz-sources-toggle { display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 0; text-align: left; border: 0; background: none; cursor: pointer; font: inherit; font-size: 13px; color: var(--link); }
 .kz-sources-toggle::before { content: "›"; content: "›" / ""; display: inline-block; width: 12px; color: var(--muted); transition: transform var(--fade); }
 .kz-sources-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
-.kz-sources { margin: 0 4px 12px 64px; padding: 8px 12px; border-radius: calc(var(--card-radius) * 2 / 3); background: var(--ground); }
+.kz-sources { margin: 0 4px 12px 56px; padding: 8px 12px; border-radius: calc(var(--card-radius) * 2 / 3); background: var(--ground); }
 .kz-sources table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .kz-sources th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 4px 12px 4px 0; }
 .kz-sources td { padding: 6px 12px 6px 0; border-top: 1px solid var(--line-soft); }
@@ -2688,6 +2730,12 @@ fieldset.card > legend + * { clear: both; }
 .fund-nr { position: absolute; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--finding) 45%, transparent); border-radius: 999px; background: var(--finding-soft); color: var(--finding-ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer; pointer-events: auto; transition: background-color var(--fade), color var(--fade), border-color var(--fade); }
 .fund-box.aktiv .fund-nr, .fund-nr:hover { background: var(--finding); color: #fff; border-color: var(--finding); }
 .fund-nr:focus-visible { outline: 2px solid var(--finding); outline-offset: 2px; }
+/* Das mit der Tastatur gewählte Wort (#2289), über Boxen und Nummern. Ohne Fokus ist es ausgeblendet wie ein Sprunglink: Es
+   nimmt keinen Zeiger an und ist deshalb kein zu kleines Ziel (WCAG 2.5.8). scroll-margin hält es vom Rand der Ansicht weg */
+.wort-ebene { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.wort-halt { position: absolute; padding: 0; border: 0; border-radius: 2px; background: transparent; scroll-margin: 12px; }
+.wort-halt:not(:focus) { clip-path: inset(50%); }
+.wort-halt:focus { background: color-mix(in srgb, var(--finding) 24%, transparent); outline: 2px solid var(--finding); outline-offset: 1px; }
 /* Am Feld dieselbe Nummernpille in den Theme-Tokens; nicht gefunden ein Ausrufezeichen in Warnfarbe */
 .fund-marke { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; vertical-align: 1px; transition: background-color var(--fade), color var(--fade), border-color var(--fade), box-shadow var(--fade); }
 .fund-marke.aktiv, .fund-eintrag.aktiv .fund-marke { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -2706,6 +2754,7 @@ button.fund-eintrag { cursor: pointer; }
 .fund-eintrag-text { display: grid; min-width: 0; overflow-wrap: anywhere; }
 @media (forced-colors: active) {
   .fund-box { outline-color: Highlight; }
+  .wort-halt:focus { outline-color: Highlight; }
   .fund-ebene:has(.fund-box.aktiv) .fund-box:not(.aktiv) { opacity: 1; }
   .fund-eintrag.aktiv { border-color: Highlight; }
   .fund-nr, .fund-marke { forced-color-adjust: none; background: Canvas; color: CanvasText; border-color: Highlight; }
@@ -2916,6 +2965,9 @@ summary { cursor: pointer; min-height: 24px; }
 .design-panel-foot .actions .btn { padding-inline: 12px; }
 /* Größe und Stelle des Logos nebeneinander, auch am Handy (S M L und Links Mitte Rechts in 301px) */
 .design-logo-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.rand-felder { display: grid; gap: 8px; }
+.rand-felder p.small { margin: 0; }
+.rand-felder-paar { display: grid; grid-template-columns: repeat(2, minmax(0, 160px)); gap: 12px; }
 .layout-options { display: grid; gap: 12px; justify-items: start; margin-top: 8px; }
 .layout-options h3, .layout-options p { margin: 0; }
 .design-logo-row .segmented .btn { padding-inline: 8px; }

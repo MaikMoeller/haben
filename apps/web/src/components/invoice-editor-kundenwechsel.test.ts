@@ -62,6 +62,7 @@ const artikel = {
   unitPrice: 90_000,
   unit: "Tag",
   taxRate: 1900,
+  requiredFields: [],
 };
 const kunde = (id: string, mehr: object) => ({
   id,

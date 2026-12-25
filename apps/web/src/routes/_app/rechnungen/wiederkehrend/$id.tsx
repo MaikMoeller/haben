@@ -20,9 +20,52 @@ export const Route = createFileRoute("/_app/rechnungen/wiederkehrend/$id")({
   component: RecurringDetailPage,
 });
 
+type Vorlage = Awaited<ReturnType<typeof getRecurringDetail>>["recurring"];
+
+/** Gespeicherte Vorlage als Anfangswerte des Formulars */
+const eingaben = (recurring: Vorlage) => ({
+  name: recurring.name,
+  active: recurring.active,
+  contactId: recurring.contactId,
+  format: recurring.format,
+  paymentTermDays: recurring.paymentTermDays,
+  intro: recurring.intro,
+  note: recurring.note,
+  propertyRetention: recurring.propertyRetention,
+  groupedNumbering: recurring.groupedNumbering,
+  taxTreatment: recurring.taxTreatment as TaxTreatment,
+  taxDetails: recurring.taxDetails,
+  exemptionReason: recurring.exemptionReason,
+  priceMode: recurring.priceMode,
+  lines: recurring.lines.map((l) => ({ ...l, detail: l.detail ?? "", unit: l.unit as UnitLabel, taxRate: l.taxRate as 1900 | 700 | 0 })),
+  recurrence: recurring.recurrence,
+  nextDate: recurring.nextDate,
+  endDate: recurring.endDate,
+  servicePeriod: recurring.servicePeriod as ServicePeriodMode,
+  mode: recurring.mode,
+  sendByMail: recurring.sendByMail,
+  paymentMethod: recurring.paymentMethod,
+  letterheadProfileId: recurring.letterheadProfileId,
+  contactPersonId: recurring.contactPersonId,
+});
+
 function RecurringDetailPage() {
-  const { recurring, invoices, contacts, textBlocks, units, articles, defaults, sevdesk, fastbill, moco, kostenstellen, markenprofile, contactPersons } =
-    Route.useLoaderData();
+  const {
+    recurring,
+    attachments,
+    invoices,
+    contacts,
+    textBlocks,
+    units,
+    articles,
+    defaults,
+    sevdesk,
+    fastbill,
+    moco,
+    kostenstellen,
+    markenprofile,
+    contactPersons,
+  } = Route.useLoaderData();
   const router = useRouter();
   const navigate = useNavigate();
   const save = useServerFn(saveRecurring);
@@ -68,7 +111,7 @@ function RecurringDetailPage() {
         }
         onClose={() => setConfirmingDelete(false)}
       >
-        <p>Die Vorlage wird endgültig entfernt. Das lässt sich nicht rückgängig machen.</p>
+        <p>Die Vorlage wird endgültig entfernt, mit ihren Anhängen. Das lässt sich nicht rückgängig machen.</p>
       </ConfirmDialog>
       {recurring.lastError && (
         <div className="banner" role="alert">
@@ -79,31 +122,7 @@ function RecurringDetailPage() {
       <RecurringForm
         // Mit Millisekunden: String(Date) endet bei der Sekunde, zwei Aktionen in derselben Sekunde ließen das Formular stehen
         key={recurring.updatedAt.toISOString()}
-        initial={{
-          name: recurring.name,
-          active: recurring.active,
-          contactId: recurring.contactId,
-          format: recurring.format,
-          paymentTermDays: recurring.paymentTermDays,
-          intro: recurring.intro,
-          note: recurring.note,
-          propertyRetention: recurring.propertyRetention,
-          groupedNumbering: recurring.groupedNumbering,
-          taxTreatment: recurring.taxTreatment as TaxTreatment,
-          taxDetails: recurring.taxDetails,
-          exemptionReason: recurring.exemptionReason,
-          priceMode: recurring.priceMode,
-          lines: recurring.lines.map((l) => ({ ...l, detail: l.detail ?? "", unit: l.unit as UnitLabel, taxRate: l.taxRate as 1900 | 700 | 0 })),
-          recurrence: recurring.recurrence,
-          nextDate: recurring.nextDate,
-          endDate: recurring.endDate,
-          servicePeriod: recurring.servicePeriod as ServicePeriodMode,
-          mode: recurring.mode,
-          sendByMail: recurring.sendByMail,
-          paymentMethod: recurring.paymentMethod,
-          letterheadProfileId: recurring.letterheadProfileId,
-          contactPersonId: recurring.contactPersonId,
-        }}
+        initial={eingaben(recurring)}
         contacts={contacts}
         contactPersons={contactPersons}
         textBlocks={textBlocks}
@@ -116,6 +135,7 @@ function RecurringDetailPage() {
         run={run}
         preview={preview}
         erfolg="Gespeichert."
+        anhaenge={{ id: recurring.id, dateien: attachments }}
         onSubmit={async (values) => {
           await save({ data: { id: recurring.id, recurring: values } });
           await router.invalidate({ sync: true });

@@ -8,7 +8,6 @@ import {
   DUNNING_LEVELS,
   dunningAmounts,
   type DunningLevel,
-  dunningTexts,
   type InvoiceDocumentType,
   letterheadDesignInputSchema,
   MAX_DUNNING_FEE,
@@ -26,14 +25,16 @@ import {
 } from "@haben/dokumente";
 import { desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { loadCompany, mahnstufeStandard, standardTexte } from "../stammdaten/index.ts";
+import { loadCompany } from "../stammdaten/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { type DocumentPreview, renderPreview, withDesign } from "./document-preview.ts";
 import { withCurrentBuyer, withCurrentSeller } from "./invoice-document.ts";
+import { assertNotHeld, dunningHoldsFor } from "./dunning-hold.ts";
 import { listInvoices } from "./invoices.ts";
 import { importedDunnings, type ImportedDunning } from "./mahnung-altbestand.ts";
-import { loadDesign, loadLetterhead, logoInfo, markenprofilFuerBeleg, withCustomLayout } from "../stammdaten/index.ts";
+import { mahnTexte } from "./mahnung-texte.ts";
+import { gestaltungFuerEditor, loadLetterhead, markenprofilFuerBeleg, withCustomLayout } from "../stammdaten/index.ts";
 import { generatedPdf, storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 
 export class DunningError extends UserError {}
@@ -104,7 +105,7 @@ function earlierLevelReason(
 export async function overdueInvoices(today: string) {
   const overdue = owed(await listInvoices(today)).filter((i) => i.listStatus === "ueberfaellig" && i.open > 0);
   const ids = overdue.map((i) => i.id);
-  const [dunnings, imported] = await Promise.all([dunningsFor(ids), importedDunnings(ids)]);
+  const [dunnings, imported, holds] = await Promise.all([dunningsFor(ids), importedDunnings(ids), dunningHoldsFor(ids, today)]);
   return overdue.map((invoice) => {
     const last = dunnings.find((d) => d.invoiceId === invoice.id);
     const before = imported.get(invoice.id);
@@ -115,6 +116,8 @@ export async function overdueInvoices(today: string) {
       importedDunning: last ? null : (before ?? null),
       nextLevel: nextLevel(last, before),
       waiting: Boolean(last ? last.dueDate >= today : before?.dueDate && before.dueDate >= today),
+      /** Vom Mahnen ausgenommen: bleibt offen und überfällig, lässt sich bis dahin aber nicht mahnen (#4051) */
+      hold: holds.get(invoice.id) ?? null,
     };
   });
 }
@@ -142,7 +145,7 @@ export async function finalInvoice(invoiceId: string, today: string, q: Db | Tx 
   return invoice?.status === "final" ? invoice : undefined;
 }
 
-function assertOpen<T extends { kind: string; open: number; abgetreten: boolean; documentType: InvoiceDocumentType | null }>(invoice: T): T {
+export function assertOpen<T extends { kind: string; open: number; abgetreten: boolean; documentType: InvoiceDocumentType | null }>(invoice: T): T {
   if (invoice.abgetreten) throw new DunningError(FACTORING_DUNNING_PROBLEM);
   if (invoice.kind !== "rechnung" || invoice.open <= 0) throw new DunningError(`Für diese ${belegartWorte(invoice.documentType).wort} ist nichts offen.`);
   return invoice;
@@ -151,7 +154,9 @@ function assertOpen<T extends { kind: string; open: number; abgetreten: boolean;
 async function openInvoice(invoiceId: string, today: string, q: Db | Tx = db) {
   const invoice = await finalInvoice(invoiceId, today, q);
   if (!invoice) throw new DunningError("Rechnung nicht gefunden.");
-  return assertOpen(invoice);
+  assertOpen(invoice);
+  await assertNotHeld(invoice, today, q);
+  return invoice;
 }
 
 /**
@@ -162,13 +167,13 @@ export async function dunningDraft(invoiceId: string, today: string) {
   const found = await finalInvoice(invoiceId, today);
   if (!found) return null;
   const invoice = assertOpen(found);
+  await assertNotHeld(invoice, today);
   const profil = await profilDerRechnung(invoiceId);
-  const [{ dunning }, [last], imported, design, logo, [beleg]] = await Promise.all([
+  const [{ dunning }, [last], imported, gestaltung, [beleg]] = await Promise.all([
     loadCompany(),
     dunningsFor([invoiceId]),
     importedDunnings([invoiceId]),
-    loadDesign(db, profil),
-    logoInfo(profil),
+    gestaltungFuerEditor(profil),
     db.select({ buyer: schema.invoices.buyer, contactId: schema.invoices.contactId }).from(schema.invoices).where(eq(schema.invoices.id, invoiceId)),
   ]);
   const level = nextLevel(last, imported.get(invoiceId));
@@ -192,8 +197,7 @@ export async function dunningDraft(invoiceId: string, today: string) {
     baseRate: dunning.baseRate,
     texts: await mahnTexte(profil, invoice.documentType),
     /** Für Vorschau und Gestaltung, wie im Rechnungseditor: die des Markenprofils der Rechnung (#245) */
-    design,
-    logo: logo?.sha256 ?? null,
+    ...gestaltung,
     profil,
   };
 }
@@ -383,18 +387,4 @@ export async function loadDunningPdf(id: string) {
     pdf: (await generatedPdf(row.pdf, row.sha256))!,
     filename: dunningFilename(row.level as DunningLevel, row.number!, company.name),
   };
-}
-
-/**
- * Texte je Stufe: Kopftext des Standards der Stufe als Einleitung, sein Fußtext als Schluss (#1678), sonst die Vorgabe der
- * Stufe; `profil` ist das Markenprofil der Rechnung (#245). Die Vorgabe nennt eine erhaltene Gutschrift so (#3744).
- */
-export async function mahnTexte(profil: string | null | undefined, documentType?: InvoiceDocumentType | null): Promise<ReturnType<typeof dunningTexts>> {
-  const vorgabe = dunningTexts(documentType);
-  const stufe = async (level: DunningLevel) => {
-    const standard = await standardTexte(mahnstufeStandard(level), profil);
-    return { intro: standard.kopf || vorgabe[level].intro, closing: standard.fuss || vorgabe[level].closing };
-  };
-  const [eins, zwei, drei] = await Promise.all([stufe(1), stufe(2), stufe(3)]);
-  return { 1: eins, 2: zwei, 3: drei };
 }

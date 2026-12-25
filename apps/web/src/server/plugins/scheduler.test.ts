@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 
 const jobs = vi.hoisted(() => ({
   startScheduler: vi.fn(),
+  catchUpSevdeskContactNotes: vi.fn(async () => undefined),
   catchUpSevdeskContactTags: vi.fn(async () => undefined),
   resumeExtractionQueue: vi.fn(async () => undefined),
   startExtractionRetries: vi.fn(),

@@ -1,4 +1,4 @@
-import { circleKey, legalInfo } from "@haben/core";
+import { arbeitskostenFelder, circleKey, legalInfo } from "@haben/core";
 import { legalLine } from "@haben/dokumente";
 import { db, schema } from "../../db/index.ts";
 import { today } from "../../today.ts";
@@ -19,7 +19,7 @@ import { listUnits, type Unit } from "./units.ts";
 
 /** Artikel für die Auswahl in den Positionen: in Editoren von Rechnung und Angebot und im freien Lieferschein (#390) */
 export const articleOptions = (articles: Article[]) =>
-  articles.map(({ id, number, description, detail, descriptionEn, detailEn, unit, unitPrice, taxRate, priceIncludesTax, arbeitskosten }) => ({
+  articles.map(({ id, number, description, detail, descriptionEn, detailEn, unit, unitPrice, taxRate, priceIncludesTax, requiredFields, ...kosten }) => ({
     id,
     number,
     description,
@@ -30,7 +30,8 @@ export const articleOptions = (articles: Article[]) =>
     unitPrice,
     taxRate,
     priceIncludesTax,
-    arbeitskosten,
+    ...arbeitskostenFelder(kosten),
+    requiredFields,
   }));
 
 /** Eigene Einheiten (#748) für die Auswahl in den Positionen, ohne archivierte */
@@ -52,43 +53,32 @@ const textBlockOptions = (blocks: Awaited<ReturnType<typeof listTextBlocks>>) =>
     letterheadProfileId,
   }));
 
+/** Gestaltung eines Markenprofils für Vorschau und Gestaltung im Editor, Logo und Briefpapier als Prüfsumme; ohne Angabe das Standardprofil */
+export async function gestaltungFuerEditor(profil?: string | null) {
+  const [design, logo, background] = await Promise.all([loadDesign(db, profil), logoInfo(profil), backgroundInfo(profil)]);
+  return { design, logo: logo?.sha256 ?? null, background: background?.sha256 ?? null };
+}
+
 /** Gemeinsame Daten für den Rechnungs- und den Angebotseditor, mit der letzten vergebenen Nummer je Jahr */
 /** `role` „vertrieb“ (#607): nur Kunden, ohne ihre Bankdaten und Nummern aus der Buchhaltung */
 export async function editorContext(kind: "rechnung" | "angebot", status: "draft" | "final", role = "inhaber") {
-  const [
-    company,
-    counters,
-    contacts,
-    lastUsed,
-    articles,
-    textBlocks,
-    logo,
-    background,
-    design,
-    mandates,
-    contactPersons,
-    units,
-    bankverbindungen,
-    kuStand,
-    markenprofile,
-  ] = await Promise.all([
-    loadCompany(),
-    kind === "rechnung" ? db.select().from(schema.invoiceNumberCounters) : db.select().from(schema.quoteNumberCounters),
-    listContacts(),
-    contactsLastUsed("kunde"),
-    // Die Leseansicht zeigt die festgeschriebenen Positionen und braucht keine aktuellen Kundenrabatte.
-    status === "draft" ? editorArticles() : [],
-    listTextBlocks(),
-    logoInfo(),
-    backgroundInfo(),
-    loadDesign(),
-    kind === "rechnung" ? mandateOptions(today()) : Promise.resolve([]),
-    contactPersonOptions(),
-    listUnits(),
-    listBankverbindungen(),
-    kind === "rechnung" ? kleinunternehmerStand() : Promise.resolve(undefined),
-    markenprofileFuerEditor(),
-  ]);
+  const [company, counters, contacts, lastUsed, articles, textBlocks, gestaltung, mandates, contactPersons, units, bankverbindungen, kuStand, markenprofile] =
+    await Promise.all([
+      loadCompany(),
+      kind === "rechnung" ? db.select().from(schema.invoiceNumberCounters) : db.select().from(schema.quoteNumberCounters),
+      listContacts(),
+      contactsLastUsed("kunde"),
+      // Die Leseansicht zeigt die festgeschriebenen Positionen und braucht keine aktuellen Kundenrabatte.
+      status === "draft" ? editorArticles() : [],
+      listTextBlocks(),
+      gestaltungFuerEditor(),
+      kind === "rechnung" ? mandateOptions(today()) : Promise.resolve([]),
+      contactPersonOptions(),
+      listUnits(),
+      listBankverbindungen(),
+      kind === "rechnung" ? kleinunternehmerStand() : Promise.resolve(undefined),
+      markenprofileFuerEditor(),
+    ]);
   const { name, strasse, plz, ort, email, telefon, steuernummer, ustId, iban, bic, bank, kontoinhaber } = company;
   const vertrieb = role === "vertrieb";
   return {
@@ -123,10 +113,8 @@ export async function editorContext(kind: "rechnung" | "angebot", status: "draft
       bic,
       bank,
       kontoinhaber,
-      logo: logo?.sha256 ?? null,
-      background: background?.sha256 ?? null,
-      accent: design.accent,
-      design,
+      ...gestaltung,
+      accent: gestaltung.design.accent,
       legal: legalLine(legalInfo(company)),
     },
     sellerIssues: sellerIssues(company, true, kind !== "angebot"),
@@ -155,18 +143,5 @@ export async function editorContext(kind: "rechnung" | "angebot", status: "draft
 /** Katalog für Rechnung, Angebot und direkte Auftragsbestätigung, ohne interne Notizen. */
 export async function editorArticles() {
   const articles = await listCatalogArticles();
-  return articles.map(({ id, number, description, detail, descriptionEn, detailEn, unit, unitPrice, taxRate, priceIncludesTax, arbeitskosten, discounts }) => ({
-    id,
-    number,
-    description,
-    detail,
-    descriptionEn,
-    detailEn,
-    unit,
-    unitPrice,
-    taxRate,
-    priceIncludesTax,
-    arbeitskosten,
-    discounts: discounts.filter((d) => !d.inactiveName),
-  }));
+  return articleOptions(articles).map((option, i) => ({ ...option, discounts: articles[i]!.discounts.filter((d) => !d.inactiveName) }));
 }

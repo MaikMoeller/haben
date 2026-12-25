@@ -95,11 +95,14 @@ export const kost1Kennung = (teil: Kost1Teil, anzahlTeile: number, satzIndex: nu
  * werden je KOST1 aus dem Zuwachs des kumulierten Stands geteilt (kost1Zuwachs). `gewichte` sind die Erlöse je Satz und KOST1
  * der Rechnung, `vorher` die bis dahin erfassten Anteile. Sätze ohne Gewichte oder ohne jede KOST1 fehlen im Ergebnis und
  * buchen wie ohne Kostenstelle. Über alle Folgebuchungen ergibt das je KOST1 genau die Steuer der ursprünglichen Buchung.
+ * `steuerGewichte`: die Steuer je Satz und KOST1, wenn sie schon gebucht ist und auf den Cent zurückgeht (Erstattung nach einem
+ * Storno, #3862); aus dem gerundeten Entgelt gerechnet läge sie einen Cent daneben.
  */
 export function folgeKost1(
   gewichte: ReadonlyMap<BasisPoints, readonly Kost1Betrag[]>,
   vorher: readonly TaxShare[],
   anteile: readonly TaxShare[],
+  steuerGewichte = gewichte,
 ): Map<BasisPoints, Kost1Teil[]> {
   const ergebnis = new Map<BasisPoints, Kost1Teil[]>();
   for (const { rate, base, tax } of anteile) {
@@ -110,7 +113,8 @@ export function folgeKost1(
     const teil = (kost1: string | null) => teile.get(kost1) ?? { kost1, base: 0, tax: 0 };
     for (const feld of ["base", "tax"] as const) {
       const vor = summe(feld);
-      for (const z of kost1Zuwachs(g, vor, vor + (feld === "base" ? base : tax))) teile.set(z.kost1, { ...teil(z.kost1), [feld]: z.betrag });
+      const jeKost1 = feld === "base" ? g : (steuerGewichte.get(rate) ?? g);
+      for (const z of kost1Zuwachs(jeKost1, vor, vor + (feld === "base" ? base : tax))) teile.set(z.kost1, { ...teil(z.kost1), [feld]: z.betrag });
     }
     ergebnis.set(rate, [...teile.values()]);
   }

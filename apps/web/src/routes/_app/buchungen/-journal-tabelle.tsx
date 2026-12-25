@@ -86,7 +86,7 @@ function ReverseButton({ entry, busy, onConfirm }: { entry: Entry; busy: boolean
         title={`Buchung „${entry.description}“ stornieren?`}
         facts={[
           { label: "Datum", value: formatDate(entry.date) },
-          { label: "Betrag", value: formatEuro(entry.lines.reduce((summe, line) => summe + line.debit, 0)), strong: true },
+          { label: "Betrag", value: formatEuro(entry.betrag), strong: true },
         ]}
         confirmLabel="Stornieren"
         danger
@@ -117,7 +117,7 @@ export function JournalTabelle({
 }) {
   const { open, toggle } = useAufgeklappt();
   const ziel = useZielzeile();
-  const total = entries.reduce((s, e) => s + amount(e), 0);
+  const total = entries.reduce((s, e) => s + e.betrag, 0);
   return (
     <table className="report-table journal-table sticky-head stack-table">
       <thead>
@@ -163,8 +163,6 @@ export function JournalTabelle({
     </table>
   );
 }
-
-const amount = (e: Entry) => e.lines.reduce((s, l) => s + l.debit, 0);
 
 /** Eine Buchung: die Zeile, aufgeklappt ihre Buchungszeilen und für manuelle Buchungen das Storno */
 function BuchungZeilen({
@@ -216,7 +214,7 @@ function BuchungZeilen({
           <Accounts lines={credit} period={period} />
         </td>
         <td className="num" data-label="Betrag">
-          {formatEuro(amount(e))}
+          {formatEuro(e.betrag)}
         </td>
         <td className="small muted" data-label="Steuer">
           {taxes.join(", ")}

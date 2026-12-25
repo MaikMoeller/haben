@@ -31,7 +31,7 @@ describe.skipIf(!testDatabaseUrl)("Kontakte löschen (Postgres, #3830)", () => {
   beforeEach(async () => {
     await leeren(sql)`truncate invoices, quotes, documents, sepa_mandates, service_entries, order_confirmations, delivery_note_drafts,
       recurring_invoices, recurring_documents, articles, text_blocks, store_connections, tags,
-      inbox_outgoing, ustid_bestaetigungen, datev_personenkonten, contact_persons, contact_versions, contacts, company cascade`;
+      inbox_outgoing, ustid_bestaetigungen, datev_personenkonten, contact_notes, contact_persons, contact_versions, contacts, company cascade`;
     await sql`insert into company (id, name) values (1, 'Testfirma')`;
     const rows = await sql<{ id: string }[]>`insert into contacts (name, is_customer, is_supplier, debitor_nr) values
       ('Nordwerk Software GmbH', true, true, 10001), ('Nordwerk GmbH', true, true, null) returning id`;
@@ -51,8 +51,9 @@ describe.skipIf(!testDatabaseUrl)("Kontakte löschen (Postgres, #3830)", () => {
   };
   const namen = async () => (await contacts.listContacts(true)).map((contact) => contact.name);
 
-  it("löscht einen Kontakt samt Ansprechpartnern und Tags; der letzte Stand steht im Audit-Log", async () => {
+  it("löscht einen Kontakt samt Ansprechpartnern, Notizen und Tags; der letzte Stand steht im Audit-Log", async () => {
     await sql`insert into contact_persons (contact_id, name, created_by) values (${doppelt}, 'Mara Beispiel', 'x'), (${bleibt}, 'Jonas Muster', 'x')`;
+    await sql`insert into contact_notes (contact_id, text, created_by) values (${doppelt}, 'Doppelt angelegt', 'x'), (${bleibt}, 'Bleibt', 'x')`;
     const [tag] = await sql`insert into tags (name) values ('Stammkunde') returning id`;
     await sql`insert into contact_tags (contact_id, tag_id) values (${doppelt}, ${tag!.id})`;
     expect(await loeschen.contactUsage(doppelt)).toEqual([]);
@@ -61,11 +62,13 @@ describe.skipIf(!testDatabaseUrl)("Kontakte löschen (Postgres, #3830)", () => {
 
     expect(await namen()).toEqual(["Nordwerk GmbH"]);
     expect((await sql`select name from contact_persons`).map((row) => row.name)).toEqual(["Jonas Muster"]);
+    expect((await sql`select text from contact_notes`).map((row) => row.text)).toEqual(["Bleibt"]);
     expect(await sql`select 1 from contact_tags`).toHaveLength(0);
     expect(await sql`select 1 from tags`).toHaveLength(1);
     const audit =
-      await sql`select actor, table_name, old_value->>'name' as name, new_value from audit_log where action = 'DELETE' order by table_name collate "C"`;
+      await sql`select actor, table_name, coalesce(old_value->>'name', old_value->>'text') as name, new_value from audit_log where action = 'DELETE' order by table_name collate "C"`;
     expect(audit.map((row) => ({ ...row }))).toEqual([
+      { actor, table_name: "contact_notes", name: "Doppelt angelegt", new_value: null },
       { actor, table_name: "contact_persons", name: "Mara Beispiel", new_value: null },
       { actor, table_name: "contact_tags", name: null, new_value: null },
       { actor, table_name: "contacts", name: "Nordwerk Software GmbH", new_value: null },
@@ -207,8 +210,8 @@ describe.skipIf(!testDatabaseUrl)("Kontakte löschen (Postgres, #3830)", () => {
       join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey)
       where c.contype = 'f' and c.confrelid = 'contacts'::regclass`;
     const geprueft = loeschen.CONTACT_REFERENCES.flatMap(({ columns }) => columns.map((column) => `${getTableName(column.table)}.${column.name}`));
-    // Diese beiden löscht Haben mit
-    const mitgeloescht = ["contact_persons.contact_id", "contact_tags.contact_id"];
+    // Diese löscht Haben mit
+    const mitgeloescht = ["contact_notes.contact_id", "contact_persons.contact_id", "contact_tags.contact_id"];
     expect([...geprueft, ...mitgeloescht].sort()).toEqual(rows.map((row) => `${row.tabelle}.${row.spalte}`).sort());
   });
 

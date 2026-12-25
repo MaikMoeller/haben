@@ -1,3 +1,4 @@
+import { bekannteZeilen, jeSchluessel, trenneBekanntes, type PlanQuelle } from "./bwa-plan-bekannt.ts";
 import { PLAN_KOSTENARTEN, planJahreswert, planMonate, verteilePlan, type PlanKostenart } from "./bwa-plan.ts";
 import type { PlanZeile } from "./bwa-plan-zeilen.ts";
 import type { Zeitraum } from "./bwa-zeitraum.ts";
@@ -6,24 +7,32 @@ import { roundHalfAwayFromZero, type BasisPoints, type Cents } from "./money.ts"
 
 /*
  * Vorbelegung eines Plans aus dem Ist (#1611): je Kostenart eine Zeile aus dem Vorjahr oder den letzten zwölf Monaten.
- * Einmaliges steht nach festen Regeln als eigene Zeile daneben, mit dem Grund, und zählt nicht, bis man es übernimmt.
+ * Einmaliges steht nach festen Regeln als eigene Zeile daneben, mit dem Grund, und zählt nicht, bis man es übernimmt. Was Haben
+ * für das Planjahr schon kennt, ersetzt seine Istbeträge (bwa-plan-bekannt.ts).
  */
+
+/** So lang speichert der Plan eine Bezeichnung; Namen aus dem Kontoauszug sind beliebig lang */
+const MAX_BEZEICHNUNG = 200;
 
 /** Ein Istbetrag der Basis; Erträge und Kosten positiv wie in den Zeilen der BWA, eine Erstattung negativ */
 export interface PlanIst {
   kostenart: PlanKostenart;
   datum: string;
   betrag: Cents;
-  /** Geschäftspartner, sonst der Beleg; null, wenn die Buchung keinen nennt, etwa Lohn oder Bankgebühren */
+  /** Geschäftspartner, sonst der Beleg oder Bankumsatz; null, wenn die Buchung keinen nennt, etwa Lohn oder Bankgebühren */
   partner: PlanPartner | null;
   /** Buchwert einer verkauften oder ausgebuchten Anlage */
   restbuchwert?: PlanPartner;
+  /** Dauerbeleg, Vorlage, Anlage oder Darlehen, aus dem der Betrag stammt (`PlanQuelle.id`) */
+  quelle?: string | null;
+  /** Rechnung oder Beleg, bei einer Direktbuchung der Bankumsatz; Teilzahlungen gehören darüber zusammen */
+  vorgang?: string | null;
 }
 
 export interface PlanPartner {
   /** Fasst Buchungen desselben Partners zusammen, auch ohne Kontakt */
   schluessel: string;
-  /** Kontakt, Beleg oder Anlage */
+  /** Kontakt, Beleg, Bankumsatz oder Anlage */
   id: string;
   name: string;
 }
@@ -60,36 +69,38 @@ const NEUTRAL: ReadonlySet<PlanKostenart> = new Set(["neutralAufwand", "neutralE
 
 const summe = (betraege: readonly Cents[]) => betraege.reduce((s, b) => s + b, 0);
 
-const jeSchluessel = <T>(werte: readonly T[], schluessel: (wert: T) => string): Map<string, T[]> => {
-  const gruppen = new Map<string, T[]>();
-  for (const wert of werte) {
-    const key = schluessel(wert);
-    const gruppe = gruppen.get(key);
-    // Anhängen statt kopieren: Eine Kostenart hat leicht Zehntausende Buchungen
-    if (gruppe) gruppe.push(wert);
-    else gruppen.set(key, [wert]);
-  }
-  return gruppen;
-};
-
-/** Die Planzeilen „wie im Vorjahr“ und daneben, was daraus einmalig war */
-export function planVorbelegung(ist: readonly PlanIst[], vorgaben: PlanVorgaben): PlanZeile[] {
+/** Die Planzeilen: Bekanntes, der Rest „wie im Vorjahr“ und daneben, was daraus einmalig war oder beendet ist */
+export function planVorbelegung(ist: readonly PlanIst[], vorgaben: PlanVorgaben, quellen: readonly PlanQuelle[] = []): PlanZeile[] {
   const inBasis = ist.filter((i) => i.datum >= vorgaben.basis.von && i.datum <= vorgaben.basis.bis);
-  const jeKostenart = jeSchluessel(inBasis, (i) => i.kostenart);
+  const { rest: zuSchaetzen, ersetzt, beendet } = trenneBekanntes(inBasis, quellen, vorgaben.jahr);
+  const jeKostenart = jeSchluessel(zuSchaetzen, (i) => i.kostenart);
   return PLAN_KOSTENARTEN.flatMap((kostenart) => {
-    const posten = jeKostenart.get(kostenart) ?? [];
-    if (posten.length === 0) return [];
-    const { einmalig, rest } = trenneEinmaliges(posten, planMonate(vorgaben.basis).length);
-    const zeile = (teil: readonly PlanIst[], herkunft: Pick<PlanZeile, "herkunftId" | "bezeichnung" | "ausgenommen">, voll: boolean): PlanZeile[] => {
+    const zeile = (
+      teil: readonly PlanIst[],
+      herkunft: Pick<PlanZeile, "herkunft" | "herkunftId" | "bezeichnung" | "ausgenommen">,
+      voll: boolean,
+    ): PlanZeile[] => {
       const basis = basisJeMonat(teil, vorgaben, voll);
       const jahreswert = planJahreswert(summe(basis), vorgaben.reglerJeKostenart[kostenart] ?? vorgaben.regler);
       const betraege = verteilePlan(jahreswert, voll && vorgaben.verteilung === "gleichmaessig" ? basis.map(() => 0) : basis);
-      return basis.every((b) => b === 0) ? [] : [{ kostenart, herkunft: "vorjahr", basis, betraege, ...herkunft }];
+      return basis.every((b) => b === 0) ? [] : [{ kostenart, basis, betraege, ...herkunft }];
     };
+    const dieser = (i: PlanIst) => i.kostenart === kostenart;
+    const posten = jeKostenart.get(kostenart) ?? [];
+    const bekannt = summe([...ersetzt, ...beendet.flatMap((b) => b.posten)].filter(dieser).map((i) => i.betrag));
+    const { einmalig, rest } = posten.length > 0 ? trenneEinmaliges(posten, planMonate(vorgaben.basis).length, bekannt) : { einmalig: [], rest: [] };
     return [
-      ...zeile(rest, { herkunftId: null, bezeichnung: "", ausgenommen: null }, true),
+      ...zeile(rest, { herkunft: "vorjahr", herkunftId: null, bezeichnung: "", ausgenommen: null }, true),
+      ...bekannteZeilen(quellen, kostenart, vorgaben.jahr),
       ...einmalig.flatMap(({ partner, grund, posten: teil }) =>
-        zeile(teil, { herkunftId: partner?.id ?? null, bezeichnung: partner?.name ?? "", ausgenommen: grund }, false),
+        zeile(
+          teil,
+          { herkunft: "vorjahr", herkunftId: partner?.id ?? null, bezeichnung: (partner?.name ?? "").slice(0, MAX_BEZEICHNUNG), ausgenommen: grund },
+          false,
+        ),
+      ),
+      ...beendet.flatMap(({ quelle, grund, posten: teil }) =>
+        zeile(teil.filter(dieser), { herkunft: quelle.herkunft, herkunftId: quelle.id, bezeichnung: quelle.bezeichnung, ausgenommen: grund }, false),
       ),
     ];
   });
@@ -101,8 +112,8 @@ interface Einmaliges {
   posten: PlanIst[];
 }
 
-/** Trennt die Posten einer Kostenart nach festen Regeln in Einmaliges und den Rest */
-function trenneEinmaliges(posten: readonly PlanIst[], monateDerBasis: number): { einmalig: Einmaliges[]; rest: PlanIst[] } {
+/** Trennt die Posten einer Kostenart nach festen Regeln in Einmaliges und den Rest; `bekannt` steht schon über eine Quelle im Plan */
+function trenneEinmaliges(posten: readonly PlanIst[], monateDerBasis: number, bekannt: Cents): { einmalig: Einmaliges[]; rest: PlanIst[] } {
   const abgaenge = [
     ...jeSchluessel(
       posten.filter((p) => p.restbuchwert),
@@ -125,7 +136,7 @@ function trenneEinmaliges(posten: readonly PlanIst[], monateDerBasis: number): {
   ];
   // Je Partner saldiert: Ein Storno hebt seine Buchung auf und ist keine Erstattung
   const erstattungen = jePartner.filter((teil) => summe(teil.map((p) => p.betrag)) < 0);
-  const kosten = summe(uebrige.map((p) => p.betrag)) - summe(erstattungen.flat().map((p) => p.betrag));
+  const kosten = bekannt + summe(uebrige.map((p) => p.betrag)) - summe(erstattungen.flat().map((p) => p.betrag));
   const ausreisser = jePartner.filter((teil) => {
     // In einem einzigen Monat kommt jeder nur einmal vor
     if (monateDerBasis === 1) return false;

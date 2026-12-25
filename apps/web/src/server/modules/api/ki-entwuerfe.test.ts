@@ -494,7 +494,16 @@ describe.skipIf(!testDatabaseUrl)("KI-Assistent: Rechnungs- und Angebotsentwürf
     expect(kontakte.kontakte.map(({ id }) => id)).toEqual([contactId]);
     const artikel = (await ok(t, "artikel", { suche: "wartung" })) as unknown as { artikel: unknown[] };
     expect(artikel.artikel).toEqual([
-      { artikelnummer: "W-1", bezeichnung: "Wartungspauschale", beschreibung: null, einheit: "Psch.", einzelpreis: 120.5, preise: "netto", steuersatz: 19 },
+      {
+        artikelnummer: "W-1",
+        bezeichnung: "Wartungspauschale",
+        beschreibung: null,
+        einheit: "Psch.",
+        einzelpreis: 120.5,
+        preise: "netto",
+        steuersatz: 19,
+        pflichtfelder: [],
+      },
     ]);
     expect(JSON.stringify(artikel)).not.toContain("Einkauf");
     await stammdaten.createArticle(actor, {
@@ -504,8 +513,11 @@ describe.skipIf(!testDatabaseUrl)("KI-Assistent: Rechnungs- und Angebotsentwürf
       unitPrice: 1070,
       taxRate: 700,
       priceIncludesTax: true,
+      requiredFields: ["Ausgabe"],
       note: "",
     });
-    expect((await ok(t, "artikel", { suche: "B-7" })).artikel).toMatchObject([{ einzelpreis: 10.7, preise: "brutto", steuersatz: 7 }]);
+    expect((await ok(t, "artikel", { suche: "B-7" })).artikel).toMatchObject([
+      { einzelpreis: 10.7, preise: "brutto", steuersatz: 7, pflichtfelder: ["Ausgabe"] },
+    ]);
   });
 });

@@ -53,14 +53,14 @@ export interface GesendetAbweichung {
   journal: Cents;
 }
 
-/** Abweichungen der zuletzt gesendeten Anmeldungen der Jahre `years` von der Rechnung aus dem Journal */
-export async function gesendeteAbweichungen(years: readonly number[], q: Db | Tx = db): Promise<GesendetAbweichung[]> {
+/** Abweichungen der zuletzt gesendeten Anmeldungen der Jahre `years` von der Rechnung aus dem Journal; `nur`: allein die eines Zeitraums */
+export async function gesendeteAbweichungen(years: readonly number[], q: Db | Tx = db, nur?: VatPeriod): Promise<GesendetAbweichung[]> {
   if (years.length === 0) return [];
   const r = schema.vatReturns;
   const sent = await q
     .select()
     .from(r)
-    .where(and(inArray(r.year, [...years]), eq(r.status, "sent")))
+    .where(and(inArray(r.year, [...years]), eq(r.status, "sent"), nur && eq(r.month, nur.month)))
     .orderBy(r.year, r.month, desc(r.sentAt));
   const latest = new Map<string, (typeof sent)[number]>();
   for (const row of sent) if (!latest.has(`${row.year}-${row.month}`)) latest.set(`${row.year}-${row.month}`, row);

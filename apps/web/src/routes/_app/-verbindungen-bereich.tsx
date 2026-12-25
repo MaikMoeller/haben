@@ -103,7 +103,6 @@ export function VerbindungenBereich({ data, search }: { data: VerbindungenDaten;
       ...kontoAktionen,
       ausschliessen: ausschlussLaeuft ? null : kontoAktionen.ausschliessen,
       kannQuelle: zeile.kontoId !== null && !data.gebundeneKonten.includes(zeile.kontoId) && !data.quellen.some((q) => q.accountId === zeile.kontoId),
-      istBank: data.accounts.some((a) => a.id === zeile.kontoId && a.purpose !== "zahlungsdienstleister"),
       amazon: data.amazon.configured && amazonKonten.size > 0 ? { konten: amazonKonten, starten: amazonAbruf.start, laeuft: amazonAbruf.laeuft } : null,
     });
   const gruppe = { data, abruf, menue, onName };

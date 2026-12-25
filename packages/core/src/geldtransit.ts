@@ -16,6 +16,13 @@ const EINGANG_AUF_KARTE = /ausgleich kreditkarte|kreditkartenausgleich|zahlung\/
 /** Text der Abbuchung auf dem Bankkonto: Er nennt die Kreditkarte oder die Kartenabrechnung */
 const ABBUCHUNG_VOM_BANKKONTO = /kreditkarte|kartenabrechnung/i;
 
+/**
+ * Oder er beginnt mit der Kartenmarke direkt vor „Abrechnung“ („MASTERCARD Abrechnung …“, Beispiel der Grenke Bank in
+ * #521; Visa und American Express sind davon abgeleitet). Die Marke allein steht auch an Zahlungen im Laden,
+ * „Abrechnung“ allein an Strom und Gehalt. Mitten im Text kann „Visa Abrechnung“ ein Visum meinen („E-Visa Abrechnung“).
+ */
+const MARKE_VOR_ABRECHNUNG = /^\s*(?:mastercard|visa|american\s+express|amex)[\s-]+abrechnung\b/i;
+
 /** Gegenpartei und Verwendungszweck eines Umsatzes */
 interface Umsatztext {
   counterpartyName?: string | null;
@@ -24,6 +31,12 @@ interface Umsatztext {
 
 const textVon = (umsatz: Umsatztext) => `${umsatz.counterpartyName ?? ""} ${umsatz.purpose ?? ""}`;
 
+const istEingangAufKarte = (umsatz: Umsatztext) => EINGANG_AUF_KARTE.test(textVon(umsatz));
+
+/** Die Kartenmarke zählt nur am Anfang eines Felds, deshalb jedes für sich */
+const istAbbuchungVomBankkonto = (umsatz: Umsatztext) =>
+  ABBUCHUNG_VOM_BANKKONTO.test(textVon(umsatz)) || [umsatz.counterpartyName, umsatz.purpose].some((text) => MARKE_VOR_ABRECHNUNG.test(text ?? ""));
+
 const ohneLeerzeichen = (iban: string) => iban.replace(/\s/g, "").toUpperCase();
 
 /** Bankkonto im engeren Sinn: weder Karte noch Privatkonto noch Zahlungsdienstleister */
@@ -31,19 +44,19 @@ const istBankkonto = (zweck: AccountPurpose) => zweck !== "kreditkarte" && zweck
 
 /** Sieht der Umsatz nach seiner Seite eines Kartenausgleichs aus? Auf der Karte ein Eingang, auf dem Bankkonto ein Ausgang. */
 export function istKartenausgleichSeite(zweck: AccountPurpose, amount: Cents, umsatz: Umsatztext): boolean {
-  if (zweck === "kreditkarte") return amount > 0 && EINGANG_AUF_KARTE.test(textVon(umsatz));
-  return istBankkonto(zweck) && amount < 0 && ABBUCHUNG_VOM_BANKKONTO.test(textVon(umsatz));
+  if (zweck === "kreditkarte") return amount > 0 && istEingangAufKarte(umsatz);
+  return istBankkonto(zweck) && amount < 0 && istAbbuchungVomBankkonto(umsatz);
 }
 
 /** Wo die Gegenbuchung zu einem Kartenausgleich auf `account` steht und woran Haben sie erkennt */
 export function kartenausgleichGegenkonten(account: OwnAccount, ownAccounts: readonly OwnAccount[]): { konten: string[]; passt: ProviderMatcher } {
   const vonKarte = account.purpose === "kreditkarte";
   const konten = ownAccounts.filter((a) => (vonKarte ? istBankkonto(a.purpose) : a.purpose === "kreditkarte")).map((a) => a.id);
-  const pattern = vonKarte ? ABBUCHUNG_VOM_BANKKONTO : EINGANG_AUF_KARTE;
+  const passtText = vonKarte ? istAbbuchungVomBankkonto : istEingangAufKarte;
   // Nennt die Abbuchung ein anderes eigenes Konto, ist sie der Übertrag dorthin, nicht der Kartenausgleich
   const andere = new Set(ownAccounts.filter((a) => a.id !== account.id && a.iban).map((a) => ohneLeerzeichen(a.iban!)));
   const uebertrag = (iban: string | null | undefined) => !!iban && andere.has(ohneLeerzeichen(iban));
-  return { konten, passt: (umsatz) => !uebertrag(umsatz.counterpartyIban) && pattern.test(textVon(umsatz)) };
+  return { konten, passt: (umsatz) => !uebertrag(umsatz.counterpartyIban) && passtText(umsatz) };
 }
 
 /** Umsatz auf einem eigenen Konto als Seite eines Geldtransits ohne Gegen-IBAN */

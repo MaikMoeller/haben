@@ -2,6 +2,7 @@ import {
   computeUstva,
   filingPeriodOfMonth,
   frequencyAt,
+  kleinunternehmerAm,
   monthOfDate,
   monthsOfPeriod,
   openFilingPeriods,
@@ -9,6 +10,7 @@ import {
   periodLabel,
   periodMatchesFrequency,
   suggestFrequency,
+  wechseltZurRegelbesteuerung,
   type Cents,
   type FrequencySuggestion,
   type VatFrequency,
@@ -19,7 +21,7 @@ import {
 import { and, eq, gte } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { beginnDerBuecher } from "../buchhaltung/index.ts";
-import { type Company, kleinunternehmerForYear, kleinunternehmerHistory, lastDayOfMonth, loadCompany, loadFrequencies } from "../stammdaten/index.ts";
+import { type Company, kleinunternehmerHistory, kleinunternehmerStand, lastDayOfMonth, loadCompany, loadFrequencies } from "../stammdaten/index.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { computeVatFigures } from "./vat-figures.ts";
 import { VatError } from "./vat.ts";
@@ -161,7 +163,9 @@ export async function frequencyOverview(year: number, foundedOn: string | null, 
   const hasPreviousYear = firstEntry !== null && kalenderjahr(firstEntry) < year;
   const firstActivity = foundedOn?.slice(0, 7) ?? (beginn.eroeffnung ? null : firstEntry);
   const previousYearTax = hasPreviousYear ? await yearTax(year - 1) : null;
-  const kleinunternehmer = await kleinunternehmerForYear(year);
+  const stand = await kleinunternehmerStand();
+  const kleinunternehmer = kleinunternehmerAm(stand, lastDayOfMonth(year, 12));
+  const wechselVomKleinunternehmer = wechseltZurRegelbesteuerung(stand, year);
   return {
     year,
     own: all.filter((s) => s.year === year),
@@ -170,7 +174,7 @@ export async function frequencyOverview(year: number, foundedOn: string | null, 
     previousYearTax,
     taetigkeitAb: firstActivity === null ? null : kalenderjahr(firstActivity),
     kleinunternehmer,
-    suggestion: suggestFrequency({ year, previousYearTax, firstActivity, firstEntry, kleinunternehmer }),
+    suggestion: suggestFrequency({ year, previousYearTax, firstActivity, firstEntry, kleinunternehmer, wechselVomKleinunternehmer }),
   };
 }
 

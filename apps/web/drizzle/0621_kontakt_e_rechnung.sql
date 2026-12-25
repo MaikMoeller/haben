@@ -1,0 +1,1 @@
+ALTER TABLE "contacts" ADD COLUMN "e_invoice_exemption" text;

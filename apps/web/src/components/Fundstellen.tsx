@@ -32,7 +32,7 @@ export type FundZeigen = (fund: Fundstelle) => void;
 
 const Kontext = createContext<FundstellenStand | null>(null);
 
-const useFundstellen = () => useContext(Kontext);
+export const useFundstellen = () => useContext(Kontext);
 
 /**
  * `stand`: wechselt mit jedem Speichern und Auslesen, dann sucht der Server neu. `laden` ruft die Serverfunktion; die Seite

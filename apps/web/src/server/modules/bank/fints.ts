@@ -247,6 +247,7 @@ async function speichern(v: Verbindung, { fremdwaehrung, ohneIban }: ReturnType<
     id,
     client: v.client,
     pin: v.zugang.pin,
+    kundensystem: info.systemId,
     today: v.today,
     interaktiv: true,
     bankName,

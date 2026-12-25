@@ -3,15 +3,17 @@ import { createPdfViewer, type PdfViewer, type PdfViewerSource, type ToolbarItem
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ANSICHT_TEXTE, ansichtFehler, ansichtFehlerText, geduldig, seitenInfo } from "../lib/belegansicht.ts";
-import { uebernahmeQuelle } from "../lib/uebernahme-quelle.ts";
 import { type ArchivSeitenquelle, BILDBREITEN, SEITEN_HOECHSTENS, SUCHE_HOECHSTENS, seitenbildUrl } from "../lib/belegseiten.ts";
+import { jedeSeiteEinmal } from "../lib/belegwoerter.ts";
 import { SEITENANSICHT_GRUPPE } from "../lib/tastenkuerzel.ts";
+import { uebernahmeQuelle } from "../lib/uebernahme-quelle.ts";
 import { useTastenkuerzel } from "../lib/use-tastenkuerzel.ts";
 import { useWidthStep } from "../lib/use-width-step.ts";
 import { getBelegSeiten, getBelegSeitentext, sucheImBeleg } from "../server/functions/belegseiten.ts";
 import { FundBoxen, FundListe, FundSchalter, type FundZeigen, useSpaltenAnsicht } from "./Fundstellen.tsx";
 import { Icon } from "./Icon.tsx";
 import { NewTabLink } from "./NewTabLink.tsx";
+import { useWortHalt, WortHalt } from "./WortHalt.tsx";
 
 /** Die Datei beim Übernehmen kommt aus dem Browser (blob:), dort hängt kein Parameter an */
 function herunterladen(quelle: Belegquelle, url: string) {
@@ -134,12 +136,11 @@ function leistenTeile(art: Anordnung, { auge, oeffnen }: Plaetze): ToolbarItem[]
 type Anordnung = "spalte" | "breit" | "schmal";
 
 /**
- * Der Viewer im Element; lebt so lange wie Beleg und Element. `onWort` darf sich ändern, ohne ihn neu zu bauen. `ebenen`
- * sind die Ebenen des Viewers je Seite (`pageOverlay`), in die die Fundstellen kommen. Seine Leiste baut er nicht selbst
- * (`toolbar: false`): Sie steht in `leiste` über der Wahl, mit Habens Teilen in `plaetze`
+ * Die Leiste des Viewers über der Wahl, mit Habens Teilen in `plaetze`. Neu gebaut wird sie nur, wenn sich ihre Teile
+ * ändern (im Blatt zwischen breit und schmal), nicht mit jeder Stufe: Neben dem Formular bleibt sie dieselbe, samt Fokus
+ * und offenem „Mehr“
  */
-function useViewer(quelle: Belegquelle, datei: string, onWort: WortKlick | undefined, stufe: Stufe | undefined) {
-  const flaeche = useRef<HTMLDivElement>(null);
+function useLeiste(viewer: PdfViewer | null, stufe: Stufe | undefined) {
   const leiste = useRef<HTMLDivElement>(null);
   // Erst im Browser, wie der Viewer selbst: Der Server rendert keine Leiste
   const [plaetze, setPlaetze] = useState<Plaetze | null>(null);
@@ -147,51 +148,6 @@ function useViewer(quelle: Belegquelle, datei: string, onWort: WortKlick | undef
     const platz = () => Object.assign(document.createElement("span"), { className: "beleg-ansicht-teil" });
     setPlaetze({ auge: platz(), oeffnen: platz() });
   }, []);
-  const [viewer, setViewer] = useState<PdfViewer | null>(null);
-  const [info, setInfo] = useState<{ pages: number; sizes: Groesse[] } | null>(null);
-  const [ebenen, setEbenen] = useState<ReadonlyMap<number, HTMLElement>>(new Map());
-  const rueckruf = useRef(onWort);
-  rueckruf.current = onWort;
-  const schluessel = schluesselVon(quelle);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `schluessel` steht für die Quelle; neu gebaut wird nur für einen anderen Beleg oder eine andere Archivquelle
-  useEffect(() => {
-    const element = flaeche.current;
-    if (!element) return;
-    const ende = new AbortController();
-    // Neben dem Formular keine Suche (die Leiste dort hat keine); Herunterladen steht im Seitenkopf (DESIGN.md), nur die
-    // Karte eines Belegs ohne Vorschau (Passwort, beschädigt) bietet die Datei an
-    const neu = createPdfViewer(element, {
-      source: quelleFuer(quelle, setInfo, ende.signal, !imSpalte(element)),
-      labels: quelle.art === "bild" ? { ...ANSICHT_TEXTE, pageImage: () => quelle.alt } : ANSICHT_TEXTE,
-      download: herunterladen(quelle, datei),
-      maxPages: SEITEN_HOECHSTENS,
-      toolbar: false,
-      describeError: ansichtFehlerText,
-      onError: (fehler) => console.warn("Belegansicht:", fehler),
-      // Ein Klick, der eine Markierung beendet, meldet der Viewer nicht: Wer markiert, wollte kein Wort übernehmen
-      onWordClick: (wort, seite) => rueckruf.current?.(wort, seite),
-      pageOverlay: (seite, ebene) => {
-        setEbenen((alt) => new Map(alt).set(seite, ebene));
-        return () =>
-          setEbenen((alt) => {
-            if (alt.get(seite) !== ebene) return alt;
-            const rest = new Map(alt);
-            rest.delete(seite);
-            return rest;
-          });
-      },
-    });
-    setViewer(neu);
-    return () => {
-      ende.abort();
-      setViewer(null);
-      neu.destroy();
-      setInfo(null);
-      setEbenen(new Map());
-    };
-  }, [schluessel]);
-  // Die Leiste über der Wahl. Neu gebaut wird sie nur, wenn sich ihre Teile ändern (im Blatt zwischen breit und schmal),
-  // nicht mit jeder Stufe: Neben dem Formular bleibt sie dieselbe, samt Fokus und offenem „Mehr“
   const gebaut = useRef<{ art: Anordnung; leiste: { destroy: () => void } } | null>(null);
   useLayoutEffect(() => {
     const ort = leiste.current;
@@ -211,6 +167,62 @@ function useViewer(quelle: Belegquelle, datei: string, onWort: WortKlick | undef
     },
     [viewer, plaetze],
   );
+  return { leiste, plaetze };
+}
+
+/**
+ * Der Viewer im Element; lebt so lange wie Beleg und Element. `onWort` darf sich ändern, ohne ihn neu zu bauen. `ebenen`
+ * sind die Ebenen des Viewers je Seite (`pageOverlay`), in die die Fundstellen kommen. Seine Leiste baut er nicht selbst
+ * (`toolbar: false`), das macht `useLeiste`. `text` ist sein Text je Seite, für den Halt mit der Tastatur
+ */
+function useViewer(quelle: Belegquelle, datei: string, onWort: WortKlick | undefined) {
+  const flaeche = useRef<HTMLDivElement>(null);
+  const [ansicht, setAnsicht] = useState<{ viewer: PdfViewer; text: PdfViewerSource["text"] | null } | null>(null);
+  const viewer = ansicht?.viewer ?? null;
+  const [info, setInfo] = useState<{ pages: number; sizes: Groesse[] } | null>(null);
+  const [ebenen, setEbenen] = useState<ReadonlyMap<number, HTMLElement>>(new Map());
+  const rueckruf = useRef(onWort);
+  rueckruf.current = onWort;
+  const schluessel = schluesselVon(quelle);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `schluessel` steht für die Quelle; neu gebaut wird nur für einen anderen Beleg oder eine andere Archivquelle
+  useEffect(() => {
+    const element = flaeche.current;
+    if (!element) return;
+    const ende = new AbortController();
+    const { text: lesen, ...seiten } = quelleFuer(quelle, setInfo, ende.signal, !imSpalte(element));
+    const text = lesen ? jedeSeiteEinmal(lesen) : null;
+    // Neben dem Formular keine Suche (die Leiste dort hat keine); Herunterladen steht im Seitenkopf (DESIGN.md), nur die
+    // Karte eines Belegs ohne Vorschau (Passwort, beschädigt) bietet die Datei an
+    const neu = createPdfViewer(element, {
+      source: text ? { ...seiten, text } : seiten,
+      labels: quelle.art === "bild" ? { ...ANSICHT_TEXTE, pageImage: () => quelle.alt } : ANSICHT_TEXTE,
+      download: herunterladen(quelle, datei),
+      maxPages: SEITEN_HOECHSTENS,
+      toolbar: false,
+      describeError: ansichtFehlerText,
+      onError: (fehler) => console.warn("Belegansicht:", fehler),
+      // Ein Klick, der eine Markierung beendet, meldet der Viewer nicht: Wer markiert, wollte kein Wort übernehmen
+      onWordClick: (wort, seite) => rueckruf.current?.(wort, seite),
+      pageOverlay: (seite, ebene) => {
+        setEbenen((alt) => new Map(alt).set(seite, ebene));
+        return () =>
+          setEbenen((alt) => {
+            if (alt.get(seite) !== ebene) return alt;
+            const rest = new Map(alt);
+            rest.delete(seite);
+            return rest;
+          });
+      },
+    });
+    setAnsicht({ viewer: neu, text });
+    return () => {
+      ende.abort();
+      setAnsicht(null);
+      neu.destroy();
+      setInfo(null);
+      setEbenen(new Map());
+    };
+  }, [schluessel]);
   // Zu einer Fundstelle rollt der Viewer selbst, nur seinen Bereich, nie die Seite: Wer im Formular tippt, bleibt, wo er
   // ist. Steht ihre Box schon ganz in der Fläche, rollt nichts. Die Box ist ein Anteil der Seite, der Viewer rechnet in Punkt
   const zeigen = useCallback<FundZeigen>(
@@ -235,7 +247,7 @@ function useViewer(quelle: Belegquelle, datei: string, onWort: WortKlick | undef
   const [spalte, setSpalte] = useState(false);
   useEffect(() => setSpalte(flaeche.current ? imSpalte(flaeche.current) : false), []);
   useSpaltenAnsicht(spalte ? zeigen : null);
-  return { flaeche, leiste, plaetze, info, ebenen, zeigen };
+  return { flaeche, viewer, text: ansicht?.text ?? null, info, ebenen, zeigen };
 }
 
 /** „Öffnen“ im eigenen Tab, am Ende der Leiste. Eng (Ansicht bis 360 px) nur das Symbol mit dem Namen */
@@ -274,13 +286,15 @@ export function Belegansicht({
 }) {
   useTastenkuerzel(SEITENANSICHT_GRUPPE, {});
   const { ref, step } = useWidthStep(leistenBreite);
-  const { flaeche, leiste, plaetze, info, ebenen, zeigen } = useViewer(quelle, oeffnen, onWort, step);
+  const { flaeche, viewer, text, info, ebenen, zeigen } = useViewer(quelle, oeffnen, onWort);
+  const { leiste, plaetze } = useLeiste(viewer, step);
+  const { halt, knopf, gehe, holeNach, betreteMitTab } = useWortHalt(viewer, onWort ? text : null);
   const mehr = info && info.pages > SEITEN_HOECHSTENS ? info.pages : null;
   return (
-    <div className={step === "eng" ? "beleg-ansicht beleg-ansicht-eng" : "beleg-ansicht"} ref={ref}>
+    <div className={step === "eng" ? "beleg-ansicht beleg-ansicht-eng" : "beleg-ansicht"} ref={ref} onBlur={holeNach}>
       <div ref={leiste} className="beleg-ansicht-leiste" />
       {wahl && <div className="beleg-ansicht-wahl">{wahl}</div>}
-      <div ref={flaeche} className="beleg-ansicht-flaeche" />
+      <div ref={flaeche} className="beleg-ansicht-flaeche" onKeyDown={betreteMitTab} />
       {mehr && (
         <p className="beleg-ansicht-mehr small muted">
           Die Vorschau zeigt die ersten {SEITEN_HOECHSTENS} von {mehr} Seiten. <NewTabLink href={oeffnen}>Ganze Datei öffnen</NewTabLink>
@@ -289,8 +303,17 @@ export function Belegansicht({
       {/* Habens Teile der Leiste: das Auge der Fundstellen und „Öffnen“ im eigenen Tab */}
       {plaetze && createPortal(<FundSchalter />, plaetze.auge)}
       {plaetze && createPortal(<Oeffnen oeffnen={oeffnen} eng={step === "eng"} />, plaetze.oeffnen)}
-      {/* Die Boxen der Fundstellen in der Ebene jeder Seite: Sie drehen und zoomen mit ihr */}
-      {[...ebenen].map(([seite, ebene]) => createPortal(<FundBoxen seite={seite} />, ebene, `fund-${seite}`))}
+      {/* Das mit der Tastatur gewählte Wort und die Boxen der Fundstellen in der Ebene jeder Seite: Sie drehen und zoomen mit ihr */}
+      {[...ebenen].map(([seite, ebene]) =>
+        createPortal(
+          <>
+            {onWort && halt?.seite === seite && <WortHalt halt={halt} knopf={knopf} gehe={gehe} onWort={onWort} />}
+            <FundBoxen seite={seite} />
+          </>,
+          ebene,
+          `seite-${seite}`,
+        ),
+      )}
       <FundListe zeigen={zeigen} />
     </div>
   );

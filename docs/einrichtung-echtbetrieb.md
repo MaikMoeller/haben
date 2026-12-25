@@ -14,7 +14,7 @@ Rechnungen, Buchungen und Bankumsätze aus dem Testen lassen sich nicht löschen
 - Nummernformate, Vorlagen für den Zahlungsplan, Standardanhänge für Angebote, Format und nächste Kundennummer
 - Bei einem eigenen gespeicherten E-Mail-Zugang auch Absender, Antwortadresse, Vorlagen und [Erinnerungen an Fristen](fristen.md#erinnerungen-per-e-mail). Gibt nur die Instanz den Zugang vor, fehlen diese Einstellungen im ZIP, die der Markenprofile sind trotzdem dabei.
 - Textbausteine, eigene Konten, eigene Seiten und die Angaben zur Verfahrensdokumentation
-- [Weitere Zahlungskonten](rechnungen-zahlung.md#zahlungskonto), Einheiten, Artikel und Kontakte mit Ansprechpartnern, [Tags](kontakte.md#tags) und bevorzugtem Zahlungskonto
+- [Weitere Zahlungskonten](rechnungen-zahlung.md#zahlungskonto), Einheiten, Artikel und Kontakte mit Ansprechpartnern, [Notizen](kontakte.md#notizen), [Tags](kontakte.md#tags) und bevorzugtem Zahlungskonto
 
 Nicht darin sind Kostenstellen mit ihren Sphären und Betrieben (die Schalter dafür bleiben aus, am Markenprofil wählst du sie neu), Zugangsdaten und Schlüssel (ELSTER-Zertifikat, E-Mail, Kontoabruf, Zahlungsdienstleister, KI, API-Tokens), Zugänge und Passkeys, die Zählerstände der Nummern, Bankkonten, Personal, Darlehen, Mandate, wiederkehrende Vorgänge, alles Gebuchte und der [Sammelkreditor](exporte.md#personenkonten) des DATEV-Exports; trag ihn in der neuen Instanz wieder ein. Das ZIP enthält Steuernummer, Steuer-ID und Bankverbindung. Bewahre es so sicher auf wie ein Backup; herunterladen kann es nur der Inhaber.
 

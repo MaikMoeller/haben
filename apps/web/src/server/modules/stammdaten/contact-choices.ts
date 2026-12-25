@@ -1,5 +1,5 @@
 import type { VatTerritory } from "@haben/core";
-import { isNotNull, sql } from "drizzle-orm";
+import { eq, isNotNull, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { type Contact, type ContactRole, listContacts } from "./contacts.ts";
 
@@ -11,7 +11,7 @@ export interface ContactChoice {
   nummer: string | null;
   ustId: string;
   language?: "de" | "en" | undefined;
-  /** Land samt Sondergebiet, nur aus listCustomerChoicesWithCountry */
+  /** Land samt Sondergebiet, etwa aus listCustomerChoicesWithCountry */
   land?: string | undefined;
   plz?: string | undefined;
   vatTerritory?: VatTerritory | null | undefined;
@@ -67,6 +67,19 @@ export async function contactsLastUsed(role: ContactRole): Promise<Map<string, s
  */
 export async function listContactChoices(role: ContactRole): Promise<ContactChoice[]> {
   return choices(role, () => ({}));
+}
+
+/** Lieferanten zur Auswahl am Beleg, dazu Ansässigkeit und Vermerk für den Hinweis zur E-Rechnung (#4058) */
+export async function listSupplierChoicesWithEInvoice() {
+  return choices("lieferant", (c) => ({ land: c.land, plz: c.plz, vatTerritory: c.vatTerritory, eInvoiceExemption: c.eInvoiceExemption }));
+}
+
+/** Dieselben Angaben zu dem Lieferanten, der am Beleg steht, auch wenn er archiviert oder kein Lieferant mehr ist */
+export async function eInvoiceSupplier(contactId: string | null) {
+  if (!contactId) return null;
+  const { id, land, plz, vatTerritory, eInvoiceExemption } = schema.contacts;
+  const [contact] = await db.select({ id, land, plz, vatTerritory, eInvoiceExemption }).from(schema.contacts).where(eq(id, contactId));
+  return contact ?? null;
 }
 
 /**

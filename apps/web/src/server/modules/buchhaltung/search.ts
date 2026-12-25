@@ -1,4 +1,4 @@
-import { ACCOUNTS, type Kontenrahmen, PAUSCHALE_LABEL, type PauschaleArt, parseDateSearch, parseEuroSearchRange } from "@haben/core";
+import { ACCOUNTS, buchungsbetrag, type Kontenrahmen, PAUSCHALE_LABEL, type PauschaleArt, parseDateSearch, parseEuroSearchRange } from "@haben/core";
 import { type SQL, and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { amountIn, inEinerVon, likePattern, numberRank, unaccentIlike } from "../../../lib/search.ts";
 import { db, schema } from "../../db/index.ts";
@@ -22,13 +22,40 @@ async function sachkonten(): Promise<{ frame: Kontenrahmen; konten: Record<strin
 }
 
 /** Konten der selbst geschuldeten Umsatzsteuer und der Vorsteuer daraus (§ 13b UStG, § 1a UStG) */
-function selfAssessedTaxAccounts(frame: Kontenrahmen): SQL {
+const selfAssessedTaxAccounts = (frame: Kontenrahmen) => {
   const a = ACCOUNTS[frame];
-  const accounts = [a.ustRc, a.vorsteuerRc, ...Object.values(a.ustIge), ...Object.values(a.vorsteuerIge)];
-  return sql`array[${sql.join(
-    accounts.map((account) => sql`${account}`),
-    sql`, `,
-  )}]::text[]`;
+  return [a.ustRc, a.vorsteuerRc, ...Object.values(a.ustIge), ...Object.values(a.vorsteuerIge)];
+};
+
+/**
+ * Summe einer Seite der Buchung wie in buchungsbetrag, ohne Steuer, für die kein Geld fließt: selbst geschuldete, auch
+ * geparkt, und bei Ist die von „nicht fällig“ auf „Umsatzsteuer“ umgebuchte. Bleibt nichts übrig, zählt die geparkte mit.
+ * Ein Durchlauf über die Zeilen der Buchung statt eines `exists` je Zeile: Das käme bei häufigen Beträgen über
+ * jit_above_cost.
+ */
+function paidSideTotal(entryId: SQL, side: "debit" | "credit"): SQL {
+  const konto = (wahl: (a: (typeof ACCOUNTS)[Kontenrahmen]) => string) =>
+    sql`case e.kontenrahmen when 'SKR04' then ${wahl(ACCOUNTS.SKR04)} else ${wahl(ACCOUNTS.SKR03)} end`;
+  const array = (frame: Kontenrahmen) =>
+    sql`array[${sql.join(
+      selfAssessedTaxAccounts(frame).map((account) => sql`${account}`),
+      sql`, `,
+    )}]::text[]`;
+  const summe = (seite: "debit" | "credit", bedingung: SQL) => sql`coalesce(sum(x.${sql.raw(seite)}) filter (where ${bedingung}), 0)`;
+  const ohneSelbstGeschuldete = sql`x.account <> all(case e.kontenrahmen when 'SKR04' then ${array("SKR04")} else ${array("SKR03")} end)`;
+  const bezahlt = sql`${ohneSelbstGeschuldete} and x.account <> ${konto((a) => a.ustRcNochNichtEntstanden)}
+    and not (x.tax_code is not distinct from 'VSt13b' and x.account = ${konto((a) => a.vorsteuerNochNichtAbziehbar)})`;
+  const umgebucht = sql.join(
+    ([1900, 700] as const).flatMap((satz) => {
+      const offen = sql`x.account = ${konto((a) => a.ustNichtFaellig[satz])}`;
+      const faellig = sql`x.account = ${konto((a) => a.ust[satz])}`;
+      return [sql`least(${summe("debit", offen)}, ${summe("credit", faellig)})`, sql`least(${summe("credit", offen)}, ${summe("debit", faellig)})`];
+    }),
+    sql` + `,
+  );
+  return sql`(select case when least(s.soll, s.haben) > s.umgebucht then s.${sql.raw(side === "debit" ? "soll" : "haben")} - s.umgebucht else s.sonst end
+    from (select ${summe("debit", bezahlt)} as soll, ${summe("credit", bezahlt)} as haben, ${umgebucht} as umgebucht, ${summe(side, ohneSelbstGeschuldete)} as sonst
+      from journal_entries e join journal_lines x on x.entry_id = e.id where e.id = ${entryId}) s)`;
 }
 
 export interface BookingHit {
@@ -44,7 +71,14 @@ export interface BookingHit {
 }
 
 const je = schema.journalEntries;
-const bookingFields = { id: je.id, date: je.date, description: je.description, sourceType: je.sourceType, sourceId: je.sourceId };
+const bookingFields = {
+  id: je.id,
+  date: je.date,
+  description: je.description,
+  sourceType: je.sourceType,
+  sourceId: je.sourceId,
+  kontenrahmen: je.kontenrahmen,
+};
 
 /** Konten aus kontenZurAuswahl, deren Nummer oder Name die Eingabe enthält */
 function accountsMatching(query: string, konten: Record<string, string>) {
@@ -71,12 +105,6 @@ function bookingEntriesSelect(query: string, limit: number, konten: Record<strin
     range === null ? null : { min: Math.max(1, Math.min(Math.abs(range.min), Math.abs(range.max))), max: Math.max(Math.abs(range.min), Math.abs(range.max)) };
   const queryDate = parseDateSearch(query);
 
-  // Selbst geschuldete Steuer (§ 13b, innergemeinschaftlicher Erwerb) steht auf beiden Seiten neben dem Zahlbetrag und zählt nicht mit
-  const sideTotal = (side: SQL) =>
-    sql`(select sum(${side}) from journal_lines x where x.entry_id = ${jl}.entry_id and x.account <> all(case
-      (select e.kontenrahmen from journal_entries e where e.id = ${jl}.entry_id) when 'SKR04' then ${selfAssessedTaxAccounts("SKR04")}
-      else ${selfAssessedTaxAccounts("SKR03")} end))`;
-
   // Je Teil nur die neuesten Treffer, so viele wie die Suche zeigt: Ein häufiges Konto wie 1200 steht in fast jeder Buchung,
   // und ohne Grenze müsste Postgres alle diese Buchungen sammeln und sortieren (#1051). Die neuesten aller Teile sind
   // unter den neuesten jedes Teils.
@@ -97,8 +125,8 @@ function bookingEntriesSelect(query: string, limit: number, konten: Record<strin
     // Nur die Bruttozeile (#1038): ihr Betrag ist die Summe ihrer Seite, Netto- und Steuerzeilen sind kleiner
     ...(lineRange !== null && lineRange.max > 0
       ? [
-          and(amountIn(jl.debit, lineRange), sql`${jl.debit} = ${sideTotal(sql`x.debit`)}`),
-          and(amountIn(jl.credit, lineRange), sql`${jl.credit} = ${sideTotal(sql`x.credit`)}`),
+          and(amountIn(jl.debit, lineRange), sql`${jl.debit} = ${paidSideTotal(sql`${jl}.entry_id`, "debit")}`),
+          and(amountIn(jl.credit, lineRange), sql`${jl.credit} = ${paidSideTotal(sql`${jl}.entry_id`, "credit")}`),
         ]
       : []),
   ].map((condition) => neueste(inArray(je.id, db.select({ id: jl.entryId }).from(jl).where(condition))));
@@ -143,11 +171,10 @@ function bookingsPart(query: string, limit: number, konten: Record<string, strin
         : [[], []];
       const reversed = new Set(reversals.map((r) => r.id));
       return {
-        hits: top.map((e) => {
+        hits: top.map(({ kontenrahmen, ...e }) => {
           const entryLines = lines.filter((l) => l.entryId === e.id);
-          const debitTotal = entryLines.reduce((sum, l) => sum + l.debit, 0);
           const acctList = [...new Set(entryLines.map((l) => l.account))].slice(0, 3).join(" / ");
-          return { ...e, amount: debitTotal, accounts: acctList, reversed: reversed.has(e.id) };
+          return { ...e, amount: buchungsbetrag(kontenrahmen, entryLines), accounts: acctList, reversed: reversed.has(e.id) };
         }),
         more: entries.length > limit,
       };

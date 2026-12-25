@@ -806,6 +806,21 @@ describe.skipIf(!testDatabaseUrl)("Rechnung aus Lieferscheinen (Postgres)", () =
     expect((await r.getInvoice(draft.id))!.lines.map((l) => l.description)).toEqual(["Pumpe P3", "Schlauch"]);
   });
 
+  it("behält den Arbeitsanteil der Bestätigung und nimmt den des Artikels in der Preisart der Rechnung (#3620)", async () => {
+    const montage = { ...SG, arbeitskosten: true, arbeitsanteil: { kind: "prozent", value: 6_000 } };
+    const a = await bestaetigung([montage]);
+    const ls = await geliefert(a.id, "2026-10-05", [{ position: 1, quantity: 10_000 }]);
+    // Bruttopreis 119,00 mit 59,50 Arbeit; die Rechnung rechnet netto
+    await sql`insert into articles (number, description, unit, unit_price, tax_rate, price_includes_tax, arbeitskosten, arbeitsanteil_betrag)
+      values ('MO-1', 'Gerät mit Montage', 'Stk.', 11900, 1900, true, true, 5950)`;
+    const freier = await frei({ lines: [{ description: "Gerät mit Montage", itemNumber: "MO-1", quantity: 1_000, unit: "Stk." }] });
+    const draft = await abrechnen(ls.id, freier.id);
+    expect((await r.getInvoice(draft.id))!.lines).toMatchObject([
+      { arbeitskosten: true, arbeitsanteilProzent: 6_000, arbeitsanteilBetrag: null },
+      { unitPrice: 10_000, arbeitskosten: true, arbeitsanteilProzent: null, arbeitsanteilBetrag: 5_000 },
+    ]);
+  });
+
   it("lehnt ab, was nicht zusammenpasst", async () => {
     const ls = await frei();
     await expect(abrechnen()).rejects.toThrow("Wähle mindestens einen Lieferschein.");

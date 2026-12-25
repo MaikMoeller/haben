@@ -29,6 +29,7 @@ import { kleinunternehmerAmLeistungstag } from "./kleinunternehmer-leistung.ts";
 import { loadReplacement, normalReplacementId, replacementPerformanceDate, replacementProblem } from "./invoice-replacement.ts";
 import { kostenstellenFuerBuchung } from "./rechnungs-kostenstellen.ts";
 import { sphaerenIssues } from "./rechnung-sphaeren.ts";
+import { pflichtfeldIssues } from "./pflichtfeld-pruefung.ts";
 import { erloeseJeKost1 } from "./rechnung-kost1.ts";
 import { postInvoice } from "./invoice-replacement-posting.ts";
 import { igAdvanceOnDelivery, igDeliveryReportDate, invoiceVatDate } from "./invoice-tax.ts";
@@ -65,6 +66,7 @@ export async function finalizeIssues(id: string, q: Db | Tx = db): Promise<strin
     const leistungstag = replacementPerformanceDate(invoice, await loadReplacement(invoice, q));
     const amLeistungstag = await kleinunternehmerAmLeistungstag(company, invoice.taxTreatment, leistungstag, q);
     issues.push(...outgoingTaxIssues(invoice.taxTreatment, invoice.taxDetails, company.kleinunternehmer, land.inland, amLeistungstag));
+    issues.push(...(await pflichtfeldIssues(q, lines, invoice.groupedNumbering)));
   }
   issues.push(...(await versteuerungIssues(company, invoice.issueDate, q)));
   issues.push(...buyerIssues(company.invoiceNumberFormat, contact, data.corrects, company.invoiceCounterPerCustomer));
@@ -278,7 +280,7 @@ export async function finalizeDraft(tx: Tx, id: string, umsatzStand: UmsatzStand
         })
         .where(eq(schema.invoices.id, id))
         .returning(),
-    erloeseJeKost1(positionen, totals.taxes, waehrung),
+    { erloese: erloeseJeKost1(positionen, totals.taxes, waehrung) },
   );
 
   await postInvoice(tx, invoice, totals, company, corrects, `${invoiceTitle(invoice)} ${number} · ${buyer.name}`, positionen, waehrung);

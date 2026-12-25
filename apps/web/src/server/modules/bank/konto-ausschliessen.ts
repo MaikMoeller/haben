@@ -1,6 +1,7 @@
 import { asc, eq, isNotNull, sql } from "drizzle-orm";
-import { db, schema } from "../../db/index.ts";
+import { type Db, db, schema, type Tx } from "../../db/index.ts";
 import { withActor } from "../../db/actor.ts";
+import { abrufInsKonto, abrufZielBehalten } from "./abruf-bindung.ts";
 import { BankError } from "./bank-error.ts";
 
 /**
@@ -11,7 +12,8 @@ import { BankError } from "./bank-error.ts";
  * Änderungsprotokoll von bank_accounts. Erlaubt nur, solange keine Zuordnung, Verrechnung oder Ausbuchung eines Umsatzes
  * wirksam ist; Aufgehobenes zählt nicht (#580), bleibt aber mit Gegenzeile stehen und deshalb im Jahresarchiv. Dieselbe
  * Regel prüft ein Trigger (0587), der auch eine gleichzeitige Zuordnung abfängt. Ebenso wenig mit festgeschriebenem oder
- * entworfenem Kontoauszug (#2546); Anlegen, Festschreiben und Ausschließen sperren dafür beide das Konto.
+ * entworfenem Kontoauszug (#2546); Anlegen, Festschreiben und Ausschließen sperren dafür beide das Konto. Für das Konto eines
+ * Zahlungsdienstleisters gilt dasselbe (#2864), solange kein Abruf hineinschreibt; seine Kontonummer bleibt vergeben.
  */
 
 const ERST_AUFHEBEN = "Hebe zuerst alle noch wirksamen Zuordnungen, Verrechnungen und Ausbuchungen auf, dann lässt sich das Konto ausschließen.";
@@ -21,7 +23,7 @@ const wirksam = (tabelle: "allocations" | "bank_neutralizations" | "write_offs",
   sql.raw(`${alias}.reverses_id is null and not exists (select 1 from ${tabelle} r where r.reverses_id = ${alias}.id)`);
 
 /** Was dagegen spricht, das Konto auszuschließen; leer, wenn es geht */
-async function hindernis(tx: Pick<typeof db, "execute">, accountId: string): Promise<string | null> {
+async function hindernis(tx: Tx | Db, accountId: string): Promise<string | null> {
   const [row] = await tx.execute<{ storniert: boolean; zugeordnet: boolean; verrechnet: boolean; ausgebucht: boolean; auszug: boolean; entwurf: boolean }>(sql`
     select
       exists (select 1 from bank_manual_entries m join bank_transactions t on t.id = m.transaction_id
@@ -46,14 +48,15 @@ async function hindernis(tx: Pick<typeof db, "execute">, accountId: string): Pro
     return "Zu diesem Konto gibt es einen festgeschriebenen Kontoauszug. Dann gehört das Konto zu dieser Firma und lässt sich nicht ausschließen.";
   // Ein ausgeschlossenes Konto fehlt auf der Seite Kontoauszüge: Der Entwurf bliebe unerreichbar, seine Datei belegt
   if (row?.entwurf) return "Zu diesem Konto gibt es einen Kontoauszug im Entwurf. Lösche ihn zuerst unter Bank › Kontoauszüge.";
-  return null;
+  // Der Abruf eines Zahlungsdienstleisters hat nur dieses Konto (ein Bankzugang mehrere): Er liefe ins Leere
+  const abruf = await abrufInsKonto(tx, accountId);
+  return abruf ? `In dieses Konto schreibt der Abruf von ${abruf}. Entferne zuerst die Verbindung unter Einstellungen › Bank.` : null;
 }
 
 /** Warum sich ein Konto nicht ausschließen lässt, für die Oberfläche; null, wenn es geht oder es schon ausgeschlossen ist */
 export async function excludeBlocker(accountId: string): Promise<string | null> {
   const [account] = await db.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, accountId));
   if (!account || account.excludedAt) return null;
-  if (account.purpose === "zahlungsdienstleister") return "Ein Zahlungsdienstleister hat ein eigenes Verrechnungskonto und lässt sich nicht ausschließen.";
   return hindernis(db, accountId);
 }
 
@@ -67,9 +70,6 @@ export async function excludeAccount(actor: string, accountId: string): Promise<
       throw new BankError(
         `${account.name} ist stillgelegt und gehört damit zu dieser Firma; es lässt sich nicht ausschließen. Gehört es doch nicht dazu, nimm es zuerst unter „Stillgelegte Konten“ wieder auf.`,
       );
-    }
-    if (account.purpose === "zahlungsdienstleister") {
-      throw new BankError("Ein Zahlungsdienstleister hat ein eigenes Verrechnungskonto und lässt sich nicht ausschließen.");
     }
     const grund = await hindernis(tx, accountId);
     if (grund) throw new BankError(grund);
@@ -94,7 +94,7 @@ export async function includeAccount(actor: string, accountId: string): Promise<
     const [account] = await tx.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, accountId)).for("update");
     if (!account) throw new BankError("Konto nicht gefunden.");
     if (!account.excludedAt) throw new BankError(`${account.name} ist nicht ausgeschlossen.`);
-    await tx.update(schema.bankAccounts).set({ excludedAt: null }).where(eq(schema.bankAccounts.id, accountId));
+    await abrufZielBehalten(tx, account, () => tx.update(schema.bankAccounts).set({ excludedAt: null }).where(eq(schema.bankAccounts.id, accountId)));
   });
 }
 

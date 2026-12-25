@@ -5,17 +5,10 @@ import { EricHinweis } from "../../../components/EricHinweis.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import type { PageData } from "./-zeitraum-quellen.tsx";
 import { FirmendatenFehlen } from "../../../components/FirmendatenFehlen.tsx";
+import { VORPRUEFUNG_ZIEL_NAME, vorpruefungZiel } from "../../../lib/vorpruefung-ziel.ts";
 import { NewTabLink } from "../../../components/NewTabLink.tsx";
 
 const ELSTER_ABGABE_DOCS = "https://haben.app/elster-abgabe.html";
-
-const ZIEL = {
-  "/bank": "Zur Bank",
-  "/belege": "Zu den Belegen",
-  "/rechnungen": "Zu den Rechnungen",
-  "/konten": "Zu den Konten",
-  "/buchungen": "Zu den Buchungen",
-} as const;
 
 /**
  * Die Hinweise über den Kennzahlen (#1253). Was das Senden hindert oder Zahlen verfälscht, bleibt je ein eigener Hinweis:
@@ -28,16 +21,7 @@ export function ZeitraumHinweise({ data }: { data: PageData }) {
   const vorpruefung = offen ? data.preflight : [];
   const mitLink = (issue: PageData["preflight"][number]) => (
     <>
-      {issue.text}{" "}
-      {issue.link === "/belege" ? (
-        <Link to="/belege" search={{ status: issue.belegFilter ?? "pruefen" }}>
-          {ZIEL[issue.link]}
-        </Link>
-      ) : (
-        <Link to={issue.link} search={issue.link === "/bank" ? { konto: "alle" } : undefined}>
-          {ZIEL[issue.link]}
-        </Link>
-      )}
+      {issue.text} <Link {...vorpruefungZiel(issue, data.period)}>{VORPRUEFUNG_ZIEL_NAME[issue.link]}</Link>
     </>
   );
   const ruhig: { key: string; inhalt: ReactNode }[] = vorpruefung

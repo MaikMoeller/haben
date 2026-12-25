@@ -1,19 +1,24 @@
-import type { Kontenrahmen } from "@haben/core";
+import type { Kontenrahmen, TaxShare } from "@haben/core";
 import { and, eq, inArray } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { anhaengen, BLOCK, bloecke, buchungen, buchungenJe, offenerPosten, positionen, type Buchung, type Zeile } from "./euer-journal-buchungen.ts";
 
-async function ausgleichsIds(q: Db | Tx, invoiceIds: string[]): Promise<Map<string, string[]>> {
-  const result = new Map<string, string[]>();
+/** Je Rechnung ihre Ausgleiche, je Ausgleich seinen gespeicherten Anteil an dieser Rechnung */
+async function ausgleichsIds(q: Db | Tx, invoiceIds: string[]) {
+  const ids = new Map<string, string[]>();
+  const anteile = new Map<string, readonly TaxShare[]>();
   for (const block of bloecke(invoiceIds)) {
     const rows = await Promise.all(
       [schema.allocations, schema.writeOffs, schema.cashEntries].map((t) =>
-        q.select({ id: t.id, invoiceId: t.invoiceId }).from(t).where(inArray(t.invoiceId, block)),
+        q.select({ id: t.id, invoiceId: t.invoiceId, anteile: t.taxShares, anteileZu: t.taxSharesInvoiceId }).from(t).where(inArray(t.invoiceId, block)),
       ),
     );
-    for (const r of rows.flat()) if (r.invoiceId) anhaengen(result, r.invoiceId, r.id);
+    for (const r of rows.flat()) {
+      if (r.invoiceId) anhaengen(ids, r.invoiceId, r.id);
+      if (r.anteile && r.anteileZu === r.invoiceId) anteile.set(r.id, r.anteile);
+    }
   }
-  return result;
+  return { ids, anteile };
 }
 
 /** Fasst Rechnungen zu Gruppen mit zusammen höchstens BLOCK Ausgleichs-IDs (eine größere Rechnung bildet eine eigene) */
@@ -38,7 +43,7 @@ function gruppen(ids: Map<string, string[]>): string[][] {
  * Rechnungen ohne solche Buchungen fehlen in der Map.
  */
 export async function ausgleichsBuchungenJe(q: Db | Tx, invoiceIds: string[]): Promise<Map<string, Buchung[]>> {
-  const ids = await ausgleichsIds(q, [...new Set(invoiceIds)]);
+  const { ids, anteile } = await ausgleichsIds(q, [...new Set(invoiceIds)]);
   const rechnungVon = new Map([...ids].flatMap(([invoiceId, quelle]) => quelle.map((id): [string, string] => [id, invoiceId])));
   const gefunden = new Map<string, Buchung[]>();
   const e = schema.journalEntries;
@@ -47,7 +52,7 @@ export async function ausgleichsBuchungenJe(q: Db | Tx, invoiceIds: string[]): P
   for (const gruppe of gruppen(ids)) {
     const quelle = gruppe.flatMap((invoiceId) => ids.get(invoiceId)!);
     for (const b of await buchungen(q, and(inArray(e.sourceType, ["allocation", "ausbuchung", "kasse"]), inArray(e.sourceId, quelle))))
-      anhaengen(gefunden, rechnungVon.get(b.sourceId)!, b);
+      anhaengen(gefunden, rechnungVon.get(b.sourceId)!, { ...b, anteile: anteile.get(b.sourceId) });
   }
   const position = await positionen(
     q,
@@ -93,9 +98,8 @@ export interface Verrechnung {
  * Verrechnungen je Rechnung (#274, #877): je Aufrechnung mit einer Gegenrechnung der Betrag und die Zeilen der
  * Gegenrechnung, dazu je Aufhebung ein Eintrag mit `hebtAuf`: Ab ihrer Position mindert die aufgehobene Verrechnung den
  * Mix nicht mehr, eine Zahlung davor bleibt beim damaligen Rest. Dazu die Position der Buchung im Audit-Log, damit die EÜR
- * sie zwischen die Zahlungen stellt: Der Bankabgleich
- * rechnet beim Buchen, eine Zahlung vor der Verrechnung verteilt sich deshalb über die volle Rechnung, eine danach nur über
- * den Rest (Befund 3 im Review zu #877).
+ * sie zwischen die Zahlungen stellt: Der Bankabgleich rechnet beim Buchen, eine Zahlung vor der Verrechnung verteilt sich
+ * deshalb über die volle Rechnung, eine danach nur über den Rest (Befund 3 im Review zu #877).
  */
 export async function verrechnungenJeRechnung(q: Db | Tx, invoiceIds: string[], mitKostenstellen = false): Promise<Map<string, Verrechnung[]>> {
   const result = new Map<string, Verrechnung[]>();

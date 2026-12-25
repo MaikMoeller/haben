@@ -184,7 +184,7 @@ export async function createTakenOverInvoice(tx: Tx, p: TakenOverInvoice, number
   const { werte, erloese } = await festschreibung(tx, p, draft!, pdfSha256);
   // Wie beim eigenen Festschreiben (invoice-finalize.ts): Mindern Storno oder Korrektur eine schon bezahlte Rechnung, hält
   // die Umbuchung „Umsatzsteuer bis zur Rückzahlung“ die Minderung bei Soll bis zur Rückzahlung (#853)
-  const [invoice] = await withAdvanceVatChange(tx, id, () => tx.update(schema.invoices).set(werte).where(eq(schema.invoices.id, id)).returning(), erloese);
+  const [invoice] = await withAdvanceVatChange(tx, id, () => tx.update(schema.invoices).set(werte).where(eq(schema.invoices.id, id)).returning(), { erloese });
   return invoice!;
 }
 

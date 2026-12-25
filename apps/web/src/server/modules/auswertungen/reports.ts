@@ -253,15 +253,16 @@ export async function openPositions(today: string, { bis }: { bis?: string } = {
 /**
  * Jahre mit Bankumsätzen, Rechnungen, Belegen oder Buchungen, für die Jahresauswahl. Die EÜR rechnet aus dem Journal
  * (#1116); ein Jahr, das nur über den Datenimport gebucht ist, gehört deshalb ebenso in die Auswahl. Jahr ist das
- * Wirtschaftsjahr, wie die Datenbank es rechnet (drizzle/0491); beim Kalenderjahr dasselbe.
+ * Wirtschaftsjahr, wie die Datenbank es rechnet (drizzle/0491); beim Kalenderjahr dasselbe. `union` statt `union all`: So
+ * rechnet die Funktion das Jahr je Tag einmal, nicht für jede Buchung (bei 40.000 Zeilen über eine Sekunde).
  */
 export async function reportYears(): Promise<number[]> {
   const rows = await db.execute<{ year: number }>(sql`
     select distinct haben_wirtschaftsjahr(d) as year from (
       select booking_date as d from bank_transactions where bank_account_id not in (select id from bank_accounts where excluded_at is not null)
-      union all select issue_date from invoices where status = 'final'
-      union all select document_date from documents where status = 'gebucht' and document_date is not null
-      union all select date from journal_entries
+      union select issue_date from invoices where status = 'final'
+      union select document_date from documents where status = 'gebucht' and document_date is not null
+      union select date from journal_entries
     ) dates order by 1`);
   return [...rows].map((r) => Number(r.year));
 }

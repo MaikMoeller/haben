@@ -251,7 +251,14 @@ describe("sichtbareNavSeiten", () => {
     });
     expect(stb.map((s) => s.to)).toEqual([
       ...["/steuerberatung", "/auswertungen", "/buchungen", "/konten", "/belege", "/rechnungen"],
-      ...["/auswertungen/bwa", "/auswertungen/kunden", "/auswertungen/liquiditaet", "/auswertungen/vertraege", "https://portal.example"],
+      ...[
+        "/auswertungen/bwa",
+        "/auswertungen/kunden",
+        "/auswertungen/liquiditaet",
+        "/auswertungen/vertraege",
+        "/auswertungen/vorpruefung",
+        "https://portal.example",
+      ],
     ]);
     // Nur Seiten, die sie öffnen kann
     for (const { to } of stb.filter((s) => !s.externalTarget)) expect(steuerberatungSieht(to), to).toBe(true);

@@ -8,7 +8,6 @@
 export {
   bookDocument,
   deleteDocument,
-  extractedAt,
   getDocument,
   inputTaxForPeriod,
   queueExtraction,
@@ -18,6 +17,7 @@ export {
   updateDocument,
   uploadDocument,
 } from "./documents.ts";
+export { dateiAngaben, extractedAt } from "./auslesung-merker.ts";
 export { ablegenDocument, ablegenZuruecknehmen, pruefeLoeschbar } from "./ablegen.ts";
 export { DocumentError } from "./document-error.ts";
 export { documentInputSchema } from "./beleg-schema.ts";
@@ -131,6 +131,7 @@ export {
   vorlageWerteAusBeleg,
   type VorlageAusBeleg,
 } from "./vorlage-aus-beleg.ts";
+export { RECHNUNGSREFERENZ_LAENGE, RECHNUNGSREFERENZ_ZEICHEN, rechnungsReferenzen, type RechnungsReferenzen } from "./e-rechnung-referenzen.ts";
 export { belegMitUmsatzSchema, bookDocumentWithTransaction } from "./beleg-zuordnen.ts";
 export {
   bookAndAllocateDauerbeleg,

@@ -9,7 +9,9 @@ import {
   type EuerAusJournal,
   type EuerJournalZeile,
   type Kontenrahmen,
+  type TaxShare,
   resolveOwnAccount,
+  zeilenImKontenrahmen,
 } from "@haben/core";
 import { and, asc, type Column, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
@@ -33,8 +35,19 @@ export interface Buchung {
   zeilen: Zeile[];
   /** Position der Buchung im Audit-Log: daran richtet sich die Reihenfolge von Zahlungen und Verrechnungen (#877) */
   position?: number;
+  /** Ausgleich einer Rechnung: sein gespeicherter Anteil (tax_shares); fehlt ohne Anteil zu dieser Rechnung */
+  anteile?: readonly TaxShare[];
   /** Datum im Journal, wenn die EÜR die Buchung an einem anderen Tag zählt (verschobeneBuchungen); sonst gleich `date` */
   buchungsdatum?: string;
+}
+
+/**
+ * Dieselben Zeilen mit den Konten des Kontenrahmens `kr`: Nach einem Wechsel zum Jahreswechsel buchen Korrektur, Aufhebung und
+ * Storno zu einer alten Rechnung im neuen Rahmen. Lässt sich ein Konto nicht eindeutig übertragen, bleibt alles, wie es ist.
+ */
+export function imKontenrahmen<T extends { kontenrahmen: Kontenrahmen; zeilen: Zeile[] }>(kr: Kontenrahmen, von: T): T {
+  const zeilen = von.kontenrahmen === kr ? null : zeilenImKontenrahmen(von.kontenrahmen, kr, von.zeilen);
+  return zeilen ? { ...von, kontenrahmen: kr, zeilen } : von;
 }
 
 /**

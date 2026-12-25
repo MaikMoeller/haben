@@ -1,3 +1,4 @@
+import { PAYMENT_PROVIDERS } from "@haben/core";
 import { INTERNAL_PROVIDERS } from "@haben/import";
 import { and, eq, inArray, notInArray, type SQL, sql } from "drizzle-orm";
 import { type Db, schema, type Tx } from "../../db/index.ts";
@@ -25,18 +26,26 @@ const ANBINDUNGEN = {
     where ${schema.bankAccounts.purpose} = 'zahlungsdienstleister' and ${schema.bankAccounts.provider} = 'amazon'
       and exists (select 1 from ${schema.amazonSpConnections})`,
   zahlungsdienstleister: sql`select coalesce(c.bank_account_id, (select b.id from ${schema.bankAccounts} b
-      where b.purpose = 'zahlungsdienstleister' and b.provider = c.provider
+      where b.purpose = 'zahlungsdienstleister' and b.excluded_at is null and b.provider = c.provider
         and b.id not in (select o.bank_account_id from ${schema.pspConnections} o where o.bank_account_id is not null)
       order by b.created_at limit 1))
     from ${schema.pspConnections} c`,
 };
+
+/**
+ * Konten, unter denen Etsy und die Stores das älteste nehmen: betriebliche ihres Anbieters. Ein ausgeschlossenes zählt nicht,
+ * ein Privatkonto bei dem Anbieter auch nicht (#2864); ein stillgelegtes schon, der Abruf ruht dann (closedProviderAccount)
+ */
+export function abrufbaresKonto(provider: string): SQL {
+  return sql`${schema.bankAccounts.purpose} = 'zahlungsdienstleister' and ${schema.bankAccounts.provider} = ${provider} and ${schema.bankAccounts.excludedAt} is null`;
+}
 
 /** FinTS hat keinen Anbieter in import_sources, bindet seine Konten aber genauso (fints.ts) */
 const FINTS = sql`select (a->>'bankAccountId')::uuid from ${schema.fintsConnections} c, jsonb_array_elements(c.accounts) a`;
 
 function pspKonto(provider: string, verbunden: SQL = sql`true`): SQL {
   return sql`(select ${schema.bankAccounts.id} from ${schema.bankAccounts}
-    where ${schema.bankAccounts.purpose} = 'zahlungsdienstleister' and ${schema.bankAccounts.provider} = ${provider} and ${verbunden}
+    where ${abrufbaresKonto(provider)} and ${verbunden}
     order by ${schema.bankAccounts.createdAt} limit 1)`;
 }
 
@@ -64,9 +73,45 @@ export async function gebundeneKonten(tx: Tx | Db, { fuerDatei = false }: { fuer
 export async function storeKonten(tx: Tx | Db): Promise<{ id: string; provider: string }[]> {
   const rows = await tx.execute<{ id: string; provider: string }>(sql`select distinct on (b.provider) b.id, b.provider from ${schema.bankAccounts} b
     join ${schema.storeConnections} s on s.store = b.provider
-    where b.purpose = 'zahlungsdienstleister'
+    where b.purpose = 'zahlungsdienstleister' and b.excluded_at is null
     order by b.provider, b.created_at`);
   return rows.map((r) => ({ id: r.id, provider: r.provider }));
+}
+
+/**
+ * Konten, in die Etsy und die Stores gerade schreiben, je Anbieter eines. Kein Zugang nennt sein Konto, es ist immer das
+ * älteste passende (abrufbaresKonto): Ein Ausschluss oder ein anderer Zweck könnte das Ziel deshalb still verschieben.
+ */
+async function festeZiele(tx: Tx | Db): Promise<{ id: string; provider: string }[]> {
+  const etsy = await tx.execute<{ id: string | null }>(sql`select ${ANBINDUNGEN.etsy} as id`);
+  return [...etsy.flatMap(({ id }) => (id ? [{ id, provider: "etsy" }] : [])), ...(await storeKonten(tx))];
+}
+
+const anbieterName = (provider: string) => PAYMENT_PROVIDERS[provider as keyof typeof PAYMENT_PROVIDERS]?.label ?? provider;
+
+/** Anbieter, dessen Abruf in dieses Konto schreibt (Zahlungsdienstleister mit Adapter, Etsy, Stores); null, wenn keiner */
+export async function abrufInsKonto(tx: Tx | Db, accountId: string): Promise<string | null> {
+  const [psp] = await tx
+    .select({ provider: schema.pspConnections.provider })
+    .from(schema.pspConnections)
+    .where(eq(schema.pspConnections.bankAccountId, accountId));
+  const provider = psp?.provider ?? (await festeZiele(tx)).find((z) => z.id === accountId)?.provider;
+  return provider ? anbieterName(provider) : null;
+}
+
+/** Führt eine Änderung am Konto aus und lehnt sie ab, wenn der Abruf von Etsy oder einem Store danach in ein anderes Konto schriebe */
+export async function abrufZielBehalten(tx: Tx, konto: { id: string; name: string }, aendern: () => Promise<unknown>): Promise<void> {
+  const vorher = await festeZiele(tx);
+  await aendern();
+  const nachher = new Set((await festeZiele(tx)).map((z) => z.id));
+  const verloren = vorher.find((z) => !nachher.has(z.id));
+  if (!verloren) return;
+  const name = anbieterName(verloren.provider);
+  throw new BankError(
+    verloren.id === konto.id
+      ? `In ${konto.name} schreibt der Abruf von ${name}. Entferne zuerst die Verbindung unter Einstellungen › Bank.`
+      : `Der Abruf von ${name} schreibt schon in ein anderes Konto und wechselte sonst zu ${konto.name}. Entferne zuerst die Verbindung unter Einstellungen › Bank.`,
+  );
 }
 
 /** Je Konto mit externer Quelle der Satz, warum es keinen Abruf in Haben bekommt */

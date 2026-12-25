@@ -14,6 +14,8 @@ const SECRET_KEYS = new Set(["ciphertext", "pin_ciphertext", "calendar_token_has
 function withoutSecrets(table: string, value: unknown): unknown {
   if (!value || typeof value !== "object") return value;
   const entries = Object.entries(value as Record<string, unknown>).filter(([key]) => !SECRET_KEYS.has(key));
+  // Die Steuerberatung lädt das Archiv herunter und sieht Notizen am Kontakt nicht (#2378); der Text steht im Audit-Log
+  if (table === "contact_notes") return Object.fromEntries(entries.filter(([key]) => key !== "text"));
   // Vom Zertifikat nur die unkritischen Metadaten
   if (table === "elster_certificates") {
     return Object.fromEntries(entries.filter(([key]) => ["id", "filename", "valid_until", "active", "uploaded_at"].includes(key)));

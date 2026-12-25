@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, test, vi } from "vitest";
-import { BalanceChart, grenzeLabelSeite, monthTicks, standAm } from "./BalanceChart.tsx";
+import { BalanceChart, grenzeLabelSeite, monthTicks, standAm, zeitTicks } from "./BalanceChart.tsx";
 
 // Breite des Diagramms: im Browser gemessen, beim Rendern auf dem Server 720
 const breite = vi.hoisted(() => ({ wert: 720 }));
@@ -224,6 +224,14 @@ test("ordnet den Monatsanfängen deutsche Monatsnamen zu", () => {
     { iso: "2026-12-01", label: "Dez" },
     { iso: "2027-01-01", label: "Jan" },
     { iso: "2027-02-01", label: "Feb" },
+  ]);
+});
+
+test("beschriftet je Woche mit dem Datum, wenn im Zeitraum kein Monat beginnt", () => {
+  expect(zeitTicks("2026-12-04", "2026-12-25")).toEqual([
+    { iso: "2026-12-04", label: "04.12." },
+    { iso: "2026-12-11", label: "11.12." },
+    { iso: "2026-12-18", label: "18.12." },
   ]);
 });
 

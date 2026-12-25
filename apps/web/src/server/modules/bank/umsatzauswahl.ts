@@ -90,9 +90,10 @@ export function bestaetigungFuer(
   const amount = row.open;
   if (match) {
     // Nur der volle Betrag ohne Skonto oder Kursdifferenz; alles andere entscheidet der Mensch in der Detailansicht.
-    // Zahlungseingänge beim Zahlungsdienstleister nur bei voller Übereinstimmung. Eine separate Gebühr bleibt offen.
+    // Zahlungseingänge beim Zahlungsdienstleister, auch auf einem Privatkonto dort (#2864), nur bei voller Übereinstimmung. Eine
+    // separate Gebühr bleibt offen.
     if (match.amount !== amount || match.skonto || match.exchangeDifference) return null;
-    if (konto.purpose === "zahlungsdienstleister" && amount > 0) {
+    if (konto.provider && amount > 0) {
       const art = row.type ?? "";
       // Neben dem exakten Betrag muss noch ein Merkmal des Vorschlags passen, etwa die Bestellnummer.
       // Gebühren, Geldtransit und Rückbuchungen bleiben auch bei passender Referenz in der Detailansicht.
@@ -199,7 +200,7 @@ export async function mitHinweisen(
   const company = await loadCompany();
   const { rechtsform, kontenrahmen } = company;
   const mitSphaere = sphaerenAktiv(company) ? new Map((await listCostCenters()).filter((k) => k.sphaere && !k.archivedAt).map((k) => [k.id, k])) : null;
-  const zahlungsdienstleister = new Set(konten.filter((konto) => konto.purpose === "zahlungsdienstleister").map((konto) => konto.id));
+  const beimDienstleister = new Set(konten.filter((konto) => konto.provider).map((konto) => konto.id));
   const ueberReferenz = await referenzGegenbuchungen(umsatze, own);
   const uebertraege = new Set<string>();
   // Dieselben Umsätze, die unten einen Vorschlag bekommen können
@@ -262,7 +263,7 @@ export async function mitHinweisen(
   await uebertraegeErgaenzen(mitVorschlaegen, uebertraege, own);
   const kandidaten = mitVorschlaegen.filter((row) => {
     const vorschlag = row.bestaetigung;
-    if (!vorschlag || !("input" in vorschlag) || row.open <= 0 || !zahlungsdienstleister.has(row.bankAccountId)) return false;
+    if (!vorschlag || !("input" in vorschlag) || row.open <= 0 || !beimDienstleister.has(row.bankAccountId)) return false;
     return vorschlag.input.kind === "invoice" || vorschlag.input.kind === "document";
   });
   if (kandidaten.length === 0) return mitVorschlaegen;

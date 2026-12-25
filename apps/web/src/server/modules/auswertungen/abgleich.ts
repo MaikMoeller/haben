@@ -18,6 +18,9 @@ import { anlagenZeilen } from "./abgleich-anlagen.ts";
 import { importeOhneEuerZeile } from "./abgleich-ohne-zeile.ts";
 import { bankZeilen } from "./abgleich-bank.ts";
 import { belegZeilen } from "./abgleich-beleg.ts";
+import { zahlungenOhneNeuenSatz } from "./abgleich-neuer-satz.ts";
+import { ausbuchungenNachKorrektur } from "./abgleich-ausbuchung-korrektur.ts";
+import { verrechneteSteuerumbuchungen } from "./abgleich-steuerumbuchung.ts";
 import { vorgangZeilen } from "./abgleich-vorgang.ts";
 import { belegVorsteuerHinweis, journalBuchungen, verprobungsZeilen, type JournalBuchung } from "./abgleich-verprobung.ts";
 import { gewinnNachDatevFormel } from "./euer-formel.ts";
@@ -41,7 +44,9 @@ import { oposAbgleichJahr, oposYears } from "./opos-abgleich.ts";
  * - gesendete Voranmeldungen: die Werte in vat_returns gegen die Rechnung aus dem Journal (umsatzsteuer/gesendet-pruefen.ts);
  * - Beleg gegen Buchung: Steuerzeilen festgeschriebener Rechnungen gegen ihre Buchung (abgleich-beleg.ts); jeder gespeicherte
  *   Vorgang (Beleg, Zuordnung, Kassenbuch, Pauschale) gegen seine Buchung, bei Ist die nicht fällige Umsatzsteuer erledigter
- *   Rechnungen (abgleich-vorgang.ts);
+ *   Rechnungen (abgleich-vorgang.ts), bei Rechnungen mit Verrechnung die Steuerumbuchung (abgleich-steuerumbuchung.ts) und
+ *   Zahlungen, denen der neue Steuersatz der Korrektur fehlt (abgleich-neuer-satz.ts), nach einer Korrektur die Verteilung
+ *   von Skonto und Forderungsausfall (abgleich-ausbuchung-korrektur.ts);
  * - Bank: Endsaldo des letzten Kontoauszugs gegen die gebuchten Zahlungen (abgleich-bank.ts);
  * - EÜR: AfA, Privatnutzung und Entnahme von Anlagen gegen das Anlagenverzeichnis (abgleich-anlagen.ts), der Gewinn nach
  *   der DATEV-Formel gegen den Gewinn der Zeilen, importierte Buchungen auf Erfolgskonten ohne Zeile (abgleich-ohne-zeile.ts);
@@ -335,7 +340,11 @@ export async function abgleichJahr(year: number, today: string, q: Db | Tx = db,
       quelle: b.rechnung,
       gegen: "laut Rechnung",
     });
-  for (const v of await vorgangZeilen(year, q))
+  const ohneNeuenSatz = await zahlungenOhneNeuenSatz(year, q);
+  const umbuchungen = await verrechneteSteuerumbuchungen(year, q);
+  const verrechnete = [...umbuchungen, ...ohneNeuenSatz, ...(await ausbuchungenNachKorrektur(year, q, { ohneNeuenSatz, umbuchungen }))];
+  hinweise.push(...new Set(verrechnete.flatMap((v) => v.hinweis ?? [])));
+  for (const v of [...(await vorgangZeilen(year, q)), ...verrechnete])
     zeilen.push({
       bereich: "beleg",
       zeitraum: v.zeitraum,
@@ -374,15 +383,15 @@ export async function abgleichAll(today: string, q: Db | Tx = db): Promise<Abgle
 }
 
 /** Abweichungen und Hinweise des Abgleichs als Meldungen für die Vorprüfung der Voranmeldung */
-export function abgleichIssues({ zeilen, hinweise }: Abgleich): PreflightIssue[] {
+export function abgleichIssues({ zeilen, hinweise }: Abgleich, meldung = true): PreflightIssue[] {
   return [
     ...abweichungen(zeilen.filter((z) => z.bereich === "ustva")).map(
       (z): PreflightIssue => ({
         tone: "warn",
-        text: `Im Journal passt etwas nicht: ${z.posten}, gebucht ${formatEuro(z.journal)}, ${z.gegen} ${formatEuro(z.quelle)}. Bitte vor dem Senden klären.`,
+        text: `Im Journal passt etwas nicht: ${z.posten}, gebucht ${formatEuro(z.journal)}, ${z.gegen} ${formatEuro(z.quelle)}. Bitte ${meldung ? "vor dem Senden " : ""}klären.`,
         link: "/konten",
       }),
     ),
-    ...hinweise.map((text): PreflightIssue => ({ tone: "info", text, link: "/konten" })),
+    ...hinweise.map((text): PreflightIssue => ({ tone: "info", text, link: "/konten", kenntnis: true })),
   ];
 }

@@ -95,7 +95,7 @@ describe("kartenStatus", () => {
 
 describe("kontenkarten", () => {
   const accounts = [
-    konto({ id: "paypal", name: "PayPal", purpose: "zahlungsdienstleister", openCount: 5, providerBalance: 8820 }),
+    konto({ id: "paypal", name: "PayPal", purpose: "zahlungsdienstleister", provider: "paypal", openCount: 5, providerBalance: 8820 }),
     konto({ id: "giro", name: "Geschäftskonto", openCount: 9, lastImport: { format: "fints", createdAt: "2026-11-26T05:00:00Z", closingBalance: 1248000 } }),
     konto({ id: "steuer", name: "Steuerkonto", lastImport: { format: "camt.053", createdAt: "2026-11-13T09:00:00Z", closingBalance: 420000 } }),
     konto({ id: "neu", name: "Neues Konto" }),
@@ -144,6 +144,18 @@ describe("kontenkarten", () => {
     expect(summe(mit("a", 100_00), mit("b", null))).toBeNull();
     const seit = konto({ id: "p", purpose: "zahlungsdienstleister", providerBalance: 5_00, providerBalanceSince: "2026-10-01" });
     expect(summe(mit("a", 100_00), seit)).toBeNull();
+  });
+
+  it("ein Privatkonto bei einem Zahlungsdienstleister steht in dessen Gruppe, ohne Saldo, und lässt die Summe der übrigen stehen (#2864)", () => {
+    const privat = konto({ id: "privat", purpose: "privat", provider: "paypal", openCount: 2 });
+    const giro = konto({ id: "giro", lastImport: { format: "camt053", createdAt: "2026-11-26T05:00:00Z", closingBalance: 100_00 } });
+    const ergebnis = kontenkarten({ accounts: [privat, giro], zugaenge: [], konflikte: [], jetzt });
+    expect(ergebnis.karten.map((k) => [k.id, k.gruppe, k.saldo, k.saldoSeit])).toEqual([
+      ["giro", "banken", 100_00, null],
+      ["privat", "zahlungsdienstleister", null, null],
+    ]);
+    expect(ergebnis.alle).toMatchObject({ saldo: 100_00, offen: 2 });
+    expect(kontenkarten({ accounts: [privat], zugaenge: [], konflikte: [], jetzt }).alle.saldo).toBeNull();
   });
 
   it("von zwei Zugängen eines Kontos geht der fehlgeschlagene vor", () => {

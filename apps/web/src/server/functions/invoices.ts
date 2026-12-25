@@ -54,7 +54,7 @@ import {
   updateDraft,
 } from "../modules/rechnungen/index.ts";
 import { db, schema } from "../db/index.ts";
-import { dunningsFor, invoiceEditorQuotes, invoiceWithVersion, quoteOfInvoice } from "../modules/rechnungen/index.ts";
+import { dunningHoldsFor, dunningsFor, invoiceEditorQuotes, invoiceWithVersion, quoteOfInvoice } from "../modules/rechnungen/index.ts";
 import { today } from "../today.ts";
 import { detailId, draftVersionSchema, gezeigterAbzugSchema, textSucheSchema } from "./schemas.ts";
 
@@ -228,6 +228,7 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
       leistungsmonat,
       attachments: attachments.map(({ id, filename, size }) => ({ id, filename, size })),
       dunnings: await dunningsFor([data]),
+      dunningHold: (await dunningHoldsFor([data], today())).get(data) ?? null,
       // Lieferscheine aus der festgeschriebenen Rechnung (#2995); nur für den Inhaber, die Steuerberatung sieht keine Lieferscheine
       deliveryNotes:
         context.user.role === "inhaber" && result.invoice.status === "final" && result.invoice.kind === "rechnung"

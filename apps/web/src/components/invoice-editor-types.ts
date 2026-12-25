@@ -122,6 +122,8 @@ export interface EditorMarkenprofil extends ProfilKostenstellen {
   design: LetterheadDesign;
   /** SHA-256 des Logos; null = keins */
   logo: string | null;
+  /** SHA-256 des Briefpapiers; null = keins */
+  background: string | null;
   /** Zahlungskonto des Profils; null = das aus den Firmendaten */
   bankverbindungId: string | null;
 }
@@ -130,7 +132,7 @@ export interface EditorMarkenprofil extends ProfilKostenstellen {
 type EditorKontext = {
   contacts: ContactOption[];
   /** Gestaltung aus dem Profil und das Logo; die Firmendaten fürs Blatt liest der Server */
-  company: { logo?: string | null; design?: LetterheadDesign } & Partial<OwnTaxNumbers>;
+  company: { logo?: string | null; background?: string | null; design?: LetterheadDesign } & Partial<OwnTaxNumbers>;
   sellerIssues: string[];
   /** GmbH und UG: fehlende Pflichtangaben für Geschäftsbriefe (§ 35a GmbHG); nur ein Hinweis, keine Sperre */
   letterIssues: string[];

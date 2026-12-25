@@ -63,7 +63,7 @@ async function bescheide(jahre: number[]): Promise<Map<number, string>> {
 /** Jahre mit Buchungen: Ohne fehlende Angaben zur Steuerberechnung gibt es dann einen Hinweis */
 async function jahreMitBuchungen(jahre: number[]): Promise<Set<number>> {
   const rows = await db.execute<{ jahr: number }>(sql`
-    select distinct haben_wirtschaftsjahr(date) as jahr from journal_entries
+    select distinct haben_wirtschaftsjahr(date) as jahr from (select distinct date from journal_entries) tage
     where haben_wirtschaftsjahr(date) in (${sql.join(
       jahre.map((j) => sql`${j}`),
       sql`, `,

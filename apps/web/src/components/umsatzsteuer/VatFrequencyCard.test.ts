@@ -67,10 +67,11 @@ describe("Voranmeldungszeitraum: Text zum Vorschlag (#3892)", () => {
 
   // Kleinunternehmer (#4038): Satz 4 gilt nicht (Abschn. 18.7 Abs. 1 Satz 4 UStAE), 2021 bis 2026 bleibt es bei Satz 6
   const nichtMonatlich = "Als Kleinunternehmer musst du nicht allein wegen der Gründung monatlich abgeben (Abschn. 18.7 Abs. 1 Satz 4 UStAE).";
-  const befreit =
-    "Vorschlag: keine Voranmeldung (befreit). Steuer 2026: 0 €, höchstens 2.000 €: Das Finanzamt kann dich von der Voranmeldung befreien (§ 18 Abs. 2 Satz 3 UStG); sonst vierteljährlich.";
+  const nurBeiEigenerSteuer =
+    "Vorschlag: vierteljährlich. Steuer 2026: 0 €, höchstens 2.000 €: vierteljährlich. Abgeben musst du als Kleinunternehmer nur für Zeiträume, in denen du selbst Umsatzsteuer schuldest, etwa nach § 13b UStG (§ 18 Abs. 4a UStG). Bei „befreit“ nimmt Haben auch diese Voranmeldung nicht an.";
   it.each([
-    [2027, 2026, 0, `${befreit} ${nichtMonatlich}`],
+    [2027, 2026, 0, `${nurBeiEigenerSteuer} ${nichtMonatlich}`],
+    [2027, 2015, 0, nurBeiEigenerSteuer],
     [2027, 2027, null, `Kein Vorschlag: Vor dem Gründungsjahr 2027 gab es keine Tätigkeit, deren Steuer zählt. ${nichtMonatlich}`],
     [2027, 2026, null, `${ohneVorjahr} 2026. ${nichtMonatlich}`],
     [2027, null, null, `${ohneVorjahr} 2026. ${nichtMonatlich}`],

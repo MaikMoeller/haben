@@ -171,7 +171,8 @@ describe.skipIf(!testDatabaseUrl)("Vorbelegung des Plans (Postgres, #1611)", () 
         expect(basis).toEqual({ von: "2026-01-01", bis: "2026-12-31", art: "vorjahr" });
         expect(andereGewinnermittlung).toBe(false);
         expect(kurz(zeilen)).toEqual([
-          "abschreibungen – laufend 35000",
+          // Verkauft: Die Abschreibung läuft im Planjahr nicht weiter
+          "abschreibungen Drehbank einmalig 35000",
           "erloese – laufend 600000",
           "neutralAufwand Drehbank einmalig 505000",
           "raum – laufend 480000",

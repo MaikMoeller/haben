@@ -4,6 +4,7 @@ import {
   MAX_EMAIL_RECIPIENTS,
   normalizeTelefon,
   personenkontoProblem,
+  E_INVOICE_EXEMPTIONS,
   KEINE_KONTAKT_VORGABE,
   KEINE_KONTAKT_VORGABE_GRUND,
   keineKontaktVorgabe,
@@ -136,6 +137,12 @@ export const contactSchema = z.object({
   ),
   /** Vorschrift nach § 4 UStG zu „steuerfrei“ (#2512); bei anderen Behandlungen gespeichert als null */
   taxExemption: z.optional(z.nullable(section4ProvisionSchema)),
+  /** Vermerk am Lieferanten für den Hinweis zur E-Rechnung am Beleg (#4058) */
+  eInvoiceExemption: z
+    .optional(z.nullable(z.enum(E_INVOICE_EXEMPTIONS)))
+    .describe(
+      "Warum dieser Lieferant Rechnungen ohne E-Rechnung schicken darf: uebergang_2027 (Übergangsregel, nur 2027) oder kleinunternehmer; null: nichts vermerkt, fehlt: unverändert",
+    ),
   /** Bankverbindung für neue Rechnungen und Angebote (#1887); null = Standard, fehlt = unverändert */
   bankverbindungId: z.optional(z.nullable(z.uuid())),
   /** Markenprofil für neue Rechnungen und Angebote (#245); null = Standardprofil, fehlt = unverändert */

@@ -66,7 +66,7 @@ export async function addExternalSource(actor: string, input: z.input<typeof ext
         bankAccountId: account.id,
         provider: data.provider,
         externalAccountId: data.externalAccountId,
-        accountKind: account.purpose === "zahlungsdienstleister" ? "psp" : "bank",
+        accountKind: account.provider ? "psp" : "bank",
         cutoverDate: data.cutoverDate ?? earliest ?? new Date().toISOString().slice(0, 10),
       })
       .returning();

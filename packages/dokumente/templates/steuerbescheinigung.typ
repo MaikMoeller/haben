@@ -3,6 +3,9 @@
 
 #let d = json(bytes(sys.inputs.data))
 #import "barrierefreiheit.typ": logo-bild, titel-h1
+#import "raender.typ": satzspiegel
+// 165 mm breit oder schmaler neben dem Briefpapier (raender.typ)
+#let spiegel = satzspiegel(d.at("look", default: (:)))
 // Pflichtangaben einer GmbH oder UG (§ 35a GmbHG) unter den Spalten des Fußes; ohne sie bleibt der Fuß wie bisher
 #let legal = d.at("legal", default: none)
 
@@ -28,7 +31,7 @@
 
 #set page(
   paper: "a4",
-  margin: (top: 20mm, bottom: 34mm, left: 25mm, right: 20mm),
+  margin: (top: 20mm, bottom: 34mm, left: spiegel.links, right: spiegel.rechts),
   // Fest statt 30 % des Rands: Wächst der Rand um die Pflichtangaben, bekommt der Fuß den ganzen Zuwachs
   footer-descent: 10.2mm,
   background: {
@@ -57,10 +60,10 @@
 )
 
 // Der Fuß hängt oben im unteren Rand und wächst nach unten: Bricht die Zeile mit den Pflichtangaben um, liefe er mit
-// festem Rand über das Blatt. Darum wächst der Rand um ihre gemessene Höhe (Satzspiegel 210 − 25 − 20 = 165 mm).
+// festem Rand über das Blatt. Darum wächst der Rand um ihre gemessene Höhe.
 #show: doc => context {
   if legal-foot == none { return doc }
-  set page(margin: (top: 20mm, bottom: 34mm + measure(block(width: 165mm, legal-foot)).height, left: 25mm, right: 20mm))
+  set page(margin: (top: 20mm, bottom: 34mm + measure(block(width: spiegel.breite, legal-foot)).height, left: spiegel.links, right: spiegel.rechts))
   doc
 }
 
@@ -69,14 +72,14 @@
 }
 
 // Anschriftfeld mit dem Gläubiger der Kapitalerträge
-#place(top + left, dx: 20mm - 25mm, dy: 45mm - 20mm, box(width: 85mm, height: 45mm, {
+#place(top + left, dx: 20mm - spiegel.links, dy: 45mm - 20mm, box(width: 85mm, height: 45mm, {
   set block(spacing: 0pt)
   box(height: 17.7mm, align(bottom, pad(bottom: 2mm, text(size: 7pt, fill: muted, d.senderLine))))
   set par(leading: 0.5em)
   d.recipient.join(linebreak())
 }))
 
-#place(top + left, dx: 125mm - 25mm, dy: 50mm - 20mm, box(width: 75mm, {
+#let angaben = {
   set text(size: 8.5pt)
   grid(
     columns: (auto, 1fr),
@@ -84,9 +87,17 @@
     row-gutter: 2.2mm,
     ..d.meta.map(m => (text(fill: muted, m.label), align(right, m.value))).flatten()
   )
-}))
+}
+#if not spiegel.info-unten {
+  place(top + left, dx: spiegel.info-links - spiegel.links, dy: 50mm - 20mm, box(width: if spiegel.eigen { spiegel.info-breite } else { 75mm }, angaben))
+}
 
 #v(98.46mm - 20mm)
+
+#if spiegel.info-unten {
+  angaben
+  v(5mm)
+}
 
 // Aufbau nach Muster II: Titel, Art der Bescheinigung, Satz mit Gläubiger, Beschluss und Zahlungstag, dann die Zeilen
 #titel-h1(groesse: 16pt, semibold(d.title))

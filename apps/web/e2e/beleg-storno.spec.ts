@@ -575,7 +575,7 @@ test("Belegliste: die Suche steht auch unter 500 Belegen in der Adresse, ohne da
   // Je Buchstabe eine Pause: Die Adresse übernimmt erst „F“, dann „FI“. Das Fenster ist niedrig, das Feld steht unter dem
   // Rand: Die Seite bleibt, wo das Feld ist, statt nach jeder Pause nach oben zu springen
   await sperren();
-  await page.setViewportSize({ width: 1440, height: 400 });
+  await page.setViewportSize({ width: 1440, height: 280 });
   await feld.click();
   const hoehe = await page.evaluate(() => window.scrollY);
   expect(hoehe).toBeGreaterThan(0);

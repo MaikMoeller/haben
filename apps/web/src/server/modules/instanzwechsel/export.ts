@@ -67,6 +67,10 @@ export async function exportSettings(now = new Date()) {
         .select(auswahl(f.contactPersons))
         .from(schema.contactPersons)
         .orderBy(asc(schema.contactPersons.contactId), asc(schema.contactPersons.name), asc(schema.contactPersons.id));
+      const contactNotes = await tx
+        .select(auswahl(f.contactNotes))
+        .from(schema.contactNotes)
+        .orderBy(asc(schema.contactNotes.contactId), asc(schema.contactNotes.createdAt), asc(schema.contactNotes.id));
       const textBlocks = await tx.select(auswahl(f.textBlocks)).from(schema.textBlocks).orderBy(asc(schema.textBlocks.name), asc(schema.textBlocks.id));
       const ownAccounts = await tx.select(auswahl(f.ownAccounts)).from(schema.ownAccounts).orderBy(asc(schema.ownAccounts.account));
       // Das Austauschformat setzt einen eigenen Absender voraus. Die Absenderadresse der Instanz wird nie exportiert.
@@ -105,6 +109,7 @@ export async function exportSettings(now = new Date()) {
         bankverbindungen,
         contacts: contacts.map((contact) => ({ ...contact, tags: (tagsJeKontakt.get(contact.id) ?? []).map((tag) => tag.name) })),
         contactPersons,
+        contactNotes,
         textBlocks,
         ownAccounts,
         mail: mail ?? null,

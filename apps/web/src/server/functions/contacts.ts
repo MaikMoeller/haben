@@ -38,7 +38,7 @@ export const getContacts = createServerFn({ method: "GET" })
     }),
   )
   .handler(async ({ data }) => {
-    const [contacts, gesamt, tags] = await Promise.all([listContacts(data.archived, data.role, data.query, data.tags), contactCount(), listTags()]);
+    const [contacts, gesamt, tags] = await Promise.all([listContacts(data.archived, data.role, data.query, data.tags, true), contactCount(), listTags()]);
     const byContact = await tagsOfContacts(contacts.map((contact) => contact.id));
     return { contacts: contacts.map((contact) => ({ ...contact, tags: byContact.get(contact.id) ?? [] })), gesamt, tags };
   });

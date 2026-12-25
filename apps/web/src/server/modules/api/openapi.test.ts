@@ -51,6 +51,19 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(collect(doc.components, "$id")).toEqual([]);
   });
 
+  it("schreibt jedes Muster so, dass auch andere Sprachen es lesen: kein \\u{…}, das nur JavaScript kennt (#3498)", () => {
+    const muster = collect(doc, "pattern").filter((p) => typeof p === "string");
+    expect(muster.length).toBeGreaterThan(10);
+    expect(muster.filter((p) => p.includes("\\u{"))).toEqual([]);
+    const parameter = collect(doc.paths["/belege"], "parameters").flat() as { name: string; description?: string; schema: { pattern?: string } }[];
+    for (const name of ["buyerOrderReference", "despatchAdviceReference"]) {
+      const eintrag = parameter.find((p) => p.name === name);
+      expect(eintrag?.schema.pattern, name).toBe("^[^\\p{Cc}]*$");
+      // Was das Muster nicht sagt, sagt die Beschreibung
+      expect(JSON.stringify(eintrag), name).toContain("unsichtbare Formatzeichen");
+    }
+  });
+
   it("nennt die Instanzsperre bei 403 für jede schreibende Methode, auch bei eigenen Fehlern", () => {
     for (const route of routes) {
       const op = (doc.paths[route.path] as Record<string, { responses: { 403: { description: string } } }>)[route.method.toLowerCase()]!;
@@ -67,7 +80,7 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
       post: {
         security: [{ token: ["artikel:schreiben"] }],
         requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/ArticleCreate" } } } },
-        responses: { 422: { description: "Die Einheit ist in Haben nicht bekannt" } },
+        responses: { 422: { description: "Die Einheit ist in Haben nicht bekannt, oder Pflichtfelder stehen ohne Artikelnummer da" } },
       },
     });
     expect(doc.paths["/artikel/{id}"]).toMatchObject({
@@ -75,15 +88,25 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
       patch: {
         security: [{ token: ["artikel:schreiben"] }],
         requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/ArticlePatch" } } } },
-        responses: { 422: { description: "Die Einheit ist in Haben nicht bekannt oder der neue Einzelpreis liegt unter einem festen Kundenrabatt" } },
+        responses: {
+          422: {
+            description:
+              "Die Einheit ist in Haben nicht bekannt, der neue Einzelpreis liegt unter einem festen Kundenrabatt, oder Pflichtfelder stehen ohne Artikelnummer da",
+          },
+        },
       },
     });
     expect(doc.components.schemas.ArticleCreate).toMatchObject({
       additionalProperties: false,
       required: ["description", "unit", "unitPrice", "taxRate"],
       // Bis 2^53 wie jede Cent-Spalte, nicht mehr 32 Bit (#2587)
-      properties: { unitPrice: { type: "integer", maximum: Number.MAX_SAFE_INTEGER } },
+      properties: {
+        unitPrice: { type: "integer", maximum: Number.MAX_SAFE_INTEGER },
+        requiredFields: { type: "array", items: { type: "string" }, maxItems: 10, default: [] },
+      },
     });
+    // Ohne Vorgabe: Ein PATCH ohne das Feld lässt die Pflichtfelder stehen (#1142)
+    expect(doc.components.schemas.ArticlePatch).not.toHaveProperty("properties.requiredFields.default");
     expect(doc.components.schemas.ArticlePatch).toMatchObject({ additionalProperties: false });
     expect(doc.components.schemas.ArticlePatch).not.toHaveProperty("required");
   });

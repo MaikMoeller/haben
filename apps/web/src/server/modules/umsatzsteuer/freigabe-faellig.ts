@@ -95,14 +95,18 @@ async function gesperrtIn(tx: Tx): Promise<Gesperrt> {
  * Was an fälligen Freigaben aussteht, als Warnung, ohne zu buchen: für den Lesezugriff der Steuerberatung und die
  * KI-Werkzeuge zur Voranmeldung (Entscheidung von Thomas, #2231: ein Lesewerkzeug bucht nichts).
  */
-export async function ausstehendeFreigaben(heute: string): Promise<PreflightIssue[]> {
+export async function ausstehendeFreigaben(heute: string, meldung = true): Promise<PreflightIssue[]> {
   let n = 0;
   for (const id of await kandidaten(db, vorjahrVon(heute), heute)) if (await steht(id, heute)) n += 1;
   if (n === 0) return [];
   return [
     {
       tone: "warn",
-      text: `${n} fällige ${n === 1 ? "Umbuchung vom Zwischenkonto steht" : "Umbuchungen vom Zwischenkonto stehen"} noch aus; ihre Steuer fehlt in der Voranmeldung, bis der stündliche Lauf sie bucht oder der Inhaber die Voranmeldung öffnet.`,
+      text: `${n} fällige ${n === 1 ? "Umbuchung vom Zwischenkonto steht" : "Umbuchungen vom Zwischenkonto stehen"} noch aus; ihre Steuer fehlt ${
+        meldung
+          ? "in der Voranmeldung, bis der stündliche Lauf sie bucht oder der Inhaber die Voranmeldung öffnet"
+          : "in den Zahlen, bis der stündliche Lauf sie bucht"
+      }.`,
       link: "/belege",
       belegFilter: "gebucht",
     },
@@ -156,6 +160,7 @@ export async function kuenftigeFreigaben(von: string, bis: string, heute: string
       text: `${n === 1 ? "Ein Beleg wartet" : `${n} Belege warten`} auf die Umbuchung vom Zwischenkonto an einem Tag in diesem Zeitraum; Haben bucht sie an diesem Tag, bis dahin fehlt ihre Steuer in den Kennzahlen.`,
       link: "/belege",
       belegFilter: "gebucht",
+      kenntnis: true,
     },
   ];
 }

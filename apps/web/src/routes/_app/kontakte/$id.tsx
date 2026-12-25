@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { z } from "zod/mini";
 import { ContactForm } from "../../../components/ContactForm.tsx";
 import { ContactHistory } from "../../../components/ContactHistory.tsx";
+import { ContactNotes } from "../../../components/ContactNotes.tsx";
 import { ContactPersonsCard } from "../../../components/ContactPersonsCard.tsx";
 import { DeleteContactButton } from "../../../components/DeleteContactButton.tsx";
 import { LieferanschriftenCard } from "../../../components/LieferanschriftenCard.tsx";
@@ -24,6 +25,7 @@ import { getBankverbindungAuswahl } from "../../../server/functions/bankverbindu
 import { getMarkenprofilAuswahl } from "../../../server/functions/markenprofile.ts";
 import { getKontaktVorgaben } from "../../../server/functions/company.ts";
 import { archiveContact, getContactDetail, getContactHistory } from "../../../server/functions/contacts.ts";
+import { getContactNotes } from "../../../server/functions/contact-notes.ts";
 import { getContactPersons } from "../../../server/functions/contact-persons.ts";
 import { getCustomerNumbering } from "../../../server/functions/invoices.ts";
 import { getContactServiceSummary } from "../../../server/functions/leistungen.ts";
@@ -41,10 +43,11 @@ export const Route = createFileRoute("/_app/kontakte/$id")({
   }),
   loaderDeps: ({ search }) => ({ jahr: search.jahr }),
   loader: async ({ params, deps }) => {
-    const [detail, mandates, personen, history, ustid, kreise, service, bankverbindungen, rabatte, vorgaben, markenprofile] = await Promise.all([
+    const [detail, mandates, personen, notizen, history, ustid, kreise, service, bankverbindungen, rabatte, vorgaben, markenprofile] = await Promise.all([
       getContactDetail({ data: params.id }),
       getMandates({ data: params.id }),
       getContactPersons({ data: params.id }),
+      getContactNotes({ data: params.id }),
       getContactHistory({ data: { id: params.id, year: deps.jahr } }),
       getUstIdBestaetigungen({ data: params.id }),
       getCustomerNumbering({ data: { contactId: params.id } }),
@@ -54,7 +57,7 @@ export const Route = createFileRoute("/_app/kontakte/$id")({
       getKontaktVorgaben(),
       getMarkenprofilAuswahl(),
     ]);
-    return { ...detail, ...mandates, ...personen, history, ustid, kreise, service, bankverbindungen, rabatte, ...vorgaben, markenprofile };
+    return { ...detail, ...mandates, ...personen, ...notizen, history, ustid, kreise, service, bankverbindungen, rabatte, ...vorgaben, markenprofile };
   },
   head: ({ loaderData }) => ({
     meta: [{ title: tabTitel(loaderData?.contact.name ?? "Kontakt") }],
@@ -68,7 +71,8 @@ export const Route = createFileRoute("/_app/kontakte/$id")({
 });
 
 function ContactPage() {
-  const { contact, deletable, tags, allTags, history, service, bankverbindungen, markenprofile, kleinunternehmer, firmenZahlungsziel } = Route.useLoaderData();
+  const { contact, deletable, notes, tags, allTags, history, service, bankverbindungen, markenprofile, kleinunternehmer, firmenZahlungsziel } =
+    Route.useLoaderData();
   const { bestaetigen } = Route.useSearch();
   const router = useRouter();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -146,6 +150,7 @@ function ContactPage() {
         />
         <ContactCards nachSpeichern={pruefen} onNachSpeichernErledigt={() => setPruefen(false)} />
       </div>
+      <ContactNotes key={contact.id} contactId={contact.id} notes={notes} />
       <ContactHistory contactId={contact.id} isCustomer={contact.isCustomer} isSupplier={contact.isSupplier} history={history} />
     </>
   );

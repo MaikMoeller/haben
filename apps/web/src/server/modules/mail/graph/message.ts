@@ -26,6 +26,12 @@ function recipients(list: string): Recipient[] {
     });
 }
 
+/** Warum Microsoft 365 Anhänge dieser Größe nicht annimmt; sonst null */
+export function graphSizeProblem(bytes: number): string | null {
+  if (bytes <= MAX_ATTACHMENT_BYTES) return null;
+  return `Die Anhänge (${megabytes(bytes)} MB) sind für den Versand über Microsoft 365 zu groß (höchstens ${megabytes(MAX_ATTACHMENT_BYTES)} MB). Verkleinere die Anhänge oder verwende SMTP.`;
+}
+
 function megabytes(bytes: number): string {
   return (bytes / 1_048_576).toLocaleString("de-DE", { maximumFractionDigits: 1 });
 }
@@ -40,12 +46,8 @@ export function buildSendMailBody(mail: OutgoingMail) {
     contentType: a.contentType,
     bytes: typeof a.content === "string" ? Buffer.from(a.content) : a.content,
   }));
-  const total = attachments.reduce((sum, a) => sum + a.bytes.length, 0);
-  if (total > MAX_ATTACHMENT_BYTES) {
-    throw new MailError(
-      `Die Anhänge (${megabytes(total)} MB) sind für den Versand über Microsoft 365 zu groß (höchstens ${megabytes(MAX_ATTACHMENT_BYTES)} MB). Verkleinere die Anhänge oder verwende SMTP.`,
-    );
-  }
+  const problem = graphSizeProblem(attachments.reduce((sum, a) => sum + a.bytes.length, 0));
+  if (problem) throw new MailError(problem);
   return {
     message: {
       subject: mail.subject,

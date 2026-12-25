@@ -136,7 +136,7 @@ export const INVOICE_ATTACHMENT_ROUTES: ApiRoute[] = [
     description:
       `Nur solange Entwurf, etwa ein Leistungsnachweis oder Prüfbericht. Wie beim Upload im Editor: nur PDF, höchstens ${MAX_INVOICE_ATTACHMENTS} je Rechnung, ` +
       "mit dem Festschreiben gesperrt und versiegelt. Dieselbe Datei ein zweites Mal liefert den vorhandenen Anhang mit 200. " +
-      "Welche Anhänge mit der E-Mail gehen, wählt man beim Versand in Haben; POST /rechnungen/{id}/festschreiben mit senden schickt sie nicht mit.",
+      "Welche Anhänge mit der E-Mail gehen, wählt man beim Versand in Haben; POST /rechnungen/{id}/festschreiben mit senden schickt sie nur mit anhaenge mit.",
     requestBody: "InvoiceAttachmentUpload",
     multipart: { limit: UPLOAD_LIMIT, fields: ["datei"], mediaTypes: ["application/pdf"], formats: "PDF" },
     responses: {

@@ -38,7 +38,7 @@ const contactPersons = [
   person("nord", "std"),
   person("chefin", "std", false, true),
 ];
-const articles = [{ number: "W-100", description: "Wartung", detail: "", descriptionEn: "Maintenance", detailEn: "" }];
+const articles = [{ number: "W-100", description: "Wartung", detail: "", descriptionEn: "Maintenance", detailEn: "", requiredFields: [] }];
 
 /** Eine Vorlage mit Formular- und Positionsstand; `hook()` rendert neu, wie React nach jedem Update */
 function vorlage(gespeichert: boolean, kleinunternehmer = false) {

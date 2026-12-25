@@ -38,7 +38,7 @@ export function SteuerRuecklageKarte({ bericht, heute, rolle }: { bericht: Steue
       </p>
       {ergebnis && satz !== null && (
         <>
-          <Ergebnis bericht={bericht} ergebnis={ergebnis} />
+          <Ergebnis fehlt={ergebnis.fehlt} />
           <div className="liq-ruecklage">
             <Rechnung bericht={bericht} ergebnis={ergebnis} satz={satz} heute={heute} />
             <Konten bericht={bericht} fehlt={ergebnis.fehlt} rolle={rolle} />
@@ -51,22 +51,17 @@ export function SteuerRuecklageKarte({ bericht, heute, rolle }: { bericht: Steue
   );
 }
 
-/** Zusatz zum Ergebnis, wenn Umsatzsteuer früherer Zeiträume darin fehlt */
-const ohneZeitraeume = ({ umsatzsteuer: { fehlen } }: SteuerRuecklageBericht) =>
-  fehlen.length > 0 ? `ohne die Umsatzsteuer für ${periodsLabel(fehlen)}` : undefined;
-
 /** „Gedeckt“ oder „Es fehlen …“; ohne bekannten Kontostand steht unter den Konten, was zu tun ist */
-function Ergebnis({ bericht, ergebnis }: { bericht: SteuerRuecklageBericht; ergebnis: Ruecklage }) {
-  if (ergebnis.fehlt === null) return null;
-  const ohne = ohneZeitraeume(bericht);
+function Ergebnis({ fehlt }: Pick<Ruecklage, "fehlt">) {
+  if (fehlt === null) return null;
   return (
     <p className="liq-ruecklage-ergebnis" style={{ margin: 0 }}>
-      {ergebnis.fehlt > 0 ? (
-        <Status tone="warn" emphasis="notice" inline detail={ohne}>
-          Es fehlen {formatEuro(ergebnis.fehlt)}
+      {fehlt > 0 ? (
+        <Status tone="warn" emphasis="notice" inline>
+          Es fehlen {formatEuro(fehlt)}
         </Status>
       ) : (
-        <Status tone={ohne ? "neutral" : "ok"} inline detail={ohne}>
+        <Status tone="ok" inline>
           Gedeckt
         </Status>
       )}
@@ -85,7 +80,7 @@ function Zeile({ name, betrag, stand = false }: { name: ReactNode; betrag: Cents
 }
 
 function Rechnung({ bericht, ergebnis, satz, heute }: { bericht: SteuerRuecklageBericht; ergebnis: Ruecklage; satz: BasisPoints; heute: string }) {
-  const { jahr, gewinn, gezahlt, umsatzsteuer } = bericht;
+  const { jahr, gewinn, gezahlt, umsatzsteuer, sondervorauszahlungen } = bericht;
   return (
     <ScrollTable className="report-table" aria-label="Zurückzulegen">
       <tbody>
@@ -94,6 +89,9 @@ function Rechnung({ bericht, ergebnis, satz, heute }: { bericht: SteuerRuecklage
         <Zeile name={`Gezahlte Vorauszahlungen ${jahr}`} betrag={-gezahlt} />
         <Zeile name="Noch für die Einkommensteuer" betrag={ergebnis.einkommensteuer} />
         <Zeile name={umsatzsteuer.bis ? `Offene Umsatzsteuer bis ${periodLabel(umsatzsteuer.bis)}` : "Offene Umsatzsteuer"} betrag={umsatzsteuer.betrag} />
+        {sondervorauszahlungen.map((s) => (
+          <Zeile key={s.jahr} name={`USt-Sondervorauszahlung ${s.jahr}`} betrag={s.betrag} />
+        ))}
       </tbody>
       <tfoot>
         <Zeile name="Zurückzulegen" betrag={ergebnis.bedarf} />
@@ -135,11 +133,11 @@ function Konten({ bericht, fehlt, rolle }: { bericht: SteuerRuecklageBericht; fe
 
 /** Was die Schätzung nicht weiß, das Wichtigste zuerst */
 export function ruecklageHinweise({ jahr, gezahlt, keineVorauszahlungen, gewerbe, umsatzsteuer, konten, ergebnis }: SteuerRuecklageBericht): string[] {
-  const { fehlen, bis, laufendAb, befreitBis, befreit } = umsatzsteuer;
+  const { ohneVoranmeldung, laufendAb, befreitBis, befreit } = umsatzsteuer;
   return [
-    ...(fehlen.length > 0
+    ...(ohneVoranmeldung.length > 0
       ? [
-          `Die Umsatzsteuer für ${periodsLabel(fehlen)} ist nicht eingerechnet, weil die Voranmeldung noch fehlt.${bis ? ` Ohne Abgabe zählt hier nur der letzte abgelaufene Zeitraum bis ${periodLabel(bis)}.` : ""}`,
+          `Die Umsatzsteuer für ${periodsLabel(ohneVoranmeldung)} ist nach deinen Buchungen eingerechnet, weil die Voranmeldung noch fehlt. Schon anders abgegeben und bezahlt? Vermerke beides unter Umsatzsteuer.`,
         ]
       : []),
     ...(laufendAb ? [`Die Umsatzsteuer ab ${periodLabel(laufendAb)} ist noch nicht eingerechnet, weil der Zeitraum noch läuft.`] : []),
@@ -164,7 +162,7 @@ function Hinweise({ bericht, rolle }: { bericht: SteuerRuecklageBericht; rolle: 
       {ruecklageHinweise(bericht).map((h, i) => (
         <li key={h}>
           {h}
-          {i === 0 && bericht.umsatzsteuer.fehlen.length > 0 && siehtSeite(rolle, "/umsatzsteuer") && (
+          {i === 0 && bericht.umsatzsteuer.ohneVoranmeldung.length > 0 && siehtSeite(rolle, "/umsatzsteuer") && (
             <>
               {" "}
               <Link to="/umsatzsteuer">Zur Voranmeldung</Link>
@@ -196,8 +194,7 @@ export function ruecklageMeldung(satz: BasisPoints | null, bericht: SteuerRueckl
   if (satz === null) return "Prozentsatz entfernt.";
   const { ergebnis } = bericht;
   if (!ergebnis) return "Prozentsatz gespeichert.";
-  const ohne = ohneZeitraeume(bericht);
-  return `Prozentsatz gespeichert. ${ergebnisText(ergebnis)}${ohne ? `, ${ohne}` : ""}.`;
+  return `Prozentsatz gespeichert. ${ergebnisText(ergebnis)}.`;
 }
 
 function SatzForm({ bericht }: { bericht: SteuerRuecklageBericht }) {

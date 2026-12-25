@@ -306,7 +306,7 @@ describe.skipIf(!testDatabaseUrl)("Zahlungen ans Finanzamt einfrieren (Postgres,
   }, 60_000);
 
   /** Wie novemberGezahlt, aber ohne Bezug zugeordnet: Die Zahlung trifft den Posten November genau und gehört so zu seinem Zeitraum */
-  async function novemberOhneBezug() {
+  async function novemberOhneBezug(abgegeben = true) {
     await reset("SKR03", "soll");
     await rechnung("2025-11-10", 100_000, "BER");
     await beleg("2025-11-12", 50_000);
@@ -316,7 +316,7 @@ describe.skipIf(!testDatabaseUrl)("Zahlungen ans Finanzamt einfrieren (Postgres,
       ["Beratung", 190, 0],
       ["Photovoltaik", 0, 95],
     ]);
-    await senden(2025);
+    if (abgegeben) await senden(2025);
     return november;
   }
 
@@ -348,6 +348,32 @@ describe.skipIf(!testDatabaseUrl)("Zahlungen ans Finanzamt einfrieren (Postgres,
       ["Photovoltaik", 0, 95],
     ]);
   }, 60_000);
+
+  it.each([
+    ["nach der Abgabe, neu gezahlt mit Bezug", true, true],
+    ["nach der Abgabe, neu gezahlt ohne Bezug", true, false],
+    ["vor der Abgabe, neu gezahlt mit Bezug", false, true],
+  ])(
+    "zurückgegebene Lastschrift %s: Die Betriebe tragen ihre Zahllast einmal, das Jahr der Lastschrift bleibt gleich (#1629)",
+    async (_, abgegeben, mitBezug) => {
+      const november = await novemberOhneBezug(abgegeben);
+      const ohneBezug = async (datum: string, amount: number) =>
+        bank.allocate(actor, { kind: "ustVorauszahlung", transactionId: await umsatz(datum, amount), amount });
+      await ohneBezug("2026-01-20", 9_500);
+      if (mitBezug) await zahlung(november, "2026-01-27", -9_500);
+      else await ohneBezug("2026-01-27", -9_500);
+      expect(betriebe(await ergebnis(2025))).toEqual([
+        ["Beratung", 190, 0],
+        ["Photovoltaik", 0, 95],
+      ]);
+      // Rückgabe und neue Zahlung heben sich beim Rückfall-Betrieb auf
+      expect(betriebe(await ergebnis(2026))).toEqual([
+        ["Beratung", 95, 95],
+        ["Photovoltaik", 0, 0],
+      ]);
+    },
+    60_000,
+  );
 
   it("ohne eingeschaltete Betriebe schreibt die Abgabe den Schlüssel nicht", async () => {
     await novemberGezahlt();

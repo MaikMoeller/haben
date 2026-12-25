@@ -11,6 +11,7 @@ import {
   vatPosten,
   vatPostenFaelligkeit,
   vatPostenLabel,
+  vatPostenOhneRueckgaben,
   vatPostenStand,
   type FiledVatReturn,
   type VatPayment,
@@ -138,6 +139,51 @@ describe("Stand der Posten", () => {
     const berichtigt: FiledVatReturn = { id: "b", year: 2026, month: 10, kz83: 1_000_00, correctsId: "okt", abgabeTag: "2026-11-20" };
     const stand = vatPostenStand(vatPosten([oktober, berichtigt], faellig()), [zahlung("z", -1_234_56, "2026-11-10")]).posten;
     expect(stand.find((p) => p.vatReturnId === "b")).toMatchObject({ betrag: -234_56, offen: -234_56 });
+  });
+});
+
+describe("Zurückgegebene Lastschriften", () => {
+  const posten = vatPosten([oktober], faellig());
+  const stand = (...payments: VatPayment[]) => {
+    const { posten: p, ohneBezug } = vatPostenOhneRueckgaben(posten, payments);
+    return { offen: p[0]!.offen, ohneBezug: ohneBezug.map((z) => z.id) };
+  };
+  const lastschrift = zahlung("z", -1_234_56, "2026-11-10");
+  const rueckgabe = zahlung("r", 1_234_56, "2026-11-13", null);
+
+  it("machen den damit bezahlten Posten wieder offen, bis er neu bezahlt ist", () => {
+    expect(vatPostenStand(posten, [lastschrift, rueckgabe]).posten[0]!.offen).toBe(0);
+    expect(stand(lastschrift, rueckgabe)).toEqual({ offen: 1_234_56, ohneBezug: [] });
+    expect(stand(rueckgabe, { ...lastschrift, vatReturnId: null })).toEqual({ offen: 1_234_56, ohneBezug: [] });
+    expect(stand(lastschrift, rueckgabe, zahlung("neu", -1_234_56, "2026-11-20", null))).toEqual({ offen: 0, ohneBezug: [] });
+  });
+
+  it("sagen, welchen Posten eine zurückgegebene Zahlung ausgeglichen hatte, auch wenn er wieder bezahlt ist", () => {
+    const ohneBezug = { ...lastschrift, vatReturnId: null };
+    const neu = zahlung("neu", -1_234_56, "2026-11-20");
+    const zurueck = (...payments: VatPayment[]) => [...vatPostenOhneRueckgaben(posten, payments).zurueckgegeben].map(([id, p]) => [id, p.vatReturnId]);
+    expect(zurueck(ohneBezug, rueckgabe, neu)).toEqual([["z", "okt"]]);
+    expect(zurueck(ohneBezug, neu)).toEqual([]);
+    // Eine Zahlung, die keinen Posten traf
+    expect(zurueck(zahlung("a", -950_00, "2026-11-02", null), zahlung("r", 950_00, "2026-11-03", null))).toEqual([]);
+  });
+
+  it("heben eine Zahlung ohne Posten auf, jede nur eine", () => {
+    const ohnePosten = (id: string, amount: number, tag: string) => zahlung(id, amount, tag, null);
+    expect(stand(ohnePosten("a", -950_00, "2026-10-30"), ohnePosten("b", -950_00, "2026-11-02"), ohnePosten("r", 950_00, "2026-11-03")).ohneBezug).toEqual([
+      "a",
+    ]);
+    // Zwei gleiche Zahlungen, beide zurück
+    const zweimal = [ohnePosten("a", -950_00, "2026-10-30"), ohnePosten("b", -950_00, "2026-11-02"), ohnePosten("r1", 950_00, "2026-11-03")];
+    expect(stand(...zweimal, ohnePosten("r2", 950_00, "2026-11-04")).ohneBezug).toEqual([]);
+  });
+
+  it("nur bei genau gleichem Betrag und einer früheren Zahlung; eine erwartete Erstattung bleibt beim Posten", () => {
+    expect(stand(lastschrift, { ...rueckgabe, amount: 1_000_00 })).toEqual({ offen: 0, ohneBezug: ["r"] });
+    expect(stand(lastschrift, { ...rueckgabe, bookingDate: "2026-11-09" })).toEqual({ offen: 0, ohneBezug: ["r"] });
+    const november: FiledVatReturn = { ...oktober, id: "nov", month: 11, kz83: -1_234_56, abgabeTag: "2026-12-09" };
+    const mitErstattung = vatPostenOhneRueckgaben(vatPosten([oktober, november], faellig()), [lastschrift, { ...rueckgabe, bookingDate: "2026-12-15" }]);
+    expect(mitErstattung.posten.map((p) => p.offen)).toEqual([0, 0]);
   });
 });
 

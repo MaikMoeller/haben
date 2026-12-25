@@ -67,8 +67,9 @@ export function invoiceForDate(
       unit: line.unit as UnitLabel,
       unitPrice: line.unitPrice,
       taxRate: line.taxRate as 1900 | 700 | 0,
-      // Vorlagen von vor dem Feld haben kein Kennzeichen
+      // Vorlagen von vor den Feldern haben kein Kennzeichen und keinen Anteil
       arbeitskosten: line.arbeitskosten ?? false,
+      arbeitsanteil: line.arbeitsanteil ?? null,
       kost1Id: line.kost1Id,
       kost2Id: line.kost2Id,
       ...lineLayout(line),

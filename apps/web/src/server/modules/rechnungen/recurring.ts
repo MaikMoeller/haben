@@ -14,25 +14,26 @@ import { ohneEuKunde } from "../../../lib/eu-kunde.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { hatKostenstellenwahl, pruefeVorlagenKostenstellen } from "./recurring-cost-centers.ts";
-import { RecurringError } from "./recurring-error.ts";
+import { pflichtfeldIssues } from "./pflichtfeld-pruefung.ts";
 import { planRecurringRun } from "./recurring-schedule.ts";
 import { recurringInputSchema, type recurringPatchSchema, type RecurringInput } from "./recurring-schema.ts";
 import { rechnungenZurVorlage } from "./recurring-termin.ts";
 import { contactPersonProblem, contactRoleProblem, loadCompany, markenprofilProblem } from "../stammdaten/index.ts";
 import { effectivePriceMode } from "./draft-schema.ts";
-import { createDraft } from "./invoice-drafts.ts";
+import { removeFiles, unusedFiles } from "./attachment-store.ts";
 import { finalizeInvoice } from "./invoice-finalize.ts";
 import { sendInvoiceMailWithTemplate } from "./invoice-mail.ts";
+import { createRecurringDraft, recurringAttachmentFiles } from "./recurring-attachments.ts";
+import { RecurringChanged, RecurringConflict, RecurringError } from "./recurring-error.ts";
 import { MailError } from "../mail/index.ts";
 import { outgoingTaxColumns } from "./tax-details.ts";
 import type { UmsatzStand } from "./umsatzgrenze.ts";
 
 export { invoiceForDate } from "./recurring-invoice-for-date.ts";
+export { RecurringConflict, RecurringError } from "./recurring-error.ts";
 export { recurringInputSchema, type RecurringInput } from "./recurring-schema.ts";
 
 export type RecurringInvoice = typeof schema.recurringInvoices.$inferSelect;
-
-export class RecurringConflict extends RecurringError {}
 
 /** Wer die Rechnungen eines Laufs im Audit-Log angelegt hat */
 export const RECURRING_ACTOR = "system:wiederkehrend";
@@ -118,6 +119,13 @@ async function checkAnsprechpartner(tx: Tx, contactId: string, person: string | 
   if (problem) throw new RecurringError(problem, { felder: ["contactPersonId"] });
 }
 
+/** Zum Festschreiben braucht jede Position ihre Pflichtfelder (#1142), sonst bliebe jede Rechnung daraus als Entwurf stehen */
+async function checkPflichtfelder(tx: Tx, { active, mode, lines, groupedNumbering }: Pick<RecurringInvoice, "active" | "mode" | "lines" | "groupedNumbering">) {
+  if (!active || mode !== "festschreiben") return;
+  const issues = await pflichtfeldIssues(tx, lines, groupedNumbering);
+  if (issues.length > 0) throw new RecurringError(`${issues.join(", ")}.`, { felder: ["lines"] });
+}
+
 export async function createRecurring(actor: string, input: RecurringInput): Promise<RecurringInvoice> {
   return withActor(actor, async (tx) => {
     const row = values(input);
@@ -125,6 +133,7 @@ export async function createRecurring(actor: string, input: RecurringInput): Pro
     await checkProfil(tx, row.letterheadProfileId);
     await checkAnsprechpartner(tx, row.contactId, row.contactPersonId);
     await pruefeVorlagenKostenstellen(tx, row.lines);
+    await checkPflichtfelder(tx, row);
     const [created] = await tx.insert(schema.recurringInvoices).values(row).returning();
     return created!;
   });
@@ -173,7 +182,10 @@ async function saveRecurringUpdate(actor: string, id: string, changes: (previous
     if (row.contactId !== undefined && row.contactId !== previous.contactId) await checkCustomer(tx, row.contactId);
     if (row.letterheadProfileId && row.letterheadProfileId !== previous.letterheadProfileId) await checkProfil(tx, row.letterheadProfileId);
     await checkAnsprechpartner(tx, row.contactId ?? previous.contactId, row.contactPersonId, previous.contactPersonId);
-    if (row.lines) await pruefeVorlagenKostenstellen(tx, row.lines, previous.lines);
+    if (row.lines) {
+      await pruefeVorlagenKostenstellen(tx, row.lines, previous.lines);
+      await checkPflichtfelder(tx, { ...previous, ...row, lines: row.lines });
+    }
     // Unveränderter Termin: Ankertag behalten, sonst würde aus dem Monatsletzten nach dem Speichern am 30.11. der 30.
     // Nur bei Monaten: Wochenläufe schieben den Termin, nicht den Ankertag
     const nextDate = row.nextDate ?? previous.nextDate;
@@ -232,19 +244,23 @@ export async function importRecurringPaused(tx: Tx, input: ImportedRecurring): P
 
 /** Löschen nur, solange keine Rechnung daraus entstanden ist; sonst deaktivieren */
 export async function deleteRecurring(actor: string, id: string): Promise<boolean> {
-  return withActor(actor, async (tx) => {
+  const unused = await withActor(actor, async (tx) => {
     // Der Fremdschlüssel sperrt dieselbe Zeile beim Anlegen einer Rechnung.
     const [previous] = await tx
       .select({ id: schema.recurringInvoices.id })
       .from(schema.recurringInvoices)
       .where(eq(schema.recurringInvoices.id, id))
       .for("update");
-    if (!previous) return false;
+    if (!previous) return null;
     const [used] = await tx.select({ id: schema.invoices.id }).from(schema.invoices).where(eq(schema.invoices.recurringId, id)).limit(1);
     if (used) throw new RecurringConflict("Aus der Vorlage sind schon Rechnungen entstanden. Deaktiviere sie stattdessen.");
+    const files = await recurringAttachmentFiles(tx, id);
     await tx.delete(schema.recurringInvoices).where(eq(schema.recurringInvoices.id, id));
-    return true;
+    return unusedFiles(tx, files);
   });
+  if (!unused) return false;
+  await removeFiles(unused);
+  return true;
 }
 
 export interface RunResult {
@@ -261,8 +277,15 @@ function describe(error: unknown): string {
   return message ?? reportInternalError("Wiederkehrende Rechnung", error);
 }
 
-async function runOne(recurring: RecurringInvoice, today: string, umsatzStand: UmsatzStand, result: RunResult): Promise<void> {
-  let lastError: string | null = null;
+/** Legt die fälligen Termine einer Vorlage an; `earlierError` ist die Meldung eines Durchgangs, den eine Änderung an ihr unterbrochen hat */
+async function runOne(
+  recurring: RecurringInvoice,
+  today: string,
+  umsatzStand: UmsatzStand,
+  result: RunResult,
+  earlierError: string | null = null,
+): Promise<void> {
+  let lastError = earlierError;
   const company = await loadCompany();
   const { dates, nextDate, active, calendarError } = planRecurringRun(recurring, today, company.bundesland);
   const rechnungAm = await rechnungenZurVorlage(recurring, company, today);
@@ -275,12 +298,12 @@ async function runOne(recurring: RecurringInvoice, today: string, umsatzStand: U
     const rechnung = await rechnungAm(date);
     let draftId: string;
     try {
-      const draft = await createDraft(RECURRING_ACTOR, rechnung, { recurringId: recurring.id, recurringDate: date });
-      draftId = draft.id;
+      draftId = await createRecurringDraft(RECURRING_ACTOR, recurring, date, rechnung);
       result.created++;
     } catch (error) {
       // Gleichzeitiger Lauf hat den Termin schon angelegt
       if (isUniqueViolation(error, "invoices_recurring_date")) continue;
+      if (error instanceof RecurringChanged) return runChanged(recurring.id, today, umsatzStand, result, lastError);
       throw error;
     }
     if (recurring.mode === "festschreiben") {
@@ -295,7 +318,7 @@ async function runOne(recurring: RecurringInvoice, today: string, umsatzStand: U
       }
       if (recurring.sendByMail) {
         try {
-          const sent = await sendInvoiceMailWithTemplate(RECURRING_ACTOR, draftId);
+          const sent = await sendInvoiceMailWithTemplate(RECURRING_ACTOR, draftId, true);
           if (sent.ok) result.mailed++;
           else throw new MailError(sent.error ?? "unbekannter Fehler");
         } catch (error) {
@@ -318,6 +341,17 @@ async function runOne(recurring: RecurringInvoice, today: string, umsatzStand: U
       .set({ nextDate, active: active ? sql`${r.active}` : false, lastRunAt: new Date(), lastError })
       .where(eq(r.id, recurring.id)),
   );
+}
+
+/**
+ * Jemand hat die Vorlage gespeichert, während der Lauf sie bearbeitet: Der Rest entsteht mit dem neuen Stand, schon angelegte
+ * Termine überspringt runOne. Ist sie pausiert oder nicht mehr fällig, bleibt nur die Meldung des Durchgangs an ihr stehen.
+ */
+async function runChanged(id: string, today: string, umsatzStand: UmsatzStand, result: RunResult, lastError: string | null): Promise<void> {
+  const r = schema.recurringInvoices;
+  const [current] = await db.select().from(r).where(eq(r.id, id));
+  if (current?.active && current.nextDate <= today) return runOne(current, today, umsatzStand, result, lastError);
+  if (lastError) await withActor(RECURRING_ACTOR, (tx) => tx.update(r).set({ lastRunAt: new Date(), lastError }).where(eq(r.id, id)));
 }
 
 /**

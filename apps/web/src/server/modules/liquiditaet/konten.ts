@@ -46,12 +46,19 @@ export interface Kontostaende {
 /** Zählt zum Startstand der Vorschau: alle Konten außer Rücklagen */
 const imBestand = (k: Pick<Kontostand, "zweck">): boolean => k.zweck !== "ruecklage";
 
+type Konto = Awaited<ReturnType<typeof listAccounts>>[number];
+
+/** Stand des Kontos und der Tag des letzten Imports, zu dem er gehört; null, wo keiner bekannt ist */
+export const kontoStand = (a: Konto): { stand: Cents | null; datum: string | null } => ({
+  stand: a.purpose === "zahlungsdienstleister" ? a.providerBalance : bankkontoStand(a),
+  datum: a.lastImport?.periodTo ?? null,
+});
+
 export async function kontostaende(heute: string): Promise<Kontostaende> {
   // Ein stillgelegtes Konto (#2899) ist aufgelöst: Sein Stand bleibt alt und gehört nicht mehr zum Bestand
   const accounts = (await listAccounts()).filter((a) => a.purpose !== "privat" && !a.closedOn);
   const konten = accounts.map((a): Kontostand => {
-    const datum = a.lastImport?.periodTo ?? null;
-    const stand = a.purpose === "zahlungsdienstleister" ? a.providerBalance : bankkontoStand(a);
+    const { stand, datum } = kontoStand(a);
     return {
       id: a.id,
       name: a.name,

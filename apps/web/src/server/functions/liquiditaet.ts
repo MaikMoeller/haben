@@ -1,7 +1,7 @@
 import { ALLE_KUNDEN, HORIZONT_KEYS, inCents, MINDESTBESTAND_MAX, SZENARIO_TAGE_MAX } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { liquiditaetsvorschau, mindestbestandWarnung, steuerRuecklageBericht } from "../modules/liquiditaet/index.ts";
+import { liquiditaetsRueckblick, liquiditaetsvorschau, mindestbestandWarnung, steuerRuecklageBericht } from "../modules/liquiditaet/index.ts";
 import { ruecklageSatzSchema, setLiquiditaetLohn, setLiquiditaetZahlungsverhalten, setMindestbestand, setRuecklageSatz } from "../modules/stammdaten/index.ts";
 import { authMiddleware, readMiddleware } from "../middleware.ts";
 import { today } from "../today.ts";
@@ -21,6 +21,12 @@ export const getLiquiditaet = createServerFn({ method: "GET" })
     }),
   )
   .handler(({ data: { horizont, ...optionen } }) => liquiditaetsvorschau(today(), horizont, optionen));
+
+/** Rückblick (#2539): eine Momentaufnahme gegen den tatsächlichen Verlauf; ohne `aufnahme` eine von vor vier Wochen. Liest nur */
+export const getLiquiditaetsRueckblick = createServerFn({ method: "GET" })
+  .middleware([readMiddleware])
+  .validator(z.object({ aufnahme: z.iso.date().optional(), raster: z.enum(["woche", "monat"]) }))
+  .handler(({ data }) => liquiditaetsRueckblick(today(), data));
 
 /**
  * Für „Zu erledigen“ in der Übersicht: erster Tag der nächsten 13 Wochen unter dem Mindestbestand, sonst null. Ein Fehler

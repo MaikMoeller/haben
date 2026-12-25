@@ -428,7 +428,7 @@ test("Lieferschein aus der Rechnung: ein Lieferdatum in einem anderen Monat ist 
     lines: [["Netzteil mit Lieferung", "1", "80,00"]],
     gross: "95,20",
   });
-  await page.getByRole("region", { name: "Lieferscheine" }).getByRole("button", { name: "Lieferschein anlegen" }).click();
+  await (await editorAbschnittOeffnen(page, "Lieferscheine")).getByRole("button", { name: "Lieferschein anlegen" }).click();
   await page.waitForURL(/lieferscheine\/[0-9a-f-]{36}$/);
   const lieferdatum = page.getByLabel("Lieferdatum", { exact: true });
   const rechnungstag = day(-4).split("-").reverse().join(".");

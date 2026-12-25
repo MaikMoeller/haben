@@ -30,13 +30,29 @@ describe.skipIf(!testDatabaseUrl)("Kartenausgleich als Geldtransit (Postgres, #5
   const u = umgebung();
 
   for (const fall of [
-    { kontenrahmen: "SKR03", versteuerung: "soll", abrechnung: false, konto: "1361", transit: "1360", bank: "1200" },
-    { kontenrahmen: "SKR04", versteuerung: "ist", abrechnung: true, konto: "3610", transit: "1460", bank: "1800" },
+    {
+      kontenrahmen: "SKR03",
+      versteuerung: "soll",
+      abrechnung: false,
+      konto: "1361",
+      transit: "1360",
+      bank: "1200",
+      abbuchung: "KREDITKARTENABRECHNUNG VISA -ABR. 499898XXXXXX1234",
+    },
+    {
+      kontenrahmen: "SKR04",
+      versteuerung: "ist",
+      abrechnung: true,
+      konto: "3610",
+      transit: "1460",
+      bank: "1800",
+      abbuchung: "MASTERCARD Abrechnung ERIKA BEISPIEL",
+    },
   ] as const) {
     it(`${fall.kontenrahmen}: schlägt das Paar von beiden Seiten vor und bucht es in einem Schritt`, async () => {
       await firma(u, { kontenrahmen: fall.kontenrahmen, versteuerung: fall.versteuerung });
       const k = await karte(u, { cardClearingAccount: fall.abrechnung });
-      const ab = await umsatz(u, u.kontoId, -119_00, "Kreditkartenabrechnung Dezember", "2026-01-07");
+      const ab = await umsatz(u, u.kontoId, -119_00, fall.abbuchung, "2026-01-07");
       const an = await umsatz(u, k.id, 119_00, "Ausgleich Kreditkarte gem. Abrechnung v. 22.12.");
       const gewinn = async () => (await u.reports.euerForYear(2026)).gewinn;
       const vorher = await gewinn();

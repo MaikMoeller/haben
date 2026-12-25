@@ -1,4 +1,13 @@
-import { discountSchema, invoiceLineInputSchema, ITEM_NUMBER_MAX, LINE_DESCRIPTION_MAX, LINE_DETAIL_MAX, QUOTE_LINE_KINDS } from "@haben/core";
+import {
+  arbeitsanteilProblem,
+  arbeitsanteilSchema,
+  discountSchema,
+  invoiceLineInputSchema,
+  ITEM_NUMBER_MAX,
+  LINE_DESCRIPTION_MAX,
+  LINE_DETAIL_MAX,
+  QUOTE_LINE_KINDS,
+} from "@haben/core";
 import { z } from "zod";
 
 /**
@@ -13,6 +22,8 @@ export const draftLineSchema = z.object({
   itemNumber: z.string().trim().max(ITEM_NUMBER_MAX, `Artikelnummer höchstens ${ITEM_NUMBER_MAX} Zeichen`).default(""),
   /** Arbeits-, Maschinen- und Fahrtkosten (§ 35a EStG); ihr Anteil steht unter den Summen (#712) */
   arbeitskosten: z.boolean().default(false),
+  /** Nur dieser Teil der Position ist Arbeit (#3620); null = die ganze. Ob er zu Kennzeichen und Preis passt, prüft arbeitsanteilProblem */
+  arbeitsanteil: z.nullable(arbeitsanteilSchema).default(null),
   /** Überschrift über der Position (#2084); leer = keine */
   heading: z.string().trim().max(LINE_DESCRIPTION_MAX, `Überschrift höchstens ${LINE_DESCRIPTION_MAX} Zeichen`).default(""),
   /** Textzeile nach der Position (#1210); leer = keine */
@@ -22,6 +33,14 @@ export const draftLineSchema = z.object({
   /** Einzelpreis, Betrag und Rabatt auf dem Blatt leer; die E-Rechnung nennt die Position in einer Pauschale (#2084) */
   hidePrice: z.boolean().default(false),
 });
+
+/** An der Liste der Positionen (superRefine): je Position ein Arbeitsanteil, der nicht zu Kennzeichen oder Einzelpreis passt */
+export function arbeitsanteilIssues(lines: readonly Parameters<typeof arbeitsanteilProblem>[0][], ctx: z.RefinementCtx) {
+  lines.forEach((line, i) => {
+    const problem = arbeitsanteilProblem(line);
+    if (problem) ctx.addIssue({ code: "custom", message: `Position ${i + 1}: ${problem}`, path: [i, "arbeitsanteil"] });
+  });
+}
 
 /** Überschrift, Textzeile (#1210), Zwischensumme und ausgeblendeter Preis einer Position für einen neuen Entwurf (#2084); alte Vorlagen haben sie nicht */
 export const lineLayout = (line: { heading?: string; textAfter?: string | null; subtotalAfter?: boolean; hidePrice?: boolean }) => ({

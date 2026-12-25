@@ -197,6 +197,7 @@ export function layoutBeispiele(): LayoutBeispiel[] {
     beleg("Angebot", quotePdfData(angebot), kopf),
     beleg("Auftragsbestätigung", confirmationPdfData(angebot, "2026-10-05"), kopf),
     beleg("Lieferschein", deliveryNotePdfData(lieferschein), briefkopf()),
+    beleg("Lieferschein mit eigenen Rändern neben dem Briefpapier", deliveryNotePdfData(lieferschein), briefkopf({ backgroundMarginRight: 55 })),
     { name: "Mahnung", art: "mahnung", data: templateInputs(dunningPdfData(mahnung), briefkopf()) },
     { name: "Mahnung als Entwurf", art: "mahnung", data: templateInputs(dunningDraftPdfData({ ...mahnung, seller: mitInhaber }), briefkopf()) },
   ];

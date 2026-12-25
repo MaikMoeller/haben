@@ -1,6 +1,6 @@
 /*
  * Umsätze von Hand je Konto (#1867, #2914), ohne Serverfunktionen, damit Tests sie laden können: der Wortlaut (bei der Bank
- * steht der Umsatz auf dem Kontoauszug, beim Zahlungsdienstleister in dessen Kontoübersicht oder Abrechnung) und das Konto,
+ * steht der Umsatz auf dem Kontoauszug, beim Zahlungsdienstleister, auch privat, in dessen Kontoübersicht oder Abrechnung) und das Konto,
  * das „Zahlung von Hand eintragen“ vorwählt.
  */
 
@@ -13,8 +13,8 @@ export interface VonHandTexte {
   beleg: string;
 }
 
-export function vonHandTexte(purpose: string): VonHandTexte {
-  if (purpose === "zahlungsdienstleister") {
+export function vonHandTexte(konto: { provider: string | null }): VonHandTexte {
+  if (konto.provider) {
     return {
       fundstelle: "Fundstelle in der Kontoübersicht des Anbieters",
       fundstelleHinweis: "Optional, etwa „Abrechnung 10/2027, Zeile 4“ oder die Kennung des Vorgangs; lässt sich nachtragen.",
@@ -33,8 +33,8 @@ export function vonHandTexte(purpose: string): VonHandTexte {
  * das erste Bankkonto; eine Kreditkarte nur ohne anderes Bankkonto (#2615), denn ohne Konto in der Adresse ist das gewählte
  * nur das erste nach dem Namen. Den Zahlungsdienstleister nur, wenn es kein Bankkonto für Umsätze von Hand gibt.
  */
-export function vorgewaehltesKonto(konten: readonly { id: string; purpose: string }[], gewaehlt: string | null): string | undefined {
-  const bank = konten.filter((k) => k.purpose !== "zahlungsdienstleister");
+export function vorgewaehltesKonto(konten: readonly { id: string; purpose: string; provider: string | null }[], gewaehlt: string | null): string | undefined {
+  const bank = konten.filter((k) => !k.provider);
   const ohneKarte = bank.filter((k) => k.purpose !== "kreditkarte");
   return (ohneKarte.find((k) => k.id === gewaehlt) ?? ohneKarte[0] ?? bank[0] ?? konten.find((k) => k.id === gewaehlt) ?? konten[0])?.id;
 }

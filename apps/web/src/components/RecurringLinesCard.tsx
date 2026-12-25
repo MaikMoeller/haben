@@ -27,6 +27,7 @@ export function RecurringLinesCard(props: {
   return (
     <LinesCard
       duplizieren
+      pflichtfelder
       positionen={{ lines: props.lines, setLines: props.setLines, parsed: props.parsed }}
       preise={{
         special: props.special,

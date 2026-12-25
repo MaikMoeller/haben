@@ -1,4 +1,6 @@
 import {
+  arbeitskostenFelder,
+  convertArbeitsanteil,
   convertPrice,
   formatQuantity,
   kontaktSteuerFelder,
@@ -180,6 +182,7 @@ function confirmedLines(note: BillingNote, confirmation: Confirmation): LineInpu
       taxRate: order.taxRate as 1900 | 700 | 0,
       discount: order.discount ?? null,
       arbeitskosten: order.arbeitskosten ?? false,
+      arbeitsanteil: order.arbeitsanteil ?? null,
       hidePrice: order.hidePrice ?? false,
       confirmationPosition: line.position,
       deliveryNoteId: note.id,
@@ -231,12 +234,15 @@ function freeNoteLines(note: BillingNote, contactId: string, article: Awaited<Re
     if (!match) return { ...textOf(line), unitPrice: 0, taxRate: 1900, deliveryNoteId: note.id };
     const { discount } = articleDiscount(match, contactId, formatQuantity(line.quantity), terms.priceMode);
     const parsed = parseDiscount(discount);
+    const preisart = match.priceIncludesTax ? "brutto" : "netto";
+    const { arbeitskosten, arbeitsanteil } = arbeitskostenFelder(match);
     return {
       ...textOf(line),
-      unitPrice: convertPrice(match.unitPrice, match.taxRate, match.priceIncludesTax ? "brutto" : "netto", terms.priceMode),
+      unitPrice: convertPrice(match.unitPrice, match.taxRate, preisart, terms.priceMode),
       taxRate: match.taxRate as 1900 | 700 | 0,
       discount: parsed === "ungültig" ? null : parsed,
-      arbeitskosten: match.arbeitskosten,
+      arbeitskosten,
+      arbeitsanteil: convertArbeitsanteil(arbeitsanteil, match.taxRate, preisart, terms.priceMode),
       deliveryNoteId: note.id,
     };
   });
