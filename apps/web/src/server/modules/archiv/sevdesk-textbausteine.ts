@@ -22,6 +22,8 @@ const FIELD_LABELS: Record<string, string> = { name: "Bezeichnung", text: "Text"
 
 /** Warum die Vorlage nicht in einen Textbaustein passt, nach denselben Regeln wie beim Anlegen von Hand */
 function blockProblem({ name, kind, text }: SevDocumentText): string | null {
+  // Zuerst der Text: Ohne ihn ist nichts zu übernehmen, gleich wie die Vorlage heißt
+  if (!text) return "Text fehlt";
   const issue = textBlockInputSchema.safeParse({ name, kind, text }).error?.issues[0];
   if (!issue) return null;
   return issue.code === "too_big" ? `${FIELD_LABELS[String(issue.path[0])]} länger als ${issue.maximum} Zeichen` : issue.message;

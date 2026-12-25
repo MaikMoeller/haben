@@ -174,6 +174,13 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Kopf- und Fußtexte als Textbaustein
     expect(await texts.takeOverSevdeskTextBlocks(actor, ["13"])).toEqual({ created: 1 });
   });
 
+  it("nennt bei einer Vorlage ohne Text den fehlenden Text, auch wenn die Bezeichnung nicht passt", async () => {
+    const leer = (id: string, name: string) => template(id, name, "RE", "HEAD", "0", "<p></p>");
+    templates = [leer("11", ""), leer("12", "n".repeat(201)), leer("13", "Leer")];
+    await perToken();
+    expect((await texts.previewSevdeskTextBlocks()).map((r) => r.grund)).toEqual(["Text fehlt", "Text fehlt", "Text fehlt"]);
+  });
+
   it("lehnt E-Mail-Vorlagen, Signaturen, Unbekanntes und Unvollständiges ab und legt dann nichts an", async () => {
     await perToken();
     for (const id of ["5", "6", "99"]) await expect(texts.takeOverSevdeskTextBlocks(actor, ["1", id])).rejects.toThrow(/nicht im Archiv/);

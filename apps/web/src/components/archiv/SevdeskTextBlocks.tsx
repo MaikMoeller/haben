@@ -2,6 +2,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { useAction } from "../../lib/use-action.ts";
+import { useFokusNachSperre } from "../../lib/use-fokus-nach-sperre.ts";
 import { takeOverSevdeskTextBlockList } from "../../server/functions/sevdesk-textbausteine.ts";
 import { FormattedText } from "../FormattedText.tsx";
 import { NoticeBanner } from "../NoticeBanner.tsx";
@@ -24,6 +25,7 @@ export function SevdeskTextBlocks({ rows, importing, sicherung }: { rows: Row[];
   const router = useRouter();
   const takeOver = useServerFn(takeOverSevdeskTextBlockList);
   const action = useAction();
+  useFokusNachSperre(action.busy);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const open = rows.filter((row) => row.status === "neu");
   // Ein neuer Abruf kann eine gewählte Vorlage aus der Liste nehmen
@@ -35,6 +37,7 @@ export function SevdeskTextBlocks({ rows, importing, sicherung }: { rows: Row[];
       const { created } = await takeOver({ data: { sevIds: chosen.map((row) => row.externalId) } });
       setPicked(new Set());
       await router.invalidate({ sync: true });
+      if (created === 0) return action.setNotice({ tone: "info", text: "Schon übernommen, nichts Neues angelegt.", fokus: true });
       action.setNotice({ tone: "ok", text: `${created === 1 ? "Ein Textbaustein" : `${created} Textbausteine`} angelegt.`, fokus: true });
     });
 
@@ -106,15 +109,18 @@ function TextRow({ row, selected, disabled, onSelect }: { row: Row; selected: bo
       <div style={{ minWidth: 0 }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", justifyContent: "space-between" }}>
           <span style={{ fontWeight: 500, overflowWrap: "anywhere" }}>{row.name || "Ohne Bezeichnung"}</span>
-          {row.status === "vorhanden" && (
-            <Status tone="ok" inline edge>
-              Übernommen
-            </Status>
-          )}
-          {row.status === "ausgeschlossen" && (
-            <Status tone={row.text ? "warn" : "neutral"} emphasis={row.text ? "notice" : undefined} detail={row.grund} inline edge>
-              {row.text ? "Von Hand" : "Nicht nötig"}
-            </Status>
+          {row.status !== "neu" && (
+            <div style={{ marginLeft: "auto", maxWidth: "100%" }}>
+              {row.status === "vorhanden" ? (
+                <Status tone="ok" inline edge>
+                  Übernommen
+                </Status>
+              ) : (
+                <Status tone={row.text ? "warn" : "neutral"} emphasis={row.text ? "notice" : undefined} detail={row.grund} inline edge>
+                  {row.text ? "Von Hand" : "Nicht nötig"}
+                </Status>
+              )}
+            </div>
           )}
         </div>
         <div className="small muted">{angaben(row)}</div>
