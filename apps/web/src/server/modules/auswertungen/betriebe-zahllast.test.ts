@@ -121,9 +121,10 @@ describe.skipIf(!testDatabaseUrl)("Zahllast je Betrieb in einem Durchlauf (Postg
     return r;
   }
 
-  /** Beleg über Software zu 19 % mit Positionen (KOST1, Netto); `erwerb`: innergemeinschaftlicher Erwerb */
-  async function beleg(datum: string, positionen: [Kost, number][], erwerb = false) {
+  /** Beleg über Software zu 19 % mit Positionen (KOST1, Netto); `rc`: innergemeinschaftlicher Erwerb oder Leistung aus der EU nach § 13b */
+  async function beleg(datum: string, positionen: [Kost, number][], rc?: "ig_erwerb" | "eu") {
     lauf++;
+    const category = rc === "eu" ? "software" : "wareneinkauf";
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, lauf % 256, Math.floor(lauf / 256), 39]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `z-${lauf}.jpg` });
     const net = positionen.reduce((s, [, n]) => s + n, 0);
@@ -131,17 +132,17 @@ describe.skipIf(!testDatabaseUrl)("Zahllast je Betrieb in einem Durchlauf (Postg
       actor,
       id,
       mitKontierung({
-        supplierName: erwerb ? "Hollandse Hardware B.V." : "Stadtwerke Beispiel GmbH",
-        supplierUstId: erwerb ? "NL123456789B01" : "",
+        supplierName: rc ? "Hollandse Hardware B.V." : "Stadtwerke Beispiel GmbH",
+        supplierUstId: rc ? "NL123456789B01" : "",
         invoiceNumber: `Z-${lauf}`,
         documentDate: datum,
         dueDate: null,
-        category: "wareneinkauf",
+        category,
         payment: "bank",
         note: "",
-        ...(erwerb && { reverseCharge: "ig_erwerb" }),
+        ...(rc && { reverseCharge: rc }),
         amounts: [{ taxRate: 1900, net, tax: Math.round(net * 0.19) }],
-        positions: positionen.map(([k, n]) => ({ category: "wareneinkauf", taxRate: 1900, net: n, kost1Id: kost1Id(k) })),
+        positions: positionen.map(([k, n]) => ({ category, taxRate: 1900, net: n, kost1Id: kost1Id(k) })),
       } as never),
     );
     await documents.bookDocument(actor, id);
@@ -175,7 +176,7 @@ describe.skipIf(!testDatabaseUrl)("Zahllast je Betrieb in einem Durchlauf (Postg
       [null, 2_221],
       ["ALT", 1_113],
     ]);
-    await beleg(`${jahr}-05-17`, [["LEHRE", 45_455]], true);
+    await beleg(`${jahr}-05-17`, [["LEHRE", 45_455]], "ig_erwerb");
     // Storno, Ausbuchung und deren Aufhebung in anderen Monaten als ihre Rechnung
     const storniert = await rechnung(`${jahr}-06-30`, [["PV", 21_213, 1900]]);
     await invoices.cancelInvoice(actor, storniert.id, `${jahr}-07-01`);
@@ -302,6 +303,22 @@ describe.skipIf(!testDatabaseUrl)("Zahllast je Betrieb in einem Durchlauf (Postg
     expect(je.get(41)!.LEHRE).toBeGreaterThan(0);
     await vergleicheJahr(2026, QUARTALE, je);
   });
+
+  it.each(["SKR03", "SKR04"] as const)(
+    "%s: Erwerb und § 13b ohne Vorsteuerabzug stehen beim Betrieb als Zahllast, mit Abzug heben sie sich auf",
+    async (kr) => {
+      await firma(kr, "soll", [[2026, "monatlich"]]);
+      await sql`update betriebe set ohne_vorsteuerabzug = true where id = ${betriebe.LEHRE}`;
+      for (const k of ["LEHRE", "PV"] as const) {
+        await beleg("2026-05-17", [[k, 45_455]], "ig_erwerb");
+        await beleg("2026-05-31", [[k, 10_000]], "eu");
+      }
+      const je = await vergleiche(2026);
+      // Von Hand: 454,55 € und 100 € zu 19 %
+      expect(je.get(5)).toEqual({ BER: 0, PV: 0, LEHRE: 8_636 + 1_900 });
+      await vergleicheJahr(2026, MONATE, je);
+    },
+  );
 
   it("Wechsel der Versteuerung: 2025 nach Ist und vierteljährlich, 2026 nach Soll und monatlich, mit Zahlungen auf Rechnungen von 2025", async () => {
     await firma("SKR03", "ist", [
