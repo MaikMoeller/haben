@@ -186,9 +186,10 @@ describe.skipIf(!testDatabaseUrl)("Betriebe im Jahresarchiv: Zeilen, die nicht d
       // Außer der Privatzeile hat hier jede Buchung nur Zeilen, die zählen
       const uebrige = new Set(journal.filter((a) => a["Buchungs-ID"] === z["Buchungs-ID"] && a !== z).map((a) => betriebDerKennung(a.KOST1!)));
       const betrieb = z.Quelle === "Anlage" ? betriebDerKennung(anlagen.get(z["Quell-ID"]!)!) : uebrige.size === 1 ? [...uebrige][0]! : betriebDerKennung("");
-      const summe = (jeBetrieb[betrieb!] ??= { entnahmen: 0, einlagen: 0 });
+      const summe = jeBetrieb[betrieb!] ?? { entnahmen: 0, einlagen: 0 };
       if (z.Konto === privatentnahmen) summe.entnahmen += cent(z.Soll!) - cent(z.Haben!);
       else summe.einlagen += cent(z.Haben!) - cent(z.Soll!);
+      jeBetrieb[betrieb!] = summe;
     }
     const { betriebeZuordnung } = await import("../auswertungen/index.ts");
     const { privateMovementsJeBetrieb } = await import("../jahreserklaerung/entnahmen-einlagen.ts");
