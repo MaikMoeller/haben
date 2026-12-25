@@ -3,6 +3,7 @@ import { and, asc, between, getTableColumns, gte, inArray, lte } from "drizzle-o
 import { db, schema } from "../../db/index.ts";
 import { cashBookFiles } from "../bank/index.ts";
 import { accountName, kost1DerPauschale, listAssets, listLeasedVehicles, openingCash, privateUseForYear, vehicleUseForYear } from "../buchhaltung/index.ts";
+import { listCostCenters } from "../kostenstellen/index.ts";
 import { gbrPartnerDerBuchung } from "../stammdaten/index.ts";
 import { csv, type CsvValue, iso, money } from "./csv.ts";
 import { today } from "../../today.ts";
@@ -142,12 +143,19 @@ async function journalFile(year: number, gbr: boolean): Promise<ArchiveFile> {
   };
 }
 
-/** Hat die Anlage im Jahr eine Zeile im Anlagenverzeichnis? Auch ein voll abgeschriebenes Fahrzeug, das noch privat genutzt wird */
+/**
+ * Hat die Anlage im Jahr eine Zeile im Anlagenverzeichnis? Auch ein voll abgeschriebenes Fahrzeug, das noch privat genutzt wird, und
+ * eine Anlage, die nach dem Ende ihres Plans entnommen wurde: Jede Buchung einer Anlage findet dort ihre KOST1 (#3924)
+ */
 const inAssetsFile = (asset: Awaited<ReturnType<typeof listAssets>>[number], year: number) =>
-  asset.schedule.some((row) => row.year === year) || (privateUseForYear(asset, year)?.months.length ?? 0) > 0;
+  asset.schedule.some((row) => row.year === year) || (privateUseForYear(asset, year)?.months.length ?? 0) > 0 || asset.bookedYears.includes(year);
 
-/** anlagen/anlagenverzeichnis.csv */
+/**
+ * anlagen/anlagenverzeichnis.csv, mit der KOST1 der Anlage (#3924): Alle Buchungen einer Anlage gehören zu deren Betrieb, auch die ohne
+ * eigene KOST1 wie Privatnutzung und Entnahme (euer-betriebe.ts in @haben/core)
+ */
 async function assetsFile(year: number): Promise<ArchiveFile> {
+  const codes = new Map((await listCostCenters()).map((c) => [c.id, c.code]));
   const assetRows: CsvValue[][] = (await listAssets(year))
     .filter((a) => inAssetsFile(a, year))
     .map((a) => [
@@ -179,6 +187,7 @@ async function assetsFile(year: number): Promise<ArchiveFile> {
       a.bookedYears.includes(year),
       a.documentId,
       a.id,
+      a.kost1Id && codes.get(a.kost1Id),
     ]);
   return {
     path: "anlagen/anlagenverzeichnis.csv",
@@ -210,6 +219,7 @@ async function assetsFile(year: number): Promise<ArchiveFile> {
         "AfA gebucht",
         "Beleg-ID",
         "ID",
+        "KOST1",
       ],
       assetRows,
     ),
