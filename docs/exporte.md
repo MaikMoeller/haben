@@ -148,7 +148,7 @@ Zugeordnet wird nach Datum: Rechnungen nach Rechnungsdatum, Belege nach Belegdat
 
 Die Stammdaten sind nicht nach Jahr gefiltert, sondern der Stand beim Export; nur die Bestätigungen beim BZSt zählen nach dem Zeitpunkt der Anfrage.
 
-Die Kennungen aus `journal.csv` und `pauschalen.csv` schlägst du in `stammdaten/kostenstellen.csv` nach. Bei [mehreren Betrieben](buchhaltung.md#mehrere-betriebe) nennt dort die Zeile ohne Kennung den Betrieb für Buchungen ohne KOST1; zu ihm gehören auch Buchungen mit einer KOST1 ohne Betrieb. Welche Zeilen die EÜR anders zuordnet, steht dort und im Liesmich des Archivs. Die KOST1 einer Anlage nennt das Anlagenverzeichnis (bei Quelle „Anlage“ ist die Quell-ID im Journal dort die ID), die Einkunftsart der Betriebe `stammdaten/firma.json`.
+Die Kennungen aus `journal.csv` und `pauschalen.csv` schlägst du in `stammdaten/kostenstellen.csv` nach. Bei [mehreren Betrieben](buchhaltung.md#mehrere-betriebe) nennt dort die Zeile ohne Kennung den Betrieb für Buchungen ohne KOST1; zu ihm gehören auch Buchungen mit einer KOST1 ohne Betrieb. Welche Zeilen die EÜR anders zuordnet, steht vollständig im Liesmich des Archivs, die Regeln dazu auch unter [Mehrere Betriebe](buchhaltung.md#mehrere-betriebe). Die KOST1 einer Anlage nennt das Anlagenverzeichnis (bei Quelle „Anlage“ ist die Quell-ID im Journal dort die ID), die Einkunftsart der Betriebe `stammdaten/firma.json`.
 
 Der Ordner `lexoffice/` enthält, falls du aus Lexoffice umgezogen bist (siehe [Umzug aus Lexoffice](lexoffice.md)):
 

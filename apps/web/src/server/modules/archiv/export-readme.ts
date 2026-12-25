@@ -150,14 +150,19 @@ stammdaten/kostenstellen.csv
                          - Zahlungen auf Rechnungen und Belege: dem Betrieb der KOST1 an
                            den Erlös- oder Aufwandszeilen der Rechnung oder des Belegs,
                            bei mehreren anteilig. Bei Quelle „Zahlung“ ist die Quell-ID
-                           die Zuordnungs-ID in bank/zuordnungen.csv; dort stehen
-                           Rechnungs-ID und Beleg-ID. Gebucht sein kann die Rechnung im
-                           Archiv eines früheren Jahres.
-                         - Entnahmen und Einlagen ohne KOST1: dem Betrieb, auf den die
-                           KOST1 der übrigen Zeilen ihrer Buchung zeigt, wenn es einer
-                           ist. Übrige Zeilen ohne KOST1, auch Gewerbesteuer, zählen zum
-                           Betrieb für Buchungen ohne KOST1; Steuerzeilen und Zeilen wie
-                           Bank oder Verbindlichkeiten zählen nicht.
+                           die Zuordnungs-ID in bank/zuordnungen.csv. Die Rechnungs-ID
+                           oder Beleg-ID dort ist im Journal die Quell-ID der Rechnung
+                           oder des Belegs, gebucht vielleicht im Archiv eines früheren
+                           Jahres. Bei Quelle „Zahlung zum Beleg“ ist die Quell-ID die
+                           Beleg-ID, bei Bareinnahmen nennt kasse/kassenbuch.csv die
+                           Rechnung. Für Entnahmen und Einlagen darin gilt der nächste
+                           Punkt.
+                         - Entnahmen und Einlagen ohne KOST1, außer bei Quelle „Anlage“:
+                           dem Betrieb, auf den die KOST1 der übrigen Zeilen ihrer
+                           Buchung zeigt, wenn es einer ist, sonst dem Betrieb für
+                           Buchungen ohne KOST1. Zu diesem zählen auch übrige Zeilen
+                           ohne KOST1, etwa Gewerbesteuer. Nicht zählen Steuerzeilen
+                           und Zeilen wie Bank, Forderungen oder Verbindlichkeiten.
                          - Gewerbesteuer mit Zinsen und Zuschlägen: dem Betrieb mit
                            Einkunftsart „gewerbe“ in stammdaten/firma.json (betriebe),
                            wenn es genau einen gibt.

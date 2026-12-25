@@ -117,8 +117,11 @@ describe.skipIf(!testDatabaseUrl)("Betriebe im Jahresarchiv: Zeilen, die nicht d
       lines: [{ description: "Leistung", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900, kost1Id }],
     } as DraftInput);
     const rechnung = await finalizeInvoice(actor, entwurf.id, kleinunternehmerStand);
-    const transactionId = await umsatz("19.12.25", 119_000, "Rechnung bezahlt");
-    await bank.allocate(actor, { kind: "invoice", transactionId, invoiceId: rechnung.id, amount: 119_000 });
+    const bezahlt = async (betrag: number, zweck: string, iban?: string) =>
+      bank.allocate(actor, { kind: "invoice", transactionId: await umsatz("19.12.25", betrag, zweck, iban), invoiceId: rechnung.id, amount: betrag });
+    await bezahlt(100_000, "Rechnung bezahlt");
+    // Der Rest geht auf das private Konto: eine Entnahme in der Buchung einer Zahlung
+    await bezahlt(19_000, "Rechnung privat bezahlt", "DE44500105175407324931");
 
     const { exportYear } = await import("./export.ts");
     const chunks: Uint8Array[] = [];
@@ -167,7 +170,7 @@ describe.skipIf(!testDatabaseUrl)("Betriebe im Jahresarchiv: Zeilen, die nicht d
     expect((await euerJeBetrieb(YEAR))!.je.get(photovoltaik)!.euer.gewerbesteuerNichtAbziehbar).toBe(80_000);
   });
 
-  it("Zahlung einer Rechnung: über die Zuordnungs-ID zur Rechnung und deren KOST1", () => {
+  it("Zahlung einer Rechnung: über die Zuordnungs-ID zur Rechnung und deren KOST1, wie in der EÜR", async () => {
     const journal = zeilen(files["buchungen/journal.csv"]);
     const [zuordnung] = zeilen(files["bank/zuordnungen.csv"]).filter((z) => z["Rechnungs-ID"]);
     const zahlung = journal.filter((z) => z.Quelle === "Zahlung" && z["Quell-ID"] === zuordnung!["Zuordnungs-ID"]);
@@ -175,6 +178,9 @@ describe.skipIf(!testDatabaseUrl)("Betriebe im Jahresarchiv: Zeilen, die nicht d
     expect(zahlung.filter((z) => z.KOST1 === "").length).toBeGreaterThanOrEqual(2);
     const erloese = journal.filter((z) => z.Quelle === "Rechnung" && z["Quell-ID"] === zuordnung!["Rechnungs-ID"] && z.Konto === ACCOUNTS.SKR03.erloese[1900]);
     expect(erloese.map((z) => betriebDerKennung(z.KOST1!))).toEqual(["Photovoltaik"]);
+    const { euerJeBetrieb } = await import("../auswertungen/index.ts");
+    const { einnahmen } = (await euerJeBetrieb(YEAR))!.je.get(photovoltaik)!.euer;
+    expect(einnahmen.find((e) => e.key === "einnahmenSteuerpflichtig")?.amount).toBe(100_000);
   });
 
   it("Entnahmen und Einlagen: nach der Regel im Liesmich dieselben Summen je Betrieb wie in Haben", async () => {
@@ -183,8 +189,11 @@ describe.skipIf(!testDatabaseUrl)("Betriebe im Jahresarchiv: Zeilen, die nicht d
     const anlagen = new Map(zeilen(files["anlagen/anlagenverzeichnis.csv"]).map((z) => [z.ID!, z.KOST1!]));
     const jeBetrieb: Record<string, { entnahmen: number; einlagen: number }> = {};
     for (const z of journal.filter((z) => z.Konto === privatentnahmen || z.Konto === privateinlagen)) {
-      // Außer der Privatzeile hat hier jede Buchung nur Zeilen, die zählen
-      const uebrige = new Set(journal.filter((a) => a["Buchungs-ID"] === z["Buchungs-ID"] && a !== z).map((a) => betriebDerKennung(a.KOST1!)));
+      const uebrige = new Set(
+        journal
+          .filter((a) => a["Buchungs-ID"] === z["Buchungs-ID"] && a !== z && !/^(Umsatzsteuer|Forderungen)/.test(a.Kontoname!))
+          .map((a) => betriebDerKennung(a.KOST1!)),
+      );
       const betrieb = z.Quelle === "Anlage" ? betriebDerKennung(anlagen.get(z["Quell-ID"]!)!) : uebrige.size === 1 ? [...uebrige][0]! : betriebDerKennung("");
       const summe = jeBetrieb[betrieb!] ?? { entnahmen: 0, einlagen: 0 };
       if (z.Konto === privatentnahmen) summe.entnahmen += cent(z.Soll!) - cent(z.Haben!);
@@ -197,7 +206,7 @@ describe.skipIf(!testDatabaseUrl)("Betriebe im Jahresarchiv: Zeilen, die nicht d
     const namen = new Map(zuordnung.betriebe.map((b) => [b.id, b.name]));
     const haben = Object.fromEntries([...(await privateMovementsJeBetrieb(YEAR, zuordnung))].map(([id, summen]) => [namen.get(id), summen]));
     expect(jeBetrieb).toEqual(haben);
-    expect(jeBetrieb.Beratung).toEqual({ entnahmen: 0, einlagen: 50_000 });
+    expect(jeBetrieb.Beratung).toEqual({ entnahmen: 19_000, einlagen: 50_000 });
     expect(jeBetrieb.Photovoltaik!.entnahmen).toBeGreaterThan(0);
   });
 
@@ -209,7 +218,8 @@ describe.skipIf(!testDatabaseUrl)("Betriebe im Jahresarchiv: Zeilen, die nicht d
       "KOST1 in anlagen/anlagenverzeichnis.csv",
       "Zahlungen auf Rechnungen und Belege",
       "Zuordnungs-ID in bank/zuordnungen.csv",
-      "Entnahmen und Einlagen ohne KOST1: dem Betrieb, auf den die KOST1 der übrigen Zeilen ihrer Buchung zeigt",
+      "Für Entnahmen und Einlagen darin gilt der nächste Punkt",
+      "Entnahmen und Einlagen ohne KOST1, außer bei Quelle „Anlage“: dem Betrieb, auf den die KOST1 der übrigen Zeilen ihrer Buchung zeigt",
       "Gewerbesteuer",
       "stammdaten/firma.json",
       "Gezahlte und erstattete Umsatzsteuer: nicht einem Betrieb; Haben teilt sie nach der Zahllast der Betriebe auf",
