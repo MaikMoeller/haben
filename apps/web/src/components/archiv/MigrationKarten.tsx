@@ -280,7 +280,7 @@ function SevdeskAbruf({ data, sicherung = false }: { data: MigrationData; sicher
         onRunning={setImporting}
         sicherung={sicherung}
       />
-      {sevdeskTextBlocks.length > 0 && <SevdeskTextBlocks rows={sevdeskTextBlocks} importing={importing} />}
+      {sevdeskTextBlocks.length > 0 && <SevdeskTextBlocks rows={sevdeskTextBlocks} importing={importing} sicherung={sicherung} />}
     </>
   );
 }

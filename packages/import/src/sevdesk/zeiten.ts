@@ -80,8 +80,12 @@ export interface SevTextTemplateRow {
   html: string;
 }
 
+/** Nur eigene Einträge: Ein Kürzel wie „constructor“ träfe sonst Object.prototype */
+const known = <T>(labels: Record<string, T>, value: string | null | undefined): T | undefined =>
+  value && Object.hasOwn(labels, value) ? labels[value] : undefined;
+
 export function mapSevTextTemplate(raw: SevTextTemplate): SevTextTemplateRow {
-  const label = (labels: Record<string, string>, value: string | null | undefined) => (value ? (labels[value] ?? value) : "");
+  const label = (labels: Record<string, string>, value: string | null | undefined) => known(labels, value) ?? value ?? "";
   return {
     externalId: String(raw.id),
     name: raw.name?.trim() ?? "",
@@ -105,8 +109,9 @@ const DOCUMENT_TEXT_KINDS: Record<string, SevDocumentText["kind"]> = { HEAD: "ko
 
 /** Nur Kopf- und Fußtexte für Belege; null bei Vorlagen für E-Mails, Signaturen und unbekannten Arten */
 export function mapSevDocumentText(raw: SevTextTemplate): SevDocumentText | null {
-  const kind = raw.category === "DOCUMENT" ? DOCUMENT_TEXT_KINDS[raw.textType ?? ""] : undefined;
+  const kind = raw.category === "DOCUMENT" ? known(DOCUMENT_TEXT_KINDS, raw.textType) : undefined;
   if (!kind) return null;
-  const { externalId, name, objectType, main, text } = mapSevTextTemplate(raw);
+  const { externalId, name, main, text } = mapSevTextTemplate(raw);
+  const objectType = known(OBJECT_TYPES, raw.objectType) ?? (raw.objectType ? `unbekannte Belegart (${raw.objectType})` : "");
   return { externalId, name, kind, text, objectType, main, placeholders: sevPlaceholders([text]) };
 }

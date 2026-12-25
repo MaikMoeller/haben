@@ -20,7 +20,7 @@ const angaben = (row: Row) =>
  * Kopf- und Fußtexte aus sevDesk als Textbausteine (docs/sevdesk.md, #3775): Übernommen wird nur, was angehakt ist, und
  * nichts davon als Standard. Schon Übernommenes bleibt, wie es in Haben steht.
  */
-export function SevdeskTextBlocks({ rows, importing }: { rows: Row[]; importing: boolean }) {
+export function SevdeskTextBlocks({ rows, importing, sicherung }: { rows: Row[]; importing: boolean; sicherung: boolean }) {
   const router = useRouter();
   const takeOver = useServerFn(takeOverSevdeskTextBlockList);
   const action = useAction();
@@ -45,7 +45,7 @@ export function SevdeskTextBlocks({ rows, importing }: { rows: Row[]; importing:
       </h2>
       <p className="small muted" style={{ margin: 0 }}>
         Wähle, welche Texte aus sevDesk <Link to="/textbausteine">Textbausteine</Link> werden. Keiner wird von selbst Standard einer Belegart; das legst du dort
-        fest. Platzhalter von sevDesk bleiben als Text stehen. Vorlagen für E-Mails und Signaturen bleiben im Archiv.
+        fest. Platzhalter von sevDesk bleiben als Text stehen; ersetze sie danach im Textbaustein. Vorlagen für E-Mails und Signaturen bleiben im Archiv.
       </p>
       <div className="table">
         {rows.map((row) => (
@@ -59,9 +59,14 @@ export function SevdeskTextBlocks({ rows, importing }: { rows: Row[]; importing:
         ))}
       </div>
       <NoticeBanner notice={action.notice} />
+      {action.notice?.tone === "ok" && (
+        <p className="small" style={{ margin: 0 }}>
+          <Link to="/textbausteine">Zu den Textbausteinen</Link>
+        </p>
+      )}
       {importing && open.length > 0 && (
         <p className="small" role="status" style={{ margin: 0 }}>
-          Die Texte lassen sich übernehmen, sobald der Import aus sevDesk fertig ist.
+          Die Texte lassen sich übernehmen, sobald {sicherung ? "die Übernahme" : "der Abruf"} aus sevDesk fertig ist.
         </p>
       )}
       {open.length > 0 && (
@@ -75,7 +80,7 @@ export function SevdeskTextBlocks({ rows, importing }: { rows: Row[]; importing:
             </span>
           </div>
           <button type="button" className="btn btn-primary" onClick={submit} disabled={action.busy || importing || chosen.length === 0}>
-            Als Textbausteine übernehmen
+            {action.busy ? "Übernehme …" : "Als Textbausteine übernehmen"}
           </button>
         </div>
       )}
@@ -101,10 +106,14 @@ function TextRow({ row, selected, disabled, onSelect }: { row: Row; selected: bo
       <div style={{ minWidth: 0 }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", justifyContent: "space-between" }}>
           <span style={{ fontWeight: 500, overflowWrap: "anywhere" }}>{row.name || "Ohne Bezeichnung"}</span>
-          {row.status === "vorhanden" && <Status tone="ok">Übernommen</Status>}
+          {row.status === "vorhanden" && (
+            <Status tone="ok" inline edge>
+              Übernommen
+            </Status>
+          )}
           {row.status === "ausgeschlossen" && (
-            <Status tone="warn" emphasis="notice" detail={row.grund} inline>
-              Von Hand
+            <Status tone={row.text ? "warn" : "neutral"} emphasis={row.text ? "notice" : undefined} detail={row.grund} inline edge>
+              {row.text ? "Von Hand" : "Nicht nötig"}
             </Status>
           )}
         </div>

@@ -138,6 +138,42 @@ describe.skipIf(!testDatabaseUrl)("sevDesk: Kopf- und Fußtexte als Textbaustein
     expect(await bausteine()).toHaveLength(2);
   }, 20_000);
 
+  it("wartet auf eine Übernahme, die schon gelesen, aber noch nicht geschrieben hat, und legt dann nichts doppelt an", async () => {
+    await perToken();
+    const { beide } = await sql.begin(async (tx) => {
+      // Lesen geht, Schreiben wartet: So steht die erste Übernahme sicher zwischen Lesen und Anlegen, während die zweite beginnt
+      await tx`lock table text_blocks in share mode`;
+      const beide = Promise.allSettled([texts.takeOverSevdeskTextBlocks(actor, ["1"]), texts.takeOverSevdeskTextBlocks(actor, ["1"])]);
+      const wartende = () => tx`select 1 from pg_locks where not granted and database = (select oid from pg_database where datname = current_database())`;
+      await expect.poll(wartende, { timeout: 20_000 }).toHaveLength(2);
+      // Verpackt: Ein zurückgegebenes Promise würde sql.begin noch vor dem Freigeben der Sperre abwarten
+      return { beide };
+    });
+    const ergebnisse = (await beide).map((r) => (r.status === "fulfilled" ? r.value.created : String(r.reason?.cause ?? r.reason)));
+    expect(ergebnisse.sort()).toEqual([0, 1]);
+    expect(await bausteine()).toHaveLength(1);
+  }, 60_000);
+
+  it("lässt je Kennung aus sevDesk nur einen Textbaustein zu, ohne Kennung beliebig viele", async () => {
+    await sql`insert into text_blocks (name, kind, text) values ('A', 'kopf', 'a'), ('B', 'kopf', 'b')`;
+    await sql`insert into text_blocks (name, kind, text, sevdesk_id) values ('C', 'kopf', 'c', '1')`;
+    await expect(sql`insert into text_blocks (name, kind, text, sevdesk_id) values ('D', 'fuss', 'd', '1')`).rejects.toThrow(/text_blocks_sevdesk_id_unique/);
+  });
+
+  it("nennt eine fehlende oder zu lange Bezeichnung als Grund und nimmt genau 200 und 2000 Zeichen", async () => {
+    const mit = (id: string, name: string, text: string) => template(id, name, "RE", "HEAD", "0", text);
+    templates = [mit("11", " ", "Guten Tag"), mit("12", "n".repeat(201), "Guten Tag"), mit("13", "n".repeat(200), "x".repeat(2000))];
+    await perToken();
+    expect((await texts.previewSevdeskTextBlocks()).map((r) => [r.externalId, r.status, r.grund])).toEqual([
+      ["11", "ausgeschlossen", "Bezeichnung fehlt"],
+      ["12", "ausgeschlossen", "Bezeichnung länger als 200 Zeichen"],
+      ["13", "neu", null],
+    ]);
+    await expect(texts.takeOverSevdeskTextBlocks(actor, ["13", "11"])).rejects.toThrow("„11“: Bezeichnung fehlt.");
+    expect(await bausteine()).toEqual([]);
+    expect(await texts.takeOverSevdeskTextBlocks(actor, ["13"])).toEqual({ created: 1 });
+  });
+
   it("lehnt E-Mail-Vorlagen, Signaturen, Unbekanntes und Unvollständiges ab und legt dann nichts an", async () => {
     await perToken();
     for (const id of ["5", "6", "99"]) await expect(texts.takeOverSevdeskTextBlocks(actor, ["1", id])).rejects.toThrow(/nicht im Archiv/);

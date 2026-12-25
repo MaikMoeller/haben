@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SevTextTemplate } from "./types-zusatzdaten.ts";
-import { mapSevDocumentText } from "./zeiten.ts";
+import { mapSevDocumentText, mapSevTextTemplate } from "./zeiten.ts";
 
 const template = (over: Partial<SevTextTemplate>): SevTextTemplate => ({
   id: "5102",
@@ -40,6 +40,20 @@ describe("Kopf- und Fußtexte aus sevDesk", () => {
       { category: null, textType: "HEAD" },
     ];
     expect(outside.map((o) => mapSevDocumentText(template(o)))).toEqual(outside.map(() => null));
+  });
+
+  it("nennt eine unbekannte Belegart als solche", () => {
+    expect(mapSevDocumentText(template({ objectType: "XY" }))?.objectType).toBe("unbekannte Belegart (XY)");
+    expect(mapSevDocumentText(template({ objectType: null }))?.objectType).toBe("");
+  });
+
+  // Aus einer präparierten Sicherung käme sonst eine Funktion statt eines Texts, und die Umzugsseite ließe sich nicht mehr laden
+  it("nimmt Namen aus Object.prototype nicht für bekannte Kürzel", () => {
+    for (const key of ["constructor", "toString", "__proto__"]) {
+      expect(mapSevDocumentText(template({ textType: key }))).toBeNull();
+      expect(mapSevDocumentText(template({ objectType: key }))?.objectType).toBe(`unbekannte Belegart (${key})`);
+      expect(mapSevTextTemplate(template({ objectType: key, textType: key, category: key }))).toMatchObject({ objectType: key, textType: key, category: key });
+    }
   });
 
   it("lässt Platzhalter von sevDesk als Text stehen und nennt jeden einmal", () => {

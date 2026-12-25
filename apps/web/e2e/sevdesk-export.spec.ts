@@ -221,7 +221,7 @@ test("sevDesk ohne API: Sicherung aus der Web-Oberfläche in allen Teilen hochla
   await expect(texte.getByText("Ein Textbaustein angelegt.")).toBeFocused();
   await expect(texte.getByText("Übernommen", { exact: true })).toBeVisible();
   await expect(texte.getByRole("checkbox")).toHaveCount(1);
-  await gehe(page, "/textbausteine");
+  await texte.getByRole("link", { name: "Zu den Textbausteinen" }).click();
   const bausteine = page.getByRole("region", { name: "Textbausteine" });
   await expect(bausteine).toContainText("wir berechnen:");
   await expect(bausteine).not.toContainText("Standard für");

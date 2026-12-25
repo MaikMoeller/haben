@@ -249,7 +249,7 @@ Nach dem Abruf oder der Übernahme einer [Sicherung aus der Web-Oberfläche](#si
 
 - **Kein Standard:** Haben macht keinen Text von selbst zum [Standard einer Belegart](rechnungen-texte.md#standard-je-belegart), auch keine Vorgabe aus sevDesk.
 - **Platzhalter** wie `[%KONTAKTPERSON%]` bleiben als Text stehen, und die Vorschau nennt sie. Ersetze sie im Textbaustein durch [Platzhalter von Haben](rechnungen-texte.md#platzhalter) oder festen Text.
-- **Von Hand:** Texte über 2000 Zeichen und Vorlagen ohne Text oder Bezeichnung übernimmt Haben nicht.
+- **Von Hand:** Texte über 2000 Zeichen, Bezeichnungen über 200 Zeichen und Vorlagen ohne Bezeichnung übernimmt Haben nicht. Vorlagen ohne Text stehen als **Nicht nötig** in der Liste.
 - **Nur im Archiv** bleiben Vorlagen für E-Mails und Signaturen.
 - **Weitere Übernahme:** Übernommene Texte legt Haben nicht noch einmal an und lässt sie so, wie du sie geändert hast. Ein gelöschter Textbaustein steht wieder zur Auswahl.
 
