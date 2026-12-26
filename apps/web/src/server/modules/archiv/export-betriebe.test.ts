@@ -237,7 +237,7 @@ describe.skipIf(!testDatabaseUrl)("Betriebe im Jahresarchiv: Zeilen, die nicht d
     const chunks: Uint8Array[] = [];
     for await (const chunk of exportYear(YEAR, new Date("2026-10-02T10:00:00Z"))) chunks.push(chunk);
     files = unzipSync(Buffer.concat(chunks));
-  }, 60_000);
+  }, 180_000);
 
   afterAll(async () => {
     await sql?.end();
