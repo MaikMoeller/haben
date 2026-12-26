@@ -30,6 +30,13 @@ import { kleinunternehmerAmLeistungstag } from "./kleinunternehmer-leistung.ts";
 /** Behandlungen, die hier zählen können. § 19 UStG steht für Jahre vor einem Wechsel zur Regelbesteuerung dabei: ungeklärt */
 const BEHANDLUNGEN = ["regulaer", "eu_sonstige", "steuerfrei", "kleinunternehmer"] as const;
 
+/** Folgt tax-details.ts (§ 19 UStG), copyInvoice (Abschlags- und Schlussrechnungen) und replacementProblem (Korrektur) */
+function ohneErsatz(rechnung: Pick<Invoice, "taxTreatment" | "variant"> & { korrigiert: boolean }): EuRechnung["ohneErsatz"] {
+  if (rechnung.taxTreatment === "kleinunternehmer") return "kleinunternehmer";
+  if (rechnung.variant !== null) return "abschlag";
+  return rechnung.korrigiert ? "korrektur" : null;
+}
+
 /** Stand mit den Rechnungen, aus denen er entsteht, neueste zuerst */
 export type EuSchwellenStandMitRechnungen = EuSchwellenStand & { rechnungen: EuRechnung[] };
 
@@ -53,6 +60,8 @@ export async function euSchwellenStand(jahr: number, q: Db | Tx = db): Promise<E
       taxDetails: i.taxDetails,
       leistungstag: sql<string>`${leistungstag}::text`,
       netto: sql<number>`(${i.net} + ${gemindert})::bigint`.mapWith(Number),
+      variant: i.variant,
+      korrigiert: sql<boolean>`exists (select 1 from ${i} k where k.corrects_id = ${i}.id and k.kind = 'korrektur' and k.status = 'final')`,
     })
     .from(i)
     .where(
@@ -72,8 +81,18 @@ export async function euSchwellenStand(jahr: number, q: Db | Tx = db): Promise<E
     .flatMap((z): EuRechnung[] => {
       const zielland = euLand(z.taxTreatment, z.taxDetails, z.buyer, land.inland);
       if (!zielland || z.netto === 0) return [];
-      const einordnung = euEinordnung(z.taxTreatment, z.taxDetails, z.leistungstag);
-      return [{ id: z.id, nummer: z.nummer ?? "", kunde: z.buyer?.name ?? "", land: zielland, leistungstag: z.leistungstag, netto: z.netto, einordnung }];
+      return [
+        {
+          id: z.id,
+          nummer: z.nummer ?? "",
+          kunde: z.buyer?.name ?? "",
+          land: zielland,
+          leistungstag: z.leistungstag,
+          netto: z.netto,
+          einordnung: euEinordnung(z.taxTreatment, z.taxDetails, z.leistungstag),
+          ohneErsatz: ohneErsatz(z),
+        },
+      ];
     })
     .filter((r) => r.einordnung !== "zaehlt_nicht")
     .toSorted((a, b) => b.leistungstag.localeCompare(a.leistungstag) || b.nummer.localeCompare(a.nummer, "de", { numeric: true }));

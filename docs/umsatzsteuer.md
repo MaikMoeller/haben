@@ -208,11 +208,11 @@ Ob dich die Schwelle von 10.000 € für [Privatkunden in anderen EU-Ländern](r
 | Ergebnis | Bedeutung |
 | --- | --- |
 | Betrifft dich nicht | Keine Rechnung zählt zur Schwelle, keine ist ungeklärt, und es gibt keine Live-Angebote an Privatkunden dort |
-| Deutsche Umsatzsteuer: 3.420,00 € von 10.000,00 € | Unter der Schwelle, es bleibt bei deutscher Umsatzsteuer |
+| Deutsche Umsatzsteuer gilt: 3.420,00 € von 10.000,00 € netto | Unter der Schwelle, es bleibt bei deutscher Umsatzsteuer |
 | Schwelle mit Rechnung … überschritten | Ab dieser Rechnung gilt die Umsatzsteuer im Land des Kunden |
 | Schwelle schon 2025 überschritten | Das ganze folgende Jahr gilt die Umsatzsteuer im Land des Kunden |
 | Ausländische Steuer ohne Schwelle: Live-Angebote in Österreich | Hier gilt immer die Umsatzsteuer im Land des Kunden |
-| vorläufig, 2 Rechnungen ungeklärt | Bei diesen Rechnungen fehlt die Angabe zu Privatkunde oder Leistung |
+| vorläufig, 2 Rechnungen ungeklärt | Bei diesen Rechnungen fehlt die Angabe zu Privatkunde oder Leistung; [nachholen](rechnungen-umsatzsteuer.md#privatkunden-in-anderen-eu-ländern) lässt sie sich nicht immer |
 
 Aufgeklappt stehen dort die Summen je Land für das Vorjahr und das Jahr und die Rechnungen dahinter. Abschläge zählen mit ihrem eigenen Leistungstag. Verkäufe ohne Rechnung in Haben, etwa aus Kasse, Marktplatz oder der Zeit vor dem Umzug, fehlen; rechne sie selbst dazu.
 

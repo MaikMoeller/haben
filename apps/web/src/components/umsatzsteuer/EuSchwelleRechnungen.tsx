@@ -14,6 +14,13 @@ const EINORDNUNG: Record<EuRechnung["einordnung"], string> = {
   zaehlt_nicht: "Zählt nicht",
 };
 
+/** Kennzeichnet ungeklärte Rechnungen, bei denen eine Ersatzrechnung nicht hilft; den Grund erklärt der Satz darüber */
+const OHNE_ERSATZ: Record<NonNullable<EuRechnung["ohneErsatz"]>, string> = {
+  kleinunternehmer: "nach §\u00a019 UStG",
+  korrektur: "mit Rechnungskorrektur",
+  abschlag: "Abschlags- oder Schlussrechnung",
+};
+
 /**
  * Die Rechnungen hinter den Summen je Land, neueste zuerst (#3656), gekürzt mit den Grenzen von TrimmedList (DESIGN.md,
  * Aufklappen): bis 6 alle, bis 20 die ersten 5 und „n weitere“ als Zeile der Tabelle, darüber alle im Dialog.
@@ -97,7 +104,10 @@ const Zeilen = ({ rechnungen }: { rechnungen: readonly EuRechnung[] }) =>
         <div className="small muted">{landName(r.land)}</div>
       </td>
       <td data-label="Leistung">{formatDate(r.leistungstag)}</td>
-      <td data-label="Einordnung">{EINORDNUNG[r.einordnung]}</td>
+      <td data-label="Einordnung">
+        {EINORDNUNG[r.einordnung]}
+        {r.einordnung === "ungeklaert" && r.ohneErsatz && <div className="small muted">{OHNE_ERSATZ[r.ohneErsatz]}</div>}
+      </td>
       <td className="num" data-label="Netto">
         {formatEuro(r.netto)}
       </td>

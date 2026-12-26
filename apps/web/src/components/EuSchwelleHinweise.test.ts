@@ -19,6 +19,7 @@ const rechnung = (netto: number, einordnung: EuRechnung["einordnung"] = "schwell
   leistungstag: "2026-11-20",
   netto,
   einordnung,
+  ohneErsatz: null,
   ...mehr,
 });
 

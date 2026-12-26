@@ -10,7 +10,14 @@ vi.mock("@tanstack/react-router", () => ({
 
 import { EuSchwelleAbschnitt } from "./EuSchwelleAbschnitt.tsx";
 
-const rechnung = (id: string, land: string, leistungstag: string, netto: number, einordnung: EuRechnung["einordnung"] = "schwelle"): EuRechnung => ({
+const rechnung = (
+  id: string,
+  land: string,
+  leistungstag: string,
+  netto: number,
+  einordnung: EuRechnung["einordnung"] = "schwelle",
+  ohneErsatz: EuRechnung["ohneErsatz"] = null,
+): EuRechnung => ({
   id,
   nummer: `RE-${id}`,
   kunde: "Leopold Beispiel",
@@ -18,6 +25,7 @@ const rechnung = (id: string, land: string, leistungstag: string, netto: number,
   leistungstag,
   netto,
   einordnung,
+  ohneErsatz,
 });
 
 function abschnitt(rechnungen: EuRechnung[] | null) {
@@ -61,6 +69,35 @@ describe("Privatkunden in anderen EU-Ländern auf der Seite Umsatzsteuer (#3656)
     expect(eine.text).toContain("vorläufig, 1 Rechnung ungeklärt");
     expect(eine.html).toMatch(/Bei Rechnung <a href="\/rechnungen\/4">RE-4<\/a> ist nicht geklärt/);
     expect(eine.text).toContain("Nachholen lässt sich die Antwort nur mit einer Ersatzrechnung.");
+    expect(eine.text).not.toContain("selbst dazu");
+  });
+
+  it.each([
+    ["kleinunternehmer", "Rechnungen aus deiner Zeit als Kleinunternehmer (§ 19 UStG)", "nach § 19 UStG"],
+    ["korrektur", "Rechnungen mit Rechnungskorrektur", "mit Rechnungskorrektur"],
+    ["abschlag", "Abschlags- und Schlussrechnungen", "Abschlags- oder Schlussrechnung"],
+  ] as const)("rät nicht zur Ersatzrechnung, wo sie nicht hilft: %s", (grund, rechnungen, kennzeichen) => {
+    const { text, zeilen } = abschnitt([rechnung("1", "AT", "2025-11-10", 70_000, "ungeklaert", grund)]);
+    expect(text).toContain("Vorläufig: 1 Rechnung ungeklärt");
+    expect(text).toContain(`Bei ${rechnungen} lässt sich die Antwort auch mit einer Ersatzrechnung nicht nachholen.`);
+    expect(text).toContain("Rechne Digitales und Ware an Privatkunden daraus selbst dazu.");
+    expect(text).not.toContain("nur mit einer Ersatzrechnung");
+    expect(zeilen.at(-1)![3]).toBe(`Ungeklärt${kennzeichen}`);
+  });
+
+  it("nennt beides, wenn eine Ersatzrechnung nur bei einem Teil hilft, und zeigt in der Liste, wo nicht", () => {
+    const { text, zeilen } = abschnitt([
+      rechnung("1", "AT", "2026-04-01", 50_000, "ungeklaert"),
+      rechnung("2", "AT", "2026-03-01", 40_000, "ungeklaert", "korrektur"),
+      rechnung("3", "AT", "2026-02-01", 90_000, "schwelle", "korrektur"),
+      rechnung("4", "AT", "2025-11-10", 70_000, "ungeklaert", "kleinunternehmer"),
+    ]);
+    expect(text).toContain(
+      "Nachholen lässt sich die Antwort nur mit einer Ersatzrechnung. Bei Rechnungen aus deiner Zeit als Kleinunternehmer (§ 19 UStG) " +
+        "und Rechnungen mit Rechnungskorrektur lässt sich die Antwort auch mit einer Ersatzrechnung nicht nachholen.",
+    );
+    const einordnungen = ["Ungeklärt", "Ungeklärtmit Rechnungskorrektur", "Zählt zur Schwelle", "Ungeklärtnach § 19 UStG"];
+    expect(zeilen.slice(-4).map((zeile) => zeile[3])).toEqual(einordnungen);
   });
 
   it("nennt beide Jahre: Auch ein Vorjahr über der Schwelle entscheidet über das laufende", () => {

@@ -93,10 +93,20 @@ Verkaufst du Digitales oder Ware an Privatkunden in anderen EU-Ländern, gilt bi
 So zählt die Schwelle ([Abschn. 3a.9a Abs. 1 UStAE](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/Umsatzsteuer-Anwendungserlass-aktuell.pdf?__blob=publicationFile&v=87)):
 
 - Alle EU-Länder zählen zusammen, netto. Genau 10.000,00 € überschreiten die Schwelle nicht. Die Rechnung, die darüber führt, gehört schon ins Land des Kunden, ebenso alle danach und das ganze folgende Jahr.
-- Zum Jahr gehört, was darin geleistet wurde, bei Ist und Soll gleich. Es zählt der [Leistungstag](umsatzsteuer.md#leistungstag-bei-soll-versteuerung), nicht die Zahlung. Storno und Korrektur zieht Haben im Jahr der ursprünglichen Leistung ab, Skonto und Forderungsausfälle nicht; dazu sagt die Verwaltung nichts.
+- Zum Jahr gehört, was darin geleistet wurde, bei Ist und Soll gleich. Es zählt der [Leistungstag](umsatzsteuer.md#leistungstag-bei-soll-versteuerung), nicht die Zahlung.
+- Annahmen von Haben, siehe unten: Eine Anzahlungsrechnung ohne Leistungszeitraum zählt im Jahr ihres Datums. Storno und Korrektur mindern das Jahr der ursprünglichen Leistung, Skonto und Forderungsausfälle mindern nichts.
 - Nennt dir der Kunde bei Digitalem keine USt-IdNr., darfst du ihn in der Regel als Privatkunden behandeln. Auch Vereine und Behörden ohne USt-IdNr. zählen dazu, bei Ware ebenso Kleinunternehmer und Betriebe mit nur steuerfreien Umsätzen, die unter der Erwerbsschwelle ihres Landes bleiben ([§ 3c Abs. 1 Satz 3 UStG](https://www.gesetze-im-internet.de/ustg_1980/__3c.html), Abschn. 3c.1 Abs. 2 UStAE). Kauft ein anderes Unternehmen Ware ohne USt-IdNr., wähle **Unternehmen**: Es bleibt bei deutscher Umsatzsteuer und zählt nicht mit.
 
-Die Antwort steht nicht auf der Rechnung und ist mit dem Festschreiben gesperrt. Sie ist freiwillig: Ohne sie bleibt die Rechnung **ungeklärt**, Haben nennt ihren Betrag, zählt ihn aber nicht mit. Das gilt auch für Rechnungen aus der Zeit vor dieser Frage; nachholen lässt sich die Antwort nur mit einer [Ersatzrechnung](rechnungen-korrigieren.md#rechnung-für-dieselbe-leistung-austauschen). Wechselst du im Entwurf den Kunden, fragt Haben neu.
+Die Antwort steht nicht auf der Rechnung und ist mit dem Festschreiben gesperrt. Sie ist freiwillig: Ohne sie bleibt die Rechnung **ungeklärt**, Haben nennt ihren Betrag, zählt ihn aber nicht mit. Das gilt auch für Rechnungen aus der Zeit vor dieser Frage. Wechselst du im Entwurf den Kunden, fragt Haben neu.
+
+Nachholen lässt sich die Antwort nur mit einer [Ersatzrechnung](rechnungen-korrigieren.md#rechnung-für-dieselbe-leistung-austauschen). In diesen Fällen hilft sie nicht, storniere die Rechnung dafür also nicht:
+
+- Rechnungen aus deiner Zeit als Kleinunternehmer: Die Ersatzrechnung bleibt bei § 19 UStG und damit ungeklärt.
+- Rechnungen mit festgeschriebener Rechnungskorrektur: Haben lehnt die Ersatzrechnung ab.
+- Abschlags- und Schlussrechnungen: **Ersatzrechnung erstellen** gibt es dort nicht.
+- Übernommene Rechnungen an einem [Sammelkontakt](rechnungen.md#sammelkontakt-für-privatkunden): Die Ersatzrechnung nennt den Sammelkontakt statt des Käufers.
+
+Rechne Digitales und Ware an Privatkunden aus diesen Rechnungen selbst dazu.
 
 **Über der Schwelle** fragt Haben [vor dem Festschreiben nach](rechnungen.md#was-vor-dem-festschreiben-geprüft-wird). Ausländische Steuersätze rechnet Haben noch nicht aus. Die Steuer meldest du in jedem Land einzeln oder gesammelt über den One-Stop-Shop ([§ 18j UStG](https://www.gesetze-im-internet.de/ustg_1980/__18j.html)). Damit er schon ab der ersten Rechnung über der Schwelle oder dem ersten Live-Angebot gilt, meldest du dich [beim BZSt](https://www.bzst.de/DE/Unternehmen/Umsatzsteuer/One-Stop-Shop_EU/one_stop_shop_eu_node.html) bis zum 10. des Monats nach dieser Leistung an; sonst gilt er ab dem nächsten Quartal. Summen und Rechnungen zeigt die Seite [Umsatzsteuer](umsatzsteuer.md#privatkunden-in-anderen-eu-ländern).
 
@@ -106,8 +116,10 @@ Mit der Steuerberatung abstimmen:
 - Einzelunterricht oder Coaching per Video: Ob das eine Veranstaltung oder eine Beratung ist, hängt vom Angebot ab.
 - Unterricht und Kultur live online: Liegt der Ort im Ausland, gilt eine deutsche Befreiung wie § 4 Nr. 20 oder 21 UStG dort nicht.
 - Live online bis Ende 2025: Das Finanzamt beanstandet nicht, wenn du dich noch auf das BMF-Schreiben vom 29.04.2024 berufst ([BMF-Schreiben vom 08.08.2025](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/2025-08-08-online-veranstaltungsdienstleistungen.html), Rn. 18).
-- Verzicht auf die Schwelle ([§ 3a Abs. 5 Satz 4 und 5 UStG](https://www.gesetze-im-internet.de/ustg_1980/__3a.html)): Dann gilt für mindestens zwei Jahre von Anfang an die Umsatzsteuer im Land des Kunden. Das BZSt wertet schon die [Anmeldung zum One-Stop-Shop](https://www.bzst.de/DE/Unternehmen/Umsatzsteuer/One-Stop-Shop_EU/one_stop_shop_eu_node.html) als Verzicht. Haben kennt ihn nicht.
+- Verzicht auf die Schwelle ([§ 3a Abs. 5 Satz 4 und 5 UStG](https://www.gesetze-im-internet.de/ustg_1980/__3a.html)): Dann gilt für mindestens zwei Jahre von Anfang an die Umsatzsteuer im Land des Kunden. Das BZSt wertet schon die [Anmeldung zum One-Stop-Shop](https://www.bzst.de/DE/Unternehmen/Umsatzsteuer/One-Stop-Shop_EU/one_stop_shop_eu_node.html) als Verzicht. Haben kennt weder den Verzicht noch die Anmeldung und zeigt weiter „Deutsche Umsatzsteuer gilt“.
 - Sitz oder Betriebsstätte in mehr als einem EU-Land: Dann gibt es keine Schwelle.
+- Anzahlung, Storno, Korrektur, Skonto und Forderungsausfall: In welchem Jahr sie zählen und ob sie den gezählten Umsatz mindern, ist eine Annahme; uns ist keine Aussage der Verwaltung dazu bekannt.
+- Nordirland: Nach Kunden dort fragt Haben nicht und zählt sie nicht mit. Bei Lieferungen gehört Nordirland zum Gemeinschaftsgebiet ([§ 30 Abs. 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__30.html)); für Ware dorthin könnte die Schwelle deshalb gelten.
 
 ### Verkauf aus dem Anlagevermögen
 

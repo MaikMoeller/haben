@@ -64,6 +64,7 @@ const rechnung = (netto: number, einordnung: EuRechnung["einordnung"], mehr: Par
   leistungstag: "2026-09-20",
   netto,
   einordnung,
+  ohneErsatz: null,
   ...mehr,
 });
 /** Wie formatEuro: geschütztes Leerzeichen vor dem Eurozeichen */
@@ -73,8 +74,8 @@ const ergebnis = (rechnungen: EuRechnung[]) => text(euErgebnis(euSchwelle(rechnu
 describe("Ergebnis in einem Satz (#3656)", () => {
   it.each<[string, EuRechnung[], string]>([
     ["ohne Umsätze", [], "Betrifft dich nicht"],
-    ["unter der Schwelle", [rechnung(342_000, "schwelle")], "Deutsche Umsatzsteuer: 3.420,00 € von 10.000,00 €"],
-    ["genau auf der Schwelle", [rechnung(1_000_000, "schwelle")], "Deutsche Umsatzsteuer: 10.000,00 € von 10.000,00 €"],
+    ["unter der Schwelle", [rechnung(342_000, "schwelle")], "Deutsche Umsatzsteuer gilt: 3.420,00 € von 10.000,00 € netto"],
+    ["genau auf der Schwelle", [rechnung(1_000_000, "schwelle")], "Deutsche Umsatzsteuer gilt: 10.000,00 € von 10.000,00 € netto"],
     ["einen Cent darüber", [rechnung(1_000_001, "schwelle")], "Schwelle mit Rechnung RE-2026-007 überschritten"],
     ["schon im Vorjahr", [rechnung(1_000_001, "schwelle", { leistungstag: "2025-04-01" })], "Schwelle schon 2025 überschritten"],
     ["ohne Schwelle", [rechnung(9_900, "ohne_schwelle")], "Ausländische Steuer ohne Schwelle: Live-Angebote in Österreich"],
@@ -88,7 +89,7 @@ describe("Ergebnis in einem Satz (#3656)", () => {
         rechnung(1, "ungeklaert"),
         rechnung(2, "ungeklaert"),
       ],
-      "Deutsche Umsatzsteuer: 3.420,00 € von 10.000,00 € · Ausländische Steuer ohne Schwelle: Live-Angebote in Österreich und Frankreich · vorläufig, 2 Rechnungen ungeklärt",
+      "Deutsche Umsatzsteuer gilt: 3.420,00 € von 10.000,00 € netto · Ausländische Steuer ohne Schwelle: Live-Angebote in Österreich und Frankreich · vorläufig, 2 Rechnungen ungeklärt",
     ],
   ])("%s", (_name, rechnungen, erwartet) => {
     expect(ergebnis(rechnungen)).toBe(erwartet);

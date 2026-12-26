@@ -24,6 +24,7 @@ function rechnung(leistungstag: string, netto: number, changes: Partial<EuRechnu
     leistungstag,
     netto,
     einordnung: "schwelle",
+    ohneErsatz: null,
     ...changes,
   };
 }

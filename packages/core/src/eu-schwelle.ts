@@ -93,6 +93,11 @@ export interface EuRechnung {
   /** Netto in Euro nach Storno und Korrekturen */
   netto: Cents;
   einordnung: EuEinordnung;
+  /**
+   * Warum eine Ersatzrechnung die Antwort nicht nachholt: Nach § 19 UStG fragt Haben auch dort nicht, für Abschlags- und
+   * Schlussrechnungen und nach einer Rechnungskorrektur gibt es keine; null = sie hilft
+   */
+  ohneErsatz: "kleinunternehmer" | "abschlag" | "korrektur" | null;
 }
 
 /** Reihenfolge der Summen auf der Seite Umsatzsteuer */

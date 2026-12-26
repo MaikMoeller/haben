@@ -83,9 +83,28 @@ function Vorlaeufig({ stand: { jahr, vorjahr, laufend }, ungeklaert }: { stand: 
         `${ungeklaert.length} Rechnungen`
       )}{" "}
       ist nicht geklärt, ob ein Privatkunde sie bekommen hat und wofür. {weitere.length === 0 ? "Zählte sie" : "Zählten alle"} mit, wären es {jahr - 1}{" "}
-      {hoechstens(vorjahr)} und {jahr} {hoechstens(laufend)}. Nachholen lässt sich die Antwort nur mit einer Ersatzrechnung.
+      {hoechstens(vorjahr)} und {jahr} {hoechstens(laufend)}. {nachholen(ungeklaert)}
     </p>
   );
+}
+
+const OHNE_ERSATZ: [grund: EuRechnung["ohneErsatz"], rechnungen: string][] = [
+  ["kleinunternehmer", "Rechnungen aus deiner Zeit als Kleinunternehmer (§\u00a019\u00a0UStG)"],
+  ["korrektur", "Rechnungen mit Rechnungskorrektur"],
+  ["abschlag", "Abschlags- und Schlussrechnungen"],
+];
+
+/** Der Rat zur Ersatzrechnung nur, wo sie hilft; sonst wäre das Storno umsonst */
+function nachholen(ungeklaert: EuRechnung[]): string {
+  const gibt = (grund: EuRechnung["ohneErsatz"]) => ungeklaert.some((r) => r.ohneErsatz === grund);
+  const ohne = OHNE_ERSATZ.filter(([grund]) => gibt(grund)).map(([, rechnungen]) => rechnungen);
+  return [
+    gibt(null) && "Nachholen lässt sich die Antwort nur mit einer Ersatzrechnung.",
+    ohne.length > 0 &&
+      `Bei ${new Intl.ListFormat("de").format(ohne)} lässt sich die Antwort auch mit einer Ersatzrechnung nicht nachholen. Rechne Digitales und Ware an Privatkunden daraus selbst dazu.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** Je Gruppe ein eigener Tabellenteil: `scope="rowgroup"` gilt sonst für alle Zeilen darunter, auch die der nächsten Gruppe */

@@ -70,7 +70,7 @@ export const laenderOhneSchwelle = (stand: EuSchwellenStand): string[] =>
 export const euHinweisNoetig = (stand: EuSchwellenStand): boolean =>
   stand.nahe || stand.stufe === "ueberschritten" || stand.stufe === "vorjahr" || laenderOhneSchwelle(stand).length > 0;
 
-/** Das Ergebnis für die Seite Umsatzsteuer: „Deutsche Umsatzsteuer: 3.420,00 € von 10.000,00 €“; `ungeklaert` macht es vorläufig */
+/** Das Ergebnis für die Seite Umsatzsteuer: „Deutsche Umsatzsteuer gilt: 3.420,00 € von 10.000,00 € netto“; `ungeklaert` macht es vorläufig */
 export function euErgebnis(stand: EuSchwellenStand, ungeklaert: number): string {
   const ohneSchwelle = laenderOhneSchwelle(stand);
   const teile = [schwellenSatz(stand), ohneSchwelle.length > 0 && `Ausländische Steuer ohne Schwelle: Live-Angebote in ${laenderListe(ohneSchwelle)}`].filter(
@@ -86,7 +86,7 @@ function schwellenSatz(stand: EuSchwellenStand): string | null {
     case "keine":
       return null;
     case "darunter":
-      return `Deutsche Umsatzsteuer: ${formatEuro(stand.laufend.schwelle)} von ${formatEuro(EU_SCHWELLE)}`;
+      return `Deutsche Umsatzsteuer gilt: ${formatEuro(stand.laufend.schwelle)} von ${formatEuro(EU_SCHWELLE)} netto`;
     case "ueberschritten":
       return `Schwelle mit Rechnung ${stand.ueberschreitend?.nummer ?? ""} überschritten`;
     case "vorjahr":

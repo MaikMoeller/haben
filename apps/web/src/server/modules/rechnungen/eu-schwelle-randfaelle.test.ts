@@ -202,7 +202,11 @@ describe.skipIf(!testDatabaseUrl)("Schwelle für Privatkunden im EU-Ausland: Ran
     const fehler = await festschreiben(schluss).catch((e: unknown) => e);
     expect(fehler).toMatchObject({ laufend: 400_000, rechnung: 700_000 });
     await festschreiben(schluss, { vorjahr: 0, laufend: 400_000, rechnung: 700_000 });
-    expect((await stand()).laufend.schwelle).toBe(1_100_000);
+    const s = await stand();
+    expect(s.laufend.schwelle).toBe(1_100_000);
+    // „Ersatzrechnung erstellen“ gibt es für beide nicht
+    expect(s.rechnungen.map((r) => r.ohneErsatz)).toEqual(["abschlag", "abschlag"]);
+    await expect(invoices.copyInvoice(actor, abschlag.id, "2026-10-01", { replacement: true })).rejects.toThrow("lassen sich nicht kopieren");
   });
 
   it("eine Ersatzrechnung ohne Leistungszeitraum im neuen Jahr wird am Leistungstag des Originals geprüft", async () => {
@@ -282,6 +286,56 @@ describe.skipIf(!testDatabaseUrl)("Schwelle für Privatkunden im EU-Ausland: Ran
     await festschreiben(id);
     await sql`update company set kleinunternehmer = false`;
     expect((await stand()).laufend).toEqual({ schwelle: 0, ohne_schwelle: 0, ungeklaert: 70_000 });
+  });
+
+  it("auch die Ersatzrechnung einer Rechnung nach § 19 UStG trägt keine Antwort und bleibt ungeklärt", async () => {
+    // Aus der Vorgabe heraus Kleinunternehmer von Anfang an, wie in kleinunternehmer-nach-wechsel.test.ts
+    await leeren(sql)`truncate einrichtung, company, seals, audit_log, audit_chain cascade`;
+    const guard = await import("../auswertungen/settings-guard.ts");
+    const company = await import("../stammdaten/company.ts");
+    const anschrift = { name: "Testfirma", strasse: "Musterstraße 1", plz: "93047", ort: "Regensburg", email: "rechnung@example.com" };
+    const angaben = { ...anschrift, steuernummer: "198/113/10010", bundesland: "BY", iban: "DE89370400440532013000", kleinunternehmer: true };
+    const input = company.companySchema.parse({ ...(await company.loadCompany()), ...angaben });
+    await guard.saveCompany(actor, input, "2025-06-01");
+    await guard.saveCompany(actor, { ...input, kleinunternehmer: false, regelbesteuerungAb: "2026-01-01" }, "2026-02-01");
+
+    const wien = await kunde("Wien");
+    const leistung = { netto: 70_000, von: "2025-11-10", taxTreatment: "kleinunternehmer" } as const;
+    const original = await rechnung(wien, { ...leistung, ausgestellt: "2026-02-01" });
+    await rechnung(wien, { netto: 20_000, ausgestellt: "2026-02-10", antwort: { isPrivateCustomer: true, supplyKind: null } });
+    await invoices.cancelInvoice(actor, original.id, "2026-03-01");
+    const ersatz = await invoices.copyInvoice(actor, original.id, "2026-03-01", { replacement: true });
+    await invoices.updateDraft(actor, ersatz.id, eingabe(wien, { ...leistung, ausgestellt: "2026-03-01", antwort: DIGITAL }));
+    await festschreiben(ersatz.id);
+
+    const s = await stand();
+    expect(s.vorjahr).toEqual({ schwelle: 0, ohne_schwelle: 0, ungeklaert: 70_000 });
+    // Nur bei der ersten hilft eine Ersatzrechnung
+    expect(s.rechnungen.map((r) => [r.netto, r.einordnung, r.ohneErsatz])).toEqual([
+      [20_000, "ungeklaert", null],
+      [70_000, "ungeklaert", "kleinunternehmer"],
+    ]);
+  });
+
+  it("nach einer festgeschriebenen Korrektur gibt es keine Ersatzrechnung, die Antwort lässt sich nicht nachholen", async () => {
+    const wien = await kunde("Wien");
+    const antwort = { isPrivateCustomer: true, supplyKind: null };
+    await rechnung(wien, { netto: 10_000, ausgestellt: "2026-09-10", antwort });
+    const original = await rechnung(wien, { netto: 80_000, antwort });
+    const korrektur = await invoices.createCorrection(actor, original.id, "2026-09-25");
+    await kuerzeKorrektur(invoices, actor, korrektur.id);
+    const ohneErsatz = async () => (await stand()).rechnungen.map((r) => [r.netto, r.ohneErsatz]);
+    const andere = [10_000, null];
+    expect(await ohneErsatz()).toEqual([[80_000, null], andere]);
+    await festschreiben(korrektur.id);
+    expect(await ohneErsatz()).toEqual([[40_000, "korrektur"], andere]);
+
+    await invoices.cancelInvoice(actor, original.id, "2026-10-01");
+    const ersetzen = async () => {
+      const ersatz = await invoices.copyInvoice(actor, original.id, "2026-10-01", { replacement: true });
+      await festschreiben(ersatz.id);
+    };
+    await expect(ersetzen()).rejects.toThrow("Eine bestehende Rechnungskorrektur muss vor dem Austausch fachlich geklärt werden");
   });
 
   it("ein Korrekturentwurf mindert den Stand noch nicht", async () => {
