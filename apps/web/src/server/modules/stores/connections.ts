@@ -140,8 +140,8 @@ export async function saveStoreConnection(actor: string, input: z.input<typeof s
     ciphertext: encrypt(new TextEncoder().encode(secret)),
     fetchFrom: `${data.fetchFrom}-01`,
     lastError: null,
-    // Der Zeitplan setzt last_sync_at auch beim Fehler; ohne Fehler gälte der gescheiterte Anlauf als gelungener Abruf (BWA,
-    // kontoAbdeckung), wie bei Stripe und PayPal (speichereVerbindung). Der Zeitplan ruft dann gleich ab.
+    // Der Zeitplan setzt last_sync_at auch beim Fehler; nach dem Speichern soll er gleich wieder abrufen, wie bei Stripe und
+    // PayPal (speichereVerbindung)
     ...(existing?.lastError ? { lastSyncAt: null } : {}),
     // Ein anderer App-Store-Account erbt den Stand des alten nicht (covered_to, #2096)
     ...(existing?.config.store === "appstore" && config.store === "appstore" && existing.config.vendorNumber !== config.vendorNumber
