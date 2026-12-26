@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
+import { TESTZUGANG } from "./zugang.ts";
 
 /*
  * `bun run dev:daten`: füllt eine leere Datenbank aus DATABASE_URL mit Testdaten für Dev-Server und Screenshots
@@ -36,23 +37,29 @@ if (migration.status !== 0) process.exit(migration.status ?? 1);
 
 // Erst nach der Migration laden: db/index.ts öffnet beim Import den Pool
 const { closeDatabase } = await import("../db/index.ts");
-const { testdatenAnlegen, TESTZUGANG } = await import("./anlegen.ts");
+const { testdatenAnlegen } = await import("./anlegen.ts");
+
+/** `bun run dev:daten --last`: dazu tausende Kopien für den Lasttest (vervielfachen.ts), gemessen mit lasttest.ts */
+const lasttest = process.argv.includes("--last");
 
 /** Legt an und meldet, was; 0 bei Erfolg, sonst 1 mit der Meldung */
-async function ausfuehren(): Promise<number> {
+async function ausfuehren(datenbank: string): Promise<number> {
+  const sql = postgres(datenbank, { max: 1, onnotice: () => {} });
   try {
     const start = performance.now();
     const angelegt = await testdatenAnlegen();
+    const kopiert = lasttest ? await (await import("./vervielfachen.ts")).vervielfachen(sql, 5000) : {};
     console.log(`Testdaten angelegt in ${((performance.now() - start) / 1000).toFixed(1)} s:`);
-    for (const [was, anzahl] of Object.entries(angelegt)) console.log(`  ${was}: ${anzahl}`);
+    for (const [was, anzahl] of Object.entries({ ...angelegt, ...kopiert })) console.log(`  ${was}: ${anzahl}`);
     console.log(`Anmelden mit ${TESTZUGANG.email} und dem Passwort ${TESTZUGANG.password}`);
     return 0;
   } catch (fehler) {
     console.error(fehler instanceof Error ? fehler.message : fehler);
     return 1;
   } finally {
+    await sql.end();
     await closeDatabase();
   }
 }
 
-process.exit(await ausfuehren());
+process.exit(await ausfuehren(url));

@@ -31,6 +31,7 @@ import { importSevdeskArticles } from "./sevdesk-artikel.ts";
 import { importSevdeskContacts } from "./sevdesk-kontakte.ts";
 import { importSevdeskAccountingTypes } from "./sevdesk-kontoart-abruf.ts";
 import { importSevdeskArchiveOnly } from "./sevdesk-nur-archiv.ts";
+import { importSevdeskContactNotes } from "./sevdesk-notizen.ts";
 import { importSevdeskContactTags } from "./sevdesk-tags.ts";
 import { importSevdeskRecurringVouchers } from "./sevdesk-dauerbelege.ts";
 import { importSevdeskPayments } from "./sevdesk-payments.ts";
@@ -274,8 +275,9 @@ async function runImport(
   // 3. Je Beleg Positionen und Dateien
   await importListed(actor, importId, client, listed, done, doneOrders, progress, save, signal, web !== undefined);
   await importSevdeskArchiveOnly(actor, importId, client, progress, signal);
-  // 3b. Tags aus dem Archiv an die Kontakte (#2377)
+  // 3b. Tags und Notizen aus dem Archiv an die Kontakte (#2377, #2378)
   await importSevdeskContactTags(actor, progress);
+  await importSevdeskContactNotes(actor, progress);
   // Die Datei einer Vorlage brauchen Dauerbeleg und Belege aus der Vorlage; sevDesk liefert sie je Lauf nur einmal
   const templateFiles = new Map<string, Promise<SevFile | null>>();
   const templateFile = (documentId: string) => {

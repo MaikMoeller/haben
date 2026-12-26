@@ -49,7 +49,7 @@ describe("Nur mit Passkey anmelden (#2280)", () => {
     expect(knopf(inhaber, "Passwort wieder zulassen")).toBeDefined();
     expect(inhaber).not.toContain("Nur mit Passkey anmelden</button>");
     expect(render({ nurPasskey: true, role: "steuerberatung" })).toContain(
-      "lässt der Inhaber das Passwort unter Einstellungen › Sicherheit wieder zu oder schickt dir einen Link für ein neues",
+      "lässt ein Inhaber das Passwort unter Einstellungen › Sicherheit wieder zu oder schickt dir einen Link für ein neues",
     );
   });
 });

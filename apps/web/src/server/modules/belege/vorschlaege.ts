@@ -58,13 +58,18 @@ export interface Kategorievorschlag {
   last: string;
 }
 
+/** `unique`: Alle Belege des Lieferanten haben nur diese Kategorie, auch keiner daneben eine zweite; ein Privatanteil zählt nicht (#2832) */
+export interface Lieferantenkategorie extends Kategorievorschlag {
+  unique: boolean;
+}
+
 /**
  * Kategorie aus den gebuchten Belegen desselben Lieferanten: die häufigste, bei Gleichstand die zuletzt gebuchte, mit
  * Anzahl und letzter Buchung für die Begründung („7 von 9 Belegen als Software gebucht, zuletzt am …“). Ein aufgeteilter
  * Beleg zählt bei jeder seiner Kategorien, insgesamt aber einmal. Die Privatentnahme ist keine Kategorie eines Belegs
  * (BELEGKATEGORIEN, #1975) und wird nicht vorgeschlagen.
  */
-export async function supplierCategory(lieferant: Lieferant): Promise<Kategorievorschlag | null> {
+export async function supplierCategory(lieferant: Lieferant): Promise<Lieferantenkategorie | null> {
   const filter = desselbenLieferanten(lieferant);
   if (!filter) return null;
   const rows = await db.execute<{ category: string; count: number; last: string; total: number }>(sql`
@@ -84,7 +89,7 @@ export async function supplierCategory(lieferant: Lieferant): Promise<Kategoriev
     rows.map((r) => ({ value: r.category as ExpenseCategory, count: r.count, last: new Date(r.last).toISOString() })),
     total,
   );
-  return top ? { category: top.value, count: top.count, total: top.total, last: top.last } : null;
+  return top ? { category: top.value, count: top.count, total: top.total, last: top.last, unique: rows.length === 1 } : null;
 }
 
 /**
@@ -127,14 +132,18 @@ export async function supplierPayment(lieferant: Lieferant): Promise<{ payment: 
 }
 
 /**
- * Kategorie und Bezahlung aus den gebuchten Belegen desselben Lieferanten gehen vor (#295), sonst die der Auslesung;
- * gebucht wird erst auf Bestätigung. Keine Ausgabe (eigene Ausgangsrechnung oder erhaltene Gutschrift, laut KI kein
- * Beleg): kein Vorschlag. Der Privatanteil kommt aus den Vorgaben der Firmendaten, z. B. Telefon 20 %.
+ * Kategorie und Bezahlung aus den gebuchten Belegen desselben Lieferanten (#295); gebucht wird erst auf Bestätigung. Der
+ * Kategorie der Auslesung geht die gelernte nur vor, wenn sie eindeutig ist (#2832): Gehören die Belege eines Lieferanten
+ * je nach Leistung in verschiedene Kategorien, kennt die Auslesung diesen Beleg, die häufigste nur die früheren. Keine
+ * Ausgabe (eigene Ausgangsrechnung oder erhaltene Gutschrift, laut KI kein Beleg): kein Vorschlag. Der Privatanteil kommt
+ * aus den Vorgaben der Firmendaten, z. B. Telefon 20 %.
  */
 export async function vorschlaege(fields: ExtractedFields, categoryKnown: boolean, keineAusgabe: boolean, privateShares: Record<string, number>) {
   if (keineAusgabe) return { category: null, payment: null, privateShare: 0, positionen: {} };
   const lieferant = { supplierName: fields.supplierName, supplierUstId: fields.supplierUstId, supplierContactId: null };
-  const category = (await supplierCategory(lieferant))?.category ?? (categoryKnown ? fields.category : null);
+  const gelernt = await supplierCategory(lieferant);
+  const ausgelesen = categoryKnown ? fields.category : null;
+  const category = gelernt && (gelernt.unique || !ausgelesen) ? gelernt.category : ausgelesen;
   const payment = (await supplierPayment(lieferant))?.payment ?? null;
   const positionen = await positionsvorschlaege(
     lieferant,

@@ -13,7 +13,7 @@ import { deliveryNachKundenwechsel } from "./DeliveryAddressFields.tsx";
 import { toSkontoRows } from "./SkontoFields.tsx";
 import type { ContactOption } from "./invoice-editor-types.ts";
 import { abschnitteFuerFelder } from "./invoice-editor-abschnitte.ts";
-import { editorFieldErrors, editorLines, editorNumber, editorPayment } from "./invoice-editor-figures.ts";
+import { editorFieldErrors, editorLines, editorNumber, editorPayment, pflichtfelderZumFestschreiben } from "./invoice-editor-figures.ts";
 import type { InvoiceEditorState } from "./use-invoice-editor-state.ts";
 
 // Aus dem Eingabestand abgeleitet: Summen, Nummer, Fälligkeit, Prüfung der Felder; dazu die Auswahl, die weitere Felder mitsetzt
@@ -50,6 +50,8 @@ export function useInvoiceEditorFigures(state: InvoiceEditorState) {
     if (betroffen.length > 0) flushSync(() => aufklappen(betroffen.map((t) => t.abschnitt)));
     return check(ohne);
   };
+  /** Wie `pruefe`, aber ohne die Pflichtfelder der Artikel (#1142): für alles, was den Entwurf nicht festschreibt */
+  const pruefeEntwurf = (ohne: readonly string[] = []) => pruefe([...ohne, ...Object.keys(pflichtfelderZumFestschreiben(state))]);
   /** Nur die Felder einer Position, etwa vor „Als Artikel speichern“; Fehler anderer Felder bleiben, wie sie sind */
   const pruefePosition = (key: number) => {
     if (checkNur(POSITIONS_FELDER.map((feld) => positionsSchluessel(key, feld)))) return true;
@@ -62,7 +64,7 @@ export function useInvoiceEditorFigures(state: InvoiceEditorState) {
   /** Unter „Kunde“: Seine Vorgabe passt nicht mehr zur Kleinunternehmerregelung (#3502); nicht, wenn die Umsatzsteuer feststeht */
   const vorgabeHinweis = state.steuerFest ? undefined : steuerVorgabeHinweis(contact?.taxTreatment, state.kleinunternehmer);
 
-  return { contact, contactChoices, vorgabeHinweis, ...lineFigures, ...number, ...payment, form, error, pruefe, pruefePosition, ...choices };
+  return { contact, contactChoices, vorgabeHinweis, ...lineFigures, ...number, ...payment, form, error, pruefe, pruefeEntwurf, pruefePosition, ...choices };
 }
 
 export type InvoiceEditorFigures = InvoiceEditorState & ReturnType<typeof useInvoiceEditorFigures>;

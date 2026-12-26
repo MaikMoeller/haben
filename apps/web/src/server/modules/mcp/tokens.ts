@@ -1,7 +1,8 @@
 import { currentTokenOwners, requireTokenOwner, takeoverProblem, tokenEvent } from "../../token-responsibility.ts";
 import { bearerToken, createApiToken, hashApiToken } from "@speicherstadt/auth-security/api-token";
-import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import { zugangName } from "../../zugang-name.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
@@ -22,7 +23,7 @@ import { loadCompany } from "../stammdaten/index.ts";
 export class McpError extends UserError {}
 
 /**
- * Rechte eines Tokens. haben:lesen gilt für die Werkzeuge über MCP, adressbuch:lesen für das Adressbuch per CardDAV, die
+ * Rechte eines Tokens. haben:lesen, haben:entwuerfe und haben:bankabruf gelten für die Werkzeuge über MCP, adressbuch:lesen für das Adressbuch per CardDAV, die
  * übrigen für die REST-API. Gebucht wird über ein Token nur mit eigenen Rechten: rechnungen:festschreiben schreibt
  * Entwürfe der einen externen Quelle fest, die beim Anlegen in Haben gewählt wird, samt Buchung, und versendet sie
  * (#1918), bereits bezahlte und mit dem Schalter finalizeUnpaid auch unbezahlte; lieferscheine:festschreiben vergibt für
@@ -32,6 +33,8 @@ export class McpError extends UserError {}
  */
 export const TOKEN_SCOPES = [
   "haben:lesen",
+  "haben:entwuerfe",
+  "haben:bankabruf",
   "kontakte:lesen",
   "kontakte:schreiben",
   "mandate:lesen",
@@ -60,6 +63,7 @@ export const TOKEN_SCOPES = [
   "artikel:schreiben",
   "leistungen:lesen",
   "leistungen:schreiben",
+  "bank:lesen",
   "bank:importieren",
   "uebersicht:lesen",
   "webhooks:verwalten",
@@ -70,6 +74,9 @@ export type TokenScope = (typeof TOKEN_SCOPES)[number];
 /** Beschreibung je Recht für Einstellungen und OpenAPI */
 export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "haben:lesen": "KI-Assistent (MCP): Buchhaltung lesen",
+  "haben:entwuerfe":
+    "KI-Assistent (MCP): Buchhaltung lesen, Entwürfe für Rechnungen und Angebote anlegen und die selbst angelegten ändern; Festschreiben, Versenden und Löschen bleiben in Haben",
+  "haben:bankabruf": "KI-Assistent (MCP): Buchhaltung lesen und den Abruf der Bankumsätze starten; TAN, Zuordnen und Buchen bleiben in Haben",
   "kontakte:lesen": "API: Kontakte lesen",
   "kontakte:schreiben": "API: Kontakte lesen, anlegen und ändern",
   "mandate:lesen": "API: SEPA-Lastschriftmandate der Kunden mit Kontoinhaber und IBAN lesen",
@@ -102,6 +109,7 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "artikel:schreiben": "API: Katalogartikel lesen, anlegen und ändern",
   "leistungen:lesen": "API: Leistungseinträge lesen",
   "leistungen:schreiben": "API: Leistungseinträge lesen, anlegen und löschen (Zeiterfassung)",
+  "bank:lesen": "API: Bankumsätze aller Konten, auch privater, mit Gegenpartei, Verwendungszweck und Zuordnungen lesen; ordnet nichts zu und bucht nichts",
   "bank:importieren": "API: Bankumsätze in freigegebene Quellen liefern; liest keine Umsätze und bucht nichts",
   "uebersicht:lesen":
     "API: Stand auf einen Blick und offene Posten lesen: Summen, Fristen und einzelne offene Rechnungen und Belege mit Kunde oder Lieferant; keine einzelnen Bankumsätze",
@@ -111,6 +119,8 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
 
 /** Ein Recht schließt ein anderes mit ein: wer schreiben darf, darf auch lesen */
 const IMPLIED: Partial<Record<TokenScope, TokenScope>> = {
+  "haben:entwuerfe": "haben:lesen",
+  "haben:bankabruf": "haben:lesen",
   "kontakte:schreiben": "kontakte:lesen",
   "mandate:schreiben": "mandate:lesen",
   "rechnungen:entwuerfe": "rechnungen:lesen",
@@ -143,8 +153,6 @@ export function hasScope(granted: readonly TokenScope[], needed: TokenScope): bo
 const TOKEN_PREFIX = "hb_";
 /** Access-Tokens einer OAuth-Verbindung (oauth.ts); gelten eine Stunde */
 export const OAUTH_ACCESS_PREFIX = "hba_";
-/** Protokoll der Aufrufe so lange aufheben */
-const CALL_RETENTION_DAYS = 90;
 
 export const mcpTokenInputSchema = z
   .object({
@@ -181,6 +189,14 @@ export interface McpAccess {
   /** Mit rechnungen:festschreiben: auch Entwürfe, die nicht „Bereits bezahlt“ sind */
   finalizeUnpaid: boolean;
 }
+
+/**
+ * Akteur im Audit-Log für alles, was ein Token schreibt: api:<Token-ID>:<Name>. Der Name ist frei wählbar und nicht
+ * eindeutig (etwa nach Widerruf und Neuanlage); die ID steht vorn und hat feste Länge, so bleibt der Akteur eindeutig, auch
+ * wenn der Name einen Doppelpunkt enthält. Über sie führt das Audit-Log von token_events zu Anlage, Verantwortlichem und
+ * Widerruf. Ältere Einträge mit api:<Name> bleiben, wie sie sind (Hash-Kette).
+ */
+export const tokenActor = (access: Pick<McpAccess, "tokenId" | "clientName">) => `api:${access.tokenId}:${access.clientName}`;
 
 export async function mcpEnabled(): Promise<boolean> {
   return (await loadCompany()).mcpEnabled;
@@ -258,7 +274,7 @@ export async function listMcpTokens(now = new Date(), actor?: string) {
       revokedAt: schema.mcpTokens.revokedAt,
       createdBy: schema.mcpTokens.createdBy,
       responsibleId: schema.mcpTokens.responsibleId,
-      responsibleName: schema.user.name,
+      responsibleName: zugangName(schema.mcpTokens.responsibleId),
       disabledAt: schema.mcpTokens.disabledAt,
       disabledReason: schema.mcpTokens.disabledReason,
       /** Verbindung per OAuth (Connector in claude.ai) statt selbst angelegtem Token */
@@ -347,29 +363,6 @@ async function accessForToken(token: string, now: Date): Promise<McpAccess | nul
     finalizeSource: row.finalizeSource,
     finalizeUnpaid: row.finalizeUnpaid,
   };
-}
-
-/** Ein Werkzeug- oder API-Aufruf ins Protokoll, ohne Eingaben und Ergebnis; Älteres als 90 Tage fällt dabei weg */
-export async function recordMcpCall(access: McpAccess, tool: string, ok: boolean, durationMs: number, now = new Date()): Promise<void> {
-  await db.insert(schema.mcpCalls).values({ at: now, tokenId: access.tokenId, tool, ok, durationMs: Math.round(durationMs) });
-  await db.delete(schema.mcpCalls).where(lt(schema.mcpCalls.at, new Date(now.getTime() - CALL_RETENTION_DAYS * 86_400_000)));
-}
-
-/** Letzte Werkzeugaufrufe für die Einstellungen */
-export async function recentMcpCalls(limit = 20) {
-  return db
-    .select({
-      id: schema.mcpCalls.id,
-      at: schema.mcpCalls.at,
-      tool: schema.mcpCalls.tool,
-      ok: schema.mcpCalls.ok,
-      durationMs: schema.mcpCalls.durationMs,
-      client: schema.mcpTokens.name,
-    })
-    .from(schema.mcpCalls)
-    .innerJoin(schema.mcpTokens, eq(schema.mcpTokens.id, schema.mcpCalls.tokenId))
-    .orderBy(desc(schema.mcpCalls.at), desc(schema.mcpCalls.id))
-    .limit(limit);
 }
 
 /** Explizite Übernahme, ohne Änderung des Geheimnisses, der Rechte oder Frist. */

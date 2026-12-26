@@ -44,6 +44,7 @@ export async function rechnungsQuellen(q: Db | Tx, context: VatFiguresContext, s
     issued.map((i) => i.id),
     q,
   );
+  await context.taxes.preload(issued.map((i) => i.id));
   for (const inv of issued) {
     if (advanceIds.has(inv.id)) continue;
     if (!(await context.taxes.invoicePostingAllowed(inv))) continue;
@@ -115,6 +116,7 @@ export async function ausbuchungsQuellen(
   const totals = await invoiceTotalsById([...new Set(rows.map((r) => r.invoiceId))], q);
   // Nach einer Verrechnung trägt die Ausbuchung nur noch die Sätze, die die Rechnung nach der Korrektur hat (#877, Befund 2).
   const mix = await mixNachVerrechnungen(totals, q);
+  await context.taxes.preload(rows.map((r) => r.invoiceId));
   for (const r of rows) {
     if (advanceIds.has(r.invoiceId)) continue;
     const date = igMinderungVorLieferung(r, r.date) ?? r.date;

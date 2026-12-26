@@ -305,6 +305,37 @@ describe.skipIf(!testDatabaseUrl)("Mahnung über die API mit Recht je Quelle (#3
     expect(sent).toHaveLength(1);
   }, 60_000);
 
+  it("vom Mahnen ausgenommen (#4051): 422 mit Datum, auch für eine vorhandene Stufe; der Mahnstand nennt das Datum, nicht den Grund", async () => {
+    const invoice = await rechnung({ externalSource: "abo", externalId: "4711" });
+    const { token: bearer } = await token(["rechnungen:mahnen"]);
+    const pfad = `/rechnungen/${invoice.id}/mahnungen`;
+    expect((await request(bearer, pfad, { level: 1 })).status).toBe(200);
+    await mailZugang();
+    await rechnungen.setDunningHold(actor, { invoiceId: invoice.id, until: "2026-10-31", reason: "Reklamation intern" }, "2026-10-15");
+
+    for (const body of [{ level: 1 }, { level: 1, senden: true }, { level: 2 }]) {
+      const antwort = await request(bearer, pfad, body);
+      const json = await antwort.json();
+      expect(antwort.status, JSON.stringify(body)).toBe(422);
+      expect(json).toMatchObject({ error: { code: "unprocessable", message: expect.stringMatching(/bis 31\.10\.2026 vom Mahnen ausgenommen/) } });
+      expect(JSON.stringify(json)).not.toContain("Reklamation intern");
+    }
+    expect(sent).toHaveLength(0);
+    expect(await mahnungen(invoice.id)).toHaveLength(1);
+
+    const stand = await (await request(bearer, pfad)).text();
+    expect(JSON.parse(stand)).toMatchObject({ overdue: true, open: 2_380, holdUntil: "2026-10-31", nextLevel: null });
+    expect(stand).not.toContain("Reklamation intern");
+    const { RECHNUNGEN_TOOLS } = await import("../mcp/rechnungen.ts");
+    const [ueberfaellig] = (await RECHNUNGEN_TOOLS[0]!.run({}, { today: "2026-10-15" } as never)) as Record<string, unknown>[];
+    expect(ueberfaellig).toMatchObject({ nichtMahnenBis: "2026-10-31", naechsteStufe: null });
+    expect(JSON.stringify(ueberfaellig)).not.toContain("Reklamation intern");
+
+    vi.setSystemTime(new Date("2026-11-01T10:00:00Z"));
+    expect(await (await request(bearer, pfad)).json()).toMatchObject({ holdUntil: null, nextLevel: 2 });
+    expect((await request(bearer, pfad, { level: 2 })).status).toBe(200);
+  }, 60_000);
+
   it("vorhandene Stufe nachträglich senden: nach Storno nichts mehr offen, 422 und keine Mail", async () => {
     const invoice = await rechnung({ externalSource: "abo", externalId: "4711" });
     const { token: bearer } = await token(["rechnungen:mahnen"]);

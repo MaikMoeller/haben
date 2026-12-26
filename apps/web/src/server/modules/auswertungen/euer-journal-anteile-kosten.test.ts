@@ -31,8 +31,7 @@ it.skipIf(!testDatabaseUrl)("ordnet einen Cent je Teilzahlung kumuliert zu und d
     [{ account: "8195", debit: 0, credit: 2, taxCode: null, kostenanteile: [a, b] }],
     2,
     [zahlung("erste", 1, 1), zahlung("zweite", 1, 2), zahlung("gegenbuchung", -1, 3, "erste")],
-    [],
-    kosten,
+    { kosten },
   );
   expect([...anteile.values()]).toEqual([[-1], [-1], [1]]);
   const wirksam = (id: string) => kosten.get(id)?.[0]?.filter((k) => k.betrag !== 0);
@@ -63,17 +62,20 @@ it.skipIf(!testDatabaseUrl)("verrechnet eine Korrektur mit eindeutig belegter Ko
         zeilen: [{ account: "1400", debit: 0, credit: 10_000, taxCode: null }],
       },
     ],
-    [
-      {
-        id: "verrechnung",
-        kontenrahmen: "SKR03",
-        position: 1,
-        gesamt: -10_000,
-        betrag: 10_000,
-        zeilen: [{ ...erloes, debit: 10_000, credit: 0, kostenanteile: [{ ...b, betrag: 10_000 }] }],
-      },
-    ],
-    kosten,
+    {
+      verrechnungen: [
+        {
+          id: "verrechnung",
+          kontenrahmen: "SKR03",
+          date: "2026-01-02",
+          position: 1,
+          gesamt: -10_000,
+          betrag: 10_000,
+          zeilen: [{ ...erloes, debit: 10_000, credit: 0, kostenanteile: [{ ...b, betrag: 10_000 }] }],
+        },
+      ],
+      kosten,
+    },
   );
   expect(anteile.get("zahlung")).toEqual([-10_000]);
   expect(kosten.get("zahlung")?.[0]?.filter((k) => k.betrag !== 0)).toEqual([a]);
@@ -107,8 +109,7 @@ it.skipIf(!testDatabaseUrl)("berücksichtigt saldierte Erlöse verschiedener Kos
         zeilen: [{ account: "1400", debit: 0, credit: 10_700, taxCode: null }],
       },
     ],
-    [],
-    kosten,
+    { kosten },
   );
   const werte = anteile.get("zahlung")!;
   const kostenDerZahlung = kosten.get("zahlung")!;

@@ -53,7 +53,7 @@ export type Zeile = {
 const zeitAus = (quelle: string) => quelle.split(" · ").slice(1).join(" · ");
 
 /** Unterzeile einer Zeile, für alle Wege gleich gebaut: Bank bzw. Anbieter · Weg · Kennung, was davon bekannt ist */
-const kennungAus = (...teile: (string | null | undefined)[]) => teile.filter(Boolean).join(" · ");
+const kennungAus = (...teile: (string | null | undefined | false)[]) => teile.filter(Boolean).join(" · ");
 
 /** Unterzeile und Stand des Abrufs je Weg: Enable Banking und FinTS mit der Bank, Zahlungsdienstleister mit dem Anbieter */
 function weg(data: Seite, karte: Kontokarte, iban: string | null, provider: string | null): { kennung: string; abruf: string } {
@@ -92,11 +92,14 @@ export function zeilenDerGruppe(data: Seite, gruppe: Kontokarte["gruppe"]): Zeil
     .filter((k) => k.gruppe === gruppe)
     .map((k) => {
       const konto = konten.get(k.id);
+      const { kennung, abruf } = weg(data, k, konto?.iban ?? null, konto?.provider ?? null);
       return {
         key: k.id,
         name: k.name,
         kontoId: k.id,
-        ...weg(data, k, konto?.iban ?? null, konto?.provider ?? null),
+        // Ein Privatkonto zeigt keinen Saldo; hier steht, warum (#2864)
+        kennung: kennungAus(kennung, konto?.purpose === "privat" && "Privatkonto"),
+        abruf,
         offen: k.offen,
         status: k.status,
         zugang: k.zugang,

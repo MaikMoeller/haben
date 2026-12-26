@@ -76,7 +76,7 @@ Nur die API liefert Positionen, Steuerregel, Zahlungsstand, Angebote und Aufträ
 2. **[Artikel](#artikel).**
 3. **Rechnungen, Gutschriften und Belege** mit Positionen, dem PDF bzw. der hochgeladenen Datei und bei E-Rechnungen dem XML. Der Abruf markiert keine Rechnung als versendet. Belege aus einer Vorlage für wiederkehrende Belege bekommen deren Datei, wenn sie nach dem Hochladen entstanden sind; spätere Dateien holt jeder neue Abruf nach.
 4. **[Mahnungen](#mahnungen)** und **[übermittelte Voranmeldungen](#übermittelte-voranmeldungen)**.
-5. **[Bankumsätze](#bankumsätze)**, **[Tags, Kontaktfelder und Verlauf](#tags-kontaktfelder-und-verlauf)**, **[Dateiablage, Zeiten und Textvorlagen](#dateiablage-zeiten-und-textvorlagen)** und **[versendete E-Mails](#versendete-e-mails)**, nur ins Archiv. Die Tags der Kontakte stehen danach auch an den Kontakten, und Kopf- und Fußtexte kannst du als [Textbausteine übernehmen](#kopf--und-fußtexte-übernehmen).
+5. **[Bankumsätze](#bankumsätze)**, **[Tags, Kontaktfelder und Verlauf](#tags-kontaktfelder-und-verlauf)**, **[Dateiablage, Zeiten und Textvorlagen](#dateiablage-zeiten-und-textvorlagen)** und **[versendete E-Mails](#versendete-e-mails)**, nur ins Archiv. Die Tags und Notizen der Kontakte stehen danach auch an den Kontakten, und Kopf- und Fußtexte kannst du als [Textbausteine übernehmen](#kopf--und-fußtexte-übernehmen).
 6. **Vorlagen** für [wiederkehrende Belege](#vorlagen-für-wiederkehrende-belege) und [Rechnungen](#wiederkehrende-rechnungen), angehalten bzw. pausiert.
 7. **[Auftragsdokumente](#angebote-auftragsbestätigungen-und-lieferscheine).**
 
@@ -231,9 +231,13 @@ Tags, eigene Kontaktfelder und der Verlauf (Notizen und Einträge von sevDesk) k
 
 Die Tags deiner Kontakte übernimmt Haben zusätzlich als [Tags am Kontakt](kontakte.md#tags). Tags an Belegen und Aufträgen bleiben im Archiv, ebenso die an Ansprechpartnern, die in Haben keine eigenen Kontakte sind.
 
-- **Weiterer Abruf:** Er ergänzt neue Zuordnungen aus sevDesk, bei einem umbenannten Tag am neuen Namen. Was du in Haben entfernt, zusammengeführt oder gelöscht hast, holt er nicht zurück. Trägt in sevDesk ein weiterer Kontakt einen Tag, den es in Haben so nicht mehr gibt, steht er unter den offenen Punkten. Von Hand vergebene Tags bleiben. Das gilt nicht über einen [Umzug in eine neue Instanz](einrichtung-echtbetrieb.md) hinweg: Ein Abruf dort bringt entfernte und umbenannte Tags wieder.
-- **Andere Namen:** Ein Tag hat in Haben kein Komma und höchstens 40 Zeichen. Aus „Messe, Köln“ wird „Messe Köln“, ein längerer Name wird gekürzt. Der Abruf nennt solche Tags als Hinweis unter den offenen Punkten, übernommen sind sie trotzdem.
-- **Umzug schon fertig:** Hast du mit Version 0.17 oder neuer abgerufen, liegen die Tags im Archiv. Haben ordnet sie nach dem Update beim Start von selbst zu, auch wenn es das Konto in sevDesk nicht mehr gibt. Aus einem älteren Abruf fehlen sie. Hole sie mit **Erneut abrufen**, solange das Konto besteht.
+Notizen an deinen Kontakten übernimmt Haben zusätzlich als [Notizen am Kontakt](kontakte.md#notizen), mit der Zeit aus sevDesk und dem Vermerk „aus sevDesk“. Notizen an Belegen und Aufträgen, die Einträge von sevDesk selbst und Notizen an Personen, die in Haben keine eigenen Kontakte sind, bleiben im Archiv.
+
+- **Weiterer Abruf der Notizen:** Er bringt neue Notizen, keine doppelt und keine, die du in Haben gelöscht hast. Änderst du eine Notiz später in sevDesk, folgt Haben dem neuen Text, solange du sie in Haben nicht selbst geändert hast.
+- **Weiterer Abruf der Tags:** Er ergänzt neue Zuordnungen aus sevDesk, bei einem umbenannten Tag am neuen Namen. Was du in Haben entfernt, zusammengeführt oder gelöscht hast, holt er nicht zurück. Trägt in sevDesk ein weiterer Kontakt einen Tag, den es in Haben so nicht mehr gibt, steht er unter den offenen Punkten. Von Hand vergebene Tags bleiben.
+- **Nach einem [Umzug in eine neue Instanz](einrichtung-echtbetrieb.md)** bringt ein weiterer Abruf entfernte und umbenannte Tags und gelöschte Notizen wieder.
+- **Andere Namen der Tags:** Ein Tag hat in Haben kein Komma und höchstens 40 Zeichen. Aus „Messe, Köln“ wird „Messe Köln“, ein längerer Name wird gekürzt. Der Abruf nennt solche Tags als Hinweis unter den offenen Punkten, übernommen sind sie trotzdem.
+- **Umzug schon fertig:** Hast du mit Version 0.17 oder neuer abgerufen, liegen Tags und Notizen im Archiv. Haben ordnet sie nach dem Update beim Start von selbst zu, auch wenn es das Konto in sevDesk nicht mehr gibt. Aus einem älteren Abruf fehlen sie. Hole sie mit **Erneut abrufen**, solange das Konto besteht.
 
 ### Dateiablage, Zeiten und Textvorlagen
 

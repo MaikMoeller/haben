@@ -8,6 +8,7 @@
 export {
   AblageError,
   archiveTargetSchema,
+  archiveTargetChanged,
   archiveTargetSummary,
   deleteArchiveTarget,
   saveArchiveTarget,

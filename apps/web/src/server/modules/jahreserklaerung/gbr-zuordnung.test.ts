@@ -62,6 +62,20 @@ describe.skipIf(!testDatabaseUrl)("GbR: nachträgliche Zuordnung zu einem Gesell
     sql`select version, partner_number, previous_partner_number, created_by from gbr_assignments
       where journal_entry_id = ${entryId} order by version`;
 
+  it("das Protokoll nennt den Namen auch, wenn der Zugang entfernt ist (#3937)", async () => {
+    await firma("SKR03", "ist");
+    await sql`insert into "user" (id, name, email) values (${actor}, 'Erika Muster', 'erika@example.de')`;
+    const id = await buchung([
+      { account: "1800", debit: 11_900, credit: 0 },
+      { account: "8400", debit: 0, credit: 11_900, taxCode: "USt19" },
+    ]);
+    await jahreserklaerung.assignGbrPartner(actor, { entryId: id, partnerNumber: 2 });
+    const name = async () => (await jahreserklaerung.gbrOhneZuordnung(2025))[0]?.protokoll[0]?.createdByName;
+    expect(await name()).toBe("Erika Muster");
+    await sql`delete from "user" where id = ${actor}`;
+    expect(await name()).toBe("Erika Muster");
+  });
+
   // Einlage: privat bezahlter Bürobedarf (Aufwand an Privateinlage); Bankkonten führt das Nebenbuch Bank, nicht die manuelle Buchung
   for (const [kontenrahmen, versteuerung, privat, einlage, erloes, aufwand] of [
     ["SKR03", "ist", "1800", "1890", "8400", "4930"],

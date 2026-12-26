@@ -13,15 +13,27 @@ export {
   startConnection,
   syncConnection,
 } from "./bank-sync.ts";
-export { deleteEnableBankingSettings, enableBankingConfigured, enableBankingSettingsSchema, listBanks, saveEnableBankingSettings } from "./eb-zugang.ts";
+export {
+  deleteEnableBankingSettings,
+  enableBankingConfigured,
+  enableBankingSettingsSchema,
+  listBanks,
+  saveEnableBankingSettings,
+  setEnableBankingClientFactory,
+} from "./eb-zugang.ts";
 export { listConnections, removeConnection, RENEW_WARNING_DAYS } from "./eb-verbindungen.ts";
 export { kontenwahlLaden } from "./eb-kontenwahl.ts";
 export { fintsVerbinden, fintsVerbindenSchema, listFintsConnections, removeFintsConnection } from "./fints.ts";
-export { fintsAbrufen, runDueFintsSyncs } from "./fints-abruf.ts";
+export { fintsAbrufen, fintsAbrufenOhneTan, runDueFintsSyncs } from "./fints-abruf.ts";
 export { fintsConfigured } from "./fints-produkt.ts";
 export { listVividConnections, removeVividConnection, vividVerbinden, vividVerbindenSchema } from "./vivid.ts";
-export { runDueVividSyncs, vividAbrufen } from "./vivid-abruf.ts";
-export { type FintsSchritt, vorgangFortsetzen as fintsFortsetzen, vorgangVerwerfen as fintsVerwerfen } from "./fints-vorgang.ts";
+export { runDueVividSyncs, setVividClientFactory, vividAbrufen } from "./vivid-abruf.ts";
+export {
+  type FintsSchritt,
+  vorgangFortsetzen as fintsFortsetzen,
+  vorgangOffen as fintsVorgangOffen,
+  vorgangVerwerfen as fintsVerwerfen,
+} from "./fints-vorgang.ts";
 export { BankError, KontoWaehlenError } from "./bank-error.ts";
 export {
   auszugAendern,
@@ -38,6 +50,7 @@ export {
   accountSettingsSchema,
   createAccount,
   createProviderAccount,
+  hatSteuerkonto,
   providerKontoAnlegen,
   listAccounts,
   ownAccounts,
@@ -57,24 +70,27 @@ export {
   protokolliereAmazonVersuch,
   uebernommeneAmazonSettlements,
 } from "./amazon-protokoll.ts";
+export { listVormerkungen, type VorgemerkterUmsatz } from "./vormerkungen.ts";
 export { countOpenTransactions, listTransactions, listenGrenze, UMSATZ_LISTENLIMIT } from "./transaction-list.ts";
 export { addAllocationFile, allocationFile } from "./allocation-files.ts";
 export { allocationNotes, noteSchema, saveAllocationNote } from "./allocation-notes.ts";
 export { gemeldeteUstJahre } from "./direkt-kategorie.ts";
 export { transactionDetail } from "./transaction-detail.ts";
-export { openItems } from "./offene-posten.ts";
+export { umsaetzeMitStand, umsatzMitStand, type UmsatzMitStand } from "./umsatz-stand.ts";
+export { openItems, restNachOffenen } from "./offene-posten.ts";
 export { eingangZurRechnungOffen } from "./eingang-zur-rechnung.ts";
 export { learnedDirectSuggestions } from "./learned-suggestions.ts";
 export { allocateTransfer, allocateTransferIn, freieGegenbuchungen, transferSchema, type FreieGegenbuchung } from "./transfers.ts";
 export { allocate, allocateExchangeDifferenceIn, allocateIn, allocateSplit, allocationSchema, splitSchema } from "./allocation.ts";
 export { gemeldeteVoranmeldungen, lockAllocatedTransactions, reverseAllocation, reverseAllocationIn } from "./allocation-reversal.ts";
 export { allocateWithRest, restSchema } from "./allocation-rest.ts";
-export { listWriteOffs, reverseWriteOff, writeOff, writeOffSchema } from "./write-offs.ts";
+export { bookWriteOff, listWriteOffs, reverseWriteOff, writeOff, writeOffSchema } from "./write-offs.ts";
 export { ausbuchbarerRest } from "./ausbuchbarer-rest.ts";
 export { allocateFeesToDocument, feesSchema } from "./sammelzuordnung.ts";
 export { allocatePaymentWithFee, zahlungMitGebuehrSchema } from "./zahlung-gebuehr.ts";
 export { documentBankAllocations } from "./document-allocations.ts";
 export { umsatzauswahl } from "./umsatzauswahl.ts";
+export { offeneUmsaetze } from "./offene-umsaetze.ts";
 export { umsaetzeZumBeleg, umsaetzeZumGespeichertenBeleg } from "./beleg-umsaetze.ts";
 export { bestaetigeVorschlaege } from "./bestaetigen.ts";
 export { AUTO_ZUORDNUNG_ACTOR, automatischZuordnen, zuordnenNachImport } from "./auto-zuordnung.ts";
@@ -214,6 +230,7 @@ export {
   settlementSchema,
   type SettlementInput,
 } from "./verrechnung.ts";
+export { settleWithTopUp, topUpCandidates, topUpSettlementSchema } from "./guthaben-verrechnung.ts";
 export { bankCsvMappingSchema, csvZuordnungSchema, importCsvZuordnung, importStatementFile, type CsvImportResult } from "./csv-zuordnung.ts";
 export { klaerungView, openConflicts, recordRefusedBatch, resolveConflict, resolveConflictSchema } from "./import-konflikt.ts";
 export { cutoverDates } from "./andere-importe.ts";
@@ -228,7 +245,9 @@ export {
   MAX_MOVEMENTS,
   type ExternalImportResult,
 } from "./externe-quellen.ts";
-export { keineExterneQuelle, keineExterneQuelleFuerAbruf } from "./abruf-bindung.ts";
+export { abrufbaresKonto, keineExterneQuelle, keineExterneQuelleFuerAbruf } from "./abruf-bindung.ts";
 export { runExistingDuplicateCheck } from "./duplicate-scan.ts";
+export { gezahlteSteuern, letzteVorauszahlungen } from "./gezahlte-steuern.ts";
 
 export { kontoStandAm } from "./kontostand.ts";
+export { insertAllocation } from "./settlement-store.ts";

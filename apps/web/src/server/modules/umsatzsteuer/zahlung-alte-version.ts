@@ -9,6 +9,7 @@ import {
   type TaxShare,
 } from "@haben/core";
 import { and, inArray } from "drizzle-orm";
+import { inBloecken } from "../../db/in-bloecken.ts";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { invoiceTaxReader, invoiceTotalsById } from "../rechnungen/index.ts";
 import { zahlungAusAlterVersion } from "./alte-version.ts";
@@ -43,12 +44,6 @@ const ohneBemessung = (b: ZahlungsBuchung) =>
   (b.sourceType === "allocation" || b.sourceType === "kasse") &&
   !b.zeilen.some((z) => z.basis != null) &&
   b.zeilen.some((z) => z.account === ACCOUNTS[b.kontenrahmen].forderungen);
-
-async function inBloecken<T>(ids: string[], lade: (block: string[]) => Promise<T[]>): Promise<T[]> {
-  const result: T[] = [];
-  for (let i = 0; i < ids.length; i += 5000) result.push(...(await lade(ids.slice(i, i + 5000))));
-  return result;
-}
 
 /** Die Buchungen, Zahlungen von vor #552 mit der Bemessungsgrundlage wie heute; alle anderen unverändert */
 export async function zahlungenWieHeute<B extends ZahlungsBuchung>(buchungen: readonly B[], q: Db | Tx): Promise<B[]> {
@@ -90,6 +85,7 @@ export async function zahlungenWieHeute<B extends ZahlungsBuchung>(buchungen: re
     (await inBloecken(invoiceIds, (ids) => q.select().from(schema.invoices).where(inArray(schema.invoices.id, ids)))).map((r) => [r.id, r]),
   );
   const taxes = invoiceTaxReader(q);
+  await taxes.preload(rechnungen.keys());
   const ist = new Set<string>();
   for (const r of rechnungen.values()) if ((await taxes.paymentPostingMode(r)) === "ist") ist.add(r.id);
   return buchungen.map((b) => {

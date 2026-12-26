@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, isNotNull } from "drizzle-orm";
+import { zugangName } from "../../zugang-name.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
@@ -68,9 +69,11 @@ export async function calendarTokenStatus(actor?: string) {
   const responsibleId = company.calendarTokenResponsibleId;
   const ownerConfirmed = !!responsibleId && owners.has(responsibleId);
   const unusable = !!company.calendarTokenDisabledAt || !ownerConfirmed;
-  const [responsible] = company.calendarTokenResponsibleId
-    ? await db.select({ name: schema.user.name }).from(schema.user).where(eq(schema.user.id, company.calendarTokenResponsibleId))
-    : [];
+  const [responsible] = await db
+    .select({ name: zugangName(schema.company.calendarTokenResponsibleId) })
+    .from(schema.company)
+    .leftJoin(schema.user, eq(schema.user.id, schema.company.calendarTokenResponsibleId))
+    .where(eq(schema.company.id, 1));
   return {
     responsibleName: responsible?.name ?? null,
     exists: !!company.calendarTokenHash,

@@ -1,6 +1,7 @@
 import { parseEuro } from "@haben/core";
 import { useServerFn } from "@tanstack/react-start";
 import { emptyLine, insertCatalogLine, lineWithArticle, type LineState, type ParsedLine } from "../lib/editor-lines.ts";
+import { artikelAusPosition, ohneVorgaben } from "../lib/pflichtfelder-editor.ts";
 import { saveArticle } from "../server/functions/articles.ts";
 import type { ArticleOption } from "./ArticleCombobox.tsx";
 import type { InvoiceEditorFigures } from "./use-invoice-editor-figures.ts";
@@ -11,7 +12,8 @@ export function useInvoiceEditorArticles(editor: InvoiceEditorFigures) {
   const { grossPrices, language, reload, run, setConfirming, setConfirmingDelete, setDirty, setLines, setNewArticle, showsVat, fixedRate } = editor;
   const storeArticle = useServerFn(saveArticle);
   const mode = showsVat ? editor.priceMode : null;
-  const uebernehmen = (line: LineState, article: ArticleOption) => lineWithArticle(line, article, editor.contactId, language, mode, fixedRate);
+  const uebernehmen = (line: LineState, article: ArticleOption) =>
+    lineWithArticle(ohneVorgaben(line, editor.articles, language), article, editor.contactId, language, mode, fixedRate);
 
   function pickArticle(lineKey: number, article: ArticleOption) {
     setLines((prev) => prev.map((line) => (line.key === lineKey ? uebernehmen(line, article) : line)));
@@ -27,12 +29,13 @@ export function useInvoiceEditorArticles(editor: InvoiceEditorFigures) {
       lineKey: line.key,
       prefill: {
         description,
-        detail: line.detail,
+        ...artikelAusPosition(line, editor.articles),
         number: line.itemNumber,
         unit: line.unit,
         taxRate: fixedRate === null ? line.taxRate : 1900,
         priceIncludesTax: grossPrices,
         arbeitskosten: line.arbeitskosten,
+        arbeitsanteil: line.arbeitsanteil,
         ...(price === null ? {} : { unitPrice: price }),
       },
     });
@@ -47,12 +50,13 @@ export function useInvoiceEditorArticles(editor: InvoiceEditorFigures) {
           article: {
             number: p.itemNumber,
             description: p.description,
-            detail: p.detail,
+            ...artikelAusPosition(p, editor.articles),
             unit: p.unit,
             unitPrice: p.unitPrice,
             taxRate: p.taxRate,
             priceIncludesTax: grossPrices,
             arbeitskosten: p.arbeitskosten,
+            arbeitsanteil: p.arbeitsanteil,
           },
         },
       });

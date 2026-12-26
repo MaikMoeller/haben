@@ -12,10 +12,10 @@ import { Field } from "../../components/Field.tsx";
 import type { Data } from "./-bank-daten.ts";
 import { KontenwahlForm } from "./-bank-kontenwahl.tsx";
 import { FieldGroup } from "../../components/FieldGroup.tsx";
+import { type Meldung, MeldungsListe, useMeldungen } from "../../components/MeldungsListe.tsx";
 
 export type Sync = Data["sync"];
 type Verbindung = Sync["connections"][number];
-type Meldung = { tone: "ok" | "danger" | "info"; text: string };
 
 /**
  * Abruf über Enable Banking an den Zeilen der Konten (#1951): „Jetzt abrufen“, „Konten wählen“ (#2168), „Neu anmelden“
@@ -47,7 +47,8 @@ export function useEnableBankingAbruf({
   const connectFn = useServerFn(connectBank);
   const [busy, setBusy] = useState<string | null>(null);
   const [trennt, setTrennt] = useState<Verbindung | null>(null);
-  const [messages, setMessages] = useState<Meldung[]>([]);
+  const mitBank = (id: string, text: string) => [sync.connections.find((c) => c.id === id)?.aspspName, text].filter(Boolean).join(": ");
+  const { meldungen, setMeldungen, melden, run } = useMeldungen(setBusy, mitBank);
   // Die Rückleitung der Bank lädt die Seite neu; danach öffnet „Konten wählen“ an einer Zeile die Wahl
   const [waehlt, setWaehlt] = useState(wahl);
 
@@ -57,36 +58,34 @@ export function useEnableBankingAbruf({
     if (wahl) void navigate({ search: (prev) => ({ ...prev, wahl: undefined, meldung: undefined }), replace: true });
   }
 
-  async function run(id: string, work: () => Promise<void>) {
-    setBusy(id);
-    setMessages([]);
-    try {
-      await work();
-      await router.invalidate();
-    } catch (error) {
-      setMessages([{ tone: "danger", text: errorMessage(error) }]);
-    } finally {
-      setBusy(null);
-    }
-  }
+  const abrufen = (c: Verbindung, dazu?: boolean) =>
+    run(
+      c.id,
+      async () => {
+        const r = await syncFn({ data: c.id });
+        const ergebnis: Meldung = r.error ? { tone: "danger", text: r.error } : { tone: "ok", text: `${r.added} neue Umsätze.` };
+        const luecken = r.gaps.map((text): Meldung => ({ tone: "danger", text }));
+        melden([ergebnis, ...luecken].map((m) => ({ ...m, text: mitBank(c.id, m.text) })));
+        await router.invalidate();
+      },
+      dazu,
+    );
 
-  const abrufen = (c: Verbindung) =>
-    run(c.id, async () => {
-      const r = await syncFn({ data: c.id });
-      setMessages([
-        r.error ? { tone: "danger", text: r.error } : { tone: "ok", text: `${c.aspspName}: ${r.added} neue Umsätze.` },
-        ...r.gaps.map((g) => ({ tone: "danger" as const, text: g })),
-      ]);
-    });
+  /** Ruft alle Banken mit gültiger Zustimmung nacheinander ab */
+  async function alleAbrufen() {
+    setMeldungen([]);
+    for (const c of sync.connections.filter((c) => c.status === "aktiv")) await abrufen(c, true);
+  }
 
   const erneuern = (c: Verbindung) =>
     run(`renew-${c.id}`, async () => {
       const { url } = await connectFn({ data: { aspspName: c.aspspName, psuType: c.psuType } });
       window.location.assign(url);
+      await router.invalidate();
     });
 
   const kontenWaehlen = (c: Verbindung) => {
-    setMessages([]);
+    setMeldungen([]);
     setWaehlt({ id: c.id, hinweis: null });
   };
 
@@ -112,7 +111,7 @@ export function useEnableBankingAbruf({
           hinweis={waehlt.hinweis}
           onAbbrechen={wahlSchliessen}
           onFertig={(r) => {
-            setMessages([{ tone: r.ok ? "ok" : "danger", text: r.message }]);
+            setMeldungen([{ tone: r.ok ? "ok" : "danger", text: r.message }]);
             wahlSchliessen();
             void router.invalidate();
           }}
@@ -128,23 +127,14 @@ export function useEnableBankingAbruf({
           if (c)
             void run(`x-${c.id}`, async () => {
               await disconnectFn({ data: c.id });
+              await router.invalidate();
             });
         }}
         onClose={() => setTrennt(null)}
       >
         <p>Die abgerufenen Umsätze bleiben erhalten.</p>
       </ConfirmDialog>
-      {messages.length > 0 && (
-        <div role="status">
-          <ul className="upload-messages">
-            {messages.map((m, i) => (
-              <li key={i} className={`banner banner-${m.tone}`}>
-                {m.text}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <MeldungsListe meldungen={meldungen} />
     </>
   );
 
@@ -153,10 +143,11 @@ export function useEnableBankingAbruf({
     gesperrt: busy !== null,
     laeuft: (c: Verbindung) => (busy === c.id ? "abruf" : busy === `x-${c.id}` ? "trennen" : null),
     abrufen,
+    alleAbrufen,
     erneuern,
     kontenWaehlen,
     trennenFragen: (c: Verbindung) => setTrennt(c),
-    sichtbar: result !== null || connecting || waehlt !== null || messages.length > 0,
+    sichtbar: result !== null || connecting || waehlt !== null || meldungen.length > 0,
     bereich,
   };
 }

@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as extraction from "../modules/belege/extraction.ts";
 import { setupTestDb, testDatabaseUrl } from "../test-db.ts";
 import { belegPdf } from "./beleg-pdf.ts";
+import { vervielfachen } from "./vervielfachen.ts";
+import { TESTZUGANG } from "./zugang.ts";
 
 // Wie mit eingerichtetem KI-Dienst: Die Testdaten dürfen ihn nicht aufrufen
 vi.mock("../modules/belege/extraction.ts", async (importOriginal) => ({
@@ -34,7 +36,7 @@ describe.skipIf(!testDatabaseUrl)("Testdaten für den Dev-Server (Postgres)", ()
     expect(angelegt).toMatchObject({ Rechnungen: 4, Mahnungen: 1, Angebote: 2, Lieferscheine: 2, Belege: 3, Bankumsätze: 3 });
 
     const [konto] = await sql`select u.email, u.role from "user" u`;
-    expect(konto).toEqual({ email: anlegen.TESTZUGANG.email, role: "inhaber" });
+    expect(konto).toEqual({ email: TESTZUGANG.email, role: "inhaber" });
     const [firma] = await sql`select name, kontenrahmen, firmendaten_gespeichert_at is not null as gespeichert from company`;
     expect(firma).toEqual({ name: "Mustermann IT · Max Mustermann", kontenrahmen: "SKR03", gespeichert: true });
 
@@ -74,6 +76,26 @@ describe.skipIf(!testDatabaseUrl)("Testdaten für den Dev-Server (Postgres)", ()
     await expect(anlegen.testdatenAnlegen()).rejects.toThrow("schon ein Konto");
     expect(await sql`select count(*)::int as n from "user"`).toEqual([{ n: 1 }]);
   });
+
+  it("vervielfacht sie für den Lasttest zu bezahlten Rechnungen und Belegen mit passenden Buchungen", async () => {
+    const kopien = await vervielfachen(sql, 300);
+    // Bezahlt 300, dazu 250 je offener Vorlage; Umsätze viermal so viele wie bezahlte Rechnungen
+    expect(kopien).toMatchObject({ invoices: 800, documents: 800, bank_transactions: 1200 });
+    const { listInvoices } = await import("../modules/rechnungen/index.ts");
+    const { countOpenTransactions } = await import("../modules/bank/index.ts");
+    const { today } = await import("../today.ts");
+    const liste = await listInvoices(today());
+    expect(liste).toHaveLength(804);
+    expect(liste.filter((r) => r.open === 0 && r.status === "final")).toHaveLength(301);
+    expect(
+      await sql`select count(*)::int as n from allocations a left join bank_transactions t on t.id = a.transaction_id where t.id is null or t.amount <> a.amount`,
+    ).toEqual([{ n: 0 }]);
+    expect(await sql`select entry_id from journal_lines group by entry_id having sum(debit) <> sum(credit)`).toHaveLength(0);
+    expect(await sql`select e.id from journal_entries e left join journal_lines l on l.entry_id = e.id where l.id is null`).toHaveLength(0);
+    // 250 je Vorlage bleiben offen, dazu die beiden offenen Umsätze der Vorlage
+    const [konto] = await sql<{ id: string }[]>`select id from bank_accounts`;
+    expect(await countOpenTransactions(konto!.id)).toBe(502);
+  }, 60_000);
 });
 
 describe("belegPdf", () => {

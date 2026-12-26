@@ -1,4 +1,6 @@
 import {
+  arbeitsanteilSchema,
+  arbeitskostenImBeleg,
   computeInvoice,
   correctionCalculation,
   DEFAULT_OPTIONS,
@@ -20,7 +22,6 @@ import {
   inCents,
   inMillis,
 } from "@haben/core";
-import { land } from "../../../lib/land.ts";
 import {
   asDraft,
   type Buyer,
@@ -47,11 +48,8 @@ import {
   customLayoutJob,
   fontsForRender,
   dataForVersion,
-  ansprechpartnerSnapshot,
   backgroundPreview,
-  contactPersonProblem,
   deliveryAddressSchema,
-  getContact,
   layoutRenderer,
   loadCompany,
   loadLetterhead,
@@ -59,7 +57,9 @@ import {
   typstMeldung,
 } from "../stammdaten/index.ts";
 import { deductedRefs } from "./advance-deductions.ts";
-import { buyerFrom, draftSeller, lineLayoutOf } from "./invoice-document.ts";
+import { withDeliveryNoteText } from "./delivery-note-text.ts";
+import { vorschauKaeufer } from "./beleg-kaeufer.ts";
+import { draftSeller, lineLayoutOf } from "./invoice-document.ts";
 import { directDebitFor } from "./lastschrift.ts";
 import { documentDeliveryAddress } from "./delivery-address.ts";
 import { documentReferences, referenceColumns, referenceFieldsSchema } from "./order-references.ts";
@@ -82,6 +82,8 @@ const date = z
 
 export const documentPreviewSchema = z.object({
   kind: z.enum(["rechnung", "storno", "korrektur", "angebot"]),
+  /** Gespeicherter Entwurf einer Korrektur: Sie geht an den Käufer der ursprünglichen Rechnung (#4048) */
+  draftId: z.uuid().optional(),
   number: z.string().max(100),
   issueDate: date,
   dueDate: date,
@@ -116,6 +118,8 @@ export const documentPreviewSchema = z.object({
         kind: z.enum(QUOTE_LINE_KINDS).nullable().default(null),
         /** Arbeits-, Maschinen- und Fahrtkosten (§ 35a EStG, #712) */
         arbeitskosten: z.boolean().default(false),
+        /** Nur dieser Teil der Position (#3620) */
+        arbeitsanteil: z.nullable(arbeitsanteilSchema).default(null),
         /** Überschrift, Zwischensumme und ausgeblendeter Preis auf dem Blatt (#2084) */
         heading: z.string().max(LINE_DESCRIPTION_MAX).default(""),
         textAfter: z.string().max(LINE_DETAIL_MAX).default(""),
@@ -123,6 +127,8 @@ export const documentPreviewSchema = z.object({
         hidePrice: z.boolean().default(false),
         /** Abzug einer Abschlagsrechnung: zählt nicht zur Grundlage des Gesamtrabatts (discountBasis) */
         deductionOf: z.string().max(100).optional(),
+        /** Lieferschein, den die Position abrechnet (#3546) */
+        deliveryNoteId: z.uuid().nullable().optional(),
       }),
     )
     .max(500),
@@ -175,18 +181,6 @@ export function withDesign(letterhead: Letterhead, design: Input["design"]): Let
   return { ...letterhead, ...(accent ? { accent } : {}), options: { ...DEFAULT_OPTIONS, ...letterhead.options, ...eigeneFarbe, ...options } };
 }
 
-async function previewBuyer(contactId: string | null, contactPersonId: string | null, nurKunden: boolean): Promise<Buyer> {
-  const stored = contactId ? await getContact(contactId) : null;
-  // „vertrieb“ (#607) sieht von den Kontakten nur Kunden
-  const found = nurKunden && !stored?.contact.isCustomer ? null : stored;
-  // Die Vorschau zeigt „z. Hd.“ wie das spätere PDF: nur eine Person dieses Kunden, sonst keine Zeile
-  const person =
-    found && (await contactPersonProblem(db, found.contact.id, contactPersonId, contactPersonId)) === null
-      ? await ansprechpartnerSnapshot(db, contactPersonId)
-      : undefined;
-  return found ? buyerFrom(found.contact, person) : { name: "[Kunde wählen]", strasse: "", plz: "", ort: "", land: land.inland };
-}
-
 function invoiceDocument(
   input: Input,
   seller: Seller,
@@ -229,7 +223,7 @@ function invoiceDocument(
       net: lineNets[index]!,
       ...(line.discount ? { discount: line.discount } : {}),
       ...(line.deductionOf ? { deductionOf: line.deductionOf } : {}),
-      ...(line.arbeitskosten ? { arbeitskosten: true } : {}),
+      ...arbeitskostenImBeleg(line),
       ...lineLayoutOf(line),
     })),
     totals,
@@ -279,7 +273,7 @@ function quoteDocument(input: Input, seller: Seller, buyer: Buyer, letterhead: L
       net: calc.lineNets[index]!,
       ...(line.discount ? { discount: line.discount } : {}),
       ...(line.kind ? { kind: line.kind } : {}),
-      ...(line.arbeitskosten ? { arbeitskosten: true } : {}),
+      ...arbeitskostenImBeleg(line),
       ...lineLayoutOf(line),
     })),
     totals: calc.totals,
@@ -301,11 +295,8 @@ function quoteDocument(input: Input, seller: Seller, buyer: Buyer, letterhead: L
 
 /** Das Blatt als SVG samt Text für Screenreader; statt des GiroCodes ein Platzhalter, damit niemand eine Vorschau bezahlt */
 export async function documentPreview(input: Input, { vertrieb = false } = {}): Promise<DocumentPreview> {
-  const [company, stored, buyer] = await Promise.all([
-    loadCompany(),
-    loadLetterhead(db, input.letterheadProfileId),
-    previewBuyer(input.contactId, input.contactPersonId, vertrieb),
-  ]);
+  const [company, stored] = await Promise.all([loadCompany(), loadLetterhead(db, input.letterheadProfileId)]);
+  const buyer = await vorschauKaeufer(company, input, vertrieb);
   const letterhead = withDesign(stored, input.design);
   const directDebit = input.dueDate
     ? await directDebitFor(
@@ -332,10 +323,12 @@ export async function documentPreview(input: Input, { vertrieb = false } = {}): 
   const deducted = input.kind === "rechnung" ? await deductedRefs(input.lines.filter((line) => z.uuid().safeParse(line.deductionOf).success)) : [];
   const saetze = await belegSaetze(db, company, { seller });
   const t = texts(input.language, input.currency);
+  // Lieferscheine führt der Inhaber; „vertrieb“ (#607) bekommt über eine geratene id auch keine Nummer
+  const mitLieferscheinen = vertrieb ? input : { ...input, lines: await withDeliveryNoteText(db, input.lines, input.language) };
   const data =
     input.kind === "angebot"
       ? quotePdfData(angebotMitPlatzhaltern(quoteDocument(input, seller, buyer, letterhead), saetze))
-      : pdfData(rechnungMitPlatzhaltern(invoiceDocument(input, seller, buyer, letterhead, directDebit, deducted), saetze));
+      : pdfData(rechnungMitPlatzhaltern(invoiceDocument(mitLieferscheinen, seller, buyer, letterhead, directDebit, deducted), saetze));
   const { draft: _noMark, ...sheet } = asDraft(data, t);
   return renderPreview(
     input.kind === "angebot" ? "angebot" : "rechnung",

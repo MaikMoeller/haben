@@ -100,6 +100,18 @@ describe.skipIf(!testDatabaseUrl)("Verweise zwischen Buchung, Rechnung und Banku
     expect(forderungen.zeilen.find((z) => z.sourceType === "allocation")?.transactionId).toBe(transactionId);
   }, 30_000);
 
+  it.each(["SKR03", "SKR04"])(
+    "%s: bei Ist steht die Zahlung im Journal ohne die umgebuchte Umsatzsteuer",
+    async (kontenrahmen) => {
+      await sql`update company set versteuerung = 'ist', kontenrahmen = ${kontenrahmen}`;
+      await bezahlteRechnung();
+      const zahlung = (await buchhaltung.loadJournal(2026, 3)).find((e) => e.sourceType === "allocation");
+      expect(zahlung?.lines.reduce((s, l) => s + l.debit, 0)).toBe(138_000);
+      expect(zahlung?.betrag).toBe(119_000);
+    },
+    30_000,
+  );
+
   it("die Rechnung kennt ihre Buchung, die Zuordnung ihre und nach der Aufhebung die Gegenbuchung", async () => {
     const { invoiceId, transactionId, allocationId } = await bezahlteRechnung();
     const [rechnung] = (await buchhaltung.buchungenZu(["invoice"], [invoiceId])).get(invoiceId) ?? [];

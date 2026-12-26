@@ -20,6 +20,7 @@ export {
   mailSettingsSummary,
   mailTemplatesSchema,
   putMailTemplates,
+  mailTargetChanged,
   saveMailSettings,
   saveMailTemplates,
   SMTP_PRESETS,
@@ -37,7 +38,7 @@ export { setSentFolderForTests } from "./ablage.ts";
 export const MAIL_ACTOR = "system:mail";
 
 export interface Message {
-  kind: "test" | "fristen" | "rechnung" | "mahnung" | "angebot" | "pruefwert";
+  kind: "test" | "fristen" | "rechnung" | "mahnung" | "angebot" | "nachfassen" | "pruefwert";
   /** ein oder mehrere Empfänger, durch Komma getrennt */
   to: string;
   cc?: string;

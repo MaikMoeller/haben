@@ -147,6 +147,7 @@ nav:
       - KI-Assistenten (MCP): ki-assistenten.md
       - REST-API: api.md
       - REST-API, Übersicht: api-uebersicht.md
+      - REST-API, Bankumsätze: api-bankumsaetze.md
       - REST-API, Belege buchen: api-buchen.md
       - REST-API, Mahnen: api-mahnen.md
       - Webhooks: webhooks.md

@@ -164,6 +164,9 @@ export const DURCHLAEUFE = {
   "belege-steuern-pauschalen": 114,
   // Übernommene Gutschrift heißt überall Gutschrift (#3744): eigener Server, damit fremdrechnung nicht länger wird
   "gutschrift-anzeige": 115,
+  // Ansprechpartner und Anrede aus rechnungen-kasse getrennt, damit beide unter 240 s bleiben (e2e/dauern.ts). 116 bis 123
+  // bleiben frei: Ab dem Standard 3100 sind das die festen Ports der SSO-Specs
+  "rechnungen-ansprechpartner": 124,
 } as const;
 export type Durchlauf = keyof typeof DURCHLAEUFE;
 
@@ -193,6 +196,7 @@ export const ABZUG_AUS: Partial<Record<Durchlauf, Durchlauf>> = {
   "rechnungen-kontakte": "rechnungen",
   "rechnungen-artikel": "rechnungen",
   "rechnungen-kasse": "rechnungen",
+  "rechnungen-ansprechpartner": "rechnungen",
   "rechnungen-angebote": "rechnungen",
   "rechnungen-verlassen": "rechnungen",
   "rechnungen-positionen": "rechnungen",
@@ -248,15 +252,21 @@ export const MIT_DATEN_DATEIEN = [
   "handy-felder.spec.ts",
   "karten-handy.spec.ts",
   "knopfreihenfolge.spec.ts",
+  "kontakt-e-rechnung.spec.ts",
+  "kontakt-notizen.spec.ts",
   "kontakt-umsatzsteuer.spec.ts",
   "kontakt-zahlungsziel.spec.ts",
   "kopfzeile.spec.ts",
   "kundenauswertung.spec.ts",
   "layouts.spec.ts",
+  "liquiditaet-planposten.spec.ts",
+  "liquiditaet-rueckblick.spec.ts",
+  "liquiditaet-steuer-ruecklage.spec.ts",
   "liquiditaet-szenario.spec.ts",
   "liquiditaet.spec.ts",
   "listen-zeitraum.spec.ts",
   "markenprofile.spec.ts",
+  "mehrere-inhaber.spec.ts",
   "nav-einfahrbar.spec.ts",
   "platzhalter.spec.ts",
   "rechtsform.spec.ts",
@@ -269,8 +279,10 @@ export const MIT_DATEN_DATEIEN = [
   "steuerberatung.spec.ts",
   "vertrieb.spec.ts",
   "theme-picker.spec.ts",
+  "uebersicht-anpassen.spec.ts",
   "verfahrensdokumentation.spec.ts",
   "vertraege.spec.ts",
+  "vorpruefung.spec.ts",
   "vorschau-breite.spec.ts",
   "vorschau.spec.ts",
   "webhooks.spec.ts",

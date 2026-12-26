@@ -234,7 +234,7 @@ Was die API nicht hergibt:
 
 - **Nur 90 Tage:** Ältere Umsätze importierst du vor dem Verbinden per Datei.
 - **Kein Verwendungszweck:** Bei Überweisungen steht nur „Überweisung“, die [Vorschläge](bank.md#vorschläge) gehen dort nur nach Betrag. Bei Kartenzahlungen steht der Händler als Gegenseite.
-- **Kein Buchungstag:** Haben nimmt den Tag der Zahlung, bei Karten den der Freigabe; er kann vom Kontoauszug abweichen. Vorgemerkte Kartenzahlungen kommen erst, wenn Vivid sie bucht.
+- **Kein Buchungstag:** Haben nimmt den Tag der Zahlung, bei Karten den der Freigabe; er kann vom Kontoauszug abweichen. Vorgemerkte Kartenzahlungen stehen [grau über der Liste](bank.md#welche-umsätze-abgerufen-werden), bis Vivid sie bucht.
 - **Kein Kontostand:** Haben übernimmt keinen und prüft keine Salden.
 
 Ein Schlüssel gilt höchstens 180 Tage. Ist er abgelaufen, in Vivid gelöscht oder fehlt ihm ein Recht, steht die Verbindung auf **Schlüssel abgelehnt**; mit einem neuen Schlüssel im selben Abschnitt macht Haben dort weiter, wo es aufgehört hat. **Trennen** löscht den Schlüssel in Haben, in Vivid gilt er, bis du ihn dort löschst.
@@ -290,7 +290,7 @@ Was an die Bank geht: Produktnummer und Version von Haben, Anmeldename und PIN u
 
 | Status an der Verbindung | Was du tust |
 | --- | --- |
-| **TAN nötig** | Banken verlangen auch zum Lesen regelmäßig eine TAN, spätestens nach 180 Tagen ([Art. 10 der Delegierten Verordnung (EU) 2018/389](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:02018R0389-20230725)). **Jetzt abrufen** klicken und freigeben. Push-Anfragen, die der tägliche Abruf auslöst, musst du nicht freigeben. |
+| **TAN nötig** | Banken verlangen auch zum Lesen regelmäßig eine TAN, spätestens nach 180 Tagen ([Art. 10 der Delegierten Verordnung (EU) 2018/389](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:02018R0389-20230725)). **Jetzt abrufen** klicken und freigeben. Push-Anfragen, die der tägliche Abruf oder ein [KI-Assistent](ki-assistenten.md#bankabgleich-im-gespräch) auslöst, musst du nicht freigeben. |
 | **Fehler** mit dem Text der Bank | Haben versucht es nicht wieder, denn nach wenigen falschen PINs sperrt die Bank den Zugang. Unter **Zugang ändern** die neue PIN eintragen. Lehnt die Bank den Zeitraum ab, dort einen späteren Tag unter **Umsätze abrufen ab** wählen. |
 | Fehler beim Lesen der Umsätze | Bleibt er, die Umsätze dieses Kontos ab dem Tag nach dem letzten vorhandenen als Datei aus dem Online-Banking importieren; der Abruf macht danach weiter. |
 

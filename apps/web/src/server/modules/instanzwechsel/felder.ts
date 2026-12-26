@@ -107,6 +107,7 @@ export const FELDER = {
       "navColor",
       "navLogo",
       "archiveSearch",
+      "quoteReminderDays",
       "mindestbestand",
       "liquiditaetLohn",
       "liquiditaetZahlungsverhalten",
@@ -203,6 +204,9 @@ export const FELDER = {
       "taxRate",
       "priceIncludesTax",
       "arbeitskosten",
+      "arbeitsanteilProzent",
+      "arbeitsanteilBetrag",
+      "requiredFields",
       "note",
       "sevdeskId",
       "lexofficeId",
@@ -244,6 +248,7 @@ export const FELDER = {
       "language",
       "taxTreatment",
       "taxExemption",
+      "eInvoiceExemption",
       // Herkunft aus einem Umzug: Holt die neue Instanz das Archiv aus demselben Programm, findet sie den Kontakt wieder
       "lexofficeId",
       "sevdeskId",
@@ -263,6 +268,11 @@ export const FELDER = {
   contactPersons: felder(schema.contactPersons, ["id", "contactId", "name", "email", "telefon", "funktion", "anrede", "isDefault", "deactivatedAt"], {
     createdBy: ANGELEGT_VON,
     createdAt: ANGELEGT,
+  }),
+  contactNotes: felder(schema.contactNotes, ["contactId", "text", "source", "externalId", "createdAt", "updatedAt"], {
+    id: "Vergibt die neue Instanz",
+    createdBy: ANGELEGT_VON,
+    updatedBy: ANGELEGT_VON,
   }),
   textBlocks: felder(schema.textBlocks, ["id", "name", "kind", "text", "contactId", "standardFuer", "letterheadProfileId", "sevdeskId", "archivedAt"], {
     createdAt: ANGELEGT,

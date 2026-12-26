@@ -29,6 +29,7 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Segmented } from "./Segmented.tsx";
 import { LayoutOptionFields } from "./LayoutOptionFields.tsx";
 import { FieldGroup } from "./FieldGroup.tsx";
+import { RandFelder, useRaenderPruefung } from "./RandFelder.tsx";
 
 /** Ungespeicherte Änderungen an der Gestaltung: Die Vorschau zeigt sie sofort, gespeichert wird erst auf Zuruf */
 export function useDesignDraft(initial: LetterheadDesign = DEFAULT_DESIGN) {
@@ -256,6 +257,7 @@ export function DesignPanel({
   vatRates,
   positions = true,
   logo,
+  background,
   onLogoChanged,
   layoutType,
 }: {
@@ -266,18 +268,23 @@ export function DesignPanel({
   /** Ohne Positionen (Mahnung) fehlen Artikelnummer und Spalte USt */
   positions?: boolean;
   logo: string | null;
+  /** SHA-256 des Briefpapiers; null = keins, dann fehlen seine Ränder */
+  background: string | null;
   onLogoChanged: (sha256: string | null) => void;
 }) {
   const save = useServerFn(saveLetterheadDesign);
   const profil = useMarkenprofil();
-  const { busy, notice, run } = useAction();
+  const { busy, notice, setNotice, run } = useAction();
+  const raender = useRaenderPruefung(draft.design, background);
 
-  const onSave = () =>
-    run(async () => {
+  const onSave = () => {
+    if (!raender.check()) return setNotice(null);
+    void run(async () => {
       const sent = draft.changes;
       await save({ data: { ...sent, profil } });
       draft.commit(sent);
     }, "Gespeichert. Gilt für alles, was ab jetzt erzeugt wird.");
+  };
 
   const ref = draft.design.layouts[layoutType];
   const layout = ref.kind === "eingebaut" ? eingebautesLayout(ref.id) : undefined;
@@ -285,7 +292,7 @@ export function DesignPanel({
   const vorgaben = layout ? layoutVorgaben(layout, optionen) : undefined;
 
   return (
-    <aside className="design-panel" aria-label="Gestaltung">
+    <aside ref={raender.form} className="design-panel" aria-label="Gestaltung">
       <div className="design-panel-body">
         <section className="layout-options">
           <h3>Layout: {layout ? layout.name : "eigenes"}</h3>
@@ -303,6 +310,12 @@ export function DesignPanel({
           positions={positions}
           logoUpload={<LogoUpload sha256={logo} onChanged={onLogoChanged} />}
         />
+        {background && (
+          <section>
+            <h3>Briefpapier</h3>
+            <RandFelder design={draft.design} onChange={draft.set} error={raender.error} disabled={busy} art={layoutType} />
+          </section>
+        )}
       </div>
       <div className="design-panel-foot">
         <p className="small muted">
@@ -315,7 +328,7 @@ export function DesignPanel({
           <button type="button" className="btn" disabled={busy || !draft.dirty} onClick={draft.discard}>
             Verwerfen
           </button>
-          <button type="button" className="btn btn-primary" disabled={busy || !draft.dirty} onClick={() => void onSave()}>
+          <button type="button" className="btn btn-primary" disabled={busy || !draft.dirty} onClick={onSave}>
             Gestaltung speichern
           </button>
         </div>

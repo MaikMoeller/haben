@@ -253,21 +253,21 @@ export type VonHand = {
   createdAt: Date;
   storniert: boolean;
   stornoVon: string | null;
-  /** Zweck des Kontos: Beim Zahlungsdienstleister steht die Fundstelle in dessen Kontoübersicht, nicht auf einem Kontoauszug */
-  kontoZweck: string;
+  /** Anbieter des Kontos: Bei einem Zahlungsdienstleister steht die Fundstelle in dessen Kontoübersicht, nicht auf einem Kontoauszug */
+  provider: string | null;
 };
 
 /** Angaben zu einem Umsatz von Hand für die Umsatzdetails; null bei jedem anderen Umsatz */
 export async function vonHand(transactionId: string): Promise<VonHand | null> {
   const e = schema.bankManualEntries;
   const [row] = await db
-    .select({ entry: e, kontoZweck: schema.bankAccounts.purpose })
+    .select({ entry: e, provider: schema.bankAccounts.provider })
     .from(e)
     .innerJoin(schema.bankTransactions, eq(schema.bankTransactions.id, e.transactionId))
     .innerJoin(schema.bankAccounts, eq(schema.bankAccounts.id, schema.bankTransactions.bankAccountId))
     .where(eq(e.transactionId, transactionId));
   if (!row) return null;
-  const { entry, kontoZweck } = row;
+  const { entry, provider } = row;
   const [storno] = await db.select({ id: e.id }).from(e).where(eq(e.reversesId, entry.id));
   const [original] = entry.reversesId ? await db.select({ transactionId: e.transactionId }).from(e).where(eq(e.id, entry.reversesId)) : [];
   return {
@@ -276,6 +276,6 @@ export async function vonHand(transactionId: string): Promise<VonHand | null> {
     createdAt: entry.createdAt,
     storniert: Boolean(storno),
     stornoVon: original?.transactionId ?? null,
-    kontoZweck,
+    provider,
   };
 }

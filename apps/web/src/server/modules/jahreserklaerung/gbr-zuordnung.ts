@@ -1,6 +1,7 @@
 import { privatSeite, type Cents, kalenderjahrZeitraum } from "@haben/core";
 import { aliasedTable, and, asc, desc, eq, gte, inArray, isNull, lt, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
+import { zugangName } from "../../zugang-name.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
@@ -80,7 +81,7 @@ async function protokolle(entryIds: string[]) {
       partnerNumber: a.partnerNumber,
       previousPartnerNumber: a.previousPartnerNumber,
       createdBy: a.createdBy,
-      createdByName: schema.user.name,
+      createdByName: zugangName(a.createdBy),
       createdAt: a.createdAt,
     })
     .from(a)

@@ -102,6 +102,97 @@ describe.skipIf(!testDatabaseUrl)("Artikelkatalog (Postgres)", () => {
     expect((await editorArticles())[0]?.discounts).toEqual([rabatte[2]]);
   });
 
+  it("rechnet einen festen Arbeitsanteil mit um, wenn der Artikel mit dem Preis die Preisart wechselt (#3620)", async () => {
+    const { withActor } = await import("../../db/actor.ts");
+    const { applyArticleUpdateImport } = await import("./csv-import.ts");
+    const betrag = (value: number) => ({ kind: "betrag" as const, value });
+    const artikel = { description: "Rauchwarnmelder mit Montage", unit: "Stk.", unitPrice: 4760, priceIncludesTax: true, taxRate: 1900 as const };
+    const { id } = await articles.createArticle(actor, { ...artikel, arbeitskosten: true, arbeitsanteil: betrag(2856) });
+    const anteil = async () => (await sql`select arbeitsanteil_betrag::int as betrag from articles where id = ${id}`)[0]!.betrag;
+    const importiere = (input: object) =>
+      withActor(actor, (tx) => applyArticleUpdateImport(tx, [{ line: 2, title: "Rauchwarnmelder", status: "geaendert", value: { id, input }, message: "" }]));
+
+    // 60 % von 47,60 € brutto sind auch 60 % von 40,00 € netto
+    await importiere({ unitPrice: 4000, priceIncludesTax: false });
+    expect(await anteil()).toBe(2400);
+    await articles.patchArticle(actor, id, { unitPrice: 4760, priceIncludesTax: true });
+    expect(await anteil()).toBe(2856);
+    // Dieselbe Preisart, nur die Preisart bei gleicher Zahl oder ein eigener Anteil: nichts umzurechnen
+    await articles.patchArticle(actor, id, { unitPrice: 5000, priceIncludesTax: true });
+    expect(await anteil()).toBe(2856);
+    await articles.patchArticle(actor, id, { priceIncludesTax: false });
+    expect(await anteil()).toBe(2856);
+    await importiere({ unitPrice: 5000, priceIncludesTax: true });
+    expect(await anteil()).toBe(2856);
+    await articles.patchArticle(actor, id, { priceIncludesTax: false });
+    await articles.patchArticle(actor, id, { unitPrice: 5950, priceIncludesTax: true, arbeitsanteil: betrag(3000) });
+    expect(await anteil()).toBe(3000);
+    // Der Import nennt den Artikel, an dem er scheitert
+    await expect(importiere({ unitPrice: 2999 })).rejects.toThrow("Zeile 2, Rauchwarnmelder: Der Arbeitsanteil ist höher als der Einzelpreis.");
+  });
+
+  it.each([
+    ["anderer Steuersatz", [4760, true, 1900, 2856], { unitPrice: 4000, priceIncludesTax: false, taxRate: 700 }, 2400],
+    ["künftig ohne Steuer", [4760, true, 1900, 2856], { unitPrice: 4000, priceIncludesTax: false, taxRate: 0 }, 2400],
+    ["ganzer Preis, anderer Steuersatz", [4760, true, 1900, 4760], { unitPrice: 4000, priceIncludesTax: false, taxRate: 700 }, 4000],
+    ["ganzer Preis, gerundeter Bruttopreis", [3361, false, 1900, 3361], { unitPrice: 3999, priceIncludesTax: true }, 3999],
+    ["neuer Preis in neuer Preisart", [4000, false, 1900, 2400], { unitPrice: 4200, priceIncludesTax: true }, 2520],
+    ["Preis von einem Cent", [4000, false, 1900, 100], { unitPrice: 1, priceIncludesTax: true }, 1],
+  ] as const)("hält den festen Arbeitsanteil beim Wechsel der Preisart im Verhältnis zum Preis: %s (#3620)", async (_, vorher, patch, erwartet) => {
+    const [unitPrice, priceIncludesTax, taxRate, value] = vorher;
+    const artikel = { description: "Rauchwarnmelder mit Montage", unit: "Stk.", unitPrice, priceIncludesTax, taxRate };
+    const { id } = await articles.createArticle(actor, { ...artikel, arbeitskosten: true, arbeitsanteil: { kind: "betrag", value } });
+    await articles.patchArticle(actor, id, patch);
+    expect(await articles.getArticle(id)).toMatchObject({ arbeitsanteilBetrag: erwartet, arbeitsanteilProzent: null });
+  });
+
+  it("nennt den Grund, wenn der neue Preis null ist und ein fester Arbeitsanteil bliebe (#3620)", async () => {
+    const artikel = { description: "Rauchwarnmelder mit Montage", unit: "Stk.", unitPrice: 4000, priceIncludesTax: false, taxRate: 1900 as const };
+    const { id } = await articles.createArticle(actor, { ...artikel, arbeitskosten: true, arbeitsanteil: { kind: "betrag", value: 2400 } });
+    await expect(articles.patchArticle(actor, id, { unitPrice: 0, priceIncludesTax: true })).rejects.toThrow(
+      "Der Arbeitsanteil ist höher als der Einzelpreis.",
+    );
+  });
+
+  it("trägt den Arbeitsanteil als Vorgabe in den Belegeditor und hält ihn zum Kennzeichen und zum Preis passend (#3620)", async () => {
+    const { withActor } = await import("../../db/actor.ts");
+    const { articleOptions, editorArticles } = await import("./editor-context.ts");
+    const betrag = { kind: "betrag" as const, value: 2400 };
+    const prozent = { kind: "prozent" as const, value: 6000 };
+    const artikel = { description: "Rauchwarnmelder mit Montage", unit: "Stk.", unitPrice: 4000, taxRate: 1900 as const, arbeitskosten: true };
+    const { id } = await articles.createArticle(actor, { ...artikel, arbeitsanteil: betrag });
+    expect((await editorArticles())[0]).toMatchObject({ arbeitskosten: true, arbeitsanteil: betrag });
+    expect(articleOptions(await articles.listArticles())[0]).toMatchObject({ arbeitskosten: true, arbeitsanteil: betrag });
+
+    // PATCH und CSV lassen ihn stehen, der Preis darf nicht darunter fallen
+    await articles.patchArticle(actor, id, { number: "RWM" });
+    const gespeichert = async () => (await sql`select arbeitskosten, arbeitsanteil_prozent, arbeitsanteil_betrag::int from articles where id = ${id}`)[0];
+    expect(await gespeichert()).toEqual({ arbeitskosten: true, arbeitsanteil_prozent: null, arbeitsanteil_betrag: 2400 });
+    const zuHoch = "Der Arbeitsanteil ist höher als der Einzelpreis.";
+    await expect(articles.patchArticle(actor, id, { unitPrice: 2399 })).rejects.toThrow(zuHoch);
+    await expect(withActor(actor, (tx) => articles.updateImportedArticle(tx, id, { unitPrice: 2399 }))).rejects.toThrow(zuHoch);
+    await withActor(actor, (tx) => articles.updateImportedArticle(tx, id, { unitPrice: 5000, arbeitskosten: false, arbeitsanteil: prozent }));
+    expect(await gespeichert()).toEqual({ arbeitskosten: true, arbeitsanteil_prozent: null, arbeitsanteil_betrag: 2400 });
+    await articles.patchArticle(actor, id, { unitPrice: 2000, arbeitsanteil: prozent });
+    expect(await gespeichert()).toEqual({ arbeitskosten: true, arbeitsanteil_prozent: 6000, arbeitsanteil_betrag: null });
+
+    // Ohne Kennzeichen gibt es keinen Anteil: Ausschalten nimmt ihn mit, allein setzen lässt er sich nicht
+    await articles.patchArticle(actor, id, { arbeitskosten: false });
+    expect(await gespeichert()).toEqual({ arbeitskosten: false, arbeitsanteil_prozent: null, arbeitsanteil_betrag: null });
+    await expect(articles.patchArticle(actor, id, { arbeitsanteil: prozent })).rejects.toThrow(/Kennzeichen/);
+    await expect(articles.createArticle(actor, { ...artikel, arbeitskosten: false, arbeitsanteil: prozent })).rejects.toThrow(/Kennzeichen/);
+    await expect(articles.createArticle(actor, { ...artikel, arbeitsanteil: { kind: "betrag", value: 4001 } })).rejects.toThrow(zuHoch);
+    await articles.updateArticle(actor, id, { ...artikel, arbeitsanteil: betrag });
+    // Formular ohne Anteil: wieder die ganze Position
+    await articles.updateArticle(actor, id, artikel);
+    expect(await gespeichert()).toEqual({ arbeitskosten: true, arbeitsanteil_prozent: null, arbeitsanteil_betrag: null });
+    // Die Datenbank hält beides auch ohne die Anwendung
+    await expect(sql`update articles set arbeitsanteil_prozent = 10001 where id = ${id}`).rejects.toThrow(/arbeitsanteil/);
+    await expect(sql`update articles set arbeitsanteil_betrag = 0 where id = ${id}`).rejects.toThrow(/arbeitsanteil/);
+    await expect(sql`update articles set arbeitsanteil_prozent = 1, arbeitsanteil_betrag = 1 where id = ${id}`).rejects.toThrow(/arbeitsanteil/);
+    await expect(sql`update articles set arbeitskosten = false, arbeitsanteil_prozent = 1 where id = ${id}`).rejects.toThrow(/arbeitsanteil/);
+  });
+
   // #2587: Der Einzelpreis ist eine Cent-Spalte wie jede andere; mit 32 Bit wäre bei 21,4 Mio. € Schluss
   it("nimmt einen Einzelpreis über der Grenze von 32 Bit an", async () => {
     const teuer = await articles.createArticle(actor, { description: "Immobilie", unit: "Stk.", unitPrice: 2_500_000_000, taxRate: 1900 });

@@ -145,12 +145,10 @@ export async function restMixeNachKorrekturen(
     const verrechnet = verrechnetJeGegenrechnung(zeilen.filter((z) => z.invoiceId === id));
     const rest =
       rechnung &&
-      mixNachKorrekturen(
+      restNachOffenen(
         rechnung,
-        korrekturen.flatMap((k) => {
-          const t = totals.get(k.id);
-          return t ? [offenerTeil(t, k.open, verrechnet.get(k.id) ?? 0)] : [];
-        }),
+        korrekturen.map((k) => ({ ...k, verrechnet: verrechnet.get(k.id) ?? 0 })),
+        totals,
       );
     if (rechnung && rest) mixe.set(id, { rechnung, rest });
   }
@@ -158,12 +156,29 @@ export async function restMixeNachKorrekturen(
 }
 
 /**
+ * Entgelte einer Rechnung je Satz nach ihren offenen Korrekturen, je Korrektur mit offenem und verrechnetem Betrag; null, wenn
+ * eine Korrektur einen Satz hat, den die Rechnung nicht hat
+ */
+export const restNachOffenen = (
+  rechnung: InvoiceTotals,
+  korrekturen: readonly { id: string; open: number; verrechnet: number }[],
+  totals: ReadonlyMap<string, InvoiceTotals>,
+): InvoiceTotals | null =>
+  mixNachKorrekturen(
+    rechnung,
+    korrekturen.flatMap(({ id, open, verrechnet }) => {
+      const korrektur = totals.get(id);
+      return korrektur ? [offenerTeil(korrektur, open, verrechnet)] : [];
+    }),
+  );
+
+/**
  * Der offene Teil einer Korrektur je Satz: die Korrektur minus ihr erledigter Teil, wie eine Zahlung über ihren Mix verteilt
  * (paidTaxShares); ganz offen: die Korrektur. Als Ergänzung gerechnet, nicht für sich gerundet, damit offener und erledigter
  * Teil je Satz genau die Korrektur ergeben; sonst minderte die Ausbuchung einen Satz um einen Cent zu viel (#2136). Verrechnung
  * gegen die Rechnung (`verrechnet`) und Erstattung zieht es getrennt ab, wie sie auch einzeln gerundet gebucht sind.
  */
-function offenerTeil(korrektur: InvoiceTotals, open: number, verrechnet = 0): InvoiceTotals {
+function offenerTeil(korrektur: InvoiceTotals, open: number, verrechnet: number): InvoiceTotals {
   if (open === korrektur.gross) return korrektur;
   const erstattet = korrektur.gross - open + verrechnet;
   const erledigt = [...(verrechnet ? paidTaxShares(korrektur, -verrechnet) : []), ...(erstattet ? paidTaxShares(korrektur, erstattet) : [])];

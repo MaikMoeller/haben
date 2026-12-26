@@ -1,3 +1,4 @@
+import { imZeitraum, type Zeitraum } from "./bwa-zeitraum.ts";
 import type { DarlehenTeil } from "./darlehen.ts";
 import { addDays, freieTageInFolge, naechsterWerktag } from "./holidays.ts";
 import type { LiquiditaetsPosten } from "./liquiditaet.ts";
@@ -124,18 +125,27 @@ interface Rahmen {
   bankdatenAb: string | null;
 }
 
-/** Künftige und überfällige Termine eines Teils bis `rahmen.bis`; ihre Summe endet bei `rest` (Tilgung am Bestand) */
-function fortschreiben(liste: readonly Abbuchung[], rahmen: Rahmen, rest = Number.POSITIVE_INFINITY) {
-  if (liste.length === 0) return [];
+/** Raten eines Teils ohne Sondertilgungen, mit ihrem Tag im Monat, Rhythmus und letzten Termin; null ohne Abbuchung */
+function ratenAus(liste: readonly Abbuchung[], bundesland: Bundesland | null) {
+  if (liste.length === 0) return null;
   const anker = ankerAus(
     liste.map((a) => a.datum),
-    rahmen.bundesland,
+    bundesland,
   );
   // Sondertilgung: eine Abbuchung, die weder am Termin noch bis zum nächsten Werktag danach oder kurz davor liegt
-  const raten = liste.filter((a) => a.datum <= naechsterWerktag(terminDer(a.datum, anker), rahmen.bundesland));
-  const rhythmus = darlehenRhythmus(raten.map((r) => r.datum));
-  const letzter = terminDer(raten.at(-1)!.datum, anker);
-  if (addDays(addMonthsAnchored(letzter, RUHEND_INTERVALLE * rhythmus, anker), RUHEND_TAGE) < rahmen.heute) return [];
+  const raten = liste.filter((a) => a.datum <= naechsterWerktag(terminDer(a.datum, anker), bundesland));
+  return { raten, anker, rhythmus: darlehenRhythmus(raten.map((r) => r.datum)), letzter: terminDer(raten.at(-1)!.datum, anker) };
+}
+
+/** Ob am Tag `heute` schon zwei Intervalle und 30 Tage lang keine Abbuchung mehr kam */
+const ruht = ({ anker, rhythmus, letzter }: NonNullable<ReturnType<typeof ratenAus>>, heute: string) =>
+  addDays(addMonthsAnchored(letzter, RUHEND_INTERVALLE * rhythmus, anker), RUHEND_TAGE) < heute;
+
+/** Künftige und überfällige Termine eines Teils bis `rahmen.bis`; ihre Summe endet bei `rest` (Tilgung am Bestand) */
+function fortschreiben(liste: readonly Abbuchung[], rahmen: Rahmen, rest = Number.POSITIVE_INFINITY) {
+  const verlauf = ratenAus(liste, rahmen.bundesland);
+  if (!verlauf || ruht(verlauf, rahmen.heute)) return [];
+  const { raten, anker, rhythmus, letzter } = verlauf;
   const betrag = ueblich(raten.map((r) => r.betrag));
   const termine: (Abbuchung & { geschaetzt: boolean })[] = [];
   for (let k = 1; rest > 0; k++) {
@@ -149,6 +159,40 @@ function fortschreiben(liste: readonly Abbuchung[], rahmen: Rahmen, rest = Numbe
   return termine;
 }
 
+/** Tilgungen und Zinsen bis `bis`, je für sich fortgeschrieben; `schluss` ist der Tag der letzten Tilgung, wenn sie den Bestand auf 0 bringt */
+function stroeme(input: Rahmen & { darlehen: DarlehenVerlauf }) {
+  const { bestand, zahlungen } = input.darlehen;
+  const tilgung = fortschreiben(abbuchungen(zahlungen, "tilgung"), input, bestand);
+  const getilgt = tilgung.reduce((s, t) => s + t.betrag, 0) === bestand;
+  const schluss = getilgt ? (tilgung.at(-1)?.datum ?? null) : null;
+  const zins = fortschreiben(abbuchungen(zahlungen, "zins"), input).filter((t) => schluss === null || t.datum <= schluss);
+  return { tilgung, zins, schluss };
+}
+
+/**
+ * Zinsen eines Darlehens im Jahr für den Plan (#1611): die gezahlten, danach wie zuletzt gezahlt nach denselben Regeln wie in der
+ * Vorschau; ein Termin vor heute ohne Zahlung zählt seit der ersten Rate mit. Ruht der Zins bei offenem Bestand, fehlen eher
+ * Bankdaten, als dass nichts mehr anfällt: Dann ist nichts bekannt, außer er beginnt erst im Jahr. `getilgt`: Das Darlehen
+ * ist zurückgezahlt oder ist es vor dem Jahr, es kommt also nichts mehr.
+ */
+export function darlehensZinsen(input: Pick<Rahmen, "heute" | "bundesland"> & { darlehen: DarlehenVerlauf; jahr: Zeitraum }): {
+  posten: { datum: string; betrag: Cents }[];
+  getilgt: boolean;
+} {
+  const { darlehen, jahr, bundesland } = input;
+  const offen = darlehen.bestand > 0;
+  // Nach dem Jahr zählt sein letzter Tag: Dass danach nichts mehr kam, sagt nichts über das Jahr
+  const heute = [input.heute, jahr.bis].sort()[0]!;
+  const gezahlt = abbuchungen(darlehen.zahlungen, "zins");
+  const verlauf = offen ? ratenAus(gezahlt, bundesland) : null;
+  const rahmen = { darlehen, bundesland, heute, bis: jahr.bis, bankdatenAb: darlehen.zahlungen[0]?.datum ?? null };
+  const { zins, schluss } = offen ? stroeme(rahmen) : { zins: [], schluss: null };
+  const getilgt = !offen || (schluss !== null && schluss < jahr.von);
+  if (!getilgt && verlauf && gezahlt[0]!.datum < jahr.von && ruht(verlauf, heute)) return { posten: [], getilgt };
+  const posten = [...gezahlt, ...zins].filter((z) => imZeitraum(jahr, z.datum)).map(({ datum, betrag }) => ({ datum, betrag }));
+  return { posten, getilgt };
+}
+
 /**
  * Künftige und überfällige Raten eines Darlehens bis `bis` (einschließlich), dazu ein Hinweis, wenn Haben die Rate nicht
  * kennt. Regeln oben im Kopf der Datei.
@@ -156,15 +200,9 @@ function fortschreiben(liste: readonly Abbuchung[], rahmen: Rahmen, rest = Numbe
 export function darlehensPosten(input: Rahmen & { darlehen: DarlehenVerlauf }): { posten: LiquiditaetsPosten[]; hinweis: string | null } {
   const { darlehen } = input;
   if (darlehen.bestand <= 0) return { posten: [], hinweis: null };
-  const tilgungen = abbuchungen(darlehen.zahlungen, "tilgung");
-  const zinsen = abbuchungen(darlehen.zahlungen, "zins");
-  if (tilgungen.length === 0 && zinsen.length === 0) {
+  if ((["tilgung", "zins"] as const).every((teil) => abbuchungen(darlehen.zahlungen, teil).length === 0))
     return { posten: [], hinweis: `Für das Darlehen „${darlehen.name}“ ist noch keine Rate zugeordnet; sie fehlt in der Vorschau.` };
-  }
-  const tilgung = fortschreiben(tilgungen, input, darlehen.bestand);
-  const getilgt = tilgung.reduce((s, t) => s + t.betrag, 0) === darlehen.bestand;
-  const schluss = getilgt ? tilgung.at(-1)!.datum : null;
-  const zins = fortschreiben(zinsen, input).filter((t) => schluss === null || t.datum <= schluss);
+  const { tilgung, zins, schluss } = stroeme(input);
 
   const tage = new Map<string, { betrag: Cents; geschaetzt: boolean }>();
   for (const t of [...tilgung, ...zins]) {

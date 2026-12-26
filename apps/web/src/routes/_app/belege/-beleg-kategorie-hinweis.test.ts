@@ -25,7 +25,7 @@ describe("Hinweis zur Kategorie einer Position (#3636)", () => {
         { value: "fremdleistung", label: "Fremdleistungen (3100)" },
       ],
       privateShares: {},
-      categoryHint: { category: "fremdleistung", count: 5, total: 5, last: "2026-11-03T09:00:00.000Z" },
+      categoryHint: { category: "fremdleistung", count: 5, total: 5, last: "2026-11-03T09:00:00.000Z", unique: true },
       positionHints: { anzeigengebühr: { category: "werbung", count, total, last: "2026-11-03T09:00:00.000Z" } },
     }) as unknown as Detail;
   const text = (element: ReactElement) => renderToStaticMarkup(element).replace(/<[^>]*>/g, "");
@@ -72,6 +72,18 @@ describe("Hinweis zur Kategorie einer Position (#3636)", () => {
     expect(amBeleg([position("Anzeigengebühr"), position("Versand")])).toContain("für Positionen ohne Kategorie übernehmen");
     expect(amBeleg([position("Anzeigengebühr")])).not.toContain("übernehmen");
     expect(amBeleg([position("Anzeigengebühr")], { foreign: true })).toContain("für Positionen ohne Kategorie übernehmen");
+  });
+
+  it("neben der Kategorie der Auslesung steht, wie der Lieferant bisher gebucht wurde, auch bei aufgeteilten Belegen (#2832)", () => {
+    const amBeleg = (hint: Partial<NonNullable<Detail["categoryHint"]>>) => {
+      const data = daten(5, 5);
+      const f = formular([position("Flyer", "werbung")]);
+      return text(createElement(KategorieHinweis, { f, data: { ...data, categoryHint: { ...data.categoryHint!, ...hint } } }));
+    };
+    expect(amBeleg({})).toBe("Bisher 5× als Fremdleistungen (3100) gebucht, zuletzt am 03.11.2026.");
+    expect(amBeleg({ count: 3, unique: false })).toBe("Bisher 3 von 5 Belegen als Fremdleistungen (3100) gebucht, zuletzt am 03.11.2026.");
+    // Jeder Beleg hatte die Kategorie, mindestens einer daneben eine andere: „5×“ allein klänge eindeutig
+    expect(amBeleg({ unique: false })).toBe("Bisher 5× als Fremdleistungen (3100) gebucht, zuletzt am 03.11.2026, teils zusammen mit anderen Kategorien.");
   });
 
   it("„übernehmen“ setzt die Kategorie der Position, über den Positionen nur die der Positionen ohne eigenen Vorschlag", () => {

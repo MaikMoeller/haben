@@ -191,6 +191,17 @@ function transaktion(d: unknown, amount: Cents, purposeFallback: string, inBatch
   };
 }
 
+/**
+ * Kennung des eingereichten Sammlers (NtryDtls/Btch/PmtInfId), den eine Gutschrift ohne Einzelangaben nennt: DFÜ-Abkommen,
+ * Anlage 3 V26.11, Kap. 7.1.6 und 7.4, Fall C. Fasst die Bank mehrere Sammler zusammen, reicht dem Lastschriftabgleich
+ * einer davon. Ein Abgang bekommt sie nicht: Dort hieße sie für die Rücklastschrift, dass er eine andere Lastschrift nennt.
+ */
+function sammlerKennung(entry: unknown, amount: Cents): string | undefined {
+  if (amount <= 0) return undefined;
+  const batches = all(entry, "NtryDtls").flatMap((n) => all(n, "Btch"));
+  return batches.map((b) => optionalReference(text(b, "PmtInfId"))).find((id) => id !== undefined);
+}
+
 /** Umsätze eines gebuchten Eintrags (Ntry): einer, bei einer Sammelbuchung mit eigenen Einzelbeträgen einer je Posten */
 function umsaetzeAus(entry: unknown, where: string, currency: string): { txs: Tx[]; warnings: string[] } {
   const indicator = text(entry, "CdtDbtInd");
@@ -215,7 +226,8 @@ function umsaetzeAus(entry: unknown, where: string, currency: string): { txs: Tx
     const stimmt = txs.reduce((sum, tx) => sum + tx.amount, 0) === entryAmount;
     return { txs, warnings: stimmt ? [] : [`Sammelbuchung: Einzelbeträge ergeben nicht den Gesamtbetrag (${where}).`] };
   }
-  const tx = transaktion(details[0], entryAmount, additional, false, eintrag);
+  const einzeln = transaktion(details[0], entryAmount, additional, false, eintrag);
+  const tx = { ...einzeln, endToEndId: einzeln.endToEndId ?? sammlerKennung(entry, entryAmount) };
   const purposes = details.length > 1 ? details.map(purposeOf).filter((p) => p !== "") : [];
   return { txs: [purposes.length > 0 ? { ...tx, purpose: purposes.join(" ") } : tx], warnings: [] };
 }

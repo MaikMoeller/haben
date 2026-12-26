@@ -5,6 +5,7 @@ import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { deliveryAddressSchema, loadLetterhead, standardTexte, withCustomLayout } from "../stammdaten/index.ts";
+import { lockDeliveryNotes } from "./delivery-note-billed.ts";
 import { activeDeliveryNote, changeableNote } from "./delivery-note-changes.ts";
 import { vorhandenZurReferenz } from "./delivery-note-reference.ts";
 import { DeliveryNoteError, DeliveryNoteLockedError } from "./delivery-note-error.ts";
@@ -331,7 +332,7 @@ export async function finalizeDeliveryNote(
   pruefe?: (tx: Tx) => Promise<void>,
 ): Promise<{ id: string; number: string }> {
   return withActor(actor, async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('haben.lieferscheine'))`);
+    await lockDeliveryNotes(tx);
     const draft = await lockDraft(tx, id);
     await assertDraftVersion(tx, "lieferschein", id, version, (message) => new DeliveryNoteError(message));
     await pruefe?.(tx);

@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { TokenScope } from "../mcp/index.ts";
 import { articleQuerySchema, createArticleHandler, getArticleHandler, listArticlesHandler, updateArticleHandler } from "./articles.ts";
 import { BANK_ROUTES } from "./bankimporte.ts";
+import { BANK_TRANSACTION_ROUTES } from "./bankumsaetze.ts";
 import { createContactHandler, getContactHandler, listContactsHandler, updateContactHandler } from "./contacts.ts";
 import { ASSET_ROUTES } from "./anlagen.ts";
 import { DOCUMENT_EDIT_ROUTES } from "./belege-bearbeiten.ts";
@@ -352,7 +353,7 @@ export const API_ROUTES: ApiRoute[] = [
     description: "Jeder erfolgreiche Aufruf legt einen Artikel an. Der Einzelpreis enthält bei priceIncludesTax = true die Umsatzsteuer.",
     requestBody: "ArticleCreate",
     responses: { 201: { schema: "Article", description: "Angelegt. Location zeigt auf den Artikel." } },
-    errors: { 422: "Die Einheit ist in Haben nicht bekannt" },
+    errors: { 422: "Die Einheit ist in Haben nicht bekannt, oder Pflichtfelder stehen ohne Artikelnummer da" },
     handler: createArticleHandler,
   },
   {
@@ -373,11 +374,14 @@ export const API_ROUTES: ApiRoute[] = [
     description: "Nur die genannten Felder ändern sich. Ein leeres Objekt gibt den Artikel zurück.",
     requestBody: "ArticlePatch",
     responses: { 200: { schema: "Article", description: "Der Artikel nach der Änderung" } },
-    errors: { 422: "Die Einheit ist in Haben nicht bekannt oder der neue Einzelpreis liegt unter einem festen Kundenrabatt" },
+    errors: {
+      422: "Die Einheit ist in Haben nicht bekannt, der neue Einzelpreis liegt unter einem festen Kundenrabatt, oder Pflichtfelder stehen ohne Artikelnummer da",
+    },
     handler: updateArticleHandler,
   },
   ...SERVICE_ENTRY_ROUTES,
   ...BANK_ROUTES,
+  ...BANK_TRANSACTION_ROUTES,
   ...OVERVIEW_ROUTES,
   ...WEBHOOK_ROUTES,
 ];

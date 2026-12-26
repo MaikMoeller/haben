@@ -27,13 +27,13 @@ Für [Rechnungen, Angebote und Mahnungen per E-Mail](rechnungen.md#per-e-mail-ve
 
 In der Karte **E-Mail-Vorlagen** legst du Betreff und Text der E-Mails je Art und Sprache fest, auf Wunsch mehrere mit eigenem Namen zur Wahl beim Versand (siehe [Per E-Mail versenden](rechnungen.md#per-e-mail-versenden)).
 
-Zum Ändern anderer Angaben das Passwortfeld leer lassen.
+Zum Ändern anderer Angaben das Passwortfeld leer lassen. Den Zugang einrichten oder Versandweg, Server, Anmeldedaten oder Postfach ändern geht nur in den ersten fünf Minuten nach der Anmeldung; danach meldest du dich ab und wieder an.
 
 ## Zugang der Instanz
 
 Steht der [SMTP-Zugang in der Konfiguration der Instanz](installation-konfiguration.md#e-mail-zugang-der-instanz), gilt er für alle Mails. Ein in Haben gespeicherter Zugang ruht so lange. Unter **E-Mail-Versand** kannst du eine Test-Mail senden. Die Absenderadresse kommt aus `HABEN_MAIL_FROM`, der Name aus derselben Angabe oder aus den Firmendaten, bei einem [Markenprofil](#absender-je-marke) mit eigenem Absendernamen von dort. Scheitert Versand oder Ablage, zeigt Haben nur einen Hinweis. Die Ursache findet der Betreiber im [Server-Log](installation-konfiguration.md#e-mail-zugang-der-instanz).
 
-Unter **Antworten, Ablage und Erinnerungen** wählst du Antwortadresse, Ordner für gesendete Mails und Empfänger der Erinnerungen. Der Server für die Ablage ergibt sich aus dem SMTP-Server wie oben. Ohne eingetragenen Empfänger nimmt Haben die Adresse des lokalen Inhabers. Bei SSO trägst du den Empfänger vor dem ersten Test ein. Fristerinnerungen und die Mail mit dem Prüfwert sind von Anfang an eingeschaltet. Deine Vorlagen kannst du weiter ändern. Beim [Wechsel in den Echtbetrieb](einrichtung-echtbetrieb.md#in-der-neuen-instanz) gelten für die Übernahme eigene Regeln.
+Unter **Antworten, Ablage und Erinnerungen** wählst du Antwortadresse, Ordner für gesendete Mails und Empfänger der Erinnerungen. Der Server für die Ablage ergibt sich aus dem SMTP-Server wie oben. Ohne eingetragenen Empfänger nimmt Haben die Adresse des lokalen Inhabers, bei [mehreren](steuerberatung.md#weitere-inhaber) die desjenigen mit dem ältesten Zugang, der nicht gesperrt ist. Bei SSO trägst du den Empfänger vor dem ersten Test ein. Fristerinnerungen und die Mail mit dem Prüfwert sind von Anfang an eingeschaltet. Deine Vorlagen kannst du weiter ändern. Beim [Wechsel in den Echtbetrieb](einrichtung-echtbetrieb.md#in-der-neuen-instanz) gelten für die Übernahme eigene Regeln.
 
 ## Absender je Marke
 
@@ -49,7 +49,7 @@ Eigenen Betreff und Text je Marke wählst du in der Karte **E-Mail-Vorlagen** un
 
 ## Versand über den Betreiber
 
-Ohne eigenen Zugang in der Instanz oder in den Einstellungen kann dein Betreiber den Versand an dich übernehmen. Hat er den [Systemversand](installation-konfiguration.md#systemversand) eingerichtet, gehen Prüfwert, [Fristerinnerungen](fristen.md#erinnerungen-per-e-mail) und Test-Mail an die Adresse deines lokalen Inhaberkontos. Haben erinnert sieben Tage und einen Tag vor der Frist. Die Einstellungen zeigen die Adresse und **Test-Mail senden**. Bei SSO kann es mehrere Inhaber geben und Adressänderungen beim Anbieter kommen in Haben nicht zuverlässig an. Dafür brauchst du einen eigenen Mailzugang.
+Ohne eigenen Zugang in der Instanz oder in den Einstellungen kann dein Betreiber den Versand an dich übernehmen. Hat er den [Systemversand](installation-konfiguration.md#systemversand) eingerichtet, gehen Prüfwert, [Fristerinnerungen](fristen.md#erinnerungen-per-e-mail) und Test-Mail an die Adresse des lokalen Inhabers, bei mehreren an dieselbe wie oben. Haben erinnert sieben Tage und einen Tag vor der Frist. Die Einstellungen zeigen die Adresse und **Test-Mail senden**. Bei SSO kann es mehrere Inhaber geben und Adressänderungen beim Anbieter kommen in Haben nicht zuverlässig an. Dafür brauchst du einen eigenen Mailzugang.
 
 Sobald du deinen eigenen Zugang speicherst, gelten für alle Mails nur noch dieser Zugang und deine Einstellungen, auch bei einem Versandfehler. Entfernst du ihn, greift wieder der Systemversand. Rechnungen, Angebote und Mahnungen brauchen immer deinen eigenen Zugang.
 

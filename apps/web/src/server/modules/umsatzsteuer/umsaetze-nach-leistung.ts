@@ -13,10 +13,11 @@ import {
 import type { Db, Tx } from "../../db/index.ts";
 import { leistungstagDerKette, nachLeistungBisZurRueckzahlung } from "../rechnungen/index.ts";
 import { kleinunternehmerStand, lastDayOfMonth } from "../stammdaten/index.ts";
+import { entnahmeQuellenImJahr } from "./entnahme-quellen.ts";
 import { ausbuchungenNachLeistung, gehalteneMinderungen, rechnungenNachLeistung, type Rechnung, summe, type Taxes, type Zaehlt } from "./leistung-belege.ts";
 import { steuerfreiNachLeistung } from "./steuerfrei-nach-leistung.ts";
 import type { RevenueSource } from "./vat-figures.ts";
-import { kennzahlenAusDemJournal } from "./vat-journal.ts";
+import { kennzahlenAusDemJournal, steuerJeKost1ImJahr } from "./vat-journal.ts";
 
 /*
  * Steuerfreie Umsätze im Zeitraum der Leistung, auch bei Ist-Versteuerung: Kz 48 (§ 4 Nr. 8 bis 29 und § 19 Abs. 1 UStG)
@@ -97,6 +98,11 @@ async function kleinunternehmerUmsaetze(period: VatPeriod, revenue: readonly Rev
   ];
 }
 
+/** Entnahmen in Kz 81: Die Kennzahl gehört zur Behandlung „regulaer“ (Zuordnung je Behandlung wie in der Voranmeldung, #2557) */
+const regelbesteuerteEntnahmen = (revenue: readonly RevenueSource[]) => revenue.filter((r) => r.type === "entnahme" && r.treatment === "regulaer");
+
+const steuerSumme = (revenue: readonly RevenueSource[]): Cents => revenue.reduce((s, r) => s + r.tax, 0);
+
 /**
  * Die Kennzahlen der Voranmeldung: aus dem Journal (#542, #1116), wie bei DATEV aus Konto und Steuerschlüssel; dazu die
  * Privatnutzung von Fahrzeugen und entnommene Anlagen je Monat aus dem Anlagenverzeichnis (das Journal bucht sie erst mit
@@ -117,10 +123,9 @@ export async function kennzahlenDerVoranmeldung(
   }
 > {
   const { kennzahlen, nullsatzOhneKennzahl, ...journal } = await kennzahlenAusDemJournal(period, versteuerung, q);
-  // Kz 81 gehört zur Behandlung „regulaer“ (Zuordnung je Behandlung wie in der Voranmeldung, #2557)
-  const entnahme = revenue.filter((r) => r.type === "entnahme" && r.treatment === "regulaer");
+  const entnahme = regelbesteuerteEntnahmen(revenue);
   kennzahlen.kz81 += summe(entnahme);
-  kennzahlen.tax81 += entnahme.reduce((s, r) => s + r.tax, 0);
+  kennzahlen.tax81 += steuerSumme(entnahme);
   const steuerfrei = await steuerfreiNachLeistung(period, versteuerung, journal, revenue, q);
   const kleinunternehmer = await kleinunternehmerUmsaetze(period, revenue, q);
   const kz48Kleinunternehmer = summe(kleinunternehmer);
@@ -134,5 +139,19 @@ export async function kennzahlenDerVoranmeldung(
     revenue: steuerfrei.revenue.map((r) =>
       r.rate === 0 && r.treatment === "regulaer" && nullsatzOhneKennzahl.has(r.invoiceId) ? { ...r, ohneKennzahl: true } : r,
     ),
+  };
+}
+
+/**
+ * Die Zahllast wie gebucht je KOST1 für die Zeiträume eines Jahres (#3925), `null` ohne KOST1: dieselbe Steuer wie in
+ * `kennzahlenDerVoranmeldung`, ohne die übrigen Kennzahlen. Liest Journal und Entnahmen des Jahres einmal und verteilt sie danach auf
+ * den gefragten Zeitraum. Die Entnahmen, der einzige Teil der Steuer außerhalb des Journals, tragen keine KOST1.
+ */
+export async function zahllastJeKost1ImJahr(year: number, versteuerung: Versteuerung, q: Db | Tx): Promise<(period: VatPeriod) => Map<string | null, Cents>> {
+  const steuer = await steuerJeKost1ImJahr(year, versteuerung, q);
+  const entnahmen = await entnahmeQuellenImJahr(year, q);
+  return (period) => {
+    const jeKost1 = steuer(period);
+    return jeKost1.set(null, (jeKost1.get(null) ?? 0) + steuerSumme(regelbesteuerteEntnahmen(entnahmen(period))));
   };
 }

@@ -54,7 +54,7 @@
 #if d.at("logo", default: none) != none {
   place(top + if look.logoLeft { left } else { right }, dx: if look.logoLeft { 0mm } else { 200mm - (210mm - rechts-rand) }, logo-bild(d.logo, d.author, look.logoHeight * 1mm, look.logoWidth * 1mm))
 }
-#place(top + left, dx: 0mm, dy: 45mm - oben, box(width: 80mm, height: 45mm, {
+#place(top + left, dx: spiegel.anschrift, dy: 45mm - oben, box(width: 80mm, height: 45mm, {
   set block(spacing: 0pt)
   box(height: 17.7mm, width: 80mm, align(bottom, pad(bottom: 2mm, text(size: 7pt, fill: muted, d.senderLine))))
   set par(leading: 0.5em)
@@ -106,15 +106,18 @@
   v(3mm)
 }
 // Summen als volle Zeilen wie die Positionen, der Gesamtbetrag kräftig
+// Option „Gesamtbetrag“: schlicht oder doppelt unterstrichen, dann ohne die Linie der Zeile darunter
 #if d.totals != none {
+  let doppelt = option("gesamtbetrag", "schlicht") == "doppelt"
+  let betrag = semibold(d.totals.gross.value)
   v(-3mm)
   table(
     columns: (1fr, auto),
     align: (left, right),
-    stroke: (x, y) => (bottom: 0.4pt + rule),
+    stroke: (x, y) => if doppelt and y == d.totals.rows.len() { none } else { (bottom: 0.4pt + rule) },
     inset: (x, y) => (left: if x == 0 { 0pt } else { 1.6mm }, right: if x == 1 { 0pt } else { 1.6mm }, top: 2.4mm, bottom: 2.4mm),
     ..d.totals.rows.map(r => (r.label, r.value)).flatten(),
-    d.totals.gross.label, semibold(d.totals.gross.value),
+    d.totals.gross.label, if doppelt { doppelt-unterstrichen(betrag, ink) } else { betrag },
   )
   for extra in (d.totals.at("included", default: none), d.totals.at("euroTax", default: none)) {
     if extra != none and extra.rows.len() > 0 {

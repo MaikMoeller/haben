@@ -1,6 +1,7 @@
 import {
   ACCOUNT_NAMES,
   ACCOUNTS,
+  buchungsbetrag,
   ASSET_ACCOUNT_NAMES,
   istBankSachkonto,
   EXPENSE_CATEGORIES,
@@ -261,39 +262,62 @@ export async function loadJournal(year: number, month: number) {
       )
     : new Set<string | null>();
   const [herkunft, geldkonten] = await Promise.all([herkunftVerweise(entries), loadGeldkontoNamen()]);
-  return entries.map((entry) => ({
-    id: entry.id,
-    date: entry.date,
-    description: entry.description,
-    sourceType: entry.sourceType,
-    sourceId: entry.sourceId,
-    // Beleg oder Rechnung einer Verrechnung, Umsatz einer Bankzuordnung, Archivbeleg einer übernommenen Buchung
-    ...herkunft(entry),
-    reversal: entry.reversesId !== null,
-    reversed: reversedIds.has(entry.id),
-    lines: lines
-      .filter((l) => l.entryId === entry.id)
-      .map((l) => ({ ...l, name: mitGeldkontoName(accountName(entry.kontenrahmen, l.account), geldkonten[entry.kontenrahmen].get(l.account)) })),
-  }));
+  return entries.map((entry) => {
+    const zeilen = lines.filter((l) => l.entryId === entry.id);
+    return {
+      id: entry.id,
+      date: entry.date,
+      description: entry.description,
+      sourceType: entry.sourceType,
+      sourceId: entry.sourceId,
+      // Beleg oder Rechnung einer Verrechnung, Umsatz einer Bankzuordnung, Archivbeleg einer übernommenen Buchung
+      ...herkunft(entry),
+      reversal: entry.reversesId !== null,
+      reversed: reversedIds.has(entry.id),
+      betrag: buchungsbetrag(entry.kontenrahmen, zeilen),
+      lines: zeilen.map((l) => ({ ...l, name: mitGeldkontoName(accountName(entry.kontenrahmen, l.account), geldkonten[entry.kontenrahmen].get(l.account)) })),
+    };
+  });
 }
 
 /**
  * Saldo des Geldtransitkontos (1360 bzw. 1460), Soll − Haben: über alle Jahre, nach dem Wechsel von der EÜR zur Bilanz ab
  * deren erstem Tag (#3663). Ungleich 0 heißt: zu einem Übertrag zwischen eigenen Konten (oder zur Auszahlung eines
- * Zahlungsdienstleisters) fehlt die Gegenseite.
+ * Zahlungsdienstleisters) fehlt die Gegenseite. `bis`: Stand am Ende dieses Tages.
  */
-export async function transitBalance(): Promise<number> {
+export async function transitBalance(bis?: string): Promise<number> {
+  const staende = await transitStaende();
+  return staende.findLast((stand) => !bis || stand.tag <= bis)?.saldo ?? 0;
+}
+
+/** Stand des Geldtransits nach jedem Tag mit einer Buchung darauf, mit dem Konto im Kontenrahmen dieses Tags */
+async function transitStaende(): Promise<{ tag: string; saldo: number; konto: string }[]> {
   const beginn = bilanzBeginn(await loadCompany());
-  const [row] = await db
-    .select({ saldo: sql<string>`coalesce(sum(${schema.journalLines.debit} - ${schema.journalLines.credit}), 0)` })
+  const { date, kontenrahmen } = schema.journalEntries;
+  const { account, debit, credit } = schema.journalLines;
+  const rows = await db
+    .select({ tag: date, saldo: sql<string>`sum(sum(${debit} - ${credit})) over (order by ${date})`, konto: sql<string>`max(${account})` })
     .from(schema.journalLines)
     .innerJoin(schema.journalEntries, eq(schema.journalEntries.id, schema.journalLines.entryId))
     .where(
       and(
-        sql`((${schema.journalEntries.kontenrahmen} = 'SKR03' and ${schema.journalLines.account} = ${ACCOUNTS.SKR03.geldtransit})
-          or (${schema.journalEntries.kontenrahmen} = 'SKR04' and ${schema.journalLines.account} = ${ACCOUNTS.SKR04.geldtransit}))`,
-        beginn ? gte(schema.journalEntries.date, beginn) : undefined,
+        sql`((${kontenrahmen} = 'SKR03' and ${account} = ${ACCOUNTS.SKR03.geldtransit}) or (${kontenrahmen} = 'SKR04' and ${account} = ${ACCOUNTS.SKR04.geldtransit}))`,
+        beginn ? gte(date, beginn) : undefined,
       ),
-    );
-  return Number(row?.saldo ?? 0);
+    )
+    .groupBy(date)
+    .orderBy(asc(date));
+  return rows.map(({ tag, saldo, konto }) => ({ tag, saldo: Number(saldo), konto }));
+}
+
+/**
+ * Was am Ende von `bis` im Geldtransit steht; null, wenn nichts oder sobald das Konto danach einmal ausgeglichen war: Ein
+ * Übertrag am Monatsletzten, der erst im Folgemonat ankommt, fehlt nicht (#4061). Überlappen sich Überträge, wird das Konto
+ * nie null, und der Saldo sagt nicht, ob einer fehlt.
+ */
+export async function transitOffenAm(bis: string): Promise<{ saldo: number; konto: string } | null> {
+  const staende = await transitStaende();
+  if (staende.some((stand) => stand.tag > bis && stand.saldo === 0)) return null;
+  const letzter = staende.findLast((stand) => stand.tag <= bis);
+  return letzter && letzter.saldo !== 0 ? letzter : null;
 }

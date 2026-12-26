@@ -9,7 +9,8 @@ import { useHeute } from "../lib/heute.ts";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { EinklappAbschnitt } from "./firma/EinklappAbschnitt.tsx";
-import { type Ergebnis, type Meldung, MeldungsListe, meldungenAus, VividZeilen } from "./VividAbruf.tsx";
+import { type Meldung, MeldungsListe } from "./MeldungsListe.tsx";
+import { type Ergebnis, meldungenAus, VividZeilen } from "./VividAbruf.tsx";
 import { NewTabLink } from "./NewTabLink.tsx";
 
 const VIVID_ANLEITUNG = "https://github.com/Speicherstadt/haben/blob/main/docs/installation-anbindungen.md#kontoabruf-über-vivid";

@@ -4,7 +4,18 @@ import { DEFAULT_DESIGN } from "@haben/core";
 import { describe, expect, it, vi } from "vitest";
 
 // Nur die Positionen, die die Vorschau an den Server gibt: Server-Funktion und Blatt bleiben draußen
-const gerendert: { lines: { description: string; heading: string; textAfter: string; subtotalAfter: boolean; hidePrice: boolean }[]; design: object }[] = [];
+const gerendert: {
+  lines: {
+    description: string;
+    arbeitsanteil: unknown;
+    arbeitskosten: boolean;
+    heading: string;
+    textAfter: string;
+    subtotalAfter: boolean;
+    hidePrice: boolean;
+  }[];
+  design: object;
+}[] = [];
 const revisions: (string | null)[] = [];
 const previewFlags: (boolean | undefined)[] = [];
 vi.mock("../server/functions/invoices.ts", () => ({ renderDocumentPreview: () => undefined }));
@@ -24,7 +35,18 @@ const { InvoiceEditorPreview } = await import("./InvoiceEditorPreview.tsx");
 const draftOf = (sheetInput: object = {}, preview: object | null = null, design: object = DEFAULT_DESIGN) =>
   ({ sheetInput, preview, design }) as unknown as Parameters<typeof InvoiceEditorPreview>[0]["design"];
 
-const zeile = (description: string, layout: { heading?: string; textAfter?: string; subtotalAfter?: boolean; hidePrice?: boolean; valid?: boolean } = {}) => ({
+const zeile = (
+  description: string,
+  layout: {
+    heading?: string;
+    textAfter?: string;
+    subtotalAfter?: boolean;
+    hidePrice?: boolean;
+    valid?: boolean;
+    arbeitskosten?: boolean;
+    arbeitsanteil?: object;
+  } = {},
+) => ({
   description,
   detail: "",
   itemNumber: "",
@@ -67,6 +89,20 @@ describe("Vorschau im Editor (#2084)", () => {
     >[0]["input"];
     renderToStaticMarkup(createElement(InvoiceEditorPreview, { input, alreadyPaid: false, revision: null, design: draftOf() }));
     expect(gerendert.at(-1)!.lines.map((line) => line.textAfter)).toEqual(["Termin nach Absprache", ""]);
+  });
+
+  it("gibt den Arbeitsanteil einer Position mit ans Blatt (#3620)", () => {
+    gerendert.length = 0;
+    const arbeitsanteil = { kind: "prozent", value: 6000 };
+    const input = { kind: "rechnung", lines: [zeile("Wartung", { arbeitskosten: true, arbeitsanteil }), zeile("Anfahrt")] } as unknown as Parameters<
+      typeof InvoiceEditorPreview
+    >[0]["input"];
+    renderToStaticMarkup(createElement(InvoiceEditorPreview, { input, alreadyPaid: false, revision: null, design: draftOf() }));
+    const zeilen: object[] = gerendert.at(-1)!.lines;
+    expect(zeilen).toMatchObject([
+      { arbeitskosten: true, arbeitsanteil },
+      { arbeitskosten: false, arbeitsanteil: null },
+    ]);
   });
 
   it("setzt das Blatt mit den ungespeicherten Änderungen samt Probe der Schrift", () => {

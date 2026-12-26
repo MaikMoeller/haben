@@ -15,7 +15,7 @@ import {
 } from "@haben/core";
 import { z } from "zod";
 import { today } from "../../today.ts";
-import { invoiceDraftLineSchema } from "./draft-line.ts";
+import { arbeitsanteilIssues, invoiceDraftLineSchema } from "./draft-line.ts";
 import { referenceFieldsSchema } from "./order-references.ts";
 import { deliveryAddressField } from "./delivery-address.ts";
 import { factoringPaymentProblem, factoringSchema } from "./factoring.ts";
@@ -93,9 +93,12 @@ export const draftSchema = z
         invoiceDraftLineSchema.extend({
           /** Position der Auftragsbestätigung, die diese Zeile berechnet (#2828); nur an einer Rechnung zur Bestätigung, der Editor führt sie mit */
           confirmationPosition: z.int().min(1).max(10_000).nullable().default(null),
+          /** Lieferschein, den diese Zeile abrechnet (#3546); der Editor führt ihn mit */
+          deliveryNoteId: z.uuid().nullable().default(null),
         }),
       )
-      .max(BELEG_POSITIONEN_MAX),
+      .max(BELEG_POSITIONEN_MAX)
+      .superRefine(arbeitsanteilIssues),
     defaultKost1Id: z.uuid().nullable().optional(),
     defaultKost2Id: z.uuid().nullable().optional(),
     /** Gesamtrabatt in Prozent oder als fester Betrag im Preismodus; null = keiner */

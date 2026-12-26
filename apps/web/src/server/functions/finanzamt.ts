@@ -21,6 +21,7 @@ import {
   erledigtVermerken,
   fetchPostfach,
   lastPostfachRequest,
+  letzteEstVorauszahlung,
   listPostfachDocuments,
   pendingConfirmations,
 } from "../modules/finanzamt/index.ts";
@@ -31,7 +32,7 @@ export const getFinanzamt = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => {
     const company = await loadCompany();
-    const [basis, messages, certificate, documents, lastFetch, pendingTest, pendingLive, autoFetch, accounts] = await Promise.all([
+    const [basis, messages, certificate, documents, lastFetch, pendingTest, pendingLive, autoFetch, accounts, letzteVorauszahlung] = await Promise.all([
       prepaymentBasisFor(company.rechtsform, today()),
       listMessages(),
       loadActiveCertificate(),
@@ -41,6 +42,7 @@ export const getFinanzamt = createServerFn({ method: "GET" })
       pendingConfirmations(false),
       autoFetchStatus(),
       ownAccounts(),
+      letzteEstVorauszahlung(company, today()),
     ]);
     // Steuerkonto: dort zieht das Finanzamt ein und zahlt Erstattungen aus, deshalb Vorschlag für „Bankverbindung ändern“
     const taxAccount = accounts.find((a) => a.purpose === "steuer");
@@ -64,6 +66,8 @@ export const getFinanzamt = createServerFn({ method: "GET" })
       pendingConfirmations: { test: pendingTest.length, live: pendingLive.length },
       autoFetch,
       basis,
+      /** Zuletzt zugeordnete Einkommensteuer-Vorauszahlung, Vorschlag für „Bisherige Vorauszahlung je Quartal“ (#1629) */
+      letzteVorauszahlung,
       // Der Haken „Keine Einkommensteuer-Vorauszahlungen festgesetzt“ steuert den Hinweis im Reiter (#1287)
       keineVorauszahlungen: company.taxpayer.keineVorauszahlungen ?? false,
       messages,

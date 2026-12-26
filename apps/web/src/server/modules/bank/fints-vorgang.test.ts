@@ -1,10 +1,23 @@
 import type { FintsAntwort } from "@haben/import";
-import { describe, expect, it, vi } from "vitest";
-import { type FintsFolge, type FintsSchritt, fintsAblehnung, mitTan, vorgangFortsetzen, vorgangMerken, vorgangVerwerfen } from "./fints-vorgang.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  type FintsFolge,
+  type FintsSchritt,
+  fintsAblehnung,
+  imDialog,
+  mitTan,
+  vorgangFortsetzen,
+  vorgangMerken,
+  vorgangOffen,
+  vorgangVerwerfen,
+} from "./fints-vorgang.ts";
 
 const fertig: FintsSchritt = { art: "fertig", ok: true, meldung: "fertig", hinweise: [], neu: 0 };
 
 describe("Laufende FinTS-Vorgänge", () => {
+  // Räumt auf, was ein früherer Test offen ließ
+  beforeEach(() => void vorgangOffen(Number.POSITIVE_INFINITY));
+
   it("gilt einmal und nur für die Person, die ihn begonnen hat", async () => {
     const weiter = vi.fn(async (): Promise<FintsSchritt> => fertig);
     const id = vorgangMerken("anna", "tan", weiter);
@@ -48,6 +61,31 @@ describe("Laufende FinTS-Vorgänge", () => {
     await expect(vorgangFortsetzen("anna", id, { konten: ["DE02120300000000202051"] })).resolves.toEqual(fertig);
     expect(weiter).toHaveBeenCalledOnce();
     expect(weiter).toHaveBeenCalledWith({ konten: ["DE02120300000000202051"] });
+  });
+
+  it("gilt als offen, solange ein Schritt mit der Bank läuft, auch wenn er scheitert", async () => {
+    expect(vorgangOffen()).toBe(false);
+    const schritt = imDialog(async () => {
+      expect(vorgangOffen()).toBe(true);
+      throw new Error("Bank nicht erreichbar");
+    });
+    await expect(schritt).rejects.toThrow("Bank nicht erreichbar");
+    expect(vorgangOffen()).toBe(false);
+  });
+
+  it("gilt nach einer abgebrochenen TAN-Abfrage bis zu ihrem Ablauf als offen, nach einer abgebrochenen Auswahl nicht", () => {
+    const jetzt = Date.now();
+    vorgangVerwerfen(
+      "anna",
+      vorgangMerken("anna", "verfahren", async () => fertig, jetzt),
+    );
+    expect(vorgangOffen(jetzt)).toBe(false);
+    vorgangVerwerfen(
+      "anna",
+      vorgangMerken("anna", "tan", async () => fertig, jetzt),
+    );
+    expect(vorgangOffen(jetzt + 10 * 60 * 1000 - 1)).toBe(true);
+    expect(vorgangOffen(jetzt + 10 * 60 * 1000)).toBe(false);
   });
 
   it("verwirft nur eigene Vorgänge", async () => {

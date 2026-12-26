@@ -199,12 +199,40 @@ describe.skipIf(!testDatabaseUrl)("PayPal-Gebühren automatisch buchen (Postgres
     expect(await zuordnungen()).toEqual([]);
   });
 
-  it("bucht auf einem stillgelegten Konto nichts mehr", async () => {
+  it.each([
+    ["stillgelegten", { closed_on: "2026-10-31" }],
+    ["ausgeschlossenen (#2864)", { excluded_at: "2026-10-31" }],
+  ] as const)("bucht auf einem %s Konto nichts mehr", async (_, stand) => {
     await firma();
     const konto = await verbinden(false);
     await abrufen();
-    await sql`update bank_accounts set auto_fee_booking_enabled = true, closed_on = '2026-10-31' where id = ${konto}`;
-    await auto.automatischZuordnen();
+    await sql`update bank_accounts set ${sql({ auto_fee_booking_enabled: true, ...stand })} where id = ${konto}`;
+    // Ohne Meldung: Die Automatik versucht es gar nicht erst. Am ausgeschlossenen Konto lehnte sonst erst die Datenbank ab
+    expect(await auto.automatischZuordnen()).toEqual({ gebucht: 0, fehler: [] });
+    expect(await zuordnungen()).toEqual([]);
+  });
+
+  it.each([
+    ["privat wird (#2864)", { purpose: "privat", ledger_index: null, auto_fee_booking_enabled: false }],
+    ["stillgelegt wird", { closed_on: "2026-10-31" }],
+    ["ausgeschlossen wird", { excluded_at: "2026-10-31" }],
+    ["seine Automatik verliert", { auto_fee_booking_enabled: false }],
+  ] as const)("bucht nicht, wenn das Konto zwischen Auswahl und Buchung %s", async (_, stand) => {
+    await firma();
+    const konto = await verbinden(false);
+    await abrufen();
+    await bank.updateAccount(actor, { id: konto, name: "PayPal", autoFeeBookingEnabled: true });
+    const { lauf } = await sql.begin(async (tx) => {
+      // Hält die Buchung an, nachdem die Automatik die Gebühr ausgewählt hat
+      const [sperre] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid from bank_accounts where id = ${konto} for update`;
+      await tx`select id from bank_transactions where bank_account_id = ${konto} for update`;
+      const lauf = auto.automatischZuordnen();
+      const wartende = () => sql`select pid from pg_stat_activity where ${sperre!.pid} = any(pg_blocking_pids(pid))`;
+      await expect.poll(wartende, { timeout: 5000 }).toHaveLength(1);
+      await tx`update bank_accounts set ${tx(stand)} where id = ${konto}`;
+      return { lauf };
+    });
+    expect(await lauf).toEqual({ gebucht: 0, fehler: [] });
     expect(await zuordnungen()).toEqual([]);
   });
 

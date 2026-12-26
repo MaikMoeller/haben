@@ -128,6 +128,14 @@ describe.skipIf(!testDatabaseUrl)("MCP-Werkzeug ustid_bestaetigungen (Postgres)"
     expect(inland.kontakte[0]!.nummern).toEqual([{ ustId: "DE123456789", aktuell: true, hinweis: expect.stringContaining("anderen EU-Mitgliedstaats") }]);
   });
 
+  it("sucht nur nach Name und Nummer, nicht in den Notizen der Kontakte (#2378)", async () => {
+    await sql`insert into contact_notes (contact_id, text, created_by) values (${ids.seine!}, 'Kennt Donaublick von der Messe', ${actor})`;
+    const ergebnis = JSON.stringify(await run({ kontakt: "Donaublick" }));
+    await sql`delete from contact_notes where contact_id = ${ids.seine!}`;
+    expect(ergebnis).toContain("Donaublick GmbH");
+    expect(ergebnis).not.toContain("Seine SARL");
+  });
+
   it("liefert zu einer Nummer die letzte Antwort, gleich an welchem Kontakt", async () => {
     expect(await run({ ustid: "fr 12345678901" })).toMatchObject({
       ustId: "FR12345678901",

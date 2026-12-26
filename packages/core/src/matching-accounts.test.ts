@@ -130,6 +130,21 @@ describe("Zahlungsdienstleister", () => {
     expect(suggestDirectBooking(tx({ counterpartyName: "Händler GmbH", purpose: "Express-Zahlung gesendet · 5XY" }), paypal, accounts)).toBeNull();
   });
 
+  it("ein Privatkonto beim Dienstleister: Auf dem Bankkonto ist es Entnahme oder Einlage, aber nur mit Gegenbuchung (#2864)", () => {
+    const privat: OwnAccount = { ...paypal, name: "PayPal privat", purpose: "privat" };
+    const bank = { id: "bank", name: "Girokonto", iban: "DE02120300000000202051", purpose: "geschaeft" } as const;
+    const abbuchung = tx({ amount: -2380, counterpartyName: "PayPal Europe S.a.r.l.", purpose: "Ihr Einkauf" });
+    expect(suggestDirectBooking(abbuchung, bank, [bank, privat])).toEqual({
+      kind: "privat",
+      reasons: ["Gegenpartei ist dein Privatkonto PayPal privat"],
+      requiresCounterpart: true,
+    });
+    // Privat gegen privat ist kein Geschäftsvorfall; ein betriebliches PayPal-Konto geht vor
+    const eigenes = { ...bank, id: "giro-privat", iban: "DE12500105170648489890", purpose: "privat" } as const;
+    expect(suggestDirectBooking(abbuchung, eigenes, [eigenes, privat])).toBeNull();
+    expect(suggestDirectBooking(abbuchung, bank, [bank, privat, { ...paypal, id: "pp2" }])).toMatchObject({ kind: "geldtransit", counterAccountId: "pp2" });
+  });
+
   it("Amazon: Ausgleich gegen einen anderen Marktplatz ist Geldtransit zum Konto dieses Marktplatzes (#2565)", () => {
     const de: OwnAccount = { id: "az-de", name: "Amazon DE", iban: null, purpose: "zahlungsdienstleister", provider: "amazon", marketplace: "Amazon.de" };
     const fr: OwnAccount = { id: "az-fr", name: "Amazon FR", iban: null, purpose: "zahlungsdienstleister", provider: "amazon", marketplace: "Amazon.fr" };

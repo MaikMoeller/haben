@@ -12,7 +12,7 @@ import { gehe, mitServerAufrufen, warteAufSeite } from "./warten.ts";
 
 /**
  * Abschnitt von belege-steuern (#1742) mit eigenem Server und eigener Datenbank: Kontoauszüge als Datei (Abrufstichtag,
- * unbekannte Bank-CSV, ING), Wiederzuordnung, Direktbuchungen und eigenes Sachkonto je Bankkonto. Getrennt von
+ * unbekannte Bank-CSV, ING, Kreditkarte), Wiederzuordnung, Direktbuchungen und eigenes Sachkonto je Bankkonto. Getrennt von
  * belege-steuern-bank, damit beide unter 240 s bleiben (e2e/dauern.ts). Beginnt mit dem Abzug nach Einrichtung und
  * Steuerdaten in belege-steuern.spec.ts (e2e/abzug.ts).
  */
@@ -66,6 +66,8 @@ test("Unbekannte Bank-CSV: Spalten zuordnen, importieren, der nächste Export ge
   // Die Vorschau steht oben; Spalten mit einem Wert aus der Datei, Kopfzeile und Zahlenformat eingeklappt
   await expect(dialog.getByRole("status")).toContainText("4 Umsätze, 1 Zeile mit Fehlern, die Haben nicht übernimmt");
   await expect(dialog.getByRole("listitem").filter({ hasText: "Kontostand" })).toContainText("Zeile 9: Buchungstag „Kontostand“ ist kein Datum");
+  // Der Hinweis zum Tag des Einkaufs gilt nur für Kreditkarten (#521)
+  await expect(dialog.getByLabel("Buchungstag", { exact: true })).not.toHaveAccessibleDescription(/Kreditkarte/);
   await expect(dialog.getByLabel("Soll (Ausgänge)")).toHaveValue("15");
   await expect(dialog.getByLabel("Soll (Ausgänge)").locator("option:checked")).toHaveText("Soll – -1.190,00");
   await expect(dialog.getByLabel("Haben (Eingänge)")).toHaveValue("16");
@@ -432,6 +434,78 @@ async function kontonamePruefen(sachkonto: string, bezeichnung: string) {
   await expect(palette).toContainText(`${sachkonto} ${bezeichnung}`);
   await page.keyboard.press("Escape");
 }
+
+test("Kreditkarte: CSV mit eigener Spalte für die Richtung, danach „Vorzeichen umkehren“ (#521)", async () => {
+  await go("/bank");
+  await kontoVerbinden(page, "Konto ohne Abruf anlegen");
+  const neuesKonto = page.locator("form", { has: page.getByRole("button", { name: "Konto anlegen" }) });
+  await neuesKonto.getByLabel("Name", { exact: true }).fill("Karte mit Richtung");
+  await neuesKonto.getByLabel("Zweck").selectOption("kreditkarte");
+  await neuesKonto.getByRole("button", { name: "Konto anlegen" }).click();
+  await expect(page.getByRole("navigation", { name: "Konten" }).locator('[aria-current="page"]')).toContainText("Karte mit Richtung");
+
+  const upload = page.locator('input[type=file][aria-label="Kontoauszugsdateien"]');
+  const dialog = page.getByRole("dialog", { name: "Spalten zuordnen" });
+  const zuordnen = async (name: string, buffer: Buffer) => {
+    await upload.setInputFiles([{ name, mimeType: "text/csv", buffer }]);
+    await page.getByRole("button", { name: "Spalten zuordnen" }).click({ timeout: 30_000 });
+  };
+  await zuordnen("karte.csv", readFileSync(new URL("../../../packages/import/test-fixtures/kreditkarte-richtung.csv", import.meta.url)));
+  await expect(dialog.getByLabel("Konto", { exact: true }).locator("option:checked")).toHaveText("Karte mit Richtung");
+  // Betrag und Richtung sind vorgeschlagen; welcher Tag zählt, entscheidet die Person
+  await expect(dialog.getByLabel("Richtung", { exact: true }).locator("option:checked")).toHaveText("CdtDbtInd – DBIT");
+  await expect(dialog.getByRole("alert")).toHaveText("Ordne den Buchungstag einer Spalte zu.");
+  const buchungstag = dialog.getByLabel("Buchungstag", { exact: true });
+  await expect(buchungstag).toHaveAccessibleDescription(/^Bei Kreditkarten am besten der Tag des Einkaufs, gleich ab dem ersten Import/);
+  await buchungstag.selectOption("0");
+  await expect(dialog.getByRole("status")).toContainText("3 Umsätze, 1 Zeile mit Fehlern, die Haben nicht übernimmt. 2 Ausgänge, 1 Eingang.");
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Zeile 5" })).toHaveText("Zeile 5: Die Richtung fehlt.");
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Druckerpapier" })).toContainText("30.12.2025-119,00 €");
+
+  // Das Vorzeichen lässt sich nur ohne Richtung umkehren; der Haken gilt danach nicht heimlich weiter
+  const umkehren = dialog.getByLabel("Vorzeichen umkehren");
+  await expect(umkehren).toHaveCount(0);
+  await dialog.getByLabel("Richtung", { exact: true }).selectOption("");
+  await umkehren.check();
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Erstattung Bahnfahrt" })).toContainText("-40,00 €");
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await dialog.getByLabel("Richtung", { exact: true }).selectOption("6");
+  await expect(umkehren).toHaveCount(0);
+  await expect(dialog.getByText("„Vorzeichen umkehren“ entfällt: Die neue Spalte sagt schon, was ein Ausgang ist.")).toBeVisible();
+  await dialog.getByRole("button", { name: "3 Umsätze importieren" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("karte.csv: 3 neue Umsätze für Karte mit Richtung. Spaltenzuordnung für Karte mit Richtung gespeichert.")).toBeVisible();
+  // Die Umsatzliste schreibt das Minus typografisch (U+2212)
+  await expect(page.locator(".tx-row", { hasText: "Papierhaus Muster GmbH" })).toContainText("\u2212119,00 €");
+  await expect(page.locator(".tx-row", { hasText: "Reisebüro Beispiel GmbH" })).toContainText("40,00 €");
+
+  // Andere Kopfzeile, Ausgaben ohne Minus
+  await zuordnen("ohne-minus.csv", Buffer.from("Datum;Betrag;Zweck\n15.01.2026;64,90;Bürobedarf\n16.01.2026;-12,00;Rückgabe\n"));
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Bürobedarf" })).toHaveText("15.01.202664,90 €Bürobedarf");
+  await expect(dialog.getByRole("status")).toContainText("2 Umsätze. 1 Ausgang, 1 Eingang.");
+  // Die Zuordnung am Konto gilt für eine andere Kopfzeile: nichts, womit Haben vergleichen könnte
+  const warnung = dialog.getByText(/^Richtung oder Vorzeichen sind anders als beim letzten Import in dieses Konto\./);
+  await expect(warnung).toHaveCount(0);
+  await umkehren.check();
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Bürobedarf" })).toHaveText("15.01.2026-64,90 €Bürobedarf");
+  await dialog.getByRole("button", { name: "2 Umsätze importieren" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".tx-row", { hasText: "Bürobedarf" })).toContainText("\u221264,90 €");
+
+  // Beim Ändern ist der Haken noch gesetzt. Ohne ihn warnt der Dialog
+  await page.getByRole("button", { name: "Zuordnung ändern" }).last().click();
+  await expect(umkehren).toBeChecked();
+  // Ein anderer Zweck ändert nur die Dubletten, nicht das Vorzeichen
+  await dialog.getByLabel("Verwendungszweck", { exact: true }).selectOption("");
+  await expect(dialog.getByText("erkennt Haben dann nicht mehr als Dubletten")).toBeVisible();
+  await expect(warnung).toHaveCount(0);
+  await umkehren.uncheck();
+  await expect(warnung).toBeVisible();
+  await expect(dialog.getByText("erkennt Haben dann nicht mehr als Dubletten")).toHaveCount(0);
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toBeHidden();
+});
 
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
   await ohneAxeVerstoesse(page, ["/bank"]);

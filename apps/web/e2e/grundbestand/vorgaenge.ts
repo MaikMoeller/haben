@@ -104,3 +104,10 @@ export async function ustVorauszahlung(actor: string): Promise<void> {
   const { allocate } = await import("../../src/server/modules/bank/index.ts");
   await allocate(actor, { kind: "ustVorauszahlung", transactionId: (await umsatzMitZweck("USt-Vorauszahlung")).id, amount: -234_00 });
 }
+
+/** Momentaufnahme der Liquiditätsvorschau für den Rückblick (#2539); der Zeitplaner, der sie sonst anlegt, ist in den Tests aus */
+export async function momentaufnahmeVorDreiWochen(): Promise<void> {
+  const { runDueMomentaufnahme } = await import("../../src/server/modules/liquiditaet/index.ts");
+  const { aufgenommen } = await runDueMomentaufnahme(day(-21));
+  if (!aufgenommen) throw new Error("Keine Momentaufnahme: Das Girokonto hat keinen Kontostand");
+}

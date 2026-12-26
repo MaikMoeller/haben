@@ -14,6 +14,8 @@
   border-bottom: 1px solid var(--line-soft);
 }
 .token-matrix-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* Im Fluss statt absolut (styles.css): Sonst gleicht der Browser beim Erscheinen nicht aus, und der Haken darunter rutscht unter dem Zeiger weg */
+.token-matrix-text > .field-hint[aria-live]:empty { position: static; margin-top: -4px; }
 .token-matrix-bereich { font-size: 14px; color: var(--ink); }
 .token-matrix .segmented { display: grid; grid-template-columns: repeat(3, 1fr); width: 336px; }
 .token-matrix-zeile[data-stufen="2"] .segmented { display: grid; grid-template-columns: repeat(2, 1fr); width: 224px; justify-self: start; }

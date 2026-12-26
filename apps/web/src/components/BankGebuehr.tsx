@@ -17,10 +17,12 @@ export function useGebuehrZeilen<T extends { id: string; bankAccountId: string; 
   return { zeilen, sichtbar, index: sichtbar.findIndex((t) => t.id === selectedId) };
 }
 
+export type GebuehrZeilen<T extends Parameters<typeof useGebuehrZeilen>[0][number]> = ReturnType<typeof useGebuehrZeilen<T>>;
+
 /** Betrag des Umsatzes mit Vorzeichen, bei einer Zahlung mit Gebühr darunter die Gebühr */
-export function UmsatzBetrag({ betrag, gebuehr }: { betrag: number; gebuehr: number | null }) {
+export function UmsatzBetrag({ betrag, gebuehr, vorgemerkt = false }: { betrag: number; gebuehr: number | null; vorgemerkt?: boolean }) {
   return (
-    <div className="num" style={{ color: betrag > 0 ? "var(--accent-ink)" : undefined }}>
+    <div className="num" style={{ color: betrag > 0 && !vorgemerkt ? "var(--accent-ink)" : undefined }}>
       {betrag > 0 ? "+" : "−"}
       {formatEuro(Math.abs(betrag))}
       {gebuehr !== null && (

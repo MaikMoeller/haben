@@ -1,8 +1,8 @@
 ---
 title: "Liquiditätsvorschau: Kontostand der nächsten Wochen und Monate"
 description: >-
-  Erwarteter Kontostand aus offenen Posten, Abschlägen, Dauerbelegen, Steuern, Darlehen und Löhnen, mit Tiefpunkt,
-  Sicherheit je Posten, Skonto-Schalter und Szenario „Kunde zahlt später“.
+  Erwarteter Kontostand aus offenen Posten, Dauerbelegen, Steuern, Darlehen, Löhnen und eigenen Planposten, mit Tiefpunkt,
+  Szenario, Steuer-Rücklage und Rückblick.
 ---
 
 # Liquiditätsvorschau
@@ -40,12 +40,31 @@ Ein Klick auf einen Zeitraum zeigt seine Posten mit Sicherheit und Link zur Quel
 | Auszahlung der [Löhne](lohn.md), je Zahltag eine Summe ohne Namen | Zahltag der Abrechnung, sonst wie bei den letzten Läufen | festgeschrieben fest, Entwurf und aus den Stammdaten gerechnet erwartet, fortgeschrieben geschätzt |
 | Lohnsteuer mit Soli und Kirchensteuer, je [Anmeldungszeitraum](lohn.md#anmeldungszeitraum) eine Summe | Frist der Lohnsteuer-Anmeldung | wie die Löhne |
 | Beiträge zur Sozialversicherung, je Monat und Einzugsstelle eine Summe | drittletzter Bankarbeitstag des Monats, wie im [SV-Meldeportal](lohn.md#beitragsnachweis) | wie die Löhne |
+| Eigene [Planposten](#planposten), etwa Privatentnahmen oder eine Anschaffung | die eingetragenen Tage, auch am Wochenende | wählst du selbst |
 
 ## Sicherheit und Termine
 
-**Fest** heißt, Betrag und Termin stehen; **erwartet**, der Betrag steht, aber ob und wann er fließt, ist offen; **geschätzt**, Haben hat den Betrag gerechnet. Steuertermine verschieben sich wie unter [Fristen](fristen.md#welche-fristen) auf den nächsten Werktag.
+**Fest** heißt, Betrag und Termin stehen; **erwartet**, der Betrag steht, aber ob und wann er fließt, ist offen; **geschätzt**, der Betrag ist gerechnet oder bei einem [Planposten](#planposten) von dir geschätzt. Steuertermine verschieben sich wie unter [Fristen](fristen.md#welche-fristen) auf den nächsten Werktag.
 
 Was überfällig ist, steht heute, Forderungen am nächsten Werktag, mit dem Status „Überfällig“ und dem eigentlichen Termin.
+
+## Planposten
+
+Zahlungen, die du erwartest, zu denen es aber noch keine Rechnung, keinen Beleg und keinen Vertrag in Haben gibt, trägst du unter dem Verlauf auf der Karte **Planposten** ein: Privatentnahmen, eine Anschaffung, eine Kaution, eine Förderung.
+
+1. **Planposten hinzufügen** wählen und Text, Richtung und Betrag eingeben, brutto, wie er auf dem Konto steht.
+2. **Rhythmus** wählen: einmalig, monatlich, vierteljährlich oder jährlich. Mit einem Rhythmus kannst du ein Ende eintragen; ohne läuft er weiter. Ein erster Termin am 29., 30. oder 31. rückt in kürzeren Monaten auf den letzten Tag.
+3. **Sicherheit** wählen; vorgeschlagen ist „erwartet“.
+
+Im Verlauf steht der Posten mit der Quelle „Von Hand“; ein Klick darauf öffnet ihn zum Ändern oder Löschen. Eintragen, ändern und löschen darf nur der Inhaber, die Steuerberatung sieht die Planposten. Dabei gilt:
+
+- Ein Planposten bucht nichts und ändert weder EÜR noch Umsatzsteuer. Enthält die Anschaffung Vorsteuer, fehlt deren Erstattung in der Vorschau.
+- Kommt später eine Rechnung, ein Beleg oder ein Dauerbeleg für dieselbe Zahlung, lösch den Planposten, sonst zählt sie doppelt.
+- Der Text bleibt nach dem Löschen im [Änderungsprotokoll](architektur.md#unveränderbarkeit-und-manipulationserkennung) stehen, das auch im Jahresarchiv liegt.
+- Es zählen nur Termine ab heute. Ob eine vergangene Zahlung kam, prüft Haben nicht.
+- Nach dem letzten Termin sieht der Inhaber oben auf der Seite einen Hinweis, bis er den Planposten verschiebt oder löscht.
+
+Wie es ohne einen Planposten aussähe, zeigt das [Szenario ohne Planposten](#szenario-ohne-planposten).
 
 ## Zahlungsverhalten
 
@@ -60,6 +79,10 @@ Unter **Szenario: Kunde zahlt später** wählst du über der Kurve einen Kunden 
 Die Kurve zeigt beide Verläufe, Tiefpunkt und Stand am Ende stehen ohne und mit Szenario untereinander, die Tabelle zeigt den Verlauf im Szenario. Rutscht ein Eingang über das Ende des Horizonts hinaus, steht die Summe über der Kurve. Der Stand am Ende sinkt um weniger, wenn mit dem Eingang auch Umsatzsteuer hinter das Ende rutscht.
 
 Haben speichert das Szenario nicht: Es steht in der Adresse, ein Link öffnet dieselbe Ansicht. Die Warnung vor dem [Mindestbestand](#mindestbestand) in der Übersicht und der Fristen-Mail rechnet immer ohne Szenario.
+
+## Szenario ohne Planposten
+
+Unter **Szenario: ohne Planposten** lässt du über der Kurve einen [Planposten](#planposten) weg oder alle: „Was, wenn ich den Laptop nicht kaufe?“ Die Auswahl steht da, sobald ein Planposten im gewählten Horizont einen Termin hat. Sie lässt sich mit „Kunde zahlt später“ verbinden, zeigt beide Verläufe ebenso und steht auch nur in der Adresse; der Planposten bleibt eingetragen.
 
 ## Abschläge aus Zahlungsplänen
 
@@ -156,6 +179,35 @@ Lohnsteuer und Beiträge folgen demselben Schalter und denselben Beträgen wie d
 - Liegt der Termin vor heute, steht nur der offene Teil gebuchter Abrechnungen, überfällig und nur nach dem ersten Bankumsatz, wie bei den Löhnen; sonst fällt er weg.
 - Der Posten verlinkt in die Lohnsteuer-Anmeldung des Zeitraums bzw. den Monat im SV-Meldeportal; die Steuerberatung sieht nur den Text.
 
+## Steuer-Rücklage
+
+Im Einzelunternehmen sagt die Karte **Steuer-Rücklage** unter dem Verlauf, wie viel du für Einkommensteuer und Umsatzsteuer ungefähr zurücklegen solltest und ob deine Steuer- und Rücklagekonten dafür reichen. Trag dazu deinen **Anteil vom Gewinn** in Prozent ein, etwa die Steuer aus dem letzten Bescheid geteilt durch den Gewinn jenes Jahres, wenn du keine anderen Einkünfte hattest. Ändern kann ihn nur der Inhaber.
+
+| Zeile | Woher | Beispiel |
+| --- | --- | --- |
+| Gewinn | EÜR bzw. steuerlicher Bilanzgewinn des laufenden Jahres bis heute | 40.000 € |
+| Davon 30 % | dein Anteil vom Gewinn, bei Verlust 0 € | 12.000 € |
+| Gezahlte Vorauszahlungen | Einkommensteuer, Soli und Kirchensteuer für das laufende Jahr, im Bankabgleich als [Steuerzahlung](bank-steuern-darlehen.md#steuerzahlungen) zugeordnet | −6.000 € |
+| Noch für die Einkommensteuer | Anteil abzüglich Vorauszahlungen, mindestens 0 € | 6.000 € |
+| Offene Umsatzsteuer | wie beim [Steuerkonto](bank.md#name-und-zweck) in der Übersicht: was von abgegebenen Voranmeldungen offen ist, dazu abgelaufene Zeiträume ohne Voranmeldung nach deinen Buchungen und was eine Berichtigung im Entwurf für den letzten Zeitraum dazubringt | 1.900 € |
+| USt-Sondervorauszahlung | nur, wenn sie für die [Dauerfristverlängerung](umsatzsteuer.md#dauerfristverlängerung) angemeldet und noch nicht gezahlt ist | – |
+| **Zurückzulegen** | | **7.900 €** |
+| Vorhanden | Konten mit dem [Zweck](bank.md#name-und-zweck) „Steuerkonto“ oder „Rücklagen“, je mit Datum des Kontostands | 7.000 € |
+| **Es fehlen** | steht über der Rechnung, sonst „Gedeckt“ | **900 €** |
+
+Die Karte ist eine Schätzung; die Einkommensteuer berechnet Haben nicht. Dabei gilt:
+
+- Zahlungen von einem Privatkonto fehlen, auch wenn es in Haben steht ([Steuerzahlungen](bank-steuern-darlehen.md#steuerzahlungen), „Privates Konto“). Zinsen und Säumniszuschläge zählen nicht als Vorauszahlung.
+- In der EÜR zählt eingenommene Umsatzsteuer zum Gewinn, bis sie ans Finanzamt gezahlt ist ([Bruttomethode](auswertungen.md#bruttomethode)). Die Karte schätzt deshalb eher zu hoch.
+- Hast du mehr vorausgezahlt als deinen Anteil, mindert das die Umsatzsteuer nicht.
+- Frühere Zeiträume ohne Voranmeldung nennt die Karte, etwa mit Dauerfristverlängerung Anfang November den September. Hast du sie außerhalb von Haben abgegeben und bezahlt, vermerke beides ([Schon außerhalb von Haben bezahlt](umsatzsteuer.md#schon-außerhalb-von-haben-bezahlt)), sonst ist der Betrag zu hoch. Was vor deiner [ersten Voranmeldung aus Haben](fristen.md#beginn-nach-einem-umzug) lag, zählt nicht.
+- Eine Zahlung ohne [Bezug auf eine Voranmeldung](umsatzsteuer.md#zahlung-an-das-finanzamt) mindert zuerst den ältesten Zeitraum ohne Voranmeldung (wie [§ 225 Abs. 2 AO](https://www.gesetze-im-internet.de/ao_1977/__225.html)), sofern er bei der Zahlung schon abgelaufen war. Eine abgegebene Voranmeldung gleicht sie nur aus, wenn der Betrag genau passt.
+- Eine Erstattung, die noch aussteht, mindert den Betrag nicht. Eine zurückgegebene Lastschrift zählt wieder als offen.
+- Die Umsatzsteuer des laufenden Zeitraums ist nicht eingerechnet.
+- Bist oder warst du dieses Jahr von der Voranmeldung [befreit](umsatzsteuer.md#voranmeldungszeitraum), kommt die Umsatzsteuer dieser Monate erst mit der Jahreserklärung und fehlt hier.
+- Gewerbesteuer rechnet die Karte nicht. Liegt dein Gewerbeertrag über dem [Freibetrag](jahreserklaerung.md#gewerbesteuer-im-einzelunternehmen), leg auch dafür zurück.
+- Nachzahlungen für das Vorjahr rechnet die Karte nicht ein. Stehen der Steuerbescheid oder die Umsatzsteuer-Jahreserklärung noch aus, leg auch dafür zurück.
+
 ## Mindestbestand
 
 Unten auf der Seite trägst du ein, wie viel mindestens auf den Konten bleiben soll; leer heißt keine Warnung, 0 € warnt vor einem Minus. Ändern kann ihn nur der Inhaber.
@@ -163,22 +215,46 @@ Unten auf der Seite trägst du ein, wie viel mindestens auf den Konten bleiben s
 - Die Kurve zeigt ihn als gestrichelte Linie.
 - Fällt der erwartete Stand im gewählten Horizont darunter, nennt ein Hinweis über den Kennzahlen den ersten solchen Tag mit Stand und Fehlbetrag. In der Tabelle steht nur beim Zeitraum dieses Tages „Unter Mindestbestand erstmals am …“, mit einem Szenario für den Stand im Szenario.
 - Liegt der Stand in den nächsten 13 Wochen an einem Tag darunter, steht unter **Zu erledigen** in der [Übersicht](einrichtung.md#die-übersicht) „Kontostand unterschreitet Mindestbestand am …“, und jede [Fristen-Mail](fristen.md#erinnerungen-per-e-mail) nennt es.
+- [Planposten](#planposten) zählen mit, auch geschätzte: Eine eingetragene Förderung kann die Warnung verhindern.
 - Kennt Haben außer für Kreditkarten für kein Konto einen Kontostand, warnt er nirgends.
 
-Ein KI-Assistent liest dieselbe Vorschau samt Warnung über das Werkzeug `liquiditaet` ([KI-Assistenten](ki-assistenten.md#werkzeuge)).
+Ein KI-Assistent liest dieselbe Vorschau samt Warnung und Planposten über das Werkzeug `liquiditaet` ([KI-Assistenten](ki-assistenten.md#werkzeuge)).
+
+## Rückblick
+
+Unter **Rückblick** im Kopf der Seite siehst du, wie gut eine frühere Vorschau lag. Du wählst eine [Momentaufnahme](#momentaufnahmen); ohne Wahl steht dort die jüngste, die mindestens vier Wochen alt ist, sonst die älteste. Kurve und Tabelle vergleichen den vorhergesagten mit dem tatsächlichen Kontostand, je Woche oder Monat zum letzten Tag; noch nicht bekannte Zeiträume klappst du unter der Tabelle auf. Ein Minus heißt: weniger Geld als vorhergesagt.
+
+- Verglichen werden dieselben Konten wie in der Aufnahme. Der tatsächliche Stand ist der letzte bekannte minus die Umsätze danach.
+- Der Vergleich endet gestern oder dort, wo die Umsätze eines Kontos enden; ein Hinweis nennt das Konto. Er nennt auch Kontoauszüge seit der Aufnahme, die nicht aneinander anschließen, stillgelegte Konten, auf denen noch Geld steht, und Konten ohne Umsätze.
+- Ist ein Konto der Aufnahme inzwischen ausgeschlossen oder ohne Kontostand, bleibt nur die Vorhersage stehen.
+
+**Woher die Abweichung kommt** steht unter der Kurve für alle ganz bekannten Wochen, die größte Abweichung zuerst. Was tatsächlich floss, nimmt Haben aus dem [Bankabgleich](bank.md):
+
+| Gruppe | Was dazu zählt |
+| --- | --- |
+| Rechnungen | auch wiederkehrende, Abschläge und Überzahlungen |
+| Belege | auch Dauerbelege |
+| Steuern | Umsatzsteuer, Vorauszahlungen und Nachzahlungen |
+| Lohn und Beiträge | Löhne, Lohnsteuer und Sozialversicherung |
+| Darlehen | Raten; eine Auszahlung kennt die Vorschau nicht |
+| Planposten und Sonstiges | [Planposten](#planposten) und was die Vorschau nicht kennt, etwa Privatentnahmen ohne Planposten, Gebühren, Direktbuchungen, Übertrag auf ein anderes Konto und Umsätze eines seitdem privaten Kontos |
+| Noch nicht zugeordnet | Umsätze ohne Zuordnung |
+| Startstand | Der Stand vor der Aufnahme hat sich nachträglich geändert, etwa durch später importierte Umsätze oder einen Anfangsbestand |
+
+Bezahlst du einen Planposten über eine Rechnung oder einen Beleg, steht die Zahlung in deren Gruppe; die beiden Abweichungen heben sich auf. Ob eine Zahlung nur später kommt oder ausbleibt, zeigt erst die Zeit danach. Ansehen ändert nichts; die Steuerberatung sieht den Rückblick auch.
 
 ## Momentaufnahmen
 
-Einmal je Woche, ab Montag, speichert Haben, was die Vorschau für die nächsten 13 Wochen erwartet: Kontostand am Start, Stand je Tag und die Summe je Quelle und Woche, ohne Namen und Einzelposten. Eine Ansicht dazu gibt es noch nicht; die Aufnahmen sind die Grundlage für einen Vergleich der Vorschau mit den Kontoständen.
+Einmal je Woche, ab Montag, speichert Haben, was die Vorschau für die nächsten 13 Wochen erwartet: Kontostand am Start, Stand je Tag und die Summe je Quelle und Woche, ohne Namen und Einzelposten. Daraus entsteht der [Rückblick](#rückblick).
 
 - Die erste entsteht kurz nach dem Update. Lief Haben am Montag nicht, holt es die Aufnahme in derselben Woche nach, eine ganz verpasste Woche nicht.
 - Ohne Kontostand gibt es keine Aufnahme; einer nur für Kreditkarten oder Rücklagen genügt nicht.
-- Ohne Zeitplaner ([`HABEN_SCHEDULER=off`](installation-konfiguration.md#umgebungsvariablen)) entstehen keine Aufnahmen, einen Rückblick auf diese Zeit gibt es dann nicht.
+- Ohne Zeitplaner ([`HABEN_SCHEDULER=off`](installation-konfiguration.md#umgebungsvariablen)) entstehen keine Aufnahmen und damit kein Rückblick.
 - Nach zwei Jahren löscht Haben sie; das [Änderungsprotokoll](architektur.md#unveränderbarkeit-und-manipulationserkennung) behält ihren Inhalt.
 
 ## Grenzen
 
-- Beiträge zur Berufsgenossenschaft, Erstattungen aus U1 und U2, Privatentnahmen und angenommene Angebote ohne Zahlungsplan fehlen.
+- Beiträge zur Berufsgenossenschaft, Erstattungen aus U1 und U2 und angenommene Angebote ohne Zahlungsplan fehlen; trag sie bei Bedarf als [Planposten](#planposten) ein.
 - Skonto kennt Haben nur aus der E-Rechnung (BT-20); bei einem Beleg aus PDF oder Foto bleibt die Fälligkeit.
 - Vorauszahlungen zu Einkommen-, Gewerbe- und Körperschaftsteuer ohne frühere Zahlung fehlen; ihre Höhe schätzt Haben nicht.
 - Im Einzelunternehmen und in der GbR fehlen Nachzahlungen zur Einkommen- und Gewerbesteuer: Die Einkommensteuer rechnet Haben nicht, die Gewerbesteuer aus der Jahreserklärung übernimmt die Vorschau nicht.

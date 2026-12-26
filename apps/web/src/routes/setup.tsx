@@ -107,7 +107,8 @@ function SetupPage() {
     <AuthKarte titel="Haben einrichten">
       <form ref={form} className="stack" onSubmit={createAccount} noValidate>
         <p className="muted">
-          Haben hat genau ein Konto. Nach dem Anlegen richtest du einen Passkey ein: Anmelden mit Fingerabdruck, Gesicht oder PIN deines Geräts.
+          Hier legst du das erste Konto an, den Inhaber mit allen Rechten. Danach richtest du einen Passkey ein: Anmelden mit Fingerabdruck, Gesicht oder PIN
+          deines Geräts.
         </p>
         <Field
           label="Einrichtungscode"

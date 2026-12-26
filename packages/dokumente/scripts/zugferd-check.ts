@@ -1,11 +1,13 @@
-// Erzeugt die ZUGFeRD-PDFs aller Beispielrechnungen und prüft sie mit dem Mustang-Validator (PDF/A-3 mit veraPDF,
-// dazu das eingebettete factur-x.xml gegen Schema und Schematron von Factur-X).
+// Erzeugt die ZUGFeRD-PDFs aller Beispielrechnungen, dazu eine Rechnung je Variante der eingebauten Layouts, und prüft sie
+// mit dem Mustang-Validator (PDF/A-3 mit veraPDF, dazu das eingebettete factur-x.xml gegen Schema und Schematron von
+// Factur-X).
 // Aufruf: MUSTANG_JAR=… bun scripts/zugferd-check.ts [ausgabeverzeichnis]
 import { execFile } from "node:child_process";
 import { linkSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { DEFAULT_OPTIONS, EINGEBAUTE_LAYOUTS, layoutVarianten } from "@haben/core";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { BEISPIELRECHNUNGEN } from "../src/beispielrechnungen.ts";
 import { buildEInvoice } from "../src/xml.ts";
@@ -62,10 +64,21 @@ for (const [name, doc] of Object.entries(BEISPIELRECHNUNGEN)) {
     const briefpapier = renderInvoicePdf(sampleDocument());
     const pruefung = await pruefeBriefpapierPdf(briefpapier);
     if (!pruefung.geeignet) throw new Error(`Das Test-Briefpapier ist ungeeignet: ${pruefung.gruende.join(" ")}`);
-    const hinterlegt = await briefpapierUnterlegen(pdf, briefpapier);
+    // Mit eigenem Rand neben dem Briefpapier (#665)
+    const { pdf: schmal } = await buildEInvoice({ ...doc, backgroundPdf: briefpapier, options: { ...DEFAULT_OPTIONS, backgroundMarginRight: 55 } });
+    const hinterlegt = await briefpapierUnterlegen(schmal, briefpapier);
     const briefpapierDatei = join(outDir, `${name}-briefpapier.pdf`);
     writeFileSync(briefpapierDatei, hinterlegt);
     files.push({ name: `${name}-briefpapier`, file: briefpapierDatei });
+  }
+}
+// Jede Wahl, die die Gestaltung anbietet (#1953)
+for (const layout of EINGEBAUTE_LAYOUTS) {
+  for (const optionen of layoutVarianten(layout)) {
+    const name = ["layout", layout.id, ...Object.values(optionen)].join("-");
+    const file = join(outDir, `${name}.pdf`);
+    writeFileSync(file, (await buildEInvoice({ ...sampleDocument(), layout: { id: layout.id, optionen } })).pdf);
+    files.push({ name, file });
   }
 }
 console.log(`${files.length} ZUGFeRD-PDFs in ${outDir}`);

@@ -114,11 +114,7 @@ describe.skipIf(!testDatabaseUrl)("Amazon Datenabruf (Postgres)", () => {
 
   it("ein ausgeschlossenes Konto zählt nicht", async () => {
     const it_ = (await bank.createProviderAccount(actor, { name: "Amazon.it", provider: "amazon", marketplace: "Amazon.it" })).id;
-    // Ein Amazon-Konto lässt sich über die Oberfläche nicht ausschließen (Trigger, Check); der Filter des Abrufs gilt trotzdem
-    await sql.begin(async (tx) => {
-      await tx`set local session_replication_role = replica`;
-      await tx`update bank_accounts set excluded_at = now() where id = ${it_}`;
-    });
+    await bank.excludeAccount(actor, it_);
     api.stand.reports = [report("R-IT", { settlementId: "S-IT", marketplace: "Amazon.it", order: "404-1" })];
     expect((await amazon.amazonDatenabruf(actor)).ohneKonto).toEqual(["Amazon.it"]);
     expect(await umsaetze(it_)).toBe(0);

@@ -18,10 +18,25 @@ function overChain<T>(table: keyof typeof REPLACES, id: SQL, value: SQL): SQL<T>
     ) select ${value} from chain join ${from} b on b.id = chain.id)`;
 }
 
-const moment = sql`floor(extract(epoch from b.created_at) * 1000)::float8`;
+/** Zeitpunkt in Millisekunden, wie ihn `firstCreated` und `billedDuring` vergleichen */
+export const momentOf = (column: SQL) => sql<number>`floor(extract(epoch from ${column}) * 1000)::float8`;
+
+const moment = momentOf(sql`b.created_at`);
 
 /** Wann die erste Rechnung der Kette entstand, in Millisekunden */
 export const firstCreated = (id: SQL) => overChain<number>("invoices", id, sql`min(${moment})`);
+
+/** Ab wann eine Rechnung gilt: schon als Entwurf oder erst festgeschrieben */
+export type BilledSince = "created_at" | "locked_at";
+
+/** Galt die Rechnung oder eine, die sie ersetzt, irgendwann zwischen `from` und `to` (ms), also ab `since` und noch nicht storniert? */
+export const billedDuring = (id: SQL, { from, to }: { from: number; to: number }, since: BilledSince = "created_at") =>
+  overChain<boolean>(
+    "invoices",
+    id,
+    sql`bool_or(${momentOf(sql.raw(`b.${since}`))} < ${to}::float8 and not exists (select 1 from invoices s where s.corrects_id = b.id and s.kind = 'storno'
+          and s.status = 'final' and ${momentOf(sql`s.created_at`)} <= ${from}::float8))`,
+  );
 
 /** Datum der ersten Rechnung der Kette: Ohne Leistungszeitraum nennt auch die Ersatzrechnung dessen Leistung */
 export const firstIssueDate = (id: SQL) => overChain<string>("invoices", id, sql`(array_agg(b.issue_date order by chain.depth desc))[1]`);

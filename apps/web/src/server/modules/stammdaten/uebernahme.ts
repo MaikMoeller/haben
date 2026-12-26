@@ -1,27 +1,32 @@
 import {
   ACCENT_PATTERN,
+  DEFAULT_QUOTE_REMINDER_DAYS,
   DUNNING_LEVELS,
   inCents,
+  MAX_QUOTE_REMINDER_DAYS,
   MINDESTBESTAND_MAX,
   numberFormatError,
   PLAN_TEMPLATES_MAX,
   planTemplateSchema,
   withDunningSalutation,
   keineKontaktVorgabe,
+  discountFromColumns,
 } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { AUSBLENDBAR, ausblendungLesen } from "../../../lib/bereiche.ts";
 import { schema, type Tx } from "../../db/index.ts";
+import { LEGACY_SOURCES } from "../../db/schema.ts";
 import { geprueft, mitBezeichnung, UserError } from "../../errors.ts";
 import { articleInputSchema, insertArticle } from "./articles.ts";
 import { bankverbindungSchema } from "./bankverbindungen.ts";
 import { setEinrichtung } from "./company.ts";
+import { insertContactNote } from "./contact-notes.ts";
 import { contactPersonInputSchema, insertContactPerson } from "./contact-persons.ts";
 import { contactReferenceSchema } from "./contact-reference.ts";
 import { contactSchema, insertContact } from "./contacts.ts";
 import { planTemplatesProblem } from "./plan-templates.ts";
-import { taxpayerSchema } from "./taxpayer.ts";
+import { taxpayerUebernahmeSchema } from "./taxpayer.ts";
 import { insertTextBlock, mahnstufeStandard, standardTexte, textBlockInputSchema } from "./text-blocks.ts";
 import { insertUnit } from "./units.ts";
 
@@ -51,6 +56,8 @@ const firmaZusatzSchema = z.object({
   navColor: z.string().regex(ACCENT_PATTERN).nullable(),
   navLogo: z.boolean(),
   archiveSearch: z.boolean(),
+  // Fehlt in Dateien vor Version 51
+  quoteReminderDays: z.number().int().min(0).max(MAX_QUOTE_REMINDER_DAYS).optional(),
   // Fehlt in Dateien von vor #1381
   mindestbestand: inCents(z.number().int().min(0).max(MINDESTBESTAND_MAX)).nullable().optional(),
   // Fehlt in Dateien vor Version 11
@@ -62,7 +69,7 @@ const firmaZusatzSchema = z.object({
 /** Was zu den Firmendaten gehört, aber eigene Formulare hat: persönliche Angaben, Zahlungspläne, Kundennummern, Zeichen */
 export async function firmaErgaenzen(tx: Tx, company: unknown): Promise<void> {
   const firma = geprueft(firmaZusatzSchema, company, "Firmendaten");
-  const taxpayer = geprueft(taxpayerSchema, firma.taxpayer, "Persönliche Angaben");
+  const taxpayer = geprueft(taxpayerUebernahmeSchema, firma.taxpayer, "Persönliche Angaben");
   const planProblem = planTemplatesProblem(firma.paymentPlanTemplates);
   if (planProblem) throw new UebernahmeError(`Vorlagen für den Zahlungsplan: ${planProblem}.`);
   const formatProblem = firma.customerNumberFormat ? numberFormatError(firma.customerNumberFormat, { requireYear: false }) : null;
@@ -77,6 +84,7 @@ export async function firmaErgaenzen(tx: Tx, company: unknown): Promise<void> {
       navColor: firma.navColor?.toUpperCase() ?? null,
       navLogo: firma.navLogo,
       archiveSearch: firma.archiveSearch,
+      quoteReminderDays: firma.quoteReminderDays ?? DEFAULT_QUOTE_REMINDER_DAYS,
       mindestbestand: firma.mindestbestand ?? null,
       liquiditaetLohn: firma.liquiditaetLohn ?? null,
       liquiditaetZahlungsverhalten: firma.liquiditaetZahlungsverhalten ?? true,
@@ -112,13 +120,18 @@ export async function einheitenUebernehmen(tx: Tx, units: readonly unknown[]): P
   }
 }
 
+/** Die Datei führt den Arbeitsanteil (#3620) in seinen zwei Spalten; Dateien vor Version 48 haben sie nicht */
+const arbeitsanteilAusDatei = z
+  .object({ arbeitsanteilProzent: z.number().nullable().default(null), arbeitsanteilBetrag: z.number().nullable().default(null) })
+  .transform(({ arbeitsanteilProzent, arbeitsanteilBetrag }) => discountFromColumns(arbeitsanteilProzent, arbeitsanteilBetrag));
+
 // lexofficeId erst ab Formatversion 39 (#1910)
 const herkunftArtikel = z.object({ sevdeskId: z.string().max(100).nullable(), lexofficeId: z.string().max(100).nullable().default(null) });
 
 export async function artikelUebernehmen(tx: Tx, articles: readonly unknown[]): Promise<void> {
   for (const raw of articles) {
     const bezeichnung = `Artikel ${genannt(raw, "description")}`;
-    const input = geprueft(articleInputSchema, raw, bezeichnung);
+    const input = geprueft(articleInputSchema, { ...(raw as object), arbeitsanteil: geprueft(arbeitsanteilAusDatei, raw, bezeichnung) }, bezeichnung);
     const { sevdeskId, lexofficeId, archivedAt } = geprueft(herkunftArtikel.extend(archiviert.shape), raw, bezeichnung);
     const created = await mitBezeichnung(bezeichnung, () => insertArticle(tx, input));
     if (sevdeskId || lexofficeId || archivedAt) {
@@ -203,8 +216,25 @@ export async function kontakteUebernehmen(
   }
 }
 
-// Kennung der Vorlage in sevDesk erst ab Formatversion 45 (#3775)
+// Kennung der Vorlage in sevDesk erst ab Formatversion 52 (#3775)
 const herkunftTextbaustein = z.object({ sevdeskId: z.string().max(100).nullable().default(null) });
+
+const notizSchema = z.object({
+  contactId: z.uuid(),
+  text: z.string().trim().min(1),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date().nullable(),
+  source: z.enum(LEGACY_SOURCES).nullable(),
+  externalId: z.string().min(1).nullable(),
+});
+
+/** Notizen am Kontakt (#2378), nach den Kontakten: Ihre Zeit bleibt, denn sie sagt, wann etwas galt; Autor ist, wer sie übernimmt */
+export async function notizenUebernehmen(tx: Tx, actor: string, notes: readonly unknown[]): Promise<void> {
+  for (const raw of notes) {
+    const { contactId, ...note } = geprueft(notizSchema, raw, "Notiz am Kontakt");
+    await mitBezeichnung("Notiz am Kontakt", () => insertContactNote(tx, actor, contactId, note));
+  }
+}
 
 /**
  * `version`: Version der Exportdatei; bis 20 setzte Haben die Anrede der Mahnung selbst vor die Einleitung (#355).

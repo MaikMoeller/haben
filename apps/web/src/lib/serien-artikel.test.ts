@@ -21,6 +21,8 @@ const artikel = (patch: Partial<ArticleOption> = {}): ArticleOption => ({
   taxRate: 1900,
   priceIncludesTax: false,
   arbeitskosten: false,
+  requiredFields: [],
+  arbeitsanteil: null,
   discounts: [{ contactId: KUNDE, discount: { kind: "prozent", value: 1000 } }],
   ...patch,
 });

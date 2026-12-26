@@ -3,12 +3,10 @@ import { Icon } from "../../components/Icon.tsx";
 import { FilterLeiste, FilterSuche, useTextInAdresse } from "../../components/ListenFilter.tsx";
 import { MoreActionsMenu } from "../../components/MoreActionsMenu.tsx";
 import { ZeitraumPicker } from "../../components/ZeitraumPicker.tsx";
-import { bankStand, type Data, gezeigteKonten, umsatzZaehler } from "./-bank-daten.ts";
+import { bankStand, type Data, gezeigteKonten, mitVorgemerkten, umsatzZaehler } from "./-bank-daten.ts";
+import { UMSATZ_SUCHE_MAX } from "./-bank-suche.ts";
 
 const bankRoute = getRouteApi("/_app/bank");
-
-/** Längste Suche, die `getBankOverview` annimmt; länger zeigte die Seite einen Fehler */
-export const UMSATZ_SUCHE_MAX = 100;
 
 const STAND = [
   { wert: "offen", label: "Offen", icon: "clock" },
@@ -35,7 +33,7 @@ export function UmsatzFilter({ data, zeilen }: { data: Data; zeilen: number }) {
   const konto = data.allAccounts ? ("alle" as const) : (data.accountId ?? undefined);
   return (
     <div className="tx-filter-zeile">
-      <FilterLeiste label="Umsätze filtern" zaehler={umsatzZaehler(data, zeilen)}>
+      <FilterLeiste label="Umsätze filtern" zaehler={mitVorgemerkten(umsatzZaehler(data, zeilen), data.vormerkungen.length)}>
         {/* key: beim Kontowechsel leer neu aufsetzen, sonst trägt die Suche ins neue Konto */}
         <UmsatzSuche key={konto ?? ""} initial={search.suche ?? ""} />
         <UmsatzStand offen={offen} treffer={data.grenze?.treffer ?? zeilen} />

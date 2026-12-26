@@ -3,25 +3,16 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { EINLADBARE_ROLLEN } from "../../../lib/rollen.ts";
 import { invitationHash } from "../../anmeldung.ts";
-import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
-import { UserError } from "../../errors.ts";
-import { ssoOnly } from "../../sso-policy.ts";
+import { withManagement, ZugangError } from "./verwaltung.ts";
 
 /*
- * Einladungen für die Steuerberatung und den Verkauf (Roadmap Platz 10, Stufe 1). Der Inhaber erzeugt einen Link, die Eingeladene legt
- * damit ihr Konto an. Einlösen prüft Better Auth über server/anmeldung.ts.
+ * Einladungen für weitere Zugänge (Roadmap Platz 10, Stufe 1), auch für weitere Inhaber (#3937). Ein Inhaber erzeugt einen
+ * Link, die eingeladene Person legt damit ihr Konto an. Einlösen prüft Better Auth über server/anmeldung.ts.
  */
 
 /** Drei Tage: genug für eine Kanzlei, kurz genug, dass ein vergessener Link nicht lange offen liegt */
 export const EINLADUNG_GUELTIG_STUNDEN = 72;
-
-export class ZugangError extends UserError {}
-
-/** Einladen, Sperren, Freigeben und Entfernen gibt es nur im Standardmodus; im SSO-Modus entscheidet der Anbieter */
-export function requireLocalManagement(): void {
-  if (ssoOnly()) throw new ZugangError("Im SSO-Modus werden Zugänge beim OIDC-Anbieter verwaltet, nicht in Haben.");
-}
 
 export const invitationInputSchema = z.object({
   role: z.enum(EINLADBARE_ROLLEN).default("steuerberatung"),
@@ -41,11 +32,10 @@ function statusOf(row: { acceptedAt: Date | null; revokedAt: Date | null; expire
  * später nicht wieder anzeigen.
  */
 export async function createInvitation(actor: string, input: z.input<typeof invitationInputSchema>, now = new Date()) {
-  requireLocalManagement();
   const { label, role } = invitationInputSchema.parse(input);
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(now.getTime() + EINLADUNG_GUELTIG_STUNDEN * 3_600_000);
-  const [row] = await withActor(actor, (tx) =>
+  const [row] = await withManagement(actor, (tx) =>
     tx
       .insert(schema.invitations)
       .values({ tokenHash: invitationHash(token), role, label, createdBy: actor, expiresAt })
@@ -74,8 +64,7 @@ export async function listInvitations(now = new Date()) {
 
 /** Zieht eine noch nicht eingelöste Einladung zurück; der Link gilt danach nicht mehr */
 export async function revokeInvitation(actor: string, id: string): Promise<void> {
-  requireLocalManagement();
-  const rows = await withActor(actor, (tx) =>
+  const rows = await withManagement(actor, (tx) =>
     tx
       .update(schema.invitations)
       .set({ revokedAt: new Date() })

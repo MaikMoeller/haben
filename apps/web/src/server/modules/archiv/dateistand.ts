@@ -1,5 +1,6 @@
 import { between, desc, eq, inArray, sql } from "drizzle-orm";
 import { LEGACY_SOURCE } from "../../../lib/altbestand.ts";
+import { zugangName } from "../../zugang-name.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import type { LegacyFileState, LegacySource } from "../../db/schema.ts";
@@ -287,7 +288,7 @@ export async function fileStateHistory(voucherId: string) {
       createdAt: schema.legacyFileStates.createdAt,
       createdBy: schema.legacyFileStates.createdBy,
       importId: schema.legacyFileStates.importId,
-      name: schema.user.name,
+      name: zugangName(schema.legacyFileStates.createdBy),
     })
     .from(schema.legacyFileStates)
     .leftJoin(schema.user, eq(schema.user.id, schema.legacyFileStates.createdBy))

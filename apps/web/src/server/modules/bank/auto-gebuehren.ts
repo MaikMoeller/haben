@@ -1,7 +1,7 @@
 // PayPal-Gebühren ohne Klick auf die Nebenkosten des Geldverkehrs buchen (#3607), je Konto einschaltbar. Ohne
 // Umsatzsteuer: Umsätze im Zahlungsverkehr sind steuerfrei (§ 4 Nr. 8 Buchst. d UStG)
 
-import { and, asc, eq, isNull, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
 import { formatDate } from "../../../lib/format.ts";
 import { withActor } from "../../db/actor.ts";
 import { bankDuplicateConfirmedSql, bankDuplicatePendingSql, bankNeutralizedSql } from "../../db/bank-open.ts";
@@ -13,13 +13,22 @@ import type { AutoLauf, Meldung } from "./auto-meldungen.ts";
 import { lockTransactions } from "./payment-booking.ts";
 
 /**
+ * PayPal-Konten, auf denen die Automatik bucht: eingeschaltet, weder stillgelegt noch ausgeschlossen (#2864), wie bei den
+ * Rechnungen (auto-zuordnung.ts). Ein Privatkonto hat die Einstellung nie (Check an bank_accounts).
+ */
+const mitAutomatik = and(
+  eq(schema.bankAccounts.autoFeeBookingEnabled, true),
+  eq(schema.bankAccounts.provider, "paypal"),
+  isNull(schema.bankAccounts.closedOn),
+  isNull(schema.bankAccounts.excludedAt),
+);
+
+/**
  * Offene, nie zugeordnete Gebühren der PayPal-Konten mit eingeschalteter Automatik. Nur das Gebührenfeld einer
  * Transaktion aus dem Abruf (Komponente `fee` des Importvertrags): PayPal nennt es selbst als Gebühr. Eigenständige
  * Gebührenzeilen (Komponente `main`, etwa eine Monats- oder Konfliktgebühr) bleiben offen, ebenso Umsätze, die nur aus
- * einer Datei stammen, und solche, zu denen eine geänderte Lieferung noch zu klären ist. Stillgelegte
- * Konten bucht die Automatik nicht (wie bei den Rechnungen, auto-zuordnung.ts); ausschließen lässt sich ein
- * Zahlungsdienstleister nicht. Wer eine Zuordnung
- * aufhebt, hat entschieden: Die Gebühr wird nicht wieder gebucht.
+ * einer Datei stammen, und solche, zu denen eine geänderte Lieferung noch zu klären ist. Wer eine Zuordnung aufhebt, hat
+ * entschieden: Die Gebühr wird nicht wieder gebucht.
  */
 async function offeneGebuehren() {
   const t = schema.bankTransactions;
@@ -36,9 +45,7 @@ async function offeneGebuehren() {
     .innerJoin(q, and(eq(q.id, m.sourceId), eq(q.provider, "paypal")))
     .where(
       and(
-        eq(a.autoFeeBookingEnabled, true),
-        eq(a.provider, "paypal"),
-        isNull(a.closedOn),
+        mitAutomatik,
         sql`not ${bankNeutralizedSql} and not ${bankDuplicateConfirmedSql} and not (${bankDuplicatePendingSql})`,
         notExists(db.select({ id: schema.allocations.id }).from(schema.allocations).where(eq(schema.allocations.transactionId, t.id))),
         notExists(
@@ -53,9 +60,23 @@ async function offeneGebuehren() {
     .orderBy(asc(t.bookingDate), asc(t.id));
 }
 
-/** Bucht den ganzen Umsatz wie „Gebühren“ im Abgleich; false, wenn er inzwischen zugeordnet wurde */
+/**
+ * Bucht den ganzen Umsatz wie „Gebühren“ im Abgleich; false, wenn er inzwischen zugeordnet wurde oder das Konto die Automatik
+ * nicht mehr hat. Von Hand geht eine Gebühr auch auf dem privaten Konto (aufKontoBuchbar), die Buchung selbst hielte also
+ * nichts auf. Die Sperre am Konto, vor der am Umsatz wie beim Import, hält es bis zur Buchung so.
+ */
 function gebuehrBuchen(transactionId: string): Promise<boolean> {
   return withActor(AUTO_ZUORDNUNG_ACTOR, async (tx) => {
+    const kontoDesUmsatzes = tx
+      .select({ id: schema.bankTransactions.bankAccountId })
+      .from(schema.bankTransactions)
+      .where(eq(schema.bankTransactions.id, transactionId));
+    const [konto] = await tx
+      .select({ id: schema.bankAccounts.id })
+      .from(schema.bankAccounts)
+      .where(and(inArray(schema.bankAccounts.id, kontoDesUmsatzes), mitAutomatik))
+      .for("share");
+    if (!konto) return false;
     await lockTransactions(tx, [transactionId]);
     const [vorhanden] = await tx
       .select({ id: schema.allocations.id })

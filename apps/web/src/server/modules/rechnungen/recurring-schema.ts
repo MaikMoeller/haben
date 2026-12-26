@@ -1,10 +1,11 @@
 import { BELEG_POSITIONEN_MAX } from "../../../lib/belegpositionsgrenze.ts";
 import { INVOICE_RECURRENCE_PATTERN, isRecurringCalendarDate, PAYMENT_METHODS, PRICE_MODES, SERVICE_PERIOD_KEYS, TAX_TREATMENT_KEYS } from "@haben/core";
 import { z } from "zod";
-import { draftLineSchema, invoiceDraftLineSchema } from "./draft-line.ts";
+import { arbeitsanteilIssues, draftLineSchema, invoiceDraftLineSchema } from "./draft-line.ts";
 import { outgoingTaxDetailsSchema } from "./tax-details.ts";
 
-const recurringLines = <Line extends z.ZodType>(line: Line) => z.array(line).min(1, "Mindestens eine Position").max(BELEG_POSITIONEN_MAX);
+const recurringLines = <Line extends typeof draftLineSchema>(line: Line) =>
+  z.array(line).min(1, "Mindestens eine Position").max(BELEG_POSITIONEN_MAX).superRefine(arbeitsanteilIssues);
 const recurringLineSchema = draftLineSchema.extend(invoiceDraftLineSchema.pick({ kost1Id: true, kost2Id: true }).shape);
 
 const isoDate = z.iso.date().refine(isRecurringCalendarDate, "Wähle ein Datum mit einem Jahr von 0001 bis 9999.");

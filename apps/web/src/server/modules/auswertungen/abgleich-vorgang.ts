@@ -36,7 +36,7 @@ import { zahlungenWieHeute } from "../umsatzsteuer/index.ts";
  *
  * Nicht verglichen: aus Lexoffice übernommene Belege und Rechnungen (gebucht gegen den Saldenvortrag), Zuordnungen auf
  * privaten Konten (sie buchen auf Privatkonten), Kassenzeilen aus dem Datenimport (sie hängen an einer Originalbuchung)
- * und Rechnungen mit Anzahlungen, Korrekturen oder Verrechnungen (eigene Buchungsketten, OPOS-Abgleich).
+ * und Rechnungen mit Anzahlungen, Korrekturen oder Verrechnungen (eigene Ketten, OPOS; siehe abgleich-steuerumbuchung.ts).
  */
 
 export interface VorgangZeile {
@@ -307,8 +307,8 @@ async function erledigteIstRechnungen(year: number, q: Db | Tx): Promise<Vorgang
         sql`not exists (select 1 from invoice_settlements s where s.invoice_id = ${i.id} or s.counter_invoice_id = ${i.id})`,
       ),
     );
-  if (rechnungen.length === 0) return [];
   const taxes = invoiceTaxReader(q);
+  await taxes.preload(rechnungen.map((r) => r.invoice.id));
   const ist: (typeof rechnungen)[number]["invoice"][] = [];
   for (const { invoice } of rechnungen) if ((await taxes.postingMode(invoice)) === "ist") ist.push(invoice);
   if (ist.length === 0) return [];

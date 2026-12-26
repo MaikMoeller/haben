@@ -1,4 +1,6 @@
 import { formatEuro, formatQuantityWithUnit } from "@haben/core";
+import { Link } from "@tanstack/react-router";
+import { formatDate } from "../lib/format.ts";
 import type { LineState } from "../lib/editor-lines.ts";
 import type { RabattHinweis } from "../lib/serien-artikel.ts";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
@@ -25,6 +27,21 @@ export function ZeroHint({ lineKey }: { lineKey: number }) {
   return (
     <p id={zeroHintId(lineKey)} className="line-note small muted">
       Position zu 0,00 €: So steht sie auf dem Beleg. Fehlt der Preis, trag ihn ein.
+    </p>
+  );
+}
+
+/** Lieferschein, den die Position abrechnet (#3546); der Text steht so auch auf dem Blatt, ohne ihn in die Beschreibung zu tippen */
+export function DeliveryNoteHint({ editor, line }: { editor: InvoiceEditorModel; line: LineState }) {
+  const ref = line.deliveryNoteId ? editor.deliveryNoteRefs.find((note) => note.id === line.deliveryNoteId) : undefined;
+  if (!ref) return null;
+  return (
+    <p className="line-note small muted">
+      Aus{" "}
+      <Link to="/lieferscheine/$id" params={{ id: ref.id }}>
+        Lieferschein {ref.number}
+      </Link>
+      , geliefert am {formatDate(ref.deliveryDate)}. Nummer und Lieferdatum stehen auf der Rechnung unter der Position.
     </p>
   );
 }

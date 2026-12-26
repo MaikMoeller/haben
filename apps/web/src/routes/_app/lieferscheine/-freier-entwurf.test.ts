@@ -41,6 +41,8 @@ const data = {
   recipient: null,
   lines: [],
   overDeliveries: [],
+  billedOn: null,
+  billing: null,
   freeChoices: frei,
   version: null,
 };

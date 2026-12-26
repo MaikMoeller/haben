@@ -12,9 +12,9 @@
 // Kerndaten: Beschriftung klein in der Akzentfarbe über dem Wert, zweispaltig, bündig bis 190 mm
 // Option „Kerndaten“: Liste (Beschriftung links, Wert rechts) oder zweispaltig (Beschriftung über dem Wert)
 #if option("kerndaten", "liste") == "zweispaltig" {
-  let kerndaten = box(width: 190mm - 125mm, info-zweispaltig(info-rechts, column-gutter: 6mm, row-gutter: 3.8mm,
-    m => stack(spacing: 1.6mm, text(size: 7pt, fill: accent, m.label), medium(text(size: 8.8pt, nummernfeld(zusammen(m.value), 65mm))))))
-  place(top + left, dx: 125mm - links, dy: info-oben - oben, kerndaten)
+  let kerndaten = box(width: spiegel.info-breite, info-zweispaltig(info-rechts, column-gutter: 6mm, row-gutter: 3.8mm,
+    m => stack(spacing: 1.6mm, text(size: 7pt, fill: accent, m.label), medium(text(size: 8.8pt, nummernfeld(zusammen(m.value), spiegel.info-breite))))))
+  place(top + left, dx: spiegel.info-links - links, dy: info-oben - oben, kerndaten)
   bis-betreff(ueber: kerndaten)
 } else {
   infoblock(groesse: 8.3pt, label-farbe: accent, wert-gewicht: "medium")
@@ -26,4 +26,5 @@
   if d.meta.len() > 1 { nummernfeld(d.meta.at(1).value, 35mm) })
 #if d.reference != none { text(fill: muted, zellentext(d.reference)) }
 #v(8mm)
-#mahnung-inhalt(kopf: kopf, stroke: linien)
+// Option „Gesamtbetrag“: schlicht oder doppelt unterstrichen
+#mahnung-inhalt(kopf: kopf, stroke: linien, summen-stil: if option("gesamtbetrag", "schlicht") == "doppelt" { "doppellinie" } else { "linie" })

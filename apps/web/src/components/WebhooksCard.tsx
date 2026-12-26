@@ -26,7 +26,10 @@ export function WebhooksCard({ data }: { data: Data }) {
   const remove = useServerFn(deleteWebhookFn);
   const retry = useServerFn(retryWebhookFn);
   const test = useServerFn(testWebhookFn);
-  const { busy, notice, setNotice, run } = useAction();
+  const { busy: zeilenAktion, notice, setNotice, run } = useAction();
+  // Eigene Meldung am Formular: Die der Webhooks steht über den Ereignissen
+  const anlegen = useAction();
+  const busy = zeilenAktion || anlegen.busy;
   const [created, setCreated] = useState<{ url: string; secret: string } | null>(null);
   const [deleting, setDeleting] = useState<Webhook | null>(null);
   const label = (art: string) => data.ereignisse.find((e) => e.id === art)?.label ?? art;
@@ -42,10 +45,10 @@ export function WebhooksCard({ data }: { data: Data }) {
       description: String(values.get("description") ?? "").trim(),
     };
     if (input.events.length === 0) {
-      setNotice({ tone: "danger", text: "Mindestens ein Ereignis wählen." });
+      anlegen.setNotice({ tone: "danger", text: "Mindestens ein Ereignis wählen." });
       return false;
     }
-    const success = await run(async () => {
+    const success = await anlegen.run(async () => {
       setCreated(await create({ data: input }));
       await router.invalidate();
     });
@@ -103,6 +106,7 @@ export function WebhooksCard({ data }: { data: Data }) {
         )}
         <NoticeBanner notice={notice} />
         <WebhookAnlegen ereignisse={data.ereignisse} busy={busy} onCreate={onCreate} />
+        <NoticeBanner notice={anlegen.notice} />
         <ConfirmDialog
           open={deleting !== null}
           title="Webhook löschen?"

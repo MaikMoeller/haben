@@ -45,7 +45,8 @@ describe("Eingebautes Layout je Variante herunterladen", () => {
       const { inhalt } = eingebautesLayoutAlsDatei(layout, optionen, art);
       expect(inhalt).not.toMatch(/^#import /m);
       expect(ungenutztePflichtfelder(inhalt, art)).toEqual([]);
-      expect(ungenutzteGestaltung(inhalt, art)).toEqual([]);
+      // Neben der Randspalte wirken eigene Ränder nicht; das meldet der Hinweis in den Einstellungen (#665)
+      expect(ungenutzteGestaltung(inhalt, art)).toEqual(optionen.fuss === "rechts" ? ["backgroundMargins"] : []);
       const vorlage = layoutVorlagen(layout, optionen)[art];
       for (const beispiel of layoutBeispiele().filter((b) => b.art === art)) {
         const eingebaut = setzen({ name: vorlage }, mitOptionen(beispiel.data, optionen));
@@ -61,7 +62,7 @@ describe("Eingebautes Layout je Variante herunterladen", () => {
     const beispiel = layoutBeispiele().find((b) => b.name === "Rechnung")!;
     const kasten = eingebautesLayoutAlsDatei(strukturiert, { infoblock: "kasten" }, "beleg");
     const gitter = eingebautesLayoutAlsDatei(strukturiert, { infoblock: "gitter" }, "beleg");
-    expect(kasten.inhalt).toContain('#let optionen = (infoblock: "kasten")');
+    expect(kasten.inhalt).toContain('#let optionen = (infoblock: "kasten", tabelle: "gitter")');
     const leer = mitOptionen(beispiel.data, {});
     expect(
       Buffer.from(setzen({ name: "a.typ", inhalt: kasten.inhalt }, leer)).equals(Buffer.from(setzen({ name: "b.typ", inhalt: gitter.inhalt }, leer))),
@@ -76,6 +77,9 @@ describe("Eingebautes Layout je Variante herunterladen", () => {
     expect(rechts.dateiname).toBe("atelier-rechts-liste-beleg.typ");
     expect(rechts.inhalt).toContain("(Fuß: In der Randspalte, Kerndaten: Liste)");
     expect(eingebautesLayoutAlsDatei(eingebautesLayout("klar")!, { fassung: "klassisch" }, "beleg").dateiname).toBe("klar-klassisch-beleg.typ");
+    expect(eingebautesLayoutAlsDatei(eingebautesLayout("strukturiert")!, { tabelle: "streifen" }, "beleg").dateiname).toBe(
+      "strukturiert-gitter-streifen-beleg.typ",
+    );
   });
 
   it("legt für ein ZIP jede Variante für Beleg und Mahnung ab, bei mehreren Layouts je Layout in einem Ordner", () => {

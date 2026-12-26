@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod/mini";
-import { entwurfNachAdresse, grenzeText, textInAdresse, zaehlerText } from "./ListenFilter.tsx";
+import { entwurfNachAdresse, grenzeText, zaehlerText } from "./ListenFilter.tsx";
+import { textInAdresse } from "../lib/text-in-adresse.ts";
 
 describe("Zähler rechts in der Filterleiste (#1974)", () => {
   const buchungen = ["Buchung", "Buchungen"] as const;

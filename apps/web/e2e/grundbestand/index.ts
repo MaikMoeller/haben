@@ -2,7 +2,7 @@ import type { APIRequestContext, Browser } from "@playwright/test";
 import { girokontoUndZahlungen, mobilfunkBelegBuchen } from "./bank.ts";
 import { serverUmgebung } from "./server.ts";
 import { lexwareUmzug } from "./umzug.ts";
-import { auftragImArchiv, eigeneSeiteAnlegen, mieteAlsDauerbeleg, minijobAbrechnen, ustVorauszahlung } from "./vorgaenge.ts";
+import { auftragImArchiv, eigeneSeiteAnlegen, mieteAlsDauerbeleg, minijobAbrechnen, momentaufnahmeVorDreiWochen, ustVorauszahlung } from "./vorgaenge.ts";
 import { mahnungErstellen, rechnungenFestschreiben } from "./rechnungen.ts";
 import { firmaEinrichten, kontakteAnlegen, kontoAnlegen, kundennummerHinUndZurueck, mandatAnlegen } from "./stammdaten.ts";
 
@@ -28,5 +28,6 @@ export async function grundbestandAnlegen(request: APIRequestContext, browser: B
   await minijobAbrechnen(actor);
   await mieteAlsDauerbeleg(actor);
   await ustVorauszahlung(actor);
+  await momentaufnahmeVorDreiWochen();
   await (await import("../../src/server/db/index.ts")).closeDatabase();
 }

@@ -119,7 +119,9 @@ describe.skipIf(!testDatabaseUrl)("Umbuchung der Steuersalden im Abschluss (Post
       expect(await abweichungenDezember()).toEqual([]);
     }, 30_000);
 
-  it("der Ausgleich eines vorgetragenen offenen Postens stimmt weiterhin mit der DATEV-Formel überein", async () => {
+  // Im Gewinn und in der Formel fehlen die vorgetragenen 30 € Umsatzsteuer. Übrig bleibt die Zahlung: Ihr Vortrag nennt keinen
+  // Erlös, deshalb zählt sie nicht, und der Abgleich zeigt sie (§ 11 Abs. 1 Satz 1 EStG)
+  it("beim Ausgleich eines brutto vorgetragenen offenen Postens zeigt die DATEV-Formel nur die Zahlung", async () => {
     await reset("SKR03", "soll", "einzelunternehmen");
     const a = ACCOUNTS.SKR03;
     await imports.runExternalImport(
@@ -142,7 +144,9 @@ describe.skipIf(!testDatabaseUrl)("Umbuchung der Steuersalden im Abschluss (Post
       async () => new Uint8Array(),
     );
     expect((await reports.euerForYear(2026)).gewinn).toBe(0);
-    expect(abgleich.abweichungen((await abgleich.euerAbgleich(2026)).zeilen)).toEqual([]);
+    expect(abgleich.abweichungen((await abgleich.euerAbgleich(2026)).zeilen)).toEqual([
+      expect.objectContaining({ posten: "EÜR: Gewinn nach der DATEV-Formel", journal: 8_500, quelle: 0 }),
+    ]);
   });
 
   it("SKR04/soll, Einzelunternehmen: EÜR und Gewinn nach der DATEV-Formel bleiben mit der Umbuchung", async () => {

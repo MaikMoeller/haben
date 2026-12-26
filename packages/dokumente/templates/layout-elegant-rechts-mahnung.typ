@@ -54,7 +54,7 @@
 #if d.at("logo", default: none) != none {
   place(top + if look.logoLeft { left } else { right }, dx: if look.logoLeft { 0mm } else { 200mm - (210mm - rechts-rand) }, logo-bild(d.logo, d.author, look.logoHeight * 1mm, look.logoWidth * 1mm))
 }
-#place(top + left, dx: 0mm, dy: 45mm - oben, box(width: 80mm, height: 45mm, {
+#place(top + left, dx: spiegel.anschrift, dy: 45mm - oben, box(width: 80mm, height: 45mm, {
   set block(spacing: 0pt)
   box(height: 17.7mm, width: 80mm, align(bottom, pad(bottom: 2mm, text(size: 7pt, fill: muted, d.senderLine))))
   set par(leading: 0.5em)
@@ -73,4 +73,9 @@
 )
 #if d.reference != none { v(0mm); text(fill: muted, zellentext(d.reference)) }
 #v(8mm)
-#mahnung-inhalt(kopf: body => semibold(text(size: 9.5pt, fill: ink, body)), stroke: (x, y) => if y == 0 { (bottom: 0.6pt + ink) } else { (bottom: 0.4pt + rule) })
+// Option „Gesamtbetrag“: schlicht oder doppelt unterstrichen
+#mahnung-inhalt(
+  kopf: body => semibold(text(size: 9.5pt, fill: ink, body)),
+  stroke: (x, y) => if y == 0 { (bottom: 0.6pt + ink) } else { (bottom: 0.4pt + rule) },
+  summen-stil: if option("gesamtbetrag", "schlicht") == "doppelt" { "doppellinie" } else { "linie" },
+)

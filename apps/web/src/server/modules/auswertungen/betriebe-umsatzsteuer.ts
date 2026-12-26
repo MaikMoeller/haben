@@ -20,7 +20,7 @@ import { db, type Db, type Tx } from "../../db/index.ts";
 import { betriebJeKennung, listBetriebe, listCostCenters } from "../kostenstellen/index.ts";
 import { invoiceTaxReader } from "../rechnungen/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
-import { computeVatFigures, kennzahlenJeKost1, kz39For, loadFrequencies, returnsForPeriod } from "../umsatzsteuer/index.ts";
+import { computeVatFigures, kennzahlenJeKost1, kz39For, loadFrequencies, returnsForPeriod, zahllastJeKost1ImJahr } from "../umsatzsteuer/index.ts";
 
 /*
  * Umsatzsteuer je Betrieb (#484, Stufe 2a): die Kennzahlen der Voranmeldung eines Monats oder Quartals nach der KOST1 der
@@ -97,17 +97,25 @@ function summenJeGruppe(
 }
 
 /**
- * Die Zahllast je Betrieb mit eigener KOST1 im Zeitraum, nur aus dem Journal je KOST1 (kennzahlenJeKost1) und derselben Gruppierung wie
- * `betriebeUmsatzsteuer`, ohne die Voranmeldung selbst. Für diese Betriebe ist es dieselbe Zahl wie `gruppen[b].zahllast`. Den
- * Rückfall-Betrieb (Rest, „KOST1 ohne Betrieb“, „Ohne KOST1“) liefert nur `betriebeUmsatzsteuer`; der Leser liefert ihn nicht.
+ * Die Zahllast je Betrieb im Zeitraum, auf den Cent wie `gruppen[b].zahllast` aus `betriebeUmsatzsteuer`, für viele Zeiträume: Haben
+ * liest sie je Jahr einmal und verteilt sie danach (#3925). „KOST1 ohne Betrieb“ und „Ohne KOST1“ stehen beim Rückfall-Betrieb. Ein
+ * Betrieb ohne Steuer im Zeitraum kann fehlen.
  */
-export async function zahllastJeBetrieb(q: Db | Tx = db): Promise<(period: VatPeriod) => Promise<Map<string, Cents>>> {
+export async function zahllastJeBetrieb(rueckfall: string, q: Db | Tx = db): Promise<(period: VatPeriod) => Promise<Map<string, Cents>>> {
   const taxes = invoiceTaxReader(q);
-  const [kostenstellen, betriebe] = await Promise.all([listCostCenters(q), listBetriebe(q)]);
+  const kennungen = betriebJeKennung(await listCostCenters(q));
+  const betriebZu = (kost1: string | null) => {
+    const gruppe = betriebeGruppe(kost1, kennungen);
+    return gruppe === GRUPPE_OHNE_BETRIEB || gruppe === GRUPPE_OHNE_KOST1 ? rueckfall : gruppe;
+  };
+  const lies = async (year: number) => zahllastJeKost1ImJahr(year, await taxes.modeForYear(year), q);
+  const jahre = new Map<number, ReturnType<typeof lies>>();
   return async (period) => {
-    const jeKost1 = await kennzahlenJeKost1(period, await taxes.modeForYear(period.year), q);
-    const { summen } = summenJeGruppe(jeKost1, kostenstellen, betriebe);
-    return new Map(betriebe.filter((b) => !b.isFallback).map((b) => [b.id, zeile(summen.get(b.id)!).zahllast]));
+    const jahr = jahre.get(period.year) ?? lies(period.year);
+    jahre.set(period.year, jahr);
+    const summen = new Map<string, Cents>();
+    for (const [kost1, betrag] of (await jahr)(period)) summen.set(betriebZu(kost1), (summen.get(betriebZu(kost1)) ?? 0) + betrag);
+    return summen;
   };
 }
 

@@ -113,11 +113,11 @@ describe.skipIf(!testDatabaseUrl)("Kategorie je Position aus früheren Belegen (
     await gebucht(monat(10));
     await gebucht(monat(11));
     const neu = await ausgelesen(["Verkaufsprovision 12/2026", "ANZEIGENGEBÜHR 12 / 2026", "Versandetiketten"]);
-    // Für die Versandetiketten gibt es keine frühere Position: die häufigste Kategorie des Lieferanten
+    // Für die Versandetiketten gibt es keine frühere Position, und der Lieferant hat zwei Kategorien: die der KI (#2832)
     expect(kategorien(neu)).toEqual([
       ["Verkaufsprovision 12/2026", "fremdleistung"],
       ["ANZEIGENGEBÜHR 12 / 2026", "werbung"],
-      ["Versandetiketten", "fremdleistung"],
+      ["Versandetiketten", "sonstiges"],
     ]);
     expect(documents.bookingIssues(neu.document, neu.amounts, today(), neu.positionen)).toEqual([]);
   });
@@ -152,12 +152,12 @@ describe.skipIf(!testDatabaseUrl)("Kategorie je Position aus früheren Belegen (
     ["innergemeinschaftlicher Erwerb", { reverseCharge: "ig_erwerb" as const }],
     // Kosten 23,80 €, davon 11,90 € vorausgezahlt: Gebucht wird die Differenz, auf eine Kontierung (#3005)
     ["Abrechnung über einen Zeitraum", { abrechnung: ABRECHNUNG, amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }] }],
-  ])("%s bucht nur mit einer Kategorie: Es bleibt bei der des Lieferanten", async (_, over) => {
+  ])("%s bucht nur mit einer Kategorie: Es gilt die des ganzen Belegs, nicht die je Position", async (_, over) => {
     await gebucht(monat(11));
-    const neu = await ausgelesen(["Verkaufsprovision", "Anzeigengebühr"], over);
+    const neu = await ausgelesen(["Verkaufsprovision", "Anzeigengebühr"], { category: "buero", ...over });
     expect(kategorien(neu)).toEqual([
-      ["Verkaufsprovision", "fremdleistung"],
-      ["Anzeigengebühr", "fremdleistung"],
+      ["Verkaufsprovision", "buero"],
+      ["Anzeigengebühr", "buero"],
     ]);
   });
 
@@ -165,11 +165,11 @@ describe.skipIf(!testDatabaseUrl)("Kategorie je Position aus früheren Belegen (
     await gebucht(monat(11));
     const { document } = await ausgelesen(["Verkaufsprovision", "Anzeigengebühr"]);
     await sql`update documents set reverse_charge = 'ig_erwerb' where id = ${document.id}`;
-    kiLiest(["Verkaufsprovision", "Anzeigengebühr 12"]);
+    kiLiest(["Verkaufsprovision", "Anzeigengebühr 12"], { category: "buero" });
     await (await documents.reextractQueued(actor, document.id)).work;
     expect(kategorien((await documents.getDocument(document.id))!)).toEqual([
-      ["Verkaufsprovision", "fremdleistung"],
-      ["Anzeigengebühr 12", "fremdleistung"],
+      ["Verkaufsprovision", "buero"],
+      ["Anzeigengebühr 12", "buero"],
     ]);
   });
 
@@ -180,16 +180,15 @@ describe.skipIf(!testDatabaseUrl)("Kategorie je Position aus früheren Belegen (
   });
 
   it.each([
-    ["Fremdleistung", "Vorlageprovision", "fremdleistung"],
-    ["Einfuhrumsatzsteuer", "Einfuhrumsatzsteuer", "einfuhrumsatzsteuer"],
-  ] as const)("die Kostenstelle vom Hochladen folgt der Kategorie der Zeile, auch wenn der Lieferant meist %s hat", async (_, meist, kategorie) => {
+    ["Fremdleistung", "fremdleistung"],
+    ["Einfuhrumsatzsteuer", "einfuhrumsatzsteuer"],
+  ] as const)("die Kostenstelle vom Hochladen folgt der Kategorie der Zeile, auch wenn die KI den Beleg als %s liest", async (_, category) => {
     await sql`insert into cost_centers (dimension, code, name, created_by) values ('kost1', 'NORD', 'Nord', 'test')`;
     await gebucht([
       ["Einfuhrumsatzsteuer", "einfuhrumsatzsteuer"],
       ["Vorlageprovision", "fremdleistung"],
     ]);
-    await gebucht([[meist, kategorie]]);
-    const neu = await ausgelesen(["Einfuhrumsatzsteuer", "Vorlageprovision"], {}, { kostenstellen: { kost1: "NORD" } });
+    const neu = await ausgelesen(["Einfuhrumsatzsteuer", "Vorlageprovision"], { category }, { kostenstellen: { kost1: "NORD" } });
     // Einfuhrumsatzsteuer ist kein Aufwand und trägt keine (#313)
     expect(neu.positionen.map((p) => [p.category, Boolean(p.kost1Id)])).toEqual([
       ["einfuhrumsatzsteuer", false],

@@ -4,6 +4,10 @@
 .page-head .actions.liq-wahl { flex-wrap: wrap; overflow: visible; }
 /* Auswahl des Szenarios über der Kurve (#2539): Kunde und Tage nebeneinander, auch am Handy */
 .liq-szenario-wahl { display: grid; grid-template-columns: minmax(0, 240px) 112px; gap: 12px; align-items: start; }
+/* Ohne das Feld „Tage später“ hält die Auswahl keinen Platz dafür frei */
+.liq-szenario-wahl:not(:has(> :nth-child(2))) { grid-template-columns: minmax(0, 240px); }
+.liq-szenarien { display: flex; flex-wrap: wrap; gap: 12px; align-items: start; }
+.liq-szenarien > .field { flex: 0 1 240px; }
 .liq-im-szenario { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .liq-table .liq-tief > th, .liq-table .liq-tief > td { background: var(--warn-soft); }
 .liq-umschalter { display: inline-flex; align-items: center; gap: 4px; }
@@ -13,8 +17,23 @@
 .liq-aufgeklappt > td { padding: 0 0 12px 20px; }
 .liq-posten { font-size: 13px; }
 .liq-hinweise { margin: 0; padding-left: 20px; }
+/* Planposten (#2760): je abgelaufenem ein Satz mit seinem Knopf; ein langer Text bricht um, statt die Seite zu verbreitern */
+.liq-abgelaufen { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.liq-abgelaufen, .liq-planposten .liq-text { overflow-wrap: anywhere; }
+.liq-planposten td:last-child { text-align: right; }
+/* Im Dialog so weit weg von „Speichern“ wie möglich */
+.liq-planposten-loeschen { margin-right: auto; }
 .form-row.liq-mindestbestand,
 .form-row.liq-lohn { grid-template-columns: minmax(0, 240px); }
+/* Steuer-Rücklage (#1629): Rechnung und Konten nebeneinander, am Handy untereinander; der Hinweis am Satz braucht mehr als 240px */
+.liq-ruecklage { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px 32px; align-items: start; }
+/* Zwei Spalten, deren Namen umbrechen: am Handy volle Breite statt der scrollenden Tabelle (styles.css), sonst endet jede woanders */
+.liq-ruecklage > table.report-table { display: table; }
+.liq-ruecklage th { overflow-wrap: anywhere; }
+/* Der Zusatz bricht unter das Ergebnis um, statt daneben in eine schmale Spalte */
+.liq-ruecklage-ergebnis .status { flex-wrap: wrap; gap: 0 12px; }
+.form-row.liq-ruecklage-satz { grid-template-columns: minmax(0, 420px); }
+.liq-ruecklage-satz input { max-width: 240px; }
 
 /*
  * Verlauf am Handy: Sechs Spalten passen nicht nebeneinander. Je Zeitraum steht das Ende rechts neben ihm, darunter Eingänge,
@@ -46,4 +65,15 @@
   .liq-posten > tbody > tr { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; }
   .liq-posten > tbody > tr > td:not(:first-child, .liq-betrag) { grid-column: 1 / -1; }
   .liq-posten > tbody > tr > .liq-betrag { grid-area: 1 / 2; }
+  /* Rückblick (#2539): Name des Zeitraums bzw. der Gruppe über die ganze Breite, darunter die drei Beträge */
+  .liq-vergleich > thead, .liq-vergleich > tfoot > tr > td:empty { display: none; }
+  .liq-vergleich > :is(tbody, tfoot) { display: block; }
+  .liq-vergleich > :is(tbody, tfoot) > tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(88px, (100% - 16px) / 3), 1fr)); gap: 8px; padding: 12px 8px; border-top: 1px solid var(--line-soft); }
+  .liq-vergleich > tbody > tr:first-child { border-top: 0; }
+  .liq-vergleich > tfoot > tr { border-top: 2px solid var(--ink); }
+  .liq-vergleich > :is(tbody, tfoot) > tr > :is(th, td) { padding: 0; border-top: 0; }
+  .liq-vergleich > tbody > tr > th { grid-column: 1 / -1; }
+  .liq-vergleich > tfoot > tr > th { grid-column: 1 / 3; }
+  .liq-vergleich > :is(tbody, tfoot) > tr > td { white-space: normal; }
+  .liq-vergleich td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
 }

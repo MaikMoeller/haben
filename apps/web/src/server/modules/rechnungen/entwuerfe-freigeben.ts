@@ -1,5 +1,5 @@
 import { issueDateBeforeLastFinalized } from "@haben/core";
-import { and, asc, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, notInArray, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { reportInternalError, userMessage } from "../../errors.ts";
 import { loadCompany } from "../stammdaten/index.ts";
@@ -7,6 +7,7 @@ import { listInvoiceAttachments } from "./attachments.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
 import { withDraftVersion } from "./draft-version.ts";
 import { finalizeChecked, mailProblem, sendOnce, type Versand } from "./external-finalize.ts";
+import { KI_ASSISTENT_QUELLE } from "./external-reference.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { finalizeIssues } from "./invoice-finalize.ts";
 import { invoiceTotalsById } from "./invoice-taxes.ts";
@@ -37,8 +38,14 @@ const MIT_ANHAENGEN = "Hat zusätzliche Anhänge. Sie gehen nur mit, wenn du die
 
 const { invoices, contacts, mailLog } = schema;
 
-/** Rechnungen aus der REST-API; mit FREMDSYSTEM stehen dort festgeschriebene und versendete, für die hier nichts zu tun ist */
-const ausQuelle = and(eq(invoices.kind, "rechnung"), isNotNull(invoices.externalSource), ne(invoices.externalSource, schema.FREMDSYSTEM));
+/**
+ * Quellen ohne gemeinsame Freigabe: Mit FREMDSYSTEM stehen dort festgeschriebene und versendete Rechnungen, für die hier nichts
+ * zu tun ist. Entwürfe eines KI-Assistenten liest der Inhaber einzeln, bevor er sie festschreibt (#3885). Wie in freigabeWeg.
+ */
+const OHNE_FREIGABE: readonly string[] = [schema.FREMDSYSTEM, KI_ASSISTENT_QUELLE];
+
+/** Rechnungen aus der REST-API */
+const ausQuelle = and(eq(invoices.kind, "rechnung"), isNotNull(invoices.externalSource), notInArray(invoices.externalSource, [...OHNE_FREIGABE]));
 const imLauf = ({ quelle, datum }: Lauf) => and(ausQuelle, eq(invoices.externalSource, quelle), eq(invoices.issueDate, datum));
 
 const mailVersuch = (ok: boolean) =>
@@ -109,7 +116,7 @@ export async function freigabeLauf(lauf: Lauf) {
 }
 
 const gehoertDazu = (invoice: Invoice, { quelle, datum }: Lauf) =>
-  invoice.kind === "rechnung" && invoice.externalSource === quelle && quelle !== schema.FREMDSYSTEM && invoice.issueDate === datum;
+  invoice.kind === "rechnung" && invoice.externalSource === quelle && !OHNE_FREIGABE.includes(quelle) && invoice.issueDate === datum;
 
 /** Was beim Festschreiben von Hand noch etwas fragt oder verrechnet und deshalb nicht gemeinsam geht */
 function nurEinzeln(invoice: Invoice): string | null {

@@ -4,6 +4,7 @@ import { belegAufteilungSql, belegKategorieSql, belegKontoSql } from "../../db/b
 import { db, schema } from "../../db/index.ts";
 import { belegSuchbetraege } from "../../db/suchbetraege.ts";
 import { belegeImZeitraum, filterBelege, offeneBelegeImZeitraum, sortiere, sucheBelege, type BelegAuswahl } from "../../../lib/belegliste.ts";
+import { rechnungsReferenzSql } from "./e-rechnung-referenzen.ts";
 import { moeglicheDubletten } from "./gleiche-nummer.ts";
 import { keinBelegSql } from "./kein-beleg.ts";
 import { belegKursMonat } from "./kurs.ts";
@@ -21,9 +22,12 @@ export interface DocumentListFilter {
   payment?: "kasse";
   externalSource?: string;
   externalId?: string;
+  /** Bestellnummer (BT-13) und Lieferscheinnummer (BT-16), nur an E-Rechnungen (#3498) */
+  buyerOrderReference?: string;
+  despatchAdviceReference?: string;
 }
 
-const listFilter = ({ status, payment, externalSource, externalId }: DocumentListFilter) =>
+const listFilter = ({ status, payment, externalSource, externalId, buyerOrderReference, despatchAdviceReference }: DocumentListFilter) =>
   and(
     // Unter `neu` („Zu prüfen“) stehen keine Vorlagegrundlagen: abgelegt oder in Vorlage übernommen (#3298)
     status
@@ -35,6 +39,8 @@ const listFilter = ({ status, payment, externalSource, externalId }: DocumentLis
     payment ? eq(schema.documents.payment, payment) : undefined,
     externalSource ? eq(schema.documents.externalSource, externalSource) : undefined,
     externalId ? eq(schema.documents.externalId, externalId) : undefined,
+    buyerOrderReference ? eq(rechnungsReferenzSql("buyerOrderReference"), buyerOrderReference) : undefined,
+    despatchAdviceReference ? eq(rechnungsReferenzSql("despatchAdviceReference"), despatchAdviceReference) : undefined,
   );
 
 /** Belege in der Reihenfolge der Liste, auf Wunsch nur eine Seite davon (REST-API, KI-Assistent: `limit` und `offset` in SQL) */
@@ -100,6 +106,27 @@ export async function countDocuments(filter: DocumentListFilter = {}): Promise<n
   return row?.n ?? 0;
 }
 
+/** Alle Belege und davon die nach Status und Zeitraum, noch ohne Suche */
+async function gefilterteBelege(auswahl: BelegAuswahl) {
+  // Mit Zahlungsstand vor Filter und Sortierung: Die Liste sortiert nach dem Wort, das die Zelle zeigt (#2187)
+  const alle = await mitZahlungsstand(await listDocuments());
+  const gefiltert = auswahl.status === "unvollstaendig" ? offeneBelegeImZeitraum(alle, auswahl) : belegeImZeitraum(filterBelege(alle, auswahl.status), auswahl);
+  return { alle, gefiltert };
+}
+
+type Belegzeilen = Awaited<ReturnType<typeof gefilterteBelege>>["gefiltert"];
+
+async function gesuchteBelege(belege: Belegzeilen, suche: string, { sort, dir }: BelegAuswahl, kontenrahmen: Kontenrahmen): Promise<Belegzeilen> {
+  const nachText = await documentIdsByText(suche);
+  return sortiere(sucheBelege(belege, suche, new Set(nachText)), sort, dir ?? "ab", kontenrahmen);
+}
+
+/** Alle Belege, die zur Auswahl der Liste passen, auch jenseits ihrer Grenze, für die ZIP (#4059) */
+export async function belegtreffer(auswahl: BelegAuswahl, kontenrahmen: Kontenrahmen): Promise<Belegzeilen> {
+  const { gefiltert } = await gefilterteBelege(auswahl);
+  return gesuchteBelege(gefiltert, auswahl.suche ?? "", auswahl, kontenrahmen);
+}
+
 /**
  * Die Belegliste unter Belege: Filter, Zeitraum (#2330), Suche und Sortierung der Adresse über alle Belege, davon höchstens die Grenze
  * (#2118). Gelesen werden weiter alle Zeilen, denn Suche und Sortierung nach Kategorie und Status nehmen die Texte, die
@@ -113,12 +140,9 @@ export async function countDocuments(filter: DocumentListFilter = {}): Promise<n
  * Mögliche Dubletten (#1599) sucht eine Abfrage nur zu den Zeilen, die der Browser bekommt, aber unter allen Belegen.
  */
 export async function belegliste(auswahl: BelegAuswahl, kontenrahmen: Kontenrahmen) {
-  // Mit Zahlungsstand vor Filter und Sortierung: Die Liste sortiert nach dem Wort, das die Zelle zeigt (#2187)
-  const alle = await mitZahlungsstand(await listDocuments());
-  const gefiltert = auswahl.status === "unvollstaendig" ? offeneBelegeImZeitraum(alle, auswahl) : belegeImZeitraum(filterBelege(alle, auswahl.status), auswahl);
+  const { alle, gefiltert } = await gefilterteBelege(auswahl);
   const suche = gefiltert.length > BELEGLISTE_GRENZE ? (auswahl.suche ?? "") : "";
-  const nachText = await documentIdsByText(suche);
-  const treffer = sortiere(sucheBelege(gefiltert, suche, new Set(nachText)), auswahl.sort, auswahl.dir ?? "ab", kontenrahmen);
+  const treffer = await gesuchteBelege(gefiltert, suche, auswahl, kontenrahmen);
   const gezeigt = treffer.slice(0, BELEGLISTE_GRENZE);
   const dubletten = await moeglicheDubletten(gezeigt.map((d) => d.id));
   return {

@@ -1,4 +1,13 @@
-import { FREQUENCY_START_MONTHS, MONTHS, neugruendungNachSteuer, VAT_FREQUENCIES, VAT_FREQUENCY_LABEL, type VatFrequency } from "@haben/core";
+import {
+  FREQUENCY_START_MONTHS,
+  KLEINUNTERNEHMER_OHNE_SATZ_4,
+  MONTHS,
+  neugruendungMonatlich,
+  neugruendungNachSteuer,
+  VAT_FREQUENCIES,
+  VAT_FREQUENCY_LABEL,
+  type VatFrequency,
+} from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
@@ -14,12 +23,24 @@ type StartMonth = (typeof FREQUENCY_START_MONTHS)[number];
 
 /**
  * Warum es keinen Vorschlag gibt und welche Steuer dann zählt (§ 18 Abs. 2 UStG). Ist die Gründung bekannt, bleibt außer dem
- * älteren Betrieb nur 2021 bis 2026 übrig (Satz 6), sonst schlägt `suggestFrequency` monatlich vor (Satz 4).
+ * älteren Betrieb nur 2021 bis 2026 übrig (Satz 6) oder ein Kleinunternehmer, sonst schlägt `suggestFrequency` monatlich vor
+ * (Satz 4).
  */
-function ohneVorschlag({ year, taetigkeitAb }: FrequencyOverviewData): string {
+function ohneVorschlag(overview: FrequencyOverviewData): string {
+  const { year, taetigkeitAb } = overview;
+  const ohneVorjahr = `Ohne Buchungen im Vorjahr kein Vorschlag; maßgeblich ist die Steuer ${year - 1}`;
   if (taetigkeitAb !== null && taetigkeitAb > year) return `Kein Vorschlag: Die Tätigkeit beginnt erst ${taetigkeitAb}.`;
+  if (overview.kleinunternehmer && monatlichBeiGruendung(overview)) {
+    const grund = taetigkeitAb === year ? `Kein Vorschlag: Vor dem Gründungsjahr ${year} gab es keine Tätigkeit, deren Steuer zählt.` : `${ohneVorjahr}.`;
+    return `${grund} ${KLEINUNTERNEHMER_OHNE_SATZ_4}`;
+  }
   if (taetigkeitAb === year) return `Kein Vorschlag: Im Gründungsjahr ${year} zählt die voraussichtliche Steuer ${year}.`;
-  return `Ohne Buchungen im Vorjahr kein Vorschlag; maßgeblich ist die Steuer ${year - 1}${gruendungsfall(year, taetigkeitAb)}.`;
+  return `${ohneVorjahr}${gruendungsfall(year, taetigkeitAb)}.`;
+}
+
+/** Fällt das Jahr unter die Regel für Neugründungen (§ 18 Abs. 2 Satz 4 UStG), sicher oder weil der Beginn unbekannt ist? */
+function monatlichBeiGruendung({ year, taetigkeitAb, suggestion }: FrequencyOverviewData): boolean {
+  return taetigkeitAb === null ? suggestion === null && !neugruendungNachSteuer(year) : neugruendungMonatlich(year, taetigkeitAb);
 }
 
 /** Was bei einer Gründung im Vorjahr oder, wenn der Beginn unbekannt ist, auch im Jahr selbst statt der Steuer des Vorjahres zählt */
@@ -31,7 +52,7 @@ function gruendungsfall(year: number, taetigkeitAb: number | null): string {
     : `, bei Gründung ${year - 1} oder ${year} gilt monatlich`;
 }
 
-/** Der Vorschlag mit seiner Begründung; ist er unvollständig, steht das hervorgehoben darunter */
+/** Der Vorschlag mit seiner Begründung; ist er unvollständig oder gilt er bei nur steuerfreien Umsätzen nicht (#4038), steht das darunter */
 function Vorschlag({ overview }: { overview: FrequencyOverviewData }) {
   const { suggestion } = overview;
   return (
@@ -42,6 +63,13 @@ function Vorschlag({ overview }: { overview: FrequencyOverviewData }) {
       {suggestion?.unvollstaendig && (
         <p className="small" style={{ margin: 0 }}>
           {suggestion.unvollstaendig}
+        </p>
+      )}
+      {!overview.kleinunternehmer && monatlichBeiGruendung(overview) && (
+        <p className="small muted" style={{ margin: 0 }}>
+          Hast du nur steuerfreie Umsätze ohne Vorsteuerabzug, musst du nicht allein wegen der Gründung monatlich abgeben
+          {overview.taetigkeitAb === overview.year - 1 ? "; es zählt die Steuer des Vorjahres" : ""} (§ 4 Nr. 8 ff. UStG, Abschn. 18.7 Abs. 1 Satz 4 UStAE).
+          Haben berücksichtigt das hier nicht: mit Steuerberatung abstimmen.
         </p>
       )}
     </>

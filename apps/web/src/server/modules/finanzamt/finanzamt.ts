@@ -1,7 +1,15 @@
-import { einzelBilanzgewinn } from "../jahreserklaerung/index.ts";
-import { gewinnermittlungImJahr, isEinzelunternehmen, kalenderjahrZeitraum, kalenderjahr } from "@haben/core";
+import {
+  gewinnermittlungImJahr,
+  isEinzelunternehmen,
+  isKapitalgesellschaft,
+  kalenderjahr,
+  kalenderjahrZeitraum,
+  toElsterSteuernummer,
+  type Cents,
+  type Rechtsform,
+} from "@haben/core";
 import { UserError } from "../../errors.ts";
-import { isKapitalgesellschaft, toElsterSteuernummer, type Cents, type Rechtsform } from "@haben/core";
+import { einzelBilanzgewinn } from "../jahreserklaerung/index.ts";
 import {
   buildBankverbindungXml,
   buildNachrichtXml,
@@ -17,7 +25,7 @@ import {
 } from "@haben/elster";
 import { desc } from "drizzle-orm";
 import { z } from "zod";
-import { companyIssueSentences, loadCompany } from "../stammdaten/index.ts";
+import { type Company, companyIssueSentences, loadCompany } from "../stammdaten/index.ts";
 import { db, schema } from "../../db/index.ts";
 import { euerForYear } from "../auswertungen/index.ts";
 import { type Abgabeart, PRODUKT_VERSION, protokollSpalten, SENDEN, SPERRE, uebermitteln } from "../elster/index.ts";
@@ -88,6 +96,11 @@ export async function prepaymentBasisFor(rechtsform: Rechtsform, today: string):
   return isEinzelunternehmen(rechtsform) ? prepaymentBasis(today) : null;
 }
 
+/** Steuerlicher Gewinn im Einzelunternehmen nach EÜR oder Bilanz; `uebergang` ist die Korrektur beim Wechsel der Gewinnermittlung */
+export async function gewinnImJahr(company: Company, jahr: number): Promise<{ gewinn: Cents; uebergang: Cents }> {
+  return gewinnermittlungImJahr(company, jahr) === "bilanz" ? einzelBilanzgewinn(jahr) : { gewinn: (await euerForYear(jahr)).gewinn, uebergang: 0 };
+}
+
 /**
  * Zahlen für den Antrag auf Herabsetzung der Einkommensteuer-Vorauszahlungen (§ 37 Abs. 3 EStG): nur aus den Büchern.
  * Eine Steuer schätzt Haben nicht (#2739); die gewünschte Vorauszahlung trägt man selbst ein.
@@ -96,9 +109,7 @@ export async function prepaymentBasis(today: string): Promise<PrepaymentBasis> {
   const year = kalenderjahr(today);
   const company = await loadCompany();
   nurEinzelunternehmen(company.rechtsform, "Der Antrag auf Herabsetzung der Einkommensteuer-Vorauszahlungen");
-  const gewinnImJahr = async (jahr: number) =>
-    gewinnermittlungImJahr(company, jahr) === "bilanz" ? einzelBilanzgewinn(jahr) : { ...(await euerForYear(jahr)), uebergang: 0 };
-  const [current, last] = await Promise.all([gewinnImJahr(year), gewinnImJahr(year - 1)]);
+  const [current, last] = await Promise.all([gewinnImJahr(company, year), gewinnImJahr(company, year - 1)]);
   const days = dayOfYear(today);
   const daysInYear = dayOfYear(kalenderjahrZeitraum(year).bis);
   return {

@@ -9,10 +9,11 @@ import {
   type VatPeriod,
   kalenderjahr,
 } from "@haben/core";
+import { vorpruefungAdresse } from "../../../lib/vorpruefung-ziel.ts";
 import { z } from "zod";
-import { abgleichIssues, vatAbgleich } from "../auswertungen/index.ts";
+import { freigabenHinweise, vatAbgleich, vorpruefung } from "../auswertungen/index.ts";
 import { kleinunternehmerForMonth, loadCompany } from "../stammdaten/index.ts";
-import { ausstehendeFreigaben, computeVatFigures, dauerfristFor, loadFrequencies, preflight, returnsForPeriod } from "../umsatzsteuer/index.ts";
+import { computeVatFigures, dauerfristFor, loadFrequencies, returnsForPeriod } from "../umsatzsteuer/index.ts";
 import { McpError } from "./tokens.ts";
 import { euro, link, type McpTool, tool } from "./werkzeug.ts";
 
@@ -69,7 +70,7 @@ export const VORANMELDUNG_TOOLS: McpTool[] = [
         kleinunternehmerFor(period),
       ]);
       const current = returns.find((r) => r.status === "draft") ?? returns[0] ?? null;
-      const issues = [...(await ausstehendeFreigaben(today)), ...(await preflight(period, figures)), ...abgleichIssues(abgleich)];
+      const issues = [...(await freigabenHinweise(period, today)), ...(await vorpruefung(period, figures, { abgleich, heute: today }))];
       return {
         zeitraum: periodKey(period),
         bezeichnung: periodLabel(period),
@@ -108,7 +109,7 @@ export const VORANMELDUNG_TOOLS: McpTool[] = [
               kz83Zahllast: euro(current.kz83),
             }
           : null,
-        vorpruefung: issues.map((i) => ({ hinweis: i.text, art: i.tone, link: link(i.belegFilter ? `${i.link}?status=${i.belegFilter}` : i.link) })),
+        vorpruefung: issues.map((i) => ({ hinweis: i.text, art: i.tone, link: link(vorpruefungAdresse(i, period)) })),
         link: link(`/umsatzsteuer/${periodKey(period)}`),
       };
     },

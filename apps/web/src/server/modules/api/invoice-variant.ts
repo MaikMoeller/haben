@@ -1,4 +1,6 @@
-import { deductedRefs, InvoiceError, openAbschlaege, type DraftInput, type InvoiceLine } from "../rechnungen/index.ts";
+import { eq } from "drizzle-orm";
+import { db, schema } from "../../db/index.ts";
+import { deductedRefs, hasDeliveryNoteLines, InvoiceError, openAbschlaege, type DraftInput, type InvoiceLine } from "../rechnungen/index.ts";
 import { fail, type ApiResult } from "./http.ts";
 
 /*
@@ -56,4 +58,17 @@ export async function withFieldIssues<T>(work: () => Promise<T>): Promise<{ data
     if (!(error instanceof InvoiceError) || error.felder.length === 0) throw error;
     return { failure: fail("unprocessable", error.message, { issues: error.felder.map((path) => ({ path, message: error.message })) }) };
   }
+}
+
+/**
+ * Rechnungsaustausch für eine Rechnung aus Lieferscheinen oder zu einer Auftragsbestätigung (#3546): Der Ersatz muss den Bezug
+ * wieder nennen, sonst wäre die Leistung noch einmal abrechenbar. Die API kennt ihn nicht, also nur in Haben.
+ */
+export async function replacedWithReference(replacesInvoiceId: string | null | undefined): Promise<ApiResult | null> {
+  if (!replacesInvoiceId) return null;
+  const conflict = (what: string) => fail("conflict", `Eine Rechnung ${what} ersetzt du in Haben mit „Ersatzrechnung erstellen“.`);
+  if (await hasDeliveryNoteLines(db, replacesInvoiceId)) return conflict("aus Lieferscheinen");
+  const { id, orderConfirmationId } = schema.invoices;
+  const [original] = await db.select({ orderConfirmationId }).from(schema.invoices).where(eq(id, replacesInvoiceId));
+  return original?.orderConfirmationId ? conflict("zur Auftragsbestätigung") : null;
 }

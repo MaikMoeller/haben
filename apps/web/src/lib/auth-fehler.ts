@@ -1,8 +1,12 @@
+/** Neuer Passkey nur kurz nach der Anmeldung (server/auth.ts); denselben Code meldet Better Auth nach 24 Stunden selbst */
+export const SESSION_NOT_FRESH = "Einen Passkey fügst du nur in den ersten fünf Minuten nach der Anmeldung hinzu. Melde dich ab und wieder an.";
+
 /**
  * Deutsche Sätze zu den Fehlercodes von Better Auth und @better-auth/passkey; deren eigene Meldungen sind englisch
  * („Invalid email or password“, „Previously registered“). Codes stehen im Ergebnis der Client-Aufrufe (`error.code`).
  */
 const meldungen: Record<string, string> = {
+  SESSION_NOT_FRESH,
   INVALID_EMAIL_OR_PASSWORD: "E-Mail-Adresse oder Passwort stimmen nicht.",
   INVALID_PASSWORD: "Das Passwort stimmt nicht.",
   INVALID_CODE: "Der Code stimmt nicht oder ist abgelaufen.",

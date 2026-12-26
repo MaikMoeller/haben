@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { FintsAntwort, FintsWeiter } from "@haben/import";
+import { alsAbruf } from "./abruf-sperre.ts";
 import { BankError } from "./bank-error.ts";
 
 /**
@@ -32,19 +33,41 @@ interface Vorgang {
   art: "tan" | "verfahren" | "konten";
   bis: number;
   weiter: (eingabe: FintsEingabe) => Promise<FintsSchritt>;
+  /** Die Verbindung, die der Vorgang abruft; fehlt beim Verbinden */
+  verbindungId?: string;
 }
 
-const vorgaenge = new Map<string, Vorgang>();
+/** Auf globalThis wie in abruf-sperre.ts: Sonst sähe `vorgangOffen` einen Abruf nach Zeitplan nicht */
+const KEY = Symbol.for("haben.fintsVorgaenge");
+const store = globalThis as { [KEY]?: { vorgaenge: Map<string, Vorgang>; imGespraech: Set<symbol>; abgebrochen: Map<string, number> } };
+store[KEY] ??= { vorgaenge: new Map(), imGespraech: new Set(), abgebrochen: new Map() };
+/**
+ * - `imGespraech`: Schritte, die gerade mit einer Bank sprechen.
+ * - `abgebrochen`: TAN-Abfragen und bis wann sie gegolten hätten. In der App der Bank wartet die Freigabe womöglich noch.
+ */
+const { vorgaenge, imGespraech, abgebrochen } = store[KEY];
 
 function aufraeumen(jetzt: number) {
   for (const [id, v] of vorgaenge) if (v.bis <= jetzt) vorgaenge.delete(id);
+  for (const [id, bis] of abgebrochen) if (bis <= jetzt) abgebrochen.delete(id);
+}
+
+/** Führt einen Schritt mit der Bank aus; bis er fertig ist, gilt `vorgangOffen` */
+export async function imDialog<T>(schritt: () => Promise<T>): Promise<T> {
+  const kennung = Symbol("FinTS-Dialog");
+  imGespraech.add(kennung);
+  try {
+    return await schritt();
+  } finally {
+    imGespraech.delete(kennung);
+  }
 }
 
 /** Merkt sich die Fortsetzung und gibt die Kennung für den Browser zurück */
-export function vorgangMerken(actor: string, art: Vorgang["art"], weiter: Vorgang["weiter"], jetzt = Date.now()): string {
+export function vorgangMerken(actor: string, art: Vorgang["art"], weiter: Vorgang["weiter"], jetzt = Date.now(), verbindungId?: string): string {
   aufraeumen(jetzt);
   const id = randomBytes(18).toString("base64url");
-  vorgaenge.set(id, { actor, art, bis: jetzt + LEBENSDAUER_MS, weiter });
+  vorgaenge.set(id, { actor, art, bis: jetzt + LEBENSDAUER_MS, weiter, verbindungId });
   // Auch wenn niemand fortsetzt oder abbricht (Fenster geschlossen): Client und PIN gehen nach der Lebensdauer
   setTimeout(() => vorgaenge.delete(id), LEBENSDAUER_MS).unref();
   return id;
@@ -60,12 +83,37 @@ export async function vorgangFortsetzen(actor: string, id: string, eingabe: Fint
   // Vor dem Verbrauchen: Ohne Konto bleibt der Vorgang offen, und die Person wählt noch einmal
   if (vorgang.art === "konten" && !eingabe.konten?.length) throw new BankError("Wähle mindestens ein Konto.");
   vorgaenge.delete(id);
-  return vorgang.weiter(eingabe);
+  const { verbindungId } = vorgang;
+  const schritt = () => vorgang.weiter(eingabe);
+  return imDialog(() => (verbindungId ? alsAbruf(verbindungId, schritt) : schritt()));
+}
+
+/** Wartet ein Abruf dieser Verbindung auf eine Person (außer `ausser`), etwa auf eine TAN? Höchstens, bis der Vorgang abläuft */
+export function vorgangWartet(verbindungId: string, ausser?: string, jetzt = Date.now()): boolean {
+  aufraeumen(jetzt);
+  return [...vorgaenge.values()].some((v) => v.verbindungId === verbindungId && v.actor !== ausser);
+}
+
+/**
+ * Spricht Haben gerade mit einer Bank, oder wartet eine auf die Person? Der Abruf eines KI-Assistenten hält dann still
+ * (#3886): Eine zweite Anmeldung zählte bei falscher PIN als weiterer Fehlversuch und forderte womöglich eine zweite TAN an.
+ */
+export function vorgangOffen(jetzt = Date.now()): boolean {
+  aufraeumen(jetzt);
+  return vorgaenge.size + imGespraech.size + abgebrochen.size > 0;
 }
 
 /** Bricht einen Vorgang ab, etwa wenn die Person das Formular schließt */
 export function vorgangVerwerfen(actor: string, id: string): void {
-  if (vorgaenge.get(id)?.actor === actor) vorgaenge.delete(id);
+  const vorgang = vorgaenge.get(id);
+  if (vorgang?.actor !== actor) return;
+  vorgaenge.delete(id);
+  if (vorgang.art === "tan") abgebrochen.set(id, vorgang.bis);
+}
+
+/** Bricht die wartenden Abrufe einer Verbindung ab, mit `actor` nur die dieser Person */
+export function vorgaengeBeenden(verbindungId: string, actor?: string): void {
+  for (const [id, v] of vorgaenge) if (v.verbindungId === verbindungId) vorgangVerwerfen(actor ?? v.actor, id);
 }
 
 /**
@@ -85,6 +133,8 @@ export function fintsAblehnung(antwort: { meldung: string; codes: number[] }): s
 
 /** Was nach einer Antwort der Bank geschieht; ausfall bei Netz- oder Protokollfehlern in einer Fortsetzung */
 export interface FintsFolge<T> {
+  /** Die Verbindung, die der Dialog abruft; fehlt beim Verbinden */
+  verbindungId?: string;
   weiter: (w: FintsWeiter) => Promise<FintsAntwort<T>>;
   fertig: (wert: T) => Promise<FintsSchritt>;
   abgelehnt: (meldung: string) => Promise<FintsSchritt>;
@@ -100,7 +150,7 @@ export async function mitTan<T>(actor: string, antwort: FintsAntwort<T>, folge: 
   if (antwort.art === "ok") return folge.fertig(antwort.wert);
   if (antwort.art === "abgelehnt") return folge.abgelehnt(fintsAblehnung(antwort));
   const { anfrage } = antwort;
-  const vorgang = vorgangMerken(actor, "tan", async ({ tan }) => {
+  const weiter: Vorgang["weiter"] = async ({ tan }) => {
     if (!anfrage.entkoppelt && !tan?.trim()) return mitTan(actor, antwort, folge, "Bitte die TAN eingeben.");
     let naechste: FintsAntwort<T>;
     try {
@@ -110,6 +160,7 @@ export async function mitTan<T>(actor: string, antwort: FintsAntwort<T>, folge: 
     }
     const ausstehend = naechste.art === "tan" && anfrage.entkoppelt ? "Noch nicht freigegeben. Bitte in der App der Bank bestätigen und dann weiter." : null;
     return mitTan(actor, naechste, folge, ausstehend);
-  });
+  };
+  const vorgang = vorgangMerken(actor, "tan", weiter, undefined, folge.verbindungId);
   return { art: "tan", vorgang, text: anfrage.text, entkoppelt: anfrage.entkoppelt, bild: anfrage.bild ?? null, hinweis };
 }

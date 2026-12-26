@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { formatDate, formatDayMonth } from "../lib/format.ts";
 import type { getInvoiceSummary } from "../server/functions/invoices.ts";
 import type { getOverview } from "../server/functions/vat.ts";
+import type { VoranmeldungStand } from "./uebersicht-umsatzsteuer.ts";
 
 type Rechnungen = Awaited<ReturnType<typeof getInvoiceSummary>>;
 export type UebersichtDaten = Awaited<ReturnType<typeof getOverview>> & { invoices: Rechnungen };
@@ -18,34 +19,9 @@ export const ohneKennzahlen = (data: UebersichtDaten, vorStart: boolean) =>
   // Das Steuerkonto zeigt die Reihe beim Kleinunternehmer nicht
   data.invoices.bank.every((a) => a.balance === null || (data.kleinunternehmer && a.purpose === "steuer"));
 
-interface Props {
-  data: UebersichtDaten;
-  showVatPeriod: boolean;
-  sent: boolean;
-  vatRequired: boolean;
-  /** Die Frist der Voranmeldung des Zeitraums ist vorbei, ohne dass sie gesendet ist */
-  ueberfaellig: boolean;
-  /** Was von der Voranmeldung des Zeitraums noch offen ist (Cent) */
-  periodOpen: number;
-  zahllast: number;
-  zahllastOffen: number;
-  taxShortfall: number;
-  taxAccount: Rechnungen["bank"][number] | undefined;
-}
-
 /** Die Kennzahlenreihe der Übersicht: nur Zahlen, jede Karte mit der Frage, die man beim Draufschauen hat */
-export function UebersichtKennzahlen({
-  data,
-  showVatPeriod,
-  sent,
-  vatRequired,
-  ueberfaellig,
-  periodOpen,
-  zahllast,
-  zahllastOffen,
-  taxShortfall,
-  taxAccount,
-}: Props) {
+export function UebersichtKennzahlen({ data, stand }: { data: UebersichtDaten; stand: VoranmeldungStand }) {
+  const { showVatPeriod, sent, vatRequired, ueberfaellig, periodOpen, zahllast, zahllastOffen, steuerkontoNoetig, taxShortfall, taxAccount } = stand;
   return (
     <div className="grid-4">
       <Link to="/auswertungen" hash="receivables" className="card card-link">
@@ -90,7 +66,7 @@ export function UebersichtKennzahlen({
           </div>
         </div>
       )}
-      {taxAccount && taxAccount.balance !== null && !data.kleinunternehmer && (
+      {taxAccount && taxAccount.balance !== null && (!data.kleinunternehmer || steuerkontoNoetig) && (
         <div className="card">
           <div className="kpi-label">{taxAccount.name}</div>
           <div className="kpi-value">{formatEuro(taxAccount.balance)}</div>
@@ -101,8 +77,8 @@ export function UebersichtKennzahlen({
               : zahllastOffen === 0
                 ? `Zahllast ${formatEuro(zahllast)} bezahlt`
                 : taxShortfall > 0
-                  ? `Zahllast ${formatEuro(zahllastOffen)} – es fehlen ${formatEuro(taxShortfall)}`
-                  : `Zahllast ${formatEuro(zahllastOffen)} – gedeckt`}
+                  ? `offene Zahllast ${formatEuro(zahllastOffen)} – es fehlen ${formatEuro(taxShortfall)}`
+                  : `offene Zahllast ${formatEuro(zahllastOffen)} – gedeckt`}
           </div>
         </div>
       )}

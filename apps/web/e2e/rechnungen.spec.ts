@@ -1,4 +1,6 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { unzipSync } from "fflate";
 import { CUSTOMERS, durchlaufSeite, einrichten, INVOICES, kontaktAnlegen, kundeWaehlen, rechnungFestschreiben } from "./einrichtung.ts";
 
 import { TAX_TREATMENTS } from "@haben/core";
@@ -65,6 +67,37 @@ test("Rechnungen nach Zeitraum, Status und Suche eingrenzen und alle Filter zur�
   await expect(filter.getByRole("status")).toHaveText("0 von 1 Rechnung");
 });
 
+test("Gefilterte Rechnungen als ZIP herunterladen; ohne Treffer fehlt der Knopf (#4059)", async () => {
+  await _go("/rechnungen?suche=Nordwerk");
+  const filter = page.getByRole("search", { name: "Rechnungen filtern" });
+  const knopf = filter.getByRole("link", { name: "Als ZIP herunterladen (1)" });
+  const warten = page.waitForEvent("download");
+  await knopf.click();
+  const download = await warten;
+  expect(download.suggestedFilename()).toMatch(/^Rechnungen-\d{4}-\d{2}-\d{2}-.+\.zip$/);
+  const dateien = unzipSync(await readFile(await download.path()));
+  const [pdf, csv, ...rest] = Object.keys(dateien);
+  expect(rest).toEqual([]);
+  expect(pdf).toMatch(new RegExp(`^${INVOICES[0]!.date}_.+-Nordwerk.+\\.pdf$`));
+  expect(new TextDecoder().decode(dateien[pdf!]!.slice(0, 5))).toBe("%PDF-");
+  expect(csv).toBe("rechnungen.csv");
+  expect(new TextDecoder().decode(dateien[csv!])).toContain(`;${pdf}`);
+
+  await filter.getByRole("link", { name: "Erledigt" }).click();
+  await expect(filter.getByRole("status")).toHaveText("0 von 1 Rechnung");
+  await expect(filter.getByRole("link", { name: /Als ZIP herunterladen/ })).toHaveCount(0);
+
+  // Von Hand geänderte Adresse: ein Satz statt einer leeren ZIP oder eines Fehlers
+  for (const [adresse, satz] of [
+    ["/api/rechnungen-zip?status=erledigt", "Zu diesem Filter gibt es keine Rechnungen zum Herunterladen."],
+    ["/api/rechnungen-zip?von=quatsch", "Filter nicht möglich"],
+    ["/api/belege-zip?von=quatsch", "Filter nicht möglich"],
+  ] as const) {
+    const antwort = await page.request.get(adresse);
+    expect([antwort.status(), await antwort.text()]).toEqual([400, satz]);
+  }
+});
+
 test("Beim Statuswechsel zählt die Suche aus der Adresse, auch während der Eingabe", async () => {
   await _go("/rechnungen?suche=Nordwerk");
   const filter = page.getByRole("search", { name: "Rechnungen filtern" });
@@ -120,6 +153,52 @@ test("Mahnung bietet in Einleitung und Schluss nur den Ansprechpartner an", asyn
     await eintrag.click();
     await expect(text).toHaveValue("Hallo {ansprechpartner}");
   }
+});
+
+test("Nicht mahnen bis: im Mahnwesen ausnehmen, an der Rechnung aufheben (#4051)", async () => {
+  // Von 320 px bis neben die Seitenleiste am Tablet: Kein Text ragt in die Nachbarspalte
+  const ohneUeberstand = async () => {
+    const vorher = page.viewportSize();
+    for (const width of [320, 861, 1024, 1201]) {
+      await page.setViewportSize({ width, height: 900 });
+      const ragtHinaus = await page
+        .locator(".dunning-cols:not(.head) > div")
+        .evaluateAll((zellen) => zellen.filter((zelle) => zelle.scrollWidth > zelle.clientWidth + 1).map((zelle) => zelle.textContent));
+      expect(ragtHinaus, `${width} px`).toEqual([]);
+    }
+    if (vorher) await page.setViewportSize(vorher);
+  };
+  await _go("/rechnungen/mahnwesen");
+  await expect(page.getByRole("link", { name: "Zahlungserinnerung", exact: true })).toBeVisible();
+  await ohneUeberstand();
+  await page.getByRole("button", { name: /^Weitere Aktionen zu / }).click();
+  await page.getByRole("menuitem", { name: "Nicht mahnen bis …" }).click();
+  const dialog = page.getByRole("dialog", { name: "Nicht mahnen bis …" });
+  // Ohne Datum und Grund bleibt der Dialog offen und nennt beides
+  await dialog.getByRole("button", { name: "Nicht mahnen", exact: true }).click();
+  await expect(dialog).toContainText("Wähle das Datum.");
+  await expect(dialog).toContainText("Gib einen kurzen Grund ein.");
+  await dialog.getByLabel("Nicht mahnen bis einschließlich").fill("31.12.2099");
+  await dialog.getByLabel("Grund").fill("Reklamation");
+  await dialog.getByRole("button", { name: "Nicht mahnen", exact: true }).click();
+
+  const ausgenommen = page.getByRole("region", { name: "Vom Mahnen ausgenommen" });
+  // Der Auslöser ist mit der Zeile weg: Der Fokus geht auf die Meldung
+  await expect(page.getByRole("status").filter({ hasText: "wird bis 31.12.2099 nicht gemahnt" })).toBeFocused();
+  await expect(ausgenommen).toContainText("31.12.2099");
+  await expect(ausgenommen).toContainText("Reklamation");
+  await expect(page.getByRole("link", { name: "Zahlungserinnerung", exact: true })).toHaveCount(0);
+
+  await ohneUeberstand();
+
+  await ausgenommen.locator(".table-row:not(.head) a").first().click();
+  const mahnungen = page.getByRole("region", { name: "Mahnungen" });
+  await expect(mahnungen).toContainText("Nicht mahnen bis 31.12.2099: Reklamation");
+  await expect(mahnungen.getByRole("link", { name: "Zahlungserinnerung erstellen" })).toHaveCount(0);
+  await mahnungen.getByRole("button", { name: "Aufheben" }).click();
+  await expect(mahnungen.getByRole("status")).toBeFocused();
+  await expect(mahnungen.getByRole("link", { name: "Zahlungserinnerung erstellen" })).toBeVisible();
+  await expect(mahnungen.getByRole("button", { name: "Nicht mahnen bis …" })).toBeVisible();
 });
 
 test("Keine Fehler im Browser", async () => {

@@ -12,7 +12,8 @@ import { archiveArticle, getArticleCustomers, getArticles } from "../../../serve
 import { getUnits } from "../../../server/functions/units.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { neuParam, useNeuAusAdresse } from "../../../lib/use-neu-aus-adresse.ts";
-import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
+import { FilterLeiste, FilterSuche, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
+import { textInAdresse } from "../../../lib/text-in-adresse.ts";
 import { z } from "zod/mini";
 import { MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
 

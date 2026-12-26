@@ -1,7 +1,7 @@
 ---
 title: "Kontakte: Kunden und Lieferanten"
 description: >-
-  Ein Verzeichnis für Kunden und Lieferanten in Haben: Felder, Ansprechpartner, Lieferanschriften, USt-IdNr. beim BZSt
+  Ein Verzeichnis für Kunden und Lieferanten in Haben: Felder, Ansprechpartner, Notizen, Lieferanschriften, USt-IdNr. beim BZSt
   bestätigen, Rechnungen und Belege am Kontakt, SEPA-Lastschriftmandate.
 ---
 
@@ -43,7 +43,7 @@ Je Art sind höchstens fünf Einträge möglich, bei E-Mails also insgesamt fün
 
 Sie beruht auf dem Postal-Codes-Export von [GeoNames](https://www.geonames.org/) ([DE.zip](https://download.geonames.org/export/zip/)) unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Haben hat ihn bearbeitet: Firmen und Behörden mit eigener PLZ sind herausgefiltert, die Schreibweise ist vereinheitlicht. Sie kommt mit jedem Release neu aus GeoNames ([Veröffentlichen](entwicklung.md#veröffentlichen)); Datenstand und SHA-256 der Quelle stehen in `scripts/plz-orte/quelle.json`.
 
-**Weitere Angaben.** Das Seltene steht im Formular eingeklappt unter **Weitere Angaben**: DATEV-Debitor und -Kreditor, Stundensatz, Leitweg-ID, Unsere Lieferantennummer bei diesem Kunden, Umsatzsteuer, Standardformat, Zahlungsziel, Skonto, mit weiteren Zahlungskonten das bevorzugte Zahlungskonto und mit mehreren Markenprofilen das Markenprofil. Die Überschrift nennt, was dort gesetzt ist. Die Umsatzsteuer steht nur auf der Seite des Kontakts, nicht in den Dialogen „Neuen Kunden anlegen“ und „Kontakt bearbeiten“ eines Belegs; dort bleibt sie, wie sie ist. Verlässt du das Formular mit ungespeicherten Änderungen, [fragt Haben nach](rechnungen.md#ungespeicherte-änderungen).
+**Weitere Angaben.** Das Seltene steht im Formular eingeklappt unter **Weitere Angaben**: DATEV-Debitor und -Kreditor, Stundensatz, Leitweg-ID, Unsere Lieferantennummer bei diesem Kunden, Umsatzsteuer, Standardformat, Zahlungsziel, Skonto, mit weiteren Zahlungskonten das bevorzugte Zahlungskonto, mit mehreren Markenprofilen das Markenprofil und bei Lieferanten der [Vermerk zur E-Rechnung](belege.md#rechnungen-ohne-e-rechnung-ab-2027). Die Überschrift nennt, was dort gesetzt ist. Die Umsatzsteuer steht nur auf der Seite des Kontakts, nicht in den Dialogen „Neuen Kunden anlegen“ und „Kontakt bearbeiten“ eines Belegs; dort bleibt sie, wie sie ist. Verlässt du das Formular mit ungespeicherten Änderungen, [fragt Haben nach](rechnungen.md#ungespeicherte-änderungen).
 
 **Kundennummern automatisch.** Unter **Einstellungen › Rechnungen › Kundennummern** trägst du ein Format wie `K-{NNNN}` und die nächste laufende Nummer ein. Legst du dann einen Kontakt ohne Kundennummer an, vergibt Haben die nächste (`K-0001`, `K-0002` …); das Formular zeigt sie vorab an. Welche Platzhalter gehen, steht unter [Kundennummern](einrichtung.md#kundennummern). Eine eingetragene Nummer bleibt, wie sie ist; einem reinen Lieferanten vergibt Haben keine. Leeres Format schaltet die automatische Vergabe ab.
 
@@ -80,6 +80,18 @@ Auf der Detailseite eines Kontakts steht die Karte **Ansprechpartner**: eine ode
 - **Umzug:** Aus [FastBill](fastbill.md), [MOCO](moco.md) und [Papierkram](papierkram.md) kommen Ansprechpartner mit, ohne Standard.
 - **Nicht dabei:** die REST-API.
 
+## Notizen
+
+Unter den Karten eines Kontakts steht eingeklappt der Abschnitt **Notizen und Verlauf**, in der Überschrift die Zahl der Notizen und der Tag der neuesten. Hier hältst du fest, was in kein Feld passt, etwa eine Absprache am Telefon.
+
+- **Schreiben:** Text eintragen und **Notiz speichern**. Haben merkt sich Zeit und Autor; die neueste Notiz steht oben. Höchstens 10.000 Zeichen je Notiz.
+- **Ändern und Löschen:** Eine geänderte Notiz nennt, wann und von wem. Löschen fragt nach. Frühere Fassungen und gelöschte Notizen bleiben im [Änderungsprotokoll](buchhaltung.md#änderungsprotokoll) in der Datenbank, Haben zeigt sie nicht an. Schreib deshalb nichts hinein, was du später ganz entfernen können musst.
+- **Suchen:** Die [Schnellsuche](suche.md) und die Kontaktliste finden einen Kontakt ab drei Zeichen auch über den Text seiner Notizen. Der Treffer der Schnellsuche nennt die Stelle und öffnet den Abschnitt.
+- **Wer sie sieht:** in Haben nur der Inhaber, nicht die [Steuerberatung](steuerberatung.md). Im Änderungsprotokoll des [Jahresarchivs](exporte.md#jahresexport) steht, dass sich eine Notiz geändert hat, nicht ihr Text. Notizen stehen auf keinem Beleg.
+- **Ausnahme sevDesk:** Der Verlauf aus sevDesk liegt im Wortlaut im Jahresarchiv (`sevdesk/verlauf.csv`, `sevdesk/kontaktnotizen.txt`, `protokoll/audit.csv`), also auch die Notizen von dort. Das Archiv kann die Steuerberatung herunterladen.
+- **Umzug:** Aus [sevDesk](sevdesk.md#tags-kontaktfelder-und-verlauf) kommen die Notizen der Kontakte mit. Beim [Umzug in eine neue Instanz](einrichtung-echtbetrieb.md) gehen sie mit ihrer Zeit mit, als Autor steht dort, wer sie übernommen hat.
+- **Nicht dabei:** eine Erinnerung zu einem Datum, die REST-API und der KI-Assistent.
+
 ## Lieferanschriften
 
 Geht Ware oder Leistung an ein Lager, eine Filiale oder eine Baustelle, legst du auf der Detailseite eines Kunden in der Karte **Lieferanschriften** eine oder mehrere an, höchstens 50: Empfänger, Adresszusatz, Straße, PLZ, Ort und Land. Höchstens eine ist **Vorgabe für neue Belege**; die erste ist es gleich, den Haken nimmst du bei Bedarf heraus.
@@ -99,7 +111,7 @@ Geht Ware oder Leistung an ein Lager, eine Filiale oder eine Baustelle, legst du
 **Löschen.** Einen Kontakt, an dem noch nichts hängt, etwa einen doppelt angelegten, löschst du auf seiner Seite mit **Löschen**, nach einer Rückfrage.
 
 - **Der Knopf fehlt**, sobald etwas auf den Kontakt verweist: Rechnung, Angebot oder Beleg, auch als Entwurf, Auftragsbestätigung, Lieferschein, wiederkehrende Rechnung, Dauerbeleg, [Mandat](#sepa-lastschriftmandate), Zeiteintrag, Rabatt an einem Artikel, eigener Textbaustein, Beleg, Auftrag oder Mahnung aus einem Umzug, eine Ausgangsrechnung, die noch zum Übernehmen wartet, die App-Store-Anbindung oder ein Personenkonto, das schon in einem DATEV-Export stand. Dann archivierst du ihn.
-- **Ansprechpartner** löscht Haben mit, die Tags selbst bleiben.
+- **Ansprechpartner und Notizen** löscht Haben mit, die Tags selbst bleiben.
 - **Nach einem Umzug** legt ein erneuter Abruf oder Upload einen gelöschten Kontakt wieder an. Soll er wegbleiben, archivierst du ihn.
 - **Stehen bleiben** der letzte Stand im [Änderungsprotokoll](buchhaltung.md#änderungsprotokoll), die früheren Stände des Kontakts und Antworten des BZSt zu seiner USt-IdNr. Beides steht weiter im [Jahresarchiv](exporte.md#jahresexport). Seine Debitoren- und Kreditorennummer vergibt Haben nicht von selbst neu, du kannst sie aber beim richtigen Kontakt eintragen.
 

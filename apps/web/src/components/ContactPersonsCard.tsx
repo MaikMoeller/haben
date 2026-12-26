@@ -79,7 +79,8 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
             person,
           },
         });
-        await router.invalidate();
+        // sync: erst die neue Liste, sonst öffnet das nächste Formular mit dem alten Stand
+        await router.invalidate({ sync: true });
         setEditing(null);
       },
       target === "neu" ? "Ansprechpartner angelegt." : "Ansprechpartner gespeichert.",
@@ -89,7 +90,7 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
   function toggle(person: ContactPersonRow) {
     void run(async () => {
       await setActive({ data: { id: person.id, active: person.deactivatedAt !== null } });
-      await router.invalidate();
+      await router.invalidate({ sync: true });
     });
   }
 

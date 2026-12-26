@@ -1,4 +1,4 @@
-import { mitFestemSatz } from "@haben/core";
+import { arbeitskostenFelder, mitFestemSatz } from "@haben/core";
 import type { z } from "zod";
 import {
   confirmedQuantities,
@@ -88,11 +88,11 @@ function quoteOut(row: ListRow, { quote, lines, choices }: Detail, confirmed: Ma
         taxRate,
         net,
         kind,
-        arbeitskosten,
         heading,
         textAfter,
         subtotalAfter,
         hidePrice,
+        ...kosten
       }) => ({
         position,
         description,
@@ -104,7 +104,7 @@ function quoteOut(row: ListRow, { quote, lines, choices }: Detail, confirmed: Ma
         taxRate,
         net,
         kind,
-        arbeitskosten,
+        ...arbeitskostenFelder(kosten),
         heading,
         textAfter: textAfter ?? "",
         subtotalAfter,
@@ -150,7 +150,7 @@ export async function createQuoteHandler(request: ApiRequest): Promise<ApiResult
   const shape = validate(quoteDraftCreateSchema, request.body);
   if ("failure" in shape) return shape.failure;
   const { externalSource, externalId } = shape.data;
-  const reference = externalSource !== undefined && externalId !== undefined ? { externalSource, externalId } : undefined;
+  const reference = request.reference ?? (externalSource !== undefined && externalId !== undefined ? { externalSource, externalId } : undefined);
   const existing = reference && (await findQuoteIdByReference(reference));
   if (existing) return respondWith(existing, request, 200, { Location: `/api/v1/angebote/${existing}` });
   const problem = await contactProblem(shape.data.contactId);

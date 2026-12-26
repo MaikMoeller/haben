@@ -22,18 +22,18 @@ description: >-
 
 <a id="passkeys-und-domain"></a>**Nach einem Umzug auf eine andere Domain gehen die Passkeys nicht mehr.** Passkeys hängen am Hostnamen aus `BETTER_AUTH_URL`. Melde dich mit E-Mail und Passwort an, lege unter **Einstellungen › Sicherheit** neue Passkeys an und entferne die alten: Sie zählen sonst für die zwei Passkeys von **Nur mit Passkey anmelden** mit. Einschalten lässt sich das erst wieder nach einer Anmeldung mit Passkey an der neuen Domain.
 
-<a id="kein-passkey-geht-mehr"></a>**Nur mit Passkey anmelden ist eingeschaltet, und kein Passkey geht mehr.** Setz bei gestoppter App ein neues Passwort für den Inhaber; das lässt die Anmeldung mit Passwort wieder zu und beendet alle Sitzungen:
+<a id="kein-passkey-geht-mehr"></a>**Nur mit Passkey anmelden ist eingeschaltet, und kein Passkey geht mehr.** Setz bei gestoppter App ein neues Passwort für den Inhaber; das lässt die Anmeldung mit Passwort wieder zu, hebt eine Sperre auf und beendet alle Sitzungen:
 
 ```sh
 docker compose stop app
-docker compose exec db psql -U haben -tAc "select id from \"user\" where role = 'inhaber'"
+docker compose exec db psql -U haben -tAc "select id, email from \"user\" where role = 'inhaber'"
 docker compose run --rm --no-deps -T --entrypoint bun app apps/web/src/server/db/local-owner.ts --konto <Konto-ID> --uebernehmen --passwort-stdin < /geschuetzt/passwort
 docker compose start app
 ```
 
-Die Datei enthält nur das neue Passwort mit mindestens 12 Zeichen. Quadlet wie unter [Zurück zum Standardmodus](installation-sso.md#zurück-zum-standardmodus). Für eingeladene Zugänge lässt der Inhaber das Passwort unter **Zugänge** wieder zu oder schickt einen [Link für ein neues](steuerberatung.md#neues-passwort).
+Bei mehreren Inhabern zeigt die Abfrage alle; nimm die Konto-ID zur richtigen E-Mail. Die Datei enthält nur das neue Passwort mit mindestens 12 Zeichen. Quadlet wie unter [Zurück zum Standardmodus](installation-sso.md#zurück-zum-standardmodus). Für die Steuerberatung und für Angebote und Rechnungen lässt ein Inhaber das Passwort unter **Zugänge** wieder zu oder schickt einen [Link für ein neues](steuerberatung.md#neues-passwort).
 
-**„Haben ist bereits eingerichtet.“** Im Standardmodus hat Haben genau einen Inhaber. Ein zweites Konto entsteht nur über einen Einladungslink für [Steuerberatung oder Angebote und Rechnungen](steuerberatung.md), weder mit dem Einrichtungscode noch über die API.
+**„Haben ist bereits eingerichtet.“** Der Einrichtungscode gilt nur für das erste Konto. Jedes weitere, auch ein [weiterer Inhaber](steuerberatung.md#weitere-inhaber), entsteht nur über einen [Einladungslink](steuerberatung.md#einladen); das gilt auch für die API.
 
 ## ERiC und ELSTER
 

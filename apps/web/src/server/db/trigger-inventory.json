@@ -501,7 +501,7 @@
       "table": "public.bank_accounts",
       "name": "bank_accounts_geldkonto_fest",
       "enabled": "O",
-      "definition": "CREATE TRIGGER bank_accounts_geldkonto_fest BEFORE UPDATE OF ledger_index, bank_ledger_index, card_clearing_account ON public.bank_accounts FOR EACH ROW EXECUTE FUNCTION public.haben_check_bank_account_ledger()",
+      "definition": "CREATE TRIGGER bank_accounts_geldkonto_fest BEFORE UPDATE OF ledger_index, bank_ledger_index, card_clearing_account, purpose ON public.bank_accounts FOR EACH ROW EXECUTE FUNCTION public.haben_check_bank_account_ledger()",
       "function": "public.haben_check_bank_account_ledger()"
     },
     {
@@ -768,6 +768,20 @@
       "name": "bank_opening_balances_no_truncate",
       "enabled": "O",
       "definition": "CREATE TRIGGER bank_opening_balances_no_truncate BEFORE TRUNCATE ON public.bank_opening_balances FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
+      "table": "public.bank_pending_transactions",
+      "name": "bank_pending_transactions_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER bank_pending_transactions_audit AFTER INSERT OR DELETE OR UPDATE ON public.bank_pending_transactions FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.bank_pending_transactions",
+      "name": "bank_pending_transactions_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER bank_pending_transactions_no_truncate BEFORE TRUNCATE ON public.bank_pending_transactions FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
       "function": "public.haben_reject_truncate()"
     },
     {
@@ -1119,6 +1133,20 @@
       "enabled": "O",
       "definition": "CREATE TRIGGER company_wirtschaftsjahr_lock BEFORE INSERT OR UPDATE ON public.company FOR EACH ROW EXECUTE FUNCTION public.haben_check_company_wirtschaftsjahr()",
       "function": "public.haben_check_company_wirtschaftsjahr()"
+    },
+    {
+      "table": "public.contact_notes",
+      "name": "contact_notes_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER contact_notes_audit AFTER INSERT OR DELETE OR UPDATE ON public.contact_notes FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.contact_notes",
+      "name": "contact_notes_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER contact_notes_no_truncate BEFORE TRUNCATE ON public.contact_notes FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
     },
     {
       "table": "public.contact_persons",
@@ -1574,6 +1602,20 @@
       "enabled": "O",
       "definition": "CREATE TRIGGER documents_seal_insert AFTER INSERT ON public.documents FOR EACH ROW WHEN ((new.locked_at IS NOT NULL)) EXECUTE FUNCTION public.haben_seal('documents')",
       "function": "public.haben_seal()"
+    },
+    {
+      "table": "public.dunning_holds",
+      "name": "dunning_holds_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER dunning_holds_audit AFTER INSERT OR DELETE OR UPDATE ON public.dunning_holds FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.dunning_holds",
+      "name": "dunning_holds_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER dunning_holds_no_truncate BEFORE TRUNCATE ON public.dunning_holds FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
     },
     {
       "table": "public.dunnings",
@@ -2934,6 +2976,20 @@
       "function": "public.haben_reject_truncate()"
     },
     {
+      "table": "public.liquidity_plan_items",
+      "name": "liquidity_plan_items_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER liquidity_plan_items_audit AFTER INSERT OR DELETE OR UPDATE ON public.liquidity_plan_items FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.liquidity_plan_items",
+      "name": "liquidity_plan_items_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER liquidity_plan_items_no_truncate BEFORE TRUNCATE ON public.liquidity_plan_items FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.liquidity_snapshots",
       "name": "liquidity_snapshots_audit",
       "enabled": "O",
@@ -3631,6 +3687,20 @@
       "name": "recurring_documents_no_truncate",
       "enabled": "O",
       "definition": "CREATE TRIGGER recurring_documents_no_truncate BEFORE TRUNCATE ON public.recurring_documents FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
+      "table": "public.recurring_invoice_attachments",
+      "name": "recurring_invoice_attachments_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER recurring_invoice_attachments_audit AFTER INSERT OR DELETE OR UPDATE ON public.recurring_invoice_attachments FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.recurring_invoice_attachments",
+      "name": "recurring_invoice_attachments_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER recurring_invoice_attachments_no_truncate BEFORE TRUNCATE ON public.recurring_invoice_attachments FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
       "function": "public.haben_reject_truncate()"
     },
     {
@@ -4335,6 +4405,27 @@
     },
     {
       "table": "public.\"user\"",
+      "name": "user_inhaber_sperre",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER user_inhaber_sperre BEFORE INSERT OR DELETE OR UPDATE OF role, locked_at ON public.\"user\" FOR EACH STATEMENT EXECUTE FUNCTION public.haben_inhaber_sperre()",
+      "function": "public.haben_inhaber_sperre()"
+    },
+    {
+      "table": "public.\"user\"",
+      "name": "user_letzter_inhaber_entfernt",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER user_letzter_inhaber_entfernt BEFORE DELETE ON public.\"user\" FOR EACH ROW WHEN (((old.role = 'inhaber'::text) AND (old.locked_at IS NULL))) EXECUTE FUNCTION public.haben_letzter_inhaber()",
+      "function": "public.haben_letzter_inhaber()"
+    },
+    {
+      "table": "public.\"user\"",
+      "name": "user_letzter_inhaber_gesperrt",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER user_letzter_inhaber_gesperrt BEFORE UPDATE OF locked_at ON public.\"user\" FOR EACH ROW WHEN (((old.role = 'inhaber'::text) AND (old.locked_at IS NULL) AND (new.locked_at IS NOT NULL))) EXECUTE FUNCTION public.haben_letzter_inhaber()",
+      "function": "public.haben_letzter_inhaber()"
+    },
+    {
+      "table": "public.\"user\"",
       "name": "user_no_truncate",
       "enabled": "O",
       "definition": "CREATE TRIGGER user_no_truncate BEFORE TRUNCATE ON public.\"user\" FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
@@ -4346,6 +4437,13 @@
       "enabled": "O",
       "definition": "CREATE TRIGGER user_role_fixed BEFORE UPDATE ON public.\"user\" FOR EACH ROW EXECUTE FUNCTION public.haben_user_role_fixed()",
       "function": "public.haben_user_role_fixed()"
+    },
+    {
+      "table": "public.\"user\"",
+      "name": "user_weiterer_inhaber",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER user_weiterer_inhaber BEFORE INSERT ON public.\"user\" FOR EACH ROW WHEN ((new.role = 'inhaber'::text)) EXECUTE FUNCTION public.haben_weiterer_inhaber()",
+      "function": "public.haben_weiterer_inhaber()"
     },
     {
       "table": "public.user_logins",
@@ -4777,8 +4875,8 @@
       "config": [],
       "language": "sql",
       "securityDefiner": false,
-      "sourceHash": "84e8b763d0b053530024af810bef89be693aefe9ff847236edfacd83e7a66add",
-      "definitionHash": "bb09c06eb6f247901f4ee132902235ea16c5e77311db191f54c3f8ff2a70b26c"
+      "sourceHash": "7784ed64d99226ce40dcb353efef6fbef5d2cb06e34c1d43fb9e36c3f214e3a7",
+      "definitionHash": "b13208ace0c1547d176dddfe14ca12ae35bc0f58b9dce324812fb67bb3480b20"
     },
     {
       "name": "public.haben_audit_omitted_sha256(rec anyelement)",
@@ -4929,16 +5027,16 @@
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
       "securityDefiner": false,
-      "sourceHash": "805161df3a450046912b48bfeb876f277976ca4057081bbd1a0fd2e79b0f1b22",
-      "definitionHash": "2f02d7d9feca309219d57cb99a4c96ac7cf1332ba36a70f948aef65218bfcec4"
+      "sourceHash": "30c573411e20448f89f9d4b63eb4957a318de00b0bd9c1357b252009d402b5a6",
+      "definitionHash": "dbb8a5eac6bfd611a8dbd55c4ee5fe3132ca11dcb09f5b78f4e8d5c2a3769b25"
     },
     {
       "name": "public.haben_check_bank_account_ledger()",
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
       "securityDefiner": false,
-      "sourceHash": "dc45819b9b5bd35136385628e83693cc4d421371d8f0d4b36fb2ea4fbc80b7b8",
-      "definitionHash": "cbcda35f462dc5ced0246ec9f98b801c25ce63702b32c8b82599ac521f194fa2"
+      "sourceHash": "9ae2ba053d8bc2dd86b0a4542b5d041bb69b90d35f1c4141cbcd022c4dce1367",
+      "definitionHash": "3aca03e8cd0c9a67fffb0dfdd42e69e10fb6473eed20bcf64aa88a0bff880292"
     },
     {
       "name": "public.haben_check_bank_duplicate_decision()",
@@ -5437,6 +5535,22 @@
       "definitionHash": "380b4082c9ba46c083c4b2c6faaf9660e69f4e94e557e11b6e2f49a8d263d72b"
     },
     {
+      "name": "public.haben_doc_invoices_10(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "5777cba2a106bb01b82b1aa6525ad2fc570a0de8d83c6a48d4c979be65f2614a"
+    },
+    {
+      "name": "public.haben_doc_invoices_11(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "0502ca4f348ef11e94accbe9373dbee2072e9072e05f839477a7823b2bbb4c5b"
+    },
+    {
       "name": "public.haben_doc_invoices_2(rid uuid)",
       "config": [],
       "language": "sql",
@@ -5621,6 +5735,14 @@
       "definitionHash": "5dab7245a39b883977ec0ce8c3c5f8b62151730caa1f75a01560b7f6239accd8"
     },
     {
+      "name": "public.haben_doc_quotes_5(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "4e58b5f9567b580417cb032ae6ddeff1bc6658400c875430b303f6260d570276"
+    },
+    {
       "name": "public.haben_doc_vat_returns_0(rid uuid)",
       "config": [],
       "language": "sql",
@@ -5661,6 +5783,14 @@
       "definitionHash": "2b1f60bcd5f0ac3ed6621d589fc91314a8f7eb34a53ef218fee57fd784c81976"
     },
     {
+      "name": "public.haben_inhaber_sperre()",
+      "config": ["search_path=public, pg_temp"],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "d2af9f01d9d879314aebca648b023c94f901d65faca378f539cf16f96c1c07eb",
+      "definitionHash": "f16d0db8bbbc137736f696cfc83cac7213c20752d89f1357d2cf54429a016da7"
+    },
+    {
       "name": "public.haben_integrity_problems(max_rows integer)",
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
@@ -5691,6 +5821,14 @@
       "securityDefiner": true,
       "sourceHash": "d819c67f67dc3ab4b9245ea42a133878fc205a1a8105e3419b8a4277dce3baff",
       "definitionHash": "99811f68624dbe16943a9d20c65f52d3bd0384a8eac9ed7a86afc0494b585c0c"
+    },
+    {
+      "name": "public.haben_letzter_inhaber()",
+      "config": ["search_path=public, pg_temp"],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "e30adcd8927a66b8b9e42894119fcca1bedd85381bfdb26833841c2e2f48df53",
+      "definitionHash": "52103d469fadfb85cb570460cf34c6b70e49dfe17abb8db89c01e21635432543"
     },
     {
       "name": "public.haben_loan_fixed()",
@@ -5758,11 +5896,11 @@
     },
     {
       "name": "public.haben_prepare_local_owner(target_id text)",
-      "config": [],
+      "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
       "securityDefiner": false,
-      "sourceHash": "bd34e0937ea604d21ae4f6e76a98925901be421c650e10ba3ef2b950593ddae6",
-      "definitionHash": "7e4999c4f954c9efa43988ab8e131134d853e3964fb7c57e2589d23fd12f284a"
+      "sourceHash": "1098ce82d3538409c7f5a7b78ff65b12c7874913571a0ade649da7b748524582",
+      "definitionHash": "9270fff9426bc384da9bac5ca7bebc1ee9bd2fe068cd99db5eed601dfdd19165"
     },
     {
       "name": "public.haben_quote_choice_guard()",
@@ -6115,6 +6253,14 @@
       "securityDefiner": false,
       "sourceHash": "c9981f4736df8aa52e63dda641fab0de1ebf0291ca4b4b0a630c42b2d7051601",
       "definitionHash": "595c50b7004e722932f5145ffba2a906e0c6a5260fa50dffd8d923230c892c1a"
+    },
+    {
+      "name": "public.haben_weiterer_inhaber()",
+      "config": ["search_path=public, pg_temp"],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "a5c46e06bfe8e700484ec53e6dafa5cd20cc2fe83f90f23f12e7ece60a3bd2e5",
+      "definitionHash": "bf3de45e49abdb06082e29caaeb767215c0b9f908537e8d8a0a36208ee1435f1"
     },
     {
       "name": "public.haben_wirtschaftsjahr(d date)",

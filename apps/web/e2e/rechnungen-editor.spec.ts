@@ -14,6 +14,7 @@ import {
   gesamtrabattFeld,
 } from "./editor-abschnitte.ts";
 import { abzugEinspielen } from "./abzug.ts";
+import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { pickAndClear, pickOption } from "./pick-option.ts";
 import { kleinbetragOhneAnschriftPruefen } from "./kleinbetrag.ts";
 import { manuelleSondergebietePruefen, sondergebietePruefen, sondergebietsLeistungsortPruefen } from "./sondergebiete.ts";
@@ -562,6 +563,7 @@ test("Auftragsbestätigungen: lange Wörter in Kunde und externer Referenz brech
   await rechte.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
   await rechte.getByRole("group", { name: "Auftragsbestätigungen" }).getByRole("button", { name: "Festschreiben" }).click();
   await rechte.getByRole("group", { name: "Kontakte" }).getByRole("button", { name: "Schreiben" }).click();
+  await sitzungAuffrischen(DURCHLAUF);
   await form.getByRole("button", { name: "Token anlegen" }).click();
   const headers = { Authorization: `Bearer ${await tokens.getByLabel(/Token für „AB anlegen Review“/).inputValue()}` };
   // Ein Wort ohne Trennstelle, breiter als die Spalte Kunde bei 1025 px mit ausgeklappter Navigation

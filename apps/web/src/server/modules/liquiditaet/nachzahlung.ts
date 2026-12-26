@@ -10,6 +10,7 @@ import {
 } from "@haben/core";
 import { sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
+import { gezahlteSteuern } from "../bank/index.ts";
 import { ustAbschluss } from "../jahreserklaerung/index.ts";
 import { kapgSteuernJahr } from "../koerperschaft/index.ts";
 import type { Kontext } from "./kontext.ts";
@@ -26,20 +27,8 @@ import type { Kontext } from "./kontext.ts";
 /** Jahre, deren Nachzahlung die Vorschau zeigt: die beiden letzten vor dem laufenden */
 const JAHRE = 2;
 
-/** Im Bankabgleich für Steuerart und Jahr gezahlt, Erstattungen abgezogen; nicht aufgehoben, nur der Teil „Steuer“ */
-async function gezahlt(jahre: number[]): Promise<Map<string, Cents>> {
-  const rows = await db.execute<{ art: string; jahr: number; gezahlt: number }>(sql`
-    select a.tax_type as art, a.tax_year as jahr, -sum(a.amount) as gezahlt
-    from allocations a
-    where a.kind = 'steuer' and a.tax_item = 'steuer' and a.reverses_id is null
-      and not exists (select 1 from allocations r where r.reverses_id = a.id)
-      and a.tax_type in ('ust', 'kst', 'soli', 'kapest', 'kapestSoli', 'gewst') and a.tax_year in (${sql.join(
-        jahre.map((j) => sql`${j}`),
-        sql`, `,
-      )})
-    group by a.tax_type, a.tax_year`);
-  return new Map([...rows].map((r) => [`${r.art}-${r.jahr}`, Number(r.gezahlt)]));
-}
+/** Steuerarten, deren Zahlungen die Nachzahlung mindern */
+const ABGEZOGEN = ["ust", "kst", "soli", "kapest", "kapestSoli", "gewst"] as const;
 
 /** Tag des Eingangs je Erklärung: die letzte erfolgreiche Übermittlung oder der Vermerk „außerhalb von Haben abgegeben“ */
 async function abgaben(jahre: number[]): Promise<Map<string, string>> {
@@ -74,7 +63,7 @@ async function bescheide(jahre: number[]): Promise<Map<number, string>> {
 /** Jahre mit Buchungen: Ohne fehlende Angaben zur Steuerberechnung gibt es dann einen Hinweis */
 async function jahreMitBuchungen(jahre: number[]): Promise<Set<number>> {
   const rows = await db.execute<{ jahr: number }>(sql`
-    select distinct haben_wirtschaftsjahr(date) as jahr from journal_entries
+    select distinct haben_wirtschaftsjahr(date) as jahr from (select distinct date from journal_entries) tage
     where haben_wirtschaftsjahr(date) in (${sql.join(
       jahre.map((j) => sql`${j}`),
       sql`, `,
@@ -86,12 +75,12 @@ export async function nachzahlungenPosten(k: Kontext): Promise<{ posten: Liquidi
   const jahre = Array.from({ length: JAHRE }, (_, i) => kalenderjahr(k.heute) - JAHRE + i);
   const kapg = isKapitalgesellschaft(k.rechtsform);
   const [bezahlt, abgegeben, bescheid, gebucht] = await Promise.all([
-    gezahlt(jahre),
+    gezahlteSteuern(ABGEZOGEN, jahre),
     abgaben(jahre),
     bescheide(jahre),
     kapg ? jahreMitBuchungen(jahre) : new Set<number>(),
   ]);
-  const jahr = (art: NachzahlungsArt, j: number, steuer: Cents, gezahltArten: string[]): NachzahlungJahr => ({
+  const jahr = (art: NachzahlungsArt, j: number, steuer: Cents, gezahltArten: (typeof ABGEZOGEN)[number][]): NachzahlungJahr => ({
     art,
     jahr: j,
     steuer,

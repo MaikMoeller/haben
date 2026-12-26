@@ -72,8 +72,53 @@ describe("Status eines Kunden", () => {
     expect(status([...monatlich2024, "2025-11-20"])).toBe("aktiv");
   });
 
-  it("ohne Rechnung bis zum Stichtag, etwa nur mit einem Storno: aktiv ohne Datum", () => {
+  it("ohne Rechnung, etwa nur mit einem Storno: aktiv ohne Datum", () => {
     expect(kundenStatus([], jahr2026, "2026-12-31", 3)).toEqual({ status: "aktiv", letzteRechnung: null });
-    expect(kundenStatus(["2026-12-01"], jahr2026, "2026-07-10", 3)).toEqual({ status: "aktiv", letzteRechnung: null });
+  });
+
+  describe("Rechnungen mit künftigem Datum, angesehen am 10.07.2026", () => {
+    const heute = "2026-07-10";
+    const q4 = { von: "2026-10-01", bis: "2026-12-31" };
+    const stand = (tage: string[], zeitraum = jahr2026) => {
+      const { status: s, letzteRechnung } = kundenStatus(tage, zeitraum, heute, 3);
+      return [s, letzteRechnung];
+    };
+
+    it("nur künftige: neu mit ihrem Datum, im laufenden wie im künftigen Zeitraum, schon ab morgen", () => {
+      expect(stand(["2026-12-20"])).toEqual(["neu", "2026-12-20"]);
+      expect(stand(["2026-12-20"], q4)).toEqual(["neu", "2026-12-20"]);
+      expect(stand(["2026-07-11"])).toEqual(["neu", "2026-07-11"]);
+      expect(stand(["2026-12-31"])).toEqual(["neu", "2026-12-31"]);
+      expect(stand(["2026-09-30", "2026-12-20"], q3)).toEqual(["neu", "2026-09-30"]);
+    });
+
+    it("nur künftige, die erste vor dem Zeitraum: nicht neu", () => {
+      expect(stand(["2026-08-20", "2026-11-10"], q4)).toEqual(["aktiv", "2026-11-10"]);
+      expect(stand(["2026-08-15", "2026-09-15", "2026-10-15"], q4)).toEqual(["wiederkehrend", "2026-10-15"]);
+    });
+
+    it("mehrere künftige, die neueste zuerst wie aus der Datenbank: dasselbe Ergebnis", () => {
+      expect(stand(["2026-12-20", "2026-09-30"])).toEqual(["neu", "2026-12-20"]);
+      expect(stand(["2026-11-10", "2026-08-20"], q4)).toEqual(["aktiv", "2026-11-10"]);
+    });
+
+    it("nach dem Ende des Zeitraums zählt keine, auch nicht in einem vergangenen", () => {
+      expect(stand(["2027-01-01"])).toEqual(["aktiv", null]);
+      expect(stand(["2026-04-01"], q1)).toEqual(["aktiv", null]);
+    });
+
+    it("neben einer Rechnung bis heute zählt eine künftige noch nicht: ein, zwei und regelmäßige", () => {
+      expect(stand(["2026-02-10", "2026-12-20"])).toEqual(["neu", "2026-02-10"]);
+      expect(stand(["2026-02-10", "2026-12-20"], q4)).toEqual(["aktiv", "2026-02-10"]);
+      expect(stand(["2026-02-10", "2026-05-10", "2026-12-20"])).toEqual(["neu", "2026-05-10"]);
+      expect(stand(["2026-07-10", "2026-07-11"])).toEqual(["neu", "2026-07-10"]);
+      expect(stand(["2026-04-15", "2026-05-15", "2026-06-15", "2026-12-20"], q4)).toEqual(["wiederkehrend", "2026-06-15"]);
+    });
+
+    it("eine künftige weckt einen eingeschlafenen Kunden erst an ihrem Tag", () => {
+      expect(stand([...bisMaerz, "2026-12-20"])).toEqual(["eingeschlafen", "2026-03-15"]);
+      expect(stand(["2025-08-15", "2025-09-15", "2025-10-15", "2026-12-01"])).toEqual(["eingeschlafen", "2025-10-15"]);
+      expect(kundenStatus([...bisMaerz, "2026-12-20"], jahr2026, "2026-12-20", 3)).toEqual({ status: "neu", letzteRechnung: "2026-12-20" });
+    });
   });
 });

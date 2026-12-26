@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ANONYMOUS, SESSION } from "./daten.ts";
 import { axeVerstoesse, bestaetigen, kundeWaehlen } from "./einrichtung.ts";
+import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { gehe } from "./warten.ts";
 
@@ -19,6 +20,7 @@ test("Einladung als „Angebote und Rechnungen“: Verkauf ja, Buchhaltung nein"
   await owner.getByRole("combobox", { name: "Rolle" }).click();
   await owner.getByRole("option", { name: "Angebote und Rechnungen" }).click();
   await owner.getByLabel("Bezeichnung").fill(LEITUNG.name);
+  await sitzungAuffrischen();
   await owner.getByRole("button", { name: "Einladungslink erzeugen" }).click();
   const link = owner.getByRole("textbox", { name: /Einladungslink für/ });
   await expect(link).toHaveValue(/\/einladung\//);
@@ -75,6 +77,8 @@ test("Einladung als „Angebote und Rechnungen“: Verkauf ja, Buchhaltung nein"
   await expect(page.getByRole("link", { name: /Entwurf/ }).first()).toBeVisible();
   // Offen, Überfällig und Erledigt blieben für „vertrieb“ immer leer
   await expect(page.getByRole("navigation", { name: "Filter" })).toHaveCount(0);
+  // Entwürfe gehören nicht in die ZIP der Liste (#4059)
+  await expect(page.getByRole("link", { name: /Als ZIP herunterladen/ })).toHaveCount(0);
 
   // Die Buchhaltung bleibt zu
   for (const path of ["/belege", "/bank", "/einstellungen", "/kontakte", "/"]) {

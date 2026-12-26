@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { ANONYMOUS, firstLink, SESSION, USER, YEAR } from "./daten.ts";
+import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { gehe, warteAufHydrierung } from "./warten.ts";
 
 /*
@@ -23,6 +24,7 @@ async function axe(p: Page) {
 async function invite(owner: Page, label: string): Promise<string> {
   await gehe(owner, "/einstellungen?bereich=sicherheit");
   await owner.getByLabel("Bezeichnung").fill(label);
+  await sitzungAuffrischen();
   await owner.getByRole("button", { name: "Einladungslink erzeugen" }).click();
   const link = owner.getByRole("textbox", { name: /Einladungslink für/ });
   await expect(link).toHaveValue(/\/einladung\//);
@@ -182,10 +184,11 @@ test("Einladung, lesen ja, ändern nein, sperren", async ({ page: owner, browser
   await expect(owner.getByRole("button", { name: "Zurückziehen" }).first()).toBeVisible();
 
   // Der Inhaber sieht die Anmeldung und sperrt den Zugang; die Sitzung endet sofort
-  // Die Zeile des Kontos, nicht die der eingelösten Einladung darunter
-  const row = owner.locator(".history-row", { hasText: KANZLEI.email }).filter({ hasText: "Steuerberatung" });
+  // Die Zeile des Kontos, nicht die der eingelösten Einladung darunter: Nur sie hat das Menü
+  const aktionen = owner.getByRole("button", { name: `Aktionen für ${KANZLEI.name}` });
+  const row = owner.locator(".history-row", { hasText: KANZLEI.email }).filter({ has: aktionen });
+  await expect(row).toContainText("Steuerberatung");
   await expect(row).toContainText("zuletzt angemeldet");
-  const aktionen = row.getByRole("button", { name: `Aktionen für ${KANZLEI.name}` });
   await aktionen.click();
   await row.getByRole("menuitem", { name: "Sperren" }).click();
   await expect(row).toContainText("Gesperrt");

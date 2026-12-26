@@ -254,6 +254,13 @@ export interface EuerAusJournal {
   zeilen: Partial<Record<EuerLineKey, Cents>>;
   /** Je Konto und betroffener Zeile ein Hinweis, auch bei mehreren Zahlungen. */
   importHinweise?: Map<string, EuerLineKey>;
+  /**
+   * Was die Gegenprobe nach der DATEV-Formel bei vorgetragenen Rechnungen weglässt: gegen den Saldenvortrag nachgebuchte
+   * Erlöse und durchlaufende Posten (euer-vortrag.ts). Dort zählt nur das Geld, das für die Rechnung eingeht.
+   */
+  importOhneGegenprobe?: Cents;
+  /** Erlöse aus dem Import vom Tag des Saldenvortrags, die eine vorgetragene Rechnung doppelt zählen können */
+  importVomVortragstag?: Cents;
   /** Gesondert gebuchte EU-Umsatzsteuer in den Einnahmen, die in den monatlichen Nettowerten entfällt. */
   importEuUst?: Cents;
   /** Im Inland nicht steuerbarer Anteil aus Importen, in Zeile 12 enthalten und in Zeile 13 nachrichtlich. */

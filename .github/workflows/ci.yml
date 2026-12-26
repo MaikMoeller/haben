@@ -361,6 +361,10 @@ jobs:
           E2E_APP_DATABASE_URL: postgres://haben_e2e_app:erfundenes-e2e-passwort@${{ env.DB_HOST }}:5432/haben_e2e
           # Der gebaute Server statt des Entwicklungsservers
           E2E_SERVER_COMMAND: bun .output/server/index.mjs
+      # Einmal je Lauf genügt, der Build ist in allen Teilen derselbe; nach den Tests, damit deren Ergebnis nicht fehlt
+      - name: Code beim Start
+        if: ${{ !cancelled() && matrix.teil == 1 }}
+        run: bun scripts/startcode/pruefen.ts
       # Budget je Teil 5 Minuten (docs/entwicklung.md, Tests): ab 4:30 eine Warnung, kein Fehlschlag
       - name: Dauer des Teils
         if: always() && env.E2E_START != ''
@@ -686,6 +690,14 @@ jobs:
           docker tag haben:ci "tristanteu/haben:$version"
           for i in db backup; do docker pull -q "tristanteu/haben-$i:latest"; docker tag "tristanteu/haben-$i:latest" "tristanteu/haben-$i:$version"; done
           docker tag haben-firmenportal:ci tristanteu/haben:latest
+          # Auf manchen Runnern lauscht `outbound-proxy` auf 127.0.0.2:443, dann scheitert 0.0.0.0:443 des gemeinsamen
+          # Caddy. Nur in diesem Test bindet er 443 an 127.0.0.1: eigene Override-Datei über COMPOSE_FILE in proxy/.env
+          # (compose.override.yml schreibt `neu` jedes Mal neu); das Werkzeug legt seine Dateien daneben an wie sonst
+          sudo ss -Hatunp '( sport = :80 or sport = :443 )'
+          mkdir -p "$HABEN_INSTANZEN/proxy"
+          printf 'services:\n  caddy:\n    ports: !override ["80:80", "127.0.0.1:443:443", "127.0.0.1:443:443/udp"]\n' \
+            > "$HABEN_INSTANZEN/proxy/compose.ci.yml"
+          echo COMPOSE_FILE=compose.yml:compose.override.yml:compose.ci.yml > "$HABEN_INSTANZEN/proxy/.env"
           bun deploy/instanzen/haben-instanzen.ts neu firma1 firma1.haben.test --version "$version"
           bilder="$(cd "$HABEN_INSTANZEN/firma1" && docker compose --profile '*' config --images)"
           test -z "$(echo "$bilder" | grep -E ':latest$|^caddy:2$')"
@@ -697,6 +709,8 @@ jobs:
           # `|| true`: Die Schleife erbt `bash -e`; ohne es beendet ein einziger Timeout sie still, und `kill` scheitert,
           # statt dass die 000 unten in der Auswertung als Aussetzer auffällt
           caddy_id="$(cd "$HABEN_INSTANZEN/proxy" && docker compose ps -q caddy)"
+          # Die Override-Datei von oben wirkt
+          test "$(cd "$HABEN_INSTANZEN/proxy" && docker compose port caddy 443)" = 127.0.0.1:443
           (set +x; while :; do curl -s -o /dev/null -m 2 -w '%{http_code}\n' -H 'Host: firma1.haben.test' http://127.0.0.1/ || true; sleep 0.1; done) > "$RUNNER_TEMP/antworten.txt" &
           schleife=$!
           bun deploy/instanzen/haben-instanzen.ts neu firma2 firma2.haben.test --version "$version"
@@ -869,6 +883,8 @@ jobs:
           test "$(docker compose exec -T db psql -U haben -d haben -Atc 'SELECT x FROM t')" = vorher
           docker compose run --rm --no-deps -T --entrypoint sh restore -c \
             'test "$(cat /belege/ab/cd)" = beleg && test "$(stat -c %u:%g /belege/ab/cd)" = 1000:1000'
+      - name: Prüfwerte älterer Stände vergleichen
+        run: bash tests/backup-pruefwert.sh
       - if: failure()
         run: docker compose logs
 

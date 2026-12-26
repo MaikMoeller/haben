@@ -275,6 +275,28 @@ function credentials(data: z.output<typeof mailSettingsSchema>, existing: Awaite
   return { ...base, graphThumbprint: certificate.thumbprint, ciphertext: encrypt(new TextEncoder().encode(certificate.privateKeyPem)) };
 }
 
+/**
+ * Ob die Eingabe den Zugang ändert: anderer Server, Benutzer, Tenant oder anderes Postfach, oder ein neu eingegebenes Geheimnis.
+ * Bei Graph ohne eigenes Postfach bestimmt die Absenderadresse das Postfach.
+ */
+export async function mailTargetChanged(input: MailSettingsInput): Promise<boolean> {
+  if (env().HABEN_MAIL_FROM) return false;
+  const data = mailSettingsSchema.parse(input);
+  const existing = await loadMailSettings();
+  if (existing?.transport !== data.transport) return true;
+  if (data.transport === "smtp")
+    return (
+      Boolean(data.password) ||
+      (["host", "port", "secure", "username"] as const).some((key) => existing[key] !== data[key]) ||
+      (existing.imapHost ?? "") !== data.imapHost
+    );
+  return (
+    Boolean(data.clientSecret || data.certificatePem || data.privateKeyPem) ||
+    (["graphTenantId", "graphClientId", "graphAuth"] as const).some((key) => existing[key] !== data[key]) ||
+    (existing.graphMailbox || existing.fromAddress) !== (data.graphMailbox || data.fromAddress)
+  );
+}
+
 export async function saveMailSettings(actor: string, input: MailSettingsInput): Promise<void> {
   if (env().HABEN_MAIL_FROM) throw new MailError(MANAGED);
   const data = mailSettingsSchema.parse(input);

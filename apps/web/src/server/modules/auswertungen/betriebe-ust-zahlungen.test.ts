@@ -11,8 +11,8 @@ import { kleinunternehmerStand } from "./test-umsatz-stand.ts";
  * unabhängig von den Buchungen festliegt. Die erwarteten Werte sind von Hand aus den Beträgen gerechnet, nicht aus der Auswertung.
  */
 
-/** Zählt die Aufrufe von betriebeUmsatzsteuer (der ganze Bericht) und von kennzahlenJeKost1 je Zeitraum (das Journal je KOST1) */
-const aufrufe = { betriebeUmsatzsteuer: 0, kennzahlenJeKost1: new Map<string, number>() };
+/** Zählt die Aufrufe von betriebeUmsatzsteuer (der ganze Bericht), von kennzahlenJeKost1 (das Journal eines Zeitraums) und die Jahre, die steuerJeKost1ImJahr liest */
+const aufrufe = { betriebeUmsatzsteuer: 0, kennzahlenJeKost1: 0, steuerJeKost1ImJahr: [] as number[] };
 vi.mock("./betriebe-umsatzsteuer.ts", async (importOriginal) => {
   const original = await importOriginal<typeof import("./betriebe-umsatzsteuer.ts")>();
   return {
@@ -28,9 +28,12 @@ vi.mock("../umsatzsteuer/vat-journal.ts", async (importOriginal) => {
   return {
     ...original,
     kennzahlenJeKost1: (...args: Parameters<typeof original.kennzahlenJeKost1>) => {
-      const zeitraum = `${args[0].year}-${args[0].month}`;
-      aufrufe.kennzahlenJeKost1.set(zeitraum, (aufrufe.kennzahlenJeKost1.get(zeitraum) ?? 0) + 1);
+      aufrufe.kennzahlenJeKost1++;
       return original.kennzahlenJeKost1(...args);
+    },
+    steuerJeKost1ImJahr: (...args: Parameters<typeof original.steuerJeKost1ImJahr>) => {
+      aufrufe.steuerJeKost1ImJahr.push(args[0]);
+      return original.steuerJeKost1ImJahr(...args);
     },
   };
 });
@@ -475,7 +478,7 @@ describe.skipIf(!testDatabaseUrl)("Zahlungen ans Finanzamt je Betrieb (Postgres,
     expect(summe(r2027)).toBe(await euerSaldo(2027));
   });
 
-  it("Leistung: Dauerfristverlängerung mit Sondervorauszahlung in zwei Jahren, betriebeUmsatzsteuer nur für die 12 Zeiträume des angezeigten Jahres, kennzahlenJeKost1 je Zeitraum einmal", async () => {
+  it("Leistung: Dauerfristverlängerung mit Sondervorauszahlung in zwei Jahren, das Journal je Jahr einmal, betriebeUmsatzsteuer für keinen Zeitraum", async () => {
     await reset("SKR03", "soll");
     await rechnung("2025-12-10", 100_000, "BER");
     await rechnung("2025-12-11", 300_000, "PV");
@@ -487,16 +490,18 @@ describe.skipIf(!testDatabaseUrl)("Zahlungen ans Finanzamt je Betrieb (Postgres,
     await zahlung(await vermerkt(2026, 12, -12_500, 60_000), "2027-02-08", 12_500);
     await sondervorauszahlung(2027, "2027-02-09", 40_000);
     aufrufe.betriebeUmsatzsteuer = 0;
-    aufrufe.kennzahlenJeKost1.clear();
+    aufrufe.kennzahlenJeKost1 = 0;
+    aufrufe.steuerJeKost1ImJahr = [];
     const r = await ergebnis(2027);
     expect(summe(r)).toBe(await euerSaldo(2027));
-    // Der ganze Bericht nur für 2027 (zwölf Monate); 2025 und 2026 liest Haben nur als Zahllast je Betrieb aus dem Journal je KOST1
-    expect(aufrufe.betriebeUmsatzsteuer).toBeLessThanOrEqual(12);
-    expect([...aufrufe.kennzahlenJeKost1.values()].filter((n) => n > 1)).toEqual([]);
+    // 2027 angezeigt, 2026 für Dezember und die Sondervorauszahlung 2027, 2025 für die Sondervorauszahlung 2026 (#3925)
+    expect(aufrufe.steuerJeKost1ImJahr.toSorted()).toEqual([2025, 2026, 2027]);
+    expect(aufrufe.betriebeUmsatzsteuer).toBe(0);
+    expect(aufrufe.kennzahlenJeKost1).toBe(0);
   });
 
-  // Review Runde 2: Andere Jahre als das angezeigte liest Haben über zahllastJeBetrieb, nicht über den ganzen Bericht. Die Versteuerung
-  // wirkt in kennzahlenJeKost1 nur auf Bemessungsgrundlagen, nicht auf die Zahllast; der Test hält die Gleichwertigkeit fest.
+  // Die Zahllast kommt aus zahllastJeBetrieb, nicht aus dem ganzen Bericht. Die Versteuerung wirkt im Journal nur auf
+  // Bemessungsgrundlagen, nicht auf die Zahllast; der Test hält die Gleichwertigkeit fest (mehr Fälle in betriebe-zahllast.test.ts).
   it("Gleichwertigkeit: Vorjahr nach Ist und vierteljährlich, Jahr nach Soll und monatlich, Betrieb neu im Jahr: je Zeitraum dieselbe Zahllast wie im ganzen Bericht", async () => {
     await reset("SKR03", "ist");
     await sql.begin(async (tx) => {
@@ -531,20 +536,18 @@ describe.skipIf(!testDatabaseUrl)("Zahlungen ans Finanzamt je Betrieb (Postgres,
     expect(zeile(r, "Photovoltaik")).toEqual({ gezahlt: 0, erstattet: 0 });
     expect(zeile(r, "Lehre")).toEqual({ gezahlt: 190, erstattet: 0 });
     expect(summe(r)).toBe(await euerSaldo(2026));
-    // Gleichwertigkeit: je Zeitraum beider Jahre und Betrieb außer dem Rückfall-Betrieb dieselbe Zahllast wie im ganzen Bericht
+    // Gleichwertigkeit: je Zeitraum beider Jahre und Betrieb dieselbe Zahllast wie im ganzen Bericht
     const bericht = await import("./betriebe-umsatzsteuer.ts");
-    const billig = await bericht.zahllastJeBetrieb();
+    const rueckfall = r.betriebe.find((b) => b.isFallback)!.gruppe;
+    const zahllast = await bericht.zahllastJeBetrieb(rueckfall);
     const zeitraeume = [41, 42, 43, 44].map((month) => ({ year: 2025, month })).concat([...Array(12).keys()].map((m) => ({ year: 2026, month: m + 1 })));
     for (const period of zeitraeume) {
       const voll = (await bericht.betriebeUmsatzsteuer(period))!;
-      const je = await billig(period);
-      expect([...je.keys()].sort()).toEqual(
-        voll.gruppen
-          .filter((g) => r.betriebe.some((b) => b.gruppe === g.gruppe && !b.isFallback))
-          .map((g) => g.gruppe)
-          .sort(),
-      );
-      for (const [b, z] of je) expect([period, b, z]).toEqual([period, b, voll.gruppen.find((g) => g.gruppe === b)!.zahllast]);
+      const je = await zahllast(period);
+      for (const { gruppe } of r.betriebe) {
+        const eigene = voll.gruppen.filter((g) => g.gruppe === gruppe || (gruppe === rueckfall && ["ohneBetrieb", "ohneKost1"].includes(g.gruppe)));
+        expect([period, gruppe, je.get(gruppe) ?? 0]).toEqual([period, gruppe, eigene.reduce((s, g) => s + g.zahllast, 0)]);
+      }
     }
   });
 

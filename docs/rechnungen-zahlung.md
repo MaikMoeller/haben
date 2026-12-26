@@ -94,12 +94,13 @@ Im Rechnungseditor stellst du die **Zahlungsart** auf **SEPA-Lastschrift**; das 
 
 ### Sammeldatei für die Bank
 
-Unter **Verkauf › Lastschriften** stehen alle festgeschriebenen, offenen Rechnungen mit Zahlungsart Lastschrift, die noch in keiner Datei waren. Du wählst das **Konto, auf das das Geld kommt** (Gläubigerkonto), und die Rechnungen und lädst mit **Lastschriftdatei erzeugen** eine SEPA-Datei (pain.008, nach dem [DFÜ-Abkommen](https://www.ebics.de/de/datenformate/gueltige-version) der Deutschen Kreditwirtschaft) herunter, die du im Online-Banking hochlädst.
+Unter **Verkauf › Lastschriften** stehen alle festgeschriebenen, offenen Rechnungen mit Zahlungsart Lastschrift, die in keiner Datei stehen (nach einer [Rücklastschrift](bank.md#lastschriften-aus-haben) wieder). Du wählst das **Konto, auf das das Geld kommt** (Gläubigerkonto), und die Rechnungen und lädst mit **Lastschriftdatei erzeugen** eine oder mehrere SEPA-Dateien (pain.008, nach dem [DFÜ-Abkommen](https://www.ebics.de/de/datenformate/gueltige-version) der Deutschen Kreditwirtschaft) herunter, die du alle im Online-Banking hochlädst. Vor dem Erzeugen fragt Haben nach und nennt Zahl und Summe der Lastschriften, das Konto und die Zahl der Dateien.
 
 - **Einzugstag** ist die Fälligkeit der Rechnung, frühestens der zweite Bankgeschäftstag (TARGET) nach heute. Hat deine Bank eine frühere Annahmeschlusszeit, lade die Datei entsprechend früher hoch.
 - **Frühestens 14 Kalendertage vor Fälligkeit** lässt sich eine Lastschrift einreichen; spätere Rechnungen stehen mit dem Tag in der Liste, ab dem sie gehen.
 - Die Bank schreibt jeden Sammler als eine Summe gut; der Bankabgleich teilt sie auf die Rechnungen auf. Im Verwendungszweck steht „Rechnung“ und die Nummer.
-- Basis- und Firmenlastschriften (CORE und B2B) erzeugst du in getrennten Dateien.
+- Die Liste lässt sich nach Einzugstag und Verfahren filtern. **Alle auswählen** nimmt nur die gezeigten Rechnungen, und nur sie gehen in die Datei.
+- Basis- und Firmenlastschriften (CORE und B2B) kommen in getrennte Dateien, ebenso je höchstens 500 Lastschriften, weil manche Banken nicht mehr annehmen (etwa die [Deutsche Bank über HBCI/FinTS](https://www.deutsche-bank.de/pk/konto-und-karte/services/hbci-fints.html), die [Commerzbank beim Hochladen](https://www.commerzbank.de/hilfe/online-banking-login-zugang/online-banking-sepa-datei-hochladen/) nimmt 999). Auf einmal gehen bis zu 10.000 Rechnungen.
 - Das Mandat muss am Einzugstag gelten. Jede Lastschrift zählt als Einzug für den [Verfall nach 36 Monaten](kontakte.md#sepa-lastschriftmandate), auch wenn sie zurückkommt.
 - Lastschriften gehen nur von Konten im EWR.
 
@@ -146,8 +147,17 @@ Die Karte **Forderung** zeigt den Gesamtbetrag. Oben rechts im Kopf, am Handy in
 
 Eine erstellte Mahnung ist wie ein verschicktes Schreiben unveränderlich; eine falsche ersetzt du durch eine neue.
 
-Auf der Seite der Rechnung stehen alle Mahnungen mit Link zum PDF, bei überfälligen Rechnungen auch der Knopf für die nächste Stufe.
+Auf der Seite der Rechnung stehen alle Mahnungen mit Link zum PDF, bei überfälligen, nicht [ausgenommenen](#vom-mahnen-ausnehmen) Rechnungen auch der Knopf für die nächste Stufe.
 
 **Gebühren und Zinsen buchen:** Sie sind keine Rechnung und erhöhen nicht die Forderung. Zahlt der Kunde mehr als die Rechnung, ordnest du im Bankabgleich die Rechnung und den Rest als **Mahngebühren und Verzugszinsen** zu. Gebucht wird Bank an 2650 bzw. 7100 „Sonstige Zinsen und ähnliche Erträge“, ohne Umsatzsteuer (Schadensersatz, kein Entgelt). Zur Zuordnung in der EÜR siehe [Bruttomethode](auswertungen.md#bruttomethode). Hat der Kunde nur zu viel überwiesen und bekommt es zurück, ist der Rest eine [Überzahlung](bank.md#überzahlung-eines-kunden).
 
 Jede Mahnung lässt sich auf der Seite der Rechnung **per E-Mail** schicken, mit dem PDF der Mahnung im Anhang (siehe [Per E-Mail versenden](rechnungen.md#per-e-mail-versenden)).
+
+### Vom Mahnen ausnehmen
+
+Beanstandet der Kunde eine Rechnung oder hat er die Zahlung zugesagt, nimmst du sie vom Mahnen aus: in der Liste im Menü **⋯** der Zeile oder auf der Seite der überfälligen Rechnung mit **Nicht mahnen bis …**, mit Datum und kurzem Grund.
+
+- Die Rechnung bleibt offen und überfällig und zählt überall weiter mit. Gebucht wird nichts, die Voranmeldung ändert sich nicht.
+- Bis einschließlich des Datums steht sie im Mahnwesen unter **Vom Mahnen ausgenommen**, mit Datum und Grund statt der letzten Mahnung. Es entsteht keine Mahnung, auch nicht als Entwurf oder über die [REST-API](api-mahnen.md), und eine vorhandene geht nicht per E-Mail hinaus.
+- Am Tag danach ist sie von selbst wieder dabei. **Aufheben** geht jederzeit.
+- Der Grund ist nur intern und steht auf keinem Schreiben. Setzen und Aufheben stehen im Änderungsprotokoll.

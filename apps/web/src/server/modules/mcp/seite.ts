@@ -5,6 +5,11 @@ import { z } from "zod";
  * limit und offset in der Antwort (#1518). Die Liste selbst behält den Namen, den das Werkzeug ihr gibt.
  */
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: Steuerzeichen sind hier gesucht, ein Nullzeichen nimmt PostgreSQL nicht an
+const OHNE_STEUERZEICHEN = /^[^\u0000-\u001f\u007f]*$/;
+
+export const suchbegriff = z.string().max(100).regex(OHNE_STEUERZEICHEN, "Suchbegriff ohne Steuerzeichen").trim();
+
 export const limitSchema = z.number().int().min(1).max(200).default(50).describe("Höchstens so viele Einträge (Standard 50)");
 export const offsetSchema = z.number().int().min(0).default(0).describe("So viele Einträge überspringen; weiter, bis offset + limit total erreicht");
 

@@ -337,4 +337,15 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner am Kontakt (Postgres, #424)",
     // Der zweite Vorgang kommt danach: Er speichert Jonas ohne Standard, Mara bekommt ihn nicht zurück
     expect(await standard()).toEqual([]);
   });
+
+  it("Standard: eine neue Person verklemmt sich nicht mit einem Export, der dem Kontakt seine Nummer gibt (#4049)", async () => {
+    const { vergibPersonenkonten } = await import("./personenkonten-vergabe.ts");
+    const fehler = await sperrtest(sql).gleichzeitig(
+      (halter) => halter`select id from company where id = 1 for update`,
+      () => vergibPersonenkonten(actor, [{ contactId, rolle: "debitor" }]),
+      () => persons.createContactPerson(actor, contactId, person({ isDefault: true })),
+    );
+    expect(fehler).toEqual([]);
+    expect((await persons.listContactPersons(contactId)).map((p) => [p.name, p.isDefault])).toEqual([["Mara Beispiel", true]]);
+  });
 });

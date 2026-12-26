@@ -1,6 +1,6 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { leeren, ohneTrigger, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
 const absender = "versand@betreiber.example";
@@ -85,7 +85,7 @@ describe.skipIf(!testDatabaseUrl)("Blindkopie bei Mahnung und Angebot mit dem Zu
     expect((await senden()).ok).toBe(true);
     expect(sent[0]).toMatchObject({ to: mail.to, bcc: inhaber });
     // Wie bei SSO: kein lokaler Inhaber, keine Antwortadresse
-    await sql`update "user" set locked_at = now()`;
+    await ohneTrigger(sql, (tx) => tx`update "user" set locked_at = now()`);
     try {
       expect(await entwurf()).toMatchObject({ configured: true, copyPossible: false });
       expect((await senden()).ok).toBe(true);

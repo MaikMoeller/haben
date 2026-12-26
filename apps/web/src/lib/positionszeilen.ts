@@ -22,7 +22,7 @@ export interface GliederungsStand {
  * Eine Hauptposition kommt hinter ihre Alternativen, damit diese beim Original bleiben. Überschriften, Textzeilen und
  * Zwischensummen bleiben an ihren Positionen, auch wenn man die Kopie später wieder entfernt.
  */
-export function duplizierePosition<L extends GliederungsStand & { key: number; confirmationPosition?: number | null }>(
+export function duplizierePosition<L extends GliederungsStand & { key: number; confirmationPosition?: number | null; deliveryNoteId?: string | null }>(
   lines: L[],
   key: number,
   neuerKey: number,
@@ -43,6 +43,7 @@ export function duplizierePosition<L extends GliederungsStand & { key: number; c
   const kopie = { ...original, key: neuerKey, heading: null, subtotalAfter: false };
   if (kopie.textAfter != null) kopie.textAfter = null;
   if (kopie.confirmationPosition != null) kopie.confirmationPosition = null;
+  if (kopie.deliveryNoteId) kopie.deliveryNoteId = null;
   return [...lines.slice(0, stelle), kopie, ...lines.slice(stelle)];
 }
 

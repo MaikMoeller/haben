@@ -99,6 +99,20 @@ export async function archiveTargetSummary() {
 }
 
 /**
+ * Ob Rechnungen danach woanders landen: andere Adresse, Anmeldung oder Zusatzfelder. Bei gleicher Adresse kann eine andere
+ * Kopfzeile zu einem anderen Konto desselben Archivs gehören.
+ */
+export async function archiveTargetChanged(input: ArchiveTargetInput): Promise<boolean> {
+  const data = archiveTargetSchema.parse(input);
+  const existing = await loadArchiveTarget();
+  if (!existing) return true;
+  const felder = (liste: { name: string; value: string }[]) => JSON.stringify(liste.map(({ name, value }) => [name, value]));
+  return (
+    existing.url !== data.url || (existing.headerName ?? "") !== data.headerName || Boolean(data.headerValue) || felder(existing.fields) !== felder(data.fields)
+  );
+}
+
+/**
  * Speichert das Ziel. Mit neuer Adresse beginnt `since` neu: Haben schickt nur, was ab dann festgeschrieben wird, nicht
  * den ganzen Bestand an eine Adresse, die ihn vielleicht nicht erwartet. Aus- und Wiedereinschalten lässt `since`
  * stehen, damit auch die Rechnungen aus der Pause ins Archiv gehen. Fehlversuche an die Adresse beginnen von vorn,

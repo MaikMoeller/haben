@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { freshLogin } from "../../frische-anmeldung.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 /*
@@ -96,13 +97,13 @@ describe.skipIf(!testDatabaseUrl)("Zugang zum OAuth-Weg (Postgres)", () => {
     };
     const now = Date.now();
     const vor = (minuten: number) => ({ id: actor, signedInAt: new Date(now - minuten * 60_000) });
-    expect(mcp.freshLogin(vor(4).signedInAt, now)).toBe(true);
-    expect(mcp.freshLogin(vor(6).signedInAt, now)).toBe(false);
+    expect(freshLogin(vor(4).signedInAt, now)).toBe(true);
+    expect(freshLogin(vor(6).signedInAt, now)).toBe(false);
 
-    await expect(mcp.decideAuthorization(authorizeParams(client.client_id), vor(6), true, now)).rejects.toThrow(/erneut anmelden/);
-    const denied = new URL(await mcp.decideAuthorization(authorizeParams(client.client_id), vor(60), false, now));
+    await expect(mcp.decideAuthorization(authorizeParams(client.client_id), vor(6), true, [], now)).rejects.toThrow(/erneut anmelden/);
+    const denied = new URL(await mcp.decideAuthorization(authorizeParams(client.client_id), vor(60), false, [], now));
     expect(denied.searchParams.get("error")).toBe("access_denied");
-    const approved = new URL(await mcp.decideAuthorization(authorizeParams(client.client_id), vor(4), true, now));
+    const approved = new URL(await mcp.decideAuthorization(authorizeParams(client.client_id), vor(4), true, [], now));
     expect(approved.searchParams.get("code")).toBeTruthy();
   });
 });

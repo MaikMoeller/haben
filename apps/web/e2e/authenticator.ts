@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
 import { USER } from "./daten.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
-import { gehe } from "./warten.ts";
+import { gehe, warteAufHydrierung } from "./warten.ts";
 
 /** Gegenprobe nach RFC 6238 ohne den Generator der Auth-Bibliothek. */
 function totp(secret: string) {
@@ -108,6 +108,7 @@ export async function authenticatorPruefen(page: Page, password: string) {
   await card.getByRole("button", { name: "Authenticator entfernen" }).click();
   await page.getByRole("dialog", { name: "Authenticator entfernen?" }).getByRole("button", { name: "Authenticator entfernen" }).click();
   await expect(page).toHaveURL(/\/login/);
+  await warteAufHydrierung(page);
   await cdp.send("WebAuthn.setAutomaticPresenceSimulation", { authenticatorId, enabled: true });
   await page.getByRole("button", { name: "Mit Passkey anmelden" }).click();
   await expect(page).not.toHaveURL(/\/login/);

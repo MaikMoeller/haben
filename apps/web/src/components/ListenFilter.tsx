@@ -1,21 +1,31 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { z } from "zod/mini";
 import { offenerEntwurf, suchziel, type Textfilter } from "../lib/suchziel.ts";
 import { Field } from "./Field.tsx";
 
 /**
  * Filter über einer Liste (DESIGN.md › Filter über Listen): eine Zeile mit Suchfeld, Chips für Zustände, weiteren
  * Filtern und rechts dem Zähler. `role="search"` macht sie zum Orientierungspunkt; der Zähler ist eine Statusmeldung,
- * damit ein Screenreader nach dem Tippen hört, wie viele Einträge noch passen.
+ * damit ein Screenreader nach dem Tippen hört, wie viele Einträge noch passen. `aktion` gilt für alle gezeigten Einträge
+ * und steht neben ihrer Zahl, etwa „Als ZIP herunterladen (14)“ (`ListeAlsZip`).
  */
-export function FilterLeiste({ label, zaehler, children }: { label: string; zaehler: string; children: ReactNode }) {
+export function FilterLeiste({ label, zaehler, aktion, children }: { label: string; zaehler: string; aktion?: ReactNode; children: ReactNode }) {
+  const zahl = (
+    <p className="filter-zaehler" role="status">
+      {zaehler}
+    </p>
+  );
   return (
     <div className="filter-leiste" role="search" aria-label={label}>
       {children}
-      <p className="filter-zaehler" role="status">
-        {zaehler}
-      </p>
+      {aktion ? (
+        <div className="filter-ende">
+          {zahl}
+          {aktion}
+        </div>
+      ) : (
+        zahl
+      )}
     </div>
   );
 }
@@ -42,12 +52,6 @@ export function FilterSuche({
     </Field>
   );
 }
-
-/**
- * Text eines Filters in der Adresse (`suche`, `konto`): Der Router liest `?konto=1200` als Zahl, wenn jemand die
- * Adresse von Hand schreibt oder ein Link sie so baut; sie gilt dann als Text, statt die Seite scheitern zu lassen.
- */
-export const textInAdresse = (pruefung: z.ZodMiniString<string>) => z.pipe(z.pipe(z.union([z.string(), z.number()]), z.transform(String)), pruefung);
 
 /** „9 Buchungen“, gefiltert „3 von 9 Buchungen“; nach „von“ der Dativ, wo er anders lautet („3 von 9 Belegen“) */
 export function zaehlerText(gezeigt: number, gesamt: number, [einzahl, mehrzahl, mehrzahlDativ = mehrzahl]: readonly [string, string, string?]): string {

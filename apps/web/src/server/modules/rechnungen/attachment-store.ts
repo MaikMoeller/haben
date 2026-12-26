@@ -10,7 +10,7 @@ import { MAX_INVOICE_ATTACHMENTS } from "./attachment-limit.ts";
 import { draftVersion } from "./draft-version.ts";
 
 /**
- * Zusätzliche PDF-Anhänge an Rechnungen (#272) und Angeboten (#415), einmal gebaut: Prüfung der Datei, Dateiname,
+ * Zusätzliche PDF-Anhänge an Rechnungen (#272), Angeboten (#415) und Vorlagen wiederkehrender Rechnungen (#2165), einmal gebaut: Prüfung der Datei, Dateiname,
  * Ablage unter SHA-256 mit Sperre auf den Hash, Auswahl für die E-Mail. Was je Belegart anders ist (Tabelle, Spalte des
  * Belegs, Sperre des Entwurfs, Fehlerart, Wortlaut), kommt als Beschreibung herein. Die Sperre nach dem Festschreiben
  * liegt in der Datenbank (invoice_attachments_locked in 0125, quote_attachments_locked in 0164).
@@ -21,16 +21,16 @@ export { attachmentFileIssue, attachmentFileProblem, attachmentFilename, storeAt
 export type Attachment = { id: string; filename: string; size: number; sha256: string; createdAt: Date };
 export type MailAttachment = { filename: string; content: Buffer; contentType: string };
 
-type AttachmentTable = typeof schema.invoiceAttachments | typeof schema.quoteAttachments;
+type AttachmentTable = typeof schema.invoiceAttachments | typeof schema.quoteAttachments | typeof schema.recurringInvoiceAttachments;
 
 export interface AttachmentOwner {
-  /** Belegart für den Stand des Entwurfs (draft-version.ts) */
-  kind: "rechnung" | "angebot";
+  /** Belegart für den Stand des Entwurfs (draft-version.ts); null = ohne Stand (Vorlage) */
+  kind: "rechnung" | "angebot" | null;
   table: AttachmentTable;
   /** Spalte mit dem Beleg, an dem der Anhang hängt */
   owner: AnyPgColumn;
   /** Werte einer neuen Zeile für den Beleg */
-  ownerValues: (ownerId: string) => Record<string, string>;
+  ownerValues: (ownerId: string) => Record<string, string | boolean>;
   /** Sperrt den Entwurf für die Transaktion; wirft, wenn es keiner (mehr) ist */
   lockDraft: (tx: Tx, ownerId: string) => Promise<unknown>;
   fail: (message: string) => Error;
@@ -46,6 +46,18 @@ export async function unusedFiles(tx: Tx, hashes: string[]): Promise<string[]> {
   for (const sha256 of new Set(hashes)) if (!(await fileInUse(tx, sha256))) unused.push(sha256);
   return unused;
 }
+
+/**
+ * Sperrt Dateien, bevor die Transaktion etwas schreibt, das ins Audit-Log geht. Hochladen sperrt auch erst die Datei und dann
+ * die Kette des Audit-Logs; andersherum verklemmten sich beide. Sortiert, damit zwei solche Transaktionen aufeinander warten.
+ */
+export async function lockFilesFirst(tx: Tx, files: { sha256: string }[]): Promise<void> {
+  for (const sha256 of files.map((file) => file.sha256).sort()) await lockFileUse(tx, sha256);
+}
+
+/** Stand des Entwurfs, wenn der Editor ihn mit `basis` mitführt; eine Vorlage hat keinen */
+const versionFor = ({ kind }: AttachmentOwner, tx: Tx, ownerId: string, basis: string | undefined) =>
+  basis === undefined || kind === null ? null : draftVersion(tx, kind, ownerId);
 
 /** Die Funktionen für die Anhänge einer Belegart */
 export function attachmentStore(spec: AttachmentOwner) {
@@ -69,7 +81,7 @@ export function attachmentStore(spec: AttachmentOwner) {
       size: row.size,
       ...(row.createdAt ? { createdAt: row.createdAt } : {}),
     };
-    // Beide Tabellen haben dieselben Spalten bis auf die des Belegs; die liefert ownerValues
+    // Die Tabellen haben dieselben Spalten bis auf die des Belegs; die liefert ownerValues
     const [created] = await tx
       .insert(table)
       .values(values as never)
@@ -83,7 +95,7 @@ export function attachmentStore(spec: AttachmentOwner) {
    */
   async function nextVersion(tx: Tx, ownerId: string, basis: string | undefined, before: string | null) {
     if (basis === undefined) return undefined;
-    return before === basis ? await draftVersion(tx, spec.kind, ownerId) : null;
+    return before === basis ? await versionFor(spec, tx, ownerId, basis) : null;
   }
 
   /**
@@ -101,7 +113,7 @@ export function attachmentStore(spec: AttachmentOwner) {
     if (problem) throw fail(problem);
     return withActor(actor, async (tx) => {
       await spec.lockDraft(tx, ownerId);
-      const before = basis === undefined ? null : await draftVersion(tx, spec.kind, ownerId);
+      const before = await versionFor(spec, tx, ownerId, basis);
       const stored = await storeAttachmentFile(tx, file);
       const existing = await list(ownerId, tx);
       const same = existing.find((a) => a.sha256 === stored.sha256);
@@ -114,18 +126,18 @@ export function attachmentStore(spec: AttachmentOwner) {
 
   /** Entfernt einen Anhang aus dem Entwurf; die Datei geht mit, solange sie sonst niemand nutzt */
   async function remove(actor: string, ownerId: string, attachmentId: string, basis?: string): Promise<{ version?: string | null }> {
-    const { unused, version } = await withActor(actor, async (tx) => {
+    const { unused, next } = await withActor(actor, async (tx) => {
       await spec.lockDraft(tx, ownerId);
-      const before = basis === undefined ? null : await draftVersion(tx, spec.kind, ownerId);
+      const before = await versionFor(spec, tx, ownerId, basis);
       const [removed] = await tx
         .delete(table)
         .where(and(eq(table.id, attachmentId), eq(owner, ownerId)))
         .returning({ sha256: table.sha256 });
       if (!removed) throw fail("Anhang nicht gefunden.");
-      return { unused: await unusedFiles(tx, [removed.sha256]), version: await nextVersion(tx, ownerId, basis, before) };
+      return { unused: await unusedFiles(tx, [removed.sha256]), next: await nextVersion(tx, ownerId, basis, before) };
     });
     await removeFiles(unused);
-    return { version };
+    return { version: next };
   }
 
   /** Dateien der Anhänge eines Belegs, bevor er gelöscht wird (Entwurf löschen) */

@@ -1,5 +1,6 @@
 import {
   accentPalette,
+  briefpapierRaender,
   DEFAULT_ACCENT,
   DEFAULT_OPTIONS,
   eingebautesLayout,
@@ -48,6 +49,17 @@ function legalPosition(letterhead: Letterhead, layout: ReturnType<typeof katalog
   return stelle === "rand" ? gewaehlt : stelle;
 }
 
+/**
+ * Eigene Ränder neben dem Briefpapier (#665), nur wo eines hinterlegt ist. Ein eingebautes Layout mit Randspalte füllt das
+ * Blatt bis zum rechten Rand und behält seinen Satzspiegel.
+ */
+function eigeneRaender(letterhead: Letterhead, layout: ReturnType<typeof katalogLayout>["layout"], optionen: Record<string, string>) {
+  if (!letterhead.background && !letterhead.backgroundPdf) return {};
+  if (letterhead.layout && legalStelle(layout, optionen, "layout") === "rand") return {};
+  const raender = briefpapierRaender(letterhead.options ?? DEFAULT_OPTIONS);
+  return raender ? { marginLeft: raender.links, marginRight: raender.rechts } : {};
+}
+
 /** Daten für die Vorlage mit dem Briefkopf: Akzentfarbe und passende Grautöne immer, das Logo als Dateiname neben der Vorlage */
 export function templateInputs(data: object, letterhead: Letterhead): object {
   const { logo, background, options = DEFAULT_OPTIONS } = letterhead;
@@ -61,6 +73,7 @@ export function templateInputs(data: object, letterhead: Letterhead): object {
     logoPosition: stelle,
     foldMarks: options.foldMarks,
     backgroundPages: options.backgroundPages,
+    ...eigeneRaender(letterhead, layout, optionen),
     legalPosition: legalPosition(letterhead, layout, optionen),
     // Ältere gespeicherte Gestaltung kennt die Wahl nicht (#2046)
     footerAlign: options.footerAlign ?? "oben",

@@ -21,7 +21,7 @@ Der Beleg steht neben dem Formular, wenn das Fenster breit genug ist; sonst öff
 - **Seite oder Datei fehlt:** Lädt eine PDF-Seite nicht, kannst du sie auf dem Blatt mit **Erneut versuchen** neu laden. Zeigt Haben eine Datei gar nicht an, etwa ein PDF mit Passwort, nennt es den Grund und bietet **Datei herunterladen** an.
 - **Text:** In einem PDF lässt er sich markieren und kopieren; ein Scan oder Foto hat keinen Text, Haben erkennt dort keinen (keine OCR).
 
-Ein angeklicktes Wort trägt Haben in ein Feld des Formulars: Unter der Leiste über den Seiten wählst du in **Wort übernehmen in** das Feld (**Lieferant**, Nummer, Datum, Gesamt oder die Steuer eines Satzes), eine Zeile darunter sagt, ob es gepasst hat. Das geht, solange der Beleg bearbeitet werden darf; die Steuerberatung und gebuchte Belege sehen keine Wahl.
+Ein angeklicktes Wort trägt Haben in ein Feld des Formulars: Unter der Leiste über den Seiten wählst du in **Wort übernehmen in** das Feld (**Rechnungssteller**, Nummer, Datum, Gesamt oder die Steuer eines Satzes), eine Zeile darunter sagt, ob es gepasst hat. Das geht, solange der Beleg bearbeitet werden darf; die Steuerberatung und gebuchte Belege sehen keine Wahl. Mit der Tastatur kommst du von der Wahl mit zweimal `Tab` auf ein Wort der gezeigten Seite, mit den Pfeiltasten zu den anderen, auch auf den nächsten Seiten, und mit `Enter` übernimmst du es.
 
 <a id="seitenansicht-im-archiv"></a>Unter **Archiv › Belege** und **Archiv › Auftragsdokumente** zeigt Haben PDFs und Bilder in derselben Ansicht wie einen Beleg, nur ohne Wort übernehmen und Fundstellen. Du kannst zoomen, die Ansicht drehen, in PDFs suchen und Text kopieren. Der Downloadlink im Seitenkopf liefert die Originaldatei auch dann, wenn die Vorschau sie nicht öffnen kann.
 
@@ -222,12 +222,50 @@ Haben liest diese Formate:
 Übernommen werden:
 
 - Lieferant und seine USt-IdNr., Rechnungsnummer, Rechnungsdatum, Leistungszeitraum, Fälligkeit und Währung,
+- Bestellnummer (BT-13) und Lieferscheinnummer (BT-16), wenn die Rechnung sie nennt; sie stehen unten in den **Belegdaten**, nur zum Lesen,
 - die Beträge je Steuersatz und der Gesamtbetrag als Gesamt laut Beleg; Gutschriften mit Minus,
 - die Rechnungszeilen als Positionen mit Beschreibung, solange sie je Steuersatz zum Netto passen und nicht Plus und Minus mischen; sonst bleibt es bei einer Position je Steuersatz, und ein Hinweis am Beleg nennt den Grund (etwa einen Gesamtrabatt auf keiner Zeile),
 - ein [eigener Satz](#eigener-steuersatz) bis 25 % mit seinem Betrag; ein Hinweis sagt, was dann gilt,
 - Fremdwährung als Originalbeträge, umgerechnet mit dem Umsatzsteuer-Umrechnungskurs des Monats ([Fremdwährung](belege-ausland.md#fremdwährung)).
 
 Lässt sich eine hochgeladene XML-Datei nicht als E-Rechnung lesen, steht der Fehler am Beleg. Bei einem PDF, dessen eingebettetes XML nicht lesbar ist, geht Haben weiter zur KI-Auslesung. Eine E-Rechnung bringt keine Kategorie mit; Kategorie und Bezahlung kommen aus den [Vorschlägen aus früheren Belegen](#vorschläge-aus-früheren-belegen).
+
+Zu Bestell- und Lieferscheinnummer gilt:
+
+- **Aus dem Kopf der Rechnung:** Nennt sie mehrere Lieferscheine, steht der erste da; Lieferscheine je Position liest Haben nicht.
+- **Wann sie fehlen:** Hat die KI den Beleg neu ausgelesen, fehlen beide, ebenso an einer [Neuerfassung](#stornieren-und-neu-erfassen); der stornierte Beleg behält sie. Auch an früher hochgeladenen Belegen können sie fehlen; Haben liest deren Datei nicht von selbst noch einmal.
+- **Bereinigt:** Es stehen höchstens die ersten 100 Zeichen da. Zeilenumbrüche und andere Steuerzeichen werden zum Leerzeichen; unsichtbare Formatzeichen, auch die für die Schreibrichtung, fallen weg.
+
+### Rechnungen ohne E-Rechnung ab 2027
+
+Zwischen Unternehmern in Deutschland ist die E-Rechnung Pflicht ([§ 14 Abs. 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__14.html)). Bis Ende 2026 darf jeder Lieferant noch Papier oder ein einfaches PDF schicken, 2027 nur noch, wer im Jahr davor höchstens 800.000 € Umsatz hatte ([§ 27 Abs. 38 UStG](https://www.gesetze-im-internet.de/ustg_1980/__27.html)). Fehlt eine nötige E-Rechnung, ist der Vorsteuerabzug unsicher.
+
+Am offenen Beleg steht deshalb der Hinweis „Für diese Rechnung kann eine E-Rechnung nötig sein“, wenn alles zutrifft:
+
+- Haben hat in der Datei keine E-Rechnung erkannt,
+- Belegdatum und Leistung liegen ab dem 1.1.2027,
+- der Lieferant sitzt in Deutschland (ohne gewählten Kontakt: die USt-IdNr. beginnt mit DE oder fehlt),
+- die Rechnung weist Umsatzsteuer aus und beträgt mehr als 250 € brutto (bei einer [Abrechnung über einen Zeitraum](#abrechnung-über-einen-zeitraum) zählen die Kosten, nicht die Differenz),
+- am Lieferanten ist nichts anderes vermerkt.
+
+Speichern, Buchen, Vorsteuer und Voranmeldung ändern sich nicht. Darf der Lieferant ohne E-Rechnung abrechnen, vermerke es am Kontakt unter **Weitere Angaben › E-Rechnung von diesem Lieferanten**:
+
+| Vermerk | Kein Hinweis |
+| --- | --- |
+| darf 2027 noch Papier oder einfaches PDF schicken | an Belegen mit Datum bis 31.12.2027 |
+| Kleinunternehmer | an allen Belegen ([§ 34a UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__34a.html)) |
+
+An einer erkannten eigenen Ausgangsrechnung oder Gutschrift eines Kunden steht der Hinweis nicht.
+
+Ein Kleinunternehmer weist keine Umsatzsteuer aus; steht sie trotzdem auf seiner Rechnung, ist sie [keine Vorsteuer](#beträge). Frag ihn dann, ob er noch Kleinunternehmer ist; wenn nicht, nimm den Vermerk heraus, sonst bleibt der Hinweis aus.
+
+Sonst bitte ihn um eine E-Rechnung: Bezieht sie sich eindeutig auf die erste Rechnung, wirkt die Berichtigung zurück. Ohne sie kann der Abzug möglich bleiben, wenn sich die Voraussetzungen aus der vorhandenen Rechnung und weiteren Unterlagen sicher nachweisen lassen. Das Finanzamt beanstandet den Vorsteuerabzug auch nicht, wenn du nach dem, was du weißt, von der Übergangsregel ausgehen durftest ([Fragen und Antworten des BMF](https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html), Frage 12b). Stimm dich im Zweifel mit deiner Steuerberatung ab.
+
+Der Hinweis kann danebenliegen (Fragen 3, 4, 7, 7b und 11 der [Antworten des BMF](https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html)):
+
+- **Zu Unrecht da** ist er bei Fahrausweisen, bei Bescheiden über öffentliche Abgaben (bis 30.6.2030), bei vereinbarten EDI-Verfahren und, solange kein Kontakt gewählt ist, bei ausländischen Lieferanten mit deutscher USt-IdNr. ohne Niederlassung hier.
+- **Er fehlt** an Belegen aus einem [Dauerbeleg](#dauerbelege), an Rechnungen nach § 13b von Lieferanten aus Deutschland und bei Leistungen bis Ende 2026, deren Rechnung erst nach dem 30.6.2027 kommt.
+- **Er fehlt auch** bei ZUGFeRD 1.0, MINIMUM und BASIC WL: Haben liest sie, E-Rechnungen im Sinne des Gesetzes sind sie nicht.
 
 ## KI-Auslesung
 
@@ -272,10 +310,10 @@ Haben schickt eine Anfrage erst, wenn sie alle gesetzten Grenzen einhält; eine,
 
 ## Vorschläge aus früheren Belegen
 
-Kategorie und Bezahlung schlägt Haben aus allen gebuchten Belegen desselben Lieferanten vor, ohne KI-Modell. Erkannt wird der Lieferant am gewählten Kontakt, an der USt-IdNr. oder am Namen. Stornierte Belege zählen nicht. Bei der Kategorie haben diese Vorschläge Vorrang vor dem der KI.
+Kategorie und Bezahlung schlägt Haben aus allen gebuchten Belegen desselben Lieferanten vor, ohne KI-Modell. Erkannt wird der Lieferant am gewählten Kontakt, an der USt-IdNr. oder am Namen. Stornierte Belege zählen nicht.
 
-- **Kategorie je Position:** Hast du bei diesem Lieferanten schon Positionen mit derselben Beschreibung gebucht, die häufigste Kategorie dieser Positionen. Auf der Rechnung eines Marktplatzes bleibt so die „Anzeigengebühr“ Werbung und die „Verkaufsprovision“ eine Fremdleistung.
-- **Kategorie der übrigen Positionen:** die häufigste aller Belege des Lieferanten.
+- **Kategorie je Position:** Hast du bei diesem Lieferanten schon Positionen mit derselben Beschreibung gebucht, die häufigste Kategorie dieser Positionen. Auf der Rechnung eines Marktplatzes bleibt so die „Anzeigengebühr“ Werbung und die „Verkaufsprovision“ eine Fremdleistung. Sie geht der Kategorie der KI vor.
+- **Kategorie der übrigen Positionen:** Kommt in allen Belegen des Lieferanten nur eine Kategorie vor, diese; ein Privatanteil zählt dabei nicht als zweite. Sonst gilt die Kategorie der KI, und die häufigste des Lieferanten steht als Hinweis über den Positionen. Bei einem Druckdienstleister kann die KI so je Beleg zwischen Fremdleistung und Werbung unterscheiden. Bei einer E-Rechnung gilt die häufigste.
 - **Bezahlung:** nur wenn sie mindestens zweimal und bei mehr als der Hälfte der Belege so gebucht wurde.
 
 Bei Gleichstand gilt die zuletzt gebuchte Kategorie. Von der Beschreibung zählen nur die Buchstaben, groß wie klein: „Anzeigengebühr 11/2026“ und „Anzeigengebühr 12/2026“ sind gleich. Ein ausgeschriebener Monat zählt mit: „Gebühr November“ und „Gebühr Dezember“ sind verschieden.
@@ -289,7 +327,7 @@ Diese Fälle weichen ab:
 
 Die Begründung nennt, wie oft und wann zuletzt so gebucht wurde:
 
-- **Über den Positionen** und unter **Bezahlung**, etwa „Bisher 7 von 9 Belegen als Software und Lizenzen (6837) gebucht, zuletzt am 03.11.2026“.
+- **Über den Positionen** und unter **Bezahlung**, etwa „Bisher 7 von 9 Belegen als Software und Lizenzen (6837) gebucht, zuletzt am 03.11.2026“. Hatte jeder Beleg diese Kategorie, mindestens einer aber noch eine andere, steht „teils zusammen mit anderen Kategorien“ dabei.
 - **Unter der Position**, etwa „Gleiche Beschreibung bisher 5× als Werbung (6600) gebucht, zuletzt am 03.11.2026“.
 
 Liest Haben einen Beleg aus einer E-Rechnung oder mit der KI aus, trägt es Kategorien und Bezahlung gleich ein. Sonst steht der Vorschlag nach dem **Speichern** da, und du setzt ihn mit **übernehmen**; **für Positionen ohne Kategorie übernehmen** lässt Positionen mit eigener Begründung aus.
@@ -699,6 +737,7 @@ Nicht stornieren lassen sich:
 | Fall | Was stattdessen |
 | --- | --- |
 | Es bleibt eine separate Ausbuchung ohne zugehörige Bankzuordnung offen | Erst die Ausbuchung im [Bankabgleich](bank.md) aufheben, dann stornieren. |
+| Der Beleg ist [verrechnet](belege-bezahlen.md#verrechnen-ohne-zahlung) | Erst die Verrechnung am Beleg aufheben, dann stornieren. |
 | Anlagegut | Die Anlage bliebe im Verzeichnis und würde weiter abgeschrieben, bei mehreren jede. Erfasse den Abgang im [Anlagenverzeichnis](anlagen.md). |
 | Beim Umzug als offener Posten übernommen (aus Lexware Office, sevDesk, FastBill, BuchhaltungsButler, Accountable oder über den [JSON-Eingang](belegimport.md)) | Er ist im bisherigen Programm gebucht, mit Vorsteuerabzug auch angemeldet; korrigiere den Beleg dort. |
 | Das Jahr des Stornos oder der Zahlung ist abgeschlossen (GmbH, UG) | In ein abgeschlossenes Jahr bucht Haben nichts mehr. Korrigiere den Vorgang mit einer Buchung im offenen Jahr, etwa einer Direktbuchung auf die betroffene Kategorie. |
@@ -723,6 +762,8 @@ Hat derselbe Lieferant die Rechnungsnummer noch auf einem anderen, nicht stornie
 - **Sortieren:** über die Spaltenköpfe Datum, Lieferant, Kategorie, Brutto und Status.
 
 Filter, Suche, Zeitraum und Sortierung stehen in der Adresse; ein Link zeigt dieselbe Liste.
+
+**Als ZIP herunterladen (14)** über der Liste packt alle Belege, die der Filter gerade findet, etwa die eines Lieferanten aus einem Quartal für einen Förderantrag: je Beleg die Originaldatei mit Datum, Nummer und Lieferant im Namen (`2026-04-14_4711-Bürobedarf-Köhler.pdf`), dazu `belege.csv` mit den Beträgen in Euro. Aufbau und Grenze sind wie bei der [Rechnungsliste](rechnungen.md#liste-als-zip). Bei § 13b und innergemeinschaftlichem Erwerb steht dort wie auf dem Beleg keine Steuer; abgelegte Belege und Verträge stehen ohne Betrag da. Auch ungebuchte Belege kommen mit; ohne Belegdatum beginnt der Name mit `ohne-Datum`.
 
 | Status | Bedeutung |
 | --- | --- |

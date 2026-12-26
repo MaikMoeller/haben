@@ -5,6 +5,7 @@ import { ArbeitskostenField } from "./ArbeitskostenField.tsx";
 import { Field } from "./Field.tsx";
 import { type Aufklappen, EinklappAbschnitt } from "./firma/EinklappAbschnitt.tsx";
 import { FORMAT_KURZ, steuerKurz, zahlungKurz } from "./invoice-editor-abschnitte.ts";
+import { type AttachmentRow, InvoiceAttachments } from "./InvoiceAttachments.tsx";
 import { InvoiceFormatField } from "./InvoiceFormatField.tsx";
 import { OutgoingTaxFields } from "./OutgoingTaxFields.tsx";
 import { PaymentMethodField, PaymentTermField } from "./PaymentMethodFields.tsx";
@@ -13,10 +14,11 @@ import type { FormState, TeilProps } from "./RecurringFormParts.tsx";
 import { Select } from "./Select.tsx";
 
 // Karte unter den Positionen der Serie (DESIGN.md, Beleg-Editoren): was eine Vorgabe hat, eingeklappt, das Gesetzte hinter dem
-// Titel, in der Folge des Blatts wie im Rechnungseditor. Zuletzt, was am Termin geschieht. Offen oder zu hält RecurringForm
+// Titel, in der Folge des Blatts wie im Rechnungseditor. Danach, was am Termin geschieht, und an der gespeicherten Vorlage die
+// Anhänge der Rechnungen. Offen oder zu hält RecurringForm
 // (useAbschnitte), damit ein Fehler an einem Feld darin den Abschnitt aufklappt.
 
-export type RecurringAbschnitt = "zahlung" | "steuer" | "format" | "termin";
+export type RecurringAbschnitt = "zahlung" | "steuer" | "format" | "termin" | "anhaenge" | "anhaengeNaechste";
 
 /** Anker-IDs der Überschriften; über sie findet der Fokus den Abschnitt eines Felds mit Fehler */
 export const RECURRING_ABSCHNITT_ID: Record<RecurringAbschnitt, string> = {
@@ -24,6 +26,8 @@ export const RECURRING_ABSCHNITT_ID: Record<RecurringAbschnitt, string> = {
   steuer: "serie-steuer",
   format: "serie-format",
   termin: "serie-termin",
+  anhaenge: "serie-anhaenge",
+  anhaengeNaechste: "serie-anhaenge-naechste",
 };
 
 /** Die Felder je Abschnitt: Schlüssel der Prüfung im Browser (RecurringForm) und Namen am Fehler des Servers */
@@ -32,6 +36,9 @@ export const RECURRING_FELDER: Record<RecurringAbschnitt, RegExp> = {
   steuer: /^(tax|taxTreatment|taxDetails|exemption\w*|propertyRetention|arbeitskosten\w*)$/,
   format: /^format$/,
   termin: /^(mode|sendByMail|active)$/,
+  // Die Anhänge haben kein Feld im Formular: Sie sind mit der Auswahl gespeichert, ihre Fehler stehen bei ihnen
+  anhaenge: /^$/,
+  anhaengeNaechste: /^$/,
 };
 
 /** Die Vorlage kennt keine Zahlung vorab; das Mandat wählt jeder Lauf selbst */
@@ -58,6 +65,9 @@ export const amTerminWerte = (wahl: AmTermin): Pick<FormState, "mode" | "sendByM
   sendByMail: wahl === "mail",
 });
 
+/** Die Anhänge einer gespeicherten Vorlage (#2165): für jede Rechnung oder nur für die nächste */
+export type RecurringAnhaenge = { id: string; dateien: (AttachmentRow & { nextOnly: boolean })[] };
+
 export function RecurringAbschnitte(
   props: TeilProps & {
     kleinunternehmer: boolean;
@@ -65,6 +75,8 @@ export function RecurringAbschnitte(
     arbeitskosten: boolean;
     setArbeitskosten: (an: boolean) => void;
     kostenstellen?: ReactNode;
+    /** Nur an der gespeicherten Vorlage */
+    anhaenge?: RecurringAnhaenge | undefined;
   },
 ) {
   const { v, set, error } = props;
@@ -147,6 +159,24 @@ export function RecurringAbschnitte(
         </Raster>
         <VorlageAktiv checked={v.active} onChange={(active) => set({ active })} />
       </EinklappAbschnitt>
+      {props.anhaenge && (
+        <>
+          <InvoiceAttachments
+            kind="vorlage"
+            ownerId={props.anhaenge.id}
+            attachments={props.anhaenge.dateien.filter((datei) => !datei.nextOnly)}
+            editable
+            aufklappen={abschnitt("anhaenge")}
+          />
+          <InvoiceAttachments
+            kind="vorlage-naechste"
+            ownerId={props.anhaenge.id}
+            attachments={props.anhaenge.dateien.filter((datei) => datei.nextOnly)}
+            editable
+            aufklappen={abschnitt("anhaengeNaechste")}
+          />
+        </>
+      )}
     </Accordion>
   );
 }

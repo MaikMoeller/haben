@@ -81,6 +81,19 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // 43: Angabe zur Kasse für die Verfahrensdokumentation (#3378). Eine ältere Datei hat keine; die Instanz behält ihre, eine
 // neue also keine (procedureDetailsSchema in verfahrensdoku/angaben.ts, das Feld ist optional).
 // 44: Monatliche Zähler für Rechnungen, Angebote, Auftragsbestätigungen und Lieferscheine (#3632). Ältere Dateien starten sie ausgeschaltet.
-// 45: Herkunft aus dem Umzug aus sevDesk am Textbaustein (sevdeskId, #3775). Eine ältere Datei hat keine; ihre Textbausteine
+// 45: Prozentsatz der Steuer-Rücklage in den persönlichen Angaben (#1629). Eine ältere Datei hat keinen; die Firma bekommt
+// keinen (taxpayerUebernahmeSchema in stammdaten/taxpayer.ts).
+// 46: Notizen am Kontakt (contactNotes, #2378). Eine ältere Datei hat keine; ihre Kontakte kommen ohne an.
+// 47: Rand links und rechts neben dem Briefpapier am Markenprofil (#665). Eine ältere Datei hat keine; ihre Profile behalten die
+// üblichen Ränder (designWithDefaults in packages/core).
+// 48: Arbeitsanteil am Artikel (arbeitsanteilProzent, arbeitsanteilBetrag, #3620). Eine ältere Datei hat keinen; mit
+// Kennzeichen zählt der ganze Artikel wie bisher (artikelUebernehmen in stammdaten/uebernahme.ts).
+// 49: Pflichtfelder am Artikel (requiredFields, #1142). Eine ältere Datei hat keine; ihre Artikel bekommen keine
+// (articleInputSchema in stammdaten/articles.ts).
+// 50: Vermerk zur E-Rechnung am Lieferanten (eInvoiceExemption, #4058). Eine ältere Datei hat keinen; ihre Kontakte kommen ohne
+// an (contactSchema in stammdaten/contact-input.ts, das Feld ist optional).
+// 51: Tage vor dem Ablauf eines Angebots in den Firmendaten (quoteReminderDays, #4052). Eine ältere Datei hat keine; die Firma
+// bekommt sieben (firmaErgaenzen in stammdaten/uebernahme.ts). Dazu Mailvorlagen der Art „nachfassen“.
+// 52: Herkunft aus dem Umzug aus sevDesk am Textbaustein (sevdeskId, #3775). Eine ältere Datei hat keine; ihre Textbausteine
 // bekommen keine (herkunftTextbaustein in stammdaten/uebernahme.ts).
-export const SETTINGS_EXPORT_VERSION = 45;
+export const SETTINGS_EXPORT_VERSION = 52;

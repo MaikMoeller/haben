@@ -197,7 +197,8 @@ const freieSeite = (row: {
   bookingDate: row.bookingDate,
   amount: row.amount,
   open: row.open,
-  dienstleister: !!row.provider,
+  // Ein Privatkonto bei einem Zahlungsdienstleister (#2864) zählt wie jedes Privatkonto
+  dienstleister: row.kontoZweck === "zahlungsdienstleister",
   kontoZweck: row.kontoZweck,
 });
 
@@ -261,14 +262,14 @@ function gegenseitePruefen(first: TransferSeite, second: TransferSeite, umsaetze
     }
     return;
   }
-  const provider = [first, second].find((r) => r.provider);
+  const provider = [first, second].find((r) => r.purpose === "zahlungsdienstleister");
   if (provider) {
     // Dieselbe Referenz auf beiden Seiten genügt, auch mit dem Händler als Gegenpartei
     if (gemeinsameReferenz({ ...first, purpose: first.text }, { ...second, purpose: second.text })) return;
     // Zahlungsdienstleister ohne IBAN: die Bankseite muss ihn nennen (Auszahlung von PayPal), als Gegenpartei oder,
     // beim App Store, im Verwendungszweck
     const bankSide = provider === first ? second : first;
-    if (bankSide.provider || !providerMatcher(provider)?.({ counterpartyName: bankSide.counterpartyName, purpose: bankSide.text })) {
+    if (bankSide.purpose === "zahlungsdienstleister" || !providerMatcher(provider)?.({ counterpartyName: bankSide.counterpartyName, purpose: bankSide.text })) {
       throw new BankError("Auf dem Bankkonto ist nicht der Zahlungsdienstleister die Gegenpartei.");
     }
     return;
@@ -334,9 +335,10 @@ export async function allocateTransferIn(tx: Tx, input: z.infer<typeof transferS
     if (!first || !second) throw new BankError("Umsatz nicht gefunden.");
     // Auf einem privaten Konto steht an der Stelle der Bank die Privatentnahme (§ 4 Abs. 1 Satz 2 EStG, #2461): Das gilt
     // für die Auszahlung eines Zahlungsdienstleisters, die den Eingang dort ausgleicht. Ein Übertrag zwischen Geschäfts-
-    // und Privatkonto bleibt abgelehnt, dort bucht Haben „Privat“ auf dem Geschäftskonto (#873).
+    // und Privatkonto bleibt abgelehnt, dort bucht Haben „Privat“ auf dem Geschäftskonto (#873); ebenso, wenn das Privatkonto
+    // bei einem Zahlungsdienstleister liegt (#2864).
     const privateSide = [first, second].find((r) => !aufKontoAngeboten("geldtransit", r.purpose));
-    if (privateSide && !(privateSide === first ? second : first).provider) throw new BankError(PRIVAT_NICHT_BUCHBAR);
+    if (privateSide && (privateSide === first ? second : first).purpose !== "zahlungsdienstleister") throw new BankError(PRIVAT_NICHT_BUCHBAR);
     gegenseitePruefen(first, second, rows.length, input.freeChoice ?? false);
     const partner = await gbrPartnerForPosting(tx, company.rechtsform === "gbr" && !!privateSide, input.partnerNumber);
     for (const bank of rows) {

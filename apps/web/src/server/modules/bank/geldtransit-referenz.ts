@@ -15,8 +15,8 @@ import { bankDuplicateProposalEligibleSql, bankNotPrivateMarkedSql, bankOpenAmou
 
 type Umsatz = Omit<ReferenzSeite, "provider"> & { id: string; bankAccountId: string };
 
-/** Umsätze dieser Konten, die ein Vorschlag sein dürfen, mit dem, was der Abgleich liest */
-async function kandidaten(konten: readonly OwnAccount[], auswahl: SQL | undefined) {
+/** Umsätze dieser Konten, die ein Vorschlag sein dürfen, mit dem, was der Abgleich liest; `auchPrivat` samt den als privat gekennzeichneten */
+async function kandidaten(konten: readonly OwnAccount[], auswahl: SQL | undefined, { auchPrivat = false } = {}) {
   if (konten.length === 0) return [];
   return db
     .select({
@@ -42,15 +42,24 @@ async function kandidaten(konten: readonly OwnAccount[], auswahl: SQL | undefine
         ),
         auswahl,
         bankDuplicateProposalEligibleSql,
-        bankNotPrivateMarkedSql,
+        auchPrivat ? undefined : bankNotPrivateMarkedSql,
       ),
     );
 }
 
+/** Höchstens fünf Tage vor oder nach diesem Umsatz, wie beim Geldtransit */
+const zeitnah = (umsatz: { bookingDate: string }) =>
+  sql`${schema.bankTransactions.bookingDate} between ${umsatz.bookingDate}::date - 5 and ${umsatz.bookingDate}::date + 5`;
+
+/** Umsätze mit dem Gegenbetrag (± 5 Tage) auf diesen privaten Konten, auch schon als privat gekennzeichnete (#2864) */
+export const gegenbetraegePrivat = (umsatz: { bookingDate: string; amount: number }, konten: readonly OwnAccount[]) =>
+  kandidaten(konten, and(eq(schema.bankTransactions.amount, -umsatz.amount), zeitnah(umsatz)), { auchPrivat: true });
+
 export type ReferenzTreffer = { gegenbuchung: Awaited<ReturnType<typeof kandidaten>>[number]; referenz: string; konto: OwnAccount };
 
 const aufDerBank = (konten: readonly OwnAccount[]) => konten.filter((konto) => !konto.provider);
-const beimDienstleister = (konten: readonly OwnAccount[]) => konten.filter((konto) => mitReferenzabgleich(konto.provider));
+/** Ohne private Konten beim Dienstleister (#2864): Dorthin gibt es vom Bankkonto keinen Geldtransit, nur Entnahme und Einlage */
+const beimDienstleister = (konten: readonly OwnAccount[]) => konten.filter((konto) => konto.purpose !== "privat" && mitReferenzabgleich(konto.provider));
 
 /** Die Kennungen eines Umsatzes: beim Dienstleister seine eigene, auf der Bank alle, die er für einen Dienstleister nennt */
 const kennungenFuer = (dienstleister: readonly OwnAccount[]) => (umsatz: Umsatz & Pick<ReferenzSeite, "provider">) =>
@@ -118,8 +127,7 @@ export async function referenzGegenbuchungen(umsaetze: readonly Umsatz[], konten
 export async function anderswoVergeben(umsatz: Umsatz & { bookingDate: string }, konto: OwnAccount, konten: readonly OwnAccount[]): Promise<Set<string>> {
   const seiten = [aufDerBank(konten), beimDienstleister(konten)] as const;
   const [eigene, andere] = konto.provider ? seiten.toReversed() : seiten;
-  const nahe = sql`${schema.bankTransactions.bookingDate} between ${umsatz.bookingDate}::date - 5 and ${umsatz.bookingDate}::date + 5`;
-  const gegenstuecke = await kandidaten(andere!, and(eq(schema.bankTransactions.amount, -umsatz.amount), nahe));
+  const gegenstuecke = await kandidaten(andere!, and(eq(schema.bankTransactions.amount, -umsatz.amount), zeitnah(umsatz)));
   if (gegenstuecke.length === 0) return new Set();
   const gleiche = nachKennung(await kandidaten(eigene!, eq(schema.bankTransactions.amount, umsatz.amount)), kennungenFuer(beimDienstleister(konten)));
   const vergeben = gegenstuecke.filter((gegenstueck) => {

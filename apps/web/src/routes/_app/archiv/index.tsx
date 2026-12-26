@@ -2,7 +2,7 @@ import { tabTitel } from "../../../lib/tab-titel.ts";
 import { currentYear } from "@haben/core";
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod/mini";
-import { textInAdresse } from "../../../components/ListenFilter.tsx";
+import { textInAdresse } from "../../../lib/text-in-adresse.ts";
 import { ArchiveFiles } from "../../../components/archiv/ArchiveFiles.tsx";
 import { DatevBookings } from "../../../components/archiv/DatevBookings.tsx";
 import { LegacyVatReports } from "../../../components/archiv/LegacyVatReports.tsx";

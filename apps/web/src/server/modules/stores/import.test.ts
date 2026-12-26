@@ -61,20 +61,26 @@ describe.skipIf(!testDatabaseUrl)("Übernahme der Store-Berichte ins Konto (Post
     stores = await import("./index.ts");
     bank = await import("../bank/index.ts");
     stores.setStoreClientFactories({ googleplay: () => googleClient, appstore: () => appleClient });
-    await stores.saveStoreConnection(actor, { store: "googleplay", bucket: "pubsite_prod_rev_1", serviceAccountJson, fetchFrom: "2026-09" });
-    await stores.saveStoreConnection(actor, {
-      store: "appstore",
-      issuerId: "57246542-96fe-1a63-e053-0824d011072a",
-      keyId: "2X9R4HXF34",
-      vendorNumber: "85012345",
-      privateKey: p8,
-      fetchFrom: "2026-10",
-    });
+    await verbinden.googleplay();
+    await verbinden.appstore();
   }, 30_000);
 
   afterAll(async () => {
     await sql?.end();
   });
+
+  const verbinden = {
+    googleplay: () => stores.saveStoreConnection(actor, { store: "googleplay", bucket: "pubsite_prod_rev_1", serviceAccountJson, fetchFrom: "2026-09" }),
+    appstore: () =>
+      stores.saveStoreConnection(actor, {
+        store: "appstore",
+        issuerId: "57246542-96fe-1a63-e053-0824d011072a",
+        keyId: "2X9R4HXF34",
+        vendorNumber: "85012345",
+        privateKey: p8,
+        fetchFrom: "2026-10",
+      }),
+  };
 
   const rows = (provider: string) =>
     sql`select t.booking_date::text as date, t.amount, t.bank_reference as ref, t.purpose from bank_transactions t
@@ -140,5 +146,23 @@ describe.skipIf(!testDatabaseUrl)("Übernahme der Store-Berichte ins Konto (Post
     expect(await rows("googleplay")).toHaveLength(1);
     const [count] = await sql`select count(*)::int as n from bank_imports where format = 'googleplay-earnings'`;
     expect(count!.n).toBe(1);
+  });
+
+  // Anders als bei Etsy ist kein Konto fest an den Store gebunden: Der Abruf nimmt das Konto, das da ist
+  it.each([
+    ["googleplay", "Google Play", 1],
+    ["appstore", "App Store", 2],
+  ] as const)("%s: neu verbunden bei ausgeschlossenem Konto übernimmt ein neues Konto die Berichte (#2864)", async (store, name, umsaetze) => {
+    const alt = (await bank.listAccounts()).find((a) => a.provider === store)!;
+    await stores.deleteStoreConnection(actor, store);
+    await bank.excludeAccount(actor, alt.id);
+    await verbinden[store]();
+    expect((await stores.syncStore(actor, store, NOW)).imported).toMatchObject({ accountName: null, added: 0 });
+
+    const neu = await bank.createProviderAccount(actor, { name: `${name} neu`, provider: store });
+    expect(await stores.syncStore(actor, store, NOW)).toMatchObject({ error: null, imported: { accountName: `${name} neu`, added: umsaetze } });
+    const [im] = await sql`select count(*)::int as n from bank_transactions where bank_account_id = ${neu.id}`;
+    expect(im!.n).toBe(umsaetze);
+    await expect(bank.includeAccount(actor, alt.id)).rejects.toThrow("schreibt schon in ein anderes Konto");
   });
 });

@@ -7,7 +7,7 @@ import { createServer } from "node:tls";
 import { simpleParser } from "mailparser";
 import type postgres from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { ohneTrigger, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { setSentFolderForTests } from "./ablage.ts";
 import { makeTestCertificate } from "./graph/zertifikat-testhilfe.ts";
 import { smtpTransport } from "./transport-smtp.ts";
@@ -120,7 +120,7 @@ describe.skipIf(!testDatabaseUrl || !cert)("Vorgegebener SMTP-Zugang (TLS, Postg
     expect(invoiceMail.to).toMatchObject({ value: [{ address: "kunde@example.org" }] });
     expect(invoiceMail.attachments[0]?.content.toString()).toBe("%PDF-1.7");
     // Ohne Antwortadresse und Empfänger der Erinnerungen, etwa bei SSO, gibt es keine Adresse für die Blindkopie
-    await sql`update "user" set locked_at = now()`;
+    await ohneTrigger(sql, (tx) => tx`update "user" set locked_at = now()`);
     expect(await invoiceMailDraft(invoice!.id)).toMatchObject({ configured: true, copyPossible: false });
     recipients.length = 0;
     expect((await sendInvoiceMail(actor, invoice!.id, input)).ok).toBe(true);

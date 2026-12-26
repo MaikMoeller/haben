@@ -1,13 +1,11 @@
-import { belegartWorte, DUNNING_LEVELS, formatEuro, positionNumbers, type DunningLevel } from "@haben/core";
-import { Link, useNavigate, useRouter, getRouteApi } from "@tanstack/react-router";
+import { belegartWorte, formatEuro, positionNumbers } from "@haben/core";
+import { useNavigate, useRouter, getRouteApi } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { DeliveryNotesCard } from "../../../components/DeliveryNotesCard.tsx";
 import { AttachmentNames } from "../../../components/AttachmentNames.tsx";
-import { InvoiceAttachments } from "../../../components/InvoiceAttachments.tsx";
 import { RechnungVerrechnung } from "../../../components/RechnungVerrechnung.tsx";
 import { SendMailForm } from "../../../components/SendMail.tsx";
-import { formatDate, formatDateTime } from "../../../lib/format.ts";
+import { formatDateTime } from "../../../lib/format.ts";
 import { zeigtZahlungskarte } from "../../../lib/invoice.ts";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { useAction } from "../../../lib/use-action.ts";
@@ -18,12 +16,13 @@ import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { KorrekturAktionen } from "../../../components/KorrekturAktionen.tsx";
 import { OutcomeStatus } from "../../../components/Status.tsx";
 import { PdfVorschau } from "../../../components/PdfVorschau.tsx";
-import { Payments, WriteOffs } from "./-rechnung-zahlungen.tsx";
+import { Ausbuchungen, Payments, useAusbuchen } from "./-rechnung-zahlungen.tsx";
 import { beimKunden, type Detail, naechsterSchritt, titleOf, versendet } from "./-rechnung-daten.ts";
 import { Korrekturen } from "./-rechnung-korrekturen.tsx";
 import { RechnungKopf } from "./-rechnung-kopf.tsx";
 import { RechnungAngaben } from "./-rechnung-angaben.tsx";
-import { NewTabLink } from "../../../components/NewTabLink.tsx";
+import { RechnungWeiteres } from "./-rechnung-weiteres.tsx";
+import { Mahnverlauf } from "./-rechnung-mahnungen.tsx";
 
 const route = getRouteApi("/_app/rechnungen/$id");
 
@@ -32,12 +31,11 @@ export function FinalInvoice({ data }: { data: Detail }) {
   // Die Steuerberatung sieht die Rechnung, ändert und versendet aber nichts
   const inhaber = route.useRouteContext().user.role === "inhaber";
   const mahnwesen = useBereichAktiv("mahnwesen");
-  // Ausgeblendete Lieferscheine (Einstellungen › Bereiche) nehmen Karte und Knopf mit; vorhandene bleiben sichtbar
-  const lieferscheine = useBereichAktiv("/lieferscheine");
   // Ohne Kasse im Menü auch kein Weg zur Barzahlung; gebuchte Barzahlungen bleiben in der Liste
   const kasse = useBereichAktiv("/kasse");
   const router = useRouter();
   const { busy, notice, run } = useAction();
+  const ausbuchen = useAusbuchen();
   /** Was gerade per E-Mail versendet wird: die Rechnung oder eine Mahnung */
   const [mailing, setMailing] = useState<{ kind: "rechnung" | "mahnung"; id: string } | null>(null);
   const [mailNotice, setMailNotice] = useState<string | null>(null);
@@ -53,7 +51,9 @@ export function FinalInvoice({ data }: { data: Detail }) {
   const cancelled = correctedBy.find((c) => c.kind === "storno" && c.status === "final");
   const canAmend = inhaber && invoice.kind === "rechnung" && !cancelled;
   // Die Steuerberatung hat keinen nächsten Schritt: Sie sendet und mahnt nicht
-  const schritt = inhaber ? naechsterSchritt({ listStatus: data.listStatus, beimKunden: beimKunden(data), mahnwesen: mahnwesen && !invoice.factoring }) : null;
+  const schritt = inhaber
+    ? naechsterSchritt({ listStatus: data.listStatus, beimKunden: beimKunden(data), mahnwesen: mahnwesen && !invoice.factoring && !data.dunningHold })
+    : null;
 
   return (
     <>
@@ -64,8 +64,6 @@ export function FinalInvoice({ data }: { data: Detail }) {
         <PdfVorschau src={`/api/rechnung/${invoice.id}/pdf`} title={`PDF der ${belegartWorte(invoice.documentType).wort} ${invoice.number}`} />
         <div className="stack">
           <RechnungAngaben data={data} cancelled={cancelled} />
-
-          <InvoiceAttachments art={invoice.documentType} ownerId={invoice.id} attachments={data.attachments} editable={false} canAdd={inhaber} />
 
           <MailKarte
             data={data}
@@ -97,18 +95,13 @@ export function FinalInvoice({ data }: { data: Detail }) {
             />
           )}
 
-          {inhaber && invoice.kind !== "storno" && (data.open > 0 || data.writeOffs.length > 0) && (
-            <WriteOffs invoiceId={invoice.id} open={data.open} ausbuchbar={data.ausbuchbar} writeOffs={data.writeOffs} />
-          )}
+          {inhaber && invoice.kind !== "storno" && <Ausbuchungen ausbuchbar={data.ausbuchbar} writeOffs={data.writeOffs} aktionen={ausbuchen} />}
 
           {invoice.status === "final" && invoice.kind !== "storno" && (
             <RechnungVerrechnung invoiceId={invoice.id} art={invoice.documentType ?? data.corrects?.documentType} readOnly={!inhaber} />
           )}
 
-          {/* Lieferscheine aus der Rechnung (#2995), nur für den Inhaber wie die Seiten der Lieferscheine */}
-          {inhaber && invoice.kind === "rechnung" && (lieferscheine || data.deliveryNotes.length > 0) && (
-            <DeliveryNotesCard notes={data.deliveryNotes} quelle={{ invoiceId: invoice.id, art: invoice.documentType }} canCreate={lieferscheine} />
-          )}
+          <RechnungWeiteres data={data} inhaber={inhaber} ausbuchen={ausbuchen} />
 
           {correctedBy.length > 0 && <Korrekturen correctedBy={correctedBy} />}
 
@@ -168,7 +161,8 @@ function MailKarte({
         </div>
       )}
       {!inhaber ? null : formOffen ? (
-        <SendMailForm kind="rechnung" art={invoice.documentType} id={invoice.id} onDone={onDone} />
+        // Redact zählt die Zeilen des Protokolls darüber mit: ohne key entstünde das Formular nach einem Fehlversuch neu, das Getippte wäre weg
+        <SendMailForm key="mail" kind="rechnung" art={invoice.documentType} id={invoice.id} onDone={onDone} />
       ) : (
         <div className="actions">
           <button type="button" className={primaer ? "btn btn-primary" : "btn"} onClick={onSend}>
@@ -238,58 +232,6 @@ function Korrigieren({ data, action }: { data: Detail; action: Pick<ReturnType<t
         onCancel={() => setConfirming(true)}
         onCorrect={onCorrect}
       />
-    </section>
-  );
-}
-
-function Mahnverlauf({
-  data,
-  inhaber,
-  mahnwesen,
-  primaer,
-  mailingId,
-  onMail,
-  onMailDone,
-}: {
-  data: Detail;
-  inhaber: boolean;
-  mahnwesen: boolean;
-  /** Mahnen ist der nächste Schritt: der Knopf ist die Hauptaktion */
-  primaer: boolean;
-  mailingId: string | undefined;
-  onMail: (id: string) => void;
-  onMailDone: (message: string) => void;
-}) {
-  if (data.dunnings.length === 0 && !(mahnwesen && data.overdue)) return null;
-  return (
-    <section className="card" aria-labelledby="dunning-heading">
-      <h2 id="dunning-heading">Mahnungen</h2>
-      {data.dunnings.map((d) => (
-        <div key={d.id} className="history-row">
-          <NewTabLink href={`/api/mahnung/${d.id}`}>
-            {DUNNING_LEVELS[d.level as DunningLevel].label} vom {formatDate(d.date)}
-          </NewTabLink>
-          <span className="small muted">
-            {formatEuro(d.total)} bis {formatDate(d.dueDate)}{" "}
-            {inhaber && mahnwesen && (
-              <button type="button" className="link-button" onClick={() => onMail(d.id)}>
-                per E-Mail
-              </button>
-            )}
-          </span>
-        </div>
-      ))}
-      {mahnwesen && mailingId && <SendMailForm key={mailingId} kind="mahnung" id={mailingId} onDone={onMailDone} />}
-      {inhaber && mahnwesen && data.overdue && data.invoice.factoring && (
-        <p className="small muted">Die Forderung ist abgetreten. Kläre die Mahnung mit dem Zahlungsempfänger.</p>
-      )}
-      {inhaber && mahnwesen && data.overdue && !data.invoice.factoring && (
-        <div className="actions">
-          <Link to="/rechnungen/mahnwesen/$id" params={{ id: data.invoice.id }} className={primaer ? "btn btn-primary" : "btn"}>
-            {data.dunnings.length === 0 ? "Zahlungserinnerung erstellen" : "Nächste Mahnstufe"}
-          </Link>
-        </div>
-      )}
     </section>
   );
 }

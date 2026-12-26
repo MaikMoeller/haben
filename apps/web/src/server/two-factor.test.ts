@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import type postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cookieOf } from "./sso-test-provider.ts";
-import { setupTestDb, testDatabaseUrl } from "./test-db.ts";
+import { ohneTrigger, setupTestDb, testDatabaseUrl } from "./test-db.ts";
 
 /** Das Geheimnis, wie Better Auth es vor dem Verschlüsseln erzeugt; in der Adresse für die App steht es als Base32. */
 function geheimnis(uri: string): Buffer {
@@ -200,7 +200,7 @@ describe.skipIf(!testDatabaseUrl)("Authenticator (Postgres)", () => {
     await database`update verification set expires_at = now() - interval '1 minute' where identifier like '2fa-%'`;
     expect((await factor("verify-backup-code", { code: data.backupCodes[0] }, pending)).ok).toBe(false);
     const next = cookieOf((await signIn()).headers);
-    await database`update "user" set locked_at = now()`;
+    await ohneTrigger(database, (tx) => tx`update "user" set locked_at = now()`);
     expect((await factor("verify-backup-code", { code: data.backupCodes[0] }, next)).status).toBe(401);
     expect(await database`select id from session`).toHaveLength(0);
   });

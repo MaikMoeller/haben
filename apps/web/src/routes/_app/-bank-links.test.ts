@@ -58,9 +58,12 @@ describe("Links zur Bank", () => {
       periodProblem: null,
       companyIssues: [],
       figures: { kz21: 0, kz41: 0 },
-      preflight: [{ tone: "warn", text: "Umsätze sind offen.", link: "/bank" }],
+      period: { year: 2026, month: 11 },
+      preflight: [{ tone: "warn", text: "Umsätze sind offen.", link: "/bank", bewegung: "abgang" }],
     } as unknown as PageData;
-    expect(bankSuchen(renderToStaticMarkup(createElement(ZeitraumHinweise, { data })))).toEqual([{ konto: "alle" }]);
+    expect(bankSuchen(renderToStaticMarkup(createElement(ZeitraumHinweise, { data })))).toEqual([
+      { konto: "alle", bewegung: "abgang", von: "2026-11-01", bis: "2026-11-30" },
+    ]);
   });
 
   it("führt von einer direkt gebuchten Zahlung zu ihrem Umsatz unter allen Konten", () => {

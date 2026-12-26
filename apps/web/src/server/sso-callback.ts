@@ -62,7 +62,7 @@ export async function confirmSsoSession(userId: string) {
     .insert(schema.ssoRoles)
     .values({ userId, issuer: proof.issuer, role: proof.role, confirmedAt: proof.checkedAt })
     .onConflictDoUpdate({ target: [schema.ssoRoles.userId, schema.ssoRoles.issuer], set: { role: proof.role, confirmedAt: proof.checkedAt } });
-  if (proof.role !== "inhaber") await disableResponsibleTokens(tx, userId);
+  if (proof.role !== "inhaber") await disableResponsibleTokens(tx, userId, "system:oidc");
   if (previous && previous.role !== proof.role) await tx.delete(schema.session).where(eq(schema.session.userId, userId));
   // Die Firmen gelten für alle Sitzungen der Person, sonst stünde eine entzogene weiter an den älteren (#3918)
   const ssoCompanies = proof.companies ?? null;
@@ -93,7 +93,7 @@ export async function revokeRejectedIdentity(proof: SsoProof): Promise<void> {
       .where(and(eq(schema.ssoRoles.userId, identity.userId), eq(schema.ssoRoles.issuer, proof.issuer)))
       .for("update");
     if (previous && previous.confirmedAt > proof.checkedAt) return;
-    await disableResponsibleTokens(tx, identity.userId);
+    await disableResponsibleTokens(tx, identity.userId, "system:oidc");
     await tx.delete(schema.session).where(and(eq(schema.session.userId, identity.userId), isNotNull(schema.session.oidcIssuer)));
     await tx
       .insert(schema.ssoRoles)

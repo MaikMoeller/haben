@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { empfaengerStarten, type Empfaenger } from "../src/server/modules/ablage/test-empfaenger.ts";
 import { CUSTOMERS, durchlaufSeite, einrichten, INVOICES, kontaktAnlegen, ohneAxeVerstoesse, rechnungFestschreiben } from "./einrichtung.ts";
+import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { HANDY, LAPTOP } from "./kopfzeile.ts";
 import { gehe, warteAufHydrierung } from "./warten.ts";
 
@@ -45,6 +46,7 @@ async function einstellen(werte: { url: string; feld: string; kopfzeile: string;
     await form.getByLabel("Feld 1: Wert", { exact: true }).fill(werte.titel);
   }
   await form.getByLabel("Datei", { exact: true }).selectOption(werte.pdf ? "pdf" : "original");
+  await sitzungAuffrischen("ablage");
   await form.getByRole("button", { name: "Speichern" }).click();
   await expect(form.getByRole("status").filter({ hasText: "Ablage gespeichert." })).toBeVisible();
 }

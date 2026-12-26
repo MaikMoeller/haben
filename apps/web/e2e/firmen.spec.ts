@@ -4,6 +4,7 @@ import { firmenServer, PRODUKTNAME } from "./firmen-server.ts";
 import { freierPort, starteEigenenServer, warteAufServer } from "./eigener-server.ts";
 import { ANONYMOUS, USER, YEAR } from "./daten.ts";
 import { ANDERE_FIRMEN, BETREIBER, appDatabaseUrlFuer } from "./durchlaeufe.ts";
+import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { axeVerstoesse, durchlaufSeite, einrichten, CUSTOMERS, kontaktAnlegen, kundeWaehlen } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
@@ -334,6 +335,7 @@ test("am Handy im Menü: Escape schließt erst die Liste, dann das Menü", async
 test("Steuerberatung sieht den Namen der Firma, aber kein Dropdown zum Wechseln", async ({ browser }) => {
   await gehe(page, "/einstellungen?bereich=sicherheit");
   await page.getByLabel("Bezeichnung").fill(KANZLEI.name);
+  await sitzungAuffrischen("firmen");
   await page.getByRole("button", { name: "Einladungslink erzeugen" }).click();
   const feld = page.getByRole("textbox", { name: /Einladungslink für/ });
   await expect(feld).toHaveValue(/\/einladung\//);

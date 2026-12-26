@@ -1,11 +1,12 @@
-import { and, asc, desc, eq, isNotNull, isNull, max, sql } from "drizzle-orm";
-import { withActor } from "../../db/actor.ts";
+import { and, asc, desc, eq, isNotNull, isNull, max, or, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "../../db/index.ts";
-import { requireLocalManagement, ZugangError } from "./einladungen.ts";
+import { disableResponsibleTokens } from "../../token-responsibility.ts";
+import { lockInvitedAccount, lockLocalAccount, withManagement, ZugangError } from "./verwaltung.ts";
 
 /*
- * Zugänge verwalten: wer Haben nutzen darf, mit welcher Rolle, wann zuletzt angemeldet. Sperren und Entfernen gibt es nur
- * für die Steuerberatung; der Inhaber bleibt immer.
+ * Zugänge verwalten: wer Haben nutzen darf, mit welcher Rolle, wann zuletzt angemeldet. Inhaber sperren und entfernen jeden
+ * anderen Zugang, auch einen anderen Inhaber (#3937). Den eigenen nicht, so bleibt immer ein aktiver Inhaber; dasselbe hält
+ * der Trigger haben_letzter_inhaber an der App vorbei.
  */
 
 const lastLogins = () =>
@@ -15,7 +16,7 @@ const lastLogins = () =>
     .groupBy(schema.userLogins.userId)
     .as("last_login");
 
-/** Standardmodus: alle Konten mit lokaler Rolle, Sperre und letzter Anmeldung; der Inhaber zuerst. Reine SSO-Konten nicht. */
+/** Standardmodus: alle Konten mit lokaler Rolle, Sperre und letzter Anmeldung; Inhaber zuerst. Reine SSO-Konten nicht. */
 export async function listAccounts() {
   const lastLogin = lastLogins();
   return db
@@ -57,45 +58,53 @@ export async function listSsoAccounts(issuer: string) {
     .orderBy(sql`${schema.ssoRoles.role} is distinct from 'inhaber'`, asc(schema.user.name));
 }
 
-/** Sperrt die Zeile eines eingeladenen Kontos für die Änderung und gibt seine Sperre zurück; den Inhaber nie */
-export async function lockEingeladen(tx: Tx, userId: string, inhaber = "Den Zugang des Inhabers kann man nicht sperren oder entfernen.") {
-  requireLocalManagement();
-  const [row] = await tx.select({ role: schema.user.role, lockedAt: schema.user.lockedAt }).from(schema.user).where(eq(schema.user.id, userId)).for("update");
-  if (!row) throw new ZugangError("Diesen Zugang gibt es nicht.");
-  if (row.role === "inhaber" || !row.role) throw new ZugangError(inhaber);
-  return { locked: row.lockedAt !== null };
+/**
+ * Beendet, was ein Zugang über seine Sitzungen hinaus öffnet: den Link für sein neues Passwort (Thomas, #2300: Wer sperrt,
+ * weil der Link in falsche Hände geraten ist, muss nicht daran denken) und, was er als Inhaber in der Hand hat: seine
+ * Tokens wie beim Entzug der Gruppe im SSO-Modus sowie die Einladungen und Links, die er erzeugt hat und deren Adresse er kennt.
+ */
+async function revokeEntrances(tx: Tx, actor: string, userId: string) {
+  const { invitations, passwordResetLinks: links } = schema;
+  const openInvitations = and(eq(invitations.createdBy, userId), isNull(invitations.acceptedAt), isNull(invitations.revokedAt));
+  const openLinks = and(or(eq(links.userId, userId), eq(links.createdBy, userId)), isNull(links.redeemedAt), isNull(links.revokedAt));
+  // Alle Zeilen vor dem ersten Schreiben sperren: Ein gleichzeitiges Einlösen hält seine Zeile und wartet auf das Audit-Log
+  await tx.select({ id: invitations.id }).from(invitations).where(openInvitations).for("update");
+  await tx.select({ id: links.id }).from(links).where(openLinks).for("update");
+  await disableResponsibleTokens(tx, userId, actor);
+  await tx.update(invitations).set({ revokedAt: sql`now()` }).where(openInvitations);
+  await tx.update(links).set({ revokedAt: sql`now()` }).where(openLinks);
 }
 
-/**
- * Sperrt einen Zugang: keine neue Anmeldung, laufende Sitzungen enden sofort, und ein offener Link für ein neues Passwort
- * ist zurückgezogen (Thomas, #2300): Wer sperrt, weil der Link in falsche Hände geraten ist, muss nicht daran denken.
- */
+/** Ein anderer Zugang als der eigene, für Sperren und Entfernen */
+async function lockOtherAccount(tx: Tx, actor: string, userId: string) {
+  if (userId === actor) throw new ZugangError("Den eigenen Zugang kannst du nicht sperren oder entfernen; das macht ein anderer Inhaber.");
+  await lockLocalAccount(tx, userId);
+}
+
+/** Sperrt einen Zugang: keine neue Anmeldung, laufende Sitzungen enden sofort. Tokens bleiben auch nach dem Freigeben deaktiviert. */
 export async function lockAccount(actor: string, userId: string): Promise<void> {
-  await withActor(actor, async (tx) => {
-    await lockEingeladen(tx, userId);
+  await withManagement(actor, async (tx) => {
+    await lockOtherAccount(tx, actor, userId);
+    await revokeEntrances(tx, actor, userId);
     await tx.update(schema.user).set({ lockedAt: new Date() }).where(eq(schema.user.id, userId));
     await tx.delete(schema.session).where(eq(schema.session.userId, userId));
-    await tx
-      .update(schema.passwordResetLinks)
-      .set({ revokedAt: sql`now()` })
-      .where(and(eq(schema.passwordResetLinks.userId, userId), isNull(schema.passwordResetLinks.redeemedAt), isNull(schema.passwordResetLinks.revokedAt)));
   });
 }
 
 export async function unlockAccount(actor: string, userId: string): Promise<void> {
-  await withActor(actor, async (tx) => {
-    await lockEingeladen(tx, userId);
+  await withManagement(actor, async (tx) => {
+    await lockLocalAccount(tx, userId);
     await tx.update(schema.user).set({ lockedAt: null }).where(eq(schema.user.id, userId));
   });
 }
 
 /**
- * Notausgang für die Steuerberatung (#2280): Der Inhaber lässt die Anmeldung mit Passwort wieder zu, etwa nach einem
- * verlorenen Gerät oder einem Umzug auf eine andere Domain. Seinen eigenen Schalter setzt nur local-owner.ts zurück.
+ * Notausgang für eingeladene Zugänge (#2280): Ein Inhaber lässt die Anmeldung mit Passwort wieder zu, etwa nach einem
+ * verlorenen Gerät oder einem Umzug auf eine andere Domain. Den Schalter eines Inhabers setzt nur local-owner.ts zurück.
  */
 export async function allowPasswordLogin(actor: string, userId: string): Promise<void> {
-  await withActor(actor, async (tx) => {
-    await lockEingeladen(tx, userId, "Den Schalter des Inhabers setzt nur der Betreiber mit local-owner.ts zurück.");
+  await withManagement(actor, async (tx) => {
+    await lockInvitedAccount(tx, userId, "Den Schalter eines Inhabers setzt nur der Betreiber mit local-owner.ts zurück.");
     await tx.update(schema.user).set({ passwordLoginDisabledAt: null }).where(eq(schema.user.id, userId));
   });
 }
@@ -105,8 +114,9 @@ export async function allowPasswordLogin(actor: string, userId: string): Promise
  * „user“), ebenso die Anmeldungen; so bleibt jeder frühere Eintrag dieses Akteurs zuzuordnen.
  */
 export async function removeAccount(actor: string, userId: string): Promise<void> {
-  await withActor(actor, async (tx) => {
-    await lockEingeladen(tx, userId);
+  await withManagement(actor, async (tx) => {
+    await lockOtherAccount(tx, actor, userId);
+    await revokeEntrances(tx, actor, userId);
     await tx.delete(schema.user).where(eq(schema.user.id, userId));
   });
 }

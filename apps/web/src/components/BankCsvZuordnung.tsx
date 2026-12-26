@@ -5,6 +5,7 @@ import {
   type BankCsvFile,
   type BankCsvMapping,
   changesDuplicateDetection,
+  changesSign,
   findSavedHeader,
   headerOf,
   initialMapping,
@@ -19,13 +20,14 @@ import { formatDate } from "../lib/format.ts";
 import { useAction } from "../lib/use-action.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { importBankCsv } from "../server/functions/bank-csv.ts";
+import { VorzeichenFeld } from "./BankCsvVorzeichen.tsx";
 import { Field } from "./Field.tsx";
 import { FormDialog } from "./FormDialog.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
-import { type ZuordnungStart, kontoNachladen, zuordnungNachladen } from "./bank-csv-zuordnung-start.ts";
+import { type ZuordnungStart, kontoNachladen, richtungenText, spalteWaehlen, zuordnungNachladen } from "./bank-csv-zuordnung-start.ts";
 
 export type ImportedCsv = Awaited<ReturnType<typeof importBankCsv>>;
-export type ZuordnungKonto = { id: string; name: string; csvMapping: BankCsvMapping | null };
+export type ZuordnungKonto = { id: string; name: string; purpose: string; csvMapping: BankCsvMapping | null };
 
 function useKontoAuswahl(accounts: ZuordnungKonto[], accountId: string) {
   // Das Konto beim Öffnen: wechselt die Seite dahinter, bleibt das Ziel des Imports
@@ -44,10 +46,30 @@ function useBankCsv(file: File) {
   return { csv, records: csv && !("error" in csv) ? csv.records : null };
 }
 
+/** Zuordnung im Dialog: beginnt mit der gespeicherten oder einem Vorschlag und lädt nach, bis die Person etwas ändert */
+function useZuordnung(records: BankCsvFile["records"] | null, stored: BankCsvMapping | null) {
+  const [start, setStart] = useState<ZuordnungStart | null>(null);
+  const [bearbeitet, setBearbeitet] = useState(false);
+  useEffect(() => {
+    if (records) setStart((bisher) => zuordnungNachladen(bisher, records, stored, bearbeitet));
+  }, [records, stored, bearbeitet]);
+  const changeMapping = (patch: Partial<BankCsvMapping>) => {
+    setBearbeitet(true);
+    setStart((bisher) => (bisher ? { ...bisher, mapping: { ...bisher.mapping, ...patch }, saved: false } : bisher));
+  };
+  const setColumn = (key: BankCsvField, value: string) => {
+    setBearbeitet(true);
+    setStart((bisher) => bisher && spalteWaehlen(bisher, key, value === "" ? null : Number(value)));
+  };
+  return { start, setStart, setBearbeitet, changeMapping, setColumn };
+}
+
 /** Felder nach Gewicht: ohne Pflicht kein Umsatz, die Gegenseite braucht der Abgleich, der Rest ist eingeklappt */
-const PFLICHT: readonly BankCsvField[] = ["bookingDate", "amount", "debit", "credit"];
+const PFLICHT: readonly BankCsvField[] = ["bookingDate", "amount", "direction", "debit", "credit"];
 const GEGENSEITE: readonly BankCsvField[] = ["counterpartyName", "counterpartyIban", "purpose"];
 const WEITERE: readonly BankCsvField[] = ["valueDate", "currency", "type", "bankReference"];
+/** Welcher Tag bei einer Kreditkarte zählt (docs/bank.md, Kreditkarte): Viele Exporte nennen den Einkauf und seine Buchung */
+const KARTENTAG = "Bei Kreditkarten am besten der Tag des Einkaufs, gleich ab dem ersten Import. In der EÜR bestimmt er das Jahr.";
 /** So viele fehlerfreie Zeilen zeigt die Vorschau; Fehler stehen alle davor */
 const SHOWN_OK = 5;
 
@@ -74,25 +96,16 @@ export function BankCsvZuordnung({
   const { busy, notice, setNotice, run } = useAction();
   const { konto, setKonto, setManuellGeaendert: setKontoBearbeitet } = useKontoAuswahl(accounts, accountId);
   const { csv, records } = useBankCsv(file);
-  const [start, setStart] = useState<ZuordnungStart | null>(null);
-  const [bearbeitet, setBearbeitet] = useState(false);
   const { form, error, check } = useSubmitCheck({ konto: konto ? null : "Wähle das Konto, zu dem die Datei gehört." });
-  const stored = accounts.find((a) => a.id === konto)?.csvMapping ?? null;
+  const gewaehlt = accounts.find((a) => a.id === konto);
+  const stored = gewaehlt?.csvMapping ?? null;
 
-  useEffect(() => {
-    if (records) setStart((bisher) => zuordnungNachladen(bisher, records, stored, bearbeitet));
-  }, [records, stored, bearbeitet]);
+  const { start, setStart, setBearbeitet, changeMapping, setColumn } = useZuordnung(records, stored);
 
   const result = useMemo(() => (records && start ? parseMappedStatement(records, start.headerRow, start.mapping) : null), [records, start]);
-  const changeMapping = (patch: Partial<BankCsvMapping>) => {
-    setBearbeitet(true);
-    setStart((bisher) => (bisher ? { ...bisher, mapping: { ...bisher.mapping, ...patch }, saved: false } : bisher));
-  };
-  const setColumn = (key: BankCsvField, value: string) =>
-    start && changeMapping({ columns: { ...start.mapping.columns, [key]: value === "" ? null : Number(value) } });
   // Die Datei hat die Kopfzeile der Zuordnung am Konto: „Zuordnung ändern“ statt einer unbekannten Bank
   const bekannt = Boolean(stored && start && sameHeader(stored.header, start.mapping.header));
-  const changesHashes = bekannt && stored && start && changesDuplicateDetection(stored, start.mapping);
+  const geaendert = bekannt && stored && start ? { hashes: changesDuplicateDetection(stored, start.mapping), sign: changesSign(stored, start.mapping) } : null;
   const ok = result?.rows.filter((r) => r.transaction).length ?? 0;
 
   const onSubmit = (event: FormEvent) => {
@@ -108,12 +121,12 @@ export function BankCsvZuordnung({
     void run(async () => onImported(await importFn({ data })));
   };
 
-  const columnSelect = (key: BankCsvField) => {
+  const columnSelect = (key: BankCsvField, hint?: string) => {
     const field = BANK_CSV_FIELDS.find((f) => f.key === key)!;
     return (
       start &&
       records && (
-        <Field label={field.label} hint={"hint" in field ? field.hint : undefined} key={key}>
+        <Field label={field.label} hint={hint ?? ("hint" in field ? field.hint : undefined)} announceHint={key === "bookingDate"} key={key}>
           {(control) => (
             <select {...control} value={start.mapping.columns[key] ?? ""} onChange={(e) => setColumn(key, e.target.value)}>
               <option value="">– nicht übernehmen –</option>
@@ -173,7 +186,7 @@ export function BankCsvZuordnung({
         {!csv && <p className="small muted">Datei wird gelesen …</p>}
         {result && <Vorschau result={result} ok={ok} />}
         {start?.saved && <p className="small muted">Zuordnung vom letzten Import in dieses Konto.</p>}
-        {changesHashes && (
+        {geaendert?.hashes && !geaendert.sign && (
           <div className="banner banner-info">
             Geändert gegenüber der gespeicherten Zuordnung: Umsätze, die schon importiert sind, erkennt Haben dann nicht mehr als Dubletten.
           </div>
@@ -182,16 +195,24 @@ export function BankCsvZuordnung({
           <>
             <section className="form-section" aria-labelledby="csv-zuordnung-pflicht">
               <h3 id="csv-zuordnung-pflicht">Buchungstag und Betrag</h3>
-              <div className="form-grid">{PFLICHT.map(columnSelect)}</div>
+              <div className="form-grid">
+                {PFLICHT.map((key) => columnSelect(key, key === "bookingDate" && gewaehlt?.purpose === "kreditkarte" ? KARTENTAG : undefined))}
+              </div>
+              <VorzeichenFeld
+                mapping={start.mapping}
+                geaendert={geaendert?.sign ?? false}
+                entfallen={start.umkehrenEntfallen ?? false}
+                onInvertSign={(invertSign) => changeMapping({ invertSign })}
+              />
             </section>
             <section className="form-section" aria-labelledby="csv-zuordnung-gegenseite">
               <h3 id="csv-zuordnung-gegenseite">Gegenseite</h3>
-              <div className="form-grid">{GEGENSEITE.map(columnSelect)}</div>
+              <div className="form-grid">{GEGENSEITE.map((key) => columnSelect(key))}</div>
             </section>
             <details className="form-section" open={Boolean(result?.problem) || undefined}>
               <summary className="small">Weitere Spalten, Kopfzeile und Zahlenformat</summary>
               <div className="form-grid" style={{ marginTop: 12 }}>
-                {WEITERE.map(columnSelect)}
+                {WEITERE.map((key) => columnSelect(key))}
                 <Field label="Kopfzeile" hint="Die Zeile mit den Spaltennamen">
                   {(control) => (
                     <select
@@ -240,6 +261,7 @@ function Vorschau({ result, ok }: { result: ReturnType<typeof parseMappedStateme
   const fehler = result.rows.filter((r) => r.errors.length > 0);
   const shown = [...fehler, ...result.rows.filter((r) => r.transaction).slice(0, SHOWN_OK)];
   const hidden = ok - Math.min(ok, SHOWN_OK);
+  const richtungen = richtungenText(result.rows.flatMap((r) => (r.transaction ? [r.transaction.amount] : [])));
   return (
     <section className="stack" aria-labelledby="csv-zuordnung-vorschau" style={{ gap: 8 }}>
       <h3 id="csv-zuordnung-vorschau" style={{ margin: 0 }}>
@@ -252,8 +274,8 @@ function Vorschau({ result, ok }: { result: ReturnType<typeof parseMappedStateme
       ) : (
         <p className="small" style={{ margin: 0 }} role="status">
           {ok} {ok === 1 ? "Umsatz" : "Umsätze"}
-          {fehler.length > 0 && `, ${fehler.length} ${fehler.length === 1 ? "Zeile" : "Zeilen"} mit Fehlern, die Haben nicht übernimmt`}. Schon vorhandene
-          Umsätze überspringt der Import.
+          {fehler.length > 0 && `, ${fehler.length} ${fehler.length === 1 ? "Zeile" : "Zeilen"} mit Fehlern, die Haben nicht übernimmt`}. {richtungen}. Schon
+          vorhandene Umsätze überspringt der Import.
         </p>
       )}
       {shown.length > 0 && (

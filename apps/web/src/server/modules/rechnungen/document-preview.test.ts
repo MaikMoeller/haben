@@ -91,6 +91,23 @@ describe.skipIf(!testDatabaseUrl)("Vorschau aus dem Formular (Postgres)", () => 
     }
   });
 
+  it("zeigt ungespeicherte Ränder sofort, aber nur neben einem Briefpapier und nur zulässige (#665)", async () => {
+    const { removeBackground, saveBackground } = await import("../stammdaten/background.ts");
+    const blatt = async (design: { backgroundMarginRight?: number }) => gesetzt((await preview.documentPreview(input({ design }))).svg);
+    await removeBackground("test-user");
+    expect(await blatt({ backgroundMarginRight: 55 })).toBe(await blatt({}));
+    try {
+      await saveBackground("test-user", new Uint8Array(await readFile(new URL("../stammdaten/test-fixtures/briefpapier-a4.pdf", import.meta.url))));
+      const ohne = await blatt({});
+      expect(await blatt({ backgroundMarginRight: 55 })).not.toBe(ohne);
+      // Beim Tippen von „55“ steht kurz „5“ im Feld: Das Blatt bleibt, wie es ist
+      expect(await blatt({ backgroundMarginRight: 5 })).toBe(ohne);
+      expect(await blatt({ backgroundMarginRight: 99 })).toBe(ohne);
+    } finally {
+      await removeBackground("test-user");
+    }
+  });
+
   it("rechnet Summen wie beim Speichern", async () => {
     expect(text((await preview.documentPreview(input())).text)).toContain("238,00");
   });
@@ -124,6 +141,13 @@ describe.skipIf(!testDatabaseUrl)("Vorschau aus dem Formular (Postgres)", () => 
     // 8,00 € netto + 19 % = 9,52 €
     expect(text((await preview.documentPreview(input({ lines }))).text).replace(/\s+/g, " ")).toContain("Fahrtkosten von 9,52 € inkl. USt");
     expect(text((await preview.documentPreview(input())).text)).not.toMatch(/§\s*35a/);
+  });
+
+  it.each(["rechnung", "angebot"] as const)("rechnet im Hinweis zu § 35a EStG nur den Arbeitsanteil der Position (%s, #3620)", async (kind) => {
+    const teils = { description: "Rauchwarnmelder", quantity: 3000, unit: "Stk.", unitPrice: 4000, taxRate: 1900, arbeitskosten: true };
+    const lines = [{ ...teils, arbeitsanteil: { kind: "betrag" as const, value: 2400 } }];
+    // 3 × 24,00 € netto + 19 % = 85,68 €
+    expect(text((await preview.documentPreview(input({ kind, lines }))).text).replace(/\s+/g, " ")).toContain("Fahrtkosten von 85,68 € inkl. USt");
   });
 
   it("zeigt ungespeicherte Gestaltung, ohne etwas zu speichern", async () => {

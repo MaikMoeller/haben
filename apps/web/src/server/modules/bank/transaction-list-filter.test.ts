@@ -67,6 +67,16 @@ describe.skipIf(!testDatabaseUrl)("Filter der Umsatzliste nach Zugang/Abgang und
     expect(await zwecke("ABDX")).toEqual([]);
   }, 30_000);
 
+  it("zählt mit countOpenTransactions nur offene Umsätze, Zeile für Zeile wie die Liste mit „offen“", async () => {
+    const id = await konto();
+    const umsatz = async (zweck: string) => (await bank.listTransactions(id, "alle", zweck))[0]!.id;
+    await bank.allocate(actor, { kind: "privat", transactionId: await umsatz("Spende"), amount: 1_000 });
+    await bank.allocate(actor, { kind: "privat", transactionId: await umsatz("Rechnung"), amount: 1_950 });
+    // Teilweise zugeordnet ist noch offen, ganz zugeordnet nicht
+    expect((await bank.listTransactions(id, "offen", "")).map((u) => u.open)).toEqual([-6_750, 4_000]);
+    expect(await bank.countOpenTransactions(id)).toBe(2);
+  }, 30_000);
+
   it("zeigt mit „Duplikate“ nur den Umsatz mit offenem Verdacht", async () => {
     const [konto1] =
       await sql`insert into bank_accounts (name, purpose, provider, ledger_index) values ('Zahlungsdienstkonto', 'zahlungsdienstleister', 'sonstige', 1) returning id`;

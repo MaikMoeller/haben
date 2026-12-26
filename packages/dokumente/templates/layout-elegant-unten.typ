@@ -12,9 +12,9 @@
 // Kerndaten: Beschriftung klein in der Akzentfarbe über dem Wert, zweispaltig, bündig bis 190 mm
 // Option „Kerndaten“: Liste (Beschriftung links, Wert rechts) oder zweispaltig (Beschriftung über dem Wert)
 #if option("kerndaten", "liste") == "zweispaltig" {
-  let kerndaten = box(width: 190mm - 125mm, info-zweispaltig(info-rechts, column-gutter: 6mm, row-gutter: 3.8mm,
-    m => stack(spacing: 1.6mm, text(size: 7pt, fill: accent, m.label), medium(text(size: 8.8pt, nummernfeld(zusammen(m.value), 65mm))))))
-  place(top + left, dx: 125mm - links, dy: info-oben - oben, kerndaten)
+  let kerndaten = box(width: spiegel.info-breite, info-zweispaltig(info-rechts, column-gutter: 6mm, row-gutter: 3.8mm,
+    m => stack(spacing: 1.6mm, text(size: 7pt, fill: accent, m.label), medium(text(size: 8.8pt, nummernfeld(zusammen(m.value), spiegel.info-breite))))))
+  place(top + left, dx: spiegel.info-links - links, dy: info-oben - oben, kerndaten)
   bis-betreff(ueber: kerndaten)
 } else {
   infoblock(groesse: 8.3pt, label-farbe: accent, wert-gewicht: "medium")
@@ -28,5 +28,6 @@
 #v(8mm)
 #einleitung()
 #positionen(kopf: kopf, stroke: linien, inset: (x: 1.6mm, y: 2.4mm))
-#summen(farbe: ink)
+// Option „Gesamtbetrag“: schlicht oder doppelt unterstrichen
+#summen(farbe: ink, stil: if option("gesamtbetrag", "schlicht") == "doppelt" { "doppellinie" } else { "linie" })
 #abschluss(kopf: kopf, stroke: linien)

@@ -46,7 +46,7 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
   });
 
   async function seed() {
-    await sql`delete from "user"`;
+    await leeren(sql)`truncate "user" cascade`;
     await sql`insert into "user" (id, name, email, role, created_at) values
       ('inhaber-1', 'Max Mustermann', 'max@example.com', 'inhaber', '2026-01-05T09:00:00Z'),
       ('stb-1', 'Steuerbüro Beispiel', 'stb@example.com', 'steuerberatung', '2026-02-01T09:00:00Z')`;
@@ -111,7 +111,7 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
     );
     // Wer festschreiben darf, wer unbezahlte Entwürfe freigibt und wie das protokolliert ist, steht im Absatz zu den Tokens (#3558)
     const festschreiben =
-      /Festschreiben über die API: .*ohne Klick.*wie von Hand.*nur, wenn der Inhaber.*beim Anlegen.*nicht ändern.*„unbezahlt-freigegeben“.*Widerruf/;
+      /Festschreiben über die API: .*ohne Klick.*wie von Hand.*nur, wenn ein Inhaber.*beim Anlegen.*nicht ändern.*„unbezahlt-freigegeben“.*Widerruf/;
     expect(zugaenge.absaetze.join("\n")).toMatch(festschreiben);
     // Mahnen über die API gilt ebenso nur für die Quelle des Tokens und bucht nichts (#3562)
     expect(zugaenge.liste).toContainEqual(
@@ -140,6 +140,18 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
     const mit = doku.buildProcedureDocument(mitBuchen, { ...DETAILS }, now).abschnitte.find((a) => a.titel.includes("Zugänge"))!;
     expect(mit.absaetze.join("\n")).toMatch(buchen);
     expect(mit.absaetze.join("\n")).not.toMatch(/Festschreiben über die API/);
+    // Und die Entwürfe des KI-Assistenten (#3885)
+    const entwuerfe = /Entwürfe vom KI-Assistenten: .*selbst angelegt.*erst, wenn der Inhaber den Entwurf in Haben festschreibt/;
+    expect(zugaenge.absaetze.join("\n")).not.toMatch(entwuerfe);
+    const mitEntwuerfen = { ...stand, tokens: [{ ...abo!, scopes: ["haben:entwuerfe"], finalizeSource: null }] };
+    const ki = doku.buildProcedureDocument(mitEntwuerfen, { ...DETAILS }, now).abschnitte.find((a) => a.titel.includes("Zugänge"))!;
+    expect(ki.absaetze.join("\n")).toMatch(entwuerfe);
+    // Und seinen Bankabruf (#3886)
+    const bankabruf = /Bankabruf vom KI-Assistenten: .*bucht nichts.*TANs und Zugangsdaten gibt nur der Inhaber in Haben ein/;
+    expect(ki.absaetze.join("\n")).not.toMatch(bankabruf);
+    const mitBankabruf = { ...stand, tokens: [{ ...abo!, scopes: ["haben:bankabruf"], finalizeSource: null }] };
+    const abruf = doku.buildProcedureDocument(mitBankabruf, { ...DETAILS }, now).abschnitte.find((a) => a.titel.includes("Zugänge"))!;
+    expect(abruf.absaetze.join("\n")).toMatch(bankabruf);
     const zugangAus = { ...mitBuchen, company: { ...stand.company!, mcpEnabled: false } };
     const aus = doku.buildProcedureDocument(zugangAus, { ...DETAILS }, now).abschnitte.find((a) => a.titel.includes("Zugänge"))!;
     expect(aus.absaetze.join("\n")).not.toMatch(/Buchen von Belegen über die API/);

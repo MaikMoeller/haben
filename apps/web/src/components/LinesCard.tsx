@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { PlaceholderGroup } from "../lib/placeholders.ts";
 import { insertCatalogLine, lineWithArticle, newLineKey, positionsSchluessel, updateEditorLine } from "../lib/editor-lines.ts";
 import { type ArticleOption, CatalogCombobox } from "./ArticleCombobox.tsx";
-import { duplizierePosition } from "../lib/positionszeilen.ts";
+import { duplizierePositionOhneWerte, ohneVorgaben } from "../lib/pflichtfelder-editor.ts";
 import { ohneRabatt, rabattNichtUebernommen } from "../lib/serien-artikel.ts";
 import { AddButton } from "./AddButton.tsx";
 import { BelegText } from "./BelegText.tsx";
@@ -61,6 +61,8 @@ type LinesCardProps = {
   /** Unter „Preis ausblenden“, wo eine Rechnung entsteht */
   preisHinweis?: string;
   duplizieren?: boolean;
+  /** Pflichtfelder der Artikel abfragen (#1142), wo aus den Positionen eine Rechnung entsteht */
+  pflichtfelder?: boolean;
   /** Name der letzten Summe, etwa „Gesamtbetrag“ */
   summe: string;
 };
@@ -80,7 +82,7 @@ function catalogSelection(props: LinesCardProps, ziel?: LineState): LineCatalog 
     onPick(article) {
       const fill = (line: LineState) => {
         // Den Satz des Artikels behalten: 0 % setzt erst das Lesen der Position, nach einem Wechsel zurück auf „Regulär“ gilt er wieder
-        const filled = lineWithArticle(line, article, contactId, language, priceMode, null);
+        const filled = lineWithArticle(ohneVorgaben(line, articles, language), article, contactId, language, priceMode, null);
         return mitRabatt ? filled : ohneRabatt(filled);
       };
       if (ziel) {
@@ -90,6 +92,19 @@ function catalogSelection(props: LinesCardProps, ziel?: LineState): LineCatalog 
         setLines((prev) => insertCatalogLine(prev, line));
       }
     },
+  };
+}
+
+function entfernenUndDuplizieren({ positionen: { lines, setLines }, ...props }: LinesCardProps, line: LineState) {
+  // Wo die Karte die Pflichtfelder nicht abfragt, bleibt ihre Zeile in der Kopie stehen
+  const articles = props.pflichtfelder ? props.catalog.articles : [];
+  const duplizieren = () => {
+    const key = newLineKey();
+    setLines((prev) => duplizierePositionOhneWerte(prev, line.key, key, articles));
+  };
+  return {
+    remove: lines.length > 1 ? () => setLines((prev) => prev.filter((l) => l.key !== line.key)) : null,
+    duplicateActions: props.duplizieren ? duplizierenAktionen(lines.length, duplizieren) : [],
   };
 }
 
@@ -162,16 +177,8 @@ export function LinesCard(props: LinesCardProps) {
               units={props.units}
               arbeitskosten={props.arbeitskosten}
               preisHinweis={props.preisHinweis}
-              aktionen={{
-                update: (patch) => updateLine(line.key, patch),
-                remove: lines.length > 1 ? () => setLines((prev) => prev.filter((l) => l.key !== line.key)) : null,
-                duplicateActions: props.duplizieren
-                  ? duplizierenAktionen(lines.length, () => {
-                      const key = newLineKey();
-                      setLines((prev) => duplizierePosition(prev, line.key, key));
-                    })
-                  : [],
-              }}
+              pflichtfeldFehler={props.pflichtfelder ? props.error : undefined}
+              aktionen={{ update: (patch) => updateLine(line.key, patch), ...entfernenUndDuplizieren(props, line) }}
             />
           )}
         />

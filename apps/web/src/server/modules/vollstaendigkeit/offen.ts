@@ -1,5 +1,5 @@
 import type { KontoAbdeckung, OffeneVorgaenge } from "@haben/core";
-import { and, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { bankAccountIncludedSql, bankNotPrivateMarkedSql, bankOpenAmountSql, echterImport } from "../../db/bank-open.ts";
 import { inVorlageSql } from "../../db/vorlagegrundlage.ts";
@@ -46,6 +46,27 @@ export async function offeneVorgaenge(start: string, endeAusschl: string, q: Db 
     .from(i)
     .where(and(eq(i.status, "draft"), gte(i.issueDate, start), lt(i.issueDate, endeAusschl)));
   return { ausgaben: bank?.ausgaben ?? 0, eingaenge: bank?.eingaenge ?? 0, belege: belege?.n ?? 0, rechnungsentwuerfe: entwuerfe?.n ?? 0 };
+}
+
+/**
+ * Aktive wiederkehrende Rechnungen und Dauerbelege, deren Termin bis `bis` liegt und noch nicht angelegt ist. Der stündliche
+ * Lauf legt sie an; übrig bleibt, was dabei gescheitert ist (last_error).
+ */
+export async function faelligeVorlagen(bis: string, q: Db | Tx = db): Promise<{ rechnungen: number; belege: number }> {
+  const r = schema.recurringInvoices;
+  const d = schema.recurringDocuments;
+  return {
+    rechnungen: await q.$count(r, and(eq(r.active, true), lte(r.nextDate, bis))),
+    belege: await q.$count(d, and(eq(d.status, "aktiv"), lte(d.nextDate, bis))),
+  };
+}
+
+/** Der früheste Tag mit einem Umsatz, Beleg, einer Rechnung oder Buchung; null in einer leeren Firma */
+export async function ersterVorgang(q: Db | Tx = db): Promise<string | null> {
+  const [row] = await q.execute<{ tag: string | null }>(sql`select least(
+    (select min(date) from journal_entries), (select min(booking_date) from bank_transactions),
+    (select min(document_date) from documents), (select min(issue_date) from invoices))::text as tag`);
+  return row?.tag ?? null;
 }
 
 /**

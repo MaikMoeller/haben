@@ -16,15 +16,15 @@ import {
   rechnungFestschreiben,
 } from "./einrichtung.ts";
 import { abzugEinspielen } from "./abzug.ts";
-import { belegTextFeld, editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
+import { editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { pickOption } from "./pick-option.ts";
 import { gehe, warteAufSeite } from "./warten.ts";
 
 /**
  * Abschnitt von rechnungen (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
- * Kassenbuch und Bareinnahmen, SEPA-Lastschrift, Beleggestaltung mit eigenem Layout, Ansprechpartner und
- * Rechnungsdatum vor der letzten Rechnung.
+ * Kassenbuch und Bareinnahmen, SEPA-Lastschrift, Beleggestaltung mit eigenem Layout und Rechnungsdatum vor
+ * der letzten Rechnung.
  * Beginnt mit dem Abzug nach der Einrichtung mit drei Kunden und einer festgeschriebenen Rechnung in rechnungen.spec.ts
  * (e2e/abzug.ts).
  */
@@ -643,6 +643,12 @@ test("Lastschriftdatei: fällige Rechnung wählen, pain.008 herunterladen, danac
   await kontoForm.getByRole("button", { name: "Konto anlegen" }).click();
   // Das neue Konto ist gewählt: seine Karte steht in der Leiste (#1951)
   await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^Girokonto/ })).toHaveAttribute("aria-current", "page");
+  // Ein zweites Konto, damit Rückfrage und Datei nachweislich das gewählte nehmen (#4078)
+  await kontoVerbinden(page, "Konto ohne Abruf anlegen");
+  await kontoForm.getByRole("textbox", { name: "Name" }).fill("Zweitkonto");
+  await kontoForm.getByRole("textbox", { name: "IBAN" }).fill("DE75 5121 0800 1245 1261 99");
+  await kontoForm.getByRole("button", { name: "Konto anlegen" }).click();
+  await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^Zweitkonto/ })).toHaveAttribute("aria-current", "page");
 
   await go("/lastschriften");
   const form = page.getByRole("form", { name: "SEPA-Lastschrift erzeugen" });
@@ -652,19 +658,54 @@ test("Lastschriftdatei: fällige Rechnung wählen, pain.008 herunterladen, danac
   const zeile = form.getByRole("checkbox", { name: /Alpenblick Media AG .* einziehen/ });
   await expect(form).toContainText("AB-2026-01");
   await expect(form).toContainText("CORE · Erstlastschrift");
+  // Filter nach Verfahren und Einzugstag (#2636): steht in der Adresse, „Alle auswählen“ nimmt nur das Gezeigte
+  const alle = form.getByRole("button", { name: "Alle auswählen" });
+  const leiste = form.getByRole("search", { name: "Lastschriften filtern" });
   await zeile.check();
+  await pickOption(leiste.getByRole("combobox", { name: "Verfahren" }), "CORE (Basis)");
+  await expect(page).toHaveURL(/verfahren=CORE/);
+  // Ein Unsinn als Einzugstag filtert nicht
+  await go("/lastschriften?einzug=abc");
+  await expect(leiste.getByRole("status")).toHaveText("1 Rechnung");
+  // Ein Verfahren ohne Rechnungen, etwa aus einem Lesezeichen
+  await go("/lastschriften?verfahren=B2B");
+  await expect(leiste.getByRole("status")).toHaveText("0 von 1 Rechnung");
+  await expect(alle).toBeDisabled();
+  await expect(form.getByText("0 ausgewählt · 0,00 €")).toBeVisible();
+  await form.getByRole("link", { name: "Filter zurücksetzen" }).click();
+  await leiste.getByRole("combobox", { name: "Einzugstag" }).click();
+  await page.getByRole("option", { name: /^Einzug \d/ }).click();
+  await expect(page).toHaveURL(/einzug=\d{4}-\d{2}-\d{2}/);
+  await alle.click();
   await expect(form.getByText("1 ausgewählt · 297,50 €")).toBeVisible();
+  // Erst die Rückfrage (#4078), per Tastatur: Der Fokus steht auf „Abbrechen“, Abbrechen erzeugt nichts und behält die Auswahl
+  await form.getByLabel("Konto, auf das das Geld kommt").selectOption({ label: "Zweitkonto · DE75 5121 0800 1245 1261 99" });
+  const erzeugen = form.getByRole("button", { name: "Lastschriftdatei erzeugen" });
+  const dialog = page.getByRole("dialog", { name: "Lastschriftdatei erzeugen?" });
+  await erzeugen.press("Enter");
+  await faktenZeigen(page, "Lastschriften", "Summe", "Konto", "Dateien");
+  await expect(dialog.locator("dd")).toHaveText(["1", /^297,50\s€$/, /^Zweitkonto · DE75\s5121\s0800\s1245\s1261\s99$/, "1"]);
+  await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(erzeugen).toBeFocused();
+  await expect(zeile).toBeChecked();
+  await expect(page.getByRole("region", { name: "Erzeugte Dateien" })).toHaveCount(0);
   const download = page.waitForEvent("download");
-  await form.getByRole("button", { name: "Lastschriftdatei erzeugen" }).click();
+  await erzeugen.click();
+  await bestaetigen(page, "Datei erzeugen");
   const datei = await download;
   expect(datei.suggestedFilename()).toMatch(/^HABEN-[0-9A-F]{16}\.xml$/);
   const { readFile } = await import("node:fs/promises");
   const xml = await readFile((await datei.path())!, "utf8");
   expect(xml).toContain("urn:iso:std:iso:20022:tech:xsd:pain.008.001.08");
   expect(xml).toContain("<MndtId>AB-2026-01</MndtId>");
+  expect(xml).toContain("<CdtrAcct><Id><IBAN>DE75512108001245126199</IBAN></Id></CdtrAcct>");
   expect(xml).toContain("<SeqTp>FRST</SeqTp>");
   // formatEuro trennt den Betrag mit einem geschützten Leerzeichen vom Euro-Zeichen
   await expect(page.getByText(/1 Lastschrift über 297,50\s€/)).toBeVisible();
+  // Der Auslöser ist jetzt gesperrt: Der Fokus steht auf dem Ergebnis statt am Anfang der Seite
+  await expect(form.getByRole("status").filter({ hasText: "erzeugt" })).toBeFocused();
   await expect(form.getByRole("checkbox", { name: /Alpenblick Media AG .* einziehen/ })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Erzeugte Dateien" })).toContainText("297,50 €");
 });
@@ -742,267 +783,6 @@ test("Beleggestaltung: Einstellungen, die das zugeordnete eigene Layout nicht ve
   await go("/einstellungen?bereich=gestaltung");
   await expect(giroCode).toBeEnabled();
   await expect(giroCode).toHaveAccessibleDescription("");
-});
-
-test("Ansprechpartner: am Kontakt anlegen, in der Rechnung wählen und festschreiben; die Rechnung behält den Stand (#424)", async () => {
-  await go("/kontakte");
-  await go(
-    (await page
-      .getByRole("link", { name: /Rheinpixel GmbH/ })
-      .first()
-      .getAttribute("href"))!,
-  );
-  const karte = page.getByRole("region", { name: "Ansprechpartner" });
-  await karte.getByRole("button", { name: "Ansprechpartner hinzufügen" }).click();
-  const neu = karte.getByRole("form", { name: "Neuer Ansprechpartner" });
-  await neu.getByLabel("Name").fill("Mara Beispiel");
-  await neu.getByLabel("E-Mail").fill("mara@rheinpixel.example");
-  await neu.getByLabel("Telefon").fill("+49 221 7654321");
-  await neu.getByLabel("Funktion").fill("Einkauf");
-  await neu.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByText("Ansprechpartner angelegt.")).toBeVisible();
-  await expect(karte).toContainText("Einkauf · mara@rheinpixel.example · +49 221 7654321");
-
-  // Ein Kunde ohne Ansprechpartner bekommt das Feld nicht
-  await gehe(page, "/rechnungen/neu");
-  await kundeWaehlen(page, "Nordwerk Software GmbH · Hamburg");
-  await expect(page.getByRole("combobox", { name: "Ansprechpartner" })).toHaveCount(0);
-
-  await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
-  const feld = page.getByRole("combobox", { name: "Ansprechpartner" });
-  // Genau ein aktiver Ansprechpartner: gleich gewählt und abwählbar (#1335)
-  await expect(feld).toHaveText("Mara Beispiel");
-  await pickOption(feld, "Keiner");
-  await pickOption(feld, "Mara Beispiel");
-  await bezeichnungFeld(page, 1).fill("Wartung");
-  await page.getByLabel("Menge Position 1").fill("1");
-  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("300");
-  await page.getByRole("button", { name: "Speichern", exact: true }).first().click();
-  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
-  await warteAufSeite(page);
-  // Gespeichert: die Auswahl steht nach dem Neuladen noch da
-  await expect(page.getByRole("combobox", { name: "Ansprechpartner" })).toHaveText("Mara Beispiel");
-  await page.getByRole("button", { name: "Festschreiben" }).first().click();
-  await bestaetigen(page, "Festschreiben");
-  await expect(page.getByText(/Festgeschrieben/).first()).toBeVisible({ timeout: 30_000 });
-  const id = /rechnungen\/([0-9a-f-]{36})/.exec(page.url())![1];
-  const buyer = (xml: string) => /<ram:BuyerTradeParty>([\s\S]*?)<\/ram:BuyerTradeParty>/.exec(xml)![1]!;
-  const xml = await (await page.request.get(`/api/rechnung/${id}/xml`)).text();
-  expect(buyer(xml)).toContain("<ram:PersonName>Mara Beispiel</ram:PersonName>");
-
-  // Die Person ändert sich und wird deaktiviert; die festgeschriebene Rechnung behält den Stand
-  await go("/kontakte");
-  await go(
-    (await page
-      .getByRole("link", { name: /Rheinpixel GmbH/ })
-      .first()
-      .getAttribute("href"))!,
-  );
-  await karte.getByRole("button", { name: "Mara Beispiel ändern" }).click();
-  const aendern = karte.getByRole("form", { name: "Ansprechpartner ändern" });
-  await aendern.getByLabel("Name").fill("Mara Beispielmann");
-  await aendern.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByText("Ansprechpartner gespeichert.")).toBeVisible();
-  await karte.getByRole("button", { name: "Mara Beispielmann deaktivieren" }).click();
-  // exact (case-sensitive, ganzes Wort): sonst trifft der Substring auch den Hinweis „Wer nicht mehr dabei ist, wird deaktiviert.“ (#881)
-  await expect(karte.getByText("deaktiviert", { exact: true })).toBeVisible();
-  expect(buyer(await (await page.request.get(`/api/rechnung/${id}/xml`)).text())).toContain("<ram:PersonName>Mara Beispiel</ram:PersonName>");
-
-  // Eine deaktivierte Person wird im neuen Entwurf nicht mehr angeboten
-  await gehe(page, "/rechnungen/neu");
-  await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
-  await expect(page.getByRole("combobox", { name: "Ansprechpartner" })).toHaveCount(0);
-});
-
-test("Ansprechpartner: der einzige aktive ist in Rechnung und Angebot gleich gewählt, bei zweien keiner (#1335)", async () => {
-  await go("/kontakte");
-  const kontakt = (await page
-    .getByRole("link", { name: /Rheinpixel GmbH/ })
-    .first()
-    .getAttribute("href"))!;
-  await go(kontakt);
-  const karte = page.getByRole("region", { name: "Ansprechpartner" });
-  // Mara Beispielmann ist deaktiviert (#424): Jonas ist danach der einzige aktive
-  await karte.getByRole("button", { name: "Ansprechpartner hinzufügen" }).click();
-  const neu = karte.getByRole("form", { name: "Neuer Ansprechpartner" });
-  await neu.getByLabel("Name").fill("Jonas Muster");
-  await neu.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByText("Ansprechpartner angelegt.")).toBeVisible();
-
-  // „Rechnung schreiben“ am Kontakt (#1557): Kunde und Ansprechpartner stehen schon
-  await page.getByRole("link", { name: "Rechnung schreiben" }).click();
-  await page.waitForURL(/rechnungen\/neu/);
-  await warteAufSeite(page);
-  await expect(page.getByRole("combobox", { name: "Ansprechpartner" })).toHaveText("Jonas Muster");
-
-  // Angebot: beim Wählen des Kunden ebenso
-  await go("/angebote/neu");
-  await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
-  await expect(page.getByRole("combobox", { name: "Ansprechpartner" })).toHaveText("Jonas Muster");
-
-  // Zwei aktive: Haben wählt nicht für dich
-  await go(kontakt);
-  await karte.getByRole("button", { name: "Ansprechpartner hinzufügen" }).click();
-  await neu.getByLabel("Name").fill("Lea Beispiel");
-  await neu.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByText("Ansprechpartner angelegt.")).toBeVisible();
-  await go("/angebote/neu");
-  await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
-  await expect(page.getByRole("combobox", { name: "Ansprechpartner" })).toHaveText("Keiner");
-});
-
-test("Ansprechpartner: der Standard ist bei mehreren in Rechnung und Angebot gleich gewählt, im Entwurf leerbar; ohne ihn bleibt es bei „Keiner“ (#3880)", async () => {
-  await go("/kontakte");
-  const kontakt = (await page
-    .getByRole("link", { name: /Rheinpixel GmbH/ })
-    .first()
-    .getAttribute("href"))!;
-  await go(kontakt);
-  const karte = page.getByRole("region", { name: "Ansprechpartner" });
-  const aendern = karte.getByRole("form", { name: "Ansprechpartner ändern" });
-  const haken = aendern.getByLabel("Standard für neue Belege");
-  const merkmal = karte.getByText("Standard", { exact: true });
-  // Jonas Muster und Lea Beispiel sind aktiv (#1335), Mara Beispielmann ist deaktiviert (#424)
-  async function standardSetzen(name: string, an: boolean) {
-    await karte.getByRole("button", { name: `${name} ändern` }).click();
-    await haken.setChecked(an);
-    await aendern.getByRole("button", { name: "Speichern" }).click();
-    await expect(aendern).toHaveCount(0);
-    await expect(merkmal).toHaveCount(an ? 1 : 0);
-  }
-  await expect(merkmal).toHaveCount(0);
-  await standardSetzen("Lea Beispiel", true);
-
-  // „Rechnung schreiben“ am Kontakt und Wahl des Kunden im Angebot
-  await page.getByRole("link", { name: "Rechnung schreiben" }).click();
-  await page.waitForURL(/rechnungen\/neu/);
-  await warteAufSeite(page);
-  const feld = page.getByRole("combobox", { name: "Ansprechpartner" });
-  await expect(feld).toHaveText("Lea Beispiel");
-  await go("/angebote/neu");
-  await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
-  await expect(feld).toHaveText("Lea Beispiel");
-
-  // Im Entwurf leerbar: Nach dem Speichern bleibt es bei „Keiner“
-  await go("/rechnungen/neu");
-  await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
-  await expect(feld).toHaveText("Lea Beispiel");
-  await pickOption(feld, "Keiner");
-  await bezeichnungFeld(page, 1).fill("Wartung");
-  await page.getByLabel("Menge Position 1").fill("1");
-  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("300");
-  await page.getByRole("button", { name: "Speichern", exact: true }).first().click();
-  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
-  await warteAufSeite(page);
-  await expect(feld).toHaveText("Keiner");
-
-  // Höchstens einer: Jonas löst Lea ab; eine deaktivierte Person hat den Haken nicht
-  await go(kontakt);
-  await standardSetzen("Jonas Muster", true);
-  await karte.getByRole("button", { name: "Lea Beispiel ändern" }).click();
-  await expect(haken).not.toBeChecked();
-  await aendern.getByRole("button", { name: "Abbrechen" }).click();
-  await karte.getByRole("button", { name: "Mara Beispielmann ändern" }).click();
-  await expect(aendern).toBeVisible();
-  await expect(haken).toHaveCount(0);
-  await aendern.getByRole("button", { name: "Abbrechen" }).click();
-
-  // Deaktivieren nimmt den Standard weg, Aktivieren bringt ihn nicht zurück
-  await karte.getByRole("button", { name: "Jonas Muster deaktivieren" }).click();
-  await karte.getByRole("button", { name: "Jonas Muster aktivieren" }).click();
-  await expect(karte.getByRole("button", { name: "Jonas Muster deaktivieren" })).toBeVisible();
-  await expect(merkmal).toHaveCount(0);
-
-  // Abwählen: Bei zwei aktiven ohne Standard wählt Haben wieder niemanden
-  await standardSetzen("Lea Beispiel", true);
-  await standardSetzen("Lea Beispiel", false);
-  await go("/angebote/neu");
-  await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
-  await expect(feld).toHaveText("Keiner");
-});
-
-test("Anrede: {anrede} folgt dem gewählten Ansprechpartner in Vorschau und Menü und steht nach dem Festschreiben in der Rechnung (#3129)", async () => {
-  await go("/kontakte");
-  await go(
-    (await page
-      .getByRole("link", { name: /Alpenblick Media AG/ })
-      .first()
-      .getAttribute("href"))!,
-  );
-  const karte = page.getByRole("region", { name: "Ansprechpartner" });
-  const neu = karte.getByRole("form", { name: "Neuer Ansprechpartner" });
-  for (const [name, anrede] of [
-    ["Lena Sommer", "Sehr geehrte Frau Sommer"],
-    ["Jonas Winter", ""],
-  ] as const) {
-    await karte.getByRole("button", { name: "Ansprechpartner hinzufügen" }).click();
-    await neu.getByLabel("Name").fill(name);
-    if (anrede) await neu.getByLabel("Anrede").fill(anrede);
-    await neu.getByRole("button", { name: "Speichern" }).click();
-    await expect(neu).toHaveCount(0);
-  }
-
-  await go("/rechnungen/neu");
-  await kundeWaehlen(page, "Alpenblick Media AG · München");
-  const person = page.getByRole("combobox", { name: "Ansprechpartner" });
-  // Zwei aktive Personen: Haben wählt keine, dann gilt „Guten Tag“
-  await expect(person).toHaveText("Keiner");
-  const kopf = await belegTextFeld(page, "Kopftext");
-  await kopf.fill("{anrede}, vielen Dank für Ihren Auftrag.");
-  const vorschau = page.getByLabel("Vorschau der Rechnung");
-  await expect(vorschau).toContainText("Guten Tag, vielen Dank für Ihren Auftrag.");
-
-  // Wechsel der Person: Die Anrede folgt der Auswahl, auch im Menü der Platzhalter
-  await pickOption(person, "Lena Sommer");
-  await expect(vorschau).toContainText("Sehr geehrte Frau Sommer, vielen Dank für Ihren Auftrag.");
-  const knopf = "Platzhalter für Kopftext über den Positionen";
-  await page.getByRole("button", { name: knopf }).click();
-  await page
-    .getByRole("menu", { name: knopf })
-    .getByRole("menuitem", { name: /^Kunde und Firma/ })
-    .click();
-  await expect(page.getByRole("menuitem", { name: /^\{anrede\}/ })).toContainText("Sehr geehrte Frau Sommer");
-  await page.keyboard.press("Escape");
-  await pickOption(person, "Jonas Winter");
-  await expect(vorschau).toContainText("Guten Tag, vielen Dank für Ihren Auftrag.");
-  await pickOption(person, "Lena Sommer");
-  await expect(vorschau).toContainText("Sehr geehrte Frau Sommer, vielen Dank für Ihren Auftrag.");
-
-  // Festschreiben setzt den Wert in die Rechnung (hier die XML der E-Rechnung); der Platzhalter steht dort nicht mehr
-  await bezeichnungFeld(page, 1).fill("Wartung");
-  await page.getByLabel("Menge Position 1").fill("1");
-  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("300");
-  await page.getByRole("button", { name: "Speichern", exact: true }).first().click();
-  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
-  await warteAufSeite(page);
-  await expect(page.getByRole("combobox", { name: "Ansprechpartner" })).toHaveText("Lena Sommer");
-  await page.getByRole("button", { name: "Festschreiben" }).first().click();
-  await bestaetigen(page, "Festschreiben");
-  await expect(page.getByText(/Festgeschrieben/).first()).toBeVisible({ timeout: 30_000 });
-  const id = /rechnungen\/([0-9a-f-]{36})/.exec(page.url())![1];
-  const xml = await (await page.request.get(`/api/rechnung/${id}/xml`)).text();
-  expect(xml).toContain("Sehr geehrte Frau Sommer, vielen Dank für Ihren Auftrag.");
-  expect(xml).not.toContain("{anrede}");
-});
-
-test("Anrede am Kontakt: {anrede} nimmt sie in der Vorschau, wenn keine Person gewählt ist (#3847)", async () => {
-  await go("/kontakte");
-  await go(
-    (await page
-      .getByRole("link", { name: /Rheinpixel GmbH/ })
-      .first()
-      .getAttribute("href"))!,
-  );
-  const formular = page.getByRole("form", { name: "Kontakt", exact: true });
-  await formular.getByLabel("Anrede").fill("Hallo Rheinpixel-Team");
-  await formular.getByRole("button", { name: "Speichern", exact: true }).click();
-  await expect(page.getByText("Gespeichert. Die vorige Fassung bleibt als Version erhalten.")).toBeVisible();
-  await expect(formular.getByLabel("Anrede")).toHaveValue("Hallo Rheinpixel-Team");
-
-  await go("/rechnungen/neu");
-  await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
-  await (await belegTextFeld(page, "Kopftext")).fill("{anrede}, vielen Dank für Ihren Auftrag.");
-  await expect(page.getByLabel("Vorschau der Rechnung")).toContainText("Hallo Rheinpixel-Team, vielen Dank für Ihren Auftrag.");
 });
 
 test("Rechnungsdatum vor der letzten festgeschriebenen Rechnung: Warnung beim Festschreiben ohne Sperre (#713)", async () => {

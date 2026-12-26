@@ -63,7 +63,7 @@ test("Ersteinrichtung fragt Rechtsform und Bereiche, „weiß ich nicht“ erinn
   // Der Hinweis am Code sagt, wer ihn hat, und führt zur Anleitung
   await expect(page.getByText("Den Code hat, wer Haben installiert hat. Er steht beim Start im Log des Servers.")).toBeVisible();
   await expect(page.getByRole("link", { name: "So findest du ihn" })).toHaveAttribute("href", /\/einrichtung\.html#konto-anlegen$/);
-  await expect(page.getByText("Nach dem Anlegen richtest du einen Passkey ein: Anmelden mit Fingerabdruck, Gesicht oder PIN deines Geräts.")).toBeVisible();
+  await expect(page.getByText("Danach richtest du einen Passkey ein: Anmelden mit Fingerabdruck, Gesicht oder PIN deines Geräts.")).toBeVisible();
   await page.getByLabel("Einrichtungscode").fill(SETUP_CODE);
   await page.getByLabel("Name").fill(USER.name);
   await page.getByLabel("E-Mail").fill(USER.email);

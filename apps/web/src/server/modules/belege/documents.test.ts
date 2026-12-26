@@ -386,9 +386,9 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
     expect(await vorschlaege.supplierCategory(lieferant("", "DE123475223"))).toMatchObject({ category: "internet", count: 3, total: 5 });
     expect(await vorschlaege.supplierCategory(lieferant("telekom deutschland gmbh ", ""))).toMatchObject({ category: "internet", count: 3, total: 5 });
     expect(await vorschlaege.supplierCategory(lieferant("Andere GmbH", ""))).toBeNull();
-    // Auch die Auslesung (KI: „telefon“) überstimmt die häufigste Kategorie
+    // Bei verschiedenen Kategorien gilt beim Auslesen nicht die häufigste, sondern die der KI („telefon“, #2832)
     const next = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 99]), filename: "neu.jpg" });
-    expect((await ansicht(next.id)).category).toBe("internet");
+    expect((await ansicht(next.id)).category).toBe("telefon");
   });
 
   it("Fremdwährung: KI-Beträge sind Originalbeträge, gebucht wird erst mit Kurs und dann in Euro", async () => {

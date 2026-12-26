@@ -3,6 +3,7 @@ import {
   ASSET_ACCOUNTS,
   datevFormelKonto,
   istEuerEinnahme,
+  istOffenerPostenKonto,
   kumulierteWirkungen,
   zahlungsStand,
   type Cents,
@@ -15,7 +16,7 @@ import { and, eq, gte, inArray, lt, lte, ne, or, sql, type SQL } from "drizzle-o
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { belegZahlungsHistorie } from "./euer-belegzahlungen.ts";
 import { imEuerJahr } from "./euer-jahreswechsel.ts";
-import { buchungen, offenerPosten, ohneVorgetrageneUst, type Buchung } from "./euer-journal-buchungen.ts";
+import { buchungen, istImportVortrag, offenerPosten, ohneVorgetrageneUst, type Buchung } from "./euer-journal-buchungen.ts";
 import { belegNebenbuecher, belegTeilzahlung, type BelegNebenbuch } from "./euer-journal-nebenbuch.ts";
 import { belegKategorieSql } from "../../db/beleg-kategorie.ts";
 
@@ -41,10 +42,12 @@ const ohneEroeffnung = (where: SQL | undefined) => and(where, ne(schema.journalE
  * § 13b (#2181, SKR03 1725 / SKR04 3865) wie die Umsatzsteuer § 13b, auf die sie umgebucht wird. Bei Rechnungen und Belegen außerdem: der
  * Saldenvortrag einer aus Lexoffice übernommenen Rechnung bzw. eines Belegs (er steht für Erlös bzw. Aufwand, der erst mit
  * der Zahlung zufließt bzw. abfließt) und das GWG-Konto, auf das die Kategorie „Hardware“ bucht (bei einer Anlage ist es
- * Anlagevermögen, Herkunft „anlage“).
+ * Anlagevermögen, Herkunft „anlage“). Nicht dazu gehört eine Forderung bzw. Verbindlichkeit, die ein übernommenes Journal
+ * vorträgt: Sie ist der Anfangsbestand, erst ihre Zahlung verändert ihn. Eigene Eröffnungen fehlen schon in den Buchungen.
  */
 function zaehlt(b: Buchung, account: string, anlagen: ReadonlySet<string>): boolean {
   const kr = b.kontenrahmen;
+  if (istImportVortrag(b) && istOffenerPostenKonto(kr, account)) return false;
   if (datevFormelKonto(kr, account) || account === ACCOUNTS[kr].vorsteuerNochNichtAbziehbar || account === ACCOUNTS[kr].ustRcNochNichtEntstanden) return true;
   if (b.sourceType !== "invoice" && b.sourceType !== "document") return false;
   if (account === ACCOUNTS[kr].saldenvortrag) return true;
@@ -59,8 +62,9 @@ interface Posten {
 
 /**
  * Was einen offenen Posten ausgleicht: eine Zahlung, Ausbuchung oder Bareinnahme nach ihrer Buchung oder eine Verrechnung
- * zweier Belege (#274), die ohne Buchung auskommt. `betrag` trägt das Vorzeichen wie die Buchung bzw. die gespeicherte
- * Zeile: negativ beim Beleg, positiv bei der Gutschrift. Ausgeglichen ist damit `-betrag`, gerundet wie eine Zahlung.
+ * eines Belegs (#274, #1908) nach ihrer Zeile in `document_settlements`. `betrag` trägt das Vorzeichen wie die Buchung bzw.
+ * die gespeicherte Zeile: negativ beim Beleg, positiv bei der Gutschrift. Ausgeglichen ist damit `-betrag`, gerundet wie
+ * eine Zahlung.
  */
 interface Ausgleich {
   id: string;
@@ -227,8 +231,8 @@ export async function gewinnNachDatevFormel(year: number, nichtAbziehbar: Cents,
         betrag: -b.zeilen.filter((z) => offenerPosten(b.kontenrahmen, z)).reduce((s, z) => s + z.debit - z.credit, 0),
       });
   }
-  // Verrechnungen zweier Belege (#274): jede Zeile der Tabelle gleicht den einen Beleg aus, ohne Buchung. Das Vorzeichen
-  // bringt sie auf die richtige Seite; eine aufgehobene Verrechnung ist eine Gegenzeile mit umgekehrtem Betrag.
+  // Verrechnungen mit einem Beleg (#274) oder einer Aufladung (#1908): jede Zeile der Tabelle gleicht ihren Beleg aus. Das
+  // Vorzeichen bringt sie auf die richtige Seite; eine aufgehobene Verrechnung ist eine Gegenzeile mit umgekehrtem Betrag.
   if (belege.length > 0) {
     const s = schema.documentSettlements;
     for (const r of await q

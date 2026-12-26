@@ -3,7 +3,8 @@ import type { ColumnMapping, ImportField } from "../csv-import/mapping.ts";
 /**
  * Felder eines Umsatzes, auf die bei einer unbekannten Bank-CSV eine Spalte gelegt werden kann (#1275). Es sind die
  * Felder, die der Bankimport speichert (`bank_transactions`); Mandatsreferenz und Gläubiger-ID speichert er nicht.
- * Der Betrag steht entweder in einer Spalte mit Vorzeichen oder in zwei Spalten für Soll und Haben.
+ * Der Betrag steht entweder in einer Spalte, mit Vorzeichen oder mit der Richtung daneben (#521), oder in zwei Spalten
+ * für Soll und Haben.
  */
 export const BANK_CSV_FIELDS = [
   {
@@ -16,8 +17,14 @@ export const BANK_CSV_FIELDS = [
   {
     key: "amount",
     label: "Betrag",
-    hint: "Mit Vorzeichen; sonst Soll und Haben",
-    aliases: ["Betrag", "Betrag (EUR)", "Betrag in EUR", "Betrag (€)", "Umsatz", "Amount"],
+    hint: "Mit Vorzeichen oder Richtung; sonst Soll und Haben",
+    aliases: ["Betrag", "Betrag (EUR)", "Betrag in EUR", "Betrag (€)", "Umsatz", "Amount", "Amt"],
+  },
+  {
+    key: "direction",
+    label: "Richtung",
+    hint: "Spalte mit Angaben wie DBIT/CRDT oder S/H, wenn der Betrag kein Vorzeichen hat",
+    aliases: ["CdtDbtInd", "Soll/Haben", "Soll/Haben-Kennzeichen", "S/H", "Debit/Credit", "Richtung"],
   },
   {
     key: "debit",
@@ -73,10 +80,15 @@ export interface BankCsvMapping {
    * die vorher gespeichert wurden; fehlend gilt wie leer.
    */
   extraPurposeColumns?: number[];
+  /**
+   * Ausgaben stehen ohne Minus in der Datei, Eingänge mit (#521): Der Betrag zählt mit umgekehrtem Vorzeichen. Nur ohne
+   * Richtung und ohne Soll und Haben. Fehlt in Zuordnungen, die vorher gespeichert wurden; fehlend gilt wie nein.
+   */
+  invertSign?: boolean;
 }
 
-/** Felder, aus denen der Dubletten-Hash entsteht (dedup.ts), dazu das Zahlenformat, das den Betrag liest */
-const HASH_FIELDS: readonly BankCsvField[] = ["bookingDate", "amount", "debit", "credit", "counterpartyIban", "purpose"];
+/** Felder, aus denen der Dubletten-Hash entsteht (dedup.ts); dazu zählen Zahlenformat und Vorzeichen, die den Betrag lesen */
+const HASH_FIELDS: readonly BankCsvField[] = ["bookingDate", "amount", "direction", "debit", "credit", "counterpartyIban", "purpose"];
 
 /**
  * Ändert die neue Zuordnung gegenüber der gespeicherten etwas, das in den Dubletten-Hash eingeht? Dann erkennt Haben
@@ -85,10 +97,18 @@ const HASH_FIELDS: readonly BankCsvField[] = ["bookingDate", "amount", "debit", 
 export function changesDuplicateDetection(stored: BankCsvMapping, next: BankCsvMapping): boolean {
   return (
     stored.amountFormat !== next.amountFormat ||
+    !sameSign(stored, next) ||
     HASH_FIELDS.some((key) => (stored.columns[key] ?? null) !== (next.columns[key] ?? null)) ||
     !sameExtraPurpose(stored, next)
   );
 }
+
+/** Liest die neue Zuordnung einen Ausgang als Eingang oder umgekehrt? Richtung oder „Vorzeichen umkehren“ sind anders (#521). */
+export function changesSign(stored: BankCsvMapping, next: BankCsvMapping): boolean {
+  return (stored.columns.direction ?? null) !== (next.columns.direction ?? null) || !sameSign(stored, next);
+}
+
+const sameSign = (a: BankCsvMapping, b: BankCsvMapping) => (a.invertSign ?? false) === (b.invertSign ?? false);
 
 const sameExtraPurpose = (a: BankCsvMapping, b: BankCsvMapping) => {
   const left = a.extraPurposeColumns ?? [];
@@ -100,6 +120,7 @@ const sameExtraPurpose = (a: BankCsvMapping, b: BankCsvMapping) => {
 export function sameMapping(a: BankCsvMapping, b: BankCsvMapping): boolean {
   return (
     a.amountFormat === b.amountFormat &&
+    sameSign(a, b) &&
     a.header.length === b.header.length &&
     a.header.every((name, i) => name === b.header[i]) &&
     BANK_CSV_FIELDS.every((f) => (a.columns[f.key] ?? null) === (b.columns[f.key] ?? null)) &&

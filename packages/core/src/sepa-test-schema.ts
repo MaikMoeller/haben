@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 
 const VERSUCHE = 3;
-const ZEITLIMIT_MS = 8_000;
-const PAUSEN_MS = [250, 500] as const;
+const ZEITLIMIT_MS = 7_000;
+// Nach einem 429 braucht GitHub Sekunden; mit drei Zeitlimits bleibt es unter den 30 s der Tests
+const PAUSEN_MS = [2_000, 5_000] as const;
 const VERSUCHSNUMMERN = Array.from({ length: VERSUCHE }, (_, versuch) => versuch);
 
 type Warte = (ms: number) => Promise<void>;

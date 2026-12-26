@@ -49,10 +49,12 @@ export function KategorieHinweis({ f, data }: { f: DocumentFormState; data: Deta
   // Ohne frühere Belege des Lieferanten ein Beispiel, solange eine Position noch keine Kategorie hat (#1253)
   if (!hint) return ohne.length > 0 ? <p className="small muted">{KATEGORIE_BEISPIEL}</p> : null;
   const ohneEigenen = ohne.filter((p) => !positionsvorschlag(f, data, p));
+  const jeder = hint.count === hint.total;
   return (
     <p className="small muted">
-      Bisher {hint.count === hint.total ? `${hint.count}×` : `${hint.count} von ${hint.total} Belegen`} als {kategorieName(data, hint.category)} gebucht,
-      zuletzt am {formatDate(hint.last)}
+      Bisher {jeder ? `${hint.count}×` : `${hint.count} von ${hint.total} Belegen`} als {kategorieName(data, hint.category)} gebucht, zuletzt am{" "}
+      {formatDate(hint.last)}
+      {jeder && !hint.unique && ", teils zusammen mit anderen Kategorien"}
       {ohneEigenen.length > 0 && (
         <>
           {", "}

@@ -53,6 +53,8 @@ const aufbauSchema = z.object({
   bankverbindungen: zeilen.default([]),
   contacts: zeilen,
   contactPersons: zeilen,
+  // Ab Version 46 (#2378); ältere Dateien haben keine
+  contactNotes: zeilen.default([]),
   textBlocks: zeilen,
   ownAccounts: zeilen,
   mail: objekt.nullable(),

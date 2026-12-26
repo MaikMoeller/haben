@@ -1,10 +1,9 @@
-import { and, asc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { PaymentProvider } from "@haben/core";
 import { z } from "zod";
 import { decrypt, encrypt } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
-import { db, schema, type Tx } from "../../db/index.ts";
-import { UserError } from "../../errors.ts";
+import { db, schema } from "../../db/index.ts";
 import { today } from "../../today.ts";
 import { dateiGesperrteKonten, keineExterneQuelle, openConflicts, providerKontoAnlegen, sachkontoAuswahl } from "../bank/index.ts";
 import { type PspAdapter, STANDARD_SCHRITTE } from "./adapter.ts";
@@ -12,14 +11,14 @@ import { ANBIETER, adapterFuer } from "./anbieter.ts";
 import { configHinweise, gleicheConfig } from "./config-hinweise.ts";
 import { RHYTHMEN, type Rhythmus } from "./regeln.ts";
 import { oauthEingabe, oauthStand } from "./oauth.ts";
+import { ZahlungsdienstleisterError } from "./psp-error.ts";
+import { freiesKonto, gebundenesKonto, gewaehltesKonto, kontoSperren, ohneFremdeQuelle } from "./verbindung-konto.ts";
 
 /*
  * Verbindungen zu Zahlungsdienstleistern speichern, prüfen, lesen und entfernen (#1729; eingerichtet auf der Bankseite, #1951). Eine Zeile in
  * psp_connections je Verbindung; was beim Anbieter anders ist, entscheidet sein Adapter (anbieter.ts). Der Zugang liegt
  * AES-256-GCM-verschlüsselt in ciphertext, nie im Klartext in der Datenbank, im Protokoll oder in einer Meldung.
  */
-
-export class ZahlungsdienstleisterError extends UserError {}
 
 type Row = typeof schema.pspConnections.$inferSelect;
 
@@ -77,76 +76,6 @@ export const verbindungSchema = z.object({
   rhythmus: z.enum(RHYTHMEN).default("taeglich"),
 });
 
-/**
- * Das älteste laufende (nicht stillgelegte, #2899) Zahlungsdienstleisterkonto dieses Anbieters, das keine andere Verbindung nutzt.
- * Dorthin schrieb der Abruf schon vor #1729; eine Verbindung ohne gewähltes Konto nimmt es beim Speichern und beim ersten Abruf.
- */
-export async function freiesKonto(tx: Tx | typeof db, provider: string, ausser: string | null, accountId: string) {
-  const belegt = tx
-    .select({ id: schema.pspConnections.bankAccountId })
-    .from(schema.pspConnections)
-    .where(and(sql`${schema.pspConnections.bankAccountId} is not null`, ausser ? ne(schema.pspConnections.id, ausser) : sql`true`));
-  const [konto] = await tx
-    .select({ id: schema.bankAccounts.id, name: schema.bankAccounts.name })
-    .from(schema.bankAccounts)
-    .where(
-      and(
-        eq(schema.bankAccounts.purpose, "zahlungsdienstleister"),
-        sql`${schema.bankAccounts.provider} = ${provider}`,
-        isNull(schema.bankAccounts.closedOn),
-        notInArray(schema.bankAccounts.id, belegt),
-        notInArray(schema.bankAccounts.id, fremdeQuellen(tx, provider, accountId)),
-      ),
-    )
-    .orderBy(asc(schema.bankAccounts.createdAt))
-    .limit(1);
-  return konto ?? null;
-}
-
-/**
- * Konten, an die die Quellenbindung (#306) ein anderes Konto beim selben Anbieter hält: Sie enthalten dessen Umsätze und bekommen
- * kein zweites (ein Konto, eine Quelle), auch nachdem die Verbindung dazu entfernt ist. Ein Konto mit externer Quelle lehnt
- * keineExterneQuelle ab.
- */
-function fremdeQuellen(tx: Tx | typeof db, provider: string, accountId: string) {
-  return tx
-    .select({ id: schema.importSources.bankAccountId })
-    .from(schema.importSources)
-    .where(and(eq(schema.importSources.provider, provider), ne(schema.importSources.externalAccountId, accountId)));
-}
-
-/** Fehler, wenn das gewählte Konto schon die Umsätze eines anderen Kontos beim selben Anbieter bekommt */
-async function ohneFremdeQuelle(adapter: PspAdapter, bankAccountId: string, accountId: string) {
-  const [fremd] = await db
-    .select()
-    .from(schema.bankAccounts)
-    .where(and(eq(schema.bankAccounts.id, bankAccountId), inArray(schema.bankAccounts.id, fremdeQuellen(db, adapter.provider, accountId))));
-  if (fremd) {
-    throw new ZahlungsdienstleisterError(
-      `Das Konto ${fremd.name} bekommt schon die Umsätze eines anderen ${adapter.name}-Kontos; wähle ein anderes oder „Automatisch“.`,
-      {
-        felder: ["bankAccountId"],
-      },
-    );
-  }
-}
-
-/** Das gewählte Konto muss eines des Anbieters sein, frei und nicht stillgelegt (#2899), außer es ist schon das der Verbindung */
-async function gewaehltesKonto(bankAccountId: string, provider: string, id: string | null, bisher: string | null) {
-  const [konto] = await db.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, bankAccountId));
-  if (konto?.purpose !== "zahlungsdienstleister" || konto.provider !== provider) {
-    throw new ZahlungsdienstleisterError("Das Konto gehört nicht zu diesem Zahlungsdienstleister.", { felder: ["bankAccountId"] });
-  }
-  if (konto.closedOn && konto.id !== bisher)
-    throw new ZahlungsdienstleisterError(`Das Konto ${konto.name} ist stillgelegt; wähle ein anderes.`, { felder: ["bankAccountId"] });
-  const [andere] = await db
-    .select({ name: schema.pspConnections.name })
-    .from(schema.pspConnections)
-    .where(and(eq(schema.pspConnections.bankAccountId, bankAccountId), id ? ne(schema.pspConnections.id, id) : sql`true`));
-  if (andere) throw new ZahlungsdienstleisterError(`Das Konto ${konto.name} nutzt schon die Verbindung „${andere.name}“.`, { felder: ["bankAccountId"] });
-  return konto.id;
-}
-
 /** Die Verbindung, die dieses Konto beim Anbieter schon abruft, außer der mit der Kennung id; null, wenn es keine gibt */
 async function verbindungZumKonto(adapter: PspAdapter, accountId: string, id: string | null) {
   const [andere] = await db
@@ -168,30 +97,6 @@ const schonVerbundenText = (adapter: PspAdapter, name: string) => `Dieses ${adap
 async function kontoBeimAnbieterFrei(adapter: PspAdapter, accountId: string, id: string | null) {
   const andere = await verbindungZumKonto(adapter, accountId, id);
   if (andere) throw new ZahlungsdienstleisterError(schonVerbundenText(adapter, andere.name));
-}
-
-/**
- * Konto in Haben, an das die Quellenbindung (#306) das Konto beim Anbieter schon hält, auch nach dem Entfernen einer Verbindung:
- * Ein anderes Konto lehnte jeder Abruf ab (sourceFor in bank/import-batch.ts).
- */
-async function gebundenesKonto(adapter: PspAdapter, accountId: string, id: string | null) {
-  const [quelle] = await db
-    .select({ id: schema.importSources.bankAccountId, name: schema.bankAccounts.name, closedOn: schema.bankAccounts.closedOn })
-    .from(schema.importSources)
-    .innerJoin(schema.bankAccounts, eq(schema.bankAccounts.id, schema.importSources.bankAccountId))
-    .where(and(eq(schema.importSources.provider, adapter.provider), eq(schema.importSources.externalAccountId, accountId)));
-  if (!quelle) return null;
-  // Nach dem Entfernen kann eine andere Verbindung das Konto übernommen haben; zwei je Konto hält psp_connections_konto ab
-  const [andere] = await db
-    .select({ name: schema.pspConnections.name })
-    .from(schema.pspConnections)
-    .where(and(eq(schema.pspConnections.bankAccountId, quelle.id), id ? ne(schema.pspConnections.id, id) : sql`true`));
-  if (andere) {
-    throw new ZahlungsdienstleisterError(
-      `Dieses ${adapter.name}-Konto ist schon mit dem Konto ${quelle.name} verbunden, und das nutzt jetzt die Verbindung „${andere.name}“.`,
-    );
-  }
-  return quelle;
 }
 
 /**
@@ -224,6 +129,8 @@ export async function speichereVerbindung(actor: string, input: z.input<typeof v
   await kontoBeimAnbieterFrei(adapter, accountId, id);
   // Schreibt der Abruf schon in ein Konto, bleibt es dabei: „Automatisch“ nimmt es, eine andere Wahl wird abgelehnt
   const gebunden = await gebundenesKonto(adapter, accountId, id);
+  if (gebunden?.excludedAt)
+    throw new ZahlungsdienstleisterError(`Dieses ${adapter.name}-Konto schreibt in das ausgeschlossene Konto ${gebunden.name}; nimm es zuerst wieder auf.`);
   if (gebunden?.closedOn && gebunden.id !== existing?.row.bankAccountId)
     throw new ZahlungsdienstleisterError(`Dieses ${adapter.name}-Konto schreibt in das stillgelegte Konto ${gebunden.name}; nimm es zuerst wieder auf.`);
   if (gebunden && gewaehlt && gewaehlt !== gebunden.id) {
@@ -261,6 +168,7 @@ export async function speichereVerbindung(actor: string, input: z.input<typeof v
     updatedAt: new Date(),
   };
   const gespeichert = await withActor(actor, async (tx) => {
+    if (values.bankAccountId) await kontoSperren(tx, values.bankAccountId, existing?.row.bankAccountId ?? null);
     // Ohne freies Konto legt die Verbindung ihr eigenes an, mit ihrem Namen; erst wenn alle neun Verrechnungskonten belegt sind, Fehler
     if (!values.bankAccountId) values.bankAccountId = (await providerKontoAnlegen(tx, { name: data.name, provider: adapter.provider as PaymentProvider })).id;
     if (id) {
@@ -357,7 +265,7 @@ export async function verbindungenUebersicht() {
         marketplace: schema.bankAccounts.marketplace,
       })
       .from(schema.bankAccounts)
-      .where(eq(schema.bankAccounts.purpose, "zahlungsdienstleister"))
+      .where(and(isNotNull(schema.bankAccounts.provider), isNull(schema.bankAccounts.excludedAt)))
       .orderBy(asc(schema.bankAccounts.createdAt)),
     openConflicts(),
     dateiGesperrteKonten(),
@@ -369,7 +277,7 @@ export async function verbindungenUebersicht() {
     heute: today(),
     anbieter: ANBIETER.map(anbieterFuerOberflaeche),
     konten: konten.filter((k) => ANBIETER.some((a) => a.provider === k.provider)),
-    /** Alle Konten der Art Zahlungsdienstleister, auch ohne Adapter: Einrichtung mit Datei (#2008) */
+    /** Alle Konten bei einem Zahlungsdienstleister, auch private und ohne Adapter: Einrichtung mit Datei (#2008) */
     alleKonten: konten,
     /** Konten mit einer Quelle (Abruf in Haben, auch Etsy, oder externe Quelle): keine Datei hinein (#1988); Amazon-Konten schon (#1947) */
     abgerufeneKonten: abgerufen,

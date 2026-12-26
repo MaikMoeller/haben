@@ -1,7 +1,8 @@
 // Bankkonten und Konten der Zahlungsdienstleister: anlegen, ändern, auflisten
 
+import { abrufZielBehalten } from "./abruf-bindung.ts";
 import { BankError } from "./bank-error.ts";
-import { AMAZON_MARKETPLACES, gruppiereGebuehren, isValidIban, type OwnAccount, PAYMENT_PROVIDER_KEYS } from "@haben/core";
+import { alsPrivatkontoMoeglich, AMAZON_MARKETPLACES, gruppiereGebuehren, isValidIban, type OwnAccount, PAYMENT_PROVIDER_KEYS } from "@haben/core";
 import { and, asc, desc, eq, isNull, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
@@ -49,6 +50,11 @@ export const accountSchema = z
     if (value.purpose !== "kreditkarte" && value.cardLast4)
       ctx.addIssue({ code: "custom", path: ["cardLast4"], message: "Kartenziffern gehören nur zu einer Kreditkarte." });
   });
+
+/** Ohne Steuerkonto braucht die Übersicht nicht zu rechnen, ob es die Zahllast deckt */
+export async function hatSteuerkonto(): Promise<boolean> {
+  return (await db.$count(schema.bankAccounts, and(eq(schema.bankAccounts.purpose, "steuer"), isNull(schema.bankAccounts.excludedAt)))) > 0;
+}
 
 export async function listAccounts() {
   const accounts = await db.select().from(schema.bankAccounts).where(isNull(schema.bankAccounts.excludedAt)).orderBy(asc(schema.bankAccounts.name));
@@ -150,11 +156,12 @@ async function ibanFrei(tx: Tx, iban: string) {
   if (existing) throw new BankError("Ein Konto mit dieser IBAN gibt es schon.");
 }
 
-/** Zweck nur bei Bankkonten; ein Zahlungsdienstleister bleibt einer. Der Marktplatz lässt sich nur ändern, solange das Konto leer ist (§ Marktplatzprüfung). */
+/** Der Marktplatz lässt sich nur ändern, solange das Konto leer ist (§ Marktplatzprüfung). */
 export const accountSettingsSchema = z.object({
   id: z.uuid(),
   name: accountSchema.shape.name,
-  purpose: purposeSchema.optional(),
+  /** Ein Konto bei einem Zahlungsdienstleister ist „zahlungsdienstleister“ oder „privat“ (#2864), ein Bankkonto alles andere */
+  purpose: z.enum([...purposeSchema.options, "zahlungsdienstleister"]).optional(),
   marketplace: z.string().trim().min(1).max(40).optional(),
   /** Nur eine Kreditkarte ohne IBAN: einmal nachtragen (#3864); leer oder undefined lässt es */
   iban: ibanSchema.optional(),
@@ -173,6 +180,18 @@ export const accountSettingsSchema = z.object({
   /** PayPal-Gebühren ohne Klick buchen (auto-gebuehren.ts); undefined lässt die Einstellung */
   autoFeeBookingEnabled: z.boolean().optional(),
 });
+
+/** Neuer Zweck: Ein Konto bei einem Zahlungsdienstleister hat keine IBAN und wird nur zum Privatkonto (#2864) oder zurück */
+function neuerZweck(account: typeof schema.bankAccounts.$inferSelect, gewuenscht: z.infer<typeof accountSettingsSchema>["purpose"]) {
+  const purpose = gewuenscht ?? account.purpose;
+  if (account.provider && purpose !== "zahlungsdienstleister" && purpose !== "privat")
+    throw new BankError("Ein Konto bei einem Zahlungsdienstleister ist entweder Zahlungsdienstleister oder Privatkonto.");
+  if (account.provider && purpose === "privat" && !alsPrivatkontoMoeglich(account.provider))
+    throw new BankError(`Das Konto ${account.name} bleibt betrieblich: Beim App Store und bei Google Play laufen nur Erlöse des Betriebs.`);
+  if (!account.provider && purpose === "zahlungsdienstleister")
+    throw new BankError("Aus einem Bankkonto wird kein Zahlungsdienstleister; leg dafür ein eigenes Konto an.");
+  return purpose;
+}
 
 /** Die Automatik gibt es am Bankkonto und am Zahlungsdienstleister (#3714): Privatkonto und Kreditkarte buchen keine Rechnungen */
 function automatik(account: typeof schema.bankAccounts.$inferSelect, purpose: string, gewuenscht: boolean | undefined): boolean {
@@ -219,8 +238,7 @@ export async function updateAccount(actor: string, input: z.infer<typeof account
   await withActor(actor, async (tx) => {
     const [account] = await tx.select().from(schema.bankAccounts).where(eq(schema.bankAccounts.id, input.id)).for("update");
     if (!account) throw new BankError("Konto nicht gefunden.");
-    // Ein Zahlungsdienstleister bleibt einer (eigenes Verrechnungskonto, keine IBAN); dort ändert sich nur der Name
-    const purpose = account.purpose === "zahlungsdienstleister" ? account.purpose : (input.purpose ?? account.purpose);
+    const purpose = neuerZweck(account, input.purpose);
     let marketplace = account.marketplace;
     // Nur eine echte Änderung prüfen: das Formular sendet den Marktplatz auch unverändert mit, das Umbenennen bleibt möglich
     if (account.provider === "amazon" && input.marketplace !== undefined && input.marketplace !== account.marketplace) {
@@ -241,20 +259,18 @@ export async function updateAccount(actor: string, input: z.infer<typeof account
     const geldkonto = await geldkontoAendern(tx, account, purpose, input, (await loadCompany(tx)).kontenrahmen);
     const kostenstellen = await kontokostenstellen(tx, account, input);
     const iban = await nachgetrageneIban(tx, account, purpose, input.iban);
-    await tx
-      .update(schema.bankAccounts)
-      .set({
-        name: input.name,
-        purpose,
-        marketplace,
-        autoAllocationEnabled: automatik(account, purpose, input.autoAllocationEnabled),
-        cardLast4: purpose === "kreditkarte" ? (input.cardLast4 === undefined ? account.cardLast4 : input.cardLast4 || null) : null,
-        autoFeeBookingEnabled: gebuehrenautomatik(account, purpose, input.autoFeeBookingEnabled),
-        ...geldkonto,
-        ...kostenstellen,
-        ...iban,
-      })
-      .where(eq(schema.bankAccounts.id, input.id));
+    const werte = {
+      name: input.name,
+      purpose,
+      marketplace,
+      autoAllocationEnabled: automatik(account, purpose, input.autoAllocationEnabled),
+      cardLast4: purpose === "kreditkarte" ? (input.cardLast4 === undefined ? account.cardLast4 : input.cardLast4 || null) : null,
+      autoFeeBookingEnabled: gebuehrenautomatik(account, purpose, input.autoFeeBookingEnabled),
+      ...geldkonto,
+      ...kostenstellen,
+      ...iban,
+    };
+    await abrufZielBehalten(tx, account, () => tx.update(schema.bankAccounts).set(werte).where(eq(schema.bankAccounts.id, input.id)));
     // Nach dem Sachkonto: Ein Anfangsbestand macht es fest (geldkontoFest), in einem Speichern gilt beides
     if (input.anfangsbestand) await anfangsbestandEintragen(tx, actor, input.id, input.anfangsbestand);
   });

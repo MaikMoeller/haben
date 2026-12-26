@@ -48,6 +48,8 @@ describe("Vitest-Teile nach Dauer (scripts/ci/test-teil.ts)", () => {
     expect(brauchtIsolation("await setupTestDb({ freshDb: true });")).toBe(true);
     expect(brauchtIsolation("await pruefwertMail.runDuePruefwertMail(now);")).toBe(true);
     expect(brauchtIsolation('const { setEnableBankingClientFactory } = await import("./eb-zugang.ts");')).toBe(true);
+    // Setzt process.env im Helfer mcp/test-bankabruf.ts, die Testdatei selbst nennt es nicht
+    expect(brauchtIsolation("const t = bankabrufTest();")).toBe(true);
   });
 
   it("parst gültige Teilangaben und lehnt ungültige ab", () => {

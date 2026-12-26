@@ -6,6 +6,7 @@ import {
   updateEditorLine,
   emptyLine,
   linesInLanguage,
+  lineWithArticle,
   nullPosition,
   parseLine,
   positionenFehler,
@@ -15,7 +16,7 @@ import {
 
 const zeile = (patch: Partial<ReturnType<typeof emptyLine>>) => ({ ...emptyLine("Std.", 1900), ...patch });
 const gueltig = { description: "Beratung", quantity: "2", unitPrice: "95,00" };
-const ohneFehler = { bezeichnung: null, menge: null, einzelpreis: null, rabatt: null };
+const ohneFehler = { bezeichnung: null, arbeitsanteil: null, menge: null, einzelpreis: null, rabatt: null };
 
 it("rechnet den Betrag je Einheit in die Preisart des Belegs um und lässt einen bearbeiteten Rabatt stehen", () => {
   const artikel = {
@@ -56,6 +57,14 @@ it("liest eine gespeicherte Textzeile ins Formular und gibt sie beim Speichern z
   expect(toLineState({ ...gespeichert, textAfter: "" }).textAfter).toBeNull();
 });
 
+it("hält den Lieferschein einer Position vom Laden bis zum Speichern (#3546)", () => {
+  const position = { description: "Sensor", quantity: 1000, unit: "Stk." as const, unitPrice: 100, taxRate: 1900 as const };
+  const deliveryNoteId = "00000000-0000-4000-8000-000000000001";
+  expect(parseLine(toLineState({ ...position, deliveryNoteId })).deliveryNoteId).toBe(deliveryNoteId);
+  // Ohne ihn fehlt das Feld: Die Auftragsbestätigung nimmt dieselben Zeilen, ihr Schema kennt es nicht
+  expect(parseLine(toLineState({ ...position, deliveryNoteId: null }))).not.toHaveProperty("deliveryNoteId");
+});
+
 describe("positionsFehler", () => {
   it("ist ohne Fehler für eine vollständige Position", () => {
     expect(positionsFehler(zeile(gueltig))).toEqual(ohneFehler);
@@ -64,6 +73,7 @@ describe("positionsFehler", () => {
   it("nennt je Feld nur dessen Fehler", () => {
     expect(positionsFehler(zeile({ quantity: "0" }))).toEqual({
       bezeichnung: "Bezeichnung fehlt.",
+      arbeitsanteil: null,
       menge: "Menge muss eine Zahl über 0 sein.",
       einzelpreis: "Einzelpreis fehlt.",
       rabatt: null,
@@ -117,16 +127,81 @@ describe("positionsFehler", () => {
   });
 });
 
+describe("Arbeitsanteil einer Position (#3620)", () => {
+  const teils = (patch: Partial<ReturnType<typeof emptyLine>>) => zeile({ ...gueltig, arbeitskosten: true, arbeitsanteil: "60 %", ...patch });
+
+  it("liest Prozent und Betrag je Einheit und gibt beides nach dem Laden wieder ins Feld", () => {
+    expect(parseLine(teils({}))).toMatchObject({ valid: true, arbeitskosten: true, arbeitsanteil: { kind: "prozent", value: 6000 } });
+    const betrag = parseLine(teils({ arbeitsanteil: "24,00" }));
+    expect(betrag).toMatchObject({ valid: true, arbeitsanteil: { kind: "betrag", value: 2400 } });
+    expect(toLineState(betrag)).toMatchObject({ arbeitskosten: true, arbeitsanteil: "24,00" });
+    expect(toLineState(parseLine(teils({}))).arbeitsanteil?.replace(/\s/g, " ")).toBe("60 %");
+    expect(toLineState(parseLine(zeile({ ...gueltig, arbeitskosten: true }))).arbeitsanteil).toBeNull();
+  });
+
+  it("ohne Kennzeichen zählt kein Anteil, auch wenn im Feld noch einer steht", () => {
+    expect(parseLine(teils({ arbeitskosten: false, arbeitsanteil: "abc" }))).toMatchObject({ valid: true, arbeitsanteil: null });
+    expect(positionsFehler(teils({ arbeitskosten: false, arbeitsanteil: "abc" })).arbeitsanteil).toBeNull();
+  });
+
+  it("verlangt bei „Teils Arbeit“ einen lesbaren Anteil bis zum Einzelpreis", () => {
+    const fehler = (arbeitsanteil: string, unitPrice = "95,00") => {
+      const line = teils({ arbeitsanteil, unitPrice });
+      const meldung = positionsFehler(line).arbeitsanteil;
+      // Was am Feld gemeldet wird, zählt auch nicht zur Summe
+      expect(parseLine(line).valid).toBe(meldung === null);
+      return meldung;
+    };
+    expect(fehler("60 %")).toBeNull();
+    expect(fehler("95,00")).toBeNull();
+    expect(fehler("95,00", "-95,00")).toBeNull();
+    expect(fehler("")).toBe("Arbeitsanteil fehlt.");
+    expect(fehler("  ")).toBe("Arbeitsanteil fehlt.");
+    for (const falsch of ["abc", "0", "101 %", "-5,00"]) expect(fehler(falsch)).toBe("Arbeitsanteil muss ein Prozentsatz bis 100 % oder ein Betrag sein.");
+    expect(fehler("95,01")).toBe("Der Arbeitsanteil ist höher als der Einzelpreis.");
+    // Fehlt der Einzelpreis, meldet nur er etwas
+    expect(positionsFehler(teils({ arbeitsanteil: "24,00", unitPrice: "" })).arbeitsanteil).toBeNull();
+  });
+
+  it("übernimmt die Vorgabe des Artikels und rechnet einen Betrag wie den Preis in die Preisart des Belegs um", () => {
+    const artikel = {
+      id: "a",
+      number: "RWM",
+      description: "Rauchwarnmelder mit Montage",
+      detail: "",
+      descriptionEn: "",
+      detailEn: "",
+      unit: "Stk.",
+      unitPrice: 4760,
+      taxRate: 1900,
+      priceIncludesTax: true,
+      arbeitskosten: true,
+      arbeitsanteil: { kind: "betrag" as const, value: 2856 },
+      requiredFields: [],
+    };
+    const eingefuegt = (patch: object, mode: "netto" | "brutto" | null) => lineWithArticle(zeile({}), { ...artikel, ...patch }, "", "de", mode, null);
+    expect(eingefuegt({}, "brutto")).toMatchObject({ unitPrice: "47,60", arbeitskosten: true, arbeitsanteil: "28,56" });
+    expect(eingefuegt({}, "netto")).toMatchObject({ unitPrice: "40,00", arbeitsanteil: "24,00" });
+    expect(eingefuegt({}, null)).toMatchObject({ unitPrice: "47,60", arbeitsanteil: "28,56" });
+    expect(eingefuegt({ arbeitsanteil: { kind: "prozent", value: 6000 } }, "netto").arbeitsanteil?.replace(/\s/g, " ")).toBe("60 %");
+    expect(eingefuegt({ arbeitsanteil: null }, "netto").arbeitsanteil).toBeNull();
+    // Der Artikel ersetzt auch einen Anteil, der schon in der Position stand
+    expect(lineWithArticle(teils({}), { ...artikel, arbeitskosten: false, arbeitsanteil: null }, "", "de", "netto", null).arbeitsanteil).toBeNull();
+  });
+});
+
 describe("positionenFehler", () => {
   it("gibt je Position und Feld einen eigenen Schlüssel für useSubmitCheck", () => {
     const erste = zeile({ ...gueltig, unitPrice: "" });
     const zweite = zeile({ quantity: "0", unitPrice: "10" });
     expect(positionenFehler([erste, zweite])).toEqual({
       [`pos-${erste.key}-bezeichnung`]: null,
+      [`pos-${erste.key}-arbeitsanteil`]: null,
       [`pos-${erste.key}-menge`]: null,
       [`pos-${erste.key}-einzelpreis`]: "Einzelpreis fehlt.",
       [`pos-${erste.key}-rabatt`]: null,
       [`pos-${zweite.key}-bezeichnung`]: "Bezeichnung fehlt.",
+      [`pos-${zweite.key}-arbeitsanteil`]: null,
       [`pos-${zweite.key}-menge`]: "Menge muss eine Zahl über 0 sein.",
       [`pos-${zweite.key}-einzelpreis`]: null,
       [`pos-${zweite.key}-rabatt`]: null,
@@ -149,7 +224,7 @@ describe("Artikeltexte nach der Sprache des Belegs (#2150)", () => {
 });
 
 describe("Sprache wechseln: Positionen aus dem Katalog nehmen die Texte der neuen Sprache (#2150)", () => {
-  const artikel = { number: "B-01", description: "Beratung", detail: "Konzeption", descriptionEn: "Consulting", detailEn: "Concept" };
+  const artikel = { number: "B-01", description: "Beratung", detail: "Konzeption", descriptionEn: "Consulting", detailEn: "Concept", requiredFields: [] };
   const position = (patch: Partial<ReturnType<typeof emptyLine>>) => zeile({ itemNumber: "B-01", description: "Beratung", detail: "Konzeption", ...patch });
 
   it("tauscht unveränderte Positionen hin und zurück, Menge und Preis bleiben", () => {

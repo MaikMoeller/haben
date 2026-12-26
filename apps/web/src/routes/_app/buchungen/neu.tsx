@@ -27,7 +27,7 @@ import { Field } from "../../../components/Field.tsx";
 import { GbrPartnerSelect } from "../../../components/GbrPartnerSelect.tsx";
 import { Optionsfelder } from "../../../components/Optionsfelder.tsx";
 import { buchungsdatumFehler, buchungsjahr, eroeffnungstag, journalMonat } from "./-buchungsdatum.ts";
-import { BuchungsZeile, SCHLUESSEL_NAME, sevdeskEroeffnungZeilen, useZeilen } from "./-buchungs-zeile.tsx";
+import { BuchungsZeile, SCHLUESSEL_NAME, sevdeskEroeffnungZeilen, useZeilen, type Zeilen } from "./-buchungs-zeile.tsx";
 import { buchungsFehler, buchungsMeldungen, zellenSchluessel } from "./-buchungs-pruefung.ts";
 import { DatumFeld } from "../../../components/DatumFeld.tsx";
 import { AddButton } from "../../../components/AddButton.tsx";
@@ -61,11 +61,7 @@ function ManualEntryPage() {
 export type Data = Awaited<ReturnType<typeof getManualEntryForm>>;
 
 /** Bankbestände aus sevDesk ins Formular; gibt die Konten zurück, die schon von Hand dastehen (dann ohne Übernahme) */
-function takeOverBankBalances(
-  eroeffnung: Data["sevdeskEroeffnung"],
-  uebernehmen: ReturnType<typeof useZeilen>["uebernehmen"],
-  danach: (datum: string) => void,
-): string[] {
+function takeOverBankBalances(eroeffnung: Data["sevdeskEroeffnung"], uebernehmen: Zeilen["uebernehmen"], danach: (datum: string) => void): string[] {
   if (!eroeffnung) return [];
   const doppelt = uebernehmen((firstKey) => sevdeskEroeffnungZeilen(eroeffnung.zeilen, firstKey));
   if (doppelt.length === 0) danach(eroeffnung.datum);
@@ -83,8 +79,6 @@ function useGesellschafter(data: Data, lines: readonly ManualLine[]) {
     fehler: noetig && partnerNumber === undefined ? "Wähle den Gesellschafter der Einlage oder Entnahme." : null,
   };
 }
-
-type Zeilen = ReturnType<typeof useZeilen>;
 
 /** Die Buchungszeilen mit Summe; `meldung` liefert den Fehler einer Zelle, `fehlerId` zeigt von der ersten Zeile auf die Liste */
 function ZeilenTabelle({

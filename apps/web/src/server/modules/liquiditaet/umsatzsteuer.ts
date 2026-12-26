@@ -22,7 +22,7 @@ import {
   loadDauerfrist,
   loadFrequencies,
 } from "../umsatzsteuer/index.ts";
-import type { Kontext } from "./kontext.ts";
+import { ladeKontext, type Kontext } from "./kontext.ts";
 
 /*
  * Umsatzsteuer der noch nicht abgegebenen Zeiträume (#1381): Kz 83, wie die Voranmeldung des Zeitraums heute
@@ -68,6 +68,20 @@ async function sondervorauszahlungGezahlt(k: Kontext): Promise<Set<number>> {
   return new Set([...rows].map((r) => Number(r.jahr)));
 }
 
+/** Sondervorauszahlungen im Horizont, die noch nicht gezahlt sind; Kleinunternehmer haben keine */
+async function sondervorauszahlungen(k: Kontext): Promise<LiquiditaetsPosten[]> {
+  if (k.kleinunternehmer(k.heute)) return [];
+  const [frequencies, dauerfrist, gezahlt] = await Promise.all([loadFrequencies(), loadDauerfrist(), sondervorauszahlungGezahlt(k)]);
+  const { heute, bis, bundesland, bankdatenAb, foundedOn } = k;
+  return sondervorauszahlungsPosten({ heute, bis, frequencies, dauerfrist, gezahlt, bundesland, bankdatenAb, foundedOn });
+}
+
+/** Angemeldete, noch nicht gezahlte Sondervorauszahlungen der nächsten zwölf Monate je Jahr, für die Steuer-Rücklage (#1629) */
+export async function angemeldeteSondervorauszahlungen(heute: string): Promise<{ jahr: number; betrag: Cents }[]> {
+  const posten = await sondervorauszahlungen(await ladeKontext(heute, "12m"));
+  return posten.filter((p) => p.sicherheit === "fest").map((p) => ({ jahr: Number(p.quelle.id), betrag: p.betrag }));
+}
+
 /**
  * Geschätzte Umsatzsteuer je offenem Zeitraum aus den übrigen Posten der Vorschau und die Sondervorauszahlung. Lädt einmal und
  * gibt die Rechnung zurück, damit ein Szenario mit verschobenen Posten nicht noch einmal das Journal liest (#2539); deren
@@ -75,18 +89,6 @@ async function sondervorauszahlungGezahlt(k: Kontext): Promise<Set<number>> {
  */
 export async function ladeUmsatzsteuer(k: Kontext): Promise<(posten: readonly LiquiditaetsPosten[]) => LiquiditaetsPosten[]> {
   const liste = await zeitraeume(k);
-  const [frequencies, dauerfrist, gezahlt] = await Promise.all([loadFrequencies(), loadDauerfrist(), sondervorauszahlungGezahlt(k)]);
-  const svz = k.kleinunternehmer(k.heute)
-    ? []
-    : sondervorauszahlungsPosten({
-        heute: k.heute,
-        bis: k.bis,
-        frequencies,
-        dauerfrist,
-        gezahlt,
-        bundesland: k.bundesland,
-        bankdatenAb: k.bankdatenAb,
-        foundedOn: k.foundedOn,
-      });
+  const svz = await sondervorauszahlungen(k);
   return (posten) => [...umsatzsteuerPosten(liste, posten), ...svz];
 }

@@ -20,6 +20,7 @@ import { companySchema, createContact, loadCompany } from "../modules/stammdaten
 import { setupCode } from "../setup-code.ts";
 import { today } from "../today.ts";
 import { belegPdf } from "./beleg-pdf.ts";
+import { TESTZUGANG } from "./zugang.ts";
 
 /*
  * Testdaten für Dev-Server und Screenshots (`bun run dev:daten`, docs/entwicklung.md): eine eingerichtete Firma mit je
@@ -27,9 +28,6 @@ import { belegPdf } from "./beleg-pdf.ts";
  * Buchungen. Namen und Werte wie in den E2E-Tests (e2e/daten.ts, e2e/einrichtung.ts), damit Bilder und Tests dieselbe
  * Firma zeigen. Daten zählen vom heutigen Tag zurück; Termine in der Zukunft nur, wo Haben sie verlangt.
  */
-
-/** Das Konto aus e2e/daten.ts (USER) */
-export const TESTZUGANG = { name: "Max Mustermann", email: "max@example.com", password: "ein-sehr-langes-e2e-passwort" } as const;
 
 const IBAN_FIRMA = "DE89370400440532013000";
 const IBAN_LIEFERANT = "DE02120300000000202051";

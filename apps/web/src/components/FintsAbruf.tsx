@@ -12,6 +12,7 @@ import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { type Offen, type Schritt, SchrittForm, useAntwort } from "./FintsSchritt.tsx";
 import { NewTabLink } from "./NewTabLink.tsx";
+import { type Meldung, MeldungsListe, useMeldungen } from "./MeldungsListe.tsx";
 
 /*
  * Kontoabruf über FinTS (#654) auf der Bankseite: Verbinden mit Bankleitzahl, FinTS-Adresse, Anmeldename und PIN,
@@ -20,7 +21,6 @@ import { NewTabLink } from "./NewTabLink.tsx";
 
 type Fints = Awaited<ReturnType<typeof getBankOverview>>["fints"];
 type Verbindung = Fints["connections"][number];
-type Meldung = { tone: "ok" | "danger" | "info"; text: string };
 /** Offener Schritt der Bank beim Verbinden („neu“) oder an der Zeile einer Verbindung (ihre ID); die Bankseite führt ihn */
 export type FintsOffen = { fuer: string; schritt: Offen } | null;
 
@@ -54,10 +54,10 @@ export const FINTS_ANLEITUNG = "https://github.com/Speicherstadt/haben/blob/main
 const kontoName = (a: { name: string; iban: string }) => (a.name.endsWith(a.iban.slice(-4)) ? a.name : `${a.name} …${a.iban.slice(-4)}`);
 
 /**
- * Name einer Verbindung im Grund gesperrter Knöpfe. Heißt eine andere Bank genauso, etwa bei zwei Zugängen zur selben
+ * Name einer Verbindung im Grund gesperrter Knöpfe und in Meldungen. Heißt eine andere Bank genauso, etwa bei zwei Zugängen zur selben
  * Bank, mit der Endung der IBAN ihres ersten Kontos, wie sie an der Zeile steht: „Testbank …2051“ (#1677)
  */
-function nameImGrund(c: Verbindung, connections: readonly Verbindung[]): string {
+function eindeutigerName(c: Verbindung, connections: readonly Verbindung[]): string {
   const konto = c.accounts[0];
   const gleich = connections.some((d) => d.id !== c.id && d.bankName === c.bankName);
   return gleich && konto ? `${c.bankName} …${konto.iban.slice(-4)}` : c.bankName;
@@ -75,9 +75,9 @@ export function wartetAuf(
 ): string | null {
   if (alleLaeuft) return "„Alle abrufen“ fertig ist";
   const schritt = connections.find((c) => c.id === offen?.fuer && c.id !== ausser);
-  if (schritt) return `die Freigabe für ${nameImGrund(schritt, connections)} gesendet oder abgebrochen ist`;
+  if (schritt) return `die Freigabe für ${eindeutigerName(schritt, connections)} gesendet oder abgebrochen ist`;
   const abruf = connections.find((c) => c.id === busy && c.id !== ausser);
-  return abruf ? `der Abruf für ${nameImGrund(abruf, connections)} fertig ist` : null;
+  return abruf ? `der Abruf für ${eindeutigerName(abruf, connections)} fertig ist` : null;
 }
 
 /**
@@ -86,7 +86,7 @@ export function wartetAuf(
  */
 function trenntAndere(connections: readonly Verbindung[], busy: string | null, ausser: string): string | null {
   const c = connections.find((d) => busy === `x-${d.id}` && d.id !== ausser);
-  return c ? `die Verbindung zu ${nameImGrund(c, connections)} getrennt ist` : null;
+  return c ? `die Verbindung zu ${eindeutigerName(c, connections)} getrennt ist` : null;
 }
 
 /** Gesperrte Knöpfe einer Zeile, „Trennen“ nur mit trennen; ohne FINTS_PRODUKT_ID nur „Trennen“ */
@@ -132,7 +132,7 @@ export function alleGrund(connections: readonly Verbindung[], { verbinden, offen
 export function nichtAbgerufen(ids: readonly string[], connections: readonly Verbindung[]): string | null {
   const fehlen = connections.filter((c) => ids.includes(c.id) && c.status !== "fehler" && c.accounts.some((a) => !a.ohneAbruf));
   if (fehlen.length === 0) return null;
-  const namen = new Intl.ListFormat("de").format(fehlen.map((c) => nameImGrund(c, connections)));
+  const namen = new Intl.ListFormat("de").format(fehlen.map((c) => eindeutigerName(c, connections)));
   return `${namen} noch nicht abgerufen. Hole sie mit „Jetzt abrufen“.`;
 }
 
@@ -264,7 +264,9 @@ export function useFintsAbruf(fints: Fints, z: FintsZustand) {
   const sync = useServerFn(syncFints);
   const disconnect = useServerFn(disconnectFints);
   const grundId = useId();
-  const [meldungen, setMeldungen] = useState<Meldung[]>([]);
+  const mitBank = (id: string, text: string) =>
+    fints.connections.filter((c) => c.id === id).map((c) => `${eindeutigerName(c, fints.connections)}: ${text}`)[0] ?? text;
+  const { meldungen, setMeldungen, melden, run } = useMeldungen(setBusy, mitBank);
   const [trennt, setTrennt] = useState<Verbindung | null>(null);
   /** Verbindungen, die „Alle abrufen“ nicht zu Ende abgerufen hat, weil es an einem Schritt der Bank anhielt */
   const [ausstehend, setAusstehend] = useState<readonly string[]>([]);
@@ -289,34 +291,28 @@ export function useFintsAbruf(fints: Fints, z: FintsZustand) {
     setOffen(null);
     if (fuer === "neu") setVerbinden(false);
     if (s.ok) setAusstehend((ids) => ids.filter((id) => id !== s.verbindungId));
-    setMeldungen(meldungenAus(s));
-  }
-
-  /** Gibt zurück, was work liefert; nach einem Fehler undefined */
-  async function run<T>(id: string, work: () => Promise<T>): Promise<T | undefined> {
-    setBusy(id);
-    setMeldungen([]);
-    try {
-      return await work();
-    } catch (e) {
-      setMeldungen([{ tone: "danger", text: errorMessage(e) }]);
-    } finally {
-      setBusy(null);
-    }
+    const neue = meldungenAus(s).map((m) => (m.tone === "ok" ? m : { ...m, text: mitBank(fuer, m.text) }));
+    if (fuer === "neu") setMeldungen(neue);
+    else melden(neue);
   }
 
   /** Ruft ab; true, wenn die Bank auf einen Schritt wartet */
-  const abrufen = (c: Verbindung) =>
-    run(c.id, async () => {
-      const s = await sync({ data: c.id });
-      await ergebnis(c.id, s);
-      return s.art !== "fertig";
-    });
+  const abrufen = (c: Verbindung, dazu?: boolean) =>
+    run(
+      c.id,
+      async () => {
+        const s = await sync({ data: c.id });
+        await ergebnis(c.id, s);
+        return s.art !== "fertig";
+      },
+      dazu,
+    );
 
   /** Ruft die Banken nacheinander ab, bis eine auf einen Schritt wartet; die übrigen nennt danach der Hinweis im Bereich */
   async function alleAbrufen() {
     setAusstehend(fints.connections.map((c) => c.id));
-    for (const c of fints.connections) if (await abrufen(c)) return;
+    setMeldungen([]);
+    for (const c of fints.connections) if (await abrufen(c, true)) return;
     setAusstehend([]);
   }
 
@@ -358,17 +354,7 @@ export function useFintsAbruf(fints: Fints, z: FintsZustand) {
         </section>
       )}
       <TrennenDialog verbindung={trennt} onTrennen={trennen} onClose={() => setTrennt(null)} />
-      {meldungen.length > 0 && (
-        <div role="status">
-          <ul className="upload-messages">
-            {meldungen.map((m, i) => (
-              <li key={i} className={`banner banner-${m.tone}`}>
-                {m.text}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <MeldungsListe meldungen={meldungen} />
       {fehlen && <div className="banner banner-info">{fehlen}</div>}
     </>
   );

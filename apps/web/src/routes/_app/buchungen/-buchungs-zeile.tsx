@@ -68,6 +68,8 @@ export function useZeilen() {
   };
 }
 
+export type Zeilen = ReturnType<typeof useZeilen>;
+
 /**
  * Zeilen der Eröffnung aus den bestätigten Bankbeständen des Umzugs aus sevDesk (#472): je Konto eine Zeile, Guthaben im
  * Soll, ein Minus im Haben, dazu die Gegenbuchung auf 9000 Saldenvorträge, wenn die Summe nicht null ist. Schlüssel ab

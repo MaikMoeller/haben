@@ -3,7 +3,7 @@ import { saetzeOhnePosition } from "./-beleg-pruefung.ts";
 import type { DocumentFormState } from "./-beleg-zustand.ts";
 
 /**
- * Das Feld, das ein angeklickter Wort der Vorschau füllt (#2289): Lieferant, Rechnungsnummer, Belegdatum, Gesamt laut
+ * Das Feld, das ein gewähltes Wort der Vorschau füllt (#2289): Lieferant, Rechnungsnummer, Belegdatum, Gesamt laut
  * Beleg oder die Umsatzsteuer laut Beleg eines Satzes (`satz:1900` für 19 %)
  */
 export type WortZiel = "lieferant" | "nummer" | "datum" | "gesamt" | `satz:${number}`;

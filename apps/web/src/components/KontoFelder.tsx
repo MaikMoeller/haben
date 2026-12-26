@@ -75,7 +75,15 @@ export async function addSuggestedPasskey(): Promise<void> {
 }
 
 /** Nach dem neuen Konto: Passkey anbieten; „Später“ führt ohne Passkey weiter nach `spaeter` */
-export function PasskeyAngebot({ spaeter, onAdd, busy }: { spaeter: "/einrichtung" | "/steuerberatung" | "/angebote"; onAdd: () => void; busy: boolean }) {
+export function PasskeyAngebot({
+  spaeter,
+  onAdd,
+  busy,
+}: {
+  spaeter: "/" | "/einrichtung" | "/steuerberatung" | "/angebote";
+  onAdd: () => void;
+  busy: boolean;
+}) {
   return (
     <>
       <p className="muted">

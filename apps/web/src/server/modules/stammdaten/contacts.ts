@@ -42,9 +42,15 @@ export const contactCount = () => db.$count(schema.contacts);
 
 /**
  * Kontakte nach Name; mit role nur Kunden bzw. nur Lieferanten (wer beides ist, steht in beiden), mit tagIds nur Kontakte
- * mit mindestens einem dieser Tags
+ * mit mindestens einem dieser Tags. Den Text der Notizen durchsucht nur, wer es mit mitNotizen verlangt (Kontaktliste, #2378)
  */
-export async function listContacts(includeArchived = false, role?: ContactRole, query = "", tagIds: readonly string[] = []): Promise<Contact[]> {
+export async function listContacts(
+  includeArchived = false,
+  role?: ContactRole,
+  query = "",
+  tagIds: readonly string[] = [],
+  mitNotizen = false,
+): Promise<Contact[]> {
   const roleFilter = role === "kunde" ? eq(schema.contacts.isCustomer, true) : role === "lieferant" ? eq(schema.contacts.isSupplier, true) : undefined;
   return db
     .select()
@@ -53,7 +59,7 @@ export async function listContacts(includeArchived = false, role?: ContactRole, 
       and(
         includeArchived ? undefined : isNull(schema.contacts.archivedAt),
         roleFilter,
-        query ? contactSearchFilter(query, true) : undefined,
+        query ? contactSearchFilter(query, { listFields: true, mitNotizen }) : undefined,
         tagIds.length > 0 ? contactHasAnyTag(schema.contacts.id, tagIds) : undefined,
       ),
     )

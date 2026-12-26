@@ -5,12 +5,15 @@ import {
   createDunning,
   dunningDraft,
   dunningDraftPdf,
+  dunningHoldSchema,
   dunningInputSchema,
   dunningPreview,
   dunningPreviewSchema,
   DunningChangedError,
   fetchBaseRate,
+  liftDunningHold,
   overdueInvoices,
+  setDunningHold,
 } from "../modules/rechnungen/index.ts";
 import { authMiddleware } from "../middleware.ts";
 import { today } from "../today.ts";
@@ -41,6 +44,17 @@ export const createDunningFn = createServerFn({ method: "POST" })
       throw error;
     }
   });
+
+/** „Nicht mahnen bis …“ an der Rechnung oder im Mahnwesen (#4051) */
+export const setDunningHoldFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(dunningHoldSchema)
+  .handler(({ data, context }) => setDunningHold(context.user.id, data, today()));
+
+export const liftDunningHoldFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(detailId)
+  .handler(({ data, context }) => liftDunningHold(context.user.id, data));
 
 /** Mahnung als Entwurfs-PDF aus den Eingaben, ohne sie zu speichern; die Datei kommt Base64-kodiert zurück */
 export const dunningDraftPdfFn = createServerFn({ method: "POST" })

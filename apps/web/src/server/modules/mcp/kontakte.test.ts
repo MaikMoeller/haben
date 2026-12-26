@@ -105,6 +105,7 @@ describe.skipIf(!testDatabaseUrl)("MCP: Kontakte suchen (Postgres, #1517)", () =
         offset: 0,
         kontakte: [
           {
+            id: nordwerk,
             name: "Nordwerk Software GmbH",
             kundennummer: "K-1001",
             lieferantennummer: "L-77",

@@ -3,6 +3,7 @@ import { BankError } from "./bank-error.ts";
 import { abgelaufen } from "./eb-abrufstand.ts";
 import { DAY } from "./abruf-beginn.ts";
 import { client, enableBankingConfigured } from "./eb-zugang.ts";
+import { verwaisteVormerkungenLoeschen } from "./vormerkungen.ts";
 import { decrypt } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
@@ -64,5 +65,8 @@ export async function removeConnection(actor: string, id: string): Promise<void>
   if (connection.ciphertext && (await enableBankingConfigured())) {
     await (await client()).deleteSession(decrypt(connection.ciphertext).toString("utf8")).catch(() => undefined);
   }
-  await withActor(actor, (tx) => tx.delete(schema.bankConnections).where(eq(schema.bankConnections.id, id)));
+  await withActor(actor, async (tx) => {
+    await tx.delete(schema.bankConnections).where(eq(schema.bankConnections.id, id));
+    await verwaisteVormerkungenLoeschen(tx);
+  });
 }

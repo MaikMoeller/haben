@@ -22,6 +22,7 @@ import {
   documentNavigation,
   dauerbelegName,
   extractedAt,
+  dateiAngaben,
   belegErkennung,
   belegMitUmsatzSchema,
   extractionAvailable,
@@ -34,6 +35,7 @@ import {
   plannedCancellationDate,
   queueExtraction,
   queueOverview,
+  rechnungsReferenzen,
   reenterDocument,
   reextractQueued,
   resumeExtractionQueue,
@@ -59,6 +61,9 @@ import {
   settleDocuments,
   settlementCandidates,
   settlementSchema,
+  settleWithTopUp,
+  topUpCandidates,
+  topUpSettlementSchema,
   zahlungVonHandMoeglich,
 } from "../modules/bank/index.ts";
 import { authMiddleware, readMiddleware } from "../middleware.ts";
@@ -66,9 +71,10 @@ import { ownAccountsOverview } from "../modules/eigene-konten/index.ts";
 import { listBetriebe, kostenstellenZurWahl } from "../modules/kostenstellen/index.ts";
 import {
   extractionLimitsSchema,
+  eInvoiceSupplier,
   gbrPartnerNumberSchema,
-  listContactChoices,
   listGbrPartners,
+  listSupplierChoicesWithEInvoice,
   loadCompany,
   saveExtractionLimits,
   setExtractionPaused,
@@ -124,10 +130,14 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       privatanteilAmBeleg: result.document.privateShare !== 0,
       // Nur der Zeitpunkt der Auslesung, für den Hinweis neben den Belegdaten
       extractedAt: extractedAt(extraction),
+      // Für den Hinweis, dass eine E-Rechnung nötig sein kann (#4058)
+      ...(await dateiAngaben(result.document)),
       // Nach einem vorübergehenden Fehler: wann Haben erneut ausliest (#3627)
       naechsterVersuch: await nextExtractionAttempt(data),
       // Was die Auslesung als Gesamt und Steuer je Satz gelesen hat: Das Formular markiert diese Werte (#1975)
       lautBeleg: lautBelegGelesen(extraction),
+      // Bestell- und Lieferscheinnummer der E-Rechnung, nur zum Lesen (#3498)
+      referenzen: await rechnungsReferenzen(data),
       cancellation,
       reentryId,
       // Buchung des Belegs, Freigabe der Vorsteuer (#693) und Storno im Journal (#1855)
@@ -135,6 +145,8 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       sepaTransfers: await documentSepaTransfers(data),
       // Zahlungen über die Bank oder bar, je mit dem Weg zum Umsatz bzw. ins Kassenbuch (#2187)
       payments: zeigtZahlungen(result.document, cancellation !== null) ? await documentPaymentList(data) : null,
+      // Ohne Zahlung erledigt, etwa mit einer Gutschrift oder einer Aufladung verrechnet: Dann fehlt keine Zahlung mehr
+      ausgeglichen: result.document.payment === "bank" && (await openAmount(data)) === 0,
       // GiroCode zum Überweisen, solange der Beleg über die Bank offen ist; bezahlen kann nur der Inhaber (#1967)
       girocode: await belegGirocodeFuer(context.user.role, data, today()),
       // „Zahlung von Hand eintragen“ (#1867), solange der Beleg über das Konto offen ist und ein Konto dafür da ist
@@ -201,7 +213,8 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       betriebe: betriebeAktiv(company) ? await listBetriebe() : null,
       // Vorschlag für „Neuen Lieferanten anlegen“ aus E-Rechnung oder Auslesung; die IBAN nur zum ausdrücklichen Übernehmen (#329)
       supplierSuggestion: result.document.lockedAt ? null : await supplierSuggestion(data),
-      suppliers: await listContactChoices("lieferant"),
+      suppliers: await listSupplierChoicesWithEInvoice(),
+      belegLieferant: result.document.lockedAt ? null : await eInvoiceSupplier(result.document.supplierContactId),
       // Aus einem Dauerbeleg angelegt: Name der Vorlage für den Verweis
       dauerbeleg: result.document.recurringDocumentId
         ? { id: result.document.recurringDocumentId, name: await dauerbelegName(result.document.recurringDocumentId) }
@@ -366,12 +379,19 @@ export const reverseSettlementFn = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Verrechnungen eines Belegs und die offenen Belege desselben Lieferanten als Gegenbeleg */
+/** Gleicht einen Beleg mit dem Guthaben einer Aufladung aus (#1908) */
+export const settleWithTopUpFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(topUpSettlementSchema)
+  .handler(async ({ data, context }) => settleWithTopUp(context.user.id, data));
+
+/** Verrechnungen eines Belegs, dazu offene Belege desselben Lieferanten als Gegenbeleg und Aufladungen mit Rest */
 export const getDocumentSettlements = createServerFn({ method: "GET" })
   .middleware([readMiddleware])
   .validator(z.uuid())
   .handler(async ({ data }) => ({
     settlements: await listSettlements(data),
     candidates: await settlementCandidates(data),
+    topUps: await topUpCandidates(data),
     open: await openAmount(data),
   }));

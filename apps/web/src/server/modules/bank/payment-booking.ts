@@ -118,6 +118,7 @@ export async function lockTransaction(tx: Tx, id: string) {
       bankLedgerIndex: schema.bankAccounts.bankLedgerIndex,
       cardClearingAccount: schema.bankAccounts.cardClearingAccount,
       purpose: schema.bankAccounts.purpose,
+      provider: schema.bankAccounts.provider,
       standardKost1Id: vorgabe1.id,
       standardKost1: vorgabe1.code,
       standardKost2: vorgabe2.code,

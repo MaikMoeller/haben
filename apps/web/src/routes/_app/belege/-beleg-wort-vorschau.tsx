@@ -8,7 +8,7 @@ import type { Detail } from "./-beleg-vorschau.tsx";
 import { gewaehltesZiel, type WortZiel } from "./-beleg-wort.ts";
 
 /**
- * Die Vorschau eines offenen PDF-Belegs: Ein angeklicktes Wort wandert in das Feld, das unter der Vorschau gewählt ist (#2289).
+ * Die Vorschau eines offenen PDF-Belegs: Ein angeklicktes oder mit der Tastatur gewähltes Wort wandert in das Feld, das über den Seiten gewählt ist (#2289).
  * `saetze` sind die Steuersätze des Formulars; nur für sie gibt es ein Feld „Umsatzsteuer laut Beleg“.
  * Gesperrte Belege zeigen die Vorschau ohne Wahl.
  */

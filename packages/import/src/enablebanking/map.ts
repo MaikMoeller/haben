@@ -13,23 +13,37 @@ function cents(amount: string): Cents | null {
   return value === null || Number.isNaN(value) ? null : value;
 }
 
-/** Ein gebuchter Umsatz aus der API; null ohne gültiges Datum oder Betrag */
-export function mapEnableBankingTransaction(t: EbTransaction, index: number): ParsedTransaction | null {
-  const bookingDate = day(t.booking_date) ?? day(t.value_date) ?? day(t.transaction_date);
+/** Tag eines Umsatzes: Buchungstag, sonst Wertstellung oder Tag der Zahlung; undefined, wenn die Bank keinen nennt */
+export const enableBankingTag = (t: EbTransaction) => day(t.booking_date) ?? day(t.value_date) ?? day(t.transaction_date);
+
+/** Betrag, Gegenseite und Text eines Umsatzes, gebucht oder vorgemerkt; null ohne lesbaren Betrag */
+export function enableBankingInhalt(
+  t: EbTransaction,
+): Pick<ParsedTransaction, "amount" | "currency" | "purpose" | "type" | "counterpartyName" | "counterpartyIban"> | null {
   const amount = cents(t.transaction_amount.amount);
-  if (!bookingDate || amount === null) return null;
+  if (amount === null) return null;
   const incoming = t.credit_debit_indicator === "CRDT";
   const party = incoming ? t.debtor : t.creditor;
   const partyAccount = incoming ? t.debtor_account : t.creditor_account;
   return {
-    bookingDate,
-    valueDate: day(t.value_date),
     amount: incoming ? Math.abs(amount) : -Math.abs(amount),
     currency: t.transaction_amount.currency || "EUR",
     counterpartyName: normalizeText(party?.name ?? ""),
     counterpartyIban: normalizeIban(partyAccount?.iban ?? undefined),
     purpose: normalizeText((t.remittance_information ?? []).join(" ")),
     type: normalizeText(t.bank_transaction_code?.description ?? "") || undefined,
+  };
+}
+
+/** Ein gebuchter Umsatz aus der API; null ohne gültiges Datum oder Betrag */
+export function mapEnableBankingTransaction(t: EbTransaction, index: number): ParsedTransaction | null {
+  const bookingDate = enableBankingTag(t);
+  const inhalt = enableBankingInhalt(t);
+  if (!bookingDate || !inhalt) return null;
+  return {
+    bookingDate,
+    valueDate: day(t.value_date),
+    ...inhalt,
     bankReference: t.entry_reference || t.transaction_id || undefined,
     ...(t.entry_reference != null ? { entryReference: t.entry_reference } : {}),
     ...(t.transaction_id != null ? { providerTransactionId: t.transaction_id } : {}),
@@ -61,7 +75,7 @@ export function bookedBalance(balances: EbBalance[], fits: (date: string | undef
 }
 
 /**
- * Baut aus einem Abruf einen Kontoauszug wie aus einer Datei. Vorgemerkte Umsätze (PDNG) fehlen
+ * Baut aus einem Abruf einen Kontoauszug wie aus einer Datei. Vorgemerkte Umsätze (PDNG, enableBankingVormerkungen) fehlen
  * absichtlich: Sie können sich noch ändern oder wegfallen, und Umsätze sind ab Import unveränderlich. Die Umsätze werden nach Buchungstag
  * sortiert (bei gleichem Tag in der Reihenfolge der Bank), damit gleiche Umsätze an einem Tag bei
  * jedem Abruf dieselbe laufende Nummer und damit denselben Hash bekommen.

@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import type { ExtractedFields } from "./extraction.ts";
 import { alsBeleg, mitKontierung } from "./test-kontierung.ts";
 
 /*
@@ -69,6 +70,7 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge für Belege aus früheren Belegen
     supplierContactId?: string | null;
     category?: "telefon" | "internet" | "buero" | "software";
     payment?: "bank" | "privat" | "kasse";
+    privateShare?: 20;
     splits?: { category: "telefon" | "internet" | "buero" | "software"; taxRate: 1900; net: number }[];
   };
 
@@ -86,6 +88,7 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge für Belege aus früheren Belegen
         dueDate: null,
         category: beleg.category ?? "telefon",
         payment: beleg.payment ?? "bank",
+        privateShare: beleg.privateShare ?? 0,
         note: "",
         amounts: [{ taxRate: 1900, net: 1_000, tax: 190 }],
         ...(beleg.splits ? { positions: beleg.splits } : {}),
@@ -116,6 +119,7 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge für Belege aus früheren Belegen
       count: 2,
       total: 3,
       last: new Date(doc!.locked_at as string).toISOString(),
+      unique: false,
     });
   });
 
@@ -127,8 +131,62 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge für Belege aus früheren Belegen
         { category: "telefon", taxRate: 1900, net: 400 },
       ],
     });
-    // Zwei Belege, beide mit Internet; der aufgeteilte zählt einmal insgesamt
-    expect(await vorschlaege.supplierCategory(kiosk)).toMatchObject({ category: "internet", count: 2, total: 2 });
+    // Zwei Belege, beide mit Internet; der aufgeteilte zählt einmal insgesamt. Eindeutig ist das nicht: einer hat auch Telefon
+    expect(await vorschlaege.supplierCategory(kiosk)).toMatchObject({ category: "internet", count: 2, total: 2, unique: false });
+  });
+
+  // Welche Kategorie ein neu ausgelesener Beleg bekommt (#2832); die Auslesung nennt „software“
+  describe("gelernte Kategorie und die der Auslesung (#2832)", () => {
+    const fields = { supplierName: "Kiosk am Markt", supplierUstId: "", category: "software" } as unknown as ExtractedFields;
+    const kategorie = async (categoryKnown = true, keineAusgabe = false) => {
+      const { category, privateShare } = await vorschlaege.vorschlaege(fields, categoryKnown, keineAusgabe, { software: 10, telefon: 20 });
+      return [category, privateShare];
+    };
+
+    it("alle Belege des Lieferanten in einer Kategorie: Die gelernte geht vor", async () => {
+      await gebucht({ category: "telefon" });
+      await gebucht({ category: "telefon" });
+      expect(await vorschlaege.supplierCategory(kiosk)).toMatchObject({ category: "telefon", unique: true });
+      expect(await kategorie()).toEqual(["telefon", 20]);
+    });
+
+    it("ein Privatanteil ist keine zweite Kategorie: Die gelernte geht weiter vor", async () => {
+      await gebucht({ category: "telefon", privateShare: 20 });
+      await gebucht({ category: "telefon", privateShare: 20 });
+      expect(await vorschlaege.supplierCategory(kiosk)).toMatchObject({ category: "telefon", count: 2, total: 2, unique: true });
+      expect(await kategorie()).toEqual(["telefon", 20]);
+    });
+
+    it("verschiedene Kategorien: Es gilt die der Auslesung samt ihrem Privatanteil; die häufigste bleibt als Hinweis", async () => {
+      await gebucht({ category: "telefon" });
+      await gebucht({ category: "telefon" });
+      await gebucht({ category: "buero" });
+      expect(await kategorie()).toEqual(["software", 10]);
+      expect(await vorschlaege.supplierCategory(kiosk)).toMatchObject({ category: "telefon", count: 2, total: 3 });
+    });
+
+    it("ein aufgeteilter Beleg mit zwei Kategorien ist nicht eindeutig", async () => {
+      await gebucht({
+        splits: [
+          { category: "internet", taxRate: 1900, net: 600 },
+          { category: "telefon", taxRate: 1900, net: 400 },
+        ],
+      });
+      expect(await kategorie()).toEqual(["software", 10]);
+    });
+
+    it("ohne Kategorie in der Auslesung, also bei einer E-Rechnung, gilt wie bisher die häufigste", async () => {
+      await gebucht({ category: "telefon" });
+      await gebucht({ category: "telefon" });
+      await gebucht({ category: "buero" });
+      expect(await kategorie(false)).toEqual(["telefon", 20]);
+    });
+
+    it("ohne frühere Belege gilt die der Auslesung, ohne beides und ohne Ausgabe keine", async () => {
+      expect(await kategorie()).toEqual(["software", 10]);
+      expect(await kategorie(false)).toEqual([null, 0]);
+      expect(await kategorie(true, true)).toEqual([null, 0]);
+    });
   });
 
   it("Lieferant auch über den gewählten Kontakt erkannt, wenn der Name auf dem Beleg anders lautet", async () => {
@@ -190,7 +248,7 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge für Belege aus früheren Belegen
       const { id } = await documents.uploadDocument(actor, { bytes: jpeg(), filename: "neu.jpg" });
       const geladen = (await documents.getDocument(id))!;
       const neu = alsBeleg(geladen);
-      // Die KI sagt „sonstiges“; die Belege des Lieferanten gehen vor, die Bezahlung ebenso
+      // Die KI sagt „sonstiges“; die Belege des Lieferanten, alle als Telefon gebucht, gehen vor, die Bezahlung ebenso
       expect(neu).toMatchObject({ category: "telefon", payment: "privat", status: "neu" });
       expect(await sql`select count(*)::int as n from journal_entries where source_id = ${id}`).toEqual([{ n: 0 }]);
       await documents.bookDocument(actor, id);

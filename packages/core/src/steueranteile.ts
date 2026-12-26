@@ -57,11 +57,14 @@ export function settlementTaxShares(totals: InvoiceTotals, settledBefore: Cents,
  * Der Mix einer Rechnung nach Verrechnungen: Eine Verrechnung nimmt das Entgelt der Gegenrechnung weg, also genau deren
  * Steueranteile. Was übrig bleibt, ist der Mix, über den die Zahlungen verteilt werden. Ohne diesen Schritt trüge bei zwei
  * Steuersätzen der falsche Satz die Steuer (Befund aus dem Review zu #877): Die Zahlung verteilte sich anteilig auf die
- * ursprüngliche Rechnung, auch auf die Position, die die Korrektur zurückgenommen hat.
+ * ursprüngliche Rechnung, auch auf die Position, die die Korrektur zurückgenommen hat. Ein Satz, den erst die Gegenrechnung
+ * einführt (eine Korrektur berichtigt 19 % auf 7 %), gehört zum Rest: Die Zahlung ist auch das Entgelt dafür (§ 13 Abs. 1
+ * Nr. 1 Buchst. b, § 14c Abs. 1 Satz 2 mit § 17 Abs. 1 UStG, #3862).
  */
 export function ohneSteueranteile(totals: InvoiceTotals, weggenommen: readonly TaxShare[]): InvoiceTotals {
   const weg = (rate: BasisPoints, feld: "base" | "tax") => weggenommen.filter((s) => s.rate === rate).reduce((sum, s) => sum + s[feld], 0);
-  const taxes = totals.taxes
+  const neu = [...new Set(weggenommen.map((s) => s.rate))].filter((rate) => !totals.taxes.some((t) => t.rate === rate));
+  const taxes = [...totals.taxes, ...neu.map((rate) => ({ rate, base: 0, tax: 0 }))]
     .map((t) => ({ rate: t.rate, base: t.base - weg(t.rate, "base"), tax: t.tax - weg(t.rate, "tax") }))
     .filter((t) => t.base !== 0 || t.tax !== 0);
   const tax = taxes.reduce((sum, t) => sum + t.tax, 0);
@@ -70,12 +73,42 @@ export function ohneSteueranteile(totals: InvoiceTotals, weggenommen: readonly T
 }
 
 /**
- * Gespeicherter Anteil einer Zahlung bzw. Ausbuchung, wenn er zur Rechnung passt: dieselben Steuersätze und zusammen der
- * Betrag; sonst aus dem Betrag gerechnet (ältere Zeilen ohne Anteil, wie gebucht). Für welche Rechnung er gerechnet ist,
- * prüft der Aufrufer (tax_shares_invoice_id), damit der Abgleich eine umgehängte Zahlung weiter als Abweichung meldet.
- * `rest` ist der Mix nach Verrechnungen (#877): Ein Anteil passt zum vollen Mix (vor der Verrechnung gebucht) oder zum
- * Rest; neu gerechnet wird über den Rest. Als Liste der aktuelle Rest und danach die früheren Stände: Ein Anteil, der vor
- * der Aufhebung einer Verrechnung zum damaligen Rest gebucht wurde, gilt weiter.
+ * Was vor einer Ausbuchung nach einer Korrektur als erfasst gilt, verrechnet (#3862) oder noch offen (#3906), für
+ * settlementTaxShares, wenn sie nur ihren eigenen Anteil trägt. Hat die Korrektur den Mix geändert (`rest`), tragen Zahlungen
+ * davor noch die Sätze der vollen Rechnung. Umsatzsteuer meldet bei Soll nur die Ausbuchung, bei Ist nur die Zahlung: Holte die
+ * Ausbuchung den Unterschied nach, minderte sie bei Soll das falsche Entgelt (§ 17 Abs. 2 Nr. 1 UStG), bei Ist meldete ihn
+ * niemand mehr. Darum zählen Zahlungen mit ihrem Anteil am Rest, Ausbuchungen wie gebucht.
+ */
+export function erfasstVorAusbuchung(rest: InvoiceTotals, bisher: readonly { zahlung: boolean; amount: Cents; shares: TaxShare[] }[]): TaxShare[] {
+  const bezahlt = bisher.filter((b) => b.zahlung).reduce((sum, b) => sum + b.amount, 0);
+  return [...paidTaxShares(rest, bezahlt), ...bisher.filter((b) => !b.zahlung).flatMap((b) => b.shares)];
+}
+
+/**
+ * Der Anteil einer Ausbuchung bei offener Korrektur mit allen Sätzen der Rechnung, fehlende mit null: Nimmt die Korrektur einen
+ * Satz ganz zurück, trägt die Ausbuchung ihn nicht. Ohne die Zeile hielte recordedTaxShares den Anteil vor der Verrechnung für
+ * unpassend; Voranmeldung, Anzahlungsplan und nächste Zahlung rechneten ihn über die volle Rechnung neu.
+ */
+export const mitAllenSaetzen = (totals: InvoiceTotals, anteile: readonly TaxShare[]): TaxShare[] => [
+  ...anteile,
+  ...totals.taxes.filter((t) => !anteile.some((a) => a.rate === t.rate)).map((t) => ({ rate: t.rate, base: 0, tax: 0 })),
+];
+
+/** Ob eine Verrechnung den Mix geändert hat: `mix` trägt andere Sätze oder Beträge als die Rechnung */
+export const andererMix = (totals: InvoiceTotals, mix: InvoiceTotals): boolean =>
+  mix.taxes.length !== totals.taxes.length || mix.taxes.some((m) => !totals.taxes.some((t) => t.rate === m.rate && t.base === m.base && t.tax === m.tax));
+
+/**
+ * Gespeicherter Anteil einer Zahlung bzw. Ausbuchung, wenn er zur Rechnung passt; sonst aus dem Betrag gerechnet (ältere
+ * Zeilen ohne Anteil, wie gebucht). Für welche Rechnung er gerechnet ist, prüft der Aufrufer (tax_shares_invoice_id), damit
+ * der Abgleich eine umgehängte Zahlung weiter als Abweichung meldet.
+ *
+ * Ohne Verrechnung passt er, wenn er dieselben Steuersätze hat und zusammen den Betrag ergibt. `rest` ist der Mix nach
+ * Verrechnungen (#877), als Liste der aktuelle Rest und danach die früheren Stände; neu gerechnet wird über den aktuellen.
+ * Nach einer Verrechnung passt jeder Anteil, dessen Sätze die Rechnung oder einer der Stände hat: Er kann einen weggefallenen
+ * Satz zurücknehmen oder mehr tragen als seinen Betrag, weil er frühere Zahlungen ausgleicht (settlementTaxShares). Verworfen
+ * holte die nächste Zahlung dasselbe noch einmal nach. Auch ein leerer passt: Stellte die Korrektur die ganze Rechnung auf
+ * einen neuen Satz um, blieb vor #3862 kein Mix übrig, und die Zahlung buchte keine Steuer.
  */
 export function recordedTaxShares(
   totals: InvoiceTotals,
@@ -86,13 +119,14 @@ export function recordedTaxShares(
   const mixe = Array.isArray(rest) ? (rest as readonly InvoiceTotals[]) : [rest as InvoiceTotals];
   const computed = paidTaxShares(mixe[0] ?? totals, amount);
   if (!stored) return computed;
-  const fits = (mix: InvoiceTotals) => {
-    const rates = paidTaxShares(mix, amount);
-    return (
-      stored.length === rates.length &&
-      rates.every((c) => stored.some((s) => s.rate === c.rate)) &&
-      stored.reduce((sum, s) => sum + s.base + s.tax, 0) === amount
-    );
-  };
-  return fits(totals) || mixe.some(fits) ? stored : computed;
+  if (mixe.some((mix) => andererMix(totals, mix))) {
+    const bekannt = [totals, ...mixe].flatMap((mix) => mix.taxes.map((t) => t.rate));
+    return stored.every((s) => bekannt.includes(s.rate)) ? stored : computed;
+  }
+  const rates = paidTaxShares(totals, amount);
+  const fits =
+    stored.length === rates.length &&
+    rates.every((c) => stored.some((s) => s.rate === c.rate)) &&
+    stored.reduce((sum, s) => sum + s.base + s.tax, 0) === amount;
+  return fits ? stored : computed;
 }

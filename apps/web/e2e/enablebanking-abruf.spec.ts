@@ -239,10 +239,16 @@ test("Zeile unter Verbindungen: nennt Bank, Weg und IBAN; „Jetzt abrufen“ le
 test("Bankseite: „Jetzt abrufen“ im Seitenkopf holt den inzwischen gebuchten Umsatz genau einmal, ⋯ bietet weder Abruf noch Dateiimport und führt zur Verbindung", async () => {
   await bankseite("Testbank Girokonto …9890");
   await expect(kopf().getByRole("button", { name: "Datei importieren" })).toHaveCount(0);
+  // Bis die Bank ihn bucht, steht der vorgemerkte Umsatz ohne Auswahl über den anderen (#1394)
+  const vorgemerkt = page.getByRole("region", { name: "Umsätze" }).locator(".tx-vorgemerkt");
+  await expect(vorgemerkt).toHaveCount(1);
+  await expect(vorgemerkt).toContainText(/Telefon Beispiel GmbH.*49,99.*Vorgemerkt/);
+  await expect(vorgemerkt.getByRole("link")).toHaveCount(0);
   VORGEMERKT.vorgemerkt = false;
   const jetztAbrufen = () => kopf().getByRole("button", { name: "Jetzt abrufen" }).click();
   expect(await gefragt(jetztAbrufen, "Testbank: 1 neue Umsätze.")).toEqual(abrufVon("giro", tag(-7), 2));
   expect(await umsaetzeInHaben(GIRO)).toEqual(gebucht(MIETE, RECHNUNG, OHNE_REFERENZ, VORGEMERKT));
+  await expect(vorgemerkt).toHaveCount(0);
   expect(await gefragt(jetztAbrufen, "Testbank: 0 neue Umsätze.")).toEqual(abrufVon("giro", tag(-7), 2));
   expect(await umsaetzeInHaben(GIRO)).toEqual(gebucht(MIETE, RECHNUNG, OHNE_REFERENZ, VORGEMERKT));
 
@@ -325,9 +331,10 @@ test("Widerrufene Zustimmung: „Abgelaufen“ mit „Neu anmelden“, danach ge
   await zuVerbindungen();
   await expect(zeile("Testbank Girokonto …9890").locator(".spalte-status")).toHaveText("Abgelaufen");
   await expect(zeile("Testbank Girokonto …9890").getByRole("button", { name: "Testbank Girokonto …9890 jetzt abrufen" })).toBeDisabled();
-  // „Alle abrufen“ lässt die abgelaufene Verbindung aus; sie käme nach der Zweitbank, und ihre Ablehnung ersetzte deren Meldung
+  // „Alle abrufen“ lässt die abgelaufene Verbindung aus; ihre Ablehnung stünde sonst neben der Meldung der Zweitbank
   await mitServerAufrufen(page, () => page.getByRole("button", { name: "Alle abrufen" }).click());
   await expect(meldung("Zweitbank: 0 neue Umsätze.")).toBeVisible();
+  await expect(meldung("Zustimmung ist vermutlich abgelaufen")).toHaveCount(0);
 
   await bankseite("Testbank Girokonto …9890");
   const hinweis = page.locator(".konto-hinweis");

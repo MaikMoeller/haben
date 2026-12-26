@@ -3,7 +3,7 @@ import {
   advanceReportingPosting,
   advanceUsesPayments,
   advanceVatDifference,
-  folgeKost1,
+  type AdvanceVatChange,
   invoicePaymentPosting,
   type BasisPoints,
   type Kost1Betrag,
@@ -11,12 +11,15 @@ import {
   totalsFromTaxes,
 } from "@haben/core";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { schema, type Tx } from "../../db/index.ts";
-import { datevKostenstellenProblem, openBooks, post, type Posting } from "../buchhaltung/index.ts";
+import { schema, type Db, type Tx } from "../../db/index.ts";
+import { today } from "../../today.ts";
+import { datevKostenstellenProblem, datumGesperrt, openBooks, post, type Posting } from "../buchhaltung/index.ts";
 import { abgrenzungenEinzeln } from "./abgrenzung-ruecknahme.ts";
+import { gebuchteAbgrenzung, gebuchteSteueranteile, hatVerrechnung, UMBUCHUNGSTEXTE, verrechnungstage } from "./advance-vat-gebucht.ts";
 import { loadAdvanceVatPlan, ausAltenBuechern, refundOnly, type ManagedAdvancePlan } from "./advance-vat-plan.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { rechnungKost1Gewichte } from "./rechnung-kost1.ts";
+import { mitNeuerKorrektur, umbuchungKost1 } from "./umbuchung-kost1.ts";
 import { invoiceTaxReader, zeilenZurRechnung } from "./invoice-tax.ts";
 
 type Invoice = typeof schema.invoices.$inferSelect;
@@ -111,6 +114,78 @@ export async function lockInvoice(tx: Tx, id: string) {
   return invoice;
 }
 
+type Stand = Pick<ManagedAdvancePlan, "postingChanges" | "balanceChanges">;
+
+const unterschied = (davor: Stand, danach: Stand) => ({
+  steuer: advanceVatDifference(davor.postingChanges, danach.postingChanges),
+  bilanz: advanceBalanceDifference(davor.balanceChanges, danach.balanceChanges),
+});
+
+type Unterschied = ReturnType<typeof unterschied>;
+
+const tageVon = ({ steuer, bilanz }: Unterschied) => [...new Set([...steuer, ...bilanz].map(({ date }) => date))].sort();
+
+/**
+ * Ob die Abweichung `journal` gegen `plan` nur aus Nachbuchungen stammt: Sie hebt sich auf, und im offenen Jahr steht entweder
+ * nichts, der Ausgleich des gesperrten oder eine Buchung am Tag einer Verrechnung, an dem der Plan nichts kennt. Ein Altfehler
+ * und seine Aufhebung im offenen Jahr liegen dagegen nicht am Tag einer Verrechnung. Am Leistungstag kann trotz Verrechnung ein
+ * Altfehler stehen: Nach voller Vorkasse ändert der Plan dort nichts mehr.
+ */
+export async function istNachgebucht(
+  q: Db | Tx,
+  books: Parameters<typeof datumGesperrt>[1],
+  original: ManagedAdvancePlan["original"],
+  journal: Stand,
+  plan: Stand,
+): Promise<boolean> {
+  const { steuer, bilanz } = unterschied(journal, plan);
+  const hebtSichAuf = (tage: readonly string[]) => {
+    const zusammen = <T extends { date: string }>(changes: T[]) => changes.filter(({ date }) => tage.includes(date)).map((change) => ({ ...change, date: "" }));
+    return advanceVatDifference([], zusammen(steuer)).length === 0 && advanceBalanceDifference([], zusammen(bilanz)).length === 0;
+  };
+  const tage = tageVon({ steuer, bilanz });
+  if (!hebtSichAuf(tage)) return false;
+  const offen: string[] = [];
+  for (const tag of tage) if (!(await datumGesperrt(q, books, tag))) offen.push(tag);
+  const geplant = new Set([...plan.postingChanges, ...plan.balanceChanges].map(({ date }) => date));
+  const verrechnet = await verrechnungstage(original, q);
+  return !offen.length || !hebtSichAuf(offen) || offen.some((tag) => verrechnet.has(tag) && tag !== original.serviceDate && !geplant.has(tag));
+}
+
+/**
+ * Was zum Plan `after` noch zu buchen ist, und der Stand davor. Bei einer Rechnung mit Verrechnung ist das der gebuchte Stand
+ * (Begründung an withAdvanceVatChange); was ihn vom Plan davor unterscheidet, ist ein Altfehler. Ist er schon nachgebucht,
+ * gilt wieder der Plan davor, damit die Nachbuchung in ihrem Monat bleibt.
+ * Unterschiede in einem gesperrten Jahr bucht Haben im offenen, am ersten Tag mit einem Altfehler, sonst am Tag der Änderung,
+ * und je Ursprungstag für sich, damit sich keine Rundungen summieren. Gesperrt bleibt ein Tag, den die Änderung selbst
+ * betrifft; eine Verrechnung betrifft keinen, sie verteilt nur frühere Zahlungen neu.
+ */
+async function nochZuBuchen(
+  tx: Tx,
+  before: Stand,
+  after: ManagedAdvancePlan,
+  verrechnetAm: string | undefined,
+): Promise<Unterschied & { stand: AdvanceVatChange[] }> {
+  const geplant = unterschied(before, after);
+  if (!(await hatVerrechnung(after.original, tx))) return { ...geplant, stand: before.postingChanges };
+  const books = await openBooks(tx);
+  const journal: Stand = {
+    postingChanges: await gebuchteSteueranteile(after.original, tx),
+    balanceChanges: (await gebuchteAbgrenzung(after.original, books.kontenrahmen, tx)) ?? before.balanceChanges,
+  };
+  const davor = (await istNachgebucht(tx, books, after.original, journal, before)) ? before : journal;
+  const altfehler = tageVon(unterschied(davor, before));
+  const offen = unterschied(davor, after);
+  const eigene = new Set(verrechnetAm ? [] : tageVon(geplant));
+  const gesperrt = new Set<string>();
+  for (const tag of new Set([...altfehler, ...tageVon(offen)])) if (!eigene.has(tag) && (await datumGesperrt(tx, books, tag))) gesperrt.add(tag);
+  const frei = (tag: string) => !gesperrt.has(tag);
+  const ziel = altfehler.find(frei) ?? verrechnetAm ?? tageVon(geplant).find(frei) ?? today();
+  const buchbar = <T extends { date: string }>(changes: T[]) =>
+    changes.map((change) => (frei(change.date) ? change : { ...change, date: ziel })).sort((a, b) => a.date.localeCompare(b.date));
+  return { steuer: buchbar(offen.steuer), bilanz: buchbar(offen.bilanz), stand: davor.postingChanges };
+}
+
 /**
  * Die Umbuchungen zwischen zwei Ständen des Plans, ohne zu buchen; null, wenn sich nichts ändert. Das Festschreiben bucht
  * sie, die Buchungsvorschau zeigt sie (#3743).
@@ -118,20 +193,21 @@ export async function lockInvoice(tx: Tx, id: string) {
 export async function steuerUmbuchungen(
   tx: Tx,
   originalId: string,
-  before: Pick<ManagedAdvancePlan, "postingChanges" | "balanceChanges" | "mitLeistung">,
+  before: Stand & Pick<ManagedAdvancePlan, "kette" | "mitLeistung">,
   after: ManagedAdvancePlan,
   gewichte: ReadonlyMap<BasisPoints, readonly Kost1Betrag[]>,
+  verrechnetAm?: string,
 ): Promise<{ books: Awaited<ReturnType<typeof openBooks>>; postings: Posting[] } | null> {
-  const changes = advanceVatDifference(before.postingChanges, after.postingChanges);
-  const balanceChanges = advanceBalanceDifference(before.balanceChanges, after.balanceChanges).filter(
-    (change) => !after.transitionStart || change.date >= after.transitionStart,
-  );
+  const { steuer, bilanz, stand: davor } = await nochZuBuchen(tx, before, after, verrechnetAm);
+  const changes = mitNeuerKorrektur(steuer, before.kette, after.kette);
+  const balanceChanges = bilanz.filter((change) => !after.transitionStart || change.date >= after.transitionStart);
   if (!changes.length && !balanceChanges.length) return null;
   const books = await openBooks(tx);
   const postings: Posting[] = [];
-  const stand: TaxShare[] = before.postingChanges.flatMap((change) => change.shares);
-  for (const { date, shares } of changes) {
-    const kost1 = gewichte.size > 0 ? folgeKost1(gewichte, stand, shares) : undefined;
+  const stand: TaxShare[] = davor.flatMap((change) => change.shares);
+  const teilung = await umbuchungKost1(tx, after, gewichte);
+  for (const { date, shares: aenderung } of changes) {
+    const { shares, kost1 } = teilung(stand, aenderung);
     stand.push(...shares);
     const lines = advanceUsesPayments(after.original.taxTreatment)
       ? await zeilenZurRechnung(
@@ -143,7 +219,7 @@ export async function steuerUmbuchungen(
     if (!lines.length) continue;
     postings.push({
       date,
-      description: after.kind === "refund" ? `Umsatzsteuer bis zur Rückzahlung ${after.original.number}` : `Umsatzsteuer Anzahlung ${after.original.number}`,
+      description: `${UMBUCHUNGSTEXTE.steuer[after.kind]} ${after.original.number}`,
       sourceType: "invoice",
       sourceId: originalId,
       // Nur Steuerumbuchung, Bank/Kasse und Forderung bleiben in der normalen Zahlungsbuchung.
@@ -151,8 +227,7 @@ export async function steuerUmbuchungen(
     });
   }
   const { kind, variant, advanceType, number } = after.original;
-  const balanceDescription =
-    kind === "rechnung" && variant === null && advanceType === null ? `Erlösabgrenzung Rechnung ${number}` : `Bilanzierung Anzahlung ${number}`;
+  const balanceDescription = `${UMBUCHUNGSTEXTE.bilanz[kind === "rechnung" && variant === null && advanceType === null ? "rechnung" : "anzahlung"]} ${number}`;
   // Nur das Storno vor der Leistung nimmt mehrere Belege auf einmal zurück; sonst ist jede Änderung ein Beleg
   const leistungEntfaellt = before.mitLeistung && !after.mitLeistung;
   for (const change of balanceChanges) {
@@ -169,13 +244,27 @@ export async function steuerUmbuchungen(
  * Persistenz von Zahlung, Ausbuchung und Festschreibung: dieselbe Nebenbuchrechnung vor und nach der Änderung.
  * Keine Rückrechnung aus Kontenrollen (Ausnahme: kettenErloese) und keine zweite Formel. Die Rechnungssperre hält beide Stände zusammen;
  * bei einem Fehler rollen Quelldatensatz, normale Buchung und Steuerumbuchung gemeinsam zurück.
+ * Zweite Ausnahme: Bei Rechnungen mit Verrechnung kommt der Stand davor aus den gebuchten Umbuchungen (nochZuBuchen). Bis #3820
+ * verteilte der Plan ihre Zahlungen auch auf Sätze, die eine Korrektur schon zurückgenommen hatte. Heute rechnet er den Stand
+ * davor richtig, im Journal steht aber noch die falsche Umbuchung; der Unterschied zweier Pläne buchte falsch weiter. So
+ * berichtigt die nächste Änderung an der Rechnung sie mit; bis dahin nennt sie der Abgleich, eine aus einem abgeschlossenen
+ * Jahr auch danach (abgleich-steuerumbuchung.ts).
+ * Fällig ist die Steuer nur auf das Entgelt, das nach der Korrektur bleibt (§ 17 Abs. 1 Satz 1 UStG), bei Ist mit der
+ * Zahlung (§ 13 Abs. 1 Nr. 1 Buchst. b UStG).
  */
 export async function withAdvanceVatChange<T>(
   tx: Tx,
   invoiceId: string | null,
   work: () => Promise<T>,
-  /** Beim Festschreiben: die Erlöse je Satz und KOST1, solange die Buchung der Rechnung noch nicht im Journal steht (#484) */
-  erloese?: ReadonlyMap<BasisPoints, readonly Kost1Betrag[]>,
+  {
+    erloese,
+    verrechnetAm,
+  }: {
+    /** Beim Festschreiben: die Erlöse je Satz und KOST1, solange die Buchung der Rechnung noch nicht im Journal steht (#484) */
+    erloese?: ReadonlyMap<BasisPoints, readonly Kost1Betrag[]>;
+    /** Beim Verrechnen und Aufheben einer Verrechnung: deren Tag */
+    verrechnetAm?: string;
+  } = {},
 ): Promise<T> {
   if (!invoiceId) return work();
   await lockAdvanceVat(tx, invoiceId);
@@ -186,7 +275,7 @@ export async function withAdvanceVatChange<T>(
     const after = await loadAdvanceVatPlan(original, tx);
     // KOST1 der Steuer und Meldebasis folgt den Erlösen der Rechnung (#484); bis dahin Gebuchtes ist der Stand davor
     const gewichte = erloese && erloese.size > 0 && original.id === invoiceId ? erloese : await rechnungKost1Gewichte(tx, original.id);
-    const umbuchungen = await steuerUmbuchungen(tx, original.id, before[i]!, after, gewichte);
+    const umbuchungen = await steuerUmbuchungen(tx, original.id, before[i]!, after, gewichte, verrechnetAm);
     if (!umbuchungen) continue;
     for (const posting of umbuchungen.postings) await post(tx, umbuchungen.books, posting);
   }

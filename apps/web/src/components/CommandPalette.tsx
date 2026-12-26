@@ -102,7 +102,7 @@ function navigatePaletteItem(router: ReturnType<typeof useRouter>, item: Exclude
     void router.navigate({ to: item.to as never, params: item.params as never, search: item.search as never });
     return;
   }
-  void router.navigate({ to: item.to, params: { id: item.entityId } });
+  void router.navigate({ to: item.to, params: { id: item.entityId }, hash: item.hash });
 }
 
 /**

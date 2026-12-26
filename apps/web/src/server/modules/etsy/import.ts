@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { etsyLedgerBatch, parseEtsyLedger, type EtsyLedgerEntry, type ParsedStatement, type ParsedTransaction } from "@haben/import";
 import { and, asc, eq, inArray, like } from "drizzle-orm";
-import { BankError, recordRefusedBatch, storeBatch } from "../bank/index.ts";
+import { abrufbaresKonto, BankError, recordRefusedBatch, storeBatch } from "../bank/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 
@@ -36,7 +36,7 @@ async function providerAccount() {
   const [account] = await db
     .select({ id: schema.bankAccounts.id, name: schema.bankAccounts.name })
     .from(schema.bankAccounts)
-    .where(and(eq(schema.bankAccounts.purpose, "zahlungsdienstleister"), eq(schema.bankAccounts.provider, "etsy")))
+    .where(abrufbaresKonto("etsy"))
     .orderBy(asc(schema.bankAccounts.createdAt))
     .limit(1);
   return account ?? null;

@@ -436,6 +436,37 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung als offener Posten (Postgres)", 
     );
   }, 60_000);
 
+  it("zurückgegebene Lastschrift: Der Posten ist überall wieder offen und lässt sich neu bezahlen, auch in Raten (#1629)", async () => {
+    await firma("SKR04", "soll");
+    const draft = await vat.saveDraft(actor, oktober, { mode: "manuell", kz81: 500_000, kz86: 0, kz66: 0, reason: "Werte laut Steuerberatung" });
+    await vermerk.vermerkeAbgabe(actor, draft.id, abgabe(95_000), "2026-11-09");
+    await umsatz(
+      [
+        row("10.11.26", "Finanzamt Regensburg", "Einzug", "-950,00"),
+        row("13.11.26", "Finanzamt Regensburg", "Rückgabe", "950,00"),
+        row("20.11.26", "Finanzamt Regensburg", "Rate 1", "-500,00"),
+        row("27.11.26", "Finanzamt Regensburg", "Rate 2", "-450,00"),
+      ],
+      "rueckgabe",
+    );
+    const offen = async () => [
+      (await zahlung.ustvaPostenForPeriod(oktober))[0]!.offen,
+      (await zahlung.ustvaOpenItems())[0]?.open ?? 0,
+      (await reports.openPositions("2026-11-30")).vat[0]?.open ?? 0,
+    ];
+    const zuordnen = async (zweck: string, amount: number) =>
+      bank.allocate(actor, { kind: "ustva", transactionId: await txId(zweck), vatReturnId: draft.id, amount });
+    await zuordnen("Einzug", -95_000);
+    expect(await offen()).toEqual([0, 0, 0]);
+    await bank.allocate(actor, { kind: "ustVorauszahlung", transactionId: await txId("Rückgabe"), amount: 95_000 });
+    expect(await offen()).toEqual([95_000, -95_000, 95_000]);
+    // Zum Stichtag vor der Rückgabe war er bezahlt
+    expect((await reports.openPositions("2026-11-12", { bis: "2026-11-12" })).vat).toEqual([]);
+    await zuordnen("Rate 1", -50_000);
+    await zuordnen("Rate 2", -45_000);
+    expect(await offen()).toEqual([0, 0, 0]);
+  }, 60_000);
+
   it("Dauerfristverlängerung: Posten einen Monat später fällig; Dezember mit Kz 39 als Erstattung", async () => {
     await firma("SKR04", "ist");
     await dauerfrist.saveDauerfrist(actor, { year: 2026, active: true, sondervorauszahlung: 300_00 });

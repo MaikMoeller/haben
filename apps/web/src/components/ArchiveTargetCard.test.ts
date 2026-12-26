@@ -9,14 +9,14 @@ vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ invalidate: vi.fn
 
 type Data = Parameters<typeof ArchiveTargetCard>[0]["data"];
 
-const karte = (felder: number) =>
+const karte = (felder: number, headerName: string | null = "Authorization") =>
   renderToStaticMarkup(
     createElement(ArchiveTargetCard, {
       data: {
         target: {
           url: "https://archiv.example/api",
           fileField: "file",
-          headerName: "Authorization",
+          headerName,
           fields: Array.from({ length: felder }, (_, i) => ({ name: `feld${i}`, value: "{nummer}" })),
           file: "original",
           linkTemplate: "",
@@ -38,5 +38,14 @@ describe("Feld hinzufügen bei der Höchstzahl (#2233)", () => {
   it("darunter steht der Knopf, ohne den Satz", () => {
     expect(karte(9)).toContain("Feld hinzufügen</button>");
     expect(karte(9)).not.toContain("Höchstens 10 Zusatzfelder.");
+  });
+});
+
+describe("Kopfzeile", () => {
+  const vorgabe = (html: string) => html.match(/<input[^>]*name="headerName"[^>]*>/)?.[0].match(/value="([^"]*)"/)?.[1];
+
+  it("bleibt bei einer Ablage ohne Kopfzeile leer, sonst scheitert schon das Pausieren am fehlenden Wert", () => {
+    expect(vorgabe(karte(0, null))).toBe("");
+    expect(vorgabe(karte(0, "X-Api-Key"))).toBe("X-Api-Key");
   });
 });

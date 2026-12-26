@@ -13,11 +13,11 @@ import { BankError } from "./bank-error.ts";
  */
 export const bankLedgerIndexSchema = z.number().int().min(1).max(BANK_SACHKONTO_MAX).nullable();
 
-type Konto = Geldkontowahl & { id: string; name: string; purpose: string; iban: string | null };
+type Konto = Geldkontowahl & { id: string; name: string; purpose: string; provider: string | null; iban: string | null };
 
 /**
  * Ob das Geldkonto fest ist: Ein Umsatz ist zugeordnet (also gebucht) oder es gibt einen Anfangsbestand. Dieselbe Prüfung
- * macht der Trigger bank_accounts_geldkonto_fest (0423) ein zweites Mal.
+ * macht der Trigger bank_accounts_geldkonto_fest ein zweites Mal.
  */
 export async function geldkontoFest(tx: Pick<Tx, "execute">, accountId: string): Promise<boolean> {
   const rows = await tx.execute<{ fest: boolean }>(sql`
@@ -91,6 +91,12 @@ function festFehler(konto: Konto, purpose: string, kontenrahmen: Kontenrahmen): 
     return new BankError(
       `Ein Konto mit eigenem Sachkonto wird nach der ersten Buchung nicht mehr privat: Seine Buchungen stehen auf ${bankSachkonto(kontenrahmen, konto.bankLedgerIndex)}.`,
     );
+  if (konto.provider)
+    return konto.purpose === purpose
+      ? new BankError("Das Sachkonto lässt sich nur ändern, solange kein Umsatz des Kontos zugeordnet ist und es keinen Anfangsbestand hat.")
+      : new BankError(
+          "Der Zweck ändert sich nur, solange noch kein Umsatz des Kontos zugeordnet war und es keinen Anfangsbestand hat. Leg sonst ein neues Konto beim selben Anbieter an und schließ dieses aus.",
+        );
   if (purpose === "kreditkarte" || konto.purpose === "kreditkarte")
     return new BankError(
       "Ob das Konto eine Kreditkarte ist und worauf sie bucht, ändert sich nur, solange kein Umsatz zugeordnet ist und es keinen Anfangsbestand hat.",
@@ -106,8 +112,9 @@ function gewuenschtesGeldkonto(konto: Konto, purpose: string, gewaehlt: Geldkont
     return { ledgerIndex: cardClearingAccount ? null : bisher, bankLedgerIndex: null, cardClearingAccount };
   }
   const bankLedgerIndex = purpose === "privat" ? null : gewaehlt.bankLedgerIndex === undefined ? konto.bankLedgerIndex : gewaehlt.bankLedgerIndex;
-  // Eine Karte, die Bankkonto wird, gibt ihr Verrechnungskonto ab; ein Zahlungsdienstleister behält es, solange nichts anderes gewählt ist
-  const ledgerIndex = konto.purpose === "zahlungsdienstleister" && bankLedgerIndex === null ? konto.ledgerIndex : null;
+  // Eine Karte, die Bankkonto wird, und ein Dienstleisterkonto, das privat wird (#2864), geben ihr Verrechnungskonto ab; ein
+  // Zahlungsdienstleister behält es, solange nichts anderes gewählt ist
+  const ledgerIndex = purpose === "zahlungsdienstleister" && bankLedgerIndex === null ? konto.ledgerIndex : null;
   return { ledgerIndex, bankLedgerIndex, cardClearingAccount: false };
 }
 
@@ -124,18 +131,20 @@ export async function geldkontoAendern(tx: Tx, konto: Konto, purpose: string, ge
     throw new BankError("Ohne IBAN bleibt das Konto eine Kreditkarte; ein Bankkonto braucht eine IBAN.");
   const ziel = gewuenschtesGeldkonto(konto, purpose, gewaehlt);
   const bisher = { ledgerIndex: konto.ledgerIndex, bankLedgerIndex: konto.bankLedgerIndex, cardClearingAccount: konto.cardClearingAccount };
+  // Ein Konto mit Verrechnungskonto: Zahlungsdienstleister ohne Bank-Sachkonto, Kreditkarte ohne Kreditkartenabrechnung
+  const brauchtNummer =
+    ziel.ledgerIndex === null &&
+    ((purpose === "zahlungsdienstleister" && ziel.bankLedgerIndex === null) || (purpose === "kreditkarte" && !ziel.cardClearingAccount));
   const gleich =
+    !brauchtNummer &&
     ziel.bankLedgerIndex === bisher.bankLedgerIndex &&
     ziel.cardClearingAccount === bisher.cardClearingAccount &&
-    ziel.ledgerIndex === bisher.ledgerIndex &&
-    (konto.purpose === "kreditkarte") === (purpose === "kreditkarte");
+    ziel.ledgerIndex === bisher.ledgerIndex;
   if (gleich) return bisher;
   if (await geldkontoFest(tx, konto.id)) throw festFehler(konto, purpose, kontenrahmen);
   if (ziel.bankLedgerIndex !== null && ziel.bankLedgerIndex !== bisher.bankLedgerIndex) await sachkontoFrei(tx, ziel.bankLedgerIndex, kontenrahmen, konto.id);
   if (ziel.cardClearingAccount && !bisher.cardClearingAccount) await kartenabrechnungFrei(tx, kontenrahmen, konto.id);
-  // Ein Konto mit Verrechnungskonto: Zahlungsdienstleister ohne Bank-Sachkonto, Kreditkarte ohne Kreditkartenabrechnung
-  const brauchtNummer = (purpose === "zahlungsdienstleister" && ziel.bankLedgerIndex === null) || (purpose === "kreditkarte" && !ziel.cardClearingAccount);
-  return brauchtNummer && ziel.ledgerIndex === null ? { ...ziel, ledgerIndex: await freierLedgerIndex(tx) } : ziel;
+  return brauchtNummer ? { ...ziel, ledgerIndex: await freierLedgerIndex(tx) } : ziel;
 }
 
 /**

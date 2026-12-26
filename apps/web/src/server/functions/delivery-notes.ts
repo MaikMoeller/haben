@@ -4,6 +4,8 @@ import { z } from "zod";
 import { land } from "../../lib/land.ts";
 import { authMiddleware } from "../middleware.ts";
 import {
+  billableDeliveryNotes,
+  billingState,
   cancelDeliveryNote,
   correctDeliveryNote,
   createDeliveryNoteDraft,
@@ -15,10 +17,12 @@ import {
   deliveryNoteNumberNeedsCustomer,
   deliveryNotePreview,
   deliveryNotePreviewSchema,
+  deliveryNotesToInvoice,
   finalizeDeliveryNote,
   freeDeliveryNoteDraftSchema,
   getDeliveryNote,
   getOrderConfirmation,
+  invoicesOfNotes,
   listAllDeliveryNotes,
   updateDeliveryNoteDraft,
   updateFreeDeliveryNoteDraft,
@@ -33,6 +37,8 @@ import {
   listCustomerChoicesWithDelivery,
   listUnits,
 } from "../modules/stammdaten/index.ts";
+import { LIEFERSCHEINE_JE_RECHNUNG } from "../../lib/lieferscheine-abrechnen.ts";
+import { db } from "../db/index.ts";
 import { today } from "../today.ts";
 import { detailId, draftVersionSchema } from "./schemas.ts";
 
@@ -66,6 +72,9 @@ export const getDeliveryNoteDetail = createServerFn({ method: "GET" })
       /** Stand des Entwurfs fürs Festschreiben (draft-version.ts) */
       version: note.status === "draft" ? version : null,
       lieferanschriften: contact?.contact.lieferanschriften ?? [],
+      /** Rechnung oder Entwurf, der ihn abrechnet (#3546); solange es sie gibt, lässt er sich nicht stornieren oder ersetzen */
+      billedOn: (await invoicesOfNotes(db, [data])).get(data) ?? null,
+      billing: note.status === "final" ? await billingState(data) : null,
       // Auch für einen archivierten Kunden des freien Entwurfs, der in der Auswahl fehlt
       customerLand: contact?.contact.land ?? land.inland,
       // Kunde des Entwurfs, auch zur Auftragsbestätigung: Seine Textbausteine stehen im Fußtext zuerst
@@ -95,6 +104,17 @@ async function freeDraftChoices() {
   ]);
   return { contacts, units: activeUnitLabels(units), articles: articleOptions(articles), recipientNeedsContact };
 }
+
+/** Offene Lieferscheine aller Kunden für „Rechnung aus Lieferscheinen“ (#3546) */
+export const getBillableDeliveryNotes = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(() => billableDeliveryNotes());
+
+/** Rechnungsentwurf aus festgeschriebenen Lieferscheinen eines Kunden (#3546) */
+export const billDeliveryNotes = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.array(z.uuid()).min(1).max(LIEFERSCHEINE_JE_RECHNUNG))
+  .handler(async ({ data, context }) => ({ id: (await deliveryNotesToInvoice(context.user.id, data, today())).id }));
 
 /** Neuer freier Lieferschein ohne Auftragsbestätigung (#390) */
 export const newFreeDeliveryNote = createServerFn({ method: "POST" })

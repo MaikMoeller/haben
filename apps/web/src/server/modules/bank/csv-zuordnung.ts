@@ -44,6 +44,8 @@ export const bankCsvMappingSchema = z.object({
     .max(MAX_COLUMNS)
     .refine((indexes) => new Set(indexes).size === indexes.length, "Eine Spalte steht zweimal im Verwendungszweck.")
     .optional(),
+  // Fehlt in Zuordnungen von vor #521; womit es sich ausschließt, prüft bankMappingProblem beim Import
+  invertSign: z.boolean().optional(),
 });
 
 export const csvZuordnungSchema = z.object({
@@ -81,6 +83,7 @@ function zuordnungBestaetigung(accountId: string, dateiHash: string, headerRow: 
     mapping.amountFormat,
     BANK_CSV_FIELDS.map((feld) => mapping.columns[feld.key] ?? null),
     mapping.extraPurposeColumns ?? [],
+    mapping.invertSign ?? false,
   ];
   return `${headerRow}:${sha256Of(new TextEncoder().encode(JSON.stringify(werte)))}`;
 }

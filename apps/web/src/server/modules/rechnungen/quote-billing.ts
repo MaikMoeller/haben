@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
 import { overlappingConfirmations } from "./confirmation-selection.ts";
+import { billsConfirmation, confirmationsOfInvoice } from "./delivery-note-billed.ts";
 import { InvoiceError } from "./invoice-error.ts";
 
 /* Bezug einer Rechnung zum Angebot: Sperren der Angebote und welche Rechnung ein Angebot abrechnet (quotes.invoice_id) */
@@ -30,7 +31,7 @@ export async function quotesTouching(tx: Tx, invoiceIds: (string | null | undefi
             await tx
               .select({ id: schema.orderConfirmations.quoteId })
               .from(schema.invoices)
-              .innerJoin(schema.orderConfirmations, eq(schema.orderConfirmations.id, schema.invoices.orderConfirmationId))
+              .innerJoin(schema.orderConfirmations, billsConfirmation(sql`order_confirmations.id`))
               .where(inArray(schema.invoices.id, ids))
           ).map((r) => r.id),
         ];
@@ -107,7 +108,7 @@ export async function confirmationInvoiceOfQuote(quoteId: string, q: Db | Tx = d
   const rows = await q
     .select({ id: schema.orderConfirmations.id, number: inv.number, confirmation: schema.orderConfirmations.number })
     .from(inv)
-    .innerJoin(schema.orderConfirmations, eq(schema.orderConfirmations.id, inv.orderConfirmationId))
+    .innerJoin(schema.orderConfirmations, billsConfirmation(sql`order_confirmations.id`))
     .where(
       and(
         eq(schema.orderConfirmations.quoteId, quoteId),
@@ -131,40 +132,32 @@ export async function confirmationInvoiceOfQuote(quoteId: string, q: Db | Tx = d
  * Anlegen sehen weder Ersatzrechnungen noch Abschläge von Hand noch ältere Entwürfe; hier zählt, was auf dem anderen Weg schon
  * festgeschrieben und nicht storniert ist. Die Angebote sind gesperrt (quotesTouching nennt auch das der Bestätigung).
  */
-export async function otherBillingPathIssues(
-  invoice: { id: string; kind: string; quoteId: string | null; orderConfirmationId: string | null },
-  q: Db | Tx,
-): Promise<string[]> {
+export async function otherBillingPathIssues(invoice: { id: string; kind: string; quoteId: string | null }, q: Db | Tx): Promise<string[]> {
   if (invoice.kind !== "rechnung") return [];
   const inv = schema.invoices;
   const oc = schema.orderConfirmations;
   const fest = and(ne(inv.id, invoice.id), eq(inv.kind, "rechnung"), eq(inv.status, "final"), sql`${inv.id} not in (${cancelledIds})`);
-  if (invoice.orderConfirmationId) {
+  // Über Lieferscheine (#3546) können es mehrere Bestätigungen sein
+  for (const confirmationId of await confirmationsOfInvoice(q, invoice.id)) {
     // Auch ältere Rechnungen ohne quote_id, die nur über quotes.invoice_id am Angebot hängen
     const [row] = await q
       .select({ number: inv.number })
       .from(inv)
       .innerJoin(oc, or(eq(oc.quoteId, inv.quoteId), sql`${inv.id} = (select invoice_id from quotes where id = ${oc.quoteId})`))
-      .where(and(eq(oc.id, invoice.orderConfirmationId), fest))
+      .where(and(eq(oc.id, confirmationId), fest))
       .limit(1);
     if (row) return [`Das Angebot zur Auftragsbestätigung ist schon am Angebot abgerechnet (Rechnung ${row.number})`];
     // Eine andere Bestätigung desselben Angebots, die sich mit dieser überschneidet, ist eine neue Fassung derselben Bestellung
     const others = await q
       .select({ id: oc.id, quoteId: oc.quoteId, number: inv.number, confirmation: oc.number })
       .from(inv)
-      .innerJoin(oc, eq(oc.id, inv.orderConfirmationId))
-      .where(
-        and(
-          ne(oc.id, invoice.orderConfirmationId),
-          sql`${oc.quoteId} = (select quote_id from order_confirmations where id = ${invoice.orderConfirmationId})`,
-          fest,
-        ),
-      );
+      .innerJoin(oc, billsConfirmation(sql`order_confirmations.id`))
+      .where(and(ne(oc.id, confirmationId), sql`${oc.quoteId} = (select quote_id from order_confirmations where id = ${confirmationId})`, fest));
     const quoteId = others[0]?.quoteId;
     if (quoteId) {
       const blocking = await overlappingConfirmations(
         quoteId,
-        invoice.orderConfirmationId,
+        confirmationId,
         [...new Set(others.map((o) => o.id))],
         { finalOnly: true, invoiceId: invoice.id },
         q,
@@ -177,7 +170,7 @@ export async function otherBillingPathIssues(
     const [row] = await q
       .select({ number: inv.number, confirmation: oc.number })
       .from(inv)
-      .innerJoin(oc, eq(oc.id, inv.orderConfirmationId))
+      .innerJoin(oc, billsConfirmation(sql`order_confirmations.id`))
       .where(and(eq(oc.quoteId, invoice.quoteId), fest))
       .limit(1);
     if (row) return [`Das Angebot ist schon über die Auftragsbestätigung ${row.confirmation} abgerechnet (Rechnung ${row.number})`];

@@ -109,4 +109,27 @@ describe.skipIf(!testDatabaseUrl)("Name eines Passkeys (Postgres)", () => {
   it("prüft den Namen beim Speichern eines neuen Passkeys, bevor Better Auth die Antwort des Authenticators ansieht", async () => {
     for (const name of [zuLang, "", undefined]) await expectNameRejected(await request("/passkey/verify-registration", { response: {}, name }));
   });
+
+  describe("Hinzufügen nur kurz nach der Anmeldung", () => {
+    const verify = (extra = {}) => request("/passkey/verify-registration", { name: "Laptop", response: {}, ...extra });
+    const anmeldungVor = (minuten: number) => database`update session set created_at = now() - make_interval(mins => ${minuten})`;
+
+    it("vier Minuten danach geht es, nach sechs lehnen beide Schritte ab", async () => {
+      await anmeldungVor(4);
+      expect((await registerOptions()).status).toBe(200);
+      await anmeldungVor(6);
+      for (const response of [await registerOptions(), await verify()]) {
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({ code: "SESSION_NOT_FRESH", message: expect.stringContaining("fünf Minuten") });
+      }
+      expect(await database`select 1 from passkey`).toHaveLength(0);
+    });
+
+    it("eröffnet keine Sitzung, und andere Passkeys lassen sich weiter umbenennen", async () => {
+      expect((await verify({ createSession: true })).status).toBe(403);
+      const id = await addPasskey(ownerId);
+      await anmeldungVor(60);
+      expect((await rename(id, "Handy")).status).toBe(200);
+    });
+  });
 });

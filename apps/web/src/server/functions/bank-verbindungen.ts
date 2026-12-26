@@ -28,7 +28,7 @@ export const getBankVerbindungen = createServerFn({ method: "GET" })
   .handler(async () => {
     const alleKonten = await listAccounts();
     const accounts = alleKonten.filter((a) => !a.closedOn);
-    const blocker = await Promise.all(accounts.map(async (a) => [a.id, a.purpose === "zahlungsdienstleister" ? null : await excludeBlocker(a.id)] as const));
+    const blocker = await Promise.all(accounts.map(async (a) => [a.id, await excludeBlocker(a.id)] as const));
     return {
       accounts,
       excludeBlockedBy: Object.fromEntries(blocker) as Record<string, string | null>,

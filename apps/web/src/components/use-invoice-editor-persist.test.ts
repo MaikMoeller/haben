@@ -30,6 +30,7 @@ const zeile = (description: string, layout: Partial<ParsedLine> = {}): ParsedLin
   discount: null,
   kind: null,
   arbeitskosten: false,
+  arbeitsanteil: null,
   heading: "",
   textAfter: "",
   subtotalAfter: false,
@@ -95,10 +96,11 @@ function spaeter() {
 }
 
 /** Gespeicherter Entwurf „r1“, geladen mit Stand „geladen“; `fertig` wartet auf die Arbeit, die der Klick anstieß */
-function useOffen(over: { dirty?: boolean; anhang?: Promise<boolean>; deducted?: { id: string; rates: object[] }[] } = {}) {
+function useOffen(over: { dirty?: boolean; anhang?: Promise<boolean>; deducted?: { id: string; rates: object[] }[]; pflichtfeldFehlt?: boolean } = {}) {
   const arbeiten: Promise<unknown>[] = [];
   const stand = { current: "geladen" as string | null };
   const setNotice = vi.fn();
+  const setConfirming = vi.fn();
   const reload = vi.fn();
   const persist = useInvoiceEditorPersist({
     ...(editor([zeile("Beratung")], "rechnung") as object),
@@ -106,15 +108,17 @@ function useOffen(over: { dirty?: boolean; anhang?: Promise<boolean>; deducted?:
     initialId: "r1",
     dirty: over.dirty ?? false,
     deducted: over.deducted ?? [],
-    pruefe: () => true,
+    pruefe: () => !over.pflichtfeldFehlt,
+    pruefeEntwurf: () => true,
     reload,
+    setConfirming,
     setDirty: vi.fn(),
     setNotice,
     shownVersion: stand,
     anhangLaeuft: { current: over.anhang ?? null },
     run: (work: () => Promise<unknown>) => arbeiten.push(work()),
   } as never);
-  return { persist, reload, stand, setNotice, fertig: () => Promise.all(arbeiten) };
+  return { persist, reload, stand, setConfirming, setNotice, fertig: () => Promise.all(arbeiten) };
 }
 
 describe("Festschreiben mit dem Stand, den der Editor zeigt (draft-version.ts)", () => {
@@ -138,6 +142,15 @@ describe("Festschreiben mit dem Stand, den der Editor zeigt (draft-version.ts)",
     await fertig();
     expect(saveInvoiceDraft).toHaveBeenCalledWith({ data: expect.objectContaining({ id: "r1", basis: "geladen" }) });
     expect(finalizeInvoiceDraft).toHaveBeenCalledWith({ data: { id: "r1", version: "gespeichert", bestaetigt: undefined } });
+  });
+
+  it("fehlt die Angabe zu einem Pflichtfeld des Artikels, geht Speichern, Festschreiben fragt gar nicht erst (#1142)", async () => {
+    const { persist, setConfirming, fertig } = useOffen({ dirty: true, pflichtfeldFehlt: true });
+    persist.onFinalize();
+    expect(setConfirming).not.toHaveBeenCalled();
+    persist.onSave({ preventDefault: () => undefined } as never);
+    await fertig();
+    expect(saveInvoiceDraft).toHaveBeenCalledOnce();
   });
 
   it("schickt vor dem Festschreiben die gezeigten Abzüge mit, beim Speichern allein nicht (#3861)", async () => {

@@ -4,22 +4,24 @@ Backup für [Haben](https://github.com/Speicherstadt/haben), die selbst gehostet
 
 | Skript | |
 | --- | --- |
-| `ablegen` | `pg_dump` in der Version, in der die Datenbank läuft, damit sich der Dump in dieselbe Datenbank wieder einspielen lässt |
+| `ablegen` | `pg_dump` in der Version, in der die Datenbank läuft, damit sich der Dump in dieselbe Datenbank wieder einspielen lässt; dazu `pruefwert.txt` mit Nummer und Hash des Kopfs der Hash-Kette |
 | `jahresarchive` | Zwei Jahresarchive mit DATEV-Stapel von der App über das gemeinsame Volume `/run/haben-export` (im Backup nur lesend). Entfällt mit `BACKUP_EXPORT=false` oder verschlüsselten Belegen. [Anleitung zur Wiederherstellung](https://haben.app/installation-backup.html#jahresarchive-ohne-haben-lesen) |
 | `einspielen` | Datenbank und Belege ersetzen, nur ohne offene Verbindung zur Datenbank; verschlüsselte Belege nur mit ihrem `STORAGE_ENCRYPTION_KEY` |
-| `pruefen` | Test-Restore: Dump in eine Wegwerf-Datenbank, Hash-Kette und Siegel, Kopf der Kette gegen die laufende Datenbank, Stichprobe der Belege; verschlüsselte Belege mit demselben `STORAGE_ENCRYPTION_KEY` (oder `STORAGE_ENCRYPTION_KEY_FILE`) wie die App |
+| `pruefen` | Test-Restore: Dump in eine Wegwerf-Datenbank, Hash-Kette und Siegel, Kopf der Kette und Prüfwert jedes älteren Stands (`aeltere-staende`) gegen die laufende Datenbank, Stichprobe der Belege; verschlüsselte Belege mit demselben `STORAGE_ENCRYPTION_KEY` (oder `STORAGE_ENCRYPTION_KEY_FILE`) wie die App |
 | `melden` | Jeden Lauf in die Tabelle `backup_status` der App eintragen (Einstellungen › Prüfung und Betrieb, Hinweis in der Übersicht) |
 
 - Compose: Dienst `backup` in [`deploy/compose.yml`](https://github.com/Speicherstadt/haben/blob/main/deploy/compose.yml), sichert täglich um `BACKUP_TIME` (Standard 03:15).
 - Podman Quadlets: [`haben-backup.container`](https://github.com/Speicherstadt/haben/blob/main/deploy/quadlet/haben-backup.container), gestartet von `haben-backup.timer`.
 - Aufbewahrung: 14 tägliche, 24 monatliche und 11 jährliche Stände (10 Jahre für Bücher und Aufzeichnungen, § 147 Abs. 3 AO).
 - Repository standardmäßig im Volume unter `/backups`, mit `RESTIC_REPOSITORY` (`sftp:…`, `s3:…`, `rest:…`, `rclone:<abschnitt>:<pfad>` für WebDAV, OneDrive und weitere) auf einem zweiten System.
+- Prüfwerte: Der Test-Restore vergleicht den Prüfwert jedes älteren Stands mit der laufenden Datenbank. So fällt auf, wenn jemand Einträge geändert und die Hash-Kette danach neu berechnet hat. Grenze: Wer das Repository überschreiben kann, kann auch die Prüfwerte darin ändern.
+- Empfehlung: ein Ziel, das alte Daten unabhängig vom Server behält, etwa S3 mit Versionen oder Object Lock oder ein NAS mit eigenen Snapshots: [Ziel gegen Löschen schützen](https://haben.app/installation-backup.html#ziel-gegen-löschen-schützen).
 
 | Befehl | |
 | --- | --- |
 | (keiner) | Zeitplan: `backup.sh` täglich um `BACKUP_TIME` |
 | `backup.sh` | Ein Backup jetzt; alle `RESTORE_CHECK_DAYS` Tage (Standard 7) folgt ein Test-Restore |
-| `restore-check.sh` / `restore-check.sh <id>` | Test-Restore jetzt: in eine Wegwerf-Datenbank einspielen, Hash-Kette, Siegel und eine Stichprobe der Dateien prüfen, nichts ersetzen |
+| `restore-check.sh` / `restore-check.sh <id>` | Test-Restore jetzt: in eine Wegwerf-Datenbank einspielen, Hash-Kette, Siegel, Prüfwerte älterer Stände und eine Stichprobe der Dateien prüfen, nichts ersetzen. [Wenn der Vergleich abweicht](https://haben.app/installation-backup.html#wenn-der-vergleich-abweicht). |
 | `restore.sh` | Verfügbare Stände anzeigen |
 | `restore.sh latest` / `restore.sh <id>` | Datenbank und Belege ersetzen (App vorher stoppen, `/belege` schreibbar einhängen, bei verschlüsselten Belegen ihren `STORAGE_ENCRYPTION_KEY` mitgeben) |
 | `backup-gesund` | Healthcheck: ungesund, wenn der letzte Lauf fehlschlug oder seit zwei Tagen keiner durchlief |

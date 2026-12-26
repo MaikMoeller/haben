@@ -1,4 +1,5 @@
 import {
+  arbeitskostenFelder,
   chosenWithLayout,
   computeInvoice,
   countsInTotal,
@@ -35,6 +36,7 @@ export const calcLines = (lines: QuoteLine[]) =>
     ...line,
     taxRate: line.taxRate as 1900 | 700 | 0,
     discount: discountFromColumns(line.discountPercent, line.discountAmount),
+    ...arbeitskostenFelder(line),
   }));
 
 /**

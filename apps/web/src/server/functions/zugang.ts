@@ -3,6 +3,7 @@ import { z } from "zod";
 import { openInvitation } from "../anmeldung.ts";
 import { openPasswordLink } from "../passwort-link.ts";
 import { env } from "../env.ts";
+import { requireFreshLogin } from "../frische-anmeldung.ts";
 import { archivJahre } from "../modules/archiv/index.ts";
 import {
   allowPasswordLogin,
@@ -18,6 +19,7 @@ import {
   openPasswordLinks,
   PASSWORT_LINK_GUELTIG_STUNDEN,
   removeAccount,
+  requireFreshForOwner,
   revokeInvitation,
   revokePasswordLink,
   unlockAccount,
@@ -46,11 +48,12 @@ export const getZugaenge = createServerFn({ method: "GET" })
 
 const baseUrl = () => env().BETTER_AUTH_URL.replace(/\/$/, "");
 
-/** Neue Einladung für die Steuerberatung oder „vertrieb“; der Link kommt nur in dieser Antwort vor */
+/** Neue Einladung mit ihrer Rolle; der Link kommt nur in dieser Antwort vor */
 export const createInvitationFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(invitationInputSchema)
   .handler(async ({ data, context }) => {
+    requireFreshLogin(context.user.signedInAt, "Einladungen erzeugst du");
     const { token, expiresAt } = await createInvitation(context.user.id, data);
     return { url: `${baseUrl()}/einladung/${token}`, expiresAt };
   });
@@ -65,11 +68,12 @@ export const revokeInvitationFn = createServerFn({ method: "POST" })
 
 const userIdSchema = z.string().min(1).max(100);
 
-/** Link, mit dem ein Zugang der Steuerberatung ein neues Passwort setzt (#2300); er kommt nur in dieser Antwort vor */
+/** Link, mit dem die Steuerberatung oder „vertrieb“ ein neues Passwort setzt (#2300); er kommt nur in dieser Antwort vor */
 export const createPasswordLinkFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(userIdSchema)
   .handler(async ({ data, context }) => {
+    requireFreshLogin(context.user.signedInAt, "Links für ein neues Passwort erzeugst du");
     const { token, expiresAt } = await createPasswordLink(context.user.id, data);
     return { url: `${baseUrl()}/passwort-neu/${token}`, expiresAt };
   });
@@ -84,12 +88,13 @@ export const revokePasswordLinkFn = createServerFn({ method: "POST" })
 
 const accountAction = z.object({ userId: userIdSchema, action: z.enum(["sperren", "entsperren", "entfernen", "passwortErlauben"]) });
 
-/** Zugang der Steuerberatung sperren, wieder freigeben, entfernen oder die Anmeldung mit Passwort wieder zulassen (#2280) */
+/** Einen anderen Zugang sperren, wieder freigeben, entfernen oder die Anmeldung mit Passwort wieder zulassen (#2280) */
 export const changeAccountFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(accountAction)
   .handler(async ({ data, context }) => {
     const run = { sperren: lockAccount, entsperren: unlockAccount, entfernen: removeAccount, passwortErlauben: allowPasswordLogin }[data.action];
+    await requireFreshForOwner(context.user.signedInAt, data.userId);
     await run(context.user.id, data.userId);
     return { ok: true };
   });

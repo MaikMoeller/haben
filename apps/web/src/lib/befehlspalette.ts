@@ -41,6 +41,8 @@ export type PaletteItem =
       icon: IconName;
       to: "/kontakte/$id" | "/rechnungen/$id" | "/angebote/$id" | "/belege/$id";
       entityId: string;
+      /** Stelle auf der Seite, die der Treffer öffnet */
+      hash?: string;
       amount?: string;
       invoice?: CommandPaletteResult["invoices"]["hits"][number];
       quote?: CommandPaletteResult["quotes"]["hits"][number];
@@ -131,10 +133,14 @@ export function buildRemoteSections(remote: CommandPaletteResult, inhaber: boole
       id: `contact-${c.id}`,
       kind: "contact",
       title: c.name,
-      meta: [c.isCustomer ? "Kunde" : "", c.isSupplier ? "Lieferant" : "", c.kundennummer, c.lieferantennummer, c.ort].filter(Boolean).join(" · "),
+      meta: [c.isCustomer ? "Kunde" : "", c.isSupplier ? "Lieferant" : "", c.kundennummer, c.lieferantennummer, c.ort, c.fundstelle]
+        .filter(Boolean)
+        .join(" · "),
       icon: "contacts",
       to: "/kontakte/$id",
       entityId: c.id,
+      // Steht der Text in einer Notiz, klappt die Seite ihren Abschnitt auf (#2378)
+      ...(c.fundstelle ? { hash: "notizen" } : {}),
     }));
     sections.push({ id: "kontakte", label: "Kontakte", items, to: "/kontakte" });
   }

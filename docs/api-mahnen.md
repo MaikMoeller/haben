@@ -19,7 +19,8 @@ Ein Dienst, der seine Rechnungen über die API anlegt, etwa eine eigene Abo-Plat
 
 - `overdue`: überfällig wie unter Mahnwesen
 - `open`: gemahnter offener Betrag in Cent
-- `nextLevel`: nächste Stufe, `null`, solange nichts überfällig ist
+- `nextLevel`: nächste Stufe, `null`, solange nichts überfällig oder die Rechnung ausgenommen ist
+- `holdUntil`: bis einschließlich dieses Datums [vom Mahnen ausgenommen](rechnungen-zahlung.md#vom-mahnen-ausnehmen), sonst `null`; der Grund bleibt in Haben
 - `waiting`: die Frist der letzten Mahnung läuft noch
 - `data`: die Mahnungen aus Haben, neueste zuerst; `pdfUrl` an jeder liefert ihr PDF
 
@@ -35,7 +36,7 @@ curl -s -X POST "$HABEN/rechnungen/5f3e…/mahnungen" -H "Authorization: Bearer 
 - `senden: true` schickt die Mahnung mit der Vorlage der Stufe und dem PDF an den Kunden. Ohne E-Mail-Zugang oder Adresse kommt `422`; keine Mahnung entsteht oder geht hinaus. `versand` in der Antwort wie beim [Festschreiben](api.md#festschreiben-und-versenden).
 - Jede Stufe entsteht höchstens einmal. Gibt es sie schon, kommt sie mit `gemahnt: false` zurück, und eine Mail geht nur, solange zu ihr noch keine erfolgreich gegangen ist, die Rechnung offen ist, ihre Frist noch läuft und es keine höhere Stufe gibt; sonst kommt `422`. Auch bei gleichzeitigen Aufrufen geht nur eine.
 
-Ist die Rechnung nicht fällig oder nichts mehr offen, kommt `422`; bei einer vorhandenen Stufe nur, wenn noch eine Mail gehen soll. Für Mahnungen gibt es keinen Webhook.
+Ist die Rechnung vom Mahnen ausgenommen, kommt `422` mit dem Datum, auch für eine vorhandene Stufe. Ist sie nicht fällig oder nichts mehr offen, kommt `422`; bei einer vorhandenen Stufe nur, wenn noch eine Mail gehen soll. Für Mahnungen gibt es keinen Webhook.
 
 ## Zahlung im Bankabgleich
 

@@ -211,6 +211,30 @@ describe.skipIf(!testDatabaseUrl)("Storno vor der Leistung mit Kostenstellen (Po
     60_000,
   );
 
+  // Mit Verrechnung kommt der Stand davor aus dem Journal (#3820), das auch abgrenzungenEinzeln liest
+  it.each([
+    { kontenrahmen: "SKR03", versteuerung: "soll" },
+    { kontenrahmen: "SKR04", versteuerung: "ist" },
+  ] as const)(
+    "nach aufgehobener Verrechnung, $kontenrahmen/$versteuerung: nimmt jede Abgrenzung einzeln zurück",
+    async (art) => {
+      await firma(u, { ...art, rechtsform: "gmbh" });
+      const { id } = await beleg("kost1", "2026-09-01", minderung.rechnung);
+      const korrektur = await beleg("kost1", "2026-09-10", minderung.korrekturen[0]!, { correctsId: id });
+      const verrechnung = { invoiceId: id, counterInvoiceId: korrektur.id, amount: 35_700, date: "2026-09-15", note: "Verrechnung" };
+      const { ids } = await u.invoices.settleInvoices(actor, verrechnung);
+      await expect(u.invoices.cancelInvoice(actor, id, "2026-10-12")).rejects.toThrow(/verrechnet/i);
+      await u.invoices.reverseInvoiceSettlement(actor, ids[0]!, "2026-09-20");
+      const vorher = await abgrenzungen();
+
+      await u.invoices.cancelInvoice(actor, id, "2026-10-12");
+
+      expect(await abgrenzungen()).toBe(2 * vorher);
+      await allesZurueck("kost1", art.kontenrahmen);
+    },
+    60_000,
+  );
+
   it("ohne Kostenstellen bleibt es bei einer gemeinsamen Buchung", async () => {
     await firma(u, { kontenrahmen: "SKR03", versteuerung: "soll", rechtsform: "gmbh" });
     const id = await rechnungMitKorrekturen("kost1", [{ netto: 100_000, satz: 1900 }], [[{ netto: -10_000, satz: 1900 }]]);

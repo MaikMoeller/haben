@@ -631,8 +631,9 @@ test("„Alle abrufen“ bei „Alle Konten“ auf der Bankseite fragt beide Ban
   const anfragen = () => [bank, zweit!].map((b) => b.zustand.anfragen.length);
   const [testbankVorher, zweitbankVorher] = anfragen() as [number, number];
   await page.locator(".page-head").getByRole("button", { name: "Alle abrufen" }).click();
-  // Die zuletzt verbundene Bank zuerst; stehen bleibt die Meldung der letzten
+  // Die zuletzt verbundene Bank zuerst; jede behält ihre Meldung (#4046)
   await expect(abruf().getByText("Testbank, 0 neue Umsätze.")).toBeVisible();
+  await expect(abruf().getByText("Zweitbank, 0 neue Umsätze.")).toBeVisible();
   const [testbank, zweitbank] = anfragen() as [number, number];
   expect(testbank).toBeGreaterThan(testbankVorher);
   expect(zweitbank).toBeGreaterThan(zweitbankVorher);

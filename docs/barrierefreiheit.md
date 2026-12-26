@@ -62,10 +62,10 @@ Tastenkürzel einzelner Seiten und der Textfelder, wie sie auch die Übersicht m
 | --- | --- |
 | [Bankabgleich](bank.md#zuordnen) | `Enter` ordnet zu, `J` nächster, `K` voriger Umsatz, `Enter` auf der Zeile des gewählten Umsatzes bestätigt seinen Vorschlag (den beim Öffnen vorausgewählten wählst du damit erst aus), `Leertaste` markiert einen Umsatz mit bestätigbarem Vorschlag zum gemeinsamen Bestätigen |
 | [Beleg prüfen](belege.md#belege-nacheinander-prüfen) | `J`/`→` nächster, `K`/`←` voriger Beleg, `Strg+Enter` / `⌘+Enter` bucht, `Esc` zurück zur Liste |
-| [Seitenansicht eines Belegs](belege.md) mit dem Fokus in den Seiten | `Strg++` / `⌘++` heranzoomen, `Strg+-` / `⌘+-` herauszoomen, `Strg+0` / `⌘+0` auf Breite einpassen |
+| [Seitenansicht eines Belegs](belege.md) mit dem Fokus in den Seiten | `Strg++` / `⌘++` heranzoomen, `Strg+-` / `⌘+-` herauszoomen, `Strg+0` / `⌘+0` auf Breite einpassen; auf einem Wort `←` voriges, `→` nächstes Wort, `↑` und `↓` zur Zeile darüber und darunter, `Enter` übernimmt es in das gewählte Feld |
 | [Belegtexte](rechnungen-texte.md#fett-kursiv-unterstrichen-und-listen) und andere Textfelder mit den Knöpfen **F**, **K**, **U** | `Strg+B` / `⌘+B` fett, `Strg+I` / `⌘+I` kursiv, `Strg+U` / `⌘+U` unterstrichen |
 
-Die Kürzel der Seiten wirken nicht, solange der Fokus in einem Eingabefeld steht; nur `Strg+Enter` bucht einen Beleg auch aus einem Eingabefeld. Steht der Fokus in einem Bereich, der seitlich rollt (ein herangezoomter Beleg, eine breite Tabelle), rollen `←` und `→` den Bereich, statt den Beleg zu wechseln. Haben zeigt die Kürzel so, wie sie auf deiner Tastatur stehen: am Mac, iPhone und iPad mit `⌘`, sonst mit `Strg`.
+Die Kürzel der Seiten wirken nicht, solange der Fokus in einem Eingabefeld steht; nur `Strg+Enter` bucht einen Beleg auch aus einem Eingabefeld. Steht der Fokus in einem Bereich, der seitlich rollt (ein herangezoomter Beleg, eine breite Tabelle), rollen `←` und `→` den Bereich, statt den Beleg zu wechseln. Auf einem Wort der Seitenansicht gehen sie von Wort zu Wort und wechseln auch am ersten und letzten nicht den Beleg. Haben zeigt die Kürzel so, wie sie auf deiner Tastatur stehen: am Mac, iPhone und iPad mit `⌘`, sonst mit `Strg`.
 
 ## Darstellung
 

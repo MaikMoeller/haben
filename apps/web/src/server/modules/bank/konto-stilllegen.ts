@@ -5,8 +5,10 @@ import { withActor } from "../../db/actor.ts";
 import { bankOpenAmountSql } from "../../db/bank-open.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { today } from "../../today.ts";
+import { abrufbaresKonto } from "./abruf-bindung.ts";
 import { BankError } from "./bank-error.ts";
 import { nichtPrivat } from "./privat-kennzeichnung.ts";
+import { verwaisteVormerkungenLoeschen } from "./vormerkungen.ts";
 
 /**
  * Bankkonto stilllegen (#2899). Ein Konto, das bei der Bank aufgelöst ist, bekommt seinen letzten Tag. Anders als ein
@@ -63,6 +65,7 @@ export async function closeAccount(actor: string, input: z.input<typeof closeAcc
     if (offen > 0) throw new BankError(offenText(offen));
     // Ein stillgelegtes Konto ist nicht mehr das Standardkonto; „Bank“ zeigt wieder „Alle Konten“
     await tx.update(schema.bankAccounts).set({ closedOn, openByDefault: false }).where(eq(schema.bankAccounts.id, id));
+    await verwaisteVormerkungenLoeschen(tx);
   });
 }
 
@@ -108,11 +111,6 @@ export const keinAbrufStillgelegt = (konto: { name: string; closedOn: string }) 
 /** Das Konto, in das Etsy und die Stores schreiben (das älteste des Anbieters), wenn es stillgelegt ist; sonst null */
 export async function closedProviderAccount(provider: (typeof schema.bankAccounts.$inferSelect)["provider"] & string) {
   const a = schema.bankAccounts;
-  const [konto] = await db
-    .select({ name: a.name, closedOn: a.closedOn })
-    .from(a)
-    .where(and(eq(a.purpose, "zahlungsdienstleister"), eq(a.provider, provider)))
-    .orderBy(asc(a.createdAt))
-    .limit(1);
+  const [konto] = await db.select({ name: a.name, closedOn: a.closedOn }).from(a).where(abrufbaresKonto(provider)).orderBy(asc(a.createdAt)).limit(1);
   return konto?.closedOn ? { name: konto.name, closedOn: konto.closedOn } : null;
 }

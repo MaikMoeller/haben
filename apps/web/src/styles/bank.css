@@ -75,6 +75,10 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 .tx-row > :is(.tx-name, .tx-zweck) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tx-row > .tx-name { font-weight: 500; }
 .tx-row > .tx-zweck { font-size: 13px; }
+/* Vorgemerkt (#1394): grau und ohne Reaktion auf den Zeiger, denn es gibt nichts zu wählen */
+.tx-vorgemerkt.tx-row, .tx-vorgemerkt.tx-row .status-label { color: var(--muted); }
+.card:has(.tx-check) .tx-wrap:has(> .tx-vorgemerkt):hover { background: none; }
+.tx-vorgemerkt .tx-tag { display: none; }
 
 /* Knopf „Bestätigen“ am Ende der Zeile (#1631): eine eigene Spalte, nur in Listen mit bestätigbaren Vorschlägen. Sie reicht
    in den Innenabstand der Karte und nimmt den Texten so 28px. Stehen Gegenpartei und Zweck nebeneinander, gibt sie der Zweck
@@ -190,6 +194,8 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
   .card.tx-karte .tx-cols.tx-cols { grid-template-columns: 0 minmax(0, 1fr) fit-content(55%); column-gap: 0; }
   .card.tx-karte .tx-cols > :nth-child(1) { overflow: hidden; visibility: hidden; }
   .card.tx-karte .tx-cols > :is(:nth-child(4), :nth-child(5)) { margin-left: 12px; }
+  .tx-vorgemerkt .tx-tag { display: inline; }
+  .tx-vorgemerkt .tx-stand-heute .status-detail { display: none; }
 } }
 
 /* Seite Verbindungen: je Gruppe eine Karte mit Tabelle; Knöpfe am Ende der Zeile, `⋯` zuletzt */

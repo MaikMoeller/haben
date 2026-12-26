@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { BankError } from "./bank-error.ts";
-import { type Cents, documentOpen, inCents, invoiceOpen, paidTaxShares } from "@haben/core";
+import { type Cents, documentOpen, inCents, invoiceOpen, mitAllenSaetzen, paidTaxShares } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
@@ -14,7 +14,8 @@ import { type LockedTransaction, lockPaymentTargets, lockTransaction } from "./p
 import { settledOn } from "./settled-amounts.ts";
 import { bookWriteOff } from "./write-offs.ts";
 import { restMixeNachKorrekturen } from "./offene-posten.ts";
-import { ausbuchbarerRest, offeneKorrekturen } from "./ausbuchbarer-rest.ts";
+import { offeneKorrekturen } from "../rechnungen/index.ts";
+import { ausbuchbarerRest } from "./ausbuchbarer-rest.ts";
 import { reassignmentSource } from "./allocation-reassignment.ts";
 
 export const restSchema = z.object({
@@ -146,10 +147,8 @@ async function allocateWithCorrectionsAndSkonto(
   if (skonto <= 0) throw new BankError(`Die Zahlung deckt Rechnung ${invoice.number} samt Korrekturen; es bleibt kein Skonto.`);
   vergleichen(skonto);
   // Das Skonto mindert die Entgelte nach den Korrekturen (§ 17 Abs. 1 Satz 1 UStG, #1586), nicht den Mix der Rechnung. Es
-  // bucht zuerst; die Zuordnung danach schließt die Rechnung ab und bekommt so genau den Rest (settlementTaxShares). Jeder Satz
-  // der Rechnung steht im Anteil, auch mit null, damit Voranmeldung und EÜR ihn als gespeichert annehmen (recordedTaxShares).
-  const anteile = paidTaxShares(mix.rest, skonto);
-  const taxShares = mix.rechnung.taxes.map((t) => anteile.find((a) => a.rate === t.rate) ?? { rate: t.rate, base: 0, tax: 0 });
+  // bucht zuerst; die Zuordnung danach schließt die Rechnung ab und bekommt so genau den Rest (settlementTaxShares).
+  const taxShares = mitAllenSaetzen(mix.rechnung, paidTaxShares(mix.rest, skonto));
   const source = await reassignmentSource(tx, bank.id, invoiceAmount, reassignsId);
   const date = source?.date ?? bank.bookingDate;
   await bookWriteOff(tx, company, { kind: "skonto", invoiceId, date, transactionId: bank.id, amount: skonto }, { taxShares });

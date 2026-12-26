@@ -135,8 +135,12 @@ describe.skipIf(!testDatabaseUrl)("Fällige Freigaben: Öffnen der Voranmeldung,
         text: "Ein Beleg wartet auf die Umbuchung vom Zwischenkonto an einem Tag in diesem Zeitraum; Haben bucht sie an diesem Tag, bis dahin fehlt ihre Steuer in den Kennzahlen.",
         link: "/belege",
         belegFilter: "gebucht",
+        kenntnis: true,
       },
     ]);
+    // Die Vorprüfung des Monats zeigt ihn auch (#4061)
+    const { monatsVorpruefung } = await import("../auswertungen/index.ts");
+    expect((await monatsVorpruefung({ year: 2027, month: 1 }, "2027-01-15")).hinweise).toContainEqual(hinweis[0]);
     // Andere Zeiträume und ein vergangener Zeitraum: kein Hinweis
     expect(await umsatzsteuer.kuenftigeFreigaben("2026-12-01", "2027-01-01", "2026-12-10")).toEqual([]);
     expect(await umsatzsteuer.kuenftigeFreigaben("2027-02-01", "2027-03-01", "2026-12-10")).toEqual([]);

@@ -10,6 +10,7 @@ import { day } from "./daten.ts";
 import { axeVerstoesse, CUSTOMERS, durchlaufSeite, einrichten, kontaktAnlegen, kundeWaehlen } from "./einrichtung.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
 import { datei, formularOeffnen, fremdesPdf, uebernehmen } from "./fremdrechnung-formular.ts";
+import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { gehe } from "./warten.ts";
 
 /**
@@ -241,8 +242,9 @@ test("Zu übernehmen: ein Fremdsystem liefert über die REST-API ein, die Angabe
     const rechte = form.getByRole("group", { name: "Rechte" });
     await form.getByLabel("Name").fill("Webshop-Anbindung");
     await rechte.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
-    await rechte.getByText("Weitere Rechte").click();
+    await rechte.getByText("Weitere Rechte", { exact: true }).click();
     await rechte.getByRole("checkbox", { name: /rechnungen:extern/ }).check();
+    await sitzungAuffrischen("fremdrechnung-eingang");
     await form.getByRole("button", { name: "Token anlegen" }).click();
     const auth = { Authorization: `Bearer ${await page.getByLabel(/Token für „Webshop-Anbindung“/).inputValue()}` };
 

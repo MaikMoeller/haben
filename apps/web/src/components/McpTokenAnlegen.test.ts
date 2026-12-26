@@ -11,6 +11,7 @@ import {
   ERWEITERTE_RECHTE,
   erweiterteKurzstatus,
   kurzLabelFuerScope,
+  rechteZeile,
   leseHinweis,
   MCP_BEREICH,
   QUELLEN_SCOPES,
@@ -22,7 +23,7 @@ import {
 import { TokenAnlegen } from "./McpTokenAnlegen.tsx";
 
 /** Kurzstatus des zugeklappten Abschnitts „Weitere Rechte“ ohne aktives Recht */
-const UEBERSICHT = "Festschreiben, Mahnen, Lieferscheine, Fremdrechnungen, Vorlagen, Bank-Import, Webhooks, Adressbuch, Belege";
+const UEBERSICHT = "Bankabruf, Festschreiben, Mahnen, Vorlagen, Bank-Import, Webhooks und mehr";
 
 describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
   test("jeder Scope aus TOKEN_SCOPES ist genau einmal in der Oberfläche abgebildet", () => {
@@ -54,6 +55,20 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
     const ohneMcp = setzeBereichStufe(standard, MCP_BEREICH, "aus");
     expect(bereichStufe(ohneMcp, MCP_BEREICH)).toBe("aus");
     expect(ohneMcp.size).toBe(0);
+
+    // „Entwürfe“ ersetzt das Lesen, das es einschließt (#3885)
+    const entwuerfe = setzeBereichStufe(standard, MCP_BEREICH, "haben:entwuerfe");
+    expect([...entwuerfe]).toEqual(["haben:entwuerfe"]);
+    expect(hasScope([...entwuerfe], "haben:lesen")).toBe(true);
+    // Eine OAuth-Verbindung speichert beide Rechte; die Zeile nennt das Lesen nicht doppelt
+    expect(rechteZeile(["haben:lesen"])).toBe("KI-Assistent (MCP): Lesen");
+    expect(rechteZeile(["haben:lesen", "haben:entwuerfe"])).toBe("KI-Assistent (MCP): Entwürfe");
+    // Der Bankabruf schließt es ein, sein Name sagt das aber nicht (#3886)
+    expect(rechteZeile(["haben:lesen", "haben:bankabruf"])).toBe("KI-Assistent (MCP): Lesen, Bankabruf");
+    expect(rechteZeile(["haben:bankabruf"])).toBe("KI-Assistent (MCP): Lesen, Bankabruf");
+    expect(rechteZeile(["haben:lesen", "haben:entwuerfe", "haben:bankabruf"])).toBe("KI-Assistent (MCP): Entwürfe, Bankabruf");
+    expect(rechteZeile(["belege:lesen", "haben:bankabruf"])).toBe("KI-Assistent (MCP): Lesen, Bankabruf · Belege: Lesen");
+    expect(rechteZeile(["haben:lesen", "rechnungen:lesen"])).toBe("KI-Assistent (MCP): Lesen · Rechnungen: Lesen");
 
     const lesen = setzeBereichStufe(standard, kontakte, "kontakte:lesen");
     expect(bereichStufe(lesen, kontakte)).toBe("kontakte:lesen");
@@ -106,7 +121,7 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
 
   test("das eingeschlossene Lesen in der Oberfläche ist dasselbe wie auf dem Server (hasScope)", () => {
     for (const recht of ERWEITERTE_RECHTE) {
-      for (const bereich of REST_BEREICHE) {
+      for (const bereich of [MCP_BEREICH, ...REST_BEREICHE]) {
         const lesen = bereich.stufen[1]!.value as TokenScope;
         expect(bereichStufe(new Set([recht.scope]), bereich), `${recht.scope} und ${lesen}`).toBe(hasScope([recht.scope], lesen) ? lesen : "aus");
       }
@@ -119,11 +134,12 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
       "belege:bearbeiten",
       "belege:buchen",
       "belege:dateien",
+      "haben:bankabruf",
       "lieferscheine:festschreiben",
       "rechnungen:festschreiben",
       "rechnungen:mahnen",
     ]);
-    for (const bereich of REST_BEREICHE) {
+    for (const bereich of [MCP_BEREICH, ...REST_BEREICHE]) {
       const lesen = bereich.stufen[1]!.value as TokenScope;
       const haken = einschliessend.filter((recht) => recht.liest === lesen).map((recht) => recht.scope);
       for (const stufe of bereich.stufen) {
@@ -186,7 +202,7 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
 
   test("hält je Bereich der Matrix eine leere Live-Region für die Folge eines Hakens unter „Weitere Rechte“ bereit", () => {
     const html = renderToStaticMarkup(createElement(TokenAnlegen, { quellen: [], busy: false, onCreate: async () => true }));
-    expect(html.match(/<div class="field-hint" id="[^"]+" aria-live="polite"><\/div>/g)).toHaveLength(REST_BEREICHE.length);
+    expect(html.match(/<div class="field-hint" id="[^"]+" aria-live="polite"><\/div>/g)).toHaveLength([MCP_BEREICH, ...REST_BEREICHE].length);
   });
 
   test("sperrt rechnungen:festschreiben ohne externe Quellen und gibt es mit Quellen frei", () => {

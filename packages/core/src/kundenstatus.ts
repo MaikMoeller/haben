@@ -24,7 +24,7 @@ const REGELMAESSIG_AB_MONATEN = 3;
 
 export interface KundenStand {
   status: KundenStatus;
-  /** Datum der letzten Rechnung bis zum Stichtag; null, wenn es keine gibt */
+  /** Datum der letzten Rechnung bis zum Stichtag, ohne eine solche der letzten im Zeitraum; null, wenn auch die fehlt */
   letzteRechnung: string | null;
 }
 
@@ -43,11 +43,14 @@ function regelmaessig(tage: readonly string[], letzte: string): boolean {
 /**
  * In dieser Reihenfolge: „eingeschlafen“, wer regelmäßig Rechnungen bekam und dessen letzte am Stichtag mehr als `schwelle`
  * Monate her ist; „neu“, wessen erste Rechnung im Zeitraum liegt; „wiederkehrend“, wer regelmäßig Rechnungen bekommt;
- * sonst „aktiv“. Rechnungen nach dem Stichtag zählen nicht.
+ * sonst „aktiv“. Rechnungen nach dem Stichtag zählen nur, wenn es bis dahin keine gibt: Ihr Umsatz steht schon in der
+ * Zeile, sie soll dann auch Status und Datum dazu nennen.
  */
 export function kundenStatus(rechnungstage: readonly string[], zeitraum: Zeitraum, heute: string, schwelle: number): KundenStand {
   const stichtag = kundenStichtag(zeitraum, heute);
-  const tage = rechnungstage.filter((tag) => tag <= stichtag).sort();
+  const bisZumEnde = rechnungstage.filter((tag) => tag <= zeitraum.bis).sort();
+  const bisZumStichtag = bisZumEnde.filter((tag) => tag <= stichtag);
+  const tage = bisZumStichtag.length > 0 ? bisZumStichtag : bisZumEnde;
   const erste = tage[0];
   const letzte = tage.at(-1);
   if (!erste || !letzte) return { status: "aktiv", letzteRechnung: null };

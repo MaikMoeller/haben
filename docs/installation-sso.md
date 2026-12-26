@@ -11,7 +11,7 @@ Haben kennt zwei strikt getrennte Betriebsarten:
 | | Standardmodus (`OIDC_ONLY=false`, Vorgabe) | SSO-Modus (`OIDC_ONLY=true`) |
 | --- | --- | --- |
 | Anmeldung | Passkeys oder Passwort, beim Passwort optional [Authenticator-App](einrichtung.md#anmeldung-mit-authenticator-app) | ausschließlich OIDC, etwa Authelia |
-| Inhaber | genau einer, mit Einrichtungscode angelegt | jedes Mitglied der Inhaber-Gruppe, auch mehrere |
+| Inhaber | der erste mit Einrichtungscode, [weitere](steuerberatung.md#weitere-inhaber) per Einladung | jedes Mitglied der Inhaber-Gruppe, auch mehrere |
 | Weitere Zugänge | per Einladung, Sperren und Entfernen in Haben | automatisch bei der ersten Anmeldung, Rolle aus der Gruppe |
 | Verwaltung | **Einstellungen › Sicherheit** | Gruppen im Anmeldedienst; **Einstellungen › Zugänge** zeigt nur an |
 
@@ -230,9 +230,9 @@ Die bisherige Identität dieses Issuers wird entfernt, ihre Sitzungen und die be
 
 API/MCP-Tokens und das Kalender-Abo hängen an einem verantwortlichen Inhaber.
 
-- **Deaktiviert:** Verliert er bei einer Anmeldung die Inhaberrolle, deaktiviert Haben seine Tokens.
+- **Deaktiviert:** Verliert er bei einer Anmeldung die Inhaberrolle, deaktiviert Haben seine Tokens. Im Standardmodus geschieht dasselbe, wenn ein anderer Inhaber ihn [sperrt oder entfernt](steuerberatung.md#sperren-und-entfernen).
 - **Unbestätigt:** Ohne erneute Anmeldung erkennt Haben einen Gruppenentzug nicht. Deshalb gilt ein Token **höchstens 30 Tage** nach der letzten bestätigten Anmeldung seines Verantwortlichen; danach steht es auf „unbestätigt“, bis er sich wieder anmeldet. Dasselbe gilt nach einem Moduswechsel für Tokens eines Kontos ohne Identität in der neuen Betriebsart.
-- **Reaktivieren:** Ein anderer berechtigter Inhaber kann deaktivierte oder unbestätigte Tokens **übernehmen und reaktivieren**; das bisherige Geheimnis bzw. der Kalender-Link bleibt dann gültig. Gibt es keinen anderen bestätigten Inhaber, darf der Verantwortliche seine eigenen reaktivieren.
+- **Reaktivieren:** Ein anderer berechtigter Inhaber kann deaktivierte oder unbestätigte Tokens **übernehmen und reaktivieren**; das bisherige Geheimnis bzw. der Kalender-Link bleibt dann gültig. Gibt es keinen anderen bestätigten Inhaber, darf der Verantwortliche seine eigenen reaktivieren. Beides geht nur in den ersten fünf Minuten nach der Anmeldung.
 - Rückkehr in die Gruppe reaktiviert nichts automatisch, widerrufene oder abgelaufene Tokens bleiben unbrauchbar.
 
 ## Zurück zum Standardmodus
@@ -249,7 +249,8 @@ docker compose run --rm --no-deps -T --entrypoint bun app apps/web/src/server/db
 
 - **Passwort:** Die nur für dich lesbare Eingabedatei enthält ein Passwort mit mindestens 12 Zeichen. Kein Passwort in Kommandozeilenargumente, Shell-Historie oder Logs schreiben.
 - **Vorhandener Zugang:** Sind Passwort oder Passkey vorhanden, reicht `--uebernehmen` ohne Passworteingabe; ein übergebenes Passwort ersetzt ein vorhandenes und schaltet **Nur mit Passkey anmelden** ab ([Kein Passkey geht mehr](installation-probleme.md#kein-passkey-geht-mehr)).
-- **Grenzen:** Konten der Steuerberatung und für Angebote und Rechnungen werden nicht zum Inhaber. Ein anderer vorhandener lokaler Inhaber wird nicht ersetzt.
+- **Grenzen:** Konten der Steuerberatung und für Angebote und Rechnungen werden nicht zum Inhaber. Gibt es schon einen lokalen Inhaber, bereitet das Werkzeug nur lokale Inhaber vor, auch gesperrte; wer bisher nur ein SSO-Konto hat, bekommt nach dem Wechsel eine [Einladung](steuerberatung.md#weitere-inhaber) und nimmt dafür eine andere E-Mail-Adresse, weil das SSO-Konto seine behält.
+- **Weitere lokale Inhaber:** Nach dem Wechsel gilt wieder jedes lokale Konto mit seinem alten Passwort oder Passkey, auch wenn der Anbieter der Person die Gruppe entzogen hat. Das Werkzeug nennt die übrigen Inhaber; mit `--weitere-sperren` sperrt es sie samt Tokens und offenen Links. Wer bleibt, den gibst du danach unter **Zugänge** wieder [frei](steuerberatung.md#sperren-und-entfernen).
 - **Was bleibt:** Das Werkzeug erhält Konto-ID, SSO-Zuordnungen und Buchhaltungsdaten, protokolliert die Vorbereitung und entwertet Sitzungen.
 
 Danach `OIDC_ONLY=false` setzen und neu starten. Bis zum Moduswechsel bleibt lokale Anmeldung gesperrt; eine öffentliche Notanmeldung gibt es nicht.

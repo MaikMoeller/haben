@@ -52,6 +52,18 @@ export function LieferscheinKorrigieren({ data }: { data: FinalDeliveryNote }) {
       const draft = await correct({ data: data.id });
       await navigate({ to: "/lieferscheine/$id", params: { id: draft.id } });
     });
+  if (data.billedOn) {
+    return (
+      <section className="card" aria-labelledby="amend-heading">
+        <h2 id="amend-heading">Korrigieren</h2>
+        <p className="small muted" style={{ margin: 0 }}>
+          {data.billedOn.number
+            ? `Der Lieferschein ist mit Rechnung ${data.billedOn.number} abgerechnet. Storniere zuerst die Rechnung, dann lässt er sich stornieren oder korrigieren.`
+            : "Der Lieferschein steht auf einem Rechnungsentwurf. Lösche zuerst den Entwurf oder entferne dort seine Positionen, dann lässt er sich stornieren oder korrigieren."}
+        </p>
+      </section>
+    );
+  }
   return (
     <section className="card" aria-labelledby="amend-heading">
       <h2 id="amend-heading">Korrigieren</h2>

@@ -57,7 +57,7 @@ export function LeereListe({ data }: { data: Data }) {
   const search = bankRoute.useSearch();
   const filter = search.filter ?? "offen";
   const { offen, hatUmsaetze } = bankStand(gezeigteKonten(data));
-  const text = leereListeText(filter, data.transactions.length, offen, hatUmsaetze);
+  const text = leereListeText(filter, data.transactions.length + data.vormerkungen.length, offen, hatUmsaetze);
   return (
     text && (
       <p className="muted" style={{ margin: 0, padding: "16px var(--card-pad)" }}>

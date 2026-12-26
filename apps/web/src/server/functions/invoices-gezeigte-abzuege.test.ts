@@ -5,14 +5,14 @@ import { testDatabaseUrl } from "../test-db.ts";
 import { saveInvoiceDraft } from "./invoices.ts";
 
 // Der Handler samt Eingabeprüfung, ohne HTTP-Laufzeit
-vi.mock("@tanstack/react-start", () => {
+vi.mock("@tanstack/react-start", async (original) => {
   type Schema = { parse: (wert: unknown) => unknown };
   const mit = (schema: Schema) => ({
     middleware: () => mit(schema),
     validator: (neu: Schema) => mit(neu),
     handler: (h: (args: object) => unknown) => async (args: { data: unknown }) => h({ ...args, data: schema.parse(args.data) }),
   });
-  return { createServerFn: () => mit({ parse: (wert) => wert }) };
+  return { ...(await original<object>()), createServerFn: () => mit({ parse: (wert) => wert }) };
 });
 vi.mock("../middleware.ts", () => ({ authMiddleware: {}, readMiddleware: {}, verkaufLesenMiddleware: {}, verkaufMiddleware: {} }));
 

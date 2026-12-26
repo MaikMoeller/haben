@@ -88,12 +88,15 @@ export function ohneMailGruppen(ohneMail: LaufDaten["ohneMail"], gruende: Readon
   return { gescheitert: mitGrund.filter((r) => r.fehler !== null), nieGesendet: mitGrund.filter((r) => r.fehler === null) };
 }
 
+/** Wie auf dem Server (OHNE_FREIGABE): fertig übernommene Rechnungen (FREMDSYSTEM) und Entwürfe eines KI-Assistenten (KI_ASSISTENT_QUELLE) */
+const OHNE_FREIGABE: readonly string[] = ["fremdsystem", "_haben-ki-assistent"];
+
 /**
  * Der Weg zur Freigabe über der Rechnungsliste: die Anzahl ab zwei wartenden Entwürfen, sonst ein Link, solange es Rechnungen
- * aus der REST-API gibt, etwa für gescheiterte E-Mails. „fremdsystem“ (FREMDSYSTEM) sind fertig übernommene Rechnungen.
+ * aus der REST-API gibt, etwa für gescheiterte E-Mails.
  */
 export function freigabeWeg(rechnungen: readonly { kind: string; status: string; externalSource: string | null }[]): number | "link" | null {
-  const ausApi = rechnungen.filter((r) => r.kind === "rechnung" && r.externalSource !== null && r.externalSource !== "fremdsystem");
+  const ausApi = rechnungen.filter((r) => r.kind === "rechnung" && r.externalSource !== null && !OHNE_FREIGABE.includes(r.externalSource));
   const entwuerfe = ausApi.filter((r) => r.status === "draft").length;
   return entwuerfe >= 2 ? entwuerfe : ausApi.length > 0 ? "link" : null;
 }
