@@ -4436,8 +4436,22 @@
     {
       "idx": 633,
       "version": "7",
-      "when": 1798280940036,
-      "tag": "0633_textbausteine_sevdesk_id",
+      "when": 1798281473943,
+      "tag": "0633_leistungen_artikel",
+      "breakpoints": true
+    },
+    {
+      "idx": 634,
+      "version": "7",
+      "when": 1798281479791,
+      "tag": "0634_leistungen_artikel_sperre",
+      "breakpoints": true
+    },
+    {
+      "idx": 635,
+      "version": "7",
+      "when": 1798289265925,
+      "tag": "0635_textbausteine_sevdesk_id",
       "breakpoints": true
     }
   ]

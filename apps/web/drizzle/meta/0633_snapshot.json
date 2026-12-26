@@ -1,5 +1,5 @@
 {
-  "id": "18970564-f790-42dc-9956-30b33c99fd27",
+  "id": "180a4c0e-6b40-4b28-be7c-4868b84f9031",
   "prevId": "afe12403-5a48-45ad-8382-a5c12178f95c",
   "version": "7",
   "dialect": "postgresql",
@@ -26517,6 +26517,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "article_id": {
+          "name": "article_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "billed_rate_cents": {
+          "name": "billed_rate_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "billed_description": {
+          "name": "billed_description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "non_billable": {
           "name": "non_billable",
           "type": "boolean",
@@ -26691,6 +26709,19 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
+        "service_entries_article_id_articles_id_fk": {
+          "name": "service_entries_article_id_articles_id_fk",
+          "tableFrom": "service_entries",
+          "tableTo": "articles",
+          "columnsFrom": [
+            "article_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "service_entries_invoice_id_invoices_id_fk": {
           "name": "service_entries_invoice_id_invoices_id_fk",
           "tableFrom": "service_entries",
@@ -26709,6 +26740,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "service_entries_article_rate": {
+          "name": "service_entries_article_rate",
+          "value": "\"service_entries\".\"article_id\" is null or \"service_entries\".\"hourly_rate_cents\" is null"
+        },
         "service_entries_minutes": {
           "name": "service_entries_minutes",
           "value": "\"service_entries\".\"minutes\" between 1 and 1440"
@@ -28296,12 +28331,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "sevdesk_id": {
-          "name": "sevdesk_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "archived_at": {
           "name": "archived_at",
           "type": "timestamp with time zone",
@@ -28449,15 +28478,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "text_blocks_sevdesk_id_unique": {
-          "name": "text_blocks_sevdesk_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "sevdesk_id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
         "text_blocks_kind": {
