@@ -48,9 +48,9 @@ export async function offeneVorgaenge(start: string, endeAusschl: string, q: Db 
   return { ausgaben: bank?.ausgaben ?? 0, eingaenge: bank?.eingaenge ?? 0, belege: belege?.n ?? 0, rechnungsentwuerfe: entwuerfe?.n ?? 0 };
 }
 
-/** Das älteste Konto des Anbieters: In dieses schreiben die Abrufe von Etsy und den Stores (providerAccount in etsy/ und stores/) */
+/** Das älteste Konto des Anbieters ohne ausgeschlossene: In dieses schreiben die Abrufe von Etsy und den Stores (abrufbaresKonto in bank/abruf-bindung.ts) */
 const aeltestesKonto = (provider: SQL) => sql`(select b.id from ${schema.bankAccounts} b
-  where b.purpose = 'zahlungsdienstleister' and b.provider = ${provider} order by b.created_at limit 1)`;
+  where b.purpose = 'zahlungsdienstleister' and b.provider = ${provider} and b.excluded_at is null order by b.created_at limit 1)`;
 
 /**
  * Aktive wiederkehrende Rechnungen und Dauerbelege, deren Termin bis `bis` liegt und noch nicht angelegt ist. Der stündliche
@@ -78,9 +78,9 @@ export async function ersterVorgang(q: Db | Tx = db): Promise<string | null> {
  * gelungen ist, je nachdem, was später ist. Der Abruf speichert als Ende nur seinen letzten Umsatz, ohne neue Umsätze gar keinen
  * Import (#2096):
  * - Zahlungsdienstleister mit Adapter (psp_connections) und Etsy: der Tag vor dem letzten Abruf, in Berlin.
- * - App Store: der Tag vor fetch_from, also das Ende des letzten Berichtsmonats, den der Abruf nicht mehr sucht; einen Monat
- *   ohne Bericht überspringt er erst nach APPLE_GRACE_MONTHS (stores/sync.ts). Google Play zieht fetch_from nicht weiter und
- *   zählt nur mit seinen Berichten.
+ * - App Store: covered_to, das Ende des letzten Berichtsmonats, den der Abruf lückenlos geholt oder aufgegeben hat (stores/sync.ts;
+ *   einen Monat ohne Bericht gibt er erst nach APPLE_GRACE_MONTHS auf). fetch_from taugt nicht, auch die Person wählt es.
+ *   Google Play schreibt covered_to nicht und zählt nur mit seinen Berichten.
  * - Beide Stores buchen einmal im Monat (`monatlich`), ein Monat ohne Verkäufe hat keinen Bericht.
  *
  * Nach einem Fehler setzt der Zeitplan last_sync_at trotzdem, deshalb zählt ein Abruf nur ohne last_error. Ein neuer Zugang
@@ -105,8 +105,8 @@ export async function kontoAbdeckung(q: Db | Tx = db): Promise<KontoAbdeckung[]>
           where c.bank_account_id = ${a}.id and c.last_error is null),
         (select (e.last_sync_at at time zone 'Europe/Berlin')::date - 1 from ${schema.etsyConnections} e
           where e.last_error is null and ${a}.id = ${aeltestesKonto(sql`'etsy'`)}),
-        (select s.fetch_from - 1 from ${schema.storeConnections} s
-          where s.store = 'appstore' and s.last_sync_at is not null and s.last_error is null and ${a}.id = ${aeltestesKonto(sql`'appstore'`)}))::text`,
+        (select s.covered_to from ${schema.storeConnections} s
+          where s.store = 'appstore' and s.last_error is null and ${a}.id = ${aeltestesKonto(sql`'appstore'`)}))::text`,
       monatlich: sql<boolean>`${a.provider} is not null and ${inArray(a.provider, [...schema.STORES])}`,
     })
     .from(a)

@@ -1,4 +1,5 @@
 import type postgres from "postgres";
+import * as core from "@haben/core";
 import type { StripeClient } from "@haben/import";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -271,7 +272,7 @@ describe.skipIf(!testDatabaseUrl)("Vollständigkeit: offene Vorgänge und Abdeck
     expect(await offen.kontoAbdeckung()).toEqual([{ id: etsy.id, name: "Etsy", bis: "2026-11-16", monatlich: false }]);
   }, 60_000);
 
-  it("Abdeckung mit Store-Abruf: App Store bis vor fetch_from nach einem erfolgreichen Abruf, Google Play nur mit Berichten (#2096)", async () => {
+  it("Abdeckung mit Store-Abruf: App Store bis covered_to nach einem erfolgreichen Abruf, Google Play nur mit Berichten (#2096)", async () => {
     // App Store, Abruf am 10.01.2027: Bericht für August gebucht; September ohne Bericht liegt hinter der Frist von drei
     // Monaten (APPLE_GRACE_MONTHS) und gilt als ohne Verkäufe; Oktober fehlt noch, dort beginnt der nächste Abruf
     const apple = await bank.createProviderAccount(actor, { name: "App Store", provider: "appstore" });
@@ -279,9 +280,9 @@ describe.skipIf(!testDatabaseUrl)("Vollständigkeit: offene Vorgänge und Abdeck
     // Google Play zieht fetch_from nicht weiter (stores/sync.ts): Es zählt nur der Bericht, auch bei einem späteren ersten Monat
     const google = await bank.createProviderAccount(actor, { name: "Google Play", provider: "googleplay" });
     await abrufImport(google.id, "googleplay", "2026-11-30");
-    await sql`insert into store_connections (store, config, ciphertext, fetch_from, last_sync_at, last_error) values
-      ('googleplay', '{"store":"googleplay"}', '\\x00', '2027-01-01', '2027-01-10T08:00:00Z', null),
-      ('appstore', '{"store":"appstore"}', '\\x00', '2026-10-01', '2027-01-10T08:00:00Z', null)`;
+    await sql`insert into store_connections (store, config, ciphertext, fetch_from, covered_to, last_sync_at, last_error) values
+      ('googleplay', '{"store":"googleplay"}', '\\x00', '2027-01-01', null, '2027-01-10T08:00:00Z', null),
+      ('appstore', '{"store":"appstore"}', '\\x00', '2026-10-01', '2026-09-30', '2027-01-10T08:00:00Z', null)`;
 
     expect(await offen.kontoAbdeckung()).toEqual([
       { id: apple.id, name: "App Store", bis: "2026-09-30", monatlich: true },
@@ -292,8 +293,84 @@ describe.skipIf(!testDatabaseUrl)("Vollständigkeit: offene Vorgänge und Abdeck
     await sql`update store_connections set last_error = 'Abruf fehlgeschlagen: 401' where store = 'appstore'`;
     expect(await offen.kontoAbdeckung()).toContainEqual({ id: apple.id, name: "App Store", bis: "2026-08-31", monatlich: true });
 
-    // Eingerichtet, aber noch nie abgerufen: fetch_from ist nur der gewählte erste Monat
-    await sql`update store_connections set last_sync_at = null, last_error = null`;
+    // Eingerichtet, aber noch kein Monat lückenlos abgerufen: fetch_from ist nur der gewählte erste Monat
+    await sql`update store_connections set last_sync_at = null, covered_to = null, last_error = null`;
     expect(await offen.kontoAbdeckung()).toContainEqual({ id: apple.id, name: "App Store", bis: "2026-08-31", monatlich: true });
+  }, 60_000);
+
+  it("App Store: ein später gewählter erster Monat holt einen fehlenden Bericht nicht herbei, weder beim Speichern noch beim nächsten Abruf (#2096)", async () => {
+    const stores = await import("../stores/index.ts");
+    const abfragen: string[] = [];
+    stores.setStoreClientFactories({
+      googleplay: () => ({ listEarnings: async () => [], download: async () => new Uint8Array() }),
+      appstore: () => ({
+        financeDetail: async (periode) => {
+          abfragen.push(periode);
+          return null;
+        },
+      }),
+    });
+    const apple = await bank.createProviderAccount(actor, { name: "App Store", provider: "appstore" });
+    await abrufImport(apple.id, "appstore", "2026-08-31");
+    const zugang = {
+      store: "appstore" as const,
+      issuerId: "57246542-96fe-1a63-e053-0824d011072a",
+      keyId: "2X9R4HXF34",
+      vendorNumber: "85012345",
+    };
+    const { generateKeyPairSync } = await import("node:crypto");
+    const privateKey = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    await stores.saveStoreConnection(actor, { ...zugang, privateKey, fetchFrom: "2026-10" });
+    // Der letzte Abruf war erfolgreich; Oktober ist der nächste offene Monat, der Bericht für September und November fehlt noch
+    await sql`update store_connections set last_sync_at = '2026-11-10T08:00:00Z', covered_to = '2026-09-30' where store = 'appstore'`;
+    const november = { von: "2026-11-01", bis: "2026-11-30" };
+    const nurBis = async () => core.kontenNurBis(await offen.kontoAbdeckung(), november, "2026-12-10").map((k) => k.name);
+    expect(await nurBis()).toEqual(["App Store"]);
+
+    // Einstellungen: Dezember als neuer erster Monat. Zwischen Oktober und Dezember wurde nichts abgefragt
+    await stores.saveStoreConnection(actor, { ...zugang, fetchFrom: "2026-12" });
+    expect((await offen.kontoAbdeckung())[0]!.bis).toBe("2026-09-30");
+    expect(await nurBis()).toEqual(["App Store"]);
+
+    // Auch der reguläre Abruf danach fragt keinen Monat vor Dezember ab und darf die Lücke nicht schließen
+    abfragen.length = 0;
+    await stores.syncStore(actor, "appstore", new Date("2026-12-10T08:00:00Z"));
+    expect(abfragen).toEqual([]);
+    expect((await offen.kontoAbdeckung())[0]!.bis).toBe("2026-09-30");
+    expect(await nurBis()).toEqual(["App Store"]);
+  }, 60_000);
+
+  it("Google Play: ein später gewählter erster Monat ändert die Abdeckung nicht, sie kommt nur aus den Berichten (#2096)", async () => {
+    const stores = await import("../stores/index.ts");
+    stores.setStoreClientFactories({
+      googleplay: () => ({ listEarnings: async () => [], download: async () => new Uint8Array() }),
+      appstore: () => ({ financeDetail: async () => null }),
+    });
+    const google = await bank.createProviderAccount(actor, { name: "Google Play", provider: "googleplay" });
+    await abrufImport(google.id, "googleplay", "2026-08-31");
+    const { generateKeyPairSync } = await import("node:crypto");
+    const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    const serviceAccountJson = JSON.stringify({ type: "service_account", client_email: "haben@projekt.iam.gserviceaccount.com", private_key: privateKey });
+    const zugang = { store: "googleplay" as const, bucket: "gs://pubsite_prod_rev_0123/" };
+    await stores.saveStoreConnection(actor, { ...zugang, serviceAccountJson, fetchFrom: "2026-10" });
+    await sql`update store_connections set last_sync_at = '2026-11-10T08:00:00Z' where store = 'googleplay'`;
+    await stores.saveStoreConnection(actor, { ...zugang, fetchFrom: "2026-12" });
+    await stores.syncStore(actor, "googleplay", new Date("2026-12-10T08:00:00Z"));
+    expect((await offen.kontoAbdeckung())[0]!.bis).toBe("2026-08-31");
+  }, 60_000);
+
+  it("Abdeckung mit Abruf: ist das älteste Konto des Anbieters ausgeschlossen, zählt das nächste, in das der Abruf schreibt (#2096)", async () => {
+    const etsyAlt = await bank.createProviderAccount(actor, { name: "Etsy alt", provider: "etsy" });
+    const etsy = await bank.createProviderAccount(actor, { name: "Etsy", provider: "etsy" });
+    const appleAlt = await bank.createProviderAccount(actor, { name: "App Store alt", provider: "appstore" });
+    const apple = await bank.createProviderAccount(actor, { name: "App Store", provider: "appstore" });
+    await sql`update bank_accounts set excluded_at = now() where id in (${etsyAlt.id}, ${appleAlt.id})`;
+    await etsyVerbindung("2026-11-23T10:00:00Z", null);
+    await sql`insert into store_connections (store, config, ciphertext, fetch_from, covered_to, last_sync_at) values
+      ('appstore', '{"store":"appstore"}', '\\x00', '2026-12-01', '2026-11-30', '2026-12-10T08:00:00Z')`;
+    expect(await offen.kontoAbdeckung()).toEqual([
+      { id: apple.id, name: "App Store", bis: "2026-11-30", monatlich: true },
+      { id: etsy.id, name: "Etsy", bis: "2026-11-22", monatlich: false },
+    ]);
   }, 60_000);
 });

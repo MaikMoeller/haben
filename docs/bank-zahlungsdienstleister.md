@@ -174,7 +174,7 @@ Google und Apple verkaufen deine Apps im eigenen Namen (als Kommissionär, § 3 
 2. Unter **Einstellungen › Bank › Stores und Marktplätze › Google Play und App Store** den Zugang eintragen; solange er fehlt, führt **Abruf einrichten** am Konto dorthin. Haben prüft ihn beim Speichern mit einem Abruf. Die Berichte nimmt Haben nur über den Abruf an, nicht als Datei.
     - **Google Play:** Lege in der Google Cloud ein Servicekonto mit JSON-Schlüssel an und lade seine E-Mail-Adresse in der Play Console unter Nutzer und Berechtigungen mit „Finanzdaten ansehen“ für alle Apps ein; Rollen am Bucket der Berichte gibt es nicht.
     - **App Store:** In App Store Connect unter Benutzer und Zugriff › Integrationen einen **Team-Schlüssel** mit der Rolle Finanzen anlegen (persönliche Schlüssel sehen keine Finanzberichte) und Issuer ID, Key ID, die Datei `AuthKey_….p8` und die Vendor-Nummer (Zahlungen und Finanzberichte) eintragen.
-3. Haben ruft die Berichte etwa täglich ab. Mit **Jetzt abrufen** startest du den Abruf sofort. Auch ohne neuen Monatsbericht hält ein erfolgreicher Abruf das Konto [auf der Bankseite](bank.md#konten-und-verbindungen) aktuell. „Berichte ab Monat“ ist der erste Berichtsmonat, den Haben holt.
+3. Haben ruft die Berichte etwa täglich ab. Mit **Jetzt abrufen** startest du den Abruf sofort. Auch ohne neuen Monatsbericht hält ein erfolgreicher Abruf das Konto [auf der Bankseite](bank.md#konten-und-verbindungen) aktuell. „Berichte ab Monat“ ist der erste Berichtsmonat, den Haben holt. Die Monate davor zählt Haben nicht als abgerufen, auch nicht für den Hinweis „nur bis“ der [BWA](bwa.md).
 
 **Was Haben übernimmt:**
 

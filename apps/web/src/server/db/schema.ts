@@ -5403,6 +5403,11 @@ export const storeConnections = pgTable(
     ciphertext: bytea("ciphertext").notNull(),
     /** Erster Berichtsmonat (Tag 1), den der Abruf noch sucht */
     fetchFrom: date("fetch_from").notNull(),
+    /**
+     * Letzter Tag, bis zu dem der Abruf alle Berichte geholt oder aufgegeben hat, lückenlos von einem früheren Stand an.
+     * Nur der Abruf schreibt ihn (App Store); fetch_from wählt auch die Person und taugt deshalb nicht als Nachweis (#2096)
+     */
+    coveredTo: date("covered_to"),
     lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
     lastError: text("last_error"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
