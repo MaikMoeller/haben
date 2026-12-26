@@ -1356,7 +1356,7 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
     ]);
   });
 
-  it("nimmt Notizen am Kontakt mit ihrer Zeit mit; eine Datei der Version 51 hat keine (#2378)", async () => {
+  it("nimmt Notizen am Kontakt mit ihrer Zeit mit; eine Datei der Version 44 hat keine (#2378)", async () => {
     await testinstanz();
     const zip = await exportierenUndNeu();
     await instanzwechsel.importSettings(actor, zip, HEUTE);
