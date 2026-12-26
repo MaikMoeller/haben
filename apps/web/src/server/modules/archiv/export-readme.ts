@@ -165,6 +165,22 @@ stammdaten/kostenstellen.csv
                            Buchungen ohne KOST1. Zu diesem zählen auch übrige Zeilen
                            ohne KOST1, etwa Gewerbesteuer. Nicht zählen Steuerzeilen
                            und Zeilen wie Bank, Forderungen oder Verbindlichkeiten.
+                         - Verrechnungen zweier Eingangsbelege (Quelle „Verrechnung“,
+                           die Quell-ID ist die Verrechnungs-ID in
+                           belege/verrechnungen.csv, dort stehen Beleg-ID und
+                           Gegenbeleg-ID): am Tag der Verrechnung wie eine Zahlung
+                           auf beide Belege, dem Betrieb der KOST1 des jeweiligen
+                           Belegs, bei mehreren anteilig. Die Beleg-ID ist im Journal
+                           die Quell-ID des Belegs. Verbraucht ein Beleg eine
+                           Aufladung, zählt er ebenso nach seiner KOST1; der Aufwand
+                           der Aufladung, den die Verrechnung zurückgibt, trägt keine
+                           KOST1 und zählt zum Betrieb für Buchungen ohne KOST1.
+                         - Verrechnungen einer Rechnung mit ihrer Korrektur
+                           (rechnungen/verrechnungen.csv, ebenfalls Quelle
+                           „Verrechnung“, aber ohne Spalte für die Quell-ID): keine
+                           Zahlung; spätere Zahlungen auf die Rechnung verteilt Haben
+                           über den Rest, der nach der Korrektur bleibt, nicht über
+                           alle Zeilen der Rechnung.
                          - Gewerbesteuer mit Zinsen und Zuschlägen: dem Betrieb mit
                            Einkunftsart „gewerbe“ in stammdaten/firma.json (betriebe),
                            wenn es genau einen gibt.
