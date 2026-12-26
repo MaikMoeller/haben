@@ -1,25 +1,28 @@
-import { istAusbuchung, type Kontenrahmen, type TaxShare } from "@haben/core";
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { istAusbuchung, type Kontenrahmen } from "@haben/core";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { invoiceTaxReader } from "../rechnungen/index.ts";
 import { anhaengen, BLOCK, bloecke, buchungen, buchungenJe, offenerPosten, positionen, type Buchung, type Zeile } from "./euer-journal-buchungen.ts";
 
-/** Je Rechnung ihre Ausgleiche, je Ausgleich seinen gespeicherten Anteil an dieser Rechnung */
+/** Je Rechnung ihre Ausgleiche, je Ausgleich seinen Schritt und seinen gespeicherten Anteil an dieser Rechnung */
 async function ausgleichsIds(q: Db | Tx, invoiceIds: string[]) {
   const ids = new Map<string, string[]>();
-  const anteile = new Map<string, readonly TaxShare[]>();
+  const angaben = new Map<string, Pick<Buchung, "anteile" | "schritt">>();
   for (const block of bloecke(invoiceIds)) {
     const rows = await Promise.all(
       [schema.allocations, schema.writeOffs, schema.cashEntries].map((t) =>
-        q.select({ id: t.id, invoiceId: t.invoiceId, anteile: t.taxShares, anteileZu: t.taxSharesInvoiceId }).from(t).where(inArray(t.invoiceId, block)),
+        q
+          .select({ id: t.id, invoiceId: t.invoiceId, anteile: t.taxShares, anteileZu: t.taxSharesInvoiceId, schritt: sql<string>`${t.createdAt}::text` })
+          .from(t)
+          .where(inArray(t.invoiceId, block)),
       ),
     );
     for (const r of rows.flat()) {
       if (r.invoiceId) anhaengen(ids, r.invoiceId, r.id);
-      if (r.anteile && r.anteileZu === r.invoiceId) anteile.set(r.id, r.anteile);
+      angaben.set(r.id, { schritt: r.schritt, anteile: r.anteileZu === r.invoiceId ? (r.anteile ?? undefined) : undefined });
     }
   }
-  return { ids, anteile };
+  return { ids, angaben };
 }
 
 /** Fasst Rechnungen zu Gruppen mit zusammen höchstens BLOCK Ausgleichs-IDs (eine größere Rechnung bildet eine eigene) */
@@ -44,7 +47,7 @@ function gruppen(ids: Map<string, string[]>): string[][] {
  * Rechnungen ohne solche Buchungen fehlen in der Map.
  */
 export async function ausgleichsBuchungenJe(q: Db | Tx, invoiceIds: string[]): Promise<Map<string, Buchung[]>> {
-  const { ids, anteile } = await ausgleichsIds(q, [...new Set(invoiceIds)]);
+  const { ids, angaben } = await ausgleichsIds(q, [...new Set(invoiceIds)]);
   const rechnungVon = new Map([...ids].flatMap(([invoiceId, quelle]) => quelle.map((id): [string, string] => [id, invoiceId])));
   const gefunden = new Map<string, Buchung[]>();
   const e = schema.journalEntries;
@@ -53,7 +56,7 @@ export async function ausgleichsBuchungenJe(q: Db | Tx, invoiceIds: string[]): P
   for (const gruppe of gruppen(ids)) {
     const quelle = gruppe.flatMap((invoiceId) => ids.get(invoiceId)!);
     for (const b of await buchungen(q, and(inArray(e.sourceType, ["allocation", "ausbuchung", "kasse"]), inArray(e.sourceId, quelle))))
-      anhaengen(gefunden, rechnungVon.get(b.sourceId)!, { ...b, anteile: anteile.get(b.sourceId) });
+      anhaengen(gefunden, rechnungVon.get(b.sourceId)!, { ...b, ...angaben.get(b.sourceId) });
   }
   const position = await positionen(
     q,
@@ -169,7 +172,10 @@ export async function verrechnungenJeRechnung(q: Db | Tx, invoiceIds: string[], 
 
 /** Eine Rechnung, zu der es eine Korrektur und einen Skonto oder Forderungsausfall gibt, auch einen aufgehobenen (#3907) */
 export interface KorrekturUndAusbuchung {
-  /** Ab dieser Position im Audit-Log gibt es beides; was davor gebucht ist, rechnet wie ohne, damit es bleibt, wie es war */
+  /**
+   * Ab dieser Position im Audit-Log gibt es beides; was davor gebucht ist, rechnet wie ohne, damit es bleibt, wie es war. Melden die
+   * Zahlungen, zählt die Zahlung mit, die den Rest im selben Schritt ausbucht: Ihr Anteil richtet sich schon nach ihm (#4136).
+   */
   ab: number;
   /** Zahlungen melden die Umsatzsteuer (Ist, Anzahlung vor Leistung), sonst Rechnung, Korrektur und Ausbuchung (Soll) */
   zahlungenMelden: boolean;
@@ -177,11 +183,12 @@ export interface KorrekturUndAusbuchung {
 
 /** Je Rechnung mit Ausbuchung unter `ausgleiche`, ab wann sie eine Korrektur hat; ohne gebuchte Korrektur fehlt sie */
 export async function korrekturUndAusbuchungJe(q: Db | Tx, ausgleiche: ReadonlyMap<string, Buchung[]>): Promise<Map<string, KorrekturUndAusbuchung>> {
-  /** Je Rechnung die Position ihrer ersten Ausbuchung */
+  /** Je Rechnung die Positionen ihrer ersten Ausbuchung und der ersten Buchung in deren Schritt */
   const ausgebucht = new Map(
     [...ausgleiche].flatMap(([id, liste]) => {
       const erste = liste.find((b) => istAusbuchung(b.kontenrahmen, b.zeilen));
-      return erste ? [[id, erste.position ?? Infinity] as const] : [];
+      const beginn = liste.find((b) => b.schritt === erste?.schritt);
+      return erste ? [[id, { position: erste.position ?? Infinity, schritt: beginn?.position ?? Infinity }] as const] : [];
     }),
   );
   const { invoices: i, journalEntries: e } = schema;
@@ -199,20 +206,9 @@ export async function korrekturUndAusbuchungJe(q: Db | Tx, ausgleiche: ReadonlyM
   for (const block of bloecke([...korrekturen.keys()]))
     for (const r of await q.select({ id: i.id, issueDate: i.issueDate, correctsId: i.correctsId }).from(i).where(inArray(i.id, block))) {
       const korrigiert = Math.min(...korrekturen.get(r.id)!.map((id) => position.get(id) ?? Infinity));
-      result.set(r.id, { ab: Math.max(korrigiert, ausgebucht.get(r.id)!), zahlungenMelden: await taxes.paymentsReportVat(r) });
+      const zahlungenMelden = await taxes.paymentsReportVat(r);
+      const { position: ausbuchung, schritt } = ausgebucht.get(r.id)!;
+      result.set(r.id, { ab: Math.max(korrigiert, zahlungenMelden ? schritt : ausbuchung), zahlungenMelden });
     }
-  return result;
-}
-
-/** Stornos unter `ids`, zu deren Rechnung es Skonto oder Forderungsausfall gab, je Storno diese Rechnung */
-export async function stornosNachAusbuchung(q: Db | Tx, ids: string[]): Promise<Map<string, string>> {
-  const { invoices: i, writeOffs: w } = schema;
-  const result = new Map<string, string>();
-  for (const block of bloecke(ids))
-    for (const r of await q
-      .select({ id: i.id, rechnung: i.correctsId })
-      .from(i)
-      .where(and(inArray(i.id, block), eq(i.kind, "storno"), inArray(i.correctsId, q.select({ id: w.invoiceId }).from(w).where(isNotNull(w.invoiceId))))))
-      result.set(r.id, r.rechnung!);
   return result;
 }

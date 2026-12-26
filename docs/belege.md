@@ -138,6 +138,8 @@ Für Ausgaben, die in festen Abständen mit gleichem Betrag anfallen, etwa Büro
 5. Sind [Kostenstellen](buchhaltung.md#kostenstellen) eingerichtet, kannst du unter **Kostenstellen je Position** einer Aufwandsposition KOST1, KOST2 oder beide zuordnen. Neue Belege übernehmen diese Zuordnung.
 6. **Dauerbeleg anlegen**.
 
+Erkennt Haben im Bankabgleich eine [regelmäßige Abbuchung](bank.md#regelmäßige-abbuchung-dauerbeleg-vorschlagen) ohne Dauerbeleg, öffnest du dort dasselbe Formular schon ausgefüllt.
+
 | Feld | Bedeutung |
 | --- | --- |
 | Erster Beleg am, später Nächster Beleg am | Belegdatum des nächsten Belegs, etwa der Zahlungsbeginn laut Vertrag. Die folgenden Termine liegen wie bei [wiederkehrenden Rechnungen](rechnungen.md#wiederkehrende-rechnungen). |

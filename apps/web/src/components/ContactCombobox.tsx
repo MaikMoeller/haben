@@ -1,3 +1,4 @@
+import type { VatTerritory } from "@haben/core";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { matchRanges } from "../lib/combobox.ts";
 import { CONTACT_CHUNK, contactList } from "../lib/contact-picker.ts";
@@ -19,6 +20,10 @@ export interface ContactChoice {
   isSupplier: boolean;
   ustId: string;
   language?: "de" | "en" | undefined;
+  /** Land samt Sondergebiet, nur in Formularen, die nach Privatkunden im EU-Ausland fragen (#3656) */
+  land?: string | undefined;
+  plz?: string | undefined;
+  vatTerritory?: VatTerritory | null | undefined;
   /** Zuletzt in der Rolle verwendet (ISO-Zeitpunkt), für „Zuletzt verwendet“; null = nie */
   lastUsed: string | null;
 }
@@ -31,6 +36,9 @@ export const savedAsChoice = (saved: SavedContact): ContactChoice => ({
   nummer: null,
   ustId: saved.ustId ?? "",
   language: saved.language,
+  land: saved.land,
+  plz: saved.plz,
+  vatTerritory: saved.vatTerritory,
   isCustomer: saved.isCustomer ?? true,
   isSupplier: saved.isSupplier ?? false,
   lastUsed: new Date().toISOString(),
@@ -51,6 +59,9 @@ export function replaceContactChoice(list: readonly ContactChoice[], saved: Save
           ort: saved.ort ?? "",
           ustId: saved.ustId ?? "",
           language: saved.language ?? c.language,
+          land: saved.land,
+          plz: saved.plz,
+          vatTerritory: saved.vatTerritory,
           nummer: (rolle === "kunde" ? saved.kundennummer : saved.lieferantennummer) || null,
           isCustomer: saved.isCustomer ?? c.isCustomer,
           isSupplier: saved.isSupplier ?? c.isSupplier,

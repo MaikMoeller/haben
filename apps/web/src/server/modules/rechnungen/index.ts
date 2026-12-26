@@ -130,6 +130,7 @@ export { unbilledAdvanceRequest } from "./advance-invoice.ts";
 export { InvoiceError } from "./invoice-error.ts";
 export { UmsatzgrenzeError, type UmsatzStand } from "./umsatzgrenze.ts";
 export { NullsatzError } from "./nullsatz.ts";
+export { EuSchwelleError, euSchwelleLaufendesJahr, euSchwellenStand, type EuSchwellenStandMitRechnungen } from "./eu-schwelle.ts";
 export { abschlagLinks, abzugVeraltet, anzahlungsAbzuege, deductedRefs, deductionIds, type GezeigterAbzug, openAbschlaege } from "./advance-deductions.ts";
 export { applyPublishedRatesToDrafts } from "./draft-rate.ts";
 export { arbeitsanteilIssues } from "./draft-line.ts";
@@ -242,8 +243,7 @@ export {
   mixeNachVerrechnungen,
   mixNachKorrekturen,
   mixNachVerrechnungen,
-  stornosNachVerrechnung,
-  verrechnetJeGegenrechnung,
+  stornosWieGezahlt,
   verrechnungsZeilen,
 } from "./verrechnung-steuermix.ts";
 export { NumberFormatError, saveNumberFormats, type NumberFormats } from "./number-formats.ts";

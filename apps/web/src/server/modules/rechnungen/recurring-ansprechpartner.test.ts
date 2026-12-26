@@ -163,4 +163,22 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner in wiederkehrenden Rechnungen
     await recurring.patchPausedRecurring(actor, id, { contactId: otherContactId });
     expect(await stored(id)).toMatchObject({ contactId: otherContactId, contactPersonId: null });
   });
+
+  it("REST-API: Ein neuer Kunde verwirft die Antwort zum Privatkunden im EU-Ausland (#3656), derselbe behält sie", async () => {
+    const taxDetails = {
+      exemption: null,
+      ancillary: null,
+      foreignPlace: null,
+      assetDisposal: true,
+      euConsumer: { isPrivateCustomer: true, supplyKind: "electronic_or_distance" as const },
+    };
+    const { id } = await recurring.createRecurring(actor, template({ active: false, taxDetails }));
+    await recurring.patchPausedRecurring(actor, id, { contactId });
+    expect(await stored(id)).toMatchObject({ taxDetails });
+    await recurring.patchPausedRecurring(actor, id, { contactId: otherContactId });
+    const { euConsumer: _antwort, ...rest } = taxDetails;
+    expect((await stored(id)).taxDetails).toEqual(rest);
+    await recurring.patchPausedRecurring(actor, id, { contactId, taxDetails });
+    expect(await stored(id)).toMatchObject({ contactId, taxDetails });
+  });
 });

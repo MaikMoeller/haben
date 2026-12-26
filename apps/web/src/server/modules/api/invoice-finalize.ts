@@ -84,7 +84,7 @@ export const INVOICE_FINALIZE_ROUTES: ApiRoute[] = [
     },
     errors: {
       403: "Dem Token fehlt das Recht rechnungen:festschreiben, oder die Rechnung kommt aus einer anderen Quelle",
-      422: "Nicht bereit (Hinweise wie im Editor in issues, auch die Rückfragen zur Kleinunternehmergrenze und zu 0 % auf „Regulär“), nicht „Bereits bezahlt“ und das Token ohne „Auch unbezahlte Entwürfe“, ohne externe Referenz, eine Abschlags- oder Schlussrechnung, mit senden ohne E-Mail-Adresse oder E-Mail-Zugang oder mit anhaenge und Dateien, die für Microsoft 365 zu groß sind, mit senden für eine stornierte Rechnung, oder während des Festschreibens dreimal in Folge geändert; der Entwurf bleibt unverändert",
+      422: "Nicht bereit (Hinweise wie im Editor in issues, auch die Rückfragen zur Kleinunternehmergrenze, zu 0 % auf „Regulär“ und zur Schwelle für Privatkunden in anderen EU-Ländern), nicht „Bereits bezahlt“ und das Token ohne „Auch unbezahlte Entwürfe“, ohne externe Referenz, eine Abschlags- oder Schlussrechnung, mit senden ohne E-Mail-Adresse oder E-Mail-Zugang oder mit anhaenge und Dateien, die für Microsoft 365 zu groß sind, mit senden für eine stornierte Rechnung, oder während des Festschreibens dreimal in Folge geändert; der Entwurf bleibt unverändert",
     },
     handler: finalizeInvoiceHandler,
   },

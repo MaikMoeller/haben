@@ -3676,6 +3676,20 @@
       "function": "public.haben_seal()"
     },
     {
+      "table": "public.recurring_document_dismissals",
+      "name": "recurring_document_dismissals_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER recurring_document_dismissals_audit AFTER INSERT OR DELETE OR UPDATE ON public.recurring_document_dismissals FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.recurring_document_dismissals",
+      "name": "recurring_document_dismissals_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER recurring_document_dismissals_no_truncate BEFORE TRUNCATE ON public.recurring_document_dismissals FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.recurring_documents",
       "name": "recurring_documents_audit",
       "enabled": "O",

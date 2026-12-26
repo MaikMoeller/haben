@@ -5,6 +5,7 @@ import { versteuerungForYear, loadCompany, wirtschaftsjahrDerFirma, wirtschaftsj
 import { umlageAuswahl } from "../modules/buchhaltung/index.ts";
 import { kostenstellenSuche } from "../../lib/kostenstellen-auswahl.ts";
 import { KUNDEN_ZAHLEN, OHNE_KONTAKT } from "../../lib/kunden-auswahl.ts";
+import { darf } from "../../lib/rollen.ts";
 import { readMiddleware } from "../middleware.ts";
 import {
   betriebeBericht,
@@ -21,6 +22,7 @@ import {
   sphaerenBericht,
   vertragsBericht,
 } from "../modules/auswertungen/index.ts";
+import { dauerbelegReihen } from "../modules/bank/index.ts";
 import { today } from "../today.ts";
 import { schwelleSchema, yearSchema, zeitraumSchema } from "./schemas.ts";
 
@@ -146,4 +148,11 @@ export const getKundenRechnungen = createServerFn({ method: "GET" })
 /** Feste Einnahmen und Ausgaben je Monat aus wiederkehrenden Rechnungen und Dauerbelegen für „Auswertungen › Verträge“ */
 export const getVertragsBericht = createServerFn({ method: "GET" })
   .middleware([readMiddleware])
-  .handler(() => vertragsBericht(today()));
+  .handler(async ({ context }) => {
+    const [bericht, abbuchungsreihen] = await Promise.all([
+      vertragsBericht(today()),
+      // Regelmäßige Abbuchungen ohne Dauerbeleg (#4063), nur für Rollen, die einen anlegen dürfen
+      darf(context.user.role, "inhaber") ? dauerbelegReihen(today()) : [],
+    ]);
+    return { ...bericht, abbuchungsreihen };
+  });

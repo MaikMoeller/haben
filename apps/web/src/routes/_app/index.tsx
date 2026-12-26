@@ -3,6 +3,7 @@ import { formatEuro, periodKey, periodLabel } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { daysUntil, formatDate, formatDateTime, formatLongDate } from "../../lib/format.ts";
 import { EricHinweis } from "../../components/EricHinweis.tsx";
+import { EuSchwelleHinweise } from "../../components/EuSchwelleHinweise.tsx";
 import { KleinunternehmerHinweise } from "../../components/KleinunternehmerHinweise.tsx";
 import { shownAtFirst } from "../../components/TrimmedList.tsx";
 import {
@@ -278,6 +279,8 @@ function OverviewPage() {
       {data.mode === "simuliert" && vatRequired && elsterHinweise && <EricHinweis />}
 
       {data.kleinunternehmerStand && <KleinunternehmerHinweise stand={data.kleinunternehmerStand} />}
+
+      {data.euSchwelle && <EuSchwelleHinweise {...data.euSchwelle} zeitraum={data.laufenderZeitraum} />}
 
       <UebersichtAufgaben geordnet={geordnet} zeitraum={key} />
 

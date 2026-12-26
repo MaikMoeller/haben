@@ -92,7 +92,7 @@ export interface EuerLauf {
   ausgleicheVon: Map<string, Buchung[]>;
   verrechnungenVon: Map<string, RechnungsVerrechnung[]>;
   korrekturVon: Map<string, KorrekturUndAusbuchung>;
-  /** Je Storno, dessen Rechnung verrechnet war oder bei Soll eine Korrektur und eine Ausbuchung hatte, diese Rechnung */
+  /** Je Storno, dessen Rechnung verrechnet war oder eine Korrektur und eine Ausbuchung hatte, diese Rechnung (stornosWieGezahlt) */
   stornierteVon: Map<string, string>;
   nebenbuchVon: Map<string, BelegNebenbuch>;
   anlagen: Set<string>;

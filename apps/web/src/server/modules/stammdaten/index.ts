@@ -114,6 +114,7 @@ export {
   contactsLastUsed,
   eInvoiceSupplier,
   listContactChoices,
+  listCustomerChoicesWithCountry,
   listCustomerChoicesWithDelivery,
   listSupplierChoicesWithEInvoice,
   type ContactChoice,

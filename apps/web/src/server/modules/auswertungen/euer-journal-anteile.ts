@@ -144,7 +144,7 @@ interface Umstaende {
   /** Bekommt je Buchung die Anteile nach Kostenstellen */
   kosten?: Rechnungskosten | undefined;
   /**
-   * Ein Storno, dessen Rechnung verrechnet war, oder bei Soll eine Korrektur und eine Ausbuchung hatte: deren unbezahlter Teil
+   * Ein Storno, dessen Rechnung verrechnet war oder eine Korrektur und eine Ausbuchung hatte: deren unbezahlter Teil
    * (unbezahlterTeil), wie er an einer Position im Audit-Log war
    */
   unbezahlt?: ((position: number) => Verrechnung) | undefined;
@@ -240,9 +240,10 @@ function berichtigungen(
  * früheres Jahr bleibt, wie es war, und fällt am Tag der Aufhebung weg, die sie wieder öffnet (berichtigungen). Bei Ist melden
  * die Zahlungen, die EÜR folgt ihnen ohne Berichtigung.
  *
- * Eine Erstattung auf ein Storno, dessen Rechnung verrechnet war (`unbezahlt`, unbezahlterTeil), nimmt die Sätze der Zahlungen
- * zurück, vor #3862 die des Stornos. Welches von beidem, sagt ihr gespeicherter Anteil. Mit Korrektur und Ausbuchung sind es bei
- * Soll immer die der Zahlungen (`wieGezahlt`): Die Voranmeldung meldet die Erstattung nicht, und am Ende bleibt keine Einnahme.
+ * Eine Erstattung auf ein Storno, dessen Rechnung verrechnet war oder eine Korrektur und eine Ausbuchung hatte (`unbezahlt`,
+ * unbezahlterTeil), nimmt die Sätze der Zahlungen zurück, vor #3862 bzw. #4136 die des Stornos. Welches von beidem, sagt ihr
+ * gespeicherter Anteil. Mit Korrektur und Ausbuchung sind es bei Soll immer die der Zahlungen (`wieGezahlt`): Die Voranmeldung
+ * meldet die Erstattung nicht, und am Ende bleibt keine Einnahme.
  */
 export function rechnungsAnteile(
   kr: Kontenrahmen,

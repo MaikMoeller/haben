@@ -109,6 +109,10 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 .tx-fakten { display: flex; flex-direction: column; gap: 12px; padding: 20px var(--card-pad); }
 .tx-panel > .card > .tx-leer { margin-top: 20px; }
 .tx-handeln { display: flex; flex-direction: column; gap: 12px; }
+/* Vorschlag für einen Dauerbeleg (#4063): gehört nicht zur Zuordnung darüber, deshalb die Linie; Knöpfe so breit wie „Zuordnen“ */
+.tx-reihe { display: flex; flex-direction: column; gap: 12px; }
+.tx-handeln > .tx-reihe:not(:first-child) { margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
+.tx-reihe > .actions { flex-direction: column; align-items: stretch; }
 .tx-detail-kopf > h2 { margin: 0; font: inherit; overflow-wrap: anywhere; }
 .tx-detail-kopf > .zugang { color: var(--accent-ink); }
 /* Die Liste zählt für Screenreader; den Abstand der Zeilen setzt der Behälter */

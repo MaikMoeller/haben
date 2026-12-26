@@ -3,7 +3,7 @@ import { isKapitalgesellschaft, leereEuerAusJournal, type EuerAusJournal, type K
 import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { imEuerJahr } from "./euer-jahreswechsel.ts";
-import { ausgleichsBuchungenJe, korrekturUndAusbuchungJe, stornosNachAusbuchung, verrechnungenJeRechnung } from "./euer-journal-ausgleiche.ts";
+import { ausgleichsBuchungenJe, korrekturUndAusbuchungJe, verrechnungenJeRechnung } from "./euer-journal-ausgleiche.ts";
 import { bloecke, type Buchung, buchungen, type EuerBeitraege, buchungenJe, melden, meldenVerrechnung } from "./euer-journal-buchungen.ts";
 import { belegNebenbuecher } from "./euer-journal-nebenbuch.ts";
 import { belegZahlungsHistorie } from "./euer-belegzahlungen.ts";
@@ -12,7 +12,7 @@ import { umgebuchteVortragssteuer } from "./euer-import-steuer.ts";
 import { dazu, type EuerLauf, type Verrechnung, wirkung, wirkungVerrechnung, type Ziel } from "./euer-journal-wirkung.ts";
 import { belegKategorieSql } from "../../db/beleg-kategorie.ts";
 import { rechnungenVorWechsel } from "./regel-vor-wechsel.ts";
-import { stornosNachVerrechnung } from "../rechnungen/index.ts";
+import { stornosWieGezahlt } from "../rechnungen/index.ts";
 
 /*
  * EÜR aus dem Journal (#542, Schritt 5b), als Schattenrechnung neben euerForYear. Eine Buchung ohne Forderungen und
@@ -68,14 +68,13 @@ async function darlehenFuerAnlagen(q: Db | Tx, zielVon: ReadonlyMap<string, Ziel
 }
 
 /**
- * Rechnungen, die die Zahlungen des Jahres ausgleichen, und je Storno nach einer Verrechnung oder Ausbuchung die stornierte: Die
- * Erstattung richtet sich nach deren Zahlungen, auch aus anderen Jahren (#3862, #3907)
+ * Rechnungen, die die Zahlungen des Jahres ausgleichen, und je Storno nach einer Verrechnung oder nach Korrektur und Ausbuchung
+ * die stornierte: Die Erstattung richtet sich nach deren Zahlungen, auch aus anderen Jahren (#3862, #3907)
  */
 async function ausgeglicheneRechnungen(q: Db | Tx, zielVon: ReadonlyMap<string, Ziel>) {
   const ids = [...new Set([...zielVon.values()].flatMap((z) => (z.invoiceId ? [z.invoiceId] : [])))];
-  const nachVerrechnung = new Map([...(await stornosNachVerrechnung(ids, q))].map(([storno, { rechnung }]) => [storno, rechnung]));
-  const nachAusbuchung = await stornosNachAusbuchung(q, ids);
-  return { rechnungIds: [...new Set([...ids, ...nachVerrechnung.values(), ...nachAusbuchung.values()])], nachVerrechnung, nachAusbuchung };
+  const stornierteVon = new Map([...(await stornosWieGezahlt(ids, q))].map(([storno, { rechnung }]) => [storno, rechnung]));
+  return { rechnungIds: [...new Set([...ids, ...stornierteVon.values()])], stornierteVon };
 }
 
 /**
@@ -163,7 +162,7 @@ export async function euerAusJournal(
   const anlageDarlehen = await darlehenFuerAnlagen(q, zielVon);
 
   // Was die Zahlungen ausgleichen, gesammelt für alle Rechnungen und Belege des Jahres statt je Posten (#542, Schritt 9)
-  const { rechnungIds, nachVerrechnung, nachAusbuchung } = await ausgeglicheneRechnungen(q, zielVon);
+  const { rechnungIds, stornierteVon } = await ausgeglicheneRechnungen(q, zielVon);
   // Verrechnungen des Jahres (#274): Sie wirken wie Zahlungen auf beide Belege, auch wenn in dem Jahr keine Zahlung sie ausgleicht
   const verrechnet = await verrechnungenImJahr(q, year);
   const einfacheBelege = [...zielVon.values()].flatMap((z) => (!z.invoiceId && z.documentId ? [z.documentId] : []));
@@ -195,7 +194,7 @@ export async function euerAusJournal(
     ausgleicheVon,
     verrechnungenVon,
     korrekturVon,
-    stornierteVon: new Map([...nachVerrechnung, ...[...nachAusbuchung].filter(([, rechnung]) => korrekturVon.get(rechnung)?.zahlungenMelden === false)]),
+    stornierteVon,
     nebenbuchVon,
     // Ausgeglichene und direkt gebuchte (privat oder bar bezahlt)
     anlagen: await anlagenBelege(q, [...new Set([...belegIds, ...jahr.filter((b) => b.sourceType === "document").map((b) => b.sourceId)])]),
