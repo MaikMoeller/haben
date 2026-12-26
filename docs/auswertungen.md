@@ -246,7 +246,7 @@ Die Zahlungsdauer zählt nur ganz bezahlte, nicht stornierte Rechnungen (auch ü
 
 ## Verträge
 
-„Verträge“ zeigt, was im Monat fest hereinkommt und hinausgeht: Einnahmen aus aktiven [wiederkehrenden Rechnungen](rechnungen.md#wiederkehrende-rechnungen), Ausgaben aus aktiven [Dauerbelegen](belege.md#dauerbelege). Oben stehen feste Einnahmen, feste Ausgaben und die Differenz je Monat und im Jahr, darunter beide Listen. Die Seite rechnet nur und bucht nichts; die Steuerberatung sieht sie auch.
+„Verträge“ zeigt, was im Monat fest hereinkommt und hinausgeht: Einnahmen aus aktiven [wiederkehrenden Rechnungen](rechnungen.md#wiederkehrende-rechnungen), Ausgaben aus aktiven [Dauerbelegen](belege.md#dauerbelege). Oben stehen feste Einnahmen, feste Ausgaben und die Differenz je Monat und im Jahr, darunter beide Listen. Die Seite bucht nichts; die Steuerberatung sieht sie auch.
 
 Ein Beispiel: Drei Wartungsverträge zu 89 € im Monat und ein Hosting zu 240 € im Jahr ergeben 287 € feste Einnahmen je Monat. Software zu 49 € im Monat und eine Versicherung zu 360 € im Jahr ergeben 79 € feste Ausgaben, bleiben 208 €.
 
@@ -255,6 +255,7 @@ Ein Beispiel: Drei Wartungsverträge zu 89 € im Monat und ein Hosting zu 240 �
 - **Privatanteil:** Er zählt nicht zu den Ausgaben und steht unter dem Lieferanten. Ein ganz privater Dauerbeleg fehlt.
 - **Was zählt:** jede aktive Vorlage ab dem Anlegen, auch wenn ihr erster Termin noch kommt. Pausierte, inaktive und beendete fehlen, ebenso solche, vor deren Ende kein Termin mehr liegt: Ein jährlicher Vertrag fällt also mit seinem letzten Termin heraus, auch wenn er noch Monate läuft.
 - **Endet bald:** Verträge, die in den nächsten 90 Tagen enden, stehen oben. Danach folgt der höchste Betrag je Monat.
+- **Regelmäßige Abbuchungen ohne Dauerbeleg:** Erkennt Haben auf dem Konto eine [regelmäßige Abbuchung](bank.md#regelmäßige-abbuchung-dauerbeleg-vorschlagen), steht sie unter den Zahlen zum Anlegen bereit. Mitgerechnet wird sie erst als Dauerbeleg. Die Steuerberatung sieht diese Vorschläge nicht.
 - **Markenprofil:** Ab zwei [Markenprofilen](beleggestaltung.md#markenprofile) filterst du die Einnahmen danach. Ohne eigenes Profil gilt das des Kunden, sonst das Standardprofil. Die drei Zahlen oben gelten immer für die ganze Firma.
 
 ## EÜR als CSV

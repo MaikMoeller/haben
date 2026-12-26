@@ -156,9 +156,9 @@ describe.skipIf(!testDatabaseUrl)("Abgleich: Ausbuchungen von früher nach einer
     await aufheben(id, "2025-10-08");
     await ausbuchen("skonto", id, "2025-10-08", 2 * 2_380);
     expect(await benannt()).toEqual([]);
-    // Ohne Verrechnung zählt die erstattete Korrektur noch zur Rechnung: 47,60 € sind 36,70 € zu 19 % und 3,67 € zu 7 %
+    // Die erstattete Korrektur zählt wie eine verrechnete (#4136): 47,60 € sind 40,00 € zu 19 %
     const { kz81, kz86 } = await kennzahlen(10, 2025);
-    expect([kz81, kz86]).toEqual([-3_670, -367]);
+    expect([kz81, kz86]).toEqual([-4_000, 0]);
   }, 60_000);
 
   it.each(ARTEN)(

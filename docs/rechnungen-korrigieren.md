@@ -63,6 +63,8 @@ Ein Storno nimmt jeden Beleg genau mit den Beträgen zurück, die auf ihm stehen
 
 Ist auf dem Storno schon etwas erstattet oder verrechnet, lehnt Haben den Austausch ab, ebenso wenn die Leistung seit dem Storno über die [Auftragsbestätigung](angebote.md#ersatzrechnung-zur-auftragsbestätigung) oder aus einem [Lieferschein](angebote.md#rechnung-aus-lieferscheinen) neu berechnet ist oder ihr Lieferschein nicht mehr gilt.
 
+Ob der Kunde [Privatkunde in einem anderen EU-Land](rechnungen-umsatzsteuer.md#privatkunden-in-anderen-eu-ländern) ist, darfst du an der Ersatzrechnung nachholen, außer bei Rechnungen nach § 19 UStG. Nach einer festgeschriebenen Rechnungskorrektur lehnt Haben den Austausch ab.
+
 Der neue Beleg verweist auf den Vorgänger; die Umsatzsteuer wird einmal erfasst, und bisherige Zahlungen zählen auf den offenen Betrag der Ersatzrechnung. Das Storno begründet dann keine Erstattung. Den Austausch eines Stornos aus einem abgeschlossenen Jahr klärst du im Abschluss dieses Jahres.
 
 ### Bereits bezahlte Rechnung
@@ -93,11 +95,15 @@ Ist eine festgeschriebene Rechnung noch offen, steht auf ihrer Seite **Rest ausb
 
 **Offene Korrektur:** Steht eine festgeschriebene Korrektur noch offen (nicht erstattet, nicht verrechnet), lässt sich höchstens der offene Betrag abzüglich der Korrektur ausbuchen, denn die Korrektur hat das Entgelt schon gemindert (§ 17 Abs. 1 und Abs. 2 Nr. 1 UStG). Beispiel: Rechnung 119,00 €, offene Korrektur −11,90 €, ausbuchbar 107,10 €; **Rest ausbuchen** zeigt dann „Nach Korrekturen“. Danach verrechnest du Rechnung und Korrektur. Gleicht die Korrektur den Rest ganz aus, verrechnest du nur. Den Fall im Bankabgleich beschreibt [Rest ausbuchen im Bankabgleich](bank.md#rest-ausbuchen-skonto-und-forderungsausfall).
 
-Bei mehreren Steuersätzen verteilt sich die Ausbuchung nach den Entgelten, die nach der Korrektur übrig sind, auch wenn der Kunde schon einen Teil bezahlt hat. Beispiel: Rechnung über 1.000,00 € zu 19 % und 100,00 € zu 7 % netto, 595,00 € bezahlt, danach eine Korrektur von −50,00 € netto zu 7 %. 2 % Skonto auf 1.243,50 € sind 24,87 €: 20,00 € und 3,80 € Umsatzsteuer zu 19 %, 1,00 € und 0,07 € Umsatzsteuer zu 7 %.
+Bei mehreren Steuersätzen verteilt sich die Ausbuchung nach den Entgelten, die nach der Korrektur übrig sind, ob sie offen, verrechnet oder erstattet ist. Beispiel: Rechnung über 1.000,00 € zu 19 % und 100,00 € zu 7 % netto, 595,00 € bezahlt, danach eine Korrektur von −50,00 € netto zu 7 %. 2 % Skonto auf 1.243,50 € sind 24,87 €: 20,00 € und 3,80 € Umsatzsteuer zu 19 %, 1,00 € und 0,07 € Umsatzsteuer zu 7 %.
+
+Eine erstattete Korrektur zählt dabei nicht mit, wenn sie einen Steuersatz hat, den die Rechnung nicht hat. Ebenso, wenn du mehr erstattet hast, als der Kunde bezahlt hat, und insgesamt mehr ausbuchst, als die Rechnung nach der Korrektur beträgt.
 
 Bei Ist steht die Teilzahlung in der Voranmeldung noch nach der vollen Rechnung aufgeteilt. Das gleicht erst die nächste Zahlung nach der Verrechnung aus: Verrechne die Korrektur also, bevor du die Restzahlung zuordnest. Buchst du den ganzen Rest aus, bleibt es bei der alten Aufteilung.
 
-Ältere Versionen haben eine Ausbuchung nach einer Korrektur oft falsch auf die Steuersätze verteilt, vor allem nach einer Teilzahlung oder wenn erst die Korrektur einen Steuersatz einführt. Haben ändert sie nicht von selbst. Der [Abgleich im Journal](buchhaltung.md#abgleich-im-journal) nennt sie als „(Ausbuchung nach der Korrektur): Entgelt zu …“. Bei Ist meldet erst die nächste Zahlung die Umsatzsteuer falsch; danach nennt er stattdessen die Zahlungen des Jahres als „(Zahlung nach der Ausbuchung): Entgelt zu …“. Zum Berichtigen hebst du die Ausbuchung und alle Zahlungen danach auf und buchst sie in derselben Reihenfolge neu ([So hebst du auf und buchst neu](#verrechnen-ohne-zahlung)).
+**Korrektur erstattet, bei Ist:** Buche Skonto oder Forderungsausfall vor der Restzahlung oder zusammen mit ihr, im Bankabgleich mit **Rest … als Skonto** oder **Rest … als Forderungsausfall**. Eine einzeln gebuchte Zahlung teilt Haben nach der vollen Rechnung auf. Eine Ausbuchung danach berichtigt das nicht, und der Abgleich im Journal nennt es nicht. Ist es schon passiert, hebst du beide auf und buchst sie zusammen neu ([So hebst du auf und buchst neu](#verrechnen-ohne-zahlung)). Nimmt die Korrektur die Position einer [Kostenstelle](buchhaltung.md#kostenstellen) ganz zurück, buche die Ausbuchung vor der Zahlung: Im gemeinsamen Schritt bleibt dieser Kostenstelle noch ein Teil davon.
+
+Ältere Versionen haben eine Ausbuchung nach einer Korrektur oft falsch auf die Steuersätze verteilt, vor allem nach einer Teilzahlung, einer Erstattung oder mit einem neuen Steuersatz der Korrektur. Haben ändert sie nicht von selbst. Der [Abgleich im Journal](buchhaltung.md#abgleich-im-journal) nennt sie als „(Ausbuchung nach der Korrektur): Entgelt zu …“. Bei Ist meldet erst die nächste Zahlung die Umsatzsteuer falsch; danach nennt er stattdessen die Zahlungen des Jahres als „(Zahlung nach der Ausbuchung): Entgelt zu …“. Zum Berichtigen hebst du die Ausbuchung und alle Zahlungen danach auf und buchst sie in derselben Reihenfolge neu ([So hebst du auf und buchst neu](#verrechnen-ohne-zahlung)).
 
 ## Verrechnen ohne Zahlung
 
@@ -134,4 +140,4 @@ So hebst du auf und buchst neu:
 
 Ob du diese Erklärung berichtigst ([§ 153 Abs. 1 AO](https://www.gesetze-im-internet.de/ao_1977/__153.html)), klärst du vor der Änderung mit deiner Steuerberatung. Berichtigst du sie, darf der Betrag nicht zusätzlich in der neuen Voranmeldung bleiben.
 
-**Storno nach der Verrechnung:** Hebst du die Verrechnung auf, stornierst die Rechnung und erstattest das Geld, nimmt die Erstattung dieselben Sätze zurück, die die Zahlung hatte (§ 17 Abs. 2 Nr. 3 UStG).
+**Storno nach einer Verrechnung oder nach Korrektur und Ausbuchung:** Hebst du Verrechnung und Ausbuchung auf, stornierst die Rechnung und erstattest das Geld, nimmt die Erstattung dieselben Sätze zurück, die die Zahlungen hatten (§ 17 Abs. 2 Nr. 3 UStG).

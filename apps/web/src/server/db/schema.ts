@@ -3474,6 +3474,17 @@ export const recurringDocuments = pgTable(
 );
 
 /**
+ * „Nicht mehr vorschlagen“ an einer regelmäßigen Abbuchung (#4063): Für diese Gegenpartei bietet Haben keinen Dauerbeleg
+ * mehr an, auch nicht nach dem nächsten Abruf oder zu einem anderen Betrag. Ohne Wirkung auf Buchung und Dauerbelege.
+ */
+export const recurringDocumentDismissals = pgTable("recurring_document_dismissals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** IBAN, sonst Name der Gegenpartei, wie `gegenparteiSchluessel` (core) ihn bildet */
+  counterparty: text("counterparty").notNull().unique(),
+  dismissedAt: timestamp("dismissed_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * wartend: in Fremdwährung gebucht, bevor der USt-Umrechnungskurs des Monats veröffentlicht ist; Haben bucht den Beleg,
  * sobald der Kurs da ist (applyPublishedRates). Bis dahin ungesperrt wie „neu“
  */

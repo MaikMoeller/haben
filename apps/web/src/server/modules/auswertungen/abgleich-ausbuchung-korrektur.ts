@@ -1,7 +1,7 @@
 import { andererMix, kalenderjahr, recordedTaxShares, type InvoiceTotals } from "@haben/core";
 import { inArray, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
-import { restNachOffenen } from "../bank/index.ts";
+import { korrekturStaende, restNachKorrekturen, type StandDerKorrektur } from "../bank/index.ts";
 import { invoiceTaxReader, invoiceTotalsById, refundOnly } from "../rechnungen/index.ts";
 import {
   ausgleicheZu,
@@ -19,10 +19,10 @@ import {
 import { nachgebuchtHinweis, type VerrechnungsZeile } from "./abgleich-steuerumbuchung.ts";
 
 /*
- * Vorgang gegen Buchung: Skonto und Forderungsausfall nach einer Rechnungskorrektur, von vor #3862 und #3906. Sie mindern nur
- * ihren Anteil an den Entgelten nach der Korrektur, ob sie noch offen oder schon verrechnet ist (§ 17 Abs. 1 und Abs. 2 Nr. 1
- * UStG). Früher trugen sie zusätzlich den Unterschied der Zahlungen davor zu diesem Rest. Haben ändert diese Buchungen nicht
- * von selbst, der Abgleich nennt sie.
+ * Vorgang gegen Buchung: Skonto und Forderungsausfall nach einer Rechnungskorrektur, von vor #3862, #3906 und #4136. Sie mindern
+ * nur ihren Anteil an den Entgelten nach der Korrektur, ob sie noch offen, verrechnet oder erstattet ist (§ 17 Abs. 1 und Abs. 2
+ * Nr. 1 UStG). Früher trugen sie zusätzlich den Unterschied der Zahlungen davor zu diesem Rest, oder die erstattete Korrektur
+ * zählte nicht. Haben ändert diese Buchungen nicht von selbst, der Abgleich nennt sie.
  *
  * Nachgerechnet wird jede Ausbuchung einer solchen Rechnung aus dem Stand, der beim Buchen galt (`fehlerJe`), gegen die
  * früheren, wie sie gebucht sind. So gleicht nur eine richtig gebuchte den Fehler einer früheren aus.
@@ -46,54 +46,54 @@ import { nachgebuchtHinweis, type VerrechnungsZeile } from "./abgleich-steuerumb
  * früheren gelten; genannt ist die Rechnung dann nur im früheren.
  */
 
-type OffeneKorrektur = { id: string; open: number; verrechnet: number };
-/** Je Skonto und Forderungsausfall nach einer Korrektur die Rechnung und die Korrekturen, die beim Buchen noch offen waren */
-type BeimAusbuchen = Map<string, { rechnung: string; offene: OffeneKorrektur[] }>;
+/** Je Skonto und Forderungsausfall nach einer Korrektur der Stand der Korrekturen beim Buchen */
+type BeimAusbuchen = Map<string, StandDerKorrektur[]>;
 
-async function korrekturenBeimAusbuchen(q: Db | Tx): Promise<BeimAusbuchen> {
-  const rows = await q.execute<{ ausbuchung: string; rechnung: string; id: string; offen: string; verrechnet: string }>(sql`
-    select w.id as ausbuchung, w.invoice_id as rechnung, k.id, k.gross - e.erledigt as offen, e.verrechnet
-    from write_offs w
-    join invoices k on k.corrects_id = w.invoice_id and k.kind = 'korrektur' and k.status = 'final' and k.locked_at < w.created_at
-    cross join lateral (
-      select coalesce(sum(x.amount), 0) as erledigt, coalesce(-sum(x.amount) filter (where x.gegen = w.invoice_id), 0) as verrechnet
-      from (
-        select amount, created_at, null::uuid as gegen from allocations where invoice_id = k.id
-        union all select amount, created_at, null from cash_entries where invoice_id = k.id
-        union all select amount, created_at, null from write_offs where invoice_id = k.id
-        union all select amount, created_at, counter_invoice_id from invoice_settlements where invoice_id = k.id
-      ) x where x.created_at < w.created_at
-    ) e
-    where w.kind in ('skonto', 'forderungsausfall') and w.reverses_id is null and w.tax_shares is not null`);
-  const result: BeimAusbuchen = new Map();
-  for (const { ausbuchung, rechnung, id, offen, verrechnet } of rows) {
-    const offene = result.get(ausbuchung)?.offene ?? [];
-    const korrektur = { id, open: Number(offen), verrechnet: Number(verrechnet) };
-    result.set(ausbuchung, { rechnung, offene: korrektur.open < 0 ? [...offene, korrektur] : offene });
-  }
-  return result;
+function korrekturenBeimAusbuchen(q: Db | Tx): Promise<BeimAusbuchen> {
+  const w = schema.writeOffs;
+  const gewaehlt = sql`${w.kind} in ('skonto', 'forderungsausfall') and ${w.reversesId} is null and ${w.taxShares} is not null and ${w.invoiceId} is not null`;
+  return korrekturStaende(sql`select ${w.id}, ${w.invoiceId}, ${w.createdAt} from ${w} where ${gewaehlt}`, q);
 }
 
-/** Was beim Buchen eines Ausgleichs galt, mit den damals offenen Korrekturen; `imPlan`: die Stände, über die der Plan Ausbuchungen liest */
+/** Was beim Buchen eines Ausgleichs galt, mit dem Stand der Korrekturen damals; `imPlan`: die Stände, über die der Plan Ausbuchungen liest */
 function standBeimBuchen(
   { totals, mixe }: MitStaenden,
   beimAusbuchen: BeimAusbuchen,
   korrekturen: ReadonlyMap<string, InvoiceTotals>,
   imPlan: InvoiceTotals[] | null,
 ) {
-  return (a: Ausgleich): Damals => {
-    const offene = beimAusbuchen.get(a.id)?.offene ?? [];
-    const nachOffenen = offene.length > 0 ? restNachOffenen(totals, offene, korrekturen) : totals;
+  return (a: Ausgleich, davor: readonly Ausgleich[]): Damals => {
     const staende = mixe(a.verrechnungenDavor);
-    const rest = nachOffenen ? mixe(a.verrechnungenDavor, nachOffenen)[0]! : staende[0]!;
+    const nachKorrekturen = restNachKorrekturen(totals, beimAusbuchen.get(a.id) ?? [], korrekturen, {
+      ausgebucht: davor.filter((d) => !d.zahlung).reduce((summe, d) => summe + d.betrag, a.betrag),
+      nachVerrechnungen: (mix) => mixe(a.verrechnungenDavor, mix)[0]!,
+    });
+    const { zuErledigen: rest, entgelt: eigenerRest } = nachKorrekturen ?? { zuErledigen: staende[0]!, entgelt: staende[0]! };
     return {
       rest,
-      geaendert: [rest, ...staende].some((mix) => andererMix(totals, mix)),
-      nachrechnen: !a.zahlung && !a.kursdifferenz && a.anteile !== null && nachOffenen !== null,
+      eigenerRest,
+      geaendert: [rest, eigenerRest, ...staende].some((mix) => andererMix(totals, mix)),
+      nachrechnen: !a.zahlung && !a.kursdifferenz && a.anteile !== null && nachKorrekturen !== null,
       gebucht:
         imPlan && !a.zahlung ? recordedTaxShares(totals, a.betrag, a.anteile, imPlan) : (a.anteile ?? recordedTaxShares(totals, a.betrag, null, staende)),
     };
   };
+}
+
+/**
+ * In der Reihenfolge, in der gerechnet wird: Mindert eine erstattete Korrektur den Rest, geht die Ausbuchung der Zahlung desselben
+ * Schritts voraus (ausfallNachErstattung). Bis #4136 war es umgekehrt, und bei Ist trägt die Zahlung den Fehler.
+ */
+function inRechenfolge(ausgleiche: readonly Ausgleich[], damals: ReturnType<typeof standBeimBuchen>): Ausgleich[] {
+  const nachErstattung = (a: Ausgleich, i: number) => {
+    const { rest, eigenerRest } = damals(a, ausgleiche.slice(0, i));
+    return !a.zahlung && eigenerRest !== rest;
+  };
+  const zuerst = new Set(ausgleiche.filter(nachErstattung).map((a) => a.id));
+  return [...new Set(ausgleiche.map((a) => a.schritt))].flatMap((schritt) => {
+    const eigene = ausgleiche.filter((a) => a.schritt === schritt);
+    return [...eigene.filter((a) => zuerst.has(a.id)), ...eigene.filter((a) => !zuerst.has(a.id))];
+  });
 }
 
 /** Was von einer Rechnung im Jahr falsch gemeldet ist; bei Ist ersatzweise die Ausbuchung, deren Fehler noch keine Zahlung trägt */
@@ -128,8 +128,8 @@ export async function ausbuchungenNachKorrektur(
   const beimAusbuchen = await korrekturenBeimAusbuchen(q);
   if (beimAusbuchen.size === 0) return [];
   const taxes = invoiceTaxReader(q);
-  const korrekturen = await invoiceTotalsById([...new Set([...beimAusbuchen.values()].flatMap((o) => o.offene.map((k) => k.id)))], q);
-  const rechnungen = await rechnungenMitStaenden(inArray(schema.invoices.id, [...new Set([...beimAusbuchen.values()].map((o) => o.rechnung))]), q);
+  const korrekturen = await invoiceTotalsById([...new Set([...beimAusbuchen.values()].flat().map((k) => k.id))], q);
+  const rechnungen = await rechnungenMitStaenden(inArray(schema.invoices.id, [...new Set([...beimAusbuchen.values()].flat().map((k) => k.rechnung))]), q);
   const result: VerrechnungsZeile[] = [];
   for (const rechnung of rechnungen) {
     const { invoice, gruppe, mixe, mixeBisJahresende } = rechnung;
@@ -138,7 +138,7 @@ export async function ausbuchungenNachKorrektur(
     const ist = await taxes.paymentsReportVat(invoice);
     const imPlan = steht(umbuchungen) ? mixeBisJahresende(year) : mixe(Number.POSITIVE_INFINITY);
     const damals = standBeimBuchen(rechnung, beimAusbuchen, korrekturen, ist || refundOnly(invoice) ? null : imPlan);
-    const geprueft = fehlerJe(await ausgleicheZu(gruppe, q), damals, ist);
+    const geprueft = fehlerJe(inRechenfolge(await ausgleicheZu(gruppe, q), damals), damals, ist);
     const ausbuchungen = geprueft.filter((g) => !g.ausgleich.zahlung && !g.ausgleich.kursdifferenz);
     const falsch = falschImJahr(ausbuchungen, await zahlungenMitErstattungen(geprueft, rechnung, q), year, ist);
     if (!falsch) continue;

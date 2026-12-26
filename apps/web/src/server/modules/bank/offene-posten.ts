@@ -1,20 +1,13 @@
-import { compactIban, documentOpen, invoiceOpen, mehrfacheNummern, paidTaxShares, skontoZahlfristen, type InvoiceTotals, type OpenItem } from "@haben/core";
+import { compactIban, documentOpen, invoiceOpen, mehrfacheNummern, skontoZahlfristen, type OpenItem } from "@haben/core";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { type Db, db, schema, type Tx } from "../../db/index.ts";
+import { db, schema } from "../../db/index.ts";
 import { documentNotCancelled } from "../../db/document-cancelled.ts";
-import {
-  invoicePayments,
-  invoiceTotalsById,
-  mixNachKorrekturen,
-  paidByTarget,
-  paperCancellationIds,
-  verrechnetJeGegenrechnung,
-  verrechnungsZeilen,
-} from "../rechnungen/index.ts";
+import { invoicePayments, invoiceTotalsById, paidByTarget, paperCancellationIds } from "../rechnungen/index.ts";
 import { listBankverbindungen, loadCompany } from "../stammdaten/index.ts";
 import { today } from "../../today.ts";
 import { documentPayees, ibanDecisions, payeeIbans } from "./document-payees.ts";
 import { directDebitReferences } from "./lastschrift-abgleich.ts";
+import { nurSaetzeDerRechnung } from "./rest-nach-korrekturen.ts";
 
 /* Offene Rechnungen und Belege für den Abgleich der Bankumsätze (transaction-detail.ts) */
 
@@ -124,77 +117,9 @@ function attachOpenCorrections(items: OpenItem[], invoices: { id: string; kind: 
 }
 
 /**
- * Rechnungen, deren Rest nach den Korrekturen sich je Satz bestimmen lässt (mixNachKorrekturen): Nur dann verteilt sich ein
- * Skonto nach der Korrektur (#1586) bzw. eine Ausbuchung nach offener Korrektur (#2136) auf die verbleibenden Entgelte. Die
- * eine Prüfung für Abgleich und Buchung; sie schließt nur Korrekturen mit einem Satz aus, den die Rechnung nicht hat.
- * Angerechnet wird je Korrektur ihr offener Teil (`open`): Den schon verrechneten Teil zieht invoiceTaxShares über die
- * Verrechnung ab (mixeNachVerrechnungen); ganz angerechnet minderte er einen Satz doppelt (#2136, Befund der Prüfung).
- */
-export async function restMixeNachKorrekturen(
-  gruppen: ReadonlyMap<string, readonly { id: string; open: number }[]>,
-  q: Db | Tx = db,
-): Promise<Map<string, { rechnung: InvoiceTotals; rest: InvoiceTotals }>> {
-  const totals = await invoiceTotalsById(
-    [...gruppen].flatMap(([rechnung, korrekturen]) => [rechnung, ...korrekturen.map((k) => k.id)]),
-    q,
-  );
-  const zeilen = await verrechnungsZeilen([...gruppen.keys()], q);
-  const mixe = new Map<string, { rechnung: InvoiceTotals; rest: InvoiceTotals }>();
-  for (const [id, korrekturen] of gruppen) {
-    const rechnung = totals.get(id);
-    const verrechnet = verrechnetJeGegenrechnung(zeilen.filter((z) => z.invoiceId === id));
-    const rest =
-      rechnung &&
-      restNachOffenen(
-        rechnung,
-        korrekturen.map((k) => ({ ...k, verrechnet: verrechnet.get(k.id) ?? 0 })),
-        totals,
-      );
-    if (rechnung && rest) mixe.set(id, { rechnung, rest });
-  }
-  return mixe;
-}
-
-/**
- * Entgelte einer Rechnung je Satz nach ihren offenen Korrekturen, je Korrektur mit offenem und verrechnetem Betrag; null, wenn
- * eine Korrektur einen Satz hat, den die Rechnung nicht hat
- */
-export const restNachOffenen = (
-  rechnung: InvoiceTotals,
-  korrekturen: readonly { id: string; open: number; verrechnet: number }[],
-  totals: ReadonlyMap<string, InvoiceTotals>,
-): InvoiceTotals | null =>
-  mixNachKorrekturen(
-    rechnung,
-    korrekturen.flatMap(({ id, open, verrechnet }) => {
-      const korrektur = totals.get(id);
-      return korrektur ? [offenerTeil(korrektur, open, verrechnet)] : [];
-    }),
-  );
-
-/**
- * Der offene Teil einer Korrektur je Satz: die Korrektur minus ihr erledigter Teil, wie eine Zahlung über ihren Mix verteilt
- * (paidTaxShares); ganz offen: die Korrektur. Als Ergänzung gerechnet, nicht für sich gerundet, damit offener und erledigter
- * Teil je Satz genau die Korrektur ergeben; sonst minderte die Ausbuchung einen Satz um einen Cent zu viel (#2136). Verrechnung
- * gegen die Rechnung (`verrechnet`) und Erstattung zieht es getrennt ab, wie sie auch einzeln gerundet gebucht sind.
- */
-function offenerTeil(korrektur: InvoiceTotals, open: number, verrechnet: number): InvoiceTotals {
-  if (open === korrektur.gross) return korrektur;
-  const erstattet = korrektur.gross - open + verrechnet;
-  const erledigt = [...(verrechnet ? paidTaxShares(korrektur, -verrechnet) : []), ...(erstattet ? paidTaxShares(korrektur, erstattet) : [])];
-  const taxes = korrektur.taxes.map((t) => {
-    const weg = erledigt.filter((s) => s.rate === t.rate);
-    return { rate: t.rate, base: t.base - weg.reduce((a, w) => a + w.base, 0), tax: t.tax - weg.reduce((a, w) => a + w.tax, 0) };
-  });
-  const net = taxes.reduce((sum, t) => sum + t.base, 0);
-  const tax = taxes.reduce((sum, t) => sum + t.tax, 0);
-  return { net, tax, gross: net + tax, taxes };
-}
-
-/**
  * Skonto nach den offenen Korrekturen (skontoNachKorrektur): Zieht der Kunde die Korrekturen ab und dann Skonto, ist das
  * Skonto vom geminderten Betrag gerechnet, nicht vom Betrag der Rechnung (#1398). Nur wo das Skonto noch gilt (skonto)
- * und sich der Rest je Satz bestimmen lässt (restMixeNachKorrekturen, #1586).
+ * und sich der Rest je Satz bestimmen lässt (nurSaetzeDerRechnung, #1586).
  */
 async function attachSkontoNachKorrektur(
   items: OpenItem[],
@@ -203,10 +128,10 @@ async function attachSkontoNachKorrektur(
 ): Promise<void> {
   const byId = new Map(invoices.map((inv) => [inv.id, inv]));
   const kandidaten = items.filter((item) => item.skonto && item.openCorrections);
-  const mixe = await restMixeNachKorrekturen(new Map(kandidaten.map((item) => [item.id, item.openCorrections!])));
+  const totals = await invoiceTotalsById(kandidaten.flatMap((item) => [item.id, ...item.openCorrections!.map((k) => k.id)]));
   for (const item of kandidaten) {
     const inv = byId.get(item.id);
-    if (!inv || !item.openCorrections || !mixe.has(item.id)) continue;
+    if (!inv || !item.openCorrections?.every((k) => nurSaetzeDerRechnung(totals.get(item.id)!, totals.get(k.id)!))) continue;
     const gemindert = inv.gross + item.openCorrections.reduce((sum, k) => sum + k.open, 0);
     const fristen = gemindert > 0 ? skontoZahlfristen(inv.skonto, inv.issueDate, gemindert, bundesland) : [];
     if (fristen.length > 0) item.skontoNachKorrektur = fristen;

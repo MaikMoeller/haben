@@ -131,6 +131,7 @@ export {
   vorlageWerteAusBeleg,
   type VorlageAusBeleg,
 } from "./vorlage-aus-beleg.ts";
+export { type VorlageAusUmsatz, vorlageAusUmsatz } from "./vorlage-aus-umsatz.ts";
 export { RECHNUNGSREFERENZ_LAENGE, RECHNUNGSREFERENZ_ZEICHEN, rechnungsReferenzen, type RechnungsReferenzen } from "./e-rechnung-referenzen.ts";
 export { belegMitUmsatzSchema, bookDocumentWithTransaction } from "./beleg-zuordnen.ts";
 export {
