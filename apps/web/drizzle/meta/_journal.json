@@ -4446,6 +4446,13 @@
       "when": 1798281479791,
       "tag": "0634_leistungen_artikel_sperre",
       "breakpoints": true
+    },
+    {
+      "idx": 635,
+      "version": "7",
+      "when": 1798289122494,
+      "tag": "0635_store_covered_to",
+      "breakpoints": true
     }
   ]
 }
