@@ -7,7 +7,7 @@ description: >-
 
 # Exporte
 
-Unter **Einstellungen › Export** lädst du die Buchungen als DATEV-Buchungsstapel für die Steuerberatung und das Jahresarchiv als ZIP für die Aufbewahrung herunter. Die EÜR als CSV steht unter [Auswertungen](auswertungen.md#eür-als-csv).
+Unter **Einstellungen › Export** lädst du die Buchungen als DATEV-Buchungsstapel für die Steuerberatung und das Jahresarchiv als ZIP für die Aufbewahrung herunter. Die EÜR als CSV steht unter [Auswertungen](auswertungen.md#eür-als-csv), gefilterte [Rechnungen](rechnungen.md#liste-als-zip) und [Belege](belege.md#liste-und-status) als ZIP lädst du über ihrer Liste herunter.
 
 ## DATEV-Export für die Steuerberatung
 
@@ -114,6 +114,7 @@ Zugeordnet wird nach Datum: Rechnungen nach Rechnungsdatum, Belege nach Belegdat
 | `lieferscheine/` | Nur wenn vorhanden: festgeschriebene [Lieferscheine](angebote.md#lieferscheine) als PDF und `lieferscheine.csv` mit Nummer, Datum, Lieferdatum, Kunde, Auftragsbestätigung, Rechnung, Storno, Ersatz und SHA-256 |
 | `rechnungen/` | Festgeschriebene Rechnungen, Stornos und Korrekturen als PDF und E-Rechnungs-XML (bei ZUGFeRD steckt das XML zusätzlich im PDF); `rechnungen.csv` mit Beträgen (in Euro; bei Fremdwährung mit Währung und Kurs), Format, Zeitpunkt der Festschreibung und SHA-256. Entwürfe fehlen. Nur wenn vorhanden: [zusätzliche und nachgereichte Anhänge](rechnungen.md#zusätzliche-anhänge) unter `rechnungen/anhaenge/` (Name: Nummer_Dateiname) mit `anhaenge.csv` (Rechnung, ursprünglicher Dateiname, Größe, SHA-256, ID, Angehängt am). |
 | `belege/` | Alle Belege des Jahres als Originaldatei, Name `Datum_Lieferant_Kurz-ID`; `belege.csv` mit Beträgen je Steuersatz, Kategorie und Konto (je Position), Privatanteil, Zahlung, Status, Storno, SHA-256 und ursprünglichem Dateinamen |
+| `belege/verrechnungen.csv` | Nur wenn vorhanden: [Verrechnungen von Belegen](belege-bezahlen.md#verrechnen-ohne-zahlung) mit einer Gutschrift oder Aufladung; aufgehobene als Gegenzeile |
 | `anlagen/anlagenverzeichnis.csv` | Anlagenverzeichnis des Jahres je Anlage: Anschaffung, Abschreibung mit Nutzungsdauer, degressivem Satz, Jahr des Wechsels zur linearen AfA und Erinnerungswert (Verzeichnis nach § 7a Abs. 8 EStG), Buchwert am Jahresanfang, Zugang, AfA, Sonder-AfA, Abgang, Buchwert am Jahresende, ob die AfA gebucht ist, bei privat genutzten Fahrzeugen Satz, Bruttolistenpreis, Entnahme und Umsatzsteuer der Privatnutzung, dazu die KOST1 der Anlage |
 | `anlagen/fahrzeuge.csv` | Nur wenn vorhanden: [gemietete und geleaste Fahrzeuge](anlagen.md#gemietete-und-geleaste-fahrzeuge) mit Privatnutzung im Jahr: Antrieb, Satz, Listenpreis, Wahl „Umsatzsteuer auf die Privatnutzung“ (ja oder nein), Zeitraum, „In Haben ab“, Monate, Entnahme, Umsatzsteuer im Jahr, ob gebucht |
 | `pauschalen/pauschalen.csv` | Nur wenn vorhanden: Pauschalen ohne Beleg mit ihren Angaben als Eigenbeleg und ihrer KOST1; Stornos als Gegenzeile |

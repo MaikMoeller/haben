@@ -1,4 +1,6 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { unzipSync } from "fflate";
 import { CUSTOMERS, durchlaufSeite, einrichten, INVOICES, kontaktAnlegen, kundeWaehlen, rechnungFestschreiben } from "./einrichtung.ts";
 
 import { TAX_TREATMENTS } from "@haben/core";
@@ -63,6 +65,37 @@ test("Rechnungen nach Zeitraum, Status und Suche eingrenzen und alle Filter zur�
   await page.goBack();
   await expect(filter.getByRole("link", { name: "Erledigt" })).toHaveAttribute("aria-current", "page");
   await expect(filter.getByRole("status")).toHaveText("0 von 1 Rechnung");
+});
+
+test("Gefilterte Rechnungen als ZIP herunterladen; ohne Treffer fehlt der Knopf (#4059)", async () => {
+  await _go("/rechnungen?suche=Nordwerk");
+  const filter = page.getByRole("search", { name: "Rechnungen filtern" });
+  const knopf = filter.getByRole("link", { name: "Als ZIP herunterladen (1)" });
+  const warten = page.waitForEvent("download");
+  await knopf.click();
+  const download = await warten;
+  expect(download.suggestedFilename()).toMatch(/^Rechnungen-\d{4}-\d{2}-\d{2}-.+\.zip$/);
+  const dateien = unzipSync(await readFile(await download.path()));
+  const [pdf, csv, ...rest] = Object.keys(dateien);
+  expect(rest).toEqual([]);
+  expect(pdf).toMatch(new RegExp(`^${INVOICES[0]!.date}_.+-Nordwerk.+\\.pdf$`));
+  expect(new TextDecoder().decode(dateien[pdf!]!.slice(0, 5))).toBe("%PDF-");
+  expect(csv).toBe("rechnungen.csv");
+  expect(new TextDecoder().decode(dateien[csv!])).toContain(`;${pdf}`);
+
+  await filter.getByRole("link", { name: "Erledigt" }).click();
+  await expect(filter.getByRole("status")).toHaveText("0 von 1 Rechnung");
+  await expect(filter.getByRole("link", { name: /Als ZIP herunterladen/ })).toHaveCount(0);
+
+  // Von Hand geänderte Adresse: ein Satz statt einer leeren ZIP oder eines Fehlers
+  for (const [adresse, satz] of [
+    ["/api/rechnungen-zip?status=erledigt", "Zu diesem Filter gibt es keine Rechnungen zum Herunterladen."],
+    ["/api/rechnungen-zip?von=quatsch", "Filter nicht möglich"],
+    ["/api/belege-zip?von=quatsch", "Filter nicht möglich"],
+  ] as const) {
+    const antwort = await page.request.get(adresse);
+    expect([antwort.status(), await antwort.text()]).toEqual([400, satz]);
+  }
 });
 
 test("Beim Statuswechsel zählt die Suche aus der Adresse, auch während der Eingabe", async () => {

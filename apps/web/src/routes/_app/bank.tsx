@@ -17,6 +17,7 @@ import {
   ZeilenMarkierung,
 } from "../../components/BankBestaetigen.tsx";
 import { BankSortierKopf } from "../../components/BankSortierKopf.tsx";
+import { VorgemerkteUmsaetze } from "../../components/BankVorgemerkt.tsx";
 import { type Data, nextOpenAfter, sprungZiel, umsatzGrenzeText, zuordnungsOptionen } from "./-bank-daten.ts";
 import { Fortschritt, LeereListe, useNaechsterOffener } from "./-bank-fortschritt.tsx";
 import { AllocationPanel } from "./-bank-zuordnung.tsx";
@@ -337,6 +338,7 @@ function UmsatzListe({
         <ListenKopf b={bestaetigen}>
           <BankSortierKopf sort={search.sort ?? "datum"} dir={search.dir ?? "ab"} />
         </ListenKopf>
+        <VorgemerkteUmsaetze umsaetze={data.vormerkungen} kontoName={data.allAccounts ? accountName : null} />
         <LeereListe data={data} />
         {zeilen.map(({ umsatz: tx, gebuehr }) => (
           <div key={tx.id} className="tx-wrap">

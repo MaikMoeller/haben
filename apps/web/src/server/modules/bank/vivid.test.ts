@@ -156,6 +156,10 @@ describe.skipIf(!testDatabaseUrl)("Kontoabruf über Vivid (Postgres)", () => {
     expect(quelle).toEqual({ provider: "vivid", external_account_id: "konto-haupt", account_kind: "bank" });
     const [protokoll] = await sql`select warnings from bank_imports where format = 'vivid'`;
     expect(protokoll!.warnings).toContain("1 vorgemerkte Umsätze folgen, sobald Vivid sie bucht.");
+    // Die Vormerkung steht in ihrer eigenen Tabelle (#1394)
+    expect(await sql`select booking_date::text as tag, amount::int as betrag, pending_counterparty_name as name from bank_pending_transactions`).toEqual([
+      { tag: "2026-11-16", betrag: -800, name: "Kaffee Beispiel" },
+    ]);
   });
 
   it("speichert den Schlüssel nur verschlüsselt und nie im Änderungsprotokoll", async () => {
@@ -229,6 +233,24 @@ describe.skipIf(!testDatabaseUrl)("Kontoabruf über Vivid (Postgres)", () => {
     expect((await verbindungen())[0]).toMatchObject({ status: "fehler" });
     api.state.abgelehnt = null;
     expect(await abruf.runDueVividSyncs(new Date(Date.now() + 2 * 86_400_000))).toEqual({ synced: 0, added: 0, errors: [] });
+  });
+
+  it("entfernt mit dem abgelehnten Schlüssel die Vormerkungen und zeigt sie nach dem nächsten gelungenen Abruf wieder (#1394)", async () => {
+    const [v] = await verbindungen();
+    const bisher = api.state.transactions["konto-haupt"]!;
+    const abrufen = async () => {
+      const { ok } = await abruf.vividAbrufen(ACTOR, v!.id, zeit("2026-11-27"));
+      return [ok, (await sql`select amount::int as betrag from bank_pending_transactions`).map((r) => r.betrag)];
+    };
+    api.state.transactions["konto-haupt"] = [...bisher, umsatz("u-unterwegs", "2026-11-26", "-7.00", { state: "pending" })];
+    expect(await abrufen()).toEqual([true, [-700]]);
+    api.state.abgelehnt = new VividApiError("Der API-Schlüssel ist abgelaufen.", 401, "key_expired", "/api/v1/accounts/current/list");
+    expect(await abrufen()).toEqual([false, []]);
+    // Während dieses Abrufs steht die Verbindung noch auf „fehler“
+    api.state.abgelehnt = null;
+    expect(await abrufen()).toEqual([true, [-700]]);
+    api.state.transactions["konto-haupt"] = bisher;
+    expect(await abrufen()).toEqual([true, []]);
   });
 
   it("lässt den Status bei einem Ausfall von Vivid, der nächste Lauf versucht es wieder", async () => {

@@ -234,7 +234,7 @@ Was die API nicht hergibt:
 
 - **Nur 90 Tage:** Ältere Umsätze importierst du vor dem Verbinden per Datei.
 - **Kein Verwendungszweck:** Bei Überweisungen steht nur „Überweisung“, die [Vorschläge](bank.md#vorschläge) gehen dort nur nach Betrag. Bei Kartenzahlungen steht der Händler als Gegenseite.
-- **Kein Buchungstag:** Haben nimmt den Tag der Zahlung, bei Karten den der Freigabe; er kann vom Kontoauszug abweichen. Vorgemerkte Kartenzahlungen kommen erst, wenn Vivid sie bucht.
+- **Kein Buchungstag:** Haben nimmt den Tag der Zahlung, bei Karten den der Freigabe; er kann vom Kontoauszug abweichen. Vorgemerkte Kartenzahlungen stehen [grau über der Liste](bank.md#welche-umsätze-abgerufen-werden), bis Vivid sie bucht.
 - **Kein Kontostand:** Haben übernimmt keinen und prüft keine Salden.
 
 Ein Schlüssel gilt höchstens 180 Tage. Ist er abgelaufen, in Vivid gelöscht oder fehlt ihm ein Recht, steht die Verbindung auf **Schlüssel abgelehnt**; mit einem neuen Schlüssel im selben Abschnitt macht Haben dort weiter, wo es aufgehört hat. **Trennen** löscht den Schlüssel in Haben, in Vivid gilt er, bis du ihn dort löschst.

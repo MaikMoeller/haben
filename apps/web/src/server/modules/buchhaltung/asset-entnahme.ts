@@ -35,16 +35,20 @@ export function withdrawalProblem(asset: { disposalDate: string | null; disposal
 export const sameWithdrawal = (a: AssetWithdrawal | null, b: AssetWithdrawal | null): boolean =>
   a === null || b === null ? a === b : a.value === b.value && a.inputVat === b.inputVat;
 
-/** Entnommene Anlagen eines Monats mit Umsatzsteuer: Kz 81 (regelbesteuert) bzw. Kz 48 (Kleinunternehmer), ohne nicht steuerbare */
-export async function assetWithdrawalsForMonth(year: number, month: number, q: Db | Tx = db) {
+/**
+ * Entnommene Anlagen mit Umsatzsteuer: Kz 81 (regelbesteuert) bzw. Kz 48 (Kleinunternehmer), ohne nicht steuerbare; liest das Jahr
+ * einmal, danach je Monat
+ */
+export async function assetWithdrawalsByMonth(year: number, q: Db | Tx = db) {
   const assets = await q.select().from(schema.assets);
   const history = await kleinunternehmerHistory(q);
   const kleinunternehmer = (m: number) => history(lastDayOfMonth(year, m));
-  return assets.flatMap((asset) => {
+  const withdrawals = assets.flatMap((asset) => {
     const withdrawal = withdrawalForYear(asset, year, kleinunternehmer);
-    if (!withdrawal || withdrawal.month !== month || withdrawal.umsatz.steuer === "nichtSteuerbar" || withdrawal.umsatz.base === 0) return [];
-    return [{ assetId: asset.id, name: asset.name, date: withdrawal.date, ...withdrawal.umsatz }];
+    if (!withdrawal || withdrawal.umsatz.steuer === "nichtSteuerbar" || withdrawal.umsatz.base === 0) return [];
+    return [{ month: withdrawal.month, assetId: asset.id, name: asset.name, date: withdrawal.date, ...withdrawal.umsatz }];
   });
+  return (month: number) => withdrawals.filter((w) => w.month === month);
 }
 
 /**

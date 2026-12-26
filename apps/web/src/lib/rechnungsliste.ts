@@ -1,10 +1,27 @@
 import type { InvoiceListStatus } from "@haben/core";
-import { imZeitraum, type ListenZeitraum } from "./listen-zeitraum.ts";
+import { z } from "zod/mini";
+import { listenZipAdresse } from "./listen-zip.ts";
+import { imZeitraum, isoDatum, type ListenZeitraum } from "./listen-zeitraum.ts";
+import { textInAdresse } from "./text-in-adresse.ts";
 
 export const RECHNUNGSFILTER = ["entwurf", "offen", "ueberfaellig", "erledigt"] as const;
 type Filter = (typeof RECHNUNGSFILTER)[number];
 
 export const FILTER_NAME: Record<Filter, string> = { entwurf: "Entwürfe", offen: "Offen", ueberfaellig: "Überfällig", erledigt: "Erledigt" };
+
+/** Filter der Rechnungsliste in der Adresse, für die Seite und die ZIP (#4059) */
+export const rechnungenAuswahl = z.object({
+  suche: z.optional(textInAdresse(z.string())),
+  status: z.optional(z.enum(RECHNUNGSFILTER)),
+  von: z.optional(isoDatum),
+  bis: z.optional(isoDatum),
+  /** Id eines Markenprofils (#245); eine unbekannte filtert nicht */
+  marke: z.optional(z.uuid()),
+});
+export type RechnungenAuswahl = z.infer<typeof rechnungenAuswahl>;
+
+export const rechnungenZipAdresse = ({ suche, status, von, bis, marke }: RechnungenAuswahl) =>
+  listenZipAdresse("/api/rechnungen-zip", { suche, status, von, bis, marke });
 
 const GRUPPEN: Record<Filter, readonly InvoiceListStatus[]> = {
   entwurf: ["entwurf"],

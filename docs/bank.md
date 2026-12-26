@@ -66,6 +66,10 @@ Was auf deiner Installation nicht eingerichtet ist, steht ausgegraut mit dem, wa
 
 Danach ruft Haben jede Verbindung einmal täglich ab, im Hintergrund und ohne dass du angemeldet sein musst. **Jetzt abrufen** holt die Umsätze sofort; mit eigenem Recht startet auch ein [KI-Assistent](ki-assistenten.md#bankabgleich-im-gespräch) den Abruf.
 
+Je Bankverbindung läuft immer nur ein Abruf. Läuft schon einer oder wartet der einer anderen Person auf die Freigabe der Bank, sagt dir **Jetzt abrufen** das, und der tägliche Abruf versucht es beim nächsten stündlichen Lauf wieder. Wartet dein eigener, beendet **Jetzt abrufen** ihn und beginnt neu.
+
+**Zugang ändern** bei FinTS geht auch, während der tägliche Abruf oder der einer anderen Person läuft, und meldet sich dabei selbst bei der Bank an. Einen Abruf, der noch auf eine Freigabe wartet, beendet es.
+
 Die Wahl der Konten änderst du ohne neue Anmeldung unter **Verbindungen** mit **⋯ › Konten wählen …**.
 
 - Ein abgewähltes Konto ruft Haben nicht mehr ab, seine Umsätze bleiben.
@@ -84,7 +88,11 @@ Die Freigabe gilt nach PSD2 höchstens 180 Tage, bei manchen Banken weniger; das
 - **Konto schon per Datei importiert:** Der erste Abruf beginnt am Tag nach dem letzten vorhandenen Umsatz, höchstens aber heute ([Datei und Abruf mischen](#datei-und-abruf-mischen)); Umsätze mit einem Datum nach heute meldet der Dateiimport als Hinweis. Lehnt die Bank diesen Zeitraum ab, meldet Haben einen Fehler, statt eine Lücke zu lassen.
 - **Folgeabrufe** beginnen sieben Tage vor dem letzten Abruf, damit spät gebuchte Umsätze ankommen; schon abgerufene erkennt Haben wieder. Eine Datei verschiebt den Beginn nur, wenn sie lückenlos an den letzten Abruf anschließt ([Datei und Abruf mischen](#datei-und-abruf-mischen)).
 - **Zustimmung erneuert:** Der Abruf macht dort weiter, wo er aufgehört hat; **Umsätze abrufen ab** gilt nur für Konten, die noch nie abgerufen wurden.
-- **Vorgemerkte Umsätze** kommen erst, wenn die Bank sie bucht; stornierte und abgelehnte nie.
+- **Vorgemerkte Umsätze** stehen grau über der Liste, soweit die Bank sie nennt, mit dem Stand des letzten Abrufs. Du kannst sie suchen und nach Zeitraum filtern, aber nicht zuordnen; in Kontostand, Auswertungen und Bankdateien des Exports fehlen sie. Jeder Abruf ersetzt sie: Was die Bank bucht, wird ein normaler Umsatz, was sie verwirft, verschwindet.
+- **Vorgemerktes kann fehlen:** Über FinTS nennt es nur eine Bank, die CAMT schickt. Läuft die Zustimmung ab oder lehnt die Bank den Zugang ab, entfernt Haben es bis zum nächsten gelungenen Abruf. Bei FinTS genügt dafür ein abgelehnter Abruf oder eine TAN beim Abruf im Hintergrund oder durch den KI-Assistenten. Wechselst du den Anbieter des Abrufs, fehlt es bis zum ersten gelungenen Abruf. Eine ältere Vormerkung kann bis zur Buchung fehlen, wenn die Bank auch Vorgemerktes auf den abgefragten Zeitraum beschränkt.
+- **Vorgemerktes und Dateien:** Importierst du bei bestehender Verbindung eine Datei mit dem gebuchten Umsatz, steht er bis zum nächsten Abruf doppelt da, gebucht und vorgemerkt.
+- **Vorgemerktes im Änderungsprotokoll:** Dort stehen Konto, Tag, Betrag und Zeitpunkt, auch wenn die Bank den Umsatz verwirft. Gegenseite, IBAN und Zweck speichert das Protokoll nicht.
+- **Stornierte und abgelehnte Umsätze** kommen nie.
 - **Kontostand:** der gebuchte Saldo der Bank, nie der verfügbare mit Vormerkungen oder Kreditlinie.
 - **Nicht abgerufen** werden Konten ohne IBAN, etwa Kreditkarten, und Konten in Fremdwährung, weil Haben nur in Euro bucht.
 
@@ -323,6 +331,8 @@ Ab zwei Konten zeigt die erste Kachel, **Alle Konten**, die Umsätze aller Konte
 - **Filter:** Der Knopf nennt, was gilt, und die Zahl der Treffer („Offen · 9“). **Offen**, **Zugeordnet** (auch verrechnete), **Mit Vorschlag** und **Alle** schränken nach Status ein. Dazu zeigen **Zugänge** und **Abgänge** nur positive bzw. negative Beträge, **Duplikatsverdacht** nur Umsätze mit offenem [Dublettenverdacht](#dubletten), **Ohne Auszug** nur Umsätze, die auf keinem [Kontoauszug](bank-kontoauszuege.md) stehen; ein zweiter Klick hebt sie auf.
 - **Kalender** grenzt nach Buchungsdatum ein, wie bei den [Belegen](belege.md#liste-und-status).
 
+[Vorgemerkte Umsätze](#welche-umsätze-abgerufen-werden) stehen unabhängig von der Sortierung oben. Sie zählen nicht in der Zahl am Filter, und die Schnellsuche findet sie nicht.
+
 Es stehen höchstens 500 Treffer da; die Zahl am Filter nennt alle. Passt nichts, führt **Filter zurücksetzen** zurück zu **Offen**.
 
 Wählst du einen anderen Umsatz, lädt Haben nur dessen Details; die Liste bleibt stehen. Bis sie da sind, steht rechts noch der vorige Umsatz; ändern lässt er sich solange nicht. Liste und Details lädt die Seite nach jeder Änderung auf ihr neu (Zuordnung, Aufheben, Verrechnen, Dublette), nach **Jetzt abrufen** und nach einem Import. Umsätze aus dem täglichen Hintergrundabruf erscheinen beim nächsten Laden der Liste, etwa wenn du den Filter oder die Sortierung änderst.
@@ -338,6 +348,7 @@ Die Spaltenköpfe sortieren die Liste; ohne Auswahl steht der neueste Umsatz obe
 | Beleg fehlt | Ausgabe ohne Zuordnung und ohne Vorschlag. |
 | Offen | Eingang ohne Zuordnung und ohne Vorschlag. |
 | Zugeordnet | Der ganze Betrag ist zugeordnet. |
+| Vorgemerkt | Von der Bank angekündigt, noch nicht gebucht: nur zur Ansicht, nichts zu tun. |
 | Verrechnet | Mit einem gegenläufigen Umsatz verrechnet, ohne Buchung (siehe [Gegenläufige Umsätze verrechnen](#gegenläufige-umsätze-verrechnen)). |
 | Privat | Auf einem privaten Konto als kein Betriebsvorgang gekennzeichnet (siehe [Umsätze ohne Buchungsart](#privates-konto-umsätze-ohne-buchungsart)). |
 
@@ -580,7 +591,7 @@ Greift keine der Regeln oben, schlägt Haben die Buchungsart vor, mit der du fr�
 So gelernt werden:
 
 - Kontoführung und Bankgebühren, Privat, Spenden, Mahngebühren und Verzugszinsen (vom Kunden und an Lieferanten) und Zinserträge;
-- [Einnahmen und Ausgaben auf eine Kategorie](#auf-eine-kategorie-buchen), jede Kategorie und jeder Steuersatz für sich, auch mit eigenem Aufwandskonto: Hast du die Aufladungen beim Kiosk zweimal als Telefon gebucht, steht beim dritten Mal „Ausgabe: Telefon (4920)“ (SKR03; in SKR04 „Telefon (6805)“) als Vorschlag da. Eine Kategorie, die am Tag des Umsatzes nicht buchbar wäre, schlägt Haben nicht vor.
+- [Einnahmen und Ausgaben auf eine Kategorie](#auf-eine-kategorie-buchen), jede Kategorie und jeder Steuersatz für sich, auch mit eigenem Aufwandskonto: Hast du die Gebühr eines Anbieters zweimal als Telefon gebucht, steht beim dritten Mal „Ausgabe: Telefon (4920)“ (SKR03; in SKR04 „Telefon (6805)“) als Vorschlag da. Eine Kategorie, die am Tag des Umsatzes nicht buchbar wäre, schlägt Haben nicht vor.
 
 Nie gelernt werden Geldtransit, alles mit dem Finanzamt, Lohn, Sozialversicherung, Steuerzahlungen und Darlehen.
 
@@ -625,12 +636,11 @@ Im Journal steht als Buchungstext die Gegenseite mit der Art, etwa „Finanzamt 
 
 Zahlst du ein Guthaben ein, das erst später über eine Rechnung verbraucht wird, etwa beim Mobilfunk- oder Hosting-Anbieter, gibt es beim Mehrzweck-Gutschein für die Aufladung selbst keine Rechnung. Dann ordnest du den Umsatz als **Aufladung Guthaben** zu und wählst die Ausgabe-**Kategorie**.
 
-Gebucht wird das Konto der Kategorie gegen die Bank, ohne Vorsteuer und ohne Beleg; im Einzelunternehmen ist die Aufladung im Monat der Zahlung Betriebsausgabe (§ 11 Abs. 2 EStG). Die Aufladung trägt keine Umsatzsteuer (§ 3 Abs. 15 UStG); ein Einzweck-Gutschein ist dagegen schon eine Leistung mit Rechnung (§ 3 Abs. 14 UStG) und geht über [Belege](belege.md).
+Gebucht wird das Konto der Kategorie gegen die Bank, ohne Vorsteuer und ohne Beleg; im Einzelunternehmen ist die Aufladung im Monat der Zahlung Betriebsausgabe (§ 11 Abs. 2 EStG). Die Aufladung trägt keine Umsatzsteuer (§ 3 Abs. 15 UStG); ein Einzweck-Gutschein ist dagegen schon eine Leistung mit Rechnung (§ 3 Abs. 14 UStG) und geht über [Belege](belege.md). Faustregel: Gibt es zur Zahlung selbst eine Rechnung mit Umsatzsteuer, buchst du den Beleg, sonst die Aufladung. Die Einordnung im Einzelfall mit Steuerberatung abstimmen.
 
-> [!WARNING]
-> Buche die spätere Rechnung über den Verbrauch des Guthabens nicht zusätzlich als Beleg: Den verrechneten Teil kann Haben noch nicht buchen, und sobald du ihn mit einer Zahlung ausgleichst, zählt die EÜR den Aufwand doppelt. Die Vorsteuer dieser Rechnung bleibt so vorerst ungenutzt.
+Die spätere Rechnung über den Verbrauch buchst du als Beleg und [verrechnest sie dort mit der Aufladung](belege-bezahlen.md#mit-einer-aufladung-verrechnen) ([#1908](https://github.com/Speicherstadt/haben/issues/1908)). Erst sie bringt die Vorsteuer. Eine verrechnete Aufladung hebst du erst auf, wenn die Verrechnung aufgehoben ist.
 
-In GmbH und UG gibt es die Aufladung nicht: Dort bleibt der gezahlte Betrag bis zur Rechnung ein Vermögensgegenstand (§ 246 Abs. 1 Satz 1 HGB).
+In GmbH und UG gibt es die Aufladung nicht: Dort bleibt der gezahlte Betrag bis zur Rechnung ein Vermögensgegenstand (§ 246 Abs. 1 Satz 1 HGB). Dasselbe gilt im [bilanzierenden Einzelunternehmen](einzelunternehmen-bilanz.md): Nutze sie dort nicht, auch die Verrechnung gibt es nicht.
 
 ### Überzahlung eines Kunden
 

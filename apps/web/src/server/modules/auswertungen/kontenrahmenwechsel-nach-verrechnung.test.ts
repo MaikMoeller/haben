@@ -9,15 +9,7 @@ import { neuerSatz } from "./test-neuer-satz.ts";
  */
 describe.skipIf(!testDatabaseUrl)("EÜR nach einer Verrechnung über den Jahreswechsel (Postgres, #3862)", () => {
   const u = umgebung();
-  const { beleg, zahle } = neuerSatz(u);
-
-  async function einnahmen(year: number) {
-    const euer = await u.reports.euerForYear(year);
-    return Object.fromEntries(euer.einnahmen.filter((z) => z.amount !== 0).map((z) => [z.key, z.amount]));
-  }
-
-  const verrechne = async (invoiceId: string, counterInvoiceId: string, amount: number, date: string) =>
-    (await u.invoices.settleInvoices(actor, { invoiceId, counterInvoiceId, amount, date, note: "Rechnung berichtigt" })).ids[0]!;
+  const { beleg, verrechne, zahle, einnahmen } = neuerSatz(u);
 
   const ZWEITE_7: Zeile[] = [
     { netto: -10_000, satz: 1900 },

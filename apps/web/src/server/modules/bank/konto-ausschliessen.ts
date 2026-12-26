@@ -3,6 +3,7 @@ import { type Db, db, schema, type Tx } from "../../db/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { abrufInsKonto, abrufZielBehalten } from "./abruf-bindung.ts";
 import { BankError } from "./bank-error.ts";
+import { verwaisteVormerkungenLoeschen } from "./vormerkungen.ts";
 
 /**
  * Fremdes Bankkonto ausschließen (#462). Zu einem Bankzugang gehören manchmal Konten, die nicht zu dieser Firma gehören
@@ -85,6 +86,7 @@ export async function excludeAccount(actor: string, accountId: string): Promise<
       }
       throw error;
     }
+    await verwaisteVormerkungenLoeschen(tx);
   });
 }
 

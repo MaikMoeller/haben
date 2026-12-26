@@ -107,7 +107,7 @@ export function useKontoAbruf(
   async function alleAbrufen() {
     fintsZustand.setAlleLaeuft(true);
     try {
-      for (const c of data.sync.connections.filter((c) => c.status === "aktiv")) await eb.abrufen(c);
+      await eb.alleAbrufen();
       for (const v of data.zahlungsdienstleister.verbindungen) await psp.abrufen(v);
       await fints.alleAbrufen();
     } finally {

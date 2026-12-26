@@ -47,6 +47,7 @@ Haben rechnet die EÜR nach § 4 Abs. 3 EStG: Es zählt, wann Geld fließt, nich
 | Bankumsatz „Steuerzahlung oder Erstattung“ | Buchungstag | je nach Steuerart und Teil ([Steuerzahlungen](bank-steuern-darlehen.md#steuerzahlungen)); Gewerbesteuer nur nachrichtlich, private Steuern gar nicht |
 | Bankumsatz „Einnahme oder Ausgabe (Kategorie, Steuersatz)“ | Buchungstag | Einnahme netto und vereinnahmte Umsatzsteuer; Ausgabe brutto in der Kategorie ([Auf eine Kategorie buchen](bank.md#auf-eine-kategorie-buchen)) |
 | Bankumsatz „Aufladung Guthaben“ | Buchungstag | Ausgabe brutto in der Kategorie, ohne Vorsteuer ([Aufladung eines Guthabens](bank.md#aufladung-eines-guthabens)) |
+| Beleg, mit einer Aufladung verrechnet | Tag der Aufrechnung | Ausgabe und Vorsteuer wie bei einer Zahlung des Belegs; die Kategorie der Aufladung sinkt um den verrechneten Betrag ([Mit einer Aufladung verrechnen](belege-bezahlen.md#mit-einer-aufladung-verrechnen)) |
 | Bankumsatz „Darlehen“ | Buchungstag | Zinsen und Gebühren als „Schuldzinsen zur Finanzierung von Anlagevermögen“ bzw. „Übrige Schuldzinsen“; Auszahlung und Tilgung zählen nicht ([Darlehen](bank-steuern-darlehen.md#darlehen)) |
 | Bankumsatz „Überzahlung eines Kunden“ oder „Rückzahlung einer Überzahlung“ | Buchungstag | zählt nicht ([Überzahlung eines Kunden](bank.md#überzahlung-eines-kunden)) |
 | Bankumsatz „Lohn/Gehalt an Mitarbeiter“, „Lohnsteuer-Anmeldung (Zahlung oder Erstattung)“ oder „SV-Beiträge an Krankenkasse oder Minijob-Zentrale“ | Buchungstag | Löhne und Gehälter einschließlich Lohnsteuer und Sozialversicherung; eine Rückzahlung mindert sie ([Lohn](lohn.md#buchung)) |
@@ -97,7 +98,7 @@ Eine Erstattung aus der Voranmeldung für Dezember, Zahlungen ohne Bezug auf ein
 
 ### Bruttomethode
 
-Wie in der Anlage EÜR ist die vereinnahmte Umsatzsteuer eine Betriebseinnahme. Gezahlte Vorsteuer und die an das Finanzamt gezahlte Umsatzsteuer sind Betriebsausgaben, eine Erstattung vom Finanzamt ist wieder Einnahme. Ob du Ist- oder Soll-Versteuerung eingestellt hast, ändert an der EÜR nichts; das betrifft nur die [Umsatzsteuer-Voranmeldung](umsatzsteuer.md). Nicht abziehbare Steuer gehört zum Aufwand oder zu den Anschaffungskosten; nur der [abziehbare Anteil](belege.md#anteiliger-vorsteuerabzug) steht unter den Vorsteuerbeträgen.
+Wie in der Anlage EÜR ist die vereinnahmte Umsatzsteuer eine Betriebseinnahme. Gezahlte Vorsteuer und die an das Finanzamt gezahlte Umsatzsteuer sind Betriebsausgaben, eine Erstattung vom Finanzamt ist wieder Einnahme. Ob du Ist- oder Soll-Versteuerung eingestellt hast, ändert nicht, wann die EÜR eine Zahlung zählt; das betrifft nur die [Umsatzsteuer-Voranmeldung](umsatzsteuer.md) und bei [Korrektur und Skonto](#korrektur-und-skonto-zu-einer-rechnung) die Aufteilung der Einnahmen. Nicht abziehbare Steuer gehört zum Aufwand oder zu den Anschaffungskosten; nur der [abziehbare Anteil](belege.md#anteiliger-vorsteuerabzug) steht unter den Vorsteuerbeträgen.
 
 Die Tabelle „Einnahmen-Überschuss-Rechnung“ zeigt Betriebseinnahmen, Betriebsausgaben (je Belegkategorie und Pauschale eine Zeile, bei der Bewirtung nur der abziehbare Teil von 70 %, ohne nicht abziehbare Geschenke) und Gewinn bzw. Verlust, jeweils nur Zeilen mit Betrag. Darunter stehen nachrichtlich die nicht abziehbaren 30 % der Bewirtung, die nicht abziehbaren Geschenke über 50 € (mit Umsatzsteuer) und die nicht abziehbare Gewerbesteuer samt Nebenleistungen; Gewinn und Summen ändern sich dadurch nicht. Belege ohne gültige Kategorie landen unter „Sonstiger Aufwand“; welche Kategorie auf welches Konto geht, steht in [Buchhaltung in Haben](buchhaltung.md#kontenrahmen).
 
@@ -110,6 +111,23 @@ Wohin Einnahmen ohne gesonderte Umsatzsteuer gehören ([Amtliche Anleitung EÜR 
 | Regelbesteuerung: umsatzsteuerfrei, nicht steuerbar, Reverse Charge | 16 |
 | Leistung aus einem Jahr vor dem Wechsel zur Kleinunternehmerregelung, auch wenn du sie danach als Kleinunternehmer bezahlt bekommst | 15 und 17, ohne Umsatzsteuer 16 |
 | Verkauf oder Entnahme einer Anlage | 19 |
+
+### Korrektur und Skonto zu einer Rechnung
+
+Hat eine Rechnung eine Korrektur und dazu ein Skonto oder einen Forderungsausfall, auch einen wieder aufgehobenen, teilt die EÜR ihre Einnahmen so auf Netto und Umsatzsteuer auf wie die Voranmeldung:
+
+- **Ist:** Die Voranmeldung meldet die Zahlungen, die EÜR teilt jede genauso auf.
+- **Soll:** Die Voranmeldung meldet Rechnung, Korrektur und [Ausbuchung](rechnungen-korrigieren.md#ausbuchen). Eine Zahlung vor der [Verrechnung](rechnungen-korrigieren.md#verrechnen-ohne-zahlung) ist dagegen noch nach der ganzen Rechnung aufgeteilt, auch auf die zurückgenommene Position. Den Unterschied berichtigt Haben an dem Tag, an dem die Rechnung erledigt ist, etwa durch die Verrechnung. Liegt er in einem späteren Jahr als die Zahlung, bleibt das Jahr der Zahlung, wie es war.
+
+Beispiel bei Soll: Rechnung über 1.000,00 € zu 19 % und 100,00 € zu 7 % netto, darauf 595,00 € bezahlt. Eine Korrektur nimmt die 100,00 € zurück, der Rest von 595,00 € fällt aus, danach verrechnest du beide.
+
+| | Netto | Umsatzsteuer |
+| --- | --- | --- |
+| Zahlung von 595,00 € | 504,63 € | 90,37 € |
+| Berichtigung am Tag der Verrechnung | −4,63 € | 4,63 € |
+| Einnahmen wie in der Voranmeldung | 500,00 € | 95,00 € |
+
+Die Summe der Einnahmen und der Gewinn ändern sich dadurch nicht.
 
 ### Steuerkonten im übernommenen Journal
 
@@ -251,6 +269,7 @@ Die Auswertung ist eine Vorschau und ersetzt nicht die Anlage EÜR. Bekannte Lü
 
 - Die Auswertung nennt keine Zeilennummern der Anlage EÜR; die ordnet Haben unter [Jahreserklärungen](jahreserklaerung.md#anlage-eür) zu.
 - Bei Regelbesteuerten landen Umsätze zu 0 %, Reverse Charge, Drittland und steuerfreie Umsätze gemeinsam unter „Umsatzsteuerfreie und nicht steuerbare Betriebseinnahmen“.
+- Bei Soll teilt die EÜR eine Zahlung, die vor der Verrechnung mit einer Korrektur kam, ohne Skonto oder Forderungsausfall weiter nach der ganzen Rechnung auf, anders als die Voranmeldung. Summe der Einnahmen und Gewinn stimmen.
 - Bei GmbH und UG zählt eine übernommene Buchung ohne Forderung oder Verbindlichkeit mit ihrem Datum, auch eine Abschlussbuchung ohne Zahlung wie eine Rückstellung.
 - Private Kfz-Nutzung rechnet Haben nur nach der 1-%-Regel ([Anlagen](anlagen.md)), ein Fahrtenbuch fehlt. Für das häusliche Arbeitszimmer gibt es die Jahrespauschale und die Kategorie `arbeitszimmer` ([Pauschalen](pauschalen.md#arbeitszimmer-jahrespauschale)); ob es den Mittelpunkt deiner Arbeit bildet, prüft Haben nicht.
 

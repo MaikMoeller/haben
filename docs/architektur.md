@@ -83,7 +83,7 @@ Die Browser-Erweiterung „Haben für Mein ELSTER“ (Manifest V3): Sie trägt W
 
 ### apps/firmenportal
 
-Das Firmenportal über den Instanzen der eigenen Firmen (#504), ein eigener Container ohne Datenbank. Es meldet über OpenID Connect an (`openid-client`, Authorization Code mit PKCE), zeigt die Firmen aus `PORTAL_FIRMEN`, in deren Inhaber-Gruppe die Person ist, und leitet zur Anmeldung der Instanz weiter. Die Regeln für Firmen und Gruppen teilt es mit Haben über `packages/core/src/firmen.ts`. Sitzung, Abmelden, CSP und Begrenzung stehen in den Kommentaren unter `apps/firmenportal/src/`; die Einrichtung unter [Single Sign-on](installation-sso.md).
+Das Firmenportal über den Instanzen der eigenen Firmen (#504), ein eigener Container ohne Datenbank. Es meldet über OpenID Connect an (`openid-client`, Authorization Code mit PKCE), zeigt die Firmen aus `PORTAL_FIRMEN` oder `PORTAL_FIRMEN_FILE`, in deren Inhaber-Gruppe die Person ist, und leitet zur Anmeldung der Instanz weiter. Die Regeln für Firmen und Gruppen teilt es mit Haben über `packages/core/src/firmen.ts`. Sitzung, Abmelden, CSP und Begrenzung stehen in den Kommentaren unter `apps/firmenportal/src/`; die Einrichtung unter [Firmenportal](installation-instanzen.md#firmenportal).
 
 ### apps/web
 
@@ -106,7 +106,7 @@ Die Dienste liegen in `apps/web/src/server/modules/`, ein Ordner je Fachbereich.
 
 | Modul | Aufgabe |
 | --- | --- |
-| `zugang` | Zugänge anderer Personen: Einladungen, Links für ein neues Passwort, Konten mit Rolle sperren und entfernen |
+| `zugang` | Zugänge anderer Personen: Einladungen, Links für ein neues Passwort, Konten mit Rolle sperren und entfernen; dazu die Karten der Übersicht je Benutzer |
 | `eigene-seiten` | Eigene Menüeinträge, die eine Seite außerhalb von Haben zeigen, mit Prüfung der Adresse |
 | `abrufprotokoll` | Verlauf der Abrufe von Banken und Zahlungsdienstleistern, Stores, Marktplätzen und Wechselkursen: je Lauf eine Zeile, nur anhängbar (#2874) |
 | `tags` | Tags anlegen, umbenennen, zusammenführen und löschen, ihre Zuordnung an Kontakten, der Filter danach und die Übernahme aus einem Umzug (#2377) |
@@ -134,9 +134,9 @@ Die Dienste liegen in `apps/web/src/server/modules/`, ein Ordner je Fachbereich.
 | `jahreserklaerung` | Umsatzsteuererklärung, Anlage EÜR, Gewinn für die Einkommensteuer, Erklärungen und E-Bilanz für GmbH und UG, Hinterlegung, Werte für Mein ELSTER |
 | `umstellung` | Prüfung beim Update auf das Journal als einzige Quelle (#1116) |
 | `finanzamt` | Postfach und Bescheide, Fristen und Erinnerungen |
-| `liquiditaet` | Liquiditätsvorschau (#1381), je Quelle ein Adapter, und Steuer-Rücklage (#1629); schreibt nur die wöchentliche Momentaufnahme |
+| `liquiditaet` | Liquiditätsvorschau (#1381), je Quelle ein Adapter, und Steuer-Rücklage (#1629); schreibt nur Planposten (#2760) und die wöchentliche Momentaufnahme |
 | `verfahrensdoku` | Angaben zum Betrieb und die [Verfahrensdokumentation](verfahrensdokumentation.md) aus dem Stand der Instanz |
-| `archiv` | Jahresarchiv mit `index.xml` als Download oder für alle Jahre mit [`haben export`](installation-instanzen.md#alle-jahre-exportieren), Umzüge mit gemeinsamem Kern (`umzug-*`) und Originalbelegen (`legacy-store`), DATEV-Eröffnung und -Abschluss |
+| `archiv` | Jahresarchiv mit `index.xml` als Download oder für alle Jahre mit [`haben export`](installation-instanzen.md#alle-jahre-exportieren), gefilterte Rechnungs- und Beleglisten als ZIP, Umzüge mit gemeinsamem Kern (`umzug-*`) und Originalbelegen (`legacy-store`), DATEV-Eröffnung und -Abschluss |
 | `datenimport` | CSV-Import und der geprüfte Belegimport per Betreiber-CLI ([Belegimport](belegimport.md)) |
 | `instanzwechsel` | Einstellungen und Stammdaten in eine neue Instanz übernehmen (#488) |
 | `stores`, `amazon`, `etsy` | Abruf der Finanzberichte von Google Play und App Store, Amazon und Etsy |
@@ -213,6 +213,8 @@ Die Reihenfolge der Sperren steht unter [Hauptbuch und Transaktionen](#hauptbuch
     - Kann eine spätere Rechnungszahlung die IBAN eines Kunden ergänzen, sperrt Haben nach den Rechnungen auch die betroffenen Kontakte nach ID (`FOR NO KEY UPDATE`).
     - Bei Aufteilungen und ihrer Aufhebung folgen die Umsatzsteuer-Voranmeldungen, die Darlehen und die ursprünglichen Überzahlungen, jeweils nach ID. Beim Buchen sperrt Haben danach bei Bedarf die Lohnzahlungen (`haben.lohnzahlung`) und zuletzt die Steuerrückstellung (`haben.steuerrueckstellung`), noch vor dem ersten Teil. Haben bucht die Teile in Eingabereihenfolge und ermittelt offene Beträge erst beim jeweiligen Teil.
     - Storno und Privatkennzeichnung prüfen erst in einer zweiten Abfrage, ob der Umsatz noch offen ist. Das Storno prüft dabei auch die Privatkennzeichnung. So sehen sie auch Änderungen, die während des Wartens auf die Umsatzsperre abgeschlossen wurden.
+    - Wer an vorhandene Kontakte Debitoren oder Kreditoren vergibt (DATEV-Export, DATEV-Stammdaten, Umzug), sperrt mit `lockLedgerAccounts` erst alle diese Kontakte nach ID (`FOR NO KEY UPDATE`), dann die Firmenzeile. `updateContact` hält seinen Kontakt schon und nimmt die Firmenzeile danach.
+    - Verbindet jemand eine Bank oder wählt Konten, sperrt `verbindungenSperren` zuerst alle Bankverbindungen: Dabei kann ein Konto neu entstehen und ein anderes aus einer bestehenden Verbindung fallen.
 - **Webhooks.** `melden` nimmt die Hash-Kette, bevor es die Webhooks sperrt, auch wenn die Aktion noch nichts Protokolliertes geschrieben hat. Deshalb nimmt auch das Löschen eines Webhooks die Kette vor seiner Zeile.
 
 ### Bankumsatz zuordnen
@@ -360,7 +362,7 @@ Außerhalb des Timers laufen als Promise im Serverprozess:
 Was gesperrt ist und was die Prüfung meldet, steht für Nutzer und Prüfer unter [GoBD: Unveränderbarkeit](buchhaltung.md#gobd-unveränderbarkeit-in-der-datenbank); welche Tabelle welche Schutzklasse hat, unter [Datenmodell](architektur-datenmodell.md). Hier die Technik:
 
 - **Sperren als Trigger.** Festschreibung, nur anhängbare Tabellen, Nummernkreise und die Sperren der Firmendaten stehen als Trigger in Postgres (`apps/web/drizzle/0001_festschreibung.sql` und die `*_trigger.sql`), nicht nur im Code. Zeilen-Trigger feuern bei `TRUNCATE` nicht; deshalb hat jede geschützte Tabelle und jede, deren Löschen das Audit-Log aufzeichnet, einen eigenen Trigger vor `TRUNCATE` (`truncate.test.ts` prüft die Liste am Katalog). Die Firmendaten sperren zusätzlich `DELETE` ab der ersten Buchung, damit Löschen und neu Anlegen nicht an den Sperren vorbeigeht.
-- **Audit-Log.** Trigger schreiben jede Änderung an den wichtigen Tabellen mit altem und neuem Wert als JSON in `audit_log`, mit dem Akteur aus `haben.actor`, den `withActor` (`server/db/actor.ts`) in jeder schreibenden Transaktion setzt. Binärdaten, große Nachrichten und `ciphertext` bleiben draußen; bei nur anhängbaren Tabellen steht stattdessen ihr SHA-256 unter `omitted_sha256`.
+- **Audit-Log.** Trigger schreiben jede Änderung an den wichtigen Tabellen mit altem und neuem Wert als JSON in `audit_log`, mit dem Akteur aus `haben.actor`, den `withActor` (`server/db/actor.ts`) in jeder schreibenden Transaktion setzt. Binärdaten, große Nachrichten, `ciphertext` und von [vorgemerkten Umsätzen](bank.md#welche-umsätze-abgerufen-werden) Gegenseite, IBAN und Zweck bleiben draußen; bei nur anhängbaren Tabellen steht stattdessen ihr SHA-256 unter `omitted_sha256`.
 - **Hash-Kette.** Jeder Eintrag bekommt eine lückenlose Nummer `seq`, `prev_hash` und `row_hash` = SHA-256(`prev_hash` ‖ Inhalt), berechnet in Postgres (`0063_hash_kette_trigger.sql`), damit der Hash nicht von einer Nachbildung des JSON in TypeScript abhängt. Ab dem ersten Eintrag hält die Transaktion die Sperre der Kette bis zum Commit (Advisory Lock); unter `REPEATABLE READ` und `SERIALIZABLE` lehnt der Trigger ab. Den Kopf hält die einzeilige Tabelle `audit_chain`.
 - **Siegel.**
   - Beim Festschreiben baut eine Dokumentfunktion je Art und Format (`haben_doc_<art>_<format>`) aus dem Datensatz und seinen abhängigen Zeilen ein Dokument, einen JSON-Text mit festen Feldnamen. Ein Trigger legt ihn in `seal_documents` ab und in `seals` den SHA-256 darüber, mit seinem Format (`seal_formats`). Nur anhängbare Zeilen mit eigenem Siegel bekommen es beim Anlegen.

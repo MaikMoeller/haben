@@ -7,6 +7,7 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { bankverbindungProblem } from "./bankverbindungen.ts";
 import type { Belegtexte } from "./belegtexte.ts";
+import { lockContacts } from "./contact-sperre.ts";
 import type { MarkenVersand } from "./markenprofil-versand.ts";
 import { MarkenprofilError, profilBedingung, profilZumSchreiben } from "./markenprofil-zeile.ts";
 
@@ -255,6 +256,12 @@ export async function markenprofilLoeschen(actor: string, id: string): Promise<v
     const [row] = await tx.select({ isDefault: profiles.isDefault }).from(profiles).where(eq(profiles.id, id));
     if (!row) return;
     if (row.isDefault) throw new MarkenprofilError("Das Standardprofil lässt sich nicht löschen. Wähle zuerst ein anderes als Standard.");
+    // Das Löschen ändert auch die Kontakte mit diesem Profil, aber erst nach den Textbausteinen (#4049)
+    const kontakte = await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.letterheadProfileId, id));
+    await lockContacts(
+      tx,
+      kontakte.map((k) => k.id),
+    );
     await tx
       .update(schema.textBlocks)
       .set({ standardFuer: null, letterheadProfileId: null, updatedAt: new Date() })

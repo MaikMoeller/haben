@@ -1,7 +1,7 @@
-import { finalAbschlaege as abschlaegeOf, formatCurrency, TAX_TREATMENTS } from "@haben/core";
+import { finalAbschlaege, formatCurrency, TAX_TREATMENTS } from "@haben/core";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Icon } from "../../../components/Icon.tsx";
 import { AttachmentNames } from "../../../components/AttachmentNames.tsx";
 import { InvoiceAttachments } from "../../../components/InvoiceAttachments.tsx";
@@ -28,7 +28,7 @@ export type Detail = Awaited<ReturnType<typeof getQuoteDetail>>;
 export function FinalQuote({ data }: { data: Detail }) {
   const { quote, invoice, billing } = data;
   /** Festgeschriebene, nicht stornierte Abschläge: erst dann ergibt eine Schlussrechnung Sinn */
-  const finalAbschlaege = abschlaegeOf(billing);
+  const canSchluss = finalAbschlaege(billing).length > 0;
   const router = useRouter();
   const navigate = useNavigate();
   const decide = useServerFn(decideQuote);
@@ -38,6 +38,9 @@ export function FinalQuote({ data }: { data: Detail }) {
   const { busy, notice, run } = useAction();
   const schreiben = useBereichAktiv("rechnungserstellung");
   const lieferscheine = useBereichAktiv("/lieferscheine");
+  // Kopf und Zahlungsplan bieten dieselben Rechnungen an (#4047). Rechnungen zu einer Auftragsbestätigung (#2828): Das
+  // Angebot rechnet nicht mehr selbst ab, die Knöpfe fehlen
+  const canBill = schreiben && quote.decision !== "abgelehnt" && !invoice && !quote.replacedBy && !data.confirmationInvoice;
   // Auswahl optionaler und alternativer Positionen; fest, sobald eine Rechnung zum Angebot festgeschrieben ist
   const hasChoices = data.lines.some((l) => l.kind !== null);
   const choicesLocked = billing.some((b) => b.status === "final" && !b.cancelled);
@@ -79,7 +82,7 @@ export function FinalQuote({ data }: { data: Detail }) {
       <div className="grid-main">
         <PdfVorschau src={`/api/angebot/${quote.id}`} title={`PDF des Angebots ${quote.number}`} />
         <div className="stack">
-          <AnswerCard data={data} finalAbschlaege={finalAbschlaege} busy={busy} setDecision={setDecision} onInvoice={onInvoice} />
+          <AnswerCard data={data} canBill={canBill} canSchluss={canSchluss} busy={busy} setDecision={setDecision} onInvoice={onInvoice} />
 
           {hasChoices && (
             <>
@@ -105,7 +108,8 @@ export function FinalQuote({ data }: { data: Detail }) {
               plan={data.plan}
               currency={quote.currency}
               taxed={TAX_TREATMENTS[quote.taxTreatment].showsVat}
-              canBill={schreiben && quote.decision !== "abgelehnt" && !invoice && !quote.replacedBy}
+              canBill={canBill}
+              canSchluss={canSchluss}
               busy={busy}
               onAbschlag={(row) => void onPlanRow(row)}
               onSchluss={() => void onInvoice("schluss")}
@@ -121,7 +125,7 @@ export function FinalQuote({ data }: { data: Detail }) {
 
           <InvoiceAttachments kind="angebot" ownerId={quote.id} attachments={data.attachments} editable={false} />
 
-          <MailCard quote={quote} mails={data.mails} />
+          <MailCard quote={quote} mails={data.mails} canRemind={data.canRemind} />
 
           <div className="banner banner-info">
             <Icon name="info" />
@@ -180,11 +184,20 @@ function FactsCard({ quote }: { quote: Detail["quote"] }) {
   );
 }
 
-/** Versandhistorie und Formular zum (erneuten) Versenden des Angebots */
-function MailCard({ quote, mails }: { quote: Detail["quote"]; mails: Detail["mails"] }) {
+/** Versandhistorie und Formulare: das Angebot (erneut) senden oder nachfassen (#4052) */
+function MailCard({ quote, mails, canRemind }: { quote: Detail["quote"]; mails: Detail["mails"]; canRemind: boolean }) {
   const router = useRouter();
-  const [mailing, setMailing] = useState(false);
+  const [mailing, setMailing] = useState<"angebot" | "nachfassen" | null>(null);
   const [mailNotice, setMailNotice] = useState<string | null>(null);
+  const open = (kind: "angebot" | "nachfassen") => {
+    setMailNotice(null);
+    setMailing(kind);
+  };
+  // Der Fokus kehrt auf den Knopf zurück, der das Formular geöffnet hat
+  const close = () => {
+    setMailing(null);
+    requestAnimationFrame(() => document.getElementById(`mail-${mailing}`)?.focus());
+  };
   return (
     <section className="card" aria-labelledby="mail-heading">
       <h2 id="mail-heading">Per E-Mail</h2>
@@ -199,7 +212,7 @@ function MailCard({ quote, mails }: { quote: Detail["quote"]; mails: Detail["mai
               </span>
               <AttachmentNames names={m.attachments} />
             </div>
-            <OutcomeStatus ok={m.ok}>{m.ok ? "Gesendet" : "Fehlgeschlagen"}</OutcomeStatus>
+            <OutcomeStatus ok={m.ok}>{m.ok ? (m.kind === "nachfassen" ? "Nachgefasst" : "Gesendet") : "Fehlgeschlagen"}</OutcomeStatus>
           </div>
         ))
       ) : (
@@ -218,27 +231,30 @@ function MailCard({ quote, mails }: { quote: Detail["quote"]; mails: Detail["mai
           {`Ersetzt durch ${quote.replacedBy}; gesendet wird die jüngste Revision.`}
         </p>
       ) : mailing ? (
-        <SendMailForm
-          kind="angebot"
-          id={quote.id}
-          onDone={(message) => {
-            setMailing(false);
-            setMailNotice(message);
-            void router.invalidate();
-          }}
-        />
+        // Redact zählt die Zeilen des Protokolls darüber mit: ohne key entstünde das Formular nach einem Fehlversuch neu, das Getippte wäre weg
+        <Fragment key="mail">
+          {mailing === "nachfassen" && <h3>Nachfassen</h3>}
+          <SendMailForm
+            kind={mailing}
+            id={quote.id}
+            onDone={(message) => {
+              close();
+              setMailNotice(message);
+              void router.invalidate();
+            }}
+            onCancel={close}
+          />
+        </Fragment>
       ) : (
         <div className="actions">
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setMailNotice(null);
-              setMailing(true);
-            }}
-          >
+          <button type="button" id="mail-angebot" className="btn" onClick={() => open("angebot")}>
             {mails.some((m) => m.ok) ? "Erneut senden" : "Angebot senden"}
           </button>
+          {canRemind && (
+            <button type="button" id="mail-nachfassen" className="btn" onClick={() => open("nachfassen")}>
+              Nachfassen
+            </button>
+          )}
         </div>
       )}
     </section>
@@ -248,13 +264,15 @@ function MailCard({ quote, mails }: { quote: Detail["quote"]; mails: Detail["mai
 /** Antwort des Kunden: Status, zurücknehmen, Rechnung oder Belege aus der Annahme erstellen */
 function AnswerCard({
   data,
-  finalAbschlaege,
+  canBill,
+  canSchluss,
   busy,
   setDecision,
   onInvoice,
 }: {
   data: Detail;
-  finalAbschlaege: Detail["billing"];
+  canBill: boolean;
+  canSchluss: boolean;
   busy: boolean;
   setDecision: (decision: "angenommen" | "abgelehnt" | null) => void;
   onInvoice: (variant?: "abschlag" | "schluss" | null) => void;
@@ -294,7 +312,6 @@ function AnswerCard({
                   : "Halte hier die Antwort des Kunden fest."}
           </p>
           {geliefert && <p className="small muted" style={{ margin: 0 }}>{`Bleibt angenommen: Lieferschein ${geliefert.number} ist festgeschrieben.`}</p>}
-          {/* Rechnungen zu einer Auftragsbestätigung (#2828): Das Angebot rechnet nicht mehr selbst ab, die Knöpfe fehlen */}
           {schreiben && data.confirmationInvoice && (
             <p className="small muted" style={{ margin: 0 }}>
               {data.confirmationInvoice}
@@ -306,12 +323,12 @@ function AnswerCard({
                 Antwort zurücknehmen
               </button>
             )}
-            {schreiben && quote.decision !== "abgelehnt" && !data.confirmationInvoice && (
+            {canBill && (
               <>
                 <button type="button" className="btn" onClick={() => void onInvoice("abschlag")} disabled={busy}>
                   Abschlagsrechnung erstellen
                 </button>
-                {finalAbschlaege.length > 0 ? (
+                {canSchluss ? (
                   <button type="button" className="btn btn-primary" onClick={() => void onInvoice("schluss")} disabled={busy}>
                     Schlussrechnung erstellen
                   </button>

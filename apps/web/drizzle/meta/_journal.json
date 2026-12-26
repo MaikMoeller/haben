@@ -4369,6 +4369,55 @@
       "when": 1798231063155,
       "tag": "0623_bank_dienstleister_ausschliessen_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 624,
+      "version": "7",
+      "when": 1798238211842,
+      "tag": "0624_vorgemerkte_umsaetze",
+      "breakpoints": true
+    },
+    {
+      "idx": 625,
+      "version": "7",
+      "when": 1798238223785,
+      "tag": "0625_vorgemerkte_umsaetze_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 626,
+      "version": "7",
+      "when": 1798240914508,
+      "tag": "0626_planposten",
+      "breakpoints": true
+    },
+    {
+      "idx": 627,
+      "version": "7",
+      "when": 1798240926228,
+      "tag": "0627_planposten_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 628,
+      "version": "7",
+      "when": 1798244193329,
+      "tag": "0628_guthaben_verrechnung",
+      "breakpoints": true
+    },
+    {
+      "idx": 629,
+      "version": "7",
+      "when": 1798249515421,
+      "tag": "0629_angebot_nachfassen",
+      "breakpoints": true
+    },
+    {
+      "idx": 630,
+      "version": "7",
+      "when": 1798268351373,
+      "tag": "0630_uebersicht_karten",
+      "breakpoints": true
     }
   ]
 }

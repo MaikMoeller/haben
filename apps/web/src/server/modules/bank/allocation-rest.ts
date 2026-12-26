@@ -14,7 +14,8 @@ import { type LockedTransaction, lockPaymentTargets, lockTransaction } from "./p
 import { settledOn } from "./settled-amounts.ts";
 import { bookWriteOff } from "./write-offs.ts";
 import { restMixeNachKorrekturen } from "./offene-posten.ts";
-import { ausbuchbarerRest, offeneKorrekturen } from "./ausbuchbarer-rest.ts";
+import { offeneKorrekturen } from "../rechnungen/index.ts";
+import { ausbuchbarerRest } from "./ausbuchbarer-rest.ts";
 import { reassignmentSource } from "./allocation-reassignment.ts";
 
 export const restSchema = z.object({

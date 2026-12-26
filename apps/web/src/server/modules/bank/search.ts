@@ -42,14 +42,16 @@ function transactionHint(tx: {
   return tx.amount < 0 ? "belegFehlt" : "offen";
 }
 
+/** Spalten, die Suche und Filter eines Umsatzes lesen; gebuchte und vorgemerkte (#1394) haben dieselben */
+export type UmsatzSpalten = Record<"bookingDate" | "amount" | "counterpartyName" | "counterpartyIban" | "purpose", AnyColumn>;
+
 /**
  * Suche in Bankumsätzen (#617): Gegenseite, Verwendungszweck, IBAN (ab vier Ziffern nur das Ende), Betrag mit beiden
  * Vorzeichen und Datum. Schnellsuche und Umsatzliste nutzen dieselbe Bedingung, damit „Alle anzeigen“ dieselben Treffer zeigt.
  * Gegenseite und Verwendungszweck vergleichen in der Vergleichsform ohne Punkt, Bindestrich und Leerzeichen (#3447),
  * IBAN-Ende, Betrag und Datum bleiben wörtlich.
  */
-export function bankTransactionMatch(query: string) {
-  const bt = schema.bankTransactions;
+export function bankTransactionMatch(query: string, bt: UmsatzSpalten = schema.bankTransactions) {
   const pattern = likePattern(query);
   const muster = suchformMuster(query);
   const range = parseEuroSearchRange(query);

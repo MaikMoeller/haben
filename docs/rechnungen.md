@@ -374,6 +374,15 @@ Den Status leitet Haben aus den Zuordnungen im Bankabgleich und den Bareinnahmen
 | Storno | Die Stornorechnung selbst. | Nummer der stornierten Rechnung |
 | Korrektur | Eine Rechnungskorrektur. | Nummer der korrigierten Rechnung |
 
+### Liste als ZIP
+
+**Als ZIP herunterladen (14)** über der Liste packt alle Rechnungen, die der Filter gerade zeigt, etwa die eines Kunden aus einem Quartal:
+
+- je Rechnung das PDF, bei XRechnung dazu das XML, etwa `2026-04-14_RE-2026-0034-Müller-GmbH.pdf`. Gleiche Namen bekommen `-2`, `-3` angehängt.
+- `rechnungen.csv` mit Nummer, Datum, Name, Netto, Steuer, Brutto (in Euro) und dem Dateinamen. Fehlt eine Datei, steht dort **keine Datei** oder **Datei nicht lesbar**.
+
+Entwürfe fehlen in der ZIP. Eine ZIP fasst höchstens 500 Einträge; findet der Filter mehr, wähle einen kleineren Zeitraum. Alles eines Jahres für die Aufbewahrung enthält das [Jahresarchiv](exporte.md#jahresexport).
+
 ## Festgeschriebene Rechnung
 
 Die Detailseite zeigt das PDF, die Eckdaten, unter **Im Journal** die Buchungen und den Anfang der Prüfsumme des PDFs. **PDF öffnen** zeigt es in einem eigenen Tab. Hervorgehoben ist der nächste Schritt: **Rechnung senden**, solange sie noch nicht beim Kunden ist, **Zahlungserinnerung erstellen** bzw. **Nächste Mahnstufe**, sobald sie überfällig, nicht [vom Mahnen ausgenommen](rechnungen-zahlung.md#vom-mahnen-ausnehmen) und das [Mahnwesen](rechnungen-zahlung.md#mahnwesen) eingeschaltet ist, oder bei einer stornierten Rechnung **Ersatzrechnung erstellen** ([Ersatzrechnung](rechnungen-korrigieren.md#rechnung-für-dieselbe-leistung-austauschen)).
@@ -431,6 +440,7 @@ Jeder Versand steht mit Zeitpunkt, Empfänger und Anhängen unter **Per E-Mail**
 | Rechnung (allgemein) | alle Rechnungen ohne eigene Vorlage ihrer Art | Standardtext |
 | Abschlagsrechnung, Schlussrechnung, Stornorechnung, Rechnungskorrektur | diese Art | Vorlage Rechnung, sonst Standardtext |
 | Angebot | Angebote | Standardtext |
+| Angebot nachfassen | [Nachfassen](angebote.md#nachfassen) vor dem Ablauf | Standardtext |
 | Mahnung (allgemein) | alle Mahnstufen ohne eigene Vorlage | Standardtext |
 | Zahlungserinnerung, 1. Mahnung, Letzte Mahnung | diese Stufe | Vorlage Mahnung, sonst Standardtext |
 

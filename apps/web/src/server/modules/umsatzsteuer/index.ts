@@ -7,6 +7,7 @@
  */
 export { searchUmsatzsteuer, type VatReturnHit, type ZmSubmissionHit } from "./search.ts";
 export { kennzahlenJeKost1 } from "./vat-journal.ts";
+export { zahllastJeKost1ImJahr } from "./umsaetze-nach-leistung.ts";
 export { computeVatFigures, preflight, type PreflightIssue, type RevenueSource, type VatFigures } from "./vat-figures.ts";
 export {
   abgegebeneZeitraeume,

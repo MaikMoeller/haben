@@ -239,6 +239,9 @@ export function umsatzZaehler(
   );
 }
 
+/** Vorgemerkte (#1394) sind keine Umsätze und zählen eigens, sonst hieße „0 von 9 Umsätzen“, die Suche habe nichts gefunden */
+export const mitVorgemerkten = (zaehler: string, vorgemerkt: number): string => (vorgemerkt > 0 ? `${zaehler}, ${vorgemerkt} vorgemerkt` : zaehler);
+
 /** Weitere Filter der Adresse neben dem Zeitraum (#2589): nur Zugänge oder Abgänge, nur Duplikatsverdacht */
 export type WeitereFilter = ListenZeitraum & { bewegung?: string | undefined; dublette?: boolean | undefined; ohneauszug?: boolean | undefined };
 

@@ -5,6 +5,7 @@ import { errorMessage, formatDateTime } from "../lib/format.ts";
 import { disconnectVivid, type getVividSettings, syncVivid } from "../server/functions/vivid.ts";
 import { VividStatus } from "./BankStatus.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { type Meldung, MeldungsListe } from "./MeldungsListe.tsx";
 
 /*
  * Verbindungen zur Vivid Business API (#1393) mit „Jetzt abrufen“ und „Trennen“. Ein neuer Schlüssel löst einen abgelehnten ab.
@@ -13,7 +14,6 @@ import { ConfirmDialog } from "./ConfirmDialog.tsx";
 type Vivid = Awaited<ReturnType<typeof getVividSettings>>;
 type Verbindung = Vivid["connections"][number];
 export type Ergebnis = Awaited<ReturnType<typeof syncVivid>>;
-export type Meldung = { tone: "ok" | "danger" | "info"; text: string };
 
 const kontoName = (a: { name: string; iban: string }) => (a.name.endsWith(a.iban.slice(-4)) ? a.name : `${a.name} …${a.iban.slice(-4)}`);
 
@@ -21,19 +21,6 @@ export const meldungenAus = (e: Ergebnis): Meldung[] => [
   { tone: e.ok ? "ok" : "danger", text: e.meldung },
   ...e.hinweise.map((text) => ({ tone: "info" as const, text })),
 ];
-
-export function MeldungsListe({ meldungen }: { meldungen: Meldung[] }) {
-  if (meldungen.length === 0) return null;
-  return (
-    <ul className="upload-messages" role="status">
-      {meldungen.map((m, i) => (
-        <li key={i} className={`banner banner-${m.tone}`}>
-          {m.text}
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 /** Je Verbindung eine Zeile mit Zustand, Konten und letztem Abruf */
 export function VividZeilen({ vivid }: { vivid: Vivid }) {

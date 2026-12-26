@@ -16,6 +16,7 @@ import {
   type Posten,
   restAngebot,
   umsatzGrenzeText,
+  mitVorgemerkten,
   umsatzZaehler,
   zuordnungText,
 } from "./-bank-daten.ts";
@@ -263,6 +264,11 @@ describe("Filterleiste der Umsatzliste (#1974)", () => {
       transactions: Array.from({ length: 500 }),
     };
     expect(umsatzZaehler(vorschlag, 260)).toBe("500 von 1.021 Umsätzen");
+  });
+
+  it("nennt vorgemerkte Umsätze eigens, damit eine Suche mit nur vorgemerktem Treffer nicht leer klingt (#1394)", () => {
+    expect(mitVorgemerkten("0 von 9 Umsätzen", 1)).toBe("0 von 9 Umsätzen, 1 vorgemerkt");
+    expect(mitVorgemerkten("9 Umsätze", 0)).toBe("9 Umsätze");
   });
 
   it("nennt unter der Liste die ersten Umsätze, mit nachgeladenen Partnern die gezeigten und warum es mehr als Zeilen sind (#2248)", () => {

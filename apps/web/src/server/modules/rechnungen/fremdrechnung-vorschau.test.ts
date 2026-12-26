@@ -238,6 +238,18 @@ describe.skipIf(!testDatabaseUrl)("Buchungsvorschau beim Übernehmen (Postgres, 
     30_000,
   );
 
+  it("Korrektur einer bezahlten Rechnung mit Kostenstelle: Steuer auf die Anzahlung wie gebucht (#3909)", async () => {
+    await firma({ kontenrahmen: "SKR04", versteuerung: "soll" });
+    const kost1Id = await kst.createCostCenter(actor, { dimension: "kost1", code: "SHOP", name: "Shop" });
+    const { id } = await uebernehmen(pdfs.rechnung, { kost1Id });
+    await zahlen(id, 11_900);
+    const angaben = await minderungsAngaben(pdfs.korrektur);
+    await vergleiche("korrektur", angaben, pdfs.korrektur, () => foreign.adoptForeignCorrectionFile(actor, angaben, datei(pdfs.korrektur)));
+    const kost1 =
+      await sql`select distinct l.kost1 from journal_lines l join journal_entries e on e.id = l.entry_id where e.description like 'Umsatzsteuer Anzahlung %'`;
+    expect([...kost1]).toEqual([{ kost1: "SHOP" }]);
+  }, 30_000);
+
   it("nennt statt der Buchungen, dass eine Korrektur unter den ausgebuchten Teil mindert", async () => {
     await firma({ kontenrahmen: "SKR03", versteuerung: "soll" });
     const { id } = await uebernehmen(pdfs.sofort);

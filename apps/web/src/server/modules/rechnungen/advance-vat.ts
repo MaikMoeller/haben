@@ -4,7 +4,6 @@ import {
   advanceUsesPayments,
   advanceVatDifference,
   type AdvanceVatChange,
-  folgeKost1,
   invoicePaymentPosting,
   type BasisPoints,
   type Kost1Betrag,
@@ -20,6 +19,7 @@ import { gebuchteAbgrenzung, gebuchteSteueranteile, hatVerrechnung, UMBUCHUNGSTE
 import { loadAdvanceVatPlan, ausAltenBuechern, refundOnly, type ManagedAdvancePlan } from "./advance-vat-plan.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { rechnungKost1Gewichte } from "./rechnung-kost1.ts";
+import { mitNeuerKorrektur, umbuchungKost1 } from "./umbuchung-kost1.ts";
 import { invoiceTaxReader, zeilenZurRechnung } from "./invoice-tax.ts";
 
 type Invoice = typeof schema.invoices.$inferSelect;
@@ -193,19 +193,21 @@ async function nochZuBuchen(
 export async function steuerUmbuchungen(
   tx: Tx,
   originalId: string,
-  before: Stand & Pick<ManagedAdvancePlan, "mitLeistung">,
+  before: Stand & Pick<ManagedAdvancePlan, "kette" | "mitLeistung">,
   after: ManagedAdvancePlan,
   gewichte: ReadonlyMap<BasisPoints, readonly Kost1Betrag[]>,
   verrechnetAm?: string,
 ): Promise<{ books: Awaited<ReturnType<typeof openBooks>>; postings: Posting[] } | null> {
-  const { steuer: changes, bilanz, stand: davor } = await nochZuBuchen(tx, before, after, verrechnetAm);
+  const { steuer, bilanz, stand: davor } = await nochZuBuchen(tx, before, after, verrechnetAm);
+  const changes = mitNeuerKorrektur(steuer, before.kette, after.kette);
   const balanceChanges = bilanz.filter((change) => !after.transitionStart || change.date >= after.transitionStart);
   if (!changes.length && !balanceChanges.length) return null;
   const books = await openBooks(tx);
   const postings: Posting[] = [];
   const stand: TaxShare[] = davor.flatMap((change) => change.shares);
-  for (const { date, shares } of changes) {
-    const kost1 = gewichte.size > 0 ? folgeKost1(gewichte, stand, shares) : undefined;
+  const teilung = await umbuchungKost1(tx, after, gewichte);
+  for (const { date, shares: aenderung } of changes) {
+    const { shares, kost1 } = teilung(stand, aenderung);
     stand.push(...shares);
     const lines = advanceUsesPayments(after.original.taxTreatment)
       ? await zeilenZurRechnung(

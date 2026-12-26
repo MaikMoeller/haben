@@ -443,7 +443,6 @@
 1 apps/web/src/server/modules/rechnungen/recurring.ts let draftId
 1 apps/web/src/server/modules/rechnungen/recurring.ts let lastError
 1 apps/web/src/server/modules/stammdaten/customer-numbers.ts let counter
-1 apps/web/src/server/modules/stammdaten/datev-kontakte-import.ts let assigned
 1 apps/web/src/server/modules/stammdaten/exchange-rates.ts let added
 1 apps/web/src/server/modules/stammdaten/exchange-rates.ts let changed
 1 apps/web/src/server/modules/stammdaten/exchange-rates.ts let response

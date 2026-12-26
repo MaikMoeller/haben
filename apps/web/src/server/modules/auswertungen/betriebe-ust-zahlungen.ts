@@ -2,8 +2,6 @@ import {
   betriebeAktiv,
   filingPeriodsOfYear,
   kalenderjahr,
-  GRUPPE_OHNE_BETRIEB,
-  GRUPPE_OHNE_KOST1,
   nachReihenfolge,
   periodLabel,
   ustZahlungAnteile,
@@ -19,7 +17,7 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { listBetriebe } from "../kostenstellen/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { loadFrequencies, returnsForPeriod, ustvaPosten } from "../umsatzsteuer/index.ts";
-import { betriebeUmsatzsteuer, zahllastJeBetrieb } from "./betriebe-umsatzsteuer.ts";
+import { zahllastJeBetrieb } from "./betriebe-umsatzsteuer.ts";
 import { anteileZumEinfrieren, eingefroreneAnteile, type FesteAnteile } from "./betriebe-ust-einfrieren.ts";
 import { euerVerschiebung } from "./euer-jahreswechsel.ts";
 import { euerForYear } from "./reports.ts";
@@ -27,7 +25,7 @@ import { euerForYear } from "./reports.ts";
 /*
  * Zahlungen ans Finanzamt je Betrieb (#484, Stufe 2b), für die Zeilen „gezahlt“ und „erstattet“ der Anlage EÜR je Betrieb. Haben bucht
  * keine KOST1 an diese Zahlungen und teilt sie beim Lesen: nach der Zahllast je Betrieb, wie sie heute im Journal steht
- * (betriebeUmsatzsteuer), mit der Formel aus @haben/core (ust-zahlung-betriebe.ts). Journal, Voranmeldung, gemeinsame EÜR und
+ * (zahllastJeBetrieb), mit der Formel aus @haben/core (ust-zahlung-betriebe.ts). Journal, Voranmeldung, gemeinsame EÜR und
  * DATEV-Export bleiben unverändert. Die Aufteilung ist eine Vorgabe von Haben, mit der Steuerberatung abzustimmen. Die Zahlungen,
  * die in einer abgegebenen Anlage EÜR zählen, teilt Haben nicht neu: Die Abgabe hat ihre Anteile festgehalten, und sie gelten
  * statt der Formel (betriebe-ust-einfrieren.ts). Spätere Buchungen gleichen die nächste Zahlung desselben Kontos aus, die noch nicht fest ist, sonst den Abschluss.
@@ -137,35 +135,6 @@ async function zahlungen(q: Db | Tx): Promise<Zahlung[]> {
   }));
 }
 
-/**
- * Das Journal und die Zeiträume eines Rechenlaufs: die Zahllast je Betrieb und Zeitraum rechnet Haben einmal. Für das angezeigte Jahr
- * braucht die Anzeige den ganzen Bericht (betriebeUmsatzsteuer, auch für den Rückfall-Betrieb); jeder andere Zeitraum liest nur die
- * Zahllast der Betriebe mit eigener KOST1 aus dem Journal (zahllastJeBetrieb), denn Ziel und Anteile des Vorjahres brauchen nur sie.
- */
-function zahllastCache(q: Db | Tx, rueckfall: string, angezeigt: number, billig: (period: VatPeriod) => Promise<Map<string, Cents>>) {
-  const bekannt = new Map<string, Promise<Map<string, Cents>>>();
-  return (period: VatPeriod): Promise<Map<string, Cents>> => {
-    const schluessel = `${period.year}-${period.month}`;
-    if (!bekannt.has(schluessel)) {
-      bekannt.set(
-        schluessel,
-        period.year !== angezeigt
-          ? billig(period)
-          : betriebeUmsatzsteuer(period, q).then((bericht) => {
-              const je = new Map<string, Cents>();
-              // „KOST1 ohne Betrieb“ und „Ohne KOST1“ gehören zum Rückfall-Betrieb
-              for (const g of bericht?.gruppen ?? []) {
-                const betrieb = g.gruppe === GRUPPE_OHNE_BETRIEB || g.gruppe === GRUPPE_OHNE_KOST1 ? rueckfall : g.gruppe;
-                je.set(betrieb, (je.get(betrieb) ?? 0) + g.zahllast);
-              }
-              return je;
-            }),
-      );
-    }
-    return bekannt.get(schluessel)!;
-  };
-}
-
 /** Die Ereignisse eines Kontos in der Reihenfolge der Anteile; `soll` und `ziel` je nach den bis dahin kumulierten Zahlungen */
 function ereignisse(liste: Zahlung[], soll: (kumuliert: Cents) => Cents, ziel: (soll: Cents) => Map<string, Cents>): UstZahlungEreignis[] {
   const sortiert = nachReihenfolge(liste);
@@ -177,7 +146,7 @@ function ereignisse(liste: Zahlung[], soll: (kumuliert: Cents) => Cents, ziel: (
 
 type Anteile = Map<string, Map<string, Cents>>;
 
-/** Was die Konten eines Jahres brauchen: Zahllast je Betrieb und Zeitraum (einmal gerechnet) und die abgegebenen Voranmeldungen */
+/** Was die Konten eines Jahres brauchen: Zahllast je Betrieb und Zeitraum (je Jahr einmal gelesen) und die abgegebenen Voranmeldungen */
 interface Rechner {
   rueckfall: string;
   ohneRueckfall: string[];
@@ -189,8 +158,8 @@ interface Rechner {
   anmeldung: (period: VatPeriod) => Promise<{ kz83: Cents; kz39: Cents } | undefined>;
 }
 
-async function rechner(q: Db | Tx, rueckfall: string, ohneRueckfall: string[], angezeigt: number): Promise<Rechner> {
-  const zahllast = zahllastCache(q, rueckfall, angezeigt, await zahllastJeBetrieb(q));
+async function rechner(q: Db | Tx, rueckfall: string, ohneRueckfall: string[]): Promise<Rechner> {
+  const zahllast = await zahllastJeBetrieb(rueckfall, q);
   const frequenzen = await loadFrequencies(q);
   const anmeldungen = new Map<string, Promise<{ kz83: Cents; kz39: Cents } | undefined>>();
   const zeitraeume = (jahr: number) => filingPeriodsOfYear(frequenzen, jahr);
@@ -291,7 +260,6 @@ export async function betriebeUstZahlungen(year: number, q: Db | Tx = db): Promi
     q,
     rueckfall,
     betriebe.filter((b) => !b.isFallback).map((b) => b.id),
-    year,
   );
   const fest = await eingefroreneAnteile(q);
   const alle = (await zahlungen(q)).map((z) => ({ ...z, ...(fest.has(z.id) && { fest: fest.get(z.id) }) }));

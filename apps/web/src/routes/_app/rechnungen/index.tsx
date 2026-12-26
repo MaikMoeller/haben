@@ -6,14 +6,15 @@ import { useState } from "react";
 import { z } from "zod/mini";
 import { useVorschauFenster, VorschauKnopf } from "../../../components/DokumentVorschau.tsx";
 import { FilterLeiste, FilterSuche, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
-import { textInAdresse } from "../../../lib/text-in-adresse.ts";
 import { MarkenprofilFilter } from "../../../components/MarkenprofilFilter.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import type { ActionMenuItem } from "../../../components/MoreActionsMenu.tsx";
 import { EntwurfLoeschenDialog, entwurfLoeschenPunkt, useEntwurfLoeschen, ZeilenAktionen } from "../../../components/ZeilenAktionen.tsx";
 import { ZeitraumPicker } from "../../../components/ZeitraumPicker.tsx";
-import { isoDatum, zeitraumGesetzt } from "../../../lib/listen-zeitraum.ts";
-import { FILTER_NAME, filterRechnungen, profileMitRechnungen, RECHNUNGSFILTER } from "../../../lib/rechnungsliste.ts";
+import { ListeAlsZip } from "../../../components/ListeAlsZip.tsx";
+import { zeitraumGesetzt } from "../../../lib/listen-zeitraum.ts";
+import { FILTER_NAME, filterRechnungen, profileMitRechnungen, RECHNUNGSFILTER, rechnungenAuswahl, rechnungenZipAdresse } from "../../../lib/rechnungsliste.ts";
+import { sucheRechnungen } from "../../../lib/rechnungssuche.ts";
 import { FreigabeHinweis } from "../../../components/FreigabeHinweis.tsx";
 import { ForeignInvoiceImport } from "../../../components/ForeignInvoiceImport.tsx";
 import { PostfachAusgang } from "../../../components/PostfachAusgang.tsx";
@@ -25,7 +26,6 @@ import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { VARIANT_TITLE } from "../../../lib/invoice.ts";
 import { useTextTreffer } from "../../../lib/use-text-treffer.ts";
-import { parseSuchbetrag, suchbetragPasst } from "../../../lib/suchbetrag.ts";
 import { copyInvoiceAsDraft, getInvoiceTextHits, getInvoices, removeInvoiceDraft } from "../../../server/functions/invoices.ts";
 import { getMarkenprofilNamen } from "../../../server/functions/markenprofile.ts";
 import styles from "../../../styles/dokument-vorschau.css?url";
@@ -35,13 +35,7 @@ import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { RechnungFenster } from "./-rechnung-fenster.tsx";
 
 export const Route = createFileRoute("/_app/rechnungen/")({
-  validateSearch: z.object({
-    suche: z.optional(textInAdresse(z.string())),
-    status: z.optional(z.enum(RECHNUNGSFILTER)),
-    von: z.optional(isoDatum),
-    bis: z.optional(isoDatum),
-    /** Id eines Markenprofils (#245); eine unbekannte filtert nicht */
-    marke: z.optional(z.uuid()),
+  validateSearch: z.extend(rechnungenAuswahl, {
     /** Aus einem Beleg eingelieferte Gutschrift (#2584): Das Formular „Zu übernehmen“ öffnet diesen Eintrag */
     uebernehmen: z.optional(z.uuid()),
   }),
@@ -102,17 +96,28 @@ function RechnungsFilter({
   setQuery,
 }: {
   invoices: Zeile[];
-  gezeigt: number;
+  gezeigt: Zeile[];
   ueberfaellig: number;
   markenprofile: Markenprofil[];
   query: string;
   setQuery: (query: string) => void;
 }) {
   const rolle = Route.useRouteContext().user.role;
-  const { von, bis, marke } = Route.useSearch();
+  const { status, von, bis, marke } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
-    <FilterLeiste label="Rechnungen filtern" zaehler={zaehlerText(gezeigt, invoices.length, ["Rechnung", "Rechnungen", "Rechnungen"])}>
+    <FilterLeiste
+      label="Rechnungen filtern"
+      zaehler={zaehlerText(gezeigt.length, invoices.length, ["Rechnung", "Rechnungen", "Rechnungen"])}
+      aktion={
+        // „vertrieb“ sieht nur Entwürfe, und die gehören nicht in die ZIP (#4059)
+        <ListeAlsZip
+          adresse={rechnungenZipAdresse({ suche: query, status, von, bis, marke })}
+          anzahl={gezeigt.filter((r) => r.status === "final").length}
+          art="Rechnungen"
+        />
+      }
+    >
       <FilterSuche label="Rechnungen durchsuchen" placeholder="Suchen: Nummer, Kunde oder Text" value={query} onChange={setQuery} />
       <ZeitraumPicker
         zeitraum={{ von, bis }}
@@ -152,23 +157,6 @@ function KeineTreffer({ query, profil, onReset }: { query: string; profil: Marke
   );
 }
 
-/** Rechnungen, die zur Suche passen: Nummer, Kunde, Bestellnummern, Betrag oder Text */
-function useGesuchte(invoices: Zeile[], query: string): Zeile[] {
-  const needle = query.trim().toLowerCase();
-  const range = parseSuchbetrag(query);
-  // Positionen, Einleitung, Hinweis und Lieferscheinnummer durchsucht der Server (#2075)
-  const nachText = useTextTreffer(query, ladeTextTreffer, invoices);
-  if (!needle) return invoices;
-  return invoices.filter(
-    (invoice) =>
-      nachText.has(invoice.id) ||
-      (range !== null && suchbetragPasst(range, invoice)) ||
-      [invoice.number, invoice.customer, invoice.contactName, invoice.buyerOrderReference, invoice.sellerOrderReference].some((v) =>
-        v?.toLowerCase().includes(needle),
-      ),
-  );
-}
-
 function InvoicesPage() {
   const { invoices, markenprofile } = Route.useLoaderData();
   const rolle = Route.useRouteContext().user.role;
@@ -193,7 +181,9 @@ function InvoicesPage() {
       await navigate({ to: "/rechnungen/$id", params: { id: draft.id } });
     });
   const loeschen = useEntwurfLoeschen((id) => deleteInvoice({ data: id }), run);
-  const { treffer: shown, ueberfaellig } = filterRechnungen(useGesuchte(invoices, query), { status, von, bis, profil });
+  // Positionen, Einleitung, Hinweis und Lieferscheinnummer durchsucht der Server (#2075)
+  const nachText = useTextTreffer(query, ladeTextTreffer, invoices);
+  const { treffer: shown, ueberfaellig } = filterRechnungen(sucheRechnungen(invoices, query, nachText), { status, von, bis, profil });
   const fenster = useVorschauFenster(shown.map((invoice) => invoice.id));
   return (
     <>
@@ -224,14 +214,7 @@ function InvoicesPage() {
       <NoticeBanner notice={notice} />
       {inhaber && <FreigabeHinweis rechnungen={invoices} />}
       {invoices.length > 0 && (
-        <RechnungsFilter
-          invoices={invoices}
-          gezeigt={shown.length}
-          ueberfaellig={ueberfaellig}
-          markenprofile={markenprofile}
-          query={query}
-          setQuery={setQuery}
-        />
+        <RechnungsFilter invoices={invoices} gezeigt={shown} ueberfaellig={ueberfaellig} markenprofile={markenprofile} query={query} setQuery={setQuery} />
       )}
       <section className="card" aria-label="Rechnungsliste">
         {invoices.length === 0 ? (

@@ -1,25 +1,8 @@
 import { invoiceOpen } from "@haben/core";
 import { and, eq } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { offeneKorrekturen } from "../rechnungen/index.ts";
 import { settledOn } from "./settled-amounts.ts";
-
-/**
- * Festgeschriebene Korrekturen einer Rechnung mit offenem Rest (ein Guthaben des Kunden, also negativ): die eine Stelle für
- * Skonto nach Korrekturen im Bankabgleich (#1398) und das Ausbuchen danach (#2136). Eine Korrektur korrigiert immer die
- * Rechnung selbst; storniert wird sie nur mit ihr, und eine stornierte Rechnung lässt sich nicht mehr ausbuchen.
- */
-export async function offeneKorrekturen(invoiceId: string, q: Db | Tx = db): Promise<{ id: string; open: number }[]> {
-  const rows = await q
-    .select()
-    .from(schema.invoices)
-    .where(and(eq(schema.invoices.correctsId, invoiceId), eq(schema.invoices.kind, "korrektur"), eq(schema.invoices.status, "final")));
-  const offen: { id: string; open: number }[] = [];
-  for (const row of rows) {
-    const open = invoiceOpen({ ...row, paid: await settledOn(q, "invoice_id", row.id), cancelled: false });
-    if (open < 0) offen.push({ id: row.id, open });
-  }
-  return offen;
-}
 
 /**
  * Was sich von einer Rechnung noch als Skonto oder Forderungsausfall ausbuchen lässt (#2136): der offene Betrag, gemindert

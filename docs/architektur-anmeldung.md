@@ -120,6 +120,7 @@ Dazu kommt ein Schutz vor Anfragen fremder Seiten (CSRF):
 
 - Das Sitzungscookie ist `SameSite=Lax`, und `createCsrfMiddleware` in `start.ts` lehnt jede schreibende Anfrage (alles außer GET, HEAD, OPTIONS) ab, deren `Sec-Fetch-Site` nicht `same-origin` ist oder deren `Origin` bzw. `Referer` nicht zu `BETTER_AUTH_URL` passt (`server/csrf.ts`). Das hält auch Seiten auf Nachbar-Subdomains derselben Domain ab.
 - `/api/mcp` und das Teilen-Ziel `/api/belege/teilen` prüfen selbst.
+- Dieselbe Prüfung gilt beim Lesen für `/api/rechnungen-zip` und `/api/belege-zip`, weil ihre Antwort an einer freien Suche hängt. Eine eingetippte Adresse geht durch (`Sec-Fetch-Site: none`).
 - `/api/v1/…` ist ausgenommen, weil die REST-API das Sitzungscookie gar nicht liest, nur das Token im Header; eine fremde Seite erbt dort also keine Rechte.
 - `/api/carddav/…` bleibt in der Prüfung: Adressbuch-Apps schicken keinen der drei Header und kommen durch, eine fremde Seite im Browser nicht.
 

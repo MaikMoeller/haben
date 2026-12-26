@@ -62,24 +62,30 @@ export async function withdrawalsForEuer(year: number, q: Db | Tx = db, assetIds
   return result;
 }
 
-/** Privatnutzung eines Monats für die Voranmeldung (Kz 81), je Fahrzeug oder Fahrrad */
-export async function privateUseForMonth(year: number, month: number, q: Db | Tx = db) {
+/** Privatnutzung für die Voranmeldung (Kz 81), je Fahrzeug oder Fahrrad; liest das Jahr einmal, danach je Monat */
+export async function privateUseByMonth(year: number, q: Db | Tx = db) {
   const assets = await q.select().from(schema.assets);
   const kleinunternehmer = await kleinunternehmerInYear(year, q);
-  return assets.flatMap((asset) => {
-    const use = privateUseForYear(asset, year, kleinunternehmer);
-    const index = use?.months.indexOf(month) ?? -1;
-    const used = index >= 0 ? use!.byMonth[index]! : null;
-    if (!used || used.vatBase === 0) return [];
-    return [
-      {
-        assetId: asset.id,
-        name: asset.name,
-        base: used.vatBase,
-        tax: used.vat,
-      },
-    ];
-  });
+  const uses = assets.map((asset) => ({ asset, use: privateUseForYear(asset, year, kleinunternehmer) }));
+  return (month: number) =>
+    uses.flatMap(({ asset, use }) => {
+      const index = use?.months.indexOf(month) ?? -1;
+      const used = index >= 0 ? use!.byMonth[index]! : null;
+      if (!used || used.vatBase === 0) return [];
+      return [
+        {
+          assetId: asset.id,
+          name: asset.name,
+          base: used.vatBase,
+          tax: used.vat,
+        },
+      ];
+    });
+}
+
+/** Privatnutzung eines Monats (privateUseByMonth) */
+export async function privateUseForMonth(year: number, month: number, q: Db | Tx = db) {
+  return (await privateUseByMonth(year, q))(month);
 }
 
 /**

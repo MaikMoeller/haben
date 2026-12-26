@@ -106,6 +106,7 @@ export const invoiceListFields = {
   dueDate: schema.invoices.dueDate,
   gross: schema.invoices.gross,
   net: schema.invoices.net,
+  tax: schema.invoices.tax,
   correctsId: schema.invoices.correctsId,
   contactId: schema.invoices.contactId,
   externalSource: schema.invoices.externalSource,

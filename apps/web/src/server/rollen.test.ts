@@ -105,6 +105,7 @@ const STEUERBERATUNG_LAEDT = [
   "auswertungen/kostenstellen.ts",
   "auswertungen/kunden.$format.ts",
   "beleg/$id.ts",
+  "belege-zip.ts",
   "belegseite/$id.$nr.ts",
   "datev/$jahr.ts",
   "export/$jahr.ts",
@@ -113,6 +114,7 @@ const STEUERBERATUNG_LAEDT = [
   "konten/$jahr.ts",
   "mahnung/$id.ts",
   "rechnung/$id.$datei.ts",
+  "rechnungen-zip.ts",
   "rechnungsanhang/$id.ts",
   "vorschaubild/$art.$id.ts",
 ];

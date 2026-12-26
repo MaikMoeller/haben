@@ -160,7 +160,7 @@ Tests mit Bun auf dem Rechner brauchen keine eigene Umgebung: Vitest und Playwri
 | `bun run e2e` | Ende-zu-Ende-Tests mit Playwright (braucht `E2E_DATABASE_URL`, siehe [Ende-zu-Ende-Tests mit Playwright](#ende-zu-ende-tests-mit-playwright)) |
 | `bun run --cwd apps/web start` | Gebaute App starten (`.output/server/index.mjs`) |
 | `bun run --cwd packages/dokumente kosit [ausgabeverzeichnis]` | Beispielrechnungen erzeugen und mit dem KoSIT-Validator prüfen |
-| `bun run --cwd packages/dokumente zugferd [ausgabeverzeichnis]` | ZUGFeRD-PDFs der Beispielrechnungen erzeugen und mit dem Mustang-Validator prüfen ([ZUGFeRD-PDFs](#zugferd-pdfs)) |
+| `bun run --cwd packages/dokumente zugferd [ausgabeverzeichnis]` | ZUGFeRD-PDFs der Beispielrechnungen und eine Rechnung je Layoutvariante erzeugen und mit dem Mustang-Validator prüfen ([ZUGFeRD-PDFs](#zugferd-pdfs)) |
 | `pip install -r requirements-docs.txt && zensical serve` | Diese Dokumentation als Website lokal auf Port 8000 (Zensical); `zensical build --strict` und `python scripts/doku-listen/haben_doku_listen.py site` wie in der CI. Regeln für die Seiten unter der Tabelle |
 | `bun run docs:screenshots` | Nimmt die Bilder in README und Doku neu auf (`docs/screenshot-*.png`, hell und dunkel, siehe [Bilder für README und Doku](#bilder-für-readme-und-doku)), danach Vorschaubild und Hero |
 | `bun run --cwd apps/firmenportal start` | Startet das Firmenportal (#504); die Variablen wie in `deploy/firmenportal/firmenportal.env.example`, etwa in `apps/firmenportal/.env` (Bun liest sie selbst). Mit `PORTAL_URL=http://localhost:…` geht die Anmeldung nur in Chromium: Safari und WebKit speichern die `Secure`-Cookies dort nicht, für sie gehört TLS davor; Tests laufen mit `bun run test` (`apps/firmenportal/src/*.test.ts`, gegen einen OIDC-Testanbieter auf Loopback) |
@@ -299,7 +299,7 @@ Ohne die Variablen sucht das Skript unter `/var/tmp/kosit/` (das `*-standalone.j
 
 ### ZUGFeRD-PDFs
 
-Der CI-Job `zugferd` erzeugt die ZUGFeRD-PDFs der Beispielrechnungen und prüft sie mit dem [Mustang-Validator](https://github.com/ZUGFeRD/mustangproject): das PDF als PDF/A-3 (veraPDF) und das eingebettete `factur-x.xml` nach Factur-X. Lokal mit Java und `Mustang-CLI-<version>.jar` aus den Releases von `ZUGFeRD/mustangproject` (Version in `.github/workflows/ci.yml` unter `MUSTANG`):
+Der CI-Job `zugferd` erzeugt die ZUGFeRD-PDFs der Beispielrechnungen, dazu eine Rechnung in jeder Variante der eingebauten Layouts, und prüft sie mit dem [Mustang-Validator](https://github.com/ZUGFeRD/mustangproject): das PDF als PDF/A-3 (veraPDF) und das eingebettete `factur-x.xml` nach Factur-X. Lokal mit Java und `Mustang-CLI-<version>.jar` aus den Releases von `ZUGFeRD/mustangproject` (Version in `.github/workflows/ci.yml` unter `MUSTANG`):
 
 ```sh
 MUSTANG_JAR=/pfad/Mustang-CLI-<version>.jar bun run --cwd packages/dokumente zugferd /tmp/haben-zugferd
@@ -336,6 +336,7 @@ Ein neuer Test gehört in den Durchlauf seines Themas; zu `mit-daten` nur, wenn 
 - nach dem Klick auf einen Bankumsatz, bis er im Panel steht: `umsatzWaehlen` in `e2e/bank-panel.ts`
 - nach Speichern oder Buchen auf die Server-Functions: `mitServerAufrufen`
 - nach dem Aufklappen eines `EinklappAbschnitt`, bis sein Inhalt ganz aufgeglitten ist: `aufgeklappt`
+- nach einem Wechsel der Fensterbreite ganz nach unten rollen, bis die Seite dort stehen bleibt: `ganzNachUnten`
 - auf eine Antwort des Servers: `page.waitForResponse`
 - auf das, was die Seite danach zeigt: Assertionen wie `toBeVisible`, `expect.poll`
 - auf Zeit, die in der App vergehen muss: `page.clock`
@@ -595,10 +596,10 @@ Wie das Skript sucht, steht in `scripts/jahreswerte/`; lokal ohne Issues: `bun s
         - Was ein Werkzeug oder Standard vorschreibt, bleibt, in jeder Schreibweise: Routen nach TanStack Router, `SKILL.md`, Felder nach OAuth wie `redirect_uris`.
         - Fachbegriffe nur abgekürzt, wo die Quelle es tut (`kz`, `ust`), technische Abkürzungen wie bei den Nachbarn (`tx`, `ctx`, `btn`). Codes aus einer Quelle behalten deren Schreibweise (`SKR03`, `CORE`, `BW`).
     - Bestehende Namen werden nicht nur wegen der Sprache oder Schreibweise umbenannt.
-- **Dateinamen:** `<Art>-<Nummer oder Zeitraum>[-<Zusatz>][-<Betrieb>].<Endung>`, deutsch oder in der Sprache des Belegs, Wörter mit `-` verbunden: `Rechnung-RE-2026-1-Muster-GmbH.pdf`, `BWA-2026-03-Muster-GmbH.pdf` (#2535).
-    - Den Betrieb nennt, was das Haus verlässt: der Name aus den Firmendaten wie auf dem Beleg, mit Rechtsform und Umlauten, bei einem festgeschriebenen Beleg und der übermittelten Lohnsteuerbescheinigung der dort gespeicherte; Mahnung und Entgeltabrechnung speichern ihn nicht und nehmen den heutigen. Den Dateinamen baut immer `companyFilename` (`packages/dokumente/src/dateiname.ts`), den Zeitraum von BWA, Kassenbuch, Saldenliste und Kontenblatt `zeitraumImDateinamen` (`packages/core/src/bwa-export.ts`); `fileSafe` ersetzt Leerraum und Zeichen, die in Dateinamen nicht gehen. `companyFilename` fasst dazu freistehende Trenner im Betrieb zusammen und kürzt ihn über 200 Byte.
-    - Ohne Betrieb bleiben Lieferschein und Stundennachweis als Anhang einer Rechnung (ihr Name ist mit ihr versiegelt), Entwürfe sowie interne Dateien wie das Jahresarchiv.
-    - Noch nicht nennen ihn (#2535): Feststellung und Gewerbesteuer der GbR, Jahresaufstellung zum Arbeitszimmer, Bilanz zur Hinterlegung und Gesellschafterbeschluss.
+- **Dateinamen:** `<Art>-<Nummer oder Zeitraum>[-<Zusatz>][-<Betrieb>].<Endung>`, deutsch oder in der Sprache des Belegs, Wörter mit `-` verbunden: `Rechnung-RE-2026-1-Muster-GmbH.pdf`, `BWA-2026-03-Muster-GmbH.pdf` (#2535). In der [ZIP einer Liste](rechnungen.md#liste-als-zip) steht das Datum vorn und der Kunde oder Lieferant statt des Betriebs.
+    - Den Betrieb nennt, was das Haus verlässt: der Name aus den Firmendaten wie auf dem Beleg, mit Rechtsform und Umlauten, bei einem festgeschriebenen Beleg, der übermittelten Lohnsteuerbescheinigung und dem Gesellschafterbeschluss der dort gespeicherte; Mahnung und Entgeltabrechnung speichern ihn nicht und nehmen den heutigen. Den Dateinamen baut immer `companyFilename` (`packages/dokumente/src/dateiname.ts`), den Zeitraum von BWA, Kassenbuch, Saldenliste und Kontenblatt `zeitraumImDateinamen` (`packages/core/src/bwa-export.ts`); `fileSafe` ersetzt Leerraum und Zeichen, die in Dateinamen nicht gehen. `companyFilename` fasst dazu freistehende Trenner im Betrieb zusammen und kürzt ihn über 200 Byte.
+    - Steht ein Mitarbeiter, ein Gesellschafter oder ein einzelner Betrieb im Namen, bereinigt ihn `namePart` (dieselbe Datei): nur Buchstaben und Ziffern, dazwischen `-`. Nur das Protokoll einer Anlage EÜR je Betrieb schreibt die Umlaute dabei um (`jahreserklaerung/abgaben.ts`). Die übermittelte Lohnsteuerbescheinigung nimmt auch hier den dort gespeicherten Namen.
+    - Ohne Betrieb bleiben Lieferschein und Stundennachweis als Anhang einer Rechnung (ihr Name ist mit ihr versiegelt), früher erstellte Beschlussvorlagen (ihr Name ist unveränderlich gespeichert), Entwürfe, SEPA-Dateien, die Bestätigung einer USt-IdNr. sowie interne Dateien wie Jahresarchiv, Verfahrensdokumentation und Protokolle.
     - Gibt ein Format den Namen vor, gilt dieser: `EXTF_…` (DATEV), `UStVA_…` (Mein ELSTER).
 
 ### Oberfläche und Belegvorlagen

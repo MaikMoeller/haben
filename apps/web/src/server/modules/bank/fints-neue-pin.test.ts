@@ -2,17 +2,19 @@ import { type FintsTestbank, type FintsTestbankUmsatz, startFintsTestbank } from
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { sperrtest } from "../../testdaten/test-banksperren.ts";
 
 const PRODUKT = "HABENTESTPRODUKT01";
 const ACTOR = "test-user";
 const IBAN_A = "DE02120300000000202051";
 const IBAN_B = "DE12500105170648489890";
+const IBAN_NEU = "DE75512108001245126199";
 const ALT = "12345";
 const NEU = "67890";
 
 /**
- * „Zugang ändern“, während ein Abruf derselben Verbindung noch auf die Freigabe in der App wartet (#4045): Danach gilt der
- * neue Zugang, gleich wie der alte Abruf ausgeht.
+ * „Zugang ändern“, während ein Abruf derselben Verbindung noch mit der Bank spricht (#4045): Danach gilt der neue Zugang,
+ * gleich wie der alte Abruf ausgeht. Einen, der auf eine Freigabe wartet, beendet „Zugang ändern“ (abruf-gleichzeitig.test.ts).
  */
 describe.skipIf(!testDatabaseUrl)("FinTS: Zugang während eines Abrufs ändern (Postgres)", () => {
   let fints: typeof import("./fints.ts");
@@ -35,15 +37,14 @@ describe.skipIf(!testDatabaseUrl)("FinTS: Zugang während eines Abrufs ändern (
     expect(await vorgang.vorgangFortsetzen(ACTOR, auswahl.vorgang, { konten })).toMatchObject({ art: "fertig", ok: true });
   }
 
-  /** „Jetzt abrufen“, bis die Bank die Freigabe verlangt; der Rückgabewert gibt sie und lässt den Abruf zu Ende laufen */
-  async function wartenderAbruf() {
-    bank.zustand.scaBeiUmsaetzen = true;
-    const tan = await abruf.fintsAbrufen(ACTOR, (await verbindung()).id, "2026-10-22");
-    if (tan.art !== "tan") throw new Error("TAN erwartet");
-    bank.zustand.scaBeiUmsaetzen = false;
+  /** „Jetzt abrufen“, dessen erste Anfrage an die Bank hängt; der Rückgabewert lässt den Abruf zu Ende laufen */
+  async function laufenderAbruf() {
+    const halt = bank.naechsteAnhalten();
+    const laeuft = abruf.fintsAbrufen(ACTOR, (await verbindung()).id, "2026-10-22");
+    await halt.gefragt;
     return () => {
-      bank.zustand.freigegeben = true;
-      return vorgang.vorgangFortsetzen(ACTOR, tan.vorgang, {});
+      halt.freigeben();
+      return laeuft;
     };
   }
 
@@ -72,6 +73,7 @@ describe.skipIf(!testDatabaseUrl)("FinTS: Zugang während eines Abrufs ändern (
       konten: [
         { iban: IBAN_A, nummer: "0000202051", name: "Girokonto" },
         { iban: IBAN_B, nummer: "0648489890", name: "Tagesgeld" },
+        { iban: IBAN_NEU, nummer: "1245126199", name: "Projektkonto" },
       ],
       umsaetze,
     });
@@ -87,13 +89,13 @@ describe.skipIf(!testDatabaseUrl)("FinTS: Zugang während eines Abrufs ändern (
   });
 
   beforeEach(async () => {
-    Object.assign(bank.zustand, { pins: [ALT], scaBeiUmsaetzen: false, freigegeben: false });
+    bank.zustand.pins = [ALT];
     await leeren(sql)`truncate fints_connections, abruf_laeufe, bank_transactions, bank_imports, bank_accounts cascade`;
     await verbinden(ALT, [IBAN_A, IBAN_B]);
   });
 
   it("behält die neue PIN, wenn der alte Abruf danach gelingt", async () => {
-    const freigeben = await wartenderAbruf();
+    const weiterlaufen = await laufenderAbruf();
     bank.zustand.pins = [ALT, NEU];
     await verbinden(NEU, [IBAN_A, IBAN_B]);
     const geaendert = await zugang();
@@ -101,7 +103,7 @@ describe.skipIf(!testDatabaseUrl)("FinTS: Zugang während eines Abrufs ändern (
 
     umsaetze[IBAN_A]!.push({ tag: "2026-10-22", betrag: "250,00", name: "Kunde AG", zweck: "RE-2026-0050", ref: "A2" });
     // Die Umsätze des alten Abrufs gehen nicht verloren
-    expect(await freigeben()).toMatchObject({ art: "fertig", ok: true, neu: 1 });
+    expect(await weiterlaufen()).toMatchObject({ art: "fertig", ok: true, neu: 1 });
     expect(await zugang()).toEqual(geaendert);
     umsaetze[IBAN_A]!.pop();
 
@@ -111,37 +113,37 @@ describe.skipIf(!testDatabaseUrl)("FinTS: Zugang während eines Abrufs ändern (
   });
 
   it("behält die neue PIN und den Status, wenn die Bank den alten Abruf ablehnt", async () => {
-    const freigeben = await wartenderAbruf();
+    const weiterlaufen = await laufenderAbruf();
     bank.zustand.pins = [NEU];
     await verbinden(NEU, [IBAN_A, IBAN_B]);
     const geaendert = await zugang();
 
-    expect(await freigeben()).toMatchObject({ art: "fertig", ok: false });
+    expect(await weiterlaufen()).toMatchObject({ art: "fertig", ok: false });
     expect(await zugang()).toEqual(geaendert);
     expect(geaendert).toMatchObject({ pin: NEU, status: "aktiv", fehler: null });
   });
 
   it("nimmt bei gleicher PIN ein abgewähltes Konto nicht wieder auf", async () => {
-    const freigeben = await wartenderAbruf();
+    const weiterlaufen = await laufenderAbruf();
     await verbinden(ALT, [IBAN_A]);
     const geaendert = await zugang();
 
-    expect(await freigeben()).toMatchObject({ art: "fertig", ok: true });
+    expect(await weiterlaufen()).toMatchObject({ art: "fertig", ok: true });
     expect(await zugang()).toEqual(geaendert);
     expect(geaendert.konten).toEqual([[IBAN_A, "2026-10-21"]]);
   });
 
   /** Der alte Abruf endet abgelehnt, während eine Transaktion die Zeile mit dieser PIN neu verschlüsselt, aber noch nicht fertig ist */
   async function abschlussNebenAenderung(pin: string) {
-    const freigeben = await wartenderAbruf();
+    const weiterlaufen = await laufenderAbruf();
     const { bankdaten } = geheim.fintsGeheimnisLesen((await verbindung()).ciphertext);
     // Abgelehnt speichert der Abruf keine Umsätze: Sein erster Zugriff auf die Zeile ist der Abschluss
     bank.zustand.pins = [NEU];
     // let: der Abschluss beginnt in der Transaktion und endet erst nach ihr
-    let abschluss: ReturnType<typeof freigeben> | undefined;
+    let abschluss: ReturnType<typeof weiterlaufen> | undefined;
     await sql.begin(async (tx) => {
       await tx`update fints_connections set ciphertext = ${geheim.fintsGeheimnisVerschluesseln({ pin, bankdaten })}`;
-      abschluss = freigeben();
+      abschluss = weiterlaufen();
       const wartet = () => tx`select 1 from pg_locks where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))`;
       await vi.waitFor(async () => expect(await wartet()).not.toHaveLength(0), { timeout: 10_000 });
     });
@@ -158,23 +160,39 @@ describe.skipIf(!testDatabaseUrl)("FinTS: Zugang während eines Abrufs ändern (
     expect(await zugang()).toMatchObject({ pin: ALT, status: "fehler", fehler: expect.any(String) });
   });
 
+  it("verklemmt sich nicht mit einem neuen Zugang, der ein Konto neu anlegt", async () => {
+    const weiterlaufen = await laufenderAbruf();
+    bank.zustand.pins = [NEU];
+    // Beide warten auf das Änderungsprotokoll oder aufeinander: Wer die Verbindung erst nach dem neuen Konto sperrt, verklemmt sich
+    const protokoll = (halter: postgres.TransactionSql) => halter`select pg_advisory_xact_lock(hashtext('haben.audit_chain'))`;
+    expect(await sperrtest(sql).gleichzeitig(protokoll, () => verbinden(NEU, [IBAN_A, IBAN_NEU]), weiterlaufen)).toEqual([]);
+    expect(await zugang()).toMatchObject({ pin: NEU, status: "aktiv", fehler: null });
+  });
+
+  it("nimmt ein Konto nicht wieder auf, das inzwischen eine andere Verbindung abruft", async () => {
+    const weiterlaufen = await laufenderAbruf();
+    const { withActor } = await import("../../db/actor.ts");
+    const { kontenUebernehmen } = await import("./konto-uebernahme.ts");
+    const [konto] = await sql`select id from bank_accounts where iban = ${IBAN_B}`;
+    await withActor(ACTOR, (tx) => kontenUebernehmen(tx, new Set([konto!.id])));
+
+    expect(await weiterlaufen()).toMatchObject({ art: "fertig", ok: true });
+    expect((await zugang()).konten).toEqual([[IBAN_A, "2026-10-22"]]);
+  });
+
   it("legt eine getrennte Verbindung nicht wieder an", async () => {
-    const freigeben = await wartenderAbruf();
+    const weiterlaufen = await laufenderAbruf();
     await fints.removeFintsConnection(ACTOR, (await verbindung()).id);
-    expect(await freigeben()).toMatchObject({ art: "fertig", ok: true });
+    expect(await weiterlaufen()).toMatchObject({ art: "fertig", ok: true });
     expect(await sql`select id from fints_connections`).toHaveLength(0);
   });
 
-  it("schreibt ohne geänderten Zugang alles wie bisher, auch wenn dazwischen ein anderer Abruf fertig wurde", async () => {
-    const freigeben = await wartenderAbruf();
+  it("schreibt ohne geänderten Zugang alles wie bisher, auch wenn er dazwischen neu verschlüsselt wurde", async () => {
+    const weiterlaufen = await laufenderAbruf();
     const vorher = await zugang();
-    bank.zustand.scaBeiUmsaetzen = true;
-    // Der tägliche Abruf bekommt keine Freigabe und setzt „tan“
-    await abruf.runDueFintsSyncs(new Date(Date.now() + 2 * 86_400_000));
-    expect(await zugang()).toMatchObject({ pin: ALT, kundensystem: vorher.kundensystem, status: "tan" });
-    bank.zustand.scaBeiUmsaetzen = false;
-
-    expect(await freigeben()).toMatchObject({ art: "fertig", ok: true });
+    const { id, ciphertext } = await verbindung();
+    await sql`update fints_connections set ciphertext = ${geheim.fintsGeheimnisVerschluesseln(geheim.fintsGeheimnisLesen(ciphertext))} where id = ${id}`;
+    expect(await weiterlaufen()).toMatchObject({ art: "fertig", ok: true });
     expect(await zugang()).toMatchObject({
       pin: ALT,
       kundensystem: vorher.kundensystem,

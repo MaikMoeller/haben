@@ -15,7 +15,7 @@ import {
   type Kontenrahmen,
 } from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
-import type { Verrechnung as RechnungsVerrechnung } from "./euer-journal-ausgleiche.ts";
+import type { KorrekturUndAusbuchung, Verrechnung as RechnungsVerrechnung } from "./euer-journal-ausgleiche.ts";
 import { type Buchung, imKontenrahmen, offenerPosten, ohneVorgetrageneUst, type Zeile, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
 import { belegTeilzahlung, nachbauHinweis, uebernommeneZeilen, type BelegNebenbuch } from "./euer-journal-nebenbuch.ts";
 import { mitNeuenSaetzen, offenerSaldo as offen, rechnungsAnteile, type Rechnungskosten, unbezahlterTeil } from "./euer-journal-anteile.ts";
@@ -50,9 +50,9 @@ const herkunftVon = (b: Buchung, ziel: Ziel | undefined, anlageDarlehen: Readonl
 };
 
 /**
- * Verrechnung zweier Belege (#274): Gutschrift und Rechnung gleichen sich gegenseitig, ohne dass Geld fließt. In der EÜR
- * wirkt sie wie eine Zahlung auf jeden der beiden Belege, am Tag der Aufrechnung; gebucht wird sie nicht (Verbindlichkeiten
- * an Verbindlichkeiten), deshalb steht sie nur in `document_settlements`.
+ * Verrechnung eines Belegs mit einem anderen (#274) oder mit einer Aufladung (#1908), ohne dass Geld fließt. In der EÜR wirkt
+ * sie am Tag der Aufrechnung wie eine Zahlung auf jeden Beleg. Der Betrag kommt aus `document_settlements`: Die Buchung zweier
+ * Belege (Verbindlichkeiten an Verbindlichkeiten) hebt sich im Journal auf.
  */
 export interface Verrechnung {
   id: string;
@@ -68,7 +68,7 @@ interface Ursprung {
   zeilen: Zeile[];
   gesamt: number;
   herkunft: EuerHerkunft;
-  /** Rechnung: Anteil jeder ausgleichenden Buchung an den Zeilen, wie gespeichert (settlementTaxShares) */
+  /** Rechnung: Was jede Buchung zu ihr bewirkt, als Anteil an den Zeilen; eine Verrechnung unter ihrer `sourceId` (rechnungsAnteile) */
   anteile?: Map<string, number[]>;
   kosten?: Rechnungskosten;
   beleg?: BelegNebenbuch;
@@ -91,7 +91,8 @@ export interface EuerLauf {
   gebuchtVon: { invoice: Map<string, Buchung[]>; document: Map<string, Buchung[]> };
   ausgleicheVon: Map<string, Buchung[]>;
   verrechnungenVon: Map<string, RechnungsVerrechnung[]>;
-  /** Je Storno, dessen Rechnung verrechnet war, diese Rechnung (stornosNachVerrechnung) */
+  korrekturVon: Map<string, KorrekturUndAusbuchung>;
+  /** Je Storno, dessen Rechnung verrechnet war oder bei Soll eine Korrektur und eine Ausbuchung hatte, diese Rechnung */
   stornierteVon: Map<string, string>;
   nebenbuchVon: Map<string, BelegNebenbuch>;
   anlagen: Set<string>;
@@ -151,6 +152,21 @@ export function dazu(nach: EuerAusJournal, von: EuerAusJournal, vorzeichen: 1 | 
     }
 }
 
+/** Der unbezahlte Teil der stornierten `rechnung`, wie er an einer Position im Audit-Log war; ohne ihre Zahlungen nichts */
+function unbezahltBei(l: EuerLauf, id: string, rechnung: Ursprung, kontenrahmen: Kontenrahmen): ((position: number) => RechnungsVerrechnung) | undefined {
+  if (!rechnung.anteile?.size) return undefined;
+  const { kontenrahmen: kr, zeilen, gesamt } = rechnung;
+  const verrechnungen = (l.verrechnungenVon.get(id) ?? []).map((v) => imKontenrahmen(kr, v));
+  // Was erst nach der Erstattung gebucht ist, ändert sie nicht mehr
+  return (position) => {
+    const davor = <T extends { position?: number }>(liste: readonly T[]) => liste.filter((e) => (e.position ?? 0) < position);
+    const kosten: Rechnungskosten | undefined = rechnung.kosten && new Map();
+    const umstaende = { verrechnungen: davor(verrechnungen), kosten, korrektur: l.korrekturVon.get(id) };
+    const anteile = rechnungsAnteile(kr, zeilen, gesamt, davor(l.ausgleicheVon.get(id) ?? []), umstaende);
+    return imKontenrahmen(kontenrahmen, unbezahlterTeil({ ...rechnung, kosten }, anteile));
+  };
+}
+
 /**
  * Rechnung bzw. Beleg, den eine Zahlung ausgleicht, einmal je Lauf aufbereitet. `ohneStorno`: nur die Buchung selbst, ohne
  * ihre Gegenbuchung; so wirkt die getrennte Zahlung eines bar oder privat bezahlten Belegs (#2147) wie dessen frühere eine
@@ -169,24 +185,28 @@ async function ursprungVon(l: EuerLauf, typ: "invoice" | "document", id: string,
   const verrechnungen = ((typ === "invoice" && l.verrechnungenVon.get(id)) || []).map((v) => imKontenrahmen(kontenrahmen, v));
   const stornierte = typ === "invoice" ? l.stornierteVon.get(id) : undefined;
   const rechnung = stornierte ? await ursprungVon(l, typ, stornierte, kontenrahmen) : undefined;
-  const unbezahlt = rechnung?.anteile?.size ? imKontenrahmen(kontenrahmen, unbezahlterTeil(rechnung, rechnung.anteile)) : undefined;
-  const zeilen = mitNeuenSaetzen(kontenrahmen, ersatz?.zeilen ?? zwischenkontoAlsVorsteuer(kontenrahmen, alle), unbezahlt ? [unbezahlt] : verrechnungen);
+  const unbezahlt = rechnung && stornierte ? unbezahltBei(l, stornierte, rechnung, kontenrahmen) : undefined;
+  const zeilen = mitNeuenSaetzen(
+    kontenrahmen,
+    ersatz?.zeilen ?? zwischenkontoAlsVorsteuer(kontenrahmen, alle),
+    unbezahlt ? [unbezahlt(Infinity)] : verrechnungen,
+  );
   const gesamt = ersatz ? ersatz.gesamt : alle.filter((z) => offenerPosten(kontenrahmen, z)).reduce((s, z) => s + z.debit - z.credit, 0);
   const herkunft: EuerHerkunft =
     typ === "document" && l.anlagen.has(id) ? "anlage" : typ === "invoice" && l.anlagenverkaeufe.has(id) ? "anlagenverkauf" : "sonst";
   const kosten: Rechnungskosten | undefined = l.mitKostenstellen ? new Map() : undefined;
+  const wieGezahlt = stornierte !== undefined && l.korrekturVon.get(stornierte)?.zahlungenMelden === false;
+  const umstaende = { verrechnungen, kosten, unbezahlt, wieGezahlt, korrektur: l.korrekturVon.get(id) };
   const u: Ursprung = {
     kontenrahmen,
     zeilen,
     gesamt,
     herkunft,
-    ...(typ === "invoice" && gesamt !== 0
-      ? { anteile: rechnungsAnteile(kontenrahmen, zeilen, gesamt, l.ausgleicheVon.get(id) ?? [], verrechnungen, kosten, unbezahlt), kosten }
-      : {}),
+    ...(typ === "invoice" && gesamt !== 0 ? { anteile: rechnungsAnteile(kontenrahmen, zeilen, gesamt, l.ausgleicheVon.get(id) ?? [], umstaende), kosten } : {}),
     ...(typ === "document" ? { beleg: l.nebenbuchVon.get(id) } : {}),
     ...(istUebernommen && !ersatz ? { hinweis: await nachbauHinweis(l.q, typ, id) } : {}),
   };
-  if (typ === "document" && !ohneStorno && gesamt !== 0) u.zahlungen = zahlungsWirkungen(l, u, l.belegHistorie.get(id) ?? []);
+  if (typ === "document" && gesamt !== 0) u.zahlungen = zahlungsWirkungen(l, u, l.belegHistorie.get(id) ?? []);
   l.ursprung.set(key, u);
   return u;
 }
@@ -197,9 +217,14 @@ function mitHinweis(summe: EuerAusJournal, u: Ursprung, key: "sonstigeEinnahmen"
   return summe;
 }
 
-/** Was eine Verrechnung zweier Belege bewirkt: wie eine Zahlung von `-betrag` auf den Beleg, ohne eigene Buchung */
+/**
+ * Was eine Verrechnung am Beleg bewirkt: wie eine Zahlung von `-betrag` auf ihn, ohne eigene Buchung. Auch an einem
+ * inzwischen stornierten Beleg: Die andere Seite, eine Gutschrift oder die Kategorie der Aufladung (#1908), wirkt im Jahr
+ * der Verrechnung und im Jahr ihrer Aufhebung ebenso. Fiele nur der Beleg weg, wechselte der Aufwand das Jahr.
+ */
 export async function wirkungVerrechnung(l: EuerLauf, v: Verrechnung, belegKontenrahmen: Kontenrahmen): Promise<EuerAusJournal> {
-  const u = await ursprungVon(l, "document", v.dokumentId, belegKontenrahmen);
+  const jetzt = await ursprungVon(l, "document", v.dokumentId, belegKontenrahmen);
+  const u = jetzt.gesamt === 0 ? await ursprungVon(l, "document", v.dokumentId, belegKontenrahmen, true) : jetzt;
   if (u.hinweis || u.gesamt === 0) return mitHinweis(leereEuerAusJournal(l.mitKonten), u, "sonstigeAusgaben");
   // betrag trägt das Vorzeichen des offenen Postens wie eine Buchung, ausgeglichen ist das Umgekehrte
   return belegzahlung(l, u, v.id, -v.betrag);
@@ -283,6 +308,22 @@ function importZahlung(l: EuerLauf, summe: EuerAusJournal, a: ImportAnteil, herk
   return euerAusZeilen(a.kontenrahmen, zeilen, herkunft, summe, kleinunternehmer, l.nachKontoart, a.kosten !== undefined);
 }
 
+/** Was eine Zahlung, Ausbuchung oder Verrechnung zu einer Rechnung bewirkt: ihr Anteil an deren Zeilen */
+async function wirkungAufRechnung(l: EuerLauf, b: Buchung, rechnungId: string, summe: EuerAusJournal): Promise<EuerAusJournal> {
+  const ohneZufluss = b.sourceType === "verrechnung" || istAusbuchung(b.kontenrahmen, b.zeilen);
+  const u = await ursprungVon(l, "invoice", rechnungId, b.kontenrahmen);
+  if (u.hinweis) return ohneZufluss ? summe : mitHinweis(summe, u, "sonstigeEinnahmen");
+  // Storniert: nichts mehr offen, Zahlung und Gegenbuchung heben sich auf
+  if (u.gesamt === 0) return summe;
+  const id = b.sourceType === "verrechnung" ? b.sourceId : b.id;
+  const anteil = u.anteile?.get(id);
+  const kosten = u.kosten?.get(id);
+  if (ohneZufluss && ![...(anteil ?? []), ...(kosten ?? []).flatMap((teile) => teile?.map((teil) => teil.betrag) ?? [])].some(Boolean)) return summe;
+  const zeilen = anteil ? alsZeilen(u.zeilen, anteil, kosten) : zahlungsAnteil(u.kontenrahmen, u.zeilen, u.gesamt, -offen(b));
+  const kleinunternehmer = l.kuMonate[Number(b.date.slice(5, 7)) - 1] && !l.regelVorWechsel.has(rechnungId);
+  return euerAusZeilen(u.kontenrahmen, zeilen, u.herkunft, summe, kleinunternehmer, false, kosten !== undefined);
+}
+
 /** Was eine Buchung in der EÜR bewirkt */
 export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> {
   const summe = leereEuerAusJournal(l.mitKonten);
@@ -301,7 +342,10 @@ export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> 
     (b.sourceType === "invoice" || b.sourceType === "document" || b.sourceType === "asset" || (b.sourceType === "import" && !importAnteil))
   )
     return summe;
-  if (istAusbuchung(kr, b.zeilen)) return summe;
+  // Skonto und Forderungsausfall wirken nicht, eine Verrechnung ist kein Zufluss. Hat die Rechnung eine Korrektur und eine
+  // Ausbuchung, berichtigen sie aber deren Einnahmen auf Entgelt und Umsatzsteuer (rechnungsAnteile, #3907)
+  if (istAusbuchung(kr, b.zeilen) || (b.sourceType === "verrechnung" && ziel?.invoiceId))
+    return ziel?.invoiceId && l.korrekturVon.has(ziel.invoiceId) ? wirkungAufRechnung(l, b, ziel.invoiceId, summe) : summe;
   // Umbuchung der Steuersalden auf die Verrechnungskonten, etwa im Abschluss der Kanzlei (#2647): Es fließt kein Geld
   // (§ 11 EStG). Hier und nicht in euerAusZeilen: Der Anteil einer Zahlung an einer Verbindlichkeit auf 1780 sähe genauso aus.
   if (istUstVerrechnung(kr, b.zeilen) && !istUstAufrechnung(kr, b.zeilen)) return summe;
@@ -330,17 +374,11 @@ export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> 
   const typ = ziel?.invoiceId ? "invoice" : ziel?.documentId ? "document" : null;
   const zielId = ziel?.invoiceId ?? ziel?.documentId;
   if (!typ || !zielId) return summe;
+  if (typ === "invoice") return wirkungAufRechnung(l, b, zielId, summe);
   const u = await ursprungVon(l, typ, zielId, kr, b.sourceType === "belegzahlung");
-  if (u.hinweis) return mitHinweis(summe, u, typ === "invoice" ? "sonstigeEinnahmen" : "sonstigeAusgaben");
+  if (u.hinweis) return mitHinweis(summe, u, "sonstigeAusgaben");
   // Storniert: nichts mehr offen, Zahlung und Gegenbuchung heben sich auf
   if (u.gesamt === 0) return summe;
-  if (typ === "document") {
-    dazu(summe, belegzahlung(l, u, b.sourceId, ausgeglichen));
-    return summe;
-  }
-  const anteil = u.anteile?.get(b.id);
-  const kosten = u.kosten?.get(b.id);
-  const zeilen = anteil ? alsZeilen(u.zeilen, anteil, kosten) : zahlungsAnteil(u.kontenrahmen, u.zeilen, u.gesamt, -ausgeglichen);
-  euerAusZeilen(u.kontenrahmen, zeilen, u.herkunft, summe, kleinunternehmer && !l.regelVorWechsel.has(zielId), false, kosten !== undefined);
+  dazu(summe, belegzahlung(l, u, b.sourceId, ausgeglichen));
   return summe;
 }

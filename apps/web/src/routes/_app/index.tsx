@@ -5,25 +5,46 @@ import { daysUntil, formatDate, formatDateTime, formatLongDate } from "../../lib
 import { EricHinweis } from "../../components/EricHinweis.tsx";
 import { KleinunternehmerHinweise } from "../../components/KleinunternehmerHinweise.tsx";
 import { shownAtFirst } from "../../components/TrimmedList.tsx";
-import { UebersichtAufgaben, belegeAufgaben, fristAufgaben, mindestbestandAufgaben, ordneAufgaben, type Todo } from "../../components/UebersichtAufgaben.tsx";
+import {
+  UebersichtAufgaben,
+  angebotAufgaben,
+  belegeAufgaben,
+  fristAufgaben,
+  mindestbestandAufgaben,
+  ordneAufgaben,
+  type Todo,
+} from "../../components/UebersichtAufgaben.tsx";
 import { umsatzsteuerAufgaben, voranmeldungStand } from "../../components/uebersicht-umsatzsteuer.ts";
+import { UebersichtAnpassen } from "../../components/UebersichtAnpassen.tsx";
+import { UebersichtKarten, type KartenInhalt } from "../../components/UebersichtKarten.tsx";
 import { LetzteRechnungen } from "../../components/UebersichtRechnungen.tsx";
+import { LetzteVoranmeldungen } from "../../components/UebersichtVoranmeldungen.tsx";
 import { UebersichtKennzahlen, ohneKennzahlen, type UebersichtDaten } from "../../components/UebersichtKennzahlen.tsx";
 import { getBackupStatus } from "../../server/functions/backup.ts";
 import { getInvoiceSummary } from "../../server/functions/invoices.ts";
 import { getMindestbestandWarnung } from "../../server/functions/liquiditaet.ts";
+import { getExpiringQuotes } from "../../server/functions/quotes.ts";
+import { getOverviewCards } from "../../server/functions/uebersicht.ts";
 import { getOverview } from "../../server/functions/vat.ts";
 import { einrichtungsAufgaben } from "../../lib/einrichtung.ts";
 import { offeneAfaText } from "../../lib/offene-afa.ts";
 import { ermutigung, gruss } from "../../lib/begruessung.ts";
 import { useBereichAktiv } from "../../lib/use-bereich.ts";
+import styles from "../../styles/uebersicht.css?url";
 
 export const Route = createFileRoute("/_app/")({
   loader: async () => {
-    const [vat, invoices, backup, mindestbestand] = await Promise.all([getOverview(), getInvoiceSummary(), getBackupStatus(), getMindestbestandWarnung()]);
-    return { ...vat, invoices, backup, mindestbestand };
+    const [vat, invoices, backup, mindestbestand, angebote, karten] = await Promise.all([
+      getOverview(),
+      getInvoiceSummary(),
+      getBackupStatus(),
+      getMindestbestandWarnung(),
+      getExpiringQuotes(),
+      getOverviewCards(),
+    ]);
+    return { ...vat, invoices, backup, mindestbestand, angebote, karten };
   },
-  head: () => ({ meta: [{ title: tabTitel("Übersicht") }] }),
+  head: () => ({ meta: [{ title: tabTitel("Übersicht") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: OverviewPage,
 });
 
@@ -154,16 +175,6 @@ function einstellungsAufgaben(data: UebersichtDaten, backup: Awaited<ReturnType<
   return todos;
 }
 
-/** Das Zertifikat ist keine Kennzahl; es gehört zum Senden der Voranmeldungen, Ablauf und Fehlen meldet „Zu erledigen“ */
-function ZertifikatZeile({ certificate }: { certificate: UebersichtDaten["certificate"] }) {
-  return (
-    <p className="small muted" style={{ margin: 0 }}>
-      ELSTER-Zertifikat: {certificate ? certificate.filename : "nicht hinterlegt"}
-      {certificate && (certificate.validUntil ? ` · gültig bis ${formatDate(certificate.validUntil)}` : " · Ablaufdatum unbekannt")}
-    </p>
-  );
-}
-
 function OverviewPage() {
   const data = Route.useLoaderData();
   const { user, einrichtung } = Route.useRouteContext();
@@ -175,11 +186,13 @@ function OverviewPage() {
   const schreiben = useBereichAktiv("rechnungserstellung");
   const mahnwesen = useBereichAktiv("mahnwesen");
   const elsterHinweise = useBereichAktiv("elsterhinweise");
+  const angebote = useBereichAktiv("/angebote");
   const todos: Todo[] = [...einrichtungsAufgaben(einrichtung), ...ustIdAufgaben(data.ustIdUngueltig)];
   todos.push(
     ...fristAufgaben(data.fristenUeberfaellig, ueberfaellig),
     ...umsatzsteuerAufgaben(data, stand),
     ...mindestbestandAufgaben(data.mindestbestand),
+    ...(angebote ? angebotAufgaben(data.angebote) : []),
     ...bankAufgaben(data),
   );
   if (data.invoices.overdueCount > 0) {
@@ -229,6 +242,11 @@ function OverviewPage() {
   const satz = ermutigung(jetzt, geordnet.length === 0);
   // Steht die Voranmeldung nicht unter den sichtbaren Aufgaben (gesendet, keine Pflicht oder hinter „n weitere“), bleibt der Weg hier
   const voranmeldungOffen = geordnet.slice(0, shownAtFirst(geordnet.length)).some((todo) => todo.to === "/umsatzsteuer/$zeitraum");
+  const inhalt: KartenInhalt = {
+    kennzahlen: ohneKennzahlen(data, stand.vorStart) ? null : <UebersichtKennzahlen data={data} stand={stand} />,
+    voranmeldungen: vatRequired || data.recent.length > 0 ? <LetzteVoranmeldungen data={data} elsterHinweise={elsterHinweise} /> : null,
+    rechnungen: <LetzteRechnungen recent={data.invoices.recent} schreiben={schreiben} />,
+  };
 
   return (
     <>
@@ -246,6 +264,7 @@ function OverviewPage() {
               {sent && " · abgegeben"}
             </Link>
           )}
+          <UebersichtAnpassen karten={data.karten} inhalt={inhalt} />
           {schreiben && (
             <Link to="/rechnungen/neu" className="btn btn-primary">
               Neue Rechnung
@@ -262,33 +281,7 @@ function OverviewPage() {
 
       <UebersichtAufgaben geordnet={geordnet} zeitraum={key} />
 
-      {!ohneKennzahlen(data, stand.vorStart) && <UebersichtKennzahlen data={data} stand={stand} />}
-
-      <div className="grid-main uebersicht-listen">
-        {(vatRequired || data.recent.length > 0) && (
-          <section className="card" aria-labelledby="recent-heading">
-            <h2 id="recent-heading">Letzte Voranmeldungen</h2>
-            {data.recent.length === 0 ? (
-              <p className="muted">Noch keine Voranmeldung über Haben gesendet.</p>
-            ) : (
-              data.recent.map((entry) => (
-                <div key={entry.id} className="history-row">
-                  <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                    <Link to="/umsatzsteuer/$zeitraum" params={{ zeitraum: periodKey(entry) }}>
-                      {periodLabel(entry)}
-                      {entry.berichtigt ? " (berichtigt)" : ""}
-                    </Link>
-                    <span className="small muted">gesendet {formatDate(entry.sentAt!)}</span>
-                  </div>
-                  <span className="amount">{formatEuro(entry.kz83)}</span>
-                </div>
-              ))
-            )}
-            {elsterHinweise && <ZertifikatZeile certificate={data.certificate} />}
-          </section>
-        )}
-        <LetzteRechnungen recent={data.invoices.recent} schreiben={schreiben} />
-      </div>
+      <UebersichtKarten karten={data.karten} inhalt={inhalt} />
     </>
   );
 }

@@ -252,7 +252,7 @@ describe("Welche Banken der Hinweis nennt, wenn „Alle abrufen“ anhält (#386
     await act(async () => zustand.neuVerbinden());
     await act(async () => zustand.setOffen({ fuer: "neu", schritt: tan("v3") as never }));
     await antworte(() => geholt("t", "Testbank verbunden"));
-    expect(zeige()).toContain(`|Testbank verbunden, 0 neue Umsätze.${NUR_ZWEITBANK}`);
+    expect(zeige()).toBe(`|Testbank verbunden, 0 neue Umsätze.${NUR_ZWEITBANK}`);
   });
 
   it("niemanden aus dem vorigen Durchgang, wenn der neue nicht anhält", async () => {
@@ -272,6 +272,55 @@ describe("Welche Banken der Hinweis nennt, wenn „Alle abrufen“ anhält (#386
     expect(zeige()).not.toContain("noch nicht abgerufen");
     await act(async () => zustand.setVerbinden(false));
     expect(zeige()).toContain(BEIDE);
+  });
+});
+
+describe("Meldungen von „Alle abrufen“ (#4046)", () => {
+  const LAEUFT = "Diese Verbindung wird gerade abgerufen. Versuche es gleich noch einmal.";
+
+  it("FinTS: Jede Bank behält ihre Meldung, ein Fehler nennt die Bank; der nächste Abruf beginnt mit einer leeren Liste", async () => {
+    bank.sync = async (id) => {
+      if (id === "z") throw new Error(LAEUFT);
+      return geholt(id);
+    };
+    await act(async () => abruf.alleAbrufen());
+    expect(zeige()).toBe(`|Zweitbank: ${LAEUFT}|Testbank, 0 neue Umsätze.|`);
+    await act(async () => abruf.abrufen(testbank));
+    expect(zeige()).toBe("|Testbank, 0 neue Umsätze.|");
+    await act(async () => abruf.alleAbrufen());
+    expect(zeige()).toBe(`|Zweitbank: ${LAEUFT}|Testbank, 0 neue Umsätze.|`);
+  });
+
+  it("FinTS: Auch nach der Freigabe einer Bank stehen die Meldungen der Banken davor noch da, Hinweise mit ihrer Bank", async () => {
+    await mitAltbank();
+    await haeltAnZweitbank((id) => ({ ...geholt(id), hinweise: ["Lücke zum vorigen Import"] }));
+    await antworte(() => gescheitert("z", "Abruf fehlgeschlagen: TAN ungültig. (9941)", "fehler"));
+    expect(zeige()).toContain("|Altbank, 0 neue Umsätze.|Altbank: Lücke zum vorigen Import|Zweitbank: Abruf fehlgeschlagen: TAN ungültig. (9941)|");
+  });
+
+  it("FinTS: Bei zwei Zugängen zur selben Bank nennt ein Fehler auch das Konto", async () => {
+    await aendern("t", { bankName: "Zweitbank" });
+    bank.sync = async (id) => (id === "z" ? gescheitert(id, "Abruf fehlgeschlagen: Bank nicht erreichbar (503)", "aktiv") : geholt(id));
+    await act(async () => abruf.alleAbrufen());
+    expect(zeige()).toBe("|Zweitbank …4924: Abruf fehlgeschlagen: Bank nicht erreichbar (503)|Zweitbank, 0 neue Umsätze.|");
+  });
+
+  it("Enable Banking: Jede Bank behält ihre Meldung, ein Fehler nennt die Bank; der nächste Abruf beginnt mit einer leeren Liste", async () => {
+    const ebBank = (id: string, aspspName: string) => ({ id, aspspName, psuType: "business", status: "aktiv", accounts: [] });
+    bank.eb = [ebBank("n", "Nordbank"), ebBank("s", "Südbank"), ebBank("w", "Westbank")];
+    bank.fints = [];
+    await act(async () => bank.neuLaden());
+    bank.ebSync = async (id) => {
+      if (id === "n") throw new Error(LAEUFT);
+      return id === "s" ? { added: 0, gaps: ["Lücke zum vorigen Import"], error: "Bank nicht erreichbar" } : { added: 2, gaps: [], error: null };
+    };
+    const alle = `|Nordbank: ${LAEUFT}|Südbank: Bank nicht erreichbar|Südbank: Lücke zum vorigen Import|Westbank: 2 neue Umsätze.|`;
+    await act(async () => abruf.alleAbrufen());
+    expect(zeige()).toBe(alle);
+    await act(async () => abruf.abrufen({ art: "enablebanking", verbindungId: "w" }));
+    expect(zeige()).toBe("|Westbank: 2 neue Umsätze.|");
+    await act(async () => abruf.alleAbrufen());
+    expect(zeige()).toBe(alle);
   });
 });
 

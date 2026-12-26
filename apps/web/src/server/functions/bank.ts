@@ -27,6 +27,7 @@ import {
   SORTIERRICHTUNGEN,
   UMSATZ_SORTIERFELDER,
   umsatzauswahl,
+  listVormerkungen,
   listenGrenze,
   updateAccount,
   reverseAllocation,
@@ -112,6 +113,12 @@ export const getBankOverview = createServerFn({ method: "GET" })
           : null,
       excludedAccounts: (await listExcludedAccounts()).map((a) => ({ ...a, excludedAt: a.excludedAt?.toISOString() ?? null })),
       transactions,
+      /** Von der Bank angekündigt, noch nicht gebucht (#1394) */
+      vormerkungen: await listVormerkungen(
+        shown.map((a) => a.id),
+        data.filter,
+        suche,
+      ),
       vorauswahlId,
       /** Steht die Liste an ihrer Grenze von 500, die Zahl aller Treffer (#1974) */
       grenze: await listenGrenze(

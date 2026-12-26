@@ -3,8 +3,10 @@ import {
   bemessungNachSteuerteilen,
   IST_NACH_LEISTUNG,
   JOURNAL_KENNZAHLEN,
+  kalenderjahrZeitraum,
   kennzahlenAusJournal,
   kennzahlenAusJournalJeGruppe,
+  kz83WieGebucht,
   leereJournalKennzahlen,
   periodRange,
   STEUERFREI_NACH_LEISTUNG,
@@ -33,6 +35,8 @@ interface Buchung {
   sourceId: string;
   /** Bei einer Gegenbuchung (Storno, Aufhebung): die gegengebuchte Buchung */
   reversesId: string | null;
+  /** Der Tag, an dem die Buchung zählt: ihr Datum, bei direkten §-4-Erlösen der Leistungstag (#782) */
+  tag: string;
   kontenrahmen: Kontenrahmen;
   versteuerung: Versteuerung;
   alt: boolean;
@@ -60,7 +64,7 @@ export async function kennzahlenAusDemJournal(
   versteuerung: Versteuerung,
   q: Db | Tx,
 ): Promise<{ kennzahlen: JournalKennzahlen; zahlungsanteil: SteuerfreiTeil; anzahlungsanteil: SteuerfreiTeil; nullsatzOhneKennzahl: Set<string> }> {
-  const buchungen = await buchungenImZeitraum(period, versteuerung, q);
+  const buchungen = await buchungenVonBis(periodRange(period), versteuerung, q);
   const { kennzahlenJeGruppe, zahlungsanteil, anzahlungsanteil } = summeDerBuchungen(buchungen, () => 0);
   return {
     kennzahlen: kennzahlenJeGruppe.get(0) ?? leereJournalKennzahlen(),
@@ -79,7 +83,7 @@ export async function kennzahlenAusDemJournal(
  * Leistungstag stehen bei der KOST1 ihrer Erlöse (steuerfreiNachLeistungJeKost1).
  */
 export async function kennzahlenJeKost1(period: VatPeriod, versteuerung: Versteuerung, q: Db | Tx): Promise<Map<string | null, JournalKennzahlen>> {
-  const buchungen = await buchungenImZeitraum(period, versteuerung, q);
+  const buchungen = await buchungenVonBis(periodRange(period), versteuerung, q);
   const { kennzahlenJeGruppe, zahlungsanteil, anzahlungsanteil, zahlungOhneAnzahlung } = summeDerBuchungen(
     buchungen,
     (z) => z.kost1 ?? null,
@@ -101,23 +105,40 @@ export async function kennzahlenJeKost1(period: VatPeriod, versteuerung: Versteu
 }
 
 /**
+ * Die gebuchte Steuer (Umsatzsteuer minus Vorsteuer) je KOST1 für die Zeiträume eines Jahres (#3925): liest die Buchungen des Jahres
+ * einmal und verteilt sie danach auf den gefragten Monat oder das Quartal, mit derselben Schleife wie `kennzahlenJeKost1`. Was dort
+ * nur Bemessungsgrundlagen betrifft (Kz 43 und 48 nach dem Leistungstag, Erlöse zu Zeilen ohne KOST1), fehlt hier.
+ */
+export async function steuerJeKost1ImJahr(year: number, versteuerung: Versteuerung, q: Db | Tx): Promise<(period: VatPeriod) => Map<string | null, Cents>> {
+  const jahr = { start: kalenderjahrZeitraum(year).von, end: kalenderjahrZeitraum(year + 1).von };
+  const buchungen = await buchungenVonBis(jahr, versteuerung, q);
+  return (period) => {
+    const { start, end } = periodRange(period);
+    const { kennzahlenJeGruppe } = summeDerBuchungen(
+      buchungen.filter((b) => b.tag >= start && b.tag < end),
+      (z) => z.kost1 ?? null,
+    );
+    return new Map([...kennzahlenJeGruppe].map(([kost1, k]) => [kost1, kz83WieGebucht(k)]));
+  };
+}
+
+/**
  * Die Erlöse je KOST1 der Rechnungen, zu denen Buchungen des Zeitraums gehören, je Rechnung einmal geladen: damit teilt
  * bemessungNachSteuerteilen die Bemessung von Zeilen ohne KOST1 und ohne Steuerzeile (Skonto und Ausfall steuerfreier und
- * Zahlungen ohne KOST1), mit denselben Gewichten wie die Steuerzeilen der Ausbuchung (rechnungKost1Gewichte). Nur Rechnungen mit
- * einer Zeile ohne KOST1, die einen Steuerschlüssel trägt. Ohne Steuerzeile ist der Satz immer 0 (satzZumErloesSchluessel),
+ * Zahlungen ohne KOST1), nach den Erlösen, die ihre Verrechnungen lassen (rechnungKost1Gewichte). Nur Rechnungen mit einer
+ * Zeile ohne KOST1, die einen Steuerschlüssel trägt. Ohne Steuerzeile ist der Satz immer 0 (satzZumErloesSchluessel),
  * deshalb zählen nur die Erlöse zu 0 %: Die Erlöse zu 19 % und 7 % haben Steuerzeilen und teilen sich selbst.
  */
-async function erloeseDerRechnungen(buchungen: readonly Buchung[], q: Db | Tx): Promise<Map<string, Kost1Betrag[]>> {
+async function erloeseDerRechnungen(buchungen: readonly Buchung[], q: Db | Tx): Promise<Map<string, readonly Kost1Betrag[]>> {
   const ids = new Set(buchungen.filter((b) => b.rechnung !== null && b.zeilen.some((z) => !z.kost1 && z.taxCode !== null)).map((b) => b.rechnung!));
-  const erloese = new Map<string, Kost1Betrag[]>();
+  const erloese = new Map<string, readonly Kost1Betrag[]>();
   for (const id of ids) erloese.set(id, (await rechnungKost1Gewichte(q, id)).get(0) ?? []);
   return erloese;
 }
 
-/** Die Buchungen des Zeitraums mit ihren Zeilen, Belege und Zahlungen alter Versionen mit der Bemessungsgrundlage wie heute */
-async function buchungenImZeitraum(period: VatPeriod, versteuerung: Versteuerung, q: Db | Tx): Promise<Buchung[]> {
-  const { start, end } = periodRange(period);
-  const rows = await buchungszeilenImZeitraum(q, start, end);
+/** Die Buchungen von `start` bis vor `end` mit ihren Zeilen, Belege und Zahlungen alter Versionen mit der Bemessungsgrundlage wie heute */
+async function buchungenVonBis({ start, end }: ReturnType<typeof periodRange>, versteuerung: Versteuerung, q: Db | Tx): Promise<Buchung[]> {
+  const rows = await buchungszeilenVonBis(q, start, end);
   const buchungen = new Map<string, Buchung>();
   const taxes = invoiceTaxReader(q);
   await taxes.preload(rows.flatMap((r) => [r.invoiceId, r.zahlungFuer]));
@@ -145,6 +166,7 @@ async function buchungenImZeitraum(period: VatPeriod, versteuerung: Versteuerung
         sourceType: r.sourceType,
         sourceId: r.sourceId,
         reversesId: r.reversesId,
+        tag: r.tag,
         kontenrahmen: r.kontenrahmen as Kontenrahmen,
         versteuerung: mode,
         alt: r.alt === true,
@@ -178,14 +200,15 @@ function nullsatzOhneKennzahl(buchungen: readonly Buchung[]): Set<string> {
 }
 
 /** Die getrennten Datumsbereiche halten die Suche im Journal und in den §-4-Zuordnungen indexierbar. */
-function buchungszeilenImZeitraum(q: Db | Tx, start: string, end: string) {
+function buchungszeilenVonBis(q: Db | Tx, start: string, end: string) {
   const e = schema.journalEntries;
   const l = schema.journalLines;
   const a = schema.allocations;
-  const zeilen = () =>
+  const zeilen = (tag: typeof e.date | typeof a.serviceDate) =>
     q
       .select({
         id: sql<string>`${e.id}`.as("journal_entry_id"),
+        tag: sql<string>`${tag}`.as("tag"),
         sourceType: e.sourceType,
         sourceId: e.sourceId,
         reversesId: e.reversesId,
@@ -214,11 +237,11 @@ function buchungszeilenImZeitraum(q: Db | Tx, start: string, end: string) {
       .leftJoin(schema.allocations, and(eq(e.sourceType, "allocation"), eq(e.sourceId, schema.allocations.id)))
       .leftJoin(schema.cashEntries, and(eq(e.sourceType, "kasse"), eq(e.sourceId, schema.cashEntries.id)))
       .leftJoin(schema.invoices, or(eq(schema.invoices.id, schema.writeOffs.invoiceId), and(eq(e.sourceType, "invoice"), eq(e.sourceId, schema.invoices.id))));
-  const journal = zeilen().where(
+  const journal = zeilen(e.date).where(
     and(gte(e.date, start), lt(e.date, end), notInArray(e.sourceType, ["eroeffnung", "asset", "fahrzeug"]), or(isNull(a.serviceDate), isNotNull(a.reversesId))),
   );
   // Direkte §-4-Erlöse zählen am Leistungstag. Gegenbuchungen bleiben an ihrem Journal-Datum (#782).
-  const direkt = zeilen().where(and(eq(e.sourceType, "allocation"), isNull(a.reversesId), gte(a.serviceDate, start), lt(a.serviceDate, end)));
+  const direkt = zeilen(a.serviceDate).where(and(eq(e.sourceType, "allocation"), isNull(a.reversesId), gte(a.serviceDate, start), lt(a.serviceDate, end)));
   return journal.unionAll(direkt).orderBy(sql`journal_entry_id`);
 }
 
