@@ -17,6 +17,7 @@ vi.mock("../../../components/InvoiceEditor.tsx", () => ({
 }));
 
 const { Route } = await import("./neu.tsx");
+const { referenzWerte } = await import("../../../lib/referenzen.ts");
 
 const draft = {
   contactId: null,
@@ -60,27 +61,38 @@ const abschlag = {
   priceMode: "netto",
   propertyRetention: false,
   groupedNumbering: false,
+  references: referenzWerte({ buyerOrderReference: "4500012345", projectReference: "PRJ-77", invoicedObjectIdentifier: "MIETE-7" }),
 };
+
+const kontext = {
+  contacts: [bautraeger],
+  abschlaege: [abschlag],
+  companySkonto: [],
+  contactPersons: [],
+  bankverbindungen: [],
+  kleinunternehmer: false,
+  textBlocks: [],
+  markenprofile: [{ id: "m1", name: "Standard", isDefault: true }],
+};
+
+function vorbereitet(loader: object) {
+  seite.loader = loader;
+  seite.search = { schluss: "a1" };
+  renderToStaticMarkup(createElement((Route as unknown as { component: () => null }).component));
+  return seite.initial!;
+}
 
 describe("Neue Rechnung: Schlussrechnung an einen Kunden mit Vorgabe (#2512)", () => {
   it("behält Behandlung und Sätze der Abschlagsrechnung, auch wenn der Kunde eine andere Vorgabe hat", () => {
-    seite.loader = {
-      draft,
-      kontext: {
-        contacts: [bautraeger],
-        abschlaege: [abschlag],
-        companySkonto: [],
-        contactPersons: [],
-        bankverbindungen: [],
-        kleinunternehmer: false,
-        textBlocks: [],
-        markenprofile: [{ id: "m1", name: "Standard", isDefault: true }],
-      },
-    };
-    seite.search = { schluss: "a1" };
-    renderToStaticMarkup(createElement((Route as unknown as { component: () => null }).component));
-    expect(seite.initial).toMatchObject({ variant: "schluss", taxTreatment: "regulaer" });
+    const initial = vorbereitet({ draft, kontext });
+    expect(initial).toMatchObject({ variant: "schluss", taxTreatment: "regulaer" });
     // Regelsatz wie in der regulär besteuerten Abschlagsrechnung, nicht 0 % aus der Vorgabe § 13b
-    expect(seite.initial!.lines).toEqual([expect.objectContaining({ taxRate: 1900 })]);
+    expect(initial.lines).toEqual([expect.objectContaining({ taxRate: 1900 })]);
+  });
+
+  it("trägt die Referenznummern der Abschlagsrechnung statt der Vorgabe des Kunden (#688)", () => {
+    const kunde = { ...bautraeger, buyerOrderReference: "RAHMEN-1", contractReference: "RV-1" };
+    const initial = vorbereitet({ draft, kontext: { ...kontext, contacts: [kunde] } });
+    expect(referenzWerte(initial)).toEqual(abschlag.references);
   });
 });

@@ -13,6 +13,7 @@ import { fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsyst
 import { assertNichtAusgebucht } from "./invoice-cancellation.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { getInvoice, type Invoice } from "./invoices.ts";
+import { referenceColumns } from "./order-references.ts";
 import type { RebuiltInvoice } from "./positionen-nachbilden.ts";
 import { assertForeignNumberingCurrent, raiseCounterForForeignNumber } from "./fremdnummer-kreis.ts";
 import { bookTakenOverInvoice, postForeignInvoice, createTakenOverInvoice, type TakenOverInvoice } from "./rechnung-uebernehmen.ts";
@@ -171,13 +172,9 @@ export async function bereiteStornoVor(
     exemptionReason: original.exemptionReason,
     taxDetails: original.taxDetails,
     note: `Storno der ${belegartWorte(original.documentType).wort} ${original.number} aus dem Fremdsystem übernommen; das PDF ist das Original.`,
-    // Dieselbe Bestellung wie die Rechnung, wie beim Storno in Haben (#389): Die Erstattung beim Zahlungsdienstleister
+    // Dieselben Referenzen wie die Rechnung, wie beim Storno in Haben (#389): Die Erstattung beim Zahlungsdienstleister
     // nennt die Bestellnummer. Der Verwendungszweck gehört zur Zahlung der Rechnung und wird nicht geerbt (#2554).
-    referenzen: {
-      buyerOrderReference: original.buyerOrderReference,
-      sellerOrderReference: original.sellerOrderReference,
-      paymentReference: "",
-    },
+    referenzen: { ...referenceColumns(original), paymentReference: "" },
     priceMode: original.priceMode,
     totals,
     // Positionen der Rechnung mit umgekehrtem Vorzeichen, wie beim Storno in Haben (negatedLines)

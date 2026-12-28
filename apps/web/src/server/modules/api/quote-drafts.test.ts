@@ -263,6 +263,17 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Angebotsentwürfe anlegen, ändern 
     expect(stored.lines).toEqual([expect.objectContaining({ description: "Beratung", discountPercent: null, discountAmount: null })]);
   });
 
+  it("belegt Bestellung und Vertrag vom Kunden vor und wechselt sie mit ihm (#688)", async () => {
+    const t = await token(["angebote:entwuerfe"]);
+    const kunde = async (name: string, contractReference: string) =>
+      (await stammdaten.createContact(actor, { ...contactDefaults, name, contractReference })).id;
+    const erster = await kunde("Rahmen GmbH", "RV-1");
+    const angebot = await call(t, "POST", "/angebote", draft({ contactId: erster, projectReference: "P-4711" }));
+    expect(angebot.json).toMatchObject({ contractReference: "RV-1", buyerOrderReference: "", projectReference: "P-4711" });
+    const gewechselt = await call(t, "PATCH", `/angebote/${angebot.json!.id}`, { contactId: await kunde("Andere GmbH", "RV-2") });
+    expect(gewechselt.json).toMatchObject({ contractReference: "RV-2", projectReference: "P-4711" });
+  });
+
   it("PATCH lässt jedes ungenannte Feld des Entwurfs stehen, auch die, die nur Haben setzt (quoteDraftInputOf)", async () => {
     const mara = await stammdaten.createContactPerson(actor, contactId, { name: "Mara Beispiel" });
     const arbeitsanteil = { kind: "betrag", value: 6_000 };
@@ -277,6 +288,8 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Angebotsentwürfe anlegen, ändern 
         buyerOrderReference: "B-4711",
         sellerOrderReference: "A-12",
         despatchAdviceReference: "L-3",
+        ...{ projectReference: "P-4711", contractReference: "RV-7", receivingAdviceReference: "WE-99", tenderReference: "VG-3" },
+        ...{ invoicedObjectIdentifier: "DE0001234567", invoicedObjectScheme: "AVE", buyerAccountingReference: "4200" },
         taxDetails: { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: true },
         priceMode: "brutto",
         language: "en",

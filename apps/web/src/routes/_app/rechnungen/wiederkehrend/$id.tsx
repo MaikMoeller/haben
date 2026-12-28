@@ -10,6 +10,7 @@ import { RECURRING_FORM_ID, RecurringForm } from "../../../../components/Recurri
 import { RecurringInvoiceStatus } from "../../../../components/RecurringStatus.tsx";
 import { formatDate, formatDateTime } from "../../../../lib/format.ts";
 import { NoticeBanner } from "../../../../components/NoticeBanner.tsx";
+import { referenzWerte } from "../../../../lib/referenzen.ts";
 import { useAction } from "../../../../lib/use-action.ts";
 import { laufzeitAus } from "../../../../lib/vertragslaufzeit.ts";
 import {
@@ -40,6 +41,7 @@ const eingaben = (recurring: Vorlage) => ({
   intro: recurring.intro,
   note: recurring.note,
   propertyRetention: recurring.propertyRetention,
+  ...referenzWerte(recurring),
   groupedNumbering: recurring.groupedNumbering,
   taxTreatment: recurring.taxTreatment as TaxTreatment,
   taxDetails: recurring.taxDetails,
@@ -62,6 +64,7 @@ function RecurringDetailPage() {
   const {
     recurring,
     attachments,
+    gespeicherterKunde,
     invoices,
     contacts,
     textBlocks,
@@ -133,6 +136,7 @@ function RecurringDetailPage() {
         // Mit Millisekunden: String(Date) endet bei der Sekunde, zwei Aktionen in derselben Sekunde ließen das Formular stehen
         key={recurring.updatedAt.toISOString()}
         initial={eingaben(recurring)}
+        gespeicherterKunde={gespeicherterKunde}
         contacts={contacts}
         contactPersons={contactPersons}
         textBlocks={textBlocks}

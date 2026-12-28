@@ -223,6 +223,13 @@ describe.skipIf(!testDatabaseUrl)("Korrektur zu einer Rechnung vor dem Start üb
     await integrity();
   }, 60_000);
 
+  it("übernimmt die Referenzen der Korrektur aus der E-Rechnung (#688)", async () => {
+    const kunde = await firma({ kontenrahmen: "SKR03", versteuerung: "soll" });
+    const { id } = await uebernehmen(kunde, await datei({ references: { buyerOrder: "PO-77812", contract: "RV-7", project: "P-4711" } }));
+    const [beleg] = await m.sql`select buyer_order_reference, contract_reference, project_reference from invoices where id = ${id}`;
+    expect(beleg).toEqual({ buyer_order_reference: "PO-77812", contract_reference: "RV-7", project_reference: "P-4711" });
+  }, 60_000);
+
   // #3293: Die Meldung gehört ans Feld „Kunde“; der Vorschlag nennt die Belegart für die Aufschrift des Knopfs
   it("nennt ohne Kunden das Feld contactId", async () => {
     await firma({ kontenrahmen: "SKR03", versteuerung: "soll" });

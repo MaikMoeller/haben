@@ -11,6 +11,7 @@ import { db, schema, type Tx } from "../../db/index.ts";
 import { freigabeNachziehen } from "../umsatzsteuer/index.ts";
 import { today } from "../../today.ts";
 import { darlehenAufhebenPruefen } from "./darlehen.ts";
+import { sperreKontierung } from "./direktbuchung.ts";
 import { lockPaymentTargets, lockTransactions } from "./payment-booking.ts";
 import { checkTopUpReversal } from "./guthaben-verrechnung.ts";
 import { ueberzahlungAufhebenPruefen } from "./ueberzahlung.ts";
@@ -63,6 +64,7 @@ export async function lockAllocatedTransactions(tx: Tx, allocationIds: string[])
       vatReturnId: a.vatReturnId,
       loanId: a.loanId,
       overpaymentId: a.overpaymentId,
+      ownAccountId: a.ownAccountId,
     })
     .from(a)
     .where(or(inArray(a.id, allocationIds), inArray(a.splitId, splits)));
@@ -75,6 +77,7 @@ export async function lockAllocatedTransactions(tx: Tx, allocationIds: string[])
     tx,
     rows.map((row) => (row.kind === "ueberzahlung" ? { ...row, overpaymentId: row.overpaymentId ?? row.id } : row)),
   );
+  await sperreKontierung(tx, rows);
 }
 
 /** Wie reverseAllocation, innerhalb der withActor-Transaktion des Aufrufers (z. B. gemeinsamer Belegstorno). */

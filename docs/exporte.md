@@ -46,6 +46,7 @@ Konten und BU-Schlüssel für die Auswahl **Getrennte Zeilen** (DATEV-Kontenrahm
 | Erlöse 19 % und 7 % | 8400, 8300 | 4400, 4300 | 40 |
 | [Sonstige betriebliche Erträge](bank.md#auf-eine-kategorie-buchen) 19 % / 7 %, direkt gebucht: eine Zeile mit dem Bruttobetrag | 8603 | 4830 | 3 / 2 ([Steuerschlüssel](https://apps.datev.de/help-center/documents/0907055)) |
 | [Eigenes Erlöskonto](buchhaltung.md#eigene-erlöskonten) | eigene Nummer | eigene Nummer | wie an der Elternkategorie |
+| [Eigenes Zins- oder Privatkonto](buchhaltung.md#eigene-zins--und-privatkonten) | eigene Nummer | eigene Nummer | keiner |
 | Sachentnahme | 8910, 8915 | 4620, 4610 (früher auch 4630) | 40 |
 | Private Kfz-Nutzung mit Umsatzsteuer | 8921 | 4645 | 40 |
 | [Entnahme](anlagen.md#entnahme) und [Verkauf](anlagen.md#verkauf) einer Anlage mit 19 % | 8820, 8801 | 4845, 6885 | 40 |

@@ -146,7 +146,7 @@ Mit dem Recht `haben:entwuerfe` kommen vier Werkzeuge dazu, für Aufträge wie �
 | `angebot_entwurf_anlegen` | Angebotsentwurf, dazu mit Gültigkeit, optionalen und alternativen Positionen |
 | `angebot_entwurf_aendern` | ändert die genannten Felder eines Angebotsentwurfs, den dieser Zugang angelegt hat |
 
-Der Entwurf ist derselbe wie aus der [REST-API](api.md): Besteuerung, Zahlungsziel, Skonto und Format kommen vom Kunden oder aus den Firmendaten. Die Antwort nennt die Summen, was bis zum Festschreiben noch fehlt, und den Link auf den Entwurf. Was die Werkzeuge nicht kennen, etwa Rabatt, Währung oder Zahlungsart, stellst du im Editor ein.
+Der Entwurf ist derselbe wie aus der [REST-API](api.md): Besteuerung, Zahlungsziel, Skonto und Format kommen vom Kunden oder aus den Firmendaten. [Bestell- und Vertragsnummer](kontakte.md#bestellung-und-vertrag) nimmt er vom Kunden mit. Die Antwort nennt die Summen, was bis zum Festschreiben noch fehlt, und den Link auf den Entwurf. Was die Werkzeuge nicht kennen, etwa Rabatt, Währung oder Zahlungsart, stellst du im Editor ein.
 
 - **Nichts doppelt:** Der Assistent gibt jedem Entwurf eine Kennung. Wiederholt er den Aufruf, etwa nach einem Verbindungsabbruch, bekommt er den vorhandenen Entwurf zurück.
 - **Nur eigene Entwürfe:** Ein Zugang ändert nur, was er selbst angelegt hat, auch wenn du den Entwurf danach überarbeitet hast. Nach einem neuen Token oder einer neuen Verbindung änderst du ältere Entwürfe in Haben.

@@ -63,7 +63,7 @@ describe.skipIf(!testDatabaseUrl)("Eigene Sachkonten (Postgres, #270)", () => {
       [erloes19, "Erlöse 19 % USt"],
       [ertrag, "Sonstige betriebliche Erträge"],
     ]);
-    expect(parents.filter((p) => p.ertrag).map((p) => p.value)).toEqual([
+    expect(parents.filter((p) => p.gruppe === "ertraege").map((p) => p.value)).toEqual([
       "erloese19",
       "erloese7",
       "erloeseSteuerfrei",

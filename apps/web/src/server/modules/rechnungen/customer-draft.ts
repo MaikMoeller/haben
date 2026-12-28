@@ -1,6 +1,7 @@
 import { kontaktSteuerFelder, zahlungsVorgabe } from "@haben/core";
 import { eq, sql } from "drizzle-orm";
 import { lieferVorgabe, vorgewaehlterAnsprechpartner } from "../../../lib/invoice.ts";
+import { kontaktReferenzen } from "../../../lib/referenzen.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { kontaktMarkenprofil } from "../stammdaten/index.ts";
 import { newDraftDefaults } from "./invoice-drafts.ts";
@@ -13,7 +14,7 @@ import { newDraftDefaults } from "./invoice-drafts.ts";
 /** Vorgaben des Kunden für den Entwurf und sein vorgewählter Ansprechpartner */
 async function customerDefaults(tx: Tx, contactId: string) {
   // Vorgaben des Kunden wie im Rechnungseditor (chooseContact), bei Angebot und API: Format (mit Leitweg-ID XRechnung), Sprache, Zahlungsziel (#2585) und Skonto,
-  // die Lieferanschrift aus der Vorgabe (#913), die Umsatzsteuer (#2512)
+  // die Lieferanschrift aus der Vorgabe (#913), die Umsatzsteuer (#2512), Bestellung und Vertrag (#688)
   const [contact] = await tx
     .select({
       defaultFormat: schema.contacts.defaultFormat,
@@ -24,6 +25,8 @@ async function customerDefaults(tx: Tx, contactId: string) {
       lieferanschriften: schema.contacts.lieferanschriften,
       taxTreatment: schema.contacts.taxTreatment,
       taxExemption: schema.contacts.taxExemption,
+      buyerOrderReference: schema.contacts.buyerOrderReference,
+      contractReference: schema.contacts.contractReference,
     })
     .from(schema.contacts)
     .where(eq(schema.contacts.id, contactId));
@@ -53,6 +56,7 @@ export async function customerDraft(tx: Tx, contactId: string, today: string) {
     ...zahlungsVorgabe(defaults, contact),
     contactPersonId,
     deliveryAddress: lieferVorgabe(contact?.lieferanschriften),
+    ...kontaktReferenzen(contact),
     ...steuer,
     taxTreatment: steuer?.taxTreatment ?? defaults.taxTreatment,
   };

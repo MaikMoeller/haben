@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Durchlauf } from "./durchlaeufe.ts";
 import { axeVerstoesse, bestaetigen, durchlaufSeite, editorMenue, kundeWaehlen, ohneAxeVerstoesse } from "./einrichtung.ts";
-import { editorAbschnittOeffnen, gesamtrabattEintragen, gesamtrabattFeld, preiseWaehlen } from "./editor-abschnitte.ts";
+import { editorAbschnittOeffnen, gesamtrabattEintragen, gesamtrabattFeld, preiseWaehlen, referenzFeld } from "./editor-abschnitte.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { alleBezeichnungsfelder, bezeichnungFeld } from "./positionen.ts";
 import { ganzNachUnten, gehe, warteAufHydrierung } from "./warten.ts";
@@ -83,7 +83,7 @@ const positionenKarte = () => positionen().locator(".positionen-beleg-rahmen");
 test("Abschnitte am Handy: Auskunft bündig unter dem Titel, nichts steht bei 320 px über die Karte (#355)", async () => {
   await go("/rechnungen/neu");
   const bezug = await editorAbschnittOeffnen(page, "Bestellung und Lieferung");
-  await bezug.getByLabel("Bestellnummer (optional)").fill("BESTELLUNG-0000000000000000000000000001");
+  await referenzFeld(bezug, "Bestellung (vom Käufer)").fill("BESTELLUNG-0000000000000000000000000001");
   await bezug.locator(":scope > details > summary").click();
   const vorher = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 720 });

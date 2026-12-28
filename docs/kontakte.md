@@ -29,6 +29,7 @@ Kontakte erreichst du in der Navigation unter **Verkauf › Kontakte**. Es gibt 
 | IBAN | Beim Anlegen und im Dialog „Kontakt bearbeiten“ eines Belegs im Formular; dort ist es die bevorzugte, eine andere ersetzt sie. Auf der Seite des Kontakts steht dafür die Karte [Bankverbindungen](#bankverbindungen). Hilft beim Bankabgleich. Deutsche IBANen stehen beim Tippen gleich in Vierergruppen (`DE00 XXXX XXXX …`), und das Feld nimmt nach dem Ländercode nur Ziffern und nicht mehr als die zweiundzwanzig Zeichen einer deutschen IBAN an; beim Speichern prüft Haben Form und Prüfziffer (ISO 13616) wie beim Überweisen. Eine gespeicherte IBAN, die nicht passt, hält das Speichern anderer Felder nicht auf. |
 | Leitweg-ID | Nur bei Rechnungen an Behörden und andere öffentliche Auftraggeber nötig. Steht auf der Rechnung und in der E-Rechnung. |
 | Unsere Lieferantennummer bei diesem Kunden | Die Nummer, unter der dich der Kunde als Lieferanten führt; größere Kunden ordnen Rechnungen damit zu. Steht im Kopf der Rechnung als „Lieferantennummer“ und in der E-Rechnung. |
+| Bestellnummer des Kunden, Vertragsnummer | Vorgabe für neue Rechnungen, Angebote und wiederkehrende Rechnungen (siehe [Bestellung und Vertrag](#bestellung-und-vertrag)). |
 | Standardformat für Rechnungen | ZUGFeRD, XRechnung (CII), XRechnung (UBL) oder „wie in den Einstellungen“. |
 | Sprache von Rechnungen und Angeboten | Deutsch oder Englisch, siehe [Rechnungen auf Englisch](rechnungen.md#rechnungen-auf-englisch). |
 | Anrede | Freitext, etwa „Sehr geehrte Frau Muster“, praktisch bei Einzelunternehmen ohne eigenen [Ansprechpartner](#ansprechpartner). Der [Platzhalter](rechnungen-texte.md#platzhalter) `{anrede}` setzt sie ein, wenn am Beleg keine Person gewählt ist. Sonst steht sie weder im PDF noch in der E-Rechnung. |
@@ -44,7 +45,7 @@ Je Art sind höchstens fünf Einträge möglich, bei E-Mails also insgesamt fün
 
 Sie beruht auf dem Postal-Codes-Export von [GeoNames](https://www.geonames.org/) ([DE.zip](https://download.geonames.org/export/zip/)) unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Haben hat ihn bearbeitet: Firmen und Behörden mit eigener PLZ sind herausgefiltert, die Schreibweise ist vereinheitlicht. Sie kommt mit jedem Release neu aus GeoNames ([Veröffentlichen](entwicklung.md#veröffentlichen)); Datenstand und SHA-256 der Quelle stehen in `scripts/plz-orte/quelle.json`.
 
-**Weitere Angaben.** Das Seltene steht im Formular eingeklappt unter **Weitere Angaben**: DATEV-Debitor und -Kreditor, Stundensatz, Leitweg-ID, Unsere Lieferantennummer bei diesem Kunden, Umsatzsteuer, Standardformat, Zahlungsziel, Skonto, mit weiteren Zahlungskonten das bevorzugte Zahlungskonto, mit mehreren Markenprofilen das Markenprofil, bei Kunden der Schalter [Zahlungserinnerungen vorbereiten](rechnungen-zahlung.md#zahlungserinnerungen-vorbereiten-lassen) und bei Lieferanten der [Vermerk zur E-Rechnung](belege.md#rechnungen-ohne-e-rechnung-ab-2027). Die Überschrift nennt, was dort gesetzt ist. Die Umsatzsteuer steht nur auf der Seite des Kontakts, nicht in den Dialogen „Neuen Kunden anlegen“ und „Kontakt bearbeiten“ eines Belegs; dort bleibt sie, wie sie ist. Verlässt du das Formular mit ungespeicherten Änderungen, [fragt Haben nach](rechnungen.md#ungespeicherte-änderungen).
+**Weitere Angaben.** Das Seltene steht im Formular eingeklappt unter **Weitere Angaben**: DATEV-Debitor und -Kreditor, Stundensatz, Leitweg-ID, Bestell- und Vertragsnummer, Unsere Lieferantennummer bei diesem Kunden, Umsatzsteuer, Standardformat, Zahlungsziel, Skonto, mit weiteren Zahlungskonten das bevorzugte Zahlungskonto, mit mehreren Markenprofilen das Markenprofil, bei Kunden der Schalter [Zahlungserinnerungen vorbereiten](rechnungen-zahlung.md#zahlungserinnerungen-vorbereiten-lassen) und bei Lieferanten der [Vermerk zur E-Rechnung](belege.md#rechnungen-ohne-e-rechnung-ab-2027). Die Überschrift nennt, was dort gesetzt ist. Die Umsatzsteuer steht nur auf der Seite des Kontakts, nicht in den Dialogen „Neuen Kunden anlegen“ und „Kontakt bearbeiten“ eines Belegs; dort bleibt sie, wie sie ist. Verlässt du das Formular mit ungespeicherten Änderungen, [fragt Haben nach](rechnungen.md#ungespeicherte-änderungen).
 
 **Kundennummern automatisch.** Unter **Einstellungen › Rechnungen › Kundennummern** trägst du ein Format wie `K-{NNNN}` und die nächste laufende Nummer ein. Legst du dann einen Kontakt ohne Kundennummer an, vergibt Haben die nächste (`K-0001`, `K-0002` …); das Formular zeigt sie vorab an. Welche Platzhalter gehen, steht unter [Kundennummern](einrichtung.md#kundennummern). Eine eingetragene Nummer bleibt, wie sie ist; einem reinen Lieferanten vergibt Haben keine. Leeres Format schaltet die automatische Vergabe ab.
 
@@ -66,6 +67,14 @@ Tags gehören nicht zu den Versionen des Kontakts (siehe Versionen unter [Liefer
 ## Die Liste sortieren
 
 Die Liste steht nach Name; ein Klick auf einen Spaltenkopf sortiert nach ihm, ein zweiter dreht die Richtung.
+
+## Bestellung und Vertrag
+
+Rechnest du immer unter demselben Vertrag oder derselben Rahmenbestellung ab, trägst du beide am Kunden unter **Weitere Angaben** ein: **Bestellnummer des Kunden** und **Vertragsnummer** (je bis 100 Zeichen). Neue Rechnungen, Angebote und [wiederkehrende Rechnungen](rechnungen.md#wiederkehrende-rechnungen) beginnen damit, ebenso Rechnungen aus erfassten [Leistungen](leistungen.md).
+
+- Im Beleg stehen sie unter den [Referenznummern](rechnungen.md#referenznummern) und lassen sich ändern oder leeren, etwa wenn jeder Abruf eine eigene Bestellnummer hat.
+- Wechselst du im Entwurf den Kunden, kommen die des neuen; eine selbst eingetragene Nummer bleibt. Als selbst eingetragen gilt auch eine, die am bisherigen Kunden inzwischen anders lautet.
+- Eine Änderung am Kontakt gilt für neue Belege. Angelegte Entwürfe und Vorlagen behalten ihre Nummern.
 
 ## Ansprechpartner
 

@@ -30,6 +30,12 @@ describe("customerDraft (#1557)", () => {
     { days: 30, percentBp: 100 },
   ];
 
+  it("übernimmt Bestellung und Vertrag des Kunden, ohne Vorgabe bleiben sie leer (#688)", () => {
+    const rahmen = { ...kunde, buyerOrderReference: "4500012345", contractReference: "RV-7" };
+    expect(customerDraft(draft, [rahmen], "k1", firmenSkonto)).toMatchObject({ buyerOrderReference: "4500012345", contractReference: "RV-7" });
+    expect(customerDraft(draft, [kunde], "k1", firmenSkonto)).toMatchObject({ buyerOrderReference: "", contractReference: "" });
+  });
+
   it("übernimmt Sprache, Format und Skonto des Kunden wie beim Wählen im Editor", () => {
     // Skonto aus den Firmendaten ohne eigenes; Fristen über das Zahlungsziel hinaus entfallen
     expect(customerDraft(draft, [kunde], "k1", firmenSkonto)).toMatchObject({

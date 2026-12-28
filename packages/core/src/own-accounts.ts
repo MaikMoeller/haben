@@ -15,15 +15,19 @@ import { ACCOUNT_NAMES, ACCOUNTS, EXPENSE_CATEGORIES, kategorienMit, type Expens
 import { PRIVATE_USE_ACCOUNT_NAMES, PRIVATE_USE_ACCOUNTS } from "./private-use.ts";
 import { STEUER_KONTEN } from "./steuerzahlung.ts";
 import { VORTRAG_ACCOUNTS } from "./vortrag.ts";
+import { istZinsPrivatEltern, ZINS_PRIVAT_ELTERN, type ZinsPrivatEltern, zinsPrivatNummern, zinsPrivatNummernText } from "./zins-privatkonten.ts";
 
 /*
- * Eigene Sachkonten: ein Aufwandskonto (#270) oder ein Erlöskonto (#1281, ertragskonten.ts) mit eigener Nummer und eigenem
- * Namen. Für Steuer, EÜR und E-Bilanz zählt es wie seine Elternkategorie; die Auswertungen nach Kontonummer lösen es vorher auf
+ * Eigene Sachkonten: ein Aufwandskonto (#270), ein Erlöskonto (#1281, ertragskonten.ts) oder ein Zins- oder Privatkonto (#3593,
+ * zins-privatkonten.ts) mit eigener Nummer und eigenem Namen. Für Steuer, EÜR und E-Bilanz zählt es wie seine Elternkategorie; die Auswertungen nach Kontonummer lösen es vorher auf
  * deren Konto auf. Nummer und Elternkategorie prüft dieselbe Regel beim Anlegen, im Server und in der Oberfläche.
  */
 
 /** Alle Elternkategorien, wie own_accounts.parent_category sie speichert */
-export const OWN_ACCOUNT_PARENTS = [...kategorienMit("eigenesKonto"), ...Object.keys(ERTRAG_ELTERN)] as [OwnAccountParent, ...OwnAccountParent[]];
+export const OWN_ACCOUNT_PARENTS = [...kategorienMit("eigenesKonto"), ...Object.keys(ERTRAG_ELTERN), ...Object.keys(ZINS_PRIVAT_ELTERN)] as [
+  OwnAccountParent,
+  ...OwnAccountParent[],
+];
 
 /**
  * Aufwandsklasse des Kontenrahmens: SKR03 4000 bis 4999 (betriebliche Aufwendungen), SKR04 6000 bis 6999. Im SKR04 liegen dort neben den sonstigen
@@ -35,7 +39,7 @@ const CLASS_RANGE: Record<Kontenrahmen, string> = { SKR03: "4000 bis 4999", SKR0
 const ERTRAG_PREFIX: Record<Kontenrahmen, string> = { SKR03: "8", SKR04: "4" };
 const ERTRAG_RANGE: Record<Kontenrahmen, string> = { SKR03: "8000 bis 8999", SKR04: "4000 bis 4999" };
 
-/** Ausgabekategorien, die ein eigenes Konto im Kontenrahmen haben darf: Aufwand mit Konto in der Aufwandsklasse. Für Erträge: ERTRAG_ELTERN */
+/** Ausgabekategorien, die ein eigenes Konto im Kontenrahmen haben darf: Aufwand mit Konto in der Aufwandsklasse. Für Erträge, Zinsen und Privat: ERTRAG_ELTERN, ZINS_PRIVAT_ELTERN */
 export function ownAccountParents(kontenrahmen: Kontenrahmen): ExpenseCategory[] {
   return kategorienMit("eigenesKonto").filter((kategorie) => EXPENSE_CATEGORIES[kategorie][kontenrahmen].startsWith(CLASS_PREFIX[kontenrahmen]));
 }
@@ -123,7 +127,9 @@ function festBelegteKonten(kontenrahmen: Kontenrahmen): ReadonlySet<string> {
  * auf 4965; nicht 4810 unter „Kfz: Leasing“, das in der BWA bei den Fahrzeugkosten steht.
  */
 function wieKontoDerKategorie(kontenrahmen: Kontenrahmen, account: string, parentCategory: OwnAccountParent): boolean {
-  if (festBelegteKonten(kontenrahmen).has(account) || !istAusgabe(parentCategory)) return false;
+  if (festBelegteKonten(kontenrahmen).has(account)) return false;
+  if (istZinsPrivatEltern(parentCategory)) return zinsPrivatNummern(kontenrahmen, parentCategory).includes(account);
+  if (!istAusgabe(parentCategory)) return false;
   const konto = EXPENSE_CATEGORIES[parentCategory][kontenrahmen];
   const art = hinzurechnungArt(kontenrahmen, account);
   return (
@@ -184,10 +190,14 @@ export function ownAccountNumberProblem({
 }): string | null {
   if (!/^\d{4}$/.test(account)) return "Die Kontonummer hat genau vier Ziffern.";
   if (parentCategory !== null && istErtragEltern(parentCategory)) return ertragNummerProblem(kontenrahmen, account, parentCategory);
+  if (parentCategory !== null && istZinsPrivatEltern(parentCategory)) return zinsPrivatNummerProblem(kontenrahmen, account, parentCategory);
+  if (parentCategory === null && ZINS_PRIVAT_KEYS.some((eltern) => zinsPrivatNummern(kontenrahmen, eltern).includes(account))) return null;
   if (!account.startsWith(CLASS_PREFIX[kontenrahmen])) {
     const aufwand = `Im ${kontenrahmen} liegen Aufwandskonten von ${CLASS_RANGE[kontenrahmen]}`;
     if (parentCategory !== null) return `${aufwand}.`;
-    if (!account.startsWith(ERTRAG_PREFIX[kontenrahmen])) return `${aufwand} und Ertragskonten von ${ERTRAG_RANGE[kontenrahmen]}.`;
+    if (!account.startsWith(ERTRAG_PREFIX[kontenrahmen])) {
+      return `${aufwand} und Ertragskonten von ${ERTRAG_RANGE[kontenrahmen]}. Für Zins- und Privatkonten nennt die Elternkategorie die Nummern.`;
+    }
   }
   if (ownAccountNumberReserved(kontenrahmen, account, parentCategory)) {
     const konflikt = ownAccountHinzurechnungKonflikt(kontenrahmen, account, parentCategory);
@@ -204,6 +214,15 @@ export function ownAccountNumberProblem({
     return `Die Nummer muss im Bereich von ${EXPENSE_CATEGORIES[parentCategory][kontenrahmen]} (${EXPENSE_CATEGORIES[parentCategory].label}) liegen, sonst legt die Steuerberatung das Konto im DATEV-Export als andere Art Aufwand aus.`;
   }
   return null;
+}
+
+const ZINS_PRIVAT_KEYS = Object.keys(ZINS_PRIVAT_ELTERN) as ZinsPrivatEltern[];
+
+/** Zins- und Privatkonten gehen nur auf Nummern, die DATEV wie das Elternkonto auslegt (zins-privatkonten.ts) */
+function zinsPrivatNummerProblem(kontenrahmen: Kontenrahmen, account: string, eltern: ZinsPrivatEltern): string | null {
+  if (zinsPrivatNummern(kontenrahmen, eltern).includes(account) && !ownAccountNumberReserved(kontenrahmen, account, eltern)) return null;
+  if (reservedAccountNumbers(kontenrahmen).has(account)) return `Das Konto ${account} ist in Haben schon belegt.`;
+  return `Unter „${ZINS_PRIVAT_ELTERN[eltern].label}“ passen im ${kontenrahmen} nur die Nummern ${zinsPrivatNummernText(kontenrahmen, eltern)}. Andere legt DATEV anders aus.`;
 }
 
 /** Ein Ertragskonto geht nur auf Nummern, die DATEV wie das Elternkonto auslegt (ertragskonten.ts) */

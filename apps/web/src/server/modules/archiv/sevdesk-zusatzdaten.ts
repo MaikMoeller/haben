@@ -26,7 +26,7 @@ import {
 } from "@haben/import";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
-import { db, schema } from "../../db/index.ts";
+import { type Db, db, schema, type Tx } from "../../db/index.ts";
 import type { LexofficeImportProgress, SevdeskListEndpoint } from "../../db/schema.ts";
 import { progressMessage } from "./umzug-gemeinsam.ts";
 
@@ -222,8 +222,8 @@ async function importFeed(actor: string, importId: string, client: SevdeskClient
  * Jüngster gespeicherter Stand einer Liste, je Liste für sich: Scheitert in einem späteren Abruf nur /Tag, bleiben die
  * Namen des früheren Abrufs gültig. Leer, wenn nie abgerufen.
  */
-export async function latestList<T>(endpoint: SevdeskListEndpoint): Promise<T[]> {
-  const [row] = await db
+export async function latestList<T>(endpoint: SevdeskListEndpoint, q: Db | Tx = db): Promise<T[]> {
+  const [row] = await q
     .select({ raw: schema.sevdeskListSnapshots.raw })
     .from(schema.sevdeskListSnapshots)
     .where(eq(schema.sevdeskListSnapshots.endpoint, endpoint))

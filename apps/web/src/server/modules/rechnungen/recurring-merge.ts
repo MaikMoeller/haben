@@ -1,6 +1,7 @@
 import { LINE_DETAIL_MAX, leistungsdatum } from "@haben/core";
 import { texts } from "@haben/dokumente/i18n";
 import { BELEG_POSITIONEN_MAX } from "../../../lib/belegpositionsgrenze.ts";
+import { referenzWerte } from "../../../lib/referenzen.ts";
 import { MAX_INVOICE_ATTACHMENTS } from "./attachment-limit.ts";
 import type { invoiceForDate } from "./recurring-invoice-for-date.ts";
 import type { RecurringInvoice } from "./recurring.ts";
@@ -40,6 +41,7 @@ export function zusammenSchluessel({ rechnung: r }: Teil): string {
     r.taxDetails,
     r.priceMode,
     r.letterheadProfileId ?? null,
+    referenzWerte(r),
     leistungstag(r).slice(0, 7),
   ]);
 }

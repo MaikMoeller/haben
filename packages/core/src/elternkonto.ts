@@ -1,16 +1,18 @@
 import { ERTRAG_ELTERN, istErtragEltern, type ErtragEltern } from "./ertragskonten.ts";
 import { EXPENSE_CATEGORIES, type ExpenseCategory, type Kontenrahmen } from "./kontenplan.ts";
+import { istZinsPrivatEltern, ZINS_PRIVAT_ELTERN, type ZinsPrivatEltern } from "./zins-privatkonten.ts";
 
 /* Vom eigenen Konto zum Konto seiner Elternkategorie; ohne die Prüfregeln aus own-accounts.ts, damit auch manual.ts es lesen kann */
 
-/** Wovon ein eigenes Konto erbt: Ausgabekategorie oder eingebautes Ertragskonto */
-export type OwnAccountParent = ExpenseCategory | ErtragEltern;
+/** Wovon ein eigenes Konto erbt: Ausgabekategorie oder eingebautes Ertrags-, Zins- oder Privatkonto */
+export type OwnAccountParent = ExpenseCategory | ErtragEltern | ZinsPrivatEltern;
 
 export const istAusgabe = (parent: OwnAccountParent): parent is ExpenseCategory => Object.hasOwn(EXPENSE_CATEGORIES, parent);
 
 /** Bezeichnung und Konten der Elternkategorie; undefined, wenn es sie nicht mehr gibt */
 export function ownAccountParentInfo(parent: string): { label: string; SKR03: string; SKR04: string } | undefined {
   if (istErtragEltern(parent)) return ERTRAG_ELTERN[parent];
+  if (istZinsPrivatEltern(parent)) return ZINS_PRIVAT_ELTERN[parent];
   return istAusgabe(parent as OwnAccountParent) ? EXPENSE_CATEGORIES[parent as ExpenseCategory] : undefined;
 }
 

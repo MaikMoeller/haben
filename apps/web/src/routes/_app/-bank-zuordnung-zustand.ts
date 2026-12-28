@@ -1,4 +1,4 @@
-import { amountError, formatDecimal, isKapitalgesellschaft, parseEuro, startwertFuerBuchungsart, type ZahlungMitKorrektur } from "@haben/core";
+import { amountError, formatDecimal, isKapitalgesellschaft, parseEuro, type Rechtsform, startwertFuerBuchungsart, type ZahlungMitKorrektur } from "@haben/core";
 import { getRouteApi } from "@tanstack/react-router";
 import { type RefObject, useRef, useState } from "react";
 import { BANK_ZUORDNEN_GRUPPE } from "../../lib/tastenkuerzel.ts";
@@ -42,6 +42,7 @@ type Modus = "best" | "other" | "direct" | "split";
 function useWahl(
   detail: Detail,
   { directKinds, steuerOptionen, darlehenOptionen, kategorieOptionen, ueberzahlungOptionen, kostenVorgabe, kostenstellen }: Optionen,
+  rechtsform: Rechtsform,
 ) {
   const { transaction: tx, suggestions, candidates, direct } = detail;
   const best = suggestions[0];
@@ -74,6 +75,8 @@ function useWahl(
   const [kostenwahl, setKostenwahl] = useState<BankKostenwahl>(() => gelernteKostenwahl(direct?.kost1Ids, kostenstellen));
   /** Notiz zur Direktbuchung (#2438) */
   const [note, setNote] = useState("");
+  /** Eigenes Zins- oder Privatkonto (#3593); ein gelernter Vorschlag bringt es mit */
+  const [direktkontoId, setDirektkontoId] = useState(direct?.ownAccount?.id);
   const parsedAmount = parseEuro(amount);
   const signedAmount = parsedAmount === null ? null : Math.sign(tx.amount) * Math.abs(parsedAmount);
   const selectedCandidate = candidates.find((c) => `${c.type}:${c.id}` === candidate);
@@ -106,6 +109,8 @@ function useWahl(
     parsedAmount,
     signedAmount,
     selectedCandidate,
+    direktkonto: { accounts: kategorieOptionen.ownAccounts ?? [], art: directKind, amount: tx.amount, rechtsform, id: direktkontoId },
+    setDirektkontoId,
     kosten,
     kostenZumBuchen: sichtbareKostenwahl(kosten.wert, kosten.vorgabe),
   };
@@ -256,16 +261,29 @@ function korrekturBuchung(
 /** Gebühr derselben Bewegung, wenn der Umsatz eine Zahlung mit abgezogener Gebühr ist */
 export type Gebuehr = Data["transactions"][number] | null;
 
+/** Was der beste Treffer außer der Rechnung selbst bucht, wenn die Zahlung den ganzen Umsatz ausmacht: Korrekturen und Skonto */
+function abzugDesTreffers({ best, mode, signedAmount }: ReturnType<typeof useWahl>, tx: Detail["transaction"], normaleZuordnung: boolean) {
+  if (mode !== "best" || best?.item.type !== "invoice" || signedAmount !== tx.open) return { korrekturTreffer: undefined, skontoRest: 0 };
+  const korrektur = passendeKorrektur(best.item, tx);
+  // „Rechnung minus Korrektur“ über den ganzen Umsatz (#1398): Zuordnen bucht die Aufteilung mit den Korrekturen
+  const korrekturTreffer = normaleZuordnung ? korrektur : undefined;
+  // Zahlung in der Skontofrist um genau das Skonto gekürzt: zuordnen und den Rest gleich als gewährtes Skonto ausbuchen.
+  // Mit Korrekturen ist es nur das Skonto auf den geminderten Betrag, nie der Rest samt Korrektur (#1398)
+  const skontoRest = korrekturTreffer ? korrekturTreffer.skonto : korrektur ? 0 : (best.skonto ?? 0);
+  return { korrekturTreffer, skontoRest };
+}
+
 /** `laedt`: Die Details gehören noch zum vorigen Umsatz oder können veraltet sein; bis die neuen da sind, ist alles gesperrt */
 export function useZuordnung(detail: Detail, optionen: Optionen, nextOpenId: string | undefined, gebuehr: Gebuehr, laedt: boolean) {
   const tx = detail.transaction;
   const aufrufe = useZuordnungsAufrufe();
   const ausfuehren = useAusfuehren(detail, nextOpenId);
   // Eine GmbH oder UG hat kein Privat; dieselbe Zuordnung geht dort auf das Gesellschafter-Verrechnungskonto
-  const gesellschaft = isKapitalgesellschaft(bankRoute.useRouteContext().rechtsform);
+  const { rechtsform } = bankRoute.useRouteContext();
+  const gesellschaft = isKapitalgesellschaft(rechtsform);
   // Monate mit abgegebener Voranmeldung: sie entscheiden über die Vorbelegung des Aufhebungstags (#782)
   const { gemeldeteMonate, gbrPartners } = bankRoute.useLoaderData();
-  const wahl = useWahl(detail, optionen);
+  const wahl = useWahl(detail, optionen, rechtsform);
   const [reassignment, setReassignment] = useState<string>();
   const [reversing, setReversing] = useState<AufzuhebendeZuordnung | null>(null);
   const primaryButton = useRef<HTMLButtonElement>(null);
@@ -282,17 +300,8 @@ export function useZuordnung(detail: Detail, optionen: Optionen, nextOpenId: str
     reassignment: reassignmentError(detail.reassignment, signedAmount, reassignment),
   });
   const reassignsId = signedAmount === null ? undefined : reassignmentId(reassignment, detail.reassignment, signedAmount);
-  // Bester Treffer „Rechnung minus Korrektur“ über den ganzen Umsatz (#1398): Zuordnen bucht die Aufteilung mit den Korrekturen
   const normaleZuordnung = detail.reassignment.length === 0;
-  const korrekturTreffer =
-    normaleZuordnung && mode === "best" && best?.item.type === "invoice" && signedAmount === tx.open ? passendeKorrektur(best.item, tx) : undefined;
-  // Zahlung in der Skontofrist um genau das Skonto gekürzt: zuordnen und den Rest gleich als gewährtes Skonto ausbuchen.
-  // Mit Korrekturen ist es nur das Skonto auf den geminderten Betrag, nie der Rest samt Korrektur (#1398)
-  const skontoRest = korrekturTreffer
-    ? korrekturTreffer.skonto
-    : mode === "best" && best?.skonto && best.item.type === "invoice" && signedAmount === tx.open && !passendeKorrektur(best.item, tx)
-      ? best.skonto
-      : 0;
+  const { korrekturTreffer, skontoRest } = abzugDesTreffers(wahl, tx, normaleZuordnung);
   const rest = useRestBuchungen(wahl, optionen.ueberzahlungOptionen.angeboten, detail, aufrufe, ausfuehren.run, reassignsId, partnerNumber);
   // Zahlung mit der Gebühr ihrer Bewegung: ganze Zahlung auf eine Rechnung oder einen Beleg, die Gebühr gleich mit
   // Beim Treffer mit Korrektur bucht Zuordnen die Aufteilung; eine Gebühr der Bewegung käme dort nicht mit (#1398)
@@ -324,6 +333,7 @@ export function useZuordnung(detail: Detail, optionen: Optionen, nextOpenId: str
     aufrufe,
     ...ausfuehren,
     busy: ausfuehren.busy || laedt,
+    rechtsform,
     gesellschaft,
     gemeldeteMonate,
     gbrPartners,

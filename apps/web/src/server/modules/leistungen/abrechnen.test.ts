@@ -106,6 +106,15 @@ describe.skipIf(!testDatabaseUrl)("Leistungen abrechnen (Postgres, #417)", () =>
     expect((await abrechnen.serviceEntriesOfInvoice(invoiceId)).map((e) => e.workedOn)).toEqual(["2026-03-02", "2026-03-20"]);
   });
 
+  it("beginnt mit Bestellung und Vertrag des Kunden (#688)", async () => {
+    await sql`update contacts set buyer_order_reference = 'B-RAHMEN', contract_reference = 'RV-7' where id = ${kunde}`;
+    await eintrag();
+    const { invoiceId } = await abrechnen_();
+    expect(await sql`select buyer_order_reference, contract_reference from invoices where id = ${invoiceId}`).toEqual([
+      { buyer_order_reference: "B-RAHMEN", contract_reference: "RV-7" },
+    ]);
+  });
+
   it("nennt die Projekte eines Tages in der Reihenfolge ihres Beginns (#2572)", async () => {
     await eintrag({ minutes: undefined, startMinute: 840, endMinute: 900, project: "Nachmittag" });
     await eintrag({ minutes: undefined, startMinute: 540, endMinute: 600, project: "Vormittag" });

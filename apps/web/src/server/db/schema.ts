@@ -1679,6 +1679,9 @@ export const contacts = pgTable(
     leitwegId: text("leitweg_id").notNull().default(""),
     /** Unsere Lieferantennummer bei diesem Kunden, vom Kunden vergeben (#711); steht auf der Rechnung, im XML als BT-29 */
     unsereLieferantennummer: text("unsere_lieferantennummer").notNull().default(""),
+    /** Bestellung (BT-13) und Vertrag (BT-12) als Vorgabe für neue Rechnungen, Angebote und Vorlagen (#688), etwa bei einer Rahmenbestellung; leer = keine */
+    buyerOrderReference: text("buyer_order_reference").notNull().default(""),
+    contractReference: text("contract_reference").notNull().default(""),
     /** Anrede für {anrede} in den Texten des Belegs ohne gewählten Ansprechpartner (#3847), frei wie an der Person; leer = „Guten Tag“ */
     anrede: text("anrede").notNull().default(""),
     defaultFormat: invoiceFormatEnum("default_format"),
@@ -2243,6 +2246,21 @@ export const invoiceStatusEnum = pgEnum("invoice_status", ["draft", "final"]);
 /** Externe Referenz übernommener Fremdrechnungen, Stornos und Korrekturen. Die externe ID ist ihre Nummer. */
 export const FREMDSYSTEM = "fremdsystem";
 
+/**
+ * Weitere Referenzen nach EN 16931 an Rechnung und Angebot (#688): Projekt (BT-11), Vertrag (BT-12), Wareneingang
+ * (BT-15), Ausschreibung oder Los (BT-17), Abrechnungsobjekt mit Kennungsschema (BT-18, BT-18-1) und Buchungsreferenz des
+ * Kunden (BT-19). null = keine: Ein Standardwert trüge an festgeschriebenen Belegen nachträglich etwas ein.
+ */
+const weitereReferenzen = {
+  projectReference: text("project_reference"),
+  contractReference: text("contract_reference"),
+  receivingAdviceReference: text("receiving_advice_reference"),
+  tenderReference: text("tender_reference"),
+  invoicedObjectIdentifier: text("invoiced_object_identifier"),
+  invoicedObjectScheme: text("invoiced_object_scheme"),
+  buyerAccountingReference: text("buyer_accounting_reference"),
+};
+
 /** Ausgangsrechnungen. Beträge in Cent, bei Storno und Korrektur negativ. */
 export const invoices = pgTable(
   "invoices",
@@ -2303,11 +2321,12 @@ export const invoices = pgTable(
     attachmentsInEInvoice: boolean("attachments_in_einvoice").notNull().default(false),
     /**
      * Referenzen nach EN 16931 (#389), leer = keine: Bestellnummer des Kunden (BT-13), eigene Auftragsnummer (BT-14) und
-     * Lieferschein (BT-16). Im XML an ihrem eigenen Feld, im PDF im Kopfblock.
+     * Lieferschein (BT-16); dazu weitereReferenzen (#688). Im XML an ihrem eigenen Feld, im PDF im Kopfblock.
      */
     buyerOrderReference: text("buyer_order_reference").notNull().default(""),
     sellerOrderReference: text("seller_order_reference").notNull().default(""),
     despatchAdviceReference: text("despatch_advice_reference").notNull().default(""),
+    ...weitereReferenzen,
     /**
      * Verwendungszweck (BT-83) einer Rechnung aus einem Fremdsystem (#2554), leer = keiner. Der Bankabgleich nutzt ihn wie
      * eine zweite Rechnungsnummer. Eigene Rechnungen lassen ihn leer; ihre E-Rechnung nennt dort die Rechnungsnummer.
@@ -2704,11 +2723,12 @@ export const quotes = pgTable(
     groupedNumbering: boolean("grouped_numbering").notNull().default(false),
     /**
      * Referenzen nach EN 16931 (#389), leer = keine: Bestellnummer des Kunden (BT-13), eigene Auftragsnummer (BT-14) und
-     * Lieferschein (BT-16). Gehen in die Rechnung aus dem Angebot über.
+     * Lieferschein (BT-16); dazu weitereReferenzen (#688). Gehen in die Rechnung aus dem Angebot über.
      */
     buyerOrderReference: text("buyer_order_reference").notNull().default(""),
     sellerOrderReference: text("seller_order_reference").notNull().default(""),
     despatchAdviceReference: text("despatch_advice_reference").notNull().default(""),
+    ...weitereReferenzen,
     language: text("language", { enum: ["de", "en"] })
       .notNull()
       .default("de"),
@@ -3283,6 +3303,8 @@ export const textBlocks = pgTable(
     standardFuer: text("standard_fuer", { enum: textBlockStandards }),
     /** Standard nur für Belege dieses Markenprofils (#245), vor dem für alle; null = für alle. Vor dem Löschen des Profils gelöst (markenprofilLoeschen) */
     letterheadProfileId: uuid("letterhead_profile_id").references(() => letterheadProfiles.id),
+    /** Herkunft aus dem Umzug aus sevDesk (GET /TextTemplate, #3775); eine weitere Übernahme legt den Baustein nicht noch einmal an */
+    sevdeskId: text("sevdesk_id").unique(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -5077,7 +5099,7 @@ export const allocationKindEnum = pgEnum("allocation_kind", [
 /**
  * Darlehen, die das Unternehmen aufgenommen hat (packages/core/src/darlehen.ts): Geber und Restlaufzeit bestimmen das
  * Konto, der Zweck das Zinskonto. Ein laufendes Darlehen bringt seine Restschuld zum Stichtag mit. Nach der ersten
- * Zuordnung sind die Grundlagen fest (Trigger); Name und Kostenstellen bleiben änderbar.
+ * Zuordnung sind die Grundlagen fest (Trigger); Name, Kostenstellen und eigenes Zinskonto bleiben änderbar.
  */
 export const loans = pgTable(
   "loans",
@@ -5093,6 +5115,8 @@ export const loans = pgTable(
     /** Vorgabe beim Direktbuchen (#3672); wie beim Namen auch nach Zahlungen änderbar */
     defaultKost1Id: uuid("default_kost1_id").references(() => costCenters.id),
     defaultKost2Id: uuid("default_kost2_id").references(() => costCenters.id),
+    /** Eigenes Zinskonto (#3593), auch nach Zahlungen änderbar; leer heißt Zinskonto nach Restlaufzeit und Zweck */
+    interestOwnAccountId: uuid("interest_own_account_id").references(() => ownAccounts.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("loans_name_trgm_idx").using("gin", sql`haben_unaccent(${t.name}) gin_trgm_ops`)],
@@ -5218,8 +5242,8 @@ export const allocations = pgTable(
     /** Strukturierte Befreiung und Einordnung des Hilfsumsatzes für den Gesamtumsatz nach § 19 Abs. 2 UStG. */
     taxExemption: jsonb("tax_exemption").$type<{ provision: Section4Provision; ancillary: boolean | null }>(),
     /**
-     * Nur bei „Direkt buchen“ auf eine Kategorie (#270): das eigene Aufwandskonto, dessen Nummer die Aufwandszeile trägt.
-     * Leer heißt Konto der Kategorie. Die Aufladung trägt keines, Einnahmen auch nicht (CHECK allocations_kategorie);
+     * Nur bei „Direkt buchen“: das eigene Konto (#270, #1281, #3593), dessen Nummer die Gegenzeile zur Bank trägt. Leer heißt
+     * das eingebaute Konto. Es gibt es an Kategorien, Privat, Zinserträgen und gezahlten Verzugszinsen (CHECK allocations_kategorie);
      * ohne Kaskade, weil ein verwendetes Konto nur archiviert wird (deleteOwnAccount prüft diese Spalte).
      */
     ownAccountId: uuid("own_account_id").references(() => ownAccounts.id),
@@ -5251,11 +5275,11 @@ export const allocations = pgTable(
       sql`case when ${t.kind}::text = 'steuer' then ${t.taxType} is not null and ${t.taxYear} is not null and ${t.taxItem} is not null else ${t.taxType} is null and ${t.taxYear} is null and ${t.taxItem} is null end`,
     ),
     check("allocations_vat_return_kind", sql`${t.vatReturnId} is null or ${t.kind} = 'ustVorauszahlung'`),
-    // Eine Aufladung trägt wie die Direktbuchung auf eine Kategorie ihre Pflicht-Kostenkategorie (#1356); ein eigenes
-    // Aufwandskonto (#270) gibt es nur an „kategorie“, nie an einer Aufladung oder einer anderen Art
+    // Eine Aufladung trägt wie die Direktbuchung auf eine Kategorie ihre Pflicht-Kostenkategorie (#1356), aber nie ein eigenes
+    // Konto (#270); das gibt es außer an „kategorie“ nur, wo zinsPrivatElternDerBuchung eins nennt (#3593)
     check(
       "allocations_kategorie",
-      sql`(case when ${t.kind}::text in ('kategorie', 'aufladung') then ${t.category} is not null and ${t.taxRate} is not null else ${t.category} is null and ${t.taxRate} is null end) and (${t.ownAccountId} is null or ${t.kind}::text = 'kategorie')`,
+      sql`(case when ${t.kind}::text in ('kategorie', 'aufladung') then ${t.category} is not null and ${t.taxRate} is not null else ${t.category} is null and ${t.taxRate} is null end) and (${t.ownAccountId} is null or ${t.kind}::text in ('kategorie', 'privat', 'zinsertrag', 'verzugszinsGezahlt'))`,
     ),
     check(
       "allocations_tax_exemption",
@@ -7144,6 +7168,17 @@ export const recurringInvoices = pgTable(
     propertyRetention: boolean("property_retention").notNull().default(false),
     /** Positionen gegliedert nummeriert (#2259): 1, 2.1, 2.2 ab Überschriften; aus = durchgehend 1, 2, 3 */
     groupedNumbering: boolean("grouped_numbering").notNull().default(false),
+    /** Referenzen nach EN 16931 wie an der Rechnung (#688); jede erzeugte Rechnung übernimmt sie */
+    buyerOrderReference: text("buyer_order_reference").notNull().default(""),
+    sellerOrderReference: text("seller_order_reference").notNull().default(""),
+    despatchAdviceReference: text("despatch_advice_reference").notNull().default(""),
+    projectReference: text("project_reference").notNull().default(""),
+    contractReference: text("contract_reference").notNull().default(""),
+    receivingAdviceReference: text("receiving_advice_reference").notNull().default(""),
+    tenderReference: text("tender_reference").notNull().default(""),
+    invoicedObjectIdentifier: text("invoiced_object_identifier").notNull().default(""),
+    invoicedObjectScheme: text("invoiced_object_scheme").notNull().default(""),
+    buyerAccountingReference: text("buyer_accounting_reference").notNull().default(""),
     taxTreatment: text("tax_treatment", { enum: TAX_TREATMENT_KEYS }).notNull().default("regulaer"),
     exemptionReason: text("exemption_reason").notNull().default(""),
     /** Vorlage und erzeugte Rechnungen verwenden dieselbe explizite Ausgangszuordnung. */

@@ -216,6 +216,9 @@ export async function kontakteUebernehmen(
   }
 }
 
+// Kennung der Vorlage in sevDesk erst ab Formatversion 65 (#3775)
+const herkunftTextbaustein = z.object({ sevdeskId: z.string().max(100).nullable().default(null) });
+
 const notizSchema = z.object({
   contactId: z.uuid(),
   text: z.string().trim().min(1),
@@ -253,8 +256,8 @@ export async function textbausteineUebernehmen(
       input.letterheadProfileId = id;
     }
     if (version <= 20 && input.kind === "kopf" && input.standardFuer?.startsWith("mahnstufe_")) input.text = withDunningSalutation(input.text);
-    const { archivedAt } = geprueft(archiviert, raw, bezeichnung);
-    const created = await mitBezeichnung(bezeichnung, () => insertTextBlock(tx, input, { uebernommen: true }));
+    const { sevdeskId, archivedAt } = geprueft(herkunftTextbaustein.extend(archiviert.shape), raw, bezeichnung);
+    const created = await mitBezeichnung(bezeichnung, () => insertTextBlock(tx, input, { uebernommen: true, sevdeskId }));
     // Archiviert ist kein Standard mehr (#1494), wie bei setTextBlockArchived
     if (archivedAt)
       await tx

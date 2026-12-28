@@ -113,10 +113,21 @@ describe.skipIf(!testDatabaseUrl)("Wiederkehrende Rechnungen zusammenfassen (#24
     ],
     ["Netto oder Brutto", { priceMode: "brutto" as const }],
     ["Monat, in dem die Leistung endet", { servicePeriod: "laufend" as const }],
+    ["Referenznummern", { contractReference: "RV-2" }],
   ])("fasst bei anderem Wert nicht zusammen: %s", async (_was, anders) => {
     await recurring.createRecurring(actor, monatlich());
     await recurring.createRecurring(actor, jaehrlich(anders));
     expect((await run()).created).toBe(2);
+  });
+
+  it("behält auf der gemeinsamen Rechnung die Referenzen, die alle Vorlagen tragen (#688)", async () => {
+    const referenzen = { buyerOrderReference: "B-RAHMEN", contractReference: "RV-1" };
+    await recurring.createRecurring(actor, monatlich(referenzen));
+    await recurring.createRecurring(actor, jaehrlich(referenzen));
+    expect((await run()).created).toBe(1);
+    expect([...(await sql`select buyer_order_reference, contract_reference from invoices`)]).toEqual([
+      { buyer_order_reference: "B-RAHMEN", contract_reference: "RV-1" },
+    ]);
   });
 
   it("fasst verschiedene Kunden und verschiedene Termine nicht zusammen", async () => {

@@ -1,6 +1,6 @@
 import { DirektNotiz } from "./-bank-zuordnung-notiz.tsx";
 import { auszugName } from "../../lib/kontoauszug.ts";
-import { DIRECT_BOOKINGS, formatEuro, istDirektbuchung } from "@haben/core";
+import { DIRECT_BOOKINGS, formatEuro, istDirektbuchung, mitEigenemKonto } from "@haben/core";
 import { Link, getRouteApi } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
 import { vorschlagTitel } from "../../components/DirektVorschlag.ts";
@@ -238,7 +238,7 @@ export function DirektVorschlagKarte({
         title={
           counterpart
             ? `Geldtransit mit ${counterpart.kontoName}`
-            : (vorschlagTitel(direct, kontenrahmen) ?? directKinds.find((k) => k.value === direct.kind)?.label)
+            : (vorschlagTitel(direct, kontenrahmen) ?? mitEigenemKonto(directKinds.find((k) => k.value === direct.kind)?.label ?? "", direct.ownAccount))
         }
         reasons={direct.reasons}
       />

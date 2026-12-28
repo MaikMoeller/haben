@@ -304,6 +304,7 @@ export const MIT_DATEN_DATEIEN = [
   "planung.spec.ts",
   "platzhalter.spec.ts",
   "rechtsform.spec.ts",
+  "referenzen.spec.ts",
   "rollposition.spec.ts",
   "seiten.spec.ts",
   "seitenansicht.spec.ts",

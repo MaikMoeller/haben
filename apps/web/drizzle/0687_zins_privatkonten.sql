@@ -1,0 +1,4 @@
+ALTER TABLE "allocations" DROP CONSTRAINT "allocations_kategorie";--> statement-breakpoint
+ALTER TABLE "loans" ADD COLUMN "interest_own_account_id" uuid;--> statement-breakpoint
+ALTER TABLE "loans" ADD CONSTRAINT "loans_interest_own_account_id_own_accounts_id_fk" FOREIGN KEY ("interest_own_account_id") REFERENCES "public"."own_accounts"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "allocations" ADD CONSTRAINT "allocations_kategorie" CHECK ((case when "allocations"."kind"::text in ('kategorie', 'aufladung') then "allocations"."category" is not null and "allocations"."tax_rate" is not null else "allocations"."category" is null and "allocations"."tax_rate" is null end) and ("allocations"."own_account_id" is null or "allocations"."kind"::text in ('kategorie', 'privat', 'zinsertrag', 'verzugszinsGezahlt')));

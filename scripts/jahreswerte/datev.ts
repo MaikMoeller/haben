@@ -2,7 +2,8 @@
  * DATEV-Kontenrahmen SKR03 (Art.-Nr. 11174) und SKR04 (Art.-Nr. 11175). Die Produktseiten im DATEV-Shop nennen in
  * der Merkmalliste „Stand“ die Ausgabe (am 05.11.2026: „Januar 2026“). Haben ordnet die Konten nach der Ausgabe 2026
  * zu (packages/core/src/hgb.ts, kontenplan.ts, ebilanz.ts), die Automatikkonten und KU-Bereiche in
- * packages/import/src/datev-automatikkonten.ts und die Nummern eigener Erlöskonten in packages/core/src/ertragskonten.ts; erscheint eine neue, ist die Zuordnung zu prüfen.
+ * packages/import/src/datev-automatikkonten.ts und die Nummern eigener Erlös-, Zins- und Privatkonten in
+ * packages/core/src/ertragskonten.ts und zins-privatkonten.ts; erscheint eine neue, ist die Zuordnung zu prüfen.
  */
 import { abrufen, befund, beschreibe, type Ergebnis, type Holen, LEER, SKILL_JAHRESWERTE, text, warnung, zusammen } from "./abruf.ts";
 

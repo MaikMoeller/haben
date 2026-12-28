@@ -103,7 +103,7 @@ Jede Vorlage kommt als [wiederkehrende Rechnung](rechnungen.md#wiederkehrende-re
 
 ### Angebote
 
-Angebote liegen danach unter **Archiv › Auftragsdokumente** mit Status, Kontakt, Beträgen und PDF. Sie buchen nichts und zählen nicht zum Abgleich. Fehlt ein PDF, reichst du es auf der Detailseite nach; ein neuer Abruf versucht es auch noch einmal. Schreibst du die Rechnung zu einem Angebot in Haben, trag die Angebotsnummer als **Eigene Auftragsnummer** ein ([Bestellnummer, Auftrag und Lieferschein](rechnungen.md#bestellnummer-auftrag-und-lieferschein)).
+Angebote liegen danach unter **Archiv › Auftragsdokumente** mit Status, Kontakt, Beträgen und PDF. Sie buchen nichts und zählen nicht zum Abgleich. Fehlt ein PDF, reichst du es auf der Detailseite nach; ein neuer Abruf versucht es auch noch einmal. Schreibst du die Rechnung zu einem Angebot in Haben, trag die Angebotsnummer als **Auftrag (vom Verkäufer)** ein ([Referenznummern](rechnungen.md#referenznummern)).
 
 ### Offene Zeiten
 

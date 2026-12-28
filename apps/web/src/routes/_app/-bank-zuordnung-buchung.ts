@@ -1,5 +1,6 @@
 import { steuerangabe } from "../../components/SteuerFelder.tsx";
 import { type Detail, direktKategorie, itemTarget } from "./-bank-daten.ts";
+import { direktkontoZumBuchen } from "./-bank-eigenes-konto.tsx";
 import { mitKostenstellenWahl } from "./-bank-kostenstellen.tsx";
 import type { useZuordnungsAufrufe } from "./-bank-zuordnung-aufrufe.ts";
 import type { Wahl } from "./-bank-zuordnung-zustand.ts";
@@ -31,7 +32,8 @@ export function zuordnung(
       const buchung = direktKategorie(directKind, tx.id, amount, kategorie);
       return () => allocateFn({ data: { ...buchung, offen: tx.open, reassignsId, partnerNumber, note: direkt.note, ...kostenstellen } });
     }
-    if (directKind !== "steuer") return () => allocateFn({ data: { ...direkt, kind: directKind, ...kostenstellen } });
+    if (directKind !== "steuer")
+      return () => allocateFn({ data: { ...direkt, kind: directKind, ownAccountId: direktkontoZumBuchen(wahl.direktkonto), ...kostenstellen } });
     const angabe = steuerangabe(steuer);
     return angabe ? () => allocateFn({ data: { ...direkt, kind: "steuer", steuer: angabe } }) : undefined;
   }

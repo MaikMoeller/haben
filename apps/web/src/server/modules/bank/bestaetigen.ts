@@ -10,6 +10,7 @@ import { openItems } from "./offene-posten.ts";
 import { type Buchungsoptionen, lockPaymentTargets, lockTransactions } from "./payment-booking.ts";
 import { listTransactions } from "./transaction-list.ts";
 import { BankError } from "./bank-error.ts";
+import { sperreKontierung } from "./direktbuchung.ts";
 import { type Bestaetigung, mitHinweisen } from "./umsatzauswahl.ts";
 
 const germanDate = (day: string) => day.split("-").reverse().join(".");
@@ -91,6 +92,7 @@ export async function bestaetigeVorschlaege(
   await withActor(actor, async (tx) => {
     await lockTransactions(tx, [...ids, ...gegenseiten]);
     await lockPaymentTargets(tx, ziele);
+    await sperreKontierung(tx, ziele);
     await pruefeEinlagen(
       tx,
       arbeit.map(({ bestaetigung }) => bestaetigung),

@@ -124,6 +124,7 @@ describe.skipIf(!testDatabaseUrl).each(CASES)("Rechnungsentwürfe an die Store-G
 
   it("legt beim Übernehmen je Monat einen Reverse-Charge-Entwurf an, nur einmal", async () => {
     await stores.setStoreContact(actor, { store: "googleplay", contactId: googleContact });
+    await sql`update contacts set buyer_order_reference = 'PO-4711', contract_reference = 'DDA-7' where id = ${googleContact}`;
     const result = await stores.syncStore(actor, "googleplay", NOW);
     expect(result.imported).toMatchObject({ added: 1, drafts: 1, messages: [] });
 
@@ -135,6 +136,9 @@ describe.skipIf(!testDatabaseUrl).each(CASES)("Rechnungsentwürfe an die Store-G
       tax_treatment: "reverse_charge",
       currency: "EUR",
       language: "en",
+      // Vorgaben des Kontakts (#688)
+      buyer_order_reference: "PO-4711",
+      contract_reference: "DDA-7",
     });
     expect(String(draft!.service_from)).toContain("2026-09-01");
     expect(String(draft!.service_to)).toContain("2026-09-30");

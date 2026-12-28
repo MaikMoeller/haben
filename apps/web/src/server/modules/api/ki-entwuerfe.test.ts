@@ -472,6 +472,16 @@ describe.skipIf(!testDatabaseUrl)("KI-Assistent: Rechnungs- und Angebotsentwürf
     expect((await ok(t, "rechnung_entwurf_aendern", { id: entwurf.id, kundeId: null })).hinweis).toContain("Besteuerung");
   });
 
+  it("nimmt Bestell- und Vertragsnummer des Kunden mit, die die Werkzeuge selbst nicht kennen (#688)", async () => {
+    await sql`update contacts set buyer_order_reference = '4500012345', contract_reference = 'RV-2026-17' where id = ${contactId}`;
+    const { token: t } = await token(["haben:entwuerfe"]);
+    const nummern = { buyer_order_reference: "4500012345", contract_reference: "RV-2026-17" };
+    const { id: rechnungId } = await ok(t, "rechnung_entwurf_anlegen", rechnung());
+    expect(await gespeichert("invoices", rechnungId)).toMatchObject(nummern);
+    const { id: angebotId } = await ok(t, "angebot_entwurf_anlegen", { kennung: "a1", kundeId: contactId, positionen: [position] });
+    expect(await gespeichert("quotes", angebotId)).toMatchObject(nummern);
+  });
+
   it("legt ohne Kunden an und nennt ihn als offenen Punkt", async () => {
     const { token: t } = await token(["haben:entwuerfe"]);
     const ohneKunde = await ok(t, "rechnung_entwurf_anlegen", rechnung({ kundeId: undefined }));

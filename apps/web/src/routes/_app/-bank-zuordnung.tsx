@@ -1,6 +1,7 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { formatDecimal, NOTIZ_MAX_ZEICHEN, wirtschaftsjahrZu } from "@haben/core";
 import { AbbuchungsreiheAmUmsatz } from "../../components/Abbuchungsreihe.tsx";
+import { DirektkontoWahl } from "./-bank-eigenes-konto.tsx";
 import { BankDuplicateNotice } from "../../components/BankDuplicateNotice.tsx";
 import { GebuehrWahl, zuordnenText } from "../../components/BankGebuehr.tsx";
 import { BuchungsVorschlag } from "../../components/BuchungsVorschlag.tsx";
@@ -314,6 +315,7 @@ function Auswahl({ z }: { z: Zuordnung }) {
           onChange={wahl.setKategorie}
         />
       )}
+      {mode === "direct" && <DirektkontoWahl konto={wahl.direktkonto} onChange={wahl.setDirektkontoId} />}
       {mode === "direct" && mitKostenstellenWahl(directKind) && (directKind !== "darlehen" || wahl.darlehen.loanId) && (
         // Je Darlehen neu, damit die Felder dessen Vorgabe zeigen
         <BankKostenstellenWahl key={directKind === "darlehen" ? wahl.darlehen.loanId : "konto"} kostenstellen={optionen.kostenstellen} {...wahl.kosten} />

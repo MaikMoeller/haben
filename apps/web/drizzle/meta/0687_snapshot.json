@@ -1,5 +1,5 @@
 {
-  "id": "ba3a0823-5968-41fb-b75e-364e97fb1fe2",
+  "id": "1a1ee929-9198-44a4-b839-57151a968d93",
   "prevId": "516ec379-6543-49bd-a528-4927e5d5bd52",
   "version": "7",
   "dialect": "postgresql",
@@ -1176,7 +1176,7 @@
         },
         "allocations_kategorie": {
           "name": "allocations_kategorie",
-          "value": "(case when \"allocations\".\"kind\"::text in ('kategorie', 'aufladung') then \"allocations\".\"category\" is not null and \"allocations\".\"tax_rate\" is not null else \"allocations\".\"category\" is null and \"allocations\".\"tax_rate\" is null end) and (\"allocations\".\"own_account_id\" is null or \"allocations\".\"kind\"::text = 'kategorie')"
+          "value": "(case when \"allocations\".\"kind\"::text in ('kategorie', 'aufladung') then \"allocations\".\"category\" is not null and \"allocations\".\"tax_rate\" is not null else \"allocations\".\"category\" is null and \"allocations\".\"tax_rate\" is null end) and (\"allocations\".\"own_account_id\" is null or \"allocations\".\"kind\"::text in ('kategorie', 'privat', 'zinsertrag', 'verzugszinsGezahlt'))"
         },
         "allocations_tax_exemption": {
           "name": "allocations_tax_exemption",
@@ -21540,6 +21540,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "interest_own_account_id": {
+          "name": "interest_own_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -21585,6 +21591,19 @@
           "tableTo": "cost_centers",
           "columnsFrom": [
             "default_kost2_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "loans_interest_own_account_id_own_accounts_id_fk": {
+          "name": "loans_interest_own_account_id_own_accounts_id_fk",
+          "tableFrom": "loans",
+          "tableTo": "own_accounts",
+          "columnsFrom": [
+            "interest_own_account_id"
           ],
           "columnsTo": [
             "id"
@@ -29573,12 +29592,6 @@
           "type": "date",
           "primaryKey": false,
           "notNull": true
-        },
-        "covered_to": {
-          "name": "covered_to",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
         },
         "last_sync_at": {
           "name": "last_sync_at",

@@ -111,6 +111,8 @@ function textFields(text: (name: keyof ContactInput) => string) {
     ustId: formatiereUstId(text("ustId")),
     leitwegId: text("leitwegId"),
     unsereLieferantennummer: text("unsereLieferantennummer"),
+    buyerOrderReference: text("buyerOrderReference"),
+    contractReference: text("contractReference"),
     lieferantennummer: text("lieferantennummer"),
     anrede: text("anrede"),
   };

@@ -105,8 +105,12 @@ describe("Nummern nach dem DATEV-Kontenrahmen", () => {
     expect(ohne("SKR03", "8410")).toBeNull();
     expect(ohne("SKR04", "4410")).toBeNull();
     expect(ohne("SKR03", "8400")).toMatch(/belegt/);
-    expect(ohne("SKR03", "2650")).toBe("Im SKR03 liegen Aufwandskonten von 4000 bis 4999 und Ertragskonten von 8000 bis 8999.");
-    expect(ohne("SKR04", "7110")).toBe("Im SKR04 liegen Aufwandskonten von 6000 bis 6999 und Ertragskonten von 4000 bis 4999.");
+    expect(ohne("SKR03", "2700")).toBe(
+      "Im SKR03 liegen Aufwandskonten von 4000 bis 4999 und Ertragskonten von 8000 bis 8999. Für Zins- und Privatkonten nennt die Elternkategorie die Nummern.",
+    );
+    expect(ohne("SKR04", "7400")).toBe(
+      "Im SKR04 liegen Aufwandskonten von 6000 bis 6999 und Ertragskonten von 4000 bis 4999. Für Zins- und Privatkonten nennt die Elternkategorie die Nummern.",
+    );
   });
 });
 

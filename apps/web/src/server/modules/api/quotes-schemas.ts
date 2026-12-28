@@ -1,6 +1,7 @@
 import { inCents, inMillis, KUNDENART_KEYS, QUOTE_LINE_KINDS, QUOTE_VALID_DAYS, type QuoteListStatus } from "@haben/core";
 import { z } from "zod";
 import { arbeitsanteilIssues, externalReferenceSchema, quoteDraftSchema } from "../rechnungen/index.ts";
+import { referenzAusgabe, referenzEingabe } from "./referenzen-schemas.ts";
 import {
   CENTS,
   invoiceSchema,
@@ -52,15 +53,8 @@ const quoteDraftApiFields = {
   serviceTo: quoteFields.serviceTo,
   intro: quoteFields.intro.removeDefault().describe("Kopftext über den Positionen, Vorgabe: Standard-Kopftext für Angebote aus den Textbausteinen"),
   note: quoteFields.note.describe("Fußtext unter den Summen, Vorgabe: Standard-Fußtext für Angebote aus den Textbausteinen"),
-  buyerOrderReference: quoteFields.buyerOrderReference
-    .removeDefault()
-    .describe("Bestellnummer des Kunden, geht in die Rechnung aus dem Angebot über; leer = keine"),
-  sellerOrderReference: quoteFields.sellerOrderReference
-    .removeDefault()
-    .describe("Eigene Auftragsnummer, geht in die Rechnung aus dem Angebot über; leer = keine"),
-  despatchAdviceReference: quoteFields.despatchAdviceReference
-    .removeDefault()
-    .describe("Lieferscheinnummer, geht in die Rechnung aus dem Angebot über; leer = keine"),
+  // Gehen in die Rechnung aus dem Angebot über
+  ...referenzEingabe,
   deliveryAddress: quoteFields.deliveryAddress
     .removeDefault()
     .describe(
@@ -156,9 +150,7 @@ export const quoteSchema = z
     serviceTo: isoDate.nullable(),
     intro: z.string().describe("Kopftext über den Positionen"),
     note: z.string(),
-    buyerOrderReference: invoiceFields.buyerOrderReference,
-    sellerOrderReference: invoiceFields.sellerOrderReference,
-    despatchAdviceReference: invoiceFields.despatchAdviceReference,
+    ...referenzAusgabe,
     deliveryAddress: invoiceFields.deliveryAddress,
     language: invoiceFields.language,
     taxTreatment: invoiceFields.taxTreatment,

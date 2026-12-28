@@ -90,6 +90,7 @@ const kontext = {
     kunde("lang", { paymentTermDays: 60, skonto: [stufe(14, 300), stufe(45, 100)] }),
     kunde("kurz", { paymentTermDays: 7 }),
     kunde("skonto", { skonto: [stufe(20, 200)] }),
+    kunde("rahmen", { buyerOrderReference: "B-RAHMEN", contractReference: "RV-B" }),
     kunde("wien", { land: "AT", plz: "1010" }),
     kunde("lyon", { land: "FR", plz: "69002" }),
   ],
@@ -309,6 +310,34 @@ describe.each(["rechnung", "angebot"])("Editor (%s): Ansprechpartner beim Kunden
     expect(waehle((e) => e.chooseContact("lang"))).toBe("buchhaltung");
     expect(waehle((e) => e.setContactPersonId(wahl))).toBe(wahl);
     expect(waehle((e) => e.chooseContact("lang"))).toBe(wahl);
+  });
+});
+
+describe.each(["rechnung", "angebot"])("Editor (%s): Bestellung und Vertrag beim Kundenwechsel (#688)", (kind) => {
+  /** Gespeicherter Entwurf mit der Vorgabe eines Kunden, den die Auswahl nicht mehr anbietet, und einer eigenen Bestellnummer */
+  const archiviert = {
+    kind,
+    id: "e1",
+    initial: {
+      contactId: "archiv",
+      gespeicherterKunde: { id: "archiv", contractReference: "RV-A" },
+      buyerOrderReference: "Abruf 17",
+      contractReference: "RV-A",
+    },
+  };
+  const nach = (contactId: string) => {
+    render(archiviert).chooseContact(contactId);
+    laufzeit.anwenden();
+    return render(archiviert).references;
+  };
+
+  beforeEach(() => {
+    laufzeit.slots.length = 0;
+  });
+
+  it("auch von einem archivierten Kunden kommt keine Vorgabe mit, eine eigene Nummer bleibt", () => {
+    expect(nach("rahmen")).toMatchObject({ buyerOrderReference: "Abruf 17", contractReference: "RV-B" });
+    expect(nach("london")).toMatchObject({ buyerOrderReference: "Abruf 17", contractReference: "" });
   });
 });
 

@@ -6,6 +6,7 @@ import { PreviewButton } from "../../../../components/PreviewButton.tsx";
 import { RECURRING_FORM_ID, RecurringForm } from "../../../../components/RecurringForm.tsx";
 import { getRecurringForm, saveRecurring } from "../../../../server/functions/recurring.ts";
 import { NoticeBanner } from "../../../../components/NoticeBanner.tsx";
+import { referenzWerte } from "../../../../lib/referenzen.ts";
 import { useAction } from "../../../../lib/use-action.ts";
 import { LEERE_LAUFZEIT } from "../../../../lib/vertragslaufzeit.ts";
 import { kalenderjahrZeitraum, kalenderjahr } from "@haben/core";
@@ -56,6 +57,7 @@ function NewRecurringPage() {
           intro: "",
           note: "",
           propertyRetention: false,
+          ...referenzWerte({}),
           groupedNumbering: false,
           taxTreatment: defaults.kleinunternehmer ? "kleinunternehmer" : "regulaer",
           taxDetails: null,

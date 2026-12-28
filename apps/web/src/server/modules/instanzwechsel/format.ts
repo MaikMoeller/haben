@@ -117,4 +117,9 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // Art nicht und lehnte die Datei sonst mit „Unbekannte Vorlage“ ab (mailTemplateMapSchema in packages/core).
 // 62: Eigene Konten auch unter einem Erlöskonto (#1281). Eine ältere Datei hat nur welche unter Ausgabekategorien; eine ältere
 // Instanz kennt die neuen Elternkategorien nicht und lehnt die Datei deshalb an der Version ab.
-export const SETTINGS_EXPORT_VERSION = 62;
+// 63: Eigene Konten auch unter einem Zins- oder Privatkonto (#3593), mit derselben Folge für ältere Instanzen wie bei 62.
+// 64: Bestellung und Vertrag am Kontakt als Vorgabe für neue Belege (buyerOrderReference, contractReference, #688). Eine ältere Datei
+// hat sie nicht; ihre Kontakte bekommen keine (contactSchema in stammdaten/contact-input.ts, die Felder sind optional).
+// 65: Herkunft aus dem Umzug aus sevDesk am Textbaustein (sevdeskId, #3775). Bei älteren Dateien bleibt die Kennung leer
+// (herkunftTextbaustein in stammdaten/uebernahme.ts).
+export const SETTINGS_EXPORT_VERSION = 65;

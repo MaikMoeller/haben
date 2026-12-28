@@ -1,4 +1,5 @@
 import { keepLayout } from "@haben/core";
+import { referenzWerte } from "../lib/referenzen.ts";
 import type { RecurringPreviewInput } from "../server/modules/rechnungen/index.ts";
 import type { RecurringValues } from "./RecurringForm.tsx";
 import type { ParsedLine } from "./RecurringLines.tsx";
@@ -20,6 +21,7 @@ export function recurringPreviewInput(values: RecurringValues, parsed: readonly 
     intro: values.intro,
     note: values.note,
     propertyRetention: values.propertyRetention,
+    ...referenzWerte(values),
     groupedNumbering: values.groupedNumbering,
     taxTreatment: values.taxTreatment,
     taxDetails: values.taxDetails,

@@ -83,7 +83,7 @@ export interface DeliveryNoteDocument extends Letterhead {
   groupedNumbering?: boolean;
   note?: string;
   language?: Language;
-  /** Bestellnummer des Kunden und eigene Auftragsnummer aus Rechnung bzw. Angebot */
+  /** Referenzen aus Rechnung, Angebot oder Bestätigung (#389, #688); am Lieferschein ohne die Lieferscheinnummer */
   references?: OrderReferences;
   /** Abweichende Lieferanschrift aus Rechnung bzw. Angebot (#913); fehlt = die des Käufers */
   deliveryAddress?: DeliveryAddress;

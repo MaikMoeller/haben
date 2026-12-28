@@ -69,7 +69,7 @@ describe.skipIf(!testDatabaseUrl)("Storno aus dem Fremdsystem übernehmen (Postg
     invoices = await import("./index.ts");
     contacts = await import("../stammdaten/contacts.ts");
     vat = await import("../umsatzsteuer/index.ts");
-    rechnungPdf = (await buildEInvoice(sampleDocument())).pdf;
+    rechnungPdf = (await buildEInvoice({ ...sampleDocument(), references: { contract: "RV-7", invoicedObject: "ZP-1", invoicedObjectScheme: "AVE" } })).pdf;
     // Das Beispiel-Storno nennt die Rechnung mit dem Datum aus samples.ts; hier das der Beispiel-Rechnung (BT-26)
     const stornoDoc = { ...sampleDocument({ kind: "storno" }), corrects: { number: "2026-034", issueDate: "2026-10-02" } };
     stornoPdf = (await buildEInvoice(stornoDoc)).pdf;
@@ -235,7 +235,7 @@ describe.skipIf(!testDatabaseUrl)("Storno aus dem Fremdsystem übernehmen (Postg
     expect(beleg!.buyer).toEqual(rechnung!.buyer);
   }, 60_000);
 
-  it("erbt Bestell- und Auftragsnummer der Rechnung wie das Storno in Haben, nicht ihren Verwendungszweck (#2554)", async () => {
+  it("erbt die Referenzen der Rechnung wie das Storno in Haben, nicht ihren Verwendungszweck (#2554, #688)", async () => {
     // Die Erstattung beim Zahlungsdienstleister nennt die Bestellnummer; über sie findet der Abgleich das Storno (#389)
     const contactId = await company("SKR03", "ist");
     await rechnungUebernehmen(contactId, {
@@ -244,8 +244,12 @@ describe.skipIf(!testDatabaseUrl)("Storno aus dem Fremdsystem übernehmen (Postg
       paymentReference: "Shop-Bestellung 2026-1042-AX",
     });
     const { id } = await stornoUebernehmen();
-    const [beleg] = await sql`select buyer_order_reference, seller_order_reference, payment_reference from invoices where id = ${id}`;
-    expect(beleg).toEqual({ buyer_order_reference: "PO-77812", seller_order_reference: "AU-1042", payment_reference: "" });
+    const [beleg] = await sql`select buyer_order_reference, seller_order_reference, contract_reference, invoiced_object_identifier, invoiced_object_scheme,
+      payment_reference from invoices where id = ${id}`;
+    expect(beleg).toEqual({
+      ...{ buyer_order_reference: "PO-77812", seller_order_reference: "AU-1042", contract_reference: "RV-7" },
+      ...{ invoiced_object_identifier: "ZP-1", invoiced_object_scheme: "AVE", payment_reference: "" },
+    });
   }, 60_000);
 
   it("lehnt ab, wenn die Rechnung eine Korrektur hat; ohne übernommene Rechnung gibt es keinen Vorschlag, ein Teilstorno ist eine Korrektur", async () => {

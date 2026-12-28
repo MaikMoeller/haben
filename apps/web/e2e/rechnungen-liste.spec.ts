@@ -6,6 +6,7 @@ import { YEAR } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import { axeVerstoesse, bestaetigen, durchlaufSeite, editorMenue, INVOICES, kundeWaehlen, ohneAxeVerstoesse, rechnungFestschreiben } from "./einrichtung.ts";
 import { editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
+import { serverAnhalten } from "./bank-panel.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 
@@ -363,6 +364,7 @@ test("Rechnungsliste unter 500 Rechnungen: Filter wechseln und suchen fragt den 
 });
 
 test("Rechnungsliste: höchstens 500 Zeilen, Filter, Suche und Zähler gelten für alle (#4128)", async () => {
+  const abruf = await serverAnhalten(page, listenAbruf);
   const sql = testClient(databaseUrlFuer(DURCHLAUF));
   // Ältere Entwürfe als alle bisherigen Rechnungen, also unten in der Liste; der älteste mit eigenem Kunden
   await alsE2e(
@@ -392,20 +394,20 @@ test("Rechnungsliste: höchstens 500 Zeilen, Filter, Suche und Zähler gelten f�
     await expect(liste).toContainText(`Angezeigt sind die ersten 500 von ${entwuerfe} Rechnungen.`);
 
     // Bis die Antwort da ist, stehen die alten Zeilen und ihre Zahl blass da, ohne den Satz darunter
-    await page.route(listenAbruf, async (route) => {
-      await new Promise((weiter) => setTimeout(weiter, 1500));
-      await route.continue().catch(() => {});
-    });
+    abruf.anhalten();
     await filter.getByRole("searchbox").fill("grenzwerk");
+    await abruf.wartet();
     await expect(liste.locator(".table")).toHaveAttribute("aria-busy", "true");
+    await expect(zeilen).toHaveCount(500);
     await expect(zaehler).toHaveText(`${entwuerfe} von ${alle} Rechnungen`);
     await expect(filter.locator(".filter-ende")).toHaveClass(/veraltet/);
     await expect(liste).not.toContainText("Angezeigt sind");
+    await abruf.freigeben();
     await expect(zeilen).toHaveCount(1);
-    await page.unroute(listenAbruf);
     await expect(zeilen.first()).toContainText("Grenzwerk Uralt");
     await expect(zaehler).toHaveText(`1 von ${alle} Rechnungen`);
     await expect(liste.locator(".table")).not.toHaveAttribute("aria-busy", "true");
+    await expect(filter.locator(".filter-ende")).not.toHaveClass(/veraltet/);
 
     // Zurück von der Rechnung und neu geladen: dieselbe Auswahl
     await zeilen.first().click();
@@ -431,20 +433,19 @@ test("Rechnungsliste: höchstens 500 Zeilen, Filter, Suche und Zähler gelten f�
     await expect(zip).toHaveAttribute("href", "/api/rechnungen-zip");
 
     // Wechselt die Auswahl, während die Seite lädt, gilt am Ende die letzte
-    await page.route(listenAbruf, async (route) => {
-      await new Promise((weiter) => setTimeout(weiter, 800));
-      await route.continue().catch(() => {});
-    });
+    abruf.anhalten();
     const tabelle = liste.locator(".table");
     await filter.getByRole("link", { name: "Erledigt", exact: true }).click();
+    await abruf.wartet();
     await expect(tabelle).toHaveAttribute("aria-busy", "true");
     await expect(zip).toHaveCount(0);
     await filter.getByRole("link", { name: "Offen", exact: true }).click();
     await expect(page).toHaveURL(/status=offen/);
     await filter.getByRole("link", { name: "Entwürfe", exact: true }).click();
+    await expect(page).toHaveURL(/status=entwurf/);
+    await abruf.freigeben();
     await expect(zaehler).toHaveText(`${entwuerfe} von ${alle} Rechnungen`);
     await expect(tabelle).not.toHaveAttribute("aria-busy", "true");
-    await page.unroute(listenAbruf);
     await filter.getByRole("link", { name: "Alle", exact: true }).click();
     await filter.getByRole("searchbox").fill(nummer);
     await expect(zip).toHaveAttribute("href", `/api/rechnungen-zip?suche=${encodeURIComponent(nummer)}`);
@@ -454,6 +455,7 @@ test("Rechnungsliste: höchstens 500 Zeilen, Filter, Suche und Zähler gelten f�
     await expect(zaehler).toHaveText(new RegExp(`^\\d+ von ${alle} Rechnungen$`));
     await expect(zeilen.last()).toContainText("Grenzwerk Uralt");
   } finally {
+    await abruf.freigeben();
     await page.unroute(listenAbruf);
     await alsE2e(sql, (tx) => tx`delete from invoices where intro = 'grenze-4128' and status = 'draft'`);
     await sql.end();

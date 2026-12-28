@@ -47,7 +47,7 @@ describe.skipIf(!testDatabaseUrl)("Korrektur aus dem Fremdsystem übernehmen (Po
     vat = await import("../umsatzsteuer/index.ts");
     bank = await import("../bank/index.ts");
     const lines = [artikel("Artikel A", 5_000), artikel("Artikel B", 5_000)];
-    rechnungPdf = (await buildEInvoice(sampleDocument({ number: "SHOP-1042", lines }))).pdf;
+    rechnungPdf = (await buildEInvoice({ ...sampleDocument({ number: "SHOP-1042", lines }), references: { contract: "RV-7", project: "P-4711" } })).pdf;
     stornoPdf = (await buildEInvoice({ ...sampleDocument({ kind: "storno", number: "SHOP-S-0001", lines }), corrects: bezug })).pdf;
   }, 60_000);
 
@@ -235,7 +235,7 @@ describe.skipIf(!testDatabaseUrl)("Korrektur aus dem Fremdsystem übernehmen (Po
     expect(await sql`select gross from invoices where id = ${id}`).toEqual([{ gross: -5_950 }]);
   }, 60_000);
 
-  it("übernimmt Käufer, Bestell- und Auftragsnummer der Rechnung, auch nach einer Änderung am Kontakt; den Verwendungszweck nicht (#2554)", async () => {
+  it("übernimmt Käufer und Referenzen der Rechnung, auch nach einer Änderung am Kontakt; den Verwendungszweck nicht (#2554)", async () => {
     const contactId = await firma("SKR03", "ist");
     const proposal = await foreign.foreignInvoiceProposal(datei(rechnungPdf, "SHOP-1042.pdf"));
     const { id: rechnungId } = await foreign.adoptForeignInvoiceFile(
@@ -247,8 +247,13 @@ describe.skipIf(!testDatabaseUrl)("Korrektur aus dem Fremdsystem übernehmen (Po
     await contacts.updateContact(actor, contactId, { ...kunde, name: "Musterkunde Neu GmbH", ort: "München", plz: "80331" });
     const { id } = await uebernehmen(await gutschrift("SHOP-G-0077", "2026-10-09", [artikel("Artikel B", 5_000)]));
     const [rechnung] = await sql`select buyer from invoices where id = ${rechnungId}`;
-    const [beleg] = await sql`select buyer, buyer_order_reference, seller_order_reference, payment_reference from invoices where id = ${id}`;
-    expect(beleg).toEqual({ buyer: rechnung!.buyer, buyer_order_reference: "PO-77812", seller_order_reference: "AU-1042", payment_reference: "" });
+    const [beleg] =
+      await sql`select buyer, buyer_order_reference, seller_order_reference, contract_reference, project_reference, payment_reference from invoices where id = ${id}`;
+    expect(beleg).toEqual({
+      buyer: rechnung!.buyer,
+      ...{ buyer_order_reference: "PO-77812", seller_order_reference: "AU-1042", contract_reference: "RV-7", project_reference: "P-4711" },
+      payment_reference: "",
+    });
     expect(beleg!.buyer).toMatchObject({ name: "Musterkunde GmbH", ort: "Regensburg" });
   }, 60_000);
 

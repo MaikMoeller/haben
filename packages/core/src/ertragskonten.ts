@@ -1,4 +1,5 @@
 import { ACCOUNTS, type Kontenrahmen } from "./kontenplan.ts";
+import { bereicheAlsText, nummernAusBereichen } from "./kontonummern-bereiche.ts";
 import type { BasisPoints } from "./money.ts";
 import type { TaxTreatment } from "./treatment.ts";
 
@@ -50,21 +51,11 @@ const NUMMERN: Record<Kontenrahmen, Record<ErtragEltern, string>> = {
   },
 };
 
-const bereiche = (kontenrahmen: Kontenrahmen, eltern: ErtragEltern): [number, number][] =>
-  NUMMERN[kontenrahmen][eltern]
-    .split(" ")
-    .map((teil) => teil.split("-").map(Number))
-    .map(([von, bis = von]) => [von!, bis!]);
-
 /** Alle Nummern, die unter dem Elternkonto gehen */
-export const ertragNummern = (kontenrahmen: Kontenrahmen, eltern: ErtragEltern): string[] =>
-  bereiche(kontenrahmen, eltern).flatMap(([von, bis]) => Array.from({ length: bis - von + 1 }, (_, i) => String(von + i)));
+export const ertragNummern = (kontenrahmen: Kontenrahmen, eltern: ErtragEltern): string[] => nummernAusBereichen(NUMMERN[kontenrahmen][eltern]);
 
 /** Die Bereiche als Text: „8301 bis 8309 und 8334“ */
-export function ertragNummernText(kontenrahmen: Kontenrahmen, eltern: ErtragEltern): string {
-  const teile = bereiche(kontenrahmen, eltern).map(([von, bis]) => (von === bis ? String(von) : `${von} bis ${bis}`));
-  return `${teile.slice(0, -1).join(", ")} und ${teile.at(-1)}`;
-}
+export const ertragNummernText = (kontenrahmen: Kontenrahmen, eltern: ErtragEltern): string => bereicheAlsText(NUMMERN[kontenrahmen][eltern]);
 
 /** Unterkonten mit Umsatzsteuer-Automatik (AM), auf denen der DATEV-Stapel die Automatik aufhebt wie auf dem Elternkonto */
 export const ertragKontenMitAutomatik = (kontenrahmen: Kontenrahmen): string[] =>

@@ -51,7 +51,7 @@ function render(
 describe("Weitere Angaben am Kontakt", () => {
   it("nennt in der Überschrift, was gesetzt ist, sonst was im Bereich steht", () => {
     expect(kontaktWeitereKurz(leer)).toBe(
-      "optional: DATEV-Konten, Zahlungsziel, Skonto, Stundensatz, Leitweg-ID, Unsere Lieferantennummer, Umsatzsteuer, Rechnungsformat",
+      "optional: DATEV-Konten, Zahlungsziel, Skonto, Stundensatz, Leitweg-ID, Bestell- und Vertragsnummer, Unsere Lieferantennummer, Umsatzsteuer, Rechnungsformat",
     );
     expect(kontaktWeitereKurz({ ...leer, leitwegId: "991-01234-44", ownSkonto: true, skonto: [{ days: 10, percent: 200 }] })).toBe(
       "Leitweg-ID gesetzt · Skonto 2 % in 10 Tagen",
@@ -59,6 +59,14 @@ describe("Weitere Angaben am Kontakt", () => {
     expect(kontaktWeitereKurz({ ...leer, debitorNr: " 10050 ", hourlyRate: "95,00", defaultFormat: "zugferd" })).toBe(
       "DATEV-Debitor 10050 · Stundensatz 95,00 € · Format ZUGFeRD",
     );
+  });
+
+  it("nennt Bestell- und Vertragsnummer des Kunden in der Überschrift und behält sie zugeklappt im Formular (#688)", () => {
+    const referenzen = { buyerOrderReference: " 4500012345 ", contractReference: "RV-7" };
+    expect(kontaktWeitereKurz({ ...leer, referenzen })).toBe("Bestellnummer 4500012345 · Vertrag RV-7");
+    const html = render(false, { initial: { ...initial, ...referenzen } });
+    expect(html).toMatch(/name="buyerOrderReference"[^>]* value=" 4500012345 "/);
+    expect(html).toMatch(/name="contractReference"[^>]* value="RV-7"/);
   });
 
   it("nennt die Lieferantennummer beim Kunden (BT-29) in der Überschrift, wenn sie gesetzt ist", () => {
@@ -206,6 +214,7 @@ describe("Weitere Angaben am Kontakt", () => {
     expect(weitereAngabenFeld(vomServer("debitorNr"))).toBe("debitorNr");
     expect(weitereAngabenFeld(vomServer("contact", "skonto", "days"))).toBe("skonto");
     expect(weitereAngabenFeld(vomServer("unsereLieferantennummer"))).toBe("unsereLieferantennummer");
+    expect(weitereAngabenFeld(vomServer("contractReference"))).toBe("contractReference");
     expect(weitereAngabenFeld(feldFehler("hourlyRateCents", "Stundensatz fehlt"))).toBe("hourlyRateCents");
     // Auch ein Kontakt, dessen Name ein Stichwort trägt, trifft nicht das falsche Feld: Der Text zählt nicht
     expect(weitereAngabenFeld(Object.assign(new Error("Kreditor 70087 hat schon „Debitor Müller GmbH“."), { felder: ["kreditorNr"] }))).toBe("kreditorNr");

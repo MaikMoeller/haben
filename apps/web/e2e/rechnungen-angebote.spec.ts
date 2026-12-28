@@ -4,7 +4,7 @@ import { day, firstLink } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import { statusBleibtSichtbar } from "./kopfzeile.ts";
 import { axeVerstoesse, bestaetigen, durchlaufSeite, editorMenue, kundeWaehlen, neuenKontaktOeffnen, ohneAxeVerstoesse } from "./einrichtung.ts";
-import { editorAbschnittKopf, editorAbschnittOeffnen, gesamtrabattEintragen } from "./editor-abschnitte.ts";
+import { editorAbschnittKopf, editorAbschnittOeffnen, gesamtrabattEintragen, referenzFeld } from "./editor-abschnitte.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { pickAndClear } from "./pick-option.ts";
 import { alleBezeichnungsfelder, bezeichnungFeld } from "./positionen.ts";
@@ -46,7 +46,7 @@ test("Angebot festschreiben, annehmen und abrechnen", async () => {
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("110");
   // Bestellnummer des Kunden (BT-13) als eigenes Feld; geht in die Rechnung aus dem Angebot über (#389)
   await editorAbschnittOeffnen(page, "Bestellung und Lieferung");
-  await page.getByLabel("Bestellnummer (optional)").fill("4500012345");
+  await referenzFeld(page, "Bestellung (vom Käufer)").fill("4500012345");
   // Abweichende Lieferanschrift (#913): steht in der Vorschau und geht in die Rechnung aus dem Angebot über
   await page.getByLabel("Abweichende Lieferanschrift", { exact: true }).check();
   await page.getByLabel("Empfänger", { exact: true }).fill("Nordwerk Software GmbH, Lager Süd");
@@ -87,8 +87,8 @@ test("Angebot festschreiben, annehmen und abrechnen", async () => {
   // Bestellnummer aus dem Angebot, als eigene Auftragsnummer (BT-14) dessen Nummer
   await expect(editorAbschnittKopf(page, "Bestellung und Lieferung")).toContainText(/Bestellnr\. 4500012345, Auftragsnr\. AN-\d{4}-001, Lieferanschrift/);
   await editorAbschnittOeffnen(page, "Bestellung und Lieferung");
-  await expect(page.getByLabel("Bestellnummer (optional)")).toHaveValue("4500012345");
-  await expect(page.getByLabel("Eigene Auftragsnummer (optional)")).toHaveValue(/^AN-\d{4}-001$/);
+  await expect(referenzFeld(page, "Bestellung (vom Käufer)")).toHaveValue("4500012345");
+  await expect(referenzFeld(page, "Auftrag (vom Verkäufer)")).toHaveValue(/^AN-\d{4}-001$/);
   await expect(page.getByLabel("Abweichende Lieferanschrift", { exact: true })).toBeChecked();
   await expect(page.getByLabel("Empfänger", { exact: true })).toHaveValue("Nordwerk Software GmbH, Lager Süd");
   // Den Entwurf wieder verwerfen; das Angebot lässt sich danach erneut abrechnen

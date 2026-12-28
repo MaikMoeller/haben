@@ -4,7 +4,8 @@ import { Field } from "../../components/Field.tsx";
 import { KategorieFelder, type KategorieOptionen } from "../../components/KategorieFelder.tsx";
 import { SteuerFelder, type SteuerOptionen } from "../../components/SteuerFelder.tsx";
 import { DARLEHEN_OPTION, type Data, KATEGORIE_OPTION, STEUER_OPTION, itemLabel } from "./-bank-daten.ts";
-import type { SplitRow, SplitTarget } from "./-bank-aufteilen.tsx";
+import { direktkonto, type SplitRow, type SplitTarget } from "./-bank-aufteilen.tsx";
+import { type Direktkonto, DirektkontoWahl } from "./-bank-eigenes-konto.tsx";
 import { BankKostenstellenWahl, darlehenVorgabe, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
 
 export const signed = (cents: number) => `${cents < 0 ? "-" : ""}${formatDecimal(Math.abs(cents))}`;
@@ -97,6 +98,7 @@ export function ZielFelder({
     kategorie: KategorieOptionen;
     kostenstellen: Data["kostenstellen"];
     kostenVorgabe: BankKostenwahl;
+    konten: Pick<Direktkonto, "accounts" | "rechtsform">;
   };
   buchungstag: string;
   error: (feld: string) => string | undefined;
@@ -142,6 +144,7 @@ export function ZielFelder({
           />
         </div>
       )}
+      <DirektkontoWahl konto={direktkonto(row, amount, optionen.konten)} onChange={(ownAccountId) => update({ ownAccountId })} />
       {direktMitKostenstelle(row.target) && (
         <BankKostenstellenWahl
           kostenstellen={optionen.kostenstellen}

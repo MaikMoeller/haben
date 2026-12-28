@@ -6,7 +6,7 @@ import type { InvoiceDocument } from "./types.ts";
 const UNTERLAGE_PDF = new TextEncoder().encode("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
 
 /** Zwei Anhänge: Stundennachweis und ein Anhang von Hand */
-const unterlagen: InvoiceDocument["supportingDocuments"] = [
+export const UNTERLAGEN_ZWEI: NonNullable<InvoiceDocument["supportingDocuments"]> = [
   { id: "Anlage 1", description: "Stundennachweis", filename: "Stundennachweis 2026-034.pdf", mimeCode: "application/pdf", content: UNTERLAGE_PDF },
   { id: "Anlage 2", description: "Abnahmeprotokoll", filename: "Abnahmeprotokoll.pdf", mimeCode: "application/pdf", content: UNTERLAGE_PDF },
 ];
@@ -18,6 +18,6 @@ const unterlagen: InvoiceDocument["supportingDocuments"] = [
 export const UNTERLAGEN: Record<string, InvoiceDocument> = Object.fromEntries(
   (["zugferd", "xrechnung-cii", "xrechnung-ubl"] as const).map((format) => [
     `unterlagen-${format}`,
-    { ...sampleDocument({ format }), supportingDocuments: unterlagen },
+    { ...sampleDocument({ format }), supportingDocuments: UNTERLAGEN_ZWEI },
   ]),
 );

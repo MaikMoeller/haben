@@ -960,6 +960,15 @@ textarea.autogrow { field-sizing: content; min-height: 8lh; max-height: 70vh; }
 /* Fieldset als Abschnitt ohne Browser-Rahmen; die Legende ist seine Überschrift */
 .fieldset-plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .fieldset-plain > legend { padding: 0; margin-bottom: 12px; font-size: 14px; font-weight: 600; color: var(--ink); }
+/* Referenznummern am Beleg (OrderReferenceFields): Art und Nummer nebeneinander, schmal untereinander, mit mehr Luft zwischen den
+   Zeilen als darin. Der Mülleimer steht neben dem Eingabefeld, nicht neben Name und Hinweis */
+.referenzen { grid-column: 1 / -1; }
+.referenz-liste { display: flex; flex-direction: column; gap: 24px; }
+.referenz-zeile { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; }
+.referenz-zeile > .field { flex: 1 1 220px; min-width: 0; }
+.referenz-zeile > .referenz-angaben { flex: 2 1 300px; min-width: 0; }
+.referenz-nummer { display: flex; align-items: center; gap: 8px; }
+.referenz-nummer > :first-child { flex: 1; min-width: 0; }
 /* Neben einer Warnung, die schwerer wiegen muss (Zustimmungsseite für KI-Assistenten) */
 .fieldset-plain > .legende-leise { font-weight: 500; }
 /* Wiederholte Gruppe in einem Formular (Anteilseigner, Vertrag): Fläche statt Trennlinie */
@@ -1411,7 +1420,16 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
 /* Abrechnen mehrerer Kunden (#2552): Kästchen, Kunde, Einträge, Stunden, Netto */
 .billing-overview-cols { grid-template-columns: 28px minmax(0, 1fr) 80px 96px 112px; }
 .proof-cols { grid-template-columns: 90px minmax(0, 1fr) 90px; }
-.own-account-cols { grid-template-columns: 70px minmax(0, 1fr) minmax(0, 0.8fr) auto; }
+/* Umbruch nach der Breite der Liste: Neben dem Menü der Einstellungen ist sie schon bei mittleren Fenstern schmal */
+.own-account-liste { container: own-account-liste / inline-size; }
+.own-account-cols { grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1fr) 302px; padding-block: 8px; }
+.own-account-aktionen { flex-wrap: nowrap; justify-content: flex-end; }
+@container own-account-liste (max-width: 619px) {
+  .own-account-cols { grid-template-columns: 70px minmax(0, 1fr); row-gap: 8px; }
+  .own-account-cols > :nth-child(3), .own-account-cols > :nth-child(4) { grid-column: 1 / -1; }
+  .own-account-aktionen { flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+  .table-row.head.own-account-cols { display: none; }
+}
 .own-account-rename input { flex: 1 1 140px; min-width: 0; }
 .contact-cols { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) 200px; }
 .table-row .row-title { font-weight: 500; color: var(--accent-ink); }
@@ -1532,10 +1550,6 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
   .billing-overview-cols > :nth-child(1) { grid-row: 1 / span 2; align-self: start; padding-top: 4px; }
   .billing-overview-cols > :nth-child(2) { grid-column: 2 / -1; }
   .table-row.head.billing-overview-cols { display: none; }
-  .own-account-cols { grid-template-columns: 70px minmax(0, 1fr); row-gap: 6px; }
-  .own-account-cols > :nth-child(3), .own-account-cols > :nth-child(4) { grid-column: 1 / -1; }
-  .own-account-cols > :nth-child(4) { justify-content: flex-start !important; }
-  .table-row.head.own-account-cols { display: none; }
   .contact-cols { grid-template-columns: minmax(0, 1fr) auto; padding-top: 8px; padding-bottom: 8px; }
   .contact-cols > :nth-child(2), .contact-cols > :nth-child(4) { display: none; }
   .table-row.head.contact-cols { display: none; }

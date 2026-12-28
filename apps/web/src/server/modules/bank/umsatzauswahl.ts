@@ -6,6 +6,7 @@ import {
   eindeutigeGegenbuchung,
   ganzOffen,
   kategorieAnzeige,
+  mitEigenemKonto,
   mitGebuehrPartnern,
   type AccountPurpose,
   type DirectSuggestion,
@@ -147,7 +148,10 @@ export function bestaetigungFuer(
   const kind = EINFACHE_ARTEN.find((k) => k === art.kind);
   if (!kind || (kind === "privat" && rechtsform === "gbr")) return null;
   if (art.stammeinlage) return { input: { kind, transactionId, amount }, text: EINLAGE_TEXT, stammeinlage: true };
-  return { input: { kind, transactionId, amount, ...kost1Id }, text: directBookingLabel(kind, rechtsform) + zusatz };
+  return {
+    input: { kind, transactionId, amount, ownAccountId: art.ownAccount?.id, ...kost1Id },
+    text: mitEigenemKonto(directBookingLabel(kind, rechtsform), art.ownAccount) + zusatz,
+  };
 }
 
 /** Null auch beim Geldtransit, dessen Gegenbuchung erst die Detailansicht sucht: Das Gelernte buchte den Aufwand ein zweites Mal */
@@ -162,7 +166,7 @@ function buchungsartText(
   if (art.kind === "aufladung") return kategorie ? `${AUFLADUNG.text}: ${kategorie}` : AUFLADUNG.text;
   if (art.kind === "kategorie") return kategorie;
   if (art.stammeinlage) return EINLAGE_TEXT;
-  return directBookingLabel(art.kind, rechtsform);
+  return mitEigenemKonto(directBookingLabel(art.kind, rechtsform), art.ownAccount);
 }
 
 /**

@@ -23,7 +23,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { UserError } from "../../errors.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
-import { ownAccountAssignmentProblem } from "../eigene-konten/index.ts";
+import { loadOwnAccount, ownAccountAssignmentProblem } from "../eigene-konten/index.ts";
 import { kleinunternehmerForMonth } from "../stammdaten/index.ts";
 
 /*
@@ -33,11 +33,12 @@ import { kleinunternehmerForMonth } from "../stammdaten/index.ts";
 
 export class KategorieError extends UserError {}
 
+/** Die Oberfläche führt das leere Feld als leere Zeichenkette; ohne die Umwandlung lehnte `z.uuid()` jede Buchung ohne eigenes Konto ab */
+export const eigenesKontoSchema = z.preprocess((wert) => (wert === "" ? undefined : wert), z.uuid().nullish());
+
 /**
  * Welche Kategorien es gibt, prüft kategorieFehler; die Ausgabekategorien wachsen, gebuchte bleiben gültig.
- * `ownAccountId` ist das eigene Konto der Ausgabe (#270) oder Einnahme (#1281); die Oberfläche führt das leere Feld als leere
- * Zeichenkette, deshalb wird sie hier vor der Prüfung zu `undefined` — sonst lehnte `z.uuid()` jede gewöhnliche
- * Kategoriebuchung ab.
+ * `ownAccountId` ist das eigene Konto der Ausgabe (#270) oder Einnahme (#1281).
  */
 export const kategorieAngabeSchema = z.object({
   kategorie: z.string().min(1).max(40),
@@ -54,7 +55,7 @@ export const kategorieAngabeSchema = z.object({
   ancillary: z.boolean().nullish(),
   serviceDate: z.iso.date().nullish(),
   fullPaymentAmount: z.number().int().positive().nullish(),
-  ownAccountId: z.preprocess((wert) => (wert === "" ? undefined : wert), z.uuid().nullish()),
+  ownAccountId: eigenesKontoSchema,
 });
 
 export interface Kategoriebuchung {
@@ -67,20 +68,6 @@ export interface Kategoriebuchung {
     serviceDate?: string;
     taxExemption?: { provision: Section4Provision; ancillary: boolean | null };
   };
-}
-
-/** Ein eigenes Konto aufgelöst: ID für den Vorschlagsweg, Nummer, Elternkategorie und Name für Anzeige und Buchung */
-async function eigenesKonto(tx: Tx, id: string) {
-  const [konto] = await tx
-    .select({
-      id: schema.ownAccounts.id,
-      account: schema.ownAccounts.account,
-      name: schema.ownAccounts.name,
-      parentCategory: schema.ownAccounts.parentCategory,
-    })
-    .from(schema.ownAccounts)
-    .where(eq(schema.ownAccounts.id, id));
-  return konto ?? null;
 }
 
 /** Bei einer abgegebenen Jahres-USt betrifft eine nachgetragene Leistung auch die Jahreserklärung. */
@@ -122,7 +109,7 @@ export async function kategoriebuchung(
   const ownAccountId = eingabe.ownAccountId ?? null;
   const problem = await ownAccountAssignmentProblem(tx, ownAccountId, direktElternkategorie(kategorie, eingabe.steuersatz) ?? kategorie);
   if (problem) throw new KategorieError(problem);
-  const eigenes = ownAccountId === null ? null : await eigenesKonto(tx, ownAccountId);
+  const eigenes = ownAccountId === null ? null : await loadOwnAccount(tx, ownAccountId);
   const angabe: KategorieAngabe = {
     kategorie,
     steuersatz: eingabe.steuersatz,

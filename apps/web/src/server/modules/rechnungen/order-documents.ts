@@ -114,13 +114,13 @@ export interface DeliverySource {
     textAfter: string | null;
     subtotalAfter: boolean;
   }[];
-  /** Bestellnummer des Kunden und eigene Auftragsnummer; die Lieferscheinnummer nennt der Lieferschein nicht noch einmal */
+  /** Referenzen des Belegs; die Lieferscheinnummer nennt der Lieferschein nicht noch einmal */
   references: OrderReferences;
   /** Abweichende Lieferanschrift des Belegs (#913); null = die des Kunden */
   deliveryAddress: DeliveryAddress | null;
 }
 
-/** Bestellnummer und eigene Auftragsnummer; die Lieferscheinnummer nennt der Lieferschein nicht noch einmal */
+/** Referenzen für den Lieferschein: alle des Belegs, seine Lieferscheinnummer nennt er nicht noch einmal */
 export function orderReferencesOf(row: ReferenceColumns): OrderReferences {
   const { despatchAdvice: _despatchAdvice, ...references } = documentReferences(row).references ?? {};
   return references;

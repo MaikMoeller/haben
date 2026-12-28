@@ -19,23 +19,22 @@ import {
   isLohnZahlung,
   aufKontoBuchbar,
   aufRechtsformAngeboten,
-  type DirectBooking,
   type PostingLine,
   inCents,
   type Geldkontowahl,
 } from "@haben/core";
 import { z } from "zod";
-import { asc, inArray } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { openBooks, post } from "../buchhaltung/index.ts";
-import { schema, type Tx } from "../../db/index.ts";
+import type { Tx } from "../../db/index.ts";
 import { offeneLohnverbindlichkeit, sperreLohnzahlung } from "../lohn/index.ts";
 import { loadCostCenterCodes, ohneSphaere, SPHAERE_ANLEGEN } from "../kostenstellen/index.ts";
 import { assertUstvaOffen, freigabeNachziehen } from "../umsatzsteuer/index.ts";
 import { kontierungSteuerzahlung, sperreSteuerrueckstellung, steuerangabeSchema, steuerbuchung } from "./steuerzahlung.ts";
 import { darlehenBuchung, loanPartSchema } from "./darlehen.ts";
 import { ueberzahlungBuchung } from "./ueberzahlung.ts";
-import { aufladungBuchung, kategorieAngabeSchema, kategoriebuchung } from "./direkt-kategorie.ts";
+import { aufladungBuchung, eigenesKontoSchema, kategorieAngabeSchema, kategoriebuchung } from "./direkt-kategorie.ts";
+import { direktbuchung, sperreKontierung } from "./direktbuchung.ts";
 import {
   type Buchungsoptionen,
   documentBooking,
@@ -127,6 +126,7 @@ const allocationTargetSchema = z.discriminatedUnion("kind", [
     kind: z.enum(DIRECT_KINDS),
     transactionId: z.uuid(),
     amount: inCents(z.number().int()),
+    ownAccountId: eigenesKontoSchema,
   }),
   // Steuerzahlung oder Erstattung mit Steuerart, Bezugsjahr und Teil (Steuer oder Nebenleistung)
   z.object({ kind: z.literal("steuer"), transactionId: z.uuid(), amount: inCents(z.number().int()), steuer: steuerangabeSchema }),
@@ -166,7 +166,7 @@ const splitPartSchema = z
     z.object({ kind: z.literal("invoice"), invoiceId: z.uuid(), amount: inCents(z.number().int()) }),
     z.object({ kind: z.literal("document"), documentId: z.uuid(), amount: inCents(z.number().int()) }),
     z.object({ kind: z.literal("ustva"), vatReturnId: z.uuid(), amount: inCents(z.number().int()) }),
-    z.object({ kind: z.enum(DIRECT_KINDS), amount: inCents(z.number().int()) }),
+    z.object({ kind: z.enum(DIRECT_KINDS), amount: inCents(z.number().int()), ownAccountId: eigenesKontoSchema }),
     z.object({ kind: z.literal("steuer"), amount: inCents(z.number().int()), steuer: steuerangabeSchema }),
     z.object({ kind: z.literal("darlehen"), amount: inCents(z.number().int()), darlehen: loanPartSchema }),
     z.object({ kind: z.literal("kategorie"), amount: inCents(z.number().int()), kategorie: kategorieAngabeSchema }),
@@ -278,12 +278,12 @@ export async function bookPart(
     description = `Kursdifferenz · ${bank.counterpartyName || "Bankumsatz"}`;
   } else {
     if (isLohnZahlung(part.kind)) await assertLohnOffen(tx, part.kind, part.amount, company.kontenrahmen);
-    lines = directPosting(part.kind as DirectBooking, part.amount, company.kontenrahmen, company.rechtsform);
+    ({ lines, target } = await direktbuchung(tx, company, part.kind, part.amount, part.ownAccountId));
     if (kostenstellen) {
       const bankkonto = ACCOUNTS[company.kontenrahmen].bank;
       lines = lines.map((line) => (line.account === bankkonto ? line : { ...line, ...kostenstellen }));
     }
-    description = directBookingText(part.kind as DirectBooking, company.rechtsform, bank.counterpartyName);
+    description = directBookingText(part.kind, company.rechtsform, bank.counterpartyName);
   }
   // Privates Konto (#873): Die Richtung des Zahlungskontos gilt für jede Buchungsart — ein Eingang ist eine
   // Privatentnahme, ein Ausgang eine Privateinlage, in GmbH und UG das Gesellschafter-Verrechnungskonto. Die
@@ -338,6 +338,7 @@ export async function allocateIn(tx: Tx, input: AllocationInput, optionen: Buchu
   if (Math.abs(input.amount) > Math.abs(bank.open)) {
     throw new BankError("Der Betrag ist größer als der noch offene Teil des Umsatzes.");
   }
+  await sperreKontierung(tx, [part]);
   await bookPart(tx, company, bank, part, null, optionen);
 }
 
@@ -380,10 +381,7 @@ export async function allocateSplitIn(tx: Tx, input: SplitInput): Promise<void> 
   });
   if (mitRueckstellung) await sperreSteuerrueckstellung(tx);
   const splitId = randomUUID();
-  // Vor dem ersten Journaleintrag sperren, auch wenn erst ein späterer Teil explizite Kostenstellen trägt.
-  const ids = input.parts.flatMap(({ kost1Id, kost2Id }) => [kost1Id, kost2Id]).filter((id): id is string => id != null);
-  const t = schema.costCenters;
-  if (ids.length) await tx.select({ id: t.id }).from(t).where(inArray(t.id, ids)).orderBy(asc(t.id)).for("share");
+  await sperreKontierung(tx, input.parts);
   for (const [i, part] of input.parts.entries()) await bookPart(tx, company, bank, part, splitId, {}, i + 1);
 }
 

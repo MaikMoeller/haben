@@ -1,6 +1,7 @@
 import { ohneEuKunde } from "../../../lib/eu-kunde.ts";
 import { arbeitskostenFelder, mitFestemSatz } from "@haben/core";
 import type { z } from "zod";
+import { kontaktReferenzen, referenzWerte } from "../../../lib/referenzen.ts";
 import {
   confirmedQuantities,
   createQuoteDraft,
@@ -12,7 +13,6 @@ import {
   newQuoteDefaults,
   quoteDraftInputOf,
   quoteDraftSchema,
-  texteNachKundenwechsel,
   updateQuoteDraft,
   withDraftVersion,
 } from "../rechnungen/index.ts";
@@ -22,6 +22,7 @@ import { repeatWhenDraftChanged } from "./draft-changed.ts";
 import { fail, issuesOnlyAt, noContent, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { contactProblem } from "./invoices.ts";
 import { kundenSteuer } from "./kontakt-steuer.ts";
+import { vorgabenNachKundenwechsel } from "./kontakt-vorgaben.ts";
 import { deliveryAddressOf } from "./schemas.ts";
 import { quoteDraftCreateSchema, quoteDraftPatchSchema, quoteQuerySchema, type quoteSchema, type quoteSummarySchema } from "./quotes-schemas.ts";
 
@@ -66,9 +67,7 @@ function quoteOut(row: ListRow, { quote, lines, choices }: Detail, confirmed: Ma
     serviceTo: quote.serviceTo,
     intro: quote.intro,
     note: quote.note,
-    buyerOrderReference: quote.buyerOrderReference,
-    sellerOrderReference: quote.sellerOrderReference,
-    despatchAdviceReference: quote.despatchAdviceReference,
+    ...referenzWerte(quote),
     deliveryAddress: deliveryAddressOf(quote),
     language: quote.language,
     currency: quote.currency,
@@ -145,7 +144,7 @@ export async function getQuoteHandler(request: ApiRequest): Promise<ApiResult> {
 
 /**
  * Neuer Entwurf mit den Vorgaben der Oberfläche: gültig ab dem Angebotsdatum so lange wie ein neues Angebot in Haben,
- * Standard-Textbausteine, Steuer des Kunden oder aus den Firmendaten, Sprache des Kunden; die Standardanhänge hängt createQuoteDraft an.
+ * Standard-Textbausteine, Steuer des Kunden oder aus den Firmendaten, Sprache, Bestellung und Vertrag des Kunden; die Standardanhänge hängt createQuoteDraft an.
  * Eine optionale externe Referenz macht Wiederholungen nach einem Verbindungsabbruch sicher.
  */
 export async function createQuoteHandler(request: ApiRequest): Promise<ApiResult> {
@@ -160,7 +159,12 @@ export async function createQuoteHandler(request: ApiRequest): Promise<ApiResult
   const contact = shape.data.contactId ? (await getContact(shape.data.contactId))?.contact : undefined;
   const defaults = await newQuoteDefaults(shape.data.issueDate ?? request.today, contact?.letterheadProfileId);
   const steuer = await kundenSteuer(contact, request.body);
-  const merged = { ...defaults, ...(contact ? { language: contact.language } : {}), ...steuer, ...(request.body as Record<string, unknown>) };
+  const merged = {
+    ...defaults,
+    ...(contact ? { language: contact.language, ...kontaktReferenzen(contact) } : {}),
+    ...steuer,
+    ...(request.body as Record<string, unknown>),
+  };
   const input = validate(quoteDraftSchema, merged);
   if ("failure" in input) return input.failure;
   if (steuer) input.data.lines = mitFestemSatz(input.data.lines, input.data.taxTreatment);
@@ -211,9 +215,8 @@ async function updateQuote(request: ApiRequest): Promise<ApiResult | null> {
   // Zod nimmt die UUID auch in Großbuchstaben an, Postgres liefert sie klein; so ist derselbe Kunde kein Wechsel
   if (typeof body.contactId === "string") body.contactId = body.contactId.toLowerCase();
   const neuerKunde = "contactId" in body && body.contactId !== quote.contactId;
-  // Mit dem Markenprofil des neuen Kunden kommen dessen Standardtexte (#245), wie im Editor
-  const texte = neuerKunde ? await texteNachKundenwechsel("angebot", quote, body.contactId as string | null) : {};
-  const merged = { ...quoteDraftInputOf(quote, lines), ...texte, ...body };
+  const vomKunden = neuerKunde ? await vorgabenNachKundenwechsel("angebot", quote, body.contactId as string | null) : {};
+  const merged = { ...quoteDraftInputOf(quote, lines), ...vomKunden, ...body };
   // Ein Ansprechpartner gehört zu genau einem Kunden (#424): Wechselt der Kunde, entfällt die Person, die jemand in Haben gewählt hat
   // Ebenso die Bankverbindung (#1887): Ohne Angabe gilt dann die Vorgabe des neuen Kunden (bankverbindungFuerEntwurf)
   // und das Markenprofil (#245, markenprofilFuerEntwurf)

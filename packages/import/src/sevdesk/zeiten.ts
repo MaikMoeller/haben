@@ -3,12 +3,12 @@ import { lexToCents } from "../lexoffice/map.ts";
 import { refId, sevNumber } from "./map.ts";
 import { sevFlag } from "./kontaktfelder.ts";
 import type { SevContactTimeTracking, SevTextTemplate } from "./types-zusatzdaten.ts";
-import { sevPlainText } from "./vorlagen.ts";
+import { sevPlaceholders, sevPlainText } from "./vorlagen.ts";
 
 /*
- * Zeiten und Textvorlagen aus sevDesk (#3629), nur fürs Archiv: Die Antworten bleiben unverändert in
- * sevdesk_list_snapshots, diese Funktionen lesen sie für den Jahresexport. Aufbau belegt am echten Konto (Version 1.0,
- * test-fixtures/sevdesk/buchhaltung-1.0/zeiten-textvorlagen.json).
+ * Zeiten und Textvorlagen aus sevDesk (#3629): Die Antworten bleiben unverändert in sevdesk_list_snapshots, diese
+ * Funktionen lesen sie für den Jahresexport und Kopf- und Fußtexte für die Übernahme als Textbausteine (#3775). Aufbau
+ * belegt am echten Konto (Version 1.0, test-fixtures/sevdesk/buchhaltung-1.0/zeiten-textvorlagen.json).
  */
 
 export interface SevTimeEntry {
@@ -80,8 +80,12 @@ export interface SevTextTemplateRow {
   html: string;
 }
 
+/** Nur eigene Einträge: Ein Kürzel wie „constructor“ träfe sonst Object.prototype */
+const known = <T>(labels: Record<string, T>, value: string | null | undefined): T | undefined =>
+  value && Object.hasOwn(labels, value) ? labels[value] : undefined;
+
 export function mapSevTextTemplate(raw: SevTextTemplate): SevTextTemplateRow {
-  const label = (labels: Record<string, string>, value: string | null | undefined) => (value ? (labels[value] ?? value) : "");
+  const label = (labels: Record<string, string>, value: string | null | undefined) => known(labels, value) ?? value ?? "";
   return {
     externalId: String(raw.id),
     name: raw.name?.trim() ?? "",
@@ -92,4 +96,22 @@ export function mapSevTextTemplate(raw: SevTextTemplate): SevTextTemplateRow {
     text: sevPlainText(raw.text),
     html: raw.text ?? "",
   };
+}
+
+/** Kopf- oder Fußtext eines Belegs aus sevDesk, wie Haben ihn als Textbaustein anlegt (#3775) */
+export interface SevDocumentText extends Pick<SevTextTemplateRow, "externalId" | "name" | "objectType" | "main" | "text"> {
+  kind: "kopf" | "fuss";
+  /** Platzhalter von sevDesk wie [%KONTAKTPERSON%], in der Reihenfolge ihres ersten Vorkommens; sie bleiben als Text stehen */
+  placeholders: string[];
+}
+
+const DOCUMENT_TEXT_KINDS: Record<string, SevDocumentText["kind"]> = { HEAD: "kopf", FOOT: "fuss" };
+
+/** Nur Kopf- und Fußtexte für Belege; null bei Vorlagen für E-Mails, Signaturen und unbekannten Arten */
+export function mapSevDocumentText(raw: SevTextTemplate): SevDocumentText | null {
+  const kind = raw.category === "DOCUMENT" ? known(DOCUMENT_TEXT_KINDS, raw.textType) : undefined;
+  if (!kind) return null;
+  const { externalId, name, main, text } = mapSevTextTemplate(raw);
+  const objectType = known(OBJECT_TYPES, raw.objectType) ?? (raw.objectType ? `unbekannte Belegart (${raw.objectType})` : "");
+  return { externalId, name, kind, text, objectType, main, placeholders: sevPlaceholders([text]) };
 }

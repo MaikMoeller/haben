@@ -32,12 +32,13 @@ function NewInvoicePage() {
   );
   // Der leere Entwurf trägt die Texte des Standardprofils; mit dem Kunden kommen die seines Markenprofils (#245)
   const withContact = fuerKunde && { ...fuerKunde, ...texteImProfil(fuerKunde, kontext, "rechnung", null, fuerKunde.letterheadProfileId) };
-  // Von einer Abschlagsrechnung aus: dazu Steuer, Preismodus und Angebot; abgezogen werden die offenen
+  // Von einer Abschlagsrechnung aus: dazu Steuer, Preismodus, Referenzen und Angebot; abgezogen werden die offenen
   // Abschläge dieses Angebots, ohne Angebot alle offenen Abschläge des Kunden
   const start =
     abschlag && withContact
       ? {
           ...withContact,
+          ...abschlag.references,
           taxTreatment: abschlag.taxTreatment,
           taxDetails: abschlag.taxDetails,
           exemptionReason: abschlag.exemptionReason,

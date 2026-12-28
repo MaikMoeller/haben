@@ -1,5 +1,6 @@
 import { invoiceRecurrenceDueDate, invoiceRecurrenceSchedule, mitFestemSatz, zahlungsVorgabe } from "@haben/core";
 import { z } from "zod";
+import { kontaktReferenzen, referenzWerte } from "../../../lib/referenzen.ts";
 import {
   arbeitsanteilIssues,
   createRecurring,
@@ -16,7 +17,8 @@ import { mitCustomFields } from "./custom-fields-schema.ts";
 import { fail, noContent, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { kundenSteuer } from "./kontakt-steuer.ts";
 import type { ApiRoute } from "./routes.ts";
-import { invoiceSchema, isoDate, lineInputSchema, lineSchema, page, pageQuery, requestSchemas, responseSchemas, timestamp } from "./schemas.ts";
+import { referenzAusgabe, referenzEingabe } from "./referenzen-schemas.ts";
+import { invoiceSchema, isoDate, lineInputSchema, lineSchema, optional, page, pageQuery, requestSchemas, responseSchemas, timestamp } from "./schemas.ts";
 import { BELEG_POSITIONEN_MAX } from "../../../lib/belegpositionsgrenze.ts";
 
 /** Positionen wie in der Oberfläche, dazu die Werte zu Pflichtfeldern wie an der Rechnung (#1142) */
@@ -32,6 +34,8 @@ const recurringCreateSchema = recurringInputSchema
   .omit({ active: true, mode: true, sendByMail: true, groupedNumbering: true, letterheadProfileId: true, contactPersonId: true, laufzeit: true })
   .extend({
     lines: recurringLines,
+    // Bestellung und Vertrag ohne Angabe vom Kunden (#688)
+    ...optional(referenzEingabe),
     format: recurringInputSchema.shape.format.optional(),
     paymentTermDays: recurringInputSchema.shape.paymentTermDays
       .optional()
@@ -80,6 +84,7 @@ const recurringInvoiceSchema = z
     format: recurringInputSchema.shape.format,
     paymentTermDays: z.number().int(),
     paymentMethod: recurringInputSchema.shape.paymentMethod.removeDefault(),
+    ...referenzAusgabe,
     intro: z.string(),
     note: z.string(),
     taxTreatment: invoiceSchema.shape.taxTreatment,
@@ -126,6 +131,7 @@ function recurringOut(recurring: RecurringInvoice, customer: string, baseUrl: st
     format: recurring.format,
     paymentTermDays: recurring.paymentTermDays,
     paymentMethod: recurring.paymentMethod,
+    ...referenzWerte(recurring),
     intro: recurring.intro,
     note: recurring.note,
     taxTreatment: recurring.taxTreatment,
@@ -184,6 +190,7 @@ async function createRecurringInvoiceHandler(request: ApiRequest): Promise<ApiRe
   // Umsatzsteuer des Kunden (#2512): Eigene Angaben zu Vorschrift und Hinweis gehen vor
   const steuer = await kundenSteuer(contact, request.body);
   const { id } = await createRecurring(request.actor, {
+    ...kontaktReferenzen(contact),
     ...data,
     ...(steuer && {
       taxDetails: data.taxDetails ?? steuer.taxDetails,

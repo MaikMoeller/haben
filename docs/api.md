@@ -151,9 +151,27 @@ Mandate pflegt ein eigenes System, etwa eine Abo-Plattform oder ein CRM, mit den
 
 Wiederholen ist sicher: Dieselbe Referenz beim selben Kontakt mit denselben Angaben liefert das vorhandene Mandat mit `200` und `angelegt: false` (neu: `201`, `angelegt: true`). Mit anderen Angaben antwortet die API mit `409` und nennt das Mandat in `existingId`; gehört die Referenz einem anderen Kontakt, kommt `409` ohne Angaben zu ihm. Derselbe Widerruf noch einmal liefert `200` mit `widerrufen: false`, ein anderer `422`.
 
-## Bestell-, Auftrags- und Lieferscheinnummer
+## Referenznummern
 
-Ein Rechnungsentwurf nimmt `buyerOrderReference` (BT-13), `sellerOrderReference` (BT-14) und `despatchAdviceReference` (BT-16) an; sie stehen im PDF und in der E-Rechnung ([Rechnungen](rechnungen.md#bestellnummer-auftrag-und-lieferschein)). Die externe Referenz (unten) bleibt davon getrennt; soll die Bestellnummer der Plattform auf der Rechnung stehen, schick sie zusätzlich als `buyerOrderReference` oder `sellerOrderReference`.
+Rechnungs- und Angebotsentwürfe und Vorlagen nehmen die [Referenznummern](rechnungen.md#referenznummern) nach EN 16931 an, je höchstens 100 Zeichen, leer heißt keine:
+
+| Feld | EN 16931 |
+| --- | --- |
+| `buyerOrderReference` | BT-13, Bestellung des Käufers |
+| `contractReference` | BT-12, Vertrag |
+| `projectReference` | BT-11, Projekt |
+| `sellerOrderReference` | BT-14, eigener Auftrag |
+| `despatchAdviceReference` | BT-16, Lieferschein |
+| `receivingAdviceReference` | BT-15, Wareneingang |
+| `tenderReference` | BT-17, Ausschreibung oder Los |
+| `invoicedObjectIdentifier` | BT-18, Abrechnungsobjekt; dazu `invoicedObjectScheme` (BT-18-1), ein Code aus UNTDID 1153 wie `AVE` |
+| `buyerAccountingReference` | BT-19, Buchungsreferenz des Käufers |
+
+- `PATCH` ändert nur, was du nennst.
+- `buyerOrderReference` und `contractReference` gibt es auch am Kontakt, als [Vorgabe](kontakte.md#bestellung-und-vertrag). Ein neuer Entwurf und eine neue Vorlage nehmen sie, wenn du das Feld weglässt; ein leerer Text lässt die Nummer weg.
+- Mit einem anderen Kunden im `PATCH` bekommt eine leere Nummer und eine, die der Vorgabe des bisherigen gleicht, die des neuen.
+
+Die externe Referenz (unten) bleibt davon getrennt; soll die Bestellnummer der Plattform auf der Rechnung stehen, schick sie zusätzlich als `buyerOrderReference` oder `sellerOrderReference`.
 
 Weitere Felder an Rechnungs- und Angebotsentwürfen, beschrieben in der OpenAPI: `deliveryAddress` ([Lieferanschrift](rechnungen.md#lieferanschrift); die gespeicherten [Lieferanschriften](kontakte.md#lieferanschriften) am Kontakt nimmt ein Entwurf aus der API nicht von selbst), `propertyRetention` ([Aufbewahrungshinweis](rechnungen-umsatzsteuer.md#aufbewahrungshinweis-bei-grundstücksleistungen)) und `attachmentsInEInvoice` ([Anhänge in der E-Rechnung](rechnungen.md#anhänge-in-der-e-rechnung)). Für alle gilt: `PATCH` ohne das Feld behält den Wert.
 
@@ -478,7 +496,7 @@ curl -s -X POST "$HABEN/rechnungen/extern" -H "Authorization: Bearer $TOKEN" -F 
     - `euConsumer` bei einem Kunden in einem anderen EU-Land, wie in `taxDetails` eines Entwurfs;
     - `kost1` und `kost2`: Kennung einer [Kostenstelle](buchhaltung.md#kostenstellen) für die ganze Rechnung, etwa `PV_1`. Groß- und Kleinschreibung zählt, ein leeres Feld gilt wie keins. Unbekannt oder archiviert ergibt `422` mit `angaben.kost1` bzw. `angaben.kost2` in `issues`, es wird nichts abgelegt.
 
-    Unbekannte Felder oder ungültige Werte ergeben `400`, ein unbekannter Kunde `422` wie bei Entwürfen. Bei einer E-Rechnung gilt die Datei; was sie nicht nennt (Fälligkeit, Leistungszeitraum, ein Kunde, der zu einem Kontakt passt, Bestell- und Auftragsnummer, Verwendungszweck, Verkauf aus dem Anlagevermögen, Privatkunde im EU-Ausland, Kostenstellen), kommt aus den Angaben. Was die Angaben anders nennen, steht in `hinweise`.
+    Unbekannte Felder oder ungültige Werte ergeben `400`, ein unbekannter Kunde `422` wie bei Entwürfen. Bei einer E-Rechnung gilt die Datei; was sie nicht nennt (Fälligkeit, Leistungszeitraum, ein Kunde, der zu einem Kontakt passt, Bestell- und Auftragsnummer, Verwendungszweck, Verkauf aus dem Anlagevermögen, Privatkunde im EU-Ausland, Kostenstellen), kommt aus den Angaben. Die übrigen [Referenznummern](#referenznummern) kommen nur aus der Datei. Was die Angaben anders nennen, steht in `hinweise`.
 
 - **Storno und Korrektur:** Ein Storno oder eine Rechnungskorrektur zu einer übernommenen Rechnung kommt auf demselben Weg, als E-Rechnung mit Bezug auf die Rechnung (BT-25) und ohne `angaben` (sonst `422`). `art` ist `korrektur` mit der Rechnung in `korrigiert` (`id`, `number`), wenn die Datei eine in Haben übernommene Rechnung teilweise mindert, sonst `storno`, mit der Rechnung in `storniert`, sobald Haben sie kennt. Was schon beim Einliefern gegen die Übernahme spricht, steht in `hinweise`; ob die Rechnung inzwischen storniert oder ausgebucht ist, prüft erst die Übernahme.
 - **Vor dem Start:** Ebenso kommt ein Storno oder eine Rechnungskorrektur zu einer [Rechnung vor dem Start](rechnungen.md#storno-oder-korrektur-zu-einer-rechnung-vor-dem-start); `art` ist `storno`, `storniert` und `korrigiert` bleiben leer, und ob Haben sie übernimmt, entscheidet erst das Formular unter **Zu übernehmen**. Nach der Übernahme meldet `GET /rechnungen/extern/{id}` sie mit `art: rechnung` und `invoiceId`.
@@ -588,7 +606,7 @@ Den Entwurf änderst du in Haben. Festgeschrieben und versendet wird er wie jede
 Wenn Haben die bestätigte Auswahl eines angenommenen Angebots übernehmen soll, sende `quoteId` statt `contactId`; Lieferanschrift und Rabatte kommen dann aus dem Angebot. Das optionale `issueDate` ist ohne Angabe das heutige Datum. Für [einzelne Positionen oder Teilmengen](angebote.md#positionen-und-teilmengen-bestätigen) sende dazu:
 
 - `lines`: je Position `{ "position": 1, "quantity": 5000 }`, `position` wie bei `GET /angebote/{id}`, `quantity` in Tausendsteln. Fehlende Positionen kommen nicht auf die Bestätigung; ohne `lines` alle gewählten in voller Menge.
-- `buyerOrderReference`: die Bestellnummer dieser Bestätigung; ohne Angabe die des Angebots.
+- `buyerOrderReference`: die Bestellnummer dieser Bestätigung; ohne Angabe die des Angebots. Die übrigen Referenznummern kommen aus dem Angebot.
 
 Ein unbekanntes Feld, etwa `deliveryAddress` oder eine Kostenstelle an einer Position, lehnt Haben mit `400` ab. Mit `422` antwortet es, wenn das Angebot nicht angenommen ist, `issueDate` vor dem Tag der Annahme liegt, `lines` eine unbekannte, nicht gewählte oder doppelte Position nennt, ein fester Rabatt nicht zur Teilmenge passt oder in den Firmendaten eine Angabe für den Beleg fehlt.
 

@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { POSITIONS_FELDER, positionsSchluessel } from "../lib/editor-lines.ts";
 import { euFrage, nurEuKundeGeaendert, ohneEuKunde } from "../lib/eu-kunde.ts";
 import { kostenNachWechsel, kostenstellenDesProfils } from "../lib/marken-kostenstellen.ts";
+import { referenzenNachKundenwechsel } from "../lib/referenzen.ts";
 import { texteImProfil } from "../lib/standard-texte.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { steuerBeiKundenwechsel, vorgewaehlterAnsprechpartner } from "../lib/invoice.ts";
@@ -161,6 +162,13 @@ function rechnungsartWahl(state: InvoiceEditorState, suggestedDeducts: (forQuote
   return { chooseVariant, chooseAdvanceType };
 }
 
+/** Bestellung und Vertrag (#688) nach einem Kundenwechsel; der bisherige Kunde fehlt in der Auswahl, wenn er archiviert ist */
+function referenzenWechseln({ contactId, contacts, initial, setReferences }: InvoiceEditorState, chosen: ContactOption | SavedContact | undefined) {
+  const { gespeicherterKunde } = initial;
+  const bisher = contacts.find((c) => c.id === contactId) ?? (gespeicherterKunde?.id === contactId ? gespeicherterKunde : undefined);
+  setReferences((prev) => ({ ...prev, ...referenzenNachKundenwechsel(prev, bisher, chosen) }));
+}
+
 /** Auswahl, die weitere Felder mitsetzt: Steuer, Kunde, Art, Angebot und abgezogene Abschläge */
 function editorChoices(state: InvoiceEditorState, schluss: boolean, lastschrift: boolean, zahlungsziel: { term: number; termValid: boolean }) {
   const { abschlaege, bankverbindungen, contactId, contactPersons, contacts, deducts, delivery, kind, mandates, quoteId, quotes, touch } = state;
@@ -245,6 +253,7 @@ function editorChoices(state: InvoiceEditorState, schluss: boolean, lastschrift:
     else if (chosen?.leitwegId) setFormat("xrechnung-cii");
     if (chosen) setLanguage(chosen.language ?? "de");
     if (value !== contactId) steuerNachKunde(chosen);
+    if (value !== contactId) referenzenWechseln(state, chosen);
     if (kind === "rechnung") zahlungNachKunde(chosen);
     // Ein Mandat gehört zu genau einem Kunden: das jüngste gültige des neuen
     if (lastschrift) setMandateId(mandates.find((m) => m.contactId === value)?.id ?? "");

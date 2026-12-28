@@ -1,5 +1,5 @@
 import { ACCOUNTS, kalenderjahr, WIRTSCHAFTSJAHR_KALENDERJAHR, wirtschaftsjahr } from "@haben/core";
-import { buildEInvoice } from "@haben/dokumente";
+import { buildEInvoice, type OrderReferences } from "@haben/dokumente";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 import { sampleDocument } from "../../../../../../packages/dokumente/src/samples.ts";
@@ -142,7 +142,14 @@ export const webdesign: Zeile = { description: "Webdesign Dezember", quantity: 1
 
 /** Die Korrektur als ZUGFeRD aus dem Fremdsystem; Leistung im Dezember, Bezug auf SHOP-1042 (BT-25, BT-26) */
 export async function datei(
-  over: { lines?: Zeile[]; kleinunternehmer?: boolean; corrects?: { number: string; issueDate: string }; issueDate?: string; leistung?: [string, string] } = {},
+  over: {
+    lines?: Zeile[];
+    kleinunternehmer?: boolean;
+    corrects?: { number: string; issueDate: string };
+    issueDate?: string;
+    leistung?: [string, string];
+    references?: OrderReferences;
+  } = {},
 ) {
   const { pdf } = await buildEInvoice({
     ...sampleDocument({
@@ -156,6 +163,7 @@ export async function datei(
     serviceFrom: over.leistung?.[0] ?? `${year - 1}-12-01`,
     serviceTo: over.leistung?.[1] ?? rechnungsdatum,
     corrects: over.corrects ?? { number: "SHOP-1042", issueDate: rechnungsdatum },
+    ...(over.references ? { references: over.references } : {}),
   });
   return { bytes: pdf, filename: "SHOP-S-1042.pdf", mimeType: "application/pdf" };
 }

@@ -4,7 +4,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
 import { protokollEintragen } from "../src/server/db/test-protokoll.ts";
 import { day, YEAR } from "./daten.ts";
-import { direktBuchen, erwarteErklaerung, erwarteOffen, umsatzWaehlen, wegWaehlen } from "./bank-panel.ts";
+import { direktBuchen, erwarteErklaerung, buchungsabruf, erwarteOffen, serverAnhalten, umsatzWaehlen, wegWaehlen } from "./bank-panel.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import { bestaetigen, dkb, durchlaufSeite, lieferantWaehlen, neuenLieferantenOeffnen, ohneAxeVerstoesse, zahlungsdienstleisterKonto } from "./einrichtung.ts";
 import { abzugEinspielen } from "./abzug.ts";
@@ -297,7 +297,7 @@ test("Darlehen: anlegen, Auszahlung zuordnen, Rate in Tilgung und Zinsen aufteil
   await expect(page).toHaveURL(/\/darlehen$/);
 });
 
-test("Darlehen: Kostenstelle als Vorgabe am Darlehen, beim Direktbuchen vorbelegt und in der Buchung (#3672)", async () => {
+test("Kostenstelle und eigenes Zinskonto als Vorgabe am Darlehen, eigenes Privatkonto beim Direktbuchen, alles in der Buchung (#3672, #3593)", async () => {
   await go("/einstellungen?bereich=konten");
   const karte = page.getByRole("region", { name: "Kostenstellen", exact: true });
   const neu = karte.getByRole("form", { name: "Neue Kostenstelle" });
@@ -305,46 +305,57 @@ test("Darlehen: Kostenstelle als Vorgabe am Darlehen, beim Direktbuchen vorbeleg
   await neu.getByLabel("Name", { exact: true }).fill("Finanzierung");
   await neu.getByRole("button", { name: "Kostenstelle anlegen" }).click();
   await expect(karte.getByText("KOST1 · KREDIT", { exact: true })).toBeVisible();
+  const neuesKonto = page.getByRole("form", { name: "Neues Konto" });
+  for (const [eltern, nummer, name] of [
+    ["Zinsen für langfristige Verbindlichkeiten", "2121", "Zinsen Hausbank"],
+    ["Privatentnahmen", "1801", "Haushalt"],
+  ] as const) {
+    await neuesKonto.getByLabel("Elternkategorie").selectOption({ label: eltern });
+    await neuesKonto.getByLabel("Kontonummer").fill(nummer);
+    await neuesKonto.getByLabel("Name", { exact: true }).fill(name);
+    await neuesKonto.getByRole("button", { name: "Konto anlegen" }).click();
+    await expect(page.getByText(`Konto ${nummer} angelegt.`)).toBeVisible();
+  }
 
   await go("/darlehen");
-  await page.getByRole("button", { name: "Ändern: Kostenstellen von Hausbank Investitionskredit" }).click();
-  const dialog = page.getByRole("dialog", { name: "Kostenstellen: Hausbank Investitionskredit" });
+  await page.getByRole("button", { name: "Ändern: Vorgaben von Hausbank Investitionskredit" }).click();
+  const dialog = page.getByRole("dialog", { name: "Vorgaben: Hausbank Investitionskredit" });
   await dialog.getByRole("button", { name: "Abbrechen" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Ändern: Kostenstellen von Hausbank Investitionskredit" })).toBeFocused();
-  await page.getByRole("button", { name: "Ändern: Kostenstellen von Hausbank Investitionskredit" }).click();
+  await expect(page.getByRole("button", { name: "Ändern: Vorgaben von Hausbank Investitionskredit" })).toBeFocused();
+  await page.getByRole("button", { name: "Ändern: Vorgaben von Hausbank Investitionskredit" }).click();
   await pickOption(dialog.getByRole("combobox", { name: "KOST1 (Vorgabe)" }), "KREDIT Finanzierung");
-  await mitServerAufrufen(page, () => dialog.getByRole("button", { name: "Speichern" }).click());
+  await dialog.getByLabel("Eigenes Zinskonto").selectOption({ label: "2121 Zinsen Hausbank" });
+  // Escape schließt nicht, solange gespeichert wird; sonst sähe niemand einen Fehler
+  const server = await serverAnhalten(page, buchungsabruf);
+  server.anhalten();
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await server.wartet();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await mitServerAufrufen(page, () => server.freigeben());
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Ändern: Kostenstellen von Hausbank Investitionskredit" })).toBeFocused();
-  await expect(page.getByRole("row", { name: /Hausbank Investitionskredit/ })).toContainText("KREDIT");
+  await expect(page.getByRole("button", { name: "Ändern: Vorgaben von Hausbank Investitionskredit" })).toBeFocused();
+  await expect(page.getByRole("row", { name: /Hausbank Investitionskredit/ })).toContainText(/KREDIT.*2121 Zinsen Hausbank/);
 
   const csv =
     "\ufeff" +
     `"Girokonto";"DE45 1203 0000 1234 5678 90"\n""\n` +
     `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n` +
     [
-      dkb(day(0)),
-      dkb(day(0)),
-      "Gebucht",
-      "Max Mustermann",
-      "Hausbank Regensburg",
-      "Zins Darlehen 4711",
-      "Ausgang",
-      "DE27750500000000654321",
-      "-12,00",
-      "",
-      "",
-      "",
+      ["Hausbank Regensburg", "Zins Darlehen 4711", "DE27750500000000654321", "-12,00"],
+      ["Max Mustermann", "Haushaltsgeld 4711", "", "-30,00"],
     ]
-      .map((v) => `"${v}"`)
-      .join(";") +
+      .map(([an, zweck, iban, betrag]) =>
+        [dkb(day(0)), dkb(day(0)), "Gebucht", "Max Mustermann", an, zweck, "Ausgang", iban, betrag, "", "", ""].map((v) => `"${v}"`).join(";"),
+      )
+      .join("\n") +
     "\n";
   await go("/bank");
   await page
     .locator('input[type=file][aria-label="Kontoauszugsdateien"]')
     .setInputFiles([{ name: "zins.csv", mimeType: "text/csv", buffer: Buffer.from(csv) }]);
-  await expect(page.getByText(/1 neue Umsätze/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/2 neue Umsätze/)).toBeVisible({ timeout: 30_000 });
   await umsatzWaehlen(page.getByRole("link", { name: /Zins Darlehen 4711/ }).first());
   const panel = page.getByRole("complementary", { name: "Zuordnung" });
   await direktBuchen(panel);
@@ -352,11 +363,23 @@ test("Darlehen: Kostenstelle als Vorgabe am Darlehen, beim Direktbuchen vorbeleg
   await panel.getByLabel("Teil der Rate").selectOption("zins");
   await expect(panel.getByRole("combobox", { name: "KOST1" })).toHaveText("KREDIT Finanzierung");
   await mitServerAufrufen(page, () => panel.getByRole("button", { name: "Buchen", exact: true }).click());
+  await erwarteOffen(page, 1);
+
+  // Das Feld steht nur bei Buchungsarten, zu denen ein eigenes Konto passt
+  await umsatzWaehlen(page.getByRole("link", { name: /Haushaltsgeld 4711/ }).first());
+  await direktBuchen(panel);
+  await panel.getByLabel("Buchen als").selectOption("gebuehren");
+  await expect(panel.getByLabel("Eigenes Konto")).toHaveCount(0);
+  await panel.getByLabel("Buchen als").selectOption("privat");
+  await panel.getByLabel("Eigenes Konto").selectOption({ label: "1801 Haushalt" });
+  await mitServerAufrufen(page, () => panel.getByRole("button", { name: "Buchen", exact: true }).click());
+  await expect(panel.getByText("Privat: Haushalt (1801)")).toBeVisible();
   await erwarteOffen(page, 0);
 
   const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
   try {
-    expect(await sql`select debit from journal_lines where kost1 = 'KREDIT'`).toEqual([{ debit: 12_00 }]);
+    expect(await sql`select account, debit from journal_lines where kost1 = 'KREDIT'`).toEqual([{ account: "2121", debit: 12_00 }]);
+    expect(await sql`select debit from journal_lines where account = '1801'`).toEqual([{ debit: 30_00 }]);
   } finally {
     await sql.end();
   }

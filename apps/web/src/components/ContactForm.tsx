@@ -38,6 +38,8 @@ const EMPTY: ContactInput = {
   iban: "",
   leitwegId: "",
   unsereLieferantennummer: "",
+  buyerOrderReference: "",
+  contractReference: "",
   anrede: "",
   defaultFormat: null,
   language: "de",

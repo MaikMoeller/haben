@@ -11,14 +11,14 @@ import { gehe } from "./warten.ts";
 /*
  * Der Editor der Serie (#3054, #2457, #355): Oben stehen die Karten „Vorlagedaten“ (Name, Kunde) und „Termine“ (nächste
  * Rechnung, Intervall, Ende, Leistungszeitraum), unter den Positionen die eingeklappten Abschnitte „Zahlung“, „Steuer“,
- * „E-Rechnung“ und „Am Termin“ (DESIGN.md, Beleg-Editoren). Wie im Rechnungseditor (rechnungen-abrechnung.spec.ts) stehen alle zu,
+ * „Referenznummern“, „E-Rechnung“ und „Am Termin“ (DESIGN.md, Beleg-Editoren). Wie im Rechnungseditor (rechnungen-abrechnung.spec.ts) stehen alle zu,
  * auch mit Gesetztem: Die Überschrift nennt den Wert, nur ein Fehler klappt auf. Eigenständig mit der Sitzung aus
  * dem Grundbestand, damit kein serieller Durchlauf gestört wird; jede Vorlage hier wird am Ende gelöscht.
  */
 
 test.use({ storageState: SESSION });
 
-const SERIE_ABSCHNITTE = ["Zahlung", "Steuer", "E-Rechnung", "Am Termin"];
+const SERIE_ABSCHNITTE = ["Zahlung", "Steuer", "Referenznummern", "E-Rechnung", "Am Termin"];
 const ANLEGEN = "Vorlage anlegen";
 
 const zuklappen = (page: Page, name: string) => editorAbschnittZuklappen(page, name);
@@ -34,11 +34,13 @@ async function vorlageAusfuellen(page: Page, name: string): Promise<void> {
 
 test("Serie: was eine Vorgabe hat, steht eingeklappt unter den Positionen, die Überschriften nennen das Gesetzte (#3054, #2457)", async ({ page }) => {
   await gehe(page, "/rechnungen/wiederkehrend/neu");
-  // Alle vier Abschnitte starten zu; die Überschrift nennt die Vorgaben der Vorlage: Überweisung und das Zahlungsziel aus den
+  // Alle Abschnitte starten zu; die Überschrift nennt die Vorgaben der Vorlage: Überweisung und das Zahlungsziel aus den
   // Firmendaten, die Steuerbehandlung, das Standardformat, Entwurf (zahlungKurz, steuerKurz, FORMAT_KURZ, terminKurz)
   for (const name of SERIE_ABSCHNITTE) await editorAbschnittOffen(page, name, false);
   await expect(kurz(page, "Zahlung")).toHaveText(/^Überweisung, \d+ Tage$/);
   await expect(kurz(page, "Steuer")).toHaveText(TAX_TREATMENTS.regulaer.kurz);
+  // Ohne Referenz nennt die Überschrift nichts (bezugKurz)
+  await expect(kurz(page, "Referenznummern")).toHaveCount(0);
   await expect(kurz(page, "E-Rechnung")).toHaveText("ZUGFeRD");
   await expect(kurz(page, "Am Termin")).toHaveText("Als Entwurf anlegen");
 

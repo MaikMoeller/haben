@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { referenzWerte } from "../lib/referenzen.ts";
 import type { RecurringValues } from "./RecurringForm.tsx";
 import { recurringPreviewInput } from "./recurring-preview-input.ts";
 import { type LineState, newLine, parseLine } from "./RecurringLines.tsx";
@@ -10,6 +11,7 @@ const werte = (patch: Partial<RecurringValues> = {}): RecurringValues => ({
   ...{ propertyRetention: false, groupedNumbering: false, taxTreatment: "regulaer", taxDetails: null, exemptionReason: "", priceMode: "netto" },
   ...{ lines: [], recurrence: "P1M", nextDate: "2026-12-31", endDate: null, servicePeriod: "laufend", mode: "entwurf" },
   ...{ sendByMail: false, paymentMethod: "ueberweisung", letterheadProfileId: null, contactPersonId: null },
+  ...referenzWerte({}),
   laufzeit: { minTermEnd: null, renewalMonths: null, noticePeriod: null },
   ...patch,
 });
@@ -37,6 +39,7 @@ describe("Eingabe der Vorschau einer Vorlage", () => {
       ...{ contactPersonId: "person-1", letterheadProfileId: "profil-1", paymentTermDays: 30, paymentMethod: "lastschrift" },
       ...{ recurrence: "P2W", nextDate: "2027-01-31", servicePeriod: "vorher", intro: "Hallo {anrede}", note: "Fällig {faellig}" },
       ...{ propertyRetention: true, groupedNumbering: true, taxTreatment: "steuerfrei", exemptionReason: "§ 4 Nr. 21 UStG", priceMode: "brutto" },
+      ...referenzWerte({ buyerOrderReference: "4500012345", contractReference: "RV-7", invoicedObjectIdentifier: "DE-0815", invoicedObjectScheme: "AVE" }),
       taxDetails: { exemption: { number: "21" }, ancillary: null, foreignPlace: null, assetDisposal: false },
     } satisfies Partial<RecurringValues>;
     const zeile = {

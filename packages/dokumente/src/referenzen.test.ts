@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pdfData } from "./pdf.ts";
 import { quotePdfData } from "./quote.ts";
 import { confirmationPdfData, deliveryNotePdfData } from "./order.ts";
-import { sampleBuyer, sampleDocument, sampleSeller } from "./samples.ts";
+import { ALLE_REFERENZEN, sampleBuyer, sampleDocument, sampleSeller } from "./samples.ts";
 import type { InvoiceFormat, OrderReferences } from "./types.ts";
 import { buildEInvoice } from "./xml.ts";
 
@@ -14,6 +14,82 @@ import { buildEInvoice } from "./xml.ts";
 
 const references: OrderReferences = { buyerOrder: "4500012345", sellerOrder: "AN-2026-007", despatchAdvice: "LS-0815" };
 const FORMATS: InvoiceFormat[] = ["zugferd", "xrechnung-cii", "xrechnung-ubl"];
+
+// Die Stelle je Syntax nennen EN 16931-3-2 (UBL) und EN 16931-3-3 (CII); KoSIT prüft dieselben Beispiele (scripts/kosit-check.ts)
+describe("Alle Referenzen von BT-11 bis BT-19", () => {
+  const cii = (name: string, id: string, rest = "") =>
+    new RegExp(`<ram:${name}>\\s*<ram:IssuerAssignedID>${id}</ram:IssuerAssignedID>${rest}\\s*</ram:${name}>`);
+  it.each(["zugferd", "xrechnung-cii"] as const)("schreibt jede an ihre Stelle im CII (%s)", async (format) => {
+    const { xml } = await buildEInvoice({ ...sampleDocument({ format }), references: ALLE_REFERENZEN });
+    expect(xml).toMatch(cii("ContractReferencedDocument", "RV-2026-03"));
+    expect(xml).toMatch(cii("ReceivingAdviceReferencedDocument", "WE-5501"));
+    expect(xml).toMatch(cii("AdditionalReferencedDocument", "2026/S 114-Los 2", "\\s*<ram:TypeCode>50</ram:TypeCode>"));
+    expect(xml).toMatch(
+      cii("AdditionalReferencedDocument", "DE0001234567", "\\s*<ram:TypeCode>130</ram:TypeCode>\\s*<ram:ReferenceTypeCode>AVE</ram:ReferenceTypeCode>"),
+    );
+    expect(xml).toMatch(/<ram:SpecifiedProcuringProject>\s*<ram:ID>PRJ-77<\/ram:ID>/);
+    expect(xml).toMatch(/<ram:ReceivableSpecifiedTradeAccountingAccount>\s*<ram:ID>KST 4711<\/ram:ID>/);
+  });
+
+  it("schreibt jede an ihre Stelle im UBL", async () => {
+    const { xml } = await buildEInvoice({ ...sampleDocument({ format: "xrechnung-ubl" }), references: ALLE_REFERENZEN });
+    expect(xml).toContain("<cbc:AccountingCost>KST 4711</cbc:AccountingCost>");
+    for (const [name, id] of [
+      ["ReceiptDocumentReference", "WE-5501"],
+      ["OriginatorDocumentReference", "2026/S 114-Los 2"],
+      ["ContractDocumentReference", "RV-2026-03"],
+      ["ProjectReference", "PRJ-77"],
+    ])
+      expect(xml).toMatch(new RegExp(`<cac:${name}>\\s*<cbc:ID>${id}</cbc:ID>\\s*</cac:${name}>`));
+    expect(xml).toMatch(
+      /<cac:AdditionalDocumentReference>\s*<cbc:ID schemeID="AVE">DE0001234567<\/cbc:ID>\s*<cbc:DocumentTypeCode>130<\/cbc:DocumentTypeCode>/,
+    );
+  });
+
+  it.each(FORMATS)("steht neben einer rechnungsbegründenden Unterlage (BG-24, %s)", async (format) => {
+    const unterlage = { id: "Anlage 1", filename: "nachweis.pdf", mimeCode: "application/pdf" as const, content: new TextEncoder().encode("%PDF") };
+    const { xml } = await buildEInvoice({ ...sampleDocument({ format }), references: ALLE_REFERENZEN, supportingDocuments: [unterlage] });
+    expect(xml).toContain("DE0001234567");
+    expect(xml).toContain("Anlage 1");
+  });
+
+  it.each(FORMATS)("schreibt ein Schema nur mit Objekt und ein Objekt auch ohne Schema (%s)", async (format) => {
+    const ohneObjekt = await buildEInvoice({ ...sampleDocument({ format }), references: { invoicedObjectScheme: "AVE" } });
+    expect(ohneObjekt.xml).not.toContain("AVE");
+    const ohneSchema = await buildEInvoice({ ...sampleDocument({ format }), references: { invoicedObject: "MIETE-7" } });
+    expect(ohneSchema.xml).toContain(">MIETE-7<");
+    expect(ohneSchema.xml).not.toMatch(/schemeID="">|ReferenceTypeCode/);
+  });
+
+  it("zeigt sie im Kopfblock auf Deutsch und Englisch", () => {
+    const zeilen = (language: "de" | "en") =>
+      pdfData({ ...sampleDocument(), language, references: ALLE_REFERENZEN })
+        .meta.slice(-9)
+        .map((m) => [m.label, m.value, m.group]);
+    expect(zeilen("de")).toEqual([
+      ["Ihre Bestellung", "4500012345", undefined],
+      ["Vertrag", "RV-2026-03", "referenz"],
+      ["Projekt", "PRJ-77", "referenz"],
+      ["Unser Auftrag", "AN-2026-007", "referenz"],
+      ["Lieferschein", "LS-0815", "referenz"],
+      ["Wareneingang", "WE-5501", "referenz"],
+      ["Ausschreibung / Los", "2026/S 114-Los 2", "referenz"],
+      ["Abrechnungsobjekt", "DE0001234567", "referenz"],
+      ["Ihre Buchungsreferenz", "KST 4711", "referenz"],
+    ]);
+    expect(zeilen("en").map(([label]) => label)).toEqual([
+      "Your order",
+      "Contract",
+      "Project",
+      "Our order",
+      "Delivery note",
+      "Goods receipt",
+      "Tender or lot",
+      "Invoiced object",
+      "Your accounting reference",
+    ]);
+  });
+});
 
 describe("Referenzen in der E-Rechnung", () => {
   it.each(["zugferd", "xrechnung-cii"] as const)("schreibt BT-13, BT-14 und BT-16 an ihre Stelle im CII (%s)", async (format) => {
@@ -107,6 +183,15 @@ describe("Referenzen im PDF", () => {
     expect(data.meta).toContainEqual({ label: "Ihre Bestellung", value: "450012345" });
     expect(data.meta).toContainEqual({ label: "Lieferschein", value: "LS-0815", group: "referenz" });
     expect(data.meta.map((m) => m.label)).not.toContain("Unser Auftrag");
+  });
+
+  it("setzt das PDF auch mit einer Vertragsnummer, die ein Steuerzeichen über U+007F enthält (#688)", async () => {
+    const references: OrderReferences = { contract: "RV\u00967", project: "\u0085" };
+    expect(pdfData({ ...sampleDocument(), references }).meta).toContainEqual({ label: "Vertrag", value: "RV7", group: "referenz" });
+    const { xml, pdf } = await buildEInvoice({ ...sampleDocument({ format: "zugferd" }), references });
+    expect(pdf.length).toBeGreaterThan(0);
+    expect(xml).toContain("<ram:IssuerAssignedID>RV7</ram:IssuerAssignedID>");
+    expect(xml).not.toContain("SpecifiedProcuringProject");
   });
 
   it("sieht ohne Referenzen aus wie bisher", () => {

@@ -1,6 +1,7 @@
 import { parseExchangeRate } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
 import type { InvoiceFormat } from "../lib/invoice.ts";
+import { REFERENZ_ARTEN, REFERENZ_FELDER, type ReferenzWerte } from "../lib/referenzen.ts";
 
 // Die Abschnitte des Rechnungs- und Angebotseditors, die eingeklappt stehen (#2457, #355): was in ihrer Überschrift steht, wann sie
 // von selbst offen sind und welcher Fehler an welchem Feld welchen aufklappt. Ohne React, damit es sich prüfen lässt.
@@ -72,15 +73,9 @@ export function steuerKurz(werte: {
   ]);
 }
 
-/** Bezüge des Kunden und Lieferanschrift: „Bestellnr. 4500012345, Lieferanschrift“ */
-export function bezugKurz(werte: { buyerOrderReference: string; sellerOrderReference: string; despatchAdviceReference: string; delivery: boolean }): string {
-  const nummer = (titel: string, wert: string) => wert.trim() && `${titel} ${wert.trim()}`;
-  return liste([
-    nummer("Bestellnr.", werte.buyerOrderReference),
-    nummer("Auftragsnr.", werte.sellerOrderReference),
-    nummer("Lieferschein", werte.despatchAdviceReference),
-    werte.delivery && "Lieferanschrift",
-  ]);
+/** Gesetzte Referenzen und Lieferanschrift: „Bestellnr. 4500012345, Vertrag RV-2026-7, Lieferanschrift“ */
+export function bezugKurz(werte: ReferenzWerte & { delivery: boolean }): string {
+  return liste([...REFERENZ_ARTEN.map(({ feld, kurz }) => werte[feld].trim() && `${kurz} ${werte[feld].trim()}`), werte.delivery && "Lieferanschrift"]);
 }
 
 /** Rechnungsart, E-Rechnung und Sprache: „Abschlagsrechnung, ZUGFeRD, Anhänge in der E-Rechnung, Deutsch“; beim Angebot (`art` null) nur die Sprache */
@@ -105,7 +100,7 @@ export const anhaengeKurz = (dateien: number): string => zaehle(dateien, "Datei"
 const FELDER = {
   zahlung: /^(term|paymentTermDays|paymentMethod|paidVia|paidOn|mandateId|bankverbindungId|factoring\w*|skonto\w*)$/,
   steuer: /^(tax|taxTreatment|taxDetails|exemption\w*|currency|exchangeRate|exchangeRateDate|propertyRetention|arbeitskosten\w*)$/,
-  bezug: /^(buyerOrderReference|sellerOrderReference|despatchAdviceReference|delivery\w*)$/,
+  bezug: new RegExp(`^(${REFERENZ_FELDER.join("|")}|delivery\\w*)$`),
   dokument: /^(variant|advanceType|format|attachmentsInEInvoice|language)$/,
   plan: /^(plan|paymentPlan\w*)$/,
   rabatt: /^discount$/,

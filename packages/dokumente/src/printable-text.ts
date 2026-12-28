@@ -46,12 +46,21 @@ function readCodePoints(font: Buffer): ReadonlySet<number> {
 
 const cache: { codePoints?: ReadonlySet<number> } = {};
 
-/** Ersetzt Zeichen ohne Glyphe, etwa Emojis, und lässt sehr lange Wörter umbrechen */
-export function printableText(value: string): string {
+const hasGlyphs = (segment: string) => {
   cache.codePoints ??= readCodePoints(readFileSync(FONT));
   const { codePoints } = cache;
-  const clean = [...segmenter.segment(value.normalize("NFC").replace(/\p{Cc}+/gu, " "))]
-    .map(({ segment }) => ([...segment].every((c) => codePoints.has(c.codePointAt(0)!)) ? segment : REPLACEMENT))
+  return [...segment].every((c) => codePoints.has(c.codePointAt(0)!));
+};
+
+const segments = (value: string) => [...segmenter.segment(value.normalize("NFC").replace(/\p{Cc}+/gu, " "))].map(({ segment }) => segment);
+
+/** Ob Typst jedes Zeichen setzen kann, für Text, den ein festgeschriebener Beleg später unverändert an einen neuen weitergibt */
+export const isPrintable = (value: string): boolean => segments(value).every(hasGlyphs);
+
+/** Ersetzt Zeichen ohne Glyphe, etwa Emojis, und lässt sehr lange Wörter umbrechen */
+export function printableText(value: string): string {
+  const clean = segments(value)
+    .map((segment) => (hasGlyphs(segment) ? segment : REPLACEMENT))
     .join("");
   return clean.replace(/\S{19,}/gu, (word) => word.match(new RegExp(`.{1,${WORD_LENGTH}}`, "gu"))!.join(ZERO_WIDTH_SPACE));
 }
