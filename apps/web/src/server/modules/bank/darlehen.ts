@@ -14,12 +14,14 @@ import {
   type Kontenrahmen,
   type PostingLine,
   inCents,
+  zinsElternDesDarlehens,
 } from "@haben/core";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
+import { loadOwnAccount, ownAccountAssignmentProblem } from "../eigene-konten/index.ts";
 import { listCostCenters, loadCostCenterCodes, type CostCenterAssignment, type CostCenterCodes } from "../kostenstellen/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 
@@ -41,11 +43,30 @@ export const loanSchema = z.object({
   openingDate: z.iso.date().nullable(),
   defaultKost1Id: z.uuid().nullish(),
   defaultKost2Id: z.uuid().nullish(),
+  interestOwnAccountId: z.uuid().nullish(),
 });
 
-export const loanCostCentersSchema = z.object({ id: z.uuid(), defaultKost1Id: z.uuid().nullable(), defaultKost2Id: z.uuid().nullable() });
+export const loanDefaultsSchema = z.object({
+  id: z.uuid(),
+  defaultKost1Id: z.uuid().nullable(),
+  defaultKost2Id: z.uuid().nullable(),
+  interestOwnAccountId: z.uuid().nullable(),
+});
 
 export const loanPartSchema = z.object({ loanId: z.uuid(), part: z.enum(DARLEHEN_TEIL_KEYS) });
+
+type Darlehenszeile = Pick<typeof schema.loans.$inferSelect, "lender" | "term" | "purpose">;
+
+const alsDarlehen = (loan: Darlehenszeile) => ({ geber: loan.lender, laufzeit: loan.term, zweck: loan.purpose });
+
+/** Ein eigenes Zinskonto (#3593) erbt vom Zinskonto des Darlehens; ein archiviertes nimmt nur ein Darlehen, das es schon hat (`current`) */
+async function zinskontoPruefen(tx: Tx, loan: Darlehenszeile, ownAccountId: string | null, current: string | null = null): Promise<void> {
+  if (ownAccountId === null) return;
+  const eltern = zinsElternDesDarlehens(alsDarlehen(loan));
+  if (!eltern) throw new DarlehenError("Für Zinsen zur Finanzierung von Anlagevermögen gibt es kein eigenes Konto.");
+  const problem = await ownAccountAssignmentProblem(tx, ownAccountId, eltern, current);
+  if (problem) throw new DarlehenError(problem);
+}
 
 export async function createLoan(actor: string, input: z.input<typeof loanSchema>): Promise<string> {
   const data = loanSchema.parse(input);
@@ -53,20 +74,22 @@ export async function createLoan(actor: string, input: z.input<typeof loanSchema
   if (data.openingBalance === 0 && data.openingDate) throw new DarlehenError("Ein Stichtag gehört nur zu einer Restschuld.");
   return withActor(actor, async (tx) => {
     await loadCostCenterCodes(tx, { kost1Id: data.defaultKost1Id, kost2Id: data.defaultKost2Id });
+    await zinskontoPruefen(tx, data, data.interestOwnAccountId ?? null);
     const [row] = await tx.insert(schema.loans).values(data).returning({ id: schema.loans.id });
     return row!.id;
   });
 }
 
-/** Vorgabe der Kostenstellen ändern (#3672); eine inzwischen archivierte darf stehen bleiben */
-export async function updateLoanCostCenters(actor: string, input: z.infer<typeof loanCostCentersSchema>): Promise<void> {
-  const { id, defaultKost1Id, defaultKost2Id } = loanCostCentersSchema.parse(input);
+/** Kostenstellen (#3672) und eigenes Zinskonto (#3593) für künftige Buchungen ändern; was inzwischen archiviert ist, darf stehen bleiben */
+export async function updateLoanDefaults(actor: string, input: z.infer<typeof loanDefaultsSchema>): Promise<void> {
+  const { id, defaultKost1Id, defaultKost2Id, interestOwnAccountId } = loanDefaultsSchema.parse(input);
   await withActor(actor, async (tx) => {
     const [loan] = await tx.select().from(schema.loans).where(eq(schema.loans.id, id)).for("update");
     if (!loan) throw new DarlehenError("Darlehen nicht gefunden.");
     const previous = { kost1Id: loan.defaultKost1Id, kost2Id: loan.defaultKost2Id };
     await loadCostCenterCodes(tx, { kost1Id: defaultKost1Id, kost2Id: defaultKost2Id }, { previous });
-    await tx.update(schema.loans).set({ defaultKost1Id, defaultKost2Id }).where(eq(schema.loans.id, id));
+    await zinskontoPruefen(tx, loan, interestOwnAccountId, loan.interestOwnAccountId);
+    await tx.update(schema.loans).set({ defaultKost1Id, defaultKost2Id, interestOwnAccountId }).where(eq(schema.loans.id, id));
   });
 }
 
@@ -132,14 +155,22 @@ export async function darlehenBuchung(
   const bestand = loan.openingBalance + ((await bestaende([loan.id], tx)).get(loan.id) ?? 0);
   const fehler = darlehenTeilFehler(teil, amount, bestand);
   if (fehler) throw new DarlehenError(fehler);
-  const darlehen = { geber: loan.lender, laufzeit: loan.term, zweck: loan.purpose };
+  const zinskonto = teil === "zins" ? await eigenesZinskonto(tx, loan, kontenrahmen) : null;
   const kostenstellen = await darlehenKostenstellen(tx, loan, wahl);
   const bankkonto = ACCOUNTS[kontenrahmen].bank;
   return {
-    lines: darlehenPosting(darlehen, teil, amount, kontenrahmen).map((line) => (line.account === bankkonto ? line : { ...line, ...kostenstellen })),
+    lines: darlehenPosting(alsDarlehen(loan), teil, amount, kontenrahmen).map((line) =>
+      line.account === bankkonto ? line : { ...line, ...kostenstellen, account: zinskonto ?? line.account },
+    ),
     description: `${darlehenText(loan.name, teil)} · ${bank.counterpartyName || "Bankumsatz"}`,
     target: { loanId: loan.id, loanPart: teil },
   };
+}
+
+/** Nummer des eigenen Zinskontos, auch wenn es archiviert ist; null ohne eines und nach einem Wechsel des Kontenrahmens, der es nicht kennt */
+async function eigenesZinskonto(tx: Tx, loan: typeof schema.loans.$inferSelect, kontenrahmen: Kontenrahmen): Promise<string | null> {
+  const konto = loan.interestOwnAccountId ? await loadOwnAccount(tx, loan.interestOwnAccountId) : null;
+  return konto?.kontenrahmen === kontenrahmen ? konto.account : null;
 }
 
 /**

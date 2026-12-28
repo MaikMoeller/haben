@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { currentDay, day, YEAR } from "./daten.ts";
 import type { Durchlauf } from "./durchlaeufe.ts";
 import { axeVerstoesse, bestaetigen, durchlaufSeite, kundeWaehlen, ohneAxeVerstoesse, rechnungFestschreiben } from "./einrichtung.ts";
-import { editorAbschnittKopf, editorAbschnittOeffnen, editorAbschnittOffen } from "./editor-abschnitte.ts";
+import { editorAbschnittKopf, editorAbschnittOeffnen, editorAbschnittOffen, referenzFeld } from "./editor-abschnitte.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { optionList, pickOption } from "./pick-option.ts";
 import { bezeichnungFeld } from "./positionen.ts";
@@ -136,9 +136,9 @@ test("Lieferschein anhängen: festgeschriebenen Lieferschein des Kunden wählen,
   await expect(anhaenge.getByText(`Lieferschein-${nummer}.pdf: angehängt.`)).toBeVisible();
   await expect(anhaenge.getByRole("link", { name: `Lieferschein-${nummer}.pdf (öffnet in neuem Tab)` })).toBeVisible();
 
-  // Das leere Feld Lieferscheinnummer übernimmt die Nummer; gespeichert wird sie mit dem Entwurf
+  // Die Nummer steht als Referenz „Lieferschein“ (BT-16); gespeichert wird sie mit dem Entwurf
   const bezug = await editorAbschnittOeffnen(page, "Bestellung und Lieferung");
-  await expect(bezug.getByLabel("Lieferscheinnummer (optional)")).toHaveValue(nummer);
+  await expect(referenzFeld(bezug, "Lieferschein")).toHaveValue(nummer);
   await (await editorAbschnittOeffnen(page, "Rechnungsart, E-Rechnung und Sprache")).getByRole("checkbox", { name: "Anhänge in die E-Rechnung" }).check();
   await page.getByRole("button", { name: "Festschreiben" }).click();
   await bestaetigen(page, "Festschreiben");

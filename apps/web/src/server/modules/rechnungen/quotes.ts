@@ -16,6 +16,7 @@ import {
 import { buildQuotePdf, companyFilename, texts } from "@haben/dokumente";
 import { asc, eq } from "drizzle-orm";
 import { land } from "../../../lib/land.ts";
+import { referenzWerte } from "../../../lib/referenzen.ts";
 import {
   ansprechpartnerSnapshot,
   contactPersonProblem,
@@ -57,7 +58,7 @@ import { markenKostenstellenSperren } from "./marken-kostenstellen.ts";
 import { copyQuoteAttachments, listQuoteAttachments } from "./quote-attachments.ts";
 import { storeQuoteChoices } from "./quote-choices.ts";
 import { confirmationInvoiceOfQuote } from "./quote-billing.ts";
-import { referenceColumns, referencesFromQuote } from "./order-references.ts";
+import { referencesFromQuote } from "./order-references.ts";
 import { angebotMitPlatzhaltern, mitVorlage, textMitVorlage } from "./beleg-platzhalter.ts";
 import { generatedPdf, storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 
@@ -349,7 +350,7 @@ export async function copyQuote(actor: string, id: string, today: string, revisi
     serviceTo: revision ? quote.serviceTo : null,
     // Mit Platzhaltern, wie im Entwurf des Originals, nicht mit dessen Werten (#1334)
     ...mitVorlage(quote),
-    ...referenceColumns(quote),
+    ...referenzWerte(quote),
     taxTreatment: quote.taxTreatment,
     exemptionReason: quote.exemptionReason,
     taxDetails: quote.taxDetails,

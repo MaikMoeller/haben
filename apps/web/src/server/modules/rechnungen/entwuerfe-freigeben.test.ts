@@ -5,6 +5,7 @@ import { freigabeWeg } from "../../../lib/freigabe.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import type { UmsatzStand } from "./umsatzgrenze.ts";
+import { referenzWerte } from "../../../lib/referenzen.ts";
 
 describe.skipIf(!testDatabaseUrl)("Entwürfe einer Quelle gemeinsam freigeben (#2638)", () => {
   let rechnungen: typeof import("./index.ts");
@@ -136,7 +137,8 @@ describe.skipIf(!testDatabaseUrl)("Entwürfe einer Quelle gemeinsam freigeben (#
       await entwurf("2");
       await entwurf("3", { issueDate: "2026-10-01" });
       await entwurf("4", {}, "etsy");
-      await rechnungen.createDraft(actor, rechnungen.draftSchema.parse({ ...(await rechnungen.getInvoice(a))!.invoice, lines: [] }));
+      const { invoice } = (await rechnungen.getInvoice(a))!;
+      await rechnungen.createDraft(actor, rechnungen.draftSchema.parse({ ...invoice, ...referenzWerte(invoice), lines: [] }));
       await rechnungen.finalizeInvoice(actor, await entwurf("5"), kleinunternehmerStand);
       expect(await freigabe.freigabeLaeufe()).toEqual([
         { quelle: "abo", datum: "2026-10-01", entwuerfe: 1, fehlgeschlagen: 0 },

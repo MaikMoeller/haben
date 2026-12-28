@@ -1,6 +1,7 @@
 import { discountFromColumns, formatExchangeRate, istTabellenkurs } from "@haben/core";
 import { isNotNull } from "drizzle-orm";
 import { z } from "zod";
+import { referenzWerte } from "../../../lib/referenzen.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
@@ -112,9 +113,7 @@ export function draftInputOf(invoice: Invoice, lines: InvoiceLine[]): DraftInput
     groupedNumbering: invoice.groupedNumbering,
     attachmentsInEInvoice: invoice.attachmentsInEInvoice,
     deliveryAddress: invoice.deliveryAddress,
-    buyerOrderReference: invoice.buyerOrderReference,
-    sellerOrderReference: invoice.sellerOrderReference,
-    despatchAdviceReference: invoice.despatchAdviceReference,
+    ...referenzWerte(invoice),
     taxTreatment: invoice.taxTreatment,
     exemptionReason: invoice.exemptionReason,
     taxDetails: invoice.taxDetails,

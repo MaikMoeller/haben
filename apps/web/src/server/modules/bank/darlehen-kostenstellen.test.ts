@@ -121,7 +121,7 @@ describe.skipIf(!testDatabaseUrl)("Darlehen mit Kostenstellen (Postgres)", () =>
     const loanId = await bank.createLoan(actor, darlehen);
     const zins = { kind: "darlehen" as const, darlehen: { loanId, part: "zins" as const } };
     await bank.allocate(actor, { ...zins, transactionId: await umsatz(-10_00), amount: -10_00 });
-    await bank.updateLoanCostCenters(actor, { id: loanId, defaultKost1Id: s.k1b, defaultKost2Id: s.k2 });
+    await bank.updateLoanDefaults(actor, { id: loanId, defaultKost1Id: s.k1b, defaultKost2Id: s.k2, interestOwnAccountId: null });
     expect((await bank.listLoans())[0]).toMatchObject({ defaultKost1Id: s.k1b, defaultKost2Id: s.k2 });
     await bank.allocate(actor, { ...zins, transactionId: await umsatz(-20_00), amount: -20_00 });
     expect((await zeilen()).filter(([konto]) => konto === "2120")).toEqual([
@@ -135,11 +135,13 @@ describe.skipIf(!testDatabaseUrl)("Darlehen mit Kostenstellen (Postgres)", () =>
     const s = await stellen();
     const loanId = await bank.createLoan(actor, { ...darlehen, defaultKost1Id: s.k1 });
     await kosten.setCostCenterArchived(actor, s.k1, true);
-    await bank.updateLoanCostCenters(actor, { id: loanId, defaultKost1Id: s.k1, defaultKost2Id: s.k2 });
+    await bank.updateLoanDefaults(actor, { id: loanId, defaultKost1Id: s.k1, defaultKost2Id: s.k2, interestOwnAccountId: null });
     await bank.allocate(actor, { kind: "darlehen", transactionId: await umsatz(-10_00), amount: -10_00, darlehen: { loanId, part: "zins" } });
     expect((await zeilen()).filter(([konto]) => konto === "2120")).toEqual([["2120", null, "P1"]]);
     await expect(bank.createLoan(actor, { ...darlehen, name: "Zweites", defaultKost1Id: s.k1 })).rejects.toThrow(/archiviert/);
-    await expect(bank.updateLoanCostCenters(actor, { id: loanId, defaultKost1Id: s.k2, defaultKost2Id: null })).rejects.toThrow(/KOST2/);
+    await expect(bank.updateLoanDefaults(actor, { id: loanId, defaultKost1Id: s.k2, defaultKost2Id: null, interestOwnAccountId: null })).rejects.toThrow(
+      /KOST2/,
+    );
   });
 
   it("Mit mehreren Betrieben zählen die Zinsen zum Betrieb der KOST1", async () => {

@@ -42,6 +42,8 @@ export function contactOut(contact: Contact, baseUrl: string, tags: readonly { n
     leitwegId: contact.leitwegId,
     unsereLieferantennummer: contact.unsereLieferantennummer,
     anrede: contact.anrede,
+    buyerOrderReference: contact.buyerOrderReference,
+    contractReference: contact.contractReference,
     hourlyRateCents: contact.hourlyRateCents,
     isCustomer: contact.isCustomer,
     isSupplier: contact.isSupplier,

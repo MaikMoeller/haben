@@ -20,6 +20,7 @@ import {
   type VatTerritory,
 } from "@haben/core";
 import { z } from "zod";
+import { REFERENZ_MAX } from "../../../lib/referenzen.ts";
 import { kommunikationSchema } from "./kommunikation.ts";
 import { kontaktBankverbindungenSchema } from "./kontakt-bankverbindungen.ts";
 import { lieferanschriftenSchema } from "./lieferanschriften.ts";
@@ -102,6 +103,15 @@ export const contactSchema = z.object({
   anrede: z
     .optional(z.string().trim().max(100, "Anrede: höchstens 100 Zeichen"))
     .describe("Anrede für {anrede} in den Texten von Rechnungen und Angeboten ohne gewählten Ansprechpartner; leer: „Guten Tag“, fehlt: unverändert"),
+  /** Bestellung (BT-13) und Vertrag (BT-12) als Vorgabe für neue Belege (#688), Länge wie dort (order-references.ts) */
+  buyerOrderReference: z
+    .optional(z.string().trim().max(REFERENZ_MAX, `Bestellnummer: höchstens ${REFERENZ_MAX} Zeichen`))
+    .describe(
+      "Bestellnummer des Kunden (BT-13) als Vorgabe für neue Rechnungen, Angebote und Vorlagen, etwa bei einer Rahmenbestellung; leer: keine, fehlt: unverändert",
+    ),
+  contractReference: z
+    .optional(z.string().trim().max(REFERENZ_MAX, `Vertragsnummer: höchstens ${REFERENZ_MAX} Zeichen`))
+    .describe("Vertragsnummer (BT-12) als Vorgabe für neue Rechnungen, Angebote und Vorlagen; leer: keine, fehlt: unverändert"),
   defaultFormat: z.enum(["zugferd", "xrechnung-cii", "xrechnung-ubl"]).nullable(),
   /** Zahlungsziel neuer Rechnungen und Vorlagen (#2585) */
   paymentTermDays: z

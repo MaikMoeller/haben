@@ -51,7 +51,7 @@ export interface QuoteDocument extends Letterhead {
   /** Fehlt = Nettopreise */
   priceMode?: PriceMode;
   language?: Language;
-  /** Bestellnummer des Kunden, eigene Auftragsnummer und Lieferschein; gehen in die Rechnung aus dem Angebot über */
+  /** Referenzen BT-11 bis BT-19 (#389, #688); gehen in die Rechnung aus dem Angebot über */
   references?: OrderReferences;
   /** Abweichende Lieferanschrift (#913); fehlt = die des Käufers. Geht in die Rechnung aus dem Angebot über */
   deliveryAddress?: DeliveryAddress;

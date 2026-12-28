@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { referenzWerte } from "../lib/referenzen.ts";
 import { INVOICE_PREVIEW } from "../lib/vorschau.ts";
 import type { RecurringPreviewInput } from "../server/modules/rechnungen/index.ts";
 import type { DocumentPreview } from "./DocumentPreview.tsx";
@@ -35,6 +36,7 @@ const vorlage = (patch: Partial<Werte> = {}): Werte => ({
   lines: [{ description: "Wartung {monat}", detail: "", quantity: 1000, unit: "Std.", unitPrice: 20_000, taxRate: 1900 }],
   ...{ recurrence: "P1M", nextDate: "2026-12-31", endDate: null, servicePeriod: "laufend", mode: "entwurf" },
   ...{ sendByMail: false, paymentMethod: "ueberweisung", letterheadProfileId: null, contactPersonId: null },
+  ...referenzWerte({}),
   laufzeit: { minTermEnd: null, renewalMonths: null, noticePeriod: null },
   ...patch,
 });

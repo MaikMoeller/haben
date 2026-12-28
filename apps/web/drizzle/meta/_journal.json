@@ -4814,8 +4814,22 @@
     {
       "idx": 687,
       "version": "7",
-      "when": 1798477769703,
-      "tag": "0687_textbausteine_sevdesk_id",
+      "when": 1798477572337,
+      "tag": "0687_zins_privatkonten",
+      "breakpoints": true
+    },
+    {
+      "idx": 688,
+      "version": "7",
+      "when": 1798479153547,
+      "tag": "0688_referenzen_en16931",
+      "breakpoints": true
+    },
+    {
+      "idx": 689,
+      "version": "7",
+      "when": 1798483531491,
+      "tag": "0689_textbausteine_sevdesk_id",
       "breakpoints": true
     }
   ]

@@ -31,6 +31,7 @@ import type { DraftInput, LineInput } from "./draft-schema.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import { assertCustomer, insertDraft } from "./invoice-drafts.ts";
 import type { Invoice } from "./invoices.ts";
+import { referencesFromDeliveryNotes } from "./order-references.ts";
 import { lockQuotes } from "./quote-billing.ts";
 import { vergleichbareSteuerangaben } from "./tax-details.ts";
 
@@ -40,8 +41,8 @@ import { vergleichbareSteuerangaben } from "./tax-details.ts";
  * und Einheit. Jede Position behält ihren Lieferschein (invoice_lines.delivery_note_id). Der Leistungszeitraum reicht vom
  * ersten bis zum letzten Lieferdatum (§ 14 Abs. 4 Satz 1 Nr. 6 UStG).
  *
- * Bestellnummer (BT-13), Auftragsnummer (BT-14) und Lieferschein (BT-16) gibt es in EN 16931 je Rechnung höchstens einmal:
- * Sie stehen nur da, wenn sie für alle Positionen gelten.
+ * Die Referenzen (BT-11 bis BT-19) gibt es in EN 16931 je Rechnung höchstens einmal: Sie stehen nur da, wenn sie für alle
+ * Positionen gelten (referencesFromDeliveryNotes).
  */
 
 const NOTE_MAX = 2000;
@@ -307,20 +308,6 @@ async function contactPersonOf(tx: Tx, contactId: string): Promise<string | null
   return vorgewaehlterAnsprechpartner(persons, contactId) || null;
 }
 
-/** Bestellung, Auftrag und Lieferschein der Rechnung; leer, sobald sie nicht für alle Lieferscheine gelten */
-function referencesOf(notes: BillingNote[], confirmations: Confirmation[]) {
-  const [only] = notes.length === 1 ? notes : [];
-  const sellerOrders = notes.map((note) => {
-    const confirmation = confirmations.find((c) => c.id === note.confirmationId);
-    return confirmation ? confirmation.document.references?.sellerOrder || confirmation.number : "";
-  });
-  return {
-    buyerOrderReference: common(notes.map((note) => note.document.references?.buyerOrder ?? "")) ?? "",
-    sellerOrderReference: common(sellerOrders) ?? "",
-    despatchAdviceReference: only?.number ?? "",
-  };
-}
-
 /** Rechnungsentwurf aus festgeschriebenen Lieferscheinen eines Kunden; die Lieferscheine bleiben, wie sie sind */
 export async function deliveryNotesToInvoice(actor: string, noteIds: string[], today: string): Promise<Invoice> {
   const ids = [...new Set(noteIds)];
@@ -363,7 +350,10 @@ export async function deliveryNotesToInvoice(actor: string, noteIds: string[], t
       format,
       intro: (await standardTexte("rechnung", letterheadProfileId, tx)).kopf,
       note: footer.length > NOTE_MAX ? "" : footer,
-      ...referencesOf(notes, confirmations),
+      ...referencesFromDeliveryNotes(
+        notes.map(({ number, confirmationId }) => ({ number, confirmation: confirmations.find((c) => c.id === confirmationId) })),
+        contact,
+      ),
       ...terms,
       groupedNumbering: common(notes.map((note) => note.document.groupedNumbering ?? false)) ?? false,
       deliveryAddress: common(notes.map((note) => note.document.deliveryAddress ?? null)) ?? null,

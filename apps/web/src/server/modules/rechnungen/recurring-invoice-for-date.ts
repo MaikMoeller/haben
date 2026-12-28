@@ -1,5 +1,7 @@
 import { fillPlaceholders, invoiceServicePeriod, type ServicePeriodMode, type SkontoStufe, type UnitLabel } from "@haben/core";
+import { referenzWerte } from "../../../lib/referenzen.ts";
 import { lineLayout } from "./draft-line.ts";
+import type { ReferenceColumns } from "./order-references.ts";
 import type { RecurringInvoice } from "./recurring.ts";
 
 /** Was die Rechnung aus der Vorlage übernimmt; in der Vorschau aus dem Formular, solange auch ohne Kunden (#3829) */
@@ -12,6 +14,7 @@ export type RechnungsVorlage = Pick<
   | "note"
   | "propertyRetention"
   | "groupedNumbering"
+  | keyof ReferenceColumns
   | "taxTreatment"
   | "exemptionReason"
   | "taxDetails"
@@ -49,6 +52,7 @@ export function invoiceForDate(
     note: fillPlaceholders(recurring.note, reference),
     propertyRetention: recurring.propertyRetention,
     groupedNumbering: recurring.groupedNumbering,
+    ...referenzWerte(recurring),
     taxTreatment: recurring.taxTreatment,
     exemptionReason: recurring.exemptionReason,
     taxDetails: recurring.taxDetails,

@@ -33,7 +33,7 @@ Um eine Rechnung anzulegen, schalte **Rechnungen schreiben** unter [Einstellunge
 6. Was eine Vorgabe hat, steht unter den Positionen eingeklappt; die Überschrift nennt, was gesetzt ist, etwa „Überweisung, 14 Tage, fällig 28.12.2026“:
    - **Zahlung:** **Zahlungsziel in Tagen** (ganze Tage von 0 bis 120, [vom Kunden](rechnungen-zahlung.md#zahlungsziel-vom-kunden) oder aus den Firmendaten) mit der [Fälligkeit](rechnungen-zahlung.md#fälligkeit), Zahlungsart, [Zahlungskonto](rechnungen-zahlung.md#zahlungskonto) und [Skonto](rechnungen-zahlung.md#skonto). Bei ungültigem Zahlungsziel bleibt die Fälligkeit auch in der Blattvorschau leer, bis du den Wert korrigierst.
    - **Steuer und Währung:** die [Umsatzsteuer](rechnungen-umsatzsteuer.md), im Normalfall „Regulär“, die **Währung** ([Fremdwährung](#rechnungen-in-fremdwährung)), der [Aufbewahrungshinweis](rechnungen-umsatzsteuer.md#aufbewahrungshinweis-bei-grundstücksleistungen) für private Grundstücksleistungen und die Kosten nach [§ 35a EStG](rechnungen-umsatzsteuer.md#arbeits--maschinen--und-fahrtkosten--35a-estg).
-   - **Bestellung und Lieferung:** **Bestellnummer**, **Eigene Auftragsnummer**, **Lieferscheinnummer** ([Bestellnummer, Auftrag und Lieferschein](#bestellnummer-auftrag-und-lieferschein)) und eine abweichende [Lieferanschrift](#lieferanschrift).
+   - **Bestellung und Lieferung:** [Referenznummern](#referenznummern) wie Bestellung, Vertrag oder Projekt und eine abweichende [Lieferanschrift](#lieferanschrift).
    - **Rechnungsart, E-Rechnung und Sprache:** **Rechnungsart** ([Abschlags- und Schlussrechnung](#abschlags--und-schlussrechnung)), **E-Rechnungsformat** ([Format wählen](#format-wählen)), [Anhänge in die E-Rechnung](#anhänge-in-der-e-rechnung) und **Sprache** ([Rechnungen auf Englisch](#rechnungen-auf-englisch)).
    - Ein Fehler an einem Feld darin, auch einer vom Server, klappt den Abschnitt auf und setzt den Fokus dorthin.
 7. **Speichern** oder direkt **Festschreiben**. Der Dialog nennt Nummer, Kunde und Betrag; erst **Festschreiben** dort führt es aus. Liegt das Rechnungsdatum vor dem der letzten Rechnung im Nummernkreis, weist er darauf hin.
@@ -62,20 +62,28 @@ Verlässt du den Editor oder ein Formular wie den [Kontakt](kontakte.md) mit Än
 
 Das Entwurfs-PDF laden der Inhaber und der Zugang [Angebote und Rechnungen](steuerberatung.md#angebote-und-rechnungen) (Kunden-IBAN gekürzt); die [Steuerberatung](steuerberatung.md) sieht keine Entwürfe.
 
-### Bestellnummer, Auftrag und Lieferschein
+### Referenznummern
 
-Viele Auftraggeber verlangen ihre Bestellnummer auf jeder Rechnung und weisen Rechnungen ohne sie zurück; ihre Software sucht sie in einem eigenen Feld der E-Rechnung, nicht im Freitext. Dafür gibt es drei Felder, jedes optional und bis 100 Zeichen:
+Viele Auftraggeber verlangen ihre Bestell- oder Vertragsnummer auf jeder Rechnung und weisen Rechnungen ohne sie zurück; ihre Software sucht sie in einem eigenen Feld der E-Rechnung, nicht im Freitext. Unter **Bestellung und Lieferung** wählst du die **Art der Referenz** und trägst die **Nummer** ein (bis 100 Zeichen); **Referenz hinzufügen** gibt die nächste Zeile. Jede Art geht einmal, alle zusammen auch:
 
-| Feld | Im PDF (Kopfblock) |
-| --- | --- |
-| Bestellnummer | Ihre Bestellung (Your order) |
-| Eigene Auftragsnummer | Unser Auftrag (Our order) |
-| Lieferscheinnummer | Lieferschein (Delivery note) |
+| Art | Feld der E-Rechnung | Im PDF (Kopfblock) |
+| --- | --- | --- |
+| Bestellung (vom Käufer) | BT-13 | Ihre Bestellung (Your order) |
+| Vertrag | BT-12 | Vertrag (Contract) |
+| Projekt | BT-11 | Projekt (Project) |
+| Auftrag (vom Verkäufer) | BT-14 | Unser Auftrag (Our order) |
+| Lieferschein | BT-16 | Lieferschein (Delivery note) |
+| Wareneingang | BT-15 | Wareneingang (Goods receipt) |
+| Ausschreibung / Los | BT-17 | Ausschreibung / Los (Tender or lot) |
+| Abrechnungsobjekt | BT-18 | Abrechnungsobjekt (Invoiced object) |
+| Buchungsreferenz des Käufers | BT-19 | Ihre Buchungsreferenz (Your accounting reference) |
 
+- Beim **Abrechnungsobjekt** kannst du dazu angeben, was die Nummer bezeichnet, etwa einen Zählpunkt oder ein Kfz-Kennzeichen (Kennungsschema, BT-18-1).
 - Die Nummern gehören hierher, nicht in den Kopftext: Der Kopftext steht in der E-Rechnung nur als Freitext, den keine Software auswertet.
-- Storno und Korrektur übernehmen die Nummern. Eine Rechnung aus einem Angebot übernimmt Bestell- und Lieferscheinnummer und als eigene Auftragsnummer die des Angebots oder die Angebotsnummer.
-- Eine [Rechnung aus mehreren Lieferscheinen](angebote.md#rechnung-aus-lieferscheinen) nennt jeden an seinen Positionen; das Feld Lieferscheinnummer bleibt leer, weil die E-Rechnung dort nur eine Nummer vorsieht (BT-16).
-- Der [Lieferschein](angebote.md#lieferscheine) zur Rechnung zeigt Bestell- und Auftragsnummer.
+- **Vom Kunden:** Bestellung und Vertrag beginnen mit der [Vorgabe am Kontakt](kontakte.md#bestellung-und-vertrag). Ändern oder leeren kannst du sie an jedem Beleg.
+- Storno und Korrektur übernehmen alle Nummern, ebenso eine Schlussrechnung, die du an der Abschlagsrechnung beginnst. Eine Rechnung aus einem Angebot auch, als Auftrag die des Angebots oder die Angebotsnummer.
+- Eine [Rechnung aus mehreren Lieferscheinen](angebote.md#rechnung-aus-lieferscheinen) nennt jeden an seinen Positionen; die Referenz „Lieferschein“ bleibt leer, weil die E-Rechnung dort nur eine Nummer vorsieht (BT-16).
+- Der [Lieferschein](angebote.md#lieferscheine) zur Rechnung zeigt sie bis auf die Lieferscheinnummer auch.
 
 ### Lieferanschrift
 
@@ -321,7 +329,7 @@ Storno und Korrektur übernehmen die Sprache der Rechnung, wiederkehrende Rechnu
 
 Für Pauschalen, Wartungsverträge oder Hosting legst du unter **Rechnungen › Wiederkehrend › Neue Vorlage** eine Vorlage an. Haben erzeugt daraus zu jedem Termin eine Rechnung.
 
-Der Editor ist aufgebaut wie der für Rechnungen: oben Name der Vorlage und Kunde, dann die Termine, darunter die Positionen mit Summen. Artikel wählst du aus dem [Katalog](rechnungen-texte.md#artikelkatalog). Zahlung, Steuer, E-Rechnung, was am Termin passiert sowie Laufzeit und Kündigung stehen eingeklappt darunter.
+Der Editor ist aufgebaut wie der für Rechnungen: oben Name der Vorlage und Kunde, dann die Termine, darunter die Positionen mit Summen. Artikel wählst du aus dem [Katalog](rechnungen-texte.md#artikelkatalog). Zahlung, Steuer, Referenznummern, E-Rechnung, was am Termin passiert sowie Laufzeit und Kündigung stehen eingeklappt darunter.
 
 | Feld | Bedeutung |
 |---|---|
@@ -333,6 +341,7 @@ Der Editor ist aufgebaut wie der für Rechnungen: oben Name der Vorlage und Kund
 | Am Termin | **Als Entwurf anlegen:** du prüfst und schreibst selbst fest. **Sofort festschreiben:** Nummer, PDF, E-Rechnung und Buchung. **Festschreiben und per E-Mail senden** schickt sie dazu an den Kunden ([Versand](#per-e-mail-versenden)). Ohne Häkchen bei **Vorlage aktiv** entstehen keine Rechnungen. |
 | Kunde, [Ansprechpartner](kontakte.md#ansprechpartner), Kopftext, Positionen, Netto oder Brutto, Fußtext, Zahlungsziel, E-Rechnung, Umsatzsteuer, Aufbewahrungshinweis, § 35a EStG | wie im Rechnungseditor |
 | Zahlungsart | Überweisung oder SEPA-Lastschrift ([Lastschrift](rechnungen-zahlung.md#lastschrift)) |
+| Referenznummern | [Nummern](#referenznummern), die jede Rechnung der Vorlage trägt. Eine neue Vorlage beginnt mit Bestellung und Vertrag des Kunden; änderst du sie später am Kontakt, trag sie auch in der Vorlage ein. |
 | Laufzeit und Kündigung | optional. Haben erinnert an den letzten Kündigungstag ([Vertragsfristen](fristen.md#vertragsfristen)). |
 | Markenprofil | nur mit mehreren [Markenprofilen](beleggestaltung.md#markenprofile): **wie beim Kunden** (ab Werk, auch bei Vorlagen aus der [REST-API](api.md#wiederkehrende-rechnungen)) nimmt bei jedem Termin das Profil am Kontakt, sonst gilt das gewählte |
 
@@ -363,7 +372,7 @@ Bezug ist der Leistungszeitraum, sonst das Rechnungsdatum: „Wartung {monat} {j
 
 Fallen aktive Vorlagen desselben Kunden auf denselben Tag, entsteht eine Rechnung mit den Positionen aller. Dafür muss Folgendes gleich sein:
 
-- Zahlungsart, Zahlungsziel, E-Rechnung, Umsatzsteuer, Netto oder Brutto, Ansprechpartner und Markenprofil (**wie beim Kunden** und dasselbe fest gewählte Profil gelten als verschieden)
+- Zahlungsart, Zahlungsziel, E-Rechnung, Umsatzsteuer, Netto oder Brutto, [Referenznummern](#referenznummern), Ansprechpartner und Markenprofil (**wie beim Kunden** und dasselbe fest gewählte Profil gelten als verschieden)
 - der Monat, in dem der Leistungszeitraum endet, ohne Zeitraum der des Rechnungsdatums. Bei Soll-Versteuerung bestimmt er, in welche Voranmeldung die ganze Rechnung gehört ([Leistungstag](umsatzsteuer.md#leistungstag-bei-soll-versteuerung)). Eine Monatsvorlage (**Laufender Zeitraum**) passt zu einer Jahresvorlage, deren Zeitraum im selben Monat endet, etwa mit **Bis zum Rechnungsmonat**, aber nicht zu einer, die ein Jahr im Voraus abrechnet.
 
 Die gemeinsame Rechnung:
@@ -424,7 +433,7 @@ Die Detailseite zeigt das PDF, die Eckdaten, unter **Im Journal** die Buchungen 
 - **Rest ausbuchen**, **Lieferscheine** und **Anhänge** stehen zum Aufklappen in einer Karte; Lieferscheine und Anhänge sind offen, sobald es welche gibt.
 - **Lieferscheine** zeigt die Lieferscheine aus der Rechnung und die, die sie abrechnet. **Lieferschein anlegen** legt dort einen Entwurf mit Positionen und Mengen an, ohne Preise; festgeschrieben bekommt er eine eigene Nummer ([Lieferscheine](angebote.md#lieferscheine)).
 - **Enthaltene Weiterberechnungen** nennt die Belege, aus denen Posten [weiterberechnet](belege.md#an-kunden-weiterberechnen) sind, mit Kostenanteil und Verkaufspreis. Das steht nur in Haben, nicht auf der Rechnung.
-- **Kopieren** legt einen neuen Entwurf an. Er übernimmt alles außer Datum (heute), Nummer, Leistungszeitraum, Kurs, Anhängen, den Angaben zu [Pflichtfeldern](rechnungen-texte.md#pflichtfelder) und dem Bezug zu einem Angebot oder zu Lieferscheinen; aus „bereits bezahlt“ wird Überweisung. Auch eine stornierte Rechnung und ein Entwurf lassen sich kopieren, Storno, Korrektur, Abschlags- und Schlussrechnung nicht.
+- **Kopieren** legt einen neuen Entwurf an. Er übernimmt alles außer Datum (heute), Nummer, Leistungszeitraum, Kurs, Anhängen, den Angaben zu [Pflichtfeldern](rechnungen-texte.md#pflichtfelder) und dem Bezug zu einem Angebot oder zu Lieferscheinen samt Wareneingang; aus „bereits bezahlt“ wird Überweisung. Auch eine stornierte Rechnung und ein Entwurf lassen sich kopieren, Storno, Korrektur, Abschlags- und Schlussrechnung nicht.
 - Unter **Zahlungen** stehen die Zahlungen aus dem [Bankabgleich](bank.md) und dem [Kassenbuch](kasse.md#rechnung-bar-bezahlt). Solange die Rechnung offen ist, führt bei [eingeblendeter](einrichtung.md#bereiche-ausblenden) Kasse **Barzahlung in der Kasse erfassen** ins Kassenbuch und, mit einem Konto für Umsätze von Hand, **Zahlung von Hand eintragen** zum [Umsatz von Hand](bank-von-hand.md#von-rechnung-oder-beleg-aus).
 - Mit einer [Ablage im Dokumentenarchiv](dokumentenarchiv.md) steht unter den Eckdaten der Stand der Übertragung.
 
@@ -443,7 +452,7 @@ Manche Kunden wollen mit der Rechnung weitere Unterlagen: Lieferscheine, Stunden
 
 1. Den Entwurf einmal speichern. Danach steht unter den Positionen der eingeklappte Abschnitt **Anhänge**, in der Überschrift mit der Zahl der Dateien.
 2. **PDF anhängen** öffnet die Dateiauswahl; mehrere Dateien gehen auf einmal.
-3. **Lieferschein anhängen** zeigt die festgeschriebenen [Lieferscheine](angebote.md#lieferscheine) des gewählten Kunden, die weder storniert noch ersetzt sind; die Wahl hängt ihr PDF an, ohne Herunterladen und Hochladen. Als Anhang heißt es ohne den Betrieb (`Lieferschein-<Nummer>.pdf`), beim Herunterladen mit. Ist die [Lieferscheinnummer](#bestellnummer-auftrag-und-lieferschein) noch leer, trägt Haben die Nummer dort ein; sie gilt nach dem Speichern. Den Knopf gibt es nur an einer Rechnung mit Kunden; hast du den Kunden gewechselt, bittet der Dialog erst ums Speichern. Lieferscheine an einen Empfänger ohne Kontakt stehen nicht in der Liste.
+3. **Lieferschein anhängen** zeigt die festgeschriebenen [Lieferscheine](angebote.md#lieferscheine) des gewählten Kunden, die weder storniert noch ersetzt sind; die Wahl hängt ihr PDF an, ohne Herunterladen und Hochladen. Als Anhang heißt es ohne den Betrieb (`Lieferschein-<Nummer>.pdf`), beim Herunterladen mit. Hat die Rechnung noch keine [Referenz](#referenznummern) **Lieferschein**, trägt Haben die Nummer ein; sie gilt nach dem Speichern. Den Knopf gibt es nur an einer Rechnung mit Kunden; hast du den Kunden gewechselt, bittet der Dialog erst ums Speichern. Lieferscheine an einen Empfänger ohne Kontakt stehen nicht in der Liste.
 4. **Entfernen** nimmt einen Anhang nach einer Rückfrage wieder ab, solange die Rechnung ein Entwurf ist. Nutzt sonst nichts die Datei, ist sie danach aus Haben gelöscht; hast du sie nur hier, lade sie vorher herunter.
 
 Erlaubt sind PDF-Dateien bis 20 MB, höchstens zehn je Rechnung, den [Stundennachweis](leistungen.md#stundennachweis) eingerechnet. Mit dem Festschreiben sind die bestehenden Anhänge im Siegel der Rechnung gesperrt. An einer festgeschriebenen Rechnung lassen sich über **PDF anhängen** weitere PDFs nachreichen — auch direkt im Formular unter **Per E-Mail**; sie werden dauerhaft an der Rechnung gespeichert, lassen sich nicht mehr löschen und stehen mit Datum im Änderungsprotokoll sowie im [Jahresarchiv](exporte.md#jahresexport) unter `rechnungen/anhaenge/`. Rechnung und Siegel bleiben unverändert. Eigene Werkzeuge hängen PDFs über die [REST-API](api.md#anhänge-an-rechnungsentwürfen) an Entwürfe. Dieselben Anhänge im Entwurf gibt es am [Angebot](angebote.md#anhänge).
@@ -567,7 +576,7 @@ Schreibt ein anderes Programm deine Rechnungen, etwa ein Kundenportal oder eine 
 2. Ist es eine ZUGFeRD-Rechnung, schlägt Haben Nummer, Datum, Fälligkeit, Leistungszeitraum, Steuer je Satz und den Kunden vor; sonst trägst du die Angaben ein.
 3. Kunde und Steuerbehandlung prüfen, bei steuerfreien Umsätzen die Befreiungsvorschrift, bei Leistungen ins Ausland das Land des tatsächlichen Leistungsorts. Beim Verkauf einer Anlage **Verkauf aus dem Anlagevermögen** auf **Ja** stellen ([Verkauf aus dem Anlagevermögen](rechnungen-umsatzsteuer.md#verkauf-aus-dem-anlagevermögen)). Bei einer [Vorauszahlung](#vorauszahlung-auf-normale-rechnungen) den Leistungstag oder Leistungszeitraum eintragen, auch wenn die Zahlung im selben Monat eingeht. Bei Soll die Angaben auch dann eintragen, wenn Leistung und Rechnung in verschiedene Monate fallen.
 4. Sind [Kostenstellen](buchhaltung.md#kostenstellen) angelegt, unter **Kostenstellen** KOST1 und KOST2 wählen. Sie gelten für die ganze Rechnung, auch bei mehreren Steuersätzen, und lassen sich nach dem Übernehmen nicht ändern. Mit [Sphären](buchhaltung.md#sphären) ist eine KOST1 mit Sphäre Pflicht; ist keine gewählt, steht das beim **Übernehmen** am Feld. Ist eine Kostenstelle aus den Angaben der REST-API inzwischen archiviert, bleibt das Feld leer, und ein Hinweis nennt sie.
-5. Optional unter **Bankabgleich** Bestellnummer, Auftragsnummer und Verwendungszweck: Mit ihnen findet der [Bankabgleich](bank.md#vorschläge) die Zahlung.
+5. Optional unter **Bankabgleich** Bestellnummer, Auftragsnummer und Verwendungszweck: Mit ihnen findet der [Bankabgleich](bank.md#vorschläge) die Zahlung. Die übrigen [Referenznummern](#referenznummern) übernimmt Haben aus der E-Rechnung.
 6. **Übernehmen** und die Rückfrage mit Nummer, Kunde, gewählten Kostenstellen und Betrag bestätigen. Sind Kostenstellen angelegt und keine gewählt, steht dort „ohne Kostenstelle“. Die Rechnung steht festgeschrieben in der Liste, mit Nummer und PDF aus dem Fremdsystem, und ist gebucht wie eine eigene ([Buchungen](rechnungen-umsatzsteuer.md#buchungen)). Trägt sie eine Nummer in deinem [Nummernformat](einrichtung.md#rechnungsnummern) über deinem Zähler, bekommt deine nächste eigene Rechnung eine höhere Nummer; sonst bleibt dein Nummernkreis unberührt.
 
 **Mehrere auf einmal:** Unter **Ausgangsrechnung hochladen** wählst du bis zu 50 PDFs oder ziehst sie auf die Dateiauswahl. Ab zwei Dateien füllst du nichts aus: Sie warten unter **Zu übernehmen**, gebucht ist noch nichts. Eine Liste nennt je Datei die Nummer (nur aus einer E-Rechnung) und was auffällt:
@@ -700,7 +709,7 @@ Offene Rechnungen, die du beim Umzug als offene Posten übernimmst ([Schritt 3](
 - Skonto nur vom ganzen Rechnungsbetrag, höchstens drei Stufen, nur in Euro. Keine Zuschläge auf Belegebene; Abschläge auf Belegebene nur als [Gesamtrabatt](#rabatte).
 - [Kautionen](#kaution): Rückzahlung und Verrechnung mit einem Schaden bucht Haben noch nicht.
 - Höchstens 200 Positionen je Rechnung.
-- Keine Vertrags- und Projektnummer; keine Vorgabe der Bestellnummer am Kontakt; wiederkehrende Rechnungen ohne Bestellnummer, Lieferanschrift und Rabatte. Anhänge einer Vorlage hängst du nur in Haben an, nicht über die REST-API, und in die E-Rechnung kommen sie nur, wenn du das am Entwurf einschaltest.
+- Je Art eine [Referenznummer](#referenznummern) für die ganze Rechnung, keine je Position. Wiederkehrende Rechnungen ohne Lieferanschrift und Rabatte. Anhänge einer Vorlage hängst du nur in Haben an, nicht über die REST-API, und in die E-Rechnung kommen sie nur, wenn du das am Entwurf einschaltest.
 - Das Rechnungsdatum ersetzt keinen Leistungsnachweis, auch wenn bar bei der Leistung bezahlt und die Rechnung später ausgestellt wurde: Trag den Leistungstag vor dem Festschreiben ein (siehe [Vorauszahlung](#vorauszahlung-auf-normale-rechnungen)).
 - Rechnungen gehen per E-Mail über deinen SMTP-Zugang oder über [Microsoft 365](einrichtung-email.md#e-mail-über-microsoft-365), nicht über Peppol oder die Portale öffentlicher Auftraggeber (ZRE, OZG-RE). Über Microsoft 365 gehen Anhänge nur bis 2,5 MB zusammen.
 - Zusätzliche Anhänge nur als PDF, bis 20 MB je Datei und zehn je Rechnung. Viele Mailserver nehmen Mails ab etwa 25 MB nicht mehr an. Eine Auswahl gibt es nur im Formular: Wiederkehrende Rechnungen nehmen am Termin alle mit, die [REST-API](api.md#festschreiben-und-versenden) alle oder keinen; bei der [gemeinsamen Freigabe](#mehrere-entwürfe-gemeinsam-freigeben) mit Versand bleiben Entwürfe mit Anhängen liegen; Mahnungen gehen ohne die Anhänge der Rechnung.

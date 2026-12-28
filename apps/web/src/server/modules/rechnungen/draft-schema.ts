@@ -55,7 +55,7 @@ export const draftSchema = z
     groupedNumbering: z.boolean().default(false),
     /** Anhänge samt Stundennachweis als rechnungsbegründende Unterlagen (BG-24) ins XML der E-Rechnung (#1279) */
     attachmentsInEInvoice: z.boolean().default(false),
-    /** Bestellnummer des Kunden, eigene Auftragsnummer und Lieferschein (BT-13, BT-14, BT-16); leer = keine */
+    /** Referenzen BT-11 bis BT-19 (#389, #688); leer = keine */
     ...referenceFieldsSchema,
     /** Abweichende Lieferanschrift (#913); null = wie die Anschrift des Kunden */
     ...deliveryAddressField,

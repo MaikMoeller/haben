@@ -562,6 +562,42 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       expect((await call(t, "POST", "/rechnungen", draft({ buyerOrderReference: "x".repeat(101) }))).status).toBe(400);
     });
 
+    it("liest und schreibt alle Referenzen nach EN 16931; ein PATCH leert nur genannte (#688)", async () => {
+      const t = await token(["rechnungen:entwuerfe"]);
+      const refs = {
+        ...{ projectReference: "P-4711", contractReference: "RV-7", receivingAdviceReference: "WE-99", tenderReference: "VG-3 Los 2" },
+        ...{ invoicedObjectIdentifier: "DE0001234567", invoicedObjectScheme: "AVE", buyerAccountingReference: "4200" },
+      };
+      const created = await call(t, "POST", "/rechnungen", draft(refs));
+      expect(created.status).toBe(201);
+      const invoice = schemas.invoiceSchema.parse(created.json);
+      expect(invoice).toMatchObject(refs);
+      const patched = await call(t, "PATCH", `/rechnungen/${invoice.id}`, { invoicedObjectIdentifier: "", tenderReference: "VG-4" });
+      expect(patched.json).toMatchObject({ ...refs, tenderReference: "VG-4", invoicedObjectIdentifier: "", invoicedObjectScheme: "" });
+      // Ohne Referenz steht wie bei den drei von #389 ein leerer Text, nicht null
+      expect((await call(t, "POST", "/rechnungen", draft())).json).toMatchObject({ projectReference: "", contractReference: "" });
+      expect((await call(t, "POST", "/rechnungen", draft({ ...refs, invoicedObjectScheme: "Zähler" }))).status).toBe(400);
+      expect((await call(t, "POST", "/rechnungen", draft({ contractReference: "x".repeat(101) }))).status).toBe(400);
+    });
+
+    it("belegt Bestellung und Vertrag vom Kunden vor, eine genannte geht vor, ein neuer Kunde bringt seine mit (#688)", async () => {
+      const t = await token(["rechnungen:entwuerfe", "kontakte:schreiben"]);
+      const kunde = async (name: string, refs: object) => {
+        const response = await call(t, "POST", "/kontakte", { name, ...refs });
+        expect(response.json).toMatchObject(refs);
+        return response.json!.id as string;
+      };
+      const rahmen = await kunde("Rahmen GmbH", { buyerOrderReference: "B-RAHMEN", contractReference: "RV-1" });
+      const anderer = await kunde("Andere GmbH", { buyerOrderReference: "", contractReference: "RV-2" });
+      const vorbelegt = await call(t, "POST", "/rechnungen", draft({ contactId: rahmen }));
+      expect(vorbelegt.json).toMatchObject({ buyerOrderReference: "B-RAHMEN", contractReference: "RV-1" });
+      const abruf = await call(t, "POST", "/rechnungen", draft({ contactId: rahmen, buyerOrderReference: "Abruf 17" }));
+      expect(abruf.json).toMatchObject({ buyerOrderReference: "Abruf 17", contractReference: "RV-1" });
+      expect((await call(t, "POST", "/rechnungen", draft({ contactId: rahmen, buyerOrderReference: "" }))).json).toMatchObject({ buyerOrderReference: "" });
+      const gewechselt = await call(t, "PATCH", `/rechnungen/${abruf.json!.id}`, { contactId: anderer });
+      expect(gewechselt.json).toMatchObject({ buyerOrderReference: "Abruf 17", contractReference: "RV-2" });
+    });
+
     it("liest und schreibt die Artikelnummer einer Position; PATCH ohne lines behält sie (#388)", async () => {
       const t = await token(["rechnungen:entwuerfe"]);
       const line = { description: "Dichtungssatz", itemNumber: "ET-1042", quantity: 3000, unit: "Stk.", unitPrice: 1_250, taxRate: 1900 };

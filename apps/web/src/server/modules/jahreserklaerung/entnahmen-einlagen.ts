@@ -7,13 +7,28 @@ import {
   istEuerSteueranteil,
   type EuerBetriebeZuordnung,
   type Kontenrahmen,
+  type OwnAccountParent,
+  resolveOwnAccount,
 } from "@haben/core";
 import { and, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { loadOwnAccountParents } from "../eigene-konten/index.ts";
 import { loadCompany, wirtschaftsjahrDerFirma } from "../stammdaten/index.ts";
 
+/** Eigene Konten je Kontenrahmen: Nummer → Elternkategorie (#3593) */
+type EigeneKonten = Record<Kontenrahmen, ReadonlyMap<string, OwnAccountParent>>;
+
+const eigeneKonten = async (q: Db | Tx = db): Promise<EigeneKonten> => ({
+  SKR03: await loadOwnAccountParents("SKR03", q),
+  SKR04: await loadOwnAccountParents("SKR04", q),
+});
+
+/** Zeilen auf eigenen Konten so, als stünden sie auf dem Konto ihrer Elternkategorie */
+const aufElternkonten = <Z extends { kontenrahmen: Kontenrahmen; account: string }>(zeilen: readonly Z[], eigene: EigeneKonten): Z[] =>
+  zeilen.map((z) => ({ ...z, account: resolveOwnAccount(z.kontenrahmen, z.account, eigene[z.kontenrahmen]) }));
+
 /** Buchungszeilen auf Privatkonten im Wirtschaftsjahr der Bücher (#2880) */
-function aufPrivatkonten(wj: { von: string; bis: string }) {
+function aufPrivatkonten(wj: { von: string; bis: string }, eigene: EigeneKonten) {
   return and(
     gte(schema.journalEntries.date, wj.von),
     lte(schema.journalEntries.date, wj.bis),
@@ -26,6 +41,7 @@ function aufPrivatkonten(wj: { von: string; bis: string }) {
             ACCOUNTS[kr].spenden,
             STEUER_KONTEN[kr].privatsteuern,
             ACCOUNTS[kr].privateinlagen,
+            ...[...eigene[kr]].flatMap(([account, eltern]) => (eltern === "privatentnahmen" || eltern === "privateinlagen" ? [account] : [])),
           ]),
         ),
       ),
@@ -36,6 +52,7 @@ function aufPrivatkonten(wj: { von: string; bis: string }) {
 /** Entnahmen und Einlagen laut Journal (Privatkonten), je Buchung in deren Kontenrahmen, damit ein Wechsel das Vorjahr nicht verfälscht */
 export async function privateMovements(year: number) {
   const wj = wirtschaftsjahrDerFirma(await loadCompany(), year);
+  const eigene = await eigeneKonten();
   const rows = await db
     .select({
       kontenrahmen: schema.journalEntries.kontenrahmen,
@@ -44,9 +61,9 @@ export async function privateMovements(year: number) {
     })
     .from(schema.journalLines)
     .innerJoin(schema.journalEntries, eq(schema.journalEntries.id, schema.journalLines.entryId))
-    .where(aufPrivatkonten(wj))
+    .where(aufPrivatkonten(wj, eigene))
     .groupBy(schema.journalEntries.kontenrahmen, schema.journalLines.account);
-  return privatbewegungen(rows);
+  return privatbewegungen(aufElternkonten(rows, eigene));
 }
 
 /**
@@ -55,6 +72,7 @@ export async function privateMovements(year: number) {
  */
 export async function privateMovementsJeBetrieb(year: number, zuordnung: EuerBetriebeZuordnung, q: Db | Tx = db) {
   const wj = wirtschaftsjahrDerFirma(await loadCompany(q), year);
+  const eigene = await eigeneKonten(q);
   const e = schema.journalEntries;
   const l = schema.journalLines;
   const zeilen = await q
@@ -69,16 +87,17 @@ export async function privateMovementsJeBetrieb(year: number, zuordnung: EuerBet
     })
     .from(l)
     .innerJoin(e, eq(e.id, l.entryId))
-    .where(aufPrivatkonten(wj));
+    .where(aufPrivatkonten(wj, eigene));
   const kost1JeBuchung = new Map<string, (string | null)[]>();
   const buchungen = [...new Set(zeilen.map((z) => z.entryId))];
   // PostgreSQL nimmt höchstens 65 535 Parameter je Abfrage
   for (const block of Array.from({ length: Math.ceil(buchungen.length / 5000) }, (_, i) => buchungen.slice(i * 5000, (i + 1) * 5000))) {
-    for (const r of await q
+    const buchungszeilen = await q
       .select({ entryId: l.entryId, sourceType: e.sourceType, kontenrahmen: e.kontenrahmen, account: l.account, taxCode: l.taxCode, kost1: l.kost1 })
       .from(l)
       .innerJoin(e, eq(e.id, l.entryId))
-      .where(inArray(l.entryId, block))) {
+      .where(inArray(l.entryId, block));
+    for (const r of aufElternkonten(buchungszeilen, eigene)) {
       // Übrige Zeilen sind die mit Wirkung auf die EÜR und die auf Anlagekonten (privat bezahlte Anlage als Beleg), ohne Steueranteile
       // (sie folgen ihren Nettozeilen); ohne KOST1 gehören sie zum Rückfall-Betrieb.
       // Die Konten der Tages-, Verpflegungs- und Entfernungspauschale haben nur mit der Herkunft der Pauschale eine Zeile.
@@ -89,7 +108,7 @@ export async function privateMovementsJeBetrieb(year: number, zuordnung: EuerBet
     }
   }
   const jeBetrieb = new Map<string, Salden>();
-  for (const z of zeilen) {
+  for (const z of aufElternkonten(zeilen, eigene)) {
     const betrieb = betriebDerPrivatzeile({ kost1: z.kost1, andereKost1: kost1JeBuchung.get(z.entryId) ?? [] }, z, zuordnung);
     jeBetrieb.set(betrieb, [...(jeBetrieb.get(betrieb) ?? []), z]);
   }

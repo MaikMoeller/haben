@@ -10,6 +10,19 @@ import { testDatabaseUrl } from "../test-db.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 const TARGET = "0433_freie_rechnungsintervalle";
+/** Spalten der Referenzen BT-11 bis BT-19 (#688) */
+const REFERENZEN = [
+  "project_reference",
+  "contract_reference",
+  "buyer_order_reference",
+  "seller_order_reference",
+  "receiving_advice_reference",
+  "despatch_advice_reference",
+  "tender_reference",
+  "invoiced_object_identifier",
+  "invoiced_object_scheme",
+  "buyer_accounting_reference",
+];
 
 function migrationsBefore(dir: string) {
   const journal = JSON.parse(readFileSync(join(MIGRATIONS, "meta/_journal.json"), "utf8")) as { entries: { tag: string }[] };
@@ -46,8 +59,8 @@ describe.skipIf(!testDatabaseUrl)("Upgrade für freie Rechnungsintervalle (Postg
             values (${recurrence}, ${customer!.id}, ${recurrence}, '[]'::jsonb, 31, '2027-01-31')`;
         }
       });
-      // Spätere Migrationen ergänzen Spalten ohne Wert für den Altbestand (Markenprofil #245, Ansprechpartner #3465, Laufzeit #4050)
-      const spaeter = ["letterhead_profile_id", "contact_person_id", "min_term_end", "renewal_months", "notice_period", "notice_done_for"];
+      // Spätere Migrationen ergänzen Spalten ohne Wert für den Altbestand (Markenprofil #245, Ansprechpartner #3465, Laufzeit #4050, Referenzen #688)
+      const spaeter = ["letterhead_profile_id", "contact_person_id", "min_term_end", "renewal_months", "notice_period", "notice_done_for", ...REFERENZEN];
       const invoices = () => sql`select to_jsonb(r) - ${spaeter}::text[] as row from recurring_invoices r order by id`;
       const audit = () => sql`select count(*)::int from audit_log where table_name = 'recurring_invoices'`;
       const documentsConstraint = () => sql`select pg_get_constraintdef(oid) from pg_constraint where conname = 'recurring_documents_recurrence'`;

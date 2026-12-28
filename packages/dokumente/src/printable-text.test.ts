@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { printableText } from "./printable-text.ts";
+import { isPrintable, printableText } from "./printable-text.ts";
 
 describe("Text für PDF/A (#3363)", () => {
   it("lässt übliche Zeichen stehen, auch mit Akzent, kyrillisch und griechisch", () => {
@@ -12,6 +12,11 @@ describe("Text für PDF/A (#3363)", () => {
     expect(printableText("Markt 🎄 👨‍👩‍👧 ✅")).toBe("Markt □ □ □");
     expect(printableText("東京 Shop")).toBe("□□ Shop");
     expect(printableText("a\u0007b")).toBe("a b");
+  });
+
+  it("erkennt Text, den PDF/A nicht setzen kann, auch wenn er nur zu lang oder mit Steuerzeichen ist", () => {
+    expect(["RV-2026/17 „Büro“", "RE".repeat(50), "a\u0007b", ""].map(isPrintable)).toEqual([true, true, true, true]);
+    expect(["RV-7 ✅", "東京"].map(isPrintable)).toEqual([false, false]);
   });
 
   it("lässt lange Wörter umbrechen, ohne Zeichen zu verlieren", () => {

@@ -1,14 +1,16 @@
 import { TAX_TREATMENTS } from "@haben/core";
 import type { ReactNode } from "react";
+import { REFERENZ_FELDER, referenzWerte } from "../lib/referenzen.ts";
 import { Accordion, useAbschnitteHalten } from "./Accordion.tsx";
 import { ArbeitskostenField } from "./ArbeitskostenField.tsx";
 import { Field } from "./Field.tsx";
 import type { EuFrage } from "../lib/eu-kunde.ts";
 import { laufzeitKurz } from "../lib/vertragslaufzeit.ts";
 import { type Aufklappen, EinklappAbschnitt } from "./firma/EinklappAbschnitt.tsx";
-import { FORMAT_KURZ, steuerKurz, zahlungKurz } from "./invoice-editor-abschnitte.ts";
+import { bezugKurz, FORMAT_KURZ, steuerKurz, zahlungKurz } from "./invoice-editor-abschnitte.ts";
 import { type AttachmentRow, InvoiceAttachments } from "./InvoiceAttachments.tsx";
 import { InvoiceFormatField } from "./InvoiceFormatField.tsx";
+import { OrderReferenceFields } from "./OrderReferenceFields.tsx";
 import { OutgoingTaxFields } from "./OutgoingTaxFields.tsx";
 import { PaymentMethodField, PaymentTermField } from "./PaymentMethodFields.tsx";
 import { PropertyRetentionField } from "./PropertyRetentionField.tsx";
@@ -21,12 +23,13 @@ import { LAUFZEIT_FELDER, LAUFZEIT_TITEL, VertragslaufzeitFelder } from "./Vertr
 // Anhänge der Rechnungen. Offen oder zu hält RecurringForm
 // (useAbschnitte), damit ein Fehler an einem Feld darin den Abschnitt aufklappt.
 
-export type RecurringAbschnitt = "zahlung" | "steuer" | "format" | "termin" | "laufzeit" | "anhaenge" | "anhaengeNaechste";
+export type RecurringAbschnitt = "zahlung" | "steuer" | "bezug" | "format" | "termin" | "laufzeit" | "anhaenge" | "anhaengeNaechste";
 
 /** Anker-IDs der Überschriften; über sie findet der Fokus den Abschnitt eines Felds mit Fehler */
 export const RECURRING_ABSCHNITT_ID: Record<RecurringAbschnitt, string> = {
   zahlung: "serie-zahlung",
   steuer: "serie-steuer",
+  bezug: "serie-bezug",
   format: "serie-format",
   termin: "serie-termin",
   laufzeit: "serie-laufzeit",
@@ -38,6 +41,7 @@ export const RECURRING_ABSCHNITT_ID: Record<RecurringAbschnitt, string> = {
 export const RECURRING_FELDER: Record<RecurringAbschnitt, RegExp> = {
   zahlung: /^(term|paymentTermDays|paymentMethod)$/,
   steuer: /^(tax|taxTreatment|taxDetails|exemption\w*|propertyRetention|arbeitskosten\w*)$/,
+  bezug: new RegExp(`^(${REFERENZ_FELDER.join("|")})$`),
   format: /^format$/,
   termin: /^(mode|sendByMail|active)$/,
   laufzeit: LAUFZEIT_FELDER,
@@ -72,6 +76,18 @@ export const amTerminWerte = (wahl: AmTermin): Pick<FormState, "mode" | "sendByM
 
 /** Die Anhänge einer gespeicherten Vorlage (#2165): für jede Rechnung oder nur für die nächste */
 export type RecurringAnhaenge = { id: string; dateien: (AttachmentRow & { nextOnly: boolean })[] };
+
+/** Referenznummern (#688), die jede Rechnung der Vorlage trägt */
+function ReferenzAbschnitt({ v, set, aufklappen }: Pick<TeilProps, "v" | "set"> & { aufklappen: Aufklappen & { id: string } }) {
+  const werte = referenzWerte(v);
+  return (
+    <EinklappAbschnitt titel="Referenznummern" kurz={bezugKurz({ ...werte, delivery: false })} ebene={2} {...aufklappen}>
+      <Raster>
+        <OrderReferenceFields value={werte} onChange={set} hideLabel />
+      </Raster>
+    </EinklappAbschnitt>
+  );
+}
 
 export function RecurringAbschnitte(
   props: TeilProps & {
@@ -148,6 +164,7 @@ export function RecurringAbschnitte(
         <PropertyRetentionField checked={v.propertyRetention} onChange={(propertyRetention) => set({ propertyRetention })} />
         <ArbeitskostenField checked={props.arbeitskosten} onChange={props.setArbeitskosten} />
       </EinklappAbschnitt>
+      <ReferenzAbschnitt v={v} set={set} aufklappen={abschnitt("bezug")} />
       <EinklappAbschnitt titel="E-Rechnung" kurz={FORMAT_KURZ[v.format]} ebene={2} {...abschnitt("format")}>
         <InvoiceFormatField value={v.format} onChange={(format) => set({ format })} />
       </EinklappAbschnitt>

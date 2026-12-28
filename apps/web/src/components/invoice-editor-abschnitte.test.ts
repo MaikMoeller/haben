@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { REFERENZ_FELDER, referenzWerte } from "../lib/referenzen.ts";
 import { abschnitteFuerFelder, anhaengeKurz, bezugKurz, dokumentKurz, planKurz, steuerKurz, zahlungKurz } from "./invoice-editor-abschnitte.ts";
 
 const zahlung = { rechnung: true, zahlungsart: "ueberweisung", tage: 14, faellig: "2026-12-25", skonto: false } as const;
 const steuer = { behandlung: "Inland: Regulär (19 %, 7 % oder 0 %)", waehrung: "EUR", kurs: "", grundstueck: false, arbeitskosten: false };
-const bezug = { buyerOrderReference: "", sellerOrderReference: "", despatchAdviceReference: "", delivery: false };
+const bezug = { ...referenzWerte({}), delivery: false };
 
 describe("Eingeklappte Abschnitte im Rechnungs- und Angebotseditor: Überschrift", () => {
   it("nennt bei der Zahlung Weg, Ziel, Fälligkeit und Skonto, mit Komma getrennt", () => {
@@ -40,10 +41,12 @@ describe("Eingeklappte Abschnitte im Rechnungs- und Angebotseditor: Überschrift
     );
   });
 
-  it("nennt Bestellnummer, Auftragsnummer, Lieferschein und Lieferanschrift, wenn gesetzt, ohne Leerzeichen", () => {
+  it("nennt gesetzte Referenzen und die Lieferanschrift ohne Leerzeichen, in der Reihenfolge des PDFs", () => {
     expect(bezugKurz(bezug)).toBe("");
-    expect(bezugKurz({ buyerOrderReference: " 4500012345 ", sellerOrderReference: "AN-2026-001", despatchAdviceReference: "LS-9", delivery: true })).toBe(
-      "Bestellnr. 4500012345, Auftragsnr. AN-2026-001, Lieferschein LS-9, Lieferanschrift",
+    const drei = referenzWerte({ despatchAdviceReference: "LS-9", sellerOrderReference: "AN-2026-001", buyerOrderReference: " 4500012345 " });
+    expect(bezugKurz({ ...drei, delivery: true })).toBe("Bestellnr. 4500012345, Auftragsnr. AN-2026-001, Lieferschein LS-9, Lieferanschrift");
+    expect(bezugKurz({ ...bezug, contractReference: "RV-7", invoicedObjectIdentifier: "DE-0815", invoicedObjectScheme: "AVE" })).toBe(
+      "Vertrag RV-7, Abrechnungsobjekt DE-0815",
     );
     expect(bezugKurz({ ...bezug, buyerOrderReference: "   " })).toBe("");
   });
@@ -89,15 +92,7 @@ describe("Fehlerfeld → Abschnitt", () => {
         "factoringNotice",
       ],
       steuer: ["tax", "taxTreatment", "exemption", "exemptionReason", "currency", "exchangeRate", "exchangeRateDate", "propertyRetention"],
-      bezug: [
-        "buyerOrderReference",
-        "sellerOrderReference",
-        "despatchAdviceReference",
-        "deliveryAddress",
-        "deliveryName",
-        "deliveryOrt",
-        "deliveryGespeichert",
-      ],
+      bezug: [...REFERENZ_FELDER, "deliveryAddress", "deliveryName", "deliveryOrt", "deliveryGespeichert"],
       dokument: ["variant", "advanceType", "format", "attachmentsInEInvoice", "language"],
       plan: ["plan", "paymentPlan", "paymentPlanInConfirmation"],
       rabatt: ["discount"],

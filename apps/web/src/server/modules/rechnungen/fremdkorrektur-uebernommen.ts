@@ -16,6 +16,7 @@ import { fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsyst
 import { InvoiceError } from "./invoice-error.ts";
 import { correctionBasis } from "./invoice-taxes.ts";
 import { getInvoice, type Invoice } from "./invoices.ts";
+import { referenceColumns } from "./order-references.ts";
 import { bookTakenOverInvoice, createTakenOverInvoice, postForeignInvoice, type TakenOverInvoice } from "./rechnung-uebernehmen.ts";
 import { versteuerungIssues } from "./versteuerung-pruefung.ts";
 
@@ -158,12 +159,8 @@ export async function bereiteKorrekturVor(
     exemptionReason: original.exemptionReason,
     taxDetails: original.taxDetails,
     note: `Korrektur der ${wort} ${original.number} aus dem Fremdsystem übernommen; das PDF ist das Original.`,
-    // Dieselbe Bestellung wie die Rechnung, wie bei der Korrektur in Haben; der Verwendungszweck gehört zur Zahlung der Rechnung (#2554)
-    referenzen: {
-      buyerOrderReference: original.buyerOrderReference,
-      sellerOrderReference: original.sellerOrderReference,
-      paymentReference: "",
-    },
+    // Dieselben Referenzen wie die Rechnung, wie bei der Korrektur in Haben; der Verwendungszweck gehört zur Zahlung der Rechnung (#2554)
+    referenzen: { ...referenceColumns(original), paymentReference: "" },
     priceMode,
     totals,
     lines: lines.map((line) => ({ ...line, ...kostenstellen })),

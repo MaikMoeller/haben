@@ -9,6 +9,11 @@ import {
   ownAccountParentInfo,
   ownAccountParents,
   ownAccountProblem,
+  type Rechtsform,
+  ZINS_PRIVAT_ELTERN,
+  zinsPrivatEltern,
+  zinsPrivatNummernText,
+  istZinsPrivatEltern,
 } from "@haben/core";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
@@ -18,9 +23,10 @@ import { UserError } from "../../errors.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 
 /**
- * Eigene Sachkonten (#270, #1281): ein Aufwands- oder Erlöskonto mit eigener Nummer und eigenem Namen, das für Steuer, EÜR und
- * E-Bilanz wie seine Elternkategorie zählt, bei Erlösen eines der eingebauten Ertragskonten (ERTRAG_ELTERN). Angelegt wird im Kontenrahmen der Firma. Nummer und Elternkategorie sind danach
- * fest (Trigger, drizzle/0211); archivierte Konten bleiben für bestehende Buchungen auflösbar.
+ * Eigene Sachkonten (#270, #1281, #3593): ein Konto mit eigener Nummer und eigenem Namen, das für Steuer, EÜR und E-Bilanz wie seine
+ * Elternkategorie zählt: eine Ausgabekategorie oder eines der eingebauten Ertrags-, Zins- und Privatkonten (ERTRAG_ELTERN,
+ * ZINS_PRIVAT_ELTERN). Angelegt wird im Kontenrahmen der Firma. Nummer und Elternkategorie sind danach fest (Trigger, drizzle/0211);
+ * archivierte Konten bleiben für bestehende Buchungen auflösbar.
  */
 
 export class OwnAccountError extends UserError {}
@@ -48,6 +54,12 @@ const columns = {
   parentCategory: schema.ownAccounts.parentCategory,
   archivedAt: schema.ownAccounts.archivedAt,
 };
+
+/** Ein eigenes Konto aufgelöst: ID für den Vorschlagsweg, Nummer, Elternkategorie und Name für Anzeige und Buchung */
+export async function loadOwnAccount(q: Db | Tx, id: string): Promise<OwnAccount | null> {
+  const [konto] = await q.select(columns).from(schema.ownAccounts).where(eq(schema.ownAccounts.id, id));
+  return (konto as OwnAccount | undefined) ?? null;
+}
 
 /** Alle eigenen Konten, die aktiven zuerst, dann nach Nummer */
 export async function listOwnAccounts(): Promise<OwnAccount[]> {
@@ -98,11 +110,19 @@ async function imJournalGebucht(q: Db | Tx, kontenrahmen: Kontenrahmen, account:
   return gebucht !== undefined;
 }
 
+/** Privatkonten nur, wo die Rechtsform sie hat; eine Einstellungsdatei bringt ihre Rechtsform selbst mit und wird nicht geprüft */
+function rechtsformProblem(parent: OwnAccountParent, rechtsform: Rechtsform): string | null {
+  if (!istZinsPrivatEltern(parent) || zinsPrivatEltern(rechtsform).includes(parent)) return null;
+  return "Eigene Privatkonten gibt es nur im Einzelunternehmen.";
+}
+
 export async function createOwnAccount(actor: string, input: OwnAccountInput): Promise<string> {
   const company = await loadCompany();
   const kontenrahmen = company.kontenrahmen;
   const name = input.name.trim();
-  const problem = ownAccountProblem({ kontenrahmen, account: input.account, name, parentCategory: input.parentCategory });
+  const problem =
+    ownAccountProblem({ kontenrahmen, account: input.account, name, parentCategory: input.parentCategory }) ??
+    rechtsformProblem(input.parentCategory, company.rechtsform);
   if (problem) throw new OwnAccountError(problem);
   const id = await withActor(actor, async (tx) => {
     // Gleichzeitiges Anlegen derselben Nummer: der Zweite wartet und sieht das Konto, statt am Unique-Index zu scheitern
@@ -257,6 +277,13 @@ export async function deleteOwnAccount(actor: string, id: string): Promise<void>
     }
     const [position] = await tx.select({ id: schema.invoiceLines.id }).from(schema.invoiceLines).where(eq(schema.invoiceLines.ownAccountId, id)).limit(1);
     if (position) throw new OwnAccountError(`Das Konto ${konto.account} steht an einer Rechnungsposition; es lässt sich nur archivieren.`);
+    const [darlehen] = await tx
+      .select({ name: schema.loans.name })
+      .from(schema.loans)
+      .where(eq(schema.loans.interestOwnAccountId, id))
+      .orderBy(asc(schema.loans.name))
+      .limit(1);
+    if (darlehen) throw new OwnAccountError(`Das Konto ${konto.account} ist Zinskonto des Darlehens „${darlehen.name}“; es lässt sich nur archivieren.`);
     if (await imJournalGebucht(tx, konto.kontenrahmen, konto.account)) {
       throw new OwnAccountError(`Auf ${konto.account} ist im Journal schon gebucht; das Konto lässt sich nur archivieren.`);
     }
@@ -264,6 +291,9 @@ export async function deleteOwnAccount(actor: string, id: string): Promise<void>
   });
   await refreshOwnAccountNames();
 }
+
+/** Überschriften der Auswahl „Elternkategorie“ */
+export type OwnAccountGruppe = "ausgaben" | "ertraege" | "zinsPrivat";
 
 /** Die eigenen Konten des Kontenrahmens der Firma mit den Elternkategorien, die für ein neues Konto zur Wahl stehen (Einstellungen, Beleg) */
 export async function ownAccountsOverview() {
@@ -278,19 +308,25 @@ export async function ownAccountsOverview() {
       parentLabel: ownAccountParentInfo(a.parentCategory)?.label ?? a.parentCategory,
       archived: a.archivedAt !== null,
     }));
-  const { kontenrahmen } = company;
-  const parents: { value: OwnAccountParent; label: string; ertrag: boolean; nummern: string }[] = [
+  const { kontenrahmen, rechtsform } = company;
+  const parents: { value: OwnAccountParent; label: string; gruppe: OwnAccountGruppe; nummern: string }[] = [
     ...ownAccountParents(kontenrahmen).map((value) => ({
       value,
       label: EXPENSE_CATEGORIES[value].label,
-      ertrag: false,
+      gruppe: "ausgaben" as const,
       nummern: `Die Nummer liegt im Bereich von ${EXPENSE_CATEGORIES[value][kontenrahmen]}.`,
     })),
     ...(Object.keys(ERTRAG_ELTERN) as ErtragEltern[]).map((value) => ({
       value,
       label: ERTRAG_ELTERN[value].label,
-      ertrag: true,
+      gruppe: "ertraege" as const,
       nummern: `Es passen ${ertragNummernText(kontenrahmen, value)}.`,
+    })),
+    ...zinsPrivatEltern(rechtsform).map((value) => ({
+      value,
+      label: ZINS_PRIVAT_ELTERN[value].label,
+      gruppe: "zinsPrivat" as const,
+      nummern: `Es passen ${zinsPrivatNummernText(kontenrahmen, value)}.`,
     })),
   ];
   return { kontenrahmen, accounts, parents };

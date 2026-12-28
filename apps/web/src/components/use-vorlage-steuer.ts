@@ -3,19 +3,21 @@ import { type Dispatch, type SetStateAction, useState } from "react";
 import { linesInLanguage } from "../lib/editor-lines.ts";
 import { euFrage, nurEuKundeGeaendert, ohneEuKunde } from "../lib/eu-kunde.ts";
 import { steuerBeiKundenwechsel, vorgewaehlterAnsprechpartner } from "../lib/invoice.ts";
+import { type KontaktReferenzQuelle, referenzenNachKundenwechsel } from "../lib/referenzen.ts";
 import type { ContactPersonOption } from "./ContactPersonField.tsx";
 import { steuerVorgabeHinweis } from "./ContactSteuerVorgabe.tsx";
 import type { FormState } from "./RecurringFormParts.tsx";
 import type { LineState } from "./RecurringLines.tsx";
 
 /** Was eine Vorlage vom Kunden übernimmt, dazu sein Land für die Frage nach Privatkunden im EU-Ausland (#3656) */
-export type VorlageVorgaben = Partial<KontaktSteuer> & {
-  paymentTermDays?: number | null;
-  language?: "de" | "en" | undefined;
-  land?: string | undefined;
-  plz?: string | undefined;
-  vatTerritory?: VatTerritory | null | undefined;
-};
+export type VorlageVorgaben = Partial<KontaktSteuer> &
+  KontaktReferenzQuelle & {
+    paymentTermDays?: number | null;
+    language?: "de" | "en" | undefined;
+    land?: string | undefined;
+    plz?: string | undefined;
+    vatTerritory?: VatTerritory | null | undefined;
+  };
 
 /** Frage nach Privatkunden im EU-Ausland (#3656) für den Kunden einer Vorlage; null = keine Frage */
 const vorlageEuFrage = (
@@ -47,10 +49,12 @@ export const vorlageZuTun = (
  * Zahlungsziel sie festhält. Das Skonto wählt erst jede erzeugte Rechnung (runOne in rechnungen/recurring.ts), ebenso die
  * Sprache: `language` ist die des Kunden, und Positionen aus dem Katalog wechseln mit ihr (#2150, #3826).
  * Der Ansprechpartner gehört zum Kunden und wechselt deshalb immer mit, auch in einer gespeicherten Vorlage (#3465), mit der
- * Vorauswahl wie in Rechnung und Angebot (vorgewaehlterAnsprechpartner)
+ * Vorauswahl wie in Rechnung und Angebot (vorgewaehlterAnsprechpartner). Ebenso Bestellung und Vertrag (#688), solange dort
+ * nichts oder die Vorgabe des bisherigen Kunden steht
  */
 export function useVorlageSteuer({
   gespeichert,
+  gespeicherterKunde,
   contacts,
   contactPersons,
   articles,
@@ -63,6 +67,8 @@ export function useVorlageSteuer({
 }: {
   /** Die Vorlage hat schon einen Kunden, ist also gespeichert */
   gespeichert: boolean;
+  /** Ihr Kunde mit seinen Vorgaben für Bestellung und Vertrag: Archiviert fehlt er in `contacts` */
+  gespeicherterKunde?: ({ id: string } & KontaktReferenzQuelle) | undefined;
   contacts: readonly ({ id: string } & VorlageVorgaben)[];
   contactPersons: readonly ContactPersonOption[];
   articles: Parameters<typeof linesInLanguage>[1];
@@ -78,7 +84,7 @@ export function useVorlageSteuer({
   const [steuerFest, setSteuerFest] = useState(gespeichert);
   const [zielFest, setZielFest] = useState(gespeichert);
   /** Der zuletzt gewählte Kunde: Gerade angelegt steht er erst nach dem Neuladen in `contacts`, danach gilt sein Stand dort */
-  const [gewaehlt, setGewaehlt] = useState<VorlageVorgaben | undefined>(undefined);
+  const [gewaehlt, setGewaehlt] = useState<VorlageVorgaben | undefined>(gespeicherterKunde);
   const kunde = contacts.find((c) => c.id === v.contactId) ?? gewaehlt;
   const language = kunde?.language ?? "de";
   const euKunde = vorlageEuFrage(kunde, v, kleinunternehmer);
@@ -99,7 +105,12 @@ export function useVorlageSteuer({
     setGewaehlt(chosen);
     const firma = { paymentTermDays: firmenZahlungsziel, skonto: [] };
     const ziel = zielFest ? {} : { paymentTermDays: String(zahlungsVorgabe(firma, { ...chosen, skonto: null }).paymentTermDays) };
-    const neu = { contactId, contactPersonId: vorgewaehlterAnsprechpartner(contactPersons, contactId), ...ziel };
+    const neu = {
+      contactId,
+      contactPersonId: vorgewaehlterAnsprechpartner(contactPersons, contactId),
+      ...referenzenNachKundenwechsel(v, kunde, chosen),
+      ...ziel,
+    };
     // Die Sätze der Positionen bleiben: 0 % setzt erst das Lesen (parseLine), danach gilt wieder der Satz des Artikels
     const { lines: _lines, ...vorgabe } = steuerBeiKundenwechsel(chosen, kleinunternehmer, v.taxTreatment, []);
     const steuer = steuerFest ? { taxTreatment: v.taxTreatment, taxDetails: ohneEuKunde(v.taxDetails) } : vorgabe;

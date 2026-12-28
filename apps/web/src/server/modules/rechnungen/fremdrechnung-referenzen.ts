@@ -1,5 +1,6 @@
-import type { IncomingInvoice } from "@haben/dokumente";
+import { type IncomingInvoice, isPrintable } from "@haben/dokumente";
 import { z } from "zod";
+import { referenceColumns, referenceFieldsSchema, type ReferenceColumns } from "./order-references.ts";
 
 /*
  * Bestellnummer (BT-13), Auftragsnummer (BT-14) und Verwendungszweck (BT-83) einer Rechnung aus einem Fremdsystem (#2554).
@@ -50,6 +51,31 @@ export function referenzenDerDatei(invoice: Pick<IncomingInvoice, keyof FremdRef
     sellerOrderReference: invoice.sellerOrderReference?.trim() ?? "",
     paymentReference: invoice.paymentReference?.trim() ?? "",
   };
+}
+
+const WEITERE = [
+  "projectReference",
+  "contractReference",
+  "receivingAdviceReference",
+  "despatchAdviceReference",
+  "tenderReference",
+  "invoicedObjectIdentifier",
+  "invoicedObjectScheme",
+  "buyerAccountingReference",
+] as const;
+
+/**
+ * Die Referenzen BT-11 bis BT-19 der E-Rechnung (#688), Bestellung und Auftrag leer: Die setzt der Aufrufer. Die übrigen stehen nicht im Formular; was die eigenen Felder nicht
+ * annähmen (zu lang, unbekanntes Schema), bleibt deshalb nur in der Datei, statt die Übernahme aufzuhalten. Ebenso eine
+ * Nummer mit einem Zeichen, das der Beleg nicht setzen kann: Storno und Korrektur trügen sie weiter und ließen sich nie
+ * festschreiben.
+ */
+export function weitereReferenzenDerDatei(invoice: Pick<IncomingInvoice, (typeof WEITERE)[number]>): ReferenceColumns {
+  const annehmbar = (feld: (typeof WEITERE)[number]) => {
+    const { data = "" } = referenceFieldsSchema[feld].safeParse(invoice[feld]);
+    return isPrintable(data) ? data : "";
+  };
+  return referenceColumns(Object.fromEntries(WEITERE.map((feld) => [feld, annehmbar(feld)])));
 }
 
 /**

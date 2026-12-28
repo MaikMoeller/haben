@@ -327,7 +327,7 @@ Hardware wird als geringwertiges Wirtschaftsgut voll im Jahr der Zahlung abgezog
 
 ### Eigene Konten
 
-Die Konten der Kategorien reichen nicht immer: Wer Software, Fahrzeuge oder Umsatzarten in der Buchführung getrennt sehen will, legt unter **Einstellungen › Eigene Konten** ein eigenes Konto an, etwa „4999 Software: Entwicklung“ oder „8410 Erlöse Workshops“. Für Erlöse gelten [andere Elternkategorien und Nummern](#eigene-erlöskonten).
+Die Konten der Kategorien reichen nicht immer: Wer Software, Fahrzeuge oder Umsatzarten in der Buchführung getrennt sehen will, legt unter **Einstellungen › Eigene Konten** ein eigenes Konto an, etwa „4999 Software: Entwicklung“ oder „8410 Erlöse Workshops“. Für [Erlöse](#eigene-erlöskonten) sowie [Zinsen und Privat](#eigene-zins--und-privatkonten) gelten andere Elternkategorien und Nummern.
 
 | Angabe | Bedeutung |
 | --- | --- |
@@ -339,7 +339,7 @@ Haben lehnt eine Nummer ab, die es selbst belegt (Konten der Kategorien, Bank, E
 
 Eine Nummer, die Haben nur für die Hinzurechnung der Gewerbesteuer und die E-Bilanz kennt, geht unter einer Elternkategorie, wenn sie in Hinzurechnung, E-Bilanz und BWA genauso zählt wie deren Konto: etwa SKR03 4810 bzw. SKR04 6498 „Mietleasing bewegliche Wirtschaftsgüter für technische Anlagen und Maschinen“ unter „Leasing für Geräte“, nicht aber unter „Kfz: Leasing“, das in der BWA bei den Fahrzeugkosten steht. Dasselbe gilt für die [Unterkonten der Hinzurechnung](gmbh-abschluss.md#körperschaft--und-gewerbesteuer-gmbh-und-ug): SKR03 4571 bzw. SKR04 6561 geht unter „Kfz: Leasing“, etwa ein Konto je Fahrzeug, unter „Kfz: Laden, Tanken, Wartung“ lehnt Haben es ab.
 
-Nummer und Elternkategorie lassen sich nach dem Anlegen nicht mehr ändern; bei einem Tippfehler das Konto löschen und neu anlegen. **Archivieren** nimmt das Konto aus der Auswahl; Belege und Dauerbelege darauf behalten es. **Löschen** geht nur, solange kein Beleg, kein Dauerbeleg, keine Rechnungsposition, keine Bankzuordnung und keine Buchung darauf zeigt.
+Nummer und Elternkategorie lassen sich nach dem Anlegen nicht mehr ändern; bei einem Tippfehler das Konto löschen und neu anlegen. **Archivieren** nimmt das Konto aus der Auswahl; Belege, Dauerbelege, Rechnungen und Darlehen darauf behalten es. **Löschen** geht nur, solange kein Beleg, kein Dauerbeleg, keine Rechnungsposition, kein Darlehen, keine Bankzuordnung und keine Buchung darauf zeigt.
 
 Im [Bankabgleich](bank.md#auf-eine-kategorie-buchen) wählst du ein eigenes Konto im Feld **Eigenes Konto**, wenn du eine Ausgabe oder Einnahme ohne Beleg direkt auf eine Kategorie buchst. Am Beleg steht ein eigenes Konto in der Auswahl der Kategorie einer Position direkt unter seiner Kategorie; wählst du die Kategorie selbst, gilt ihr Konto. Gebucht wird dann auf die Nummer des eigenen Kontos, Betrag, Steuer und Gegenbuchung bleiben wie bei der Kategorie.
 
@@ -367,6 +367,25 @@ Andere Nummern lehnt Haben ab, weil DATEV sie anders auslegt: Zu 19 %, 7 % und s
 - **Storno und Korrektur:** Ein Storno bucht auf dieselben Konten zurück. An einer Korrektur und an der Kopie einer Rechnung steht das Konto der ursprünglichen Position; ein archiviertes übernimmt die Kopie nicht. Nach einem Wechsel des Kontenrahmens bucht ein Storno auf das Standardkonto, auch das Aufheben einer direkten Buchung im Bankabgleich. Beim [Rechnungsaustausch](rechnungen-korrigieren.md#rechnung-für-dieselbe-leistung-austauschen) bleibt es fest.
 - **Ohne eigenes Konto:** Nullsteuersatz, § 13b, Leistungen ins Drittland, Ausfuhr, innergemeinschaftliche Lieferung und Steuerbefreiungen mit Vorsteuerabzug: Für sie führt DATEV die Kennzahl der Voranmeldung nur an einem bestimmten Konto; auf einer eigenen Nummer fehlte sie im Import der Steuerberatung. Ebenso nicht: andere nicht steuerbare Umsätze und der [Verkauf aus dem Anlagevermögen](rechnungen-umsatzsteuer.md#verkauf-aus-dem-anlagevermögen).
 - **Noch nicht möglich:** eigene Erlöskonten in Angeboten, Serienrechnungen, Bareinnahmen und über die REST-API.
+
+#### Eigene Zins- und Privatkonten
+
+Damit trennst du etwa die Zinsen je Bank oder das Haushaltsgeld von den übrigen Entnahmen. In EÜR, BWA, Bilanz und Gewerbesteuer zählt das Konto wie seine Elternkategorie, bei den Entnahmen und Einlagen der Anlage EÜR auch.
+
+| Elternkategorie | SKR03 | SKR04 | Wo du es wählst |
+| --- | --- | --- | --- |
+| Zinsen für kurzfristige Verbindlichkeiten | 2100 bis 2101, 2118 | 7300 bis 7301, 7318 | [Darlehen](bank-steuern-darlehen.md#darlehen) für den laufenden Betrieb mit Restlaufzeit bis 1 Jahr, Bank: Verzugszinsen an Lieferanten |
+| Zinsen für langfristige Verbindlichkeiten | 2100 bis 2101, 2121 bis 2122 | 7300 bis 7301, 7321 bis 7322 | übrige Darlehen für den laufenden Betrieb, auch ohne Angabe der Restlaufzeit |
+| Zinserträge | 2651 bis 2652, 2680 bis 2681 | 7101 bis 7102, 7110 bis 7114, 7120 bis 7128 | Bank: Zinserträge |
+| Privatentnahmen | 1801 bis 1809 | 2101 bis 2129 | Bank: Privat, bei einem Ausgang |
+| Privateinlagen | 1891 bis 1899 | 2181 bis 2199 | Bank: Privat, bei einem Eingang |
+
+Die Nummern stammen aus dem DATEV-Kontenrahmen SKR03 und SKR04 für 2026 (Art.-Nr. 11174 und 11175). Andere lehnt Haben ab, weil DATEV sie anders auslegt.
+
+- **Eigene Privatkonten** gibt es nur im Einzelunternehmen. In der GbR trennt Haben Entnahmen und Einlagen [je Gesellschafter](gbr-kapitalkonten.md), GmbH und UG haben kein Privat.
+- **Zinsen zur Finanzierung von Anlagevermögen** (2126 bzw. 7326) haben kein eigenes Konto: Sie stehen in einer eigenen Zeile der Anlage EÜR, und auf einer anderen Nummer landeten sie bei der Steuerberatung unter den übrigen Schuldzinsen.
+- **Nach einem Wechsel des Kontenrahmens** bucht Haben auf das eingebaute Konto, auch beim Aufheben einer älteren Buchung.
+- **Noch nicht möglich:** eigene Privatkonten für den Privatanteil an Belegen, für privat bezahlte Belege, Pauschalen, die private Nutzung und Entnahme von Anlagen, in der Kasse, für Spenden, private Steuern und Erstattungszinsen nach § 233a AO sowie auf einem privaten Bankkonto.
 
 ### Kostenstellen
 

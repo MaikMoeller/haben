@@ -6,10 +6,10 @@ import { aufgeklappt } from "./warten.ts";
  * mit Summen und Gesamtrabatt. Was eine Vorgabe hat, steht in einer Karte unter den Positionen eingeklappt:
  * - „Zahlung“: Zahlungsziel, Zahlungsart, Zahlungskonto und Skonto; im Angebot nur mit mehreren Bankverbindungen (Zahlungskonto)
  * - „Steuer und Währung“ (Storno und Korrektur: „Steuer“): Umsatzsteuer, Befreiung, Währung und Kurs, Aufbewahrungshinweis, § 35a EStG
- * - „Bestellung und Lieferung“: Bestell-, Auftrags- und Lieferscheinnummer, Lieferanschrift
+ * - „Bestellung und Lieferung“: Referenznummern (BT-11 bis BT-19), Lieferanschrift
  * - „Rechnungsart, E-Rechnung und Sprache“ (Angebot: „Sprache“): Rechnungsart, E-Rechnungsformat, Anhänge in die E-Rechnung, Sprache
  * In derselben Karte (Accordion) „Zahlungsplan“ (Angebot) nach „Zahlung“, zuletzt „Anhänge“ (gespeicherter Entwurf).
- * Die Serie hat „Zahlung“, „Steuer“, „E-Rechnung“, „Am Termin“ und „Laufzeit und Kündigung“, gespeichert dazu „Anhänge an jeder Rechnung“ und
+ * Die Serie hat „Zahlung“, „Steuer“, „Referenznummern“, „E-Rechnung“, „Am Termin“ und „Laufzeit und Kündigung“, gespeichert dazu „Anhänge an jeder Rechnung“ und
  * „Anhänge an der nächsten Rechnung“, die Auftragsbestätigung „Bestellung“, der Dauerbeleg
  * „Laufzeit und Kündigung“, „USt-IdNr. des Lieferanten“ und „Notiz“.
  */
@@ -30,6 +30,9 @@ export async function editorAbschnittOeffnen(page: Page, name: string): Promise<
 
 /** Die Zeile eines eingeklappten Abschnitts mit Überschrift und Kurztext des Gesetzten, etwa „Überweisung, 14 Tage, fällig …“ */
 export const editorAbschnittKopf = (page: Page, name: string): Locator => page.getByRole("region", { name, exact: true }).locator(":scope > details > summary");
+
+/** Die Nummer einer Referenz (OrderReferenceFields), `art` wie in der Auswahl davor, etwa „Vertrag“ */
+export const referenzFeld = (bereich: Page | Locator, art: string): Locator => bereich.getByLabel(`Nummer zu ${art}`, { exact: true });
 
 /** Netto- oder Bruttopreise über den Schalter „Preise der Positionen“ im Kopf der Positionen (nur, wenn Umsatzsteuer ausgewiesen wird) */
 export async function preiseWaehlen(page: Page, preise: "Netto" | "Brutto"): Promise<void> {

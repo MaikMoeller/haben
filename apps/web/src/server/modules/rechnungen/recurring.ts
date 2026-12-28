@@ -10,10 +10,13 @@ import {
 import { asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { ohneEuKunde } from "../../../lib/eu-kunde.ts";
+import { REFERENZ_FELDER } from "../../../lib/referenzen.ts";
 import { withActor } from "../../db/actor.ts";
 import { laufzeitSpalten } from "../../../lib/vertragslaufzeit-eingabe.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { hatKostenstellenwahl, pruefeVorlagenKostenstellen } from "./recurring-cost-centers.ts";
+import { savedReferences } from "./order-references.ts";
+import { referenzenFuerNeuenKunden } from "./kontakt-referenzen.ts";
 import { pflichtfeldIssues } from "./pflichtfeld-pruefung.ts";
 import { recurringInputSchema, type recurringPatchSchema, type RecurringInput } from "./recurring-schema.ts";
 import { contactPersonProblem, contactRoleProblem, markenprofilProblem } from "../stammdaten/index.ts";
@@ -58,6 +61,7 @@ function values(raw: RecurringInput) {
   return {
     ...input,
     ...laufzeitSpalten(laufzeit),
+    ...savedReferences(input),
     ...outgoingTaxColumns(input),
     priceMode: effectivePriceMode(input),
     sendByMail: input.mode === "festschreiben" && input.sendByMail,
@@ -150,7 +154,7 @@ export async function updateRecurring(actor: string, id: string, input: Recurrin
 }
 
 export function patchPausedRecurring(actor: string, id: string, input: z.output<typeof recurringPatchSchema>) {
-  return saveRecurringUpdate(actor, id, (previous) => {
+  return saveRecurringUpdate(actor, id, async (previous, tx) => {
     if (previous.active) throw new RecurringConflict("Aktivierte Vorlagen lassen sich nur in Haben ändern.");
     if (input.lines && hatKostenstellenwahl(previous.lines)) {
       throw new RecurringError("Die REST-API überträgt keine Kostenstellen. Bearbeite die Positionen dieser Vorlage in Haben.");
@@ -161,11 +165,14 @@ export function patchPausedRecurring(actor: string, id: string, input: z.output<
     const taxChanged = input.taxTreatment !== undefined || input.taxDetails !== undefined || input.exemptionReason !== undefined;
     const contactId = input.contactId?.toLowerCase();
     const neuerKunde = contactId !== undefined && contactId !== previous.contactId;
-    const patched = { ...previous, ...(neuerKunde ? { taxDetails: ohneEuKunde(previous.taxDetails) } : {}), ...input };
+    // Mit dem Kunden wechseln seine Vorgaben für Bestellung und Vertrag (#688); eine genannte Referenz geht vor
+    const vomKunden = neuerKunde ? { ...(await referenzenFuerNeuenKunden(previous, contactId, tx)), taxDetails: ohneEuKunde(previous.taxDetails) } : {};
+    const patched = { ...previous, ...vomKunden, ...input };
     if (input.nextDate !== undefined || input.recurrence !== undefined || input.servicePeriod !== undefined) checkCalendar(patched);
     if (input.nextDate !== undefined || input.paymentTermDays !== undefined) checkDueDate(patched);
     return {
       ...input,
+      ...(neuerKunde || REFERENZ_FELDER.some((feld) => input[feld] !== undefined) ? savedReferences(patched) : {}),
       ...(taxChanged || neuerKunde ? outgoingTaxColumns(patched) : {}),
       ...(input.priceMode !== undefined || input.taxTreatment !== undefined ? { priceMode: effectivePriceMode(patched) } : {}),
       ...(contactId !== undefined ? { contactId } : {}),
@@ -175,11 +182,13 @@ export function patchPausedRecurring(actor: string, id: string, input: z.output<
   });
 }
 
-async function saveRecurringUpdate(actor: string, id: string, changes: (previous: RecurringInvoice) => Partial<typeof schema.recurringInvoices.$inferInsert>) {
+type VorlagenAenderung = Partial<typeof schema.recurringInvoices.$inferInsert>;
+
+async function saveRecurringUpdate(actor: string, id: string, changes: (previous: RecurringInvoice, tx: Tx) => VorlagenAenderung | Promise<VorlagenAenderung>) {
   return withActor(actor, async (tx) => {
     const [previous] = await tx.select().from(schema.recurringInvoices).where(eq(schema.recurringInvoices.id, id)).for("update");
     if (!previous) return null;
-    const row = changes(previous);
+    const row = await changes(previous, tx);
     if (Object.keys(row).length === 0) return previous;
     // Nur ein neuer Kunde wird geprüft: ein Kontakt, der inzwischen kein Kunde mehr ist, bleibt an der Vorlage
     if (row.contactId !== undefined && row.contactId !== previous.contactId) await checkCustomer(tx, row.contactId);

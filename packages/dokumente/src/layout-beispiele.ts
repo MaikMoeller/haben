@@ -4,7 +4,7 @@ import { TEXTS } from "./i18n.ts";
 import { confirmationPdfData, deliveryNotePdfData } from "./order.ts";
 import { asDraft, pdfData, templateInputs } from "./pdf.ts";
 import { quotePdfData } from "./quote.ts";
-import { gmbhSeller, publicBuyer, sampleBuyer, sampleDocument, sampleSeller } from "./samples.ts";
+import { ALLE_REFERENZEN, gmbhSeller, publicBuyer, sampleBuyer, sampleDocument, sampleSeller } from "./samples.ts";
 import type { InvoiceDocument, Letterhead } from "./types.ts";
 
 /*
@@ -47,21 +47,6 @@ const viele = Array.from({ length: 40 }, (_, i) => ({
   unitPrice: 9500,
   taxRate: (i % 4 === 0 ? 700 : 1900) as 700 | 1900,
 }));
-
-/**
- * Referenzen nach EN 16931, die Haben noch nicht erfasst (#688): als weitere Referenzen im Infoblock, so wie sie dann kommen.
- * Ein Layout muss jede Länge des Infoblocks vertragen; das Beispiel mit allen Referenzen hat damit 15 Zeilen.
- */
-const WEITERE_REFERENZEN = [
-  { group: "referenz" as const, label: "Vertrag", value: "RV-2026-17" },
-  { group: "referenz" as const, label: "Projekt", value: "P-0815 Rathaus-Netz" },
-  { group: "referenz" as const, label: "Ausschreibung / Los", value: "VG-2026-04 / Los 2" },
-  { group: "referenz" as const, label: "Wareneingang", value: "WE-77812" },
-  { group: "referenz" as const, label: "Abrechnungsobjekt", value: "Zähler 1ESY1160" },
-  { group: "referenz" as const, label: "Buchungsreferenz", value: "KST 4711" },
-];
-
-const mitWeiterenReferenzen = <T extends { meta: object[] }>(daten: T): T => ({ ...daten, meta: [...daten.meta, ...WEITERE_REFERENZEN] });
 
 /** Überschriften, ein Paket ohne Einzelpreise mit einer Textzeile (#1210) und seiner Zwischensumme (#2084) */
 function paketMitGliederung() {
@@ -144,13 +129,13 @@ export function layoutBeispiele(): LayoutBeispiel[] {
   // Fantasiename mit dem Inhaber als Namenszusatz (#1361)
   const mitInhaber = { ...sampleSeller, name: "Lindenwerk Design", namenszusatz: "Inh. Erika Mustermann" };
   const klein = { ...sampleDocument({ taxTreatment: "kleinunternehmer" }), seller: mitInhaber };
-  // Alle Angaben im Infoblock: Leistungszeitraum, Kundennummer, die Referenzen von heute, Leitweg-ID, USt-IdNr. des Kunden
-  // und eine abweichende Lieferanschrift (#913)
+  // Alle Angaben im Infoblock: Leistungszeitraum, Kundennummer, alle Referenzen (#688), Leitweg-ID, USt-IdNr. des Kunden
+  // und eine abweichende Lieferanschrift (#913). Ein Layout muss jede Länge vertragen; hier sind es 15 Zeilen
   const referenzen = {
     ...sampleDocument({ buyer: { ...publicBuyer, kundennummer: "K-2041", ustId: "DE987654321" } }),
     serviceFrom: "2026-09-01",
     serviceTo: "2026-09-30",
-    references: { buyerOrder: "4500012345", sellerOrder: "A-2026-117", despatchAdvice: "LS-2026-089" },
+    references: ALLE_REFERENZEN,
     deliveryAddress: { name: "Stadtwerke Musterstadt, Bauhof", strasse: "Werkstraße 12", plz: "12345", ort: "Musterstadt", land: "DE" },
   };
   const storno = sampleDocument({ kind: "storno" });
@@ -206,7 +191,7 @@ export function layoutBeispiele(): LayoutBeispiel[] {
       ...rechnungBeleg("Rechnung mit den Pflichtangaben der GmbH in der Fußzeile", pdfData({ ...rechnung, ...mitPflichtangaben }), mitPflichtangaben),
       legalImFuss: true,
     },
-    rechnungBeleg("Rechnung mit allen Referenzen und Logo in der Mitte", mitWeiterenReferenzen(pdfData(referenzen)), briefkopf({ logoPosition: "mitte" })),
+    rechnungBeleg("Rechnung mit allen Referenzen und Logo in der Mitte", pdfData(referenzen), briefkopf({ logoPosition: "mitte" })),
     beleg("Angebot", quotePdfData(angebot), kopf),
     beleg("Auftragsbestätigung", confirmationPdfData(angebot, "2026-10-05"), kopf),
     beleg("Lieferschein", deliveryNotePdfData(lieferschein), briefkopf()),

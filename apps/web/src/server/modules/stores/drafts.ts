@@ -1,3 +1,4 @@
+import { kontaktReferenzen } from "../../../lib/referenzen.ts";
 import { formatEuro, formatRateMonth, inEuVatArea, sitzImInland, vatTerritory, type TaxTreatment, zahlungsVorgabe } from "@haben/core";
 import { land } from "../../../lib/land.ts";
 import type { StoreSettlement } from "@haben/import";
@@ -69,7 +70,14 @@ export async function createSettlementDrafts(actor: string, store: Store, settle
     return outcome;
   }
   const [contact] = await db
-    .select({ name: schema.contacts.name, land: schema.contacts.land, plz: schema.contacts.plz, paymentTermDays: schema.contacts.paymentTermDays })
+    .select({
+      name: schema.contacts.name,
+      land: schema.contacts.land,
+      plz: schema.contacts.plz,
+      paymentTermDays: schema.contacts.paymentTermDays,
+      buyerOrderReference: schema.contacts.buyerOrderReference,
+      contractReference: schema.contacts.contractReference,
+    })
     .from(schema.contacts)
     .where(eq(schema.contacts.id, contactId));
   const treatment = contact ? storeTreatment(contact.land, contact.plz) : null;
@@ -101,6 +109,7 @@ export async function createSettlementDrafts(actor: string, store: Store, settle
       serviceFrom: settlement.periodFrom,
       serviceTo: settlement.periodTo,
       ...zahlung,
+      ...kontaktReferenzen(contact),
       intro: "",
       note: "",
       taxTreatment: treatment,

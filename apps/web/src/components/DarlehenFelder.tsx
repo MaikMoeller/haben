@@ -22,7 +22,7 @@ export function darlehenWahlFuer(options: DarlehenOptionen, amount: number): Dar
 const WIRKUNG: Record<DarlehenTeil, string> = {
   auszahlung: "Erfolgsneutral: Bank an Darlehen, der Bestand steigt.",
   tilgung: "Erfolgsneutral: Darlehen an Bank, der Bestand sinkt; höchstens bis zum Bestand.",
-  zins: "Aufwand und in der EÜR Schuldzinsen; das Konto richtet sich nach der Verwendung des Darlehens.",
+  zins: "Aufwand und in der EÜR Schuldzinsen; das Konto richtet sich nach den Angaben am Darlehen.",
   gebuehr: "Kreditprovisionen und Verwaltungskostenbeiträge; in der EÜR bei den Schuldzinsen.",
 };
 

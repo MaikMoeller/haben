@@ -1,13 +1,14 @@
 import { documentAllowances, lineAmount, netOf, plainFormattedText, SELF_BILLED_INVOICE, TAX_TREATMENTS, treatmentNote, type Cents } from "@haben/core";
 import { arbeitskostenHinweis } from "./arbeitskosten-hinweis.ts";
 import { unitCodeOf } from "./einheit-code.ts";
-import { activeFactoring, isCreditNote, paidInvoicePayment, presentReferences } from "./format.ts";
+import { activeFactoring, isCreditNote, paidInvoicePayment } from "./format.ts";
 import { texts } from "./i18n.ts";
-import type { AdditionalDocumentReference, Allowance, DocumentAllowance, Invoice, InvoiceLine } from "@speicherstadt/einvoice/model";
+import type { Allowance, DocumentAllowance, Invoice, InvoiceLine } from "@speicherstadt/einvoice/model";
 import { type EInvoiceLine, eInvoiceLines, textLineNotes } from "./paketpositionen.ts";
 import type { InvoiceDocument } from "./types.ts";
 import { amount, categoryWithRate, KAUTION_GRUND, KAUTION_KATEGORIE, netUnitPrice, percent, quantity, withoutInvalidXmlChars } from "./daten-werte.ts";
 import { buyerParty, sellerParty } from "./daten-parteien.ts";
+import { documentReferences, withSupportingDocuments } from "./daten-referenzen.ts";
 import { setDelivery, setPayment } from "./daten-zahlung.ts";
 
 type Allowances = ReturnType<typeof documentAllowances>;
@@ -198,7 +199,7 @@ export function toEInvoiceData(doc: InvoiceDocument): Invoice {
 
   setDelivery(invoice, doc);
 
-  Object.assign(invoice, orderReferences(doc));
+  Object.assign(invoice, documentReferences(doc));
 
   const references = [...(doc.corrects ? [doc.corrects] : []), ...(doc.deducted ?? [])];
   if (references.length > 0) {
@@ -209,40 +210,7 @@ export function toEInvoiceData(doc: InvoiceDocument): Invoice {
 
   setPayment(invoice, doc, credit);
 
-  // Die Datei steht als Base64 darin; die Prüfung auf ungültige Zeichen braucht nur Kennung, Beschreibung und Dateiname
-  const unterlagen = supportingDocumentReferences(doc);
-  return { ...withoutInvalidXmlChars(invoice), ...(unterlagen.length > 0 ? { "cac:AdditionalDocumentReference": unterlagen } : {}) };
-}
-
-/** Rechnungsbegründende Unterlagen (BG-24): Kennung (BT-122), Beschreibung (BT-123), Datei als Base64 (BT-125) */
-function supportingDocumentReferences(doc: InvoiceDocument): AdditionalDocumentReference[] {
-  return (doc.supportingDocuments ?? []).map((unterlage) => {
-    const { id, description, filename } = withoutInvalidXmlChars({ id: unterlage.id, description: unterlage.description, filename: unterlage.filename });
-    return {
-      "cbc:ID": id,
-      ...(description?.trim() ? { "cbc:DocumentDescription": description.trim() } : {}),
-      "cac:Attachment": {
-        "cbc:EmbeddedDocumentBinaryObject": Buffer.from(unterlage.content).toString("base64"),
-        "cbc:EmbeddedDocumentBinaryObject@mimeCode": unterlage.mimeCode,
-        "cbc:EmbeddedDocumentBinaryObject@filename": filename,
-      },
-    };
-  });
-}
-
-/**
- * Bestellnummer des Kunden (BT-13) und eigene Auftragsnummer (BT-14) in cac:OrderReference, Lieferschein (BT-16) in
- * cac:DespatchDocumentReference. cbc:ID ist in cac:OrderReference Pflicht: ohne Bestellnummer steht dort „NA“
- * (PEPPOL BIS Billing 3.0, cac:OrderReference/cbc:ID). Im CII entfällt das, BT-13 fehlt dann einfach.
- */
-function orderReferences(doc: InvoiceDocument): Pick<Invoice, "cac:OrderReference" | "cac:DespatchDocumentReference"> {
-  const { buyerOrder, sellerOrder, despatchAdvice } = presentReferences(doc.references);
-  return {
-    ...(buyerOrder || sellerOrder
-      ? { "cac:OrderReference": { "cbc:ID": buyerOrder ?? "NA", ...(sellerOrder ? { "cbc:SalesOrderID": sellerOrder } : {}) } }
-      : {}),
-    ...(despatchAdvice ? { "cac:DespatchDocumentReference": { "cbc:ID": despatchAdvice } } : {}),
-  };
+  return withSupportingDocuments(withoutInvalidXmlChars(invoice), doc);
 }
 
 /**

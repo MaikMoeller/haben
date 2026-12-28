@@ -82,7 +82,8 @@ Ein aufgenommenes Darlehen legst du unter **Geld › Darlehen** an:
 - **Restschuld:** Ein laufendes Darlehen bringt seine Restschuld zum Stichtag mit, etwa beim Umzug in Haben; ein neues beginnt bei null und bekommt seinen Bestand mit der Auszahlung.
 - **Stichtag:** Die Restschuld gilt nach Tagesabschluss. Einen Bankumsatz von diesem Tag oder früher lehnt Haben deshalb als Auszahlung oder Tilgung ab; Zinsen und Gebühren aus dieser Zeit gehen.
 - **Kostenstellen:** Als Vorgabe gibst du [KOST1 und KOST2](buchhaltung.md#kostenstellen) an, etwa bei [mehreren Betrieben](buchhaltung.md#mehrere-betriebe) die KOST1 des Betriebs, zu dem die Zinsen gehören. Ändern kannst du sie in der Liste mit **Ändern**; schon Gebuchtes bleibt.
-- **Nach der ersten Zuordnung** sind Geber, Restlaufzeit, Verwendung und Restschuld fest, weil sie die Konten bestimmen; die Kostenstellen bleiben änderbar.
+- **Eigenes Zinskonto** (nur für den laufenden Betrieb): Hast du unter [Eigene Konten](buchhaltung.md#eigene-zins--und-privatkonten) eines zur Restlaufzeit angelegt, wählst du es hier oder später mit **Ändern**. Darauf bucht Haben die Zinsen, nicht die Gebühren. Ein archiviertes gilt weiter, bis du ein anderes wählst.
+- **Nach der ersten Zuordnung** sind Geber, Restlaufzeit, Verwendung und Restschuld fest, weil sie die Konten bestimmen; Kostenstellen und eigenes Zinskonto bleiben änderbar.
 
 Die Seite zeigt je Darlehen das Konto und den **Bestand**: Restschuld beim Anlegen plus Auszahlungen minus Tilgungen aus dem Bankabgleich.
 

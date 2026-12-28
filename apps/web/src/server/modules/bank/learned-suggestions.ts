@@ -10,6 +10,7 @@ import {
   kalenderjahr,
   sphaerenAktiv,
   sphaerenEinnahmeFehler,
+  zinsPrivatElternDerBuchung,
 } from "@haben/core";
 import { sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
@@ -71,8 +72,8 @@ async function allocationHistory(by: "iban" | "name", keys: string[], kontenrahm
               h.own_parent_category, h.own_kontenrahmen, h.own_archived_at, totals.total`);
   for (const r of rows) {
     const entry = result.get(r.key) ?? { kinds: [], total: Number(r.total) };
-    // Ein eigenes Aufwandskonto (#270), das inzwischen archiviert ist oder zu einem anderen Kontenrahmen gehört,
-    // lässt den ganzen Vorschlag wegfallen: Auf das Konto der Kategorie zurückzufallen wäre eine andere Buchung als
+    // Ein eigenes Konto (#270, #3593), das inzwischen archiviert ist oder zu einem anderen Kontenrahmen gehört,
+    // lässt den ganzen Vorschlag wegfallen: Auf das eingebaute Konto zurückzufallen wäre eine andere Buchung als
     // die gelernte, und ein Konto des alten Rahmens lehnt die Buchung ohnehin ab
     if (r.own_account_id !== null && (r.own_archived_at !== null || r.own_account === null || r.own_kontenrahmen !== kontenrahmen)) continue;
     const ownAccount =
@@ -83,7 +84,7 @@ async function allocationHistory(by: "iban" | "name", keys: string[], kontenrahm
       r.category !== null && r.tax_rate !== null
         ? { kategorie: r.category as DirektKategorie, steuersatz: r.tax_rate, ...(ownAccount ? { ownAccount } : {}) }
         : undefined;
-    const value = { kind: r.kind, ...(kategorie ? { kategorie } : {}), ...(r.kost1_ids ? { kost1Ids: r.kost1_ids } : {}) };
+    const value = { kind: r.kind, ...(kategorie ? { kategorie } : ownAccount ? { ownAccount } : {}), ...(r.kost1_ids ? { kost1Ids: r.kost1_ids } : {}) };
     entry.kinds.push({ value, count: Number(r.count), last: r.last });
     result.set(r.key, entry);
   }
@@ -123,6 +124,9 @@ export async function learnedDirectSuggestions(
     const suggestion = history ? learnedDirectBooking(t, history.kinds, history.total, history.basis, kleinunternehmer) : null;
     // Spende und Zuschuss nur, solange die Sphären eingeschaltet sind (#3769)
     if (suggestion?.kategorie && sphaerenEinnahmeFehler(suggestion.kategorie.kategorie, mitKost1)) continue;
+    // Nur ein eigenes Konto (#3593), das der Server beim Buchen auch annimmt
+    const { kind, ownAccount } = suggestion ?? {};
+    if (ownAccount && zinsPrivatElternDerBuchung(kind!, t.amount, rechtsform) !== ownAccount.parentCategory) continue;
     if (suggestion && aufRechtsformAngeboten(suggestion.kind, rechtsform)) result.set(t.id, suggestion);
   }
   return result;

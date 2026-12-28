@@ -1,5 +1,5 @@
 import { addDays, belegartWorte, type EuConsumerDetails, leistungsdatum, SELF_BILLED_INVOICE, TAX_TREATMENT_KEYS, type TaxTreatment } from "@haben/core";
-import { readEInvoice } from "@haben/dokumente";
+import { parseEInvoiceXml, readEInvoice } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema, type Tx } from "../../db/index.ts";
@@ -20,7 +20,7 @@ import { minderungVorschlag, type MinderungVorschlag } from "./fremdminderung-vo
 import type { StartInHaben } from "./fremdkorrektur-vor-start.ts";
 import { isCancellation } from "./fremdstorno-pruefung.ts";
 import { foreignInvoiceAngabenSchema, mitAngaben, type FremderKunde } from "./fremdrechnung-angaben.ts";
-import { fremdReferenzFelder, KEINE_REFERENZEN, referenzenDerDatei, type FremdReferenzen } from "./fremdrechnung-referenzen.ts";
+import { fremdReferenzFelder, KEINE_REFERENZEN, referenzenDerDatei, weitereReferenzenDerDatei, type FremdReferenzen } from "./fremdrechnung-referenzen.ts";
 import { groupByRate, RATES, rebuild } from "./fremdrechnung-steuer.ts";
 import { xmlMismatch } from "./fremdrechnung-xml.ts";
 
@@ -140,6 +140,7 @@ export async function bereiteRechnungVor(
     xml,
     origin: { externalSource: schema.FREMDSYSTEM, externalId: input.number },
     referenzen: {
+      ...(xml ? weitereReferenzenDerDatei(parseEInvoiceXml(xml)) : {}),
       buyerOrderReference: input.buyerOrderReference,
       sellerOrderReference: input.sellerOrderReference,
       paymentReference: input.paymentReference,

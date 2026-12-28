@@ -1,5 +1,5 @@
 {
-  "id": "785f66ae-2f43-467b-bae8-a1f8d7cbaa14",
+  "id": "1a1ee929-9198-44a4-b839-57151a968d93",
   "prevId": "516ec379-6543-49bd-a528-4927e5d5bd52",
   "version": "7",
   "dialect": "postgresql",
@@ -1176,7 +1176,7 @@
         },
         "allocations_kategorie": {
           "name": "allocations_kategorie",
-          "value": "(case when \"allocations\".\"kind\"::text in ('kategorie', 'aufladung') then \"allocations\".\"category\" is not null and \"allocations\".\"tax_rate\" is not null else \"allocations\".\"category\" is null and \"allocations\".\"tax_rate\" is null end) and (\"allocations\".\"own_account_id\" is null or \"allocations\".\"kind\"::text = 'kategorie')"
+          "value": "(case when \"allocations\".\"kind\"::text in ('kategorie', 'aufladung') then \"allocations\".\"category\" is not null and \"allocations\".\"tax_rate\" is not null else \"allocations\".\"category\" is null and \"allocations\".\"tax_rate\" is null end) and (\"allocations\".\"own_account_id\" is null or \"allocations\".\"kind\"::text in ('kategorie', 'privat', 'zinsertrag', 'verzugszinsGezahlt'))"
         },
         "allocations_tax_exemption": {
           "name": "allocations_tax_exemption",
@@ -21540,6 +21540,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "interest_own_account_id": {
+          "name": "interest_own_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -21585,6 +21591,19 @@
           "tableTo": "cost_centers",
           "columnsFrom": [
             "default_kost2_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "loans_interest_own_account_id_own_accounts_id_fk": {
+          "name": "loans_interest_own_account_id_own_accounts_id_fk",
+          "tableFrom": "loans",
+          "tableTo": "own_accounts",
+          "columnsFrom": [
+            "interest_own_account_id"
           ],
           "columnsTo": [
             "id"
@@ -30114,12 +30133,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "sevdesk_id": {
-          "name": "sevdesk_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "archived_at": {
           "name": "archived_at",
           "type": "timestamp with time zone",
@@ -30267,15 +30280,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "text_blocks_sevdesk_id_unique": {
-          "name": "text_blocks_sevdesk_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "sevdesk_id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
         "text_blocks_kind": {

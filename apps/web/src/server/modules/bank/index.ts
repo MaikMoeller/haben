@@ -181,9 +181,9 @@ export {
   DarlehenError,
   darlehenZahlungen,
   listLoans,
-  loanCostCentersSchema,
+  loanDefaultsSchema,
   loanSchema,
-  updateLoanCostCenters,
+  updateLoanDefaults,
 } from "./darlehen.ts";
 export { type OffeneUeberzahlung, offeneUeberzahlungen } from "./ueberzahlung.ts";
 export {

@@ -5992,6 +5992,14 @@
       "definitionHash": "c62fc7b9b106f4acfd64f19e3288efb3e48b85271638e225f4bd99e964698baf"
     },
     {
+      "name": "public.haben_doc_invoices_14(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "4a278f68f40e83af050357bff8dfba8995098c7cf15d3a71c61fca175ec45908"
+    },
+    {
       "name": "public.haben_doc_invoices_2(rid uuid)",
       "config": [],
       "language": "sql",
@@ -6190,6 +6198,14 @@
       "securityDefiner": false,
       "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "definitionHash": "7b8fc9a6e569167a4aee6d5279250fce66d97138d955718162316ed4eb2dea34"
+    },
+    {
+      "name": "public.haben_doc_quotes_7(rid uuid)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "definitionHash": "9b60b1d2577ad33a350fd83305d9e68eee5b432078e9d8bd80b56b8fa9dfce53"
     },
     {
       "name": "public.haben_doc_trip_log_postings_1(rid uuid)",

@@ -1,8 +1,10 @@
 import { BELEG_POSITIONEN_MAX } from "../../../lib/belegpositionsgrenze.ts";
+import { jeReferenz } from "../../../lib/referenzen.ts";
 import { INVOICE_RECURRENCE_PATTERN, isRecurringCalendarDate, PAYMENT_METHODS, PRICE_MODES, SERVICE_PERIOD_KEYS, TAX_TREATMENT_KEYS } from "@haben/core";
 import { z } from "zod";
 import { vertragslaufzeitSchema } from "../../../lib/vertragslaufzeit-eingabe.ts";
 import { arbeitsanteilIssues, draftLineSchema, invoiceDraftLineSchema } from "./draft-line.ts";
+import { referenceFieldsSchema } from "./order-references.ts";
 import { outgoingTaxDetailsSchema } from "./tax-details.ts";
 
 const recurringLines = <Line extends typeof draftLineSchema>(line: Line) =>
@@ -28,6 +30,7 @@ export const recurringInputSchema = z.object({
   propertyRetention: z.boolean().default(false),
   /** Positionen gegliedert nummeriert (#2259); die REST-API setzt es nicht */
   groupedNumbering: z.boolean().default(false),
+  ...referenceFieldsSchema,
   taxTreatment: z.enum(TAX_TREATMENT_KEYS),
   exemptionReason: z.string().trim().max(300),
   taxDetails: outgoingTaxDetailsSchema,
@@ -58,6 +61,11 @@ export const recurringInputSchema = z.object({
 
 export type RecurringInput = z.input<typeof recurringInputSchema>;
 
+const { shape } = recurringInputSchema;
+
+/** Beim Ändern bleibt eine Referenz, die nicht genannt ist, statt mit der Vorgabe leer zu werden */
+const referenzenOhneVorgabe = jeReferenz((feld) => shape[feld].removeDefault());
+
 export const recurringPatchSchema = recurringInputSchema
   .omit({ active: true, mode: true, sendByMail: true, groupedNumbering: true, letterheadProfileId: true, contactPersonId: true, laufzeit: true })
   .extend({
@@ -68,6 +76,7 @@ export const recurringPatchSchema = recurringInputSchema
     taxDetails: recurringInputSchema.shape.taxDetails.removeDefault(),
     priceMode: recurringInputSchema.shape.priceMode.removeDefault(),
     paymentMethod: recurringInputSchema.shape.paymentMethod.removeDefault(),
+    ...referenzenOhneVorgabe,
   })
   .partial()
   .strict();

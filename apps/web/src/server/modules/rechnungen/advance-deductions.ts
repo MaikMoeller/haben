@@ -13,6 +13,7 @@ import {
 import { texts } from "@haben/dokumente";
 import { and, asc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { referenzWerte } from "../../../lib/referenzen.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
 import { effectivePriceMode, type DraftInput, type LineInput } from "./draft-schema.ts";
 import { DRAFT_CHANGED } from "./draft-version.ts";
@@ -90,6 +91,8 @@ async function nichtAbgezogene(exceptInvoiceId: string | null, q: Db | Tx) {
     exemptionReason: r.exemptionReason,
     taxDetails: r.taxDetails,
     priceMode: r.priceMode,
+    /** Für die Schlussrechnung, die von hier aus beginnt (#688) */
+    references: referenzWerte(r),
     ...abzug(staende.get(r.id)!.document),
   }));
 }

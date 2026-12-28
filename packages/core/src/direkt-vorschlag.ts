@@ -1,4 +1,4 @@
-import type { KategorieAngabe } from "./direkt-kategorie.ts";
+import type { EigenesKonto, KategorieAngabe } from "./direkt-kategorie.ts";
 
 /** Vorschlag für eine Buchung ohne Rechnung, etwa aus matching-direkt.ts und gruendung.ts */
 export interface DirectSuggestion {
@@ -22,6 +22,8 @@ export interface DirectSuggestion {
   stammeinlage?: true;
   /** Nur bei „kategorie“ und „aufladung“: Kategorie und Steuersatz, wie früher gebucht (#324, #1356) */
   kategorie?: KategorieAngabe;
+  /** Eigenes Zins- oder Privatkonto der früheren Buchungen (#3593); das einer Kategorie steht in `kategorie` */
+  ownAccount?: EigenesKonto;
   /** Alle KOST1, mit denen diese Art früher gebucht wurde; nur mit eingeschalteten Sphären (#3325) */
   kost1Ids?: readonly string[];
   /**

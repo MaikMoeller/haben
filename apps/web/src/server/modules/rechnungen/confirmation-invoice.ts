@@ -16,6 +16,7 @@ import type { ExternalReference } from "./external-reference.ts";
 import { insertDraft } from "./invoice-drafts.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import type { Invoice } from "./invoices.ts";
+import { referencesFromConfirmation } from "./order-references.ts";
 import { confirmationInvoiceOfQuote, lockQuotes } from "./quote-billing.ts";
 import { LineDetailError } from "./quote-line-details.ts";
 
@@ -230,10 +231,7 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
       format: contact?.defaultFormat ?? (contact?.leitwegId ? "xrechnung-cii" : company.defaultFormat),
       intro: quote ? mitVorlage(quote).intro : (await standardTexte("rechnung", letterheadProfileId, tx)).kopf,
       note: options.note ?? t.fromConfirmation(confirmation.number, t.date(confirmation.issueDate)),
-      buyerOrderReference: doc.references?.buyerOrder ?? "",
-      // Eigene Auftragsnummer (BT-14) der Bestätigung, sonst ihre Nummer, wie referencesFromQuote beim Angebot
-      sellerOrderReference: doc.references?.sellerOrder || confirmation.number,
-      despatchAdviceReference: "",
+      ...referencesFromConfirmation(confirmation, contact),
       taxTreatment: doc.taxTreatment ?? "regulaer",
       exemptionReason: doc.exemptionReason ?? "",
       taxDetails: quote?.taxDetails ?? doc.taxDetails ?? null,

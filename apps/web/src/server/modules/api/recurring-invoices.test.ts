@@ -152,6 +152,21 @@ describe.skipIf(!testDatabaseUrl)("REST-API für wiederkehrende Vorlagen (#1899,
     expect(after).toMatchObject({ active: false, mode: "festschreiben", sendByMail: true, priceMode: "brutto", note: "Alte Notiz", contactPersonId: mara });
   });
 
+  it("belegt Bestellung und Vertrag vom Kunden vor, liest und ändert alle Referenzen (#688)", async () => {
+    const kunde = async (name: string, refs: object) => (await (await call(createToken, "POST", "/kontakte", { name, ...refs })).json()).id as string;
+    const rahmen = await kunde("Rahmen GmbH", { buyerOrderReference: "B-RAHMEN", contractReference: "RV-1" });
+    const andere = { projectReference: "P-4711", invoicedObjectIdentifier: "DE0001234567", invoicedObjectScheme: "AVE" };
+    const id = await create({ contactId: rahmen, buyerOrderReference: "Abruf 17", ...andere });
+    const lesen = async () => (await call(readToken, "GET", path(id))).json();
+    expect(await lesen()).toMatchObject({ buyerOrderReference: "Abruf 17", contractReference: "RV-1", tenderReference: "", ...andere });
+    expect((await call(editToken, "PATCH", path(id), { tenderReference: "VG-3" })).status).toBe(200);
+    expect(await lesen()).toMatchObject({ buyerOrderReference: "Abruf 17", contractReference: "RV-1", tenderReference: "VG-3", ...andere });
+    // Mit dem Kunden wechselt seine Vorgabe, die eigene Bestellnummer bleibt
+    expect((await call(editToken, "PATCH", path(id), { contactId: await kunde("Andere GmbH", { contractReference: "RV-2" }) })).status).toBe(200);
+    expect(await lesen()).toMatchObject({ buyerOrderReference: "Abruf 17", contractReference: "RV-2", tenderReference: "VG-3" });
+    expect((await call(editToken, "PATCH", path(id), { invoicedObjectScheme: "Zähler" })).status).toBe(400);
+  });
+
   it("weist contactPersonId ab, statt es still zu übergehen (#3465)", async () => {
     const contactPersonId = await createContactPerson(actor, contactId, { name: "Erika Muster" });
     expect((await call(createToken, "POST", collection, newTemplate({ contactPersonId }))).status).toBe(400);
