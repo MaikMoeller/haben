@@ -28,7 +28,9 @@ describe.skipIf(!testDatabaseUrl)("Vorprüfung je Monat (Postgres, #4061)", () =
   afterEach(() => void vi.useRealTimers());
 
   beforeEach(async () => {
-    await leeren(sql)`truncate psp_connections, allocations, bank_transactions, bank_imports, bank_accounts, document_amounts, documents, recurring_documents,
+    await leeren(
+      sql,
+    )`truncate store_connections, psp_connections, allocations, bank_transactions, bank_imports, bank_accounts, document_amounts, documents, recurring_documents,
       recurring_invoices, invoice_lines, invoices, vat_returns, vat_frequencies, contact_versions, contacts, journal_lines, journal_entries, kleinunternehmer_changes, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, kontenrahmen, versteuerung, erste_voranmeldung)
       values (1, 'Nordlicht Software', 'Hafenallee 3', '28217', 'Bremen', 'rechnung@example.com', '60/145/12345', 'HB', 'SKR03', 'ist', '2026-01')`;
@@ -205,5 +207,31 @@ describe.skipIf(!testDatabaseUrl)("Vorprüfung je Monat (Postgres, #4061)", () =
     await befreien();
     expect(await vorpruefung.monatsVorpruefung(APRIL, HEUTE)).toMatchObject({ stand: "vorbei", hinweise: [{ tone: "warn" }, { tone: "warn" }] });
     expect(await vorpruefung.monatsVorpruefung({ year: 2026, month: 3 }, HEUTE)).toMatchObject({ stand: "leer", hinweise: [] });
+  });
+
+  it("Store-Konten mit Monatsbericht richten sich auch in bankAktuell und kontenOhneStand nach stichtagMonatlich (#2096)", async () => {
+    await befreien();
+    const [store] = await sql<{ id: string }[]>`insert into bank_accounts (name, purpose, provider, ledger_index)
+      values ('App Store', 'zahlungsdienstleister', 'appstore', 4) returning id`;
+    const [imp] = await sql<{ id: string }[]>`insert into bank_imports (bank_account_id, filename, sha256, format, added, skipped)
+      values (${store!.id}, 'apple.txt.gz', ${crypto.randomUUID()}, 'appstore-finance', 1, 0) returning id`;
+    // Im laufenden Monat (stichtagMonatlich = null) weder „noch keine Umsätze“ noch bankAktuell
+    const laufend = await vorpruefung.monatsVorpruefung({ year: 2026, month: 5 }, "2026-05-15");
+    expect(laufend.bankAktuell).toBe(false);
+    expect(laufend.hinweise).toEqual([]);
+    // Mai 2026 endet an einem Sonntag (31.05.): stichtag ist 29.05., stichtagMonatlich ist 31.05.
+    await sql`insert into bank_transactions (bank_account_id, import_id, booking_date, amount, dedup_hash, purpose, counterparty_name)
+      values (${store!.id}, ${imp!.id}, '2026-05-29', 5000, ${crypto.randomUUID()}, 'App Store', 'Apple')`;
+    const bisFreitag = await vorpruefung.monatsVorpruefung({ year: 2026, month: 5 }, "2026-06-05");
+    expect(bisFreitag.bankAktuell).toBe(false);
+    expect(bisFreitag.hinweise).toEqual(
+      expect.arrayContaining([expect.objectContaining({ konto: store!.id, text: expect.stringContaining("nur bis 29.05.") })]),
+    );
+    // Erst mit Abdeckung bis zum Monatsende (31.05.) ist das Konto aktuell
+    await sql`insert into store_connections (store, config, ciphertext, fetch_from, covered_to)
+      values ('appstore', '{"store":"appstore","issuerId":"i","keyId":"k","vendorNumber":"v"}'::jsonb, '\\x01'::bytea, '2026-06-01', '2026-05-31')`;
+    const bisMonatsende = await vorpruefung.monatsVorpruefung({ year: 2026, month: 5 }, "2026-06-05");
+    expect(bisMonatsende.bankAktuell).toBe(true);
+    expect(bisMonatsende.hinweise.filter((h) => h.konto === store!.id)).toEqual([]);
   });
 });

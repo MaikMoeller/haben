@@ -13,6 +13,7 @@ import {
   periodLabel,
   periodRange,
   stichtag,
+  stichtagMonatlich,
   unvollstaendigText,
   zeitraumZaehlt,
   type KontoAbdeckung,
@@ -152,11 +153,13 @@ async function voranmeldungDesMonats(monat: VatPeriod, heute: string): Promise<M
 const geaenderteKennzahlen = async (zeitraum: VatPeriod) => (await gesendeteAbweichungen([zeitraum.year], undefined, zeitraum)).map((a) => a.feld);
 
 /** Konten, die `kontenNurBis` auslässt: ohne jeden Umsatz oder seit mehr als drei Monaten ohne neue */
-function kontenOhneStand(konten: readonly KontoAbdeckung[], zeitraum: Zeitraum, tag: string): PreflightIssue[] {
+function kontenOhneStand(konten: readonly KontoAbdeckung[], zeitraum: Zeitraum, tag: string | null, tagMonatlich: string | null): PreflightIssue[] {
   const seit = addMonthsAnchored(zeitraum.von, -3, 1);
   return konten.flatMap((k): PreflightIssue[] => {
+    const bisSpaetestens = k.monatlich ? tagMonatlich : tag;
+    if (!bisSpaetestens) return [];
     if (k.bis === null) return [{ tone: "info", text: `Zum Konto „${k.name}“ gibt es noch keine Umsätze.`, link: "/bank", konto: k.id, kenntnis: true }];
-    if (k.bis >= seit || k.bis >= tag) return [];
+    if (k.bis >= seit || k.bis >= bisSpaetestens) return [];
     return [
       {
         tone: "info",
@@ -190,10 +193,11 @@ export async function monatsVorpruefung(monat: VatPeriod, heute = today()): Prom
   const meldung = voranmeldung !== null;
   const konten = await kontoAbdeckung();
   const tag = stichtag(zeitraum, heute);
+  const tagMonatlich = stichtagMonatlich(zeitraum, heute);
   const hinweise = [
     ...(await freigabenHinweise(monat, heute, meldung)),
     ...(await vorpruefung(monat, await computeVatFigures(monat), { heute, meldung })),
-    ...(tag ? kontenOhneStand(konten, zeitraum, tag) : []),
+    ...kontenOhneStand(konten, zeitraum, tag, tagMonatlich),
     ...(await geldtransitHinweis(zeitraum.bis)),
   ];
   const beginn = await ersterVorgang();
@@ -203,7 +207,10 @@ export async function monatsVorpruefung(monat: VatPeriod, heute = today()): Prom
     zeitraum,
     stand: leer ? "leer" : zeitraum.bis >= heute ? "laeuft" : "vorbei",
     hinweise: leer ? [] : hinweise,
-    bankAktuell: tag !== null && konten.some((k) => k.bis !== null && k.bis >= tag),
+    bankAktuell: konten.some((k) => {
+      const bis = k.monatlich ? tagMonatlich : tag;
+      return bis !== null && k.bis !== null && k.bis >= bis;
+    }),
     voranmeldung,
   };
 }

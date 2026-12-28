@@ -1,5 +1,5 @@
 import { addReportMonths, appleFiscalPeriod, reportMonthsBetween } from "@haben/import";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { archiveFetchedFile } from "../archiv/index.ts";
 import { closedProviderAccount, keinAbrufStillgelegt } from "../bank/index.ts";
 import { withActor } from "../../db/actor.ts";
@@ -57,9 +57,21 @@ async function knownParts(store: Store): Promise<Set<string>> {
   return new Set(rows.map((r) => `${r.period} ${r.part}`));
 }
 
-/** Schreibt die Datei und trägt Archiv und Bericht in einer Transaktion ein; ein gleichzeitiger zweiter Abruf ändert nichts */
-async function saveReport(actor: string, store: Store, report: FetchedReport): Promise<boolean> {
+const sameConnection = (store: Store, expectedCiphertext: Buffer) =>
+  and(eq(schema.storeConnections.store, store), eq(schema.storeConnections.ciphertext, expectedCiphertext));
+
+/**
+ * Schreibt die Datei und trägt Archiv und Bericht in einer Transaktion ein; ein gleichzeitiger zweiter Abruf ändert nichts.
+ * Wurde der Zugang während des Abrufs getrennt oder ersetzt, bleibt alles unberührt ("stale").
+ */
+async function saveReport(actor: string, store: Store, expectedCiphertext: Buffer, report: FetchedReport): Promise<"added" | "duplicate" | "stale"> {
   return withActor(actor, async (tx) => {
+    const [current] = await tx
+      .select({ store: schema.storeConnections.store })
+      .from(schema.storeConnections)
+      .where(sameConnection(store, expectedCiphertext))
+      .for("update");
+    if (!current) return "stale";
     const sha256 = await storeFile(report.bytes, tx);
     const archiveFileId = await archiveFetchedFile(tx, {
       bytes: report.bytes,
@@ -82,8 +94,77 @@ async function saveReport(actor: string, store: Store, report: FetchedReport): P
       })
       .onConflictDoNothing()
       .returning({ id: schema.storeReports.id });
-    return inserted.length > 0;
+    return inserted.length > 0 ? "added" : "duplicate";
   });
+}
+
+function updateIfCurrent(
+  actor: string,
+  store: Store,
+  expectedCiphertext: Buffer,
+  values: Partial<typeof schema.storeConnections.$inferInsert>,
+): Promise<boolean> {
+  return withActor(actor, async (tx) => {
+    const where = sameConnection(store, expectedCiphertext);
+    const [current] = await tx.select({ store: schema.storeConnections.store }).from(schema.storeConnections).where(where).for("update");
+    if (!current) return false;
+    await tx.update(schema.storeConnections).set(values).where(where);
+    return true;
+  });
+}
+
+type RecordFn = (report: FetchedReport) => Promise<boolean>;
+
+async function fetchGooglePlay(
+  config: Extract<NonNullable<Awaited<ReturnType<typeof loadConnection>>>["config"], { store: "googleplay" }>,
+  secret: string,
+  from: string,
+  known: Set<string>,
+  record: RecordFn,
+): Promise<boolean> {
+  const api = googlePlayClientFor(config, secret);
+  for (const object of await api.listEarnings()) {
+    if (object.month < from || known.has(`${object.month} ${object.name}`)) continue;
+    const ok = await record({
+      month: object.month,
+      period: object.month,
+      part: object.name,
+      filename: object.name.split("/").pop()!,
+      bytes: await api.download(object.name),
+    });
+    if (!ok) return false;
+  }
+  return true;
+}
+
+async function fetchAppStore(
+  config: Extract<NonNullable<Awaited<ReturnType<typeof loadConnection>>>["config"], { store: "appstore" }>,
+  secret: string,
+  from: string,
+  currentMonth: string,
+  lastMonth: string,
+  known: Set<string>,
+  record: RecordFn,
+): Promise<{ ok: false } | { ok: true; nextFetchFrom: string | null }> {
+  const api = appStoreClientFor(config, secret);
+  const missing: string[] = [];
+  for (const month of reportMonthsBetween(from, lastMonth)) {
+    const period = appleFiscalPeriod(month);
+    if (known.has(`${period} Z1`)) continue;
+    const bytes = await api.financeDetail(period);
+    if (bytes) {
+      if (!(await record({ month, period, part: "Z1", filename: `apple_finance_detail_Z1_${config.vendorNumber}_${period}.txt.gz`, bytes }))) {
+        return { ok: false };
+      }
+    } else {
+      missing.push(month);
+    }
+  }
+  const cutoff = addReportMonths(currentMonth, -APPLE_GRACE_MONTHS);
+  const open = missing.find((month) => month >= cutoff);
+  // Ältere Monate ohne Bericht gelten als ohne Verkäufe; der nächste Abruf beginnt beim ersten noch offenen
+  const next = open ?? addReportMonths(lastMonth, 1);
+  return { ok: true, nextFetchFrom: next > from ? `${next}-01` : null };
 }
 
 /** Ruft die fehlenden Berichte eines Stores ab. Fehler stehen im Ergebnis und am Zugang. */
@@ -102,65 +183,47 @@ export async function syncStore(actor: string, store: Store, now = new Date()): 
   const lastMonth = addReportMonths(currentMonth, -1);
   let fetchFrom = connection.fetchFrom;
 
-  const record = async (report: FetchedReport) => {
-    if (await saveReport(actor, store, report)) result.added.push({ period: report.period, part: report.part, filename: report.filename });
+  const record: RecordFn = async (report) => {
+    const status = await saveReport(actor, store, connection.ciphertext, report);
+    if (status === "added") result.added.push({ period: report.period, part: report.part, filename: report.filename });
+    return status !== "stale";
   };
 
   try {
     const known = await knownParts(store);
     const { config, secret } = connection;
     if (config.store === "googleplay") {
-      const api = googlePlayClientFor(config, secret);
-      for (const object of await api.listEarnings()) {
-        if (object.month < from || known.has(`${object.month} ${object.name}`)) continue;
-        await record({
-          month: object.month,
-          period: object.month,
-          part: object.name,
-          filename: object.name.split("/").pop()!,
-          bytes: await api.download(object.name),
-        });
-      }
+      if (!(await fetchGooglePlay(config, secret, from, known, record))) return result;
     } else if (config.store === "appstore") {
-      const api = appStoreClientFor(config, secret);
-      const missing: string[] = [];
-      for (const month of reportMonthsBetween(from, lastMonth)) {
-        const period = appleFiscalPeriod(month);
-        if (known.has(`${period} Z1`)) continue;
-        const bytes = await api.financeDetail(period);
-        if (bytes) await record({ month, period, part: "Z1", filename: `apple_finance_detail_Z1_${config.vendorNumber}_${period}.txt.gz`, bytes });
-        else missing.push(month);
-      }
-      const cutoff = addReportMonths(currentMonth, -APPLE_GRACE_MONTHS);
-      const open = missing.find((month) => month >= cutoff);
-      // Ältere Monate ohne Bericht gelten als ohne Verkäufe; der nächste Abruf beginnt beim ersten noch offenen
-      const next = open ?? addReportMonths(lastMonth, 1);
-      if (next > from) fetchFrom = `${next}-01`;
+      const fetched = await fetchAppStore(config, secret, from, currentMonth, lastMonth, known, record);
+      if (!fetched.ok) return result;
+      if (fetched.nextFetchFrom) fetchFrom = fetched.nextFetchFrom;
     }
     // Nur was lückenlos an den bisherigen Stand anschließt, zählt als abgedeckt: Wählt die Person einen späteren ersten
     // Monat, bleibt dazwischen eine Lücke, und der Abruf ohne Berichte schließt sie nicht (#2096)
     const bis = fetchFrom > connection.fetchFrom ? addDays(fetchFrom, -1) : null;
     const { coveredTo } = connection;
     const weiter = bis && (!coveredTo || (from <= addReportMonths(coveredTo.slice(0, 7), 1) && bis > coveredTo));
-    await update(actor, store, { lastSyncAt: now, lastError: null, fetchFrom, coveredTo: weiter ? bis : coveredTo });
+    if (!(await updateIfCurrent(actor, store, connection.ciphertext, { lastSyncAt: now, lastError: null, fetchFrom, coveredTo: weiter ? bis : coveredTo }))) {
+      return result;
+    }
   } catch (error) {
     const message = `Abruf fehlgeschlagen: ${fehlertext(error)}`;
-    await update(actor, store, { lastError: message, fetchFrom });
+    const updated = await updateIfCurrent(actor, store, connection.ciphertext, { lastError: message, fetchFrom });
     result.error = message;
+    if (!updated) return result;
   }
   // Auch nach einem Fehler: schon archivierte Berichte, etwa nach dem Anlegen des Kontos
   result.imported = await importStoreReports(actor, store);
   return result;
 }
 
-function update(actor: string, store: Store, values: Partial<typeof schema.storeConnections.$inferInsert>) {
-  return withActor(actor, (tx) => tx.update(schema.storeConnections).set(values).where(eq(schema.storeConnections.store, store)));
-}
-
 /** Automatischer Abruf: alle Zugänge, deren letzter Abruf lange genug her ist */
 export async function runDueStoreSyncs(now = new Date()): Promise<{ synced: number; added: number; errors: string[] }> {
   const summary = { synced: 0, added: 0, errors: [] as string[] };
-  const connections = await db.select({ store: schema.storeConnections.store, lastSyncAt: schema.storeConnections.lastSyncAt }).from(schema.storeConnections);
+  const connections = await db
+    .select({ store: schema.storeConnections.store, lastSyncAt: schema.storeConnections.lastSyncAt, ciphertext: schema.storeConnections.ciphertext })
+    .from(schema.storeConnections);
   for (const connection of connections) {
     if (connection.lastSyncAt && now.getTime() - connection.lastSyncAt.getTime() < AUTO_SYNC_INTERVAL_MS) continue;
     if (await closedProviderAccount(connection.store)) continue;
@@ -171,7 +234,7 @@ export async function runDueStoreSyncs(now = new Date()): Promise<{ synced: numb
       if (result.error) {
         summary.errors.push(`${STORE_LABELS[connection.store]}: ${result.error}`);
         // Fehlschlag zählt als Abruf, damit der nächste Versuch erst am nächsten Tag kommt
-        await update(STORE_SYNC_ACTOR, connection.store, { lastSyncAt: now });
+        await updateIfCurrent(STORE_SYNC_ACTOR, connection.store, connection.ciphertext, { lastSyncAt: now });
       }
     } catch (error) {
       summary.errors.push(`${STORE_LABELS[connection.store]}: ${fehlertext(error)}`);
